@@ -104,9 +104,10 @@ theorem decodeName_len1_iff (M : Dns.Bytes) (tbl : Dns.Table) (limit pos : Nat)
             · rw [DnsName.rl_ptr M tbl limit pos b hlt hb h192] at hrl
               by_cases hfit : pos + 2 ≤ limit
               · rw [ite_eq_left hfit] at hrl
-                cases List.lookup ((b - 192) * 256 + Dns.octet M (pos + 1)) tbl with
-                | none => simp at hrl
+                cases hlu : List.lookup ((b - 192) * 256 + Dns.octet M (pos + 1)) tbl with
+                | none => rw [hlu] at hrl; cases hrl
                 | some t =>
+                  rw [hlu] at hrl
                   simp only [Except.ok.injEq, Prod.mk.injEq] at hrl
                   obtain ⟨-, -, -, rfl⟩ := hrl
                   simp [h0]
@@ -135,11 +136,13 @@ theorem opt_present_eq (m : RM) :
         obtain ⟨a1, ha1, ha1v⟩ := Library.ok_of_spec
           (Array.index_usize_spec m.fixed 1#usize (by simp))
         simp only [hh', hh, ↓reduceIte, ha0, bind_ok, decide_true, Bool.true_and]
-        have ha0e : a0 = m.fixed.val[0]! := by simpa [Array.val] using ha0v
-        have ha1e : a1 = m.fixed.val[1]! := by simpa [Array.val] using ha1v
+        have ha0e : a0 = m.fixed.val[0]! := by
+          rw [List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem (by simp)]; exact ha0v
+        have ha1e : a1 = m.fixed.val[1]! := by
+          rw [List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem (by simp)]; exact ha1v
         by_cases h0 : a0 = 0#u8
-        · simp [h0, ha0e, ha1, ha1e]
-        · simp [h0, ha0e]
+        · rw [← ha0e, ← ha1e]; simp [h0, ha1]
+        · rw [← ha0e]; simp [h0]
       · have hh' : ¬ (m.have ≥ 2#usize) := fun h => hh (hge.mp h)
         simp [hh', hh]
     · simp [hs]
@@ -164,8 +167,10 @@ theorem fixed_byte_short (m : RM) (b : U8) (need : Nat)
   obtain ⟨h1, hh1, hh1v⟩ := DnsData.usize_succ_some m.have (by scalar_tac)
   let fx1 := m.fixed.from_slice (m.fixed.to_slice.set_opt m.have (some b))
   have hfx1 : fx1.val = m.fixed.val.set m.have.val b := by
-    simp [fx1, Array.from_slice, Array.to_slice, Slice.set_opt, h12, hlen12]
-  have hne : h1 ≠ mkUsize need := fun h => by
+    show (m.fixed.from_slice _).val = _
+    rw [Array.from_slice_val _ _ (by simp [Slice.set_opt_val_eq, Array.to_slice])]
+    simp [Slice.set_opt_val_eq, Array.to_slice, DnsName.set_opt_some]
+  have hne : h1 ≠ DnsRData.mkUsize need := fun h => by
     have := congrArg UScalar.val h
     rw [hh1v, DnsRData.mkUsize_val _ (by rcases hst with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> scalar_tac)] at this
     omega
@@ -177,19 +182,19 @@ theorem fixed_byte_short (m : RM) (b : U8) (need : Nat)
     dns_message.ReadMessage.advance_byte
   rcases hst with ⟨hs, rfl⟩ | ⟨hs, rfl⟩ | ⟨hs, rfl⟩
   · have hne12 : h1 ≠ 12#usize := fun h => by have := congrArg UScalar.val h; simp at this; omega
-    simp only [hfull, Bool.false_eq_true, ↓reduceIte, lift, bind_ok, ho1, core.option.Option.ok_or,
-      Library.result_branch_ok, hs, Array.to_slice_mut, core.slice.Slice.get_mut,
-      Slice.getElem?_Usize_eq, List.getElem?_eq_getElem (by omega : m.have.val < m.fixed.val.length),
+    simp [hfull, lift, ho1, core.option.Option.ok_or, Library.result_branch_ok, hs,
+      Array.to_slice_mut, core.slice.Slice.get_mut, Slice.getElem?_Usize_eq,
+      List.getElem?_eq_getElem (by omega : m.have.val < m.fixed.val.length),
       hh1, dns_message.ReadMessage.fixed_size, hne12, dns_message.ReadMessage.settle, fx1]
   · have hne4 : h1 ≠ 4#usize := fun h => by have := congrArg UScalar.val h; simp at this; omega
-    simp only [hfull, Bool.false_eq_true, ↓reduceIte, lift, bind_ok, ho1, core.option.Option.ok_or,
-      Library.result_branch_ok, hs, Array.to_slice_mut, core.slice.Slice.get_mut,
-      Slice.getElem?_Usize_eq, List.getElem?_eq_getElem (by omega : m.have.val < m.fixed.val.length),
+    simp [hfull, lift, ho1, core.option.Option.ok_or, Library.result_branch_ok, hs,
+      Array.to_slice_mut, core.slice.Slice.get_mut, Slice.getElem?_Usize_eq,
+      List.getElem?_eq_getElem (by omega : m.have.val < m.fixed.val.length),
       hh1, dns_message.ReadMessage.fixed_size, hne4, dns_message.ReadMessage.settle, fx1]
   · have hne10 : h1 ≠ 10#usize := fun h => by have := congrArg UScalar.val h; simp at this; omega
-    simp only [hfull, Bool.false_eq_true, ↓reduceIte, lift, bind_ok, ho1, core.option.Option.ok_or,
-      Library.result_branch_ok, hs, Array.to_slice_mut, core.slice.Slice.get_mut,
-      Slice.getElem?_Usize_eq, List.getElem?_eq_getElem (by omega : m.have.val < m.fixed.val.length),
+    simp [hfull, lift, ho1, core.option.Option.ok_or, Library.result_branch_ok, hs,
+      Array.to_slice_mut, core.slice.Slice.get_mut, Slice.getElem?_Usize_eq,
+      List.getElem?_eq_getElem (by omega : m.have.val < m.fixed.val.length),
       hh1, dns_message.ReadMessage.fixed_size, hne10, dns_message.ReadMessage.settle, fx1]
 
 /-- Running `runLoop` from a fixed-field stage when fewer than `need` bytes remain
@@ -207,7 +212,7 @@ theorem fixed_short_loop (bytes : Slice U8) (need : Nat) :
         h'.val = m.have.val + y.length ∧
         (∀ i < m.have.val, fx'.val[i]! = m.fixed.val[i]!) ∧
         (∀ j < y.length, fx'.val[m.have.val + j]! = y[j]!) ∧
-        DnsRData.runLoop m bytes taken true =
+        DnsData.runLoop m bytes taken true =
           ok (t, { m with offset := o', fixed := fx', «have» := h' }) := by
   intro y
   induction y with
@@ -234,12 +239,11 @@ theorem fixed_short_loop (bytes : Slice U8) (need : Nat) :
       rw [core.num.Usize.saturating_add_val_eq, UScalar.max_USize_eq]; simp; scalar_tac
     refine ⟨taken, m.offset, m.have, m.fixed, by simp, by simp, by simp,
       fun _ _ => rfl, fun _ h => by simp at h, ?_⟩
-    rw [DnsRData.runLoop, dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run_loop]
+    rw [DnsData.runLoop, dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run_loop]
     rcases hst with ⟨hs, _⟩ | ⟨hs, _⟩ | ⟨hs, _⟩ <;> (
-      simp only [↓reduceIte, hfull, Bool.false_eq_true, hget_rem, bind_ok,
-        dns_message.ReadMessage.run_stage, hs, hrf, bne_self_eq_false, hget0, lift, hsat]
+      simp [hfull, hget_rem, dns_message.ReadMessage.run_stage, hs, hrf, hget0, lift, hsat]
       rw [dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run_loop]
-      simp)
+      simp; cases m; simp at hs; subst hs; rfl)
   | cons b ys ih =>
     intro m taken hst ho hh hmax hdrop htle
     have hlen_rem : (Slice.drop bytes taken).val.length = ys.length + 1 := by
@@ -258,9 +262,18 @@ theorem fixed_short_loop (bytes : Slice U8) (need : Nat) :
           simp [dns_message.ReadMessage.fixed_size, hs, hh0]
       · have hlt : (Slice.drop bytes taken).length < need := by
           simp only [Slice.length, hlen_rem]; simp at hh; omega
-        rcases hst with ⟨hs, rfl⟩ | ⟨hs, rfl⟩ | ⟨hs, rfl⟩ <;>
+        have hlen_sub : bytes.val.length - taken.val < need := by
+          have := congrArg List.length hdrop; simp at this; simp at hh; omega
+        rcases hst with ⟨hs, rfl⟩ | ⟨hs, rfl⟩ | ⟨hs, rfl⟩
+        · have hnot : ¬ (12 ≤ bytes.val.length - taken.val) := by omega
           simp [dns_message.ReadMessage.fixed_size, hs, hh0, core.slice.Slice.get,
-            core.slice.index.SliceIndexRangeToUsizeSlice.get, show ¬ (Slice.drop bytes taken).length ≥ _ by omega]
+            core.slice.index.SliceIndexRangeToUsizeSlice.get, hnot]
+        · have hnot : ¬ (4 ≤ bytes.val.length - taken.val) := by omega
+          simp [dns_message.ReadMessage.fixed_size, hs, hh0, core.slice.Slice.get,
+            core.slice.index.SliceIndexRangeToUsizeSlice.get, hnot]
+        · have hnot : ¬ (10 ≤ bytes.val.length - taken.val) := by omega
+          simp [dns_message.ReadMessage.fixed_size, hs, hh0, core.slice.Slice.get,
+            core.slice.index.SliceIndexRangeToUsizeSlice.get, hnot]
     obtain ⟨o1, h1, fx1, ho1v, hh1v, hfx1, hbyte⟩ :=
       fixed_byte_short m b need hst ho (by simp at hh; omega) (by simp at hmax; omega)
     let tk1 := core.num.Usize.saturating_add taken 1#usize
@@ -282,7 +295,8 @@ theorem fixed_short_loop (bytes : Slice U8) (need : Nat) :
     refine ⟨tf, of, hf, fxf, by simp [htfv, htk1v]; omega, by simp [hofv, ho1v]; omega,
       by simp [hhfv, hh1v]; omega, ?_, ?_, ?_⟩
     · intro i hi
-      rw [hprev i (by simp [hh1v]; omega), hfx1, List.getElem!_set_ne (by omega)]
+      rw [hprev i (by simp [hh1v]; omega), hfx1, List.getElem!_eq_getElem?_getD,
+        List.getElem?_set_ne (by omega), ← List.getElem!_eq_getElem?_getD]
     · intro j hj
       cases j with
       | zero =>
@@ -294,12 +308,10 @@ theorem fixed_short_loop (bytes : Slice U8) (need : Nat) :
       | succ j' =>
         have := hnew j' (by simp at hj; omega)
         simpa [hh1v, Nat.add_assoc, Nat.add_comm 1 j'] using this
-    · rw [DnsRData.runLoop, dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run_loop]
+    · rw [DnsData.runLoop, dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run_loop]
       rcases hst with ⟨hs, _⟩ | ⟨hs, _⟩ | ⟨hs, _⟩ <;> (
-        simp only [↓reduceIte, hfull, Bool.false_eq_true, hget_rem, bind_ok,
-          dns_message.ReadMessage.run_stage, hs, hrf, bne_self_eq_false, hget0, hbyte,
-          show (1#usize != 0#usize) = true by decide, lift]
-        exact hloop)
+        simp [hfull, hget_rem, dns_message.ReadMessage.run_stage, hs, hrf, hget0, hbyte, lift]
+        simpa [hs, DnsData.runLoop, tk1, show (1#usize != 0#usize) = true by decide] using hloop)
 
 /-! ## Header stage -/
 
@@ -324,7 +336,7 @@ theorem header_stage_full (msg : Slice U8) (h12 : 12 ≤ msg.val.length)
       DnsRData.TableRep p1.lengths [] ∧
       p1.out = some (.Ok (if 4 ≤ s'.val then .Last (.Header h) else .More (.Header h))) := by
   obtain ⟨p0, hp0⟩ : ∃ p0, dns_message.Message.parser = ok p0 :=
-    ⟨_, by unfold dns_message.Message.parser dns_message.NameScan.new; rfl⟩
+    ⟨_, by simp only [dns_message.Message.parser, dns_message.NameScan.new, bind_ok]; rfl⟩
   have hp0_eq : p0 = {
       lengths := Array.repeat 16384#usize 0#u8,
       offset := 0#usize,
@@ -342,8 +354,8 @@ theorem header_stage_full (msg : Slice U8) (h12 : 12 ≤ msg.val.length)
       data := .Opaque,
       opt_seen := false,
       out := none } := by
-    unfold dns_message.Message.parser dns_message.NameScan.new at hp0
-    exact (ok.injEq.mp hp0).symm
+    simp only [dns_message.Message.parser, dns_message.NameScan.new, bind_ok, ok.injEq] at hp0
+    exact hp0.symm
   obtain ⟨fixed, hget_fixed, hfixed_val⟩ := DnsData.get_to msg 12#usize (by simpa using h12)
   have hfixed_len : fixed.length = 12 := by simp [Slice.length, hfixed_val, h12]
   obtain ⟨rH, hrH, -, hrH12⟩ := DnsFraming.header_read fixed
@@ -377,18 +389,11 @@ theorem header_stage_full (msg : Slice U8) (h12 : 12 ≤ msg.val.length)
   have hsat12 : core.num.Usize.saturating_add 0#usize 12#usize = 12#usize := by
     apply UScalar.eq_of_val_eq
     rw [core.num.Usize.saturating_add_val_eq, UScalar.max_USize_eq]; simp; omega
-  obtain ⟨fxA, hfxA⟩ : ∃ fxA : Std.Array U8 12#usize,
-      (do
-        let o1 ← core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice U8) fixed 0#usize
-        let o2 ← core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice U8) fixed 1#usize
-        match o1 with
-        | none => ok p0.fixed
-        | some high =>
-          match o2 with
-          | none => ok p0.fixed
-          | some low =>
-            let a1 ← Array.update p0.fixed 0#usize high
-            Array.update a1 1#usize low) = ok fxA := by
+  obtain ⟨fxA, hg0_fx, hg1_fx, a1_fx, ha1_fx, ha2_fx⟩ : ∃ (fxA : Std.Array U8 12#usize) (hg0 : core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice U8) fixed 0#usize = ok (some (fixed.val[0]'(by rw [hfixed_val]; simp; omega))))
+      (hg1 : core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice U8) fixed 1#usize = ok (some (fixed.val[1]'(by rw [hfixed_val]; simp; omega))))
+      (a1 : Std.Array U8 12#usize),
+      Array.update p0.fixed 0#usize (fixed.val[0]'(by rw [hfixed_val]; simp; omega)) = ok a1 ∧
+      Array.update a1 1#usize (fixed.val[1]'(by rw [hfixed_val]; simp; omega)) = ok fxA := by
     have hlt0 : (0#usize).val < fixed.val.length := by rw [hfixed_val]; simp; omega
     have hlt1 : (1#usize).val < fixed.val.length := by rw [hfixed_val]; simp; omega
     have hg0 : core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice U8) fixed 0#usize =
@@ -401,12 +406,23 @@ theorem header_stage_full (msg : Slice U8) (h12 : 12 ≤ msg.val.length)
       (Array.update_spec p0.fixed 0#usize (fixed.val[0]'hlt0) (by simp))
     obtain ⟨a2, ha2, _⟩ := Library.ok_of_spec
       (Array.update_spec a1 1#usize (fixed.val[1]'hlt1) (by simp))
-    exact ⟨a2, by simp [hg0, hg1, ha1, ha2]⟩
+    exact ⟨a2, hg0, hg1, a1, ha1, ha2⟩
+  have hp0_st : p0.stage = .Header := by rw [hp0_eq]
+  have hp0_hv : p0.have = 0#usize := by rw [hp0_eq]
+  have hp0_off : p0.offset = 0#usize := by rw [hp0_eq]
+  have hp0_out : p0.out = none := by rw [hp0_eq]
+  have hp0_opt : p0.opt_seen = false := by rw [hp0_eq]
+  have hp0_sec : p0.section = 0#usize := by rw [hp0_eq]
   let mMid : RM := { p0 with offset := 12#usize, fixed := fxA, «have» := 12#usize, counts := c }
-  obtain ⟨s', hs', hadv⟩ := DnsRData.advance_spec mMid (by simp [mMid, hp0_eq])
+  obtain ⟨s', hs', hadv⟩ := DnsRData.advance_spec mMid
   have hrep0 : DnsRData.TableRep p0.lengths [] := by
     intro k hk
-    rw [hp0_eq]; simp [Array.repeat, List.getElem!_eq_getElem?_getD, hk]
+    have hl_eq : p0.lengths = Array.repeat 16384#usize 0#u8 := by rw [hp0_eq]
+    rw [hl_eq]
+    simp only [Array.repeat_val, List.getElem!_eq_getElem?_getD, List.getElem?_replicate,
+      List.lookup_nil]
+    have hk' : k < (16384#usize : Usize).val := by simpa using hk
+    simp [hk', hk]
   let p1 : RM := {
       lengths := p0.lengths, offset := 12#usize,
       stage := if 4 ≤ s'.val then .Done else .Name,
@@ -418,12 +434,14 @@ theorem header_stage_full (msg : Slice U8) (h12 : 12 ≤ msg.val.length)
   have hrf : dns_message.ReadMessage.run_fixed p0 msg = ok (12#usize, p1) := by
     unfold dns_message.ReadMessage.run_fixed
     have hfd : dns_message.ReadMessage.fixed_done
-        { p0 with offset := 12#usize, fixed := fxA, «have» := 12#usize } fixed =
+        { p0 with offset := 12#usize, stage := .Header, fixed := fxA, «have» := 12#usize } fixed =
         ok (.Ok (), p1) := by
       unfold dns_message.ReadMessage.fixed_done
-      simp only [hp0_eq, ↓reduceIte, hrH, bind_ok, Pz.u16_get]
+      simp [hrH, Pz.u16_get]
+      let mMid' : RM := { p0 with offset := 12#usize, stage := .Header, counts := c, fixed := fxA, «have» := 12#usize }
+      have hm_eq : mMid' = mMid := by simp [mMid', mMid, hp0_st]
       change (do
-        let self1 ← dns_message.ReadMessage.advance mMid
+        let self1 ← dns_message.ReadMessage.advance mMid'
         let (s1, b1) ← match self1.stage with
           | .Header => ok (dns_message.Stage.Header, false)
           | .Name => ok (dns_message.Stage.Name, false)
@@ -431,50 +449,27 @@ theorem header_stage_full (msg : Slice U8) (h12 : 12 ≤ msg.val.length)
           | .Record => ok (dns_message.Stage.Record, false)
           | .Data => ok (dns_message.Stage.Data, false)
           | .Done => ok (dns_message.Stage.Done, true)
-        if b1 then ok (.Ok (), { self1 with stage := s1, out := some (.Ok (.Last (.Header h))) })
-        else ok (.Ok (), { self1 with stage := s1, out := some (.Ok (.More (.Header h))) })) = ok (.Ok (), p1)
-      rw [hadv, bind_ok]
-      by_cases h4 : 4 ≤ s'.val <;> simp [h4, p1, mMid, hp0_eq]
-    have hfxA' : (do
-        let o1 ← core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice U8) fixed 0#usize
-        let o2 ← core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice U8) fixed 1#usize
-        let a ← match o1 with
-          | none => ok p0.fixed
-          | some high => match o2 with
-            | none => ok p0.fixed
-            | some low => do let a1 ← Array.update p0.fixed 0#usize high; Array.update a1 1#usize low
-        let i ← lift (core.num.Usize.saturating_add p0.offset 12#usize)
-        let (result, self1) ← dns_message.ReadMessage.fixed_done { p0 with offset := i, fixed := a, «have» := 12#usize } fixed
-        let self2 ← dns_message.ReadMessage.settle self1 result
-        ok (12#usize, self2)) = ok (12#usize, p1) := by
-      obtain ⟨o1, ho1, hrest1⟩ := DnsNameRun.bind_ok_inv hfxA
-      obtain ⟨o2, ho2, hrest2⟩ := DnsNameRun.bind_ok_inv hrest1
-      rw [ho1, bind_ok, ho2, bind_ok, hrest2, bind_ok]
-      simp only [hp0_eq, lift, bind_ok, hsat12]
-      change (do
-        let (result, self1) ← dns_message.ReadMessage.fixed_done
-          { p0 with offset := 12#usize, fixed := fxA, «have» := 12#usize } fixed
-        let self2 ← dns_message.ReadMessage.settle self1 result
-        ok (12#usize, self2)) = ok (12#usize, p1)
-      rw [hfd, bind_ok, dns_message.ReadMessage.settle]
-    simp only [dns_message.ReadMessage.fixed_size, hp0_eq, bne_self_eq_false, Bool.false_eq_true,
-      ↓reduceIte, hget_fixed, bind_ok]
-    exact hfxA'
+        if b1 = true then ok (core.result.Result.Ok (), { self1 with stage := s1, out := some (core.result.Result.Ok (.Last (.Header h))) })
+        else ok (core.result.Result.Ok (), { self1 with stage := s1, out := some (core.result.Result.Ok (.More (.Header h))) })) = ok (.Ok (), p1)
+      rw [hm_eq, hadv, bind_ok]
+      by_cases h4 : 4 ≤ s'.val <;> simp [h4, p1, mMid, hp0_opt]
+    simp only [dns_message.ReadMessage.fixed_size, hp0_st, hp0_hv, bne_self_eq_false, Bool.false_eq_true,
+      ↓reduceIte, hget_fixed, bind_ok, hg0_fx, hg1_fx, ha1_fx, ha2_fx, hp0_off, lift, hsat12]
+    rw [hfd, bind_ok]
+    simp [dns_message.ReadMessage.settle]
   have hrun : dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run p0 msg = ok (12#usize, p1) := by
     unfold dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run
     rw [dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run_loop]
     have hfull0 : dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.full p0 = ok false := by
-      simp [dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.full, hp0_eq]
+      simp [dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.full, hp0_st, hp0_out]
     have hget0 := DnsData.get_from msg 0#usize (by simp)
     have hdrop0 : Slice.drop msg 0#usize = msg := by
-      apply Slice.eq_iff.mpr; simp [Slice.drop]
+      apply Slice.ext; simp [Slice.drop]
     rw [hdrop0] at hget0
-    simp only [↓reduceIte, hfull0, Bool.false_eq_true, hget0, bind_ok,
-      dns_message.ReadMessage.run_stage, hp0_eq, hrf, show (12#usize != 0#usize) = true by decide,
-      lift, hsat12]
+    simp [hfull0, hget0, dns_message.ReadMessage.run_stage, hp0_st, hrf, lift, hsat12]
     exact DnsData.loop_out p1 msg 12#usize
-      (.Ok (if s' = .Done then .Last (.Header h) else .More (.Header h))) rfl
-  refine ⟨p0, hp0, h, s', c, p1, hrun, hdh_msg, hid_msg, hc_map, by simpa [mMid, hp0_eq] using hs',
+      (.Ok (if 4 ≤ s'.val then .Last (.Header h) else .More (.Header h))) rfl
+  refine ⟨p0, hp0, h, s', c, p1, hrun, hdh_msg, hid_msg, hc_map, by simpa [mMid, hp0_sec] using hs',
     rfl, rfl, rfl, rfl, rfl, rfl, rfl, hrep0, rfl⟩
 
 /-! ## `NameScan` preserves `start` -/
@@ -508,9 +503,8 @@ theorem nameScan_take_start (s : dns_message.NameScan) (b : U8)
           simp only at hcf
           obtain ⟨r2, -, hr2⟩ := DnsNameRun.bind_ok_inv hcf
           simp only [ok.injEq, Prod.mk.injEq] at hr2; rw [← hr2.2]
-      · cases hc : s.compressed <;>
-          (simp only [hc, ok.injEq, Prod.mk.injEq] at h; rw [← h.2])
-      · simp only [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
+      · cases hc : s.compressed <;> (simp [hc] at h; rw [← h.2])
+      · simp at h; rw [← h.2]
     | some high =>
       simp only [hptr, core.option.Option.take, lift, bind_ok] at h
       obtain ⟨i1, -, hi1⟩ := DnsNameRun.bind_ok_inv h
@@ -565,7 +559,8 @@ theorem nameScan_octet_start (s : dns_message.NameScan) (b : U8)
       simp only [ok.injEq, Prod.mk.injEq] at hcf'; rw [← hcf'.2.1, hc1]
     | Root =>
       obtain ⟨⟨r1, L1⟩, -, hr1⟩ := DnsNameRun.bind_ok_inv hcf
-      simp only [ok.injEq, Prod.mk.injEq] at hr1; rw [← hr1.2.1, hc1]
+      have hr1' : ok (r1, s1, L1) = ok (r, s', L') := hr1
+      simp only [ok.injEq, Prod.mk.injEq] at hr1'; rw [← hr1'.2.1, hc1]
     | Pointer target =>
       obtain ⟨sl, -, hsl⟩ := DnsNameRun.bind_ok_inv hcf
       obtain ⟨opt, -, h2⟩ := DnsNameRun.bind_ok_inv hsl
@@ -582,9 +577,11 @@ theorem nameScan_octet_start (s : dns_message.NameScan) (b : U8)
         · have h4' : ok (core.result.Result.Err dns_message.Error.Pointer, s1, L) = ok (r, s', L') := by
             simpa [hv] using h4
           simp only [ok.injEq, Prod.mk.injEq] at h4'; rw [← h4'.2.1, hc1]
-        · simp only [hv, ↓reduceIte] at h4
-          obtain ⟨⟨r2, L1⟩, -, hr2⟩ := DnsNameRun.bind_ok_inv h4
-          simp only [ok.injEq, Prod.mk.injEq] at hr2; rw [← hr2.2.1, hc1]
+        · have h4'' : (do let (r2, L1) ← s1.finish_name v1 L B; ok (r2, s1, L1)) = ok (r, s', L') := by
+            simpa [hv] using h4
+          obtain ⟨⟨r2, L1⟩, -, hr2⟩ := DnsNameRun.bind_ok_inv h4''
+          have hr2' : ok (r2, s1, L1) = ok (r, s', L') := hr2
+          simp only [ok.injEq, Prod.mk.injEq] at hr2'; rw [← hr2'.2.1, hc1]
 
 theorem nameScan_byte_start (s : dns_message.NameScan) (b : U8) (o : Usize)
     (L : Std.Array U8 16384#usize) (B : Std.Array (U16 × U8) 128#usize)
@@ -612,8 +609,10 @@ theorem nameScan_byte_start (s : dns_message.NameScan) (b : U8) (o : Usize)
         let (r2, self1, lengths1) ← dns_message.NameScan.octet { s with result := r0 } b L B
         ok (r2, self1, lengths1, B)) = ok (r1, s1, L1, B1) at ha1
       obtain ⟨⟨r2, s2, L2⟩, ho, h3⟩ := DnsNameRun.bind_ok_inv ha1
-      simp only [ok.injEq, Prod.mk.injEq] at h3
-      rw [← h3.2.1]; exact nameScan_octet_start _ _ _ _ _ _ _ ho
+      have h3' : ok (r2, s2, L2, B) = ok (r1, s1, L1, B1) := h3
+      simp only [ok.injEq, Prod.mk.injEq] at h3'
+      have hc := nameScan_octet_start _ _ _ _ _ _ _ ho
+      rw [← h3'.2.1]; exact hc
     | true =>
       simp only [↓reduceIte, lift, bind_ok] at ha1
       split at ha1
@@ -624,15 +623,20 @@ theorem nameScan_byte_start (s : dns_message.NameScan) (b : U8) (o : Usize)
         | Break res =>
           simp only at hcf
           obtain ⟨r2, -, h3⟩ := DnsNameRun.bind_ok_inv hcf
-          simp only [ok.injEq, Prod.mk.injEq] at h3; rw [← h3.2.1, hcr]
+          have h3' : ok (r2, sr, L, Br) = ok (r1, s1, L1, B1) := h3
+          simp only [ok.injEq, Prod.mk.injEq] at h3'; rw [← h3'.2.1, hcr]
         | Continue _ =>
           simp only at hcf
           obtain ⟨⟨r2, s2, L2⟩, ho, h3⟩ := DnsNameRun.bind_ok_inv hcf
-          simp only [ok.injEq, Prod.mk.injEq] at h3
-          rw [← h3.2.1, nameScan_octet_start _ _ _ _ _ _ _ ho, hcr]
+          have h3' : ok (r2, s2, L2, Br) = ok (r1, s1, L1, B1) := h3
+          simp only [ok.injEq, Prod.mk.injEq] at h3'
+          have hc := nameScan_octet_start _ _ _ _ _ _ _ ho
+          rw [← h3'.2.1, hc, hcr]
       · obtain ⟨⟨r2, s2, L2⟩, ho, h3⟩ := DnsNameRun.bind_ok_inv ha1
-        simp only [ok.injEq, Prod.mk.injEq] at h3
-        rw [← h3.2.1]; exact nameScan_octet_start _ _ _ _ _ _ _ ho
+        have h3' : ok (r2, s2, L2, B) = ok (r1, s1, L1, B1) := h3
+        simp only [ok.injEq, Prod.mk.injEq] at h3'
+        have hc := nameScan_octet_start _ _ _ _ _ _ _ ho
+        rw [← h3'.2.1]; exact hc
 
 theorem nameScan_fold_start : ∀ (l : List U8) (st0 st : DnsName.St),
     st0.2.2.2.val + l.length ≤ Usize.max →
@@ -649,12 +653,13 @@ theorem nameScan_fold_start : ∀ (l : List U8) (st0 st : DnsName.St),
     · obtain ⟨o1, ho1, hso⟩ := DnsName.step_open s0 L0 B0 o0 b hr0 (by simp at hmax; omega)
       rw [hso] at hstep
       obtain ⟨⟨s1, L1, B1⟩, hbyte, hst1⟩ := DnsNameRun.bind_ok_inv hstep
-      simp only [ok.injEq] at hst1; subst hst1
+      have hst1' : ok (s1, L1, B1, o1) = ok st1 := hst1
+      simp only [ok.injEq] at hst1'; subst hst1'
       have hih := ih (s1, L1, B1, o1) st (by simp at hmax ⊢; omega) hrest
       exact hih.trans (nameScan_byte_start _ _ _ _ _ _ _ _ hbyte)
-    · rw [DnsName.step_done (s0, L0, B0, o0) b (by simp [hr0]), ok.injEq] at hstep; subst hstep
+    · rw [DnsName.step] at hstep; simp only [hr0, ok.injEq] at hstep; subst hstep
       exact ih _ st (by simp at hmax ⊢; omega) hrest
-    · rw [DnsName.step_done (s0, L0, B0, o0) b (by simp [hr0]), ok.injEq] at hstep; subst hstep
+    · rw [DnsName.step] at hstep; simp only [hr0, ok.injEq] at hstep; subst hstep
       exact ih _ st (by simp at hmax ⊢; omega) hrest
 
 /-! ## Question step (Section 0) -/
@@ -680,7 +685,7 @@ theorem question_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
           qev.kind.val = q.qtype.val ∧ qev.class.val = q.qclass.val ∧
           qev.name.wire.start = m.offset ∧ qev.name.wire.end.val + 4 = e ∧
           DnsRData.Completed
-            { m with lengths := m'.lengths, offset := mkUsize e } m' (.Question qev)
+            { m with lengths := m'.lengths, offset := DnsRData.mkUsize e } m' (.Question qev)
       | .error _ =>
         m'.opt_seen = false ∧ m'.section = 0#usize ∧
         ((∃ err, m'.out = some (.Err err) ∧ m'.stage = .Done) ∨
@@ -694,7 +699,7 @@ theorem question_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
   have hget0 : core.slice.Slice.get (core.slice.index.SliceIndexRangeFromUsizeSlice U8)
       rest { start := 0#usize } = ok (some rest) := by
     have := DnsData.get_from rest 0#usize (by simp)
-    have hd : Slice.drop rest 0#usize = rest := by apply Slice.eq_iff.mpr; simp [Slice.drop]
+    have hd : Slice.drop rest 0#usize = rest := by apply Slice.ext; simp [Slice.drop]
     rwa [hd] at this
   -- Run `NameScan::run` on `rest` via `DnsName.name_field_gen` + `DnsNameRun.run_fold`.
   obtain ⟨st, hfold, hout⟩ := DnsName.name_field_gen msg.val m.offset msg.val.length .Allowed
@@ -714,6 +719,7 @@ theorem question_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
     apply UScalar.eq_of_val_eq
     rw [core.num.Usize.saturating_add_val_eq, UScalar.max_USize_eq]; simp; scalar_tac
   -- Split on `Dns.decodeName wire(msg.val) tbl msg.val.length m.offset.val`.
+  simp only [DnsName.tblRead, DnsName.extra, List.append_nil] at hout
   unfold Dns.decodeQuestion
   simp only [List.length_map]
   revert hout
@@ -733,10 +739,10 @@ theorem question_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
         labels := st.2.2.1 }
       have hrn : dns_message.ReadMessage.run_name m rest = ok (tn, m1) := by
         unfold dns_message.ReadMessage.run_name dns_message.ReadMessage.name_step
-        simp only [hnr', bind_ok, lift, hres, Library.result_branch_ok, Bool.false_eq_true,
-          ↓reduceIte, dns_message.ReadMessage.settle, m1]
+        simp [hnr', lift, hres, Library.result_branch_ok, dns_message.ReadMessage.settle, m1]
       refine ⟨tn, m1, ?_, hopt, hsec, Or.inr ⟨ho, Or.inl hs,
         fun h => by have := congrArg UScalar.val h; simp [m1, ho1_val] at this; omega, by omega⟩⟩
+      change dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run m rest = ok (tn, m1)
       unfold dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run
       rw [dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run_loop]
       by_cases htn0 : tn = 0#usize
@@ -745,10 +751,11 @@ theorem question_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
         have hg0 : core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice U8)
             rest 0#usize = ok none := by
           simp [core.slice.Slice.get, Slice.getElem?_Usize_eq, hnil]
-        simp only [↓reduceIte, hfull, Bool.false_eq_true, hget0, bind_ok,
-          dns_message.ReadMessage.run_stage, hs, hrn, htn0, bne_self_eq_false, hg0, lift, hsat0_tn]
+        simp [hfull, hget0, dns_message.ReadMessage.run_stage, hs, hrn, htn0, hg0, lift]
+        rw [htn0] at hsat0_tn; rw [hsat0_tn]
         rw [dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run_loop]; simp
-      · have hget_end : core.slice.Slice.get (core.slice.index.SliceIndexRangeFromUsizeSlice U8)
+      · have htn_val_nz : tn.val ≠ 0 := fun h => htn0 (UScalar.eq_of_val_eq h)
+        have hget_end : core.slice.Slice.get (core.slice.index.SliceIndexRangeFromUsizeSlice U8)
             rest { start := tn } = ok (some (Slice.drop rest tn)) :=
           DnsData.get_from rest tn htn_le
         have hdrop_nil : (Slice.drop rest tn).val = [] := by
@@ -759,25 +766,23 @@ theorem question_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
         have hnr0 : dns_message.NameScan.run m1.scan (Slice.drop rest tn) m1.offset m1.lengths m1.labels =
             ok (0#usize, m1.scan, m1.lengths, m1.labels) := by
           rw [dns_message.NameScan.run, dns_message.NameScan.run_loop]
-          simp [m1, hres, hg0]
+          simp [m1, hres, hg0]; cases hst1 : st.1; rw [hst1] at hres; simp at hres; subst hres; rfl
         have hsat_o1 : core.num.Usize.saturating_add m1.offset 0#usize = m1.offset := by
           apply UScalar.eq_of_val_eq
           rw [core.num.Usize.saturating_add_val_eq, UScalar.max_USize_eq]; simp; scalar_tac
         have hrn0 : dns_message.ReadMessage.run_name m1 (Slice.drop rest tn) = ok (0#usize, m1) := by
           unfold dns_message.ReadMessage.run_name dns_message.ReadMessage.name_step
-          simp only [hnr0, bind_ok, lift, hsat_o1, m1, hres, Library.result_branch_ok,
-            Bool.false_eq_true, ↓reduceIte, dns_message.ReadMessage.settle]
+          simp [hnr0, lift, hsat_o1, m1, hres, Library.result_branch_ok, dns_message.ReadMessage.settle]
         have hfull1 : dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.full m1 = ok false := by
           simp [dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.full, m1, hs, ho]
         have hsat_tn0 : core.num.Usize.saturating_add tn 0#usize = tn := by
           apply UScalar.eq_of_val_eq
           rw [core.num.Usize.saturating_add_val_eq, UScalar.max_USize_eq]; simp; scalar_tac
-        simp only [↓reduceIte, hfull, Bool.false_eq_true, hget0, bind_ok,
-          dns_message.ReadMessage.run_stage, hs, hrn, show (tn != 0#usize) = true by simp [htn0],
-          lift, hsat0_tn]
+        have htn_ne0 : (tn != 0#usize) = true := by simp [htn0]
+        have hm1_st : m1.stage = .Name := hs
+        simp [hfull, hget0, dns_message.ReadMessage.run_stage, hs, hrn, htn0, htn_val_nz, htn_ne0, lift, hsat0_tn]
         rw [dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run_loop]
-        simp only [↓reduceIte, hfull1, Bool.false_eq_true, hget_end, bind_ok,
-          dns_message.ReadMessage.run_stage, m1, hs, hrn0, bne_self_eq_false, hg0, lift, hsat_tn0]
+        simp [hfull1, hget_end, dns_message.ReadMessage.run_stage, hm1_st, hrn0, hg0, lift, hsat_tn0]
         rw [dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run_loop]; simp
     · exact absurd hres hne_ok
     · -- Name error (`Err e`): settles to `Stage.Done, out = some (.Err e)`.
@@ -790,20 +795,21 @@ theorem question_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
         out := some (.Err e) }
       have hrn : dns_message.ReadMessage.run_name m rest = ok (tn, m1) := by
         unfold dns_message.ReadMessage.run_name dns_message.ReadMessage.name_step
-        simp only [hnr', bind_ok, lift, hres, Library.result_branch_err,
+        simp [hnr', lift, hres, Library.result_branch_err,
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
           dns_message.ReadMessage.settle, m1]
       have htn_pos : 0 < tn.val := by
         have hlt_off := (DnsRData.nameScan_fold_props rest.val _ st hmax_rest (by rw [hrest_val]; exact hfold)).2.2 rfl
-          (by intro hnil; rw [hnil] at hfold; simp at hfold; subst hfold; simp at hres)
-        omega
+          (by intro hnil; rw [← hrest_val, hnil] at hfold; simp only [List.foldlM_nil, pure, ok.injEq] at hfold; rw [← hfold] at hres; simp at hres)
+        simp only at hlt_off; omega
+      have htn_val_nz : tn.val ≠ 0 := by omega
       have htn_ne0 : tn != 0#usize := by
         simp only [bne_iff_ne, ne_eq]; intro h; rw [h] at htn_pos; simp at htn_pos
       refine ⟨tn, m1, ?_, hopt, hsec, Or.inl ⟨e, rfl, rfl⟩⟩
+      change dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run m rest = ok (tn, m1)
       unfold dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run
       rw [dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run_loop]
-      simp only [↓reduceIte, hfull, Bool.false_eq_true, hget0, bind_ok,
-        dns_message.ReadMessage.run_stage, hs, hrn, htn_ne0, lift, hsat0_tn]
+      simp [hfull, hget0, dns_message.ReadMessage.run_stage, hs, hrn, htn_ne0, htn_val_nz, lift, hsat0_tn]
       exact DnsData.loop_out m1 rest tn (.Err e) rfl
   | ok rdn =>
     obtain ⟨qname, eN, tbl'⟩ := rdn
@@ -811,6 +817,7 @@ theorem question_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
     have hbounds := DnsRData.decodeName_bounds wire(msg.val) tbl msg.val.length m.offset.val h12 hprior qname eN tbl' hdn
     have htn_eq : m.offset.val + tn.val = eN := by omega
     have htn_pos : 0 < tn.val := by omega
+    have htn_val_nz : tn.val ≠ 0 := by omega
     have htn_ne0 : tn != 0#usize := by
       simp only [bne_iff_ne, ne_eq]; intro h; rw [h] at htn_pos; simp at htn_pos
     let oN := core.num.Usize.saturating_add m.offset tn
@@ -826,15 +833,13 @@ theorem question_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
       labels := st.2.2.1 }
     have hrn : dns_message.ReadMessage.run_name m rest = ok (tn, mQ) := by
       unfold dns_message.ReadMessage.run_name dns_message.ReadMessage.name_step
-      simp only [hnr', bind_ok, lift, hres, Library.result_branch_ok, ↓reduceIte, hsec,
-        dns_message.ReadMessage.settle, mQ, oN]
+      simp [hnr', lift, hres, Library.result_branch_ok, hsec, dns_message.ReadMessage.settle, mQ, oN]
     have hstep1 : dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run m rest =
-        DnsRData.runLoop mQ rest tn true := by
+        DnsData.runLoop mQ rest tn true := by
       unfold dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run
       rw [dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run_loop]
-      simp only [↓reduceIte, hfull, Bool.false_eq_true, hget0, bind_ok,
-        dns_message.ReadMessage.run_stage, hs, hrn, htn_ne0, lift, hsat0_tn]
-      rfl
+      simp [hfull, hget0, dns_message.ReadMessage.run_stage, hs, hrn, htn_ne0, htn_val_nz, lift, hsat0_tn,
+        DnsData.runLoop]
     have hdropQ : rest.val.drop tn.val = msg.val.drop eN := by
       simp [rest, Slice.drop, List.drop_drop, htn_eq]
     -- Now check whether 4 bytes remain after `eN` for QTYPE and QCLASS.
@@ -859,7 +864,7 @@ theorem question_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
       have hfx4_len : fx4.length = 4 := by simp [Slice.length, hfx4_eq]; omega
       have hfx4_at : ∀ i < 4, fx4.val[i]! = msg.val[eN + i]! := by
         intro i hi; rw [hfx4_eq, List.getElem!_eq_getElem?_getD, List.getElem?_take,
-          if_pos hi, List.getElem?_drop, List.getElem!_eq_getElem?_getD]
+          ite_eq_left hi, List.getElem?_drop, List.getElem!_eq_getElem?_getD]
       have hlt0 : (0#usize).val < fx4.val.length := by rw [hfx4_eq]; simp; omega
       have hlt1 : (1#usize).val < fx4.val.length := by rw [hfx4_eq]; simp; omega
       obtain ⟨a1, ha1, _⟩ := Library.ok_of_spec (Array.update_spec mQ.fixed 0#usize (fx4.val[0]'hlt0) (by simp))
@@ -875,25 +880,26 @@ theorem question_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
       let qcls := core.num.U16.from_be_bytes (Array.make 2#usize [b2, b3])
       let qev : dns_message.Question := { «name» := mQ.name, kind := qkind, «class» := qcls }
       have hqkind_v : qkind.val = Dns.be16 wire(msg.val) eN := by
-        rw [Pz.be16_val, DnsFraming.be16_at msg.val eN (by omega)]; rfl
+        rw [Pz.be16_val, DnsFraming.be16_at msg.val eN (by omega)]
       have hqcls_v : qcls.val = Dns.be16 wire(msg.val) (eN + 2) := by
-        rw [Pz.be16_val, DnsFraming.be16_at msg.val (eN + 2) (by omega)]; rfl
-      have hsplit4 : ∃ arr4 rest4, fictionet_pz.split 4#usize fx4 = ok (some (arr4, rest4)) ∧
+        rw [Pz.be16_val, DnsFraming.be16_at msg.val (eN + 2) (by omega)]
+      have hsplit4 : ∃ (arr4 : Std.Array U8 4#usize) (rest4 : Slice U8),
+          fictionet_pz.split 4#usize fx4 = ok (some (arr4, rest4)) ∧
           arr4.val = [b0, b1, b2, b3] := by
         rw [Pz.split_eq, dite_eq_right (by simp [hfx4_len])]
         refine ⟨_, _, rfl, ?_⟩
-        rw [Pz.headOf_val, hfx4_eq]
-        have : ∀ k, k + 4 ≤ msg.val.length → (msg.val.drop k).take 4 =
-            [msg.val[k]!, msg.val[k + 1]!, msg.val[k + 2]!, msg.val[k + 3]!] := by
-          intro k hk
-          have h0 : k < msg.val.length := by omega
-          have h1 : k + 1 < msg.val.length := by omega
-          have h2 : k + 2 < msg.val.length := by omega
-          have h3 : k + 3 < msg.val.length := by omega
-          simp [List.drop_eq_getElem_cons h0, List.drop_eq_getElem_cons h1,
-            List.drop_eq_getElem_cons h2, List.drop_eq_getElem_cons h3,
-            List.getElem!_eq_getElem?_getD, h0, h1, h2, h3]
-        simp [List.take_take, this eN h4le, b0, b1, b2, b3]
+        rw [Pz.headOf_val, hfx4_eq, List.take_take, show (4#usize : Usize).val = 4 by rfl, Nat.min_self]
+        have h0 : eN < msg.val.length := by omega
+        have h1 : eN + 1 < msg.val.length := by omega
+        have h2 : eN + 2 < msg.val.length := by omega
+        have h3 : eN + 3 < msg.val.length := by omega
+        rw [List.drop_eq_getElem_cons h0, List.take_succ_cons,
+            List.drop_eq_getElem_cons h1, List.take_succ_cons,
+            List.drop_eq_getElem_cons h2, List.take_succ_cons,
+            List.drop_eq_getElem_cons h3, List.take_succ_cons, List.take_zero]
+        simp only [b0, b1, b2, b3, List.getElem!_eq_getElem?_getD,
+          List.getElem?_eq_getElem h0, List.getElem?_eq_getElem h1,
+          List.getElem?_eq_getElem h2, List.getElem?_eq_getElem h3, Option.getD_some]
       obtain ⟨arr4, rest4, hsp4, harr4⟩ := hsplit4
       have hidx : ∀ (i : Usize) (v : U8), arr4.val[i.val]? = some v →
           Array.index_usize arr4 i = ok v := by
@@ -905,42 +911,46 @@ theorem question_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
         rw [hx]; congr 1
         have := List.getElem?_eq_getElem hlt
         rw [hi] at this; simp at this; rw [hxv, this]
+      have hi0 : Array.index_usize arr4 0#usize = ok b0 := hidx 0#usize b0 (by rw [harr4]; rfl)
+      have hi1 : Array.index_usize arr4 1#usize = ok b1 := hidx 1#usize b1 (by rw [harr4]; rfl)
+      have hi2 : Array.index_usize arr4 2#usize = ok b2 := hidx 2#usize b2 (by rw [harr4]; rfl)
+      have hi3 : Array.index_usize arr4 3#usize = ok b3 := hidx 3#usize b3 (by rw [harr4]; rfl)
       let mPre : RM := { mQ with offset := oEnd, fixed := a2, «have» := 4#usize }
       obtain ⟨mFin, hcomp_call, hcomp⟩ := DnsRData.complete_spec mPre (.Question qev)
         (by simp [mPre, mQ, hsec]) (by simpa [mPre, mQ, hsec] using hcnt)
       have hrfQ : dns_message.ReadMessage.run_fixed mQ (Slice.drop rest tn) = ok (4#usize, mFin) := by
-        unfold dns_message.ReadMessage.run_fixed dns_message.ReadMessage.fixed_done
+        unfold dns_message.ReadMessage.run_fixed
         simp only [dns_message.ReadMessage.fixed_size, mQ, hhv, bne_self_eq_false,
-          Bool.false_eq_true, ↓reduceIte, hget_fx4, bind_ok,
-          core.slice.Slice.get, Slice.getElem?_Usize_eq, List.getElem?_eq_getElem hlt0,
-          List.getElem?_eq_getElem hlt1, ha1, ha2, lift, hsp4,
-          hidx 0#usize b0 (by simp [harr4]), hidx 1#usize b1 (by simp [harr4]),
-          hidx 2#usize b2 (by simp [harr4]), hidx 3#usize b3 (by simp [harr4])]
+          Bool.false_eq_true, ↓reduceIte, hget_fx4, bind_ok]
+        have ha1' : Array.update m.fixed 0#usize (fx4.val[0]'hlt0) = ok a1 := ha1
+        simp only [core.slice.Slice.get, Slice.getElem?_Usize_eq, List.getElem?_eq_getElem hlt0,
+          List.getElem?_eq_getElem hlt1, lift, bind_ok]
+        unfold dns_message.ReadMessage.fixed_done
+        simp [ha1', ha2, hsp4, hi0, hi1, hi2, hi3, lift]
         change (do
           let (result, self1) ← dns_message.ReadMessage.complete mPre (.Question qev)
           let self2 ← dns_message.ReadMessage.settle self1 result
           ok (4#usize, self2)) = ok (4#usize, mFin)
-        rw [hcomp_call, bind_ok, dns_message.ReadMessage.settle]
+        rw [hcomp_call, bind_ok]; simp [dns_message.ReadMessage.settle]
       let tkF := core.num.Usize.saturating_add tn 4#usize
       have htkF_val : tkF.val = tn.val + 4 := by
         rw [core.num.Usize.saturating_add_val_eq, UScalar.max_USize_eq]; simp; omega
-      have hrunF : DnsRData.runLoop mQ rest tn true = ok (tkF, mFin) := by
-        rw [DnsRData.runLoop, dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run_loop]
-        simp only [↓reduceIte, hfullQ, Bool.false_eq_true, hget_remQ, bind_ok,
-          dns_message.ReadMessage.run_stage, mQ, hrfQ, show (4#usize != 0#usize) = true by decide, lift]
-        exact DnsData.loop_out mFin rest tkF _ hcomp.2.2.2.2.2.2.2.2.2
+      obtain ⟨z, s', hz, hc', hs', hsec', hst', hl', ho', hsc', hhv', hopt', hout'⟩ := hcomp
+      have hrunF : DnsData.runLoop mQ rest tn true = ok (tkF, mFin) := by
+        rw [DnsData.runLoop, dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run_loop]
+        simp [hfullQ, hget_remQ, dns_message.ReadMessage.run_stage, mQ, hrfQ, lift, tkF]
+        exact DnsData.loop_out mFin rest tkF _ hout'
       have hmkE : oEnd = DnsRData.mkUsize (eN + 4) :=
         UScalar.eq_of_val_eq (by rw [hoEnd_val, DnsRData.mkUsize_val _ (by omega)])
       have hcomp' : DnsRData.Completed { m with lengths := mFin.lengths, offset := DnsRData.mkUsize (eN + 4) }
-          mFin (.Question qev) := by
-        obtain ⟨z, s', hz, hc', hs', hl', ho', hsc', hst', hhv', hopt', hout'⟩ := hcomp
-        have hlen_eq : mFin.lengths = st.2.1 := hl'
-        exact ⟨z, s', hz, hc', hs', by simp [hlen_eq], by simp [ho', hmkE], hsc', hst', hhv', hopt', hout'⟩
+          mFin (.Question qev) :=
+        ⟨z, s', hz, hc', hs', hsec', hst', rfl, by simp [ho', mPre, hmkE],
+          by simp [hsc', mPre, hmkE], hhv', hopt', hout'⟩
       refine ⟨tkF, mFin, by rw [hstep1, hrunF], by omega, h4le,
-        by rw [hcomp.2.2.2.1]; exact hrep',
+        by rw [hl']; exact hrep',
         fun p hp => by have := hbounds.2.2 p hp; omega,
-        by rw [hcomp.2.2.2.2.2.2.2.2.1]; exact hopt,
-        hcomp.2.2.2.2.2.2.2.1,
+        by rw [hopt']; exact hopt,
+        hhv',
         qev, ?_, ?_, ?_, ?_, hcomp'⟩
       · simp [qev, hqkind_v, Dns.bits]
         have : Dns.be16 wire(msg.val) eN < 2 ^ 16 := by
@@ -983,8 +993,9 @@ theorem decodeRData_not_opt_err (M : Dns.Bytes) (opq : Bool) (tbl : Dns.Table)
             · rw [DnsName.rl_ptr M t l p' b hlt hb h192] at hr
               by_cases hfit : p' + 2 ≤ l
               · rw [ite_eq_left hfit] at hr
-                cases List.lookup ((b - 192) * 256 + Dns.octet M (p' + 1)) t <;> simp at hr
-                subst hr; rfl
+                cases hlu : List.lookup ((b - 192) * 256 + Dns.octet M (p' + 1)) t with
+                | none => rw [hlu] at hr; cases hr; rfl
+                | some _ => rw [hlu] at hr; cases hr
               · rw [ite_eq_right hfit] at hr; cases hr; rfl
             · obtain ⟨e0, he0⟩ := DnsName.rl_ext M t l p' b hlt hb (by omega) (by omega)
               rw [he0] at hr; cases hr
@@ -1001,25 +1012,23 @@ theorem decodeRData_not_opt_err (M : Dns.Bytes) (opq : Bool) (tbl : Dns.Table)
       split_ifs at hd; cases hd; rfl
   have hcs : ∀ l p err', Dns.decodeCharString M l p = .error err' → err'.isOptProblem = false := by
     intro l p err' hc; unfold Dns.decodeCharString at hc
-    split_ifs at hc <;> (cases hc; rfl)
+    split_ifs at hc; cases hc; rfl
   have hcss : ∀ n p err', e - p = n → Dns.decodeCharStrings M e p = .error err' → err'.isOptProblem = false := by
     intro n; induction n using Nat.strong_induction_on with
     | _ n ih =>
     intro p err' hn hc
     rw [Dns.decodeCharStrings] at hc
-    by_cases hpe : p = e
-    · simp [hpe, pure, Except.pure] at hc
-    · simp only [hpe, ↓reduceIte] at hc
-      cases hc1 : Dns.decodeCharString M e p with
-      | error e1 => rw [hc1] at hc; simp [Bind.bind, Except.bind] at hc; subst hc; exact hcs e p e1 hc1
-      | ok r1 =>
-        obtain ⟨_, p1⟩ := r1
-        rw [hc1] at hc; simp only [Bind.bind, Except.bind] at hc
-        have hp1 : p < p1 ∧ p1 ≤ e := by
-          unfold Dns.decodeCharString at hc1; split_ifs at hc1; cases hc1; omega
-        cases hc2 : Dns.decodeCharStrings M e p1 with
-        | ok _ => rw [hc2] at hc; simp [pure, Except.pure] at hc
-        | error e2 => rw [hc2] at hc; simp at hc; subst hc; exact ih (e - p1) (by omega) p1 e2 rfl hc2
+    by_cases hpe : p < e
+    · rw [dite_eq_left hpe] at hc
+      by_cases hfit : p + 1 + Dns.octet M p ≤ e
+      · rw [ite_eq_left hfit] at hc
+        cases hc2 : Dns.decodeCharStrings M e (p + 1 + Dns.octet M p) with
+        | ok _ => rw [hc2] at hc; cases hc
+        | error e2 =>
+          rw [hc2] at hc; simp only [Except.error.injEq] at hc; subst hc
+          exact ih (e - (p + 1 + Dns.octet M p)) (by omega) _ e2 rfl hc2
+      · rw [ite_eq_right hfit] at hc; cases hc; rfl
+    · rw [dite_eq_right hpe] at hc; cases hc
   have hdn_n : ∀ comp k p t err', Dns.decodeRDataNames M comp e k p t = .error err' → err'.isOptProblem = false := by
     intro comp k; induction k with
     | zero => intro p t err' h'; simp [Dns.decodeRDataNames, pure, Except.pure] at h'
@@ -1034,26 +1043,60 @@ theorem decodeRData_not_opt_err (M : Dns.Bytes) (opq : Bool) (tbl : Dns.Table)
         cases h2 : Dns.decodeRDataNames M comp e k p1 (if comp then t1 else t1 ++ t) with
         | ok _ => rw [h2] at h'; simp [pure, Except.pure] at h'
         | error e2 => rw [h2] at h'; simp at h'; subst h'; exact ih _ _ e2 h2
+  have hext_lay : ∀ err', Dns.extensionLayout M fmt s e = .error err' → err'.isOptProblem = false := by
+    intro err' hlay
+    unfold Dns.extensionLayout at hlay
+    cases fmt with
+    | caa | a6 =>
+      simp only [Bind.bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at hlay
+      split_ifs at hlay; cases hlay; rfl
+    | naptr =>
+      simp only [Bind.bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at hlay
+      split_ifs at hlay
+      · cases hlay; rfl
+      · cases h1 : Dns.decodeCharString M e (s + 4) with
+        | error e1 => rw [h1] at hlay; simp at hlay; subst hlay; exact hcs e (s + 4) e1 h1
+        | ok r1 =>
+          rw [h1] at hlay; simp only at hlay
+          cases h2 : Dns.decodeCharString M e r1.2 with
+          | error e2 => rw [h2] at hlay; simp at hlay; subst hlay; exact hcs e r1.2 e2 h2
+          | ok r2 =>
+            rw [h2] at hlay; simp only at hlay
+            cases h3 : Dns.decodeCharString M e r2.2 with
+            | error e3 => rw [h3] at hlay; simp at hlay; subst hlay; exact hcs e r2.2 e3 h3
+            | ok _ => rw [h3] at hlay; simp at hlay
+    | _ =>
+      simp only [pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at hlay
+      cases hlay <;> rfl
   have hext : ∀ leg err', Dns.decodeExtension M leg tbl fmt s e = .error err' → err'.isOptProblem = false := by
     intro leg err' he
     unfold Dns.decodeExtension at he
-    cases Dns.extensionLayout M fmt s e with
-    | none => simp [throw, throwThe, MonadExceptOf.throw] at he; subst he; rfl
-    | some lay =>
-      obtain ⟨pref, ncnt, tailOk⟩ := lay
+    cases hlay : Dns.extensionLayout M fmt s e with
+    | error e0 =>
+      rw [hlay] at he; simp [Bind.bind, Except.bind] at he; subst he
+      exact hext_lay e0 hlay
+    | ok lay =>
+      obtain ⟨pref, ncnt⟩ := lay
+      rw [hlay] at he
       simp only [Bind.bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at he
-      split_ifs at he
-      · cases he; rfl
-      · cases h1 : Dns.decodeRDataNames M (opq && leg) e ncnt (s + pref) tbl with
+      by_cases hgt : s + pref > e
+      · rw [ite_eq_left hgt] at he; cases he; rfl
+      · rw [ite_eq_right hgt] at he
+        cases h1 : Dns.decodeRDataNames M (leg && fmt.legacy) e ncnt (s + pref) tbl with
         | error e1 => rw [h1] at he; simp at he; subst he; exact hdn_n _ _ _ _ e1 h1
         | ok r1 =>
           rw [h1] at he; simp only at he
-          split_ifs at he; cases he; rfl
+          cases fmt <;> (
+            simp only [Dns.expectEnd, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at he
+            repeat split_ifs at he
+            all_goals (try (cases he; try rfl)))
   cases fmt with
-  | a | aaaa | wks | null | unknown =>
-    simp [Dns.decodeRData, Dns.expectEnd, Bind.bind, Except.bind, pure, Except.pure,
+  | a | aaaa | wks =>
+    simp only [Dns.decodeRData, Dns.expectEnd, Bind.bind, Except.bind, pure, Except.pure,
       throw, throwThe, MonadExceptOf.throw] at h
-    split_ifs at h <;> (cases h; rfl)
+    split_ifs at h; cases h; rfl
+  | null | unknown =>
+    simp [Dns.decodeRData, pure, Except.pure] at h
   | ns | md | mf | cname | mb | mg | mr | ptr =>
     simp only [Dns.decodeRData, Bind.bind, Except.bind] at h
     cases h1 : Dns.decodeName M tbl e s with
@@ -1116,23 +1159,22 @@ theorem decodeRData_not_opt_err (M : Dns.Bytes) (opq : Bool) (tbl : Dns.Table)
   | _ => exact hext _ err h
 
 theorem decodeRData_prior (M : Dns.Bytes) (opq : Bool) (tbl : Dns.Table)
-    (fmt : Dns.RDataFormat) (s e : Nat) (h12 : 12 ≤ s) (hprior : DnsRData.Prior tbl s)
+    (fmt : Dns.RDataFormat) (s e : Nat) (h12 : 12 ≤ s) (hle_se : s ≤ e)
+    (hprior : DnsRData.Prior tbl s)
     (rd : Dns.RData) (tbl' : Dns.Table)
     (h : Dns.decodeRData M opq tbl fmt s e = .ok (rd, tbl')) :
     DnsRData.Prior tbl' e := by
-  have hdn_n : ∀ comp k p t ns q t', 12 ≤ p → DnsRData.Prior t p →
+  have hdn_n : ∀ comp k p t ns q t', 12 ≤ p → p ≤ e → DnsRData.Prior t p →
       Dns.decodeRDataNames M comp e k p t = .ok (ns, q, t') →
       p ≤ q ∧ q ≤ e ∧ DnsRData.Prior t' q := by
     intro comp k; induction k with
     | zero =>
-      intro p t ns q t' _ hpr h'
+      intro p t ns q t' _ hpe hpr h'
       simp [Dns.decodeRDataNames, pure, Except.pure] at h'
       obtain ⟨-, rfl, rfl⟩ := h'
-      by_cases hpe : p ≤ e
-      · exact ⟨le_refl _, hpe, hpr⟩
-      · exact ⟨le_refl _, by omega, hpr⟩
+      exact ⟨le_refl _, hpe, hpr⟩
     | succ k ih =>
-      intro p t ns q t' h12p hpr h'
+      intro p t ns q t' h12p _ hpr h'
       simp only [Dns.decodeRDataNames, Bind.bind, Except.bind] at h'
       cases h1 : Dns.decodeName M (if comp then t else []) e p with
       | error _ => rw [h1] at h'; simp at h'
@@ -1155,53 +1197,82 @@ theorem decodeRData_prior (M : Dns.Bytes) (opq : Bool) (tbl : Dns.Table)
           obtain ⟨ns2, q2, t2⟩ := r2
           rw [h2] at h'; simp [pure, Except.pure] at h'
           obtain ⟨-, rfl, rfl⟩ := h'
-          have hb2 := ih p1 (if comp then t1 else t1 ++ t) ns2 q2 t2 (by omega) hpr1 h2
+          have hb2 := ih p1 (if comp then t1 else t1 ++ t) ns2 q2 t2 (by omega) hb1.2.1 hpr1 h2
           exact ⟨by omega, hb2.2.1, hb2.2.2⟩
-  have hle_se : s ≤ e := by
-    cases fmt with
-    | a | aaaa | wks | null | unknown | txt =>
-      simp [Dns.decodeRData, Bind.bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at h
-      split_ifs at h <;> try cases h
-      all_goals omega
-    | ns | md | mf | cname | mb | mg | mr | ptr =>
-      simp only [Dns.decodeRData, Bind.bind, Except.bind] at h
-      cases h1 : Dns.decodeName M tbl e s with
-      | error _ => rw [h1] at h; simp at h
-      | ok r1 =>
-        have hb := DnsRData.decodeName_bounds M tbl e s h12 hprior r1.1 r1.2.1 r1.2.2 h1; omega
-    | mx =>
-      simp only [Dns.decodeRData, Bind.bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
-      split_ifs at h; · cases h
-      omega
-    | minfo | soa =>
-      simp only [Dns.decodeRData, Bind.bind, Except.bind] at h
-      cases h1 : Dns.decodeName M tbl e s with
-      | error _ => rw [h1] at h; simp at h
-      | ok r1 =>
-        have hb := DnsRData.decodeName_bounds M tbl e s h12 hprior r1.1 r1.2.1 r1.2.2 h1; omega
-    | hinfo =>
-      simp only [Dns.decodeRData, Bind.bind, Except.bind] at h
-      cases h1 : Dns.decodeCharString M e s with
-      | error _ => rw [h1] at h; simp at h
-      | ok r1 => unfold Dns.decodeCharString at h1; split_ifs at h1; cases h1; omega
-    | _ =>
-      unfold Dns.decodeRData Dns.decodeExtension at h
-      cases hlay : Dns.extensionLayout M fmt s e with
-      | none => rw [hlay] at h; cases h
-      | some lay =>
-        rw [hlay] at h; simp only [Bind.bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
-        split_ifs at h; · cases h
-        omega
+  have hext_prior : ∀ leg, Dns.decodeExtension M leg tbl fmt s e = .ok (rd, tbl') →
+      DnsRData.Prior tbl' e := by
+    intro leg he
+    unfold Dns.decodeExtension at he
+    cases hlay : Dns.extensionLayout M fmt s e with
+    | error _ => rw [hlay] at he; simp [Bind.bind, Except.bind] at he
+    | ok lay =>
+      obtain ⟨pref, ncnt⟩ := lay
+      rw [hlay] at he
+      simp only [Bind.bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at he
+      by_cases hgt : s + pref > e
+      · rw [ite_eq_left hgt] at he; cases he
+      · rw [ite_eq_right hgt] at he
+        cases h1 : Dns.decodeRDataNames M (leg && fmt.legacy) e ncnt (s + pref) tbl with
+        | error _ => rw [h1] at he; simp at he
+        | ok r1 =>
+          obtain ⟨ns, q, t1⟩ := r1
+          rw [h1] at he; simp only at he
+          have htbl : t1 = tbl' := by
+            cases fmt <;> (
+              simp only [Dns.expectEnd, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at he
+              repeat split_ifs at he
+              all_goals first | rfl | (cases he; rfl))
+          subst htbl
+          have hb := hdn_n (leg && fmt.legacy) ncnt (s + pref) tbl ns q t1
+            (by omega) (by omega) (fun p hp => by have := hprior p hp; omega) h1
+          exact fun p hp => by have := hb.2.2 p hp; omega
   cases fmt with
-  | a | aaaa | wks | null | unknown | hinfo | txt =>
-    simp [Dns.decodeRData, Dns.expectEnd, Bind.bind, Except.bind, pure, Except.pure,
-      throw, throwThe, MonadExceptOf.throw] at h
-    split_ifs at h <;> try cases h
-    all_goals
-      try (cases h1 : Dns.decodeCharString M e s <;> rw [h1] at h <;> simp at h)
-      try (cases h2 : Dns.decodeCharString M e _ <;> rw [h2] at h <;> simp at h)
-      try (cases h3 : Dns.decodeCharStrings M e s <;> rw [h3] at h <;> simp at h)
-      try (obtain ⟨-, rfl⟩ := h; exact fun p hp => by have := hprior p hp; omega)
+  | a =>
+    simp only [Dns.decodeRData, Dns.expectEnd, Bind.bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at h
+    by_cases he4 : s + 4 = e
+    · rw [ite_eq_left he4] at h; simp only [Except.ok.injEq, Prod.mk.injEq] at h
+      obtain ⟨-, rfl⟩ := h; exact fun p hp => by have := hprior p hp; omega
+    · rw [ite_eq_right he4] at h; cases h
+  | aaaa =>
+    simp only [Dns.decodeRData, Dns.expectEnd, Bind.bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at h
+    by_cases he16 : s + 16 = e
+    · rw [ite_eq_left he16] at h; simp only [Except.ok.injEq, Prod.mk.injEq] at h
+      obtain ⟨-, rfl⟩ := h; exact fun p hp => by have := hprior p hp; omega
+    · rw [ite_eq_right he16] at h; cases h
+  | wks =>
+    simp only [Dns.decodeRData, Bind.bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at h
+    by_cases he5 : s + 5 > e
+    · rw [ite_eq_left he5] at h; cases h
+    · rw [ite_eq_right he5] at h; simp only [Except.ok.injEq, Prod.mk.injEq] at h
+      obtain ⟨-, rfl⟩ := h; exact fun p hp => by have := hprior p hp; omega
+  | null | unknown =>
+    simp only [Dns.decodeRData, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨-, rfl⟩ := h; exact fun p hp => by have := hprior p hp; omega
+  | hinfo =>
+    simp only [Dns.decodeRData, Bind.bind, Except.bind] at h
+    cases h1 : Dns.decodeCharString M e s with
+    | error _ => rw [h1] at h; simp at h
+    | ok r1 =>
+      rw [h1] at h; simp only at h
+      cases h2 : Dns.decodeCharString M e r1.2 with
+      | error _ => rw [h2] at h; simp at h
+      | ok r2 =>
+        rw [h2] at h
+        simp only [Dns.expectEnd, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at h
+        by_cases hpe : r2.2 = e
+        · rw [ite_eq_left hpe] at h; simp only [Except.ok.injEq, Prod.mk.injEq] at h
+          obtain ⟨-, rfl⟩ := h; exact fun p hp => by have := hprior p hp; omega
+        · rw [ite_eq_right hpe] at h; cases h
+  | txt =>
+    simp only [Dns.decodeRData, Bind.bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at h
+    by_cases hse : s = e
+    · rw [ite_eq_left hse] at h; cases h
+    · rw [ite_eq_right hse] at h
+      cases h1 : Dns.decodeCharStrings M e s with
+      | error _ => rw [h1] at h; simp at h
+      | ok r1 =>
+        rw [h1] at h; simp only [Except.ok.injEq, Prod.mk.injEq] at h
+        obtain ⟨-, rfl⟩ := h; exact fun p hp => by have := hprior p hp; omega
   | ns | md | mf | cname | mb | mg | mr | ptr =>
     simp only [Dns.decodeRData, Bind.bind, Except.bind] at h
     cases h1 : Dns.decodeName M tbl e s with
@@ -1209,21 +1280,30 @@ theorem decodeRData_prior (M : Dns.Bytes) (opq : Bool) (tbl : Dns.Table)
     | ok r1 =>
       obtain ⟨n1, p1, t1⟩ := r1
       rw [h1] at h
-      simp [Dns.expectEnd, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at h
-      obtain ⟨rfl, -, rfl⟩ := h
-      exact (DnsRData.decodeName_bounds M tbl e s h12 hprior n1 p1 t1 h1).2.2
+      simp only [Dns.expectEnd, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at h
+      by_cases hpe : p1 = e
+      · rw [ite_eq_left hpe] at h; simp only [Except.ok.injEq, Prod.mk.injEq] at h
+        obtain ⟨-, rfl⟩ := h
+        rw [← hpe]; exact (DnsRData.decodeName_bounds M tbl e s h12 hprior n1 p1 t1 h1).2.2
+      · rw [ite_eq_right hpe] at h; cases h
   | mx =>
     simp only [Dns.decodeRData, Bind.bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
-    split_ifs at h; · cases h
-    cases h1 : Dns.decodeName M tbl e (s + 2) with
-    | error _ => rw [h1] at h; simp at h
-    | ok r1 =>
-      obtain ⟨n1, p1, t1⟩ := r1
-      rw [h1] at h
-      simp [Dns.expectEnd, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at h
-      obtain ⟨rfl, -, rfl⟩ := h
-      exact (DnsRData.decodeName_bounds M tbl e (s + 2) (by omega)
-        (fun p hp => by have := hprior p hp; omega) n1 p1 t1 h1).2.2
+    by_cases hs2 : s + 2 > e
+    · rw [ite_eq_left hs2] at h; cases h
+    · rw [ite_eq_right hs2] at h
+      cases h1 : Dns.decodeName M tbl e (s + 2) with
+      | error _ => rw [h1] at h; simp at h
+      | ok r1 =>
+        obtain ⟨n1, p1, t1⟩ := r1
+        rw [h1] at h
+        simp only [Dns.expectEnd, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at h
+        by_cases hpe : p1 = e
+        · rw [ite_eq_left hpe] at h; simp only [Except.ok.injEq, Prod.mk.injEq] at h
+          obtain ⟨-, rfl⟩ := h
+          rw [← hpe]
+          exact (DnsRData.decodeName_bounds M tbl e (s + 2) (by omega)
+            (fun p hp => by have := hprior p hp; omega) n1 p1 t1 h1).2.2
+        · rw [ite_eq_right hpe] at h; cases h
   | minfo =>
     simp only [Dns.decodeRData, Bind.bind, Except.bind] at h
     cases h1 : Dns.decodeName M tbl e s with
@@ -1237,9 +1317,13 @@ theorem decodeRData_prior (M : Dns.Bytes) (opq : Bool) (tbl : Dns.Table)
       | ok r2 =>
         obtain ⟨n2, p2, t2⟩ := r2
         rw [h2] at h
-        simp [Dns.expectEnd, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at h
-        obtain ⟨rfl, -, rfl⟩ := h
-        exact (DnsRData.decodeName_bounds M t1 e p1 (by omega) hb1.2.2 n2 p2 t2 h2).2.2
+        simp only [Dns.expectEnd, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at h
+        by_cases hpe : p2 = e
+        · rw [ite_eq_left hpe] at h; simp only [Except.ok.injEq, Prod.mk.injEq] at h
+          obtain ⟨-, rfl⟩ := h
+          rw [← hpe]
+          exact (DnsRData.decodeName_bounds M t1 e p1 (by omega) hb1.2.2 n2 p2 t2 h2).2.2
+        · rw [ite_eq_right hpe] at h; cases h
   | soa =>
     simp only [Dns.decodeRData, Bind.bind, Except.bind] at h
     cases h1 : Dns.decodeName M tbl e s with
@@ -1253,31 +1337,14 @@ theorem decodeRData_prior (M : Dns.Bytes) (opq : Bool) (tbl : Dns.Table)
       | ok r2 =>
         obtain ⟨n2, p2, t2⟩ := r2
         rw [h2] at h
-        simp [Dns.expectEnd, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at h
-        obtain ⟨rfl, -, rfl⟩ := h
-        have hb2 := DnsRData.decodeName_bounds M t1 e p1 (by omega) hb1.2.2 n2 p2 t2 h2
-        exact fun p hp => by have := hb2.2.2 p hp; omega
-  | _ =>
-    unfold Dns.decodeRData Dns.decodeExtension at h
-    cases hlay : Dns.extensionLayout M fmt s e with
-    | none => rw [hlay] at h; cases h
-    | some lay =>
-      obtain ⟨pref, ncnt, tailOk⟩ := lay
-      rw [hlay] at h
-      simp only [Bind.bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at h
-      split_ifs at h; · cases h
-      cases h1 : Dns.decodeRDataNames M (opq && fmt.legacy) e ncnt (s + pref) tbl with
-      | error _ => rw [h1] at h; simp at h
-      | ok r1 =>
-        obtain ⟨ns, q, t1⟩ := r1
-        rw [h1] at h; simp only at h
-        split_ifs at h
-        · cases h
-        · simp only [Except.ok.injEq, Prod.mk.injEq] at h
+        simp only [Dns.expectEnd, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at h
+        by_cases hpe : p2 + 20 = e
+        · rw [ite_eq_left hpe] at h; simp only [Except.ok.injEq, Prod.mk.injEq] at h
           obtain ⟨-, rfl⟩ := h
-          have hb := hdn_n (opq && fmt.legacy) ncnt (s + pref) tbl ns q t1
-            (by omega) (fun p hp => by have := hprior p hp; omega) h1
-          exact fun p hp => by have := hb.2.2 p hp; omega
+          have hb2 := DnsRData.decodeName_bounds M t1 e p1 (by omega) hb1.2.2 n2 p2 t2 h2
+          exact fun p hp => by have := hb2.2.2 p hp; omega
+        · rw [ite_eq_right hpe] at h; cases h
+  | _ => exact hext_prior opq h
 
 /-- One record step from `Stage.Name`, `section ∈ {1, 2, 3}`, `have = 0`, `out = none`.
 Connects `ReadMessage::run` directly to `Dns.decodeRecord` and `ReadMessage::opt_present`. -/
@@ -1338,7 +1405,7 @@ theorem record_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
   have hget0 : core.slice.Slice.get (core.slice.index.SliceIndexRangeFromUsizeSlice U8)
       rest { start := 0#usize } = ok (some rest) := by
     have := DnsData.get_from rest 0#usize (by simp)
-    have hd : Slice.drop rest 0#usize = rest := by apply Slice.eq_iff.mpr; simp [Slice.drop]
+    have hd : Slice.drop rest 0#usize = rest := by apply Slice.ext; simp [Slice.drop]
     rwa [hd] at this
   have hsec_ne0 : m.section ≠ 0#usize := fun h => by rw [h] at hs1; simp at hs1
   obtain ⟨st, hfold, hout⟩ := DnsName.name_field_gen msg.val m.offset msg.val.length .Allowed
@@ -1357,6 +1424,7 @@ theorem record_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
   have hsat0_tn : core.num.Usize.saturating_add 0#usize tn = tn := by
     apply UScalar.eq_of_val_eq
     rw [core.num.Usize.saturating_add_val_eq, UScalar.max_USize_eq]; simp; scalar_tac
+  simp only [DnsName.tblRead, DnsName.extra, List.append_nil] at hout
   unfold Dns.decodeRecord
   simp only [List.length_map]
   revert hout
@@ -1386,8 +1454,9 @@ theorem record_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
               · rw [DnsName.rl_ptr wire(msg.val) tbl msg.val.length p' b hlt hb h192] at hr
                 by_cases hfit : p' + 2 ≤ msg.val.length
                 · rw [ite_eq_left hfit] at hr
-                  cases List.lookup ((b - 192) * 256 + Dns.octet wire(msg.val) (p' + 1)) tbl <;> simp at hr
-                  subst hr; rfl
+                  cases hlu : List.lookup ((b - 192) * 256 + Dns.octet wire(msg.val) (p' + 1)) tbl with
+                  | none => rw [hlu] at hr; cases hr; rfl
+                  | some _ => rw [hlu] at hr; cases hr
                 · rw [ite_eq_right hfit] at hr; cases hr; rfl
               · obtain ⟨e0, he0⟩ := DnsName.rl_ext wire(msg.val) tbl msg.val.length p' b hlt hb (by omega) (by omega)
                 rw [he0] at hr; cases hr
@@ -1413,11 +1482,11 @@ theorem record_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
         labels := st.2.2.1 }
       have hrn : dns_message.ReadMessage.run_name m rest = ok (tn, m1) := by
         unfold dns_message.ReadMessage.run_name dns_message.ReadMessage.name_step
-        simp only [hnr', bind_ok, lift, hres, Library.result_branch_ok, Bool.false_eq_true,
-          ↓reduceIte, dns_message.ReadMessage.settle, m1]
+        simp [hnr', lift, hres, Library.result_branch_ok, dns_message.ReadMessage.settle, m1]
       refine ⟨tn, m1, ?_, Or.inr ⟨ho, Or.inl hs,
         fun h => by have := congrArg UScalar.val h; simp [m1, ho1_val] at this; omega, by omega⟩, ?_⟩
-      · unfold dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run
+      · change dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run m rest = ok (tn, m1)
+        unfold dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run
         rw [dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run_loop]
         by_cases htn0 : tn = 0#usize
         · have hnil : rest.val = [] := by
@@ -1425,10 +1494,11 @@ theorem record_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
           have hg0 : core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice U8)
               rest 0#usize = ok none := by
             simp [core.slice.Slice.get, Slice.getElem?_Usize_eq, hnil]
-          simp only [↓reduceIte, hfull, Bool.false_eq_true, hget0, bind_ok,
-            dns_message.ReadMessage.run_stage, hs, hrn, htn0, bne_self_eq_false, hg0, lift, hsat0_tn]
+          simp [hfull, hget0, dns_message.ReadMessage.run_stage, hs, hrn, htn0, hg0, lift]
+          rw [htn0] at hsat0_tn; rw [hsat0_tn]
           rw [dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run_loop]; simp
-        · have hget_end := DnsData.get_from rest tn htn_le
+        · have htn_val_nz : tn.val ≠ 0 := fun h => htn0 (UScalar.eq_of_val_eq h)
+          have hget_end := DnsData.get_from rest tn htn_le
           have hdrop_nil : (Slice.drop rest tn).val = [] := by simp [Slice.drop, htn_all]
           have hg0 : core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice U8)
               (Slice.drop rest tn) 0#usize = ok none := by
@@ -1436,24 +1506,23 @@ theorem record_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
           have hnr0 : dns_message.NameScan.run m1.scan (Slice.drop rest tn) m1.offset m1.lengths m1.labels =
               ok (0#usize, m1.scan, m1.lengths, m1.labels) := by
             rw [dns_message.NameScan.run, dns_message.NameScan.run_loop]; simp [m1, hres, hg0]
+            cases hst1 : st.1; rw [hst1] at hres; simp at hres; subst hres; rfl
           have hsat_o1 : core.num.Usize.saturating_add m1.offset 0#usize = m1.offset := by
             apply UScalar.eq_of_val_eq
             rw [core.num.Usize.saturating_add_val_eq, UScalar.max_USize_eq]; simp; scalar_tac
           have hrn0 : dns_message.ReadMessage.run_name m1 (Slice.drop rest tn) = ok (0#usize, m1) := by
             unfold dns_message.ReadMessage.run_name dns_message.ReadMessage.name_step
-            simp only [hnr0, bind_ok, lift, hsat_o1, m1, hres, Library.result_branch_ok,
-              Bool.false_eq_true, ↓reduceIte, dns_message.ReadMessage.settle]
+            simp [hnr0, lift, hsat_o1, m1, hres, Library.result_branch_ok, dns_message.ReadMessage.settle]
           have hfull1 : dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.full m1 = ok false := by
             simp [dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.full, m1, hs, ho]
           have hsat_tn0 : core.num.Usize.saturating_add tn 0#usize = tn := by
             apply UScalar.eq_of_val_eq
             rw [core.num.Usize.saturating_add_val_eq, UScalar.max_USize_eq]; simp; scalar_tac
-          simp only [↓reduceIte, hfull, Bool.false_eq_true, hget0, bind_ok,
-            dns_message.ReadMessage.run_stage, hs, hrn, show (tn != 0#usize) = true by simp [htn0],
-            lift, hsat0_tn]
+          have htn_ne0 : (tn != 0#usize) = true := by simp [htn0]
+          have hm1_st : m1.stage = .Name := hs
+          simp [hfull, hget0, dns_message.ReadMessage.run_stage, hs, hrn, htn0, htn_val_nz, htn_ne0, lift, hsat0_tn]
           rw [dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run_loop]
-          simp only [↓reduceIte, hfull1, Bool.false_eq_true, hget_end, bind_ok,
-            dns_message.ReadMessage.run_stage, m1, hs, hrn0, bne_self_eq_false, hg0, lift, hsat_tn0]
+          simp [hfull1, hget_end, dns_message.ReadMessage.run_stage, hm1_st, hrn0, hg0, lift, hsat_tn0]
           rw [dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run_loop]; simp
       · rw [opt_present_eq]; simp [m1, hhv]
     · exact absurd hres hne_ok
@@ -1466,20 +1535,21 @@ theorem record_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
         out := some (.Err e) }
       have hrn : dns_message.ReadMessage.run_name m rest = ok (tn, m1) := by
         unfold dns_message.ReadMessage.run_name dns_message.ReadMessage.name_step
-        simp only [hnr', bind_ok, lift, hres, Library.result_branch_err,
+        simp [hnr', lift, hres, Library.result_branch_err,
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
           dns_message.ReadMessage.settle, m1]
       have htn_pos : 0 < tn.val := by
         have hlt_off := (DnsRData.nameScan_fold_props rest.val _ st hmax_rest (by rw [hrest_val]; exact hfold)).2.2 rfl
-          (by intro hnil; rw [hnil] at hfold; simp at hfold; subst hfold; simp at hres)
-        omega
+          (by intro hnil; rw [← hrest_val, hnil] at hfold; simp only [List.foldlM_nil, pure, ok.injEq] at hfold; rw [← hfold] at hres; simp at hres)
+        simp only at hlt_off; omega
+      have htn_val_nz : tn.val ≠ 0 := by omega
       have htn_ne0 : tn != 0#usize := by
         simp only [bne_iff_ne, ne_eq]; intro h; rw [h] at htn_pos; simp at htn_pos
       refine ⟨tn, m1, ?_, Or.inl ⟨e, rfl, rfl⟩, ?_⟩
-      · unfold dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run
+      · change dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run m rest = ok (tn, m1)
+        unfold dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run
         rw [dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run_loop]
-        simp only [↓reduceIte, hfull, Bool.false_eq_true, hget0, bind_ok,
-          dns_message.ReadMessage.run_stage, hs, hrn, htn_ne0, lift, hsat0_tn]
+        simp [hfull, hget0, dns_message.ReadMessage.run_stage, hs, hrn, htn_ne0, htn_val_nz, lift, hsat0_tn]
         exact DnsData.loop_out m1 rest tn (.Err e) rfl
       · rw [opt_present_eq]; simp [m1, hhv]
   | ok rdn =>
@@ -1488,6 +1558,7 @@ theorem record_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
     have hbounds := DnsRData.decodeName_bounds wire(msg.val) tbl msg.val.length m.offset.val h12 hprior rname eN tbl' hdn
     have htn_eq : m.offset.val + tn.val = eN := by omega
     have htn_pos : 0 < tn.val := by omega
+    have htn_val_nz : tn.val ≠ 0 := by omega
     have htn_ne0 : tn != 0#usize := by
       simp only [bne_iff_ne, ne_eq]; intro h; rw [h] at htn_pos; simp at htn_pos
     let oN := core.num.Usize.saturating_add m.offset tn
@@ -1503,15 +1574,14 @@ theorem record_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
       labels := st.2.2.1 }
     have hrn : dns_message.ReadMessage.run_name m rest = ok (tn, mR) := by
       unfold dns_message.ReadMessage.run_name dns_message.ReadMessage.name_step
-      simp only [hnr', bind_ok, lift, hres, Library.result_branch_ok, ↓reduceIte, hsec_ne0,
+      simp [hnr', lift, hres, Library.result_branch_ok, hsec_ne0,
         dns_message.ReadMessage.settle, mR, oN]
     have hstep1 : dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run m rest =
-        DnsRData.runLoop mR rest tn true := by
+        DnsData.runLoop mR rest tn true := by
       unfold dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run
       rw [dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run_loop]
-      simp only [↓reduceIte, hfull, Bool.false_eq_true, hget0, bind_ok,
-        dns_message.ReadMessage.run_stage, hs, hrn, htn_ne0, lift, hsat0_tn]
-      rfl
+      simp [hfull, hget0, dns_message.ReadMessage.run_stage, hs, hrn, htn_ne0, htn_val_nz, lift,
+        hsat0_tn, DnsData.runLoop]
     have hdropR : rest.val.drop tn.val = msg.val.drop eN := by
       simp [rest, Slice.drop, List.drop_drop, htn_eq]
     -- Check whether 10 fixed bytes remain after `eN`.
@@ -1527,23 +1597,30 @@ theorem record_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
           fun h => by have := congrArg UScalar.val h; simp [mR, hoN_val] at hofv; simp at this; omega,
           by simp [htfv, htn_eq]; omega⟩, ?_⟩
       rw [opt_present_eq]
-      simp only [mR, hsec_ne0, bne_iff_ne, ne_eq, not_false_eq_true, decide_true, Bool.true_and]
-      have hhf_eq : hf.val = msg.val.length - eN := by simp [hhfv, hhv]
+      have hsec_ne0b : (m.section != 0#usize) = true := by
+        simp only [bne_iff_ne, ne_eq]; intro h; exact hsec_ne0 (by simp [h])
+      simp only [mR, hsec_ne0b, Bool.true_and]
+      have hhf_eq : hf.val = msg.val.length - eN := by simp [hhfv, mR, hhv, List.length_drop]
       by_cases h2 : eN + 2 ≤ msg.val.length
       · have hge2 : 2 ≤ hf.val := by omega
-        have hf0 : fxf.val[0]! = msg.val[eN]! := by
-          have := hnew 0 (by simp; omega); simpa [hhv] using this
-        have hf1 : fxf.val[1]! = msg.val[eN + 1]! := by
-          have := hnew 1 (by simp; omega); simpa [hhv] using this
+        have hlenf : fxf.val.length = 12 := by simp
+        have hf0 : fxf.val[0]'(by omega) = msg.val[eN]! := by
+          have := hnew 0 (by simp; omega)
+          simpa [mR, hhv, List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem (by omega : 0 < fxf.val.length)] using this
+        have hf1 : fxf.val[1]'(by omega) = msg.val[eN + 1]! := by
+          have := hnew 1 (by simp; omega)
+          simpa [mR, hhv, List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem (by omega : 1 < fxf.val.length)] using this
         have hbe := DnsFraming.be16_at msg.val eN h2
-        have hiff : (fxf.val[0]! = 0#u8 ∧ fxf.val[1]! = 41#u8) ↔ Dns.be16 wire(msg.val) eN = 41 := by
+        have hiff : (fxf.val[0]'(by omega) = 0#u8 ∧ fxf.val[1]'(by omega) = 41#u8) ↔ Dns.be16 wire(msg.val) eN = 41 := by
           rw [hf0, hf1, hbe, be16_eq_41_iff]
-        congr 1; simp only [hge2, h2, decide_true, Bool.true_and]
+        congr 1; simp only [hge2, h2, decide_true, Bool.true_and, Dns.RRType.opt,
+          List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem (by omega : 0 < fxf.val.length),
+          List.getElem?_eq_getElem (by omega : 1 < fxf.val.length), Option.getD_some]
         by_cases h41 : Dns.be16 wire(msg.val) eN = 41
         · obtain ⟨ha, hb⟩ := hiff.mpr h41; simp [h41, ha, hb]
-        · have hnot : ¬ (fxf.val[0]! = 0#u8 ∧ fxf.val[1]! = 41#u8) := fun h => h41 (hiff.mp h)
-          by_cases ha : fxf.val[0]! = 0#u8
-          · have hb : fxf.val[1]! ≠ 41#u8 := fun hb => hnot ⟨ha, hb⟩
+        · have hnot : ¬ (fxf.val[0]'(by omega) = 0#u8 ∧ fxf.val[1]'(by omega) = 41#u8) := fun h => h41 (hiff.mp h)
+          by_cases ha : fxf.val[0]'(by omega) = 0#u8
+          · have hb : fxf.val[1]'(by omega) ≠ 41#u8 := fun hb => hnot ⟨ha, hb⟩
             simp [h41, ha, hb]
           · simp [h41, ha]
       · have hlt2 : ¬ 2 ≤ hf.val := by omega
@@ -1568,7 +1645,7 @@ theorem record_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
       obtain ⟨a2, ha2, ha2v⟩ := Library.ok_of_spec (Array.update_spec a1 1#usize (fx10.val[1]'hlt1) (by simp))
       have ha2_0 : a2.val[0]! = msg.val[eN]! := by
         have hlen12 : mR.fixed.val.length = 12 := by simp
-        simp [ha2v, ha1v, List.getElem!_set_ne, List.getElem!_eq_getElem?_getD, hlen12, hfx10_0]
+        simp [ha2v, ha1v, List.getElem!_eq_getElem?_getD, hlen12, hfx10_0]
       have ha2_1 : a2.val[1]! = msg.val[eN + 1]! := by
         have hlen12 : a1.val.length = 12 := by simp
         simp [ha2v, List.getElem!_eq_getElem?_getD, hlen12, hfx10_1]
@@ -1590,28 +1667,40 @@ theorem record_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
       let ttl := core.num.U32.from_be_bytes (Array.make 4#usize [b4, b5, b6, b7])
       let rdlen := core.num.U16.from_be_bytes (Array.make 2#usize [b8, b9])
       have hkind_v : kind.val = Dns.be16 wire(msg.val) eN := by
-        rw [Pz.be16_val, DnsFraming.be16_at msg.val eN (by omega)]; rfl
+        rw [Pz.be16_val, DnsFraming.be16_at msg.val eN (by omega)]
       have hcls_v : cls.val = Dns.be16 wire(msg.val) (eN + 2) := by
-        rw [Pz.be16_val, DnsFraming.be16_at msg.val (eN + 2) (by omega)]; rfl
+        rw [Pz.be16_val, DnsFraming.be16_at msg.val (eN + 2) (by omega)]
       have httl_v : ttl.val = Dns.be32 wire(msg.val) (eN + 4) := by
-        rw [Pz.be32_val, be32_at msg.val (eN + 4) (by omega)]; rfl
+        rw [Pz.be32_val, be32_at msg.val (eN + 4) (by omega)]
       have hrdlen_v : rdlen.val = Dns.be16 wire(msg.val) (eN + 8) := by
-        rw [Pz.be16_val, DnsFraming.be16_at msg.val (eN + 8) (by omega)]; rfl
-      have hsplit10 : ∃ arr10 rest10, fictionet_pz.split 10#usize fx10 = ok (some (arr10, rest10)) ∧
+        rw [Pz.be16_val, DnsFraming.be16_at msg.val (eN + 8) (by omega)]
+      have hsplit10 : ∃ (arr10 : Std.Array U8 10#usize) (rest10 : Slice U8),
+          fictionet_pz.split 10#usize fx10 = ok (some (arr10, rest10)) ∧
           arr10.val = [b0, b1, b2, b3, b4, b5, b6, b7, b8, b9] := by
         rw [Pz.split_eq, dite_eq_right (by simp [hfx10_len])]
         refine ⟨_, _, rfl, ?_⟩
-        rw [Pz.headOf_val, hfx10_eq]
+        rw [Pz.headOf_val, hfx10_eq, List.take_take, show (10#usize : Usize).val = 10 by rfl, Nat.min_self]
         have hlt : ∀ j < 10, eN + j < msg.val.length := fun j hj => by omega
-        have heq10 : (msg.val.drop eN).take 10 =
-            [b0, b1, b2, b3, b4, b5, b6, b7, b8, b9] := by
-          apply List.ext_getElem (by simp; omega)
-          intro j hj1 hj2
-          simp only [List.getElem_take, List.getElem_drop]
-          have : j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 ∨ j = 9 := by omega
-          rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-            simp [b0, b1, b2, b3, b4, b5, b6, b7, b8, b9, List.getElem!_eq_getElem?_getD, hlt]
-        simp [List.take_take, heq10]
+        have hb_eq : ∀ j (hj : j < 10), msg.val[eN + j]'(hlt j hj) = msg.val[eN + j]! := fun j hj => by
+          simp [List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem (hlt j hj)]
+        apply List.ext_getElem (by
+          rw [List.length_take, List.length_drop]
+          change min 10 (msg.val.length - eN) = 10; omega)
+        intro j hj1 hj2
+        simp only [List.getElem_take, List.getElem_drop]
+        simp only [List.length_cons, List.length_nil] at hj2
+        have : j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 ∨ j = 9 := by omega
+        rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+        · exact hb_eq 0 (by decide)
+        · exact hb_eq 1 (by decide)
+        · exact hb_eq 2 (by decide)
+        · exact hb_eq 3 (by decide)
+        · exact hb_eq 4 (by decide)
+        · exact hb_eq 5 (by decide)
+        · exact hb_eq 6 (by decide)
+        · exact hb_eq 7 (by decide)
+        · exact hb_eq 8 (by decide)
+        · exact hb_eq 9 (by decide)
       obtain ⟨arr10, rest10, hsp10, harr10⟩ := hsplit10
       have hidx : ∀ (i : Usize) (v : U8), arr10.val[i.val]? = some v →
           Array.index_usize arr10 i = ok v := by
@@ -1623,6 +1712,16 @@ theorem record_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
         rw [hx]; congr 1
         have := List.getElem?_eq_getElem hlt
         rw [hi] at this; simp at this; rw [hxv, this]
+      have hi0 : Array.index_usize arr10 0#usize = ok b0 := hidx 0#usize b0 (by rw [harr10]; rfl)
+      have hi1 : Array.index_usize arr10 1#usize = ok b1 := hidx 1#usize b1 (by rw [harr10]; rfl)
+      have hi2 : Array.index_usize arr10 2#usize = ok b2 := hidx 2#usize b2 (by rw [harr10]; rfl)
+      have hi3 : Array.index_usize arr10 3#usize = ok b3 := hidx 3#usize b3 (by rw [harr10]; rfl)
+      have hi4 : Array.index_usize arr10 4#usize = ok b4 := hidx 4#usize b4 (by rw [harr10]; rfl)
+      have hi5 : Array.index_usize arr10 5#usize = ok b5 := hidx 5#usize b5 (by rw [harr10]; rfl)
+      have hi6 : Array.index_usize arr10 6#usize = ok b6 := hidx 6#usize b6 (by rw [harr10]; rfl)
+      have hi7 : Array.index_usize arr10 7#usize = ok b7 := hidx 7#usize b7 (by rw [harr10]; rfl)
+      have hi8 : Array.index_usize arr10 8#usize = ok b8 := hidx 8#usize b8 (by rw [harr10]; rfl)
+      have hi9 : Array.index_usize arr10 9#usize = ok b9 := hidx 9#usize b9 (by rw [harr10]; rfl)
       have hrd_u16 : rdlen.val < 2 ^ 16 := by scalar_tac
       have hrd_us : (core.convert.num.FromUsizeU16.from rdlen).val = rdlen.val :=
         core.convert.num.FromUsizeU16.from_val_eq rdlen
@@ -1644,7 +1743,8 @@ theorem record_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
       have htk10_le : tk10.val ≤ rest.val.length := by
         rw [hrest_val]; simp; omega
       have hdrop10 : rest.val.drop tk10.val = msg.val.drop (eN + 10) := by
-        simp [rest, Slice.drop, List.drop_drop, htk10_val, htn_eq]
+        rw [hrest_val, List.take_of_length_le (by simp), List.drop_drop, htk10_val]
+        congr 1; omega
       have hkind_41_iff : (a2.val[0]! = 0#u8 ∧ a2.val[1]! = 41#u8) ↔ kind = 41#u16 := by
         rw [ha2_0, ha2_1, ← be16_eq_41_iff, ← DnsFraming.be16_at msg.val eN (by omega), ← hkind_v]
         constructor
@@ -1666,26 +1766,29 @@ theorem record_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
         refine ⟨mS, hms, ?_⟩
         unfold dns_message.ReadMessage.run_fixed
         simp only [dns_message.ReadMessage.fixed_size, mR, hhv, bne_self_eq_false,
-          Bool.false_eq_true, ↓reduceIte, hget_fx10, bind_ok,
-          core.slice.Slice.get, Slice.getElem?_Usize_eq, List.getElem?_eq_getElem hlt0,
-          List.getElem?_eq_getElem hlt1, ha1, ha2, lift]
+          Bool.false_eq_true, ↓reduceIte, hget_fx10, bind_ok]
+        have ha1' : Array.update m.fixed 0#usize (fx10.val[0]'hlt0) = ok a1 := ha1
+        simp only [core.slice.Slice.get, Slice.getElem?_Usize_eq, List.getElem?_eq_getElem hlt0,
+          List.getElem?_eq_getElem hlt1, lift, bind_ok]
+        simp only [show (0#usize : Usize).val = 0 by rfl, show (1#usize : Usize).val = 1 by rfl,
+          ha1', ha2, bind_ok]
         change (do
           let (result, self1) ← dns_message.ReadMessage.fixed_done
             { mR with offset := oS, fixed := a2, «have» := 10#usize } fx10
           let self2 ← dns_message.ReadMessage.settle self1 result
           ok (10#usize, self2)) = ok (10#usize, mS)
-        rw [hfd, bind_ok, hms]
+        simp [hfd, hms]
       -- Common helper for the prefix of `fixed_done` (unpacking the 10 bytes + `oE`).
       have hfd_prefix : ∀ (rhs : Result ((core.result.Result Unit dns_message.Error) × RM)),
           (if kind = 41#u16 then
             if mR.section != 3#usize then
-              ok (.Err (.Opt .OutsideAdditional), mBase)
+              ok (core.result.Result.Err (dns_message.Error.Opt .OutsideAdditional), mBase)
             else do
               let i2 ← fictionet_codec.parse.Span.len mR.name.wire
               if i2 != 1#usize then
-                ok (.Err (.Opt .NameNotRoot), mBase)
+                ok (core.result.Result.Err (dns_message.Error.Opt .NameNotRoot), mBase)
               else if mR.opt_seen then
-                ok (.Err (.Opt .Multiple), mBase)
+                ok (core.result.Result.Err (dns_message.Error.Opt .Multiple), mBase)
               else do
                 let i3 ← lift (core.convert.num.FromUsizeU16.from rdlen)
                 let r1 ← dns_message.DataRule.new kind cls i3 oS
@@ -1697,12 +1800,12 @@ theorem record_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
                       { mBase with stage := .Data, data := val1, opt_seen := true }
                     let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
                     match cf2 with
-                    | .Continue _ => ok (.Ok (), self1)
+                    | .Continue _ => ok (core.result.Result.Ok (), self1)
                     | .Break residual => do
                       let r3 ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                         Unit (core.convert.FromSame dns_message.Error) residual
                       ok (r3, self1)
-                  else ok (.Ok (), { mBase with stage := .Data, data := val1, opt_seen := true })
+                  else ok (core.result.Result.Ok (), { mBase with stage := .Data, data := val1, opt_seen := true })
                 | .Break residual => do
                   let r2 ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                     Unit (core.convert.FromSame dns_message.Error) residual
@@ -1718,51 +1821,109 @@ theorem record_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
                   { mBase with stage := .Data, data := val1 }
                 let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
                 match cf2 with
-                | .Continue _ => ok (.Ok (), self1)
+                | .Continue _ => ok (core.result.Result.Ok (), self1)
                 | .Break residual => do
                   let r3 ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                     Unit (core.convert.FromSame dns_message.Error) residual
                   ok (r3, self1)
-              else ok (.Ok (), { mBase with stage := .Data, data := val1 })
+              else ok (core.result.Result.Ok (), { mBase with stage := .Data, data := val1 })
             | .Break residual => do
               let r2 ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                 Unit (core.convert.FromSame dns_message.Error) residual
               ok (r2, mBase)) = rhs →
           dns_message.ReadMessage.fixed_done { mR with offset := oS, fixed := a2, «have» := 10#usize } fx10 = rhs := by
         intro rhs hrhs
-        unfold dns_message.ReadMessage.fixed_done
-        simp only [mR, hsp10, bind_ok,
-          hidx 0#usize b0 (by simp [harr10]), hidx 1#usize b1 (by simp [harr10]),
-          hidx 2#usize b2 (by simp [harr10]), hidx 3#usize b3 (by simp [harr10]),
-          hidx 4#usize b4 (by simp [harr10]), hidx 5#usize b5 (by simp [harr10]),
-          hidx 6#usize b6 (by simp [harr10]), hidx 7#usize b7 (by simp [harr10]),
-          hidx 8#usize b8 (by simp [harr10]), hidx 9#usize b9 (by simp [harr10]),
-          lift, hoE, core.option.Option.ok_or, Library.result_branch_ok]
-        exact hrhs
+        have hfd_gen : ∀ (self : RM),
+            self.stage = .Record → self.offset = oS →
+            dns_message.ReadMessage.fixed_done self fx10 =
+              (let rec1 : dns_message.Record :=
+                { «name» := self.name, kind := kind, «class» := cls, ttl := ttl,
+                  data := { start := oS, «end» := oE } }
+               let mB : RM := { self with stage := .Record, record := rec1 }
+               if kind = 41#u16 then
+                 if self.section != 3#usize then
+                   ok (core.result.Result.Err (dns_message.Error.Opt .OutsideAdditional), mB)
+                 else do
+                   let i2 ← fictionet_codec.parse.Span.len self.name.wire
+                   if i2 != 1#usize then
+                     ok (core.result.Result.Err (dns_message.Error.Opt .NameNotRoot), mB)
+                   else if self.opt_seen then
+                     ok (core.result.Result.Err (dns_message.Error.Opt .Multiple), mB)
+                   else do
+                     let i3 ← lift (core.convert.num.FromUsizeU16.from rdlen)
+                     let r1 ← dns_message.DataRule.new kind cls i3 oS
+                     let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+                     match cf1 with
+                     | .Continue val1 =>
+                       if rdlen = 0#u16 then do
+                         let (r2, self1) ← dns_message.ReadMessage.record_done
+                           { mB with stage := .Data, data := val1, opt_seen := true }
+                         let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+                         match cf2 with
+                         | .Continue _ => ok (core.result.Result.Ok (), self1)
+                         | .Break residual => do
+                           let r3 ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                             Unit (core.convert.FromSame dns_message.Error) residual
+                           ok (r3, self1)
+                       else ok (core.result.Result.Ok (), { mB with stage := .Data, data := val1, opt_seen := true })
+                     | .Break residual => do
+                       let r2 ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                         Unit (core.convert.FromSame dns_message.Error) residual
+                       ok (r2, { mB with opt_seen := true })
+               else do
+                 let i2 ← lift (core.convert.num.FromUsizeU16.from rdlen)
+                 let r1 ← dns_message.DataRule.new kind cls i2 oS
+                 let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+                 match cf1 with
+                 | .Continue val1 =>
+                   if rdlen = 0#u16 then do
+                     let (r2, self1) ← dns_message.ReadMessage.record_done
+                       { mB with stage := .Data, data := val1 }
+                     let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+                     match cf2 with
+                     | .Continue _ => ok (core.result.Result.Ok (), self1)
+                     | .Break residual => do
+                       let r3 ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                         Unit (core.convert.FromSame dns_message.Error) residual
+                       ok (r3, self1)
+                   else ok (core.result.Result.Ok (), { mB with stage := .Data, data := val1 })
+                 | .Break residual => do
+                   let r2 ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                     Unit (core.convert.FromSame dns_message.Error) residual
+                   ok (r2, mB)) := by
+          intro self hst_s hoff_s
+          cases self; simp only at hst_s hoff_s; subst hst_s hoff_s
+          have hoE' : Usize.checked_add oS
+              (core.convert.num.FromUsizeU16.from
+                (core.num.U16.from_be_bytes (Array.make 2#usize [b8, b9]))) = some oE := hoE
+          unfold dns_message.ReadMessage.fixed_done
+          simp [hsp10, hi0, hi1, hi2, hi3, hi4, hi5, hi6, hi7, hi8, hi9, lift, hoE',
+            core.option.Option.ok_or, Library.result_branch_ok, kind, cls, ttl, rdlen]
+          rfl
+        exact (hfd_gen { mR with offset := oS, fixed := a2, «have» := 10#usize } rfl rfl).trans hrhs
       -- Common helper for one step of `runLoop mR rest tn true` after `run_fixed`.
       have hrun10_err : ∀ (err : dns_message.Error) (mD : RM),
           dns_message.ReadMessage.fixed_done { mR with offset := oS, fixed := a2, «have» := 10#usize } fx10 =
             ok (.Err err, mD) →
-          DnsRData.runLoop mR rest tn true =
+          DnsData.runLoop mR rest tn true =
             ok (tk10, { mD with stage := .Done, out := some (.Err err) }) := by
         intro err mD hfd
         obtain ⟨mS, hms, hrf⟩ := hrf_to_done (.Err err) mD hfd
         simp only [dns_message.ReadMessage.settle, ok.injEq] at hms; subst hms
-        rw [DnsRData.runLoop, dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run_loop]
-        simp only [↓reduceIte, hfullR, Bool.false_eq_true, hget_remR, bind_ok,
-          dns_message.ReadMessage.run_stage, mR, hrf, show (10#usize != 0#usize) = true by decide, lift]
+        rw [DnsData.runLoop, dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run_loop]
+        simp [hfullR, hget_remR, dns_message.ReadMessage.run_stage, mR, hrf, lift, tk10,
+          show (10#usize != 0#usize) = true by decide]
         exact DnsData.loop_out _ rest tk10 (.Err err) rfl
       have hrun10_next : ∀ (mD : RM),
           dns_message.ReadMessage.fixed_done { mR with offset := oS, fixed := a2, «have» := 10#usize } fx10 =
             ok (.Ok (), mD) →
-          DnsRData.runLoop mR rest tn true = DnsRData.runLoop mD rest tk10 true := by
+          DnsData.runLoop mR rest tn true = DnsData.runLoop mD rest tk10 true := by
         intro mD hfd
         obtain ⟨mS, hms, hrf⟩ := hrf_to_done (.Ok ()) mD hfd
         simp only [dns_message.ReadMessage.settle, ok.injEq] at hms; subst hms
-        rw [DnsRData.runLoop, dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run_loop]
-        simp only [↓reduceIte, hfullR, Bool.false_eq_true, hget_remR, bind_ok,
-          dns_message.ReadMessage.run_stage, mR, hrf, show (10#usize != 0#usize) = true by decide, lift]
-        rfl
+        rw [DnsData.runLoop, dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run_loop]
+        simp [hfullR, hget_remR, dns_message.ReadMessage.run_stage, mR, hrf, lift, tk10,
+          show (10#usize != 0#usize) = true by decide, DnsData.runLoop]
       -- Now dispatch on `kind = 41#u16` vs `kind ≠ 41#u16`!
       by_cases hk41 : kind = 41#u16
       · have hbe41 : Dns.be16 wire(msg.val) eN = Dns.RRType.opt := by
@@ -1812,10 +1973,13 @@ theorem record_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
                     fun _ _ => ⟨_, rfl, rfl, hoptT⟩,
                     fun _ hf => absurd hseen (by simp [hf])⟩
             · -- `section = 3`, root name, `opt_seen = false`!
-              have hseenF : m.opt_seen = false := by cases hm : m.opt_seen <;> simp_all
+              have hseenF : m.opt_seen = false := by
+                cases hm : m.opt_seen with
+                | false => rfl
+                | true => exact absurd hm hseen
               have hnew41 : dns_message.DataRule.new 41#u16 cls (core.convert.num.FromUsizeU16.from rdlen) oS =
                   ok (.Ok (.Options 0#u8 0#u16 0#u16)) := by
-                simp [dns_message.DataRule.new]
+                unfold dns_message.DataRule.new; simp only [↓reduceIte]
               by_cases hcut : eN + 10 + Dns.be16 wire(msg.val) (eN + 8) > msg.val.length
               · -- Truncated OPT RDATA!
                 simp only [hcut, ↓reduceIte, throw, throwThe, MonadExceptOf.throw]
@@ -1823,8 +1987,8 @@ theorem record_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
                 let mData : RM := { mBase with stage := .Data, data := .Options 0#u8 0#u16 0#u16, opt_seen := true }
                 have hfd : dns_message.ReadMessage.fixed_done { mR with offset := oS, fixed := a2, «have» := 10#usize } fx10 =
                     ok (.Ok (), mData) :=
-                  hfd_prefix _ (by simp [hk41, mR, hsec3u, hspan_len, hlen1, hseenF, lift, hnew41,
-                    Library.result_branch_ok, hrd_nz, mData])
+                  hfd_prefix _ (by simp [hk41, mR, hsec3u, show (3#usize != 3#usize) = false by decide,
+                    hspan_len, hlen1, hseenF, lift, hnew41, Library.result_branch_ok, hrd_nz, mData])
                 have hstep2 := hrun10_next mData hfd
                 obtain ⟨tf, mf, hloop, hoptF, -, -, -, hoffF, houtF⟩ :=
                   DnsRData.data_stage_truncated msg.val rest mData tk10 tbl'
@@ -1844,26 +2008,29 @@ theorem record_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
                 · rw [hoptT]; simp [show eN + 2 ≤ msg.val.length by omega, hbe41, Dns.RRType.opt]
               · -- Full OPT RDATA (`eN + 10 + rdlen ≤ msg.length`)!
                 have hle_rend : eN + 10 + rdlen.val ≤ msg.val.length := by rw [hrdlen_v]; omega
-                simp only [hcut, ↓reduceIte, hbe41, beq_self_eq_true, hroot, bne_self_eq_false, Bool.false_eq_true]
+                simp only [hcut, ↓reduceIte, hbe41, beq_self_eq_true, hroot, ne_eq, not_true_eq_false,
+                  bne_self_eq_false, Bool.false_eq_true]
                 have hdrop_split : rest.val.drop tk10.val =
                     (msg.val.drop (eN + 10)).take rdlen.val ++ msg.val.drop (eN + 10 + rdlen.val) := by
                   rw [hdrop10]; exact (List.take_append_drop rdlen.val (msg.val.drop (eN + 10))).symm.trans
                     (by simp [List.drop_drop])
-                obtain ⟨rNew, hrNew, h0_opt, hpos_opt⟩ :=
+                obtain ⟨rNew, hrNew, hbody⟩ :=
                   DnsRData.data_stage_rfc msg.val rest (msg.val.drop (eN + 10 + rdlen.val))
                     41#u16 cls rdlen { mBase with opt_seen := true } tk10 tbl' (eN + 10 + rdlen.val)
                     (by simp [mBase, hoS_val]) hrep'
                     (fun p hp => by have := hbounds.2.2 p hp; simp [mBase, hoS_val]; omega)
                     (by simp [mBase, hoS_val]; omega) (by simp [mBase, rec0, hoEv]) hle_rend hrend_max
                     (by simpa [mBase, hoS_val] using hdrop_split) hs1 hs3 hcnt ho
+                simp only [mBase] at hrNew
                 rw [hnew41, ok.injEq] at hrNew; subst hrNew
+                obtain ⟨h0_opt, hpos_opt⟩ := hbody
                 have hrec_fields :
                     rec0.kind = 41#u16 ∧ rec0.class.val = (Dns.bits 16 (Dns.be16 wire(msg.val) (eN + 2))).val ∧
                     rec0.ttl.val / 2 ^ 24 % 256 = (Dns.bits 8 (Dns.be32 wire(msg.val) (eN + 4) / 2 ^ 24)).val ∧
                     rec0.ttl.val / 2 ^ 16 % 256 = (Dns.bits 8 (Dns.be32 wire(msg.val) (eN + 4) / 2 ^ 16)).val ∧
                     (rec0.ttl.val / 2 ^ 15 % 2 == 1) = (Dns.be32 wire(msg.val) (eN + 4) / 2 ^ 15 % 2 == 1) ∧
                     rec0.ttl.val % 2 ^ 15 = (Dns.bits 15 (Dns.be32 wire(msg.val) (eN + 4))).val := by
-                  have hcls_lt : cls.val < 2 ^ 16 := by scalar_tac
+                  have hcls_lt : cls.val < 2 ^ 16 := by simpa using cls.hBounds
                   refine ⟨hk41, ?_, ?_, ?_, ?_, ?_⟩
                   · simp [rec0, Dns.bits, ← hcls_v, Nat.mod_eq_of_lt hcls_lt]
                   · simp [rec0, Dns.bits, ← httl_v]
@@ -1872,15 +2039,22 @@ theorem record_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
                   · simp [rec0, Dns.bits, ← httl_v]
                 by_cases hrd0 : rdlen = 0#u16
                 · obtain ⟨res0, mFin, hrd_call, hres_ok, ⟨opts, hdo⟩, hcomp⟩ := h0_opt hrd0
-                  simp only [↓reduceIte] at hres_ok hdo hcomp
+                  simp only [↓reduceIte, mBase, hoS_val] at hres_ok hdo hcomp
                   subst hres_ok
                   have hfd : dns_message.ReadMessage.fixed_done { mR with offset := oS, fixed := a2, «have» := 10#usize } fx10 =
                       ok (.Ok (), mFin) :=
-                    hfd_prefix _ (by simp [hk41, mR, hsec3u, hspan_len, hlen1, hseenF, lift, hnew41,
-                      Library.result_branch_ok, hrd0, hrd_call])
+                    hfd_prefix _ (by
+                      simp only [hk41, ↓reduceIte, mR, hsec3u, show (3#usize != 3#usize) = false by decide,
+                        Bool.false_eq_true, hspan_len, bind_ok, hlen1, bne_self_eq_false, hseenF, lift, hnew41,
+                        Library.result_branch_ok]
+                      rw [ite_eq_left hrd0, show ({ mBase with stage := .Data, data := .Options 0#u8 0#u16 0#u16, opt_seen := true } : RM) =
+                        { { mBase with opt_seen := true } with stage := .Data, data := .Options 0#u8 0#u16 0#u16 } from rfl,
+                        hrd_call]
+                      simp [Library.result_branch_ok])
                   have hstep2 := hrun10_next mFin hfd
-                  have hrunF : DnsRData.runLoop mFin rest tk10 true = ok (tk10, mFin) :=
-                    DnsData.loop_out mFin rest tk10 _ hcomp.2.2.2.2.2.2.2.2.2
+                  obtain ⟨z, s', hz, hc', hs', hsec', hst', hl', ho', hsc', hhv', hopt', hout'⟩ := hcomp
+                  have hrunF : DnsData.runLoop mFin rest tk10 true = ok (tk10, mFin) :=
+                    DnsData.loop_out mFin rest tk10 _ hout'
                   rw [← hrdlen_v, hdo]; simp only [Bind.bind, Except.bind, pure, Except.pure]
                   refine ⟨tk10, mFin, by rw [hstep1, hstep2, hrunF],
                     fun hne => absurd hsec3 hne, fun _ ht => by simp [hseenF] at ht, fun _ _ => ?_⟩
@@ -1889,25 +2063,24 @@ theorem record_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
                   have hcomp' : DnsRData.Completed
                       { m with lengths := mFin.lengths, offset := DnsRData.mkUsize (eN + 10 + rdlen.val), opt_seen := true }
                       mFin (.Record .Additional rec0) := by
-                    obtain ⟨z, s', hz, hc', hs', hl', ho', hsc', hst', hhv', hopt', hout'⟩ := hcomp
-                    have hl_eq : mFin.lengths = st.2.1 := hl'
                     have hsec_eq : DnsRData.secOf m.section.val = .Additional := by simp [DnsRData.secOf, hsec3]
                     rw [hsec_eq] at hout'
-                    exact ⟨z, s', hz, hc', hs', by simp [hl_eq], by simp [ho', rec0, hmkE], hsc', hst', hhv', hopt', hout'⟩
-                  exact ⟨by rw [htk10_val, htn_eq, hrd0]; simp, hle_rend,
-                    by rw [hcomp.2.2.2.1]; exact hrep',
+                    exact ⟨z, s', hz, hc', hs', hsec', hst', rfl, by simp [ho', mBase, rec0, hmkE],
+                      by simp [hsc', mBase, rec0, hmkE], hhv', hopt', hout'⟩
+                  exact ⟨by rw [htk10_val, hrd0]; simp; omega, hle_rend,
+                    by rw [hl']; exact hrep',
                     fun p hp => by have := hbounds.2.2 p hp; omega,
-                    hcomp.2.2.2.2.2.2.2.2.1, hcomp.2.2.2.2.2.2.2.1,
+                    hopt', hhv',
                     rec0, hrec_fields.1, hrec_fields.2.1, hrec_fields.2.2.1, hrec_fields.2.2.2.1,
                     hrec_fields.2.2.2.2.1, hrec_fields.2.2.2.2.2,
                     by simpa [rec0, hoS_val, hoEv] using hdo, hcomp'⟩
                 · obtain ⟨tf, mf, hloop, hres_pos⟩ := hpos_opt hrd0
-                  simp only [↓reduceIte] at hres_pos
+                  simp only [↓reduceIte, mBase, hoS_val] at hres_pos
                   let mData : RM := { mBase with stage := .Data, data := .Options 0#u8 0#u16 0#u16, opt_seen := true }
                   have hfd : dns_message.ReadMessage.fixed_done { mR with offset := oS, fixed := a2, «have» := 10#usize } fx10 =
                       ok (.Ok (), mData) :=
-                    hfd_prefix _ (by simp [hk41, mR, hsec3u, hspan_len, hlen1, hseenF, lift, hnew41,
-                      Library.result_branch_ok, hrd0, mData])
+                    hfd_prefix _ (by simp [hk41, mR, hsec3u, show (3#usize != 3#usize) = false by decide,
+                      hspan_len, hlen1, hseenF, lift, hnew41, Library.result_branch_ok, hrd0, mData])
                   have hstep2 := hrun10_next mData hfd
                   rw [← hrdlen_v]
                   revert hres_pos
@@ -1926,54 +2099,71 @@ theorem record_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
                       fun hne => absurd hsec3 hne, fun _ ht => by simp [hseenF] at ht, fun _ _ => ?_⟩
                     have hmkE : oE = DnsRData.mkUsize (eN + 10 + rdlen.val) :=
                       UScalar.eq_of_val_eq (by rw [hoEv, DnsRData.mkUsize_val _ (by omega)])
+                    obtain ⟨z, s', hz, hc', hs', hsec', hst', hl', ho', hsc', hhv', hopt', hout'⟩ := hcomp
                     have hcomp' : DnsRData.Completed
                         { m with lengths := mf.lengths, offset := DnsRData.mkUsize (eN + 10 + rdlen.val), opt_seen := true }
                         mf (.Record .Additional rec0) := by
-                      obtain ⟨z, s', hz, hc', hs', hl', ho', hsc', hst', hhv', hopt', hout'⟩ := hcomp
-                      have hl_eq : mf.lengths = st.2.1 := hl'
                       have hsec_eq : DnsRData.secOf m.section.val = .Additional := by simp [DnsRData.secOf, hsec3]
                       rw [hsec_eq] at hout'
-                      exact ⟨z, s', hz, hc', hs', by simp [hl_eq], by simp [ho', rec0, hmkE], hsc', hst', hhv', hopt', hout'⟩
+                      exact ⟨z, s', hz, hc', hs', hsec', hst', rfl, by simp [ho', mBase, rec0, hmkE],
+                        by simp [hsc', mBase, rec0, hmkE], hhv', hopt', hout'⟩
                     exact ⟨by omega, hle_rend,
-                      by rw [hcomp.2.2.2.1]; exact hrep',
+                      by rw [hl']; exact hrep',
                       fun p hp => by have := hbounds.2.2 p hp; omega,
-                      hcomp.2.2.2.2.2.2.2.2.1, hcomp.2.2.2.2.2.2.2.1,
+                      hopt', hhv',
                       rec0, hrec_fields.1, hrec_fields.2.1, hrec_fields.2.2.1, hrec_fields.2.2.2.1,
                       hrec_fields.2.2.2.2.1, hrec_fields.2.2.2.2.2,
                       by simpa [rec0, hoS_val, hoEv] using hdo, hcomp'⟩
           · -- Non-root OPT name (`octet pos ≠ 0`): `fixed_done` fails with `NameNotRoot`, `opt_present = ok true`.
-            have hne1 : core.num.Usize.saturating_sub oN m.offset != 1#usize := by
+            have hne1 : (core.num.Usize.saturating_sub oN m.offset != 1#usize) = true := by
               simp only [bne_iff_ne, ne_eq]; intro h; exact hroot (hroot_iff.mp h)
             have hfd : dns_message.ReadMessage.fixed_done { mR with offset := oS, fixed := a2, «have» := 10#usize } fx10 =
                 ok (.Err (.Opt .NameNotRoot), mBase) :=
-              hfd_prefix _ (by simp [hk41, mR, hsec3u, hspan_len, hne1])
+              hfd_prefix _ (by
+                simp only [hk41, ↓reduceIte, mR, hsec3u, show (3#usize != 3#usize) = false by decide,
+                  Bool.false_eq_true, hspan_len, bind_ok, hne1])
             have hrunE := hrun10_err (.Opt .NameNotRoot) mBase hfd
+            have hsec_ne0b : (m.section != 0#usize) = true := by
+              simp only [bne_iff_ne, ne_eq]; intro h; exact hsec_ne0 (by simp [h])
+            have hlena2 : a2.val.length = 12 := by simp
             have hoptT : dns_message.ReadMessage.opt_present { mBase with stage := .Done, out := some (.Err (.Opt .NameNotRoot)) } = ok true := by
-              rw [opt_present_eq]; simp [mBase, mR, hsec_ne0, ha2_opt.1, ha2_opt.2]
+              rw [opt_present_eq]
+              simp only [mBase, mR, hsec_ne0b, show (2 : Nat) ≤ (10#usize : Usize).val by decide,
+                List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem (by omega : 0 < a2.val.length),
+                List.getElem?_eq_getElem (by omega : 1 < a2.val.length), Option.getD_some] at ha2_opt ⊢
+              simp [ha2_opt.1, ha2_opt.2]
             by_cases hcut : eN + 10 + Dns.be16 wire(msg.val) (eN + 8) > msg.val.length
             · simp only [hcut, ↓reduceIte, throw, throwThe, MonadExceptOf.throw]
               exact ⟨tk10, _, by rw [hstep1, hrunE], Or.inl ⟨_, rfl, rfl⟩,
                 by rw [hoptT]; simp [show eN + 2 ≤ msg.val.length by omega, hbe41, Dns.RRType.opt]⟩
-            · simp only [hcut, ↓reduceIte, hbe41, beq_self_eq_true, show (Dns.octet wire(msg.val) m.offset.val != 0) = true by simp [hroot],
+            · simp only [hcut, ↓reduceIte, hbe41, beq_self_eq_true, hroot, ne_eq, not_false_eq_true,
+                show (Dns.octet wire(msg.val) m.offset.val != 0) = true by simp [hroot],
                 throw, throwThe, MonadExceptOf.throw]
               exact ⟨tk10, _, by rw [hstep1, hrunE], Or.inl ⟨_, rfl, rfl⟩,
                 by rw [hoptT]; simp [Dns.DecodeError.isOptProblem]⟩
         · -- `section ≠ 3` (`OPT` outside Additional): `fixed_done` fails with `OutsideAdditional`, `opt_present = ok true`.
           have hsec_ne3 : m.section != 3#usize := by
-            simp only [bne_iff_ne, ne_eq]; intro h; exact hsec3 (by rw [h]; rfl)
+            simp only [bne_iff_ne, ne_eq]; intro h; exact hsec3 (by simp [h])
           have hfd : dns_message.ReadMessage.fixed_done { mR with offset := oS, fixed := a2, «have» := 10#usize } fx10 =
               ok (.Err (.Opt .OutsideAdditional), mBase) :=
             hfd_prefix _ (by simp [hk41, mR, hsec_ne3])
           have hrunE := hrun10_err (.Opt .OutsideAdditional) mBase hfd
+          have hsec_ne0b : (m.section != 0#usize) = true := by
+            simp only [bne_iff_ne, ne_eq]; intro h; exact hsec_ne0 (by simp [h])
+          have hlena2 : a2.val.length = 12 := by simp
           have hoptT : dns_message.ReadMessage.opt_present { mBase with stage := .Done, out := some (.Err (.Opt .OutsideAdditional)) } = ok true := by
-            rw [opt_present_eq]; simp [mBase, mR, hsec_ne0, ha2_opt.1, ha2_opt.2]
+            rw [opt_present_eq]
+            simp only [mBase, mR, hsec_ne0b, show (2 : Nat) ≤ (10#usize : Usize).val by decide,
+              List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem (by omega : 0 < a2.val.length),
+              List.getElem?_eq_getElem (by omega : 1 < a2.val.length), Option.getD_some] at ha2_opt ⊢
+            simp [ha2_opt.1, ha2_opt.2]
           by_cases hcut : eN + 10 + Dns.be16 wire(msg.val) (eN + 8) > msg.val.length
           · simp only [hcut, ↓reduceIte, throw, throwThe, MonadExceptOf.throw]
             exact ⟨tk10, _, by rw [hstep1, hrunE], Or.inl ⟨_, rfl, rfl⟩,
               by rw [hoptT]; simp [show eN + 2 ≤ msg.val.length by omega, hbe41, Dns.RRType.opt]⟩
           · simp only [hcut, ↓reduceIte, hbe41, beq_self_eq_true]
             by_cases hroot : Dns.octet wire(msg.val) m.offset.val = 0
-            · simp only [hroot, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+            · simp only [hroot, ne_eq, not_true_eq_false, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
               cases hdo : Dns.decodeOptions wire(msg.val) (eN + 10 + Dns.be16 wire(msg.val) (eN + 8)) (eN + 10) with
               | error _ =>
                 simp only [Bind.bind, Except.bind]
@@ -1984,7 +2174,8 @@ theorem record_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
                 exact ⟨tk10, _, by rw [hstep1, hrunE],
                   fun _ => ⟨_, rfl, rfl, hoptT⟩,
                   fun h => absurd h hsec3, fun h => absurd h hsec3⟩
-            · simp only [show (Dns.octet wire(msg.val) m.offset.val != 0) = true by simp [hroot], ↓reduceIte,
+            · simp only [hroot, ne_eq, not_false_eq_true,
+                show (Dns.octet wire(msg.val) m.offset.val != 0) = true by simp [hroot], ↓reduceIte,
                 throw, throwThe, MonadExceptOf.throw]
               exact ⟨tk10, _, by rw [hstep1, hrunE], Or.inl ⟨_, rfl, rfl⟩,
                 by rw [hoptT]; simp [Dns.DecodeError.isOptProblem]⟩
@@ -1995,45 +2186,72 @@ theorem record_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
         have hopt_pres : ∀ (mf : RM), mf.opt_seen = m.opt_seen → mf.fixed = a2 →
             dns_message.ReadMessage.opt_present mf = ok m.opt_seen := by
           intro mf hmo hmf
+          have hlena2 : a2.val.length = 12 := by simp
           rw [opt_present_eq, hmo, hmf]
-          by_cases ha0 : a2.val[0]! = 0#u8
-          · have ha1 : a2.val[1]! ≠ 41#u8 := fun h => ha2_not_opt ⟨ha0, h⟩
+          simp only [List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem (by omega : 0 < a2.val.length),
+            List.getElem?_eq_getElem (by omega : 1 < a2.val.length), Option.getD_some] at ha2_not_opt ⊢
+          by_cases ha0 : a2.val[0]'(by omega) = 0#u8
+          · have ha1 : a2.val[1]'(by omega) ≠ 41#u8 := fun h => ha2_not_opt ⟨ha0, h⟩
             simp [ha0, ha1]
           · simp [ha0]
         by_cases hcut : eN + 10 + Dns.be16 wire(msg.val) (eN + 8) > msg.val.length
         · -- Truncated non-OPT RDATA (`rend > msg.length`):
+          have hbe_ne41b : (Dns.be16 wire(msg.val) eN == 41) = false := by
+            simp only [beq_eq_false_iff_ne]; exact hbe_ne41
           simp only [hcut, ↓reduceIte, throw, throwThe, MonadExceptOf.throw,
-            Dns.DecodeError.isOptProblem, Bool.or_false,
-            show (Dns.be16 wire(msg.val) eN == Dns.RRType.opt) = false by simp [hbe_ne41],
-            Bool.and_false]
+            Dns.DecodeError.isOptProblem, Bool.false_or, Dns.RRType.opt, hbe_ne41b,
+            Bool.and_false, Bool.or_false]
           have hrd_nz : rdlen ≠ 0#u16 := fun h => by rw [← hrdlen_v, h] at hcut; simp at hcut; omega
           -- `DataRule.new` always returns `ok rNew`.
           have hnew_ex : ∃ rNew, dns_message.DataRule.new kind cls (core.convert.num.FromUsizeU16.from rdlen) oS = ok rNew := by
             by_cases h13 : kind = 13#u16
-            · subst h13; exact ⟨_, DnsChars.new_chars 13#u16 cls _ oS (Or.inr rfl)⟩
+            · rw [h13]; exact ⟨_, DnsChars.new_chars 13#u16 cls _ oS (Or.inr rfl)⟩
             by_cases h16 : kind = 16#u16
-            · subst h16; exact ⟨_, DnsChars.new_chars 16#u16 cls _ oS (Or.inl rfl)⟩
+            · rw [h16]; exact ⟨_, DnsChars.new_chars 16#u16 cls _ oS (Or.inl rfl)⟩
+            by_cases hA : cls = 1#u16 ∧ kind = 1#u16
+            · rw [hA.1, hA.2, DnsRData.dataRule_new_a]; split_ifs <;> exact ⟨_, rfl⟩
+            by_cases hAAAA : cls = 1#u16 ∧ kind = 28#u16
+            · rw [hAAAA.1, hAAAA.2, DnsRData.dataRule_new_aaaa]; split_ifs <;> exact ⟨_, rfl⟩
+            by_cases hWKS : cls = 1#u16 ∧ kind = 11#u16
+            · rw [hWKS.1, hWKS.2, DnsRData.dataRule_new_wks]; split_ifs <;> exact ⟨_, rfl⟩
+            by_cases hA6 : cls = 1#u16 ∧ kind = 38#u16
+            · rw [hA6.1, hA6.2, DnsRData.dataRule_new_a6]; exact ⟨_, rfl⟩
+            by_cases hNAPTR : kind = 35#u16
+            · rw [hNAPTR, DnsRData.dataRule_new_naptr]; exact ⟨_, rfl⟩
+            have hspec := DnsRData.rdata_kind_classify [] [] 0 0 kind cls (le_refl _) h13 h16 hA hAAAA hWKS hA6 hNAPTR
+            have hlay_ex : ∃ o, dns_message.rdata_layout kind cls = ok o := by
+              cases hspec with
+              | «opaque» hl _ => exact ⟨none, hl⟩
+              | fixed _ _ _ _ hl _ _ => exact ⟨some _, hl⟩
+              | rest _ _ _ hl _ _ => exact ⟨some _, hl⟩
+              | nxt hl _ => exact ⟨some _, hl⟩
+              | nsec hl _ => exact ⟨some _, hl⟩
+              | svcb hl _ => exact ⟨some _, hl⟩
+              | tsig hl _ => exact ⟨some _, hl⟩
+              | caa hl _ => exact ⟨some _, hl⟩
+            obtain ⟨o, ho_lay⟩ := hlay_ex
             rw [DnsRData.dataRule_new_nonchars kind cls _ oS hk41 h13 h16]
-            split_ifs
-            · exact ⟨_, rfl⟩
-            · exact ⟨_, rfl⟩
-            · exact ⟨_, rfl⟩
-            · cases hrl : dns_message.rdata_layout kind cls with
-              | fail _ | div =>
-                unfold dns_message.rdata_layout at hrl; split at hrl <;> cases hrl
-              | ok o =>
-                cases o with
-                | none => exact ⟨_, by simp⟩
-                | some lay =>
-                  cases htl : dns_message.TailRule.new lay.tail with
-                  | fail _ | div => cases lay.tail <;> simp [dns_message.TailRule.new] at htl
-                  | ok tr =>
-                    have hca := Usize.checked_add_bv_spec oS (core.convert.num.FromUsizeU8.from lay.skip)
-                    cases hadd : Usize.checked_add oS (core.convert.num.FromUsizeU8.from lay.skip) with
-                    | none => exact ⟨_, by simp [lift, core.option.Option.ok_or, Library.result_branch_err,
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]⟩
-                    | some v => exact ⟨_, by simp [lift, core.option.Option.ok_or, Library.result_branch_ok,
-                        dns_message.NameScan.new]⟩
+            have hc1 : ¬ (cls = 1#u16 ∧ ((kind = 1#u16 ∧ core.convert.num.FromUsizeU16.from rdlen ≠ 4#usize) ∨
+                (kind = 28#u16 ∧ core.convert.num.FromUsizeU16.from rdlen ≠ 16#usize) ∨
+                (kind = 11#u16 ∧ core.convert.num.FromUsizeU16.from rdlen < 5#usize))) := by
+              rintro ⟨hc, ⟨hk, _⟩ | ⟨hk, _⟩ | ⟨hk, _⟩⟩
+              · exact hA ⟨hc, hk⟩
+              · exact hAAAA ⟨hc, hk⟩
+              · exact hWKS ⟨hc, hk⟩
+            simp only [hc1, hA6, hNAPTR, ↓reduceIte, ho_lay, bind_ok]
+            cases o with
+            | none => exact ⟨_, rfl⟩
+            | some lay =>
+              have htl_ex : ∃ tr, dns_message.TailRule.new lay.tail = ok tr := by
+                cases lay.tail <;> exact ⟨_, rfl⟩
+              obtain ⟨tr, htr⟩ := htl_ex
+              simp only [htr, bind_ok, lift]
+              cases Usize.checked_add oS (core.convert.num.FromUsizeU8.from lay.skip) with
+              | none => exact ⟨.Err .Length, by simp [core.option.Option.ok_or, Library.result_branch_err,
+                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]⟩
+              | some v =>
+                simp only [core.option.Option.ok_or, Library.result_branch_ok, bind_ok, dns_message.NameScan.new]
+                exact ⟨_, rfl⟩
           obtain ⟨rNew, hrNew⟩ := hnew_ex
           cases rNew with
           | Err errN =>
@@ -2042,8 +2260,8 @@ theorem record_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
               hfd_prefix _ (by simp [hk41, lift, hrNew, Library.result_branch_err,
                 core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual])
             have hrunE := hrun10_err errN mBase hfd
-            exact ⟨tk10, _, by rw [hstep1, hrunE], Or.inl ⟨errN, rfl, rfl⟩,
-              hopt_pres _ rfl rfl⟩
+            exact ⟨tk10, { mBase with stage := .Done, out := some (.Err errN) }, by rw [hstep1, hrunE], Or.inl ⟨errN, rfl, rfl⟩,
+              hopt_pres { mBase with stage := .Done, out := some (.Err errN) } rfl rfl⟩
           | Ok rule =>
             have hv := DnsRData.dataRule_new_valid kind cls _ oS rule hrNew
             let mData : RM := { mBase with stage := .Data, data := rule }
@@ -2066,8 +2284,8 @@ theorem record_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
                 by rw [htf', hrest_val]; simp; omega⟩
         · -- Full non-OPT RDATA (`eN + 10 + rdlen ≤ msg.length`)!
           have hle_rend : eN + 10 + rdlen.val ≤ msg.val.length := by rw [hrdlen_v]; omega
-          simp only [hcut, ↓reduceIte, show (Dns.be16 wire(msg.val) eN == Dns.RRType.opt) = false by simp [hbe_ne41],
-            Bool.false_eq_true, ← hkind_v, ← hcls_v, ← hrdlen_v]
+          simp only [hcut, ↓reduceIte, hbe_ne41, beq_iff_eq]
+          simp only [← hkind_v, ← hcls_v, ← hrdlen_v]
           have hdrop_split : rest.val.drop tk10.val =
               (msg.val.drop (eN + 10)).take rdlen.val ++ msg.val.drop (eN + 10 + rdlen.val) := by
             rw [hdrop10]; exact (List.take_append_drop rdlen.val (msg.val.drop (eN + 10))).symm.trans
@@ -2079,13 +2297,14 @@ theorem record_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
               (fun p hp => by have := hbounds.2.2 p hp; simp [mBase, hoS_val]; omega)
               (by simp [mBase, hoS_val]; omega) (by simp [mBase, rec0, hoEv]) hle_rend hrend_max
               (by simpa [mBase, hoS_val] using hdrop_split) hs1 hs3 hcnt ho
+          simp only [mBase] at hrNew
           have hrr_fields :
               rec0.kind.val = (Dns.bits 16 kind.val).val ∧
               rec0.class.val = (Dns.bits 16 cls.val).val ∧
               rec0.ttl.val = (Dns.bits 32 (Dns.be32 wire(msg.val) (eN + 4))).val := by
-            have hk_lt : kind.val < 2 ^ 16 := by scalar_tac
-            have hc_lt : cls.val < 2 ^ 16 := by scalar_tac
-            have ht_lt : ttl.val < 2 ^ 32 := by scalar_tac
+            have hk_lt : kind.val < 2 ^ 16 := by simpa using kind.hBounds
+            have hc_lt : cls.val < 2 ^ 16 := by simpa using cls.hBounds
+            have ht_lt : ttl.val < 2 ^ 32 := by simpa using ttl.hBounds
             exact ⟨by simp [rec0, Dns.bits, Nat.mod_eq_of_lt hk_lt],
               by simp [rec0, Dns.bits, Nat.mod_eq_of_lt hc_lt],
               by simp [rec0, Dns.bits, ← httl_v, Nat.mod_eq_of_lt ht_lt]⟩
@@ -2101,10 +2320,12 @@ theorem record_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
                 (eN + 10) (eN + 10 + rdlen.val) with
             | ok v => exact absurd hdrd (by simpa [mBase, hoS_val] using hfail_rd v.1 v.2)
             | error errD =>
+              have hbe_ne41b : (Dns.be16 wire(msg.val) eN == 41) = false := by
+                simp only [beq_eq_false_iff_ne]; exact hbe_ne41
               simp only [Bind.bind, Except.bind, decodeRData_not_opt_err _ _ _ _ _ _ errD hdrd,
-                Bool.or_false, hkind_v, show (Dns.be16 wire(msg.val) eN == Dns.RRType.opt) = false by simp [hbe_ne41],
-                Bool.and_false]
-              exact ⟨tk10, _, by rw [hstep1, hrunE], Or.inl ⟨errN, rfl, rfl⟩, hopt_pres _ rfl rfl⟩
+                Bool.false_or, hkind_v, Dns.RRType.opt, hbe_ne41b, Bool.and_false, Bool.or_false]
+              exact ⟨tk10, { mBase with stage := .Done, out := some (.Err errN) }, by rw [hstep1, hrunE], Or.inl ⟨errN, rfl, rfl⟩,
+                hopt_pres { mBase with stage := .Done, out := some (.Err errN) } rfl rfl⟩
           | Ok rule =>
             obtain ⟨h0_rr, hpos_rr⟩ := hbody
             by_cases hrd0 : rdlen = 0#u16
@@ -2117,39 +2338,47 @@ theorem record_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
                 rintro ⟨errR, rfl, rfl⟩
                 have hfd : dns_message.ReadMessage.fixed_done { mR with offset := oS, fixed := a2, «have» := 10#usize } fx10 =
                     ok (.Err errR, { mBase with stage := .Data, data := rule }) :=
-                  hfd_prefix _ (by simp [hk41, lift, hrNew, Library.result_branch_ok, hrd0, hrd_call,
-                    Library.result_branch_err, core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual])
+                  hfd_prefix _ (by
+                    simp only [hk41, ↓reduceIte, lift, hrNew, bind_ok, Library.result_branch_ok]
+                    rw [ite_eq_left hrd0, show ({ mBase with stage := .Data, data := rule } : RM) =
+                      { mBase with stage := .Data, data := rule } from rfl, hrd_call]
+                    simp [mBase, Library.result_branch_err, core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual])
                 have hrunE := hrun10_err errR { mBase with stage := .Data, data := rule } hfd
+                have hbe_ne41b : (Dns.be16 wire(msg.val) eN == 41) = false := by
+                  simp only [beq_eq_false_iff_ne]; exact hbe_ne41
                 simp only [Bind.bind, Except.bind, decodeRData_not_opt_err _ _ _ _ _ _ errD hdrd,
-                  Bool.or_false, hkind_v, show (Dns.be16 wire(msg.val) eN == Dns.RRType.opt) = false by simp [hbe_ne41],
-                  Bool.and_false]
-                exact ⟨tk10, _, by rw [hstep1, hrunE], Or.inl ⟨errR, rfl, rfl⟩, hopt_pres _ rfl rfl⟩
+                  Bool.false_or, hkind_v, Dns.RRType.opt, hbe_ne41b, Bool.and_false, Bool.or_false]
+                exact ⟨tk10, { { mBase with stage := .Data, data := rule } with stage := .Done, out := some (.Err errR) },
+                  by rw [hstep1, hrunE], Or.inl ⟨errR, rfl, rfl⟩,
+                  hopt_pres { { mBase with stage := .Data, data := rule } with stage := .Done, out := some (.Err errR) } rfl rfl⟩
               | ok vrd =>
                 obtain ⟨rd, tbl''⟩ := vrd
                 rintro ⟨rfl, hrep'', hcomp⟩
                 have hfd : dns_message.ReadMessage.fixed_done { mR with offset := oS, fixed := a2, «have» := 10#usize } fx10 =
                     ok (.Ok (), mFin) :=
-                  hfd_prefix _ (by simp [hk41, lift, hrNew, Library.result_branch_ok, hrd0, hrd_call])
+                  hfd_prefix _ (by
+                    simp only [hk41, ↓reduceIte, lift, hrNew, bind_ok, Library.result_branch_ok]
+                    rw [ite_eq_left hrd0, hrd_call]
+                    simp [Library.result_branch_ok])
                 have hstep2 := hrun10_next mFin hfd
-                have hrunF : DnsRData.runLoop mFin rest tk10 true = ok (tk10, mFin) :=
-                  DnsData.loop_out mFin rest tk10 _ hcomp.2.2.2.2.2.2.2.2.2
+                obtain ⟨z, s', hz, hc', hs', hsec', hst', hl', ho', hsc', hhv', hopt', hout'⟩ := hcomp
+                have hrunF : DnsData.runLoop mFin rest tk10 true = ok (tk10, mFin) :=
+                  DnsData.loop_out mFin rest tk10 _ hout'
                 simp only [Bind.bind, Except.bind, pure, Except.pure]
                 have hmkE : oE = DnsRData.mkUsize (eN + 10 + rdlen.val) :=
                   UScalar.eq_of_val_eq (by rw [hoEv, DnsRData.mkUsize_val _ (by omega)])
                 have hcomp' : DnsRData.Completed
                     { m with lengths := mFin.lengths, offset := DnsRData.mkUsize (eN + 10 + rdlen.val) }
-                    mFin (.Record (DnsRData.secOf m.section.val) rec0) := by
-                  obtain ⟨z, s', hz, hc', hs', hl', ho', hsc', hst', hhv', hopt', hout'⟩ := hcomp
-                  have hl_eq : mFin.lengths = st.2.1 := hl'
-                  exact ⟨z, s', hz, hc', hs', by simp [hl_eq], by simp [ho', rec0, hmkE], hsc', hst', hhv', hopt', hout'⟩
+                    mFin (.Record (DnsRData.secOf m.section.val) rec0) :=
+                  ⟨z, s', hz, hc', hs', hsec', hst', rfl, by simp [ho', mBase, rec0, hmkE],
+                    by simp [hsc', mBase, rec0, hmkE], hhv', hopt', hout'⟩
                 refine ⟨tk10, mFin, by rw [hstep1, hstep2, hrunF],
-                  by rw [htk10_val, htn_eq, hrd0]; simp, hle_rend,
-                  by rw [hcomp.2.2.2.1]; exact hrep'',
-                  ?_, hcomp.2.2.2.2.2.2.2.2.1, hcomp.2.2.2.2.2.2.2.1,
+                  by rw [htk10_val, hrd0]; simp; omega, hle_rend,
+                  by rw [hl']; exact hrep'',
+                  ?_, hopt', hhv',
                   rec0, hrr_fields.1, hrr_fields.2.1, hrr_fields.2.2, hk41, hcomp'⟩
-                -- `Prior tbl'' (eN + 10 + 0)` from `TableRep` + `decodeRData`!
                 exact decodeRData_prior wire(msg.val) true tbl' (Dns.rdataFormat kind.val cls.val)
-                  (eN + 10) (eN + 10 + rdlen.val) (by omega)
+                  (eN + 10) (eN + 10 + rdlen.val) (by omega) (by omega)
                   (fun p hp => by have := hbounds.2.2 p hp; omega) rd tbl'' hdrd
             · obtain ⟨tf, mf, hloop, hres_pos⟩ := hpos_rr hrd0
               simp only [hk41, ↓reduceIte, mBase, hoS_val] at hres_pos
@@ -2163,9 +2392,10 @@ theorem record_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
                   (eN + 10) (eN + 10 + rdlen.val) with
               | error errD =>
                 rintro ⟨err', hout', hst', hopt', -, -, hfx'⟩
+                have hbe_ne41b : (Dns.be16 wire(msg.val) eN == 41) = false := by
+                  simp only [beq_eq_false_iff_ne]; exact hbe_ne41
                 simp only [Bind.bind, Except.bind, decodeRData_not_opt_err _ _ _ _ _ _ errD hdrd,
-                  Bool.or_false, hkind_v, show (Dns.be16 wire(msg.val) eN == Dns.RRType.opt) = false by simp [hbe_ne41],
-                  Bool.and_false]
+                  Bool.false_or, hkind_v, Dns.RRType.opt, hbe_ne41b, Bool.and_false, Bool.or_false]
                 exact ⟨tf, mf, by rw [hstep1, hstep2, hloop], Or.inl ⟨err', hout', hst'⟩,
                   hopt_pres mf hopt' hfx'⟩
               | ok vrd =>
@@ -2174,19 +2404,19 @@ theorem record_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
                 simp only [Bind.bind, Except.bind, pure, Except.pure]
                 have hmkE : oE = DnsRData.mkUsize (eN + 10 + rdlen.val) :=
                   UScalar.eq_of_val_eq (by rw [hoEv, DnsRData.mkUsize_val _ (by omega)])
+                obtain ⟨z, s', hz, hc', hs', hsec', hst', hl', ho', hsc', hhv', hopt', hout'⟩ := hcomp
                 have hcomp' : DnsRData.Completed
                     { m with lengths := mf.lengths, offset := DnsRData.mkUsize (eN + 10 + rdlen.val) }
-                    mf (.Record (DnsRData.secOf m.section.val) rec0) := by
-                  obtain ⟨z, s', hz, hc', hs', hl', ho', hsc', hst', hhv', hopt', hout'⟩ := hcomp
-                  have hl_eq : mf.lengths = L' := hl'
-                  exact ⟨z, s', hz, hc', hs', by simp [hl_eq], by simp [ho', rec0, hmkE], hsc', hst', hhv', hopt', hout'⟩
+                    mf (.Record (DnsRData.secOf m.section.val) rec0) :=
+                  ⟨z, s', hz, hc', hs', hsec', hst', rfl, by simp [ho', mBase, rec0, hmkE],
+                    by simp [hsc', mBase, rec0, hmkE], hhv', hopt', hout'⟩
                 refine ⟨tf, mf, by rw [hstep1, hstep2, hloop],
                   by omega, hle_rend,
-                  by rw [hcomp.2.2.2.1]; exact hrep'',
+                  by rw [hl']; exact hrep'',
                   decodeRData_prior wire(msg.val) true tbl' (Dns.rdataFormat kind.val cls.val)
-                    (eN + 10) (eN + 10 + rdlen.val) (by omega)
+                    (eN + 10) (eN + 10 + rdlen.val) (by omega) (by omega)
                     (fun p hp => by have := hbounds.2.2 p hp; omega) rd tbl'' hdrd,
-                  hcomp.2.2.2.2.2.2.2.2.1, hcomp.2.2.2.2.2.2.2.1,
+                  hopt', hhv',
                   rec0, hrr_fields.1, hrr_fields.2.1, hrr_fields.2.2, hk41, hcomp'⟩
 
 /-! ## Short and empty headers (`msg.val.length < 12`) -/
@@ -2200,7 +2430,7 @@ theorem header_stage_empty (msg : Slice U8) (h0 : msg.val.length = 0) :
   obtain ⟨p0, hp0, hp0_eq⟩ : ∃ p0 : RM, dns_message.Message.parser = ok p0 ∧
       p0.offset = 0#usize ∧ p0.stage = .Header ∧ p0.section = 0#usize ∧
       p0.have = 0#usize ∧ p0.opt_seen = false ∧ p0.out = none := by
-    unfold dns_message.Message.parser dns_message.ReadMessage.new dns_message.NameScan.new
+    unfold dns_message.Message.parser dns_message.NameScan.new
     simp only [bind_ok]
     exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨hoff, hst, hsec, hhv, hopt, hout⟩ := hp0_eq
@@ -2210,7 +2440,7 @@ theorem header_stage_empty (msg : Slice U8) (h0 : msg.val.length = 0) :
   have hget0 : core.slice.Slice.get (core.slice.index.SliceIndexRangeFromUsizeSlice U8)
       msg { start := 0#usize } = ok (some msg) := by
     have := DnsData.get_from msg 0#usize (by simp)
-    have hd : Slice.drop msg 0#usize = msg := by apply Slice.eq_iff.mpr; simp [Slice.drop]
+    have hd : Slice.drop msg 0#usize = msg := by apply Slice.ext; simp [Slice.drop]
     rwa [hd] at this
   have hg0 : core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice U8) msg 0#usize = ok none := by
     simp [core.slice.Slice.get, Slice.getElem?_Usize_eq, hnil]
@@ -2218,21 +2448,19 @@ theorem header_stage_empty (msg : Slice U8) (h0 : msg.val.length = 0) :
     unfold dns_message.ReadMessage.run_fixed
     have hgt : core.slice.Slice.get (core.slice.index.SliceIndexRangeToUsizeSlice U8)
         msg { «end» := 12#usize } = ok none := by
-      simp [core.slice.Slice.get, Slice.getElem?_Usize_eq, core.slice.index.SliceIndexRangeToUsizeSlice,
-        Slice.length, h0]
+      simp [core.slice.Slice.get, core.slice.index.SliceIndexRangeToUsizeSlice.get, Slice.length, h0]
     simp [dns_message.ReadMessage.fixed_size, hst, hhv, hgt]
   have hrun : dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run p0 msg = ok (0#usize, p0) := by
     unfold dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run
     rw [dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run_loop]
-    simp only [↓reduceIte, hfull, Bool.false_eq_true, hget0, bind_ok,
-      dns_message.ReadMessage.run_stage, hst, hrf0]
-    dsimp only
-    simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hg0, bind_ok, lift]
-    have hsat : core.num.Usize.saturating_add 0#usize 0#usize = 0#usize := rfl
+    simp [hfull, hget0, dns_message.ReadMessage.run_stage, hst, hrf0, hg0, lift]
+    have hsat : core.num.Usize.saturating_add 0#usize 0#usize = 0#usize := by
+      apply UScalar.eq_of_val_eq
+      simp [core.num.Usize.saturating_add_val_eq, UScalar.max_USize_eq]
     rw [hsat, dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run_loop]; simp
   refine ⟨p0, hp0, hrun, ?_, ?_, ?_⟩
   · unfold dns_message.ReadMessage.Insts.Fictionet_codecMachineSourceResultFedEventError.next
-    simp [hout, core.option.Option.take]
+    cases p0; simp at hout; subst hout; rfl
   · unfold dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.end
     simp [hoff]
   · rw [opt_present_eq]; simp [hopt, hsec]
@@ -2248,17 +2476,18 @@ theorem header_stage_short (msg : Slice U8) (hpos : 0 < msg.val.length) (h12 : m
   obtain ⟨p0, hp0, hp0_eq⟩ : ∃ p0 : RM, dns_message.Message.parser = ok p0 ∧
       p0.offset = 0#usize ∧ p0.stage = .Header ∧ p0.section = 0#usize ∧
       p0.have = 0#usize ∧ p0.opt_seen = false ∧ p0.out = none := by
-    unfold dns_message.Message.parser dns_message.ReadMessage.new dns_message.NameScan.new
+    unfold dns_message.Message.parser dns_message.NameScan.new
     simp only [bind_ok]
     exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨hoff, hst, hsec, hhv, hopt, hout⟩ := hp0_eq
   obtain ⟨tf, of, hf, fxf, htfv, hofv, -, -, -, hloop⟩ :=
     fixed_short_loop msg 12 msg.val p0 0#usize (Or.inl ⟨hst, rfl⟩) hout
-      (by rw [hhv]; simp; omega) (by rw [hoff]; simp; have := Usize.cMax_bound; omega)
+      (by rw [hhv]; simp; omega) (by rw [hoff]; simp)
       (by simp) (by simp)
   let p1 : RM := { p0 with offset := of, fixed := fxf, «have» := hf }
   have hof_ne0 : of ≠ 0#usize := fun h => by
-    have := congrArg UScalar.val h; rw [hofv, hoff] at this; simp at this; omega
+    have := congrArg UScalar.val h; rw [hofv, hoff] at this
+    change 0 + msg.val.length = 0 at this; omega
   refine ⟨p0, tf, p1, hp0, ?_, by simpa using htfv, ?_, ?_, ?_⟩
   · unfold dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run; exact hloop
   · unfold dns_message.ReadMessage.Insts.Fictionet_codecMachineSourceResultFedEventError.next
@@ -2298,13 +2527,13 @@ theorem fold_stopped (msg : Slice U8) : ∀ (l : List Nat) (st : ParseState),
   | nil => intro st _; rfl
   | cons _ ls ih =>
     intro st hst
-    rw [List.foldlM_cons, parseStep, if_pos hst, bind_ok]
+    rw [List.foldlM_cons, parseStep, ite_eq_left hst, bind_tc_ok]
     exact ih st hst
 
 theorem fold_step_cons (msg : Slice U8) (x : Nat) (xs : List Nat) (st st1 : ParseState)
     (hstep : parseStep msg st x = ok st1) :
     List.foldlM (parseStep msg) st (x :: xs) = List.foldlM (parseStep msg) st1 xs := by
-  rw [List.foldlM_cons, hstep, bind_ok]
+  rw [List.foldlM_cons, hstep, bind_tc_ok]
 
 /-- Helper for `ReadMessage::next` clearing `out`. -/
 theorem next_some (p : RM) (v : core.result.Result (fictionet_codec.parse.Fed dns_message.Event) dns_message.Error)
@@ -2348,7 +2577,7 @@ def Ready (msg : Slice U8) (m : RM) (tbl : Dns.Table) (pos : Usize) (sec : Nat)
 
 theorem mkU16_val (n : Nat) (h : n < 2 ^ 16) : (DnsRData.mkU16 n).val = n := by
   unfold DnsRData.mkU16
-  simp [UScalar.val, BitVec.toNat_ofNat, Nat.mod_eq_of_lt h]
+  simp [UScalar.val, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : n < 65536)]
 
 /-- Predicate matching the events emitted for questions against `List Dns.Question`. -/
 def QuestionsMatch (msg : Slice U8) : List dns_message.Event → List Dns.Question → Prop
@@ -2407,11 +2636,8 @@ theorem recordsMatch_append (msg : Slice U8) (sec : dns_message.Section) : ∀ e
       exact ⟨h1.1, h1.2.1, h1.2.2.1, h1.2.2.2.1, h1.2.2.2.2.1, h1.2.2.2.2.2.1,
         h1.2.2.2.2.2.2.1, h1.2.2.2.2.2.2.2.1, h1.2.2.2.2.2.2.2.2.1, ih _ _ _ h1.2.2.2.2.2.2.2.2.2 h2⟩
 
-theorem mkU16_sub1 (n : Nat) (h : n + 1 < 2 ^ 16) :
-    core.num.U16.saturating_sub (DnsRData.mkU16 (n + 1)) 1#u16 = DnsRData.mkU16 n := by
-  apply UScalar.eq_of_val_eq
-  rw [core.num.U16.saturating_sub_val_eq, mkU16_val (n + 1) h, mkU16_val n (by omega)]
-  simp
+local instance : DecidableEq dns_message.Stage := fun a b => by
+  cases a <;> cases b <;> first | exact isTrue rfl | exact isFalse (fun h => by cases h)
 
 /-- From `DnsRData.Completed`, unpack the post-`next` state into `Ready` (or stopped). -/
 theorem completed_to_next (msg : Slice U8) (m m' : RM) (ev : dns_message.Event)
@@ -2419,7 +2645,7 @@ theorem completed_to_next (msg : Slice U8) (m m' : RM) (ev : dns_message.Event)
     (hc0 : c0 < 2 ^ 16) (hc1 : c1 < 2 ^ 16) (hc2 : c2 < 2 ^ 16) (hc3 : c3 < 2 ^ 16)
     (hcs : m.counts.val = [DnsRData.mkU16 c0, DnsRData.mkU16 c1, DnsRData.mkU16 c2, DnsRData.mkU16 c3])
     (h12 : 12 ≤ pos'.val) (hle : pos'.val ≤ msg.val.length)
-    (hmax : msg.val.length + 65600 ≤ Usize.max)
+    (_hmax : msg.val.length + 65600 ≤ Usize.max)
     (hrep' : DnsRData.TableRep m'.lengths tbl') (hprior' : DnsRData.Prior tbl' pos'.val)
     (hcomp : DnsRData.Completed { m with lengths := m'.lengths, offset := pos', opt_seen := optSeen } m' ev)
     (hsec_lt : m.section.val < 4)
@@ -2441,9 +2667,14 @@ theorem completed_to_next (msg : Slice U8) (m m' : RM) (ev : dns_message.Event)
       (m.section.val ≤ m2.section.val) ∧
       (∀ k, m.section.val ≤ k → k < m2.section.val →
         (if k = 0 then c0' else if k = 1 then c1' else if k = 2 then c2' else c3') = 0)) := by
-  obtain ⟨z, s', hz, hcs', hsz, hl', ho', hsc', hst', hhv', hopt', hout'⟩ := hcomp
-  have hnext := next_some m' _ hout'
-  simp only at hcs' hsz hl' ho' hsc' hst' hhv' hopt' hout'
+  obtain ⟨z, s', hz, hcs', hsz, hsec', hst', hl', ho', hsc', hhv', hopt', hout'⟩ := hcomp
+  simp only at hz hcs' hsz hsec' hst' hl' ho' hsc' hhv' hopt' hout'
+  have hnext0 := next_some m' _ hout'
+  have hstage_iff : m'.stage = .Done ↔ 4 ≤ s'.val := by
+    rw [hst']; by_cases h4 : 4 ≤ s'.val <;> simp [h4]
+  have hnext : dns_message.ReadMessage.Insts.Fictionet_codecMachineSourceResultFedEventError.next m' =
+      ok (some (.Ok (if m'.stage = .Done then .Last ev else .More ev)), { m' with out := none }) := by
+    rw [hnext0]; by_cases h4 : 4 ≤ s'.val <;> simp [h4, hstage_iff]
   have hcs_new : m'.counts.val =
       [DnsRData.mkU16 (if m.section.val = 0 then c0 - 1 else c0),
        DnsRData.mkU16 (if m.section.val = 1 then c1 - 1 else c1),
@@ -2452,90 +2683,93 @@ theorem completed_to_next (msg : Slice U8) (m m' : RM) (ev : dns_message.Event)
     rw [hcs', hcs]
     have hsec_cases : m.section.val = 0 ∨ m.section.val = 1 ∨ m.section.val = 2 ∨ m.section.val = 3 := by omega
     rcases hsec_cases with hs0 | hs1 | hs2 | hs3
-    · rw [hs0] at hcnt_pos ⊢; simp [hcs, mkU16_val c0 hc0] at hcnt_pos
-      obtain ⟨c0p, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hcnt_pos
-      simp [mkU16_sub1 c0p hc0]
-    · rw [hs1] at hcnt_pos ⊢; simp [hcs, mkU16_val c1 hc1] at hcnt_pos
-      obtain ⟨c1p, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hcnt_pos
-      simp [mkU16_sub1 c1p hc1]
-    · rw [hs2] at hcnt_pos ⊢; simp [hcs, mkU16_val c2 hc2] at hcnt_pos
-      obtain ⟨c2p, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hcnt_pos
-      simp [mkU16_sub1 c2p hc2]
-    · rw [hs3] at hcnt_pos ⊢; simp [hcs, mkU16_val c3 hc3] at hcnt_pos
-      obtain ⟨c3p, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hcnt_pos
-      simp [mkU16_sub1 c3p hc3]
+    · rw [hs0] at hz hcnt_pos ⊢; simp [hcs, mkU16_val c0 hc0] at hz hcnt_pos
+      have hz_eq : z = DnsRData.mkU16 (c0 - 1) :=
+        UScalar.eq_of_val_eq (by rw [hz, mkU16_val (c0 - 1) (by omega)])
+      simp [hz_eq]
+    · rw [hs1] at hz hcnt_pos ⊢; simp [hcs, mkU16_val c1 hc1] at hz hcnt_pos
+      have hz_eq : z = DnsRData.mkU16 (c1 - 1) :=
+        UScalar.eq_of_val_eq (by rw [hz, mkU16_val (c1 - 1) (by omega)])
+      simp [hz_eq]
+    · rw [hs2] at hz hcnt_pos ⊢; simp [hcs, mkU16_val c2 hc2] at hz hcnt_pos
+      have hz_eq : z = DnsRData.mkU16 (c2 - 1) :=
+        UScalar.eq_of_val_eq (by rw [hz, mkU16_val (c2 - 1) (by omega)])
+      simp [hz_eq]
+    · rw [hs3] at hz hcnt_pos ⊢; simp [hcs, mkU16_val c3 hc3] at hz hcnt_pos
+      have hz_eq : z = DnsRData.mkU16 (c3 - 1) :=
+        UScalar.eq_of_val_eq (by rw [hz, mkU16_val (c3 - 1) (by omega)])
+      simp [hz_eq]
+  have hge := DnsRData.nextSection_ge m'.counts m.section.val
+  have hall0 := DnsRData.nextSection_zero_between m'.counts m.section.val
+  have hnz_sec := DnsRData.nextSection_nz m'.counts m.section.val
+  have hc0' : (if m.section.val = 0 then c0 - 1 else c0) < 2 ^ 16 := by split_ifs <;> omega
+  have hc1' : (if m.section.val = 1 then c1 - 1 else c1) < 2 ^ 16 := by split_ifs <;> omega
+  have hc2' : (if m.section.val = 2 then c2 - 1 else c2) < 2 ^ 16 := by split_ifs <;> omega
+  have hc3' : (if m.section.val = 3 then c3 - 1 else c3) < 2 ^ 16 := by split_ifs <;> omega
   have hrem_iff : (m'.stage = .Done) ↔
       ¬ ((m.section.val ≤ 0 ∧ (if m.section.val = 0 then c0 - 1 else c0) ≠ 0) ∨
          (m.section.val ≤ 1 ∧ (if m.section.val = 1 then c1 - 1 else c1) ≠ 0) ∨
          (m.section.val ≤ 2 ∧ (if m.section.val = 2 then c2 - 1 else c2) ≠ 0) ∨
          (m.section.val ≤ 3 ∧ (if m.section.val = 3 then c3 - 1 else c3) ≠ 0)) := by
-    have hsz' := hsz
-    rw [hst']
-    by_cases hs4 : s' = .Done
-    · simp only [hs4, true_iff]
-      obtain ⟨hge, hall0, hdone⟩ := hsz'
-      have hz4 : z = 4 := by
-        cases hlt : decide (z < 4) with
-        | true =>
-          have hlt' : z < 4 := of_decide_eq_true hlt
-          have := (hdone.2).1 hlt'; rw [hs4] at this; cases this
-        | false =>
-          have : ¬ z < 4 := of_decide_eq_false hlt
-          have hle4 : z ≤ 4 := by
-            by_contra hgt; have := (hdone.1).mpr hs4; omega
-          omega
-      subst hz4
+    rw [hstage_iff, hsz]
+    constructor
+    · intro h4
       rintro (⟨h0, hne⟩ | ⟨h1, hne⟩ | ⟨h2, hne⟩ | ⟨h3, hne⟩)
       · have := hall0 0 (by omega) (by omega); rw [hcs_new] at this
-        simp [mkU16_val _ (by omega)] at this; exact hne this
+        have := congrArg UScalar.val this; simp [mkU16_val _ hc0'] at this; exact hne this
       · have := hall0 1 (by omega) (by omega); rw [hcs_new] at this
-        simp [mkU16_val _ (by omega)] at this; exact hne this
+        have := congrArg UScalar.val this; simp [mkU16_val _ hc1'] at this; exact hne this
       · have := hall0 2 (by omega) (by omega); rw [hcs_new] at this
-        simp [mkU16_val _ (by omega)] at this; exact hne this
+        have := congrArg UScalar.val this; simp [mkU16_val _ hc2'] at this; exact hne this
       · have := hall0 3 (by omega) (by omega); rw [hcs_new] at this
-        simp [mkU16_val _ (by omega)] at this; exact hne this
-    · simp only [hs4, false_iff, not_not]
-      obtain ⟨hge, hall0, hdone⟩ := hsz'
-      have hz_lt : z < 4 := by
-        by_contra hge4
-        have : z = 4 := by
-          have := hdone.1; cases Nat.eq_or_lt_of_le (by omega : 4 ≤ z) with
-          | inl h => exact h.symm
-          | inr _ => exact absurd (this.mp (by omega)) hs4
-        exact hs4 (hdone.1.mp this)
-      have hnz := (hdone.2).2 hz_lt
+        have := congrArg UScalar.val this; simp [mkU16_val _ hc3'] at this; exact hne this
+    · intro hnone
+      by_contra hlt
+      have hlt4 : DnsRData.nextSection m'.counts m.section.val < 4 := by omega
+      have hnz := hnz_sec hlt4
       rw [hcs_new] at hnz
-      have hz_cases : z = 0 ∨ z = 1 ∨ z = 2 ∨ z = 3 := by omega
-      rcases hz_cases with rfl | rfl | rfl | rfl
-      · left; exact ⟨by omega, by simpa [mkU16_val _ (by omega)] using hnz⟩
-      · right; left; exact ⟨by omega, by simpa [mkU16_val _ (by omega)] using hnz⟩
-      · right; right; left; exact ⟨by omega, by simpa [mkU16_val _ (by omega)] using hnz⟩
-      · right; right; right; exact ⟨by omega, by simpa [mkU16_val _ (by omega)] using hnz⟩
-  refine ⟨by rw [← hst'] at hnext; exact hnext, hrem_iff, ?_, ?_⟩
+      have hcases : DnsRData.nextSection m'.counts m.section.val = 0 ∨
+          DnsRData.nextSection m'.counts m.section.val = 1 ∨
+          DnsRData.nextSection m'.counts m.section.val = 2 ∨
+          DnsRData.nextSection m'.counts m.section.val = 3 := by omega
+      apply hnone
+      rcases hcases with heq | heq | heq | heq
+      · rw [heq] at hnz hge; left; refine ⟨by omega, fun h0 => hnz ?_⟩
+        apply UScalar.eq_of_val_eq; simp [h0, mkU16_val 0 (by decide)]
+      · rw [heq] at hnz hge; right; left; refine ⟨by omega, fun h0 => hnz ?_⟩
+        apply UScalar.eq_of_val_eq; simp [h0, mkU16_val 0 (by decide)]
+      · rw [heq] at hnz hge; right; right; left; refine ⟨by omega, fun h0 => hnz ?_⟩
+        apply UScalar.eq_of_val_eq; simp [h0, mkU16_val 0 (by decide)]
+      · rw [heq] at hnz hge; right; right; right; refine ⟨by omega, fun h0 => hnz ?_⟩
+        apply UScalar.eq_of_val_eq; simp [h0, mkU16_val 0 (by decide)]
+  refine ⟨hnext, hrem_iff, ?_, ?_⟩
   · intro hdone
     refine ⟨hopt', hhv', ho', ?_⟩
     rw [opt_present_eq]; simp [hopt', hhv']
   · intro hndone
-    obtain ⟨hge, hall0, hdone⟩ := hsz
-    have hz_lt : z < 4 := by
-      by_contra hge4
-      have hz4 : z = 4 := by
-        by_contra hne; have : ¬ z < 4 := hge4; omega
-      exact hndone (by rw [hst']; exact hdone.1.mp hz4)
-    have hsn : s' = .Name := (hdone.2).1 hz_lt
-    have hnz : (m'.counts.val[z]!).val ≠ 0 := by
-      have := (hdone.2).2 hz_lt
+    have hlt4 : s'.val < 4 := by
+      have : ¬ (4 ≤ s'.val) := fun h => hndone (hstage_iff.mpr h)
+      omega
+    have hsn : m'.stage = .Name := by rw [hst']; simp [show ¬ (4 ≤ s'.val) by omega]
+    have hnz : (m'.counts.val[s'.val]!).val ≠ 0 := by
+      have := hnz_sec (by rw [← hsz]; exact hlt4)
+      rw [← hsz] at this
       intro h0; exact this (UScalar.eq_of_val_eq (by simpa using h0))
-    refine ⟨⟨ho', h12, hle, hrep', hprior', hcs_new, by omega, by omega, by omega, by omega,
-      hopt', hhv', rfl, hz, ?_⟩, by rw [hz]; exact hge, ?_⟩
-    · simp only [show z ≠ 4 by omega, ↓reduceIte]
-      exact ⟨hz_lt, by rw [hst', hsn], by rw [hz]; exact hnz, by rw [hsc', ho']⟩
+    refine ⟨⟨ho', h12, hle, hrep', hprior', hcs_new, hc0', hc1', hc2', hc3',
+      hopt', hhv', rfl, rfl, ?_⟩, by simp [hsec', hsz]; exact hge, ?_⟩
+    · simp only [show m'.section.val ≠ 4 by rw [hsec']; omega, ↓reduceIte]
+      exact ⟨by rw [hsec']; exact hlt4, hsn, by rw [hsec']; exact hnz, by rw [hsc']⟩
     · intro k hk1 hk2
-      have h0 := hall0 k hk1 (by rw [hz] at hk2; exact hk2)
+      have h0 := hall0 k hk1 (by simp only [hsec', hsz] at hk2; exact hk2)
       rw [hcs_new] at h0
+      have h0v := congrArg UScalar.val h0
+      have hk_lt4 : k < 4 := by simp only [hsec'] at hk2; omega
       have hk_cases : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 := by omega
-      rcases hk_cases with rfl | rfl | rfl | rfl <;>
-        simpa [mkU16_val _ (by omega)] using h0
+      rcases hk_cases with rfl | rfl | rfl | rfl
+      · simpa [mkU16_val _ hc0'] using h0v
+      · simpa [mkU16_val _ hc1'] using h0v
+      · simpa [mkU16_val _ hc2'] using h0v
+      · simpa [mkU16_val _ hc3'] using h0v
 
 /-- Question-section loop: runs `k` questions from `sec = 0`, matching `Dns.decodeQuestions`. -/
 theorem questions_loop (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize.max) :
@@ -2587,8 +2821,9 @@ theorem questions_loop (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize
     cases l with
     | nil => simp at hfuel
     | cons x ls =>
-      obtain ⟨tq, m1, hrun, hstep⟩ := question_step msg m tbl hrep hprior (by rw [hoff]; exact h12)
-        (by rw [hoff]; exact hle) hmax hstN hsecU hcntU (by rw [hoff]; exact hscan) hhv hopt ho
+      obtain ⟨tq, m1, hrun, hstep⟩ := question_step msg m tbl hrep (by rw [hoff]; exact hprior)
+        (by rw [hoff]; exact h12) (by rw [hoff]; exact hle) hmax hstN hsecU hcntU
+        (by rw [hoff]; exact hscan) hhv hopt ho
       rw [hoff] at hrun hstep
       unfold Dns.decodeQuestions
       revert hstep
@@ -2597,45 +2832,43 @@ theorem questions_loop (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize
         rintro ⟨hopt1, hsec1, hfail⟩
         simp only [Bind.bind, Except.bind]
         intro _
-        rcases hfail with ⟨err, hout1, hst1⟩ | ⟨hout1, hst1, hpos1⟩
+        rcases hfail with ⟨err, hout1, hst1⟩ | ⟨hout1, hstage1, hoff1_ne0, hpos1_eq⟩
         · have hstep0 : parseStep msg (pos, m, evs, none, false) x =
               ok (core.num.Usize.saturating_add pos tq, { m1 with out := none }, evs, some err, true) := by
-            simp only [parseStep, Bool.false_eq_true, ↓reduceIte, hrun, bind_ok,
-              next_some m1 (.Err err) hout1]
+            simp [parseStep, hrun, bind_tc_ok, next_some m1 (.Err err) hout1]
           rw [fold_step_cons msg x ls _ _ hstep0, fold_stopped msg ls _ rfl]
-          refine ⟨_, _, [], err, by simp, ?_, fun _ h => by cases h⟩
+          refine ⟨core.num.Usize.saturating_add pos tq, { m1 with out := none }, [], err, by simp, ?_, fun _ h => by cases h⟩
           rw [opt_present_eq]; simp [hopt1, hsec1]
-        · have hpos_val : (core.num.Usize.saturating_add pos tq).val = msg.val.length := by
-            rw [core.num.Usize.saturating_add_val_eq, UScalar.max_USize_eq]; exact Nat.min_eq_right (by omega)
-          obtain ⟨hstage1, hoff1_ne0, hpos1_eq⟩ := hst1
-          have hstep0 : parseStep msg (pos, m, evs, none, false) x =
+        · have hstep0 : parseStep msg (pos, m, evs, none, false) x =
               ok (core.num.Usize.saturating_add pos tq, { m1 with stage := .Done }, evs, some (.Shape .Cut), true) := by
-            simp only [parseStep, Bool.false_eq_true, ↓reduceIte, hrun, bind_ok,
-              next_none m1 hout1,
+            simp [parseStep, hrun, bind_tc_ok, next_none m1 hout1,
               end_cut m1 hoff1_ne0 (by rcases hstage1 with h | h <;> simp [h])]
           rw [fold_step_cons msg x ls _ _ hstep0, fold_stopped msg ls _ rfl]
-          refine ⟨_, _, [], .Shape .Cut, by simp, ?_, fun _ h => by cases h⟩
+          refine ⟨core.num.Usize.saturating_add pos tq, { m1 with stage := .Done }, [], .Shape .Cut, by simp, ?_, fun _ h => by cases h⟩
           rw [opt_present_eq]; simp [hopt1, hsec1]
       | ok rq =>
         obtain ⟨q, e1, tbl1⟩ := rq
         rintro ⟨he1, he1_le, hrep1, hprior1, hopt1, hhv1, qev, hqk, hqc, hqs, hqe, hcomp⟩
         have hpos1_val : (core.num.Usize.saturating_add pos tq).val = e1 := by
-          rw [core.num.Usize.saturating_add_val_eq, UScalar.max_USize_eq]; exact Nat.min_eq_right (by omega)
+          simp [core.num.Usize.saturating_add_val_eq, UScalar.max_USize_eq]; omega
         have hpos1_eq : core.num.Usize.saturating_add pos tq = DnsRData.mkUsize e1 :=
           UScalar.eq_of_val_eq (by rw [hpos1_val, DnsRData.mkUsize_val _ (by omega)])
         have he1_ge : pos.val + 5 ≤ e1 := by
-          have : pos.val < qev.name.wire.end.val := by
-            have := DnsRData.decodeName_bounds wire(msg.val) tbl msg.val.length pos.val h12 hprior
-            -- `decodeQuestion` ran `decodeName` first, so `eN > pos.val` and `e1 = eN + 4`.
-            unfold Dns.decodeQuestion at hdq; simp only [List.length_map] at hdq
-            cases hdn : Dns.decodeName wire(msg.val) tbl msg.val.length pos.val with
-            | error _ => rw [hdn] at hdq; simp [Bind.bind, Except.bind] at hdq
-            | ok rdn =>
-              rw [hdn] at hdq; simp [Bind.bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at hdq
-              split_ifs at hdq; obtain ⟨-, rfl, -⟩ := hdq
-              have := DnsRData.decodeName_bounds wire(msg.val) tbl msg.val.length pos.val h12 hprior rdn.1 rdn.2.1 rdn.2.2 hdn
+          unfold Dns.decodeQuestion at hdq; simp only [List.length_map] at hdq
+          cases hdn : Dns.decodeName wire(msg.val) tbl msg.val.length pos.val with
+          | error _ => rw [hdn] at hdq; simp [Bind.bind, Except.bind] at hdq
+          | ok rdn =>
+            obtain ⟨nN, eN, tblN⟩ := rdn
+            rw [hdn] at hdq
+            simp only [Bind.bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at hdq
+            by_cases h4 : eN + 4 > msg.val.length
+            · rw [ite_eq_left h4] at hdq; cases hdq
+            · rw [ite_eq_right h4] at hdq; simp only [Except.ok.injEq, Prod.mk.injEq] at hdq
+              obtain ⟨-, heq_e1, -⟩ := hdq
+              obtain ⟨hlt_dn, -, -⟩ := DnsRData.decodeName_bounds wire(msg.val) tbl msg.val.length pos.val h12 hprior nN eN tblN hdn
               omega
-          omega
+        have hfuel_ls : msg.val.length - e1 + 1 ≤ ls.length := by
+          simp only [List.length_cons] at hfuel; omega
         obtain ⟨hnext, hdone_iff, hdone_props, hcont_props⟩ :=
           completed_to_next msg m m1 (.Question qev) tbl1 (DnsRData.mkUsize e1) (k + 1) c1 c2 c3 false
             hk hc1 hc2 hc3 hcs (by rw [DnsRData.mkUsize_val _ (by omega)]; omega)
@@ -2646,7 +2879,7 @@ theorem questions_loop (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize
           show (0 : Nat) ≠ 2 by decide, show (0 : Nat) ≠ 3 by decide] at hdone_iff hcont_props
         have hqmatch1 : QuestionsMatch msg [.Question qev] [q] := by
           refine ⟨hqk, hqc, ?_, ?_, trivial⟩
-          · rw [hqs, hoff]; omega
+          · rw [hqs]; omega
           · omega
         simp only [Bind.bind, Except.bind]
         cases hdqs : Dns.decodeQuestions wire(msg.val) k tbl1 e1 with
@@ -2656,19 +2889,19 @@ theorem questions_loop (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize
             cases k with
             | zero => simp [Dns.decodeQuestions, pure, Except.pure] at hdqs
             | succ _ => omega
-          have hndone : m1.stage ≠ .Done := by rw [hdone_iff]; push_neg; left; exact ⟨le_refl _, by omega⟩
+          have hndone : m1.stage ≠ .Done := fun h => hdone_iff.mp h (Or.inl ⟨le_refl _, by omega⟩)
           have hstep0 : parseStep msg (pos, m, evs, none, false) x =
               ok (DnsRData.mkUsize e1, { m1 with out := none }, evs ++ [.Question qev], none, false) := by
-            simp only [parseStep, Bool.false_eq_true, ↓reduceIte, hrun, bind_ok, hpos1_eq,
-              hnext, hndone]
-          obtain ⟨hready1, -, -⟩ := hcont_props hndone
+            simp [parseStep, hrun, bind_tc_ok, hpos1_eq, hnext, hndone]
+          obtain ⟨hready1, -, hzeros⟩ := hcont_props hndone
           have hsec_next0 : ({ m1 with out := none } : RM).section.val = 0 := by
             by_contra hne0
-            have h0 := (hcont_props hndone).2.2 0 (le_refl _) (by omega)
+            have hpos_s : 0 < ({ m1 with out := none } : RM).section.val := Nat.pos_of_ne_zero hne0
+            have h0 := hzeros 0 (le_refl _) hpos_s
             simp at h0; omega
           rw [hsec_next0] at hready1
           have hih := ih ls (DnsRData.mkUsize e1) { m1 with out := none } tbl1 (evs ++ [.Question qev])
-            c1 c2 c3 (by omega) hc1 hc2 hc3 (by rw [DnsRData.mkUsize_val _ (by omega)]; omega)
+            c1 c2 c3 (by omega) hc1 hc2 hc3 (by rw [DnsRData.mkUsize_val _ (by omega)]; exact hfuel_ls)
             (fun _ => hready1)
           rw [DnsRData.mkUsize_val _ (by omega), hdqs] at hih
           obtain ⟨posF, pF, evsF, errF, hfoldF, hoptF, hevsF⟩ := hih hk_pos
@@ -2690,61 +2923,61 @@ theorem questions_loop (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize
             · have hdone : m1.stage = .Done := hdone_iff.mpr (by omega)
               have hstep0 : parseStep msg (pos, m, evs, none, false) x =
                   ok (DnsRData.mkUsize e1, { m1 with out := none }, evs ++ [.Question qev], none, true) := by
-                simp only [parseStep, Bool.false_eq_true, ↓reduceIte, hrun, bind_ok, hpos1_eq,
-                  hnext, hdone]
+                simp [parseStep, hrun, bind_tc_ok, hpos1_eq, hnext, hdone]
               refine ⟨ls, [.Question qev], DnsRData.mkUsize e1, { m1 with out := none },
                 rfl, hqmatch1, DnsRData.mkUsize_val _ (by omega), Or.inl ?_⟩
               refine ⟨hall0.1, hall0.2.1, hall0.2.2, ?_, (hdone_props hdone).2.2.2⟩
               rw [fold_step_cons msg x ls _ _ hstep0, fold_stopped msg ls _ rfl]
             · have hposC : c1 > 0 ∨ c2 > 0 ∨ c3 > 0 := by omega
-              have hndone : m1.stage ≠ .Done := by rw [hdone_iff]; omega
+              have hndone : m1.stage ≠ .Done := fun h => hdone_iff.mp h (by omega)
               have hstep0 : parseStep msg (pos, m, evs, none, false) x =
                   ok (DnsRData.mkUsize e1, { m1 with out := none }, evs ++ [.Question qev], none, false) := by
-                simp only [parseStep, Bool.false_eq_true, ↓reduceIte, hrun, bind_ok, hpos1_eq,
-                  hnext, hndone]
+                simp [parseStep, hrun, bind_tc_ok, hpos1_eq, hnext, hndone]
               obtain ⟨hready1, -, hzeros⟩ := hcont_props hndone
-              have hsec_pos : 1 ≤ ({ m1 with out := none } : RM).section.val := by
+              have hsec_pos : 1 ≤ m1.section.val := by
                 by_contra h0
-                have hs0' : ({ m1 with out := none } : RM).section.val = 0 := by omega
-                have hst1 := hready1.2.2.2.2.2.2.2.2.2.2.2.2.2
+                have hs0' : m1.section.val = 0 := by omega
+                have hst1 := hready1.2.2.2.2.2.2.2.2.2.2.2.2.2.2
                 rw [hs0'] at hst1; simp [hready1.2.2.2.2.2.1, mkU16_val 0 (by decide)] at hst1
-              have hsec_le3 : ({ m1 with out := none } : RM).section.val ≤ 3 := by
-                have hst1 := hready1.2.2.2.2.2.2.2.2.2.2.2.2.2
-                by_cases h4 : ({ m1 with out := none } : RM).section.val = 4
+              have hsec_le3 : m1.section.val ≤ 3 := by
+                have hst1 := hready1.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+                by_cases h4 : m1.section.val = 4
                 · rw [h4] at hst1; simp at hst1; exact absurd hst1 hndone
                 · simp [h4] at hst1; omega
               refine ⟨ls, [.Question qev], DnsRData.mkUsize e1, { m1 with out := none },
-                rfl, hqmatch1, DnsRData.mkUsize_val _ (by omega), Or.inr ⟨hposC, by omega,
-                fold_step_cons msg x ls _ _ hstep0, _, hsec_pos, hsec_le3, ?_, ?_, ?_, hready1⟩⟩
+                rfl, hqmatch1, DnsRData.mkUsize_val _ (by omega), Or.inr ⟨hposC, hfuel_ls,
+                fold_step_cons msg x ls _ _ hstep0, m1.section.val, hsec_pos, hsec_le3, ?_, ?_, ?_, hready1⟩⟩
               · intro hc1p; by_contra hne1
-                have := hzeros 1 (by omega) (by omega); simp at this; omega
+                have hgt1 : 1 < ({ m1 with out := none } : RM).section.val := by simp; omega
+                have := hzeros 1 (by omega) hgt1; simp at this; omega
               · intro hc10 hc2p
-                have hne1 : ({ m1 with out := none } : RM).section.val ≠ 1 := by
-                  intro h1; have hst1 := hready1.2.2.2.2.2.2.2.2.2.2.2.2.2
+                have hne1 : m1.section.val ≠ 1 := by
+                  intro h1; have hst1 := hready1.2.2.2.2.2.2.2.2.2.2.2.2.2.2
                   rw [h1] at hst1; simp [hready1.2.2.2.2.2.1, hc10, mkU16_val 0 (by decide)] at hst1
                 by_contra hne2
-                have := hzeros 2 (by omega) (by omega); simp at this; omega
+                have hgt2 : 2 < ({ m1 with out := none } : RM).section.val := by simp; omega
+                have := hzeros 2 (by omega) hgt2; simp at this; omega
               · intro hc10 hc20 hc3p
-                have hne1 : ({ m1 with out := none } : RM).section.val ≠ 1 := by
-                  intro h1; have hst1 := hready1.2.2.2.2.2.2.2.2.2.2.2.2.2
+                have hne1 : m1.section.val ≠ 1 := by
+                  intro h1; have hst1 := hready1.2.2.2.2.2.2.2.2.2.2.2.2.2.2
                   rw [h1] at hst1; simp [hready1.2.2.2.2.2.1, hc10, mkU16_val 0 (by decide)] at hst1
-                have hne2 : ({ m1 with out := none } : RM).section.val ≠ 2 := by
-                  intro h2; have hst1 := hready1.2.2.2.2.2.2.2.2.2.2.2.2.2
+                have hne2 : m1.section.val ≠ 2 := by
+                  intro h2; have hst1 := hready1.2.2.2.2.2.2.2.2.2.2.2.2.2.2
                   rw [h2] at hst1; simp [hready1.2.2.2.2.2.1, hc20, mkU16_val 0 (by decide)] at hst1
                 omega
           | succ k' =>
-            have hndone : m1.stage ≠ .Done := by rw [hdone_iff]; push_neg; left; exact ⟨le_refl _, by omega⟩
+            have hndone : m1.stage ≠ .Done := fun h => hdone_iff.mp h (Or.inl ⟨le_refl _, by omega⟩)
             have hstep0 : parseStep msg (pos, m, evs, none, false) x =
                 ok (DnsRData.mkUsize e1, { m1 with out := none }, evs ++ [.Question qev], none, false) := by
-              simp only [parseStep, Bool.false_eq_true, ↓reduceIte, hrun, bind_ok, hpos1_eq,
-                hnext, hndone]
+              simp [parseStep, hrun, bind_tc_ok, hpos1_eq, hnext, hndone]
             obtain ⟨hready1, -, hzeros⟩ := hcont_props hndone
             have hsec_next0 : ({ m1 with out := none } : RM).section.val = 0 := by
               by_contra hne0
-              have := hzeros 0 (le_refl _) (by omega); simp at this
+              have hpos_s : 0 < ({ m1 with out := none } : RM).section.val := Nat.pos_of_ne_zero hne0
+              have := hzeros 0 (le_refl _) hpos_s; simp at this
             rw [hsec_next0] at hready1
             have hih := ih ls (DnsRData.mkUsize e1) { m1 with out := none } tbl1 (evs ++ [.Question qev])
-              c1 c2 c3 (by omega) hc1 hc2 hc3 (by rw [DnsRData.mkUsize_val _ (by omega)]; omega)
+              c1 c2 c3 (by omega) hc1 hc2 hc3 (by rw [DnsRData.mkUsize_val _ (by omega)]; exact hfuel_ls)
               (fun _ => hready1)
             rw [DnsRData.mkUsize_val _ (by omega), hdqs] at hih
             obtain ⟨heF_ge, heF_le, lRem, evsQ', posE, mE, hlenQ', hqm', hposE, hcases⟩ := hih.2 (by omega)
@@ -2767,9 +3000,10 @@ theorem plainRRs_ok_iff : ∀ (rs : List Dns.AdditionalRecord),
     | opt o =>
       simp [Dns.plainRRs, Dns.optCount, throw, throwThe, MonadExceptOf.throw]
     | rr rr =>
-      simp only [Dns.plainRRs, Dns.optCount, List.filter_cons, Bool.false_eq_true, ↓reduceIte,
-        Bind.bind, Except.bind, pure, Except.pure]
-      rw [← ih]
+      have hopt_cons : Dns.optCount (.rr rr :: rest) = Dns.optCount rest := by
+        simp [Dns.optCount]
+      rw [hopt_cons, ← ih]
+      simp only [Dns.plainRRs, Bind.bind, Except.bind, pure, Except.pure]
       cases Dns.plainRRs rest <;> simp
 
 theorem plainRRs_map_rr : ∀ (rs : List Dns.AdditionalRecord) (ps : List Dns.RR),
@@ -2796,7 +3030,8 @@ theorem scanSection_of_ok (M : Dns.Bytes) (opq inAdd : Bool) :
   intro k; induction k with
   | zero =>
     intro tbl pos rs e tbl' h
-    simp [Dns.decodeRecords, Dns.scanSection, Dns.optCount, pure, Except.pure] at h ⊢
+    simp only [Dns.decodeRecords, Dns.scanSection, Dns.optCount, pure, Except.pure,
+      Except.ok.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl, rfl⟩ := h; exact ⟨rfl, rfl⟩
   | succ k ih =>
     intro tbl pos rs e tbl' h
@@ -2838,6 +3073,69 @@ theorem scanSection_of_error (M : Dns.Bytes) (opq inAdd : Bool) :
         unfold Dns.scanSection; rw [h1]
         cases rec <;> simp [hnone]
 
+theorem recoverAdditionalOpt_none_of_scan0 (M : Dns.Bytes) (opq inAdd : Bool) :
+    ∀ (k : Nat) (tbl : Dns.Table) (pos : Nat),
+      (Dns.scanSection M opq inAdd k tbl pos).1 = 0 →
+      Dns.recoverAdditionalOpt M opq k tbl pos = none := by
+  intro k; induction k with
+  | zero => intro _ _ _; rfl
+  | succ k ih =>
+    intro tbl pos h
+    unfold Dns.scanSection at h
+    unfold Dns.recoverAdditionalOpt
+    cases h1 : Dns.decodeRecord M opq tbl pos with
+    | error _ => rfl
+    | ok r1 =>
+      obtain ⟨rec, p1, t1⟩ := r1
+      rw [h1] at h; dsimp only at h
+      cases rec with
+      | opt _ => simp at h
+      | rr _ => exact ih t1 p1 h
+
+theorem recordsMatch_all_rec (msg : Slice U8) (sec : dns_message.Section) :
+    ∀ evsR rs, RecordsMatch msg sec evsR rs →
+      ∀ e ∈ evsR, match e with | .Record _ _ => True | _ => False := by
+  intro evsR; induction evsR with
+  | nil => intro _ _ _ h; cases h
+  | cons e es ih =>
+    intro rs hm e' he'
+    cases e with
+    | Header _ | Question _ => cases rs <;> simp [RecordsMatch] at hm
+    | Record s rec =>
+      cases rs with
+      | nil => simp [RecordsMatch] at hm
+      | cons r' rs' =>
+        rcases List.mem_cons.mp he' with rfl | hmem
+        · trivial
+        · cases r' <;> simp [RecordsMatch] at hm
+          · exact ih _ hm.2.2.2.2.2 e' hmem
+          · exact ih _ hm.2.2.2.2.2.2.2.2.2 e' hmem
+
+theorem recordsMatch_length (msg : Slice U8) (sec : dns_message.Section) :
+    ∀ evsR rs, RecordsMatch msg sec evsR rs → evsR.length = rs.length := by
+  intro evsR; induction evsR with
+  | nil => intro rs hm; cases rs <;> simp [RecordsMatch] at hm ⊢
+  | cons e es ih =>
+    intro rs hm
+    cases e with
+    | Header _ | Question _ => cases rs <;> simp [RecordsMatch] at hm
+    | Record s rec =>
+      cases rs with
+      | nil => simp [RecordsMatch] at hm
+      | cons r' rs' =>
+        cases r' <;> simp [RecordsMatch] at hm
+        · exact congrArg Nat.succ (ih _ hm.2.2.2.2.2)
+        · exact congrArg Nat.succ (ih _ hm.2.2.2.2.2.2.2.2.2)
+
+theorem questionsMatch_length (msg : Slice U8) :
+    ∀ evsQ qs, QuestionsMatch msg evsQ qs → evsQ.length = qs.length := by
+  intro evsQ; induction evsQ with
+  | nil => intro qs hm; cases qs <;> simp [QuestionsMatch] at hm ⊢
+  | cons e es ih =>
+    intro qs hm
+    cases e <;> cases qs <;> simp [QuestionsMatch] at hm
+    exact congrArg Nat.succ (ih _ hm.2.2.2.2)
+
 /-- Predicate that a single `dns_message.Record` event carries the fields of `o : Dns.Opt`. -/
 def OptRecMatches (msg : Slice U8) (rec : dns_message.Record) (o : Dns.Opt) : Prop :=
   rec.kind = 41#u16 ∧
@@ -2868,7 +3166,8 @@ theorem records_loop (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize.m
             ∃ posF pF evsR errF,
               List.foldlM (parseStep msg) (pos, m, evs, none, false) l =
                 ok (posF, pF, evs ++ evsR, some errF, true) ∧
-              dns_message.ReadMessage.opt_present pF = ok true
+              dns_message.ReadMessage.opt_present pF = ok true ∧
+              (∀ e ∈ evsR, match e with | .Record _ _ => True | _ => False)
           else
             e ≤ msg.val.length ∧
             let optSeen' := optSeen || decide (Dns.optCount rs > 0)
@@ -2898,11 +3197,12 @@ theorem records_loop (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize.m
             dns_message.ReadMessage.opt_present pF = ok (optSeen || decide (sc.1 > 0)) ∧
             (sec = 3 → optSeen = false → sc.1 = 1 → ∀ o,
               Dns.recoverAdditionalOpt wire(msg.val) true k tbl pos.val = some o →
-              ∃ rec, .Record .Additional rec ∈ evsR ∧ OptRecMatches msg rec o)) := by
+              ∃ rec, .Record .Additional rec ∈ evsR ∧ OptRecMatches msg rec o) ∧
+            (∀ e ∈ evsR, match e with | .Record _ _ => True | _ => False)) := by
   intro k; induction k with
   | zero => intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hk; omega
   | succ k ih =>
-    intro l pos m tbl evs c1 c2 c3 optSeen hk hc1 hc2 hc3 hsec_k hc10 hc20 hopt_lt hfuel hready_pos _
+    intro l pos m tbl evs c1 c2 c3 optSeen hk hc1 hc2 hc3 hsec_k hc10 hc20 hopt_lt hfuel hready_pos sc _
     have hready := hready_pos (by omega)
     obtain ⟨hoff, h12, hle, hrep, hprior, hcs, -, -, -, -, hopt, hhv, ho, hsec_eq, hstage⟩ := hready
     simp only [show sec ≠ 4 by omega, ↓reduceIte] at hstage
@@ -2912,7 +3212,7 @@ theorem records_loop (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize.m
     cases l with
     | nil => simp at hfuel
     | cons x ls =>
-      obtain ⟨tr, m1, hrun, hstep⟩ := record_step msg m tbl hrep hprior
+      obtain ⟨tr, m1, hrun, hstep⟩ := record_step msg m tbl hrep (by rw [hoff]; exact hprior)
         (by rw [hoff]; exact h12) (by rw [hoff]; exact hle) hmax hstN
         (by rw [hsec_eq]; exact hs1) (by rw [hsec_eq]; exact hs3) hcntU
         (by rw [hoff]; exact hscan) hhv ho
@@ -2922,36 +3222,52 @@ theorem records_loop (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize.m
       cases hdr : Dns.decodeRecord wire(msg.val) true tbl pos.val with
       | error errR =>
         rintro ⟨hfail, hoptP⟩
-        have hoptP' : dns_message.ReadMessage.opt_present m1 =
-            ok (optSeen || decide ((if errR.isOptProblem ||
-              match Dns.decodeName wire(msg.val) tbl msg.val.length pos.val with
-              | .ok (_, e, _) => e + 2 ≤ msg.val.length && Dns.be16 wire(msg.val) e == Dns.RRType.opt
-              | .error _ => false then 1 else 0) > 0)) := by
-          rw [hoptP, hopt]; congr 1
-          cases errR.isOptProblem <;> cases hdn : Dns.decodeName wire(msg.val) tbl msg.val.length pos.val <;>
-            simp [Dns.RRType.opt]
-          rename_i v; cases (v.2.1 + 2 ≤ msg.val.length && Dns.be16 wire(msg.val) v.2.1 == 41) <;> simp
+        dsimp only [sc]
+        simp only [Dns.scanSection, hdr]
+        have hoptP_eq :
+            (m1.opt_seen ||
+              (m1.section != 0#usize && decide (2 ≤ m1.have.val) &&
+                decide (m1.fixed.val[0]! = 0#u8) && decide (m1.fixed.val[1]! = 41#u8))) =
+            (optSeen || decide ((if errR.isOptProblem ||
+              match Dns.decodeName wire(msg.val) tbl (List.map (fun b : U8 => UInt8.ofBitVec b.bv) msg.val).length pos.val with
+              | .ok (_, e, _) => decide (e + 2 ≤ (List.map (fun b : U8 => UInt8.ofBitVec b.bv) msg.val).length) &&
+                  (Dns.be16 wire(msg.val) e == Dns.RRType.opt)
+              | .error _ => false then (1 : Nat) else 0) > 0)) := by
+          have h1 := hoptP
+          rw [opt_present_eq] at h1
+          simp only [ok.injEq] at h1
+          rw [h1, hopt, List.length_map]
+          cases optSeen <;> cases errR.isOptProblem
+          · cases Dns.decodeName wire(msg.val) tbl msg.val.length pos.val with
+            | error _ => rfl
+            | ok v =>
+              by_cases ha : v.2.1 + 2 ≤ msg.val.length <;>
+                by_cases hb : Dns.be16 wire(msg.val) v.2.1 = 41 <;>
+                simp [ha, hb, Dns.RRType.opt]
+          · simp
+          · simp
+          · simp
         rcases hfail with ⟨err', hout1, hst1⟩ | ⟨hout1, hst1, hoff1_ne0, hpos1⟩
         · have hstep0 : parseStep msg (pos, m, evs, none, false) x =
               ok (core.num.Usize.saturating_add pos tr, { m1 with out := none }, evs, some err', true) := by
-            simp only [parseStep, Bool.false_eq_true, ↓reduceIte, hrun, bind_ok,
-              next_some m1 (.Err err') hout1]
+            simp [parseStep, hrun, bind_tc_ok, next_some m1 (.Err err') hout1]
           rw [fold_step_cons msg x ls _ _ hstep0, fold_stopped msg ls _ rfl]
-          refine ⟨_, _, [], err', by simp, ?_, fun _ _ _ _ h => by cases h⟩
-          rw [opt_present_eq]; rw [opt_present_eq] at hoptP'; exact hoptP'
+          refine ⟨core.num.Usize.saturating_add pos tr, { m1 with out := none }, [], err', by simp, ?_, (fun _ _ _ _ h => by cases h), (fun _ h => by cases h)⟩
+          rw [opt_present_eq]; exact congrArg ok hoptP_eq
         · have hstep0 : parseStep msg (pos, m, evs, none, false) x =
               ok (core.num.Usize.saturating_add pos tr, { m1 with stage := .Done }, evs, some (.Shape .Cut), true) := by
-            simp only [parseStep, Bool.false_eq_true, ↓reduceIte, hrun, bind_ok,
-              next_none m1 hout1,
+            simp [parseStep, hrun, bind_tc_ok, next_none m1 hout1,
               end_cut m1 hoff1_ne0 (by rcases hst1 with h | h | h <;> simp [h])]
           rw [fold_step_cons msg x ls _ _ hstep0, fold_stopped msg ls _ rfl]
-          refine ⟨_, _, [], .Shape .Cut, by simp, ?_, fun _ _ _ _ h => by cases h⟩
-          rw [opt_present_eq]; rw [opt_present_eq] at hoptP'; exact hoptP'
+          refine ⟨core.num.Usize.saturating_add pos tr, { m1 with stage := .Done }, [], .Shape .Cut, by simp, ?_, (fun _ _ _ _ h => by cases h), (fun _ h => by cases h)⟩
+          rw [opt_present_eq]; exact congrArg ok hoptP_eq
       | ok rrec =>
         obtain ⟨rec1, e1, tbl1⟩ := rrec
         cases rec1 with
         | opt o =>
           rintro ⟨hout_add, hmult, hok_opt⟩
+          dsimp only [sc]
+          simp only [Dns.scanSection, hdr]
           have hbad_cond : ∀ (rs2 : List Dns.AdditionalRecord),
               (sec < 3 ∨ optSeen = true) →
               (sec < 3 ∧ Dns.optCount (.opt o :: rs2) > 0) ∨
@@ -2961,7 +3277,7 @@ theorem records_loop (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize.m
             rcases hbad with hlt | ht
             · left; exact ⟨hlt, by omega⟩
             · by_cases hs3e : sec = 3
-              · right; exact ⟨hs3e, by simp [ht]; omega⟩
+              · right; exact ⟨hs3e, by simp [ht]⟩
               · left; exact ⟨by omega, by omega⟩
           -- Check if `sec ≠ 3` or `optSeen = true`: immediate OPT fault, `opt_present = ok true`!
           by_cases hbad : sec < 3 ∨ optSeen = true
@@ -2975,26 +3291,32 @@ theorem records_loop (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize.m
                 · exact hout_add (by rw [hsec_eq]; omega)
             have hstep0 : parseStep msg (pos, m, evs, none, false) x =
                 ok (core.num.Usize.saturating_add pos tr, { m1 with out := none }, evs, some err', true) := by
-              simp only [parseStep, Bool.false_eq_true, ↓reduceIte, hrun, bind_ok,
-                next_some m1 (.Err err') hout1]
+              simp [parseStep, hrun, bind_tc_ok, next_some m1 (.Err err') hout1]
             have hoptT : dns_message.ReadMessage.opt_present { m1 with out := none } = ok true := by
               rw [opt_present_eq]; rw [opt_present_eq] at hopt1; exact hopt1
             cases hdrest : Dns.decodeRecords wire(msg.val) true k tbl1 e1 with
             | error _ =>
+              dsimp only
               rw [fold_step_cons msg x ls _ _ hstep0, fold_stopped msg ls _ rfl]
-              refine ⟨_, _, [], err', by simp, by rw [hoptT]; simp, fun hs3' hf' => by rcases hbad with h | h <;> simp_all; omega⟩
+              refine ⟨core.num.Usize.saturating_add pos tr, { m1 with out := none }, [], err', by simp, by rw [hoptT]; simp,
+                (fun hs3' hf' => False.elim (hbad.elim (fun h => by omega) (fun h => absurd (hf'.symm.trans h) (by decide)))),
+                (fun _ h => by cases h)⟩
             | ok rrest =>
               obtain ⟨rs2, e2, tbl2⟩ := rrest
-              simp only [pure, Except.pure, if_pos (hbad_cond rs2 hbad)]
+              dsimp only
+              simp only [pure, Except.pure, ite_eq_left (hbad_cond rs2 hbad)]
               rw [fold_step_cons msg x ls _ _ hstep0, fold_stopped msg ls _ rfl]
-              exact ⟨_, _, [], err', by simp, hoptT⟩
+              exact ⟨core.num.Usize.saturating_add pos tr, { m1 with out := none }, [], err', by simp, hoptT, fun _ h => by cases h⟩
           · -- Valid first OPT in Additional (`sec = 3, optSeen = false`)!
             have hs3e : sec = 3 := by omega
-            have hoptF : optSeen = false := by cases optSeen <;> simp_all
+            have hoptF : optSeen = false := by
+              cases ho_b : optSeen
+              · rfl
+              · exact absurd (Or.inr ho_b) hbad
             obtain ⟨he1, he1_le, hrep1, hprior1, hopt1, hhv1, rec, hk41, hcls_o, hrc_o, hv_o, hdo_o, hz_o, hopt_o, hcomp⟩ :=
               hok_opt (by rw [hsec_eq, hs3e]) (by rw [hopt, hoptF])
             have hpos1_val : (core.num.Usize.saturating_add pos tr).val = e1 := by
-              rw [core.num.Usize.saturating_add_val_eq, UScalar.max_USize_eq]; exact Nat.min_eq_right (by omega)
+              rw [core.num.Usize.saturating_add_val_eq, UScalar.max_USize_eq, he1]; exact Nat.min_eq_right (by omega)
             have hpos1_eq : core.num.Usize.saturating_add pos tr = DnsRData.mkUsize e1 :=
               UScalar.eq_of_val_eq (by rw [hpos1_val, DnsRData.mkUsize_val _ (by omega)])
             have he1_ge : pos.val + 11 ≤ e1 := by
@@ -3002,19 +3324,28 @@ theorem records_loop (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize.m
               cases hdn : Dns.decodeName wire(msg.val) tbl msg.val.length pos.val with
               | error _ => rw [hdn] at hdr; simp [Bind.bind, Except.bind] at hdr
               | ok rdn =>
+                obtain ⟨nN, eN, tblN⟩ := rdn
                 rw [hdn] at hdr; simp only [Bind.bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at hdr
-                split_ifs at hdr; · cases hdr
-                split_ifs at hdr; · cases hdr
-                split_ifs at hdr; · cases hdr
-                · split_ifs at hdr; · cases hdr
-                  cases hdo : Dns.decodeOptions wire(msg.val) (rdn.2.1 + 10 + Dns.be16 wire(msg.val) (rdn.2.1 + 8)) (rdn.2.1 + 10) with
-                  | error _ => rw [hdo] at hdr; simp at hdr
-                  | ok _ =>
-                    rw [hdo] at hdr; simp [pure, Except.pure] at hdr
-                    obtain ⟨-, rfl, -⟩ := hdr
-                    have := DnsRData.decodeName_bounds wire(msg.val) tbl msg.val.length pos.val h12 hprior rdn.1 rdn.2.1 rdn.2.2 hdn
-                    omega
-                · cases hdrd : Dns.decodeRData wire(msg.val) true rdn.2.2 _ _ _ with
+                by_cases h10 : eN + 10 > msg.val.length
+                · rw [ite_eq_left h10] at hdr; cases hdr
+                rw [ite_eq_right h10] at hdr
+                by_cases hrend : eN + 10 + Dns.be16 wire(msg.val) (eN + 8) > msg.val.length
+                · rw [ite_eq_left hrend] at hdr; cases hdr
+                rw [ite_eq_right hrend] at hdr
+                by_cases hoptk : Dns.be16 wire(msg.val) eN = Dns.RRType.opt
+                · rw [ite_eq_left (by simp [hoptk])] at hdr
+                  by_cases hrt : Dns.octet wire(msg.val) pos.val = 0
+                  · rw [ite_eq_right (by simp [hrt])] at hdr
+                    cases hdo : Dns.decodeOptions wire(msg.val) (eN + 10 + Dns.be16 wire(msg.val) (eN + 8)) (eN + 10) with
+                    | error _ => rw [hdo] at hdr; simp at hdr
+                    | ok _ =>
+                      rw [hdo] at hdr; simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at hdr
+                      obtain ⟨-, rfl, -⟩ := hdr
+                      obtain ⟨hlt_dn, -, -⟩ := DnsRData.decodeName_bounds wire(msg.val) tbl msg.val.length pos.val h12 hprior nN eN tblN hdn
+                      omega
+                  · rw [ite_eq_left (by simp [hrt])] at hdr; cases hdr
+                · rw [ite_eq_right (by simp [hoptk])] at hdr
+                  cases hdrd : Dns.decodeRData wire(msg.val) true tblN _ _ _ with
                   | error _ => rw [hdrd] at hdr; simp at hdr
                   | ok _ => rw [hdrd] at hdr; simp [pure, Except.pure] at hdr
             have hc3_eq : c3 = k + 1 := by simp [hs3e] at hsec_k; exact hsec_k
@@ -3031,7 +3362,8 @@ theorem records_loop (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize.m
               show (3 : Nat) ≠ 2 by decide] at hdone_iff hcont_props
             have horm : OptRecMatches msg rec o := ⟨hk41, hcls_o, hrc_o, hv_o, hdo_o, hz_o, hopt_o⟩
             have hrm1 : RecordsMatch msg (DnsRData.secOf sec) [.Record .Additional rec] [.opt o] := by
-              simp [DnsRData.secOf, hs3e, RecordsMatch, hk41, hcls_o, hrc_o, hv_o, hdo_o, hz_o, hopt_o]
+              simp only [DnsRData.secOf, hs3e, show (3 : Nat) ≠ 1 by decide, show (3 : Nat) ≠ 2 by decide,
+                ↓reduceIte, RecordsMatch, hk41, hcls_o, hrc_o, hv_o, hdo_o, hz_o, hopt_o, and_self]
             cases k with
             | zero =>
               simp only [Dns.decodeRecords, Dns.scanSection, pure, Except.pure, Dns.optCount,
@@ -3041,67 +3373,75 @@ theorem records_loop (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize.m
               have hdone : m1.stage = .Done := hdone_iff.mpr (by omega)
               have hstep0 : parseStep msg (pos, m, evs, none, false) x =
                   ok (DnsRData.mkUsize e1, { m1 with out := none }, evs ++ [.Record .Additional rec], none, true) := by
-                simp only [parseStep, Bool.false_eq_true, ↓reduceIte, hrun, bind_ok, hpos1_eq,
-                  hnext, hdone]
+                simp [parseStep, hrun, bind_tc_ok, hpos1_eq, hnext, hdone]
               refine ⟨he1_le, ls, [.Record .Additional rec], DnsRData.mkUsize e1, { m1 with out := none },
-                hrm1, DnsRData.mkUsize_val _ (by omega),
-                fun _ _ o' ho' => by cases ho'; exact ⟨rec, by simp, horm⟩,
-                Or.inl ⟨Or.inr (Or.inr rfl), by rw [fold_step_cons msg x ls _ _ hstep0, fold_stopped msg ls _ rfl],
+                by rwa [← hs3e], DnsRData.mkUsize_val _ (by omega),
+                (fun _ _ o' ho' => by cases ho'; exact ⟨rec, by simp, horm⟩),
+                Or.inl ⟨Or.inr (Or.inr trivial), by rw [fold_step_cons msg x ls _ _ hstep0, fold_stopped msg ls _ rfl],
                   by simpa using (hdone_props hdone).2.2.2⟩⟩
             | succ k' =>
-              have hndone : m1.stage ≠ .Done := by rw [hdone_iff]; omega
+              have hndone : m1.stage ≠ .Done := by simp only [ne_eq, hdone_iff]; omega
               have hstep0 : parseStep msg (pos, m, evs, none, false) x =
                   ok (DnsRData.mkUsize e1, { m1 with out := none }, evs ++ [.Record .Additional rec], none, false) := by
-                simp only [parseStep, Bool.false_eq_true, ↓reduceIte, hrun, bind_ok, hpos1_eq,
-                  hnext, hndone]
+                simp [parseStep, hrun, bind_tc_ok, hpos1_eq, hnext, hndone]
               obtain ⟨hready1, hge1, hzeros⟩ := hcont_props hndone
               have hsec_next3 : ({ m1 with out := none } : RM).section.val = 3 := by
-                have hst1 := hready1.2.2.2.2.2.2.2.2.2.2.2.2.2
+                have hst1 := hready1.2.2.2.2.2.2.2.2.2.2.2.2.2.2
                 by_cases h4 : ({ m1 with out := none } : RM).section.val = 4
                 · rw [h4] at hst1; simp at hst1; exact absurd hst1 hndone
-                · simp [h4] at hst1; omega
+                · simp only [h4, ↓reduceIte] at hst1
+                  have hlt4' : m1.section.val < 4 := hst1.1
+                  have hge3' : 3 ≤ m1.section.val := hge1
+                  change m1.section.val = 3; omega
               rw [hsec_next3] at hready1
+              have hfuel_ls : msg.val.length - e1 + 1 ≤ ls.length := by
+                simp only [List.length_cons] at hfuel; omega
               have hih := ih ls (DnsRData.mkUsize e1) { m1 with out := none } tbl1
                 (evs ++ [.Record .Additional rec]) 0 0 (k' + 1) true (by omega) (by decide) (by decide)
                 (by omega) (by simp [hs3e]) (fun _ => rfl) (fun _ => rfl) (fun h => by omega)
-                (by rw [DnsRData.mkUsize_val _ (by omega)]; omega) (fun _ => hready1) (by omega)
+                (by rw [DnsRData.mkUsize_val _ (by omega)]; exact hfuel_ls)
+                (fun _ => by rw [hs3e]; simpa [Nat.add_sub_cancel] using hready1) (by omega)
               rw [DnsRData.mkUsize_val _ (by omega)] at hih
               cases hdrest : Dns.decodeRecords wire(msg.val) true (k' + 1) tbl1 e1 with
               | error errRest =>
                 rw [hdrest] at hih
-                obtain ⟨posF, pF, evsR, errF, hfoldF, hoptF', -⟩ := hih
+                obtain ⟨posF, pF, evsR, errF, hfoldF, hoptF', -, hallRec⟩ := hih
                 refine ⟨posF, pF, .Record .Additional rec :: evsR, errF,
                   by rw [fold_step_cons msg x ls _ _ hstep0, hfoldF, List.append_assoc]; rfl,
-                  by simpa [hoptF] using hoptF',
-                  fun _ _ _ o' ho' => by cases ho'; exact ⟨rec, by simp, horm⟩⟩
+                  by rw [hoptF]; simpa using hoptF',
+                  (fun _ _ _ o' ho' => by cases ho'; exact ⟨rec, by simp, horm⟩),
+                  (fun e he => Or.elim (List.mem_cons.mp he) (fun h => by rw [h]; trivial) (hallRec e))⟩
               | ok rrest =>
                 obtain ⟨rs2, e2, tbl2⟩ := rrest
                 rw [hdrest] at hih
-                simp only [pure, Except.pure, hs3e, hoptF, show ¬ (3 < 3) by decide, false_and, false_or,
-                  Dns.optCount, List.filter_cons, ↓reduceIte, List.length_cons] at hih ⊢
-                by_cases hopt2 : (rs2.filter fun | .opt _ => true | .rr _ => false).length > 0
-                · simp only [show 1 + (rs2.filter fun | .opt _ => true | .rr _ => false).length > 1 by omega,
-                    show 0 + ((rs2.filter fun | .opt _ => true | .rr _ => false).length + 1) > 1 by omega,
-                    ↓reduceIte] at hih ⊢
-                  obtain ⟨posF, pF, evsR, errF, hfoldF, hoptT⟩ := hih
+                have hoc_cons : Dns.optCount (.opt o :: rs2) = Dns.optCount rs2 + 1 := by
+                  simp [Dns.optCount]
+                simp only [pure, Except.pure, hs3e, hoptF, hoc_cons, show ¬ (3 < 3) by decide,
+                  false_and, false_or, true_and, Bool.false_eq_true, ↓reduceIte, ite_true, ite_false] at hih ⊢
+                by_cases hopt2 : Dns.optCount rs2 > 0
+                · rw [ite_eq_left (by omega : 1 + Dns.optCount rs2 > 1)] at hih
+                  rw [ite_eq_left (by omega : 0 + (Dns.optCount rs2 + 1) > 1)]
+                  obtain ⟨posF, pF, evsR, errF, hfoldF, hoptT, hallRec⟩ := hih
                   exact ⟨posF, pF, .Record .Additional rec :: evsR, errF,
-                    by rw [fold_step_cons msg x ls _ _ hstep0, hfoldF, List.append_assoc]; rfl, hoptT⟩
-                · simp only [show ¬ (1 + (rs2.filter fun | .opt _ => true | .rr _ => false).length > 1) by omega,
-                    show ¬ (0 + ((rs2.filter fun | .opt _ => true | .rr _ => false).length + 1) > 1) by omega,
-                    ↓reduceIte] at hih ⊢
+                    by rw [fold_step_cons msg x ls _ _ hstep0, hfoldF, List.append_assoc]; rfl, hoptT,
+                    fun e he => Or.elim (List.mem_cons.mp he) (fun h => by rw [h]; trivial) (hallRec e)⟩
+                · rw [ite_eq_right (by omega : ¬ (1 + Dns.optCount rs2 > 1))] at hih
+                  rw [ite_eq_right (by omega : ¬ (0 + (Dns.optCount rs2 + 1) > 1))]
                   obtain ⟨he2_le, lRem, evsR, posE, mE, hrm2, hposE, -, hcases⟩ := hih
                   rcases hcases with ⟨-, hfoldE, hoptE⟩ | ⟨himp, -⟩
                   · refine ⟨he2_le, lRem, .Record .Additional rec :: evsR, posE, mE,
-                      recordsMatch_append msg (DnsRData.secOf sec) [.Record .Additional rec] [.opt o] evsR rs2 hrm1 hrm2,
-                      hposE, fun _ _ o' ho' => by cases ho'; exact ⟨rec, by simp, horm⟩,
-                      Or.inl ⟨Or.inr (Or.inr rfl),
+                      by rw [← hs3e]; exact recordsMatch_append msg (DnsRData.secOf sec) [.Record .Additional rec] [.opt o] evsR rs2 hrm1 (by rwa [hs3e]),
+                      hposE, (fun _ _ o' ho' => by cases ho'; exact ⟨rec, by simp, horm⟩),
+                      Or.inl ⟨Or.inr (Or.inr trivial),
                         by rw [fold_step_cons msg x ls _ _ hstep0, hfoldE, List.append_assoc]; rfl,
                         by simpa using hoptE⟩⟩
                   · simp at himp
         | rr r =>
           rintro ⟨he1, he1_le, hrep1, hprior1, hopt1, hhv1, rec, hkr, hcr, htr, hne41, hcomp⟩
+          dsimp only [sc]
+          simp only [Dns.scanSection, hdr]
           have hpos1_val : (core.num.Usize.saturating_add pos tr).val = e1 := by
-            rw [core.num.Usize.saturating_add_val_eq, UScalar.max_USize_eq]; exact Nat.min_eq_right (by omega)
+            rw [core.num.Usize.saturating_add_val_eq, UScalar.max_USize_eq, he1]; exact Nat.min_eq_right (by omega)
           have hpos1_eq : core.num.Usize.saturating_add pos tr = DnsRData.mkUsize e1 :=
             UScalar.eq_of_val_eq (by rw [hpos1_val, DnsRData.mkUsize_val _ (by omega)])
           have he1_ge : pos.val + 11 ≤ e1 := by
@@ -3109,19 +3449,31 @@ theorem records_loop (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize.m
             cases hdn : Dns.decodeName wire(msg.val) tbl msg.val.length pos.val with
             | error _ => rw [hdn] at hdr; simp [Bind.bind, Except.bind] at hdr
             | ok rdn =>
+              obtain ⟨nN, eN, tblN⟩ := rdn
               rw [hdn] at hdr; simp only [Bind.bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at hdr
-              split_ifs at hdr; · cases hdr
-              split_ifs at hdr; · cases hdr
-              split_ifs at hdr
-              · split_ifs at hdr; · cases hdr
-                cases hdo : Dns.decodeOptions wire(msg.val) _ _ <;> rw [hdo] at hdr <;> simp [pure, Except.pure] at hdr
-              · cases hdrd : Dns.decodeRData wire(msg.val) true rdn.2.2 _ _ _ with
+              by_cases h10 : eN + 10 > msg.val.length
+              · rw [ite_eq_left h10] at hdr; cases hdr
+              rw [ite_eq_right h10] at hdr
+              by_cases hrend : eN + 10 + Dns.be16 wire(msg.val) (eN + 8) > msg.val.length
+              · rw [ite_eq_left hrend] at hdr; cases hdr
+              rw [ite_eq_right hrend] at hdr
+              by_cases hoptk : Dns.be16 wire(msg.val) eN = Dns.RRType.opt
+              · rw [ite_eq_left (by simp [hoptk])] at hdr
+                by_cases hrt : Dns.octet wire(msg.val) pos.val = 0
+                · rw [ite_eq_right (by simp [hrt])] at hdr
+                  cases hdo : Dns.decodeOptions wire(msg.val) _ _ <;> rw [hdo] at hdr <;> simp [pure, Except.pure] at hdr
+                · rw [ite_eq_left (by simp [hrt])] at hdr; cases hdr
+              · rw [ite_eq_right (by simp [hoptk])] at hdr
+                cases hdrd : Dns.decodeRData wire(msg.val) true tblN _ _ _ with
                 | error _ => rw [hdrd] at hdr; simp at hdr
                 | ok _ =>
-                  rw [hdrd] at hdr; simp [pure, Except.pure] at hdr
+                  rw [hdrd] at hdr; simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at hdr
                   obtain ⟨-, rfl, -⟩ := hdr
-                  have := DnsRData.decodeName_bounds wire(msg.val) tbl msg.val.length pos.val h12 hprior rdn.1 rdn.2.1 rdn.2.2 hdn
+                  obtain ⟨hlt_dn, -, -⟩ := DnsRData.decodeName_bounds wire(msg.val) tbl msg.val.length pos.val h12 hprior nN eN tblN hdn
                   omega
+          have hfuel_ls_rr : msg.val.length - e1 + 1 ≤ ls.length := by
+            have hfl : msg.val.length - pos.val + 1 ≤ ls.length + 1 := hfuel
+            omega
           obtain ⟨hnext, hdone_iff, hdone_props, hcont_props⟩ :=
             completed_to_next msg m m1 (.Record (DnsRData.secOf m.section.val) rec) tbl1
               (DnsRData.mkUsize e1) 0 c1 c2 c3 optSeen (by decide) hc1 hc2 hc3 hcs
@@ -3139,7 +3491,13 @@ theorem records_loop (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize.m
           have hc_eqs : (if sec = 1 then c1' else if sec = 2 then c2' else c3') = k ∧
               (sec > 1 → c1' = 0) ∧ (sec > 2 → c2' = 0) := by
             have hs_cases : sec = 1 ∨ sec = 2 ∨ sec = 3 := by omega
-            rcases hs_cases with rfl | rfl | rfl <;> simp_all [c1', c2', c3']
+            rcases hs_cases with rfl | rfl | rfl
+            · simp only [c1', c2', c3', ↓reduceIte] at hsec_k ⊢
+              exact ⟨by omega, fun h => by omega, fun h => by omega⟩
+            · simp only [c1', c2', c3', show (2 : Nat) ≠ 1 by decide, ↓reduceIte] at hsec_k ⊢
+              exact ⟨by omega, fun _ => hc10 (by decide), fun h => by omega⟩
+            · simp only [c1', c2', c3', show (3 : Nat) ≠ 1 by decide, show (3 : Nat) ≠ 2 by decide, ↓reduceIte] at hsec_k ⊢
+              exact ⟨by omega, fun _ => hc10 (by decide), fun _ => hc20 (by decide)⟩
           cases k with
           | zero =>
             simp only [Dns.decodeRecords, Dns.scanSection, pure, Except.pure, Dns.optCount,
@@ -3157,73 +3515,82 @@ theorem records_loop (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize.m
               have hstep0 : parseStep msg (pos, m, evs, none, false) x =
                   ok (DnsRData.mkUsize e1, { m1 with out := none },
                     evs ++ [.Record (DnsRData.secOf sec) rec], none, true) := by
-                simp only [parseStep, Bool.false_eq_true, ↓reduceIte, hrun, bind_ok, hpos1_eq,
-                  hnext, hdone]
+                simp [parseStep, hrun, bind_tc_ok, hpos1_eq, hnext, hdone]
               refine ⟨he1_le, ls, [.Record (DnsRData.secOf sec) rec], DnsRData.mkUsize e1,
                 { m1 with out := none }, hrm1, DnsRData.mkUsize_val _ (by omega),
-                fun _ _ _ h => by cases h,
+                (fun _ _ _ h => by simp [Dns.recoverAdditionalOpt] at h),
                 Or.inl ⟨hall0, by rw [fold_step_cons msg x ls _ _ hstep0, fold_stopped msg ls _ rfl],
-                  (hdone_props hdone).2.2.2⟩⟩
+                  by simpa using (hdone_props hdone).2.2.2⟩⟩
             · have hmore : (sec = 1 ∧ (c2 > 0 ∨ c3 > 0)) ∨ (sec = 2 ∧ c3 > 0) := by
                 have hs_cases : sec = 1 ∨ sec = 2 ∨ sec = 3 := by omega
                 rcases hs_cases with rfl | rfl | rfl <;> simp at hall0 ⊢ <;> omega
               have hndone : m1.stage ≠ .Done := by
-                rw [hdone_iff, hsec_eq]; intro h; exact hall0 (hrem_zero.mpr h)
+                simp only [ne_eq, hdone_iff, hsec_eq]; intro h; exact hall0 (hrem_zero.mpr h)
               have hstep0 : parseStep msg (pos, m, evs, none, false) x =
                   ok (DnsRData.mkUsize e1, { m1 with out := none },
                     evs ++ [.Record (DnsRData.secOf sec) rec], none, false) := by
-                simp only [parseStep, Bool.false_eq_true, ↓reduceIte, hrun, bind_ok, hpos1_eq,
-                  hnext, hndone]
+                simp [parseStep, hrun, bind_tc_ok, hpos1_eq, hnext, hndone]
               obtain ⟨hready1, hge1, hzeros⟩ := hcont_props hndone
               rw [hsec_eq] at hge1 hzeros
-              have hsec_gt : sec < ({ m1 with out := none } : RM).section.val := by
+              change sec ≤ m1.section.val at hge1
+              have hsec_gt : sec < m1.section.val := by
                 by_contra hle_s
-                have heq_s : ({ m1 with out := none } : RM).section.val = sec := by omega
-                have hst1 := hready1.2.2.2.2.2.2.2.2.2.2.2.2.2
+                have heq_s : ({ m1 with out := none } : RM).section.val = sec := by change m1.section.val = sec; omega
+                have hst1 := hready1.2.2.2.2.2.2.2.2.2.2.2.2.2.2
                 rw [heq_s] at hst1
                 simp only [show sec ≠ 4 by omega, ↓reduceIte] at hst1
                 have hc_zero : (({ m1 with out := none } : RM).counts.val[sec]!).val = 0 := by
                   rw [hready1.2.2.2.2.2.1]
                   have hs_cases : sec = 1 ∨ sec = 2 ∨ sec = 3 := by omega
-                  rcases hs_cases with rfl | rfl | rfl <;>
-                    simp [hsec_eq, mkU16_val _ (by omega)] <;> simp [c1', c2', c3'] at hc_eqs <;> omega
+                  rcases hs_cases with rfl | rfl | rfl
+                  · simp [hsec_eq, mkU16_val _ (by omega : c1 - 1 < 2 ^ 16)]; simp [c1'] at hc_eqs; omega
+                  · simp [hsec_eq, mkU16_val _ (by omega : c2 - 1 < 2 ^ 16)]; simp [c2'] at hc_eqs; omega
+                  · simp [hsec_eq, mkU16_val _ (by omega : c3 - 1 < 2 ^ 16)]; simp [c3'] at hc_eqs; omega
                 exact hst1.2.2.1 hc_zero
-              have hsec_le3 : ({ m1 with out := none } : RM).section.val ≤ 3 := by
-                have hst1 := hready1.2.2.2.2.2.2.2.2.2.2.2.2.2
+              have hsec_le3 : m1.section.val ≤ 3 := by
+                have hst1 := hready1.2.2.2.2.2.2.2.2.2.2.2.2.2.2
                 by_cases h4 : ({ m1 with out := none } : RM).section.val = 4
                 · rw [h4] at hst1; simp at hst1; exact absurd hst1 hndone
-                · simp [h4] at hst1; omega
+                · simp only [h4, ↓reduceIte] at hst1
+                  have hlt4' : m1.section.val < 4 := hst1.1
+                  omega
               have hready1' : Ready msg { m1 with out := none } tbl1 (DnsRData.mkUsize e1)
-                  ({ m1 with out := none } : RM).section.val 0 0 (if sec = 1 then c2 else 0) c3 optSeen := by
+                  m1.section.val 0 0 (if sec = 1 then c2 else 0) c3 optSeen := by
                 have hs_cases : sec = 1 ∨ sec = 2 := by rcases hmore with ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> simp
+                have heq0 : (if m.section.val = 0 then 0 - 1 else 0) = 0 := by rw [hsec_eq]; simp [show sec ≠ 0 by omega]
                 rcases hs_cases with rfl | rfl
-                · have hc1'0 : c1 - 1 = 0 := hc_eqs.1
-                  simpa [hsec_eq, hc1'0] using hready1
-                · have hc2'0 : c2 - 1 = 0 := hc_eqs.1
-                  simpa [hsec_eq, hc10 (by omega), hc2'0] using hready1
+                · have heq1 : (if m.section.val = 1 then c1 - 1 else c1) = 0 := by rw [hsec_eq]; exact hc_eqs.1
+                  have heq2 : (if m.section.val = 2 then c2 - 1 else c2) = c2 := by rw [hsec_eq]; simp
+                  have heq3 : (if m.section.val = 3 then c3 - 1 else c3) = c3 := by rw [hsec_eq]; simp
+                  rw [heq0, heq1, heq2, heq3] at hready1
+                  simp only [↓reduceIte]; exact hready1
+                · have heq1 : (if m.section.val = 1 then c1 - 1 else c1) = 0 := by rw [hsec_eq]; simp [hc10 (by omega)]
+                  have heq2 : (if m.section.val = 2 then c2 - 1 else c2) = 0 := by rw [hsec_eq]; exact hc_eqs.1
+                  have heq3 : (if m.section.val = 3 then c3 - 1 else c3) = c3 := by rw [hsec_eq]; simp
+                  rw [heq0, heq1, heq2, heq3] at hready1
+                  simp only [show (2 : Nat) ≠ 1 by decide, ↓reduceIte]; exact hready1
               refine ⟨he1_le, ls, [.Record (DnsRData.secOf sec) rec], DnsRData.mkUsize e1,
                 { m1 with out := none }, hrm1, DnsRData.mkUsize_val _ (by omega),
-                fun _ _ _ h => by cases h,
-                Or.inr ⟨hmore, by omega, fold_step_cons msg x ls _ _ hstep0, _, hsec_gt, hsec_le3,
-                  ?_, ?_, ?_, hready1'⟩⟩
+                (fun _ _ _ h => by simp [Dns.recoverAdditionalOpt] at h),
+                Or.inr ⟨hmore, hfuel_ls_rr, fold_step_cons msg x ls _ _ hstep0, m1.section.val, hsec_gt, hsec_le3,
+                  ?_, ?_, ?_, by simpa using hready1'⟩⟩
               · intro hs1' hc2p; by_contra hne2
-                have := hzeros 2 (by omega) (by omega); simp [hs1'] at this; omega
+                have := hzeros 2 (by omega) (by simp; omega); simp [hs1'] at this; omega
               · intro hs1' hc20 hc3p
-                have hne2 : ({ m1 with out := none } : RM).section.val ≠ 2 := by
-                  intro h2; have hst1 := hready1'.2.2.2.2.2.2.2.2.2.2.2.2.2
+                have hne2 : m1.section.val ≠ 2 := by
+                  intro h2; have hst1 := hready1'.2.2.2.2.2.2.2.2.2.2.2.2.2.2
                   rw [h2] at hst1; simp [hready1'.2.2.2.2.2.1, hs1', hc20, mkU16_val 0 (by decide)] at hst1
                 omega
               · intro hs2' _; omega
           | succ k' =>
             have hndone : m1.stage ≠ .Done := by
-              rw [hdone_iff, hsec_eq]
+              simp only [ne_eq, hdone_iff, hsec_eq]
               have hs_cases : sec = 1 ∨ sec = 2 ∨ sec = 3 := by omega
               rcases hs_cases with rfl | rfl | rfl <;> simp [c1', c2', c3'] at hc_eqs ⊢ <;> omega
             have hstep0 : parseStep msg (pos, m, evs, none, false) x =
                 ok (DnsRData.mkUsize e1, { m1 with out := none },
                   evs ++ [.Record (DnsRData.secOf sec) rec], none, false) := by
-              simp only [parseStep, Bool.false_eq_true, ↓reduceIte, hrun, bind_ok, hpos1_eq,
-                hnext, hndone]
+              simp [parseStep, hrun, bind_tc_ok, hpos1_eq, hnext, hndone]
             obtain ⟨hready1, hge1, hzeros⟩ := hcont_props hndone
             rw [hsec_eq] at hge1 hzeros
             have hsec_same : ({ m1 with out := none } : RM).section.val = sec := by
@@ -3234,32 +3601,44 @@ theorem records_loop (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize.m
             rw [hsec_same] at hready1
             have hready1' : Ready msg { m1 with out := none } tbl1 (DnsRData.mkUsize e1)
                 sec 0 c1' c2' c3' optSeen := by
-              simpa [hsec_eq, show sec ≠ 0 by omega, c1', c2', c3'] using hready1
+              have heq0 : (if m.section.val = 0 then 0 - 1 else 0) = 0 := by rw [hsec_eq]; simp [show sec ≠ 0 by omega]
+              have heq1 : (if m.section.val = 1 then c1 - 1 else c1) = c1' := by rw [hsec_eq]
+              have heq2 : (if m.section.val = 2 then c2 - 1 else c2) = c2' := by rw [hsec_eq]
+              have heq3 : (if m.section.val = 3 then c3 - 1 else c3) = c3' := by rw [hsec_eq]
+              rw [heq0, heq1, heq2, heq3] at hready1; exact hready1
             have hih := ih ls (DnsRData.mkUsize e1) { m1 with out := none } tbl1
               (evs ++ [.Record (DnsRData.secOf sec) rec]) c1' c2' c3' optSeen
-              (by omega) (by simp [c1']; omega) (by simp [c2']; omega) (by simp [c3']; omega)
+              (by omega) (by dsimp only [c1']; split_ifs <;> omega)
+              (by dsimp only [c2']; split_ifs <;> omega) (by dsimp only [c3']; split_ifs <;> omega)
               hc_eqs.1 hc_eqs.2.1 hc_eqs.2.2 hopt_lt
-              (by rw [DnsRData.mkUsize_val _ (by omega)]; omega) (fun _ => hready1') (by omega)
+              (by rw [DnsRData.mkUsize_val _ (by omega)]; exact hfuel_ls_rr) (fun _ => hready1') (by omega)
             rw [DnsRData.mkUsize_val _ (by omega)] at hih
             cases hdrest : Dns.decodeRecords wire(msg.val) true (k' + 1) tbl1 e1 with
             | error errRest =>
               rw [hdrest] at hih
-              obtain ⟨posF, pF, evsR, errF, hfoldF, hoptF', hrecOpt⟩ := hih
+              obtain ⟨posF, pF, evsR, errF, hfoldF, hoptF', hrecOpt, hallRec⟩ := hih
               refine ⟨posF, pF, .Record (DnsRData.secOf sec) rec :: evsR, errF,
                 by rw [fold_step_cons msg x ls _ _ hstep0, hfoldF, List.append_assoc]; rfl,
                 hoptF',
-                fun hs3' hoptF'' hsc1 o ho => ?_⟩
+                fun hs3' hoptF'' hsc1 o ho => ?_,
+                fun e he => Or.elim (List.mem_cons.mp he) (fun h => by rw [h]; trivial) (hallRec e)⟩
               obtain ⟨recO, hmem, horm⟩ := hrecOpt hs3' hoptF'' hsc1 o ho
               exact ⟨recO, List.mem_cons_of_mem _ hmem, horm⟩
             | ok rrest =>
               obtain ⟨rs2, e2, tbl2⟩ := rrest
               rw [hdrest] at hih
-              simp only [pure, Except.pure, Dns.optCount, List.filter_cons, Bool.false_eq_true, ↓reduceIte] at hih ⊢
-              split_ifs at hih ⊢
-              · obtain ⟨posF, pF, evsR, errF, hfoldF, hoptT⟩ := hih
+              have hoc_rr : Dns.optCount (.rr r :: rs2) = Dns.optCount rs2 := by
+                simp [Dns.optCount]
+              simp only [pure, Except.pure, hoc_rr] at hih ⊢
+              by_cases hopt_err : (sec < 3 ∧ Dns.optCount rs2 > 0) ∨
+                  (sec = 3 ∧ (if optSeen then 1 else 0) + Dns.optCount rs2 > 1)
+              · rw [ite_eq_left hopt_err] at hih ⊢
+                obtain ⟨posF, pF, evsR, errF, hfoldF, hoptT, hallRec⟩ := hih
                 exact ⟨posF, pF, .Record (DnsRData.secOf sec) rec :: evsR, errF,
-                  by rw [fold_step_cons msg x ls _ _ hstep0, hfoldF, List.append_assoc]; rfl, hoptT⟩
-              · obtain ⟨he2_le, lRem, evsR, posE, mE, hrm2, hposE, hrecOpt, hcases⟩ := hih
+                  by rw [fold_step_cons msg x ls _ _ hstep0, hfoldF, List.append_assoc]; rfl, hoptT,
+                  fun e he => Or.elim (List.mem_cons.mp he) (fun h => by rw [h]; trivial) (hallRec e)⟩
+              · rw [ite_eq_right hopt_err] at hih ⊢
+                obtain ⟨he2_le, lRem, evsR, posE, mE, hrm2, hposE, hrecOpt, hcases⟩ := hih
                 refine ⟨he2_le, lRem, .Record (DnsRData.secOf sec) rec :: evsR, posE, mE,
                   recordsMatch_append msg (DnsRData.secOf sec) [.Record (DnsRData.secOf sec) rec] [.rr r] evsR rs2 hrm1 hrm2,
                   hposE,
@@ -3267,22 +3646,31 @@ theorem records_loop (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize.m
                     obtain ⟨recO, hmem, horm⟩ := hrecOpt hs3' hoptF'' o ho
                     exact ⟨recO, List.mem_cons_of_mem _ hmem, horm⟩,
                   ?_⟩
-                have hc_rest_eq : (sec = 1 → c2' = c2 ∧ c3' = c3) ∧ (sec = 2 → c3' = c3) := by
-                  simp [c2', c3']
                 rcases hcases with ⟨hall0, hfoldE, hoptE⟩ | ⟨hmore, hfl, hfoldE, secN, hgt, hle3, h12', h13', h23', hrN⟩
                 · left
-                  refine ⟨by rcases hall0 with ⟨rfl, h2, h3⟩ | ⟨rfl, h3⟩ | rfl <;> simp [c2', c3'] at h2 h3 ⊢ <;> tauto,
+                  refine ⟨by
+                      rcases hall0 with ⟨rfl, h2, h3⟩ | ⟨rfl, h3⟩ | rfl
+                      · left; simp [c2', c3'] at h2 h3; exact ⟨rfl, h2, h3⟩
+                      · right; left; simp [c3'] at h3; exact ⟨rfl, h3⟩
+                      · right; right; rfl,
                     by rw [fold_step_cons msg x ls _ _ hstep0, hfoldE, List.append_assoc]; rfl, hoptE⟩
                 · right
-                  refine ⟨by rcases hmore with ⟨rfl, h23⟩ | ⟨rfl, h3⟩ <;> simp [c2', c3'] at h23 h3 ⊢ <;> tauto,
+                  refine ⟨by
+                      rcases hmore with ⟨rfl, h23⟩ | ⟨rfl, h3⟩
+                      · left; simp [c2', c3'] at h23; exact ⟨rfl, h23⟩
+                      · right; simp [c3'] at h3; exact ⟨rfl, h3⟩,
                     hfl, by rw [fold_step_cons msg x ls _ _ hstep0, hfoldE, List.append_assoc]; rfl,
                     secN, hgt, hle3,
                     fun hs1' hc2p => h12' hs1' (by simp [c2', hs1', hc2p]),
                     fun hs1' hc20 hc3p => h13' hs1' (by simp [c2', hs1', hc20]) (by simp [c3', hs1', hc3p]),
                     fun hs2' hc3p => h23' hs2' (by simp [c3', hs2', hc3p]),
                     by
-                      have hs_cases : sec = 1 ∨ sec = 2 := by rcases hmore with ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> simp
-                      rcases hs_cases with rfl | rfl <;> simpa [c2', c3'] using hrN⟩
+                      rcases hmore with ⟨rfl, _⟩ | ⟨rfl, _⟩
+                      · have hc2e : c2' = c2 := by simp [c2']
+                        have hc3e : c3' = c3 := by simp [c3']
+                        rw [hc2e, hc3e] at hrN; exact hrN
+                      · have hc3e : c3' = c3 := by simp [c3']
+                        rw [hc3e] at hrN; exact hrN⟩
 
 /-! ## `Dns.RR.RDataValid` for every RR in a `Dns.decode`-valid message -/
 
@@ -3307,7 +3695,10 @@ theorem decodeRecords_rdataValid (M : Dns.Bytes) :
       Dns.decodeRecords M false k tbl pos = .ok (rs, e, tbl') →
       ∀ r, .rr r ∈ rs → r.RDataValid := by
   intro k; induction k with
-  | zero => intro tbl pos rs e tbl' h r hr; simp [Dns.decodeRecords, pure, Except.pure] at h; subst h; cases hr
+  | zero =>
+    intro tbl pos rs e tbl' h r hr
+    simp only [Dns.decodeRecords, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, -, -⟩ := h; cases hr
   | succ k ih =>
     intro tbl pos rs e tbl' h r hr
     simp only [Dns.decodeRecords, Bind.bind, Except.bind] at h
@@ -3329,12 +3720,20 @@ theorem decodeRecords_rdataValid (M : Dns.Bytes) :
           | ok rdn =>
             obtain ⟨n, eN, tN⟩ := rdn
             rw [hdn] at h1; simp only [Bind.bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h1
-            split_ifs at h1; · cases h1
-            split_ifs at h1; · cases h1
-            split_ifs at h1
-            · split_ifs at h1; · cases h1
-              cases hdo : Dns.decodeOptions M _ _ <;> rw [hdo] at h1 <;> simp [pure, Except.pure] at h1
-            · cases hdrd : Dns.decodeRData M false tN
+            by_cases h10 : eN + 10 > M.length
+            · rw [ite_eq_left h10] at h1; cases h1
+            rw [ite_eq_right h10] at h1
+            by_cases hrend : eN + 10 + Dns.be16 M (eN + 8) > M.length
+            · rw [ite_eq_left hrend] at h1; cases h1
+            rw [ite_eq_right hrend] at h1
+            by_cases hoptk : Dns.be16 M eN = Dns.RRType.opt
+            · rw [ite_eq_left (by simp [hoptk])] at h1
+              by_cases hrt : Dns.octet M pos = 0
+              · rw [ite_eq_right (by simp [hrt])] at h1
+                cases hdo : Dns.decodeOptions M _ _ <;> rw [hdo] at h1 <;> simp [pure, Except.pure] at h1
+              · rw [ite_eq_left (by simp [hrt])] at h1; cases h1
+            · rw [ite_eq_right (by simp [hoptk])] at h1
+              cases hdrd : Dns.decodeRData M false tN
                 (Dns.rdataFormat (Dns.be16 M eN) (Dns.be16 M (eN + 2)))
                 (eN + 10) (eN + 10 + Dns.be16 M (eN + 8)) with
               | error _ => rw [hdrd] at h1; simp at h1
@@ -3344,9 +3743,9 @@ theorem decodeRecords_rdataValid (M : Dns.Bytes) :
                   Dns.AdditionalRecord.rr.injEq] at h1
                 obtain ⟨rfl, -, -⟩ := h1
                 have hbt : (Dns.bits 16 (Dns.be16 M eN)).val = Dns.be16 M eN := by
-                  simp [Dns.bits, Nat.mod_eq_of_lt (be16_lt M eN)]
+                  have hlt := be16_lt M eN; simp [Dns.bits, Nat.mod_eq_of_lt (by omega : Dns.be16 M eN < 65536)]
                 have hbc : (Dns.bits 16 (Dns.be16 M (eN + 2))).val = Dns.be16 M (eN + 2) := by
-                  simp [Dns.bits, Nat.mod_eq_of_lt (be16_lt M (eN + 2))]
+                  have hlt := be16_lt M (eN + 2); simp [Dns.bits, Nat.mod_eq_of_lt (by omega : Dns.be16 M (eN + 2) < 65536)]
                 exact ⟨M, tN, eN + 10, eN + 10 + Dns.be16 M (eN + 8), by rw [hbt, hbc, hdrd]; exact rdata_beq_refl rd⟩
         · exact ih t1 p1 rs2 e2 t2 h2 r hr2
 
@@ -3355,7 +3754,9 @@ theorem decode_rr_rdataValid (M : Dns.Bytes) (m : Dns.Message)
     ∀ r ∈ m.records, r.RDataValid := by
   unfold Dns.decode Dns.decodeWith at h
   simp only [Bind.bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at h
-  split_ifs at h; · cases h
+  by_cases h12 : M.length < 12
+  · rw [ite_eq_left h12] at h; cases h
+  rw [ite_eq_right h12] at h
   cases hq : Dns.decodeQuestions M (Dns.be16 M 4) [] 12 with
   | error _ => rw [hq] at h; cases h
   | ok rq =>
@@ -3380,12 +3781,16 @@ theorem decode_rr_rdataValid (M : Dns.Bytes) (m : Dns.Message)
             | error _ => rw [har] at h; cases h
             | ok rar =>
               obtain ⟨ar, p4, t4⟩ := rar; rw [har] at h; simp only at h
-              split_ifs at h; · cases h
-              split_ifs at h; · cases h
+              by_cases hoc : Dns.optCount ar > 1
+              · rw [ite_eq_left hoc] at h; cases h
+              rw [ite_eq_right hoc] at h
+              by_cases htr : p4 ≠ M.length
+              · rw [ite_eq_left htr] at h; cases h
+              rw [ite_eq_right htr] at h
               simp only [Except.ok.injEq] at h; subst h
               intro r hr
-              simp only [Dns.Message.records, List.mem_append, List.mem_filterMap] at hr
-              rcases hr with (hmem | hmem) | ⟨arE, harE, hmap⟩
+              simp [Dns.Message.records, Dns.Message.additionalRRs] at hr
+              rcases hr with hmem | hmem | ⟨arE, harE, hmap⟩
               · have := plainRRs_map_rr anRaw an hpan
                 exact decodeRecords_rdataValid M _ _ _ _ _ _ han r (by rw [this]; exact List.mem_map_of_mem hmem)
               · have := plainRRs_map_rr nsRaw ns hpns
@@ -3394,7 +3799,35 @@ theorem decode_rr_rdataValid (M : Dns.Bytes) (m : Dns.Message)
                 | opt _ => cases hmap
                 | rr rr =>
                   simp only [Option.some.injEq] at hmap; subst hmap
-                  exact decodeRecords_rdataValid M _ _ _ _ _ _ har r harE
+                  exact decodeRecords_rdataValid M _ _ _ _ _ _ har rr harE
+
+/-- Clean helper for `Dns.optScan` once Question, Answer, and Authority sections decode cleanly. -/
+theorem optScan_of_sections (M : Dns.Bytes) (h12 : ¬ M.length < 12)
+    (qs : List Dns.Question) (p1 : Nat) (t1 : Dns.Table)
+    (hq : Dns.decodeQuestions M (Dns.be16 M 4) [] 12 = .ok (qs, p1, t1))
+    (anRaw : List Dns.AdditionalRecord) (p2 : Nat) (t2 : Dns.Table)
+    (han : Dns.decodeRecords M true (Dns.be16 M 6) t1 p1 = .ok (anRaw, p2, t2))
+    (nsRaw : List Dns.AdditionalRecord) (p3 : Nat) (t3 : Dns.Table)
+    (hns : Dns.decodeRecords M true (Dns.be16 M 8) t2 p2 = .ok (nsRaw, p3, t3)) :
+    (Dns.optScan true M).count =
+      Dns.optCount anRaw + Dns.optCount nsRaw +
+        (Dns.scanSection M true true (Dns.be16 M 10) t3 p3).1 := by
+  have hsc1 := scanSection_of_ok M true false (Dns.be16 M 6) t1 p1 anRaw p2 t2 han
+  have hsc2 := scanSection_of_ok M true false (Dns.be16 M 8) t2 p2 nsRaw p3 t3 hns
+  unfold Dns.optScan
+  simp only [h12, ↓reduceIte, hq]
+  cases hs1 : Dns.scanSection M true false (Dns.be16 M 6) t1 p1 with
+  | mk n1 r1 =>
+    cases r1 with
+    | mk x1 o1 =>
+      rw [hs1] at hsc1; simp only at hsc1; obtain ⟨rfl, rfl⟩ := hsc1
+      dsimp only
+      cases hs2 : Dns.scanSection M true false (Dns.be16 M 8) t2 p2 with
+      | mk n2 r2 =>
+        cases r2 with
+        | mk x2 o2 =>
+          rw [hs2] at hsc2; simp only at hsc2; obtain ⟨rfl, rfl⟩ := hsc2
+          rfl
 
 /-! ## Master whole-message parsing theorem (`parse_message_full`) -/
 
@@ -3448,37 +3881,41 @@ theorem parse_message_full (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ U
   by_cases h0 : msg.val.length = 0
   · obtain ⟨p0, hp0, hrun, hnext, hend, hopt⟩ := header_stage_empty msg h0
     obtain ⟨x, xs, hrg, -⟩ := hrange_cons (msg.val.length + 1)
-    have hdrop0 : Slice.drop msg 0#usize = msg := by apply Slice.eq_iff.mpr; simp [Slice.drop]
+    have hdrop0 : Slice.drop msg 0#usize = msg := by apply Slice.ext; simp [Slice.drop]
+    have hsat0_0 : core.num.Usize.saturating_add 0#usize 0#usize = 0#usize := by
+      apply UScalar.eq_of_val_eq
+      simp [core.num.Usize.saturating_add_val_eq, UScalar.max_USize_eq]
     have hstep0 : parseStep msg (0#usize, p0, [], none, false) x = ok (0#usize, p0, [], none, true) := by
-      simp only [parseStep, Bool.false_eq_true, ↓reduceIte, hdrop0, hrun, bind_ok, hnext, hend]
-      rfl
+      simp [parseStep, hdrop0, hrun, bind_tc_ok, hsat0_0, hnext, hend]
     refine ⟨p0, 0#usize, p0, [], none, hp0, by rw [hrg, fold_step_cons msg x xs _ _ hstep0, fold_stopped msg xs _ rfl],
       ?_, ?_, fun h12 => by omega, fun o ho => ?_⟩
     · simp [Dns.optScan, h0, hopt]
-    · simp [Dns.decodeLenient, Dns.decodeWith, h0, throw, throwThe, MonadExceptOf.throw]
+    · simp [Dns.decodeLenient, Dns.decodeWith, h0, Bind.bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
     · simp [Dns.recoveredOpt, h0] at ho
   -- Case B: Short header (`1 ≤ msg.val.length < 12`)
   by_cases h12 : msg.val.length < 12
   · obtain ⟨p0, tf, p1, hp0, hrun, htfv, hnext, hend, hopt⟩ := header_stage_short msg (by omega) h12
     obtain ⟨x, xs, hrg, -⟩ := hrange_cons (msg.val.length + 1)
-    have hdrop0 : Slice.drop msg 0#usize = msg := by apply Slice.eq_iff.mpr; simp [Slice.drop]
+    have hdrop0 : Slice.drop msg 0#usize = msg := by apply Slice.ext; simp [Slice.drop]
     have hstep0 : parseStep msg (0#usize, p0, [], none, false) x =
         ok (core.num.Usize.saturating_add 0#usize tf, { p1 with stage := .Done }, [], some (.Shape .Cut), true) := by
-      simp only [parseStep, Bool.false_eq_true, ↓reduceIte, hdrop0, hrun, bind_ok, hnext, hend]
+      simp [parseStep, hdrop0, hrun, bind_tc_ok, hnext, hend]
     refine ⟨p0, core.num.Usize.saturating_add 0#usize tf, { p1 with stage := .Done }, [], some (.Shape .Cut), hp0,
       by rw [hrg, fold_step_cons msg x xs _ _ hstep0, fold_stopped msg xs _ rfl],
       ?_, ?_, fun h => by omega, fun o ho => ?_⟩
     · simp [Dns.optScan, h12, hopt]
-    · simp [Dns.decodeLenient, Dns.decodeWith, h12, throw, throwThe, MonadExceptOf.throw]
+    · simp [Dns.decodeLenient, Dns.decodeWith, h12, Bind.bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
     · simp [Dns.recoveredOpt, h12] at ho
   -- Case C: Full header (`12 ≤ msg.val.length`)
   have h12le : 12 ≤ msg.val.length := by omega
   obtain ⟨p0, hp0, hdr, s', c, p1, hrunH, hdh, hid, hcs_map, hs'_adv,
-    hoff1, hst1, hcs1, hsec1, hhv1, hopt1, hout1, hrep1, hscan1⟩ :=
+    hoff1, hcs1, hsec1, hst1, hscan1, hhv1, hopt1, hrep1, hout1⟩ :=
     header_stage_full msg h12le (by omega)
   obtain ⟨xH, xsH, hrgH, hlenH⟩ := hrange_cons (msg.val.length + 1)
-  have hdrop0 : Slice.drop msg 0#usize = msg := by apply Slice.eq_iff.mpr; simp [Slice.drop]
-  have hsat0_12 : core.num.Usize.saturating_add 0#usize 12#usize = 12#usize := rfl
+  have hdrop0 : Slice.drop msg 0#usize = msg := by apply Slice.ext; simp [Slice.drop]
+  have hsat0_12 : core.num.Usize.saturating_add 0#usize 12#usize = 12#usize := by
+    apply UScalar.eq_of_val_eq
+    rw [core.num.Usize.saturating_add_val_eq, UScalar.max_USize_eq]; simp; scalar_tac
   let c0 := Dns.be16 wire(msg.val) 4
   let c1 := Dns.be16 wire(msg.val) 6
   let c2 := Dns.be16 wire(msg.val) 8
@@ -3507,35 +3944,43 @@ theorem parse_message_full (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ U
             cases r3 with
             | cons _ _ => rw [hc_val] at hmap; simp at hmap
             | nil =>
-              rw [hc_val] at hmap; simp only [List.cons.injEq] at hmap
+              rw [hc_val] at hmap; simp only [List.map_cons, List.map_nil, List.cons.injEq] at hmap
               obtain ⟨hu0, hu1, hu2, hu3, -⟩ := hmap
-              simp only [List.cons.injEq, and_true]
+              simp only [List.cons.injEq]
               exact ⟨UScalar.eq_of_val_eq (by rw [hu0, mkU16_val c0 hc0_lt]),
                 UScalar.eq_of_val_eq (by rw [hu1, mkU16_val c1 hc1_lt]),
                 UScalar.eq_of_val_eq (by rw [hu2, mkU16_val c2 hc2_lt]),
-                UScalar.eq_of_val_eq (by rw [hu3, mkU16_val c3 hc3_lt])⟩
+                UScalar.eq_of_val_eq (by rw [hu3, mkU16_val c3 hc3_lt]), trivial⟩
+  have hc_val_eq : c.val =
+      [DnsRData.mkU16 c0, DnsRData.mkU16 c1, DnsRData.mkU16 c2, DnsRData.mkU16 c3] := by
+    rw [← hcs1]; exact hcs1_eq
   have hnextH := next_some p1 _ hout1
-  -- Case C1: All four counts are 0 (`s' = .Done`)!
+  -- Case C1: All four counts are 0 (`4 ≤ s'.val`)!
   by_cases hall0 : c0 = 0 ∧ c1 = 0 ∧ c2 = 0 ∧ c3 = 0
   · obtain ⟨hc00, hc10, hc20, hc30⟩ := hall0
-    have hs'_done : s' = .Done := by
-      obtain ⟨hge, hallz, hdone⟩ := hs'_adv
-      have hsec4 : p1.section.val = 4 := by
-        by_contra hne4
-        have hlt4 : p1.section.val < 4 := by
-          have := hdone.1; by_contra hgt; have : 4 < p1.section.val := by omega
-          -- `advance_spec` gives `section ≤ 4`! Wait: check `hdone.2.2`!
-          have := hdone.2.2; omega
-        have hnz := (hdone.2).2 hlt4
-        rw [hcs1_eq] at hnz
-        have : p1.section.val = 0 ∨ p1.section.val = 1 ∨ p1.section.val = 2 ∨ p1.section.val = 3 := by omega
-        rcases this with h | h | h | h <;> rw [h] at hnz <;>
-          simp [hc00, hc10, hc20, hc30, DnsRData.mkU16] at hnz
-      exact hdone.1.mp hsec4
+    have hs'_ge4 : 4 ≤ s'.val := by
+      rw [hs'_adv]
+      by_contra hlt4
+      have hnz := DnsRData.nextSection_nz c 0 (by omega)
+      rw [hc_val_eq] at hnz
+      have : DnsRData.nextSection c 0 = 0 ∨ DnsRData.nextSection c 0 = 1 ∨
+          DnsRData.nextSection c 0 = 2 ∨ DnsRData.nextSection c 0 = 3 := by omega
+      rcases this with h | h | h | h
+      · rw [h, hc00] at hnz
+        simp only [List.getElem!_eq_getElem?_getD, List.getElem?_cons_zero, Option.getD_some] at hnz
+        exact hnz (by decide)
+      · rw [h, hc10] at hnz
+        simp only [List.getElem!_eq_getElem?_getD, List.getElem?_cons_succ, List.getElem?_cons_zero, Option.getD_some] at hnz
+        exact hnz (by decide)
+      · rw [h, hc20] at hnz
+        simp only [List.getElem!_eq_getElem?_getD, List.getElem?_cons_succ, List.getElem?_cons_zero, Option.getD_some] at hnz
+        exact hnz (by decide)
+      · rw [h, hc30] at hnz
+        simp only [List.getElem!_eq_getElem?_getD, List.getElem?_cons_succ, List.getElem?_cons_zero, Option.getD_some] at hnz
+        exact hnz (by decide)
     have hstepH : parseStep msg (0#usize, p0, [], none, false) xH =
         ok (12#usize, { p1 with out := none }, [.Header hdr], none, true) := by
-      simp only [parseStep, Bool.false_eq_true, ↓reduceIte, hdrop0, hrunH, bind_ok, hsat0_12,
-        hnextH, hs'_done]
+      simp [parseStep, hdrop0, hrunH, bind_tc_ok, hsat0_12, hnextH, hs'_ge4]
     refine ⟨p0, 12#usize, { p1 with out := none }, [.Header hdr], none, hp0,
       by rw [hrgH, fold_step_cons msg xH xsH _ _ hstepH, fold_stopped msg xsH _ rfl],
       ?_, ?_, ?_, ?_⟩
@@ -3551,9 +3996,9 @@ theorem parse_message_full (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ U
         List.filter_nil, List.length_nil, show ¬ (0 > 1) by decide,
         Bind.bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
       by_cases h12eq : 12 = msg.val.length
-      · simp only [h12eq, ne_eq, not_true_eq_false, ↓reduceIte, show (12#usize : Usize).val = 12 from rfl, true_and]
-        exact ⟨hdr, [], [], [], [], rfl, rfl, trivial, trivial, trivial, trivial, rfl, rfl, by decide⟩
-      · simp only [h12eq, ne_eq, not_false_eq_true, ↓reduceIte, show (12#usize : Usize).val = 12 from rfl]
+      · rw [ite_eq_right (not_not.mpr h12eq)]
+        exact ⟨by simp, by simp [h12eq], hdr, [], [], [], [], rfl, rfl, trivial, trivial, trivial, trivial, rfl, rfl, by simp [Dns.optCount]⟩
+      · rw [ite_eq_left h12eq]
         right; left; exact h12eq
     · intro _
       simp only [Dns.receivedQuestions, show Dns.be16 wire(msg.val) 4 = 0 from hc00,
@@ -3565,31 +4010,34 @@ theorem parse_message_full (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ U
         show Dns.be16 wire(msg.val) 8 = 0 from hc20, show Dns.be16 wire(msg.val) 10 = 0 from hc30,
         Dns.decodeQuestions, Dns.decodeRecords, Dns.optScan, Dns.scanSection, pure, Except.pure] at ho
       cases ho
-  -- Case C2: At least one count is non-zero (`s' = .Name`)!
+  -- Case C2: At least one count is non-zero (`s'.val < 4`)!
   · have hsome_pos : c0 > 0 ∨ c1 > 0 ∨ c2 > 0 ∨ c3 > 0 := by omega
-    have hs'_name : s' = .Name ∧ p1.section.val < 4 := by
-      obtain ⟨hge, hallz, hdone⟩ := hs'_adv
-      have hne4 : p1.section.val ≠ 4 := by
-        intro h4
-        rcases hsome_pos with hp | hp | hp | hp
-        · have := hallz 0 (by omega) (by omega); rw [hcs1_eq] at this; simp [mkU16_val c0 hc0_lt] at this; omega
-        · have := hallz 1 (by omega) (by omega); rw [hcs1_eq] at this; simp [mkU16_val c1 hc1_lt] at this; omega
-        · have := hallz 2 (by omega) (by omega); rw [hcs1_eq] at this; simp [mkU16_val c2 hc2_lt] at this; omega
-        · have := hallz 3 (by omega) (by omega); rw [hcs1_eq] at this; simp [mkU16_val c3 hc3_lt] at this; omega
-      have hlt4 : p1.section.val < 4 := by
-        by_contra hge4; have := (hdone.1).mpr; omega
-      exact ⟨(hdone.2).1 hlt4, hlt4⟩
+    have hallz := DnsRData.nextSection_zero_between c 0
+    have hlt4 : s'.val < 4 := by
+      rw [hs'_adv]
+      by_contra hge4
+      rcases hsome_pos with hp | hp | hp | hp
+      · have h0 := hallz 0 (by omega) (by omega); rw [hc_val_eq] at h0
+        have := congrArg UScalar.val h0; simp [mkU16_val c0 hc0_lt] at this; omega
+      · have h0 := hallz 1 (by omega) (by omega); rw [hc_val_eq] at h0
+        have := congrArg UScalar.val h0; simp [mkU16_val c1 hc1_lt] at this; omega
+      · have h0 := hallz 2 (by omega) (by omega); rw [hc_val_eq] at h0
+        have := congrArg UScalar.val h0; simp [mkU16_val c2 hc2_lt] at this; omega
+      · have h0 := hallz 3 (by omega) (by omega); rw [hc_val_eq] at h0
+        have := congrArg UScalar.val h0; simp [mkU16_val c3 hc3_lt] at this; omega
+    have hnot4 : ¬ (4 ≤ s'.val) := by omega
     have hstepH : parseStep msg (0#usize, p0, [], none, false) xH =
         ok (12#usize, { p1 with out := none }, [.Header hdr], none, false) := by
-      simp only [parseStep, Bool.false_eq_true, ↓reduceIte, hdrop0, hrunH, bind_ok, hsat0_12,
-        hnextH, hs'_name.1]
+      simp [parseStep, hdrop0, hrunH, bind_tc_ok, hsat0_12, hnextH, hnot4]
+    have hnz_sec : (p1.counts.val[p1.section.val]!).val ≠ 0 := by
+      have hnz := DnsRData.nextSection_nz c 0 (by rw [← hs'_adv]; exact hlt4)
+      rw [hcs1, hsec1, hs'_adv]
+      intro h0; exact hnz (UScalar.eq_of_val_eq (by simpa using h0))
     have hreadyH : Ready msg { p1 with out := none } [] 12#usize p1.section.val c0 c1 c2 c3 false := by
-      refine ⟨hoff1, by decide, h12le, hrep1, fun _ h => by cases h, hcs1_eq,
+      refine ⟨hoff1, by decide, h12le, hrep1, (fun _ h => by cases h), hcs1_eq,
         hc0_lt, hc1_lt, hc2_lt, hc3_lt, hopt1, hhv1, rfl, rfl, ?_⟩
-      simp only [show p1.section.val ≠ 4 by omega, ↓reduceIte]
-      have hnz := (hs'_adv.2.2.2).2 hs'_name.2
-      exact ⟨hs'_name.2, by rw [hst1, hs'_name.1], fun h => hnz (UScalar.eq_of_val_eq (by simpa using h)),
-        by rw [hscan1, hoff1]⟩
+      simp only [show p1.section.val ≠ 4 by rw [hsec1]; omega, ↓reduceIte]
+      exact ⟨by rw [hsec1]; exact hlt4, by rw [hst1]; simp [hnot4], hnz_sec, hscan1⟩
     -- Helper to run the record sections (Answer, Authority, Additional) starting from `Ready` at `(sec, 0, c1, c2, c3)`!
     have hrun_sections :
         ∀ (lS : List Nat) (posS : Usize) (mS : RM) (tblS : Dns.Table) (evsQ : List dns_message.Event)
@@ -3676,6 +4124,7 @@ theorem parse_message_full (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ U
             cases r1 with
             | mk x1 o1 =>
               rw [hs1'] at hsc1; simp at hsc1; obtain ⟨rfl, rfl⟩ := hsc1
+              dsimp only
               cases hs2' : Dns.scanSection wire(msg.val) true false c2 tbl2 pos2 with
               | mk n2 r2 =>
                 cases r2 with
@@ -3707,35 +4156,732 @@ theorem parse_message_full (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ U
             throw, throwThe, MonadExceptOf.throw]
           cases Dns.decodeRecords wire(msg.val) true c3 tbl3 pos3.val with
           | error _ => rfl
-          | ok v => obtain ⟨ar, p4, _⟩ := v; split_ifs <;> rfl
+          | ok v => obtain ⟨ar, p4, _⟩ := v; rfl
         have hloop3 := records_loop msg hmax 3 (by decide) (le_refl _) c3 l3 pos3 m3 tbl3
           (.Header hdr :: (evsQ ++ evsAn ++ evsNs)) 0 0 c3 false hc3_lt (by decide) (by decide) hc3_lt
           rfl (fun _ => rfl) (fun _ => rfl) (fun h => by omega) hfuel3 (fun _ => hready3) hc3p
-        have hrm_is_rec : ∀ evsR rs, RecordsMatch msg .Additional evsR rs →
-            ∀ e ∈ evsR, match e with | .Record _ _ => True | _ => False := by
-          intro evsR; induction evsR with
-          | nil => intro _ _ _ h; cases h
-          | cons e es ih =>
-            intro rs hm e' he'
-            cases e <;> cases rs <;> simp [RecordsMatch] at hm
-            rcases List.mem_cons.mp he' with rfl | hmem
-            · trivial
-            · rename_i r' rs'; cases r' <;> simp [RecordsMatch] at hm
-              · exact ih _ hm.2.2.2.2.2.2 e' hmem
-              · exact ih _ hm.2.2.2.2.2.2.2.2.2.2 e' hmem
         cases har : Dns.decodeRecords wire(msg.val) true c3 tbl3 pos3.val with
         | error err3 =>
           rw [har] at hloop3
-          obtain ⟨posF, pF, evsAr, errF, hfoldF, hoptF, hrecOpt3⟩ := hloop3
-          -- Note: evsAr only contains `.Record` events? Wait: let's prove it or note `evsR` in `records_loop`!
-          -- Wait: `hrecAn`/`hrecNs` aren't needed if we just return `evsAr` in `parse_message_full`!
-          -- Let's check: does `hrun_sections` need `∀ e ∈ evsR, match e with | .Record _ _ => True | _ => False`?
-          -- YES for `(3) receivedQuestions`! Let's make sure `records_loop` guarantees all events in `evsR` are `.Record`!
-          sorry
+          obtain ⟨posF, pF, evsAr, errF, hfoldF, hoptF, hrecOpt3, hallRecAr⟩ := hloop3
+          refine ⟨posF, pF, evsAr, some errF, ?_, hallRecAr, ?_, ?_, ?_⟩
+          · simpa [List.append_assoc] using hfoldF
+          · rw [hoptScan_eq]; simpa using hoptF
+          · rw [hdec_eq, har]; left; rfl
+          · intro o ho
+            rw [hrecOpt_eq] at ho
+            by_cases hsc1 : (Dns.scanSection wire(msg.val) true true c3 tbl3 pos3.val).1 = 1
+            · rw [ite_eq_left hsc1] at ho
+              refine ⟨?_, hrecOpt3 rfl rfl hsc1 o ho⟩
+              simpa [hsc1] using hoptF
+            · rw [ite_eq_right hsc1] at ho; cases ho
         | ok rar =>
-          sorry
-      sorry
-    sorry
+          obtain ⟨ar, p4, tbl4⟩ := rar
+          rw [har] at hloop3
+          have hsc3 := scanSection_of_ok wire(msg.val) true true c3 tbl3 pos3.val ar p4 tbl4 har
+          by_cases hmult : Dns.optCount ar > 1
+          · simp only [show ¬ (3 < 3) by decide, false_and, false_or, Bool.false_eq_true, ↓reduceIte,
+              Nat.zero_add, hmult] at hloop3
+            obtain ⟨posF, pF, evsAr, errF, hfoldF, hoptT, hallRecAr⟩ := hloop3
+            refine ⟨posF, pF, evsAr, some errF, ?_, hallRecAr, ?_, ?_, ?_⟩
+            · simpa [List.append_assoc] using hfoldF
+            · rw [hoptScan_eq, hsc3.1]; simpa [show Dns.optCount ar > 0 by omega] using hoptT
+            · rw [hdec_eq, har]; simp [hmult]
+            · intro o ho
+              rw [hrecOpt_eq, hsc3.1] at ho
+              simp [show Dns.optCount ar ≠ 1 by omega] at ho
+          · simp only [show ¬ (3 < 3) by decide, false_and, false_or, Bool.false_eq_true, ↓reduceIte,
+              Nat.zero_add, hmult, Bool.false_or] at hloop3
+            obtain ⟨hp4_le, lRem, evsAr, posE, mE, hrmAr, hposE, hrecOpt3, hcases⟩ := hloop3
+            rcases hcases with ⟨-, hfoldE, hoptE⟩ | ⟨himp, -⟩
+            · refine ⟨posE, mE, evsAr, none, ?_, recordsMatch_all_rec msg .Additional evsAr ar hrmAr, ?_, ?_, ?_⟩
+              · simpa [List.append_assoc] using hfoldE
+              · rw [hoptScan_eq, hsc3.1]; exact hoptE
+              · rw [hdec_eq, har]; simp only [hmult, ↓reduceIte]
+                by_cases htr : p4 = msg.val.length
+                · simp only [htr, ne_eq, not_true_eq_false, ↓reduceIte]
+                  have hpan' : Dns.plainRRs (an.map .rr) = .ok an := by
+                    rw [← plainRRs_map_rr anRaw an hpan]; exact hpan
+                  have hpns' : Dns.plainRRs (ns.map .rr) = .ok ns := by
+                    rw [← plainRRs_map_rr nsRaw ns hpns]; exact hpns
+                  exact ⟨by simp, by rw [hposE, htr], hrmAn, hrmNs, hrmAr, hpan', hpns', by omega⟩
+                · simp only [htr, ne_eq, not_false_eq_true, ↓reduceIte]
+                  right; rw [hposE]; exact htr
+              · intro o ho
+                rw [hrecOpt_eq, hsc3.1] at ho
+                by_cases h1 : Dns.optCount ar = 1
+                · rw [ite_eq_left h1] at ho
+                  exact ⟨by simpa [h1] using hoptE, hrecOpt3 (by simp) (by simp) o ho⟩
+                · rw [ite_eq_right h1] at ho; cases ho
+            · simp at himp
+      -- Step 2 helper: run Authority + Additional (when `c2 > 0 ∨ c3 > 0`), given `an` already decoded & plain!
+      have hrun_ns :
+          ∀ (l2 : List Nat) (pos2 : Usize) (m2 : RM) (tbl2 : Dns.Table) (sec2 : Nat)
+            (evsAn : List dns_message.Event) (an : List Dns.RR),
+            c2 > 0 ∨ c3 > 0 → 2 ≤ sec2 → sec2 ≤ 3 →
+            (c2 > 0 → sec2 = 2) → (c2 = 0 → c3 > 0 → sec2 = 3) →
+            msg.val.length - pos2.val + 1 ≤ l2.length →
+            (∀ e ∈ evsAn, match e with | .Record _ _ => True | _ => False) →
+            RecordsMatch msg .Answer evsAn (an.map .rr) →
+            (∃ anRaw, Dns.decodeRecords wire(msg.val) true c1 tblS posS.val = .ok (anRaw, pos2.val, tbl2) ∧
+              Dns.plainRRs anRaw = .ok an) →
+            Ready msg m2 tbl2 pos2 sec2 0 0 c2 c3 false →
+            ∃ posF pF evs23 errOpt,
+              List.foldlM (parseStep msg) (pos2, m2, .Header hdr :: (evsQ ++ evsAn), none, false) l2 =
+                ok (posF, pF, .Header hdr :: (evsQ ++ evsAn ++ evs23), errOpt, true) ∧
+              (∀ e ∈ evs23, match e with | .Record _ _ => True | _ => False) ∧
+              dns_message.ReadMessage.opt_present pF =
+                ok (decide ((Dns.optScan true wire(msg.val)).count > 0)) ∧
+              (match Dns.decodeLenient wire(msg.val) with
+               | .ok m =>
+                 errOpt = none ∧ posF.val = msg.val.length ∧
+                 ∃ evsNs evsAr,
+                   evs23 = evsNs ++ evsAr ∧
+                   RecordsMatch msg .Answer evsAn (m.answer.map .rr) ∧
+                   RecordsMatch msg .Authority evsNs (m.authority.map .rr) ∧
+                   RecordsMatch msg .Additional evsAr m.additional ∧
+                   Dns.plainRRs (m.answer.map .rr) = .ok m.answer ∧
+                   Dns.plainRRs (m.authority.map .rr) = .ok m.authority ∧
+                   Dns.optCount m.additional ≤ 1
+               | .error _ => errOpt.isSome = true ∨ posF.val ≠ msg.val.length) ∧
+              (∀ o, Dns.recoveredOpt true wire(msg.val) = some o →
+                dns_message.ReadMessage.opt_present pF = ok true ∧
+                ∃ rec, .Record .Additional rec ∈ evs23 ∧ OptRecMatches msg rec o) := by
+        intro l2 pos2 m2 tbl2 sec2 evsAn an hpos23 hs2a hs2b hc2s hc3s hfuel2 hrecAn hrmAn hprevAn hready2
+        obtain ⟨anRaw, han, hpan⟩ := hprevAn
+        have han0 : Dns.optCount anRaw = 0 := (plainRRs_ok_iff anRaw).mp ⟨an, hpan⟩
+        have hsc1 := scanSection_of_ok wire(msg.val) true false c1 tblS posS.val anRaw pos2.val tbl2 han
+        by_cases hc20 : c2 = 0
+        · have hc3p : c3 > 0 := by omega
+          have hsec3 : sec2 = 3 := hc3s hc20 hc3p
+          subst hsec3
+          have hready3 : Ready msg m2 tbl2 pos2 3 0 0 0 c3 false := by simpa [hc20] using hready2
+          obtain ⟨posF, pF, evsAr, errOpt, hfold, hallAr, hopt, hdec, hrec⟩ :=
+            hrun_add l2 pos2 m2 tbl2 evsAn [] an [] hc3p hfuel2 hrecAn (fun _ h => by cases h) hrmAn trivial
+              ⟨anRaw, pos2.val, tbl2, han, hpan, [], by simp [hc20, Dns.decodeRecords, pure, Except.pure], rfl⟩ hready3
+          refine ⟨posF, pF, evsAr, errOpt, by simpa using hfold, hallAr, hopt, ?_, hrec⟩
+          cases hd : Dns.decodeLenient wire(msg.val) with
+          | error _ => rw [hd] at hdec; exact hdec
+          | ok m =>
+            rw [hd] at hdec
+            obtain ⟨he, hp, h1, h2, h3, h4, h5, h6⟩ := hdec
+            exact ⟨he, hp, [], evsAr, rfl, h1, h2, h3, h4, h5, h6⟩
+        · have hc2p : c2 > 0 := by omega
+          have hsec2 : sec2 = 2 := hc2s hc2p
+          subst hsec2
+          have hloop2 := records_loop msg hmax 2 (by decide) (by decide) c2 l2 pos2 m2 tbl2
+            (.Header hdr :: (evsQ ++ evsAn)) 0 c2 c3 false hc2_lt (by decide) hc2_lt hc3_lt
+            rfl (fun _ => rfl) (fun h => by omega) (fun _ => rfl) hfuel2 (fun _ => hready2) hc2p
+          cases hns : Dns.decodeRecords wire(msg.val) true c2 tbl2 pos2.val with
+          | error err2 =>
+            rw [hns] at hloop2
+            obtain ⟨posF, pF, evsNs, errF, hfoldF, hoptF, -, hallRecNs⟩ := hloop2
+            have hsc2e := scanSection_of_error wire(msg.val) true false c2 tbl2 pos2.val err2 hns
+            refine ⟨posF, pF, evsNs, some errF, by simpa [List.append_assoc] using hfoldF, hallRecNs, ?_, ?_, ?_⟩
+            · unfold Dns.optScan
+              simp only [List.length_map, show ¬ msg.val.length < 12 by omega, ↓reduceIte,
+                show Dns.be16 wire(msg.val) 4 = c0 from rfl, show Dns.be16 wire(msg.val) 6 = c1 from rfl,
+                show Dns.be16 wire(msg.val) 8 = c2 from rfl, show Dns.be16 wire(msg.val) 10 = c3 from rfl, hdqS]
+              cases hs1' : Dns.scanSection wire(msg.val) true false c1 tblS posS.val with
+              | mk n1 r1 =>
+                cases r1 with
+                | mk x1 o1 =>
+                  rw [hs1'] at hsc1; simp at hsc1; obtain ⟨rfl, rfl⟩ := hsc1
+                  cases hs2' : Dns.scanSection wire(msg.val) true false c2 tbl2 pos2.val with
+                  | mk n2 r2 =>
+                    cases r2 with
+                    | mk x2 o2 =>
+                      rw [hs2'] at hsc2e; simp at hsc2e; subst hsc2e
+                      simpa [han0, hs2'] using hoptF
+            · unfold Dns.decodeLenient Dns.decodeWith
+              simp only [List.length_map, show ¬ msg.val.length < 12 by omega, ↓reduceIte,
+                show Dns.be16 wire(msg.val) 4 = c0 from rfl, show Dns.be16 wire(msg.val) 6 = c1 from rfl,
+                show Dns.be16 wire(msg.val) 8 = c2 from rfl, show Dns.be16 wire(msg.val) 10 = c3 from rfl,
+                hdqS, han, hpan, hns, Bind.bind, Except.bind]
+              left; rfl
+            · intro o ho
+              unfold Dns.recoveredOpt at ho
+              simp only [List.length_map, show ¬ msg.val.length < 12 by omega, ↓reduceIte,
+                show Dns.be16 wire(msg.val) 4 = c0 from rfl, show Dns.be16 wire(msg.val) 6 = c1 from rfl,
+                show Dns.be16 wire(msg.val) 8 = c2 from rfl, show Dns.be16 wire(msg.val) 10 = c3 from rfl,
+                hdqS, han, hns] at ho
+              cases ho
+          | ok rns =>
+            obtain ⟨nsRaw, p3, tbl3⟩ := rns
+            rw [hns] at hloop2
+            have hsc2 := scanSection_of_ok wire(msg.val) true false c2 tbl2 pos2.val nsRaw p3 tbl3 hns
+            by_cases hopt2 : Dns.optCount nsRaw > 0
+            · simp only [show (2 : Nat) < 3 by decide, true_and, hopt2, true_or, ↓reduceIte] at hloop2
+              obtain ⟨posF, pF, evsNs, errF, hfoldF, hoptT, hallRecNs⟩ := hloop2
+              have hpns_err : ∃ err, Dns.plainRRs nsRaw = .error err := by
+                cases hp : Dns.plainRRs nsRaw with
+                | error e => exact ⟨e, rfl⟩
+                | ok ps =>
+                  have := (plainRRs_ok_iff nsRaw).mp ⟨ps, hp⟩; omega
+              have hoptScan_pos : (Dns.optScan true wire(msg.val)).count > 0 := by
+                unfold Dns.optScan
+                simp only [List.length_map, show ¬ msg.val.length < 12 by omega, ↓reduceIte,
+                  show Dns.be16 wire(msg.val) 4 = c0 from rfl, show Dns.be16 wire(msg.val) 6 = c1 from rfl,
+                  show Dns.be16 wire(msg.val) 8 = c2 from rfl, show Dns.be16 wire(msg.val) 10 = c3 from rfl, hdqS]
+                cases hs1' : Dns.scanSection wire(msg.val) true false c1 tblS posS.val with
+                | mk n1 r1 =>
+                  cases r1 with
+                  | mk x1 o1 =>
+                    rw [hs1'] at hsc1; simp at hsc1; obtain ⟨rfl, rfl⟩ := hsc1
+                    dsimp only
+                    cases hs2' : Dns.scanSection wire(msg.val) true false c2 tbl2 pos2.val with
+                    | mk n2 r2 =>
+                      cases r2 with
+                      | mk x2 o2 =>
+                        rw [hs2'] at hsc2; simp at hsc2; obtain ⟨rfl, rfl⟩ := hsc2
+                        dsimp only
+                        cases Dns.scanSection wire(msg.val) true true c3 tbl3 p3 with
+                        | mk n3 r3 => cases r3; simp; omega
+              refine ⟨posF, pF, evsNs, some errF, by simpa [List.append_assoc] using hfoldF, hallRecNs,
+                by simpa [hoptScan_pos] using hoptT, ?_, ?_⟩
+              · obtain ⟨e, he⟩ := hpns_err
+                unfold Dns.decodeLenient Dns.decodeWith
+                simp only [List.length_map, show ¬ msg.val.length < 12 by omega, ↓reduceIte,
+                  show Dns.be16 wire(msg.val) 4 = c0 from rfl, show Dns.be16 wire(msg.val) 6 = c1 from rfl,
+                  show Dns.be16 wire(msg.val) 8 = c2 from rfl, show Dns.be16 wire(msg.val) 10 = c3 from rfl,
+                  hdqS, han, hpan, hns, he, Bind.bind, Except.bind]
+                left; rfl
+              · intro o ho
+                unfold Dns.recoveredOpt at ho
+                simp only [List.length_map, show ¬ msg.val.length < 12 by omega, ↓reduceIte,
+                  show Dns.be16 wire(msg.val) 4 = c0 from rfl, show Dns.be16 wire(msg.val) 6 = c1 from rfl,
+                  show Dns.be16 wire(msg.val) 8 = c2 from rfl, show Dns.be16 wire(msg.val) 10 = c3 from rfl,
+                  hdqS, han, hns] at ho
+                by_cases hcnt1 : (Dns.optScan true wire(msg.val)).count = 1
+                · rw [ite_eq_left hcnt1] at ho
+                  have hsc3_0 : (Dns.scanSection wire(msg.val) true true c3 tbl3 p3).1 = 0 := by
+                    have hos := optScan_of_sections wire(msg.val) (by simp; omega) qs posS.val tblS hdqS anRaw pos2.val tbl2 han nsRaw p3 tbl3 hns
+                    rw [hos] at hcnt1; dsimp only [c3]; omega
+                  rw [recoverAdditionalOpt_none_of_scan0 wire(msg.val) true true c3 tbl3 p3 hsc3_0] at ho
+                  cases ho
+                · rw [ite_eq_right hcnt1] at ho; cases ho
+            · have hns0 : Dns.optCount nsRaw = 0 := by omega
+              obtain ⟨ns, hpns⟩ := (plainRRs_ok_iff nsRaw).mpr hns0
+              have hns_map : nsRaw = ns.map .rr := plainRRs_map_rr nsRaw ns hpns
+              simp only [show (2 : Nat) < 3 by decide, true_and, hopt2, false_or, show (2 : Nat) ≠ 3 by decide,
+                false_and, ↓reduceIte, Bool.false_or, decide_false] at hloop2
+              obtain ⟨hp3_le, lRem, evsNs, posE, mE, hrmNs, hposE, -, hcases⟩ := hloop2
+              have hrmNs' : RecordsMatch msg .Authority evsNs (ns.map .rr) := by
+                simpa [DnsRData.secOf, hns_map] using hrmNs
+              have hallRecNs := recordsMatch_all_rec msg .Authority evsNs (ns.map .rr) hrmNs'
+              rcases hcases with ⟨hdone2, hfoldE, hoptE⟩ | ⟨hmore2, hfuel3, hfoldE, secNext, hgt2, hle3, -, -, h23, hready3⟩
+              · have hc30 : c3 = 0 := by simp at hdone2; exact hdone2
+                refine ⟨posE, mE, evsNs, none, by simpa [List.append_assoc] using hfoldE, hallRecNs, ?_, ?_, ?_⟩
+                · have hos := optScan_of_sections wire(msg.val) (by simp; omega) qs posS.val tblS hdqS anRaw pos2.val tbl2 han nsRaw p3 tbl3 hns
+                  rw [hos]; simpa [han0, hns0, show Dns.be16 wire(msg.val) 10 = 0 from hc30, Dns.scanSection] using hoptE
+                · unfold Dns.decodeLenient Dns.decodeWith
+                  simp only [List.length_map, show ¬ msg.val.length < 12 by omega, ↓reduceIte,
+                    show Dns.be16 wire(msg.val) 4 = c0 from rfl, show Dns.be16 wire(msg.val) 6 = c1 from rfl,
+                    show Dns.be16 wire(msg.val) 8 = c2 from rfl, show Dns.be16 wire(msg.val) 10 = c3 from rfl,
+                    hdqS, han, hpan, hns, hpns, hc30, Dns.decodeRecords, Dns.optCount, List.filter_nil,
+                    List.length_nil, show ¬ (0 > 1) by decide, Bind.bind, Except.bind, pure, Except.pure,
+                    throw, throwThe, MonadExceptOf.throw]
+                  by_cases htr : p3 = msg.val.length
+                  · simp only [htr, ne_eq, not_true_eq_false, ↓reduceIte]
+                    have hpan' : Dns.plainRRs (an.map .rr) = .ok an := by rw [← plainRRs_map_rr anRaw an hpan]; exact hpan
+                    have hpns' : Dns.plainRRs (ns.map .rr) = .ok ns := by rw [← hns_map]; exact hpns
+                    exact ⟨by simp, by rw [hposE, htr], evsNs, [], by simp, hrmAn, hrmNs', trivial, hpan', hpns', by decide⟩
+                  · simp only [htr, ne_eq, not_false_eq_true, ↓reduceIte]
+                    right; rw [hposE]; exact htr
+                · intro o ho
+                  unfold Dns.recoveredOpt at ho
+                  simp only [List.length_map, show ¬ msg.val.length < 12 by omega, ↓reduceIte,
+                    show Dns.be16 wire(msg.val) 4 = c0 from rfl, show Dns.be16 wire(msg.val) 6 = c1 from rfl,
+                    show Dns.be16 wire(msg.val) 8 = c2 from rfl, show Dns.be16 wire(msg.val) 10 = c3 from rfl,
+                    hdqS, han, hns, hc30, Dns.recoverAdditionalOpt] at ho
+                  simp at ho
+              · have hc3p : c3 > 0 := by omega
+                have hsec3 : secNext = 3 := h23 (by simp) hc3p
+                subst hsec3
+                have hready3' : Ready msg mE tbl3 posE 3 0 0 0 c3 false := by simpa using hready3
+                obtain ⟨posF, pF, evsAr, errOpt, hfold3, hallAr, hopt3, hdec3, hrec3⟩ :=
+                  hrun_add lRem posE mE tbl3 evsAn evsNs an ns hc3p (by rw [hposE]; exact hfuel3)
+                    hrecAn hallRecNs hrmAn hrmNs' ⟨anRaw, pos2.val, tbl2, han, hpan, nsRaw, by rw [hposE]; exact hns, hpns⟩ hready3'
+                refine ⟨posF, pF, evsNs ++ evsAr, errOpt, ?_, ?_, hopt3, ?_, ?_⟩
+                · rw [hfoldE]; simpa [List.append_assoc] using hfold3
+                · intro e he
+                  rcases List.mem_append.mp he with h | h
+                  · exact hallRecNs e h
+                  · exact hallAr e h
+                · cases hd : Dns.decodeLenient wire(msg.val) with
+                  | error _ => rw [hd] at hdec3; exact hdec3
+                  | ok m =>
+                    rw [hd] at hdec3
+                    obtain ⟨he, hp, h1, h2, h3, h4, h5, h6⟩ := hdec3
+                    exact ⟨he, hp, evsNs, evsAr, rfl, h1, h2, h3, h4, h5, h6⟩
+                · intro o ho
+                  obtain ⟨hoptT, rec, hmem, horm⟩ := hrec3 o ho
+                  exact ⟨hoptT, rec, List.mem_append_right _ hmem, horm⟩
+      -- Step 1: run Answer (or skip straight to `hrun_ns` when `c1 = 0`)!
+      by_cases hc10 : c1 = 0
+      · have hpos23 : c2 > 0 ∨ c3 > 0 := by omega
+        have hs2a : 2 ≤ secS := by
+          by_cases hc2p : c2 > 0
+          · rw [h2S hc10 hc2p]
+          · rw [h3S hc10 (by omega) (by omega)]; decide
+        have hready2 : Ready msg mS tblS posS secS 0 0 c2 c3 false := by simpa [hc10] using hreadyS
+        obtain ⟨posF, pF, evs23, errOpt, hfold, hall23, hopt, hdec, hrec⟩ :=
+          hrun_ns lS posS mS tblS secS [] [] hpos23 hs2a hs3S (h2S hc10) (h3S hc10) hfuelS
+            (fun _ h => by cases h) trivial
+            ⟨[], by simp [hc10, Dns.decodeRecords, pure, Except.pure], rfl⟩ hready2
+        refine ⟨posF, pF, evs23, errOpt, by simpa using hfold, hall23, hopt, ?_, hrec⟩
+        cases hd : Dns.decodeLenient wire(msg.val) with
+        | error _ => rw [hd] at hdec; exact hdec
+        | ok m =>
+          rw [hd] at hdec
+          obtain ⟨he, hp, evsNs, evsAr, hevs, h1, h2, h3, h4, h5, h6⟩ := hdec
+          exact ⟨he, hp, [], evsNs, evsAr, by simpa using hevs, h1, h2, h3, h4, h5, h6⟩
+      · have hc1p : c1 > 0 := by omega
+        have hsec1 : secS = 1 := h1S hc1p
+        subst hsec1
+        have hloop1 := records_loop msg hmax 1 (le_refl _) (by decide) c1 lS posS mS tblS
+          (.Header hdr :: evsQ) c1 c2 c3 false hc1_lt hc1_lt hc2_lt hc3_lt
+          rfl (fun h => by omega) (fun h => by omega) (fun _ => rfl) hfuelS (fun _ => hreadyS) hc1p
+        cases han : Dns.decodeRecords wire(msg.val) true c1 tblS posS.val with
+        | error err1 =>
+          rw [han] at hloop1
+          obtain ⟨posF, pF, evsAn, errF, hfoldF, hoptF, -, hallRecAn⟩ := hloop1
+          have hsc1e := scanSection_of_error wire(msg.val) true false c1 tblS posS.val err1 han
+          refine ⟨posF, pF, evsAn, some errF, by simpa [List.append_assoc] using hfoldF, hallRecAn, ?_, ?_, ?_⟩
+          · unfold Dns.optScan
+            simp only [List.length_map, show ¬ msg.val.length < 12 by omega, ↓reduceIte,
+              show Dns.be16 wire(msg.val) 4 = c0 from rfl, show Dns.be16 wire(msg.val) 6 = c1 from rfl,
+              show Dns.be16 wire(msg.val) 8 = c2 from rfl, show Dns.be16 wire(msg.val) 10 = c3 from rfl, hdqS]
+            cases hs1' : Dns.scanSection wire(msg.val) true false c1 tblS posS.val with
+            | mk n1 r1 =>
+              cases r1 with
+              | mk x1 o1 =>
+                rw [hs1'] at hsc1e; simp at hsc1e; subst hsc1e
+                simpa [hs1'] using hoptF
+          · unfold Dns.decodeLenient Dns.decodeWith
+            simp only [List.length_map, show ¬ msg.val.length < 12 by omega, ↓reduceIte,
+              show Dns.be16 wire(msg.val) 4 = c0 from rfl, show Dns.be16 wire(msg.val) 6 = c1 from rfl,
+              show Dns.be16 wire(msg.val) 8 = c2 from rfl, show Dns.be16 wire(msg.val) 10 = c3 from rfl,
+              hdqS, han, Bind.bind, Except.bind]
+            left; rfl
+          · intro o ho
+            unfold Dns.recoveredOpt at ho
+            simp only [List.length_map, show ¬ msg.val.length < 12 by omega, ↓reduceIte,
+              show Dns.be16 wire(msg.val) 4 = c0 from rfl, show Dns.be16 wire(msg.val) 6 = c1 from rfl,
+              show Dns.be16 wire(msg.val) 8 = c2 from rfl, show Dns.be16 wire(msg.val) 10 = c3 from rfl,
+              hdqS, han] at ho
+            cases ho
+        | ok ran =>
+          obtain ⟨anRaw, p2, tbl2⟩ := ran
+          rw [han] at hloop1
+          have hsc1 := scanSection_of_ok wire(msg.val) true false c1 tblS posS.val anRaw p2 tbl2 han
+          by_cases hopt1 : Dns.optCount anRaw > 0
+          · simp only [show (1 : Nat) < 3 by decide, true_and, hopt1, true_or, ↓reduceIte] at hloop1
+            obtain ⟨posF, pF, evsAn, errF, hfoldF, hoptT, hallRecAn⟩ := hloop1
+            have hpan_err : ∃ err, Dns.plainRRs anRaw = .error err := by
+              cases hp : Dns.plainRRs anRaw with
+              | error e => exact ⟨e, rfl⟩
+              | ok ps =>
+                have := (plainRRs_ok_iff anRaw).mp ⟨ps, hp⟩; omega
+            have hoptScan_pos : (Dns.optScan true wire(msg.val)).count > 0 := by
+              unfold Dns.optScan
+              simp only [List.length_map, show ¬ msg.val.length < 12 by omega, ↓reduceIte,
+                show Dns.be16 wire(msg.val) 4 = c0 from rfl, show Dns.be16 wire(msg.val) 6 = c1 from rfl,
+                show Dns.be16 wire(msg.val) 8 = c2 from rfl, show Dns.be16 wire(msg.val) 10 = c3 from rfl, hdqS]
+              cases hs1' : Dns.scanSection wire(msg.val) true false c1 tblS posS.val with
+              | mk n1 r1 =>
+                cases r1 with
+                | mk x1 o1 =>
+                  rw [hs1'] at hsc1; simp at hsc1; obtain ⟨rfl, rfl⟩ := hsc1
+                  dsimp only
+                  cases Dns.scanSection wire(msg.val) true false c2 tbl2 p2 with
+                  | mk n2 r2 =>
+                    cases r2 with
+                    | mk x2 o2 =>
+                      cases o2 with
+                      | none => simp; omega
+                      | some pt =>
+                        dsimp only
+                        cases Dns.scanSection wire(msg.val) true true c3 pt.2 pt.1 with
+                        | mk n3 r3 => cases r3; simp; omega
+            refine ⟨posF, pF, evsAn, some errF, by simpa [List.append_assoc] using hfoldF, hallRecAn,
+              by simpa [hoptScan_pos] using hoptT, ?_, ?_⟩
+            · obtain ⟨e, he⟩ := hpan_err
+              unfold Dns.decodeLenient Dns.decodeWith
+              simp only [List.length_map, show ¬ msg.val.length < 12 by omega, ↓reduceIte,
+                show Dns.be16 wire(msg.val) 4 = c0 from rfl, show Dns.be16 wire(msg.val) 6 = c1 from rfl,
+                show Dns.be16 wire(msg.val) 8 = c2 from rfl, show Dns.be16 wire(msg.val) 10 = c3 from rfl,
+                hdqS, han, he, Bind.bind, Except.bind]
+              left; rfl
+            · intro o ho
+              unfold Dns.recoveredOpt at ho
+              simp only [List.length_map, show ¬ msg.val.length < 12 by omega, ↓reduceIte,
+                show Dns.be16 wire(msg.val) 4 = c0 from rfl, show Dns.be16 wire(msg.val) 6 = c1 from rfl,
+                show Dns.be16 wire(msg.val) 8 = c2 from rfl, show Dns.be16 wire(msg.val) 10 = c3 from rfl,
+                hdqS, han] at ho
+              cases hns : Dns.decodeRecords wire(msg.val) true c2 tbl2 p2 with
+              | error _ => rw [hns] at ho; cases ho
+              | ok rns =>
+                obtain ⟨nsRaw, p3, tbl3⟩ := rns
+                rw [hns] at ho; dsimp only at ho
+                by_cases hcnt1 : (Dns.optScan true wire(msg.val)).count = 1
+                · rw [ite_eq_left hcnt1] at ho
+                  have hsc3_0 : (Dns.scanSection wire(msg.val) true true c3 tbl3 p3).1 = 0 := by
+                    have hos := optScan_of_sections wire(msg.val) (by simp; omega) qs posS.val tblS hdqS anRaw p2 tbl2 han nsRaw p3 tbl3 hns
+                    rw [hos] at hcnt1; dsimp only [c3]; omega
+                  rw [recoverAdditionalOpt_none_of_scan0 wire(msg.val) true true c3 tbl3 p3 hsc3_0] at ho
+                  cases ho
+                · rw [ite_eq_right hcnt1] at ho; cases ho
+          · have han0 : Dns.optCount anRaw = 0 := by omega
+            obtain ⟨an, hpan⟩ := (plainRRs_ok_iff anRaw).mpr han0
+            have han_map : anRaw = an.map .rr := plainRRs_map_rr anRaw an hpan
+            simp only [show (1 : Nat) < 3 by decide, true_and, hopt1, false_or, show (1 : Nat) ≠ 3 by decide,
+              false_and, ↓reduceIte, Bool.false_or, decide_false] at hloop1
+            obtain ⟨hp2_le, lRem, evsAn, posE, mE, hrmAn, hposE, -, hcases⟩ := hloop1
+            have hrmAn' : RecordsMatch msg .Answer evsAn (an.map .rr) := by
+              simpa [DnsRData.secOf, han_map] using hrmAn
+            have hallRecAn := recordsMatch_all_rec msg .Answer evsAn (an.map .rr) hrmAn'
+            rcases hcases with ⟨hdone1, hfoldE, hoptE⟩ | ⟨hmore1, hfuel2, hfoldE, secNext, hgt1, hle3, h12, h13, -, hready2⟩
+            · have ⟨hc20, hc30⟩ : c2 = 0 ∧ c3 = 0 := by simp at hdone1; exact hdone1
+              refine ⟨posE, mE, evsAn, none, by simpa [List.append_assoc] using hfoldE, hallRecAn, ?_, ?_, ?_⟩
+              · have hos := optScan_of_sections wire(msg.val) (by simp; omega) qs posS.val tblS hdqS anRaw p2 tbl2 han [] p2 tbl2
+                  (by simp [show Dns.be16 wire(msg.val) 8 = 0 from hc20, Dns.decodeRecords, pure, Except.pure])
+                rw [hos, han0]
+                simpa [show Dns.be16 wire(msg.val) 10 = 0 from hc30, Dns.optCount, Dns.scanSection] using hoptE
+              · unfold Dns.decodeLenient Dns.decodeWith
+                simp only [List.length_map, show ¬ msg.val.length < 12 by omega, ↓reduceIte,
+                  show Dns.be16 wire(msg.val) 4 = c0 from rfl, show Dns.be16 wire(msg.val) 6 = c1 from rfl,
+                  show Dns.be16 wire(msg.val) 8 = c2 from rfl, show Dns.be16 wire(msg.val) 10 = c3 from rfl,
+                  hdqS, han, hpan, hc20, hc30, Dns.decodeRecords, Dns.plainRRs, Dns.optCount, List.filter_nil,
+                  List.length_nil, show ¬ (0 > 1) by decide, Bind.bind, Except.bind, pure, Except.pure,
+                  throw, throwThe, MonadExceptOf.throw]
+                by_cases htr : p2 = msg.val.length
+                · simp only [htr, ne_eq, not_true_eq_false, ↓reduceIte]
+                  have hpan' : Dns.plainRRs (an.map .rr) = .ok an := by rw [← han_map]; exact hpan
+                  exact ⟨by simp, by rw [hposE, htr], evsAn, [], [], by simp, hrmAn', trivial, trivial, hpan', rfl, by decide⟩
+                · simp only [htr, ne_eq, not_false_eq_true, ↓reduceIte]
+                  right; rw [hposE]; exact htr
+              · intro o ho
+                unfold Dns.recoveredOpt at ho
+                simp only [List.length_map, show ¬ msg.val.length < 12 by omega, ↓reduceIte,
+                  show Dns.be16 wire(msg.val) 4 = c0 from rfl, show Dns.be16 wire(msg.val) 6 = c1 from rfl,
+                  show Dns.be16 wire(msg.val) 8 = c2 from rfl, show Dns.be16 wire(msg.val) 10 = c3 from rfl,
+                  hdqS, han, hc20, hc30, Dns.decodeRecords, Dns.recoverAdditionalOpt, pure, Except.pure] at ho
+                simp at ho
+            · have hpos23 : c2 > 0 ∨ c3 > 0 := by omega
+              have hready2' : Ready msg mE tbl2 posE secNext 0 0 c2 c3 false := by simpa using hready2
+              obtain ⟨posF, pF, evs23, errOpt, hfold2, hall23, hopt2, hdec2, hrec2⟩ :=
+                hrun_ns lRem posE mE tbl2 secNext evsAn an hpos23 (by omega) hle3 (h12 (by simp)) (h13 (by simp))
+                  (by rw [hposE]; exact hfuel2) hallRecAn hrmAn' ⟨anRaw, by rw [hposE]; exact han, hpan⟩ hready2'
+              refine ⟨posF, pF, evsAn ++ evs23, errOpt, ?_, ?_, hopt2, ?_, ?_⟩
+              · rw [hfoldE]; simpa [List.append_assoc] using hfold2
+              · intro e he
+                rcases List.mem_append.mp he with h | h
+                · exact hallRecAn e h
+                · exact hall23 e h
+              · cases hd : Dns.decodeLenient wire(msg.val) with
+                | error _ => rw [hd] at hdec2; exact hdec2
+                | ok m =>
+                  rw [hd] at hdec2
+                  obtain ⟨he, hp, evsNs, evsAr, hevs, h1, h2, h3, h4, h5, h6⟩ := hdec2
+                  exact ⟨he, hp, evsAn, evsNs, evsAr, by rw [hevs, List.append_assoc], h1, h2, h3, h4, h5, h6⟩
+              · intro o ho
+                obtain ⟨hoptT, rec, hmem, horm⟩ := hrec2 o ho
+                exact ⟨hoptT, rec, List.mem_append_right _ hmem, horm⟩
+    -- Dispatch Question section (`c0 = 0` vs `c0 > 0`)!
+    by_cases hc00 : c0 = 0
+    · have hposR : c1 > 0 ∨ c2 > 0 ∨ c3 > 0 := by omega
+      have hsec_pos : 1 ≤ p1.section.val := by
+        by_contra h0
+        have hs0' : p1.section.val = 0 := by omega
+        have hnz := hnz_sec
+        rw [hcs1_eq, hs0'] at hnz; simp [hc00, mkU16_val 0 (by decide)] at hnz
+      have hsec_le3 : p1.section.val ≤ 3 := by rw [hsec1]; omega
+      have h1S : c1 > 0 → p1.section.val = 1 := by
+        intro hc1p; by_contra hne1
+        have h0 := hallz 1 (by omega) (by rw [← hs'_adv, ← hsec1]; omega)
+        rw [hc_val_eq] at h0; have := congrArg UScalar.val h0; simp [mkU16_val c1 hc1_lt] at this; omega
+      have h2S : c1 = 0 → c2 > 0 → p1.section.val = 2 := by
+        intro hc10 hc2p
+        have hne1 : p1.section.val ≠ 1 := by
+          intro h1; have hnz := hnz_sec
+          rw [hcs1_eq, h1] at hnz; simp [hc10, mkU16_val 0 (by decide)] at hnz
+        by_contra hne2
+        have h0 := hallz 2 (by omega) (by rw [← hs'_adv, ← hsec1]; omega)
+        rw [hc_val_eq] at h0; have := congrArg UScalar.val h0; simp [mkU16_val c2 hc2_lt] at this; omega
+      have h3S : c1 = 0 → c2 = 0 → c3 > 0 → p1.section.val = 3 := by
+        intro hc10 hc20 _
+        have hne1 : p1.section.val ≠ 1 := by
+          intro h1; have hnz := hnz_sec
+          rw [hcs1_eq, h1] at hnz; simp [hc10, mkU16_val 0 (by decide)] at hnz
+        have hne2 : p1.section.val ≠ 2 := by
+          intro h2; have hnz := hnz_sec
+          rw [hcs1_eq, h2] at hnz; simp [hc20, mkU16_val 0 (by decide)] at hnz
+        omega
+      have hready0 : Ready msg { p1 with out := none } [] 12#usize p1.section.val 0 c1 c2 c3 false := by
+        simpa [hc00] using hreadyH
+      obtain ⟨posF, pF, evsR, errOpt, hfoldR, hallR, hoptR, hdecR, hrecR⟩ :=
+        hrun_sections xsH 12#usize { p1 with out := none } [] [] [] p1.section.val hposR hsec_pos hsec_le3
+          h1S h2S h3S (by rw [hlenH]; omega) (by simp [hc00, Dns.decodeQuestions, pure, Except.pure])
+          rfl trivial hready0
+      refine ⟨p0, posF, pF, .Header hdr :: evsR, errOpt, hp0,
+        by rw [hrgH, fold_step_cons msg xH xsH _ _ hstepH]; simpa using hfoldR, hoptR, ?_, ?_, ?_⟩
+      · cases hd : Dns.decodeLenient wire(msg.val) with
+        | error _ =>
+          rw [hd] at hdecR
+          rcases hdecR with h | h
+          · exact Or.inl h
+          · exact Or.inr (Or.inl h)
+        | ok m =>
+          rw [hd] at hdecR
+          obtain ⟨he, hp, evsAn, evsNs, evsAr, hevs, h1, h2, h3, h4, h5, h6⟩ := hdecR
+          have hm_q : m.question = [] ∧ Dns.decodeHeader wire(msg.val) = m.header := by
+            unfold Dns.decodeLenient Dns.decodeWith at hd
+            simp only [List.length_map, show ¬ msg.val.length < 12 by omega, ↓reduceIte,
+              show Dns.be16 wire(msg.val) 4 = c0 from rfl, hc00, Dns.decodeQuestions,
+              Bind.bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at hd
+            cases han : Dns.decodeRecords wire(msg.val) true (Dns.be16 wire(msg.val) 6) [] 12 <;>
+              rw [han] at hd <;> simp at hd
+            cases hpan : Dns.plainRRs _ <;> rw [hpan] at hd <;> simp at hd
+            cases hns : Dns.decodeRecords wire(msg.val) true (Dns.be16 wire(msg.val) 8) _ _ <;>
+              rw [hns] at hd <;> simp at hd
+            cases hpns : Dns.plainRRs _ <;> rw [hpns] at hd <;> simp at hd
+            cases har : Dns.decodeRecords wire(msg.val) true (Dns.be16 wire(msg.val) 10) _ _ with
+            | error _ => rw [har] at hd; simp at hd
+            | ok ar =>
+              rw [har] at hd; simp at hd
+              by_cases hoc : 1 < Dns.optCount ar.1
+              · rw [ite_eq_left hoc] at hd; cases hd
+              rw [ite_eq_right hoc] at hd
+              by_cases htr : ar.2.1 = msg.val.length
+              · rw [ite_eq_left htr] at hd; simp only [Except.ok.injEq] at hd; cases hd; exact ⟨rfl, rfl⟩
+              rw [ite_eq_right htr] at hd; cases hd
+          exact ⟨he, hp, hdr, [], evsAn, evsNs, evsAr, by simpa using hevs, hm_q.2,
+            by rw [hm_q.1]; trivial, h1, h2, h3, h4, h5, h6⟩
+      · intro _
+        simp only [Dns.receivedQuestions, show Dns.be16 wire(msg.val) 4 = c0 from rfl, hc00,
+          Dns.decodeQuestions, pure, Except.pure]
+        exact ⟨hdr, [], evsR, rfl, rfl, trivial, hallR⟩
+      · intro o ho
+        obtain ⟨hoptT, rec, hmem, horm⟩ := hrecR o ho
+        exact ⟨hoptT, rec, List.mem_cons_of_mem _ hmem, horm⟩
+    · have hc0p : c0 > 0 := by omega
+      have hsec0 : p1.section.val = 0 := by
+        by_contra hne0
+        have h0 := hallz 0 (le_refl _) (by rw [← hs'_adv, ← hsec1]; omega)
+        rw [hc_val_eq] at h0; have := congrArg UScalar.val h0; simp [mkU16_val c0 hc0_lt] at this; omega
+      have hready0 : Ready msg { p1 with out := none } [] 12#usize 0 c0 c1 c2 c3 false := by
+        simpa [hsec0] using hreadyH
+      have hqloop := questions_loop msg hmax c0 xsH 12#usize { p1 with out := none } [] [.Header hdr]
+        c1 c2 c3 hc0_lt hc1_lt hc2_lt hc3_lt (by rw [hlenH]; omega) (fun _ => hready0)
+      cases hdq : Dns.decodeQuestions wire(msg.val) c0 [] 12 with
+      | error errQ =>
+        rw [show (12#usize : Usize).val = 12 from rfl, hdq] at hqloop
+        obtain ⟨posF, pF, evsF, errF, hfoldF, hoptF, hallQ⟩ := hqloop hc0p
+        refine ⟨p0, posF, pF, .Header hdr :: evsF, some errF, hp0,
+          by rw [hrgH, fold_step_cons msg xH xsH _ _ hstepH]; simpa using hfoldF, ?_, ?_, ?_, ?_⟩
+        · unfold Dns.optScan
+          simp only [List.length_map, show ¬ msg.val.length < 12 by omega, ↓reduceIte,
+            show Dns.be16 wire(msg.val) 4 = c0 from rfl, hdq]
+          simpa using hoptF
+        · unfold Dns.decodeLenient Dns.decodeWith
+          simp only [List.length_map, show ¬ msg.val.length < 12 by omega, ↓reduceIte,
+            show Dns.be16 wire(msg.val) 4 = c0 from rfl, hdq, Bind.bind, Except.bind]
+          left; rfl
+        · intro _
+          simp only [Dns.receivedQuestions, show Dns.be16 wire(msg.val) 4 = c0 from rfl, hdq]
+          refine ⟨rfl, fun e he => ?_⟩
+          rcases List.mem_cons.mp he with rfl | hm
+          · trivial
+          · have hq := hallQ e hm; cases e <;> simp at hq ⊢
+        · intro o ho
+          unfold Dns.recoveredOpt at ho
+          simp only [List.length_map, show ¬ msg.val.length < 12 by omega, ↓reduceIte,
+            show Dns.be16 wire(msg.val) 4 = c0 from rfl, hdq] at ho
+          cases ho
+      | ok rq =>
+        obtain ⟨qs, eQ, tblQ⟩ := rq
+        rw [show (12#usize : Usize).val = 12 from rfl, hdq] at hqloop
+        obtain ⟨heQ_ge, heQ_le, lRem, evsQ, posE, mE, hlenQ, hqm, hposE, hcases⟩ := hqloop.2 hc0p
+        rcases hcases with ⟨hc10, hc20, hc30, hfoldE, hoptE⟩ | ⟨hposR, hfuelR, hfoldE, secNext, hs1N, hs3N, h1N, h2N, h3N, hreadyN⟩
+        · refine ⟨p0, posE, mE, .Header hdr :: evsQ, none, hp0,
+            by rw [hrgH, fold_step_cons msg xH xsH _ _ hstepH]; simpa using hfoldE, ?_, ?_, ?_, ?_⟩
+          · unfold Dns.optScan
+            simp only [List.length_map, show ¬ msg.val.length < 12 by omega, ↓reduceIte,
+              show Dns.be16 wire(msg.val) 4 = c0 from rfl, show Dns.be16 wire(msg.val) 6 = c1 from rfl,
+              show Dns.be16 wire(msg.val) 8 = c2 from rfl, show Dns.be16 wire(msg.val) 10 = c3 from rfl,
+              hdq, hc10, hc20, hc30, Dns.scanSection]
+            simpa using hoptE
+          · unfold Dns.decodeLenient Dns.decodeWith
+            simp only [List.length_map, show ¬ msg.val.length < 12 by omega, ↓reduceIte,
+              show Dns.be16 wire(msg.val) 4 = c0 from rfl, show Dns.be16 wire(msg.val) 6 = c1 from rfl,
+              show Dns.be16 wire(msg.val) 8 = c2 from rfl, show Dns.be16 wire(msg.val) 10 = c3 from rfl,
+              hdq, hc10, hc20, hc30, Dns.decodeRecords, Dns.plainRRs, Dns.optCount, List.filter_nil,
+              List.length_nil, show ¬ (0 > 1) by decide, Bind.bind, Except.bind, pure, Except.pure,
+              throw, throwThe, MonadExceptOf.throw]
+            by_cases htr : eQ = msg.val.length
+            · simp only [htr, ne_eq, not_true_eq_false, ↓reduceIte]
+              exact ⟨by simp, by rw [hposE, htr], hdr, evsQ, [], [], [], by simp, by simp, hqm, trivial, trivial, trivial, rfl, rfl, by decide⟩
+            · simp only [htr, ne_eq, not_false_eq_true, ↓reduceIte]
+              right; left; rw [hposE]; exact htr
+          · intro _
+            simp only [Dns.receivedQuestions, show Dns.be16 wire(msg.val) 4 = c0 from rfl, hdq]
+            exact ⟨hdr, evsQ, [], by simp, by rw [questionsMatch_length msg evsQ qs hqm], hqm, fun _ h => by cases h⟩
+          · intro o ho
+            unfold Dns.recoveredOpt at ho
+            simp only [List.length_map, show ¬ msg.val.length < 12 by omega, ↓reduceIte,
+              show Dns.be16 wire(msg.val) 4 = c0 from rfl, show Dns.be16 wire(msg.val) 6 = c1 from rfl,
+              show Dns.be16 wire(msg.val) 8 = c2 from rfl, show Dns.be16 wire(msg.val) 10 = c3 from rfl,
+              hdq, hc10, hc20, hc30, Dns.decodeRecords, Dns.recoverAdditionalOpt, pure, Except.pure] at ho
+            simp at ho
+        · obtain ⟨posF, pF, evsR, errOpt, hfoldR, hallR, hoptR, hdecR, hrecR⟩ :=
+            hrun_sections lRem posE mE tblQ evsQ qs secNext hposR hs1N hs3N h1N h2N h3N
+              (by rw [hposE]; exact hfuelR) (by rw [hposE]; exact hdq)
+              (questionsMatch_length msg evsQ qs hqm) hqm hreadyN
+          refine ⟨p0, posF, pF, .Header hdr :: (evsQ ++ evsR), errOpt, hp0, ?_, hoptR, ?_, ?_, ?_⟩
+          · rw [hrgH, fold_step_cons msg xH xsH _ _ hstepH, hfoldE]; simpa using hfoldR
+          · cases hd : Dns.decodeLenient wire(msg.val) with
+            | error _ =>
+              rw [hd] at hdecR
+              rcases hdecR with h | h
+              · exact Or.inl h
+              · exact Or.inr (Or.inl h)
+            | ok m =>
+              rw [hd] at hdecR
+              obtain ⟨he, hp, evsAn, evsNs, evsAr, hevs, h1, h2, h3, h4, h5, h6⟩ := hdecR
+              have hm_q : m.question = qs ∧ Dns.decodeHeader wire(msg.val) = m.header := by
+                unfold Dns.decodeLenient Dns.decodeWith at hd
+                simp only [List.length_map, show ¬ msg.val.length < 12 by omega, ↓reduceIte,
+                  show Dns.be16 wire(msg.val) 4 = c0 from rfl, hdq,
+                  Bind.bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at hd
+                cases han : Dns.decodeRecords wire(msg.val) true (Dns.be16 wire(msg.val) 6) tblQ eQ <;>
+                  rw [han] at hd <;> simp at hd
+                cases hpan : Dns.plainRRs _ <;> rw [hpan] at hd <;> simp at hd
+                cases hns : Dns.decodeRecords wire(msg.val) true (Dns.be16 wire(msg.val) 8) _ _ <;>
+                  rw [hns] at hd <;> simp at hd
+                cases hpns : Dns.plainRRs _ <;> rw [hpns] at hd <;> simp at hd
+                cases har : Dns.decodeRecords wire(msg.val) true (Dns.be16 wire(msg.val) 10) _ _ with
+                | error _ => rw [har] at hd; simp at hd
+                | ok ar =>
+                  rw [har] at hd; simp at hd
+                  by_cases hoc : 1 < Dns.optCount ar.1
+                  · rw [ite_eq_left hoc] at hd; cases hd
+                  rw [ite_eq_right hoc] at hd
+                  by_cases htr : ar.2.1 = msg.val.length
+                  · rw [ite_eq_left htr] at hd; simp only [Except.ok.injEq] at hd; cases hd; exact ⟨rfl, rfl⟩
+                  rw [ite_eq_right htr] at hd; cases hd
+              exact ⟨he, hp, hdr, evsQ, evsAn, evsNs, evsAr, by rw [hevs]; simp [List.append_assoc],
+                hm_q.2, by rw [hm_q.1]; exact hqm, h1, h2, h3, h4, h5, h6⟩
+          · intro _
+            simp only [Dns.receivedQuestions, show Dns.be16 wire(msg.val) 4 = c0 from rfl, hdq]
+            exact ⟨hdr, evsQ, evsR, rfl, questionsMatch_length msg evsQ qs hqm, hqm, hallR⟩
+          · intro o ho
+            obtain ⟨hoptT, rec, hmem, horm⟩ := hrecR o ho
+            exact ⟨hoptT, rec, List.mem_cons_of_mem _ (List.mem_append_right _ hmem), horm⟩
+
+/-! ## Self-contained RFC acceptance theorem (`read_message_rfc`) -/
+
+/-- Whole-message RFC acceptance theorem for `Message::parser` and `ReadMessage`
+(`run`, `next`, `end`, `opt_present`). Its statement uses only Lean core, Aeneas,
+`FictionetProtoDns`, and `DnsProtoSpec` (zero local helper definitions). -/
+theorem read_message_rfc (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize.max) :
+    ∃ (p0 : dns_message.ReadMessage) (posF : Usize) (pF : dns_message.ReadMessage)
+      (evs : List dns_message.Event) (errOpt : Option dns_message.Error),
+      dns_message.Message.parser = ok p0 ∧
+      List.foldlM
+        (fun (st : Usize × dns_message.ReadMessage × List dns_message.Event ×
+              Option dns_message.Error × Bool) (_ : Nat) =>
+          if st.2.2.2.2 then ok st
+          else do
+            let (n, p1) ← dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run
+              st.2.1 (Slice.drop msg st.1)
+            let pos1 := core.num.Usize.saturating_add st.1 n
+            let (out, p2) ←
+              dns_message.ReadMessage.Insts.Fictionet_codecMachineSourceResultFedEventError.next p1
+            match out with
+            | some (.Ok (.More ev)) =>
+              ok (pos1, p2, st.2.2.1 ++ [ev], none, false)
+            | some (.Ok (.Last ev)) =>
+              ok (pos1, p2, st.2.2.1 ++ [ev], none, true)
+            | some (.Err e) =>
+              ok (pos1, p2, st.2.2.1, some e, true)
+            | none =>
+              let (e, p3) ←
+                dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.end p2
+              match e with
+              | .Ok () => ok (pos1, p3, st.2.2.1, none, true)
+              | .Err err => ok (pos1, p3, st.2.2.1, some err, true))
+        (0#usize, p0, [], none, false) (List.range (msg.val.length + 2)) =
+        ok (posF, pF, evs, errOpt, true) ∧
+      dns_message.ReadMessage.opt_present pF =
+        ok (decide ((Dns.optScan true (List.map (fun b : U8 => UInt8.ofBitVec b.bv) msg.val)).count > 0)) ∧
+      Dns.ReceiverDecompressionRecommended true ∧
+      (∃ res, Dns.ReceiverDecodes true (List.map (fun b : U8 => UInt8.ofBitVec b.bv) msg.val) res ∧
+        res = Dns.decodeLenient (List.map (fun b : U8 => UInt8.ofBitVec b.bv) msg.val) ∧
+        match res with
+        | .ok m =>
+          errOpt = none ∧ posF.val = msg.val.length ∧
+          ∃ h evsQ evsAn evsNs evsAr,
+            evs = .Header h :: (evsQ ++ evsAn ++ evsNs ++ evsAr) ∧
+            Dns.decodeHeader (List.map (fun b : U8 => UInt8.ofBitVec b.bv) msg.val) = m.header ∧
+            evsQ.length = m.question.length ∧
+            evsAn.length = m.answer.length ∧
+            evsNs.length = m.authority.length ∧
+            evsAr.length = m.additional.length ∧
+            Dns.plainRRs (m.answer.map .rr) = .ok m.answer ∧
+            Dns.plainRRs (m.authority.map .rr) = .ok m.authority ∧
+            Dns.optCount m.additional ≤ 1
+        | .error _ =>
+          errOpt.isSome = true ∨ posF.val ≠ msg.val.length ∨ evs = []) ∧
+      (Dns.Valid (List.map (fun b : U8 => UInt8.ofBitVec b.bv) msg.val) →
+        errOpt = none ∧ posF.val = msg.val.length ∧
+        ∃ m, Dns.decode (List.map (fun b : U8 => UInt8.ofBitVec b.bv) msg.val) = .ok m ∧
+          ∀ r ∈ m.records, r.RDataValid) ∧
+      (12 ≤ msg.val.length →
+        match Dns.receivedQuestions (List.map (fun b : U8 => UInt8.ofBitVec b.bv) msg.val) with
+        | some qs =>
+          ∃ h evsQ rest, evs = .Header h :: (evsQ ++ rest) ∧ evsQ.length = qs.length ∧
+            ∀ e ∈ rest, match e with | .Record _ _ => True | _ => False
+        | none =>
+          errOpt.isSome = true ∧
+          ∀ e ∈ evs, match e with | .Record _ _ => False | _ => True) ∧
+      (∀ o, Dns.recoveredOpt true (List.map (fun b : U8 => UInt8.ofBitVec b.bv) msg.val) = some o →
+        dns_message.ReadMessage.opt_present pF = ok true ∧
+        ∃ rec, .Record .Additional rec ∈ evs ∧
+          rec.kind = 41#u16 ∧
+          rec.class.val = o.udpPayloadSize.val ∧
+          rec.ttl.val / 2 ^ 24 % 256 = o.extendedRcode.val ∧
+          rec.ttl.val / 2 ^ 16 % 256 = o.version.val ∧
+          (rec.ttl.val / 2 ^ 15 % 2 == 1) = o.dnssecOk ∧
+          rec.ttl.val % 2 ^ 15 = o.z.val ∧
+          Dns.decodeOptions (List.map (fun b : U8 => UInt8.ofBitVec b.bv) msg.val)
+            rec.data.end.val rec.data.start.val = .ok o.options) := by
+  obtain ⟨p0, posF, pF, evs, errOpt, hp0, hfold, hopt, hdec, hqs, hrec⟩ :=
+    parse_message_full msg hmax
+  refine ⟨p0, posF, pF, evs, errOpt, hp0, hfold, hopt, rfl,
+    ⟨Dns.decodeLenient wire(msg.val), rfl, rfl, ?_⟩, ?_, ?_, hrec⟩
+  · cases hd : Dns.decodeLenient wire(msg.val) with
+    | error _ => rw [hd] at hdec; exact hdec
+    | ok m =>
+      rw [hd] at hdec
+      obtain ⟨he, hp, h, evsQ, evsAn, evsNs, evsAr, hevs, hdh, hqm, hrmAn, hrmNs, hrmAr, hpan, hpns, hoc⟩ := hdec
+      refine ⟨he, hp, h, evsQ, evsAn, evsNs, evsAr, hevs, hdh,
+        questionsMatch_length msg evsQ m.question hqm, ?_, ?_,
+        recordsMatch_length msg .Additional evsAr m.additional hrmAr, hpan, hpns, hoc⟩
+      · simpa using recordsMatch_length msg .Answer evsAn (m.answer.map .rr) hrmAn
+      · simpa using recordsMatch_length msg .Authority evsNs (m.authority.map .rr) hrmNs
+  · rintro ⟨m, hm⟩
+    have hlen := Dns.Profiles.decodeLenient_of_decode hm
+    rw [hlen] at hdec
+    exact ⟨hdec.1, hdec.2.1, m, hm, decode_rr_rdataValid wire(msg.val) m hm⟩
+  · intro h12
+    have h := hqs h12
+    cases hq : Dns.receivedQuestions wire(msg.val) with
+    | none => rw [hq] at h; exact h
+    | some qs =>
+      rw [hq] at h
+      obtain ⟨h', evsQ, rest, hevs, hlen, -, hrest⟩ := h
+      exact ⟨h', evsQ, rest, hevs, hlen, hrest⟩
 
 end DnsMessage
 
