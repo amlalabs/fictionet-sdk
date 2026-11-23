@@ -37,3 +37,7 @@ package engineDns where
 -- connection closing against DnsProtoSpec (RFC 1035 4.1.1, 4.2.1; RFC 2181 4.1, 4.2;
 -- RFC 6891 6.1.3, 6.2.4, 7; RFC 7766 6.2.1.1, 6.2.3, 8; RFC 9619 4).
 @[default_target] lean_lib DnsEngineServer
+
+-- The responder's name tests and QTYPE selection against DnsProtoSpec
+-- (RFC 1035 3.2.3; RFC 6672 3.2).
+@[default_target] lean_lib DnsResponderNames
