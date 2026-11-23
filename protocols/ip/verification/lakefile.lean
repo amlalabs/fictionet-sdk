@@ -72,3 +72,5 @@ package protoIp where
 @[default_target] lean_lib Ipv6EncodeDefs
 
 @[default_target] lean_lib Ipv6EncodeWalk
+
+@[default_target] lean_lib Ipv6EncodeSend
