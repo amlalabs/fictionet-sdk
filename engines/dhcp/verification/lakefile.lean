@@ -30,3 +30,11 @@ package engineDhcp where
 @[default_target] lean_lib DhcpEngineRfc
 
 @[default_target] lean_lib DhcpEngineCheck
+
+@[default_target] lean_lib DhcpEngineServerPoolsD
+
+@[default_target] lean_lib DhcpEngineServerTableD
+
+@[default_target] lean_lib DhcpEngineServerOfferD
+
+@[default_target] lean_lib DhcpEngineServerDiscover
