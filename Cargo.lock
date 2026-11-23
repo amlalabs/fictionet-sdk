@@ -1153,7 +1153,10 @@ version = "0.1.0"
 dependencies = [
  "divan",
  "fictionet-bench-support",
+ "fictionet-codec",
  "fictionet-core",
+ "fictionet-engine-dhcp",
+ "fictionet-engine-dns",
  "fictionet-interface-datagrams",
  "fictionet-interface-datagrams-with-ports",
  "fictionet-interface-frames",
@@ -1162,7 +1165,10 @@ dependencies = [
  "fictionet-layer-link",
  "fictionet-layer-tcp",
  "fictionet-layer-udp",
+ "fictionet-proto-dhcp",
+ "fictionet-proto-dns",
  "fictionet-proto-tcp",
+ "fictionet-proto-udp",
  "smoltcp",
 ]
 

@@ -21,7 +21,10 @@ alloc = []
 async = []
 
 [dependencies]
+fictionet-codec = { path = "../codec" }
 fictionet-core = { path = "../core" }
+fictionet-engine-dhcp = { path = "../engines/dhcp" }
+fictionet-engine-dns = { path = "../engines/dns" }
 fictionet-interface-datagrams = { path = "../interfaces/datagrams" }
 fictionet-interface-frames = { path = "../interfaces/frames" }
 fictionet-interface-packets = { path = "../interfaces/packets" }
@@ -30,7 +33,10 @@ fictionet-layer-link = { path = "../layers/link" }
 fictionet-layer-tcp = { path = "../layers/tcp" }
 fictionet-layer-udp = { path = "../layers/udp" }
 fictionet-interface-datagrams-with-ports = { path = "../interfaces/datagrams-with-ports" }
+fictionet-proto-dhcp = { path = "../protocols/dhcp" }
+fictionet-proto-dns = { path = "../protocols/dns" }
 fictionet-proto-tcp = { path = "../protocols/tcp" }
+fictionet-proto-udp = { path = "../protocols/udp" }
 
 [dev-dependencies]
 divan = "0.1"
