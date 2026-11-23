@@ -64,3 +64,6 @@ package layerTcp where
 
 -- Tier-1 RFC gaps 1-6 (R1/R2, Karn RTT, TOS/TTL, upward reports/URG, host OPEN, challenge-ACK/TW reuse).
 @[default_target] lean_lib TcpLayerTier1
+
+-- Whole-layer TCP top theorems against TcpProtoSpec.HostCalls.form (MeetsRfc + PadsNothing).
+@[default_target] lean_lib TcpLayerTop
