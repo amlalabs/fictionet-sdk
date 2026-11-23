@@ -333,9 +333,9 @@ theorem paramsMust_transfer {self : IPv4 → Prop} {r r' : Message} (hs : Sim r 
     simp only [ServerSend.req] at hsr
     subst hsr
     obtain ⟨p1, p2, p3⟩ := h
-    refine ⟨fun c hc hreq hw => ?_, fun c v hc hw => p2 c v hc hw, ?_⟩
-    · simp only [ServerSend.withReq, ServerSend.req, hs.requests] at hreq
-      exact p1 c hc hreq hw
+    refine ⟨fun c hc hw hcond => ?_, fun c v hc hw => p2 c v hc hw, ?_⟩
+    · simp only [ServerSend.withReq, ServerSend.req, hs.requests] at hcond
+      exact p1 c hc hw hcond
     · intro m4 he halt1 halt2 hopts hsel hsend htimes haddr henc
       have hsend5 := sendMust_transfer_to hs.symm (withReq_req _ r') hm hsend
       simp only [ServerSend.withReq] at hsend5
@@ -566,7 +566,7 @@ theorem stepOk_transfer {self : IPv4 → Prop} {now : Nat} {iface : IPv4} {db db
 
 /-- An empty binding database: what a DHCPINFORM answer is decided against
 (§3.4: the server "MUST NOT check for an existing lease"). -/
-def emptyDb : ServerDb := ⟨fun _ => none, fun _ => False, fun _ => none⟩
+def emptyDb : ServerDb := ⟨fun _ => none, fun _ => False, fun _ => none, fun _ => none⟩
 
 open Classical in
 /-- The server's decision on the request as it reads it (`e`, the request
@@ -584,7 +584,7 @@ noncomputable def serverDecision (now : Nat) (iface : IPv4) (db : ServerDb) (e :
         x.1 = .ackInform e ∧ ServerReplyOk self cfg iface emptyDb e x then
       (some (Classical.choose h), db)
     else (none, db)
-  | .bootRequest, some .decline => (none, declined self db (cfg.key e iface) e)
+  | .bootRequest, some .decline => (none, declined self now db (cfg.key e iface) e)
   | .bootRequest, some .release => (none, released self db (cfg.key e iface) e)
   | _, _ => (none, db)
 
@@ -600,18 +600,18 @@ noncomputable def implServer (_ : Unit) (now : Nat) (iface : IPv4) (db : ServerD
 
 theorem decline_ok {self : IPv4 → Prop} {now : Nat} {iface : IPv4} (db : ServerDb) {req : Message}
     (hop : req.op = .bootRequest) (hmt : req.msgType = some .decline) :
-    ServerStepOk self cfg now iface db req none (declined self db (cfg.key req iface) req) := by
+    ServerStepOk self cfg now iface db req none (declined self now db (cfg.key req iface) req) := by
   classical
   refine ⟨?_, fun _ hx => by cases hx⟩
   unfold ServerStep; rw [hop, hmt]
   refine ⟨rfl, ?_⟩
   cases hs : req.serverId with
-  | none => unfold declined; rw [hs]; exact ⟨rfl, rfl⟩
+  | none => unfold declined; rw [hs]; exact ⟨rfl, rfl, rfl⟩
   | some sid =>
     refine ⟨fun hself => ?_, fun hn => by unfold declined; rw [hs]; simp [hn, ServerDb.sameLeases]⟩
     unfold declined; rw [hs]
     simp only [hself, ↓reduceIte]
-    refine ⟨fun _ => trivial, ?_, fun k' hk => by simp [hk]⟩
+    refine ⟨fun _ => trivial, fun _ => trivial, ?_, fun k' hk => by simp [hk]⟩
     cases hb : db.binding (cfg.key req iface) with
     | none => simp
     | some b =>
@@ -628,12 +628,12 @@ theorem release_ok {self : IPv4 → Prop} {now : Nat} {iface : IPv4} (db : Serve
   unfold ServerStep; rw [hop, hmt]
   refine ⟨rfl, ?_⟩
   cases hs : req.serverId with
-  | none => unfold released; rw [hs]; exact ⟨rfl, rfl⟩
+  | none => unfold released; rw [hs]; exact ⟨rfl, rfl, rfl⟩
   | some sid =>
     refine ⟨fun hself => ?_, fun hn => by unfold released; rw [hs]; simp [hn, ServerDb.sameLeases]⟩
     unfold released; rw [hs]
     simp only [hself, ↓reduceIte]
-    refine ⟨trivial, ?_, fun k' hk => by simp [hk]⟩
+    refine ⟨trivial, trivial, ?_, fun k' hk => by simp [hk]⟩
     cases hb : db.binding (cfg.key req iface) with
     | none => simp
     | some b =>
@@ -663,14 +663,14 @@ theorem implServer_ok : ServerImplOk self cfg implServer := by
     | bootReply =>
       rw [hop] at hope
       simp only [hope]
-      exact other_ok db (by unfold ServerStep; rw [hop]; exact ⟨rfl, rfl, rfl⟩)
+      exact other_ok db (by unfold ServerStep; rw [hop]; exact ⟨rfl, rfl, rfl, rfl⟩)
     | bootRequest =>
     rw [hop] at hope
     cases hmt : req.msgType with
     | none =>
       rw [hmt] at hmte
       simp only [hope, hmte]
-      exact other_ok db (by unfold ServerStep; rw [hop, hmt]; exact ⟨rfl, rfl, rfl⟩)
+      exact other_ok db (by unfold ServerStep; rw [hop, hmt]; exact ⟨rfl, rfl, rfl, rfl⟩)
     | some t =>
     rw [hmt] at hmte
     cases t with
@@ -692,12 +692,12 @@ theorem implServer_ok : ServerImplOk self cfg implServer := by
         have hok := replyOk_transfer (db := db) hes hreq hfr ((replyOk_inform_db hx1).1 hx2)
         refine ⟨?_, fun y hy => by cases hy; exact hok⟩
         unfold ServerStep; rw [hop, hmt]
-        refine ⟨⟨rfl, rfl⟩, Or.inr ⟨(retarget req x).2.1, ?_⟩⟩
+        refine ⟨⟨rfl, rfl, rfl⟩, Or.inr ⟨(retarget req x).2.1, ?_⟩⟩
         simp only [Option.map_some, retarget, hx1, ServerSend.withReq]
       · rename_i h
         refine ⟨?_, fun _ hx => by cases hx⟩
         unfold ServerStep; rw [hop, hmt]
-        refine ⟨⟨rfl, rfl⟩, Or.inl ⟨rfl, ?_⟩⟩
+        refine ⟨⟨rfl, rfl, rfl⟩, Or.inl ⟨rfl, ?_⟩⟩
         rintro ⟨x, hx1, hx2⟩
         apply h
         refine ⟨retarget e x, by simp only [retarget, hx1, ServerSend.withReq], ?_⟩
@@ -706,7 +706,8 @@ theorem implServer_ok : ServerImplOk self cfg implServer := by
           (replyOk_transfer hes.symm hreq hfe hx2)
     | decline =>
       simp only [hope, hmte, Option.map_none]
-      have e1 : declined self db (cfg.key e iface) e = declined self db (cfg.key req iface) req := by
+      have e1 : declined self now db (cfg.key e iface) e =
+          declined self now db (cfg.key req iface) req := by
         unfold declined; rw [hes.serverId, hes.cfgKey, hes.requestedIp]
       rw [e1]
       exact decline_ok db hop hmt
@@ -718,12 +719,12 @@ theorem implServer_ok : ServerImplOk self cfg implServer := by
       exact release_ok db hop hmt
     | offer | ack | nak =>
       simp only [hope, hmte, Option.map_none]
-      exact other_ok db (by unfold ServerStep; rw [hop, hmt]; exact ⟨rfl, rfl, rfl⟩)
+      exact other_ok db (by unfold ServerStep; rw [hop, hmt]; exact ⟨rfl, rfl, rfl, rfl⟩)
   · intro st now iface db a b _ _ heq
     unfold implServer
     dsimp only
     rw [heq]
-    refine ⟨?_, rfl, rfl⟩
+    refine ⟨?_, rfl, rfl, rfl⟩
     cases (serverDecision now iface db (cfg.effectiveRequest b)).1 with
     | none => rfl
     | some x => rfl

@@ -1205,6 +1205,216 @@ theorem schedule_retry_backoff
     have hj2000 : jitter.val ≤ 2000 := by omega
     omega
 
+/-- Exact delay computed by `Client.schedule_retry`: `min (4000 * 2^attempt) 64000 - 1000 + min x 2000`. -/
+theorem schedule_retry_exact
+    {B E : Type _} {OFFERS OUT : Usize}
+    (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
+    (corecloneCloneInst : core.clone.Clone B)
+    (EntropyInst : Entropy E)
+    (self : Client B OFFERS OUT) (entropy : E) (x : U64)
+    (hnow : self.now.val ≤ 2 ^ 62)
+    (hent : self.entropy_index.val ≤ 2 ^ 62)
+    (hdraw : EntropyInst.bounded entropy self.entropy_index 2000#u64 = ok x) :
+    ∃ self' t,
+      Client.schedule_retry coreconvertAsRefBSliceU8Inst corecloneCloneInst EntropyInst
+        self entropy = ok self' ∧
+      self'.next_at = some t ∧
+      t.val - self.now.val =
+        min (4000 * 2 ^ (if self.tries.val = 0 then 0 else self.tries.val - 1)) 64000 - 1000 +
+          min x.val 2000 := by
+  have h1 : (1#u64).val = 1 := rfl
+  have h1000 : (1000#u64).val = 1000 := rfl
+  have h2000 : (2000#u64).val = 2000 := rfl
+  have hmax : U64.max = 18446744073709551615 := U64.max_eq
+  obtain ⟨attempt, hatt_eq, hatt_val⟩ :
+      ∃ attempt : U64,
+        (if self.tries = 0#u64 then ok 0#u64 else self.tries - 1#u64) = ok attempt ∧
+        attempt.val = if self.tries.val = 0 then 0 else self.tries.val - 1 := by
+    by_cases hz : self.tries = 0#u64
+    · rw [hz]; exact ⟨0#u64, by simp, rfl⟩
+    · have hne : self.tries.val ≠ 0 := fun h => hz (UScalar.eq_of_val_eq h)
+      obtain ⟨a, ha_eq, ha_val⟩ := u64_sub_ok self.tries 1#u64 (by omega)
+      refine ⟨a, by simp [hz, ha_eq], ?_⟩
+      simp [hne, ha_val, h1]
+  obtain ⟨jitter, hj_eq, hj_val, hj_le⟩ := draw_spec EntropyInst entropy self.entropy_index 2000#u64 x hdraw
+  obtain ⟨center, hc_eq, hc_val, hc_lo, hc_hi⟩ := retry_center_spec attempt
+  obtain ⟨i1, hi1_eq, hi1_val⟩ := u64_add_ok self.now center (by omega)
+  obtain ⟨i2, hi2_eq, hi2_val⟩ := u64_sub_ok i1 1000#u64 (by omega)
+  obtain ⟨i3, hi3_eq, hi3_val⟩ := u64_add_ok i2 jitter (by omega)
+  obtain ⟨i4, hi4_eq, hi4_val⟩ := u64_add_ok self.entropy_index 1#u64 (by omega)
+  refine ⟨{ self with next_at := some i3, entropy_index := i4 }, i3, ?_, rfl, ?_⟩
+  · unfold Client.schedule_retry
+    rw [hatt_eq, bind_ok, hj_eq, bind_ok, hc_eq, bind_ok, hi1_eq, bind_ok,
+      hi2_eq, bind_ok, hi3_eq, bind_ok, hi4_eq, bind_ok]
+  · rw [← hatt_val, ← hc_val]
+    omega
+
+private theorem foldl_range_even (A c : Nat) : ∀ (m a : Nat),
+    (List.range (2 * m)).foldl (fun t w => t + (A + c * (w % 2))) a = a + 2 * m * A + c * m
+  | 0, a => by simp
+  | m + 1, a => by
+    have e : 2 * (m + 1) = 2 * m + 1 + 1 := by omega
+    rw [e, List.range_succ, List.range_succ, List.foldl_append, List.foldl_append,
+      foldl_range_even A c m a]
+    simp only [List.foldl_cons, List.foldl_nil]
+    have h1 : (2 * m) % 2 = 0 := by omega
+    have h2 : (2 * m + 1) % 2 = 1 := by omega
+    rw [h1, h2]
+    ring
+
+private theorem filter_parity_ge (A c d : Nat) (hc : c ≠ 0) : ∀ (m : Nat),
+    m ≤ ((List.range (2 * m)).filter (fun w => (A + c * (w % 2)) != d)).length
+  | 0 => Nat.zero_le _
+  | m + 1 => by
+    have ih := filter_parity_ge A c d hc m
+    have e : 2 * (m + 1) = 2 * m + 1 + 1 := by omega
+    rw [e, List.range_succ, List.range_succ, List.filter_append, List.filter_append,
+      List.length_append, List.length_append]
+    simp only [List.filter_cons, List.filter_nil]
+    have h1 : (2 * m) % 2 = 0 := by omega
+    have h2 : (2 * m + 1) % 2 = 1 := by omega
+    rw [h1, h2]
+    by_cases hA : A = d
+    · subst hA; simp [hc]; omega
+    · simp [hA]; omega
+
+private theorem target_min_eq (k : Nat) :
+    min (4000 * 2 ^ k / 1 ^ k) ((some 64000).getD (4000 * 2 ^ k / 1 ^ k)) =
+      4000 * 2 ^ (min k 4) := by
+  simp only [Nat.one_pow, Nat.div_one, Option.getD_some]
+  rcases Nat.lt_or_ge k 4 with hk | hk
+  · rw [Nat.min_eq_left (by omega : k ≤ 4)]
+    have h : 2 ^ k ≤ 2 ^ 4 := Nat.pow_le_pow_right (by decide) (by omega)
+    exact Nat.min_eq_left (by omega)
+  · rw [Nat.min_eq_right hk]
+    have h : 2 ^ 4 ≤ 2 ^ k := Nat.pow_le_pow_right (by decide) hk
+    exact Nat.min_eq_right (by omega)
+
+/-- `Client.schedule_retry` and `Client.new_transaction` (under `XidPolicy.Random`)
+jointly satisfy RFC 2131 §4.1 `Dhcp.ClientRandomMust` (`Dhcp.BackoffMust` and
+`Dhcp.XidMapMust`) when driven by a uniform 32-bit entropy source. -/
+theorem client_random_must_spec
+    {B : Type _} {OFFERS OUT : Usize}
+    (asRef : core.convert.AsRef B (Slice U8))
+    (cl : core.clone.Clone B)
+    (self : Client B OFFERS OUT)
+    (hnow : self.now.val ≤ 2 ^ 62)
+    (hent : self.entropy_index.val ≤ 2 ^ 62)
+    (hpol : self.config.transaction_identifiers = XidPolicy.Random) :
+    let ent : Entropy UInt32 :=
+      { word := fun (w : UInt32) _ => ok (⟨w.toBitVec⟩ : U32)
+        bounded := fun (w : UInt32) _ _ =>
+          ok (if w.toNat % 2 = 0 then 1000#u64 else 2000#u64) }
+    ∃ (pol : Dhcp.Backoff) (xidOf : UInt32 → UInt32),
+      (∀ k w, ∃ s' t,
+        Client.schedule_retry asRef cl ent
+          { self with tries := match min k 4 with
+              | 0 => 1#u64 | 1 => 2#u64 | 2 => 3#u64 | 3 => 4#u64 | _ => 5#u64 } w = ok s' ∧
+        s'.next_at = some t ∧
+        t.val - self.now.val = pol k w) ∧
+      (∀ w, ∃ s',
+        Client.new_transaction asRef cl ent self w = ok s' ∧
+        u32Of s'.xid = xidOf w) ∧
+      Dhcp.ClientRandomMust pol xidOf := by
+  intro ent
+  let pol : Dhcp.Backoff := fun k w => 4000 * 2 ^ (min k 4) + 1000 * (w.toNat % 2)
+  let xidOf : UInt32 → UInt32 := id
+  have htr_aux : ∀ m ≤ 4,
+      (if (match m with
+        | 0 => (1#u64 : U64) | 1 => 2#u64 | 2 => 3#u64 | 3 => 4#u64 | _ => 5#u64).val = 0 then 0
+       else (match m with
+        | 0 => (1#u64 : U64) | 1 => 2#u64 | 2 => 3#u64 | 3 => 4#u64 | _ => 5#u64).val - 1) = m := by
+    intro m hm
+    rcases m with _ | _ | _ | _ | _ | n <;> first | rfl | omega
+  have hsched : ∀ k w, ∃ s' t,
+      Client.schedule_retry asRef cl ent
+        { self with tries := match min k 4 with
+            | 0 => 1#u64 | 1 => 2#u64 | 2 => 3#u64 | 3 => 4#u64 | _ => 5#u64 } w = ok s' ∧
+      s'.next_at = some t ∧
+      t.val - self.now.val = pol k w := by
+    intro k w
+    have hdraw : ent.bounded w self.entropy_index 2000#u64 =
+        ok (if w.toNat % 2 = 0 then 1000#u64 else 2000#u64) := rfl
+    obtain ⟨s', t, hs', ht, hdiff⟩ :=
+      schedule_retry_exact asRef cl ent
+        { self with tries := match min k 4 with
+            | 0 => 1#u64 | 1 => 2#u64 | 2 => 3#u64 | 3 => 4#u64 | _ => 5#u64 }
+        w _ hnow hent hdraw
+    refine ⟨s', t, hs', ht, ?_⟩
+    rw [hdiff, htr_aux (min k 4) (Nat.min_le_right k 4)]
+    have hpow : 4000 * 2 ^ (min k 4) ≤ 64000 := by
+      have : 2 ^ (min k 4) ≤ 2 ^ 4 := Nat.pow_le_pow_right (by decide) (Nat.min_le_right k 4)
+      omega
+    rw [Nat.min_eq_left hpow]
+    have hge : 1000 ≤ 4000 * 2 ^ (min k 4) := by
+      have : 1 ≤ 2 ^ (min k 4) := Nat.one_le_pow _ _ (by decide)
+      omega
+    dsimp only [pol]
+    split
+    · rename_i hpar
+      simp only [hpar, Nat.mul_zero, Nat.add_zero]
+      have h1000 : (1000#u64).val = 1000 := rfl
+      omega
+    · rename_i hpar
+      have h1 : w.toNat % 2 = 1 := by omega
+      simp only [h1, Nat.mul_one]
+      have h2000 : (2000#u64).val = 2000 := rfl
+      omega
+  have hxid : ∀ w : UInt32, ∃ s',
+      Client.new_transaction asRef cl ent self w = ok s' ∧ u32Of s'.xid = xidOf w := by
+    intro w
+    unfold Client.new_transaction Client.transaction_sequence
+    rw [hpol]
+    simp only [bind_ok]
+    obtain ⟨i1, hi1, -⟩ := u64_add_ok self.entropy_index 1#u64 (by scalar_tac)
+    have hword : ent.word w self.entropy_index = ok (⟨w.toBitVec⟩ : U32) := rfl
+    simp only [hword, bind_ok, uncurry, hi1]
+    refine ⟨_, rfl, ?_⟩
+    apply UInt32.eq_of_toBitVec_eq
+    change BitVec.ofNat 32 w.toBitVec.toNat = w.toBitVec
+    simp
+  have hmod2 : ∀ w : Nat, (UInt32.ofNat w).toNat % 2 = w % 2 := by
+    intro w
+    change (w % 2 ^ 32) % 2 = w % 2
+    exact Nat.mod_mod_of_dvd w (by decide)
+  have hmass : ∀ k, Dhcp.backoffMass pol k = 2 ^ 32 * (4000 * 2 ^ (min k 4)) + 1000 * 2 ^ 31 := by
+    intro k
+    unfold Dhcp.backoffMass
+    have hw : ∀ w : Nat, pol k (UInt32.ofNat w) = 4000 * 2 ^ (min k 4) + 1000 * (w % 2) := by
+      intro w
+      dsimp only [pol]
+      rw [hmod2]
+    simp only [hw]
+    have e : (2 : Nat) ^ 32 = 2 * 2 ^ 31 := by norm_num
+    rw [e, foldl_range_even]
+    ring
+  refine ⟨pol, xidOf, hsched, hxid, ⟨some 64000, 4000, 2, 1, 1000, ?_⟩, fun _ _ h => h⟩
+  dsimp only
+  refine ⟨by decide, fun c hc => by cases hc; decide, Nat.one_pos, Nat.one_lt_two,
+    by decide, by decide, fun k w => ?_, fun k => ?_, fun k hk => ?_, fun k d => ?_⟩
+  · rw [target_min_eq k]
+    dsimp only [pol]
+    have hm : w.toNat % 2 ≤ 1 := by omega
+    have hge : 1000 ≤ 4000 * 2 ^ (min k 4) := by
+      have : 1 ≤ 2 ^ (min k 4) := Nat.one_le_pow _ _ (by decide)
+      omega
+    omega
+  · rw [target_min_eq k, hmass k]
+    constructor <;> omega
+  · rw [target_min_eq k, target_min_eq (k + 1)] at hk
+    rw [hmass k, hmass (k + 1)]
+    omega
+  · have hw : ∀ w : Nat, pol k (UInt32.ofNat w) = 4000 * 2 ^ (min k 4) + 1000 * (w % 2) := by
+      intro w
+      dsimp only [pol]
+      rw [hmod2]
+    simp only [hw]
+    have e : (2 : Nat) ^ 32 = 2 * 2 ^ 31 := by norm_num
+    rw [e]
+    have h := filter_parity_ge (4000 * 2 ^ (min k 4)) 1000 d (by decide) (2 ^ 31)
+    have hle : (2 : Nat) ^ 30 ≤ 2 ^ 31 := by norm_num
+    omega
+
 /-! ## Renewal / rebinding wait (`Client.schedule_renewal`) -/
 
 /-- `Client.schedule_renewal` with `target = none` clears `next_at`. -/
