@@ -3,9 +3,10 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Pulled
 public import FictionetInterfaceStreams.Groups.Notice
+public import FictionetInterfaceStreams.Groups.tcp_TcpError
+public import FictionetInterfaceStreams.Groups.tcp_TcpReport
+public import FictionetLayerTcp.Groups.conn_Report
 public import FictionetLayerTcp.Groups.conn_Conn_refresh_has_report
-public import FictionetLayerTcp.Groups.Name
-public import FictionetLayerTcp.Groups.user_CallError
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
 @[expose] public section
@@ -25,6 +26,22 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
+/-- [fictionet_layer_tcp::tcp_report_of]:
+    Source: 'layers/tcp/src/lib.rs' -/
+def tcp_report_of
+  (r : conn.Report) : Result fictionet_interface_streams.tcp.TcpReport := do
+  match r with
+  | conn.Report.ClosedNormally =>
+    ok fictionet_interface_streams.tcp.TcpReport.ClosedNormally
+  | conn.Report.Aborted => ok fictionet_interface_streams.tcp.TcpReport.Aborted
+  | conn.Report.Closing => ok fictionet_interface_streams.tcp.TcpReport.Closing
+  | conn.Report.Icmp ipv6 kind code =>
+    ok (fictionet_interface_streams.tcp.TcpReport.Icmp ipv6 kind code)
+  | conn.Report.ExcessiveRetransmission =>
+    ok fictionet_interface_streams.tcp.TcpReport.ExcessiveRetransmission
+  | conn.Report.Urgent remaining =>
+    ok (fictionet_interface_streams.tcp.TcpReport.Urgent remaining)
+
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::pull_report]: loop 0:
     Source: 'layers/tcp/src/lib.rs'
     Visibility: public -/
@@ -35,7 +52,8 @@ def Tcp.pull_report_loop
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (t : Clause0_Rows)
   (b : Bool) (count : Std.Usize) («at» : Std.Usize) :
   Result ((fictionet_core.layer.Pulled (fictionet_interface_streams.Notice
-    RowReport user.CallError)) × Clause0_Rows × Bool)
+    fictionet_interface_streams.tcp.TcpRowReport
+    fictionet_interface_streams.tcp.TcpError)) × Clause0_Rows × Bool)
   := do
   if «at» < count
   then
@@ -62,12 +80,13 @@ def Tcp.pull_report_loop
           let t1 := row_mut_back (some c)
           Tcp.pull_report_loop memoryMemoryInst t1 b count at1
         | some report =>
+          let tr ← tcp_report_of report
           let t1 := row_mut_back (some c)
           ok (fictionet_core.layer.Pulled.Up
             (fictionet_interface_streams.Notice.Report
             {
               «name» := { row := «at», generation := row.generation },
-              report
+              report := tr
             }), t1, b)
       else
         let at1 ← «at» + 1#usize
@@ -85,8 +104,9 @@ def Tcp.pull_report
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) :
   Result ((fictionet_core.layer.Pulled (fictionet_interface_streams.Notice
-    RowReport user.CallError)) × (Tcp M Clause0_Buffer Clause0_Runs
-    Clause0_Rows Clause0_Owed))
+    fictionet_interface_streams.tcp.TcpRowReport
+    fictionet_interface_streams.tcp.TcpError)) × (Tcp M Clause0_Buffer
+    Clause0_Runs Clause0_Rows Clause0_Owed))
   := do
   let count ←
     memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count self.rows

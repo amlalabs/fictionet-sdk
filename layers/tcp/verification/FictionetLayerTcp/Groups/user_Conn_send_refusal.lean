@@ -11,9 +11,9 @@ public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_Conn_refresh_cold_mask
 public import FictionetLayerTcp.Groups.ring_Ring_room
 public import FictionetLayerTcp.Groups.ring_wrap
-public import FictionetLayerTcp.Groups.user_CallError
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
+public import FictionetLayerTcp.Groups.user_CallError
 public import FictionetLayerTcp.Groups.tcp_error_of
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

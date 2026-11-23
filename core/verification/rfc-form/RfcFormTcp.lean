@@ -89,6 +89,10 @@ inductive ToUser where
   | data (d : Bytes)
   /-- A call answered with an error and not serviced (RFC 9293 §3.10). -/
   | refused (e : CallError)
+  /-- An accepted SEND, CLOSE, ABORT, or per-connection setting call. -/
+  | taken
+  /-- An accepted STATUS call (RFC 9293 §3.10.6). -/
+  | status
 
 /-- What TCP gives IP. -/
 inductive ToIp where
@@ -125,6 +129,9 @@ inductive UserAsk where
   | setReports (on : Bool)
   | setDiffserv (value : Nat)
   | setTtl (value : Nat)
+  /-- Implementation-local tuning setting (e.g. R1, Timestamps/ECN offer,
+  delayed-ACK interval, congestion algorithm, challenge-ACK limit). -/
+  | setLocal
 deriving DecidableEq, Repr
 
 /-- The request half of a `UserCall`: erases the returned octets of `receive`. -/
@@ -155,6 +162,10 @@ def Ev.above : Ev Message → List UserAsk
 def Ev.up : Ev Message → List ToUser
   | .entry (.report _ r) => [.report r]
   | .entry (.user _ (.receive d)) => [.data d]
+  | .entry (.user _ (.openActive ..)) => []
+  | .entry (.user _ (.openPassive ..)) => []
+  | .entry (.user _ .status) => [.status]
+  | .entry (.user _ _) => [.taken]
   | .entry (.refused _ _ e) => [.refused e]
   | _ => []
 
@@ -531,5 +542,23 @@ list (fixing the `0 = 1` mismatch with `MeetsRfc.call`). -/
 theorem witness_receive_above_neg :
     Ev.above (Message := Unit) (.entry (.user 10 (.receive [72, 105]))) ≠ [] := by
   decide
+
+/-- Positive witness: accepted `SEND`, `CLOSE`, `ABORT`, and `STATUS` emit
+length-1 answers on `Ev.up` (matching `MeetsRfc.call`'s `[.up (.answer x)]`),
+while `openActive`/`openPassive` keep `Ev.up = []` because `HostForm.Tagged.up`
+emits `[.named nm]`. -/
+theorem witness_call_up_len_pos :
+    Ev.up (Message := Unit) (.entry (.user 10 (.send [1, 2] false false))) = [.taken] ∧
+    Ev.up (Message := Unit) (.entry (.user 10 .close)) = [.taken] ∧
+    Ev.up (Message := Unit) (.entry (.user 10 .abort)) = [.taken] ∧
+    Ev.up (Message := Unit) (.entry (.user 10 .status)) = [.status] ∧
+    Ev.up (Message := Unit) (.entry (.user 10 (.openActive none false none))) = [] :=
+  ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+/-- Negative witness: an accepted `SEND` never projects to an empty `Ev.up`. -/
+theorem witness_send_up_neg :
+    Ev.up (Message := Unit) (.entry (.user 10 (.send [1, 2] false false))) ≠ [] := by
+  intro h
+  cases h
 
 end TcpProtoSpec
