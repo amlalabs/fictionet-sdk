@@ -322,4 +322,647 @@ theorem question_fits_empty_rfc {B : Type} {R S A : Std.Usize}
     | nil => simp [hqq] at hq1
     | cons _ _ => rw [hqq] at hp; exact hp
 
+private def u8ToByte (b : Std.U8) : UInt8 := UInt8.ofBitVec b.bv
+
+private theorem u8ToByte_toNat (b : Std.U8) : (u8ToByte b).toNat = b.val := rfl
+
+private theorem u8_add_ok (a b : Std.U8) (h : a.val + b.val ≤ 255) :
+    ∃ z : Std.U8, a + b = ok z ∧ z.val = a.val + b.val := by
+  obtain ⟨z, hz, hzv⟩ := ok_of_spec (UScalar.add_spec (x := a) (y := b) (by scalar_tac))
+  exact ⟨z, hz, by simpa using hzv⟩
+
+private theorem usize_sub_ok (a b : Std.Usize) (h : b.val ≤ a.val) :
+    ∃ z : Std.Usize, a - b = ok z ∧ z.val = a.val - b.val := by
+  obtain ⟨z, hz, hzv⟩ := ok_of_spec (UScalar.sub_spec (x := a) (y := b) (by scalar_tac))
+  exact ⟨z, hz, by simpa using hzv.1⟩
+
+private theorem fold_case_eq (b : Std.U8) :
+    ∃ r, fictionet_proto_domain_names.fold_case b = ok r ∧
+      u8ToByte r = Dns.foldCase (u8ToByte b) := by
+  unfold fictionet_proto_domain_names.fold_case
+  by_cases h1 : 65#u8 <= b
+  · by_cases h2 : b <= 90#u8
+    · have hge : 65 ≤ b.val := by scalar_tac
+      have hle : b.val ≤ 90 := by scalar_tac
+      have hnot1 : ¬ (b.val < 65) := by omega
+      have hnot2 : ¬ (90 < b.val) := by omega
+      obtain ⟨z, hz, hzv⟩ := u8_add_ok b 32#u8 (by simp; omega)
+      refine ⟨z, by simp [h1, h2, hnot1, hnot2, hz], ?_⟩
+      unfold Dns.foldCase
+      have hcond : 65 ≤ (u8ToByte b).toNat ∧ (u8ToByte b).toNat ≤ 90 := ⟨hge, hle⟩
+      simp only [hcond, and_self, ↓reduceIte]
+      apply UInt8.eq_of_toBitVec_eq
+      apply BitVec.eq_of_toNat_eq
+      change z.val = (b.val + 32) % 256
+      simp at hzv
+      omega
+    · have hgt : 90 < b.val := by scalar_tac
+      refine ⟨b, by simp [h1, h2, show ¬ (b.val < 65) by scalar_tac, hgt], ?_⟩
+      unfold Dns.foldCase
+      have hnot : ¬ (65 ≤ (u8ToByte b).toNat ∧ (u8ToByte b).toNat ≤ 90) := by
+        intro ⟨_, hle⟩; rw [u8ToByte_toNat] at hle; omega
+      simp [hnot]
+  · have hlt : b.val < 65 := by scalar_tac
+    refine ⟨b, by simp [h1, hlt], ?_⟩
+    unfold Dns.foldCase
+    have hnot : ¬ (65 ≤ (u8ToByte b).toNat ∧ (u8ToByte b).toNat ≤ 90) := by
+      intro ⟨hge, _⟩; rw [u8ToByte_toNat] at hge; omega
+    simp [hnot]
+
+private theorem message_be16_eq (bytes : Slice Std.U8) (at_ : Std.Usize)
+    (hfit : at_.val + 1 < bytes.length) :
+    ∃ v, message.be16 bytes at_ = ok v ∧
+      v.val = Dns.be16 (bytes.val.map u8ToByte) at_.val := by
+  have h0lt : at_.val < bytes.val.length := by change at_.val < bytes.length; omega
+  have h1lt : at_.val + 1 < bytes.val.length := by change at_.val + 1 < bytes.length; omega
+  obtain ⟨at1, hat1, hat1v⟩ := usize_add_ok at_ 1#usize (by scalar_tac)
+  have hat1_eq : at1.val = at_.val + 1 := by simpa using hat1v
+  have hoct0 : message.octet bytes at_ = ok (bytes.val[at_.val]'h0lt) := by
+    unfold message.octet
+    have hlt : at_ < Slice.len bytes := by scalar_tac
+    simp [hlt, Slice.index_usize, List.getElem?_eq_getElem (by simpa using h0lt)]
+  have hoct1 : message.octet bytes at1 = ok (bytes.val[at_.val + 1]'h1lt) := by
+    unfold message.octet
+    have hlt : at1 < Slice.len bytes := by scalar_tac
+    simp [hlt, Slice.index_usize, hat1_eq, List.getElem?_eq_getElem (by simpa using h1lt)]
+  have hbe_val : Dns.be16 (bytes.val.map u8ToByte) at_.val =
+      (bytes.val[at_.val]'h0lt).val * 256 + (bytes.val[at_.val + 1]'h1lt).val := by
+    have hslice : Dns.slice (bytes.val.map u8ToByte) at_.val 2 =
+        [u8ToByte (bytes.val[at_.val]'h0lt), u8ToByte (bytes.val[at_.val + 1]'h1lt)] := by
+      simp [Dns.slice]
+      have hdrop : (bytes.val.drop at_.val).take 2 =
+          [bytes.val[at_.val]'h0lt, bytes.val[at_.val + 1]'h1lt] := by
+        rw [List.drop_eq_getElem_cons h0lt, List.take_succ_cons,
+          List.drop_eq_getElem_cons h1lt, List.take_succ_cons, List.take_zero]
+      rw [← List.map_drop, ← List.map_take, hdrop]; rfl
+    rw [Dns.be16, hslice, Dns.beNat]
+    simp [List.foldl, u8ToByte_toNat]
+  unfold message.be16
+  obtain ⟨hi, hshl, hhiv0, -⟩ := ok_of_spec (UScalar.ShiftLeft_IScalar_spec
+    (x := UScalar.cast .U16 (bytes.val[at_.val]'h0lt)) (y := 8#i32) (size := UScalar.size .U16)
+    (by decide) (by decide) rfl)
+  have hb0 : (bytes.val[at_.val]'h0lt).val < 256 := by scalar_tac
+  have hb1 : (bytes.val[at_.val + 1]'h1lt).val < 256 := by scalar_tac
+  have hcast0 : (UScalar.cast .U16 (bytes.val[at_.val]'h0lt)).val = (bytes.val[at_.val]'h0lt).val := by scalar_tac
+  have hcast1 : (UScalar.cast .U16 (bytes.val[at_.val + 1]'h1lt)).val = (bytes.val[at_.val + 1]'h1lt).val := by scalar_tac
+  have hhiv : hi.val = (bytes.val[at_.val]'h0lt).val * 256 := by
+    rw [hcast0, Nat.shiftLeft_eq] at hhiv0
+    have hsize : UScalar.size .U16 = 65536 := by rw [UScalar.size_def]; decide
+    rw [hsize, show (8#i32).toNat = 8 by decide] at hhiv0
+    rw [hhiv0, show (2 : Nat) ^ 8 = 256 from rfl]
+    exact Nat.mod_eq_of_lt (by omega)
+  refine ⟨hi ||| UScalar.cast .U16 (bytes.val[at_.val + 1]'h1lt),
+    by simp [hoct0, lift, bind_ok, hat1, hoct1, hshl], ?_⟩
+  rw [hbe_val, UScalar.val_or, hhiv, hcast1]
+  have hshift : (bytes.val[at_.val]'h0lt).val * 256 = (bytes.val[at_.val]'h0lt).val <<< 8 := by
+    rw [Nat.shiftLeft_eq]
+  rw [hshift, ← Nat.shiftLeft_add_eq_or_of_lt hb1, Nat.shiftLeft_eq]
+
+private theorem label_is_loop_spec (here : Std.Usize) (a : Array Std.U8 255#usize)
+    (mine : Std.Usize) (bytes : Slice Std.U8) (tag : Std.U8)
+    (hHere : here.val + tag.val < bytes.length)
+    (hMine : mine.val + tag.val < 255) :
+    ∀ (rem : Nat) (k : Std.Usize), k.val + rem = tag.val + 1 →
+      ∃ b, message.Message.label_is_loop here a mine bytes tag k = ok b ∧
+        (b = true ↔ ∀ j, k.val ≤ j → ∀ (hj2 : j ≤ tag.val),
+          Dns.foldCase (u8ToByte (bytes.val[here.val + j]'(by change here.val + j < bytes.length; omega))) =
+          Dns.foldCase (u8ToByte (a.val[mine.val + j]'(by rw [a.property]; change mine.val + j < 255; omega)))) := by
+  intro rem
+  induction rem with
+  | zero =>
+    intro k hk
+    have hgt : ¬ (k <= UScalar.cast .Usize tag) := by scalar_tac
+    refine ⟨true, by unfold message.Message.label_is_loop; simp only [lift, bind_ok, hgt, ↓reduceIte], ?_⟩
+    exact ⟨fun _ _ hj1 hj2 => by omega, fun _ => rfl⟩
+  | succ rem ih =>
+    intro k hk
+    have hle : k <= UScalar.cast .Usize tag := by scalar_tac
+    obtain ⟨i1, hi1, hi1v⟩ := usize_add_ok here k (by scalar_tac)
+    have hi1_lt : i1.val < bytes.val.length := by change i1.val < bytes.length; omega
+    have hoct : message.octet bytes i1 = ok (bytes.val[here.val + k.val]'(by change here.val + k.val < bytes.length; omega)) := by
+      unfold message.octet
+      have hlt : i1 < Slice.len bytes := by scalar_tac
+      simp [hlt, Slice.index_usize, hi1v, List.getElem?_eq_getElem (by change here.val + k.val < bytes.val.length; omega)]
+    obtain ⟨th, hth, hth_eq⟩ := fold_case_eq (bytes.val[here.val + k.val]'(by change here.val + k.val < bytes.length; omega))
+    obtain ⟨i3, hi3, hi3v⟩ := usize_add_ok mine k (by scalar_tac)
+    have hi3_lt : i3 < 255#usize := by scalar_tac
+    have hidx_lt : mine.val + k.val < a.val.length := by rw [a.property]; change mine.val + k.val < 255; omega
+    have hidx : Array.index_usize a i3 = ok (a.val[mine.val + k.val]'hidx_lt) := by
+      simp [Array.index_usize, Slice.index_usize, hi3v, List.getElem?_eq_getElem hidx_lt]
+    obtain ⟨ou, hou, hou_eq⟩ := fold_case_eq (a.val[mine.val + k.val]'hidx_lt)
+    by_cases hne : th = ou
+    · obtain ⟨k1, hk1, hk1v⟩ := usize_add_ok k 1#usize (by scalar_tac)
+      obtain ⟨b, hb, hbiff⟩ := ih k1 (by simp at hk1v; omega)
+      refine ⟨b, ?_, ?_⟩
+      · unfold message.Message.label_is_loop
+        simp only [lift, bind_ok, hle, ↓reduceIte, hi1, hoct, hth, hi3, hi3_lt, hidx, hou, hne,
+          bne_self_eq_false, Bool.false_eq_true, hk1, hb]
+      · rw [hbiff]
+        constructor
+        · intro hall j hj1 hj2
+          by_cases hjk : j = k.val
+          · subst hjk
+            rw [← hth_eq, ← hou_eq, hne]
+          · exact hall j (by simp at hk1v; omega) hj2
+        · intro hall j hj1 hj2
+          exact hall j (by simp at hk1v; omega) hj2
+    · have hbne : (th != ou) = true := by simp [bne, hne]
+      refine ⟨false, ?_, ?_⟩
+      · unfold message.Message.label_is_loop
+        simp only [lift, bind_ok, hle, ↓reduceIte, hi1, hoct, hth, hi3, hi3_lt, hidx, hou, hbne]
+      · constructor
+        · intro hf; cases hf
+        · intro hall
+          have hkj := hall k.val (le_refl _) (by omega)
+          rw [← hth_eq, ← hou_eq] at hkj
+          have hval : th.val = ou.val := by
+            have := congrArg UInt8.toNat hkj
+            simpa [u8ToByte_toNat] using this
+          exact False.elim (hne (UScalar.eq_of_val_eq hval))
+
+private theorem name_flat_cons (l : Dns.Label) (ls : Dns.Name) :
+    Dns.Name.flat (l :: ls) = l.length.toUInt8 :: (l ++ Dns.Name.flat ls) := by
+  simp [Dns.Name.flat]
+
+private theorem name_is_loop_spec {B : Type} {R : Std.Usize}
+    (octInst : message.Octets B) (msg : message.Message B R)
+    (bytes : Slice Std.U8) (nm : names.Name)
+    (hoct : octInst.octets msg.octets = ok bytes)
+    (hNmLen : nm.len.val ≤ 255) :
+    ∀ (rName qName : Dns.Name) (here mine fuel : Std.Usize),
+      (∀ l ∈ rName, Dns.Label.Valid l) →
+      (∀ l ∈ qName, Dns.Label.Valid l) →
+      ((bytes.val.drop here.val).take (Dns.Name.flat rName).length).map u8ToByte = Dns.Name.flat rName →
+      here.val + (Dns.Name.flat rName).length ≤ bytes.length →
+      ((nm.wire.val.take nm.len.val).drop mine.val).map u8ToByte = Dns.Name.flat qName →
+      rName.length + 1 ≤ fuel.val →
+      ∃ b, message.Message.name_is_loop octInst msg.octets msg.question_at msg.question_end
+        msg.records msg.answers msg.authorities msg.additionals nm bytes here mine fuel = ok b ∧
+        (b = true ↔ Dns.Name.canon rName = Dns.Name.canon qName) := by
+  intro rName
+  induction rName with
+  | nil =>
+    intro qName here mine fuel _ hVQ hBR hFit hWQ hFuel
+    have hflat0 : Dns.Name.flat [] = [0] := rfl
+    rw [hflat0] at hBR hFit
+    have hfuelPos : fuel > 0#usize := by scalar_tac
+    obtain ⟨fuel1, hfuel1, -⟩ := usize_sub_ok fuel 1#usize (by scalar_tac)
+    have hHereLt : here.val < bytes.val.length := by change here.val < bytes.length; simp at hFit; omega
+    have hoctH : message.octet bytes here = ok (bytes.val[here.val]'hHereLt) := by
+      unfold message.octet
+      have hlt : here < Slice.len bytes := by scalar_tac
+      simp [hlt, Slice.index_usize, List.getElem?_eq_getElem (by simpa using hHereLt)]
+    have hTag0 : bytes.val[here.val]'hHereLt = 0#u8 := by
+      simp only [List.length_singleton] at hBR
+      have h1 : ((bytes.val.drop here.val).take 1).map u8ToByte = [u8ToByte (bytes.val[here.val]'hHereLt)] := by
+        rw [List.drop_eq_getElem_cons hHereLt, List.take_succ_cons, List.take_zero]; rfl
+      rw [h1] at hBR
+      have h0 : u8ToByte (bytes.val[here.val]'hHereLt) = 0 := List.head_eq_of_cons_eq hBR
+      exact UScalar.eq_of_val_eq (by simpa [u8ToByte_toNat] using congrArg UInt8.toNat h0)
+    have hMineLt : mine.val < nm.len.val := by
+      have hlen_eq := congrArg List.length hWQ
+      simp [List.length_map, List.length_drop, List.length_take, nm.wire.property] at hlen_eq
+      have hpos : 0 < (Dns.Name.flat qName).length := by
+        cases qName <;> simp [Dns.Name.flat]
+      omega
+    have hMineGe : ¬ (mine >= UScalar.cast .Usize nm.len) := by scalar_tac
+    have hMine255 : mine.val < 255 := by omega
+    have hMineWireLt : mine.val < nm.wire.val.length := by rw [nm.wire.property]; exact hMine255
+    have hIdxM : Array.index_usize nm.wire mine = ok (nm.wire.val[mine.val]'hMineWireLt) := by
+      simp [Array.index_usize, Slice.index_usize, List.getElem?_eq_getElem hMineWireLt]
+    have hHeadQ : ((nm.wire.val.take nm.len.val).drop mine.val).head? =
+        some (nm.wire.val[mine.val]'hMineWireLt) := by
+      have hlt : mine.val < (nm.wire.val.take nm.len.val).length := by
+        simp [List.length_take, nm.wire.property]; omega
+      rw [List.drop_eq_getElem_cons hlt, List.head?_cons, List.getElem_take]
+    cases qName with
+    | nil =>
+      have hWire0 : nm.wire.val[mine.val]'hMineWireLt = 0#u8 := by
+        have hhd := congrArg List.head? hWQ
+        rw [List.head?_map, hHeadQ] at hhd
+        simp [Dns.Name.flat] at hhd
+        exact UScalar.eq_of_val_eq (by simpa [u8ToByte_toNat] using congrArg UInt8.toNat hhd)
+      have hloop : message.Message.label_is_loop here nm.wire mine bytes 0#u8 1#usize = ok true := by
+        unfold message.Message.label_is_loop
+        simp only [lift, bind_ok, show ¬ (1#usize <= UScalar.cast .Usize 0#u8) by scalar_tac, ↓reduceIte]
+      have hlbl : message.Message.label_is octInst msg here nm mine = ok true := by
+        unfold message.Message.label_is
+        simp only [hoct, lift, bind_ok, hMineGe, ↓reduceIte, hoctH, hTag0, hIdxM, hWire0,
+          bne_self_eq_false, Bool.false_eq_true, hloop]
+      refine ⟨true, ?_, ?_⟩
+      · unfold message.Message.name_is_loop
+        simp only [hfuelPos, ↓reduceIte, hfuel1, bind_ok, hoctH, hTag0,
+          show ¬ (0#u8 >= 192#u8) by decide, hlbl]
+      · simp [Dns.Name.canon]
+    | cons l ls =>
+      have hlV := hVQ l (List.mem_cons_self ..)
+      have hWireNe : nm.wire.val[mine.val]'hMineWireLt ≠ 0#u8 := by
+        have hhd := congrArg List.head? hWQ
+        rw [List.head?_map, hHeadQ, name_flat_cons] at hhd
+        simp at hhd
+        intro heq
+        have h0 := congrArg UInt8.toNat hhd
+        rw [heq] at h0
+        have hlt256 : l.length < 256 := by have := hlV.2; omega
+        have hmod : l.length.toUInt8.toNat = l.length := by
+          simp [Nat.toUInt8, UInt8.toNat_ofNat, Nat.mod_eq_of_lt hlt256]
+        rw [hmod] at h0
+        have : (u8ToByte 0#u8).toNat = 0 := rfl
+        have := hlV.1; omega
+      have hbne : ((nm.wire.val[mine.val]'hMineWireLt) != 0#u8) = true := by simp [bne, hWireNe]
+      have hlbl : message.Message.label_is octInst msg here nm mine = ok false := by
+        unfold message.Message.label_is
+        simp only [hoct, lift, bind_ok, hMineGe, ↓reduceIte, hoctH, hTag0, hIdxM, hbne]
+      refine ⟨false, ?_, ?_⟩
+      · unfold message.Message.name_is_loop
+        simp only [hfuelPos, ↓reduceIte, hfuel1, bind_ok, hoctH, hTag0,
+          show ¬ (0#u8 >= 192#u8) by decide, hlbl, Bool.false_eq_true]
+      · simp [Dns.Name.canon]
+  | cons l1 ls1 ih =>
+    intro qName here mine fuel hVR hVQ hBR hFit hWQ hFuel
+    have hl1V := hVR l1 (List.mem_cons_self ..)
+    have hlt1 : l1.length < 256 := by have := hl1V.2; omega
+    have hmod1 : l1.length.toUInt8.toNat = l1.length := by
+      simp [Nat.toUInt8, UInt8.toNat_ofNat, Nat.mod_eq_of_lt hlt1]
+    have hfuelPos : fuel > 0#usize := by scalar_tac
+    obtain ⟨fuel1, hfuel1, hfuel1v⟩ := usize_sub_ok fuel 1#usize (by scalar_tac)
+    have hLenFlat1 : (Dns.Name.flat (l1 :: ls1)).length = 1 + l1.length + (Dns.Name.flat ls1).length := by
+      rw [name_flat_cons]; simp; omega
+    have hHereLt : here.val < bytes.val.length := by
+      change here.val < bytes.length; omega
+    have hoctH : message.octet bytes here = ok (bytes.val[here.val]'hHereLt) := by
+      unfold message.octet
+      have hlt : here < Slice.len bytes := by scalar_tac
+      simp [hlt, Slice.index_usize, List.getElem?_eq_getElem (by simpa using hHereLt)]
+    set tag := bytes.val[here.val]'hHereLt
+    have hTagVal : tag.val = l1.length := by
+      have hhd := congrArg List.head? hBR
+      have hTakePos : 0 < (Dns.Name.flat (l1 :: ls1)).length := by omega
+      have hDropHead : ((bytes.val.drop here.val).take (Dns.Name.flat (l1 :: ls1)).length).head? = some tag := by
+        cases hlen : (Dns.Name.flat (l1 :: ls1)).length with
+        | zero => omega
+        | succ m =>
+          rw [List.drop_eq_getElem_cons hHereLt, List.take_succ_cons, List.head?_cons]
+      rw [List.head?_map, hDropHead, name_flat_cons] at hhd
+      simp at hhd
+      have := congrArg UInt8.toNat hhd
+      rwa [u8ToByte_toNat, hmod1] at this
+    have hNotPtr : ¬ (tag >= 192#u8) := by have := hl1V.2; scalar_tac
+    have hNotZero : tag ≠ 0#u8 := by
+      intro h; have : tag.val = 0 := by rw [h]; rfl
+      have := hl1V.1; omega
+    have hMineLt : mine.val < nm.len.val := by
+      have hlen_eq := congrArg List.length hWQ
+      simp [List.length_map, List.length_drop, List.length_take, nm.wire.property] at hlen_eq
+      have hpos : 0 < (Dns.Name.flat qName).length := by
+        cases qName <;> simp [Dns.Name.flat]
+      omega
+    have hMineGe : ¬ (mine >= UScalar.cast .Usize nm.len) := by scalar_tac
+    have hMine255 : mine.val < 255 := by omega
+    have hMineWireLt : mine.val < nm.wire.val.length := by rw [nm.wire.property]; exact hMine255
+    have hIdxM : Array.index_usize nm.wire mine = ok (nm.wire.val[mine.val]'hMineWireLt) := by
+      simp [Array.index_usize, Slice.index_usize, List.getElem?_eq_getElem hMineWireLt]
+    have hHeadQ : ((nm.wire.val.take nm.len.val).drop mine.val).head? =
+        some (nm.wire.val[mine.val]'hMineWireLt) := by
+      have hlt : mine.val < (nm.wire.val.take nm.len.val).length := by
+        simp [List.length_take, nm.wire.property]; omega
+      rw [List.drop_eq_getElem_cons hlt, List.head?_cons, List.getElem_take]
+    cases qName with
+    | nil =>
+      have hWire0 : nm.wire.val[mine.val]'hMineWireLt = 0#u8 := by
+        have hhd := congrArg List.head? hWQ
+        rw [List.head?_map, hHeadQ] at hhd
+        simp [Dns.Name.flat] at hhd
+        exact UScalar.eq_of_val_eq (by simpa [u8ToByte_toNat] using congrArg UInt8.toNat hhd)
+      have hNeTag : nm.wire.val[mine.val]'hMineWireLt ≠ tag := by
+        rw [hWire0]; exact hNotZero.symm
+      have hbne : ((nm.wire.val[mine.val]'hMineWireLt) != tag) = true := by simp [bne, hNeTag]
+      have hlbl : message.Message.label_is octInst msg here nm mine = ok false := by
+        unfold message.Message.label_is
+        simp only [hoct, lift, bind_ok, hMineGe, ↓reduceIte, hoctH, hIdxM, hbne]
+      refine ⟨false, ?_, ?_⟩
+      · unfold message.Message.name_is_loop
+        simp only [hfuelPos, ↓reduceIte, hfuel1, bind_ok, hoctH, hNotPtr, hlbl, Bool.false_eq_true]
+      · simp [Dns.Name.canon]
+    | cons l2 ls2 =>
+      have hl2V := hVQ l2 (List.mem_cons_self ..)
+      have hlt2 : l2.length < 256 := by have := hl2V.2; omega
+      have hmod2 : l2.length.toUInt8.toNat = l2.length := by
+        simp [Nat.toUInt8, UInt8.toNat_ofNat, Nat.mod_eq_of_lt hlt2]
+      have hWireVal : (nm.wire.val[mine.val]'hMineWireLt).val = l2.length := by
+        have hhd := congrArg List.head? hWQ
+        rw [List.head?_map, hHeadQ, name_flat_cons] at hhd
+        simp at hhd
+        have := congrArg UInt8.toNat hhd
+        rwa [u8ToByte_toNat, hmod2] at this
+      by_cases hLenEq : l1.length = l2.length
+      · have hWireEq : nm.wire.val[mine.val]'hMineWireLt = tag :=
+          UScalar.eq_of_val_eq (by omega)
+        have hLenFlat2 : (Dns.Name.flat (l2 :: ls2)).length = 1 + l2.length + (Dns.Name.flat ls2).length := by
+          rw [name_flat_cons]; simp; omega
+        have hMineFit : mine.val + tag.val < 255 := by
+          have hlen_eq := congrArg List.length hWQ
+          simp [List.length_map, List.length_drop, List.length_take, nm.wire.property] at hlen_eq
+          have hpos2 : 0 < (Dns.Name.flat ls2).length := by cases ls2 <;> simp [Dns.Name.flat]
+          omega
+        have hHereFit : here.val + tag.val < bytes.length := by
+          have hpos1 : 0 < (Dns.Name.flat ls1).length := by cases ls1 <;> simp [Dns.Name.flat]
+          omega
+        obtain ⟨bl, hbl, hbl_iff⟩ := label_is_loop_spec here nm.wire mine bytes tag
+          hHereFit hMineFit tag.val 1#usize (by simp; omega)
+        have hlbl : message.Message.label_is octInst msg here nm mine = ok bl := by
+          unfold message.Message.label_is
+          simp only [hoct, lift, bind_ok, hMineGe, ↓reduceIte, hoctH, hIdxM, hWireEq,
+            bne_self_eq_false, Bool.false_eq_true, hbl]
+        have hBytesElem : ∀ j (hj : j < l1.length),
+            u8ToByte (bytes.val[here.val + 1 + j]'(by change here.val + 1 + j < bytes.length; omega)) = l1[j]'hj := by
+          intro j hj
+          have hget := congrArg (fun xs => xs[1 + j]?) hBR
+          have hj_flat : 1 + j < (Dns.Name.flat (l1 :: ls1)).length := by omega
+          have hblen : bytes.val.length = bytes.length := rfl
+          have h_lhs : (((bytes.val.drop here.val).take (Dns.Name.flat (l1 :: ls1)).length).map u8ToByte)[1 + j]? =
+              some (u8ToByte (bytes.val[here.val + 1 + j]'(by omega))) := by
+            rw [List.getElem?_map, List.getElem?_take_of_lt hj_flat, List.getElem?_drop,
+              show here.val + (1 + j) = here.val + 1 + j by omega,
+              List.getElem?_eq_getElem (by omega)]
+            rfl
+          have h_rhs : (Dns.Name.flat (l1 :: ls1))[1 + j]? = some (l1[j]'hj) := by
+            rw [name_flat_cons, show 1 + j = j + 1 by omega, List.getElem?_cons_succ,
+              List.getElem?_append_left hj, List.getElem?_eq_getElem hj]
+          rw [h_lhs, h_rhs] at hget
+          exact Option.some.inj hget
+        have hWireElem : ∀ j (hj : j < l2.length),
+            u8ToByte (nm.wire.val[mine.val + 1 + j]'(by rw [nm.wire.property]; change mine.val + 1 + j < 255; omega)) = l2[j]'hj := by
+          intro j hj
+          have hget := congrArg (fun xs => xs[1 + j]?) hWQ
+          have hlen_eq := congrArg List.length hWQ
+          simp [List.length_map, List.length_drop, List.length_take, nm.wire.property] at hlen_eq
+          have hlt_nm : mine.val + 1 + j < nm.len.val := by omega
+          have hlt_w : mine.val + 1 + j < nm.wire.val.length := by rw [nm.wire.property]; change mine.val + 1 + j < 255; omega
+          have h_lhs : (((nm.wire.val.take nm.len.val).drop mine.val).map u8ToByte)[1 + j]? =
+              some (u8ToByte (nm.wire.val[mine.val + 1 + j]'hlt_w)) := by
+            rw [List.getElem?_map, List.getElem?_drop,
+              show mine.val + (1 + j) = mine.val + 1 + j by omega,
+              List.getElem?_take_of_lt hlt_nm, List.getElem?_eq_getElem hlt_w]
+            rfl
+          have h_rhs : (Dns.Name.flat (l2 :: ls2))[1 + j]? = some (l2[j]'hj) := by
+            rw [name_flat_cons, show 1 + j = j + 1 by omega, List.getElem?_cons_succ,
+              List.getElem?_append_left hj, List.getElem?_eq_getElem hj]
+          rw [h_lhs, h_rhs] at hget
+          exact Option.some.inj hget
+        have hLblEqIff : bl = true ↔ l1.map Dns.foldCase = l2.map Dns.foldCase := by
+          rw [hbl_iff]
+          constructor
+          · intro hall
+            apply List.ext_getElem (by simp [hLenEq])
+            intro j hj1 hj2
+            simp only [List.length_map] at hj1 hj2
+            simp only [List.getElem_map]
+            have hstep := hall (1 + j) (by simp) (by omega)
+            have h1 := hBytesElem j hj1
+            have h2 := hWireElem j hj2
+            have ha1 : here.val + (1 + j) = here.val + 1 + j := by omega
+            have ha2 : mine.val + (1 + j) = mine.val + 1 + j := by omega
+            simp only [ha1, ha2, h1, h2] at hstep
+            exact hstep
+          · intro hmap j hj1 hj2
+            have hj' : j - 1 < l1.length := by simp at hj1; omega
+            have hj2' : j - 1 < l2.length := by omega
+            have h1 := hBytesElem (j - 1) hj'
+            have h2 := hWireElem (j - 1) hj2'
+            have heq := congrArg (fun xs => xs[j - 1]?) hmap
+            simp [List.getElem?_map, List.getElem?_eq_getElem hj', List.getElem?_eq_getElem hj2'] at heq
+            have hidx1 : here.val + j = here.val + 1 + (j - 1) := by simp at hj1; omega
+            have hidx2 : mine.val + j = mine.val + 1 + (j - 1) := by simp at hj1; omega
+            simp only [hidx1, hidx2]
+            rw [h1, h2, heq]
+        cases bl with
+        | false =>
+          refine ⟨false, ?_, ?_⟩
+          · unfold message.Message.name_is_loop
+            simp only [hfuelPos, ↓reduceIte, hfuel1, bind_ok, hoctH, hNotPtr, hlbl, Bool.false_eq_true]
+          · constructor
+            · intro h; cases h
+            · intro hcanon
+              simp only [Dns.Name.canon, Dns.Label.canon, List.map_cons, List.cons.injEq] at hcanon
+              exact absurd (hLblEqIff.mpr hcanon.1) (by decide)
+        | true =>
+          have hL1EqL2 : l1.map Dns.foldCase = l2.map Dns.foldCase := hLblEqIff.mp rfl
+          obtain ⟨step, hstep, hstepv⟩ := usize_add_ok (UScalar.cast .Usize tag) 1#usize (by scalar_tac)
+          have hstep_eq : step.val = tag.val + 1 := by simp at hstepv; scalar_tac
+          obtain ⟨here1, hhere1, hhere1v⟩ := usize_add_ok here step (by scalar_tac)
+          obtain ⟨mine1, hmine1, hmine1v⟩ := usize_add_ok mine step (by scalar_tac)
+          have hBR1 : ((bytes.val.drop here1.val).take (Dns.Name.flat ls1).length).map u8ToByte = Dns.Name.flat ls1 := by
+            have hd := congrArg (List.drop (1 + l1.length)) hBR
+            rw [← List.map_drop, List.drop_take, List.drop_drop, hLenFlat1, name_flat_cons] at hd
+            have hsub1 : 1 + l1.length + (Dns.Name.flat ls1).length - (1 + l1.length) = (Dns.Name.flat ls1).length := by omega
+            rw [hsub1, show here.val + (1 + l1.length) = here1.val by omega] at hd
+            rw [show 1 + l1.length = l1.length + 1 by omega, List.drop_succ_cons,
+              List.drop_append_of_le_length (le_refl _), List.drop_length, List.nil_append] at hd
+            exact hd
+          have hWQ1 : ((nm.wire.val.take nm.len.val).drop mine1.val).map u8ToByte = Dns.Name.flat ls2 := by
+            have hd := congrArg (List.drop (1 + l2.length)) hWQ
+            rw [← List.map_drop, List.drop_drop, name_flat_cons] at hd
+            rw [show mine.val + (1 + l2.length) = mine1.val by omega,
+              show 1 + l2.length = l2.length + 1 by omega, List.drop_succ_cons,
+              List.drop_append_of_le_length (le_refl _), List.drop_length, List.nil_append] at hd
+            exact hd
+          obtain ⟨b, hb, hb_iff⟩ := ih ls2 here1 mine1 fuel1
+            (fun l hl => hVR l (List.mem_cons_of_mem _ hl))
+            (fun l hl => hVQ l (List.mem_cons_of_mem _ hl))
+            hBR1 (by omega) hWQ1 (by simp at hFuel hfuel1v; omega)
+          refine ⟨b, ?_, ?_⟩
+          · unfold message.Message.name_is_loop
+            simp only [hfuelPos, ↓reduceIte, hfuel1, bind_ok, hoctH, hNotPtr, hlbl, hNotZero, lift,
+              hstep, hhere1, hmine1, hb]
+          · rw [hb_iff]
+            simp [Dns.Name.canon, Dns.Label.canon, hL1EqL2]
+      · have hWireNe : nm.wire.val[mine.val]'hMineWireLt ≠ tag := by
+          intro h; have := congrArg UScalar.val h; omega
+        have hbne : ((nm.wire.val[mine.val]'hMineWireLt) != tag) = true := by simp [bne, hWireNe]
+        have hlbl : message.Message.label_is octInst msg here nm mine = ok false := by
+          unfold message.Message.label_is
+          simp only [hoct, lift, bind_ok, hMineGe, ↓reduceIte, hoctH, hIdxM, hbne]
+        refine ⟨false, ?_, ?_⟩
+        · unfold message.Message.name_is_loop
+          simp only [hfuelPos, ↓reduceIte, hfuel1, bind_ok, hoctH, hNotPtr, hlbl, Bool.false_eq_true]
+        · constructor
+          · intro h; cases h
+          · intro hcanon
+            simp only [Dns.Name.canon, List.map_cons, List.cons.injEq] at hcanon
+            have := congrArg List.length hcanon.1
+            simp only [Dns.Label.canon, List.length_map] at this
+            exact False.elim (hLenEq this)
+
+/-- RFC 1035 2.3.3, RFC 5452 9.1, RFC 7766 7: on a 1-question response (`QDCOUNT = 1`)
+with an uncompressed question name, `reply::question_fits` accepts the response iff
+the response's question matches the pending lookup's question (`Dns.QuestionMatches`,
+hence `Dns.Pairwise₂ Dns.QuestionMatches [qq] [rq]`), checking QTYPE, QCLASS, and
+case-insensitive QNAME equivalence. -/
+theorem question_fits_one_rfc {B : Type} {R S A : Std.Usize}
+    (octInst : message.Octets B) (msg : message.Message B R)
+    (route : Route) (p : Pending S A)
+    (bytes : Slice Std.U8) (qq rq : Dns.Question)
+    (hoct : octInst.octets msg.octets = ok bytes)
+    (hlen : 12 ≤ bytes.length)
+    (hqd1 : Dns.be16 (bytes.val.map (fun b : Std.U8 => UInt8.ofBitVec b.bv)) 4 = 1)
+    (hAtEnd : msg.question_at.val + (Dns.Name.flat rq.qname).length + 4 = msg.question_end.val)
+    (hEndLen : msg.question_end.val ≤ bytes.length)
+    (hValidQ : Dns.Name.Valid qq.qname)
+    (hValidR : Dns.Name.Valid rq.qname)
+    (hNmLen : p.current.len.val ≤ 255)
+    (hQName : (p.current.wire.val.take p.current.len.val).map (fun b : Std.U8 => UInt8.ofBitVec b.bv) = Dns.Name.flat qq.qname)
+    (hRName : ((bytes.val.drop msg.question_at.val).take (Dns.Name.flat rq.qname).length).map (fun b : Std.U8 => UInt8.ofBitVec b.bv) =
+      Dns.Name.flat rq.qname)
+    (hRType : Dns.be16 (bytes.val.map (fun b : Std.U8 => UInt8.ofBitVec b.bv)) (msg.question_end.val - 4) = rq.qtype.val)
+    (hRClass : Dns.be16 (bytes.val.map (fun b : Std.U8 => UInt8.ofBitVec b.bv)) (msg.question_end.val - 2) = rq.qclass.val)
+    (hQType : p.request.question.qtype.val = qq.qtype.val)
+    (hQClass : p.request.question.qclass.val = qq.qclass.val) :
+    ∃ fits, reply.question_fits octInst msg route p = ok fits ∧
+      (fits = true ↔ Dns.QuestionMatches qq rq) ∧
+      (fits = true ↔ Dns.Pairwise₂ Dns.QuestionMatches [qq] [rq]) := by
+  have hfn : (fun b : Std.U8 => UInt8.ofBitVec b.bv) = u8ToByte := rfl
+  rw [hfn] at hqd1 hQName hRName hRType hRClass
+  obtain ⟨qc, hqc_be, hqcv⟩ := message_be16_eq bytes 4#usize (by scalar_tac)
+  have hqc1 : qc = 1#u16 := UScalar.eq_of_val_eq (by rw [hqcv, show (4#usize).val = 4 from rfl, hqd1]; rfl)
+  have hqc : message.Message.question_count octInst msg = ok 1#u16 := by
+    unfold message.Message.question_count
+    simp [hoct, hqc_be, hqc1]
+  have hEndGe4 : ¬ (UScalar.cast .Usize msg.question_end < 4#usize) := by scalar_tac
+  obtain ⟨atT, hatT, hatTv⟩ := usize_sub_ok (UScalar.cast .Usize msg.question_end) 4#usize (by scalar_tac)
+  obtain ⟨atC, hatC, hatCv⟩ := usize_sub_ok (UScalar.cast .Usize msg.question_end) 2#usize (by scalar_tac)
+  have hatT_eq : atT.val = msg.question_end.val - 4 := by
+    have : (UScalar.cast .Usize msg.question_end).val = msg.question_end.val := by scalar_tac
+    simp at hatTv; omega
+  have hatC_eq : atC.val = msg.question_end.val - 2 := by
+    have : (UScalar.cast .Usize msg.question_end).val = msg.question_end.val := by scalar_tac
+    simp at hatCv; omega
+  obtain ⟨wt, hwt, hwtv⟩ := message_be16_eq bytes atT (by omega)
+  obtain ⟨wc, hwc, hwcv⟩ := message_be16_eq bytes atC (by omega)
+  have hwt_val : wt.val = rq.qtype.val := by rw [hwtv, hatT_eq, hRType]
+  have hwc_val : wc.val = rq.qclass.val := by rw [hwcv, hatC_eq, hRClass]
+  have hPair : ∀ b : Bool, (b = true ↔ Dns.QuestionMatches qq rq) →
+      (b = true ↔ Dns.Pairwise₂ Dns.QuestionMatches [qq] [rq]) := by
+    intro b h; simpa [Dns.Pairwise₂] using h
+  have h1ne0 : ¬ (1#u16 = 0#u16) := by decide
+  by_cases ht : wt = p.request.question.qtype
+  · have hqtEq : qq.qtype = rq.qtype := Fin.ext (by have := congrArg UScalar.val ht; omega)
+    by_cases hc : wc = p.request.question.qclass
+    · have hqcEq : qq.qclass = rq.qclass := Fin.ext (by have := congrArg UScalar.val hc; omega)
+      have hFlatGe : rq.qname.length + 1 ≤ (Dns.Name.flat rq.qname).length := by
+        induction rq.qname with
+        | nil => decide
+        | cons l ls ih => rw [name_flat_cons]; simp; omega
+      have hFuel : rq.qname.length + 1 ≤ (Slice.len bytes).val := by
+        have : (Slice.len bytes).val = bytes.length := by scalar_tac
+        omega
+      have hAtCast : (UScalar.cast .Usize msg.question_at).val = msg.question_at.val := by scalar_tac
+      obtain ⟨b, hb, hb_iff⟩ := name_is_loop_spec octInst msg bytes p.current hoct hNmLen
+        rq.qname qq.qname (UScalar.cast .Usize msg.question_at) 0#usize (Slice.len bytes)
+        hValidR.1 hValidQ.1
+        (by rw [hAtCast]; exact hRName)
+        (by rw [hAtCast]; omega)
+        (by simpa using hQName) hFuel
+      have hres : reply.question_fits octInst msg route p = ok b := by
+        unfold reply.question_fits message.Message.question_is message.Message.name_is
+        simp only [hqc, bind_ok, h1ne0, ↓reduceIte, bne_self_eq_false, Bool.false_eq_true,
+          lift, hEndGe4, hoct, hatT, hwt, ht, hatC, hwc, hc, hb]
+      have hiff : b = true ↔ Dns.QuestionMatches qq rq := by
+        rw [hb_iff]
+        unfold Dns.QuestionMatches Dns.Name.Equiv
+        exact ⟨fun h => ⟨h.symm, hqtEq, hqcEq⟩, fun h => h.1.symm⟩
+      exact ⟨b, hres, hiff, hPair b hiff⟩
+    · have hbneC : (wc != p.request.question.qclass) = true := by simp [bne, hc]
+      have hres : reply.question_fits octInst msg route p = ok false := by
+        unfold reply.question_fits message.Message.question_is
+        simp only [hqc, bind_ok, h1ne0, ↓reduceIte, bne_self_eq_false, Bool.false_eq_true,
+          lift, hEndGe4, hoct, hatT, hwt, ht, hatC, hwc, hbneC]
+      have hiff : false = true ↔ Dns.QuestionMatches qq rq := by
+        constructor
+        · intro h; cases h
+        · intro h; exact False.elim (hc (UScalar.eq_of_val_eq (by have := congrArg Fin.val h.2.2; omega)))
+      exact ⟨false, hres, hiff, hPair false hiff⟩
+  · have hbneT : (wt != p.request.question.qtype) = true := by simp [bne, ht]
+    have hres : reply.question_fits octInst msg route p = ok false := by
+      unfold reply.question_fits message.Message.question_is
+      simp only [hqc, bind_ok, h1ne0, ↓reduceIte, bne_self_eq_false, Bool.false_eq_true,
+        lift, hEndGe4, hoct, hatT, hwt, hbneT]
+    have hiff : false = true ↔ Dns.QuestionMatches qq rq := by
+      constructor
+      · intro h; cases h
+      · intro h; exact False.elim (ht (UScalar.eq_of_val_eq (by have := congrArg Fin.val h.2.1; omega)))
+    exact ⟨false, hres, hiff, hPair false hiff⟩
+
+/-- RFC 5452 9.1 and RFC 1035 4.1.1: combining `reply::Answers::test` and
+`reply::question_fits` on a 1-question UDP query/reply pair establishes full
+`Dns.ResolverResponseMatches` (endpoints, ID, QR, and `Pairwise₂ QuestionMatches`
+on the non-empty question section) and `Dns.ResponseMatches`. -/
+theorem reply_matches_udp_rfc {B : Type} {R S A : Std.Usize}
+    (octInst : message.Octets B) (msg : message.Message B R) (p : Pending S A)
+    (qLocal qRemote rLocal rRemote : Endpoint)
+    (qid rid : Std.U16) (opt : Option Std.U16) (sent : Std.U64) (size : Std.Usize)
+    (bytes : Slice Std.U8) (q r : Dns.Message) (qq rq : Dns.Question)
+    (hoct : octInst.octets msg.octets = ok bytes)
+    (hlen : 12 ≤ bytes.length)
+    (hqd1 : Dns.be16 (bytes.val.map (fun b : Std.U8 => UInt8.ofBitVec b.bv)) 4 = 1)
+    (hAtEnd : msg.question_at.val + (Dns.Name.flat rq.qname).length + 4 = msg.question_end.val)
+    (hEndLen : msg.question_end.val ≤ bytes.length)
+    (hValidQ : Dns.Name.Valid qq.qname)
+    (hValidR : Dns.Name.Valid rq.qname)
+    (hNmLen : p.current.len.val ≤ 255)
+    (hQName : (p.current.wire.val.take p.current.len.val).map (fun b : Std.U8 => UInt8.ofBitVec b.bv) = Dns.Name.flat qq.qname)
+    (hRName : ((bytes.val.drop msg.question_at.val).take (Dns.Name.flat rq.qname).length).map (fun b : Std.U8 => UInt8.ofBitVec b.bv) =
+      Dns.Name.flat rq.qname)
+    (hRType : Dns.be16 (bytes.val.map (fun b : Std.U8 => UInt8.ofBitVec b.bv)) (msg.question_end.val - 4) = rq.qtype.val)
+    (hRClass : Dns.be16 (bytes.val.map (fun b : Std.U8 => UInt8.ofBitVec b.bv)) (msg.question_end.val - 2) = rq.qclass.val)
+    (hQType : p.request.question.qtype.val = qq.qtype.val)
+    (hQClass : p.request.question.qclass.val = qq.qclass.val)
+    (hqQ : q.question = [qq]) (hrQ : r.question = [rq])
+    (hqqr : q.header.qr = false) (hrqr : r.header.qr = true)
+    (hqid : q.header.id.val = qid.val) (hrid : r.header.id.val = rid.val) :
+    ∃ b1 b2,
+      reply.Answers.Insts.Fictionet_engine_dnsTableTestAttempt.test
+        { route := .Udp rLocal rRemote, id := rid, size }
+        { route := .Udp qLocal qRemote, id := qid, opt, sent } = ok b1 ∧
+      reply.question_fits octInst msg (.Udp rLocal rRemote) p = ok b2 ∧
+      ((b1 && b2) = true →
+        Dns.ResolverResponseMatches epOf(qLocal) epOf(qRemote) epOf(rRemote) epOf(rLocal) q r ∧
+        Dns.ResponseMatches q r) ∧
+      (rRemote.port = qRemote.port →
+        (match opt with
+          | some s => ∀ o : Dns.Opt, o.udpPayloadSize.val = s.val → size.val ≤ Dns.Opt.payloadSize o
+          | none => size.val ≤ 512) →
+        Dns.ResolverResponseMatches epOf(qLocal) epOf(qRemote) epOf(rRemote) epOf(rLocal) q r →
+        (b1 && b2) = true) := by
+  obtain ⟨b1, hb1, hb1_iff⟩ := answers_udp_rfc qLocal qRemote rLocal rRemote qid rid opt sent size
+  obtain ⟨b2, hb2, hb2_qm, hb2_pw⟩ := question_fits_one_rfc octInst msg (.Udp rLocal rRemote) p
+    bytes qq rq hoct hlen hqd1 hAtEnd hEndLen hValidQ hValidR hNmLen hQName hRName hRType hRClass hQType hQClass
+  refine ⟨b1, b2, hb1, hb2, ?_, ?_⟩
+  · intro hand
+    rw [Bool.and_eq_true] at hand
+    obtain ⟨hid, hl, hr, -⟩ := hb1_iff.mp hand.1
+    have hpw := hb2_pw.mp hand.2
+    have hIdEq : r.header.id = q.header.id := Fin.ext (by have := congrArg UScalar.val hid; omega)
+    have hrAddr : (epOf(rRemote)).addr = (epOf(qRemote)).addr := congrArg Dns.Endpoint.addr hr.symm
+    have hlAddr : (epOf(rLocal)).addr = (epOf(qLocal)).addr := congrArg Dns.Endpoint.addr hl.symm
+    have hlPort : (epOf(rLocal)).port = (epOf(qLocal)).port := congrArg Dns.Endpoint.port hl.symm
+    refine ⟨⟨hqqr, hrqr, hrAddr, hlAddr, hlPort, hIdEq, by rw [hqQ, hrQ]; exact hpw⟩,
+      ⟨hrqr, hIdEq, fun _ => by rw [hqQ, hrQ]; exact hpw⟩⟩
+  · intro hport hsz hrm
+    rw [Bool.and_eq_true]
+    obtain ⟨-, -, hrAddr, hlAddr, hlPort, hid, hpw⟩ := hrm
+    have hidU : qid = rid := UScalar.eq_of_val_eq (by have := congrArg Fin.val hid; omega)
+    have hlEq : epOf(qLocal) = epOf(rLocal) := by
+      cases h1 : epOf(qLocal); cases h2 : epOf(rLocal)
+      rw [h1, h2] at hlAddr hlPort
+      exact congrArg₂ Dns.Endpoint.mk hlAddr.symm hlPort.symm
+    have hrEq : epOf(qRemote) = epOf(rRemote) := by
+      have hrPort : (epOf(qRemote)).port = (epOf(rRemote)).port := by
+        apply Fin.ext; exact congrArg UScalar.val hport.symm
+      cases h1 : epOf(qRemote); cases h2 : epOf(rRemote)
+      rw [h1, h2] at hrAddr hrPort
+      exact congrArg₂ Dns.Endpoint.mk hrAddr.symm hrPort
+    rw [hqQ, hrQ] at hpw
+    exact ⟨hb1_iff.mpr ⟨hidU, hlEq, hrEq, hsz⟩, hb2_pw.mpr hpw⟩
+
 end DnsEngineReply

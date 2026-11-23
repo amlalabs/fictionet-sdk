@@ -159,22 +159,29 @@ def QuestionMatchesRR (qn : Question) (ans : List RR) (a : RR) : Prop :=
   (qn.qclass.val = RRClass.any ∨ a.rclass = qn.qclass) ∧
   QuestionSelectsType qn.qtype.val a.type.val
 
-/-- RFC 1034 5.2.1 and 5.2.3, the general lookup function for `qn`, given the
-final response `r` it obtained: "the general function should not" combine the
-name error and data not found conditions. A name error response (NXDOMAIN,
-"the referenced name does not exist") gives a name error; any error RCODE other
-than NOERROR or NXDOMAIN (such as SERVFAIL, REFUSED, FORMERR, NOTIMP) gives a
-temporary failure rather than signalling name or data absence (5.2.3); a NOERROR
-response with no RR matching `<QNAME, QTYPE, QCLASS>` gives data not found;
-otherwise `.data rs` holding exactly the matching RRs from `r.answer`. -/
+/-- RFC 1034 5.2.1, 5.2.3 and RFC 2308 2.2, the general lookup function for `qn`,
+given the final response `r` it obtained: "the general function should not"
+combine the name error and data not found conditions. A name error response
+(NXDOMAIN, "the referenced name does not exist") gives a name error; any error
+RCODE other than NOERROR or NXDOMAIN (such as SERVFAIL, REFUSED, FORMERR,
+NOTIMP) gives a temporary failure rather than signalling name or data absence
+(5.2.3); a NOERROR response with matching RRs gives `.data rs` holding exactly
+the matching RRs from `r.answer`; a NOERROR response with no matching RR gives
+`.dataNotFound` only when it is a NODATA denial (`Denies ... (.noData qn.qtype)`,
+RFC 2308 2.2), and `.temporaryFailure` otherwise (e.g. an unresolved referral
+with NS in authority and no SOA, RFC 1034 5.2.3). -/
 def GeneralLookupResultRecommended (qn : Question) (r : Message) (result : Result) : Prop :=
   (r.rcode = Rcode.nxDomain → result = .nameError) ∧
   (r.rcode ≠ Rcode.noError → r.rcode ≠ Rcode.nxDomain → result = .temporaryFailure) ∧
   (r.rcode = Rcode.noError →
-    ((¬ ∃ a ∈ r.answer, QuestionMatchesRR qn r.answer a) → result = .dataNotFound) ∧
     ((∃ a ∈ r.answer, QuestionMatchesRR qn r.answer a) →
       ∃ rs, result = .data rs ∧
-        ∀ a, a ∈ rs ↔ (a ∈ r.answer ∧ QuestionMatchesRR qn r.answer a)))
+        ∀ a, a ∈ rs ↔ (a ∈ r.answer ∧ QuestionMatchesRR qn r.answer a)) ∧
+    ((¬ ∃ a ∈ r.answer, QuestionMatchesRR qn r.answer a) →
+      ((∃ n, Denies ⟨r.header, [qn], [], [], []⟩ r n qn.qclass (.noData qn.qtype)) →
+        result = .dataNotFound) ∧
+      ((¬ ∃ n, Denies ⟨r.header, [qn], [], [], []⟩ r n qn.qclass (.noData qn.qtype)) →
+        result = .temporaryFailure)))
 
 /-! ## The server list (RFC 1035 7.2, 7.3) -/
 
@@ -285,14 +292,15 @@ RFC 1035 7.3:
     transmission times for each outgoing message), or only
     calculate round trip times based on initial transmissions.
 -/
-/-- RFC 1035 7.3: "If the resolver retransmits a particular request to a
-name server it should be able to use a response from any of the
-transmissions." `sent` are the transmissions of one request; a response
-that matches any of them (`ResponseMatches`, which also discards "datagrams
-which are queries when responses are expected") is accepted. -/
-def AnyTransmissionUsableRecommended (sent : List Message) (r : Message) (accepted : Bool) :
-    Prop :=
-  (∃ q ∈ sent, ResponseMatches q r) → accepted = true
+/-- RFC 1035 7.3 and RFC 5452 9.1: "If the resolver retransmits a particular
+request to a name server it should be able to use a response from any of the
+transmissions." `sent` are the transmissions `(qSrc, qDst, q)` of one request;
+a response arriving from `rSrc` to `rDst` that matches any of them under
+RFC 5452 9.1 (`ResolverResponseMatches`, which checks endpoints, QR, ID and
+question) is accepted. -/
+def AnyTransmissionUsableRecommended (sent : List (Endpoint × Endpoint × Message))
+    (rSrc rDst : Endpoint) (r : Message) (accepted : Bool) : Prop :=
+  (∃ q ∈ sent, ResolverResponseMatches q.1 q.2.1 rSrc rDst q.2.2 r) → accepted = true
 
 /- RFC text (verbatim):
 RFC 1035 7.3:
