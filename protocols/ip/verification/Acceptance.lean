@@ -419,7 +419,7 @@ def hz : ipv4.Header :=
     rw [WP.spec_ok] at h
     obtain ⟨e, he⟩ := h.1 ⟨.truncated, Or.inl (by simp), rfl⟩
     cases he)
-  (pin := 13577081978007248226)
+  (pin := 365586955794370891)
 
 #rfc_coverage (spec := IpProtoSpec)
   -- Covered: each rule with the theorem that states it. The theorems also state the layout

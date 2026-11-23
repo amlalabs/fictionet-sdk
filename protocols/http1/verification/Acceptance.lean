@@ -412,7 +412,7 @@ open Http1Spec Http1Rfc
     obtain ⟨s1, s2, v, -, hn⟩ := (claim strictChoices 16#u64 s hs [49] [bSemi, 97] Witness.ext_hex
       Witness.ext_head (by decide) (by decide) Witness.extL Witness.extL_map).mpr Witness.ext_exts
     simp at hn)
-  (pin := 7024171629708426099)
+  (pin := 15026457812998496281)
 
 #rfc_acceptance close_required_recv
   (witness := ⟨Witness.abSec, Witness.abRows, 1#usize, Witness.keepChoices, Witness.keep_lines, rfl,
