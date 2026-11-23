@@ -67,12 +67,12 @@ private theorem ok_ne_div {α : Type} (y : α) :
   have := congrArg Result.match h
   simp at this
 
-private theorem ok_inj {α : Type} {x y : α}
+theorem ok_inj {α : Type} {x y : α}
     (h : (Result.ok x : Result α) = Result.ok y) : x = y := by
   have := congrArg Result.match h
   simpa using this
 
-private theorem bind_ok_inv {α β : Type} {m : Result α} {f : α → Result β} {y : β}
+theorem bind_ok_inv {α β : Type} {m : Result α} {f : α → Result β} {y : β}
     (h : (do let x ← m; f x) = Result.ok y) :
     ∃ x, m = Result.ok x ∧ f x = Result.ok y := by
   cases m with
@@ -86,21 +86,21 @@ private theorem bind_ok_inv {α β : Type} {m : Result α} {f : α → Result β
     rw [bind_div] at h'
     exact absurd h'.symm (ok_ne_div _)
 
-private theorem add_ok {ty : UScalarTy} (x y z : UScalar ty) (h : x + y = ok z) :
+theorem add_ok {ty : UScalarTy} (x y z : UScalar ty) (h : x + y = ok z) :
     z.val = x.val + y.val := by
   have e := UScalar.add_equiv x y
   rw [h] at e
   simp only [Result.match.ok] at e
   exact e.2.1
 
-private theorem sub_ok {ty : UScalarTy} (x y z : UScalar ty) (h : x - y = ok z) :
+theorem sub_ok {ty : UScalarTy} (x y z : UScalar ty) (h : x - y = ok z) :
     y.val ≤ x.val ∧ z.val = x.val - y.val := by
   have e := UScalar.sub_equiv x y
   rw [h] at e
   simp only [Result.match.ok] at e
   exact ⟨e.1, by omega⟩
 
-private theorem mul_ok {ty : UScalarTy} (x y z : UScalar ty) (h : x * y = ok z) :
+theorem mul_ok {ty : UScalarTy} (x y z : UScalar ty) (h : x * y = ok z) :
     z.val = x.val * y.val := by
   have e := UScalar.mul_equiv x y
   have hm : x * y = UScalar.mul x y := rfl
@@ -108,7 +108,7 @@ private theorem mul_ok {ty : UScalarTy} (x y z : UScalar ty) (h : x * y = ok z) 
   simp only [Result.match.ok] at e
   exact e.2.1
 
-private theorem sub0_val {a b c : U64} (h : seq.sub0 a b = ok c) :
+theorem sub0_val {a b c : U64} (h : seq.sub0 a b = ok c) :
     c.val = a.val - b.val := by
   unfold seq.sub0 at h
   have hc := ok_inj h
@@ -117,7 +117,7 @@ private theorem sub0_val {a b c : U64} (h : seq.sub0 a b = ok c) :
   simp only [core.num.U64.saturating_sub, UScalar.saturating_sub, UScalar.val, BitVec.toNat_ofNat]
   exact Nat.mod_eq_of_lt (by omega)
 
-private theorem min64_val {a b c : U64} (h : seq.min64 a b = ok c) :
+theorem min64_val {a b c : U64} (h : seq.min64 a b = ok c) :
     c.val = min a.val b.val := by
   unfold seq.min64 at h
   split at h
@@ -128,7 +128,7 @@ private theorem min64_val {a b c : U64} (h : seq.min64 a b = ok c) :
     have : ¬ (a.val < b.val) := hge
     rw [← ok_inj h]; omega
 
-private theorem max64_val {a b c : U64} (h : seq.max64 a b = ok c) :
+theorem max64_val {a b c : U64} (h : seq.max64 a b = ok c) :
     c.val = max a.val b.val := by
   unfold seq.max64 at h
   split at h
@@ -139,7 +139,7 @@ private theorem max64_val {a b c : U64} (h : seq.max64 a b = ok c) :
     have : ¬ (a.val < b.val) := hge
     rw [← ok_inj h]; omega
 
-private theorem slice_index_ok {α : Type} (s : Slice α) (i : Usize) (v : α)
+theorem slice_index_ok {α : Type} (s : Slice α) (i : Usize) (v : α)
     (h : Slice.index_usize s i = ok v) :
     ∃ hi : i.val < s.val.length, v = s.val[i.val] := by
   unfold Slice.index_usize at h
@@ -151,6 +151,69 @@ private theorem slice_index_ok {α : Type} (s : Slice α) (i : Usize) (v : α)
     exact ⟨hi, (ok_inj h).symm⟩
   · rw [List.getElem?_eq_none (by omega)] at h
     exact absurd h fail_not_ok
+
+theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
+    ∃ v, m = ok v ∧ P v := by
+  cases m <;> simp_all
+
+theorem sat_val (a b : U64) : (core.num.U64.saturating_sub a b).val = a.val - b.val :=
+  sub0_val (a := a) (b := b) rfl
+
+theorem usize_lt (i : Usize) : i.val < 2 ^ 64 := by
+  have h := i.hBounds
+  have : 2 ^ UScalarTy.Usize.numBits ≤ 2 ^ 64 := by
+    apply Nat.pow_le_pow_right (by norm_num)
+    simp only [UScalarTy.numBits]
+    rcases System.Platform.numBits_eq with e | e
+    · rw [e]; norm_num
+    · rw [e]
+  exact lt_of_lt_of_le h this
+
+theorem cast_usize_u64 (x : Usize) : (UScalar.cast UScalarTy.U64 x).val = x.val := by
+  rw [UScalar.cast_val_eq]
+  simp only [UScalarTy.numBits]
+  exact Nat.mod_eq_of_lt (usize_lt x)
+
+/-! Scalar operations on values that are known: each answers the value
+whose number is the result. The witnesses run the translated functions
+with them. -/
+
+theorem add_lit {ty : UScalarTy} {x y z : UScalar ty} (h : x.val + y.val = z.val) :
+    x + y = ok z := by
+  obtain ⟨w, run, wv⟩ := ok_of_spec (UScalar.add_spec (x := x) (y := y) (by
+    have hz := z.hBounds
+    simp only [UScalar.max]
+    omega))
+  rw [run]
+  exact congrArg ok (UScalar.eq_of_val_eq (by omega))
+
+theorem sub_lit {ty : UScalarTy} {x y z : UScalar ty} (h : x.val = z.val + y.val) :
+    x - y = ok z := by
+  obtain ⟨w, run, wv⟩ := ok_of_spec (UScalar.sub_spec (x := x) (y := y) (by omega))
+  rw [run]
+  exact congrArg ok (UScalar.eq_of_val_eq (by omega))
+
+theorem mul_lit {ty : UScalarTy} {x y z : UScalar ty} (h : x.val * y.val = z.val) :
+    x * y = ok z := by
+  obtain ⟨w, run, wv⟩ := ok_of_spec (UScalar.mul_spec (x := x) (y := y) (by
+    have hz := z.hBounds
+    rw [h]
+    simp only [UScalar.max]
+    omega))
+  rw [run]
+  exact congrArg ok (UScalar.eq_of_val_eq (by rw [wv, h]))
+
+theorem sat_lit {x y z : U64} (h : x.val - y.val = z.val) :
+    core.num.U64.saturating_sub x y = z :=
+  UScalar.eq_of_val_eq (by rw [sat_val, h])
+
+theorem cast_lit {x : Usize} {z : U64} (h : x.val = z.val) :
+    (UScalar.cast UScalarTy.U64 x : U64) = z :=
+  UScalar.eq_of_val_eq (by rw [cast_usize_u64, h])
+
+theorem idx_lit {α : Type} (s : Slice α) (i : Usize) (x : α) (h : s.val[i.val]? = some x) :
+    s.index_usize i = ok x := by
+  simp [Slice.index_usize, Slice.getElem?_Usize_eq, h]
 
 /-! ## The board of a table -/
 
@@ -1010,6 +1073,118 @@ theorem runs_first_hole_eq {E : Type} (r : core.convert.AsRef E (Slice assemble.
       assemble.first_hole (lw.view t.rows) t.len frm mx := by
   unfold assemble.Runs.first_hole
   simp only [lw.as_ref, bind_ok]
+
+/-! ## Witnesses
+
+A table of one run, `[12, 20)`, with `una = 10`, `max = 24`, SMSS 2 and
+nothing sent again (`rxt = 10`). The 8 octets of the run are more than two
+segments, so the octets 10 and 11 below it are lost and the edge is 12;
+the octets 20 to 23 above it are not lost, so pipe is 4; the first lost
+hole is `[10, 12)`. -/
+
+section Witnesses
+
+/-- The rows of the example table: one run, `[12, 20)`. -/
+@[expose] def exRows : Slice assemble.Run :=
+  Slice.from [{ start := 12#u64, «end» := 20#u64 }] (by
+    have : 4294967295 ≤ Usize.max := by scalar_tac
+    simp; omega)
+
+theorem exRows_val : exRows.val = [{ start := 12#u64, «end» := 20#u64 }] := by
+  simp [exRows]
+
+theorem exRows_index :
+    exRows.index_usize 0#usize = ok { start := 12#u64, «end» := 20#u64 } :=
+  idx_lit _ _ _ (by simp [exRows_val])
+
+/-- The board of the example table. -/
+theorem witness_board : board⟦exRows, 1#usize⟧ = [(12, 20)] := by
+  simp [exRows_val]
+
+/-- The example's board is `Apart`. -/
+theorem witness_apart : Apart board⟦exRows, 1#usize⟧ := by
+  rw [witness_board]; decide
+
+/-- The example's run lies in `una ≤ start` and `stop ≤ max`. -/
+theorem witness_within :
+    ∀ r ∈ board⟦exRows, 1#usize⟧, (10#u64 : U64).val ≤ r.1 ∧ r.2 ≤ (24#u64 : U64).val := by
+  rw [witness_board]
+  intro r hr
+  rw [List.mem_singleton] at hr
+  subst hr
+  decide
+
+/-- `assemble.lost_edge` on the example: the edge is 12. -/
+theorem witness_lost_edge : assemble.lost_edge exRows 1#usize 2#u64 = ok 12#u64 := by
+  unfold assemble.lost_edge
+  rw [assemble.lost_edge_loop]
+  simp [exRows_index,
+    sub_lit (x := 1#usize) (y := 1#usize) (z := 0#usize) (by simp),
+    sub_lit (x := 20#u64) (y := 12#u64) (z := 8#u64) (by simp),
+    add_lit (x := 0#u64) (y := 8#u64) (z := 8#u64) (by simp),
+    add_lit (x := 0#u64) (y := 1#u64) (z := 1#u64) (by simp),
+    mul_lit (x := 2#u64) (y := 2#u64) (z := 4#u64) (by simp)]
+
+/-- `lost_edge_rfc` on the example: its hypotheses hold together. -/
+theorem witness_lost_edge_rfc :
+    ∀ s, sacked board⟦exRows, 1#usize⟧ s = false →
+      (s < (12#u64 : U64).val ↔ isLost board⟦exRows, 1#usize⟧ (2#u64 : U64).val s = true) :=
+  lost_edge_rfc exRows 1#usize 2#u64 12#u64 witness_lost_edge witness_apart
+
+/-- `assemble.pipe` on the example: pipe is 4. -/
+theorem witness_pipe :
+    assemble.pipe exRows 1#usize 10#u64 24#u64 12#u64 10#u64 = ok 4#u64 := by
+  have stop : assemble.pipe_loop exRows 1#usize 12#u64 10#u64 0#u64 20#u64 1#usize =
+      ok (0#u64, 20#u64) := by
+    rw [assemble.pipe_loop]; simp
+  unfold assemble.pipe
+  rw [assemble.pipe_loop]
+  simp [exRows_index, assemble.hole_pipe, seq.max64, seq.min64, seq.sub0, stop,
+    sat_lit (x := 12#u64) (y := 12#u64) (z := 0#u64) (by simp),
+    sat_lit (x := 10#u64) (y := 10#u64) (z := 0#u64) (by simp),
+    add_lit (x := 0#u64) (y := 0#u64) (z := 0#u64) (by simp),
+    add_lit (x := 0#usize) (y := 1#usize) (z := 1#usize) (by simp),
+    sat_lit (x := 24#u64) (y := 20#u64) (z := 4#u64) (by simp),
+    sat_lit (x := 10#u64) (y := 20#u64) (z := 0#u64) (by simp),
+    add_lit (x := 4#u64) (y := 0#u64) (z := 4#u64) (by simp),
+    add_lit (x := 0#u64) (y := 4#u64) (z := 4#u64) (by simp)]
+
+/-- `pipe_rfc` on the example: its hypotheses hold together, and the pipe
+it gives is 4. -/
+theorem witness_pipe_rfc :
+    PipeOk board⟦exRows, 1#usize⟧ (2#u64 : U64).val (10#u64 : U64).val (24#u64 : U64).val
+      (10#u64 : U64).val (4#u64 : U64).val :=
+  pipe_rfc exRows 1#usize 2#u64 10#u64 24#u64 12#u64 10#u64 4#u64 witness_pipe witness_apart
+    witness_within witness_lost_edge_rfc
+
+/-- The spec's `SetPipe` on the example board, computed by itself. -/
+example : PipeOk [(12, 20)] 2 10 24 10 4 := by decide
+
+/-- `assemble.first_hole` on the example, from `max una rxt = 10` up to
+the edge 12: the hole `[10, 12)`. -/
+theorem witness_first_hole :
+    assemble.first_hole exRows 1#usize 10#u64 12#u64 = ok (10#u64, 12#u64) := by
+  unfold assemble.first_hole
+  rw [assemble.first_hole_loop]
+  simp [exRows_index, seq.min64]
+
+theorem witness_max64 : seq.max64 10#u64 10#u64 = ok 10#u64 := by
+  simp [seq.max64]
+
+/-- `next_lost_rfc` on the example: its hypotheses hold together, and
+octet 10 meets rule (1). -/
+theorem witness_next_lost_rfc :
+    Rule1 board⟦exRows, 1#usize⟧ (2#u64 : U64).val (10#u64 : U64).val (24#u64 : U64).val
+      (10#u64 : U64).val (10#u64 : U64).val :=
+  ((next_lost_rfc exRows 1#usize 2#u64 10#u64 24#u64 10#u64 10#u64 12#u64 10#u64 12#u64
+    witness_max64 witness_first_hole witness_apart (fun r hr => (witness_within r hr).2)
+    witness_lost_edge_rfc).1 (by decide)).1
+
+/-- `first_hole_rfc` on the example: its hypotheses hold together. -/
+example := first_hole_rfc exRows 1#usize 10#u64 12#u64 10#u64 12#u64 witness_first_hole
+  witness_apart
+
+end Witnesses
 
 end TcpLayerScoreboard
 
