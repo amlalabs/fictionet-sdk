@@ -337,10 +337,40 @@ private theorem runs_step_of_mem {Q E : Type} {init : Q → Prop} {step : Q → 
         rw [hnot6] at hbr
         simp only [Bool.false_eq_true, ↓reduceIte] at hbr
         obtain ⟨d, hd_mean, _⟩ := hbr
-        have hnone : FictionetSpec.Ip.ipv4Meaning (List.replicate 28 (0 : UInt8)) false false = none := by decide
+        have hnone : FictionetSpec.Ip.ipv4Meaning (List.replicate 28 (0 : UInt8)) false true = none := by decide
         rw [hnone] at hd_mean; cases hd_mean
-      | _ => simp [FictionetSpec.Ip.Host.Whole.whole, Machines.Rfc.ofSteps] at hd0_in)
-  (pin := 13798749240429338995)
+      | ipsecOut _ _ _ sa _ f' =>
+        simp only [FictionetSpec.Ip.Host.Whole.whole, Machines.Rfc.ofSteps, List.mem_singleton,
+          FictionetSpec.Ip.Host.Whole.Down.frame.injEq] at hd0_in
+        subst hd0_in
+        obtain ⟨_, _, _, outerHeader, sealed, _, hsend, hfb, _⟩ := hstep
+        have hspi_ge : 256 ≤ sa.spi := hsend.1.2.1
+        have hspi_eq : FictionetSpec.Ip.be32 sealed (if sa.protocol = 51 then 4 else 0) = sa.spi :=
+          hsend.2.2.2.2.1
+        have hzero : ∀ b ∈ sealed, b = (0 : UInt8) := by
+          intro b hb
+          have hm : b ∈ f.bytes := by rw [hfb]; exact List.mem_append_right _ hb
+          rw [hf_bytes, List.mem_replicate] at hm
+          exact hm.2
+        have hbyte0 : ∀ i, FictionetSpec.Ip.byteAt sealed i = 0 := by
+          intro i
+          unfold FictionetSpec.Ip.byteAt
+          cases hgi : sealed[i]? with
+          | none => rfl
+          | some x =>
+            have hx := hzero x (List.mem_of_getElem? hgi)
+            subst hx; rfl
+        have hbe0 : ∀ off, FictionetSpec.Ip.be32 sealed off = 0 := by
+          intro off
+          unfold FictionetSpec.Ip.be32 FictionetSpec.Ip.beNat
+          rw [show List.range 4 = [0, 1, 2, 3] from rfl]
+          simp only [List.foldl_cons, List.foldl_nil, hbyte0]
+        rw [hbe0] at hspi_eq
+        omega
+      | _ =>
+        simp only [FictionetSpec.Ip.Host.Whole.whole, Machines.Rfc.ofSteps, List.mem_singleton,
+          List.not_mem_nil, reduceCtorEq] at hd0_in)
+  (pin := 13108357114218390220)
 
 #rfc_coverage (spec := IpProtoSpec)
   FictionetSpec.Ip.EcnReassembly => IpLayerReassemble.ecn_rfc

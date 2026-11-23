@@ -42,7 +42,7 @@ def OwedFrameOk (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (f : StackBound
   f.bytes.length ≤ 1280 ∧ f.tos = 0 ∧
   let is6 := decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6)
   let k := if is6 then Whole.key6 f.bytes else Whole.key4 f.bytes
-  (is6 = false → ∃ d, ipv4Meaning f.bytes false false = some d ∧
+  (is6 = false → ∃ d, ipv4Meaning f.bytes false true = some d ∧
     d.header.mf = false ∧ d.header.fragmentOffset.toNat = 0) ∧
   ∀ st, PathsInv c st → FirstHop (hostOf c e4 e6) st k f.nextHop ∧
     ∃ st', CacheAfterSend (hostOf c e4 e6) st k f.nextHop st' ∧ PathsInv c st'
@@ -72,6 +72,7 @@ structure IpInv {M A4 A6 Sl Re Ms Mb : Type}
   limit : LimitInv s.host.limit q.errors6
   paths : PathsInv c q.paths
   sent4Unique : Ipv4IdentificationUnique (hostOf c e4 e6).mdl q.sent4
+  noIpsec : q.ipsec = []
 
 theorem sendLimit_hostOf (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (st : HostPaths)
     (hok : ConfigOk c e4 e6) (k : PathKey) :
@@ -242,7 +243,7 @@ theorem emit_spec {M A4 A6 Sl Re Ms Mb : Type}
     (hinv : IpInv mem c e4 e6 s q) (howed : q.owed = f :: rest)
     (hlen : out.length = f.bytes.length)
     (hmono : ∀ p ∈ q.sent4, p.1 ≤ t)
-    (hfresh : ∀ d, ipv4Meaning f.bytes false false = some d → d.header.df = false →
+    (hfresh : ∀ d, ipv4Meaning f.bytes false true = some d → d.header.df = false →
       ∀ p ∈ q.sent4, t < p.1 + (hostOf c e4 e6).mdl →
         p.2.header.identification.toNat ≠ d.header.identification.toNat) :
     ∃ s' out' q',
@@ -278,7 +279,8 @@ theorem emit_spec {M A4 A6 Sl Re Ms Mb : Type}
         last4 := hinv.last4, noReasm := hinv.noReasm, owed := howes',
         icmpSize := by rw [hsz]; exact hinv.icmpSize,
         owedOk := fun x hx => hinv.owedOk x (by rw [howed]; exact List.mem_cons_of_mem _ hx),
-        limit := hinv.limit, paths := hpaths', sent4Unique := hinv.sent4Unique }
+        limit := hinv.limit, paths := hpaths', sent4Unique := hinv.sent4Unique,
+        noIpsec := hinv.noIpsec }
     exact ⟨s', out', q', hemit, hout_len, hout_wire, hstep, hinv', rfl, hmono⟩
   · have his6_f : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = false :=
       Bool.eq_false_iff.mpr his6
@@ -292,14 +294,15 @@ theorem emit_spec {M A4 A6 Sl Re Ms Mb : Type}
       · simp [his6_f, hostOf, hinv.cfgOk.1, hflen]
       · rw [sendLimit_hostOf c e4 e6 q.paths hinv.cfgOk]; exact hflen
       · simp only [his6_f, Bool.false_eq_true, ↓reduceIte]
-        exact ⟨dg, hdg, huniq', rfl⟩
+        exact ⟨dg, hdg, by simpa [hfo] using huniq', by simp [q', hfo]⟩
     have hinv' : IpInv mem c e4 e6 s' q' :=
       { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
         pmax := hinv.pmax, addr4 := hinv.addr4, addr6 := hinv.addr6,
         last4 := hinv.last4, noReasm := hinv.noReasm, owed := howes',
         icmpSize := by rw [hsz]; exact hinv.icmpSize,
         owedOk := fun x hx => hinv.owedOk x (by rw [howed]; exact List.mem_cons_of_mem _ hx),
-        limit := hinv.limit, paths := hpaths', sent4Unique := huniq' }
+        limit := hinv.limit, paths := hpaths', sent4Unique := huniq',
+        noIpsec := hinv.noIpsec }
     refine ⟨s', out', q', hemit, hout_len, hout_wire, hstep, hinv', rfl, ?_⟩
     intro p hp
     simp only [q', List.mem_append, List.mem_singleton] at hp
@@ -313,7 +316,8 @@ theorem unsent_spec {M A4 A6 Sl Re Ms Mb : Type}
     (s : Ip M A4 A6 Sl Re Ms Mb) (q : Whole.State) (now : U64)
     (why : fictionet_interface_datagrams.SendRefusal)
     (f : StackBoundary.Frame) (rest : List StackBoundary.Frame)
-    (hinv : IpInv mem c e4 e6 s q) (howed : q.owed = f :: rest) :
+    (hinv : IpInv mem c e4 e6 s q) (howed : q.owed = f :: rest)
+    (hwhy : why = .LocalNetwork) :
     ∃ s' q',
       Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent mem s now why = ok s' ∧
       Whole.Step (hostOf c e4 e6) ipChoices q (.outUnsent f (sendRefusalOf why)) q' ∧
@@ -327,8 +331,10 @@ theorem unsent_spec {M A4 A6 Sl Re Ms Mb : Type}
       ok s' := by
     unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent
     rw [hpop]; simp [s']
+  have howed_mem : f ∈ q.owed := by rw [howed]; exact List.mem_cons_self
+  have hfh := ((hinv.owedOk f howed_mem).2.2.2 q.paths hinv.paths).1
   have hstep : Whole.Step (hostOf c e4 e6) ipChoices q (.outUnsent f (sendRefusalOf why)) q' :=
-    ⟨rest, howed, rfl⟩
+    ⟨by rw [hwhy]; rfl, rest, howed, hfh, rfl⟩
   have hinv' : IpInv mem c e4 e6 s' q' :=
     { memLaws := hinv.memLaws
       cfgEq := hinv.cfgEq
@@ -343,7 +349,8 @@ theorem unsent_spec {M A4 A6 Sl Re Ms Mb : Type}
       owedOk := fun x hx => hinv.owedOk x (by rw [howed]; exact List.mem_cons_of_mem _ hx)
       limit := hinv.limit
       paths := hinv.paths
-      sent4Unique := hinv.sent4Unique }
+      sent4Unique := hinv.sent4Unique
+      noIpsec := hinv.noIpsec }
   exact ⟨s', q', hunsent, hstep, hinv', rfl, rfl⟩
 
 /-! ## Universal recoverability and finished states -/
@@ -397,7 +404,7 @@ private theorem drain_owed (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
         · simp [his6_f, hostOf, hok.1, hflen]
         · rw [sendLimit_hostOf c e4 e6 q.paths hok]; exact hflen
         · simp only [his6_f, Bool.false_eq_true, ↓reduceIte]
-          exact ⟨dg, hdg, huniq1, rfl⟩
+          exact ⟨dg, hdg, by simpa [hfo] using huniq1, by simp [q1, hfo]⟩
         · intro p hp
           simp only [q1, List.mem_append, List.mem_singleton] at hp
           rcases hp with hm | rfl
@@ -656,7 +663,7 @@ private theorem ipv6_built_of_write (c : Config) (e4 : List Cidr4) (e6 : List Ci
     by_cases h58 : rq.protocol.val = 58
     · exact Or.inl h58
     · right; simp [protocolConfig6, hostOf, h, h58, hp50, hp51]
-  obtain ⟨pk, henc, pktc, _, _, _, pkhl, pksrc, pkdst, _, pktail, pkbody⟩ :=
+  obtain ⟨pk, henc, pktc, _, _, _, pkhl, pksrc, pkdst, pkexts, pktail, pkbody⟩ :=
     henc_fn hrec hp0 hp43 hp44 hp46 hp50 hp51 hp59 hp60
   dsimp only [h] at pksrc pkdst pktc pkhl pktail
   set src128 := core.num.U128.from_be_bytes s
@@ -755,7 +762,8 @@ private theorem ipv6_built_of_write (c : Config) (e4 : List Cidr4) (e6 : List Ci
     have hd_len : (wire d.val).length = 16 := by rw [wire_length]; exact d.property
     refine ⟨by simp [sendOf, hdst_eq], by simp [sendOf, hsrc_eq, addrOf, hs_len],
       by simp [sendOf, hdst_eq, addrOf, hd_len], by simp [sendOf, hsrc_eq, addrOf]; exact hunspec,
-      pk, 40, henc, hmay, by simp [sendOf, pktail], by simp [sendOf, hsrc_eq, addrOf, hpk_src],
+      pk, 40, henc, hmay, by simp [sendOf, pktail], by simp [sendOf, slice],
+      fun _ => ⟨pkexts, rfl⟩, by simp [sendOf, hsrc_eq, addrOf, hpk_src],
       by simp [sendOf, hdst_eq, addrOf, hpk_dst], by simp [sendOf, pktc],
       by simp [sendOf, pkhl, hhl_eq], by simp [sendOf, pkbody, wire_eq],
       by simp [sendOf]⟩
@@ -1473,7 +1481,7 @@ theorem header_spec {M A4 A6 Sl Re Ms Mb : Type}
                       pmax := hinv.pmax, addr4 := hinv.addr4, addr6 := hinv.addr6,
                       last4 := hlast_inv, noReasm := hinv.noReasm, owed := hinv.owed,
                       icmpSize := hinv.icmpSize, owedOk := hinv.owedOk, limit := hinv.limit,
-                      paths := hpaths', sent4Unique := huniq' }
+                      paths := hpaths', sent4Unique := huniq', noIpsec := hinv.noIpsec }
                   refine ⟨s', out', .send4 t 0 (sendOf rq (wire (out.val.drop 20))) (.sent (natBytes 4 nh.val) [dg]) [fr] .sent,
                     q', hwrap, hlen', hdrop', hstep, rfl, rfl, rfl, rfl, rfl, hinv', rfl, ?_⟩
                   intro p hp
@@ -1705,7 +1713,7 @@ theorem header_spec {M A4 A6 Sl Re Ms Mb : Type}
           refine ⟨.Never .Arguments, hhf, (by intro h; cases h), (fun _ h => by cases h), ?_⟩
           intro f hf; injection hf with hf; subst hf
           exact mkNever6Arg hv6_send hdf_f (fun ⟨_, hb⟩ => by
-            obtain ⟨pk, _, _, hmay, _, _, hpkd, _⟩ := hb.2.2.2.2
+            obtain ⟨pk, _, _, hmay, _, _, _, _, hpkd, _⟩ := hb.2.2.2.2
             have hd_nat : pk.header.dst.toNat = dst128.val := by
               have h1 : pk.header.dst = addr6 (wire da.val) := by
                 simpa [sendOf, hdst_eq, addrOf] using hpkd
@@ -1746,7 +1754,7 @@ theorem header_spec {M A4 A6 Sl Re Ms Mb : Type}
             refine ⟨.Never .Arguments, hhf, (by intro h; cases h), (fun _ h => by cases h), ?_⟩
             intro f hf; injection hf with hf; subst hf
             exact mkNever6Arg hv6_send hdf_f (fun ⟨_, hb⟩ => by
-              obtain ⟨pk, _, _, hmay, _, hpks, _⟩ := hb.2.2.2.2
+              obtain ⟨pk, _, _, hmay, _, _, _, hpks, _⟩ := hb.2.2.2.2
               have hs_nat : pk.header.src.toNat = src128.val := by
                 have h1 : pk.header.src = addr6 (wire sa.val) := by
                   simpa [sendOf, hsrc_eq, addrOf] using hpks
@@ -1879,11 +1887,13 @@ theorem header_spec {M A4 A6 Sl Re Ms Mb : Type}
                       (sendKey (sendOf rq (List.replicate rq.payload.val 0))) (natBytes 16 nh.val) := by
                     simpa [sendKey, sendOf, hsrc_eq, hdst_eq, addrOf, dst128, ← u128_from_be_bytes_wire] using hfh_nh
                   have htoo : ∀ fr, Ipv6Built (hostOf c e4 e6) (sendOf rq (List.replicate rq.payload.val 0)) fr →
-                      q.paths.sendLimit (hostOf c e4 e6) (sendKey (sendOf rq (List.replicate rq.payload.val 0))) <
+                      min (hostOf c e4 e6).mtu6
+                        (q.paths.sendLimit (hostOf c e4 e6) (sendKey (sendOf rq (List.replicate rq.payload.val 0)))) <
                         fr.bytes.length := by
                     intro fr hbf
                     rw [sendLimit_hostOf c e4 e6 q.paths hinv.cfgOk]
-                    obtain ⟨pk, off, henc', _, htail', _, _, _, _, hbody', _⟩ := hbf.2.2.2.2
+                    simp only [hostOf, hinv.cfgOk.1, min_self]
+                    obtain ⟨pk, off, henc', _, htail', _, _, _, _, _, _, hbody', _⟩ := hbf.2.2.2.2
                     have hmean := henc'.2.2.1
                     have hbl := henc'.2.1
                     have hbody_len : pk.body.length = rq.payload.val := by
@@ -1911,7 +1921,7 @@ theorem header_spec {M A4 A6 Sl Re Ms Mb : Type}
                   refine ⟨.send6 t (sendOf rq (List.replicate rq.payload.val 0)) [] (.refused .tooLarge),
                     ⟨hv6_send, (by intro h; cases h),
                       Or.inr ⟨rfl, Or.inr (Or.inr (Or.inl ⟨rfl, ⟨_, hbuilt_buf⟩, ⟨natBytes 16 nh.val, hfh_key⟩, htoo⟩))⟩,
-                      (fun _ _ => Or.inr (Or.inl ⟨rfl, rfl⟩)), (fun _ _ _ hf => by cases hf),
+                      (fun _ _ => Or.inr (Or.inr (Or.inr (Or.inl ⟨rfl, rfl⟩)))), (fun _ _ _ hf => by cases hf),
                       q.paths, q.sent6Frag, Or.inl ⟨rfl, rfl, rfl⟩, by cases q; simp⟩,
                     rfl, rfl, rfl, rfl, rfl⟩
                 · have hle_pay : rq.payload.val ≤ 1240 := by scalar_tac
@@ -1993,7 +2003,8 @@ theorem header_spec {M A4 A6 Sl Re Ms Mb : Type}
                         pmax := hinv.pmax, addr4 := hinv.addr4, addr6 := hinv.addr6,
                         last4 := hinv.last4, noReasm := hinv.noReasm, owed := hinv.owed,
                         icmpSize := hinv.icmpSize, owedOk := hinv.owedOk, limit := hinv.limit,
-                        paths := hpaths', sent4Unique := hinv.sent4Unique }
+                        paths := hpaths', sent4Unique := hinv.sent4Unique,
+                        noIpsec := hinv.noIpsec }
                     exact ⟨s, out', .send6 t (sendOf rq (wire (out.val.drop 40))) [fr] .sent, q',
                       hwrap, hlen', hdrop', hstep, rfl, rfl, rfl, rfl, rfl, hinv', rfl, hmono⟩
                   · intro t
@@ -2018,7 +2029,7 @@ theorem header_spec {M A4 A6 Sl Re Ms Mb : Type}
                     refine ⟨.send6Unsent t (sendOf rq (List.replicate rq.payload.val 0))
                         .localNetwork (addrOf hd.requested.next_hop) hd.requested.bytes.val hd.requested.tos.val,
                       ⟨hv6_send, rfl, Or.inr ⟨rfl, Or.inr (Or.inr (Or.inr rfl))⟩,
-                        fun _ _ => Or.inr (Or.inr ⟨rfl, rfl⟩),
+                        fun _ _ => Or.inr (Or.inr (Or.inr (Or.inr ⟨rfl, rfl⟩))),
                         by rw [hnh_eq, hkey_eq]; exact hfh_nh,
                         ⟨⟨natBytes 16 nh.val, wire out'.val, rq.tos.val⟩, hbuilt_buf, hby_eq, rfl⟩, rfl⟩,
                       rfl, rfl, rfl, rfl, rfl⟩
