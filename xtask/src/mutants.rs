@@ -19,6 +19,7 @@ const FOUNDATIONS: [&str; 3] = ["propext", "Classical.choice", "Quot.sound"];
 /// The marker lines of the closure report (`xtask/mutants/Closure.lean`).
 const THEOREM_LINE: &str = "MUTANTS-THEOREM\t";
 const CLOSURE_LINE: &str = "MUTANTS-CLOSURE\t";
+const END_LINE: &str = "MUTANTS-END\t";
 
 /// One seeded mutant: a patch file in `xtask/mutants/` and its header.
 struct Mutant {
@@ -268,10 +269,16 @@ enum Verdict {
 #[derive(Default)]
 struct Baseline {
     /// Theorem to its module and axioms.
-    theorems: BTreeMap<String, (String, Vec<String>)>,
-    /// Theorem to the declarations of its closure: module, first and last line, name.
-    closure: BTreeMap<String, Vec<(String, u32, u32, String)>>,
+    theorems: BTreeMap<String, Head>,
+    /// Theorem to the declarations of its closure.
+    closure: BTreeMap<String, Vec<Declaration>>,
 }
+
+/// A theorem's module and the axioms it rests on.
+type Head = (String, Vec<String>);
+
+/// A declaration of a closure: its module, first and last line, and name.
+type Declaration = (String, u32, u32, String);
 
 fn run_all(run: &Run, mutants: &[Mutant]) -> io::Result<()> {
     let baseline_tree = run.work.join("baseline");
@@ -498,32 +505,49 @@ fn baseline(run: &Run, tree: &Path, mutants: &[Mutant]) -> io::Result<Baseline> 
         add_probe(&tree.join(package), &probe, theorems)?;
     }
     let packages: Vec<String> = by_package.keys().map(|&p| p.to_owned()).collect();
-    let log = run.logs.join("baseline.lake.log");
-    let passed = lake_build(run, tree, &packages, &log)?;
-    if !passed {
-        return Err(Error::other(format!(
-            "the unmutated tree does not build; see {}",
-            log.display()
-        )));
-    }
-    let report = read_report(&fs::read_to_string(&log)?);
-    for theorem in by_package.values().flatten() {
-        let Some((_, axioms)) = report.theorems.get(*theorem) else {
+    let theorems: BTreeSet<&str> = by_package.values().flatten().copied().collect();
+    // A build log can come back cut short (it has, through a remote
+    // runner); Lake replays the report when it builds again, so a report
+    // that is not whole is read again from a second build.
+    for attempt in 1..=3 {
+        let log = run.logs.join(format!("baseline.lake.{attempt}.log"));
+        if !lake_build(run, tree, &packages, &log)? {
             return Err(Error::other(format!(
-                "no package the mutants name holds {theorem}; see {}",
+                "the unmutated tree does not build; see {}",
                 log.display()
             )));
-        };
-        if let Some(axiom) = axioms
-            .iter()
-            .find(|axiom| !FOUNDATIONS.contains(&axiom.as_str()))
-        {
-            return Err(Error::other(format!(
-                "{theorem} rests on {axiom} in the unmutated tree"
-            )));
         }
+        let report = read_report(&fs::read_to_string(&log)?);
+        let missing: Vec<&str> = theorems
+            .iter()
+            .filter(|t| !report.theorems.contains_key(**t))
+            .copied()
+            .collect();
+        if !missing.is_empty() {
+            writeln!(
+                io::stdout().lock(),
+                "mutants: no whole report for {} in {}",
+                missing.join(", "),
+                log.display()
+            )?;
+            continue;
+        }
+        for (theorem, (_, axioms)) in &report.theorems {
+            if let Some(axiom) = axioms
+                .iter()
+                .find(|axiom| !FOUNDATIONS.contains(&axiom.as_str()))
+            {
+                return Err(Error::other(format!(
+                    "{theorem} rests on {axiom} in the unmutated tree"
+                )));
+            }
+        }
+        return Ok(report);
     }
-    Ok(report)
+    Err(Error::other(
+        "three builds of the unmutated tree gave no whole report for every theorem named \
+         (a theorem no package the mutants name holds is never reported)",
+    ))
 }
 
 /// Adds the closure report to a package: `MutantsClosure<package>.lean` and
@@ -558,34 +582,46 @@ fn add_probe(package: &Path, probe: &str, theorems: &BTreeSet<&str>) -> io::Resu
     )
 }
 
-/// The closure report lines in a build log.
+/// The closure report in a build log. A theorem's report counts only when
+/// its end line follows it with the number of closure lines read.
 fn read_report(log: &str) -> Baseline {
     let mut report = Baseline::default();
+    let mut open: Option<(String, Head, Vec<Declaration>)> = None;
     for line in log.lines() {
         if let Some(at) = line.find(THEOREM_LINE) {
             let fields: Vec<&str> = line[at + THEOREM_LINE.len()..].split('\t').collect();
-            if let [theorem, module, axioms] = fields[..] {
-                let axioms = axioms
-                    .split(',')
-                    .filter(|a| !a.is_empty())
-                    .map(str::to_owned)
-                    .collect();
-                report
-                    .theorems
-                    .insert(theorem.to_owned(), (module.to_owned(), axioms));
-            }
+            open = match fields[..] {
+                [theorem, module, axioms] => {
+                    let axioms = axioms
+                        .split(',')
+                        .filter(|a| !a.is_empty())
+                        .map(str::to_owned)
+                        .collect();
+                    Some((theorem.to_owned(), (module.to_owned(), axioms), Vec::new()))
+                }
+                _ => None,
+            };
         } else if let Some(at) = line.find(CLOSURE_LINE) {
             let fields: Vec<&str> = line[at + CLOSURE_LINE.len()..].split('\t').collect();
-            if let [theorem, module, first, last, name] = fields[..]
+            if let Some((theorem, _, closure)) = &mut open
+                && let [of, module, first, last, name] = fields[..]
+                && of == theorem
                 && let (Ok(first), Ok(last)) = (first.parse(), last.parse())
             {
-                report.closure.entry(theorem.to_owned()).or_default().push((
-                    module.to_owned(),
-                    first,
-                    last,
-                    name.to_owned(),
-                ));
+                closure.push((module.to_owned(), first, last, name.to_owned()));
             }
+        } else if let Some(at) = line.find(END_LINE) {
+            let fields: Vec<&str> = line[at + END_LINE.len()..].split('\t').collect();
+            if let Some((theorem, head, closure)) = open.take()
+                && let [of, count] = fields[..]
+                && of == theorem
+                && count.parse() == Ok(closure.len())
+            {
+                report.theorems.insert(theorem.clone(), head);
+                report.closure.insert(theorem, closure);
+            }
+        } else if line.starts_with("info:") || line.starts_with('✔') || line.starts_with('ℹ') {
+            open = None;
         }
     }
     report
@@ -927,7 +963,11 @@ Acceptance.lean:7:0: error: #rfc_acceptance TcpLayerUser.calls_rfc refused
         let report = read_report(
             "info: MutantsClosureLayerTcp.lean:9:0: MUTANTS-THEOREM\tA.top\tA\tpropext,Quot.sound\n\
              MUTANTS-CLOSURE\tA.top\tA\t7\t7\tA.top\n\
-             MUTANTS-CLOSURE\tA.top\tB\t3\t5\tB.lemma\n",
+             MUTANTS-CLOSURE\tA.top\tB\t3\t5\tB.lemma\n\
+             MUTANTS-END\tA.top\t2\n\
+             info: X.lean:1:0: MUTANTS-THEOREM\tC.cut\tC\tpropext\n\
+             MUTANTS-CLOSURE\tC.cut\tC\t1\t2\tC.cut\n\
+             info: rfcAcceptance: no previous manifest\n",
         );
         assert_eq!(
             report.theorems["A.top"],
@@ -937,6 +977,7 @@ Acceptance.lean:7:0: error: #rfc_acceptance TcpLayerUser.calls_rfc refused
             )
         );
         assert_eq!(report.closure["A.top"].len(), 2);
+        assert!(!report.theorems.contains_key("C.cut"));
         assert_eq!(
             report.closure["A.top"][1],
             ("B".to_owned(), 3, 5, "B.lemma".to_owned())

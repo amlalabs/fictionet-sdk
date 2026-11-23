@@ -9,7 +9,8 @@ each theorem the report prints:
 * `MUTANTS-THEOREM`, the theorem, its module and the axioms it rests on;
 * `MUTANTS-CLOSURE`, one line per declaration of this repository that the
   theorem's statement or proof uses, directly or through another one: its
-  module and the first and last line of its source.
+  module and the first and last line of its source;
+* `MUTANTS-END`, the theorem and the number of closure lines.
 
 A mutant's Lean error refutes the theorem only when it falls inside one of
 these declarations. -/
@@ -70,22 +71,24 @@ def lines (c : Name) : CoreM (Option (Nat × Nat)) := do
     n := n.getPrefix
   return none
 
-/-- Prints the report for each theorem this package can see as one info
-message. A mutant can name packages that hold different theorems; each
-package reports those it has, and `cargo xtask mutants` stops when a
-theorem is reported by none. -/
+/-- Prints the report for each theorem this package can see, one info
+message per theorem, ending with `MUTANTS-END` and the number of closure
+lines, so a report cut short is seen. A mutant can name packages that hold
+different theorems; each package reports those it has, and
+`cargo xtask mutants` stops when a theorem is reported by none. -/
 def report (theorems : Array Name) : CoreM Unit := do
   let env ← getEnv
-  let mut text := ""
   for t in theorems do
     unless env.contains t do
       continue
     let axioms ← collectAxioms t
     let names := ",".intercalate (axioms.toList.map toString)
-    text := text ++ s!"MUTANTS-THEOREM\t{t}\t{moduleOf env t}\t{names}\n"
+    let mut text := s!"MUTANTS-THEOREM\t{t}\t{moduleOf env t}\t{names}\n"
+    let mut count := 0
     for c in closure env t do
       if let some (first, last) ← lines c then
         text := text ++ s!"MUTANTS-CLOSURE\t{t}\t{moduleOf env c}\t{first}\t{last}\t{c}\n"
-  logInfo text
+        count := count + 1
+    logInfo (text ++ s!"MUTANTS-END\t{t}\t{count}")
 
 end MutantsClosure
