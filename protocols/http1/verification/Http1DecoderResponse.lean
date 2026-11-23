@@ -19,6 +19,12 @@ whole stream: the response head the client reads within its limits
   is read; once one is, the head as the spec reads it, then the body as
   `bodyRun` reads it; a body that runs to the close leaves the decoder where
   `Decoder::end` closes the connection.
+* `delivered_recv`, `recv_delivered`, `client_response_of`: with
+  `readResponse_recv`, `readResponse_recv_closed` and `readResponse_of_recv`,
+  the decoder delivers a whole response (`Delivered`) exactly when
+  `RecvResponse` receives one within the client's limits (`Within`); what it
+  delivers is a response `RecvResponse` receives, with what follows it as the
+  decoder's stop and the octets after those taken.
 
 The run-splitting lemmas (`Feed.Feeds.split`, `first_same`,
 `gathered_quiet`, `taken_full`, `trailers_unique`) are the server's, from
