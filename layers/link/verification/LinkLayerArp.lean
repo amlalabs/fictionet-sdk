@@ -2149,11 +2149,14 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
     · exact h1000
   let ev_req : _root_.Link.Calls.Ev :=
     .station (.request s.now.val (bytes4 n0.address) pkt r (out'.val.map _root_.Link.ofWire))
+  obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q1.nd s.now.val
   let q' : _root_.Link.Calls.State :=
-    { q1 with arp := { q1.arp with asked := q1.arp.asked ++ [(bytes4 n0.address, s.now.val)], clock := s.now.val } }
+    { q1 with
+      arp := { q1.arp with asked := q1.arp.asked ++ [(bytes4 n0.address, s.now.val)], clock := s.now.val }
+      nd := { q1.nd with missedDeadline := m } }
   have hstep_req : _root_.Link.Calls.Step c q1 ev_req q' := by
-    refine ⟨q'.arp, ⟨by rw [hq1_clk], bytes4_ne_broadcast huni.1, bytes4_not_multicast huni.2,
-      heth_req, hsp_app, rfl⟩, rfl, fun _ _ _ h => by cases h⟩
+    refine ⟨q'.arp, m, ⟨by rw [hq1_clk], bytes4_ne_broadcast huni.1, bytes4_not_multicast huni.2,
+      heth_req, hsp_app, rfl⟩, hm, rfl, fun _ _ _ h => by cases h⟩
   have hs1_nb_val : s'.neighbours.val = s.neighbours.val.set idx.val n_new := by
     change (arrayMutBack s.neighbours (back_nb n_new)).val = _
     have hbn : (back_nb n_new).val = s.neighbours.val.set idx.val n_new := by
@@ -2164,7 +2167,7 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
       clock_eq := rfl
       owed_nd_rel := by
         obtain ⟨d, lv, h1, h2, h3⟩ := inv1.owed_nd_rel
-        exact ⟨d, lv, h1, h2, h3.imp fun _ _ h => by simpa [NdNaRel, q', hq1_clk] using h⟩
+        exact ⟨d, lv, h1, h2, h3.imp fun _ _ h => by simpa [NdNaRel, _root_.Link.Calls.NdState.assigned, q', hq1_clk] using h⟩
       nb_nodup := fun i j hi hj hij m1 m2 hm1 hm2 hne1 hne2 => by
         rw [hs1_nb_val] at hm1 hm2
         have hget1 : ∀ k (hk : k < 8) (m : Neighbour), (s.neighbours.val.set idx.val n_new)[k]? = some m →
@@ -2638,7 +2641,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
   | Err e =>
     have hbad : _root_.Link.Arp.decode (p.val.map _root_.Link.ofWire) = .error .truncated := hdec_rfc.symm
     have hstep : _root_.Link.Calls.Step c q (.station (.arpBad b f .truncated)) q := by
-      refine ⟨q.arp, ⟨hrec, hrecog, ?_, rfl⟩, rfl, fun _ _ _ h => by cases h⟩
+      refine ⟨q.arp, q.nd.missedDeadline, ⟨hrec, hrecog, ?_, rfl⟩, rfl, rfl, fun _ _ _ h => by cases h⟩
       rw [hof, hbad]
     exact ⟨s, [.station (.arpBad b f .truncated)], q, rfl,
       show Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) ([] ++ [_]) q from .snoc (.nil rfl) hstep,
@@ -2680,14 +2683,16 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
             _root_.Link.Station.stamp False pkt s.now.val q.arp.table q.arp.tbl := by
           unfold _root_.Link.Station.stamp; congr 1; funext i e; simp [hnm]
         rw [this]; exact stamp_false pkt s.now.val q.arp.table
-      have hstep : _root_.Link.Calls.Step c q (.station (.arp b f s.now.val chk pkt)) q := by
-        refine ⟨q.arp, ⟨hrec, hrecog, rfl, by rw [hof, hok], by rw [inv.clock_eq], ?_⟩, rfl, fun _ _ _ h => by cases h⟩
+      obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q.nd s.now.val
+      let q' : _root_.Link.Calls.State := { q with nd := { q.nd with missedDeadline := m } }
+      have hstep : _root_.Link.Calls.Step c q (.station (.arp b f s.now.val chk pkt)) q' := by
+        refine ⟨q.arp, m, ⟨hrec, hrecog, rfl, by rw [hof, hok], by rw [inv.clock_eq], ?_⟩, hm, rfl, fun _ _ _ h => by cases h⟩
         rw [hrecv]; dsimp only
         rw [hst_eq]
         simp only [Option.map_none, Option.toList_none, List.append_nil, ← inv.clock_eq]
-      exact ⟨[.station (.arp b f s.now.val chk pkt)], q,
-        show Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) ([] ++ [_]) q from .snoc (.nil rfl) hstep,
-        rfl, rfl, rfl, rfl, fun ev hev => by simp at hev; subst hev; exact Or.inr rfl, inv⟩
+      exact ⟨[.station (.arp b f s.now.val chk pkt)], q',
+        show Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) ([] ++ [_]) q' from .snoc (.nil rfl) hstep,
+        rfl, rfl, rfl, rfl, fun ev hev => by simp at hev; subst hev; exact Or.inr rfl, inv.with_missedDeadline m⟩
     by_cases hbad_hdr : (((core.num.U16.from_be_bytes decoded.header.hardware != 1#u16) ||
         (core.num.U16.from_be_bytes decoded.header.protocol != IPV4)) ||
         (decoded.header.hardware_len != 6#u8)) || (decoded.header.protocol_len != 4#u8)
@@ -3115,6 +3120,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                     exact inv1.nb_want_unicast _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) hmk hmw
                 owed_start_lt := by rw [hs2_f]; exact inv1.owed_start_lt
                 owed_len_le := by rw [hs2_f]; exact inv1.owed_len_le
+                unresolved_owed_lt := by rw [hs2_f]; exact inv1.unresolved_owed_lt
                 owed_arp_rel := by rw [hs2_f]; exact inv1.owed_arp_rel
                 owed_nd_rel := by
                   rw [hs2_f]
@@ -3277,6 +3283,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                 nb_want_unicast := by rw [hs2_nb]; exact inv1.nb_want_unicast
                 owed_start_lt := by rw [hs2_f]; exact inv1.owed_start_lt
                 owed_len_le := by rw [hs2_f]; exact inv1.owed_len_le
+                unresolved_owed_lt := by rw [hs2_f]; exact inv1.unresolved_owed_lt
                 owed_arp_rel := by rw [hs2_f]; exact inv1.owed_arp_rel
                 owed_nd_rel := by
                   rw [hs2_f]
@@ -3509,6 +3516,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                     nb_want_unicast := by rw [hs3_nb]; exact hinv_s2.nb_want_unicast
                     owed_start_lt := by rw [hs3_f]; exact hinv_s2.owed_start_lt
                     owed_len_le := by rw [hs3_f]; exact hinv_s2.owed_len_le
+                    unresolved_owed_lt := by rw [hs3_f]; exact hinv_s2.unresolved_owed_lt
                     owed_arp_rel := by rw [hs3_f]; exact hinv_s2.owed_arp_rel
                     owed_nd_rel := by rw [hs3_f]; exact hinv_s2.owed_nd_rel
                     owed_up_start_lt := by rw [hs3_f]; exact hinv_s2.owed_up_start_lt
@@ -3750,6 +3758,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                         exact hinv_s2.nb_want_unicast _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) hmk hmw
                     owed_start_lt := by rw [hs3_f]; exact hinv_s2.owed_start_lt
                     owed_len_le := by rw [hs3_f]; exact hinv_s2.owed_len_le
+                    unresolved_owed_lt := by rw [hs3_f]; exact hinv_s2.unresolved_owed_lt
                     owed_arp_rel := by rw [hs3_f]; exact hinv_s2.owed_arp_rel
                     owed_nd_rel := by rw [hs3_f]; exact hinv_s2.owed_nd_rel
                     owed_up_start_lt := by rw [hs3_f]; exact hinv_s2.owed_up_start_lt
@@ -3802,17 +3811,20 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
             let rp : _root_.Link.Arp.Reply :=
               ⟨pkt.sha, { pkt with op := 2, sha := (q1.station c).st.hw, spa := bytes4 target, tha := pkt.sha, tpa := bytes4 sender }⟩
             let owedItem : _root_.Link.Station.Owed := ⟨(q1.station c).st, chk, q1.arp.tbl, tbl2, pkt, rp⟩
-            let q' : _root_.Link.Calls.State := { q2_tbl with arp := { q2_tbl.arp with owed := q1.arp.owed ++ [owedItem] } }
+            obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q1.nd s.now.val
+            let q' : _root_.Link.Calls.State :=
+              { q2_tbl with arp := { q2_tbl.arp with owed := q1.arp.owed ++ [owedItem] },
+                            nd := { q1.nd with missedDeadline := m } }
             have hrecv_eq : _root_.Link.Arp.receive (q1.station c).st chk q1.arp.tbl pkt = (tbl2, some rp) := by
               rw [hrecv_unfold]; simp [hcont, hpkt_op1, tbl2, rp, mergeSpec, tbl1]
             have hstep : _root_.Link.Calls.Step c q1 (.station (.arp b f s.now.val chk pkt)) q' := by
-              refine ⟨q'.arp, ⟨hrec, hrecog, rfl, by rw [hof, hok], by rw [hq1_clk], ?_⟩, rfl, fun _ _ _ h => by cases h⟩
+              refine ⟨q'.arp, m, ⟨hrec, hrecog, rfl, by rw [hof, hok], by rw [hq1_clk], ?_⟩, hm, rfl, fun _ _ _ h => by cases h⟩
               rw [hrecv_eq]; rfl
             have hrel_item : ArpOwedRel (s3.address.val.map _root_.Link.ofWire) arpOut owedItem := by
               refine ⟨rfl, inv1.station_hrd, hinv3.station_hw, hsha_eq, ?_, hwf, hrecv_eq⟩
               simp [owedItem, rp, arpOut, hgood.1, hgood.2.1, hsha_eq, hinv3.station_hw, _root_.Link.Calls.State.station]
             have hinv4 : StateInv c s4 q' :=
-              { hinv3 with
+              { hinv3.with_missedDeadline m with
                 medium := by rw [hs4_f]; exact hinv3.medium
                 station_hw := by rw [hs4_f]; exact hinv3.station_hw
                 station_mac := by rw [hs4_f]; exact hinv3.station_mac
@@ -3836,6 +3848,11 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                 nb_want_unicast := by rw [hs4_f]; exact hinv3.nb_want_unicast
                 owed_start_lt := by rw [hs4_st]; exact hinv3.owed_start_lt
                 owed_len_le := by rw [hs4_len, hs3_len]; omega
+                unresolved_owed_lt := by
+                  rw [hs4_ring]
+                  unfold unresolvedCount
+                  rw [List.countP_append]
+                  simpa [unresolvedCount] using hinv3.unresolved_owed_lt
                 owed_arp_rel := by
                   have haddr_eq : s4.address = s3.address := by rw [hs4_f]
                   rw [haddr_eq, hs4_ring]
@@ -3852,7 +3869,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                   rw [haddr_eq, hnow_eq, hs4_ring]
                   unfold owedNds; rw [List.filterMap_append]
                   obtain ⟨d, lv, h1, h2, h3⟩ := hinv3.owed_nd_rel
-                  exact ⟨d, lv, h1, h2, by simpa [owedNds] using h3.imp (fun _ _ h => by simpa [NdNaRel, q'] using h)⟩
+                  exact ⟨d, lv, h1, h2, by simpa [owedNds] using h3.imp (fun _ _ h => by simpa [NdNaRel, _root_.Link.Calls.NdState.assigned, q'] using h)⟩
                 owed_up_start_lt := by rw [hs4_f]; exact hinv3.owed_up_start_lt
                 owed_up_len_le := by rw [hs4_f]; exact hinv3.owed_up_len_le
                 owed_up_eq := by rw [hs4_f]; exact hinv3.owed_up_eq
@@ -3905,11 +3922,13 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
             have hpkt_op_ne : pkt.op ≠ 1 := fun e => hop1 (UScalar.eq_of_val_eq e)
             have hrecv_eq : _root_.Link.Arp.receive (q1.station c).st chk q1.arp.tbl pkt = (tbl2, none) := by
               rw [hrecv_unfold]; simp [hcont, hpkt_op_ne, tbl2, mergeSpec, tbl1]
-            have hstep : _root_.Link.Calls.Step c q1 (.station (.arp b f s.now.val chk pkt)) q2_tbl := by
-              refine ⟨q2_tbl.arp, ⟨hrec, hrecog, rfl, by rw [hof, hok], by rw [hq1_clk], ?_⟩, rfl, fun _ _ _ h => by cases h⟩
+            obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q1.nd s.now.val
+            let q2_tbl' : _root_.Link.Calls.State := { q2_tbl with nd := { q1.nd with missedDeadline := m } }
+            have hstep : _root_.Link.Calls.Step c q1 (.station (.arp b f s.now.val chk pkt)) q2_tbl' := by
+              refine ⟨q2_tbl.arp, m, ⟨hrec, hrecog, rfl, by rw [hof, hok], by rw [hq1_clk], ?_⟩, hm, rfl, fun _ _ _ h => by cases h⟩
               rw [hrecv_eq]; simp [q2_tbl, table2]
-            refine ⟨s3, es1 ++ [.station (.arp b f s.now.val chk pkt)], q2_tbl, rfl, .snoc hruns1 hstep,
-              ?_, ?_, ?_, ?_, ?_, hinv3⟩
+            refine ⟨s3, es1 ++ [.station (.arp b f s.now.val chk pkt)], q2_tbl', rfl, .snoc hruns1 hstep,
+              ?_, ?_, ?_, ?_, ?_, hinv3.with_missedDeadline m⟩
             · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsil1 e he).1)]; rfl
             · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsil1 e he).2.1)]; rfl
             · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsil1 e he).2.2.1)]; rfl
@@ -3923,11 +3942,13 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
           have hnot_cont : (0x0800, bytes4 target) ∉ (q1.station c).st.addrs := by
             intro h
             exact ht_ours ((ours_iff_mem_addrs4 inv1 target).mp (by simpa [_root_.Link.Calls.State.station] using h))
-          have hstep : _root_.Link.Calls.Step c q1 (.station (.arp b f s.now.val chk pkt)) q1_tbl1 := by
-            refine ⟨q1_tbl1.arp, ⟨hrec, hrecog, rfl, by rw [hof, hok], by rw [hq1_clk], ?_⟩, rfl, fun _ _ _ h => by cases h⟩
+          obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q1.nd s.now.val
+          let q1_tbl1' : _root_.Link.Calls.State := { q1_tbl1 with nd := { q1.nd with missedDeadline := m } }
+          have hstep : _root_.Link.Calls.Step c q1 (.station (.arp b f s.now.val chk pkt)) q1_tbl1' := by
+            refine ⟨q1_tbl1.arp, m, ⟨hrec, hrecog, rfl, by rw [hof, hok], by rw [hq1_clk], ?_⟩, hm, rfl, fun _ _ _ h => by cases h⟩
             rw [hrecv_unfold]; simp [hnot_cont, q1_tbl1, table1, tbl1]
-          refine ⟨s2, es1 ++ [.station (.arp b f s.now.val chk pkt)], q1_tbl1, rfl, .snoc hruns1 hstep,
-            ?_, ?_, ?_, ?_, ?_, hinv_s2⟩
+          refine ⟨s2, es1 ++ [.station (.arp b f s.now.val chk pkt)], q1_tbl1', rfl, .snoc hruns1 hstep,
+            ?_, ?_, ?_, ?_, ?_, hinv_s2.with_missedDeadline m⟩
           · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsil1 e he).1)]; rfl
           · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsil1 e he).2.1)]; rfl
           · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsil1 e he).2.2.1)]; rfl
@@ -4185,6 +4206,7 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                   exact inv.nb_want_unicast _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) hmk hmw
               owed_start_lt := by rw [hs'_f]; exact inv.owed_start_lt
               owed_len_le := by rw [hs'_f]; exact inv.owed_len_le
+              unresolved_owed_lt := by rw [hs'_f]; exact inv.unresolved_owed_lt
               owed_arp_rel := by rw [hs'_f]; exact inv.owed_arp_rel
               owed_nd_rel := by rw [hs'_f]; exact inv.owed_nd_rel
               owed_up_start_lt := by rw [hs'_f]; exact inv.owed_up_start_lt
@@ -4417,6 +4439,7 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                   exact inv.nb_want_unicast _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) hmk hmw
               owed_start_lt := by rw [hs'_f]; exact inv.owed_start_lt
               owed_len_le := by rw [hs'_f]; exact inv.owed_len_le
+              unresolved_owed_lt := by rw [hs'_f]; exact inv.unresolved_owed_lt
               owed_arp_rel := by rw [hs'_f]; exact inv.owed_arp_rel
               owed_nd_rel := by rw [hs'_f]; exact inv.owed_nd_rel
               owed_up_start_lt := by rw [hs'_f]; exact inv.owed_up_start_lt
@@ -4648,7 +4671,7 @@ theorem header_v4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
           now rq a out (q.station c).st q.arp.tbl ⟨HEADER, (), MIN_FRAME⟩
           inv.medium hhop hans hroom hfits inv.station_hrd inv.station_hw hind hcache
       refine ⟨out', q, hwrap, hlen', hdrop', ?_, rfl⟩
-      refine ⟨q.arp, ⟨by simpa [MIN_FRAME] using hsends, rfl⟩, rfl, fun _ _ _ h => by cases h⟩
+      refine ⟨q.arp, q.nd.missedDeadline, ⟨by simpa [MIN_FRAME] using hsends, rfl⟩, rfl, rfl, fun _ _ _ h => by cases h⟩
     | none =>
       simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, unheld_live_spec, Std.bind_ok]
       have hbytes_a : bytes4 (core.num.U32.from_be_bytes a) = a.val.map _root_.Link.ofWire := bytes4_from_be_bytes a

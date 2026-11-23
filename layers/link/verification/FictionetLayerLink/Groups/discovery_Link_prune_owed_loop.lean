@@ -11,11 +11,13 @@ public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.nd_MAX_RTR_SOLICITATION_DELAY_MS
 public import FictionetLayerLink.Groups.elapsed
-public import FictionetLayerLink.Groups.nd_Nd_entry
-public import FictionetLayerLink.Groups.nd_Nd_resolved
-public import FictionetLayerLink.Groups.nd_Nd_active_count_loop
 public import FictionetLayerLink.Groups.ring_at
 public import FictionetLayerLink.Groups.after
+public import FictionetLayerLink.Groups.nd_Nd_entry
+public import FictionetLayerLink.Groups.nd_Nd_resolved
+public import FictionetLayerLink.Groups.discovery_Link_drop_oldest_unresolved_loop
+public import FictionetLayerLink.Groups.discovery_Link_unresolved_owed_count_loop
+public import FictionetLayerLink.Groups.nd_Nd_active_count_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -85,48 +87,46 @@ def discovery.Link.prune_owed_loop
           let o ← nd.Nd.resolved memoryMemoryInst self.nd out.destination
           match o with
           | none =>
-            let is_resolve ←
+            let o1 ← nd.Nd.entry memoryMemoryInst self.nd out.destination
+            let b := core.option.Option.is_none o1
+            let self1 ←
+              if b
+              then
+                discovery.Link.resolve6 memoryMemoryInst self now
+                  out.destination
+              else ok self
+            let b1 ←
               match out.target_link with
               | ndwire.TargetLink.Known => ok false
               | ndwire.TargetLink.Resolve => ok true
-            if is_resolve
+            if b1
             then
-              let o1 ← nd.Nd.entry memoryMemoryInst self.nd out.destination
-              let b := core.option.Option.is_none o1
-              if b
-              then
-                let (_, self1) ← Link.pop_owed memoryMemoryInst self k
-                discovery.Link.prune_owed_loop memoryMemoryInst self1 now size
-                  k
-              else
-                let k1 ← k + 1#usize
-                discovery.Link.prune_owed_loop memoryMemoryInst self now size
-                  k1
+              let k1 ← k + 1#usize
+              discovery.Link.prune_owed_loop memoryMemoryInst self1 now size k1
             else
-              let self1 ←
-                discovery.Link.resolve6 memoryMemoryInst self now
-                  out.destination
-              let o1 ← nd.Nd.entry memoryMemoryInst self1.nd out.destination
-              let b := core.option.Option.is_none o1
-              if b
+              let (s1, as_mut_back) ←
+                memoryMemoryInst.coreconvertAsMutSelf_OwedSliceOwedInst.as_mut
+                  self1.owed
+              let s2 ←
+                Slice.update s1 idx (Owed.Nd
+                  {
+                    out
+                      with
+                      anycast_at := w, target_link := ndwire.TargetLink.Resolve
+                  })
+              let t := as_mut_back s2
+              let i ←
+                discovery.Link.unresolved_owed_count memoryMemoryInst
+                  { self1 with owed := t }
+              if i >= size
               then
-                let (_, self2) ← Link.pop_owed memoryMemoryInst self1 k
+                let self2 ←
+                  discovery.Link.drop_oldest_unresolved memoryMemoryInst
+                    { self1 with owed := t }
                 discovery.Link.prune_owed_loop memoryMemoryInst self2 now size
                   k
               else
-                let (s1, as_mut_back) ←
-                  memoryMemoryInst.coreconvertAsMutSelf_OwedSliceOwedInst.as_mut
-                    self1.owed
-                let s2 ←
-                  Slice.update s1 idx (Owed.Nd
-                    {
-                      out
-                        with
-                        anycast_at := w,
-                        target_link := ndwire.TargetLink.Resolve
-                    })
                 let k1 ← k + 1#usize
-                let t := as_mut_back s2
                 discovery.Link.prune_owed_loop memoryMemoryInst
                   { self1 with owed := t } now size k1
           | some link =>

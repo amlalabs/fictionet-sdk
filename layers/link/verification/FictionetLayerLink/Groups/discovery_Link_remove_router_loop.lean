@@ -27,6 +27,7 @@ public import FictionetLayerLink.Groups.nd_NO_NEIGHBOUR6
 public import FictionetLayerLink.Groups.Link_owe_up
 public import FictionetLayerLink.Groups.Link_schedule
 public import FictionetLayerLink.Groups.discovery_same_reach
+public import FictionetLayerLink.Groups.after
 public import FictionetLayerLink.Groups.discovery_Link_note_ns_evicted
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -131,7 +132,7 @@ def discovery.Link.apply6
       do
       let (_, self3) ←
         Link.owe_up memoryMemoryInst self1 (OwedUp.Unreachable address)
-      ok self3
+      discovery.Link.drop_owed_na_to memoryMemoryInst self3 address
     else ok self1
   let «at» ← nd.Nd.place memoryMemoryInst self2.nd address
   match after1 with

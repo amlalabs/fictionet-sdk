@@ -692,6 +692,12 @@ def owedArps (l : List Owed) : List ArpOut :=
 def owedNds (l : List Owed) : List ndwire.NdOut :=
   l.filterMap fun | .Arp _ => none | .Nd m => some m
 
+/-- Number of queued ND items awaiting Neighbor Cache resolution (`TargetLink.Resolve`). -/
+def unresolvedCount (l : List Owed) : Nat :=
+  l.countP fun
+    | .Arp _ => false
+    | .Nd out => match out.target_link with | .Resolve => true | .Known => false
+
 /-- Expected deadline for a Neighbor Cache entry. -/
 def cacheDeadline (ndState : ArrayNd) (n : nd.Neighbour6) : Nat :=
   match n.entry.reach with
@@ -782,6 +788,7 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
   -- 5. Owed frames ring
   owed_start_lt : s.owed_start.val < 8
   owed_len_le : s.owed_len.val ≤ 8
+  unresolved_owed_lt : unresolvedCount (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) < 8
   owed_arp_rel : List.Forall₂ (ArpOwedRel (s.address.val.map _root_.Link.ofWire))
     (owedArps (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) q.arp.owed
   owed_nd_rel : ∃ dropped live,
@@ -1159,6 +1166,7 @@ theorem new_refines_init (config : memory.Config) (arenas : ArrayArenas)
           simp [hno_nb_kept] at hu
         owed_start_lt := by simp [s₀]
         owed_len_le := by simp [s₀]
+        unresolved_owed_lt := by simp [s₀, ringElems, unresolvedCount]
         owed_arp_rel := by simp [s₀, ringElems, owedArps, _root_.Link.Calls.State.initial]
         owed_nd_rel := ⟨[], [], rfl, by simp, by simp [s₀, ringElems, owedNds]⟩
         owed_up_start_lt := by simp [s₀]
@@ -1295,6 +1303,7 @@ theorem StateInv.tick {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       nb_want_unicast := inv.nb_want_unicast
       owed_start_lt := inv.owed_start_lt
       owed_len_le := inv.owed_len_le
+      unresolved_owed_lt := inv.unresolved_owed_lt
       owed_arp_rel := inv.owed_arp_rel
       owed_nd_rel := by
         obtain ⟨dropped, live, heq, hdrop, hlive⟩ := inv.owed_nd_rel
@@ -1355,20 +1364,36 @@ theorem StateInv.tick {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       rs_solicit_at := inv.rs_solicit_at
       due_bound := inv.due_bound }
 
+/-- Updating `q.nd.missedDeadline` preserves `StateInv`. -/
+theorem StateInv.with_missedDeadline {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q) (m : Bool) :
+    StateInv c s { q with nd := { q.nd with missedDeadline := m } } :=
+  { inv with
+    owed_nd_rel := by
+      obtain ⟨dropped, live, heq, hdrop, hlive⟩ := inv.owed_nd_rel
+      exact ⟨dropped, live, heq, hdrop,
+        hlive.imp fun _ _ h => by simpa [NdNaRel, _root_.Link.Calls.NdState.assigned] using h⟩ }
+
 /-- Erasing one expired ARP table entry preserves `StateInv`. -/
 theorem StateInv.flush_one {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (e : _root_.Link.Arp.Entry) (a : Nat)
     (hmem : (e, a) ∈ q.arp.table) (hexp : a + c.station.timeout ≤ q.arp.clock) :
-    _root_.Link.Calls.Step c q (.station (.flush q.arp.clock e a))
-      { q with arp := { q.arp with table := q.arp.table.erase (e, a) } } ∧
-    StateInv c s { q with arp := { q.arp with table := q.arp.table.erase (e, a) } } := by
+    ∃ m,
+      _root_.Link.Calls.Step c q (.station (.flush q.arp.clock e a))
+        { q with arp := { q.arp with table := q.arp.table.erase (e, a) },
+                 nd := { q.nd with missedDeadline := m } } ∧
+      StateInv c s
+        { q with arp := { q.arp with table := q.arp.table.erase (e, a) },
+                 nd := { q.nd with missedDeadline := m } } := by
+  obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q.nd q.arp.clock
   have hstep : _root_.Link.Calls.Step c q (.station (.flush q.arp.clock e a))
-      { q with arp := { q.arp with table := q.arp.table.erase (e, a) } } := by
-    refine ⟨{ q.arp with table := q.arp.table.erase (e, a) }, ?_, rfl, ?_⟩
+      { q with arp := { q.arp with table := q.arp.table.erase (e, a) },
+               nd := { q.nd with missedDeadline := m } } := by
+    refine ⟨{ q.arp with table := q.arp.table.erase (e, a) }, m, ?_, hm, rfl, ?_⟩
     · exact ⟨le_refl _, hmem, hexp, rfl⟩
     · intro _ _ _ h; cases h
-  refine ⟨hstep, ?_⟩
+  refine ⟨m, hstep, ?_⟩
   have hne_ea : ∀ ea : _root_.Link.Arp.Entry × Nat,
       q.arp.clock < ea.2 + c.station.timeout → ea ≠ (e, a) := by
     intro ea hlt heq; subst heq; omega
@@ -1377,25 +1402,9 @@ theorem StateInv.flush_one {c : _root_.Link.Calls.Config} {s : ArrayLink}
       (ea ∈ q.arp.table.erase (e, a) ↔ ea ∈ q.arp.table) := by
     intro ea hlt
     exact List.mem_erase_of_ne (hne_ea ea hlt)
-  refine
-    { medium := inv.medium
-      station_hrd := inv.station_hrd
-      station_hw := inv.station_hw
-      station_mac := inv.station_mac
-      station_active := inv.station_active
-      station_promisc := inv.station_promisc
-      station_timeout := inv.station_timeout
-      keep_ms_eq := inv.keep_ms_eq
-      transmits_eq := inv.transmits_eq
-      dad_one := inv.dad_one
-      loopback_c := inv.loopback_c
-      loopback_s := inv.loopback_s
-      timerSlack_eq := inv.timerSlack_eq
-      clock_eq := inv.clock_eq
-      addrs4_len := inv.addrs4_len
-      addrs4_nodup := inv.addrs4_nodup
-      addrs4_eq := inv.addrs4_eq
-      nb_nodup := inv.nb_nodup
+  refine (StateInv.with_missedDeadline (q := { q with arp := { q.arp with table := q.arp.table.erase (e, a) } }) ?_ m)
+  exact
+    { inv with
       nb_resolved_in_table := fun n hn hr hlt => by
         obtain ⟨a', hmem', ha'⟩ := inv.nb_resolved_in_table n hn hr hlt
         refine ⟨a', (hmem_erase _ ?_).mpr hmem', ha'⟩
@@ -1407,57 +1416,7 @@ theorem StateInv.flush_one {c : _root_.Link.Calls.Config} {s : ArrayLink}
       table_pro := fun ea hea => inv.table_pro ea (List.mem_of_mem_erase hea)
       table_nodup := by
         have hsub : (q.arp.table.erase (e, a)).Sublist q.arp.table := List.erase_sublist
-        exact (hsub.map (·.1.spa)).nodup inv.table_nodup
-      asked_bound := inv.asked_bound
-      asked_spacing := inv.asked_spacing
-      nb_asked_le := inv.nb_asked_le
-      unheld_le := inv.unheld_le
-      arp_due_bound := inv.arp_due_bound
-      nb_want_unicast := inv.nb_want_unicast
-      owed_start_lt := inv.owed_start_lt
-      owed_len_le := inv.owed_len_le
-      owed_arp_rel := inv.owed_arp_rel
-      owed_nd_rel := inv.owed_nd_rel
-      owed_up_start_lt := inv.owed_up_start_lt
-      owed_up_len_le := inv.owed_up_len_le
-      owed_up_eq := inv.owed_up_eq
-      ipv6_enabled := inv.ipv6_enabled
-      own_len_le := inv.own_len_le
-      own_nonzero := inv.own_nonzero
-      own_nodup := inv.own_nodup
-      own_eq := inv.own_eq
-      dups_mem := inv.dups_mem
-      dups_false := inv.dups_false
-      own_dad_inv := inv.own_dad_inv
-      active_count_lt := inv.active_count_lt
-      cache_nodup := inv.cache_nodup
-      cache_nonmcast := inv.cache_nonmcast
-      cache_eq := inv.cache_eq
-      cache_fields := inv.cache_fields
-      owedNs_perm := inv.owedNs_perm
-      nsTimes_bound := inv.nsTimes_bound
-      ns_unheld_le := inv.ns_unheld_le
-      lastAnyNs_le := inv.lastAnyNs_le
-      ns_unheld_le_last := inv.ns_unheld_le_last
-      cache_last_ns_le_last := inv.cache_last_ns_le_last
-      retransChangedAt_le := inv.retransChangedAt_le
-      routers_nodup := inv.routers_nodup
-      routers_eq := inv.routers_eq
-      routers_fields := inv.routers_fields
-      dests_nodup := inv.dests_nodup
-      dests_nonmcast := inv.dests_nonmcast
-      dest_next_lt := inv.dest_next_lt
-      dests_eq := inv.dests_eq
-      vars_eq := inv.vars_eq
-      mtu_bounds := inv.mtu_bounds
-      retrans_bounds := inv.retrans_bounds
-      reachable_bounds := inv.reachable_bounds
-      enabled_eq := inv.enabled_eq
-      enabled_inv := inv.enabled_inv
-      rs_len := inv.rs_len
-      rs_last := inv.rs_last
-      rs_solicit_at := inv.rs_solicit_at
-      due_bound := inv.due_bound }
+        exact (hsub.map (·.1.spa)).nodup inv.table_nodup }
 
 /-- Concatenating two runs. -/
 theorem runs_append {S E : Type} {init : S → Prop} {step : S → E → S → Prop}
@@ -1496,7 +1455,7 @@ theorem StateInv.flush_expired_aux (n : Nat) {c : _root_.Link.Calls.Config} {s :
         by_contra hle
         exact hno ⟨ea, hea, by omega⟩
       obtain ⟨⟨e, a⟩, hmem, hexp⟩ := hex
-      obtain ⟨hstep, inv1⟩ := inv.flush_one e a hmem hexp
+      obtain ⟨m, hstep, inv1⟩ := inv.flush_one e a hmem hexp
       have hlen1 : (q.arp.table.erase (e, a)).length ≤ k := by
         have hlt := List.length_erase_of_mem hmem
         omega
@@ -1506,7 +1465,8 @@ theorem StateInv.flush_expired_aux (n : Nat) {c : _root_.Link.Calls.Config} {s :
           .nil rfl
         have h1 : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c)
             [.station (.flush q.arp.clock e a)]
-            { q with arp := { q.arp with table := q.arp.table.erase (e, a) } } :=
+            { q with arp := { q.arp with table := q.arp.table.erase (e, a) },
+                     nd := { q.nd with missedDeadline := m } } :=
           .snoc h0 hstep
         simpa using runs_append h1 hruns
       · intro ev hev

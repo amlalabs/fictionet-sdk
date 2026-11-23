@@ -422,6 +422,22 @@ inductive Ev where
   /-- The advertisement answering an owed solicitation, at `t`. -/
   | na (t : Nat) (reply : Reply) (opts : List RawOption) (ip : IpFields) (icmp : Bytes)
       (r : Request) (w : Bytes)
+  /-
+  RFC 4861, verbatim:
+
+  7.2.2.  Sending Neighbor Solicitations
+
+     While waiting for address resolution to complete, the sender MUST,
+     for each neighbor, retain a small queue of packets waiting for
+     address resolution to complete.  The queue MUST hold at least one
+     packet, and MAY contain more.  However, the number of queued packets
+     per neighbor SHOULD be limited to some small value.  When a queue
+     overflows, the new arrival SHOULD replace the oldest entry.
+  -/
+  /-- Dropping an unresolved unicast solicited Neighbor Advertisement awaiting
+  Neighbor Discovery resolution when another unresolved advertisement remains
+  queued (RFC 4861 sections 7.2.2 and 7.2.4). -/
+  | dropUnresolvedNa (s : Solicited)
   /-- An owed solicitation for `target`, at `t`. -/
   | ns (t : Nat) (target : Ip6) (act : Action) (opts : List RawOption) (ip : IpFields)
       (icmp : Bytes) (r : Request) (w : Bytes)
@@ -508,6 +524,38 @@ def SendRefusable (q : State) (nextHop : List UInt8) (bytes : Nat)
 /-- The state at a timed event at `t`: the clock moved to `t`. -/
 def State.at (q : State) (t : Nat) : State := { q with arp := { q.arp with clock := t } }
 
+/-- Whether any active Neighbor Discovery timer in `n` has already passed its
+deadline plus `c.timerSlack` at time `t` (while IPv6 is enabled). -/
+def NdState.Overdue (c : Config) (n : NdState) (t : Nat) : Prop :=
+  n.ipv6Disabled = false ∧ (
+    (∃ a d, n.routers a = some d ∧ d + c.timerSlack < t) ∨
+    (∃ a d, n.test a = some d ∧
+      ((d.sent < c.transmits ∧
+        max (match (n.dadTimes a).getLast? with
+          | none => n.started a
+          | some prev => prev + n.vars.retransTimer) n.retransChangedAt + c.timerSlack < t) ∨
+       (d.sent = c.transmits ∧
+        max ((n.dadTimes a).getLast?.getD 0 + n.vars.retransTimer) n.retransChangedAt + c.timerSlack < t))) ∨
+    (∃ a en, n.cache a = some en ∧
+      ((en.reach = .delay ∧ n.since a + delayFirstProbeTime + c.timerSlack < t) ∨
+       ((en.reach = .incomplete ∨ en.reach = .probe) ∧
+        (a, .multicastNs) ∉ n.owedNs ∧ (a, .unicastNs) ∉ n.owedNs ∧
+        max (n.since a + n.vars.retransTimer) n.retransChangedAt + c.timerSlack < t))) ∨
+    (∃ a act, (a, act) ∈ n.owedNs ∧
+      (((∃ x, n.assigned x = true) ∧
+        max (max n.lastAnyNs (n.since a) + n.vars.retransTimer) n.retransChangedAt + c.timerSlack < t) ∨
+       ((¬ ∃ x, n.assigned x = true) ∧
+        max (n.since a) n.retransChangedAt + c.timerSlack < t))))
+
+/-- `m` records whether a deadline has been missed by time `t`: either one was
+already missed, or some active Neighbor Discovery timer is overdue at `t`. -/
+def missedAt (c : Config) (n : NdState) (t : Nat) (m : Bool) : Prop :=
+  m = true ↔ (n.missedDeadline = true ∨ n.Overdue c t)
+
+theorem exists_missedAt (c : Config) (n : NdState) (t : Nat) : ∃ m : Bool, missedAt c n t m := by
+  classical
+  exact ⟨n.missedDeadline || decide (n.Overdue c t), by simp [missedAt]⟩
+
 /-- An owed solicitation goes from the address `src` assigned to the
 interface, to the target's solicited-node group or, probing, to the target
 itself at its cached link-layer address. -/
@@ -530,20 +578,26 @@ def filterAssignedNa (own : List OwnAddress) (owed : List Solicited) : List Soli
 
 /-- One event, over the host's state, by the rules of `rfc/link`. -/
 def Step (c : Config) (q : State) : Ev → State → Prop
-  | .station e, q' => ∃ arp', Station.Step (q.station c) q.arp e arp' ∧ q' = { q with arp := arp' } ∧
+  | .station e, q' => ∃ arp' m, Station.Step (q.station c) q.arp e arp' ∧
+      (match e with
+       | .arp _ _ t _ _ | .request t _ _ _ _ | .flush t _ _ => missedAt c q.nd t m
+       | _ => m = q.nd.missedDeadline) ∧
+      q' = { q with arp := arp', nd := { q.nd with missedDeadline := m } } ∧
       (∀ b f out, e = .ip b f out →
         ¬ (c.station.recog.Recognizes f.dst ∧ ∃ ip icmp, CarriesNd b f ip icmp) ∧
         (q.nd.ipv6Disabled = false ∨ ¬ ∃ data, f.payload = .typed etherTypeIPv6 data))
   | .ipv6DisabledDrop b f, q' => q.nd.ipv6Disabled = true ∧ Eth.Receives b (.ok f) ∧
       (∃ data, f.payload = .typed etherTypeIPv6 data) ∧ q' = q
-  | .tick t, q' => q.arp.clock ≤ t ∧ q' = q.at t
+  | .tick t, q' => q.arp.clock ≤ t ∧ ∃ m, missedAt c q.nd t m ∧
+      q' = { q.at t with nd := { q.nd with missedDeadline := m } }
   | .nd b f t ip icmp out, q' => q.arp.clock ≤ t ∧ CarriesNd b f ip icmp ∧
       c.station.recog.Recognizes f.dst ∧
       (if q.nd.ipv6Disabled = false ∧ Identifies q.nd.own (fun _ => false) ip.dst then
           Nd.Receives (q.nd.rx t) ip icmp out
         else out = .discard) ∧
+      ∃ m, missedAt c q.nd t m ∧
       match out with
-      | .discard => q' = q.at t
+      | .discard => q' = { q.at t with nd := { q.nd with missedDeadline := m } }
       | .accept body os => ∃ n', Accepts c q.nd t ip icmp body os n' ∧
           let newDups := match body with
             | .ns target | .na _ _ _ target =>
@@ -552,10 +606,10 @@ def Step (c : Config) (q : State) : Ev → State → Prop
                 if q.dups.any (fun p => p.1 == target) then q.dups else q.dups ++ [(target, dis)]
               else q.dups
             | _ => q.dups
-          q' = { q.at t with nd := n', dups := newDups }
+          q' = { q.at t with nd := { n' with missedDeadline := n'.missedDeadline || m }, dups := newDups }
       | .routerRedirect => False
   | .na t reply opts ip icmp r w, q' => q.arp.clock ≤ t ∧ q.nd.ipv6Disabled = false ∧
-      ∃ pre s post, q.nd.owedNa = pre ++ s :: post ∧
+      ∃ pre s post m, q.nd.owedNa = pre ++ s :: post ∧ missedAt c q.nd t m ∧
       Answers false c.station.recog.station (fun a => q.nd.own.any fun o => o.address == a && o.anycast)
         (fun _ => false) [(s.received, s.ip.src, s.ip.dst, s.target)] [(t, reply)] ∧
       EncodesInEthernet (q.nd.sender c) (.answers s.ip s.icmp)
@@ -564,30 +618,35 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       (isMulticast ip.dst = false → ∃ en m, q.nd.cache ip.dst = some en ∧
         en.reach ≠ .incomplete ∧ en.linkAddr = some m ∧ r.dst = m) ∧
       hasOption opts optTargetLinkAddr = reply.tlla.isSome ∧
-      q' = { q.at t with nd := { q.nd with owedNa := pre ++ post } }
+      q' = { q.at t with nd := { q.nd with owedNa := pre ++ post, missedDeadline := m } }
+  | .dropUnresolvedNa s, q' =>
+      ∃ pre post, q.nd.owedNa = pre ++ s :: post ∧
+      isUnspecified s.ip.src = false ∧ (q.nd.cache s.ip.src).all (·.reach == .incomplete) ∧
+      (∃ s' ∈ pre ++ post, isUnspecified s'.ip.src = false ∧
+        (q.nd.cache s'.ip.src).all (·.reach == .incomplete)) ∧
+      q' = { q with nd := { q.nd with owedNa := pre ++ post } }
   | .ns t target act opts ip icmp r w, q' => q.arp.clock ≤ t ∧ q.nd.ipv6Disabled = false ∧
       (target, act) ∈ q.nd.owedNs ∧
       NsAddressed q.nd target act ip r ∧
       NsSpacing q.nd.vars.retransTimer ((q.nd.nsTimes target).getLast?.toList ++ [t]) ∧
       EncodesInEthernet (q.nd.sender c) .none (.ns target) opts ip icmp r w ∧
-      let late := decide (max (max q.nd.lastAnyNs (q.nd.since target) + q.nd.vars.retransTimer)
-            q.nd.retransChangedAt + c.timerSlack < t)
+      ∃ m, missedAt c q.nd t m ∧
       q' = { q.at t with nd := { q.nd with
         owedNs := q.nd.owedNs.erase (target, act)
         nsTimes := fun x => if x = target then q.nd.nsTimes x ++ [t] else q.nd.nsTimes x
         lastAnyNs := t
         sent := fun x => if x = target then q.nd.sent x + 1 else q.nd.sent x
         since := fun x => if x = target then t else q.nd.since x
-        missedDeadline := q.nd.missedDeadline || late } }
+        missedDeadline := m } }
   | .nsUnsendable t target act, q' => q.arp.clock ≤ t ∧ q.nd.ipv6Disabled = false ∧
       (target, act) ∈ q.nd.owedNs ∧
       (¬ ∃ a, q.nd.assigned a = true) ∧
-      let late := decide (max (q.nd.since target) q.nd.retransChangedAt + c.timerSlack < t)
+      ∃ m, missedAt c q.nd t m ∧
       q' = { q.at t with nd := { q.nd with
         owedNs := q.nd.owedNs.erase (target, act)
         sent := fun x => if x = target then q.nd.sent x + 1 else q.nd.sent x
         since := fun x => if x = target then t else q.nd.since x
-        missedDeadline := q.nd.missedDeadline || late } }
+        missedDeadline := m } }
   | .dadNs t a opts ip icmp r w, q' => q.arp.clock ≤ t ∧ q.nd.ipv6Disabled = false ∧
       ∃ d, q.nd.test a = some d ∧
       d.sent < c.transmits ∧
@@ -595,57 +654,52 @@ def Step (c : Config) (q : State) : Ev → State → Prop
         | none => q.nd.started a
         | some prev => prev + q.nd.vars.retransTimer
       due ≤ t ∧
-      let late := decide (max due q.nd.retransChangedAt + c.timerSlack < t)
       ip.src = unspecified ∧ ip.dst = solicitedNode a ∧
       EncodesInEthernet (q.nd.sender c) .none (.ns a) opts ip icmp r w ∧
+      ∃ m, missedAt c q.nd t m ∧
       q' = { q.at t with nd := { q.nd.setTest a { d with sent := d.sent + 1 } with
         dadTimes := fun x => if x = a then q.nd.dadTimes x ++ [t] else q.nd.dadTimes x
-        missedDeadline := q.nd.missedDeadline || late } }
+        missedDeadline := m } }
   | .dadEnd t a, q' => q.arp.clock ≤ t ∧ ∃ d, q.nd.test a = some d ∧
-      let due := (q.nd.dadTimes a).getLast?.getD 0 + q.nd.vars.retransTimer
       dadDone c.transmits q.nd.vars.retransTimer ((q.nd.dadTimes a).getLast?.getD 0) t d = .unique ∧
-      let late := decide (max due q.nd.retransChangedAt + c.timerSlack < t)
-      ∃ n', q.nd.Ends c a .unique n' ∧
+      ∃ n' m, q.nd.Ends c a .unique n' ∧ missedAt c q.nd t m ∧
       q' = { q.at t with nd := { n' with
         dadFinished := n'.dadFinished ++ [t]
-        missedDeadline := n'.missedDeadline || late } }
+        missedDeadline := n'.missedDeadline || m } }
   | .rs t opts ip icmp r w, q' => q.arp.clock ≤ t ∧ q.nd.ipv6Disabled = false ∧
       (∃ e, (q.nd.enabled = some e ∨ e ∈ q.nd.dadFinished) ∧
         RsTimes e (q.nd.rs ++ [t]) q.nd.ras) ∧ ip.dst = allRouters ∧
       EncodesInEthernet (q.nd.sender c) .none .rs opts ip icmp r w ∧
-      q' = { q.at t with nd := { q.nd with rs := q.nd.rs ++ [t] } }
+      ∃ m, missedAt c q.nd t m ∧
+      q' = { q.at t with nd := { q.nd with rs := q.nd.rs ++ [t], missedDeadline := m } }
   | .nud t a ev, q' => q.arp.clock ≤ t ∧
       (ev = .reachableTimeout ∨ ev = .delayTimeout ∨
         (ev = .retransTimeout (q.nd.sent a) ∧
           (a, .multicastNs) ∉ q.nd.owedNs ∧ (a, .unicastNs) ∉ q.nd.owedNs)) ∧
       TimerAfter q.nd.vars.reachableTime q.nd.vars.retransTimer (q.nd.since a) ev t ∧
-      let late := match ev, q.nd.cache a with
-        | .delayTimeout, some en =>
-            en.reach == .delay && decide (q.nd.since a + delayFirstProbeTime + c.timerSlack < t)
-        | .retransTimeout _, some en =>
-            (en.reach == .incomplete || en.reach == .probe) &&
-            decide (max (q.nd.since a + q.nd.vars.retransTimer) q.nd.retransChangedAt + c.timerSlack < t)
-        | _, _ => false
+      ∃ m, missedAt c q.nd t m ∧
       let r := nudStep (q.nd.cache a) ev
       let n1 := (q.nd.setEntry t a r.1 false).act a r.2
       let n2 := match ev with
         | .retransTimeout _ => { n1 with since := fun x => if x = a then t else n1.since x }
         | _ => n1
-      q' = { q.at t with nd := { n2 with missedDeadline := n2.missedDeadline || late } }
+      q' = { q.at t with nd := { n2 with missedDeadline := m } }
   | .resolve t a, q' => q.arp.clock ≤ t ∧ q.nd.ipv6Disabled = false ∧
       q.nd.cache a = none ∧ isUnspecified a = false ∧ isLoopback a = false ∧ isMulticast a = false ∧
+      ∃ m, missedAt c q.nd t m ∧
       let r := nudStep none (.send (q.nd.routers a).isSome)
-      q' = { q.at t with nd := (q.nd.setEntry t a r.1 false).act a r.2 }
+      q' = { q.at t with nd := { (q.nd.setEntry t a r.1 false).act a r.2 with missedDeadline := m } }
   | .send6 t f hop r w, q' => q.arp.clock ≤ t ∧ q.nd.ipv6Disabled = false ∧ hop.toList = f.nextHop ∧
       r.src = c.station.recog.station ∧ r.tag = none ∧
       Ipv6Encodes q.nd.vars.linkMtu hop f.bytes r w ∧
+      ∃ m, missedAt c q.nd t m ∧
       let dst := ip6At f.bytes 24
-      let qt := q.at t
+      let qt := { q.at t with nd := { q.nd with missedDeadline := m } }
       let q₁ := if isMulticast hop || isMulticast dst || isUnspecified dst then qt
         else { qt with nd := { qt.nd with dest := qt.nd.dest.sent dst hop } }
       if isMulticast hop then q' = q₁ else
-      ∃ en m, q.nd.cache hop = some en ∧ en.reach ≠ .incomplete ∧ en.linkAddr = some m ∧
-        r.dst = m ∧
+      ∃ en m', q.nd.cache hop = some en ∧ en.reach ≠ .incomplete ∧ en.linkAddr = some m' ∧
+        r.dst = m' ∧
         let s := nudStep (some en) (.send en.isRouter)
         q' = { q₁ with nd := (q₁.nd.setEntry t hop s.1 false).act hop s.2 }
   | .collect a, q' => ∃ en, q.nd.cache a = some en ∧ (en.reach = .stale ∨ en.reach = .reachable) ∧
@@ -654,21 +708,25 @@ def Step (c : Config) (q : State) : Ev → State → Prop
   | .collectRouter t a, q' => q.arp.clock ≤ t ∧
       (∃ r₁ r₂, r₁ ≠ r₂ ∧ r₁ ≠ a ∧ r₂ ≠ a ∧
         (q.nd.routers r₁).any (t < ·) = true ∧ (q.nd.routers r₂).any (t < ·) = true) ∧
-      q' = { q.at t with nd := { q.nd with
-        routers := fun x => if x = a then none else q.nd.routers x
-        dest := q.nd.dest.dropRouter a } }
-  | .routerExpires t a, q' => q.arp.clock ≤ t ∧ ∃ d, q.nd.routers a = some d ∧
-      d ≤ t ∧
-      let late := decide (d + c.timerSlack < t)
+      ∃ m, missedAt c q.nd t m ∧
       q' = { q.at t with nd := { q.nd with
         routers := fun x => if x = a then none else q.nd.routers x
         dest := q.nd.dest.dropRouter a
-        missedDeadline := q.nd.missedDeadline || late } }
+        missedDeadline := m } }
+  | .routerExpires t a, q' => q.arp.clock ≤ t ∧ ∃ d, q.nd.routers a = some d ∧
+      d ≤ t ∧
+      ∃ m, missedAt c q.nd t m ∧
+      q' = { q.at t with nd := { q.nd with
+        routers := fun x => if x = a then none else q.nd.routers x
+        dest := q.nd.dest.dropRouter a
+        missedDeadline := m } }
   | .age t own' reports, q' => q.arp.clock ≤ t ∧ Ages t q.nd.own own' reports ∧
+      ∃ m, missedAt c q.nd t m ∧
       q' = { q.at t with nd := { q.nd with
         own := own'
         owedNa := filterAssignedNa own' q.nd.owedNa
-        owedUp := q.nd.owedUp ++ reports.map Up.report } }
+        owedUp := q.nd.owedUp ++ reports.map Up.report
+        missedDeadline := m } }
   | .address4 rq, q' =>
       match rq with
       | .install a =>
@@ -679,6 +737,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
         q' = { q with addrs4 := q.addrs4.filter (fun p => p != (etherTypeIPv4, a)) }
   | .request t rq own' reports, q' => q.arp.clock ≤ t ∧
       AddressRequestAllowed c.transmits t q.nd.own rq own' reports ∧
+      ∃ m, missedAt c q.nd t m ∧
       q' = { q.at t with
         dups := match rq with
           | .install a .. | .withdraw a => q.dups.filter (fun d => d.1.toList != a)
@@ -694,12 +753,14 @@ def Step (c : Config) (q : State) : Ev → State → Prop
             | .withdraw _ => q.nd.dadTimes
           enabled := match rq, q.nd.enabled with
             | .install .., none => some t
-            | _, e => e } }
+            | _, e => e
+          missedDeadline := m } }
   | .confirm t cf, q' => q.arp.clock ≤ t ∧
+      ∃ m, missedAt c q.nd t m ∧
       ((∃ a : Ip6, a.toList = cf.neighbor ∧
         let r := nudStep (q.nd.cache a) (Confirm.event cf)
-        q' = { q.at t with nd := (q.nd.setEntry t a r.1 (r.1.any (·.reach == .reachable))).act a r.2 }) ∨
-       ((¬ ∃ a : Ip6, a.toList = cf.neighbor) ∧ q' = q.at t))
+        q' = { q.at t with nd := { (q.nd.setEntry t a r.1 (r.1.any (·.reach == .reachable))).act a r.2 with missedDeadline := m } }) ∨
+       ((¬ ∃ a : Ip6, a.toList = cf.neighbor) ∧ q' = { q.at t with nd := { q.nd with missedDeadline := m } }))
   | .queryReport a rep, q' => rep = q.reportOf a ∧ q' = q
   | .queryParameters p, q' => p = q.nd.vars.parameters ∧ q' = q
   | .sendRefused nextHop bytes f, q' => SendRefusable q nextHop bytes f ∧ q' = q
@@ -829,8 +890,16 @@ theorem runs_single {c : Config} {e : Ev} {q : State}
 /-- The state after Y takes X's request. -/
 def afterTook : State := { State.initial y with arp := Station.Checks.afterTook }
 
+theorem initial_not_overdue (c : Config) (t : Nat) : ¬ (State.initial c).nd.Overdue c t := by
+  rintro ⟨-, ⟨a, d, h, -⟩ | ⟨a, d, h, -⟩ | ⟨a, en, h, -⟩ | ⟨a, act, h, -⟩⟩ <;>
+    simp [State.initial, NdState.test] at h
+
 theorem step_took : Step y (State.initial y) (.station Station.Checks.took) afterTook :=
-  ⟨_, Station.Checks.step_took, rfl, fun _ _ _ h => by cases h⟩
+  ⟨_, false, Station.Checks.step_took, by
+    change missedAt y (State.initial y).nd 0 false
+    simp only [missedAt, initial_not_overdue, or_false]
+    simp [State.initial],
+    rfl, fun _ _ _ h => by cases h⟩
 
 /-- Taking X's request is allowed. -/
 theorem took_allowed : (rfc y).Allowed [.station Station.Checks.took] :=
@@ -840,7 +909,7 @@ theorem took_allowed : (rfc y).Allowed [.station Station.Checks.took] :=
 send the reply. -/
 theorem took_not_finished : ¬ (rfc y).Finished [.station Station.Checks.took] := by
   rintro ⟨q, run, ⟨owed, -⟩, -⟩
-  obtain ⟨arp', s, rfl, -⟩ := runs_single run
+  obtain ⟨arp', m, s, -, rfl, -⟩ := runs_single run
   obtain ⟨-, -, -, -, -, rfl⟩ := s
   have hst : (State.station y (State.initial y)).st = Station.Checks.yStation := rfl
   rw [hst] at owed
@@ -853,7 +922,8 @@ theorem answered_finished :
     (rfc y).Finished [.station Station.Checks.took, .station Station.Checks.answered] := by
   refine ⟨{ State.initial y with arp := ⟨Station.Checks.afterTook.table, [], [], 0⟩ },
     .snoc (log := [Ev.station Station.Checks.took]) (.snoc (log := []) (.nil rfl) step_took)
-      ⟨_, ⟨_, [], rfl, Station.Checks.reply_encodes, rfl⟩, rfl, fun _ _ _ h => by cases h⟩, ?_⟩
+      ⟨_, false, ⟨_, [], rfl, Station.Checks.reply_encodes, rfl⟩, rfl,
+        rfl, fun _ _ _ h => by cases h⟩, ?_⟩
   refine ⟨⟨rfl, ?_⟩, rfl, rfl, fun _ => ⟨rfl, rfl, ?_, ?_, ?_, ⟨rfl, rfl⟩⟩⟩
   rotate_left
   · intro o h; simp [State.initial] at h
@@ -965,7 +1035,20 @@ def answered : State :=
 /-- Sending the advertisement is a step of the reading. -/
 theorem step_na : Step x ⟨⟨[], [], [], 0⟩, x.station.st.addrs, [], n1⟩
     (.na 1 reply [xLinkOpt] naIp naWire naFrame (Model.frame naFrame)) answered := by
-  refine ⟨by decide, rfl, [], ⟨0, nsIp, nsWire, xLl⟩, [], rfl, ?_, na_in_ethernet, rfl, ?_, by decide, rfl⟩
+  have hnot_od : ¬ n1.Overdue x 1 := by
+    rintro ⟨-, ⟨a, d, h, -⟩ | ⟨a, d, h, -⟩ | ⟨a, en, h, hor⟩ | ⟨a, act, h, -⟩⟩
+    · simp [n1, n0, NdState.setEntry, State.initial] at h
+    · simp [n1, n0, NdState.setEntry, NdState.test, xOwn] at h
+    · simp only [n1, NdState.setEntry] at h
+      split at h
+      · have hv : nsLearn nsIp.src (slla nsOptions) (n0.cache nsIp.src) =
+            some ⟨.stale, some Link.HostModel.yMac, false⟩ := by decide +kernel
+        rw [hv] at h; cases h; rcases hor with ⟨hc, -⟩ | ⟨hc | hc, -⟩ <;> cases hc
+      · simp [n0, State.initial] at h
+    · simp [n1, n0, NdState.setEntry, State.initial] at h
+  refine ⟨by decide, rfl, [], ⟨0, nsIp, nsWire, xLl⟩, [], false, rfl, ?_, ?_, na_in_ethernet, rfl, ?_, by decide, rfl⟩
+  · simp only [missedAt, hnot_od, or_false]
+    simp [n1, n0, NdState.setEntry, State.initial]
   · refine ⟨id, Function.injective_id, fun i => ?_⟩
     fin_cases i
     refine ⟨by decide, ?_, false, ?_⟩
