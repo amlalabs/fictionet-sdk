@@ -83,7 +83,8 @@ pub(super) struct Bounds {
     pub(super) max_method: usize,
     pub(super) max_target: usize,
     /// The section limit counts from the first octet, start-line included:
-    /// a client's bound on a response head.
+    /// a client's bound on what it holds of a response head. A head that
+    /// ends inside it is never over it.
     pub(super) whole: bool,
     /// The largest field section. A head counts its closing empty line
     /// (`headPart`); a trailer section does not (`ChunkedTrailerPart`).
@@ -112,15 +113,17 @@ enum Phase {
 /// What rules out a request-line, found before the line ends.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum StartFlaw {
-    /// The first word is longer than the longest method
-    /// (`RequestError.methodTooLong`).
+    /// The first word is longer than the longest method, and a token up to
+    /// the octet that passed the limit (`RequestError.methodTooLong`).
     Method,
     /// The second word is longer than the longest request-target
     /// (`RequestError.targetTooLong`).
     Target,
-    /// It can become no request-line: more than an HTTP-version follows
-    /// the second SP, or the second word is over the target limit after a
-    /// first word that is no token or a CR (`RequestError.badRequestLine`).
+    /// It can become no request-line: the first word is over the method
+    /// limit and no token up to the octet that passed it, more than an
+    /// HTTP-version follows the second SP, or the second word is over the
+    /// target limit after a first word that is no token or a CR
+    /// (`RequestError.badRequestLine`).
     Bad,
 }
 
@@ -354,7 +357,17 @@ impl Scanner {
             self.first_sp
         };
         if method_end.wrapping_sub(from) > bounds.max_method {
-            return Some(StartFlaw::Method);
+            // The octet that passed the limit settles it: a method too long
+            // needs a token up to there (`methodTooLong`); a first word that
+            // is already no token makes every request-line the octets can
+            // become invalid (`badRequestLine`), a mandatory error that comes
+            // first.
+            let passed = from.saturating_add(bounds.max_method).saturating_add(1);
+            let first = part(bytes, from, passed);
+            if leading_short::<Token>(first) == first.len() {
+                return Some(StartFlaw::Method);
+            }
+            return Some(StartFlaw::Bad);
         }
         if self.spaces == 0 {
             return None;
@@ -487,6 +500,12 @@ impl Scanner {
             return Found::More;
         }
         if empty {
+            // A head counted whole ends inside its window, so its field
+            // section, all that its limit is on (`ResponseWithin`), is
+            // within it.
+            if bounds.whole {
+                return Found::End(next);
+            }
             let size = if bounds.counts_end { next } else { line };
             if size.wrapping_sub(self.section) > bounds.max_section {
                 return Found::EndOver(next);

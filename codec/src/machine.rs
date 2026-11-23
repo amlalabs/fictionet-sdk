@@ -93,6 +93,28 @@ impl<I: Iterator> Source<I::Item> for FromIter<I> {
     }
 }
 
+/// A source of at most one item: how a caller hands one input to the
+/// machine that owns it. The item stays when the machine does not take it.
+/// It shows the item where it sits.
+pub struct One<T>(pub Option<T>);
+
+impl<T> Source<T> for One<T> {
+    fn next(&mut self) -> Option<T> {
+        self.0.take()
+    }
+
+    fn front(&self) -> Option<&T> {
+        match &self.0 {
+            Some(item) => Some(item),
+            None => None,
+        }
+    }
+
+    fn discard(&mut self) {
+        self.0 = None;
+    }
+}
+
 /// An item on its way up, for a machine with an item each way.
 pub struct Up<T>(pub T);
 

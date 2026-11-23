@@ -18,9 +18,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_core
 /-- [fictionet_core::layer::{impl core::cmp::PartialEq<fictionet_core::layer::Header<R>> for fictionet_core::layer::Header<R>}::eq]:
     Source: 'core/src/layer.rs'

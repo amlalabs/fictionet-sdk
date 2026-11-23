@@ -45,7 +45,17 @@ def http1.lines.Scanner.start_flaw
     else ok self.first_sp
   let i ← lift (core.num.Usize.wrapping_sub method_end «from»)
   if i > bounds.max_method
-  then ok (some http1.lines.StartFlaw.Method)
+  then
+    let i1 ← lift (core.num.Usize.saturating_add «from» bounds.max_method)
+    let passed ← lift (core.num.Usize.saturating_add i1 1#usize)
+    let first ← http1.class.part bytes «from» passed
+    let i2 ←
+      fictionet_codec.ascii.leading_short
+        fictionet_codec.ascii.Token.Insts.Fictionet_codecAsciiClass first
+    let i3 := Slice.len first
+    if i2 = i3
+    then ok (some http1.lines.StartFlaw.Method)
+    else ok (some http1.lines.StartFlaw.Bad)
   else
     if self.spaces = 0#usize
     then ok none

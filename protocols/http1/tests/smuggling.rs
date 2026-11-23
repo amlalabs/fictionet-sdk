@@ -309,6 +309,25 @@ fn the_size_limits_are_enforced_on_an_unfinished_head() {
     assert_eq!(refused(endless.as_bytes()), (TargetTooLong, Vec::new()));
     let endless = long(4 * LIMITS.max_target);
     assert_eq!(refused(endless.as_bytes()), (MethodTooLong, Vec::new()));
+    // A first word over the method limit that is no token up to the octet
+    // that passed it is no method: every request-line the octets can become
+    // is invalid, a 400 that comes before the optional 501 (RFC 9112 2.2, 3;
+    // `RequestErrorAt`). This was answered `MethodTooLong`.
+    let no_token = format!(
+        "{}<{} / HTTP/1.1\r\nHost: a\r\n\r\n",
+        long(LIMITS.max_method - 1),
+        long(4)
+    );
+    assert_eq!(refused(no_token.as_bytes()), (BadRequestLine, Vec::new()));
+    let no_token = format!("{}\r{}", long(LIMITS.max_method), long(4));
+    assert_eq!(refused(no_token.as_bytes()), (BadRequestLine, Vec::new()));
+    // A token up to that octet settles it as a method too long, whatever
+    // follows.
+    let late = format!(
+        "{}< / HTTP/1.1\r\nHost: a\r\n\r\n",
+        long(LIMITS.max_method + 1)
+    );
+    assert_eq!(refused(late.as_bytes()).0, MethodTooLong);
     let endless = format!("GET / HTTP/1.1{}", long(4 * LIMITS.max_target));
     assert_eq!(refused(endless.as_bytes()), (BadRequestLine, Vec::new()));
     // RFC 9110 5.4: the header section, and each field line.
@@ -376,6 +395,20 @@ fn a_client_gives_up_on_a_response_head_past_its_limit() {
         "HTTP/1.1 204 {}\r\n\r\n",
         "a".repeat(LIMITS.max_header - 20)
     );
+    let seen = same_at_every_cut(wire.as_bytes(), Some(&[Asked::Other]), false);
+    assert!(
+        matches!(seen[0], Seen::Response { status: 204, .. }),
+        "{seen:?}"
+    );
+    // One that ends at the octet that passes the limit counted whole is
+    // read too: its field section, all that the limit is on
+    // (`ResponseWithin`), is within it, and the response is complete, so
+    // the client may not drop it (RFC 9110 2.3). This was dropped.
+    let wire = format!(
+        "HTTP/1.1 204 {}\r\n\r\n",
+        "a".repeat(LIMITS.max_header - 16)
+    );
+    assert_eq!(wire.len(), LIMITS.max_header + 1);
     let seen = same_at_every_cut(wire.as_bytes(), Some(&[Asked::Other]), false);
     assert!(
         matches!(seen[0], Seen::Response { status: 204, .. }),

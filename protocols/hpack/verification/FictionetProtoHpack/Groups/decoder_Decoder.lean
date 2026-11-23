@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHpack.Groups.decoder_Bound
-public import FictionetProtoHpack.Groups.table_Row
+public import FictionetProtoHpack.Groups.table_Table
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -23,8 +23,8 @@ namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::decoder::Decoder]
     Source: 'protocols/hpack/src/decoder.rs'
     Visibility: public -/
-structure decoder.Decoder where
-  table : table.Table
+structure decoder.Decoder (O : Type _) (R : Type _) where
+  table : table.Table O R
   max_size : Std.Usize
   limit : Std.Usize
   pending_min : Option Std.Usize

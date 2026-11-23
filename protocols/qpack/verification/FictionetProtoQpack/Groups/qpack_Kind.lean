@@ -17,9 +17,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_qpack
 /-- [fictionet_proto_qpack::qpack::Kind]
     Source: 'protocols/qpack/src/qpack.rs' -/
@@ -50,86 +47,6 @@ def qpack.Kind.Insts.CoreCloneClone : core.clone.Clone qpack.Kind := {
 @[reducible]
 def qpack.Kind.Insts.CoreMarkerCopy : core.marker.Copy qpack.Kind := {
   cloneInst := qpack.Kind.Insts.CoreCloneClone
-}
-
-/-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::StructuralPartialEq for fictionet_proto_qpack::qpack::Kind}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
-@[reducible]
-def qpack.Kind.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq qpack.Kind := {
-}
-
-/-- [fictionet_proto_qpack::qpack::{impl core::cmp::PartialEq<fictionet_proto_qpack::qpack::Kind> for fictionet_proto_qpack::qpack::Kind}::eq]:
-    Source: 'protocols/qpack/src/qpack.rs'
-    Visibility: public -/
-def qpack.Kind.Insts.CoreCmpPartialEqKind.eq
-  (self : qpack.Kind) (other : qpack.Kind) : Result Bool := do
-  let self1 := read_discriminant self
-  let other1 := read_discriminant other
-  if self1 = other1
-  then
-    match self with
-    | qpack.Kind.Indexed __self_0 =>
-      match other with
-      | qpack.Kind.Indexed __arg1_0 =>
-        core.cmp.impls.PartialEqBool.eq __self_0 __arg1_0
-      | qpack.Kind.PostBase => ok true
-      | qpack.Kind.NameRef _ _ => ok true
-      | qpack.Kind.PostBaseName _ => ok true
-      | qpack.Kind.LiteralName _ => ok true
-    | qpack.Kind.PostBase => ok true
-    | qpack.Kind.NameRef __self_0 __self_1 =>
-      match other with
-      | qpack.Kind.Indexed _ => ok true
-      | qpack.Kind.PostBase => ok true
-      | qpack.Kind.NameRef __arg1_0 __arg1_1 =>
-        let b ← core.cmp.impls.PartialEqBool.eq __self_0 __arg1_0
-        if b
-        then core.cmp.impls.PartialEqBool.eq __self_1 __arg1_1
-        else ok false
-      | qpack.Kind.PostBaseName _ => ok true
-      | qpack.Kind.LiteralName _ => ok true
-    | qpack.Kind.PostBaseName __self_0 =>
-      match other with
-      | qpack.Kind.Indexed _ => ok true
-      | qpack.Kind.PostBase => ok true
-      | qpack.Kind.NameRef _ _ => ok true
-      | qpack.Kind.PostBaseName __arg1_0 =>
-        core.cmp.impls.PartialEqBool.eq __self_0 __arg1_0
-      | qpack.Kind.LiteralName _ => ok true
-    | qpack.Kind.LiteralName __self_0 =>
-      match other with
-      | qpack.Kind.Indexed _ => ok true
-      | qpack.Kind.PostBase => ok true
-      | qpack.Kind.NameRef _ _ => ok true
-      | qpack.Kind.PostBaseName _ => ok true
-      | qpack.Kind.LiteralName __arg1_0 =>
-        core.cmp.impls.PartialEqBool.eq __self_0 __arg1_0
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::cmp::PartialEq<fictionet_proto_qpack::qpack::Kind> for fictionet_proto_qpack::qpack::Kind}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
-@[reducible]
-impl_def qpack.Kind.Insts.CoreCmpPartialEqKind : core.cmp.PartialEq qpack.Kind
-  qpack.Kind := {
-  eq := qpack.Kind.Insts.CoreCmpPartialEqKind.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    qpack.Kind.Insts.CoreCmpPartialEqKind
-}
-
-/-- [fictionet_proto_qpack::qpack::{impl core::cmp::Eq for fictionet_proto_qpack::qpack::Kind}::assert_fields_are_eq]:
-    Source: 'protocols/qpack/src/qpack.rs'
-    Visibility: public -/
-def qpack.Kind.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : qpack.Kind) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::cmp::Eq for fictionet_proto_qpack::qpack::Kind}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
-@[reducible]
-def qpack.Kind.Insts.CoreCmpEq : core.cmp.Eq qpack.Kind := {
-  partialEqInst := qpack.Kind.Insts.CoreCmpPartialEqKind
-  assert_fields_are_eq := qpack.Kind.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
 end fictionet_proto_qpack

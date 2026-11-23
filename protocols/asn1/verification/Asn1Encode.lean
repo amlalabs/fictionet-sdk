@@ -690,6 +690,23 @@ theorem header_encode_rfc (tag : asn1.Tag) (n : Usize) :
   · exact header_encode_low tag n hnum
   · exact header_encode_high tag n (by omega)
 
+/-- X.690 8.1.3.5 and 10.1: every definite length the translated DER writer
+takes is one the long form can express (`LengthEncodable`), and the header
+it writes carries exactly the spec's length octets. -/
+theorem header_encode_length_rfc (tag : asn1.Tag) (n : Usize) :
+    ∃ p : asn1.PutHeader, asn1.Header.emitter ⟨tag, .Definite n⟩ .Der = ok (.Ok p) ∧
+      Asn1Spec.LengthEncodable n.val ∧
+      (p.bytes.val.take p.len.val).map (fun b => UInt8.ofNat b.val) =
+        Asn1Spec.identifierOctets
+          ⟨Asn1Spec.TagClass.ofBits (asn1.Class.read_discriminant tag.class).val.toNat,
+            tag.number.val⟩ tag.constructed ++
+        Asn1Spec.lengthOctets n.val := by
+  obtain ⟨p, hp, hb⟩ := header_encode_rfc tag n
+  refine ⟨p, hp, ?_, hb⟩
+  unfold Asn1Spec.LengthEncodable
+  have := usize_base256_len n
+  omega
+
 theorem class_of_bits_inj (a b : asn1.Class)
     (h : Asn1Spec.TagClass.ofBits (asn1.Class.read_discriminant a).val.toNat =
       Asn1Spec.TagClass.ofBits (asn1.Class.read_discriminant b).val.toNat) : a = b := by

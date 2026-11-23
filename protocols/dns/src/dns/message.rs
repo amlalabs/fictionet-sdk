@@ -1000,10 +1000,10 @@ impl Message<'_> {
         let header = Header::new(
             self.id,
             self.flags,
-            count_u16(self.questions.len())?,
-            count_u16(self.answers.len())?,
-            count_u16(self.authorities.len())?,
-            count_u16(self.additionals.len())?,
+            section_count(self.questions.len())?,
+            section_count(self.answers.len())?,
+            section_count(self.authorities.len())?,
+            section_count(self.additionals.len())?,
         );
         let chains = &mut scratch.chains;
         chains.build(bytes, 0);
@@ -1038,6 +1038,14 @@ impl Message<'_> {
             at: 0,
         })
     }
+}
+
+// A section's entry count as the header's 16-bit field (RFC 1035 4.1.1).
+const fn section_count(entries: usize) -> Result<u16, Error> {
+    if entries > u16::MAX as usize {
+        return Err(Error::Length);
+    }
+    Ok(entries as u16)
 }
 
 // Each question name expanded.
@@ -2470,13 +2478,6 @@ impl Piece {
             },
         }
     }
-}
-
-const fn count_u16(length: usize) -> Result<u16, Error> {
-    if length > 0xffff {
-        return Err(Error::Length);
-    }
-    Ok(length as u16)
 }
 
 // Fixed octets: all of them when none is out yet and they fit, which

@@ -17,9 +17,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_core
 /-- [core::num::{u64}::wrapping_neg]:
     Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
@@ -27,6 +24,6 @@ namespace fictionet_core
     Visibility: public -/
 @[rust_fun "core::num::{u64}::wrapping_neg"]
 def core.num.U64.wrapping_neg (self : Std.U64) : Result Std.U64 := do
-  ok (core.num.U64.wrapping_sub 0#u64 self)
+  ok (Std.U64.wrapping_sub 0#u64 self)
 
 end fictionet_core

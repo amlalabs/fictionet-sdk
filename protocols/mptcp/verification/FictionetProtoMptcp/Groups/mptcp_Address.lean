@@ -4,9 +4,8 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Fed
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
-public import FictionetProtoMptcp.Groups.Array_Insts_CoreCmpPartialEqArray
-public import FictionetProtoMptcp.Groups.core_option_Option_Insts_CoreCmpPartialEqOption_eq
 public import FictionetProtoMptcp.Groups.mptcp_Error
+public import FictionetProtoMptcp.Groups.mptcp_same_u16
 public import FictionetProtoMptcp.Groups.mptcp_Keys
 public import FictionetProtoMptcp.Groups.mptcp_Join
 public import FictionetProtoMptcp.Groups.mptcp_Sequence
@@ -25,9 +24,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_proto_mptcp
 /-- [fictionet_proto_mptcp::mptcp::Address]
@@ -143,32 +139,30 @@ def mptcp.AddAddr.Insts.CoreMarkerCopy : core.marker.Copy mptcp.AddAddr := {
   cloneInst := mptcp.AddAddr.Insts.CoreCloneClone
 }
 
-/-- Trait implementation: [fictionet_proto_mptcp::mptcp::{impl core::marker::StructuralPartialEq for fictionet_proto_mptcp::mptcp::AddAddr}]
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
-@[reducible]
-def mptcp.AddAddr.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq mptcp.AddAddr := {
-}
-
 /-- [fictionet_proto_mptcp::mptcp::{impl core::cmp::PartialEq<fictionet_proto_mptcp::mptcp::AddAddr> for fictionet_proto_mptcp::mptcp::AddAddr}::eq]:
     Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/
 def mptcp.AddAddr.Insts.CoreCmpPartialEqAddAddr.eq
   (self : mptcp.AddAddr) (other : mptcp.AddAddr) : Result Bool := do
+  let same_hmac ←
+    match self.hmac with
+    | none => match other.hmac with
+              | none => ok true
+              | some _ => ok false
+    | some a =>
+      match other.hmac with
+      | none => ok false
+      | some b =>
+        core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 a b
   if self.address_id = other.address_id
   then
     let b ←
       mptcp.Address.Insts.CoreCmpPartialEqAddress.eq self.address other.address
     if b
     then
-      let b1 ←
-        core.option.Option.Insts.CoreCmpPartialEqOption.eq
-          core.cmp.PartialEqU16 self.port other.port
+      let b1 ← mptcp.same_u16 self.port other.port
       if b1
-      then
-        core.option.Option.Insts.CoreCmpPartialEqOption.eq
-          (Array.Insts.CoreCmpPartialEqArray 8#usize core.cmp.PartialEqU8)
-          self.hmac other.hmac
+      then ok same_hmac
       else ok false
     else ok false
   else ok false
