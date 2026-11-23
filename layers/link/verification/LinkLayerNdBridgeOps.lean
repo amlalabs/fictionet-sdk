@@ -879,7 +879,7 @@ private theorem resolve6_now_preserves_hasActiveOrTentative {c : _root_.Link.Cal
         · rw [ite_eq_left hpl8] at hrn'
           obtain ⟨en0, hen0, -⟩ := LinkStationSend.ok_of_spec
             (Slice.index_usize_spec s.nd.cache.to_slice pl (by simp [Slice.length, Array.val_to_slice, cache_len_8]; exact hpl8))
-          rw [mem_cache_ref, array_as_ref_eq, Std.bind_ok, hen0, Std.bind_ok] at hrn'
+          rw [mem_cache_ref, Std.bind_ok, hen0, Std.bind_ok] at hrn'
           obtain ⟨ac, hac, hacv⟩ := active_count_spec s.nd
           have hac_le8 : ac.val ≤ 8 := by
             rw [hacv]; unfold activeCount
@@ -1020,7 +1020,7 @@ private theorem prune_owed_preserves_hasActiveOrTentative {c : _root_.Link.Calls
   obtain ⟨s4, -, -, hloop1, -, -, hs4_eq, _, _, _, _, _⟩ :=
     prune_owed_loop1_spec (2 * s3.owed_len.val) inv3 0#usize (Nat.zero_le _) (le_refl _) (by intro _ h; omega) (by intro _ h; omega)
   unfold discovery.Link.prune_owed at hpr
-  rw [hs1_exec, Std.bind_ok, ← hs1_now, hexp, Std.bind_ok, mem_owed_ref, array_as_ref_eq,
+  rw [hs1_exec, Std.bind_ok, ← hs1_now, hexp, Std.bind_ok, mem_owed_ref,
     Std.bind_ok, hlen8, ← hs2_now, hs1_now, hloop0, Std.bind_ok] at hpr
   have hs3_repack : ({
       medium := s3.medium, address := s3.address, addresses := s3.addresses,
@@ -1375,8 +1375,8 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                     obtain ⟨asrc, hasrc⟩ := assigned_source_pure x.nd hcp.2.2.1
                     obtain ⟨pl1, hpl1, hpl1v⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := pl) (y := 1#usize) (usize_add1_bound (by omega)))
                     have hpl1e : pl1.val = pl.val + 1 := by simpa using hpl1v
-                    rw [discovery.Link.timers_loop1.eq_1, cache_len_eq, Std.bind_ok, ite_eq_left (hpl8 : pl < 8#usize),
-                      mem_cache_ref, array_as_ref_eq, Std.bind_ok, hn, Std.bind_ok] at hy
+                    rw [discovery.Link.timers_loop1.eq_1, cache_len_eq, Std.bind_ok, ite_eq_left (show pl < 8#usize by scalar_tac),
+                      mem_cache_ref, Std.bind_ok, hn, Std.bind_ok] at hy
                     by_cases hnz : n.address ≠ 0#u128
                     · have hnz_b : (n.address != 0#u128) = true := by simp [hnz]
                       cases hwn : n.want_ns with
