@@ -122,6 +122,20 @@ package protoHttp1 where
 @[default_target] lean_lib Http1BridgeSendProtocol
 @[default_target] lean_lib Http1BridgeLinesRef
 
+@[default_target] lean_lib Http1BridgeLinesRefOctet
+
+@[default_target] lean_lib Http1BridgeLinesRefWords
+
+@[default_target] lean_lib Http1BridgeLinesRefClose
+
+@[default_target] lean_lib Http1BridgeLinesRefLoop
+
+@[default_target] lean_lib Http1BridgeLinesRefAdvance
+
+@[default_target] lean_lib Http1BridgeLinesRefJudge
+
+@[default_target] lean_lib Http1BridgeLinesRefScan
+
 @[default_target] lean_lib Http1BridgeLines
 
 @[default_target] lean_lib Http1BridgeHeadSection
@@ -172,6 +186,8 @@ package protoHttp1 where
 @[default_target] lean_lib Http1RfcHeadVerdict
 
 @[default_target] lean_lib Http1BridgeLinesStep
+
+@[default_target] lean_lib Http1BridgeLinesScan
 
 @[default_target] lean_lib Http1RfcLinesServer
 
