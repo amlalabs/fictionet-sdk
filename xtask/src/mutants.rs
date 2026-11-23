@@ -18,7 +18,7 @@ const FOUNDATIONS: [&str; 3] = ["propext", "Classical.choice", "Quot.sound"];
 
 /// The marker lines of the closure report (`xtask/mutants/Closure.lean`).
 const THEOREM_LINE: &str = "MUTANTS-THEOREM\t";
-const CLOSURE_LINE: &str = "MUTANTS-CLOSURE\t";
+const RANGES_LINE: &str = "MUTANTS-RANGES\t";
 const END_LINE: &str = "MUTANTS-END\t";
 
 /// One seeded mutant: a patch file in `xtask/mutants/` and its header.
@@ -277,8 +277,9 @@ struct Baseline {
 /// A theorem's module and the axioms it rests on.
 type Head = (String, Vec<String>);
 
-/// A declaration of a closure: its module, first and last line, and name.
-type Declaration = (String, u32, u32, String);
+/// Source lines of a closure: a module, and the first and last line of one
+/// of its declarations.
+type Declaration = (String, u32, u32);
 
 fn run_all(run: &Run, mutants: &[Mutant]) -> io::Result<()> {
     let baseline_tree = run.work.join("baseline");
@@ -501,8 +502,9 @@ fn baseline(run: &Run, tree: &Path, mutants: &[Mutant]) -> io::Result<Baseline> 
         }
     }
     let probe = fs::read_to_string(run.root.join("xtask/mutants/Closure.lean"))?;
+    let skip = generated_roots(run)?;
     for (package, theorems) in &by_package {
-        add_probe(&tree.join(package), &probe, theorems)?;
+        add_probe(&tree.join(package), &probe, theorems, &skip)?;
     }
     let packages: Vec<String> = by_package.keys().map(|&p| p.to_owned()).collect();
     let theorems: BTreeSet<&str> = by_package.values().flatten().copied().collect();
@@ -550,43 +552,50 @@ fn baseline(run: &Run, tree: &Path, mutants: &[Mutant]) -> io::Result<Baseline> 
     ))
 }
 
-/// Adds the closure report to a package: `MutantsClosure<package>.lean` and
-/// a default `lean_lib` for it.
-fn add_probe(package: &Path, probe: &str, theorems: &BTreeSet<&str>) -> io::Result<()> {
+/// Adds the closure report to a package: for each theorem a module
+/// `MutantsClosure<package><n>.lean` and a default `lean_lib` for it.
+fn add_probe(
+    package: &Path,
+    probe: &str,
+    theorems: &BTreeSet<&str>,
+    skip: &[String],
+) -> io::Result<()> {
     let lakefile_path = package.join("lakefile.lean");
-    let lakefile = fs::read_to_string(&lakefile_path)?;
+    let mut lakefile = fs::read_to_string(&lakefile_path)?;
     let name = lakefile
         .lines()
         .find_map(|line| line.strip_prefix("package ")?.split_whitespace().next())
-        .ok_or_else(|| Error::other(format!("{} declares no package", lakefile_path.display())))?;
-    let libraries: Vec<&str> = lakefile
+        .ok_or_else(|| Error::other(format!("{} declares no package", lakefile_path.display())))?
+        .to_owned();
+    let mut imports = String::from("import Lean\n");
+    for library in lakefile
         .lines()
         .filter_map(|line| line.split_once("lean_lib ")?.1.split_whitespace().next())
-        .collect();
-    let lib = format!("MutantsClosure{}{}", name[..1].to_uppercase(), &name[1..]);
-    let mut text = String::from("import Lean\n");
-    for library in &libraries {
-        let _ = writeln!(text, "import {library}");
+    {
+        let _ = writeln!(imports, "import {library}");
     }
-    text.push_str(probe);
-    let names: Vec<String> = theorems.iter().map(|t| format!("`{t}")).collect();
-    let _ = writeln!(
-        text,
-        "\n#eval MutantsClosure.report #[{}]",
-        names.join(", ")
-    );
-    fs::write(package.join(format!("{lib}.lean")), text)?;
-    fs::write(
-        lakefile_path,
-        format!("{lakefile}\n@[default_target] lean_lib {lib}\n"),
-    )
+    let skip: Vec<String> = skip.iter().map(|root| format!("`{root}")).collect();
+    for (index, theorem) in theorems.iter().enumerate() {
+        let lib = format!(
+            "MutantsClosure{}{}{index}",
+            name[..1].to_uppercase(),
+            &name[1..]
+        );
+        let text = format!(
+            "{imports}{probe}\n#eval MutantsClosure.report `{theorem} #[{}]\n",
+            skip.join(", ")
+        );
+        fs::write(package.join(format!("{lib}.lean")), text)?;
+        let _ = write!(lakefile, "\n@[default_target] lean_lib {lib}\n");
+    }
+    fs::write(lakefile_path, lakefile)
 }
 
 /// The closure report in a build log. A theorem's report counts only when
-/// its end line follows it with the number of closure lines read.
+/// its end line follows it with the number of module lines read.
 fn read_report(log: &str) -> Baseline {
     let mut report = Baseline::default();
-    let mut open: Option<(String, Head, Vec<Declaration>)> = None;
+    let mut open: Option<(String, Head, Vec<Declaration>, usize)> = None;
     for line in log.lines() {
         if let Some(at) = line.find(THEOREM_LINE) {
             let fields: Vec<&str> = line[at + THEOREM_LINE.len()..].split('\t').collect();
@@ -597,25 +606,36 @@ fn read_report(log: &str) -> Baseline {
                         .filter(|a| !a.is_empty())
                         .map(str::to_owned)
                         .collect();
-                    Some((theorem.to_owned(), (module.to_owned(), axioms), Vec::new()))
+                    Some((
+                        theorem.to_owned(),
+                        (module.to_owned(), axioms),
+                        Vec::new(),
+                        0,
+                    ))
                 }
                 _ => None,
             };
-        } else if let Some(at) = line.find(CLOSURE_LINE) {
-            let fields: Vec<&str> = line[at + CLOSURE_LINE.len()..].split('\t').collect();
-            if let Some((theorem, _, closure)) = &mut open
-                && let [of, module, first, last, name] = fields[..]
+        } else if let Some(at) = line.find(RANGES_LINE) {
+            let fields: Vec<&str> = line[at + RANGES_LINE.len()..].split('\t').collect();
+            if let Some((theorem, _, closure, modules)) = &mut open
+                && let [of, module, spans] = fields[..]
                 && of == theorem
-                && let (Ok(first), Ok(last)) = (first.parse(), last.parse())
             {
-                closure.push((module.to_owned(), first, last, name.to_owned()));
+                *modules += 1;
+                for span in spans.split(',') {
+                    if let Some((first, last)) = span.split_once('-')
+                        && let (Ok(first), Ok(last)) = (first.parse(), last.parse())
+                    {
+                        closure.push((module.to_owned(), first, last));
+                    }
+                }
             }
         } else if let Some(at) = line.find(END_LINE) {
             let fields: Vec<&str> = line[at + END_LINE.len()..].split('\t').collect();
-            if let Some((theorem, head, closure)) = open.take()
+            if let Some((theorem, head, closure, modules)) = open.take()
                 && let [of, count] = fields[..]
                 && of == theorem
-                && count.parse() == Ok(closure.len())
+                && count.parse() == Ok(modules)
             {
                 report.theorems.insert(theorem.clone(), head);
                 report.closure.insert(theorem, closure);
@@ -847,14 +867,17 @@ fn failure(baseline: &Baseline, log: &LakeLog, theorem: &str) -> Option<String> 
     let inside = log.errors.iter().filter(|e| !e.linter).find_map(|error| {
         closure
             .iter()
-            .find(|(module, first, last, _)| {
+            .find(|(module, first, last)| {
                 *module == error.module && (*first..=*last).contains(&error.line)
             })
-            .map(|(_, _, _, name)| (name, error))
+            .map(|(_, first, last)| (first, last, error))
     });
-    if let Some((name, error)) = inside {
-        let first = error.text.lines().next().unwrap_or_default();
-        return Some(format!("{name} fails: {}: {first}", error.module));
+    if let Some((first, last, error)) = inside {
+        let message = error.text.lines().next().unwrap_or_default();
+        return Some(format!(
+            "{}, in its proof's declaration at lines {first}-{last}: {message}",
+            error.module
+        ));
     }
     let short = theorem.rsplit('.').next().unwrap_or(theorem);
     log.acceptance
@@ -962,11 +985,11 @@ Acceptance.lean:7:0: error: #rfc_acceptance TcpLayerUser.calls_rfc refused
     fn reads_the_closure_report() {
         let report = read_report(
             "info: MutantsClosureLayerTcp.lean:9:0: MUTANTS-THEOREM\tA.top\tA\tpropext,Quot.sound\n\
-             MUTANTS-CLOSURE\tA.top\tA\t7\t7\tA.top\n\
-             MUTANTS-CLOSURE\tA.top\tB\t3\t5\tB.lemma\n\
+             MUTANTS-RANGES\tA.top\tA\t7-7\n\
+             MUTANTS-RANGES\tA.top\tB\t3-5,9-12\n\
              MUTANTS-END\tA.top\t2\n\
              info: X.lean:1:0: MUTANTS-THEOREM\tC.cut\tC\tpropext\n\
-             MUTANTS-CLOSURE\tC.cut\tC\t1\t2\tC.cut\n\
+             MUTANTS-RANGES\tC.cut\tC\t1-2\n\
              info: rfcAcceptance: no previous manifest\n",
         );
         assert_eq!(
@@ -976,12 +999,9 @@ Acceptance.lean:7:0: error: #rfc_acceptance TcpLayerUser.calls_rfc refused
                 vec!["propext".to_owned(), "Quot.sound".to_owned()]
             )
         );
-        assert_eq!(report.closure["A.top"].len(), 2);
+        assert_eq!(report.closure["A.top"].len(), 3);
         assert!(!report.theorems.contains_key("C.cut"));
-        assert_eq!(
-            report.closure["A.top"][1],
-            ("B".to_owned(), 3, 5, "B.lemma".to_owned())
-        );
+        assert_eq!(report.closure["A.top"][2], ("B".to_owned(), 9, 12));
     }
 
     #[test]
