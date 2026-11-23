@@ -268,6 +268,12 @@ def Done (B0 : List U8) (fls : List Bytes) (kept : Nat) (bytes : List U8)
     (unfoldLines fls)[k]? = some (seg bytes r.start.val r.end.val) ∧
     r.clean = (seg bytes r.start.val r.end.val).all valueOctet
 
+/-- The row table `unfold` leaves keeps its length, and its rows end no later
+than the last line it read: it only moves octets down. -/
+def Below (R0 : List http1.lines.Row) (count kept : Nat) (rows : List http1.lines.Row) : Prop :=
+  rows.length = R0.length ∧
+    ∀ k, k < kept → ∃ r ri, rows[k]? = some r ∧ R0[count - 1]? = some ri ∧ r.end.val ≤ ri.end.val
+
 theorem then_spec {α β : Type} {m : Result α} {P : α → Prop} (hm : ∃ x, m = ok x ∧ P x)
     {k : α → Result β} {Q : β → Prop} (h : ∀ x, P x → ∃ res, k x = ok res ∧ Q res) :
     ∃ res, Aeneas.Std.bind m k = ok res ∧ Q res := by
@@ -572,6 +578,19 @@ theorem inv_done {B0 : List U8} {R0 : List http1.lines.Row} {count : Nat} {fls :
     rw [Built.lines, List.getElem?_append_right (Nat.le_refl _), Nat.sub_self, hseg]
     rfl
 
+theorem inv_below {B0 : List U8} {R0 : List http1.lines.Row} {count : Nat} {fls : List Bytes}
+    {bytes : List U8} {rows : List http1.lines.Row} {kept next floor : Nat} {b : Built}
+    (hinv : Inv B0 R0 fls count bytes rows kept next floor b) :
+    Below R0 count kept rows := by
+  obtain ⟨-, -, hrl, hkept, -, -, lr, ri, hlr, hri, hfl, hel, hle, -, -, -, -, -, hdone, -⟩ := hinv
+  refine ⟨hrl, fun k hk => ?_⟩
+  by_cases hkd : k < b.done.length
+  · obtain ⟨rk, hrk, -, h2, -⟩ := hdone k hkd
+    exact ⟨rk, ri, hrk, hri, by omega⟩
+  · have hk' : k = b.done.length := by omega
+    subst hk'
+    exact ⟨lr, ri, hlr, hri, hle⟩
+
 /-! ## The loop -/
 
 theorem usize_le_max (x : Usize) : x.val ≤ Usize.max := by scalar_tac
@@ -587,7 +606,7 @@ theorem unfold_loop_spec {B0 : List U8} {R0 : List http1.lines.Row} {fls : List 
       ((i.val = 0 ∧ Start B0 R0 count.val bytes.val rows.val kept.val next.val floor.val) ∨
         (1 ≤ i.val ∧ Inv B0 R0 fls i.val bytes.val rows.val kept.val next.val floor.val b)) →
       ∃ res, http1.head.unfold_loop bytes rows count kept next floor i = ok res ∧
-        Done B0 fls res.1.val res.2.1.val res.2.2.val := by
+        Done B0 fls res.1.val res.2.1.val res.2.2.val ∧ Below R0 count.val res.1.val res.2.2.val := by
   intro n
   induction n with
   | zero =>
@@ -599,13 +618,14 @@ theorem unfold_loop_spec {B0 : List U8} {R0 : List http1.lines.Row} {fls : List 
     rw [http1.head.unfold_loop]
     simp only [hc, ↓reduceIte]
     refine ⟨_, rfl, ?_⟩
-    rcases hst with ⟨hi0, hb, -, hk, -⟩ | ⟨hi1, hinv⟩
+    rcases hst with ⟨hi0, hb, hrw, hk, -⟩ | ⟨hi1, hinv⟩
     · have hc0 : count.val = 0 := by omega
       have hf : fls = [] := List.eq_nil_of_length_eq_zero (by rw [hL.len, hc0])
       subst hf
-      exact ⟨by rw [hb], by rw [hk]; rfl, fun k hk' => by simp [hk] at hk'⟩
+      exact ⟨⟨by rw [hb], by rw [hk]; rfl, fun k hk' => by simp [hk] at hk'⟩,
+        by rw [hrw], fun k hk' => by simp [hk] at hk'⟩
     · rw [show i.val = count.val by omega] at hinv
-      exact inv_done hL (by omega) hinv
+      exact ⟨inv_done hL (by omega) hinv, inv_below hinv⟩
   | succ n ih =>
     intro bytes rows kept next floor i b hn hic hst
     have hi : i.val < count.val := by omega
@@ -755,10 +775,11 @@ theorem unfold_loop_spec {B0 : List U8} {R0 : List http1.lines.Row} {fls : List 
 /-- `head::unfold` over the rows of a section's lines, each closed by CR and
 apart from the next by CRLF: the rows it leaves hold the logical lines of the
 reference's `unfoldLines`, each obs-fold replaced by one SP (RFC 9112 5.2). -/
-theorem unfold_spec (bytes : Slice U8) (rows : Slice http1.lines.Row) (count : Usize)
+theorem unfold_spec_below (bytes : Slice U8) (rows : Slice http1.lines.Row) (count : Usize)
     (fls : List Bytes) (hL : Lines bytes.val rows.val count.val fls) :
     ∃ kept bytes' rows', http1.head.unfold bytes rows count = ok (kept, bytes', rows') ∧
-      Done bytes.val fls kept.val bytes'.val rows'.val := by
+      Done bytes.val fls kept.val bytes'.val rows'.val ∧
+      Below rows.val count.val kept.val rows'.val := by
   unfold http1.head.unfold
   simp only [Head.row_eq, lift, bind_ok]
   have h00 : (0#usize : Usize).val = 0 := by simp
@@ -775,12 +796,23 @@ theorem unfold_spec (bytes : Slice U8) (rows : Slice http1.lines.Row) (count : U
     0#usize ⟨[], [], []⟩ rfl (by simp) (Or.inl ⟨h00, rfl, rfl, h00, hstart⟩)
   exact ⟨kept, bytes', rows', hres, hd⟩
 
+/-- `head::unfold` over the rows of a section's lines, each closed by CR and
+apart from the next by CRLF: the rows it leaves hold the logical lines of the
+reference's `unfoldLines`, each obs-fold replaced by one SP (RFC 9112 5.2). -/
+theorem unfold_spec (bytes : Slice U8) (rows : Slice http1.lines.Row) (count : Usize)
+    (fls : List Bytes) (hL : Lines bytes.val rows.val count.val fls) :
+    ∃ kept bytes' rows', http1.head.unfold bytes rows count = ok (kept, bytes', rows') ∧
+      Done bytes.val fls kept.val bytes'.val rows'.val := by
+  obtain ⟨kept, bytes', rows', hres, hd, -⟩ := unfold_spec_below bytes rows count fls hL
+  exact ⟨kept, bytes', rows', hres, hd⟩
+
 #print axioms move_down_spec
 #print axioms plain_inv0
 #print axioms plain_inv
 #print axioms fold_inv
 #print axioms inv_done
 #print axioms unfold_loop_spec
+#print axioms unfold_spec_below
 #print axioms unfold_spec
 
 

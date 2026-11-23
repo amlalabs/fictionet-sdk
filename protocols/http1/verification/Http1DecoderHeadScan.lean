@@ -51,10 +51,10 @@ theorem rowsOf_rel {L : Usize} (B : LB) (w : Bytes) (o : Out)
 /-- Where a scan that settled the octets `w` left the scanner: the model's
 state it stands for, with the reference's lines and where the scanner stopped
 (`Halt`). -/
-def StopAt {L : Usize} (B : LB) (w : Bytes) (f : http1.lines.Found) (st : http1.lines.Scanner)
+def StopAt {L : Usize} (B : LB) (q w : Bytes) (f : http1.lines.Found) (st : http1.lines.Scanner)
     (rows : Std.Array http1.lines.Row L) : Prop :=
-  ∃ s, Rel st rows s ∧ foundOf B (outOf f, s) = refRows B w ∧ s.pos ≤ w.length ∧
-    Halt B w (outOf f, s)
+  ∃ s, Rel st rows s ∧ foundOf B (outOf f, s) = refRows B w ∧ q.length ≤ s.pos ∧
+    s.pos ≤ w.length ∧ Halt B w (outOf f, s) ∧ (B.startLine = false → s.started = true)
 
 /-- The translated scanner, tracked as the model's (`Tracks`), meets `ScanSpec`,
 for a section with a start-line or without one. -/
@@ -71,7 +71,7 @@ def scanSpec_tracks {L : Usize} (startLine : Bool) (bd : http1.lines.Bounds)
     subst hst'
     exact ht
   scan := fun q st rows bytes ht hq hw => by
-    obtain ⟨f, st', rows', s', hscan, hrel, hfound, -, hle, hat, hmore, hhalt⟩ :=
+    obtain ⟨f, st', rows', s', hscan, hrel, hfound, hq1, hle, hat, hmore, hhalt, hsd⟩ :=
       scan_step bd startLine hB hL q st rows ht bytes hq hw
     have hout : outOf f = (ref (lbOf startLine bd) (sb bytes)).out := by
       have := congrArg Prod.fst hfound
@@ -81,7 +81,8 @@ def scanSpec_tracks {L : Usize} (startLine : Bool) (bd : http1.lines.Bounds)
       exact ⟨hf, (hmore hf).2⟩
     · exact rowsOf_rel (lbOf startLine bd) (sb bytes) (outOf f) st' rows' s' hrel hfound
     · have hf : f ≠ .More := fun e => hm (by rw [← hout, e]; rfl)
-      exact ⟨s', hrel, hfound, by rw [← hrel.1]; exact hle, hhalt hf⟩
+      exact ⟨s', hrel, hfound, by rw [← hrel.1]; exact hq1, by rw [← hrel.1]; exact hle, hhalt hf,
+        hsd⟩
 
 /-- The server's head bounds, as the reference of the lines reads them. -/
 theorem lbOf_server (limits : http1.head.Limits) (bd : http1.lines.Bounds) (lim : Limits)

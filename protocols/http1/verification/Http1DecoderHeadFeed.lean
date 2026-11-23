@@ -30,8 +30,8 @@ structure ScanSpec (LINES : Usize) (B : LB) (bd : http1.lines.Bounds) where
   Inv : Bytes → http1.lines.Scanner → Std.Array http1.lines.Row LINES → Prop
   /-- What else holds of a scan that settled the octets, with the scanner and
   rows it left (a trailer section's reader needs where the scanner stopped). -/
-  Stop : Bytes → http1.lines.Found → http1.lines.Scanner → Std.Array http1.lines.Row LINES →
-    Prop
+  Stop : Bytes → Bytes → http1.lines.Found → http1.lines.Scanner →
+    Std.Array http1.lines.Row LINES → Prop
   fresh : ∀ st rows, http1.lines.Scanner.new B.startLine = ok st → Inv [] st rows
   scan : ∀ q st rows (bytes : Slice U8), Inv q st rows → q <+: sb bytes →
     (sb bytes).length < Usize.max →
@@ -40,7 +40,7 @@ structure ScanSpec (LINES : Usize) (B : LB) (bd : http1.lines.Bounds) where
       ((ref B (sb bytes)).out ≠ .more → outOf found = (ref B (sb bytes)).out ∧
         HeadScanned B (sb bytes) st' (Array.to_slice rows') ∧
         (∀ m, (outOf found = .done m ∨ outOf found = .doneOver m) → st'.at.val = m) ∧
-        Stop (sb bytes) found st' rows')
+        Stop q (sb bytes) found st' rows')
 
 /-! ## The reference on prefixes -/
 
@@ -125,7 +125,7 @@ theorem scan_in_place {HEAD LINES : Usize} {B : LB} {bd : http1.lines.Bounds}
       ((ref B (sb rest)).out ≠ .more → outOf found = (ref B (sb rest)).out ∧
         HeadScanned B (sb rest) d'.scanner (Array.to_slice d'.rows) ∧ d'.buffered = false ∧
         (∀ m, (outOf found = .done m ∨ outOf found = .doneOver m) → taken.val = m) ∧
-        S.Stop (sb rest) found d'.scanner d'.rows) := by
+        S.Stop [] (sb rest) found d'.scanner d'.rows) := by
   obtain ⟨found, st, rows, hscan, hmore, hset⟩ :=
     S.scan [] d.scanner d.rows rest hinv (List.nil_prefix) (by rw [sb_length]; exact hmaxlen)
   unfold http1.decoder.Decoder.scan
@@ -260,7 +260,7 @@ theorem scan_buffered {HEAD LINES : Usize} {B : LB} {bd : http1.lines.Bounds}
             (q ++ sb rest).take (settledAt B (q ++ sb rest)) ∧
           HeadScanned B ((q ++ sb rest).take (settledAt B (q ++ sb rest))) d'.scanner
             (Array.to_slice d'.rows)) ∧
-        S.Stop ((q ++ sb rest).take (q.length + min rest.val.length (HEAD.val - q.length)))
+        S.Stop q ((q ++ sb rest).take (q.length + min rest.val.length (HEAD.val - q.length)))
           found d'.scanner d'.rows ∧
         ((∀ n, found ≠ .End n ∧ found ≠ .EndOver n) →
           d'.filled.val = q.length + min rest.val.length (HEAD.val - q.length) ∧

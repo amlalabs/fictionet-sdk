@@ -1,8 +1,10 @@
 import Http1DecoderChunked
 import Http1DecoderHeadScan
--- import Http1TrailerRuled
--- import Http1TrailerOver
+import Http1TrailerRuled
+import Http1TrailerOver
 import Http1TrailerVerdict
+import Http1TrailerStop
+import Http1TrailerEnd
 
 /-! # The trailer section of a chunked body, over every cut of the stream
 
@@ -77,7 +79,7 @@ limits (`fn fits`), and `b` bounds the trailer section as the decoder does. -/
 structure Ctx : Prop where
   bounds : http1.decoder.bounds d0.config.limits d0.server false = ok d0.trailer_bounds
   fits : Http1BridgeDecoder.Fits d0.config.limits HEAD.val LINES.val
-  head : HEAD.val < Usize.max
+  head : HEAD.val + 3 ≤ Usize.max
   trailer : b.maxTrailer = d0.config.limits.max_trailer.val
   line : b.maxFieldLine = d0.config.limits.max_field_line.val
 
@@ -184,7 +186,7 @@ theorem scan_tr (hc : Ctx b d0) (d : Decoder HEAD LINES) (T : List U8) (hS : Sam
         outOf found = (ref (TB d0) (specBytes T ++ sb rest)).out ∧
         ∃ W', W' <+: specBytes T ++ sb rest ∧ specBytes T <+: W' ∧
           ref (TB d0) W' = ref (TB d0) (specBytes T ++ sb rest) ∧
-          Http1Rfc.StopAt (TB d0) W' found d2.scanner d2.rows ∧
+          Http1Rfc.StopAt (TB d0) (specBytes T) W' found d2.scanner d2.rows ∧
           ((∀ n, found ≠ .End n ∧ found ≠ .EndOver n) → sb bytes = W') ∧
           (∀ n, found = .End n → taken.val + T.length = n.val ∧
             (specBytes T ++ sb rest).take n.val <+: sb bytes ∧
@@ -246,7 +248,7 @@ theorem scan_tr (hc : Ctx b d0) (d : Decoder HEAD LINES) (T : List U8) (hS : Sam
     obtain ⟨found, taken, d', hscan, ⟨sc, rows, buffer, filled, rfl⟩, hmore, hset⟩ :=
       Http1Rfc.scan_buffered S d rest (specBytes T) hbuf 
         (by rw [Http1DecoderChunks.sb_length, hfill]) hq hinv
-        hqd (tr_room hc) hqH hc.head
+        hqd (tr_room hc) hqH (by have := hc.head; omega)
     refine ⟨found, taken, _, by rw [hTB]; exact hscan, _, rfl, ?_⟩
     simp only [hbuf, ↓reduceIte]
     refine ⟨⟨sc, rows, buffer, filled, true, d.origin, by simp [← hbuf]⟩, ?_⟩
@@ -320,6 +322,126 @@ theorem scan_tr (hc : Ctx b d0) (d : Decoder HEAD LINES) (T : List U8) (hS : Sam
           rw [show sb bt = specBytes bt.val from rfl, hbtv', hb2, hsn]
         refine ⟨by rw [← hsn]; omega, by rw [hsb], by rw [hsb]; exact List.take_prefix _ _⟩
 
+/-! ## Facts the call uses -/
+
+/-- The check kept stays true of more octets, more lines, a later unfinished
+line and more octets read. -/
+theorem checkOk_grow {W W' : Bytes} {ls ls' : List Bytes} {line line' pos pos' : Nat}
+    {c : http1.decoder.TrailerCheck} (h : CheckOk W ls line pos c) (hW : W <+: W')
+    (hls : ls <+: ls') (hl : line ≤ line') (hlm : line' < Usize.max) (hp : pos ≤ pos')
+    (hpW : pos ≤ W.length) :
+    CheckOk W' ls' line' pos' c := by
+  obtain ⟨h1, h2, h3, h4⟩ := h
+  refine ⟨le_trans h1 hls.length_le, fun i hi hic => ?_, ?_, fun he => ?_⟩
+  · have hi' : i < ls.length := by omega
+    have := h2 i hi' hic
+    rwa [List.IsPrefix.getElem hls hi'] at this
+  · rcases h3 with h | h
+    · exact Or.inl (by omega)
+    · exact Or.inr h
+  · have hel : c.line.val = line := by
+      rcases h3 with h | h
+      · omega
+      · omega
+    obtain ⟨k1, k2, k3, k4⟩ := h4 hel
+    have hl' : line = line' := by omega
+    subst hl'
+    have hWt : ∀ m, m ≤ W.length → W'.take m = W.take m := by
+      intro m hm
+      obtain ⟨u, rfl⟩ := hW
+      rw [List.take_append_of_le_length hm]
+    refine ⟨k1, by omega, by rw [hWt _ (by omega)]; exact k3, fun hn => ?_⟩
+    obtain ⟨n1, n2, n3⟩ := k4 hn
+    refine ⟨n1, by omega, ?_⟩
+    obtain ⟨u, rfl⟩ := hW
+    rw [List.getElem?_append_left (by omega)]
+    exact n3
+
+/-- A scanner ready after octets with a bare CR in the unfinished line: the
+octets are no trailer section's start. -/
+theorem bare_ready {W : Bytes} {s : MS} {ls : List Bytes} {t : Bytes}
+    (hsplit : split W = some (ls, t)) (hph : PhaseOk t s)
+    (hnb : s.phase = .bare → W.getLast? ≠ some bCR) (hb : s.bare = true) (prev : Bool) :
+    trailerTailOk prev t = false := by
+  have ht := split_shape W ls t hsplit
+  unfold PhaseOk at hph
+  cases hp : s.phase <;> rw [hp] at hph
+  · rw [hph.2.2] at hb; cases hb
+  · rw [hph.2.2.2] at hb; cases hb
+  · -- a CR before the last octet, which is a CR
+    obtain ⟨hl, -, -, hba⟩ := hph
+    rw [hb] at hba
+    obtain ⟨u, rfl⟩ := List.getLast?_eq_some_iff.mp hl
+    have hcu : bCR ∈ u := by simpa using hba.symm
+    rw [Http1Spec.Ref.ChunkedFacts.tailOk_cr]
+    have hne : u.isEmpty = false := by
+      cases u with
+      | nil => simp at hcu
+      | cons _ _ => rfl
+    rw [hne, Bool.false_or]
+    exact (Http1TrailerScanner.bad_octet hcu (by decide) prev).2.1
+  · obtain ⟨-, hcr, -, -⟩ := hph
+    have hlast : t.getLast? ≠ some bCR := by
+      intro h
+      apply hnb hp
+      rw [ht.1, List.getLast?_append_of_ne_nil _ (List.ne_nil_of_mem hcr)]
+      exact h
+    exact Http1TrailerScanner.tail_bad hcr (by decide) (fun h => absurd h hlast) prev
+
+/-- The line the scanner is in only moves on as octets come. -/
+theorem line_mono {P u : Bytes} {ls1 ls2 : List Bytes} {t1 t2 : Bytes}
+    (h1 : split P = some (ls1, t1)) (h2 : split (P ++ u) = some (ls2, t2)) :
+    P.length - t1.length ≤ (P ++ u).length - t2.length := by
+  have e1 := split_length _ _ _ h1
+  have e2 := split_length _ _ _ h2
+  have hpre := Http1Rfc.Lines.split_prefix_lines h1 h2
+  have ho : off ls2 ls1.length = off ls1 ls1.length := by
+    unfold off
+    obtain ⟨v, rfl⟩ := hpre
+    rw [List.take_left, List.take_length]
+  have hm := off_mono ls2 ls1.length ls2.length hpre.length_le
+  omega
+
+/-- A section's octets that are not over the limits have no prefix that is. -/
+theorem tlq_take_false {W : Bytes} (h : tlq b W = false) (j : Nat) : tlq b (W.take j) = false := by
+  cases ht : tlq b (W.take j)
+  · rfl
+  · have := tlq_mono b ht (W.drop j)
+    rw [List.take_append_drop] at this
+    rw [this] at h; cases h
+
+/-- The reference of the lines never finds a start-line flaw in a trailer
+section: it has no start-line. -/
+theorem ref_not_start (server : Bool) (mt ml : Nat) (W : Bytes) (f : Flaw) :
+    (ref (trLB server mt ml) W).out ≠ .start f := by
+  have hv : ∀ q, verdictAt (trLB server mt ml) q ≠ some (.start f) := by
+    intro q
+    unfold verdictAt
+    split
+    · split
+      · unfold bareVerdict; simp; split_ifs <;> simp
+      · simp
+    · split
+      · unfold closeVerdict
+        simp only [tr_started, ↓reduceIte]
+        split_ifs <;> simp
+      · unfold openVerdict
+        simp only [tr_started, Bool.true_or, ↓reduceIte]
+        split_ifs <;> simp
+  unfold ref
+  split
+  · rename_i k v hf
+    simp only
+    intro hv'
+    subst hv'
+    obtain ⟨-, -, h3, -⟩ := (first_some_iff _ _ k _).mp hf
+    exact hv _ h3
+  · simp only
+    unfold endVerdict
+    split
+    · split_ifs <;> simp
+    · simp
+
 /-! ## A call in the trailer section -/
 
 /-- The trailer section's octets read through `fr`: the reference reads the
@@ -332,9 +454,127 @@ theorem chunked_tr {P C T : List U8} {x : List U8} {k : Nat}
   rw [chunkedRun_frame, sb_append, hfr, sb_append]
   rfl
 
+/-! ## Where the reference first breaks the section -/
+
+/-- Before the empty line, with thresholds `r` (lines ruled out) and `p`
+(limits passed) over the prefixes up to `K`, unbroken at `n0` and broken by
+`K`: the reference first breaks the section at an octet after `n0`, with
+`errOf`. -/
+theorem break_at (server : Bool) (c W : Bytes) (n0 K r p : Nat) (ho : Open W K) (hn0K : n0 ≤ K)
+    (hm : trailerRun server b c (W.take n0) = .more c)
+    (hr : ∀ j, j ≤ K → okq (W.take j) = decide (j < r))
+    (hp : ∀ j, j ≤ K → tlq b (W.take j) = decide (p ≤ j)) (hbr : r ≤ K ∨ p ≤ K) :
+    ∃ m, n0 < m ∧ m ≤ K ∧ trailerRun server b c (W.take (m - 1)) = .more c ∧
+      trailerRun server b c (W.take m) = .broken c (errOf server r p) := by
+  have hrun : ∀ j, n0 ≤ j → j ≤ K →
+      trailerRun server b c (W.take j) = runOf server (decide (j < r)) (decide (p ≤ j)) c := by
+    intro j _ hj
+    obtain ⟨ls, t, hs, hne⟩ := ho j hj
+    rw [tr_open server b c _ hs hne, hr j hj, hp j hj]
+  have hn0 : n0 < r ∧ n0 < p := by
+    have := hrun n0 (Nat.le_refl _) hn0K
+    rw [hm] at this
+    unfold runOf at this
+    cases h1 : decide (n0 < r) <;> cases h2 : decide (p ≤ n0) <;> rw [h1, h2] at this <;>
+      cases server <;> simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false,
+        Bool.not_true, reduceCtorEq] at this <;> simp only [decide_eq_true_eq, decide_eq_false_iff_not] at h1 h2 <;>
+      omega
+  obtain ⟨h1, h2, h3, h4⟩ := first_break server b c W n0 K r p hrun hn0 hbr
+  exact ⟨min r p, h1, h2, h3, h4⟩
+
+/-- At an LF with no CR before it, after `m` octets before the empty line
+with thresholds `r` and `p` over them: the reference first breaks the section
+by the LF, with `errOf` of the thresholds over the octets with the LF. -/
+theorem break_lf (server : Bool) (c W : Bytes) (n0 m r p : Nat) (ho : Open W m)
+    (hlf : W[m]? = some bLF) {ls : List Bytes} {t : Bytes} (hsp : split (W.take m) = some (ls, t))
+    (hcr : t.getLast? ≠ some bCR) (hn0m : n0 ≤ m)
+    (hm : trailerRun server b c (W.take n0) = .more c)
+    (hr : ∀ j, j ≤ m → okq (W.take j) = decide (j < r))
+    (hp : ∀ j, j ≤ m → tlq b (W.take j) = decide (p ≤ j)) :
+    ∃ mm, n0 < mm ∧ mm ≤ m + 1 ∧ trailerRun server b c (W.take (mm - 1)) = .more c ∧
+      trailerRun server b c (W.take mm) = .broken c (errOf server (min r (m + 1))
+        (if p ≤ m then p else if tlq b (W.take (m + 1)) then m + 1 else m + 2)) := by
+  have hne := (ho m (Nat.le_refl _))
+  obtain ⟨ls', t', hs', hne'⟩ := hne
+  rw [hsp] at hs'
+  simp only [Option.some.injEq, Prod.mk.injEq] at hs'
+  obtain ⟨rfl, rfl⟩ := hs'
+  have hml : m < W.length := by
+    by_contra hc; rw [List.getElem?_eq_none (by omega)] at hlf; cases hlf
+  have htk : W.take (m + 1) = W.take m ++ [bLF] := by
+    rw [List.take_add_one, hlf]; rfl
+  generalize hp' : (if p ≤ m then p else if tlq b (W.take (m + 1)) then m + 1 else m + 2) = p'
+  have hrun : ∀ j, n0 ≤ j → j ≤ m + 1 →
+      trailerRun server b c (W.take j) =
+        runOf server (decide (j < min r (m + 1))) (decide (p' ≤ j)) c := by
+    intro j _ hj
+    by_cases hjm : j ≤ m
+    · obtain ⟨ls2, t2, hs2, hne2⟩ := ho j hjm
+      rw [tr_open server b c _ hs2 hne2, hr j hjm, hp j hjm]
+      congr 1
+      · simp only [decide_eq_decide]; omega
+      · rw [← hp']; simp only [decide_eq_decide]; split_ifs <;> omega
+    · have hj : j = m + 1 := by omega
+      subst hj
+      rw [htk, tr_bare server b c _ hsp hne' hcr, ← htk]
+      have h1 : decide (m + 1 < min r (m + 1)) = false := by simp
+      rw [h1]
+      congr 1
+      rw [← hp']
+      by_cases hpm : p ≤ m
+      · rw [ite_t hpm]
+        have : tlq b (W.take m) = true := by rw [hp m le_rfl]; simp; omega
+        rw [htk, tlq_mono b this]; simp; omega
+      · rw [ite_f hpm]
+        cases htl : tlq b (W.take (m + 1)) <;> simp
+  have hn0 : n0 < min r (m + 1) ∧ n0 < p' := by
+    have := hrun n0 (Nat.le_refl _) (by omega)
+    rw [hm] at this
+    unfold runOf at this
+    cases h1 : decide (n0 < min r (m + 1)) <;> cases h2 : decide (p' ≤ n0) <;> rw [h1, h2] at this <;>
+      cases server <;> simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false,
+        Bool.not_true, reduceCtorEq] at this <;> simp only [decide_eq_true_eq, decide_eq_false_iff_not] at h1 h2 <;>
+      omega
+  obtain ⟨h1, h2, h3, h4⟩ := first_break server b c W n0 (m + 1) (min r (m + 1)) p' hrun hn0
+    (Or.inl (by omega))
+  exact ⟨min (min r (m + 1)) p', h1, h2, h3, h4⟩
+
+/-- The reference breaks the section after the octets `P` before the call, all
+of `x` before `k` and `mm - |T|` octets of the rest: it settles the body
+within the call. -/
+theorem settles_tr {P C T : List U8} {x : Slice U8} {k : Nat} {rest : Slice U8}
+    (hfr : ∀ y, fr (some b) [] (specBytes (P ++ x.val.take k) ++ y) =
+      .trailer (specBytes C) (specBytes T ++ y))
+    (hrv : rest.val = x.val.drop k) (mm : Nat) (hT : T.length < mm)
+    (hmm : mm ≤ T.length + rest.val.length) {c' : Bytes} {e : RequestError}
+    (h1 : trailerRun d0.server b (specBytes C) ((specBytes T ++ sb rest).take (mm - 1)) = .more c')
+    (h2 : trailerRun d0.server b (specBytes C) ((specBytes T ++ sb rest).take mm) =
+      .broken (specBytes C) e) :
+    Settles b d0.server P x.val C e := by
+  have hsr : sb rest = specBytes rest.val := rfl
+  have htake : ∀ j, (specBytes T ++ sb rest).take (T.length + j) = specBytes (T ++ rest.val.take j) := by
+    intro j
+    rw [List.take_append, Http1DecoderChunks.sb_length, Nat.add_sub_cancel_left,
+      List.take_of_length_le (by rw [Http1DecoderChunks.sb_length]; omega), hsr, sb_append]
+    simp [specBytes, List.map_take]
+  have hj : mm - 1 - T.length < rest.val.length := by omega
+  refine ⟨P ++ x.val.take k ++ rest.val.take (mm - 1 - T.length), rest.val[mm - 1 - T.length],
+    rest.val.drop (mm - 1 - T.length + 1), ?_, ⟨c', ?_⟩, ?_⟩
+  · have hx : x.val = x.val.take k ++ rest.val := by rw [hrv, List.take_append_drop]
+    conv_lhs => rw [hx]
+    simp only [List.append_assoc]
+    congr 2
+    rw [← List.drop_eq_getElem_cons hj, List.take_append_drop]
+  · rw [chunked_tr hfr, ← htake, show T.length + (mm - 1 - T.length) = mm - 1 by omega]
+    exact h1
+  · rw [List.append_assoc, ← List.take_succ_eq_append_getElem hj, chunked_tr hfr, ← htake,
+      show T.length + (mm - 1 - T.length + 1) = mm by omega]
+    exact h2
+
 /-- A call in the trailer section: what `TrailerPart.move` asks. -/
 theorem move (hc : Ctx b d0) (d : Decoder HEAD LINES) (T P C : List U8) (x : Slice U8)
     (out : Step) (hS : Same d0 d) (hs : d.state = .Trailers) (hT : TAt b d0 d T)
+    (hx : x.val.length < Usize.max)
     (hk : out.consumed.val ≤ x.length) (hev : out.event = none) (hstop : out.stop = none)
     (hfr : ∀ y, fr (some b) [] (specBytes (P ++ x.val.take out.consumed.val) ++ y) =
       .trailer (specBytes C) (specBytes T ++ y)) :
@@ -365,6 +605,137 @@ theorem move (hc : Ctx b d0) (d : Decoder HEAD LINES) (T P C : List U8) (x : Sli
       simp [core.slice.Slice.is_empty, hemp]
     rw [he, bind_ok]
     simp only [Bool.false_eq_true, ↓reduceIte]
-    sorry
+    obtain ⟨found, taken, d1, hscan, d2, hd2, ⟨sc, rows, buffer, filled, buffered, origin, hd2e⟩,
+      bytes, hbytes, hoct, hmore, hset⟩ := scan_tr hc d T hS hT x out.consumed rest hrv hx
+    have h2 : (if d.buffered then ok d1 else ok { d1 with origin := out.consumed } :
+        Result (Decoder HEAD LINES)) = ok d2 := by
+      rw [hd2]; split <;> rfl
+    rw [hscan]
+    simp only [bind_ok, Std.uncurry_apply_pair]
+    rw [h2, bind_ok]
+    simp only [lift, bind_ok]
+    have hbytes' : (if d2.buffered = true then http1.class.part d2.buffer.to_slice 0#usize d2.filled
+        else ok rest) = ok bytes := by simpa [lift] using hbytes
+    rw [hbytes', bind_ok]
+    have hTB : d.trailer_bounds = d0.trailer_bounds := hS.2.2.2
+    have hS2 : Same d d2 := by rw [hd2e]; exact Same.refl d
+    have hsrv : d2.server = d0.server := hS2.2.1.trans hS.2.1
+    have hcfg : d2.config = d0.config := hS2.1.trans hS.1
+    have hck2 : d2.check = d.check := by rw [hd2e]
+    have hst2 : d2.state = d.state := by rw [hd2e]
+    have hTrun : trailerRun d0.server b (specBytes C) (specBytes T) = .more (specBytes C) :=
+      hT.1 _
+    have hTW : (specBytes T ++ sb rest).take T.length = specBytes T := by
+      rw [List.take_append_of_le_length (by rw [Http1DecoderChunks.sb_length])]
+      rw [List.take_of_length_le (by rw [Http1DecoderChunks.sb_length])]
+    have hrl : rest.val.length + out.consumed.val = x.val.length := by
+      rw [hrv, List.length_drop]; simp only [Slice.length] at hk; omega
+    have hHD : HEAD.val ≤ 4294967295 := hc.fits.2.2.1
+    have hmx : 4294967295 ≤ Usize.max := Http1BridgeLines.max_ge
+    by_cases hm : (ref (TB d0) (specBytes T ++ sb rest)).out = .more
+    · -- the section goes on past the segment
+      obtain ⟨rfl, htk, hbuf2, hfill2, hbuf2v, hsbW, htr⟩ := hmore hm
+      obtain ⟨s, hrel, hwf, hready⟩ := htr
+      obtain ⟨ls, t, hsp, hpos, hline, hph, hls, -⟩ :=
+        (abs_iff (TB d0) (specBytes T ++ sb rest) s).mp hready.1
+      have hWl : (specBytes T ++ sb rest).length = T.length + rest.val.length := by
+        simp
+      have hnd : NoDec (TB d0) (specBytes T ++ sb rest) (specBytes T ++ sb rest).length :=
+        hready.2.1
+      have hWH := tr_room hc _ _ le_rfl hnd
+      have hbl : bytes.val.length = (specBytes T ++ sb rest).length := by
+        rw [← Http1BridgeLines.sb_length, hsbW]
+      have hsplitb : split ((sb bytes).take s.pos) = some (ls, t) := by
+        rw [hsbW, hpos, List.take_length]; exact hsp
+      have hline' : s.line = s.pos - t.length := by rw [hline, hpos]
+      obtain ⟨v, hv, -⟩ := over_at_spec d2.scanner d2.rows s hrel bytes d.trailer_bounds false
+        (by omega) (by omega) (Http1TrailerStop.ready_cr _ _ _ hready)
+      have hck : CheckOk (sb bytes) ls s.line s.pos d2.check := by
+        rw [hck2, hsbW]
+        rcases hT.2 with ⟨rfl, -, -, hckN⟩ | ⟨-, -, -, -, s0, ls0, t0, hrel0, hwf0, hready0, hsplit0,
+          hck0⟩
+        · rw [hckN]; exact checkOk_new _ _ _ _ (by omega)
+        · obtain ⟨ls0', t0', hsp0, hpos0, hline0, -⟩ :=
+            (abs_iff (TB d0) (specBytes T) s0).mp hready0.1
+          rw [hsplit0] at hsp0
+          simp only [Option.some.injEq, Prod.mk.injEq] at hsp0
+          obtain ⟨rfl, rfl⟩ := hsp0
+          have hlm := line_mono hsplit0 hsp
+          have hTl := Http1DecoderChunks.sb_length T
+          have hrl' := Http1BridgeLines.sb_length rest
+          simp only [List.length_append] at hlm
+          exact checkOk_grow hck0 (List.prefix_append _ _)
+            (Http1Rfc.Lines.split_prefix_lines hsplit0 hsp) (by omega) (by omega) (by omega)
+            (by omega)
+      obtain ⟨flaw, check', hfl, hflv, hck'⟩ := trailer_flaw_spec d2.check d2.scanner d2.rows s
+        hrel bytes (by omega) (by omega) ls t hsplitb hline' hph hls hck
+      have hokW : okq (specBytes T ++ sb rest) =
+          (trailerLinesOk false ls && trailerTailOk (!ls.isEmpty) t) := by
+        simp only [okq, hsp]
+      have hflaw : flaw = !okq (specBytes T ++ sb rest) := by
+        rw [hflv, hokW]
+        cases hb : s.bare
+        · simp
+        · have := bare_ready hsp hph hready.2.2.2.1 hb (!ls.isEmpty)
+          simp [this]
+      obtain ⟨htl, hopen⟩ := Http1TrailerStop.stop_more b hc.trailer hc.line _ hm
+      have hi : (core.num.Usize.wrapping_add out.consumed taken).val = x.val.length := by
+        have h1 : taken.val = rest.val.length := htk
+        have h2 : out.consumed.val + taken.val = x.val.length := by omega
+        rw [Http1BridgeLines.wadd _ _ (by omega), h2]
+      simp only [hv, hfl, bind_ok, Bool.false_and, Bool.or_true, Bool.and_false,
+        Bool.or_false, ↓reduceIte, Std.uncurry_apply_pair]
+      cases hok : okq (specBytes T ++ sb rest)
+      · -- the lines are ruled out: a broken body
+        have hf1 : flaw = true := by rw [hflaw, hok]; rfl
+        rw [hf1]
+        simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, http1.decoder.Decoder.stop,
+          Std.uncurry_apply_pair]
+        refine ⟨_, _, rfl, hS2.trans ⟨rfl, rfl, rfl, rfl⟩, fun _ => ⟨rfl, Or.inl ⟨_, rfl, ?_⟩⟩,
+          fun h => by simp [stopped] at h⟩
+        obtain ⟨r, p, hr, -⟩ := thresholds b _ _ hopen
+        have hp : ∀ j, j ≤ (specBytes T ++ sb rest).length →
+            tlq b ((specBytes T ++ sb rest).take j) =
+              decide ((specBytes T ++ sb rest).length + 1 ≤ j) := by
+          intro j hj
+          rw [tlq_take_false htl j]; simp; omega
+        have hrK : r ≤ (specBytes T ++ sb rest).length := by
+          have := hr _ le_rfl
+          rw [List.take_length, hok] at this
+          simpa using this
+        obtain ⟨m, hm1, hm2, hm3, hm4⟩ := break_at d0.server (specBytes C) _ T.length _ r _ hopen
+          (by omega) (by rw [hTW]; exact hTrun) hr hp (Or.inl hrK)
+        have he : errOf d0.server r ((specBytes T ++ sb rest).length + 1) = .badChunked := by
+          unfold errOf; cases d0.server <;> simp <;> omega
+        rw [he] at hm4
+        exact settles_tr hfr hrv m hm1 (by omega) hm3 hm4
+      · -- the section can still end: the call takes the segment and holds it
+        have hf0 : flaw = false := by rw [hflaw, hok]; rfl
+        rw [hf0]
+        simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
+        refine ⟨_, _, rfl, hS2.trans ⟨rfl, rfl, rfl, rfl⟩, fun h => by simp [stopped, hstop] at h,
+          fun _ => ⟨hev, ?_, by rw [hst2]; exact hs, T ++ rest.val, ⟨fun c => ?_, Or.inr ⟨?_, hbuf2,
+            ?_, ?_, s, ls, t, hrel, ?_, ?_, ?_, ?_⟩⟩, fun y => ?_⟩⟩
+        · simp only [took]; rw [hi]
+        · have hW' : specBytes (T ++ rest.val) = specBytes T ++ sb rest := by
+            rw [sb_append]
+          obtain ⟨ls', t', hs', hne'⟩ := hopen _ le_rfl
+          rw [List.take_length] at hs'
+          rw [hW', tr_open d0.server b c _ hs' hne', hok, htl]
+          cases d0.server <;> rfl
+        · intro h
+          exact hemp (List.append_eq_nil_iff.mp h).2
+        · simp only [List.length_append]; omega
+        · simpa using hbuf2v
+        · rw [sb_append]; exact hwf
+        · rw [sb_append]; exact hready
+        · rw [sb_append]; exact hsp
+        · rw [sb_append, ← hsbW]; exact (hck' hf0).1
+        · have hx' : x.val = x.val.take out.consumed.val ++ rest.val := by
+            rw [hrv, List.take_append_drop]
+          conv_lhs => rw [hx']
+          rw [← List.append_assoc, sb_append, List.append_assoc, hfr, sb_append,
+            List.append_assoc]
+    · sorry
 
 end Http1TrailerPart
