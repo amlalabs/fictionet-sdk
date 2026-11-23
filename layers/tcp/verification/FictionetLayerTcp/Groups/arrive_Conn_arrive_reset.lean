@@ -3,7 +3,8 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.seq_CYCLE
-public import FictionetLayerTcp.Groups.assemble_Early_clear
+public import FictionetLayerTcp.Groups.conn_TimeWaitSaved_NONE
+public import FictionetLayerTcp.Groups.conn_Conn_owe_challenge_ack
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -34,6 +35,8 @@ def arrive.Conn.arrive_reset
   then
     arrive.Conn.reset coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       self
-  else ok { self with ack_owed := true }
+  else
+    conn.Conn.owe_challenge_ack coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst self
 
 end fictionet_layer_tcp

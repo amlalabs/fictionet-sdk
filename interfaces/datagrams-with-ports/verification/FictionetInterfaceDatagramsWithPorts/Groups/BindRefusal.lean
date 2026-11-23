@@ -29,5 +29,6 @@ inductive BindRefusal where
 | FamilyMismatch : BindRefusal
 | InUse : BindRefusal
 | NoEphemeralPort : BindRefusal
+| TableFull : BindRefusal
 
 end fictionet_interface_datagrams_with_ports

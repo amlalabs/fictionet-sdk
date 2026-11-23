@@ -161,8 +161,8 @@ def QuestionMatchesRR (qn : Question) (ans : List RR) (a : RR) : Prop :=
 
 /-- RFC 1034 5.2.1, 5.2.3 and RFC 2308 2.2, the general lookup function for `qn`,
 given the final response `r` it obtained: "the general function should not"
-combine the name error and data not found conditions. A name error response
-(NXDOMAIN, "the referenced name does not exist") gives a name error; any error
+(RFC 1034 5.2.1) combine the name error and data not found conditions. A name error response
+(NXDOMAIN, "the referenced name does not exist", RFC 1034 5.2.1) gives a name error; any error
 RCODE other than NOERROR or NXDOMAIN (such as SERVFAIL, REFUSED, FORMERR,
 NOTIMP) gives a temporary failure rather than signalling name or data absence
 (5.2.3); a NOERROR response with matching RRs gives `.data rs` holding exactly
@@ -215,10 +215,10 @@ RFC 1035 7.3:
     SLIST, and continue.
 -/
 /-- RFC 1035 7.2: "If a resolver gets a server error or other bizarre
-response from a name server, it should remove it from SLIST", and 7.3: a
+response from a name server, it should remove it from SLIST", and RFC 1035 7.3: a
 name server that does "not have a current copy of a zone which it should
-have according to some NS RRs" is removed the same way: "The resolver
-should simply remove the name server from the current SLIST, and continue."
+have according to some NS RRs" (RFC 1035 7.3) is removed the same way: "The resolver
+should simply remove the name server from the current SLIST, and continue." (RFC 1035 7.3)
 `bad` says the response from `server` was such a response. Only that server
 leaves; every other address stays. -/
 def PruneRecommended (before : List Endpoint) (server : Endpoint) (bad : Bool)
@@ -294,7 +294,7 @@ RFC 1035 7.3:
 -/
 /-- RFC 1035 7.3 and RFC 5452 9.1: "If the resolver retransmits a particular
 request to a name server it should be able to use a response from any of the
-transmissions." `sent` are the transmissions `(qSrc, qDst, q)` of one request;
+transmissions." (RFC 1035 7.3) `sent` are the transmissions `(qSrc, qDst, q)` of one request;
 a response arriving from `rSrc` to `rDst` that matches any of them under
 RFC 5452 9.1 (`ResolverResponseMatches`, which checks endpoints, QR, ID and
 question) is accepted. -/
@@ -403,7 +403,7 @@ RFC 1123 6.1.3.3:
 -/
 /-- RFC 1123 6.1.3.3 item 2: "After a query has been retransmitted several
 times without a response, an implementation MUST give up and return a soft
-error to the application", and RFC 1035 7.1: when the per-request counter
+error to the application" (RFC 1123 6.1.3.3), and RFC 1035 7.1: when the per-request counter
 "passes zero, the request is terminated with a temporary error". A request
 uses at most its limits; one that reached its retry or work limit without
 an answer stops sending and returns a soft error, never an authoritative

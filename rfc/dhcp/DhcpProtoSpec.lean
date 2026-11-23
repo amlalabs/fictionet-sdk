@@ -99,10 +99,10 @@ replaces the old ban on repeated options. Sender deviations remain distinct from
 Written from RFC 2131 (Dynamic Host Configuration Protocol) and RFC 2132
 (DHCP Options and BOOTP Vendor Extensions), with the three Standards Track
 documents that update RFC 2131 on the format and messages: RFC 3396
-(Encoding Long Options in DHCPv4, "Updates: 2131"), RFC 4361 (Node-specific
-Client Identifiers for Dynamic Host Configuration Protocol Version Four
-(DHCPv4), "Updates: 2131, 2132"), and RFC 6842 (Client Identifier Option in
-DHCP Server Replies, "Updates: 2131"). It is independent of any
+(Encoding Long Options in DHCPv4, "Updates: 2131"), RFC 4361 ("Updates:
+2131, 2132", Node-specific Client Identifiers for Dynamic Host Configuration
+Protocol Version Four (DHCPv4)), and RFC 6842 ("Updates: 2131", Client
+Identifier Option in DHCP Server Replies). It is independent of any
 implementation. Each definition cites the section it comes from. Where an
 update changes RFC 2131 or RFC 2132, the update wins.
 
@@ -172,19 +172,19 @@ update changes RFC 2131 or RFC 2132, the update wins.
   unless otherwise specified" and "The client concatenates the values of
   multiple instances". RFC 3396, which updates RFC 2131, settles it: a
   decoding agent that "finds two or more options with the same option code
-  ... MUST consider them to be split portions of an option" (§7), joined
-  in the order of the aggregate option buffer, "the optional parameters
-  field, the file field, and the sname field, in that order" (§5); the
-  split method "also MUST be used for splitting options that are shorter
-  than 255 bytes, if for some reason the encoding agent needs to do so"
-  (§1), and "Options can be split on any octet boundary" (§6). So a repeat
-  is not a deviation, the RFC 2132 length rules apply to the joined value
-  and not to each portion, and the one rule left on splitting a short
-  option is the RFC 3396 §4 SHOULD NOT (`EncodingShould`).
-* 'op' (§3): "The 'op' field of each DHCP message sent from a client to a
-  server contains BOOTREQUEST. BOOTREPLY is used in the 'op' field of each
-  DHCP message sent from a server to a client." An 'op' that does not
-  match the message type's direction is the deviation `opMismatch`.
+  ... MUST consider them to be split portions of an option" (RFC 3396 §7),
+  joined in the order of the aggregate option buffer, "the optional
+  parameters field, the file field, and the sname field, in that order"
+  (RFC 3396 §5); the split method "also MUST be used for splitting options that
+  are shorter than 255 bytes, if for some reason the encoding agent needs to
+  do so" (RFC 3396 §1), and "Options can be split on any octet boundary"
+  (RFC 3396 §6). So a repeat is not a deviation, the RFC 2132 length rules
+  apply to the joined value and not to each portion, and the one rule left
+  on splitting a short option is the RFC 3396 §4 SHOULD NOT (`EncodingShould`).
+* 'op' (RFC 2131 §3): "The 'op' field of each DHCP message sent from a
+  client to a server contains BOOTREQUEST. BOOTREPLY is used in the 'op'
+  field of each DHCP message sent from a server to a client." An 'op' that
+  does not match the message type's direction is the deviation `opMismatch`.
 * Client identifier in replies: RFC 2131 Table 3 says "MUST NOT" in
   DHCPOFFER and DHCPACK and "MAY" in DHCPNAK. RFC 6842 §3 replaces that
   row: "If the 'client identifier' option is present in a message received
@@ -272,11 +272,11 @@ update changes RFC 2131 or RFC 2132, the update wins.
   restrictions": the characters of the RFC 1035 §2.3.1 preferred syntax
   (letters, digits, hyphen and '.'), after trailing NULs are removed
   (RFC 2132 §2). The label shape of RFC 1035 §2.3.1 is advice there ("the
-  prudent user will select a name which satisfies ...") and RFC 2132
-  cites it for the character set only, so it is not a rule: "3com-printer"
-  and a trailing dot are legal.
-* Broadcast address (RFC 2132 §5.3): "Legal values for broadcast
-  addresses are specified in section 3.2.1.3 of [4]" (RFC 1122): the
+  prudent user will select a name which satisfies", RFC 1035 §2.3.1) and
+  RFC 2132 cites it for the character set only, so it is not a rule:
+  "3com-printer" and a trailing dot are legal.
+* Broadcast address: "Legal values for broadcast addresses are specified in
+  section 3.2.1.3 of [4]" (RFC 2132 §5.3, citing RFC 1122): the
   limited broadcast {-1, -1}, the directed broadcasts {net, -1} and
   {net, -1, -1}, and {net, subnet, -1} on the subnet given by the
   message's subnet mask option, or, when the message has no subnet mask
@@ -299,10 +299,10 @@ update changes RFC 2131 or RFC 2132, the update wins.
   subnet mask option is judged under the unsubnetted mask of the address
   (RFC 1122 §3.2.2.9). `legalBroadcast` (option 28, RFC 2132 §5.3) still
   reads the 1989 text field by field, subnet number included.
-* A DHCPINFORM with 'ciaddr' 0: §4.3.5 sends the DHCPACK "directly to the
-  address given in the 'ciaddr' field", and { 0, 0 } "MUST NOT be sent,
-  except as a source address" (RFC 1122 §3.2.1.3 (a)). No destination is
-  allowed, so the server sends nothing.
+* A DHCPINFORM with 'ciaddr' 0: RFC 2131 §4.3.5 sends the DHCPACK
+  "directly to the address given in the 'ciaddr' field" (RFC 2131 §4.3.5),
+  and { 0, 0 } "MUST NOT be sent, except as a source address" (RFC 1122
+  §3.2.1.3 (a)). No destination is allowed, so the server sends nothing.
 * 'hlen' greater than 16 cannot describe an address held in the 16-octet
   'chaddr' (Figure 1), so such a datagram has no reading.
 * 'sname' and 'file' not used for options are "null terminated" strings
@@ -362,11 +362,12 @@ update changes RFC 2131 or RFC 2132, the update wins.
   requirements at those boundaries remain stated: identifier uniqueness
   is `ClientIdentifiersMust`, server-identifier reachability is checked
   against `ServerConfig.reachable` in `ServerStepOk`, and DHCP's ARP probe
-  sender fields are `ClientArpProbeMust`. The parts of address and lease choice §4.3.1 leaves to
-  the server ("a server MAY, for administrative reasons, assign an address
-  other than the one requested"; "the server may choose either to return
-  the requested lease ... or select another lease") are free choices; the
-  rest of §4.3.1 is stated (`OfferLeaseMust`, `OfferAddrShould`).
+  sender fields are `ClientArpProbeMust`. The parts of address and lease
+  choice RFC 2131 §4.3.1 leaves to the server ("a server MAY, for
+  administrative reasons, assign an address other than the one requested",
+  RFC 2131 §4.3.1; "the server may choose either to return the requested
+  lease ... or select another lease", RFC 2131 §4.3.1) are free choices;
+  the rest of §4.3.1 is stated (`OfferLeaseMust`, `OfferAddrShould`).
 * RFC 3396 "concatenation-requiring options": RFC 3396 §4 defines them as
   options whose own specification requires RFC 3396; RFC 2132 defines
   none, so no option in scope is one. Whether the peer handles split
@@ -1411,8 +1412,8 @@ RFC 1035 2.3.1:
 characters of the RFC 1035 §2.3.1 preferred syntax, letters, digits,
 hyphen (45) and the label separator '.' (46). Only the character set is a
 rule here: RFC 1035 §2.3.1 offers the label shape (first and last
-character, 63-octet labels) as what "the prudent user will select", and
-RFC 2132 points to it for the character set alone. -/
+character, 63-octet labels) as what "the prudent user will select" (RFC 1035
+§2.3.1), and RFC 2132 points to it for the character set alone. -/
 def hostNameCharsOk (s : Bytes) : Bool :=
   s.all (fun x => isLetter x || isDigit x || x == 45 || x == 46)
 
@@ -1600,11 +1601,11 @@ def Kind.decode (k : Kind) (v : Bytes) : Option Value :=
     | _ => none
   | .clientId => some (.clientId (byteAt v 0) (v.drop 1))
   | .codes =>
-    -- RFC 2132 §2: "Only options 0 and 255 are fixed length. ... Any options
-    -- defined subsequent to this document MUST contain a length octet even if
-    -- the length is fixed or zero." §9.8: "The list of requested parameters is
-    -- specified as n octets, where each octet is a valid DHCP option code as
-    -- defined in this document." Accept all non-framing option codes 1..254
+    -- "Only options 0 and 255 are fixed length. ... Any options defined
+    -- subsequent to this document MUST contain a length octet even if the
+    -- length is fixed or zero." (RFC 2132 §2). "The list of requested
+    -- parameters is specified as n octets, where each octet is a valid DHCP
+    -- option code as defined in this document." (RFC 2132 §9.8). Accept all non-framing option
     -- (including post-1997 IANA options such as 81, 114, 119, 121) and reject
     -- PAD (0) and END (255).
     if v.all (fun x => x != 0 && x != 255) then some (.codes v) else none
@@ -1797,11 +1798,11 @@ RFC 3396 7:
   object, and MUST NOT treat each split portion of the option as a
   separate object.
 -/
-/-- RFC 2131 §4.1: "The client concatenates the values of multiple instances
-of the same option into a single parameter list"; RFC 3396 §7: two or more
-options with one code are "split portions of an option", and "the contents
-MUST be reassembled in the order" of the aggregate option buffer (§5:
-options field, then 'file', then 'sname'), which is the order of `insts`.
+/-- "The client concatenates the values of multiple instances of the same
+option into a single parameter list" (RFC 2131 §4.1); RFC 3396 §7: two or
+more options with one code are "split portions of an option", and "the
+contents MUST be reassembled in the order" of the aggregate option buffer
+(§5: options field, then 'file', then 'sname'), which is the order of `insts`.
 The joined value of each code, `none` if absent. -/
 def collect (insts : List (UInt8 × Bytes)) (c : UInt8) : Option Bytes :=
   match insts.filter (fun p => p.1 == c) with
@@ -2518,8 +2519,6 @@ def optionDeviations (insts : List (UInt8 × Bytes)) : List Deviation :=
 
 /- RFC text (verbatim):
 RFC 2131 3.1:
-  Table 2: DHCP messages
-
   Message         Use
   -------         ---
 
@@ -2551,6 +2550,8 @@ RFC 2131 3.1:
   DHCPINFORM   -  Client to server, asking only for local configuration
                   parameters; client already has externally configured
                   network address.
+
+                         Table 2:  DHCP messages
 -/
 /-- RFC 2131 §3.1 Table 2: the message types a client sends. -/
 def MessageType.fromClient : MessageType → Bool
@@ -2747,8 +2748,9 @@ RFC 1122 3.2.1.3:
 
   (f)  { <Network-number>, -1, -1 }
 
-  All-subnets directed broadcast. It MUST NOT be used as
-  a source address.
+  Directed broadcast to all subnets of the specified
+  subnetted network.  It MUST NOT be used as a source
+  address.
 
   (g)  { 127, <any> }
 
@@ -2813,8 +2815,9 @@ RFC 1122 3.2.1.3:
 
   (f)  { <Network-number>, -1, -1 }
 
-  All-subnets directed broadcast. It MUST NOT be used as
-  a source address.
+  Directed broadcast to all subnets of the specified
+  subnetted network.  It MUST NOT be used as a source
+  address.
 -/
 /-- Value rules that depend on two options of one message: the broadcast
 address (option 28) is legal for the subnet mask (option 1). -/
@@ -3878,9 +3881,9 @@ RFC 2131 4.3.2:
 identifier (option 61) stays consistent across the session (neither
 changed, dropped, nor added mid-session); once a DHCPDISCOVER carries a
 'parameter request list', every subsequent DHCPDISCOVER and DHCPREQUEST
-carries the same list (§3.5: "in any subsequent DHCPREQUEST messages";
-DHCPINFORM is an independent procedure and SHOULD NOT request lease time
-parameters, §4.4.3). -/
+carries the same list ("in any subsequent DHCPREQUEST messages", RFC 2131
+§3.5; DHCPINFORM is an independent procedure and SHOULD NOT request lease
+time parameters, RFC 2131 §4.4.3). -/
 def ClientSessionMust (msgs : List Message) : Prop :=
   ∀ i j, i < j → ∀ (hi : i < msgs.length) (hj : j < msgs.length),
     let a := msgs[i]
@@ -4102,8 +4105,8 @@ def serverOptionRule (s : ServerSend) (c : UInt8) : Req :=
     | .ackInform _ => .shouldNot
     | _ => .may
   | 60 => .may
-  -- RFC 6842 §3 replaces the RFC 2131 row: "Client identifier (if sent by
-  -- client)" MUST, "(if not sent by client)" MUST NOT, in all three.
+  -- RFC 6842 §3 replaces the RFC 2131 row: MUST when client identifier is
+  -- sent by client, MUST NOT when not sent by client, in all three.
   | 61 => if s.req.has 61 then .must else .mustNot
   | _ => if isNak then .mustNot else .may
 
@@ -4216,11 +4219,11 @@ def ServerSendMust (self : IPv4 → Prop) (s : ServerSend) (m : Message) : Prop 
    -- with the selected network address": the address the request names.
    | .ackRequest _ => req.requestAddr = some m.yiaddr
    | _ => True) ∧
-  -- RFC 2131 §2: "The remaining bits of the flags field are reserved for
-  -- future use.  They MUST be set to zero by clients and ignored by servers
-  -- and relay agents." RFC 1542 §5.4: "Otherwise, the server MUST preserve
-  -- the state of the BROADCAST flag so that the relay agent can correctly
-  -- act upon it." Servers may zero the reserved MBZ bits or copy them.
+  -- "The remaining bits of the flags field are reserved for future use.  They
+  -- MUST be set to zero by clients and ignored by servers and relay agents."
+  -- (RFC 2131 §2). "Otherwise, the server MUST preserve the state of the
+  -- BROADCAST flag so that the relay agent can correctly act upon it."
+  -- (RFC 1542 §5.4). Servers may zero the reserved MBZ bits or copy them.
   (m.reservedFlags = 0 ∨ m.reservedFlags = req.reservedFlags) ∧
   -- RFC 2131 §4.3.2: "If 'giaddr' is set in the DHCPREQUEST message, the
   -- client is on a different subnet.  The server MUST set the broadcast bit
@@ -4390,11 +4393,11 @@ RFC 1122 3.2.1.3:
   multicast address).
 -/
 /-- RFC 1122 §3.2.1.3 on the address a server gives: 'yiaddr' of a
-DHCPOFFER ("IP address offered to client", Table 3) and of a DHCPACK to a
-DHCPREQUEST ("IP address assigned to client") is an address a host may
-have, under the subnet mask the same reply carries (`usableAddress`). A
-DHCPACK to a DHCPINFORM assigns no address (§4.3.5), and a DHCPNAK has
-'yiaddr' 0 (Table 3). -/
+DHCPOFFER (IP address offered to client, RFC 2131 Table 3) and of a
+DHCPACK to a DHCPREQUEST (IP address assigned to client) is an address a
+host may have, under the subnet mask the same reply carries
+(`usableAddress`). A DHCPACK to a DHCPINFORM assigns no address (§4.3.5),
+and a DHCPNAK has 'yiaddr' 0 (Table 3). -/
 def ServerAddressMust (s : ServerSend) (m : Message) : Prop :=
   match s with
   | .offer _ | .ackRequest _ => usableAddress m.yiaddr (m.addrOpt 1) = true
@@ -4946,7 +4949,7 @@ RFC 791 3.1:
   larger than 576 octets if they have assurance that the destination
   is prepared to accept the larger datagrams.
 
-RFC 768 Format:
+RFC 768 Fields:
   Length  is the length  in octets  of this user datagram  including  this
   header  and the data.   (This  means  the minimum value of the length is
   eight.)

@@ -68,14 +68,17 @@ def routeMatches6 (now : Nat) (dst : BitVec 128) (r : StaticRoute6) : Prop :=
 /- RFC text (verbatim):
 RFC 1812 5.2.4.3:
   (2) Longest Match
+       Longest Match is a refinement of Basic Match, described
+       above.  After performing Basic Match pruning, the algorithm
+       examines the remaining routes to determine which among them
+       have the largest route.length values.  All except these are
+       discarded.
 
-  Longest Match is a refinement of Basic Match, described above.
-  After performing Basic Match pruning, the algorithm examines the
-  remaining routes to determine which among them have the largest
-  route.length values.  All except these are discarded.  For example,
-  if a packet's IP Destination Address is 10.144.2.5 and there are
-  network prefixes 10.144.2.0/24, 10.144.0.0/16, and 10.0.0.0/8, then
-  this rule would keep only the first (10.144.2.0/24).
+       For example, if a packet's IP Destination Address is
+       10.144.2.5 and there are network prefixes 10.144.2.0/24,
+       10.144.0.0/16, and 10.0.0.0/8, then this rule would keep only
+       the first (10.144.2.0/24) because its prefix length is
+       longest.
 -/
 /-- RFC 1812 §5.2.4.3 & RFC 4632 §5.1 Longest-Prefix Match for IPv4 routes,
 ignoring expired entries (`expiresAt ≤ now`):
@@ -277,9 +280,9 @@ def ip4PrefixMatches (dst : BitVec 32) (c : Ip4Candidate) : Prop :=
 
 /- RFC text (verbatim):
 RFC 1122 3.3.4.2:
-  When the application has not specified a specific local IP
-  address, the IP layer MUST select a local IP address that is
-  appropriate for the destination.
+  (3)  In the absence of such a specification, the networking
+       software MUST choose a source address.  Rules for this
+       choice are described below.
 -/
 /-- Multi-homed IPv4 source selection (RFC 1122 §3.3.4.2):
 * `none` iff no candidate in `cands` is a valid unicast IPv4 address;

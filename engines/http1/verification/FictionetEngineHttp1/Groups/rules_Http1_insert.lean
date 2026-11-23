@@ -4,9 +4,9 @@ public import Aeneas
 public import FictionetCore.Groups.table_Table
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetProtoHttp1.Groups.http1_start_Version_HTTP_11
+public import FictionetEngineHttp1.Groups.connection_Rules
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
-public import FictionetEngineHttp1.Groups.RequestTraits
 public import FictionetEngineHttp1.Groups.RequestFacts
 public import FictionetEngineHttp1.Groups.ConnectionStatus
 @[expose] public section
@@ -36,15 +36,13 @@ def rules.Http1.insert
   (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
   (fictionet_proto_http1http1sendKnowledgeInst :
   fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C)
-  (self : Http1 B H K C HEAD LINES PENDING USER WIRE) (info : Info)
+  (self : Http1 B H K C HEAD LINES PENDING USER WIRE) (number : Std.U64)
   (head : Option H) :
   Result ((Option Std.Usize) × (Http1 B H K C HEAD LINES PENDING USER WIRE))
   := do
-  let failed := core.option.Option.is_some info.error
   let (r, t) ←
-    fictionet_core.table.Table.insert self.exchanges self.next_number
+    fictionet_core.table.Table.insert self.exchanges number
       ({
-         info,
          head,
          request :=
            {
@@ -56,43 +54,10 @@ def rules.Http1.insert
        } : Exchange H)
   match r with
   | core.result.Result.Ok row =>
-    let (i, i1) ←
-      if self.pending = 0#usize
-      then ok (row, self.next_number)
-      else ok (self.oldest, self.first)
-    let i2 ← self.pending + 1#usize
-    let i3 ← lift (core.num.U64.wrapping_add self.next_number 1#u64)
-    let i4 ←
-      if info.traits.idempotent
-      then ok self.unrepeatable
-      else self.unrepeatable + 1#usize
-    if failed
-    then
-      let i5 ← self.errors + 1#usize
-      ok (some row,
-        {
-          self
-            with
-            exchanges := t,
-            pending := i2,
-            oldest := i,
-            first := i1,
-            next_number := i3,
-            errors := i5,
-            unrepeatable := i4
-        })
-    else
-      ok (some row,
-        {
-          self
-            with
-            exchanges := t,
-            pending := i2,
-            oldest := i,
-            first := i1,
-            next_number := i3,
-            unrepeatable := i4
-        })
+    let i ← connection.Rules.impl.pending self.rules
+    if i = 1#usize
+    then ok (some row, { self with exchanges := t, oldest := row })
+    else ok (some row, { self with exchanges := t })
   | core.result.Result.Err _ =>
     ok (none, { self with exchanges := t, overrun := true })
 

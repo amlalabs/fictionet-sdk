@@ -125,7 +125,37 @@ and every Lean package that requires it.
   builds): from the per-layer `Calls.MeetsRfc` alone, every state reached
   has each part's log allowed by its own RFC spec and adjacent parts
   joined, refusals and the transports' API calls included (`Joined`,
-  `JoinedPair`).
+  `JoinedPair`). `Calls.Lawful.oneCall`: one call at a time the invariant
+  admits keeps it (`Lawful.reach` is it, call by call, `Reach.oneCall`).
+- `LayerOnTime.lean`: no deadline missed when polled. `Calls.OnTimeAt r l T`:
+  every event of the log is at `T` or before and the log can still be
+  finished from `T`. `MeetsRfc.wait`: it holds up to the wake.
+  `MeetsRfc.lawfulWithin`, `MeetsRfc.answersWithin`: in every call at a time
+  `T` (the time guard of `Lawful`), a layer that meets its RFC spec grows its
+  log by events timed at its clock at `T` and keeps it finishable from it
+  (`Stamped`, `Within`), so the joins carry the timing part by part.
+  `chain_wait`, `pair_wait`: a fact that moves up to each part's wake moves
+  up to a join's, whose wake is the least of its parts'. `DrivenReach`: the
+  calls of a driven run, each no earlier than the one before and no later
+  than the wake asked for.
+- `StackForm.lean`: the stack form, `Calls.StackMeetsRfc`, for the four-layer
+  stack nested right, `Chain l₁ (Chain l₂ (Pair u₁ u₂))`: each layer meets
+  its own RFC spec, every related state has its parts related to their parts
+  of the stack's log (`Part`) and joined (`StackRel`), and every call of the
+  stack at a time `T` keeps the relation with each part's events timed at its
+  clock at `T`. `stack_meets_rfc`: the four layers' `MeetsRfc` give it.
+  `StackMeetsRfc.reach`, `.joined` (the stack's frames are the bottom layer's,
+  what crossed its top side is the pair's), `.on_time` and `stack_on_time`:
+  on a driven run, no part misses a deadline its RFC spec sets.
+- `stack-consequences/`: the consequences D1 to D12 of the stack acceptance
+  test, stated over what crosses the stack's two outer sides (frames, the
+  user's calls and answers, clock readings) and read by the RFC specs'
+  codecs, each a `Prop` over the predicate the headline theorem will
+  conclude (`D1 Meets` and the others). `NonTrivial.lean`: the stack that
+  gives nothing meets the safety half of every joined spec that takes its
+  inputs (`silent_allowed`) and fails each consequence, so none follows
+  from the safety half (`D1_needs_required` and the others). `Frames.lean`:
+  the codecs read each frame the peer sends as the scenario says.
 - `rfc-form/`: `rfc/link`, `rfc/udp`, `rfc/ip` and `rfc/tcp` read as `Rfc`,
   each as it is, a package of its own (`RfcFormLink.lean` and the others).
   `RfcFormTcpHost.lean` reads `rfc/tcp` for a whole host
@@ -314,11 +344,18 @@ checked as its body.
   answer, `new a₁ … aₙ = ok (some s₀)` or `= ok s₀`, with `new` a function
   of an Aeneas translation and `s₀` a binder; storage laws, an application
   of `Machines.Storage.SliceLawful`, `Machines.Storage.RowsLawful` or
-  `PoolProofs.Lawful` to storage the constructor or the form's layer takes;
+  `PoolProofs.Lawful` to storage the constructor or the form's layers take;
   and liveness, an application of `Machines.Calls.Driven` (the proposal's
   form, not in core yet) that does not name `s₀`. Nothing on the start
   state, an input, a call, the configuration or any other parameter: the
   constructor refuses a configuration the theorem does not cover.
+  A data type of Aeneas's library (`UScalar`, `IScalar`, `Array`, `Slice`,
+  `Vec`) is a Rust type, not an assumption: its only proof is its own
+  representation invariant, and the proof in a value written in a type
+  (`6#usize` in `Std.Array U8 6#usize`) is that invariant. So a binder of
+  such a type, or of a translated structure or enum applied to them, is
+  data. A subtype, an array of a subtype, or a structure with a proof
+  field of its own is still refused.
 - **B2, a configuration the constructor accepts.** `(starts := …)` names
   theorems `∃ s, new c = ok (some s)` for the same `new` and a closed
   configuration `c`: the default configuration and the bench's. Each rests
@@ -326,13 +363,25 @@ checked as its body.
 - **B3, every configuration.** A literal given as a value to the form, to a
   translated function (the constructor included) or to an RFC spec, or
   inside the value built there, fixes the configuration and is refused. A
-  literal stands only as a bound: an operand of `≤`, `<`, `≥` or `>`, or a
-  parameter the form uses only as one (`MeetsRfc`'s `bound`).
+  literal stands only as a bound: an operand of `≤`, `<`, `≥` or `>` (or a
+  sum, maximum or minimum in one), or a parameter the form uses only as one
+  (`MeetsRfc`'s `bound`; the stack form's `b₁ … b₄`). Each of the
+  constructor's arguments is a binder or a trait-impl dictionary: a closed
+  term of a trait's type (a structure Aeneas wrote with the trait's `Self`
+  as a parameter and only methods, associated constants and other
+  dictionaries as fields), built from impl constants Aeneas wrote applied
+  to types and such dictionaries only (`Link.new` given the dictionary of
+  `impl Memory for Arrays`). Rust's monomorphisation fixes a dictionary, as
+  it fixes a type argument. A configuration constant or structure, a
+  number, a dictionary written in place, or an impl constant given a value
+  (a size) fixes the configuration and is refused.
 - **C1, the form.** The conclusion is `∃ Rel, Rel s₀ [] [] ∧ F …` with `F`
   one of the forms of `core/verification` listed in `StackShape.forms`
-  (today `Machines.Calls.MeetsRfc`) and `Rel` its relation: no clauses
-  written by hand, so no antecedent carries a hypothesis into the
-  conclusion. The layer is an instance of an Aeneas translation, the API's
+  (today `Machines.Calls.MeetsRfc` for a layer and
+  `Machines.Calls.StackMeetsRfc` for the four-layer stack) and `Rel` its
+  relation: no clauses written by hand, so no antecedent carries a
+  hypothesis into the conclusion. Each layer is an instance of an Aeneas
+  translation, the API's
   call runs a translated function, and only `Rel` names `s₀`: the RFC spec
   is a function of the configuration, never read off the code's state.
 - **C2, the API.** Every `Api` of the form admits every call: `admits`

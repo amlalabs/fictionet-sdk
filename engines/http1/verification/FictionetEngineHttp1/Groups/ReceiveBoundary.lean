@@ -29,7 +29,6 @@ structure ReceiveBoundary where
     Source: 'engines/http1/src/lib.rs' -/
 structure Receiving where
   number : Std.U64
-  row : Std.Usize
   close : Bool
   to_close : Bool
   discard : Bool

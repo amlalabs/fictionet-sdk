@@ -1,0 +1,20 @@
+rule: RFC 768 / RFC 1122 section 4.1.3.5: a datagram goes to the socket bound to its destination port; the mutant matches the source port
+counterexample: the acceptance witness: 1234 -> 53 with a socket bound to 53: the spec delivers to port 53; the mutant matches port 1234, finds none and refuses
+crate: layer-udp
+package: layers/udp/verification
+theorem: UdpLayerRfc.take_rfc
+theorem: UdpLayerTop.udp_meets_rfc
+
+diff --git a/layers/udp/src/lib.rs b/layers/udp/src/lib.rs
+index a380af5cdc..3950ce1202 100644
+--- a/layers/udp/src/lib.rs
++++ b/layers/udp/src/lib.rs
+@@ -972,7 +972,7 @@ impl<M: Memory> Udp<M> {
+         let mut at = 0;
+         while at < count {
+             if let Some(s) = self.rows.row(at)
+-                && (s.port == port)
++                && (s.port == source_port)
+                     & (port != 0)
+                     & takes(s.address, specific)
+                     & from_remote(s.remote, source, source_port)

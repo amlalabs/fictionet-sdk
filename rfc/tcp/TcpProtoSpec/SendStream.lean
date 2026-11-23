@@ -592,9 +592,8 @@ theorem syn_not_synAcked {p : List Event} {x : Tx} (h : SendRules cfg a p x)
     · rcases hnoack hsyn ha with hp | hp <;>
       · unfold phase established at hp
         simp [hps, hsa'] at hp
-    · have hp := (hack hsyn ha).1
-      unfold phase established at hp
-      simp [hps, hsa'] at hp
+    · have hp := (hack hsyn ha).2.1
+      rw [hsa'] at hp; cases hp
 
 /-- The sequence number the ISS is, `s`, together with any `y` names an
 offset of `y` from `s`. -/
@@ -923,6 +922,8 @@ theorem noIss_inv : ∀ p : List Event, (∀ pe ∈ withPrefix p, EventOk net cf
       unfold owedStep
       simp only
       intro hm
+      split at hm
+      · cases hm
       apply hn.noAckData
       split at hm
       · rename_i q hd
@@ -942,9 +943,16 @@ theorem noIss_inv : ∀ p : List Event, (∀ pe ∈ withPrefix p, EventOk net cf
       · obtain ⟨t, ht⟩ := haw haw'; cases ht
       by_cases hpa' : pendingAbort a p = true
       · obtain ⟨t, ht⟩ := hpa hpa'; cases ht
+      by_cases hclr : (r.d.action == .reset || r.d.action == .toListen || r.d.action == .reopen) = true
+      · left
+        rw [ResetProgress.ended_append]
+        simp only [Bool.or_eq_true, beq_iff_eq] at hclr
+        rcases hclr with (h | h) | h <;> simp [ended, h]
+      have hclrf : (r.d.action == .reset || r.d.action == .toListen || r.d.action == .reopen) = false :=
+        Bool.eq_false_iff.mpr hclr
       rw [ResetProgress.owedReplies_append]
       unfold owedStep
-      simp only
+      simp only [hclrf, Bool.false_eq_true, ↓reduceIte]
       cases hd : demandedReply a p r with
       | none =>
         simp only
@@ -1806,7 +1814,7 @@ theorem hasIss_same {V : Nat → UInt8 → Prop} {p : List Event} {s : UInt32} {
 is chosen, SND.NXT is ISS + 1 plus the new data octets the log sent
 (`sentNew`), plus one once this side's FIN went out, and that FIN sits at
 ISS + 1 + `sentNew`. RFC 9293 §3.10.1: "Set SND.UNA to ISS, SND.NXT to
-ISS+1"; §3.4: "each segment is bound to as many consecutive sequence
+ISS+1" (RFC 9293 §3.10.1); RFC 9293 §3.4.3: "each segment is bound to as many consecutive sequence
 numbers as there are octets of data and SYN or FIN flags in the segment". -/
 theorem nxt_sentNew {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
     {tr : List (Entry Message)} (hshape : ShapeOk tr)

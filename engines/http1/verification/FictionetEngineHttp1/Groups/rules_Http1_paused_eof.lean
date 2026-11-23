@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
+public import FictionetEngineHttp1.Groups.connection_Rules
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.ReceiveBoundary
@@ -36,13 +37,14 @@ def rules.Http1.paused_eof
   (self : Http1 B H K C HEAD LINES PENDING USER WIRE) :
   Result (Http1 B H K C HEAD LINES PENDING USER WIRE)
   := do
+  let r ← connection.Rules.end_requests self.rules
   ok
     {
       self
         with
         read := Read.Ended,
-        connection := { self.connection with peer_ended := true },
-        requests := { self.requests with stop_requests := true }
+        rules := r,
+        connection := { self.connection with peer_ended := true }
     }
 
 end fictionet_engine_http1
