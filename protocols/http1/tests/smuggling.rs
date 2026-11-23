@@ -377,14 +377,20 @@ fn the_size_limits_are_enforced_on_an_unfinished_head() {
     assert!(matches!(seen[0], Seen::Request { .. }), "{seen:?}");
 }
 
+/// The longest response head a client reads: a status-line as long as the
+/// longest request-line within the limits, its CRLF, and a header section
+/// of `max_header` octets.
+const MAX_RESPONSE: usize = LIMITS.max_method + LIMITS.max_target + 10 + 2 + LIMITS.max_header;
+
 #[test]
 fn a_client_gives_up_on_a_response_head_past_its_limit() {
-    // A head that is not over after `max_header` octets in all is dropped
-    // and the connection closed (RFC 9112 9.5).
+    // A head that is not over after `MAX_RESPONSE` octets is dropped and
+    // the connection closed (RFC 9112 9.5).
     let fields = format!("X: {}\r\n", "a".repeat(40)).repeat(8);
     for wire in [
-        format!("HTTP/1.1 200 OK\r\n{fields}\r\n"),
-        format!("HTTP/1.1 200 {}", "a".repeat(2 * LIMITS.max_header)),
+        format!("HTTP/1.1 200 OK\r\n{fields}{fields}\r\n"),
+        format!("HTTP/1.1 200 {}", "a".repeat(2 * MAX_RESPONSE)),
+        format!("HTTP/1.1 204 {}\r\n\r\n", "a".repeat(MAX_RESPONSE - 16)),
     ] {
         let seen = same_at_every_cut(wire.as_bytes(), Some(&[Asked::Other]), false);
         assert_eq!(seen[0], Seen::RejectedResponse(None), "{seen:?}");
@@ -413,6 +419,34 @@ fn a_client_gives_up_on_a_response_head_past_its_limit() {
     assert!(
         matches!(seen[0], Seen::Response { status: 204, .. }),
         "{seen:?}"
+    );
+    // A header section of `max_header` octets after a status-line is read
+    // too, whatever the status-line: the limit on the header section is
+    // the client's own (RFC 9110 2.3, `ResponseWithin`). Both were dropped
+    // while the limit counted the status-line against `max_header`.
+    let line = |n: usize| format!("X: {}\r\n", "a".repeat(n - 5));
+    let section = format!(
+        "{}{}\r\n",
+        line(100).repeat(2),
+        line(LIMITS.max_header - 202)
+    );
+    assert_eq!(section.len(), LIMITS.max_header);
+    let reason = "a".repeat(LIMITS.max_method + LIMITS.max_target - 3);
+    for status_line in [
+        "HTTP/1.1 200 OK".to_owned(),
+        format!("HTTP/1.1 200 {reason}"),
+    ] {
+        let wire = format!("{status_line}\r\n{section}");
+        assert!(wire.len() <= MAX_RESPONSE);
+        let seen = same_at_every_cut(wire.as_bytes(), Some(&[Asked::Other]), false);
+        assert!(
+            matches!(seen[0], Seen::Response { status: 200, .. }),
+            "{seen:?}"
+        );
+    }
+    assert_eq!(
+        format!("HTTP/1.1 200 {reason}\r\n{section}").len(),
+        MAX_RESPONSE
     );
 }
 

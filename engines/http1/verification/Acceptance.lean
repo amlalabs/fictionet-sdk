@@ -113,19 +113,19 @@ theorem usize_sub_eq (a b c : Usize) (h : b.val ≤ a.val) (hc : a.val - b.val =
   rwa [this] at hz
 
 theorem fits_ok :
-    Http1.fits (B := Unit) (H := Unit) (K := Unit) (C := NoClock) 1024#usize 180#usize 1#usize 6#usize 6#usize
+    Http1.fits (B := Unit) (H := Unit) (K := Unit) (C := NoClock) 1024#usize 270#usize 1#usize 6#usize 6#usize
       aRU aMU cBU hHU kKU NoClock.Insts.Fictionet_engine_http1Clock cfg = ok true := by
   simp [Http1.fits, cfg, rules.RULE_WRITES, rules.READ_WRITES,
     usize_add_eq 4#usize 2#usize 6#usize (by simp), usize_sub_eq 6#usize 5#usize 1#usize (by simp) (by simp)]
 
 theorem server_ok :
-    ∃ d, fictionet_proto_http1.http1.decoder.Decoder.impl.server 1024#usize 180#usize cfg.decoder
+    ∃ d, fictionet_proto_http1.http1.decoder.Decoder.impl.server 1024#usize 270#usize cfg.decoder
       = ok (some d) := by
   unfold fictionet_proto_http1.http1.decoder.Decoder.impl.server
     fictionet_proto_http1.http1.decoder.Decoder.new
   rw [Http1BridgeDecoder.fits_spec]
-  have : Http1BridgeDecoder.Fits cfg.decoder.limits 1024 180 := by
-    simp [Http1BridgeDecoder.Fits, cfg]
+  have : Http1BridgeDecoder.Fits cfg.decoder.limits true 1024 270 := by
+    simp [Http1BridgeDecoder.Fits, Http1BridgeDecoder.headLimit, cfg]
     scalar_tac
   simp [this, fictionet_proto_http1.http1.lines.Scanner.new,
     fictionet_proto_http1.http1.chunk_line.ChunkLine.new,
@@ -133,12 +133,12 @@ theorem server_ok :
 
 /-- `Http1::new` of the test configuration makes a server engine, reading a
 head, with an empty application queue at slot 0. -/
-theorem new_ok : ∃ s0 : Http1 Unit Unit Unit NoClock 1024#usize 180#usize 1#usize 6#usize 6#usize,
-    Http1.new 1024#usize 180#usize 1#usize 6#usize 6#usize aRU aMU cBU hHU kKU
+theorem new_ok : ∃ s0 : Http1 Unit Unit Unit NoClock 1024#usize 270#usize 1#usize 6#usize 6#usize,
+    Http1.new 1024#usize 270#usize 1#usize 6#usize 6#usize aRU aMU cBU hHU kKU
       NoClock.Insts.Fictionet_engine_http1Clock cfg true () () = ok (some s0) ∧
     s0.read = .Head ∧ s0.user.head.val = 0 ∧ s0.user.len.val = 0 := by
   obtain ⟨d, hd⟩ := server_ok
-  obtain ⟨e, he, -⟩ := Http1Bridge.Encoder.new_spec (LINES := 180#usize) kKU () cfg.decoder.limits
+  obtain ⟨e, he, -⟩ := Http1Bridge.Encoder.new_spec (LINES := 270#usize) kKU () cfg.decoder.limits
   obtain ⟨t, ht⟩ := table_new_ok U64 (Exchange Unit) 1#usize
   obtain ⟨q, hq⟩ := queue_new_ok (Wire Unit) 6#usize
   obtain ⟨u, hu⟩ := queue_new_ok (Event Unit) 6#usize
@@ -154,7 +154,7 @@ open Http1EngineAcceptance
 #rfc_acceptance Http1EngineLengthBody.length_body_rfc
   (witness :=
     let ⟨s0, hnew, _⟩ := new_ok
-    ⟨Unit, Unit, Unit, NoClock, 1024#usize, 180#usize, 1#usize, 6#usize, 6#usize,
+    ⟨Unit, Unit, Unit, NoClock, 1024#usize, 270#usize, 1#usize, 6#usize, 6#usize,
       aRU, aMU, cBU, hHU, kKU, NoClock.Insts.Fictionet_engine_http1Clock, cfg, true, (), (),
       s0, hnew, trivial⟩)
   (mutant rules.Http1.advance := @mutAdvance)
@@ -218,15 +218,16 @@ def appU : fictionet_codec.machine.Source Unit (fictionet_codec.machine.Down (Co
     octets := fun _ => ok (Slice.new _, Slice.new _) }
 
 theorem client_ok :
-    ∃ d, fictionet_proto_http1.http1.decoder.Decoder.client 1024#usize 180#usize cfg.decoder
+    ∃ d, fictionet_proto_http1.http1.decoder.Decoder.client 1024#usize 270#usize cfg.decoder
       = ok (some d) := by
   unfold fictionet_proto_http1.http1.decoder.Decoder.client
     fictionet_proto_http1.http1.decoder.Decoder.new
   rw [Http1BridgeDecoder.fits_spec]
-  have : Http1BridgeDecoder.Fits cfg.decoder.limits 1024 180 := by
-    simp [Http1BridgeDecoder.Fits, cfg]
+  have : Http1BridgeDecoder.Fits cfg.decoder.limits false 1024 270 := by
+    simp [Http1BridgeDecoder.Fits, Http1BridgeDecoder.headLimit, Http1BridgeDecoder.respLimit, cfg]
     scalar_tac
-  simp [this, fictionet_proto_http1.http1.lines.Scanner.new,
+  obtain ⟨r, hr, -⟩ := Http1BridgeDecoder.max_response_spec cfg.decoder.limits
+  simp [this, hr, fictionet_proto_http1.http1.lines.Scanner.new,
     fictionet_proto_http1.http1.chunk_line.ChunkLine.new,
     fictionet_proto_http1.http1.numeral.Numeral.new, fictionet_proto_http1.http1.decoder.bounds]
 
@@ -249,11 +250,11 @@ structure Fresh {B H K C : Type} {HEAD LINES PENDING USER WIRE : Usize}
   front : s.front = none
   user : s.user.len = 0#usize
 
-theorem server_fresh : ∃ s0 : Http1 Unit Unit Unit NoClock 1024#usize 180#usize 1#usize 6#usize 6#usize,
-    Http1.new 1024#usize 180#usize 1#usize 6#usize 6#usize aRU aMU cBU hHU kKU
+theorem server_fresh : ∃ s0 : Http1 Unit Unit Unit NoClock 1024#usize 270#usize 1#usize 6#usize 6#usize,
+    Http1.new 1024#usize 270#usize 1#usize 6#usize 6#usize aRU aMU cBU hHU kKU
       NoClock.Insts.Fictionet_engine_http1Clock cfg true () () = ok (some s0) ∧ Fresh s0 := by
   obtain ⟨d, hd⟩ := server_ok
-  obtain ⟨e, he, -⟩ := Http1Bridge.Encoder.new_spec (LINES := 180#usize) kKU () cfg.decoder.limits
+  obtain ⟨e, he, -⟩ := Http1Bridge.Encoder.new_spec (LINES := 270#usize) kKU () cfg.decoder.limits
   obtain ⟨t, ht⟩ := table_new_ok U64 (Exchange Unit) 1#usize
   obtain ⟨q, hq⟩ := queue_new_ok (Wire Unit) 6#usize
   obtain ⟨u, hu⟩ := queue_new_ok (Event Unit) 6#usize
@@ -262,11 +263,11 @@ theorem server_fresh : ∃ s0 : Http1 Unit Unit Unit NoClock 1024#usize 180#usiz
   simp only [bind_ok, ↓reduceIte, hd, he, ht, hq, hu, connection.Rules.new]
   exact ⟨_, rfl, rfl, rfl, rfl, rfl⟩
 
-theorem client_fresh : ∃ s0 : Http1 Unit Unit Unit NoClock 1024#usize 180#usize 1#usize 6#usize 6#usize,
-    Http1.new 1024#usize 180#usize 1#usize 6#usize 6#usize aRU aMU cBU hHU kKU
+theorem client_fresh : ∃ s0 : Http1 Unit Unit Unit NoClock 1024#usize 270#usize 1#usize 6#usize 6#usize,
+    Http1.new 1024#usize 270#usize 1#usize 6#usize 6#usize aRU aMU cBU hHU kKU
       NoClock.Insts.Fictionet_engine_http1Clock cfg false () () = ok (some s0) ∧ Fresh s0 := by
   obtain ⟨d, hd⟩ := client_ok
-  obtain ⟨e, he, -⟩ := Http1Bridge.Encoder.new_spec (LINES := 180#usize) kKU () cfg.decoder.limits
+  obtain ⟨e, he, -⟩ := Http1Bridge.Encoder.new_spec (LINES := 270#usize) kKU () cfg.decoder.limits
   obtain ⟨t, ht⟩ := table_new_ok U64 (Exchange Unit) 1#usize
   obtain ⟨q, hq⟩ := queue_new_ok (Wire Unit) 6#usize
   obtain ⟨u, hu⟩ := queue_new_ok (Event Unit) 6#usize
@@ -275,7 +276,7 @@ theorem client_fresh : ∃ s0 : Http1 Unit Unit Unit NoClock 1024#usize 180#usiz
   simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, hd, he, ht, hq, hu, connection.Rules.new]
   exact ⟨_, rfl, rfl, rfl, rfl, rfl⟩
 
-abbrev E := Http1 Unit Unit Unit NoClock 1024#usize 180#usize 1#usize 6#usize 6#usize
+abbrev E := Http1 Unit Unit Unit NoClock 1024#usize 270#usize 1#usize 6#usize 6#usize
 
 /-- The ring of a new pipe of four octets. -/
 def ringE : pipe.Ring 4#usize :=
@@ -321,11 +322,11 @@ theorem pull_fresh {s : E} (h : Fresh s) :
       NoClock.Insts.Fictionet_engine_http1Clock s = ok (none, s) := by
   simp [Http1.Insts.Fictionet_codecMachineSourceUpEvent.next, fictionet_core.queue.Queue.pop, h.user]
 
-abbrev smE := Http1.Insts.Fictionet_codecMachineSMUpEvent 1024#usize 180#usize 1#usize 6#usize 6#usize aRU aMU
+abbrev smE := Http1.Insts.Fictionet_codecMachineSMUpEvent 1024#usize 270#usize 1#usize 6#usize 6#usize aRU aMU
   cBU hHU kKU NoClock.Insts.Fictionet_engine_http1Clock
-abbrev rmE := Http1.Insts.Fictionet_codecMachineRoomUpEvent 1024#usize 180#usize 1#usize 6#usize 6#usize aRU aMU
+abbrev rmE := Http1.Insts.Fictionet_codecMachineRoomUpEvent 1024#usize 270#usize 1#usize 6#usize 6#usize aRU aMU
   cBU hHU kKU NoClock.Insts.Fictionet_engine_http1Clock
-abbrev srcE := Http1.Insts.Fictionet_codecMachineSourceDownCommand 1024#usize 180#usize 1#usize 6#usize 6#usize
+abbrev srcE := Http1.Insts.Fictionet_codecMachineSourceDownCommand 1024#usize 270#usize 1#usize 6#usize 6#usize
   aRU aMU cBU hHU kKU NoClock.Insts.Fictionet_engine_http1Clock
 abbrev inPl := pipe.Pipe.Insts.Fictionet_interface_streamsInPlaceEndStatus 4#usize
 abbrev cls := pipe.Pipe.Insts.Fictionet_interface_streamsCallsEndTupleTupleStatusError 4#usize
@@ -384,7 +385,7 @@ open Http1OverPipeAcceptance
   (witness :=
     let ⟨sA, hA, fA⟩ := client_fresh
     let ⟨sB, hB, fB⟩ := server_fresh
-    ⟨Unit, Unit, Unit, NoClock, Unit, 1024#usize, 180#usize, 1#usize, 6#usize, 6#usize, 4#usize,
+    ⟨Unit, Unit, Unit, NoClock, Unit, 1024#usize, 270#usize, 1#usize, 6#usize, 6#usize, 4#usize,
       aRU, aMU, cBU, hHU, kKU, NoClock.Insts.Fictionet_engine_http1Clock,
       fun _ => cfg, isServer, fun _ => (), fun _ => (), fun _ => 64#usize, mkU, mkU_law,
       Unit, appU, 3, fun _ => pipeE, fun _ e => overAt e,

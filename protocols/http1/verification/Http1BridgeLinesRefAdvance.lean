@@ -21,10 +21,12 @@ def Moved (B : LB) (w : Bytes) (s : MS) (r : Out × MS) : Prop :=
 
 theorem moved_close (B : LB) (w : Bytes) (L : Nat) (s s0 : MS) (lf : Nat) (ls : List Bytes)
     (l : Bytes) (h : CloseCtx B w L s0 lf ls l) (hp : s.pos ≤ s0.pos) (hp2 : s0.pos ≤ w.length)
-    (hlf : s.pos ≤ lf) :
+    (hlf : s.pos ≤ lf) (hv : Inv0 B w s0)
+    (hbv : s0.phase = .bare → (w.take s0.pos).getLast? = some bCR → s0.line + s0.firstCr + 1 < s0.pos)
+    (hlen : length s0 = if s0.bare = true then s0.firstCr else lf - 1 - s0.line) :
     Moved B w s (close B w L s0 lf) := by
   have hlfw := h.hlfw
-  rcases close_ref B w L s0 lf ls l h with ⟨h1, h2, h3, h4⟩ | ⟨h1, h2, h3⟩
+  rcases close_ref B w L s0 lf ls l h hv hbv hlen with ⟨h1, h2, h3, h4⟩ | ⟨h1, h2, h3⟩
   · left
     refine ⟨h1, h2, by omega, ?_⟩
     unfold muM
@@ -83,7 +85,29 @@ theorem adv_cr (B : LB) (hB : Shape B) (w : Bytes) (L : Nat) (hL : B.maxSection 
     obtain ⟨ls', l, hctx⟩ := closeCtx_of B hB w L hL s s hinv.1 hp hopen hx
       (fun hs hl' => started_lt_e0 B w s hs hl' hlt) rfl rfl rfl (fun _ => rfl) (fun _ h => h)
       rfl rfl rfl rfl rfl rfl rfl
-    exact moved_close B w L s s s.pos ls' l hctx le_rfl (by omega) le_rfl
+    refine moved_close B w L s s s.pos ls' l hctx le_rfl (by omega) le_rfl hinv.1
+      (fun hb => by rw [hp] at hb; cases hb) ?_
+    unfold length
+    rw [hp]
+    simp only
+    split
+    · rfl
+    · rename_i hnb
+      have hnb' : t.dropLast.contains bCR = false := by rw [← hba]; simpa using hnb
+      obtain ⟨u, hu⟩ := List.getLast?_eq_some_iff.mp hlast
+      have hsplit2 : t = t.dropLast ++ [bCR] := by rw [hu]; simp
+      have hcr' : bCR ∉ t.dropLast := by simpa using hnb'
+      have hfc' : s.firstCr = t.dropLast.length := by
+        rw [hfc]; conv => lhs; rw [hsplit2]
+        rw [beforeCr_cr _ hcr']
+      have htl : (w.take s.pos).length = s.pos := by simp; omega
+      rw [htl] at hl
+      have h1 : t.dropLast.length = t.length - 1 := List.length_dropLast
+      have h2 : 1 ≤ t.length := by rw [hu]; simp
+      have h3 : t.length ≤ s.pos := by
+        have := split_length _ _ _ hsplit; rw [htl] at this; omega
+      rw [hfc', h1]
+      omega
   · rw [ite_f h10]
     by_cases h13 : x.toNat = 13
     · rw [ite_t h13]
@@ -249,7 +273,16 @@ theorem adv_plain (B : LB) (hB : Shape B) (w : Bytes) (L : Nat) (hL : B.maxSecti
           unfold PhaseOk at hph0; rw [hp] at hph0; exact hph0.2.2
         simp [crState, this] at h)
       (fun _ h => h) rfl rfl rfl rfl rfl rfl rfl
-    exact moved_close B w L s _ _ ls l hctx (by simp) (by simp; omega) (by show s.pos ≤ s.pos + r + 1; omega)
+    have hnb : s.bare = false := by
+      have := hinv.1.2.1
+      rw [abs_iff] at this
+      obtain ⟨_, _, _, _, _, hph0, _, _⟩ := this
+      unfold PhaseOk at hph0; rw [hp] at hph0; exact hph0.2.2
+    refine moved_close B w L s _ _ ls l hctx (by simp) (by simp; omega)
+      (by show s.pos ≤ s.pos + r + 1; omega) hrun (fun hb => by simp [hp] at hb) ?_
+    simp only [length, hp, hnb]
+    show s.pos + r - s.line = s.pos + r + 1 - 1 - s.line
+    omega
   · rw [ite_f hc]
     rw [← hwp (s.pos + r)]
     refine moved_stop B w s { s with pos := s.pos + r } hrun (Or.inl hpa)
@@ -326,6 +359,18 @@ theorem take_last (w : Bytes) (p : Nat) (hp : 1 ≤ p) (hpw : p ≤ w.length) :
   rw [List.getLast?_eq_getElem?]
   simp only [List.length_take, Nat.min_eq_left hpw]
   rw [List.getElem?_take, ite_t (by omega)]
+
+theorem beforeCr_length_lt (t : Bytes) (h : bCR ∈ t) : (beforeCr t).length < t.length := by
+  have := beforeCr_at t h
+  rcases Nat.lt_or_ge (beforeCr t).length t.length with h1 | h1
+  · exact h1
+  · rw [List.getElem?_eq_none h1] at this; cases this
+
+/-- A line whose first CR is its last octet ends with that CR. -/
+theorem last_cr_of_first (t : Bytes) (h : bCR ∈ t) (hl : (beforeCr t).length + 1 = t.length) :
+    t.getLast? = some bCR := by
+  rw [List.getLast?_eq_getElem?, show t.length - 1 = (beforeCr t).length by omega]
+  exact beforeCr_at t h
 
 /-- `advance` in the phase after a bare CR. -/
 theorem adv_bare (B : LB) (hB : Shape B) (w : Bytes) (L : Nat) (hL : B.maxSection < 3 * L)
@@ -463,8 +508,20 @@ theorem adv_bare (B : LB) (hB : Shape B) (w : Bytes) (L : Nat) (hL : B.maxSectio
           show s.pos + r + 1 ≤ s.sect + B.maxSection + 1
           rw [e0_limit B s (Or.inl hs)] at hws; omega)
         rfl rfl rfl (fun _ => rfl) (fun _ h => h) rfl rfl rfl rfl rfl rfl rfl
-      exact moved_close B w L s _ _ ls' l hctx (by show s.pos ≤ s.pos + r; omega)
-        (by show s.pos + r ≤ _; omega) (by omega)
+      refine moved_close B w L s _ _ ls' l hctx (by show s.pos ≤ s.pos + r; omega)
+        (by show s.pos + r ≤ _; omega) (by omega) hrun (fun _ _ => ?_) (by simp [length, hp, hba])
+      -- the first CR is followed by an octet of the line
+      show s.line + s.firstCr + 1 < s.pos + r
+      have hfcl : s.firstCr < t.length := by
+        rw [hfc]; exact beforeCr_length_lt t hcrt
+      by_cases hend : s.line + s.firstCr + 1 = s.pos
+      · have hlc : (w.take s.pos).getLast? = some bCR := by
+          rw [take_last w _ hlastp (by omega), ← last_t w s.pos ls t hsplit hle
+            (List.ne_nil_of_mem hcrt)]
+          exact last_cr_of_first t hcrt (by rw [← hfc]; omega)
+        have := hr1 hlc
+        omega
+      · omega
     · rw [ite_f h13]
       right; right
       refine ⟨rfl, ⟨hrun, open_of_lt_window B w _ hrun (by rw [hwp]; show s.pos + r < _; omega),
