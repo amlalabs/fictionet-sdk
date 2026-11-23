@@ -1,0 +1,18 @@
+rule: RFC 826: an ARP reply goes to the requester's hardware address; the mutant's frame goes to our own
+crate: proto-link
+package: protocols/link/verification
+theorem: LinkRfc.arp_eth_frame_rfc
+
+diff --git a/protocols/link/src/arp.rs b/protocols/link/src/arp.rs
+index f58a25a03b..eaadb8ddb7 100644
+--- a/protocols/link/src/arp.rs
++++ b/protocols/link/src/arp.rs
+@@ -150,7 +150,7 @@ pub const fn ethernet_request<'a>(
+     packet: &'a [u8],
+ ) -> ethernet::Request<'a> {
+     let destination = match to {
+-        Some(hardware) => hardware,
++        Some(hardware) => sender,
+         None => BROADCAST,
+     };
+     ethernet::Request {

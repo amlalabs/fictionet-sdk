@@ -1,0 +1,18 @@
+rule: RFC 9293 section 3.10.7.4, eighth step: on a FIN, advance RCV.NXT over the FIN; the mutant does not, so the FIN is never acknowledged
+crate: layer-tcp
+package: layers/tcp/verification
+theorem: TcpLayerArrive.arrive_rfc
+
+diff --git a/layers/tcp/src/arrive.rs b/layers/tcp/src/arrive.rs
+index 7277ee36d7..0f97b1a63d 100644
+--- a/layers/tcp/src/arrive.rs
++++ b/layers/tcp/src/arrive.rs
+@@ -898,7 +898,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
+             return;
+         }
+         self.recv.fin = true;
+-        self.recv.next += 1;
++        self.recv.next += 0;
+         self.ack_owed = true;
+         self.changed = true;
+         match self.state {

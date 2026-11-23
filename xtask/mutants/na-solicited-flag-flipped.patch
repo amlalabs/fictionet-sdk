@@ -1,0 +1,18 @@
+rule: RFC 4861 section 7.2.4: a Neighbor Advertisement answering a solicitation from a unicast source sets the Solicited flag; the mutant inverts it
+crate: layer-link
+package: layers/link/verification
+theorem: LinkNdHostRfc.na_reply_rfc
+
+diff --git a/layers/link/src/nd.rs b/layers/link/src/nd.rs
+index d603534a03..408b59cf82 100644
+--- a/layers/link/src/nd.rs
++++ b/layers/link/src/nd.rs
+@@ -567,7 +567,7 @@ pub const fn na_reply(
+     Reply {
+         destination: if unspecified { ALL_NODES } else { source },
+         router,
+-        solicited: !unspecified,
++        solicited: unspecified,
+         overrides: !(anycast | proxied | !included),
+         target,
+         tlla,

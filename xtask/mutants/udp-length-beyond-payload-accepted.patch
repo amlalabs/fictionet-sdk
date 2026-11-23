@@ -1,0 +1,21 @@
+rule: RFC 768: Length counts the header and the data; a datagram whose Length is more than the octets that arrived is refused; the mutant accepts it
+crate: proto-udp
+package: protocols/udp/verification
+package: layers/udp/verification
+theorem: UdpDatagram.read_rfc
+theorem: UdpContext.receive_rfc
+theorem: UdpLayerRfc.take_rfc
+
+diff --git a/protocols/udp/src/datagram.rs b/protocols/udp/src/datagram.rs
+index a56e9108f2..857c3bf96b 100644
+--- a/protocols/udp/src/datagram.rs
++++ b/protocols/udp/src/datagram.rs
+@@ -93,7 +93,7 @@ pub fn read(bytes: &[u8]) -> Result<Datagram<'_>, Refusal> {
+         Err(udp::Error::Length) => return Err(Refusal::Length),
+     };
+     let length = usize::from(header.length.get());
+-    if bytes.len() < length {
++    if bytes.len() < HEADER_LEN {
+         return Err(Refusal::Exceeds);
+     }
+     Ok(Datagram {
