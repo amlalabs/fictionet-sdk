@@ -5,7 +5,7 @@ use fictionet_codec::checksum::internet;
 use fictionet_core::layer::Arrival;
 use fictionet_interface_datagrams::{Datagram, Errored, Specific, Up, Upward};
 use fictionet_interface_packets::{LinkCast, Taken};
-use fictionet_proto_ip::icmp::{self, Echo, Family, NextHopMtu};
+use fictionet_proto_ip::icmp::{self, Echo, NextHopMtu};
 use fictionet_proto_ip::ip::Direction;
 use fictionet_proto_ip::ipv4::{self, Header as V4, Outgoing};
 
@@ -204,25 +204,18 @@ pub fn arrive<'a, M: Memory>(
     if is_fragment(&h) {
         return fragment(ip, now, link, p);
     }
-    let arrived = Arrived {
-        cast,
-        link,
-        fragments: false,
-    };
+    let arrived = Arrived { cast, link };
     deliver(&mut ip.host, now, &h, arrived, p)
 }
 
-/// How a whole datagram came: how its destination stands to this host,
-/// how the link addressed its frame (the offset-zero fragment's), and
-/// whether it was reassembled.
+/// How a whole datagram came: how its destination stands to this host and
+/// how the link addressed its frame (the offset-zero fragment's).
 #[derive(Clone, Copy, Debug)]
 pub struct Arrived {
     /// How the destination stands to this host.
     pub cast: Cast4,
     /// How the link addressed the frame.
     pub link: LinkCast,
-    /// Whether it came in fragments.
-    pub fragments: bool,
 }
 
 /// A whole datagram `d` for this host: ICMP answered here, an ICMP error
@@ -405,7 +398,11 @@ fn handle_redirect<M: Memory>(host: &mut Host<M>, sender: u32, message: &[u8]) {
     }
     let gateway = u32::from_be_bytes([message[4], message[5], message[6], message[7]]);
     let q = &message[8..];
-    if (q.len() < 20) | ((q[0] >> 4) != 4) | ((q[0] & 0x0f) < 5) {
+    if (q.len() < 20)
+        | ((q[0] >> 4) != 4)
+        | ((q[0] & 0x0f) < 5)
+        | (q.len() < ((q[0] & 0x0f) as usize) * 4)
+    {
         return;
     }
     if !on_arrival_net(host, gateway) {
@@ -526,7 +523,7 @@ fn quoted<'a, M: Memory>(
             end: h.total_len as u32,
             protocol,
             hop_limit: h.ttl,
-            fragment_header: arrived.fragments,
+            fragment_header: false,
             specific: specific(host, matches!(arrived.cast, Cast4::Ours)),
         },
     }))
@@ -733,7 +730,7 @@ fn fragment<'a, M: Memory>(
     if more & !data.len().is_multiple_of(8) {
         return Arrival::Done;
     }
-    if (data.len() > ip.reasm.data_max) | (start > ip.reasm.data_max - data.len()) {
+    if (data.len() > ip.reasm.data_max) || (start > ip.reasm.data_max - data.len()) {
         return Arrival::Done;
     }
     let eff = if now > ip.host.now { now } else { ip.host.now };
@@ -767,11 +764,13 @@ fn fragment<'a, M: Memory>(
         return Arrival::Done;
     }
     let _ = ip.reasm.place(at, start, data, Overlaps::Allowed);
-    if start == 0 {
+    if (start == 0) && (ip.reasm.slots.as_ref()[at].head == 0) {
         ip.reasm.keep_headers(at, &p[..h.header_len]);
         let slot = &mut ip.reasm.slots.as_mut()[at];
         slot.zero = data.len();
         slot.cast = link;
+        let qlen = if data.len() < 8 { data.len() } else { 8 };
+        slot.zero_quote[..qlen].copy_from_slice(&data[..qlen]);
     }
     if !ip.reasm.complete(at) {
         return Arrival::Done;
@@ -849,7 +848,6 @@ pub fn held<'a, M: Memory>(host: &Host<M>, cast: LinkCast, unit: &'a [u8]) -> Op
     let arrived = Arrived {
         cast: host.addressed4(h.source, h.destination, cast),
         link: cast,
-        fragments: true,
     };
     if matches!(arrived.cast, Cast4::Not) {
         return None;
@@ -871,20 +869,59 @@ pub fn held<'a, M: Memory>(host: &Host<M>, cast: LinkCast, unit: &'a [u8]) -> Op
     quoted(host, &h, arrived, unit)
 }
 
+/// Selects an own IPv4 source address for an `ICMPv4` Time Exceeded reply back
+/// to `src`: prefers `dst` (the fragment's destination), falling back to any
+/// interface address with a route to `src` (RFC 1122 section 3.3.4.2).
+fn source_for_error4<M: Memory>(host: &Host<M>, dst: u32, src: u32) -> u32 {
+    if host.next_hop4_for(dst, src, 0).is_some() {
+        return dst;
+    }
+    let addresses = host.v4.as_ref();
+    let mut i = 0;
+    while i < host.v4_len {
+        let candidate = addresses[i].address;
+        if host.next_hop4_for(candidate, src, 0).is_some() {
+            return candidate;
+        }
+        i += 1;
+    }
+    dst
+}
+
 /// Reassembly of slot `at` timed out with its first fragment in hand:
 /// Time Exceeded, code 1, about that fragment (RFC 1122 section 3.3.2: "an
 /// ICMP Time Exceeded message sent to the source host (if fragment zero
 /// has been received)"; RFC 792).
 pub fn timed_out<M: Memory>(host: &mut Host<M>, gathered: &Reasm<M>, at: usize, _now: u64) {
     let slot = gathered.slot(at);
-    let unit = gathered.unit(at);
-    // The first fragment as it came: its header, which says its Total
-    // Length, and its data.
-    let Ok(h) = ipv4::decode(&unit[..slot.head + slot.zero], Direction::Receive) else {
+    if !matches!(slot.cast, LinkCast::Unicast) {
         return;
-    };
+    }
+    if (slot.head < HEADER) | (slot.head > 60) {
+        return;
+    }
+    let unit = gathered.unit(at);
+    if unit.len() < slot.head {
+        return;
+    }
+    let qlen = if slot.zero < 8 { slot.zero } else { 8 };
+    let total = slot.head + qlen;
+    let mut buf = [0u8; 68];
+    buf[..slot.head].copy_from_slice(&unit[..slot.head]);
+    buf[slot.head..total].copy_from_slice(&slot.zero_quote[..qlen]);
+    let quote = &buf[..total];
+    let src = slot.key.source as u32;
+    let dst = slot.key.destination as u32;
+    let addr_cast = host.addressed4(src, dst, slot.cast);
+    if !may_report4(src, addr_cast, slot.cast) {
+        return;
+    }
+    if (slot.key.protocol == ICMP) && is_icmp_error(&quote[slot.head..]) {
+        return;
+    }
+    let from = source_for_error4(host, dst, src);
     let error = icmp::Message::V4TimeExceeded { code: 1 };
-    report_unthrottled(host, slot.cast, &h, &unit[..slot.head + slot.zero], error);
+    send(host, (from, src), error, quote);
 }
 
 /// A transport refused the datagram `p`, which came as `cast`: Destination
@@ -933,7 +970,7 @@ fn report<M: Memory>(
     if h.fragment_offset != 0 {
         return;
     }
-    if (h.protocol == ICMP) & !is_query(&d[h.header_len..]) {
+    if (h.protocol == ICMP) && is_icmp_error(&d[h.header_len..]) {
         return;
     }
     if !host.limit4.take(now) {
@@ -947,48 +984,9 @@ fn report<M: Memory>(
     send(host, (h.destination, h.source), error, &d[..quoted]);
 }
 
-/// Unthrottled `ICMPv4` error report (RFC 1122 section 3.2.2 suppression rules
-/// applied, without rate-limit suppression — used for RFC 1122 section 3.3.2
-/// mandatory fragment reassembly timeout reports).
-fn report_unthrottled<M: Memory>(
-    host: &mut Host<M>,
-    cast: LinkCast,
-    h: &V4,
-    d: &[u8],
-    error: icmp::Message,
-) {
-    let addr_cast = host.addressed4(h.source, h.destination, cast);
-    if !may_report4(h.source, addr_cast, cast) {
-        return;
-    }
-    if h.fragment_offset != 0 {
-        return;
-    }
-    if (h.protocol == ICMP) & !is_query(&d[h.header_len..]) {
-        return;
-    }
-    let quoted = if d.len() < h.header_len + 8 {
-        d.len()
-    } else {
-        h.header_len + 8
-    };
-    send(host, (h.destination, h.source), error, &d[..quoted]);
-}
-
-/// Whether the ICMP message `message` is a query (Echo, Timestamp,
-/// Information and their replies), about which an error may be sent; an
-/// error, or one the ICMP codec cannot read, is not.
-const fn is_query(message: &[u8]) -> bool {
-    matches!(
-        icmp::read(Family::V4, message),
-        Ok(icmp::Header {
-            message: icmp::Message::V4EchoReply(_)
-                | icmp::Message::V4EchoRequest(_)
-                | icmp::Message::V4TimestampRequest(_)
-                | icmp::Message::V4TimestampReply(_)
-                | icmp::Message::V4InformationRequest(_)
-                | icmp::Message::V4InformationReply(_),
-            ..
-        })
-    )
+/// Whether the `ICMPv4` message `message` has an ICMP error type (types 3, 4,
+/// 5, 11, or 12, RFC 1122 section 3.2.2), about which no ICMP error may be
+/// sent.
+const fn is_icmp_error(message: &[u8]) -> bool {
+    !message.is_empty() && matches!(message[0], 3 | 4 | 5 | 11 | 12)
 }

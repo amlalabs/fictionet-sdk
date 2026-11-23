@@ -336,6 +336,35 @@ fn icmp<'a, M: Memory>(
     }
 }
 
+/// Whether the IPv6 extension-header chain of `payload` (starting with
+/// `first_next`) contains a Fragment header (RFC 6980 section 5).
+const fn has_fragment_header(first_next: u8, payload: &[u8]) -> bool {
+    let mut nh = first_next;
+    let mut at = 0;
+    loop {
+        if nh == 44 {
+            return true;
+        }
+        if (nh == 0) || (nh == 43) || (nh == 60) || (nh == 51) {
+            if payload.len() - at < 2 {
+                return false;
+            }
+            let step = if nh == 51 {
+                ((payload[at + 1] as usize) + 2) * 4
+            } else {
+                ((payload[at + 1] as usize) + 1) * 8
+            };
+            if step > payload.len() - at {
+                return false;
+            }
+            nh = payload[at];
+            at += step;
+        } else {
+            return false;
+        }
+    }
+}
+
 /// An `ICMPv6` error at `at` in the packet `h` describes: the quoted
 /// packet's upper-layer octets go up to its transport, read in place,
 /// with its addresses and protocol; dropped when the quote does not reach
@@ -365,6 +394,11 @@ fn quoted<'a>(h: &V6, at: usize, fragments: bool, d: &'a [u8]) -> Option<Above<'
     if h.end > u32::MAX as usize {
         return None;
     }
+    let frag_hdr = if fragments {
+        true
+    } else {
+        has_fragment_header(fixed.next_header, &d[HEADER..h.end])
+    };
     Some(Up::Upward(Upward::Error {
         protocol,
         e: Errored {
@@ -374,7 +408,7 @@ fn quoted<'a>(h: &V6, at: usize, fragments: bool, d: &'a [u8]) -> Option<Above<'
             end: h.end as u32,
             protocol,
             hop_limit: fixed.hop_limit,
-            fragment_header: fragments,
+            fragment_header: frag_hdr,
             specific: Specific::Destination,
         },
     }))
@@ -468,7 +502,8 @@ fn gather<'a, M: Memory>(
     let start = (f.offset as usize) * 8;
     let more = f.more;
     let data = &p[at_f + 8..h.end];
-    if (at_f > HEAD) | (data.len() > ip.reasm.data_max) | (start > ip.reasm.data_max - data.len()) {
+    if (at_f > HEAD) || (data.len() > ip.reasm.data_max) || (start > ip.reasm.data_max - data.len())
+    {
         return Arrival::Done;
     }
     let eff = if now > ip.host.now { now } else { ip.host.now };
@@ -490,11 +525,11 @@ fn gather<'a, M: Memory>(
     // section 5.3: no CE with Not-ECT; RFC 5722: no overlap. Overlapping
     // fragments abandon the packet, and no message is sent.
     if !ip.reasm.ends(at, end, more) {
-        ip.reasm.abandon(at);
+        ip.reasm.free(at);
         return Arrival::Done;
     }
     if !ip.reasm.mark_ecn(at, ipv6::ecn(p)) {
-        ip.reasm.abandon(at);
+        ip.reasm.free(at);
         return Arrival::Done;
     }
     if matches!(
@@ -504,7 +539,7 @@ fn gather<'a, M: Memory>(
         ip.reasm.abandon(at);
         return Arrival::Done;
     }
-    if start == 0 {
+    if (start == 0) && (ip.reasm.slots.as_ref()[at].head == 0) {
         ip.reasm.keep_headers(at, &p[..at_f]);
         let slot = &mut ip.reasm.slots.as_mut()[at];
         slot.next = f.next_header;
@@ -622,6 +657,12 @@ pub fn timed_out<M: Memory>(host: &mut Host<M>, gathered: &Reasm<M>, at: usize, 
     });
     let invoking = &unit[..slot.head];
     let tail = &unit[slot.head..slot.head + slot.zero];
+    if let Some((ICMP6, upper)) = ipv6::upper(tail, slot.next, 0)
+        && upper < tail.len()
+        && ((tail[upper] < 128) | (tail[upper] == 137))
+    {
+        return;
+    }
     let quiet = Report6 {
         error: icmp::Message::V6TimeExceeded { code: 1 },
         group: false,

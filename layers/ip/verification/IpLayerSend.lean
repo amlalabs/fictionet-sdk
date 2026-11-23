@@ -80,6 +80,7 @@ structure IpInv {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   icmpSize : c.mtu.val ≤ s.host.icmp.size.val ∧ s.host.icmp.size.val ≤ 65535
   owedOk : ∀ f ∈ q.owed, OwedFrameOk c e4 e6 g4 g6 (redirOf s.host) f
   limit : LimitInv s.host.limit q.errors6
+  limit4 : s.host.limit4.tokens.val ≤ 10
   limitNow : s.host.limit.last.val ≤ s.host.now.val
   paths : PathsInv c (redirOf s.host) q.paths
   sent4Atomic : ∀ p ∈ q.sent4, Ipv4Atomic p.2
@@ -253,7 +254,7 @@ theorem prepare_spec_with_expire {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       last4 := hinv.last4, last4Redir := hinv.last4Redir, last6 := hinv.last6,
       reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok, owed := hinv.owed,
       icmpCountHalf := hinv.icmpCountHalf, icmpSize := hinv.icmpSize, owedOk := hinv.owedOk,
-      limit := hinv.limit, limitNow := hinv.limitNow, paths := hinv.paths,
+      limit := hinv.limit, limit4 := hinv.limit4, limitNow := hinv.limitNow, paths := hinv.paths,
       sent4Atomic := hinv.sent4Atomic, noIpsec := hinv.noIpsec, defaults := hinv.defaults }
   have hr46z : (s.host.routes4_len ||| s.host.routes6_len) = 0#usize := by
     rw [hinv.defaults.2.1, hinv.defaults.2.2]; decide
@@ -315,7 +316,7 @@ theorem prepare_spec_with_expire {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               last4 := hinv0.last4, last4Redir := hinv0.last4Redir, last6 := hinv0.last6,
               reasm := hinv0.reasm, reasmV4Ok := hinv0.reasmV4Ok, owed := hinv0.owed,
               icmpCountHalf := hinv0.icmpCountHalf, icmpSize := hinv0.icmpSize,
-              owedOk := hinv0.owedOk, limit := hinv0.limit,
+              owedOk := hinv0.owedOk, limit := hinv0.limit, limit4 := hinv0.limit4,
               limitNow := by show s.host.limit.last.val ≤ eff.val; have := hinv.limitNow; omega,
               paths := hinv0.paths, sent4Atomic := hinv0.sent4Atomic,
               noIpsec := hinv0.noIpsec, defaults := hinv0.defaults }
@@ -400,7 +401,7 @@ theorem emit_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         icmpCountHalf := by rw [hcnt]; exact hinv.icmpCountHalf,
         icmpSize := by rw [hsz]; exact hinv.icmpSize,
         owedOk := fun x hx => hinv.owedOk x (by rw [howed]; exact List.mem_cons_of_mem _ hx),
-        limit := hinv.limit, limitNow := Nat.le_trans hinv.limitNow heff_ge,
+        limit := hinv.limit, limit4 := hinv.limit4, limitNow := Nat.le_trans hinv.limitNow heff_ge,
         paths := hpaths', sent4Atomic := hinv.sent4Atomic,
         noIpsec := hinv.noIpsec, defaults := hinv.defaults }
     exact ⟨s', out', q', hemit, hout_len, hout_wire, hstep, hinv'⟩
@@ -428,7 +429,7 @@ theorem emit_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         icmpCountHalf := by rw [hcnt]; exact hinv.icmpCountHalf,
         icmpSize := by rw [hsz]; exact hinv.icmpSize,
         owedOk := fun x hx => hinv.owedOk x (by rw [howed]; exact List.mem_cons_of_mem _ hx),
-        limit := hinv.limit, limitNow := Nat.le_trans hinv.limitNow heff_ge,
+        limit := hinv.limit, limit4 := hinv.limit4, limitNow := Nat.le_trans hinv.limitNow heff_ge,
         paths := hpaths',
         sent4Atomic := fun p hp => by
           simp only [q', List.mem_append, List.mem_singleton] at hp
@@ -471,7 +472,7 @@ theorem unsent_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       icmpCountHalf := by rw [hcnt]; exact hinv.icmpCountHalf,
       icmpSize := by rw [hsz]; exact hinv.icmpSize,
       owedOk := fun x hx => hinv.owedOk x (by rw [howed]; exact List.mem_cons_of_mem _ hx),
-      limit := hinv.limit, limitNow := hinv.limitNow, paths := hinv.paths,
+      limit := hinv.limit, limit4 := hinv.limit4, limitNow := hinv.limitNow, paths := hinv.paths,
       sent4Atomic := hinv.sent4Atomic, noIpsec := hinv.noIpsec, defaults := hinv.defaults }
   exact ⟨s', q', hunsent, hstep, hinv'⟩
 
@@ -1153,7 +1154,7 @@ private theorem wrap4_no_routes {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       host_new.groups4 = s.host.groups4 ∧ host_new.groups4_len = s.host.groups4_len ∧
       host_new.groups6 = s.host.groups6 ∧ host_new.groups6_len = s.host.groups6_len ∧
       host_new.last6 = s.host.last6 ∧ host_new.icmp = s.host.icmp ∧
-      host_new.limit = s.host.limit ∧ s.host.now.val ≤ host_new.now.val ∧
+      host_new.limit = s.host.limit ∧ host_new.limit4 = s.host.limit4 ∧ s.host.now.val ≤ host_new.now.val ∧
       (∀ d' nh', host_new.last4 = (d', some nh') →
         host_new.redirect4_set = false ∧
         ∀ src' tos', src'.val / 2 ^ 24 ≠ 0 → e4.any (fun e => decide (e.address = src')) = true →
@@ -1299,7 +1300,7 @@ private theorem wrap4_no_routes {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         rcases hsrc_ok with ⟨hz, _⟩ | ⟨_, hh⟩
         · exact absurd hz hsrc_nz
         · exact hh
-      refine ⟨host_new, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, heff_ge,
+      refine ⟨host_new, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, heff_ge,
         ?_, ?_, ?_⟩
       · rw [hstep0, hne_l]; simp only [↓reduceIte]; rw [hcache_ok, bind_ok]
         change (fictionet_proto_ip.ipv4.write out
@@ -1345,7 +1346,7 @@ private theorem wrap4_no_routes {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           have : cond = false := Bool.eq_false_iff.mpr hcond
           simpa [cond, hBase, Bool.not_eq_true'] using this
         rw [hcond_f]; simp only [Bool.false_eq_true, ↓reduceIte]
-      refine ⟨host_new, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, heff_ge,
+      refine ⟨host_new, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, heff_ge,
         ?_, ?_, ?_⟩
       · rw [hstep0, hne_l]; simp only [↓reduceIte]; rw [hcache_ok, bind_ok]
         change (fictionet_proto_ip.ipv4.write out
@@ -1361,7 +1362,7 @@ private theorem wrap4_no_routes {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           exact ⟨s.host.redirect4_src, s.host.redirect4_dst, s.host.redirect4_tos, s.host.redirect4_gw,
             by simp [redirOf, hset], by simp [redirOf, host_new, hbf], hqz, hnm⟩
   · -- `last4.1 == dst32`: `cache_hop4` does not run (`host_new = hBase`)
-    refine ⟨hBase, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, heff_ge,
+    refine ⟨hBase, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, heff_ge,
       hinv.last4, hinv.last4Redir, Or.inl rfl⟩
     rw [hstep0, ite_eq_right_iff.mpr (fun h => absurd h hne_l), bind_ok]
     change (fictionet_proto_ip.ipv4.write out
@@ -2040,7 +2041,7 @@ private theorem header_spec_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                   ipv4_built_of_write c e4 e6 g4 g6 hinv.cfgOk rq sa da out 0
                     hsrc_eq hdst_eq h20 (by omega) httl_nz hsrc_ok hdst0 hdst_nlb
                 obtain ⟨host_new, hwrap, hhost_r4, hhost_r6, hcfg', hpmax', hv4', hv4l',
-                  hv6', hv6l', hg4', hg4l', hg6', hg6l', hl6', hicmp', hlim', hnow_ge,
+                  hv6', hv6l', hg4', hg4l', hg6', hg6l', hl6', hicmp', hlim', hlim4', hnow_ge,
                   hlast4', hlast4Redir', hredir_case⟩ :=
                   wrap4_no_routes mem c e4 e6 g4 g6 s q rq sa da now out out' hinv
                     hsrc_eq hdst_eq hsrc_ok hdst0 hw
@@ -2112,6 +2113,7 @@ private theorem header_spec_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                     icmpSize := by simp only [s', hicmp']; exact hinv.icmpSize,
                     owedOk := howedOk_fin,
                     limit := by simp only [s', hlim']; exact hinv.limit,
+                    limit4 := by simp only [s', hlim4']; exact hinv.limit4,
                     limitNow := by simp only [s', hlim']; exact Nat.le_trans hinv.limitNow hnow_ge,
                     paths := hpaths_fin,
                     sent4Atomic := fun p hp => by
@@ -2365,7 +2367,7 @@ private theorem header_spec_v6_now {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         last4 := hinv.last4, last4Redir := hinv.last4Redir, last6 := hlast6_inv,
         reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok, owed := hinv.owed,
         icmpCountHalf := hinv.icmpCountHalf, icmpSize := hinv.icmpSize,
-        owedOk := hinv.owedOk, limit := hinv.limit,
+        owedOk := hinv.owedOk, limit := hinv.limit, limit4 := hinv.limit4,
         limitNow := Nat.le_trans hinv.limitNow heff_ge,
         paths := hpaths', sent4Atomic := hinv.sent4Atomic,
         noIpsec := hinv.noIpsec, defaults := hinv.defaults }
@@ -2944,7 +2946,7 @@ theorem want_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         last4 := hinv.last4, last4Redir := hinv.last4Redir, last6 := hinv.last6,
         reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok, owed := hinv.owed,
         icmpCountHalf := hinv.icmpCountHalf, icmpSize := hinv.icmpSize, owedOk := hinv.owedOk,
-        limit := hinv.limit, limitNow := hinv.limitNow, paths := hinv.paths,
+        limit := hinv.limit, limit4 := hinv.limit4, limitNow := hinv.limitNow, paths := hinv.paths,
         sent4Atomic := hinv.sent4Atomic, noIpsec := hinv.noIpsec, defaults := hinv.defaults }⟩
 
 end IpLayerSend
