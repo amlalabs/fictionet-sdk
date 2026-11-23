@@ -153,6 +153,10 @@ structure LinesAre (sec : List U8) (s : Nat → http1.field.Shape) (r : Nat → 
   fits : ∀ k, k < fs.length → (r k).value_end.val ≤ sec.length
   value : ∀ k (h : k < fs.length),
     Http1Bridge.Field.seg sec (r k).value_start.val (r k).value_end.val = fs[k].value
+
+/-- Where the names of the field lines `fs` are: row `k` names `fs[k].name` from
+its start. -/
+structure NamesAre (sec : List U8) (r : Nat → http1.lines.Row) (fs : List Field) : Prop where
   names : ∀ k (h : k < fs.length), (r k).start.val ≤ (r k).name_end.val ∧
     (r k).name_end.val ≤ sec.length ∧
     Http1Bridge.Field.seg sec (r k).start.val (r k).name_end.val = fs[k].name
