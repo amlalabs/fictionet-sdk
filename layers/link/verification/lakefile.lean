@@ -29,3 +29,8 @@ package layerLink where
 @[default_target] lean_lib LinkLayerState
 @[default_target] lean_lib LinkLayerReceive
 @[default_target] lean_lib LinkLayerArp
+@[default_target] lean_lib LinkLayerNdWire
+@[default_target] lean_lib LinkLayerNdCore
+@[default_target] lean_lib LinkLayerProgress
+@[default_target] lean_lib LinkLayerEthArrive
+@[default_target] lean_lib LinkLayerNdRecv
