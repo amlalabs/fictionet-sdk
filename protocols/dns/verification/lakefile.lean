@@ -53,3 +53,9 @@ package protoDns where
 
 -- The encoder's pass over RDATA: Clean runs, name fields, WalkPath.
 @[default_target] lean_lib DnsEncWalkDefs
+
+-- The encoder's pass over RDATA: the steps the tail proofs share.
+@[default_target] lean_lib DnsEncWalkTailsCore
+
+-- The encoder's pass over RDATA written in full: Tails.
+@[default_target] lean_lib DnsEncWalkTails
