@@ -28,11 +28,15 @@ structure HeadAt {HEAD LINES : Usize} {B : LB} {bd : http1.lines.Bounds} (S : Sc
     (d : http1.decoder.Decoder HEAD LINES) (q : Bytes) : Prop where
   state : d.state = .Head
   bounds : d.head_bounds = bd
-  nodec : NoDec B q q.length
+  more : (ref B q).out = .more
   store : (d.buffered = false ∧ q = [] ∧ S.Inv [] d.scanner d.rows) ∨
     (d.buffered = true ∧ d.filled.val = q.length ∧
       Http1ChunkLine.specBytes (d.buffer.val.take q.length) = q ∧ S.Inv q d.scanner d.rows ∧
       q.length ≤ HEAD.val)
+
+theorem HeadAt.nodec {HEAD LINES : Usize} {B : LB} {bd : http1.lines.Bounds} {S : ScanSpec LINES B bd}
+    {d : http1.decoder.Decoder HEAD LINES} {q : Bytes} (h : HeadAt S d q) : NoDec B q q.length :=
+  ref_more_noDec B q h.more
 
 /-- In a head, a step is one move of `head`. -/
 theorem step_in_head {HEAD LINES : Usize} (d : http1.decoder.Decoder HEAD LINES) (seg : Slice U8)
@@ -239,7 +243,7 @@ theorem step_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices) (hS : Stric
     · obtain ⟨rfl, htk, hb1, hf1, hbuf1, hinv1⟩ := hmore hm
       simp only [↓reduceIte, Std.bind_ok, Result.ok.injEq, Prod.mk.injEq, true_and] at hh
       obtain ⟨rfl, rfl⟩ := hh
-      refine ⟨fun _ => ⟨rfl, rfl, htk, ⟨hd.state, hd.bounds, ref_more_noDec _ _ hm, Or.inr
+      refine ⟨fun _ => ⟨rfl, rfl, htk, ⟨hd.state, hd.bounds, hm, Or.inr
         ⟨hb1, by rw [hf1, sb_length], ?_, hinv1, ?_⟩⟩, rfl, rfl⟩, fun h => absurd hm h⟩
       · simp only at hbuf1 ⊢
         rw [sb_length, hbuf1]
@@ -280,7 +284,7 @@ theorem step_head {HEAD LINES : Usize} (lim : Limits) (ch : Choices) (hS : Stric
       obtain ⟨rfl, rfl⟩ := hh
       have hq' : (q ++ sb rest).length = q.length + rest.val.length := by
         rw [List.length_append, sb_length]
-      refine ⟨fun _ => ⟨rfl, rfl, ?_, ⟨hd.state, hd.bounds, ref_more_noDec _ _ hm, Or.inr
+      refine ⟨fun _ => ⟨rfl, rfl, ?_, ⟨hd.state, hd.bounds, hm, Or.inr
         ⟨rfl, by rw [hq']; exact hf1, by rw [hq']; exact hbuf1, hinv1, ?_⟩⟩, rfl, rfl⟩,
         fun h => absurd hm h⟩
       · exact htk
