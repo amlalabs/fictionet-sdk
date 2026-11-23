@@ -66,13 +66,15 @@ private theorem owed_len_of_ok (o : Owed) : ∃ len : Usize, Link.owed_len_of Me
     obtain ⟨i1, hi1, hi1v⟩ := LinkStationSend.ok_of_spec
       (Usize.add_spec (x := ndwire.IPV6_HEADER) (y := fl) (by simp [ndwire.IPV6_HEADER]; scalar_tac))
     obtain ⟨i2, hi2, hi2v⟩ := LinkStationSend.ok_of_spec
-      (Usize.add_spec (x := i1) (y := op) (by have : i1.val = 40 + fl.val := by simpa [ndwire.IPV6_HEADER] using hi1v; scalar_tac))
+      (Usize.add_spec (x := i1) (y := op) (by have : i1.val = 40 + fl.val := (by simpa [ndwire.IPV6_HEADER] using hi1v); scalar_tac))
     obtain ⟨i3, hi3, -⟩ := LinkStationSend.ok_of_spec
       (Usize.add_spec (x := HEADER) (y := i2)
         (by have : i2.val = i1.val + op.val := by simpa using hi2v
             have : i1.val = 40 + fl.val := by simpa [ndwire.IPV6_HEADER] using hi1v
             simp [HEADER]; scalar_tac))
-    exact ⟨i3, by rw [hop, Std.bind_ok, hfl, Std.bind_ok, hi1, Std.bind_ok, hi2, Std.bind_ok, hi3]⟩
+    refine ⟨i3, ?_⟩
+    cases ho : out.option <;> simp only [ho, ok.injEq] at hop <;> subst hop <;>
+      simp only [ho, Std.bind_ok, bind_tc_ok, hfl, hi1, hi2, hi3]
 
 /-- One call to `discovery.Link.timers` increases `owed_up_len` by at most `12` (`≤ 4` DAD + `≤ 8` cache). -/
 private theorem timers_owed_up_le_add12 {c : _root_.Link.Calls.Config}
@@ -99,7 +101,8 @@ private theorem timers_owed_up_le_add12 {c : _root_.Link.Calls.Config}
       cases y with | mk _ _ _ _ _ _ nd1 _ _ _ _ _ _ _ _ _ _ =>
       cases nd0; cases nd1; simp only [Prod.mk.injEq] at hlp
       rcases hlp with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hup, _, _, _, _⟩
-      rw [hup]; omega
+      rw [hup]; try dsimp only
+      omega
     | succ m ih =>
       intro x y qx invx at' hle hm hlp
       have hlt : at' < x.nd.own_len := by scalar_tac
@@ -110,7 +113,7 @@ private theorem timers_owed_up_le_add12 {c : _root_.Link.Calls.Config}
         rw [List.getElem?_eq_getElem (by rw [own_len_4]; exact hat4)]; simp only [Array.val_to_slice] at hov; rw [hov]
       obtain ⟨at1, hat1, hat1v⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := at') (y := 1#usize) (usize_add1_bound (by omega)))
       have hat1e : at1.val = at'.val + 1 := by simpa using hat1v
-      rw [discovery.Link.timers_loop0.eq_1, ite_eq_left hlt, mem_own_ref, array_as_ref_eq, Std.bind_ok, ho, Std.bind_ok] at hlp
+      rw [discovery.Link.timers_loop0.eq_1, ite_eq_left hlt, mem_own_ref, Std.bind_ok, ho, Std.bind_ok] at hlp
       cases hst : o.state with
       | Tentative =>
         simp only [hst, Std.bind_ok, Bool.true_and] at hlp
@@ -120,25 +123,29 @@ private theorem timers_owed_up_le_add12 {c : _root_.Link.Calls.Config}
             dad_timer_quiescent invx at' hlt o ho_get hst
           have hx1_up : x1.owed_up_len.val ≤ x.owed_up_len.val + 1 := by
             unfold discovery.Link.dad_timer at hdt
-            rw [mem_own_ref, array_as_ref_eq, Std.bind_ok, ho, Std.bind_ok, hst] at hdt
+            rw [mem_own_ref, Std.bind_ok, ho, Std.bind_ok] at hdt
             have htr : core.convert.num.FromU32U8.from x.nd.dad_transmits = 1#u32 := by rw [invx.dad_one]; decide
             obtain ⟨v, hv_exec, -⟩ := LinkStationSend.ok_of_spec
               (LinkNdHostRfc.dad_done_rfc 1#u32 x.nd.retrans_ms o.last x.now o.dad)
-            simp only [Std.bind_ok, htr, hv_exec] at hdt
+            simp only [Std.bind_ok, lift, htr, hv_exec] at hdt
             cases v with
-            | Pending | Duplicate => simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hdt; subst hdt; omega
+            | Pending | Duplicate => simp only [Std.bind_ok, Bool.false_and, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hdt; subst hdt; omega
             | Unique =>
               by_cases hlt_up : x.owed_up_len < OWED_UP
               · have hlt16 : x.owed_up_len.val < 16 := by simpa [OWED_UP] using hlt_up
-                simp only [Std.bind_ok, ↓reduceIte, hlt_up] at hdt
-                obtain ⟨⟨om, back_m⟩, him, -, -⟩ := LinkStationSend.ok_of_spec
+                simp only [Std.bind_ok, bind_tc_ok, Bool.true_and, decide_eq_true hlt_up, ↓reduceIte, mem_own_mut, array_as_mut_eq, uncurry_apply_pair] at hdt
+                obtain ⟨⟨o1, hb1⟩, hm1, -, -⟩ := LinkStationSend.ok_of_spec
                   (Slice.index_mut_usize_spec x.nd.own.to_slice at' (by simp [Slice.length, Array.val_to_slice, own_len_4]; exact hat4))
+                let t_mid : Std.Array nd.Own 4#usize := arrayMutBack x.nd.own (hb1 { o1 with state := .Assigned })
+                obtain ⟨⟨o2, hb2⟩, hm2, -, -⟩ := LinkStationSend.ok_of_spec
+                  (Slice.index_mut_usize_spec t_mid.to_slice at' (by simp [Slice.length, Array.val_to_slice, t_mid.property]; exact hat4))
                 obtain ⟨x_up, hxup, -, hlen', -, -⟩ :=
-                  owe_up_spec { x with nd := { x.nd with own := arrayMutBack x.nd.own (back_m { om with state := .Assigned, deadline := core.num.U64.MAX }), generation := core.num.U64.wrapping_add x.nd.generation 1#u64 } }
+                  owe_up_spec { x with nd := { x.nd with own := arrayMutBack t_mid (hb2 { o2 with deadline := core.num.U64.MAX }), generation := core.num.U64.wrapping_add x.nd.generation 1#u64 } }
                     (OwedUp.Address (.Assigned o.address)) invx.owed_up_start_lt hlt16
-                simp only [mem_own_mut, array_as_mut_eq, Std.bind_ok, him, hxup, lift, ok.injEq] at hdt
-                subst hdt; omega
-              · simp only [Std.bind_ok, ↓reduceIte, hlt_up, ok.injEq] at hdt; subst hdt; omega
+                simp only [Std.bind_ok, bind_tc_ok, hm1, uncurry_apply_pair, mem_own_mut, array_as_mut_eq, hm2, hxup, lift, ok.injEq, t_mid] at hdt
+                subst hdt; try dsimp only at hlen'
+                omega
+              · simp only [Std.bind_ok, Bool.true_and, hlt_up, decide_false, Bool.and_false, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hdt; subst hdt; omega
           rw [hdt, Std.bind_ok, hat1, Std.bind_ok] at hlp
           have hx1_now : x1.now = x.now := by rw [hx1_eq]
           have hx1_ownl : x1.nd.own_len = x.nd.own_len := by rw [hx1_eq]
@@ -162,7 +169,8 @@ private theorem timers_owed_up_le_add12 {c : _root_.Link.Calls.Config}
       rw [discovery.Link.timers_loop1.eq_1, cache_len_eq, Std.bind_ok,
         ite_eq_right (show ¬ (pl < 8#usize) by scalar_tac), ok.injEq] at hlp
       cases x; cases y; simp only [Prod.mk.injEq] at hlp
-      rcases hlp with ⟨_, _, _, _, _, _, _, _, _, hol, _, _, hup, _, _, _, _⟩; rw [hup, hol]; exact ⟨by omega, le_refl _⟩
+      rcases hlp with ⟨_, _, _, _, _, _, _, _, _, hol, _, _, hup, _, _, _, _⟩; rw [hup, hol]; try dsimp only
+      exact ⟨by omega, le_refl _⟩
     | succ m ih =>
       intro x y hcp pl hle hm hlp
       have hpl8 : pl.val < 8 := by omega
@@ -173,8 +181,8 @@ private theorem timers_owed_up_le_add12 {c : _root_.Link.Calls.Config}
       obtain ⟨asrc, hasrc⟩ := assigned_source_pure x.nd hcp.2.2.1
       obtain ⟨pl1, hpl1, hpl1v⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := pl) (y := 1#usize) (usize_add1_bound (by omega)))
       have hpl1e : pl1.val = pl.val + 1 := by simpa using hpl1v
-      rw [discovery.Link.timers_loop1.eq_1, cache_len_eq, Std.bind_ok, ite_eq_left (hpl8 : pl < 8#usize),
-        mem_cache_ref, array_as_ref_eq, Std.bind_ok, hn, Std.bind_ok] at hlp
+      rw [discovery.Link.timers_loop1.eq_1, cache_len_eq, Std.bind_ok, ite_eq_left (show pl < 8#usize by scalar_tac),
+        mem_cache_ref, Std.bind_ok, hn, Std.bind_ok] at hlp
       by_cases hnz : n.address ≠ 0#u128
       · have hnz_b : (n.address != 0#u128) = true := by simp [hnz]
         cases hwn : n.want_ns with
@@ -206,13 +214,13 @@ private theorem timers_owed_up_le_add12 {c : _root_.Link.Calls.Config}
                   obtain ⟨s3, hs3, hs3_st, hs3_len, hs3_eq, -⟩ := owe_up_spec x (OwedUp.Unreachable n.address) hcp.2.2.2.2.2.1 hlt16
                   have hs3_ow : s3.owed_start = x.owed_start ∧ s3.owed_len = x.owed_len := by rw [hs3_eq]; exact ⟨rfl, rfl⟩
                   obtain ⟨s2, hs2, hs2_eq, _, hs2_len, -⟩ := drop_owed_na_to_spec s3 n.address (by rw [hs3_ow.1]; exact hcp.2.2.2.1) (by rw [hs3_ow.2]; exact hcp.2.2.2.2.1)
-                  rw [hs3, Std.bind_ok, hs2, Std.bind_ok] at ha_ok
+                  simp only [hs3, Std.bind_ok, bind_tc_ok, uncurry_apply_pair] at ha_ok; rw [hs2, Std.bind_ok] at ha_ok
                   obtain ⟨at0, hat0, -, -, -, -⟩ := place_spec s2.nd n.address
                   rw [hat0, Std.bind_ok, cache_len_eq, Std.bind_ok] at ha_ok
                   have hs2_up : s2.owed_up_len.val = x.owed_up_len.val + 1 := by rw [hs2_eq, hs3_len]
                   have hs2_ol : s2.owed_len.val ≤ x.owed_len.val := by rw [hs3_ow.2] at hs2_len; exact hs2_len
                   by_cases hlt8 : at0 < 8#usize
-                  · rw [ite_eq_left hlt8, mem_cache_ref, array_as_ref_eq, Std.bind_ok] at ha_ok
+                  · rw [ite_eq_left hlt8, mem_cache_ref, Std.bind_ok] at ha_ok
                     obtain ⟨ev, hev, -⟩ := LinkStationSend.ok_of_spec (Slice.index_usize_spec s2.nd.cache.to_slice at0 (by simp [Slice.length, Array.val_to_slice, cache_len_8]; exact hlt8))
                     obtain ⟨sl5, hsl5, -⟩ := LinkStationSend.ok_of_spec (Slice.update_spec s2.nd.cache.to_slice at0 nd.NO_NEIGHBOUR6 (by simp [Slice.length, Array.val_to_slice, cache_len_8]; exact hlt8))
                     simp only [hev, Std.bind_ok, note_ns_evicted_spec, mem_cache_mut, array_as_mut_eq, hsl5, ok.injEq] at ha_ok
@@ -226,7 +234,7 @@ private theorem timers_owed_up_le_add12 {c : _root_.Link.Calls.Config}
                     obtain ⟨at0, hat0, -, -, -, -⟩ := place_spec x.nd n.address
                     rw [hat0, Std.bind_ok, cache_len_eq, Std.bind_ok] at ha_ok
                     by_cases hlt8 : at0 < 8#usize
-                    · rw [ite_eq_left hlt8, mem_cache_ref, array_as_ref_eq, Std.bind_ok] at ha_ok
+                    · simp only [ite_eq_left hlt8, array_as_ref_eq, Std.bind_ok, bind_tc_ok] at ha_ok
                       obtain ⟨ev, hev, -⟩ := LinkStationSend.ok_of_spec (Slice.index_usize_spec x.nd.cache.to_slice at0 (by simp [Slice.length, Array.val_to_slice, cache_len_8]; exact hlt8))
                       obtain ⟨sl5, hsl5, -⟩ := LinkStationSend.ok_of_spec (Slice.update_spec x.nd.cache.to_slice at0 nd.NO_NEIGHBOUR6 (by simp [Slice.length, Array.val_to_slice, cache_len_8]; exact hlt8))
                       simp only [hev, Std.bind_ok, note_ns_evicted_spec, mem_cache_mut, array_as_mut_eq, hsl5, ok.injEq] at ha_ok
@@ -320,7 +328,7 @@ private theorem timers_owed_up_le_add12 {c : _root_.Link.Calls.Config}
                     have hne8 : pl ≠ 8#usize := fun h => by have : pl.val = 8 := by rw [h]; rfl; omega
                     obtain ⟨bef, hbef, -⟩ := LinkStationSend.ok_of_spec (Slice.index_usize_spec x.nd.cache.to_slice pl (by simp [Slice.length, Array.val_to_slice, cache_len_8]; exact hpl8))
                     rw [hat0, Std.bind_ok, cache_len_eq, Std.bind_ok, ite_eq_right hne8, Std.bind_ok,
-                      mem_cache_ref, array_as_ref_eq, Std.bind_ok, hbef, Std.bind_ok] at ha_ok
+                      mem_cache_ref, Std.bind_ok, hbef, Std.bind_ok] at ha_ok
                     have hcf : ¬ ((decide (pl = 8#usize) && (bef.address != 0#u128)) = true) := by simp [hne8]
                     rw [ite_eq_right hcf, Std.bind_ok, same_reach_spec, Std.bind_ok, ite_eq_right hne8, Std.bind_ok] at ha_ok
                     have heval_p : ∃ p0 : nd.Neighbour6, discovery.Link.finish_apply6 Mem x x.now pl p0 = ok x1 := by
@@ -637,7 +645,7 @@ private theorem owes_of_prune_owed_full {c : _root_.Link.Calls.Config}
       obtain ⟨s_l1, -, -, hl1, -, -, _, hs_l1_olen, _, _, _, _⟩ :=
         prune_owed_loop1_spec (2 * s_l0.owed_len.val) inv_l0 0#usize (Nat.zero_le _) (le_refl _) (by intro _ h; omega) (by intro _ h; omega)
       unfold discovery.Link.prune_owed at hpr_st
-      rw [← hs_t_now, hs_t_idem, Std.bind_ok, hexp, Std.bind_ok, mem_owed_ref, array_as_ref_eq, Std.bind_ok,
+      rw [← hs_t_now, hs_t_idem, Std.bind_ok, hexp, Std.bind_ok, mem_owed_ref, Std.bind_ok,
         hlen8, (by rw [hs_e_eq] : s_e.now = s_t.now).symm, hl0, Std.bind_ok] at hpr_st
       have hrepack0 : ({
           medium := s_l0.medium, address := s_l0.address, addresses := s_l0.addresses,
@@ -692,7 +700,7 @@ private theorem owes_of_prune_owed_full {c : _root_.Link.Calls.Config}
     have hs_t' : (if s1.now ≥ s1.due then discovery.Link.timers Mem s1 s1.now else ok s1) = ok s_t := hs_t
     simp only [s1, now1] at hs_t' hpr_st ⊢
     rw [hs_t', Std.bind_ok, ite_eq_left hst_owed_pos, hpr_st, Std.bind_ok, hready, Std.bind_ok,
-      ite_eq_right hready_ne, mem_owed_ref, array_as_ref_eq, Std.bind_ok, hlen8, hidx, Std.bind_ok,
+      ite_eq_right hready_ne, mem_owed_ref, Std.bind_ok, hlen8, hidx, Std.bind_ok,
       ho, Std.bind_ok, hlen, Std.bind_ok]
 
 /-- Bridge for `LinkLayerTop.TopDeps.arrive_dispatch_spec`. -/
@@ -1049,7 +1057,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                         prune_owed_loop0_spec se.owed_len.val inv_e 0#usize (Nat.zero_le _) (by simp)
                       obtain ⟨sl1, -, -, hl1, -, -, hsl1_eq, _, _, _, _, _⟩ :=
                         prune_owed_loop1_spec (2 * sl0.owed_len.val) inv_l0 0#usize (Nat.zero_le _) (le_refl _) (by intro _ h; omega) (by intro _ h; omega)
-                      rw [hexp, Std.bind_ok, mem_owed_ref, array_as_ref_eq, Std.bind_ok, hlen8 se,
+                      rw [hexp, Std.bind_ok, mem_owed_ref, Std.bind_ok, hlen8 se,
                         (by rw [hse_eq] : se.now = s_t.now).symm, hl0, Std.bind_ok] at hpr_u
                       have hr0 : ({
                           medium := sl0.medium, address := sl0.address, addresses := sl0.addresses,
@@ -1087,7 +1095,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                           obtain ⟨k1, hk1, hk1v⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := k) (y := 1#usize) (usize_add1_bound (by omega)))
                           have hk1e : k1.val = k.val + 1 := by simpa using hk1v
                           rw [discovery.Link.prune_owed_loop0.eq_1, ite_eq_left hlt_k, hidx, Std.bind_ok,
-                            mem_owed_ref, array_as_ref_eq, Std.bind_ok, hitem, Std.bind_ok] at hlp
+                            mem_owed_ref, Std.bind_ok, hitem, Std.bind_ok] at hlp
                           cases item with
                           | Arp _ => rw [Std.bind_ok, hk1, Std.bind_ok] at hlp; exact ih invx k1 (by omega) (by omega) hlp
                           | Nd out =>
@@ -1241,8 +1249,8 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                               obtain ⟨asrc, hasrc⟩ := assigned_source_pure x.nd hcp.2.2.1
                               obtain ⟨pl1, hpl1, hpl1v⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := pl) (y := 1#usize) (usize_add1_bound (by omega)))
                               have hpl1e : pl1.val = pl.val + 1 := by simpa using hpl1v
-                              rw [discovery.Link.timers_loop1.eq_1, cache_len_eq, Std.bind_ok, ite_eq_left (hpl8 : pl < 8#usize),
-                                mem_cache_ref, array_as_ref_eq, Std.bind_ok, hn, Std.bind_ok] at hy
+                              rw [discovery.Link.timers_loop1.eq_1, cache_len_eq, Std.bind_ok, ite_eq_left (show pl < 8#usize by scalar_tac),
+                                mem_cache_ref, Std.bind_ok, hn, Std.bind_ok] at hy
                               by_cases hnz : n.address ≠ 0#u128
                               · have hnz_b : (n.address != 0#u128) = true := by simp [hnz]
                                 cases hwn : n.want_ns with
