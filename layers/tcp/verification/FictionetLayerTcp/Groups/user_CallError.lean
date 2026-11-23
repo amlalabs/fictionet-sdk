@@ -17,13 +17,17 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-namespace fictionet_core
-/-- [fictionet_core::stack::demux::Outgoing]
-    Source: 'core/src/stack/demux.rs'
+namespace fictionet_layer_tcp
+/-- [fictionet_layer_tcp::user::CallError]
+    Source: 'layers/tcp/src/user.rs'
     Visibility: public -/
 @[discriminant isize]
-inductive stack.demux.Outgoing (T : Type _) where
-| Stamped : Std.U8 → T → stack.demux.Outgoing T
-| Unclaimed : Std.U8 → stack.demux.Outgoing T
+inductive user.CallError where
+| ConnectionDoesNotExist : user.CallError
+| ConnectionClosing : user.CallError
+| ConnectionAlreadyExists : user.CallError
+| RemoteSocketUnspecified : user.CallError
+| InvalidRemote : user.CallError
+| InsufficientResources : user.CallError
 
-end fictionet_core
+end fictionet_layer_tcp

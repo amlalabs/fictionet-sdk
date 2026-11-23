@@ -6,8 +6,8 @@ public import FictionetProtoAsn1.Groups.asn1_Error
 public import FictionetProtoAsn1.Groups.asn1_Event
 public import FictionetProtoAsn1.Groups.asn1_Open
 public import FictionetProtoAsn1.Groups.asn1_Value_Insts_Fictionet_codecParseParseEventError_end
-public import FictionetProtoAsn1.Groups.asn1_Value_Insts_Fictionet_coreSMU8
-public import FictionetProtoAsn1.Groups.asn1_Value_Insts_Fictionet_coreSourceResultFedEventError
+public import FictionetProtoAsn1.Groups.asn1_Value_Insts_Fictionet_codecMachineSMU8
+public import FictionetProtoAsn1.Groups.asn1_Value_Insts_Fictionet_codecMachineSourceResultFedEventError
 public import FictionetProtoAsn1.Groups.asn1_Value_Insts_Fictionet_codecParseParseEventError_show
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -41,9 +41,9 @@ def asn1.Value.Insts.Fictionet_codecParseParseEventError.reset
 def asn1.Value.Insts.Fictionet_codecParseParseEventError (U : Std.U32) (O :
   Bool) : fictionet_codec.parse.Parse (asn1.Value U O) asn1.Event asn1.Error
   := {
-  fictionet_coreSMSelfU8Inst := asn1.Value.Insts.Fictionet_coreSMU8 U O
-  fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
-    asn1.Value.Insts.Fictionet_coreSourceResultFedEventError U O
+  machineSMSelfU8Inst := asn1.Value.Insts.Fictionet_codecMachineSMU8 U O
+  machineSourceSelfResultFedSelf_ErrorInst :=
+    asn1.Value.Insts.Fictionet_codecMachineSourceResultFedEventError U O
   «end» := asn1.Value.Insts.Fictionet_codecParseParseEventError.end
   reset := asn1.Value.Insts.Fictionet_codecParseParseEventError.reset
   «show» := fun {V : Type} (fictionet_codecviewViewInst :

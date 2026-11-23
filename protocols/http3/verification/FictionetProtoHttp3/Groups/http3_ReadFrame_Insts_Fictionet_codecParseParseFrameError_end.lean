@@ -7,7 +7,7 @@ public import FictionetProtoHttp3.Groups.http3_Error
 public import FictionetProtoHttp3.Groups.http3_PriorityUpdate
 public import FictionetProtoHttp3.Groups.http3_FrameAt
 public import FictionetProtoHttp3.Groups.http3_ReadFrame_payload_byte
-public import FictionetProtoHttp3.Groups.http3_ReadFrame_Insts_Fictionet_coreSourceResultFedFrameError_next
+public import FictionetProtoHttp3.Groups.http3_ReadFrame_Insts_Fictionet_codecMachineSourceResultFedFrameError_next
 public import FictionetProtoHttp3.Groups.http3_Frame_wire_size
 public import FictionetProtoHttp3.Groups.http3_ReadFrame_Insts_Fictionet_codecParseParseFrameError_reset
 @[expose] public section
@@ -52,9 +52,9 @@ def http3.ReadFrame.Insts.Fictionet_codecParseParseFrameError.end
 @[reducible]
 def http3.ReadFrame.Insts.Fictionet_codecParseParseFrameError :
   fictionet_codec.parse.Parse http3.ReadFrame http3.Frame http3.Error := {
-  fictionet_coreSMSelfU8Inst := http3.ReadFrame.Insts.Fictionet_coreSMU8
-  fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
-    http3.ReadFrame.Insts.Fictionet_coreSourceResultFedFrameError
+  machineSMSelfU8Inst := http3.ReadFrame.Insts.Fictionet_codecMachineSMU8
+  machineSourceSelfResultFedSelf_ErrorInst :=
+    http3.ReadFrame.Insts.Fictionet_codecMachineSourceResultFedFrameError
   «end» := http3.ReadFrame.Insts.Fictionet_codecParseParseFrameError.end
   reset := http3.ReadFrame.Insts.Fictionet_codecParseParseFrameError.reset
   «show» := fun {V : Type} (fictionet_codecviewViewInst :

@@ -11,7 +11,7 @@ public import FictionetProtoHttp3.Groups.http3_DictAt
 public import FictionetProtoHttp3.Groups.http3_ReadPriority_scalar
 public import FictionetProtoHttp3.Groups.http3_ReadPriority_number
 public import FictionetProtoHttp3.Groups.http3_ReadPriority_Insts_Fictionet_codecParseBytewise_full
-public import FictionetProtoHttp3.Groups.http3_ReadPriority_Insts_Fictionet_coreSourceResultFedPriorityError_next
+public import FictionetProtoHttp3.Groups.http3_ReadPriority_Insts_Fictionet_codecMachineSourceResultFedPriorityError_next
 public import FictionetProtoHttp3.Groups.http3_ReadPriority_Insts_Fictionet_codecParseParsePriorityError_show
 public import FictionetProtoHttp3.Groups.http3_Priority_parser
 @[expose] public section
@@ -230,9 +230,9 @@ def http3.ReadPriority.Insts.Fictionet_codecParseParsePriorityError.end
 def http3.ReadPriority.Insts.Fictionet_codecParseParsePriorityError :
   fictionet_codec.parse.Parse http3.ReadPriority http3.Priority http3.Error
   := {
-  fictionet_coreSMSelfU8Inst := http3.ReadPriority.Insts.Fictionet_coreSMU8
-  fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
-    http3.ReadPriority.Insts.Fictionet_coreSourceResultFedPriorityError
+  machineSMSelfU8Inst := http3.ReadPriority.Insts.Fictionet_codecMachineSMU8
+  machineSourceSelfResultFedSelf_ErrorInst :=
+    http3.ReadPriority.Insts.Fictionet_codecMachineSourceResultFedPriorityError
   «end» :=
     http3.ReadPriority.Insts.Fictionet_codecParseParsePriorityError.end
   reset :=

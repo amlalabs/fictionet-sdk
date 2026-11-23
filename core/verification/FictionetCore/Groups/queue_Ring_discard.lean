@@ -98,16 +98,4 @@ def queue.Ring.clear
       coreconvertAsMutSSliceOptionInst self
   ok { slots := t, head := 0#usize, len := i, marker := pd }
 
-/-- [fictionet_core::queue::{impl fictionet_core::Source<T> for fictionet_core::queue::Ring<T, S>}::discard]:
-    Source: 'core/src/queue.rs'
-    Visibility: public -/
-def queue.Ring.Insts.Fictionet_coreSource.discard
-  {T : Type _} {S : Type _} (coreconvertAsRefSSliceOptionInst :
-  core.convert.AsRef S (Slice (Option T))) (coreconvertAsMutSSliceOptionInst :
-  core.convert.AsMut S (Slice (Option T))) (self : queue.Ring T S) :
-  Result (queue.Ring T S)
-  := do
-  queue.Ring.discard coreconvertAsRefSSliceOptionInst
-    coreconvertAsMutSSliceOptionInst self
-
 end fictionet_core

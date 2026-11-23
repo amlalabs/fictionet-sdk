@@ -17,10 +17,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-namespace fictionet_proto_link
-/-- [fictionet_proto_link::arp::ETHER_TYPE]
-    Source: 'protocols/link/src/arp.rs'
-    Visibility: public -/
-@[global_simps, irreducible] def arp.ETHER_TYPE : Std.U16 := 2054#u16
+namespace fictionet_proto_ip
+/-- [fictionet_proto_ip::icmp::ICMPV6]
+    Source: 'protocols/ip/src/icmp.rs' -/
+@[global_simps, irreducible] def icmp.ICMPV6 : Std.U8 := 58#u8
 
-end fictionet_proto_link
+end fictionet_proto_ip

@@ -18,10 +18,10 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_core
-/-- Trait declaration: [fictionet_core::stack::demux::Number]
-    Source: 'core/src/stack/demux.rs'
+/-- Trait declaration: [fictionet_core::layer::Holds]
+    Source: 'core/src/layer.rs'
     Visibility: public -/
-structure stack.demux.Number (Self : Type _) where
-  N : Result Std.U8
+structure layer.Holds (Self : Type _) (Self_Answer : Type _) where
+  release : Self → Std.U64 → Option Self_Answer → Result Self
 
 end fictionet_core

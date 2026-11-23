@@ -17,23 +17,23 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-namespace fictionet_core
-/-- Trait declaration: [fictionet_core::Room]
-    Source: 'core/src/lib.rs'
+namespace fictionet_codec
+/-- Trait declaration: [fictionet_codec::machine::Room]
+    Source: 'codec/src/machine.rs'
     Visibility: public -/
-structure Room (Self : Type _) (T : Type _) where
+structure machine.Room (Self : Type _) (T : Type _) where
   room : Self → Result Bool
   room_for : Self → T → Result Bool
 
-/-- [fictionet_core::Room::room_for]:
-    Source: 'core/src/lib.rs'
+/-- [fictionet_codec::machine::Room::room_for]:
+    Source: 'codec/src/machine.rs'
     Visibility: public -/
 @[trait_default]
-def Room.room_for.default
-  {Self : Type _} {T : Type _} (RoomInst : Room Self T) (self : Self)
+def machine.Room.room_for.default
+  {Self : Type _} {T : Type _} (RoomInst : machine.Room Self T) (self : Self)
   (item : T) :
   Result Bool
   := do
   RoomInst.room self
 
-end fictionet_core
+end fictionet_codec

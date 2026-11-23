@@ -112,6 +112,7 @@ public import FictionetCodec.Groups.machine_Holds
 public import FictionetCodec.Groups.machine_Room
 public import FictionetCodec.Groups.machine_Wake
 public import FictionetCodec.Groups.machine_FromIter
+public import FictionetCodec.Groups.machine_One
 public import FictionetCodec.Groups.machine_Up
 public import FictionetCodec.Groups.machine_Down
 public import FictionetCodec.Groups.parse_Fed_Insts_CoreCloneClone_clone
