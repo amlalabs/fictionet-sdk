@@ -5768,7 +5768,9 @@ theorem prepare_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
             have haddrR : resolved m.local s.source4 s.source6 = ok m.local := by
               rw [hs4, hs6]; exact hsendOf.2.2.2.2.2.2.2.1
             set sp := match m.entry with | .Outbound p _ _ _ => p | .Datagram _ _ _ => 0#u16 with hsp
-            obtain ⟨initializing, hinit, -⟩ := is_dhcp_init_broadcast_spec m.local m.remote sp m.port s.source4
+            have hinit := dhcp_init_of_sendable m.local m.remote m.local sp m.port s.source4 s.source6
+              hsok haddrR
+            set initializing := initializingOf s.source4 m.remote with hinitdef
             obtain ⟨l, hl⟩ : ∃ l, fictionet_interface_datagrams.length i = ok l := by
               unfold fictionet_interface_datagrams.length; simp only [lift, bind_ok]; split <;> exact ⟨_, rfl⟩
             obtain ⟨rq, hrq⟩ : ∃ rq, send_of m.local m.remote m.entry i initializing = ok rq := by
@@ -5782,15 +5784,12 @@ theorem prepare_sim {X M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
               (fun h => by cases h), fun hd hhd => ?_⟩
             · unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
               simp only [hse, hns, hfirst, hb, ↓reduceIte, haddrR, bind_ok]
-              cases hme : m.entry with
-              | Outbound sp' _ _ _ =>
-                have hsp' : sp = sp' := by simp [sp, hme]
-                rw [hsp'] at hinit; rw [hme] at hrq
-                simp [hinit, hi, hrq]
-              | Datagram _ _ _ =>
-                have hsp' : sp = 0#u16 := by simp [sp, hme]
-                rw [hsp'] at hinit; rw [hme] at hrq
-                simp [hinit, hi, hrq]
+              rw [hinitdef] at hrq; unfold initializingOf at hrq
+              by_cases h4 : s.source4 = 0#u32
+              · simp only [ite_eq_left_of_eq_true _ _ (eq_true h4)] at hrq ⊢
+                cases hr : m.remote <;> simp only [hr] at hrq <;> simp [hi, hrq]
+              · simp only [ite_eq_right_of_eq_false _ _ (eq_false h4)] at hrq ⊢
+                simp [hi, hrq]
             · rw [Option.some.injEq] at hhd; subst hhd
               exact ⟨hile, hse, at', sock, met, pay, m, rest, m.local, initializing, rfl, hatn, hsock, hv, hsok,
                 hfam, hi, haddrR, hinit, hrq, rfl⟩
