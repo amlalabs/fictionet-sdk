@@ -311,6 +311,31 @@ theorem server_tunnel_quiet (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (he
   have hq := Quiet.refl s
   walk
 
+theorem continue_now_quiet (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (x : Info) :
+    Ok (rules.Http1.continue_now aR aM cB hH kK cC s x) (Quiet s) := by
+  unfold rules.Http1.continue_now
+  intro s' h
+  ok_simp h
+  obtain ⟨o, back, -, t, -, o1, -, h⟩ := h
+  split at h
+  · ok_simp h; subst h; quiet_rfl
+  · ok_simp h
+    obtain ⟨date, -, sl, -, rc, -, ctx, -, head, -, out, rb, -, sl1, -, r, e, out1, -, h⟩ := h
+    split at h
+    · ok_simp h
+      obtain ⟨r1, e1, out2, -, h⟩ := h
+      split at h
+      · split at h
+        · ok_simp h; subst h; quiet_rfl
+        · ok_simp h
+          obtain ⟨head2, -, s1, h1, h⟩ := h
+          refine Quiet.trans ?_ ((active_quiet aR aM cB hH kK cC _ s1 h1).1.trans
+            (send_quiet aR aM cB hH kK cC _ _ s' h).1)
+          quiet_rfl
+      · ok_simp h; subst h; quiet_rfl
+    · ok_simp h; subst h; quiet_rfl
+
+
 theorem server_interim_quiet (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (exchange : Info)
     (facts : fields.Facts) (head : H) (response : rules.ResponseMessage) (room : B) :
     Ok (rules.Http1.server_interim aR aM cB hH kK cC s exchange facts head response room)
