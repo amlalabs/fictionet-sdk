@@ -62,3 +62,5 @@ package engineDhcp where
 @[default_target] lean_lib DhcpEngineServerEncodeOk
 
 @[default_target] lean_lib DhcpEngineServerWant
+
+@[default_target] lean_lib DhcpEngineServerInformNone
