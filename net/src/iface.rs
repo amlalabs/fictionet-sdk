@@ -907,25 +907,32 @@ impl Interface {
         sockets.clear_tcp_changed();
         let udp_before = sockets.udp_rx_total();
         sockets.arrived_changed = false;
-        if sockets.dhcp_count == 0 {
+        #[cfg(feature = "socket-dhcpv4")]
+        let has_dhcp = sockets.dhcp_count != 0;
+        #[cfg(not(feature = "socket-dhcpv4"))]
+        let has_dhcp = false;
+        if has_dhcp {
+            #[cfg(feature = "socket-dhcpv4")]
+            {
+                let medium = match self.lower.lower.medium {
+                    LinkMedium::Ethernet => Medium::Ethernet,
+                    LinkMedium::Ip => Medium::Ip,
+                };
+                let hardware = self.hardware;
+                let seed = self.inner.draw;
+                let lower = &mut self.lower;
+                rx.consume(|frame| {
+                    if sockets.try_process_dhcp_frame(medium, frame, timestamp, hardware, seed) {
+                        sockets.arrived_changed = true;
+                    } else {
+                        Self::deliver_frame(lower, sockets, now, frame);
+                    }
+                });
+            }
+        } else {
             let lower = &mut self.lower;
             rx.consume(|frame| {
                 Self::deliver_frame(lower, sockets, now, frame);
-            });
-        } else {
-            let medium = match self.lower.lower.medium {
-                LinkMedium::Ethernet => Medium::Ethernet,
-                LinkMedium::Ip => Medium::Ip,
-            };
-            let hardware = self.hardware;
-            let seed = self.inner.draw;
-            let lower = &mut self.lower;
-            rx.consume(|frame| {
-                if sockets.try_process_dhcp_frame(medium, frame, timestamp, hardware, seed) {
-                    sockets.arrived_changed = true;
-                } else {
-                    Self::deliver_frame(lower, sockets, now, frame);
-                }
             });
         }
         let _ = self.sync6();
@@ -1264,7 +1271,7 @@ impl Interface {
                     changed = true;
                 }
             }
-            if (sockets.dhcp_count | sockets.dns_count) != 0 {
+            if sockets.has_aux() {
                 changed |= self.egress_aux(timestamp, now, device, sockets);
             }
             // An address the link found unique, or a router it learned,
@@ -1292,6 +1299,7 @@ impl Interface {
         if sockets.dns_count > 0 {
             changed |= self.drive_and_drain_dns(timestamp, now, device, sockets);
         }
+        #[cfg(feature = "socket-dhcpv4")]
         if sockets.dhcp_count > 0 {
             changed |= self.dispatch_dhcpv4(timestamp, device, sockets);
         }
@@ -1299,6 +1307,7 @@ impl Interface {
     }
 
     /// Receives all queued frames when at least one `DHCPv4` socket is present.
+    #[cfg(feature = "socket-dhcpv4")]
     #[cold]
     #[inline(never)]
     fn receive_with_dhcp<D: Device + ?Sized>(
@@ -1325,6 +1334,7 @@ impl Interface {
     }
 
     /// Emits any ready outgoing `DHCPv4` frames for sockets in `sockets`.
+    #[cfg(feature = "socket-dhcpv4")]
     #[cold]
     #[inline(never)]
     fn dispatch_dhcpv4<D: Device + ?Sized>(
@@ -1519,7 +1529,16 @@ impl Interface {
         let now = self.inner.now_ms();
         self.prepare_sockets(sockets);
         let mut received = false;
-        if sockets.dhcp_count == 0 {
+        #[cfg(feature = "socket-dhcpv4")]
+        let has_dhcp = sockets.dhcp_count != 0;
+        #[cfg(not(feature = "socket-dhcpv4"))]
+        let has_dhcp = false;
+        if has_dhcp {
+            #[cfg(feature = "socket-dhcpv4")]
+            {
+                received |= self.receive_with_dhcp(timestamp, now, device, sockets);
+            }
+        } else {
             while let Some((rx, _)) = device.receive(timestamp) {
                 let lower = &mut self.lower;
                 rx.consume(|frame| {
@@ -1527,8 +1546,6 @@ impl Interface {
                 });
                 received = true;
             }
-        } else {
-            received |= self.receive_with_dhcp(timestamp, now, device, sockets);
         }
         let changed =
             self.egress_loop(timestamp, now, device, sockets, received) | sockets.finish_poll();
@@ -1550,7 +1567,7 @@ impl Interface {
             let w = Instant::from_millis(i64::try_from(at).unwrap_or(i64::MAX));
             Some(if w < timestamp { timestamp } else { w })
         };
-        if (sockets.dhcp_count | sockets.dns_count) != 0 {
+        if sockets.has_aux() {
             wake = sockets.aux_poll_at(timestamp, wake);
         }
         wake
@@ -1752,6 +1769,7 @@ const fn ip_address_of(a: Address) -> IpAddress {
 enum AddedKind {
     Tcp,
     Udp,
+    #[cfg(feature = "socket-dhcpv4")]
     Dhcpv4,
     Dns,
 }
@@ -1763,6 +1781,7 @@ pub struct SocketSet<'a> {
     udp: UdpState,
     tcp_count: usize,
     udp_count: usize,
+    #[cfg(feature = "socket-dhcpv4")]
     dhcp_count: usize,
     dns_count: usize,
     udp_start: usize,
@@ -1817,6 +1836,7 @@ impl<'a> SocketSet<'a> {
             udp: UdpState::new(),
             tcp_count: 0,
             udp_count: 0,
+            #[cfg(feature = "socket-dhcpv4")]
             dhcp_count: 0,
             dns_count: 0,
             udp_start: 0,
@@ -1826,6 +1846,19 @@ impl<'a> SocketSet<'a> {
             config_gen: 0,
             arrived_changed: false,
             dns_runtime: None,
+        }
+    }
+
+    /// Whether any auxiliary (`DHCPv4` or DNS) socket is present in the set.
+    #[inline]
+    const fn has_aux(&self) -> bool {
+        #[cfg(feature = "socket-dhcpv4")]
+        {
+            (self.dhcp_count | self.dns_count) != 0
+        }
+        #[cfg(not(feature = "socket-dhcpv4"))]
+        {
+            self.dns_count != 0
         }
     }
 
@@ -1862,6 +1895,7 @@ impl<'a> SocketSet<'a> {
                 }
                 self.udp_count += 1;
             }
+            #[cfg(feature = "socket-dhcpv4")]
             AddedKind::Dhcpv4 => {
                 self.dhcp_count += 1;
             }
@@ -1895,7 +1929,9 @@ impl<'a> SocketSet<'a> {
                     }
                     udp_end = i + 1;
                 }
-                Some(Socket::Dhcpv4(_) | Socket::Dns(_)) | None => {}
+                #[cfg(feature = "socket-dhcpv4")]
+                Some(Socket::Dhcpv4(_)) => {}
+                Some(Socket::Dns(_)) | None => {}
             }
         }
         self.tcp.rows.tcp_end = tcp_end;
@@ -1927,6 +1963,7 @@ impl<'a> SocketSet<'a> {
         let kind = match &socket {
             Socket::Tcp(_) => AddedKind::Tcp,
             Socket::Udp(_) => AddedKind::Udp,
+            #[cfg(feature = "socket-dhcpv4")]
             Socket::Dhcpv4(_) => AddedKind::Dhcpv4,
             Socket::Dns(_) => AddedKind::Dns,
         };
@@ -2001,6 +2038,7 @@ impl<'a> SocketSet<'a> {
         match removed {
             Socket::Tcp(_) => self.tcp_count -= 1,
             Socket::Udp(_) => self.udp_count -= 1,
+            #[cfg(feature = "socket-dhcpv4")]
             Socket::Dhcpv4(_) => self.dhcp_count -= 1,
             Socket::Dns(_) => self.dns_count -= 1,
         }
@@ -2026,6 +2064,7 @@ impl<'a> SocketSet<'a> {
 
     /// Feeds one raw frame to any registered `DHCPv4` sockets; returns `true`
     /// if a `DHCPv4` socket consumed the frame.
+    #[cfg(feature = "socket-dhcpv4")]
     #[cold]
     #[inline(never)]
     fn try_process_dhcp_frame(
@@ -2114,6 +2153,7 @@ impl<'a> SocketSet<'a> {
     fn aux_poll_at(&self, timestamp: Instant, mut wake: Option<Instant>) -> Option<Instant> {
         for slot in self.tcp.rows.storage.iter() {
             let candidate = match &slot.socket {
+                #[cfg(feature = "socket-dhcpv4")]
                 Some(Socket::Dhcpv4(s)) => s.poll_at(),
                 Some(Socket::Dns(s)) => s
                     .poll_at_ms()
@@ -2319,7 +2359,9 @@ impl<'a> SocketSet<'a> {
                     s.wake_wakers();
                     let _ = s;
                 }
-                Some(Socket::Dhcpv4(_) | Socket::Dns(_)) | None => {}
+                #[cfg(feature = "socket-dhcpv4")]
+                Some(Socket::Dhcpv4(_)) => {}
+                Some(Socket::Dns(_)) | None => {}
             }
         }
         any

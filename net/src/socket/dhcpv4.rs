@@ -9,10 +9,7 @@
 //! IPv4/UDP/Ethernet framing for unconfigured and bound exchanges, and
 //! [`core::task::Waker`] notification strictly at the `net` layer.
 //!
-//! Zero `unsafe` code; `#![no_std]` compatible (no `std` dependency).
-
-#[cfg(not(feature = "alloc"))]
-extern crate alloc;
+//! Zero `unsafe` code; `#![no_std]` + `alloc` (gated by `socket-dhcpv4`).
 
 use alloc::boxed::Box;
 use alloc::vec::Vec;
