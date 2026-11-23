@@ -8,7 +8,8 @@ and ignoring IGNOREs (RFC 4253 §11.2), and closing the connection after any
 other message of RFC 4253 §11 (`AnyTime.withNoise`), met every rule of
 `PartyLive` except one: no rule made it begin the key exchange.
 RFC 4253 §4.2 says "Key exchange will begin immediately after sending this
-identifier" and §7.1 "Key exchange begins by each side sending" its KEXINIT;
+identifier". And RFC 4253 §7.1: "Key exchange begins by each side sending"
+its KEXINIT;
 `initialKexinitObligation` states it, and the do-nothing party fails it
 (`silentParty_not_live`). `silentParty_meets_the_rest` shows it meets every
 other part of `PartyLive`, so before that obligation it was conforming.
