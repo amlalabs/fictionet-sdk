@@ -54,7 +54,9 @@ statement and hypotheses. A Lean proof of the negation of the statement on
 that input (check E1 of the acceptance proposal) would make it mechanical;
 this harness does not build those. The table goes to
 `<work>/results.md`, each step's log to `<work>/logs/<mutant>.<step>.log`,
-and the base's to `<work>/logs/baseline.lake.log`.
+and the base's to `<work>/logs/baseline.lake.<n>.log` (a build whose log comes
+back without a whole report for every theorem is run again, up to three
+times).
 
 When a theorem's hypotheses exclude every input on which the rule breaks,
 the mutant survives or is not refuted; that is a finding too (the theorem
