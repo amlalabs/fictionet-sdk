@@ -1,0 +1,19 @@
+rule: RFC 6298 section 5.5: on the retransmission timeout, RTO <- RTO * 2; the mutant keeps it
+counterexample: a valid, bounded configuration and an RTO with 2*RTO below the maximum: tcp_expire_spec requires RTO to become 2*RTO; the mutant keeps RTO
+crate: core
+package: core/verification
+theorem: RttProofs.tcp_expire_spec
+
+diff --git a/core/src/rtt.rs b/core/src/rtt.rs
+index 8d3289c5a7..fca824c6b3 100644
+--- a/core/src/rtt.rs
++++ b/core/src/rtt.rs
+@@ -355,7 +355,7 @@ impl Tcp {
+     /// Back off without wrapping; keep the SYN fallback across intervening ACKs.
+     #[must_use]
+     pub fn expire(cfg: &TcpConfig, mut before: Self, syn: bool) -> Self {
+-        before.rto = limit_duration(cfg, 2 * before.rto);
++        before.rto = limit_duration(cfg, 1 * before.rto);
+         before.backoffs = if before.backoffs < 2 {
+             before.backoffs + 1
+         } else {

@@ -62,10 +62,18 @@ package coreProofs where
 
 @[default_target] lean_lib Pool
 
+@[default_target] lean_lib StorageLaws
+
 @[default_target] lean_lib RfcRefines
 
 @[default_target] lean_lib LayerRfc
 
 @[default_target] lean_lib LayerJoin
 
+@[default_target] lean_lib LayerOnTime
+
+@[default_target] lean_lib StackForm
+
 @[default_target] lean_lib StreamOver
+
+@[default_target] lean_lib Feed

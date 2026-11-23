@@ -312,6 +312,72 @@ pub fn write(out: &mut [u8], header: &Outgoing) -> bool {
     true
 }
 
+/// Writes an IPv4 fragment header into the front of `out`, a fragment of
+/// `out.len()` octets whose data follows the 20-octet header: version 4,
+/// IHL 5, Type of Service, Total Length, Identification, DF/MF flags,
+/// 13-bit Fragment Offset (in 8-octet units), TTL, Protocol, addresses,
+/// and header checksum (RFC 791 section 3.1, 3.2).
+///
+/// Gives `false`, and writes nothing, when `out` is shorter than 20 or
+/// longer than 65,535 octets, when `fragment_offset > 0x1fff`, when
+/// `more_fragments` is set and the payload length is not a multiple of 8
+/// octets (RFC 791 section 3.2), or when `header.dont_fragment` is set
+/// together with `more_fragments` or a nonzero `fragment_offset`.
+pub fn write_fragment(
+    out: &mut [u8],
+    header: &Outgoing,
+    more_fragments: bool,
+    fragment_offset: u16,
+) -> bool {
+    if out.len() < HEADER_MIN {
+        return false;
+    }
+    if out.len() > TOTAL_MAX {
+        return false;
+    }
+    if fragment_offset > 0x1fff {
+        return false;
+    }
+    let payload_len = out.len() - HEADER_MIN;
+    if more_fragments & !payload_len.is_multiple_of(8) {
+        return false;
+    }
+    if header.dont_fragment & (more_fragments | (fragment_offset != 0)) {
+        return false;
+    }
+    let total = out.len() as u16;
+    let ver_tos = 0x4500u16 | u16::from(header.tos);
+    let df_bit: u16 = if header.dont_fragment { 0x4000 } else { 0 };
+    let mf_bit: u16 = if more_fragments { 0x2000 } else { 0 };
+    let flags: u16 = df_bit | mf_bit | fragment_offset;
+    let ttl_proto = (u16::from(header.ttl) << 8) | u16::from(header.protocol);
+    let sum = Internet::of_total(
+        u64::from(ver_tos)
+            + u64::from(total)
+            + u64::from(header.identification)
+            + u64::from(flags)
+            + u64::from(ttl_proto)
+            + u64::from(header.source)
+            + u64::from(header.destination),
+    )
+    .value();
+    put64(
+        out,
+        0,
+        (u64::from(ver_tos) << 48)
+            | (u64::from(total) << 32)
+            | (u64::from(header.identification) << 16)
+            | u64::from(flags),
+    );
+    put64(
+        out,
+        8,
+        (u64::from(ttl_proto) << 48) | (u64::from(sum) << 32) | u64::from(header.source),
+    );
+    put32(out, 16, header.destination);
+    true
+}
+
 /// The header an ICMP error quotes, as far as a receiver reads it: the
 /// protocol of the datagram it quotes, and where its header ends.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

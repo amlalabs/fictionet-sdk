@@ -5,9 +5,10 @@ import TcpProtoSpec.WireRoundTrip
 # Never stuck when the closing reset is owed
 
 `TcpProtoSpec.Progress.never_stuck` leaves out a log that owes the reset of
-`RxAction.rstClose`: RFC 9293 §3.10.7.4, for a SYN in the window of a
+`RxAction.rstClose`: for a SYN in the window of a
 synchronized connection without the RFC 5961 mitigation, "send a reset,
-... all segment queues should be flushed, ... enter the CLOSED state". The
+... all segment queues should be flushed, ... enter the CLOSED state"
+(RFC 9293 §3.10.7.4). The
 only entry allowed after such a log is a segment sent (`EventOk`).
 
 `reset_never_stuck`: after every correct log that has not ended and owes
@@ -365,7 +366,7 @@ theorem reset_sendOk {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : 
   have hlen := resetTx_length net o (lastTime tr)
   have hpl := pathLimit_valid hv
   have hmax : 20 ≤ maxSegmentLen net := by cases net <;> simp [maxSegmentLen]
-  refine ⟨resetTx_encodes net o _, reset_sendRules _ a tr net o _ hown, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨resetTx_encodes net o _, reset_sendRules _ a tr net o _ hown, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro _ _
     refine ⟨rfl, ?_⟩
     show 20 ≤ pathLimit (cfgOf secret) tr ∧ (resetTx net o (lastTime tr)).bytes.length + 0 ≤ _
@@ -381,9 +382,6 @@ theorem reset_sendOk {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : 
   · unfold SegmentSizeOk
     rw [(resetTx_seg net o _).2.2.1]
     exact Nat.zero_le _
-  · intro hs
-    rw [(resetTx_seg net o _).1] at hs
-    cases hs
 
 /-! ## An arrival left unprocessed leaves the closing states as they were -/
 
@@ -599,7 +597,7 @@ open TcpProtoSpec.Satisfiable in
 /-- After the data exchange of `conn` (RCV.NXT 5007), the peer's <SYN> at
 sequence number 5010, inside the window. Without the RFC 5961 mitigation
 (`exWireConfig.rfc5961Syn = false`) the receiver resets the connection
-(§3.10.7.4 fourth check, "If the SYN is in the window it is an error: send
+(RFC 9293 §3.10.7.4 fourth check, "If the SYN is in the window it is an error: send
 a reset"). -/
 def synMid : Rx :=
   { t := 23, bytes := wire rp lp 5010 0 2 65535 [] [],

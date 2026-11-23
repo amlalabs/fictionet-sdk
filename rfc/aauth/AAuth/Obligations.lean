@@ -553,11 +553,12 @@ draft-hardt-oauth-aauth-protocol-11 11.7:
      defines a member a recipient must understand states that requirement,
      and the behaviour on failure, itself.
 -/
-/-- §11.7: "The header field is a List ([RFC9651], Section 3.1) of Tokens."
-"Recipients MUST ignore unrecognized capability values", and "recipients MUST
-ignore parameters they do not recognize rather than rejecting the header".
-"When the header is absent, recipients MUST NOT assume any capabilities."
-The capabilities a recipient may assume from the header's lines. -/
+/-- draft-hardt-oauth-aauth-protocol-11 §11.7: "The header field is a List
+([RFC9651], Section 3.1) of Tokens". draft-hardt-oauth-aauth-protocol-11
+§11.7 also: "Recipients MUST ignore unrecognized capability values",
+"recipients MUST ignore parameters they do not recognize rather than
+rejecting the header", and "When the header is absent, recipients MUST NOT
+assume any capabilities". The capabilities a recipient may assume from the header's lines. -/
 def assumed (header : Option (List UInt8)) : Option (List Capability) :=
   match header with
   | none => some []

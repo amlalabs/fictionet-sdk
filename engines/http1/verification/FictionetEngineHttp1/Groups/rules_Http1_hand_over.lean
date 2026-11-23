@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
+public import FictionetEngineHttp1.Groups.connection_Rules
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.Refusal
@@ -9,7 +10,7 @@ public import FictionetEngineHttp1.Groups.ReceiveBoundary
 public import FictionetEngineHttp1.Groups.Handoff
 public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_Http1_emit
-public import FictionetEngineHttp1.Groups.rules_Http1_remove_oldest
+public import FictionetEngineHttp1.Groups.rules_Http1_drop_oldest
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -44,25 +45,28 @@ def rules.Http1.hand_over
     if self.server
     then ok self
     else
-      if self.pending != 0#usize
+      do
+      let i ← connection.Rules.impl.pending self.rules
+      if i != 0#usize
       then
-        do
-        let i ← lift (UScalar.cast .U64 self.pending)
-        let i1 ← lift (core.num.U64.wrapping_add self.first i)
+        let first ← connection.Rules.impl.first self.rules
+        let i1 ← lift (UScalar.cast .U64 i)
+        let i2 ← lift (core.num.U64.wrapping_add first i1)
         rules.Http1.emit coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
           fictionet_proto_http1http1sendKnowledgeInst ClockInst self
-          (Event.Recovery self.first i1 self.history.pipelined false true)
+          (Event.Recovery first i2 self.history.pipelined false true)
       else ok self
+  let r ← connection.Rules.end_requests self1.rules
   rules.Http1.emit coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
     corecloneCloneInst fieldsHeadInst
     fictionet_proto_http1http1sendKnowledgeInst ClockInst
     {
       self1
         with
+        rules := r,
         handed := true,
-        connection := { self1.connection with live := false },
-        requests := { self1.requests with stop_requests := true }
+        connection := { self1.connection with live := false }
     } (Event.HandedOff hand.number hand.tunnel)
 
 /-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::client_tunnel]:
@@ -78,19 +82,22 @@ def rules.Http1.client_tunnel
   (self : Http1 B H K C HEAD LINES PENDING USER WIRE) (status : Std.U16) :
   Result (Http1 B H K C HEAD LINES PENDING USER WIRE)
   := do
+  let number ← connection.Rules.impl.first self.rules
+  let r ← connection.Rules.switched self.rules
   let self1 ←
-    rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
+    rules.Http1.drop_oldest coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-      fictionet_proto_http1http1sendKnowledgeInst ClockInst self
+      fictionet_proto_http1http1sendKnowledgeInst ClockInst
+      { self with rules := r }
   let self2 ←
     rules.Http1.emit coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       corecloneCloneInst fieldsHeadInst
       fictionet_proto_http1http1sendKnowledgeInst ClockInst
-      { self1 with read := Read.Paused } (Event.ResponseHead self.first status
+      { self1 with read := Read.Paused } (Event.ResponseHead number status
       status)
   rules.Http1.hand_over coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
     fictionet_proto_http1http1sendKnowledgeInst ClockInst self2
-    { number := self.first, tunnel := true }
+    { number, tunnel := true }
 
 end fictionet_engine_http1

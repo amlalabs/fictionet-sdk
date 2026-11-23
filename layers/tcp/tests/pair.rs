@@ -376,11 +376,11 @@ fn window_scale_in_effect_only_if_both_sent_it() {
 fn nagle_holds_the_short_rest() {
     let (mut a, mut b) = open_pair();
     let mss = a.rows[0].agreed.send_mss as usize;
-    assert_eq!(mss, 1448, "Eff.snd.MSS with Timestamps");
-    assert_eq!(a.rows[0].send(&[7; 1460]).unwrap(), 1460);
+    assert_eq!(mss, 1460, "Eff.snd.MSS without Timestamps (default)");
+    assert_eq!(a.rows[0].send(&[7; 1472]).unwrap(), 1472);
     let mut out = vec![0u8; 1600];
     let (n, _) = a.pull(&mut out, 2).unwrap();
-    assert_eq!(n, 32 + mss, "a full segment");
+    assert_eq!(n, 20 + mss, "a full segment");
     assert!(a.pull(&mut out, 2).is_none(), "the rest waits");
     let source = Network::V4 {
         source: A,
@@ -394,7 +394,7 @@ fn nagle_holds_the_short_rest() {
     };
     let _ = a.take(&back, &out[..n], Syns::Taken, 2);
     let (n, _) = a.pull(&mut out, 2).unwrap();
-    assert_eq!(n, 32 + 12, "the rest, once the first is acknowledged");
+    assert_eq!(n, 20 + 12, "the rest, once the first is acknowledged");
 }
 
 /// RFC 9293 section 3.8.6.2.1: text that fits neither a full segment nor
@@ -418,7 +418,7 @@ fn sws_hold_and_override() {
     assert!(wake > 3 && wake < u64::MAX, "the persist timer runs");
     assert!(a.pull(&mut out, wake - 1).is_none(), "still held");
     let (n, _) = a.pull(&mut out, wake).unwrap();
-    assert_eq!(n, 32 + 100, "the override sends what the window takes");
+    assert_eq!(n, 20 + 100, "the override sends what the window takes");
 }
 
 /// RFC 9293 3.10.7.4 (fifth check): an ACK up to SND.NXT, the highest
@@ -532,8 +532,8 @@ fn receiver_moves_the_right_edge_in_whole_steps() {
     let first = b.rows[0].recv.edge;
     let step = b.rows[0].update_step();
     assert_eq!(
-        step, 1448,
-        "Eff.snd.MSS with Timestamps, under half the buffer"
+        step, 1460,
+        "Eff.snd.MSS without Timestamps (default), under half the buffer"
     );
     let mut read = 0u64;
     let mut now = 2;
@@ -602,7 +602,7 @@ fn zero_window_probes_back_off() {
         );
         now = if wake > now { wake } else { now };
         if let Some((n, net)) = a.pull(&mut out, now) {
-            if n > 32 {
+            if n > 20 {
                 probes.push(now);
             }
             let _ = b.take(&net, &out[..n], Syns::Taken, now);
@@ -627,9 +627,10 @@ fn zero_window_probes_back_off() {
     }
 }
 
-/// While the host holds as many resets as it can, it takes no segment, so
-/// no reset it owes is lost (RFC 9293 section 3.10.7.1): the segment is
-/// left as one lost on the wire, and the next pull makes room.
+/// While the host holds as many closed-port resets as it can, unmatched
+/// closed-port segments are left untaken so no owed reset is lost (RFC 9293
+/// section 3.10.7.1), while data for an open established connection is STILL
+/// taken immediately without backpressure from the closed-port reset ring.
 #[test]
 fn no_segment_is_taken_while_resets_fill_the_queue() {
     let (mut a, mut b) = open_pair();
@@ -653,12 +654,15 @@ fn no_segment_is_taken_while_resets_fill_the_queue() {
     a.rows[0].send(&[3; 50]).unwrap();
     let mut text = vec![0u8; 1600];
     let (m, up2) = a.pull(&mut text, 2).unwrap();
-    assert_eq!(b.take(&up2, &text[..m], Syns::Taken, 2), Arrived::Untaken);
-    assert_eq!(b.rows[0].readable().0.len(), 0, "the row saw nothing");
+    assert_eq!(b.take(&up2, &text[..m], Syns::Taken, 2), Arrived::Row(0));
+    assert_eq!(
+        b.rows[0].readable().0.len(),
+        50,
+        "open row takes data even while closed-port RST ring is full"
+    );
     let mut out = vec![0u8; 1600];
     assert_eq!(b.pull(&mut out, 2).unwrap().0, 20, "a reset goes");
-    assert_eq!(b.take(&up2, &text[..m], Syns::Taken, 2), Arrived::Row(0));
-    assert_eq!(b.rows[0].readable().0.len(), 50);
+    assert_eq!(b.take(&up, &syn[..n], Syns::Taken, 2), Arrived::Closed);
 }
 
 /// A SYN IP's facts have TCP ignore is dropped before any row sees it, with
@@ -754,7 +758,7 @@ fn syns_follow_ip_facts() {
 #[test]
 fn calls_on_names() {
     use fictionet_interface_streams::{Call, Called};
-    use fictionet_layer_tcp::{Bound, CallError};
+    use fictionet_layer_tcp::{Bound, CallError, SendParams};
     let mut a = host(1, 1000);
     let mut b = host(1, 900_000);
     let listened = b.listen(0, 80, Bound::Any).unwrap();
@@ -775,7 +779,7 @@ fn calls_on_names() {
             &name,
             &Call::Send {
                 count: room as u64 + 1,
-                params: ()
+                params: SendParams::NONE,
             }
         ),
         Called::Refused(CallError::InsufficientResources)
@@ -786,7 +790,7 @@ fn calls_on_names() {
             &name,
             &Call::Send {
                 count: 10,
-                params: ()
+                params: SendParams::NONE,
             }
         ),
         Called::Taken
@@ -960,6 +964,471 @@ fn only_rfc_9293_hard_errors_abort() {
     assert_eq!(a.rows[0].icmp_error(v4_port, false, seq), Effect::Abort);
 }
 
+/// Gap 1 (RFC 9293 §3.8.3 MUST-20..23): R1 signals negative advice to IP
+/// without aborting, R2 aborts the connection and reports `Aborted`, and
+/// SYN R2 obeys the >= 180 s floor.
+#[test]
+fn r1_r2_thresholds_and_negative_advice() {
+    use fictionet_core::layer::{Pulled, Takes};
+    use fictionet_interface_streams::Notice;
+    use fictionet_layer_tcp::Report;
+    let ends = Ends {
+        network: Network::V4 {
+            source: A,
+            destination: B,
+        },
+        local_port: 11000,
+        remote_port: 80,
+    };
+    let mut a = host(1, 10);
+    let mut b = host(1, 20);
+    b.listen(0, 80, fictionet_layer_tcp::Bound::Any).unwrap();
+    a.connect(0, ends, 0).unwrap();
+    assert_eq!(settle(&mut a, &mut b, 0), 3);
+    a.rows[0].set_r1(2_000);
+    a.rows[0].set_r2(8_000);
+    a.rows[0].set_reports(true);
+    a.rows[0].send.buffer.write(b"hello");
+    a.rows[0].send_written(5).unwrap();
+    let mut out = vec![0u8; 1600];
+    assert!(a.pull(&mut out, 0).is_some());
+
+    // Drop every retransmission and step past R1 (2 s) and R2 (8 s).
+    let mut now = 0u64;
+    let mut saw_neg = false;
+    let mut saw_r1_report = false;
+    let mut saw_abort = false;
+    for _ in 0..10 {
+        now += 1_500;
+        a.tick(now);
+        if a.rows[0].take_negative_advice() {
+            saw_neg = true;
+        }
+        while let Pulled::Up(Notice::Report(ev)) = Takes::pull(&mut a, now) {
+            match ev.report {
+                Report::ExcessiveRetransmission => saw_r1_report = true,
+                Report::Aborted => saw_abort = true,
+                _ => {}
+            }
+        }
+        let _ = a.pull(&mut out, now);
+    }
+    assert!(saw_neg, "R1 must raise negative advice");
+    assert!(saw_r1_report, "R1 must emit upward report when enabled");
+    assert!(saw_abort, "R2 must abort and report Aborted");
+    assert_eq!(a.rows[0].state, State::Closed);
+
+    // SYN R2 floor: setting r2 to 1000 ms still waits at least 180_000 ms for SYN.
+    let mut syn_host = host(1, 30);
+    syn_host.connect(0, ends, 0).unwrap();
+    syn_host.rows[0].set_r2(1_000);
+    let _ = syn_host.pull(&mut out, 0);
+    syn_host.tick(5_000);
+    assert_eq!(
+        syn_host.rows[0].state,
+        State::SynSent,
+        "SYN must not abort before 180 s"
+    );
+}
+
+/// Gap 2 (RFC 6298 §3 / MUST-18): non-Timestamp connections (the default)
+/// estimate RTT via Karn's algorithm, ignoring retransmitted segments while
+/// updating RTO on clean ACKs; opt-in Timestamps negotiate `Stamps::On` with
+/// `Eff.snd.MSS = 1448` and 32-byte headers.
+#[test]
+fn non_timestamp_rtt_and_karn() {
+    use fictionet_layer_tcp::Stamps;
+    let ends = Ends {
+        network: Network::V4 {
+            source: A,
+            destination: B,
+        },
+        local_port: 12000,
+        remote_port: 80,
+    };
+    let mut a = host(1, 100);
+    let mut b = host(1, 200);
+    b.listen(0, 80, fictionet_layer_tcp::Bound::Any).unwrap();
+    a.connect(0, ends, 0).unwrap();
+    let mut out = vec![0u8; 1600];
+
+    // Step handshake with 500 ms RTT: Timestamps are OFF by default on both ends.
+    let (n, net) = a.pull(&mut out, 0).unwrap();
+    b.take(&net, &out[..n], Syns::Taken, 250);
+    assert!(
+        matches!(b.rows[0].agreed.stamps, Stamps::Off),
+        "Timestamps must be OFF by default"
+    );
+    let (n, net) = b.pull(&mut out, 250).unwrap();
+    a.take(&net, &out[..n], Syns::Taken, 500);
+    let (n, net) = a.pull(&mut out, 500).unwrap();
+    b.take(&net, &out[..n], Syns::Taken, 750);
+
+    assert!(
+        matches!(a.rows[0].agreed.stamps, Stamps::Off),
+        "default handshake negotiates Stamps::Off"
+    );
+    assert_eq!(a.rows[0].agreed.send_mss, 1460);
+    let rto_after_syn = a.rows[0].rto_ms();
+    assert_eq!(
+        rto_after_syn, 1_500,
+        "Karn SYN-ACK 500 ms RTT sample must set RTO to 1500 ms"
+    );
+
+    // Send data at t=800, ACK at t=1800 (1000 ms RTT) -> RTO updates.
+    a.rows[0].send(&[1u8; 16]).unwrap();
+    let (n, net) = a.pull(&mut out, 800).unwrap();
+    b.take(&net, &out[..n], Syns::Taken, 1_300);
+    let (n, net) = b.pull(&mut out, 1_300).unwrap();
+    a.take(&net, &out[..n], Syns::Taken, 1_800);
+    let rto_after_data = a.rows[0].rto_ms();
+    assert_ne!(
+        rto_after_data, rto_after_syn,
+        "clean non-TS data ACK must update RTO"
+    );
+
+    // Retransmitted segment must NOT produce a Karn sample (Karn's rule).
+    a.rows[0].send(&[2u8; 16]).unwrap();
+    let _dropped = a.pull(&mut out, 2_000).unwrap();
+    let retransmit_at = 2_000 + a.rows[0].rto_ms() + 10;
+    a.tick(retransmit_at);
+    let rto_backed_off = a.rows[0].rto_ms();
+    let (n, net) = a.pull(&mut out, retransmit_at).unwrap();
+    b.take(&net, &out[..n], Syns::Taken, retransmit_at + 10);
+    let (n, net) = b.pull(&mut out, retransmit_at + 10).unwrap();
+    a.take(&net, &out[..n], Syns::Taken, retransmit_at + 50);
+    assert_eq!(
+        a.rows[0].rto_ms(),
+        rto_backed_off,
+        "Karn must ignore retransmitted segment RTT"
+    );
+}
+
+/// Gap 3 (RFC 9293 MUST-48/49): per-connection TOS and Hop Limit are carried
+/// onto `send_of_with` through `Layer::prepare`.
+#[test]
+fn per_connection_tos_and_hop_limit() {
+    use fictionet_core::layer::Layer;
+    let ends = Ends {
+        network: Network::V4 {
+            source: A,
+            destination: B,
+        },
+        local_port: 13000,
+        remote_port: 80,
+    };
+    let mut a = host(1, 11);
+    a.connect(0, ends, 0).unwrap();
+    a.rows[0].set_tos(0xb8);
+    assert!(a.rows[0].set_hop_limit(Some(42)));
+    assert!(!a.rows[0].set_hop_limit(Some(0)), "zero hop limit rejected");
+    let hdr = a.prepare(0).expect("prepared SYN");
+    assert_eq!(hdr.requested.tos, 0xb8);
+    assert_eq!(hdr.requested.hop_limit, Some(42));
+}
+
+/// Gap 4 (RFC 9293 MUST-12/32/47): upward `Notice::Report` delivers urgent
+/// pointer arrival, normal close, and soft ICMP error; `Call::Send` with
+/// `SendParams { urgent: true }` sets the TCP URG flag on the wire.
+#[test]
+fn upward_pull_urgent_and_normal_close() {
+    use fictionet_core::layer::{Pulled, Takes};
+    use fictionet_interface_streams::{Call, Notice};
+    use fictionet_layer_tcp::{Bound, Report, SendParams};
+    let ends = Ends {
+        network: Network::V4 {
+            source: A,
+            destination: B,
+        },
+        local_port: 14000,
+        remote_port: 80,
+    };
+    let mut a = host(1, 21);
+    let mut b = host(1, 22);
+    let _l = b.listen(0, 80, Bound::Any).unwrap();
+    let name = a.connect(0, ends, 0).unwrap();
+    assert_eq!(settle(&mut a, &mut b, 0), 3);
+    b.rows[0].set_reports(true);
+
+    // Send urgent data via Call::Send with urgent: true.
+    a.rows[0].send.buffer.write(b"urgent");
+    assert!(matches!(
+        a.call(
+            1,
+            &name,
+            &Call::Send {
+                count: 6,
+                params: SendParams { urgent: true },
+            }
+        ),
+        fictionet_interface_streams::Called::Taken
+    ));
+    let mut out = vec![0u8; 1600];
+    let (n, net) = a.pull(&mut out, 1).unwrap();
+    assert_ne!(
+        out[13] & 0x20,
+        0,
+        "URG flag must be set on outgoing urgent segment"
+    );
+    b.take(&net, &out[..n], Syns::Taken, 2);
+
+    // Peer `b` surfaces upward Report::Urgent through Takes::pull.
+    let mut got_urgent = false;
+    while let Pulled::Up(Notice::Report(ev)) = Takes::pull(&mut b, 2) {
+        if matches!(ev.report, Report::Urgent { .. }) {
+            got_urgent = true;
+        }
+    }
+    assert!(got_urgent, "receiver must report urgent data upward");
+
+    // Normal close reports Report::ClosedNormally on LAST-ACK / TIME-WAIT finish.
+    assert!(matches!(
+        a.call(3, &name, &Call::Close),
+        fictionet_interface_streams::Called::Taken
+    ));
+    settle(&mut a, &mut b, 3);
+    b.rows[0].close().unwrap();
+    settle(&mut a, &mut b, 4);
+    let mut got_normal = false;
+    while let Pulled::Up(Notice::Report(ev)) = Takes::pull(&mut b, 5) {
+        if matches!(ev.report, Report::ClosedNormally) {
+            got_normal = true;
+        }
+    }
+    assert!(got_normal, "clean close must report Report::ClosedNormally");
+}
+
+/// Gap 5 (RFC 9293 MUST-41/42): host-level OPEN refuses duplicate 4-tuple
+/// `connect` and duplicate `(port, bound)` `listen`, while permitting a
+/// listener alongside a `SynSent` / `SynReceived` row on the same port.
+#[test]
+fn host_open_collision_and_must42() {
+    use fictionet_layer_tcp::{Bound, CallError};
+    let ends = Ends {
+        network: Network::V4 {
+            source: A,
+            destination: B,
+        },
+        local_port: 8080,
+        remote_port: 9090,
+    };
+    let mut h = host(3, 55);
+    assert!(h.connect(0, ends, 0).is_ok());
+    assert_eq!(
+        h.connect(1, ends, 0),
+        Err(CallError::ConnectionAlreadyExists)
+    );
+    // MUST-42: passive OPEN on same port as SYN-SENT is permitted.
+    assert!(h.listen(1, 8080, Bound::Any).is_ok());
+    // Duplicate passive OPEN on overlapping bound is refused.
+    assert_eq!(h.listen(2, 8080, Bound::V4(A)), Err(CallError::PortInUse));
+}
+
+/// Gap 6 (RFC 5961 §7 & RFC 6191): challenge-ACKs are rate-limited per
+/// second, and a fresh SYN in TIME-WAIT with a higher sequence number
+/// reopens the connection with an ISS strictly above the old `SND.NXT`.
+#[test]
+fn challenge_ack_rate_limit_and_time_wait_reuse() {
+    use fictionet_layer_tcp::{Bound, wire};
+    let ends = Ends {
+        network: Network::V4 {
+            source: A,
+            destination: B,
+        },
+        local_port: 15000,
+        remote_port: 80,
+    };
+    let mut a = host(1, 31);
+    let mut b = host(1, 32);
+    b.listen(0, 80, Bound::Any).unwrap();
+    a.connect(0, ends, 0).unwrap();
+    assert_eq!(settle(&mut a, &mut b, 0), 3);
+
+    // Rate-limit challenge-ACKs on `b` to 2 per second; verify budget & 1000 ms rollover.
+    b.rows[0].set_challenge_ack_limit(2);
+    b.rows[0].now = 1_000;
+    let mut acks = 0u32;
+    for _ in 0..5 {
+        b.rows[0].ack_owed = false;
+        b.rows[0].owe_challenge_ack();
+        if b.rows[0].ack_owed {
+            acks += 1;
+        }
+    }
+    assert_eq!(acks, 2, "RFC 5961 §7 must cap challenge ACKs at limit");
+    b.rows[0].now = 2_000;
+    b.rows[0].ack_owed = false;
+    b.rows[0].owe_challenge_ack();
+    assert!(
+        b.rows[0].ack_owed,
+        "challenge ACK budget resets after 1000 ms"
+    );
+
+    // Drive `a` into TIME-WAIT, then reopen it with a SYN carrying seq > old RCV.NXT.
+    let mut out = vec![0u8; 1600];
+    a.rows[0].close().unwrap();
+    settle(&mut a, &mut b, 10);
+    b.rows[0].close().unwrap();
+    settle(&mut a, &mut b, 20);
+    assert_eq!(a.rows[0].state, State::TimeWait);
+    let prev_snd_max = wire(a.rows[0].send.next);
+
+    // Peer `b` (now CLOSED) initiates a new connection on the exact same 4-tuple
+    // with a higher sequence number.
+    let rev_ends = Ends {
+        network: Network::V4 {
+            source: B,
+            destination: A,
+        },
+        local_port: 80,
+        remote_port: 15000,
+    };
+    let mut b2 = host(1, 777);
+    b2.connect(0, rev_ends, 5_000).unwrap();
+    b2.rows[0].seat_iss(wire(a.rows[0].recv.next).wrapping_add(100));
+    let (n, net) = b2.pull(&mut out, 5_000).unwrap();
+    a.take(&net, &out[..n], Syns::Taken, 5_000);
+    assert_eq!(
+        a.rows[0].state,
+        State::SynReceived,
+        "RFC 6191 must reopen TIME-WAIT on higher-seq SYN"
+    );
+    let (n2, _) = a.pull(&mut out, 5_000).unwrap();
+    let new_iss = seq_of(&out[..n2]);
+    assert!(
+        new_iss.wrapping_sub(prev_snd_max) < 0x8000_0000 && new_iss != prev_snd_max,
+        "reopened ISS must advance strictly beyond previous SND.NXT"
+    );
+}
+
+/// Gap 7 (RFC 2018 / RFC 6675 SACK & RFC 3168 ECN): SACK negotiates in the
+/// handshake, out-of-order segments emit SACK blocks, RTO clears SACKed
+/// scoreboard, and ECN negotiates ECE/CWR and reduces cwnd on IP CE.
+#[test]
+fn sack_and_ecn_end_to_end() {
+    use fictionet_layer_tcp::{Bound, Ecn, Sack};
+    let ends = Ends {
+        network: Network::V4 {
+            source: A,
+            destination: B,
+        },
+        local_port: 16000,
+        remote_port: 80,
+    };
+    let mut a = host(1, 41);
+    let mut b = host(1, 42);
+    a.rows[0].set_ecn(true);
+    b.rows[0].set_ecn(true);
+    b.listen(0, 80, Bound::Any).unwrap();
+    a.connect(0, ends, 0).unwrap();
+    assert_eq!(settle(&mut a, &mut b, 0), 3);
+    assert!(
+        matches!(a.rows[0].agreed.sack, Sack::On),
+        "SACK must negotiate on"
+    );
+    assert!(
+        matches!(b.rows[0].agreed.sack, Sack::On),
+        "peer SACK must negotiate on"
+    );
+    assert!(
+        matches!(a.rows[0].agreed.ecn, Ecn::On),
+        "ECN must negotiate on"
+    );
+    assert!(
+        matches!(b.rows[0].agreed.ecn, Ecn::On),
+        "peer ECN must negotiate on"
+    );
+
+    // Send 2 segments, drop the first, deliver the second with IP CE=true.
+    let mss = usize::try_from(a.rows[0].agreed.send_mss).unwrap();
+    assert_eq!(a.rows[0].send(&vec![0xAB; mss * 2]).unwrap(), mss * 2);
+    let mut out = vec![0u8; 1600];
+    let _dropped = a.pull(&mut out, 10).unwrap();
+    let (n2, net2) = a.pull(&mut out, 10).unwrap();
+    b.take_with_ce(&net2, &out[..n2], Syns::Taken, true, 15);
+    assert_eq!(b.rows[0].recv.early.len, 1, "out-of-order block queued");
+    assert!(
+        b.rows[0].ecn.ece_owed,
+        "CE must trigger ECE echo on receiver"
+    );
+
+    // Pull SACK+ECE ACK from `b` and feed to `a`.
+    let (ack_len, ack_net) = b.pull(&mut out, 15).unwrap();
+    assert_ne!(out[13] & 0x40, 0, "ECE flag must be set on ACK");
+    let cwnd_before = a.rows[0].congestion.cwnd;
+    a.take(&ack_net, &out[..ack_len], Syns::Taken, 20);
+    assert_eq!(
+        a.rows[0].send_cold.sacked.len, 1,
+        "sender must record SACKed range"
+    );
+    assert!(
+        a.rows[0].congestion.cwnd < cwnd_before,
+        "ECE must reduce sender cwnd"
+    );
+    assert!(a.rows[0].ecn.cwr_owed, "sender must arm CWR after ECE");
+
+    // RTO must clear the SACK scoreboard (RFC 6675 §5.1 / TimeoutResendOk).
+    let rto_at = 20 + a.rows[0].rto_ms() + 50;
+    a.tick(rto_at);
+    assert_eq!(
+        a.rows[0].send_cold.sacked.len, 0,
+        "RTO must clear SACKed ranges"
+    );
+}
+
+/// RFC 9438 pure-integer fixed-point CUBIC: verifies exact cube root, K,
+/// `W_cubic`, fast convergence (17/20), beta=0.7 multiplicative decrease,
+/// timeout reset, and per-connection selection alongside default Reno.
+#[test]
+fn cubic_rfc9438_fixed_point() {
+    use fictionet_layer_tcp::{
+        Algorithm, Cubic, cubic_k_ms, cubic_on_loss, cubic_ssthresh, cubic_timeout, cubic_w, icbrt,
+    };
+    // Exact integer floor cube root across boundaries.
+    assert_eq!(icbrt(0), 0);
+    assert_eq!(icbrt(1), 1);
+    assert_eq!(icbrt(7), 1);
+    assert_eq!(icbrt(8), 2);
+    assert_eq!(icbrt(27), 3);
+    assert_eq!(icbrt(1_000_000_000), 1_000);
+    assert_eq!(icbrt(u64::MAX), 2_642_245);
+
+    // K_ms and W_cubic at t=K return W_max; t>K grows convexly.
+    let mss = 1_460u64;
+    let w_max = 100 * mss;
+    let cwnd_epoch = 70 * mss;
+    let k = cubic_k_ms(w_max, cwnd_epoch, mss);
+    assert!(k > 4_000 && k < 4_500, "K should be ~4217 ms, got {k}");
+    assert_eq!(cubic_w(w_max, k, mss, k), w_max);
+    assert!(cubic_w(w_max, k, mss, k + 1_000) > w_max);
+
+    // Loss sets ssthresh = max(7/10 * flight, 2 * mss) and applies fast convergence.
+    let mut cong = fictionet_layer_tcp::Congestion::new(mss);
+    cong.cwnd = 100 * mss;
+    let cb = Cubic::INITIAL;
+    assert_eq!(cubic_ssthresh(100 * mss, mss), 70 * mss);
+    let (cong1, cb1) = cubic_on_loss(cong, cb, 100 * mss);
+    assert_eq!(cong1.cwnd, 70 * mss);
+    assert_eq!(cong1.ssthresh, 70 * mss);
+    assert_eq!(cb1.w_max, 100 * mss);
+    // Second loss at lower cwnd triggers fast convergence: w_max = 17/20 * cwnd.
+    let mut cong_low = cong1;
+    cong_low.cwnd = 80 * mss;
+    let (_cong2, cb2) = cubic_on_loss(cong_low, cb1, 80 * mss);
+    assert_eq!(cb2.w_max, 68 * mss);
+
+    // Timeout resets cwnd to 1*MSS and ssthresh to 7/10*flight.
+    let (cong_to, _cb_to) = cubic_timeout(cong1, cb1, 60 * mss);
+    assert_eq!(cong_to.cwnd, mss);
+    assert_eq!(cong_to.ssthresh, 42 * mss);
+
+    // Per-connection selection keeps Reno as default and supports Cubic.
+    let mut conn = Conn::closed(vec![0; 4096], vec![0; 4096]);
+    assert_eq!(conn.cc.algorithm, Algorithm::Reno);
+    conn.set_congestion_control(Algorithm::Cubic);
+    assert_eq!(conn.cc.algorithm, Algorithm::Cubic);
+}
+
 /// A corrupted established data segment or pure ACK taking the speculative
 /// fused RX path is dropped with zero observable state change, and a valid
 /// retransmission is received cleanly with exact bytes.
@@ -1014,4 +1483,50 @@ fn speculative_fused_rx_drops_corrupted_checksum_cleanly() {
         Arrived::Row(0)
     ));
     assert_eq!(a.rows[0].send.una, una_before + payload.len() as u64);
+}
+
+/// Decision 4: RFC 7323 Timestamps are off by default (`Eff.snd.MSS = 1460`,
+/// 20-byte established headers) and negotiate `Stamps::On` (`Eff.snd.MSS = 1448`,
+/// 32-byte headers) when enabled via `Conn::set_timestamps(true)` on both ends.
+#[test]
+fn timestamps_opt_in_and_default_off() {
+    use fictionet_layer_tcp::Stamps;
+    let ends = Ends {
+        network: Network::V4 {
+            source: A,
+            destination: B,
+        },
+        local_port: 13000,
+        remote_port: 80,
+    };
+
+    // 1. One-sided opt-in (active offers, passive default-off) stays Stamps::Off.
+    let mut a = host(1, 301);
+    let mut b = host(1, 302);
+    a.rows[0].set_timestamps(true);
+    b.listen(0, 80, fictionet_layer_tcp::Bound::Any).unwrap();
+    a.connect(0, ends, 1).unwrap();
+    settle(&mut a, &mut b, 2);
+    assert!(matches!(a.rows[0].agreed.stamps, Stamps::Off));
+    assert!(matches!(b.rows[0].agreed.stamps, Stamps::Off));
+    assert_eq!(a.rows[0].agreed.send_mss, 1460);
+
+    // 2. Both ends opt in: negotiates Stamps::On, Eff.snd.MSS = 1448, 32-byte headers.
+    let mut a = host(1, 303);
+    let mut b = host(1, 304);
+    a.rows[0].set_timestamps(true);
+    b.rows[0].set_timestamps(true);
+    b.listen(0, 80, fictionet_layer_tcp::Bound::Any).unwrap();
+    a.connect(0, ends, 1).unwrap();
+    settle(&mut a, &mut b, 2);
+    assert!(matches!(a.rows[0].agreed.stamps, Stamps::On));
+    assert!(matches!(b.rows[0].agreed.stamps, Stamps::On));
+    assert_eq!(a.rows[0].agreed.send_mss, 1448);
+    assert_eq!(b.rows[0].agreed.send_mss, 1448);
+    assert_eq!(a.rows[0].send(b"hello").unwrap(), 5);
+    let mut out = vec![0u8; 1600];
+    let (n, net) = a.pull(&mut out, 10).unwrap();
+    assert_eq!(n, 32 + 5, "32-byte header with Timestamps option");
+    let _ = b.take(&net, &out[..n], Syns::Taken, 15);
+    assert_eq!(b.rows[0].ts_recent, 10);
 }

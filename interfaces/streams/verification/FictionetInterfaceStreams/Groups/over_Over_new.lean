@@ -35,6 +35,7 @@ def over.Over.new
     {
       slot,
       out := none,
+      control := none,
       done := 0#usize,
       segment,
       sending := over.Sending.Open,

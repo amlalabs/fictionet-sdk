@@ -13,7 +13,8 @@ use fictionet_interface_datagrams_with_ports::{
     SendRequest, ToUdp,
 };
 use fictionet_layer_udp::{
-    Arenas, Config, Entry, FromIp, Memory, Meta, Queue, Socket, Udp, layout,
+    Arenas, Config, EPHEMERAL_MAX, EPHEMERAL_MIN, Entry, FromIp, HostConfig, MIN_RECEIVE_BUFFER,
+    Memory, Meta, Queue, Socket, Udp, layout,
 };
 use fictionet_proto_udp::datagram::{self, Checksum};
 
@@ -28,11 +29,11 @@ impl Memory for Heap {
     type Rows = Vec<Row>;
 }
 
-/// Two sockets of four entries and 256 octets a queue.
+/// Two sockets of four entries and 1452 octets a queue (RFC 8200 section 5 minimum).
 const CONFIG: Config = Config {
     sockets: 2,
     entries: 4,
-    payload_bytes: 256,
+    payload_bytes: MIN_RECEIVE_BUFFER,
 };
 
 const ME: u32 = 0x0a00_0001;
@@ -42,6 +43,7 @@ fn row(port: u16) -> Row {
     let need = layout(&CONFIG);
     Socket {
         port,
+        deferred: false,
         address: None,
         remote: None,
         rx: Queue::new(vec![Meta::EMPTY; need.entries], vec![0; need.payload_bytes]),
@@ -60,28 +62,69 @@ fn out(port: u16) -> Entry {
 }
 
 fn layer() -> Udp<Heap> {
-    let rows = vec![row(53), row(0)];
-    Udp::new(&CONFIG, Arenas { rows }).expect("the arenas fit the layout")
+    let rows = vec![row(0), row(0)];
+    let mut u: Udp<Heap> =
+        Udp::new(&CONFIG, &HostConfig::ZERO, Arenas { rows }).expect("the arenas fit the layout");
+    assert!(matches!(
+        u.rows[0].bind(&BindRequest {
+            address: None,
+            port: 53,
+            remote: None,
+        }),
+        BindOutcome::Bound(_)
+    ));
+    u
 }
 
 /// The layer takes its arenas once and refuses any smaller than the
 /// layout of its configuration: too few sockets, or a queue short of
-/// entries or octets.
+/// entries or octets, or an invalid host/buffer config.
 #[test]
 fn arenas_smaller_than_the_layout_are_refused() {
     let need = layout(&CONFIG);
     assert_eq!(need.rows, 2);
     assert_eq!(need.entries_total, 16);
-    assert_eq!(need.payload_total, 1024);
-    let make = |rows: Vec<Row>| Udp::<Heap>::new(&CONFIG, Arenas { rows }).is_some();
+    assert_eq!(need.payload_total, 4 * MIN_RECEIVE_BUFFER);
+    let make =
+        |rows: Vec<Row>| Udp::<Heap>::new(&CONFIG, &HostConfig::ZERO, Arenas { rows }).is_some();
     assert!(make(vec![row(53), row(0)]));
     assert!(!make(vec![row(53)]));
     let mut short = row(0);
-    short.rx = Queue::new(vec![Meta::EMPTY; 3], vec![0; 256]);
+    short.rx = Queue::new(vec![Meta::EMPTY; 3], vec![0; MIN_RECEIVE_BUFFER]);
     assert!(!make(vec![row(53), short]));
     let mut short = row(0);
-    short.tx = Queue::new(vec![Meta::EMPTY; 4], vec![0; 255]);
+    short.tx = Queue::new(vec![Meta::EMPTY; 4], vec![0; MIN_RECEIVE_BUFFER - 1]);
     assert!(!make(vec![row(53), short]));
+    // Below RFC minimum receive buffer is refused.
+    let small_cfg = Config {
+        payload_bytes: MIN_RECEIVE_BUFFER - 1,
+        ..CONFIG
+    };
+    assert!(
+        Udp::<Heap>::new(
+            &small_cfg,
+            &HostConfig::ZERO,
+            Arenas {
+                rows: vec![row(0), row(0)]
+            }
+        )
+        .is_none()
+    );
+    // Multicast/broadcast host source addresses are refused.
+    let bad_host = HostConfig {
+        source4: 0xe000_0001,
+        ..HostConfig::ZERO
+    };
+    assert!(
+        Udp::<Heap>::new(
+            &CONFIG,
+            &bad_host,
+            Arenas {
+                rows: vec![row(0), row(0)]
+            }
+        )
+        .is_none()
+    );
 }
 
 fn udp_addresses(source: Address, destination: Address) -> datagram::Addresses {
@@ -464,7 +507,13 @@ fn a_receive_into_too_short_a_buffer_takes_nothing() {
         &udp(you, me, 4000, 53, b"hello", Checksum::Computed),
     );
     u.arrive(0, below(&p));
-    assert!(u.rows[0].receive(0, &mut [0u8; 4]).is_none());
+    assert!(matches!(
+        u.rows[0].receive(0, &mut [0u8; 4]),
+        Some(FromUdp::ReceiveTooSmall {
+            handle: 0,
+            needed: 5
+        })
+    ));
     assert_eq!(u.rows[0].rx.len, 1);
 }
 
@@ -626,13 +675,7 @@ fn bind_takes_a_free_socket_and_refuses_what_overlaps() {
             handle: None
         })
     ));
-    assert!(matches!(
-        u.call(0, ToUdp::Bind(req(0)), &mut out),
-        Some(FromUdp::Bound {
-            outcome: BindOutcome::Refused(BindRefusal::PortZero),
-            handle: None
-        })
-    ));
+    // Explicit port 54 binds row 1.
     assert!(matches!(
         u.call(0, ToUdp::Bind(req(54)), &mut out),
         Some(FromUdp::Bound {
@@ -642,9 +685,26 @@ fn bind_takes_a_free_socket_and_refuses_what_overlaps() {
     ));
     assert_eq!(u.rows[1].port, 54);
     assert!(
-        u.call(0, ToUdp::Bind(req(55)), &mut out).is_none(),
+        matches!(
+            u.call(0, ToUdp::Bind(req(55)), &mut out),
+            Some(FromUdp::Bound {
+                outcome: BindOutcome::Refused(BindRefusal::TableFull),
+                handle: None
+            })
+        ),
         "no socket is free"
     );
+    // Closing row 1 frees a slot for RFC 6056 ephemeral port selection (port 0).
+    let _ = u.call(0, ToUdp::Close(1), &mut out);
+    let Some(FromUdp::Bound {
+        outcome: BindOutcome::Bound(ep),
+        handle: Some(1),
+    }) = u.call(0, ToUdp::Bind(req(0)), &mut out)
+    else {
+        panic!("RFC 6056: port 0 selects an ephemeral port");
+    };
+    assert!((EPHEMERAL_MIN..=EPHEMERAL_MAX).contains(&ep.port));
+    assert_eq!(u.rows[1].port, ep.port);
 }
 
 #[test]
@@ -810,7 +870,8 @@ fn icmp_checks_host_address_remote_filter_and_ipv6_zero_or_short_quote() {
         u.arrive(0, below_error(error(&right_remote))),
         Arrival::Up(FromUdp::Icmp { handle: 0, .. })
     ));
-    // Truncated 4-byte or zero-checksum ICMPv6 quote is discarded (RFC 6936 §4 item 10).
+    // Truncated 4-byte ICMPv6 quote on an ordinary (non-tunnel) port passes up
+    // because ports are identifiable (RFC 4443 §2.4(a), RFC 1122 §4.1.3.3).
     u.rows[0].close();
     let _ = u.rows[0].bind(&BindRequest {
         address: None,
@@ -830,23 +891,34 @@ fn icmp_checks_host_address_remote_filter_and_ipv6_zero_or_short_quote() {
         p.extend_from_slice(quoted);
         p
     };
-    for q in [
-        &[0u8, 53, 0x0f, 0xa0][..],
-        &[0u8, 53, 0x0f, 0xa0, 0, 8, 0, 0][..],
-    ] {
-        let p = error6_packet(q);
-        let e6 = Errored {
-            packet: &p[..],
-            start: 0,
-            upper: 48,
-            end: p.len() as u32,
-            protocol: 17,
-            hop_limit: 64,
-            fragment_header: false,
-            specific: Specific::Destination,
-        };
-        assert!(matches!(u.arrive(0, below_error(e6)), Arrival::Done));
-    }
+    let p_short = error6_packet(&[0u8, 53, 0x0f, 0xa0]);
+    let e6_short = Errored {
+        packet: &p_short[..],
+        start: 0,
+        upper: 48,
+        end: p_short.len() as u32,
+        protocol: 17,
+        hop_limit: 64,
+        fragment_header: false,
+        specific: Specific::Destination,
+    };
+    assert!(matches!(
+        u.arrive(0, below_error(e6_short)),
+        Arrival::Up(FromUdp::Icmp { handle: 0, .. })
+    ));
+    // Zero-checksum 8-byte ICMPv6 quote is discarded (RFC 6936 §4 item 10).
+    let p_zero = error6_packet(&[0u8, 53, 0x0f, 0xa0, 0, 8, 0, 0]);
+    let e6_zero = Errored {
+        packet: &p_zero[..],
+        start: 0,
+        upper: 48,
+        end: p_zero.len() as u32,
+        protocol: 17,
+        hop_limit: 64,
+        fragment_header: false,
+        specific: Specific::Destination,
+    };
+    assert!(matches!(u.arrive(0, below_error(e6_zero)), Arrival::Done));
     // Nonzero checksum 8-byte ICMPv6 quote passes up.
     let good_q = [0u8, 53, 0x0f, 0xa0, 0, 8, 0x12, 0x34];
     let p_good = error6_packet(&good_q);
@@ -1006,11 +1078,14 @@ fn icmp_non_udp_protocol_discarded_and_bind_remote_port_zero_refused() {
 #[test]
 fn round3_audit_net0_overlaps_and_pmtu_update() {
     let rows = vec![row(0), row(0)];
-    let mut u = Udp::<Heap>::new(&CONFIG, Arenas { rows }).expect("the arenas fit");
-    u.source4 = ME;
-    u.source6 = 1;
-    u.size4_max = 200;
-    u.size6_max = 1460;
+    let host = HostConfig {
+        source4: ME,
+        source6: 1,
+        size4_max: 200,
+        size6_max: 1460,
+        ephemeral_seed: 42,
+    };
+    let mut u = Udp::<Heap>::new(&CONFIG, &host, Arenas { rows }).expect("the arenas fit");
     let mut out = [0u8; 64];
 
     // R3-M3: source 0.0.0.5 ({0, <Host-number>}) must not elicit ICMP Port Unreachable.
@@ -1136,4 +1211,264 @@ fn round3_audit_net0_overlaps_and_pmtu_update() {
         ),
         Some(FromUdp::Reply(Reply::MaxSizes { send: 48, .. }))
     ));
+}
+
+#[test]
+fn dhcp_pre_address_broadcast_send_and_limited_broadcast_receive() {
+    let rows = vec![row(0), row(0)];
+    let host = HostConfig {
+        source4: 0,
+        source6: 0,
+        size4_max: 1480,
+        size6_max: 1460,
+        ephemeral_seed: 7,
+    };
+    let mut u = Udp::<Heap>::new(&CONFIG, &host, Arenas { rows }).expect("arenas fit");
+    let mut out = [0u8; 64];
+    let unspec = Address::V4([0; 4]);
+    let bcast = Address::V4([255; 4]);
+
+    // Bind DHCP client port 68 on wildcard address before IPv4 is configured.
+    assert!(matches!(
+        u.call(
+            0,
+            ToUdp::Bind(BindRequest {
+                address: None,
+                port: 68,
+                remote: None,
+            }),
+            &mut out
+        ),
+        Some(FromUdp::Bound {
+            outcome: BindOutcome::Bound(p),
+            handle: Some(0)
+        }) if p.port == 68 && p.address.is_none()
+    ));
+
+    // Pre-address DHCP DISCOVER (0.0.0.0:68 -> 255.255.255.255:67) is accepted with initializing=true.
+    assert!(matches!(
+        u.call(
+            0,
+            ToUdp::Send(SendRequest {
+                src_port: 68,
+                source: Some(unspec),
+                destination: bcast,
+                dst_port: 67,
+                data: b"discover",
+                options: &[],
+                ttl: Some(64),
+                tos: Some(0),
+                dont_fragment: false,
+                checksum_off: false,
+            }),
+            &mut out
+        ),
+        Some(FromUdp::Sent(SendOutcome::Sent {
+            o,
+            reported_source: Some(src)
+        })) if o.initializing && src == unspec && o.destination == bcast
+    ));
+    let h = u.prepare(0).expect("DHCP discover ready");
+    assert!(h.requested.initializing);
+    assert_eq!(h.requested.source, unspec);
+    assert_eq!(h.requested.destination, bcast);
+    let mut frame = vec![0u8; h.len];
+    u.emit(0, &mut frame);
+    assert!(datagram::verify(&udp_addresses(unspec, bcast), &frame));
+    assert_eq!(&frame[8..], b"discover");
+
+    // Non-DHCP send from 0.0.0.0 while unconfigured is still refused.
+    assert!(matches!(
+        u.call(
+            0,
+            ToUdp::Send(SendRequest {
+                src_port: 53,
+                source: Some(unspec),
+                destination: bcast,
+                dst_port: 67,
+                data: b"nope",
+                options: &[],
+                ttl: None,
+                tos: None,
+                dont_fragment: false,
+                checksum_off: false,
+            }),
+            &mut out
+        ),
+        Some(FromUdp::Sent(SendOutcome::Refused(
+            UdpSendRefusal::SourceNotLocal
+        )))
+    ));
+
+    // Limited-broadcast DHCP OFFER (server:67 -> 255.255.255.255:68) with Specific::Unknown is delivered to wildcard port 68.
+    let server = Address::v4(YOU);
+    let offer = udp(server, bcast, 67, 68, b"offer", Checksum::Computed);
+    let pkt = packet(server, bcast, &offer);
+    let d = below_with(&pkt, |d| {
+        d.specific = Specific::Unknown;
+        d.link = LinkCast::Broadcast;
+    });
+    assert!(matches!(u.arrive(0, d), Arrival::Done));
+    assert!(matches!(
+        u.call(0, ToUdp::Receive(0), &mut out),
+        Some(FromUdp::Received {
+            handle: 0,
+            held: Some(h)
+        }) if h.datagram.dst_port == 68
+            && h.datagram.src_port == Some(67)
+            && h.datagram.specific_destination.is_none()
+            && h.datagram.data == 5
+    ));
+    assert_eq!(&out[..5], b"offer");
+}
+
+#[test]
+fn admits_true_refusals_options_buffer_full_ephemeral_and_advise() {
+    let rows = vec![row(0), row(0)];
+    let host = HostConfig {
+        source4: ME,
+        source6: 0,
+        size4_max: 1480,
+        size6_max: 0,
+        ephemeral_seed: 12345,
+    };
+    let mut u = Udp::<Heap>::new(&CONFIG, &host, Arenas { rows }).expect("arenas fit");
+    let mut out = [0u8; 64];
+
+    // Two RFC 6056 ephemeral binds produce two distinct ports in 1024..=65535.
+    let req0 = BindRequest {
+        address: None,
+        port: 0,
+        remote: None,
+    };
+    let Some(FromUdp::Bound {
+        outcome: BindOutcome::Bound(p1),
+        handle: Some(0),
+    }) = u.call(0, ToUdp::Bind(req0), &mut out)
+    else {
+        panic!("first ephemeral bind");
+    };
+    let Some(FromUdp::Bound {
+        outcome: BindOutcome::Bound(p2),
+        handle: Some(1),
+    }) = u.call(0, ToUdp::Bind(req0), &mut out)
+    else {
+        panic!("second ephemeral bind");
+    };
+    assert!((EPHEMERAL_MIN..=EPHEMERAL_MAX).contains(&p1.port));
+    assert!((EPHEMERAL_MIN..=EPHEMERAL_MAX).contains(&p2.port));
+    assert_ne!(p1.port, p2.port);
+    // Third ephemeral bind gets TableFull cleanly.
+    assert!(matches!(
+        u.call(0, ToUdp::Bind(req0), &mut out),
+        Some(FromUdp::Bound {
+            outcome: BindOutcome::Refused(BindRefusal::TableFull),
+            handle: None
+        })
+    ));
+
+    // Outbound IP options are refused cleanly rather than silently dropped.
+    assert!(matches!(
+        u.call(
+            0,
+            ToUdp::Send(SendRequest {
+                src_port: p1.port,
+                source: None,
+                destination: Address::v4(YOU),
+                dst_port: 53,
+                data: b"x",
+                options: &[148, 4, 0, 0],
+                ttl: None,
+                tos: None,
+                dont_fragment: false,
+                checksum_off: false,
+            }),
+            &mut out
+        ),
+        Some(FromUdp::Sent(SendOutcome::Refused(
+            UdpSendRefusal::OptionsUnsupported
+        )))
+    ));
+
+    // Filling all 8 tx entries (2 sockets * 4 entries) causes the 9th send to return BufferFull.
+    for _ in 0..8 {
+        assert!(matches!(
+            u.call(0, send_req(p1.port, b"hi"), &mut out),
+            Some(FromUdp::Sent(SendOutcome::Sent { .. }))
+        ));
+    }
+    assert!(matches!(
+        u.call(0, send_req(p1.port, b"overflow"), &mut out),
+        Some(FromUdp::Sent(SendOutcome::Refused(
+            UdpSendRefusal::BufferFull
+        )))
+    ));
+
+    // Query::Advise returns Reply::Advise unchanged.
+    assert!(matches!(
+        u.call(
+            0,
+            ToUdp::Query(Query::Advise {
+                positive: true,
+                local_address: Address::v4(ME),
+                remote: Address::v4(YOU),
+                tos: 0,
+            }),
+            &mut out
+        ),
+        Some(FromUdp::Reply(Reply::Advise { positive: true, .. }))
+    ));
+}
+
+#[test]
+fn deferred_skips_blocked_row_and_unblocks_on_event_or_time() {
+    let mut u = layer();
+    u.source4 = ME;
+    u.size4_max = 1480;
+    let peer_a = Address::v4(YOU);
+    let peer_b = Address::v4(0x0a00_0003);
+    assert!(
+        u.rows[0]
+            .tx
+            .push(Address::v4(ME), peer_a, 1000, out(53), b"aaa")
+    );
+    assert!(
+        u.rows[1]
+            .tx
+            .push(Address::v4(ME), peer_b, 2000, out(54), b"bbbb")
+    );
+
+    // Row 0 is chosen first; deferring it at t=5 advances turn to row 1 while
+    // keeping wake() == 0 because row 1 is still ready.
+    let h0 = u.prepare(5).expect("row 0 prepared");
+    assert_eq!(h0.requested.destination, peer_a);
+    u.deferred(5);
+    assert_eq!(u.wake(), 0, "non-deferred row 1 still wakes immediately");
+
+    // Row 1 is prepared and emitted while row 0 stays deferred at t=5.
+    let h1 = u.prepare(5).expect("row 1 prepared");
+    assert_eq!(h1.requested.destination, peer_b);
+    let mut buf = vec![0u8; h1.len];
+    u.emit(5, &mut buf);
+
+    // Only deferred row 0 remains: prepare(5) returns None, pull(5) returns
+    // Nothing, and wake() returns u64::MAX - 1 (non-quiescent, not 0).
+    assert!(u.prepare(5).is_none());
+    assert!(matches!(u.pull(5), Pulled::Nothing));
+    assert_eq!(u.wake(), u64::MAX - 1);
+
+    // Layer::unblocked clears the deferral immediately at the same timestamp.
+    u.unblocked();
+    assert_eq!(u.wake(), 0);
+    let h0_again = u.prepare(5).expect("row 0 ready after unblocked");
+    assert_eq!(h0_again.requested.destination, peer_a);
+
+    // Deferring again at t=5 and advancing time to t=6 auto-clears deferrals.
+    u.deferred(5);
+    assert_eq!(u.wake(), u64::MAX - 1);
+    let h0_next = u.prepare(6).expect("row 0 ready at t=6");
+    assert_eq!(h0_next.requested.destination, peer_a);
+    let mut buf0 = vec![0u8; h0_next.len];
+    u.emit(6, &mut buf0);
+    assert_eq!(u.wake(), u64::MAX);
 }

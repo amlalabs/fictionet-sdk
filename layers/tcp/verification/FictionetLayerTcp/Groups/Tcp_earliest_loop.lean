@@ -3,9 +3,12 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.seq_FAR
+public import FictionetLayerTcp.Groups.DEFERRED_OWED
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.output_Planned
+public import FictionetLayerTcp.Groups.output_segment_or_nothing
+public import FictionetLayerTcp.Groups.Tcp_earliest_deferred_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -87,11 +90,16 @@ def Tcp.earliest
   Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed) :
   Result Std.U64
   := do
-  if self.owed_len > 0#usize
+  let i ← lift (self.deferred_mask &&& DEFERRED_OWED)
+  if (self.owed_len > 0#usize) && (i = 0#u8)
   then ok 0#u64
   else
-    let count ←
-      memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count self.rows
-    Tcp.earliest_loop memoryMemoryInst self.rows count seq.FAR 0#usize
+    if self.deferred_mask != 0#u8
+    then Tcp.earliest_deferred memoryMemoryInst self
+    else
+      let count ←
+        memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count
+          self.rows
+      Tcp.earliest_loop memoryMemoryInst self.rows count seq.FAR 0#usize
 
 end fictionet_layer_tcp

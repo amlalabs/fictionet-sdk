@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.ring_Ring
 public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.ring_Ring_room
 public import FictionetLayerTcp.Groups.user_CallError
 public import FictionetLayerTcp.Groups.user_Conn_send_refusal
@@ -41,13 +42,13 @@ def ring.Ring.commit
   let i1 ← self.len + count1
   ok { self with len := i1 }
 
-/-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B>}::send_written]:
+/-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B>}::send_written_urgent]:
     Source: 'layers/tcp/src/user.rs'
     Visibility: public -/
-def user.Conn.send_written
+def user.Conn.send_written_urgent
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (count : Std.Usize) :
+  (self : conn.Conn B) (count : Std.Usize) (urgent : Bool) :
   Result ((core.result.Result Unit user.CallError) × (conn.Conn B))
   := do
   let o ← user.Conn.send_refusal { self with owes := true }
@@ -64,8 +65,29 @@ def user.Conn.send_written
       let r ←
         ring.Ring.commit coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst self.send.buffer count
-      ok (core.result.Result.Ok (),
-        { self with owes := true, send := { self.send with buffer := r } })
+      if urgent
+      then
+        let i1 ← lift (UScalar.cast .U64 r.len)
+        let «end» ← lift (core.num.U64.saturating_add self.send.una i1)
+        let self1 ←
+          conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst
+            {
+              self
+                with
+                owes := true,
+                send := { self.send with buffer := r },
+                send_cold :=
+                  {
+                    self.send_cold
+                      with
+                      urgent := «end», urgent_active := true
+                  }
+            }
+        ok (core.result.Result.Ok (), self1)
+      else
+        ok (core.result.Result.Ok (),
+          { self with owes := true, send := { self.send with buffer := r } })
   | some e => ok (core.result.Result.Err e, { self with owes := true })
 
 end fictionet_layer_tcp

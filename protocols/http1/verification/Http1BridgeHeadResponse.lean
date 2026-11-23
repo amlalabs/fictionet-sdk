@@ -80,7 +80,7 @@ it. The hypotheses are what the other files read, in the spec's words:
 * on a head that reads: `framing` agrees with `framingF` (`framing_spec`, with
   the largest count `countLimit`), the Connection options are `hasConnOptB`'s,
   and the section has a Transfer-Encoding line exactly when the fields do;
-* `upgrade` returns. -/
+* `upgrade` returns at the section's first Upgrade line. -/
 theorem response_head_whole (ch : Choices) (hk : ch.honorKeepAlive = true)
     (understood : TransferCoding → Bool)
     (bytes : Slice U8) (lines : http1.lines.Scanner) (rows : Slice http1.lines.Row)
@@ -109,7 +109,8 @@ theorem response_head_whole (ch : Choices) (hk : ch.honorKeepAlive = true)
     (hte : ∃ ln, http1.head.lines_of «section» http1.field.TRANSFER_ENCODING = ok ln ∧
       ∀ fs, parseFieldsFold fls = some fs →
         (ln != 0#usize) = decide (countOf fs (str "Transfer-Encoding") > 0))
-    (hupg : ∀ i, ∃ b, http1.field.upgrade bytes rows1 i = ok b) :
+    (hupg : ∃ ui b, http1.head.first_of «section» http1.field.UPGRADE = ok ui ∧
+      http1.field.upgrade bytes rows1 ui = ok b) :
     ∃ res rows' read', http1.head.response_head bytes lines rows count asked read =
         ok (res, rows', read') ∧ ResponseAgrees ch (sb m) start fls res read' := by
   obtain ⟨ci, opt, hci, hopt, hoptA⟩ := hconn
@@ -145,10 +146,12 @@ theorem response_head_whole (ch : Choices) (hk : ch.honorKeepAlive = true)
       have hps := persists_spec ch hk opt line.version fs hclose hka
       simp only [hb, Bool.false_eq_true, ↓reduceIte, http1.head.span, hln, is_10_eq, hci, hopt,
         hps, bind_ok]
+      obtain ⟨ui, b1, hui, hb1⟩ := hupg
+      rw [first_of_spec] at hui
+      simp only [ok.injEq] at hui
+      subst hui
       rw [first_of_spec]
       simp only [bind_ok]
-      obtain ⟨b1, hb1⟩ := hupg
-        (UScalar.cast .Usize («section».first.val[http1.field.UPGRADE.val]?.getD 0#u32))
       rw [hb1]
       simp only [bind_ok]
       have hfaulty : ((specVersion line.version == http10) && (ln != 0#usize)) =

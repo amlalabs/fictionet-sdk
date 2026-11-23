@@ -234,7 +234,7 @@ theorem framing_agrees (sec : Slice U8) (rows : Slice http1.lines.Row) (count : 
   obtain ⟨rfl, rfl⟩ := hsec2
   refine ⟨out, rows', hsec, ?_⟩
   intro fs hrecv
-  obtain ⟨hlen', hl, he⟩ := hfs fs hrecv
+  obtain ⟨hlen', hl, he, -⟩ := hfs fs hrecv
   obtain ⟨te, hte, htev⟩ := first_cast out http1.field.TRANSFER_ENCODING
   obtain ⟨clv, hclv1, hclv⟩ := first_cast out http1.field.CONTENT_LENGTH
   rw [hcl2] at hclv1

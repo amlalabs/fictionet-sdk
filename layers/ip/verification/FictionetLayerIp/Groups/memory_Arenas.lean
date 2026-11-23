@@ -24,27 +24,31 @@ namespace fictionet_layer_ip
     Source: 'layers/ip/src/memory.rs'
     Visibility: public -/
 structure memory.Arenas (M : Type _) (Clause0_Addresses4 : Type _)
-  (Clause0_Addresses6 : Type _) (Clause0_Slots : Type _) (Clause0_Reassembly :
-  Type _) (Clause0_Messages : Type _) (Clause0_MessageBytes : Type _) where
+  (Clause0_Addresses6 : Type _) (Clause0_Routes4 : Type _) (Clause0_Routes6 :
+  Type _) (Clause0_Slots : Type _) (Clause0_Reassembly : Type _)
+  (Clause0_Messages : Type _) (Clause0_MessageBytes : Type _) where
   addresses4 : Clause0_Addresses4
   addresses6 : Clause0_Addresses6
+  routes4 : Clause0_Routes4
+  routes6 : Clause0_Routes6
   slots : Clause0_Slots
   reassembly : Clause0_Reassembly
   messages : Clause0_Messages
   message_bytes : Clause0_MessageBytes
 
-/-- [fictionet_layer_ip::memory::{fictionet_layer_ip::memory::Arenas<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::fit]:
+/-- [fictionet_layer_ip::memory::{fictionet_layer_ip::memory::Arenas<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::fit]:
     Source: 'layers/ip/src/memory.rs'
     Visibility: public -/
 def memory.Arenas.fit
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Slots : Type _} {Clause0_Reassembly : Type _} {Clause0_Messages :
-  Type _} {Clause0_MessageBytes : Type _} (MemoryInst : memory.Memory M
-  Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots Clause0_Reassembly
-  Clause0_Messages Clause0_MessageBytes)
-  (self : memory.Arenas M Clause0_Addresses4 Clause0_Addresses6 Clause0_Slots
-  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
-  (layout : memory.Layout) :
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} (MemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  (self : memory.Arenas M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes) (layout : memory.Layout) :
   Result Bool
   := do
   let s ←
@@ -62,29 +66,44 @@ def memory.Arenas.fit
     then ok false
     else
       let s2 ←
-        MemoryInst.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref self.slots
+        MemoryInst.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref
+          self.routes4
       let i2 := Slice.len s2
-      if i2 < layout.slots
+      if i2 < layout.routes4
       then ok false
       else
         let s3 ←
-          MemoryInst.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref
-            self.reassembly
+          MemoryInst.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref
+            self.routes6
         let i3 := Slice.len s3
-        if i3 < layout.reassembly_bytes
+        if i3 < layout.routes6
         then ok false
         else
           let s4 ←
-            MemoryInst.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref
-              self.messages
+            MemoryInst.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref
+              self.slots
           let i4 := Slice.len s4
-          if i4 < layout.messages
+          if i4 < layout.slots
           then ok false
           else
             let s5 ←
-              MemoryInst.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref
-                self.message_bytes
+              MemoryInst.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref
+                self.reassembly
             let i5 := Slice.len s5
-            ok (i5 >= layout.messages_bytes)
+            if i5 < layout.reassembly_bytes
+            then ok false
+            else
+              let s6 ←
+                MemoryInst.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref
+                  self.messages
+              let i6 := Slice.len s6
+              if i6 < layout.messages
+              then ok false
+              else
+                let s7 ←
+                  MemoryInst.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref
+                    self.message_bytes
+                let i7 := Slice.len s7
+                ok (i7 >= layout.messages_bytes)
 
 end fictionet_layer_ip

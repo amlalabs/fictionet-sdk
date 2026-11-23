@@ -191,7 +191,7 @@ the integer. They are not part of the integer's value. -/
 def flagBits (N : PrefixSize) (b : UInt8) : Nat := b.toNat / 2 ^ N.n
 
 /-- RFC 7541 Section 5.1: "The most significant bit of each octet is used as
-a continuation flag." -/
+a continuation flag". -/
 def contFlag (b : UInt8) : Bool := decide (128 ≤ b.toNat)
 
 /-- RFC 7541 Section 5.1: "The remaining bits of the octets are used to

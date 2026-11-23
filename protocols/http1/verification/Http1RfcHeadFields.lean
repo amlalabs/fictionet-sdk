@@ -101,11 +101,16 @@ theorem field_line_known (sec : Slice U8) (row : http1.lines.Row) (ch : Choices)
     ∃ row', http1.field.field_line sec row = ok (.Field, row') ∧
       row'.known = Http1Bridge.Field.knownRef f.name ∧ row'.next = row.next ∧
       row'.value_start.val ≤ row'.value_end.val ∧ row'.value_end.val ≤ sec.val.length ∧
-      Http1Bridge.Field.seg sec.val row'.value_start.val row'.value_end.val = f.value := by
+      Http1Bridge.Field.seg sec.val row'.value_start.val row'.value_end.val = f.value ∧
+      row'.start = row.start ∧ row.start.val ≤ row'.name_end.val ∧
+      row'.name_end.val ≤ sec.val.length ∧
+      Http1Bridge.Field.seg sec.val row.start.val row'.name_end.val = f.name := by
   obtain ⟨sh, row', hfl, hiff, hpos⟩ := field_line_recv sec row ch hnul hctl hse he hc
   have hsh : sh = .Field := hiff.mp ⟨f, hf⟩
   subst hsh
-  obtain ⟨-, -, -, -, hvv, hve, -, hval⟩ := hpos f hf
+  obtain ⟨hst', -, hsn, hnv, hvv, hve, hnm, hval⟩ := hpos f hf
+  have hnameseg : Http1Bridge.Field.seg sec.val row.start.val row'.name_end.val = f.name := by
+    rw [hnm, seg_map sec.val hsn (by omega)]
   obtain ⟨row'', hfl2, -, hfield⟩ := Http1Bridge.Field.field_line_spec sec row hse he
   rw [hfl] at hfl2
   simp only [ok.injEq, Prod.mk.injEq] at hfl2
@@ -126,7 +131,8 @@ theorem field_line_known (sec : Slice U8) (row : http1.lines.Row) (ch : Choices)
         (((List.drop_sublist 1 _).trans (List.dropWhile_sublist _)).subset hx)
   rw [parseFieldLine_of_shape hname hafter] at hp
   cases hp
-  refine ⟨_, hfl, by rw [hrow]; rfl, by rw [hrow]; rfl, by omega, by omega, ?_⟩
+  refine ⟨_, hfl, by rw [hrow]; rfl, by rw [hrow]; rfl, by omega, by omega, ?_, hst', hsn,
+    by omega, hnameseg⟩
   rw [seg_map sec.val (by omega) (by omega)]
   exact hval.symm
 
@@ -208,7 +214,7 @@ theorem section_spec (sec : Slice U8) (rows : Slice http1.lines.Row) (count : Us
       SectionIs s r count.val out ∧ RowsAre rows rows' s r count.val ∧
       ∀ fs, RecvFieldSection ch afterStart false fls fs →
         fs.length = count.val ∧ LinesAre sec.val s r fs ∧
-        Each2 (fun l f => parseFieldLine l = some f) fls fs := by
+        Each2 (fun l f => parseFieldLine l = some f) fls fs ∧ NamesAre sec.val r fs := by
   have hex : ∀ k, ∃ p : http1.field.Shape × http1.lines.Row, k < count.val →
       http1.field.field_line sec (rows.val[k]?.getD http1.lines.Row.EMPTY) = ok p := by
     intro k
@@ -227,22 +233,25 @@ theorem section_spec (sec : Slice U8) (rows : Slice http1.lines.Row) (count : Us
   rw [recvFieldSection_strict_iff ch hch afterStart fls fs, parseFieldsStrict_eq,
     parseFieldLines_iff] at hfs
   have hlen' : fs.length = count.val := by rw [← each2_length hfs, hn]
-  refine ⟨hlen', ?_, hfs⟩
+  refine ⟨hlen', ?_⟩
   -- each line, through `field_line_known`
   have hk : ∀ k (h : k < fs.length), ∃ row', http1.field.field_line sec
       (rows.val[k]?.getD http1.lines.Row.EMPTY) = ok (.Field, row') ∧
       row'.known = Http1Bridge.Field.knownRef fs[k].name ∧ row'.next.val = 0 ∧
       row'.value_start.val ≤ row'.value_end.val ∧ row'.value_end.val ≤ sec.val.length ∧
-      Http1Bridge.Field.seg sec.val row'.value_start.val row'.value_end.val = fs[k].value := by
+      Http1Bridge.Field.seg sec.val row'.value_start.val row'.value_end.val = fs[k].value ∧
+      row'.start.val ≤ row'.name_end.val ∧ row'.name_end.val ≤ sec.val.length ∧
+      Http1Bridge.Field.seg sec.val row'.start.val row'.name_end.val = fs[k].name := by
     intro k h
     obtain ⟨row, hr, h1, h2, hnx, hl, hc⟩ := hrows k (by omega)
     obtain ⟨l, hl', hp⟩ := each2_getElem hfs k fs[k] (List.getElem?_eq_getElem h)
     rw [hl] at hl'
     simp only [Option.some.injEq] at hl'
     subst hl'
-    obtain ⟨row', hfl, hkn, hnext, h3, h4, h5⟩ := field_line_known sec row ch hch.nul hch.ctl h1 h2
-      hc fs[k] ((parseFieldLine_iff ch hch.nul hch.ctl _ _).mpr hp)
-    refine ⟨row', by rw [hr]; exact hfl, hkn, by rw [hnext]; exact hnx, h3, h4, h5⟩
+    obtain ⟨row', hfl, hkn, hnext, h3, h4, h5, h6, h7, h8, h9⟩ := field_line_known sec row ch
+      hch.nul hch.ctl h1 h2 hc fs[k] ((parseFieldLine_iff ch hch.nul hch.ctl _ _).mpr hp)
+    refine ⟨row', by rw [hr]; exact hfl, hkn, by rw [hnext]; exact hnx, h3, h4, h5,
+      by rw [h6]; exact h7, h8, by rw [h6]; exact h9⟩
   have hc : ∀ k (h : k < fs.length), Classical.choose (hex k) = (.Field, (hk k h).choose) := by
     intro k h
     have hP := Classical.choose_spec (hex k) (by omega)
@@ -250,11 +259,12 @@ theorem section_spec (sec : Slice U8) (rows : Slice http1.lines.Row) (count : Us
     rw [(hk k h).choose_spec.1] at hP
     simp only [ok.injEq] at hP
     exact hP.symm
-  refine ⟨fun k h => by rw [hc k h], fun k h => by rw [hc k h]; exact (hk k h).choose_spec.2.1,
+  exact ⟨⟨fun k h => by rw [hc k h], fun k h => by rw [hc k h]; exact (hk k h).choose_spec.2.1,
     fun k h => by rw [hc k h]; exact (hk k h).choose_spec.2.2.1,
     fun k h => by rw [hc k h]; exact (hk k h).choose_spec.2.2.2.1,
     fun k h => by rw [hc k h]; exact (hk k h).choose_spec.2.2.2.2.1,
-    fun k h => by rw [hc k h]; exact (hk k h).choose_spec.2.2.2.2.2⟩
+    fun k h => by rw [hc k h]; exact (hk k h).choose_spec.2.2.2.2.2.1⟩, hfs,
+    ⟨fun k h => by rw [hc k h]; exact (hk k h).choose_spec.2.2.2.2.2.2⟩⟩
 
 theorem first_cast (out : http1.head.Section) (known : U8) :
     ∃ fi, http1.head.first_of out known = ok fi ∧ fi.val = (wordAt out.first known.val).val :=
@@ -313,7 +323,7 @@ theorem transfer_encoding_recv (sec : Slice U8) (rows : Slice http1.lines.Row) (
   obtain ⟨te, hte, htev⟩ := first_cast out http1.field.TRANSFER_ENCODING
   refine ⟨out, rows', te, hsec, hte, ?_⟩
   intro fs hrecv
-  obtain ⟨hlen', hl, he⟩ := hfs fs hrecv
+  obtain ⟨hlen', hl, he, -⟩ := hfs fs hrecv
   rw [← hlen'] at hsi hra
   obtain ⟨-, hz, hj, -⟩ := section_known sec rows rows' s r out fs hsi hra hl 3
     (str "Transfer-Encoding") (by decide) (by decide) knownRef_te
@@ -503,7 +513,7 @@ theorem upgrade_recv (sec : Slice U8) (rows : Slice http1.lines.Row) (count : Us
   obtain ⟨fi, hfi, hfiv⟩ := first_cast out http1.field.UPGRADE
   refine ⟨out, rows', fi, hsec, hfi, ?_⟩
   intro fs hrecv
-  obtain ⟨hlen', hl, he⟩ := hfs fs hrecv
+  obtain ⟨hlen', hl, he, -⟩ := hfs fs hrecv
   rw [← hlen'] at hsi hra
   obtain ⟨-, hz, hj, -⟩ := section_known sec rows rows' s r out fs hsi hra hl 6
     (str "Upgrade") (by decide) (by decide) knownRef_upgrade
