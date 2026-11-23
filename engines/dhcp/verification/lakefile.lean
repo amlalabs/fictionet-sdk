@@ -54,3 +54,9 @@ package engineDhcp where
 @[default_target] lean_lib DhcpEngineServerOfferD
 
 @[default_target] lean_lib DhcpEngineServerDiscover
+
+@[default_target] lean_lib DhcpEngineServerPools
+
+@[default_target] lean_lib DhcpEngineServerTable
+
+@[default_target] lean_lib DhcpEngineServerNotice
