@@ -21,6 +21,162 @@ open fictionet_proto_dhcp DhcpArea DhcpSpecFacts DhcpRead DhcpDecode DhcpOptionK
 
 namespace DhcpOrder
 
+private theorem bind_ok₂ {α β γ : Type} (a : α) (b : β) (f : α → β → Result γ) :
+    (do let (x, y) ← ok (a, b); f x y) = f a b := by
+  rw [bind_ok]; rfl
+
+private theorem bind_ok₃ {α β γ δ : Type} (a : α) (b : β) (c : γ) (f : α → β → γ → Result δ) :
+    (do let (x, y, z) ← ok (a, b, c); f x y z) = f a b c := by
+  rw [bind_ok]; rfl
+
+private theorem eraseDups_nodup {α : Type _} [BEq α] [LawfulBEq α] : ∀ (l : List α), l.eraseDups.Nodup
+  | [] => by simp
+  | a :: xs => by
+    rw [List.eraseDups_cons, List.nodup_cons]
+    exact ⟨fun hm => by have := (List.mem_filter.mp (List.mem_eraseDups.mp hm)).2; simp at this,
+      eraseDups_nodup _⟩
+termination_by l => l.length
+decreasing_by
+  have := List.length_filter_le (fun b => !(b == a)) xs
+  simp only [List.length_cons]; omega
+
+private theorem eraseDups_of_nodup {α : Type _} [BEq α] [LawfulBEq α] : ∀ {l : List α}, l.Nodup → l.eraseDups = l
+  | [], _ => rfl
+  | a :: xs, h => by
+    rw [List.nodup_cons] at h
+    rw [List.eraseDups_cons]
+    have hf : xs.filter (fun b => !(b == a)) = xs :=
+      List.filter_eq_self.mpr fun b hb => by
+        simp only [Bool.not_eq_true', beq_eq_false_iff_ne]
+        exact fun he => h.1 (he ▸ hb)
+    rw [hf, eraseDups_of_nodup h.2]
+termination_by l => l.length
+decreasing_by
+  simp
+
+private theorem mem_of_idxOf?_eq_some {α : Type _} [BEq α] [LawfulBEq α] :
+    ∀ {l : List α} {a : α} {i : Nat}, l.idxOf? a = some i → a ∈ l
+  | [], _, _, h => by simp [List.idxOf?] at h
+  | x :: xs, a, i, h => by
+    rw [List.idxOf?_cons] at h
+    cases hbeq : (x == a) with
+    | true =>
+      have := beq_iff_eq.mp hbeq
+      subst this; exact List.mem_cons_self
+    | false =>
+      cases hx : xs.idxOf? a with
+      | none => simp [hbeq, hx] at h
+      | some j => exact List.mem_cons_of_mem _ (mem_of_idxOf?_eq_some hx)
+
+private theorem idxOf?_eq_some_of_mem {α : Type _} [BEq α] [LawfulBEq α] :
+    ∀ {l : List α} {a : α}, a ∈ l → ∃ i, l.idxOf? a = some i
+  | [], _, h => nomatch h
+  | x :: xs, a, h => by
+    rw [List.idxOf?_cons]
+    cases hbeq : (x == a) with
+    | true => exact ⟨0, rfl⟩
+    | false =>
+      rcases List.mem_cons.mp h with rfl | h'
+      · simp at hbeq
+      · obtain ⟨j, hj⟩ := idxOf?_eq_some_of_mem h'
+        exact ⟨j + 1, by simp [hj]⟩
+
+private theorem idxOf_getElem_of_nodup {α : Type _} [BEq α] [LawfulBEq α] :
+    ∀ {l : List α}, l.Nodup → ∀ (i : Nat) (h : i < l.length), l.idxOf (l[i]'h) = i
+  | [], _, _, h => by simp at h
+  | x :: xs, hnd, 0, _ => by simp
+  | x :: xs, hnd, i + 1, h => by
+    rw [List.nodup_cons] at hnd
+    have hne : x ≠ xs[i]'(by simpa using h) := fun he => hnd.1 (he ▸ List.getElem_mem _)
+    simp only [List.getElem_cons_succ, List.idxOf_cons, beq_eq_false_iff_ne.mpr hne,
+      Bool.false_eq_true, ↓reduceIte, idxOf_getElem_of_nodup hnd.2 i (by simpa using h)]
+
+private theorem idxOf_append_not_mem {α : Type _} [BEq α] [LawfulBEq α] :
+    ∀ (l₁ l₂ : List α) (a : α), a ∉ l₁ → (l₁ ++ l₂).idxOf a = l₁.length + l₂.idxOf a
+  | [], _, _, _ => by simp
+  | x :: xs, l₂, a, h => by
+    have hne : x ≠ a := fun he => h (he ▸ List.mem_cons_self)
+    have h' : a ∉ xs := fun hm => h (List.mem_cons_of_mem _ hm)
+    simp only [List.cons_append, List.idxOf_cons, beq_eq_false_iff_ne.mpr hne,
+      Bool.false_eq_true, ↓reduceIte, idxOf_append_not_mem xs l₂ a h', List.length_cons]
+    omega
+
+private theorem idxOf_le_getElem {α : Type _} [BEq α] [LawfulBEq α] :
+    ∀ {l : List α} {a : α} {i : Nat} (h : i < l.length), l[i]'h = a → l.idxOf a ≤ i
+  | [], _, _, h, _ => by simp at h
+  | x :: xs, a, 0, _, he => by simp at he; subst he; simp
+  | x :: xs, a, i + 1, h, he => by
+    simp only [List.idxOf_cons]
+    by_cases hx : x = a
+    · simp [hx]
+    · simp only [beq_eq_false_iff_ne.mpr hx, Bool.false_eq_true, ↓reduceIte]
+      have := idxOf_le_getElem (l := xs) (i := i) (by simpa using h) he
+      omega
+
+private theorem idxOf_of_idxOf?_some {α : Type _} [BEq α] [LawfulBEq α] :
+    ∀ {l : List α} {a : α} {i : Nat}, l.idxOf? a = some i → l.idxOf a = i
+  | [], _, _, h => by simp [List.idxOf?] at h
+  | x :: xs, a, i, h => by
+    rw [List.idxOf?_cons] at h
+    cases hbeq : (x == a) with
+    | true =>
+      have := beq_iff_eq.mp hbeq
+      subst this; simp at h; subst h; simp
+    | false =>
+      simp only [hbeq, List.idxOf_cons, Bool.false_eq_true, ↓reduceIte] at h ⊢
+      cases hx : xs.idxOf? a with
+      | none => simp [hx] at h
+      | some j =>
+        simp only [hx, Option.map_some, Option.some.injEq] at h
+        rw [idxOf_of_idxOf?_some hx, h]
+
+private theorem getElem_of_idxOf?_some {α : Type _} [BEq α] [LawfulBEq α] :
+    ∀ {l : List α} {a : α} {i : Nat}, l.idxOf? a = some i → ∃ (h : i < l.length), l[i]'h = a
+  | [], _, _, h => by simp [List.idxOf?] at h
+  | x :: xs, a, i, h => by
+    rw [List.idxOf?_cons] at h
+    cases hbeq : (x == a) with
+    | true =>
+      have := beq_iff_eq.mp hbeq
+      subst this; simp at h; subst h; exact ⟨by simp, rfl⟩
+    | false =>
+      simp only [hbeq, Bool.false_eq_true, ↓reduceIte] at h
+      cases hx : xs.idxOf? a with
+      | none => simp [hx] at h
+      | some j =>
+        simp only [hx, Option.map_some, Option.some.injEq] at h
+        subst h
+        obtain ⟨hj, hge⟩ := getElem_of_idxOf?_some hx
+        exact ⟨by simp; omega, hge⟩
+
+private theorem normalizePrl_nodup (l : List UInt8) : (Dhcp.normalizePrl l).Nodup := by
+  unfold Dhcp.normalizePrl
+  dsimp only
+  have hnd := eraseDups_nodup l
+  cases h1 : l.eraseDups.idxOf? 1 with
+  | none => exact hnd
+  | some i1 =>
+    cases h3 : l.eraseDups.idxOf? 3 with
+    | none => exact hnd
+    | some i3 =>
+      by_cases hlt : i3 < i1
+      · simp only [hlt, ↓reduceIte]
+        set w1 := l.eraseDups.filter (· != 1)
+        have hnd_w1 : w1.Nodup := hnd.filter _
+        have h1_not_w1 : (1 : UInt8) ∉ w1 := by simp [w1]
+        rw [List.append_assoc, List.nodup_append]
+        refine ⟨hnd_w1.sublist (List.take_sublist _ _), ?_, ?_⟩
+        · rw [List.singleton_append, List.nodup_cons]
+          exact ⟨fun hm => h1_not_w1 (List.mem_of_mem_drop hm), hnd_w1.sublist (List.drop_sublist _ _)⟩
+        · intro a ha b hb heq; subst heq
+          rw [List.singleton_append, List.mem_cons] at hb
+          rcases hb with rfl | hb'
+          · exact h1_not_w1 (List.mem_of_mem_take ha)
+          · have hsp : w1.take (w1.idxOf 3) ++ w1.drop (w1.idxOf 3) = w1 := List.take_append_drop _ _
+            rw [← hsp, List.nodup_append] at hnd_w1
+            exact hnd_w1.2.2 a ha a hb' rfl
+      · simp [hlt, hnd]
+
 /-! ## `find_option` and `move_option_to` -/
 
 private theorem find_option_loop_spec (options : Slice dhcp.OptionEntry) (code : U8) :
@@ -28,7 +184,7 @@ private theorem find_option_loop_spec (options : Slice dhcp.OptionEntry) (code :
       ∃ idx, dhcp.find_option_loop options code i = ok idx ∧
         i.val ≤ idx.val ∧ idx.val ≤ options.val.length ∧
         (∀ j (hj : j < options.val.length), i.val ≤ j → j < idx.val → options.val[j].code ≠ code) ∧
-        (idx.val < options.val.length → (options.val[idx.val]'(by omega)).code = code) := by
+        (∀ (h : idx.val < options.val.length), (options.val[idx.val]'h).code = code) := by
   intro k
   induction k with
   | zero =>
@@ -44,10 +200,10 @@ private theorem find_option_loop_spec (options : Slice dhcp.OptionEntry) (code :
     have hlt_u : i < Slice.len options := hlt
     rw [dhcp.find_option_loop]
     simp only [hlt_u, ↓reduceIte, slice_idx options i hlt, bind_ok]
-    by_cases hEq : options.val[i.val].code = code
-    · simp only [hEq, ↓reduceIte]
+    split
+    · rename_i hEq
       exact ⟨i, rfl, le_refl _, by omega, fun _ _ h1 h2 => by omega, fun _ => hEq⟩
-    · simp only [hEq, ↓reduceIte]
+    · rename_i hEq
       obtain ⟨i2, hi2, hi2v⟩ := Library.ok_of_spec (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
       have hi2v' : i2.val = i.val + 1 := by simpa using hi2v
       rw [hi2, bind_ok]
@@ -63,7 +219,7 @@ theorem find_option_spec (options : Slice dhcp.OptionEntry) (from_ : Usize) (cod
     ∃ idx, dhcp.find_option options from_ code = ok idx ∧
       from_.val ≤ idx.val ∧ idx.val ≤ options.val.length ∧
       (∀ j (hj : j < options.val.length), from_.val ≤ j → j < idx.val → options.val[j].code ≠ code) ∧
-      (idx.val < options.val.length → (options.val[idx.val]'(by omega)).code = code) :=
+      (∀ (h : idx.val < options.val.length), (options.val[idx.val]'h).code = code) :=
   find_option_loop_spec options code (options.val.length - from_.val) from_ rfl hfrom
 
 /-- Pure list rotation moving element at `idx` forward to `dst` (`dst ≤ idx < l.length`). -/
@@ -81,7 +237,7 @@ theorem moveTo_perm {α : Type _} (l : List α) (dst idx : Nat) (hd : dst ≤ id
       List.take_append_drop _ _
     have h2 : (l.drop dst).drop (idx - dst) = l[idx]'h :: l.drop (idx + 1) := by
       rw [List.drop_drop, (by omega : dst + (idx - dst) = idx), List.drop_eq_getElem_cons h]
-    rw [← List.singleton_append, ← h2, h1, List.take_append_drop]
+    rw [List.singleton_append, ← h2, h1, List.take_append_drop]
   conv_rhs => rw [hsplit]
   unfold moveTo
   simp only [List.append_assoc]
@@ -96,6 +252,38 @@ theorem moveTo_self {α : Type _} (l : List α) (dst : Nat) (h : dst < l.length)
   simp only [Nat.sub_self, List.take_zero, List.append_nil, List.append_assoc, List.singleton_append]
   rw [← List.drop_eq_getElem_cons h, List.take_append_drop]
 
+private theorem getElem_moveTo {α : Type _} (xs : List α) (d x : Nat) (hdx : d ≤ x) (hx : x < xs.length)
+    (m : Nat) (hm : m < xs.length) :
+    (moveTo xs d x hx)[m]'(by rw [moveTo_length xs d x hdx hx]; exact hm) =
+    if m < d then xs[m]'hm
+    else if m = d then xs[x]'hx
+    else if m ≤ x then xs[m - 1]'(by omega)
+    else xs[m]'hm := by
+  have heq : moveTo xs d x hx = xs.take d ++ [xs[x]'hx] ++ (xs.drop d).take (x - d) ++ xs.drop (x + 1) := rfl
+  have hlen1 : (xs.take d).length = d := by simp; omega
+  have hlen2 : (xs.take d ++ [xs[x]'hx]).length = d + 1 := by simp [hlen1]
+  have hlen3 : (xs.take d ++ [xs[x]'hx] ++ (xs.drop d).take (x - d)).length = x + 1 := by
+    simp; omega
+  simp only [heq]
+  by_cases h1 : m < d
+  · simp only [h1, ↓reduceIte]
+    rw [List.getElem_append_left (by omega), List.getElem_append_left (by omega),
+      List.getElem_append_left (by omega), List.getElem_take]
+  · by_cases h2 : m = d
+    · subst h2; simp only [Nat.lt_irrefl, ↓reduceIte]
+      rw [List.getElem_append_left (by omega), List.getElem_append_left (by omega),
+        List.getElem_append_right (by omega)]
+      simp [hlen1]
+    · by_cases h3 : m ≤ x
+      · simp only [h1, h2, h3, ↓reduceIte]
+        rw [List.getElem_append_left (by omega), List.getElem_append_right (by omega)]
+        simp only [hlen2, List.getElem_take, List.getElem_drop]
+        congr 1; omega
+      · simp only [h1, h2, h3, ↓reduceIte]
+        rw [List.getElem_append_right (by omega)]
+        simp only [hlen3, List.getElem_drop]
+        congr 1; omega
+
 private theorem list_swap_step {α : Type _} (l : List α) (j : Nat) (hj0 : 0 < j) (hj : j < l.length) :
     let i := j - 1
     (l.set i (l[j]'hj)).set j (l[i]'(by omega)) = moveTo l i j hj := by
@@ -104,30 +292,17 @@ private theorem list_swap_step {α : Type _} (l : List α) (j : Nat) (hj0 : 0 < 
   · rw [List.length_set, List.length_set, moveTo_length l i j (by omega) hj]
   · intro k hk1 hk2
     rw [List.length_set, List.length_set] at hk1
-    unfold moveTo
+    rw [getElem_moveTo l i j (by omega) hj k hk1]
     by_cases hk_lt : k < i
-    · rw [List.getElem_set_ne (by omega), List.getElem_set_ne (by omega)]
-      rw [List.getElem_append_left (by simp; omega), List.getElem_append_left (by simp; omega),
-        List.getElem_append_left (by simp; omega), List.getElem_take]
+    · rw [List.getElem_set_ne (by omega), List.getElem_set_ne (by omega)]; simp [hk_lt]
     · by_cases hk_i : k = i
-      · subst hk_i
-        rw [List.getElem_set_ne (by omega), List.getElem_set_self]
-        rw [List.getElem_append_left (by simp; omega), List.getElem_append_left (by simp; omega),
-          List.getElem_append_right (by simp; omega)]
-        simp [Nat.min_eq_left (by omega : i ≤ l.length)]
+      · subst hk_i; rw [List.getElem_set_ne (by omega), List.getElem_set_self]; simp
       · by_cases hk_j : k = j
-        · subst hk_j
-          rw [List.getElem_set_self]
-          rw [List.getElem_append_left (by simp; omega), List.getElem_append_right (by simp; omega)]
-          simp only [List.length_append, List.length_take, List.length_singleton,
-            Nat.min_eq_left (by omega : i ≤ l.length), List.getElem_take, List.getElem_drop]
-          congr 1; omega
+        · subst hk_j; rw [List.getElem_set_self]
+          simp only [hk_lt, hk_i, le_refl, ↓reduceIte]; rfl
         · rw [List.getElem_set_ne (by omega), List.getElem_set_ne (by omega)]
-          rw [List.getElem_append_right (by simp; omega)]
-          simp only [List.length_append, List.length_take, List.length_singleton,
-            List.length_drop, Nat.min_eq_left (by omega : i ≤ l.length),
-            Nat.min_eq_left (by omega : j - i ≤ l.length - i), List.getElem_drop]
-          congr 1; omega
+          have hnotle : ¬ k ≤ j := by omega
+          simp only [hk_lt, hk_i, hnotle, ↓reduceIte]
 
 private theorem moveTo_trans {α : Type _} (l : List α) (dst j : Nat)
     (hd : dst < j) (hj : j < l.length) :
@@ -151,56 +326,27 @@ private theorem moveTo_trans {α : Type _} (l : List α) (dst j : Nat)
       · by_cases hm2 : m = j
         · subst hm2; rw [List.getElem_set_self]; simp [hm1]
         · rw [List.getElem_set_ne (by omega), List.getElem_set_ne (by omega)]; simp [hm1, hm2]
-    have hget_mv : ∀ (xs : List α) (d x : Nat) (hdx : d ≤ x) (hx : x < xs.length) (m : Nat) (hm : m < xs.length),
-        (moveTo xs d x hx)[m]'(by rw [moveTo_length xs d x hdx hx]; exact hm) =
-        if m < d then xs[m]'hm
-        else if m = d then xs[x]'hx
-        else if m ≤ x then xs[m - 1]'(by omega)
-        else xs[m]'hm := by
-      intro xs d x hdx hx m hm
-      unfold moveTo
-      by_cases h1 : m < d
-      · simp only [h1, ↓reduceIte]
-        rw [List.getElem_append_left (by simp; omega), List.getElem_append_left (by simp; omega),
-          List.getElem_append_left (by simp; omega), List.getElem_take]
-      · by_cases h2 : m = d
-        · subst h2; simp only [Nat.lt_irrefl, ↓reduceIte]
-          rw [List.getElem_append_left (by simp; omega), List.getElem_append_left (by simp; omega),
-            List.getElem_append_right (by simp; omega)]
-          simp [Nat.min_eq_left (by omega : m ≤ xs.length)]
-        · by_cases h3 : m ≤ x
-          · simp only [h1, h2, h3, ↓reduceIte]
-            rw [List.getElem_append_left (by simp; omega), List.getElem_append_right (by simp; omega)]
-            simp only [List.length_append, List.length_take, List.length_singleton,
-              Nat.min_eq_left (by omega : d ≤ xs.length), List.getElem_take, List.getElem_drop]
-            congr 1; omega
-          · simp only [h1, h2, h3, ↓reduceIte]
-            rw [List.getElem_append_right (by simp; omega)]
-            simp only [List.length_append, List.length_take, List.length_singleton, List.length_drop,
-              Nat.min_eq_left (by omega : d ≤ xs.length), Nat.min_eq_left (by omega : x - d ≤ xs.length - d),
-              List.getElem_drop]
-            congr 1; omega
-    rw [hget_mv l1 dst (j - 1) (by omega) (by omega) k (by omega),
-      hget_mv l dst j (by omega) hj k hk2]
+    rw [getElem_moveTo l1 dst (j - 1) (by omega) (by omega) k (by omega),
+      getElem_moveTo l dst j (by omega) hj k hk2]
     by_cases h1 : k < dst
     · simp only [h1, ↓reduceIte, hl1_get k hk2]; split <;> [omega; (split <;> [omega; rfl])]
     · by_cases h2 : k = dst
-      · simp only [h1, h2, ↓reduceIte, hl1_get (j - 1) (by omega)]; simp
+      · simp only [h2, ↓reduceIte, hl1_get (j - 1) (by omega)]; simp
       · by_cases h3 : k ≤ j - 1
         · simp only [h1, h2, h3, (by omega : k ≤ j), ↓reduceIte, hl1_get (k - 1) (by omega)]
           split <;> [omega; (split <;> [omega; rfl])]
         · by_cases h4 : k = j
-          · subst h4; simp only [h1, h2, h3, le_refl, ↓reduceIte, hl1_get j hk2]
+          · subst k; simp only [h1, h2, h3, le_refl, ↓reduceIte, hl1_get j hk2]
             have : ¬ j = j - 1 := by omega
             simp [this]
-          · simp only [h1, h2, h3, (by omega : ¬ k ≤ j), ↓reduceIte, hl1_get k hk2]
+          · simp only [h1, h2, h3, ↓reduceIte, hl1_get k hk2]
             split <;> [omega; (split <;> [omega; rfl])]
 
 private theorem move_option_to_loop_spec :
     ∀ k (options : Slice dhcp.OptionEntry) (dst j : Usize),
-      j.val - dst.val = k → dst.val ≤ j.val → j.val < options.val.length →
+      j.val - dst.val = k → dst.val ≤ j.val → ∀ (hj : j.val < options.val.length),
       ∃ options', dhcp.move_option_to_loop options dst j = ok options' ∧
-        options'.val = moveTo options.val dst.val j.val (by omega) := by
+        options'.val = moveTo options.val dst.val j.val hj := by
   intro k
   induction k with
   | zero =>
@@ -210,7 +356,7 @@ private theorem move_option_to_loop_spec :
     have heq : dst.val = j.val := by omega
     simp only [hnot, ↓reduceIte]
     refine ⟨options, rfl, ?_⟩
-    subst heq; exact (moveTo_self options.val dst.val hj).symm
+    simp only [← heq]; exact (moveTo_self options.val dst.val (by omega)).symm
   | succ k ih =>
     intro options dst j hk hd hj
     have hgt : j > dst := by change dst.val < j.val; omega
@@ -223,12 +369,12 @@ private theorem move_option_to_loop_spec :
     have hswap : ∃ options1, core.slice.Slice.swap options i j = ok options1 ∧
         options1.val = moveTo options.val (j.val - 1) j.val hj := by
       unfold core.slice.Slice.swap
-      rw [slice_idx options i (by omega), bind_ok, slice_idx options j hj, bind_ok]
+      rw [slice_idx options i (by omega), bind_tc_ok, slice_idx options j hj, bind_tc_ok]
       obtain ⟨s1, hs1, hs1v⟩ := slice_update_ok options i (options.val[j.val]'hj) (by omega)
       obtain ⟨s2, hs2, hs2v⟩ := slice_update_ok s1 j (options.val[i.val]'(by omega)) (by rw [hs1v, List.length_set]; exact hj)
-      rw [hs1, bind_ok, hs2]
+      rw [hs1, bind_tc_ok, hs2]
       refine ⟨s2, rfl, ?_⟩
-      rw [hs2v, hs1v, hiv']
+      simp only [hs2v, hs1v, hiv']
       exact list_swap_step options.val j.val (by omega) hj
     obtain ⟨options1, hsw, ho1v⟩ := hswap
     rw [hsw, bind_ok]
@@ -266,20 +412,30 @@ private theorem order_loop0_spec (prl : Slice U8) :
     have hlt_u : i < Slice.len prl := hlt
     rw [dhcp.order_reply_options_loop0]
     simp only [hlt_u, ↓reduceIte, DhcpArea.idx prl i hlt, bind_ok]
-    set h1' : Bool := if prl.val[i.val] = 1#u8 then true else h1
-    set h3' : Bool := if prl.val[i.val] = 3#u8 then true else h3
-    have eh1 : (if prl.val[i.val] = 1#u8 then ok true else ok h1) = ok h1' := by
-      by_cases h : prl.val[i.val] = 1#u8 <;> simp [h1', h]
-    have eh3 : (if prl.val[i.val] = 3#u8 then ok true else ok h3) = ok h3' := by
-      by_cases h : prl.val[i.val] = 3#u8 <;> simp [h3', h]
     obtain ⟨i1, hi1, hi1v⟩ := Library.ok_of_spec (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
     have hi1v' : i1.val = i.val + 1 := by simpa using hi1v
-    rw [eh1, bind_ok, eh3, bind_ok, hi1, bind_ok, ih h1' h3' i1 (by omega) (by omega),
-      List.drop_eq_getElem_cons hlt, hi1v']
-    congr 1
-    apply Prod.ext
-    · by_cases h : prl.val[i.val] = 1#u8 <;> simp [h1', h, List.contains_cons]
-    · by_cases h : prl.val[i.val] = 3#u8 <;> simp [h3', h, List.contains_cons]
+    split
+    · rename_i h1e
+      rw [bind_ok]
+      split
+      · rename_i h3e
+        exfalso; rw [h1e] at h3e; exact absurd h3e (by decide)
+      · rename_i h3ne
+        rw [bind_ok, hi1, bind_ok, ih true h3 i1 (by omega) (by omega),
+          List.drop_eq_getElem_cons hlt, hi1v']
+        simp [h1e]
+    · rename_i h1ne
+      rw [bind_ok]
+      split
+      · rename_i h3e
+        rw [bind_ok, hi1, bind_ok, ih h1 true i1 (by omega) (by omega),
+          List.drop_eq_getElem_cons hlt, hi1v']
+        simp [h3e]
+      · rename_i h3ne
+        rw [bind_ok, hi1, bind_ok, ih h1 h3 i1 (by omega) (by omega), hi1v',
+          List.drop_eq_getElem_cons hlt]
+        simp only [List.contains_cons, beq_eq_false_iff_ne.mpr (Ne.symm h1ne),
+          beq_eq_false_iff_ne.mpr (Ne.symm h3ne), Bool.false_or]
 
 /-- Pure step emitting code `c` (if present in `l.drop dst`) to index `dst`. -/
 private def emitCode (l : List dhcp.OptionEntry) (dst : Nat) (c : U8) : List dhcp.OptionEntry × Nat :=
@@ -289,16 +445,19 @@ private def emitCode (l : List dhcp.OptionEntry) (dst : Nat) (c : U8) : List dhc
     if h : dst + rel < l.length then (moveTo l dst (dst + rel) h, dst + 1)
     else (l, dst)
 
-private theorem find_move_eq_emitCode (options : Slice dhcp.OptionEntry) (dst : Usize) (c : U8)
-    (hd : dst.val ≤ options.val.length) :
+private theorem find_move_bind {α : Type} (options : Slice dhcp.OptionEntry) (dst : Usize) (c : U8)
+    (hd : dst.val ≤ options.val.length) (k : Slice dhcp.OptionEntry → Usize → Result α) :
     ∃ options' dst',
       (do
         let idx ← dhcp.find_option options dst c
-        if idx < Slice.len options then do
-          let options2 ← dhcp.move_option_to options dst idx
-          let dst2 ← dst + 1#usize
-          ok (options2, dst2)
-        else ok (options, dst)) = ok (options', dst') ∧
+        let i4 := Slice.len options
+        let (o2, d2) ←
+          if idx < i4 then do
+            let options2 ← dhcp.move_option_to options dst idx
+            let dst2 ← dst + 1#usize
+            ok (options2, dst2)
+          else ok (options, dst)
+        k o2 d2) = k options' dst' ∧
       (options'.val, dst'.val) = emitCode options.val dst.val c := by
   obtain ⟨idx, hidx, hge, hle, hne, hfound⟩ := find_option_spec options dst c hd
   rw [hidx, bind_ok]
@@ -306,9 +465,9 @@ private theorem find_move_eq_emitCode (options : Slice dhcp.OptionEntry) (dst : 
   · have hlt' : idx.val < options.val.length := hlt
     have hfind : (options.val.drop dst.val).findIdx? (fun e => e.code == c) = some (idx.val - dst.val) := by
       rw [List.findIdx?_eq_some_iff_getElem]
-      refine ⟨idx.val - dst.val, by simp; omega, ?_, fun j hj => ?_⟩
+      refine ⟨by simp; omega, ?_, fun j hj => ?_⟩
       · simp [List.getElem_drop, (by omega : dst.val + (idx.val - dst.val) = idx.val), hfound hlt']
-      · simp only [List.getElem_drop, beq_eq_false_iff_ne]
+      · simp only [List.getElem_drop, beq_iff_eq]
         exact hne (dst.val + j) (by omega) (by omega) (by omega)
     obtain ⟨options2, hmv, ho2v⟩ := move_option_to_spec options dst idx hge hlt'
     obtain ⟨dst2, hdst2, hdst2v⟩ := Library.ok_of_spec (Usize.add_spec (x := dst) (y := 1#usize) (by scalar_tac))
@@ -325,8 +484,33 @@ private theorem find_move_eq_emitCode (options : Slice dhcp.OptionEntry) (dst : 
       rw [List.length_drop] at hj
       rw [List.getElem_drop, beq_eq_false_iff_ne]
       exact hne (dst.val + j) (by omega) (by omega) (by omega)
-    simp only [hlt, ↓reduceIte]
+    simp only [hlt, ↓reduceIte, bind_ok]
     exact ⟨options, dst, rfl, by simp [emitCode, hnone]⟩
+
+private theorem find_move_eq_emitCode (options : Slice dhcp.OptionEntry) (dst : Usize) (c : U8)
+    (hd : dst.val ≤ options.val.length) :
+    ∃ options' dst',
+      (do
+        let idx ← dhcp.find_option options dst c
+        let i5 := Slice.len options
+        if idx < i5 then do
+          let options2 ← dhcp.move_option_to options dst idx
+          let dst2 ← dst + 1#usize
+          ok (options2, dst2)
+        else ok (options, dst)) = ok (options', dst') ∧
+      (options'.val, dst'.val) = emitCode options.val dst.val c := by
+  obtain ⟨o', d', h, hv⟩ := find_move_bind options dst c hd (fun o d => ok (o, d))
+  refine ⟨o', d', ?_, hv⟩
+  obtain ⟨idx, hidx, hge, hle, hne, hfound⟩ := find_option_spec options dst c hd
+  rw [hidx, bind_ok] at h ⊢
+  by_cases hlt : idx < Slice.len options
+  · have hlt' : idx.val < options.val.length := hlt
+    obtain ⟨o2, hmv, _⟩ := move_option_to_spec options dst idx hge hlt'
+    obtain ⟨d2, hd2, _⟩ := Library.ok_of_spec (Usize.add_spec (x := dst) (y := 1#usize) (by scalar_tac))
+    simp only [hlt, ↓reduceIte, hmv, bind_ok, hd2] at h ⊢
+    exact h
+  · simp only [hlt, ↓reduceIte, bind_ok] at h ⊢
+    exact h
 
 /-- Sequence of distinct codes emitted by `order_reply_options_loop1` from index `i` onward,
 given `seen` set of already-emitted codes and `has1`/`has3`. -/
@@ -369,36 +553,47 @@ private theorem loop1_exec (prl : Slice U8) (has1 has3 : Bool) :
     set ci : Usize := UScalar.cast .Usize code
     have hci : ci.val = code.val := cast_val code
     have hci_lt : ci.val < 256 := by rw [hci]; exact u8_lt code
-    rw [array_idx seen ci (by simp; omega), bind_ok]
+    have hidx_seen := array_idx seen (UScalar.cast .Usize (prl.val[i.val]'hlt)) (by have := cast_val (prl.val[i.val]'hlt); have := u8_lt (prl.val[i.val]'hlt); simp; omega)
+    simp only [hidx_seen, bind_ok]
     obtain ⟨i3, hi3, hi3v⟩ := Library.ok_of_spec (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
     have hi3v' : i3.val = i.val + 1 := by simpa using hi3v
     rw [List.drop_eq_getElem_cons hlt, loop1Codes]
-    have hseen_c : seen.val[ci.val]'(by rw [seen.property]; simp; omega) =
-        seen.val[code.val]'(by rw [seen.property]; have := u8_lt code; simp; omega) := by simp [hci]
+    have hci' : (UScalar.cast .Usize (prl.val[i.val]'hlt)).val = code.val := cast_val code
+    have hseen_c : seen.val[(UScalar.cast .Usize (prl.val[i.val]'hlt)).val]'(by rw [seen.property]; have := u8_lt code; simp [hci']; omega) =
+        seen.val[code.val]'(by rw [seen.property]; have := u8_lt code; simp; omega) := by
+      simp only [hci']
     rw [hseen_c]
     cases hs : seen.val[code.val]'(by rw [seen.property]; have := u8_lt code; simp; omega) with
     | true =>
-      simp only [↓reduceIte, bind_ok, hi3]
+      simp only [↓reduceIte, hi3, bind_ok]
       obtain ⟨options', hrec, ho'v⟩ := ih options seen dst i3 (by omega) (by omega) hdst
       exact ⟨options', hrec, by simpa [hi3v'] using ho'v⟩
     | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte, lift, bind_ok]
-      obtain ⟨seen2, hseen2, hseen2v⟩ := array_update_ok seen ci true (by simp; omega)
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      have hseen2_upd := array_update_ok seen (UScalar.cast .Usize (prl.val[i.val]'hlt)) true (by have := u8_lt code; simp [hci']; omega)
+      obtain ⟨seen2, hseen2, hseen2v⟩ := hseen2_upd
       rw [hseen2, bind_ok, array_idx seen2 1#usize (by simp), bind_ok]
       have hseen2_fun : (fun c : U8 => seen2.val[c.val]'(by rw [seen2.property]; have := u8_lt c; simp; omega)) =
           (fun x => if x = code then true else seen.val[x.val]'(by rw [seen.property]; have := u8_lt x; simp; omega)) := by
         funext x
         by_cases hx : x = code
-        · subst hx; simp [hseen2v, hci]
-        · have hne : x.val ≠ ci.val := by rw [hci]; intro h; exact hx ((DhcpArea.u8_eq_iff _ _).mpr h)
-          simp [hseen2v, hx, List.getElem_set_ne hne]
+        · subst hx; simp [hseen2v, hci']
+        · have hne : (UScalar.cast .Usize (prl.val[i.val]'hlt)).val ≠ x.val := by
+            rw [hci']; intro h; exact hx ((DhcpArea.u8_eq_iff _ _).mpr h.symm)
+          simp only [hx, ↓reduceIte, hseen2v]
+          exact List.getElem_set_ne hne _
       have hb1_eq : seen2.val[(1#usize).val]'(by rw [seen2.property]; simp) =
           (if 1#u8 = code then true else seen.val[(1#u8).val]'(by rw [seen.property]; simp)) := by
         have := congrFun hseen2_fun 1#u8; simpa using this
-      by_cases hc3 : code = 3#u8 ∧ has1 = true ∧ !(if 1#u8 = code then true else seen.val[(1#u8).val]'(by rw [seen.property]; simp)) = true
-      · have hcond : (((code = 3#u8) && has1) && !seen2.val[(1#usize).val]'(by rw [seen2.property]; simp)) = true := by
-          rw [hb1_eq]; simp [hc3.1, hc3.2.1, hc3.2.2]
-        simp only [hcond, ↓reduceIte]
+      split
+      · rename_i hcond
+        have hc3 : code = 3#u8 ∧ has1 = true ∧ (!(if 1#u8 = code then true else seen.val[(1#u8).val]'(by rw [seen.property]; simp))) = true := by
+          rw [hb1_eq] at hcond
+          simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
+          refine ⟨hcond.1.1, hcond.1.2, ?_⟩
+          cases h : (if 1#u8 = code then true else seen.val[(1#u8).val]'(by rw [seen.property]; simp))
+          · rfl
+          · exact absurd h hcond.2
         obtain ⟨seen3, hseen3, hseen3v⟩ := array_update_ok seen2 1#usize true (by simp)
         rw [hseen3, bind_ok]
         have hseen3_fun : (fun c : U8 => seen3.val[c.val]'(by rw [seen3.property]; have := u8_lt c; simp; omega)) =
@@ -406,95 +601,122 @@ private theorem loop1_exec (prl : Slice U8) (has1 has3 : Bool) :
           funext x
           by_cases hx : x = 1#u8
           · subst hx; simp [hseen3v]
-          · have hne : x.val ≠ 1 := fun h => hx ((DhcpArea.u8_eq_iff _ _).mpr h)
+          · have hne : (1#usize).val ≠ x.val := by intro h; exact hx ((DhcpArea.u8_eq_iff _ _).mpr (by simpa using h.symm))
             have h2 := congrFun hseen2_fun x
-            simp [hseen3v, hx, List.getElem_set_ne hne, h2]
-        obtain ⟨o2, d2, hemit1, hemit1v⟩ := find_move_eq_emitCode options dst 1#u8 hdst
+            simp only [hx, ↓reduceIte, hseen3v]
+            rw [List.getElem_set_ne hne]
+            exact h2
+        obtain ⟨o2, d2, hemit1, hemit1v⟩ := find_move_bind options dst 1#u8 hdst
+          (fun options2 dst2 => do
+            let b2 ← Array.index_usize seen3 3#usize
+            let (s, i5) ←
+              if ((prl.val[i.val]'hlt = 1#u8) && has3) && b2 then ok (options2, dst2)
+              else do
+                let idx ← dhcp.find_option options2 dst2 (prl.val[i.val]'hlt)
+                let i6 := Slice.len options2
+                if idx < i6 then do
+                  let options3 ← dhcp.move_option_to options2 dst2 idx
+                  let dst3 ← dst2 + 1#usize
+                  ok (options3, dst3)
+                else ok (options2, dst2)
+            ok (s, seen3, i5))
         have hd2_le : d2.val ≤ o2.val.length := by
-          have := congrArg Prod.fst hemit1v; have := congrArg Prod.snd hemit1v
           unfold emitCode at hemit1v
           split at hemit1v
-          · cases hemit1v; exact hdst
+          · obtain ⟨h1, h2⟩ := Prod.mk.inj hemit1v; rw [h1, h2]; exact hdst
           · split at hemit1v
-            · cases hemit1v; rw [moveTo_length _ _ _ (by omega) _]; omega
-            · cases hemit1v; exact hdst
+            · obtain ⟨h1, h2⟩ := Prod.mk.inj hemit1v; rw [h1, h2, moveTo_length _ _ _ (by omega) _]; omega
+            · obtain ⟨h1, h2⟩ := Prod.mk.inj hemit1v; rw [h1, h2]; exact hdst
         have hne1 : code ≠ 1#u8 := by rw [hc3.1]; decide
-        obtain ⟨o3, d3, hemit3, hemit3v⟩ := find_move_eq_emitCode o2 d2 code hd2_le
+        obtain ⟨o3, d3, hemit3, hemit3v⟩ := find_move_eq_emitCode o2 d2 (prl.val[i.val]'hlt) hd2_le
         have hd3_le : d3.val ≤ o3.val.length := by
           unfold emitCode at hemit3v
           split at hemit3v
-          · cases hemit3v; exact hd2_le
+          · obtain ⟨h1, h2⟩ := Prod.mk.inj hemit3v; rw [h1, h2]; exact hd2_le
           · split at hemit3v
-            · cases hemit3v; rw [moveTo_length _ _ _ (by omega) _]; omega
-            · cases hemit3v; exact hd2_le
-        -- Rewrite the inner do-block in order_reply_options_loop1
-        have hinner1 : (do
-            let idx1 ← dhcp.find_option options dst 1#u8
-            if idx1 < Slice.len options then do
-              let options3 ← dhcp.move_option_to options dst idx1
-              let dst3 ← dst + 1#usize
-              ok (options3, dst3)
-            else ok (options, dst)) = ok (o2, d2) := hemit1
-        have hinner3 : (do
-            let idx ← dhcp.find_option o2 d2 code
-            if idx < Slice.len o2 then do
-              let options3 ← dhcp.move_option_to o2 d2 idx
-              let dst3 ← d2 + 1#usize
-              ok (options3, dst3)
-            else ok (o2, d2)) = ok (o3, d3) := hemit3
-        rw [hinner1, bind_ok, array_idx seen3 3#usize (by simp), bind_ok]
-        have hskip_false : (((code = 1#u8) && has3) && seen3.val[(3#usize).val]'(by rw [seen3.property]; simp)) = false := by
-          simp [hne1]
-        rw [hskip_false]; simp only [Bool.false_eq_true, ↓reduceIte, hinner3, bind_ok, hi3]
-        obtain ⟨options', hrec, ho'v⟩ := ih o3 seen3 d3 i3 (by omega) (by omega) hd3_le
-        refine ⟨options', hrec, ?_⟩
-        rw [ho'v, hseen3_fun, hi3v']
-        simp only [hc3.1, hc3.2.1, hc3.2.2, and_self, ↓reduceIte, List.foldl_cons, ← hemit1v, ← hemit3v]
-      · have hcond : (((code = 3#u8) && has1) && !seen2.val[(1#usize).val]'(by rw [seen2.property]; simp)) = false := by
+            · obtain ⟨h1, h2⟩ := Prod.mk.inj hemit3v; rw [h1, h2, moveTo_length _ _ _ (by omega) _]; omega
+            · obtain ⟨h1, h2⟩ := Prod.mk.inj hemit3v; rw [h1, h2]; exact hd2_le
+        rw [hemit1, array_idx seen3 3#usize (by simp), bind_ok]
+        split
+        · rename_i hskip
+          exfalso
+          simp only [Bool.and_eq_true, decide_eq_true_eq] at hskip
+          exact hne1 hskip.1.1
+        · rw [hemit3, bind_ok]
+          change ∃ options', (do
+            let (options1, seen1, dst1) ← ok (o3, seen3, d3)
+            let i3 ← i + 1#usize
+            dhcp.order_reply_options_loop1 prl options1 seen1 has1 has3 dst1 i3) = ok options' ∧ _
+          rw [bind_ok]
+          simp only [hi3, bind_ok]
+          obtain ⟨options', hrec, ho'v⟩ := ih o3 seen3 d3 i3 (by omega) (by omega) hd3_le
+          refine ⟨options', hrec, ?_⟩
+          rw [ho'v, hseen3_fun, hi3v']
+          refine Eq.trans ?_ (congrArg (fun l => (List.foldl (fun st c => emitCode st.1 st.2 c) (options.val, dst.val) l).1)
+            (ite_eq_left hc3).symm)
+          rw [List.foldl_cons, List.foldl_cons, ← hemit1v, ← hc3.1]
+          exact congrArg (fun st => (List.foldl (fun st c => emitCode st.1 st.2 c) st _).1) hemit3v
+      · rename_i hcond
+        have hc3 : ¬ (code = 3#u8 ∧ has1 = true ∧ (!(if 1#u8 = code then true else seen.val[(1#u8).val]'(by rw [seen.property]; simp))) = true) := by
+          rintro ⟨h1, h2, h3⟩
+          apply hcond
           rw [hb1_eq]
-          by_cases h1 : code = 3#u8 <;> by_cases h2 : has1 = true <;>
-            by_cases h3 : !(if 1#u8 = code then true else seen.val[(1#u8).val]'(by rw [seen.property]; simp)) = true <;>
-            simp_all
-        simp only [hcond, Bool.false_eq_true, ↓reduceIte, array_idx seen2 3#usize (by simp), bind_ok]
+          simp only [Bool.and_eq_true, decide_eq_true_eq]
+          refine ⟨⟨h1, h2⟩, ?_⟩
+          intro ht; rw [ht] at h3; cases h3
+        rw [array_idx seen2 3#usize (by simp), bind_ok]
         have hb3_eq : seen2.val[(3#usize).val]'(by rw [seen2.property]; simp) =
             (if 3#u8 = code then true else seen.val[(3#u8).val]'(by rw [seen.property]; simp)) := by
           have := congrFun hseen2_fun 3#u8; simpa using this
-        have hcond_p : ¬ (code = 3#u8 ∧ has1 = true ∧ !(if 1#u8 = code then true else seen.val[(1#u8).val]'(by rw [seen.property]; simp)) = true) := hc3
-        simp only [hcond_p, ↓reduceIte]
-        by_cases hc1 : code = 1#u8 ∧ has3 = true ∧ (if 3#u8 = code then true else seen.val[(3#u8).val]'(by rw [seen.property]; simp)) = true
-        · have hcond1 : (((code = 1#u8) && has3) && seen2.val[(3#usize).val]'(by rw [seen2.property]; simp)) = true := by
-            rw [hb3_eq]; simp [hc1.1, hc1.2.1, hc1.2.2]
-          simp only [hcond1, ↓reduceIte, bind_ok, hi3]
+        split
+        · rename_i hcond1
+          have hc1 : code = 1#u8 ∧ has3 = true ∧
+              (if 3#u8 = code then true else seen.val[(3#u8).val]'(by rw [seen.property]; simp)) = true := by
+            rw [hb3_eq] at hcond1
+            simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond1
+            exact ⟨hcond1.1.1, hcond1.1.2, hcond1.2⟩
+          rw [bind_ok]
+          change ∃ options', (do
+            let (options1, seen1, dst1) ← ok (options, seen2, dst)
+            let i3 ← i + 1#usize
+            dhcp.order_reply_options_loop1 prl options1 seen1 has1 has3 dst1 i3) = ok options' ∧ _
+          rw [bind_ok]
+          simp only [hi3, bind_ok]
           obtain ⟨options', hrec, ho'v⟩ := ih options seen2 dst i3 (by omega) (by omega) hdst
           refine ⟨options', hrec, ?_⟩
           rw [ho'v, hseen2_fun, hi3v']
-          simp [hc1.1, hc1.2.1, hc1.2.2]
-        · have hcond1 : (((code = 1#u8) && has3) && seen2.val[(3#usize).val]'(by rw [seen2.property]; simp)) = false := by
+          refine Eq.trans ?_ (congrArg (fun l => (List.foldl (fun st c => emitCode st.1 st.2 c) (options.val, dst.val) l).1)
+            ((ite_eq_right hc3).trans (ite_eq_left hc1)).symm)
+          rfl
+        · rename_i hcond1
+          have hc1 : ¬ (code = 1#u8 ∧ has3 = true ∧
+              (if 3#u8 = code then true else seen.val[(3#u8).val]'(by rw [seen.property]; simp)) = true) := by
+            rintro ⟨h1, h2, h3⟩
+            apply hcond1
             rw [hb3_eq]
-            by_cases h1 : code = 1#u8 <;> by_cases h2 : has3 = true <;>
-              by_cases h3 : (if 3#u8 = code then true else seen.val[(3#u8).val]'(by rw [seen.property]; simp)) = true <;>
-              simp_all
-          simp only [hcond1, Bool.false_eq_true, ↓reduceIte]
-          obtain ⟨o2, d2, hemit, hemitv⟩ := find_move_eq_emitCode options dst code hdst
+            simp only [Bool.and_eq_true, decide_eq_true_eq]
+            exact ⟨⟨h1, h2⟩, h3⟩
+          obtain ⟨o2, d2, hemit, hemitv⟩ := find_move_eq_emitCode options dst (prl.val[i.val]'hlt) hdst
           have hd2_le : d2.val ≤ o2.val.length := by
             unfold emitCode at hemitv
             split at hemitv
-            · cases hemitv; exact hdst
+            · obtain ⟨h1, h2⟩ := Prod.mk.inj hemitv; rw [h1, h2]; exact hdst
             · split at hemitv
-              · cases hemitv; rw [moveTo_length _ _ _ (by omega) _]; omega
-              · cases hemitv; exact hdst
-          have hinner : (do
-              let idx ← dhcp.find_option options dst code
-              if idx < Slice.len options then do
-                let options2 ← dhcp.move_option_to options dst idx
-                let dst2 ← dst + 1#usize
-                ok (options2, dst2)
-              else ok (options, dst)) = ok (o2, d2) := hemit
-          rw [hinner, bind_ok, bind_ok, hi3, bind_ok]
+              · obtain ⟨h1, h2⟩ := Prod.mk.inj hemitv; rw [h1, h2, moveTo_length _ _ _ (by omega) _]; omega
+              · obtain ⟨h1, h2⟩ := Prod.mk.inj hemitv; rw [h1, h2]; exact hdst
+          rw [hemit, bind_ok]
+          change ∃ options', (do
+            let (options1, seen1, dst1) ← ok (o2, seen2, d2)
+            let i3 ← i + 1#usize
+            dhcp.order_reply_options_loop1 prl options1 seen1 has1 has3 dst1 i3) = ok options' ∧ _
+          rw [bind_ok]
+          simp only [hi3, bind_ok]
           obtain ⟨options', hrec, ho'v⟩ := ih o2 seen2 d2 i3 (by omega) (by omega) hd2_le
           refine ⟨options', hrec, ?_⟩
           rw [ho'v, hseen2_fun, hi3v']
-          simp only [hc1, ↓reduceIte, List.foldl_cons, ← hemitv]
+          refine Eq.trans ?_ (congrArg (fun l => (List.foldl (fun st c => emitCode st.1 st.2 c) (options.val, dst.val) l).1)
+            ((ite_eq_right (fun h => absurd h hc3)).trans (ite_eq_right (fun h => absurd h hc1))).symm)
+          rw [List.foldl_cons, ← hemitv]; rfl
 
 /-- Relating `loop1Codes` (starting from empty `seen`) to `Dhcp.normalizePrl`. -/
 private theorem loop1Codes_eq_normalizePrl (prl : List U8) :
@@ -544,20 +766,22 @@ private theorem loop1Codes_eq_normalizePrl (prl : List U8) :
           rw [hf_cons, List.eraseDups_cons]
           congr 1
           rw [List.filter_filter]
-          congr 1; funext x
+          congr 1
+          apply List.filter_congr; intro x _
           by_cases hx : x = c <;> simp [seen1, hx]
         set d' := (rest.filter (fun x => !seen1 x)).eraseDups
         have hc_not_d' : c ∉ d' := by
           intro hm
           have hf := List.mem_filter.mp (List.mem_eraseDups.mp hm)
           simp [seen1] at hf
-        by_cases hc3 : c = 3#u8 ∧ has1 = true ∧ !seen1 1#u8 = true
-        · subst hc3.1
+        by_cases hc3 : c = 3#u8 ∧ has1 = true ∧ (!seen1 1#u8) = true
+        · obtain ⟨rfl, rfl, hc3_s⟩ := hc3
           have h1ne3 : (1#u8 : U8) ≠ 3#u8 := by decide
           have hs1_f : seen 1#u8 = false := by
-            have := hc3.2.2; simp [seen1, h1ne3] at this; exact this
+            have := hc3_s; simp [seen1, h1ne3] at this; exact this
+          conv_lhs => simp only [h1ne3, hs1_f, Bool.not_false, and_self, ↓reduceIte]
           have h1_in_rest : 1#u8 ∈ rest := by
-            rcases hhas1 hc3.2.1 with hs | hm
+            rcases hhas1 rfl with hs | hm
             · rw [hs1_f] at hs; cases hs
             · rcases List.mem_cons.mp hm with heq | hm'
               · exact absurd heq h1ne3
@@ -565,35 +789,65 @@ private theorem loop1Codes_eq_normalizePrl (prl : List U8) :
           have h1_in_d' : 1#u8 ∈ d' := by
             rw [List.mem_eraseDups, List.mem_filter]
             exact ⟨h1_in_rest, by simp [seen1, h1ne3, hs1_f]⟩
-          simp only [hc3.2.1, hc3.2.2, and_self, ↓reduceIte]
           set seen2 := fun x => if x = 1#u8 then true else seen1 x
-          have hih := ih has1 has3 seen2 (fun _ => Or.inl (by simp [seen2]))
+          have hih := ih true has3 seen2 (fun _ => Or.inl (by simp [seen2]))
             (fun _ _ => by simp [seen2]) (fun hs _ => by simp [seen2] at hs)
-          simp only [show ¬ (has1 = true ∧ !seen2 1#u8 = true ∧ 3#u8 ∈ (rest.filter (fun x => !seen2 x)).eraseDups) by simp [seen2],
-            ↓reduceIte] at hih
+          dsimp only at hih
+          split at hih
+          · exfalso; rename_i hbad; simp [seen2] at hbad
           rw [hih, hd_cons]
           have h3_in_cd : 3#u8 ∈ 3#u8 :: d' := List.mem_cons_self
-          have hcond_rhs : has1 = true ∧ !seen 1#u8 = true ∧ 3#u8 ∈ 3#u8 :: d' := ⟨hc3.2.1, by simp [hs1_f], h3_in_cd⟩
-          simp only [hcond_rhs, and_self, ↓reduceIte]
+          have hcond_rhs : true = true ∧ !seen 1#u8 = true ∧ 3#u8 ∈ 3#u8 :: d' := ⟨rfl, by simp [hs1_f], h3_in_cd⟩
+          split
+          swap
+          · exfalso; rename_i hno; exact hno hcond_rhs
           have hi3 : (3#u8 :: d').idxOf? 3#u8 = some 0 := by simp [List.idxOf?_cons]
-          obtain ⟨i1, hi1⟩ := Option.isSome_iff_exists.mp (List.idxOf?_isSome.mpr (List.mem_cons_of_mem _ h1_in_d'))
+          obtain ⟨i1, hi1⟩ := idxOf?_eq_some_of_mem (List.mem_cons_of_mem (3#u8) h1_in_d')
           have hi1_pos : 0 < i1 := by
-            rw [List.idxOf?_cons] at hi1
-            simp only [beq_eq_false_iff_ne.mpr (Ne.symm h1ne3), Option.map_eq_some_iff] at hi1
-            obtain ⟨j, _, rfl⟩ := hi1; omega
+            simp only [List.idxOf?_cons, beq_eq_false_iff_ne.mpr (Ne.symm h1ne3), Bool.false_eq_true, ↓reduceIte] at hi1
+            cases hq : d'.idxOf? 1#u8 with
+            | none => simp [hq] at hi1
+            | some j => simp [hq] at hi1; omega
           rw [hi1, hi3]
           simp only [hi1_pos, ↓reduceIte]
           have hw1 : (3#u8 :: d').filter (· != 1#u8) = 3#u8 :: d'.filter (· != 1#u8) := by
-            simp [List.filter_cons, Ne.symm h1ne3]
+            simp [Ne.symm h1ne3]
           rw [hw1]
           have hp3 : (3#u8 :: d'.filter (· != 1#u8)).idxOf 3#u8 = 0 := by simp
           rw [hp3]
           simp only [List.take_zero, List.nil_append, List.singleton_append, List.drop_zero, List.cons.injEq, true_and]
           have hfilt : (rest.filter (fun x => !seen2 x)) = (rest.filter (fun x => !seen1 x)).filter (· != 1#u8) := by
-            rw [List.filter_filter]; congr 1; funext x
+            rw [List.filter_filter]; apply List.filter_congr; intro x _
             by_cases hx : x = 1#u8 <;> simp [seen2, hx]
-          rw [hfilt, List.eraseDups_filter]
-        · simp only [hc3, ↓reduceIte]
+          have her_filt : ∀ (l : List U8) (p : U8 → Bool), (l.filter p).eraseDups = l.eraseDups.filter p := by
+            intro l p
+            induction hlen : l.length using Nat.strongRecOn generalizing l with
+            | ind n ihn =>
+              cases l with
+              | nil => rfl
+              | cons y ys =>
+                cases hp : p y with
+                | true =>
+                  simp only [List.filter_cons, hp, ↓reduceIte, List.eraseDups_cons]
+                  congr 1
+                  rw [← ihn (ys.filter (fun b => !(b == y))).length
+                    (by simp at hlen; have := List.length_filter_le (fun b => !(b == y)) ys; omega) _ rfl]
+                  congr 1
+                  rw [List.filter_filter, List.filter_filter]
+                  apply List.filter_congr; intro z _; exact Bool.and_comm _ _
+                | false =>
+                  simp only [List.filter_cons, hp, Bool.false_eq_true, ↓reduceIte, List.eraseDups_cons]
+                  rw [← ihn (ys.filter (fun b => !(b == y))).length
+                    (by simp at hlen; have := List.length_filter_le (fun b => !(b == y)) ys; omega) _ rfl]
+                  congr 1
+                  rw [List.filter_filter]
+                  apply List.filter_congr; intro z _
+                  by_cases hzy : z = y
+                  · subst hzy; simp [hp]
+                  · simp [hzy]
+          rw [hfilt, her_filt]
+        · have hc3_lhs : ¬ (c = 3#u8 ∧ has1 = true ∧ (!(if 1#u8 = c then true else seen 1#u8)) = true) := hc3
+          simp only [hc3_lhs, ↓reduceIte]
           have hnot_hc1 : ¬ (c = 1#u8 ∧ has3 = true ∧ seen1 3#u8 = true) := by
             rintro ⟨rfl, -, hs3⟩
             have h1ne3 : (3#u8 : U8) ≠ 1#u8 := by decide
@@ -601,6 +855,7 @@ private theorem loop1Codes_eq_normalizePrl (prl : List U8) :
             have hh1 : has1 = true := hmem1 hsc_f List.mem_cons_self
             have hs1 : seen 1#u8 = true := h31 hh1 hs3'
             rw [hsc_f] at hs1; cases hs1
+          dsimp only [seen1] at hnot_hc1
           simp only [hnot_hc1, ↓reduceIte]
           have hhas1' : has1 = true → seen1 1#u8 = true ∨ 1#u8 ∈ rest := by
             intro h; rcases hhas1 h with hs | hm
@@ -627,27 +882,34 @@ private theorem loop1Codes_eq_normalizePrl (prl : List U8) :
               · simpa [seen1, h1] using hs1
             exact hmem1 hs1' (List.mem_cons_of_mem _ hm)
           rw [ih has1 has3 seen1 hhas1' h31' hmem1', hd_cons]
+          dsimp only
+          have hd'_eq : (rest.filter (fun x => !seen1 x)).eraseDups = d' := rfl
+          rw [hd'_eq]
           by_cases hc1 : c = 1#u8
           · subst hc1
-            simp only [seen1, ↓reduceIte, Bool.not_true, Bool.false_eq_true, false_and, and_false]
+            have hnot_s1 : ¬ (has1 = true ∧ !seen1 1#u8 = true ∧ 3#u8 ∈ d') := by simp [seen1]
+            simp only [hnot_s1, ↓reduceIte]
             by_cases hcond : has1 = true ∧ !seen 1#u8 = true ∧ 3#u8 ∈ 1#u8 :: d'
-            · simp only [hcond, and_self, ↓reduceIte]
+            · simp only [hcond]
               have hi1 : (1#u8 :: d').idxOf? 1#u8 = some 0 := by simp [List.idxOf?_cons]
               rw [hi1]
               cases (1#u8 :: d').idxOf? 3#u8 with
               | none => rfl
               | some i3 => simp
-            · simp [hcond]
+            · simp only [hcond, ↓reduceIte]
           · have hs1_eq : seen1 1#u8 = seen 1#u8 := by simp [seen1, Ne.symm hc1]
             have hne3 : c = 3#u8 → ¬ (has1 = true ∧ !seen 1#u8 = true) := by
-              intro h3 ⟨h1, hs1⟩; exact hc3 ⟨h3, h1, by rw [hs1_eq]; exact hs1⟩
+              intro h3 ⟨h1, hs1⟩
+              have hs1b : (!seen1 1#u8) = true := by
+                rw [hs1_eq]; cases h : seen 1#u8 with | true => simp [h] at hs1 | false => rfl
+              exact hc3 ⟨h3, h1, hs1b⟩
             by_cases hcond : has1 = true ∧ !seen 1#u8 = true ∧ 3#u8 ∈ d'
             · have hcne3 : c ≠ 3#u8 := fun h3 => hne3 h3 ⟨hcond.1, hcond.2.1⟩
               have hcond' : has1 = true ∧ !seen1 1#u8 = true ∧ 3#u8 ∈ d' := by
                 rw [hs1_eq]; exact hcond
               have hcond_c : has1 = true ∧ !seen 1#u8 = true ∧ 3#u8 ∈ c :: d' :=
                 ⟨hcond.1, hcond.2.1, List.mem_cons_of_mem _ hcond.2.2⟩
-              simp only [hcond', hcond_c, and_self, ↓reduceIte]
+              simp only [hcond', hcond_c]
               have hi1_cons : (c :: d').idxOf? 1#u8 = (d'.idxOf? 1#u8).map (· + 1) := by
                 simp [List.idxOf?_cons, beq_eq_false_iff_ne.mpr hc1]
               have hi3_cons : (c :: d').idxOf? 3#u8 = (d'.idxOf? 3#u8).map (· + 1) := by
@@ -663,10 +925,10 @@ private theorem loop1Codes_eq_normalizePrl (prl : List U8) :
                   by_cases hlt : i3 < i1
                   · simp only [hlt, ↓reduceIte]
                     have hw1 : (c :: d').filter (· != 1#u8) = c :: d'.filter (· != 1#u8) := by
-                      simp [List.filter_cons, hc1]
+                      simp [hc1]
                     rw [hw1]
                     have hp3 : (c :: d'.filter (· != 1#u8)).idxOf 3#u8 = (d'.filter (· != 1#u8)).idxOf 3#u8 + 1 := by
-                      rw [List.idxOf_cons_ne _ (Ne.symm hcne3)]
+                      simp only [List.idxOf_cons, beq_eq_false_iff_ne.mpr hcne3, Bool.false_eq_true, ↓reduceIte]
                     rw [hp3]
                     simp [List.take_succ_cons, List.drop_succ_cons]
                   · simp [hlt]
@@ -677,25 +939,31 @@ private theorem loop1Codes_eq_normalizePrl (prl : List U8) :
                 rcases List.mem_cons.mp hm with h3 | hm'
                 · exact hne3 h3.symm ⟨h1, hs1⟩
                 · exact hcond ⟨h1, hs1, hm'⟩
-              simp [hcond', hcond_c]
+              simp only [hcond', hcond_c, ↓reduceIte]
   have hmain := hdedup_step prl (prl.contains 1#u8) (prl.contains 3#u8) (fun _ => false)
     (fun h => Or.inr (List.elem_iff.mp h)) (fun _ h => by cases h)
     (fun _ hm => List.elem_iff.mpr hm)
-  simp only [Bool.not_false, List.filter_true, true_and] at hmain
+  have htf : ((!decide (false = true)) = true) = True := by decide
+  simp only [Bool.not_false, List.filter_true, htf, true_and] at hmain
   rw [hmain]
   -- Now map `ofW` through `eraseDups`, `idxOf?`, `filter`, `take`, `drop` (using `ofW` injectivity!)
-  have hofW_inj : Function.Injective ofW := fun a b h => (ofW_eq a b).mp h
-  have hmap_er : (prl.map ofW).eraseDups = prl.eraseDups.map ofW := by
-    induction prl with
-    | nil => rfl
-    | cons x xs ih =>
-      simp only [List.map_cons, List.eraseDups_cons, ih]
-      congr 1
-      rw [List.filter_map]
-      congr 1; funext y
-      simp only [Function.comp_apply]
-      rw [Bool.eq_iff_iff]; simp only [bne_iff_ne, ne_eq]
-      exact ⟨fun h he => h (hofW_inj he), fun h he => h (congrArg ofW he)⟩
+  have hofW_inj : Function.Injective ofW := fun a b h => UScalar.eq_of_val_eq (by simpa [ofW, UInt8.ext_iff] using h)
+  have hmap_er : ∀ (l : List U8), (l.map ofW).eraseDups = l.eraseDups.map ofW := by
+    intro l
+    induction hlen : l.length using Nat.strongRecOn generalizing l with
+    | ind n ih =>
+      cases l with
+      | nil => rfl
+      | cons x xs =>
+        simp only [List.map_cons, List.eraseDups_cons]
+        congr 1
+        rw [List.filter_map]
+        have hf : xs.filter ((fun b => !(b == ofW x)) ∘ ofW) = xs.filter (fun b => !(b == x)) := by
+          apply List.filter_congr; intro y _; simp only [Function.comp_apply]
+          rw [Bool.eq_iff_iff]; simp only [Bool.not_eq_true', beq_eq_false_iff_ne]
+          exact ⟨fun h he => h (congrArg ofW he), fun h he => h (hofW_inj he)⟩
+        rw [hf]
+        exact ih _ (by simp at hlen; have := List.length_filter_le (fun b => !(b == x)) xs; omega) _ rfl
   have hmap_idx : ∀ (l : List U8) (x : U8), (l.map ofW).idxOf? (ofW x) = l.idxOf? x := by
     intro l x
     induction l with
@@ -714,16 +982,19 @@ private theorem loop1Codes_eq_normalizePrl (prl : List U8) :
       by_cases h : y = x
       · subst h; simp
       · have h' : ofW y ≠ ofW x := fun he => h (hofW_inj he)
-        rw [List.idxOf_cons_ne _ (Ne.symm h), List.idxOf_cons_ne _ (Ne.symm h'), ih]
+        simp only [List.idxOf_cons, beq_eq_false_iff_ne.mpr h, beq_eq_false_iff_ne.mpr h',
+          Bool.false_eq_true, ↓reduceIte, ih]
   have hmap_filt : ∀ (l : List U8) (x : U8),
       (l.map ofW).filter (· != ofW x) = (l.filter (· != x)).map ofW := by
     intro l x
-    rw [List.filter_map]; congr 1; funext y
-    simp only [Function.comp_apply]
-    rw [Bool.eq_iff_iff]; simp only [bne_iff_ne, ne_eq]
-    exact ⟨fun h he => h (hofW_inj he), fun h he => h (congrArg ofW he)⟩
+    rw [List.filter_map]
+    exact congrArg (List.map ofW) (List.filter_congr fun y _ => by
+      simp only [Function.comp_apply]
+      rw [Bool.eq_iff_iff]; simp only [bne_iff_ne, ne_eq]
+      exact ⟨fun h he => h (congrArg ofW he), fun h he => h (hofW_inj he)⟩)
   unfold Dhcp.normalizePrl
-  rw [hmap_er]
+  rw [hmap_er prl]
+  dsimp only
   have h1of : ofW 1#u8 = 1 := rfl
   have h3of : ofW 3#u8 = 3 := rfl
   rw [← h1of, ← h3of, hmap_idx, hmap_idx]
@@ -736,8 +1007,9 @@ private theorem loop1Codes_eq_normalizePrl (prl : List U8) :
       | none => rfl
       | some i3 =>
         by_cases hlt : i3 < i1
-        · simp only [hlt, ↓reduceIte, hmap_filt, hmap_idxN, List.map_append, List.map_take,
-            List.map_drop, List.map_singleton, h1of]
+        · dsimp only
+          simp only [hlt, ↓reduceIte, hmap_filt, hmap_idxN, List.map_append, List.map_take,
+            List.map_drop, List.map_singleton]
         · simp [hlt]
   · simp only [hcond, ↓reduceIte]
     cases hi1 : prl.eraseDups.idxOf? 1#u8 with
@@ -748,8 +1020,8 @@ private theorem loop1Codes_eq_normalizePrl (prl : List U8) :
       | some i3 =>
         exfalso
         apply hcond
-        have hm1 : 1#u8 ∈ prl.eraseDups := List.idxOf?_isSome.mp (by rw [hi1]; rfl)
-        have hm3 : 3#u8 ∈ prl.eraseDups := List.idxOf?_isSome.mp (by rw [hi3]; rfl)
+        have hm1 : 1#u8 ∈ prl.eraseDups := mem_of_idxOf?_eq_some hi1
+        have hm3 : 3#u8 ∈ prl.eraseDups := mem_of_idxOf?_eq_some hi3
         exact ⟨List.elem_iff.mpr (List.mem_eraseDups.mp hm1), hm3⟩
 
 /-- Running `emitCode` across a `Nodup` sequence of target codes `cs` places all matching
@@ -772,12 +1044,16 @@ private theorem foldl_emitCode_spec :
     intro l dst hnd_cs hnd_l hdst hdisj
     simp only [List.nodup_cons] at hnd_cs
     simp only [List.foldl_cons]
-    unfold emitCode
+    have hstep : emitCode l dst c =
+        match (l.drop dst).findIdx? (fun e => e.code == c) with
+        | none => (l, dst)
+        | some rel => if h : dst + rel < l.length then (moveTo l dst (dst + rel) h, dst + 1) else (l, dst) := rfl
+    rw [hstep]
     cases hf : (l.drop dst).findIdx? (fun e => e.code == c) with
     | none =>
       have hc_not_drop : (l.drop dst).any (fun e => e.code == c) = false := by
         rw [List.any_eq_false]
-        exact List.findIdx?_eq_none_iff.mp hf
+        intro x hx; simp [List.findIdx?_eq_none_iff.mp hf x hx]
       have hdisj' : ∀ x ∈ rest, ∀ e ∈ l.take dst, e.code ≠ x :=
         fun x hx e he => hdisj x (List.mem_cons_of_mem _ hx) e he
       have hih := ih l dst hnd_cs.2 hnd_l hdst hdisj'
@@ -788,7 +1064,7 @@ private theorem foldl_emitCode_spec :
         have hsp : l = l.take dst ++ l.drop dst := (List.take_append_drop _ _).symm
         rw [hsp] at hm
         rcases List.mem_append.mp hm with h1 | h2
-        · exact hdisj c List.mem_cons_self e h1
+        · exact hdisj x List.mem_cons_self e h1
         · exact fun heq => by
             have := List.findIdx?_eq_none_iff.mp hf e h2
             simp [heq] at this
@@ -809,10 +1085,8 @@ private theorem foldl_emitCode_spec :
         rw [List.append_assoc, List.append_assoc, List.take_append_of_le_length (by simp; omega), List.take_take]
         simp
       have hget_dst : l1[dst]'(by omega) = l[dst + rel]'hidx_lt := by
-        unfold l1 moveTo
-        rw [List.getElem_append_left (by simp; omega), List.getElem_append_left (by simp; omega),
-          List.getElem_append_right (by simp; omega)]
-        simp [Nat.min_eq_left hdst]
+        rw [getElem_moveTo l dst (dst + rel) (by omega) hidx_lt dst (by omega)]
+        simp
       have htake1_succ : l1.take (dst + 1) = l.take dst ++ [l[dst + rel]'hidx_lt] := by
         rw [List.take_succ_eq_append_getElem (by omega), htake1, hget_dst]
       have hdisj' : ∀ x ∈ rest, ∀ e ∈ l1.take (dst + 1), e.code ≠ x := by
@@ -823,6 +1097,7 @@ private theorem foldl_emitCode_spec :
         · simp only [List.mem_singleton] at h2; subst h2
           rw [hcode_eq]; exact fun heq => hnd_cs.1 (heq ▸ hx)
       have hih := ih l1 (dst + 1) hnd_cs.2 hnd1 (by omega) hdisj'
+      dsimp only at hih
       have hc_in_drop : (l.drop dst).any (fun e => e.code == c) = true := by
         rw [List.any_eq_true]
         refine ⟨l[dst + rel]'hidx_lt, ?_, by simp [hcode_eq]⟩
@@ -872,7 +1147,7 @@ private theorem foldl_emitCode_spec :
           hst'_get_dst, h1, List.take_succ_cons]
       refine ⟨hih.1.trans hperm1, by have := hih.2.1; omega, hih.2.2.1, hst'_take_dst, ?_, ?_⟩
       · rw [hsplit_mid, List.map_cons, hcode_eq, hih.2.2.2.2.1, hfilt_eq]
-        simp [List.filter_cons, hc_in_drop]
+        simp [hc_in_drop]
       · intro x hx e he
         rcases List.mem_cons.mp hx with rfl | hx'
         · -- e is in st'.1.drop st'.2, while st'.1[dst] has code c and st'.1 has Nodup codes!
@@ -900,8 +1175,9 @@ theorem order_reply_options_spec (prl : Slice U8) (options : Slice dhcp.OptionEn
       (∀ i1 i3 (h1 : i1 < options'.val.length) (h3 : i3 < options'.val.length),
         options'.val[i1].code = 1#u8 → options'.val[i3].code = 3#u8 → i1 < i3) := by
   unfold dhcp.order_reply_options
-  rw [order_loop0_spec prl prl.val.length false false 0#usize (by simp) (by simp), bind_ok]
-  simp only [Bool.false_or, List.drop_zero]
+  rw [order_loop0_spec prl prl.val.length false false 0#usize (by simp) (by simp), bind_ok₂]
+  have h0u : (0#usize).val = 0 := rfl
+  simp only [Bool.false_or, h0u, List.drop_zero]
   set has1 := prl.val.contains 1#u8
   set has3 := prl.val.contains 3#u8
   obtain ⟨o1, ho1, ho1v⟩ := loop1_exec prl has1 has3 prl.val.length options
@@ -909,36 +1185,11 @@ theorem order_reply_options_spec (prl : Slice U8) (options : Slice dhcp.OptionEn
   rw [ho1, bind_ok]
   have hseen0 : (fun c : U8 => (Array.repeat 256#usize false).val[c.val]'(by rw [(Array.repeat 256#usize false).property]; have := u8_lt c; simp; omega)) =
       (fun _ => false) := by
-    funext c; simp [Array.repeat]
-  rw [hseen0, List.drop_zero] at ho1v
+    funext c; simp only [Array.repeat_val, List.getElem_replicate]
+  rw [hseen0, h0u, List.drop_zero] at ho1v
   set cs := loop1Codes prl.val has1 has3 (fun _ => false) prl.val
   have hcs_map : cs.map ofW = Dhcp.normalizePrl (wire prl) := loop1Codes_eq_normalizePrl prl.val
-  have hnorm_nd : (Dhcp.normalizePrl (wire prl)).Nodup := by
-    unfold Dhcp.normalizePrl
-    have hnd := List.nodup_eraseDups (l := wire prl)
-    cases h1 : (wire prl).eraseDups.idxOf? 1 with
-    | none => exact hnd
-    | some i1 =>
-      cases h3 : (wire prl).eraseDups.idxOf? 3 with
-      | none => exact hnd
-      | some i3 =>
-        by_cases hlt : i3 < i1
-        · simp only [hlt, ↓reduceIte]
-          set w1 := (wire prl).eraseDups.filter (· != 1)
-          have hnd_w1 : w1.Nodup := hnd.filter _
-          have h1_not_w1 : (1 : UInt8) ∉ w1 := by simp [w1]
-          rw [List.append_assoc, List.nodup_append]
-          refine ⟨hnd_w1.take _, ?_, ?_⟩
-          · rw [List.singleton_append, List.nodup_cons]
-            exact ⟨fun hm => h1_not_w1 (List.mem_of_mem_drop hm), hnd_w1.drop _⟩
-          · intro a ha b hb heq; subst heq
-            rw [List.singleton_append, List.mem_cons] at hb
-            rcases hb with rfl | hb'
-            · exact h1_not_w1 (List.mem_of_mem_take ha)
-            · have hsp : w1.take (w1.idxOf 3) ++ w1.drop (w1.idxOf 3) = w1 := List.take_append_drop _ _
-              rw [← hsp, List.nodup_append] at hnd_w1
-              exact hnd_w1.2.2 a ha a hb' rfl
-        · simp [hlt, hnd]
+  have hnorm_nd : (Dhcp.normalizePrl (wire prl)).Nodup := normalizePrl_nodup (wire prl)
   have hcs_nd : cs.Nodup := by
     have hnd : (cs.map ofW).Nodup := by rw [hcs_map]; exact hnorm_nd
     exact List.Nodup.of_map ofW hnd
@@ -981,19 +1232,22 @@ theorem order_reply_options_spec (prl : Slice U8) (options : Slice dhcp.OptionEn
       (l.map (fun e => ofW e.code)).filter (fun c => (Dhcp.normalizePrl (wire prl)).contains c) =
         (Dhcp.normalizePrl (wire prl)).filter (fun c => (l.map (fun e => ofW e.code)).contains c) := by
     intro l heq
-    have hofW_inj : Function.Injective ofW := fun a b h => (ofW_eq a b).mp h
+    have hofW_inj : Function.Injective ofW := fun a b h => UScalar.eq_of_val_eq (by simpa [ofW, UInt8.ext_iff] using h)
     have h1 : (l.map (fun e => ofW e.code)).filter (fun c => (Dhcp.normalizePrl (wire prl)).contains c) =
         ((l.map (·.code)).filter (fun c => cs.contains c)).map ofW := by
-      rw [← hcs_map, ← List.map_map, List.filter_map]
-      congr 1; funext x; simp only [Function.comp_apply]
-      rw [Bool.eq_iff_iff, List.elem_iff, List.elem_iff, List.mem_map]
-      exact ⟨fun ⟨y, hy, hyx⟩ => hofW_inj hyx ▸ hy, fun hx => ⟨x, hx, rfl⟩⟩
+      have hm : l.map (fun e => ofW e.code) = (l.map (·.code)).map ofW := by simp [List.map_map]
+      rw [hm, ← hcs_map, List.filter_map]
+      exact congrArg (List.map ofW) (List.filter_congr fun x _ => by
+        simp only [Function.comp_apply]
+        rw [Bool.eq_iff_iff, List.elem_iff, List.elem_iff, List.mem_map]
+        exact ⟨fun ⟨y, hy, hyx⟩ => hofW_inj hyx ▸ hy, fun hx => ⟨x, hx, rfl⟩⟩)
     have h2 : (Dhcp.normalizePrl (wire prl)).filter (fun c => (l.map (fun e => ofW e.code)).contains c) =
         (cs.filter (fun c => (l.map (·.code)).contains c)).map ofW := by
       rw [← hcs_map, List.filter_map]
-      congr 1; funext x; simp only [Function.comp_apply]
-      rw [Bool.eq_iff_iff, List.elem_iff, List.elem_iff, List.mem_map, List.mem_map]
-      exact ⟨fun ⟨e, he, heq⟩ => ⟨e, he, hofW_inj heq⟩, fun ⟨e, he, heq⟩ => ⟨e, he, congrArg ofW heq⟩⟩
+      exact congrArg (List.map ofW) (List.filter_congr fun x _ => by
+        simp only [Function.comp_apply]
+        rw [Bool.eq_iff_iff, List.elem_iff, List.elem_iff, List.mem_map, List.mem_map]
+        exact ⟨fun ⟨e, he, heq⟩ => ⟨e, he, hofW_inj heq⟩, fun ⟨e, he, heq⟩ => ⟨e, he, congrArg ofW heq⟩⟩)
     rw [h1, h2, heq]
   -- Final 1-before-3 adjustment
   obtain ⟨idx1, hidx1, -, hle1, hne1, hfound1⟩ := find_option_spec o1 0#usize 1#u8 (by simp)
@@ -1031,25 +1285,26 @@ theorem order_reply_options_spec (prl : Slice U8) (options : Slice dhcp.OptionEn
         have h1_before_3_norm :
             (Dhcp.normalizePrl (wire prl)).idxOf 1 < (Dhcp.normalizePrl (wire prl)).idxOf 3 := by
           unfold Dhcp.normalizePrl
+          dsimp only
           have h1m : (1 : UInt8) ∈ (wire prl).eraseDups := by
             have h1' : (1 : UInt8) ∈ Dhcp.normalizePrl (wire prl) := by
               rw [← hcs_map]; exact List.mem_map.mpr ⟨1#u8, h1in, rfl⟩
-            unfold Dhcp.normalizePrl at h1'
+            unfold Dhcp.normalizePrl at h1'; dsimp only at h1'
             cases ha : (wire prl).eraseDups.idxOf? 1 with
-            | none => simp [ha] at h1'; exact h1'
-            | some _ => exact List.idxOf?_isSome.mp (by rw [ha]; rfl)
+            | none => simp [ha] at h1'; exact List.mem_eraseDups.mpr h1'
+            | some _ => exact mem_of_idxOf?_eq_some ha
           have h3m : (3 : UInt8) ∈ (wire prl).eraseDups := by
             have h3' : (3 : UInt8) ∈ Dhcp.normalizePrl (wire prl) := by
               rw [← hcs_map]; exact List.mem_map.mpr ⟨3#u8, h3in, rfl⟩
-            unfold Dhcp.normalizePrl at h3'
+            unfold Dhcp.normalizePrl at h3'; dsimp only at h3'
             cases ha : (wire prl).eraseDups.idxOf? 1 with
-            | none => simp [ha] at h3'; exact h3'
+            | none => simp [ha] at h3'; exact List.mem_eraseDups.mpr h3'
             | some i1 =>
               cases hb : (wire prl).eraseDups.idxOf? 3 with
-              | none => simp [ha, hb] at h3'; exact h3'
-              | some _ => exact List.idxOf?_isSome.mp (by rw [hb]; rfl)
-          obtain ⟨i1, hi1⟩ := Option.isSome_iff_exists.mp (List.idxOf?_isSome.mpr h1m)
-          obtain ⟨i3, hi3⟩ := Option.isSome_iff_exists.mp (List.idxOf?_isSome.mpr h3m)
+              | none => simp [ha, hb] at h3'; exact List.mem_eraseDups.mpr h3'
+              | some _ => exact mem_of_idxOf?_eq_some hb
+          obtain ⟨i1, hi1⟩ := idxOf?_eq_some_of_mem h1m
+          obtain ⟨i3, hi3⟩ := idxOf?_eq_some_of_mem h3m
           rw [hi1, hi3]
           have h1ne3 : (1 : UInt8) ≠ 3 := by decide
           by_cases hlt : i3 < i1
@@ -1059,7 +1314,7 @@ theorem order_reply_options_spec (prl : Slice U8) (options : Slice dhcp.OptionEn
             have h1nw1 : (1 : UInt8) ∉ w1 := by simp [w1]
             have hp3_lt : w1.idxOf 3 < w1.length := List.idxOf_lt_length_iff.mpr h3w1
             have hidx1_eq : (w1.take (w1.idxOf 3) ++ [1] ++ w1.drop (w1.idxOf 3)).idxOf 1 = w1.idxOf 3 := by
-              rw [List.append_assoc, List.idxOf_append_of_not_mem (fun h => h1nw1 (List.mem_of_mem_take h))]
+              rw [List.append_assoc, idxOf_append_not_mem _ _ 1 (fun h => h1nw1 (List.mem_of_mem_take h))]
               simp [List.length_take, Nat.min_eq_left (by omega : w1.idxOf 3 ≤ w1.length)]
             have hidx3_eq : (w1.take (w1.idxOf 3) ++ [1] ++ w1.drop (w1.idxOf 3)).idxOf 3 = w1.idxOf 3 + 1 := by
               have h3nt : (3 : UInt8) ∉ w1.take (w1.idxOf 3) := by
@@ -1067,9 +1322,9 @@ theorem order_reply_options_spec (prl : Slice U8) (options : Slice dhcp.OptionEn
                 obtain ⟨j, hj, hje⟩ := List.getElem_of_mem hm
                 rw [List.length_take, Nat.min_eq_left (by omega)] at hj
                 rw [List.getElem_take] at hje
-                have := List.idxOf_le_of_getElem (a := (3 : UInt8)) (i := j) (l := w1) (by omega) hje
+                have := idxOf_le_getElem (l := w1) (a := (3 : UInt8)) (i := j) (by omega) hje
                 omega
-              rw [List.append_assoc, List.idxOf_append_of_not_mem h3nt, List.singleton_append,
+              rw [List.append_assoc, idxOf_append_not_mem _ _ 3 h3nt, List.singleton_append,
                 List.idxOf_cons_ne _ h1ne3]
               have hhead : w1.drop (w1.idxOf 3) = 3 :: w1.drop (w1.idxOf 3 + 1) := by
                 rw [List.drop_eq_getElem_cons hp3_lt, List.getElem_idxOf]
@@ -1077,12 +1332,12 @@ theorem order_reply_options_spec (prl : Slice U8) (options : Slice dhcp.OptionEn
               simp [List.length_take, Nat.min_eq_left (by omega : w1.idxOf 3 ≤ w1.length)]
             omega
           · simp only [hlt, ↓reduceIte]
-            have heq1 : (wire prl).eraseDups.idxOf 1 = i1 := List.idxOf_eq_of_idxOf?_eq_some hi1
-            have heq3 : (wire prl).eraseDups.idxOf 3 = i3 := List.idxOf_eq_of_idxOf?_eq_some hi3
+            have heq1 : (wire prl).eraseDups.idxOf 1 = i1 := idxOf_of_idxOf?_some hi1
+            have heq3 : (wire prl).eraseDups.idxOf 3 = i3 := idxOf_of_idxOf?_some hi3
             have hne : i1 ≠ i3 := by
               intro h; subst h
-              have g1 := List.getElem_of_idxOf?_eq_some hi1
-              have g3 := List.getElem_of_idxOf?_eq_some hi3
+              obtain ⟨_, g1⟩ := getElem_of_idxOf?_some hi1
+              obtain ⟨_, g3⟩ := getElem_of_idxOf?_some hi3
               rw [g1] at g3; exact h1ne3 g3
             omega
         -- In `o1.val.take st.2`, both `idx3 < idx1 < st.2` have codes 3 and 1, so in `(o1.val.take st.2).map (·.code) = cs.filter ...`, 3 appears BEFORE 1!
@@ -1094,10 +1349,13 @@ theorem order_reply_options_spec (prl : Slice U8) (options : Slice dhcp.OptionEn
           have h2 : (cs.filter (fun c => options.val.any (fun e => e.code == c))).map ofW =
               (Dhcp.normalizePrl (wire prl)).filter (fun c => (options.val.map (fun e => ofW e.code)).contains c) := by
             rw [← hcs_map, List.filter_map]
-            congr 1; funext x; simp only [Function.comp_apply]
-            rw [Bool.eq_iff_iff, List.any_eq_true, List.elem_iff, List.mem_map]
-            exact ⟨fun ⟨e, he, hbe⟩ => ⟨e, he, congrArg ofW (by simpa using hbe)⟩,
-              fun ⟨e, he, heq⟩ => ⟨e, he, by simp [(ofW_eq _ _).mp heq]⟩⟩
+            exact congrArg (List.map ofW) (List.filter_congr fun x _ => by
+              simp only [Function.comp_apply]
+              rw [Bool.eq_iff_iff, List.any_eq_true, List.elem_iff, List.mem_map]
+              exact ⟨fun ⟨e, he, hbe⟩ => ⟨e, he, congrArg ofW (by simpa using hbe)⟩,
+                fun ⟨e, he, heq⟩ => ⟨e, he, by
+                  have : e.code = x := UScalar.eq_of_val_eq (by simpa [ofW, UInt8.ext_iff] using heq)
+                  simp [this]⟩⟩)
           exact h1.trans h2
         -- In `l = (Dhcp.normalizePrl (wire prl))`, `idxOf 1 < idxOf 3`, so in any sublist `l.filter p` containing both 1 and 3, `idxOf 1 < idxOf 3`!
         have hfilt_order : ∀ (l : List UInt8) (p : UInt8 → Bool),
@@ -1116,7 +1374,7 @@ theorem order_reply_options_spec (prl : Slice U8) (options : Slice dhcp.OptionEn
               rw [List.idxOf_cons_ne _ (by decide : (1 : UInt8) ≠ 3)]; omega
             · by_cases hx3 : x = 3
               · subst hx3; simp [List.idxOf_cons_self] at hlt
-              · rw [List.idxOf_cons_ne _ (Ne.symm hx1), List.idxOf_cons_ne _ (Ne.symm hx3)] at hlt
+              · rw [List.idxOf_cons_ne _ hx1, List.idxOf_cons_ne _ hx3] at hlt
                 have hm1' : (1 : UInt8) ∈ xs.filter p := by
                   simp only [List.filter_cons] at hm1
                   split at hm1
@@ -1134,7 +1392,7 @@ theorem order_reply_options_spec (prl : Slice U8) (options : Slice dhcp.OptionEn
                 have hrec := ih hnd.2 hm1' hm3' (by omega)
                 simp only [List.filter_cons]
                 split
-                · rw [List.idxOf_cons_ne _ (Ne.symm hx1), List.idxOf_cons_ne _ (Ne.symm hx3)]; omega
+                · rw [List.idxOf_cons_ne _ hx1, List.idxOf_cons_ne _ hx3]; omega
                 · exact hrec
         set mlist := (o1.val.take st.2).map (fun e => ofW e.code)
         have hlen_m : mlist.length = st.2 := by simp [mlist, List.length_take, Nat.min_eq_left hst_dst]
@@ -1145,10 +1403,10 @@ theorem order_reply_options_spec (prl : Slice U8) (options : Slice dhcp.OptionEn
         have hnd_m : mlist.Nodup := by
           rw [h3_in_take]; exact hnorm_nd.filter _
         have hidx1_m : mlist.idxOf 1 = idx1.val := by
-          have := List.idxOf_getElem hnd_m idx1.val (by omega)
+          have := idxOf_getElem_of_nodup hnd_m idx1.val (by omega)
           simpa [hm_1] using this
         have hidx3_m : mlist.idxOf 3 = idx3.val := by
-          have := List.idxOf_getElem hnd_m idx3.val (by omega)
+          have := idxOf_getElem_of_nodup hnd_m idx3.val (by omega)
           simpa [hm_3] using this
         have hord := hfilt_order (Dhcp.normalizePrl (wire prl))
           (fun c => (options.val.map (fun e => ofW e.code)).contains c) hnorm_nd
@@ -1178,12 +1436,13 @@ theorem order_reply_options_spec (prl : Slice U8) (options : Slice dhcp.OptionEn
           List.take_append_drop _ _
         have hb : (o1.val.drop idx3.val).drop (idx1.val - idx3.val) = o1.val[idx1.val]'hlt1 :: o1.val.drop (idx1.val + 1) := by
           rw [List.drop_drop, (by omega : idx3.val + (idx1.val - idx3.val) = idx1.val), List.drop_eq_getElem_cons hlt1]
-        simp only [List.append_assoc, List.singleton_append, ← hb, ha, List.take_append_drop]
+        rw [List.append_assoc, List.append_assoc, List.singleton_append, ← hb, ha, List.take_append_drop]
       rw [ho2v]
       conv_rhs => rw [hsp1]
       unfold moveTo
       simp only [List.map_append, List.map_singleton, List.filter_append, List.filter_cons,
-        List.filter_nil, hfound1 hlt1, h1f, Bool.false_eq_true, ↓reduceIte, List.append_nil, List.nil_append]
+        List.filter_nil, hfound1 hlt1, h1f, Bool.false_eq_true, ↓reduceIte,
+        List.nil_append, List.append_assoc]
     have ho2_contains_eq : ∀ c, (o2.val.map (·.code)).contains c = (o1.val.map (·.code)).contains c := by
       intro c; rw [Bool.eq_iff_iff, List.elem_iff, List.elem_iff]
       exact (ho2_perm.map (·.code)).mem_iff
@@ -1196,20 +1455,18 @@ theorem order_reply_options_spec (prl : Slice U8) (options : Slice dhcp.OptionEn
       have hlen2 : o2.val.length = o1.val.length := by rw [ho2v]; exact moveTo_length _ _ _ (by omega) hlt1
       have ho2_1 : (o2.val[idx3.val]'(by omega)).code = 1#u8 := by
         have : o2.val[idx3.val]'(by omega) = o1.val[idx1.val]'hlt1 := by
-          rw [ho2v]; unfold moveTo
-          rw [List.getElem_append_left (by simp; omega), List.getElem_append_left (by simp; omega),
-            List.getElem_append_right (by simp; omega)]
-          simp [Nat.min_eq_left (by omega : idx3.val ≤ o1.val.length)]
+          simp only [ho2v, getElem_moveTo o1.val idx3.val idx1.val (by omega) hlt1 idx3.val (by omega),
+            Nat.lt_irrefl, ↓reduceIte]
         rw [this]; exact hfound1 hlt1
       have ho2_3 : (o2.val[idx3.val + 1]'(by omega)).code = 3#u8 := by
         have : o2.val[idx3.val + 1]'(by omega) = o1.val[idx3.val]'hlt3 := by
-          rw [ho2v]; unfold moveTo
-          rw [List.getElem_append_left (by simp; omega), List.getElem_append_right (by simp; omega)]
-          simp [Nat.min_eq_left (by omega : idx3.val ≤ o1.val.length), List.getElem_take, List.getElem_drop]
+          simp only [ho2v, getElem_moveTo o1.val idx3.val idx1.val (by omega) hlt1 (idx3.val + 1) (by omega),
+            (by omega : idx3.val + 1 ≤ idx1.val), ↓reduceIte, Nat.add_sub_cancel]
+          split <;> [omega; (split <;> [omega; rfl])]
         rw [this]; exact hfound3 hlt3
       rw [List.nodup_iff_injective_getElem] at ho2_nd
-      have he1 := @ho2_nd ⟨i1, by simp; omega⟩ ⟨idx3.val, by simp; omega⟩ (by simpa [hc1, ho2_1])
-      have he3 := @ho2_nd ⟨i3, by simp; omega⟩ ⟨idx3.val + 1, by simp; omega⟩ (by simpa [hc3, ho2_3])
+      have he1 := @ho2_nd ⟨i1, by simp; omega⟩ ⟨idx3.val, by simp; omega⟩ (by simp [hc1, ho2_1])
+      have he3 := @ho2_nd ⟨i3, by simp; omega⟩ ⟨idx3.val + 1, by simp; omega⟩ (by simp [hc3, ho2_3])
       simp at he1 he3; omega
   · simp only [hswap_cond, Bool.false_eq_true, ↓reduceIte]
     refine ⟨o1, rfl, ho1_perm, lift_filter o1.val ho1_filter_eq, ?_⟩
@@ -1223,13 +1480,11 @@ theorem order_reply_options_spec (prl : Slice U8) (options : Slice dhcp.OptionEn
     have hnot3lt1 : ¬ idx3.val < idx1.val := by
       intro hlt
       apply hswap_cond
-      have b1 : decide (idx1 < Slice.len o1) = true := decide_eq_true hlt1
-      have b3 : decide (idx3 < Slice.len o1) = true := decide_eq_true hlt3
-      have b31 : decide (idx3 < idx1) = true := decide_eq_true hlt
-      simp [b1, b3, b31]
+      simp only [Bool.and_eq_true, decide_eq_true_eq]
+      exact ⟨⟨hlt1, hlt3⟩, hlt⟩
     rw [List.nodup_iff_injective_getElem] at ho1_nd
-    have he1 := @ho1_nd ⟨i1, by simp; omega⟩ ⟨idx1.val, by simp; omega⟩ (by simpa [hc1, hfound1 hlt1])
-    have he3 := @ho1_nd ⟨i3, by simp; omega⟩ ⟨idx3.val, by simp; omega⟩ (by simpa [hc3, hfound3 hlt3])
+    have he1 := @ho1_nd ⟨i1, by simp; omega⟩ ⟨idx1.val, by simp; omega⟩ (by simp [hc1, hfound1 hlt1])
+    have he3 := @ho1_nd ⟨i3, by simp; omega⟩ ⟨idx3.val, by simp; omega⟩ (by simp [hc3, hfound3 hlt3])
     simp at he1 he3
     have hne : i1 ≠ i3 := by intro h; subst h; rw [hc1] at hc3; cases hc3
     omega
@@ -1246,7 +1501,7 @@ private theorem directInsts_codes_eraseDups (es : List dhcp.OptionEntry) (values
     simp only [List.map_cons, List.nodup_cons] at hnodup
     have hne_rest : ofW e.code ∉ (rest.map (fun x => ofW x.code)) := by
       intro hm; rw [List.mem_map] at hm; obtain ⟨x, hx, heq⟩ := hm
-      exact hnodup.1 (List.mem_map.mpr ⟨x, hx, (ofW_eq _ _).mp heq⟩)
+      exact hnodup.1 (List.mem_map.mpr ⟨x, hx, UScalar.eq_of_val_eq (by simpa [ofW, UInt8.ext_iff] using heq)⟩)
     have hchunk_map : (chunksInsts (ofW e.code) (entryBytes e values)).map (·.1) =
         List.replicate (chunksInsts (ofW e.code) (entryBytes e values)).length (ofW e.code) := by
       apply List.ext_getElem
@@ -1256,7 +1511,8 @@ private theorem directInsts_codes_eraseDups (es : List dhcp.OptionEntry) (values
         exact (chunksInsts_codes _ _ _ (List.getElem_mem (by simpa using hi1))).1
     have hlen_pos : 0 < (chunksInsts (ofW e.code) (entryBytes e values)).length :=
       List.length_pos_iff.mpr (chunksInsts_nonempty _ _)
-    simp only [directInsts, List.flatMap_cons, List.map_append, List.filter_append, hchunk_map]
+    have hdir_cons : directInsts (e :: rest) values = chunksInsts (ofW e.code) (entryBytes e values) ++ directInsts rest values := rfl
+    rw [hdir_cons, List.map_append, List.filter_append, hchunk_map]
     by_cases hp : p (ofW e.code) = true
     · have hfilt_rep : (List.replicate (chunksInsts (ofW e.code) (entryBytes e values)).length (ofW e.code)).filter p =
           List.replicate (chunksInsts (ofW e.code) (entryBytes e values)).length (ofW e.code) := by
@@ -1270,13 +1526,13 @@ private theorem directInsts_codes_eraseDups (es : List dhcp.OptionEntry) (values
       rw [hrep_cons, List.cons_append, List.eraseDups_cons]
       have hfilt_rem :
           (List.replicate ((chunksInsts (ofW e.code) (entryBytes e values)).length - 1) (ofW e.code) ++
-            ((directInsts rest values).map (·.1)).filter p).filter (fun x => !(ofW e.code == x)) =
+            ((directInsts rest values).map (·.1)).filter p).filter (fun x => !(x == ofW e.code)) =
           ((directInsts rest values).map (·.1)).filter p := by
         rw [List.filter_append]
         have h1 : (List.replicate ((chunksInsts (ofW e.code) (entryBytes e values)).length - 1) (ofW e.code)).filter
-            (fun x => !(ofW e.code == x)) = [] := by
+            (fun x => !(x == ofW e.code)) = [] := by
           rw [List.filter_replicate]; simp
-        have h2 : (((directInsts rest values).map (·.1)).filter p).filter (fun x => !(ofW e.code == x)) =
+        have h2 : (((directInsts rest values).map (·.1)).filter p).filter (fun x => !(x == ofW e.code)) =
             ((directInsts rest values).map (·.1)).filter p := by
           apply List.filter_eq_self.mpr
           intro x hx
@@ -1286,7 +1542,7 @@ private theorem directInsts_codes_eraseDups (es : List dhcp.OptionEntry) (values
           obtain ⟨y, hy, hqy⟩ := hq
           rw [(chunksInsts_codes _ _ q hqy).1]
           simp only [Bool.not_eq_true', beq_eq_false_iff_ne]
-          intro heq; exact hne_rest (List.mem_map.mpr ⟨y, hy, heq.symm⟩)
+          intro heq; exact hne_rest (List.mem_map.mpr ⟨y, hy, heq⟩)
         rw [h1, h2, List.nil_append]
       rw [hfilt_rem, ih hnodup.2]
       simp [hp]
@@ -1303,10 +1559,11 @@ private theorem directInsts_findIdx_lt (es : List dhcp.OptionEntry) (values : Sl
     (directInsts es values).findIdx (fun p => p.1 == 1) <
       (directInsts es values).findIdx (fun p => p.1 == 3) := by
   induction es generalizing i1 i3 with
-  | nil => omega
+  | nil => simp at h1
   | cons e rest ih =>
     simp only [List.map_cons, List.nodup_cons] at hnodup
-    simp only [directInsts, List.flatMap_cons]
+    have hdir_cons : directInsts (e :: rest) values = chunksInsts (ofW e.code) (entryBytes e values) ++ directInsts rest values := rfl
+    rw [hdir_cons]
     have hne_c : chunksInsts (ofW e.code) (entryBytes e values) ≠ [] := chunksInsts_nonempty _ _
     cases i1 with
     | zero =>
@@ -1318,7 +1575,7 @@ private theorem directInsts_findIdx_lt (es : List dhcp.OptionEntry) (values : Sl
           have hq1 : q.1 = 1 := by
             have := (chunksInsts_codes (ofW e.code) (entryBytes e values) q (by rw [h]; exact List.mem_cons_self)).1
             rw [this, he1]; rfl
-          simp [hq1]
+          simp only [List.cons_append, List.findIdx_cons, hq1, beq_self_eq_true, ↓reduceIte]
       have hno3 : ∀ q ∈ chunksInsts (ofW e.code) (entryBytes e values), (q.1 == 3) = false := by
         intro q hq
         rw [(chunksInsts_codes _ _ q hq).1, he1]; decide
@@ -1327,7 +1584,8 @@ private theorem directInsts_findIdx_lt (es : List dhcp.OptionEntry) (values : Sl
         | nil => exact absurd h hne_c
         | cons q qs =>
           have hq3 := hno3 q (by rw [h]; exact List.mem_cons_self)
-          simp [hq3]
+          simp only [List.cons_append, List.findIdx_cons, hq3, Bool.false_eq_true, ↓reduceIte]
+          omega
       omega
     | succ j1 =>
       cases i3 with
@@ -1344,7 +1602,9 @@ private theorem directInsts_findIdx_lt (es : List dhcp.OptionEntry) (values : Sl
           | nil => simp
           | cons q qs ihq =>
             have hq := hno q List.mem_cons_self
-            simp [hq, ihq (fun r hr => hno r (List.mem_cons_of_mem _ hr)), Nat.add_assoc, Nat.add_comm]
+            simp only [List.cons_append, List.findIdx_cons, hq, Bool.false_eq_true, ↓reduceIte,
+              ihq (fun r hr => hno r (List.mem_cons_of_mem _ hr)), List.length_cons]
+            omega
         rw [hfind_app 1 _ _ (fun q hq => by
             rw [beq_eq_false_iff_ne, (chunksInsts_codes _ _ q hq).1]
             exact fun h => he_ne1 ((ofW_eq _ _).mp h)),
@@ -1383,7 +1643,7 @@ theorem reply_encode_sound
   -- First show `options.val.map (·.code)` is also `Nodup` from `order_reply_options` always producing a permutation:
   have hperm_raw : options'.val.Perm options.val := by
     unfold dhcp.order_reply_options at hord
-    rw [order_loop0_spec prl prl.val.length false false 0#usize (by simp) (by simp), bind_ok] at hord
+    rw [order_loop0_spec prl prl.val.length false false 0#usize (by simp) (by simp), bind_ok₂] at hord
     obtain ⟨o1, ho1, ho1v⟩ := loop1_exec prl _ _ prl.val.length options
       (Array.repeat 256#usize false) 0#usize 0#usize (by simp) (by simp) (by simp)
     rw [ho1, bind_ok] at hord
@@ -1395,16 +1655,21 @@ theorem reply_encode_sound
       | cons c rest ih =>
         intro l dst hd
         simp only [List.foldl_cons]
-        unfold emitCode
-        cases (l.drop dst).findIdx? (fun e => e.code == c) with
+        have hstep : emitCode l dst c =
+            match (l.drop dst).findIdx? (fun e => e.code == c) with
+            | none => (l, dst)
+            | some rel => if h : dst + rel < l.length then (moveTo l dst (dst + rel) h, dst + 1) else (l, dst) := rfl
+        rw [hstep]
+        cases hf : (l.drop dst).findIdx? (fun e => e.code == c) with
         | none => exact ih l dst hd
         | some rel =>
-          split
-          · rename_i hlt
+          by_cases hlt : dst + rel < l.length
+          · simp only [hlt, ↓reduceDIte]
             have hp1 := moveTo_perm l dst (dst + rel) (by omega) hlt
             have hl1 := moveTo_length l dst (dst + rel) (by omega) hlt
             exact (ih _ (dst + 1) (by omega)).trans hp1
-          · exact ih l dst hd
+          · simp only [hlt, ↓reduceDIte]
+            exact ih l dst hd
     have hp1 : o1.val.Perm options.val := by rw [ho1v]; exact hfold_perm _ _ 0 (Nat.zero_le _)
     obtain ⟨idx1, hidx1, -, hle1, -, -⟩ := find_option_spec o1 0#usize 1#u8 (by simp)
     obtain ⟨idx3, hidx3, -, hle3, -, -⟩ := find_option_spec o1 0#usize 3#u8 (by simp)
@@ -1442,47 +1707,25 @@ theorem reply_encode_sound
       have hf2 : options.val.find? (fun e => ofW e.code == c) = some (options.val[j2]'hj2) := by
         rw [List.find?_eq_some_iff_getElem]
         refine ⟨by rw [heq2]; exact hc1, j2, hj2, rfl, fun k hk => ?_⟩
-        rw [beq_eq_false_iff_ne]
+        simp only [Bool.not_eq_true', beq_eq_false_iff_ne]
         intro hck
-        have hceq : options.val[k].code = options.val[j2].code := by
-          apply (ofW_eq _ _).mp
-          rw [hck, heq2]; exact (beq_iff_eq.mp hc1).symm
+        have hceq : options.val[k].code = options.val[j2].code :=
+          UScalar.eq_of_val_eq (by
+            have h1 : ofW options.val[k].code = ofW options.val[j2].code := by
+              rw [hck, heq2]; exact (beq_iff_eq.mp hc1).symm
+            simpa [ofW, UInt8.ext_iff] using h1)
         rw [List.nodup_iff_injective_getElem] at hnodup
         have hinj := @hnodup ⟨k, by simp; omega⟩ ⟨j2, by simp; omega⟩ (by simpa using hceq)
         simp at hinj; omega
       rw [hf2, heq2]
   have hconf : Dhcp.Conforms b m := hm_eq ▸ hconf'
-  have hnorm_nd : (Dhcp.normalizePrl (wire prl)).Nodup := by
-    unfold Dhcp.normalizePrl
-    have hnd := List.nodup_eraseDups (l := wire prl)
-    cases h1 : (wire prl).eraseDups.idxOf? 1 with
-    | none => exact hnd
-    | some i1 =>
-      cases h3 : (wire prl).eraseDups.idxOf? 3 with
-      | none => exact hnd
-      | some i3 =>
-        by_cases hlt : i3 < i1
-        · simp only [hlt, ↓reduceIte]
-          set w1 := (wire prl).eraseDups.filter (· != 1)
-          have hnd_w1 : w1.Nodup := hnd.filter _
-          have h1_not_w1 : (1 : UInt8) ∉ w1 := by simp [w1]
-          rw [List.append_assoc, List.nodup_append]
-          refine ⟨hnd_w1.take _, ?_, ?_⟩
-          · rw [List.singleton_append, List.nodup_cons]
-            exact ⟨fun hm => h1_not_w1 (List.mem_of_mem_drop hm), hnd_w1.drop _⟩
-          · intro a ha b hb heq; subst heq
-            rw [List.singleton_append, List.mem_cons] at hb
-            rcases hb with rfl | hb'
-            · exact h1_not_w1 (List.mem_of_mem_take ha)
-            · have hsp : w1.take (w1.idxOf 3) ++ w1.drop (w1.idxOf 3) = w1 := List.take_append_drop _ _
-              rw [← hsp, List.nodup_append] at hnd_w1
-              exact hnd_w1.2.2 a ha a hb' rfl
-        · simp [hlt, hnd]
+  have hnorm_nd : (Dhcp.normalizePrl (wire prl)).Nodup := normalizePrl_nodup (wire prl)
   have hinreq : Dhcp.InRequestedOrder (Dhcp.normalizePrl (wire prl)) b := by
     intro rd1 hrd1
     rw [hrd, Except.ok.injEq] at hrd1; subst hrd1
+    dsimp only
     rw [hinsts', directInsts_codes_eraseDups options'.val values hval'.nodup, hfilt_eq]
-    rw [List.eraseDups_eq_self.mpr (hnorm_nd.filter _)]
+    rw [eraseDups_of_nodup (hnorm_nd.filter _)]
     apply List.filter_congr
     intro c hc
     rw [Bool.eq_iff_iff, List.elem_iff, List.elem_iff, List.mem_filter]
@@ -1497,8 +1740,8 @@ theorem reply_encode_sound
       obtain ⟨e1, hf1⟩ := Option.isSome_iff_exists.mp hh1
       obtain ⟨e3, hf3⟩ := Option.isSome_iff_exists.mp hh3
       rw [List.find?_eq_some_iff_getElem] at hf1 hf3
-      obtain ⟨hc1b, i1, hi1, -, -⟩ := hf1
-      obtain ⟨hc3b, i3, hi3, -, -⟩ := hf3
+      obtain ⟨hc1b, i1, hi1, rfl, -⟩ := hf1
+      obtain ⟨hc3b, i3, hi3, rfl, -⟩ := hf3
       have hc1 : options'.val[i1].code = 1#u8 := (ofW_eq _ _).mp (beq_iff_eq.mp hc1b)
       have hc3 : options'.val[i3].code = 3#u8 := (ofW_eq _ _).mp (beq_iff_eq.mp hc3b)
       rw [hinsts']
