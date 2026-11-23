@@ -1845,7 +1845,7 @@ theorem take_rfc {X M P R : Type}
             · have e1 : opts.length = (optionsOf dg).length := by rw [hoptl, hopt]
               omega
           refine Or.inl ⟨j, s, back, p, D, hrm, rfl, rfl, by rw [localOf_eq]; exact hpa,
-            ⟨ctx, hctx, hD, hpmem, hrecv, ?_⟩, hnorej⟩
+            ⟨ctx, hctx, hD, hpmem, hrecv, Or.inl ?_⟩, hnorej⟩
           exact hwait j s p hjn hsj hne hpmem rfl (by rw [remoteOf_eq])
             (by rw [localOf_eq]; exact hpa)
         · obtain ⟨at', len, hlenv, hat, -, -, -, hmq, ⟨pay', hpq, hpv⟩, hst, hln, htl⟩ := htrue rfl
