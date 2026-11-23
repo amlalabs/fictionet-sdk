@@ -406,6 +406,24 @@ theorem advance_una_cubic_frame (x d : conn.Conn B) (ack acked next : U64)
   obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
   rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
 
+theorem partial_ack_frame (x d : conn.Conn B)
+    (h : arrive.Conn.partial_ack iR iM x = ok d) :
+    d.recv = x.recv ∧ d.state = x.state ∧ d.send = x.send := by
+  unfold arrive.Conn.partial_ack at h
+  rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
+
+theorem recovery_ack_frame (x d : conn.Conn B) (acked ack : U64)
+    (h : arrive.Conn.recovery_ack iR iM x acked ack = ok d) :
+    d.recv = x.recv ∧ d.state = x.state ∧ d.send = x.send := by
+  unfold arrive.Conn.recovery_ack at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  split at h
+  · obtain ⟨p1, p2, p3⟩ := partial_ack_frame iR iM _ _ h
+    exact ⟨p1, p2, p3⟩
+  · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
+
 theorem advance_una_cold_frame (x d : conn.Conn B) (una ack acked : U64)
     (stamps : Option (U32 × U32)) (ece_block : Bool)
     (h : arrive.Conn.advance_una_cold iR iM x una ack acked stamps ece_block = ok d) :
@@ -420,11 +438,19 @@ theorem advance_una_cold_frame (x d : conn.Conn B) (una ack acked : U64)
   have h2 : x2.recv = x.recv ∧ x2.state = x.state ∧ x2.send = x.send := by
     split at hx2
     · rw [← ok_inj hx2]; exact ⟨a1, a2, a3⟩
-    · cases hca : x1.cc.algorithm <;> simp only [hca] at hx2
-      · obtain ⟨_, _, hx2⟩ := bind_ok_inv hx2
-        rw [← ok_inj hx2]; exact ⟨a1, a2, a3⟩
-      · obtain ⟨b1, b2, b3⟩ := advance_una_cubic_frame iR iM _ _ _ _ _ hx2
-        exact ⟨b1.trans a1, b2.trans a2, b3.trans a3⟩
+    · obtain ⟨x3, hx3, hx2⟩ := bind_ok_inv hx2
+      have h3 : x3.recv = x.recv ∧ x3.state = x.state ∧ x3.send = x.send := by
+        cases hca : x1.cc.algorithm <;> simp only [hca] at hx3
+        · obtain ⟨_, _, hx3⟩ := bind_ok_inv hx3
+          rw [← ok_inj hx3]; exact ⟨a1, a2, a3⟩
+        · obtain ⟨b1, b2, b3⟩ := advance_una_cubic_frame iR iM _ _ _ _ _ hx3
+          exact ⟨b1.trans a1, b2.trans a2, b3.trans a3⟩
+      obtain ⟨⟨_, _⟩, _, hx2⟩ := bind_ok_inv hx2
+      simp only [uncurry_apply_pair] at hx2
+      split at hx2
+      · obtain ⟨p1, p2, p3⟩ := partial_ack_frame iR iM _ _ hx2
+        exact ⟨p1.trans h3.1, p2.trans h3.2.1, p3.trans h3.2.2⟩
+      · rw [← ok_inj hx2]; exact h3
   obtain ⟨c1, c2, c3⟩ := refresh_cold_mask_frame iR iM _ _ h
   exact ⟨c1.trans h2.1, c2.trans h2.2.1, c3.trans h2.2.2⟩
 
@@ -448,8 +474,13 @@ theorem advance_una_inner_frame (x d : conn.Conn B) (ack : U64)
       exact ⟨r1, r2, by rw [r3]⟩
     · obtain ⟨x2, hx2, hx1⟩ := bind_ok_inv hx1
       obtain ⟨r1, r2, r3⟩ := sample_from_ack_frame iR iM _ _ _ _ hx2
-      obtain ⟨_, _, hx1⟩ := bind_ok_inv hx1
-      rw [← ok_inj hx1]; exact ⟨r1, r2, by rw [r3]⟩
+      obtain ⟨⟨_, _⟩, _, hx1⟩ := bind_ok_inv hx1
+      simp only [uncurry_apply_pair] at hx1
+      split at hx1
+      · obtain ⟨q1, q2, q3⟩ := recovery_ack_frame iR iM _ _ _ _ hx1
+        exact ⟨q1.trans r1, q2.trans r2, by rw [q3]; show x2.send.una = ack; rw [r3]⟩
+      · obtain ⟨_, _, hx1⟩ := bind_ok_inv hx1
+        rw [← ok_inj hx1]; exact ⟨r1, r2, by rw [r3]⟩
   split at h
   · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
     obtain ⟨r1, r2, r3⟩ := set_retransmit_frame iR iM _ _ _ hx2

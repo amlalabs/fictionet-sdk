@@ -59,6 +59,9 @@ package layerTcp where
 -- RFC 9438 fixed-point CUBIC congestion control against rfc/tcp/TcpProtoSpec/Cubic.
 @[default_target] lean_lib TcpLayerCubic
 
+-- RFC 6582 NewReno and RFC 5681 equation (2) against rfc/tcp/TcpProtoSpec/NewReno.
+@[default_target] lean_lib TcpLayerNewReno
+
 -- RFC 2018 / RFC 6675 SACK and RFC 3168 ECN against rfc/tcp.
 @[default_target] lean_lib TcpLayerSackEcn
 
