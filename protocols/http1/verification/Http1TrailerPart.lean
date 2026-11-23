@@ -5,6 +5,7 @@ import Http1TrailerOver
 import Http1TrailerVerdict
 import Http1TrailerStop
 import Http1TrailerEnd
+import Http1DecoderRequest
 
 /-! # The trailer section of a chunked body, over every cut of the stream
 
@@ -54,28 +55,17 @@ def TAt (d : Decoder HEAD LINES) (T : List U8) : Prop :=
         Ready (TB d0) (specBytes T) s ∧ split (specBytes T) = some (ls, t) ∧
         CheckOk (specBytes T) ls s.line s.pos d.check))
 
-/-- The trailer fields a decoder holds, over the segment `z` of the call that
-reported `EndBody`: one row per field, its name and value in `octets`. -/
-def TrailersRead (s : Decoder HEAD LINES) (z : List U8) (tr : List Field) : Prop :=
-  s.fields.val = tr.length ∧ ∀ xs : Slice U8, xs.val = z → ∀ k (hk : k < tr.length),
-    ∃ bytes, http1.decoder.Decoder.octets s xs = ok bytes ∧ ∃ row, s.rows.val[k]? = some row ∧
-      (if row.start.val ≤ row.name_end.val ∧ row.name_end.val ≤ bytes.val.length then
-        (bytes.val.take row.name_end.val).drop row.start.val else []).map
-          (fun b : U8 => (UInt8.ofNat b.val : Http1Spec.Byte)) = tr[k].name ∧
-      (if row.value_start.val ≤ row.value_end.val ∧ row.value_end.val ≤ bytes.val.length then
-        (bytes.val.take row.value_end.val).drop row.value_start.val else []).map
-          (fun b : U8 => (UInt8.ofNat b.val : Http1Spec.Byte)) = tr[k].value
-
 /-- A call that ends the body: `EndBody` and what follows the message, and the
 reference reads, in the octets taken so far, a whole body with the content
 reported and the trailer fields the decoder holds. -/
 def TDone (P C x : List U8) (o : Step) (d1 : Decoder HEAD LINES) : Prop :=
-  o.event = some .EndBody ∧ o.stop = some d0.after ∧ ∃ tr, TrailersRead d1 x tr ∧
-    chunkedRun d0.server b (specBytes (P ++ x.take (took o))) = .done (specBytes C) tr []
+  o.event = some .EndBody ∧ o.stop = some d0.after ∧
+    ∃ tr, Http1DecoderRequest.TrailersRead d1 x tr ∧ chunkedRun d0.server b (specBytes (P ++ x.take (took o))) = .done (specBytes C) tr []
 
 /-- The decoder `d0` read the chunked body's head with these limits: its trailer
 bounds are `fn bounds`'s, its buffer and rows hold every section within the
-limits (`fn fits`), and `b` bounds the trailer section as the decoder does. -/
+limits (`fn fits`), positions up to four past its buffer fit a `usize`, and `b`
+bounds the trailer section as the decoder does. -/
 structure Ctx : Prop where
   bounds : http1.decoder.bounds d0.config.limits d0.server false = ok d0.trailer_bounds
   fits : Http1BridgeDecoder.Fits d0.config.limits HEAD.val LINES.val
@@ -1665,4 +1655,58 @@ theorem move (hc : Ctx b d0) (d : Decoder HEAD LINES) (T P C : List U8) (x : Sli
               fun _ => stop_broken .TrailerTooLarge rfl rfl (hset' mm _ hm1 (by omega) hm3 hm4),
               fun h => by simp [stopped] at h⟩
 
+
+/-! ## The decoder's account of the trailer section -/
+
+/-- The account `TrailerPart` the decoder has of a chunked body's trailer
+section (`decoder.rs` `Decoder::trailers`), for the decoder `d0` that read the
+chunked head with these limits. -/
+def trailerPart (hc : Ctx b d0) : TrailerPart b d0 where
+  At := TAt b d0
+  Done := TDone b d0
+  start := fun d _ h => tat_start b d0 d h
+  more := fun d T _ h c => tat_more b d0 d T h c
+  move := fun d T P C x out hS hs hT hx hk hev hstop hfr =>
+    move hc d T P C x out hS hs hT hx hk hev hstop hfr
+
+/-- A server's call that ends the body ends it as the request reading asks
+(`Http1DecoderRequest.ChunkDone`). -/
+theorem trailer_done (hc : Ctx b d0) (hsrv : d0.server = true) (P C x : List U8) (o : Step)
+    (d1 : Decoder HEAD LINES) (h : (trailerPart hc).Done P C x o d1) :
+    Http1DecoderRequest.ChunkDone b P C x o d1 := by
+  obtain ⟨hev, -, tr, hR, hrun⟩ := h
+  exact ⟨hev, tr, hR, by rw [← hsrv]; exact hrun⟩
+
+/-- Every run of the decoder over a chunked body, from the state `enter`
+leaves after a chunked head, the octets after the head cut into segments
+anyhow (each shorter than `usize::MAX`): `Http1DecoderChunked.chunked_runs`
+with the decoder's own account of the trailer section. A run that does not
+stop has taken every octet and the reference reads a body that can still go
+on, with the content reported; a run that stops reports a broken body where
+the reference first rules it out, with its error, or (a client) gives up on a
+body over its limits where the reference first finds it so, or ends the body
+with `EndBody` where the reference reads a whole body, the trailer fields
+read through `Decoder::fields`. -/
+theorem decoder_chunked_runs (d : Decoder HEAD LINES) (hc : Ctx b d) (hs : d.state = .ChunkSize)
+    (hline : http1.chunk_line.ChunkLine.new d.budget false = ok d.line)
+    (hb : b.maxContent = d.budget.val) (owed : Bool) (held : List U8) (segs : List (List U8))
+    (hh : held.length < Usize.max) (hsg : ∀ seg ∈ segs, seg.length < Usize.max) :
+    (∃ outs d', Runs d owed held segs outs d') ∧
+    ∀ outs d', Runs d owed held segs outs d' →
+      ((∀ a ∈ outs, a.2.1.stop = none) ∧ Feed.taken took outs = held ++ segs.flatten ∧
+        chunkedRun d.server b (specBytes (held ++ segs.flatten)) =
+          .more (specBytes (Feed.gathered contentOf outs))) ∨
+      (∃ pre x o y, outs = pre ++ [(x, o, d')] ∧
+        Feed.taken took pre ++ x ++ y = held ++ segs.flatten ∧ o.stop.isSome = true ∧
+        ((∃ e, o.event = some (.BrokenBody e) ∧ Settles b d.server [] (held ++ segs.flatten)
+            (Feed.gathered contentOf outs) (Http1Bridge.Head.requestErr e)) ∨
+          (d.server = false ∧ o.event = none ∧ ∃ e, (e = .contentTooLarge ∨ e = .trailerTooLarge) ∧
+            Settles b d.server [] (held ++ segs.flatten) (Feed.gathered contentOf outs) e) ∨
+          TDone b d (Feed.taken took pre) (Feed.gathered contentOf pre) x o d')) :=
+  chunked_runs b d (trailerPart hc) hs hline hb owed held segs hh hsg
+
 end Http1TrailerPart
+
+#print axioms Http1TrailerPart.trailerPart
+#print axioms Http1TrailerPart.trailer_done
+#print axioms Http1TrailerPart.decoder_chunked_runs
