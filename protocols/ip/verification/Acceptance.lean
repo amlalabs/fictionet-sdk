@@ -16,6 +16,8 @@ import IcmpWrite
 import IcmpMessage
 import IcmpEncoder
 import IpAddress
+import Ipv4Rows
+import Ipv6Valid
 
 /-! # RFC acceptance: the IP, IPv6 and ICMP codecs
 
@@ -483,6 +485,73 @@ def hz : ipv4.Header :=
     cases he)
   (pin := 10407253245507881188)
 
+/-- `v4Example` with the source 192.0.2.3 in place of 192.0.2.1. -/
+def v4Other : Slice U8 :=
+  sl [69#u8, 0#u8, 0#u8, 20#u8, 0#u8, 1#u8, 0#u8, 0#u8, 64#u8, 17#u8, 246#u8, 212#u8,
+    192#u8, 0#u8, 2#u8, 3#u8, 192#u8, 0#u8, 2#u8, 2#u8]
+
+#rfc_acceptance Ipv4Rows.ipv4_whole
+  (witness := ⟨sl [], trivial⟩)
+  (mutant ipv4.decode := fun _ _ => ok (.Ok { hz with more_fragments := true }))
+  (refutes := fun claim => by
+    have h := claim v4Example
+    rw [WP.spec_ok] at h
+    obtain ⟨d, hd, hw⟩ := h _ rfl
+    have e1 : d.header.mf = false := by
+      rw [(Ipv4Fields.meaning_fields hd).2.1]
+      decide
+    have e2 : d.header.fragmentOffset.toNat = 0 := by
+      rw [(Ipv4Fields.meaning_fields hd).2.2.1]
+      decide
+    exact absurd (hw.mp (by unfold Ipv4Whole; exact ⟨e2, e1⟩)).2 (by decide))
+  (pin := 10934376825983610520)
+
+#rfc_acceptance Ipv4Rows.ipv4_atomic
+  (witness := ⟨sl [], trivial⟩)
+  (mutant ipv4.decode := fun _ _ => ok (.Ok { hz with dont_fragment := true }))
+  (refutes := fun claim => by
+    have h := claim v4Example
+    rw [WP.spec_ok] at h
+    obtain ⟨d, hd, hw⟩ := h _ rfl
+    have e1 : d.header.df = false := by
+      rw [(Ipv4Fields.meaning_fields hd).1]
+      decide
+    have ha : Ipv4Atomic d := hw.mpr (by decide)
+    unfold Ipv4Atomic at ha
+    simp [e1] at ha)
+  (pin := 3974547212135486240)
+
+#rfc_acceptance Ipv4Rows.same_ipv4_datagram
+  (witness := ⟨sl [], sl [], trivial⟩)
+  (mutant ipv4.decode := fun _ _ => ok (.Ok hz))
+  (refutes := fun claim => by
+    have h := claim v4Example v4Other
+    simp only [WP.spec_ok] at h
+    obtain ⟨d, d', hd, hd', hs⟩ := h hz hz rfl rfl
+    have hsame : SameIpv4Datagram d d' := hs.mpr ⟨rfl, rfl, rfl, rfl⟩
+    have hn : d.header.src.toNat = d'.header.src.toNat := by
+      rw [hsame.1]
+    rw [(Ipv4Fields.meaning_fields hd).2.2.2.2.2.1,
+      (Ipv4Fields.meaning_fields hd').2.2.2.2.2.1] at hn
+    revert hn
+    decide)
+  (pin := 11925697610618057215)
+
+/-- The packet `ipv6::decode` gives in the mutant: every field zero, no next header. -/
+def k0 : ipv6.Packet :=
+  { «end» := 0#usize, tail := .NoNext 0#usize, field := 0#usize, source := 0#u128,
+    destination := 0#u128 }
+
+#rfc_acceptance Ipv6Valid.ipv6_datagram_decode
+  (witness := ⟨sl [], trivial⟩)
+  (mutant ipv6.decode := fun _ => ok (.Ok k0))
+  (refutes := fun claim => by
+    have h := claim (sl [])
+    rw [WP.spec_ok] at h
+    obtain ⟨e, he⟩ := h.1 ⟨.truncated, Or.inl (by simp), rfl⟩
+    cases he)
+  (pin := 14062700522600266451)
+
 /-- A sealed ICMP Echo Request: type 8, code 0, checksum 0xf7fd, identifier 1,
 sequence number 1. -/
 def echo4Sealed : Slice U8 := sl [8#u8, 0#u8, 247#u8, 253#u8, 0#u8, 1#u8, 0#u8, 1#u8]
@@ -688,9 +757,9 @@ ff02::1. -/
   FictionetSpec.Ip.Ipv4EncoderContract => Ipv4EncodeComplete.ipv4_encoder_contract
   -- IPv6: the packet decoder refuses only a packet that breaks a rule, naming it (`Ipv6HasError`: a cut packet, the version, and each error the header walk `ipv6Walk` stops at or records), and accepts a packet only with its meaning (`ipv6Meaning`).
   FictionetSpec.Ip.Ipv6HasError => Ipv6Walk.ipv6_packet_decode
-  -- `Ipv6MustReject` and `Ipv6Valid` are not named: the theorem says an accepted packet has its meaning, so the walk found no error that stops it, but not that its recorded may-reject errors (PadN data, option alignment) are the only ones.
-  FictionetSpec.Ip.Ipv6MustReject => not covered
-  FictionetSpec.Ip.Ipv6Valid => not covered
+  -- `ipv6::decode` refuses every must-reject packet and accepts every valid one.
+  FictionetSpec.Ip.Ipv6MustReject => Ipv6Valid.ipv6_datagram_decode
+  FictionetSpec.Ip.Ipv6Valid => Ipv6Valid.ipv6_datagram_decode
   FictionetSpec.Ip.Ipv6Encodes => Ipv6Write.ipv6_header_write
   FictionetSpec.Ip.Ipv6EncoderContract => not covered
   -- ICMP and ICMPv6: `read_v4` and `read_v6` cover whole-message decoding (`Icmp4HasError`, `Icmp6HasError`, `Icmp6ChecksumVerifies`); `write` + `put16` + quote checks + `Internet` / `pseudo6` cover `Icmp4Encodes`, `Icmp6Encodes`, `Icmp4EncoderContract` and `Icmp6EncoderContract`.
@@ -732,7 +801,7 @@ ff02::1. -/
   FictionetSpec.Ip.Icmp6RejectionReport => not covered
   FictionetSpec.Ip.Icmp6ReportFor => not covered
   FictionetSpec.Ip.Icmp6SourceAddress => not covered
-  FictionetSpec.Ip.Ipv4Atomic => not covered
+  FictionetSpec.Ip.Ipv4Atomic => Ipv4Rows.ipv4_atomic
   FictionetSpec.Ip.Ipv4DeadlineTrace => not covered
   FictionetSpec.Ip.Ipv4DestinationOptions => not covered
   FictionetSpec.Ip.Ipv4DestinedForHost => not covered -- Layer rule, proved by IpLayerTop.ip_meets_rfc (layers/ip/verification/IpLayerTop.lean) through Host.Whole.whole's recv4 -> Recv4 -> Accepted4 -> Addressed4, with the bridge FictionetSpec.Ip.Host.addressed4_iff (rfc/ip/IpHostRules.lean). RFC 1122 3.2.1.3: "A host MUST silently discard an incoming datagram that is not destined for the host."
@@ -755,7 +824,7 @@ ff02::1. -/
   FictionetSpec.Ip.Ipv4SourceInvalid => not covered
   FictionetSpec.Ip.Ipv4TtlExpires => not covered
   FictionetSpec.Ip.Ipv4TtlForward => not covered
-  FictionetSpec.Ip.Ipv4Whole => not covered
+  FictionetSpec.Ip.Ipv4Whole => Ipv4Rows.ipv4_whole
   FictionetSpec.Ip.Ipv4WholeProcessing => not covered
   FictionetSpec.Ip.Ipv4WithinTimeout => not covered
   FictionetSpec.Ip.Ipv6AtomicProcessing => not covered
@@ -795,7 +864,7 @@ ff02::1. -/
   FictionetSpec.Ip.RecordRouteStep => not covered
   FictionetSpec.Ip.ReturnRouteRule => not covered
   FictionetSpec.Ip.ReturnSourceRoute => not covered
-  FictionetSpec.Ip.SameIpv4Datagram => not covered
+  FictionetSpec.Ip.SameIpv4Datagram => Ipv4Rows.same_ipv4_datagram
   FictionetSpec.Ip.SameIpv6Packet => not covered
   FictionetSpec.Ip.SourceRouteStep => not covered
   FictionetSpec.Ip.StandardTime => not covered
