@@ -18,6 +18,7 @@ public import FictionetLayerLink.Groups.nd_is_multicast
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.OWED_UP
 public import FictionetLayerLink.Groups.nd_Nd_place_loop
+public import FictionetLayerLink.Groups.elapsed
 public import FictionetLayerLink.Groups.nd_Queued
 public import FictionetLayerLink.Groups.discovery_Link_remove_router_loop
 public import FictionetLayerLink.Groups.nd_Verdict
@@ -308,31 +309,36 @@ def discovery.Link.discovery
             match o1 with
             | none => ok (true, self3)
             | some read =>
+              let self4 ←
+                if self3.owed_len > 0#usize
+                then
+                  discovery.Link.expire_anycast_owed memoryMemoryInst self3 now
+                else ok self3
               match read.header with
               | fictionet_proto_link.ndp.Header.RouterSolicitation =>
-                ok (true, self3)
+                ok (true, self4)
               | fictionet_proto_link.ndp.Header.RouterAdvertisement _ _ _ _ _ _
                 =>
-                let self4 ←
-                  discovery.Link.router_advertised memoryMemoryInst self3 now
+                let self5 ←
+                  discovery.Link.router_advertised memoryMemoryInst self4 now
                     envelope read
-                ok (true, self4)
+                ok (true, self5)
               | fictionet_proto_link.ndp.Header.NeighborSolicitation target =>
-                let self4 ←
-                  discovery.Link.solicited memoryMemoryInst self3 now envelope
+                let self5 ←
+                  discovery.Link.solicited memoryMemoryInst self4 now envelope
                     target read.slla
-                ok (true, self4)
+                ok (true, self5)
               | fictionet_proto_link.ndp.Header.NeighborAdvertisement router
                 solicited overrides target =>
-                let self4 ←
-                  discovery.Link.advertised memoryMemoryInst self3 now target
+                let self5 ←
+                  discovery.Link.advertised memoryMemoryInst self4 now target
                     (router, solicited, overrides) read.tlla
-                ok (true, self4)
+                ok (true, self5)
               | fictionet_proto_link.ndp.Header.Redirect target destination =>
-                let self4 ←
-                  discovery.Link.redirected memoryMemoryInst self3 now target
+                let self5 ←
+                  discovery.Link.redirected memoryMemoryInst self4 now target
                     destination read.tlla
-                ok (true, self4)
+                ok (true, self5)
       else
         let b ← nd.Nd.listens memoryMemoryInst self1.nd envelope.destination
         let b1 ← nd.is_multicast envelope.source
@@ -351,30 +357,35 @@ def discovery.Link.discovery
           match o1 with
           | none => ok (true, self1)
           | some read =>
+            let self2 ←
+              if self1.owed_len > 0#usize
+              then
+                discovery.Link.expire_anycast_owed memoryMemoryInst self1 now
+              else ok self1
             match read.header with
             | fictionet_proto_link.ndp.Header.RouterSolicitation =>
-              ok (true, self1)
+              ok (true, self2)
             | fictionet_proto_link.ndp.Header.RouterAdvertisement _ _ _ _ _ _
               =>
-              let self2 ←
-                discovery.Link.router_advertised memoryMemoryInst self1 now
+              let self3 ←
+                discovery.Link.router_advertised memoryMemoryInst self2 now
                   envelope read
-              ok (true, self2)
+              ok (true, self3)
             | fictionet_proto_link.ndp.Header.NeighborSolicitation target =>
-              let self2 ←
-                discovery.Link.solicited memoryMemoryInst self1 now envelope
+              let self3 ←
+                discovery.Link.solicited memoryMemoryInst self2 now envelope
                   target read.slla
-              ok (true, self2)
+              ok (true, self3)
             | fictionet_proto_link.ndp.Header.NeighborAdvertisement router
               solicited overrides target =>
-              let self2 ←
-                discovery.Link.advertised memoryMemoryInst self1 now target
+              let self3 ←
+                discovery.Link.advertised memoryMemoryInst self2 now target
                   (router, solicited, overrides) read.tlla
-              ok (true, self2)
+              ok (true, self3)
             | fictionet_proto_link.ndp.Header.Redirect target destination =>
-              let self2 ←
-                discovery.Link.redirected memoryMemoryInst self1 now target
+              let self3 ←
+                discovery.Link.redirected memoryMemoryInst self2 now target
                   destination read.tlla
-              ok (true, self2)
+              ok (true, self3)
 
 end fictionet_layer_link

@@ -536,11 +536,11 @@ def SendRefusable (q : State) (nextHop : List UInt8) (bytes : Nat)
     q.addrs4 = []) ∨
   (f = .localNetwork ∧ nextHop.length = 16 ∧ q.nd.ipv6Disabled = true) ∨
   (f = .localNetwork ∧ ∃ hop : Ip6, hop.toList = nextHop ∧ isMulticast hop = false ∧
-    (match q.nd.cache hop with
-      | some en => en.reach = .incomplete
-      | none => true) ∧
     (hop = unspecified ∨ hop = loopback ∨
-      ((¬ ∃ a, q.nd.assigned a = true) ∧
+      ((match q.nd.cache hop with
+        | some en => en.reach = .incomplete
+        | none => true) ∧
+       (¬ ∃ a, q.nd.assigned a = true) ∧
        (¬ ∃ o ∈ q.nd.own, ∃ d, o.status = .tentative d))))
 
 /-- The state at a timed event at `t`: the clock moved to `t`. -/

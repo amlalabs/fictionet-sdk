@@ -71,6 +71,9 @@ impl<M: Memory> Link<M> {
         ) else {
             return true;
         };
+        if self.owed_len > 0 {
+            self.expire_anycast_owed(now);
+        }
         match read.header {
             ndp::Header::NeighborSolicitation { target } => {
                 self.solicited(now, &envelope, target, read.slla);
@@ -954,50 +957,80 @@ impl<M: Memory> Link<M> {
         self.apply6(now, n.address, after, actions, Confirmed::No);
     }
 
+    /// Removes any queued anycast Neighbor Advertisement whose RFC 4861
+    /// section 7.2.4 response window has passed.
+    fn expire_anycast_owed(&mut self, now: u64) {
+        let size = self.owed.as_ref().len();
+        let mut k = 0;
+        while k < self.owed_len {
+            let idx = crate::ring_at(self.owed_start, k, size);
+            let item = self.owed.as_ref()[idx];
+            let expired = match item {
+                Owed::Arp(_) => false,
+                Owed::Nd(out) => match out.anycast_at {
+                    When::At(t) => crate::elapsed(now, t, MAX_RTR_SOLICITATION_DELAY_MS + 1),
+                    When::Never => false,
+                },
+            };
+            if expired {
+                let _ = self.pop_owed(k);
+            } else {
+                k += 1;
+            }
+        }
+    }
+
     /// Removes any queued anycast NA whose RFC 4861 section 7.2.4 response
-    /// window passed, updates unicast NAs whose destination has resolved, and
-    /// drops unicast NAs whose Neighbor Discovery resolution failed.
+    /// window passed, starts resolution for uncached unicast NA destinations,
+    /// then updates each queued unicast NA's link-layer status against the
+    /// resulting Neighbor Cache without further cache evictions.
     pub fn prune_owed(&mut self, now: u64) {
         if now >= self.due {
             self.timers(now);
         }
+        self.expire_anycast_owed(now);
         let size = self.owed.as_ref().len();
         let mut k = 0;
         while k < self.owed_len {
             let idx = crate::ring_at(self.owed_start, k, size);
             let item = self.owed.as_ref()[idx];
             match item {
+                Owed::Arp(_) => {}
+                Owed::Nd(out) => {
+                    if (out.destination != ALL_NODES) & self.nd.entry(out.destination).is_none() {
+                        self.resolve6_now(now, out.destination);
+                    }
+                }
+            }
+            k += 1;
+        }
+        let mut j = 0;
+        while j < self.owed_len {
+            let idx = crate::ring_at(self.owed_start, j, size);
+            let item = self.owed.as_ref()[idx];
+            match item {
                 Owed::Arp(_) => {
-                    k += 1;
+                    j += 1;
                 }
                 Owed::Nd(mut out) => {
-                    let expired = match out.anycast_at {
-                        When::At(t) => crate::elapsed(now, t, MAX_RTR_SOLICITATION_DELAY_MS + 1),
-                        When::Never => false,
-                    };
-                    if expired {
-                        let _ = self.pop_owed(k);
-                    } else if out.destination == ALL_NODES {
-                        k += 1;
+                    if out.destination == ALL_NODES {
+                        j += 1;
                     } else if let Some(link) = self.nd.resolved(out.destination) {
                         out.to = link;
                         out.target_link = TargetLink::Known;
                         self.owed.as_mut()[idx] = Owed::Nd(out);
-                        k += 1;
+                        j += 1;
                     } else {
-                        if self.nd.entry(out.destination).is_none() {
-                            self.resolve6_now(now, out.destination);
-                        }
                         let tl = out.target_link;
                         if matches!(tl, TargetLink::Resolve) {
-                            k += 1;
+                            j += 1;
                         } else {
                             out.target_link = TargetLink::Resolve;
                             self.owed.as_mut()[idx] = Owed::Nd(out);
                             if self.unresolved_owed_count() >= size {
                                 self.drop_oldest_unresolved();
                             } else {
-                                k += 1;
+                                j += 1;
                             }
                         }
                     }
