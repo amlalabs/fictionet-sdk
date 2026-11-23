@@ -48,14 +48,19 @@ theorem bounds_capacity (limits : http1.head.Limits) (server head : Bool) (bd : 
     (HEAD LINES : Nat) (hfits : Http1BridgeDecoder.Fits limits server HEAD LINES)
     (h : http1.decoder.bounds limits server head = ok bd) :
     (lbOf head bd).maxSection < 3 * LINES := by
-  obtain ⟨h0, _, h3, h1, h2, _⟩ := hfits
+  obtain ⟨h0, hn, _, h3, h1, h2, _⟩ := hfits
   obtain ⟨r, hr, hrv⟩ := Http1BridgeDecoder.max_response_spec limits
   have hU : 4294967295 ≤ Usize.max := by
     rcases Usize.bounds_eq with h | h <;> rw [h] <;> simp [U32.max, U64.max, U32.numBits, U64.numBits]
-  have hrv' := hrv (by unfold Http1BridgeDecoder.respLimit; omega)
+  have hr' : server = false → r.val = Http1BridgeDecoder.respLimit limits := fun hs => hrv (by
+    subst hs
+    simp only [Http1BridgeDecoder.respNeed, Bool.false_eq_true, ↓reduceIte] at hn
+    unfold Http1BridgeDecoder.respLimit
+    omega)
   unfold http1.decoder.bounds at h
   cases head <;> cases server <;> simp [hr] at h <;> subst h <;>
-    simp [lbOf, Http1BridgeDecoder.headLimit] at h1 ⊢ <;> omega
+    simp [lbOf, Http1BridgeDecoder.headLimit, Http1BridgeDecoder.respNeed] at h1 hn hr' ⊢ <;>
+    omega
 
 /-! ## Octets that grow -/
 

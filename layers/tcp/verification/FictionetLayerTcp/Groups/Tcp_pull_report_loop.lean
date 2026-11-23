@@ -25,15 +25,15 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::pull_report]: loop 0:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::pull_report]: loop 0:
     Source: 'layers/tcp/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
 def Tcp.pull_report_loop
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (t : Clause0_Rows) (b : Bool) (count : Std.Usize)
-  («at» : Std.Usize) :
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (t : Clause0_Rows)
+  (b : Bool) (count : Std.Usize) («at» : Std.Usize) :
   Result ((fictionet_core.layer.Pulled (fictionet_interface_streams.Notice
     RowReport user.CallError)) × Clause0_Rows × Bool)
   := do
@@ -53,7 +53,9 @@ def Tcp.pull_report_loop
         let (o1, c) ←
           conn.Conn.take_report
             memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst row
+            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row
         match o1 with
         | none =>
           let at1 ← «at» + 1#usize
@@ -74,16 +76,17 @@ def Tcp.pull_report_loop
   else ok (fictionet_core.layer.Pulled.Nothing, t, false)
 partial_fixpoint
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::pull_report]:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::pull_report]:
     Source: 'layers/tcp/src/lib.rs'
     Visibility: public -/
 def Tcp.pull_report
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed) :
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) :
   Result ((fictionet_core.layer.Pulled (fictionet_interface_streams.Notice
-    RowReport user.CallError)) × (Tcp M Clause0_Buffer Clause0_Rows
-    Clause0_Owed))
+    RowReport user.CallError)) × (Tcp M Clause0_Buffer Clause0_Runs
+    Clause0_Rows Clause0_Owed))
   := do
   let count ←
     memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count self.rows

@@ -165,17 +165,121 @@ open fictionet_proto_dhcp
     decide)
   (pin := 437097333987414617)
 
-/- Part 1, the wire format, is covered on the decoding side: the decoder
-contract and the reading of each part. The crate has no encoder (it parses
-payloads and writes no message), so the encoder contract and the encoding
-rules of the ENCODING part are not covered: `EncoderCorrect`,
-`EncodingShould`, `EncodeOk`, `ReplyOk`, `PadsAfterEnd`, `TextNulFree`,
-`Whole`, `SplitsOnlyForced`, `InRequestedOrder`, `ServerOrderMust`,
-`ServerBytesMust` and `DatagramSizeOk`. The crate hands on option values
-as octets and reads no typed value except options 52 and 53, so
-`Kind.decode` and `Kind.lengthOk` are not covered. Parts 2 and 3 (what each
-message must carry, and where it goes) are rules on the messages an engine
-sends, which no function of this crate builds. -/
+#rfc_acceptance DhcpRfc.option_length_ok_rfc
+  (witness := ⟨1#u8, 4#usize, trivial⟩)
+  (mutant dhcp.option_length_ok := fun _ _ => ok false)
+  (refutes := by
+    intro h
+    have hv := h 1#u8 4#usize
+    rw [Result.ok.injEq] at hv
+    revert hv
+    decide)
+  (pin := 7200750340564625447)
+
+#rfc_acceptance DhcpRfc.option_valid_rfc
+  (witness := ⟨53#u8, DhcpRfcCheck.sl [1#u8], by simp; scalar_tac, trivial⟩)
+  (mutant dhcp.option_valid := fun _ _ => ok false)
+  (refutes := by
+    intro h
+    have hv := h 53#u8 (DhcpRfcCheck.sl [1#u8]) (by simp; scalar_tac)
+    rw [Result.ok.injEq] at hv
+    revert hv
+    decide +kernel)
+  (pin := 17139617662566643699)
+
+#rfc_acceptance DhcpRfc.text_nul_free_rfc
+  (witness := ⟨DhcpRfcCheck.replyFixed, DhcpRfcCheck.sl [], DhcpRfcCheck.sl [],
+    DhcpRfcCheck.slOpt [], DhcpRfcCheck.sl [], by intro j hj; simp at hj, by simp, trivial⟩)
+  (mutant dhcp.text_nul_free := fun _ _ => ok false)
+  (refutes := by
+    intro h
+    obtain ⟨b, hb, hiff⟩ := h DhcpRfcCheck.replyFixed (DhcpRfcCheck.sl []) (DhcpRfcCheck.sl [])
+      (DhcpRfcCheck.slOpt []) (DhcpRfcCheck.sl []) (by intro j hj; simp at hj) (by simp)
+    rw [Result.ok.injEq] at hb
+    subst hb
+    have htnf : Dhcp.TextNulFree ({
+        op := if DhcpRfcCheck.replyFixed.header.op = 1#u8 then .bootRequest else .bootReply
+        htype := ⟨UScalar.bv DhcpRfcCheck.replyFixed.header.htype⟩
+        hlen := ⟨UScalar.bv DhcpRfcCheck.replyFixed.header.hlen⟩
+        hops := ⟨UScalar.bv DhcpRfcCheck.replyFixed.header.hops⟩
+        xid := UInt32.ofNat DhcpRfcCheck.replyFixed.header.xid.val
+        secs := UInt16.ofNat DhcpRfcCheck.replyFixed.header.secs.val
+        broadcast := decide (32768 ≤ DhcpRfcCheck.replyFixed.header.flags.val)
+        reservedFlags := UInt16.ofNat (DhcpRfcCheck.replyFixed.header.flags.val % 32768)
+        ciaddr := UInt32.ofNat DhcpRfcCheck.replyFixed.header.ciaddr.val
+        yiaddr := UInt32.ofNat DhcpRfcCheck.replyFixed.header.yiaddr.val
+        siaddr := UInt32.ofNat DhcpRfcCheck.replyFixed.header.siaddr.val
+        giaddr := UInt32.ofNat DhcpRfcCheck.replyFixed.header.giaddr.val
+        chaddr := DhcpRfcCheck.replyFixed.chaddr.val.map (fun x : U8 => (⟨UScalar.bv x⟩ : UInt8))
+        sname := if Dhcp.usesSname (match DhcpRfcCheck.replyFixed.overload with
+            | .None => none | .File => some .file | .Sname => some .sname | .Both => some .both)
+          then .options
+          else .text ((DhcpRfcCheck.sl []).val.map (fun x : U8 => (⟨UScalar.bv x⟩ : UInt8)))
+        file := if Dhcp.usesFile (match DhcpRfcCheck.replyFixed.overload with
+            | .None => none | .File => some .file | .Sname => some .sname | .Both => some .both)
+          then .options
+          else .text ((DhcpRfcCheck.sl []).val.map (fun x : U8 => (⟨UScalar.bv x⟩ : UInt8)))
+        opts := fun c =>
+          ((DhcpRfcCheck.slOpt []).val.find? (fun (e : dhcp.OptionEntry) => (⟨UScalar.bv e.code⟩ : UInt8) == c)).map
+            (fun e => ((DhcpRfcCheck.sl []).val.slice e.start.val (e.start.val + e.len.val)).map
+              (fun x : U8 => (⟨UScalar.bv x⟩ : UInt8)))
+      } : Dhcp.Message) := by
+      intro c v _ hm
+      simp at hm
+    exact Bool.noConfusion (hiff.mpr htnf))
+  (pin := 459676059248493225)
+
+#rfc_acceptance DhcpRfc.encoder_rfc
+  (witness := trivial)
+  (mutant dhcp.encode_message := fun _ _ _ _ _ out => ok (.Err .NoRoom, out))
+  (refutes := by
+    intro h
+    obtain ⟨m, hm⟩ := DhcpRfcCheck.discover_conforms
+    have hv := h.2 m ⟨Dhcp.Examples.discover, hm⟩
+    dsimp only at hv
+    simp only [Result.match.ok, dite_eq_ite, ite_self, Option.isSome_none, Bool.false_eq_true] at hv)
+  (pin := 13049593365431212531)
+
+#rfc_acceptance DhcpRfc.encode_rfc
+  (witness := by
+    obtain ⟨len, out', hok⟩ := DhcpRfcCheck.reply_direct_witness
+    exact ⟨DhcpRfcCheck.replyFixed, DhcpRfcCheck.sl [], DhcpRfcCheck.sl [],
+      DhcpRfcCheck.replyOpts, DhcpRfcCheck.replyVals, DhcpRfcCheck.out300, out', len, hok, trivial⟩)
+  (mutant dhcp.encode_message := fun _ _ _ _ _ out => ok (.Ok 0#usize, out))
+  (refutes := by
+    intro h
+    have hconf := (h DhcpRfcCheck.replyFixed (DhcpRfcCheck.sl []) (DhcpRfcCheck.sl [])
+      (DhcpRfcCheck.slOpt []) (DhcpRfcCheck.sl []) (DhcpRfcCheck.sl []) (DhcpRfcCheck.sl [])
+      0#usize rfl).1
+    obtain ⟨rd, hrd, -, -⟩ := hconf
+    exact DhcpRfcCheck.decode_nil_ne_ok rd (by simpa using hrd))
+  (pin := 9724954573837190368)
+
+#rfc_acceptance DhcpRfc.reply_order_rfc
+  (witness := by
+    obtain ⟨opts', len, out', hord, henc⟩ := DhcpRfcCheck.reply_order_witness
+    exact ⟨DhcpRfcCheck.replySend, DhcpRfcCheck.replyFixed, DhcpRfcCheck.sl [], DhcpRfcCheck.sl [],
+      DhcpRfcCheck.sl [], DhcpRfcCheck.replyOpts, opts', DhcpRfcCheck.replyVals,
+      DhcpRfcCheck.out300, out', len, rfl, hord, henc, DhcpRfcCheck.replySend_prl,
+      DhcpRfcCheck.replySend_size, trivial⟩)
+  (mutant dhcp.order_reply_options := fun _ opts => ok opts)
+  (refutes := by
+    intro h
+    obtain ⟨len, out', henc⟩ := DhcpRfcCheck.reply_direct_witness
+    have hsbm := (h DhcpRfcCheck.replySend DhcpRfcCheck.replyFixed (DhcpRfcCheck.sl [])
+      (DhcpRfcCheck.sl []) (DhcpRfcCheck.sl []) DhcpRfcCheck.replyOpts DhcpRfcCheck.replyOpts
+      DhcpRfcCheck.replyVals DhcpRfcCheck.out300 out' len rfl rfl henc
+      DhcpRfcCheck.replySend_prl DhcpRfcCheck.replySend_size).2.2.1
+    exact DhcpRfcCheck.reply_unordered_bad len out' henc hsbm)
+  (pin := 7845291152448103222)
+
+/- Part 1, the wire format, is covered across decoding, encoding, reply
+option ordering, and option value validation: the decoder and encoder
+contracts, payload decoding and encoding, trailing-pad and trailing-NUL
+checks, splitting recommendations, datagram sizing, parameter request list
+ordering, and RFC 2132 option length and value decoding. Parts 2 and 3
+(what each client or server message must carry, and where it goes) are
+rules on the messages an engine builds, which live in `engines/dhcp`. -/
 #rfc_coverage (spec := DhcpProtoSpec)
   Dhcp.DecoderCorrect => DhcpRfc.decoder_rfc
   Dhcp.Violates => DhcpRfc.decoder_rfc
@@ -194,36 +298,70 @@ sends, which no function of this crate builds. -/
   Dhcp.MessageType.fromClient => DhcpRfc.from_client_rfc
   Dhcp.usesFile => DhcpRfc.overload_rfc
   Dhcp.usesSname => DhcpRfc.overload_rfc
-  Dhcp.Kind.decode => not covered
-  Dhcp.Kind.lengthOk => not covered
-  Dhcp.EncoderCorrect => not covered
-  Dhcp.EncodingShould => not covered
-  Dhcp.EncodeOk => not covered
-  Dhcp.ReplyOk => not covered
-  Dhcp.PadsAfterEnd => not covered
-  Dhcp.TextNulFree => not covered
-  Dhcp.Whole => not covered
-  Dhcp.SplitsOnlyForced => not covered
-  Dhcp.InRequestedOrder => not covered
-  Dhcp.ServerOrderMust => not covered
-  Dhcp.ServerBytesMust => not covered
-  Dhcp.DatagramSizeOk => not covered
+  Dhcp.Kind.decode => DhcpRfc.option_valid_rfc
+  Dhcp.Kind.lengthOk => DhcpRfc.option_length_ok_rfc
+  Dhcp.EncoderCorrect => DhcpRfc.encoder_rfc
+  Dhcp.EncodingShould => DhcpRfc.encode_rfc
+  Dhcp.EncodeOk => DhcpRfc.encode_rfc
+  Dhcp.ReplyOk => DhcpRfc.reply_order_rfc
+  Dhcp.PadsAfterEnd => DhcpRfc.encode_rfc
+  Dhcp.TextNulFree => DhcpRfc.text_nul_free_rfc
+  Dhcp.Whole => DhcpRfc.encode_rfc
+  Dhcp.SplitsOnlyForced => DhcpRfc.encode_rfc
+  Dhcp.InRequestedOrder => DhcpRfc.reply_order_rfc
+  Dhcp.ServerOrderMust => DhcpRfc.reply_order_rfc
+  Dhcp.ServerBytesMust => DhcpRfc.reply_order_rfc
+  Dhcp.DatagramSizeOk => DhcpRfc.encode_rfc
+  -- Not codec rules. Each one below constrains which header values and which
+  -- options a client or server chooses to put in a message, given its role,
+  -- its configuration or its earlier messages. The codec has no such inputs:
+  -- `encode_message` writes the `Fixed` header, the `OptionEntry` list and the
+  -- values its caller gives it (its contract is `Dhcp.EncoderCorrect` and
+  -- `Dhcp.EncodeOk` above), so these rules hold or fail in the caller, the
+  -- DHCP engine in `engines/dhcp`.
+  -- Client messages, built by `Client::message` in `engines/dhcp/src/lib.rs`:
+  -- covered in `engines/dhcp/verification/Acceptance.lean` by
+  -- `DhcpEngineRfc.client_message_must_rfc`.
   Dhcp.ClientSendMust => not covered
+  -- Same builder; engine theorem `DhcpEngineRfc.client_message_should_rfc`.
   Dhcp.ClientSendShould => not covered
-  Dhcp.ClientSessionMust => not covered
-  Dhcp.ClientIdTypeShould => not covered
+  -- Same builder; engine theorem `DhcpEngineRfc.client_message_should_rfc`.
   Dhcp.VendorClassShould => not covered
+  -- Same builder; engine theorem `DhcpEngineRfc.client_message_dest_rfc`.
   Dhcp.ClientDestOk => not covered
+  -- The client identifier comes from `ClientConfig` (`engines/dhcp/src/lib.rs`);
+  -- not covered in `engines/dhcp` either.
+  Dhcp.ClientIdTypeShould => not covered
+  -- A rule across every message one client sends (a client run in
+  -- `engines/dhcp/src/lib.rs`); not covered in `engines/dhcp` either.
+  Dhcp.ClientSessionMust => not covered
+  -- Server replies. `engines/dhcp/src/server/reply.rs` has the pieces
+  -- (`reply_base`, `reply_destination`, `select_parameters`, `agreeing`), but
+  -- `engines/dhcp/src/server.rs` has no `receive`: nothing outside its tests
+  -- calls them, so no server answers a DHCPDISCOVER, DHCPREQUEST or
+  -- DHCPINFORM yet. Engine theorems on the pieces:
+  -- `DhcpEngineRfc.server_reply_dest_rfc`.
   Dhcp.ReplyDestOk => not covered
+  -- `DhcpEngineRfc.server_reply_base_rfc`.
   Dhcp.ServerSendMust => not covered
+  -- `DhcpEngineRfc.server_timers_rfc`.
+  Dhcp.ServerTimesMust => not covered
+  -- The offered address and the selected parameters of a reply; not covered
+  -- in `engines/dhcp` either.
   Dhcp.ServerSendShould => not covered
   Dhcp.ServerAddressMust => not covered
   Dhcp.ServerParamsMust => not covered
-  Dhcp.ServerTimesMust => not covered
+  -- The option values a server is configured with and returns (address-list
+  -- order, static route order, vendor information in option 43 and its
+  -- encapsulation); not covered in `engines/dhcp` either.
   Dhcp.PreferenceOrderShould => not covered
   Dhcp.StaticRouteOrderShould => not covered
   Dhcp.VendorReplyShould => not covered
   Dhcp.VendorEncapsulationShould => not covered
+  -- Helpers of the engine rules above: `FieldContent.altOf` is used only by
+  -- `ServerParamsMust`; `Req.mustHold` and `Req.shouldHold` only by
+  -- `ClientSendMust`, `ClientSendShould`, `ServerSendMust` and
+  -- `ServerSendShould`.
   Dhcp.FieldContent.altOf => not covered
   Dhcp.Req.mustHold => not covered
   Dhcp.Req.shouldHold => not covered

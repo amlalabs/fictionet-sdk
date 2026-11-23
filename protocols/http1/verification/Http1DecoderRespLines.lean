@@ -5,16 +5,15 @@ import Http1DecoderRespRead
 /-! # The response head a client reads, and where its lines are
 
 The client's head bounds (`fn bounds` with server false, head true) count the
-whole head against `max_response`: `max_method + max_target + max_header +
-11` octets, one more octet read past them (`cltB`, `respMax`). A response
+whole head against `max_response`: `max_status_line + max_header + 1` octets,
+one more octet read past them (`cltB`, `respMax`). A response
 head the client reads (`ClientHead`) is a complete head in the RFC
 reference's words (`headOf ch false`), its status-line read
 (`parseStatusLine`), its field lines read with each obs-fold replaced
 (`parseFieldsFold`), its body framed for the request method (`framingF`),
 a Content-Length the client can count, and the head within `respMax`
-octets. Every head whose status-line is no longer than a request-line within
-the limits and whose header section is within `maxHeader` octets is
-(`respMax_of_within`).
+octets. Every head whose status-line is within `maxStatusLine` and whose
+header section is within `maxHeader` octets is (`respMax_of_within`).
 
 `clt_lines`: when the reference of the lines ends a response head, the
 start-line is at octet 0 and each field line `i` at `|start| + 2 + off fls
@@ -33,24 +32,22 @@ namespace Http1Rfc
 /-- The limits with the header limit the client counts a whole response
 head against (`max_response`). -/
 def respLim (lim : Limits) : Limits :=
-  { lim with maxHeader := lim.maxMethod + lim.maxTarget + lim.maxHeader + 11 }
+  { lim with maxHeader := lim.maxStatusLine + lim.maxHeader + 1 }
 
 /-- The bounds the client's scanner reads a response head with. -/
 def cltB (lim : Limits) : LB := cltLB (respLim lim) Usize.max
 
-/-- The most octets a response head the client reads has: a status-line as
-long as a request-line within the limits (`maxMethod + maxTarget + 10`),
-its CRLF, and a header section of `maxHeader` octets. -/
-def respMax (lim : Limits) : Nat := lim.maxMethod + lim.maxTarget + lim.maxHeader + 12
+/-- The most octets a response head the client reads has: a status-line of
+`maxStatusLine` octets, its CRLF, and a header section of `maxHeader` octets. -/
+def respMax (lim : Limits) : Nat := lim.maxStatusLine + lim.maxHeader + 2
 
-/-- A complete response head with a status-line no longer than a
-request-line within the limits and a header section, with the empty line
-that ends it, within `maxHeader` octets (as `ResponseWithin` measures it) is
-within `respMax`. -/
+/-- A complete response head with a status-line within `maxStatusLine` and a
+header section, with the empty line that ends it, within `maxHeader` octets
+(as `ResponseWithin` measures them) is within `respMax`. -/
 theorem respMax_of_within (lim : Limits) (ch : Choices) (h0 : ch.emptyLinesBeforeResponse = 0)
     (w st : Bytes) (fls : List Bytes) (ah : Bytes)
     (hc : headOf ch false w = .complete st fls ah)
-    (hst : st.length ≤ lim.maxMethod + lim.maxTarget + 10)
+    (hst : st.length ≤ lim.maxStatusLine)
     (hsec : (joinLines fls ++ CRLF).length ≤ lim.maxHeader) :
     w.length - ah.length ≤ respMax lim := by
   rw [headOf_client ch h0, scanHead_complete_iff] at hc
@@ -63,9 +60,8 @@ theorem respMax_of_within (lim : Limits) (ch : Choices) (h0 : ch.emptyLinesBefor
 /-- The client's head bounds, as the reference of the lines reads them. -/
 theorem lbOf_client (limits : http1.head.Limits) (bd : http1.lines.Bounds) (lim : Limits)
     (h : http1.decoder.bounds limits false true = ok bd)
-    (hfit : limits.max_method.val + limits.max_target.val + limits.max_header.val + 11 ≤
-      Usize.max)
-    (hT : limits.max_target.val = lim.maxTarget) (hM : limits.max_method.val = lim.maxMethod)
+    (hfit : limits.max_status_line.val + limits.max_header.val + 1 ≤ Usize.max)
+    (hS : limits.max_status_line.val = lim.maxStatusLine)
     (hH : limits.max_header.val = lim.maxHeader) : lbOf true bd = cltB lim := by
   obtain ⟨r, hr, hrv⟩ := Http1BridgeDecoder.max_response_spec limits
   have hr' := hrv (by unfold Http1BridgeDecoder.respLimit; omega)
@@ -73,7 +69,7 @@ theorem lbOf_client (limits : http1.head.Limits) (bd : http1.lines.Bounds) (lim 
   simp only [hr, Bool.false_eq_true, ↓reduceIte, bind_ok, Result.ok.injEq] at h
   subst h
   unfold Http1BridgeDecoder.respLimit at hr'
-  simp [lbOf, cltB, cltLB, respLim, hr', hT, hM, hH]
+  simp [lbOf, cltB, cltLB, respLim, hr', hS, hH]
 
 /-! ## Where the lines of a response head are -/
 

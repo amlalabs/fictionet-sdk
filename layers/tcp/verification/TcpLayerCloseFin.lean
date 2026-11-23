@@ -55,7 +55,8 @@ local notation "LIVE " a:max tr:max =>
   (TcpProtoSpec.connectionLive a tr = true)
 
 section close
-variable {B : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+  (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
 /-- RFC 9293 section 3.10.4 as `rfc/tcp` states it: a CLOSE the row takes in
 SYN-RECEIVED, ESTABLISHED or CLOSE-WAIT is serviced where `UserCallsStateOk`
@@ -71,7 +72,7 @@ The row is read against the log as `TcpLayerUser.calls_rfc` reads it: a
 row that is neither CLOSED nor LISTEN holds a live connection, not
 listening (`heldR`), and a CLOSE in the log means the row's FIN is queued
 or sent (`closeR`). -/
-theorem close_rfc {M : Type} (c c' : conn.Conn B) (a : TcpProtoSpec.Agreed)
+theorem close_rfc {M : Type} (c c' : conn.Conn B E) (a : TcpProtoSpec.Agreed)
     (tr : List (TcpProtoSpec.Entry M)) (t : Nat)
     (hs : c.state = conn.State.SynReceived ∨ c.state = conn.State.Established ∨
       c.state = conn.State.CloseWait)
@@ -79,7 +80,7 @@ theorem close_rfc {M : Type} (c c' : conn.Conn B) (a : TcpProtoSpec.Agreed)
     (heldR : c.state ≠ conn.State.Closed → c.state ≠ conn.State.Listen →
       LIVE a tr ∧ TcpProtoSpec.listening tr = false)
     (closeR : List.any tr TcpProtoSpec.Entry.closeCall = true → c.send.fin ≠ conn.Fin.None)
-    (hclose : user.Conn.close iR iM c = ok (core.result.Result.Ok (), c')) :
+    (hclose : user.Conn.close iR iM eR eM c = ok (core.result.Result.Ok (), c')) :
     TcpProtoSpec.UserCallsStateOk a (tr ++ [TcpProtoSpec.Entry.user t TcpProtoSpec.UserCall.close]) ∧
     c'.send.fin = conn.Fin.Queued ∧
     (List.any (tr ++ [TcpProtoSpec.Entry.user t TcpProtoSpec.UserCall.close])
@@ -157,7 +158,7 @@ sent (SND.NXT is past them) sends the FIN on its next pull: the plan is a
 segment at SND.NXT with no text and the FIN bit. The pull is not one held
 for another segment: the SYN,ACK not yet sent (SND.NXT = ISS), a fast
 retransmit owed, or the ECN timer hold. -/
-theorem fin_queued_goes (c : conn.Conn B)
+theorem fin_queued_goes (c : conn.Conn B E)
     (hst : c.state ≠ conn.State.Closed ∧ c.state ≠ conn.State.Listen ∧
       c.state ≠ conn.State.SynSent ∧ c.state ≠ conn.State.SynReceived ∧
       c.state ≠ conn.State.TimeWait)
@@ -166,9 +167,9 @@ theorem fin_queued_goes (c : conn.Conn B)
     (hiss : c.send.next ≠ c.send.iss)
     (hres : c.resend = conn.Resend.No)
     (hecn : (c.cold_mask &&& conn.COLD_TX) = 0#u8 ∨ c.ecn.timer_hold = false) :
-    ∃ pl : output.Plan, output.Conn.plan iR iM c = ok (.Segment pl) ∧
+    ∃ pl : output.Plan, output.Conn.plan iR iM eR eM c = ok (.Segment pl) ∧
       pl.flags.val.testBit 0 = true ∧ pl.seq = c.send.next ∧ pl.text.val = 0 := by
-  have hu_any : ∀ X : conn.Conn B, X.send = c.send → conn.Conn.unsent iR iM X = ok 0#u64 := by
+  have hu_any : ∀ X : conn.Conn B E, X.send = c.send → conn.Conn.unsent iR iM eR eM X = ok 0#u64 := by
     intro X hX
     unfold conn.Conn.unsent
     obtain ⟨s1, hs1, hs1v⟩ := TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.sub0_spec X.send.next X.send.una)
@@ -180,9 +181,9 @@ theorem fin_queued_goes (c : conn.Conn B)
     apply UScalar.eq_of_val_eq
     rw [hs2v, TcpLayerArrive.cast_usize_u64, hs1v, hX]; simp; omega
   obtain ⟨h1, h2, h3, h4, h5⟩ := hst
-  have hopen : output.Conn.plan_open iR iM c =
+  have hopen : output.Conn.plan_open iR iM eR eM c =
       ok (.Segment { seq := c.send.next, text := 0#u64, flags := arrive.ACK ||| arrive.FIN }) := by
-    unfold output.Conn.plan_open
+    unfold output.Conn.plan_open output.Conn.plan_new
     simp only [hiss, ↓reduceIte, hres, bind_ok, uncurry_apply_pair, Bool.false_eq_true]
     rw [hu_any { c with resend := conn.Resend.No } rfl]
     cases hk : c.keep_alive_owed <;> rcases hecn with he | he <;>

@@ -213,9 +213,9 @@ inductive Below (Message : Type) where
 /-- What the application asks of the host. -/
 inductive Above where
   /-- An OPEN: it names no record; the host returns one. -/
-  | opens (o : Opens) (c : UserCall)
+  | opens (o : Opens) (c : UserAsk)
   /-- Another call, on the record `nm`. -/
-  | call (nm : Nat) (c : UserCall)
+  | call (nm : Nat) (c : UserAsk)
 
 /-- What the host tells the application. -/
 inductive Up where
