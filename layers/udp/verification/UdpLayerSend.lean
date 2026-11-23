@@ -79,7 +79,7 @@ theorem fits_family_rfc (remote : fictionet_core.addresses.Address) (len size4 s
     ∃ b, fits_family remote len size4 size6 = ok b ∧ (b = true ↔ Udp.Host.SendFits f req) := by
   unfold fits_family Udp.Host.SendFits Udp.Datagram.Fits Udp.Host.lengthLimit
   simp only [hlen, hopt, hfrag, List.length_nil, Nat.add_zero, Nat.sub_zero, Udp.headerLen,
-    Udp.maxLength, forall_const]
+    Udp.maxLength, true_or, forall_const]
   cases remote with
   | V4 a =>
     simp only at hfam hmms

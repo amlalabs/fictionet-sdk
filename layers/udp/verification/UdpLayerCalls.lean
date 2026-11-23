@@ -70,13 +70,14 @@ theorem bind_rfc {M P : Type}
     (refP : core.convert.AsRef P (Slice U8)) (mutP : core.convert.AsMut P (Slice U8))
     (s : Socket M P) (req : fictionet_interface_datagrams_with_ports.BindRequest)
     (hosts : List Udp.Host.Address) (ports : List Udp.Host.ReceivePort)
-    (f : Udp.Ephemeral.Facts)
+    (f : Udp.Ephemeral.Facts) (d : Udp.Ephemeral.Draw)
     (hloc : ∀ a, (requestOf req).address = some a → a ∈ hosts)
+    (hremnz : ∀ ra rp, (requestOf req).remote = some (ra, rp) → 1 ≤ rp)
     (hfam : ∀ la ra rp, (requestOf req).address = some la → (requestOf req).remote = some (ra, rp) →
       la.sameFamily ra = true)
     (hnotmem : (requestOf req).receivePort ∉ ports) :
     ∃ o s', Socket.bind refM mutM refP mutP s req = ok (o, s') ∧
-      Udp.Host.BindAllowed hosts ports f (requestOf req) (outcomeOf o) ∧
+      Udp.Host.BindAllowed hosts ports f d (requestOf req) (outcomeOf o) ∧
       (∀ p, o = .Bound p → portOf p = (requestOf req).receivePort ∧
         s'.port = req.port ∧ s'.address = req.address ∧ s'.remote = req.remote ∧
         s'.rx = s.rx ∧ s'.tx = s.tx) ∧
@@ -87,9 +88,8 @@ theorem bind_rfc {M P : Type}
       simp [Socket.bind, h0]
     refine ⟨_, _, e, ?_, fun _ hp => fictionet_interface_datagrams_with_ports.BindOutcome.noConfusion hp,
       fun _ _ => rfl⟩
-    show Udp.Host.BindRefusalAllowed hosts ports f _ .portZero
-    simp only [Udp.Host.BindRefusalAllowed, h0]
-    rfl
+    show Udp.Host.BindRefusalAllowed hosts ports f d _ .portZero
+    exact Or.inl (by simp [h0])
   · have e : Socket.bind refM mutM refP mutP s req =
         ok (.Bound { address := req.address, port := req.port, remote := req.remote },
           { s with port := req.port, address := req.address, remote := req.remote }) := by
@@ -98,7 +98,7 @@ theorem bind_rfc {M P : Type}
       fun _ hr => fictionet_interface_datagrams_with_ports.BindOutcome.noConfusion hr⟩
     · refine ⟨hloc, ?_, hnotmem, Or.inl ⟨rfl, by show req.port.val < 65536; scalar_tac⟩⟩
       intro ra rp hrem
-      refine ⟨?_, fun la hla => hfam la ra rp hla hrem⟩
+      refine ⟨hremnz ra rp hrem, ?_, fun la hla => hfam la ra rp hla hrem⟩
       cases hrr : req.remote with
       | none => simp [hrr] at hrem
       | some x =>

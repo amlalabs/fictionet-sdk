@@ -972,3 +972,53 @@ fn bind_refuses_non_local_and_family_mismatch_and_send_propagates_df_and_errors(
         Arrival::Up(FromUdp::PathMtu(n)) if n == notice
     ));
 }
+
+#[test]
+fn icmp_non_udp_protocol_discarded_and_bind_remote_port_zero_refused() {
+    let (me, you) = (ME.to_be_bytes(), YOU.to_be_bytes());
+    let mut u = layer();
+    u.source4 = ME;
+    u.source6 = 1;
+    let mut out = [0u8; 64];
+    // R2-m3: remote port 0 is refused with BindRefusal::PortZero.
+    assert!(matches!(
+        u.call(
+            0,
+            ToUdp::Bind(BindRequest {
+                address: Some(Address::v4(ME)),
+                port: 80,
+                remote: Some((Address::v4(YOU), 0)),
+            }),
+            &mut out
+        ),
+        Some(FromUdp::Bound {
+            outcome: BindOutcome::Refused(BindRefusal::PortZero),
+            handle: None
+        })
+    ));
+    assert!(matches!(
+        u.call(
+            0,
+            ToUdp::Bind(BindRequest {
+                address: None,
+                port: 80,
+                remote: Some((Address::v4(YOU), 0)),
+            }),
+            &mut out
+        ),
+        Some(FromUdp::Bound {
+            outcome: BindOutcome::Refused(BindRefusal::PortZero),
+            handle: None
+        })
+    ));
+    // R2-M4: ICMP error quoting a non-UDP protocol (e.g. TCP = 6) is discarded.
+    let _ = u.rows[0].bind(&BindRequest {
+        address: Some(Address::v4(ME)),
+        port: 53,
+        remote: None,
+    });
+    let quoted_pkt = error_octets(3, me, you, 53, 4000);
+    let mut tcp_err = error(3, me, you, &quoted_pkt);
+    tcp_err.protocol = 6;
+    assert!(matches!(u.arrive(0, below_error(tcp_err)), Arrival::Done));
+}

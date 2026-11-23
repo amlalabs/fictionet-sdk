@@ -364,6 +364,7 @@ scoped notation:max "udpReadingN" =>
            s.tos = rq.tos.val ∧
            s.hopLimit = Option.map (fun x : U8 => x.val) rq.hop_limit ∧
            s.dontFragment = rq.dont_fragment ∧
+           s.receiverLimit = none ∧
            s.options = [] ∧
            s.payload = octs octets ∧
            rq.payload.val = octets.length
@@ -375,6 +376,7 @@ scoped notation:max "udpReadingN" =>
            s.tos = rq.tos.val ∧
            s.hopLimit = Option.map (fun x : U8 => x.val) rq.hop_limit ∧
            s.dontFragment = rq.dont_fragment ∧
+           s.receiverLimit = none ∧
            s.options = [] ∧
            rq.payload.val = s.payload.length
        | .refusal pu, .portUnreachable a => a = arrivalN pu.datagram
@@ -572,7 +574,7 @@ private theorem kept_step {facts : Udp.Host.Facts}
     {l es : List (Udp.Host.Ev Msg)} {q q' : Udp.Host.Run}
     {h xs : List (Calls.Ev Bl Ab fictionet_core.layer.NoUnit Ur Rd Rf Qy An Nr)}
     (hr : Rfc.Runs (fun q : Udp.Host.Run => facts.Coherent ∧ q = { host := { ports := [] } })
-      (fun q e q' => e.Factual facts ∧ Udp.Host.RunStep (Message := Msg) q e q') l q)
+      (fun q e q' => e.Factual facts q ∧ Udp.Host.RunStep (Message := Msg) q e q') l q)
     (k : Kept (Udp.Host.form Msg facts) rd l h)
     (hsteps : RunSteps facts q es q')
     (hb : es.flatMap Udp.Host.Ev.below = tookBelow rd h xs)
@@ -700,7 +702,7 @@ theorem udp_meets_rfc {X M P R : Type}
   obtain ⟨hf_set, hf_hosts, hf_tp, hf_send, hf_view, hf_ef⟩ := factsN_eq s₀ ef
   have hcfg : CfgOk c := ⟨le_refl _, hs4, hs6⟩
   have hcoh : facts.Coherent :=
-    factsCoherent_of_cfg facts hf_hosts hf_tp hf_send hf_view (by rw [hf_ef]; exact hef)
+    factsCoherent_of_cfg hcfg facts hf_hosts hf_tp hf_send hf_view (by rw [hf_ef]; exact hef)
   have hM' : Lawful refM mutM := hM
   have hP' : Lawful refP mutP := hP
   have hRows' : RowsOk rowsI := hRows
@@ -708,7 +710,7 @@ theorem udp_meets_rfc {X M P R : Type}
       List (Calls.Ev Bl Ab fictionet_core.layer.NoUnit Ur Rd Rf Qy An Nr) → Prop :=
     fun s l h => ∃ q,
       Rfc.Runs (fun q : Udp.Host.Run => facts.Coherent ∧ q = { host := { ports := [] } })
-        (fun q e q' => e.Factual facts ∧ Udp.Host.RunStep (Message := Msg) q e q') l q ∧
+        (fun q e q' => e.Factual facts q ∧ Udp.Host.RunStep (Message := Msg) q e q') l q ∧
       Kept (Udp.Host.form Msg facts) rd l h ∧
       Sim refM refP rowsI c s q (ups h) n with hReldef
   refine ⟨Rel, ?_, ?_⟩
@@ -774,19 +776,22 @@ theorem udp_meets_rfc {X M P R : Type}
         obtain ⟨n', i, sock, hcnt', hi, hsi, hp0⟩ := hadm
         have hn' : n' = n := by rw [hsim.count, Result.ok.injEq] at hcnt'; exact hcnt'.symm
         subst n'
+        set d0 : Udp.Ephemeral.Draw := facts.ephemeralDraw q.host.ports (bindOf req)
         obtain ⟨x, s', hcall, r, host', hstep, hans, hsim'⟩ :=
-          bind_sim refM mutM refP mutP rowsI hRows' hcfg hsim now req out facts.ephemeral
+          bind_sim refM mutM refP mutP rowsI hRows' hcfg hsim now req out facts.ephemeral d0
             ⟨i, hi, sock, hsi, hp0⟩
-        set ev : Udp.Host.Ev Msg := .step (.bind (hostAddressesOf c) facts.ephemeral (bindOf req)) (.bind r)
+        set ev : Udp.Host.Ev Msg := .step (.bind (hostAddressesOf c) facts.ephemeral d0 (bindOf req)) (.bind r)
         have hrun' : Rfc.Runs (fun q : Udp.Host.Run => facts.Coherent ∧ q = { host := { ports := [] } })
-            (fun q e q' => e.Factual facts ∧ Udp.Host.RunStep (Message := Msg) q e q')
+            (fun q e q' => e.Factual facts q ∧ Udp.Host.RunStep (Message := Msg) q e q')
             (l ++ [ev]) { q with host := host' } :=
-          Rfc.Runs.snoc hrun ⟨⟨hf_hosts.symm, rfl⟩, ⟨hstep, rfl, rfl⟩⟩
+          Rfc.Runs.snoc hrun ⟨⟨hf_hosts.symm, rfl, rfl⟩,
+            ⟨(fun _ h => by cases h), (fun _ _ h => by cases h), hstep, rfl, rfl⟩⟩
         have hk' : Kept (Udp.Host.form Msg facts) rd (l ++ [ev])
             (h ++ [.above (.call (.Bind req, out)), .up (.answer (x, out))]) :=
           kept_step hrun hk
             (RunSteps.cons (e := ev) (q1 := { q with host := host' })
-              ⟨hf_hosts.symm, rfl⟩ ⟨hstep, rfl, rfl⟩ .nil)
+              ⟨hf_hosts.symm, rfl, rfl⟩
+              ⟨(fun _ h => by cases h), (fun _ _ h => by cases h), hstep, rfl, rfl⟩ .nil)
             rfl
             (by simp only [ev, Udp.Host.Ev.above, List.flatMap_cons, List.flatMap_nil,
               List.append_nil, tookAbove, habove, callOf])
@@ -804,14 +809,15 @@ theorem udp_meets_rfc {X M P R : Type}
           close_sim refM mutM refP mutP rowsI hRows' hsim now hd out
         set ev : Udp.Host.Ev Msg := .step (.close (handlePort (ups h) hd)) .closed
         have hrun' : Rfc.Runs (fun q : Udp.Host.Run => facts.Coherent ∧ q = { host := { ports := [] } })
-            (fun q e q' => e.Factual facts ∧ Udp.Host.RunStep (Message := Msg) q e q')
+            (fun q e q' => e.Factual facts q ∧ Udp.Host.RunStep (Message := Msg) q e q')
             (l ++ [ev]) { q with host := host' } :=
-          Rfc.Runs.snoc hrun ⟨trivial, ⟨hstep, rfl, rfl⟩⟩
+          Rfc.Runs.snoc hrun ⟨trivial,
+            ⟨(fun _ h => by cases h), (fun _ _ h => by cases h), hstep, rfl, rfl⟩⟩
         have hk' : Kept (Udp.Host.form Msg facts) rd (l ++ [ev])
             (h ++ [.above (.call (.Close hd, out)), .up (.answer (x, out))]) :=
           kept_step hrun hk
             (RunSteps.cons (e := ev) (q1 := { q with host := host' })
-              trivial ⟨hstep, rfl, rfl⟩ .nil)
+              trivial ⟨(fun _ h => by cases h), (fun _ _ h => by cases h), hstep, rfl, rfl⟩ .nil)
             rfl
             (by simp only [ev, Udp.Host.Ev.above, List.flatMap_cons, List.flatMap_nil,
               List.append_nil, tookAbove, habove, callOf])
@@ -829,14 +835,15 @@ theorem udp_meets_rfc {X M P R : Type}
           receive_sim refM mutM refP mutP rowsI hRows' hsim now hd out hadm
         set ev : Udp.Host.Ev Msg := .step (.receive (handlePort (ups h) hd)) (.received r)
         have hrun' : Rfc.Runs (fun q : Udp.Host.Run => facts.Coherent ∧ q = { host := { ports := [] } })
-            (fun q e q' => e.Factual facts ∧ Udp.Host.RunStep (Message := Msg) q e q')
+            (fun q e q' => e.Factual facts q ∧ Udp.Host.RunStep (Message := Msg) q e q')
             (l ++ [ev]) { q with host := host' } :=
-          Rfc.Runs.snoc hrun ⟨trivial, ⟨hstep, rfl, rfl⟩⟩
+          Rfc.Runs.snoc hrun ⟨trivial,
+            ⟨(fun _ h => by cases h), (fun _ _ h => by cases h), hstep, rfl, rfl⟩⟩
         have hk' : Kept (Udp.Host.form Msg facts) rd (l ++ [ev])
             (h ++ [.above (.call (.Receive hd, out)), .up (.answer (x, out'))]) :=
           kept_step hrun hk
             (RunSteps.cons (e := ev) (q1 := { q with host := host' })
-              trivial ⟨hstep, rfl, rfl⟩ .nil)
+              trivial ⟨(fun _ h => by cases h), (fun _ _ h => by cases h), hstep, rfl, rfl⟩ .nil)
             rfl
             (by simp only [ev, Udp.Host.Ev.above, List.flatMap_cons, List.flatMap_nil,
               List.append_nil, tookAbove, habove, callOf])
@@ -854,9 +861,10 @@ theorem udp_meets_rfc {X M P R : Type}
           query_sim refM mutM refP mutP rowsI hcfg hsim now qy hadm out
         set ev : Udp.Host.Ev Msg := .step (.query (hostViewOf c) (queryOf qy)) (.reply r)
         have hrun' : Rfc.Runs (fun q : Udp.Host.Run => facts.Coherent ∧ q = { host := { ports := [] } })
-            (fun q e q' => e.Factual facts ∧ Udp.Host.RunStep (Message := Msg) q e q')
+            (fun q e q' => e.Factual facts q ∧ Udp.Host.RunStep (Message := Msg) q e q')
             (l ++ [ev]) q :=
-          Rfc.Runs.snoc hrun ⟨hf_view.symm, ⟨hstep, rfl, rfl⟩⟩
+          Rfc.Runs.snoc hrun ⟨hf_view.symm,
+            ⟨(fun _ h => by cases h), (fun _ _ h => by cases h), hstep, rfl, rfl⟩⟩
         have hdown_ev : ev.down = [] := by
           cases r with
           | srcAddr _ => rfl
@@ -869,7 +877,8 @@ theorem udp_meets_rfc {X M P R : Type}
         have hk' : Kept (Udp.Host.form Msg facts) rd (l ++ [ev])
             (h ++ [.above (.call (.Query qy, out)), .up (.answer (x, out))]) :=
           kept_step hrun hk
-            (RunSteps.cons (e := ev) (q1 := q) hf_view.symm ⟨hstep, rfl, rfl⟩ .nil)
+            (RunSteps.cons (e := ev) (q1 := q) hf_view.symm
+              ⟨(fun _ h => by cases h), (fun _ _ h => by cases h), hstep, rfl, rfl⟩ .nil)
             rfl
             (by simp only [ev, Udp.Host.Ev.above, List.flatMap_cons, List.flatMap_nil,
               List.append_nil, tookAbove, habove, callOf])
@@ -949,7 +958,7 @@ theorem udp_meets_rfc {X M P R : Type}
       obtain ⟨o, s1, hprep, hsim1, hnone, hsome⟩ :=
         prepare_sim refM mutM refP mutP rowsI hRows' hsim now
       have hrun1 : Rfc.Runs (fun q : Udp.Host.Run => facts.Coherent ∧ q = { host := { ports := [] } })
-          (fun q e q' => e.Factual facts ∧ Udp.Host.RunStep (Message := Msg) q e q') (l ++ []) q := by
+          (fun q e q' => e.Factual facts q ∧ Udp.Host.RunStep (Message := Msg) q e q') (l ++ []) q := by
         rw [List.append_nil]; exact hrun
       have hk1 : Kept (Udp.Host.form Msg facts) rd (l ++ []) h := by
         rw [List.append_nil]; exact hk
