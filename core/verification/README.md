@@ -120,6 +120,15 @@ and every Lean package that requires it.
   has each part's log allowed by its own RFC spec and adjacent parts
   joined, refusals and the transports' API calls included (`Joined`,
   `JoinedPair`).
+- `stack-consequences/`: the consequences D1 to D12 of the stack acceptance
+  test, stated over what crosses the stack's two outer sides (frames, the
+  user's calls and answers, clock readings) and read by the RFC specs'
+  codecs, each a `Prop` over the predicate the headline theorem will
+  conclude (`D1 Meets` and the others). `NonTrivial.lean`: the stack that
+  gives nothing meets the safety half of every joined spec that takes its
+  inputs (`silent_allowed`) and fails each consequence, so none follows
+  from the safety half (`D1_needs_required` and the others). `Frames.lean`:
+  the codecs read each frame the peer sends as the scenario says.
 - `rfc-form/`: `rfc/link`, `rfc/udp`, `rfc/ip` and `rfc/tcp` read as `Rfc`,
   each as it is, a package of its own (`RfcFormLink.lean` and the others).
   `RfcFormTcpHost.lean` reads `rfc/tcp` for a whole host
