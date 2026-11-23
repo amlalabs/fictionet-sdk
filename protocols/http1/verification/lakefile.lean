@@ -280,3 +280,12 @@ package protoHttp1 where
 @[default_target] lean_lib Http1TrailerOver
 
 @[default_target] lean_lib Http1TrailerVerdict
+@[default_target] lean_lib Http1DecoderHeadTotal
+
+@[default_target] lean_lib Http1DecoderRequest
+
+@[default_target] lean_lib Http1DecoderRequestWitness
+
+@[default_target] lean_lib Http1DecoderRequestRfc
+
+@[default_target] lean_lib Http1TrailerPart

@@ -250,6 +250,9 @@ theorem scan_buffered {HEAD LINES : Usize} {B : LB} {bd : http1.lines.Bounds}
           q ++ sb rest ∧
         S.Inv (q ++ sb rest) d'.scanner d'.rows) ∧
       ((ref B (q ++ sb rest)).out ≠ .more → outOf found = (ref B (q ++ sb rest)).out ∧
+        (∃ bytes, http1.class.part (Array.to_slice d'.buffer) 0#usize d'.filled = ok bytes ∧
+          outOf found = (ref B (sb bytes)).out ∧
+          HeadScanned B (sb bytes) d'.scanner (Array.to_slice d'.rows)) ∧
         ((∃ n, found = .End n ∨ found = .EndOver n) →
           taken.val + q.length = settledAt B (q ++ sb rest) ∧
           d'.filled.val = settledAt B (q ++ sb rest) ∧
@@ -346,6 +349,7 @@ theorem scan_buffered {HEAD LINES : Usize} {B : LB} {bd : http1.lines.Bounds}
     simp only [Http1ChunkLine.specBytes, List.map_append] at hq ⊢
     rw [hq]
   · obtain ⟨hout, hhs, hat', hstop⟩ := hset (by rw [hsb4, hrefm]; exact hmo)
+    have hout0 := hout
     rw [hsb4, hrefm] at hout
     have hP' : q.length + count.val = q.length + min rest.val.length (HEAD.val - q.length) := by
       rw [hcv]
@@ -398,19 +402,57 @@ theorem scan_buffered {HEAD LINES : Usize} {B : LB} {bd : http1.lines.Bounds}
       · show RowsOf (ref B (P.take (settledAt B P))) s5 (Array.to_slice a1)
         rw [hkset, hreft, ← hrefm, ← hsb4]
         exact hhs
+    -- the octets of a head read to its end, kept in the buffer
+    have hwhole : ∀ n, (found = .End n ∨ found = .EndOver n) →
+        ∃ bytes, http1.class.part (Array.to_slice (Array.from_slice d.buffer s2)) 0#usize s5.at =
+          ok bytes ∧ outOf found = (ref B (sb bytes)).out ∧
+          HeadScanned B (sb bytes) s5 (Array.to_slice a1) := by
+      intro n hn
+      obtain ⟨-, hat, hsp, hsc⟩ := hdone n hn
+      obtain ⟨b, hb, hbv⟩ := Http1Bridge.part_spec (Array.to_slice (Array.from_slice d.buffer s2))
+        0#usize s5.at
+      have h1 : (Array.to_slice (Array.from_slice d.buffer s2)).val = s2.val := by
+        simp [Array.to_slice, ha]
+      have hle : s5.at.val ≤ s2.val.length := by
+        rw [hs2l, hbl, hat]
+        have hr : (ref B P).out = .done n.val ∨ (ref B P).out = .doneOver n.val := by
+          rcases hn with rfl | rfl
+          · exact Or.inl hout.symm
+          · exact Or.inr hout.symm
+        obtain ⟨k, v, hf⟩ := first_of_done B P n.val hr
+        rw [settledAt_some hf]
+        obtain ⟨h1, h2, -, h4⟩ := (first_some_iff B P k v).mp hf
+        have := hHEAD P (k - 1) (by omega) (fun i hi1 hi2 => h4 i hi1 (by omega))
+        omega
+      have hsbb : sb b = P.take (settledAt B P) := by
+        rw [← hsp]
+        simp only [Http1Bridge.sb, hbv, h1, Http1Bridge.range,
+          show (0#usize : Usize).val = 0 from rfl, Nat.zero_le, hle, and_self, ↓reduceIte,
+          List.drop_zero, ha]
+      refine ⟨b, hb, ?_, by rw [hsbb]; exact hsc⟩
+      rw [hsbb, hout]
+      have hr : (ref B P).out = .done n.val ∨ (ref B P).out = .doneOver n.val := by
+        rcases hn with rfl | rfl
+        · exact Or.inl hout.symm
+        · exact Or.inr hout.symm
+      obtain ⟨k, v, hf⟩ := first_of_done B P n.val hr
+      rw [settledAt_some hf, (ref_take_ge B P k k v hf (Nat.le_refl _)).1]
     cases found with
     | More => exact absurd rfl hne
     | End n =>
       exact ⟨_, _, _, rfl, ⟨_, _, _, _, rfl⟩, fun h => absurd h hmo,
-        fun _ => ⟨hout, fun _ => hdone n (Or.inl rfl), hstop, fun h => absurd rfl (h n).1⟩⟩
+        fun _ => ⟨hout, hwhole n (Or.inl rfl), fun _ => hdone n (Or.inl rfl), hstop,
+          fun h => absurd rfl (h n).1⟩⟩
     | EndOver n =>
       exact ⟨_, _, _, rfl, ⟨_, _, _, _, rfl⟩, fun h => absurd h hmo,
-        fun _ => ⟨hout, fun _ => hdone n (Or.inr rfl), hstop, fun h => absurd rfl (h n).2⟩⟩
+        fun _ => ⟨hout, hwhole n (Or.inr rfl), fun _ => hdone n (Or.inr rfl), hstop,
+          fun h => absurd rfl (h n).2⟩⟩
     | _ =>
       by_cases hc : core.num.Usize.wrapping_sub s5.at d.filled < count <;>
         simp only [hc, ↓reduceIte] <;>
         exact ⟨_, _, _, rfl, ⟨_, _, _, _, rfl⟩, fun h => absurd h hmo,
-          fun _ => ⟨hout, (fun ⟨n, h⟩ => by rcases h with h | h <;> cases h), hstop,
+          fun _ => ⟨hout, ⟨s4, hs4, hout0, hhs⟩,
+            (fun ⟨n, h⟩ => by rcases h with h | h <;> cases h), hstop,
             fun _ => ⟨by rw [hend, hcv], by rw [hend, hbuf', hP']⟩⟩⟩
 
 /-! ## A head the server accepts, and more octets after it -/
