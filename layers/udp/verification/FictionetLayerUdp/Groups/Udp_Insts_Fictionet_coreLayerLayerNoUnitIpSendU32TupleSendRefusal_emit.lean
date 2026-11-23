@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_copy_long_le
 public import FictionetProtoUdp.Groups.datagram_Checksum
-public import FictionetProtoUdp.Groups.datagram_begin
-public import FictionetProtoUdp.Groups.datagram_seal
+public import FictionetProtoUdp.Groups.datagram_quad_be
+public import FictionetProtoUdp.Groups.datagram_transmitted
 public import FictionetLayerUdp.Groups.HEADER
 public import FictionetLayerUdp.Groups.Checksummed
 public import FictionetLayerUdp.Groups.Queue_front
