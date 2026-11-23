@@ -218,7 +218,7 @@ variable {M Bf Rw Ow : Type} (mem : memory.Memory M Bf Rw Ow)
 
 /-- The TCP layer's two traits. -/
 local notation "tcpTakes " a:max =>
-  Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeSharedASliceU8CallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendU32TupleSendRefusalTuple
+  Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeRowReportCallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendU32TupleSendRefusalTuple
     a
 
 theorem length_ok (n : Usize) : ∃ r, fictionet_interface_datagrams.length n = ok r := by
@@ -230,8 +230,8 @@ theorem send_of_ok (n : fictionet_proto_tcp.segment.Network) (len : Usize) :
     ∃ r, send_of n len = ok r := by
   obtain ⟨p, hp⟩ := length_ok len
   cases n with
-  | V4 s d => exact ⟨_, by unfold send_of; simp only [addresses_of_v4, hp, bind_ok]; rfl⟩
-  | V6 s d => exact ⟨_, by unfold send_of; simp only [addresses_of_v6, hp, bind_ok]; rfl⟩
+  | V4 s d => exact ⟨_, by unfold send_of send_of_with; simp only [addresses_of_v4, hp, bind_ok]; rfl⟩
+  | V6 s d => exact ⟨_, by unfold send_of send_of_with; simp only [addresses_of_v6, hp, bind_ok]; rfl⟩
 
 /-- The call form's room rule (`MeetsRfc.arrive`, its second case) for TCP:
 while the host holds as many resets as its owed arena has places,
@@ -246,7 +246,7 @@ theorem untaken_while_owed (s : Tcp M Bf Rw Ow) (n : fictionet_proto_tcp.segment
       Machines.Calls.Owes (tcpTakes mem) s now := by
   have heq : s.owed_len = Slice.len (lw.view s.owed) :=
     UScalar.eq_of_val_eq (by rw [Slice.len_val]; exact hfull)
-  refine ⟨by unfold Tcp.take; rw [lw.as_ref, bind_ok]; simp [heq], ?_⟩
+  refine ⟨by unfold Tcp.take Tcp.take_with_ce; rw [lw.as_ref, bind_ok]; simp [heq], ?_⟩
   have hpos : s.owed_len > 0#usize := by
     have h0 : (0#usize).val = 0 := by simp
     have := hq.1
@@ -256,11 +256,11 @@ theorem untaken_while_owed (s : Tcp M Bf Rw Ow) (n : fictionet_proto_tcp.segment
   obtain ⟨r, hr⟩ := send_of_ok o.ends.network fictionet_proto_tcp.segment.FIXED_LEN
   have hc : Tcp.choose_len mem s now =
       ok (some fictionet_proto_tcp.segment.FIXED_LEN,
-        { s with prepared := Prepared.Reset }) := by
+        { s with prepared := Prepared.Reset, chosen_tos := 0#u8, chosen_hop_limit := none }) := by
     unfold Tcp.choose_len
     simp only [hpos, ↓reduceIte]
   refine ⟨{ len := fictionet_proto_tcp.segment.FIXED_LEN, requested := r, least := 0#usize },
-    { s with prepared := Prepared.Reset }, ?_⟩
+    { s with prepared := Prepared.Reset, chosen_tos := 0#u8, chosen_hop_limit := none }, ?_⟩
   show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
   unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
   rw [hc, bind_ok]
