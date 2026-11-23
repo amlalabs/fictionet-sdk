@@ -177,295 +177,346 @@ open fictionet_proto_tcp TcpSegmentCheck
   TcpProtoSpec.wrongLength => TcpOptionRfc.option_emitter_rfc
   TcpProtoSpec.maxShift => TcpOptionRfc.option_emitter_rfc
   -- The remaining `TcpProtoSpec` rules. None is a rule of the codec: each
-  -- reads the connection's log, its configuration or its replies, so a
-  -- theorem about one segment's octets cannot state it. Each was classified
-  -- and the classification checked by a second reader. "Layer theorem" names
-  -- the theorem in `layers/tcp/verification` whose statement reaches the
-  -- rule. `TcpLayerTop.tcp_meets_rfc` (`layers/tcp/verification/TcpLayerTop.lean`)
-  -- exists only on branch `stack/fused-by-compiler-tcp-tier1`, commit
-  -- ba43d6de2b106ba1915315b0bcb603636b63d4e7, and is not landed. Its statement
-  -- names `TcpProtoSpec.HostCalls.form` and reaches these rules only by
-  -- unfolding it (HostForm.form, RecReads, EndpointTrace, ValidTrace, EventOk).
-  -- Its proof keeps `HostNoConnOk` (no `.conn`, `.listen` or `.refused` host
-  -- event) with `Api.none` and all rows Closed, so on the readers' check it
-  -- reaches no connection log: its coverage of per-connection rules is
-  -- vacuous until it covers opened connections.
+  -- takes something one segment's octets do not hold (the connection's log
+  -- or agreed values, the host's state, its configuration or clocks, or two
+  -- segments: an arrival and the reply to it), and `protocols/tcp` has no
+  -- function that computes it. Each was rechecked against the rule's
+  -- definition (codec-udp-tcp-rows, 2026-11-23). What the codec does for
+  -- these rules (the option values, flags, sequence and acknowledgment fields
+  -- they read, and the octets of every segment they constrain) is covered
+  -- above by decode_rfc, options_rfc, decode_received_rfc and the four
+  -- Encodes theorems.
   --
-  -- Layer rule. RFC 5681 section 4.2: "A TCP receiver MUST NOT generate more
-  -- than one ACK for every incoming segment, other than to update the offered
-  -- window as the receiving application consumes new data." Layer theorem:
-  -- TcpLayerTop.tcp_meets_rfc (not landed), via ValidTrace.
+  -- Where the rule belongs: `layers/tcp/verification`, the TCP layer. Its
+  -- whole-layer theorem `TcpLayerTop.tcp_meets_rfc`
+  -- (`layers/tcp/verification/TcpLayerTop.lean`) is landed. Its statement
+  -- names `TcpProtoSpec.HostCalls.form`, which reaches the per-connection
+  -- rules below only by unfolding (HostForm.form, RecReads, EndpointTrace,
+  -- ValidTrace, EventOk). It is proved with `Api.none` (no user call) and
+  -- all rows Closed, and its invariant keeps `HostNoConnOk` (no `.conn`,
+  -- `.listen` or `.refused` host event), so no connection log is ever
+  -- formed: for every per-connection rule below its cover is vacuous until
+  -- it is proved with opened connections. "Should cover" names the file that
+  -- must state each rule over the translated layer.
+  --
+  -- Connection log rule. RFC 5681 section 4.2: "A TCP receiver MUST NOT
+  -- generate more than one ACK for every incoming segment, other than to
+  -- update the offered window as the receiving application consumes new
+  -- data." Should cover: TcpLayerTop.lean (tcp_meets_rfc, via ValidTrace).
   TcpProtoSpec.AckCountOk => not covered
-  -- Layer rule. RFC 9293 section 3.8.6.3 (MUST-40): "the delay MUST be less
-  -- than 0.5 seconds". Layer theorem: TcpLayerTop.tcp_meets_rfc (not landed),
-  -- via ValidTrace and ValidFinishedTrace.
+  -- Connection log rule. RFC 9293 section 3.8.6.3 (MUST-40): "the delay MUST
+  -- be less than 0.5 seconds". Reads the times of a received segment and of
+  -- the later ACK. Should cover: TcpLayerTop.lean (via ValidTrace and
+  -- ValidFinishedTrace).
   TcpProtoSpec.AckDeadlinesOk => not covered
-  -- Layer rule, SHOULD tier (RecommendedTrace only). RFC 5681 section 4.2:
-  -- out-of-order and gap-filling data SHOULD be acknowledged at once; RFC 9293
-  -- section 3.8.6.3 SHLD-19: "An ACK SHOULD be generated for at least every
-  -- second full-sized segment or 2*RMSS bytes of new data". Layer theorem:
-  -- none. HostCalls.form reads EndpointTrace only, never RecommendedTrace or
-  -- EndpointRecommended.
+  -- Connection log rule, SHOULD tier (RecommendedTrace only). RFC 5681
+  -- section 4.2: out-of-order and gap-filling data SHOULD be acknowledged at
+  -- once; RFC 9293 section 3.8.6.3 SHLD-19: "An ACK SHOULD be generated for
+  -- at least every second full-sized segment or 2*RMSS bytes of new data".
+  -- Should cover: TcpLayerTop.lean, by a theorem against RecommendedTrace;
+  -- HostCalls.form reads EndpointTrace only.
   TcpProtoSpec.AckPromptOk => not covered
-  -- Layer rule. RFC 9293 section 3.10.7 (3.10.7.3, 3.10.7.4), with RFC 7323
-  -- sections 3.2 and 5.3 and RFC 5961 section 3.2: the action taken on each
-  -- arriving segment, e.g. "if the ACK bit is off, drop the segment and
-  -- return". Layer theorem: TcpLayerTop.tcp_meets_rfc (not landed), via
-  -- RecvOk. Landed partial: TcpLayerSynSent.arrive_syn_sent_rfc (SYN-SENT only).
+  -- Connection log rule. RFC 9293 section 3.10.7 (3.10.7.3, 3.10.7.4), with
+  -- RFC 7323 sections 3.2 and 5.3 and RFC 5961 section 3.2: the action taken
+  -- on each arriving segment against the connection's state, e.g. "if the ACK
+  -- bit is off, drop the segment and return". Should cover: TcpLayerTop.lean
+  -- (via RecvOk). Landed partial: TcpLayerSynSent.arrive_syn_sent_rfc
+  -- (SYN-SENT only).
   TcpProtoSpec.ActionOk => not covered
-  -- Layer rule. RFC 7323 sections 2.2 and 2.3: "both sides MUST send Window
-  -- Scale options in their <SYN> segments to enable window scaling in either
-  -- direction"; "otherwise, it MUST set both Snd.Wind.Shift and
-  -- Rcv.Wind.Shift to zero." Layer theorem: TcpLayerTop.tcp_meets_rfc (not
-  -- landed), via EventOk; the agreed values are existential in the form.
+  -- Connection log rule. RFC 7323 sections 2.2 and 2.3: "both sides MUST send
+  -- Window Scale options in their <SYN> segments to enable window scaling in
+  -- either direction"; "otherwise, it MUST set both Snd.Wind.Shift and
+  -- Rcv.Wind.Shift to zero." Relates the agreed values to the two SYNs of
+  -- the log. Should cover: TcpLayerTop.lean (via EventOk).
   TcpProtoSpec.AgreedOk => not covered
-  -- Layer rule. RFC 9293 section 3.10.7.4 (challenge ACK; "MUST drop the
-  -- unacceptable segment") and RFC 5961 section 7 (ACK throttling, SHOULD).
-  -- Layer theorem: TcpLayerTop.tcp_meets_rfc (not landed), via RecvOk,
-  -- ActionOk.
+  -- Layer rule over the receive action and the configuration's
+  -- `ackThrottle`, not over octets. RFC 9293 section 3.10.7.4 (challenge ACK;
+  -- "MUST drop the unacceptable segment") and RFC 5961 section 7 (ACK
+  -- throttling, SHOULD). Should cover: TcpLayerTop.lean (via RecvOk,
+  -- ActionOk).
   TcpProtoSpec.ChallengeOk => not covered
-  -- Layer rule. RFC 9293 section 3.10.5 (ABORT), 3.10.7.4 LAST-ACK ("If our
-  -- FIN is now acknowledged, delete the TCB, enter the CLOSED state, and
-  -- return."), 3.10.8 TIME-WAIT timeout, and 3.6.1 MUST-13 ("it MUST linger in
-  -- the TIME-WAIT state for a time 2xMSL"). Layer theorem: none.
-  -- tcp_meets_rfc (not landed) reaches it only by unfolding, and its proof
-  -- produces no `.closed` connection event.
+  -- Connection log rule. RFC 9293 section 3.10.5 (ABORT), 3.10.7.4 LAST-ACK
+  -- ("If our FIN is now acknowledged, delete the TCB, enter the CLOSED state,
+  -- and return."), 3.10.8 TIME-WAIT timeout, and 3.6.1 MUST-13 ("it MUST
+  -- linger in the TIME-WAIT state for a time 2xMSL"). Should cover:
+  -- TcpLayerTop.lean; its proof produces no `.closed` connection event.
   TcpProtoSpec.CloseOk => not covered
-  -- Layer rule (host, no TCB). RFC 9293 section 3.10.7.1: "An incoming
-  -- segment containing a RST is discarded. An incoming segment not containing
-  -- a RST causes a RST to be sent in response." Layer theorem (landed):
-  -- TcpLayerDispatch.closed_rfc (layers/tcp/verification/TcpLayerDispatch.lean),
-  -- which names ClosedOk; it assumes `discardsSyn arr = false`, so the
-  -- discarded-SYN branch is not stated.
+  -- Host rule over an arrival and its reply (two segments, and IP's verdicts
+  -- on the arrival). RFC 9293 section 3.10.7.1: "An incoming segment
+  -- containing a RST is discarded. An incoming segment not containing a RST
+  -- causes a RST to be sent in response." The reply is formed in
+  -- `layers/tcp` (`arrive.reset_for`, `Tcp.write_reset`). Covered in the
+  -- layer: TcpLayerDispatch.closed_rfc
+  -- (layers/tcp/verification/TcpLayerDispatch.lean), which names ClosedOk;
+  -- it assumes `discardsSyn arr = false`, so the discarded-SYN branch is not
+  -- stated there.
   TcpProtoSpec.ClosedOk => not covered
-  -- Layer rule. RFC 9293 sections 3.1 and 3.4.1: "A connection is defined by
-  -- a pair of sockets"; the port pair is fixed for one connection. Layer
-  -- theorem: TcpLayerTop.tcp_meets_rfc (not landed), via ValidTrace.
+  -- Connection log rule. RFC 9293 sections 3.1 and 3.4.1: "A connection is
+  -- defined by a pair of sockets"; the port pair is fixed across one
+  -- connection's segments. Should cover: TcpLayerTop.lean (via ValidTrace).
   TcpProtoSpec.ConnectionPortsOk => not covered
-  -- Layer rule, SHOULD tier (RecommendedTrace only). RFC 3168 section 6.1.2:
-  -- "the CWR bit in the TCP header SHOULD NOT be set on retransmitted
-  -- packets." Layer theorem: none; HostCalls.form never reads
+  -- Connection log rule, SHOULD tier (RecommendedTrace only). RFC 3168
+  -- section 6.1.2: "the CWR bit in the TCP header SHOULD NOT be set on
+  -- retransmitted packets." Whether a segment is a retransmission is a fact
+  -- of the log. Should cover: TcpLayerTop.lean, by a theorem against
   -- RecommendedTrace.
   TcpProtoSpec.CwrRetransmitOk => not covered
-  -- Layer rule. RFC 9293 section 3.8.6 and 3.8.6.1 (MUST-36, zero-window
-  -- probe); RFC 7323 section 2.4 rules 3 to 5 (initial transmission within the
-  -- most recent ACK's window; retransmission rules). Layer theorem:
-  -- TcpLayerTop.tcp_meets_rfc (not landed), via SendOk, SendRules.
+  -- Connection log rule. RFC 9293 section 3.8.6 and 3.8.6.1 (MUST-36,
+  -- zero-window probe); RFC 7323 section 2.4 rules 3 to 5 (initial
+  -- transmission within the most recent ACK's window; retransmission rules).
+  -- Should cover: TcpLayerTop.lean (via SendOk, SendRules).
   TcpProtoSpec.DataWindowOk => not covered
-  -- Layer rule. RFC 2883 section 4 (D-SACK), through SackOptionOk (RFC 2018
-  -- sections 4 and 8). Layer theorem: TcpLayerTop.tcp_meets_rfc (not landed),
-  -- via SendRules, SackOptionOk.
+  -- Receiver-state rule: reads `SackState` (data held and the triggering
+  -- arrival). RFC 2883 section 4 (D-SACK), through SackOptionOk (RFC 2018
+  -- sections 4 and 8). Should cover: TcpLayerTop.lean (via SendRules,
+  -- SackOptionOk).
   TcpProtoSpec.DsackBlockOk => not covered
-  -- Layer rule, SHOULD tier (RecommendedTrace only). RFC 3168 section 6.1.1:
-  -- "If a host has received at least one non-ECN-setup SYN or non-ECN-setup
-  -- SYN-ACK packet, then it SHOULD NOT set ECT on data packets." Layer
-  -- theorem: none.
+  -- Connection log rule, SHOULD tier (RecommendedTrace only). RFC 3168
+  -- section 6.1.1: "If a host has received at least one non-ECN-setup SYN or
+  -- non-ECN-setup SYN-ACK packet, then it SHOULD NOT set ECT on data
+  -- packets." Should cover: TcpLayerTop.lean, by a theorem against
+  -- RecommendedTrace.
   TcpProtoSpec.EctKeptOffOk => not covered
-  -- Classification unresolved: the second reader refuted the cover by
-  -- tcp_meets_rfc (rfcReach does not descend through the rfc-form modules).
-  -- RFC 9293 sections 3.10.5, 3.10.7.4 (LAST-ACK) and 3.10.8 (TIME-WAIT
-  -- timeout).
+  -- Connection log rule: one event against the log before it (agreed values,
+  -- an owed RST close, abort, LAST-ACK and TIME-WAIT ends). RFC 9293 sections
+  -- 3.10.5, 3.10.7.4 (LAST-ACK) and 3.10.8 (TIME-WAIT timeout); RFC 7323
+  -- sections 2.2 and 2.3 through AgreedOk. Should cover: TcpLayerTop.lean.
+  -- The earlier second reader's point stands: the acceptance check's
+  -- rfcReach does not descend through the rfc-form modules, so even a
+  -- non-vacuous tcp_meets_rfc must name it in a form the check reaches.
   TcpProtoSpec.EventOk => not covered
-  -- Layer rule. RFC 9293 section 3.10.7.4 (segment acceptability against
-  -- RCV.NXT and RCV.WND) and RFC 7323 section 2.4 rule 1. Layer theorem:
-  -- TcpLayerTop.tcp_meets_rfc (not landed), via RecvOk.
+  -- Receiver-state rule: reads `RcvWindow` (RCV.NXT, RCV.WND and the windows
+  -- announced). RFC 9293 section 3.10.7.4 (segment acceptability) and RFC
+  -- 7323 section 2.4 rule 1. Should cover: TcpLayerTop.lean (via RecvOk).
+  -- Landed partial: TcpLayerAcceptable.acceptable_rfc states the Table 6
+  -- test (`acceptable`), not InWindowOk's announced windows.
   TcpProtoSpec.InWindowOk => not covered
-  -- Layer rule. RFC 7323 section 5.5: "an implementation of PAWS include a
-  -- mechanism to 'invalidate' the TS.Recent value when a connection is idle
-  -- for more than 24 days", with sections 5.2 and 5.3. Layer theorem:
-  -- TcpLayerTop.tcp_meets_rfc (not landed), via RecvOk.
+  -- Connection log rule. RFC 7323 section 5.5: "an implementation of PAWS
+  -- include a mechanism to 'invalidate' the TS.Recent value when a
+  -- connection is idle for more than 24 days", with sections 5.2 and 5.3.
+  -- Should cover: TcpLayerTop.lean (via RecvOk).
   TcpProtoSpec.InvalidateOk => not covered
-  -- Layer rule. RFC 9293 section 3.4.1 (MUST-9) and RFC 6528 section 3: "ISN
-  -- = M + F(localip, localport, remoteip, remoteport, secretkey) ... F() MUST
-  -- NOT be computable from the outside". Layer theorem: none. tcp_meets_rfc
-  -- (not landed) reaches it only vacuously (no SYN is sent in its logs);
-  -- landed TcpLayerIsn.isn_clock_ok proves IsnClockOk only.
+  -- Configuration rule, over every secret (`cfgOf`). RFC 9293 section 3.4.1
+  -- (MUST-9) and RFC 6528 section 3: "ISN = M + F(localip, localport,
+  -- remoteip, remoteport, secretkey) ... F() MUST NOT be computable from the
+  -- outside". The ISN is computed by `layers/tcp/src/lib.rs` (`isn`) with
+  -- core's `isn_hash` (`core/src/endpoints.rs`). Should cover:
+  -- TcpLayerIsn.lean, linked into TcpLayerTop.lean's `cfgOf`.
   TcpProtoSpec.IsnClockIndependent => not covered
-  -- Classification unresolved: the second reader refuted statement_mentions_rule
-  -- (the statement reaches it through rfc/ definitions) and found the cover
-  -- vacuous. RFC 9293 section 3.4.1 (MUST-8, the ISN clock).
+  -- Configuration rule over the ISN clock function (no octets). RFC 9293
+  -- section 3.4.1 (MUST-8, the ISN clock). Landed in the layer:
+  -- TcpLayerIsn.isn_clock_ok (layers/tcp/verification/TcpLayerIsn.lean)
+  -- proves IsnClockOk of the layer's clock `fun t => t * 250`; it is not yet
+  -- tied to tcp_meets_rfc, which assumes nothing about `cfgOf`'s clock.
+  -- Should cover: TcpLayerTop.lean, with the clock of TcpLayerIsn.lean.
   TcpProtoSpec.IsnClockOk => not covered
-  -- Classification unresolved: the second reader refuted the cover
-  -- (tcp_meets_rfc quantifies over every cfgOf with no link from core's
-  -- isn_hash to isnOffset). RFC 9293 section 3.4.1 (MUST-9) and RFC 6528
-  -- section 3.
+  -- Configuration rule over every secret (`cfgOf`'s `isnOffset`). RFC 9293
+  -- section 3.4.1 (MUST-9) and RFC 6528 section 3. Code: `layers/tcp/src/lib.rs`
+  -- (`isn`) and core's `isn_hash`. tcp_meets_rfc quantifies over every
+  -- `cfgOf` with no link from `isn_hash` to `isnOffset`. Should cover:
+  -- TcpLayerIsn.lean, linked into TcpLayerTop.lean.
   TcpProtoSpec.IsnKeyedOk => not covered
-  -- Layer rule (host, LISTEN). RFC 9293 section 3.10.7.2: "An incoming RST
-  -- should be ignored."; "An acceptable reset segment should be formed for any
-  -- arriving ACK-bearing segment"; on SYN "The connection state should be
-  -- changed to SYN-RECEIVED". Layer theorem (landed):
+  -- Host rule over an arrival at a listening socket and the outcome (a reply
+  -- segment or a new connection). RFC 9293 section 3.10.7.2: "An incoming
+  -- RST should be ignored."; "An acceptable reset segment should be formed
+  -- for any arriving ACK-bearing segment"; on SYN "The connection state
+  -- should be changed to SYN-RECEIVED". Covered in the layer:
   -- TcpLayerDispatch.listen_rfc (layers/tcp/verification/TcpLayerDispatch.lean),
   -- which names ListenOk; it assumes `discardsSyn arr = false`.
   TcpProtoSpec.ListenOk => not covered
-  -- Layer rule. RFC 7323 section 2.4 rule 4: retransmit "without regard to the
-  -- receiver window as long as the original segment was in window when it was
-  -- sent." Layer theorem: TcpLayerTop.tcp_meets_rfc (not landed), via
-  -- SendRules, DataWindowOk.
+  -- Connection log rule. RFC 7323 section 2.4 rule 4: retransmit "without
+  -- regard to the receiver window as long as the original segment was in
+  -- window when it was sent." Should cover: TcpLayerTop.lean (via SendRules,
+  -- DataWindowOk).
   TcpProtoSpec.OrigInWindow => not covered
-  -- Classification unresolved: the second reader did not confirm the cover
-  -- (the Reads-to-EventOk link was not traced). RFC 7323 section 5.7: "any TCP
+  -- Connection log rule: reads the agreed timestamps and the IP layer's path
+  -- MTU state in the configuration. RFC 7323 section 5.7: "any TCP
   -- implementation that implements PAWS MUST also implement Path MTU
-  -- Discovery."
+  -- Discovery." Should cover: TcpLayerTop.lean (via SendOk).
   TcpProtoSpec.PathMtuSendOk => not covered
-  -- Layer rule. RFC 7323 section 3.2: "If a TSopt is received on a connection
-  -- where TSopt was not negotiated in the initial three-way handshake, the
-  -- TSopt MUST be ignored and the packet processed normally." Layer theorem
-  -- (landed): TcpLayerArrive.arrive_rfc
-  -- (layers/tcp/verification/TcpLayerArrive.lean), which names PawsTsInput.
+  -- Connection rule: which TSval PAWS uses depends on `negotiated`, whether
+  -- the handshake agreed TSopt. RFC 7323 section 3.2: "If a TSopt is
+  -- received on a connection where TSopt was not negotiated in the initial
+  -- three-way handshake, the TSopt MUST be ignored and the packet processed
+  -- normally." The codec's part, the choice of one Timestamps option
+  -- (OptionChoice), is covered by decode_rfc. Covered in the layer:
+  -- TcpLayerArrive.arrive_rfc (layers/tcp/verification/TcpLayerArrive.lean),
+  -- which names PawsTsInput.
   TcpProtoSpec.PawsTsInput => not covered
-  -- Layer rule. RFC 9293 section 3.1 (the ACK field carries the next sequence
-  -- number expected), 3.10.7.4 and 3.10.8; RFC 7323 sections 4.3 and 5.3.
-  -- Layer theorem: TcpLayerTop.tcp_meets_rfc (not landed), via RecvOk,
-  -- ReplyOk, SendRules.
+  -- Connection log rule. RFC 9293 section 3.1 (the ACK field carries the
+  -- next sequence number expected), 3.10.7.4 and 3.10.8; RFC 7323 sections
+  -- 4.3 and 5.3. Should cover: TcpLayerTop.lean (via RecvOk, ReplyOk,
+  -- SendRules).
   TcpProtoSpec.RcvNxtOk => not covered
-  -- Layer rule. RFC 9293 section 3.10.7.4 (advance RCV.NXT; FIN ends the
-  -- stream) and RFC 2018 section 8 (a receiver may discard queued data not
-  -- yet acknowledged). Layer theorem: TcpLayerTop.tcp_meets_rfc (not landed),
-  -- via RecvOk.
+  -- Connection log rule. RFC 9293 section 3.10.7.4 (advance RCV.NXT; FIN ends
+  -- the stream) and RFC 2018 section 8 (a receiver may discard queued data
+  -- not yet acknowledged). Should cover: TcpLayerTop.lean (via RecvOk).
   TcpProtoSpec.ReceiveQueueOk => not covered
-  -- Layer rule, the SHOULD tier: ValidTrace plus AckPromptOk, WindowKeptOk,
-  -- EctKeptOffOk, CwrRetransmitOk and SackFullOk. RFC 9293 section 3.8.6
-  -- (SHLD-14) and SHLD-19; RFC 3168 sections 6.1.1 and 6.1.2; RFC 2018
-  -- section 4; RFC 5681 section 4.2. Layer theorem: none.
+  -- Connection log rule, the SHOULD tier: ValidTrace plus AckPromptOk,
+  -- WindowKeptOk, EctKeptOffOk, CwrRetransmitOk and SackFullOk. RFC 9293
+  -- section 3.8.6 (SHLD-14) and SHLD-19; RFC 3168 sections 6.1.1 and 6.1.2;
+  -- RFC 2018 section 4; RFC 5681 section 4.2. Should cover: TcpLayerTop.lean,
+  -- by a theorem against RecommendedTrace (none exists).
   TcpProtoSpec.RecommendedTrace => not covered
-  -- Classification unresolved: the second reader refuted
-  -- statement_mentions_rule (tcp_meets_rfc reaches it through rfc/
-  -- definitions). RFC 9293 sections 3.9.2.3 and 3.10.7.4; RFC 7323 sections
-  -- 2.4 and 5.3; RFC 3168 section 6.1.1; RFC 5961 section 3.2.
+  -- Connection log rule: each received segment against the log before it.
+  -- RFC 9293 sections 3.9.2.3 and 3.10.7.4; RFC 7323 sections 2.4 and 5.3;
+  -- RFC 3168 section 6.1.1; RFC 5961 section 3.2. Should cover:
+  -- TcpLayerTop.lean. As for EventOk, the acceptance check does not reach it
+  -- through rfc-form's definitions, so the cover must name it reachably.
   TcpProtoSpec.RecvOk => not covered
-  -- Classification unresolved: the second reader refuted
-  -- statement_mentions_rule. RFC 9293 section 3.6 MAY-2 condition (1):
-  -- "assigns its initial sequence number for the new connection to be larger
-  -- than the largest sequence number it used on the previous connection
-  -- incarnation".
+  -- Connection log rule over the previous incarnation's log. RFC 9293
+  -- section 3.6 MAY-2 condition (1): "assigns its initial sequence number for
+  -- the new connection to be larger than the largest sequence number it used
+  -- on the previous connection incarnation". Should cover: TcpLayerTop.lean
+  -- (via ReopenOk); the layer's reopen test is `arrive.Conn.can_reopen_time_wait`.
   TcpProtoSpec.ReopenIsnOk => not covered
-  -- Layer rule. RFC 9293 section 3.6 MAY-2: "MAY accept a new SYN from the
-  -- remote TCP endpoint to reopen the connection directly from TIME-WAIT
-  -- state", if it raises the ISN and "returns to TIME-WAIT state if the SYN
-  -- turns out to be an old duplicate". Layer theorem:
-  -- TcpLayerTop.tcp_meets_rfc (not landed), via IncReopens.
+  -- Connection log rule over two incarnations. RFC 9293 section 3.6 MAY-2:
+  -- "MAY accept a new SYN from the remote TCP endpoint to reopen the
+  -- connection directly from TIME-WAIT state", if it raises the ISN and
+  -- "returns to TIME-WAIT state if the SYN turns out to be an old
+  -- duplicate". Should cover: TcpLayerTop.lean (via IncReopens).
   TcpProtoSpec.ReopenOk => not covered
-  -- Layer rule, liveness over an endless run. RFC 9293 section 3.10.7: segment
-  -- processing forms a reply "and send it". Layer theorem: none.
-  -- EndpointRunOk, which holds it, is used by no theorem.
+  -- Liveness over an endless run of events. RFC 9293 section 3.10.7: segment
+  -- processing forms a reply "and send it". Should cover: TcpLayerTop.lean,
+  -- by a theorem over runs; EndpointRunOk, which holds it, is used by no
+  -- theorem.
   TcpProtoSpec.RepliesSent => not covered
-  -- Classification unresolved: the second reader refuted the cover
-  -- (tcp_meets_rfc's proof reaches no connection, so no owed reply is
-  -- formed). RFC 9293 section 3.10.7.4: "an acknowledgment should be sent in
-  -- reply ...: <SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK>".
+  -- Connection log rule: the reply a received segment owes, formed from
+  -- SND.NXT and RCV.NXT of the log. RFC 9293 section 3.10.7.4: "an
+  -- acknowledgment should be sent in reply ...:
+  -- <SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK>". Should cover: TcpLayerTop.lean
+  -- (via SendRules); its proof reaches no connection, so no owed reply is
+  -- formed.
   TcpProtoSpec.ReplyOk => not covered
-  -- Layer rule. RFC 9293 section 3.5.2 group 1: "If the incoming segment has
-  -- the ACK bit set, the reset takes its sequence number from the ACK field of
-  -- the segment; otherwise, the reset has sequence number zero and the ACK
-  -- field is set to the sum of the sequence number and segment length of the
-  -- incoming segment." Layer theorem (landed): TcpLayerDispatch.write_reset_rfc
+  -- Rule over two segments: the reset `r` for the offending segment `s`. RFC
+  -- 9293 section 3.5.2 group 1: "If the incoming segment has the ACK bit set,
+  -- the reset takes its sequence number from the ACK field of the segment;
+  -- otherwise, the reset has sequence number zero and the ACK field is set
+  -- to the sum of the sequence number and segment length of the incoming
+  -- segment." `protocols/tcp` has no reset builder; the reset is formed in
+  -- `layers/tcp` (`arrive.reset_for`, `Tcp.write_reset`) and its octets by
+  -- the codec's encoder (Encodes, covered above). Covered in the layer:
+  -- TcpLayerDispatch.write_reset_rfc
   -- (layers/tcp/verification/TcpLayerDispatch.lean), which names RstFormOk.
   TcpProtoSpec.RstFormOk => not covered
-  -- Layer rule. RFC 2018 section 8: "Except for the newest segment, all SACK
-  -- blocks MUST NOT report any old data which is no longer actually held by
-  -- the receiver." Layer theorem: TcpLayerTop.tcp_meets_rfc (not landed), via
-  -- SendRules, SackOptionOk.
+  -- Receiver-state rule: reads `SackState`. RFC 2018 section 8: "Except for
+  -- the newest segment, all SACK blocks MUST NOT report any old data which is
+  -- no longer actually held by the receiver." Should cover: TcpLayerTop.lean
+  -- (via SendRules, SackOptionOk).
   TcpProtoSpec.SackBlockOk => not covered
-  -- Layer rule, SHOULD tier (RecommendedTrace only). RFC 2018 section 4: "SACK
-  -- options SHOULD be included in all ACKs which do not ACK the highest
-  -- sequence number in the data receiver's queue". Layer theorem: none.
+  -- Connection log rule, SHOULD tier (RecommendedTrace only). RFC 2018
+  -- section 4: "SACK options SHOULD be included in all ACKs which do not ACK
+  -- the highest sequence number in the data receiver's queue". Should cover:
+  -- TcpLayerTop.lean, by a theorem against RecommendedTrace.
   TcpProtoSpec.SackFullOk => not covered
-  -- Layer rule. RFC 2018 sections 4 and 8 (the first block reflects the newest
-  -- segment), RFC 2883 section 4 (D-SACK). The option's wire form is the
-  -- codec's (options_rfc, encode_with_rfc). Layer theorem:
-  -- TcpLayerTop.tcp_meets_rfc (not landed), via SendRules.
+  -- Receiver-state rule: reads `SackState`. RFC 2018 sections 4 and 8 (the
+  -- first block reflects the newest segment), RFC 2883 section 4 (D-SACK).
+  -- The option's wire form is the codec's (options_rfc, encode_with_rfc).
+  -- Should cover: TcpLayerTop.lean (via SendRules).
   TcpProtoSpec.SackOptionOk => not covered
-  -- Layer rule. RFC 9293 section 3.7.1 (MUST-16): "Eff.snd.MSS = min(SendMSS+20,
-  -- MMS_S) - TCPhdrsize - IPoptionsize". Layer theorem:
-  -- TcpLayerTop.tcp_meets_rfc (not landed), via SendOk.
+  -- Connection rule over the agreed send MSS, MMS_S and the IP option size.
+  -- RFC 9293 section 3.7.1 (MUST-16): "Eff.snd.MSS = min(SendMSS+20, MMS_S) -
+  -- TCPhdrsize - IPoptionsize". The data length of an outgoing segment is
+  -- chosen in `layers/tcp/src/output.rs`. Should cover: TcpLayerTop.lean
+  -- (via SendOk).
   TcpProtoSpec.SegmentSizeOk => not covered
-  -- Classification unresolved: the second reader refuted the cover (the
-  -- agreed send MSS is existential in the form; layers/tcp/src/arrive.rs sets
-  -- send_mss to a value the rule need not allow). RFC 9293 section 3.7.1
-  -- (MUST-14, MUST-15).
+  -- Connection rule: the send MSS the connection assumes from the peer's
+  -- SYN, with the defaults 536 and 1220. RFC 9293 section 3.7.1 (MUST-14,
+  -- MUST-15). It constrains no octets: the codec's part, the MSS option's
+  -- value (Segment.mssValues), is covered by decode_rfc. The connection's
+  -- value is set in `layers/tcp` (`conn.rs` DEFAULT_MSS_V4 and DEFAULT_MSS_V6;
+  -- `arrive.rs` stores `min(peer, ours)` less the option octets in
+  -- `agreed.send_mss`, so the field holds an effective MSS, not SendMSS).
+  -- Should cover: TcpLayerTop.lean (via SendOk, SegmentSizeOk).
   TcpProtoSpec.SendMss => not covered
-  -- Classification unresolved: the second reader refuted
-  -- statement_mentions_rule and did not confirm the ISN clause. The Encodes
-  -- clause is the codec's (encode_rfc and the others above). RFC 9293
-  -- sections 3.1, 3.4.1, 3.7.1, 3.10.5, 3.10.7; RFC 7323 section 5.7; RFC 6528
-  -- section 3; RFC 3168 section 6.1.
+  -- Connection log rule: each sent segment against the log before it, with
+  -- the configuration's ISN. RFC 9293 sections 3.1, 3.4.1, 3.7.1, 3.10.5,
+  -- 3.10.7; RFC 7323 section 5.7; RFC 6528 section 3; RFC 3168 section 6.1.
+  -- Its Encodes clause is the codec's, covered above by the four Encodes
+  -- theorems. Should cover: TcpLayerTop.lean (the Allowed clause after each
+  -- send), named in a form the acceptance check reaches.
   TcpProtoSpec.SendOk => not covered
-  -- Layer rule. RFC 9293 section 3.8.5 and the sections cited in its clauses
-  -- (owed replies, sequence, ACK, ECN). Layer theorem:
-  -- TcpLayerTop.tcp_meets_rfc (not landed), via SendOk.
+  -- Connection log rule. RFC 9293 section 3.8.5 and the sections cited in its
+  -- clauses (owed replies, sequence, ACK, ECN). Should cover:
+  -- TcpLayerTop.lean (via SendOk).
   TcpProtoSpec.SendRules => not covered
-  -- Layer rule. RFC 9293 sections 3.1, 3.4 and 3.6: "the first data octet
-  -- immediately following the header is the lowest numbered, and the
-  -- following octets are numbered consecutively"; retransmissions keep their
-  -- data and FIN fixes the end. Layer theorem: TcpLayerTop.tcp_meets_rfc (not
-  -- landed), via SendRules.
+  -- Connection log rule. RFC 9293 sections 3.1, 3.4 and 3.6: "the first data
+  -- octet immediately following the header is the lowest numbered, and the
+  -- following octets are numbered consecutively"; retransmissions keep
+  -- their data and FIN fixes the end. Should cover: TcpLayerTop.lean (via
+  -- SendRules).
   TcpProtoSpec.SendSequenceOk => not covered
-  -- Layer rule. RFC 9293 section 3.10.7.4 (second, fourth and fifth checks)
-  -- and RFC 5961 sections 3.2, 4.2 and 5.2: "If the RST bit is set and the
-  -- sequence number exactly matches the next expected sequence number
-  -- (RCV.NXT), then TCP endpoints MUST reset the connection". Layer theorem:
-  -- TcpLayerTop.tcp_meets_rfc (not landed), via ActionOk; landed partial
-  -- TcpLayerArrive.arrive_rfc. The layer always mitigates, while the rule
-  -- requires `.reset` when cfg.rfc5961Rst = false.
+  -- Connection log rule. RFC 9293 section 3.10.7.4 (second, fourth and fifth
+  -- checks) and RFC 5961 sections 3.2, 4.2 and 5.2: "If the RST bit is set
+  -- and the sequence number exactly matches the next expected sequence
+  -- number (RCV.NXT), then TCP endpoints MUST reset the connection". Should
+  -- cover: TcpLayerTop.lean (via ActionOk); landed partial
+  -- TcpLayerArrive.arrive_rfc. Finding for the owner: the layer always
+  -- mitigates, while the rule requires `.reset` when cfg.rfc5961Rst = false.
   TcpProtoSpec.SyncedActionOk => not covered
-  -- Layer rule, log well-formedness: "Times never go back." No RFC text
-  -- states it. Layer theorem: TcpLayerTop.tcp_meets_rfc (not landed), via
-  -- ValidTrace and NonDecreasing.
+  -- Log well-formedness: "Times never go back." No RFC text states it; it
+  -- reads event times only. Should cover: TcpLayerTop.lean (via ValidTrace;
+  -- its invariant keeps HostCalls.NonDecreasing).
   TcpProtoSpec.TimesOk => not covered
-  -- Classification unresolved: the second reader refuted both the cover (the
-  -- proof reaches no connection) and the layer placement (the clock is an
-  -- input). RFC 7323 sections 4.1 and 5.4.
+  -- Configuration rule over the timestamp clock and the bytes sent over
+  -- time. RFC 7323 sections 4.1 and 5.4. The clock is the layer's input;
+  -- tcp_meets_rfc assumes nothing about `cfgOf`'s clock. Should cover:
+  -- TcpLayerTop.lean, with a theorem on the clock the layer is given.
   TcpProtoSpec.TsClockOk => not covered
-  -- Classification unresolved: the second reader refuted the cover
-  -- (tcp_meets_rfc assumes nothing about cfgOf's clock). RFC 7323 section
-  -- 4.1: "Values of this clock MUST be at least approximately proportional to
-  -- real time".
+  -- Configuration rule over the timestamp clock. RFC 7323 section 4.1:
+  -- "Values of this clock MUST be at least approximately proportional to
+  -- real time". Should cover: TcpLayerTop.lean, as for TsClockOk.
   TcpProtoSpec.TsClockProportional => not covered
-  -- Layer rule. RFC 9293 section 3.10.7.4 LAST-ACK ("If our FIN is now
-  -- acknowledged, delete the TCB") and 3.10.8 ("If the time-wait timeout
+  -- Connection log rule. RFC 9293 section 3.10.7.4 LAST-ACK ("If our FIN is
+  -- now acknowledged, delete the TCB") and 3.10.8 ("If the time-wait timeout
   -- expires on a connection, delete the TCB"), with the 500 ms ACK limit of
-  -- section 3.8.6.3. Layer theorem: TcpLayerTop.tcp_meets_rfc (not landed),
-  -- via the Finished clause of MeetsRfc and EndpointFinished.
+  -- section 3.8.6.3. Should cover: TcpLayerTop.lean (the Finished clause of
+  -- MeetsRfc and EndpointFinished).
   TcpProtoSpec.ValidFinishedTrace => not covered
-  -- Layer rule: a segment fit to send after the log (ValidTrace of the log
-  -- with it appended). RFC 9293, with RFC 7323 and RFC 6528 as cited in
-  -- ValidTrace. Layer theorem: TcpLayerTop.tcp_meets_rfc (not landed), via
-  -- the Allowed clause after each send.
+  -- Connection log rule: a segment fit to send after the log (ValidTrace of
+  -- the log with it appended). RFC 9293, with RFC 7323 and RFC 6528 as cited
+  -- in ValidTrace. Should cover: TcpLayerTop.lean (the Allowed clause after
+  -- each send).
   TcpProtoSpec.ValidOutgoing => not covered
-  -- Layer rule, the correct log. RFC 5681 section 4.2, RFC 9293 sections 3.1,
-  -- 3.4.1 (MUST-8, MUST-9) and 3.8.6.3, RFC 7323 sections 4.1 and 5.4, RFC
-  -- 6528 section 3. Layer theorem: TcpLayerTop.tcp_meets_rfc (not landed),
-  -- via EndpointTrace.
+  -- Connection log rule, the correct log. RFC 5681 section 4.2, RFC 9293
+  -- sections 3.1, 3.4.1 (MUST-8, MUST-9) and 3.8.6.3, RFC 7323 sections 4.1
+  -- and 5.4, RFC 6528 section 3. Should cover: TcpLayerTop.lean (via
+  -- EndpointTrace).
   TcpProtoSpec.ValidTrace => not covered
-  -- Layer rule, SHOULD tier (RecommendedTrace only). RFC 9293 section 3.8.6:
-  -- "A TCP receiver SHOULD NOT shrink the window, i.e., move the right window
-  -- edge to the left (SHLD-14)." Layer theorem: none.
+  -- Connection log rule, SHOULD tier (RecommendedTrace only). RFC 9293
+  -- section 3.8.6: "A TCP receiver SHOULD NOT shrink the window, i.e., move
+  -- the right window edge to the left (SHLD-14)." Compares the window a
+  -- segment announces with those announced before. Should cover:
+  -- TcpLayerTop.lean, by a theorem against RecommendedTrace.
   TcpProtoSpec.WindowKeptOk => not covered
-  -- Layer rule. RFC 9293 section 3.10.7.4 and RFC 5961 section 3.2: a
-  -- nonexact RST in the current receive window draws a challenge ACK; other
-  -- RSTs are dropped. Layer theorem (landed): TcpLayerArrive.arrive_rfc
+  -- Arithmetic over RCV.NXT, RCV.WND and a lifted sequence position, no
+  -- octets. RFC 9293 section 3.10.7.4 and RFC 5961 section 3.2: a nonexact
+  -- RST in the current receive window draws a challenge ACK; other RSTs are
+  -- dropped. Covered in the layer: TcpLayerArrive.arrive_rfc
   -- (layers/tcp/verification/TcpLayerArrive.lean), which names
-  -- rstInCurrentWindow; it always mitigates (as if cfg.rfc5961Rst = true) and
-  -- states only RSTs with no data.
+  -- rstInCurrentWindow; it always mitigates (as if cfg.rfc5961Rst = true)
+  -- and states only RSTs with no data.
   TcpProtoSpec.rstInCurrentWindow => not covered
-  -- Layer rule (added with the Audit-2 fixes, 9de847b03c). SHLD-1, RFC 9293
-  -- section 3.4.1: the first SYN selects its ISS by the clock-plus-keyed-hash
-  -- formula. Layer theorem: TCP top theorem (pending, Row 1).
+  -- Connection log rule. SHLD-1, RFC 9293 section 3.4.1: the first SYN
+  -- selects its ISS by the clock-plus-keyed-hash formula. The ISS is
+  -- computed in `layers/tcp/src/lib.rs` (`isn`). Should cover:
+  -- TcpLayerTop.lean, with TcpLayerIsn.lean's clock and core's `isn_hash`.
   TcpProtoSpec.IsnFormulaOk => not covered
-  -- Layer rule. SHLD-14, RFC 9293 section 3.8.6, at segment arrival: the
-  -- right edge of the receive window is not moved left. Layer theorem: TCP top
-  -- theorem (pending).
+  -- Connection log rule. SHLD-14, RFC 9293 section 3.8.6, at segment
+  -- arrival: the right edge of the receive window is not moved left. Should
+  -- cover: TcpLayerTop.lean.
   TcpProtoSpec.RecvWindowKeptOk => not covered
-  -- Layer rule. SHLD-31, RFC 9293 section 3.10.7.4, and RFC 2018 section 8:
-  -- in-window out-of-order data on a taken segment is held. Layer theorem:
-  -- TCP top theorem (pending).
+  -- Connection log rule. SHLD-31, RFC 9293 section 3.10.7.4, and RFC 2018
+  -- section 8: in-window out-of-order data on a taken segment is held.
+  -- Should cover: TcpLayerTop.lean.
   TcpProtoSpec.RetainOutOfOrderOk => not covered
-  -- Layer rule. SHLD-31 and RFC 2018 section 8 across outgoing segments:
-  -- held out-of-order data stays reported (SACK) in later segments. Layer
-  -- theorem: TCP top theorem (pending).
+  -- Connection log rule. SHLD-31 and RFC 2018 section 8 across outgoing
+  -- segments: held out-of-order data stays reported (SACK) in later
+  -- segments. Should cover: TcpLayerTop.lean.
   TcpProtoSpec.RetainOutOfOrderSendOk => not covered
-  -- Classification unresolved: no classification was made. RFC 7323 section
-  -- 4.1: "A TSecr value received in a segment MAY be used to update the
-  -- averaged RTT measurement only if the segment advances the left edge of
-  -- the send window".
+  -- Connection log rule: reads SND.UNA before and after the segment, the
+  -- agreed timestamps and the configuration's clock. RFC 7323 section 4.1:
+  -- "A TSecr value received in a segment MAY be used to update the averaged
+  -- RTT measurement only if the segment advances the left edge of the send
+  -- window". Should cover: TcpLayerTop.lean (via RecvOk).
   TcpProtoSpec.RttmOk => not covered
