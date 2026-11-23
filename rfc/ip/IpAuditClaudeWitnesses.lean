@@ -151,6 +151,42 @@ def tsFullWire : Bytes :=
   withChecksum [0x46, 0, 0, 24, 0, 1, 0, 0, 64, 17, 0, 0, 192, 0, 2, 1, 192, 0, 2, 2,
     68, 4, 5, 0xF0] 10
 
+def afterPaths : HostPaths := ⟨[⟨sendKey loopReq, peerIp4⟩], [], [], []⟩
+
+/-- Wire-level validity of `loopWire` (`192.0.2.2 -> 127.0.0.1`). -/
+theorem loopWire_plain : plainValid loopWire = true := by decide +kernel
+
+/-- `loopDatagram` carries no IPv4 options. -/
+theorem loopDatagram_options : loopDatagram.header.options = [] := by decide +kernel
+
+/-- `ipv4Meaning` decodes `loopWire` to `loopDatagram`. -/
+theorem loopWire_meaning : ipv4Meaning loopWire true = some loopDatagram := by decide +kernel
+
+/-- `loopWire` encodes `loopDatagram`. -/
+theorem loopWire_encodes : Ipv4Encodes loopDatagram loopWire := by
+  refine ⟨plainValid_valid loopWire_plain true, by decide +kernel, by decide +kernel, ?_,
+    loopWire_meaning⟩
+  rw [loopDatagram_options]; intro o ho; cases ho
+
+/-- With `toNetwork := true`, `Ipv4HostMaySend` rejects `loopDatagram` (`127.0.0.1`). -/
+theorem loop_hostMaySend :
+    ¬ Ipv4HostMaySend (hostAddresses gwCfg) false true false loopDatagram := by
+  unfold Ipv4HostMaySend hostAddresses v4IsThisNetwork v4IsLimitedBroadcast v4IsMulticast
+    v4IsLoopback
+  decide +kernel
+
+/-- `Ipv4Built` rejects `loopReq` for every datagram, including `loopDatagram`. -/
+theorem loop_built : ¬ Ipv4Built gwCfg 0 loopReq loopDatagram :=
+  c_ip_1_neg_loopback_built_rejected loopDatagram
+
+/-- Gateway lookup (`FirstHop`) still resolves `127.0.0.1` to the default gateway,
+showing it is specifically `Ipv4Built`/`Ipv4HostMaySend` (`toNetwork := true`) that
+blocks loopback egress. -/
+theorem loop_firstHop : FirstHop gwCfg emptyPaths (sendKey loopReq) peerIp4 := by
+  refine FirstHop.byDefault peerIp4 (by decide +kernel) ?_ (by decide +kernel) ?_
+  · intro e he; simp [HostPaths.route, emptyPaths] at he
+  · rintro ⟨-, h, -⟩; simp [emptyPaths] at h
+
 /-- Negative witness 1 (M-IP-1, refuting `tsFlag2_mustReject_unimplemented`):
 when `timestampImplemented = false`, `tsFlag2Wire` is NOT `Ipv4MustReject`. -/
 theorem m_ip_1_neg_tsFlag2_not_mustReject_unimplemented :
@@ -411,16 +447,46 @@ theorem m_ip_1_pos_receiver_contract_unimplemented_accepts_tsFull :
   | error _ => rw [hd] at h; cases h
   | ok d => exact ⟨d, rfl⟩
 
+/-- `Ipv4MustReject` rejects `tsFullWire` when `timestampImplemented = true` (the
+default) and does NOT mandatory-reject it when `timestampImplemented = false`. -/
+theorem tsFull_mustReject_default :
+    Ipv4MustReject tsFullWire ∧ ¬ Ipv4MustReject tsFullWire false := by
+  refine ⟨?_, ?_⟩
+  · refine ⟨.optionBadFlag 23, ⟨?_, Or.inr (Or.inl ⟨20, .tlv 68 4 [5, 0xF0], ?_, ?_⟩)⟩, rfl⟩
+    · unfold V4HeaderTrusted ChecksumVerifies; decide +kernel
+    · decide +kernel
+    · decide +kernel
+  · rintro ⟨e, he, hmand⟩
+    have hferr : (frameIpv4Options 20 (slice tsFullWire 20 (v4HeaderLen tsFullWire - 20))).error = none := by
+      decide +kernel
+    have hfitems : (frameIpv4Options 20 (slice tsFullWire 20 (v4HeaderLen tsFullWire - 20))).items =
+        [(20, .tlv 68 4 [5, 0xF0])] := by decide +kernel
+    cases e with
+    | truncated => revert he; unfold Ipv4HasError; decide +kernel
+    | badVersion => revert he; unfold Ipv4HasError; decide +kernel
+    | badIhl => revert he; unfold Ipv4HasError; decide +kernel
+    | badChecksum => revert he; unfold Ipv4HasError ChecksumVerifies; decide +kernel
+    | badTotalLength => revert he; unfold Ipv4HasError V4HeaderTrusted ChecksumVerifies; decide +kernel
+    | reservedFlag | fragmentMisaligned | optionDuplicate | twoSourceRoutes | nonzeroPadding =>
+      cases hmand
+    | optionNoLength _ | optionBadLength _ | optionBadPointer _ | optionBadFlag _ | optionNoRoom _ =>
+      obtain ⟨-, hopts⟩ := he
+      unfold Ipv4OptionsError at hopts
+      rcases hopts with hf | ⟨p, r, hmem, herr⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, eq⟩ |
+          ⟨_, _, _, _, _, _, _, _, _, _, _, _, eq⟩ | ⟨_, _, _, eq⟩
+      · rw [hferr] at hf; cases hf
+      · rw [hfitems] at hmem
+        simp only [List.mem_singleton, Prod.mk.injEq] at hmem
+        obtain ⟨rfl, rfl⟩ := hmem
+        simp [ipv4OptionErrors] at herr
+      all_goals cases eq
+
 /-- Negative witness 3 (M-IP-1): a receiver meeting `Ipv4ReceiverContract dec true`
 (Timestamp implemented) MUST still reject `tsFullWire` (overflow = 15). -/
 theorem m_ip_1_neg_receiver_contract_implemented_rejects_tsFull
     (dec : Bytes → Except Ipv4Error Ipv4Datagram) (h : Ipv4ReceiverContract dec true) :
-    ∃ e, dec tsFullWire = .error e := by
-  apply h.rejects_when_required
-  refine ⟨.optionBadFlag 23, ⟨?_, Or.inr (Or.inl ⟨20, .tlv 68 4 [5, 0xF0], ?_, ?_⟩)⟩, rfl⟩
-  · unfold V4HeaderTrusted ChecksumVerifies; decide +kernel
-  · decide +kernel
-  · decide +kernel
+    ∃ e, dec tsFullWire = .error e :=
+  h.rejects_when_required _ tsFull_mustReject_default.1
 
 /-! ## M-IP-2: `Ipv4TtlForward` bounds the decrement by `max 1 (residenceSeconds.getD 0)` -/
 
@@ -493,5 +559,14 @@ at data offset 56. -/
 theorem m_ip_3_pos_nonfirst_frag_exact_65535_accepted :
     (ipv6Walk fragWalkCfg (nonFirstFrag6 55)).result = .ok (.fragmentData 56) := by
   unfold ipv6Walk nonFirstFrag6 fragWalkCfg; decide +kernel
+
+#print axioms loopWire_plain
+#print axioms loopDatagram_options
+#print axioms loopWire_meaning
+#print axioms loopWire_encodes
+#print axioms loop_hostMaySend
+#print axioms loop_built
+#print axioms loop_firstHop
+#print axioms tsFull_mustReject_default
 
 end FictionetSpec.Ip.AuditClaudeWitnesses

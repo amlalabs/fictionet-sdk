@@ -1258,8 +1258,6 @@ def Receives (b : Bytes) (out : Except Error Frame) : Prop :=
 --          to select which is sent, and this switch MUST default to RFC-
 --          894.
 --
--- RFC1122                        LINK LAYER                   October 1989
---
 --          Note that the standard IP encapsulation in RFC-1042 does not
 --          use the protocol id value (K1=6) that IEEE reserved for IP;
 --          instead, it uses a value (K1=170) that implies an extension
@@ -1318,7 +1316,7 @@ def snapHeader (etherType : Nat) : Bytes := [170, 170, 3, 0, 0, 0] ++ u16 etherT
 a length frame: "IP datagrams and ARP requests and replies are transmitted
 in standard 802.2 LLC Type 1 Unnumbered Information format, control code 3,
 with the DSAP and the SSAP fields of the 802.2 header set to 170, the
-assigned global SAP value for SNAP. The 24-bit Organization Code in the
+assigned global SAP value for SNAP [6].  The 24-bit Organization Code in the
 SNAP is zero, and the remaining 16 bits are the EtherType" (RFC 1042,
 Frame Format). `none` when the data does not start with those headers. -/
 def snapClient (llc : Bytes) : Option (Nat × Bytes) :=
@@ -1328,9 +1326,10 @@ def snapClient (llc : Bytes) : Option (Nat × Bytes) :=
 
 /-- The client protocol and data of a received frame, in either
 encapsulation a host on an Ethernet reads. "Every Internet host connected
-to a 10Mbps Ethernet cable: MUST be able to send and receive packets using
-RFC-894 encapsulation; SHOULD be able to receive RFC-1042 packets,
-intermixed with RFC-894 packets" (RFC 1122 section 2.3.3). A type frame
+to a 10Mbps Ethernet cable:
+o    MUST be able to send and receive packets using RFC-894 encapsulation;
+o    SHOULD be able to receive RFC-1042 packets, intermixed with RFC-894 packets"
+(RFC 1122 section 2.3.3). A type frame
 names its EtherType (RFC 894). A length frame is an RFC 1042 packet when
 its LLC data starts with the SNAP header; its data is exactly the octets
 the Length field counts, the pad removed. "A receiver can distinguish
@@ -5447,13 +5446,14 @@ def optionSenderOk (o : RawOption) : Prop :=
 
 /-- The address a link-layer address option carries. Source Link-Layer
 Address "contains the link-layer address of the sender of the packet"
-(4.6.1): the interface's MAC address (RFC 2464 section 6). Target
-Link-Layer Address "contains the link-layer address of the target" (4.6.1):
-in an NA that is "the sender of the advertisement" (4.4), and in a Redirect
-it is the target's address (4.5 "The link-layer address for the target";
-8.2 "link-layer address of the target, if known"), so it appears only when
-the router knows it. 4.6.1 defines no target for RS, RA or NS, where the
-option is ignored; there only its format is fixed. -/
+(RFC 4861 section 4.6.1): the interface's MAC address (RFC 2464 section 6).
+Target Link-Layer Address "contains the link-layer address of the target"
+(RFC 4861 section 4.6.1): in an NA that is "the sender of the advertisement"
+(RFC 4861 section 4.4), and in a Redirect it is the target's address
+("The link-layer address for the target", RFC 4861 section 4.5;
+"link-layer address of the target, if known", RFC 4861 section 8.2), so it
+appears only when the router knows it. 4.6.1 defines no target for RS, RA
+or NS, where the option is ignored; there only its format is fixed. -/
 def linkAddrOk (s : Sender) (cause : Cause) (k : Kind) (o : RawOption) : Prop :=
   (o.type = optSourceLinkAddr → o.body = s.mac.toList)
   ∧ (o.type = optTargetLinkAddr →
@@ -5519,15 +5519,15 @@ def Encodes (s : Sender) (cause : Cause) (body : Body) (opts : List RawOption)
       -- (4.2).
       ∧ isLinkLocal ip.src ∧ s.assigned ip.src
       -- MaxRtrAdvInterval "MUST be no less than 4 seconds and no greater
-      -- than 1800 seconds" (6.2.1), with RFC 8319 section 4: "change 1800
-      -- to 65535 seconds".
+      -- than 1800 seconds" (RFC 4861 section 6.2.1). With RFC 8319 section 4:
+      -- "change 1800 to 65535 seconds".
       ∧ 4 ≤ s.maxRtrAdvInterval ∧ s.maxRtrAdvInterval ≤ 65535
       -- MinRtrAdvInterval "MUST be no less than 3 seconds and no greater
       -- than .75 * MaxRtrAdvInterval" (6.2.1).
       ∧ 3 ≤ s.minRtrAdvInterval ∧ 4 * s.minRtrAdvInterval ≤ 3 * s.maxRtrAdvInterval
       -- AdvDefaultLifetime "MUST be either zero or between
-      -- MaxRtrAdvInterval and 9000 seconds" (6.2.1), with RFC 8319
-      -- section 4: "change 9000 to 65535 seconds".
+      -- MaxRtrAdvInterval and 9000 seconds" (RFC 4861 section 6.2.1). With
+      -- RFC 8319 section 4: "change 9000 to 65535 seconds".
       ∧ (lifetime = 0 ∨ (s.maxRtrAdvInterval ≤ lifetime ∧ lifetime ≤ 65535))
       -- AdvReachableTime "MUST be no greater than 3,600,000" (6.2.1).
       ∧ (∀ r, reachable = some r → r ≤ 3600000)
@@ -5895,12 +5895,13 @@ def EthFrameOk (dst : Ip6) (r : Eth.Request) : Prop :=
 
 /-- RFC 2464 sections 2, 3 and 7: an IPv6 packet to `dst` in an Ethernet
 frame, on an interface whose link MTU is `linkMtu`. "The default MTU size
-for IPv6 packets on an Ethernet is 1500 octets. This size may be reduced by
-a Router Advertisement containing an MTU option which specifies a smaller
-MTU, or by manual configuration of each node." The link MTU is therefore at
-most 1500, and no packet longer than it is sent (RFC 8200 section 5). "The
-data field contains the IPv6 header followed immediately by the payload,
-and possibly padding octets to meet the minimum frame size." -/
+for IPv6 [IPV6] packets on an Ethernet is 1500 octets.  This size may be
+reduced by a Router Advertisement [DISC] containing an MTU option which
+specifies a smaller MTU, or by manual configuration of each node." (RFC
+2464 section 2). The link MTU is therefore at most 1500, and no packet
+longer than it is sent (RFC 8200 section 5). "The data field contains the
+IPv6 header followed immediately by the payload, and possibly padding octets
+to meet the minimum frame size" (RFC 2464 section 3). -/
 def Ipv6Encodes (linkMtu : Nat) (dst : Ip6) (packet : Bytes) (r : Eth.Request)
     (wire : Bytes) : Prop :=
   linkMtu ≤ maxEthernetMtu ∧ packet.length ≤ linkMtu
@@ -5922,7 +5923,7 @@ def interfaceIdentifier (mac : Eth.Mac) : Vector UInt8 8 :=
 example : interfaceIdentifier #v[0x34, 0x56, 0x78, 0x9A, 0xBC, 0xDE] =
     #v[0x36, 0x56, 0x78, 0xFF, 0xFE, 0x9A, 0xBC, 0xDE] := by decide
 
-/-- RFC 2464 section 5: "The IPv6 link-local address for an Ethernet
+/-- RFC 2464 section 5: "The IPv6 link-local address [AARCH] for an Ethernet
 interface is formed by appending the Interface Identifier, as defined
 above, to the prefix FE80::/64." -/
 def linkLocalOf (identifier : Vector UInt8 8) : Ip6 :=

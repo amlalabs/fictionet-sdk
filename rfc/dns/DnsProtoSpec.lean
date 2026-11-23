@@ -890,7 +890,7 @@ structure Header where
   1035 4.1.1 numbers the flag word's bits 0-15 from QR), most significant
   first: `z.val = 4 * Z + 2 * AD + CD`. RFC 1035 4.1.1 reserved all three
   as Z. RFC 2535 6.1 allocated bits 10 and 11 "from the previously
-  must-be-zero Z field" as AD and CD; RFC 4035 3.1.6, 3.2.2, 3.2.3 and 4.6
+  must-be-zero Z field" (RFC 2535 6.1) as AD and CD; RFC 4035 3.1.6, 3.2.2, 3.2.3 and 4.6
   and RFC 6840 5.7-5.9 define them now. RFC 6895 2 lists bit 9 alone as Z. -/
   z : Fin (2 ^ 3)
   /-- The low four bits of the response code. -/
@@ -1912,7 +1912,7 @@ RFC 2181 8:
 -/
 /-- RFC 2181 section 8, the value of a received TTL: "Implementations should
 treat TTL values received with the most significant bit set as if the entire
-value received was zero" (a requirement, RFC 2181 3). Otherwise the value. -/
+value received was zero" (RFC 2181 8; a requirement, RFC 2181 3). Otherwise the value. -/
 def RR.ttl (r : RR) : Nat := if r.ttlRaw.val < 2 ^ 31 then r.ttlRaw.val else 0
 
 /- RFC text (verbatim):
@@ -6857,10 +6857,11 @@ RFC 8945 4.2:
      extended RCODE covering TSIG processing.  In requests, this MUST
      be zero.
 
-RFC 8945 5.2:
-  If any of the checks fail, the server MUST generate an error response
-  with RCODE 9 (NOTAUTH) and include a TSIG RR with the appropriate
-  error code.
+RFC 8945 5.2.1:
+  If a non-forwarding server does not recognize the key or algorithm
+  used by the client (or recognizes the algorithm but does not
+  implement it), the server MUST generate an error response with RCODE
+  9 (NOTAUTH) and TSIG ERROR 17 (BADKEY).
 
 RFC 8659 4.1:
   To ensure compatibility with future extensions to CAA, DNS records
@@ -6905,7 +6906,7 @@ def SenderRules (m : Message) : Prop :=
   -- RFC 6891 6.1.4: Z set to zero by senders. Section 9: option code 65535 is
   -- reserved.
   (∀ o, m.opt? = some o → o.z.val = 0 ∧ ∀ op ∈ o.options, op.code.val ≠ 65535) ∧
-  -- RFC 6891 6.1.1: "the TSIG or SIG(0) RRs [must] be the last in the
+  -- RFC 6891 6.1.1 requires "the TSIG or SIG(0) RRs to be the last in the
   -- additional section whenever they are present".
   (∀ pre x post, m.additional = pre ++ x :: post → isTsigOrSig0 x = true → post = []) ∧
   -- RFC 9619 section 4 applies to responses as well as queries.
@@ -6933,7 +6934,7 @@ def QuerySenderRules (m : Message) : Prop :=
   SenderRules m ∧ m.header.qr = false ∧ m.header.opcode.val ≤ Opcode.status ∧
   -- RFC 6891 6.1.3: VERSION "Indicates the implementation level of the
   -- setter.  Full conformance with this specification is indicated by
-  -- version '0'."; section 7: OPT in a request indicates "that the requestor
+  -- version '0'." (RFC 6891 6.1.3); RFC 6891 7: OPT in a request indicates "that the requestor
   -- fully implements the given version of EDNS". The requestor here
   -- implements this specification, so it sets version 0.
   (∀ o, m.opt? = some o → o.version.val = 0) ∧
@@ -6944,9 +6945,9 @@ def QuerySenderRules (m : Message) : Prop :=
 /-! ### AD and CD (RFC 2535 6.1, RFC 4035, RFC 6840)
 
 RFC 2535 6.1 took AD and CD from the Z field. `SenderRules` leaves both free:
-RFC 6840 5.7 defines AD in a query as "a signal indicating that the
+RFC 6840 5.7 defines AD in a query as a signal indicating that the
 requester understands and is interested in the value of the AD bit in the
-response" (RFC 4035 4.6's "MUST clear the AD bit when composing query
+response (RFC 4035 4.6's "MUST clear the AD bit when composing query
 messages" is replaced), and RFC 4035 4.6 says a security-aware resolver "MAY
 set a query's CD bit". The MUSTs below bind security-aware name servers and
 resolvers (RFC 4033 2). Signature validation itself (RFC 4035 5) is outside
@@ -8176,10 +8177,10 @@ RFC 4034 3:
 -/
 /-- SIG (24, RFC 2535 4.1) and RRSIG (46, RFC 4034 3.1) carry the TYPE they
 cover in their first two RDATA octets. RFC 2181 5.3: these records "require
-special attention when considering the formation of Resource Record Sets";
-5.3.1: "it is specifically permitted for the authority section to contain
+special attention when considering the formation of Resource Record Sets" (RFC 2181 5.3);
+RFC 2181 5.3.1: “it is specifically permitted for the authority section to contain
 only those SIG RRs with the "type covered" field equal to the type field of
-an answer being returned", and each such SIG accompanies, and takes its TTL
+an answer being returned” (RFC 2181 5.3.1), and each such SIG accompanies, and takes its TTL
 from, the RRSet it covers (RFC 4034 3 states the same for RRSIG as "an
 exception to the [RFC2181] rules for TTL values"). So for the TTL, repeat
 and merge rules these RRs group by type covered as well. For every other
@@ -8329,8 +8330,8 @@ RFC 3597 3:
 -/
 /-- Same label, class, type and data (RFC 2181 section 5). Names in RDATA of
 the RFC 1035 formats compare case-insensitively; unknown-type RDATA compares
-octet for octet (RFC 3597 6: "RRs of unknown type ... are equal when their
-RDATA is bitwise equal"). -/
+octet for octet (RFC 3597 6: "Two RRs of the same unknown type are
+considered equal when their RDATA is bitwise equal"). -/
 def SameRR (a b : RR) : Prop := SameRRSet a b ∧ a.rdata.canon = b.rdata.canon
 
 /- RFC text (verbatim):
@@ -8376,21 +8377,21 @@ RFC 2181 7.1:
   records, if added, are to be placed in the authority section.
 -/
 /-- The rules of RFC 2181 on a sent response (all requirements, RFC 2181 3):
-* 5.2: "In no case may a server send an RRSet with TTLs not all equal":
+* RFC 2181 5.2: "In no case may a server send an RRSet with TTLs not all equal":
   every two RRs of one RRSet in the message carry the same TTL. SIG and
   RRSIG group by type covered (`SameRRSet`, RFC 2181 5.3), so SIGs covering
   different RRSets may carry those RRSets' different TTLs.
-* 5: two records with label, class, type and data all equal: "servers should
-  suppress such duplicates if encountered": no two RRs of the message are
+* RFC 2181 5: two records with label, class, type and data all equal: "servers should
+  suppress such duplicates if encountered" (RFC 2181 5): no two RRs of the message are
   the same RR.
-* 5.5: "A Resource Record Set should only be included once in any DNS
+* RFC 2181 5.5: "A Resource Record Set should only be included once in any DNS
   reply ... it should not be repeated in the same, or any other, section,
   except where explicitly required by a specification". The exception's
   only case is zone transfer, left out (see the header), so all RRs of one
   RRSet sit in one section. A SIG in the answer and a SIG covering another
   type in the authority section are different groups (RFC 2181 5.3.1), so
   that is not a repeat.
-* 7.1: "SOA records, if added, are to be placed in the authority section",
+* RFC 2181 7.1: "SOA records, if added, are to be placed in the authority section",
   so none in the additional section. -/
 def ResponseRRSetRules (m : Message) : Prop :=
   (∀ a ∈ m.records, ∀ b ∈ m.records, SameRRSet a b → a.ttlRaw = b.ttlRaw) ∧
@@ -8563,7 +8564,7 @@ RFC 2181 5.2:
 /-- RFC 2181 5.2: whether the data of `a` comes from an authoritative
 source. "Clients that are configured to send all queries to one, or more,
 particular servers should treat those servers as authoritative for this
-purpose": `configured` says the reply came from such a server (a
+purpose" (RFC 2181 5.2): `configured` says the reply came from such a server (a
 requirement, RFC 2181 3). -/
 def AuthoritativeSource (configured : Bool) (m : Message) (a : RR) : Prop :=
   configured = true ∨ AaCovers m a
@@ -8774,7 +8775,7 @@ RFC 2181 10.3:
 /-- An address record for `n` in class `cls`: A (RFC 1035 3.4.1) or AAAA
 (RFC 3596 2.1). RFC 2181 10.3: "Currently those will be A records, however in
 the future other record types giving addressing information may be
-acceptable"; RFC 3596 is that record type for IPv6. -/
+acceptable" (RFC 2181 10.3); RFC 3596 is that record type for IPv6. -/
 def hasAddress (rs : List RR) (n : Name) (cls : Fin (2 ^ 16)) : Prop :=
   ∃ r ∈ rs, (r.type.val = RRType.a ∨ r.type.val = RRType.aaaa) ∧ Name.Equiv r.name n ∧
     r.rclass = cls
@@ -8857,15 +8858,15 @@ RFC 2782 "The format of the SRV RR":
 -/
 /-- The targets of an RR that RFC 2181 10.2 and 10.3 and RFC 2782 constrain,
 each with whether it also needs an address.
-* RFC 2181 10.2: "the value of a PTR record must not be an alias".
+* RFC 2181 10.2: "the value of a PTR record must not be an alias" (RFC 2181 10.2).
 * RFC 2181 10.3: "The domain name used as the value of a NS resource
   record, or part of the value of a MX resource record must not be an
   alias. ... This domain name must have as its value one or more address
-  records."
+  records." (RFC 2181 10.3)
 * RFC 2782 Target: "The domain name of the target host. There MUST be one or
   more address records for this name, the name MUST NOT be an alias (in the
-  sense of RFC 1034 or RFC 2181)." ... "A Target of "." means that the
-  service is decidedly not available at this domain", so a root target has
+  sense of RFC 1034 or RFC 2181)." ... “A Target of "." means that the
+  service is decidedly not available at this domain” (RFC 2782 Target), so a root target has
   no requirement. -/
 def targetRequirements (r : RR) : List (Name × Bool) :=
   match r.rdata with
@@ -9147,8 +9148,8 @@ response triggers additional section processing. NS (3.3.11), MD (3.3.4),
 MF (3.3.5), MB (3.3.3) and MX (3.3.9) do. CNAME, SOA, MG, MR, NULL, PTR,
 HINFO, MINFO, TXT, A and WKS "cause no additional section processing"
 (3.3.1-3.4.2), and "A type AAAA query does not trigger additional section
-processing" (RFC 3596 2.3). RFC 3596 3 adds SRV (33), which "perform[s]
-type A additional section processing". What the processing adds is
+processing" (RFC 3596 2.3). RFC 3596 3 adds SRV (33) to the types that "perform
+type A additional section processing" (RFC 3596 3). What the processing adds is
 `AdditionalAddresses`. -/
 def triggersAdditional (type : Nat) : Bool :=
   type == RRType.ns || type == RRType.md || type == RRType.mf || type == RRType.mb ||
@@ -9182,9 +9183,9 @@ RFC 3596 3:
 /-- The name whose addresses additional section processing looks up for an
 RR, and whether AAAA records are looked up as well as A.
 * RFC 1035 3.3.11 (NS: "the usual additional section processing to locate a
-  type A record"), 3.3.9 (MX: "type A additional section processing for the
-  host specified by EXCHANGE"), 3.3.3, 3.3.4, 3.3.5 (MB, MD, MF: "looks up an
-  A type" record for MADNAME).
+  type A record", RFC 1035 3.3.11), RFC 1035 3.3.9 (MX: "type A additional section processing for the
+  host specified by EXCHANGE", RFC 1035 3.3.9), RFC 1035 3.3.3, 3.3.4, 3.3.5 (MB, MD, MF: "looks up an
+  A type" record for MADNAME, RFC 1035 3.3.3).
 * RFC 3596 3: NS, SRV and MX "must be redefined to perform both type A and
   type AAAA additional section processing". MB, MD and MF are not
   redefined, so they stay A only. RFC 2782 Target uses root as the unavailable
@@ -9274,12 +9275,12 @@ RFC 2181 5.3.1:
 -/
 /-- RFC 2181 5.1: "A query for a specific (or non-specific) label, class,
 and type, will always return all records in the associated RRSet", and
-5.3.1: "where SIG records are being returned in the answer section, in
+RFC 2181 5.3.1: "where SIG records are being returned in the answer section, in
 response to a query for SIG records, or a query for all records associated
 with a name (type=ANY) the entire SIG RRSet must be included, as for any
 other RR type". Stated against `held`, the data the server answers from,
-for the response `full` it built before truncation (5.1: "The response must
-be marked as "truncated" if the entire RRSet will not fit", `Truncation`).
+for the response `full` it built before truncation (RFC 2181 5.1: “The response must
+be marked as "truncated" if the entire RRSet will not fit” (RFC 2181 5.1), `Truncation`).
 Every RRSet (`SameRRSet`) that has an RR in the answer section is there
 whole; for a SIG or ANY query, every SIG at the owner name of a SIG in the
 answer is there (`SameOwnerType`). -/
@@ -9483,9 +9484,9 @@ RFC 1035 6.2:
 /-- RFC 2181 6.1: "A server for a zone should not return authoritative
 answers for queries related to names in another zone, which includes the NS,
 and perhaps A, records at a zone cut, unless it also happens to be a server
-for the other zone." 6.2: "in none of these cases should a server for the
+for the other zone." (RFC 2181 6.1) RFC 2181 6.2: "in none of these cases should a server for the
 parent zone, not also being a server for the subzone, set the AA bit in any
-response for a label at a zone cut." Both are requirements (RFC 2181 3).
+response for a label at a zone cut." (RFC 2181 6.2) Both are requirements (RFC 2181 3).
 `served` pairs each zone with its class (RFC 1035 3.3.11); serving a name
 in IN does not confer authority in CH. It is empty for a resolver
 answering from its cache. The names AA speaks for are the query name and the first
@@ -9563,9 +9564,9 @@ def CutDataUsable (z : Zone) (configured : List RR) (r : RR) : Prop :=
   (∃ c ∈ z.cuts, Name.Equiv r.name c ∧
     (r.type.val = RRType.ns ∨ r.type.val = 24 ∨ r.type.val = 25 ∨ r.type.val = 30 ∨
       -- RFC 4035 2.6: NSEC (47) and DS (43) at the parent side of a cut
-      -- "are authoritative for the parent", and 2.2 signs every
+      -- "are authoritative for the parent" (RFC 4035 2.6), and RFC 4035 2.2 signs every
       -- authoritative RRset, so their RRSIGs (46) too; not the delegation
-      -- NS RRset, which "MUST NOT be signed".
+      -- NS RRset, which "MUST NOT be signed" (RFC 4035 2.2).
       r.type.val = 47 ∨ r.type.val = 43 ∨
       (r.type.val = 46 ∧ (r.covered = some [0, 47] ∨ r.covered = some [0, 43])))) ∨
   ((r.type.val = RRType.a ∨ r.type.val = RRType.aaaa) ∧
@@ -9654,7 +9655,7 @@ RFC 2181 7.3:
 -/
 /-- RFC 2181 7.3 (requirements, RFC 2181 3): "the MNAME field of the SOA
 record should contain the name of the primary (master) server for the zone
-identified by the SOA. It should not contain the name of the zone itself."
+identified by the SOA. It should not contain the name of the zone itself." (RFC 2181 7.3)
 `primary` is the name of the zone's primary server, and `configured` the
 zone's data. -/
 def SoaMnameRule (z : Zone) (primary : Name) (configured : List RR) : Prop :=
@@ -9988,7 +9989,7 @@ RFC 1034 4.3.3:
        Z.X (presuming there is no explicit information for Z.X), but
        not to B.X, A.B.X, or X.
 -/
-/-- RFC 1034 4.3.3, "known to exist", and 4.3.2 step 3, "matching down,
+/-- RFC 1034 4.3.3 (known to exist), and RFC 1034 4.3.2 step 3, "matching down,
 label by label, in the zone": a name exists in zone `z`'s data
 `configured` of class `cls` when some RR of the zone owns it or a name
 below it. A name with no RRs but with RRs below it (an empty nonterminal)
@@ -10636,7 +10637,7 @@ RFC 6891 7:
   the DNS header's TC bit) is returned.
 -/
 /- RFC text (verbatim):
-RFC 768 Format:
+RFC 768 Fields:
   Length  is the length  in octets  of this user datagram  including  this
   header  and the data.   (This  means  the minimum value of the length is
   eight.)
@@ -11137,7 +11138,7 @@ def ResponseTo (q r : Message) : Prop :=
   q.header.qr = false ∧ r.header.qr = true ∧ r.header.id = q.header.id ∧
   r.header.opcode = q.header.opcode ∧ r.header.rd = q.header.rd ∧
   -- RFC 1034 6.2.1: "The question section of the response matches the
-  -- question section of the query." RFC 5452 4.2: "DNS packets, both
+  -- question section of the query." (RFC 1034 6.2.1) RFC 5452 4.2: "DNS packets, both
   -- queries and responses, contain a question section", and its 9.1 makes
   -- every resolver discard a response whose question differs. RFC 6891 7
   -- repeats it for EDNS ("the DNS header, question section, and an OPT
@@ -11155,7 +11156,7 @@ def ResponseTo (q r : Message) : Prop :=
   -- BADVERS; 7: the response holds at least the header, the question
   -- section and the OPT record, also when truncated. RFC 3225 section 3
   -- (the DO bit RFC 6891 6.1.4 defines by reference): "The DO bit of the
-  -- query MUST be copied in the response."
+  -- query MUST be copied in the response." (RFC 3225 section 3)
   (∀ o, q.opt? = some o →
     (∃ o', r.opt? = some o' ∧ o'.version.val = 0 ∧ o'.dnssecOk = o.dnssecOk) ∧
     (¬ StandardQuestionOverflow q → (o.version.val ≠ 0 ↔ r.rcode = Rcode.badVers))) ∧
@@ -12608,7 +12609,7 @@ RRSets are required (`AuthorityRequired`); an address record (A or AAAA,
 RFC 2181 5.4.1, RFC 3596) in the additional section whose owner is the
 target of one of them, in its class, and whose target is at or below that
 delegation's owner (the delegation point: section 2.1's servers "below the
-delegation point"), is in-domain glue. "When a name server generates a
+delegation point", RFC 9471 2.1), is in-domain glue. "When a name server generates a
 referral response, it MUST include all available glue records for
 in-domain name servers in the additional section, or MUST set TC=1 if
 constrained by message size." The delegation is read from the response
@@ -13171,14 +13172,14 @@ a logical section count overflows, with valid records and question names
 an oversized encoding is (`Exceeds`); no full wire message is needed first.
 * RFC 1035 4.2.1, RFC 6891 7: `rb` fits the limit; with OPT in the query,
   `sent` still holds the header, the question section and an OPT record
-  ("This MUST also occur when a truncated response ... is returned"), which
+  ("This MUST also occur when a truncated response ... is returned", RFC 6891 7), which
   `ResponseTo q sent` states.
 * RFC 1035 4.2.1: "Longer messages are truncated": a full response whose
   encoding fits goes out whole; otherwise `sent` keeps a subset of it.
 * RFC 2181 9 (requirements, RFC 2181 3): "The TC bit should be set in
   responses only when an RRSet is required as a part of the response, but
-  could not be included in its entirety", and 5.1: "The response must be
-  marked as "truncated" if the entire RRSet will not fit". So TC is set
+  could not be included in its entirety" (RFC 2181 9), and RFC 2181 5.1: “The response must be
+  marked as "truncated" if the entire RRSet will not fit” (RFC 2181 5.1). So TC is set
   exactly when an RR of a needed RRSet is missing from `sent`. This narrows
   RFC 1035 4.2.1 ("the TC bit is set") and agrees with RFC 1035 4.1.1 (TC:
   "this message was truncated due to length"): a message sent whole has TC
@@ -13187,7 +13188,7 @@ an oversized encoding is (`Exceeds`); no full wire message is needed first.
   response should be omitted, and the reply sent as is, with the TC bit
   clear", and 5.1 makes the RRSet the unit sent: an RRSet of `full` is in
   `sent` whole or not at all. The one choice: "Where TC is set, the partial
-  RRSet that would not completely fit may be left in the response", for a
+  RRSet that would not completely fit may be left in the response" (RFC 2181 9), for a
   needed RRSet.
 * RFC 9471 3.1: in-domain glue of a referral is needed data
   (`NeededInResponse`, `RequiredPart`): a referral sent without some of it
@@ -14040,12 +14041,12 @@ presence follows the received octets, for every error:
   requires copying its DO bit into the response OPT;
 * every RR decoded and none was OPT: "Lack of presence of an OPT record in a
   request MUST be taken as an indication that ... the responder MUST NOT
-  include an OPT record in its response" (7);
+  include an OPT record in its response" (RFC 6891 7);
 * decoding stopped before the octets show either: both are allowed, since
   the received octets do not say which case holds.
 With or without OPT, a question section that decoded is echoed (RFC 1034
 6.2.1: "The question section of the response matches the question section of
-the query"; RFC 5452 4.2), subject to the sender prohibition in RFC 9619
+the query", RFC 1034 6.2.1; RFC 5452 4.2), subject to the sender prohibition in RFC 9619
 section 4 (`ResponseQuestions`). -/
 def FormErrReply (opq : Bool) (b : Bytes) (r : Message) : Prop :=
   12 ≤ b.length ∧ octet b 2 / 128 = 0 ∧
@@ -14079,7 +14080,7 @@ RFC 6891 7:
   errors within EDNS.
 -/
 /-- RFC 6891 6.1.1: "If a query message with more than one OPT RR is
-received, a FORMERR (RCODE=1) MUST be returned", and 7: "If there is a
+received, a FORMERR (RCODE=1) MUST be returned" (RFC 6891 6.1.1), and RFC 6891 7: "If there is a
 problem with processing the OPT record itself ... a FORMERR MUST be
 returned". The obligation follows the OPT records the octets carry
 (`optScan`), whatever other errors the message also has: two OPT records
@@ -14168,7 +14169,7 @@ RFC 2181 9:
 /-- RFC 2181 section 9 (a requirement, RFC 2181 3): "When a DNS client
 receives a reply with TC set, it should ignore that response, and query
 again, using a mechanism, such as a TCP connection, that will permit larger
-replies." `replyLimit` is the size limit of the channel the reply came on,
+replies" (RFC 2181 9). `replyLimit` is the size limit of the channel the reply came on,
 `usedReply` says whether the client used the reply, and `requeryLimit` the
 limit of the channel of the client's new query (`none`: no new query). A
 channel that permits larger replies is one with a larger limit (TCP, or a
@@ -15571,7 +15572,7 @@ RFC 6891 5:
   their communications, as they are now deprecated.
 -/
 /-- RFC 6891 section 5: implementations "MUST NOT generate or pass Binary
-Labels in their communications." This is the rule for an agent that passes
+Labels in their communications" as they are now deprecated. This is the rule for an agent that passes
 DNS messages on as octets without decoding them, such as a middlebox that
 only forwards queries to a recursive resolver: `passes b` says it passes
 `b` on. It passes no message whose structure places a binary label
@@ -16581,7 +16582,7 @@ response `m` (all requirements, RFC 2181 3, except where a choice is named).
   trustworthiness and its lifetime, or an RR of `m` with the
   trustworthiness of where it sits (`Message.ranked`) and the lifetime `now`
   plus a TTL allowed for its RRSet by RFC 2181 5.2 and 8 (`RRSetTtl`; an
-  RRSet the client must ignore is never cached). 5.4: "if a server receives
+  RRSet the client must ignore is never cached). RFC 2181 5.4: "if a server receives
   an answer containing an RRSet that is identical to that in its cache, with
   the possible exception of the TTL value, it may, optionally, update the
   TTL in its cache with the TTL of the received answer": a kept entry of an
@@ -17051,7 +17052,7 @@ RFC 8020 2:
 /-- RFC 2308 section 1: "QNAME" is "the name in the query section of an
 answer, or where this resolves to a CNAME, or CNAME chain, the data field of
 the last CNAME. The last CNAME in this sense is that which contains a value
-which does not resolve to another CNAME." RFC 8020 2 repeats it: "if there
+which does not resolve to another CNAME." (RFC 2308 1) RFC 8020 2 repeats it: "if there
 is a chain of CNAME (or DNAME), the name that does not exist is the last of
 the chain ([RFC6604]) and not the QNAME. The NXDOMAIN stored in the cache is
 for the denied name". `n` is reached from the question through the answer's
@@ -17330,10 +17331,10 @@ to the query `q` at time `now` gives.
 * "The SOA record from the authority section MUST be cached": `e.soa` is an
   SOA of that class in `m`'s authority section. "Negative responses without
   SOA records SHOULD NOT be cached as there is no way to prevent the
-  negative responses looping forever": an entry is made only with one.
+  negative responses looping forever" (RFC 2308 5): an entry is made only with one.
 * The lifetime is at most the SOA's TTL as received (`RR.ttl`, RFC 2181 8),
   and may be less: "it is sensible for a resolver to limit for how long it
-  will cache a negative response". TTL zero gives no entry (`now < expires`
+  will cache a negative response" (RFC 2308 5). TTL zero gives no entry (`now < expires`
   is required of every held entry, `NegativeCacheUpdate`).
 * The NXT, NSEC and NSEC3 records and the signatures of `m`'s authority
   section are stored with it.
@@ -17376,10 +17377,10 @@ RFC 2308 8:
 -/
 /-- RFC 2308 5 and 8, RFC 2181 9: a negative cache `old` that becomes `new`
 at time `now` on receiving the response `m` to the query `q`.
-* No entry is held past its lifetime ("MUST NOT be used again").
+* No entry is held past its lifetime ("MUST NOT be used again", RFC 2308 5).
 * Every entry of `new` is an unexpired entry of `old`, unchanged, or the
   entry `m` gives (`NegativeCacheAdmit`). A response with TC set gives none
-  (RFC 2181 9: the client "should ignore that response").
+  (the client "should ignore that response", RFC 2181 9).
 * RFC 2308 8: "if a resolver caches anything it must also cache negative
   answers" (`caches`), and "Non-authoritative negative answers MAY be
   cached": an authoritative (AA) negative answer that is not truncated and
@@ -17470,9 +17471,12 @@ def Message.dnssecOk (q : Message) : Bool := q.opt?.any Opt.dnssecOk
 
 /- RFC text (verbatim):
 RFC 2308 5:
-  As with normal caching, it is sensible for a resolver to limit for
-  how long it will cache a negative response.  As a default, a value of
-  1-3 hours is recommended.
+  As with caching positive responses it is sensible for a resolver to
+  limit for how long it will cache a negative response as the protocol
+  supports caching for up to 68 years.  Such a limit should not be
+  greater than that applied to positive answers and preferably be
+  tunable.  Values of one to three hours have been found to work well
+  and would make sensible a default.
 
 RFC 2181 8:
   Implementations are always free to place an upper bound on any TTL
@@ -17517,13 +17521,13 @@ to the query `q` from the entry `e` of its negative cache `c`.
   answer of the type for NODATA (RFC 2308 2.1, 2.2).
 * "it MUST add the cached SOA record to the authority section of the
   response with the TTL decremented by the amount of time it was stored in
-  the cache", bounded by the entry's remaining lifetime `e.expires - now`
+  the cache" (RFC 2308 6), bounded by the entry's remaining lifetime `e.expires - now`
   (respecting local TTL capping under RFC 2308 5 and RFC 2181 8, matching
   `CacheServes`).
 * "If a NXT record was cached along with SOA record it MUST be added to the
-  authority section", and RFC 8020 2: the "resolver MUST return these NSEC or
+  authority section" (RFC 2308 6), and RFC 8020 2: the "resolver MUST return these NSEC or
   NSEC3 records in the response to the triggering query if the query had the
-  DNSSEC OK (DO) bit set." RFC 3225 section 3 limits both to such queries:
+  DNSSEC OK (DO) bit set." (RFC 8020 2) RFC 3225 section 3 limits both to such queries:
   with DO clear "those RRs MUST NOT be returned in the response (unless
   DNSSEC security RRs are explicitly queried for)". -/
 def NegativeCacheServes (now : Nat) (c : List NegativeEntry) (e : NegativeEntry)
@@ -17555,11 +17559,11 @@ RFC 2308 6:
   responses contain implicit referrals as does NODATA type 1 response.
 -/
 /-- RFC 2308 6, the recommended choices: "If a SIG record was cached along
-with a NXT record it SHOULD be added to the authority section" (for the
+with a NXT record it SHOULD be added to the authority section" (RFC 2308 6; for the
 queries RFC 3225 section 3 lets carry it, DO set), and "As with all answers
 coming from the cache, negative answers SHOULD have an implicit referral
 built into the answer ... characterised by NS records in the authority
-section referring the resolver towards a authoritative source." -/
+section referring the resolver towards a authoritative source." (RFC 2308 6) -/
 def NegativeCacheServesRecommended (e : NegativeEntry) (q r : Message) : Prop :=
   (q.dnssecOk = true → ∀ x ∈ e.signatures, ∃ y ∈ r.authority, SameRR y x) ∧
   ∃ ns ∈ r.authority, ns.type.val = RRType.ns ∧ ns.rclass = e.rclass
@@ -17848,8 +17852,8 @@ RFC 1035 4.2.2:
   the low-level processing to assemble a complete message before beginning
   to parse it.
 -/
-/-- RFC 1035 4.2.1: "Messages sent using UDP user server port 53 (decimal)."
-4.2.2: "Messages sent over TCP connections use server port 53 (decimal)." -/
+/-- RFC 1035 4.2.1: "Messages sent using UDP user server port 53 (decimal)." (RFC 1035 4.2.1)
+RFC 1035 4.2.2: "Messages sent over TCP connections use server port 53 (decimal)." -/
 def serverPort : Nat := 53
 
 /- RFC text (verbatim):
@@ -17894,13 +17898,13 @@ RFC 2181 4.1:
 -/
 /-- RFC 2181 4.1, 4.2 (requirements, RFC 2181 3): a UDP reply goes to the
 query's source address and port ("Replies to all queries must be directed
-to the port from which they were sent"), from the address the query was
+to the port from which they were sent", RFC 2181 4.2), from the address the query was
 sent to ("must cause the reply to be sent with the source address field
-... set to the address that was in the destination address field"), or, if
-that address "is not permitted for this purpose", from "any legal IP
-address allocated to the server", and from the port the query was sent to
+... set to the address that was in the destination address field", RFC 2181 4.1), or, if
+that address "is not permitted for this purpose" (RFC 2181 4.1), from "any legal IP
+address allocated to the server" (RFC 2181 4.1), and from the port the query was sent to
 ("Replies should always be sent from the port to which they were
-directed"). -/
+directed", RFC 2181 4.2). -/
 def UdpReplyAddressing (permitted : Bytes → Prop) (serverAddrs : List Bytes)
     (qSrc qDst rSrc rDst : Endpoint) : Prop :=
   rDst = qSrc ∧
@@ -17972,10 +17976,10 @@ RFC 5452 9.2:
   rules, and rely on this guarantee instead.
 -/
 /-- RFC 5452 9.1: the match is made "before applying DNS trustworthiness
-rules (see Section 5.4.1 of [RFC2181])", and "A mismatch and the response
-MUST be considered invalid." `accepted` says whether the resolver takes `r`
+rules" (RFC 5452 9.1; see Section 5.4.1 of RFC 2181), and "A mismatch and the response
+MUST be considered invalid." (RFC 5452 9.1) `accepted` says whether the resolver takes `r`
 as the response to `q`: uses it for the lookup, or lets it into a cache
-(`CacheUpdate`, `NegativeCacheUpdate`). 9.2: "In case a cryptographic
+(`CacheUpdate`, `NegativeCacheUpdate`). RFC 5452 9.2: "In case a cryptographic
 verification of response validity is available (TSIG, SIG(0)), resolver
 implementations MAY waive above rules, and rely on this guarantee instead":
 `verified` says the response passed such a verification. -/
@@ -18032,7 +18036,7 @@ RFC 8200 3:
                       See [RFC4291] and Section 4.4.
 -/
 /-- An endpoint is an actual IP endpoint. RFC 791 3.1: "Source Address: 32
-bits", "Destination Address: 32 bits"; RFC 8200 3: "Source Address 128-bit
+bits", "Destination Address: 32 bits" (RFC 791 3.1); RFC 8200 3: "Source Address 128-bit
 address of the originator of the packet", "Destination Address 128-bit
 address of the intended recipient of the packet (possibly not the ultimate
 recipient, if a Routing header is present)". So the address is four or
@@ -18082,9 +18086,9 @@ RFC 5452 9.2:
   Resolver implementations SHOULD provide means to avoid usage of
   certain ports.
 -/
-/-- RFC 5452 9.2: "Resolver implementations MUST: Use an unpredictable
+/-- RFC 5452 9.2: "Resolver implementations MUST:" "Use an unpredictable
 source port for outgoing queries from the range of available ports (53, or
-1024 and above) that is as large as possible and practicable; ... Use an
+1024 and above) that is as large as possible and practicable;" ... "Use an
 unpredictable query ID for outgoing queries, utilizing the full range
 available (0-65535)." `weight history id port` is the relative chance that
 the query sent after `history` (everything an observer may have seen: every
@@ -18705,7 +18709,7 @@ RFC 7766 6.2.1:
   TCP connection.
 -/
 /-- RFC 7766 5: "If the resolver already has an open TCP connection to the
-server, it SHOULD reuse this connection", and 6.2.1: "both clients and
+server, it SHOULD reuse this connection", and RFC 7766 6.2.1: "both clients and
 servers SHOULD support connection reuse". The recommended choice:
 `openToServer` counts the client's open TCP connections to the server that
 can take the query (not being closed by either end), and `opensNew` says
@@ -18916,8 +18920,8 @@ DNS clients MUST take care to minimize the number of concurrent TCP
 connections made to any individual server. It is RECOMMENDED that for any
 given client/server interaction there SHOULD be no more than one connection
 for regular queries, one for zone transfers, and one for each protocol that
-is being used on top of TCP (for example, if the resolver was using TLS)."
-6.2.3: "To mitigate the risk of unintentional server overload, DNS clients
+is being used on top of TCP (for example, if the resolver was using TLS)." (RFC 7766 6.2.2)
+RFC 7766 6.2.3: "To mitigate the risk of unintentional server overload, DNS clients
 MUST take care to minimise the idle time of established DNS-over-TCP
 sessions made to any individual server. DNS clients SHOULD close the TCP
 connection of an idle session, unless an idle timeout has been established

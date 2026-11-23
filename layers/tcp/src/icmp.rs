@@ -111,6 +111,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             return Effect::Abort;
         }
         self.soft_error = Some(message);
+        let enabled = self.reports.enabled;
+        if matches!(enabled, crate::conn::ReportSwitch::On) {
+            self.reports.icmp = crate::conn::IcmpReport {
+                active: true,
+                ipv6: v6,
+                kind: message.kind,
+                code: message.code,
+            };
+            self.reports.pending = true;
+        }
         self.changed = true;
         Effect::Kept
     }

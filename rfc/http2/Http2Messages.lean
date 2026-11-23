@@ -377,9 +377,10 @@ def splitPort (a : Bytes) : Bytes × Option Bytes :=
       of CONNECT requests; see Section 3.2.3 of [HTTP/1.1]).
 -/
 
-/-- §8.5: ":authority" "contains the host and port to connect to (equivalent
-to the authority-form of the request-target of CONNECT requests; see Section
-3.2.3 of [HTTP/1.1])"; RFC 9112 §3.2.3: authority-form = uri-host ":" port. -/
+/-- RFC 9113 §8.5: the ":authority" pseudo-header field "contains the host and
+port to connect to (equivalent to the authority-form of the request-target of
+CONNECT requests; see Section 3.2.3 of [HTTP/1.1])". RFC 9112 §3.2.3:
+authority-form = uri-host ":" port. -/
 def connectAuthority (a : Bytes) : Bool :=
   !hasUserinfo a && match splitPort a with
     | (host, some _) => !host.isEmpty
@@ -387,13 +388,13 @@ def connectAuthority (a : Bytes) : Bool :=
 
 /- RFC 9113 §8.3.1, verbatim:
 
+   *  The ":method" pseudo-header field includes the HTTP method
+      (Section 9 of [HTTP]).
+
    All HTTP/2 requests MUST include exactly one valid value for the
    ":method", ":scheme", and ":path" pseudo-header fields, unless they
    are CONNECT requests (Section 8.5).  An HTTP request that omits
    mandatory pseudo-header fields is malformed (Section 8.1.1).
-
-   *  The ":method" pseudo-header field includes the HTTP method
-      (Section 9 of [HTTP]).
 -/
 /- RFC 9113 §8.5, verbatim:
 
@@ -464,9 +465,9 @@ def statusCode (v : Bytes) : Option Nat :=
    status code (Section 15.2.2 of [HTTP]).
 -/
 
-/-- §8.3.2: exactly one ":status". §8.6: "HTTP/2 does not support the 101
-(Switching Protocols) informational status code"; RFC 9110 §15: status codes
-are 100 to 599. -/
+/-- §8.3.2: exactly one ":status". RFC 9113 §8.6: "HTTP/2 does not support the
+101 (Switching Protocols) informational status code". RFC 9110 §15: status
+codes are 100 to 599. -/
 def responseStatus (fs : List Field) : Option Nat :=
   match one fs ":status" with
   | some v => match statusCode v with
@@ -981,8 +982,8 @@ def defaultPort (scheme : Bytes) : Option Bytes :=
       of [RFC3986]) of the two fields.
 -/
 
-/-- RFC 3986 §6.2.2 and §6.2.3, applied to an authority as §8.3.1 requires
-("other servers MUST perform scheme-based normalization (see Section 6.2.3 of
+/-- RFC 3986 §6.2.2 and §6.2.3, applied to an authority as RFC 9113 §8.3.1
+requires ("other servers MUST perform scheme-based normalization (see Section 6.2.3 of
 [RFC3986]) of the two fields"): percent-encodings normalized, the host in
 lowercase, and an empty port, or the scheme's default port, removed with its
 ":". -/
@@ -1099,8 +1100,8 @@ def CookiesPassed (fs passed : List Field) : Prop :=
 -/
 
 /-- RFC 9110 §9.2.1: "Of the request methods defined by this specification,
-the GET, HEAD, OPTIONS, and TRACE methods are defined to be safe"; §9.2.3:
-"This specification defines caching semantics for GET, HEAD, and POST". The
+the GET, HEAD, OPTIONS, and TRACE methods are defined to be safe". RFC 9110
+§9.2.3: "This specification defines caching semantics for GET, HEAD, and POST". The
 methods both safe and cacheable: GET and HEAD, and the methods an extension
 defines as both (`extension`). -/
 def safeCacheable (extension : Bytes → Bool) (m : Bytes) : Bool :=
@@ -1223,8 +1224,8 @@ def PromiseSent (negotiated : Section → Bytes → Bool) (extension authoritati
    separately.
 -/
 
-/-- §8.4: "Pushed responses that are not cacheable MUST NOT be stored by any
-HTTP cache." §10.4: "Pushed responses for which an origin server is not
+/-- RFC 9113 §8.4: "Pushed responses that are not cacheable MUST NOT be stored by
+any HTTP cache". RFC 9113 §10.4: "Pushed responses for which an origin server is not
 authoritative (see Section 10.1) MUST NOT be used or cached." A pushed
 response is stored only when it is cacheable (RFC 9111 §3) and the server is
 authoritative for its promise's ":authority". -/
