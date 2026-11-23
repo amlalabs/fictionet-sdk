@@ -1,10 +1,17 @@
 import Http1DecoderRequestWitness
+import Http1TrailerPart
 
 /-! # The server's decoder delivers exactly the requests `RecvRequest` receives
 
-The statement of `Http1DecoderRequest.server_request_of`, spelled out in the
-words of the translation and the RFC spec alone (`Delivered`, `Feed.Feeds` of
-`Decoder::step`), for the acceptance row. -/
+`server_request_rfc`: the server's decoder made by `Decoder::server config`,
+after `request()`, fed the octets of a connection cut into segments anyhow: a
+run exists, and every run delivers a whole request (the head as the decoder
+holds it, the content it reports, the trailer fields it holds, the octets it
+took) exactly when `RecvRequest` receives that request there and none of the
+optional errors the server raises applies. It is
+`Http1DecoderRequest.server_request_of` with the decoder's own account of the
+chunked trailer section (`Http1TrailerPart.trailerPart`), spelled out in the
+words of the translation and the RFC spec alone, for the acceptance row. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_http1
@@ -14,22 +21,18 @@ set_option autoImplicit false
 
 namespace Http1DecoderRequest
 
-theorem server_request_rfc_of {HEAD LINES : Usize} (config : http1.head.Config)
+theorem server_request_rfc {HEAD LINES : Usize} (config : http1.head.Config)
     (d0 d : http1.decoder.Decoder HEAD LINES)
     (hd0 : http1.decoder.Decoder.impl.server HEAD LINES config = ok (some d0))
-    (hreq : http1.decoder.Decoder.impl.request d0 = ok d) (hHu : HEAD.val < Usize.max)
+    (hreq : http1.decoder.Decoder.impl.request d0 = ok d) (hHu : HEAD.val + 4 ≤ Usize.max)
     (lim : Limits) (ch : Choices) (hS : StrictServer ch)
     (hinv : ch.invalidTeUntilClose = false) (hka : ch.honorKeepAlive = true)
     (hT : config.limits.max_target.val = lim.maxTarget)
     (hM : config.limits.max_method.val = lim.maxMethod)
     (hH : config.limits.max_header.val = lim.maxHeader)
     (hF : config.limits.max_field_line.val = lim.maxFieldLine)
+    (hTr : config.limits.max_trailer.val = lim.maxTrailer)
     (hmc : config.max_content.val = ch.maxContent)
-    (hTP : ∀ d1 : http1.decoder.Decoder HEAD LINES, d1.state = .ChunkSize → d1.server = true →
-      d1.config = d0.config → d1.after = .Next → d1.budget = d0.config.max_content →
-      d1.trailer_bounds = d0.trailer_bounds →
-      ∃ TP : Http1DecoderChunked.TrailerPart (serverBody lim ch) d1,
-        ∀ P C x o d2, TP.Done P C x o d2 → ChunkDone (serverBody lim ch) P C x o d2)
     (segs : List (List U8)) (hsegs : ∀ x ∈ segs, x.length < Usize.max)
     (tctx : TargetContext) (conn : ConnEnd) :
     (∃ outs d', Feed.Feeds http1.decoder.Decoder.step (fun o => o.consumed.val)
@@ -81,8 +84,15 @@ theorem server_request_rfc_of {HEAD LINES : Usize} (config : http1.head.Config)
       RecvRequest lim ch (segs.flatten.map (fun b : U8 => (UInt8.ofNat b.val : Http1Spec.Byte))) conn
           req rest (closeRequired ch req.version req.headers) ∧
         ∀ e ∈ serverOptional, ¬ RequestErrorAt lim ch isChunked tctx
-          (segs.flatten.map (fun b : U8 => (UInt8.ofNat b.val : Http1Spec.Byte))) conn e :=
-  server_request_of config d0 d hd0 hreq hHu lim ch hS hinv hka hT hM hH hF hmc hTP segs
-    hsegs tctx conn
+          (segs.flatten.map (fun b : U8 => (UInt8.ofNat b.val : Http1Spec.Byte))) conn e := by
+  obtain ⟨hsrv, hcfg, -, htb, hfits⟩ := server_made config d0 hd0
+  exact server_request_of config d0 d hd0 hreq (by omega) lim ch hS hinv hka hT hM hH hF hmc
+    (fun d1 hcs hs1 hc1 _ _ htb1 => ⟨Http1TrailerPart.trailerPart (b := serverBody lim ch) (d0 := d1)
+      ⟨by rw [hc1, hs1, htb1, hcfg]; exact htb, by rw [hc1, hs1, hcfg]; exact hfits, hHu,
+        by rw [hc1, hcfg, hTr]; rfl, by rw [hc1, hcfg, hF]; rfl⟩,
+      fun P C x o d2 h => Http1TrailerPart.trailer_done _ hs1 P C x o d2 h⟩)
+    segs hsegs tctx conn
 
 end Http1DecoderRequest
+
+#print axioms Http1DecoderRequest.server_request_rfc
