@@ -26,8 +26,8 @@ def lim : Limits := ⟨64, 64, 8, 64, 64, 0⟩
 theorem server_ok : ∃ d0, http1.decoder.Decoder.impl.server 256#usize 32#usize config = ok (some d0) := by
   unfold http1.decoder.Decoder.impl.server http1.decoder.Decoder.new
   rw [Http1BridgeDecoder.fits_spec]
-  have : Http1BridgeDecoder.Fits config.limits 256 32 := by
-    simp [Http1BridgeDecoder.Fits, config]
+  have : Http1BridgeDecoder.Fits config.limits true 256 32 := by
+    simp [Http1BridgeDecoder.Fits, Http1BridgeDecoder.headLimit, config]
     scalar_tac
   simp [this, http1.lines.Scanner.new, http1.chunk_line.ChunkLine.new,
     http1.numeral.Numeral.new, http1.decoder.bounds]
