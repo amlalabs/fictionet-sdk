@@ -1,7 +1,9 @@
 rule: RFC 6298 section 5.4: on the retransmission timeout, retransmit the earliest segment not acknowledged; the mutant leaves SND.NXT where it was, so nothing is sent again
+counterexample: ESTABLISHED with data in flight (SND.NXT != SND.UNA) and the timeout before R2 (no abort): retransmit_timeout_clears_sack_rfc requires send.next = SND.UNA after the timeout; the mutant leaves SND.NXT
 crate: layer-tcp
 package: layers/tcp/verification
 theorem: TcpLayerSegmentOut.segment_out_rfc
+theorem: TcpLayerSackEcn.retransmit_timeout_clears_sack_rfc
 
 diff --git a/layers/tcp/src/output.rs b/layers/tcp/src/output.rs
 index 91950bcb12..29970987d8 100644
