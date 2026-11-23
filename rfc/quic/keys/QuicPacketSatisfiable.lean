@@ -513,7 +513,8 @@ theorem datagram_received (gcm : AesGcm128) (P : HpPrims) (first : Wire.Bytes) :
 /-! ## Doing nothing with it is not allowed -/
 
 /-- RFC 9000 12.3 ("A receiver MUST discard a newly unprotected packet
-unless it is certain ..." holds the other way: a packet it is certain is
+unless it is certain that it has not processed another packet with the same
+packet number from the same packet number space" holds the other way: a packet it is certain is
 new, that decrypts and whose frames break no rule, is not among the
 packets it may discard), 5.2 and 12.2 (discarding or buffering is allowed
 only for packets that cannot be processed), 10.3.1 (only a datagram ending
