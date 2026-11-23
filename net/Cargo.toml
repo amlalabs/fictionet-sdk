@@ -20,6 +20,11 @@ std = ["alloc"]
 alloc = []
 async = []
 socket-dhcpv4 = ["alloc", "dep:fictionet-engine-dhcp", "dep:fictionet-proto-dhcp"]
+# For the goodput bench only: builds smoltcp with its Reno and CUBIC
+# controllers, so the bench can run them beside ours. It also changes
+# smoltcp's default controller (to CUBIC) in every bench of the same build,
+# so never turn it on for `against`, `phases`, `frames` or `workloads`.
+bench-smoltcp-cc = ["smoltcp/socket-tcp-reno", "smoltcp/socket-tcp-cubic"]
 
 [dependencies]
 fictionet-codec = { path = "../codec" }
@@ -58,4 +63,8 @@ harness = false
 
 [[bench]]
 name = "workloads"
+harness = false
+
+[[bench]]
+name = "goodput"
 harness = false
