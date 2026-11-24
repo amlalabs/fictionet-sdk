@@ -101,7 +101,8 @@ def pool0 : server.config.Pool where
 def pools0 : Slice server.config.Pool := Slice.from [pool0] (by scalar_tac)
 
 /-- One pool, no parameter tables, no Host Requirements parameters, an hour's
-default lease and a day's longest. -/
+default lease and a day's longest, and option 43 values of several items
+(RFC 2132 §8.4). -/
 def cfg : server.config.Config where
   pools := pools0
   values := Slice.new U8
@@ -122,6 +123,7 @@ def cfg : server.config.Config where
   server_name := Slice.new U8
   boot_file := Slice.new U8
   client_id_bytes_max := 64#usize
+  vendor_items := .Several
 
 -- `cfg` as the loops rebuild it from its fields.
 set_option quotPrecheck false in
@@ -132,7 +134,8 @@ local notation "cfgR" =>
      lease_requests := cfg.lease_requests, offer_hold_ms := cfg.offer_hold_ms,
      decline_probation_s := cfg.decline_probation_s, unicast := cfg.unicast,
      boot_server := cfg.boot_server, server_name := cfg.server_name, boot_file := cfg.boot_file,
-     client_id_bytes_max := cfg.client_id_bytes_max } : server.config.Config)
+     client_id_bytes_max := cfg.client_id_bytes_max, vendor_items := cfg.vendor_items } :
+    server.config.Config)
 
 /-! ## `config::sound` on `cfg` -/
 
@@ -194,7 +197,7 @@ theorem sizes_loop (n : Nat) : ∀ code total : Usize, 255 - code.val = n → co
     server.budget.sizes_fit_loop cfg.pools cfg.values cfg.explicit cfg.clients cfg.classes
       cfg.subnets cfg.recognized cfg.host cfg.default_lease cfg.maximum_lease cfg.lease_requests
       cfg.offer_hold_ms cfg.decline_probation_s cfg.unicast cfg.boot_server cfg.server_name
-      cfg.boot_file cfg.client_id_bytes_max total code = ok total := by
+      cfg.boot_file cfg.client_id_bytes_max cfg.vendor_items total code = ok total := by
   have hmax := DhcpEncode.usize_max_ge_2_32
   induction n with
   | zero =>
@@ -238,10 +241,17 @@ theorem broadcasts_ok :
 theorem fits_ok : server.budget.fits cfg = ok true := by
   simp only [server.budget.fits, sizes_ok, broadcasts_ok, bind_ok, ↓reduceIte]
 
+theorem vendor_ok : server.config.vendor_sound cfg = ok true := by
+  simp only [server.config.vendor_sound, server.config.explicit_vendor,
+    server.config.clients_vendor, server.config.classes_vendor, server.config.subnets_vendor, cfg]
+  rw [server.config.explicit_vendor_loop, server.config.clients_vendor_loop,
+    server.config.classes_vendor_loop, server.config.subnets_vendor_loop]
+  simp [len_new]
+
 theorem sound_ok : server.config.sound cfg = ok true := by
   obtain ⟨h1, h2, h3, h4⟩ := tables_ok
-  simp only [server.config.sound, pools_ok, settings_ok, boot_ok, h1, h2, h3, h4, fits_ok,
-    bind_ok, ↓reduceIte]
+  simp only [server.config.sound, pools_ok, settings_ok, boot_ok, h1, h2, h3, h4, vendor_ok,
+    fits_ok, bind_ok, ↓reduceIte]
 
 /-! ## The restored binding and the server -/
 
@@ -295,10 +305,15 @@ theorem params_ok : server.table.params_sound params0 = ok true := by
   rw [server.table.params_sound_loop]
   simp +decide
 
+theorem stored_ok : server.table.stored_sound .Several params0 = ok true := by
+  unfold server.table.stored_sound server.table.params_vendor
+  rw [params_ok, bind_ok, server.table.params_vendor_loop]
+  simp +decide
+
 theorem binding_ok : server.table.binding_sound cfgR row0 1#u64 = ok true := by
   unfold server.table.binding_sound
   simp +decide only [cfg, pools0_idx, row0, key0, server.KEY_BYTES_MAX, bind_ok,
-    ↓reduceIte, server.config.on_pool, lift, pool0, params_ok]
+    ↓reduceIte, server.config.on_pool, lift, pool0, stored_ok]
 
 theorem bindings_ok : server.table.bindings_sound cfg rows0 1#usize 1#u64 = ok true := by
   unfold server.table.bindings_sound

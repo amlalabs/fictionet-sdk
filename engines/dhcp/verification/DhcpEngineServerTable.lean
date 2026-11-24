@@ -569,7 +569,8 @@ theorem inv_update {M B O D : Type} {inst : server.Memory M B O D} {config : ser
             count := h0.count
             entries := h0.entries
             codes := h0.codes
-            expiry := h0.expiry }
+            expiry := h0.expiry
+            vendor := h0.vendor }
   · rw [hoffers]; exact hinv.offers
   · rcases hrows with hr | ⟨j, hj, st, hr⟩
     · rw [hr]; exact hkeys

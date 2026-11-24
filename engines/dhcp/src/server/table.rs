@@ -4,7 +4,7 @@
 //! (a pool and a key) has at most one binding and at most one held offer,
 //! and an address at most one held offer and one declined row.
 
-use super::config::{Config, KeyKind, KeySpan, octets, on_pool};
+use super::config::{Config, KeyKind, KeySpan, VendorItems, octets, on_pool, vendor_value_sound};
 use super::{
     Binding, Declined, KEY_BYTES_MAX, Key, LeaseState, Offer, PARAM_BYTES_MAX, PARAMS_MAX, Params,
 };
@@ -383,7 +383,33 @@ fn binding_sound(config: Config<'_>, b: &Binding, now_s: u64) -> bool {
         }
         None => {}
     }
-    params_sound(&b.params)
+    stored_sound(config.vendor_items, &b.params)
+}
+
+/// Whether restored parameters are ones a DHCPACK of this configuration
+/// carries: [`params_sound`], and option 43 values that meet RFC 2132
+/// section 8.4 for `items`.
+fn stored_sound(items: VendorItems, params: &Params) -> bool {
+    if !params_sound(params) {
+        return false;
+    }
+    params_vendor(items, params)
+}
+
+/// Whether every stored option 43 value meets RFC 2132 section 8.4 for
+/// `items`, in parameters [`params_sound`] accepted.
+fn params_vendor(items: VendorItems, params: &Params) -> bool {
+    let mut i = 0;
+    while i < params.count {
+        let e = params.entries[i];
+        let start = e.start as usize;
+        let end = start + e.length as usize;
+        if !vendor_value_sound(items, e.code, &params.octets[start..end]) {
+            return false;
+        }
+        i += 1;
+    }
+    true
 }
 
 /// Whether no row before `i` is the binding of row `i`'s client.

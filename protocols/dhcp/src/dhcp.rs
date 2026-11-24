@@ -1234,6 +1234,45 @@ const fn subnet_mask_ok(value: &[u8]) -> bool {
     (inv & (inv + 1)) == 0
 }
 
+/// Whether `value` begins with the magic cookie 99, 130, 83, 99 (RFC 2131
+/// §3).
+const fn begins_with_cookie(value: &[u8]) -> bool {
+    if value.len() < 4 {
+        return false;
+    }
+    if value[0] != 99 {
+        return false;
+    }
+    if value[1] != 130 {
+        return false;
+    }
+    if value[2] != 83 {
+        return false;
+    }
+    value[3] == 99
+}
+
+/// Whether `value` is encoded as "Encapsulated vendor-specific options"
+/// (RFC 2132 §8.4): code/length/value fields "of identical syntax to the
+/// DHCP options field", no option running past the end of `value`, and
+/// no "magic cookie" field at its start.
+#[must_use]
+pub fn encapsulated(value: &[u8]) -> bool {
+    if begins_with_cookie(value) {
+        return false;
+    }
+    let area = scan(value, 0, value.len());
+    !area.overran()
+}
+
+/// Whether RFC 2132 defines option `code` (`Dhcp.kindOf` gives it a rule):
+/// codes 1 to 61 and 64 to 76, and the site-specific codes 128 to 254
+/// (§2).
+#[must_use]
+pub const fn option_defined(code: u8) -> bool {
+    !matches!(option_kind(code), OptionKind::Undefined)
+}
+
 /// Whether `value` meets the RFC 2132 length and value rules for option `code`
 /// (`Dhcp.Kind.decode` succeeds), or `true` when RFC 2132 defines no rule for
 /// `code`.
@@ -2796,6 +2835,26 @@ mod tests {
             v4::Message::decode(&mut Decoder::new(&out[..len])).expect("dhcproto accepts it");
         assert_eq!(theirs.xid(), fixed.header.xid);
         assert_eq!(theirs.opts().msg_type(), Some(v4::MessageType::Discover));
+    }
+
+    #[test]
+    fn encapsulated_vendor_options_and_defined_codes() {
+        // RFC 2132 section 8.4.
+        assert!(encapsulated(&[]));
+        assert!(encapsulated(&[1, 1, 7, 255]));
+        assert!(encapsulated(&[0, 1, 0]));
+        assert!(!encapsulated(&[1]));
+        assert!(!encapsulated(&[1, 2, 3]));
+        assert!(!encapsulated(&[99, 130, 83, 99, 1, 1, 7]));
+        assert!(encapsulated(&[99, 130, 83]));
+        // RFC 2132 sections 2 to 9.
+        assert!(option_defined(43));
+        assert!(option_defined(76));
+        assert!(option_defined(200));
+        assert!(!option_defined(0));
+        assert!(!option_defined(62));
+        assert!(!option_defined(100));
+        assert!(!option_defined(255));
     }
 
     #[test]

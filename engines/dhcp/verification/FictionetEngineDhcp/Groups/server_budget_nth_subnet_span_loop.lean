@@ -5,6 +5,7 @@ public import FictionetProtoDhcp.Groups.dhcp_host_address
 public import FictionetEngineDhcp.Groups.Duration
 public import FictionetEngineDhcp.Groups.Codes
 public import FictionetEngineDhcp.Groups.HostContext
+public import FictionetEngineDhcp.Groups.server_config_VendorItems
 public import FictionetEngineDhcp.Groups.server_config_Unicast
 public import FictionetEngineDhcp.Groups.server_config_LeaseRequests
 public import FictionetEngineDhcp.Groups.server_config_Span
@@ -76,8 +77,8 @@ def server.budget.nth_class_span_loop
   (c : Codes) (hc : HostContext) (d : Duration) (d1 : Duration)
   (lr : server.config.LeaseRequests) (i : Std.U64) (o : Option Std.U64)
   (u : server.config.Unicast) (i1 : Std.U32) (s6 : Slice Std.U8)
-  (s7 : Slice Std.U8) (i2 : Std.Usize) (code : Std.U8) (k : Std.Usize)
-  (j : Std.Usize) :
+  (s7 : Slice Std.U8) (i2 : Std.Usize) (vi : server.config.VendorItems)
+  (code : Std.U8) (k : Std.Usize) (j : Std.Usize) :
   Result server.config.Span
   := do
   let i3 := Slice.len s4
@@ -92,11 +93,11 @@ def server.budget.nth_class_span_loop
         let k1 ← k - 1#usize
         let j1 ← j + 1#usize
         server.budget.nth_class_span_loop s s1 s2 s3 s4 s5 c hc d d1 lr i o u
-          i1 s6 s7 i2 code k1 j1
+          i1 s6 s7 i2 vi code k1 j1
     else
       let j1 ← j + 1#usize
       server.budget.nth_class_span_loop s s1 s2 s3 s4 s5 c hc d d1 lr i o u i1
-        s6 s7 i2 code k j1
+        s6 s7 i2 vi code k j1
   else
     server.budget.nth_subnet_span
       {
@@ -117,7 +118,8 @@ def server.budget.nth_class_span_loop
         boot_server := i1,
         server_name := s6,
         boot_file := s7,
-        client_id_bytes_max := i2
+        client_id_bytes_max := i2,
+        vendor_items := vi
       } code k
 partial_fixpoint
 
@@ -133,7 +135,7 @@ def server.budget.nth_class_span
     config.default_lease config.maximum_lease config.lease_requests
     config.offer_hold_ms config.decline_probation_s config.unicast
     config.boot_server config.server_name config.boot_file
-    config.client_id_bytes_max code i 0#usize
+    config.client_id_bytes_max config.vendor_items code i 0#usize
 
 /-- [fictionet_engine_dhcp::server::budget::nth_client_span]: loop 0:
     Source: 'engines/dhcp/src/server/budget.rs' -/
@@ -145,8 +147,8 @@ def server.budget.nth_client_span_loop
   (c : Codes) (hc : HostContext) (d : Duration) (d1 : Duration)
   (lr : server.config.LeaseRequests) (i : Std.U64) (o : Option Std.U64)
   (u : server.config.Unicast) (i1 : Std.U32) (s6 : Slice Std.U8)
-  (s7 : Slice Std.U8) (i2 : Std.Usize) (code : Std.U8) (k : Std.Usize)
-  (j : Std.Usize) :
+  (s7 : Slice Std.U8) (i2 : Std.Usize) (vi : server.config.VendorItems)
+  (code : Std.U8) (k : Std.Usize) (j : Std.Usize) :
   Result server.config.Span
   := do
   let i3 := Slice.len s3
@@ -161,11 +163,11 @@ def server.budget.nth_client_span_loop
         let k1 ← k - 1#usize
         let j1 ← j + 1#usize
         server.budget.nth_client_span_loop s s1 s2 s3 s4 s5 c hc d d1 lr i o u
-          i1 s6 s7 i2 code k1 j1
+          i1 s6 s7 i2 vi code k1 j1
     else
       let j1 ← j + 1#usize
       server.budget.nth_client_span_loop s s1 s2 s3 s4 s5 c hc d d1 lr i o u i1
-        s6 s7 i2 code k j1
+        s6 s7 i2 vi code k j1
   else
     server.budget.nth_class_span
       {
@@ -186,7 +188,8 @@ def server.budget.nth_client_span_loop
         boot_server := i1,
         server_name := s6,
         boot_file := s7,
-        client_id_bytes_max := i2
+        client_id_bytes_max := i2,
+        vendor_items := vi
       } code k
 partial_fixpoint
 
@@ -202,7 +205,7 @@ def server.budget.nth_client_span
     config.default_lease config.maximum_lease config.lease_requests
     config.offer_hold_ms config.decline_probation_s config.unicast
     config.boot_server config.server_name config.boot_file
-    config.client_id_bytes_max code i 0#usize
+    config.client_id_bytes_max config.vendor_items code i 0#usize
 
 /-- [fictionet_engine_dhcp::server::budget::nth_span]: loop 0:
     Source: 'engines/dhcp/src/server/budget.rs' -/
@@ -214,8 +217,8 @@ def server.budget.nth_span_loop
   (c : Codes) (hc : HostContext) (d : Duration) (d1 : Duration)
   (lr : server.config.LeaseRequests) (i : Std.U64) (o : Option Std.U64)
   (u : server.config.Unicast) (i1 : Std.U32) (s6 : Slice Std.U8)
-  (s7 : Slice Std.U8) (i2 : Std.Usize) (code : Std.U8) (k : Std.Usize)
-  (j : Std.Usize) :
+  (s7 : Slice Std.U8) (i2 : Std.Usize) (vi : server.config.VendorItems)
+  (code : Std.U8) (k : Std.Usize) (j : Std.Usize) :
   Result server.config.Span
   := do
   let i3 := Slice.len s2
@@ -230,11 +233,11 @@ def server.budget.nth_span_loop
         let k1 ← k - 1#usize
         let j1 ← j + 1#usize
         server.budget.nth_span_loop s s1 s2 s3 s4 s5 c hc d d1 lr i o u i1 s6
-          s7 i2 code k1 j1
+          s7 i2 vi code k1 j1
     else
       let j1 ← j + 1#usize
       server.budget.nth_span_loop s s1 s2 s3 s4 s5 c hc d d1 lr i o u i1 s6 s7
-        i2 code k j1
+        i2 vi code k j1
   else
     server.budget.nth_client_span
       {
@@ -255,7 +258,8 @@ def server.budget.nth_span_loop
         boot_server := i1,
         server_name := s6,
         boot_file := s7,
-        client_id_bytes_max := i2
+        client_id_bytes_max := i2,
+        vendor_items := vi
       } code k
 partial_fixpoint
 
@@ -271,7 +275,7 @@ def server.budget.nth_span
     config.default_lease config.maximum_lease config.lease_requests
     config.offer_hold_ms config.decline_probation_s config.unicast
     config.boot_server config.server_name config.boot_file
-    config.client_id_bytes_max code i 0#usize
+    config.client_id_bytes_max config.vendor_items code i 0#usize
 
 /-- [fictionet_engine_dhcp::server::budget::broadcast_legal]: loop 0:
     Source: 'engines/dhcp/src/server/budget.rs' -/
@@ -283,8 +287,8 @@ def server.budget.broadcast_legal_loop
   (c : Codes) (hc : HostContext) (d : Duration) (d1 : Duration)
   (lr : server.config.LeaseRequests) (i : Std.U64) (o : Option Std.U64)
   (u : server.config.Unicast) (i1 : Std.U32) (s6 : Slice Std.U8)
-  (s7 : Slice Std.U8) (i2 : Std.Usize) (b : Std.U32) (n : Std.Usize)
-  (ok1 : Bool) (i3 : Std.Usize) :
+  (s7 : Slice Std.U8) (i2 : Std.Usize) (vi : server.config.VendorItems)
+  (b : Std.U32) (n : Std.Usize) (ok1 : Bool) (i3 : Std.Usize) :
   Result Bool
   := do
   if i3 < n
@@ -309,14 +313,15 @@ def server.budget.broadcast_legal_loop
           boot_server := i1,
           server_name := s6,
           boot_file := s7,
-          client_id_bytes_max := i2
+          client_id_bytes_max := i2,
+          vendor_items := vi
         } 1#u8 i3
     let s9 ← server.config.octets s1 s8
     let m ← server.budget.word s9
     let b1 ← fictionet_proto_dhcp.dhcp.legal_broadcast (some m) b
     let i4 ← i3 + 1#usize
     server.budget.broadcast_legal_loop s s1 s2 s3 s4 s5 c hc d d1 lr i o u i1
-      s6 s7 i2 b n (ok1 && b1) i4
+      s6 s7 i2 vi b n (ok1 && b1) i4
   else ok ok1
 partial_fixpoint
 
@@ -333,7 +338,7 @@ def server.budget.broadcast_legal
       config.recognized config.host config.default_lease config.maximum_lease
       config.lease_requests config.offer_hold_ms config.decline_probation_s
       config.unicast config.boot_server config.server_name config.boot_file
-      config.client_id_bytes_max b n true 0#usize
+      config.client_id_bytes_max config.vendor_items b n true 0#usize
   else ok false
 
 /-- [fictionet_engine_dhcp::server::budget::configured_broadcasts_legal]: loop 0:
@@ -346,8 +351,8 @@ def server.budget.configured_broadcasts_legal_loop
   (c : Codes) (hc : HostContext) (d : Duration) (d1 : Duration)
   (lr : server.config.LeaseRequests) (i : Std.U64) (o : Option Std.U64)
   (u : server.config.Unicast) (i1 : Std.U32) (s6 : Slice Std.U8)
-  (s7 : Slice Std.U8) (i2 : Std.Usize) (n : Std.Usize) (i3 : Std.Usize)
-  (ok1 : Bool) :
+  (s7 : Slice Std.U8) (i2 : Std.Usize) (vi : server.config.VendorItems)
+  (n : Std.Usize) (i3 : Std.Usize) (ok1 : Bool) :
   Result Bool
   := do
   if i3 < n
@@ -372,7 +377,8 @@ def server.budget.configured_broadcasts_legal_loop
           boot_server := i1,
           server_name := s6,
           boot_file := s7,
-          client_id_bytes_max := i2
+          client_id_bytes_max := i2,
+          vendor_items := vi
         } 28#u8 i3
     let s9 ← server.config.octets s1 s8
     let b ← server.budget.word s9
@@ -396,11 +402,12 @@ def server.budget.configured_broadcasts_legal_loop
           boot_server := i1,
           server_name := s6,
           boot_file := s7,
-          client_id_bytes_max := i2
+          client_id_bytes_max := i2,
+          vendor_items := vi
         } b
     let i4 ← i3 + 1#usize
     server.budget.configured_broadcasts_legal_loop s s1 s2 s3 s4 s5 c hc d d1
-      lr i o u i1 s6 s7 i2 n i4 (ok1 && b1)
+      lr i o u i1 s6 s7 i2 vi n i4 (ok1 && b1)
   else ok ok1
 partial_fixpoint
 
@@ -414,7 +421,7 @@ def server.budget.configured_broadcasts_legal
     config.recognized config.host config.default_lease config.maximum_lease
     config.lease_requests config.offer_hold_ms config.decline_probation_s
     config.unicast config.boot_server config.server_name config.boot_file
-    config.client_id_bytes_max n 0#usize true
+    config.client_id_bytes_max config.vendor_items n 0#usize true
 
 /-- [fictionet_engine_dhcp::server::budget::default_broadcasts_legal]: loop 0:
     Source: 'engines/dhcp/src/server/budget.rs' -/
@@ -426,7 +433,8 @@ def server.budget.default_broadcasts_legal_loop
   (c : Codes) (hc : HostContext) (d : Duration) (d1 : Duration)
   (lr : server.config.LeaseRequests) (i : Std.U64) (o : Option Std.U64)
   (u : server.config.Unicast) (i1 : Std.U32) (s6 : Slice Std.U8)
-  (s7 : Slice Std.U8) (i2 : Std.Usize) (i3 : Std.Usize) (ok1 : Bool) :
+  (s7 : Slice Std.U8) (i2 : Std.Usize) (vi : server.config.VendorItems)
+  (i3 : Std.Usize) (ok1 : Bool) :
   Result Bool
   := do
   let i4 := Slice.len s
@@ -455,11 +463,12 @@ def server.budget.default_broadcasts_legal_loop
           boot_server := i1,
           server_name := s6,
           boot_file := s7,
-          client_id_bytes_max := i2
+          client_id_bytes_max := i2,
+          vendor_items := vi
         } i6
     let i7 ← i3 + 1#usize
     server.budget.default_broadcasts_legal_loop s s1 s2 s3 s4 s5 c hc d d1 lr i
-      o u i1 s6 s7 i2 i7 (ok1 && b)
+      o u i1 s6 s7 i2 vi i7 (ok1 && b)
   else ok ok1
 partial_fixpoint
 
@@ -475,7 +484,7 @@ def server.budget.default_broadcasts_legal
       config.recognized config.host config.default_lease config.maximum_lease
       config.lease_requests config.offer_hold_ms config.decline_probation_s
       config.unicast config.boot_server config.server_name config.boot_file
-      config.client_id_bytes_max 0#usize true
+      config.client_id_bytes_max config.vendor_items 0#usize true
   else ok true
 
 /-- [fictionet_engine_dhcp::server::budget::fits]:

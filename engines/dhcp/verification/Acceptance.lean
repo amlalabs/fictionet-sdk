@@ -2,6 +2,7 @@ import RfcAcceptance
 import DhcpEngineRfc
 import DhcpEngineCheck
 import DhcpEngineServerCheck
+import DhcpEngineServerVendorCheck
 
 /-! # RFC acceptance: the DHCPv4 engine
 
@@ -478,6 +479,24 @@ binding breaks the statement (RFC 2131: a tick keeps every active binding,
   (refutes := DhcpServerCheck.refutes_forget)
   (pin := 15219614223280641802)
 
+/-! ## 6. The vendor SHOULDs on the server's replies
+
+`DhcpEngineRfc.server_vendor_rfc` states that every reply of every run of
+the translated server from `Server::new`, on every configuration and every
+lawful memory, meets `Dhcp.VendorReplyShould` (RFC 2132 §9.13: vendor
+information only in option 43) and `Dhcp.VendorEncapsulationShould` (RFC
+2132 §8.4: with several items, option 43 is encapsulated vendor-specific
+options). Its witness is `DhcpServerCheck.witness`, whose configuration says
+option 43 holds several items; `DhcpServerVendorCheck.refutes_raw` shows that
+a `receive` answering with option 43 the one octet 1 (an option with no
+length octet) breaks the statement. -/
+
+#rfc_acceptance DhcpEngineRfc.server_vendor_rfc
+  (witness := DhcpServerCheck.witness)
+  (mutant server.Server.receive := @DhcpServerVendorCheck.mutReceive)
+  (refutes := DhcpServerVendorCheck.refutes_raw)
+  (pin := 9428835960005911543)
+
 /-! ## RFC coverage across `DhcpProtoSpec` and `DhcpBehavior`
 
 Every covered entry below points to an `#rfc_acceptance`-verified theorem that
@@ -542,8 +561,8 @@ runs are explicitly marked `not covered`. -/
   Dhcp.ServerSendShould => not covered
   Dhcp.PreferenceOrderShould => not covered
   Dhcp.StaticRouteOrderShould => not covered
-  Dhcp.VendorReplyShould => not covered
-  Dhcp.VendorEncapsulationShould => not covered
+  Dhcp.VendorReplyShould => DhcpEngineRfc.server_vendor_rfc
+  Dhcp.VendorEncapsulationShould => DhcpEngineRfc.server_vendor_rfc
   Dhcp.OfferProbeShould => not covered
   Dhcp.RequestProbeShould => not covered
   Dhcp.DeclineNoticeShould => not covered
