@@ -163,3 +163,21 @@ package layerTcp where
 
 -- Phase 4: pure-RFC single-step snoc for timerExpired / negativeAdvice / reportR1 / congestion / cwndReduced.
 @[default_target] lean_lib TcpLayerTopTimersAuxRfc
+
+-- Phase 4: row-level timer helpers (settle, refresh_cold_mask, close_row, time_wait_due, arm_idle, idle_due, check_retrans_r1_r2).
+@[default_target] lean_lib TcpLayerTopTimersTickRow
+
+-- Phase 4: RTO expiry, listen_again/restore_time_wait, output.Conn.tick, and tick_if_not_deferred.
+@[default_target] lean_lib TcpLayerTopTimersTickRto
+
+-- Phase 4: row-level emission helpers (isn_hash_total, seat_syn_iss, arm_persist, hold).
+@[default_target] lean_lib TcpLayerTopTimersEmitRow
+
+-- Phase 4: output.Conn.sent sub-helper specs (resent, idle_sent, after_fin_sent, sent_karn, sent_cold, sent_idle_restart, offered).
+@[default_target] lean_lib TcpLayerTopTimersEmitSent
+
+-- Phase 4: RowMatchesInc preservation across Conn::tick sub-steps.
+@[default_target] lean_lib TcpLayerTopTimersTickRfc
+
+-- Phase 4: RTO R2-close & 1-5 step backoff-burst RFC proofs.
+@[default_target] lean_lib TcpLayerTopTimersRtoRfc
