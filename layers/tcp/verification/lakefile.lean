@@ -106,3 +106,6 @@ package layerTcp where
 
 -- Recoverability of the host log: the delete step through HostReads (shared by Phases 1-4).
 @[default_target] lean_lib TcpLayerTopRecoverable
+
+-- Invariant-independent RFC endpoint-trace and HostReads snoc preservation lemmas (shared by Phases 2-3).
+@[default_target] lean_lib TcpLayerTopDataRfc
