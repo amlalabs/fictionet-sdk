@@ -32,15 +32,16 @@ def server.receive.in_range
   (p : server.config.Pool) (a : Std.U32) : Result Bool := do
   ok ((p.first <= a) && (a <= p.last))
 
-/-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined>}::grantable]:
+/-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Joined>}::grantable]:
     Source: 'engines/dhcp/src/server/receive.rs' -/
 def server.receive.Server.grantable
   {M : Type _} {Clause0_Bindings : Type _} {Clause0_Offers : Type _}
-  {Clause0_Declined : Type _} (MemoryInst : server.Memory M Clause0_Bindings
-  Clause0_Offers Clause0_Declined)
-  (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined)
-  (pool : Std.Usize) (key : server.Key) (row : Option Std.Usize) (a : Std.U32)
-  :
+  {Clause0_Declined : Type _} {Clause0_Joined : Type _} (MemoryInst :
+  server.Memory M Clause0_Bindings Clause0_Offers Clause0_Declined
+  Clause0_Joined)
+  (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined
+  Clause0_Joined) (pool : Std.Usize) (key : server.Key)
+  (row : Option Std.Usize) (a : Std.U32) :
   Result Bool
   := do
   let p ← Slice.index_usize self.config.pools pool

@@ -116,9 +116,9 @@ theorem written_find_gone {α β : Type _} [DecidableEq β] (f : α → β) {L L
 
 /-! ## The rows after `commit` -/
 
-variable {M B O D : Type} (inst : server.Memory M B O D)
+variable {M B O D J : Type} (inst : server.Memory M B O D J)
 
-theorem commit_written (s s1 : server.Server M B O D) (sl : Usize) (nb : server.Binding)
+theorem commit_written (s s1 : server.Server M B O D J) (sl : Usize) (nb : server.Binding)
     (hsl : sl.val < (viewB inst s).length)
     (hview : viewB inst s1 = (viewB inst s).set sl.val nb)
     (hle : sl.val ≤ s.bindings_len.val)
@@ -149,7 +149,7 @@ theorem commit_written (s s1 : server.Server M B O D) (sl : Usize) (nb : server.
 
 /-! ## The database after a commit -/
 
-theorem commit_db (s s1 : server.Server M B O D) (hI : Inv inst s.config s) (sl : Usize)
+theorem commit_db (s s1 : server.Server M B O D J) (hI : Inv inst s.config s) (sl : Usize)
     (nb : server.Binding) (k : Dhcp.ClientKey)
     (hW : Written (rowsOf inst s) (rowsOf inst s1) sl.val nb) (hc : s1.config = s.config)
     (hk : keyAt s.config.pools.val nb = k)
@@ -191,11 +191,12 @@ theorem commit_db (s s1 : server.Server M B O D) (hI : Inv inst s.config s) (sl 
         (fun h => hk' (hk.symm.trans h).symm) (fun y hy' hyk => hy ⟨y, hy', hyk⟩)]
 
 /-- The invariant after a commit and the client's offers let go. -/
-theorem commit_inv (s s2 : server.Server M B O D) (hI : Inv inst s.config s) (sl : Usize)
+theorem commit_inv (s s2 : server.Server M B O D J) (hI : Inv inst s.config s) (sl : Usize)
     (nb : server.Binding) (q : server.Offer → Bool)
     (hW : Written (rowsOf inst s) (rowsOf inst s2) sl.val nb) (hc : s2.config = s.config)
     (hnow : s2.now_ms = s.now_ms) (hdecl : s2.arenas.declined = s.arenas.declined)
     (hdl : s2.declined_len = s.declined_len)
+    (hj : s2.arenas.joined = s.arenas.joined) (hm : s2.declined_outside_max = s.declined_outside_max)
     (hblen : s2.bindings_len.val ≤ (viewB inst s2).length)
     (holen : s2.offers_len.val ≤ (viewO inst s2).length)
     (hoffers : offersOf inst s2 = (offersOf inst s).filter q)
@@ -204,8 +205,12 @@ theorem commit_inv (s s2 : server.Server M B O D) (hI : Inv inst s.config s) (sl
       keyAt s.config.pools.val y ≠ keyAt s.config.pools.val nb) :
     Inv inst s.config s2 := by
   have hnowOf : nowOf s2 = nowOf s := by unfold nowOf; rw [hnow]
+  have hdo : declinedOf inst s2 = declinedOf inst s := by
+    unfold declinedOf
+    rw [hdecl, hdl]
   refine ⟨hc, hI.sound, by rw [hnow]; exact hI.now, hblen, holen,
-    by rw [hdecl, hdl]; exact hI.dlen, ?_, ?_, ?_, ?_, ?_⟩
+    by rw [hdecl, hdl]; exact hI.dlen, ?_, ?_, ?_, ?_, ?_, by rw [hj]; exact hI.joined,
+    by rw [hm, hdecl]; exact hI.outsideMax, by rw [hdo, hm]; exact hI.outsideRows⟩
   · intro b hb
     rw [hnowOf]
     rcases written_mem hW b hb with h | h
@@ -226,24 +231,29 @@ theorem commit_inv (s s2 : server.Server M B O D) (hI : Inv inst s.config s) (sl
 
 /-! ## Letting go of offers -/
 
-theorem same_leases (s s1 : server.Server M B O D)
+theorem same_leases (s s1 : server.Server M B O D J)
     (hb : s1.arenas.bindings = s.arenas.bindings) (hl : s1.bindings_len = s.bindings_len)
     (hc : s1.config = s.config) (hd : s1.arenas.declined = s.arenas.declined)
     (hdl : s1.declined_len = s.declined_len) :
     (dbOf inst s).sameLeases (dbOf inst s1) := by
   simp only [Dhcp.ServerDb.sameLeases, dbOf, hb, hl, hc, hd, hdl, and_self]
 
-theorem forget_inv (laws : Laws inst) (s s1 : server.Server M B O D)
+theorem forget_inv (laws : Laws inst) (s s1 : server.Server M B O D J)
     (hI : Inv inst s.config s) (key : server.Key)
     (h : server.acknowledge.Server.forget_offer inst s key = ok s1) :
     Inv inst s.config s1 ∧ s1.now_ms = s.now_ms ∧ (dbOf inst s).sameLeases (dbOf inst s1) := by
-  obtain ⟨hnow, hc, hl, hdl, hb, hd, holen, hoffers⟩ := forget_offer_spec inst laws s hI.olen key s1 h
+  obtain ⟨hnow, hc, hl, hdl, hb, hd, hj, hm, holen, hoffers⟩ :=
+    forget_offer_spec inst laws s hI.olen key s1 h
+  have hdo : declinedOf inst s1 = declinedOf inst s := by
+    unfold declinedOf
+    rw [hd, hdl]
   have hrows : rowsOf inst s1 = rowsOf inst s := by
     unfold rowsOf
     rw [hb, hl]
   have hnowOf : nowOf s1 = nowOf s := by unfold nowOf; rw [hnow]
   refine ⟨⟨hc, hI.sound, by rw [hnow]; exact hI.now, by rw [hb, hl]; exact hI.blen, holen,
-    by rw [hd, hdl]; exact hI.dlen, ?_, ?_, ?_, ?_, ?_⟩, hnow,
+    by rw [hd, hdl]; exact hI.dlen, ?_, ?_, ?_, ?_, ?_, by rw [hj]; exact hI.joined,
+    by rw [hm, hd]; exact hI.outsideMax, by rw [hdo, hm]; exact hI.outsideRows⟩, hnow,
     same_leases inst s s1 hb hl hc hd hdl⟩
   · rw [hrows, hnowOf]
     exact hI.rows

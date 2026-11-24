@@ -4,7 +4,7 @@
 //! (a pool and a key) has at most one binding and at most one held offer,
 //! and an address at most one held offer and one declined row.
 
-use super::config::{Config, KeyKind, KeySpan, octets, on_pool};
+use super::config::{Config, KeyKind, KeySpan, Pool, leased, octets, on_pool};
 use super::{
     Binding, Declined, KEY_BYTES_MAX, Key, LeaseState, Offer, PARAM_BYTES_MAX, PARAMS_MAX, Params,
 };
@@ -314,6 +314,20 @@ pub(super) fn mark_declined(
             }
         }
     }
+}
+
+/// How many of the first `len` declined rows hold an address no pool
+/// leases.
+pub(super) fn outside_rows(rows: &[Declined], len: usize, pools: &[Pool]) -> usize {
+    let mut count = 0;
+    let mut i = 0;
+    while i < len {
+        if !leased(pools, rows[i].address) {
+            count += 1;
+        }
+        i += 1;
+    }
+    count
 }
 
 /// The stored value of `code` in `params`: its start and length.
