@@ -388,9 +388,9 @@ private theorem rowsInv_same_host_same_rows {M Bf Rn Rw Ow : Type}
         · obtain ⟨a, inc, b, hm, c⟩ := hli hl
           exact ⟨a, inc, b, rmi_same_host _ _ hsame hm, c⟩
         · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
-            a19, a20, a21, a22, a23, a24, a25, inc, b, hm, c⟩ := hft hf
+            a19, a20, a21, a22, a23, a24, a25, a26, inc, b, hm, c⟩ := hft hf
           exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
-            a19, a20, a21, a22, a23, a24, a25, inc, b, rmi_same_host _ _ hsame hm, c⟩
+            a19, a20, a21, a22, a23, a24, a25, a26, inc, b, rmi_same_host _ _ hsame hm, c⟩
       closed_inc_ended := fun nm hnm inc hinc hno => by
         rw [hsame] at hnm
         obtain ⟨he1, he2, he3⟩ := hRows.closed_inc_ended nm hnm inc hinc (fun ⟨i, row, hs, hst, hid, hm⟩ =>
@@ -997,17 +997,17 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         · refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, hcl, fun hl => ?_, fun hf => ?_⟩
           · obtain ⟨a, inc, b, hm, c⟩ := hli hl; exact ⟨a, inc, b, rmi_same_host _ _ hsame hm, c⟩
           · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
-              a19, a20, a21, a22, a23, a24, a25, inc, b, hm, c⟩ := hft hf
+              a19, a20, a21, a22, a23, a24, a25, a26, inc, b, hm, c⟩ := hft hf
             exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
-              a19, a20, a21, a22, a23, a24, a25, inc, b, rmi_same_host _ _ hsame hm, c⟩
+              a19, a20, a21, a22, a23, a24, a25, a26, inc, b, rmi_same_host _ _ hsame hm, c⟩
         · refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13,
             fun hc => absurd hc hlive, fun hl => ?_, fun hf => ?_⟩
           · obtain ⟨a, inc, b, hm, c⟩ := hli hl
             exact ⟨a, inc, b, (rmi_with _ _ _ _ _ _ _ _).2 (rmi_same_host _ _ hsame hm), c⟩
           · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
-              a19, a20, a21, a22, a23, a24, a25, inc, b, hm, c⟩ := hft hf
+              a19, a20, a21, a22, a23, a24, a25, a26, inc, b, hm, c⟩ := hft hf
             exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
-              a19, a20, a21, a22, a23, a24, a25, inc, b,
+              a19, a20, a21, a22, a23, a24, a25, a26, inc, b,
               (rmi_with _ _ _ _ _ _ _ _).2 (rmi_same_host _ _ hsame hm), c⟩
       closed_inc_ended := fun nm' hnm' inc hinc hno => by
         rw [hsame] at hnm'
@@ -1646,9 +1646,9 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
           refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, hcl, fun hl => ?_, fun hf => ?_⟩
           · obtain ⟨a, inc, b, hm, c⟩ := hli hl; exact ⟨a, inc, b, rmi_same_host _ _ hsame hm, c⟩
           · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
-              a19, a20, a21, a22, a23, a24, a25, inc, b, hm, c⟩ := hft hf
+              a19, a20, a21, a22, a23, a24, a25, a26, inc, b, hm, c⟩ := hft hf
             exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
-              a19, a20, a21, a22, a23, a24, a25, inc, b, rmi_same_host _ _ hsame hm, c⟩
+              a19, a20, a21, a22, a23, a24, a25, a26, inc, b, rmi_same_host _ _ hsame hm, c⟩
       closed_inc_ended := fun nm' hnm' inc hinc hno => by
         rw [hsame] at hnm'
         obtain ⟨he1, he2, he3⟩ := hRows.closed_inc_ended nm' hnm' inc hinc (fun ⟨j, r0, hs0, hst, hid, hm⟩ => by

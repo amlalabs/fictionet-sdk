@@ -808,7 +808,7 @@ theorem planOf_total {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     have hsack := hwf.2.2.2.2.2.2.1
     have hnext : 1 ≤ row.send.next.val := by omega
     have hwin : row.send.una.val + row.send.window.val ≤ U64.max := by omega
-    have hmss : row.congestion.mss.val ≤ 65535 := h4w.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.1
+    have hmss : row.congestion.mss.val ≤ 65535 := h4w.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.1
     unfold output.Conn.plan_open
     by_cases hni : row.send.next = row.send.iss
     · simp only [hni, ↓reduceIte, lift, bind_ok]

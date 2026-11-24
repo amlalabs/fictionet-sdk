@@ -459,7 +459,7 @@ theorem burstRowWf_of_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
       hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hmin,
       le_trans hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnow_le,
-      hid, hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+      hid, hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
       fun _ hl => hsb hl⟩
 
 /-- Monotonicity of `BurstRowWf` in the host clock `clk`. -/
@@ -543,8 +543,24 @@ private theorem refresh_cold_mask_coldTx {B E : Type}
     rw [hgt_eq]
     simp only [Bool.or_assoc] at hct ⊢
     exact hct
+  have htx_true2 : (((((((((((c.tos != 0#u8) || b_hop) || b_een) || b_eon) || c.ecn.timer_hold) ||
+      c.ecn.ece_owed) || c.ecn.cwr_owed) || c.send_cold.urgent_active) ||
+      (c.send_cold.prev_loss_end != 0#u64)) ||
+      decide (c.recv.early.len > 0#usize)) || decide (¬ b_reno = true)) = true := by
+    simp only [Bool.or_eq_true] at htx_true ⊢
+    rcases htx_true with (((((((((h1 | h2) | h3) | h4) | h5) | h6) | h7) | h8) | h9) | h10)
+    · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl h1)))))))))
+    · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h2)))))))))
+    · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h3))))))))
+    · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h4)))))))
+    · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h5))))))
+    · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h6)))))
+    · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h7))))
+    · exact Or.inl (Or.inl (Or.inl (Or.inr h8)))
+    · exact Or.inl (Or.inr h9)
+    · exact Or.inr h10
   dsimp only
-  rw [htx_true]
+  rw [htx_true2]
   intro hzero
   have h1 : (((UScalar.cast_fromBool UScalarTy.U8 true ||| i2) ||| (c.cold_mask &&& conn.COLD_DEFERRED)) &&& conn.COLD_TX).val = 0 := by
     simpa [UScalar.val_and] using hzero
@@ -849,6 +865,8 @@ private theorem retransmit_timeout_preserves_wf {B E : Type}
     obtain ⟨⟨e, _⟩, he, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
     have he_eq : e = row.agreed.ecn := by cases h1 : row.agreed.ecn <;> rw [h1] at he <;> exact (Prod.mk.inj (ok_inj he)).1.symm
     obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+    obtain ⟨sc, hsc, h⟩ := bind_ok_inv h
     obtain ⟨self1, href, h⟩ := bind_ok_inv h
     obtain ⟨hm_eq, hcm1⟩ := refresh_cold_mask_coldTx iR iM eR eM _ self1 href
     obtain ⟨_, _, h⟩ := bind_ok_inv h

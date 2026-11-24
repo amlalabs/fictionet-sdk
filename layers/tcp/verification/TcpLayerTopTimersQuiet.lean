@@ -915,7 +915,7 @@ private theorem timeWait_buf_zero_of_rel {M Bf Rn Rw Ow : Type} {mem : memory.Me
   have hwf := hRows.slot_wf i row hslot
   have hft : HasFourTuple row.state := by rw [htw]; trivial
   have hf := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
-  obtain ⟨inc, hlast, hmatch, _⟩ := hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+  obtain ⟨inc, hlast, hmatch, _⟩ := hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
   have hfa : TcpProtoSpec.ourFinAcked inc.agreed inc.proto = true := by
     have := (hmatch.state_sync hft).2.2.2; rw [htw] at this; exact this
   unfold TcpProtoSpec.ourFinAcked at hfa
@@ -933,7 +933,7 @@ private theorem timeWait_buf_zero_of_rel {M Bf Rn Rw Ow : Type} {mem : memory.Me
         have := (hmatch.fin_sent_iff hft).1 at' hsf; rw [hfs] at this
         exact ⟨at', rfl, (Option.some.inj this).symm⟩
     obtain ⟨at', hfin_eq, hfs_eq⟩ := hfin_sent
-    have hfin_wf := hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 at' hfin_eq
+    have hfin_wf := hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 at' hfin_eq
     by_cases hlt : at'.val < row.send.una.val
     · exact UScalar.eq_of_val_eq (hfin_wf.2 hlt)
     · exfalso
@@ -1131,7 +1131,7 @@ theorem quietRowWf_of_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     fun hft hns => ?_, fun htw => timeWait_buf_zero_of_rel hRel hslot htw⟩
   have hwf := hRows.slot_wf i row hslot
   have hf := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
-  obtain ⟨inc, _, hmatch, _⟩ := hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+  obtain ⟨inc, _, hmatch, _⟩ := hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
   have hag := (hmatch.agreed_sync hft hns).1
   cases h1 : row.ends.network <;> cases h2 : row.agreed.stamps <;> rw [h1, h2] at hag <;> dsimp only at hag <;> omega
 
@@ -1793,6 +1793,8 @@ private theorem tick_quiet_timers {B E : Type}
                 have he_rt_e : e_rt = self1.agreed.ecn := by
                   cases h1 : self1.agreed.ecn <;> rw [h1] at he_rt <;> exact (Prod.mk.inj (ok_inj he_rt)).1.symm
                 obtain ⟨⟨_, _⟩, _, hself2⟩ := bind_ok_inv hself2; simp only [uncurry_apply_pair] at hself2
+                obtain ⟨⟨_, _⟩, _, hself2⟩ := bind_ok_inv hself2; simp only [uncurry_apply_pair] at hself2
+                obtain ⟨_, _, hself2⟩ := bind_ok_inv hself2
                 obtain ⟨s_ref, href, hself2⟩ := bind_ok_inv hself2
                 obtain ⟨m, hm⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM _
                 rw [hm] at href; obtain rfl := ok_inj href

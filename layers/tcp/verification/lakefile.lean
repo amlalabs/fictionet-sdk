@@ -142,3 +142,9 @@ package layerTcp where
 
 -- Phase 4: Quietness after prepare = ok (none, s'), Clause 4 advance, and o = none OnTime / not Due.
 @[default_target] lean_lib TcpLayerTopTimersQuiet
+
+-- Phase 4: progress_step 6-clause wrapper and owes_prepare_of_owed_pos.
+@[default_target] lean_lib TcpLayerTopTimersProgressWrap
+
+-- Phase 4: prepare_none_finished (wake = U64.max -> Finished).
+@[default_target] lean_lib TcpLayerTopTimersFinished
