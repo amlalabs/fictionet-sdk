@@ -1336,6 +1336,10 @@ theorem encode_message_padded_sound
         have htc_gt : lim - 241 < tc.val := by
           have : ¬ tc.val ≤ opt_cap.val := hdir; omega
         simp only [hdir, ↓reduceIte, overload_file_spec, bind_ok, overload_sname_spec] at hok
+        by_cases hsmall : opt_cap < 3#usize
+        · simp only [hsmall, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq, reduceCtorEq,
+            false_and] at hok
+        simp only [hsmall, ↓reduceIte] at hok
         set f_cap : Usize := if Dhcp.usesFile (ovOf fixed.overload) then 127#usize else 0#usize
         set s_cap : Usize := if Dhcp.usesSname (ovOf fixed.overload) then 63#usize else 0#usize
         have hfcap_ev : (if Dhcp.usesFile (ovOf fixed.overload) = true then ok 127#usize else ok 0#usize) = ok f_cap := by
