@@ -584,12 +584,14 @@ theorem r2Closed_late {bA bB : Box} {s : Sched} {n : Nat} {Message : Type}
     · simp only [hr2s, Option.some.injEq] at hth; rw [← hth]; rfl
     · simp only [r2Now_of_no_setR2 cfg _ hnone, hr2, Option.some.injEq] at hth; rw [← hth]; rfl
   subst hr2v
-  simp only [TcpProtoSpec.reached, Option.any_eq_true, decide_eq_true_eq] at hreach
-  obtain ⟨f, _, hf⟩ := hreach
-  have hji : j < i := TcpProtoSpec.lt_of_inResponse hresp
-  have := times j i hji _ _ hj hi
-  simp only [TcpProtoSpec.Entry.time, TcpProtoSpec.Event.time] at this
-  omega
+  simp only [TcpProtoSpec.reached] at hreach
+  split at hreach <;>
+    (simp only [Option.any_eq_true, decide_eq_true_eq] at hreach
+     obtain ⟨f, _, hf⟩ := hreach
+     have hji : j < i := TcpProtoSpec.lt_of_inResponse hresp
+     have := times j i hji _ _ hj hi
+     simp only [TcpProtoSpec.Entry.time, TcpProtoSpec.Event.time] at this
+     omega)
 
 theorem quitter_not_C12 : ¬ C12 quitter silent := by
   intro h

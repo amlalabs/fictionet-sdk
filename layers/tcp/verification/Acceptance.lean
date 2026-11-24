@@ -2770,7 +2770,7 @@ theorem owe_challenge_throttled_wit :
     simp [rowT, rowA, ackSegR, seq.LIMIT] at h
     revert h
     decide +kernel)
-  (pin := 18231188059807132447)
+  (pin := 1051985497998980563)
 
 /-! ### Reopen ISN guard and combined Gap 6 witness (`plan_row`) -/
 
@@ -3425,7 +3425,7 @@ theorem owe_chal_tw_ok :
       hchal hrst rfl syn_unsent_reopen_wit rfl hplan).2.2.1 rfl rfl rfl
     have hst := h.2.1
     cases hst)
-  (pin := 15709466360961279193)
+  (pin := 1225119116067526542)
 
 /-! ## Whole-layer TCP top theorem (`TcpLayerTop.tcp_meets_rfc`) -/
 
@@ -4364,7 +4364,7 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
               TcpProtoSpec.HostForm.HostEv.below, TcpProtoSpec.HostCalls.hostBelowToCalls,
               TcpProtoSpec.HostForm.Tagged.below, TcpProtoSpec.Ev.below, TcpProtoSpec.HostForm.Holds,
               hrec_empty] at hfe hevok)
-  (pin := 9347227537160107535)
+  (pin := 14544184509210822084)
 
 /-! Stage 3A `#stack_shape` verification on `TcpLayerTopAssembly.tcp_meets_rfc_of_phases`
 with Check B2 witness `TcpLayerTopStart.tcp_starts_net_default`:

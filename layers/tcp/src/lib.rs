@@ -1011,8 +1011,7 @@ impl<M: Memory> Tcp<M> {
         }
         let may_close_on_tick = row.time_wait_due(now)
             | (reached(row.timers.retransmit, now) & (row.send.max > row.send.una))
-            | reached(row.user_timeout_at, now)
-            | reached(row.keep_alive_at, now);
+            | reached(row.user_timeout_at, now);
         if may_close_on_tick {
             return true;
         }

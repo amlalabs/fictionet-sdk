@@ -2286,3 +2286,144 @@ fn reg_expired_tcb_redispatches_to_listen_slot() {
     );
     assert_eq!(a.owed_len, 0, "Bug #17: must not queue a CLOSED-port RST");
 }
+
+/// `#211`/`#220` Bug #18: `can_reopen_time_wait` must check `lt32(peerFinSeq, seg.seq)`
+/// where `peerFinSeq = wire(recv.next).wrapping_sub(1)`, even when `Stamps::On` and
+/// `TSval > ts_recent` (under `timestampsForNew = false`, RFC 6191 §2), and must
+/// reject the exact `peerFinSeq + 2^31` wrap boundary.
+#[test]
+fn reg_can_reopen_time_wait_checks_peer_fin_seq_and_ts() {
+    use fictionet_layer_tcp::Stamps;
+    let mut a = make_host(1, RESETS, 80);
+    let mut b = make_host(1, RESETS, 81);
+    a.listen(0, 80, Bound::Any).expect("listen");
+    b.connect(
+        0,
+        Ends {
+            network: Network::V4 {
+                source: B_IP,
+                destination: A_IP,
+            },
+            local_port: 19022,
+            remote_port: 80,
+        },
+        100,
+    )
+    .expect("connect");
+    settle(&mut a, &mut b, 100);
+    a.rows[0].enter_time_wait(200);
+    let peer_fin_seq = wire(a.rows[0].recv.next).wrapping_sub(1);
+
+    let make_syn = |seq: u32, stamps: Option<(u32, u32)>| fictionet_layer_tcp::Seg {
+        seq,
+        ack: 0,
+        flags: SYN,
+        window: 4096,
+        urgent: 0,
+        at: 0,
+        text: 0,
+        stamps,
+    };
+
+    // Counterexample 1: Stamps::On with TSval > ts_recent but old SEG.SEQ <= peerFinSeq.
+    a.rows[0].agreed.stamps = Stamps::On;
+    a.rows[0].ts_recent = 500;
+    assert!(
+        !a.rows[0].can_reopen_time_wait(&make_syn(peer_fin_seq, Some((600, 0)))),
+        "Bug #18: old SEG.SEQ == peerFinSeq must not reopen even if TSval > ts_recent"
+    );
+    assert!(
+        !a.rows[0].can_reopen_time_wait(&make_syn(peer_fin_seq.wrapping_sub(10), Some((600, 0)))),
+        "Bug #18: old SEG.SEQ < peerFinSeq must not reopen even if TSval > ts_recent"
+    );
+
+    // Counterexample 2: exact 2^31 wrap boundary (SEG.SEQ = peerFinSeq + 2^31).
+    let half = peer_fin_seq.wrapping_add(1u32 << 31);
+    assert!(
+        !a.rows[0].can_reopen_time_wait(&make_syn(half, Some((600, 0)))),
+        "Bug #18: SEG.SEQ == peerFinSeq + 2^31 must not reopen (Stamps::On)"
+    );
+    a.rows[0].agreed.stamps = Stamps::Off;
+    assert!(
+        !a.rows[0].can_reopen_time_wait(&make_syn(half, None)),
+        "Bug #18: SEG.SEQ == peerFinSeq + 2^31 must not reopen (Stamps::Off)"
+    );
+
+    // Positive check: SEG.SEQ = peerFinSeq + 1 (= wire(recv.next)) MUST reopen.
+    assert!(
+        a.rows[0].can_reopen_time_wait(&make_syn(peer_fin_seq.wrapping_add(1), None)),
+        "Bug #18: SEG.SEQ == peerFinSeq + 1 must reopen (Stamps::Off)"
+    );
+    a.rows[0].agreed.stamps = Stamps::On;
+    assert!(
+        a.rows[0].can_reopen_time_wait(&make_syn(peer_fin_seq.wrapping_add(1), Some((600, 0)))),
+        "Bug #18: SEG.SEQ == peerFinSeq + 1 with fresh TSval must reopen (Stamps::On)"
+    );
+}
+
+/// `#223` & `#224`:
+/// - `sent_idle_restart` must set `ecn.cwr_owed = true` when `Ecn::On` and idle
+///   restart lowers `cwnd` (RFC 3168 §6.1.2).
+/// - `row_would_owe_reset` must NOT refuse a segment with `Untaken` solely
+///   because `keep_alive_at` is due when `user_timeout_at` is `FAR` (keep-alive
+///   expiry itself never closes the row).
+#[test]
+fn reg_idle_restart_sets_cwr_and_keep_alive_at_does_not_block_take() {
+    use fictionet_layer_tcp::Ecn;
+    let mut a = make_host(1, 1, 82);
+    let mut b = make_host(1, 1, 83);
+    establish_pair(&mut a, &mut b, 0, 19023, 80, 10);
+
+    // Part 1: sent_idle_restart with Ecn::On lowers cwnd -> sets ecn.cwr_owed.
+    a.rows[0].agreed.ecn = Ecn::On;
+    a.rows[0].ecn.cwr_owed = false;
+    a.rows[0].congestion.cwnd = 10 * a.rows[0].congestion.mss;
+    let prev_cwnd = a.rows[0].congestion.cwnd;
+    a.rows[0].send(b"after idle").expect("send");
+    let after_idle = 10 + 10_000;
+    let mut out = [0u8; 1500];
+    let emitted = a.pull(&mut out, after_idle);
+    assert!(emitted.is_some(), "should emit segment after idle");
+    assert!(
+        a.rows[0].congestion.cwnd < prev_cwnd,
+        "idle restart should lower cwnd"
+    );
+    assert!(
+        a.rows[0].ecn.cwr_owed,
+        "#223: idle restart lowering cwnd with Ecn::On must set ecn.cwr_owed"
+    );
+
+    // Part 2: keep_alive_at due with owed-reset ring full must NOT cause Untaken.
+    let mut c = make_host(1, 1, 84);
+    let mut d = make_host(1, 1, 85);
+    establish_pair(&mut c, &mut d, 0, 19024, 80, 10);
+    let other_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let stray = build_seg(&other_net, 9991, 9992, 1, 0, SYN, 1024, &[]);
+    assert_eq!(
+        c.take(&other_net, &stray, Syns::Taken, 20),
+        fictionet_layer_tcp::Arrived::Closed
+    );
+    assert_eq!(c.owed_len, 1);
+    c.rows[0].set_keep_alive(1_000);
+    let ka_due = c.rows[0].keep_alive_at;
+    assert_ne!(ka_due, FAR);
+    assert_eq!(c.rows[0].user_timeout_at, FAR);
+    let data_seg = build_seg(
+        &other_net,
+        80,
+        19024,
+        wire(c.rows[0].recv.next),
+        wire(c.rows[0].send.una),
+        ACK,
+        1024,
+        b"hi",
+    );
+    assert_eq!(
+        c.take(&other_net, &data_seg, Syns::Taken, ka_due + 1),
+        fictionet_layer_tcp::Arrived::Row(0),
+        "#224: keep_alive_at due must not cause Untaken when user_timeout_at is FAR"
+    );
+}
