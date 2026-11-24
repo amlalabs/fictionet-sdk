@@ -288,6 +288,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.keep_alive_ms = FAR;
         self.user_timeout_ms = FAR;
         self.idle = Idle::Off;
+        self.keep_alive_owed = crate::conn::KeepAlive::No;
         self.keep_alive_at = FAR;
         self.user_timeout_at = FAR;
         self.retrans = RetransLimits::DEFAULT;

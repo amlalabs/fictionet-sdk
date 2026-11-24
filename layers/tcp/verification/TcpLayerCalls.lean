@@ -1098,14 +1098,19 @@ private theorem take_general_dispatch_core {M Bf Rn Rw Ow : Type} {mem : memory.
           TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr .ignored) ∧
         (TcpProtoSpec.discardsSyn arr = false →
           (arrived = .Untaken → s' = sClk ∧ s.owed_len.val = (lw.view s.owed).length) ∧
-          (arrived = .Closed → ∀ reply, TcpProtoSpec.ClosedOk arr reply →
-            TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.closed reply)) ∧
+          (arrived = .Closed →
+            (∀ reply, TcpProtoSpec.ClosedOk arr reply →
+              TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.closed reply)) ∨
+            (∃ idx0 s1, idx0.val < rs.length ∧
+              Tcp.tick_row_for_take mem sClk idx0 (if now > s.clock then now else s.clock) = ok (true, s1))) ∧
           (∀ idx, arrived = .Row idx →
-            idx.val < rs.length ∧ ∃ r, rs[idx.val]? = some (some r) ∧
+            (idx.val < rs.length ∧ ∃ r, rs[idx.val]? = some (some r) ∧
               ((r.state ≠ .Closed ∧ r.state ≠ .Listen ∧
                   TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.tcb pair)) ∨
                (r.state = .Listen ∧
-                  TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.listen (rowAwaits r)))))) := by
+                  TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.listen (rowAwaits r))))) ∨
+            (∃ idx0 s1, idx0.val < rs.length ∧
+              Tcp.tick_row_for_take mem sClk idx0 (if now > s.clock then now else s.clock) = ok (true, s1)))) := by
   let sClk : Tcp M Bf Rn Rw Ow := if now > s.clock then { s with clock := now } else s
   have hsClk_rows : sClk.rows = s.rows := by dsimp [sClk]; split <;> rfl
   have hsClk_eta : { sClk with rows := s.rows } = sClk := by rw [← hsClk_rows]
@@ -1176,7 +1181,7 @@ private theorem take_general_dispatch_core {M Bf Rn Rw Ow : Type} {mem : memory.
            obtain ⟨e1, -⟩ := Prod.mk.inj (ok_inj htake)
            rw [hh]
            refine ⟨fun hunt => absurd (e1.trans hunt) (by simp),
-             fun _ reply hcl => ?_,
+             fun _ => Or.inl (fun reply hcl => ?_),
              fun idx hrow' => absurd (e1.trans hrow') (by simp)⟩
            obtain ⟨f2, hf2, hdisp⟩ := TcpLayerDispatch.find_dispatch_rfc sClk rs _ _ count hcnt1 hlen hrow1
            rw [hfind] at hf2
@@ -1185,21 +1190,25 @@ private theorem take_general_dispatch_core {M Bf Rn Rw Ow : Type} {mem : memory.
        | some idx0 =>
          dsimp only at htake
          suffices hres : Arrived.Row idx0 = arrived ∨
-             (arrived = .Untaken ∧ s' = sClk ∧ s.owed_len.val = (lw.view s.owed).length) by
+             (arrived = .Untaken ∧ s' = sClk ∧ s.owed_len.val = (lw.view s.owed).length) ∨
+             (arrived ≠ .Untaken ∧ ∃ s1, Tcp.tick_row_for_take mem sClk idx0 (if now > s.clock then now else s.clock) = ok (true, s1)) by
            rw [hh]
-           rcases hres with he1 | ⟨rfl, rfl, hfull⟩
+           obtain ⟨f2, hf2, hdisp⟩ := TcpLayerDispatch.find_dispatch_rfc sClk rs _ _ count hcnt1 hlen hrow1
+           rw [hfind] at hf2
+           obtain rfl := ok_inj hf2
+           rcases hres with he1 | ⟨rfl, rfl, hfull⟩ | ⟨hne, s1, htick⟩
            · refine ⟨fun hunt => absurd (he1.trans hunt) (by simp),
                fun hcl' => absurd (he1.trans hcl') (by simp),
-               fun idx hrow' => ?_⟩
+               fun idx hrow' => Or.inl ?_⟩
              have eidx : idx0 = idx := by
                have := he1.trans hrow'
                injection this
              subst eidx
-             obtain ⟨f2, hf2, hdisp⟩ := TcpLayerDispatch.find_dispatch_rfc sClk rs _ _ count hcnt1 hlen hrow1
-             rw [hfind] at hf2
-             obtain rfl := ok_inj hf2
              exact hdisp
            · refine ⟨fun _ => ⟨rfl, hfull⟩, fun h => ?_, fun _ h => ?_⟩ <;> cases h
+           · exact ⟨fun hunt => absurd hunt hne,
+               fun _ => Or.inr ⟨idx0, s1, hdisp.1, htick⟩,
+               fun _ _ => Or.inr ⟨idx0, s1, hdisp.1, htick⟩⟩
          rw [hsClk_owed, hsClk_len, lw.as_ref, bind_ok] at htake
          split at htake
          · rename_i heq
@@ -1209,8 +1218,66 @@ private theorem take_general_dispatch_core {M Bf Rn Rw Ow : Type} {mem : memory.
            obtain ⟨b1, _, htake⟩ := bind_ok_inv htake
            split at htake
            · obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj htake)
-             exact Or.inr ⟨e1.symm, e2.symm, hfull⟩
-           · obtain ⟨_, _, htake⟩ := bind_ok_inv htake
+             exact Or.inr (Or.inl ⟨e1.symm, e2.symm, hfull⟩)
+           · obtain ⟨⟨b_exp, s1⟩, htick, htake⟩ := bind_ok_inv htake
+             simp only [uncurry_apply_pair] at htake
+             cases b_exp with
+             | true =>
+               simp only [↓reduceIte] at htake
+               obtain ⟨o1, _, htake⟩ := bind_ok_inv htake
+               cases o1 with
+               | none =>
+                 obtain ⟨_, _, htake⟩ := bind_ok_inv htake
+                 obtain ⟨_, _, htake⟩ := bind_ok_inv htake
+                 obtain ⟨_, _, htake⟩ := bind_ok_inv htake
+                 exact Or.inr (Or.inr ⟨fun hunt => absurd ((Prod.mk.inj (ok_inj htake)).1.trans hunt) (by simp), s1, htick⟩)
+               | some _ =>
+                 obtain ⟨_, _, htake⟩ := bind_ok_inv htake
+                 obtain ⟨_, _, htake⟩ := bind_ok_inv htake
+                 obtain ⟨_, _, htake⟩ := bind_ok_inv htake
+                 obtain ⟨_, _, htake⟩ := bind_ok_inv htake
+                 split at htake
+                 · exact Or.inr (Or.inr ⟨fun hunt => absurd ((Prod.mk.inj (ok_inj htake)).1.trans hunt) (by simp), s1, htick⟩)
+                 · obtain ⟨_, _, htake⟩ := bind_ok_inv htake
+                   obtain ⟨_, _, htake⟩ := bind_ok_inv htake
+                   exact Or.inr (Or.inr ⟨fun hunt => absurd ((Prod.mk.inj (ok_inj htake)).1.trans hunt) (by simp), s1, htick⟩)
+             | false =>
+               simp only [Bool.false_eq_true, ↓reduceIte] at htake
+               obtain ⟨_, _, htake⟩ := bind_ok_inv htake
+               obtain ⟨_, _, htake⟩ := bind_ok_inv htake
+               obtain ⟨_, _, htake⟩ := bind_ok_inv htake
+               obtain ⟨_, _, htake⟩ := bind_ok_inv htake
+               left
+               split at htake
+               · exact (Prod.mk.inj (ok_inj htake)).1
+               · obtain ⟨_, _, htake⟩ := bind_ok_inv htake
+                 obtain ⟨_, _, htake⟩ := bind_ok_inv htake
+                 exact (Prod.mk.inj (ok_inj htake)).1
+         · obtain ⟨⟨b_exp, s1⟩, htick, htake⟩ := bind_ok_inv htake
+           simp only [uncurry_apply_pair] at htake
+           cases b_exp with
+           | true =>
+             simp only [↓reduceIte] at htake
+             obtain ⟨o1, _, htake⟩ := bind_ok_inv htake
+             cases o1 with
+             | none =>
+               obtain ⟨_, _, htake⟩ := bind_ok_inv htake
+               obtain ⟨_, _, htake⟩ := bind_ok_inv htake
+               obtain ⟨_, _, htake⟩ := bind_ok_inv htake
+               exact Or.inr (Or.inr ⟨fun hunt => absurd ((Prod.mk.inj (ok_inj htake)).1.trans hunt) (by simp), s1, htick⟩)
+             | some _ =>
+               obtain ⟨_, _, htake⟩ := bind_ok_inv htake
+               obtain ⟨_, _, htake⟩ := bind_ok_inv htake
+               obtain ⟨_, _, htake⟩ := bind_ok_inv htake
+               obtain ⟨_, _, htake⟩ := bind_ok_inv htake
+               split at htake
+               · exact Or.inr (Or.inr ⟨fun hunt => absurd ((Prod.mk.inj (ok_inj htake)).1.trans hunt) (by simp), s1, htick⟩)
+               · obtain ⟨_, _, htake⟩ := bind_ok_inv htake
+                 obtain ⟨_, _, htake⟩ := bind_ok_inv htake
+                 exact Or.inr (Or.inr ⟨fun hunt => absurd ((Prod.mk.inj (ok_inj htake)).1.trans hunt) (by simp), s1, htick⟩)
+           | false =>
+             simp only [Bool.false_eq_true, ↓reduceIte] at htake
+             obtain ⟨_, _, htake⟩ := bind_ok_inv htake
              obtain ⟨_, _, htake⟩ := bind_ok_inv htake
              obtain ⟨_, _, htake⟩ := bind_ok_inv htake
              obtain ⟨_, _, htake⟩ := bind_ok_inv htake
@@ -1219,17 +1286,7 @@ private theorem take_general_dispatch_core {M Bf Rn Rw Ow : Type} {mem : memory.
              · exact (Prod.mk.inj (ok_inj htake)).1
              · obtain ⟨_, _, htake⟩ := bind_ok_inv htake
                obtain ⟨_, _, htake⟩ := bind_ok_inv htake
-               exact (Prod.mk.inj (ok_inj htake)).1
-         · obtain ⟨_, _, htake⟩ := bind_ok_inv htake
-           obtain ⟨_, _, htake⟩ := bind_ok_inv htake
-           obtain ⟨_, _, htake⟩ := bind_ok_inv htake
-           obtain ⟨_, _, htake⟩ := bind_ok_inv htake
-           left
-           split at htake
-           · exact (Prod.mk.inj (ok_inj htake)).1
-           · obtain ⟨_, _, htake⟩ := bind_ok_inv htake
-             obtain ⟨_, _, htake⟩ := bind_ok_inv htake
-             exact (Prod.mk.inj (ok_inj htake)).1)
+               exact (Prod.mk.inj (ok_inj htake)).1)
 
 private theorem same_ends_true (a b : conn.Ends) (h : same_ends a b = ok true) : a = b := by
   rcases a with ⟨na, la, ra⟩
@@ -1700,14 +1757,19 @@ theorem take_dispatch_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
           TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr .ignored) ∧
         (TcpProtoSpec.discardsSyn arr = false →
           (arrived = .Untaken → s' = sClk ∧ s.owed_len.val = (lw.view s.owed).length) ∧
-          (arrived = .Closed → ∀ reply, TcpProtoSpec.ClosedOk arr reply →
-            TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.closed reply)) ∧
+          (arrived = .Closed →
+            (∀ reply, TcpProtoSpec.ClosedOk arr reply →
+              TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.closed reply)) ∨
+            (∃ idx0 s1, idx0.val < rs.length ∧
+              Tcp.tick_row_for_take mem sClk idx0 (if now > s.clock then now else s.clock) = ok (true, s1))) ∧
           (∀ idx, arrived = .Row idx →
-            idx.val < rs.length ∧ ∃ r, rs[idx.val]? = some (some r) ∧
+            (idx.val < rs.length ∧ ∃ r, rs[idx.val]? = some (some r) ∧
               ((r.state ≠ .Closed ∧ r.state ≠ .Listen ∧
                   TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.tcb pair)) ∨
                (r.state = .Listen ∧
-                  TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.listen (rowAwaits r)))))) := by
+                  TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.listen (rowAwaits r))))) ∨
+            (∃ idx0 s1, idx0.val < rs.length ∧
+              Tcp.tick_row_for_take mem sClk idx0 (if now > s.clock then now else s.clock) = ok (true, s1)))) := by
   let sClk : Tcp M Bf Rn Rw Ow := if now > s.clock then { s with clock := now } else s
   have hsClk_rows : sClk.rows = s.rows := by dsimp [sClk]; split <;> rfl
   have hsClk_eta : { sClk with rows := s.rows } = sClk := by rw [← hsClk_rows]
@@ -1749,14 +1811,19 @@ theorem take_dispatch_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
             TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr .ignored) ∧
           (TcpProtoSpec.discardsSyn arr = false →
             (arrived = .Untaken → s' = sClk ∧ s.owed_len.val = (lw.view s.owed).length) ∧
-            (arrived = .Closed → ∀ reply, TcpProtoSpec.ClosedOk arr reply →
-              TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.closed reply)) ∧
+            (arrived = .Closed →
+              (∀ reply, TcpProtoSpec.ClosedOk arr reply →
+                TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.closed reply)) ∨
+              (∃ idx0 s1, idx0.val < rs.length ∧
+                Tcp.tick_row_for_take mem sClk idx0 (if now > s.clock then now else s.clock) = ok (true, s1))) ∧
             (∀ idx, arrived = .Row idx →
-              idx.val < rs.length ∧ ∃ r, rs[idx.val]? = some (some r) ∧
+              (idx.val < rs.length ∧ ∃ r, rs[idx.val]? = some (some r) ∧
                 ((r.state ≠ .Closed ∧ r.state ≠ .Listen ∧
                     TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.tcb pair)) ∨
                  (r.state = .Listen ∧
-                    TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.listen (rowAwaits r)))))) := by
+                    TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.listen (rowAwaits r))))) ∨
+              (∃ idx0 s1, idx0.val < rs.length ∧
+                Tcp.tick_row_for_take mem sClk idx0 (if now > s.clock then now else s.clock) = ok (true, s1)))) := by
     intro hg
     rw [htg_clk _ rfl] at hg
     cases network with
@@ -1937,14 +2004,19 @@ theorem take_dispatch_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
                   TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr .ignored) ∧
                 (TcpProtoSpec.discardsSyn arr = false →
                   (arrived = .Untaken → s' = sClk ∧ s.owed_len.val = (lw.view s.owed).length) ∧
-                  (arrived = .Closed → ∀ reply, TcpProtoSpec.ClosedOk arr reply →
-                    TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.closed reply)) ∧
+                  (arrived = .Closed →
+                    (∀ reply, TcpProtoSpec.ClosedOk arr reply →
+                      TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.closed reply)) ∨
+                    (∃ idx0 s1, idx0.val < rs.length ∧
+                      Tcp.tick_row_for_take mem sClk idx0 (if now > s.clock then now else s.clock) = ok (true, s1))) ∧
                   (∀ idx, arrived = .Row idx →
-                    idx.val < rs.length ∧ ∃ r, rs[idx.val]? = some (some r) ∧
+                    (idx.val < rs.length ∧ ∃ r, rs[idx.val]? = some (some r) ∧
                       ((r.state ≠ .Closed ∧ r.state ≠ .Listen ∧
                           TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.tcb pair)) ∨
                        (r.state = .Listen ∧
-                          TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.listen (rowAwaits r)))))) := by
+                          TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.listen (rowAwaits r))))) ∨
+                    (∃ idx0 s1, idx0.val < rs.length ∧
+                      Tcp.tick_row_for_take mem sClk idx0 (if now > s.clock then now else s.clock) = ok (true, s1)))) := by
           intro sum_all v hholds hv hv0 harr
           have hck : TcpProtoSpec.checksumOk net⟦network⟧ ⟪bytes.val⟫ = true := by
             rw [← hnet_eq, ← htb_eq]
@@ -1984,9 +2056,9 @@ theorem take_dispatch_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
             cases network <;> unfold ends_of at hends <;> obtain rfl := ok_inj hends <;>
               simp [seg0, hsrc, hdst, sp, dp]
           rcases hdisp with ⟨h1, r, hr, ⟨ha, hb, hd⟩ | ⟨ha, hd⟩⟩
-          · refine ⟨h1, r, hr, Or.inl ⟨ha, hb, ?_⟩⟩
+          · refine Or.inl ⟨h1, r, hr, Or.inl ⟨ha, hb, ?_⟩⟩
             rwa [← hpair_eq _ rfl]
-          · refine ⟨h1, r, hr, Or.inr ⟨ha, ?_⟩⟩
+          · refine Or.inl ⟨h1, r, hr, Or.inr ⟨ha, ?_⟩⟩
             rwa [← hpair_eq _ rfl]
         have htextv : text.val = bytes.length - header_len.val := by
           have := (TcpLayerArrive.sub_ok _ _ _ htext).2

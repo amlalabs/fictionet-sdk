@@ -30,7 +30,10 @@ def conn.RecvCold.Insts.CoreCmpPartialEqRecvCold.eq
   if self.consumed = other.consumed
   then
     if self.urgent_signaled = other.urgent_signaled
-    then ok (self.early_last = other.early_last)
+    then
+      if self.ts_recent_at = other.ts_recent_at
+      then ok (self.early_last = other.early_last)
+      else ok false
     else ok false
   else ok false
 
