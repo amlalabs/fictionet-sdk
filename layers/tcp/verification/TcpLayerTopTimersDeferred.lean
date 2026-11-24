@@ -83,10 +83,15 @@ theorem walkRow_eq {Bf Rn : Type} (b : Bool) (r : conn.Conn Bf Rn) :
   · exact ⟨r.owes, r.cold_mask, rfl⟩
 
 /-- `RowMatchesInc` reads neither `owes` nor `cold_mask`. -/
-theorem rmi_with {Bf Rn : Type} (row : conn.Conn Bf Rn) (o : Bool) (c : U8) (inc : Inc Msg) :
-    RowMatchesInc { row with owes := o, cold_mask := c } inc ↔ RowMatchesInc row inc :=
-  ⟨fun h => ⟨h.pair_eq, h.not_ended, h.fin_called, h.sent_before, h.written_eq⟩,
-   fun h => ⟨h.pair_eq, h.not_ended, h.fin_called, h.sent_before, h.written_eq⟩⟩
+theorem rmi_with {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
+    (l : List (CallsEv Msg)) (nm : Nat)
+    (row : conn.Conn Bf Rn) (o : Bool) (c : U8) (inc : Inc Msg) :
+    RowMatchesInc lwB lwE l nm { row with owes := o, cold_mask := c } inc ↔
+      RowMatchesInc lwB lwE l nm row inc :=
+  ⟨fun h => { h with }, fun h => { h with }⟩
 
 /-- A row without the mark is left as it is. -/
 theorem clrRow_of_clear {Bf Rn : Type} (r : conn.Conn Bf Rn)
@@ -304,11 +309,56 @@ section Keep
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-
 theorem zero_and_u8 (x : U8) : (0#u8 &&& x) = 0#u8 :=
   UScalar.eq_of_val_eq (by rw [UScalar.val_and]; exact Nat.zero_and _)
 
 theorem zero_and_ne (x : U8) : ¬ ((0#u8 &&& x) ≠ 0#u8) := fun h => h (zero_and_u8 x)
+
+/-! ### Fields the walk keeps -/
+
+section Fields
+
+variable {Bf' Rn' : Type} (b : Bool) (r : conn.Conn Bf' Rn')
+
+theorem walkRow_state : (walkRow b r).state = r.state := by
+  obtain ⟨o, c, h⟩ := walkRow_eq b r; rw [h]
+
+theorem walkRow_reset : (walkRow b r).reset = r.reset := by
+  obtain ⟨o, c, h⟩ := walkRow_eq b r; rw [h]
+
+theorem walkRow_reports : (walkRow b r).reports = r.reports := by
+  obtain ⟨o, c, h⟩ := walkRow_eq b r; rw [h]
+
+theorem walkRow_generation : (walkRow b r).generation = r.generation := by
+  obtain ⟨o, c, h⟩ := walkRow_eq b r; rw [h]
+
+theorem walkRow_now : (walkRow b r).now = r.now := by
+  obtain ⟨o, c, h⟩ := walkRow_eq b r; rw [h]
+
+theorem walkRow_id (i : Usize) : slotRecordId i (walkRow b r) = slotRecordId i r := by
+  unfold slotRecordId; rw [walkRow_generation]
+
+/-- A row that owes still owes after the walk. -/
+theorem walkRow_owes (h : r.owes = true) : (walkRow b r).owes = true := by
+  unfold walkRow clrRow
+  split
+  · split
+    · rfl
+    · exact h
+  · exact h
+
+/-- A deferred row walked with the rows' mask set owes after the walk. -/
+theorem walkRow_owes_of_deferred (hb : b = true)
+    (h : (r.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0) : (walkRow b r).owes = true := by
+  unfold walkRow clrRow
+  have hc : ((r.cold_mask &&& conn.COLD_DEFERRED) != 0#u8) = true := (deferred_bit_iff _).2 h
+  simp only [hb, hc, ↓reduceIte]
+
+/-- Without the rows' mask the walk leaves a row as it was. -/
+theorem walkRow_false : walkRow false r = r := by
+  unfold walkRow; rfl
+
+end Fields
 
 section Rows
 
@@ -327,22 +377,32 @@ theorem slot_fwd {i : Usize} {row : conn.Conn Bf Rn} (h : SlotSome mem s i row) 
     SlotSome mem (cleared s t') i (walkRow b row) :=
   (hiff i _).2 ⟨row, h, rfl⟩
 
-theorem active_back {cs : Nat → List (Inc Msg)} {i : Usize} {row' : conn.Conn Bf Rn}
-    {inc : Inc Msg} (h : ActiveRowInc mem (cleared s t') cs i row' inc) :
-    ∃ row, ActiveRowInc mem s cs i row inc ∧ row' = walkRow b row := by
+omit hiff in
+theorem rmi_walk {l : List (CallsEv Msg)} {nm : Nat} (row : conn.Conn Bf Rn) (inc : Inc Msg) :
+    RowMatchesInc (bufLaw laws) (runsLaw laws) l nm (walkRow b row) inc ↔
+      RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc := by
+  obtain ⟨o, c, heq⟩ := walkRow_eq b row
+  rw [heq]
+  exact rmi_with _ _ l nm row o c inc
+
+theorem active_back {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {i : Usize}
+    {row' : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : ActiveRowInc mem laws (cleared s t') cs l i row' inc) :
+    ∃ row, ActiveRowInc mem laws s cs l i row inc ∧ row' = walkRow b row := by
   obtain ⟨hs, hst, hlast, hm⟩ := h
   obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
-  obtain ⟨o, c, heq⟩ := walkRow_eq b row
-  rw [heq] at hst hlast hm
-  exact ⟨row, ⟨hrow, hst, hlast, (rmi_with row o c inc).1 hm⟩, rfl⟩
+  rw [walkRow_state] at hst
+  rw [walkRow_id] at hlast hm
+  exact ⟨row, ⟨hrow, hst, hlast, (rmi_walk (b := b) (laws := laws) row inc).1 hm⟩, rfl⟩
 
-theorem owns_fwd {nm : Nat} {inc : Inc Msg} (h : ActiveRowOwns mem s nm inc) :
-    ActiveRowOwns mem (cleared s t') nm inc := by
+theorem owns_fwd {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg}
+    (h : ActiveRowOwns mem laws s l nm inc) :
+    ActiveRowOwns mem laws (cleared s t') l nm inc := by
   obtain ⟨i, row, hs, hst, hid, hm⟩ := h
-  obtain ⟨o, c, heq⟩ := walkRow_eq b row
-  have hs' := slot_fwd hiff hs
-  rw [heq] at hs'
-  exact ⟨i, _, hs', hst, hid, (rmi_with row o c inc).2 hm⟩
+  refine ⟨i, walkRow b row, slot_fwd hiff hs, ?_, ?_, ?_⟩
+  · rw [walkRow_state]; exact hst
+  · rw [walkRow_id]; exact hid
+  · exact (rmi_walk (b := b) (laws := laws) row inc).2 hm
 
 end Rows
 
@@ -350,11 +410,11 @@ end Rows
 theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} (hRel : TcpTopRel mem laws config key s l h) :
     ∃ s', Tcp.clear_deferred mem s = ok s' ∧ TcpTopRel mem laws config key s' l h := by
+  obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hRel.witness
   have hcnt : ((s.deferred_mask &&& DEFERRED_ROWS) != 0#u8) = true →
       ∃ n, mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n := by
-    intro hb
-    rw [bne_iff_ne] at hb
-    obtain ⟨i, row, ⟨n, hn, -⟩, -⟩ := hRel.host_queue.deferred_rows_sync.1 hb
+    intro _
+    obtain ⟨n, hn, -⟩ := hrows.count_ok
     exact ⟨n, hn⟩
   obtain ⟨t', hcd, hcnt', hiff⟩ := clear_deferred_spec mem laws.rows s hcnt
   refine ⟨cleared s t', hcd, ?_⟩
@@ -364,7 +424,6 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     intro n hn
     have hn' : mem.fictionet_corelayerRowsSelf_RowsConnInst.count t' = ok n := hn
     rwa [hcnt'] at hn'
-  obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hRel.witness
   have hci := hRel.clock_inv
   have hq := hRel.host_queue
   refine
@@ -376,6 +435,8 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     exact
       { key_eq := hci.key_eq
         non_decreasing := hci.non_decreasing
+        latest_le_clock := hci.latest_le_clock
+        host_time_le := hci.host_time_le
         owed_cap_pos := hci.owed_cap_pos
         owed_cap_ok := hci.owed_cap_ok
         owed_len_le := hci.owed_len_le
@@ -384,40 +445,76 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
         deferred_clock := fun hne => (hne rfl).elim
         row_now_le := fun i row' hs => by
           obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
-          obtain ⟨o, c, heq⟩ := walkRow_eq b row
-          rw [heq]
+          rw [walkRow_now]
           exact hci.row_now_le i row hrow }
   · -- HostQueueInv
+    obtain ⟨ost, ho1, ho2, ho3, ho4, ho5, ho6⟩ := hq.owed_match
+    obtain ⟨prs, hp1, hp2, hp3⟩ := hq.pending_reports_match
     exact
-      { owed_match := hq.owed_match
-        deferred_rows_sync := by
-          constructor
-          · intro hne; exact absurd hne (zero_and_ne _)
-          · rintro ⟨i, row', hs, hst, hbit⟩
+      { owed_match := ⟨ost, ho1, ho2, ho3, ho4,
+          fun nm entry hmem => by
+            obtain ⟨i, row, ends, seqNo, tos, hop, hs, hid, hrs, hm⟩ := ho5 nm entry hmem
+            refine ⟨i, walkRow b row, ends, seqNo, tos, hop, slot_fwd hiff hs, ?_, ?_, hm⟩
+            · rw [walkRow_id]; exact hid
+            · rw [walkRow_reset]; exact hrs,
+          fun i row' ends seqNo tos hop hs hrs => by
             obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
-            by_cases hb : b = true
-            · have hz := clrRow_bit_zero row
-              simp only [walkRow, hb, ↓reduceIte] at hbit
-              exact absurd hz hbit
-            · have hb' : b = false := by rwa [Bool.not_eq_true] at hb
-              simp only [walkRow, hb', Bool.false_eq_true, ↓reduceIte] at hbit hst
-              have hz : (s.deferred_mask &&& DEFERRED_ROWS) = 0#u8 := by
-                have : ¬ (((s.deferred_mask &&& DEFERRED_ROWS) != 0#u8) = true) := by
-                  rw [← hbdef]; exact hb
-                rw [bne_iff_ne] at this
-                exact Classical.byContradiction this
-              exact absurd hz (hq.deferred_rows_sync.2 ⟨i, row, hrow, hst, hbit⟩)
+            rw [walkRow_reset] at hrs
+            rw [walkRow_id]
+            exact ho6 i row ends seqNo tos hop hrow hrs⟩
+        deferred_rows_sync := by
+          rintro ⟨i, row', hs, hst, hbit⟩
+          obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
+          rw [walkRow_state] at hst
+          by_cases hb : b = true
+          · have hz := clrRow_bit_zero row
+            simp only [walkRow, hb, ↓reduceIte] at hbit
+            exact absurd hz hbit
+          · have hb' : b = false := by rwa [Bool.not_eq_true] at hb
+            simp only [walkRow, hb', Bool.false_eq_true, ↓reduceIte] at hbit
+            have hz : (s.deferred_mask &&& DEFERRED_ROWS) = 0#u8 := by
+              have : ¬ (((s.deferred_mask &&& DEFERRED_ROWS) != 0#u8) = true) := by
+                rw [← hbdef]; exact hb
+              rw [bne_iff_ne] at this
+              exact Classical.byContradiction this
+            exact absurd hz (hq.deferred_rows_sync ⟨i, row, hrow, hst, hbit⟩)
         deferred_owed_imp := fun hne => absurd hne (zero_and_ne _)
         deferred_mask_bits := zero_and_u8 _
         deferred_at_far := fun _ => rfl
         reports_owed_sound := fun hr i row' hs => by
           obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
-          obtain ⟨o, c, heq⟩ := walkRow_eq b row
-          rw [heq]
-          exact hq.reports_owed_sound hr i row hrow }
+          rw [walkRow_reports]
+          exact hq.reports_owed_sound hr i row hrow
+        pending_reports_match := ⟨prs, hp1,
+          fun i row' hs => by
+            obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
+            unfold rowPendingReports
+            rw [walkRow_reports]
+            exact hp2 i row hrow,
+          fun nm r => by
+            rw [hp3 nm r]
+            constructor
+            · rintro ⟨i, row, hs, hid, hr⟩
+              refine ⟨i, walkRow b row, slot_fwd hiff hs, ?_, ?_⟩
+              · rw [walkRow_id]; exact hid
+              · unfold rowPendingReports at hr ⊢
+                rw [walkRow_reports]; exact hr
+            · rintro ⟨i, row', hs, hid, hr⟩
+              obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
+              rw [walkRow_id] at hid
+              unfold rowPendingReports at hr
+              rw [walkRow_reports] at hr
+              exact ⟨i, row, hrow, hid, hr⟩⟩ }
   · -- RowsInv
+    obtain ⟨n0, hn0, hcfg⟩ := hrows.count_ok
     exact
-      { count_ge := fun n hn => hrows.count_ge n (hcntEq n hn)
+      { count_ok := ⟨n0, by
+            show mem.fictionet_corelayerRowsSelf_RowsConnInst.count t' = ok n0
+            rw [hcnt', hn0], hcfg⟩
+        gen_mono := fun i row' g hs hg => by
+          obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
+          rw [walkRow_generation]
+          exact hrows.gen_mono i row g hrow hg
         slot_wf := fun i row' hs => by
           obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
           have hw := hrows.slot_wf i row hrow
@@ -431,11 +528,10 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
             refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10,
               fun hc => absurd hc hncl, fun hl => ?_, fun hf => ?_⟩
             · obtain ⟨hw', inc, hl1, hm, hg⟩ := h12 hl
-              exact ⟨hw', inc, hl1, (rmi_with row o c inc).2 hm, hg⟩
-            · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14,
-                inc, hl1, hm, hg⟩ := h13 hf
-              exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14,
-                inc, hl1, (rmi_with row o c inc).2 hm, hg⟩
+              exact ⟨hw', inc, hl1, (rmi_with _ _ _ _ row o c inc).2 hm, hg⟩
+            · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, inc, hl1, hm, hg⟩ := h13 hf
+              exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28,
+                inc, hl1, (rmi_with _ _ _ _ row o c inc).2 hm, hg⟩
         closed_inc_ended := fun nm hnm inc hinc hno =>
           hrows.closed_inc_ended nm hnm inc hinc (fun ho => hno (owns_fwd (b := b) hiff ho))
         unique_tcb := fun i j r1' r2' hij hs1 hs2 hf1 hf2 => by
@@ -489,24 +585,39 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       { owed_conn_replies := fun i row' inc ha hne => by
           obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
           exact walkRow_ready b row (hdue.owed_conn_replies i row inc hrow hne)
+        active_open_syn_due := fun i row' inc ha hst hnx => by
+          obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
+          obtain ⟨o, c, heq⟩ := walkRow_eq b row
+          have hready := walkRow_ready b row
+          rw [heq] at hst hnx hready ⊢
+          exact hready (hdue.active_open_syn_due i row inc hrow hst hnx)
         ack_deadline_armed := fun i row' inc idx rx ha hrx hneed hnot => by
           obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
-          rcases hdue.ack_deadline_armed i row inc idx rx hrow hrx hneed hnot with hr | hr
-          · exact Or.inl (walkRow_ready b row hr)
+          obtain ⟨hs1, hs2, hs3, hr⟩ := hdue.ack_deadline_armed i row inc idx rx hrow hrx hneed hnot
+          have howes := walkRow_owes b row
+          have hdef := walkRow_owes_of_deferred b row
+          rw [walkRow_id]
+          by_cases hb : b = true
           · obtain ⟨o, c, heq⟩ := walkRow_eq b row
-            rw [heq]
-            exact Or.inr hr
+            rw [heq] at howes hdef ⊢
+            refine ⟨hs1, hs2, hs3, ?_⟩
+            rcases hr with ⟨ha1, ha2⟩ | ⟨ha1, ha2, -⟩ | ha3
+            · exact Or.inl ⟨ha1, howes ha2⟩
+            · exact Or.inl ⟨ha1, hdef hb ha2⟩
+            · exact Or.inr (Or.inr ha3)
+          · have hb' : b = false := by rwa [Bool.not_eq_true] at hb
+            rw [hb', walkRow_false]
+            exact ⟨hs1, hs2, hs3, hr⟩
         unacked_rto_armed := fun i row' inc t0 ha ht0 => by
           obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
           obtain ⟨hlt, hr⟩ := hdue.unacked_rto_armed i row inc t0 hrow ht0
           have hready := walkRow_ready b row
           obtain ⟨o, c, heq⟩ := walkRow_eq b row
-          rcases hr with hr | hr
-          · have := hready hr
-            rw [heq] at this ⊢
-            exact ⟨hlt, Or.inl this⟩
-          · rw [heq]
-            exact ⟨hlt, Or.inr hr⟩
+          rw [heq] at hready ⊢
+          rcases hr with hr | hr | hr
+          · exact ⟨hlt, Or.inl (hready hr)⟩
+          · exact ⟨hlt, Or.inr (Or.inl hr)⟩
+          · exact ⟨hlt, Or.inr (Or.inr hr)⟩
         zwp_armed := fun i row' inc bb ha hpw hlen => by
           obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
           have hready := walkRow_ready b row
@@ -522,14 +633,11 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           exact (hdue.fin_queued_progress i row inc hrow hfin).imp_left hready
         pending_reset_tracked := fun i row' hs hne => by
           obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
-          have hready := walkRow_ready b row
-          obtain ⟨o, c, heq⟩ := walkRow_eq b row
-          rw [heq] at hne
-          exact hready (hdue.pending_reset_tracked i row hrow hne)
+          rw [walkRow_reset] at hne
+          exact walkRow_owes b row (hdue.pending_reset_tracked i row hrow hne)
         pending_report_pullable := fun i row' inc ha hnp => by
           obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
-          obtain ⟨o, c, heq⟩ := walkRow_eq b row
-          rw [heq]
+          rw [walkRow_reports]
           exact hdue.pending_report_pullable i row inc hrow hnp }
 
 /-- `Layer::unblocked`: `clear_deferred` when any deferral is set. -/
