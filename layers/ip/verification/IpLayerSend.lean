@@ -1417,8 +1417,10 @@ def HeaderSpecProp {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = none)) ∧
     (o = .Later → ∀ (now : U64) s',
       Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want mem s now rq = ok s' →
-      s'.host.want_wake = 0#u64 ∧
-      Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s' = ok 0#u64) ∧
+      (s'.host.want_wake = 0#u64 ∨
+        (s'.host.want_wake ≠ core.num.U64.MAX ∧ max now.val s.host.now.val < s'.host.want_wake.val)) ∧
+      ∃ w, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s' = ok w ∧
+        w.val ≠ U64.max) ∧
     (∀ f, o = .Never f → ∀ t : Nat,
       ∃ e, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q e q ∧
         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below e = [] ∧
@@ -1729,8 +1731,10 @@ private theorem header_spec_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                 (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = none)) ∧
             (o = .Later → ∀ (now : U64) s',
               Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want mem s now rq = ok s' →
-              s'.host.want_wake = 0#u64 ∧
-              Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s' = ok 0#u64) ∧
+              (s'.host.want_wake = 0#u64 ∨
+                (s'.host.want_wake ≠ core.num.U64.MAX ∧ max now.val s.host.now.val < s'.host.want_wake.val)) ∧
+              ∃ w, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s' = ok w ∧
+                w.val ≠ U64.max) ∧
             (∀ f, o = .Never f → ∀ t : Nat,
               ∃ e, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q e q ∧
                 (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below e = [] ∧
@@ -2602,19 +2606,61 @@ private theorem header_spec_v6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               intro _ now s' hwant
               unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want at hwant
               rw [hhf] at hwant
-              simp only [bind_ok, ↓reduceIte, ok.injEq] at hwant
-              subst hwant
-              refine ⟨rfl, ?_⟩
-              unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
-              by_cases hgt : s.host.icmp.len > 0#usize
-              · simp [hgt]
-              · have hrw : reasm.Reassembly.wake mem s.reasm = ok s.reasm.earliest := rfl
-                simp only [hgt, ↓reduceIte, hrw, bind_ok]
-                by_cases hlt : 0#u64 < s.reasm.earliest
-                · simp [hlt]
-                · have heq0 : s.reasm.earliest = 0#u64 :=
-                    UScalar.eq_of_val_eq (Nat.eq_zero_of_not_pos hlt)
-                  rw [heq0]; simp
+              simp only [bind_ok, ↓reduceIte] at hwant
+              let eff : U64 := if now > s.host.now then now else s.host.now
+              have heff_ok : (if now > s.host.now then ok now else ok s.host.now) = ok eff := by
+                dsimp only [eff]; split_ifs <;> rfl
+              have heff_val : eff.val = max now.val s.host.now.val := by
+                by_cases h : now > s.host.now
+                · have hlt : s.host.now.val < now.val := h
+                  simp only [eff, h, ↓reduceIte]; omega
+                · have hle : ¬ (s.host.now.val < now.val) := fun hc => h hc
+                  simp only [eff, h, ↓reduceIte]; omega
+              rw [heff_ok, bind_ok] at hwant
+              obtain ⟨i, hi, hiv⟩ := ok_of_spec
+                (U64.sub_spec (x := core.num.U64.MAX) (y := 1000#u64) (by decide))
+              have hmax64 : core.num.U64.MAX.val = U64.max := by
+                simp only [core.num.U64.MAX, U64.max, U64.numBits]; rfl
+              have hi_val : i.val = U64.max - 1000 := by
+                have h1000 : (1000#u64 : U64).val = 1000 := rfl
+                rw [hiv.1, hmax64, h1000]
+              rw [hi, bind_ok] at hwant
+              have hwake_lt : ∀ (ww : U64), ww.val < U64.max →
+                  ∃ w, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem
+                      { s with host := { s.host with want_wake := ww } } = ok w ∧ w.val ≠ U64.max := by
+                intro ww hww
+                unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
+                by_cases hgt : s.host.icmp.len > 0#usize
+                · exact ⟨0#u64, by simp [hgt], by simp [U64.max, U64.numBits]⟩
+                · have hrw : reasm.Reassembly.wake mem s.reasm = ok s.reasm.earliest := rfl
+                  simp only [hgt, ↓reduceIte, hrw, bind_ok]
+                  by_cases hlt : ww < s.reasm.earliest
+                  · exact ⟨ww, by simp [hlt], Nat.ne_of_lt hww⟩
+                  · refine ⟨s.reasm.earliest, by simp [hlt], ?_⟩
+                    have : s.reasm.earliest.val ≤ ww.val := by scalar_tac
+                    omega
+              by_cases hlt : eff < i
+              · simp only [hlt, ↓reduceIte] at hwant
+                obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec
+                  (U64.add_spec (x := eff) (y := 1000#u64) (by
+                    have hltv : eff.val < i.val := hlt
+                    have h1000 : (1000#u64 : U64).val = 1000 := rfl
+                    have hmax_ge : 1000 ≤ U64.max := by simp [U64.max, U64.numBits]
+                    omega))
+                have hi1_val : i1.val = eff.val + 1000 := by
+                  have h1000 : (1000#u64 : U64).val = 1000 := rfl
+                  rw [hi1v, h1000]
+                have hi1_lt : i1.val < U64.max := by
+                  have hltv : eff.val < i.val := hlt
+                  have hmax_ge : 1000 ≤ U64.max := by simp [U64.max, U64.numBits]
+                  omega
+                rw [hi1, bind_ok, ok.injEq] at hwant
+                subst hwant
+                refine ⟨Or.inr ⟨fun hm => by dsimp only at hm; rw [hm, hmax64] at hi1_lt; exact Nat.lt_irrefl _ hi1_lt,
+                  by show max now.val s.host.now.val < i1.val; omega⟩, hwake_lt i1 hi1_lt⟩
+              · simp only [hlt, ↓reduceIte, ok.injEq] at hwant
+                subst hwant
+                exact ⟨Or.inl rfl, hwake_lt 0#u64 (by simp [U64.max, U64.numBits])⟩
             · -- Source is valid (`0` with `initializing = true`, or held in `e6`):
               have hs_ok : (src128.val = 0 ∧ rq.initializing = true) ∨
                   (src128.val ≠ 0 ∧ e6.any (fun e => e.address == src128) = true) := by
@@ -2843,13 +2889,37 @@ theorem want_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   | Now _ => exact ⟨s, by simp, rfl, rfl, rfl, hinv⟩
   | Never _ => exact ⟨s, by simp, rfl, rfl, rfl, hinv⟩
   | Later =>
-    refine ⟨{ s with host := { s.host with want_wake := 0#u64 } }, by simp, rfl, rfl, rfl,
+    have hinv_ww : ∀ (ww : U64), IpInv mem c e4 e6 g4 g6 { s with host := { s.host with want_wake := ww } } q := fun ww =>
       { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk, pmax := hinv.pmax,
         addr4 := hinv.addr4, addr6 := hinv.addr6, groups4 := hinv.groups4, groups6 := hinv.groups6,
         last4 := hinv.last4, last4Redir := hinv.last4Redir, last6 := hinv.last6,
         reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok, owed := hinv.owed,
         icmpCountHalf := hinv.icmpCountHalf, icmpSize := hinv.icmpSize, owedOk := hinv.owedOk,
         limit := hinv.limit, limit4 := hinv.limit4, limitNow := hinv.limitNow, paths := hinv.paths,
-        sent4Atomic := hinv.sent4Atomic, noIpsec := hinv.noIpsec, defaults := hinv.defaults }⟩
+        sent4Atomic := hinv.sent4Atomic, noIpsec := hinv.noIpsec, defaults := hinv.defaults }
+    simp only [bind_ok, ↓reduceIte]
+    let eff : U64 := if now > s.host.now then now else s.host.now
+    have heff_ok : (if now > s.host.now then ok now else ok s.host.now) = ok eff := by
+      dsimp only [eff]; split_ifs <;> rfl
+    rw [heff_ok, bind_ok]
+    obtain ⟨i, hi, hiv⟩ := ok_of_spec
+      (U64.sub_spec (x := core.num.U64.MAX) (y := 1000#u64) (by decide))
+    rw [hi, bind_ok]
+    by_cases hlt : eff < i
+    · simp only [hlt, ↓reduceIte]
+      have hmax64 : core.num.U64.MAX.val = U64.max := by
+        simp only [core.num.U64.MAX, U64.max, U64.numBits]; rfl
+      have hi_val : i.val = U64.max - 1000 := by
+        have h1000 : (1000#u64 : U64).val = 1000 := rfl
+        rw [hiv.1, hmax64, h1000]
+      obtain ⟨i1, hi1, _⟩ := ok_of_spec
+        (U64.add_spec (x := eff) (y := 1000#u64) (by
+          have hltv : eff.val < i.val := hlt
+          have h1000 : (1000#u64 : U64).val = 1000 := rfl
+          have hmax_ge : 1000 ≤ U64.max := by simp [U64.max, U64.numBits]
+          omega))
+      exact ⟨{ s with host := { s.host with want_wake := i1 } }, by rw [hi1, bind_ok], rfl, rfl, rfl, hinv_ww i1⟩
+    · simp only [hlt, ↓reduceIte]
+      exact ⟨{ s with host := { s.host with want_wake := 0#u64 } }, rfl, rfl, rfl, rfl, hinv_ww 0#u64⟩
 
 end IpLayerSend

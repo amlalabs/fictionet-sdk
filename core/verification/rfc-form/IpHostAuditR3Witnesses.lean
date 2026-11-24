@@ -672,7 +672,7 @@ theorem r3_c3_negative_oversized_rejected_and_drops :
     omega
   · refine ⟨rOversize4, by simp [qOversize4],
       ⟨source4 frag4a, destination4 frag4a, v4Protocol frag4a, v4Identification frag4a, rfl⟩,
-      Or.inl ⟨65520, zero4of cfgHuge frag4a .unicast, ⟨rfl, ⟨65520, rfl, fun pos hpos => ?_⟩, rfl⟩⟩,
+      Or.inl ⟨65520, zero4of cfgHuge frag4a .unicast, ⟨rfl, ⟨65520, rfl, fun pos hpos => ?_⟩, rfl⟩, Or.inl (by omega)⟩,
       by simp [qOversize4]; rfl⟩
     by_cases h : pos < 65504
     · exact ⟨bigFrag0, List.mem_cons_self, by omega, by omega⟩

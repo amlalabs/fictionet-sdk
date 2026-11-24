@@ -501,13 +501,23 @@ theorem sat_sub_val (a b : U64) : (core.num.U64.saturating_sub a b).val = a.val 
   rw [← TcpLayerArrive.ok_inj hr] at hv
   exact hv
 
+theorem window_offered_near_limit_ok {B E : Type} (iR : core.convert.AsRef B (Slice U8))
+    (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
+    (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) (kept room : U64)
+    (hsh : c.agreed.receive_shift.val < 64) :
+    conn.Conn.window_offered_near_limit iR iM eR eM c kept room ⦃ _ => True ⦄ := by
+  unfold conn.Conn.window_offered_near_limit seq.min64 seq.LIMIT
+  step*
+  split <;> (simp only [lift, bind_ok]; step*)
+
 theorem window_field_ok {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) (f : U8) (st : Slice U8)
     (hst : iR.as_ref c.recv.buffer.storage = ok st) (hl : c.recv.buffer.len.val ≤ st.length)
     (hsh : c.agreed.receive_shift.val < 64)
     (hk : c.recv.edge.val - c.recv.next.val + c.agreed.send_mss.val ≤ U64.max) :
     output.Conn.window_field iR iM eR eM c f ⦃ _ => True ⦄ := by
-  unfold output.Conn.window_field conn.Conn.window_offered conn.Conn.receive_window
+  unfold output.Conn.window_field conn.Conn.window_offered
+    conn.Conn.receive_window
     conn.Conn.update_step ring.Ring.capacity conn.Conn.room ring.Ring.room seq.sub0 seq.min64
     seq.LIMIT
   simp only [hst, bind_ok, lift]
@@ -516,6 +526,8 @@ theorem window_field_ok {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     | (split <;> simp <;> done)
     | (have e1 := sat_sub_val c.recv.edge c.recv.next
        have e2 := TcpLayerArrive.cast_usize_u64 x
+       have hnl := fun k r => TcpLayerAcceptable.ok_of_spec
+         (window_offered_near_limit_ok iR iM eR eM c k r hsh)
        split
        all_goals
          try step*
@@ -530,8 +542,10 @@ theorem window_field_ok {B E : Type} (iR : core.convert.AsRef B (Slice U8))
                  all_goals
                    try split
                    all_goals
-                     try step*
-                     all_goals (try (split <;> simp)))
+                     try (obtain ⟨w, hw, -⟩ := hnl _ _; rw [hw, bind_ok])
+                     all_goals
+                       try step*
+                       all_goals (try (split <;> simp)))
 
 theorem options_ok {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) (f : U8) (has_text : Bool)
@@ -2471,7 +2485,7 @@ theorem retransmit_timeout_abort_wit :
       { zwpRow with state := .Closed, reports := { zwpRow.reports with close := .Aborted, pending := true } }
       6000#u64 rfl).2.1 ⟨rfl, rfl, rfl⟩
     simp [zwpRow, r1r2AbortRow] at h)
-  (pin := 12059705565180477070)
+  (pin := 5294649805048772432)
 
 def karnRow : conn.Conn (Slice U8) (Slice assemble.Run) :=
   { row with

@@ -35,7 +35,7 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
   Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
   (self : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes) (_now : Std.U64)
+  Clause0_MessageBytes) (now : Std.U64)
   (request : fictionet_interface_datagrams.IpSend Std.U32 Unit) :
   Result (Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
@@ -48,7 +48,16 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
     | fictionet_core.layer.Sending.Later => ok true
     | fictionet_core.layer.Sending.Never _ => ok false
   if b
-  then ok { self with host := { self.host with want_wake := 0#u64 } }
+  then
+    let eff ← if now > self.host.now
+                then ok now
+                else ok self.host.now
+    let i ← core.num.U64.MAX - 1000#u64
+    if eff < i
+    then
+      let i1 ← eff + 1000#u64
+      ok { self with host := { self.host with want_wake := i1 } }
+    else ok { self with host := { self.host with want_wake := 0#u64 } }
   else ok self
 
 end fictionet_layer_ip
