@@ -1,5 +1,6 @@
 import DhcpEngineServerKey
 import DhcpEngineServerRun
+import DhcpEngineServerGrantDest
 
 /-! # `Server::new` establishes the invariant
 
@@ -90,14 +91,16 @@ theorem cast_usize_val {ty : UScalarTy} (x : UScalar ty) (hx : x.val < 2 ^ 32) :
 
 theorem stored_len (a : Array server.Stored 154#usize) : a.val.length = 154 := by simp
 
-/-- Every entry `params_sound` passed lies in the parameter octets. -/
+/-- Every entry `params_sound` passed lies in the parameter octets and has a
+configuration code (`select::config_param`). -/
 theorem params_sound_loop_ok (cnt : Usize) (a : Array server.Stored 154#usize)
     (o : Array U8 308#usize) (hc : cnt.val ≤ 154) :
     ∀ (n : Nat) (i : Usize), cnt.val - i.val = n →
       server.table.params_sound_loop cnt a o i = ok true →
       ∀ k (hk : k < cnt.val), i.val ≤ k →
         (a.val[k]'(by rw [stored_len a]; omega)).start.val +
-          (a.val[k]'(by rw [stored_len a]; omega)).length.val ≤ 308 := by
+          (a.val[k]'(by rw [stored_len a]; omega)).length.val ≤ 308 ∧
+        Dhcp.isConfigParam (oct (a.val[k]'(by rw [stored_len a]; omega)).code) = true := by
   have halen : a.val.length = 154 := stored_len a
   intro n
   induction n with
@@ -144,25 +147,30 @@ theorem params_sound_loop_ok (cnt : Usize) (a : Array server.Stored 154#usize)
         · exact ih i3 (by omega) h k hk (by omega)
         · subst heq
           rw [henv, hcs, hcl] at hend
-          exact hend
+          rw [DhcpServerRecorded.config_param_spec, ok.injEq] at hb
+          exact ⟨hend, hb⟩
 
 /-- What `params_sound` checks: at most `PARAMS_MAX` entries, each inside
-the parameter octets. -/
+the parameter octets and of a configuration code. -/
 theorem params_sound_ok (p : server.Params) (h : server.table.params_sound p = ok true) :
     p.count.val ≤ 154 ∧
-      ∀ e ∈ p.entries.val.take p.count.val, e.start.val + e.length.val ≤ 308 := by
+      (∀ e ∈ p.entries.val.take p.count.val, e.start.val + e.length.val ≤ 308) ∧
+      ∀ e ∈ p.entries.val.take p.count.val, Dhcp.isConfigParam (oct e.code) = true := by
   unfold server.table.params_sound at h
   rw [params_max] at h
   split_ifs at h with hgt
   · simp at h
   have hc : p.count.val ≤ 154 := by
     have := val_le_of_not_lt hgt; simpa using this
-  refine ⟨hc, fun e he => ?_⟩
-  obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.1 he
-  simp only [List.length_take] at hk
-  simp only [List.getElem_take]
-  exact params_sound_loop_ok p.count p.entries p.octets hc _ 0#usize rfl h k (by omega)
-    (by simp)
+  have hall : ∀ e ∈ p.entries.val.take p.count.val,
+      e.start.val + e.length.val ≤ 308 ∧ Dhcp.isConfigParam (oct e.code) = true := by
+    intro e he
+    obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.1 he
+    simp only [List.length_take] at hk
+    simp only [List.getElem_take]
+    exact params_sound_loop_ok p.count p.entries p.octets hc _ 0#usize rfl h k (by omega)
+      (by simp)
+  exact ⟨hc, fun e he => (hall e he).1, fun e he => (hall e he).2⟩
 
 /-- A restored row `binding_sound` passed is one the server writes. -/
 theorem binding_sound_ok (config : server.config.Config) (b : server.Binding) (now : U64)
@@ -212,8 +220,14 @@ theorem binding_sound_ok (config : server.config.Config) (b : server.Binding) (n
         cases ht'
         have := val_le_of_not_lt h5
         omega
-  obtain ⟨hcount, hentries⟩ := params_sound_ok b.params hexp.2
-  exact ⟨hpool, hkey, hcount, hentries, hexp.1⟩
+  obtain ⟨hcount, hentries, hcodes⟩ := params_sound_ok b.params hexp.2
+  exact
+    { pool := hpool
+      key := hkey
+      count := hcount
+      entries := hentries
+      codes := hcodes
+      expiry := hexp.1 }
 
 /-- What `bindings_sound` passed: every row from `i` on is one the server
 writes, and no row before it is of the same client. -/
