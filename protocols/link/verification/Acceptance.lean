@@ -417,7 +417,7 @@ mutant refuses every option, which the theorem rules out for an option
     rw [ok.injEq] at hr
     subst hr
     exact hm)
-  (pin := 0)
+  (pin := 13400669450578541952)
 
 /-! The No Link-Local Prefix rule (`LinkRowPrefix`). -/
 
