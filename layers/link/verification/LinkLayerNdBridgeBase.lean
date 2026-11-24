@@ -889,7 +889,7 @@ private theorem step_clock_const {c : _root_.Link.Calls.Config}
   | resolve t' _ => have ht' := hte t' rfl; obtain ⟨-, -, -, -, -, -, -, _, -, rfl⟩ := hstep; exact ht'
   | send6 t' _ _ _ _ =>
     have ht' := hte t' rfl
-    obtain ⟨-, -, -, -, -, -, -, _, -, hbr⟩ := hstep
+    obtain ⟨-, -, -, -, -, -, -, -, _, -, hbr⟩ := hstep
     split_ifs at hbr
     · subst hbr; split_ifs <;> exact ht'
     · obtain ⟨_, _, -, -, -, -, rfl⟩ := hbr; split_ifs <;> exact ht'
@@ -1088,7 +1088,7 @@ private theorem apply6_preserves_quiescent {c : _root_.Link.Calls.Config}
   have hreach : s'.nd.reachable_ms = s.nd.reachable_ms := by rw [hs'_eq]
   have hown : s'.nd.own = s.nd.own := by rw [hs'_eq]
   have hown_len : s'.nd.own_len = s.nd.own_len := by rw [hs'_eq]
-  have hno_mut := hpost.2.2.2.2.2.2.2 (by simp [nd.NO_ACTIONS]) (by simp [nd.NO_ACTIONS])
+  have hno_mut := hpost.2.2.2.2.2.2.2.1 (by simp [nd.NO_ACTIONS]) (by simp [nd.NO_ACTIONS])
   have hret_pos : 0 < s.nd.retrans_ms.val := by have := inv.retrans_bounds.1; omega
   have hreach_pos : 0 < s.nd.reachable_ms.val := by have := inv.reachable_bounds.1; omega
   refine ⟨?_, ?_, ?_⟩
@@ -1216,7 +1216,7 @@ theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
       fun e he => (hsil e he).2.elim Or.inl (fun ⟨h, _⟩ => Or.inr h), hinv'⟩
     intro hno
     subst hno
-    have hnm := hpost.2.2.2.2.2.2.2 (by simp [nd.NO_ACTIONS]) (by simp [nd.NO_ACTIONS])
+    have hnm := hpost.2.2.2.2.2.2.2.1 (by simp [nd.NO_ACTIONS]) (by simp [nd.NO_ACTIONS])
     exact ⟨hnm.1, hnm.2.1, hnm.2.2.1, hnm.2.2.2.1, hnm.2.2.2.2, hpost.2.2.2.2.2.2.1,
       fun hq_s ha_r => apply6_preserves_quiescent inv addr after hs'_eq hpost hq_s ha_r⟩
   · -- `addr = 0#u128 ∨ addr.val / 2 ^ 120 = 0xff`: then `after = none`!
@@ -2856,6 +2856,48 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
       · intro _ nb hnb _; rw [hn_get, Option.some.injEq] at hnb; subst hnb; exact hn_wn0
       · intro _ _ _; exact ⟨n, hn_get, hnz, Or.inr (Or.inr ⟨hrc, Or.inr (Or.inr (by omega))⟩)⟩
 
+/-- The timer of a `Stale` or `Reachable` entry leaves its slot holding an entry of the same
+address, still `Stale` or `Reachable`. -/
+theorem neighbour_timer_inactive_slot (s : ArrayLink) (hcp : CachePure s)
+    (place : Usize) (hpl8 : place.val < 8)
+    (n : nd.Neighbour6) (hn_get : s.nd.cache.val[place.val]? = some n)
+    (hnz : n.address ≠ 0#u128) (hn_wn0 : n.want_ns = .Nothing)
+    (hinact : n.entry.reach = .Stale ∨ n.entry.reach = .Reachable) (s1 : ArrayLink)
+    (hnt : discovery.Link.neighbour_timer Mem s s.now n = ok s1) :
+    ∃ nb', s1.nd.cache.val[place.val]? = some nb' ∧ nb'.address = n.address ∧
+      (nb'.entry.reach = .Stale ∨ nb'.entry.reach = .Reachable) := by
+  rcases hinact with hrc | hrc
+  · unfold discovery.Link.neighbour_timer at hnt
+    simp only [hrc, ok.injEq] at hnt
+    subst hnt
+    exact ⟨n, hn_get, rfl, Or.inl hrc⟩
+  · by_cases hel : n.since.val + s.nd.reachable_ms.val ≤ s.now.val
+    · let en' : nd.Entry := { n.entry with reach := .Stale }
+      have hnud : nd.nud_step (some n.entry) nd.Event.ReachableTimeout = ok (some en', nd.NO_ACTIONS) := by
+        unfold nd.nud_step nd.in_state
+        cases he : n.entry with
+        | mk rc lk rt =>
+          simp only [he] at hrc; subst hrc; simp [en', he, nd.NO_ACTIONS, Std.bind_ok]
+      obtain ⟨s1', happ, hcp1, hnow1, hown1, hownl1, hret1, hreach1, hup1, _, hoth1, _, hpl1⟩ :=
+        apply6_existing_slot_pure s hcp place hpl8 n hn_get hnz hn_wn0 (some en') nd.NO_ACTIONS (by simp [nd.NO_ACTIONS])
+          (fun h => by simp [nd.NO_ACTIONS] at h)
+          ⟨fun h => by simp [nd.NO_ACTIONS] at h, fun h => by simp [nd.NO_ACTIONS] at h⟩
+          (fun _ h1 h2 _ => by cases h1; rcases h2 with h2 | h2 <;> simp [en'] at h2)
+      obtain ⟨nb1, hnb1_get, hnb1_a, hnb1_e, _, _⟩ := hpl1 en' rfl
+      have hexec : discovery.Link.neighbour_timer Mem s s.now n = ok s1' := by
+        unfold discovery.Link.neighbour_timer
+        simp only [hrc, elapsed_spec, decide_eq_true hel, ↓reduceIte, hnud, Std.bind_ok, bind_tc_ok,
+          uncurry_apply_pair]
+        exact happ
+      rw [hexec, ok.injEq] at hnt
+      subst hnt
+      exact ⟨nb1, hnb1_get, hnb1_a, Or.inl (by simp [hnb1_e, en'])⟩
+    · unfold discovery.Link.neighbour_timer at hnt
+      simp only [hrc, elapsed_spec, Std.bind_ok, decide_eq_false hel, Bool.false_eq_true, ↓reduceIte,
+        ok.injEq] at hnt
+      subst hnt
+      exact ⟨n, hn_get, rfl, Or.inr hrc⟩
+
 /-- Pure loop spec for `discovery.Link.timers_loop1`: establishes cache quiescence (when
 `s'.owed_up_len < 16`), clears all `want_ns` when `assigned_source = 0`, is a no-op when
 already quiescent (with no `want_ns` when `assigned_source = 0`), and preserves active slots
@@ -3516,7 +3558,7 @@ private theorem resolve6_now_preserves_quiescent {c : _root_.Link.Calls.Config} 
       have h_ownl : s_a.nd.own_len = s0.nd.own_len := by rw [h_eq]
       have h_ret : s_a.nd.retrans_ms = s0.nd.retrans_ms := by rw [h_eq]
       have h_rch : s_a.nd.reachable_ms = s0.nd.reachable_ms := by rw [h_eq]
-      have h_rtr : s_a.nd.routers = s0.nd.routers := (hpost.2.2.2.2.2.2.2 (by simp [nd.NO_ACTIONS]) (by simp [nd.NO_ACTIONS])).1
+      have h_rtr : s_a.nd.routers = s0.nd.routers := (hpost.2.2.2.2.2.2.2.1 (by simp [nd.NO_ACTIONS]) (by simp [nd.NO_ACTIONS])).1
       refine ⟨?_, ?_, ?_⟩
       · intro i hi o ho ht hs; rw [h_now, h_ret]; rw [h_ownl] at hi; rw [h_own] at ho; exact hq0.1 i hi o ho ht hs
       · intro nb hnb hnbz hnbw

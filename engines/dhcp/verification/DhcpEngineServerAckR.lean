@@ -1,6 +1,7 @@
 import DhcpEngineServerCommitR
 import DhcpEngineServerVendor
 import DhcpEngineServerAnswered
+import DhcpEngineServerOutLen
 
 /-! # A DHCPACK to a DHCPREQUEST commits the binding
 
@@ -57,6 +58,50 @@ theorem request_address_spec (r : server.request.Request) (m : Dhcp.Message) {j 
     have hz : ip r.header.ciaddr ≠ 0 := fun h' => hc ((ip_eq_zero _).1 h')
     rw [ite_eq_left hz]
 
+/-- A DHCPREQUEST with a 'ciaddr' asks for it. -/
+theorem request_addr_ciaddr (r : server.request.Request) (m : Dhcp.Message) {j : List U8}
+    (hr : ReqOf r m j) (a : U32) (hra : m.requestAddr = some (ip a))
+    (hc : r.header.ciaddr ≠ 0#u32) : a = r.header.ciaddr := by
+  unfold Dhcp.Message.requestAddr at hra
+  rw [hr.ciaddr] at hra
+  have hz : ip r.header.ciaddr ≠ 0 := fun h' => hc ((ip_eq_zero _).1 h')
+  rw [ite_eq_left hz] at hra
+  exact (ip_inj _ _).1 (Option.some.inj hra).symm
+
+/-- A DHCPREQUEST with no 'ciaddr' asks for the address option 50 carries. -/
+theorem request_addr_requested (r : server.request.Request) (m : Dhcp.Message) {j : List U8}
+    (hr : ReqOf r m j) (a a' : U32) (hra : m.requestAddr = some (ip a))
+    (hc : r.header.ciaddr = 0#u32) (hq : r.requested = .Valid a') : a = a' := by
+  unfold Dhcp.Message.requestAddr at hra
+  rw [hr.ciaddr] at hra
+  have hz : ip r.header.ciaddr = 0 := (ip_eq_zero _).2 hc
+  rw [ite_eq_right (by rw [hz]; simp)] at hra
+  have hreq := hr.requested
+  rw [hq] at hreq
+  unfold AddrRel at hreq
+  rw [hreq.2] at hra
+  exact (ip_inj _ _).1 (Option.some.inj hra).symm
+
+/-- The client's active binding is its row, when `row` is the row of its key. -/
+theorem active_row (s : server.Server M B O D J) (k : Dhcp.ClientKey) (row : Option Usize)
+    (hnone : row = none → (dbOf inst s).binding k = none)
+    (hsome : ∀ j, row = some j → ∃ b, (viewB inst s)[j.val]? = some b ∧
+      (dbOf inst s).binding k = some (bindingOf b))
+    (now : Nat) (b : Dhcp.Binding) (h : (dbOf inst s).active now k = some b) :
+    ∃ j x, row = some j ∧ (viewB inst s)[j.val]? = some x ∧ live x now = true ∧
+      bindingOf x = b := by
+  cases row with
+  | none =>
+    simp [Dhcp.ServerDb.active, hnone rfl] at h
+  | some j =>
+    obtain ⟨x, hx, hdb⟩ := hsome j rfl
+    rw [active_of _ _ x _ hdb] at h
+    by_cases hl : live x now = true
+    · rw [ite_eq_left hl] at h
+      exact ⟨j, x, rfl, hx, hl, Option.some.inj h⟩
+    · rw [ite_eq_right hl] at h
+      cases h
+
 /-- The rows of the table, through the view and the count. -/
 theorem rows_get (s : server.Server M B O D J) (i : Nat) :
     (rowsOf inst s)[i]? = if i < s.bindings_len.val then (viewB inst s)[i]? else none := by
@@ -108,7 +153,7 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
       ∃ o, server.acknowledge.Server.answered inst s pool key kind r.header.xid = ok (some o))
     (o : Option server.Outcome) (s' : server.Server M B O D J) (out' : Slice U8)
     (h : server.acknowledge.Server.acknowledge inst s r pool key kind out = ok (o, s', out')) :
-    (o = none ∧ s' = s) ∨ (∃ oc, o = some oc ∧ AckDone inst s m rx oc s' out') ∨
+    (o = none ∧ s' = s ∧ out'.val.length = out.val.length) ∨ (∃ oc, o = some oc ∧ AckDone inst s m rx oc s' out') ∨
       (∃ oc, o = some oc ∧ s' = s ∧ m.has 54 = true ∧ AckNak inst s m rx oc out') := by
   have hr := hRP.req
   have hp : pool.val < s.config.pools.val.length := (List.getElem?_eq_some_iff.1 hpp).1
@@ -121,7 +166,7 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
   cases oa with
   | none =>
     simp only [ok.injEq, Prod.mk.injEq] at h
-    exact Or.inl ⟨h.1.symm, h.2.1.symm⟩
+    exact Or.inl ⟨h.1.symm, h.2.1.symm, by rw [← h.2.2]⟩
   | some a =>
     have hra := request_address_spec r m hr _ hoa a rfl
     simp only at h
@@ -135,7 +180,7 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
     cases g with
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at h
-      exact Or.inl ⟨h.1.symm, h.2.1.symm⟩
+      exact Or.inl ⟨h.1.symm, h.2.1.symm, by rw [← h.2.2]⟩
     | true =>
       obtain ⟨hon, hheld, hgive⟩ := grantable_spec inst laws s hI pool key row a p hpp hklen
         hrowv hgr
@@ -153,27 +198,79 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
       cases al with
       | none =>
         simp only [ok.injEq, Prod.mk.injEq] at h
-        exact Or.inl ⟨h.1.symm, h.2.1.symm⟩
+        exact Or.inl ⟨h.1.symm, h.2.1.symm, by rw [← h.2.2]⟩
       | some l =>
         obtain ⟨lease, exp⟩ := l
-        have hlf := ack_lease_spec inst laws s hI r m hr row hrowlen offer hoffok lease exp hal
+        have hlf := ack_lease_spec inst laws s hI r m hr row hrowlen offer (fun o ho => (hoffok o ho).1) a
+          lease exp hal
         simp only at h
         obtain ⟨so, hso, h⟩ := bind_eq_ok.1 h
         cases so with
         | none =>
           simp only [ok.injEq, Prod.mk.injEq] at h
-          exact Or.inl ⟨h.1.symm, h.2.1.symm⟩
+          exact Or.inl ⟨h.1.symm, h.2.1.symm, by rw [← h.2.2]⟩
         | some sl =>
           have hslot := slot_spec inst laws s hI row sl hso
           simp only at h
           obtain ⟨prm, hprm, hprm0, hprm1⟩ := params_of_spec inst laws s row hrowv
+          have hrowok : ∀ j, row = some j → ∃ b, (viewB inst s)[j.val]? = some b ∧
+              RowOk s.config (nowOf s) b := by
+            intro j hj
+            obtain ⟨_, hjl, x, hx, _⟩ := hfound.hit j hj
+            exact ⟨x, hx, hI.rows x (mem_take_of _ _ _ _ hjl hx)⟩
+          obtain ⟨hfnone, hfsome⟩ := db_binding_found inst s hI _ row hfound
+          have hprmdb : ∀ code, (((dbOf inst s).binding ((specCfg s.config).key m rx)).bind
+              fun b => b.params code) = paramsOf prm code := by
+            rw [hkey]
+            intro code
+            cases row with
+            | none =>
+              rw [hfnone rfl, hprm0 rfl]
+              have hE : server.Params.EMPTY.count.val = 0 := by unfold server.Params.EMPTY; rfl
+              simp only [Option.bind_none, paramsOf, hE, List.take_zero, List.find?_nil,
+                Option.map_none]
+            | some j =>
+              obtain ⟨_, b, hb, _, hdb⟩ := hfsome j rfl
+              obtain ⟨b', hb', hprmb⟩ := hprm1 j rfl
+              rw [hb] at hb'
+              cases hb'
+              rw [hdb, hprmb]
+              rfl
+          have hcount : prm.count.val ≤ 154 ∧
+              (∀ e ∈ prm.entries.val.take prm.count.val, e.start.val + e.length.val ≤ 308) ∧
+              ∀ e ∈ prm.entries.val.take prm.count.val,
+                Dhcp.isConfigParam (oct e.code) = true := by
+            cases row with
+            | none =>
+              rw [hprm0 rfl]
+              have hE : server.Params.EMPTY.count.val = 0 := by unfold server.Params.EMPTY; rfl
+              refine ⟨by rw [hE]; omega, fun e he => ?_, fun e he => ?_⟩
+              · rw [hE, List.take_zero] at he
+                cases he
+              · rw [hE, List.take_zero] at he
+                cases he
+            | some j =>
+              obtain ⟨b, hb, hbok⟩ := hrowok j rfl
+              obtain ⟨b', hb', hprmb⟩ := hprm1 j rfl
+              rw [hb] at hb'
+              cases hb'
+              rw [hprmb]
+              exact ⟨hbok.count, hbok.entries, hbok.codes⟩
           rw [hprm, bind_ok, hj, bind_ok] at h
           obtain ⟨⟨o3, out1⟩, hacked, h⟩ := bind_eq_ok.1 h
           cases o3 with
           | none =>
             have h' : (ok (none, s, out1) : Result _) = ok (o, s', out') := h
             simp only [ok.injEq, Prod.mk.injEq] at h'
-            exact Or.inl ⟨h'.1.symm, h'.2.1.symm⟩
+            have hgn : server.receive.grant ⟨s.config, pool, key, r, j, prm⟩ .Ack a lease out =
+                ok (none, out1) := by
+              unfold server.acknowledge.acked at hacked
+              exact hacked
+            have hl := DhcpServerOutLen.grant_len
+              (⟨hRP.sound, hRP.pool, hRP.req, hRP.key, hRP.keyLen, hRP.requests, hRP.room⟩ :
+                DhcpServerTotalGrant.Prem s.config pool key r j m out)
+              prm hcount.1 hcount.2.1 .Ack a lease hlf.fine.ne_zero _ hgn
+            exact Or.inl ⟨h'.1.symm, h'.2.1.symm, by rw [← h'.2.2]; exact hl⟩
           | some res =>
             obtain ⟨len, dest, recorded⟩ := res
             -- the reply
@@ -181,53 +278,22 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
                 ok (some (len, dest, recorded), out1) := by
               unfold server.acknowledge.acked at hacked
               exact hacked
-            have hrowok : ∀ j, row = some j → ∃ b, (viewB inst s)[j.val]? = some b ∧
-                RowOk s.config (nowOf s) b := by
-              intro j hj
-              obtain ⟨_, hjl, x, hx, _⟩ := hfound.hit j hj
-              exact ⟨x, hx, hI.rows x (mem_take_of _ _ _ _ hjl hx)⟩
-            obtain ⟨hfnone, hfsome⟩ := db_binding_found inst s hI _ row hfound
-            have hprmdb : ∀ code, (((dbOf inst s).binding ((specCfg s.config).key m rx)).bind
-                fun b => b.params code) = paramsOf prm code := by
-              rw [hkey]
-              intro code
-              cases row with
-              | none =>
-                rw [hfnone rfl, hprm0 rfl]
-                have hE : server.Params.EMPTY.count.val = 0 := by unfold server.Params.EMPTY; rfl
-                simp only [Option.bind_none, paramsOf, hE, List.take_zero, List.find?_nil,
-                  Option.map_none]
-              | some j =>
-                obtain ⟨_, b, hb, _, hdb⟩ := hfsome j rfl
-                obtain ⟨b', hb', hprmb⟩ := hprm1 j rfl
-                rw [hb] at hb'
-                cases hb'
-                rw [hdb, hprmb]
-                rfl
-            have hcount : prm.count.val ≤ 154 ∧
-                (∀ e ∈ prm.entries.val.take prm.count.val, e.start.val + e.length.val ≤ 308) ∧
-                ∀ e ∈ prm.entries.val.take prm.count.val,
-                  Dhcp.isConfigParam (oct e.code) = true := by
-              cases row with
-              | none =>
-                rw [hprm0 rfl]
-                have hE : server.Params.EMPTY.count.val = 0 := by unfold server.Params.EMPTY; rfl
-                refine ⟨by rw [hE]; omega, fun e he => ?_, fun e he => ?_⟩
-                · rw [hE, List.take_zero] at he
-                  cases he
-                · rw [hE, List.take_zero] at he
-                  cases he
-              | some j =>
-                obtain ⟨b, hb, hbok⟩ := hrowok j rfl
-                obtain ⟨b', hb', hprmb⟩ := hprm1 j rfl
-                rw [hb] at hb'
-                cases hb'
-                rw [hprmb]
-                exact ⟨hbok.count, hbok.entries, hbok.codes⟩
             obtain ⟨hfacts, hy, hdur, hparams, hconv, hrc, hre, hrk, h56, htimes, hglen⟩ :=
               hg s.config pool key r j prm m rx
               (dbOf inst s) .Ack a lease out len dest recorded out1 hRP hprmdb hcount.1 hcount.2.1
               hcount.2.2 hlf.fine.ne_zero hlf.fine.ne_max (Or.inr ⟨rfl, htype, hra⟩) hgrant
+            have hoff54 : ∀ o, offer = some o → m.has 54 = true := by
+              intro o ho
+              obtain ⟨-, -, -, -, q, a', hq, -⟩ := hofferv o ho
+              have hsv := hr.serverId
+              subst hq
+              rw [hks.1] at hsv
+              unfold AddrRel at hsv
+              simp [Dhcp.Message.has, hsv.1]
+            have hrowact := active_row inst s (scopedOf s.config.pools.val pool key) row
+              (fun h => hfnone h) (fun j hj => by
+                obtain ⟨_, b, hb, _, hdb⟩ := hfsome j hj
+                exact ⟨b, hb, hdb⟩) (nowOf s)
             -- the binding committed, and the offers after it
             have finish : ∀ (q : server.Offer → Bool) (s1 s2 : server.Server M B O D J),
                 server.acknowledge.Server.commit inst s sl
@@ -348,14 +414,26 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
                   · right
                     exact ⟨_, hactive j b0 hj hb0 hl0, by simp [bindingOf, ha0]⟩
                 · refine ⟨_, hdbk, rfl, rfl, hlf.unexpired, ⟨_, hdur, hlf.sent⟩,
-                    fun c v hc hv => hparams c v hc hv, ?_⟩
-                  intro hc0 hauth
-                  rw [hr.ciaddr] at hc0 hauth
-                  obtain ⟨j, b0, hj, hb0, hl0, ha0, hexp⟩ :=
-                    hlf.keep (fun h => hc0 ((ip_eq_zero _).2 h)) hauth
-                  refine ⟨_, hactive j b0 hj hb0 hl0, ?_, ?_⟩
-                  · simp [bindingOf, ha0, hr.ciaddr]
-                  · simp [bindingOf, hexp]
+                    fun c v hc hv => hparams c v hc hv, ?_, ?_, ?_⟩
+                  · intro hc0 hauth
+                    rw [hr.ciaddr] at hc0 hauth
+                    have hc0' : r.header.ciaddr ≠ 0#u32 := fun h => hc0 ((ip_eq_zero _).2 h)
+                    have haa := request_addr_ciaddr r m hr a hra hc0'
+                    rw [← haa] at hauth
+                    rcases hlf.held hauth with ⟨j, b0, hj, hb0, hl0, ha0⟩ | ⟨o, ho⟩
+                    · refine ⟨_, hactive j b0 hj hb0 hl0, ?_, ?_⟩
+                      · simp [bindingOf, ha0, haa, hr.ciaddr]
+                      · simp [bindingOf, hlf.keep hauth j b0 hj hb0 hl0 ha0]
+                    · exact absurd (hoffok o ho).2 hc0'
+                  · intro hna b hact hba
+                    obtain ⟨j, x, hj, hx, hl, hbx⟩ := hrowact b hact
+                    subst hbx
+                    have hexp := hlf.keep hna j x hj hx hl ((ip_inj _ _).1 hba)
+                    simp [bindingOf, hexp]
+                  · intro h54f hna
+                    rcases hlf.held hna with ⟨j, b0, hj, hb0, hl0, ha0⟩ | ⟨o, ho⟩
+                    · exact ⟨_, hactive j b0 hj hb0 hl0, by simp [bindingOf, ha0]⟩
+                    · exact absurd (hoff54 o ho) (by rw [h54f]; simp)
                 · simp only [dbOf, f2decl, c1decl, f2dlen, c1dlen]
                 · simp only [dbOf, f2decl, c1decl, f2dlen, c1dlen]
                 · exact hdbother

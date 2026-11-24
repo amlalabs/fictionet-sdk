@@ -149,7 +149,15 @@ theorem pools0_idx : Slice.index_usize pools0 0#usize = ok pool0 := index_one _ 
 
 theorem pool_sound_ok : server.config.pool_sound pool0 = ok true := by
   simp +decide [server.config.pool_sound, server.config.contiguous, server.config.on_pool,
-    server.config.timer_sound, DhcpEngineValues.usable_spec, pool0, lift]
+    server.config.timer_sound, DhcpEngineValues.usable_spec, pool0, lift, DhcpEngineValues.host_address_spec, Dhcp.hostAddress]
+
+theorem leased_ok : server.config.leased pools0 pool0.server_address = ok false := by
+  unfold server.config.leased
+  rw [server.config.leased_loop]
+  simp +decide only [pools0_idx, bind_ok, ↓reduceIte, pool0,
+    usize_add 0#usize 1#usize 1#usize rfl]
+  rw [server.config.leased_loop]
+  simp +decide only [↓reduceIte]
 
 theorem pools_ok : server.config.pools_sound cfg.pools = ok true := by
   simp only [server.config.pools_sound, cfg]
@@ -159,7 +167,7 @@ theorem pools_ok : server.config.pools_sound cfg.pools = ok true := by
   rw [server.config.overlaps_later_loop]
   simp +decide only [bind_ok, ↓reduceIte]
   rw [server.config.pools_sound_loop]
-  simp +decide only [↓reduceIte]
+  simp +decide only [↓reduceIte, leased_ok, bind_ok]
 
 theorem settings_ok : server.config.settings_sound cfg = ok true := by
   simp +decide [server.config.settings_sound, server.config.lease_sound, dur_le, cfg,
@@ -332,6 +340,15 @@ theorem binding_ok : server.table.binding_sound cfgR row0 1#u64 = ok true := by
   simp +decide only [cfg, pools0_idx, row0, key0, server.KEY_BYTES_MAX, bind_ok,
     ↓reduceIte, server.config.on_pool, lift, pool0, stored_ok]
 
+theorem sole_ok : server.table.sole_holder rows0 0#usize 1#u64 = ok true := by
+  unfold server.table.sole_holder
+  rw [rows0_idx, bind_ok]
+  rw [server.table.sole_holder_loop]
+  simp +decide only [↓reduceIte]
+  obtain ⟨b, hb⟩ : ∃ b, server.table.active row0 1#u64 = ok b := ⟨_, rfl⟩
+  rw [hb, bind_ok]
+  cases b <;> rfl
+
 theorem bindings_ok : server.table.bindings_sound cfg rows0 1#usize 1#u64 = ok true := by
   unfold server.table.bindings_sound
   simp +decide only [↓reduceIte]
@@ -341,7 +358,7 @@ theorem bindings_ok : server.table.bindings_sound cfg rows0 1#usize 1#u64 = ok t
   simp +decide only [bind_ok, ↓reduceIte, server.table.first_of_client, server.table.binding_for,
     rows0_idx]
   rw [server.table.binding_for_loop]
-  simp +decide only [bind_ok, ↓reduceIte, usize_add 0#usize 1#usize 1#usize rfl]
+  simp +decide only [bind_ok, ↓reduceIte, usize_add 0#usize 1#usize 1#usize rfl, sole_ok]
   rw [server.table.bindings_sound_loop]
   simp +decide only [↓reduceIte]
 
