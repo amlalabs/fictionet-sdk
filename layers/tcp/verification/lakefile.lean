@@ -205,3 +205,6 @@ package layerTcp where
 
 -- Phase 2 Data: accepted in-order RST closing an open data row.
 @[default_target] lean_lib TcpLayerTopDataArriveRst
+
+-- Phase 2 Data: exact board-membership (`inBoard`) and ring-storage byte specs for RX assembly.
+@[default_target] lean_lib TcpLayerTopDataRunsMem
