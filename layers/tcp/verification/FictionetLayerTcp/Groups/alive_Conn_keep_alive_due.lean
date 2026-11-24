@@ -109,6 +109,10 @@ def alive.Conn.idle_due
             coreconvertAsMutESliceRunInst self1
         ok (false, self2)
       else
+        let cr ←
+          if self.send.max > self.send.una
+          then ok conn.CloseReport.UserTimeout
+          else ok conn.CloseReport.Aborted
         let r ←
           ring.Ring.clear coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst self.send.buffer
@@ -131,12 +135,7 @@ def alive.Conn.idle_due
                 state := s,
                 send := { self.send with buffer := r },
                 recv := { self.recv with buffer := r1, early := r2 },
-                reports :=
-                  {
-                    self.reports
-                      with
-                      close := conn.CloseReport.UserTimeout, pending := true
-                  },
+                reports := { self.reports with close := cr, pending := true },
                 sacked := r3
             }
         ok (true, self1)

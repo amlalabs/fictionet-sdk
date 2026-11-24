@@ -331,7 +331,7 @@ theorem r1_r2_thresholds_rfc {B E : Type}
       c'.sacked.len = 0#usize) ∧
     (zwpAnswered → c'.state = c.state) ∧
     ((¬ (r2.val < seq.FAR.val ∧ r2.val ≤ elapsed ∧ ¬ zwpAnswered) ∧
-      c.retrans.r1_advised = false ∧ c.retrans.r1_ms.val ≤ elapsed) →
+      c.retrans.r1_advised = false ∧ c.retrans.r1_ms.val ≤ elapsed ∧ ¬ zwpAnswered) →
       c'.retrans.r1_advised = true ∧
       c'.retrans.negative_advice_owed = true ∧
       (c.reports.enabled = .On → c'.reports.r1 = true ∧ c'.reports.pending = true)) ∧
@@ -416,7 +416,7 @@ theorem r1_r2_thresholds_rfc {B E : Type}
     subst hc'
     refine ⟨fun hp => False.elim (hnot_p (by rw [hr2_def, hsyn_def]; exact hp)),
       fun _ => rfl, ?_, ⟨hdef.1, hdef.2.2⟩⟩
-    rintro ⟨_, hnot_adv, hel_r1⟩
+    rintro ⟨_, hnot_adv, hel_r1, hnot_zwp⟩
     have hge_r1 : el ≥ c.retrans.r1_ms := by
       show c.retrans.r1_ms.val ≤ el.val
       omega
@@ -438,7 +438,15 @@ theorem r1_r2_thresholds_rfc {B E : Type}
         exact ⟨hb1, hb2, fun _ => by simp [hrep]⟩
     · rename_i hno_r1
       exfalso; apply hno_r1
-      simp [hnot_adv, hge_r1]
+      rw [Bool.and_eq_true, Bool.and_eq_true, hnot_adv, decide_eq_true (by decide),
+        decide_eq_true hge_r1, decide_eq_true_eq]
+      refine ⟨⟨rfl, rfl⟩, fun hz => hnot_zwp ?_⟩
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hz
+      refine ⟨hz.1.1, hb_iff.mp hz.1.2, ?_⟩
+      rw [← hsyn_def]
+      cases syn
+      · rfl
+      · exact False.elim (hz.2 rfl)
 
 /-! ## Gap 2: Karn's algorithm for non-Timestamp RTT sampling -/
 
@@ -1992,7 +2000,7 @@ theorem timestamps_toggle_and_negotiation_rfc {B E : Type}
     obtain ⟨peer, hpeer, hagree⟩ := bind_ok_inv hagree
     obtain ⟨⟨i, i1, s⟩, -, hagree⟩ := bind_ok_inv hagree
     simp only [uncurry_apply_pair] at hagree
-    obtain ⟨⟨i2, s1, kr, opts⟩, hst_res, hagree⟩ := bind_ok_inv hagree
+    obtain ⟨⟨i2, s1, kr, rc, opts⟩, hst_res, hagree⟩ := bind_ok_inv hagree
     simp only [uncurry_apply_pair] at hagree
     obtain ⟨b, -, hagree⟩ := bind_ok_inv hagree
     obtain ⟨s2, -, hagree⟩ := bind_ok_inv hagree
@@ -2038,7 +2046,7 @@ theorem timestamps_toggle_and_negotiation_rfc {B E : Type}
     · intro hoff
       rw [hoff] at hst_res
       simp only [Bool.false_eq_true, ↓reduceIte] at hst_res
-      obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (ok_inj hst_res)
+      obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (ok_inj hst_res)
       refine ⟨rfl, rfl, ?_⟩
       simp only [hi4v, hi3v, hpeer_val, hnet_vals.1, hnet_vals.2]
       cases mss <;> simp
@@ -2047,10 +2055,10 @@ theorem timestamps_toggle_and_negotiation_rfc {B E : Type}
       simp only [↓reduceIte] at hst_res
       refine ⟨fun hst => ?_, fun tv te hst => ?_⟩
       · rw [hst] at hst_res
-        obtain ⟨-, rfl, -, -⟩ := Prod.mk.inj (ok_inj hst_res)
+        obtain ⟨-, rfl, -, -, -⟩ := Prod.mk.inj (ok_inj hst_res)
         rfl
       · rw [hst] at hst_res
-        obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (ok_inj hst_res)
+        obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (ok_inj hst_res)
         have h12 : arrive.TIMESTAMPS_LEN.val = 12 := by simp [arrive.TIMESTAMPS_LEN]
         refine ⟨rfl, rfl, rfl, ?_⟩
         simp only [hi4v, hi3v, hpeer_val, hnet_vals.1, hnet_vals.2, h12]

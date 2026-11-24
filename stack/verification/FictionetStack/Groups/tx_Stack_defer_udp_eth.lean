@@ -19,6 +19,7 @@ public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitI
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.Stack
+public import FictionetStack.Groups.Stack_sync_link_due
 public import FictionetStack.Groups.tx_UdpEthStep
 public import FictionetStack.Groups.tx_drain_udp_pulls_loop
 @[expose] public section
@@ -47,14 +48,15 @@ def tx.Stack.defer_udp_eth
   Clause0_Rows) (self : Stack)
   (udp : fictionet_layer_udp.Udp M Clause0_Meta Clause0_Payload Clause0_Rows)
   (now : Std.U64) :
-  Result (Bool × (fictionet_layer_udp.Udp M Clause0_Meta Clause0_Payload
-    Clause0_Rows))
+  Result (Bool × Stack × (fictionet_layer_udp.Udp M Clause0_Meta
+    Clause0_Payload Clause0_Rows))
   := do
+  let self1 ← Stack.sync_link_due self
   let udp1 ←
     fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
       fictionet_layer_udpmemoryMemoryInst udp now
-  ok ((udp.chosen != core.num.Usize.MAX) || (self.link.owed_len > 0#usize),
-    udp1)
+  ok ((udp.chosen != core.num.Usize.MAX) || (self1.link.owed_len > 0#usize),
+    self1, udp1)
 
 /-- [fictionet_stack::tx::{fictionet_stack::Stack}::prepare_udp_eth]:
     Source: 'stack/src/tx.rs'
@@ -116,12 +118,12 @@ def tx.Stack.prepare_udp_eth
               fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
                 fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
                 self.link self.last_now hdr.requested
-            let (b1, udp2) ←
+            let (b1, self1, udp2) ←
               tx.Stack.defer_udp_eth fictionet_layer_udpmemoryMemoryInst
                 { self with link := l } udp1 self.last_now
             if b1
-            then ok (tx.UdpEthStep.DrainLink, { self with link := l }, udp2)
-            else ok (tx.UdpEthStep.None, { self with link := l }, udp2)
+            then ok (tx.UdpEthStep.DrainLink, self1, udp2)
+            else ok (tx.UdpEthStep.None, self1, udp2)
         | some mac =>
           let hdr_len ← fictionet_layer_link.HEADER + hdr.len
           let total ← hdr_len + unit.len
