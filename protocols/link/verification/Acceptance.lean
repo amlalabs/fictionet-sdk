@@ -515,7 +515,7 @@ state), listed because they are propositions. -/
   Link.Nd.Receives => LinkRfc.nd_receive_rfc
   Link.Nd.ReceivesInEthernet => not covered
   Link.Nd.Recommended => not covered
-  Link.Nd.RedirectQuote => not covered
+  Link.Nd.RedirectQuote => LinkRows.nd_option_redirect_quote_rfc
   Link.Nd.Rejects => LinkRfc.nd_rejects_rfc
   Link.Nd.SameEnvelope => not covered
   Link.Nd.Valid => LinkRfc.nd_rejects_rfc
