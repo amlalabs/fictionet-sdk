@@ -13,10 +13,10 @@ public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.seq_CYCLE
 public import FictionetLayerTcp.Groups.conn_Conn_refresh_cold_mask
 public import FictionetLayerTcp.Groups.arrive_Conn_note_urgent
+public import FictionetLayerTcp.Groups.seq_LIMIT
 public import FictionetLayerTcp.Groups.ring_Ring_room
 public import FictionetLayerTcp.Groups.conn_Conn_receive_window
 public import FictionetLayerTcp.Groups.conn_DEFAULT_R2_MS
-public import FictionetLayerTcp.Groups.seq_LIMIT
 public import FictionetLayerTcp.Groups.ring_wrap
 public import FictionetLayerTcp.Groups.conn_Conn_set_ack
 public import FictionetLayerTcp.Groups.conn_MSL_MS

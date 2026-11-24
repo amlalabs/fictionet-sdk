@@ -1878,3 +1878,99 @@ fn reg_fast_retransmit_respects_r1_and_r2() {
         "fast retransmit must be suppressed once elapsed >= R2"
     );
 }
+
+/// `#181`: taking the last deferred reset off the owed queue must clear
+/// `deferred_at` back to `FAR` when `deferred_mask` reaches 0.
+#[test]
+fn reg_take_owed_clears_deferred_at() {
+    let mut a = make_host(1, RESETS, 61);
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let stray = build_seg(&peer_net, 4444, 80, 100, 0, SYN, 4096, &[]);
+    let _ = a.take(&peer_net, &stray, Syns::Taken, 100);
+    assert!(a.prepare(100).is_some(), "reset should be prepared");
+    a.deferred(100);
+    assert_eq!(a.deferred_at, 100);
+    a.unblocked();
+    let mut out = [0u8; 64];
+    assert!(a.pull(&mut out, 105).is_some(), "reset should be emitted");
+    assert_eq!(a.deferred_mask, 0);
+    assert_eq!(
+        a.deferred_at, FAR,
+        "deferred_at must reset to FAR once deferred_mask clears"
+    );
+}
+
+/// `#179`: `window_offered` must never open `recv.edge` to `LIMIT - 1` or above,
+/// keeping `recv.edge < LIMIT - 1` invariant even near the lifted sequence ceiling.
+#[test]
+fn reg_window_offered_caps_below_limit() {
+    let mut a = make_host(1, RESETS, 62);
+    let mut b = make_host(1, RESETS, 63);
+    establish_pair(&mut a, &mut b, 0, 19013, 80, 100);
+
+    // Move recv.next right near LIMIT - 1 with a small kept window, while room is 1024.
+    let limit = 1u64 << 62;
+    a.rows[0].recv.next = limit - 64;
+    a.rows[0].recv.edge = limit - 32;
+    let offered = a.rows[0].window_offered();
+    assert_eq!(
+        offered, 32,
+        "window_offered must keep current window instead of crossing LIMIT - 1"
+    );
+}
+
+/// `#183`: `enter_time_wait` must clear `keep_alive_at` and `user_timeout_at`
+/// to `FAR` so no stale idle deadlines survive into `TIME-WAIT`.
+#[test]
+fn reg_enter_time_wait_clears_idle_deadlines() {
+    let mut a = make_host(1, RESETS, 64);
+    let mut b = make_host(1, RESETS, 65);
+    establish_pair(&mut a, &mut b, 0, 19014, 80, 100);
+
+    a.rows[0].set_keep_alive(1000);
+    a.rows[0].set_user_timeout(2000);
+    let _ = a.rows[0].send(b"hi").expect("send");
+    let mut buf = [0u8; 256];
+    let _ = a.pull(&mut buf, 110);
+    assert_ne!(a.rows[0].user_timeout_at, FAR);
+
+    a.rows[0].enter_time_wait(120);
+    assert_eq!(a.rows[0].state, State::TimeWait);
+    assert_eq!(
+        a.rows[0].keep_alive_at, FAR,
+        "enter_time_wait must clear keep_alive_at"
+    );
+    assert_eq!(
+        a.rows[0].user_timeout_at, FAR,
+        "enter_time_wait must clear user_timeout_at"
+    );
+}
+
+/// `#185`: `set_tos`, `tx_tos`, and `abort` must clear the low 2 ECN bits so a
+/// user-supplied TOS value never leaks ECT(0)/ECT(1) onto non-ECN or `<RST>`
+/// segments (RFC 3168 section 6.1.1).
+#[test]
+fn reg_tos_masks_ecn_bits() {
+    let mut a = make_host(1, RESETS, 66);
+    let mut b = make_host(1, RESETS, 67);
+    establish_pair(&mut a, &mut b, 0, 19015, 80, 100);
+
+    a.rows[0].set_tos(0x2a); // DSCP 10 (0x28) + ECT(0) (0x02)
+    assert_eq!(a.rows[0].tos, 0x28, "set_tos must mask low 2 ECN bits");
+    assert_eq!(
+        a.rows[0].tx_tos(a.rows[0].send.next, 0, ACK),
+        0x28,
+        "tx_tos on non-ECN ACK must have zero ECN bits"
+    );
+
+    // Even if `tos` had low bits set, `abort()` must mask them on the queued RST.
+    a.rows[0].tos = 0x2b;
+    a.rows[0].abort().expect("abort");
+    match a.rows[0].reset {
+        Reset::Owed { tos, .. } => assert_eq!(tos, 0x28, "abort RST must mask low 2 ECN bits"),
+        other => panic!("expected Reset::Owed, got {other:?}"),
+    }
+}
