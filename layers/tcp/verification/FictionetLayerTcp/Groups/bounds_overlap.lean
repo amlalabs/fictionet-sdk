@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Bound
 public import FictionetLayerTcp.Groups.conn_State
-public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
 @[expose] public section
@@ -21,6 +21,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::bounds_overlap]:
@@ -44,7 +47,8 @@ def bounds_overlap (a : conn.Bound) (b : conn.Bound) : Result Bool := do
     Source: 'layers/tcp/src/lib.rs'
     Visibility: public -/
 def row_listen_conflicts
-  {B : Type _} (row : conn.Conn B) (port : Std.U16) (bound : conn.Bound) :
+  {B : Type _} {E : Type _} (row : conn.Conn B E) (port : Std.U16)
+  (bound : conn.Bound) :
   Result Bool
   := do
   if row.ends.local_port != port
@@ -63,15 +67,16 @@ def row_listen_conflicts
     | conn.State.LastAck => ok false
     | conn.State.TimeWait => ok false
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::listen_conflicts]: loop 0:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::listen_conflicts]: loop 0:
     Source: 'layers/tcp/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
 def Tcp.listen_conflicts_loop
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (t : Clause0_Rows) (skip : Std.Usize) (port : Std.U16)
-  (bound : conn.Bound) (count : Std.Usize) (i : Std.Usize) :
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (t : Clause0_Rows)
+  (skip : Std.Usize) (port : Std.U16) (bound : conn.Bound) (count : Std.Usize)
+  (i : Std.Usize) :
   Result Bool
   := do
   if i < count
@@ -97,13 +102,14 @@ def Tcp.listen_conflicts_loop
   else ok false
 partial_fixpoint
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::listen_conflicts]:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::listen_conflicts]:
     Source: 'layers/tcp/src/lib.rs'
     Visibility: public -/
 def Tcp.listen_conflicts
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (skip : Std.Usize) (port : Std.U16) (bound : conn.Bound) :
   Result Bool
   := do

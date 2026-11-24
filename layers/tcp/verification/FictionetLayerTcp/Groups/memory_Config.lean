@@ -6,8 +6,11 @@ public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.output_Built_NONE
+public import FictionetLayerTcp.Groups.memory_reset_rows_loop
+public import FictionetLayerTcp.Groups.memory_MAX_HALF
 public import FictionetLayerTcp.Groups.memory_Layout
 public import FictionetLayerTcp.Groups.memory_Arenas
+public import FictionetLayerTcp.Groups.memory_sat_mul_usize
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -24,6 +27,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::memory::Config]
     Source: 'layers/tcp/src/memory.rs'
@@ -32,61 +38,80 @@ structure memory.Config where
   connections : Std.Usize
   receive_bytes : Std.Usize
   send_bytes : Std.Usize
+  runs : Std.Usize
   resets : Std.Usize
 
 /-- [fictionet_layer_tcp::memory::layout]:
     Source: 'layers/tcp/src/memory.rs'
     Visibility: public -/
 def memory.layout (config : memory.Config) : Result memory.Layout := do
-  let i ← config.receive_bytes + config.send_bytes
-  let i1 ← config.connections * i
+  let per_row ←
+    lift (core.num.Usize.saturating_add config.receive_bytes config.send_bytes)
+  let i ← memory.sat_mul_usize config.connections per_row
+  let i1 ← memory.sat_mul_usize config.connections 2#usize
+  let i2 ← memory.sat_mul_usize i1 config.runs
   ok
     {
       rows := config.connections,
       receive_bytes := config.receive_bytes,
       send_bytes := config.send_bytes,
-      buffer_bytes := i1,
+      buffer_bytes := i,
+      runs := config.runs,
+      run_places := i2,
       owed := config.resets
     }
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::new]:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::new]:
     Source: 'layers/tcp/src/lib.rs'
     Visibility: public -/
 def Tcp.new
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (config : memory.Config)
-  (arenas : memory.Arenas M Clause0_Buffer Clause0_Rows Clause0_Owed)
-  (key : Array Std.U8 32#usize) :
-  Result (Option (Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed))
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (config : memory.Config)
+  (arenas : memory.Arenas M Clause0_Buffer Clause0_Runs Clause0_Rows
+  Clause0_Owed) (key : Array Std.U8 32#usize) :
+  Result (Option (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))
   := do
-  let need ← memory.layout config
-  let i ←
-    memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count arenas.rows
-  if i < need.rows
+  let i ← memory.MAX_HALF
+  if (config.receive_bytes > i) || (config.send_bytes > i)
   then ok none
   else
-    let s ←
-      memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
-        arenas.owed
-    let owed := Slice.len s
-    if owed < need.owed
+    let need ← memory.layout config
+    let i1 ←
+      memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count
+        arenas.rows
+    if i1 < need.rows
     then ok none
     else
-      if owed = 0#usize
+      let s ←
+        memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
+          arenas.owed
+      let owed := Slice.len s
+      if ((owed < need.owed) || (owed = 0#usize)) || (owed > i)
       then ok none
       else
         let b ←
           memory.buffers_fit
             memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
             memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
             memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst
             arenas.rows need
         if b
         then
+          let t ←
+            memory.reset_rows
+              memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+              memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+              memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+              memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+              memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst
+              arenas.rows
           ok (some
             {
-              rows := arenas.rows,
+              rows := t,
               owed := arenas.owed,
               owed_start := 0#usize,
               owed_len := 0#usize,
@@ -96,7 +121,8 @@ def Tcp.new
               built := output.Built.NONE,
               reports_owed := false,
               deferred_mask := 0#u8,
-              deferred_at := seq.FAR
+              deferred_at := seq.FAR,
+              clock := 0#u64
             })
         else ok none
 

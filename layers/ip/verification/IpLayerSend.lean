@@ -165,7 +165,7 @@ theorem firstHop4_of_hop4For_evict (c : Config) (e4 : List Cidr4) (e6 : List Cid
 theorem pull_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64) :
-    Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.pull
+    Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.pull
       mem s now = ok (.Nothing, s) := rfl
 
 theorem wake_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}

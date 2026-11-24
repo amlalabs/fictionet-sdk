@@ -3,170 +3,297 @@
 //! SHOULD be held for later processing").
 //!
 //! The octets are written into the receive buffer's free room at their own
-//! place past the held text, and the positions they cover are kept as at
-//! most `RUNS` runs, in order and apart, each a lifted start and end. When
-//! RCV.NXT reaches the first run, its octets are already in place and join
-//! the held text.
+//! place past the held text, and the positions they cover are kept as runs,
+//! in order and apart, each a lifted start and end, in a table on storage
+//! the caller gives once. The table holds as many runs as the storage has
+//! places; a segment that would make one more is dropped, as one lost on
+//! the way. When RCV.NXT reaches the first run, its octets are already in
+//! place and join the held text.
+//!
+//! The same table is the sender's scoreboard of the ranges the peer
+//! selectively acknowledged (RFC 2018, RFC 6675).
+//!
+//! Each algorithm is a function over the rows and the count of runs; the
+//! methods of [`Runs`] call it on the table's storage and keep the new
+//! count.
 
-/// How many runs of early text are kept. A segment that would make one more
-/// is dropped, as one lost on the way.
-pub const RUNS: usize = 4;
+use crate::seq::{max64, min64, sub0};
 
-/// The runs of early text, first `len`, in order and apart: run `i` covers
-/// the lifted positions `starts[i]..ends[i]`.
+/// One run: the lifted positions `start..end`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Early {
-    /// Each run's first position.
-    pub starts: [u64; RUNS],
-    /// Each run's end: one past its last position.
-    pub ends: [u64; RUNS],
+pub struct Run {
+    /// The run's first position.
+    pub start: u64,
+    /// The run's end: one past its last position.
+    pub end: u64,
+}
+
+impl Run {
+    /// A place that holds no run.
+    pub const EMPTY: Self = Self { start: 0, end: 0 };
+}
+
+/// A table of runs, the first `len` rows, in order and apart. The storage
+/// `E` is the caller's (an array, a boxed slice); its length is the most
+/// runs the table holds.
+#[derive(Debug)]
+pub struct Runs<E> {
+    /// The storage, its length the table's capacity.
+    pub rows: E,
     /// How many runs.
     pub len: usize,
 }
 
-impl Early {
-    /// No early text.
-    pub const EMPTY: Self = Self {
-        starts: [0; RUNS],
-        ends: [0; RUNS],
-        len: 0,
-    };
+/// The first of the `len` runs of `rows` that ends at or after `at`, or
+/// `len`.
+const fn first_from(rows: &[Run], len: usize, at: u64) -> usize {
+    let mut i = 0;
+    while i < len {
+        if rows[i].end >= at {
+            return i;
+        }
+        i += 1;
+    }
+    len
+}
+
+/// Moves the runs of `rows` from `i` on up one place and writes
+/// `start..end` at `i`. Answers the place and the new count, or `None` and
+/// `len` when every place of `rows` holds a run.
+const fn insert(
+    rows: &mut [Run],
+    len: usize,
+    i: usize,
+    start: u64,
+    end: u64,
+) -> (Option<usize>, usize) {
+    if len >= rows.len() {
+        return (None, len);
+    }
+    let mut j = len;
+    while j > i {
+        rows[j] = rows[j - 1];
+        j -= 1;
+    }
+    rows[i] = Run { start, end };
+    (Some(i), len + 1)
+}
+
+/// Removes `count` of the `len` runs of `rows` from `i` on, the later runs
+/// moved down. Answers the new count.
+const fn remove(rows: &mut [Run], len: usize, i: usize, count: usize) -> usize {
+    if count == 0 {
+        return len;
+    }
+    let mut k = i;
+    while k + count < len {
+        rows[k] = rows[k + count];
+        k += 1;
+    }
+    len - count
+}
+
+/// The end of the run at `i` once the runs after it that `end` reaches are
+/// merged into it, and the count with those removed.
+const fn merge_from(rows: &mut [Run], len: usize, i: usize, end: u64) -> (u64, usize) {
+    let mut hi = max64(end, rows[i].end);
+    let mut gone = 0;
+    let mut j = i + 1;
+    while j < len {
+        let run = rows[j];
+        if run.start <= hi {
+            if run.end > hi {
+                hi = run.end;
+            }
+            gone += 1;
+        }
+        j += 1;
+    }
+    let left = remove(rows, len, i + 1, gone);
+    (hi, left)
+}
+
+/// Records `start..end` in the `len` runs of `rows`, merged with the runs
+/// it touches. Answers the index of the resulting run, or `None` when a
+/// new run would exceed the places of `rows`, and the new count.
+const fn add_at(rows: &mut [Run], len: usize, start: u64, end: u64) -> (Option<usize>, usize) {
+    if start >= end {
+        return (None, len);
+    }
+    let i = first_from(rows, len, start);
+    if i == len {
+        return insert(rows, len, i, start, end);
+    }
+    if end < rows[i].start {
+        return insert(rows, len, i, start, end);
+    }
+    if start < rows[i].start {
+        rows[i].start = start;
+    }
+    let (hi, left) = merge_from(rows, len, i, end);
+    rows[i].end = hi;
+    (Some(i), left)
+}
+
+/// RCV.NXT moved to `next`: the end of the held text it now reaches, every
+/// run of the `len` runs of `rows` starting at or before the advancing cursor
+/// removed, and the new count.
+const fn reached(rows: &mut [Run], len: usize, next: u64) -> (u64, usize) {
+    let mut cur = next;
+    let mut gone = 0;
+    while gone < len {
+        let run = rows[gone];
+        if run.start > cur {
+            break;
+        }
+        if run.end > cur {
+            cur = run.end;
+        }
+        gone += 1;
+    }
+    let left = remove(rows, len, 0, gone);
+    (cur, left)
+}
+
+/// Drops every one of the `len` runs of `rows` at or below `ack` and trims
+/// the one `ack` falls in. Answers the new count.
+const fn prune_below(rows: &mut [Run], len: usize, ack: u64) -> usize {
+    let mut drop = 0;
+    while drop < len {
+        if rows[drop].end <= ack {
+            drop += 1;
+        } else {
+            break;
+        }
+    }
+    let left = remove(rows, len, 0, drop);
+    if left > 0 && rows[0].start < ack {
+        rows[0].start = ack;
+    }
+    left
+}
+
+/// The first interval `[hole_start, hole_end)` in none of the `len` runs of
+/// `rows`, starting at or after `from` and before `max`. Answers
+/// `(from, from)` when `from >= max` and `(max, max)` when the runs cover
+/// everything in `from..max`.
+const fn first_hole(rows: &[Run], len: usize, from: u64, max: u64) -> (u64, u64) {
+    if from >= max {
+        return (from, from);
+    }
+    let mut cur = from;
+    let mut i = 0;
+    while i < len {
+        let run = rows[i];
+        if run.end <= cur {
+            i += 1;
+        } else if run.start > cur {
+            return (cur, min64(run.start, max));
+        } else {
+            cur = run.end;
+            if cur >= max {
+                return (max, max);
+            }
+            i += 1;
+        }
+    }
+    (cur, max)
+}
+
+/// The start of the highest of the `len` runs of `rows` from which the
+/// runs on number three or hold more than two segments of `mss` octets, or
+/// 0 with no such run.
+const fn lost_edge(rows: &[Run], len: usize, mss: u64) -> u64 {
+    let mut above_bytes: u64 = 0;
+    let mut above_runs: u64 = 0;
+    let mut i = len;
+    while i > 0 {
+        i -= 1;
+        let run = rows[i];
+        above_bytes += run.end - run.start;
+        above_runs += 1;
+        if above_runs >= 3 {
+            return run.start;
+        }
+        if above_bytes > 2 * mss {
+            return run.start;
+        }
+    }
+    0
+}
+
+/// What the positions `from..to`, none `SACKed`, add to the pipe of RFC
+/// 6675 section 4: those at or past `edge`, and those below `rxt`.
+const fn hole_pipe(from: u64, to: u64, edge: u64, rxt: u64) -> u64 {
+    let live = sub0(to, max64(from, edge));
+    let again = sub0(min64(to, rxt), from);
+    live + again
+}
+
+/// The pipe of the positions `una..max` outside the `len` runs of `rows`:
+/// the sum of [`hole_pipe`] over the holes before, between and after the
+/// runs.
+const fn pipe(rows: &[Run], len: usize, una: u64, max: u64, edge: u64, rxt: u64) -> u64 {
+    let mut pipe: u64 = 0;
+    let mut from = una;
+    let mut i = 0;
+    while i < len {
+        let run = rows[i];
+        pipe += hole_pipe(from, run.start, edge, rxt);
+        from = run.end;
+        i += 1;
+    }
+    pipe + hole_pipe(from, max, edge, rxt)
+}
+
+impl<E: AsRef<[Run]> + AsMut<[Run]>> Runs<E> {
+    /// A table of no runs on `rows`.
+    #[must_use]
+    pub const fn new(rows: E) -> Self {
+        Self { rows, len: 0 }
+    }
+
+    /// The most runs the table holds.
+    #[must_use]
+    pub fn capacity(&self) -> usize {
+        self.rows.as_ref().len()
+    }
 
     /// Drops every run.
     pub const fn clear(&mut self) {
         self.len = 0;
     }
 
-    /// The first run that ends at or after `at`, or `len`.
-    const fn first_from(&self, at: u64) -> usize {
-        let mut i = 0;
-        while i < self.len {
-            if self.ends[i] >= at {
-                return i;
-            }
-            i += 1;
-        }
-        self.len
-    }
-
     /// Records `start..end` as held, merged with the runs it touches.
     /// Answers the index of the resulting run, or `None` when a new run
-    /// would exceed `RUNS`.
-    pub const fn add_at(&mut self, start: u64, end: u64) -> Option<usize> {
-        if start >= end {
-            return None;
-        }
-        let i = self.first_from(start);
-        if i == self.len {
-            if self.insert(i, start, end) {
-                return Some(i);
-            }
-            return None;
-        }
-        if end < self.starts[i] {
-            if self.insert(i, start, end) {
-                return Some(i);
-            }
-            return None;
-        }
-        if start < self.starts[i] {
-            self.starts[i] = start;
-        }
-        let hi = self.merge_from(i, end);
-        self.ends[i] = hi;
-        Some(i)
+    /// would exceed the capacity.
+    pub fn add_at(&mut self, start: u64, end: u64) -> Option<usize> {
+        let (at, len) = add_at(self.rows.as_mut(), self.len, start, end);
+        self.len = len;
+        at
     }
 
     /// Records `start..end` as held, merged with the runs it touches.
     /// Answers whether it was recorded: a new run past the last place is
     /// not.
-    pub const fn add(&mut self, start: u64, end: u64) -> bool {
-        self.add_at(start, end).is_some()
-    }
-
-    /// Inserts a run at `i`, the later runs moved up one place.
-    const fn insert(&mut self, i: usize, start: u64, end: u64) -> bool {
-        if self.len == RUNS {
-            return false;
-        }
-        let mut j = self.len;
-        while j > i {
-            self.starts[j] = self.starts[j - 1];
-            self.ends[j] = self.ends[j - 1];
-            j -= 1;
-        }
-        self.starts[i] = start;
-        self.ends[i] = end;
-        self.len += 1;
-        true
-    }
-
-    /// Removes `count` runs from `i` on, the later runs moved down.
-    const fn remove(&mut self, i: usize, count: usize) {
-        let mut k = i;
-        while k + count < self.len {
-            self.starts[k] = self.starts[k + count];
-            self.ends[k] = self.ends[k + count];
-            k += 1;
-        }
-        self.len -= count;
-    }
-
-    /// The end of the run at `i` once the runs after it that `end` reaches
-    /// are merged into it; those are removed.
-    const fn merge_from(&mut self, i: usize, end: u64) -> u64 {
-        let mut hi = if end > self.ends[i] {
-            end
-        } else {
-            self.ends[i]
-        };
-        let mut gone = 0;
-        let mut j = i + 1;
-        while j < self.len {
-            if self.starts[j] <= hi {
-                if self.ends[j] > hi {
-                    hi = self.ends[j];
-                }
-                gone += 1;
-            }
-            j += 1;
-        }
-        self.remove(i + 1, gone);
-        hi
+    pub fn add(&mut self, start: u64, end: u64) -> bool {
+        let (at, len) = add_at(self.rows.as_mut(), self.len, start, end);
+        self.len = len;
+        at.is_some()
     }
 
     /// RCV.NXT moved to `next`: the end of the held text it now reaches,
     /// the first run removed when it starts at or before `next`.
-    pub const fn reached(&mut self, next: u64) -> u64 {
-        if self.len == 0 {
-            return next;
-        }
-        let start = self.starts[0];
-        let end = self.ends[0];
-        if start > next {
-            return next;
-        }
-        self.remove(0, 1);
-        if end > next { end } else { next }
+    pub fn reached(&mut self, next: u64) -> u64 {
+        let (end, len) = reached(self.rows.as_mut(), self.len, next);
+        self.len = len;
+        end
     }
 
     /// Drops or trims every run at or below `ack` (for `SACKed` send-range
     /// tracking once `SND.UNA` advances to `ack`).
-    pub const fn prune_below(&mut self, ack: u64) {
-        let mut drop = 0;
-        while drop < self.len {
-            if self.ends[drop] <= ack {
-                drop += 1;
-            } else {
-                break;
-            }
-        }
-        if drop > 0 {
-            self.remove(0, drop);
-        }
-        if self.len > 0 && self.starts[0] < ack {
-            self.starts[0] = ack;
-        }
+    pub fn prune_below(&mut self, ack: u64) {
+        self.len = prune_below(self.rows.as_mut(), self.len, ack);
     }
 
     /// The first unsacked interval `[hole_start, hole_end)` starting at or
@@ -174,30 +301,29 @@ impl Early {
     /// Returns `(from, from)` when everything in `from..max` is `SACKed` or
     /// `from >= max`.
     #[must_use]
-    pub const fn first_hole(&self, from: u64, max: u64) -> (u64, u64) {
-        if from >= max {
-            return (from, from);
-        }
-        let mut cur = from;
-        let mut i = 0;
-        while i < self.len {
-            if self.ends[i] <= cur {
-                i += 1;
-            } else if self.starts[i] > cur {
-                let end = if self.starts[i] < max {
-                    self.starts[i]
-                } else {
-                    max
-                };
-                return (cur, end);
-            } else {
-                cur = self.ends[i];
-                if cur >= max {
-                    return (max, max);
-                }
-                i += 1;
-            }
-        }
-        (cur, max)
+    pub fn first_hole(&self, from: u64, max: u64) -> (u64, u64) {
+        first_hole(self.rows.as_ref(), self.len, from, max)
+    }
+
+    /// The loss edge of a scoreboard of `SACKed` runs (RFC 6675 section 4,
+    /// `IsLost`, with `DupThresh` 3): every position below the edge that is
+    /// not `SACKed` is lost, "`DupThresh` discontiguous `SACKed` sequences
+    /// have arrived above" it "or more than (`DupThresh` - 1) * SMSS bytes
+    /// with sequence numbers greater than" it "have been `SACKed`". It is
+    /// the start of the highest run from which the runs on number three or
+    /// hold more than two segments of `mss` octets, or 0 with no such run.
+    #[must_use]
+    pub fn lost_edge(&self, mss: u64) -> u64 {
+        lost_edge(self.rows.as_ref(), self.len, mss)
+    }
+
+    /// RFC 6675 section 4, `SetPipe`: the octets taken to be in transit,
+    /// of those from `una` up to `max` not `SACKed`. An octet at or past
+    /// the loss `edge` counts once ("(a) If `IsLost` (S1) returns false");
+    /// one below `rxt`, one past the highest position sent again in this
+    /// loss recovery, counts once more ("(b) If S1 <= `HighRxt`").
+    #[must_use]
+    pub fn pipe(&self, una: u64, max: u64, edge: u64, rxt: u64) -> u64 {
+        pipe(self.rows.as_ref(), self.len, una, max, edge, rxt)
     }
 }

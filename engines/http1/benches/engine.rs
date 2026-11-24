@@ -119,6 +119,7 @@ const fn config() -> Config {
                 max_method: 32,
                 max_trailer: 4096,
                 max_field_line: 8192,
+                max_status_line: 8042,
             },
             max_content: u64::MAX,
         },

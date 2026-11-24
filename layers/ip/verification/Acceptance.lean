@@ -780,9 +780,9 @@ private theorem runs_step_of_mem {Q E : Type} {init : Q → Prop} {step : Q → 
      testMem_slice_lawful, testMem_slice_lawful,
      hostCfg, hostLimits, hostArenas, hostAddrs4, hostAddrs6, emptyG4, emptyG6,
      s₀, hs₀, trivial⟩)
-  (mutant Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused :=
+  (mutant Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused :=
     fun {M A4 A6 R4 R6 Sl Re Ms Mb} mem =>
-      { Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem with
+      { Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem with
         LayerInst :=
           { Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal mem with
             wrap := fun s _ _ out => ok (s, out) } })
@@ -905,7 +905,7 @@ private theorem runs_step_of_mem {Q E : Type} {init : Q → Prop} {step : Q → 
       | _ =>
         simp only [FictionetSpec.Ip.Host.Whole.whole, Machines.Rfc.ofSteps, List.mem_singleton,
           List.not_mem_nil, reduceCtorEq] at hd0_in)
-  (pin := 18239590750865535480)
+  (pin := 11945555523490007740)
 
 /-! ## Static CIDR routing, `any_ip`, RFC 6724 IPv6 source selection, and IPv4 source selection
 

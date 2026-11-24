@@ -18,9 +18,8 @@ use core::ops::Deref;
 use core::task::Waker;
 
 use fictionet_engine_dhcp::{
-    Client, ClientConfig, Command, Configuration, Diagnostic, Duration as DhcpDuration, Entropy,
-    HostContext, Notice, Output, Phase, Prl, ProbeResult, Received, Send as DhcpSend, SendType,
-    XidPolicy,
+    Client, ClientConfig, Command, Configuration, Duration as DhcpDuration, Entropy, HostContext,
+    Notice, Output, Phase, ProbeResult, Received, Send as DhcpSend, XidPolicy,
 };
 use fictionet_proto_dhcp::dhcp;
 
@@ -944,107 +943,23 @@ impl<'a> Socket<'a> {
     }
 }
 
-fn push_option(buf: &mut [u8], pos: &mut usize, code: u8, data: &[u8]) {
-    if data.len() > 255 || *pos + 2 + data.len() + 1 > buf.len() {
-        return;
-    }
-    buf[*pos] = code;
-    buf[*pos + 1] = data.len() as u8;
-    buf[*pos + 2..*pos + 2 + data.len()].copy_from_slice(data);
-    *pos += 2 + data.len();
-}
-
-/// Encodes an engine [`DhcpSend`] into `out` following RFC 2131 §2 / Table 5
-/// and RFC 2132 option layouts, padded to the 300-octet BOOTP minimum.
+/// Encodes an engine [`DhcpSend`] into `out` via `fictionet-engine-dhcp` and
+/// `fictionet-proto-dhcp`, padded to the 300-octet BOOTP minimum.
 fn encode_send(
     send: &DhcpSend,
     cfg: &ClientConfig,
     extra_options: &[DhcpOption<'_>],
     out: &mut [u8; MAX_OUTGOING_SIZE],
 ) -> usize {
-    out.fill(0);
-    let hlen = cfg.hw_addr.len().min(16);
-    out[0] = 1; // BOOTREQUEST
-    out[1] = cfg.htype;
-    out[2] = hlen as u8;
-    out[4..8].copy_from_slice(&send.xid.to_be_bytes());
-    out[8..10].copy_from_slice(&send.secs.to_be_bytes());
-    out[10..12].copy_from_slice(&(if send.broadcast { 0x8000u16 } else { 0 }).to_be_bytes());
-    out[12..16].copy_from_slice(&send.ciaddr.to_be_bytes());
-    out[28..28 + hlen].copy_from_slice(&cfg.hw_addr[..hlen]);
-    out[236..240].copy_from_slice(&[99, 130, 83, 99]);
-
-    let mut pos = 240usize;
-    let msg_type = match send.kind {
-        SendType::Discover => 1u8,
-        SendType::Request => 3,
-        SendType::Decline => 4,
-        SendType::Release => 7,
-        SendType::Inform => 8,
+    let Some(mut w) = send.start_encode(cfg, out) else {
+        return 0;
     };
-    push_option(out, &mut pos, 53, &[msg_type]);
-    if let Some(id) = &cfg.client_id {
-        push_option(out, &mut pos, 61, id);
-    }
-    if let Some(a) = send.requested_ip {
-        push_option(out, &mut pos, 50, &a.to_be_bytes());
-    }
-    if let Some(s) = send.server_id {
-        push_option(out, &mut pos, 54, &s.to_be_bytes());
-    }
-    if let Some(d) = send.lease_time {
-        let word = match d {
-            DhcpDuration::Seconds(s) => s,
-            DhcpDuration::Infinity => u32::MAX,
-        };
-        push_option(out, &mut pos, 51, &word.to_be_bytes());
-    }
-    encode_trailing_options(send, cfg, extra_options, out, &mut pos);
-    out[pos] = 255;
-    pos += 1;
-    pos.max(300)
-}
-
-fn encode_trailing_options(
-    send: &DhcpSend,
-    cfg: &ClientConfig,
-    extra_options: &[DhcpOption<'_>],
-    out: &mut [u8; MAX_OUTGOING_SIZE],
-    pos: &mut usize,
-) {
-    if let Some(prl) = &cfg.prl {
-        match send.prl {
-            Prl::Omitted => {}
-            Prl::Configured => push_option(out, pos, 55, prl),
-            Prl::Filtered => {
-                let mut filtered = [0u8; 64];
-                let mut n = 0usize;
-                for &c in prl {
-                    if !matches!(c, 51 | 58 | 59) && n < filtered.len() {
-                        filtered[n] = c;
-                        n += 1;
-                    }
-                }
-                push_option(out, pos, 55, &filtered[..n]);
-            }
-        }
-    }
-    if send.extras {
-        push_option(out, pos, 57, &cfg.maximum_size.to_be_bytes());
-        if let Some(v) = &cfg.vendor_class {
-            push_option(out, pos, 60, v);
-        }
-    }
-    match send.diagnostic {
-        Diagnostic::None => {}
-        Diagnostic::InUse => push_option(out, pos, 56, b"Address in use"),
-        Diagnostic::Released => push_option(out, pos, 56, b"Released"),
-    }
     for opt in extra_options {
-        if opt.kind != 0 && opt.kind != 255 && opt.kind != 53 {
-            push_option(out, pos, opt.kind, opt.data);
+        if opt.kind != 0 && opt.kind != 255 && opt.kind != 52 && opt.kind != 53 {
+            let _ = w.option(opt.kind, opt.data, out);
         }
     }
+    w.finish(300, out).unwrap_or(0)
 }
 
 /// Parses an Ethernet or IPv4 frame containing an IPv4 UDP datagram.

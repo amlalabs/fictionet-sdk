@@ -2,13 +2,15 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_KeepAlive
-public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.output_Plan
 public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.arrive_PSH
 public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.output_Conn_plan_ack
 public import FictionetLayerTcp.Groups.output_Conn_fits
+public import FictionetLayerTcp.Groups.output_Conn_data_mss_cold
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,6 +27,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::output::Planned]
     Source: 'layers/tcp/src/output.rs'
@@ -35,28 +40,35 @@ inductive output.Planned where
 | Held : output.Planned
 | Nothing : output.Planned
 
-/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B>}::plan_ecn_hold]:
+/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::plan_ecn_hold]:
     Source: 'layers/tcp/src/output.rs' -/
 def output.Conn.plan_ecn_hold
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (unsent : Std.U64) :
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (unsent : Std.U64) :
   Result output.Planned
   := do
   let b ← seq.reached self.timers.persist self.now
   if b && (unsent > 0#u64)
   then
+    let i ←
+      output.Conn.data_mss coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self
     let fits ←
       output.Conn.fits coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst self unsent
-    let i ← lift (arrive.ACK ||| arrive.PSH)
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self unsent i
+    let i1 ← lift (arrive.ACK ||| arrive.PSH)
     if fits > 0#u64
     then
       ok (output.Planned.Segment
-        { seq := self.send.next, text := fits, flags := i })
+        { seq := self.send.next, text := fits, flags := i1 })
     else
       ok (output.Planned.Segment
-        { seq := self.send.next, text := 1#u64, flags := i })
+        { seq := self.send.next, text := 1#u64, flags := i1 })
   else
     let b1 ←
       match self.keep_alive_owed with
@@ -70,7 +82,8 @@ def output.Conn.plan_ecn_hold
     else
       let o ←
         output.Conn.plan_ack coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst self
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self
       match o with
       | none =>
         if unsent > 0#u64

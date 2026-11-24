@@ -363,6 +363,7 @@ inductive UserCall where
   | abort
   | status
   | setNagle (on : Bool)
+  | setCubic (on : Bool)
   | setR2 (r2 : Option Threshold)
   | setUserTimeout (ms : Option Nat)
   | setKeepAlive (on : Bool) (idleMs : Nat)
@@ -953,6 +954,18 @@ def lastCall {α : Type} (tr : List (Entry Message)) (f : UserCall → Option α
 /-- Nagle in force (MUST-17). -/
 def nagleOn (cfg : EndpointConfig) (tr : List (Entry Message)) : Bool :=
   (lastCall tr fun | .setNagle on => some on | _ => none).getD cfg.nagle
+
+/- RFC 9438 §4.6, verbatim:
+
+   The parameter β__cubic_ SHOULD be set to 0.7, which is different from
+   the multiplicative decrease factor used in [RFC5681] (and [RFC6675])
+   during fast recovery.
+-/
+
+/-- Whether RFC 9438 CUBIC congestion control is selected on this connection
+(default `false`, i.e., RFC 5681 NewReno). -/
+def cubicOn (tr : List (Entry Message)) : Bool :=
+  (lastCall tr fun | .setCubic on => some on | _ => none).getD false
 
 /- RFC 9293 §3.8.3, verbatim:
 
@@ -2519,6 +2532,12 @@ def initialWindow (mss : Nat) : Nat :=
 /-- RFC 5681 §3.1, equation (4): "ssthresh = max (FlightSize / 2, 2*SMSS)". -/
 def lossThreshold (flight mss : Nat) : Nat := max (flight / 2) (2 * mss)
 
+/-- Slow-start threshold on loss or timeout: RFC 5681 §3.1 equation (4)
+(`0.5 * FlightSize`) for NewReno, or RFC 9438 §4.6 (`0.7 * FlightSize`) when
+CUBIC is enabled. -/
+def lossThresholdFor (cubic : Bool) (flight mss : Nat) : Nat :=
+  if cubic then max (7 * flight / 10) (2 * mss) else lossThreshold flight mss
+
 /- RFC 5681 §2, verbatim:
 
   FLIGHT SIZE: The amount of data that has been sent but not yet
@@ -2933,14 +2952,18 @@ def CongestionStepOk (a : Agreed) (tr : List (Entry Message)) (pc : Option Conge
         | .received x _ =>
           if acksNew a q x then
             (if (lossEpisode a pre).1.isSome then
-               if repairs a pre x then c.cwnd ≤ c.ssthresh else c.cwnd ≤ pc.cwnd + c.smss
-             else if inRecovery a pre then c.cwnd ≤ pc.ssthresh else c.cwnd ≤ pc.cwnd + c.smss)
+               if repairs a pre x then c.cwnd ≤ c.ssthresh
+               else if cubicOn pre then (pc.cwnd ≤ pc.ssthresh → c.cwnd ≤ pc.cwnd + c.smss)
+               else c.cwnd ≤ pc.cwnd + c.smss
+             else if inRecovery a pre then c.cwnd ≤ pc.ssthresh
+             else if cubicOn pre then (pc.cwnd ≤ pc.ssthresh → c.cwnd ≤ pc.cwnd + c.smss)
+             else c.cwnd ≤ pc.cwnd + c.smss)
           else if isDuplicateAck a q x then
             let dups := dupAcks a (tr.take (j + 1))
             if dups ≤ 2 ∧ inRecovery a pre = false ∧ (lossEpisode a pre).1 = none then
               c.cwnd ≤ pc.cwnd
             else if dups = 3 ∧ inRecovery a pre = false ∧ (lossEpisode a pre).1 = none then
-              c.ssthresh ≤ lossThreshold (flightSize a q - limitedSent a pre) c.smss ∧
+              c.ssthresh ≤ lossThresholdFor (cubicOn pre) (flightSize a q - limitedSent a pre) c.smss ∧
               c.cwnd ≤ c.ssthresh + 3 * c.smss
             else if inRecovery a pre = true ∨ (lossEpisode a pre).1.isSome = true then
               c.cwnd ≤ pc.cwnd + c.smss ∧ c.ssthresh ≤ pc.ssthresh
@@ -2952,9 +2975,9 @@ def CongestionStepOk (a : Agreed) (tr : List (Entry Message)) (pc : Option Conge
           else
             c.cwnd ≤ c.smss ∧
             (if resentByTimer a pre then c.ssthresh = pc.ssthresh
-             else c.ssthresh ≤ lossThreshold (flightSize a q) c.smss)
+             else c.ssthresh ≤ lossThresholdFor (cubicOn pre) (flightSize a q) c.smss)
         | .lossDetected _ _ =>
-          c.ssthresh ≤ lossThreshold (flightSize a q) c.smss ∧
+          c.ssthresh ≤ lossThresholdFor (cubicOn pre) (flightSize a q) c.smss ∧
           (c.cwnd ≤ pc.cwnd ∨ c.cwnd ≤ c.ssthresh + 3 * c.smss)
         | .icmp _ ic =>
           if ic.sourceQuench then c.cwnd = pc.cwnd ∧ c.ssthresh = pc.ssthresh
@@ -3007,7 +3030,7 @@ def CongestionRecordsOk (net : Network) (a : Agreed) (tr : List (Entry Message))
       streamSend a (proj (tr.take j)) x.seg = true → x.seg.data ≠ [] →
       ∃ k t' c, i < k ∧ k < j ∧ tr[k]? = some (.congestion t' c) ∧ c.cwnd ≤ c.smss ∧
         (resentByTimer a (tr.take i) = false →
-          c.ssthresh ≤ lossThreshold (flightSize a (proj (tr.take i))) c.smss)) ∧
+          c.ssthresh ≤ lossThresholdFor (cubicOn (tr.take i)) (flightSize a (proj (tr.take i))) c.smss)) ∧
   (∀ i x m, tr[i]? = some (.received x m) →
     acksNew a (proj (tr.take i)) x = true → inRecovery a (tr.take i) = true →
     (lossEpisode a (tr.take i)).1.isNone = true →
@@ -3051,7 +3074,9 @@ def CaPerRttOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
     (((List.range tr.length).filter (fun k => i < k ∧ k ≤ hi)).map fun k =>
       match tr[k]?, congestionNow (tr.take k) with
       | some (.congestion _ c), some pc =>
-        if pc.ssthresh < pc.cwnd ∧ inRecovery a (tr.take k) = false then c.cwnd - pc.cwnd else 0
+        if cubicOn (tr.take k) = false ∧ pc.ssthresh < pc.cwnd ∧ inRecovery a (tr.take k) = false then
+          c.cwnd - pc.cwnd
+        else 0
       | _, _ => 0).sum ≤ maxSmssInRange tr i hi
 
 /- RFC 5681 §3.2, verbatim:
@@ -3213,7 +3238,7 @@ def LossRecoveryOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
   (∀ i t y, tr[i]? = some (.lossDetected t y) → reactionEnd tr i < tr.length →
     (lossEpisode a (tr.take i)).1 = none →
     ∃ k t' c, i < k ∧ k < reactionEnd tr i ∧ tr[k]? = some (.congestion t' c) ∧
-      c.ssthresh ≤ lossThreshold (flightSize a (proj (tr.take i))) c.smss) ∧
+      c.ssthresh ≤ lossThresholdFor (cubicOn (tr.take i)) (flightSize a (proj (tr.take i))) c.smss) ∧
   (∀ i j s n x m e, i < j → tr[i]? = some (.sent s n) → tr[j]? = some (.received x m) →
     streamSend a (proj (tr.take i)) s.seg = true → (lossEpisode a (tr.take i)).1 = some e →
     (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj (tr.take j))) y = true ∧
@@ -3228,6 +3253,7 @@ def LossRecoveryOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
     ∃ k t c, i < k ∧ k < reactionEnd tr i ∧ tr[k]? = some (.congestion t c) ∧ c.cwnd ≤ c.ssthresh) ∧
   (∀ i x m, tr[i]? = some (.received x m) → repairs a (tr.take i) x = true →
     ∀ k t c, reactionEnd tr i ≤ k → tr[k]? = some (.congestion t c) →
+    cubicOn (tr.take k) = false →
     (∀ j, i < j → j < k → ∀ e, tr[j]? = some e →
       (match e with | .lossDetected _ _ | .timerExpired _ => False | _ => True)) →
     ∀ pc, congestionNow (tr.take k) = some pc →
@@ -3243,7 +3269,8 @@ def LossRecoveryOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
       (match e with | .lossDetected _ _ | .timerExpired _ => False | _ => True)) →
     (((List.range tr.length).filter (fun k => i' < k ∧ k ≤ hi)).map fun k =>
       match tr[k]?, congestionNow (tr.take k) with
-      | some (.congestion _ c), some pc => c.cwnd - pc.cwnd
+      | some (.congestion _ c), some pc =>
+        if cubicOn (tr.take k) = false then c.cwnd - pc.cwnd else 0
       | _, _ => 0).sum ≤ maxSmssInRange tr i' hi) ∧
   (∀ i t y, tr[i]? = some (.lossDetected t y) → reactionEnd tr i < tr.length →
     let p := proj (tr.take i)
@@ -3253,8 +3280,8 @@ def LossRecoveryOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
     ∃ k t' c pc, i < k ∧ k < reactionEnd tr i ∧ tr[k]? = some (.congestion t' c) ∧
       congestionNow (tr.take i) = some pc ∧
       (c.cwnd < pc.cwnd ∨ pc.cwnd ≤ c.smss) ∧ (c.ssthresh < pc.ssthresh ∨ pc.ssthresh ≤ 2 * c.smss) ∧
-      c.cwnd ≤ max (pc.cwnd / 2) c.smss ∧
-      c.ssthresh ≤ lossThreshold (flightSize a p) c.smss)
+      c.cwnd ≤ (if cubicOn (tr.take i) then c.ssthresh else max (pc.cwnd / 2) c.smss) ∧
+      c.ssthresh ≤ lossThresholdFor (cubicOn (tr.take i)) (flightSize a p) c.smss)
 
 
 /- RFC 3168 §5, verbatim:
@@ -3339,8 +3366,10 @@ def EcnResponseOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
     ∀ j s n, i < j → tr[j]? = some (.sent s n) →
       streamSend a (proj (tr.take j)) s.seg = true → s.seg.data ≠ [] →
       ∃ k t' c, i < k ∧ k < j ∧ tr[k]? = some (.congestion t' c) ∧
-        c.ssthresh ≤ lossThreshold (flightSize a (proj (tr.take i))) c.smss ∧
-        c.cwnd ≤ max (pc.cwnd / 2) c.smss
+        c.ssthresh ≤ lossThresholdFor (cubicOn (tr.take i)) (flightSize a (proj (tr.take i))) c.smss ∧
+        c.cwnd ≤ (if cubicOn (tr.take i) then
+            max (7 * flightSize a (proj (tr.take i)) / 10) c.smss
+          else max (pc.cwnd / 2) c.smss)
 
 /- RFC 3168 §6.1.2, verbatim:
 
@@ -5225,7 +5254,7 @@ def NoPendingEndpointObligations (cfg : EndpointConfig) (a : Agreed) (tr : List 
   (∀ i t y, tr[i]? = some (.lossDetected t y) →
     (lossEpisode a (tr.take i)).1 = none →
     ∃ k t' c, i < k ∧ k < reactionEnd tr i ∧ tr[k]? = some (.congestion t' c) ∧
-      c.ssthresh ≤ lossThreshold (flightSize a (proj (tr.take i))) c.smss) ∧
+      c.ssthresh ≤ lossThresholdFor (cubicOn (tr.take i)) (flightSize a (proj (tr.take i))) c.smss) ∧
   (∀ i x m, tr[i]? = some (.received x m) →
     repairs a (tr.take i) x = true →
     ∃ k t c, i < k ∧ k < reactionEnd tr i ∧ tr[k]? = some (.congestion t c) ∧
@@ -5238,8 +5267,8 @@ def NoPendingEndpointObligations (cfg : EndpointConfig) (a : Agreed) (tr : List 
     ∃ k t' c pc, i < k ∧ k < reactionEnd tr i ∧ tr[k]? = some (.congestion t' c) ∧
       congestionNow (tr.take i) = some pc ∧
       (c.cwnd < pc.cwnd ∨ pc.cwnd ≤ c.smss) ∧ (c.ssthresh < pc.ssthresh ∨ pc.ssthresh ≤ 2 * c.smss) ∧
-      c.cwnd ≤ max (pc.cwnd / 2) c.smss ∧
-      c.ssthresh ≤ lossThreshold (flightSize a p) c.smss) ∧
+      c.cwnd ≤ (if cubicOn (tr.take i) then c.ssthresh else max (pc.cwnd / 2) c.smss) ∧
+      c.ssthresh ≤ lossThresholdFor (cubicOn (tr.take i)) (flightSize a p) c.smss) ∧
   (∀ i j s n x m, i < j → tr[i]? = some (.sent s n) → tr[j]? = some (.received x m) →
     streamSend a (proj (tr.take i)) s.seg = true → sentOnce a (tr.take j) i s →
     (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj (tr.take j))) y = true ∧

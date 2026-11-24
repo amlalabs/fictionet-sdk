@@ -3,7 +3,8 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_layer_tcp::{
-    Arenas, Arrived, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, State, Syns, Tcp, layout,
+    Arenas, Arrived, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Run, State, Syns, Tcp,
+    layout, runs_for,
 };
 use fictionet_proto_tcp::segment::Network;
 
@@ -12,24 +13,47 @@ struct Heap;
 
 impl Memory for Heap {
     type Buffer = Vec<u8>;
-    type Rows = Vec<Conn<Vec<u8>>>;
+    type Runs = Vec<Run>;
+    type Rows = Vec<Conn<Vec<u8>, Vec<Run>>>;
     type Owed = Vec<Owed>;
 }
 
 type Host = Tcp<Heap>;
 
 /// A host of `connections` rows of `receive_bytes` and `send_bytes`, its
-/// arenas made as `layout` says.
+/// run tables as large as its buffers can need, its arenas made as `layout`
+/// says.
 fn made(connections: usize, receive_bytes: usize, send_bytes: usize, seed: u32) -> Host {
+    let runs = runs_for(receive_bytes.max(send_bytes));
+    made_with_runs(connections, receive_bytes, send_bytes, runs, seed)
+}
+
+/// A host of `connections` rows of `receive_bytes` and `send_bytes`, each
+/// run table of `runs` places, its arenas made as `layout` says.
+fn made_with_runs(
+    connections: usize,
+    receive_bytes: usize,
+    send_bytes: usize,
+    runs: usize,
+    seed: u32,
+) -> Host {
     let config = Config {
         connections,
         receive_bytes,
         send_bytes,
+        runs,
         resets: RESETS,
     };
     let need = layout(&config);
     let rows = (0..need.rows)
-        .map(|_| Conn::closed(vec![0; need.receive_bytes], vec![0; need.send_bytes]))
+        .map(|_| {
+            Conn::closed(
+                vec![0; need.receive_bytes],
+                vec![0; need.send_bytes],
+                vec![Run::EMPTY; need.runs],
+                vec![Run::EMPTY; need.runs],
+            )
+        })
         .collect();
     let arenas = Arenas {
         rows,
@@ -822,25 +846,36 @@ fn calls_on_names() {
 
 /// The host takes its arenas once and refuses any smaller than the layout
 /// of its configuration: too few rows, too few places for resets, or a row
-/// whose buffers are short.
+/// whose buffers or run tables are short.
 #[test]
 fn arenas_smaller_than_the_layout_are_refused() {
     let config = Config {
         connections: 2,
         receive_bytes: 1024,
         send_bytes: 512,
+        runs: 5,
         resets: 3,
     };
     let need = layout(&config);
     assert_eq!(need.rows, 2);
     assert_eq!(need.owed, 3);
     assert_eq!(need.buffer_bytes, 2 * (1024 + 512));
-    let rows = |n: usize, rx: usize, tx: usize| -> Vec<Conn<Vec<u8>>> {
+    assert_eq!(need.runs, 5);
+    assert_eq!(need.run_places, 2 * 2 * 5);
+    let tables = |n: usize, rx: usize, tx: usize, early: usize, sacked: usize| {
         (0..n)
-            .map(|_| Conn::closed(vec![0; rx], vec![0; tx]))
-            .collect()
+            .map(|_| {
+                Conn::closed(
+                    vec![0; rx],
+                    vec![0; tx],
+                    vec![Run::EMPTY; early],
+                    vec![Run::EMPTY; sacked],
+                )
+            })
+            .collect::<Vec<Conn<Vec<u8>, Vec<Run>>>>()
     };
-    let make = |rows: Vec<Conn<Vec<u8>>>, owed: usize| {
+    let rows = |n: usize, rx: usize, tx: usize| tables(n, rx, tx, 5, 5);
+    let make = |rows: Vec<Conn<Vec<u8>, Vec<Run>>>, owed: usize| {
         Tcp::<Heap>::new(
             &config,
             Arenas {
@@ -856,6 +891,10 @@ fn arenas_smaller_than_the_layout_are_refused() {
     assert!(!make(rows(2, 1024, 512), 2));
     assert!(!make(rows(2, 1023, 512), 3));
     assert!(!make(rows(2, 1024, 511), 3));
+    assert!(make(tables(2, 1024, 512, 6, 5), 3));
+    assert!(!make(tables(2, 1024, 512, 4, 5), 3));
+    assert!(!make(tables(2, 1024, 512, 5, 4), 3));
+    assert!(!make(tables(2, 1024, 512, 0, 0), 3));
     let none = Config {
         resets: 0,
         ..config
@@ -884,10 +923,16 @@ fn resets_owed_fill_the_owed_arena() {
         connections: 1,
         receive_bytes: 4096,
         send_bytes: 4096,
+        runs: runs_for(4096),
         resets: 2,
     };
     let arenas = Arenas {
-        rows: vec![Conn::closed(vec![0; 4096], vec![0; 4096])],
+        rows: vec![Conn::closed(
+            vec![0; 4096],
+            vec![0; 4096],
+            vec![Run::EMPTY; runs_for(4096)],
+            vec![Run::EMPTY; runs_for(4096)],
+        )],
         owed: vec![NO_RESET; 2],
     };
     let mut small: Host = Tcp::new(&config, arenas, key_of(7)).expect("fits");
@@ -971,7 +1016,7 @@ fn only_rfc_9293_hard_errors_abort() {
 fn r1_r2_thresholds_and_negative_advice() {
     use fictionet_core::layer::{Pulled, Takes};
     use fictionet_interface_streams::Notice;
-    use fictionet_layer_tcp::Report;
+    use fictionet_interface_streams::tcp::TcpReport;
     let ends = Ends {
         network: Network::V4 {
             source: A,
@@ -1006,8 +1051,8 @@ fn r1_r2_thresholds_and_negative_advice() {
         }
         while let Pulled::Up(Notice::Report(ev)) = Takes::pull(&mut a, now) {
             match ev.report {
-                Report::ExcessiveRetransmission => saw_r1_report = true,
-                Report::Aborted => saw_abort = true,
+                TcpReport::ExcessiveRetransmission => saw_r1_report = true,
+                TcpReport::Aborted => saw_abort = true,
                 _ => {}
             }
         }
@@ -1134,7 +1179,7 @@ fn per_connection_tos_and_hop_limit() {
 fn upward_pull_urgent_and_normal_close() {
     use fictionet_core::layer::{Pulled, Takes};
     use fictionet_interface_streams::{Call, Notice};
-    use fictionet_layer_tcp::{Bound, Report, SendParams};
+    use fictionet_layer_tcp::{Bound, SendParams};
     let ends = Ends {
         network: Network::V4 {
             source: A,
@@ -1172,16 +1217,19 @@ fn upward_pull_urgent_and_normal_close() {
     );
     b.take(&net, &out[..n], Syns::Taken, 2);
 
-    // Peer `b` surfaces upward Report::Urgent through Takes::pull.
+    // Peer `b` surfaces upward TcpReport::Urgent through Takes::pull.
     let mut got_urgent = false;
     while let Pulled::Up(Notice::Report(ev)) = Takes::pull(&mut b, 2) {
-        if matches!(ev.report, Report::Urgent { .. }) {
+        if matches!(
+            ev.report,
+            fictionet_interface_streams::tcp::TcpReport::Urgent { .. }
+        ) {
             got_urgent = true;
         }
     }
     assert!(got_urgent, "receiver must report urgent data upward");
 
-    // Normal close reports Report::ClosedNormally on LAST-ACK / TIME-WAIT finish.
+    // Normal close reports TcpReport::ClosedNormally on LAST-ACK / TIME-WAIT finish.
     assert!(matches!(
         a.call(3, &name, &Call::Close),
         fictionet_interface_streams::Called::Taken
@@ -1191,7 +1239,10 @@ fn upward_pull_urgent_and_normal_close() {
     settle(&mut a, &mut b, 4);
     let mut got_normal = false;
     while let Pulled::Up(Notice::Report(ev)) = Takes::pull(&mut b, 5) {
-        if matches!(ev.report, Report::ClosedNormally) {
+        if matches!(
+            ev.report,
+            fictionet_interface_streams::tcp::TcpReport::ClosedNormally
+        ) {
             got_normal = true;
         }
     }
@@ -1317,10 +1368,10 @@ fn sack_and_ecn_end_to_end() {
     };
     let mut a = host(1, 41);
     let mut b = host(1, 42);
-    a.rows[0].set_ecn(true);
-    b.rows[0].set_ecn(true);
     b.listen(0, 80, Bound::Any).unwrap();
     a.connect(0, ends, 0).unwrap();
+    a.rows[0].set_ecn(true);
+    b.rows[0].set_ecn(true);
     assert_eq!(settle(&mut a, &mut b, 0), 3);
     assert!(
         matches!(a.rows[0].agreed.sack, Sack::On),
@@ -1357,10 +1408,7 @@ fn sack_and_ecn_end_to_end() {
     assert_ne!(out[13] & 0x40, 0, "ECE flag must be set on ACK");
     let cwnd_before = a.rows[0].congestion.cwnd;
     a.take(&ack_net, &out[..ack_len], Syns::Taken, 20);
-    assert_eq!(
-        a.rows[0].send_cold.sacked.len, 1,
-        "sender must record SACKed range"
-    );
+    assert_eq!(a.rows[0].sacked.len, 1, "sender must record SACKed range");
     assert!(
         a.rows[0].congestion.cwnd < cwnd_before,
         "ECE must reduce sender cwnd"
@@ -1370,10 +1418,353 @@ fn sack_and_ecn_end_to_end() {
     // RTO must clear the SACK scoreboard (RFC 6675 §5.1 / TimeoutResendOk).
     let rto_at = 20 + a.rows[0].rto_ms() + 50;
     a.tick(rto_at);
+    assert_eq!(a.rows[0].sacked.len, 0, "RTO must clear SACKed ranges");
+}
+
+/// An open pair whose receiver `b` has run tables of `runs` places, and
+/// `count` segments of 20 octets from `a`, none yet given to `b`.
+fn pair_with_segments(runs: usize, count: usize) -> (Host, Host, Vec<Vec<u8>>) {
+    let mut a = made_with_runs(1, 4096, 4096, 64, 51);
+    let mut b = made_with_runs(1, 4096, 4096, runs, 52);
+    b.listen(0, 80, fictionet_layer_tcp::Bound::Any).unwrap();
+    let ends = Ends {
+        network: Network::V4 {
+            source: A,
+            destination: B,
+        },
+        local_port: 17000,
+        remote_port: 80,
+    };
+    a.connect(0, ends, 1).unwrap();
+    assert_eq!(settle(&mut a, &mut b, 1), 3);
+    assert!(matches!(
+        b.rows[0].agreed.sack,
+        fictionet_layer_tcp::Sack::On
+    ));
+    a.rows[0].set_nagle_off();
+    let mut out = vec![0u8; 1600];
+    let segments = (0..count)
+        .map(|_| {
+            a.rows[0].send(&[7; 20]).unwrap();
+            let (n, _) = a.pull(&mut out, 2).unwrap();
+            out[..n].to_vec()
+        })
+        .collect();
+    (a, b, segments)
+}
+
+/// The SACK blocks of the segment in `out`, as `(left, right)`.
+fn sack_blocks(out: &[u8]) -> Vec<(u32, u32)> {
+    let header = usize::from(out[12] >> 4) * 4;
+    let word = |at: usize| u32::from_be_bytes([out[at], out[at + 1], out[at + 2], out[at + 3]]);
+    let mut blocks = Vec::new();
+    let mut at = 20;
+    while at < header {
+        match out[at] {
+            0 => break,
+            1 => at += 1,
+            kind => {
+                let len = usize::from(out[at + 1]);
+                if kind == 5 {
+                    let mut block = at + 2;
+                    while block < at + len {
+                        blocks.push((word(block), word(block + 4)));
+                        block += 8;
+                    }
+                }
+                at += len;
+            }
+        }
+    }
+    blocks
+}
+
+/// The run tables hold as many runs as their arenas have places (RFC 9293
+/// section 3.10.7.4, RFC 2018 section 4). A receiver with tables of 64
+/// places keeps 40 runs of early text, each apart from the next, and its
+/// acknowledgment reports the newest first. With tables of 4 places the
+/// fifth new run is dropped, as a segment lost on the way, while text that
+/// joins a run it holds is still taken.
+#[test]
+fn run_tables_hold_as_many_runs_as_their_arenas() {
+    let up = Network::V4 {
+        source: A,
+        destination: B,
+    };
+    let mut out = vec![0u8; 1600];
+
+    let (_a, mut b, segments) = pair_with_segments(64, 81);
+    let next = b.rows[0].recv.next;
+    for k in 0..40 {
+        b.take(&up, &segments[2 * k + 1], Syns::Taken, 3);
+        assert_eq!(b.rows[0].recv.early.len, k + 1, "run {k} is kept");
+    }
+    assert_eq!(b.rows[0].recv.next, next, "nothing is in order yet");
+    for (k, run) in b.rows[0].recv.early.rows[..40].iter().enumerate() {
+        let start = next + 20 * (2 * k as u64 + 1);
+        assert_eq!((run.start, run.end), (start, start + 20), "run {k}");
+    }
+    let (n, _) = b.pull(&mut out, 3).unwrap();
+    let blocks = sack_blocks(&out[..n]);
+    let newest = seq_of(&segments[79]);
+    assert_eq!(blocks.len(), 4, "four blocks without Timestamps");
+    assert_eq!(blocks[0], (newest, newest.wrapping_add(20)), "newest first");
+    let first = seq_of(&segments[1]);
+    assert_eq!(blocks[1], (first, first.wrapping_add(20)));
+    b.take(&up, &segments[0], Syns::Taken, 4);
+    assert_eq!(b.rows[0].recv.next, next + 40, "the first run joined");
+    assert_eq!(b.rows[0].recv.early.len, 39);
+
+    let (_a, mut b, segments) = pair_with_segments(4, 11);
+    let next = b.rows[0].recv.next;
+    for k in 0..4 {
+        b.take(&up, &segments[2 * k + 1], Syns::Taken, 3);
+    }
+    assert_eq!(b.rows[0].recv.early.len, 4);
+    let held = b.rows[0].recv.early.rows.clone();
+    b.take(&up, &segments[9], Syns::Taken, 3);
+    assert_eq!(b.rows[0].recv.early.len, 4, "the fifth new run is dropped");
     assert_eq!(
-        a.rows[0].send_cold.sacked.len, 0,
-        "RTO must clear SACKed ranges"
+        b.rows[0].recv.early.rows, held,
+        "the four runs are as before"
     );
+    let (n, _) = b.pull(&mut out, 3).unwrap();
+    let dropped = seq_of(&segments[9]);
+    assert!(
+        sack_blocks(&out[..n]).iter().all(|b| b.0 != dropped),
+        "the dropped run is not reported"
+    );
+    b.take(&up, &segments[2], Syns::Taken, 4);
+    assert_eq!(
+        b.rows[0].recv.early.len, 3,
+        "text joining two runs is taken"
+    );
+    let run = b.rows[0].recv.early.rows[0];
+    assert_eq!((run.start, run.end), (next + 20, next + 80));
+}
+
+/// RFC 6675 loss recovery: two segments of one window are lost. With SACK
+/// agreed, the sender sends exactly those two again, the second one on the
+/// scoreboard's word while SND.UNA still waits for the first (`NextSeg`
+/// rule 1, with the pipe leaving room), no timer runs, and fast recovery
+/// ends at ssthresh once the whole window is acknowledged.
+#[test]
+fn sack_repairs_two_losses_of_one_window_without_a_timeout() {
+    use fictionet_layer_tcp::{Bound, Recovery, Repair, Sack};
+    let ends = Ends {
+        network: Network::V4 {
+            source: A,
+            destination: B,
+        },
+        local_port: 16001,
+        remote_port: 80,
+    };
+    let up = Network::V4 {
+        source: A,
+        destination: B,
+    };
+    let down = Network::V4 {
+        source: B,
+        destination: A,
+    };
+    let mut a = made(1, 1 << 17, 1 << 17, 51);
+    let mut b = made(1, 1 << 17, 1 << 17, 52);
+    b.listen(0, 80, Bound::Any).unwrap();
+    a.connect(0, ends, 0).unwrap();
+    assert_eq!(settle(&mut a, &mut b, 0), 3);
+    assert!(matches!(a.rows[0].agreed.sack, Sack::On));
+    assert!(matches!(a.rows[0].congestion.repair, Repair::Sack));
+    a.rows[0].set_nagle_off();
+    let mss = usize::try_from(a.rows[0].agreed.send_mss).unwrap();
+
+    // Slow start until cwnd holds sixteen segments.
+    let mut now = 1;
+    let mut wrote = 0usize;
+    let mut read = 0usize;
+    while a.rows[0].congestion.cwnd < 16 * mss as u64 {
+        wrote += a.rows[0].send(&vec![7; 4 * mss]).unwrap();
+        settle(&mut a, &mut b, now);
+        let have = b.rows[0].receive_queue();
+        b.rows[0].consume(have);
+        read += have;
+        now += 1;
+    }
+    assert_eq!(read, wrote);
+    settle(&mut a, &mut b, now);
+
+    // Sixteen segments go; the second and the fifth are lost.
+    wrote += a.rows[0].send(&vec![9; 16 * mss]).unwrap();
+    let mut out = vec![0u8; 1600];
+    let mut acks: Vec<Vec<u8>> = Vec::new();
+    let mut ack = vec![0u8; 1600];
+    let mut sent = 0;
+    while let Some((n, net)) = a.pull(&mut out, now) {
+        assert_eq!(net, up);
+        sent += 1;
+        if sent == 2 || sent == 5 {
+            continue;
+        }
+        let _ = b.take(&up, &out[..n], Syns::Taken, now);
+        while let Some((m, _)) = b.pull(&mut ack, now) {
+            acks.push(ack[..m].to_vec());
+        }
+    }
+    assert_eq!(sent, 16);
+    assert_eq!(
+        b.rows[0].recv.early.len, 2,
+        "two runs wait past the first hole"
+    );
+    let max = a.rows[0].send.max;
+    let flight = max - a.rows[0].send.una;
+
+    // The ACKs come back; every segment the sender then sends is one sent
+    // before, and goes to the receiver, whose ACKs come back in turn.
+    let mut again = Vec::new();
+    let mut at = 0;
+    while at < acks.len() {
+        let _ = a.take(&down, &acks[at], Syns::Taken, now);
+        at += 1;
+        while let Some((n, _)) = a.pull(&mut out, now) {
+            let seq = u32::from_be_bytes([out[4], out[5], out[6], out[7]]);
+            again.push(seq);
+            let _ = b.take(&up, &out[..n], Syns::Taken, now);
+            while let Some((m, _)) = b.pull(&mut ack, now) {
+                acks.push(ack[..m].to_vec());
+            }
+        }
+    }
+    let first = (max - 16 * mss as u64) as u32;
+    assert_eq!(
+        again,
+        vec![
+            first.wrapping_add(mss as u32),
+            first.wrapping_add(4 * mss as u32)
+        ],
+        "exactly the two lost segments go again, in order"
+    );
+    assert_eq!(a.rows[0].send.una, max, "the whole window is acknowledged");
+    assert!(matches!(a.rows[0].congestion.recovery, Recovery::None));
+    assert_eq!(
+        a.rows[0].congestion.cwnd, a.rows[0].congestion.ssthresh,
+        "fast recovery ends at ssthresh"
+    );
+    // The first of the sixteen was acknowledged before the third duplicate
+    // ACK: equation (4) halves the fifteen then outstanding.
+    assert_eq!(a.rows[0].congestion.ssthresh, (flight - mss as u64) / 2);
+    assert_eq!(a.rows[0].sacked.len, 0);
+    assert_eq!(b.rows[0].receive_queue(), 16 * mss);
+    let (x, y) = b.rows[0].readable();
+    assert!(x.iter().chain(y).all(|&o| o == 9));
+    let _ = wrote;
+}
+
+/// RFC 6582 without SACK is unchanged by the scoreboard: with reordering
+/// and no loss, a SACK sender in fast recovery sends nothing again on the
+/// partial acknowledgment that follows (the scoreboard shows nothing
+/// lost), where the first unacknowledged segment would go again without
+/// SACK.
+#[test]
+fn sack_partial_ack_sends_nothing_again_without_a_lost_segment() {
+    use fictionet_layer_tcp::{Bound, Recovery};
+    let ends = Ends {
+        network: Network::V4 {
+            source: A,
+            destination: B,
+        },
+        local_port: 16002,
+        remote_port: 80,
+    };
+    let up = Network::V4 {
+        source: A,
+        destination: B,
+    };
+    let down = Network::V4 {
+        source: B,
+        destination: A,
+    };
+    let mut a = made(1, 1 << 17, 1 << 17, 61);
+    let mut b = made(1, 1 << 17, 1 << 17, 62);
+    b.listen(0, 80, Bound::Any).unwrap();
+    a.connect(0, ends, 0).unwrap();
+    assert_eq!(settle(&mut a, &mut b, 0), 3);
+    a.rows[0].set_nagle_off();
+    let mss = usize::try_from(a.rows[0].agreed.send_mss).unwrap();
+    let mut now = 1;
+    while a.rows[0].congestion.cwnd < 16 * mss as u64 {
+        a.rows[0].send(&vec![7; 4 * mss]).unwrap();
+        settle(&mut a, &mut b, now);
+        let have = b.rows[0].receive_queue();
+        b.rows[0].consume(have);
+        now += 1;
+    }
+    settle(&mut a, &mut b, now);
+
+    // Twelve segments go; the first arrives after the next five.
+    a.rows[0].send(&vec![9; 12 * mss]).unwrap();
+    let mut out = vec![0u8; 1600];
+    let mut held = Vec::new();
+    let mut acks: Vec<Vec<u8>> = Vec::new();
+    let mut ack = vec![0u8; 1600];
+    let mut sent = 0;
+    while let Some((n, _)) = a.pull(&mut out, now) {
+        sent += 1;
+        if sent == 1 {
+            held = out[..n].to_vec();
+            continue;
+        }
+        let _ = b.take(&up, &out[..n], Syns::Taken, now);
+        if sent == 6 {
+            let _ = b.take(&up, &held, Syns::Taken, now);
+        }
+        while let Some((m, _)) = b.pull(&mut ack, now) {
+            acks.push(ack[..m].to_vec());
+        }
+    }
+    assert_eq!(sent, 12);
+    let max = a.rows[0].send.max;
+    let first = (max - 12 * mss as u64) as u32;
+
+    // Four duplicate ACKs: fast retransmit of the first segment.
+    let mut again = Vec::new();
+    let mut at = 0;
+    while at < 4 {
+        let _ = a.take(&down, &acks[at], Syns::Taken, now);
+        at += 1;
+    }
+    assert!(matches!(a.rows[0].congestion.recovery, Recovery::Fast));
+    let ssthresh = a.rows[0].congestion.ssthresh;
+    while let Some((n, _)) = a.pull(&mut out, now) {
+        again.push(u32::from_be_bytes([out[4], out[5], out[6], out[7]]));
+        let _ = b.take(&up, &out[..n], Syns::Taken, now);
+        while let Some((m, _)) = b.pull(&mut ack, now) {
+            acks.push(ack[..m].to_vec());
+        }
+    }
+    assert_eq!(again, vec![first], "the fast retransmit, and nothing else");
+
+    // The rest are partial acknowledgments, then the full one.
+    while at < acks.len() {
+        let _ = a.take(&down, &acks[at], Syns::Taken, now);
+        at += 1;
+        assert!(
+            a.rows[0].send.una > max || a.rows[0].congestion.cwnd <= ssthresh + 3 * mss as u64,
+            "cwnd stays within what the scoreboard shows"
+        );
+        while let Some((n, _)) = a.pull(&mut out, now) {
+            let seq = u32::from_be_bytes([out[4], out[5], out[6], out[7]]);
+            assert!(
+                seq.wrapping_sub(first) >= 12 * mss as u32,
+                "no segment goes again on a partial acknowledgment"
+            );
+            let _ = b.take(&up, &out[..n], Syns::Taken, now);
+            while let Some((m, _)) = b.pull(&mut ack, now) {
+                acks.push(ack[..m].to_vec());
+            }
+        }
+    }
+    assert_eq!(a.rows[0].send.una, max);
+    assert!(matches!(a.rows[0].congestion.recovery, Recovery::None));
+    assert_eq!(a.rows[0].congestion.cwnd, ssthresh);
 }
 
 /// RFC 9438 pure-integer fixed-point CUBIC: verifies exact cube root, K,
@@ -1418,12 +1809,17 @@ fn cubic_rfc9438_fixed_point() {
     assert_eq!(cb2.w_max, 68 * mss);
 
     // Timeout resets cwnd to 1*MSS and ssthresh to 7/10*flight.
-    let (cong_to, _cb_to) = cubic_timeout(cong1, cb1, 60 * mss);
+    let (cong_to, _cb_to) = cubic_timeout(cong1, cb1, 60 * mss, 100 * mss);
     assert_eq!(cong_to.cwnd, mss);
     assert_eq!(cong_to.ssthresh, 42 * mss);
 
     // Per-connection selection keeps Reno as default and supports Cubic.
-    let mut conn = Conn::closed(vec![0; 4096], vec![0; 4096]);
+    let mut conn = Conn::closed(
+        vec![0; 4096],
+        vec![0; 4096],
+        vec![Run::EMPTY; runs_for(4096)],
+        vec![Run::EMPTY; runs_for(4096)],
+    );
     assert_eq!(conn.cc.algorithm, Algorithm::Reno);
     conn.set_congestion_control(Algorithm::Cubic);
     assert_eq!(conn.cc.algorithm, Algorithm::Cubic);
@@ -1503,9 +1899,9 @@ fn timestamps_opt_in_and_default_off() {
     // 1. One-sided opt-in (active offers, passive default-off) stays Stamps::Off.
     let mut a = host(1, 301);
     let mut b = host(1, 302);
-    a.rows[0].set_timestamps(true);
     b.listen(0, 80, fictionet_layer_tcp::Bound::Any).unwrap();
     a.connect(0, ends, 1).unwrap();
+    a.rows[0].set_timestamps(true);
     settle(&mut a, &mut b, 2);
     assert!(matches!(a.rows[0].agreed.stamps, Stamps::Off));
     assert!(matches!(b.rows[0].agreed.stamps, Stamps::Off));
@@ -1514,10 +1910,10 @@ fn timestamps_opt_in_and_default_off() {
     // 2. Both ends opt in: negotiates Stamps::On, Eff.snd.MSS = 1448, 32-byte headers.
     let mut a = host(1, 303);
     let mut b = host(1, 304);
-    a.rows[0].set_timestamps(true);
-    b.rows[0].set_timestamps(true);
     b.listen(0, 80, fictionet_layer_tcp::Bound::Any).unwrap();
     a.connect(0, ends, 1).unwrap();
+    a.rows[0].set_timestamps(true);
+    b.rows[0].set_timestamps(true);
     settle(&mut a, &mut b, 2);
     assert!(matches!(a.rows[0].agreed.stamps, Stamps::On));
     assert!(matches!(b.rows[0].agreed.stamps, Stamps::On));

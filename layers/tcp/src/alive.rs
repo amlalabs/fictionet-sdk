@@ -22,11 +22,31 @@
 //! returns after one test. Turning either on starts from the row's clock,
 //! which is no earlier than the last segment heard or sent.
 
+use crate::assemble::Run;
 use crate::conn::{Answered, Conn, Idle, KeepAlive, State};
 use crate::output::Plan;
-use crate::seq::{FAR, min64, reached};
+use crate::seq::{FAR, max64, min64, reached};
 
-impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
+/// Maximum finite keep-alive or user-timeout interval in milliseconds
+/// (`u64::MAX / 4`), so `now + ms` never saturates to `FAR` while
+/// `now < u64::MAX / 2`.
+pub const MAX_IDLE_MS: u64 = FAR / 4;
+
+/// Clamps a configured idle timeout to `[1, MAX_IDLE_MS]`, leaving `FAR`
+/// unchanged for disabled.
+const fn clamp_idle_ms(ms: u64) -> u64 {
+    if ms == FAR {
+        FAR
+    } else if ms == 0 {
+        1
+    } else if ms > MAX_IDLE_MS {
+        MAX_IDLE_MS
+    } else {
+        ms
+    }
+}
+
+impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Whether keep-alives or the user timeout are on.
     #[inline]
     #[must_use]
@@ -75,11 +95,21 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     #[cold]
     #[inline(never)]
     pub(crate) const fn arm_idle(&mut self) {
-        let keep_alive = if self.keep_alive_ms == FAR {
-            FAR
-        } else {
-            self.keep_alive_from.saturating_add(self.keep_alive_ms)
-        };
+        let eligible = matches!(
+            self.state,
+            State::Established | State::CloseWait | State::FinWait2
+        );
+        let keep_alive =
+            if (self.keep_alive_ms == FAR) | !eligible | (self.send.max != self.send.una) {
+                FAR
+            } else {
+                let by_idle = self.keep_alive_from.saturating_add(self.keep_alive_ms);
+                if self.probes_unanswered > 0 {
+                    max64(by_idle, self.keep_alive_from.saturating_add(self.rto_ms()))
+                } else {
+                    by_idle
+                }
+            };
         let owed = self.keep_alive_owed;
         self.keep_alive_at = if matches!(owed, KeepAlive::Owed) {
             FAR
@@ -96,11 +126,22 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         if self.user_timeout_ms == FAR {
             return FAR;
         }
+        let st = self.state;
+        if matches!(st, State::Closed | State::Listen) {
+            return FAR;
+        }
+        let synchronized = !matches!(st, State::SynSent | State::SynReceived);
+        let answered = self.probe_answered;
+        if (self.send.window == 0) & matches!(answered, Answered::Yes) & synchronized {
+            return FAR;
+        }
         if self.send.max > self.send.una {
             return self.outstanding_since.saturating_add(self.user_timeout_ms);
         }
         if (self.keep_alive_ms != FAR) & (self.probes_unanswered >= 2) {
-            return self.last_heard.saturating_add(self.user_timeout_ms);
+            let by_idle = self.last_heard.saturating_add(self.user_timeout_ms);
+            let by_rto = self.keep_alive_from.saturating_add(self.rto_ms());
+            return max64(by_idle, by_rto);
         }
         FAR
     }
@@ -115,7 +156,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         self.keep_alive_from = now;
         self.probes_unanswered = 0;
         self.keep_alive_owed = KeepAlive::No;
-        self.outstanding_since = now;
+        self.outstanding_since = if self.send.max > self.send.una {
+            self.retrans.una_since
+        } else {
+            now
+        };
         self.probe_answered = if self.send.window == 0 {
             Answered::Yes
         } else {
@@ -124,19 +169,40 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     }
 
     /// Sets the keep-alive interval to `interval_ms`, `FAR` for off.
+    /// Finite values are clamped to `[1, MAX_IDLE_MS]` so armed deadlines
+    /// always lie strictly in the future and below `FAR`.
     pub const fn set_keep_alive(&mut self, interval_ms: u64) {
         self.start_keeping();
-        self.keep_alive_ms = interval_ms;
+        if self.keep_alive_ms == FAR {
+            self.keep_alive_from = self.now;
+            self.probes_unanswered = 0;
+        }
+        self.keep_alive_ms = clamp_idle_ms(interval_ms);
         self.keep_alive_owed = KeepAlive::No;
-        self.owes = true;
+        if !matches!(self.state, State::Closed) {
+            self.owes = true;
+        }
         self.settle_idle();
         self.arm_idle();
     }
 
     /// Sets the user timeout to `timeout_ms`, `FAR` for none.
+    /// Finite values are clamped to `[1, MAX_IDLE_MS]` so armed deadlines
+    /// always lie strictly in the future and below `FAR`.
     pub const fn set_user_timeout(&mut self, timeout_ms: u64) {
         self.start_keeping();
-        self.user_timeout_ms = timeout_ms;
+        if self.user_timeout_ms == FAR {
+            self.outstanding_since = if self.send.max > self.send.una {
+                self.retrans.una_since
+            } else {
+                self.now
+            };
+            self.last_heard = self.now;
+        }
+        self.user_timeout_ms = clamp_idle_ms(timeout_ms);
+        if !matches!(self.state, State::Closed) {
+            self.owes = true;
+        }
         self.settle_idle();
         self.arm_idle();
     }
@@ -188,6 +254,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             if (self.send.window == 0) & matches!(answered, Answered::Yes) & synchronized {
                 self.outstanding_since = now;
             } else {
+                self.reports.close = crate::conn::CloseReport::UserTimeout;
+                self.reports.pending = true;
+                self.send.buffer.clear();
+                self.recv.buffer.clear();
+                self.recv.early.clear();
+                self.sacked.clear();
                 self.close_row();
                 return true;
             }

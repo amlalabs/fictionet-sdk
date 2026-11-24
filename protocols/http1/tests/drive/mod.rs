@@ -13,6 +13,7 @@ pub const LIMITS: Limits = Limits {
     max_method: 16,
     max_trailer: 64,
     max_field_line: 128,
+    max_status_line: 90,
 };
 
 pub const CONFIG: Config = Config {

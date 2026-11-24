@@ -52,7 +52,11 @@
 #[cfg(feature = "async")]
 use core::task::Waker;
 
-use fictionet_layer_tcp::{Algorithm, Bound, CallError, Conn, Ends, Nagle, Receive, State as Row};
+#[cfg(feature = "alloc")]
+use fictionet_layer_tcp::runs_for;
+use fictionet_layer_tcp::{
+    Algorithm, Bound, CallError, Conn, Ends, Nagle, Receive, Run, State as Row,
+};
 use fictionet_proto_tcp::segment::Network;
 
 use crate::iface::Context;
@@ -195,10 +199,42 @@ impl<'a> SocketBuffer<'a> {
     }
 }
 
+/// One of a socket's two run tables: the early text it holds, or the
+/// ranges its peer selectively acknowledged. smoltcp's constructor takes
+/// the two byte buffers only, so the socket makes the tables itself: a
+/// vector with the `alloc` feature.
+#[cfg(feature = "alloc")]
+pub(crate) type RunTable = alloc::vec::Vec<Run>;
+
+/// One of a socket's two run tables: the early text it holds, or the
+/// ranges its peer selectively acknowledged. smoltcp's constructor takes
+/// the two byte buffers only, so the socket makes the tables itself:
+/// without the `alloc` feature, `RUNS_INLINE` places in the socket.
+#[cfg(not(feature = "alloc"))]
+pub(crate) type RunTable = [Run; RUNS_INLINE];
+
+/// The places of a run table kept in the socket, without the `alloc`
+/// feature.
+#[cfg(not(feature = "alloc"))]
+const RUNS_INLINE: usize = 4;
+
+/// A run table for a buffer of `bytes` octets, as large as the buffer can
+/// need.
+#[cfg(feature = "alloc")]
+fn run_table(bytes: usize) -> RunTable {
+    alloc::vec![Run::EMPTY; runs_for(bytes)]
+}
+
+/// A run table for a buffer of `bytes` octets: the places in the socket.
+#[cfg(not(feature = "alloc"))]
+const fn run_table(_bytes: usize) -> RunTable {
+    [Run::EMPTY; RUNS_INLINE]
+}
+
 /// A TCP socket: one row of the TCP layer.
 pub struct Socket<'a> {
     /// The row.
-    pub(crate) conn: Conn<ManagedSlice<'a, u8>>,
+    pub(crate) conn: Conn<ManagedSlice<'a, u8>, RunTable>,
     timeout: Option<Duration>,
     keep_alive: Option<Duration>,
     ack_delay: Option<Duration>,
@@ -264,13 +300,17 @@ const fn millis_or_far(duration: Option<Duration>) -> u64 {
 
 impl<'a> Socket<'a> {
     /// A closed socket that receives into `rx_buffer` and sends from
-    /// `tx_buffer`.
+    /// `tx_buffer`. Its two run tables are made here, each as large as its
+    /// buffer can need: the early text held, from the receive buffer, and
+    /// the ranges the peer selectively acknowledged, from the send buffer.
     #[must_use]
     pub fn new<T: Into<SocketBuffer<'a>>>(rx_buffer: T, tx_buffer: T) -> Self {
         let rx = rx_buffer.into();
         let tx = tx_buffer.into();
+        let early = run_table(rx.capacity());
+        let sacked = run_table(tx.capacity());
         let mut socket = Self {
-            conn: Conn::closed(rx.storage, tx.storage),
+            conn: Conn::closed(rx.storage, tx.storage, early, sacked),
             timeout: None,
             keep_alive: None,
             ack_delay: None,
@@ -585,6 +625,35 @@ impl<'a> Socket<'a> {
         }
     }
 
+    /// Re-applies this socket's persisted options after `Conn::open_passive`
+    /// or `Conn::open_active` resets per-connection defaults.
+    const fn restore_socket_settings(&mut self, nagle: Nagle, tos: u8, algorithm: Algorithm) {
+        if !matches!(nagle, Nagle::On) {
+            self.conn.nagle = nagle;
+        }
+        if tos != 0 {
+            self.conn.set_tos(tos);
+        }
+        if !matches!(algorithm, Algorithm::Reno) {
+            self.conn.set_congestion_control(algorithm);
+        }
+        if self.timeout.is_some() {
+            self.conn.set_user_timeout(millis_or_far(self.timeout));
+        }
+        if self.keep_alive.is_some() {
+            self.conn.set_keep_alive(millis_or_far(self.keep_alive));
+        }
+        if let Some(d) = self.ack_delay {
+            self.conn.ack_delay_ms = d.total_millis();
+        }
+        if self.hop_limit.is_some() {
+            let _ = self.conn.set_hop_limit(self.hop_limit);
+        }
+        if self.tsval_generator.is_some() {
+            self.conn.set_timestamps(true);
+        }
+    }
+
     /// Listens on `local_endpoint` (a passive OPEN).
     ///
     /// # Errors
@@ -604,8 +673,14 @@ impl<'a> Socket<'a> {
             Some(IpAddress::Ipv6(a)) => Bound::V6(a.to_bits()),
         };
         self.leave_time_wait();
+        let nagle = self.conn.nagle;
+        let tos = self.conn.tos;
+        let algorithm = self.conn.cc.algorithm;
         match self.conn.open_passive(endpoint.port, bound) {
-            Ok(()) => Ok(()),
+            Ok(()) => {
+                self.restore_socket_settings(nagle, tos, algorithm);
+                Ok(())
+            }
             Err(_) => Err(ListenError::InvalidState),
         }
     }
@@ -653,8 +728,14 @@ impl<'a> Socket<'a> {
             return Err(ConnectError::Unaddressable);
         };
         self.leave_time_wait();
+        let nagle = self.conn.nagle;
+        let tos = self.conn.tos;
+        let algorithm = self.conn.cc.algorithm;
         match self.conn.open_active(ends, cx.now_ms()) {
-            Ok(()) => Ok(()),
+            Ok(()) => {
+                self.restore_socket_settings(nagle, tos, algorithm);
+                Ok(())
+            }
             Err(CallError::ConnectionAlreadyExists) => Err(ConnectError::InvalidState),
             Err(_) => Err(ConnectError::Unaddressable),
         }

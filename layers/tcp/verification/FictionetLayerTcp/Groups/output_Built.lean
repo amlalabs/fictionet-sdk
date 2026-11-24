@@ -19,6 +19,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::output::Built]
     Source: 'layers/tcp/src/output.rs'
@@ -31,8 +34,8 @@ structure output.Built where
 /-- [fictionet_layer_tcp::Tcp]
     Source: 'layers/tcp/src/lib.rs'
     Visibility: public -/
-structure Tcp (M : Type _) (Clause0_Buffer : Type _) (Clause0_Rows : Type _)
-  (Clause0_Owed : Type _) where
+structure Tcp (M : Type _) (Clause0_Buffer : Type _) (Clause0_Runs : Type _)
+  (Clause0_Rows : Type _) (Clause0_Owed : Type _) where
   rows : Clause0_Rows
   owed : Clause0_Owed
   owed_start : Std.Usize
@@ -44,5 +47,6 @@ structure Tcp (M : Type _) (Clause0_Buffer : Type _) (Clause0_Rows : Type _)
   reports_owed : Bool
   deferred_mask : Std.U8
   deferred_at : Std.U64
+  clock : Std.U64
 
 end fictionet_layer_tcp

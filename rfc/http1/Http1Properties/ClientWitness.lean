@@ -22,7 +22,8 @@ them, and an allowed outcome for every request it awaits and every input.
   closes whatever arrives does not conform (`abortingClient_refused`). With
   limits shorter than that response's header section, closing on it is
   allowed (`noContent_abort_beyond`): RFC 9110 2.3 asks nothing of a client
-  beyond its own lengths.
+  beyond its own lengths. The same holds with a status-line limit shorter than
+  its status-line (`noContent_not_within_status`, `noContent_abort_beyond_status`).
 -/
 
 namespace Http1Spec.Properties
@@ -132,11 +133,28 @@ theorem no_trailers_in_nothing (ch : Choices) (tlines : List Bytes) :
   simp [CRLF] at this
 
 /-- The 204 is within any limits that hold a header section of two octets (its
-empty line): it has no field lines and no trailer section. -/
-theorem noContent_within (ch : Choices) (lim : Limits) (h : 2 ≤ lim.maxHeader) :
+empty line) and a status-line of 23 octets (`HTTP/1.1 204 No Content`): it has
+no field lines and no trailer section. -/
+theorem noContent_within (ch : Choices) (lim : Limits) (h : 2 ≤ lim.maxHeader)
+    (hs : 23 ≤ lim.maxStatusLine) :
     ResponseWithin lim ch (str "GET") noContentInput :=
-  ⟨_, [], [], noContent_split ch, ⟨by simpa [joinLines, CRLF] using h, by simp⟩,
+  ⟨_, [], [], noContent_split ch,
+    by have h23 : (str "HTTP/1.1 204 No Content").length = 23 := by decide
+       omega,
+    ⟨by simpa [joinLines, CRLF] using h, by simp⟩,
     fun _ _ _ tlines _ _ _ ht => absurd ht (no_trailers_in_nothing ch tlines)⟩
+
+/-- Negative witness for the status-line bound of `ResponseWithin` (RFC 9110
+2.3, "fit within a reasonable buffer size"): with a status-line limit one octet
+shorter than the 204's status-line, the 204 is not within the limits, whatever
+the other limits are. -/
+theorem noContent_not_within_status (lim : Limits) (hs : lim.maxStatusLine = 22) :
+    ¬ ResponseWithin lim clientChoices (str "GET") noContentInput := by
+  rintro ⟨start, fls, ah, hsplit, hlen, -⟩
+  have hst := (respHead_same clientChoices_strict hsplit (noContent_split clientChoices)).1
+  subst hst
+  rw [hs] at hlen
+  exact absurd hlen (by decide)
 
 /-! ## A conforming client that delivers -/
 
@@ -210,10 +228,11 @@ def abortingClient : Bytes → List Field → Bytes → ConnEnd → ClientOutcom
   fun _ _ _ _ => .abort
 
 /-- It does not conform, whatever its limits (of at least two octets of header
-section), status codes, field limit, field definitions and choices: the 204 is
-a complete valid response within its own lengths, and RFC 9110 2.3 requires it
-to be able to parse and process it. -/
-theorem abortingClient_refused (lim : Limits) (hlim : 2 ≤ lim.maxHeader) (known : Nat → Bool)
+section and a 23-octet status-line), status codes, field limit, field
+definitions and choices: the 204 is a complete valid response within its own
+lengths, and RFC 9110 2.3 requires it to be able to parse and process it. -/
+theorem abortingClient_refused (lim : Limits) (hlim : 2 ≤ lim.maxHeader)
+    (hsl : 23 ≤ lim.maxStatusLine) (known : Nat → Bool)
     (cl : ClientFieldLimit) (defs : FieldDefs) :
     ¬ ClientConforms abortingClient lim known cl defs := by
   rintro ⟨-, h⟩
@@ -225,7 +244,7 @@ theorem abortingClient_refused (lim : Limits) (hlim : 2 ≤ lim.maxHeader) (know
       ⟨_, _, _, _, _, hout⟩
   all_goals first
     | exact absurd hout (by simp)
-    | exact hw ⟨⟨_, _, noContent_recv ch⟩, noContent_within ch lim hlim⟩
+    | exact hw ⟨⟨_, _, noContent_recv ch⟩, noContent_within ch lim hlim hsl⟩
 
 /-- With limits shorter than the 204's header section, closing on it is
 allowed: RFC 9110 2.3 asks a client to process only the lengths it generates. -/
@@ -244,7 +263,29 @@ theorem noContent_abort_beyond (known : Nat → Bool) (cl : ClientFieldLimit) (d
   · rintro ⟨sl, fs, ah, others, hd, hF, -⟩
     rw [hsame sl fs ah hd] at hF
     cases framing_204 _ _ _ hF
-  · rintro ⟨-, start, fls, ah, -, ⟨hlen, -⟩, -⟩
+  · rintro ⟨-, start, fls, ah, -, -, ⟨hlen, -⟩, -⟩
     simp [CRLF] at hlen
+
+/-- With a status-line limit shorter than the 204's status-line, closing on it
+is allowed: RFC 9110 2.3 lets a client expect a received element to "fit within
+a reasonable buffer size", and a client generates no status-line. -/
+theorem noContent_abort_beyond_status (known : Nat → Bool) (cl : ClientFieldLimit)
+    (defs : FieldDefs) :
+    ClientAllowedUnder { serverLimits with maxStatusLine := 22 } clientChoices known cl defs
+      (str "GET") [] noContentInput .open .abort := by
+  have hsame : ∀ sl fs ah, respHeadDecodes clientChoices noContentInput sl fs ah →
+      sl = noContentLine := fun sl fs ah hd =>
+    (ClientFacts.respHeadDecodes_same clientChoices clientChoices_strict.toStrictLines
+      clientChoices_strict.lenient _ _ _ _ _ _ _ (noContent_headDecodes clientChoices) hd).1
+  refine ClientFacts.allowed_abort clientChoices_strict.fold clientChoices_strict.noRequestLines
+    ?_ ?_ (Or.inl rfl) ?_
+  · rintro ⟨sl, fs, ah, e, hd, hF⟩
+    rw [hsame sl fs ah hd] at hF
+    cases framing_204 _ _ _ hF
+  · rintro ⟨sl, fs, ah, others, hd, hF, -⟩
+    rw [hsame sl fs ah hd] at hF
+    cases framing_204 _ _ _ hF
+  · rintro ⟨-, hw⟩
+    exact noContent_not_within_status _ rfl hw
 
 end Http1Spec.Properties

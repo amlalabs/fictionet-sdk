@@ -3,10 +3,11 @@ module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetProtoTcp.Groups.segment_Network
-public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.conn_ReportSwitch
+public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.conn_State
-public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.arrive_TIMESTAMPS_LEN
 public import FictionetLayerTcp.Groups.seq_CYCLE
 public import FictionetLayerTcp.Groups.icmp_Reading
@@ -28,19 +29,24 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::icmp::MTU_MIN_V6]
     Source: 'layers/tcp/src/icmp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def icmp.MTU_MIN_V6 : Std.U32 := 1280#u32
 
-/-- [fictionet_layer_tcp::icmp::{fictionet_layer_tcp::conn::Conn<B>}::path_mtu]:
+/-- [fictionet_layer_tcp::icmp::{fictionet_layer_tcp::conn::Conn<B, E>}::path_mtu]:
     Source: 'layers/tcp/src/icmp.rs' -/
 def icmp.Conn.path_mtu
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (mtu : Std.U32) :
-  Result (conn.Conn B)
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (mtu : Std.U32) :
+  Result (conn.Conn B E)
   := do
   let (n, v6) ←
     match self.ends.network with
@@ -97,15 +103,18 @@ def icmp.Conn.path_mtu
               agreed := { self.agreed with stamps := s }
           }
 
-/-- [fictionet_layer_tcp::icmp::{fictionet_layer_tcp::conn::Conn<B>}::icmp_error]:
+/-- [fictionet_layer_tcp::icmp::{fictionet_layer_tcp::conn::Conn<B, E>}::icmp_error]:
     Source: 'layers/tcp/src/icmp.rs'
     Visibility: public -/
 def icmp.Conn.icmp_error
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (message : fictionet_interface_datagrams.IcmpMessage)
-  (v6 : Bool) (quoted_seq : Std.U32) :
-  Result (icmp.Effect × (conn.Conn B))
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E)
+  (message : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool)
+  (quoted_seq : Std.U32) :
+  Result (icmp.Effect × (conn.Conn B E))
   := do
   let said ← icmp.reading message v6
   let b ←
@@ -179,7 +188,8 @@ def icmp.Conn.icmp_error
         | icmp.Reading.TooBig mtu =>
           let self1 ←
             icmp.Conn.path_mtu coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst self mtu
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst self mtu
           ok (icmp.Effect.Kept, self1)
         | icmp.Reading.Hard =>
           let (s, opening) ←

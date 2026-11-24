@@ -152,7 +152,7 @@ theorem response_head_tunnel (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
   split at h
   · ok_simp h; subst h; exact ClQs.refl _ _
   · ok_simp h
-    obtain ⟨facts, -, modern, -, faulty, -, h⟩ := h
+    obtain ⟨modern, -, faulty, -, h⟩ := h
     split at h
     · ok_simp h
       obtain ⟨b, -, h⟩ := h

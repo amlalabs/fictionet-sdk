@@ -2,6 +2,8 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.congestion_loss_threshold
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -19,12 +21,15 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::congestion::timeout]:
     Source: 'layers/tcp/src/congestion.rs'
     Visibility: public -/
 def congestion.timeout
-  (c : congestion.Congestion) (flight : Std.U64) :
+  (c : congestion.Congestion) (flight : Std.U64) (next : Std.U64) :
   Result congestion.Congestion
   := do
   let b ←
@@ -32,26 +37,22 @@ def congestion.timeout
     | congestion.Recovery.None => ok false
     | congestion.Recovery.Fast => ok false
     | congestion.Recovery.Timeout => ok true
-  if b
-  then
-    ok
-      {
-        c
-          with
-          cwnd := c.mss,
-          duplicate_acks := 0#u64,
-          recovery := congestion.Recovery.Timeout
-      }
-  else
-    let i ← congestion.loss_threshold flight c.mss
-    ok
-      {
-        c
-          with
-          cwnd := c.mss,
-          ssthresh := i,
-          duplicate_acks := 0#u64,
-          recovery := congestion.Recovery.Timeout
-      }
+  let out ←
+    if b
+    then ok c
+    else
+      do
+      let i ← congestion.loss_threshold flight c.mss
+      ok { c with ssthresh := i }
+  let i ← seq.sub0 next 1#u64
+  ok
+    {
+      out
+        with
+        cwnd := c.mss,
+        duplicate_acks := 0#u64,
+        recovery := congestion.Recovery.Timeout,
+        recover := i
+    }
 
 end fictionet_layer_tcp

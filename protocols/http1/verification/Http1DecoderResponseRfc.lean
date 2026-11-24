@@ -23,8 +23,7 @@ theorem client_response_rfc_of {HEAD LINES : Usize} (config : http1.head.Config)
     (hresp : http1.decoder.Decoder.impl.response d0 asked = ok d) (hHU : HEAD.val + 4 ≤ Usize.max)
     (lim : Limits) (ch : Choices) (hC : StrictClient ch) (hka : ch.honorKeepAlive = true)
     (h0 : ch.emptyLinesBeforeResponse = 0)
-    (hT : config.limits.max_target.val = lim.maxTarget)
-    (hM : config.limits.max_method.val = lim.maxMethod)
+    (hS : config.limits.max_status_line.val = lim.maxStatusLine)
     (hH : config.limits.max_header.val = lim.maxHeader)
     (hTr : config.limits.max_trailer.val = lim.maxTrailer)
     (hFL : config.limits.max_field_line.val = lim.maxFieldLine)
@@ -90,7 +89,7 @@ theorem client_response_rfc_of {HEAD LINES : Usize} (config : http1.head.Config)
     -- the client's limits
     let Within := fun (resp : Response) =>
       (∀ start fls ah, HeadSplit ch false w start fls ah →
-        w.length - ah.length ≤ lim.maxMethod + lim.maxTarget + lim.maxHeader + 12) ∧
+        w.length - ah.length ≤ lim.maxStatusLine + lim.maxHeader + 2) ∧
       (∀ kind, Framing ch ⟨false, method, resp.status, resp.headers⟩ (.ok kind) →
         toClose kind = false → resp.content.length ≤ 2 ^ 64 - 1) ∧
       (∀ o, Framing ch ⟨false, method, resp.status, resp.headers⟩ (.ok (.chunked o)) →
@@ -103,7 +102,7 @@ theorem client_response_rfc_of {HEAD LINES : Usize} (config : http1.head.Config)
         resp'.version = resp.version ∧ resp'.status = resp.status ∧ resp'.reason = resp.reason ∧
         resp'.content = resp.content) := by
   obtain ⟨hsrv, hcfg, -, hbt, hfits⟩ := client_made config d0 hd0
-  refine client_response_of config d0 d hd0 m asked hask hresp (by omega) lim ch hC hka h0 hT hM hH
+  refine client_response_of config d0 d hd0 m asked hask hresp (by omega) lim ch hC hka h0 hS hH
     (fun d1 hcs hs1 hc1 _ hb1 => ?_) segs hsegs conn
   have hc : Http1TrailerPart.Ctx (clientBody lim) d1 :=
     { bounds := by rw [hc1, hs1, hb1, hcfg]; exact hbt

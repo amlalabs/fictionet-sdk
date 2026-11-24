@@ -1,6 +1,8 @@
 import RfcAcceptance
 import DhcpEngineRfc
 import DhcpEngineCheck
+import DhcpEngineServerCheck
+import DhcpEngineServerShouldCheck
 
 /-! # RFC acceptance: the DHCPv4 engine
 
@@ -459,225 +461,47 @@ open DhcpEngineCheck
     cases hp')
   (pin := 17779345809738630250)
 
-/-! ## 5. Server engine paths -/
+/-! ## 5. The server (`Server::new`, `receive`, `tick`)
 
-#rfc_acceptance DhcpEngineRfc.server_reply_dest_rfc
-  (witness := ⟨fun _ _ => true, sampleServerRequest, sampleServerReply .Nak, .Possible,
-    sampleReqMsg, sampleReqMsg, .nak sampleReqMsg, rfl, ⟨(fun hc => by cases hc), rfl⟩,
-    rfl, rfl, rfl, by decide +kernel, rfl, (fun hc => by cases hc), trivial⟩)
-  (mutant server.reply.reply_destination := fun _ reply _ => ok
-    { src_ip := reply.server_id, dst_ip := 0#u32, dst_port := 68#u16,
-      link_broadcast := false, link_dst := none })
-  (refutes := by
-    intro h
-    obtain ⟨d, hd, -, hok⟩ := h (fun _ _ => true) sampleServerRequest (sampleServerReply .Nak)
-      .Possible sampleReqMsg sampleReqMsg (.nak sampleReqMsg) rfl ⟨(fun hc => by cases hc), rfl⟩
-      rfl rfl rfl (by decide +kernel) rfl (fun hc => by cases hc)
-    rw [Result.ok.injEq] at hd
-    subst hd
-    simp only [Dhcp.ReplyDestOk, Dhcp.ServerSend.req, sampleReqMsg, ne_eq] at hok
-    have hdst := hok.1
-    revert hdst
-    decide)
-  (pin := 13568645474242734139)
+`DhcpEngineRfc.server_meets_rfc_rfc` states that every run of the
+translated server from `Server::new`, on every configuration and every
+lawful memory, is a trace `Dhcp.ServerRunOk` allows. Its witness and its
+refutation are proved in `DhcpEngineServerCheck`: `DhcpServerCheck.witness`
+is a server `Server::new` makes from one pool and one restored binding, run
+through one real `tick` (past `LIMIT`, so it reports no change), and
+`DhcpServerCheck.refutes_forget` shows that a `tick` that forgets every
+binding breaks the statement (RFC 2131: a tick keeps every active binding,
+`Dhcp.ServerTickStep`). -/
 
-#rfc_acceptance DhcpEngineRfc.server_reply_base_rfc
-  (witness := ⟨fun a => a = UInt32.ofNat serverIp.val, sampleServerConfig,
-    sampleServerRequest serverIp false, serverIp,
-    .nak { sampleReqMsg with giaddr := UInt32.ofNat serverIp.val },
-    clientIp, Duration.Seconds 3600#u32,
-    rfl, by decide +kernel, trivial, rfl, by decide +kernel, by decide +kernel,
-    rfl, rfl, rfl, rfl, rfl, trivial⟩)
-  (mutant server.reply.reply_base := fun _ _ _ _ => ok
-    { sampleServerReply .Nak with
-      broadcast := true, giaddr := serverIp, lease_time := some (Duration.Seconds 3600#u32) })
-  (refutes := by
-    intro h
-    obtain ⟨r, hr, hmust⟩ := h (fun a => a = UInt32.ofNat serverIp.val) sampleServerConfig
-      (sampleServerRequest serverIp false) serverIp
-      (.nak { sampleReqMsg with giaddr := UInt32.ofNat serverIp.val })
-      clientIp (Duration.Seconds 3600#u32)
-      rfl (by decide +kernel) trivial rfl (by decide +kernel) (by decide +kernel)
-      rfl rfl rfl rfl rfl
-    rw [Result.ok.injEq] at hr
-    subst hr
-    have hopt51 := hmust.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 51
-    simp [Dhcp.serverOptionRule, Dhcp.Req.mustHold, Dhcp.Message.has] at hopt51)
-  (pin := 2440241067628516)
+#rfc_acceptance DhcpEngineRfc.server_meets_rfc_rfc
+  (witness := DhcpServerCheck.witness)
+  (mutant server.Server.tick := @DhcpServerCheck.mutTick)
+  (refutes := DhcpServerCheck.refutes_forget)
+  (pin := 15219614223280641802)
 
-#rfc_acceptance DhcpEngineRfc.server_on_subnet_rfc
-  (witness := ⟨sampleSpecServerConfig, samplePool, clientIp, (fun _ => rfl), trivial⟩)
-  (mutant server.receive.on_subnet := fun _ _ => ok false)
-  (refutes := by
-    intro h
-    have hiff := h sampleSpecServerConfig samplePool clientIp (fun _ => rfl)
-    have htrue : sampleSpecServerConfig.onSubnet (UInt32.ofNat samplePool.network.val)
-        (UInt32.ofNat clientIp.val) := by
-      unfold Dhcp.ServerConfig.onSubnet
-      decide
-    have hok := hiff.mpr htrue
-    rw [Result.ok.injEq] at hok
-    cases hok)
-  (pin := 1449409159370272174)
+/-! `DhcpEngineRfc.server_shoulds_rfc` states, for every run of the same
+kind, that every `tick` reporting `true` lets go of each offer whose hold
+has ended (`Dhcp.OfferReclaimShould`, RFC 2131 sections 3.1 and 4.3.2), and
+that every reply keeps the administrator's order of the address lists and
+static routes the RFC 2131 section 4.3.1 rules select for the client
+(`Dhcp.PreferenceOrderShould`, `Dhcp.StaticRouteOrderShould`, RFC 2132
+sections 3.5 to 3.13, 5.8 and 8). Its witness, `DhcpServerShouldCheck.witness`,
+is the one-call run of `DhcpServerCheck.witness`; `DhcpServerShouldCheck.refutes_keep`
+shows that a `tick` keeping an offer row whose hold has ended (an arena row
+`Offer::EMPTY`, held until 0 ms) breaks the statement. -/
 
-#rfc_acceptance DhcpEngineRfc.server_timers_rfc
-  (witness := ⟨Duration.Seconds 3600#u32, none, none, 0#u32, (fun h => by cases h), trivial⟩)
-  (mutant server.receive.server_timers := fun _ _ _ _ => ok (some (.Seconds 5000#u32), some (.Seconds 3000#u32)))
-  (refutes := by
-    intro h
-    obtain ⟨r1, r2, ht, hmust⟩ := h (Duration.Seconds 3600#u32) none none 0#u32 (fun hc => by cases hc)
-    rw [Result.ok.injEq, Prod.mk.injEq] at ht
-    obtain ⟨rfl, rfl⟩ := ht
-    let m : Dhcp.Message :=
-      { sampleAckMsg with
-        opts := fun c =>
-          match c.toNat with
-          | 51 => some [0, 0, 14, 16]
-          | 58 => some [0, 0, 19, 136]
-          | 59 => some [0, 0, 11, 184]
-          | _ => none }
-    have h51 : m.durationOpt 51 = some (.seconds 3600) := by decide +kernel
-    have h58 : m.durationOpt 58 = some (.seconds 5000) := by decide +kernel
-    have h59 : m.durationOpt 59 = some (.seconds 3000) := by decide +kernel
-    have hm := hmust m h51 h58 h59
-    unfold Dhcp.ServerTimesMust at hm
-    rw [h51, h58, h59] at hm
-    rcases hm with ⟨h1, _⟩ | ⟨hinf, _⟩
-    · revert h1; decide
-    · cases hinf)
-  (pin := 791616879023693286)
-
-#rfc_acceptance DhcpEngineRfc.server_tick_rfc
-  (witness := ⟨Slice U8, 8#usize, fun a => a = UInt32.ofNat serverIp.val,
-    sampleSpecServerConfig, UInt32.ofNat network24.val, sampleServer, 100#u64,
-    by decide, by decide,
-    (fun o1 h1 o2 h2 _ => by
-      have h1' : o1 = sampleHeldOffer := by
-        simpa [sampleServer, alloc.vec.Vec.val, Slice.from_val] using h1
-      have h2' : o2 = sampleHeldOffer := by
-        simpa [sampleServer, alloc.vec.Vec.val, Slice.from_val] using h2
-      rw [h1', h2']),
-    trivial⟩)
-  (mutant server.Server.tick := fun self _ => ok (.Consumed, { self with now := 1100#u64 }))
-  (refutes := by
-    intro h
-    obtain ⟨self', ht, -, -, -, hrec⟩ := h (Slice U8) 8#usize
-      (fun a => a = UInt32.ofNat serverIp.val) sampleSpecServerConfig (UInt32.ofNat network24.val)
-      sampleServer 100#u64 (by decide) (by decide)
-      (fun o1 h1 o2 h2 _ => by
-        have h1' : o1 = sampleHeldOffer := by
-          simpa [sampleServer, alloc.vec.Vec.val, Slice.from_val] using h1
-        have h2' : o2 = sampleHeldOffer := by
-          simpa [sampleServer, alloc.vec.Vec.val, Slice.from_val] using h2
-        rw [h1', h2'])
-    rw [Result.ok.injEq, Prod.mk.injEq] at ht
-    obtain ⟨-, rfl⟩ := ht
-    have hnone := hrec (UInt32.ofNat clientIp.val) (by
-      intro o ho _
-      have : o = sampleHeldOffer := by
-        simpa [sampleServer, alloc.vec.Vec.val, Slice.from_val] using ho
-      subst this
-      decide)
-    simp [sampleServer, sampleHeldOffer, alloc.vec.Vec.val, Slice.from_val] at hnone)
-  (pin := 9010349886282822669)
-
-#rfc_acceptance DhcpEngineRfc.server_available_rfc
-  (witness := ⟨Slice U8, 8#usize, UInt32.ofNat network24.val, sampleServerEmpty,
-    sampleServerKey, clientIp, sampleServerEmpty_available, trivial⟩)
-  (mutant server.receive.Server.available := fun _ _ _ => ok true)
-  (refutes := by
-    intro h
-    have hmg := h (Slice U8) 8#usize (UInt32.ofNat network24.val)
-      sampleServerUnavailable sampleServerKey clientIp rfl
-    exact hmg.1 ⟨clientIp, by simp [sampleServerUnavailable, alloc.vec.Vec.val, Slice.from_val], rfl⟩)
-  (pin := 5431692548127310025)
-
-#rfc_acceptance DhcpEngineRfc.server_offer_duration_rfc
-  (witness := ⟨Slice U8, 8#usize, sampleSpecServerConfig, UInt32.ofNat serverIp.val,
-    sampleReqMsg, sampleServer, 0#usize, sampleServerKey, none, samplePool,
-    by decide, rfl, rfl, rfl,
-    (by
-      unfold Dhcp.Message.key
-      simp [sampleReqMsg, sampleAckMsg, sampleServerKey, Dhcp.Message.hwAddr, sampleHw,
-        sampleHwBytes, vecU8, sl, alloc.vec.Vec.val, Slice.from_val]),
-    rfl, trivial⟩)
-  (mutant server.receive.Server.offer_duration := fun _ _ _ _ => ok (Duration.Seconds 99999#u32))
-  (refutes := by
-    intro h
-    obtain ⟨d, hd, hmust⟩ := h (Slice U8) 8#usize sampleSpecServerConfig (UInt32.ofNat serverIp.val)
-      sampleReqMsg sampleServer 0#usize sampleServerKey none samplePool
-      (by decide) rfl rfl rfl
-      (by
-        unfold Dhcp.Message.key
-        simp [sampleReqMsg, sampleAckMsg, sampleServerKey, Dhcp.Message.hwAddr, sampleHw,
-          sampleHwBytes, vecU8, sl, alloc.vec.Vec.val, Slice.from_val])
-      rfl
-    rw [Result.ok.injEq] at hd
-    subst hd
-    let m : Dhcp.Message :=
-      { sampleAckMsg with
-        opts := fun c => match c.toNat with | 51 => some [0, 1, 134, 159] | _ => none }
-    have h51 : m.durationOpt 51 = some (.seconds 99999) := by decide +kernel
-    obtain ⟨d', hd', hle⟩ := hmust m h51
-    rw [h51, Option.some.injEq] at hd'
-    subst hd'
-    have hle' := hle rfl
-    simp [sampleServer, Dhcp.ServerDb.active, sampleSpecServerConfig, Dhcp.durLe] at hle')
-  (pin := 3142383099580528152)
-
-#rfc_acceptance DhcpEngineRfc.server_init_reboot_rfc
-  (witness := ⟨Slice U8, 8#usize, sampleSpecServerConfig, UInt32.ofNat network24.val,
-    sampleServer, 0#usize, samplePool, sampleServerKey, clientIp, by decide, rfl, (fun _ => rfl), trivial⟩)
-  (mutant server.receive.Server.should_nak := fun _ _ _ _ => ok true)
-  (refutes := by
-    intro h
-    have hpair := (h (Slice U8) 8#usize sampleSpecServerConfig (UInt32.ofNat network24.val)
-      sampleServer 0#usize samplePool sampleServerKey clientIp (by decide) rfl (fun _ => rfl)).1
-    have hnak := (hpair (by unfold Dhcp.ServerConfig.onSubnet; decide) rfl).2
-    rw [Result.ok.injEq] at hnak
-    cases hnak)
-  (pin := 16154148435675695586)
-
-#rfc_acceptance DhcpEngineRfc.server_ack_expiry_rfc
-  (witness := ⟨Slice U8, 8#usize, UInt32.ofNat network24.val, sampleServerWithBinding,
-    0#usize, sampleServerKey, clientIp, Duration.Seconds 7200#u32,
-    { addr := UInt32.ofNat clientIp.val, expiry := some 3600, t1 := none, t2 := none,
-      params := fun _ => none, released := false },
-    by decide,
-    (by
-      simp only [sampleServerWithBinding, sampleServerBinding, sampleServerKey, vecU8, sl,
-        sampleHw, alloc.vec.Vec.val, Slice.from_val, List.find?_cons, List.map_cons,
-        List.map_nil, decide_true, Option.map_some]
-      rfl),
-    trivial⟩)
-  (mutant server.receive.Server.ack_expiry := fun _ _ _ _ _ => ok none)
-  (refutes := by
-    intro h
-    obtain ⟨exp, hexp, heq⟩ := h (Slice U8) 8#usize (UInt32.ofNat network24.val)
-      sampleServerWithBinding 0#usize sampleServerKey clientIp (Duration.Seconds 7200#u32)
-      { addr := UInt32.ofNat clientIp.val, expiry := some 3600, t1 := none, t2 := none,
-        params := fun _ => none, released := false }
-      (by decide)
-      (by
-        simp only [sampleServerWithBinding, sampleServerBinding, sampleServerKey, vecU8, sl,
-          sampleHw, alloc.vec.Vec.val, Slice.from_val, List.find?_cons, List.map_cons,
-          List.map_nil, decide_true, Option.map_some]
-        rfl)
-    rw [Result.ok.injEq] at hexp
-    subst hexp
-    cases heq)
-  (pin := 845230528389041229)
+#rfc_acceptance DhcpEngineRfc.server_shoulds_rfc
+  (witness := DhcpServerShouldCheck.witness)
+  (mutant server.Server.tick := @DhcpServerShouldCheck.keepTick)
+  (refutes := DhcpServerShouldCheck.refutes_keep)
+  (pin := 8397857950519570960)
 
 /-! ## RFC coverage across `DhcpProtoSpec` and `DhcpBehavior`
 
 Every covered entry below points to an `#rfc_acceptance`-verified theorem that
 genuinely establishes that rule on the translated engine. Rules requiring
-wire-level encoding (owned by the codec/wire layer), full multi-step client
-runs, or `Server::receive` (not yet implemented in `engines/dhcp/src/server.rs`)
-are explicitly marked `not covered`. Note that `server_tick_rfc` proves the
-`.tick` step (`ServerTickStep`) and single-tick trace of `ServerRunOk`, while
-`ServerRunStepOk` and full `ServerRunOk` (including `.recv` steps) remain
-`not covered` until `Server::receive` is implemented. -/
+wire-level encoding (owned by the codec/wire layer) or full multi-step client
+runs are explicitly marked `not covered`. -/
 
 #rfc_coverage (spec := DhcpProtoSpec, DhcpBehavior)
   Dhcp.decode => DhcpEngineRfc.received_new_rfc
@@ -688,9 +512,9 @@ are explicitly marked `not covered`. Note that `server_tick_rfc` proves the
   Dhcp.ClientDestOk => DhcpEngineRfc.client_message_dest_rfc
   Dhcp.ClientSendShould => DhcpEngineRfc.client_message_should_rfc
   Dhcp.VendorClassShould => DhcpEngineRfc.client_message_should_rfc
-  Dhcp.ReplyDestOk => DhcpEngineRfc.server_reply_dest_rfc
-  Dhcp.ServerSendMust => DhcpEngineRfc.server_reply_base_rfc
-  Dhcp.ServerTimesMust => DhcpEngineRfc.server_timers_rfc
+  Dhcp.ReplyDestOk => DhcpEngineRfc.server_meets_rfc_rfc
+  Dhcp.ServerSendMust => DhcpEngineRfc.server_meets_rfc_rfc
+  Dhcp.ServerTimesMust => DhcpEngineRfc.server_meets_rfc_rfc
   Dhcp.LeaseFrom => DhcpEngineRfc.client_times_rfc
   Dhcp.LeaseTimesOk => DhcpEngineRfc.client_times_rfc
   Dhcp.LeaseTimesShould => DhcpEngineRfc.client_fuzz_rfc
@@ -705,37 +529,37 @@ are explicitly marked `not covered`. Note that `server_tick_rfc` proves the
   Dhcp.ClientExpiryMust => DhcpEngineRfc.client_expiry_must_rfc
   Dhcp.ClientTimersMust => DhcpEngineRfc.client_fire_renew_rfc
   Dhcp.ClientAnnounceShould => DhcpEngineRfc.client_probe_clear_rfc
-  Dhcp.ServerConfig.onSubnet => DhcpEngineRfc.server_on_subnet_rfc
-  Dhcp.OfferReclaimShould => DhcpEngineRfc.server_tick_rfc
-  Dhcp.ServerTickStep => DhcpEngineRfc.server_tick_rfc
-  Dhcp.ServerDb.mayGive => DhcpEngineRfc.server_available_rfc
-  Dhcp.OfferLeaseMust => DhcpEngineRfc.server_offer_duration_rfc
+  Dhcp.ServerConfig.onSubnet => DhcpEngineRfc.server_meets_rfc_rfc
+  Dhcp.OfferReclaimShould => DhcpEngineRfc.server_shoulds_rfc
+  Dhcp.ServerTickStep => DhcpEngineRfc.server_meets_rfc_rfc
+  Dhcp.ServerDb.mayGive => DhcpEngineRfc.server_meets_rfc_rfc
+  Dhcp.OfferLeaseMust => DhcpEngineRfc.server_meets_rfc_rfc
   Dhcp.DecoderCorrect => not covered
   Dhcp.EncoderCorrect => not covered
   Dhcp.EncodingShould => not covered
   Dhcp.EncodeOk => not covered
   Dhcp.ReplyOk => not covered
-  Dhcp.Conforms => not covered
+  Dhcp.Conforms => DhcpEngineRfc.server_meets_rfc_rfc
   Dhcp.PadsAfterEnd => not covered
   Dhcp.TextNulFree => not covered
   Dhcp.Whole => not covered
   Dhcp.SplitsOnlyForced => not covered
-  Dhcp.InRequestedOrder => not covered
-  Dhcp.ServerOrderMust => not covered
-  Dhcp.ServerBytesMust => not covered
-  Dhcp.DatagramSizeOk => not covered
-  Dhcp.ServerStep => not covered
-  Dhcp.ServerStepOk => not covered
-  Dhcp.ServerReplyOk => not covered
+  Dhcp.InRequestedOrder => DhcpEngineRfc.server_meets_rfc_rfc
+  Dhcp.ServerOrderMust => DhcpEngineRfc.server_meets_rfc_rfc
+  Dhcp.ServerBytesMust => DhcpEngineRfc.server_meets_rfc_rfc
+  Dhcp.DatagramSizeOk => DhcpEngineRfc.server_meets_rfc_rfc
+  Dhcp.ServerStep => DhcpEngineRfc.server_meets_rfc_rfc
+  Dhcp.ServerStepOk => DhcpEngineRfc.server_meets_rfc_rfc
+  Dhcp.ServerReplyOk => DhcpEngineRfc.server_meets_rfc_rfc
   Dhcp.ServerImplOk => not covered
-  Dhcp.ServerRunStepOk => not covered
-  Dhcp.ServerRunOk => not covered
-  Dhcp.AckCommits => not covered
-  Dhcp.ServerParamsMust => not covered
-  Dhcp.ServerAddressMust => not covered
+  Dhcp.ServerRunStepOk => DhcpEngineRfc.server_meets_rfc_rfc
+  Dhcp.ServerRunOk => DhcpEngineRfc.server_meets_rfc_rfc
+  Dhcp.AckCommits => DhcpEngineRfc.server_meets_rfc_rfc
+  Dhcp.ServerParamsMust => DhcpEngineRfc.server_meets_rfc_rfc
+  Dhcp.ServerAddressMust => DhcpEngineRfc.server_meets_rfc_rfc
   Dhcp.ServerSendShould => not covered
-  Dhcp.PreferenceOrderShould => not covered
-  Dhcp.StaticRouteOrderShould => not covered
+  Dhcp.PreferenceOrderShould => DhcpEngineRfc.server_shoulds_rfc
+  Dhcp.StaticRouteOrderShould => DhcpEngineRfc.server_shoulds_rfc
   Dhcp.VendorReplyShould => not covered
   Dhcp.VendorEncapsulationShould => not covered
   Dhcp.OfferProbeShould => not covered
@@ -765,21 +589,21 @@ are explicitly marked `not covered`. Note that `server_tick_rfc` proves the
   Dhcp.ExtraInsts => not covered
   Dhcp.Violates => not covered
   Dhcp.lenOk => not covered
-  Dhcp.FieldContent.altOf => not covered
-  Dhcp.Req.mustHold => not covered
+  Dhcp.FieldContent.altOf => DhcpEngineRfc.server_meets_rfc_rfc
+  Dhcp.Req.mustHold => DhcpEngineRfc.server_meets_rfc_rfc
   Dhcp.Req.shouldHold => not covered
   Dhcp.InformGiveUpDue => not covered
   Dhcp.OfferAddrShould => not covered
-  Dhcp.ServerEncodeMust => not covered
+  Dhcp.ServerEncodeMust => DhcpEngineRfc.server_meets_rfc_rfc
   Dhcp.ServerRequestOk => not covered
   Dhcp.ServerStepShould => not covered
   Dhcp.selectableOffer => not covered
   Dhcp.ClientState.LeaseOf => not covered
   Dhcp.ClientState.fallbackDestOk => not covered
   Dhcp.ClientState.matches => not covered
-  Dhcp.ServerConfig.SelectOk => not covered
-  Dhcp.ServerConfig.authority => not covered
-  Dhcp.ServerConfig.pool => not covered
-  Dhcp.ServerConfig.reachable => not covered
-  Dhcp.ServerDb.sameLeases => not covered
-  Dhcp.ServerDb.unavailable => not covered
+  Dhcp.ServerConfig.SelectOk => DhcpEngineRfc.server_meets_rfc_rfc
+  Dhcp.ServerConfig.authority => DhcpEngineRfc.server_meets_rfc_rfc
+  Dhcp.ServerConfig.pool => DhcpEngineRfc.server_meets_rfc_rfc
+  Dhcp.ServerConfig.reachable => DhcpEngineRfc.server_meets_rfc_rfc
+  Dhcp.ServerDb.sameLeases => DhcpEngineRfc.server_meets_rfc_rfc
+  Dhcp.ServerDb.unavailable => DhcpEngineRfc.server_meets_rfc_rfc

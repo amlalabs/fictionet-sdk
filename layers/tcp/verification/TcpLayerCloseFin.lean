@@ -55,7 +55,8 @@ local notation "LIVE " a:max tr:max =>
   (TcpProtoSpec.connectionLive a tr = true)
 
 section close
-variable {B : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+  (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
 /-- RFC 9293 section 3.10.4 as `rfc/tcp` states it: a CLOSE the row takes in
 SYN-RECEIVED, ESTABLISHED or CLOSE-WAIT is serviced where `UserCallsStateOk`
@@ -71,7 +72,7 @@ The row is read against the log as `TcpLayerUser.calls_rfc` reads it: a
 row that is neither CLOSED nor LISTEN holds a live connection, not
 listening (`heldR`), and a CLOSE in the log means the row's FIN is queued
 or sent (`closeR`). -/
-theorem close_rfc {M : Type} (c c' : conn.Conn B) (a : TcpProtoSpec.Agreed)
+theorem close_rfc {M : Type} (c c' : conn.Conn B E) (a : TcpProtoSpec.Agreed)
     (tr : List (TcpProtoSpec.Entry M)) (t : Nat)
     (hs : c.state = conn.State.SynReceived ∨ c.state = conn.State.Established ∨
       c.state = conn.State.CloseWait)
@@ -79,7 +80,7 @@ theorem close_rfc {M : Type} (c c' : conn.Conn B) (a : TcpProtoSpec.Agreed)
     (heldR : c.state ≠ conn.State.Closed → c.state ≠ conn.State.Listen →
       LIVE a tr ∧ TcpProtoSpec.listening tr = false)
     (closeR : List.any tr TcpProtoSpec.Entry.closeCall = true → c.send.fin ≠ conn.Fin.None)
-    (hclose : user.Conn.close iR iM c = ok (core.result.Result.Ok (), c')) :
+    (hclose : user.Conn.close iR iM eR eM c = ok (core.result.Result.Ok (), c')) :
     TcpProtoSpec.UserCallsStateOk a (tr ++ [TcpProtoSpec.Entry.user t TcpProtoSpec.UserCall.close]) ∧
     c'.send.fin = conn.Fin.Queued ∧
     (List.any (tr ++ [TcpProtoSpec.Entry.user t TcpProtoSpec.UserCall.close])
@@ -88,9 +89,7 @@ theorem close_rfc {M : Type} (c c' : conn.Conn B) (a : TcpProtoSpec.Agreed)
     c'.send.max = c.send.max ∧
     (c.state = conn.State.Established → c'.state = conn.State.FinWait1) ∧
     (c.state = conn.State.CloseWait → c'.state = conn.State.CloseWait) ∧
-    (c.state = conn.State.SynReceived → c.send.buffer.len.val = 0 → c'.state = conn.State.FinWait1) ∧
-    (c.state = conn.State.SynReceived → c.send.buffer.len.val ≠ 0 →
-      c'.state = conn.State.SynReceived) := by
+    (c.state = conn.State.SynReceived → c'.state = conn.State.SynReceived) := by
   have hnc : c.state ≠ conn.State.Closed := by rcases hs with h | h | h <;> rw [h] <;> simp
   have hnl : c.state ≠ conn.State.Listen := by rcases hs with h | h | h <;> rw [h] <;> simp
   unfold user.Conn.close at hclose
@@ -130,25 +129,40 @@ theorem close_rfc {M : Type} (c c' : conn.Conn B) (a : TcpProtoSpec.Agreed)
   rcases hs with h | h | h
   · rw [h] at hclose
     simp only at hclose
-    split at hclose
-    · rename_i h0
-      obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hclose)
-      refine ⟨hcall, rfl, by simp [hany], rfl, rfl, rfl, rfl, by simp [h], by simp [h],
-        fun _ _ => rfl, fun _ hne => absurd (by rw [h0]; rfl) hne⟩
-    · rename_i h0
-      obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hclose)
-      refine ⟨hcall, rfl, by simp [hany], rfl, rfl, rfl, rfl, by simp [h], by simp [h],
-        fun _ hz => absurd (by scalar_tac) h0, fun _ _ => rfl⟩
+    obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hclose)
+    refine ⟨hcall, rfl, by simp [hany], rfl, rfl, rfl, rfl, by simp [h], by simp [h],
+      fun _ => rfl⟩
   · rw [h] at hclose
     simp only at hclose
-    obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hclose)
-    refine ⟨hcall, rfl, by simp [hany], rfl, rfl, rfl, rfl, fun _ => rfl, by simp [h],
-      by simp [h], by simp [h]⟩
+    obtain ⟨b, _, hclose⟩ := bind_ok_inv hclose
+    cases b with
+    | true =>
+      obtain ⟨self1, hself1, hclose⟩ := bind_ok_inv hclose
+      obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hclose)
+      unfold alive.Conn.arm_idle at hself1
+      simp only at hself1
+      obtain ⟨⟨s, _⟩, hs1, hself1⟩ := bind_ok_inv hself1
+      have hs1' : s = conn.State.FinWait1 := (Prod.mk.inj (ok_inj hs1)).1.symm
+      subst hs1'
+      obtain ⟨_, _, hself1⟩ := bind_ok_inv hself1
+      obtain ⟨_, _, hself1⟩ := bind_ok_inv hself1
+      obtain ⟨_, _, hself1⟩ := bind_ok_inv hself1
+      obtain ⟨_, _, hself1⟩ := bind_ok_inv hself1
+      obtain ⟨_, _, hself1⟩ := bind_ok_inv hself1
+      obtain ⟨_, _, hself1⟩ := bind_ok_inv hself1
+      have hself1' := ok_inj hself1
+      subst hself1'
+      refine ⟨hcall, rfl, by simp [hany], rfl, rfl, rfl, rfl, fun _ => rfl, by simp [h],
+        by simp [h]⟩
+    | false =>
+      obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hclose)
+      refine ⟨hcall, rfl, by simp [hany], rfl, rfl, rfl, rfl, fun _ => rfl, by simp [h],
+        by simp [h]⟩
   · rw [h] at hclose
     simp only at hclose
     obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hclose)
     refine ⟨hcall, rfl, by simp [hany], rfl, rfl, rfl, rfl, by simp [h], fun _ => rfl,
-      by simp [h], by simp [h]⟩
+      by simp [h]⟩
 
 /-- RFC 9293 section 3.10.4, "then form a FIN segment and send it": a row in
 a synchronized state (ESTABLISHED, FIN-WAIT-1, FIN-WAIT-2, CLOSE-WAIT,
@@ -157,7 +171,7 @@ sent (SND.NXT is past them) sends the FIN on its next pull: the plan is a
 segment at SND.NXT with no text and the FIN bit. The pull is not one held
 for another segment: the SYN,ACK not yet sent (SND.NXT = ISS), a fast
 retransmit owed, or the ECN timer hold. -/
-theorem fin_queued_goes (c : conn.Conn B)
+theorem fin_queued_goes (c : conn.Conn B E)
     (hst : c.state ≠ conn.State.Closed ∧ c.state ≠ conn.State.Listen ∧
       c.state ≠ conn.State.SynSent ∧ c.state ≠ conn.State.SynReceived ∧
       c.state ≠ conn.State.TimeWait)
@@ -166,9 +180,9 @@ theorem fin_queued_goes (c : conn.Conn B)
     (hiss : c.send.next ≠ c.send.iss)
     (hres : c.resend = conn.Resend.No)
     (hecn : (c.cold_mask &&& conn.COLD_TX) = 0#u8 ∨ c.ecn.timer_hold = false) :
-    ∃ pl : output.Plan, output.Conn.plan iR iM c = ok (.Segment pl) ∧
+    ∃ pl : output.Plan, output.Conn.plan iR iM eR eM c = ok (.Segment pl) ∧
       pl.flags.val.testBit 0 = true ∧ pl.seq = c.send.next ∧ pl.text.val = 0 := by
-  have hu_any : ∀ X : conn.Conn B, X.send = c.send → conn.Conn.unsent iR iM X = ok 0#u64 := by
+  have hu_any : ∀ X : conn.Conn B E, X.send = c.send → conn.Conn.unsent iR iM eR eM X = ok 0#u64 := by
     intro X hX
     unfold conn.Conn.unsent
     obtain ⟨s1, hs1, hs1v⟩ := TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.sub0_spec X.send.next X.send.una)
@@ -180,13 +194,121 @@ theorem fin_queued_goes (c : conn.Conn B)
     apply UScalar.eq_of_val_eq
     rw [hs2v, TcpLayerArrive.cast_usize_u64, hs1v, hX]; simp; omega
   obtain ⟨h1, h2, h3, h4, h5⟩ := hst
-  have hopen : output.Conn.plan_open iR iM c =
+  have hdm_cold : ∀ X : conn.Conn B E, ∃ dm, output.Conn.data_mss_cold iR iM eR eM X = ok dm := by
+    intro X
+    have hcap : ∃ blk : Usize, output.Conn.sack_blocks_cap iR iM eR eM X true = ok blk ∧ blk.val ≤ 4 := by
+      unfold output.Conn.sack_blocks_cap
+      cases hsk : X.agreed.sack
+      · simp only [bind_ok, not_false_eq_true, Bool.true_or, ↓reduceIte]; exact ⟨0#usize, rfl, by decide⟩
+      · simp only [bind_ok, not_true_eq_false, Bool.false_or]
+        by_cases he0 : X.recv.early.len = 0#usize
+        · simp only [he0, decide_true, ↓reduceIte]; exact ⟨0#usize, rfl, by decide⟩
+        · simp only [he0, decide_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
+          cases hst_x : X.agreed.stamps <;>
+            (simp only [bind_ok, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
+             by_cases hm0 : X.agreed.send_mss = 0#u64
+             · simp only [hm0, ↓reduceIte]
+               split <;> (simp only [bind_ok]; exact ⟨0#usize, rfl, by decide⟩)
+             · simp only [hm0, ↓reduceIte]
+               have hmpos : 1 ≤ X.agreed.send_mss.val := by
+                 by_contra hz; apply hm0; apply UScalar.eq_of_val_eq; show X.agreed.send_mss.val = 0; omega
+               obtain ⟨avail, hav, havv⟩ := TcpLayerAcceptable.ok_of_spec
+                 (UScalar.sub_spec (x := X.agreed.send_mss) (y := 1#u64) (by scalar_tac))
+               have hfit : ∃ fit : U64,
+                   (if (match X.agreed.stamps with | .Off => false | .On => true) = true then avail / 8#u64
+                    else if avail >= 12#u64 then do let a4 ← avail - 4#u64; a4 / 8#u64 else ok 0#u64) = ok fit := by
+                 rw [hst_x]
+                 first
+                 | (simp only [↓reduceIte]; obtain ⟨q, hq, -⟩ := UScalar.div_spec avail (y := 8#u64) (by decide); exact ⟨q, hq⟩)
+                 | (simp only [Bool.false_eq_true, ↓reduceIte]
+                    by_cases h12 : avail >= 12#u64
+                    · simp only [h12, ↓reduceIte]
+                      obtain ⟨a4, ha4, -⟩ := TcpLayerAcceptable.ok_of_spec
+                        (UScalar.sub_spec (x := avail) (y := 4#u64) (by scalar_tac))
+                      rw [ha4, bind_ok]
+                      obtain ⟨q, hq, -⟩ := UScalar.div_spec a4 (y := 8#u64) (by decide); exact ⟨q, hq⟩
+                    · simp only [h12, ↓reduceIte]; exact ⟨0#u64, rfl⟩)
+               rw [hst_x] at hfit
+               obtain ⟨fit, hfit⟩ := hfit
+               simp only [↓reduceIte, Bool.false_eq_true] at hfit
+               split
+               · rename_i hlt
+                 rw [bind_ok, hav, bind_ok, hfit, bind_ok]; simp only [lift, bind_ok]
+                 have hlen4 : X.recv.early.len.val ≤ 4 := by
+                   first
+                   | (have h4 : X.recv.early.len.val < 4 := hlt; omega)
+                   | (have h3 : X.recv.early.len.val < 3 := hlt; omega)
+                 split
+                 · exact ⟨X.recv.early.len, rfl, hlen4⟩
+                 · rename_i hge
+                   have hfl : fit.val ≤ 4 := by
+                     have : ¬ ((UScalar.cast .U64 X.recv.early.len).val < fit.val) := hge
+                     rw [TcpLayerArrive.cast_usize_u64] at this
+                     omega
+                   refine ⟨UScalar.cast .Usize fit, rfl, ?_⟩
+                   rw [UScalar.cast_val_eq]; exact le_trans (Nat.mod_le _ _) hfl
+               · rw [bind_ok, hav, bind_ok, hfit, bind_ok]; simp only [lift, bind_ok]
+                 split
+                 · exact ⟨_, rfl, by decide⟩
+                 · rename_i hge
+                   have hfl : fit.val ≤ 4 := by
+                     have : ¬ ((UScalar.cast .U64 _).val < fit.val) := hge
+                     rw [TcpLayerArrive.cast_usize_u64] at this
+                     have : (4#usize).val = 4 := rfl; have : (3#usize).val = 3 := rfl; omega
+                   refine ⟨UScalar.cast .Usize fit, rfl, ?_⟩
+                   rw [UScalar.cast_val_eq]; exact le_trans (Nat.mod_le _ _) hfl)
+    unfold output.Conn.data_mss_cold
+    obtain ⟨blk, hblk, hblkle⟩ := hcap
+    rw [hblk, bind_ok]; simp only [lift, bind_ok]
+    by_cases hb0 : UScalar.cast .U64 blk = 0#u64
+    · simp only [hb0, ↓reduceIte]; exact ⟨X.agreed.send_mss, rfl⟩
+    · simp only [hb0, ↓reduceIte]
+      have hm_ok : (8#u64).val * (UScalar.cast .U64 blk).val ≤ UScalar.max .U64 := by
+        rw [TcpLayerArrive.cast_usize_u64]
+        have h32 : (32#u64).val ≤ UScalar.max .U64 := by scalar_tac
+        have h32v : (32#u64).val = 32 := rfl; have h8v : (8#u64).val = 8 := rfl
+        rw [h8v]; omega
+      obtain ⟨m, hm, hmv⟩ := TcpLayerAcceptable.ok_of_spec (UScalar.mul_spec (x := 8#u64) (y := UScalar.cast .U64 blk) hm_ok)
+      have hm' : (8#u64 : U64) * UScalar.cast .U64 blk = ok m := hm
+      cases hst_x : X.agreed.stamps
+      · simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, hm']
+        have ha_ok : (4#u64).val + m.val ≤ UScalar.max .U64 := by
+          rw [hmv, TcpLayerArrive.cast_usize_u64]
+          have h36 : (36#u64).val ≤ UScalar.max .U64 := by scalar_tac
+          have h36v : (36#u64).val = 36 := rfl; have h8v : (8#u64).val = 8 := rfl; have h4v : (4#u64).val = 4 := rfl
+          rw [h8v, h4v]; omega
+        obtain ⟨ex, hex, -⟩ := TcpLayerAcceptable.ok_of_spec (UScalar.add_spec (x := 4#u64) (y := m) ha_ok)
+        have hex' : (4#u64 : U64) + m = ok ex := hex
+        simp only [hex', bind_ok]
+        obtain ⟨z, hz, -⟩ := TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.sub0_spec X.agreed.send_mss ex)
+        exact ⟨z, hz⟩
+      · simp only [bind_ok, ↓reduceIte, hm']
+        obtain ⟨z, hz, -⟩ := TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.sub0_spec X.agreed.send_mss m)
+        exact ⟨z, hz⟩
+  have hopen : output.Conn.plan_open iR iM eR eM c =
       ok (.Segment { seq := c.send.next, text := 0#u64, flags := arrive.ACK ||| arrive.FIN }) := by
-    unfold output.Conn.plan_open
+    unfold output.Conn.plan_open output.Conn.plan_new
     simp only [hiss, ↓reduceIte, hres, bind_ok, uncurry_apply_pair, Bool.false_eq_true]
     rw [hu_any { c with resend := conn.Resend.No } rfl]
-    cases hk : c.keep_alive_owed <;> rcases hecn with he | he <;>
-      simp [hk, he, hfin, output.Conn.fin_goes, lift]
+    cases hk : c.keep_alive_owed <;> rcases hecn with he | he
+    · simp [hk, he, hfin, output.Conn.fin_goes, lift]
+    · simp only [hk, hfin, output.Conn.fin_goes, lift, bind_ok, Bool.false_eq_true, Bool.true_and,
+        Bool.not_false, Bool.not_true, Bool.and_false, Bool.or_true, ↓reduceIte, decide_false,
+        bne_iff_ne, ne_eq]
+      split
+      · unfold output.Conn.plan_new_cold
+        obtain ⟨dm, hdm⟩ := hdm_cold { c with resend := conn.Resend.No, keep_alive_owed := conn.KeepAlive.No, send := { c.send with fin := conn.Fin.Queued } }
+        simp [he, hdm, output.Conn.fin_goes, lift]
+      · simp [output.Conn.fin_goes, lift]
+    · simp [hk, he, hfin, output.Conn.fin_goes, lift]
+    · simp only [hk, hfin, output.Conn.fin_goes, lift, bind_ok, Bool.false_eq_true, Bool.true_and,
+        Bool.not_false, Bool.not_true, Bool.and_false, Bool.or_true, ↓reduceIte, decide_false,
+        bne_iff_ne, ne_eq]
+      split
+      · unfold output.Conn.plan_new_cold
+        obtain ⟨dm, hdm⟩ := hdm_cold { c with resend := conn.Resend.No, keep_alive_owed := conn.KeepAlive.Owed, send := { c.send with fin := conn.Fin.Queued } }
+        simp [he, hdm, output.Conn.fin_goes, lift]
+      · simp [output.Conn.fin_goes, lift]
   refine ⟨{ seq := c.send.next, text := 0#u64, flags := arrive.ACK ||| arrive.FIN }, ?_, ?_, rfl, rfl⟩
   · unfold output.Conn.plan
     cases hs : c.state <;> simp_all

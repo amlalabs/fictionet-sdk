@@ -10,10 +10,11 @@ public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfacePackets.Groups.IpInput
 public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetInterfacePackets.Groups.Taken
+public import FictionetInterfacePackets.Groups.ToIp
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Cidr6
-public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8_83b133f98394776b
-public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8_b2abd7120312aa15
+public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8Err_8af57bb39185251c
+public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8Err_9e62381a1c223c84
 public import FictionetLayerIp.Groups.cast6
 public import FictionetLayerIp.Groups.icmp_Message
 public import FictionetLayerIp.Groups.reasm_Phase
@@ -24,16 +25,16 @@ public import FictionetLayerIp.Groups.routes_Route6
 public import FictionetLayerIp.Groups.v4_datagram
 public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.HEADER
+public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerHoldsTuple_release
-public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerTakesAWireSharedASliceU8IpInputSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple_held
-public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerTakesAWireSharedASliceU8IpInputSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple_held_refused
-public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerTakesAWireSharedASliceU8IpInputSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple_refused
+public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple_held
+public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple_held_refused
+public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple_refused
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.Neighbour
+public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.arrive_ip
 public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetLayerLink.Groups.nd_Dad
-public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.nd_Router6
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.Stack
@@ -95,7 +96,7 @@ def deliver_ip_held
     fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize)) × U)
   := do
   let o ←
-    fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.held
+    fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.held
       IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
       ip
   let (upper1, refused) ←
@@ -110,7 +111,7 @@ def deliver_ip_held
         | some why =>
           do
           let o3 ←
-            fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.held_refused
+            fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.held_refused
               IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
               ip why
           ok (some o3)
@@ -132,7 +133,7 @@ def deliver_ip_packet
   fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
   fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize))
   (upper : U) (now : Std.U64)
-  (packet : fictionet_interface_packets.IpInput (Slice Std.U8)) :
+  (packet : fictionet_interface_packets.ToIp (Slice Std.U8)) :
   Result ((Option fictionet_interface_packets.Taken) × (fictionet_layer_ip.Ip
     IpArena (Array fictionet_layer_ip.Cidr4 4#usize) (Array
     fictionet_layer_ip.Cidr6 4#usize) (Array fictionet_layer_ip.routes.Route4
@@ -141,7 +142,7 @@ def deliver_ip_packet
     fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize)) × U)
   := do
   let (a, ip1) ←
-    fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+    fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
       IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
       ip now packet
   match a with
@@ -152,7 +153,7 @@ def deliver_ip_packet
     | none => ok (none, ip1, upper1)
     | some why =>
       let ip2 ←
-        fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
+        fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
           IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
           ip1 now why
       ok (none, ip2, upper1)
@@ -186,7 +187,7 @@ def take_link_held
     fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize)) × U)
   := do
   let o ←
-    fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8IpInputSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.held
+    fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.held
       fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
       link
   match o with
@@ -196,7 +197,7 @@ def take_link_held
     match o1 with
     | none => ok (none, ip1, upper1)
     | some why =>
-      fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8IpInputSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.held_refused
+      fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.held_refused
         fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
         link why
       ok (some (), ip1, upper1)
@@ -246,7 +247,7 @@ def Stack.deliver_frame
   Result (Stack × U)
   := do
   let (a, link) ←
-    fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8IpInputSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
+    fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
       fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
       self.link self.last_now { bytes := frame }
   match a with
@@ -260,7 +261,7 @@ def Stack.deliver_frame
     | none => ok ({ self with link, ip }, upper1)
     | some why =>
       let link1 ←
-        fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8IpInputSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.refused
+        fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.refused
           fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
           link self.last_now why
       ok ({ self with link := link1, ip }, upper1)
@@ -297,13 +298,14 @@ def Stack.deliver_frame_ip
     then
       let (o, i1, upper1) ←
         deliver_ip_packet UpperInst self.ip upper self.last_now
+          (fictionet_interface_packets.ToIp.Packet
           (fictionet_interface_packets.IpInput.Ipv4 frame
-          fictionet_interface_packets.LinkCast.Unicast)
+          fictionet_interface_packets.LinkCast.Unicast))
       match o with
       | none => ok ({ self with ip := i1 }, upper1)
       | some why =>
         let l ←
-          fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8IpInputSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.refused
+          fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.refused
             fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
             self.link self.last_now why
         ok ({ self with link := l, ip := i1 }, upper1)
@@ -347,13 +349,14 @@ def Stack.deliver_frame_eth
           { start := fictionet_layer_link.HEADER }
       let (o, i16, upper1) ←
         deliver_ip_packet UpperInst self.ip upper self.last_now
+          (fictionet_interface_packets.ToIp.Packet
           (fictionet_interface_packets.IpInput.Ipv4 s
-          fictionet_interface_packets.LinkCast.Unicast)
+          fictionet_interface_packets.LinkCast.Unicast))
       match o with
       | none => ok ({ self with ip := i16 }, upper1)
       | some why =>
         let l ←
-          fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8IpInputSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.refused
+          fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.refused
             fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
             self.link self.last_now why
         ok ({ self with link := l, ip := i16 }, upper1)

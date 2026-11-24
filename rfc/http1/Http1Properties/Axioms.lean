@@ -91,4 +91,6 @@ open Http1Spec.Properties
 #print axioms noContent_recv
 #print axioms noContent_within
 #print axioms abortingClient_refused
+#print axioms noContent_not_within_status
+#print axioms noContent_abort_beyond_status
 #print axioms noContent_abort_beyond

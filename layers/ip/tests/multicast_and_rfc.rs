@@ -7,7 +7,7 @@ use fictionet_codec::checksum::internet;
 use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Layer, Takes};
 use fictionet_interface_datagrams::{IpSend, Up, Upward};
-use fictionet_interface_packets::{IpInput, LinkCast};
+use fictionet_interface_packets::{IpInput, LinkCast, ToIp};
 use fictionet_layer_ip::{
     Arenas, Cidr4, Cidr6, Config, FREE, Ip, Limits, Memory, Message, NO_CIDR4, NO_CIDR6,
     NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, Route4, Route6, Slot, TxFrag, igmp, layout, mld,
@@ -166,10 +166,10 @@ fn dynamic_multicast4_rx_and_igmpv2_reports() {
     assert!(matches!(
         ip.arrive(
             0,
-            IpInput::Ipv4 {
+            ToIp::Packet(IpInput::Ipv4 {
                 bytes: &pkt,
                 link: LinkCast::Multicast,
-            }
+            })
         ),
         Arrival::Done
     ));
@@ -179,10 +179,10 @@ fn dynamic_multicast4_rx_and_igmpv2_reports() {
     assert!(matches!(
         ip.arrive(
             0,
-            IpInput::Ipv4 {
+            ToIp::Packet(IpInput::Ipv4 {
                 bytes: &pkt,
                 link: LinkCast::Multicast,
-            }
+            })
         ),
         Arrival::Up(Up::Upward(Upward::Transport { protocol: 17, .. }))
     ));
@@ -215,10 +215,10 @@ fn dynamic_multicast4_rx_and_igmpv2_reports() {
     assert!(matches!(
         ip.arrive(
             30,
-            IpInput::Ipv4 {
+            ToIp::Packet(IpInput::Ipv4 {
                 bytes: &pkt,
                 link: LinkCast::Multicast,
-            }
+            })
         ),
         Arrival::Done
     ));
@@ -250,10 +250,10 @@ fn dynamic_multicast6_rx_and_mldv2_report() {
     assert!(matches!(
         ip.arrive(
             0,
-            IpInput::Ipv6 {
+            ToIp::Packet(IpInput::Ipv6 {
                 bytes: &pkt,
                 multicast: true,
-            }
+            })
         ),
         Arrival::Done
     ));
@@ -262,10 +262,10 @@ fn dynamic_multicast6_rx_and_mldv2_report() {
     assert!(matches!(
         ip.arrive(
             0,
-            IpInput::Ipv6 {
+            ToIp::Packet(IpInput::Ipv6 {
                 bytes: &pkt,
                 multicast: true,
-            }
+            })
         ),
         Arrival::Up(Up::Upward(Upward::Transport { protocol: 17, .. }))
     ));
@@ -380,10 +380,10 @@ fn rfc1122_redirect_updates_next_hop() {
     assert!(matches!(
         ip.arrive(
             100,
-            IpInput::Ipv4 {
+            ToIp::Packet(IpInput::Ipv4 {
                 bytes: &pkt,
                 link: LinkCast::Unicast,
-            }
+            })
         ),
         Arrival::Done
     ));

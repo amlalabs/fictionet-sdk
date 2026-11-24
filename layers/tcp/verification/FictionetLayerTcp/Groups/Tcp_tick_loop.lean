@@ -2,8 +2,10 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_reached
+public import FictionetLayerTcp.Groups.conn_Conn_time_wait_due
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
+public import FictionetLayerTcp.Groups.Tcp_step_clock
 public import FictionetLayerTcp.Groups.output_Conn_retransmit_timeout
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -21,16 +23,19 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::tick]: loop 0:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::tick]: loop 0:
     Source: 'layers/tcp/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
 def Tcp.tick_loop
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (t : Clause0_Rows) (b : Bool) (now : Std.U64)
-  (count : Std.Usize) («at» : Std.Usize) :
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (t : Clause0_Rows)
+  (b : Bool) (now : Std.U64) (count : Std.Usize) («at» : Std.Usize) :
   Result (Clause0_Rows × Bool)
   := do
   if «at» < count
@@ -50,11 +55,30 @@ def Tcp.tick_loop
           let row1 ←
             output.Conn.tick
               memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-              memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst row now
+              memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+              memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+              memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row now
           let t2 := row_mut_back (some row1)
           ok (t2, row1.reports.pending)
-        else let t2 := row_mut_back o
-             ok (t2, false)
+        else
+          let b2 ←
+            conn.Conn.time_wait_due
+              memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+              memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+              memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+              memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row now
+          if b2
+          then
+            let row1 ←
+              output.Conn.tick
+                memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row now
+            let t2 := row_mut_back (some row1)
+            ok (t2, row1.reports.pending)
+          else let t2 := row_mut_back o
+               ok (t2, false)
     let b1 ← if reported
                then ok true
                else ok b
@@ -63,21 +87,23 @@ def Tcp.tick_loop
   else ok (t, b)
 partial_fixpoint
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::tick]:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::tick]:
     Source: 'layers/tcp/src/lib.rs'
     Visibility: public -/
 def Tcp.tick
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (now : Std.U64) :
-  Result (Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
+  Result (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   := do
+  let (now1, self1) ← Tcp.step_clock memoryMemoryInst self now
   let count ←
-    memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count self.rows
+    memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count self1.rows
   let (t, b) ←
-    Tcp.tick_loop memoryMemoryInst self.rows self.reports_owed now count
+    Tcp.tick_loop memoryMemoryInst self1.rows self1.reports_owed now1 count
       0#usize
-  ok { self with rows := t, reports_owed := b }
+  ok { self1 with rows := t, reports_owed := b }
 
 end fictionet_layer_tcp

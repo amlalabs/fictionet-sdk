@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetLayerTcp.Groups.conn_Bound
 public import FictionetLayerTcp.Groups.conn_State
-public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.Match
@@ -23,6 +23,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::bound_to_peer]:
@@ -44,27 +47,27 @@ def bound_to_peer
     | fictionet_proto_tcp.segment.Network.V6 _ destination =>
       ok (a = destination)
 
-/-- [fictionet_layer_tcp::matches_peer]:
+/-- [fictionet_layer_tcp::matches_peer_early]:
     Source: 'layers/tcp/src/lib.rs' -/
-def matches_peer
-  {B : Type _} (row : conn.Conn B)
+def matches_peer_early
+  {B : Type _} {E : Type _} (row : conn.Conn B E)
   (network : fictionet_proto_tcp.segment.Network) (source_port : Std.U16)
-  (destination_port : Std.U16) :
+  (destination_port : Std.U16) (state : conn.State) :
   Result Match
   := do
-  let (state, b) ←
-    match row.state with
-    | conn.State.Closed => ok (conn.State.Closed, false)
-    | conn.State.Listen => ok (conn.State.Listen, true)
-    | conn.State.SynSent => ok (conn.State.SynSent, false)
-    | conn.State.SynReceived => ok (conn.State.SynReceived, false)
-    | conn.State.Established => ok (conn.State.Established, false)
-    | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
-    | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
-    | conn.State.CloseWait => ok (conn.State.CloseWait, false)
-    | conn.State.Closing => ok (conn.State.Closing, false)
-    | conn.State.LastAck => ok (conn.State.LastAck, false)
-    | conn.State.TimeWait => ok (conn.State.TimeWait, false)
+  let b ←
+    match state with
+    | conn.State.Closed => ok false
+    | conn.State.Listen => ok true
+    | conn.State.SynSent => ok false
+    | conn.State.SynReceived => ok false
+    | conn.State.Established => ok false
+    | conn.State.FinWait1 => ok false
+    | conn.State.FinWait2 => ok false
+    | conn.State.CloseWait => ok false
+    | conn.State.Closing => ok false
+    | conn.State.LastAck => ok false
+    | conn.State.TimeWait => ok false
   if b
   then
     let b1 ← bound_to_peer row.bound network
@@ -88,33 +91,80 @@ def matches_peer
     if b1
     then ok Match.No
     else
-      if (row.ends.local_port != destination_port) || (row.ends.remote_port !=
-        source_port)
+      if row.send.max = row.send.iss
       then ok Match.No
       else
-        match row.ends.network with
-        | fictionet_proto_tcp.segment.Network.V4 «local» remote =>
-          match network with
-          | fictionet_proto_tcp.segment.Network.V4 peer us =>
-            if («local» = us) && (remote = peer)
-            then ok Match.Connection
-            else ok Match.No
-          | fictionet_proto_tcp.segment.Network.V6 _ _ => ok Match.No
-        | fictionet_proto_tcp.segment.Network.V6 «local» remote =>
-          match network with
-          | fictionet_proto_tcp.segment.Network.V4 _ _ => ok Match.No
-          | fictionet_proto_tcp.segment.Network.V6 peer us =>
-            if («local» = us) && (remote = peer)
-            then ok Match.Connection
-            else ok Match.No
+        if (row.ends.local_port != destination_port) || (row.ends.remote_port
+          != source_port)
+        then ok Match.No
+        else
+          match row.ends.network with
+          | fictionet_proto_tcp.segment.Network.V4 «local» remote =>
+            match network with
+            | fictionet_proto_tcp.segment.Network.V4 peer us =>
+              if («local» = us) && (remote = peer)
+              then ok Match.Connection
+              else ok Match.No
+            | fictionet_proto_tcp.segment.Network.V6 _ _ => ok Match.No
+          | fictionet_proto_tcp.segment.Network.V6 «local» remote =>
+            match network with
+            | fictionet_proto_tcp.segment.Network.V4 _ _ => ok Match.No
+            | fictionet_proto_tcp.segment.Network.V6 peer us =>
+              if («local» = us) && (remote = peer)
+              then ok Match.Connection
+              else ok Match.No
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::find_for]: loop 0:
+/-- [fictionet_layer_tcp::matches_peer]:
+    Source: 'layers/tcp/src/lib.rs' -/
+def matches_peer
+  {B : Type _} {E : Type _} (row : conn.Conn B E)
+  (network : fictionet_proto_tcp.segment.Network) (source_port : Std.U16)
+  (destination_port : Std.U16) :
+  Result Match
+  := do
+  let (state, b) ←
+    match row.state with
+    | conn.State.Closed => ok (conn.State.Closed, true)
+    | conn.State.Listen => ok (conn.State.Listen, true)
+    | conn.State.SynSent => ok (conn.State.SynSent, true)
+    | conn.State.SynReceived => ok (conn.State.SynReceived, false)
+    | conn.State.Established => ok (conn.State.Established, false)
+    | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
+    | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
+    | conn.State.CloseWait => ok (conn.State.CloseWait, false)
+    | conn.State.Closing => ok (conn.State.Closing, false)
+    | conn.State.LastAck => ok (conn.State.LastAck, false)
+    | conn.State.TimeWait => ok (conn.State.TimeWait, false)
+  if b
+  then matches_peer_early row network source_port destination_port state
+  else
+    if (row.ends.local_port != destination_port) || (row.ends.remote_port !=
+      source_port)
+    then ok Match.No
+    else
+      match row.ends.network with
+      | fictionet_proto_tcp.segment.Network.V4 «local» remote =>
+        match network with
+        | fictionet_proto_tcp.segment.Network.V4 peer us =>
+          if («local» = us) && (remote = peer)
+          then ok Match.Connection
+          else ok Match.No
+        | fictionet_proto_tcp.segment.Network.V6 _ _ => ok Match.No
+      | fictionet_proto_tcp.segment.Network.V6 «local» remote =>
+        match network with
+        | fictionet_proto_tcp.segment.Network.V4 _ _ => ok Match.No
+        | fictionet_proto_tcp.segment.Network.V6 peer us =>
+          if («local» = us) && (remote = peer)
+          then ok Match.Connection
+          else ok Match.No
+
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::find_for]: loop 0:
     Source: 'layers/tcp/src/lib.rs' -/
 @[rust_loop]
 def Tcp.find_for_loop
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (t : Clause0_Rows)
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (t : Clause0_Rows)
   (network : fictionet_proto_tcp.segment.Network) (source_port : Std.U16)
   (destination_port : Std.U16) (count : Std.Usize) (listener : Std.Usize)
   («at» : Std.Usize) :
@@ -149,12 +199,13 @@ def Tcp.find_for_loop
        else ok none
 partial_fixpoint
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Rows, Clause0_Owed>}::find_for]:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::find_for]:
     Source: 'layers/tcp/src/lib.rs' -/
 def Tcp.find_for
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Rows
-  Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed)
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (network : fictionet_proto_tcp.segment.Network) (source_port : Std.U16)
   (destination_port : Std.U16) :
   Result (Option Std.Usize)

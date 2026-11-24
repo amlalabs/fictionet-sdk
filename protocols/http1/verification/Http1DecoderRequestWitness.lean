@@ -18,16 +18,16 @@ namespace Http1DecoderRequest.Witness
 
 /-- Limits of 64 octets, and a method of at most 8. -/
 def config : http1.head.Config :=
-  ⟨⟨64#usize, 64#usize, 8#usize, 64#usize, 64#usize⟩, 1048576#u64⟩
+  ⟨⟨64#usize, 64#usize, 8#usize, 64#usize, 64#usize, 82#usize⟩, 1048576#u64⟩
 
 /-- The same limits as the spec states them. -/
-def lim : Limits := ⟨64, 64, 8, 64, 64, 0⟩
+def lim : Limits := ⟨64, 64, 8, 64, 64, 0, 82⟩
 
 theorem server_ok : ∃ d0, http1.decoder.Decoder.impl.server 256#usize 32#usize config = ok (some d0) := by
   unfold http1.decoder.Decoder.impl.server http1.decoder.Decoder.new
   rw [Http1BridgeDecoder.fits_spec]
   have : Http1BridgeDecoder.Fits config.limits true 256 32 := by
-    simp [Http1BridgeDecoder.Fits, Http1BridgeDecoder.headLimit, config]
+    simp [Http1BridgeDecoder.Fits, Http1BridgeDecoder.headLimit, Http1BridgeDecoder.respNeed, config]
     scalar_tac
   simp [this, http1.lines.Scanner.new, http1.chunk_line.ChunkLine.new,
     http1.numeral.Numeral.new, http1.decoder.bounds]

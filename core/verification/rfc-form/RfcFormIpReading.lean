@@ -16,6 +16,10 @@ set_option autoImplicit false
 
 namespace RfcFormIpReading
 
+/-- Maximum IP packet length in octets (16-bit IPv4 Total Length / IPv6
+non-jumbogram upper bound, RFC 791 section 3.1 / RFC 8200 section 3). -/
+def ipMaxPacketLen : Nat := 65535
+
 /-- Wire octets of a translated `List U8`. -/
 def ipWire (l : List U8) : List UInt8 :=
   l.map (fun x : U8 => UInt8.ofBitVec x.bv)
@@ -212,7 +216,7 @@ def ipReadErr6 (e : fictionet_interface_datagrams.Errored (Slice U8))
 def ipReading :
     Machines.Reading
       Whole.Below Whole.Up Whole.FromTransport Whole.Down
-      (Machines.Calls.Took (fictionet_interface_packets.IpInput (Slice U8))
+      (Machines.Calls.Took (fictionet_interface_packets.ToIp (Slice U8))
         fictionet_interface_datagrams.SendRefusal)
       (Machines.Calls.Told
         (fictionet_interface_datagrams.Up
@@ -232,14 +236,16 @@ def ipReading :
         fictionet_interface_packets.Taken) where
   below := fun _ x =>
     match x with
-    | .record (.Ipv4 b link) => .input (.ipv4 (ipWire b.val) (ipCastOf link))
-    | .record (.Ipv6 b mc) => .input (.ipv6 (ipWire b.val) mc)
-    | .record (.Failure f) => .input (.failure
+    | .record (.Packet (.Ipv4 b link)) => .input (.ipv4 (ipWire b.val) (ipCastOf link))
+    | .record (.Packet (.Ipv6 b mc)) => .input (.ipv6 (ipWire b.val) mc)
+    | .record (.Packet (.Failure f)) => .input (.failure
         { ipv6 := match f.destination with | .V6 _ => true | .V4 _ => false
           source := ipAddrOf f.source
           destination := ipAddrOf f.destination
           tos := f.tos.val
           nextHop := ipAddrOf f.next_hop })
+    | .record (.Address _) | .record (.Unreachable _) | .record (.Parameters _) => .input (.failure
+        { ipv6 := false, source := [], destination := [], tos := 0, nextHop := [] })
     | .never f => .unsent (ipSendRefusalOf f)
   above := fun _ w =>
     match w with
@@ -271,7 +277,7 @@ def ipReading :
 
 /-- Lower refusal relation: `Ip::arrive` never returns `Arrival::Refused`. -/
 def ipBack (_ : fictionet_interface_packets.Taken)
-    (_ : fictionet_interface_packets.IpInput (Slice U8)) : Prop :=
+    (_ : fictionet_interface_packets.ToIp (Slice U8)) : Prop :=
   True
 
 /-- Upper refusal `why` holds the upward record `x` IP handed up. -/

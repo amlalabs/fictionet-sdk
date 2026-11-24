@@ -29,6 +29,11 @@ pub struct Limits {
     pub max_trailer: usize,
     /// The longest field line (RFC 9110 5.4).
     pub max_field_line: usize,
+    /// The longest status-line a client reads, its CRLF excluded. A
+    /// recipient expects an element to "fit within a reasonable buffer
+    /// size" (RFC 9110 2.3); a client generates no status-line, so the
+    /// MUST of 2.3 asks nothing longer of it.
+    pub max_status_line: usize,
 }
 
 /// What a decoder is set up with, fixed for the connection

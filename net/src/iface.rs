@@ -42,6 +42,7 @@ use fictionet_stack::{
 
 use crate::phy::{Device, Medium, RxToken, TxToken};
 use crate::socket::dns::DnsRuntime;
+use crate::socket::tcp::RunTable;
 use crate::socket::{AnySocket, Socket};
 use crate::storage::ManagedSlice;
 use crate::time::{Duration, Instant};
@@ -974,13 +975,13 @@ pub(crate) struct SocketRows<'a> {
     tcp_end: usize,
 }
 
-impl<'a> Rows<Conn<ManagedSlice<'a, u8>>> for SocketRows<'a> {
+impl<'a> Rows<Conn<ManagedSlice<'a, u8>, RunTable>> for SocketRows<'a> {
     #[inline]
     fn count(&self) -> usize {
         self.tcp_end
     }
     #[inline]
-    fn row(&self, at: usize) -> Option<&Conn<ManagedSlice<'a, u8>>> {
+    fn row(&self, at: usize) -> Option<&Conn<ManagedSlice<'a, u8>, RunTable>> {
         match self.storage.as_ref().get(at) {
             Some(SocketStorage {
                 socket: Some(Socket::Tcp(s)),
@@ -989,7 +990,7 @@ impl<'a> Rows<Conn<ManagedSlice<'a, u8>>> for SocketRows<'a> {
         }
     }
     #[inline]
-    fn row_mut(&mut self, at: usize) -> Option<&mut Conn<ManagedSlice<'a, u8>>> {
+    fn row_mut(&mut self, at: usize) -> Option<&mut Conn<ManagedSlice<'a, u8>, RunTable>> {
         match self.storage.as_mut().get_mut(at) {
             Some(SocketStorage {
                 socket: Some(Socket::Tcp(s)),
@@ -1000,11 +1001,13 @@ impl<'a> Rows<Conn<ManagedSlice<'a, u8>>> for SocketRows<'a> {
 }
 
 /// The TCP layer's memory in a [`SocketSet`]: in-place storage over the
-/// caller's [`SocketStorage`] slice and fixed reset ring, zero heap allocation.
+/// caller's [`SocketStorage`] slice and fixed reset ring. Each socket's two
+/// run tables are made once, when the socket is.
 pub(crate) struct TcpArena<'a>(core::marker::PhantomData<&'a ()>);
 
 impl<'a> TcpMemory for TcpArena<'a> {
     type Buffer = ManagedSlice<'a, u8>;
+    type Runs = RunTable;
     type Rows = SocketRows<'a>;
     type Owed = [TcpOwed; RESETS];
 }
@@ -1319,6 +1322,7 @@ impl<'a> SocketSet<'a> {
                 reports_owed: false,
                 deferred_mask: 0,
                 deferred_at: u64::MAX,
+                clock: 0,
             },
             udp: UdpState::new(),
             bounds,

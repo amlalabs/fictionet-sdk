@@ -59,8 +59,20 @@ package layerTcp where
 -- RFC 9438 fixed-point CUBIC congestion control against rfc/tcp/TcpProtoSpec/Cubic.
 @[default_target] lean_lib TcpLayerCubic
 
+-- RFC 6582 NewReno and RFC 5681 equation (2) against rfc/tcp/TcpProtoSpec/NewReno.
+@[default_target] lean_lib TcpLayerNewReno
+
 -- RFC 2018 / RFC 6675 SACK and RFC 3168 ECN against rfc/tcp.
 @[default_target] lean_lib TcpLayerSackEcn
+
+-- RFC 6675 section 4: the run table as the SACK scoreboard (IsLost, SetPipe, NextSeg rule 1) against rfc/tcp.
+@[default_target] lean_lib TcpLayerScoreboard
+
+-- SACK scoreboard Runs<E> invariant and preservation (clear, prune_below, add, ingest_sack).
+@[default_target] lean_lib TcpLayerSackInv
+
+-- RFC 6675 section 5: the connection's SACK loss recovery (sack_recovery, plan_lost, plan_first, plan_owed, resent) against rfc/tcp.
+@[default_target] lean_lib TcpLayerSackRecovery
 
 -- Tier-1 RFC gaps 1-6 (R1/R2, Karn RTT, TOS/TTL, upward reports/URG, host OPEN, challenge-ACK/TW reuse).
 @[default_target] lean_lib TcpLayerTier1
@@ -68,8 +80,38 @@ package layerTcp where
 -- Whole-layer TCP top theorems against TcpProtoSpec.HostCalls.form (MeetsRfc + PadsNothing).
 @[default_target] lean_lib TcpLayerTop
 
+-- Frozen 4-group TCP top relational invariant (RowsInv, NotBeforeInv, DueInv, CleanAt, HostWakeEq).
+@[default_target] lean_lib TcpLayerTopInv
+
+-- Base case (Tcp.new -> TcpTopRel) and Check B2 closed witness (tcp_starts_net_default).
+@[default_target] lean_lib TcpLayerTopStart
+
+-- Frozen 4-phase interfaces (Handshake, Data, Close, Timers) and top assembly (tcp_meets_rfc_of_phases).
+@[default_target] lean_lib TcpLayerTopAssembly
+
 -- RFC 9293 section 3.10.4: the FIN bit of the segment a pull writes against rfc/tcp (FinAfterCloseOk, finSeqOf).
 @[default_target] lean_lib TcpLayerSegmentFin
 
 -- RFC 9293 section 3.10.4: a CLOSE the row takes queues the FIN, and the FIN goes once the queued text is out.
 @[default_target] lean_lib TcpLayerCloseFin
+
+-- Phase 4: clearing Form 2 deferrals (Layer.unblocked keeps TcpTopRel).
+@[default_target] lean_lib TcpLayerTopTimersDeferred
+
+-- Phase 4: the host's wake, Tcp::earliest's walk over rows.
+@[default_target] lean_lib TcpLayerTopTimersWake
+
+-- Phase 4: Tcp::deferred_chosen and Tcp::earliest with nothing deferred.
+@[default_target] lean_lib TcpLayerTopTimersChosen
+
+-- Recoverability of the host log: the delete step through HostReads (shared by Phases 1-4).
+@[default_target] lean_lib TcpLayerTopRecoverable
+
+-- Invariant-independent RFC endpoint-trace and HostReads snoc preservation lemmas (shared by Phases 2-3).
+@[default_target] lean_lib TcpLayerTopDataRfc
+
+-- Pure TcpProtoSpec preservation for STATUS / setting user calls (shared by Phases 1-4).
+@[default_target] lean_lib TcpLayerTopHandshakeUserTrace
+
+-- Pure TcpProtoSpec reclaim-close & finishing lemmas (shared by Phases 1-4).
+@[default_target] lean_lib TcpLayerTopHandshakeReclaim

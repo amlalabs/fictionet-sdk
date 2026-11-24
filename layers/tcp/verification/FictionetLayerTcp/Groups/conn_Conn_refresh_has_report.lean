@@ -2,7 +2,8 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_CloseReport
-public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_IcmpReport_NONE
 public import FictionetLayerTcp.Groups.conn_Report
 @[expose] public section
@@ -21,21 +22,27 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Conn<B>}::refresh_has_report]:
+/-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Conn<B, E>}::refresh_has_report]:
     Source: 'layers/tcp/src/conn.rs'
     Visibility: public -/
 def conn.Conn.refresh_has_report
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) :
-  Result (conn.Conn B)
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) :
+  Result (conn.Conn B E)
   := do
   let b ←
     match self.reports.close with
     | conn.CloseReport.None => ok true
     | conn.CloseReport.Normal => ok false
     | conn.CloseReport.Aborted => ok false
+    | conn.CloseReport.UserTimeout => ok false
     | conn.CloseReport.Closing => ok false
   ok
     {
@@ -57,14 +64,16 @@ def conn.Conn.refresh_has_report
           }
     }
 
-/-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Conn<B>}::take_report]:
+/-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Conn<B, E>}::take_report]:
     Source: 'layers/tcp/src/conn.rs'
     Visibility: public -/
 def conn.Conn.take_report
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) :
-  Result ((Option conn.Report) × (conn.Conn B))
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) :
+  Result ((Option conn.Report) × (conn.Conn B E))
   := do
   if self.reports.pending
   then
@@ -73,6 +82,8 @@ def conn.Conn.take_report
       | conn.CloseReport.None => ok (conn.CloseReport.None, true)
       | conn.CloseReport.Normal => ok (conn.CloseReport.Normal, false)
       | conn.CloseReport.Aborted => ok (conn.CloseReport.Aborted, false)
+      | conn.CloseReport.UserTimeout =>
+        ok (conn.CloseReport.UserTimeout, false)
       | conn.CloseReport.Closing => ok (conn.CloseReport.Closing, false)
     if b
     then
@@ -80,7 +91,8 @@ def conn.Conn.take_report
       then
         let self1 ←
           conn.Conn.refresh_has_report coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
             { self with reports := { self.reports with urgent := false } }
         ok (some (conn.Report.Urgent self.reports.urgent_remaining), self1)
       else
@@ -88,7 +100,8 @@ def conn.Conn.take_report
         then
           let self1 ←
             conn.Conn.refresh_has_report coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst
               {
                 self
                   with
@@ -101,7 +114,8 @@ def conn.Conn.take_report
           then
             let self1 ←
               conn.Conn.refresh_has_report coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst
                 { self with reports := { self.reports with r1 := false } }
             ok (some conn.Report.ExcessiveRetransmission, self1)
           else
@@ -110,7 +124,8 @@ def conn.Conn.take_report
     else
       let self1 ←
         conn.Conn.refresh_has_report coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
           {
             self
               with
@@ -120,6 +135,8 @@ def conn.Conn.take_report
       | conn.CloseReport.None => ok (none, self1)
       | conn.CloseReport.Normal => ok (some conn.Report.ClosedNormally, self1)
       | conn.CloseReport.Aborted => ok (some conn.Report.Aborted, self1)
+      | conn.CloseReport.UserTimeout =>
+        ok (some conn.Report.UserTimeout, self1)
       | conn.CloseReport.Closing => ok (some conn.Report.Closing, self1)
   else ok (none, self)
 

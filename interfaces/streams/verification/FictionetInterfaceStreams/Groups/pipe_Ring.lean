@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetInterfaceStreams.Groups.pipe_Writing
+public import FictionetInterfaceStreams.Groups.pipe_Error
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,5 +28,208 @@ structure pipe.Ring (N : Std.Usize) where
   start : Std.Usize
   held : Std.Usize
   writing : pipe.Writing
+
+/-- [fictionet_interface_streams::pipe::{fictionet_interface_streams::pipe::Ring<N>}::new]:
+    Source: 'interfaces/streams/src/pipe.rs'
+    Visibility: public -/
+def pipe.Ring.new (N : Std.Usize) : Result (pipe.Ring N) := do
+  let a := Array.repeat N 0#u8
+  ok
+    {
+      octets := a,
+      start := 0#usize,
+      held := 0#usize,
+      writing := pipe.Writing.Open
+    }
+
+/-- [fictionet_interface_streams::pipe::{fictionet_interface_streams::pipe::Ring<N>}::readable]:
+    Source: 'interfaces/streams/src/pipe.rs' -/
+def pipe.Ring.readable
+  {N : Std.Usize} (self : pipe.Ring N) :
+  Result ((Slice Std.U8) × (Slice Std.U8))
+  := do
+  let to_end ← N - self.start
+  if self.held <= to_end
+  then
+    let stop ← self.start + self.held
+    let s ←
+      core.array.Array.index (core.ops.index.IndexSlice
+        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) self.octets
+        { start := self.start, «end» := stop }
+    let s1 ←
+      core.array.Array.index (core.ops.index.IndexSlice
+        (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) self.octets
+        { «end» := 0#usize }
+    ok (s, s1)
+  else
+    let wrapped ← self.held - to_end
+    let s ←
+      core.array.Array.index (core.ops.index.IndexSlice
+        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) self.octets
+        { start := self.start, «end» := N }
+    let s1 ←
+      core.array.Array.index (core.ops.index.IndexSlice
+        (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) self.octets
+        { «end» := wrapped }
+    ok (s, s1)
+
+/-- [fictionet_interface_streams::pipe::{fictionet_interface_streams::pipe::Ring<N>}::readable_front_mut]:
+    Source: 'interfaces/streams/src/pipe.rs' -/
+def pipe.Ring.readable_front_mut
+  {N : Std.Usize} (self : pipe.Ring N) :
+  Result ((Option (Slice Std.U8)) × (Option (Slice Std.U8) → pipe.Ring N))
+  := do
+  if self.held = 0#usize
+  then let back := fun o => self
+       ok (none, back)
+  else
+    let to_end ← N - self.start
+    if self.held <= to_end
+    then
+      let stop ← self.start + self.held
+      let (s, index_mut_back) ←
+        core.array.Array.index_mut (core.ops.index.IndexMutSlice
+          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) self.octets
+          { start := self.start, «end» := stop }
+      let back :=
+        fun o =>
+          let s1 := match o with
+                    | some s2 => s2
+                    | _ => s
+          let a := index_mut_back s1
+          { self with octets := a }
+      ok (some s, back)
+    else
+      let (s, index_mut_back) ←
+        core.array.Array.index_mut (core.ops.index.IndexMutSlice
+          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) self.octets
+          { start := self.start, «end» := N }
+      let back :=
+        fun o =>
+          let s1 := match o with
+                    | some s2 => s2
+                    | _ => s
+          let a := index_mut_back s1
+          { self with octets := a }
+      ok (some s, back)
+
+/-- [fictionet_interface_streams::pipe::{fictionet_interface_streams::pipe::Ring<N>}::free_front]:
+    Source: 'interfaces/streams/src/pipe.rs' -/
+def pipe.Ring.free_front
+  {N : Std.Usize} (self : pipe.Ring N) : Result (Std.Usize × Std.Usize) := do
+  let to_end ← N - self.start
+  if self.held < to_end
+  then let tail ← self.start + self.held
+       let i ← N - tail
+       ok (tail, i)
+  else let tail ← self.held - to_end
+       let i ← self.start - tail
+       ok (tail, i)
+
+/-- [fictionet_interface_streams::pipe::{fictionet_interface_streams::pipe::Ring<N>}::writable_front_mut]:
+    Source: 'interfaces/streams/src/pipe.rs' -/
+def pipe.Ring.writable_front_mut
+  {N : Std.Usize} (self : pipe.Ring N) :
+  Result ((Option (Slice Std.U8)) × (Option (Slice Std.U8) → pipe.Ring N))
+  := do
+  let i ← if self.held = 0#usize
+            then ok 0#usize
+            else ok self.start
+  if self.held >= N
+  then let back := fun o => { self with start := i }
+       ok (none, back)
+  else
+    let (tail, length) ← pipe.Ring.free_front { self with start := i }
+    let stop ← tail + length
+    let (s, index_mut_back) ←
+      core.array.Array.index_mut (core.ops.index.IndexMutSlice
+        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) self.octets
+        { start := tail, «end» := stop }
+    let back :=
+      fun o =>
+        let s1 := match o with
+                  | some s2 => s2
+                  | _ => s
+        let a := index_mut_back s1
+        { self with octets := a, start := i }
+    ok (some s, back)
+
+/-- [fictionet_interface_streams::pipe::{fictionet_interface_streams::pipe::Ring<N>}::send]:
+    Source: 'interfaces/streams/src/pipe.rs' -/
+def pipe.Ring.send
+  {N : Std.Usize} (self : pipe.Ring N) (count : Std.U64) :
+  Result ((Option pipe.Error) × (pipe.Ring N))
+  := do
+  let (w, b) ←
+    match self.writing with
+    | pipe.Writing.Open => ok (pipe.Writing.Open, false)
+    | pipe.Writing.Closed => ok (pipe.Writing.Closed, true)
+  if b
+  then ok (some pipe.Error.Closing, { self with writing := w })
+  else
+    if self.held >= N
+    then ok (some pipe.Error.Room, { self with writing := w })
+    else
+      let (_, length) ← pipe.Ring.free_front { self with writing := w }
+      let i ← lift (UScalar.cast .U64 length)
+      if count > i
+      then ok (some pipe.Error.Room, { self with writing := w })
+      else
+        let i1 ← lift (UScalar.cast .Usize count)
+        let i2 ← self.held + i1
+        ok (none, { self with held := i2, writing := w })
+
+/-- [fictionet_interface_streams::pipe::{fictionet_interface_streams::pipe::Ring<N>}::receive]:
+    Source: 'interfaces/streams/src/pipe.rs' -/
+def pipe.Ring.receive
+  {N : Std.Usize} (self : pipe.Ring N) (count : Std.U64) :
+  Result ((Option pipe.Error) × (pipe.Ring N))
+  := do
+  let i ← lift (UScalar.cast .U64 self.held)
+  if count > i
+  then ok (some pipe.Error.Ready, self)
+  else
+    let taken ← lift (UScalar.cast .Usize count)
+    let to_end ← N - self.start
+    let i1 ← if taken < to_end
+               then self.start + taken
+               else taken - to_end
+    let i2 ← self.held - taken
+    ok (none, { self with start := i1, held := i2 })
+
+/-- [fictionet_interface_streams::pipe::{fictionet_interface_streams::pipe::Ring<N>}::close]:
+    Source: 'interfaces/streams/src/pipe.rs' -/
+def pipe.Ring.close
+  {N : Std.Usize} (self : pipe.Ring N) :
+  Result ((Option pipe.Error) × (pipe.Ring N))
+  := do
+  let (w, b) ←
+    match self.writing with
+    | pipe.Writing.Open => ok (pipe.Writing.Open, false)
+    | pipe.Writing.Closed => ok (pipe.Writing.Closed, true)
+  if b
+  then ok (some pipe.Error.Closing, { self with writing := w })
+  else ok (none, { self with writing := pipe.Writing.Closed })
+
+/-- [fictionet_interface_streams::pipe::{fictionet_interface_streams::pipe::Ring<N>}::clear]:
+    Source: 'interfaces/streams/src/pipe.rs' -/
+def pipe.Ring.clear
+  {N : Std.Usize} (self : pipe.Ring N) : Result (pipe.Ring N) := do
+  ok { self with start := 0#usize, held := 0#usize }
+
+/-- [fictionet_interface_streams::pipe::{impl core::default::Default for fictionet_interface_streams::pipe::Ring<N>}::default]:
+    Source: 'interfaces/streams/src/pipe.rs'
+    Visibility: public -/
+def pipe.Ring.Insts.CoreDefaultDefault.default
+  (N : Std.Usize) : Result (pipe.Ring N) := do
+  pipe.Ring.new N
+
+/-- Trait implementation: [fictionet_interface_streams::pipe::{impl core::default::Default for fictionet_interface_streams::pipe::Ring<N>}]
+    Source: 'interfaces/streams/src/pipe.rs' -/
+@[reducible]
+def pipe.Ring.Insts.CoreDefaultDefault (N : Std.Usize) : core.default.Default
+  (pipe.Ring N) := {
+  default := pipe.Ring.Insts.CoreDefaultDefault.default N
+}
 
 end fictionet_interface_streams

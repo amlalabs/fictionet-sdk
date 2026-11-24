@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.conn_Ends_Insts_CoreCmpPartialEqEnds_eq
+public import FictionetLayerTcp.Groups.conn_opt_u8_eq
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -19,27 +20,27 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::Reset> for fictionet_layer_tcp::conn::Reset}::eq]:
     Source: 'layers/tcp/src/conn.rs'
     Visibility: public -/
 def conn.Reset.Insts.CoreCmpPartialEqReset.eq
   (self : conn.Reset) (other : conn.Reset) : Result Bool := do
-  let self1 := read_discriminant self
-  let other1 := read_discriminant other
-  if self1 = other1
-  then
-    match self with
+  match self with
+  | conn.Reset.None =>
+    match other with
     | conn.Reset.None => ok true
-    | conn.Reset.Owed __self_0 __self_1 =>
-      match other with
-      | conn.Reset.None => ok true
-      | conn.Reset.Owed __arg1_0 __arg1_1 =>
-        let b ← lift (core.cmp.impls.PartialEqU32.eq __self_1 __arg1_1)
-        if b
-        then conn.Ends.Insts.CoreCmpPartialEqEnds.eq __self_0 __arg1_0
-        else ok false
-  else ok false
+    | conn.Reset.Owed _ _ _ _ => ok false
+  | conn.Reset.Owed e1 s1 t1 h1 =>
+    match other with
+    | conn.Reset.None => ok false
+    | conn.Reset.Owed e2 s2 t2 h2 =>
+      let b ← conn.Ends.Insts.CoreCmpPartialEqEnds.eq e1 e2
+      let b1 ← conn.opt_u8_eq h1 h2
+      ok (((b && (s1 = s2)) && (t1 = t2)) && b1)
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::Reset> for fictionet_layer_tcp::conn::Reset}]
     Source: 'layers/tcp/src/conn.rs' -/
@@ -47,6 +48,15 @@ def conn.Reset.Insts.CoreCmpPartialEqReset.eq
 def conn.Reset.Insts.CoreCmpPartialEqReset : core.cmp.PartialEq conn.Reset
   conn.Reset := {
   eq := conn.Reset.Insts.CoreCmpPartialEqReset.eq
+}
+
+/-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::Eq for fictionet_layer_tcp::conn::Reset}]
+    Source: 'layers/tcp/src/conn.rs' -/
+@[reducible]
+impl_def conn.Reset.Insts.CoreCmpEq : core.cmp.Eq conn.Reset := {
+  partialEqInst := conn.Reset.Insts.CoreCmpPartialEqReset
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    conn.Reset.Insts.CoreCmpEq
 }
 
 end fictionet_layer_tcp

@@ -213,9 +213,9 @@ inductive Below (Message : Type) where
 /-- What the application asks of the host. -/
 inductive Above where
   /-- An OPEN: it names no record; the host returns one. -/
-  | opens (o : Opens) (c : UserCall)
+  | opens (o : Opens) (c : UserAsk)
   /-- Another call, on the record `nm`. -/
-  | call (nm : Nat) (c : UserCall)
+  | call (nm : Nat) (c : UserAsk)
 
 /-- What the host tells the application. -/
 inductive Up where
@@ -335,13 +335,13 @@ def PairsLinked : List (Inc Message) → Prop
       PairsLinked (d :: rest)
   | _ => True
 
-/-- `ReopenOk` of each reopened log and the log before it, over the IP
+/-- `ReopenOkUntimed` of each reopened log and the log before it, over the IP
 layer of their pair, as `Reopens`. -/
 def IncReopens {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) (tolPpm : Nat) :
     List (Inc Message) → Prop
   | b :: c :: rest =>
     (c.start = .reopened → ∀ net, network b.pair = some net →
-      ReopenOk cfgOf secret net tolPpm b.agreed b.proto c.agreed c.proto
+      ReopenOkUntimed cfgOf secret net tolPpm b.agreed b.proto c.agreed c.proto
         (proj (entries (resumedOwn (rest.map Inc.toConn))))) ∧
       IncReopens cfgOf secret tolPpm (c :: rest)
   | _ => True

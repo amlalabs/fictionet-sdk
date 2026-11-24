@@ -220,6 +220,16 @@ private theorem sub0_val {a b c : U64} (h : seq.sub0 a b = ok c) :
   simp only [UScalarTy.numBits] at ha ⊢
   omega
 
+private theorem covers_val {a r : U64} {b : Bool} (h : congestion.covers a r = ok b) :
+    (b = true ↔ r.val < a.val - 1) := by
+  unfold congestion.covers at h
+  obtain ⟨i, hi, h⟩ := bind_ok_inv h
+  have hiv := sub0_val hi
+  rw [← ok_inj h, decide_eq_true_iff]
+  show r.val < i.val ↔ r.val < a.val - 1
+  rw [hiv]
+  exact Iff.rfl
+
 private theorem u64_max_val : UScalar.max .U64 = 18446744073709551615 := by
   rw [UScalar.max_def]
   simp [UScalarTy.numBits]
@@ -1230,8 +1240,8 @@ theorem cubic_on_ece_rfc (c c' : congestion.Congestion) (cb cb' : congestion.Cub
 `K = 0`, `W_max = 0`, `epoch_active = false`, `cwnd_prior`, and `ssthresh`
 within `< 1` byte. -/
 theorem cubic_timeout_rfc (c c' : congestion.Congestion) (cb cb' : congestion.Cubic)
-    (flight : U64)
-    (h : congestion.cubic_timeout c cb flight = ok (c', cb')) :
+    (flight next : U64)
+    (h : congestion.cubic_timeout c cb flight next = ok (c', cb')) :
     ∃ s_rfc : TcpProtoSpec.Cubic.State,
       TcpProtoSpec.Cubic.TimeoutOk cb⟦c, cb⟧ flight.val s_rfc ∧
       (c'.cwnd.val : ℝ) = s_rfc.cwnd ∧
@@ -1245,6 +1255,7 @@ theorem cubic_timeout_rfc (c c' : congestion.Congestion) (cb cb' : congestion.Cu
   cases hr : c.recovery with
   | Timeout =>
     simp only [hr, bind_ok, ↓reduceIte] at h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨hc', hcb'⟩ := Prod.mk.inj (ok_inj h)
     subst hc'; subst hcb'
     refine ⟨{ cb⟦c, cb⟧ with
@@ -1253,7 +1264,11 @@ theorem cubic_timeout_rfc (c c' : congestion.Congestion) (cb cb' : congestion.Cu
     simp [TcpProtoSpec.Cubic.TimeoutOk]
   | None | Fast =>
     simp only [hr, bind_ok, Bool.false_eq_true, ↓reduceIte] at h
-    obtain ⟨i, hi, h⟩ := bind_ok_inv h
+    obtain ⟨⟨o, cbo⟩, ho, h⟩ := bind_ok_inv h
+    obtain ⟨i, hi, ho⟩ := bind_ok_inv ho
+    obtain ⟨ho1, ho2⟩ := Prod.mk.inj (ok_inj ho)
+    subst ho1; subst ho2
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨hc', hcb'⟩ := Prod.mk.inj (ok_inj h)
     subst hc'; subst hcb'
     obtain ⟨hi_lo, hi_hi, -⟩ := cubic_ssthresh_rfc flight c.mss i hi
@@ -1668,8 +1683,8 @@ private theorem cubic_ca_delta_pos_step (c c' : congestion.Congestion) (cb_out c
     rw [hi15v, hmw_def]; omega
 
 private theorem cubic_new_ack_nonfast (c c' : congestion.Congestion) (cb cb' : congestion.Cubic)
-    (acked rtt_ms now : U64) (app_limited : Bool)
-    (h : congestion.cubic_new_ack c cb acked rtt_ms now app_limited = ok (c', cb'))
+    (acked ack rtt_ms now : U64) (app_limited : Bool)
+    (h : congestion.cubic_new_ack c cb acked ack rtt_ms now app_limited = ok (c', cb'))
     (hnf : c.recovery ≠ congestion.Recovery.Fast)
     (hcwnd : c.cwnd.val ≤ 65535 * 2 ^ 14)
     (hmss : c.mss.val ≤ 65535 * 2 ^ 14)
@@ -1754,13 +1769,14 @@ private theorem cubic_new_ack_nonfast (c c' : congestion.Congestion) (cb cb' : c
             c.cwnd.val ≤ c'.cwnd.val ∧
             c'.cwnd.val ≤ min (c.cwnd.val + c.mss.val) (65535 * 2 ^ 14))) := by
   unfold congestion.cubic_new_ack at h
-  obtain ⟨b_rec, hb_rec, h⟩ := bind_ok_inv h
+  obtain ⟨⟨r_rec, b_rec⟩, hb_rec, h⟩ := bind_ok_inv h
   have hb_false : b_rec = false := by
     cases hr : c.recovery with
-    | None => rw [hr] at hb_rec; exact (ok_inj hb_rec).symm
+    | None => rw [hr] at hb_rec; exact (Prod.mk.inj (ok_inj hb_rec)).2.symm
     | Fast => exact absurd hr hnf
-    | Timeout => rw [hr] at hb_rec; exact (ok_inj hb_rec).symm
+    | Timeout => rw [hr] at hb_rec; exact (Prod.mk.inj (ok_inj hb_rec)).2.symm
   subst hb_false
+  simp only [uncurry_apply_pair] at h
   simp only [Bool.false_eq_true, ↓reduceIte] at h
   by_cases hack0 : acked = 0#u64
   · simp only [hack0, ↓reduceIte] at h
@@ -1986,16 +2002,17 @@ real-arithmetic RFC 9438 specification across all phases:
   region (`RenoFriendlyOk`), and concave/convex region (strict `< 1` byte
   `targetWindow` refinement and zero-drift `caIncrement` accumulator). -/
 theorem cubic_new_ack_rfc (c c' : congestion.Congestion) (cb cb' : congestion.Cubic)
-    (acked rtt_ms now : U64) (app_limited : Bool)
-    (h : congestion.cubic_new_ack c cb acked rtt_ms now app_limited = ok (c', cb'))
+    (acked ack rtt_ms now : U64) (app_limited : Bool)
+    (h : congestion.cubic_new_ack c cb acked ack rtt_ms now app_limited = ok (c', cb'))
     (hcwnd : c.cwnd.val ≤ 65535 * 2 ^ 14)
     (hmss : c.mss.val ≤ 65535 * 2 ^ 14)
     (hacked : acked.val ≤ 65535 * 2 ^ 14)
     (ht : now.val + rtt_ms.val ≤ 2 ^ 64 - 1) :
-    c'.recovery = congestion.Recovery.None ∧
+    ((c.recovery ≠ congestion.Recovery.Fast ∨ c.recover.val < ack.val) →
+      c'.recovery = congestion.Recovery.None) ∧
     c'.duplicate_acks.val = 0 ∧
     (c.recovery = congestion.Recovery.Fast →
-      c'.cwnd = c.ssthresh ∧ cb'.epoch_active = false) ∧
+      (c.recover.val < ack.val → c'.cwnd = c.ssthresh) ∧ cb'.epoch_active = false) ∧
     (c.recovery ≠ congestion.Recovery.Fast → acked.val > 0 → app_limited = true →
       TcpProtoSpec.Cubic.AppLimitedCwndOk c.cwnd.val c'.cwnd.val ∧
       TcpProtoSpec.Cubic.AppLimitedOk c.cwnd.val ((cb.t_epoch.val : ℝ) / 1000) 0
@@ -2072,29 +2089,62 @@ theorem cubic_new_ack_rfc (c c' : congestion.Congestion) (cb cb' : congestion.Cu
             c'.cwnd.val ≤ min (c.cwnd.val + c.mss.val) (65535 * 2 ^ 14))) := by
   by_cases hfast : c.recovery = congestion.Recovery.Fast
   · unfold congestion.cubic_new_ack at h
-    simp only [hfast, bind_ok, ↓reduceIte] at h
+    simp only [hfast, bind_ok, uncurry_apply_pair, ↓reduceIte] at h
+    obtain ⟨c2, hc2, h⟩ := bind_ok_inv h
     obtain ⟨hc', hcb'⟩ := Prod.mk.inj (ok_inj h)
     subst hc'; subst hcb'
-    refine ⟨rfl, rfl, fun _ => ⟨rfl, rfl⟩,
-      fun hnf => absurd hfast hnf, fun hnf => absurd hfast hnf, fun hnf => absurd hfast hnf⟩
-  · exact cubic_new_ack_nonfast c c' cb cb' acked rtt_ms now app_limited h hfast
-      hcwnd hmss hacked ht
+    unfold congestion.recovery_ack at hc2
+    split at hc2
+    · rename_i hgt
+      rw [← ok_inj hc2]
+      exact ⟨fun _ => rfl, rfl, fun _ => ⟨fun _ => rfl, rfl⟩,
+        fun hnf => absurd hfast hnf, fun hnf => absurd hfast hnf, fun hnf => absurd hfast hnf⟩
+    · rename_i hng
+      have hng' : ¬ c.recover.val < ack.val := hng
+      obtain ⟨_, _, hc2⟩ := bind_ok_inv hc2
+      split at hc2
+      · -- with SACK (RFC 6675)
+        obtain ⟨_, _, hc2⟩ := bind_ok_inv hc2
+        rw [← ok_inj hc2]
+        refine ⟨fun hor => ?_, rfl, fun _ => ⟨fun hl => absurd hl hng', rfl⟩,
+          fun hnf => absurd hfast hnf, fun hnf => absurd hfast hnf, fun hnf => absurd hfast hnf⟩
+        rcases hor with hnf | hl
+        · exact absurd hfast hnf
+        · exact absurd hl hng'
+      · -- without SACK (RFC 6582)
+        obtain ⟨_, _, hc2⟩ := bind_ok_inv hc2
+        obtain ⟨_, _, hc2⟩ := bind_ok_inv hc2
+        obtain ⟨_, _, hc2⟩ := bind_ok_inv hc2
+        rw [← ok_inj hc2]
+        refine ⟨fun hor => ?_, rfl, fun _ => ⟨fun hl => absurd hl hng', rfl⟩,
+          fun hnf => absurd hfast hnf, fun hnf => absurd hfast hnf, fun hnf => absurd hfast hnf⟩
+        rcases hor with hnf | hl
+        · exact absurd hfast hnf
+        · exact absurd hl hng'
+  · obtain ⟨r1, r2, -, r4⟩ := cubic_new_ack_nonfast c c' cb cb' acked ack rtt_ms now app_limited
+      h hfast hcwnd hmss hacked ht
+    exact ⟨fun _ => r1, r2, fun hf => absurd hf hfast, r4⟩
 
 /-! ## 14. `cubic_duplicate_ack` (RFC 9438 §§4.2, 4.6) -/
 
-/-- RFC 9438 §§4.2 and 4.6: `congestion.cubic_duplicate_ack` handles duplicate
-ACKs in CUBIC. On the 3rd duplicate ACK (outside fast recovery), it triggers
-`conn.Resend.First`, enters `congestion.Recovery.Fast`, refines an exact real
+/-- RFC 9438 §§4.2 and 4.6 with RFC 6582 §3.2 step 2: `congestion.cubic_duplicate_ack`
+handles duplicate ACKs in CUBIC, with SND.UNA at `una` and SND.NXT at `next`. On the
+3rd duplicate ACK (outside fast recovery) that covers more than `recover`
+(`una - 1 > recover`), it triggers `conn.Resend.First`, enters
+`congestion.Recovery.Fast`, sets `recover` to `next - 1`, refines an exact real
 `TcpProtoSpec.Cubic.LossDecreaseOk` transition within `< 1` byte on truncated
 fields (`w_max`, `ssthresh`), and inflates `cwnd` to
-`min(ssthresh + 3 * SMSS, 65535 * 2^14)`. -/
+`min(ssthresh + 3 * SMSS, 65535 * 2^14)`. A 3rd duplicate ACK that does not cover
+`recover` changes nothing but the count. -/
 theorem cubic_duplicate_ack_rfc (c c' : congestion.Congestion) (cb cb' : congestion.Cubic)
-    (flight : U64) (r : conn.Resend)
-    (h : congestion.cubic_duplicate_ack c cb flight = ok (c', cb', r)) :
+    (flight una next : U64) (r : conn.Resend)
+    (h : congestion.cubic_duplicate_ack c cb flight una next = ok (c', cb', r)) :
     (c.recovery ≠ congestion.Recovery.Fast → c.duplicate_acks.val + 1 = 3 →
+      c.recover.val < una.val - 1 →
       r = conn.Resend.First ∧
       c'.recovery = congestion.Recovery.Fast ∧
       c'.duplicate_acks.val = 3 ∧
+      c'.recover.val = next.val - 1 ∧
       c'.cwnd.val = min (c'.ssthresh.val + 3 * c.mss.val) (65535 * 2 ^ 14) ∧
       ∃ s_rfc : TcpProtoSpec.Cubic.State,
         TcpProtoSpec.Cubic.LossDecreaseOk cb⟦c, cb⟧ flight.val s_rfc ∧
@@ -2110,16 +2160,23 @@ theorem cubic_duplicate_ack_rfc (c c' : congestion.Congestion) (cb cb' : congest
       cb' = cb) ∧
     (c.recovery ≠ congestion.Recovery.Fast → c.duplicate_acks.val + 1 ≠ 3 →
       r = conn.Resend.No ∧
-      c'.cwnd = c.cwnd ∧ c'.ssthresh = c.ssthresh ∧ c'.recovery = c.recovery ∧ cb' = cb) := by
+      c'.cwnd = c.cwnd ∧ c'.ssthresh = c.ssthresh ∧ c'.recovery = c.recovery ∧ cb' = cb) ∧
+    (c.recovery ≠ congestion.Recovery.Fast → c.duplicate_acks.val + 1 = 3 →
+      ¬ c.recover.val < una.val - 1 →
+      r = conn.Resend.No ∧
+      c'.cwnd = c.cwnd ∧ c'.ssthresh = c.ssthresh ∧ c'.recovery = c.recovery ∧
+      c'.recover = c.recover ∧ cb' = cb) := by
   unfold congestion.cubic_duplicate_ack at h
-  obtain ⟨i, hi, h⟩ := bind_ok_inv h
-  have hiv : i.val = c.duplicate_acks.val + 1 := add_ok_val hi
+  simp only [lift, bind_ok] at h
+  set i := core.num.U64.saturating_add c.duplicate_acks 1#u64
+  have hiv : i.val = min (c.duplicate_acks.val + 1) 18446744073709551615 := by
+    have hsat := sat_add_u64_val c.duplicate_acks 1#u64
+    simpa [i, Nat.min_comm] using hsat
   have hmw_def : maxWindow = 65535 * 2 ^ 14 := rfl
   have hmw_le : maxWindow ≤ 18446744073709551615 := by unfold maxWindow; decide
   cases hr : c.recovery with
   | Fast =>
     simp only [hr, bind_ok, ↓reduceIte] at h
-    simp only [lift, bind_ok] at h
     obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
     obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
     obtain ⟨hc', hrest⟩ := Prod.mk.inj (ok_inj h)
@@ -2129,34 +2186,50 @@ theorem cubic_duplicate_ack_rfc (c c' : congestion.Congestion) (cb cb' : congest
       rw [min64_val hi3, sat_add_u64_val, largest_window_val hi2, hmw_def]; omega
     refine ⟨fun hnf => absurd rfl hnf,
       fun _ => ⟨rfl, rfl, hi3v, rfl⟩,
-      fun hnf => absurd rfl hnf⟩
+      fun hnf => absurd rfl hnf, fun hnf => absurd rfl hnf⟩
   | None | Timeout =>
     simp only [hr, bind_ok, Bool.false_eq_true, ↓reduceIte] at h
     by_cases hi3 : i = 3#u64
     · simp only [hi3, ↓reduceIte] at h
-      obtain ⟨⟨reduced, cb_out⟩, hloss, h⟩ := bind_ok_inv h
-      obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
-      simp only [lift, bind_ok] at h
-      obtain ⟨i3', hi3', h⟩ := bind_ok_inv h
-      obtain ⟨i4, hi4, h⟩ := bind_ok_inv h
-      obtain ⟨hc', hrest⟩ := Prod.mk.inj (ok_inj h)
-      obtain ⟨hcb', hr'⟩ := Prod.mk.inj hrest
-      subst hc'; subst hcb'; subst hr'
-      obtain ⟨s_rfc, hs_loss, hwm_lo, hwm_hi, hcp, hss_lo, hss_hi, -, -, -, -, hss_ge, hepoch⟩ :=
-        cubic_on_loss_rfc _ reduced cb cb_out flight hloss
-      have hred_dups : reduced.duplicate_acks = 3#u64 := by
-        unfold congestion.cubic_on_loss at hloss
-        obtain ⟨_, _, hloss⟩ := bind_ok_inv hloss
-        obtain ⟨_, _, hloss⟩ := bind_ok_inv hloss
-        obtain ⟨h1, _⟩ := Prod.mk.inj (ok_inj hloss)
-        rw [← h1]
-      have hi1v : i1.val = 3 * c.mss.val := by rw [mul_ok_val hi1]; rfl
-      have hi4v : i4.val =
-          min (reduced.ssthresh.val + 3 * c.mss.val) (65535 * 2 ^ 14) := by
-        rw [min64_val hi4, sat_add_u64_val, hi1v, largest_window_val hi3', hmw_def]; omega
-      refine ⟨fun _ _ => ⟨rfl, rfl, by rw [hred_dups]; rfl, hi4v,
-        s_rfc, hs_loss, hwm_lo, hwm_hi, hcp, hss_lo, hss_hi, hss_ge, hepoch⟩,
-        (fun hf => nomatch hf), fun _ hne => absurd (by rw [← hiv, hi3]; rfl) hne⟩
+      have h3 : c.duplicate_acks.val + 1 = 3 := by
+        have hv : i.val = 3 := by rw [hi3]; rfl
+        omega
+      obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
+      have hcv := covers_val hs1
+      cases s1
+      · have hcov' : ¬ c.recover.val < una.val - 1 := fun hl => absurd (hcv.mpr hl) (by simp)
+        simp only [Bool.false_eq_true, ↓reduceIte] at h
+        obtain ⟨hc', hrest⟩ := Prod.mk.inj (ok_inj h)
+        obtain ⟨hcb', hr'⟩ := Prod.mk.inj hrest
+        subst hc'; subst hcb'; subst hr'
+        refine ⟨fun _ _ hc => absurd hc hcov', (fun hf => nomatch hf),
+          fun _ hne => absurd h3 hne, fun _ _ _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
+      · have hcov' : c.recover.val < una.val - 1 := hcv.mp rfl
+        simp only [↓reduceIte] at h
+        obtain ⟨⟨reduced, cb_out⟩, hloss, h⟩ := bind_ok_inv h
+        obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
+        obtain ⟨i3', hi3', h⟩ := bind_ok_inv h
+        obtain ⟨i4, hi4, h⟩ := bind_ok_inv h
+        obtain ⟨i5, hi5, h⟩ := bind_ok_inv h
+        obtain ⟨hc', hrest⟩ := Prod.mk.inj (ok_inj h)
+        obtain ⟨hcb', hr'⟩ := Prod.mk.inj hrest
+        subst hc'; subst hcb'; subst hr'
+        obtain ⟨s_rfc, hs_loss, hwm_lo, hwm_hi, hcp, hss_lo, hss_hi, -, -, -, -, hss_ge, hepoch⟩ :=
+          cubic_on_loss_rfc _ reduced cb cb_out flight hloss
+        have hred_dups : reduced.duplicate_acks = 3#u64 := by
+          unfold congestion.cubic_on_loss at hloss
+          obtain ⟨_, _, hloss⟩ := bind_ok_inv hloss
+          obtain ⟨_, _, hloss⟩ := bind_ok_inv hloss
+          obtain ⟨h1, _⟩ := Prod.mk.inj (ok_inj hloss)
+          rw [← h1]
+        have hi1v : i1.val = 3 * c.mss.val := by rw [mul_ok_val hi1]; rfl
+        have hi4v : i4.val =
+            min (reduced.ssthresh.val + 3 * c.mss.val) (65535 * 2 ^ 14) := by
+          rw [min64_val hi4, sat_add_u64_val, hi1v, largest_window_val hi3', hmw_def]; omega
+        refine ⟨fun _ _ _ => ⟨rfl, rfl, by rw [hred_dups]; rfl, sub0_val hi5, hi4v,
+          s_rfc, hs_loss, hwm_lo, hwm_hi, hcp, hss_lo, hss_hi, hss_ge, hepoch⟩,
+          (fun hf => nomatch hf), fun _ hne => absurd h3 hne,
+          fun _ _ hn => absurd hcov' hn⟩
     · simp only [hi3, ↓reduceIte] at h
       obtain ⟨hc', hrest⟩ := Prod.mk.inj (ok_inj h)
       obtain ⟨hcb', hr'⟩ := Prod.mk.inj hrest
@@ -2167,7 +2240,7 @@ theorem cubic_duplicate_ack_rfc (c c' : congestion.Congestion) (cb cb' : congest
         exact UScalar.eq_of_val_eq (by rw [hiv, h3]; rfl)
       refine ⟨fun _ h3 => absurd h3 hne3,
         (fun hf => nomatch hf),
-        fun _ _ => ⟨rfl, rfl, rfl, rfl, rfl⟩⟩
+        fun _ _ => ⟨rfl, rfl, rfl, rfl, rfl⟩, fun _ h3 => absurd h3 hne3⟩
 
 #print axioms icbrt_spec
 #print axioms cubic_k_ms_rfc
