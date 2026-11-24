@@ -1064,79 +1064,27 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
   have hrow_match_mp : ∀ nm row inc,
       RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc →
       RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [.host he]) nm row inc := fun nm row inc hrm =>
-    { in_names := by rw [hnames]; exact hrm.in_names
-      not_ended := hrm.not_ended
-      not_awaiting_rst := hrm.not_awaiting_rst
-      not_pending_abort := hrm.not_pending_abort
-      no_abort_call := hrm.no_abort_call
-      no_owed_rst := hrm.no_owed_rst
-      no_pending_obl := hrm.no_pending_obl
-      pair_eq := hrm.pair_eq
-      phase_eq := hrm.phase_eq
-      listening_eq := hrm.listening_eq
+    { hrm with
+      in_names := by rw [hnames]; exact hrm.in_names
       listen_sync := fun hs => by
-        obtain ⟨h1, h2, h3⟩ := hrm.listen_sync hs
-        refine ⟨h1, h2, ?_⟩
-        rw [hthl, awaitsAt_snoc_non_conn nm (toHostLog l) he hnc]
-        exact h3
-      live_sync := hrm.live_sync
-      state_sync := hrm.state_sync
-      fin_called_iff := hrm.fin_called_iff
-      fin_in_closing := hrm.fin_in_closing
-      fin_sent_iff := hrm.fin_sent_iff
-      snd_sync := hrm.snd_sync
-      unsent_syn_no_syns := hrm.unsent_syn_no_syns
-      rcv_sync := hrm.rcv_sync
-      agreed_sync := hrm.agreed_sync
-      our_syns_ws := hrm.our_syns_ws
-      ts_sync := hrm.ts_sync
-      settings_sync := hrm.settings_sync
-      cong_sync := hrm.cong_sync
-      ecn_sync := hrm.ecn_sync
-      karn_sync := hrm.karn_sync
-      sent_before := hrm.sent_before
-      written_eq := hrm.written_eq
-      send_buf_bytes := hrm.send_buf_bytes
-      recv_buf_bytes := hrm.recv_buf_bytes
-      recv_early_bytes := hrm.recv_early_bytes }
+        obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hrm.listen_sync hs
+        refine ⟨h1, h2, h3, ?_, h5, ?_⟩
+        · rw [hthl, awaitsAt_snoc_non_conn nm (toHostLog l) he hnc]
+          exact h4
+        · rw [hthl, subLog_snoc_non_conn nm (toHostLog l) he hnc]
+          exact h6 }
   have hrow_match_mpr : ∀ nm row inc,
       RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [.host he]) nm row inc →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc := fun nm row inc hrm =>
-    { in_names := by rw [← hnames]; exact hrm.in_names
-      not_ended := hrm.not_ended
-      not_awaiting_rst := hrm.not_awaiting_rst
-      not_pending_abort := hrm.not_pending_abort
-      no_abort_call := hrm.no_abort_call
-      no_owed_rst := hrm.no_owed_rst
-      no_pending_obl := hrm.no_pending_obl
-      pair_eq := hrm.pair_eq
-      phase_eq := hrm.phase_eq
-      listening_eq := hrm.listening_eq
+    { hrm with
+      in_names := by rw [← hnames]; exact hrm.in_names
       listen_sync := fun hs => by
-        obtain ⟨h1, h2, h3⟩ := hrm.listen_sync hs
-        refine ⟨h1, h2, ?_⟩
-        rw [hthl, awaitsAt_snoc_non_conn nm (toHostLog l) he hnc] at h3
-        exact h3
-      live_sync := hrm.live_sync
-      state_sync := hrm.state_sync
-      fin_called_iff := hrm.fin_called_iff
-      fin_in_closing := hrm.fin_in_closing
-      fin_sent_iff := hrm.fin_sent_iff
-      snd_sync := hrm.snd_sync
-      unsent_syn_no_syns := hrm.unsent_syn_no_syns
-      rcv_sync := hrm.rcv_sync
-      agreed_sync := hrm.agreed_sync
-      our_syns_ws := hrm.our_syns_ws
-      ts_sync := hrm.ts_sync
-      settings_sync := hrm.settings_sync
-      cong_sync := hrm.cong_sync
-      ecn_sync := hrm.ecn_sync
-      karn_sync := hrm.karn_sync
-      sent_before := hrm.sent_before
-      written_eq := hrm.written_eq
-      send_buf_bytes := hrm.send_buf_bytes
-      recv_buf_bytes := hrm.recv_buf_bytes
-      recv_early_bytes := hrm.recv_early_bytes }
+        obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hrm.listen_sync hs
+        refine ⟨h1, h2, h3, ?_, h5, ?_⟩
+        · rw [hthl, awaitsAt_snoc_non_conn nm (toHostLog l) he hnc] at h4
+          exact h4
+        · rw [hthl, subLog_snoc_non_conn nm (toHostLog l) he hnc] at h6
+          exact h6 }
   have hact_mp : ∀ i row inc, ActiveRowInc mem laws s' cs (l ++ [.host he]) i row inc →
       ActiveRowInc mem laws s cs l i row inc := by
     rintro i row inc ⟨h1, h2, h3, h4⟩
@@ -1175,6 +1123,7 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
             deferred_mask_bits := hRel.host_queue.deferred_mask_bits
             deferred_at_far := hRel.host_queue.deferred_at_far
             reports_owed_sound := hRel.host_queue.reports_owed_sound
+            advice_owed_sound := hRel.host_queue.advice_owed_sound
             pending_reports_match := by rw [hrep_eq]; exact hRel.host_queue.pending_reports_match }
         witness := ⟨cs, hreads', ?_, ?_, ?_⟩ }
     · exact
@@ -1198,19 +1147,11 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
               obtain ⟨hwk, inc, hlast, hrm, hpos⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hlis
               exact ⟨hwk, inc, hlast, hrow_match_mp _ _ _ hrm, hpos⟩
             · intro hft
-              have hf := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
-              obtain ⟨inc, hlast, hrm, hpos⟩ := hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
-              exact ⟨hf.1, hf.2.1, hf.2.2.1, hf.2.2.2.1, hf.2.2.2.2.1, hf.2.2.2.2.2.1,
-                hf.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.2.2.1,
-                hf.2.2.2.2.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                hf.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+              obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15,
+                f16, f17, f18, f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29,
+                inc, hlast, hrm, hpos⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+              exact ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15,
+                f16, f17, f18, f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29,
                 inc, hlast, hrow_match_mp _ _ _ hrm, hpos⟩
           closed_inc_ended := fun nm hnm inc hinc hna => by
             obtain ⟨hend, ⟨net, hnet, het, how, hpa, htw, hnp, hcl, hab, hre, hao⟩, hack⟩ :=
@@ -1263,7 +1204,12 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
               · exact Or.inl a1
               · exact Or.inr (Or.inl a2)
               · exact Or.inr (Or.inr (by dsimp only [s']; omega))
-          fin_queued_progress := fun i row inc ha => hdue.fin_queued_progress i row inc (hact_mp i row inc ha)
+          fin_queued_progress := fun i row inc ha hfq =>
+            (hdue.fin_queued_progress i row inc (hact_mp i row inc ha) hfq).imp id
+              (fun h1 => h1.imp id (fun h2 => h2.imp id (fun hle => by dsimp only [s']; omega)))
+          unsent_progress := fun i row inc ha hft hns hlen heq =>
+            (hdue.unsent_progress i row inc (hact_mp i row inc ha) hft hns hlen heq).imp id
+              (fun h1 => h1.imp id (fun hle => by dsimp only [s']; omega))
           pending_reset_tracked := hdue.pending_reset_tracked
           pending_report_pullable := fun i row inc ha => hdue.pending_report_pullable i row inc (hact_mp i row inc ha) }
   have hAt : r.At t [.host he] := by

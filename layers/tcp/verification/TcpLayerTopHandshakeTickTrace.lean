@@ -330,7 +330,8 @@ theorem thresholds_snoc_none {M : Type} (cfg : EndpointConfig) (a : Agreed) (tr 
   rw [proj_snoc_none tr e he, lastCall_snoc_nonUser tr e hnu]
 
 theorem rtoAfter_snoc_timerExpired {M : Type} (p : RtoProfile) (a : Agreed)
-    (tr : List (Entry M)) (t : Nat) :
+    (tr : List (Entry M)) (t : Nat)
+    (heo : (earliestOutstanding a (proj tr)).isSome = true) :
     let st := rtoAfter p a tr
     rtoAfter p a (tr ++ [.timerExpired t]) =
       { st with
@@ -341,7 +342,7 @@ theorem rtoAfter_snoc_timerExpired {M : Type} (p : RtoProfile) (a : Agreed)
   rw [prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
   dsimp only [rtoStep]
   rw [proj_snoc_none tr (.timerExpired t) rfl, Bool.and_assoc, Bool.and_not_self, Bool.and_false]
-  simp only [Bool.false_eq_true, ↓reduceIte]
+  simp only [Bool.false_eq_true, ↓reduceIte, heo]
   rfl
 
 theorem rtoAfter_snoc_neutral {M : Type} (p : RtoProfile) (a : Agreed)
@@ -616,16 +617,21 @@ private theorem endpointTraceUntimed_and_noPending_tick
     · intro k tk r hk
       have hklt := lt_of_getElem?_append_not_mem hk (hmisc.2.2.2.2.2.2.2.1 tk r)
       rw [getElem?_append_lt hklt] at hk
-      obtain ⟨j, x, m, hjk, htrig, hnrtt, hacks, i, s, n, hij, hi, hss, hout, hr, honce⟩ := hRttSamp k tk r hk
+      obtain ⟨j, x, m, hjk, htrig, hnrtt, hacks, hdisj⟩ := hRttSamp k tk r hk
       refine ⟨j, x, m, hjk, by rwa [take_append_le tr suf (by omega)],
         by rwa [take_append_le tr suf (by omega)],
-        by rwa [take_append_le tr suf (by omega)],
-        i, s, n, hij, by rwa [getElem?_append_lt (by omega)],
-        by rwa [take_append_le tr suf (by omega)],
-        by rwa [take_append_le tr suf (by omega)], hr, ?_⟩
-      rwa [take_append_le tr suf (by omega)]
+        by rwa [take_append_le tr suf (by omega)], ?_⟩
+      rcases hdisj with ⟨i, s, n, hij, hi, hss, hout, hr, honce⟩ | ⟨hts, i, s, n, hij, hi, hr, htsm⟩
+      · left
+        exact ⟨i, s, n, hij, by rwa [getElem?_append_lt (by omega)],
+          by rwa [take_append_le tr suf (by omega)],
+          by rwa [take_append_le tr suf (by omega)], hr,
+          by rwa [take_append_le tr suf (by omega)]⟩
+      · right
+        exact ⟨by rwa [take_append_le tr suf (by omega)],
+          i, s, n, hij, by rwa [getElem?_append_lt (by omega)], hr, htsm⟩
     -- RttPerRttOk
-    · intro i j s n x m hij _ hi hj hss honce hout
+    · intro i j s n x m hij _ hi hj hss honce hout _hkarn
       have hjlt := lt_of_getElem?_append_not_mem hj (hmisc.2.1 x m)
       have hilt : i < tr.length := by omega
       rw [getElem?_append_lt hilt] at hi; rw [getElem?_append_lt hjlt] at hj
@@ -650,8 +656,15 @@ private theorem endpointTraceUntimed_and_noPending_tick
       obtain ⟨⟨k1, t1, h1a, h1b, hk1⟩, hrep⟩ := hR1 i j x m z n y hij hi hj hss1 hocc1 hss2 hocc2 hreach hpa hmid'
       refine ⟨⟨k1, t1, h1a, h1b, by rwa [getElem?_append_lt (by omega)]⟩, fun hron => ?_⟩
       rw [take_append_le tr suf (by omega)] at hron
-      obtain ⟨k2, t2, h2a, h2b, hk2⟩ := hrep hron
-      exact ⟨k2, t2, h2a, h2b, by rwa [getElem?_append_lt (by omega)]⟩
+      obtain ⟨k2, t2, hsame, hreach2, hk2⟩ := hrep hron
+      have hk2_lt : k2 < j := hsame.1
+      refine ⟨k2, t2, ?_, by rwa [take_append_le tr suf (by omega)], by rwa [getElem?_append_lt (by omega)]⟩
+      refine ⟨hsame.1, fun l hl1 hl2 => ?_, fun l r0 m0 hl1 hl2 hlget hack hact => ?_⟩
+      · rw [take_append_le tr suf (by omega), take_append_le tr suf (by omega)]
+        exact hsame.2.1 l hl1 hl2
+      · rw [getElem?_append_lt (by omega)] at hlget
+        rw [take_append_le tr suf (by omega), take_append_le tr suf (by omega)]
+        exact hsame.2.2 l r0 m0 hl1 hl2 hlget hack hact
     -- R2Ok
     · refine ⟨fun j z n hj hss y hocc hout r2 hr2 => ?_, fun i ti hi hi1' y heo r2 hr2 hreach hpa => ?_⟩
       · have hjlt := lt_of_getElem?_append_not_mem hj (hmisc.1 z n)
@@ -819,15 +832,15 @@ private theorem endpointTraceUntimed_and_noPending_tick
         (fun _ => trivial) (fun _ => trivial) (fun _ => trivial)
         (fun _ => trivial) (fun _ => trivial) (fun _ => trivial)
     -- EceTimerOk
-    · refine ⟨fun i x m hi hact hece hmay cv hcv hcwnd j s n hij hj hnew => ?_,
-        fun i x m hi hact hece hmay cv hcv hcwnd k tk hik hk hmid => ?_⟩
+    · refine ⟨fun i x m hi hact hece hmay hred cv hcv hcwnd j s n hij hj hnew => ?_,
+        fun i x m hi hact hece hmay hred cv hcv hcwnd k tk hik hk hmid => ?_⟩
       · have hjlt := lt_of_getElem?_append_not_mem hj (hmisc.1 s n)
         have hilt : i < tr.length := by omega
         rw [getElem?_append_lt hilt] at hi; rw [getElem?_append_lt hjlt] at hj
-        rw [take_append_le tr suf (by omega)] at hmay hcv
+        rw [take_append_le tr suf (by omega)] at hmay hred hcv
         rw [take_append_le tr suf (by omega)] at hnew
         obtain ⟨k, tk, hik, hkj, hk, hle⟩ :=
-          hEceTim.1 i x m hi hact hece hmay cv hcv hcwnd j s n hij hj hnew
+          hEceTim.1 i x m hi hact hece hmay hred cv hcv hcwnd j s n hij hj hnew
         exact ⟨k, tk, hik, hkj, by rwa [getElem?_append_lt (by omega)],
           by rwa [hrto_re_eq i hilt]⟩
       · have hilt := lt_of_getElem?_append_not_mem hi (hmisc.2.1 x m)
@@ -1002,7 +1015,7 @@ private theorem endpointTraceUntimed_and_noPending_tick
     · refine ⟨fun i ti y hi _ hep => ?_, fun i j s n x m ep hij hi hj hss hep hout => ?_,
         fun i x m hi hrep _ => ?_, fun i x m hi hrep k tk cv hrek hk hcub hmid pc hpc => ?_,
         fun i j s n x m hi hrep i' hii' hi'j hi' hss x' m' hj hout hmid => ?_,
-        fun i ti y hi _ => ?_⟩
+        fun i ti y hi _ => ?_, fun i s n ep r hi hss hep hmin => ?_⟩
       · have hilt := lt_of_getElem?_append_not_mem hi (hmisc.2.2.2.2.2.1 ti y)
         rw [getElem?_append_lt hilt] at hi
         rw [take_append_le tr suf (by omega)] at hep ⊢
@@ -1024,7 +1037,7 @@ private theorem endpointTraceUntimed_and_noPending_tick
             cases e with
             | sent x0 m0 => exact absurd (List.mem_of_getElem? hs) (hmisc.1 x0 m0)
             | _ => simp)]
-        refine le_trans (le_of_eq (congrArg (· * 2) (congrArg List.length ?_)))
+        refine le_trans (le_of_eq (congrArg List.length ?_))
           (hLossRec.2.1 i j s n x m ep hij hi hj hss hep hout)
         apply List.filter_congr
         intro k hk
@@ -1043,8 +1056,21 @@ private theorem endpointTraceUntimed_and_noPending_tick
         rw [take_append_le tr suf (by omega)] at hcub hpc
         rw [hre_eq i hilt] at hrek
         have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
-            (match e' with | .lossDetected _ _ | .timerExpired _ => False | _ => True) :=
-          fun j hij hjk e' hj => hmid j hij hjk e' (by rwa [getElem?_append_lt (by omega)])
+            (match e' with
+             | .lossDetected _ _ | .timerExpired _ => False
+             | .congestion _ c' =>
+                 reactionEnd tr i ≤ j →
+                 ∀ pc', congestionNow (tr.take j) = some pc' → pc'.cwnd ≤ c'.cwnd
+             | _ => True) := by
+          intro j hij hjk e' hj
+          have hm := hmid j hij hjk e' (by rwa [getElem?_append_lt (by omega)])
+          cases e' with
+          | lossDetected _ _ | timerExpired _ => exact hm
+          | congestion _ c' =>
+            intro hre pc' hpc'
+            rw [← hre_eq i hilt] at hre
+            exact hm hre pc' (by rwa [take_append_le tr suf (by omega)])
+          | _ => trivial
         exact hLossRec.2.2.2.1 i x m hi hrep k tk cv hrek hk hcub hmid' pc hpc
       · have hjlt := lt_of_getElem?_append_not_mem hj (hmisc.2.1 x' m')
         have hilt := lt_of_getElem?_append_not_mem hi (hmisc.2.1 x m)
@@ -1062,8 +1088,21 @@ private theorem endpointTraceUntimed_and_noPending_tick
         rw [maxSmssInRange_append_lt tr suf hhi_lt, List.length_append]
         rw [range_filter_append_false (fun k hk1 _ => by simp; omega)]
         have hmid' : ∀ k, i < k → k ≤ reactionEnd tr j - 1 → ∀ e', tr[k]? = some e' →
-            (match e' with | .lossDetected _ _ | .timerExpired _ => False | _ => True) :=
-          fun k hik hkh e' hk => hmid k hik hkh e' (by rwa [getElem?_append_lt (by omega)])
+            (match e' with
+             | .lossDetected _ _ | .timerExpired _ => False
+             | .congestion _ c' =>
+                 reactionEnd tr i ≤ k →
+                 ∀ pc', congestionNow (tr.take k) = some pc' → pc'.cwnd ≤ c'.cwnd
+             | _ => True) := by
+          intro k hik hkh e' hk
+          have hm := hmid k hik hkh e' (by rwa [getElem?_append_lt (by omega)])
+          cases e' with
+          | lossDetected _ _ | timerExpired _ => exact hm
+          | congestion _ c' =>
+            intro hre pc' hpc'
+            rw [← hre_eq i hilt] at hre
+            exact hm hre pc' (by rwa [take_append_le tr suf (by omega)])
+          | _ => trivial
         refine le_trans (le_of_eq (congrArg List.sum ?_))
           (hLossRec.2.2.2.2.1 i j s n x m hi hrep i' hii' hi'j hi' hss x' m' hj hout hmid')
         apply List.map_congr_left
@@ -1078,6 +1117,25 @@ private theorem endpointTraceUntimed_and_noPending_tick
         obtain ⟨k, tk, cv, pc, hik, hkre, hk, hpc, h1, h2, h3, h4⟩ := hNoLoss2 i ti y hi hdisj
         have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
         exact ⟨k, tk, cv, pc, hik, by rwa [hre_eq i hilt], by rwa [getElem?_append_lt hklt], hpc, h1, h2, h3, h4⟩
+      · have hilt := lt_of_getElem?_append_not_mem hi (hmisc.1 s n)
+        rw [getElem?_append_lt hilt] at hi
+        rw [take_append_le tr suf (by omega)] at hss hep hmin
+        rw [List.length_append]
+        rw [range_filter_append_false (fun k hk1 _ => by
+          have : tr'[k]? = suf[k - tr.length]? := List.getElem?_append_right hk1
+          dsimp only [tr'] at this ⊢; rw [this]
+          cases hs : suf[k - tr.length]? with
+          | none => simp
+          | some e =>
+            cases e with
+            | sent x0 m0 => exact absurd (List.mem_of_getElem? hs) (hmisc.1 x0 m0)
+            | _ => simp)]
+        refine le_trans (le_of_eq (congrArg List.length ?_))
+          (hLossRec.2.2.2.2.2.2 i s n ep r hi hss hep hmin)
+        apply List.filter_congr
+        intro k hk
+        have hklt : k < tr.length := List.mem_range.mp hk
+        rw [getElem?_append_lt hklt, take_append_le tr suf (by omega)]
     -- LocalAddressOk
     · intro i j x m hij hj
       have hjlt := lt_of_getElem?_append_not_mem hj (hmisc.1 x m)
@@ -1822,7 +1880,8 @@ theorem proj_tick_rto_live {M : Type} (tr : List (Entry M)) (t : Nat) (k : TickK
 
 theorem rtoAfter_tick_rto_live {M : Type} (p : RtoProfile) (a : Agreed)
     (tr : List (Entry M)) (t : Nat) (k : TickKind)
-    (hk : k = .rtoOnly ∨ k = .rtoR1Off ∨ k = .rtoR1On) :
+    (hk : k = .rtoOnly ∨ k = .rtoR1Off ∨ k = .rtoR1On)
+    (heo : (earliestOutstanding a (proj tr)).isSome = true) :
     let st := rtoAfter p a tr
     rtoAfter p a (tr ++ k.suffix M t) =
       { st with
@@ -1830,13 +1889,13 @@ theorem rtoAfter_tick_rto_live {M : Type} (p : RtoProfile) (a : Agreed)
         backoffs := st.backoffs + 1
         shortSyn := st.shortSyn || (awaitingSynAck a (proj tr) && decide (st.rto < 3000)) } := by
   rcases hk with rfl | rfl | rfl
-  · exact rtoAfter_snoc_timerExpired p a tr t
+  · exact rtoAfter_snoc_timerExpired p a tr t heo
   · have h : tr ++ [Entry.timerExpired t, .negativeAdvice t] =
         (tr ++ [.timerExpired t]) ++ [.negativeAdvice t] := by simp
     dsimp only [TickKind.suffix]; rw [h]
     rw [rtoAfter_snoc_neutral p a _ (.negativeAdvice t) rfl
       (fun _ _ h => by cases h) (fun _ h => by cases h) (fun _ h => by cases h)]
-    exact rtoAfter_snoc_timerExpired p a tr t
+    exact rtoAfter_snoc_timerExpired p a tr t heo
   · have h : tr ++ [Entry.timerExpired t, .negativeAdvice t, .report t .excessiveRetransmission] =
         ((tr ++ [.timerExpired t]) ++ [.negativeAdvice t]) ++ [.report t .excessiveRetransmission] := by simp
     dsimp only [TickKind.suffix]; rw [h]
@@ -1844,7 +1903,7 @@ theorem rtoAfter_tick_rto_live {M : Type} (p : RtoProfile) (a : Agreed)
       (fun _ _ h => by cases h) (fun _ h => by cases h) (fun _ h => by cases h),
       rtoAfter_snoc_neutral p a _ (.negativeAdvice t) rfl
       (fun _ _ h => by cases h) (fun _ h => by cases h) (fun _ h => by cases h)]
-    exact rtoAfter_snoc_timerExpired p a tr t
+    exact rtoAfter_snoc_timerExpired p a tr t heo
 
 theorem lastCall_tick_rto_live {M α : Type} (tr : List (Entry M)) (t : Nat) (k : TickKind)
     (hk : k = .rtoOnly ∨ k = .rtoR1Off ∨ k = .rtoR1On) (f : UserCall → Option α) :

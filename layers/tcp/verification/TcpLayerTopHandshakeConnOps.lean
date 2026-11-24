@@ -262,7 +262,7 @@ structure SettingPreserves {B E : Type} (c c' : conn.Conn B E) : Prop where
   reports_icmp    : c'.reports.icmp = c.reports.icmp
   reports_r1      : c'.reports.r1 = c.reports.r1
   retrans_una     : c'.retrans.una_since = c.retrans.una_since
-  retrans_r1_adv  : c'.retrans.r1_advised = c.retrans.r1_advised
+  retrans_r1_adv  : c'.retrans.r1_advised = true → c.retrans.r1_advised = true
   retrans_neg     : c'.retrans.negative_advice_owed = c.retrans.negative_advice_owed
   timer_retx      : c'.timers.retransmit = c.timers.retransmit
   timer_persist   : c'.timers.persist = c.timers.persist
@@ -285,7 +285,7 @@ theorem settingPreserves_refl {B E : Type} (c : conn.Conn B E) : SettingPreserve
   ack_owed := rfl; last_ack_sent := rfl; ts_recent := rfl
   resend := rfl; send_cold := rfl; recv_cold := rfl
   reports_pending := rfl; reports_close := rfl; reports_urgent := rfl; reports_icmp := rfl; reports_r1 := rfl
-  retrans_una := rfl; retrans_r1_adv := rfl; retrans_neg := rfl
+  retrans_una := rfl; retrans_r1_adv := id; retrans_neg := rfl
   timer_retx := rfl; timer_persist := rfl; timer_tw := rfl; timer_ack := rfl
   timers_settled := id; owes_mono := id; cold_deferred := rfl
 
@@ -322,7 +322,7 @@ theorem settingPreserves_trans {B E : Type} {c1 c2 c3 : conn.Conn B E}
   reports_icmp := h23.reports_icmp.trans h12.reports_icmp
   reports_r1 := h23.reports_r1.trans h12.reports_r1
   retrans_una := h23.retrans_una.trans h12.retrans_una
-  retrans_r1_adv := h23.retrans_r1_adv.trans h12.retrans_r1_adv
+  retrans_r1_adv := fun h => h12.retrans_r1_adv (h23.retrans_r1_adv h)
   retrans_neg := h23.retrans_neg.trans h12.retrans_neg
   timer_retx := h23.timer_retx.trans h12.timer_retx
   timer_persist := h23.timer_persist.trans h12.timer_persist
@@ -346,7 +346,7 @@ private theorem settingPreserves_arm_idle {B E : Type}
       ack_owed := rfl, last_ack_sent := rfl, ts_recent := rfl, resend := rfl,
       send_cold := rfl, recv_cold := rfl,
       reports_pending := rfl, reports_close := rfl, reports_urgent := rfl, reports_icmp := rfl, reports_r1 := rfl,
-      retrans_una := rfl, retrans_r1_adv := rfl, retrans_neg := rfl,
+      retrans_una := rfl, retrans_r1_adv := id, retrans_neg := rfl,
       timer_retx := rfl, timer_persist := rfl, timer_tw := rfl, timer_ack := rfl,
       timers_settled := fun _ => hw, owes_mono := id, cold_deferred := rfl }
 
@@ -364,18 +364,16 @@ private theorem start_keeping_spec {B E : Type}
     exact ⟨c, rfl, settingPreserves_refl c⟩
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte]
-    split <;> (
-      simp only [bind_ok, uncurry_apply_pair]
-      split <;>
-        refine ⟨_, rfl,
-          { state := rfl, generation := rfl, ends := rfl, bound := rfl, opened := rfl, reopen := rfl,
-            send := rfl, recv := rfl, agreed := rfl, congestion := rfl, rtt := rfl, rtt_config := rfl,
-            sacked := rfl, isn := rfl, reset := rfl, now := rfl, tx_base_sum := rfl, tx_max_len := rfl,
-            ack_owed := rfl, last_ack_sent := rfl, ts_recent := rfl, resend := rfl, send_cold := rfl,
-            recv_cold := rfl, reports_pending := rfl, reports_close := rfl, reports_urgent := rfl,
-            reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl, retrans_r1_adv := rfl,
-            retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl, timer_tw := rfl,
-            timer_ack := rfl, timers_settled := id, owes_mono := id, cold_deferred := rfl }⟩)
+    split <;>
+      refine ⟨_, rfl,
+        { state := rfl, generation := rfl, ends := rfl, bound := rfl, opened := rfl, reopen := rfl,
+          send := rfl, recv := rfl, agreed := rfl, congestion := rfl, rtt := rfl, rtt_config := rfl,
+          sacked := rfl, isn := rfl, reset := rfl, now := rfl, tx_base_sum := rfl, tx_max_len := rfl,
+          ack_owed := rfl, last_ack_sent := rfl, ts_recent := rfl, resend := rfl, send_cold := rfl,
+          recv_cold := rfl, reports_pending := rfl, reports_close := rfl, reports_urgent := rfl,
+          reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl, retrans_r1_adv := id,
+          retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl, timer_tw := rfl,
+          timer_ack := rfl, timers_settled := id, owes_mono := id, cold_deferred := rfl }⟩
 
 private theorem settle_idle_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -391,7 +389,7 @@ private theorem settle_idle_spec {B E : Type}
         sacked := rfl, isn := rfl, reset := rfl, now := rfl, tx_base_sum := rfl, tx_max_len := rfl,
         ack_owed := rfl, last_ack_sent := rfl, ts_recent := rfl, resend := rfl, send_cold := rfl,
         recv_cold := rfl, reports_pending := rfl, reports_close := rfl, reports_urgent := rfl,
-        reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl, retrans_r1_adv := rfl,
+        reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl, retrans_r1_adv := id,
         retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl, timer_tw := rfl,
         timer_ack := rfl, timers_settled := id, owes_mono := id, cold_deferred := rfl }⟩
   · refine ⟨_, rfl,
@@ -400,7 +398,7 @@ private theorem settle_idle_spec {B E : Type}
         sacked := rfl, isn := rfl, reset := rfl, now := rfl, tx_base_sum := rfl, tx_max_len := rfl,
         ack_owed := rfl, last_ack_sent := rfl, ts_recent := rfl, resend := rfl, send_cold := rfl,
         recv_cold := rfl, reports_pending := rfl, reports_close := rfl, reports_urgent := rfl,
-        reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl, retrans_r1_adv := rfl,
+        reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl, retrans_r1_adv := id,
         retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl, timer_tw := rfl,
         timer_ack := rfl, timers_settled := id, owes_mono := id, cold_deferred := rfl }⟩
 
@@ -419,7 +417,7 @@ private theorem settingPreserves_cold_mask {B E : Type} (c : conn.Conn B E) (m :
   ack_owed := rfl; last_ack_sent := rfl; ts_recent := rfl
   resend := rfl; send_cold := rfl; recv_cold := rfl
   reports_pending := rfl; reports_close := rfl; reports_urgent := rfl; reports_icmp := rfl; reports_r1 := rfl
-  retrans_una := rfl; retrans_r1_adv := rfl; retrans_neg := rfl
+  retrans_una := rfl; retrans_r1_adv := id; retrans_neg := rfl
   timer_retx := rfl; timer_persist := rfl; timer_tw := rfl; timer_ack := rfl
   timers_settled := id; owes_mono := id; cold_deferred := cold_mask_val_and_eq hcd
 
@@ -433,9 +431,11 @@ theorem apply_setting_spec {B E : Type}
   unfold conn.Conn.apply_setting
   cases setting with
   | Nagle on =>
+    dsimp only
     unfold user.Conn.set_nagle
     cases on with
     | true =>
+      simp only [↓reduceIte, bind_ok]
       refine ⟨_, rfl,
         { state := rfl, generation := rfl, ends := rfl, bound := rfl,
           opened := rfl, reopen := rfl, send := rfl, recv := rfl, agreed := rfl, congestion := rfl,
@@ -443,9 +443,29 @@ theorem apply_setting_spec {B E : Type}
           tx_base_sum := rfl, tx_max_len := rfl, ack_owed := rfl, last_ack_sent := rfl, ts_recent := rfl,
           resend := rfl, send_cold := rfl, recv_cold := rfl, reports_pending := rfl, reports_close := rfl,
           reports_urgent := rfl, reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl,
-          retrans_r1_adv := rfl, retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl,
+          retrans_r1_adv := id, retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl,
           timer_tw := rfl, timer_ack := rfl, timers_settled := id, owes_mono := id, cold_deferred := rfl }⟩
     | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
+      unfold user.Conn.release_nagle
+      cases hst : c.state <;> (
+        simp only [bind_ok, uncurry_apply_pair]
+        split <;>
+          refine ⟨_, rfl,
+            { state := hst.symm, generation := rfl, ends := rfl, bound := rfl,
+              opened := rfl, reopen := rfl, send := rfl, recv := rfl, agreed := rfl, congestion := rfl,
+              rtt := rfl, rtt_config := rfl, sacked := rfl, isn := rfl, reset := rfl, now := rfl,
+              tx_base_sum := rfl, tx_max_len := rfl, ack_owed := rfl, last_ack_sent := rfl, ts_recent := rfl,
+              resend := rfl, send_cold := rfl, recv_cold := rfl, reports_pending := rfl, reports_close := rfl,
+              reports_urgent := rfl, reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl,
+              retrans_r1_adv := id, retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl,
+              timer_tw := rfl, timer_ack := rfl, timers_settled := id, owes_mono := (fun h => by simp [h]),
+              cold_deferred := rfl }⟩)
+  | R2Ms ms =>
+    dsimp only
+    unfold conn.Conn.set_r2
+    simp only [lift, bind_ok]
+    split <;>
       refine ⟨_, rfl,
         { state := rfl, generation := rfl, ends := rfl, bound := rfl,
           opened := rfl, reopen := rfl, send := rfl, recv := rfl, agreed := rfl, congestion := rfl,
@@ -453,19 +473,8 @@ theorem apply_setting_spec {B E : Type}
           tx_base_sum := rfl, tx_max_len := rfl, ack_owed := rfl, last_ack_sent := rfl, ts_recent := rfl,
           resend := rfl, send_cold := rfl, recv_cold := rfl, reports_pending := rfl, reports_close := rfl,
           reports_urgent := rfl, reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl,
-          retrans_r1_adv := rfl, retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl,
+          retrans_r1_adv := id, retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl,
           timer_tw := rfl, timer_ack := rfl, timers_settled := id, owes_mono := id, cold_deferred := rfl }⟩
-  | R2Ms ms =>
-    unfold conn.Conn.set_r2
-    refine ⟨_, rfl,
-      { state := rfl, generation := rfl, ends := rfl, bound := rfl,
-        opened := rfl, reopen := rfl, send := rfl, recv := rfl, agreed := rfl, congestion := rfl,
-        rtt := rfl, rtt_config := rfl, sacked := rfl, isn := rfl, reset := rfl, now := rfl,
-        tx_base_sum := rfl, tx_max_len := rfl, ack_owed := rfl, last_ack_sent := rfl, ts_recent := rfl,
-        resend := rfl, send_cold := rfl, recv_cold := rfl, reports_pending := rfl, reports_close := rfl,
-        reports_urgent := rfl, reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl,
-        retrans_r1_adv := rfl, retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl,
-        timer_tw := rfl, timer_ack := rfl, timers_settled := id, owes_mono := id, cold_deferred := rfl }⟩
   | R1Ms _ =>
     exact ⟨c, rfl, settingPreserves_refl c⟩
   | UserTimeoutMs ms =>
@@ -500,7 +509,7 @@ theorem apply_setting_spec {B E : Type}
           sacked := rfl, isn := rfl, reset := rfl, now := rfl, tx_base_sum := rfl, tx_max_len := rfl,
           ack_owed := rfl, last_ack_sent := rfl, ts_recent := rfl, resend := rfl, send_cold := rfl,
           recv_cold := rfl, reports_pending := rfl, reports_close := rfl, reports_urgent := rfl,
-          reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl, retrans_r1_adv := rfl,
+          reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl, retrans_r1_adv := id,
           retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl, timer_tw := rfl,
           timer_ack := rfl, timers_settled := id, owes_mono := hmono1, cold_deferred := rfl }
       obtain ⟨c3, hc3, hsp23⟩ := settle_idle_spec bR bM eR eM c2
@@ -542,7 +551,7 @@ theorem apply_setting_spec {B E : Type}
           sacked := rfl, isn := rfl, reset := rfl, now := rfl, tx_base_sum := rfl, tx_max_len := rfl,
           ack_owed := rfl, last_ack_sent := rfl, ts_recent := rfl, resend := rfl, send_cold := rfl,
           recv_cold := rfl, reports_pending := rfl, reports_close := rfl, reports_urgent := rfl,
-          reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl, retrans_r1_adv := rfl,
+          reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl, retrans_r1_adv := id,
           retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl, timer_tw := rfl,
           timer_ack := rfl, timers_settled := id, owes_mono := hmono1, cold_deferred := rfl }
       obtain ⟨c3, hc3, hsp23⟩ := settle_idle_spec bR bM eR eM c2
@@ -560,29 +569,48 @@ theorem apply_setting_spec {B E : Type}
       rw [← hst]
       exact hstep true (fun _ => rfl)
   | Reports on =>
+    dsimp only
     unfold conn.Conn.set_reports
-    cases on with
-    | true =>
-      refine ⟨_, rfl,
-        { state := rfl, generation := rfl, ends := rfl, bound := rfl,
-          opened := rfl, reopen := rfl, send := rfl, recv := rfl, agreed := rfl, congestion := rfl,
-          rtt := rfl, rtt_config := rfl, sacked := rfl, isn := rfl, reset := rfl, now := rfl,
-          tx_base_sum := rfl, tx_max_len := rfl, ack_owed := rfl, last_ack_sent := rfl, ts_recent := rfl,
-          resend := rfl, send_cold := rfl, recv_cold := rfl, reports_pending := rfl, reports_close := rfl,
-          reports_urgent := rfl, reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl,
-          retrans_r1_adv := rfl, retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl,
-          timer_tw := rfl, timer_ack := rfl, timers_settled := id, owes_mono := id, cold_deferred := rfl }⟩
-    | false =>
-      refine ⟨_, rfl,
-        { state := rfl, generation := rfl, ends := rfl, bound := rfl,
-          opened := rfl, reopen := rfl, send := rfl, recv := rfl, agreed := rfl, congestion := rfl,
-          rtt := rfl, rtt_config := rfl, sacked := rfl, isn := rfl, reset := rfl, now := rfl,
-          tx_base_sum := rfl, tx_max_len := rfl, ack_owed := rfl, last_ack_sent := rfl, ts_recent := rfl,
-          resend := rfl, send_cold := rfl, recv_cold := rfl, reports_pending := rfl, reports_close := rfl,
-          reports_urgent := rfl, reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl,
-          retrans_r1_adv := rfl, retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl,
-          timer_tw := rfl, timer_ack := rfl, timers_settled := id, owes_mono := id, cold_deferred := rfl }⟩
+    cases hrep : c.reports.enabled with
+    | Off =>
+      cases on with
+      | true =>
+        simp only [Bool.and_true, ↓reduceIte, bind_ok]
+        refine ⟨_, rfl,
+          { state := rfl, generation := rfl, ends := rfl, bound := rfl,
+            opened := rfl, reopen := rfl, send := rfl, recv := rfl, agreed := rfl, congestion := rfl,
+            rtt := rfl, rtt_config := rfl, sacked := rfl, isn := rfl, reset := rfl, now := rfl,
+            tx_base_sum := rfl, tx_max_len := rfl, ack_owed := rfl, last_ack_sent := rfl, ts_recent := rfl,
+            resend := rfl, send_cold := rfl, recv_cold := rfl, reports_pending := rfl, reports_close := rfl,
+            reports_urgent := rfl, reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl,
+            retrans_r1_adv := fun h => False.elim (Bool.false_ne_true h), retrans_neg := rfl,
+            timer_retx := rfl, timer_persist := rfl, timer_tw := rfl, timer_ack := rfl,
+            timers_settled := id, owes_mono := id, cold_deferred := rfl }⟩
+      | false =>
+        simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte, bind_ok]
+        refine ⟨_, rfl,
+          { state := rfl, generation := rfl, ends := rfl, bound := rfl,
+            opened := rfl, reopen := rfl, send := rfl, recv := rfl, agreed := rfl, congestion := rfl,
+            rtt := rfl, rtt_config := rfl, sacked := rfl, isn := rfl, reset := rfl, now := rfl,
+            tx_base_sum := rfl, tx_max_len := rfl, ack_owed := rfl, last_ack_sent := rfl, ts_recent := rfl,
+            resend := rfl, send_cold := rfl, recv_cold := rfl, reports_pending := rfl, reports_close := rfl,
+            reports_urgent := rfl, reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl,
+            retrans_r1_adv := id, retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl,
+            timer_tw := rfl, timer_ack := rfl, timers_settled := id, owes_mono := id, cold_deferred := rfl }⟩
+    | On =>
+      cases on <;> (
+        simp only [Bool.and_false, Bool.false_eq_true, ↓reduceIte, bind_ok]
+        refine ⟨_, rfl,
+          { state := rfl, generation := rfl, ends := rfl, bound := rfl,
+            opened := rfl, reopen := rfl, send := rfl, recv := rfl, agreed := rfl, congestion := rfl,
+            rtt := rfl, rtt_config := rfl, sacked := rfl, isn := rfl, reset := rfl, now := rfl,
+            tx_base_sum := rfl, tx_max_len := rfl, ack_owed := rfl, last_ack_sent := rfl, ts_recent := rfl,
+            resend := rfl, send_cold := rfl, recv_cold := rfl, reports_pending := rfl, reports_close := rfl,
+            reports_urgent := rfl, reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl,
+            retrans_r1_adv := id, retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl,
+            timer_tw := rfl, timer_ack := rfl, timers_settled := id, owes_mono := id, cold_deferred := rfl }⟩)
   | Tos tos =>
+    dsimp only
     unfold conn.Conn.set_tos
     simp only [lift, bind_ok]
     let c1 : conn.Conn B E := { c with tos := tos &&& 252#u8 }
@@ -593,11 +621,12 @@ theorem apply_setting_spec {B E : Type}
         sacked := rfl, isn := rfl, reset := rfl, now := rfl, tx_base_sum := rfl, tx_max_len := rfl,
         ack_owed := rfl, last_ack_sent := rfl, ts_recent := rfl, resend := rfl, send_cold := rfl,
         recv_cold := rfl, reports_pending := rfl, reports_close := rfl, reports_urgent := rfl,
-        reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl, retrans_r1_adv := rfl,
+        reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl, retrans_r1_adv := id,
         retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl, timer_tw := rfl,
         timer_ack := rfl, timers_settled := id, owes_mono := id, cold_deferred := rfl }
       (settingPreserves_cold_mask c1 m hcd)⟩
   | HopLimit hl =>
+    dsimp only
     cases hl with
     | Default =>
       unfold conn.Conn.set_hop_limit
@@ -611,7 +640,7 @@ theorem apply_setting_spec {B E : Type}
           sacked := rfl, isn := rfl, reset := rfl, now := rfl, tx_base_sum := rfl, tx_max_len := rfl,
           ack_owed := rfl, last_ack_sent := rfl, ts_recent := rfl, resend := rfl, send_cold := rfl,
           recv_cold := rfl, reports_pending := rfl, reports_close := rfl, reports_urgent := rfl,
-          reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl, retrans_r1_adv := rfl,
+          reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl, retrans_r1_adv := id,
           retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl, timer_tw := rfl,
           timer_ack := rfl, timers_settled := id, owes_mono := id, cold_deferred := rfl }
         (settingPreserves_cold_mask c1 m hcd)⟩
@@ -631,52 +660,101 @@ theorem apply_setting_spec {B E : Type}
             sacked := rfl, isn := rfl, reset := rfl, now := rfl, tx_base_sum := rfl, tx_max_len := rfl,
             ack_owed := rfl, last_ack_sent := rfl, ts_recent := rfl, resend := rfl, send_cold := rfl,
             recv_cold := rfl, reports_pending := rfl, reports_close := rfl, reports_urgent := rfl,
-            reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl, retrans_r1_adv := rfl,
+            reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl, retrans_r1_adv := id,
             retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl, timer_tw := rfl,
             timer_ack := rfl, timers_settled := id, owes_mono := id, cold_deferred := rfl }
           (settingPreserves_cold_mask c1 m hcd)⟩
   | Timestamps on =>
+    dsimp only
     unfold conn.Conn.set_timestamps
-    refine ⟨_, rfl,
-      { state := rfl, generation := rfl, ends := rfl, bound := rfl,
-        opened := rfl, reopen := rfl, send := rfl, recv := rfl, agreed := rfl, congestion := rfl,
-        rtt := rfl, rtt_config := rfl, sacked := rfl, isn := rfl, reset := rfl, now := rfl,
-        tx_base_sum := rfl, tx_max_len := rfl, ack_owed := rfl, last_ack_sent := rfl, ts_recent := rfl,
-        resend := rfl, send_cold := rfl, recv_cold := rfl, reports_pending := rfl, reports_close := rfl,
-        reports_urgent := rfl, reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl,
-        retrans_r1_adv := rfl, retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl,
-        timer_tw := rfl, timer_ack := rfl, timers_settled := id, owes_mono := id, cold_deferred := rfl }⟩
+    cases hst : c.state with
+    | Closed | Listen =>
+      simp only [bind_ok, uncurry_apply_pair, ↓reduceIte]
+      refine ⟨_, rfl,
+        { state := hst.symm, generation := rfl, ends := rfl, bound := rfl,
+          opened := rfl, reopen := rfl, send := rfl, recv := rfl, agreed := rfl, congestion := rfl,
+          rtt := rfl, rtt_config := rfl, sacked := rfl, isn := rfl, reset := rfl, now := rfl,
+          tx_base_sum := rfl, tx_max_len := rfl, ack_owed := rfl, last_ack_sent := rfl, ts_recent := rfl,
+          resend := rfl, send_cold := rfl, recv_cold := rfl, reports_pending := rfl, reports_close := rfl,
+          reports_urgent := rfl, reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl,
+          retrans_r1_adv := id, retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl,
+          timer_tw := rfl, timer_ack := rfl, timers_settled := id, owes_mono := id, cold_deferred := rfl }⟩
+    | SynSent =>
+      simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+      split <;>
+        refine ⟨_, rfl,
+          { state := hst.symm, generation := rfl, ends := rfl, bound := rfl,
+            opened := rfl, reopen := rfl, send := rfl, recv := rfl, agreed := rfl, congestion := rfl,
+            rtt := rfl, rtt_config := rfl, sacked := rfl, isn := rfl, reset := rfl, now := rfl,
+            tx_base_sum := rfl, tx_max_len := rfl, ack_owed := rfl, last_ack_sent := rfl, ts_recent := rfl,
+            resend := rfl, send_cold := rfl, recv_cold := rfl, reports_pending := rfl, reports_close := rfl,
+            reports_urgent := rfl, reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl,
+            retrans_r1_adv := id, retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl,
+            timer_tw := rfl, timer_ack := rfl, timers_settled := id, owes_mono := id, cold_deferred := rfl }⟩
+    | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
+      simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+      refine ⟨_, rfl,
+        { state := hst.symm, generation := rfl, ends := rfl, bound := rfl,
+          opened := rfl, reopen := rfl, send := rfl, recv := rfl, agreed := rfl, congestion := rfl,
+          rtt := rfl, rtt_config := rfl, sacked := rfl, isn := rfl, reset := rfl, now := rfl,
+          tx_base_sum := rfl, tx_max_len := rfl, ack_owed := rfl, last_ack_sent := rfl, ts_recent := rfl,
+          resend := rfl, send_cold := rfl, recv_cold := rfl, reports_pending := rfl, reports_close := rfl,
+          reports_urgent := rfl, reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl,
+          retrans_r1_adv := id, retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl,
+          timer_tw := rfl, timer_ack := rfl, timers_settled := id, owes_mono := id, cold_deferred := rfl }⟩
   | Ecn on =>
+    dsimp only
     unfold conn.Conn.set_ecn
-    cases on with
-    | true =>
-      simp only [↓reduceIte, bind_ok]
-      let c1 : conn.Conn B E := { c with ecn := { c.ecn with enabled := .On } }
+    have hstep_ecn : ∀ (st : conn.State) (hst : c.state = st) (e : conn.Ecn),
+        ∃ c', conn.Conn.refresh_cold_mask bR bM eR eM
+            { c with state := st, ecn := { c.ecn with enabled := e } } = ok c' ∧
+          SettingPreserves c c' := by
+      intro st hst e
+      let c1 : conn.Conn B E := { c with state := st, ecn := { c.ecn with enabled := e } }
       obtain ⟨m, hm, hcd⟩ := refresh_cold_mask_spec bR bM eR eM c1
       refine ⟨_, hm, settingPreserves_trans (c2 := c1)
-        { state := rfl, generation := rfl, ends := rfl, bound := rfl, opened := rfl, reopen := rfl,
+        { state := hst.symm, generation := rfl, ends := rfl, bound := rfl, opened := rfl, reopen := rfl,
           send := rfl, recv := rfl, agreed := rfl, congestion := rfl, rtt := rfl, rtt_config := rfl,
           sacked := rfl, isn := rfl, reset := rfl, now := rfl, tx_base_sum := rfl, tx_max_len := rfl,
           ack_owed := rfl, last_ack_sent := rfl, ts_recent := rfl, resend := rfl, send_cold := rfl,
           recv_cold := rfl, reports_pending := rfl, reports_close := rfl, reports_urgent := rfl,
-          reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl, retrans_r1_adv := rfl,
+          reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl, retrans_r1_adv := id,
           retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl, timer_tw := rfl,
           timer_ack := rfl, timers_settled := id, owes_mono := id, cold_deferred := rfl }
         (settingPreserves_cold_mask c1 m hcd)⟩
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
-      let c1 : conn.Conn B E := { c with ecn := { c.ecn with enabled := .Off } }
-      obtain ⟨m, hm, hcd⟩ := refresh_cold_mask_spec bR bM eR eM c1
-      refine ⟨_, hm, settingPreserves_trans (c2 := c1)
-        { state := rfl, generation := rfl, ends := rfl, bound := rfl, opened := rfl, reopen := rfl,
-          send := rfl, recv := rfl, agreed := rfl, congestion := rfl, rtt := rfl, rtt_config := rfl,
-          sacked := rfl, isn := rfl, reset := rfl, now := rfl, tx_base_sum := rfl, tx_max_len := rfl,
-          ack_owed := rfl, last_ack_sent := rfl, ts_recent := rfl, resend := rfl, send_cold := rfl,
-          recv_cold := rfl, reports_pending := rfl, reports_close := rfl, reports_urgent := rfl,
-          reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl, retrans_r1_adv := rfl,
-          retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl, timer_tw := rfl,
-          timer_ack := rfl, timers_settled := id, owes_mono := id, cold_deferred := rfl }
-        (settingPreserves_cold_mask c1 m hcd)⟩
+    cases hst : c.state with
+    | Closed =>
+      simp only [bind_ok, uncurry_apply_pair, ↓reduceIte]
+      cases on <;> (simp only [↓reduceIte, Bool.false_eq_true, bind_ok]; exact hstep_ecn .Closed hst _)
+    | Listen =>
+      simp only [bind_ok, uncurry_apply_pair, ↓reduceIte]
+      cases on <;> (simp only [↓reduceIte, Bool.false_eq_true, bind_ok]; exact hstep_ecn .Listen hst _)
+    | SynSent =>
+      simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+      by_cases hmx : c.send.max = c.send.iss
+      · simp only [hmx, ↓reduceIte]
+        cases on <;> (simp only [↓reduceIte, Bool.false_eq_true, bind_ok]; exact hstep_ecn .SynSent hst _)
+      · simp only [hmx, ↓reduceIte]
+        refine ⟨_, rfl,
+          { state := hst.symm, generation := rfl, ends := rfl, bound := rfl,
+            opened := rfl, reopen := rfl, send := rfl, recv := rfl, agreed := rfl, congestion := rfl,
+            rtt := rfl, rtt_config := rfl, sacked := rfl, isn := rfl, reset := rfl, now := rfl,
+            tx_base_sum := rfl, tx_max_len := rfl, ack_owed := rfl, last_ack_sent := rfl, ts_recent := rfl,
+            resend := rfl, send_cold := rfl, recv_cold := rfl, reports_pending := rfl, reports_close := rfl,
+            reports_urgent := rfl, reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl,
+            retrans_r1_adv := id, retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl,
+            timer_tw := rfl, timer_ack := rfl, timers_settled := id, owes_mono := id, cold_deferred := rfl }⟩
+    | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
+      simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+      refine ⟨_, rfl,
+        { state := hst.symm, generation := rfl, ends := rfl, bound := rfl,
+          opened := rfl, reopen := rfl, send := rfl, recv := rfl, agreed := rfl, congestion := rfl,
+          rtt := rfl, rtt_config := rfl, sacked := rfl, isn := rfl, reset := rfl, now := rfl,
+          tx_base_sum := rfl, tx_max_len := rfl, ack_owed := rfl, last_ack_sent := rfl, ts_recent := rfl,
+          resend := rfl, send_cold := rfl, recv_cold := rfl, reports_pending := rfl, reports_close := rfl,
+          reports_urgent := rfl, reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl,
+          retrans_r1_adv := id, retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl,
+          timer_tw := rfl, timer_ack := rfl, timers_settled := id, owes_mono := id, cold_deferred := rfl }⟩
   | AckDelayMs ms =>
     dsimp only
     split
@@ -687,7 +765,7 @@ theorem apply_setting_spec {B E : Type}
           tx_base_sum := rfl, tx_max_len := rfl, ack_owed := rfl, last_ack_sent := rfl, ts_recent := rfl,
           resend := rfl, send_cold := rfl, recv_cold := rfl, reports_pending := rfl, reports_close := rfl,
           reports_urgent := rfl, reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl,
-          retrans_r1_adv := rfl, retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl,
+          retrans_r1_adv := id, retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl,
           timer_tw := rfl, timer_ack := rfl, timers_settled := id, owes_mono := id, cold_deferred := rfl }⟩
     · refine ⟨_, rfl,
         { state := rfl, generation := rfl, ends := rfl, bound := rfl,
@@ -696,9 +774,10 @@ theorem apply_setting_spec {B E : Type}
           tx_base_sum := rfl, tx_max_len := rfl, ack_owed := rfl, last_ack_sent := rfl, ts_recent := rfl,
           resend := rfl, send_cold := rfl, recv_cold := rfl, reports_pending := rfl, reports_close := rfl,
           reports_urgent := rfl, reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl,
-          retrans_r1_adv := rfl, retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl,
+          retrans_r1_adv := id, retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl,
           timer_tw := rfl, timer_ack := rfl, timers_settled := id, owes_mono := id, cold_deferred := rfl }⟩
   | Cubic on =>
+    dsimp only
     unfold conn.Conn.set_congestion_control
     cases on with
     | true =>
@@ -711,7 +790,7 @@ theorem apply_setting_spec {B E : Type}
           sacked := rfl, isn := rfl, reset := rfl, now := rfl, tx_base_sum := rfl, tx_max_len := rfl,
           ack_owed := rfl, last_ack_sent := rfl, ts_recent := rfl, resend := rfl, send_cold := rfl,
           recv_cold := rfl, reports_pending := rfl, reports_close := rfl, reports_urgent := rfl,
-          reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl, retrans_r1_adv := rfl,
+          reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl, retrans_r1_adv := id,
           retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl, timer_tw := rfl,
           timer_ack := rfl, timers_settled := id, owes_mono := id, cold_deferred := rfl }
         (settingPreserves_cold_mask c1 m hcd)⟩
@@ -725,11 +804,12 @@ theorem apply_setting_spec {B E : Type}
           sacked := rfl, isn := rfl, reset := rfl, now := rfl, tx_base_sum := rfl, tx_max_len := rfl,
           ack_owed := rfl, last_ack_sent := rfl, ts_recent := rfl, resend := rfl, send_cold := rfl,
           recv_cold := rfl, reports_pending := rfl, reports_close := rfl, reports_urgent := rfl,
-          reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl, retrans_r1_adv := rfl,
+          reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl, retrans_r1_adv := id,
           retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl, timer_tw := rfl,
           timer_ack := rfl, timers_settled := id, owes_mono := id, cold_deferred := rfl }
         (settingPreserves_cold_mask c1 m hcd)⟩
   | ChallengeAckLimit limit =>
+    dsimp only
     unfold conn.Conn.set_challenge_ack_limit
     by_cases hgt : c.challenge.count > limit
     · simp only [hgt, ↓reduceIte]
@@ -740,7 +820,7 @@ theorem apply_setting_spec {B E : Type}
           tx_base_sum := rfl, tx_max_len := rfl, ack_owed := rfl, last_ack_sent := rfl, ts_recent := rfl,
           resend := rfl, send_cold := rfl, recv_cold := rfl, reports_pending := rfl, reports_close := rfl,
           reports_urgent := rfl, reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl,
-          retrans_r1_adv := rfl, retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl,
+          retrans_r1_adv := id, retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl,
           timer_tw := rfl, timer_ack := rfl, timers_settled := id, owes_mono := id, cold_deferred := rfl }⟩
     · simp only [hgt, ↓reduceIte]
       refine ⟨_, rfl,
@@ -750,7 +830,20 @@ theorem apply_setting_spec {B E : Type}
           tx_base_sum := rfl, tx_max_len := rfl, ack_owed := rfl, last_ack_sent := rfl, ts_recent := rfl,
           resend := rfl, send_cold := rfl, recv_cold := rfl, reports_pending := rfl, reports_close := rfl,
           reports_urgent := rfl, reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl,
-          retrans_r1_adv := rfl, retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl,
+          retrans_r1_adv := id, retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl,
+          timer_tw := rfl, timer_ack := rfl, timers_settled := id, owes_mono := id, cold_deferred := rfl }⟩
+  | ChallengeAckIntervalMs ms =>
+    dsimp only
+    unfold conn.Conn.set_challenge_ack_interval
+    split <;>
+      refine ⟨_, rfl,
+        { state := rfl, generation := rfl, ends := rfl, bound := rfl,
+          opened := rfl, reopen := rfl, send := rfl, recv := rfl, agreed := rfl, congestion := rfl,
+          rtt := rfl, rtt_config := rfl, sacked := rfl, isn := rfl, reset := rfl, now := rfl,
+          tx_base_sum := rfl, tx_max_len := rfl, ack_owed := rfl, last_ack_sent := rfl, ts_recent := rfl,
+          resend := rfl, send_cold := rfl, recv_cold := rfl, reports_pending := rfl, reports_close := rfl,
+          reports_urgent := rfl, reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl,
+          retrans_r1_adv := id, retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl,
           timer_tw := rfl, timer_ack := rfl, timers_settled := id, owes_mono := id, cold_deferred := rfl }⟩
 
 /-! ## `start_sending`, `window_offered`, `offer_window`, `agree`, `open_active`, and `accept_syn` specs -/
@@ -810,7 +903,7 @@ theorem start_sending_spec {B E : Type}
           (min c'.timers.time_wait.val (min c'.timers.ack.val c'.timers.idle.val))) ∧
       (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
   unfold user.Conn.start_sending
-  obtain ⟨start, hs1, hstartv⟩ := seat_iss_spec bR bM eR eM c 0#u32
+  obtain ⟨start, urg, hs1, hstartv, -⟩ := seat_iss_spec bR bM eR eM c 0#u32
   have hstart_eq : start = seq.CYCLE :=
     UScalar.eq_of_val_eq (by have hz : (0#u32 : U32).val = 0 := rfl; rw [hstartv, hz, Nat.add_zero])
   rw [hs1, bind_ok]
@@ -1063,21 +1156,23 @@ theorem agree_spec {B E : Type}
   rw [bind_eq_ok (v := sk) (by dsimp only [sk]; cases hbs : bs1 <;> rfl)]
   obtain ⟨i3, hi3, hi3v⟩ := min64_spec peer o
   rw [hi3, bind_ok]
+  obtain ⟨i4, hi4, hi4v⟩ := min64_spec i3 c.send_cold.path_mss
+  rw [hi4, bind_ok]
   unfold seq.sub0
   simp only [bind_ok]
   rw [bind_eq_ok (v := bs1) (by dsimp only [bs1]; cases sack_perm <;> rfl)]
   let rep : congestion.Repair := if bs1 then .Sack else .Partial
   rw [bind_eq_ok (v := rep) (by dsimp only [rep]; cases hbs : bs1 <;> rfl)]
-  have hi4_le : (core.num.U64.saturating_sub i3 tsTuple.2.2.2.2).val ≤ 1460 := by
+  have hi5_le : (core.num.U64.saturating_sub i4 tsTuple.2.2.2.2).val ≤ 1460 := by
     rw [TcpLayerScoreboard.sat_val]
     omega
   obtain ⟨cg, hcg, hcg_mss, -, -, hcg_rec, hcg_ry, -, -⟩ :=
-    congestion_opened_spec (core.num.U64.saturating_sub i3 tsTuple.2.2.2.2) c.send.iss rep (by omega)
+    congestion_opened_spec (core.num.U64.saturating_sub i4 tsTuple.2.2.2.2) c.send.iss rep (by omega)
   rw [hcg, bind_ok]
   obtain ⟨m, hm, hcd⟩ := refresh_cold_mask_spec bR bM eR eM _
   rw [hm]
   refine ⟨_, rfl, rfl, rfl, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    rfl, rfl, rfl, hi4_le, ho_eq, hss_le, hrs_le, hcg_mss, hcg_rec, hcg_ry,
+    rfl, rfl, rfl, hi5_le, ho_eq, hss_le, hrs_le, hcg_mss, hcg_rec, hcg_ry,
     cold_mask_val_and_eq hcd⟩
   cases c.ends; rfl
 
@@ -1207,7 +1302,7 @@ theorem open_active_ok_spec {B E : Type}
       s1.tos = 0#u8 ∧ s1.hop_limit = none ∧ s1.challenge = conn.ChallengeLimit.DEFAULT ∧
       s1.ecn = conn.EcnState.OFF ∧ s1.cc = conn.Cc.DEFAULT ∧ s1.offer_timestamps = false := by
     unfold user.Conn.start_sending at hs1
-    obtain ⟨start, hst, -⟩ := seat_iss_spec bR bM eR eM _ 0#u32
+    obtain ⟨start, urg, hst, -, -⟩ := seat_iss_spec bR bM eR eM _ 0#u32
     rw [hst, bind_ok] at hs1
     unfold assemble.Runs.clear ring.Ring.clear ring.Ring.capacity at hs1
     simp only [bind_ok, lw.as_ref] at hs1
@@ -1245,6 +1340,8 @@ theorem open_active_ok_spec {B E : Type}
   rw [hmss, bind_ok, uncurry_apply_pair]
   obtain ⟨cg, hcg, hcg_mss, hcg_cwnd, -, -, -, -, -⟩ := congestion_opened_spec s_mss s1.send.iss .Partial hsm_le
   rw [hcg, bind_ok]
+  obtain ⟨rs, hrs, -⟩ := reopenState_none_spec
+  rw [hrs, bind_ok]
   obtain ⟨m, hm, hcd⟩ := refresh_cold_mask_spec bR bM eR eM _
   rw [hm, bind_ok]
   refine ⟨_, rfl, rfl, h1_gen, h1_ends, h1_op, h1_now, h1_owes, rfl,
@@ -1388,7 +1485,7 @@ theorem accept_syn_spec {B E : Type}
     offer_window_spec bR bM eR eM lw
       { s2 with
         agreed := a, cold_mask := m, state := .SynReceived,
-        send := { s2.send with window := i9, wl1 := s2.recv.irs, max_window := i9 } }
+        send := { s2.send with window := i9, wl1 := s2.recv.irs, max_window := 0#u64 } }
       hbuf0 (by rw [ha_rs]; exact h2_rs) hkept0 hnxt0
   rw [hoff, bind_ok]
   refine ⟨_, rfl, rfl, h2_gen.trans h1_gen, h2_ends.trans h1_ends, h2_bnd.trans h1_bnd,

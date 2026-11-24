@@ -390,7 +390,7 @@ theorem arrive_transport_ignored {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     (hRel : TcpTopRel mem laws config key s l h)
     (hhost_le : ∀ a ∈ toHostLog l, ∀ ta, a.time = some ta →
       ta ≤ (tcpHostForm config.receive_bytes key).clock l now)
-    (hdec : fictionet_proto_tcp.segment.decode net bytes = ok (.Ok decoded))
+    (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (hsyns : syns_of dg = ok syns)
     (hign : syn_ignored decoded.fields.flags syns net = ok true)
     (hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg))

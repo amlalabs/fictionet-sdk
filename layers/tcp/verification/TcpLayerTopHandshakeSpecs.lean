@@ -120,7 +120,6 @@ theorem step_clock_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw O
 def MatchesPeerConn {B E : Type} (row : conn.Conn B E)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) : Prop :=
   HasFourTuple row.state ∧
-  (row.state = .SynSent → row.send.max ≠ row.send.iss) ∧
   row.ends.local_port = dp ∧
   row.ends.remote_port = sp ∧
   match row.ends.network, net with
@@ -167,68 +166,14 @@ theorem matches_peer_spec {B E : Type} (row : conn.Conn B E)
         rintro ⟨hp, hbd⟩
         apply hcond
         simp [hp, hb1_iff.mpr hbd]
-  | SynSent =>
+  | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
     simp only [bind_ok, ↓reduceIte, matches_peer_early, Bool.false_eq_true]
-    by_cases hpre : row.send.max = row.send.iss
-    · refine ⟨Match.No, by simp [hpre], ?_, ?_⟩
-      · simp only [reduceCtorEq, false_iff, MatchesPeerConn, HasFourTuple, hst, true_and]
-        rintro ⟨hne, -⟩; exact hne trivial hpre
-      · simp [MatchesPeerListen, hst]
-    · simp only [hpre, ↓reduceIte]
-      by_cases hp : ((row.ends.local_port != dp) || (row.ends.remote_port != sp)) = true
-      · have hp' : row.ends.local_port ≠ dp ∨ row.ends.remote_port ≠ sp := by
-          simpa [Bool.or_eq_true, bne_iff_ne] using hp
-        refine ⟨Match.No, by simp [hp], ?_, ?_⟩
-        · simp only [reduceCtorEq, false_iff, MatchesPeerConn, HasFourTuple, hst, true_and]
-          rintro ⟨-, h1, h2, -⟩; rcases hp' with h | h <;> exact h (by assumption)
-        · simp [MatchesPeerListen, hst]
-      · have hp' : row.ends.local_port = dp ∧ row.ends.remote_port = sp := by
-          simp only [Bool.or_eq_true, bne_iff_ne, not_or, not_not] at hp
-          exact hp
-        cases hrn : row.ends.network with
-        | V4 l r =>
-          cases net with
-          | V4 p u =>
-            by_cases he : ((l = u) && (r = p)) = true
-            · have he' : l = u ∧ r = p := by
-                simp only [Bool.and_eq_true, decide_eq_true_eq] at he
-                exact he
-              refine ⟨Match.Connection, by simp [hp, hrn, he], ?_, ?_⟩
-              · simp [MatchesPeerConn, HasFourTuple, hst, hpre, hp'.1, hp'.2, hrn, he'.1, he'.2]
-              · simp [MatchesPeerListen, hst]
-            · refine ⟨Match.No, by simp [hp, hrn, he], ?_, ?_⟩
-              · simp only [reduceCtorEq, false_iff, MatchesPeerConn, HasFourTuple, hst, hrn, true_and]
-                rintro ⟨-, -, -, h1, h2⟩; exact he (by simp [h1, h2])
-              · simp [MatchesPeerListen, hst]
-          | V6 _ _ =>
-            refine ⟨Match.No, by simp [hp, hrn], ?_, ?_⟩
-            · simp [MatchesPeerConn, hrn]
-            · simp [MatchesPeerListen, hst]
-        | V6 l r =>
-          cases net with
-          | V4 _ _ =>
-            refine ⟨Match.No, by simp [hp, hrn], ?_, ?_⟩
-            · simp [MatchesPeerConn, hrn]
-            · simp [MatchesPeerListen, hst]
-          | V6 p u =>
-            by_cases he : ((l = u) && (r = p)) = true
-            · have he' : l = u ∧ r = p := by
-                simp only [Bool.and_eq_true, decide_eq_true_eq] at he
-                exact he
-              refine ⟨Match.Connection, by simp [hp, hrn, he], ?_, ?_⟩
-              · simp [MatchesPeerConn, HasFourTuple, hst, hpre, hp'.1, hp'.2, hrn, he'.1, he'.2]
-              · simp [MatchesPeerListen, hst]
-            · refine ⟨Match.No, by simp [hp, hrn, he], ?_, ?_⟩
-              · simp only [reduceCtorEq, false_iff, MatchesPeerConn, HasFourTuple, hst, hrn, true_and]
-                rintro ⟨-, -, -, h1, h2⟩; exact he (by simp [h1, h2])
-              · simp [MatchesPeerListen, hst]
-  | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
     by_cases hp : ((row.ends.local_port != dp) || (row.ends.remote_port != sp)) = true
     · have hp' : row.ends.local_port ≠ dp ∨ row.ends.remote_port ≠ sp := by
         simpa [Bool.or_eq_true, bne_iff_ne] using hp
       refine ⟨Match.No, by simp [hp], ?_, ?_⟩
       · simp only [reduceCtorEq, false_iff, MatchesPeerConn, HasFourTuple, hst, true_and]
-        rintro ⟨-, h1, h2, -⟩; rcases hp' with h | h <;> exact h (by assumption)
+        rintro ⟨h1, h2, -⟩; rcases hp' with h | h <;> exact h (by assumption)
       · simp [MatchesPeerListen, hst]
     · have hp' : row.ends.local_port = dp ∧ row.ends.remote_port = sp := by
         simp only [Bool.or_eq_true, bne_iff_ne, not_or, not_not] at hp
@@ -246,7 +191,7 @@ theorem matches_peer_spec {B E : Type} (row : conn.Conn B E)
             · simp [MatchesPeerListen, hst]
           · refine ⟨Match.No, by simp [hp, hrn, he], ?_, ?_⟩
             · simp only [reduceCtorEq, false_iff, MatchesPeerConn, HasFourTuple, hst, hrn, true_and]
-              rintro ⟨-, -, -, h1, h2⟩; exact he (by simp [h1, h2])
+              rintro ⟨-, -, h1, h2⟩; exact he (by simp [h1, h2])
             · simp [MatchesPeerListen, hst]
         | V6 _ _ =>
           refine ⟨Match.No, by simp [hp, hrn], ?_, ?_⟩
@@ -268,7 +213,7 @@ theorem matches_peer_spec {B E : Type} (row : conn.Conn B E)
             · simp [MatchesPeerListen, hst]
           · refine ⟨Match.No, by simp [hp, hrn, he], ?_, ?_⟩
             · simp only [reduceCtorEq, false_iff, MatchesPeerConn, HasFourTuple, hst, hrn, true_and]
-              rintro ⟨-, -, -, h1, h2⟩; exact he (by simp [h1, h2])
+              rintro ⟨-, -, h1, h2⟩; exact he (by simp [h1, h2])
             · simp [MatchesPeerListen, hst]
 
 /-! ## `Tcp.find_for` -/
@@ -449,8 +394,7 @@ theorem find_for_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 private theorem matches_row_conn_spec {B E : Type} (row : conn.Conn B E) (ends : conn.Ends) :
     ∃ m, matches_row row ends = ok m ∧
-      (m = Match.Connection ↔
-        HasFourTuple row.state ∧ (row.state = .SynSent → row.send.max ≠ row.send.iss) ∧ row.ends = ends) := by
+      (m = Match.Connection ↔ HasFourTuple row.state ∧ row.ends = ends) := by
   unfold matches_row
   cases hst : row.state with
   | Closed =>
@@ -464,20 +408,7 @@ private theorem matches_row_conn_spec {B E : Type} (row : conn.Conn B E) (ends :
       exact ⟨Match.Listener, by simp only [hb1, bind_ok, hcond, ↓reduceIte]; rfl, by simp [HasFourTuple, hst]⟩
     | false =>
       exact ⟨Match.No, by simp only [hb1, bind_ok, hcond, Bool.false_eq_true, ↓reduceIte]; rfl, by simp [HasFourTuple, hst]⟩
-  | SynSent =>
-    by_cases hpre : row.send.max = row.send.iss
-    · refine ⟨Match.No, by simp [hpre], ?_⟩
-      simp only [reduceCtorEq, false_iff, HasFourTuple, hst, true_and]
-      rintro ⟨hne, -⟩; exact hne trivial hpre
-    · obtain ⟨b, hb, hb_iff⟩ := same_ends_spec row.ends ends
-      cases b with
-      | true =>
-        exact ⟨Match.Connection, by simp [hpre, hb], by simp [HasFourTuple, hst, hpre, hb_iff.mp rfl]⟩
-      | false =>
-        refine ⟨Match.No, by simp [hpre, hb], ?_⟩
-        simp only [reduceCtorEq, false_iff, HasFourTuple, hst, true_and]
-        rintro ⟨-, heq⟩; have := hb_iff.mpr heq; cases this
-  | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
+  | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
     obtain ⟨b, hb, hb_iff⟩ := same_ends_spec row.ends ends
     cases b with
     | true =>
@@ -485,7 +416,7 @@ private theorem matches_row_conn_spec {B E : Type} (row : conn.Conn B E) (ends :
     | false =>
       refine ⟨Match.No, by simp [hb], ?_⟩
       simp only [reduceCtorEq, false_iff, HasFourTuple, hst, true_and]
-      rintro ⟨-, heq⟩; have := hb_iff.mpr heq; cases this
+      intro heq; have := hb_iff.mpr heq; cases this
 
 private theorem connection_loop_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
@@ -493,14 +424,14 @@ private theorem connection_loop_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory
     (hfuel : count.val - at_.val ≤ fuel)
     (hprev : ∀ j : Usize, j.val < at_.val → ∀ r,
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j = ok (some r) →
-      ¬ (HasFourTuple r.state ∧ (r.state = .SynSent → r.send.max ≠ r.send.iss) ∧ r.ends = ends)) :
+      ¬ (HasFourTuple r.state ∧ r.ends = ends)) :
     ∃ res, Tcp.connection_loop mem t ends count at_ = ok res ∧
       (∀ i, res = some i → i.val < count.val ∧
         ∃ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t i = ok (some row) ∧
-          HasFourTuple row.state ∧ (row.state = .SynSent → row.send.max ≠ row.send.iss) ∧ row.ends = ends) ∧
+          HasFourTuple row.state ∧ row.ends = ends) ∧
       (res = none → ∀ j : Usize, j.val < count.val → ∀ r,
         mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j = ok (some r) →
-        ¬ (HasFourTuple r.state ∧ (r.state = .SynSent → r.send.max ≠ r.send.iss) ∧ r.ends = ends)) := by
+        ¬ (HasFourTuple r.state ∧ r.ends = ends)) := by
   induction fuel generalizing at_ with
   | zero =>
     unfold Tcp.connection_loop
@@ -538,7 +469,7 @@ private theorem connection_loop_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory
           obtain rfl := Option.some.inj hi
           exact ⟨hat_lt, row, ho, hm_iff.mp rfl⟩
         | Listener | No =>
-          have hnc : ¬ (HasFourTuple row.state ∧ (row.state = .SynSent → row.send.max ≠ row.send.iss) ∧ row.ends = ends) := by
+          have hnc : ¬ (HasFourTuple row.state ∧ row.ends = ends) := by
             rw [← hm_iff]; simp
           simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, hat1]
           apply ih at1 (by omega)
@@ -559,17 +490,17 @@ theorem connection_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
     (ends : conn.Ends) :
     ∃ res, Tcp.connection mem s ends = ok res ∧
       (∀ i, res = some i → ∃ row, SlotSome mem s i row ∧
-        HasFourTuple row.state ∧ (row.state = .SynSent → row.send.max ≠ row.send.iss) ∧ row.ends = ends) ∧
+        HasFourTuple row.state ∧ row.ends = ends) ∧
       (res = none → ∀ j r, SlotSome mem s j r →
-        ¬ (HasFourTuple r.state ∧ (r.state = .SynSent → r.send.max ≠ r.send.iss) ∧ r.ends = ends)) := by
+        ¬ (HasFourTuple r.state ∧ r.ends = ends)) := by
   unfold Tcp.connection
   rw [hcnt, bind_ok]
   obtain ⟨res, hres, hsome, hnone⟩ := connection_loop_spec hRows s.rows ends count count.val 0#usize
     (by simp) (fun _ hj => by simp at hj)
   refine ⟨res, hres, ?_, ?_⟩
   · intro i hi
-    obtain ⟨hi_lt, row, hrow, hft, hpre, heq⟩ := hsome i hi
-    exact ⟨row, ⟨count, hcnt, hi_lt, hrow⟩, hft, hpre, heq⟩
+    obtain ⟨hi_lt, row, hrow, hft, heq⟩ := hsome i hi
+    exact ⟨row, ⟨count, hcnt, hi_lt, hrow⟩, hft, heq⟩
   · intro hn j r ⟨n, hcn, hj_lt, hr⟩
     rw [hcnt] at hcn; obtain rfl := ok_inj hcn
     exact hnone hn j hj_lt r hr
@@ -931,17 +862,19 @@ theorem owed_matches_ends_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       (Slice.len_val places) (by rw [Slice.len_val]; exact hcap_ok) hlim_le
       lim.val at0 0#usize (by simp) hat0_lt
 
-theorem owe_with_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem owe_with_ts_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow)
     (hcap_pos : 0 < ((owedLaw laws).view s.owed).length)
     (hcap_ok : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2)
     (hstart : s.owed_start.val < ((owedLaw laws).view s.owed).length)
     (hlen : s.owed_len.val < ((owedLaw laws).view s.owed).length)
-    (ends : conn.Ends) (reply : arrive.Reply) (tos : U8) (hop : Option U8) :
-    ∃ s', Tcp.owe_with mem s ends reply tos hop = ok s' ∧
+    (ends : conn.Ends) (reply : arrive.Reply) (tos : U8) (hop : Option U8)
+    (ts_present : Bool) (ts_val ts_ecr : U32) :
+    ∃ s', Tcp.owe_with_ts mem s ends reply tos hop ts_present ts_val ts_ecr = ok s' ∧
       s'.rows = s.rows ∧ s'.key = s.key ∧ s'.turn = s.turn ∧
       s'.prepared = s.prepared ∧ s'.built = s.built ∧
-      s'.reports_owed = s.reports_owed ∧ s'.deferred_mask = s.deferred_mask ∧
+      s'.reports_owed = s.reports_owed ∧ s'.advice_owed = s.advice_owed ∧
+      s'.deferred_mask = s.deferred_mask ∧
       s'.deferred_at = s.deferred_at ∧ s'.owed_start = s.owed_start ∧
       ((owedLaw laws).view s'.owed).length = ((owedLaw laws).view s.owed).length ∧
       (reply = .None → s'.owed_len = s.owed_len ∧ (owedLaw laws).view s'.owed = (owedLaw laws).view s.owed) ∧
@@ -955,11 +888,12 @@ theorem owe_with_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
         ∃ item : Owed,
           ((owedLaw laws).view s'.owed).val[atIdx]? = some item ∧
           item.ends = ends ∧ item.tos = tos ∧ item.hop_limit = hop ∧
+          item.ts_present = ts_present ∧ item.ts_val = ts_val ∧ item.ts_ecr = ts_ecr ∧
           (match reply with
            | .None => False
            | .Reset sq => item.seq = sq ∧ item.ack = 0#u32 ∧ item.flags = arrive.RST
            | .ResetAck ak => item.seq = 0#u32 ∧ item.ack = ak ∧ item.flags = (arrive.RST ||| arrive.ACK))) := by
-  unfold Tcp.owe_with
+  unfold Tcp.owe_with_ts
   obtain ⟨back, hmut, hback⟩ := (owedLaw laws).as_mut s.owed
   rw [hmut, bind_ok]
   simp only [uncurry]
@@ -972,7 +906,7 @@ theorem owe_with_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   cases reply with
   | None =>
     dsimp only
-    refine ⟨{ s with owed := back ((owedLaw laws).view s.owed) }, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    refine ⟨{ s with owed := back ((owedLaw laws).view s.owed) }, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       by rw [hback _ rfl], (fun _ => ⟨rfl, hback _ rfl⟩), (fun h => absurd rfl h)⟩
   | Reset sq =>
     dsimp only
@@ -1002,7 +936,9 @@ theorem owe_with_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
           omega
         exact ⟨at0, rfl, by rw [hat0v, Nat.mod_eq_of_lt (by omega)], hlt'⟩
     obtain ⟨at1, hat1, hat1m, hat1_lt⟩ := hmod
-    let item : Owed := { ends := ends, seq := sq, ack := 0#u32, flags := arrive.RST, tos := tos, hop_limit := hop }
+    let item : Owed :=
+      { ends := ends, seq := sq, ack := 0#u32, flags := arrive.RST, tos := tos, hop_limit := hop,
+        ts_present := ts_present, ts_val := ts_val, ts_ecr := ts_ecr }
     obtain ⟨p1, hp1, hp1v⟩ := ok_of_spec (Slice.update_spec ((owedLaw laws).view s.owed) at1 item hat1_lt)
     obtain ⟨len1, hlen1, hlen1v⟩ := ok_of_spec (UScalar.add_spec (x := s.owed_len) (y := 1#usize)
       (by rw [usize_max_eq]; simp; omega))
@@ -1011,9 +947,9 @@ theorem owe_with_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     have hv : (owedLaw laws).view (back p1) = p1 := hback p1 hplen
     have hvp : ((owedLaw laws).view (back p1)).val = ((owedLaw laws).view s.owed).val.set at1.val item := by
       rw [hv, hp1v]; simp [Slice.set, Slice.setAtNat]
-    refine ⟨{ s with owed := back p1, owed_len := len1 }, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    refine ⟨{ s with owed := back p1, owed_len := len1 }, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       by rw [hv, hplen], (fun h => by cases h), fun _ => ?_⟩
-    refine ⟨by simpa using hlen1v, ?_, item, ?_, rfl, rfl, rfl, ⟨rfl, rfl, rfl⟩⟩
+    refine ⟨by simpa using hlen1v, ?_, item, ?_, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl⟩⟩
     · intro k hk
       have hne : (s.owed_start.val + k) % ((owedLaw laws).view s.owed).length ≠ at1.val := by
         rw [hat1m]; exact mod_add_ne hstart hk hlen
@@ -1047,7 +983,9 @@ theorem owe_with_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
           omega
         exact ⟨at0, rfl, by rw [hat0v, Nat.mod_eq_of_lt (by omega)], hlt'⟩
     obtain ⟨at1, hat1, hat1m, hat1_lt⟩ := hmod
-    let item : Owed := { ends := ends, seq := 0#u32, ack := ak, flags := arrive.RST ||| arrive.ACK, tos := tos, hop_limit := hop }
+    let item : Owed :=
+      { ends := ends, seq := 0#u32, ack := ak, flags := arrive.RST ||| arrive.ACK, tos := tos, hop_limit := hop,
+        ts_present := ts_present, ts_val := ts_val, ts_ecr := ts_ecr }
     obtain ⟨p1, hp1, hp1v⟩ := ok_of_spec (Slice.update_spec ((owedLaw laws).view s.owed) at1 item hat1_lt)
     obtain ⟨len1, hlen1, hlen1v⟩ := ok_of_spec (UScalar.add_spec (x := s.owed_len) (y := 1#usize)
       (by rw [usize_max_eq]; simp; omega))
@@ -1057,9 +995,9 @@ theorem owe_with_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     have hv : (owedLaw laws).view (back p1) = p1 := hback p1 hplen
     have hvp : ((owedLaw laws).view (back p1)).val = ((owedLaw laws).view s.owed).val.set at1.val item := by
       rw [hv, hp1v]; simp [Slice.set, Slice.setAtNat]
-    refine ⟨{ s with owed := back p1, owed_len := len1 }, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    refine ⟨{ s with owed := back p1, owed_len := len1 }, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       by rw [hv, hplen], (fun h => by cases h), fun _ => ?_⟩
-    refine ⟨by simpa using hlen1v, ?_, item, ?_, rfl, rfl, rfl, ⟨rfl, rfl, rfl⟩⟩
+    refine ⟨by simpa using hlen1v, ?_, item, ?_, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl⟩⟩
     · intro k hk
       have hne : (s.owed_start.val + k) % ((owedLaw laws).view s.owed).length ≠ at1.val := by
         rw [hat1m]; exact mod_add_ne hstart hk hlen
@@ -1212,6 +1150,9 @@ theorem rowMatchesInc_of_toHostLog_eq {Bf Rn : Type}
     phase_eq := h.phase_eq
     listening_eq := h.listening_eq
     listen_sync := fun hs => by rw [heq]; exact h.listen_sync hs
+    syn_sent_syns := h.syn_sent_syns
+    syn_recv_passive := h.syn_recv_passive
+    agreed_scaling_sync := h.agreed_scaling_sync
     live_sync := h.live_sync
     state_sync := h.state_sync
     fin_called_iff := h.fin_called_iff
@@ -1220,12 +1161,20 @@ theorem rowMatchesInc_of_toHostLog_eq {Bf Rn : Type}
     snd_sync := h.snd_sync
     unsent_syn_no_syns := h.unsent_syn_no_syns
     rcv_sync := h.rcv_sync
+    rx_ack_window_sync := h.rx_ack_window_sync
+    rx_urgent_sync := h.rx_urgent_sync
     agreed_sync := h.agreed_sync
     our_syns_ws := h.our_syns_ws
     ts_sync := h.ts_sync
     settings_sync := h.settings_sync
     cong_sync := h.cong_sync
     ecn_sync := h.ecn_sync
+    urgent_sync := h.urgent_sync
+    alive_sync := h.alive_sync
+    ack_allowance_sync := h.ack_allowance_sync
+    retrans_sync := h.retrans_sync
+    rto_sync := h.rto_sync
+    retrans_timer_ge_lastSend := h.retrans_timer_ge_lastSend
     karn_sync := h.karn_sync
     sent_before := h.sent_before
     written_eq := h.written_eq
@@ -1388,6 +1337,7 @@ theorem step_noop_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
       deferred_mask_bits := hRel.host_queue.deferred_mask_bits
       deferred_at_far := hRel.host_queue.deferred_at_far
       reports_owed_sound := hRel.host_queue.reports_owed_sound
+      advice_owed_sound := hRel.host_queue.advice_owed_sound
       pending_reports_match := by rw [hrep_eq]; exact hRel.host_queue.pending_reports_match }
   have hwit' : ∃ cs,
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs ∧
@@ -1425,19 +1375,11 @@ theorem step_noop_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
               obtain ⟨hwk, inc, hlast, hrm, hpos⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hlis
               exact ⟨hwk, inc, hlast, rowMatchesInc_of_toHostLog_eq htohl_eq hrm, hpos⟩
             · intro hft
-              have hf := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
-              obtain ⟨inc, hlast, hrm, hpos⟩ := hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
-              exact ⟨hf.1, hf.2.1, hf.2.2.1, hf.2.2.2.1, hf.2.2.2.2.1, hf.2.2.2.2.2.1,
-                hf.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.2.2.1,
-                hf.2.2.2.2.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                hf.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+              obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15,
+                f16, f17, f18, f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29,
+                inc, hlast, hrm, hpos⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+              exact ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15,
+                f16, f17, f18, f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29,
                 inc, hlast, rowMatchesInc_of_toHostLog_eq htohl_eq hrm, hpos⟩
           closed_inc_ended := fun nm hnm inc hinc hna => by
             obtain ⟨hend, ⟨net, hnet, het, how, hpa, htw, hnp, hcl, hab, hre, hao⟩, hack⟩ :=
@@ -1490,7 +1432,12 @@ theorem step_noop_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
               · exact Or.inl a1
               · exact Or.inr (Or.inl a2)
               · exact Or.inr (Or.inr (by dsimp only [s']; omega))
-          fin_queued_progress := fun i row inc ha => hdue.fin_queued_progress i row inc (hact_mp i row inc ha)
+          fin_queued_progress := fun i row inc ha hfq =>
+            (hdue.fin_queued_progress i row inc (hact_mp i row inc ha) hfq).imp id
+              (fun h1 => h1.imp id (fun h2 => h2.imp id (fun hle => by dsimp only [s']; omega)))
+          unsent_progress := fun i row inc ha hft hns hlen heq =>
+            (hdue.unsent_progress i row inc (hact_mp i row inc ha) hft hns hlen heq).imp id
+              (fun h1 => h1.imp id (fun hle => by dsimp only [s']; omega))
           pending_reset_tracked := hdue.pending_reset_tracked
           pending_report_pullable := fun i row inc ha => hdue.pending_report_pullable i row inc (hact_mp i row inc ha) }
   refine ⟨⟨hkept', hclock', hqueue', hwit'⟩, ?_, ?_⟩
