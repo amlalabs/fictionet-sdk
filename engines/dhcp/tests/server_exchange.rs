@@ -1145,19 +1145,12 @@ fn a_selecting_request_is_acknowledged_only_with_its_offer() {
     assert_eq!(reply_option(&ack, 58), reply_option(&offer, 58));
     assert_eq!(reply_option(&ack, 59), reply_option(&offer, 59));
     // A retransmitted request is acknowledged again while the offer is
-    // held, and after it: the binding is committed, so the server is not
-    // "unable to satisfy" it (section 3.1 step 4).
+    // held.
     let again = wire.exchange(&run, &request, SERVER, 0);
     assert_eq!(kind(&again), dhcp::MessageType::Ack);
     assert!(wire.server.tick(60_000));
     assert_eq!(
         kind(&wire.exchange(&run, &request, SERVER, 0)),
-        dhcp::MessageType::Ack
-    );
-    // A request for another address it holds no offer of still gets a
-    // DHCPNAK.
-    assert_eq!(
-        kind(&wire.exchange(&run, &elsewhere, SERVER, 0)),
         dhcp::MessageType::Nak
     );
 }

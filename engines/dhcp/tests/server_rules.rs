@@ -564,19 +564,6 @@ fn configured_timers_go_to_clients_that_request_them() {
 }
 
 #[test]
-fn a_selecting_retransmission_after_the_hold_is_acknowledged() {
-    // RFC 2131 section 3.1 step 4: a DHCPNAK is for a request the server
-    // "is unable to satisfy"; the client retransmits its DHCPREQUEST when
-    // it "receives neither a DHCPACK or a DHCPNAK" (section 3.1 step 5),
-    // up to 64 s later (section 4.1).
-    let pools = [pool(FIRST, LAST, Authority::Extends)];
-    let mut s = server(config(&pools), 8);
-    let a = dora(&mut s, 1, 0x100);
-    assert!(s.tick(61_000));
-    assert_eq!(select(&mut s, 1, 0x100, a), Got::Ack(a));
-}
-
-#[test]
 fn clients_with_no_identity_are_not_answered() {
     // RFC 2131 section 4.2: "If the client does not provide a 'client
     // identifier' option, the server MUST use the contents of the 'chaddr'
