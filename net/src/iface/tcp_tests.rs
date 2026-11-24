@@ -686,13 +686,14 @@ fn test_syn_received_window_scaling() {
     }
 }
 
-/// CLOSE in SYN-RECEIVED with nothing queued: FIN-WAIT-1 at once (RFC 9293
-/// section 3.10.4), the FIN after the SYN,ACK.
+/// CLOSE in SYN-RECEIVED with nothing queued: stays SYN-RECEIVED until the
+/// FIN is sent on the wire (RFC 9293 section 3.10.4, 3.10.7.4), then enters
+/// FIN-WAIT-1 once the SYN,ACK and FIN go out.
 #[test]
 fn test_syn_received_close() {
     let mut s = socket_syn_received();
     s.close();
-    assert_eq!(s.state(), State::FinWait1);
+    assert_eq!(s.state(), State::SynReceived);
     recv(
         &mut s,
         0,
@@ -706,6 +707,7 @@ fn test_syn_received_close() {
             },
         ],
     );
+    assert_eq!(s.state(), State::FinWait1);
 }
 
 // =============================================================================================
