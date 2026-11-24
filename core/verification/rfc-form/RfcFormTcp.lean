@@ -267,32 +267,6 @@ def resumedOwn : List (Conn Message) → List (Ev Message)
   | d :: _ => if d.start = .resumed then d.own else []
   | [] => []
 
-/-- Untimed `ReopenOk`: verbatim `TcpProtoSpec.ReopenOk` with
-`ValidTraceUntimed` in place of `ValidTrace`. The 500 ms ACK deadline
-(`AckDeadlinesOk`, MUST-40) is enforced in `form.Finished` (where
-`reopenOk_of_untimed` upgrades every deferral-free finished log back to
-full timed `TcpProtoSpec.ReopenOk`). -/
-def ReopenOkUntimed {Secret : Type} (cfgOf : Secret → LocalConfig)
-    (secret : Secret) (net : Network) (tolPpm : Nat)
-    (aOld : Agreed) (old : List Event) (aNew : Agreed) (opened rest : List Event) : Prop :=
-  ValidTraceUntimed cfgOf secret net tolPpm aOld old ∧
-  ValidTraceUntimed cfgOf secret net tolPpm aNew opened ∧
-  (∃ x y tail, old.getLast? = some (.received x) ∧ x.d.action = .reopen ∧
-    opened = .received y :: tail ∧ y.t = x.t ∧ y.bytes = x.bytes ∧ y.arrival = x.arrival) ∧
-  (∀ iss, (sndState aNew opened).iss = some iss → ReopenIsnOk aOld old iss) ∧
-  ((∃ z, opened.getLast? = some (.received z) ∧ z.d.action = .toListen) →
-    ValidTraceUntimed cfgOf secret net tolPpm aOld (old.dropLast ++ rest) ∧
-    ∀ last, opened.getLast? = some last → ∀ e ∈ rest, last.time ≤ e.time)
-
-/-- `ReopenOkUntimed` of each reopened log, the log before it, and what the log
-after it adds when it is the TIME-WAIT log resumed. -/
-def Reopens {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network)
-    (tolPpm : Nat) : List (Conn Message) → Prop
-  | b :: c :: rest =>
-    (c.start = .reopened → ReopenOkUntimed cfgOf secret net tolPpm b.agreed b.proto c.agreed c.proto
-      (proj (entries (resumedOwn rest)))) ∧ Reopens cfgOf secret net tolPpm (c :: rest)
-  | _ => True
-
 /-- A log whose duties the resumed log after the next carries: the next is
 reopened and the one after it resumes this one. -/
 def Superseded : List (Conn Message) → Prop
@@ -401,6 +375,32 @@ theorem endpointTrace_iff_untimed_and_ackDeadlines {Secret : Type}
     exact ⟨⟨h1, h2, h3, h4, h5a, hrest⟩, h5b⟩
   · rintro ⟨⟨h1, h2, h3, h4, h5a, hrest⟩, h5b⟩
     exact ⟨h1, h2, h3, h4, ⟨h5a, h5b⟩, hrest⟩
+
+/-- Untimed `ReopenOk`: verbatim `TcpProtoSpec.ReopenOk` with
+`ValidTraceUntimed` in place of `ValidTrace`. The 500 ms ACK deadline
+(`AckDeadlinesOk`, MUST-40) is enforced in `form.Finished` (where
+`reopenOk_of_untimed` upgrades every deferral-free finished log back to
+full timed `TcpProtoSpec.ReopenOk`). -/
+def ReopenOkUntimed {Secret : Type} (cfgOf : Secret → LocalConfig)
+    (secret : Secret) (net : Network) (tolPpm : Nat)
+    (aOld : Agreed) (old : List Event) (aNew : Agreed) (opened rest : List Event) : Prop :=
+  ValidTraceUntimed cfgOf secret net tolPpm aOld old ∧
+  ValidTraceUntimed cfgOf secret net tolPpm aNew opened ∧
+  (∃ x y tail, old.getLast? = some (.received x) ∧ x.d.action = .reopen ∧
+    opened = .received y :: tail ∧ y.t = x.t ∧ y.bytes = x.bytes ∧ y.arrival = x.arrival) ∧
+  (∀ iss, (sndState aNew opened).iss = some iss → ReopenIsnOk aOld old iss) ∧
+  ((∃ z, opened.getLast? = some (.received z) ∧ z.d.action = .toListen) →
+    ValidTraceUntimed cfgOf secret net tolPpm aOld (old.dropLast ++ rest) ∧
+    ∀ last, opened.getLast? = some last → ∀ e ∈ rest, last.time ≤ e.time)
+
+/-- `ReopenOkUntimed` of each reopened log, the log before it, and what the log
+after it adds when it is the TIME-WAIT log resumed. -/
+def Reopens {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network)
+    (tolPpm : Nat) : List (Conn Message) → Prop
+  | b :: c :: rest =>
+    (c.start = .reopened → ReopenOkUntimed cfgOf secret net tolPpm b.agreed b.proto c.agreed c.proto
+      (proj (entries (resumedOwn rest)))) ∧ Reopens cfgOf secret net tolPpm (c :: rest)
+  | _ => True
 
 /-- Every `ReopenOkUntimed` pair whose traces satisfy `AckDeadlinesOk` (as
 enforced in `form.Finished`) satisfies full timed `TcpProtoSpec.ReopenOk`. -/
