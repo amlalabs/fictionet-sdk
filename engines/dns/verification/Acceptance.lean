@@ -350,6 +350,40 @@ def sampleEngWaitInFlight : Dns 1#usize 1#usize 1#usize 1#usize 1#usize 1#usize 
 
 /-! ## Helper lemmas for witnesses and refutations -/
 
+/-- A standard query (OPCODE 0, RD) with two questions for the root, A, IN. -/
+def multiQdBytes : List U8 :=
+  [0x12#u8, 0x34#u8, 0x01#u8, 0x00#u8, 0x00#u8, 0x02#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8,
+   0#u8, 0#u8, 1#u8, 0#u8, 1#u8,
+   0#u8, 0#u8, 1#u8, 0#u8, 1#u8]
+
+def multiQdSl : Slice U8 := sl multiQdBytes (by simp [multiQdBytes]; scalar_tac)
+
+def rootA : Dns.Question := ⟨[], ⟨1, by decide⟩, ⟨1, by decide⟩⟩
+
+def multiQdMsg : Dns.Message where
+  header := Dns.decodeHeader (multiQdBytes.map (fun b : U8 => UInt8.ofBitVec b.bv))
+  question := [rootA, rootA]
+  answer := []
+  authority := []
+  additional := []
+
+/-- `d` is `.ok t`, as a test the kernel can run. -/
+def okIs {ε α : Type} [DecidableEq α] (d : Except ε α) (t : α) : Bool :=
+  match d with
+  | .ok m => decide (m = t)
+  | .error _ => false
+
+theorem of_okIs {ε α : Type} [DecidableEq α] {d : Except ε α} {t : α} (h : okIs d t = true) :
+    d = .ok t := by
+  unfold okIs at h
+  split at h <;> simp_all
+
+theorem multiQd_decode :
+    Dns.decode (multiQdSl.val.map (fun b : U8 => UInt8.ofBitVec b.bv)) = .ok multiQdMsg := by
+  rw [show multiQdSl.val = multiQdBytes from sl_val _ _]
+  exact of_okIs (by decide +kernel)
+
+
 private theorem ok_of_wp {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
     ∃ v, m = ok v ∧ P v := by
   cases m <;> simp_all
