@@ -1,5 +1,8 @@
 import TcpLayerTopInv
-import TcpLayerCalls
+import TcpLayerArrive
+import TcpLayerUser
+import TcpLayerDispatch
+import TcpLayerSegmentOut
 
 /-! # Per-function `*_spec` lemmas for `ring.Ring` (Phase 2 Data)
 

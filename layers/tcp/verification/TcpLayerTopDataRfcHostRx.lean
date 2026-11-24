@@ -143,19 +143,20 @@ theorem tcbs_stateOf_append_last_snoc_sub (init : List (Inc Message)) (last : In
   have hbefore : ¬ (ended (proj (entries (last.carried ++ last.own))) = true) := by
     change ended last.proto ≠ true; rw [hend]; decide
   have hph_ne : ¬ (phase last.agreed (proj (entries (last.carried ++ last.own))) = .start) := hph
-  simp only [hbefore, ↓reduceIte]
+  have hphs : (phase last.agreed (proj (entries (last.carried ++ last.own))) == .start) = false := by
+    cases hps : phase last.agreed (proj (entries (last.carried ++ last.own))) with
+    | start => exact absurd hps hph_ne
+    | synSent | synReceived | synchronized => rfl
+  simp only [hbefore, hphs, Bool.false_eq_true, ↓reduceIte]
   split at hp
   · simp at hp
   · split at hp
-    · cases aw with
-      | none => simp at hp
-      | some w =>
-        cases hlis : listens (last.carried ++ (last.own ++ [ev])) <;> simp [hlis] at hp
-    · simp only [List.mem_singleton] at hp
-      subst hp
-      cases hps : phase last.agreed (proj (entries (last.carried ++ last.own))) with
-      | start => exact absurd hps hph_ne
-      | synSent | synReceived | synchronized => simp [hps]
+    · split at hp
+      · cases aw <;> simp at hp
+      · split at hp
+        · exact hp
+        · simp at hp
+    · exact hp
 
 /-! ## `RecReads` snoc preservation for `.entry (.received x m)` -/
 
