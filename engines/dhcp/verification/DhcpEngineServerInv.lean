@@ -6,8 +6,10 @@ import DhcpEngineServerView
 took and found sound, a clock no later than `LIMIT`, table lengths within
 their arenas, binding rows the server writes (on a pool, a key it can hold,
 parameters inside their octets and of configuration codes only, an expiry whose seconds left fit the
-32-bit lease time field), at most one binding per scoped client key, at
-most one held offer and one declined row per address. -/
+32-bit lease time field, an option 43 value encapsulated when the configuration says option 43
+holds several items), at most one binding per scoped client key, at
+most one held offer and one declined row per address, and no declined row
+marked after the clock. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
@@ -32,6 +34,13 @@ def declinedOf {M B O D : Type} (inst : server.Memory M B O D) (s : server.Serve
   (viewOf inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst s.arenas.declined).take
     s.declined_len.val
 
+/-- An option 43 value encoded as "Encapsulated vendor-specific options"
+(RFC 2132 §8.4), the reading `Dhcp.VendorEncapsulationShould` asks for:
+it scans as an options field with no option running past its end, and does
+not begin with the magic cookie. -/
+def VendorEnc (v : Dhcp.Bytes) : Prop :=
+  (Dhcp.scan v).stop ≠ .overrun ∧ v.take 4 ≠ Dhcp.cookie
+
 /-- A binding row the server writes, at clock `now` (seconds). -/
 structure RowOk (config : server.config.Config) (now : Nat) (b : server.Binding) : Prop where
   pool : b.pool.val < config.pools.val.length
@@ -42,6 +51,9 @@ structure RowOk (config : server.config.Config) (now : Nat) (b : server.Binding)
   codes : ∀ e ∈ b.params.entries.val.take b.params.count.val,
     Dhcp.isConfigParam (oct e.code) = true
   expiry : ∀ t, b.expires_s = some t → t.val < now + 4294967295
+  /-- With several items in option 43, a stored option 43 value is
+  encapsulated (RFC 2132 §8.4). -/
+  vendor : config.vendor_items = .Several → ∀ v, paramsOf b.params 43 = some v → VendorEnc v
 
 /-- An offer row the server writes. -/
 structure OfferOk (config : server.config.Config) (o : server.Offer) : Prop where
@@ -66,5 +78,10 @@ structure Inv {M B O D : Type} (inst : server.Memory M B O D) (config : server.c
     (fun a b => scopedOf config.pools.val a.pool a.key ≠ scopedOf config.pools.val b.pool b.key)
   offerAddrs : (offersOf inst s).Pairwise (fun a b => a.address ≠ b.address)
   declAddrs : (declinedOf inst s).Pairwise (fun a b => a.address ≠ b.address)
+  /-- No address is marked not available after the clock: `Server::new`
+  refuses a restored row in the future, `mark_declined` writes the clock,
+  and the clock never goes back (`table::probation_over` computes
+  `now_s - d.at_s` before it tests `d.at_s <= now_s`). -/
+  declTimes : ∀ d ∈ declinedOf inst s, d.at_s.val ≤ nowOf s
 
 end DhcpServerInv

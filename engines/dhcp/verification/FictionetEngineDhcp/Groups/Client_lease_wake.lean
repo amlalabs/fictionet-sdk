@@ -3,7 +3,8 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Time
 public import FictionetEngineDhcp.Groups.Phase
-public import FictionetEngineDhcp.Groups.Client
+public import FictionetEngineDhcp.Groups.Memory
+public import FictionetEngineDhcp.Groups.Arenas
 public import FictionetEngineDhcp.Groups.moment
 public import FictionetEngineDhcp.Groups.Client_inform_wake
 @[expose] public section
@@ -23,12 +24,17 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::lease_wake]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::lease_wake]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.lease_wake
-  {B : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (self : Client B OFFERS OUT) :
+  {B : Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults :
+  Type _} {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} {OFFERS :
+  Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) :
   Result (Option fictionet_core.Time)
   := do
   match self.lease with
@@ -55,26 +61,34 @@ def Client.lease_wake
     | Phase.Informed => moment l.expires
     | Phase.Stopped => moment l.expires
 
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::wake]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::wake]:
     Source: 'engines/dhcp/src/lib.rs'
     Visibility: public -/
 def Client.wake
-  {B : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (self : Client B OFFERS OUT) :
+  {B : Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults :
+  Type _} {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} {OFFERS :
+  Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) :
   Result (Option Std.U64)
   := do
   let o ←
-    Client.lease_wake coreconvertAsRefBSliceU8Inst corecloneCloneInst self
+    Client.lease_wake coreconvertAsRefBSliceU8Inst corecloneCloneInst
+      MemoryInst self
   let o1 ←
-    Client.inform_wake coreconvertAsRefBSliceU8Inst corecloneCloneInst self
+    Client.inform_wake coreconvertAsRefBSliceU8Inst corecloneCloneInst
+      MemoryInst self
   let w ← fictionet_core.Time.earliest o o1
   let «at» ←
     match self.candidate with
     | none =>
       do
       let o2 ←
-        Client.idle_wake coreconvertAsRefBSliceU8Inst corecloneCloneInst self
+        Client.idle_wake coreconvertAsRefBSliceU8Inst corecloneCloneInst
+          MemoryInst self
       fictionet_core.Time.earliest w o2
     | some l =>
       do
