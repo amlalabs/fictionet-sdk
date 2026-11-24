@@ -1124,7 +1124,9 @@ theorem tcpTopRel_clock_step_core {M Bf Rn Rw Ow : Type}
       unique_tcb := fun i j r1 r2 hne h1 h2 =>
         hRows.unique_tcb i j r1 r2 hne ((hslot_iff i r1).mp h1) ((hslot_iff j r2).mp h2)
       unique_listen := fun i j r1 r2 hne h1 h2 =>
-        hRows.unique_listen i j r1 r2 hne ((hslot_iff i r1).mp h1) ((hslot_iff j r2).mp h2) }
+        hRows.unique_listen i j r1 r2 hne ((hslot_iff i r1).mp h1) ((hslot_iff j r2).mp h2)
+      reopen_saved_sync := fun i row inc hact =>
+        hRows.reopen_saved_sync i row inc ((hact_iff i row inc).mp hact) }
   have hNB' : NotBeforeInv mem laws sClk cs (l ++ [.clockTick t]) :=
     { rto_floor := fun i row inc hact => hNB.rto_floor i row inc ((hact_iff _ _ _).mp hact)
       persist_floor := fun i row inc hact => hNB.persist_floor i row inc ((hact_iff _ _ _).mp hact)
@@ -1141,7 +1143,7 @@ theorem tcpTopRel_clock_step_core {M Bf Rn Rw Ow : Type}
         refine ⟨h1, h2, h3, ?_⟩
         rcases h4 with ha | ⟨hb1, hb2, hdef⟩ | hc
         · exact Or.inl ha
-        · exact Or.inr (Or.inl ⟨hb1, hb2, ackDeferredBelow_append_right hdef⟩)
+        · exact Or.inr (Or.inl ⟨hb1, hb2, hdef.imp ackDeferredBelow_append_right (fun hle => by rw [hsClk_val]; omega)⟩)
         · exact Or.inr (Or.inr hc)
       unacked_rto_armed := fun i row inc t0 hact heo => by
         obtain ⟨h1, h2⟩ := hDue.unacked_rto_armed i row inc t0 ((hact_iff _ _ _).mp hact) heo
@@ -1294,11 +1296,13 @@ theorem controlOnly_of_row_would_owe_reset {M Bf Rn Rw Ow : Type}
   rw [TcpLayerTopDataArriveText.arrive_has_spec, bind_ok] at hwould
   by_cases hrst : ((seg.flags &&& arrive.RST) != 0#u8) = true
   · simp only [hrst, ↓reduceIte] at hwould; cases ok_inj hwould
-  simp only [hrst, Bool.false_eq_true, ↓reduceIte, TcpLayerTopDataTick.seq_reached_spec, bind_ok] at hwould
-  have htw_only := (hNB.time_wait_only at_ row hslot (open_ne_tw hopen)).1
-  have htw_false : ((row.timers.time_wait <= now1) && (row.timers.time_wait < seq.FAR)) = false := by
-    rw [htw_only]; simp
-  rw [htw_false, Bool.false_or] at hwould
+  have htw_due_f : conn.Conn.time_wait_due
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row now1 = ok false := by
+    unfold conn.Conn.time_wait_due
+    cases hst : row.state <;> simp [IsOpenDataState, hst] at hopen ⊢
+  simp only [hrst, Bool.false_eq_true, ↓reduceIte, htw_due_f, TcpLayerTopDataTick.seq_reached_spec,
+    bind_ok, Bool.false_or] at hwould
   have hrst_false : (parseHeader (tcpOcts bytes.val)).flags.rst = false := by
     rw [hparse_hdr.2.2, ← hfl0]
     have hspec := TcpLayerArrive.has_rst seg.flags

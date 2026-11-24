@@ -1488,10 +1488,10 @@ theorem arrive_advance_una_inner_spec {B E : Type}
            ok { self2 with changed := true }
          else do
            let i4 ← conn.Conn.rto_ms bR bM eR eM
-             { c1 with retrans := { c1.retrans with una_since := c1.now } }
+             { c1 with retrans := { c1.retrans with una_since := c1.now, r1_advised := false } }
            let at_ ← lift (core.num.U64.saturating_add c1.now i4)
            let self2 ← conn.Conn.set_retransmit bR bM eR eM
-             { c1 with retrans := { c1.retrans with una_since := c1.now } } at_
+             { c1 with retrans := { c1.retrans with una_since := c1.now, r1_advised := false } } at_
            let b_idle ← alive.Conn.idle_on bR bM eR eM self2
            if b_idle then ok { self2 with changed := true, outstanding_since := self2.now }
            else ok { self2 with changed := true }) = ok c' ∧
@@ -1545,7 +1545,7 @@ theorem arrive_advance_una_inner_spec {B E : Type}
     · have hltv : ack.val < c.send.max.val := by
         have : ¬ c1.send.max.val ≤ ack.val := hge; rw [hc1_max] at this; omega
       simp only [hge, ↓reduceIte]
-      set c1u : conn.Conn B E := { c1 with retrans := { c1.retrans with una_since := c1.now } }
+      set c1u : conn.Conn B E := { c1 with retrans := { c1.retrans with una_since := c1.now, r1_advised := false } }
       obtain ⟨rto_v, hrto, hrtov⟩ := conn_rto_ms_spec bR bM eR eM c1u
       set at_ := core.num.U64.saturating_add c1.now rto_v
       have hatv : at_.val = min (c.now.val + min c1.rtt.rto.val seq.FAR.val) seq.FAR.val := by

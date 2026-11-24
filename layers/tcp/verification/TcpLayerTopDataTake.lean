@@ -1437,6 +1437,7 @@ theorem output_tick_open_spec {B E : Type}
                   obtain ⟨_, _, hc2'⟩ := bind_ok_inv hc2'
                   obtain ⟨_, _, hc2'⟩ := bind_ok_inv hc2'
                   obtain ⟨_, _, hc2'⟩ := bind_ok_inv hc2'
+                  obtain ⟨_, _, hc2'⟩ := bind_ok_inv hc2'
                   obtain rfl := ok_inj hc2'
                   obtain ⟨s1', hs1'', hs1''eq, -⟩ := refresh_cold_mask_spec bR bM eR eM _
                   rw [hs1''] at hs1'; obtain rfl := ok_inj hs1'
@@ -1542,17 +1543,35 @@ theorem output_tick_open_spec {B E : Type}
         set i1 := if ack_due = true then seq.FAR else c2.timers.ack
         have hack_step : (if ack_due = true then ok (true, seq.FAR) else ok (c2.ack_owed, c2.timers.ack)) = ok (b5, i1) := by
           by_cases ha : ack_due = true <;> simp only [ha, Bool.false_eq_true, ↓reduceIte, b5, i1]
-        obtain ⟨t', ht', ht'eq, hwake'⟩ := timers_settle_spec { c2.timers with ack := i1 }
+        obtain ⟨uns2, huns2, -⟩ := conn_unsent_spec bR bM eR eM { c2 with ack_owed := b5, timers := { c2.timers with ack := i1 } }
         simp only [hack_step, bind_ok, uncurry_apply_pair]
-        rw [ht', bind_ok]
-        refine ⟨{ c2 with ack_owed := b5, timers := t' }, rfl,
-          ⟨htx2, hrx2, htxc, hrxc, hec, hsc, hsync2, hrttc2, hrttb2, hgen2, hends2, hrep2, ?_⟩, hnow2⟩
-        rcases hdisj2 with hcl2 | ⟨hwf2, hdef2, hack2⟩
-        · exact Or.inl hcl2
-        · refine Or.inr ⟨openRowWf_with_meta hwf2 rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl,
-            hdef2, fun h => by dsimp only [b5]; split <;> [rfl; exact hack2 h], Or.inl ?_⟩
-          show t'.wake.val = min t'.retransmit.val (min t'.ack.val (min t'.time_wait.val (min t'.persist.val t'.idle.val)))
-          rw [ht'eq]; exact hwake'
+        rw [huns2, bind_ok]
+        have hfin_st : ∀ (s : conn.State) (b6 : Bool), s = c2.state →
+            ∃ c', (do
+              let i3 ←
+                if ((c2.timers.persist <= now) && (c2.timers.persist < seq.FAR)) &&
+                    (((uns2 = 0#u64) || (c2.send.next != c2.send.una)) || b6)
+                then ok seq.FAR else ok c2.timers.persist
+              let t ← conn.Timers.settle { c2.timers with persist := i3, ack := i1 }
+              ok { c2 with state := s, ack_owed := b5, timers := t }) = ok c' ∧
+            OpenArrivePost lwB lwE c c' ∧ c'.now.val = max now.val c.now.val := by
+          intro s b6 hs; subst hs
+          set pers_due := ((c2.timers.persist <= now) && (c2.timers.persist < seq.FAR)) &&
+            (((uns2 = 0#u64) || (c2.send.next != c2.send.una)) || b6)
+          set i3 := if pers_due = true then seq.FAR else c2.timers.persist
+          have hpers_step : (if pers_due = true then ok seq.FAR else ok c2.timers.persist) = ok i3 := by
+            by_cases hp : pers_due = true <;> simp only [hp, Bool.false_eq_true, ↓reduceIte, i3]
+          obtain ⟨t', ht', ht'eq, hwake'⟩ := timers_settle_spec { c2.timers with persist := i3, ack := i1 }
+          rw [hpers_step, bind_ok, ht', bind_ok]
+          refine ⟨{ c2 with ack_owed := b5, timers := t' }, rfl,
+            ⟨htx2, hrx2, htxc, hrxc, hec, hsc, hsync2, hrttc2, hrttb2, hgen2, hends2, hrep2, ?_⟩, hnow2⟩
+          rcases hdisj2 with hcl2 | ⟨hwf2, hdef2, hack2⟩
+          · exact Or.inl hcl2
+          · refine Or.inr ⟨openRowWf_with_meta hwf2 rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl,
+              hdef2, fun h => by dsimp only [b5]; split <;> [rfl; exact hack2 h], Or.inl ?_⟩
+            show t'.wake.val = min t'.retransmit.val (min t'.ack.val (min t'.time_wait.val (min t'.persist.val t'.idle.val)))
+            rw [ht'eq]; exact hwake'
+        cases hst2 : c2.state <;> simp only [bind_ok, uncurry_apply_pair] <;> exact hfin_st _ _ hst2.symm
   · simp only [hw, Bool.false_eq_true, ↓reduceIte]
     exact ⟨{ c with now := now' }, rfl,
       ⟨hwf.wf_tx, hwf.wf_rx, rfl, rfl, rfl, rfl, hwf.sack_sync, hwf.rtt_cfg, hwf.rtt_b,
@@ -3186,9 +3205,8 @@ theorem tcp_take_general_phase2_spec {M Bf Rn Rw Ow : Type}
   · simp only [hfull, ↓reduceIte]
     rw [row_would_owe_reset_open_data_spec mem s1 at_ row seg now1 hslot1 hwf.open_state, bind_ok]
     by_cases hwo : (((seg.flags &&& arrive.RST) = 0#u8) &&
-        ((((row.timers.time_wait <= now1) && (row.timers.time_wait < seq.FAR)) ||
-          (((row.timers.retransmit <= now1) && (row.timers.retransmit < seq.FAR)) &&
-           (row.send.max > row.send.una))) ||
+        ((((row.timers.retransmit <= now1) && (row.timers.retransmit < seq.FAR)) &&
+          (row.send.max > row.send.una)) ||
          ((row.user_timeout_at <= now1) && (row.user_timeout_at < seq.FAR)))) = true
     · simp only [hwo, ↓reduceIte]
       have hfull_v : s.owed_len.val = ((owedLaw laws).view s.owed).length := by

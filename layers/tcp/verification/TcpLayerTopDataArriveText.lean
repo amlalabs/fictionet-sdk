@@ -618,7 +618,7 @@ private theorem take_text_branch_spec {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
-    (c : conn.Conn B E) (bytes : Slice U8) (from_ cnt : Usize) (lo : Nat)
+    (c : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8) (from_ cnt offered : Usize) (lo : Nat)
     (hwf_buf : RingWf lwB c.recv.buffer)
     (hinv_early : RunsInv lwE c.recv.early lo
       (c.recv.next.val + ((lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val)))
@@ -644,9 +644,12 @@ private theorem take_text_branch_spec {B E : Type}
         let r ← ring.Ring.extend bR bM self2.recv.buffer cnt
         let i6 ← lift (UScalar.cast .U64 cnt)
         let i7 ← self2.recv.next + i6
-        let self3 ← arrive.Conn.join_early_held bR bM eR eM
-          { self2 with recv := { self2.recv with next := i7, buffer := r } }
-        ok (self3, cnt)) = ok (c2, taken) ∧
+        let b ← arrive.has seg.flags arrive.FIN
+        let c' ←
+          if (b && (cnt = offered)) && (i7 < self2.recv.edge)
+          then ok { self2 with recv := { self2.recv with next := i7, buffer := r } }
+          else (arrive.Conn.join_early_held bR bM eR eM { self2 with recv := { self2.recv with next := i7, buffer := r } })
+        ok (c', cnt)) = ok (c2, taken) ∧
       c2 = { c with
         ack_owed := c2.ack_owed
         cold_mask := c2.cold_mask
@@ -712,34 +715,49 @@ private theorem take_text_branch_spec {B E : Type}
         (by show (lwE.view c1.recv.early.rows).length < Usize.max; rw [hc1_early]; exact hcap_early)
         (by show i7.val ≤ hi; exact hi7_le_hi) hi7_room
     dsimp only [c1b] at hc2
-    simp only [hi5, Slice.index_SliceIndexRangeUsizeSliceInst, hs, hc1, hr1, hi7, hc2, lift, bind_ok]
-    have hc2_cap : (lwB.view c2.recv.buffer.storage).length = (lwB.view c.recv.buffer.storage).length := by
-      rw [hst2_eq]; exact hr1_cap
-    have hc2_hi : c2.recv.next.val + ((lwB.view c2.recv.buffer.storage).length - c2.recv.buffer.len.val) = hi := by
-      have hwf2_len : c2.recv.buffer.len.val ≤ (lwB.view c2.recv.buffer.storage).length := hwf2.2.1
-      have hc1b_len : c1b.recv.buffer.len = r1.len := rfl
-      have hc1b_nxt : c1b.recv.next = i7 := rfl
-      rw [hc2_cap] at hwf2_len ⊢
-      rw [hlen2, hc1b_len, hc1b_nxt] at hwf2_len ⊢
-      rw [hc1b_nxt] at hge2
-      have hbase : i7.val + ((lwB.view c.recv.buffer.storage).length - r1.len.val) = hi := by
-        dsimp only [hi]; rw [hi7v, hc1_nxt, hr1_len, hlen1, hcnt64]; omega
-      omega
-    have hc2_eq_c : c2 = { c with
-        ack_owed := c2.ack_owed
-        cold_mask := c2.cold_mask
-        recv := { c.recv with next := c2.recv.next, buffer := c2.recv.buffer, early := c2.recv.early } } := by
-      have hc2_from_c1 : c2 = { c1 with
-          ack_owed := true
+    simp only [hi5, Slice.index_SliceIndexRangeUsizeSliceInst, hs, hc1, hr1, hi7, arrive_has_spec, lift, bind_ok]
+    by_cases hfh : ((((seg.flags &&& arrive.FIN) != 0#u8) && decide (cnt = offered)) && decide (i7 < c1.recv.edge)) = true
+    · simp only [hfh, ↓reduceIte, bind_ok]
+      have hc1b_hi : i7.val + ((lwB.view r1.storage).length - r1.len.val) = hi := by
+        dsimp only [hi]; rw [hr1_cap, hr1_len, hlen1, hi7v, hc1_nxt, hcnt64]; omega
+      have hc1b_eq : c1b = { c with
+          ack_owed := c1b.ack_owed
+          cold_mask := c1b.cold_mask
+          recv := { c.recv with next := c1b.recv.next, buffer := c1b.recv.buffer, early := c1b.recv.early } } := by
+        dsimp only [c1b]; rw [hc1eq]
+      refine ⟨c1b, cnt, rfl, hc1b_eq, fun h => by dsimp only [c1b]; rw [hc1eq]; exact h, hr1_wf, hr1_cap,
+        hr1_start.trans hst1, by show c.recv.next.val ≤ i7.val; rw [hi7v, hc1_nxt]; omega,
+        hc1b_hi, by show RunsInv lwE c1.recv.early lo hi; rw [hc1_early]; exact hinv_early,
+        by show (lwE.view c1.recv.early.rows).length = _; rw [hc1_early],
+        by show (c1.cold_mask.val &&& conn.COLD_DEFERRED.val) = _; rw [hc1eq]⟩
+    · simp only [hfh, Bool.false_eq_true, ↓reduceIte, hc2, bind_ok]
+      have hc2_cap : (lwB.view c2.recv.buffer.storage).length = (lwB.view c.recv.buffer.storage).length := by
+        rw [hst2_eq]; exact hr1_cap
+      have hc2_hi : c2.recv.next.val + ((lwB.view c2.recv.buffer.storage).length - c2.recv.buffer.len.val) = hi := by
+        have hwf2_len : c2.recv.buffer.len.val ≤ (lwB.view c2.recv.buffer.storage).length := hwf2.2.1
+        have hc1b_len : c1b.recv.buffer.len = r1.len := rfl
+        have hc1b_nxt : c1b.recv.next = i7 := rfl
+        rw [hc2_cap] at hwf2_len ⊢
+        rw [hlen2, hc1b_len, hc1b_nxt] at hwf2_len ⊢
+        rw [hc1b_nxt] at hge2
+        have hbase : i7.val + ((lwB.view c.recv.buffer.storage).length - r1.len.val) = hi := by
+          dsimp only [hi]; rw [hi7v, hc1_nxt, hr1_len, hlen1, hcnt64]; omega
+        omega
+      have hc2_eq_c : c2 = { c with
+          ack_owed := c2.ack_owed
           cold_mask := c2.cold_mask
-          recv := { c1.recv with next := c2.recv.next, buffer := c2.recv.buffer, early := c2.recv.early } } := by
-        rw [hc2eq]
-      exact conn_eq_compose_write_join c c1 c2 hc1eq hc2_from_c1
-    refine ⟨c2, cnt, rfl, hc2_eq_c, fun _ => by rw [hc2eq], hwf2, hc2_cap,
-      by rw [hstart2]; exact hr1_start.trans hst1,
-      by have : i7.val ≤ c2.recv.next.val := hge2; rw [hi7v, hc1_nxt] at this; omega,
-      hc2_hi, hinv2, by rw [hcapE2]; show (lwE.view c1.recv.early.rows).length = _; rw [hc1_early],
-      by rw [hdef2]; show (c1.cold_mask.val &&& conn.COLD_DEFERRED.val) = _; rw [hc1eq]⟩
+          recv := { c.recv with next := c2.recv.next, buffer := c2.recv.buffer, early := c2.recv.early } } := by
+        have hc2_from_c1 : c2 = { c1 with
+            ack_owed := true
+            cold_mask := c2.cold_mask
+            recv := { c1.recv with next := c2.recv.next, buffer := c2.recv.buffer, early := c2.recv.early } } := by
+          rw [hc2eq]
+        exact conn_eq_compose_write_join c c1 c2 hc1eq hc2_from_c1
+      refine ⟨c2, cnt, rfl, hc2_eq_c, fun _ => by rw [hc2eq], hwf2, hc2_cap,
+        by rw [hstart2]; exact hr1_start.trans hst1,
+        by have : i7.val ≤ c2.recv.next.val := hge2; rw [hi7v, hc1_nxt] at this; omega,
+        hc2_hi, hinv2, by rw [hcapE2]; show (lwE.view c1.recv.early.rows).length = _; rw [hc1_early],
+        by rw [hdef2]; show (c1.cold_mask.val &&& conn.COLD_DEFERRED.val) = _; rw [hc1eq]⟩
 
 theorem arrive_take_text_spec {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
@@ -848,7 +866,7 @@ theorem arrive_take_text_spec {B E : Type}
       obtain ⟨from_, hfrom, hfromv⟩ := ok_of_spec
         (UScalar.add_spec (x := seg.at) (y := skip) (by rw [usize_max_eq]; omega))
       obtain ⟨c2, taken, hbr, hc2eq, hack2, hwf2, hcap2, hstart2, hge2, hhi2, hinv2, hcapE2, hdef2⟩ :=
-        take_text_branch_spec lwB lwE c bytes from_ cnt lo hwf_buf hinv_early hcap_early
+        take_text_branch_spec lwB lwE c seg bytes from_ cnt off lo hwf_buf hinv_early hcap_early
           (by omega) (by omega) hhi_u64
       obtain ⟨c3, hc3, hc3eq, hack3, hrt3, htw3, hper3, hidle3, hwake3, -⟩ :=
         arrive_text_taken_spec bR bM eR eM { c2 with changed := true }
@@ -1001,9 +1019,22 @@ theorem arrive_text_nofin_spec {B E : Type}
         let (self2, whole) ← if takes_text && (seg.text > 0#usize) then do
           let (whole1, self3) ← arrive.Conn.take_text bR bM eR eM self1 seg bytes position
           ok (self3, whole1)
-        else ok (self1, true)
+        else
+          if takes_text then do
+            let (b1, b2) ←
+              if position = self1.recv.next then ok (self1.ack_owed, true)
+              else do
+                let b3 ← arrive.has seg.flags arrive.FIN
+                let b4 ← if b3 && (position > self1.recv.next) then ok true else ok self1.ack_owed
+                ok (b4, false)
+            ok ({ self1 with ack_owed := b1 }, b2)
+          else ok (self1, true)
         let b1 ← arrive.has seg.flags arrive.FIN
-        let self3 ← if b1 && whole then arrive.Conn.arrive_fin bR bM eR eM self2 else ok self2
+        let self3 ← if b1 && whole then
+          if self2.recv.fin || (self2.recv.next < self2.recv.edge) then
+            arrive.Conn.arrive_fin bR bM eR eM self2
+          else ok { self2 with ack_owed := true }
+        else ok self2
         if self3.recv.next >= seq.LIMIT then arrive.Conn.reset bR bM eR eM self3 else ok self3) = ok c' ∧
       RingWf lwB c'.send.buffer ∧ RingWf lwB c'.recv.buffer ∧
       (lwB.view c'.send.buffer.storage).length = (lwB.view c.send.buffer.storage).length ∧
@@ -1074,11 +1105,7 @@ theorem arrive_text_nofin_spec {B E : Type}
     have hc1_early : c1.recv.early = c.recv.early := by rw [hc1eq]
     have hc1_ack : c1.ack_owed = c.ack_owed := by rw [hc1eq]
     have hc1_tm : c1.timers = c.timers := by rw [hc1eq]
-    have htxt_step : ∃ c2 whole,
-        (if takes_text && (seg.text > 0#usize) then do
-          let (whole1, self3) ← arrive.Conn.take_text bR bM eR eM c1 seg bytes pos
-          ok (self3, whole1)
-        else ok (c1, true)) = ok (c2, whole) ∧
+    have hfin_post : ∀ (c2 : conn.Conn B E) (whole : Bool),
         c2 = { c with
           ack_owed := c2.ack_owed
           changed := c2.changed
@@ -1091,76 +1118,126 @@ theorem arrive_text_nofin_spec {B E : Type}
             urgent := c2.recv.urgent
             buffer := c2.recv.buffer
             early := c2.recv.early
-            unacknowledged := c2.recv.unacknowledged } } ∧
-        RingWf lwB c2.recv.buffer ∧
-        (lwB.view c2.recv.buffer.storage).length = (lwB.view c.recv.buffer.storage).length ∧
-        c.recv.next.val ≤ c2.recv.next.val ∧
+            unacknowledged := c2.recv.unacknowledged } } →
+        RingWf lwB c2.recv.buffer →
+        (lwB.view c2.recv.buffer.storage).length = (lwB.view c.recv.buffer.storage).length →
+        c.recv.next.val ≤ c2.recv.next.val →
         c2.recv.next.val + ((lwB.view c2.recv.buffer.storage).length - c2.recv.buffer.len.val) =
-          c.recv.next.val + ((lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val) ∧
+          c.recv.next.val + ((lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val) →
         RunsInv lwE c2.recv.early lo
-          (c2.recv.next.val + ((lwB.view c2.recv.buffer.storage).length - c2.recv.buffer.len.val)) ∧
-        (lwE.view c2.recv.early.rows).length = (lwE.view c.recv.early.rows).length ∧
+          (c2.recv.next.val + ((lwB.view c2.recv.buffer.storage).length - c2.recv.buffer.len.val)) →
+        (lwE.view c2.recv.early.rows).length = (lwE.view c.recv.early.rows).length →
         (c2.cold_mask.val &&& conn.COLD_DEFERRED.val) =
-          (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-        (c.ack_owed = true → c2.ack_owed = true) ∧
-        (c.reports.pending = true → c2.reports.pending = true) ∧
-        c2.timers.retransmit = c.timers.retransmit ∧
-        c2.timers.time_wait = c.timers.time_wait ∧
-        c2.timers.persist = c.timers.persist ∧
-        c2.timers.idle = c.timers.idle ∧
+          (c.cold_mask.val &&& conn.COLD_DEFERRED.val) →
+        (c.ack_owed = true → c2.ack_owed = true) →
+        (c.reports.pending = true → c2.reports.pending = true) →
+        c2.timers.retransmit = c.timers.retransmit →
+        c2.timers.time_wait = c.timers.time_wait →
+        c2.timers.persist = c.timers.persist →
+        c2.timers.idle = c.timers.idle →
         (c2.timers.wake.val =
           min c2.timers.retransmit.val
             (min c2.timers.ack.val (min c2.timers.time_wait.val (min c2.timers.persist.val c2.timers.idle.val))) ∨
-         c2.timers = c.timers) := by
-      by_cases ht : (takes_text && (seg.text > 0#usize)) = true
-      · simp only [ht, ↓reduceIte]
-        obtain ⟨whole, c2, htk, hc2eq, hwf2, hcap2, -, hge2, hhi2, hinv2, hcapE2, hdef2, hack2,
-          hrt2, htw2, hper2, hidle2, hwake2⟩ :=
-          arrive_take_text_spec lwB lwE c1 seg bytes pos lo
-            (by rw [hc1_buf]; exact hwf_rx)
-            (by rw [hc1_early, hc1_next, hc1_buf]; exact hinv_early)
-            (by rw [hc1_early]; exact hcap_early)
-            (by rw [hc1_next]; exact hlo)
-            hseg (by rw [hc1_next]; exact hskip_bound)
-            (by rw [hc1_next, hc1_buf]; exact hhi_u64)
-        simp only [htk, bind_ok, uncurry_apply_pair]
-        refine ⟨c2, whole, rfl, ?_, hwf2, by rw [hcap2, hc1_buf], by rw [hc1_next] at hge2; exact hge2,
-          by rw [hhi2, hc1_next, hc1_buf], hinv2, by rw [hcapE2, hc1_early], by rw [hdef2, hdef1],
-          fun ha => hack2 (by rw [hc1_ack]; exact ha),
-          fun hr => by rw [hc2eq]; exact hrep1 hr,
-          by rw [hrt2, hc1_tm], by rw [htw2, hc1_tm], by rw [hper2, hc1_tm], by rw [hidle2, hc1_tm], ?_⟩
-        · rw [hc2eq]; dsimp only; rw [hc1eq]
-        · rcases hwake2 with hw | hw
-          · exact Or.inl hw
-          · right; rw [hw, hc1_tm]
-      · simp only [ht, Bool.false_eq_true, ↓reduceIte]
-        refine ⟨c1, true, rfl, ?_, by rw [hc1_buf]; exact hwf_rx, by rw [hc1_buf],
-          by rw [hc1_next], by rw [hc1_next, hc1_buf],
-          by rw [hc1_early, hc1_next, hc1_buf]; exact hinv_early, by rw [hc1_early], hdef1,
-          fun ha => by rw [hc1_ack]; exact ha, hrep1,
-          by rw [hc1_tm], by rw [hc1_tm], by rw [hc1_tm], by rw [hc1_tm], Or.inr hc1_tm⟩
-        rw [hc1eq]
-    obtain ⟨c2, whole, hc2, hc2eq, hwf2, hcap2, hge2, hhi2, hinv2, hcapE2, hdef2, hack2, hrep2,
-      hrt2, htw2, hper2, hidle2, hwake2⟩ := htxt_step
-    simp only [hc2, hno_fin, bne_self_eq_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-      bind_ok, uncurry_apply_pair]
-    have hc2_st : c2.state = c.state := by rw [hc2eq]
-    have hc2_tx : c2.send.buffer = c.send.buffer := by rw [hc2eq]
-    have hc2_sacked : c2.sacked = c.sacked := by rw [hc2eq]
-    by_cases hlim : c2.recv.next >= seq.LIMIT
-    · simp only [hlim, ↓reduceIte]
-      obtain ⟨c3, hc3, hst3, -, -, -, -, -, -, -, -, -, -, hwf_tx3, hwf_rx3, htx3, hrx3, he3, hs3, -, -, -, -⟩ :=
-        arrive_reset_sync_spec lwB lwE c2 (by rw [hc2_st]; exact hne_synr)
-          (by rw [hc2_tx]; exact hwf_tx) hwf2
-      exact ⟨c3, hc3, hwf_tx3, hwf_rx3,
-        by rw [htx3, hc2_tx], by rw [hrx3]; exact hcap2, by rw [he3]; exact hcapE2, by rw [hs3, hc2_sacked],
-        Or.inl hst3⟩
-    · have hlt_lim : c2.recv.next.val < seq.LIMIT.val := by
-        have : ¬ seq.LIMIT.val ≤ c2.recv.next.val := hlim; omega
-      simp only [hlim, ↓reduceIte]
-      exact ⟨c2, rfl, by rw [hc2_tx]; exact hwf_tx, hwf2, by rw [hc2_tx], hcap2, hcapE2,
-        by rw [hc2_sacked], Or.inr ⟨hc2eq, hlt_lim, hge2, hhi2, hinv2, hdef2, hack2, hrep2,
-          hrt2, htw2, hper2, hidle2, hwake2⟩⟩
+         c2.timers = c.timers) →
+        ∃ c', (if c2.recv.next >= seq.LIMIT then arrive.Conn.reset bR bM eR eM c2 else ok c2) = ok c' ∧
+          RingWf lwB c'.send.buffer ∧ RingWf lwB c'.recv.buffer ∧
+          (lwB.view c'.send.buffer.storage).length = (lwB.view c.send.buffer.storage).length ∧
+          (lwB.view c'.recv.buffer.storage).length = (lwB.view c.recv.buffer.storage).length ∧
+          (lwE.view c'.recv.early.rows).length = (lwE.view c.recv.early.rows).length ∧
+          (lwE.view c'.sacked.rows).length = (lwE.view c.sacked.rows).length ∧
+          (c'.state = .Closed ∨
+            (c' = { c with
+              ack_owed := c'.ack_owed
+              changed := c'.changed
+              cold_mask := c'.cold_mask
+              timers := c'.timers
+              reports := c'.reports
+              recv_cold := c'.recv_cold
+              recv := { c.recv with
+                next := c'.recv.next
+                urgent := c'.recv.urgent
+                buffer := c'.recv.buffer
+                early := c'.recv.early
+                unacknowledged := c'.recv.unacknowledged } } ∧
+             c'.recv.next.val < seq.LIMIT.val ∧
+             c.recv.next.val ≤ c'.recv.next.val ∧
+             c'.recv.next.val + ((lwB.view c'.recv.buffer.storage).length - c'.recv.buffer.len.val) =
+               c.recv.next.val + ((lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val) ∧
+             RunsInv lwE c'.recv.early lo
+               (c'.recv.next.val + ((lwB.view c'.recv.buffer.storage).length - c'.recv.buffer.len.val)) ∧
+             (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
+               (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+             (c.ack_owed = true → c'.ack_owed = true) ∧
+             (c.reports.pending = true → c'.reports.pending = true) ∧
+             c'.timers.retransmit = c.timers.retransmit ∧
+             c'.timers.time_wait = c.timers.time_wait ∧
+             c'.timers.persist = c.timers.persist ∧
+             c'.timers.idle = c.timers.idle ∧
+             (c'.timers.wake.val =
+               min c'.timers.retransmit.val
+                 (min c'.timers.ack.val (min c'.timers.time_wait.val (min c'.timers.persist.val c'.timers.idle.val))) ∨
+              c'.timers = c.timers))) := by
+      intro c2 whole hc2eq hwf2 hcap2 hge2 hhi2 hinv2 hcapE2 hdef2 hack2 hrep2
+        hrt2 htw2 hper2 hidle2 hwake2
+      have hc2_st : c2.state = c.state := by rw [hc2eq]
+      have hc2_tx : c2.send.buffer = c.send.buffer := by rw [hc2eq]
+      have hc2_sacked : c2.sacked = c.sacked := by rw [hc2eq]
+      by_cases hlim : c2.recv.next >= seq.LIMIT
+      · simp only [hlim, ↓reduceIte]
+        obtain ⟨c3, hc3, hst3, -, -, -, -, -, -, -, -, -, -, hwf_tx3, hwf_rx3, htx3, hrx3, he3, hs3, -, -, -, -⟩ :=
+          arrive_reset_sync_spec lwB lwE c2 (by rw [hc2_st]; exact hne_synr)
+            (by rw [hc2_tx]; exact hwf_tx) hwf2
+        exact ⟨c3, hc3, hwf_tx3, hwf_rx3,
+          by rw [htx3, hc2_tx], by rw [hrx3]; exact hcap2, by rw [he3]; exact hcapE2, by rw [hs3, hc2_sacked],
+          Or.inl hst3⟩
+      · have hlt_lim : c2.recv.next.val < seq.LIMIT.val := by
+          have : ¬ seq.LIMIT.val ≤ c2.recv.next.val := hlim; omega
+        simp only [hlim, ↓reduceIte]
+        exact ⟨c2, rfl, by rw [hc2_tx]; exact hwf_tx, hwf2, by rw [hc2_tx], hcap2, hcapE2,
+          by rw [hc2_sacked], Or.inr ⟨hc2eq, hlt_lim, hge2, hhi2, hinv2, hdef2, hack2, hrep2,
+            hrt2, htw2, hper2, hidle2, hwake2⟩⟩
+    simp only [hno_fin, bne_self_eq_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte, bind_ok]
+    by_cases ht : (takes_text && decide (seg.text > 0#usize)) = true
+    · simp only [ht, ↓reduceIte]
+      obtain ⟨whole, c2, htk, hc2eq, hwf2, hcap2, -, hge2, hhi2, hinv2, hcapE2, hdef2, hack2,
+        hrt2, htw2, hper2, hidle2, hwake2⟩ :=
+        arrive_take_text_spec lwB lwE c1 seg bytes pos lo
+          (by rw [hc1_buf]; exact hwf_rx)
+          (by rw [hc1_early, hc1_next, hc1_buf]; exact hinv_early)
+          (by rw [hc1_early]; exact hcap_early)
+          (by rw [hc1_next]; exact hlo)
+          hseg (by rw [hc1_next]; exact hskip_bound)
+          (by rw [hc1_next, hc1_buf]; exact hhi_u64)
+      simp only [htk, bind_ok, uncurry_apply_pair]
+      exact hfin_post c2 whole (by rw [hc2eq]; dsimp only; rw [hc1eq])
+        hwf2 (by rw [hcap2, hc1_buf]) (by rw [hc1_next] at hge2; exact hge2)
+        (by rw [hhi2, hc1_next, hc1_buf]) hinv2 (by rw [hcapE2, hc1_early]) (by rw [hdef2, hdef1])
+        (fun ha => hack2 (by rw [hc1_ack]; exact ha))
+        (fun hr => by rw [hc2eq]; exact hrep1 hr)
+        (by rw [hrt2, hc1_tm]) (by rw [htw2, hc1_tm]) (by rw [hper2, hc1_tm]) (by rw [hidle2, hc1_tm])
+        (by rcases hwake2 with hw | hw; exact Or.inl hw; right; rw [hw, hc1_tm])
+    · simp only [ht, Bool.false_eq_true, ↓reduceIte]
+      cases takes_text
+      · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair]
+        exact hfin_post c1 true (by rw [hc1eq]) (by rw [hc1_buf]; exact hwf_rx) (by rw [hc1_buf])
+          (by rw [hc1_next]) (by rw [hc1_next, hc1_buf])
+          (by rw [hc1_early, hc1_next, hc1_buf]; exact hinv_early) (by rw [hc1_early]) hdef1
+          (fun ha => by rw [hc1_ack]; exact ha) hrep1
+          (by rw [hc1_tm]) (by rw [hc1_tm]) (by rw [hc1_tm]) (by rw [hc1_tm]) (Or.inr hc1_tm)
+      · simp only [↓reduceIte]
+        by_cases hp : pos = c1.recv.next
+        · simp only [hp, ↓reduceIte, bind_ok, uncurry_apply_pair]
+          exact hfin_post c1 true (by rw [hc1eq]) (by rw [hc1_buf]; exact hwf_rx) (by rw [hc1_buf])
+            (by rw [hc1_next]) (by rw [hc1_next, hc1_buf])
+            (by rw [hc1_early, hc1_next, hc1_buf]; exact hinv_early) (by rw [hc1_early]) hdef1
+            (fun ha => by rw [hc1_ack]; exact ha) hrep1
+            (by rw [hc1_tm]) (by rw [hc1_tm]) (by rw [hc1_tm]) (by rw [hc1_tm]) (Or.inr hc1_tm)
+        · simp only [hp, ↓reduceIte, bind_ok, uncurry_apply_pair]
+          exact hfin_post c1 false (by rw [hc1eq]) (by rw [hc1_buf]; exact hwf_rx) (by rw [hc1_buf])
+            (by rw [hc1_next]) (by rw [hc1_next, hc1_buf])
+            (by rw [hc1_early, hc1_next, hc1_buf]; exact hinv_early) (by rw [hc1_early]) hdef1
+            (fun ha => by rw [hc1_ack]; exact ha) hrep1
+            (by rw [hc1_tm]) (by rw [hc1_tm]) (by rw [hc1_tm]) (by rw [hc1_tm]) (Or.inr hc1_tm)
   cases hst : c.state <;> simp only [bind_ok, uncurry_apply_pair]
   · simpa [hst] using hstep _ false hst.symm
   · simpa [hst] using hstep _ false hst.symm

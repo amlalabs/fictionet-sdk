@@ -2245,7 +2245,7 @@ theorem tcpTopRel_snoc_hostRefused {M Bf Rn Rw Ow : Type}
       (toHostLog (l ++ [ev])) cs := by
     rw [hto_eq]; exact hreads
   have hrows' : RowsInv mem laws config key s' cs (l ++ [ev]) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · obtain ⟨n, hc, hle⟩ := hrows.count_ok; exact ⟨n, by rw [hcnt]; exact hc, hle⟩
     · intro i row' g hs' hnm
       rw [hto_eq] at hnm
@@ -2333,6 +2333,8 @@ theorem tcpTopRel_snoc_hostRefused {M Bf Rn Rw Ow : Type}
         · exact hrows.unique_listen i j r1 r2 hne h1 h2 hl1 hl2
         · rw [hcl] at hl2; cases hl2
       · rw [hcl] at hl1; cases hl1
+    · intro i row' inc hact hftw
+      exact hrows.reopen_saved_sync i row' inc ((hact_iff i row' inc).mp hact) hftw
   have hnb' : NotBeforeInv mem laws s' cs (l ++ [ev]) := by
     refine ⟨fun i row' inc hact => hnb.rto_floor i row' inc ((hact_iff i row' inc).mp hact),
       fun i row' inc hact => hnb.persist_floor i row' inc ((hact_iff i row' inc).mp hact),
@@ -2372,7 +2374,7 @@ theorem tcpTopRel_snoc_hostRefused {M Bf Rn Rw Ow : Type}
       refine ⟨h1, h2, h3, ?_⟩
       rcases hor with a | ⟨b1, b2, hdef⟩ | c
       · exact Or.inl a
-      · exact Or.inr (Or.inl ⟨b1, b2, ackDeferredBelow_mono hsub hdef⟩)
+      · exact Or.inr (Or.inl ⟨b1, b2, hdef.imp (ackDeferredBelow_mono hsub) (fun hle => by rw [hclk, hnow1]; omega)⟩)
       · exact Or.inr (Or.inr c)
     · obtain ⟨h1, hor⟩ := hdue.unacked_rto_armed i row' inc t0 ((hact_iff i row' inc).mp hact) heo
       refine ⟨h1, ?_⟩
@@ -2742,7 +2744,7 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
     · simp only [cs', heq, ↓reduceIte] at hinc
       exact hrows.reopen_no_syn_data _ hnm_l inc hinc y m hcar
   have hrows' : RowsInv mem laws config key s' cs' (l ++ [ev]) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hreop_clean', ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hreop_clean', ?_, ?_, ?_, ?_, ?_, ?_⟩
     · obtain ⟨n, hc, hle⟩ := hrows.count_ok; exact ⟨n, by rw [hcnt]; exact hc, hle⟩
     · intro i r0 g hs' hnm
       have hnm_l := (hnames_eq _).mp hnm
@@ -2867,6 +2869,45 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
       · rcases hslot_rel j r2 hs2 with ⟨rfl, rfl⟩ | ⟨_, h2⟩
         · rw [hr_ends, hr_bound]; exact hrows.unique_listen i nm.row r1 row hne h1 hslot hl1 (hr_state ▸ hl2)
         · exact hrows.unique_listen i j r1 r2 hne h1 h2 hl1 hl2
+    · intro i r0 inc' hact hftw
+      rcases hslot_rel i r0 hact.1 with ⟨rfl, rfl⟩ | ⟨hne, hs⟩
+      · have hftw0 : row.reopen.from_tw = true := by rw [← hr_reopen]; exact hftw
+        have hact0 : ActiveRowInc mem laws s cs l nm.row row last :=
+          ⟨hslot, hne_cl, by rw [hrec_id, hcs_nm]; simp, by rw [hrec_id]; exact hmatch0⟩
+        have hst_sr := (hrows.reopen_saved_sync nm.row row last hact0 hftw0).1
+        -- `row'` is open data (`IsOpenDataState`), never `.SynReceived`? Wait: handle both!
+        have hinc_eq : inc' = last' := by
+          have hgl := hact.2.2.1
+          rw [hrec_id'] at hgl; simp [cs', last'] at hgl; exact hgl.symm
+        subst hinc_eq
+        obtain ⟨h1, h2, h3, pre, prev, hcs_eq, hp1, hp2, hp3, hrest⟩ :=
+          hrows.reopen_saved_sync nm.row row last hact0 hftw0
+        refine ⟨by rw [hr_state]; exact h1, by rw [hr_reopen]; exact h2, h3, pre, prev, ?_, hp1, hp2, hp3, ?_⟩
+        · rw [hrec_id']; simp only [cs', ↓reduceIte]
+          rw [hrec_id] at hcs_eq
+          have hinit_eq : init = pre ++ [prev] := by
+            have h1 : init ++ [last] = (pre ++ [prev]) ++ [last] := by
+              simpa [List.append_assoc] using hcs_nm.symm.trans hcs_eq
+            exact List.append_inj_left' h1 rfl
+          rw [hinit_eq]; simp [List.append_assoc, last']
+        · simpa only [hr_reopen, hr_ends] using hrest
+      · have hcs_eq : cs' (slotRecordId i r0) = cs (slotRecordId i r0) := by
+          simp [cs', hother_id_ne i r0 hne]
+        have hgl : (cs (slotRecordId i r0)).getLast? = some inc' := by
+          rw [← hcs_eq]; exact hact.2.2.1
+        have hwf := hrows.slot_wf i r0 hs
+        have hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i r0) r0 inc' := by
+          cases hst : r0.state with
+          | Closed => exact absurd hst hact.2.1
+          | Listen =>
+            obtain ⟨_, inc0, hgl0, hm0, _⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hst
+            rw [hgl0] at hgl; obtain rfl := Option.some.inj hgl; exact hm0
+          | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
+            have hft : HasFourTuple r0.state := by simp [HasFourTuple, hst]
+            obtain ⟨inc0, hgl0, hm0, _⟩ := (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+            rw [hgl0] at hgl; obtain rfl := Option.some.inj hgl; exact hm0
+        rw [hcs_eq]
+        exact hrows.reopen_saved_sync i r0 inc' ⟨hs, hact.2.1, hgl, hm⟩ hftw
   have hact_back : ∀ i r0 inc', ActiveRowInc mem laws s' cs' (l ++ [ev]) i r0 inc' →
       (i = nm.row ∧ r0 = row' ∧ inc' = last' ∧ ActiveRowInc mem laws s cs l nm.row row last) ∨
       (i ≠ nm.row ∧ ActiveRowInc mem laws s cs l i r0 inc') := by
@@ -2952,13 +2993,14 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
         rcases hor with ⟨ha, ho⟩ | ⟨ha, hd, hdef⟩ | ⟨ht1, ht2⟩
         · exact Or.inl ⟨hr_ack ha, hr_owes ho⟩
         · exact Or.inr (Or.inl ⟨hr_ack ha, by rw [hr_def]; exact hd,
-            by rw [hrec_id', ← hrec_id]; exact ackDeferredBelow_mono hsub hdef⟩)
+            hdef.imp (fun hd0 => by rw [hrec_id', ← hrec_id]; exact ackDeferredBelow_mono hsub hd0)
+              (fun hle => by rw [hclk, hnow1]; omega)⟩)
         · exact Or.inr (Or.inr ⟨by rw [hr_timers]; exact ht1, by rw [hr_timers]; exact ht2⟩)
       · obtain ⟨a1, a2, a3, hor⟩ := hdue.ack_deadline_armed i r0 inc' idx rx hact0 hidx hneeds hno
         refine ⟨a1, a2, a3, ?_⟩
         rcases hor with a | ⟨b1, b2, hdef⟩ | c
         · exact Or.inl a
-        · exact Or.inr (Or.inl ⟨b1, b2, ackDeferredBelow_mono hsub hdef⟩)
+        · exact Or.inr (Or.inl ⟨b1, b2, hdef.imp (ackDeferredBelow_mono hsub) (fun hle => by rw [hclk, hnow1]; omega)⟩)
         · exact Or.inr (Or.inr c)
     · intro i r0 inc' t0 hact heo
       rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩
