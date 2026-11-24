@@ -699,12 +699,17 @@ fn a_fragment_after_the_deadline_never_completes_the_old_datagram() {
     ));
     // Nobody polled at the deadline: the late last fragment ends the old
     // slot (Time Exceeded owed, fragment zero came) and opens its own.
-    assert!(done(
-        l.arrive(120_000, v4in(&frag4(17, 21, 2, false, 0, &data[16..])))
-    ));
+    assert!(done(l.arrive(
+        120_000,
+        v4in(&frag4(17, 21, 2, false, 0, &data[16..]))
+    )));
     assert!(l.held().is_none());
     let out = drain(&mut l, 120_000);
-    assert_eq!(out.len(), 1, "Time Exceeded for the datagram that timed out");
+    assert_eq!(
+        out.len(),
+        1,
+        "Time Exceeded for the datagram that timed out"
+    );
     assert_eq!((out[0][20], out[0][21]), (11, 1));
     assert_eq!(l.wake(), 180_000, "the new slot's own deadline");
 }
@@ -719,10 +724,17 @@ fn a_full_reply_queue_never_holds_up_reassembly_timeouts() {
     let sum = internet(&echo);
     echo[2..4].copy_from_slice(&sum.to_be_bytes());
     for id in 0..2u16 {
-        assert!(done(l.arrive(0, v4in(&frag4(1, 100 + id, 0, true, 0, &echo[..8])))));
-        assert!(done(l.arrive(0, v4in(&frag4(1, 100 + id, 1, false, 0, &echo[8..])))));
+        assert!(done(
+            l.arrive(0, v4in(&frag4(1, 100 + id, 0, true, 0, &echo[..8])))
+        ));
+        assert!(done(
+            l.arrive(0, v4in(&frag4(1, 100 + id, 1, false, 0, &echo[8..])))
+        ));
     }
-    assert_eq!(l.host.icmp.len, l.host.icmp.count, "two replies owed, the queue full");
+    assert_eq!(
+        l.host.icmp.len, l.host.icmp.count,
+        "two replies owed, the queue full"
+    );
     assert!(done(
         l.arrive(0, v4in(&frag4(17, 31, 0, true, 0, &counting(16))))
     ));
@@ -757,5 +769,57 @@ fn a_layout_that_cannot_reassemble_emtu_r_is_refused() {
     let small = Limits::new(1500, 1024);
     assert!(Ip::build(Config::new(1500), &small, heap(&small), &[], &[], &[], &[]).is_none());
     let enough = Limits::new(1500, 1480);
-    assert!(Ip::build(Config::new(1500), &enough, heap(&enough), &[], &[], &[], &[]).is_some());
+    assert!(
+        Ip::build(
+            Config::new(1500),
+            &enough,
+            heap(&enough),
+            &[],
+            &[],
+            &[],
+            &[]
+        )
+        .is_some()
+    );
+}
+
+/// An IPv4 fragment as `frag4` makes it, from `source` instead.
+fn frag4_from(source: u32, id: u16, offset: u16, more: bool, data: &[u8]) -> Vec<u8> {
+    let mut p = frag4(1, id, offset, more, 0, data);
+    p[12..16].copy_from_slice(&source.to_be_bytes());
+    p[10] = 0;
+    p[11] = 0;
+    let sum = internet(&p[..20]);
+    p[10..12].copy_from_slice(&sum.to_be_bytes());
+    p
+}
+
+#[test]
+fn messages_to_an_unresolvable_hop_are_dropped_and_the_others_kept() {
+    // RFC 4861 7.2.2: resolution of the hop failed, so what waits for it
+    // never leaves; the reply to another hop still does.
+    const THIRD: u32 = 0x0a00_0003;
+    let mut l = ip();
+    let mut echo = vec![8, 0, 0, 0, 0x12, 0x34, 0, 1];
+    echo.extend_from_slice(&counting(8));
+    let sum = internet(&echo);
+    echo[2..4].copy_from_slice(&sum.to_be_bytes());
+    for (id, source) in [(200u16, YOU), (201u16, THIRD)] {
+        assert!(done(
+            l.arrive(0, v4in(&frag4_from(source, id, 0, true, &echo[..8])))
+        ));
+        assert!(done(
+            l.arrive(0, v4in(&frag4_from(source, id, 1, false, &echo[8..])))
+        ));
+    }
+    assert_eq!(l.host.icmp.len, 2);
+    let gone = fictionet_interface_packets::AddressUnreachable {
+        next_hop: Address::V4(YOU.to_be_bytes()),
+        packet: &[][..],
+    };
+    assert!(done(l.arrive(1, ToIp::Unreachable(gone))));
+    let out = drain(&mut l, 1);
+    assert_eq!(out.len(), 1, "only the reply to the hop that resolves");
+    let h = header4(&out[0]).unwrap();
+    assert_eq!((h.destination, out[0][20]), (THIRD, 0));
 }

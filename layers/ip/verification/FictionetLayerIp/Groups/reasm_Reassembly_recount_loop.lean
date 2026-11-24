@@ -4,14 +4,13 @@ public import Aeneas
 public import FictionetLayerIp.Groups.reasm_Version
 public import FictionetLayerIp.Groups.reasm_Phase
 public import FictionetLayerIp.Groups.Cidr4
-public import FictionetLayerIp.Groups.icmp_Limit
-public import FictionetLayerIp.Groups.Config
+public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_HEAD
+public import FictionetLayerIp.Groups.reasm_Reassembly_expired
 public import FictionetLayerIp.Groups.reasm_Reassembly_base
 public import FictionetLayerIp.Groups.reasm_Reassembly_slot
 public import FictionetLayerIp.Groups.v4_broadcast_of
-public import FictionetLayerIp.Groups.reasm_Reassembly_expired
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -129,6 +128,43 @@ def reasm.Reassembly.free
   reasm.Reassembly.recount memoryMemoryInst
     { self with memory := t, slots := t1 }
 
+/-- [fictionet_layer_ip::{fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::end_slot]:
+    Source: 'layers/ip/src/lib.rs' -/
+def Ip.end_slot
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  (self : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes) («at» : Std.Usize) (now : Std.U64) :
+  Result (Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+    Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+    Clause0_MessageBytes)
+  := do
+  let slot ← reasm.Reassembly.slot memoryMemoryInst self.reasm «at»
+  let b ←
+    match slot.phase with
+    | reasm.Phase.Free => ok false
+    | reasm.Phase.Gathering => ok true
+    | reasm.Phase.Abandoned => ok false
+    | reasm.Phase.Held => ok false
+  let h ←
+    if b && (slot.head > 0#usize)
+    then
+      match slot.key.version with
+      | reasm.Version.V4 =>
+        v4.timed_out memoryMemoryInst { self.host with now } self.reasm «at»
+          now
+      | reasm.Version.V6 =>
+        v6.timed_out memoryMemoryInst { self.host with now } self.reasm «at»
+          now
+    else ok { self.host with now }
+  let r ← reasm.Reassembly.free memoryMemoryInst self.reasm «at»
+  ok { host := h, reasm := r }
+
 /-- [fictionet_layer_ip::{fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::expire]: loop 0:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
@@ -143,60 +179,22 @@ def Ip.expire_loop
   (self : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes) (now : Std.U64) («at» : Std.Usize) :
-  Result (Config × Clause0_Addresses4 × Std.Usize × Clause0_Addresses6 ×
-    Std.Usize × (Std.U32 × (Option Std.U32)) × (Std.U128 × Std.U128 ×
-    (Option Std.U128)) × Std.U16 × icmp.Limit × icmp.Limit ×
-    Clause0_Messages × Clause0_MessageBytes × Std.Usize × Std.Usize ×
-    Std.Usize × Std.Usize × (Std.U32 × Std.U32) × Std.Usize × Std.Usize ×
-    Std.U64 × Std.U64 × Std.U64 × Clause0_Routes4 × Clause0_Routes6 ×
-    Std.U64 × Std.U32 × Std.U32 × Std.U8 × Bool × Std.U32 × Std.Usize ×
-    Std.Usize × (Array Std.U32 8#usize) × (Array Std.U128 8#usize) ×
-    Clause0_Reassembly × Clause0_Slots × Std.Usize × Std.Usize × Std.Usize
-    × Std.U64)
+  Result ((Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+    Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+    Clause0_MessageBytes) × Clause0_Reassembly × Clause0_Slots × Std.Usize
+    × Std.Usize × Std.Usize × Std.U64)
   := do
-  if («at» < self.reasm.count) && (self.host.icmp.len < self.host.icmp.count)
+  if «at» < self.reasm.count
   then
     let b ← reasm.Reassembly.expired memoryMemoryInst self.reasm «at» now
-    let (h, r) ←
+    let self1 ←
       if b
-      then
-        do
-        let slot ← reasm.Reassembly.slot memoryMemoryInst self.reasm «at»
-        let b1 ←
-          match slot.phase with
-          | reasm.Phase.Free => ok false
-          | reasm.Phase.Gathering => ok true
-          | reasm.Phase.Abandoned => ok false
-          | reasm.Phase.Held => ok false
-        let h1 ←
-          if b1 && (slot.head > 0#usize)
-          then
-            match slot.key.version with
-            | reasm.Version.V4 =>
-              v4.timed_out memoryMemoryInst { self.host with now } self.reasm
-                «at» now
-            | reasm.Version.V6 =>
-              v6.timed_out memoryMemoryInst { self.host with now } self.reasm
-                «at» now
-          else ok { self.host with now }
-        let r1 ← reasm.Reassembly.free memoryMemoryInst self.reasm «at»
-        ok (h1, r1)
-      else ok (self.host, self.reasm)
+      then Ip.end_slot memoryMemoryInst self «at» now
+      else ok self
     let at1 ← «at» + 1#usize
-    Ip.expire_loop memoryMemoryInst { host := h, reasm := r } now at1
+    Ip.expire_loop memoryMemoryInst self1 now at1
   else
-    ok (self.host.config, self.host.v4, self.host.v4_len, self.host.v6,
-      self.host.v6_len, self.host.last4, self.host.last6,
-      self.host.identification, self.host.limit, self.host.limit4,
-      self.host.icmp.queue, self.host.icmp.bytes, self.host.icmp.count,
-      self.host.icmp.size, self.host.icmp.start, self.host.icmp.len,
-      self.host.payload_max, self.host.routes4_len, self.host.routes6_len,
-      self.host.now, self.host.last4_until, self.host.last6_until,
-      self.host.routes4, self.host.routes6, self.host.want_wake,
-      self.host.redirect4_src, self.host.redirect4_dst,
-      self.host.redirect4_tos, self.host.redirect4_set, self.host.redirect4_gw,
-      self.host.groups4_len, self.host.groups6_len, self.host.groups4,
-      self.host.groups6, self.reasm.memory, self.reasm.slots, self.reasm.count,
+    ok (self.host, self.reasm.memory, self.reasm.slots, self.reasm.count,
       self.reasm.data_max, self.reasm.holding, self.reasm.earliest)
 partial_fixpoint
 
@@ -217,60 +215,19 @@ def Ip.expire
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes)
   := do
-  let (c, t, i, t1, i1, p, t2, i2, l, l1, t3, t4, i3, i4, i5, i6, p1, i7, i8,
-    i9, i10, i11, t5, t6, i12, i13, i14, i15, b, i16, i17, i18, a, a1, t7, t8,
-    i19, i20, i21, i22) ←
+  let (h, t, t1, i, i1, i2, i3) ←
     Ip.expire_loop memoryMemoryInst self now 0#usize
   ok
     {
-      host :=
-        {
-          config := c,
-          v4 := t,
-          v4_len := i,
-          v6 := t1,
-          v6_len := i1,
-          last4 := p,
-          last6 := t2,
-          identification := i2,
-          limit := l,
-          limit4 := l1,
-          icmp :=
-            {
-              queue := t3,
-              bytes := t4,
-              count := i3,
-              size := i4,
-              start := i5,
-              len := i6
-            },
-          payload_max := p1,
-          routes4_len := i7,
-          routes6_len := i8,
-          now := i9,
-          last4_until := i10,
-          last6_until := i11,
-          routes4 := t5,
-          routes6 := t6,
-          want_wake := i12,
-          redirect4_src := i13,
-          redirect4_dst := i14,
-          redirect4_tos := i15,
-          redirect4_set := b,
-          redirect4_gw := i16,
-          groups4_len := i17,
-          groups6_len := i18,
-          groups4 := a,
-          groups6 := a1
-        },
+      host := h,
       reasm :=
         {
-          memory := t7,
-          slots := t8,
-          count := i19,
-          data_max := i20,
-          holding := i21,
-          earliest := i22
+          memory := t,
+          slots := t1,
+          count := i,
+          data_max := i1,
+          holding := i2,
+          earliest := i3
         }
     }
 

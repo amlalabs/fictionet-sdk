@@ -1328,6 +1328,15 @@ impl<M: Memory> Ip<M> {
         }
     }
 
+    /// The link could not resolve `hop` (RFC 4861 section 7.2.2): the ICMP
+    /// messages owed to it are dropped, so they no longer hold up the ones
+    /// behind them.
+    #[cold]
+    #[inline(never)]
+    fn unreachable(&mut self, hop: Address) {
+        self.host.icmp.drop_to(hop);
+    }
+
     /// Ends the reassembly in slot `at`, whose deadline has come by `now`:
     /// Time Exceeded owed when its first fragment came (the message goes
     /// only if the reply ring has room), and the slot freed.
@@ -1376,10 +1385,13 @@ impl<'a, M: Memory> Takes<'a> for Ip<M> {
                 }
                 v6::arrive(self, now, cast6(multicast), bytes)
             }
-            ToIp::Packet(IpInput::Failure(_))
-            | ToIp::Address(_)
-            | ToIp::Unreachable(_)
-            | ToIp::Parameters(_) => Arrival::Done,
+            ToIp::Unreachable(u) => {
+                self.unreachable(u.next_hop);
+                Arrival::Done
+            }
+            ToIp::Packet(IpInput::Failure(_)) | ToIp::Address(_) | ToIp::Parameters(_) => {
+                Arrival::Done
+            }
         }
     }
 
