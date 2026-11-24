@@ -1563,11 +1563,13 @@ theorem multiQdMsg_overflow : Dns.StandardQuestionOverflow multiQdMsg := by
   (pin := 9725743938885012502)
 
 #rfc_acceptance DnsResponderNames.limit_rfc
-  (witness := ⟨.Tcp, ⟨false, 0#u16, 0#u16, 0#u16, 0#usize, none, 0#usize, none, false⟩, trivial⟩)
-  (mutant responder.write.limit := fun _ _ => ok 512#usize)
+  (witness := ⟨.Tcp, ⟨false, 0#u16, 0#u16, 0#u16, 0#usize, none, 0#usize, none, false⟩, 1232#u16,
+    trivial⟩)
+  (mutant responder.write.limit := fun _ _ _ => ok 512#usize)
   (refutes := by
     intro h
     obtain ⟨l, hl, hv⟩ := h .Tcp ⟨false, 0#u16, 0#u16, 0#u16, 0#usize, none, 0#usize, none, false⟩
+      1232#u16
     rw [ok.injEq] at hl; subst hl
     exact absurd hv (by decide))
   (pin := 2830493093424415584)
@@ -1709,6 +1711,7 @@ theorem multiQdMsg_overflow : Dns.StandardQuestionOverflow multiQdMsg := by
   Dns.ForwarderTransactions => not covered
   Dns.FullEncoding => not covered
   Dns.IdleTimerResetRecommended => not covered
+  Dns.ServerIdleTimeoutRecommended => not covered
   Dns.InDomainGlue => not covered
   Dns.LowestTtlFrom => not covered
   Dns.MatchOnConnection => not covered

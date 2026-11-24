@@ -1603,14 +1603,14 @@ theorem notImp_q8 : NotImpResponse q8 r8 :=
 theorem responderFull_of {q full : Message}
     (hcd : CdCopied q full) (hrec : RecursionResponseRules false false q full)
     (haa : AaOnlyForServedZones [(zone, 1)] full) (hcomp : AnswerRRSetsComplete configured q full)
-    (hadd : AdditionalAddresses configured full)
+    (haxfr : AxfrAnswerOk q full) (hadd : AdditionalAddresses configured full)
     (hnotimp : responder.supportedOpcode q.header.opcode = false → ¬ StandardQuestionOverflow q →
       NotImpResponse q full)
     (hza : ZoneAnswerComplete zone 1 configured q full)
     (hwc : ZoneWildcardRules zone 1 configured q full)
     (hns : NegativeSoaTtl zone configured q full) :
     ResponderFullOk responder q full :=
-  ⟨hcd, ⟨false, hrec⟩, haa, hcomp, hadd, hnotimp,
+  ⟨hcd, ⟨false, hrec⟩, haa, ⟨hcomp, haxfr⟩, hadd, hnotimp,
     fun _ _ _ z hz => by simp [responder] at hz; subst hz; exact ⟨hza, hwc, hns⟩⟩
 
 theorem served_s1 : ServedOk responder s1 := by
@@ -1624,10 +1624,10 @@ theorem served_s1 : ServedOk responder s1 := by
   intro q h
   simp only [responder, s1, decT_q1, Except.ok.injEq] at h
   subst h
-  have hl : channelLimit s1.on q1 = 1232 := by decide
+  have hl : responderLimit responder s1.on q1 = 1232 := by decide
   rw [hl]
   exact ⟨r1, some (b r1), r1, tr_q1, adResponseRule_of_ad_false _ rfl,
-    responderFull_of rfl recursion_r1 aaOnly_r1 complete_r1 additional_r1
+    responderFull_of rfl recursion_r1 aaOnly_r1 complete_r1 (axfrAnswerOk_of_not (by decide)) additional_r1
       (fun h => by simp [responder] at h) zoneAnswer_r1 wildcard_r1 negSoa_r1⟩
 
 theorem served_s2 : ServedOk responder s2 := by
@@ -1641,10 +1641,10 @@ theorem served_s2 : ServedOk responder s2 := by
   intro q h
   simp only [responder, s2, decT_q2, Except.ok.injEq] at h
   subst h
-  have hl : channelLimit s2.on q2 = 512 := by decide
+  have hl : responderLimit responder s2.on q2 = 512 := by decide
   rw [hl]
   exact ⟨r2, some (b r2), r2, tr_q2, adResponseRule_of_ad_false _ rfl,
-    responderFull_of rfl recursion_r2 aaOnly_r2 complete_r2 additional_r2
+    responderFull_of rfl recursion_r2 aaOnly_r2 complete_r2 (axfrAnswerOk_of_not (by decide)) additional_r2
       (fun h => by simp [responder] at h) zoneAnswer_r2 wildcard_r2 negSoa_r2⟩
 
 theorem served_s4 : ServedOk responder s4 := by
@@ -1658,10 +1658,10 @@ theorem served_s4 : ServedOk responder s4 := by
   intro q h
   simp only [responder, s4, decT_q4, Except.ok.injEq] at h
   subst h
-  have hl : channelLimit s4.on q4 = 1232 := by decide
+  have hl : responderLimit responder s4.on q4 = 1232 := by decide
   rw [hl]
   exact ⟨r4, some (b r4), r4, tr_q4, adResponseRule_of_ad_false _ rfl,
-    responderFull_of rfl recursion_r4 aaOnly_r4 complete_r4 additional_r4
+    responderFull_of rfl recursion_r4 aaOnly_r4 complete_r4 (axfrAnswerOk_of_not (by decide)) additional_r4
       (fun h => by simp [responder] at h) zoneAnswer_r4 wildcard_r4 negSoa_r4⟩
 
 theorem served_s5 : ServedOk responder s5 := by
@@ -1675,10 +1675,11 @@ theorem served_s5 : ServedOk responder s5 := by
   intro q h
   simp only [responder, s5, decT_q5, Except.ok.injEq] at h
   subst h
-  have hl : channelLimit s5.on q5 = 512 := by decide
+  have hl : responderLimit responder s5.on q5 = 512 := by decide
   rw [hl]
   exact ⟨full5, some (b full5), r5, tr_q5, adResponseRule_of_ad_false _ rfl,
-    responderFull_of rfl recursion_full5 aaOnly_full5 complete_full5 additional_full5
+    responderFull_of rfl recursion_full5 aaOnly_full5 complete_full5 (axfrAnswerOk_of_not (by decide))
+      additional_full5
       (fun h => by simp [responder] at h) zoneAnswer_full5 wildcard_full5 negSoa_full5⟩
 
 theorem served_s6 : ServedOk responder s6 := by
@@ -1692,10 +1693,10 @@ theorem served_s6 : ServedOk responder s6 := by
   intro q h
   simp only [responder, s6, decT_q6, Except.ok.injEq] at h
   subst h
-  have hl : channelLimit s6.on q6 = tcpMessageLimit := by decide
+  have hl : responderLimit responder s6.on q6 = tcpMessageLimit := by decide
   rw [hl]
   exact ⟨r6, some (b r6), r6, tr_q6, adResponseRule_of_ad_false _ rfl,
-    responderFull_of rfl recursion_r6 aaOnly_r6 complete_r6 additional_r6
+    responderFull_of rfl recursion_r6 aaOnly_r6 complete_r6 (axfrAnswerOk_of_not (by decide)) additional_r6
       (fun h => by simp [responder] at h) zoneAnswer_r6 wildcard_r6 negSoa_r6⟩
 
 theorem served_s7 : ServedOk responder s7 := by
@@ -1709,10 +1710,10 @@ theorem served_s7 : ServedOk responder s7 := by
   intro q h
   simp only [responder, s7, decT_q7, Except.ok.injEq] at h
   subst h
-  have hl : channelLimit s7.on q7 = tcpMessageLimit := by decide
+  have hl : responderLimit responder s7.on q7 = tcpMessageLimit := by decide
   rw [hl]
   exact ⟨r7, some (b r7), r7, tr_q7, adResponseRule_of_ad_false _ rfl,
-    responderFull_of rfl recursion_r7 aaOnly_r7 complete_r7 additional_r7
+    responderFull_of rfl recursion_r7 aaOnly_r7 complete_r7 (axfrAnswerOk_of_not (by decide)) additional_r7
       (fun h => by simp [responder] at h) zoneAnswer_r7 wildcard_r7 negSoa_r7⟩
 
 theorem served_s8 : ServedOk responder s8 := by
@@ -1726,10 +1727,10 @@ theorem served_s8 : ServedOk responder s8 := by
   intro q h
   simp only [responder, s8, decT_q8, Except.ok.injEq] at h
   subst h
-  have hl : channelLimit s8.on q8 = 512 := by decide
+  have hl : responderLimit responder s8.on q8 = 512 := by decide
   rw [hl]
   exact ⟨r8, some (b r8), r8, tr_q8, adResponseRule_of_ad_false _ rfl,
-    responderFull_of rfl recursion_r8 aaOnly_r8 complete_r8 additional_r8
+    responderFull_of rfl recursion_r8 aaOnly_r8 complete_r8 (axfrAnswerOk_of_not (by decide)) additional_r8
       (fun _ _ => notImp_q8) zoneAnswer_r8 wildcard_r8 negSoa_r8⟩
 
 theorem served_s3 : ServedOk responder s3 := by
@@ -1740,10 +1741,11 @@ theorem served_s3 : ServedOk responder s3 := by
   obtain ⟨e, he⟩ := decT_q3
   refine ⟨⟨rfl, fun _ h => by cases h⟩,
     fun _ => (by simp +decide [UdpReplyAddressing, responder]), fun _ h => (by cases h),
-    fun _ _ => ⟨r3, enc_r3, formErr_q3,
+    fun _ _ => ⟨r3, enc_r3, ⟨fun _ => formErr_q3, fun h => absurd h (by decide +kernel)⟩,
       by simp +decide [ResponseRRSetRules, SameRRSet, SameRR],
       adResponseRule_of_ad_false _ rfl,
-      by show (b r3).length ≤ _; rw [show responder.opq = true from rfl, show s3.query = b q3 from rfl, recOpt_q3]; decide +kernel⟩, ?_⟩
+      by show (b r3).length ≤ _; rw [show responder.opq = true from rfl, show s3.query = b q3 from rfl, recOpt_q3]; decide +kernel,
+      fun _ => by show (b r3).length ≤ _; decide +kernel⟩, ?_⟩
   intro q h
   simp only [responder, s3] at h
   rw [he] at h
