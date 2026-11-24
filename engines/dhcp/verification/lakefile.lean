@@ -116,3 +116,13 @@ package engineDhcp where
 @[default_target] lean_lib DhcpEngineServerRfc
 
 @[default_target] lean_lib DhcpEngineServerCheck
+
+@[default_target] lean_lib DhcpEngineServerTimes
+
+@[default_target] lean_lib DhcpEngineServerTimerPick
+
+@[default_target] lean_lib DhcpEngineServerGrantMax
+
+@[default_target] lean_lib DhcpEngineServerGrantDest
+
+@[default_target] lean_lib DhcpEngineServerGrantReply
