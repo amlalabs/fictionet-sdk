@@ -108,3 +108,8 @@ package protoDns where
 
 -- The encoder's pass over RDATA: Octets.
 @[default_target] lean_lib DnsEncWalkOctets
+-- WriteMessage: Entries.
+@[default_target] lean_lib DnsEncEmitEntries
+
+-- The encoder's name functions on names written in full (Pieces::name).
+@[default_target] lean_lib DnsEncName
