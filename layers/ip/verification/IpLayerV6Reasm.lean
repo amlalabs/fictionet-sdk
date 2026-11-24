@@ -940,7 +940,7 @@ theorem v6_timed_out_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         HostSameCore s.host h'_ ∧ h'_.icmp.len.val ≤ s.host.icmp.len.val + 1 := by
     intro h' hrun hcore' hlast howes' hcnt' hsz' hlim'
     have hlimNow' : h'.limit.last.val ≤ h'.now.val := by rw [hcore'.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; omega
-    have hinv' := ipInv_of_hostSameCore hinv h' hcore' rfl rfl rfl rfl howes' hcnt' hsz'
+    have hinv' := ipInv_of_hostSameCore hinv h' hcore' rfl rfl rfl howes' hcnt' hsz'
       (by rw [hostSameCore_redirOf hcore']; exact hinv.owedOk) hlim' hlimNow'
     have hlen' : h'.icmp.len.val = s.host.icmp.len.val := by
       have h1 := howes'.2.2.2.2.2.1; have h2 := hinv.owed.2.2.2.2.2.1; omega
@@ -1010,7 +1010,7 @@ theorem v6_timed_out_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           by simpa [ipChoices, RfcFormIpReading.ipHostChoices, List.map_append] using hrl', hresp⟩
       have hlimNow' : h'.limit.last.val ≤ h'.now.val := by rw [hcore'.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; omega
       let q' : Whole.State := { q.owe q.paths (some f) with errors6 := q.errors6 ++ (Option.map (fun _ => now.val) (some f)).toList }
-      have hinv' := ipInv_of_hostSameCore (q' := q') hinv h' hcore' rfl rfl rfl rfl
+      have hinv' := ipInv_of_hostSameCore (q' := q') hinv h' hcore' rfl rfl rfl
         (by simpa [q', Whole.State.owe] using howes') hcnt' hsz'
         (fun g hg => by
           rw [hostSameCore_redirOf hcore']
@@ -1453,7 +1453,7 @@ theorem v6_reassembled_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       reasm := hr1, reasmV4Ok := fun k0 r0 hm0 hv40 => hinv.reasmV4Ok k0 r0 (List.mem_filter.mp hm0).1 hv40,
       owed := hinv.owed, icmpCountHalf := hinv.icmpCountHalf, icmpSize := hinv.icmpSize,
       owedOk := hinv.owedOk, limit := hinv.limit, limit4 := hinv.limit4, limitNow := hinv.limitNow,
-      paths := hinv.paths, sent4Atomic := hinv.sent4Atomic, noIpsec := hinv.noIpsec, heldNone := hinv.heldNone, defaults := hinv.defaults }
+      paths := hinv.paths, sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, defaults := hinv.defaults }
   let hdrRaw := wire (slotHeadBytes bs s.reasm.data_max.val atIdx.val sl.head.val)
   let body := wire (slotDataBytes bs s.reasm.data_max.val atIdx.val sl.total.val)
   have hunit_app : wire unit.val = hdrRaw ++ body := by

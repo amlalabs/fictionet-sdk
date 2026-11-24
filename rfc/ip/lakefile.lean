@@ -29,7 +29,6 @@ package protoIpSpec where
 @[default_target] lean_lib IpPaths
 @[default_target] lean_lib IpIcmpActs
 @[default_target] lean_lib IpIcmp6Report
-@[default_target] lean_lib IpIpsec
 @[default_target] lean_lib IpSourceRoute
 @[default_target] lean_lib IpEncodeUnique
 @[default_target] lean_lib IpRoutingSpec
