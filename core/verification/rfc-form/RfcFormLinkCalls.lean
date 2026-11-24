@@ -208,6 +208,9 @@ structure NdState where
   `Rfc.Recoverable` is `False` past every overdue timer, making `MeetsRfc.wake`
   non-vacuous while keeping `Step` total on late driver polls). -/
   missedDeadline : Bool := false
+  /-- When the layer below last refused each tentative address's Duplicate
+  Address Detection solicitation since the address was installed. -/
+  dadRefused : Ip6 → Option Nat := fun _ => none
 
 /-- The host's state: the station's (`Station.State`, whose clock is the
 host's), the dynamic IPv4 addresses configured on the interface, the IPv6
@@ -240,6 +243,13 @@ def NdState.test (n : NdState) (a : Ip6) : Option Dad :=
 
 /-- A tentative address. -/
 def NdState.tentative (n : NdState) (a : Ip6) : Bool := (n.test a).isSome
+
+/-- The earliest time `a`'s next Duplicate Address Detection solicitation may
+go after a refused one: `RetransTimer` after the refusal (zero when none). -/
+@[simp] def NdState.dadRetryAt (n : NdState) (a : Ip6) : Nat :=
+  match n.dadRefused a with
+  | none => 0
+  | some r => r + n.vars.retransTimer
 
 /-- The current first-hop router for `d` at time `t` (RFC 4861 section 8.1): a
 Destination Cache entry `h` that is off-link (`h ≠ d`) and known to be a live
@@ -469,8 +479,9 @@ inductive OwnRefused where
       (icmp : Bytes) (r : Request) (w : Bytes)
   | ns (t : Nat) (target : Ip6) (act : Action) (opts : List RawOption) (ip : IpFields)
       (icmp : Bytes) (r : Request) (w : Bytes)
-  | dadNs (t : Nat) (a : Ip6) (opts : List RawOption) (ip : IpFields) (icmp : Bytes)
-      (r : Request) (w : Bytes)
+  /-- The Duplicate Address Detection solicitation for `a` that was due at
+  `t`: refused, it is not counted, and the next goes `RetransTimer` later. -/
+  | dadNs (t : Nat) (a : Ip6)
   | rs (t : Nat) (opts : List RawOption) (ip : IpFields) (icmp : Bytes) (r : Request) (w : Bytes)
 
 /-- Timestamp of an `OwnRefused` event, matching the underlying own-output event. -/
@@ -627,9 +638,10 @@ def NdState.Overdue (c : Config) (n : NdState) (t : Nat) : Prop :=
   n.ipv6Disabled = false ∧ (
     (∃ a d, n.test a = some d ∧
       ((d.sent < c.transmits ∧
-        max (match (n.dadTimes a).getLast? with
+        max (max (match (n.dadTimes a).getLast? with
           | none => n.started a
-          | some prev => prev + n.vars.retransTimer) n.retransChangedAt + c.timerSlack < t) ∨
+          | some prev => prev + n.vars.retransTimer) (n.dadRetryAt a)) n.retransChangedAt +
+          c.timerSlack < t) ∨
        (d.sent = c.transmits ∧
         max ((n.dadTimes a).getLast?.getD 0 + n.vars.retransTimer) n.retransChangedAt + c.timerSlack < t))) ∨
     (∃ a en, n.cache a = some en ∧
@@ -707,18 +719,27 @@ def StepOwn (c : Config) (q : State) : OwnRefused → State → Prop
         sent := fun x => if x = target then q.nd.sent x + 1 else q.nd.sent x
         since := fun x => if x = target then t else q.nd.since x
         missedDeadline := m } }
-  | .dadNs t a opts ip icmp r w, q' => q.arp.clock ≤ t ∧ c.bareIp = false ∧ q.nd.ipv6Disabled = false ∧
+  /-
+  RFC 4862, verbatim:
+
+  5.4.2.  Sending Neighbor Solicitation Messages
+
+     To check an address, a node sends DupAddrDetectTransmits Neighbor
+     Solicitations, each separated by RetransTimer milliseconds.
+  -/
+  /- A refused solicitation was not sent: the test's count stays, so the
+  address is never assigned with fewer than DupAddrDetectTransmits
+  solicitations on the wire; the next try is RetransTimer later. -/
+  | .dadNs t a, q' => q.arp.clock ≤ t ∧ c.bareIp = false ∧ q.nd.ipv6Disabled = false ∧
       ∃ d, q.nd.test a = some d ∧
       d.sent < c.transmits ∧
-      let due := match (q.nd.dadTimes a).getLast? with
+      let due := max (match (q.nd.dadTimes a).getLast? with
         | none => q.nd.started a
-        | some prev => prev + q.nd.vars.retransTimer
+        | some prev => prev + q.nd.vars.retransTimer) (q.nd.dadRetryAt a)
       due ≤ t ∧
-      ip.src = unspecified ∧ ip.dst = solicitedNode a ∧
-      EncodesInEthernet (q.nd.sender c) .none (.ns a) opts ip icmp r w ∧
       ∃ m, missedAt c q.nd t m ∧
-      q' = { q.at t with nd := { q.nd.setTest a { d with sent := d.sent + 1 } with
-        dadTimes := fun x => if x = a then q.nd.dadTimes x ++ [t] else q.nd.dadTimes x
+      q' = { q.at t with nd := { q.nd with
+        dadRefused := fun x => if x = a then some t else q.nd.dadRefused x
         missedDeadline := m } }
   | .rs t opts ip icmp r w, q' => q.arp.clock ≤ t ∧ c.bareIp = false ∧ q.nd.ipv6Disabled = false ∧
       (∃ e, (q.nd.enabled = some e ∨ e ∈ q.nd.dadFinished) ∧
@@ -856,15 +877,16 @@ def Step (c : Config) (q : State) : Ev → State → Prop
   | .dadNs t a opts ip icmp r w, q' => q.arp.clock ≤ t ∧ c.bareIp = false ∧ q.nd.ipv6Disabled = false ∧
       ∃ d, q.nd.test a = some d ∧
       d.sent < c.transmits ∧
-      let due := match (q.nd.dadTimes a).getLast? with
+      let due := max (match (q.nd.dadTimes a).getLast? with
         | none => q.nd.started a
-        | some prev => prev + q.nd.vars.retransTimer
+        | some prev => prev + q.nd.vars.retransTimer) (q.nd.dadRetryAt a)
       due ≤ t ∧
       ip.src = unspecified ∧ ip.dst = solicitedNode a ∧
       EncodesInEthernet (q.nd.sender c) .none (.ns a) opts ip icmp r w ∧
       ∃ m, missedAt c q.nd t m ∧
       q' = { q.at t with nd := { q.nd.setTest a { d with sent := d.sent + 1 } with
         dadTimes := fun x => if x = a then q.nd.dadTimes x ++ [t] else q.nd.dadTimes x
+        dadRefused := fun x => if x = a then none else q.nd.dadRefused x
         missedDeadline := m } }
   | .dadEnd t a, q' => q.arp.clock ≤ t ∧ ∃ d, q.nd.test a = some d ∧
       dadDone c.transmits q.nd.vars.retransTimer ((q.nd.dadTimes a).getLast?.getD 0) t d = .unique ∧
@@ -1009,6 +1031,9 @@ def Step (c : Config) (q : State) : Ev → State → Prop
             dadTimes := match rq with
               | .install a .. => fun x => if x.toList = a then [] else q.nd.dadTimes x
               | .withdraw _ => q.nd.dadTimes
+            dadRefused := match rq with
+              | .install a .. => fun x => if x.toList = a then none else q.nd.dadRefused x
+              | .withdraw _ => q.nd.dadRefused
             enabled := match rq, q.nd.enabled with
               | .install .., none => if c.bareIp then none else some t
               | _, e => e
@@ -1132,25 +1157,30 @@ theorem rfc_recoverable_empty (c : Config) : (rfc c).Recoverable [] 0 := by
   · intro _ _ h; simp [State.initial] at h
   · intro _ _ h; simp [State.initial] at h
 
-/-- Map a non-`.keep` `OwnRefused` payload to the corresponding own-output `Ev`. -/
+/-- Map a non-`.keep` `OwnRefused` payload to the corresponding own-output
+`Ev`; a refused Duplicate Address Detection solicitation has none (its step
+counts nothing, `StepOwn`). -/
 def OwnRefused.toEv : OwnRefused → Option Ev
   | .keep => none
   | .reply r w => some (.station (.reply r w))
   | .request t target req r w => some (.station (.request t target req r w))
   | .na t s rep opts ip icmp r w => some (.na t s rep opts ip icmp r w)
   | .ns t target act opts ip icmp r w => some (.ns t target act opts ip icmp r w)
-  | .dadNs t a opts ip icmp r w => some (.dadNs t a opts ip icmp r w)
+  | .dadNs _ _ => none
   | .rs t opts ip icmp r w => some (.rs t opts ip icmp r w)
 
-/-- Every non-`.keep` `OwnRefused` step has the exact same state transition as
-its underlying own-output event. -/
-theorem stepOwn_iff_step (c : Config) (q : State) (d : OwnRefused) (q' : State) :
+/-- Every non-`.keep` `OwnRefused` step other than a refused Duplicate Address
+Detection solicitation has the exact same state transition as its underlying
+own-output event. -/
+theorem stepOwn_iff_step (c : Config) (q : State) (d : OwnRefused) (q' : State)
+    (hd : ∀ t a, d ≠ .dadNs t a) :
     StepOwn c q d q' ↔
       match d.toEv with
       | none => q' = q
       | some e => Step c q e q' := by
   cases d with
-  | keep | na _ _ _ _ _ _ _ _ | ns _ _ _ _ _ _ _ _ | dadNs _ _ _ _ _ _ _ | rs _ _ _ _ _ _ => rfl
+  | keep | na _ _ _ _ _ _ _ _ | ns _ _ _ _ _ _ _ _ | rs _ _ _ _ _ _ => rfl
+  | dadNs t a => exact absurd rfl (hd t a)
   | reply r w =>
     simp only [StepOwn, OwnRefused.toEv, Step]
     constructor
@@ -1166,12 +1196,15 @@ theorem stepOwn_iff_step (c : Config) (q : State) (d : OwnRefused) (q' : State) 
     · rintro ⟨arp', m, hs, hm, hq, -, hb⟩
       exact ⟨arp', m, hs, hm, hq, hb.resolve_left (by intro h; cases h)⟩
 
-/-- Every `OwnRefused` timestamp matches its underlying own-output event. -/
-theorem ownRefused_time_eq (c : Config) (d : OwnRefused) :
+/-- Every `OwnRefused` timestamp other than a refused Duplicate Address
+Detection solicitation's matches its underlying own-output event. -/
+theorem ownRefused_time_eq (c : Config) (d : OwnRefused) (hd : ∀ t a, d ≠ .dadNs t a) :
     d.time = match d.toEv with
       | none => none
       | some e => (rfc c).time e := by
-  cases d <;> rfl
+  cases d with
+  | dadNs t a => exact absurd rfl (hd t a)
+  | _ => rfl
 
 
 /-! ## Checks: the reading is not vacuous

@@ -123,7 +123,7 @@ private theorem step_request_preserves_not_overdue {c : _root_.Link.Calls.Config
               (rw [h] at htb; rw [hfind_app _ _ rfl (fun o ho => by have hne : o.address ≠ b := fun hb => hba (hb.symm.trans ho); simp [hne])] at htb; exact htb)
           apply hnod; refine ⟨hen, Or.inl ⟨b, d, htb0, ?_⟩⟩
           dsimp only at hcase
-          simp only [hbal, ↓reduceIte] at hcase; exact hcase
+          simp only [hbal, ↓reduceIte, _root_.Link.Calls.NdState.dadRetryAt] at hcase ⊢; exact hcase
       · exact hnod ⟨hen, Or.inr (Or.inl h2)⟩
       · exact hnod ⟨hen, Or.inr (Or.inr (Or.inl h3))⟩
       · -- `sol ∈ filterAssignedNa own' (q.nd.owedNa.filter ...)`
@@ -184,7 +184,8 @@ private theorem step_request_preserves_not_overdue {c : _root_.Link.Calls.Config
           rw [hba_eq] at h1 h2 h3
           exact hnvalid ⟨b, hba, h1, h2, h3⟩
         dsimp only at hcase
-        simp only [hbal, ↓reduceIte] at hcase; exact hnod ⟨hen, Or.inl ⟨b, d, htb, hcase⟩⟩
+        simp only [hbal, ↓reduceIte, _root_.Link.Calls.NdState.dadRetryAt] at hcase
+        exact hnod ⟨hen, Or.inl ⟨b, d, htb, by simpa only [_root_.Link.Calls.NdState.dadRetryAt] using hcase⟩⟩
       · exact hnod ⟨hen, Or.inr (Or.inl h2)⟩
       · exact hnod ⟨hen, Or.inr (Or.inr (Or.inl h3))⟩
       · have hsol_mem : sol ∈ q.nd.owedNa := by

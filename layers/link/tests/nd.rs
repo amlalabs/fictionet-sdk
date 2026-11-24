@@ -263,6 +263,38 @@ fn a_new_address_is_tested_then_assigned() {
 }
 
 #[test]
+fn a_refused_solicitation_is_not_counted_and_goes_again_a_retrans_timer_later() {
+    let mut l = made(Medium::Ethernet, OURS, 7);
+    install(&mut l, ME);
+    assert!(l.prepare(0).is_some(), "the test's solicitation is ready");
+    l.unsent(0, SendRefusal::LocalNetwork);
+    assert!(
+        l.nd.own_in(ME, OwnState::Tentative),
+        "RFC 4862 5.4.2: an address is assigned only after its solicitations were sent"
+    );
+    assert!(
+        not_rs(drain(&mut l, 999)).is_empty(),
+        "not again before RetransTimer"
+    );
+    assert!(
+        l.nd.own_in(ME, OwnState::Tentative),
+        "the refused solicitation did not count as sent"
+    );
+    let sent = not_rs(drain(&mut l, 1000));
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].target, Some(ME));
+    assert_eq!(sent[0].source, 0);
+    assert!(l.nd.own_in(ME, OwnState::Tentative));
+    assert!(not_rs(drain(&mut l, 1999)).is_empty());
+    assert!(l.nd.own_in(ME, OwnState::Tentative));
+    drain(&mut l, 2000);
+    assert!(
+        l.nd.own_in(ME, OwnState::Assigned),
+        "assigned RetransTimer after the solicitation actually sent"
+    );
+}
+
+#[test]
 fn an_advertisement_for_a_tentative_address_makes_it_a_duplicate() {
     let mut l = made(Medium::Ethernet, OURS, 7);
     install(&mut l, ME);

@@ -1027,6 +1027,17 @@ theorem found_duplicate_stateInv {c : _root_.Link.Calls.Config} {s s' : ArrayLin
           rw [hinv_fields.2.2.2.2.2.2.2.2.2.2.1,
             hinv_fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]
           exact inv.own_dad_inv i hi o' ho' htent'
+      own_refused_inv := by
+        intro i hi o' ho' htent'
+        rw [hinv_fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1] at hi
+        rw [hown_val] at ho'
+        by_cases hia : i = at'.val
+        · subst hia
+          rw [List.getElem?_set_self (by omega)] at ho'; cases ho'; cases htent'
+        · rw [List.getElem?_set_ne (Ne.symm hia)] at ho'
+          (try rw [hinv_fields.2.2.2.2.2.2.2.2.2.2.1]);
+            (try rw [hinv_fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1])
+          exact inv.own_refused_inv i hi o' ho' htent'
       active_count_lt := by rw [hinv_fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; exact inv.active_count_lt
       cache_nodup := by rw [hinv_fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; exact inv.cache_nodup
       cache_nonmcast := by rw [hinv_fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; exact inv.cache_nonmcast
@@ -1612,9 +1623,9 @@ structure NdRecvDeps (c : _root_.Link.Calls.Config) : Prop where
         (∀ j < 4, ∀ o, s.nd.own.val[j]? = some o →
           ∃ o', s'.nd.own.val[j]? = some o' ∧
             o' = { o with deadline := o'.deadline } ∧
-            (j < s.nd.own_len.val ∧ o.state = .Tentative ∧ 0 < o.dad.sent.val →
-              o'.deadline.val = activeAt (o.last.val + s.nd.retrans_ms.val)) ∧
-            (¬ (j < s.nd.own_len.val ∧ o.state = .Tentative ∧ 0 < o.dad.sent.val) → o' = o)) ∧
+            (j < s.nd.own_len.val ∧ o.state = .Tentative →
+              o'.deadline.val = dadDeadlineVal o s.nd.retrans_ms) ∧
+            (¬ (j < s.nd.own_len.val ∧ o.state = .Tentative) → o' = o)) ∧
         (∀ j < 8, ∀ n, s.nd.cache.val[j]? = some n →
           ∃ n', s'.nd.cache.val[j]? = some n' ∧
             n' = { n with deadline := n'.deadline } ∧
@@ -2647,6 +2658,7 @@ theorem owe_nd_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
       dups_mem := by rw [hf.2.2.2.2.2.2.1]; exact inv.dups_mem
       dups_false := inv.dups_false
       own_dad_inv := by rw [hf.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.2.2.2.2.1]; exact inv.own_dad_inv
+      own_refused_inv := by (try rw [hf.2.2.2.2.2.2.1]); (try rw [hf.2.2.2.2.2.2.2.2.2.2.2.1]); exact inv.own_refused_inv
       active_count_lt := by rw [hf.2.2.2.2.2.2.1]; exact inv.active_count_lt
       cache_nodup := by rw [hf.2.2.2.2.2.2.1]; exact inv.cache_nodup
       cache_nonmcast := by rw [hf.2.2.2.2.2.2.1]; exact inv.cache_nonmcast
@@ -3311,6 +3323,7 @@ theorem redirected_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
         dups_mem := by simp only [s']; rw [hnd_f.1, hnd_f.2.1]; exact inv1.dups_mem
         dups_false := inv1.dups_false
         own_dad_inv := by simp only [s']; rw [hnd_f.1, hnd_f.2.1, hnd_f.2.2.2.2.2.2.1]; exact inv1.own_dad_inv
+        own_refused_inv := by simp only [s']; (try rw [hnd_f.1]); (try rw [hnd_f.2.1]); (try rw [hnd_f.2.2.2.2.2.2.1]); exact inv1.own_refused_inv
         active_count_lt := by simp only [s']; rw [hnd_f.2.2.1]; exact inv1.active_count_lt
         cache_nodup := by simp only [s']; rw [hnd_f.2.2.1]; exact inv1.cache_nodup
         cache_nonmcast := by simp only [s']; rw [hnd_f.2.2.1]; exact inv1.cache_nonmcast
@@ -3708,6 +3721,86 @@ theorem foldl_mtu_range (ms : List Nat) (cur : Nat) (hcur : cur = 0 ∨ (1280 �
     split
     · rename_i h; exact ih x (Or.inr h)
     · exact ih cur hcur
+
+/-- The interface's addresses after their deadlines were recomputed for the
+`RetransTimer` `r` (`refresh_deadlines`, or none changed): the address
+fields of `StateInv` hold of the new state, whose reading keeps the tests'
+start times, solicitation times and refusals. -/
+theorem own_inv_after_refresh {c : _root_.Link.Calls.Config} {s1 sf : ArrayLink}
+    {q1 qf : _root_.Link.Calls.State} (inv1 : StateInv c s1 q1) (r : U64)
+    (hlen : sf.nd.own_len = s1.nd.own_len) (hnow : sf.now = s1.now) (hrn : sf.nd.retrans_ms = r)
+    (hstarted : qf.nd.started = q1.nd.started) (hdt : qf.nd.dadTimes = q1.nd.dadTimes)
+    (hdr : qf.nd.dadRefused = q1.nd.dadRefused)
+    (hown_get : ∀ j < 4, ∀ o', sf.nd.own.val[j]? = some o' →
+      ∃ o, s1.nd.own.val[j]? = some o ∧ o' = { o with deadline := o'.deadline } ∧
+        (j < s1.nd.own_len.val ∧ o.state = .Tentative → o'.deadline.val = dadDeadlineVal o r) ∧
+        (¬ (j < s1.nd.own_len.val ∧ o.state = .Tentative) → o' = o)) :
+    (∀ i < sf.nd.own_len.val, ∀ o, sf.nd.own.val[i]? = some o → o.state = .Tentative →
+      o.dad.sent.val ≤ 1 ∧
+      o.dad.received = 0#u32 ∧
+      qf.nd.started (ip6Of o.address) ≤ sf.now.val ∧
+      (o.dad.sent.val = 0 → qf.nd.dadTimes (ip6Of o.address) = [] ∧
+        o.deadline.val = activeAt (max (qf.nd.started (ip6Of o.address))
+          (ownRetryAt o sf.nd.retrans_ms))) ∧
+      (o.dad.sent.val = 1 →
+        qf.nd.dadTimes (ip6Of o.address) = [o.last.val] ∧
+        o.last.val ≤ sf.now.val ∧
+        o.deadline.val = activeAt (o.last.val + sf.nd.retrans_ms.val))) ∧
+    (∀ i < sf.nd.own_len.val, ∀ o, sf.nd.own.val[i]? = some o → o.state = .Tentative →
+      qf.nd.dadRefused (ip6Of o.address) =
+        (match o.refused with | .Never => none | .At t => some t.val) ∧
+      (∀ t : U64, o.refused = .At t →
+        o.dad.sent.val = 0 ∧ qf.nd.started (ip6Of o.address) ≤ t.val ∧ t.val ≤ sf.now.val)) := by
+  rw [hstarted, hdt, hdr, hnow, hlen, hrn]
+  constructor
+  · intro i hi o' ho' htent'
+    have hi4 : i < 4 := by have := inv1.own_len_le; omega
+    obtain ⟨o, ho, heq, hdl1, -⟩ := hown_get i hi4 o' ho'
+    have htent : o.state = .Tentative := by rw [heq] at htent'; exact htent'
+    have hdi := inv1.own_dad_inv i hi o ho htent
+    have hri := inv1.own_refused_inv i hi o ho htent
+    have hdl := hdl1 ⟨hi, htent⟩
+    have haddr : o'.address = o.address := by rw [heq]
+    have hsent' : o'.dad = o.dad := by rw [heq]
+    have hlast' : o'.last = o.last := by rw [heq]
+    have href' : o'.refused = o.refused := by rw [heq]
+    rw [haddr, hsent', hlast']
+    refine ⟨hdi.1, hdi.2.1, hdi.2.2.1, ?_, ?_⟩
+    · intro hs0
+      refine ⟨(hdi.2.2.2.1 hs0).1, ?_⟩
+      rw [hdl]
+      unfold dadDeadlineVal ownRetryAt
+      rw [href']
+      cases href : o.refused with
+      | At t =>
+        obtain ⟨-, hst, -⟩ := hri.2 t href
+        rw [Nat.max_eq_right (show q1.nd.started (ip6Of o.address) ≤ t.val + r.val by omega)]
+      | Never =>
+        simp only [hs0, ↓reduceIte]
+        have h2 := (hdi.2.2.2.1 hs0).2
+        unfold ownRetryAt at h2
+        rw [href] at h2
+        exact h2
+    · intro hs1
+      have h1 := hdi.2.2.2.2 hs1
+      refine ⟨h1.1, h1.2.1, ?_⟩
+      have hnv : o.refused = .Never := by
+        cases href : o.refused with
+        | Never => rfl
+        | At t => have := (hri.2 t href).1; omega
+      rw [hdl]
+      unfold dadDeadlineVal
+      simp only [hnv, hs1, show (1 : Nat) ≠ 0 by decide, ↓reduceIte]
+  · intro i hi o' ho' htent'
+    have hi4 : i < 4 := by have := inv1.own_len_le; omega
+    obtain ⟨o, ho, heq, -, -⟩ := hown_get i hi4 o' ho'
+    have htent : o.state = .Tentative := by rw [heq] at htent'; exact htent'
+    have hri := inv1.own_refused_inv i hi o ho htent
+    have haddr : o'.address = o.address := by rw [heq]
+    have hsent' : o'.dad = o.dad := by rw [heq]
+    have href' : o'.refused = o.refused := by rw [heq]
+    rw [haddr, href', hsent']
+    exact hri
 
 /-- Refinement of `discovery.Link.router_advertised` against
 `Step.nd (.accept (.ra ...) os)`. -/
@@ -4247,9 +4340,9 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
         (∀ j < 4, ∀ o, s4.nd.own.val[j]? = some o →
           ∃ o', sf.nd.own.val[j]? = some o' ∧
             o' = { o with deadline := o'.deadline } ∧
-            (j < s4.nd.own_len.val ∧ o.state = .Tentative ∧ 0 < o.dad.sent.val →
-              o'.deadline.val = activeAt (o.last.val + retrans_new.val)) ∧
-            (¬ (j < s4.nd.own_len.val ∧ o.state = .Tentative ∧ 0 < o.dad.sent.val) → o' = o)) →
+            (j < s4.nd.own_len.val ∧ o.state = .Tentative →
+              o'.deadline.val = dadDeadlineVal o retrans_new) ∧
+            (¬ (j < s4.nd.own_len.val ∧ o.state = .Tentative) → o' = o)) →
         (∀ j < 8, ∀ n, s4.nd.cache.val[j]? = some n →
           ∃ n', sf.nd.cache.val[j]? = some n' ∧
             n' = { n with deadline := n'.deadline } ∧
@@ -4280,9 +4373,9 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
           h25, h26, h27, h28, rfl, h29, h30, h31, h32, h33, h34, h35⟩
       have hown_get : ∀ j < 4, ∀ o', sf.nd.own.val[j]? = some o' →
           ∃ o, s1_rl.nd.own.val[j]? = some o ∧ o' = { o with deadline := o'.deadline } ∧
-            (j < s1_rl.nd.own_len.val ∧ o.state = .Tentative ∧ 0 < o.dad.sent.val →
-              o'.deadline.val = activeAt (o.last.val + retrans_new.val)) ∧
-            (¬ (j < s1_rl.nd.own_len.val ∧ o.state = .Tentative ∧ 0 < o.dad.sent.val) → o' = o) := by
+            (j < s1_rl.nd.own_len.val ∧ o.state = .Tentative →
+              o'.deadline.val = dadDeadlineVal o retrans_new) ∧
+            (¬ (j < s1_rl.nd.own_len.val ∧ o.state = .Tentative) → o' = o) := by
         intro j hj o' ho'
         have hlen4 : s4.nd.own.val.length = 4 := s4.nd.own.property
         let o := s4.nd.own.val[j]'(by omega)
@@ -4583,25 +4676,12 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
                 rw [← hteq]; exact List.getElem_mem hi
               exact ⟨o, ho_m, by rw [heq] at hst'; exact hst', by rw [heq] at ha'; exact ha'⟩
           dups_false := inv1_rl.dups_false
-          own_dad_inv := by
-            intro i hi o' ho' htent'
-            rw [hown_len_eq] at hi
-            have hi4 : i < 4 := by have := inv1_rl.own_len_le; omega
-            obtain ⟨o, ho, heq, hdl1, hdl0⟩ := hown_get i hi4 o' ho'
-            have htent : o.state = .Tentative := by rw [heq] at htent'; exact htent'
-            have hdi := inv1_rl.own_dad_inv i hi o ho htent
-            rw [hsf_f.2.2.2.2.2.2.2.2.2.2.2.2.1, hsf_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]
-            refine ⟨by rw [heq]; exact hdi.1, by rw [heq]; exact hdi.2.1, by rw [heq]; exact hdi.2.2.1, ?_, ?_⟩
-            · intro hs0
-              have hs0' : o.dad.sent.val = 0 := by rw [heq] at hs0; exact hs0
-              have ho'eq : o' = o := hdl0 (by omega)
-              rw [ho'eq]; exact hdi.2.2.2.1 hs0'
-            · intro hs1
-              have hs1' : o.dad.sent.val = 1 := by rw [heq] at hs1; exact hs1
-              have h1 := hdi.2.2.2.2 hs1'
-              refine ⟨by rw [heq]; exact h1.1, by rw [heq]; exact h1.2.1, ?_⟩
-              have hdl := hdl1 ⟨hi, htent, by omega⟩
-              rw [heq] at hdl ⊢; exact hdl
+          own_dad_inv := (own_inv_after_refresh inv1_rl retrans_new hown_len_eq
+            hsf_f.2.2.2.2.2.2.2.2.2.2.2.2.1 hsf_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 rfl rfl rfl
+            hown_get).1
+          own_refused_inv := (own_inv_after_refresh inv1_rl retrans_new hown_len_eq
+            hsf_f.2.2.2.2.2.2.2.2.2.2.2.2.1 hsf_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 rfl rfl rfl
+            hown_get).2
           active_count_lt := by
             unfold activeCount
             rw [hcache_equiv _ (fun _ _ => rfl)]
@@ -4800,12 +4880,10 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
         hmk_inv s4 rfl ?_ ?_ ?_⟩
       · intro j hj o ho
         refine ⟨o, ho, rfl, ?_, fun _ => rfl⟩
-        rintro ⟨hjlt, htent, hsent⟩
+        rintro ⟨hjlt, htent⟩
         rw [hs4_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1] at ho
         rw [hs4_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1] at hjlt
-        have hdi := inv1_rl.own_dad_inv j hjlt o ho htent
-        have hs1v : o.dad.sent.val = 1 := by omega
-        rw [hretrans_eq_old]; exact (hdi.2.2.2.2 hs1v).2.2
+        rw [hretrans_eq_old]; exact inv1_rl.own_deadline hjlt ho htent
       · intro j hj n hn
         refine ⟨n, hn, rfl, ?_, fun _ => rfl⟩
         intro hnz

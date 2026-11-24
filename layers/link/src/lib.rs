@@ -1119,6 +1119,29 @@ impl<M: Memory> Link<M> {
         self.arp_due = self.next_arp();
     }
 
+    /// Drops the frame `prepare` offered, `ready` the offset of the first
+    /// owed frame ready to go: it is written to a scratch buffer as `emit`
+    /// writes it, so its state moves on as if it went.
+    fn drop_unsent(&mut self, now: u64, ready: usize) {
+        let len = if ready == self.owed_len {
+            let nd_len = self.nd_ready_len(now);
+            if nd_len > 0 {
+                nd_len
+            } else if self.request_header().is_some() {
+                MIN_FRAME
+            } else {
+                return;
+            }
+        } else {
+            let idx = ring_at(self.owed_start, ready, self.owed.as_ref().len());
+            Self::owed_len_of(&self.owed.as_ref()[idx])
+        };
+        let mut scratch = [0u8; 96];
+        if len <= scratch.len() {
+            self.emit(now, &mut scratch[..len]);
+        }
+    }
+
     /// True when sending to a `Stale` IPv6 next hop would start NUD and fill
     /// the last active Neighbor Cache slot (RFC 4861 §7.3.3).
     fn stale_would_fill_active(&self, next_hop: Address) -> bool {
@@ -1390,30 +1413,22 @@ impl<M: Memory> Layer for Link<M> {
 
     /// Consumes the link-generated frame that `prepare` offered when the layer
     /// below refuses it (RFC 1122 section 3.4), so the link never spins on an
-    /// unsendable frame.
+    /// unsendable frame. A refused DAD solicitation is not counted as sent:
+    /// it is tried again `RetransTimer` later.
     #[cold]
     #[inline(never)]
     fn unsent(&mut self, now: u64, _why: SendRefusal) {
         self.advance(now);
         let now = self.now;
         let ready = self.ready_owed_offset();
-        let len = if ready == self.owed_len {
-            let nd_len = self.nd_ready_len(now);
-            if nd_len > 0 {
-                nd_len
-            } else if self.request_header().is_some() {
-                MIN_FRAME
-            } else {
+        if ready == self.owed_len {
+            let dad = self.ready_dad(now);
+            if dad < self.nd.own_len {
+                self.dad_refused(now, dad);
                 return;
             }
-        } else {
-            let idx = ring_at(self.owed_start, ready, self.owed.as_ref().len());
-            Self::owed_len_of(&self.owed.as_ref()[idx])
-        };
-        let mut scratch = [0u8; 96];
-        if len <= scratch.len() {
-            self.emit(now, &mut scratch[..len]);
         }
+        self.drop_unsent(now, ready);
     }
 
     #[allow(

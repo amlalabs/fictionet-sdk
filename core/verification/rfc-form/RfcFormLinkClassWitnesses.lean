@@ -1,4 +1,5 @@
 import RfcFormLinkCalls
+import RfcTags
 
 /-! # Witnesses for the link reading's spec-hole class fixes (2026-11-24)
 
@@ -145,6 +146,69 @@ theorem ra_same_retrans_keeps_anchor {c : Config} {n n' : NdState} {ip : IpField
   rw [ra_anchor h, hn, h0]
   decide
 
+/-! ## Class A: a refused Duplicate Address Detection solicitation is not
+counted -/
+
+/-- X testing `xLl`, installed at 0, no solicitation sent. -/
+def tentativeX : State :=
+  { State.initial Checks.x with nd := { (State.initial Checks.x).nd with
+      own := [⟨xLl, false, .tentative ⟨0, 0⟩, none, none⟩] } }
+
+/-- X after the layer below refused the test's solicitation at 0. -/
+def refusedX : State :=
+  { tentativeX with nd := { tentativeX.nd with
+      dadRefused := fun a => if a = xLl then some 0 else none } }
+
+theorem tentativeX_test : tentativeX.nd.test xLl = some ⟨0, 0⟩ := by
+  simp [tentativeX, NdState.test]
+
+theorem refusedX_test : refusedX.nd.test xLl = some ⟨0, 0⟩ := by
+  simp [refusedX, tentativeX, NdState.test]
+
+theorem tentativeX_not_overdue : ¬ tentativeX.nd.Overdue Checks.x 0 := by
+  rintro ⟨-, ⟨a, d, h, hor⟩ | ⟨a, en, h, -⟩ | ⟨a, act, h, -⟩ | ⟨s, h, -⟩⟩
+  · by_cases ha : a = xLl
+    · rw [ha] at h hor
+      rw [tentativeX_test] at h; cases h
+      rcases hor with ⟨-, hlt⟩ | ⟨hs, -⟩
+      · simp [tentativeX, State.initial, NdState.dadRetryAt] at hlt
+      · simp [Checks.x] at hs
+    · simp [tentativeX, NdState.test, Ne.symm ha] at h
+  · simp [tentativeX, State.initial] at h
+  · simp [tentativeX, State.initial] at h
+  · simp [tentativeX, State.initial] at h
+
+/-- Positive: the refusal at 0 is taken, the test's count stays 0, and the
+next solicitation may go RetransTimer (1000) later. -/
+theorem dad_refused_not_counted :
+    StepOwn Checks.x tentativeX (.dadNs 0 xLl) refusedX ∧
+      refusedX.nd.test xLl = some ⟨0, 0⟩ ∧ refusedX.nd.dadRetryAt xLl = 1000 := by
+  refine ⟨⟨Nat.le_refl _, rfl, rfl, ⟨0, 0⟩, tentativeX_test, by decide, ?_, false, ?_, ?_⟩,
+    refusedX_test, ?_⟩
+  · simp [tentativeX, State.initial, NdState.dadRetryAt]
+  · simp only [missedAt, tentativeX_not_overdue, or_false]
+    simp [tentativeX, State.initial]
+  · simp only [refusedX, tentativeX, State.at, State.initial]
+  · simp [refusedX, tentativeX, State.initial, NdState.dadRetryAt, Checks.x]
+
+/-- Negative: after the refusal, the test cannot end with the address
+unique: no solicitation went, so `xLl` is not assigned. -/
+theorem dad_refused_not_assigned (t : Nat) (q' : State) :
+    ¬ Step Checks.x refusedX (.dadEnd t xLl) q' := by
+  rintro ⟨-, d, hd, hdone, -⟩
+  rw [refusedX_test] at hd; cases hd
+  simp [dadDone, Checks.x] at hdone
+
+/-- Negative: nor can a solicitation go before RetransTimer passed after the
+refusal. A Duplicate Address Detection solicitation is a timer's: it goes
+only once RetransTimer passed after the last one sent or refused. -/
+@[rfc_trigger timer Link.Calls.Ev.dadNs]
+theorem dad_refused_spaced (opts : List RawOption) (ip : IpFields) (icmp : Bytes) (r : Request)
+    (w : Bytes) (q' : State) : ¬ Step Checks.x refusedX (.dadNs 500 xLl opts ip icmp r w) q' := by
+  rintro ⟨-, -, -, d, hd, -, hdue, -⟩
+  rw [refusedX_test] at hd; cases hd
+  simp [refusedX, tentativeX, State.initial, NdState.dadRetryAt, Checks.x] at hdue
+
 end ClassWitnesses
 end Calls
 
@@ -195,3 +259,6 @@ end Link
 #print axioms Link.Calls.ClassWitnesses.ra_same_retrans_keeps_anchor
 #print axioms Link.Station.ClassWitnesses.fresh_after_took
 #print axioms Link.Station.ClassWitnesses.stale_send_refused
+#print axioms Link.Calls.ClassWitnesses.dad_refused_not_counted
+#print axioms Link.Calls.ClassWitnesses.dad_refused_not_assigned
+#print axioms Link.Calls.ClassWitnesses.dad_refused_spaced

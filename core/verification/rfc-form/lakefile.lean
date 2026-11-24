@@ -14,6 +14,8 @@ require protoUdpSpec from "../../../rfc/udp"
 require protoIpSpec from "../../../rfc/ip"
 require protoTcpSpec from "../../../rfc/tcp"
 require routerRfcSpec from "../../../rfc/router"
+-- The tags `#stack_shape_report` reads (`RfcTags.lean`).
+require rfcAcceptance from "../rfc-acceptance"
 
 package rfcForm where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
