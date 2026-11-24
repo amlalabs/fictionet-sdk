@@ -573,7 +573,7 @@ theorem plan_fin (c : conn.Conn B E) (pl : output.Plan)
       have hfb_eq : f = c.send.fin ∧ (b = true → c.send.fin = conn.Fin.Queued) := by
         cases hc : c.send.fin <;> rw [hc] at hfb <;>
           obtain ⟨h1, h2⟩ := Prod.mk.inj (ok_inj hfb) <;>
-          exact ⟨h1.symm, fun hb => by subst h2; cases hb; rfl⟩
+          exact ⟨h1.symm, fun hb => by subst h2; first | rfl | cases hb⟩
       rcases hfb_eq with ⟨hf, hbq⟩
       subst hf
       simp only [uncurry_apply_pair] at hs
