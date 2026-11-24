@@ -23,7 +23,7 @@
 
 use fictionet_proto_dhcp::dhcp;
 
-use crate::LIMIT;
+use crate::{Duration, LIMIT};
 
 mod acknowledge;
 mod budget;
@@ -148,12 +148,22 @@ impl Binding {
 }
 
 /// An address held for the client it was offered to (RFC 2131 sections
-/// 4.3.1 and 4.3.2: "servers SHOULD NOT reuse offered addresses").
+/// 4.3.1 and 4.3.2: "servers SHOULD NOT reuse offered addresses"), with
+/// what the DHCPOFFER gave: the DHCPACK to the client's answer carries the
+/// same lease and no configuration parameter that conflicts with the
+/// offer's (RFC 2131 section 3.1 step 4).
 #[derive(Clone, Copy, Debug)]
 pub struct Offer {
     pub pool: usize,
     pub key: Key,
     pub address: u32,
+    /// The 'xid' of the DHCPDISCOVER, which the DHCPOFFER carries (RFC
+    /// 2131 Table 3) and the client's DHCPREQUEST repeats.
+    pub xid: u32,
+    /// The lease the DHCPOFFER gave.
+    pub lease: Duration,
+    /// The configuration parameters the DHCPOFFER carried.
+    pub params: Params,
     /// Held while the clock is before this moment, in milliseconds.
     pub held_until_ms: u64,
 }
@@ -164,6 +174,9 @@ impl Offer {
         pool: 0,
         key: Key::EMPTY,
         address: 0,
+        xid: 0,
+        lease: Duration::Infinity,
+        params: Params::EMPTY,
         held_until_ms: 0,
     };
 }

@@ -3,6 +3,10 @@ module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.Duration
 public import FictionetEngineDhcp.Groups.server_select_Timer
+public import FictionetEngineDhcp.Groups.server_receive_fallback_t2
+public import FictionetEngineDhcp.Groups.server_receive_free
+public import FictionetEngineDhcp.Groups.server_receive_carried
+public import FictionetEngineDhcp.Groups.server_receive_Timers
 public import FictionetEngineDhcp.Groups.server_receive_before
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -88,28 +92,47 @@ def server.receive.times_ok
 def server.receive.timers_fit
   (lease : Duration) (a : server.select.Timer) (b : server.select.Timer)
   (carry1 : Bool) (carry2 : Bool) :
-  Result Bool
+  Result (Option server.receive.Timers)
   := do
-  let (t1, b1) ←
+  let (o, b1) ←
     match a.value with
     | none => ok (none, true)
     | some _ => ok (a.value, false)
   if carry1 && b1
-  then ok false
+  then ok none
   else
-    let (t2, b2) ←
+    let (o1, b2) ←
       match b.value with
       | none => ok (none, true)
       | some _ => ok (b.value, false)
     if carry2 && b2
-    then ok false
+    then ok none
     else
-      let t11 ← if carry1
-                  then ok t1
-                  else ok none
-      let t21 ← if carry2
-                  then ok t2
-                  else ok none
-      server.receive.times_ok lease t11 t21
+      let t1 ← server.receive.carried carry1 { a with value := o }
+      let t2 ← server.receive.carried carry2 { b with value := o1 }
+      let b3 ← server.receive.times_ok lease t1 t2
+      if b3
+      then ok (some { t1, t2 })
+      else
+        let b4 ← server.receive.free { a with value := o }
+        let u1 ←
+          if carry1 && b4
+          then
+            do
+            let d ←
+              server.receive.fallback_t1 lease carry2 { b with value := o1 }
+            ok (some d)
+          else ok t1
+        let b5 ← server.receive.free { b with value := o1 }
+        let u2 ←
+          if carry2 && b5
+          then do
+               let d ← server.receive.fallback_t2 lease u1
+               ok (some d)
+          else ok t2
+        let b6 ← server.receive.times_ok lease u1 u2
+        if b6
+        then ok (some { t1 := u1, t2 := u2 })
+        else ok none
 
 end fictionet_engine_dhcp
