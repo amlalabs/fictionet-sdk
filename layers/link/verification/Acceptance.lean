@@ -435,3 +435,9 @@ ESP, which the layer never sends. -/
   Link.Nd.SameEnvelope => not covered
 
 end LinkNdAcceptance
+
+/-! The report of checks C5, C6, C7 and of the readings' configuration (B3, E):
+`#stack_shape_report` (`RfcAcceptance.lean`, "The shape report";
+`crm/ideas/spec-hole-classes-sweep-20261124.md`). Report only: it prints its
+findings and fails no build, so it has no `#guard_msgs`. -/
+#stack_shape_report LinkLayerNdBridge.link_meets_rfc
