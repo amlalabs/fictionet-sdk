@@ -65,7 +65,7 @@ theorem lessWake_le (row : conn.Conn Bf Rn) (wake : U64) :
 /-- The row walk of `Tcp::earliest` over the host `s`'s rows. -/
 abbrev walk (s : Tcp M Bf Rn Rw Ow) (count : Usize) (wake : U64) (at_ : Usize) : Result U64 :=
   Tcp.earliest_loop mem s.rows s.owed s.owed_start s.owed_len s.key s.turn s.prepared s.built
-    s.reports_owed s.deferred_mask s.deferred_at s.clock count wake at_
+    s.reports_owed s.advice_owed s.deferred_mask s.deferred_at s.clock count wake at_
 
 theorem reset_with_self (row : conn.Conn Bf Rn) :
     ({ row with reset := row.reset } : conn.Conn Bf Rn) = row := rfl
@@ -195,7 +195,8 @@ theorem far_val : seq.FAR.val = 18446744073709551615 := by
 theorem tcp_eta (s : Tcp M Bf Rn Rw Ow) :
     ({ rows := s.rows, owed := s.owed, owed_start := s.owed_start, owed_len := s.owed_len,
        key := s.key, turn := s.turn, prepared := s.prepared, built := s.built,
-       reports_owed := s.reports_owed, deferred_mask := s.deferred_mask,
+       reports_owed := s.reports_owed, advice_owed := s.advice_owed,
+       deferred_mask := s.deferred_mask,
        deferred_at := s.deferred_at, clock := s.clock } : Tcp M Bf Rn Rw Ow) = s := rfl
 
 theorem far_half : ∃ h : U64, seq.FAR / 2#u64 = ok h ∧ h.val = seq.FAR.val / 2 := by

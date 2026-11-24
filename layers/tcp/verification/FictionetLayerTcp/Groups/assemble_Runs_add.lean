@@ -9,13 +9,13 @@ public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.arrive_RST
 public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.arrive_Reply
 public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.arrive_has
-public import FictionetLayerTcp.Groups.seq_CYCLE
-public import FictionetLayerTcp.Groups.conn_Conn_refresh_cold_mask
+public import FictionetLayerTcp.Groups.seq_HALF
 public import FictionetLayerTcp.Groups.seq_lt32
 public import FictionetLayerTcp.Groups.conn_DEFAULT_R1_MS
 public import FictionetLayerTcp.Groups.assemble_first_from_loop

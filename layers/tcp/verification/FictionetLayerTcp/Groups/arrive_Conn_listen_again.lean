@@ -7,9 +7,10 @@ public import FictionetLayerTcp.Groups.conn_KeepAlive
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.ring_Ring_clear
 public import FictionetLayerTcp.Groups.assemble_Runs_clear
-public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
+public import FictionetLayerTcp.Groups.conn_DEFAULT_R2_MS
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -62,7 +63,8 @@ def arrive.Conn.listen_again
         send := { self.send with buffer := r, fin := conn.Fin.None },
         recv := { self.recv with buffer := r1, fin := false, early := r2 },
         keep_alive_at := seq.FAR,
-        user_timeout_at := seq.FAR
+        user_timeout_at := seq.FAR,
+        reopen := conn.ReopenState.NONE
     }
 
 end fictionet_layer_tcp
