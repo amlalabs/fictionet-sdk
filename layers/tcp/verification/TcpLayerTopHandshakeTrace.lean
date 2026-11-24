@@ -111,7 +111,8 @@ theorem validTrace_nil (receiveBytes : Usize) (key : Std.Array U8 32#usize)
     (net : TcpProtoSpec.Network) (a : Agreed) :
     ValidTrace (tcpLocalConfigOf receiveBytes) key net 0 a [] := by
   unfold ValidTrace
-  have hmax : 1460 ≤ maxSegmentLen net := by cases net <;> simp [maxSegmentLen]
+  have hmax : (tcpLocalConfigOf receiveBytes key).mmsR ≤ maxSegmentLen net := by
+    cases net <;> simp [tcpLocalConfigOf, maxSegmentLen]
   have hip : fixedHeaderLen ≤ (tcpLocalConfigOf receiveBytes key).initialPathLimit ∧
       (tcpLocalConfigOf receiveBytes key).initialPathLimit ≤ maxSegmentLen net := by
     cases net <;> simp [tcpLocalConfigOf, LocalConfig.initialPathLimit, fixedHeaderLen, maxSegmentLen]
@@ -138,7 +139,8 @@ theorem validTrace_closed_abort (receiveBytes : Usize) (key : Std.Array U8 32#us
     (net : TcpProtoSpec.Network) (a : Agreed) (t : Nat) :
     ValidTrace (tcpLocalConfigOf receiveBytes) key net 0 a [.closed t .abort] := by
   unfold ValidTrace
-  have hmax : 1460 ≤ maxSegmentLen net := by cases net <;> simp [maxSegmentLen]
+  have hmax : (tcpLocalConfigOf receiveBytes key).mmsR ≤ maxSegmentLen net := by
+    cases net <;> simp [tcpLocalConfigOf, maxSegmentLen]
   have hip : fixedHeaderLen ≤ (tcpLocalConfigOf receiveBytes key).initialPathLimit ∧
       (tcpLocalConfigOf receiveBytes key).initialPathLimit ≤ maxSegmentLen net := by
     cases net <;> simp [tcpLocalConfigOf, LocalConfig.initialPathLimit, fixedHeaderLen, maxSegmentLen]
@@ -252,7 +254,8 @@ theorem endpointFinished_openPassive_singleton {M : Type}
         fun i x m hi => by cases i <;> simp at hi,
         fun i x m hi => by cases i <;> simp at hi,
         fun i j s n x m hi => by cases i <;> simp at hi,
-        fun i t' y hi => by cases i <;> simp at hi⟩
+        fun i t' y hi => by cases i <;> simp at hi,
+        fun i s n e r hi => by cases i <;> simp at hi⟩
     -- LocalAddressOk
     · intro i j x m _ hj; cases j <;> simp at hj
     -- ReturnRouteFromOptionOk
@@ -367,7 +370,8 @@ theorem endpointTraceUntimed_openActive_singleton {M : Type}
       fun i x m hi => by cases i <;> simp at hi,
       fun i x m hi => by cases i <;> simp at hi,
       fun i j s n x m hi => by cases i <;> simp at hi,
-      fun i t' y hi => by cases i <;> simp at hi⟩
+      fun i t' y hi => by cases i <;> simp at hi,
+      fun i s n e r hi => by cases i <;> simp at hi⟩
   · intro i j x m _ hj; cases j <;> simp at hj
   · intro x m hm; simp at hm
   · intro pe hpe; simp only [prefixes, prefixesAux, List.mem_singleton] at hpe; subst hpe; trivial
@@ -489,7 +493,8 @@ theorem endpointFinished_openActive_reclaimed {M : Type}
         fun i x m hi => by match i with | 0 | 1 | 2 | _ + 3 => simp [tr] at hi,
         fun i x m hi => by match i with | 0 | 1 | 2 | _ + 3 => simp [tr] at hi,
         fun i j s n x m hi => by match i with | 0 | 1 | 2 | _ + 3 => simp [tr] at hi,
-        fun i t0 y hi => by match i with | 0 | 1 | 2 | _ + 3 => simp [tr] at hi⟩
+        fun i t0 y hi => by match i with | 0 | 1 | 2 | _ + 3 => simp [tr] at hi,
+        fun i s n e r hi => by match i with | 0 | 1 | 2 | _ + 3 => simp [tr] at hi⟩
     · intro i j x m _ hj; match j with | 0 | 1 | 2 | _ + 3 => simp [tr] at hj
     · intro x m hm; simp [tr] at hm
     -- SendDataOk, SendAfterCloseOk, FinAfterCloseOk, AbortCallOk, ReceiveDataOk
