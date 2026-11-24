@@ -24,6 +24,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::start_keeping]:
     Source: 'layers/tcp/src/alive.rs' -/
@@ -42,6 +45,10 @@ def alive.Conn.start_keeping
   if b
   then ok self
   else
+    let (rl, now) ←
+      if self.send.max > self.send.una
+      then ok (self.retrans, self.retrans.una_since)
+      else ok (self.retrans, self.now)
     if self.send.window = 0#u64
     then
       ok
@@ -53,7 +60,8 @@ def alive.Conn.start_keeping
             probe_answered := conn.Answered.Yes,
             last_heard := self.now,
             keep_alive_from := self.now,
-            outstanding_since := self.now
+            outstanding_since := now,
+            retrans := rl
         }
     else
       ok
@@ -65,7 +73,8 @@ def alive.Conn.start_keeping
             probe_answered := conn.Answered.No,
             last_heard := self.now,
             keep_alive_from := self.now,
-            outstanding_since := self.now
+            outstanding_since := now,
+            retrans := rl
         }
 
 /-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::set_keep_alive]:
@@ -136,12 +145,19 @@ def alive.Conn.set_user_timeout
     alive.Conn.start_keeping coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst self
-  let (i, i1) ←
+  let (s, i, i1, rl) ←
     if self1.user_timeout_ms = seq.FAR
-    then ok (self1.now, self1.now)
-    else ok (self1.last_heard, self1.outstanding_since)
+    then
+      do
+      let (i2, rl1) ←
+        if self1.send.max > self1.send.una
+        then ok (self1.retrans.una_since, self1.retrans)
+        else ok (self1.now, self1.retrans)
+      ok (self1.send, self1.now, i2, rl1)
+    else
+      ok (self1.send, self1.last_heard, self1.outstanding_since, self1.retrans)
   let i2 ← alive.clamp_idle_ms timeout_ms
-  let (s, b) ←
+  let (s1, b) ←
     match self1.state with
     | conn.State.Closed => ok (conn.State.Closed, true)
     | conn.State.Listen => ok (conn.State.Listen, false)
@@ -164,11 +180,13 @@ def alive.Conn.set_user_timeout
       {
         self1
           with
-          state := s,
+          state := s1,
           owes := b1,
+          send := s,
           user_timeout_ms := i2,
           last_heard := i,
-          outstanding_since := i1
+          outstanding_since := i1,
+          retrans := rl
       }
   alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
     coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self2
