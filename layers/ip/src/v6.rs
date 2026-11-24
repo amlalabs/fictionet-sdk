@@ -531,6 +531,7 @@ fn gather<'a, M: Memory>(
         protocol: 0,
         id: f.identification,
     };
+    ip.expire_key(&key, eff);
     let at = slot_for(&mut ip.reasm, &key, eff, REASSEMBLY_MS);
     if at == ip.reasm.count {
         return Arrival::Done;

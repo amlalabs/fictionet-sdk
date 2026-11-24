@@ -1232,6 +1232,14 @@ impl<M: Memory> Ip<M> {
         if (limits.message_bytes < config.mtu) | (limits.message_bytes > LENGTH_MAX) {
             return None;
         }
+        // RFC 1122 section 3.3.2: "The IP layer MUST implement reassembly
+        // of IP datagrams", up to EMTU_R, at least 576 and the link MTU: at
+        // least one slot, and data room for a datagram of EMTU_R octets
+        // with the shortest header.
+        let emtu_r = if config.mtu > 576 { config.mtu } else { 576 };
+        if (limits.slots == 0) | (layout(limits).data_max + v4::HEADER < emtu_r) {
+            return None;
+        }
         if config.any_ip || !Self::addrs_valid(addrs4, addrs6) {
             return None;
         }
@@ -1306,24 +1314,43 @@ impl<M: Memory> Ip<M> {
 
     /// Ends every reassembly whose deadline has come by `now` (RFC 1122
     /// section 3.3.2, RFC 8200 section 4.5), owing Time Exceeded for those
-    /// whose first fragment came.
+    /// whose first fragment came. A full reply ring skips the message, never
+    /// the end: the deadline holds whatever is owed.
     #[cold]
     #[inline(never)]
     pub fn expire(&mut self, now: u64) {
         let mut at = 0;
-        while (at < self.reasm.count) & (self.host.icmp.len < self.host.icmp.count) {
+        while at < self.reasm.count {
             if self.reasm.expired(at, now) {
-                self.host.now = now;
-                let slot = self.reasm.slot(at);
-                if matches!(slot.phase, Phase::Gathering) & (slot.head > 0) {
-                    match slot.key.version {
-                        Version::V4 => v4::timed_out(&mut self.host, &self.reasm, at, now),
-                        Version::V6 => v6::timed_out(&mut self.host, &self.reasm, at, now),
-                    }
-                }
-                self.reasm.free(at);
+                self.end_slot(at, now);
             }
             at += 1;
+        }
+    }
+
+    /// Ends the reassembly in slot `at`, whose deadline has come by `now`:
+    /// Time Exceeded owed when its first fragment came (the message goes
+    /// only if the reply ring has room), and the slot freed.
+    fn end_slot(&mut self, at: usize, now: u64) {
+        self.host.now = now;
+        let slot = self.reasm.slot(at);
+        if matches!(slot.phase, Phase::Gathering) & (slot.head > 0) {
+            match slot.key.version {
+                Version::V4 => v4::timed_out(&mut self.host, &self.reasm, at, now),
+                Version::V6 => v6::timed_out(&mut self.host, &self.reasm, at, now),
+            }
+        }
+        self.reasm.free(at);
+    }
+
+    /// Ends the reassembly of `key` if its deadline has come by `now`, so a
+    /// fragment that comes after the deadline starts a new datagram and
+    /// never completes the old one (RFC 1122 section 3.3.2, RFC 8200
+    /// section 4.5).
+    pub(crate) fn expire_key(&mut self, key: &Key, now: u64) {
+        let at = self.reasm.find(key);
+        if (at < self.reasm.count) && self.reasm.expired(at, now) {
+            self.end_slot(at, now);
         }
     }
 }
@@ -1451,7 +1478,7 @@ impl<M: Memory> Layer for Ip<M> {
         if (self.host.routes4_len | self.host.routes6_len) != 0 {
             self.host.set_now(now);
         }
-        if self.reasm.earliest != u64::MAX && self.host.icmp.len < self.host.icmp.count {
+        if self.reasm.earliest != u64::MAX {
             let eff = if now > self.host.now {
                 now
             } else {
