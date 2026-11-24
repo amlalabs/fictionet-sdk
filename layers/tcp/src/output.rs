@@ -17,7 +17,7 @@ use crate::congestion::{self, Algorithm, Repair, Resend};
 use crate::conn::{
     Answered, COLD_TX, CloseReport, Conn, Ecn, Fin, Nagle, Sack, Scaling, Stamps, State,
 };
-use crate::seq::{FAR, LIMIT, max64, min64, reached, sub0, wire};
+use crate::seq::{FAR, max64, min64, reached, sub0, wire};
 
 /// The window scale this end offers: the receive buffer's capacity over
 /// 65535, rounded up to a power of two (RFC 7323 section 2.2).
@@ -516,7 +516,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         let held = sub0(s.buffer.len as u64, sub0(h_start, s.una));
         let text = min64(min64(h_end - h_start, held), self.data_mss());
-        if h_start + text > s.una + self.congestion.cwnd {
+        if (text == 0) | (h_start.saturating_add(text) > s.una.saturating_add(self.congestion.cwnd))
+        {
             return None;
         }
         Some(self.plan_again(h_start, text))
@@ -555,7 +556,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     )]
     #[inline(always)]
     const fn resent(&mut self, start: u64, text: u64, prev_max: u64) {
-        if start >= prev_max {
+        if (start >= prev_max) | (text == 0) {
             self.resend = Resend::No;
             return;
         }
@@ -993,9 +994,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             & (self.send.next != self.send.iss)
         {
             self.owes = false;
-        }
-        if self.send.next >= LIMIT {
-            self.close_row();
         }
     }
 
