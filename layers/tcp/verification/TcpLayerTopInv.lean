@@ -390,6 +390,9 @@ structure RowMatchesInc {Bf Rn : Type}
     inc.agreed.rcvShift = row.agreed.receive_shift.val ∧
     inc.agreed.sndShift = row.agreed.send_shift.val ∧
     inc.agreed.tsOk = (match row.agreed.stamps with | .On => true | .Off => false)
+  our_syns_ws       : TcpProtoSpec.crossingSyns inc.proto = false →
+    ∀ s1 ∈ TcpProtoSpec.ourSyns inc.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns inc.proto,
+      s1.wsValues.isEmpty = s2.wsValues.isEmpty
   ts_sync           : HasFourTuple row.state → row.agreed.stamps = conn.Stamps.On →
     ∀ tc, tsState inc.agreed inc.proto = some tc →
       tc.st.tsRecent = UInt32.ofNat row.ts_recent.val ∧
