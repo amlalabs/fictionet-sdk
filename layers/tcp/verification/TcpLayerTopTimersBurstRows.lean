@@ -912,6 +912,8 @@ private theorem retransmit_timeout_burst {B E : Type}
     obtain ⟨r1, _, h⟩ := bind_ok_inv h
     obtain ⟨⟨e, b3⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
     obtain ⟨⟨b4, i⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+    obtain ⟨⟨r3, b5⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+    obtain ⟨sc, _, h⟩ := bind_ok_inv h
     obtain ⟨self1, href, h⟩ := bind_ok_inv h
     obtain ⟨hm_eq, hcm_def⟩ := refresh_cold_mask_spec iR iM eR eM _ self1 href
     obtain ⟨flight, _, h⟩ := bind_ok_inv h

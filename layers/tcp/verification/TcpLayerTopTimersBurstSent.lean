@@ -674,17 +674,29 @@ private theorem sent_cold_fields {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c' : conn.Conn B E) (pl : output.Plan) (pm : U64)
     (h : output.Conn.sent_cold iR iM eR eM c pl pm = ok c') :
-    c' = { c with cold_mask := c'.cold_mask, ecn := c'.ecn } ∧
+    c' = { c with cold_mask := c'.cold_mask, ecn := c'.ecn, send_cold := c'.send_cold } ∧
+    c'.send_cold.rxt = c.send_cold.rxt ∧
     (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
   unfold output.Conn.sent_cold at h
   obtain ⟨⟨e, b⟩, heb, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   have he_eq : e = c.agreed.ecn := by
     cases he : c.agreed.ecn <;> rw [he] at heb <;> exact (Prod.mk.inj (ok_inj heb)).1.symm
   simp only [lift, bind_ok] at h
+  obtain ⟨self1, hs1, h⟩ := bind_ok_inv h
+  have hs1_f : self1 = { c with cold_mask := self1.cold_mask, ecn := self1.ecn } ∧
+      (self1.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+    split at hs1
+    · obtain ⟨hm, hcm⟩ := refresh_cold_mask_spec iR iM eR eM _ self1 hs1
+      exact ⟨by rw [hm, he_eq], hcm⟩
+    · obtain rfl := ok_inj hs1; exact ⟨by rw [he_eq], rfl⟩
+  obtain ⟨⟨r, _⟩, hr, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+  have hr_eq : r = self1.congestion.recovery := by
+    cases hr0 : self1.congestion.recovery <;> rw [hr0] at hr <;> exact (Prod.mk.inj (ok_inj hr)).1.symm
   split at h
-  · obtain ⟨hm, hcm⟩ := refresh_cold_mask_spec iR iM eR eM _ c' h
-    exact ⟨by rw [hm, he_eq], hcm⟩
-  · obtain rfl := ok_inj h; exact ⟨by rw [he_eq], rfl⟩
+  · obtain rfl := ok_inj h
+    exact ⟨by rw [hr_eq, hs1_f.1], by rw [hs1_f.1], hs1_f.2⟩
+  · obtain rfl := ok_inj h
+    exact ⟨by rw [hr_eq, hs1_f.1], by rw [hs1_f.1], hs1_f.2⟩
 
 private theorem sent_idle_restart_fields {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -747,7 +759,7 @@ private theorem burst_fields_congr {B E : Type} (now : U64) (a b : conn.Conn B E
 
 private def tupToConn {B E : Type} (pers1 : U64) :
     (conn.State × Bool × Bool × Bool × conn.Nagle × conn.Idle × conn.Resend × conn.KeepAlive ×
-     U32 × U8 × U64 × U64 × U64 × U64 × conn.Ends × U64 × Usize × conn.Agreed ×
+     U32 × U8 × Bool × U16 × U64 × U64 × U64 × U64 × conn.Ends × U64 × Usize × conn.Agreed ×
      U64 × U64 × U64 × U64 × U64 × U64 × conn.Sending B × conn.Receiving B E ×
      congestion.Congestion × fictionet_core.rtt.Tcp × fictionet_core.rtt.TcpConfig ×
      conn.Opened × conn.Isn × U8 × conn.Answered × conn.Bound × conn.Reset ×
@@ -755,12 +767,13 @@ private def tupToConn {B E : Type} (pers1 : U64) :
      U64 × conn.RetransLimits × conn.KarnRtt × U8 × Option U8 × conn.Reports ×
      conn.ChallengeLimit × conn.ReopenState × conn.EcnState × conn.SendCold ×
      assemble.Runs E × conn.RecvCold × conn.Cc × Bool × Bool) → conn.Conn B E
-  | (s1, b2, b3, b4, n, i4, r1, ka, i5, i6, i7, i8, i9, i10, e, i11, i12, a,
+  | (s1, b2, b3, b4, n, i4, r1, ka, i5, i6, b_hrx, i_lrx, i7, i8, i9, i10, e, i11, i12, a,
      i13, _i14, i15, i16, i17, i18, s2, r2, c, t, tc, o, i19, i20, a1, b5, r3,
      i21, i22, i23, i24, i25, i26, i27, o1, i28, rl, kr, i29, o2, r4, cl, rs,
      es, sc, r5, rc, c1, b6, _) =>
     { state := s1, owes := b2, ack_owed := b3, changed := b4, nagle := n, idle := i4,
-      resend := r1, keep_alive_owed := ka, ts_recent := i5, cold_mask := i6, now := i7,
+      resend := r1, keep_alive_owed := ka, ts_recent := i5, cold_mask := i6,
+      has_rx_ack_window := b_hrx, last_rx_ack_window := i_lrx, now := i7,
       last_ack_sent := i8, last_send := i9, ack_delay_ms := i10, ends := e, tx_base_sum := i11,
       tx_max_len := i12, agreed := a,
       timers := { retransmit := i13, persist := pers1, time_wait := i15, ack := i16,
@@ -779,7 +792,7 @@ private theorem sent_tup_facts {B E : Type}
     (self5 : conn.Conn B E) (plan : output.Plan) (end1 prev_max now : U64) (tc_in : Bool)
     (hrto : 1000 ≤ self5.rtt.rto.val)
     (tup : conn.State × Bool × Bool × Bool × conn.Nagle × conn.Idle × conn.Resend × conn.KeepAlive ×
-     U32 × U8 × U64 × U64 × U64 × U64 × conn.Ends × U64 × Usize × conn.Agreed ×
+     U32 × U8 × Bool × U16 × U64 × U64 × U64 × U64 × conn.Ends × U64 × Usize × conn.Agreed ×
      U64 × U64 × U64 × U64 × U64 × U64 × conn.Sending B × conn.Receiving B E ×
      congestion.Congestion × fictionet_core.rtt.Tcp × fictionet_core.rtt.TcpConfig ×
      conn.Opened × conn.Isn × U8 × conn.Answered × conn.Bound × conn.Reset ×
@@ -791,7 +804,7 @@ private theorem sent_tup_facts {B E : Type}
       (if (plan.text > 0#u64) || ((end1 != plan.seq) && (self5.timers.retransmit = seq.FAR))
        then do
          let rto ← conn.Conn.rto_ms iR iM eR eM self5
-         let (s3, b7, b8, b9, n1, i30, r6, ka1, i31, i32, i33, i34, i35, i36, e1,
+         let (s3, b7, b8, b9, n1, i30, r6, ka1, i31, i32, b_hrx1, i_lrx1, i33, i34, i35, i36, e1,
            i37, i38, a2, i39, i40, i41, i42, i43, i44, s4, r7, c2, t1, tc1, o3,
            i45, i46, a3, b10, r8, i47, i48, i49, i50, i51, i52, i53, o4, i54, rl1,
            kr1, i55, o5, r9, cl1, rs1, es1, sc1, r10, rc1, c3, b11, timer_changed2) ←
@@ -806,7 +819,8 @@ private theorem sent_tup_facts {B E : Type}
                else ok (self7.timers.persist, tc_in)
              ok (self7.state, self7.owes, self7.ack_owed, self7.changed,
                self7.nagle, self7.idle, self7.resend, self7.keep_alive_owed,
-               self7.ts_recent, self7.cold_mask, self7.now, self7.last_ack_sent,
+               self7.ts_recent, self7.cold_mask, self7.has_rx_ack_window,
+               self7.last_rx_ack_window, self7.now, self7.last_ack_sent,
                now, self7.ack_delay_ms, self7.ends, self7.tx_base_sum,
                self7.tx_max_len, self7.agreed, self7.timers.retransmit, i58,
                self7.timers.time_wait, self7.timers.ack, self7.timers.idle,
@@ -823,7 +837,8 @@ private theorem sent_tup_facts {B E : Type}
            else
              ok (self5.state, self5.owes, self5.ack_owed, self5.changed,
                self5.nagle, self5.idle, self5.resend, self5.keep_alive_owed,
-               self5.ts_recent, self5.cold_mask, self5.now, self5.last_ack_sent,
+               self5.ts_recent, self5.cold_mask, self5.has_rx_ack_window,
+               self5.last_rx_ack_window, self5.now, self5.last_ack_sent,
                self5.last_send, self5.ack_delay_ms, self5.ends, self5.tx_base_sum,
                self5.tx_max_len, self5.agreed, self5.timers.retransmit,
                self5.timers.persist, self5.timers.time_wait, self5.timers.ack,
@@ -842,14 +857,15 @@ private theorem sent_tup_facts {B E : Type}
            if (end1 != plan.seq) && (i39 = seq.FAR) then
              ok (core.num.U64.saturating_add now rto, { rl1 with una_since := now, r1_advised := false }, true)
            else ok (i39, rl1, timer_changed2)
-         ok (s3, b7, b8, b9, n1, i30, r6, ka1, i31, i32, i33, i34, i35, i36, e1,
+         ok (s3, b7, b8, b9, n1, i30, r6, ka1, i31, i32, b_hrx1, i_lrx1, i33, i34, i35, i36, e1,
            i37, i38, a2, i56, i40, i41, i42, i43, i44, s4, r7, c2, t1, tc1, o3,
            i45, i46, a3, b10, r8, i47, i48, i49, i50, i51, i52, i53, o4, i54, rl2,
            kr1, i55, o5, r9, cl1, rs1, es1, sc1, r10, rc1, c3, b11, b12)
        else
          ok (self5.state, self5.owes, self5.ack_owed, self5.changed, self5.nagle,
            self5.idle, self5.resend, self5.keep_alive_owed, self5.ts_recent,
-           self5.cold_mask, self5.now, self5.last_ack_sent, self5.last_send,
+           self5.cold_mask, self5.has_rx_ack_window, self5.last_rx_ack_window,
+           self5.now, self5.last_ack_sent, self5.last_send,
            self5.ack_delay_ms, self5.ends, self5.tx_base_sum, self5.tx_max_len,
            self5.agreed, self5.timers.retransmit, self5.timers.persist,
            self5.timers.time_wait, self5.timers.ack, self5.timers.idle,
@@ -872,7 +888,7 @@ private theorem sent_tup_facts {B E : Type}
       cp.reset = self5.reset ∧ cp.keep_alive_ms = self5.keep_alive_ms ∧
       cp.user_timeout_ms = self5.user_timeout_ms ∧ cp.last_heard = self5.last_heard ∧
       cp.keep_alive_from = self5.keep_alive_from ∧ cp.outstanding_since = self5.outstanding_since ∧
-      cp.reopen = self5.reopen ∧ cp.send_cold = self5.send_cold ∧
+      cp.reopen = self5.reopen ∧ cp.send_cold.rxt = self5.send_cold.rxt ∧
       cp.timers.time_wait = self5.timers.time_wait ∧ cp.timers.ack = self5.timers.ack ∧
       cp.timers.idle = self5.timers.idle ∧
       (cp.cold_mask.val &&& conn.COLD_DEFERRED.val) = (self5.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
@@ -894,17 +910,18 @@ private theorem sent_tup_facts {B E : Type}
         c2.keep_alive_ms = self5.keep_alive_ms ∧ c2.user_timeout_ms = self5.user_timeout_ms ∧
         c2.last_heard = self5.last_heard ∧ c2.keep_alive_from = self5.keep_alive_from ∧
         c2.outstanding_since = self5.outstanding_since ∧ c2.reopen = self5.reopen ∧
-        c2.send_cold = self5.send_cold ∧ c2.timers.retransmit = self5.timers.retransmit ∧
+        c2.send_cold.rxt = self5.send_cold.rxt ∧ c2.timers.retransmit = self5.timers.retransmit ∧
         c2.timers.time_wait = self5.timers.time_wait ∧ c2.timers.ack = self5.timers.ack ∧
         c2.timers.idle = self5.timers.idle ∧
         (c2.cold_mask.val &&& conn.COLD_DEFERRED.val) = (self5.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
       split at htup2
       · obtain ⟨self6_t, hs6_t, htup2⟩ := bind_ok_inv htup2
-        have hs6_f : self6_t = { self5 with cold_mask := self6_t.cold_mask, ecn := self6_t.ecn } ∧
+        have hs6_f : self6_t = { self5 with cold_mask := self6_t.cold_mask, ecn := self6_t.ecn, send_cold := self6_t.send_cold } ∧
+            self6_t.send_cold.rxt = self5.send_cold.rxt ∧
             (self6_t.cold_mask.val &&& conn.COLD_DEFERRED.val) = (self5.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
           split at hs6_t
           · exact sent_cold_fields iR iM eR eM self5 self6_t plan prev_max hs6_t
-          · obtain rfl := ok_inj hs6_t; exact ⟨rfl, rfl⟩
+          · obtain rfl := ok_inj hs6_t; exact ⟨rfl, rfl, rfl⟩
         obtain ⟨_, _, htup2⟩ := bind_ok_inv htup2
         obtain ⟨self7_t, hs7_t, htup2⟩ := bind_ok_inv htup2
         have hs7_f : self7_t = { self6_t with congestion := self7_t.congestion, cc := self7_t.cc, ecn := self7_t.ecn, cold_mask := self7_t.cold_mask } ∧
@@ -921,13 +938,14 @@ private theorem sent_tup_facts {B E : Type}
           by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1],
           by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1],
           by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1],
+          by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1]; exact hs6_f.2.1, by rw [hs7_f.1, hs6_f.1],
           by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1],
-          by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1],
-          by rw [hs7_f.2, hs6_f.2]⟩
+          by rw [hs7_f.2, hs6_f.2.2]⟩
       · obtain rfl := ok_inj htup2
         exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           rfl, rfl, rfl, rfl, rfl⟩
     rcases tup2 with ⟨s3_t, b7_t, b8_t, b9_t, n1_t, i30_t, r6_t, ka1_t, i31_t, i32_t,
+      b_hrx2, i_lrx2,
       i33_t, i34_t, i35_t, i36_t, e1_t, i37_t, i38_t, a2_t, i39_t, i40_t,
       i41_t, i42_t, i43_t, i44_t, s4_t, r7_t, c2_t, t1_t, tc1_t2, o3_t,
       i45_t, i46_t, a3_t, b10_t, r8_t, i47_t, i48_t, i49_t, i50_t, i51_t,
@@ -1314,6 +1332,85 @@ private theorem sent_final_progress {B E : Type}
     exact rowSendProgress_lt_of_same_next c self6 hsyn_le hnx_eq hrr_le hkao6_le hao6_le
       (Or.inr (Or.inr (by rw [hao_f, hao_t]; decide)))
 
+private theorem sent_tail_burst_eq {B E : Type}
+    (now : U64) (self6 self7 self8 c1 : conn.Conn B E) (tc2 b_mt : Bool) (unsent_v : U64)
+    (hs7 : (if tc2 then do
+        let t1 ← conn.Timers.settle self6.timers
+        ok { self6 with timers := t1 }
+      else ok self6) = ok self7)
+    (hs8 : (if unsent_v > 0#u64 then do
+        let (n1, b8) ← match self7.nagle with
+          | conn.Nagle.On => ok (conn.Nagle.On, false)
+          | conn.Nagle.Off => ok (conn.Nagle.Off, true)
+        let b9 ← seq.reached self7.timers.persist self7.now
+        ok ({ self7 with nagle := n1 }, (((unsent_v >= self7.agreed.send_mss) || b8) || (self7.send.next = self7.send.una)) || b9)
+      else ok (self7, false)) = ok (self8, b_mt))
+    (h : (do
+      let (f1, b8) ← match self8.send.fin with
+        | conn.Fin.None => ok (conn.Fin.None, true)
+        | conn.Fin.Queued => ok (conn.Fin.Queued, false)
+        | conn.Fin.Sent _ => ok (self8.send.fin, false)
+      let (r6, b9) ← match self8.resend with
+        | conn.Resend.No => ok (conn.Resend.No, true)
+        | conn.Resend.First => ok (conn.Resend.First, false)
+        | conn.Resend.Lost => ok (conn.Resend.Lost, false)
+      let (ka1, b10) ← match self8.keep_alive_owed with
+        | conn.KeepAlive.No => ok (conn.KeepAlive.No, false)
+        | conn.KeepAlive.Owed => ok (conn.KeepAlive.Owed, true)
+      let (r7, b11) ← match self8.reset with
+        | conn.Reset.None => ok (conn.Reset.None, true)
+        | conn.Reset.Owed _ _ _ _ => ok (self8.reset, false)
+      if ((((((¬ self8.ack_owed) && (¬ b_mt)) && b8) && b9) && (¬ b10)) && b11) && (self8.send.next != self8.send.iss)
+      then ok { self8 with owes := false, resend := r6, keep_alive_owed := ka1, send := { self8.send with fin := f1 }, reset := r7 }
+      else ok { self8 with resend := r6, keep_alive_owed := ka1, send := { self8.send with fin := f1 }, reset := r7 }) = ok c1) :
+    probeAnsBit c1 = probeAnsBit self6 ∧
+    tickingCount now c1 = tickingCount now self6 ∧
+    resetBit c1 = resetBit self6 ∧
+    rowSendProgress c1 = rowSendProgress self6 := by
+  have hs7_f : self7 = { self6 with timers := self7.timers } ∧
+      self7.timers.time_wait = self6.timers.time_wait ∧
+      self7.timers.idle = self6.timers.idle ∧
+      self7.timers.retransmit = self6.timers.retransmit ∧
+      self7.timers.ack = self6.timers.ack := by
+    split at hs7
+    · obtain ⟨t1, ht1, hs7⟩ := bind_ok_inv hs7; obtain rfl := ok_inj hs7
+      unfold conn.Timers.settle at ht1
+      obtain ⟨_, _, ht1⟩ := bind_ok_inv ht1
+      obtain ⟨_, _, ht1⟩ := bind_ok_inv ht1
+      obtain ⟨_, _, ht1⟩ := bind_ok_inv ht1
+      obtain ⟨_, _, ht1⟩ := bind_ok_inv ht1
+      obtain rfl := ok_inj ht1; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+    · obtain rfl := ok_inj hs7; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  have hs8_eq : self8 = self7 := by
+    split at hs8
+    · obtain ⟨⟨n1, _⟩, hn1, hs8⟩ := bind_ok_inv hs8; simp only [uncurry_apply_pair] at hs8
+      have hn1_eq : n1 = self7.nagle := by
+        cases hn : self7.nagle <;> rw [hn] at hn1 <;> exact (Prod.mk.inj (ok_inj hn1)).1.symm
+      obtain ⟨_, _, hs8⟩ := bind_ok_inv hs8
+      obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hs8); rw [hn1_eq]
+    · exact (Prod.mk.inj (ok_inj hs8)).1.symm
+  obtain ⟨⟨f1, _⟩, hf1, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+  have hf1_eq : f1 = self8.send.fin := by
+    cases hf : self8.send.fin <;> rw [hf] at hf1 <;> exact (Prod.mk.inj (ok_inj hf1)).1.symm
+  obtain ⟨⟨r6, _⟩, hr6, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+  have hr6_eq : r6 = self8.resend := by
+    cases hr : self8.resend <;> rw [hr] at hr6 <;> exact (Prod.mk.inj (ok_inj hr6)).1.symm
+  obtain ⟨⟨ka1, _⟩, hka1, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+  have hka1_eq : ka1 = self8.keep_alive_owed := by
+    cases hk : self8.keep_alive_owed <;> rw [hk] at hka1 <;> exact (Prod.mk.inj (ok_inj hka1)).1.symm
+  obtain ⟨⟨r7, _⟩, hr7, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+  have hr7_eq : r7 = self8.reset := by
+    cases hr : self8.reset <;> rw [hr] at hr7 <;> exact (Prod.mk.inj (ok_inj hr7)).1.symm
+  have hc1_eq : c1 = { self7 with owes := c1.owes } := by
+    split at h <;> (obtain rfl := ok_inj h; rw [hr6_eq, hka1_eq, hf1_eq, hr7_eq, hs8_eq])
+  exact burst_fields_congr now c1 self6
+    (by rw [hc1_eq, hs7_f.1]) (by rw [hc1_eq, hs7_f.1]) (by rw [hc1_eq, hs7_f.1])
+    (by rw [hc1_eq, hs7_f.1]) (by rw [hc1_eq, hs7_f.1])
+    (by rw [hc1_eq, hs7_f.1, hs7_f.2.1]) (by rw [hc1_eq, hs7_f.1, hs7_f.2.2.1])
+    (by rw [hc1_eq, hs7_f.1, hs7_f.2.2.2.1]) (by rw [hc1_eq, hs7_f.1, hs7_f.2.2.2.2])
+    (by rw [hc1_eq, hs7_f.1]) (by rw [hc1_eq, hs7_f.1]) (by rw [hc1_eq, hs7_f.1])
+    (by rw [hc1_eq, hs7_f.1]) (by rw [hc1_eq, hs7_f.1]) (by rw [hc1_eq, hs7_f.1])
+
 theorem sent_burst_lt {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -1621,6 +1718,7 @@ theorem sent_burst_lt {B E : Type}
   have htup_all := sent_tup_facts iR iM eR eM self5 built.plan end1 c.send.max now tc1
     (by rw [hs5_eq, hs4_eq, hs3_eq, hs2_eq, hs1_eq]; exact hrto) tup htup
   rcases tup with ⟨s1_t, b2_t, b3_t, b4_t, n_t, i4_t, r1_t, ka_t, i5_t, i6_t,
+    b_hrx_t, i_lrx_t,
     i7_t, i8_t, i9_t, i10_t, e_t, i11_t, i12_t, a_t, i13_t, i14_t,
     i15_t, i16_t, i17_t, i18_t, s2_t, r2_t, c_t, t_t, tc_t, o_t,
     i19_t, i20_t, a1_t, b5_t, r3_t, i21_t, i22_t, i23_t, i24_t, i25_t,
@@ -1631,11 +1729,12 @@ theorem sent_burst_lt {B E : Type}
   obtain ⟨⟨pers1, tc2⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   obtain ⟨self6, hs6, h⟩ := bind_ok_inv h
   obtain ⟨self7, hs7, h⟩ := bind_ok_inv h
-  obtain ⟨⟨self8, _⟩, hs8, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+  obtain ⟨⟨self8, b_mt⟩, hs8, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   obtain ⟨c_pre6, hc_pre6⟩ : ∃ x : conn.Conn B E, x =
       { state := s1_t, owes := b2_t, ack_owed := b3_t, changed := b4_t,
         nagle := n_t, idle := i4_t, resend := r1_t, keep_alive_owed := ka_t,
-        ts_recent := i5_t, cold_mask := i6_t, now := i7_t, last_ack_sent := i8_t,
+        ts_recent := i5_t, cold_mask := i6_t, has_rx_ack_window := b_hrx_t,
+        last_rx_ack_window := i_lrx_t, now := i7_t, last_ack_sent := i8_t,
         last_send := i9_t, ack_delay_ms := i10_t, ends := e_t, tx_base_sum := i11_t,
         tx_max_len := i12_t, agreed := a_t,
         timers := { retransmit := i13_t, persist := pers1, time_wait := i15_t,
@@ -1658,61 +1757,14 @@ theorem sent_burst_lt {B E : Type}
       c_pre6.reset = self5.reset ∧ c_pre6.keep_alive_ms = self5.keep_alive_ms ∧
       c_pre6.user_timeout_ms = self5.user_timeout_ms ∧ c_pre6.last_heard = self5.last_heard ∧
       c_pre6.keep_alive_from = self5.keep_alive_from ∧ c_pre6.outstanding_since = self5.outstanding_since ∧
-      c_pre6.reopen = self5.reopen ∧ c_pre6.send_cold = self5.send_cold ∧
+      c_pre6.reopen = self5.reopen ∧ c_pre6.send_cold.rxt = self5.send_cold.rxt ∧
       c_pre6.timers.time_wait = self5.timers.time_wait ∧ c_pre6.timers.ack = self5.timers.ack ∧
       c_pre6.timers.idle = self5.timers.idle ∧
       (c_pre6.cold_mask.val &&& conn.COLD_DEFERRED.val) = (self5.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       timerReached c_pre6.timers.retransmit now ≤ timerReached self5.timers.retransmit now := by
     rw [hc_pre6]; exact htup_all pers1
   -- Step 7: tail (`more_text` / `owes := false`) leaves ALL burst fields unchanged!
-  have htail_eq :
-      probeAnsBit c1 = probeAnsBit self6 ∧
-      tickingCount now c1 = tickingCount now self6 ∧
-      resetBit c1 = resetBit self6 ∧
-      rowSendProgress c1 = rowSendProgress self6 := by
-    have hs7_f : self7 = { self6 with timers := self7.timers } ∧
-        self7.timers.time_wait = self6.timers.time_wait ∧
-        self7.timers.idle = self6.timers.idle ∧
-        self7.timers.retransmit = self6.timers.retransmit ∧
-        self7.timers.ack = self6.timers.ack := by
-      split at hs7
-      · obtain ⟨t1, ht1, hs7⟩ := bind_ok_inv hs7; obtain rfl := ok_inj hs7
-        unfold conn.Timers.settle at ht1
-        obtain ⟨_, _, ht1⟩ := bind_ok_inv ht1
-        obtain ⟨_, _, ht1⟩ := bind_ok_inv ht1
-        obtain ⟨_, _, ht1⟩ := bind_ok_inv ht1
-        obtain ⟨_, _, ht1⟩ := bind_ok_inv ht1
-        obtain rfl := ok_inj ht1; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-      · obtain rfl := ok_inj hs7; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-    have hs8_eq : self8 = self7 := by
-      split at hs8
-      · obtain ⟨⟨n1, _⟩, hn1, hs8⟩ := bind_ok_inv hs8; simp only [uncurry_apply_pair] at hs8
-        have hn1_eq : n1 = self7.nagle := by
-          cases hn : self7.nagle <;> rw [hn] at hn1 <;> exact (Prod.mk.inj (ok_inj hn1)).1.symm
-        obtain ⟨_, _, hs8⟩ := bind_ok_inv hs8
-        obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hs8); rw [hn1_eq]
-      · exact (Prod.mk.inj (ok_inj hs8)).1.symm
-    obtain ⟨⟨f1, _⟩, hf1, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-    have hf1_eq : f1 = self8.send.fin := by
-      cases hf : self8.send.fin <;> rw [hf] at hf1 <;> exact (Prod.mk.inj (ok_inj hf1)).1.symm
-    obtain ⟨⟨r6, _⟩, hr6, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-    have hr6_eq : r6 = self8.resend := by
-      cases hr : self8.resend <;> rw [hr] at hr6 <;> exact (Prod.mk.inj (ok_inj hr6)).1.symm
-    obtain ⟨⟨ka1, _⟩, hka1, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-    have hka1_eq : ka1 = self8.keep_alive_owed := by
-      cases hk : self8.keep_alive_owed <;> rw [hk] at hka1 <;> exact (Prod.mk.inj (ok_inj hka1)).1.symm
-    obtain ⟨⟨r7, _⟩, hr7, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-    have hr7_eq : r7 = self8.reset := by
-      cases hr : self8.reset <;> rw [hr] at hr7 <;> exact (Prod.mk.inj (ok_inj hr7)).1.symm
-    have hc1_eq : c1 = { self7 with owes := c1.owes } := by
-      split at h <;> (obtain rfl := ok_inj h; rw [hr6_eq, hka1_eq, hf1_eq, hr7_eq, hs8_eq])
-    exact burst_fields_congr now c1 self6
-      (by rw [hc1_eq, hs7_f.1]) (by rw [hc1_eq, hs7_f.1]) (by rw [hc1_eq, hs7_f.1])
-      (by rw [hc1_eq, hs7_f.1]) (by rw [hc1_eq, hs7_f.1])
-      (by rw [hc1_eq, hs7_f.1, hs7_f.2.1]) (by rw [hc1_eq, hs7_f.1, hs7_f.2.2.1])
-      (by rw [hc1_eq, hs7_f.1, hs7_f.2.2.2.1]) (by rw [hc1_eq, hs7_f.1, hs7_f.2.2.2.2])
-      (by rw [hc1_eq, hs7_f.1]) (by rw [hc1_eq, hs7_f.1]) (by rw [hc1_eq, hs7_f.1])
-      (by rw [hc1_eq, hs7_f.1]) (by rw [hc1_eq, hs7_f.1]) (by rw [hc1_eq, hs7_f.1])
+  have htail_eq := sent_tail_burst_eq now self6 self7 self8 c1 tc2 b_mt unsent_v hs7 hs8 h
   -- Now compare `self6` (after optional `arm_idle`) with `c`!
   -- First, check if `probe_answered` dropped (`Yes -> No`): if so, `L4` strictly drops!
   rcases hs2_pa with hpa_eq | ⟨hpa_yes, hpa_no⟩
@@ -1734,7 +1786,7 @@ theorem sent_burst_lt {B E : Type}
       self6.resend = self5.resend ∧ self6.keep_alive_owed = self5.keep_alive_owed ∧
       self6.send = self5.send ∧ self6.isn = self5.isn ∧
       self6.probe_answered = c.probe_answered ∧ self6.reset = self5.reset ∧
-      self6.reopen = self5.reopen ∧ self6.send_cold = self5.send_cold ∧
+      self6.reopen = self5.reopen ∧ self6.send_cold.rxt = self5.send_cold.rxt ∧
       self6.timers.time_wait = self5.timers.time_wait ∧ self6.timers.ack = self5.timers.ack ∧
       (self6.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       timerReached self6.timers.retransmit now ≤ timerReached c.timers.retransmit now ∧
@@ -1832,7 +1884,7 @@ theorem sent_burst_lt {B E : Type}
         a10.trans htup_facts.2.2.2.1, a7.trans htup_facts.2.2.2.2.1, a6.trans htup_facts.2.2.2.2.2.2.1,
         by rw [a4, htup_facts.2.2.2.2.2.2.2.2.1, hs5_eq, hs4_eq, hs3_eq]; exact hpa_eq,
         a5.trans htup_facts.2.2.2.2.2.2.2.2.2.1, a3.trans htup_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-        a9.trans htup_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+        (by rw [a9]; exact htup_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1),
         a12.trans htup_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
         a14.trans htup_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
         (by rw [a2]; exact htup_facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.trans hcm5),
