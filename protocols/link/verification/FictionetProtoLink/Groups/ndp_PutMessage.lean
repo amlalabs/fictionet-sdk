@@ -56,7 +56,7 @@ def ndp.PutMessage.new
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue _ =>
-    let r1 ← ndp.sent_header header
+    let r1 ← ndp.sent_header header envelope
     let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
     match cf1 with
     | core.ops.control_flow.ControlFlow.Continue _ =>

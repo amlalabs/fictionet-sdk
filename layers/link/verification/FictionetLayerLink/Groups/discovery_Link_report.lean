@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetInterfacePackets.Groups.AddressReport
 public import FictionetLayerLink.Groups.nd_OwnState
-public import FictionetLayerLink.Groups.Neighbour
+public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.nd_Nd_own_place
 @[expose] public section

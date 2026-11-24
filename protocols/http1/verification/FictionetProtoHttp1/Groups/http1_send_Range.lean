@@ -24,11 +24,9 @@ structure http1.send.Range where
   start : Std.Usize
   «end» : Std.Usize
 
-/-- [fictionet_proto_http1::http1::send::TokenMembers]
+/-- [fictionet_proto_http1::http1::send::CodingMembers]
     Source: 'protocols/http1/src/http1/send.rs' -/
-structure http1.send.TokenMembers where
-  protocol : Bool
-  record : Bool
+structure http1.send.CodingMembers where
   ranges : alloc.vec.Vec http1.send.Range
 
 end fictionet_proto_http1

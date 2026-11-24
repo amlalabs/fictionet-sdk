@@ -21,8 +21,8 @@ own is not allowed here, so every reset comes with the segment it was for.
 
 * Below: what IP hands this connection: a segment with IP's facts, an ICMP
   error, and the path and source facts the log records as inputs.
-* Above: the application's calls (`UserCall`), except RECEIVE, whose
-  octets go up.
+* Above: the application's calls (`UserAsk`: every `UserCall`, with RECEIVE
+  carrying no response octets, since its returned octets go up).
 * Up: what TCP tells the application (`Report`), the data a RECEIVE
   returns, and the error a refused call is answered with.
 * Down: a segment to IP, with its IP fields, and negative advice.
@@ -89,6 +89,10 @@ inductive ToUser where
   | data (d : Bytes)
   /-- A call answered with an error and not serviced (RFC 9293 §3.10). -/
   | refused (e : CallError)
+  /-- An accepted SEND, CLOSE, ABORT, or per-connection setting call. -/
+  | taken
+  /-- An accepted STATUS call (RFC 9293 §3.10.6). -/
+  | status
 
 /-- What TCP gives IP. -/
 inductive ToIp where
@@ -107,17 +111,61 @@ def Ev.below : Ev Message → List (FromIp Message)
   | .dropped _ s _ | .reset _ s _ => [.segment s]
   | _ => []
 
-/-- A RECEIVE is the data going up: the application gives no octets, so the
-call takes nothing from above. -/
-def Ev.above : Ev Message → List UserCall
-  | .entry (.user _ (.receive _)) => []
-  | .entry (.user _ c) => [c]
-  | .entry (.refused _ c _) => [c]
+/-- What the application asks of one TCP connection: every `UserCall` with the
+returned octets erased from `receive` (those go up in `ToUser.data`), so both
+accepted and refused `RECEIVE` calls emit one request on `above`. -/
+inductive UserAsk where
+  | openActive (localAddress : Option AddressesRoutes.Address) (remoteBroadcast : Bool) (route : Option (List Nat))
+  | openPassive (localAddress : Option AddressesRoutes.Address)
+  | send (data : Bytes) (urgent push : Bool)
+  | receive
+  | close
+  | abort
+  | status
+  | setNagle (on : Bool)
+  | setR2 (r2 : Option Threshold)
+  | setUserTimeout (ms : Option Nat)
+  | setKeepAlive (on : Bool) (idleMs : Nat)
+  | setReports (on : Bool)
+  | setDiffserv (value : Nat)
+  | setTtl (value : Nat)
+  /-- Implementation-local tuning setting (e.g. R1, Timestamps/ECN offer,
+  delayed-ACK interval, congestion algorithm, challenge-ACK limit). -/
+  | setLocal
+deriving DecidableEq, Repr
+
+/-- The request half of a `UserCall`: erases the returned octets of `receive`. -/
+def UserCall.toAsk : UserCall → UserAsk
+  | .openActive la rb rt => .openActive la rb rt
+  | .openPassive la => .openPassive la
+  | .send d u p => .send d u p
+  | .receive _ => .receive
+  | .close => .close
+  | .abort => .abort
+  | .status => .status
+  | .setNagle on => .setNagle on
+  | .setR2 r2 => .setR2 r2
+  | .setUserTimeout ms => .setUserTimeout ms
+  | .setKeepAlive on ms => .setKeepAlive on ms
+  | .setReports on => .setReports on
+  | .setDiffserv v => .setDiffserv v
+  | .setTtl v => .setTtl v
+
+/-- Every application call (accepted or refused, including `RECEIVE`) emits
+exactly one `UserAsk` on `above`; a `RECEIVE`'s returned octets go up via
+`Ev.up`. -/
+def Ev.above : Ev Message → List UserAsk
+  | .entry (.user _ c) => [c.toAsk]
+  | .entry (.refused _ c _) => [c.toAsk]
   | _ => []
 
 def Ev.up : Ev Message → List ToUser
   | .entry (.report _ r) => [.report r]
   | .entry (.user _ (.receive d)) => [.data d]
+  | .entry (.user _ (.openActive ..)) => []
+  | .entry (.user _ (.openPassive ..)) => []
+  | .entry (.user _ .status) => [.status]
+  | .entry (.user _ _) => [.taken]
   | .entry (.refused _ _ e) => [.refused e]
   | _ => []
 
@@ -363,7 +411,7 @@ includes `ValidFinishedTrace` and thus `AckDeadlinesOk`, MUST-40) and every
 incarnation meets `AckDeadlinesOk`. -/
 def form {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) :
-    Rfc (Ev Message) (FromIp Message) ToUser UserCall ToIp where
+    Rfc (Ev Message) (FromIp Message) ToUser UserAsk ToIp where
   Allowed log := ∃ cs, Reads cfgOf secret net tolPpm cfg log cs
   Finished log := ∃ cs, Reads cfgOf secret net tolPpm cfg log cs ∧
     (∀ c ∈ cs, AckDeadlinesOk c.agreed c.proto) ∧
@@ -480,5 +528,37 @@ theorem reads_fresh {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : S
     · simpa [Conn.log, show (Start.fresh == Start.reopened) = false from rfl] using
         ((endpointTrace_iff_untimed_and_ackDeadlines cfgOf secret net tolPpm cfg b
           (entries more) false).mp trace).1
+
+/-- Positive witness: an accepted `RECEIVE` emits `[.receive]` on `Ev.above`
+and its delivered octets on `Ev.up`, matching refused `RECEIVE` symmetry. -/
+theorem witness_receive_above_pos :
+    Ev.above (Message := Unit) (.entry (.user 10 (.receive [72, 105]))) = [.receive] ∧
+    Ev.up (Message := Unit) (.entry (.user 10 (.receive [72, 105]))) = [.data [72, 105]] ∧
+    Ev.above (Message := Unit) (.entry (.refused 10 (.receive []) .connectionClosing)) = [.receive] :=
+  ⟨rfl, rfl, rfl⟩
+
+/-- Negative witness: an accepted `RECEIVE` never projects to an empty `Ev.above`
+list (fixing the `0 = 1` mismatch with `MeetsRfc.call`). -/
+theorem witness_receive_above_neg :
+    Ev.above (Message := Unit) (.entry (.user 10 (.receive [72, 105]))) ≠ [] := by
+  decide
+
+/-- Positive witness: accepted `SEND`, `CLOSE`, `ABORT`, and `STATUS` emit
+length-1 answers on `Ev.up` (matching `MeetsRfc.call`'s `[.up (.answer x)]`),
+while `openActive`/`openPassive` keep `Ev.up = []` because `HostForm.Tagged.up`
+emits `[.named nm]`. -/
+theorem witness_call_up_len_pos :
+    Ev.up (Message := Unit) (.entry (.user 10 (.send [1, 2] false false))) = [.taken] ∧
+    Ev.up (Message := Unit) (.entry (.user 10 .close)) = [.taken] ∧
+    Ev.up (Message := Unit) (.entry (.user 10 .abort)) = [.taken] ∧
+    Ev.up (Message := Unit) (.entry (.user 10 .status)) = [.status] ∧
+    Ev.up (Message := Unit) (.entry (.user 10 (.openActive none false none))) = [] :=
+  ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+/-- Negative witness: an accepted `SEND` never projects to an empty `Ev.up`. -/
+theorem witness_send_up_neg :
+    Ev.up (Message := Unit) (.entry (.user 10 (.send [1, 2] false false))) ≠ [] := by
+  intro h
+  cases h
 
 end TcpProtoSpec

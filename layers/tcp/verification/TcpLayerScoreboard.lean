@@ -1,0 +1,1208 @@
+module
+
+public import FictionetLayerTcp
+public import TcpProtoSpec.SackRecovery
+public import Pool
+import all Aeneas.Std.Scalar.SaturatingOps
+
+/-! # The run table as the SACK scoreboard, against RFC 6675
+
+The slice-level functions of `layers/tcp/src/assemble.rs` that the sender's
+loss recovery reads, each against `TcpProtoSpec.SackRecovery` (`rfc/tcp`).
+The board of a table is its first `len` rows, each `(start, end)`; it is
+written `board⟦rows, len⟧`, a notation, so every statement is over the
+spec's `Board` and the translated functions only.
+
+* `lost_edge_rfc`: the edge `assemble.lost_edge` answers is RFC 6675
+  section 4 `IsLost` on every octet that is not SACKed: such an octet is
+  below the edge exactly when `isLost` holds.
+* `pipe_rfc`: `assemble.pipe`, given that edge, answers RFC 6675 section 4
+  `SetPipe` (`PipeOk`, an equality with the octet-level sum).
+* `first_hole_rfc`: `assemble.first_hole` answers the first octet at or
+  after `from` and below `max` that is not SACKed, with an end up to which
+  no octet is SACKed; or `(max, max)` when every octet there is SACKed.
+* `next_lost_rfc`: `assemble.first_hole`, asked from `max una rxt` up to
+  the edge, answers RFC 6675 section 4 `NextSeg` rule (1): the smallest
+  octet that meets `Rule1`, in a hole, or an empty interval when no octet
+  meets it.
+* `runs_lost_edge_eq`, `runs_pipe_eq`, `runs_first_hole_eq`: the methods
+  of `Runs<E>` are the slice-level functions on the storage's rows, for
+  storage that keeps `PoolProofs.Lawful`.
+
+The `Witnesses` section runs each function on the example scoreboard of
+`TcpProtoSpec.SackRecovery.exBoard` and checks every hypothesis there. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open TcpProtoSpec.SackRecovery
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+set_option quotPrecheck false
+
+public section
+
+namespace TcpLayerScoreboard
+
+/-- The board of a table: its first `len` rows, each `(start, end)`. A
+notation, so no statement mentions a definition of this package. -/
+local notation "board⟦" rows ", " len "⟧" =>
+  List.map
+    (fun r : fictionet_layer_tcp.assemble.Run =>
+      (UScalar.val (fictionet_layer_tcp.assemble.Run.start r),
+        UScalar.val (fictionet_layer_tcp.assemble.Run.«end» r)))
+    (List.take (UScalar.val len) (rows).val)
+
+/-! ## Results, scalars and slices -/
+
+private theorem ok_ne_vis {α : Type} (y : α) (e) (k) :
+    (Result.ok y : Result α) ≠ Result.vis e k := by
+  intro h
+  have := congrArg Result.match h
+  simp at this
+
+private theorem ok_ne_div {α : Type} (y : α) :
+    (Result.ok y : Result α) ≠ Result.div := by
+  intro h
+  have := congrArg Result.match h
+  simp at this
+
+theorem ok_inj {α : Type} {x y : α}
+    (h : (Result.ok x : Result α) = Result.ok y) : x = y := by
+  have := congrArg Result.match h
+  simpa using this
+
+theorem bind_ok_inv {α β : Type} {m : Result α} {f : α → Result β} {y : β}
+    (h : (do let x ← m; f x) = Result.ok y) :
+    ∃ x, m = Result.ok x ∧ f x = Result.ok y := by
+  cases m with
+  | ret x => exact ⟨x, rfl, by simpa using h⟩
+  | vis e k =>
+    have h' : Std.bind (Result.vis e k) f = Result.ok y := h
+    rw [bind_vis] at h'
+    exact absurd h'.symm (ok_ne_vis _ _ _)
+  | div =>
+    have h' : Std.bind Result.div f = Result.ok y := h
+    rw [bind_div] at h'
+    exact absurd h'.symm (ok_ne_div _)
+
+theorem add_ok {ty : UScalarTy} (x y z : UScalar ty) (h : x + y = ok z) :
+    z.val = x.val + y.val := by
+  have e := UScalar.add_equiv x y
+  rw [h] at e
+  simp only [Result.match.ok] at e
+  exact e.2.1
+
+theorem sub_ok {ty : UScalarTy} (x y z : UScalar ty) (h : x - y = ok z) :
+    y.val ≤ x.val ∧ z.val = x.val - y.val := by
+  have e := UScalar.sub_equiv x y
+  rw [h] at e
+  simp only [Result.match.ok] at e
+  exact ⟨e.1, by omega⟩
+
+theorem mul_ok {ty : UScalarTy} (x y z : UScalar ty) (h : x * y = ok z) :
+    z.val = x.val * y.val := by
+  have e := UScalar.mul_equiv x y
+  have hm : x * y = UScalar.mul x y := rfl
+  rw [← hm, h] at e
+  simp only [Result.match.ok] at e
+  exact e.2.1
+
+theorem sub0_val {a b c : U64} (h : seq.sub0 a b = ok c) :
+    c.val = a.val - b.val := by
+  unfold seq.sub0 at h
+  have hc := ok_inj h
+  rw [← hc]
+  have ha : a.val < 2 ^ 64 := a.hBounds
+  simp only [core.num.U64.saturating_sub, UScalar.saturating_sub, UScalar.val, BitVec.toNat_ofNat]
+  exact Nat.mod_eq_of_lt (by omega)
+
+theorem min64_val {a b c : U64} (h : seq.min64 a b = ok c) :
+    c.val = min a.val b.val := by
+  unfold seq.min64 at h
+  split at h
+  · rename_i hlt
+    have : a.val < b.val := hlt
+    rw [← ok_inj h]; omega
+  · rename_i hge
+    have : ¬ (a.val < b.val) := hge
+    rw [← ok_inj h]; omega
+
+theorem max64_val {a b c : U64} (h : seq.max64 a b = ok c) :
+    c.val = max a.val b.val := by
+  unfold seq.max64 at h
+  split at h
+  · rename_i hlt
+    have : a.val < b.val := hlt
+    rw [← ok_inj h]; omega
+  · rename_i hge
+    have : ¬ (a.val < b.val) := hge
+    rw [← ok_inj h]; omega
+
+theorem slice_index_ok {α : Type} (s : Slice α) (i : Usize) (v : α)
+    (h : Slice.index_usize s i = ok v) :
+    ∃ hi : i.val < s.val.length, v = s.val[i.val] := by
+  unfold Slice.index_usize at h
+  change (match s.val[i.val]? with
+    | none => fail Error.arrayOutOfBounds
+    | some x => ok x) = ok v at h
+  by_cases hi : i.val < s.val.length
+  · rw [List.getElem?_eq_getElem hi] at h
+    exact ⟨hi, (ok_inj h).symm⟩
+  · rw [List.getElem?_eq_none (by omega)] at h
+    exact absurd h fail_not_ok
+
+theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
+    ∃ v, m = ok v ∧ P v := by
+  cases m <;> simp_all
+
+theorem sat_val (a b : U64) : (core.num.U64.saturating_sub a b).val = a.val - b.val :=
+  sub0_val (a := a) (b := b) rfl
+
+theorem usize_lt (i : Usize) : i.val < 2 ^ 64 := by
+  have h := i.hBounds
+  have : 2 ^ UScalarTy.Usize.numBits ≤ 2 ^ 64 := by
+    apply Nat.pow_le_pow_right (by norm_num)
+    simp only [UScalarTy.numBits]
+    rcases System.Platform.numBits_eq with e | e
+    · rw [e]; norm_num
+    · rw [e]
+  exact lt_of_lt_of_le h this
+
+theorem cast_usize_u64 (x : Usize) : (UScalar.cast UScalarTy.U64 x).val = x.val := by
+  rw [UScalar.cast_val_eq]
+  simp only [UScalarTy.numBits]
+  exact Nat.mod_eq_of_lt (usize_lt x)
+
+/-! Scalar operations on values that are known: each answers the value
+whose number is the result. The witnesses run the translated functions
+with them. -/
+
+theorem add_lit {ty : UScalarTy} {x y z : UScalar ty} (h : x.val + y.val = z.val) :
+    x + y = ok z := by
+  obtain ⟨w, run, wv⟩ := ok_of_spec (UScalar.add_spec (x := x) (y := y) (by
+    have hz := z.hBounds
+    simp only [UScalar.max]
+    omega))
+  rw [run]
+  exact congrArg ok (UScalar.eq_of_val_eq (by omega))
+
+theorem sub_lit {ty : UScalarTy} {x y z : UScalar ty} (h : x.val = z.val + y.val) :
+    x - y = ok z := by
+  obtain ⟨w, run, wv⟩ := ok_of_spec (UScalar.sub_spec (x := x) (y := y) (by omega))
+  rw [run]
+  exact congrArg ok (UScalar.eq_of_val_eq (by omega))
+
+theorem mul_lit {ty : UScalarTy} {x y z : UScalar ty} (h : x.val * y.val = z.val) :
+    x * y = ok z := by
+  obtain ⟨w, run, wv⟩ := ok_of_spec (UScalar.mul_spec (x := x) (y := y) (by
+    have hz := z.hBounds
+    rw [h]
+    simp only [UScalar.max]
+    omega))
+  rw [run]
+  exact congrArg ok (UScalar.eq_of_val_eq (by rw [wv, h]))
+
+theorem sat_lit {x y z : U64} (h : x.val - y.val = z.val) :
+    core.num.U64.saturating_sub x y = z :=
+  UScalar.eq_of_val_eq (by rw [sat_val, h])
+
+theorem cast_lit {x : Usize} {z : U64} (h : x.val = z.val) :
+    (UScalar.cast UScalarTy.U64 x : U64) = z :=
+  UScalar.eq_of_val_eq (by rw [cast_usize_u64, h])
+
+theorem idx_lit {α : Type} (s : Slice α) (i : Usize) (x : α) (h : s.val[i.val]? = some x) :
+    s.index_usize i = ok x := by
+  simp [Slice.index_usize, Slice.getElem?_Usize_eq, h]
+
+/-! ## The board of a table -/
+
+private theorem board_length_le (rows : Slice assemble.Run) (len : Usize) :
+    (board⟦rows, len⟧).length ≤ len.val := by
+  simp only [List.length_map, List.length_take]
+  omega
+
+private theorem board_get (rows : Slice assemble.Run) (len : Usize) (i : Nat)
+    (hl : i < len.val) (hi : i < rows.val.length) :
+    ∃ h : i < (board⟦rows, len⟧).length,
+      (board⟦rows, len⟧)[i] = ((rows.val[i]).start.val, (rows.val[i]).end.val) := by
+  refine ⟨by simp only [List.length_map, List.length_take]; omega, ?_⟩
+  simp only [List.getElem_map, List.getElem_take]
+
+/-! ## The scoreboard of the spec, by index -/
+
+private theorem apart_iff (b : Board) :
+    Apart b ↔ (∀ r ∈ b, r.1 < r.2) ∧ b.Pairwise (fun r q => r.2 < q.1) := by
+  induction b with
+  | nil => simp [Apart]
+  | cons r rest ih =>
+    cases rest with
+    | nil => simp [Apart]
+    | cons q rest' =>
+      simp only [Apart]
+      rw [ih]
+      constructor
+      · rintro ⟨h1, h2, hne, hpw⟩
+        refine ⟨?_, ?_⟩
+        · intro x hx
+          rcases List.mem_cons.1 hx with hx | hx
+          · rw [hx]; exact h1
+          · exact hne x hx
+        · refine List.pairwise_cons.2 ⟨?_, hpw⟩
+          intro x hx
+          rcases List.mem_cons.1 hx with hx | hx
+          · rw [hx]; exact h2
+          · have h3 := (List.pairwise_cons.1 hpw).1 x hx
+            have h4 := hne q List.mem_cons_self
+            omega
+      · rintro ⟨hne, hpw⟩
+        have hp := List.pairwise_cons.1 hpw
+        exact ⟨hne r List.mem_cons_self, hp.1 q List.mem_cons_self,
+          fun x hx => hne x (List.mem_cons_of_mem _ hx), hp.2⟩
+
+private theorem apart_ne {b : Board} (h : Apart b) (i : Nat) (hi : i < b.length) :
+    b[i].1 < b[i].2 :=
+  ((apart_iff b).1 h).1 _ (List.getElem_mem hi)
+
+private theorem apart_lt {b : Board} (h : Apart b) (i j : Nat) (hij : i < j)
+    (hj : j < b.length) : (b[i]'(by omega)).2 < b[j].1 :=
+  List.pairwise_iff_getElem.1 ((apart_iff b).1 h).2 i j (by omega) hj hij
+
+private theorem sacked_true_of {b : Board} {s : Nat} (j : Nat) (hj : j < b.length)
+    (h1 : b[j].1 ≤ s) (h2 : s < b[j].2) : sacked b s = true := by
+  unfold sacked
+  rw [List.any_eq_true]
+  exact ⟨b[j], List.getElem_mem hj, by simp [h1, h2]⟩
+
+private theorem sacked_false_iff {b : Board} {s : Nat} :
+    sacked b s = false ↔ ∀ r ∈ b, s < r.1 ∨ r.2 ≤ s := by
+  unfold sacked
+  rw [List.any_eq_false]
+  constructor
+  · intro h r hr
+    have h1 := h r hr
+    by_cases h2 : s < r.1
+    · exact Or.inl h2
+    · by_cases h3 : r.2 ≤ s
+      · exact Or.inr h3
+      · exact absurd (by simp; omega) h1
+  · intro h r hr
+    have h1 := h r hr
+    simp
+    omega
+
+/-- An octet at or after `c` is not SACKed when the runs before `i` end at
+or before `c` and the run at `i`, if there is one, starts after the octet. -/
+private theorem unsacked_of {b : Board} (hap : Apart b) (i c s : Nat)
+    (hprev : ∀ j (hj : j < b.length), j < i → b[j].2 ≤ c)
+    (hc : c ≤ s)
+    (hnext : ∀ hi : i < b.length, s < b[i].1) : sacked b s = false := by
+  rw [sacked_false_iff]
+  intro r hr
+  obtain ⟨j, hj, hjr⟩ := List.getElem_of_mem hr
+  rw [← hjr]
+  by_cases hji : j < i
+  · right
+    have := hprev j hj hji
+    omega
+  · left
+    have hib : i < b.length := by omega
+    have h1 := hnext hib
+    by_cases hje : j = i
+    · subst hje; exact h1
+    · have h2 := apart_lt hap i j (by omega) hj
+      have h3 := apart_ne hap i hib
+      omega
+
+/-! ## `IsLost` and the loss edge -/
+
+/-- The octets the runs of a board hold. -/
+private def bytes (l : Board) : Nat := (l.map fun r => r.2 - r.1).sum
+
+/-- RFC 6675 section 4 `IsLost` on the runs above an octet: three of them,
+or more than two segments of octets in them. -/
+@[reducible] private def crit (smss : Nat) (l : Board) : Prop :=
+  3 ≤ l.length ∨ 2 * smss < bytes l
+
+private theorem bytes_cons (x : Nat × Nat) (l : Board) :
+    bytes (x :: l) = (x.2 - x.1) + bytes l := rfl
+
+private theorem bytes_drop_le (l : Board) (n : Nat) : bytes (l.drop n) ≤ bytes l := by
+  induction l generalizing n with
+  | nil => simp [bytes]
+  | cons a t ih =>
+    cases n with
+    | zero => simp
+    | succ n =>
+      rw [List.drop_succ_cons, bytes_cons]
+      have := ih n
+      omega
+
+private theorem crit_mono {smss : Nat} {l : Board} {k k' : Nat} (hk : k ≤ k')
+    (h : crit smss (l.drop k')) : crit smss (l.drop k) := by
+  have hd : l.drop k' = (l.drop k).drop (k' - k) := by
+    rw [List.drop_drop]
+    congr 1
+    omega
+  rcases h with h | h
+  · exact Or.inl (by rw [List.length_drop] at h ⊢; omega)
+  · exact Or.inr (by
+      rw [hd] at h
+      have := bytes_drop_le (l.drop k) (k' - k)
+      omega)
+
+private theorem sum_map_zero {α : Type} (l : List α) (f : α → Nat) (h : ∀ x ∈ l, f x = 0) :
+    (l.map f).sum = 0 := by
+  induction l with
+  | nil => rfl
+  | cons a t ih =>
+    simp only [List.map_cons, List.sum_cons]
+    rw [h a List.mem_cons_self, ih (fun x hx => h x (List.mem_cons_of_mem _ hx))]
+
+private theorem sum_pos_exists {α : Type} (l : List α) (f : α → Nat) (h : 0 < (l.map f).sum) :
+    ∃ x ∈ l, 0 < f x := by
+  induction l with
+  | nil => simp at h
+  | cons a t ih =>
+    simp only [List.map_cons, List.sum_cons] at h
+    by_cases ha : 0 < f a
+    · exact ⟨a, List.mem_cons_self, ha⟩
+    · obtain ⟨x, hx, hpos⟩ := ih (by omega)
+      exact ⟨x, List.mem_cons_of_mem _ hx, hpos⟩
+
+/-- A board whose ranges are apart splits at an octet that is not SACKed:
+the runs before it, and the runs after it. -/
+private theorem split_at (b : Board) (s : Nat) :
+    (∀ r ∈ b, r.1 < r.2) → b.Pairwise (fun r q => r.2 < q.1) →
+    (∀ r ∈ b, s < r.1 ∨ r.2 ≤ s) →
+    ∃ pre suf, b = pre ++ suf ∧ (∀ r ∈ pre, r.2 ≤ s) ∧ (∀ r ∈ suf, s < r.1) := by
+  induction b with
+  | nil => intro _ _ _; exact ⟨[], [], rfl, by simp, by simp⟩
+  | cons r rest ih =>
+    intro hne hpw hun
+    have hp := List.pairwise_cons.1 hpw
+    by_cases hr : s < r.1
+    · refine ⟨[], r :: rest, rfl, by simp, ?_⟩
+      intro x hx
+      rcases List.mem_cons.1 hx with hx | hx
+      · rw [hx]; exact hr
+      · have h1 := hp.1 x hx
+        have h2 := hne r List.mem_cons_self
+        omega
+    · obtain ⟨pre, suf, hb, hpre, hsuf⟩ :=
+        ih (fun x hx => hne x (List.mem_cons_of_mem _ hx)) hp.2
+          (fun x hx => hun x (List.mem_cons_of_mem _ hx))
+      refine ⟨r :: pre, suf, by simp [hb], ?_, hsuf⟩
+      intro x hx
+      rcases List.mem_cons.1 hx with hx | hx
+      · rw [hx]
+        have := hun r List.mem_cons_self
+        omega
+      · exact hpre x hx
+
+/-- Above an octet between `pre` and `suf`, the runs and the octets the
+spec counts are those of `suf`. -/
+private theorem above_split (pre suf : Board) (s : Nat)
+    (hp : ∀ r ∈ pre, r.2 ≤ s) (hsf : ∀ r ∈ suf, s < r.1 ∧ r.1 < r.2) :
+    runsAbove (pre ++ suf) s = suf.length ∧ octetsAbove (pre ++ suf) s = bytes suf := by
+  have h1 : pre.filter (fun r => decide (max r.1 (s + 1) < r.2)) = [] := by
+    rw [List.filter_eq_nil_iff]
+    intro r hr
+    have := hp r hr
+    simp only [decide_eq_true_eq]
+    omega
+  have h2 : suf.filter (fun r => decide (max r.1 (s + 1) < r.2)) = suf := by
+    rw [List.filter_eq_self]
+    intro r hr
+    have := hsf r hr
+    simp only [decide_eq_true_eq]
+    omega
+  have h3 : (pre.map fun r => r.2 - max r.1 (s + 1)).sum = 0 := by
+    apply sum_map_zero
+    intro r hr
+    have := hp r hr
+    omega
+  have h4 : suf.map (fun r => r.2 - max r.1 (s + 1)) = suf.map (fun r => r.2 - r.1) := by
+    apply List.map_congr_left
+    intro r hr
+    have := hsf r hr
+    omega
+  unfold runsAbove octetsAbove bytes
+  rw [List.filter_append, List.length_append, List.map_append, List.sum_append_nat, h1, h2, h3,
+    h4]
+  exact ⟨by simp, by simp⟩
+
+/-- What the scan of `assemble.lost_edge` answers is `IsLost` on the
+octets that are not SACKed. -/
+private theorem lost_iff {b : Board} (hap : Apart b) {smss s e : Nat}
+    (hs : sacked b s = false)
+    (hloop : (∃ k, ∃ hk : k < b.length, e = b[k].1 ∧ crit smss (b.drop k) ∧
+        ¬ crit smss (b.drop (k + 1))) ∨ (e = 0 ∧ ¬ crit smss b)) :
+    (s < e ↔ isLost b smss s = true) := by
+  have hne := ((apart_iff b).1 hap).1
+  obtain ⟨pre, suf, hb, hp, hsf⟩ :=
+    split_at b s hne ((apart_iff b).1 hap).2 (sacked_false_iff.1 hs)
+  subst hb
+  have hsf' : ∀ r ∈ suf, s < r.1 ∧ r.1 < r.2 :=
+    fun r hr => ⟨hsf r hr, hne r (List.mem_append_right _ hr)⟩
+  have habove := above_split pre suf s hp hsf'
+  have hd : (pre ++ suf).drop pre.length = suf := List.drop_left
+  have hlost : isLost (pre ++ suf) smss s = true ↔ crit smss ((pre ++ suf).drop pre.length) := by
+    rw [hd]
+    unfold isLost dupThresh
+    rw [habove.1, habove.2]
+    simp
+  have hidx : ∀ k (hk : k < (pre ++ suf).length), s < (pre ++ suf)[k].1 ↔ pre.length ≤ k := by
+    intro k hk
+    by_cases hkp : k < pre.length
+    · have h1 : (pre ++ suf)[k] = pre[k] := List.getElem_append_left hkp
+      have h2 := hp _ (List.getElem_mem hkp)
+      have h3 := hne _ (List.getElem_mem hk)
+      rw [h1] at h3 ⊢
+      constructor
+      · intro h4; omega
+      · intro h4; omega
+    · have hks : k - pre.length < suf.length := by
+        rw [List.length_append] at hk; omega
+      have h1 : (pre ++ suf)[k] = suf[k - pre.length] :=
+        List.getElem_append_right (by omega)
+      have h2 := (hsf _ (List.getElem_mem hks))
+      rw [h1]
+      constructor
+      · intro _; omega
+      · intro _; exact h2
+  rw [hlost]
+  rcases hloop with ⟨k, hk, he, hc, hnc⟩ | ⟨he, hnc⟩
+  · rw [he, hidx k hk]
+    constructor
+    · intro hle; exact crit_mono hle hc
+    · intro hc'
+      by_contra hlt
+      exact hnc (crit_mono (show k + 1 ≤ pre.length by omega) hc')
+  · rw [he]
+    constructor
+    · intro h0; omega
+    · intro hc'
+      have := crit_mono (Nat.zero_le _) hc'
+      rw [List.drop_zero] at this
+      exact absurd this hnc
+
+/-- The scan of `assemble.lost_edge`, from the highest run down. -/
+private theorem lost_edge_loop_spec (fuel : Nat) (rows : Slice assemble.Run) (len : Usize)
+    (b : Board) (hlen : b.length ≤ len.val)
+    (hget : ∀ i, i < len.val → ∀ hi : i < rows.val.length,
+      ∃ h : i < b.length, b[i] = ((rows.val[i]).start.val, (rows.val[i]).end.val))
+    (mss ab ar : U64) (i : Usize) (e : U64)
+    (hfuel : i.val ≤ fuel)
+    (hi : i.val ≤ len.val)
+    (hbl : i.val < len.val → b.length = len.val)
+    (hab : ab.val = bytes (b.drop i.val))
+    (har : ar.val + i.val = len.val)
+    (hnc : ¬ crit mss.val (b.drop i.val))
+    (h : assemble.lost_edge_loop rows mss ab ar i = ok e) :
+    (∃ k, ∃ hk : k < b.length, e.val = b[k].1 ∧ crit mss.val (b.drop k) ∧
+        ¬ crit mss.val (b.drop (k + 1))) ∨ (e.val = 0 ∧ ¬ crit mss.val b) := by
+  induction fuel generalizing ab ar i with
+  | zero =>
+    unfold assemble.lost_edge_loop at h
+    have hi0 : i.val = 0 := by omega
+    have hng : ¬ (i > 0#usize) := by
+      intro hgt
+      have : 0 < i.val := hgt
+      omega
+    simp only [hng, ↓reduceIte] at h
+    have he := ok_inj h
+    subst he
+    rw [hi0, List.drop_zero] at hnc
+    exact Or.inr ⟨rfl, hnc⟩
+  | succ fuel ih =>
+    unfold assemble.lost_edge_loop at h
+    split at h
+    · rename_i hgt
+      have hpos : 0 < i.val := hgt
+      obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
+      have hi1e : i1.val = i.val - 1 := (sub_ok i 1#usize i1 hi1).2
+      have hii : i1.val + 1 = i.val := by omega
+      obtain ⟨run, hrun, h⟩ := bind_ok_inv h
+      obtain ⟨hir, hrv⟩ := slice_index_ok rows i1 run hrun
+      obtain ⟨hib, hbv⟩ := hget i1.val (by omega) hir
+      have hbl' : b.length = len.val := by
+        by_cases hc : i.val < len.val
+        · exact hbl hc
+        · omega
+      have hb1 : (b[i1.val]).1 = run.start.val := by simp [hbv, hrv]
+      have hb2 : (b[i1.val]).2 = run.end.val := by simp [hbv, hrv]
+      obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
+      have hi2v := sub_ok run.end run.start i2 hi2
+      obtain ⟨ab1, hab1, h⟩ := bind_ok_inv h
+      have hab1v := add_ok ab i2 ab1 hab1
+      obtain ⟨ar1, har1, h⟩ := bind_ok_inv h
+      have har1v : ar1.val = ar.val + 1 := add_ok ar 1#u64 ar1 har1
+      have hbd : bytes (b.drop i1.val) = (run.end.val - run.start.val) + bytes (b.drop i.val) := by
+        rw [List.drop_eq_getElem_cons hib, hii, bytes_cons, hb1, hb2]
+      split at h
+      · rename_i hge
+        have hge' : 3 ≤ ar1.val := hge
+        have he := ok_inj h
+        subst he
+        refine Or.inl ⟨i1.val, hib, hb1.symm, Or.inl ?_, ?_⟩
+        · rw [List.length_drop]; omega
+        · rw [hii]; exact hnc
+      · rename_i hlt3
+        have hlt3' : ¬ (3 ≤ ar1.val) := hlt3
+        obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
+        have hi3v : i3.val = 2 * mss.val := mul_ok 2#u64 mss i3 hi3
+        split at h
+        · rename_i hgt2
+          have hgt2' : i3.val < ab1.val := hgt2
+          have he := ok_inj h
+          subst he
+          refine Or.inl ⟨i1.val, hib, hb1.symm, Or.inr ?_, ?_⟩
+          · rw [hbd]; omega
+          · rw [hii]; exact hnc
+        · rename_i hle2
+          have hle2' : ¬ (i3.val < ab1.val) := hle2
+          refine ih ab1 ar1 i1 (by omega) (by omega) (fun _ => hbl') (by rw [hbd]; omega)
+            (by omega) ?_ h
+          rintro (h3 | h2)
+          · rw [List.length_drop] at h3; omega
+          · rw [hbd] at h2; omega
+    · rename_i hng
+      have hi0 : i.val = 0 := by
+        have : ¬ (0 < i.val) := hng
+        omega
+      have he := ok_inj h
+      subst he
+      rw [hi0, List.drop_zero] at hnc
+      exact Or.inr ⟨rfl, hnc⟩
+
+/-- RFC 6675 section 4, `IsLost`: the edge `assemble.lost_edge` answers on
+a table whose board is `Apart` is `isLost` on every octet that is not
+SACKed: such an octet is below the edge exactly when it is lost. -/
+theorem lost_edge_rfc (rows : Slice assemble.Run) (len : Usize) (mss e : U64)
+    (h : assemble.lost_edge rows len mss = ok e)
+    (hap : Apart board⟦rows, len⟧) :
+    ∀ s, sacked board⟦rows, len⟧ s = false →
+      (s < e.val ↔ isLost board⟦rows, len⟧ mss.val s = true) := by
+  intro s hs
+  have hd : (board⟦rows, len⟧).drop len.val = [] :=
+    List.drop_of_length_le (board_length_le rows len)
+  have hloop := lost_edge_loop_spec len.val rows len _ (board_length_le rows len)
+    (board_get rows len) mss 0#u64 0#u64 len e (Nat.le_refl _) (Nat.le_refl _)
+    (fun hc => absurd hc (Nat.lt_irrefl _)) (by rw [hd]; rfl) (Nat.zero_add _)
+    (by
+      rw [hd]
+      intro hc
+      rcases hc with hc | hc <;> simp [bytes] at hc) h
+  exact lost_iff hap hs hloop
+
+/-! ## `SetPipe` -/
+
+/-- What the octets `a ≤ s < c`, none SACKed, add to pipe: those at or
+past the edge, and those below `rxt`. -/
+private def holePipe (edge rxt a c : Nat) : Nat := (c - max a edge) + (min c rxt - a)
+
+/-- The sum of `holePipe` over the holes before, between and after the
+runs. -/
+private def holeSum (edge rxt : Nat) : Board → Nat → Nat → Nat
+  | [], a, mx => holePipe edge rxt a mx
+  | r :: rest, a, mx => holePipe edge rxt a r.1 + holeSum edge rxt rest r.2 mx
+
+/-- What one octet that is not SACKed adds to pipe, by the edge. -/
+private def octetEdge (edge rxt s : Nat) : Nat :=
+  (if s < edge then 0 else 1) + (if s < rxt then 1 else 0)
+
+private theorem hole_pipe_val {a c edge rxt r : U64}
+    (h : assemble.hole_pipe a c edge rxt = ok r) :
+    r.val = holePipe edge.val rxt.val a.val c.val := by
+  unfold assemble.hole_pipe at h
+  obtain ⟨i, hi, h⟩ := bind_ok_inv h
+  obtain ⟨live, hlive, h⟩ := bind_ok_inv h
+  obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
+  obtain ⟨again, hagain, h⟩ := bind_ok_inv h
+  have h1 := max64_val hi
+  have h2 := sub0_val hlive
+  have h3 := min64_val hi1
+  have h4 := sub0_val hagain
+  have h5 := add_ok live again r h
+  unfold holePipe
+  omega
+
+private theorem pipe_loop_spec (fuel : Nat) (rows : Slice assemble.Run) (len : Usize)
+    (b : Board) (hlen : b.length ≤ len.val)
+    (hget : ∀ i, i < len.val → ∀ hi : i < rows.val.length,
+      ∃ h : i < b.length, b[i] = ((rows.val[i]).start.val, (rows.val[i]).end.val))
+    (edge rxt p a : U64) (i : Usize) (p' a' : U64)
+    (hfuel : len.val - i.val ≤ fuel)
+    (h : assemble.pipe_loop rows len edge rxt p a i = ok (p', a')) :
+    ∀ mx : Nat, p'.val + holePipe edge.val rxt.val a'.val mx =
+      p.val + holeSum edge.val rxt.val (b.drop i.val) a.val mx := by
+  induction fuel generalizing p a i with
+  | zero =>
+    unfold assemble.pipe_loop at h
+    have hge : ¬ (i < len) := by
+      intro hlt
+      have : i.val < len.val := hlt
+      omega
+    simp only [hge, ↓reduceIte] at h
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
+    intro mx
+    have hd : b.drop i.val = [] := List.drop_of_length_le (by omega)
+    simp only [hd, holeSum]
+  | succ fuel ih =>
+    unfold assemble.pipe_loop at h
+    split at h
+    · rename_i hlt
+      have hltv : i.val < len.val := hlt
+      obtain ⟨run, hrun, h⟩ := bind_ok_inv h
+      obtain ⟨hir, hrv⟩ := slice_index_ok rows i run hrun
+      obtain ⟨hib, hbv⟩ := hget i.val hltv hir
+      have hb1 : (b[i.val]).1 = run.start.val := by simp [hbv, hrv]
+      have hb2 : (b[i.val]).2 = run.end.val := by simp [hbv, hrv]
+      obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
+      have hi1v := hole_pipe_val hi1
+      obtain ⟨p1, hp1, h⟩ := bind_ok_inv h
+      have hp1v := add_ok p i1 p1 hp1
+      obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
+      have hi2v : i2.val = i.val + 1 := add_ok i 1#usize i2 hi2
+      intro mx
+      have hrec := ih p1 run.end i2 (by omega) h mx
+      rw [List.drop_eq_getElem_cons hib]
+      simp only [holeSum]
+      rw [hb1, hb2, ← hi2v]
+      omega
+    · rename_i hge
+      have hgev : ¬ (i.val < len.val) := hge
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
+      intro mx
+      have hd : b.drop i.val = [] := List.drop_of_length_le (by omega)
+      simp only [hd, holeSum]
+
+private theorem pipe_val (rows : Slice assemble.Run) (len : Usize)
+    (b : Board) (hlen : b.length ≤ len.val)
+    (hget : ∀ i, i < len.val → ∀ hi : i < rows.val.length,
+      ∃ h : i < b.length, b[i] = ((rows.val[i]).start.val, (rows.val[i]).end.val))
+    (una mx edge rxt p : U64)
+    (h : assemble.pipe rows len una mx edge rxt = ok p) :
+    p.val = holeSum edge.val rxt.val b una.val mx.val := by
+  unfold assemble.pipe at h
+  obtain ⟨⟨p1, a1⟩, hloop, h⟩ := bind_ok_inv h
+  obtain ⟨i, hi, h⟩ := bind_ok_inv h
+  have hiv := hole_pipe_val hi
+  have hpv := add_ok p1 i p h
+  have hsum := pipe_loop_spec len.val rows len b hlen hget edge rxt 0#u64 una 0#usize p1 a1
+    (by omega) hloop mx.val
+  have h0 : (0#usize : Usize).val = 0 := rfl
+  have h0' : (0#u64 : U64).val = 0 := rfl
+  rw [h0, h0', List.drop_zero] at hsum
+  omega
+
+private theorem range_split {a c d : Nat} (hac : a ≤ c) (hcd : c ≤ d) :
+    List.range' a (d - a) = List.range' a (c - a) ++ List.range' c (d - c) := by
+  obtain ⟨m, rfl⟩ : ∃ m, c = a + m := ⟨c - a, by omega⟩
+  obtain ⟨n, rfl⟩ : ∃ n, d = a + m + n := ⟨d - (a + m), by omega⟩
+  rw [show a + m + n - a = m + n by omega, show a + m - a = m by omega,
+    show a + m + n - (a + m) = n by omega, List.range'_append_1]
+
+private theorem range_sum (edge rxt : Nat) (n a : Nat) :
+    ((List.range' a n).map (octetEdge edge rxt)).sum = holePipe edge rxt a (a + n) := by
+  induction n generalizing a with
+  | zero =>
+    simp only [List.range'_zero, List.map_nil, List.sum_nil, holePipe, Nat.add_zero]
+    omega
+  | succ n ih =>
+    rw [List.range'_succ, List.map_cons, List.sum_cons, ih (a + 1)]
+    unfold holePipe octetEdge
+    split_ifs <;> omega
+
+private theorem range_sum' (edge rxt a c : Nat) :
+    ((List.range' a (c - a)).map (octetEdge edge rxt)).sum = holePipe edge rxt a c := by
+  rw [range_sum]
+  unfold holePipe
+  omega
+
+/-- The octets `a ≤ s < mx` that are not SACKed are those of the holes
+before, between and after the runs. -/
+private theorem unsacked_sum (edge rxt mx : Nat) (b : Board) :
+    ∀ a, (∀ r ∈ b, r.1 < r.2) → b.Pairwise (fun r q => r.2 < q.1) →
+    (∀ r ∈ b, a ≤ r.1) → (∀ r ∈ b, r.2 ≤ mx) →
+    (((List.range' a (mx - a)).filter fun s => !sacked b s).map (octetEdge edge rxt)).sum =
+      holeSum edge rxt b a mx := by
+  induction b with
+  | nil =>
+    intro a _ _ _ _
+    have hf : (List.range' a (mx - a)).filter (fun s => !sacked [] s) =
+        List.range' a (mx - a) := by
+      rw [List.filter_eq_self]
+      intro s _
+      simp [sacked]
+    rw [hf, range_sum']
+    simp only [holeSum]
+  | cons r rest ih =>
+    intro a hne hpw ha hmx
+    have hr := hne r List.mem_cons_self
+    have har := ha r List.mem_cons_self
+    have hrm := hmx r List.mem_cons_self
+    have hp := List.pairwise_cons.1 hpw
+    have h1 : (List.range' a (r.1 - a)).filter (fun s => !sacked (r :: rest) s) =
+        List.range' a (r.1 - a) := by
+      rw [List.filter_eq_self]
+      intro s hs
+      have hs' := List.mem_range'_1.1 hs
+      have hf : sacked (r :: rest) s = false := by
+        rw [sacked_false_iff]
+        intro q hq
+        rcases List.mem_cons.1 hq with hq | hq
+        · rw [hq]; left; omega
+        · have := hp.1 q hq
+          left; omega
+      simp [hf]
+    have h2 : (List.range' r.1 (r.2 - r.1)).filter (fun s => !sacked (r :: rest) s) = [] := by
+      rw [List.filter_eq_nil_iff]
+      intro s hs
+      have hs' := List.mem_range'_1.1 hs
+      have ht : sacked (r :: rest) s = true :=
+        sacked_true_of 0 (Nat.zero_lt_succ _) (show r.1 ≤ s by omega) (show s < r.2 by omega)
+      simp [ht]
+    have h3 : (List.range' r.2 (mx - r.2)).filter (fun s => !sacked (r :: rest) s) =
+        (List.range' r.2 (mx - r.2)).filter (fun s => !sacked rest s) := by
+      apply List.filter_congr
+      intro s hs
+      have hs' := List.mem_range'_1.1 hs
+      have hf : (decide (r.1 ≤ s) && decide (s < r.2)) = false := by
+        simp
+        omega
+      show (!sacked (r :: rest) s) = (!sacked rest s)
+      unfold sacked
+      rw [List.any_cons, hf, Bool.false_or]
+    rw [range_split har (show r.1 ≤ mx by omega), range_split (Nat.le_of_lt hr) hrm]
+    simp only [List.filter_append, List.map_append, List.sum_append_nat]
+    rw [h1, h2, h3, range_sum',
+      ih r.2 (fun x hx => hne x (List.mem_cons_of_mem _ hx)) hp.2
+        (fun q hq => Nat.le_of_lt (hp.1 q hq)) (fun q hq => hmx q (List.mem_cons_of_mem _ hq))]
+    simp only [holeSum, List.map_nil, List.sum_nil, Nat.zero_add]
+
+private theorem pipe_ok {b : Board} {smss una mx edge rxt p : Nat} (hap : Apart b)
+    (hin : ∀ r ∈ b, una ≤ r.1 ∧ r.2 ≤ mx)
+    (hedge : ∀ s, sacked b s = false → (s < edge ↔ isLost b smss s = true))
+    (hpv : p = holeSum edge rxt b una mx) : PipeOk b smss una mx rxt p := by
+  unfold PipeOk TcpProtoSpec.SackRecovery.pipe
+  rw [hpv, ← unsacked_sum edge rxt mx b una ((apart_iff b).1 hap).1 ((apart_iff b).1 hap).2
+    (fun r hr => (hin r hr).1) (fun r hr => (hin r hr).2)]
+  congr 1
+  apply List.map_congr_left
+  intro s hs
+  have hs' : sacked b s = false := by
+    have := (List.mem_filter.1 hs).2
+    simpa using this
+  have hiff := hedge s hs'
+  unfold octetPipe octetEdge
+  by_cases hl : isLost b smss s = true
+  · have hlt : s < edge := hiff.2 hl
+    simp [hl, hlt]
+  · have hnl : ¬ s < edge := fun h => hl (hiff.1 h)
+    simp [hl, hnl]
+
+/-- RFC 6675 section 4, `SetPipe`: what `assemble.pipe` answers for `una`,
+`max`, the edge and `rxt`, on a table whose board is `Apart` with every run
+inside `una ≤ start` and `stop ≤ max`, and with the edge as
+`lost_edge_rfc` gives it, is the pipe `SetPipe ()` "MUST set": the sum,
+over each octet from `una` up to `max` that is not SACKed, of one unless
+it is lost and one more when it is below `rxt`. -/
+theorem pipe_rfc (rows : Slice assemble.Run) (len : Usize) (mss una mx edge rxt p : U64)
+    (h : assemble.pipe rows len una mx edge rxt = ok p)
+    (hap : Apart board⟦rows, len⟧)
+    (hin : ∀ r ∈ board⟦rows, len⟧, una.val ≤ r.1 ∧ r.2 ≤ mx.val)
+    (hedge : ∀ s, sacked board⟦rows, len⟧ s = false →
+      (s < edge.val ↔ isLost board⟦rows, len⟧ mss.val s = true)) :
+    PipeOk board⟦rows, len⟧ mss.val una.val mx.val rxt.val p.val :=
+  pipe_ok hap hin hedge
+    (pipe_val rows len _ (board_length_le rows len) (board_get rows len) una mx edge rxt p h)
+
+/-! ## The first hole and `NextSeg` rule (1) -/
+
+private theorem first_hole_loop_spec (fuel : Nat) (rows : Slice assemble.Run) (len : Usize)
+    (b : Board) (hlen : b.length ≤ len.val)
+    (hget : ∀ i, i < len.val → ∀ hi : i < rows.val.length,
+      ∃ h : i < b.length, b[i] = ((rows.val[i]).start.val, (rows.val[i]).end.val))
+    (hap : Apart b) (frm : Nat) (mx cur : U64) (i : Usize) (hs he : U64)
+    (hfuel : len.val - i.val ≤ fuel)
+    (hfc : frm ≤ cur.val) (hcm : cur.val < mx.val)
+    (hsk : ∀ s, frm ≤ s → s < cur.val → sacked b s = true)
+    (hprev : ∀ j (hj : j < b.length), j < i.val → b[j].2 ≤ cur.val)
+    (h : assemble.first_hole_loop rows len mx cur i = ok (hs, he)) :
+    frm ≤ hs.val ∧ (∀ s, frm ≤ s → s < hs.val → sacked b s = true) ∧
+    ((hs.val < he.val ∧ he.val ≤ mx.val ∧
+        ∀ s, hs.val ≤ s → s < he.val → sacked b s = false) ∨
+      (hs.val = mx.val ∧ he.val = mx.val)) := by
+  induction fuel generalizing cur i with
+  | zero =>
+    unfold assemble.first_hole_loop at h
+    have hge : ¬ (i < len) := by
+      intro hlt
+      have : i.val < len.val := hlt
+      omega
+    simp only [hge, ↓reduceIte] at h
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
+    exact ⟨hfc, hsk, Or.inl ⟨hcm, Nat.le_refl _, fun s h1 _ =>
+      unsacked_of hap _ _ s hprev h1 (fun hi => absurd hi (by omega))⟩⟩
+  | succ fuel ih =>
+    unfold assemble.first_hole_loop at h
+    split at h
+    · rename_i hlt
+      have hltv : i.val < len.val := hlt
+      obtain ⟨run, hrun, h⟩ := bind_ok_inv h
+      obtain ⟨hir, hrv⟩ := slice_index_ok rows i run hrun
+      obtain ⟨hib, hbv⟩ := hget i.val hltv hir
+      have hb1 : (b[i.val]).1 = run.start.val := by simp [hbv, hrv]
+      have hb2 : (b[i.val]).2 = run.end.val := by simp [hbv, hrv]
+      split at h
+      · rename_i hle
+        have hlev : run.end.val ≤ cur.val := hle
+        obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
+        have hi1v : i1.val = i.val + 1 := add_ok i 1#usize i1 hi1
+        refine ih cur i1 (by omega) hfc hcm hsk ?_ h
+        intro j hj hji
+        by_cases hjlt : j < i.val
+        · exact hprev j hj hjlt
+        · have hje : j = i.val := by omega
+          subst hje
+          rw [hb2]; exact hlev
+      · rename_i hgt
+        have hgtv : cur.val < run.end.val := by
+          have : ¬ (run.end.val ≤ cur.val) := hgt
+          omega
+        split at h
+        · rename_i hsc
+          have hscv : cur.val < run.start.val := hsc
+          obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
+          have hi1v := min64_val hi1
+          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
+          refine ⟨hfc, hsk, Or.inl ⟨by omega, by omega, fun s h1 h2 => ?_⟩⟩
+          exact unsacked_of hap _ _ s hprev h1 (fun hi => by rw [hb1]; omega)
+        · rename_i hsc
+          have hscv : run.start.val ≤ cur.val := by
+            have : ¬ (cur.val < run.start.val) := hsc
+            omega
+          split at h
+          · rename_i hem
+            have hemv : mx.val ≤ run.end.val := hem
+            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
+            refine ⟨by omega, ?_, Or.inr ⟨rfl, rfl⟩⟩
+            intro s h1 h2
+            by_cases hsc' : s < cur.val
+            · exact hsk s h1 hsc'
+            · exact sacked_true_of i.val hib (by rw [hb1]; omega) (by rw [hb2]; omega)
+          · rename_i hem
+            have hemv : run.end.val < mx.val := by
+              have : ¬ (mx.val ≤ run.end.val) := hem
+              omega
+            obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
+            have hi1v : i1.val = i.val + 1 := add_ok i 1#usize i1 hi1
+            refine ih run.end i1 (by omega) (by omega) hemv ?_ ?_ h
+            · intro s h1 h2
+              by_cases hsc' : s < cur.val
+              · exact hsk s h1 hsc'
+              · exact sacked_true_of i.val hib (by rw [hb1]; omega) (by rw [hb2]; omega)
+            · intro j hj hji
+              by_cases hjlt : j < i.val
+              · have := hprev j hj hjlt
+                omega
+              · have hje : j = i.val := by omega
+                subst hje
+                rw [hb2]
+    · rename_i hge
+      have hgev : ¬ (i.val < len.val) := hge
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
+      exact ⟨hfc, hsk, Or.inl ⟨hcm, Nat.le_refl _, fun s h1 _ =>
+        unsacked_of hap _ _ s hprev h1 (fun hi => absurd hi (by omega))⟩⟩
+
+/-- RFC 6675 (the scoreboard read for a retransmission): on a table whose
+board is `Apart`, `assemble.first_hole` asked from `from` up to `max`
+answers `(from, from)` when `max ≤ from`; otherwise every octet from
+`from` up to the start it answers is SACKed, and either no octet from the
+start up to the end it answers is SACKed, the end at most `max`, or every
+octet from `from` up to `max` is SACKed and it answers `(max, max)`. -/
+theorem first_hole_rfc (rows : Slice assemble.Run) (len : Usize) (frm mx hs he : U64)
+    (h : assemble.first_hole rows len frm mx = ok (hs, he))
+    (hap : Apart board⟦rows, len⟧) :
+    (mx.val ≤ frm.val ∧ hs.val = frm.val ∧ he.val = frm.val) ∨
+    (frm.val < mx.val ∧ frm.val ≤ hs.val ∧
+      (∀ s, frm.val ≤ s → s < hs.val → sacked board⟦rows, len⟧ s = true) ∧
+      ((hs.val < he.val ∧ he.val ≤ mx.val ∧
+          ∀ s, hs.val ≤ s → s < he.val → sacked board⟦rows, len⟧ s = false) ∨
+        (hs.val = mx.val ∧ he.val = mx.val))) := by
+  unfold assemble.first_hole at h
+  split at h
+  · rename_i hge
+    have hgev : mx.val ≤ frm.val := hge
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
+    exact Or.inl ⟨hgev, rfl, rfl⟩
+  · rename_i hlt
+    have hltv : frm.val < mx.val := by
+      have : ¬ (mx.val ≤ frm.val) := hlt
+      omega
+    exact Or.inr ⟨hltv, first_hole_loop_spec len.val rows len _ (board_length_le rows len)
+      (board_get rows len) hap frm.val mx frm 0#usize hs he (by omega) (Nat.le_refl _) hltv
+      (fun s h1 h2 => by omega) (fun j _ hji => absurd hji (Nat.not_lt_zero _)) h⟩
+
+private theorem foldl_max_ge (l : List Nat) (init : Nat) :
+    init ≤ l.foldl max init ∧ ∀ x ∈ l, x ≤ l.foldl max init := by
+  induction l generalizing init with
+  | nil => simp
+  | cons a t ih =>
+    simp only [List.foldl_cons]
+    have h := ih (max init a)
+    refine ⟨by omega, ?_⟩
+    intro x hx
+    rcases List.mem_cons.1 hx with hx | hx
+    · rw [hx]; omega
+    · exact h.2 x hx
+
+private theorem le_highest {b : Board} {r : Nat × Nat} (hr : r ∈ b) : r.2 ≤ highestSacked b := by
+  unfold highestSacked
+  exact (foldl_max_ge _ 0).2 r.2 (List.mem_map.2 ⟨r, hr, rfl⟩)
+
+/-- A lost octet has a SACKed octet more than one above it. -/
+private theorem lost_above {b : Board} {smss s : Nat} (h : isLost b smss s = true) :
+    ∃ r ∈ b, s + 1 < r.2 := by
+  unfold isLost dupThresh at h
+  simp only [Bool.or_eq_true, decide_eq_true_eq] at h
+  rcases h with h | h
+  · unfold runsAbove at h
+    obtain ⟨r, hr⟩ := List.exists_mem_of_length_pos
+      (l := b.filter fun r => decide (max r.1 (s + 1) < r.2)) (by omega)
+    have hm := List.mem_filter.1 hr
+    have hlt : max r.1 (s + 1) < r.2 := of_decide_eq_true hm.2
+    exact ⟨r, hm.1, by omega⟩
+  · unfold octetsAbove at h
+    obtain ⟨r, hr, hpos⟩ := sum_pos_exists b (fun r => r.2 - max r.1 (s + 1)) (by omega)
+    have hpos' : 0 < r.2 - max r.1 (s + 1) := hpos
+    exact ⟨r, hr, by omega⟩
+
+/-- A hole that starts at a lost octet ends at or before the start of a
+SACKed run: the octets SACKed above the lost octet lie past the hole. -/
+theorem lost_hole_end {b : Board} (hap : Apart b) {smss hs he : Nat}
+    (hl : isLost b smss hs = true)
+    (hun : ∀ s, hs ≤ s → s < he → sacked b s = false) (hlt : hs < he) :
+    ∃ r ∈ b, he ≤ r.1 ∧ r.1 < r.2 := by
+  obtain ⟨r, hr, hgt⟩ := lost_above hl
+  have hne := ((apart_iff b).1 hap).1 r hr
+  refine ⟨r, hr, ?_, hne⟩
+  by_cases h1 : hs ≤ r.1
+  · by_cases hc : r.1 < he
+    · have := (sacked_false_iff.1 (hun r.1 h1 hc)) r hr
+      omega
+    · omega
+  · have := (sacked_false_iff.1 (hun hs (Nat.le_refl _) hlt)) r hr
+    omega
+
+private theorem next_lost_pure {b : Board} {smss una mx rxt frm edge hs he : Nat}
+    (hfrm : frm = max una rxt)
+    (hin : ∀ r ∈ b, r.2 ≤ mx)
+    (hedge : ∀ s, sacked b s = false → (s < edge ↔ isLost b smss s = true))
+    (hfh : (edge ≤ frm ∧ hs = frm ∧ he = frm) ∨
+      (frm < edge ∧ frm ≤ hs ∧ (∀ s, frm ≤ s → s < hs → sacked b s = true) ∧
+        ((hs < he ∧ he ≤ edge ∧ ∀ s, hs ≤ s → s < he → sacked b s = false) ∨
+          (hs = edge ∧ he = edge)))) :
+    (hs < he →
+      Rule1 b smss una mx rxt hs ∧ (∀ s, s < hs → ¬ Rule1 b smss una mx rxt s) ∧
+      (∀ s, hs ≤ s → s < he → sacked b s = false)) ∧
+    (¬ hs < he → ∀ s, ¬ Rule1 b smss una mx rxt s) := by
+  have key : ∀ s, Rule1 b smss una mx rxt s → frm ≤ s ∧ s < edge ∧ sacked b s = false := by
+    intro s hr
+    unfold Rule1 at hr
+    obtain ⟨h1, _, h3, h4, _, h6⟩ := hr
+    exact ⟨by omega, (hedge s h3).2 h6, h3⟩
+  rcases hfh with ⟨h1, h2, h3⟩ | ⟨h1, h2, h3, h4⟩
+  · refine ⟨fun hlt => absurd hlt (by omega), fun _ s hr => ?_⟩
+    have := key s hr
+    omega
+  · rcases h4 with ⟨h5, h6, h7⟩ | ⟨h5, h6⟩
+    · refine ⟨fun _ => ⟨?_, ?_, h7⟩, fun hn => absurd h5 hn⟩
+      · have hun := h7 hs (Nat.le_refl _) h5
+        have hl := (hedge hs hun).1 (by omega)
+        obtain ⟨r, hr, hgt⟩ := lost_above hl
+        have hrm := hin r hr
+        have hrh := le_highest hr
+        unfold Rule1
+        exact ⟨by omega, by omega, hun, by omega, by omega, hl⟩
+      · intro s hlt hr
+        have hk := key s hr
+        have hsk := h3 s hk.1 hlt
+        rw [hk.2.2] at hsk
+        exact absurd hsk (by decide)
+    · refine ⟨fun hlt => absurd hlt (by omega), fun _ s hr => ?_⟩
+      have hk := key s hr
+      have hsk := h3 s hk.1 (by omega)
+      rw [hk.2.2] at hsk
+      exact absurd hsk (by decide)
+
+/-- RFC 6675 section 4, `NextSeg` rule (1): on a table whose board is
+`Apart` with every run ending at or before `max`, `assemble.first_hole`
+asked from `max una rxt` up to the edge of `lost_edge_rfc` answers the
+smallest octet that meets rule (1) ("(1.a) S2 is greater than HighRxt",
+"(1.b) S2 is less than the highest octet covered by any received SACK",
+"(1.c) IsLost (S2) returns true"), with an end up to which no octet is
+SACKed; and an empty interval exactly when no octet meets the rule. -/
+theorem next_lost_rfc (rows : Slice assemble.Run) (len : Usize)
+    (mss una mx rxt frm edge hs he : U64)
+    (hfrm : seq.max64 una rxt = ok frm)
+    (h : assemble.first_hole rows len frm edge = ok (hs, he))
+    (hap : Apart board⟦rows, len⟧)
+    (hin : ∀ r ∈ board⟦rows, len⟧, r.2 ≤ mx.val)
+    (hedge : ∀ s, sacked board⟦rows, len⟧ s = false →
+      (s < edge.val ↔ isLost board⟦rows, len⟧ mss.val s = true)) :
+    (hs.val < he.val →
+      Rule1 board⟦rows, len⟧ mss.val una.val mx.val rxt.val hs.val ∧
+      (∀ s, s < hs.val → ¬ Rule1 board⟦rows, len⟧ mss.val una.val mx.val rxt.val s) ∧
+      (∀ s, hs.val ≤ s → s < he.val → sacked board⟦rows, len⟧ s = false)) ∧
+    (¬ hs.val < he.val →
+      ∀ s, ¬ Rule1 board⟦rows, len⟧ mss.val una.val mx.val rxt.val s) :=
+  next_lost_pure (max64_val hfrm) hin hedge (first_hole_rfc rows len frm edge hs he h hap)
+
+/-! ## The methods of `Runs<E>` under the storage law -/
+
+/-- `Runs::lost_edge` is `assemble.lost_edge` on the rows the storage
+shows, for storage that keeps `PoolProofs.Lawful`. -/
+theorem runs_lost_edge_eq {E : Type} (r : core.convert.AsRef E (Slice assemble.Run))
+    (m : core.convert.AsMut E (Slice assemble.Run)) (lw : PoolProofs.Lawful r m)
+    (t : assemble.Runs E) (mss : U64) :
+    assemble.Runs.lost_edge r m t mss = assemble.lost_edge (lw.view t.rows) t.len mss := by
+  unfold assemble.Runs.lost_edge
+  simp only [lw.as_ref, bind_ok]
+
+/-- `Runs::pipe` is `assemble.pipe` on the rows the storage shows. -/
+theorem runs_pipe_eq {E : Type} (r : core.convert.AsRef E (Slice assemble.Run))
+    (m : core.convert.AsMut E (Slice assemble.Run)) (lw : PoolProofs.Lawful r m)
+    (t : assemble.Runs E) (una mx edge rxt : U64) :
+    assemble.Runs.pipe r m t una mx edge rxt =
+      assemble.pipe (lw.view t.rows) t.len una mx edge rxt := by
+  unfold assemble.Runs.pipe
+  simp only [lw.as_ref, bind_ok]
+
+/-- `Runs::first_hole` is `assemble.first_hole` on the rows the storage
+shows. -/
+theorem runs_first_hole_eq {E : Type} (r : core.convert.AsRef E (Slice assemble.Run))
+    (m : core.convert.AsMut E (Slice assemble.Run)) (lw : PoolProofs.Lawful r m)
+    (t : assemble.Runs E) (frm mx : U64) :
+    assemble.Runs.first_hole r m t frm mx =
+      assemble.first_hole (lw.view t.rows) t.len frm mx := by
+  unfold assemble.Runs.first_hole
+  simp only [lw.as_ref, bind_ok]
+
+/-! ## Witnesses
+
+A table of one run, `[12, 20)`, with `una = 10`, `max = 24`, SMSS 2 and
+nothing sent again (`rxt = 10`). The 8 octets of the run are more than two
+segments, so the octets 10 and 11 below it are lost and the edge is 12;
+the octets 20 to 23 above it are not lost, so pipe is 4; the first lost
+hole is `[10, 12)`. -/
+
+section Witnesses
+
+/-- The rows of the example table: one run, `[12, 20)`. -/
+@[expose] def exRows : Slice assemble.Run :=
+  Slice.from [{ start := 12#u64, «end» := 20#u64 }] (by
+    have : 4294967295 ≤ Usize.max := by scalar_tac
+    simp; omega)
+
+theorem exRows_val : exRows.val = [{ start := 12#u64, «end» := 20#u64 }] := by
+  simp [exRows]
+
+theorem exRows_index :
+    exRows.index_usize 0#usize = ok { start := 12#u64, «end» := 20#u64 } :=
+  idx_lit _ _ _ (by simp [exRows_val])
+
+/-- The board of the example table. -/
+theorem witness_board : board⟦exRows, 1#usize⟧ = [(12, 20)] := by
+  simp [exRows_val]
+
+/-- The example's board is `Apart`. -/
+theorem witness_apart : Apart board⟦exRows, 1#usize⟧ := by
+  rw [witness_board]; decide
+
+/-- The example's run lies in `una ≤ start` and `stop ≤ max`. -/
+theorem witness_within :
+    ∀ r ∈ board⟦exRows, 1#usize⟧, (10#u64 : U64).val ≤ r.1 ∧ r.2 ≤ (24#u64 : U64).val := by
+  rw [witness_board]
+  intro r hr
+  rw [List.mem_singleton] at hr
+  subst hr
+  decide
+
+/-- `assemble.lost_edge` on the example: the edge is 12. -/
+theorem witness_lost_edge : assemble.lost_edge exRows 1#usize 2#u64 = ok 12#u64 := by
+  unfold assemble.lost_edge
+  rw [assemble.lost_edge_loop]
+  simp [exRows_index,
+    sub_lit (x := 1#usize) (y := 1#usize) (z := 0#usize) (by simp),
+    sub_lit (x := 20#u64) (y := 12#u64) (z := 8#u64) (by simp),
+    add_lit (x := 0#u64) (y := 8#u64) (z := 8#u64) (by simp),
+    add_lit (x := 0#u64) (y := 1#u64) (z := 1#u64) (by simp),
+    mul_lit (x := 2#u64) (y := 2#u64) (z := 4#u64) (by simp)]
+
+/-- `lost_edge_rfc` on the example: its hypotheses hold together. -/
+theorem witness_lost_edge_rfc :
+    ∀ s, sacked board⟦exRows, 1#usize⟧ s = false →
+      (s < (12#u64 : U64).val ↔ isLost board⟦exRows, 1#usize⟧ (2#u64 : U64).val s = true) :=
+  lost_edge_rfc exRows 1#usize 2#u64 12#u64 witness_lost_edge witness_apart
+
+/-- `assemble.pipe` on the example: pipe is 4. -/
+theorem witness_pipe :
+    assemble.pipe exRows 1#usize 10#u64 24#u64 12#u64 10#u64 = ok 4#u64 := by
+  have stop : assemble.pipe_loop exRows 1#usize 12#u64 10#u64 0#u64 20#u64 1#usize =
+      ok (0#u64, 20#u64) := by
+    rw [assemble.pipe_loop]; simp
+  unfold assemble.pipe
+  rw [assemble.pipe_loop]
+  simp [exRows_index, assemble.hole_pipe, seq.max64, seq.min64, seq.sub0, stop,
+    sat_lit (x := 12#u64) (y := 12#u64) (z := 0#u64) (by simp),
+    sat_lit (x := 10#u64) (y := 10#u64) (z := 0#u64) (by simp),
+    add_lit (x := 0#u64) (y := 0#u64) (z := 0#u64) (by simp),
+    add_lit (x := 0#usize) (y := 1#usize) (z := 1#usize) (by simp),
+    sat_lit (x := 24#u64) (y := 20#u64) (z := 4#u64) (by simp),
+    sat_lit (x := 10#u64) (y := 20#u64) (z := 0#u64) (by simp),
+    add_lit (x := 4#u64) (y := 0#u64) (z := 4#u64) (by simp),
+    add_lit (x := 0#u64) (y := 4#u64) (z := 4#u64) (by simp)]
+
+/-- `pipe_rfc` on the example: its hypotheses hold together, and the pipe
+it gives is 4. -/
+theorem witness_pipe_rfc :
+    PipeOk board⟦exRows, 1#usize⟧ (2#u64 : U64).val (10#u64 : U64).val (24#u64 : U64).val
+      (10#u64 : U64).val (4#u64 : U64).val :=
+  pipe_rfc exRows 1#usize 2#u64 10#u64 24#u64 12#u64 10#u64 4#u64 witness_pipe witness_apart
+    witness_within witness_lost_edge_rfc
+
+/-- The spec's `SetPipe` on the example board, computed by itself. -/
+example : PipeOk [(12, 20)] 2 10 24 10 4 := by decide
+
+/-- `assemble.first_hole` on the example, from `max una rxt = 10` up to
+the edge 12: the hole `[10, 12)`. -/
+theorem witness_first_hole :
+    assemble.first_hole exRows 1#usize 10#u64 12#u64 = ok (10#u64, 12#u64) := by
+  unfold assemble.first_hole
+  rw [assemble.first_hole_loop]
+  simp [exRows_index, seq.min64]
+
+theorem witness_max64 : seq.max64 10#u64 10#u64 = ok 10#u64 := by
+  simp [seq.max64]
+
+/-- `next_lost_rfc` on the example: its hypotheses hold together, and
+octet 10 meets rule (1). -/
+theorem witness_next_lost_rfc :
+    Rule1 board⟦exRows, 1#usize⟧ (2#u64 : U64).val (10#u64 : U64).val (24#u64 : U64).val
+      (10#u64 : U64).val (10#u64 : U64).val :=
+  ((next_lost_rfc exRows 1#usize 2#u64 10#u64 24#u64 10#u64 10#u64 12#u64 10#u64 12#u64
+    witness_max64 witness_first_hole witness_apart (fun r hr => (witness_within r hr).2)
+    witness_lost_edge_rfc).1 (by decide)).1
+
+/-- `first_hole_rfc` on the example: its hypotheses hold together. -/
+example := first_hole_rfc exRows 1#usize 10#u64 12#u64 10#u64 12#u64 witness_first_hole
+  witness_apart
+
+end Witnesses
+
+end TcpLayerScoreboard
+
+end

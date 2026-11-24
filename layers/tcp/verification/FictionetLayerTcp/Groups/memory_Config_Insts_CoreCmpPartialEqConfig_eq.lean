@@ -29,7 +29,10 @@ def memory.Config.Insts.CoreCmpPartialEqConfig.eq
     if self.receive_bytes = other.receive_bytes
     then
       if self.send_bytes = other.send_bytes
-      then ok (self.resets = other.resets)
+      then
+        if self.runs = other.runs
+        then ok (self.resets = other.resets)
+        else ok false
       else ok false
     else ok false
   else ok false

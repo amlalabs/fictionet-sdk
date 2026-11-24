@@ -3,13 +3,16 @@
 //! in place in the row's buffers, each answered with the RFC's own error
 //! where the RFC refuses it.
 
+use fictionet_core::rtt::{Tcp as Estimator, TcpConfig};
 use fictionet_proto_tcp::segment::{self, Network};
 
 use crate::arrive::Seg;
+use crate::assemble::Run;
+use crate::congestion::Congestion;
 use crate::conn::{
-    Bound, COLD_RX, CloseReport, Conn, DEFAULT_MSS_V4, DEFAULT_MSS_V6, Ecn, EcnState, Ends, Fin,
-    IcmpReport, Isn, MSS_V4, MSS_V6, Opened, RecvCold, ReopenState, Reset, Sack, SendCold, Stamps,
-    State, Timers,
+    Bound, COLD_DEFERRED, COLD_RX, CloseReport, Conn, DEFAULT_MSS_V4, DEFAULT_MSS_V6, Ecn,
+    EcnState, Ends, Fin, IcmpReport, Isn, MSS_V4, MSS_V6, Opened, RecvCold, ReopenState, Reset,
+    Sack, SendCold, Stamps, State, Timers,
 };
 use crate::output::shift_for;
 use crate::seq::CYCLE;
@@ -99,7 +102,7 @@ pub const fn unspecified_remote(network: &Network) -> bool {
     }
 }
 
-impl<B> Conn<B> {
+impl<B, E> Conn<B, E> {
     /// The refusal of an active OPEN to `ends` (section 3.10.1), or `None`
     /// when it is carried out: "error: connection already exists" in every
     /// state but CLOSED and LISTEN, "error: remote socket unspecified"
@@ -186,7 +189,7 @@ impl<B> Conn<B> {
     }
 }
 
-impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
+impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// The MSS this end offers, and the send MSS before the peer's option,
     /// on `network`.
     const fn mss_for(network: &Network) -> (u64, u64) {
@@ -206,6 +209,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         self.send.max_window = 0;
         self.send.fin = Fin::None;
         self.send_cold = SendCold::EMPTY;
+        self.sacked.clear();
         self.send.buffer.clear();
         self.recv.buffer.clear();
         self.recv.early.clear();
@@ -230,6 +234,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             ..EcnState::OFF
         };
         self.cc.cubic = crate::congestion::Cubic::INITIAL;
+        self.rtt_config = TcpConfig::default();
+        self.rtt = Estimator::new(&self.rtt_config);
+        self.congestion = Congestion::new(DEFAULT_MSS_V4);
+        self.reset = Reset::None;
+        self.cold_mask &= !COLD_DEFERRED;
         self.reports.close = CloseReport::None;
         self.reports.urgent = false;
         self.reports.icmp = IcmpReport::NONE;
@@ -292,6 +301,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         let mss = Self::mss_for(&ends.network);
         self.agreed.receive_mss = mss.0;
         self.agreed.send_mss = mss.1;
+        self.congestion = Congestion::new(mss.1);
         self.recv.edge = CYCLE;
         self.recv.next = CYCLE;
         self.recv_cold.consumed = CYCLE;
@@ -521,9 +531,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         // <SEQ=SND.NXT><CTL=RST>: SND.NXT is the highest position sent
         // (`send.max`).
         if sends {
+            let tos = if matches!(self.agreed.ecn, Ecn::On) {
+                self.tos & 0xfc
+            } else {
+                self.tos
+            };
             self.reset = Reset::Owed {
                 ends: self.ends,
                 seq: crate::seq::wire(self.send.max),
+                tos,
+                hop_limit: self.hop_limit,
             };
         }
         self.close_row();
@@ -534,7 +551,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     }
 }
 
-impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
+impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Counts `count` octets the user wrote in place into the send
     /// buffer's free room (`Ring::free_mut`) as held (SEND in place).
     pub fn commit(&mut self, count: usize) {
@@ -596,6 +613,36 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         }
     }
 
+    /// SEND of `data` copied into the send buffer (section 3.10.2), with the
+    /// URGENT flag (RFC 9293 section 3.8.5, MUST-30/31).
+    ///
+    /// Either all of `data` is queued, or `InsufficientResources` is returned
+    /// without changing the buffer.
+    ///
+    /// # Errors
+    ///
+    /// As `send_refusal`; `InsufficientResources` when the send buffer has
+    /// fewer than `data.len()` free octets.
+    #[cold]
+    #[inline(never)]
+    pub fn send_data(&mut self, data: &[u8], urgent: bool) -> Result<(), CallError> {
+        self.owes = true;
+        if let Some(e) = self.send_refusal() {
+            return Err(e);
+        }
+        if data.len() > self.send.buffer.room() {
+            return Err(CallError::InsufficientResources);
+        }
+        let _ = self.send.buffer.write(data);
+        if urgent {
+            let end = self.send.una.saturating_add(self.send.buffer.len as u64);
+            self.send_cold.urgent = end;
+            self.send_cold.urgent_active = true;
+            self.refresh_cold_mask();
+        }
+        Ok(())
+    }
+
     /// The octets in the send buffer: sent and not acknowledged, and not
     /// yet sent (STATUS, section 3.10.6: "send buffer").
     #[must_use]
@@ -611,7 +658,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     }
 }
 
-impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
+impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
+    /// Enables or disables Nagle's algorithm (RFC 9293 section 3.7.4, MUST-17).
+    pub const fn set_nagle(&mut self, enabled: bool) {
+        self.nagle = if enabled {
+            crate::conn::Nagle::On
+        } else {
+            crate::conn::Nagle::Off
+        };
+    }
+
     /// Turns Nagle's algorithm off: small segments go at once.
     pub const fn set_nagle_off(&mut self) {
         self.nagle = crate::conn::Nagle::Off;

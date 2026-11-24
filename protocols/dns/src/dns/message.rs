@@ -33,6 +33,47 @@ pub enum Error {
     /// An OPT record breaks a rule of its own (RFC 6891 section 7: a
     /// problem in the OPT record itself).
     Opt(OptFault),
+    /// A message to write breaks a rule that binds senders only (the
+    /// spec's `SenderRules`): a receiver reads such a message as it is.
+    Sender(SenderFault),
+}
+
+/// The rules a sent message must keep that a received one need not, the
+/// spec's `SenderRules` beyond Z (`Error::Flags`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SenderFault {
+    /// A record's TTL has its sign bit set: "a TTL value is an unsigned
+    /// number, with a minimum value of 0, and a maximum value of
+    /// 2147483647" (RFC 2181 section 8).
+    Ttl,
+    /// A record has a TYPE only a question may carry, 251 to 255 (IXFR,
+    /// AXFR, MAILB, MAILA and `*`; RFC 1035 3.2.3).
+    QueryOnlyType,
+    /// A record has CLASS ANY (255) and is not a TSIG or SIG(0) record in
+    /// the additional section: 255 is a QCLASS (RFC 1035 3.2.5), and the
+    /// meta-RRs RFC 6891 6.1.1 names are the only records sent with it.
+    AnyClass,
+    /// A TSIG record (TYPE 250) outside the additional section, or with a
+    /// CLASS other than ANY or a TTL other than 0 (RFC 8945 4.1, 4.2).
+    Tsig,
+    /// A record follows a TSIG or SIG(0) record in the additional section:
+    /// those "be the last in the additional section" (RFC 6891 6.1.1).
+    NotLast,
+    /// The OPT record's Z flags are not zero: "Set to zero by senders"
+    /// (RFC 6891 6.1.4).
+    OptFlags,
+    /// The OPT record carries option code 65535, "Reserved for future
+    /// expansion" (RFC 6891 section 9).
+    OptionCode,
+    /// The 12-bit RCODE is not one the sender may send: a query carries 0
+    /// (RFC 1035 4.1.1: RCODE "is set as part of responses"); a response
+    /// carries 0 to 6, NOTAUTH 9 (RFC 8945 5.2), or BADVERS 16 with an OPT
+    /// record (RFC 6891 6.1.3, 9).
+    Rcode,
+    /// More than one question with OPCODE 0: "A DNS message with OPCODE
+    /// = 0 MUST NOT include a QDCOUNT parameter whose value is greater
+    /// than 1" (RFC 9619 section 4).
+    Questions,
 }
 
 /// The ways an OPT record is malformed, the spec's `DecodeError` cases
@@ -982,8 +1023,9 @@ impl Message<'_> {
     /// is written: every name field expanded, the RDATA of each record by
     /// its rule (`DataRule`), the OPT rules (RFC 6891 sections 6.1.1 and
     /// 6.1.2), Z (RFC 1035 section 4.1.1), and the counts and RDLENGTH,
-    /// which count the octets written with every name in line. The chain
-    /// table is built only as far as the fields' pointers reach.
+    /// which count the octets written with every name in line; and by the
+    /// rules that bind senders only (`SenderFault`). The chain table is
+    /// built only as far as the fields' pointers reach.
     ///
     /// # Errors
     ///
@@ -1005,25 +1047,27 @@ impl Message<'_> {
             section_count(self.authorities.len())?,
             section_count(self.additionals.len())?,
         );
+        check_opcode(self.flags, self.questions.len())?;
         let chains = &mut scratch.chains;
         chains.build(bytes, 0);
-        let mut opt = false;
+        let mut seen = Seen::new();
         check_questions(self.questions, bytes, chains)?;
-        check_records(self.answers, Section::Answer, &mut opt, bytes, chains)?;
+        check_records(self.answers, Section::Answer, &mut seen, bytes, chains)?;
         check_records(
             self.authorities,
             Section::Authority,
-            &mut opt,
+            &mut seen,
             bytes,
             chains,
         )?;
         check_records(
             self.additionals,
             Section::Additional,
-            &mut opt,
+            &mut seen,
             bytes,
             chains,
         )?;
+        check_rcode(self.flags, seen)?;
         let scratch: &'a Scratch = scratch;
         let chains = &scratch.chains;
         Ok(WriteMessage {
@@ -1060,19 +1104,19 @@ fn check_questions(questions: &[Question], bytes: &[u8], chains: &mut Chains) ->
 }
 
 // The records of one section, with the OPT rules of RFC 6891 sections
-// 6.1.1 and 6.1.2: OPT only in the additional section, at most one (`opt`
-// says whether one was met), owned by the root.
+// 6.1.1 and 6.1.2: OPT only in the additional section, at most one, owned
+// by the root; and the sender rules (`sender_record`).
 fn check_records(
     records: &[Record],
     section: Section,
-    opt: &mut bool,
+    seen: &mut Seen,
     bytes: &[u8],
     chains: &mut Chains,
 ) -> Result<(), Error> {
     let mut valid = Ok(());
     for &record in records {
         if valid.is_ok() {
-            valid = check_record(record, section, opt, bytes, chains);
+            valid = check_record(record, section, seen, bytes, chains);
         }
     }
     valid
@@ -1081,7 +1125,7 @@ fn check_records(
 fn check_record(
     record: Record,
     section: Section,
-    opt: &mut bool,
+    seen: &mut Seen,
     bytes: &[u8],
     chains: &mut Chains,
 ) -> Result<(), Error> {
@@ -1090,19 +1134,200 @@ fn check_record(
         if !matches!(section, Section::Additional) {
             return Err(Error::Opt(OptFault::OutsideAdditional));
         }
-        if *opt {
+        if seen.opt {
             return Err(Error::Opt(OptFault::Multiple));
         }
         if owner != 1 {
             return Err(Error::Opt(OptFault::NameNotRoot));
         }
-        *opt = true;
+        seen.opt = true;
+        seen.opt_ttl = record.ttl;
     }
     let walk = rdata_check(record, bytes, chains)?;
     if walk.size > usize::from(u16::MAX) {
         return Err(Error::Length);
     }
+    sender_record(record, section, seen, bytes)
+}
+
+/// What the checks of the record sections have met so far: whether an OPT
+/// record came, and its TTL, which holds the upper bits of the RCODE (RFC
+/// 6891 6.1.3); and whether a TSIG or SIG(0) record came in the additional
+/// section, after which nothing may (RFC 6891 6.1.1).
+#[derive(Clone, Copy)]
+struct Seen {
+    opt: bool,
+    opt_ttl: u32,
+    meta: bool,
+}
+
+impl Seen {
+    const fn new() -> Self {
+        Self {
+            opt: false,
+            opt_ttl: 0,
+            meta: false,
+        }
+    }
+}
+
+// The sender rules of one record whose RDATA its rule accepted (the spec's
+// `SenderRules`): nothing after a TSIG or SIG(0) record; for OPT, Z clear
+// and no option code 65535; for the others, the TTL below 2^31, no
+// query-only TYPE, and CLASS ANY and TYPE TSIG only on the meta-RRs of the
+// additional section.
+fn sender_record(
+    record: Record,
+    section: Section,
+    seen: &mut Seen,
+    bytes: &[u8],
+) -> Result<(), Error> {
+    if seen.meta {
+        return Err(Error::Sender(SenderFault::NotLast));
+    }
+    if record.kind == 41 {
+        if record.ttl & 0x7fff != 0 {
+            return Err(Error::Sender(SenderFault::OptFlags));
+        }
+        return check_options(bytes, record.data);
+    }
+    if record.ttl & 0x8000_0000 != 0 {
+        return Err(Error::Sender(SenderFault::Ttl));
+    }
+    check_type(record.kind)?;
+    let tsig = record.kind == 250;
+    if !matches!(section, Section::Additional) {
+        if tsig {
+            return Err(Error::Sender(SenderFault::Tsig));
+        }
+        if record.class == 255 {
+            return Err(Error::Sender(SenderFault::AnyClass));
+        }
+        return Ok(());
+    }
+    if tsig {
+        if record.class != 255 {
+            return Err(Error::Sender(SenderFault::Tsig));
+        }
+        if record.ttl != 0 {
+            return Err(Error::Sender(SenderFault::Tsig));
+        }
+        seen.meta = true;
+        return Ok(());
+    }
+    if sig0(record, bytes) {
+        seen.meta = true;
+        return Ok(());
+    }
+    if record.class == 255 {
+        return Err(Error::Sender(SenderFault::AnyClass));
+    }
     Ok(())
+}
+
+// A SIG(0) record: TYPE 24 (SIG) whose type covered, the first two octets
+// of RDATA, is 0 (RFC 2931 3.1).
+fn sig0(record: Record, bytes: &[u8]) -> bool {
+    if record.kind != 24 {
+        return false;
+    }
+    let Some(&high) = bytes.get(record.data.start) else {
+        return false;
+    };
+    let Some(&low) = bytes.get(record.data.start.saturating_add(1)) else {
+        return false;
+    };
+    if high != 0 {
+        return false;
+    }
+    low == 0
+}
+
+// OPT's options, whose layout its rule accepted: none has code 65535
+// (RFC 6891 section 9).
+fn check_options(bytes: &[u8], data: Span) -> Result<(), Error> {
+    let mut at = data.start;
+    while at < data.end {
+        let Some(&high) = bytes.get(at) else {
+            return Err(Error::Rdata);
+        };
+        let Some(&low) = bytes.get(at.saturating_add(1)) else {
+            return Err(Error::Rdata);
+        };
+        check_option_code(high, low)?;
+        let Some(&length_high) = bytes.get(at.saturating_add(2)) else {
+            return Err(Error::Rdata);
+        };
+        let Some(&length_low) = bytes.get(at.saturating_add(3)) else {
+            return Err(Error::Rdata);
+        };
+        let length = usize::from(length_high) * 256 + usize::from(length_low);
+        at = at.saturating_add(4).saturating_add(length);
+    }
+    Ok(())
+}
+
+// RFC 9619 section 4: OPCODE 0 allows one question at most.
+const fn check_opcode(flags: u16, questions: usize) -> Result<(), Error> {
+    if questions <= 1 {
+        return Ok(());
+    }
+    if flags & 0x7800 == 0 {
+        return Err(Error::Sender(SenderFault::Questions));
+    }
+    Ok(())
+}
+
+// RFC 1035 3.2.3: TYPEs 251 to 255 are for questions only.
+const fn check_type(kind: u16) -> Result<(), Error> {
+    if kind < 251 {
+        return Ok(());
+    }
+    if kind <= 255 {
+        return Err(Error::Sender(SenderFault::QueryOnlyType));
+    }
+    Ok(())
+}
+
+// An option code, its two octets: not 65535 (RFC 6891 section 9).
+const fn check_option_code(high: u8, low: u8) -> Result<(), Error> {
+    if high != 0xff {
+        return Ok(());
+    }
+    if low == 0xff {
+        return Err(Error::Sender(SenderFault::OptionCode));
+    }
+    Ok(())
+}
+
+// The 12-bit RCODE (RFC 6891 6.1.3: the OPT TTL's top octet above the
+// header's four bits): 0 in a query (RFC 1035 4.1.1); in a response 0 to
+// 6 (YXDOMAIN, RFC 6672 3.2), NOTAUTH 9 (RFC 8945 5.2), or BADVERS 16 with
+// an OPT record (RFC 6891 6.1.3, 9).
+const fn check_rcode(flags: u16, seen: Seen) -> Result<(), Error> {
+    let mut rcode = (flags & 0xf) as u32;
+    if seen.opt {
+        rcode += (seen.opt_ttl >> 24) * 16;
+    }
+    if flags & 0x8000 == 0 {
+        if rcode != 0 {
+            return Err(Error::Sender(SenderFault::Rcode));
+        }
+        return Ok(());
+    }
+    if rcode <= 6 {
+        return Ok(());
+    }
+    if rcode == 9 {
+        return Ok(());
+    }
+    if rcode != 16 {
+        return Err(Error::Sender(SenderFault::Rcode));
+    }
+    if seen.opt {
+        return Ok(());
+    }
+    Err(Error::Sender(SenderFault::Rcode))
 }
 
 // A borrowed name field filling its span, expanded: its length with
@@ -3096,6 +3321,7 @@ mod tests {
 
     struct Fields {
         bytes: Vec<u8>,
+        flags: u16,
         questions: Vec<Question>,
         records: [Vec<Record>; 3],
     }
@@ -3104,6 +3330,7 @@ mod tests {
         fn new() -> Self {
             Self {
                 bytes: vec![0; 12],
+                flags: RESPONSE,
                 questions: Vec::new(),
                 records: Default::default(),
             }
@@ -3133,7 +3360,9 @@ mod tests {
             data: &[u8],
         ) -> Result<(), Error> {
             let name = self.name(wire);
-            let ttl = 300u32;
+            // OPT's TTL holds its flags, Z among them, and TSIG's is 0
+            // (RFC 6891 6.1.4, RFC 8945 4.2).
+            let ttl = if matches!(kind, 41 | 250) { 0 } else { 300u32 };
             self.bytes.extend(kind.to_be_bytes());
             self.bytes.extend(class.to_be_bytes());
             self.bytes.extend(ttl.to_be_bytes());
@@ -3159,11 +3388,26 @@ mod tests {
                 });
             Ok(())
         }
+        // The TTL of a record already added, here and in the bytes.
+        fn set_ttl(&mut self, section: usize, index: usize, ttl: u32) -> Result<(), Error> {
+            let record = self
+                .records
+                .get_mut(section)
+                .and_then(|records| records.get_mut(index))
+                .ok_or(Error::Length)?;
+            record.ttl = ttl;
+            let at = record.data.start.checked_sub(6).ok_or(Error::Length)?;
+            self.bytes
+                .get_mut(at..at + 4)
+                .ok_or(Error::Length)?
+                .copy_from_slice(&ttl.to_be_bytes());
+            Ok(())
+        }
         fn message(&self) -> Message<'_> {
             let [answers, authorities, additionals] = &self.records;
             Message {
                 id: 17,
-                flags: 0x8180,
+                flags: self.flags,
                 questions: &self.questions,
                 answers,
                 authorities,
@@ -3515,6 +3759,8 @@ mod tests {
     #[test]
     fn message_emitter_validates_chained_names_in_one_parser_pass() -> Result<(), Error> {
         let mut fields = Fields::new();
+        // RFC 9619 section 4 limits OPCODE 0 to one question, not the others.
+        fields.flags = STATUS;
         fields.question(b"\0", 1, 1);
         let mut previous = 12;
         for _ in 0..2700 {
@@ -3665,8 +3911,14 @@ mod tests {
         ] {
             let mut fields = Fields::new();
             fields.question(b"\x01x\0", kind, 1);
-            for section in 0..3 {
-                fields.record(section, b"\xc0\x0c", kind, 1, data)?;
+            if kind == 250 {
+                // TSIG only last in the additional section, CLASS ANY
+                // (RFC 8945 4.1, 4.2).
+                fields.record(2, b"\xc0\x0c", kind, 255, data)?;
+            } else {
+                for section in 0..3 {
+                    fields.record(section, b"\xc0\x0c", kind, 1, data)?;
+                }
             }
             let wire = roundtrip(&fields)?;
             same_however_cut(Message::parser, &wire)?;
@@ -3768,7 +4020,14 @@ mod tests {
         ] {
             let mut fields = Fields::new();
             fields.question(b"\x01x\0", 1, 1);
-            fields.record(0, b"\xc0\x0c", kind, 1, data)?;
+            if kind == 250 {
+                // TSIG goes last in the additional section, CLASS ANY and
+                // TTL 0 (RFC 8945 4.2).
+                fields.record(2, b"\xc0\x0c", kind, 255, data)?;
+                fields.set_ttl(2, 0, 0)?;
+            } else {
+                fields.record(0, b"\xc0\x0c", kind, 1, data)?;
+            }
             assert_eq!(
                 events(&as_message(&fields)?),
                 Err(Error::Pointer),
@@ -3890,6 +4149,8 @@ mod tests {
         // The borrowed pointer means the octets at its target (here an
         // interior zero octet, the root); the output spells that in line.
         let mut fields = Fields::new();
+        // RFC 9619 section 4 limits OPCODE 0 to one question, not the others.
+        fields.flags = STATUS;
         fields.question(b"\x01\0\0", 1, 1);
         fields.question(b"\xc0\x0d", 1, 1);
         no_pointers(&roundtrip(&fields)?)?;
@@ -3985,6 +4246,237 @@ mod tests {
                     .is_err()
             );
         }
+        Ok(())
+    }
+
+    /// The fault `Message::emitter` refuses `fields` with, sent with
+    /// `flags`; or None when it writes them, and then the reader reads
+    /// what it wrote whole.
+    fn sender_fault(fields: &Fields, flags: u16) -> Result<Option<SenderFault>, Error> {
+        let mut value = fields.message();
+        value.flags = flags;
+        match value.emitter(&fields.bytes, &mut Scratch::new()) {
+            Ok(writer) => {
+                let wire = emit_in(writer, 4096);
+                same_however_cut(Message::parser, &wire)?;
+                Ok(None)
+            }
+            Err(Error::Sender(fault)) => Ok(Some(fault)),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Two A records in `section`, the first with `class` and `ttl`.
+    fn two_records(section: usize, class: u16, ttl: u32) -> Result<Fields, Error> {
+        let mut fields = Fields::new();
+        fields.question(b"\x01x\0", 1, 1);
+        fields.record(section, b"\xc0\x0c", 1, class, &[192, 0, 2, 1])?;
+        fields.set_ttl(section, 0, ttl)?;
+        fields.record(section, b"\xc0\x0c", 1, 1, &[192, 0, 2, 2])?;
+        Ok(fields)
+    }
+
+    const RESPONSE: u16 = 0x8180;
+    const QUERY: u16 = 0x0100;
+    // A response with OPCODE 2, STATUS.
+    const STATUS: u16 = 0x9180;
+
+    #[test]
+    fn ttls_and_query_only_types_bind_the_writer() -> Result<(), Error> {
+        // RFC 2181 section 8: TTLs are sent below 2^31. The reader reads
+        // the sign bit as it is.
+        for section in 0..3 {
+            let fields = two_records(section, 1, 0x7fff_ffff)?;
+            assert_eq!(sender_fault(&fields, RESPONSE)?, None);
+            let fields = two_records(section, 1, 0x8000_0000)?;
+            assert_eq!(sender_fault(&fields, RESPONSE)?, Some(SenderFault::Ttl));
+            assert!(events(&as_message(&fields)?).is_ok());
+        }
+        // RFC 1035 3.2.3: 251 to 255 are QTYPEs; 250 and 256 are not.
+        for kind in 251u16..=255 {
+            let mut fields = Fields::new();
+            fields.question(b"\x01x\0", kind, 1);
+            assert_eq!(sender_fault(&fields, QUERY)?, None);
+            fields.record(0, b"\xc0\x0c", kind, 1, &[])?;
+            assert_eq!(
+                sender_fault(&fields, RESPONSE)?,
+                Some(SenderFault::QueryOnlyType),
+                "TYPE {kind}"
+            );
+            assert!(events(&as_message(&fields)?).is_ok());
+        }
+        let mut fields = Fields::new();
+        fields.record(0, b"\0", 256, 1, &[1, 2])?;
+        assert_eq!(sender_fault(&fields, RESPONSE)?, None);
+        Ok(())
+    }
+
+    #[test]
+    fn class_any_and_tsig_only_as_the_last_meta_record() -> Result<(), Error> {
+        let mut tsig = b"\0".to_vec();
+        tsig.extend([0, 0, 0, 0, 0, 1, 1, 44, 0, 0, 0x12, 0x34, 0, 0, 0, 0]);
+        let mut sig0 = vec![0u8; 18];
+        sig0.extend(b"\0sig");
+        let mut sig = sig0.clone();
+        if let Some(covered) = sig.get_mut(1) {
+            *covered = 1;
+        }
+        // CLASS ANY on an ordinary record: never in answer or authority,
+        // and in additional only on TSIG and SIG(0) (RFC 1035 3.2.5, RFC
+        // 6891 6.1.1).
+        for section in 0..3 {
+            let fields = two_records(section, 255, 300)?;
+            assert_eq!(
+                sender_fault(&fields, RESPONSE)?,
+                Some(SenderFault::AnyClass)
+            );
+            assert!(events(&as_message(&fields)?).is_ok());
+        }
+        // TSIG: additional only, CLASS ANY, TTL 0 (RFC 8945 4.1, 4.2).
+        for (section, class, ttl, fault) in [
+            (0, 255, 0, Some(SenderFault::Tsig)),
+            (1, 255, 0, Some(SenderFault::Tsig)),
+            (2, 1, 0, Some(SenderFault::Tsig)),
+            (2, 255, 1, Some(SenderFault::Tsig)),
+            (2, 255, 0, None),
+        ] {
+            let mut fields = Fields::new();
+            fields.question(b"\x01x\0", 1, 1);
+            fields.record(section, b"\0", 250, class, &tsig)?;
+            fields.set_ttl(section, 0, ttl)?;
+            assert_eq!(
+                sender_fault(&fields, RESPONSE)?,
+                fault,
+                "{section} {class} {ttl}"
+            );
+        }
+        // SIG(0) may have CLASS ANY in additional; a SIG covering a TYPE
+        // may not.
+        for (data, fault) in [(&sig0, None), (&sig, Some(SenderFault::AnyClass))] {
+            let mut fields = Fields::new();
+            fields.question(b"\x01x\0", 1, 1);
+            fields.record(2, b"\0", 24, 255, data)?;
+            assert_eq!(sender_fault(&fields, RESPONSE)?, fault);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn nothing_follows_tsig_or_sig0() -> Result<(), Error> {
+        let mut tsig = b"\0".to_vec();
+        tsig.extend([0, 0, 0, 0, 0, 1, 1, 44, 0, 0, 0x12, 0x34, 0, 0, 0, 0]);
+        let mut sig0 = vec![0u8; 18];
+        sig0.extend(b"\0sig");
+        // Nothing after TSIG or SIG(0), OPT included (RFC 6891 6.1.1).
+        for (kind, class, data) in [(250u16, 255u16, &tsig), (24, 1, &sig0)] {
+            for (after_kind, after_class, after) in [
+                (1u16, 1u16, &[192u8, 0, 2, 1][..]),
+                (41, 1232, &[][..]),
+                (250, 255, &tsig[..]),
+            ] {
+                let mut fields = Fields::new();
+                fields.question(b"\x01x\0", 1, 1);
+                fields.record(2, b"\0", kind, class, data)?;
+                fields.set_ttl(2, 0, 0)?;
+                fields.record(2, b"\0", after_kind, after_class, after)?;
+                fields.set_ttl(2, 1, 0)?;
+                assert_eq!(
+                    sender_fault(&fields, RESPONSE)?,
+                    Some(SenderFault::NotLast),
+                    "{kind} then {after_kind}"
+                );
+                assert!(events(&as_message(&fields)?).is_ok());
+                // The other order is allowed, but for two meta records.
+                let mut fields = Fields::new();
+                fields.question(b"\x01x\0", 1, 1);
+                fields.record(2, b"\0", after_kind, after_class, after)?;
+                fields.set_ttl(2, 0, 0)?;
+                fields.record(2, b"\0", kind, class, data)?;
+                fields.set_ttl(2, 1, 0)?;
+                let fault = if after_kind == 250 {
+                    Some(SenderFault::NotLast)
+                } else {
+                    None
+                };
+                assert_eq!(sender_fault(&fields, RESPONSE)?, fault);
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn opt_flags_option_codes_and_rcodes_bind_the_writer() -> Result<(), Error> {
+        // RFC 6891 6.1.4: Z is zero; DO may be set. Section 9: option
+        // code 65535 is reserved.
+        for (ttl, data, fault) in [
+            (0x0000_8000u32, &[][..], None),
+            (0x0000_0001, &[][..], Some(SenderFault::OptFlags)),
+            (0x0000_4000, &[][..], Some(SenderFault::OptFlags)),
+            (0, &[0xff, 0xfe, 0, 1, 7][..], None),
+            (
+                0,
+                &[0, 3, 0, 0, 0xff, 0xff, 0, 0][..],
+                Some(SenderFault::OptionCode),
+            ),
+            (0, &[0xff, 0xff, 0, 0][..], Some(SenderFault::OptionCode)),
+        ] {
+            let mut fields = Fields::new();
+            fields.question(b"\x01x\0", 1, 1);
+            fields.record(2, b"\0", 41, 1232, data)?;
+            fields.set_ttl(2, 0, ttl)?;
+            assert_eq!(sender_fault(&fields, RESPONSE)?, fault, "{ttl:x} {data:?}");
+            assert!(events(&as_message(&fields)?).is_ok());
+        }
+        // RCODE: 0 in a query; 0 to 6, 9, and 16 with OPT in a response
+        // (RFC 1035 4.1.1, RFC 6672 3.2, RFC 8945 5.2, RFC 6891 6.1.3).
+        for (flags, extended, fault) in [
+            (QUERY, None, None),
+            (QUERY | 0x1, None, Some(SenderFault::Rcode)),
+            (QUERY, Some(1u8), Some(SenderFault::Rcode)),
+            (QUERY, Some(0), None),
+            (RESPONSE | 0x6, None, None),
+            (RESPONSE | 0x7, None, Some(SenderFault::Rcode)),
+            (RESPONSE | 0x9, None, None),
+            (RESPONSE | 0x9, Some(0), None),
+            (RESPONSE | 0xa, None, Some(SenderFault::Rcode)),
+            (RESPONSE | 0xf, None, Some(SenderFault::Rcode)),
+            (RESPONSE, Some(1), None),
+            (RESPONSE | 0x1, Some(1), Some(SenderFault::Rcode)),
+            (RESPONSE | 0x3, Some(0), None),
+        ] {
+            let mut fields = Fields::new();
+            fields.question(b"\x01x\0", 1, 1);
+            if let Some(extended) = extended {
+                fields.record(2, b"\0", 41, 1232, &[])?;
+                fields.set_ttl(2, 0, u32::from(extended) << 24)?;
+            }
+            assert_eq!(
+                sender_fault(&fields, flags)?,
+                fault,
+                "{flags:x} {extended:?}"
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn opcode_zero_carries_one_question_at_most() -> Result<(), Error> {
+        // RFC 9619 section 4, for queries and responses alike.
+        let mut fields = Fields::new();
+        fields.question(b"\x01x\0", 1, 1);
+        fields.question(b"\xc0\x0c", 28, 1);
+        for (flags, fault) in [
+            (QUERY, Some(SenderFault::Questions)),
+            (RESPONSE, Some(SenderFault::Questions)),
+            (QUERY | 0x1000, None),
+            (RESPONSE | 0x2000, None),
+        ] {
+            assert_eq!(sender_fault(&fields, flags)?, fault, "{flags:x}");
+        }
+        assert!(events(&as_message(&fields)?).is_ok());
+        let mut fields = Fields::new();
+        fields.question(b"\x01x\0", 1, 1);
+        assert_eq!(sender_fault(&fields, QUERY)?, None);
         Ok(())
     }
 
@@ -4085,6 +4577,8 @@ mod tests {
     #[test]
     fn runs_of_pointers_expand_in_any_order() -> Result<(), Error> {
         let mut fields = Fields::new();
+        // RFC 9619 section 4 limits OPCODE 0 to one question, not the others.
+        fields.flags = STATUS;
         fields.question(b"\x01a\x01b\0", 1, 1);
         let mut previous = 12;
         for _ in 0..2700 {

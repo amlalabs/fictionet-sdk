@@ -1,0 +1,65 @@
+import FictionetProtoDns
+import FictionetProtoDnsPz
+import Library
+import DnsProtoSpec
+import DnsEncWalkDefs
+
+/-! # What `WriteMessage` writes: pieces
+
+`WriteMessage::emit` writes the message as a run of pieces (`Piece`):
+the header, the TYPE and CLASS of a question, the fixed fields of a
+record, and spans of the caller's octets (names, label by label, and the
+octets of RDATA outside them). `Pieces::next` gives them one after
+another, each through some moves of `Pieces::advance` that give no piece
+(a change of part or section). `pieceOcts` is what a piece stands for, as
+the spec's octets; `Adv` is a run of `advance` moves giving these pieces. -/
+
+open Aeneas Aeneas.Std Result fictionet_proto_dns
+
+namespace DnsEncEmit
+
+open DnsEncWalk
+
+/-- The octets a piece stands for. -/
+def pieceOcts (bytes : Slice U8) : dns_message.Piece → Dns.Bytes
+  | .Header h => (dns_message.Header.bytes h).map (fun b : U8 => UInt8.ofBitVec b.bv)
+  | .Question k c => Dns.beBytes 2 k.val ++ Dns.beBytes 2 c.val
+  | .Record k c ttl len =>
+    Dns.beBytes 2 k.val ++ Dns.beBytes 2 c.val ++ Dns.beBytes 4 ttl.val ++ Dns.beBytes 2 len.val
+  | .Bytes sp => Dns.slice (spec bytes) sp.start.val (sp.end.val - sp.start.val)
+
+/-- A piece `Piece::copy` can write whole: a span inside `bytes`. -/
+def PieceOk (bytes : Slice U8) : dns_message.Piece → Prop
+  | .Bytes sp => sp.start.val ≤ sp.end.val ∧ sp.end.val ≤ bytes.length
+  | _ => True
+
+/-- Moves of `Pieces::advance` from `p` to `p2`, each from a section below
+4, giving the pieces `ps` (moves giving no piece are skipped). -/
+inductive Adv (qs : Slice dns_message.Question) (an ns ar : Slice dns_message.Record)
+    (bytes : Slice U8) (ch : dns_message.Chains) :
+    dns_message.Pieces → List dns_message.Piece → dns_message.Pieces → Prop
+  | refl (p : dns_message.Pieces) : Adv qs an ns ar bytes ch p [] p
+  | skip (p p1 p2 : dns_message.Pieces) (ps : List dns_message.Piece)
+      (hs : p.section.val < 4)
+      (h : dns_message.Pieces.advance p qs an ns ar bytes ch = ok (.Ok none, p1))
+      (h' : Adv qs an ns ar bytes ch p1 ps p2) : Adv qs an ns ar bytes ch p ps p2
+  | give (p p1 p2 : dns_message.Pieces) (x : dns_message.Piece) (ps : List dns_message.Piece)
+      (hs : p.section.val < 4)
+      (h : dns_message.Pieces.advance p qs an ns ar bytes ch = ok (.Ok (some x), p1))
+      (h' : Adv qs an ns ar bytes ch p1 ps p2) : Adv qs an ns ar bytes ch p (x :: ps) p2
+
+end DnsEncEmit
+
+namespace DnsEncEmit
+
+open DnsEncWalk
+
+/-- `k` name fields in a row from `p`, each written in full (the spec reads
+it with no table) inside `[p, e)`, the last ending at `q`. -/
+inductive NamesSeq (bytes : Slice U8) (e : Nat) : Nat → Nat → Nat → Prop
+  | nil (p : Nat) : NamesSeq bytes e 0 p p
+  | cons (k p p1 q : Nat) (n : Dns.Name) (t : Dns.Table)
+      (hd : Dns.decodeName (spec bytes) [] e p = .ok (n, p1, t))
+      (h : NamesSeq bytes e k p1 q) : NamesSeq bytes e (k + 1) p q
+
+end DnsEncEmit
