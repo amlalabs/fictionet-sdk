@@ -147,7 +147,7 @@ for the offers it holds. Its reply meets `ServerSendShould` with no earlier
 offer, under the section 4.3.1 selection; a DHCPACK to a DHCPREQUEST that
 carries a 'server identifier' answers an offer held for the client with the
 request's 'xid', no configuration parameter of the two conflicting (RFC
-2131 section 3.1 step 4), or the address of the client's live lease. A DHCPOFFER is held, for the client and the 'xid'
+2131 section 3.1 step 4). A DHCPOFFER is held, for the client and the 'xid'
 it carries, with every configuration parameter it carries, every other row
 held one held before and of another client. With no DHCPOFFER, every row
 held was held before. -/
@@ -158,13 +158,11 @@ def Holds {M B O D J : Type} (inst : server.Memory M B O D J) (config : server.c
     (∀ want, (specCfg config).SelectOk
         (bindingFor (specCfg config) (dbOf inst s) m (ip iface) x.1)
         (Dhcp.netOf m (ip iface)) m want → Dhcp.ServerSendShould (selfOf config) want x.1 none x.2.1) ∧
-    (x.1 = .ackRequest m → m.has 54 = true → (∃ h ∈ offersOf inst s,
+    (x.1 = .ackRequest m → m.has 54 = true → ∃ h ∈ offersOf inst s,
       scopedOf config.pools.val h.pool h.key = (specCfg config).key m (ip iface) ∧
       UInt32.ofNat h.xid.val = m.xid ∧
       ∀ c v w, Dhcp.isConfigParam c = true → x.2.1.opts c = some v →
-        paramsOf h.params c = some w → v = w) ∨
-      ∃ b, (dbOf inst s).active (nowOf s) ((specCfg config).key m (ip iface)) = some b ∧
-        b.addr = x.2.1.yiaddr)) ∧
+        paramsOf h.params c = some w → v = w)) ∧
   (∀ x, replyOf m o out' = some x → x.1 = .offer m →
     ∃ nw ∈ offersOf inst s',
       scopedOf config.pools.val nw.pool nw.key = (specCfg config).key m (ip iface) ∧
