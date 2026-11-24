@@ -54,31 +54,45 @@ def Address.ZERO : Address :=
   let a := Array.repeat 16#usize 0#u8
   { addr := a, wide := false }
 
-/-- [fictionet_engine_dns::{fictionet_engine_dns::Address}::unspecified]: loop 0:
-    Source: 'engines/dns/src/lib.rs'
-    Visibility: public -/
-@[rust_loop]
-def Address.unspecified_loop
-  (a : Array Std.U8 16#usize) (count : Std.Usize) (zero : Bool)
-  («at» : Std.Usize) :
-  Result Bool
-  := do
-  if «at» < count
-  then
-    let i ← Array.index_usize a «at»
-    let at1 ← «at» + 1#usize
-    Address.unspecified_loop a count (zero && (i = 0#u8)) at1
-  else ok zero
-partial_fixpoint
-
 /-- [fictionet_engine_dns::{fictionet_engine_dns::Address}::unspecified]:
     Source: 'engines/dns/src/lib.rs'
     Visibility: public -/
 def Address.unspecified (self : Address) : Result Bool := do
-  let count ← if self.wide
-                then ok 16#usize
-                else ok 4#usize
-  Address.unspecified_loop self.addr count true 0#usize
+  let i ← Array.index_usize self.addr 0#usize
+  let i1 ← Array.index_usize self.addr 1#usize
+  let i2 ← lift (i ||| i1)
+  let i3 ← Array.index_usize self.addr 2#usize
+  let i4 ← lift (i2 ||| i3)
+  let i5 ← Array.index_usize self.addr 3#usize
+  let four ← lift (i4 ||| i5)
+  if self.wide
+  then
+    let i6 ← Array.index_usize self.addr 4#usize
+    let i7 ← Array.index_usize self.addr 5#usize
+    let i8 ← lift (i6 ||| i7)
+    let i9 ← Array.index_usize self.addr 6#usize
+    let i10 ← lift (i8 ||| i9)
+    let i11 ← Array.index_usize self.addr 7#usize
+    let i12 ← lift (i10 ||| i11)
+    let i13 ← Array.index_usize self.addr 8#usize
+    let i14 ← lift (i12 ||| i13)
+    let i15 ← Array.index_usize self.addr 9#usize
+    let i16 ← lift (i14 ||| i15)
+    let i17 ← Array.index_usize self.addr 10#usize
+    let i18 ← lift (i16 ||| i17)
+    let i19 ← Array.index_usize self.addr 11#usize
+    let rest ← lift (i18 ||| i19)
+    let i20 ← Array.index_usize self.addr 12#usize
+    let i21 ← Array.index_usize self.addr 13#usize
+    let i22 ← lift (i20 ||| i21)
+    let i23 ← Array.index_usize self.addr 14#usize
+    let i24 ← lift (i22 ||| i23)
+    let i25 ← Array.index_usize self.addr 15#usize
+    let last ← lift (i24 ||| i25)
+    let i26 ← lift (four ||| rest)
+    let i27 ← lift (i26 ||| last)
+    ok (i27 = 0#u8)
+  else ok (four = 0#u8)
 
 /-- [fictionet_engine_dns::{fictionet_engine_dns::Address}::is_of]:
     Source: 'engines/dns/src/lib.rs'

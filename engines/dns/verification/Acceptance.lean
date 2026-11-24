@@ -177,6 +177,7 @@ def sampleLookup : Lookup 1#usize where
   question := ⟨rootNm, 1#u16, 1#u16⟩
   servers := Array.make 1#usize [epSrv] (by decide)
   server_count := 1#usize
+  sources := Array.make 1#usize [Address.ZERO] (by decide)
   deadline := 10000#u64
   tcp_first := false
   edns := .Required
@@ -206,6 +207,7 @@ def sampleLookup2 : Lookup 2#usize where
   question := ⟨rootNm, 1#u16, 1#u16⟩
   servers := Array.make 2#usize [epSrv, epSrv2] (by decide)
   server_count := 2#usize
+  sources := Array.make 2#usize [Address.ZERO, Address.ZERO] (by decide)
   deadline := 10000#u64
   tcp_first := false
   edns := .Optional
@@ -897,11 +899,17 @@ private theorem sampleEng_udp_route :
     apply ite_step_f (by decide)
     apply bind_step hrow0
     apply bind_step (array_make1_idx0 epSrv (by decide))
+    apply bind_step (array_make1_idx0 Address.ZERO (by decide))
     unfold tick.Dns.udp_source_loop
     apply ite_step_t (by decide)
     apply ite_step_t (by decide)
     apply bind_step (array_make1_idx0 ep53 (by decide))
-    apply ite_step_t (rfl : ep53.wide = epSrv.wide)
+    apply bind_step (x := true) (by
+      unfold tick.fits Address.unspecified
+      first
+        | decide +kernel
+        | simp [Address.ZERO, ep53, epSrv, Array.index_usize, Slice.index_usize, lift])
+    apply ite_step_t rfl
     apply bind_step hfr
     exact ite_step_t rfl rfl
   unfold tick.Dns.udp_route
@@ -1166,7 +1174,8 @@ theorem multiQdMsg_overflow : Dns.StandardQuestionOverflow multiQdMsg := by
         client_credits := 0#u64, draw := none, server_idle := none,
         output := emptyQueue Queued Q, config := cfg,
         lookups := ⟨Array.repeat L {
-          request := ⟨0#u64, ⟨rootNm, 0#u16, 0#u16⟩, Array.repeat S Endpoint.ZERO, 0#usize, 0#u64, false, .Off⟩,
+          request := ⟨0#u64, ⟨rootNm, 0#u16, 0#u16⟩, Array.repeat S Endpoint.ZERO, 0#usize,
+            Array.repeat S Address.ZERO, 0#u64, false, .Off⟩,
           current := rootNm, attempts := Array.repeat A Attempt.ZERO, attempt_count := 0#usize,
           removed := 0#u64, round := Array.repeat S 0#u8, round_count := 0#usize,
           sent := Array.repeat A Sent.ZERO, sent_count := 0#usize,
