@@ -569,3 +569,53 @@ fn random_schedules_keep_the_bounds() {
         }
     }
 }
+
+#[test]
+fn a_hardware_client_identifier_is_the_type_then_the_address() {
+    // RFC 2132 section 9.14: "it MAY consist of a hardware type and
+    // hardware address".
+    let e = Mix(21);
+    let (mut cfg, arenas) = config().arenas();
+    cfg.client_id = ClientId::Hardware;
+    let Some(mut c): Option<C> = Client::new(cfg, arenas) else {
+        panic!("the configuration is sound")
+    };
+    assert_eq!(c.command(&e, Command::Boot(None)), Answer::Consumed);
+    assert!(c.tick(&e, 10_000));
+    let discover = sends(&drain_all(&mut c, &e))[0];
+    let mut out = [0u8; 576];
+    let n = discover.encode(c.config(), c.values(), &mut out).unwrap();
+    let m = dhcp::decode(&out[..n]).unwrap();
+    let mut id = [0u8; 576];
+    let dhcp::Value::Held(k) = dhcp::option(&out[..n], m.overload, 61, &mut id) else {
+        panic!("the DISCOVER carries a client identifier")
+    };
+    assert_eq!(&id[..k], &[1, 2, 0, 0, 0, 0, 1]);
+    // An offer echoing another identifier is not for this client (RFC 6842
+    // section 3); one echoing this client's is.
+    let mut other = lease_options(600);
+    other.push((61, std::vec![1, 2, 0, 0, 0, 0, 2]));
+    assert!(c.receive(&e, message(2, discover.xid, &other)).is_none());
+    assert!(sends(&drain_all(&mut c, &e)).is_empty());
+    let mut ours = lease_options(600);
+    ours.push((61, std::vec![1, 2, 0, 0, 0, 0, 1]));
+    assert!(c.receive(&e, message(2, discover.xid, &ours)).is_none());
+    let request = sends(&drain_all(&mut c, &e));
+    assert_eq!(request.len(), 1);
+    assert_eq!(request[0].kind, SendType::Request);
+}
+
+#[test]
+fn new_refuses_a_span_past_the_values_and_a_short_scratch_arena() {
+    let (cfg, arenas) = config().arenas();
+    assert!(Client::<Buf, Heap, 4, 16>::new(cfg, arenas).is_some());
+    let (mut cfg, arenas) = config().arenas();
+    cfg.prl = Some(Span {
+        start: arenas.values.len(),
+        length: 1,
+    });
+    assert!(Client::<Buf, Heap, 4, 16>::new(cfg, arenas).is_none());
+    let (cfg, mut arenas) = config().arenas();
+    arenas.scratch.truncate(layout(&cfg).scratch_bytes - 1);
+    assert!(Client::<Buf, Heap, 4, 16>::new(cfg, arenas).is_none());
+}

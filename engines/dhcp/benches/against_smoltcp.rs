@@ -40,8 +40,8 @@ use std::rc::Rc;
 use divan::Bencher;
 use fictionet_bench_support::{Bench, Counter};
 use fictionet_engine_dhcp::{
-    Action, Client, Command, Duration, Entropy, HostContext, Notice, Observation,
-    Output, Phase, ProbeResult, Received, XidPolicy,
+    Action, Client, Command, Duration, Entropy, HostContext, Notice, Observation, Output, Phase,
+    ProbeResult, Received, XidPolicy,
 };
 use smoltcp::iface::{Config as InterfaceConfig, Interface, SocketHandle, SocketSet};
 use smoltcp::phy::{ChecksumCapabilities, Device, DeviceCapabilities, Medium, RxToken, TxToken};

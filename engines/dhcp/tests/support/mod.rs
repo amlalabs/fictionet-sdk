@@ -5,8 +5,8 @@
 #![allow(dead_code)]
 
 use fictionet_engine_dhcp::{
-    Action, Client, Command, Configuration, Duration, Entropy, HostContext, Notice,
-    Observation, Output, Phase, ProbeResult, Received, Send, SendType, XidPolicy,
+    Action, Client, Command, Configuration, Duration, Entropy, HostContext, Notice, Observation,
+    Output, Phase, ProbeResult, Received, Send, SendType, XidPolicy,
 };
 use fictionet_proto_dhcp::dhcp;
 use std::rc::Rc;
