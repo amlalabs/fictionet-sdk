@@ -403,7 +403,7 @@ impl DnsRuntime {
         tick_to(engine, self.epoch_ms, now_ms);
         let mut changed = drain(engine, sockets, &mut self.scratch, &mut self.tx_queue, cx);
         for sock in dns_sockets(sockets) {
-            changed |= sock.submit(engine, &mut self.next_handle, self.epoch_ms, now_ms);
+            changed |= sock.submit(engine, cx, &mut self.next_handle, self.epoch_ms, now_ms);
         }
         changed
     }
@@ -708,10 +708,12 @@ impl fmt::Display for StartQueryError {
 
 impl core::error::Error for StartQueryError {}
 
-/// Error returned by [`Socket::get_query_result`]. A name that does not
-/// exist and a name with no address are told apart from a failure to get
-/// an answer (RFC 1034 section 5.2.3: a temporary failure "should not be
-/// signalled as a name or data not present error to applications").
+/// Error returned by [`Socket::get_query_result`].
+///
+/// A name that does not exist and a name with no address are told apart
+/// from a failure to get an answer (RFC 1034 section 5.2.3: a temporary
+/// failure "should not be signalled as a name or data not present error to
+/// applications").
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GetQueryResultError {
     /// The query has not finished yet.
@@ -1374,6 +1376,7 @@ impl<'a> Socket<'a> {
     fn submit(
         &mut self,
         engine: &mut DnsEngine,
+        cx: &Context,
         next_handle: &mut u64,
         epoch_ms: u64,
         now_ms: u64,
@@ -1406,6 +1409,7 @@ impl<'a> Socket<'a> {
                     },
                     servers: pq.servers,
                     server_count: pq.server_count,
+                    sources: chosen_sources(cx, &pq.servers, pq.server_count),
                     deadline: pq.deadline().saturating_sub(epoch_ms),
                     tcp_first: false,
                     edns: EdnsMode::Optional,
@@ -1838,6 +1842,26 @@ pub(crate) const fn ip_from_engine(ep: &EngineEndpoint) -> IpAddress {
             ep.addr[0], ep.addr[1], ep.addr[2], ep.addr[3],
         ))
     }
+}
+
+/// For each of the first `count` servers, the address the interface sends
+/// to it from (`Context::get_source_address`: RFC 6724 section 5 for IPv6,
+/// the address on the server's subnet for IPv4), or the unspecified address
+/// when it names none.
+fn chosen_sources(
+    cx: &Context,
+    servers: &[EngineEndpoint; DNS_MAX_SERVER_COUNT],
+    count: usize,
+) -> [EngineAddress; DNS_MAX_SERVER_COUNT] {
+    let mut sources = [EngineAddress::ZERO; DNS_MAX_SERVER_COUNT];
+    let mut at = 0;
+    while at < count {
+        if let Some(addr) = cx.get_source_address(&ip_from_engine(&servers[at])) {
+            sources[at] = engine_address(addr);
+        }
+        at += 1;
+    }
+    sources
 }
 
 fn collect_sources(

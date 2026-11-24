@@ -127,6 +127,19 @@ impl Address {
         wide: false,
     };
 
+    /// Whether every octet of the address is zero: the unspecified
+    /// address of its family.
+    pub fn unspecified(&self) -> bool {
+        let count = if self.wide { 16 } else { 4 };
+        let mut zero = true;
+        let mut at = 0;
+        while at < count {
+            zero = zero & (self.addr[at] == 0);
+            at += 1;
+        }
+        zero
+    }
+
     /// Whether this is `endpoint`'s address: the same length and octets.
     pub fn is_of(&self, endpoint: &Endpoint) -> bool {
         let own = Endpoint {
@@ -237,6 +250,11 @@ pub struct Lookup<const S: usize> {
     pub servers: [Endpoint; S],
     /// How many of `servers` are given, in order.
     pub server_count: usize,
+    /// For each server, the address the IP layer sends to it from (RFC
+    /// 6724 section 5, rule 2: "Prefer appropriate scope"; RFC 1122
+    /// section 3.3.4.3), or an unspecified address when it names none:
+    /// then the first source of the server's family is taken.
+    pub sources: [Address; S],
     pub deadline: u64,
     pub tcp_first: bool,
     pub edns: EdnsMode,

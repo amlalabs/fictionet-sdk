@@ -42,3 +42,5 @@ package dnsSpec where
 @[default_target] lean_lib DnsAuditWitnesses
 
 @[default_target] lean_lib DnsAuditClaudeWitnesses
+
+@[default_target] lean_lib DnsClientWitnesses

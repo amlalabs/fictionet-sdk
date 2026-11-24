@@ -112,6 +112,48 @@ def TemporaryFailureNotAbsence (final : Option Message) (result : Result) : Prop
   final = none → result ≠ .nameError ∧ result ≠ .dataNotFound
 
 /- RFC text (verbatim):
+RFC 1034 3.6.2:
+  rather than pointing at USC-ISIC.ARPA.  Of course, by the robustness
+  principle, domain software should not fail when presented with CNAME
+  chains or loops; CNAME chains should be followed and CNAME loops
+  signalled as an error.
+-/
+/-- RFC 1034 3.6.2 for the resolver that follows the chain: "CNAME chains
+should be followed and CNAME loops signalled as an error". When the
+answer `r` holds a CNAME loop from the question `qn` (`CnameLoopIn`), the
+result handed to the application is no data. -/
+def ResolverCnameLoopSignalledRecommended (qn : Question) (r : Message) (result : Result) :
+    Prop :=
+  CnameLoopIn qn r.answer → ∀ rs, result ≠ .data rs
+
+/- RFC text (verbatim):
+RFC 6724 5:
+   Rule 2: Prefer appropriate scope.
+   If Scope(SA) < Scope(SB): If Scope(SA) < Scope(D), then prefer SB and
+   otherwise prefer SA.  Similarly, if Scope(SB) < Scope(SA): If
+   Scope(SB) < Scope(D), then prefer SA and otherwise prefer SB.
+
+      Discussion: This rule must be given high priority because it can
+      affect interoperability.
+
+RFC 1122 3.3.4.3:
+                 (a)  If the remote Internet address lies on one of the
+                      (sub-) nets to which the host is directly
+                      connected, a corresponding source address may be
+                      chosen, unless the corresponding interface is
+                      known to be down.
+-/
+/-- The source address of a query to server `server` is the one the IP
+layer selects for that destination (`select`: RFC 6724 5 for IPv6, whose
+Rule 2 "must be given high priority because it can affect
+interoperability", and RFC 1122 3.3.4.3 for IPv4, an address on the
+server's subnet), when it selects one: a resolver does not send from a
+link-local address to an off-link server, nor from another subnet's
+address where the IP layer cannot route it. -/
+def QuerySourceSelected (select : Bytes → Option Bytes) (server source : Bytes) : Prop :=
+  ∀ chosen, select server = some chosen → source = chosen
+
+/- RFC text (verbatim):
 RFC 1034 5.2.1:
   3. General lookup function
 
