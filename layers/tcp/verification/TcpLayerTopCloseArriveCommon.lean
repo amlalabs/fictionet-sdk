@@ -680,7 +680,7 @@ private theorem le32_not_lt32_local {a b : UInt32} (h : le32 a b = true) : lt32 
     have hgt : ¬ (a - b).toNat < 2 ^ 31 := by omega
     simp only [hgt, decide_false, Bool.and_false]
 
-private theorem ourFinAcked_implies_ourSyns_ne_nil {Secret : Type}
+theorem ourFinAcked_implies_ourSyns_ne_nil {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {a : Agreed} {p : List Event}
     (hvu : ValidTraceUntimed cfgOf secret net tolPpm a p)
