@@ -82,7 +82,7 @@ theorem receive_total {M B O D J : Type} (inst : server.Memory M B O D J) (laws 
     | Discover =>
       exact DhcpServerTotalDiscover.discover_total inst config _ r _ iface out prem
     | Request =>
-      exact DhcpServerTotalRequest.request_total inst config _ r _ iface out prem
+      exact DhcpServerTotalRequest.request_total inst config _ r _ iface out prem hk
     | Decline =>
       obtain ⟨⟨o1, x1⟩, hc⟩ := DhcpServerTotalNotice.decline_total inst laws config _ hinv1 r _
         iface prem.2.2.1 prem.2.2.2.2.1

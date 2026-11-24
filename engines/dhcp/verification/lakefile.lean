@@ -29,6 +29,8 @@ package engineDhcp where
 
 @[default_target] lean_lib DhcpEngineServerStep
 
+@[default_target] lean_lib DhcpEngineServerShouldR
+
 @[default_target] lean_lib DhcpEngineRfc
 
 @[default_target] lean_lib DhcpEngineCheck
@@ -121,7 +123,13 @@ package engineDhcp where
 
 @[default_target] lean_lib DhcpEngineServerShould
 
+@[default_target] lean_lib DhcpEngineServerSendRun
+
 @[default_target] lean_lib DhcpEngineServerShouldRfc
+
+@[default_target] lean_lib DhcpEngineServerSendRfc
+
+@[default_target] lean_lib DhcpEngineServerSendCheck
 
 @[default_target] lean_lib DhcpEngineServerShouldCheck
 
@@ -130,6 +138,10 @@ package engineDhcp where
 @[default_target] lean_lib DhcpEngineServerTimerPick
 
 @[default_target] lean_lib DhcpEngineServerGrantMax
+
+@[default_target] lean_lib DhcpEngineServerTimersR
+
+@[default_target] lean_lib DhcpEngineServerAnswered
 
 @[default_target] lean_lib DhcpEngineServerGrantDest
 

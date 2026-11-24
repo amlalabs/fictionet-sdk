@@ -1279,6 +1279,78 @@ def ServerRunOk (self : IPv4 → Prop) (cfg : ServerConfig) (run : List ServerRu
   (∀ r ∈ run, ServerRunStepOk self cfg r)
 
 /- RFC text (verbatim):
+RFC 2131 4.3.1:
+  Field      DHCPOFFER            DHCPACK             DHCPNAK
+  -----      ---------            -------             -------
+  'op'       BOOTREPLY            BOOTREPLY           BOOTREPLY
+  'htype'    (From "Assigned Numbers" RFC)
+  'hlen'     (Hardware address length in octets)
+  'hops'     0                    0                   0
+  'xid'      'xid' from client    'xid' from client   'xid' from client
+             DHCPDISCOVER         DHCPREQUEST         DHCPREQUEST
+             message              message             message
+
+RFC 2131 4.3.2:
+  If the DHCPREQUEST message contains a 'server identifier' option,
+  the message is in response to a DHCPOFFER message.  Otherwise, the
+  message is a request to verify or extend an existing lease.
+-/
+/-- The DHCPOFFER a DHCPREQUEST with 'xid' `x` from the client the server
+identifies as `k` responds to, in a run: the latest DHCPOFFER the run sends to
+that client with that 'xid' (Table 3: the DHCPOFFER carries the 'xid' of
+the DHCPDISCOVER, and the client's DHCPREQUEST in response to it carries
+the same). -/
+def offerTo (cfg : ServerConfig) (run : List ServerRunStep) (k : ClientKey) (x : UInt32) :
+    Option Message :=
+  (run.filterMap fun r => match r.ev with
+    | .recv rxIface req (some (.offer _, m, _, _)) =>
+      if cfg.key req rxIface = k ∧ m.xid = x then some m else none
+    | _ => none).getLast?
+
+/- RFC text (verbatim):
+RFC 2131 3.1:
+  4. The servers receive the DHCPREQUEST broadcast from the client.
+     Those servers not selected by the DHCPREQUEST message use the
+     message as notification that the client has declined that server's
+     offer.  The server selected in the DHCPREQUEST message commits the
+     binding for the client to persistent storage and responds with a
+     DHCPACK message containing the configuration parameters for the
+     requesting client.  The combination of 'client identifier' or
+     'chaddr' and assigned network address constitute a unique
+     identifier for the client's lease and are used by both the client
+     and server to identify a lease referred to in any DHCP messages.
+     Any configuration parameters in the DHCPACK message SHOULD NOT
+     conflict with those in the earlier DHCPOFFER message to which the
+     client is responding.  The server SHOULD NOT check the offered
+     network address at this point. The 'yiaddr' field in the DHCPACK
+     messages is filled in with the selected network address.
+
+RFC 2131 4.3.2:
+  If the DHCPREQUEST message contains a 'server identifier' option,
+  the message is in response to a DHCPOFFER message.  Otherwise, the
+  message is a request to verify or extend an existing lease.
+-/
+/-- `ServerSendShould` on every reply of a server run: the selection `want`
+is the §4.3.1 one of `ServerReplyOk`, and the DHCPOFFER a DHCPACK must not
+conflict with is, for a DHCPREQUEST carrying a 'server identifier' ("in
+response to a DHCPOFFER message", §4.3.2), the one the run sent earlier to
+that client with the request's 'xid' (`offerTo`). `self` is the server's
+own addresses, as in `ServerRunOk`. -/
+def ServerRunSendShould (self : IPv4 → Prop) (cfg : ServerConfig) (run : List ServerRunStep) :
+    Prop :=
+  ∀ i (h : i < run.length), match run[i].ev with
+    | .recv rxIface req (some x) =>
+      ∀ want, cfg.SelectOk
+          (match x.1 with
+           | .ackInform _ => none
+           | _ => run[i].db.binding (cfg.key req rxIface))
+          (netOf req rxIface) req want →
+        ServerSendShould self want x.1
+          (if req.has 54 = true then offerTo cfg (run.take i) (cfg.key req rxIface) req.xid
+           else none) x.2.1
+    | _ => True
+
+/- RFC text (verbatim):
 RFC 2131 4.2:
   A DHCP server needs to use some unique identifier to associate a
   client with its lease.  The client MAY choose to explicitly provide

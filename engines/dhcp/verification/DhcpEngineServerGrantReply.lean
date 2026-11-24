@@ -1,4 +1,4 @@
-import DhcpEngineServerGrantMax
+import DhcpEngineServerTimersR
 import DhcpEngineServerGrantDest
 import DhcpEngineServerInformReply
 
@@ -62,11 +62,11 @@ theorem grant_options_spec {c p k r j prm m net binding} (h : Sel c p k r j prm 
     (hp2 : WireOpt (c.pools.val[p.val]'h.pool).rebinding_time) :
     ∃ b d', server.receive.grant_options d ⟨c, p, k, r, j, prm⟩ answer gr = ok (b, d') ∧
       DraftOk d' ∧
-      (b = true → ∃ w c1 c2 a1 b1 o,
+      (b = true → ∃ w tm a1 b1 o,
         octs w = DhcpHostDefaults.wordBytes (ip (c.pools.val[p.val]'h.pool).server_address) ∧
-        LeaseOk c binding net m gr.lease c1 c2 a1 b1 ∧
-        itemsOf d' = itemsOf d ++ gItems answer w gr.lease (pickT c1 a1.value)
-          (pickT c2 b1.value) r j.val ++ paramList ⟨c, p, k, r, j, prm⟩ 1 ∧
+        LeaseOk c binding net m gr.lease tm a1 b1 ∧
+        itemsOf d' = itemsOf d ++ gItems answer w gr.lease tm.t1 tm.t2 r j.val ++
+          paramList ⟨c, p, k, r, j, prm⟩ 1 ∧
         server.receive.draft_mask d' = ok o ∧ usable gr.address o = ok true) := by
   unfold server.receive.grant_options
   rw [DhcpEncode.slice_idx _ _ h.pool, bind_ok]
@@ -80,7 +80,7 @@ theorem grant_options_spec {c p k r j prm m net binding} (h : Sel c p k r j prm 
   rw [bind_pair _ b2 d2 _ hc2]
   cases b2
   · exact ⟨false, d2, rfl, hd2, fun h => by cases h⟩
-  obtain ⟨c1, c2, a1, bb1, hok, hi2⟩ := hi2 rfl
+  obtain ⟨tm, a1, bb1, hok, hi2⟩ := hi2 rfl
   simp only [↓reduceIte]
   obtain ⟨b3, d3, hc3, hd3, hi3, -⟩ := closing_spec d2 r j answer hd2 h.req.clientIdIn
   rw [bind_pair _ b3 d3 _ hc3]
@@ -97,7 +97,7 @@ theorem grant_options_spec {c p k r j prm m net binding} (h : Sel c p k r j prm 
   obtain ⟨o, ho, -, -⟩ := draft_mask_spec d4 hd4
   rw [ho, bind_ok]
   rw [DhcpEngineValues.usable_spec, bind_ok]
-  refine ⟨_, d4, rfl, hd4, fun hu => ⟨w, c1, c2, a1, bb1, o, hw, hok, ?_, ho, ?_⟩⟩
+  refine ⟨_, d4, rfl, hd4, fun hu => ⟨w, tm, a1, bb1, o, hw, hok, ?_, ho, ?_⟩⟩
   · rw [hi4, hi3, hi2, hi1]
     simp [gItems]
   · rw [DhcpEngineValues.usable_spec, hu]
@@ -312,7 +312,11 @@ theorem grant_spec (c : server.config.Config) (p : Usize) (k : server.Key)
       (msgOf b).opts code = some v) ∧
     params.count.val ≤ 154 ∧
     (∀ e ∈ params.entries.val.take params.count.val, e.start.val + e.length.val ≤ 308) ∧
-    (∀ e ∈ params.entries.val.take params.count.val, Dhcp.isConfigParam (oct e.code) = true) := by
+    (∀ e ∈ params.entries.val.take params.count.val, Dhcp.isConfigParam (oct e.code) = true) ∧
+    (msgOf b).has 56 = true ∧
+    (∀ want, (specCfg c).SelectOk (db.binding ((specCfg c).key m rx)) (Dhcp.netOf m rx) m want →
+      Dhcp.TimersReturned (selfOf c) want (sendOf answer m) (msgOf b)) ∧
+    out'.val.length = out.val.length := by
   intro b
   generalize hsd : sendOf answer m = s
   have hfacts : (answer = .Offer ∧ s = .offer m ∧ m.msgType = some .discover) ∨
@@ -372,10 +376,10 @@ theorem grant_spec (c : server.config.Config) (p : Usize) (k : server.Key)
   cases bg
   · simp at h
   simp only [↓reduceIte] at h
-  obtain ⟨w, c1, c2, a1, b1, o, hw, hlok, hitems, hmask, husable⟩ := hgi rfl
+  obtain ⟨w, tm, a1, b1, o, hw, hlok, hitems, hmask, husable⟩ := hgi rfl
   rw [hi0, List.nil_append] at hitems
-  generalize hT1 : pickT c1 a1.value = T1 at hitems
-  generalize hT2 : pickT c2 b1.value = T2 at hitems
+  generalize hT1 : tm.t1 = T1 at hitems
+  generalize hT2 : tm.t2 = T2 at hitems
   -- the codes
   have hparam_sel : ∀ x ∈ paramList ⟨c, p, k, r, j, prm⟩ 1, selected x.1 = true :=
     fun x hx => (paramList_mem ⟨c, p, k, r, j, prm⟩ _ 1 rfl x hx).2.2.1
@@ -430,7 +434,7 @@ theorem grant_spec (c : server.config.Config) (p : Usize) (k : server.Key)
       (server.reply.destination c r answer address p1.server_address)
       (fun d => ok (some (n, d, P), out1))) = ok (some (len, dest, params), out') at h
   rw [DhcpEncode.slice_idx _ _ hpool, bind_ok] at h
-  obtain ⟨hn548, hnle, hconf, hbo⟩ :=
+  obtain ⟨hn548, hnle, hconf, hbo, hlen548⟩ :=
     encode_spec c r j answer fx d4 out n d5 out1 hd4 hnd hp.room hreq.prlIn hfxs.1 henc
   obtain ⟨hop, hht, hhl, hho, hxid, hse, hgi, hch, hres, hyi, hci', -, hbr⟩ :=
     header_facts c r answer address fx m hreq (snameOf c answer) (fileOf c answer) (itemsOf d4) hfxs
@@ -464,26 +468,17 @@ theorem grant_spec (c : server.config.Config) (p : Usize) (k : server.Key)
       some (octs (DhcpServerStep.valueOf j.val r.client_id)) else none) := by
     rw [hG 61 (by decide) (by decide), g61]
   have hd51 : mm.durationOpt 51 = some (durOf lease) := durOpt_of mm 51 lease rfl h51 hlw
-  obtain ⟨⟨t1, hta⟩, ⟨t2, htb⟩, hfit, hbest⟩ := hlok
-  have hd58 : mm.durationOpt 58 = T1.map durOf := by
-    cases hv : T1 with
-    | none => rw [hv] at h58; exact durOpt_none mm 58 h58
-    | some v =>
-      rw [hv] at h58
-      have hav := (DhcpServerGrantParams.pickT_some (hT1.trans hv)).2
-      exact durOpt_of mm 58 v rfl h58 (hta.wire v hav)
-  have hd59 : mm.durationOpt 59 = T2.map durOf := by
-    cases hv : T2 with
-    | none => rw [hv] at h59; exact durOpt_none mm 59 h59
-    | some v =>
-      rw [hv] at h59
-      have hbv := (DhcpServerGrantParams.pickT_some (hT2.trans hv)).2
-      exact durOpt_of mm 59 v rfl h59 (htb.wire v hbv)
+  obtain ⟨⟨t1, ht1s, hta⟩, ⟨t2, ht2s, htb⟩, hco⟩ := hlok
+  have hu1 : Adm a1 T1 := hT1 ▸ hco.adm1
+  have hu2 : Adm b1 T2 := hT2 ▸ hco.adm2
+  have hd58 : mm.durationOpt 58 = T1.map durOf :=
+    DhcpServerGrantParams.dur_alt mm 58 a1 T1 rfl hta.wire hu1 h58
+  have hd59 : mm.durationOpt 59 = T2.map durOf :=
+    DhcpServerGrantParams.dur_alt mm 59 b1 T2 rfl htb.wire hu2 h59
   have htimes : Dhcp.ServerTimesMust mm := by
     refine (times_iff mm lease T1 T2 hd51 hd58 hd59).2 ?_
-    simp only [fitB, Bool.and_eq_true] at hfit
     rw [← hT1, ← hT2]
-    exact hfit.2
+    exact hco.fit
   -- the chosen values
   have hrest : ∀ t : UInt8, t ≠ 58 → t ≠ 59 → Dhcp.isConfigParam t = true →
       mm.opts t = wantOf c B (Dhcp.netOf m rx) m t := by
@@ -505,9 +500,10 @@ theorem grant_spec (c : server.config.Config) (p : Usize) (k : server.Key)
     rw [pickOf_eq _ _ pk hpk]
     exact hpb
   have hpm : Dhcp.ServerParamsMust (selfOf c) (wantOf c B (Dhcp.netOf m rx) m) s mm := by
-    refine params_must (selfOf c) _ s ?_ mm lease a1 b1 c1 c2 t1 t2
-      (fun t ht => want_cfg c hcfg B _ m hBc t ht) hrest (by rw [h58, hT1]) (by rw [h59, hT2])
-      (by rw [hsreq]; exact hta) (by rw [hsreq]; exact htb) hd51 hbest
+    refine params_must (selfOf c) _ s ?_ mm lease a1 b1 T1 T2 t1 t2
+      (fun t ht => want_cfg c hcfg B _ m hBc t ht) hrest h58 h59
+      (by rw [hsreq]; exact hta) (by rw [hsreq]; exact htb) hu1 hu2 hd51
+      (by rw [← hT1, ← hT2]; exact hco.best)
     rcases hs with h1 | h1
     · exact Or.inl ⟨m, h1⟩
     · exact Or.inr ⟨m, h1⟩
@@ -597,7 +593,24 @@ theorem grant_spec (c : server.config.Config) (p : Usize) (k : server.Key)
       cases m.broadcast <;> simp
   -- the reply
   refine ⟨⟨hnle, by rw [hmsg, hmt], ?_⟩, by rw [hmsg]; exact hyi, by rw [hmsg]; exact hd51, ?_,
-    ?_, hPc, hPe, stored_codes P (itemsOf d4) hPi⟩
+    ?_, hPc, hPe, stored_codes P (itemsOf d4) hPi, ?h56, ?htr, hlen548⟩
+  case h56 =>
+    have h56 : mm.opts 56 = some (octs (msgText answer)) := by
+      rw [hG 56 (by decide) (by decide), ← oct56]
+      exact optsOf_unique _ 56#u8 _ (by simp [gItems, closingItems])
+        (gitems_nodup answer w lease T1 T2 r j.val)
+    rw [hmsg]
+    simp [Dhcp.Message.has, h56]
+  case htr =>
+    intro want hw
+    have hweq := DhcpServerTimersR.want_eq c B _ m want hw
+    subst hweq
+    rw [hmsg]
+    have hsx : (∃ q, s = .offer q) ∨ (∃ q, s = .ackRequest q) :=
+      hs.imp (fun h => ⟨m, h⟩) (fun h => ⟨m, h⟩)
+    exact DhcpServerTimersR.timers_returned (selfOf c) _ s hsx mm lease a1 b1 T1 T2 t1 t2 h58 h59
+      (by rw [hsreq]; exact hta) (by rw [hsreq]; exact htb) ht1s ht2s hu1 hu2 hd51
+      (by rw [← hT1, ← hT2]; exact hco.best)
   · unfold Dhcp.ServerReplyOk
     rw [hmsg]
     have hbt := hbo s (by rw [hsreq]; exact prl_of hreq) (by rw [hsreq]; exact hreq.maxSize)
