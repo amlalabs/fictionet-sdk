@@ -137,6 +137,48 @@ impl<M: Memory> Icmp<M> {
         self.pop();
     }
 
+    /// The place of the `i`-th message owed.
+    const fn place(&self, i: usize) -> usize {
+        let at = self.start + i;
+        if at >= self.count {
+            at - self.count
+        } else {
+            at
+        }
+    }
+
+    /// Sends every owed IPv4 message from `source` to `destination` with
+    /// TOS `tos` by `gateway` instead: a Redirect changed the first hop of
+    /// that path (RFC 1122 section 3.2.2.2).
+    pub fn reroute4(&mut self, source: u32, destination: u32, tos: u8, gateway: u32) {
+        let mut index = 0;
+        while index < self.len {
+            let at = self.place(index);
+            if self.on_path4(at, source, destination, tos) {
+                let len = self.queue.as_ref()[at].len;
+                self.queue.as_mut()[at] = Message {
+                    len,
+                    hop: Address::V4(gateway.to_be_bytes()),
+                };
+            }
+            index += 1;
+        }
+    }
+
+    /// Whether the message in place `at` is an IPv4 datagram from `source`
+    /// to `destination` with TOS `tos`.
+    fn on_path4(&self, at: usize, source: u32, destination: u32, tos: u8) -> bool {
+        let len = self.queue.as_ref()[at].len;
+        let base = at * self.size;
+        let octets = &self.bytes.as_ref()[base..base + len];
+        if (len < 20) || (octets[0] >> 4 != 4) {
+            return false;
+        }
+        let from = u32::from_be_bytes([octets[12], octets[13], octets[14], octets[15]]);
+        let to = u32::from_be_bytes([octets[16], octets[17], octets[18], octets[19]]);
+        (from == source) & (to == destination) & (octets[1] == tos)
+    }
+
     /// Drops the first message.
     pub const fn pop(&mut self) {
         if self.len == 0 {

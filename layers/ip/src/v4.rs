@@ -386,9 +386,6 @@ fn on_arrival_net<M: Memory>(host: &Host<M>, gateway: u32) -> bool {
 /// 3.2.2.2): updates the host's Redirect cache when valid and sent by the
 /// current first hop for the quoted datagram.
 fn handle_redirect<M: Memory>(host: &mut Host<M>, sender: u32, message: &[u8]) {
-    if host.icmp.len > 0 {
-        return;
-    }
     if message.len() < 28 {
         return;
     }
@@ -427,6 +424,10 @@ fn handle_redirect<M: Memory>(host: &mut Host<M>, sender: u32, message: &[u8]) {
     host.redirect4_gw = gateway;
     host.last4 = (0, None);
     host.last4_until = u64::MAX;
+    // RFC 1122 3.2.2.2: "A host receiving a Redirect message MUST update its
+    // routing information accordingly": the messages already owed on that
+    // path leave by the new gateway too.
+    host.icmp.reroute4(q_src, q_dst, q_tos, gateway);
 }
 
 /// An ICMP message to this host, checked (RFC 792: its checksum; RFC
