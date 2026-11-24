@@ -103,3 +103,6 @@ package layerTcp where
 
 -- Phase 4: Tcp::deferred_chosen and Tcp::earliest with nothing deferred.
 @[default_target] lean_lib TcpLayerTopTimersChosen
+
+-- Recoverability of the host log: the delete step through HostReads (shared by Phases 1-4).
+@[default_target] lean_lib TcpLayerTopRecoverable
