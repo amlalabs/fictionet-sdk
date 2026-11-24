@@ -27,6 +27,8 @@ package engineDhcp where
 
 @[default_target] lean_lib DhcpEngineServerStep
 
+@[default_target] lean_lib DhcpEngineServerShouldR
+
 @[default_target] lean_lib DhcpEngineRfc
 
 @[default_target] lean_lib DhcpEngineCheck

@@ -647,5 +647,272 @@ theorem d5_neg :
 #print axioms m1_minor_witness
 #print axioms m5_minor_witness
 
+/-! ## `TimersReturned` and `ServerSendShould`: RFC 2131 §4.4.5 "The server
+SHOULD return T1 and T2", under the MUSTs
+
+The rule as first written (both timers in every DHCPOFFER and DHCPACK to a
+DHCPREQUEST) contradicted the MUSTs on valid replies: a 1-second lease has
+no T2 that meets `ServerTimesMust`, and a requested timer no rule selects
+"MUST NOT" be returned (`ServerParamsMust`). `TimersReturned` asks for as
+many unrequested timers as the MUSTs leave room for. -/
+
+private instance shouldDec (r : Req) (p : Bool) : Decidable (r.shouldHold p) := by
+  cases r <;> simp only [Req.shouldHold, Req.mustHold] <;> infer_instance
+
+/-- An offer of 192.0.2.10 for `lease` (option 51 octets) with the message
+option and the timer options `t`. -/
+private def timedOffer (lease : Bytes) (t : List (UInt8 × Bytes)) : Message :=
+  { offer with opts := collect ([(53, [2]), (54, [192, 0, 2, 1]), (51, lease), (56, [79, 75])] ++ t) }
+
+private theorem with58 (m : Message) (x58 x59 : Option Bytes) :
+    (m.withTimers x58 x59).opts 58 = x58 := by simp [Message.withTimers]
+
+private theorem with59 (m : Message) (x58 x59 : Option Bytes) :
+    (m.withTimers x58 x59).opts 59 = x59 := by simp [Message.withTimers]
+
+private theorem with51 (m : Message) (x58 x59 : Option Bytes) :
+    (m.withTimers x58 x59).durationOpt 51 = m.durationOpt 51 := by
+  simp [Message.withTimers, Message.durationOpt, Message.value]
+
+/-- Positive witness: a 1-second lease with T1 of 0 seconds and no T2 returns
+every timer the MUSTs leave room for, since no T2 comes after any T1 and
+before the lease ends. -/
+theorem timers_returned_short :
+    TimersReturned (fun _ => none) discoverMessage
+      (timedOffer [0, 0, 0, 1] [(58, [0, 0, 0, 0])]) := by
+  unfold TimersReturned
+  intro x58 x59 hadm htimes hsup c hc hreq hhas
+  rcases hc with rfl | rfl
+  · decide +kernel
+  · exfalso
+    have h58 := hsup 58 (Or.inl rfl) (by decide +kernel) (by decide +kernel)
+    obtain ⟨d1, hd1⟩ :=
+      Option.isSome_iff_exists.mp ((hadm 58 (Or.inl rfl)).2 (by decide +kernel) h58).1
+    obtain ⟨d2, hd2⟩ :=
+      Option.isSome_iff_exists.mp ((hadm 59 (Or.inr rfl)).2 (by decide +kernel) hhas).1
+    have hl : (Message.withTimers (timedOffer [0, 0, 0, 1] [(58, [0, 0, 0, 0])]) x58 x59).durationOpt
+        51 = some (.seconds 1) := by
+      rw [with51]; decide +kernel
+    simp only [ServerTimesMust, hl, hd1, hd2, Option.map_some, Option.getD_some] at htimes
+    rcases htimes with ⟨h1, h2⟩ | ⟨h, _⟩
+    · cases d1 <;> cases d2 <;> simp [durBefore, Duration.scale] at h1 h2 <;> omega
+    · cases h
+
+/-- Negative witness: a 1-second lease with no timers leaves out a T1 that
+fits (0 seconds, before the default T2 of 0.875 seconds). -/
+theorem timers_returned_missing_t1 :
+    ¬ TimersReturned (fun _ => none) discoverMessage (timedOffer [0, 0, 0, 1] []) := by
+  unfold TimersReturned
+  intro h
+  have e51 : (Message.withTimers (timedOffer [0, 0, 0, 1] []) (some [0, 0, 0, 0]) none).durationOpt
+      51 = some (.seconds 1) := by decide +kernel
+  have e58 : (Message.withTimers (timedOffer [0, 0, 0, 1] []) (some [0, 0, 0, 0]) none).durationOpt
+      58 = some (.seconds 0) := by decide +kernel
+  have e59 : (Message.withTimers (timedOffer [0, 0, 0, 1] []) (some [0, 0, 0, 0]) none).durationOpt
+      59 = none := by decide +kernel
+  have := h (some [0, 0, 0, 0]) none ?_ ?_ ?_ 58 (Or.inl rfl) (by decide +kernel)
+    (by rw [Message.has, with58]; rfl)
+  · revert this; decide +kernel
+  · intro c hc
+    refine ⟨fun hq => by revert hq; rcases hc with rfl | rfl <;> decide +kernel, fun _ hh => ?_⟩
+    rcases hc with rfl | rfl
+    · exact ⟨by rw [e58]; rfl, fun w hw => by cases hw⟩
+    · rw [Message.has, with59] at hh; cases hh
+  · simp only [ServerTimesMust, e51, e58, e59, Option.map_some, Option.map_none, Option.getD_some,
+      Option.getD_none, Duration.scale, durBefore]
+    decide
+  · intro c hc _ hm
+    rcases hc with rfl | rfl <;> revert hm <;> decide +kernel
+
+/-- Negative witness: a 2-second lease with T1 of 1 second alone, when T1 of 0
+and T2 of 1 second fit together, does not return as many timers as it can. -/
+theorem timers_returned_blocks_t2 :
+    ¬ TimersReturned (fun _ => none) discoverMessage
+      (timedOffer [0, 0, 0, 2] [(58, [0, 0, 0, 1])]) := by
+  unfold TimersReturned
+  intro h
+  have e51 : (Message.withTimers (timedOffer [0, 0, 0, 2] [(58, [0, 0, 0, 1])]) (some [0, 0, 0, 0])
+      (some [0, 0, 0, 1])).durationOpt 51 = some (.seconds 2) := by decide +kernel
+  have e58 : (Message.withTimers (timedOffer [0, 0, 0, 2] [(58, [0, 0, 0, 1])]) (some [0, 0, 0, 0])
+      (some [0, 0, 0, 1])).durationOpt 58 = some (.seconds 0) := by decide +kernel
+  have e59 : (Message.withTimers (timedOffer [0, 0, 0, 2] [(58, [0, 0, 0, 1])]) (some [0, 0, 0, 0])
+      (some [0, 0, 0, 1])).durationOpt 59 = some (.seconds 1) := by decide +kernel
+  have := h (some [0, 0, 0, 0]) (some [0, 0, 0, 1]) ?_ ?_ ?_ 59 (Or.inr rfl) (by decide +kernel)
+    (by rw [Message.has, with59]; rfl)
+  · revert this; decide +kernel
+  · intro c hc
+    refine ⟨fun hq => by revert hq; rcases hc with rfl | rfl <;> decide +kernel, fun _ _ => ?_⟩
+    rcases hc with rfl | rfl
+    · exact ⟨by rw [e58]; rfl, fun w hw => by cases hw⟩
+    · exact ⟨by rw [e59]; rfl, fun w hw => by cases hw⟩
+  · simp only [ServerTimesMust, e51, e58, e59, Option.map_some, Option.getD_some, Duration.scale,
+      durBefore]
+    decide
+  · intro c hc _ _
+    rcases hc with rfl | rfl
+    · rw [Message.has, with58]; rfl
+    · rw [Message.has, with59]; rfl
+
+private theorem uint8_of_toNat (c : UInt8) : c = UInt8.ofNat c.toNat := by
+  first
+  | exact UInt8.ofNat_toNat.symm
+  | simp
+
+private theorem range12 (k : Nat) (h1 : 50 ≤ k) (h2 : k ≤ 61) :
+    k = 50 ∨ k = 51 ∨ k = 52 ∨ k = 53 ∨ k = 54 ∨ k = 55 ∨ k = 56 ∨ k = 57 ∨ k = 58 ∨ k = 59 ∨
+      k = 60 ∨ k = 61 := by
+  omega
+
+/-- The Table 3 rules: each code for which `serverOptionRule` asks something
+of a DHCPOFFER or DHCPACK to a DHCPREQUEST (50 to 61) is decided on the
+message, and every other code is MAY there. -/
+private theorem rules_should (s : ServerSend) (hs : s = .offer s.req ∨ s = .ackRequest s.req)
+    (m : Message)
+    (h : ∀ k, 50 ≤ k → k ≤ 61 →
+      (serverOptionRule s (UInt8.ofNat k)).shouldHold (m.has (UInt8.ofNat k))) :
+    ∀ c, (serverOptionRule s c).shouldHold (m.has c) := by
+  intro c
+  by_cases hc : 50 ≤ c.toNat ∧ c.toNat ≤ 61
+  · rw [uint8_of_toNat c]
+    exact h _ hc.1 hc.2
+  · have hr : serverOptionRule s c = .may := by
+      unfold serverOptionRule
+      dsimp only
+      split
+      all_goals first
+        | omega
+        | (rcases hs with hs | hs <;> rw [hs] <;> rfl)
+    rw [hr]
+    trivial
+
+/-- The DHCPOFFER of `DhcpRun` with the message option and T1 and T2 at the
+§4.4.5 defaults of its one-hour lease. -/
+private def fullOffer : Message :=
+  timedOffer [0, 0, 14, 16] [(58, [0, 0, 7, 8]), (59, [0, 0, 12, 78])]
+
+/-- Positive witness: that offer meets every reply SHOULD. -/
+theorem send_should_offer :
+    ServerSendShould (fun _ => none) (.offer discoverMessage) none fullOffer := by
+  refine ⟨rules_should _ (Or.inl rfl) _ ?_, trivial, trivial, ?_⟩
+  · intro k h1 h2
+    rcases range12 k h1 h2 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+      rfl <;> decide +kernel
+  · show TimersReturned _ _ _
+    unfold TimersReturned
+    intro x58 x59 _ _ _ c hc _ _
+    rcases hc with rfl | rfl <;> decide +kernel
+
+/-- Negative witness: an offer without the 'message' option fails the Table 3
+SHOULD. -/
+theorem send_should_no_message :
+    ¬ ServerSendShould (fun _ => none) (.offer discoverMessage) none
+      { fullOffer with opts := fun c => if c = 56 then none else fullOffer.opts c } := by
+  intro h
+  have := h.1 56
+  revert this
+  decide +kernel
+
+/-! ## `ServerRunSendShould`: the DHCPACK against the DHCPOFFER it answers
+(RFC 2131 §3.1 step 4) -/
+
+/-- The DHCPACK of `DhcpRun` with the message option and the timers `t`. -/
+private def timedAck (t : List (UInt8 × Bytes)) : Message :=
+  { ack with opts := collect ([(53, [5]), (54, [192, 0, 2, 1]), (51, [0, 0, 14, 16]),
+    (56, [79, 75])] ++ t) }
+
+/-- A run of the server of `DhcpServerRun`: the DHCPOFFER `fullOffer` to the
+DHCPDISCOVER, then the DHCPACK `a` to the DHCPREQUEST that answers it. -/
+private def dora2 (a : Message) : List ServerRunStep :=
+  [⟨0, db0, .recv iface discoverMessage (some (.offer discoverMessage, fullOffer, [], replyDest)), db0⟩,
+   ⟨0, db0, .recv iface request (some (.ackRequest request, a, [], replyDest)), db1⟩]
+
+/-- With no parameter requested and none configured, the §4.3.1 selection
+selects nothing. -/
+private theorem want_none (b : Option Binding) (hb : b = none) (req : Message)
+    (hprl : req.opts 55 = none) (h60 : req.opts 60 = none) (want : UInt8 → Option Bytes)
+    (h : cfg.SelectOk b (netOf req iface) req want) : want = fun _ => none := by
+  funext c
+  have hc := h c
+  subst hb
+  have hr : req.requests c = false := by simp [Message.requests, Message.prl, hprl]
+  simp [ServerConfig.choices, hr, ServerConfig.later, cfg, h60] at hc
+  exact hc
+
+private theorem dora2_offerTo (a : Message) :
+    offerTo cfg ((dora2 a).take 1) (cfg.key request iface) request.xid = some fullOffer := by
+  have hk : cfg.key discoverMessage iface = cfg.key request iface := by decide +kernel
+  have hx : fullOffer.xid = request.xid := by decide +kernel
+  simp [dora2, offerTo, hk, hx]
+
+/-- The DHCPACK with T1 and T2 as the offer gave them. -/
+private def goodAck : Message := timedAck [(58, [0, 0, 7, 8]), (59, [0, 0, 12, 78])]
+
+/-- The ACK step of `dora2 a`, as `ServerRunSendShould` reads it. -/
+private def ackShould (a : Message) : Prop :=
+  ∀ want, cfg.SelectOk (db0.binding (cfg.key request iface)) (netOf request iface) request want →
+    ServerSendShould want (.ackRequest request)
+      (if request.has 54 = true then offerTo cfg ((dora2 a).take 1) (cfg.key request iface)
+        request.xid else none) a
+
+/-- Positive witness: a DHCPACK whose parameters are the offer's meets
+`ServerRunSendShould` on the run. -/
+theorem run_send_should_pos : ServerRunSendShould cfg (dora2 goodAck) := by
+  intro i hi
+  match i, hi with
+  | 0, _ =>
+    intro want hw
+    rw [want_none _ rfl _ discover_opts.1 discover_opts.2.1 want hw]
+    exact send_should_offer
+  | 1, _ =>
+    show ackShould goodAck
+    intro want hw
+    rw [want_none _ rfl _ request_opts.1 request_opts.2.1 want hw]
+    have h54 : request.has 54 = true := by decide +kernel
+    rw [if_pos h54, dora2_offerTo]
+    refine ⟨rules_should _ (Or.inr rfl) _ ?_, trivial, ?_, ?_⟩
+    · intro k h1 h2
+      rcases range12 k h1 h2 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+        rfl <;> decide +kernel
+    · intro c hcp ho hm
+      by_cases h58 : c = 58
+      · subst h58; decide +kernel
+      by_cases h59 : c = 59
+      · subst h59; decide +kernel
+      exfalso
+      have h51 : c ≠ 51 := by rintro rfl; revert hcp; decide
+      have h53 : c ≠ 53 := by rintro rfl; revert hcp; decide
+      have h54' : c ≠ 54 := by rintro rfl; revert hcp; decide
+      have h56 : c ≠ 56 := by rintro rfl; revert hcp; decide
+      have hn : fullOffer.opts c = none := by
+        simp [fullOffer, timedOffer, collect, List.filter, beq_false_of_ne h51.symm,
+          beq_false_of_ne h53.symm, beq_false_of_ne h54'.symm, beq_false_of_ne h56.symm,
+          beq_false_of_ne (Ne.symm h58), beq_false_of_ne (Ne.symm h59)]
+      rw [Message.has, hn] at ho; cases ho
+    · show TimersReturned _ _ _
+      unfold TimersReturned
+      intro x58 x59 _ _ _ c hc _ _
+      rcases hc with rfl | rfl <;> decide +kernel
+
+/-- Negative witness: a DHCPACK with a T1 other than the offer's conflicts
+with the DHCPOFFER the client answers. -/
+theorem run_send_should_conflict :
+    ¬ ServerRunSendShould cfg (dora2 (timedAck [(58, [0, 0, 3, 232]), (59, [0, 0, 12, 78])])) := by
+  intro h
+  have h1 : ackShould (timedAck [(58, [0, 0, 3, 232]), (59, [0, 0, 12, 78])]) := h 1 (by decide)
+  have h54 : request.has 54 = true := by decide +kernel
+  have := (h1 (fun _ => none) (select_none none rfl request request_opts.1 request_opts.2.1)).2.2.1
+  rw [if_pos h54, dora2_offerTo] at this
+  have h58 := this 58 (by decide) (by decide +kernel) (by decide +kernel)
+  revert h58
+  decide +kernel
+
+#print axioms timers_returned_short
+#print axioms timers_returned_missing_t1
+#print axioms timers_returned_blocks_t2
+#print axioms send_should_offer
+#print axioms send_should_no_message
+#print axioms run_send_should_pos
+#print axioms run_send_should_conflict
+
 end SpecTests
 end Dhcp
