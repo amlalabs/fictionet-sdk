@@ -7,6 +7,7 @@ public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfaceDatagrams.Groups.Upward
 public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetProtoIp.Groups.icmp_NextHopMtu
+public import FictionetProtoIp.Groups.ipv6_Receiver
 public import FictionetProtoIp.Groups.ipv6_Tail
 public import FictionetProtoIp.Groups.ipv6_extension
 public import FictionetLayerIp.Groups.v6_MTU_MIN
@@ -76,7 +77,10 @@ def v6.held
     (fictionet_interface_datagrams.Datagram (Slice Std.U8))
     (fictionet_interface_datagrams.Errored (Slice Std.U8))))
   := do
-  let r ← fictionet_proto_ip.ipv6.decode unit
+  let r ←
+    fictionet_proto_ip.ipv6.decode
+      fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes
+      unit
   match r with
   | core.result.Result.Ok h =>
     match h.tail with

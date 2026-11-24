@@ -10,8 +10,8 @@ public import FictionetProtoIp.Groups.ipv6_ICMPV6
 public import FictionetProtoIp.Groups.ipv6_NO_NEXT
 public import FictionetProtoIp.Groups.ipv6_DESTINATION
 public import FictionetProtoIp.Groups.ipv6_octet
-public import FictionetProtoIp.Groups.ipv6_RSVP
 public import FictionetProtoIp.Groups.ipv6_Recognizes
+public import FictionetProtoIp.Groups.ipv6_RSVP
 public import FictionetProtoIp.Groups.ipv6_Seen
 public import FictionetProtoIp.Groups.ipv6_ah_valid
 @[expose] public section

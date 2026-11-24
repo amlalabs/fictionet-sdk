@@ -274,7 +274,7 @@ fn dynamic_multicast6_rx_and_mldv2_report() {
     let hd = ip.prepare(10).expect("MLDv2 report queued");
     let mut out = vec![0u8; hd.len];
     ip.emit(10, &mut out);
-    let dec = ipv6::decode(&out).expect("valid IPv6 MLDv2 packet");
+    let dec = ipv6::decode::<ipv6::Receiver>(&out).expect("valid IPv6 MLDv2 packet");
     assert_eq!(dec.destination, mld::ALL_MLDV2_ROUTERS);
     let rec = mld::decode_v2_report_single(dec.source, dec.destination, &out[40..])
         .expect("valid MLDv2 report");

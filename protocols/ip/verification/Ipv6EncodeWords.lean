@@ -16,15 +16,7 @@ namespace Ipv6EncodeWords
 /-- The octets of translated bytes, as the spec reads them. -/
 local notation "wire" l => List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv x)) l
 
-/-- `if c then a else b` is `a` when `c` holds. -/
-theorem ite_yes {α : Type} {c : Prop} {_ : Decidable c} (a b : α) (h : c) :
-    (if c then a else b) = a :=
-  ite_eq_left_of_eq_true a b (eq_true h)
-
-/-- `if c then a else b` is `b` when `c` fails. -/
-theorem ite_no {α : Type} {c : Prop} {_ : Decidable c} (a b : α) (h : ¬ c) :
-    (if c then a else b) = b :=
-  ite_eq_right_of_eq_false a b (eq_false h)
+export Ipv6Walk (ite_yes ite_no cast_usize_u64)
 
 /-! ## Octets, and the octets after a position -/
 
@@ -52,16 +44,6 @@ theorem be32_lt (b : Bytes) (i : Nat) : be32 b i < 2 ^ 32 := by
   have := Ipv6Walk.byteAt_lt b (i + 3)
   norm_num
   omega
-
-/-- The `Usize` value survives the cast to `U64`. -/
-theorem cast_usize_u64 (k : Usize) : (UScalar.cast .U64 k).val = k.val := by
-  have hk := k.hBounds
-  have hn : UScalarTy.Usize.numBits ≤ 64 := by
-    rw [UScalarTy.Usize_numBits_eq]
-    rcases System.Platform.numBits_eq with h | h <;> omega
-  have h2 : k.val < 2 ^ 64 := lt_of_lt_of_le hk (Nat.pow_le_pow_right (by norm_num) hn)
-  rw [UScalar.cast_val_eq, UScalarTy.U64_numBits_eq]
-  exact Nat.mod_eq_of_lt h2
 
 /-! ## Words, slices and `natBytes` -/
 
