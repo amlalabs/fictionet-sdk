@@ -89,3 +89,4 @@ package protoIp where
 @[default_target] lean_lib Ipv6EncodeFacts
 
 @[default_target] lean_lib Ipv6EncodeSound
+@[default_target] lean_lib Ipv6FragmentCfg
