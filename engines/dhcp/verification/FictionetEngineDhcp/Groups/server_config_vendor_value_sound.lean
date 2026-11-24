@@ -4,7 +4,8 @@ public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_begins_with_cookie
 public import FictionetProtoDhcp.Groups.dhcp_option_defined
 public import FictionetEngineDhcp.Groups.server_config_VendorItems
-public import FictionetEngineDhcp.Groups.server_config_Span
+public import FictionetEngineDhcp.Groups.server_config_SubnetParam
+public import FictionetEngineDhcp.Groups.server_config_ClassParam
 public import FictionetEngineDhcp.Groups.server_config_KeyKind
 public import FictionetEngineDhcp.Groups.server_config_Param
 public import FictionetEngineDhcp.Groups.server_config_Authority
