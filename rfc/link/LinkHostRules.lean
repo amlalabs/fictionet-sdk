@@ -297,7 +297,16 @@ structure Recognition where
   /-- An individual address: its I/G bit is clear (clause 3.2.3 b)). -/
   station_individual : isGroup station = false
   /-- The active group addresses: higher layers activate them, and one "may
-  be deactivated". -/
+  be deactivated". A module that cannot filter may accept more.
+
+  RFC text (verbatim):
+  RFC 1112 7.3:
+     Any local network module is
+     free to ignore LeaveLocalGroup requests, and may deliver up packets
+     destined to more addresses than just those specified in
+     JoinLocalGroup requests, if it is unable to filter incoming packets
+     adequately.
+  -/
   active : Mac → Bool
   /-- Each is a group address (clause 3.2.3 b)). -/
   active_group : ∀ m, active m = true → isGroup m = true
@@ -439,19 +448,55 @@ def HandsUpClient (f : Frame) (out : Option (StackBoundary.IpInput Bytes)) : Pro
       else out = none
     | none => out = none
 
+/-- Whether the frame's data is an IPv4 datagram (RFC 894, or RFC 1042 as
+`snapClient` reads it). -/
+def carriesIpv4 (f : Frame) : Bool :=
+  match f.payload with
+  | .typed etherType _ => etherType == etherTypeIPv4
+  | .llc llc =>
+    match snapClient llc with
+    | some (etherType, _) => etherType == etherTypeIPv4
+    | none => false
+
+/-
+RFC 1112, verbatim:
+
+7.3. Extensions to the Local Network Service Interface
+
+   The local network module must not deliver up any multicast packets
+   that were transmitted from that module; loopback of multicasts is
+   handled at the IP layer or higher.
+-/
+/-- A multicast IPv4 packet this station transmitted: its frame comes from
+the station's own address to a group address other than broadcast. RFC 1112
+section 7.3 forbids delivering it up. -/
+def OwnMulticast (r : Recognition) (f : Frame) : Prop :=
+  f.src = r.station ∧ cast f.dst = .multicast ∧ carriesIpv4 f = true
+
+instance (r : Recognition) (f : Frame) : Decidable (OwnMulticast r f) := by
+  unfold OwnMulticast; infer_instance
+
 /-- What the link hands IP for a received frame, at the station `r`: only a
 frame `r` recognizes is the station's (IEEE 802.3 clauses 4.2.4.1.1 and
-4.2.9, at `Recognition`), and it goes to IP as `HandsUpClient` says; any
-other goes nowhere. -/
+4.2.9, at `Recognition`), and it goes to IP as `HandsUpClient` says, unless
+it is a multicast IPv4 packet the station sent (`OwnMulticast`, RFC 1112
+section 7.3); any other goes nowhere. -/
 def HandsUp (r : Recognition) (f : Frame) (out : Option (StackBoundary.IpInput Bytes)) : Prop :=
-  if r.Recognizes f.dst then HandsUpClient f out else out = none
+  if r.Recognizes f.dst ∧ ¬ OwnMulticast r f then HandsUpClient f out else out = none
 
 /-- A frame the station does not recognize goes nowhere. -/
 theorem HandsUp.unrecognized {r : Recognition} {f : Frame}
     {out : Option (StackBoundary.IpInput Bytes)} (h : HandsUp r f out) (hn : ¬ r.Recognizes f.dst) :
     out = none := by
   unfold HandsUp at h
-  simpa only [hn, ↓reduceIte] using h
+  simpa only [hn, false_and, ↓reduceIte] using h
+
+/-- A multicast IPv4 packet the station sent goes nowhere. -/
+theorem HandsUp.own {r : Recognition} {f : Frame}
+    {out : Option (StackBoundary.IpInput Bytes)} (h : HandsUp r f out) (ho : OwnMulticast r f) :
+    out = none := by
+  unfold HandsUp at h
+  simpa only [ho, not_true_eq_false, and_false, ↓reduceIte] using h
 
 /-- The allowed hand-ups with the SHOULD of RFC 1122 section 2.3.3: an
 RFC 1042 packet holding an IPv4 datagram, in a frame the station
@@ -459,7 +504,7 @@ recognizes, goes to IP. -/
 def HandsUpRecommended (r : Recognition) (f : Frame) (out : Option (StackBoundary.IpInput Bytes)) :
     Prop :=
   HandsUp r f out ∧
-  ∀ llc data, r.Recognizes f.dst → f.payload = .llc llc →
+  ∀ llc data, r.Recognizes f.dst → ¬ OwnMulticast r f → f.payload = .llc llc →
     snapClient llc = some (etherTypeIPv4, data) → out = some (.ipv4 data (cast f.dst))
 
 /-- Every frame has exactly one recommended hand-up. -/
@@ -469,10 +514,11 @@ theorem handsUpRecommended_unique {r : Recognition} {f : Frame}
   obtain ⟨ha, ra⟩ := ha
   obtain ⟨hb, rb⟩ := hb
   unfold HandsUp at ha hb
-  by_cases hr : r.Recognizes f.dst
+  by_cases hr : r.Recognizes f.dst ∧ ¬ OwnMulticast r f
   swap
   · simp only [hr, ↓reduceIte] at ha hb; rw [ha, hb]
-  simp only [hr, ↓reduceIte] at ha hb
+  simp only [hr] at ha hb
+  obtain ⟨hr, hno⟩ := hr
   unfold HandsUpClient at ha hb
   cases hp : f.payload with
   | typed etherType data =>
@@ -495,7 +541,7 @@ theorem handsUpRecommended_unique {r : Recognition} {f : Frame}
       dsimp only at ha hb
       by_cases h4 : etherType = etherTypeIPv4
       · subst h4
-        rw [ra llc data hr hp hs, rb llc data hr hp hs]
+        rw [ra llc data hr hno hp hs, rb llc data hr hno hp hs]
       · simp only [h4, ↓reduceIte] at ha hb; rw [ha, hb]
 
 /-! ## What the link does with what IP sends (RFC 826, RFC 894; RFC 1122 2.3.2, 2.4)

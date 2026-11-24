@@ -685,3 +685,68 @@ E (configuration fields): 0 untagged, 0 tagged of 0 fields
 -/
 #guard_msgs in
 #stack_shape_report ShapeReportFixture.fxUnhurried
+
+/-! # Both kinds of `rfc_trigger` tag
+
+`TriggerFixture.trRfc` has two events that take nothing from either
+neighbour: `fire`, a timer's (it may happen only once the deadline in the
+state has passed), and `drain`, a drain's (it takes one unit of a backlog a
+triggered event left). Each is tagged with its kind on its negative
+witness, and the report names each with its own kind. -/
+
+namespace TriggerFixture
+
+open Machines
+
+/-- The fixture's state: a deadline and a backlog. -/
+structure TrState where
+  deadline : Nat
+  backlog : Nat
+
+/-- The fixture's events. -/
+inductive Tr where
+  /-- The timer runs out at `t`. -/
+  | fire (t : Nat)
+  /-- One unit of the backlog goes at `t`. -/
+  | drain (t : Nat)
+
+/-- The fixture's steps. -/
+def trStep : TrState → Tr → TrState → Prop
+  | q, .fire t, q' => q.deadline ≤ t ∧ q' = { q with backlog := q.backlog + 1 }
+  | q, .drain _, q' => 0 < q.backlog ∧ q' = { q with backlog := q.backlog - 1 }
+
+/-- The fixture read as an `Rfc`. -/
+def trRfc : Rfc Tr Unit Unit Unit Unit :=
+  Rfc.ofSteps (· = ⟨10, 0⟩) trStep (·.backlog = 0)
+    (fun _ => []) (fun _ => []) (fun _ => []) (fun _ => [])
+    (fun
+      | .fire t | .drain t => some t)
+
+/-- The timer does not run out before its deadline. -/
+@[rfc_trigger timer Tr.fire]
+theorem tr_fire_not_early (q' : TrState) : ¬ trStep ⟨10, 0⟩ (.fire 9) q' := by
+  simp [trStep]
+
+/-- Nothing drains an empty backlog. -/
+@[rfc_trigger drain Tr.drain]
+theorem tr_drain_needs_backlog (q' : TrState) : ¬ trStep ⟨10, 0⟩ (.drain 0) q' := by
+  simp [trStep]
+
+end TriggerFixture
+
+/--
+info: #stack_shape_report TriggerFixture.trRfc (report only: nothing here fails a build)
+Rfc TriggerFixture.trRfc:
+reading: TriggerFixture.trRfc; events TriggerFixture.Tr (2 constructors, 2 paths, 0 more the step rules out); steps by Rfc.ofSteps
+C5 (tagged discards): 0 untagged, 0 tagged, 0 failing tags
+C6 (nonvacuous Due):
+C6 no deadline: Due is the default `fun _ _ => False`, so `MeetsRfc.prepare`'s `¬ Due` asks nothing
+C6 no witness: no theorem `∃ …, r.Allowed l ∧ ¬ r.Recoverable l t` for this reading, so no deadline is shown to bind
+C7 (logs finished only by timer or drain events): 0 untagged events built by proofs of `Recoverable`, 0 other untagged, 2 tagged, 0 failing tags, 0 free-choice arguments
+C7 tagged timer: fire by TriggerFixture.tr_fire_not_early
+C7 tagged drain: drain by TriggerFixture.tr_drain_needs_backlog
+B3 (configuration in the readings): 0 fixed values of 0 fields and arguments, 0 breaking their tags
+E (configuration fields): 0 untagged, 0 tagged of 0 fields
+-/
+#guard_msgs in
+#stack_shape_report TriggerFixture.trRfc

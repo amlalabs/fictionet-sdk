@@ -97,6 +97,14 @@ def onTheorem (attr decl : Name) : CoreM Unit := do
   unless (← getEnv).find? decl matches some (.thmInfo _) do
     throwError "@[{attr}] goes on the witness theorem, and {decl} is not a theorem"
 
+/-- The text of the first atom (or identifier) in `stx`, depth first. -/
+partial def firstAtom (stx : Syntax) : Option String :=
+  match stx with
+  | .atom _ v => some v
+  | .ident _ raw _ _ => some raw.toString
+  | .node _ _ args => args.findSome? firstAtom
+  | _ => none
+
 /-- Adds a tag. -/
 def add (t : Tag) : CoreM Unit := modifyEnv (tagsExt.addEntry · t)
 
@@ -118,7 +126,13 @@ initialize registerBuiltinAttribute {
   applicationTime := .afterTypeChecking
   add := fun decl stx _ => do
     onTheorem `rfc_trigger decl
-    let kind := if stx[1].getAtomVal == "timer" then Kind.timer else Kind.drain
+    -- The kind is the first atom under the `timer`/`drain` choice: the
+    -- choice may wrap the keyword in a node, so `stx[1]` itself need not be
+    -- the atom.
+    let kind ← match firstAtom stx[1] with
+      | some "timer" => pure Kind.timer
+      | some "drain" => pure Kind.drain
+      | _ => throwError "@[rfc_trigger] takes `timer` or `drain`, then the event constructors"
     let names ← resolve stx[2].getArgs
     add { kind, decl, about := names } }
 
