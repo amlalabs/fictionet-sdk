@@ -488,6 +488,148 @@ private def IpRelCore {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     Machines.Calls.Kept (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices) RfcFormIpReading.ipReading l h ∧
     s.host.now.val = (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).latest l
 
+/-! ## Arrivals that end the reassembly of their key first
+
+`Ip::expire_key` ends an overdue reassembly of the arriving fragment's key before the fragment is taken: the
+arrival's events are one silent `expireReasm` (`pre`) and then its own. Everything an arrival proves is proved
+from the state the `pre` events leave, and `arrive_goal_of_pre` takes it back to the state before them. -/
+
+/-- What an arrival must provide, from the state after its `pre` events, is enough for the state before them. -/
+private theorem arrive_goal_of_pre
+    {S E B U W D Bl Ab Rq Rd Rf Ur Q A N K : Type}
+    (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (r : Machines.Rfc E B U W D)
+    (backUp : Ur → Ab → Prop)
+    (Rel : S → List E → List (Machines.Calls.Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop)
+    (s' : S) (a : fictionet_core.layer.Arrival Ab Rf) (b : Bl) (now : U64) (l pre : List E)
+    (h : List (Machines.Calls.Ev Bl Ab Rq Ur Rd Rf Q A N))
+    (hclk : r.clock (l ++ pre) now = r.clock l now)
+    (hat : r.At (r.clock l now) pre)
+    (hont : Machines.Calls.OnTime r l pre (r.clock l now) (r.clock l now))
+    (hG : ∃ es, (a ≠ .Held → Rel s' ((l ++ pre) ++ es) (h ++ .below b :: Machines.Calls.answer a)) ∧
+        r.At (r.clock (l ++ pre) now) es ∧
+        Machines.Calls.OnTime r (l ++ pre) es (r.clock (l ++ pre) now) (r.clock (l ++ pre) now) ∧
+        (a = .Held → Machines.Calls.HeldThen m r backUp Rel s' ((l ++ pre) ++ es) (h ++ [.below b]) now) ∧
+        ∀ x, a = .Up x → ∀ why, backUp why x → ∃ s'' es', m.refused s' now why = ok s'' ∧
+          Rel s'' ((l ++ pre) ++ es ++ es') (h ++ .below b :: Machines.Calls.answer a ++ [.above (.refusal why)]) ∧
+          r.At (r.clock ((l ++ pre) ++ es) now) es' ∧
+          Machines.Calls.OnTime r ((l ++ pre) ++ es) es' (r.clock ((l ++ pre) ++ es) now)
+            (r.clock ((l ++ pre) ++ es) now)) :
+    ∃ es, (a ≠ .Held → Rel s' (l ++ es) (h ++ .below b :: Machines.Calls.answer a)) ∧
+        r.At (r.clock l now) es ∧ Machines.Calls.OnTime r l es (r.clock l now) (r.clock l now) ∧
+        (a = .Held → Machines.Calls.HeldThen m r backUp Rel s' (l ++ es) (h ++ [.below b]) now) ∧
+        ∀ x, a = .Up x → ∀ why, backUp why x → ∃ s'' es', m.refused s' now why = ok s'' ∧
+          Rel s'' (l ++ es ++ es') (h ++ .below b :: Machines.Calls.answer a ++ [.above (.refusal why)]) ∧
+          r.At (r.clock (l ++ es) now) es' ∧
+          Machines.Calls.OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) := by
+  obtain ⟨es, hrel, hat1, hont1, hheld, href⟩ := hG
+  refine ⟨pre ++ es, fun hne => by simpa [List.append_assoc] using hrel hne, ?_, ?_,
+    fun hh => by simpa [List.append_assoc] using hheld hh, ?_⟩
+  · intro e he t' ht'
+    rcases List.mem_append.mp he with h1 | h2
+    · exact hat e h1 t' ht'
+    · rw [← hclk]; exact hat1 e h2 t' ht'
+  · intro hrec
+    have h1 := hont hrec
+    have h2 := hont1 (by rw [hclk]; exact h1)
+    rw [hclk] at h2
+    simpa [List.append_assoc] using h2
+  · intro x hx why hbu
+    obtain ⟨s'', es', hok, hrel2, hat2, hont2⟩ := href x hx why hbu
+    refine ⟨s'', es', hok, by simpa [List.append_assoc] using hrel2, ?_, ?_⟩
+    · simpa [List.append_assoc] using hat2
+    · simpa [List.append_assoc] using hont2
+
+/-- The `pre` events of an arrival leave a related state with the same clock, and are on time. -/
+private theorem pre_facts {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    {s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q q0 : Whole.State} {l pre : List Whole.Ev} {h : List IpEv}
+    (now : U64) (t : Nat)
+    (hrun : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q)
+    (hinv : IpInv mem c e4 e6 g4 g6 s q)
+    (hkept : Machines.Calls.Kept (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices) RfcFormIpReading.ipReading l h)
+    (hnow : s.host.now.val = (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).latest l)
+    (ht : t = max now.val s.host.now.val)
+    (hrun_pre : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) (l ++ pre) q0)
+    (hinv1 : IpInv mem c e4 e6 g4 g6 s1 q0)
+    (hio : ∀ e ∈ pre,
+      (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below e = [] ∧
+      (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above e = [] ∧
+      (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up e = [] ∧
+      (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down e = [] ∧
+      (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = some t)
+    (hnow1 : (pre = [] ∧ s1.host.now.val = s.host.now.val) ∨ (pre ≠ [] ∧ s1.host.now.val = t)) :
+    Machines.Calls.Kept (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices) RfcFormIpReading.ipReading (l ++ pre) h ∧
+    s1.host.now.val = (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).latest (l ++ pre) ∧
+    (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).clock (l ++ pre) now =
+      (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).clock l now ∧
+    (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).At
+      ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).clock l now) pre ∧
+    Machines.Calls.OnTime (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices) l pre
+      ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).clock l now)
+      ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).clock l now) := by
+  set r := Whole.whole (hostOf c e4 e6 g4 g6) ipChoices
+  have hclk : r.clock l now = t := by
+    unfold Machines.Rfc.clock; rw [← hnow]; omega
+  have hn1 : s1.host.now.val = r.latest (l ++ pre) := by
+    rcases hnow1 with ⟨hp, hn⟩ | ⟨hp, hn⟩
+    · subst hp; rw [hn, hnow]; simp
+    · rw [latest_append, latest_all_some r pre t (fun e he => (hio e he).2.2.2.2) hp, ← hnow, hn]; omega
+  have hat : r.At (r.clock l now) pre := by
+    intro e he t' ht'
+    rw [(hio e he).2.2.2.2, Option.some.injEq] at ht'; rw [← ht', hclk]
+  refine ⟨?_, hn1, ?_, hat, ?_⟩
+  · have := kept_step (xs := []) hrun_pre hkept
+      (by simp [Machines.Calls.tookBelow, List.flatMap_eq_nil_iff.mpr (fun e he => (hio e he).1)])
+      (by simp [Machines.Calls.tookAbove, List.flatMap_eq_nil_iff.mpr (fun e he => (hio e he).2.1)])
+      (by simp [Machines.Calls.ups, List.flatMap_eq_nil_iff.mpr (fun e he => (hio e he).2.2.1)])
+      (by simp [Machines.Calls.downs, List.flatMap_eq_nil_iff.mpr (fun e he => (hio e he).2.2.2.1)])
+    simpa using this
+  · unfold Machines.Rfc.clock; rw [← hn1, ← hnow]
+    rcases hnow1 with ⟨_, hn⟩ | ⟨_, hn⟩ <;> rw [hn] <;> omega
+  · exact onTime_of_runs mem c e4 e6 g4 g6 s s1 l pre q q0 hrun hinv hrun_pre hinv1 _ hat
+
+/-- The `pre` events of an IPv4 arrival: nothing, or one silent `expireReasm4` at `t`. -/
+private theorem pre_of_arrival4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {t : Nat}
+    {s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q q0 : Whole.State} {l pre : List Whole.Ev}
+    (hpre : ArrivalPre mem c e4 e6 g4 g6 t s s1 q q0 pre)
+    (hrun : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q) :
+    Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) (l ++ pre) q0 ∧
+    (∀ e ∈ pre,
+      (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below e = [] ∧
+      (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above e = [] ∧
+      (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up e = [] ∧
+      (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down e = [] ∧
+      (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = some t) ∧
+    ((pre = [] ∧ s1.host.now.val = s.host.now.val) ∨ (pre ≠ [] ∧ s1.host.now.val = t)) := by
+  rcases hpre with ⟨rfl, rfl, rfl⟩ | ⟨ev0, rfl, hst, hb, ha, hu, hd, htm, hinv1, hnow1, _, _, _⟩
+  · exact ⟨by simpa using hrun, fun e he => by cases he, Or.inl ⟨rfl, rfl⟩⟩
+  · exact ⟨Machines.Rfc.Runs.snoc hrun hst, fun e he => by
+      simp only [List.mem_singleton] at he; subst he; exact ⟨hb, ha, hu, hd, htm⟩, Or.inr ⟨by simp, hnow1⟩⟩
+
+/-- The `pre` events of an IPv6 arrival: nothing, or one silent `expireReasm6` at `t`. -/
+private theorem pre_of_arrival6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {t : Nat} {eff : U64}
+    {s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q q0 : Whole.State} {l pre : List Whole.Ev}
+    (hpre : ArrivalPre6 mem c e4 e6 g4 g6 eff s s1 q q0 pre) (heff : eff.val = t)
+    (hrun : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q) :
+    Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) (l ++ pre) q0 ∧
+    (∀ e ∈ pre,
+      (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below e = [] ∧
+      (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above e = [] ∧
+      (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up e = [] ∧
+      (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down e = [] ∧
+      (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = some t) ∧
+    ((pre = [] ∧ s1.host.now.val = s.host.now.val) ∨ (pre ≠ [] ∧ s1.host.now.val = t)) := by
+  rcases hpre with ⟨rfl, rfl, rfl⟩ | ⟨ev0, rfl, hst, hb, ha, hu, hd, htm, hinv1, hinv61, hnow1, _, _⟩
+  · exact ⟨by simpa using hrun, fun e he => by cases he, Or.inl ⟨rfl, rfl⟩⟩
+  · exact ⟨Machines.Rfc.Runs.snoc hrun hst, fun e he => by
+      simp only [List.mem_singleton] at he; subst he; exact ⟨hb, ha, hu, hd, by rw [htm, heff]⟩,
+      Or.inr ⟨by simp, by rw [hnow1, heff]⟩⟩
+
 /-! ## `Ip.refused` helpers (for IPv4 and IPv6 upward records) -/
 
 private theorem ip_refused_version (pkt : Slice U8) (hne : 0 < pkt.length) :
@@ -603,8 +745,8 @@ private theorem ip_refused_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           (by simp [Machines.Calls.downs, Machines.Calls.Ev.asDown, ev', Whole.whole, Machines.Rfc.ofSteps])
         refine ⟨s, [ev'],
           by unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused; simp only [refusal_of, bind_ok],
-          ⟨q, hrun', hinv, hinv6, hkept', ?_⟩, ?_,
-          fun _ => recoverable_always mem c e4 e6 g4 g6 s (l ++ [ev']) q hrun' hinv _⟩
+          ⟨q, hrun', hinv, hinv6, hkept', ?_⟩, ?hat,
+          fun _ => onTime_of_runs mem c e4 e6 g4 g6 s s l _ q q hrun hinv hrun' hinv _ ?hat⟩
         · rw [latest_append, latest_singleton_some _ _ (r.clock l now) rfl, ← hnow_eq, hclk_eq, Nat.max_self]
         · intro x hx t' ht'
           simp only [List.mem_singleton] at hx; subst hx
@@ -635,8 +777,8 @@ private theorem ip_refused_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           (by simp [Machines.Calls.tookAbove, RfcFormIpReading.ipReading, ev', Whole.whole, Machines.Rfc.ofSteps, ipWire_eq_wire, ipCastOf_eq])
           (by simp [Machines.Calls.ups, Machines.Calls.Ev.asUp, ev', Whole.whole, Machines.Rfc.ofSteps])
           (by simp [Machines.Calls.downs, Machines.Calls.Ev.asDown, ev', Whole.whole, Machines.Rfc.ofSteps])
-        refine ⟨{ s with host := h' }, [ev'], hrf_full, ⟨q', hrun', hinv', hinv6, hkept', ?_⟩, ?_,
-          fun _ => recoverable_always mem c e4 e6 g4 g6 { s with host := h' } (l ++ [ev']) q' hrun' hinv' _⟩
+        refine ⟨{ s with host := h' }, [ev'], hrf_full, ⟨q', hrun', hinv', hinv6, hkept', ?_⟩, ?hat,
+          fun _ => onTime_of_runs mem c e4 e6 g4 g6 s { s with host := h' } l _ q q' hrun hinv hrun' hinv' _ ?hat⟩
         · show h'.now.val = r.latest (l ++ [ev'])
           rw [hnow', latest_append, latest_singleton_some _ _ (r.clock l now) rfl, ← hnow_eq, hclk]
           change eff.val = max s.host.now.val (max now.val s.host.now.val); omega
@@ -668,8 +810,8 @@ private theorem ip_refused_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       (by simp [Machines.Calls.tookAbove, RfcFormIpReading.ipReading, ev', Whole.whole, Machines.Rfc.ofSteps, ipWire_eq_wire, ipCastOf_eq])
       (by simp [Machines.Calls.ups, Machines.Calls.Ev.asUp, ev', Whole.whole, Machines.Rfc.ofSteps])
       (by simp [Machines.Calls.downs, Machines.Calls.Ev.asDown, ev', Whole.whole, Machines.Rfc.ofSteps])
-    refine ⟨{ s with host := h' }, [ev'], hrf_full, ⟨q', hrun', hinv', hinv6, hkept', ?_⟩, ?_,
-      fun _ => recoverable_always mem c e4 e6 g4 g6 { s with host := h' } (l ++ [ev']) q' hrun' hinv' _⟩
+    refine ⟨{ s with host := h' }, [ev'], hrf_full, ⟨q', hrun', hinv', hinv6, hkept', ?_⟩, ?hat,
+      fun _ => onTime_of_runs mem c e4 e6 g4 g6 s { s with host := h' } l _ q q' hrun hinv hrun' hinv' _ ?hat⟩
     · show h'.now.val = r.latest (l ++ [ev'])
       rw [hnow', latest_append, latest_singleton_some _ _ (r.clock l now) rfl, ← hnow_eq, hclk]
       change eff.val = max s.host.now.val (max now.val s.host.now.val); omega
@@ -729,8 +871,8 @@ private theorem ip_refused_v6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           (by simp [Machines.Calls.downs, Machines.Calls.Ev.asDown, ev', Whole.whole, Machines.Rfc.ofSteps])
         refine ⟨s, [ev'],
           by unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused; simp only [refusal_of, bind_ok],
-          ⟨q, hrun', hinv, hinv6, hkept', ?_⟩, ?_,
-          fun _ => recoverable_always mem c e4 e6 g4 g6 s (l ++ [ev']) q hrun' hinv _⟩
+          ⟨q, hrun', hinv, hinv6, hkept', ?_⟩, ?hat,
+          fun _ => onTime_of_runs mem c e4 e6 g4 g6 s s l _ q q hrun hinv hrun' hinv _ ?hat⟩
         · rw [latest_append, latest_singleton_some _ _ (r.clock l now) rfl, ← hnow_eq, hclk_eq, Nat.max_self]
         · intro x hx t' ht'
           simp only [List.mem_singleton] at hx; subst hx
@@ -762,8 +904,8 @@ private theorem ip_refused_v6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         have hnow' : h'.now.val = eff.val := by
           have := hcore'.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1; rw [this]
         have heff_clk : eff.val = r.clock l now := by rw [hclk, heff_v]; omega
-        refine ⟨{ s with host := h' }, [ev'], hrf_full, ⟨q', hrun', hinv', hinv6', hkept', ?_⟩, ?_,
-          fun _ => recoverable_always mem c e4 e6 g4 g6 { s with host := h' } (l ++ [ev']) q' hrun' hinv' _⟩
+        refine ⟨{ s with host := h' }, [ev'], hrf_full, ⟨q', hrun', hinv', hinv6', hkept', ?_⟩, ?hat,
+          fun _ => onTime_of_runs mem c e4 e6 g4 g6 s { s with host := h' } l _ q q' hrun hinv hrun' hinv' _ ?hat⟩
         · show h'.now.val = r.latest (l ++ [ev'])
           rw [hnow', latest_append, latest_singleton_some _ _ eff.val rfl, ← hnow_eq]
           omega
@@ -796,8 +938,8 @@ private theorem ip_refused_v6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     have hnow' : h'.now.val = eff.val := by
       have := hcore'.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1; rw [this]
     have heff_clk : eff.val = r.clock l now := by rw [hclk, heff_v]; omega
-    refine ⟨{ s with host := h' }, [ev'], hrf_full, ⟨q', hrun', hinv', hinv6', hkept', ?_⟩, ?_,
-      fun _ => recoverable_always mem c e4 e6 g4 g6 { s with host := h' } (l ++ [ev']) q' hrun' hinv' _⟩
+    refine ⟨{ s with host := h' }, [ev'], hrf_full, ⟨q', hrun', hinv', hinv6', hkept', ?_⟩, ?hat,
+      fun _ => onTime_of_runs mem c e4 e6 g4 g6 s { s with host := h' } l _ q q' hrun hinv hrun' hinv' _ ?hat⟩
     · show h'.now.val = r.latest (l ++ [ev'])
       rw [hnow', latest_append, latest_singleton_some _ _ eff.val rfl, ← hnow_eq]
       omega
@@ -825,7 +967,7 @@ private theorem heldThen_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   set r := Whole.whole (hostOf c e4 e6 g4 g6) ipChoices
   have hclk_eq : r.clock l now = s.host.now.val := by
     simp only [Machines.Rfc.clock, r, ← hnow_eq]; omega
-  obtain ⟨r', hrel_ok, hrinv', _, _, _⟩ :=
+  obtain ⟨r', hrel_ok, hrinv', hcnt_r', hdm_r', hhold_r'⟩ :=
     reasm_release_spec mem (hostOf c e4 e6 g4 g6) s.reasm
       (q.reasm.filter (fun e => decide (e.1 ≠ hd.k))) hd.idx hd.k hd.heldInv
   let q_filt : Whole.State := { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ hd.k)), held := none }
@@ -838,8 +980,11 @@ private theorem heldThen_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       icmpCountHalf := hd.hostInv.icmpCountHalf, icmpSize := hd.hostInv.icmpSize,
       owedOk := hd.hostInv.owedOk, limit := hd.hostInv.limit, limit4 := hd.hostInv.limit4,
       limitNow := hd.hostInv.limitNow, paths := hd.hostInv.paths,
-      sent4Atomic := hd.hostInv.sent4Atomic, heldNone := rfl,
-      defaults := hd.hostInv.defaults }
+      sent4Atomic := hd.hostInv.sent4Atomic, heldNone := rfl, holdNone := hhold_r',
+      defaults := hd.hostInv.defaults,
+      frozen := ⟨hd.hostInv.frozen.1.trans (by rw [hcnt_r']), hd.hostInv.frozen.2.1,
+        by show _ ≤ r'.data_max.val + 20; rw [hdm_r']; exact hd.hostInv.frozen.2.2⟩,
+      sound := hd.hostInv.sound, v4Live := hd.hostInv.v4Live }
   have hinv6_filt : ReasmV6Inv (hostOf c e4 e6 g4 g6) q_filt.reasm := reasmV6Inv_filter hinv6 _
   have hlt_hold : s.reasm.holding < s.reasm.count := by rw [hd.holdingEq]; exact hd.idxLt
   have hrel_none : Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release mem s now none =
@@ -896,8 +1041,8 @@ private theorem heldThen_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       (by simp [Machines.Calls.ups, Machines.Calls.Ev.asUp, ev_drop, Whole.whole, Machines.Rfc.ofSteps])
       (by simp [Machines.Calls.downs, Machines.Calls.Ev.asDown, ev_drop, Whole.whole, Machines.Rfc.ofSteps])
     refine ⟨{ host := s.host, reasm := r' }, [ev_drop], hrel_none,
-      ⟨q_filt, hrun_drop, hinv_r', hinv6_filt, hkept_drop, ?_⟩, ?_,
-      fun _ => recoverable_always mem c e4 e6 g4 g6 _ _ q_filt hrun_drop hinv_r' _⟩
+      ⟨q_filt, hrun_drop, hinv_r', hinv6_filt, hkept_drop, ?_⟩, ?hat,
+      fun _ => onTime_of_runs_sound mem c e4 e6 g4 g6 _ l _ q q_filt hrun (held_sound hrun hd.memQ hd.finished hd.hostInv.sound) hrun_drop hinv_r'.toIpInv0 _ ?hat⟩
     · show s.host.now.val = r.latest (l ++ [ev_drop])
       rw [latest_append, latest_singleton_none _ _ rfl, ← hnow_eq]; simp
     · intro x hx t' ht'; simp only [List.mem_singleton] at hx; subst hx; cases ht'
@@ -910,8 +1055,9 @@ private theorem heldThen_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         (by simp [Machines.Calls.ups, Machines.Calls.Ev.asUp, r, hcomp_up, readUp4_to_reading hd.u u' hru_comp])
         (by simp [Machines.Calls.downs, Machines.Calls.Ev.asDown, r, hcomp_dwn])
       refine ⟨{ host := s.host, reasm := r' }, [ev_comp], hrel_none,
-        ⟨q_filt, hrun_comp, hinv_r', hinv6_filt, hkept_up, hnow_comp⟩, ?_,
-        fun _ => recoverable_always mem c e4 e6 g4 g6 _ _ q_filt hrun_comp hinv_r' _⟩
+        ⟨q_filt, hrun_comp, hinv_r', hinv6_filt, hkept_up, hnow_comp⟩, ?hat,
+        fun _ => onTime_of_runs_sound mem c e4 e6 g4 g6 _ l _ q q_filt hrun
+          (held_sound hrun hd.memQ hd.finished hd.hostInv.sound) hrun_comp hinv_r'.toIpInv0 _ ?hat⟩
       intro y hy t' ht'
       simp only [List.mem_singleton] at hy; subst hy
       rcases hcomp_tm with htn | hts
@@ -985,8 +1131,8 @@ private theorem heldThen_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               simp [Machines.Calls.downs, Machines.Calls.Ev.asDown, List.filterMap_cons, List.filterMap_nil,
                 ev_rf, Whole.whole, Machines.Rfc.ofSteps])
         refine ⟨some which, hhr_ok, { host := h', reasm := r' }, [ev_comp, ev_rf], hrel_ok_full,
-          ⟨q_fin, hrun_fin, hinv_rf, hinv6_filt, hkept_fin, ?_⟩, ?_,
-          fun _ => recoverable_always mem c e4 e6 g4 g6 _ _ q_fin hrun_fin hinv_rf _⟩
+          ⟨q_fin, hrun_fin, hinv_rf, hinv6_filt, hkept_fin, ?_⟩, ?hat,
+          fun _ => onTime_of_runs_sound mem c e4 e6 g4 g6 _ l _ q q_fin hrun (held_sound hrun hd.memQ hd.finished hd.hostInv.sound) hrun_fin hinv_rf.toIpInv0 _ ?hat⟩
         · show h'.now.val = r.latest (l ++ [ev_comp, ev_rf])
           rw [hnow_rf, show l ++ [ev_comp, ev_rf] = (l ++ [ev_comp]) ++ [ev_rf] by simp,
             latest_append, ← hnow_comp, latest_singleton_some _ _ s.host.now.val rfl, Nat.max_self]
@@ -1022,8 +1168,8 @@ private theorem heldThen_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               simp [Machines.Calls.downs, Machines.Calls.Ev.asDown, List.filterMap_cons, List.filterMap_nil,
                 ev_rf, Whole.whole, Machines.Rfc.ofSteps])
         refine ⟨none, hhr_ok, { host := s.host, reasm := r' }, [ev_comp, ev_rf], hrel_some_none,
-          ⟨q_filt, hrun_fin, hinv_r', hinv6_filt, hkept_fin, ?_⟩, ?_,
-          fun _ => recoverable_always mem c e4 e6 g4 g6 _ _ q_filt hrun_fin hinv_r' _⟩
+          ⟨q_filt, hrun_fin, hinv_r', hinv6_filt, hkept_fin, ?_⟩, ?hat,
+          fun _ => onTime_of_runs_sound mem c e4 e6 g4 g6 _ l _ q q_filt hrun (held_sound hrun hd.memQ hd.finished hd.hostInv.sound) hrun_fin hinv_r'.toIpInv0 _ ?hat⟩
         · show s.host.now.val = r.latest (l ++ [ev_comp, ev_rf])
           rw [show l ++ [ev_comp, ev_rf] = (l ++ [ev_comp]) ++ [ev_rf] by simp,
             latest_append, ← hnow_comp, latest_singleton_some _ _ s.host.now.val rfl, Nat.max_self]
@@ -1035,13 +1181,23 @@ private theorem heldThen_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             · rw [hts, Option.some.injEq] at ht'; rw [← ht', hclk_eq]
           · simp only [r, ev_rf, Whole.whole, Machines.Rfc.ofSteps, Option.some.injEq] at ht'; rw [← ht', hclk_eq]
 
-private theorem held_v4_recoverable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+private theorem held_v4_onTime {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q : Whole.State} {l : List Whole.Ev}
-    (hrun : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q)
-    (hd : V4HeldData mem c e4 e6 g4 g6 s q) (t : Nat) :
-    (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).Recoverable l t := by
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q q0 : Whole.State} {l0 es : List Whole.Ev}
+    (hrun0 : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l0 q0)
+    (hsound0 : ∀ k r, (k, r) ∈ q0.reasm → (¬ ∃ n z, Finished r n z) → IpLayerRuns.Sound r)
+    (hrun : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) (l0 ++ es) q)
+    (hd : V4HeldData mem c e4 e6 g4 g6 s q) (t : Nat)
+    (hat : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).At t es) :
+    Machines.Calls.OnTime (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices) l0 es t t := by
+  intro hrec
+  obtain ⟨hlog, hno⟩ := not_overdue_of_recoverable_sound c e4 e6 g4 g6 l0 q0 hrun0 hsound0 t hrec
+  obtain ⟨hlog', hno'⟩ := IpLayerRuns.onTime_extend hrun0 hrun hlog hno
+    (fun e he => by
+      cases hte : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e with
+      | none => exact Or.inl rfl
+      | some te => exact Or.inr (by rw [hat e he te hte]))
   let q_filt : Whole.State := { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ hd.k)), held := none }
   obtain ⟨ev_comp, hstep_comp, hown_c, htm_c⟩ :
       ∃ ev_comp,
@@ -1061,9 +1217,12 @@ private theorem held_v4_recoverable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           hd.reasmBody, hd.reasmEcn, hd.fullEq, hd.linkEq, hp1, hacc.1, hrecv, q.paths, hans_ok,
           by simp [q_filt, hd.heldEq]⟩,
         ⟨rfl, rfl⟩, Or.inr rfl⟩
-  obtain ⟨ext, hown, hfrom, hfin⟩ :=
-    recoverable_always mem c e4 e6 g4 g6 s (l ++ [ev_comp]) q_filt (.snoc hrun hstep_comp) hd.hostInv t
-  refine ⟨ev_comp :: ext, ?_, ?_, by simpa [List.append_assoc] using hfin⟩
+  have hrun_comp := Machines.Rfc.Runs.snoc hrun hstep_comp
+  obtain ⟨hlog2, hno2⟩ := IpLayerRuns.onTime_extend hrun hrun_comp hlog' hno'
+    (es := [ev_comp]) (fun e he => by simp only [List.mem_singleton] at he; subst he; exact htm_c)
+  obtain ⟨ext, hown, hfrom, hfin, hlogf⟩ :=
+    recoverable_of_not_overdue mem c e4 e6 g4 g6 s _ q_filt hrun_comp hd.hostInv hlog2 t hno2
+  refine ⟨ev_comp :: ext, ?_, ?_, by simpa [List.append_assoc] using hfin, by simpa [List.append_assoc] using hlogf⟩
   · intro e he
     rcases List.mem_cons.mp he with rfl | h2
     · exact hown_c
@@ -1092,7 +1251,7 @@ private theorem heldThen_v6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   set r := Whole.whole (hostOf c e4 e6 g4 g6) ipChoices
   have hclk_eq : r.clock l now = s.host.now.val := by
     simp only [Machines.Rfc.clock, r, ← hnow_eq]; omega
-  obtain ⟨r', hrel_ok, hrinv', _, _, _⟩ :=
+  obtain ⟨r', hrel_ok, hrinv', hcnt_r', hdm_r', hhold_r'⟩ :=
     reasm_release_spec mem (hostOf c e4 e6 g4 g6) s.reasm
       (q.reasm.filter (fun e => decide (e.1 ≠ hd.k))) hd.idx hd.k hd.heldInv
   let q_filt : Whole.State := { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ hd.k)), held := none }
@@ -1105,8 +1264,11 @@ private theorem heldThen_v6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       icmpCountHalf := hd.hostInv.icmpCountHalf, icmpSize := hd.hostInv.icmpSize,
       owedOk := hd.hostInv.owedOk, limit := hd.hostInv.limit, limit4 := hd.hostInv.limit4,
       limitNow := hd.hostInv.limitNow, paths := hd.hostInv.paths,
-      sent4Atomic := hd.hostInv.sent4Atomic, heldNone := rfl,
-      defaults := hd.hostInv.defaults }
+      sent4Atomic := hd.hostInv.sent4Atomic, heldNone := rfl, holdNone := hhold_r',
+      defaults := hd.hostInv.defaults,
+      frozen := ⟨hd.hostInv.frozen.1.trans (by rw [hcnt_r']), hd.hostInv.frozen.2.1,
+        by show _ ≤ r'.data_max.val + 20; rw [hdm_r']; exact hd.hostInv.frozen.2.2⟩,
+      sound := hd.hostInv.sound, v4Live := hd.hostInv.v4Live }
   have hinv6_filt : ReasmV6Inv (hostOf c e4 e6 g4 g6) q_filt.reasm := hd.reasm6Inv
   have hlt_hold : s.reasm.holding < s.reasm.count := by rw [hd.holdingEq]; exact hd.idxLt
   have hrel_none : Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release mem s now none =
@@ -1185,8 +1347,8 @@ private theorem heldThen_v6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       (by simp [Machines.Calls.ups, Machines.Calls.Ev.asUp, ev_drop, Whole.whole, Machines.Rfc.ofSteps])
       (by simp [Machines.Calls.downs, Machines.Calls.Ev.asDown, ev_drop, Whole.whole, Machines.Rfc.ofSteps])
     refine ⟨{ host := s.host, reasm := r' }, [ev_drop], hrel_none,
-      ⟨q_filt, hrun_drop, hinv_r', hinv6_filt, hkept_drop, ?_⟩, ?_,
-      fun _ => recoverable_always mem c e4 e6 g4 g6 _ _ q_filt hrun_drop hinv_r' _⟩
+      ⟨q_filt, hrun_drop, hinv_r', hinv6_filt, hkept_drop, ?_⟩, ?hat,
+      fun _ => onTime_of_runs_sound mem c e4 e6 g4 g6 _ l _ q q_filt hrun (held_sound hrun hd.memQ hd.finished hd.hostInv.sound) hrun_drop hinv_r'.toIpInv0 _ ?hat⟩
     · show s.host.now.val = r.latest (l ++ [ev_drop])
       rw [latest_append, latest_singleton_none _ _ rfl, ← hnow_eq]; simp
     · intro x hx t' ht'; simp only [List.mem_singleton] at hx; subst hx; cases ht'
@@ -1199,8 +1361,9 @@ private theorem heldThen_v6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         (by simp [Machines.Calls.ups, Machines.Calls.Ev.asUp, r, hcomp_up, readUp6_to_reading hd.u u' hru_comp])
         (by simp [Machines.Calls.downs, Machines.Calls.Ev.asDown, r, hcomp_dwn])
       refine ⟨{ host := s.host, reasm := r' }, [ev_comp], hrel_none,
-        ⟨q_filt, hrun_comp, hinv_r', hinv6_filt, hkept_up, hnow_comp⟩, ?_,
-        fun _ => recoverable_always mem c e4 e6 g4 g6 _ _ q_filt hrun_comp hinv_r' _⟩
+        ⟨q_filt, hrun_comp, hinv_r', hinv6_filt, hkept_up, hnow_comp⟩, ?hat,
+        fun _ => onTime_of_runs_sound mem c e4 e6 g4 g6 _ l _ q q_filt hrun
+          (held_sound hrun hd.memQ hd.finished hd.hostInv.sound) hrun_comp hinv_r'.toIpInv0 _ ?hat⟩
       intro y hy t' ht'
       simp only [List.mem_singleton] at hy; subst hy
       rcases hcomp_tm with htn | hts
@@ -1276,8 +1439,8 @@ private theorem heldThen_v6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         have hnow_rf : h'.now.val = s.host.now.val := by
           have := hcore_rf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1; rw [this]
         refine ⟨some which, hhr_ok, { host := h', reasm := r' }, [ev_comp, ev_rf], hrel_ok_full,
-          ⟨q_fin, hrun_fin, hinv_rf, hinv6_fin, hkept_fin, ?_⟩, ?_,
-          fun _ => recoverable_always mem c e4 e6 g4 g6 _ _ q_fin hrun_fin hinv_rf _⟩
+          ⟨q_fin, hrun_fin, hinv_rf, hinv6_fin, hkept_fin, ?_⟩, ?hat,
+          fun _ => onTime_of_runs_sound mem c e4 e6 g4 g6 _ l _ q q_fin hrun (held_sound hrun hd.memQ hd.finished hd.hostInv.sound) hrun_fin hinv_rf.toIpInv0 _ ?hat⟩
         · show h'.now.val = r.latest (l ++ [ev_comp, ev_rf])
           rw [hnow_rf, show l ++ [ev_comp, ev_rf] = (l ++ [ev_comp]) ++ [ev_rf] by simp,
             latest_append, ← hnow_comp, latest_singleton_some _ _ s.host.now.val rfl, Nat.max_self]
@@ -1313,8 +1476,8 @@ private theorem heldThen_v6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               simp [Machines.Calls.downs, Machines.Calls.Ev.asDown, List.filterMap_cons, List.filterMap_nil,
                 ev_rf, Whole.whole, Machines.Rfc.ofSteps])
         refine ⟨none, hhr_ok, { host := s.host, reasm := r' }, [ev_comp, ev_rf], hrel_some_none,
-          ⟨q_filt, hrun_fin, hinv_r', hinv6_filt, hkept_fin, ?_⟩, ?_,
-          fun _ => recoverable_always mem c e4 e6 g4 g6 _ _ q_filt hrun_fin hinv_r' _⟩
+          ⟨q_filt, hrun_fin, hinv_r', hinv6_filt, hkept_fin, ?_⟩, ?hat,
+          fun _ => onTime_of_runs_sound mem c e4 e6 g4 g6 _ l _ q q_filt hrun (held_sound hrun hd.memQ hd.finished hd.hostInv.sound) hrun_fin hinv_r'.toIpInv0 _ ?hat⟩
         · show s.host.now.val = r.latest (l ++ [ev_comp, ev_rf])
           rw [show l ++ [ev_comp, ev_rf] = (l ++ [ev_comp]) ++ [ev_rf] by simp,
             latest_append, ← hnow_comp, latest_singleton_some _ _ s.host.now.val rfl, Nat.max_self]
@@ -1326,13 +1489,23 @@ private theorem heldThen_v6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             · rw [hts, Option.some.injEq] at ht'; rw [← ht', hclk_eq]
           · simp only [r, ev_rf, Whole.whole, Machines.Rfc.ofSteps, Option.some.injEq] at ht'; rw [← ht', hclk_eq]
 
-private theorem held_v6_recoverable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+private theorem held_v6_onTime {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q : Whole.State} {l : List Whole.Ev}
-    (hrun : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q)
-    (hd : V6HeldData mem c e4 e6 g4 g6 s q) (t : Nat) :
-    (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).Recoverable l t := by
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q q0 : Whole.State} {l0 es : List Whole.Ev}
+    (hrun0 : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l0 q0)
+    (hsound0 : ∀ k r, (k, r) ∈ q0.reasm → (¬ ∃ n z, Finished r n z) → IpLayerRuns.Sound r)
+    (hrun : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) (l0 ++ es) q)
+    (hd : V6HeldData mem c e4 e6 g4 g6 s q) (t : Nat)
+    (hat : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).At t es) :
+    Machines.Calls.OnTime (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices) l0 es t t := by
+  intro hrec
+  obtain ⟨hlog, hno⟩ := not_overdue_of_recoverable_sound c e4 e6 g4 g6 l0 q0 hrun0 hsound0 t hrec
+  obtain ⟨hlog', hno'⟩ := IpLayerRuns.onTime_extend hrun0 hrun hlog hno
+    (fun e he => by
+      cases hte : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e with
+      | none => exact Or.inl rfl
+      | some te => exact Or.inr (by rw [hat e he te hte]))
   let q_filt : Whole.State := { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ hd.k)), held := none }
   obtain ⟨ev_comp, hstep_comp, hown_c, htm_c⟩ :
       ∃ ev_comp,
@@ -1351,9 +1524,12 @@ private theorem held_v6_recoverable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           hd.finished, hd.reasmBody, hd.reasmEcn, hd.fullEq, hd.linkEq, hrecv, pos, q.paths, q.sent6Frag,
           hacc58, hans t q.paths q.sent6 q.sent6Frag, by simp [q_filt, hd.heldEq]⟩,
         ⟨rfl, rfl⟩, Or.inr rfl⟩
-  obtain ⟨ext, hown, hfrom, hfin⟩ :=
-    recoverable_always mem c e4 e6 g4 g6 s (l ++ [ev_comp]) q_filt (.snoc hrun hstep_comp) hd.hostInv t
-  refine ⟨ev_comp :: ext, ?_, ?_, by simpa [List.append_assoc] using hfin⟩
+  have hrun_comp := Machines.Rfc.Runs.snoc hrun hstep_comp
+  obtain ⟨hlog2, hno2⟩ := IpLayerRuns.onTime_extend hrun hrun_comp hlog' hno'
+    (es := [ev_comp]) (fun e he => by simp only [List.mem_singleton] at he; subst he; exact htm_c)
+  obtain ⟨ext, hown, hfrom, hfin, hlogf⟩ :=
+    recoverable_of_not_overdue mem c e4 e6 g4 g6 s _ q_filt hrun_comp hd.hostInv hlog2 t hno2
+  refine ⟨ev_comp :: ext, ?_, ?_, by simpa [List.append_assoc] using hfin, by simpa [List.append_assoc] using hlogf⟩
   · intro e he
     rcases List.mem_cons.mp he with rfl | h2
     · exact hown_c
@@ -1411,9 +1587,9 @@ private theorem ip_progress_aux {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   · -- (2b) `prepare = none` never increases `ipRank`
     intro s l h now s' hrel hprep
     dsimp only [m] at hprep
-    obtain ⟨q, _, hinv, hinv6, _, _⟩ := hrel
-    obtain ⟨o0, s1, _, es, hprep0, _, _, _, _, hww_wt, _, _, _, _, _, hact, _, _, _, _, _, _, _, _, _⟩ :=
-      ip_prepare_spec mem c e4 e6 g4 g6 s q now hinv hinv6
+    obtain ⟨q, hrun, hinv, hinv6, _, _⟩ := hrel
+    obtain ⟨o0, s1, _, es, hprep0, _, _, _, _, hww_wt, _, _, _, _, _, hact, _, _, _, _, _, _, _, _, _, _⟩ :=
+      ip_prepare_spec mem c e4 e6 g4 g6 s q now hinv hinv6 (hinv.unfinished hrun)
     rw [hprep, Result.ok.injEq, Prod.mk.injEq] at hprep0
     obtain ⟨_, rfl⟩ := hprep0
     unfold ipRank; omega
@@ -1427,15 +1603,15 @@ private theorem ip_progress_aux {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       have h64 : 2 ≤ U64.max := by simp [U64.max, U64.numBits]
       omega
     obtain ⟨o0, s1, q1, es, hprep0, hinv1, hinv6_1, hww1_ne0, _, _, hww1_gt, _, hcnt1, hnow_nil, hnow_cons,
-      _, _, _, hearl1, _, hruns1, hio1, _, honone, _⟩ :=
-      ip_prepare_spec mem c e4 e6 g4 g6 s q now hinv hinv6
+      _, _, _, hearl1, _, hruns1, hio1, _, honone, _, _⟩ :=
+      ip_prepare_spec mem c e4 e6 g4 g6 s q now hinv hinv6 (hinv.unfinished hrun)
     rw [hprep, Result.ok.injEq, Prod.mk.injEq] at hprep0
     obtain ⟨ho0, rfl⟩ := hprep0
     have hq1_nil : q1.owed = [] := honone ho0.symm
     have hww1_lt : r.clock l now < s'.host.want_wake.val := by
       rw [hclk]; exact hww1_gt hclk_lt_m1
     have hearl1_lt : r.clock l now < s'.reasm.earliest.val := by
-      rw [hclk]; exact hearl1 ho0.symm hinv.owed.1 hclk_lt_m1
+      rw [hclk]; exact hearl1 hclk_lt_m1
     obtain ⟨w0, hw0_ok, _, _, hw0_min, _, _⟩ := wake_spec mem c e4 e6 g4 g6 s' q1 hinv1
     rw [hwake, Result.ok.injEq] at hw0_ok; subst hw0_ok
     have hw_gt : r.clock l now < w.val := by
@@ -1472,15 +1648,15 @@ private theorem ip_progress_aux {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           have h60k : 60000 ≤ U64.max / 2 := by simp [U64.max, U64.numBits]
           exact h60k
       omega
-    obtain ⟨o'', s3, q3, es3, hprep3, _, _, _, _, hww3_wt, _, hww3_clr, _, _, _, hact3, _, _, _, hprog3, _, _, _, _, _⟩ :=
-      ip_prepare_spec mem c e4 e6 g4 g6 s' q1 w hinv1 hinv6_1
+    obtain ⟨o'', s3, q3, es3, hprep3, _, _, _, _, hww3_wt, _, hww3_clr, _, _, _, hact3, _, _, _, hprog3, _, _, _, _, _, _⟩ :=
+      ip_prepare_spec mem c e4 e6 g4 g6 s' q1 w hinv1 hinv6_1 (hinv1.unfinished hrun1)
     refine ⟨hw_gt, o'', s3, hprep3, Or.inr (Or.inr (Or.inr ?_))⟩
     have hs'_len0 : s'.host.icmp.len.val = 0 := by
       have := hinv1.owed.2.2.2.2.2.1; rw [hq1_nil] at this; simpa using this.symm
     by_cases hearl_le : s'.reasm.earliest.val ≤ w.val
     · have hact_lt : activeSlots mem s3 < activeSlots mem s' :=
         hprog3 (by rw [hmax_w]; exact hearl_le) (by rw [hmax_w]; exact hw_lt_max)
-          (by rw [hs'_len0, hcnt1]; exact hinv.owed.1) hdl_lt
+          hdl_lt
       unfold ipRank; omega
     · have hww_eq_w : s'.host.want_wake.val = w.val := by
         have := hw0_min hq1_nil; omega
@@ -1496,9 +1672,9 @@ private theorem ip_progress_aux {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   · -- (4a) `emit` strictly decreases `ipBurst`
     intro s l h now hd s' out s'' out' hrel hprep hout_len hemit
     dsimp only [m] at hprep hemit
-    obtain ⟨q, _, hinv, hinv6, _, _⟩ := hrel
-    obtain ⟨o0, s1, q1, es, hprep0, hinv1, _, _, _, _, _, _, _, _, _, hact1, hlen1, _, _, _, _, _, hnil1, _, hcons1⟩ :=
-      ip_prepare_spec mem c e4 e6 g4 g6 s q now hinv hinv6
+    obtain ⟨q, hrun, hinv, hinv6, _, _⟩ := hrel
+    obtain ⟨o0, s1, q1, es, hprep0, hinv1, _, _, _, _, _, _, _, _, _, hact1, hlen1, _, _, _, _, _, hnil1, _, hcons1, _⟩ :=
+      ip_prepare_spec mem c e4 e6 g4 g6 s q now hinv hinv6 (hinv.unfinished hrun)
     rw [hprep, Result.ok.injEq, Prod.mk.injEq] at hprep0
     obtain ⟨ho0, rfl⟩ := hprep0
     cases hq1 : q1.owed with
@@ -1519,9 +1695,9 @@ private theorem ip_progress_aux {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   · -- (4b) `unsent` strictly decreases `ipBurst`
     intro s l h now hd s' why s'' hrel hprep hunsent
     dsimp only [m] at hprep hunsent
-    obtain ⟨q, _, hinv, hinv6, _, _⟩ := hrel
-    obtain ⟨o0, s1, q1, es, hprep0, hinv1, _, _, _, _, _, _, _, _, _, hact1, hlen1, _, _, _, _, _, hnil1, _, hcons1⟩ :=
-      ip_prepare_spec mem c e4 e6 g4 g6 s q now hinv hinv6
+    obtain ⟨q, hrun, hinv, hinv6, _, _⟩ := hrel
+    obtain ⟨o0, s1, q1, es, hprep0, hinv1, _, _, _, _, _, _, _, _, _, hact1, hlen1, _, _, _, _, _, hnil1, _, hcons1, _⟩ :=
+      ip_prepare_spec mem c e4 e6 g4 g6 s q now hinv hinv6 (hinv.unfinished hrun)
     rw [hprep, Result.ok.injEq, Prod.mk.injEq] at hprep0
     obtain ⟨ho0, rfl⟩ := hprep0
     cases hq1 : q1.owed with
@@ -1561,11 +1737,11 @@ private theorem ip_meets_rfc_aux {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   have hmax64 : core.num.U64.MAX.val = U64.max := by
     simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
   have howes_of_pos : ∀ {s q} (now : U64), IpInv mem c e4 e6 g4 g6 s q →
-      ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm → 0 < s.host.icmp.len.val →
-      Machines.Calls.OwesPrepare m s now := by
-    intro s q now hinv hinv6 hpos
-    obtain ⟨o, s1, q1, es, hprep, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hruns1, hio1, _, honone, _⟩ :=
-      ip_prepare_spec mem c e4 e6 g4 g6 s q now hinv hinv6
+      ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm → (∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z) →
+      0 < s.host.icmp.len.val → Machines.Calls.OwesPrepare m s now := by
+    intro s q now hinv hinv6 hunfq hpos
+    obtain ⟨o, s1, q1, es, hprep, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hruns1, hio1, _, honone, _, _⟩ :=
+      ip_prepare_spec mem c e4 e6 g4 g6 s q now hinv hinv6 hunfq
     have hq_ne : q.owed ≠ [] := by
       intro hnil; have := hinv.owed.2.2.2.2.2.1; rw [hnil] at this; simp at this; omega
     have hq1_ne : q1.owed ≠ [] :=
@@ -1588,15 +1764,35 @@ private theorem ip_meets_rfc_aux {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       cases pkt with
       | Ipv4 p link =>
         obtain ⟨a, s', harr, ha_ok, _, hres⟩ :=
-          v4_arrive_spec mem c e4 e6 g4 g6 s q hinv hcnt_pos now (r.clock l now) hclk link p
+          v4_arrive_spec mem c e4 e6 g4 g6 s q hinv (hinv.unfinished hrun) hcnt_pos now (r.clock l now) hclk link p
         refine ⟨a, s', harr, by cases a <;> exact trivial, ?_⟩
-        rcases hres with ⟨rfl, rfl, hpos, hp1⟩ | ⟨ev, q', hstep, hbel, habv, hdwn, htm, hbody⟩
+        rcases hres with ⟨rfl, rfl, hpos, hp1⟩ |
+          ⟨s1, q0, pre, hpre, hinv1, hs4x, he6x, ev, q', hstep, hbel, habv, hdwn, htm, hbody⟩
         · right
-          refine ⟨rfl, howes_of_pos now hinv hinv6 hpos, hp1, [],
+          refine ⟨rfl, howes_of_pos now hinv hinv6 (hinv.unfinished hrun) hpos, hp1, [],
             ⟨q, by simpa using hrun, hinv, hinv6, by simpa using kept_offered _ hkept, by simpa using hnow_eq⟩,
             (fun _ h => by cases h),
-            fun _ => by simpa using recoverable_always mem c e4 e6 g4 g6 s' l q hrun hinv _⟩
+            fun hrec => by simpa using hrec⟩
         · left
+          obtain ⟨hrun_pre, hio_pre, hnow1pre⟩ := pre_of_arrival4 hpre hrun
+          obtain ⟨hkept_pre, hnow_pre, hclk_pre, hat_pre, hont_pre⟩ :=
+            pre_facts mem c e4 e6 g4 g6 now (r.clock l now) hrun hinv hkept hnow_eq hclk hrun_pre hinv1 hio_pre hnow1pre
+          have hinv6_pre : ReasmV6Inv (hostOf c e4 e6 g4 g6) q0.reasm := by
+            rcases hpre with ⟨_, _, rfl⟩ | ⟨ev0, _, hst0, hb0, _, _, _, _, _, _, _, _, _⟩
+            · exact hinv6
+            · have hn6 : ∀ t p0 g0 pos0 fld0, ev0 ≠ .frag6 t p0 g0 pos0 fld0 := by
+                intro t p0 g0 pos0 fld0 heq; rw [heq] at hb0; cases hb0
+              exact reasmV6Inv_of_step hst0 hn6 hinv6
+          rw [← hclk_pre] at htm hbody
+          refine arrive_goal_of_pre m r _ _ s' a _ now l pre h hclk_pre hat_pre hont_pre ?_
+          -- from here on, the state the `pre` events leave plays the part of the state before the arrival
+          rename' s => s_o, l => l_o, q => q_o, hrun => hrun_o, hinv => hinv_o, hinv6 => hinv6_o,
+            hkept => hkept_o, hnow_eq => hnow_eq_o, hclk => hclk_o
+          generalize l_o ++ pre = l at hrun_pre hkept_pre hnow_pre hclk_pre htm hbody ⊢
+          rename' s1 => s, q0 => q, hrun_pre => hrun, hinv1 => hinv, hinv6_pre => hinv6,
+            hkept_pre => hkept, hnow_pre => hnow_eq
+          have hclk : r.clock l now = max now.val s.host.now.val := by
+            simp only [Machines.Rfc.clock, r, hnow_eq]
           have hrun1 := Machines.Rfc.Runs.snoc hrun hstep
           have hnot6_1 : ∀ t p0 g0 pos0 fld0, ev ≠ .frag6 t p0 g0 pos0 fld0 := by
             intro t p0 g0 pos0 fld0 heq; rw [heq] at hbel; cases hbel
@@ -1613,13 +1809,14 @@ private theorem ip_meets_rfc_aux {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                 (by simp [Machines.Calls.tookAbove, Machines.Calls.answer, habv])
                 (by simp [Machines.Calls.ups, Machines.Calls.answer, hup])
                 (by simp [Machines.Calls.downs, Machines.Calls.answer, hdwn])
-              refine ⟨[ev], fun _ => ⟨q', hrun1, hinv', hinv6_1, hkept', hnow1⟩,
-                (fun x hx t' ht' => by
+              have hat_ev : r.At (r.clock l now) [ev] := fun x hx t' ht' => by
                   simp only [List.mem_singleton] at hx; subst hx
                   rcases htm with ⟨htn, _⟩ | ⟨hts, _⟩
                   · rw [htn] at ht'; cases ht'
-                  · rw [hts, Option.some.injEq] at ht'; exact ht'.symm),
-                (fun _ => recoverable_always mem c e4 e6 g4 g6 s' (l ++ [ev]) q' hrun1 hinv' _),
+                  · rw [hts, Option.some.injEq] at ht'; exact ht'.symm
+              refine ⟨[ev], fun _ => ⟨q', hrun1, hinv', hinv6_1, hkept', hnow1⟩,
+                hat_ev,
+                (fun _ => onTime_of_runs mem c e4 e6 g4 g6 s s' l _ q q' hrun hinv hrun1 hinv' _ hat_ev),
                 (fun h => by cases h), (fun _ h => by cases h)⟩
             · have hrun2 : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
                   (l ++ [ev, ev2]) q2 := by
@@ -1639,8 +1836,7 @@ private theorem ip_meets_rfc_aux {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                 (by simp [Machines.Calls.tookAbove, Machines.Calls.answer, habv, habv2])
                 (by simp [Machines.Calls.ups, Machines.Calls.answer, hup, hup2])
                 (by simp [Machines.Calls.downs, Machines.Calls.answer, hdwn, hdwn2])
-              refine ⟨[ev, ev2], fun _ => ⟨q2, hrun2, hinv2, hinv6_2, hkept2, hnow2⟩,
-                (fun x hx t' ht' => by
+              have hat_ev : r.At (r.clock l now) [ev, ev2] := fun x hx t' ht' => by
                   simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
                   rcases hx with rfl | rfl
                   · rcases htm with ⟨htn, _⟩ | ⟨hts, _⟩
@@ -1648,8 +1844,10 @@ private theorem ip_meets_rfc_aux {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                     · rw [hts, Option.some.injEq] at ht'; exact ht'.symm
                   · rcases htm2 with htn2 | hts2
                     · rw [htn2] at ht'; cases ht'
-                    · rw [hts2, Option.some.injEq] at ht'; exact ht'.symm),
-                (fun _ => recoverable_always mem c e4 e6 g4 g6 s' (l ++ [ev, ev2]) q2 hrun2 hinv2 _),
+                    · rw [hts2, Option.some.injEq] at ht'; exact ht'.symm
+              refine ⟨[ev, ev2], fun _ => ⟨q2, hrun2, hinv2, hinv6_2, hkept2, hnow2⟩,
+                hat_ev,
+                (fun _ => onTime_of_runs mem c e4 e6 g4 g6 s s' l _ q q2 hrun hinv hrun2 hinv2 _ hat_ev),
                 (fun h => by cases h), (fun _ h => by cases h)⟩
           · have hkept' := kept_step (xs := .below (.Packet (.Ipv4 p link)) :: Machines.Calls.answer (.Up u)) hrun1 hkept
               (by simp [Machines.Calls.tookBelow, Machines.Calls.answer, RfcFormIpReading.ipReading, hbel, ipWire_eq_wire, ipCastOf_eq])
@@ -1684,13 +1882,14 @@ private theorem ip_meets_rfc_aux {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                   · rw [hnw, hclk]; exact Nat.le_max_left _ _
                 | _ => cases hru
               | _ => cases hru
-            refine ⟨[ev], fun _ => hrel_core',
-              (fun x hx t' ht' => by
+            have hat_ev : r.At (r.clock l now) [ev] := fun x hx t' ht' => by
                 simp only [List.mem_singleton] at hx; subst hx
                 rcases htm with ⟨htn, _⟩ | ⟨hts, _⟩
                 · rw [htn] at ht'; cases ht'
-                · rw [hts, Option.some.injEq] at ht'; exact ht'.symm),
-              (fun _ => recoverable_always mem c e4 e6 g4 g6 s' (l ++ [ev]) q' hrun1 hinv' _),
+                · rw [hts, Option.some.injEq] at ht'; exact ht'.symm
+            refine ⟨[ev], fun _ => hrel_core',
+              hat_ev,
+              (fun _ => onTime_of_runs mem c e4 e6 g4 g6 s s' l _ q q' hrun hinv hrun1 hinv' _ hat_ev),
               (fun h => by cases h), ?_⟩
             intro x hx why hbu
             injection hx with hx; subst hx
@@ -1700,13 +1899,14 @@ private theorem ip_meets_rfc_aux {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               (by simp [Machines.Calls.tookAbove, habv])
               (by simp [Machines.Calls.ups, hup])
               (by simp [Machines.Calls.downs, hdwn])
-            refine ⟨[ev], (fun h => absurd rfl h),
-              (fun x hx t' ht' => by
+            have hat_ev : r.At (r.clock l now) [ev] := fun x hx t' ht' => by
                 simp only [List.mem_singleton] at hx; subst hx
                 rcases htm with ⟨htn, _⟩ | ⟨hts, _⟩
                 · rw [htn] at ht'; cases ht'
-                · rw [hts, Option.some.injEq] at ht'; exact ht'.symm),
-              (fun _ => held_v4_recoverable mem c e4 e6 g4 g6 hrun1 hhd _),
+                · rw [hts, Option.some.injEq] at ht'; exact ht'.symm
+            refine ⟨[ev], (fun h => absurd rfl h),
+              hat_ev,
+              (fun _ => held_v4_onTime mem c e4 e6 g4 g6 hrun (fun k r hm _ => hinv.sound k r hm) hrun1 hhd _ hat_ev),
               (fun _ => heldThen_v4 mem c e4 e6 g4 g6 now hrun1 hinv6_1 hkept' hnow1
                 (by rw [hnow_t, hclk]; exact Nat.le_max_left _ _) hhd),
               (fun _ h => by cases h)⟩
@@ -1716,20 +1916,41 @@ private theorem ip_meets_rfc_aux {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         have hlc_ne : (lc != .Unicast) = mc := by dsimp only [lc]; cases mc <;> simp [bne]
         have hr6z : (s.host.routes6_len != 0#usize) = false := by rw [hinv.defaults.2.2]; decide
         obtain ⟨a, s', harr6, ha_ok, hres⟩ :=
-          v6_arrive_spec mem c e4 e6 g4 g6 s q hinv hinv6 hcnt_pos now (r.clock l now) hclk lc p
+          v6_arrive_spec mem c e4 e6 g4 g6 s q hinv hinv6 (hinv.unfinished hrun) hcnt_pos now (r.clock l now) hclk lc p
         have harr : m.arrive s now (.Packet (.Ipv6 p mc)) = ok (a, s') := by
           show Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
             mem s now (.Packet (.Ipv6 p mc)) = ok (a, s')
           unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
           simp only [hr6z, Bool.false_eq_true, ↓reduceIte, bind_ok, hcast6, harr6]
         refine ⟨a, s', harr, by cases a <;> exact trivial, ?_⟩
-        rcases hres with ⟨rfl, rfl, hpos, hctrl6⟩ | ⟨ev, q', hstep, hbel, habv, hdwn, htm, hbody⟩
+        rcases hres with ⟨rfl, rfl, hpos, hctrl6⟩ |
+          ⟨s1, q0, pre, hpre, hinv1, hinv6_pre, hs4x, ev, q', hstep, hbel, habv, hdwn, htm, hbody⟩
         · right
-          refine ⟨rfl, howes_of_pos now hinv hinv6 hpos, hctrl6, [],
+          refine ⟨rfl, howes_of_pos now hinv hinv6 (hinv.unfinished hrun) hpos, hctrl6, [],
             ⟨q, by simpa using hrun, hinv, hinv6, by simpa using kept_offered _ hkept, by simpa using hnow_eq⟩,
             (fun _ h => by cases h),
-            fun _ => by simpa using recoverable_always mem c e4 e6 g4 g6 s' l q hrun hinv _⟩
+            fun hrec => by simpa using hrec⟩
         · left
+          have heff_t : (if now > s.host.now then now else s.host.now).val = r.clock l now := by
+            rw [hclk]
+            split_ifs with hg
+            · have : s.host.now.val < now.val := by scalar_tac
+              omega
+            · have : now.val ≤ s.host.now.val := by scalar_tac
+              omega
+          obtain ⟨hrun_pre, hio_pre, hnow1pre⟩ := pre_of_arrival6 hpre heff_t hrun
+          obtain ⟨hkept_pre, hnow_pre, hclk_pre, hat_pre, hont_pre⟩ :=
+            pre_facts mem c e4 e6 g4 g6 now (r.clock l now) hrun hinv hkept hnow_eq hclk hrun_pre hinv1 hio_pre hnow1pre
+          rw [← hclk_pre] at htm hbody
+          refine arrive_goal_of_pre m r _ _ s' a _ now l pre h hclk_pre hat_pre hont_pre ?_
+          -- from here on, the state the `pre` events leave plays the part of the state before the arrival
+          rename' s => s_o, l => l_o, q => q_o, hrun => hrun_o, hinv => hinv_o, hinv6 => hinv6_o,
+            hkept => hkept_o, hnow_eq => hnow_eq_o, hclk => hclk_o
+          generalize l_o ++ pre = l at hrun_pre hkept_pre hnow_pre hclk_pre htm hbody ⊢
+          rename' s1 => s, q0 => q, hrun_pre => hrun, hinv1 => hinv, hinv6_pre => hinv6,
+            hkept_pre => hkept, hnow_pre => hnow_eq
+          have hclk : r.clock l now = max now.val s.host.now.val := by
+            simp only [Machines.Rfc.clock, r, hnow_eq]
           rw [hlc_ne] at hbel
           have hrun1 := Machines.Rfc.Runs.snoc hrun hstep
           have hnow1 : s'.host.now.val = r.latest (l ++ [ev]) := by
@@ -1744,13 +1965,14 @@ private theorem ip_meets_rfc_aux {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                 (by simp [Machines.Calls.tookAbove, Machines.Calls.answer, habv])
                 (by simp [Machines.Calls.ups, Machines.Calls.answer, hup])
                 (by simp [Machines.Calls.downs, Machines.Calls.answer, hdwn])
-              refine ⟨[ev], fun _ => ⟨q', hrun1, hinv', hinv6', hkept', hnow1⟩,
-                (fun x hx t' ht' => by
+              have hat_ev : r.At (r.clock l now) [ev] := fun x hx t' ht' => by
                   simp only [List.mem_singleton] at hx; subst hx
                   rcases htm with ⟨htn, _⟩ | ⟨hts, _⟩
                   · rw [htn] at ht'; cases ht'
-                  · rw [hts, Option.some.injEq] at ht'; exact ht'.symm),
-                (fun _ => recoverable_always mem c e4 e6 g4 g6 s' (l ++ [ev]) q' hrun1 hinv' _),
+                  · rw [hts, Option.some.injEq] at ht'; exact ht'.symm
+              refine ⟨[ev], fun _ => ⟨q', hrun1, hinv', hinv6', hkept', hnow1⟩,
+                hat_ev,
+                (fun _ => onTime_of_runs mem c e4 e6 g4 g6 s s' l _ q q' hrun hinv hrun1 hinv' _ hat_ev),
                 (fun h => by cases h), (fun _ h => by cases h)⟩
             · have hrun2 : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
                   (l ++ [ev, ev2]) q2 := by
@@ -1767,8 +1989,7 @@ private theorem ip_meets_rfc_aux {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                 (by simp [Machines.Calls.tookAbove, Machines.Calls.answer, habv, habv2])
                 (by simp [Machines.Calls.ups, Machines.Calls.answer, hup, hup2])
                 (by simp [Machines.Calls.downs, Machines.Calls.answer, hdwn, hdwn2])
-              refine ⟨[ev, ev2], fun _ => ⟨q2, hrun2, hinv2, hinv6_2, hkept2, hnow2⟩,
-                (fun x hx t' ht' => by
+              have hat_ev : r.At (r.clock l now) [ev, ev2] := fun x hx t' ht' => by
                   simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
                   rcases hx with rfl | rfl
                   · rcases htm with ⟨htn, _⟩ | ⟨hts, _⟩
@@ -1776,8 +1997,10 @@ private theorem ip_meets_rfc_aux {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                     · rw [hts, Option.some.injEq] at ht'; exact ht'.symm
                   · rcases htm2 with htn2 | hts2
                     · rw [htn2] at ht'; cases ht'
-                    · rw [hts2, Option.some.injEq] at ht'; exact ht'.symm),
-                (fun _ => recoverable_always mem c e4 e6 g4 g6 s' (l ++ [ev, ev2]) q2 hrun2 hinv2 _),
+                    · rw [hts2, Option.some.injEq] at ht'; exact ht'.symm
+              refine ⟨[ev, ev2], fun _ => ⟨q2, hrun2, hinv2, hinv6_2, hkept2, hnow2⟩,
+                hat_ev,
+                (fun _ => onTime_of_runs mem c e4 e6 g4 g6 s s' l _ q q2 hrun hinv hrun2 hinv2 _ hat_ev),
                 (fun h => by cases h), (fun _ h => by cases h)⟩
           · have hkept' := kept_step (xs := .below (.Packet (.Ipv6 p mc)) :: Machines.Calls.answer (.Up u)) hrun1 hkept
               (by simp [Machines.Calls.tookBelow, Machines.Calls.answer, RfcFormIpReading.ipReading, hbel, ipWire_eq_wire])
@@ -1815,13 +2038,14 @@ private theorem ip_meets_rfc_aux {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                   · rw [hnw, hclk]; exact Nat.le_max_left _ _
                 | _ => cases hru
               | _ => cases hru
-            refine ⟨[ev], fun _ => hrel_core',
-              (fun x hx t' ht' => by
+            have hat_ev : r.At (r.clock l now) [ev] := fun x hx t' ht' => by
                 simp only [List.mem_singleton] at hx; subst hx
                 rcases htm with ⟨htn, _⟩ | ⟨hts, _⟩
                 · rw [htn] at ht'; cases ht'
-                · rw [hts, Option.some.injEq] at ht'; exact ht'.symm),
-              (fun _ => recoverable_always mem c e4 e6 g4 g6 s' (l ++ [ev]) q' hrun1 hinv' _),
+                · rw [hts, Option.some.injEq] at ht'; exact ht'.symm
+            refine ⟨[ev], fun _ => hrel_core',
+              hat_ev,
+              (fun _ => onTime_of_runs mem c e4 e6 g4 g6 s s' l _ q q' hrun hinv hrun1 hinv' _ hat_ev),
               (fun h => by cases h), ?_⟩
             intro x hx why hbu
             injection hx with hx; subst hx
@@ -1831,13 +2055,14 @@ private theorem ip_meets_rfc_aux {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               (by simp [Machines.Calls.tookAbove, habv])
               (by simp [Machines.Calls.ups, hup])
               (by simp [Machines.Calls.downs, hdwn])
-            refine ⟨[ev], (fun h => absurd rfl h),
-              (fun x hx t' ht' => by
+            have hat_ev : r.At (r.clock l now) [ev] := fun x hx t' ht' => by
                 simp only [List.mem_singleton] at hx; subst hx
                 rcases htm with ⟨htn, _⟩ | ⟨hts, _⟩
                 · rw [htn] at ht'; cases ht'
-                · rw [hts, Option.some.injEq] at ht'; exact ht'.symm),
-              (fun _ => held_v6_recoverable mem c e4 e6 g4 g6 hrun1 hhd _),
+                · rw [hts, Option.some.injEq] at ht'; exact ht'.symm
+            refine ⟨[ev], (fun h => absurd rfl h),
+              hat_ev,
+              (fun _ => held_v6_onTime mem c e4 e6 g4 g6 hrun (fun k r hm _ => hinv.sound k r hm) hrun1 hhd _ hat_ev),
               (fun _ => heldThen_v6 mem c e4 e6 g4 g6 now hrun1 hkept' hnow1
                 (by rw [hnow_t, hclk]; exact Nat.le_max_left _ _) hhd),
               (fun _ h => by cases h)⟩
@@ -1859,7 +2084,8 @@ private theorem ip_meets_rfc_aux {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         refine ⟨.Done, s, rfl, trivial, Or.inl ⟨[.linkFailure f'],
           fun _ => ⟨q, hrun', hinv, hinv6, hkept', ?_⟩,
           (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht'),
-          (fun _ => recoverable_always mem c e4 e6 g4 g6 s _ q hrun' hinv _),
+          (fun _ => onTime_of_runs mem c e4 e6 g4 g6 s s l _ q q hrun hinv hrun' hinv _
+              (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht')),
           (fun h => by cases h), (fun _ h => by cases h)⟩⟩
         rw [latest_append, latest_singleton_none _ _ rfl, ← hnow_eq]; simp
     | Address r_ | Unreachable u_ | Parameters p_ =>
@@ -1871,7 +2097,8 @@ private theorem ip_meets_rfc_aux {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       refine ⟨.Done, s, rfl, trivial, Or.inl ⟨[.linkFailure f'],
         fun _ => ⟨q, hrun', hinv, hinv6, ?_, ?_⟩,
         (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht'),
-        (fun _ => recoverable_always mem c e4 e6 g4 g6 s _ q hrun' hinv _),
+        (fun _ => onTime_of_runs mem c e4 e6 g4 g6 s s l _ q q hrun hinv hrun' hinv _
+            (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht')),
         (fun h => by cases h), (fun _ h => by cases h)⟩⟩
       · exact kept_step hrun' hkept
           (by simp [Machines.Calls.tookBelow, Machines.Calls.answer, RfcFormIpReading.ipReading, Whole.whole, Machines.Rfc.ofSteps, f'])
@@ -1895,7 +2122,8 @@ private theorem ip_meets_rfc_aux {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     refine ⟨ans, s, [ev], by simp [hans_ok],
       ⟨q, hrun', hinv, hinv6, hkept', ?_⟩,
       (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht'),
-      fun _ => recoverable_always mem c e4 e6 g4 g6 s _ q hrun' hinv _⟩
+      fun _ => onTime_of_runs mem c e4 e6 g4 g6 s s l _ q q hrun hinv hrun' hinv _
+          (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht')⟩
     rw [latest_append, latest_singleton_none _ _ rfl, ← hnow_eq]; simp
   · -- `pull`
     intro s l h now hrel
@@ -1903,7 +2131,7 @@ private theorem ip_meets_rfc_aux {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     refine ⟨.Nothing, s, [], pull_spec mem s now,
       by simp only [List.append_nil, Machines.Calls.pulled]; exact ⟨q, hrun, hinv, hinv6, hkept, hnow_eq⟩,
       (fun _ h => by cases h),
-      fun _ => by simpa using recoverable_always mem c e4 e6 g4 g6 s l q hrun hinv _,
+      fun hrec => by simpa using hrec,
       fun _ h => by cases h⟩
   · -- `header`
     intro s l h rq hrel
@@ -1937,10 +2165,12 @@ private theorem ip_meets_rfc_aux {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           by show (Machines.Calls.pad hd.least.val out'.val).length = hd.requested.bytes.val
              rw [hpad_eq]; show out'.length = hd.requested.bytes.val; rw [hout'_len, hout_eq, hbytes_eq],
           ⟨q', hrun', hinv', by rw [hqr']; exact hinv6, hkept', hnow_fin⟩,
-          (fun x hx t' ht' => by
-            simp only [List.mem_singleton] at hx; subst hx
-            rw [htm, Option.some.injEq] at ht'; exact ht'.symm),
-          fun _ => recoverable_always mem c e4 e6 g4 g6 s' _ q' hrun' hinv' _⟩
+          ?hat,
+          fun _ => onTime_of_runs mem c e4 e6 g4 g6 s s' l _ q q' hrun hinv hrun' hinv' _ ?hat⟩
+        case hat =>
+          intro x hx t' ht'
+          simp only [List.mem_singleton] at hx; subst hx
+          rw [htm, Option.some.injEq] at ht'; exact ht'.symm
       · intro now f
         obtain ⟨e, hstep, hbel, habv, hup, hdwn, htm⟩ := hunsent_spec (r.clock l now) f
         have hrun' := Machines.Rfc.Runs.snoc hrun hstep
@@ -1954,7 +2184,8 @@ private theorem ip_meets_rfc_aux {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                 RfcFormIpReading.ipReading, hdwn, ipAddrOf_eq])
         refine ⟨[e], ⟨q, hrun', hinv, hinv6, hkept', ?_⟩,
           (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; rw [htm] at ht'; cases ht'),
-          fun _ => recoverable_always mem c e4 e6 g4 g6 s _ q hrun' hinv _⟩
+          fun _ => onTime_of_runs mem c e4 e6 g4 g6 s s l _ q q hrun hinv hrun' hinv _
+              (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; rw [htm] at ht'; cases ht')⟩
         rw [latest_append, latest_singleton_none _ _ htm, ← hnow_eq]; simp
     · intro ho_eq now s' hwant _
       dsimp only [m] at hwant
@@ -1964,8 +2195,8 @@ private theorem ip_meets_rfc_aux {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       refine ⟨Or.inl ⟨w0, hwake0, hw0_ne⟩, ?_⟩
       intro s'' hprep_none
       dsimp only [m] at hprep_none
-      obtain ⟨o_p, s1_p, q1_p, _, hprep_p, hinv1_p, _, _, hww1_arm, _, _, _, _, _, _, _, _, _, _, _, _, _, _, honone_p, _⟩ :=
-        ip_prepare_spec mem c e4 e6 g4 g6 s' q now hinv_s' hinv6
+      obtain ⟨o_p, s1_p, q1_p, _, hprep_p, hinv1_p, _, _, hww1_arm, _, _, _, _, _, _, _, _, _, _, _, _, _, _, honone_p, _, _⟩ :=
+        ip_prepare_spec mem c e4 e6 g4 g6 s' q now hinv_s' hinv6 (hinv_s'.unfinished hrun)
       rw [hprep_none, Result.ok.injEq, Prod.mk.injEq] at hprep_p
       obtain ⟨ho_none, rfl⟩ := hprep_p
       have hq1_nil : q1_p.owed = [] := honone_p ho_none.symm
@@ -1988,7 +2219,8 @@ private theorem ip_meets_rfc_aux {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         (by simp [Machines.Calls.downs, Machines.Calls.Ev.asDown, List.filterMap_cons, List.filterMap_nil, hdwn])
       refine ⟨[e], ⟨q, hrun', hinv, hinv6, hkept', ?_⟩,
         (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; rw [htm] at ht'; cases ht'),
-        fun _ => recoverable_always mem c e4 e6 g4 g6 s _ q hrun' hinv _⟩
+        fun _ => onTime_of_runs mem c e4 e6 g4 g6 s s l _ q q hrun hinv hrun' hinv _
+            (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; rw [htm] at ht'; cases ht')⟩
       rw [latest_append, latest_singleton_none _ _ htm, ← hnow_eq]; simp
   · -- `want`
     intro s l h now rq hrel
@@ -1997,15 +2229,15 @@ private theorem ip_meets_rfc_aux {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     refine ⟨s', [], hwant_ok,
       ⟨q, by simpa using hrun, hinv', hinv6, by simpa using hkept, by rw [hnow']; simpa using hnow_eq⟩,
       (fun _ h => by cases h),
-      fun _ => by simpa using recoverable_always mem c e4 e6 g4 g6 s' l q hrun hinv' _⟩
+      fun hrec => by simpa using hrec⟩
   · -- `prepare`
     intro s l h now hrel
     obtain ⟨q, hrun, hinv, hinv6, hkept, hnow_eq⟩ := hrel
     have hclk : r.clock l now = max now.val s.host.now.val := by
       simp only [Machines.Rfc.clock, r, hnow_eq]
     obtain ⟨o, s1, q1, es, hprep_ok, hinv1, hinv6_1, _, _, _, _, _, _, hnow_nil, hnow_cons,
-      _, _, _, _, _, hruns1, hio1, hnil, honone, hcons⟩ :=
-      ip_prepare_spec mem c e4 e6 g4 g6 s q now hinv hinv6
+      _, _, _, _, _, hruns1, hio1, hnil, honone, hcons, _⟩ :=
+      ip_prepare_spec mem c e4 e6 g4 g6 s q now hinv hinv6 (hinv.unfinished hrun)
     have hrun1 := runs_append_list hrun hruns1
     have hkept1 := kept_step (xs := []) hrun1 hkept
       (by simp [Machines.Calls.tookBelow, List.flatMap_eq_nil_iff.mpr (fun e he => (hio1 e he).1)])
@@ -2036,7 +2268,7 @@ private theorem ip_meets_rfc_aux {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         rw [ho_eq, Option.some.injEq] at hsome; subst hsome
         have hmtu_le : c.mtu.val ≤ 65535 := hinv1.cfgOk.2.1
         refine ⟨by simp only [RfcFormIpReading.ipMaxPacketLen]; omega, by show hd.len.val = hd.requested.bytes.val; omega,
-          fun _ => recoverable_always mem c e4 e6 g4 g6 s1 _ q1 hrun1 hinv1 _,
+          fun _ => onTime_of_runs mem c e4 e6 g4 g6 s s1 l es q q1 hrun hinv hrun1 hinv1 _ hat1,
           ?_, ?_, ?_⟩
         · -- `emit`
           intro out hout_len
@@ -2057,11 +2289,12 @@ private theorem ip_meets_rfc_aux {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               exact ⟨by cases f; trivial, List.Forall₂.nil⟩)
           refine ⟨s2, out', [.out t2 f], hemit_ok, by omega,
             ⟨q2, hrun2, hinv2, by rw [hqr2]; exact hinv6_1, hkept2, ?_⟩,
-            (fun x hx t' ht' => by
-              simp only [List.mem_singleton] at hx; subst hx
-              simp only [r, Whole.whole, Machines.Rfc.ofSteps, Option.some.injEq] at ht'; exact ht'.symm),
-            fun _ => recoverable_always mem c e4 e6 g4 g6 s2 _ q2 hrun2 hinv2 _⟩
-          rw [latest_append, latest_singleton_some _ _ t2 rfl, ← hnow1, hnow2, ht2]; omega
+            ?hat,
+            fun _ => onTime_of_runs mem c e4 e6 g4 g6 s1 s2 (l ++ es) _ q1 q2 hrun1 hinv1 hrun2 hinv2 _ ?hat⟩
+          · rw [latest_append, latest_singleton_some _ _ t2 rfl, ← hnow1, hnow2, ht2]; omega
+          · intro x hx t' ht'
+            simp only [List.mem_singleton] at hx; subst hx
+            simp only [r, Whole.whole, Machines.Rfc.ofSteps, Option.some.injEq] at ht'; exact ht'.symm
         · -- `unsent`
           intro why
           obtain ⟨s2, q2, hunsent_ok, hnow2, _, _, hqr2, _, hstep2, hinv2⟩ :=
@@ -2079,32 +2312,48 @@ private theorem ip_meets_rfc_aux {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           refine ⟨s2, [.outUnsent f (sendRefusalOf why)], hunsent_ok,
             ⟨q2, hrun2, hinv2, by rw [hqr2]; exact hinv6_1, hkept2, ?_⟩,
             (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht'),
-            fun _ => recoverable_always mem c e4 e6 g4 g6 s2 _ q2 hrun2 hinv2 _⟩
+            fun _ => onTime_of_runs mem c e4 e6 g4 g6 s1 s2 (l ++ es) _ q1 q2 hrun1 hinv1 hrun2 hinv2 _
+                (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht')⟩
           rw [latest_append, latest_singleton_none _ _ rfl, ← hnow1, hnow2]; omega
         · -- `deferred`
           refine ⟨s1, [], rfl,
             (by rw [List.append_nil]; exact hrel1),
             (fun _ h => by cases h),
-            fun _ => by
-              simp only [List.append_nil]
-              exact recoverable_always mem c e4 e6 g4 g6 s1 _ q1 hrun1 hinv1 _⟩
+            fun hrec => by simpa using hrec⟩
     · -- `o = none`
       intro ho_none
       have hq1_nil : q1.owed = [] := honone ho_none
-      refine ⟨fun _ => recoverable_always mem c e4 e6 g4 g6 s1 _ q1 hrun1 hinv1 _,
-        fun _ => ⟨fun _ _ _ hdue => hdue, fun w hw_ok hw_max _ => ?_⟩⟩
+      refine ⟨fun hrec => onTime_of_runs mem c e4 e6 g4 g6 s s1 l es q q1 hrun hinv hrun1 hinv1 _ hat1
+          (Machines.Rfc.Recoverable.mono hrec (Nat.le_succ _)),
+        fun _ => ⟨fun _ _ _ hdue => hdue, fun w hw_ok hw_max hrec => ?_⟩⟩
       dsimp only [m] at hw_ok
       obtain ⟨w0, hw0_ok, _, _, _, _, hw0_max⟩ := wake_spec mem c e4 e6 g4 g6 s1 q1 hinv1
       rw [hw_ok, Result.ok.injEq] at hw0_ok; subst hw0_ok
-      exact finished_of_nil mem c e4 e6 g4 g6 s1 (l ++ es) q1 hrun1 hq1_nil (hw0_max hq1_nil hw_max).1 hinv1.heldNone
+      exact finished_of_nil mem c e4 e6 g4 g6 s1 (l ++ es) q1 hrun1
+        (not_overdue_of_recoverable mem c e4 e6 g4 g6 s1 (l ++ es) q1 hrun1 hinv1 _ hrec).1 hq1_nil
+        (hw0_max hq1_nil hw_max).1 hinv1.heldNone
   · -- `unblocked`
     intro s l h hrel
     exact ⟨s, rfl, hrel⟩
   · -- `wake`
     intro s l h hrel
     obtain ⟨q, hrun, hinv, _, _, _⟩ := hrel
-    obtain ⟨w, hw_ok, _⟩ := wake_spec mem c e4 e6 g4 g6 s q hinv
-    exact ⟨w, hw_ok, fun _ t hnot => absurd (recoverable_always mem c e4 e6 g4 g6 s l q hrun hinv t) hnot⟩
+    obtain ⟨w, hw_ok, hw_owed, _, hw_min, hw_max⟩ := wake_spec mem c e4 e6 g4 g6 s q hinv
+    refine ⟨w, hw_ok, fun hrec t hnot => ?_⟩
+    obtain ⟨hlog, _⟩ := not_overdue_of_recoverable mem c e4 e6 g4 g6 s l q hrun hinv _ hrec
+    -- the log kept its deadlines, so `¬ Recoverable l t` means a reassembly is overdue at `t`
+    have hov : q.Overdue (hostOf c e4 e6 g4 g6) t := by
+      by_contra hno
+      exact hnot (recoverable_of_not_overdue mem c e4 e6 g4 g6 s l q hrun hinv.toIpInv0 hlog t hno)
+    obtain ⟨k, r0, hm, _, hlt⟩ := hov
+    obtain ⟨hle, hlt_max⟩ := earliest_le_first_timeout mem c e4 e6 g4 g6 s q hinv (k, r0) hm
+    have hle' : s.reasm.earliest.val ≤ r0.first + timeout (hostOf c e4 e6 g4 g6) k := hle
+    have hmax_pos : 0 < U64.max := by simp [U64.max, U64.numBits]
+    by_cases hnil : q.owed = []
+    · have hwm := hw_min hnil
+      exact ⟨fun h => by omega, by omega⟩
+    · have h0 := hw_owed hnil
+      exact ⟨fun h => by omega, by omega⟩
   · -- `progress`
     exact ip_progress_aux mem c e4 e6 g4 g6 hto_half
 
@@ -2169,12 +2418,14 @@ theorem ip_meets_rfc {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         (fun rq n => n = rq.payload.val)
         (fun rd n => n = rd.bytes.val) := by
   have hlaws : MemLaws mem := ⟨hA4, hA6, hR4, hR6, hSl, hRe, hMs, hMb⟩
-  obtain ⟨g4', g6', hcfg_eq, hinv0, hinv6_0, hnow0, _, _, _, hto_half⟩ :=
+  obtain ⟨g4', g6', hcfg_eq, hinv0, hinv6_0, hnow0, _, hicmp_pos, hslots_pos, _, hto_half⟩ :=
     ip_build_spec mem hlaws config limits arenas addrs4 addrs6 groups4 groups6 s₀ start
   refine ⟨IpRelCore mem config addrs4.val addrs6.val g4' g6', ?_, ?_⟩
-  · refine ⟨initialWholeState, .nil initialWholeState_initial, hinv0, hinv6_0, ?_, ?_⟩
+  · refine ⟨initialWholeState s₀.reasm.count.val s₀.host.icmp.count.val,
+      .nil (initialWholeState_initial hslots_pos hicmp_pos), hinv0, hinv6_0, ?_, ?_⟩
     · exact
-        { allowed := ⟨initialWholeState, .nil initialWholeState_initial⟩
+        { allowed := ⟨initialWholeState s₀.reasm.count.val s₀.host.icmp.count.val,
+            .nil (initialWholeState_initial hslots_pos hicmp_pos)⟩
           below := rfl
           above := rfl
           up := .nil
@@ -2280,7 +2531,7 @@ theorem reasm4_delivers_rfc {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       ipv4Meaning (RfcFormIpReading.ipWire dg.packet.val) = some d ∧
       Ipv4Reassembly fs d := by
   have hlaws : MemLaws mem := ⟨hA4, hA6, hR4, hR6, hSl, hRe, hMs, hMb⟩
-  obtain ⟨g4', g6', hcfg_eq, hinv0, _, _, _, _, _, _⟩ :=
+  obtain ⟨g4', g6', hcfg_eq, hinv0, _, _, _, _, _, _, _⟩ :=
     ip_build_spec mem hlaws config limits arenas addrs4 addrs6 groups4 groups6 s₀ start
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv0.addr4
   have hdm65 : s.reasm.data_max.val ≤ 65472 := by
@@ -2410,7 +2661,7 @@ theorem reasm6_delivers_rfc {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         ok (some (.Upward (.Transport pr dg))) ∧
       Ipv6Reassembly false fs (RfcFormIpReading.ipWire dg.packet.val) := by
   have hlaws : MemLaws mem := ⟨hA4, hA6, hR4, hR6, hSl, hRe, hMs, hMb⟩
-  obtain ⟨g4', g6', hcfg_eq, hinv0, _, _, _, _, _, _⟩ :=
+  obtain ⟨g4', g6', hcfg_eq, hinv0, _, _, _, _, _, _, _⟩ :=
     ip_build_spec mem hlaws config limits arenas addrs4 addrs6 groups4 groups6 s₀ start
   have hdm65 : s.reasm.data_max.val ≤ 65472 := by
     have : U16.max = 65535 := by simp [U16.max, U16.numBits]
