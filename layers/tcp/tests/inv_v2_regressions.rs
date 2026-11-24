@@ -1264,3 +1264,48 @@ fn reg_time_wait_reopen_rejects_syn_fin() {
         "SYN|FIN must not reopen a TIME-WAIT connection"
     );
 }
+
+/// RFC 9293 §3.10.5 (`ABORT` in `SYN-RECEIVED` before `<SYN,ACK>` is sent):
+/// if `prepare` seated an ISN (`send.iss == send.max > CYCLE`) but `<SYN,ACK>`
+/// was not yet emitted, `ABORT` must queue `<SEQ=0><CTL=RST>` (matching
+/// `sndState.nxt = 0` when `ourSyns = []`), not `<SEQ=iss><CTL=RST>`.
+#[test]
+fn reg_syn_received_abort_before_syn_ack_sends_seq_zero() {
+    let mut a = make_host(2, 4, 1);
+    let local_net = Network::V4 {
+        source: A_IP,
+        destination: B_IP,
+    };
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+
+    a.listen(0, 8080, Bound::Any).unwrap();
+    let syn = build_seg(&peer_net, 22224, 8080, 5000, 0, SYN, 4096, &[]);
+    assert_eq!(
+        a.take(&peer_net, &syn, Syns::Taken, 100),
+        fictionet_layer_tcp::Arrived::Row(0)
+    );
+    assert_eq!(a.rows[0].state, State::SynReceived);
+
+    // Prepare seats a non-zero ISN in send.iss/send.max without emitting <SYN,ACK>.
+    assert!(a.prepare(105).is_some());
+    assert_eq!(a.rows[0].send.max, a.rows[0].send.iss);
+    assert_ne!(wire(a.rows[0].send.iss), 0, "expected non-zero seated ISN");
+
+    // ABORT before <SYN,ACK> is emitted must queue <SEQ=0><CTL=RST>.
+    a.rows[0].abort().unwrap();
+    let mut buf = [0u8; 256];
+    let (rst_len, _) = a.pull(&mut buf, 106).expect("must emit abort <RST>");
+    let rst_dec = segment::decode(&local_net, &buf[..rst_len]).expect("malformed RST");
+    assert_ne!(
+        rst_dec.fields.flags & fictionet_layer_tcp::RST,
+        0,
+        "expected <RST> flag"
+    );
+    assert_eq!(
+        rst_dec.fields.sequence, 0,
+        "ABORT before <SYN,ACK> emitted must send <SEQ=0><CTL=RST>"
+    );
+}
