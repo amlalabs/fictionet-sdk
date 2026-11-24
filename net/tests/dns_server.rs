@@ -268,9 +268,12 @@ impl World {
             let now = Instant::from_millis(self.now);
             self.client.poll(now, &mut self.dc, &mut self.sc);
             self.host.poll(now, &mut self.dh, &mut self.sh);
-            if let Polled::Missing { length } =
-                self.server.poll(&mut self.sh, &mut self.buffers, self.ask)
-            {
+            if let Polled::Missing { length } = self.server.poll(
+                self.host.ip_addrs(),
+                &mut self.sh,
+                &mut self.buffers,
+                self.ask,
+            ) {
                 let missing = self.buffers.reply[..length].to_vec();
                 self.missing.push(missing.clone());
                 self.server

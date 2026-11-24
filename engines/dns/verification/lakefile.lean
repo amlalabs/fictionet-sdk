@@ -39,3 +39,21 @@ package engineDns where
 -- The responder's name tests and QTYPE selection against DnsProtoSpec
 -- (RFC 1035 3.2.3; RFC 6672 3.2).
 @[default_target] lean_lib DnsResponderNames
+
+-- The arenas the responder's theorems assume: `AsRef` and `AsMut` as arrays,
+-- `Vec` and slices have them.
+@[default_target] lean_lib DnsResponderArena
+
+-- Where the responder sends a UDP reply, against DnsProtoSpec (RFC 2181 4.1, 4.2).
+@[default_target] lean_lib DnsResponderUdp
+
+-- How the responder reads a query: the codec's reader loop (RFC 1035 4.1).
+@[default_target] lean_lib DnsResponderRead
+
+-- The responder's header-only error replies: their encoding and RCODE (RFC 1035 4.1.1, RFC 6891 6.1.3).
+@[default_target] lean_lib DnsResponderError
+
+-- A standard query with more than one question gets FORMERR, against DnsProtoSpec (RFC 9619 4).
+@[default_target] lean_lib DnsResponderOverflow
+-- The client's query octets against DnsProtoSpec (RFC 1035 4.1, 4.1.1, 4.2.1; RFC 6891 6.1.2).
+@[default_target] lean_lib DnsQueryWire

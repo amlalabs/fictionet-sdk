@@ -104,6 +104,10 @@ public import FictionetEngineDns.Groups.message_Message_full_rcode
 public import FictionetEngineDns.Groups.names_Name_Insts_CoreCloneClone_clone
 public import FictionetEngineDns.Groups.names_Name_from_wire_loop
 public import FictionetEngineDns.Groups.names_Name_bytes
+public import FictionetEngineDns.Groups.query_FLAGS_RD
+public import FictionetEngineDns.Groups.query_OPT
+public import FictionetEngineDns.Groups.query_offered
+public import FictionetEngineDns.Groups.query_opt_count
 public import FictionetEngineDns.Groups.reply_offered
 public import FictionetEngineDns.Groups.reply_Answers
 public import FictionetEngineDns.Groups.reply_question_fits
@@ -207,6 +211,9 @@ public import FictionetEngineDns.Groups.responder_store_Server_cut_rows_loop
 public import FictionetEngineDns.Groups.responder_store_Server_any_data_below_loop
 public import FictionetEngineDns.Groups.responder_stream_Served
 public import FictionetEngineDns.Groups.responder_stream_serve_loop
+public import FictionetEngineDns.Groups.responder_udp_UdpReply
+public import FictionetEngineDns.Groups.responder_udp_same_family_loop
+public import FictionetEngineDns.Groups.responder_udp_own_loop
 public import FictionetEngineDns.Groups.responder_write_Reply_Insts_CoreCloneClone_clone
 public import FictionetEngineDns.Groups.responder_ZoneRow_Insts_CoreCloneClone_clone
 public import FictionetEngineDns.Groups.responder_RecordRow_Insts_CoreCloneClone_clone
