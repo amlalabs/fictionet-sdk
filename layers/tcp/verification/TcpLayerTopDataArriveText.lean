@@ -76,6 +76,8 @@ theorem arrive_close_row_spec {B E : Type}
         changed := true
         cold_mask := c'.cold_mask
         timers := conn.Timers.NONE
+        keep_alive_at := seq.FAR
+        user_timeout_at := seq.FAR
         send := { c.send with fin := .None }
         reopen := { c.reopen with tw_at_far := false } } ∧
       c'.owes = (match c.reset with | .None => false | .Owed .. => true) ∧
@@ -98,6 +100,8 @@ theorem arrive_close_row_spec {B E : Type}
       changed := true
       cold_mask := c.cold_mask &&& ~~~conn.COLD_DEFERRED
       timers := conn.Timers.NONE
+      keep_alive_at := seq.FAR
+      user_timeout_at := seq.FAR
       send := { c.send with fin := .None }
       reset := .None
       reopen := { c.reopen with tw_at_far := false } }, rfl, by simp [hr], rfl, hmask⟩
@@ -110,6 +114,8 @@ theorem arrive_close_row_spec {B E : Type}
       changed := true
       cold_mask := c.cold_mask &&& ~~~conn.COLD_DEFERRED
       timers := conn.Timers.NONE
+      keep_alive_at := seq.FAR
+      user_timeout_at := seq.FAR
       send := { c.send with fin := .None }
       reset := c.reset
       reopen := { c.reopen with tw_at_far := false } }, by simp [hr], by simp [hr], rfl, hmask⟩

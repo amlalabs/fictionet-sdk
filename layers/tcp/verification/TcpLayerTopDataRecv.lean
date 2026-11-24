@@ -270,7 +270,7 @@ theorem call_receive {M Bf Rn Rw Ow : Type}
               now now1 nm row row0 init last ent hent_du hnow1_val rfl hslot hg hcl hsplit_c hmatch0
               h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_dm' h2_da'
               h2_cnt' h2_other' hrow'_at
-              rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl id id id rfl rfl rfl rfl rfl rfl (Nat.le_refl _)
+              rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl id id id rfl rfl rfl rfl rfl rfl (Nat.le_refl _)
               (fun x => Or.inl x)
               (hrows.cold_mask_sound nm.row row hslot)
               (hrows.rx_shift_eq nm.row row hslot)
@@ -594,7 +594,7 @@ theorem call_receive {M Bf Rn Rw Ow : Type}
                 now now1 nm row row1 init last ent hent_du hnow1_val rfl hslot hg hcl hsplit_c hmatch0
                 h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_dm' h2_da'
                 h2_cnt' h2_other' hrow'_at
-                hr_state hr_gen hr_ends hr_bound hr_timers hr_reset hr_reports (by rw [hrow'_eq]) hr_now hdef'
+                hr_state hr_gen hr_ends hr_bound hr_timers hr_reset hr_reports (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) hr_now hdef'
                 howes_mono hack_mono
                 (fun hel => by
                   unfold IdleEligibleOrUserTimeoutActive at hel ⊢

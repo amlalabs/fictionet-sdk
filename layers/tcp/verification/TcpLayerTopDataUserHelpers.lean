@@ -2337,8 +2337,16 @@ theorem tcpTopRel_snoc_hostRefused {M Bf Rn Rw Ow : Type}
     refine ⟨fun i row' inc hact => hnb.rto_floor i row' inc ((hact_iff i row' inc).mp hact),
       fun i row' inc hact => hnb.persist_floor i row' inc ((hact_iff i row' inc).mp hact),
       fun i row' inc hact => hnb.time_wait_exact i row' inc ((hact_iff i row' inc).mp hact),
+      fun i row' hs' hne => ?_,
+      fun i row' hs' hcl => ?_,
       fun i row' hs' hidle => ?_,
       fun i row' hs' => ?_⟩
+    · rcases hslot_rel i row' hs' with hs | ⟨row0, hs0, _, rfl⟩
+      · exact hnb.time_wait_only i row' hs hne
+      · exact hnb.time_wait_only i row0 hs0 hne
+    · rcases hslot_rel i row' hs' with hs | ⟨row0, hs0, _, rfl⟩
+      · exact hnb.user_timeout_valid i row' hs hcl
+      · exact hnb.user_timeout_valid i row0 hs0 hcl
     · rcases hslot_rel i row' hs' with hs | ⟨row0, hs0, _, rfl⟩
       · exact hnb.idle_positive_and_eligible i row' hs hidle
       · obtain ⟨hel, t_arm, hta, hlt⟩ := hnb.idle_positive_and_eligible i row0 hs0 hidle
@@ -2431,6 +2439,8 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
     (hr_reset : row'.reset = row.reset)
     (hr_reports : row'.reports = row.reports)
     (hr_reopen : row'.reopen = row.reopen)
+    (hr_ka_at : row'.keep_alive_at = row.keep_alive_at)
+    (hr_ut_at : row'.user_timeout_at = row.user_timeout_at)
     (hr_now : row'.now = if now1 > row.now then now1 else row.now)
     (hr_def : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val))
     (hr_owes : row.owes = true → row'.owes = true)
@@ -2885,7 +2895,7 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
           rw [hgl0] at hgl; obtain rfl := Option.some.inj hgl; exact hm0
       exact ⟨hne, hs, hne0, hgl, hm⟩
   have hnb' : NotBeforeInv mem laws s' cs' (l ++ [ev]) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i r0 inc' hact hne_far
       rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩
       · obtain ⟨t_arm, hta, hle⟩ := hnb.rto_floor nm.row row last hact0 (hr_timers ▸ hne_far)
@@ -2900,6 +2910,14 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
       rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩
       · rw [hr_timers, hr_reopen, hproto_last']; exact hnb.time_wait_exact nm.row row last hact0 (hr_state ▸ htw)
       · exact hnb.time_wait_exact i r0 inc' hact0 htw
+    · intro i r0 hs' hne
+      rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
+      · rw [hr_timers, hr_reopen]; exact hnb.time_wait_only nm.row row hslot (hr_state ▸ hne)
+      · exact hnb.time_wait_only i r0 hs hne
+    · intro i r0 hs' hcl
+      rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
+      · rw [hr_ut_at, hr_ka_at]; exact hnb.user_timeout_valid nm.row row hslot (hr_state ▸ hcl)
+      · exact hnb.user_timeout_valid i r0 hs hcl
     · intro i r0 hs' hne_far
       rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
       · obtain ⟨hel, t_arm, hta, hlt⟩ := hnb.idle_positive_and_eligible nm.row row hslot (hr_timers ▸ hne_far)
