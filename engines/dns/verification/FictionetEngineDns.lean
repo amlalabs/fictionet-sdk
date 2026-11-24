@@ -65,6 +65,7 @@ public import FictionetEngineDns.Groups.lookup_first_next_loop
 public import FictionetEngineDns.Groups.tick_Dns_expire
 public import FictionetEngineDns.Groups.table_Expired
 public import FictionetEngineDns.Groups.tick_Dns_advance_loop
+public import FictionetEngineDns.Groups.table_OwnedBy
 public import FictionetEngineDns.Groups.table_HandleIs
 public import FictionetEngineDns.Groups.lookup_reduce_allowed
 public import FictionetEngineDns.Groups.retry_Dns_spend
@@ -84,6 +85,7 @@ public import FictionetEngineDns.Groups.Dns_impl_now
 public import FictionetEngineDns.Groups.Dns_queued
 public import FictionetEngineDns.Groups.Dns_holds
 public import FictionetEngineDns.Groups.Dns_impl_lookups
+public import FictionetEngineDns.Groups.Dns_handle_at
 public import FictionetEngineDns.Groups.Dns_impl_connections
 public import FictionetEngineDns.Groups.Dns_impl_opening
 public import FictionetEngineDns.Groups.Dns_credit_room

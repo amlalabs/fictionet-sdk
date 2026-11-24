@@ -36,6 +36,10 @@ package engineDns where
 -- Idle connection closing against DnsProtoSpec (RFC 7766 6.2.3).
 @[default_target] lean_lib DnsEngineIdle
 
+-- A cancelled lookup: it leaves the lookup list and its queued outputs leave
+-- the output queue, the others stay in order.
+@[default_target] lean_lib DnsEngineCancel
+
 -- The responder's name tests and QTYPE selection against DnsProtoSpec
 -- (RFC 1035 3.2.3; RFC 6672 3.2).
 @[default_target] lean_lib DnsResponderNames
