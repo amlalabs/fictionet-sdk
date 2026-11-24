@@ -5,7 +5,6 @@ public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_Conn_refresh_cold_mask
-public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.assemble_remove_loop
 public import FictionetLayerTcp.Groups.ring_Ring_extend
 @[expose] public section
@@ -25,22 +24,37 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
+/-- [fictionet_layer_tcp::assemble::reached]: loop 0:
+    Source: 'layers/tcp/src/assemble.rs' -/
+@[rust_loop]
+def assemble.reached_loop
+  (rows : Slice assemble.Run) (len : Std.Usize) (cur : Std.U64)
+  (gone : Std.Usize) :
+  Result (Std.U64 × Std.Usize)
+  := do
+  if gone < len
+  then
+    let run ← Slice.index_usize rows gone
+    if run.start > cur
+    then ok (cur, gone)
+    else
+      let cur1 ← if run.end > cur
+                   then ok run.end
+                   else ok cur
+      let gone1 ← gone + 1#usize
+      assemble.reached_loop rows len cur1 gone1
+  else ok (cur, gone)
+partial_fixpoint
+
 /-- [fictionet_layer_tcp::assemble::reached]:
     Source: 'layers/tcp/src/assemble.rs' -/
 def assemble.reached
   (rows : Slice assemble.Run) (len : Std.Usize) (next : Std.U64) :
   Result ((Std.U64 × Std.Usize) × (Slice assemble.Run))
   := do
-  if len = 0#usize
-  then ok ((next, len), rows)
-  else
-    let first ← Slice.index_usize rows 0#usize
-    if first.start > next
-    then ok ((next, len), rows)
-    else
-      let (left, rows1) ← assemble.remove rows len 0#usize 1#usize
-      let i ← seq.max64 first.end next
-      ok ((i, left), rows1)
+  let (cur, gone) ← assemble.reached_loop rows len next 0#usize
+  let (left, rows1) ← assemble.remove rows len 0#usize gone
+  ok ((cur, left), rows1)
 
 /-- [fictionet_layer_tcp::assemble::{fictionet_layer_tcp::assemble::Runs<E>}::reached]:
     Source: 'layers/tcp/src/assemble.rs'
@@ -86,22 +100,5 @@ def arrive.Conn.join_early_held
           recv := { self.recv with next := «end», buffer := r1, early := r }
       }
   else ok { self with ack_owed := true, recv := { self.recv with early := r } }
-
-/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::join_early]:
-    Source: 'layers/tcp/src/arrive.rs' -/
-def arrive.Conn.join_early
-  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
-  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
-  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
-  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) :
-  Result (conn.Conn B E)
-  := do
-  if self.recv.early.len = 0#usize
-  then ok self
-  else
-    arrive.Conn.join_early_held coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self
 
 end fictionet_layer_tcp

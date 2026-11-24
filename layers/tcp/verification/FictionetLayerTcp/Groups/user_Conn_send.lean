@@ -34,7 +34,7 @@ def user.Conn.send
   assemble.Run)) (self : conn.Conn B E) (data : Slice Std.U8) :
   Result ((core.result.Result Std.Usize user.CallError) × (conn.Conn B E))
   := do
-  let o ← user.Conn.send_refusal { self with owes := true }
+  let o ← user.Conn.send_refusal self
   match o with
   | none =>
     let (i, r) ←
@@ -42,6 +42,6 @@ def user.Conn.send
         self.send.buffer data
     ok (core.result.Result.Ok i,
       { self with owes := true, send := { self.send with buffer := r } })
-  | some e => ok (core.result.Result.Err e, { self with owes := true })
+  | some e => ok (core.result.Result.Err e, self)
 
 end fictionet_layer_tcp

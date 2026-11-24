@@ -400,7 +400,8 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
                 { rows := rows', owed := arenas.owed, owed_start := 0#usize,
                   owed_len := 0#usize, key := key, turn := 0#usize,
                   prepared := Prepared.Nothing, built := output.Built.NONE,
-                  reports_owed := false, deferred_mask := 0#u8, deferred_at := seq.FAR }
+                  reports_owed := false, deferred_mask := 0#u8, deferred_at := seq.FAR,
+                  clock := 0#u64 }
                 i row' →
               RingWf lwB row'.recv.buffer ∧
               RingWf lwB row'.send.buffer ∧
@@ -410,7 +411,9 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
               config.runs.val ≤ (lwE.view row'.sacked.rows).length ∧
               TcpLayerSackInv.SackBoardInv lwE row' ∧
               TcpLayerSackInv.RunsInv lwE row'.recv.early row'.recv.next.val
-                (seq.LIMIT.val + 1073741824) ∧
+                (min row'.recv.edge.val
+                  (row'.recv.next.val +
+                    ((lwB.view row'.recv.buffer.storage).length - row'.recv.buffer.len.val))) ∧
               row'.state = conn.State.Closed ∧
               row'.owes = false ∧
               row'.cold_mask = 0#u8 ∧
@@ -452,6 +455,8 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
               clock_inv :=
                 { key_eq := rfl
                   non_decreasing := .nil
+                  latest_le_clock := by simp [tcpHostForm, HostCalls.form, Rfc.latest]
+                  host_time_le := fun _ hm => by simp [toHostLog] at hm
                   owed_cap_pos := howed_pos
                   owed_cap_ok := howed_le
                   owed_len_le := by simp
@@ -460,14 +465,16 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
                   deferred_clock := fun hne => absurd rfl hne
                   row_now_le := fun i row hslot => by
                     have hf := hrow_facts i row hslot
-                    rw [hf.2.2.2.2.2.2.2.2.2.2.2.1]; exact Nat.zero_le _ }
+                    rw [hf.2.2.2.2.2.2.2.2.2.2.2.1] }
               host_queue :=
-                { owed_match := ⟨[], rfl, rfl, fun _ hk => by simp at hk⟩
+                { owed_match := ⟨OwedState.empty, rfl, rfl, fun _ hk => by simp at hk,
+                    .nil, fun _ _ hm => by simp [OwedState.empty] at hm,
+                    fun i row _ _ _ _ hslot hrst => by
+                      have hr := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+                      rw [hr] at hrst; cases hrst⟩
                   deferred_rows_sync := by
-                    constructor
-                    · intro h; simp [DEFERRED_ROWS] at h
-                    · rintro ⟨i, row, hslot, hne, -⟩
-                      exact absurd (hrow_facts i row hslot).2.2.2.2.2.2.2.2.1 hne
+                    rintro ⟨i, row, hslot, hne, -⟩
+                    exact absurd (hrow_facts i row hslot).2.2.2.2.2.2.2.2.1 hne
                   deferred_owed_imp := fun h => by simp [DEFERRED_OWED] at h
                   deferred_mask_bits := by
                     change (0#u8 &&& ~~~(DEFERRED_ROWS ||| DEFERRED_OWED)) = 0#u8
@@ -475,7 +482,14 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
                   deferred_at_far := fun _ => rfl
                   reports_owed_sound := fun _ i row hslot => by
                     rw [(hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]
-                    simp [conn.Reports.EMPTY] }
+                    simp [conn.Reports.EMPTY]
+                  pending_reports_match := ⟨[], rfl,
+                    fun i row hslot => by
+                      have hrep := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+                      simp [rowPendingReports, hrep, conn.Reports.EMPTY, conn.IcmpReport.NONE],
+                    fun _ _ => ⟨fun hm => by simp at hm, fun ⟨i, row, hslot, _, hr⟩ => by
+                      have hrep := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+                      simp [rowPendingReports, hrep, conn.Reports.EMPTY, conn.IcmpReport.NONE] at hr⟩⟩ }
               witness := ⟨fun _ => [], ?_, ?_, ?_, ?_⟩ }
           · -- HostReads [] (fun _ => [])
             refine ⟨fun _ hm => by simp [toHostLog, names] at hm, ?_⟩
@@ -487,15 +501,18 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
               .nil⟩
           · -- RowsInv
             refine
-              { count_ge := fun n hn => by
-                  rw [hcnt'] at hn; obtain rfl := ok_inj hn; rw [← hneed_rows]; exact hcnt_gev
+              { count_ok := ⟨cnt, hcnt', by rw [← hneed_rows]; exact hcnt_gev⟩
+                gen_mono := fun _ _ _ _ hm => by simp [toHostLog, names] at hm
                 slot_wf := fun i row hslot => by
-                  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, hst, howes, hcm, _, had, htim, _, _, hchal⟩ :=
+                  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, hst, howes, hcm, _, had, htim, hrst, _, hchal⟩ :=
                     hrow_facts i row hslot
                   refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, ?_, ?_, ?_, ?_, ?_⟩
                   · rw [had]; decide
                   · rw [hchal]; unfold conn.ChallengeLimit.DEFAULT conn.DEFAULT_CHALLENGE_LIMIT; decide
-                  · intro _; refine ⟨howes, by rw [htim]; simp [conn.Timers.NONE], by rw [hcm]; simp [conn.COLD_DEFERRED]⟩
+                  · intro _
+                    refine ⟨by rw [howes, hrst],
+                      by rw [htim]; simp [conn.Timers.NONE],
+                      by rw [hcm]; simp [conn.COLD_DEFERRED]⟩
                   · intro hlis; rw [hst] at hlis; cases hlis
                   · intro hft; rw [hst] at hft; exact False.elim hft
                 closed_inc_ended := fun _ hm => by simp [toHostLog, names] at hm
@@ -522,6 +539,8 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
           · -- DueInv
             refine
               { owed_conn_replies := fun i row _ hact =>
+                  absurd (hrow_facts i row hact.1).2.2.2.2.2.2.2.2.1 hact.2.1
+                active_open_syn_due := fun i row _ hact =>
                   absurd (hrow_facts i row hact.1).2.2.2.2.2.2.2.2.1 hact.2.1
                 ack_deadline_armed := fun i row _ _ _ hact =>
                   absurd (hrow_facts i row hact.1).2.2.2.2.2.2.2.2.1 hact.2.1

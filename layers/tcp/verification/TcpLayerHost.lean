@@ -254,25 +254,32 @@ theorem owes_prepare_while_owed (s : Tcp M Bf Rn Rw Ow) (now : U64)
     simp; omega
   obtain ⟨o, ho, -⟩ := ok_of_spec (Slice.index_usize_spec (lw.view s.owed) s.owed_start hq.1)
   obtain ⟨r, hr⟩ := send_of_owed_ok o fictionet_proto_tcp.segment.FIXED_LEN
+  let s1 : Tcp M Bf Rn Rw Ow := if now > s.clock then { s with clock := now } else s
+  have hsc : Tcp.step_clock mem s now = ok (if now > s.clock then now else s.clock, s1) := by
+    unfold Tcp.step_clock; by_cases hgt : now > s.clock <;> simp [s1, hgt]
+  have hs1_owed : s1.owed = s.owed := by dsimp [s1]; split <;> rfl
+  have hs1_start : s1.owed_start = s.owed_start := by dsimp [s1]; split <;> rfl
+  have hs1_len : s1.owed_len = s.owed_len := by dsimp [s1]; split <;> rfl
+  have hs1_def : s1.deferred_mask = s.deferred_mask := by dsimp [s1]; split <;> rfl
   have hmask0 : (0#u8 &&& DEFERRED_OWED) = 0#u8 := by unfold DEFERRED_OWED; decide
   have hc : Tcp.choose_len mem s now =
       ok (some fictionet_proto_tcp.segment.FIXED_LEN,
-        { s with prepared := Prepared.Reset }) := by
+        { s1 with prepared := Prepared.Reset }) := by
     unfold Tcp.choose_len
-    simp only [hpos, hdef, hmask0, lift, bind_ok, decide_true, Bool.true_or, ↓reduceIte,
-      bne_self_eq_false, Bool.false_eq_true]
+    simp only [hpos, hdef, hsc, hs1_def, hs1_len, hmask0, lift, bind_ok, uncurry_apply_pair,
+      decide_true, Bool.true_or, ↓reduceIte, bne_self_eq_false, Bool.false_eq_true]
   refine ⟨{ len := fictionet_proto_tcp.segment.FIXED_LEN, requested := r, least := 0#usize },
-    { s with prepared := Prepared.Reset }, ?_⟩
+    { s1 with prepared := Prepared.Reset }, ?_⟩
   show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
   unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
   rw [hc, bind_ok]
-  simp [lw.as_ref, ho, hr]
+  simp [hs1_owed, hs1_start, lw.as_ref, ho, hr]
 
 /-- The call form's Form 2 Option C room rule (`MeetsRfc.arrive`'s second case)
 for TCP: while the host holds as many closed-port resets as its owed arena has
 places, an unmatched (no-row) decoded non-ignored segment is left untaken
-(`Arrived.Untaken`, state unchanged) while `prepare` owes an output
-(`OwesPrepare`), whereas open rows continue taking segments. -/
+(`Arrived.Untaken`, only `clock` stepped to `max clock now`) while `prepare`
+owes an output (`OwesPrepare`), whereas open rows continue taking segments. -/
 theorem untaken_while_owed (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (syns : Syns) (ce : Bool) (now : U64)
     (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
@@ -283,13 +290,18 @@ theorem untaken_while_owed (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segm
     (hsg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
     (hign : syn_ignored sg.flags syns n = ok false)
     (hfind : Tcp.find_for mem s n decoded.fields.source_port decoded.fields.destination_port = ok none) :
-    Tcp.take_general mem s n bytes syns ce now = ok (.Untaken, s) ∧
+    Tcp.take_general mem s n bytes syns ce now =
+      ok (.Untaken, if now > s.clock then { s with clock := now } else s) ∧
       Machines.Calls.OwesPrepare (tcpTakes mem) s now := by
   have heq : s.owed_len = Slice.len (lw.view s.owed) :=
     UScalar.eq_of_val_eq (by rw [Slice.len_val]; exact hfull)
   refine ⟨by
-    unfold Tcp.take_general
-    simp only [hdec, hsg, hign, hfind, lw.as_ref, heq, bind_ok, Bool.false_eq_true, ↓reduceIte],
+    unfold Tcp.take_general Tcp.step_clock
+    by_cases hgt : now > s.clock
+    · simp [hgt, hdec, hsg, hign]
+      unfold Tcp.find_for at hfind ⊢
+      simp [hfind, lw.as_ref, heq]
+    · simp [hgt, hdec, hsg, hign, hfind, lw.as_ref, heq],
     owes_prepare_while_owed mem lw s now hq (by have := hq.1; omega) hdef⟩
 
 /-- TCP pads nothing: its `header` answers no header, so no least length

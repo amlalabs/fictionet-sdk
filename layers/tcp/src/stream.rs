@@ -167,11 +167,12 @@ impl<M: Memory> Calls<Name, (), TcpSetting, Status, CallError> for Tcp<M> {
     }
 
     fn call(&mut self, now: Time, slot: &Name, call: Call<()>) -> Called<Call<()>, CallError> {
+        let now = self.step_clock(now.0);
         let Some(row) = self.named_mut(slot) else {
             return Called::Gone(CallError::ConnectionDoesNotExist);
         };
-        if now.0 > row.now {
-            row.now = now.0;
+        if now > row.now {
+            row.now = now;
         }
         let done = match call {
             Call::Send { count, params: () } => {
@@ -203,11 +204,12 @@ impl<M: Memory> Calls<Name, (), TcpSetting, Status, CallError> for Tcp<M> {
         slot: &Name,
         settings: TcpSetting,
     ) -> Called<TcpSetting, CallError> {
+        let now = self.step_clock(now.0);
         let Some(row) = self.named_mut(slot) else {
             return Called::Gone(CallError::ConnectionDoesNotExist);
         };
-        if now.0 > row.now {
-            row.now = now.0;
+        if now > row.now {
+            row.now = now;
         }
         row.apply_setting(settings);
         Called::Taken

@@ -1116,25 +1116,46 @@ theorem text_taken_frame (y d : conn.Conn B E) (h : arrive.Conn.text_taken iR iM
   simp only [lift, bind_ok] at h
   split at h
   · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
-  · split at h
-    · unfold conn.Conn.set_ack at h
-      obtain ⟨_, _, h⟩ := bind_ok_inv h
-      rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
+  · unfold arrive.Conn.text_taken_delayed at h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    split at h
     · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
+    · split at h
+      · obtain ⟨_, _, h⟩ := bind_ok_inv h
+        unfold conn.Conn.set_ack at h
+        obtain ⟨_, _, h⟩ := bind_ok_inv h
+        rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
+      · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
 
-theorem join_early_val (y d : conn.Conn B E) (h : arrive.Conn.join_early iR iM eR eM y = ok d) :
-    ∃ en : U64, (y.recv.early.len = 0#usize → en = y.recv.next) ∧
-      (y.recv.early.len ≠ 0#usize → ∃ r, assemble.Runs.reached eR eM y.recv.early y.recv.next = ok (en, r)) ∧
-      d.recv.next.val = max en.val y.recv.next.val ∧ d.recv.fin = y.recv.fin ∧ d.state = y.state := by
-  unfold arrive.Conn.join_early at h
+private theorem bind_ok_inv_pair {α β γ : Type} {m : Result (α × β)} {f : α → β → Result γ} {z : γ}
+    (h : (do let (a, b) ← m; f a b) = ok z) :
+    ∃ a b, m = ok (a, b) ∧ f a b = ok z := by
+  obtain ⟨⟨a, b⟩, hm, hf⟩ := bind_ok_inv h
+  exact ⟨a, b, hm, hf⟩
+
+theorem write_uncovered_frame (y d : conn.Conn B E) (start_pos : U64) (data : Slice U8)
+    (h : arrive.Conn.write_uncovered iR iM eR eM y start_pos data = ok d) :
+    d.recv.next = y.recv.next ∧ d.recv.early = y.recv.early ∧
+    d.recv.fin = y.recv.fin ∧ d.state = y.state := by
+  unfold arrive.Conn.write_uncovered at h
+  simp only [lift, bind_ok] at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, _, h⟩ := bind_ok_inv_pair h
   split at h
-  · rename_i h0
-    refine ⟨y.recv.next, fun _ => rfl, fun hne => absurd h0 hne, ?_⟩
-    rw [← ok_inj h]; exact ⟨by simp, rfl, rfl⟩
-  rename_i h0
+  · obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl⟩
+  · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl⟩
+
+theorem join_early_held_val (y d : conn.Conn B E)
+    (h : arrive.Conn.join_early_held iR iM eR eM y = ok d) :
+    ∃ en : U64, (∃ r, assemble.Runs.reached eR eM y.recv.early y.recv.next = ok (en, r)) ∧
+      d.recv.next.val = max en.val y.recv.next.val ∧ d.recv.fin = y.recv.fin ∧ d.state = y.state := by
   unfold arrive.Conn.join_early_held at h
   obtain ⟨⟨en, e⟩, he, h⟩ := bind_ok_inv h
-  refine ⟨en, fun h0' => absurd h0' h0, fun _ => ⟨e, he⟩, ?_⟩
+  refine ⟨en, ⟨e, he⟩, ?_⟩
   simp only [uncurry_apply_pair] at h
   split at h
   · rename_i hgt
@@ -1157,8 +1178,8 @@ theorem join_early_val (y d : conn.Conn B E) (h : arrive.Conn.join_early iR iM e
 /-- RFC 5681 section 4.2: "A TCP receiver SHOULD send an immediate ACK when
 the incoming segment fills in all or part of a gap in the sequence space."
 `join_early_held` runs when text is taken at RCV.NXT while early text is
-held past it (a gap is open, `join_early_ack_owed`), and it owes an ACK at
-once (`ack_owed`), whether or not the text reaches the first early run. -/
+held past it (a gap is open), and it owes an ACK at once (`ack_owed`),
+whether or not the text reaches the first early run. -/
 theorem join_early_held_ack_owed (y d : conn.Conn B E)
     (h : arrive.Conn.join_early_held iR iM eR eM y = ok d) : d.ack_owed = true := by
   unfold arrive.Conn.join_early_held at h
@@ -1179,16 +1200,6 @@ theorem join_early_held_ack_owed (y d : conn.Conn B E)
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     rw [← ok_inj h]
   · rw [← ok_inj h]
-
-/-- RFC 5681 section 4.2, the same on `join_early`, the step every in-order
-text takes after it is written: with early text held (a gap in the sequence
-space), an ACK is owed at once. -/
-theorem join_early_ack_owed (y d : conn.Conn B E)
-    (h : arrive.Conn.join_early iR iM eR eM y = ok d)
-    (hheld : y.recv.early.len ≠ 0#usize) : d.ack_owed = true := by
-  unfold arrive.Conn.join_early at h
-  simp only [hheld, ↓reduceIte] at h
-  exact join_early_held_ack_owed iR iM eR eM y d h
 
 theorem cast_u64_usize (x : U64) (h : x.val < 4294967296) :
     (UScalar.cast UScalarTy.Usize x).val = x.val := by
@@ -1249,48 +1260,75 @@ theorem take_text_inorder (x d : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice
   have hcv : count.val = i4.val := by
     rw [← ok_inj hcount, cast_u64_usize _ (by omega)]
   obtain ⟨fr, hfr, h⟩ := bind_ok_inv h
-  obtain ⟨i5, hi5, h⟩ := bind_ok_inv h
-  obtain ⟨sl, hsl, h⟩ := bind_ok_inv h
-  obtain ⟨hsll, -, -⟩ := index_range_len _ _ _ _ hsl
-  rw [add_ok _ _ _ hi5] at hsll
-  obtain ⟨⟨taken, r⟩, hwr, h⟩ := bind_ok_inv h
-  obtain ⟨st', hst', htk⟩ := ring_write_count iR iM _ _ _ _ hwr
-  rw [hst] at hst'
-  have e2 := ok_inj hst'
-  subst e2
-  have htkv : taken.val = count.val := by
-    rw [htk]
-    split
-    · rename_i h0; rw [hcv, hi4v, hi3v, h0]; simp
-    · rw [hsll]; omega
-  obtain ⟨i6, hi6, h⟩ := bind_ok_inv h
-  obtain ⟨i7, hi7, h⟩ := bind_ok_inv h
-  have hi7v : i7.val = x.recv.next.val + count.val := by
-    rw [add_ok _ _ _ hi7, ← ok_inj hi6, cast_usize_u64, htkv]
-  obtain ⟨y1, hy1, h⟩ := bind_ok_inv h
-  obtain ⟨y2, hy2, h⟩ := bind_ok_inv h
-  obtain ⟨en, hre0, hre, j1, j2, j3⟩ := join_early_val iR iM eR eM _ _ hy1
+  obtain ⟨self1, taken, hbr, h⟩ := bind_ok_inv_pair h
+  obtain ⟨y2, hy2, h_end⟩ := bind_ok_inv h
   obtain ⟨t1, t2, t3⟩ := text_taken_frame iR iM eR eM _ _ hy2
   have hn : count.val = min (min (sg.text.val - (x.recv.next.val - position.val))
       (x.recv.edge.val - x.recv.next.val)) (st.length - x.recv.buffer.len.val) := by
     rw [hcv, hi4v, hi2v, hi1v, hoffv, hskv, hwv, hi3v]
-  refine ⟨st, hst, fun y hy => ⟨en, ?_, ?_, ?_, ?_, ?_, ?_⟩⟩
-  · have : y = i7 := UScalar.eq_of_val_eq (by rw [hy, hi7v, hn])
-    subst this
-    exact hre0
-  · have : y = i7 := UScalar.eq_of_val_eq (by rw [hy, hi7v, hn])
-    subst this
-    exact hre
-  · rw [← (Prod.mk.inj (ok_inj h)).2, t1]
-    simp only at j1 ⊢
-    rw [j1, hy, hi7v, hn]
-  · rw [← (Prod.mk.inj (ok_inj h)).2, t2, j2]
-  · rw [← (Prod.mk.inj (ok_inj h)).2, t3, j3]
-  · rw [← (Prod.mk.inj (ok_inj h)).1, ← hn]
-    simp only [decide_eq_decide]
-    constructor
-    · intro he; have := congrArg (fun z : Usize => z.val) he; omega
-    · intro he; apply UScalar.eq_of_val_eq; omega
+  split at hbr
+  · rename_i he0
+    obtain ⟨i5, hi5, hbr⟩ := bind_ok_inv hbr
+    obtain ⟨sl, hsl, hbr⟩ := bind_ok_inv hbr
+    obtain ⟨hsll, -, -⟩ := index_range_len _ _ _ _ hsl
+    rw [add_ok _ _ _ hi5] at hsll
+    obtain ⟨⟨n, r⟩, hwr, hbr⟩ := bind_ok_inv hbr
+    obtain ⟨st', hst', htk⟩ := ring_write_count iR iM _ _ _ _ hwr
+    rw [hst] at hst'
+    have e2 := ok_inj hst'
+    subst e2
+    have htkv : n.val = count.val := by
+      rw [htk]
+      split
+      · rename_i h0; rw [hcv, hi4v, hi3v, h0]; simp
+      · rw [hsll]; omega
+    obtain ⟨i6, hi6, hbr⟩ := bind_ok_inv hbr
+    obtain ⟨i7, hi7, hbr⟩ := bind_ok_inv hbr
+    have hi7v : i7.val = x.recv.next.val + count.val := by
+      rw [add_ok _ _ _ hi7, ← ok_inj hi6, cast_usize_u64, htkv]
+    obtain ⟨hs1, htk_eq⟩ := Prod.mk.inj (ok_inj hbr)
+    subst hs1; subst htk_eq
+    refine ⟨st, hst, fun y hy => ⟨y, fun _ => rfl, fun hne => absurd he0 hne, ?_, ?_, ?_, ?_⟩⟩
+    · rw [← (Prod.mk.inj (ok_inj h_end)).2, t1]
+      simp only [max_self]
+      rw [hi7v, hn, ← hy]
+    · rw [← (Prod.mk.inj (ok_inj h_end)).2, t2]
+    · rw [← (Prod.mk.inj (ok_inj h_end)).2, t3]
+    · rw [← (Prod.mk.inj (ok_inj h_end)).1, ← hn]
+      simp only [decide_eq_decide]
+      constructor
+      · intro he; have := congrArg (fun z : Usize => z.val) he; omega
+      · intro he; apply UScalar.eq_of_val_eq; omega
+  · rename_i hne0
+    obtain ⟨i5, hi5, hbr⟩ := bind_ok_inv hbr
+    obtain ⟨sl, hsl, hbr⟩ := bind_ok_inv hbr
+    obtain ⟨s2, hs2w, hbr⟩ := bind_ok_inv hbr
+    obtain ⟨w1, w2, w3, w4⟩ := write_uncovered_frame iR iM eR eM _ _ _ _ hs2w
+    obtain ⟨r, hr, hbr⟩ := bind_ok_inv hbr
+    obtain ⟨i6, hi6, hbr⟩ := bind_ok_inv hbr
+    obtain ⟨i7, hi7, hbr⟩ := bind_ok_inv hbr
+    have hi7v : i7.val = x.recv.next.val + count.val := by
+      rw [add_ok _ _ _ hi7, w1, ← ok_inj hi6, cast_usize_u64]
+    obtain ⟨s3, hs3, hbr⟩ := bind_ok_inv hbr
+    obtain ⟨hs1, htk_eq⟩ := Prod.mk.inj (ok_inj hbr)
+    subst hs1; subst htk_eq
+    obtain ⟨en, hre, j1, j2, j3⟩ := join_early_held_val iR iM eR eM _ _ hs3
+    simp only at hre j1 j2 j3
+    rw [w2] at hre; rw [w3] at j2; rw [w4] at j3
+    refine ⟨st, hst, fun y hy => ⟨en, fun h0 => absurd h0 hne0, fun _ => ?_, ?_, ?_, ?_, ?_⟩⟩
+    · have : y = i7 := UScalar.eq_of_val_eq (by rw [hy, hi7v, hn])
+      subst this
+      exact hre
+    · rw [← (Prod.mk.inj (ok_inj h_end)).2, t1]
+      simp only at j1 ⊢
+      rw [j1, hy, hi7v, hn]
+    · rw [← (Prod.mk.inj (ok_inj h_end)).2, t2, j2]
+    · rw [← (Prod.mk.inj (ok_inj h_end)).2, t3, j3]
+    · rw [← (Prod.mk.inj (ok_inj h_end)).1, ← hn]
+      simp only [decide_eq_decide]
+      constructor
+      · intro he; have := congrArg (fun z : Usize => z.val) he; omega
+      · intro he; apply UScalar.eq_of_val_eq; omega
 
 theorem enter_time_wait_recv (y d : conn.Conn B E) (now : U64)
     (h : conn.Conn.enter_time_wait iR iM eR eM y now = ok d) : d.recv = y.recv ∧ d.state = .TimeWait := by
@@ -1370,6 +1408,7 @@ theorem reset_next (y d : conn.Conn B E) (hns : y.state ≠ .SynReceived)
   rw [← ok_inj hd1]
   unfold arrive.Conn.close_row at hd0
   simp only [lift, bind_ok] at hd0
+  obtain ⟨⟨_, _⟩, _, hd0⟩ := bind_ok_inv hd0
   rw [← ok_inj hd0]
 
 /-- The seventh and eighth checks for a segment whose text reaches past
@@ -1508,7 +1547,8 @@ theorem reset_state (y d : conn.Conn B E) (h : arrive.Conn.reset iR iM eR eM y =
       · obtain ⟨d0, hd0, hd1⟩ := bind_ok_inv hd1
         iterate 4 (obtain ⟨_, _, hd1⟩ := bind_ok_inv hd1)
         rw [← ok_inj hd1]; unfold arrive.Conn.close_row at hd0
-        simp only [lift, bind_ok] at hd0; rw [← ok_inj hd0]
+        simp only [lift, bind_ok] at hd0
+        obtain ⟨⟨_, _⟩, _, hd0⟩ := bind_ok_inv hd0; rw [← ok_inj hd0]
       · exact listen_again_state iR iM eR eM _ _ hd1
   · have hsb : s = y.state ∧ b = false := by
       cases hst : y.state <;> simp only [hst] at hs hsr
@@ -1529,7 +1569,8 @@ theorem reset_state (y d : conn.Conn B E) (h : arrive.Conn.reset iR iM eR eM y =
       obtain ⟨d0, hd0, hd1⟩ := bind_ok_inv hd1
       iterate 4 (obtain ⟨_, _, hd1⟩ := bind_ok_inv hd1)
       rw [← ok_inj hd1]; unfold arrive.Conn.close_row at hd0
-      simp only [lift, bind_ok] at hd0; rw [← ok_inj hd0]
+      simp only [lift, bind_ok] at hd0
+      obtain ⟨⟨_, _⟩, _, hd0⟩ := bind_ok_inv hd0; rw [← ok_inj hd0]
     rw [← ok_inj h]
     have hds : d2.state = .Closed := by rw [r2, hcl]
     cases hst : y.state <;> simp only [hst] at hsr <;>
@@ -2108,13 +2149,16 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
     simp only [uncurry_apply_pair, bind_ok, ↓reduceIte] at h
     obtain ⟨c2, hc2, h⟩ := bind_ok_inv h
     obtain ⟨c3, hc3, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
+    obtain ⟨_, _, _, h⟩ := bind_ok_inv_pair h
     have hc'recv : c'.recv = c3.recv := by
-      split at h <;> (have e := ok_inj h; simp only [Prod.mk.injEq] at e; rw [← e.2])
+      split at h
+      · have e := ok_inj h; simp only [Prod.mk.injEq] at e; rw [← e.2]
+      · obtain ⟨_, _, h⟩ := bind_ok_inv h
+        obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+        obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+        obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+        simp only [uncurry_apply_pair] at h
+        split at h <;> (have e := ok_inj h; simp only [Prod.mk.injEq] at e; rw [← e.2])
     obtain ⟨n1, n2, -⟩ := note_timestamp_frame iR iM eR eM _ _ _ hc2
     have hr2 : c2.recv = c.recv := n1.trans g2
     have hs2 : c2.state = .Established ∨ c2.state = .FinWait1 ∨ c2.state = .FinWait2 := by
@@ -2492,17 +2536,16 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
           rw [add_ok _ _ _ hi14, hc2r, cast_usize_u64, htkv]
         obtain ⟨c3, hc3, h⟩ := bind_ok_inv h
         obtain ⟨hc3n, -, hc3s⟩ := text_taken_frame iR iM eR eM _ _ hc3
-        obtain ⟨c4, hc4, h⟩ := bind_ok_inv h
-        have hc4n : c4.recv.next = i14 := by
-          split at hc4
-          · rw [reset_next iR iM eR eM _ _ (by rw [hc3s, hc2s]; simp) hc4, hc3n]
-          · rw [← ok_inj hc4, hc3n]
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-        obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-        simp only [uncurry_apply_pair] at h
         have hc'n : c'.recv.next.val = c.recv.next.val + sg.text.val := by
-          split at h <;> (have e := ok_inj h; simp only [Prod.mk.injEq] at e; rw [← e.2, hc4n, hi14v])
+          split at h
+          · obtain ⟨c4, hc4, h⟩ := bind_ok_inv h
+            have e := ok_inj h; simp only [Prod.mk.injEq] at e
+            rw [← e.2, reset_next iR iM eR eM _ _ (by rw [hc3s, hc2s]; simp) hc4, hc3n, hi14v]
+          · obtain ⟨_, _, h⟩ := bind_ok_inv h
+            obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+            obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+            simp only [uncurry_apply_pair] at h
+            split at h <;> (have e := ok_inj h; simp only [Prod.mk.injEq] at e; rw [← e.2, hc3n, hi14v])
         refine ⟨hpaws_ts,
           fun hv => absurd hverdict hv,
           fun _ hr => absurd hr (by simp [hf_rst]),

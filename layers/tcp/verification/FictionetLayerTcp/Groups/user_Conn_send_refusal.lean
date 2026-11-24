@@ -71,7 +71,7 @@ def user.Conn.send_data
   assemble.Run)) (self : conn.Conn B E) (data : Slice Std.U8) (urgent : Bool) :
   Result ((core.result.Result Unit user.CallError) × (conn.Conn B E))
   := do
-  let o ← user.Conn.send_refusal { self with owes := true }
+  let o ← user.Conn.send_refusal self
   match o with
   | none =>
     let i := Slice.len data
@@ -79,9 +79,7 @@ def user.Conn.send_data
       ring.Ring.room coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
         self.send.buffer
     if i > i1
-    then
-      ok (core.result.Result.Err user.CallError.InsufficientResources,
-        { self with owes := true })
+    then ok (core.result.Result.Err user.CallError.InsufficientResources, self)
     else
       let (_, r) ←
         ring.Ring.write coreconvertAsRefBSliceU8Inst
@@ -110,7 +108,7 @@ def user.Conn.send_data
       else
         ok (core.result.Result.Ok (),
           { self with owes := true, send := { self.send with buffer := r } })
-  | some e => ok (core.result.Result.Err e, { self with owes := true })
+  | some e => ok (core.result.Result.Err e, self)
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::host_send]:
     Source: 'layers/tcp/src/lib.rs' -/

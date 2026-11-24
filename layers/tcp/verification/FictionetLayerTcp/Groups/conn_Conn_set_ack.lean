@@ -5,6 +5,7 @@ public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_min64
+public import FictionetLayerTcp.Groups.seq_arm
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -36,6 +37,28 @@ def conn.Conn.set_ack
   let t ← conn.Timers.settle { self.timers with ack := «at» }
   ok { self with timers := t }
 
+/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::text_taken_delayed]:
+    Source: 'layers/tcp/src/arrive.rs' -/
+def arrive.Conn.text_taken_delayed
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) :
+  Result (conn.Conn B E)
+  := do
+  let i ← seq.FAR - 1#u64
+  if self.now >= i
+  then ok { self with ack_owed := true }
+  else
+    if self.timers.ack = seq.FAR
+    then
+      let «at» ← seq.arm self.now self.ack_delay_ms
+      conn.Conn.set_ack coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self «at»
+    else ok self
+
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::text_taken]:
     Source: 'layers/tcp/src/arrive.rs' -/
 def arrive.Conn.text_taken
@@ -56,14 +79,9 @@ def arrive.Conn.text_taken
           ack_owed := true, recv := { self.recv with unacknowledged := i }
       }
   else
-    if self.timers.ack = seq.FAR
-    then
-      let «at» ←
-        lift (core.num.U64.saturating_add self.now self.ack_delay_ms)
-      conn.Conn.set_ack coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst
-        { self with recv := { self.recv with unacknowledged := i } } «at»
-    else ok { self with recv := { self.recv with unacknowledged := i } }
+    arrive.Conn.text_taken_delayed coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst
+      { self with recv := { self.recv with unacknowledged := i } }
 
 end fictionet_layer_tcp
