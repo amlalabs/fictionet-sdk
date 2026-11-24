@@ -1,4 +1,5 @@
 import DhcpEngineServerRequest
+import DhcpEngineServerAnswered
 import DhcpEngineServerTotalDiscover
 import DhcpEngineServerDrop
 
@@ -9,7 +10,10 @@ accepts, `Server::request` returns. Its parts, one lemma each:
 `forget_offer_total`, `authority_total`, `extendable_total`,
 `may_acknowledge_total`, `should_nak_total`, `policy_duration_total`,
 `ack_lease_total`, `slot_total`, `commit_total` and `acknowledge_total`;
-the replies are `grant_total`'s and `nak_total`'s. -/
+the replies are `grant_total`'s and `nak_total`'s; the offer a SELECTING
+request answers is `DhcpServerAnswered.answered_spec`'s, and the test of its
+parameters against the DHCPACK's `DhcpServerAnswered.conflicts_spec`'s, on
+the parameters `grant` returns (`GrantContract`). -/
 
 set_option linter.unusedSimpArgs false
 
@@ -128,8 +132,8 @@ theorem extendable_total (laws : Laws inst) (config : server.config.Config)
 theorem may_acknowledge_total (laws : Laws inst) (config : server.config.Config)
     (s : server.Server M B O D) (inv : Inv inst config s) (p : Usize)
     (hp : p.val < s.config.pools.val.length) (key : server.Key) (hk : key.length.val ≤ 255)
-    (kind : server.receive.RequestKind) :
-    ∃ b, server.acknowledge.Server.may_acknowledge inst s p key kind = ok b := by
+    (kind : server.receive.RequestKind) (xid : U32) :
+    ∃ b, server.acknowledge.Server.may_acknowledge inst s p key kind xid = ok b := by
   have hav := available_total inst laws config s inv p key hk
   unfold server.acknowledge.Server.may_acknowledge
   rw [DhcpEncode.slice_idx _ _ hp, bind_ok]
@@ -137,7 +141,12 @@ theorem may_acknowledge_total (laws : Laws inst) (config : server.config.Config)
   | Selecting c a =>
     obtain ⟨v, hv⟩ := hav a
     simp only [in_range_spec, bind_ok, hv]
-    exact ⟨_, rfl⟩
+    split
+    · obtain ⟨res, hres, -⟩ := DhcpServerAnswered.answered_spec inst config laws s inv p key hk
+        (.Selecting c a) xid
+      rw [hres, bind_ok]
+      cases res <;> exact ⟨_, rfl⟩
+    · exact ⟨_, rfl⟩
   | Rebooting a =>
     simp only [on_pool_spec, bind_ok]
     split
@@ -215,12 +224,20 @@ theorem remaining_total (t : U64) (e : Option U64) :
 
 theorem ack_lease_total (laws : Laws inst) (config : server.config.Config)
     (s : server.Server M B O D) (inv : Inv inst config s) (r : server.request.Request)
-    (row : Option Usize) (hrowl : ∀ j, row = some j → j.val < s.bindings_len.val) :
-    ∃ x, server.acknowledge.Server.ack_lease inst s r row = ok x := by
+    (row : Option Usize) (hrowl : ∀ j, row = some j → j.val < s.bindings_len.val)
+    (offer : Option server.Offer) :
+    ∃ x, server.acknowledge.Server.ack_lease inst s r row offer = ok x := by
   unfold server.acknowledge.Server.ack_lease
   obtain ⟨b, hb⟩ := authority_total s.config r.header.ciaddr
   obtain ⟨t, htt, htv⟩ := DhcpServerRequestA.now_s_spec inst s
   have htb : t.val ≤ 2 ^ 62 := by rw [htv]; exact DhcpServerRequestB.now_bound inst s (by rw [inv.cfg]; exact inv)
+  cases offer with
+  | some o =>
+    obtain ⟨e, he, -⟩ := DhcpServerRequestA.deadline_s_spec t o.lease htb
+    simp only [htt, bind_ok, he]
+    exact ⟨_, rfl⟩
+  | none =>
+  simp only
   rw [hb, bind_ok]
   split
   · cases row with
@@ -279,8 +296,13 @@ theorem commit_total (laws : Laws inst) (s : server.Server M B O D) (sl : Usize)
   · exact ⟨_, rfl⟩
 
 theorem acknowledge_total (laws : Laws inst) (s : server.Server M B O D)
-    (inv : Inv inst s.config s) {p key r m out} (h : Prem s.config p key r m out) :
-    ∃ x, server.acknowledge.Server.acknowledge inst s r p key out = ok x := by
+    (inv : Inv inst s.config s) {p key r m out} (h : Prem s.config p key r m out)
+    (rx : Dhcp.IPv4)
+    (hpo : poolAt s.config.pools.val (Dhcp.netOf m rx) = s.config.pools.val[p.val]?)
+    (hid : r.client_id.length.val ≤ s.config.client_id_bytes_max.val)
+    (kind : server.receive.RequestKind)
+    (hkind : server.receive.request_kind r = ok (some kind)) (hkr : r.kind = .Request) :
+    ∃ x, server.acknowledge.Server.acknowledge inst s r p key kind out = ok x := by
   unfold server.acknowledge.Server.acknowledge
   obtain ⟨ra, hra⟩ : ∃ o, server.request.Request.request_address r = ok o := by
     unfold server.request.Request.request_address server.request.Address.valid; ok_tac
@@ -297,14 +319,23 @@ theorem acknowledge_total (laws : Laws inst) (s : server.Server M B O D)
     | false => exact ⟨_, rfl⟩
     | true =>
       simp only [↓reduceIte]
-      obtain ⟨al, hal⟩ := ack_lease_total inst laws s.config s inv r row hrowl
+      obtain ⟨offer, hoffer, hofferv⟩ := DhcpServerAnswered.answered_spec inst s.config laws s inv
+        p key h.keyLen kind r.header.xid
+      rw [hoffer, bind_ok]
+      have hks := DhcpServerRequestB.request_kind_spec r kind hkind
+      have hoffok : ∀ o, offer = some o → OfferOk s.config o ∧ r.header.ciaddr = 0#u32 := by
+        intro o ho
+        obtain ⟨hmem, -, -, -, q, a', hq, -⟩ := hofferv o ho
+        subst hq
+        exact ⟨inv.offers o hmem, hks.2.2⟩
+      obtain ⟨al, hal⟩ := ack_lease_total inst laws s.config s inv r row hrowl offer
       rw [hal, bind_ok]
       cases al with
       | none => exact ⟨_, rfl⟩
       | some l =>
         obtain ⟨lease, exp⟩ := l
         have hlf := DhcpServerRequestB.ack_lease_spec inst laws s inv r m h.req row
-          (fun j hj => by have := hrowl j hj; simpa using this) lease exp hal
+          (fun j hj => by have := hrowl j hj; simpa using this) offer hoffok lease exp hal
         simp only [uncurry_apply_pair]
         obtain ⟨sl, hsl⟩ := slot_total inst laws s.config s inv row
         rw [hsl, bind_ok]
@@ -313,7 +344,8 @@ theorem acknowledge_total (laws : Laws inst) (s : server.Server M B O D)
         | some sl =>
           obtain ⟨hsj, hsn⟩ := DhcpServerRequestB.slot_spec inst laws s inv row sl hsl
           simp only
-          obtain ⟨prm, hprm, -, hprmc, hprme, -⟩ := params_of_spec inst s.config s laws inv row hrowl
+          obtain ⟨prm, hprm, -, hprmc, hprme, hprmk⟩ :=
+            params_of_spec inst s.config s laws inv row hrowl
           rw [hprm, bind_ok]
           obtain ⟨⟨o3, out1⟩, hgr⟩ := grant_total h prm hprmc hprme .Ack a lease
             (DhcpServerConfigR.LeaseOk.ne_zero hlf.fine)
@@ -336,15 +368,48 @@ theorem acknowledge_total (laws : Laws inst) (s : server.Server M B O D)
             obtain ⟨s1, hs1⟩ := commit_total inst laws s sl hslv
               { pool := p, key := key, address := a, expires_s := exp,
                 state := .Live, params := recorded }
-            rw [hs1, bind_ok]
-            obtain ⟨-, -, hol, -, hoa, -⟩ := DhcpServerRequestB.commit_spec inst laws s sl _ s1 hs1
-            have hoff : offersOf inst s1 = offersOf inst s := by
-              unfold offersOf; rw [hoa, hol]
-            obtain ⟨s2, hs2⟩ := forget_offer_total inst laws s1
-              (by rw [hoa, hol]; exact inv.olen)
-              (by rw [hoff]; intro o ho; exact (inv.offers o ho).key) key h.keyLen
-            rw [hs2, bind_ok]
-            exact ⟨_, rfl⟩
+            cases offer with
+            | none =>
+              simp only
+              rw [hs1, bind_ok]
+              obtain ⟨-, -, hol, -, hoa, -⟩ :=
+                DhcpServerRequestB.commit_spec inst laws s sl _ s1 hs1
+              have hoff : offersOf inst s1 = offersOf inst s := by
+                unfold offersOf; rw [hoa, hol]
+              obtain ⟨s2, hs2⟩ := forget_offer_total inst laws s1
+                (by rw [hoa, hol]; exact inv.olen)
+                (by rw [hoff]; intro o ho; exact (inv.offers o ho).key) key h.keyLen
+              rw [hs2, bind_ok]
+              exact ⟨_, rfl⟩
+            | some ofr =>
+              -- the parameters `grant` returns, through its contract
+              let db : Dhcp.ServerDb := ⟨fun _ => some ⟨0, none, none, none, paramsOf prm, false⟩,
+                fun _ => False, fun _ => none, fun _ => none⟩
+              have hRP : ReplyPremises s.config p key r m rx out :=
+                ⟨h.sound, h.pool, hpo, h.req, hid, h.key, h.keyLen, h.requests, h.room⟩
+              obtain ⟨-, -, -, -, -, hrc, hre, -, -, -, hglen⟩ := DhcpServerGrantReply.grant_contract
+                s.config p key r prm m rx db .Ack a lease out len dest recorded out1 hRP
+                (fun _ => rfl) hprmc hprme hprmk (DhcpServerConfigR.LeaseOk.ne_zero hlf.fine)
+                (DhcpServerConfigR.LeaseOk.ne_max hlf.fine)
+                (Or.inr ⟨rfl, by rw [h.req.type, hkr]; rfl,
+                  DhcpServerAckR.request_address_spec r m h.req _ hra a rfl⟩) hgr
+              obtain ⟨hmem, -⟩ := hofferv ofr rfl
+              have hok := inv.offers ofr hmem
+              obtain ⟨cf, hcf, -⟩ := DhcpServerAnswered.conflicts_spec ofr.params recorded
+                hok.count hok.entries hrc hre
+              simp only
+              rw [hcf, bind_ok]
+              cases cf with
+              | true =>
+                simp only [↓reduceIte]
+                obtain ⟨⟨o5, out2⟩, hn⟩ := nak_total inst s
+                  { h with room := by rw [hglen]; exact h.room }
+                rw [hn, DhcpServerDraft.bind_ok₂]
+                exact ⟨_, rfl⟩
+              | false =>
+                simp only [Bool.false_eq_true, ↓reduceIte]
+                rw [hs1, bind_ok]
+                exact ⟨_, rfl⟩
 
 /-- DHCPREQUEST returns from every invariant state. -/
 theorem request_total (laws : Laws inst) (config : server.config.Config)
@@ -352,15 +417,15 @@ theorem request_total (laws : Laws inst) (config : server.config.Config)
     (m : Dhcp.Message) (iface : U32) (out : Slice U8) (hreq : ReqOf r m)
     (hroom : 548 ≤ out.val.length)
     (hkey : ∃ k, server.request.Request.key r = ok k ∧ keyOf k = m.key ∧ k.length.val ≤ 255)
-    (hreqs : ∀ c, server.request.Request.requests r c = ok (m.requests (oct c))) :
+    (hreqs : ∀ c, server.request.Request.requests r c = ok (m.requests (oct c)))
+    (hid : r.client_id.length.val ≤ config.client_id_bytes_max.val) (hkr : r.kind = .Request) :
     ∃ x, server.acknowledge.Server.request inst s r iface out = ok x := by
   obtain ⟨key, hkey, hkeyOf, hklen⟩ := hkey
   have hcfg := inv.cfg
   subst hcfg
   unfold server.acknowledge.Server.request
   rw [hkey, bind_ok]
-  obtain ⟨net, hnet⟩ : ∃ n, server.receive.net_of r iface = ok n := by
-    unfold server.receive.net_of; ok_tac
+  obtain ⟨net, hnet, hnetv⟩ := DhcpServerConfigR.net_of_spec r m iface hreq hkr
   have rest : ∃ x, (do
       let i ← server.receive.net_of r iface
       let o ← server.config.pool_of s.config.pools i
@@ -371,9 +436,9 @@ theorem request_total (laws : Laws inst) (config : server.config.Config)
         match o1 with
         | none => ok (server.Outcome.Silent, s, out)
         | some k =>
-          let b ← server.acknowledge.Server.may_acknowledge inst s p key k
+          let b ← server.acknowledge.Server.may_acknowledge inst s p key k r.header.xid
           if b then
-            let (o2, self1, out1) ← server.acknowledge.Server.acknowledge inst s r p key out
+            let (o2, self1, out1) ← server.acknowledge.Server.acknowledge inst s r p key k out
             match o2 with
             | none => ok (server.Outcome.Silent, self1, out1)
             | some outcome => ok (outcome, self1, out1)
@@ -383,12 +448,16 @@ theorem request_total (laws : Laws inst) (config : server.config.Config)
               let (outcome, out1) ← server.acknowledge.Server.nak inst s r p out
               ok (outcome, s, out1)
             else ok (server.Outcome.Silent, s, out)) = ok x := by
-    obtain ⟨po, hpo, -, hpol⟩ := DhcpServerPoolsD.pool_of_spec s.config.pools net
+    obtain ⟨po, hpo, hpov, hpol⟩ := DhcpServerPoolsD.pool_of_spec s.config.pools net
     rw [hnet, bind_ok, hpo, bind_ok]
     cases po with
     | none => exact ⟨_, rfl⟩
     | some p =>
       have hp := hpol p rfl
+      have hpoolOf : poolAt s.config.pools.val (Dhcp.netOf m (ip iface)) =
+          s.config.pools.val[p.val]? := by
+        rw [← hnetv, ← hpov]
+        rfl
       have hprem : Prem s.config p key r m out :=
         ⟨inv.sound, hp, hreq, hkeyOf, hklen, hreqs, hroom⟩
       obtain ⟨rk, hrk⟩ : ∃ o, server.receive.request_kind r = ok o := by
@@ -400,9 +469,11 @@ theorem request_total (laws : Laws inst) (config : server.config.Config)
       | some k =>
         simp only
         obtain ⟨b, hb⟩ := may_acknowledge_total inst laws s.config s inv p hp key hklen k
+          r.header.xid
         rw [hb, bind_ok]
         split
-        · obtain ⟨⟨o2, s1, out1⟩, ha⟩ := acknowledge_total inst laws s inv hprem
+        · obtain ⟨⟨o2, s1, out1⟩, ha⟩ := acknowledge_total inst laws s inv hprem (ip iface) hpoolOf
+            hid k hrk hkr
           rw [ha, bind_ok]
           cases o2 <;> exact ⟨_, rfl⟩
         · obtain ⟨b1, hb1⟩ := should_nak_total inst laws s.config s inv p hp key hklen k
