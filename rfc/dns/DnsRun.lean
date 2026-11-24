@@ -117,10 +117,10 @@ RFC 8906 3.1.4:
 the third octet). -/
 def receivedOpcode (b : Bytes) : Fin 16 := ⟨octet b 2 / 8 % 16, Nat.mod_lt _ (by decide)⟩
 
-/-- RFC 8906 3.1.4: the reply to octets `b` that do not decode, whose
-OPCODE the responder does not implement: "NOTIMP is the expected rcode to an
-unknown or unimplemented opcode", and the message need not decode ("there
-is no requirement that anything other than the DNS header match"). The
+/-- The reply to octets `b` that do not decode, whose OPCODE the responder
+does not implement: "NOTIMP is the expected rcode to an unknown or
+unimplemented opcode" (RFC 8906 3.1.4), and only the header need match the
+layout of a query (the note of RFC 8906 3.1.4). The
 header fields are copied and OPT follows the received octets as for
 `FormErrReply`; the question section may be left empty
 (`ResponseQuestions`, `UnsupportedQuestionError`). -/

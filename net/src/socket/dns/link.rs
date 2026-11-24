@@ -118,7 +118,10 @@ fn free_link(sockets: &mut [SocketStorage<'_>]) -> Option<(usize, SocketHandle)>
 }
 
 /// The DNS socket's connection at socket slot `at`.
-const fn tcp_of<'s, 'a>(sockets: &'s mut [SocketStorage<'a>], at: usize) -> Option<&'s mut Tcp<'a>> {
+const fn tcp_of<'s, 'a>(
+    sockets: &'s mut [SocketStorage<'a>],
+    at: usize,
+) -> Option<&'s mut Tcp<'a>> {
     match &mut sockets[at].socket {
         Some(SetSocket::Dns(sock)) => sock.tcp.as_mut(),
         _ => None,
@@ -187,11 +190,16 @@ pub(super) fn send(
     let Some(sock) = tcp_at(sockets, handle) else {
         return false;
     };
-    if sock.send_capacity() - sock.send_queue() < len + 2 {
+    // The frame goes whole or not at all: written in place into the send
+    // buffer's free room, then held for sending (SEND, RFC 9293 section
+    // 3.10.2), which refuses it in a state that takes no data.
+    let whole = len + 2;
+    let room = sock.conn.send.buffer.free_mut();
+    if room.len() < whole {
         return false;
     }
-    sock.send_slice(&frame[..len + 2])
-        .is_ok_and(|n| n == len + 2)
+    room[..whole].copy_from_slice(&frame[..whole]);
+    sock.conn.send_written(whole).is_ok()
 }
 
 /// `Output::Close`: the engine closed its connection `key`; the TCP socket
@@ -315,10 +323,15 @@ impl DnsRuntime {
         let mut frames = core::mem::replace(&mut tcp.frames, ManagedSlice::Borrowed(&mut []));
         let mut held = tcp.held;
         let ended = if let Some(sock) = tcp_at(sockets, handle) {
-            if sock.can_recv()
-                && let Ok(n) = sock.recv_slice(&mut frames[held..])
-            {
-                held += n;
+            if sock.can_recv() {
+                let room = &mut frames[held..];
+                if let Ok(n) = sock.recv(|ready| {
+                    let n = ready.len().min(room.len());
+                    room[..n].copy_from_slice(&ready[..n]);
+                    (n, n)
+                }) {
+                    held += n;
+                }
             }
             !matches!(sock.state(), tcp::State::Established)
         } else {

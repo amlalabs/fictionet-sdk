@@ -144,12 +144,12 @@ RFC 1122 3.3.4.3:
                       known to be down.
 -/
 /-- The source address of a query to server `server` is the one the IP
-layer selects for that destination (`select`: RFC 6724 5 for IPv6, whose
-Rule 2 "must be given high priority because it can affect
-interoperability", and RFC 1122 3.3.4.3 for IPv4, an address on the
-server's subnet), when it selects one: a resolver does not send from a
-link-local address to an off-link server, nor from another subnet's
-address where the IP layer cannot route it. -/
+layer selects for that destination (`select`): for IPv6 by the rules of
+RFC 6724 5, whose Rule 2 on scope "must be given high priority because it
+can affect interoperability" (RFC 6724 5), and for IPv4 an address on the
+server's subnet (RFC 1122 3.3.4.3), when it selects one: a resolver does not
+send from a link-local address to an off-link server, nor from another
+subnet's address where the IP layer cannot route it. -/
 def QuerySourceSelected (select : Bytes → Option Bytes) (server source : Bytes) : Prop :=
   ∀ chosen, select server = some chosen → source = chosen
 

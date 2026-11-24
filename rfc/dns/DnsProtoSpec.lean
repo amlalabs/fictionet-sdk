@@ -18870,13 +18870,13 @@ RFC 1035 4.2.2:
     unilateral close or reset may be used instead of a graceful
     close.
 -/
-/-- RFC 7766 6.2.3: the server has an application-level idle period, `idle`
-milliseconds ("it is RECOMMENDED that the default server application-level
-idle period be on the order of seconds, but no particular value is
-specified"), and a connection that has received no whole DNS message for
-that long is no longer open: the server closes it (RFC 7766 6.2.4: "DNS
-servers can close the connection if the idle timeout set by local policy is
-exceeded"; RFC 1035 4.2.2: "a unilateral close or reset may be used").
+/-- The server has an application-level idle period, `idle` milliseconds
+("it is RECOMMENDED that the default server application-level idle period
+be on the order of seconds, but no particular value is specified", RFC 7766
+6.2.3), and a connection that has received no whole DNS message for that
+long is no longer open: the server closes it ("DNS servers can close the
+connection if the idle timeout set by local policy is exceeded", RFC 7766
+6.2.4; "a unilateral close or reset may be used", RFC 1035 4.2.2).
 `last` is when the connection last received a whole message, or opened
 (`IdleTimerResetRecommended` says when the timer restarts), `now` the
 time, and `connOpen` whether the server still holds the connection open
