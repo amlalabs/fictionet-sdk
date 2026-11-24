@@ -166,7 +166,6 @@ theorem lossRec7_snoc_nonStream (a : Agreed) (tr : List (Entry M)) (x : Tx) (m :
     have h1 : (tr ++ [Entry.sent x m])[k]? = tr[k]? := getElem?_append_lt hklt
     have h2 : (tr ++ [Entry.sent x m]).take k = tr.take k := take_append_le tr _ (Nat.le_of_lt hklt)
     simp only [h1, h2]
-    all_goals rfl
 
 
 end snoc
