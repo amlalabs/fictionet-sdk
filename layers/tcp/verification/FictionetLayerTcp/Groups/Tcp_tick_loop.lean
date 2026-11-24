@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
+public import FictionetLayerTcp.Groups.Tcp_step_clock
 public import FictionetLayerTcp.Groups.output_Conn_retransmit_timeout
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -76,11 +77,12 @@ def Tcp.tick
   (now : Std.U64) :
   Result (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   := do
+  let (now1, self1) ← Tcp.step_clock memoryMemoryInst self now
   let count ←
-    memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count self.rows
+    memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count self1.rows
   let (t, b) ←
-    Tcp.tick_loop memoryMemoryInst self.rows self.reports_owed now count
+    Tcp.tick_loop memoryMemoryInst self1.rows self1.reports_owed now1 count
       0#usize
-  ok { self with rows := t, reports_owed := b }
+  ok { self1 with rows := t, reports_owed := b }
 
 end fictionet_layer_tcp

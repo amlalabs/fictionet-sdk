@@ -48,6 +48,7 @@ theorem fixedU8_length (header : ipv6.Outgoing) (field : Nat) : (fixedU8 header 
 theorem encode_spec {R : Type} (inst : ipv6.Recognizes R) (out : Slice U8) (header : ipv6.Outgoing)
     (headers : Slice ip.Extension) (backing body : Slice U8) (P : Bool → Prop)
     (hvalid : ∀ (s2 : Slice U8) (c : Usize) (sz : ipv6.Sizes),
+      (∀ h ∈ headers.val, HeaderFits h (wire backing.val)) →
       (wire s2.val) = (wire (fixedU8 header sz.field.val)) ++
         chainOctets (pairs headers.val (wire backing.val)) ++ (wire body.val) →
       c.val = (chainOctets (pairs headers.val (wire backing.val))).length →
@@ -203,7 +204,7 @@ theorem encode_spec {R : Type} (inst : ipv6.Recognizes R) (out : Slice U8) (head
       have hsz : ({ field, payload } : ipv6.Sizes).payload.val =
           (chainOctets (pairs headers.val (wire backing.val))).length + body.length := by
         simp only; rw [hpv, hcv]
-      apply WP.spec_bind (hvalid s2 chain { field, payload } hs2w hcv hsz (by simp only; rw [hfv]))
+      apply WP.spec_bind (hvalid s2 chain { field, payload } hfits hs2w hcv hsz (by simp only; rw [hfv]))
       intro v hPv
       have hconc : ∀ x : Option Usize, (x.isSome = true ↔ v = true) → (∀ n, x = some n → n = fin) →
           (x.isSome = true → EncodePre out header headers backing body) ∧

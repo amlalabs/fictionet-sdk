@@ -144,6 +144,125 @@ private theorem plan_lost_hole (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E
 that is `Apart` with every run ending at or before `max`, it starts at or
 past `SND.UNA`, ends below `max` (at or before the start of a SACKed run),
 and is at most one `send_mss`. -/
+private theorem data_mss_bounds {B E : Type}
+    (rB : core.convert.AsRef B (Slice U8)) (mB : core.convert.AsMut B (Slice U8))
+    (rE : core.convert.AsRef E (Slice assemble.Run)) (mE : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (dm : U64)
+    (h : output.Conn.data_mss rB mB rE mE c = ok dm) :
+    dm.val ≤ c.agreed.send_mss.val ∧ (0 < c.agreed.send_mss.val → 0 < dm.val) := by
+  unfold output.Conn.data_mss at h
+  simp only [lift, bind_ok] at h
+  split at h
+  · obtain rfl := ok_inj h; exact ⟨Nat.le_refl _, id⟩
+  · unfold output.Conn.data_mss_cold at h
+    obtain ⟨blk, hblk, h⟩ := bind_ok_inv h
+    simp only [lift, bind_ok] at h
+    split at h
+    · obtain rfl := ok_inj h; exact ⟨Nat.le_refl _, id⟩
+    · rename_i hne0
+      have hblkv : (UScalar.cast .U64 blk).val = blk.val := cast_usize_u64 blk
+      have hblk_pos : 0 < blk.val := by
+        by_contra h0
+        apply hne0
+        apply UScalar.eq_of_val_eq
+        rw [hblkv]; exact Nat.eq_zero_of_le_zero (Nat.le_of_not_lt h0)
+      have hcap_le :
+          blk.val ≤ 4 ∧
+          (c.agreed.stamps = conn.Stamps.On → 8 * blk.val < c.agreed.send_mss.val) ∧
+          (c.agreed.stamps = conn.Stamps.Off → 4 + 8 * blk.val < c.agreed.send_mss.val) := by
+        unfold output.Conn.sack_blocks_cap at hblk
+        obtain ⟨bs, hbs, hblk⟩ := bind_ok_inv hblk
+        split at hblk
+        · have h0 := ok_inj hblk; subst h0; simp at hblk_pos
+        · obtain ⟨st, hst, hblk⟩ := bind_ok_inv hblk
+          obtain ⟨mb, hmb, hblk⟩ := bind_ok_inv hblk
+          obtain ⟨raw, hraw, hblk⟩ := bind_ok_inv hblk
+          simp only [↓reduceIte] at hblk
+          split at hblk
+          · have h0 := ok_inj hblk; subst h0; simp at hblk_pos
+          · rename_i hmne
+            have hmpos : 0 < c.agreed.send_mss.val := by
+              by_contra hz
+              apply hmne; apply UScalar.eq_of_val_eq
+              show c.agreed.send_mss.val = 0; omega
+            obtain ⟨avail, hav, hblk⟩ := bind_ok_inv hblk
+            have havv : avail.val = c.agreed.send_mss.val - 1 :=
+              (sub_ok c.agreed.send_mss 1#u64 avail hav).2
+            obtain ⟨fit, hfit, hblk⟩ := bind_ok_inv hblk
+            have hraw_le : raw.val ≤ 4 := by
+              have hmbv : mb.val ≤ 4 := by
+                cases st <;> simp only [↓reduceIte, Bool.false_eq_true] at hmb <;>
+                  (obtain rfl := ok_inj hmb; decide)
+              split at hraw
+              · rename_i hlt; obtain rfl := ok_inj hraw; have : c.recv.early.len.val < mb.val := hlt; omega
+              · obtain rfl := ok_inj hraw; exact hmbv
+            have hblk_le_both : blk.val ≤ fit.val ∧ blk.val ≤ raw.val := by
+              simp only [lift, bind_ok] at hblk
+              split at hblk
+              · rename_i hlt
+                obtain rfl := ok_inj hblk
+                have hltv : (UScalar.cast .U64 raw).val < fit.val := hlt
+                rw [cast_usize_u64] at hltv; omega
+              · rename_i hge
+                have hfit_le : fit.val ≤ raw.val := by
+                  have : ¬ ((UScalar.cast .U64 raw).val < fit.val) := hge
+                  rw [cast_usize_u64] at this; omega
+                obtain rfl := ok_inj hblk
+                have hcast : (UScalar.cast .Usize fit).val = fit.val := by
+                  rw [UScalar.cast_val_eq]; apply Nat.mod_eq_of_lt
+                  have : 4 < 2 ^ UScalarTy.Usize.numBits := by
+                    simp only [UScalarTy.numBits]
+                    rcases System.Platform.numBits_eq with e | e <;> rw [e] <;> norm_num
+                  omega
+                omega
+            refine ⟨by omega, ?_, ?_⟩
+            · intro hon
+              rw [hon] at hst; obtain rfl := ok_inj hst
+              simp only [↓reduceIte] at hfit
+              obtain ⟨q, hq, hqv⟩ := UScalar.div_spec avail (y := 8#u64) (by decide)
+              rw [hq] at hfit; obtain rfl := ok_inj hfit
+              have hqeq : q.val = avail.val / 8 := hqv
+              omega
+            · intro hoff
+              rw [hoff] at hst; obtain rfl := ok_inj hst
+              simp only [Bool.false_eq_true, ↓reduceIte] at hfit
+              split at hfit
+              · rename_i hge12
+                have hge12v : 12 ≤ avail.val := hge12
+                obtain ⟨a4, ha4, hfit⟩ := bind_ok_inv hfit
+                have ha4v : a4.val = avail.val - 4 := (sub_ok avail 4#u64 a4 ha4).2
+                obtain ⟨q, hq, hqv⟩ := UScalar.div_spec a4 (y := 8#u64) (by decide)
+                rw [hq] at hfit; obtain rfl := ok_inj hfit
+                have hqeq : q.val = a4.val / 8 := hqv
+                omega
+              · obtain rfl := ok_inj hfit
+                have : (0#u64).val = 0 := rfl
+                omega
+      obtain ⟨b, hb, h⟩ := bind_ok_inv h
+      obtain ⟨extra, hextra, h⟩ := bind_ok_inv h
+      have hdmv := sub0_val h
+      cases hst : c.agreed.stamps with
+      | On =>
+        rw [hst] at hb; obtain rfl := ok_inj hb
+        simp only [↓reduceIte] at hextra
+        have hm := UScalar.mul_equiv 8#u64 (UScalar.cast .U64 blk)
+        have hmeq : 8#u64 * (UScalar.cast .U64 blk) = UScalar.mul 8#u64 (UScalar.cast .U64 blk) := rfl
+        rw [← hmeq, hextra] at hm; simp only [Result.match.ok] at hm
+        have hexv : extra.val = 8 * blk.val := by rw [hm.2.1, hblkv]; rfl
+        have hlt := hcap_le.2.1 hst
+        omega
+      | Off =>
+        rw [hst] at hb; obtain rfl := ok_inj hb
+        simp only [Bool.false_eq_true, ↓reduceIte] at hextra
+        obtain ⟨m1, hm1, hextra⟩ := bind_ok_inv hextra
+        have hm := UScalar.mul_equiv 8#u64 (UScalar.cast .U64 blk)
+        have hmeq : 8#u64 * (UScalar.cast .U64 blk) = UScalar.mul 8#u64 (UScalar.cast .U64 blk) := rfl
+        rw [← hmeq, hm1] at hm; simp only [Result.match.ok] at hm
+        have hm1v : m1.val = 8 * blk.val := by rw [hm.2.1, hblkv]; rfl
+        have hexv : extra.val = 4 + m1.val := add_ok 4#u64 m1 extra hextra
+        have hlt := hcap_le.2.2 hst
+        omega
+
 theorem plan_lost_within (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl : output.Plan)
     (h : output.Conn.plan_lost rB mB rE mE c = ok (some pl))
     (hap : Apart board⟦lw.view c.sacked.rows, c.sacked.len⟧)
@@ -170,6 +289,8 @@ theorem plan_lost_within (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl 
     have hi2v := sub_ok he hs i2 hi2
     obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
     have hi3v := min64_val hi3
+    obtain ⟨dm, hdm, h⟩ := bind_ok_inv h
+    obtain ⟨hdm_le, _⟩ := data_mss_bounds rB mB rE mE c dm hdm
     obtain ⟨text, htext, h⟩ := bind_ok_inv h
     have htextv := min64_val htext
     obtain ⟨i4, hi4, h⟩ := bind_ok_inv h
@@ -235,6 +356,9 @@ theorem plan_lost_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl : o
     have hi2v := sub_ok he hs i2 hi2
     obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
     have hi3v := min64_val hi3
+    obtain ⟨dm, hdm, h⟩ := bind_ok_inv h
+    obtain ⟨hdm_le, hdm_pos⟩ := data_mss_bounds rB mB rE mE c dm hdm
+    have hdm0 := hdm_pos hmss0
     obtain ⟨text, htext, h⟩ := bind_ok_inv h
     have htextv := min64_val htext
     obtain ⟨i4, hi4, h⟩ := bind_ok_inv h
@@ -303,6 +427,8 @@ theorem plan_lost_none_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E)
     have hi2v := sub_ok he hs i2 hi2
     obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
     have hi3v := min64_val hi3
+    obtain ⟨dm, hdm, h⟩ := bind_ok_inv h
+    obtain ⟨hdm_le, _⟩ := data_mss_bounds rB mB rE mE c dm hdm
     obtain ⟨text, htext, h⟩ := bind_ok_inv h
     have htextv := min64_val htext
     obtain ⟨i4, hi4, h⟩ := bind_ok_inv h
@@ -377,12 +503,13 @@ theorem sack_recovery_rfc (lw : PoolProofs.Lawful rE mE) (c c' : conn.Conn B E)
   unfold congestion.sack_window at hcg
   obtain ⟨j, hj, hcg⟩ := bind_ok_inv hcg
   have hjv := sub0_val hj
-  obtain ⟨j1, hj1, hcg⟩ := bind_ok_inv hcg
-  have hj1v := add_ok c.congestion.ssthresh j j1 hj1
+  simp only [lift, bind_ok] at hcg
   obtain ⟨j2, hj2, hcg⟩ := bind_ok_inv hcg
   have hj2v := min64_val hj2
   have hcgv := ok_inj hcg
   subst hcgv
+  have hsatv := core.num.U64.saturating_add_val_eq c.congestion.ssthresh j
+  have hcwnd_le : c.congestion.cwnd.val ≤ UScalar.max .U64 := by scalar_tac
   have hcw : j2.val = min c.congestion.cwnd.val
       (c.congestion.ssthresh.val + (c.send.max.val - c.send.una.val - p)) := by omega
   rcases resend_cases c.resend with hr | hr | hr
@@ -624,6 +751,8 @@ theorem plan_first_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl : 
   have hfrmv := max64_val hfrm
   obtain ⟨⟨hs, he⟩, hhole, h⟩ := bind_ok_inv h
   obtain ⟨⟨start, avail⟩, hsa, h⟩ := bind_ok_inv h
+  obtain ⟨dm, hdm, h⟩ := bind_ok_inv h
+  obtain ⟨hdm_le, _⟩ := data_mss_bounds rB mB rE mE c dm hdm
   obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
   have hi1v := min64_val hi1
   obtain ⟨hseq, htext⟩ := plan_again_ok rB mB rE mE c start i1 pl h
@@ -760,6 +889,7 @@ segment owed `r` and the congestion window `cwnd`. -/
 @[expose] def exConn (c0 : conn.Conn (Slice U8) (Slice assemble.Run)) (r : conn.Resend)
     (cwnd : U64) : conn.Conn (Slice U8) (Slice assemble.Run) :=
   { c0 with
+    cold_mask := 0#u8
     resend := r
     send :=
       { c0.send with
@@ -808,9 +938,9 @@ theorem ex_una_le_max : (exConn c0 r w).send.una.val ≤ (exConn c0 r w).send.ma
 theorem witness_plan_lost :
     ∃ pl, output.Conn.plan_lost bufRef bufMut runsRef runsMut
       (exConn c0 conn.Resend.Lost 8#u64) = ok (some pl) := by
-  simp [output.Conn.plan_lost, output.Conn.plan_again, assemble.Runs.lost_edge,
-    assemble.Runs.first_hole, runsRef, exConn, witness_lost_edge, witness_first_hole,
-    seq.max64, seq.min64, seq.sub0, lift,
+  simp [output.Conn.plan_lost, output.Conn.plan_again, output.Conn.data_mss, conn.COLD_TX,
+    assemble.Runs.lost_edge, assemble.Runs.first_hole, runsRef, exConn, witness_lost_edge,
+    witness_first_hole, seq.max64, seq.min64, seq.sub0, lift,
     cast_lit (x := 14#usize) (z := 14#u64) (by simp),
     sat_lit (x := 10#u64) (y := 10#u64) (z := 0#u64) (by simp),
     sat_lit (x := 14#u64) (y := 0#u64) (z := 14#u64) (by simp),
@@ -830,9 +960,9 @@ example (pl : output.Plan)
 theorem witness_plan_lost_none :
     output.Conn.plan_lost bufRef bufMut runsRef runsMut
       (exConn c0 conn.Resend.Lost 0#u64) = ok none := by
-  simp [output.Conn.plan_lost, output.Conn.plan_again, assemble.Runs.lost_edge,
-    assemble.Runs.first_hole, runsRef, exConn, witness_lost_edge, witness_first_hole,
-    seq.max64, seq.min64, seq.sub0, lift,
+  simp [output.Conn.plan_lost, output.Conn.plan_again, output.Conn.data_mss, conn.COLD_TX,
+    assemble.Runs.lost_edge, assemble.Runs.first_hole, runsRef, exConn, witness_lost_edge,
+    witness_first_hole, seq.max64, seq.min64, seq.sub0, lift,
     cast_lit (x := 14#usize) (z := 14#u64) (by simp),
     sat_lit (x := 10#u64) (y := 10#u64) (z := 0#u64) (by simp),
     sat_lit (x := 14#u64) (y := 0#u64) (z := 14#u64) (by simp),
@@ -854,10 +984,16 @@ theorem witness_sack_recovery :
   simp [arrive.Conn.sack_recovery, assemble.Runs.lost_edge, assemble.Runs.pipe,
     assemble.Runs.first_hole, runsRef, exConn, witness_lost_edge, witness_pipe,
     witness_first_hole, congestion.flight, congestion.sack_window, seq.sub0, seq.min64,
-    seq.max64,
+    seq.max64, lift,
     sat_lit (x := 24#u64) (y := 10#u64) (z := 14#u64) (by simp),
     sat_lit (x := 14#u64) (y := 4#u64) (z := 10#u64) (by simp),
-    add_lit (x := 6#u64) (y := 10#u64) (z := 16#u64) (by simp),
+    show core.num.U64.saturating_add 6#u64 10#u64 = 16#u64 by
+      apply UScalar.eq_of_val_eq
+      rw [core.num.U64.saturating_add_val_eq]
+      have h16 : (16#u64).val ≤ UScalar.max .U64 := by scalar_tac
+      have h16v : (16#u64).val = 16 := rfl
+      change min (UScalar.max .U64) (6 + 10) = 16
+      omega,
     add_lit (x := 4#u64) (y := 2#u64) (z := 6#u64) (by simp),
     sub_lit (x := 6#u64) (y := 4#u64) (z := 2#u64) (by simp)]
 
@@ -892,8 +1028,9 @@ segment. -/
 theorem witness_plan_first :
     ∃ pl, output.Conn.plan_first bufRef bufMut runsRef runsMut
       (exConn c0 conn.Resend.First 8#u64) = ok pl := by
-  simp [output.Conn.plan_first, output.Conn.plan_again, assemble.Runs.first_hole, runsRef,
-    exConn, witness_first_hole_max, seq.max64, seq.min64, seq.sub0, lift,
+  simp [output.Conn.plan_first, output.Conn.plan_again, output.Conn.data_mss, conn.COLD_TX,
+    assemble.Runs.first_hole, runsRef, exConn, witness_first_hole_max, seq.max64, seq.min64,
+    seq.sub0, lift,
     cast_lit (x := 14#usize) (z := 14#u64) (by simp),
     sat_lit (x := 10#u64) (y := 10#u64) (z := 0#u64) (by simp),
     sat_lit (x := 14#u64) (y := 0#u64) (z := 14#u64) (by simp),

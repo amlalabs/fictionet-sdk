@@ -8,6 +8,7 @@ public import FictionetLayerTcp.Groups.conn_Conn_set_timestamps
 public import FictionetLayerTcp.Groups.Name
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
+public import FictionetLayerTcp.Groups.Tcp_step_clock
 public import FictionetLayerTcp.Groups.user_CallError
 public import FictionetLayerTcp.Groups.stream_Tcp_named_mut
 @[expose] public section
@@ -42,15 +43,16 @@ def
     fictionet_interface_streams.tcp.TcpSetting user.CallError) × (Tcp M
     Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))
   := do
-  let (o, named_mut_back) ← stream.Tcp.named_mut memoryMemoryInst self slot
+  let (now1, self1) ← Tcp.step_clock memoryMemoryInst self now
+  let (o, named_mut_back) ← stream.Tcp.named_mut memoryMemoryInst self1 slot
   match o with
   | none =>
-    let self1 := named_mut_back none
+    let self2 := named_mut_back none
     ok (fictionet_interface_streams.Called.Gone
-      user.CallError.ConnectionDoesNotExist, self1)
+      user.CallError.ConnectionDoesNotExist, self2)
   | some row =>
-    let i ← if now > row.now
-              then ok now
+    let i ← if now1 > row.now
+              then ok now1
               else ok row.now
     let row1 ←
       conn.Conn.apply_setting
@@ -59,7 +61,7 @@ def
         memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
         memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
         { row with now := i } settings
-    let self1 := named_mut_back (some row1)
-    ok (fictionet_interface_streams.Called.Taken, self1)
+    let self2 := named_mut_back (some row1)
+    ok (fictionet_interface_streams.Called.Taken, self2)
 
 end fictionet_layer_tcp

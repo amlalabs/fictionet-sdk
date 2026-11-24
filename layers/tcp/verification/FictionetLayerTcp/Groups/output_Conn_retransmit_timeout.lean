@@ -247,9 +247,21 @@ def output.Conn.tick
         let self2 ←
           if b3
           then
-            output.Conn.retransmit_timeout coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst self1 now
+            if self1.send.max > self1.send.una
+            then
+              output.Conn.retransmit_timeout coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst self1 now
+            else
+              conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst
+                {
+                  self1
+                    with
+                    timers := { self1.timers with retransmit := seq.FAR },
+                    ecn := { self1.ecn with timer_hold := false }
+                }
           else ok self1
         let b4 ← seq.reached self2.timers.ack now
         let (b5, i1) ←

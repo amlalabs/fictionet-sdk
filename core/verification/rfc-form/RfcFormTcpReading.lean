@@ -166,15 +166,27 @@ def tcpOpenRefusalMatches : fictionet_interface_streams.tcp.TcpError → OpenRef
   | .InsufficientResources, .insufficientResources => True
   | _, _ => False
 
-/-- Translated per-connection setting read as `TcpProtoSpec.UserAsk`. -/
+/-- Clamps a finite keep-alive or user-timeout interval to `[1, U64.max / 4]`,
+matching `layers/tcp/src/alive.rs`'s `clamp_idle_ms`. -/
+def tcpClampIdleMs (ms : Nat) : Nat :=
+  if ms = 0 then 1
+  else if ms > U64.max / 4 then U64.max / 4
+  else ms
+
+/-- Translated per-connection setting read as `TcpProtoSpec.UserAsk`
+(matching `Conn::apply_setting`, `set_hop_limit`, `set_tos`, and `clamp_idle_ms`). -/
 def tcpSettingAsk : fictionet_interface_streams.tcp.TcpSetting → UserAsk
   | .Nagle on => .setNagle on
   | .R2Ms ms => .setR2 (if ms.val = U64.max then none else some (.elapsed ms.val))
-  | .UserTimeoutMs ms => .setUserTimeout (if ms.val = U64.max then none else some ms.val)
-  | .KeepAliveMs ms => .setKeepAlive (decide (ms.val ≠ U64.max)) ms.val
+  | .UserTimeoutMs ms =>
+      .setUserTimeout (if ms.val = U64.max then none else some (tcpClampIdleMs ms.val))
+  | .KeepAliveMs ms =>
+      if ms.val = U64.max then .setKeepAlive false U64.max
+      else .setKeepAlive true (tcpClampIdleMs ms.val)
   | .Reports on => .setReports on
-  | .Tos v => .setDiffserv v.val
-  | .HopLimit (.Set v) => .setTtl v.val
+  | .Tos v => .setDiffserv (v.val / 4)
+  | .HopLimit .Default => .setTtl 64
+  | .HopLimit (.Set v) => if v.val = 0 then .setLocal else .setTtl v.val
   | _ => .setLocal
 
 /-- Shared `Reading` between the translated TCP layer's interface types and

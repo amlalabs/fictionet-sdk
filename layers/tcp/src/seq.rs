@@ -82,3 +82,12 @@ pub const fn in_window(next: u64, window: u64, position: u64) -> bool {
 pub const fn reached(at: u64, now: u64) -> bool {
     (at <= now) & (at < FAR)
 }
+
+/// Armed deadline `base + delay` capped below `FAR` (`u64::MAX - 1`) so an
+/// armed timer never silently disarms by aliasing the `FAR` sentinel.
+#[inline]
+#[must_use]
+pub const fn arm(base: u64, delay: u64) -> u64 {
+    let at = base.saturating_add(delay);
+    if at == FAR { FAR - 1 } else { at }
+}

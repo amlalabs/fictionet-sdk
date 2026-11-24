@@ -2,11 +2,10 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.LIMIT
-public import FictionetEngineDhcp.Groups.server_ReplyType
-public import FictionetEngineDhcp.Groups.server_Dest
-public import FictionetEngineDhcp.Groups.server_ServerObservation
-public import FictionetEngineDhcp.Groups.server_expire_bindings_loop
-public import FictionetEngineDhcp.Groups.server_held_offers_loop
+public import FictionetEngineDhcp.Groups.server_config_Authority
+public import FictionetEngineDhcp.Groups.server_LeaseState
+public import FictionetEngineDhcp.Groups.server_table_drop_offers_loop
+public import FictionetEngineDhcp.Groups.server_table_probation_over
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -24,30 +23,45 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::server::{fictionet_engine_dhcp::server::Server<B, OUT>}::tick]:
+/-- [fictionet_engine_dhcp::server::{fictionet_engine_dhcp::server::Server<'c, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined>}::tick]:
     Source: 'engines/dhcp/src/server.rs'
     Visibility: public -/
 def server.Server.tick
-  {B : Type _} {OUT : Std.Usize} (self : server.Server B OUT)
-  (milliseconds : Std.U64) :
-  Result ((server.ServerObservation B) × (server.Server B OUT))
+  {M : Type _} {Clause0_Bindings : Type _} {Clause0_Offers : Type _}
+  {Clause0_Declined : Type _} (MemoryInst : server.Memory M Clause0_Bindings
+  Clause0_Offers Clause0_Declined)
+  (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined)
+  (elapsed_ms : Std.U64) :
+  Result (Bool × (server.Server M Clause0_Bindings Clause0_Offers
+    Clause0_Declined))
   := do
   let i ← LIMIT
-  if self.now > i
-  then ok (server.ServerObservation.Refused, self)
+  let i1 ← i - self.now_ms
+  if elapsed_ms > i1
+  then ok (false, self)
   else
-    let i1 ← i - self.now
-    if milliseconds > i1
-    then ok (server.ServerObservation.Refused, self)
-    else
-      let now ← self.now + milliseconds
-      let (s, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut self.bindings)
-      let s1 ← server.expire_bindings s now
-      let (offers, _) :=
-        core.mem.replace self.offers (alloc.vec.Vec.new server.HeldOffer)
-      let v ← server.held_offers offers now
-      let v1 := deref_mut_back s1
-      ok (server.ServerObservation.Consumed,
-        { self with now, bindings := v1, offers := v })
+    let now ← self.now_ms + elapsed_ms
+    let (s, as_mut_back) ←
+      MemoryInst.coreconvertAsMutSelf_OffersSliceOfferInst.as_mut
+        self.arenas.offers
+    let (i2, s1) ← server.table.drop_offers s self.offers_len now
+    let (s2, as_mut_back1) ←
+      MemoryInst.coreconvertAsMutSelf_DeclinedSliceDeclinedInst.as_mut
+        self.arenas.declined
+    let i3 ← now / 1000#u64
+    let (i4, s3) ←
+      server.table.drop_declined s2 self.declined_len i3
+        self.config.decline_probation_s
+    let t := as_mut_back s1
+    let t1 := as_mut_back1 s3
+    ok (true,
+      {
+        self
+          with
+          now_ms := now,
+          offers_len := i2,
+          declined_len := i4,
+          arenas := { self.arenas with offers := t, declined := t1 }
+      })
 
 end fictionet_engine_dhcp

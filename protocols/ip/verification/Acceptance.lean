@@ -23,6 +23,9 @@ import Ipv6Fragment
 import IpAcceptanceFacts
 import Ipv6Carries
 import Ipv6FragmentOf
+import Ipv6EncodeChain
+import Ipv6Encoder
+import IpCodec
 
 /-! # RFC acceptance: the IP, IPv6 and ICMP codecs
 
@@ -863,6 +866,48 @@ ff02::1. -/
     cases hfr)
   (pin := 18239984080255023601)
 
+/-- An Authentication Header as a sender writes it (RFC 4302 2.2 to 2.4): Next
+Header 17, Payload Len 4 (24 octets), reserved zero, SPI 256, sequence 1, and
+twelve octets of ICV. -/
+def ahHeader : Slice U8 := sl ([17#u8, 4#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8] ++
+  List.replicate 12 0#u8) (by simp)
+
+#rfc_acceptance Ipv6EncodeChain.ah_valid_spec
+  (witness := ⟨sl [], 0#usize, by simp, trivial⟩)
+  (mutant ipv6.ah_valid := fun _ _ => ok false)
+  (refutes := fun claim => by
+    have h := claim ahHeader 0#usize (by simp [ahHeader])
+    rw [WP.spec_ok] at h
+    have ha : ∃ a, AhEncodes true a
+        ((List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv x)) ahHeader.val).drop (0#usize : Usize).val) :=
+      ⟨⟨BitVec.ofNat 8 17, 0, BitVec.ofNat 32 256, BitVec.ofNat 32 1, List.replicate 12 0, []⟩, by
+        simp only [ahHeader, sl_val]
+        unfold AhEncodes
+        decide +kernel⟩
+    exact absurd (h.mpr ha) (by simp))
+  (pin := 17549281334496342738)
+
+/-- The node the decoder reads for: no option beyond its own, every protocol. -/
+def nodeC : Ipv6Config := ⟨fun _ => false, fun _ => true, fun _ => 0⟩
+
+#rfc_acceptance Ipv6Encoder.ipv6_encoder_contract
+  (witness := ⟨ipv6.Receiver, ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes, nodeC,
+    fun _ => rfl, fun _ => rfl, fun _ => ⟨0#u64, rfl, by simp [nodeC]⟩, trivial⟩)
+  (mutant ipv6.encode := fun {R} _ out _ _ _ _ => ok (none, out))
+  (refutes := fun claim => by
+    have h := claim ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes nodeC
+      (fun _ => rfl) (fun _ => rfl) (fun _ => ⟨0#u64, rfl, by simp [nodeC]⟩)
+    obtain ⟨-, hC, -⟩ := h
+    obtain ⟨p, hp⟩ := FictionetSpec.Ip.Witness.example6_encodes nodeC
+    have hl : FictionetSpec.Ip.Witness.example6.length ≤ Usize.max := by
+      have : FictionetSpec.Ip.Witness.example6.length = 50 := by decide +kernel
+      rw [this]; scalar_tac
+    obtain ⟨_, _, _, _, _, hw⟩ := hC p _ hp hl
+    rw [WP.spec_ok] at hw
+    obtain ⟨n, hn, -⟩ := hw
+    cases hn)
+  (pin := 11973790484927755357)
+
 #rfc_coverage (spec := IpProtoSpec)
   -- Covered: each rule with the theorem that states it. The theorems also state the layout
   -- the rules are written in (`v4Version` to `v4Dst`, `frameIpv4Options`, `v6Version` to
@@ -891,7 +936,8 @@ ff02::1. -/
   FictionetSpec.Ip.Ipv6MustReject => Ipv6Valid.ipv6_datagram_decode
   FictionetSpec.Ip.Ipv6Valid => Ipv6Valid.ipv6_datagram_decode
   FictionetSpec.Ip.Ipv6Encodes => Ipv6Write.ipv6_header_write
-  FictionetSpec.Ip.Ipv6EncoderContract => not covered
+  -- `ipv6::encode`, for every node (`Ipv6Config`, given to it as `ipv6::Recognizes`): every packet it writes is an encoding of the packet it was given, and every encoding that fits in memory is one it writes for some input; so the encoder answering with those writes meets the contract.
+  FictionetSpec.Ip.Ipv6EncoderContract => Ipv6Encoder.ipv6_encoder_contract
   -- ICMP and ICMPv6: `read_v4` and `read_v6` cover whole-message decoding (`Icmp4HasError`, `Icmp6HasError`, `Icmp6ChecksumVerifies`); `write` + `put16` + quote checks + `Internet` / `pseudo6` cover `Icmp4Encodes`, `Icmp6Encodes`, `Icmp4EncoderContract` and `Icmp6EncoderContract`.
   FictionetSpec.Ip.Icmp4HasError => IcmpMessage.icmp4_message_decode
   FictionetSpec.Ip.Icmp4Encodes => IcmpWrite.icmp4_write_seal
@@ -900,8 +946,9 @@ ff02::1. -/
   FictionetSpec.Ip.Icmp6HasError => IcmpMessage.icmp6_message_decode
   FictionetSpec.Ip.Icmp6Encodes => IcmpWrite.icmp6_write_seal
   FictionetSpec.Ip.Icmp6EncoderContract => IcmpEncoder.icmp6_encoder_contract
-  -- AH and ESP: the crate reads the Authentication header's fixed fields as an extension header and has no ESP codec; no theorem yet. RFC 4884 extension objects: no code in the crate.
-  FictionetSpec.Ip.AhEncodes => not covered
+  -- AH: `ipv6::ah_valid`, the encoder's check of an Authentication Header it sends after the header chain, takes exactly the octets that are an AH encoding (`AhEncodes true`, IPv6 alignment). The emitter `ip::PutExtension` for AH is not proved.
+  FictionetSpec.Ip.AhEncodes => Ipv6EncodeChain.ah_valid_spec
+  -- ESP: the crate has no ESP codec (the encoder only checks the SPI and length of ESP it sends after the chain, `ipv6::esp_valid`); left for the owner to decide. RFC 4884 extension objects: no code in the crate.
   FictionetSpec.Ip.EspEncodes => not covered
   FictionetSpec.Ip.EspPlaintextEncodes => not covered
   FictionetSpec.Ip.IcmpExtensionEncodes => not covered
@@ -977,7 +1024,8 @@ ff02::1. -/
   FictionetSpec.Ip.Ipv6RecommendedOrder => not covered
   FictionetSpec.Ip.Ipv6ResponseRouting => not covered
   FictionetSpec.Ip.Ipv6RouterAlertAction => not covered
-  FictionetSpec.Ip.Ipv6RouterAlertRequired => not covered
+  -- RFC 2711 3: `ipv6::encode` writes RSVP (protocol 46) only with a Router Alert for RSVP in Hop-by-Hop Options, as `Ipv6Encodes` asks.
+  FictionetSpec.Ip.Ipv6RouterAlertRequired => Ipv6Encoder.ipv6_encoder_contract
   FictionetSpec.Ip.Ipv6SourceInvalid => not covered
   FictionetSpec.Ip.Ipv6Split => not covered
   FictionetSpec.Ip.Ipv6UdpDefaultChecksum => not covered

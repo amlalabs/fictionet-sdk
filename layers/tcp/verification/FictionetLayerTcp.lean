@@ -85,11 +85,11 @@ public import FictionetLayerTcp.Groups.output_shift_for_loop
 public import FictionetLayerTcp.Groups.conn_EcnState_OFF
 public import FictionetLayerTcp.Groups.conn_RecvCold_EMPTY
 public import FictionetLayerTcp.Groups.conn_SendCold_EMPTY
-public import FictionetLayerTcp.Groups.conn_IcmpReport_NONE
 public import FictionetLayerTcp.Groups.congestion_Cubic_INITIAL
 public import FictionetLayerTcp.Groups.seq_LIMIT
 public import FictionetLayerTcp.Groups.ring_wrap
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
+public import FictionetLayerTcp.Groups.seq_arm
 public import FictionetLayerTcp.Groups.conn_Conn_set_ack
 public import FictionetLayerTcp.Groups.arrive_Conn_update_window_scaled
 public import FictionetLayerTcp.Groups.ring_Ring_consume
@@ -110,11 +110,12 @@ public import FictionetLayerTcp.Groups.congestion_icbrt_loop
 public import FictionetLayerTcp.Groups.conn_Conn_owe_challenge_ack
 public import FictionetLayerTcp.Groups.conn_MSL_MS
 public import FictionetLayerTcp.Groups.ring_Ring_extend
-public import FictionetLayerTcp.Groups.assemble_reached
+public import FictionetLayerTcp.Groups.assemble_reached_loop
 public import FictionetLayerTcp.Groups.ring_Ring_write_at
 public import FictionetLayerTcp.Groups.assemble_merge_from_loop
 public import FictionetLayerTcp.Groups.assemble_insert_loop
 public import FictionetLayerTcp.Groups.assemble_first_from_loop
+public import FictionetLayerTcp.Groups.arrive_Conn_write_uncovered_loop
 public import FictionetLayerTcp.Groups.congestion_cubic_w_max_update
 public import FictionetLayerTcp.Groups.congestion_cubic_ssthresh
 public import FictionetLayerTcp.Groups.congestion_covers
@@ -220,6 +221,7 @@ public import FictionetLayerTcp.Groups.conn_IcmpReport_Insts_CoreCloneClone_clon
 public import FictionetLayerTcp.Groups.conn_IcmpReport_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerTcp.Groups.conn_IcmpReport_Insts_CoreCmpPartialEqIcmpReport_eq
 public import FictionetLayerTcp.Groups.conn_IcmpReport_Insts_CoreCmpEq_assert_fields_are_eq
+public import FictionetLayerTcp.Groups.conn_IcmpReport_NONE
 public import FictionetLayerTcp.Groups.conn_TimeWaitSaved_Insts_CoreCloneClone_clone
 public import FictionetLayerTcp.Groups.conn_TimeWaitSaved_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerTcp.Groups.conn_Scaling_Insts_CoreCmpPartialEqScaling_eq
@@ -334,6 +336,7 @@ public import FictionetLayerTcp.Groups.memory_Layout
 public import FictionetLayerTcp.Groups.memory_Arenas
 public import FictionetLayerTcp.Groups.memory_sat_mul_usize
 public import FictionetLayerTcp.Groups.memory_Config
+public import FictionetLayerTcp.Groups.Tcp_step_clock
 public import FictionetLayerTcp.Groups.bound_to
 public import FictionetLayerTcp.Groups.Match
 public import FictionetLayerTcp.Groups.bound_to_peer
@@ -348,10 +351,12 @@ public import FictionetLayerTcp.Groups.output_Built_length
 public import FictionetLayerTcp.Groups.user_Conn_syn_unsent
 public import FictionetLayerTcp.Groups.output_Conn_arm_persist
 public import FictionetLayerTcp.Groups.output_Conn_fill_sack_loop
+public import FictionetLayerTcp.Groups.output_Conn_sack_blocks_cap
 public import FictionetLayerTcp.Groups.output_Conn_needs_full_header
 public import FictionetLayerTcp.Groups.output_Conn_window_field
 public import FictionetLayerTcp.Groups.output_Conn_plan_ack
 public import FictionetLayerTcp.Groups.output_Conn_fits
+public import FictionetLayerTcp.Groups.output_Conn_data_mss_cold
 public import FictionetLayerTcp.Groups.output_Planned
 public import FictionetLayerTcp.Groups.output_Conn_fin_goes
 public import FictionetLayerTcp.Groups.output_Conn_sendable_unsent
@@ -373,8 +378,7 @@ public import FictionetLayerTcp.Groups.ring_Ring_run_at
 public import FictionetLayerTcp.Groups.output_Conn_begin_syn
 public import FictionetLayerTcp.Groups.Tcp_take_owed
 public import FictionetLayerTcp.Groups.Tcp_deferred_chosen
-public import FictionetLayerTcp.Groups.Tcp_earliest_deferred_loop
-public import FictionetLayerTcp.Groups.Tcp_earliest_loop
+public import FictionetLayerTcp.Groups.Tcp_earliest_near_max_loop
 public import FictionetLayerTcp.Groups.Tcp_connect_conflicts_loop
 public import FictionetLayerTcp.Groups.bounds_overlap
 public import FictionetLayerTcp.Groups.Tcp_owed_matches_ends_loop

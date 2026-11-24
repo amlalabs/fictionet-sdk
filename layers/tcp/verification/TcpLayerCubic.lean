@@ -2167,14 +2167,16 @@ theorem cubic_duplicate_ack_rfc (c c' : congestion.Congestion) (cb cb' : congest
       c'.cwnd = c.cwnd ∧ c'.ssthresh = c.ssthresh ∧ c'.recovery = c.recovery ∧
       c'.recover = c.recover ∧ cb' = cb) := by
   unfold congestion.cubic_duplicate_ack at h
-  obtain ⟨i, hi, h⟩ := bind_ok_inv h
-  have hiv : i.val = c.duplicate_acks.val + 1 := add_ok_val hi
+  simp only [lift, bind_ok] at h
+  set i := core.num.U64.saturating_add c.duplicate_acks 1#u64
+  have hiv : i.val = min (c.duplicate_acks.val + 1) 18446744073709551615 := by
+    have hsat := sat_add_u64_val c.duplicate_acks 1#u64
+    simpa [i, Nat.min_comm] using hsat
   have hmw_def : maxWindow = 65535 * 2 ^ 14 := rfl
   have hmw_le : maxWindow ≤ 18446744073709551615 := by unfold maxWindow; decide
   cases hr : c.recovery with
   | Fast =>
     simp only [hr, bind_ok, ↓reduceIte] at h
-    simp only [lift, bind_ok] at h
     obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
     obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
     obtain ⟨hc', hrest⟩ := Prod.mk.inj (ok_inj h)
@@ -2189,7 +2191,9 @@ theorem cubic_duplicate_ack_rfc (c c' : congestion.Congestion) (cb cb' : congest
     simp only [hr, bind_ok, Bool.false_eq_true, ↓reduceIte] at h
     by_cases hi3 : i = 3#u64
     · simp only [hi3, ↓reduceIte] at h
-      have h3 : c.duplicate_acks.val + 1 = 3 := by rw [← hiv, hi3]; rfl
+      have h3 : c.duplicate_acks.val + 1 = 3 := by
+        have hv : i.val = 3 := by rw [hi3]; rfl
+        omega
       obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
       have hcv := covers_val hs1
       cases s1
@@ -2204,7 +2208,6 @@ theorem cubic_duplicate_ack_rfc (c c' : congestion.Congestion) (cb cb' : congest
         simp only [↓reduceIte] at h
         obtain ⟨⟨reduced, cb_out⟩, hloss, h⟩ := bind_ok_inv h
         obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
-        simp only [lift, bind_ok] at h
         obtain ⟨i3', hi3', h⟩ := bind_ok_inv h
         obtain ⟨i4, hi4, h⟩ := bind_ok_inv h
         obtain ⟨i5, hi5, h⟩ := bind_ok_inv h
