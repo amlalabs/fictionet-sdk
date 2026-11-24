@@ -1,5 +1,6 @@
 import TcpLayerTopHandshakeEstRxTrace
 import TcpProtoSpec.ResetProgress
+import TcpLayerTopDataRfc
 
 /-! # Phase 1 (`Handshake`), SYN-SENT arrival: what a dropped segment leaves unchanged
 
@@ -20,6 +21,18 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentDropSpec
+
+theorem ourFinSeq_snoc_rx (x : Rx) (p : List Event) :
+    ourFinSeq (p ++ [.received x]) = ourFinSeq p := by
+  unfold ourFinSeq; rw [txs_snoc_rx]
+
+theorem activeClose_snoc_rx (x : Rx) (a : Agreed) (p : List Event) :
+    activeClose a (p ++ [.received x]) = activeClose a p := by
+  unfold activeClose
+  rw [Progress.withPrefix_append, List.find?_append]
+  cases (withPrefix p).find? (fun pe => match pe.2 with
+    | .closeRequested _ => true
+    | .sent t => t.seg.header.flags.fin && !t.seg.header.flags.rst | _ => false) <;> simp
 
 section
 variable {x : Rx} (hne : x.d.action ≠ .process)
@@ -53,10 +66,6 @@ theorem established_snoc_np (a : Agreed) (p : List Event) :
   unfold established
   rw [peerSyn_snoc_np hne, sndState_snoc_np hne]
 
-theorem ourFinSeq_snoc_rx (p : List Event) :
-    ourFinSeq (p ++ [.received x]) = ourFinSeq p := by
-  unfold ourFinSeq; rw [txs_snoc_rx]
-
 theorem phase_snoc_np (a : Agreed) (p : List Event) :
     phase a (p ++ [.received x]) = phase a p := by
   unfold phase
@@ -80,14 +89,6 @@ theorem peerFinSeq_snoc_np (a : Agreed) (p : List Event) :
     simp only [Option.map_some, Option.bind_some]
     cases hfd : q.finDone <;> cases hq : q.fin <;> simp [hfd, hq, Option.filter]
 
-theorem activeClose_snoc_rx (a : Agreed) (p : List Event) :
-    activeClose a (p ++ [.received x]) = activeClose a p := by
-  unfold activeClose
-  rw [Progress.withPrefix_append, List.find?_append]
-  cases (withPrefix p).find? (fun pe => match pe.2 with
-    | .closeRequested _ => true
-    | .sent t => t.seg.header.flags.fin && !t.seg.header.flags.rst | _ => false) <;> simp
-
 theorem state_flags_snoc_np (a : Agreed) (p : List Event) :
     timeWait a (p ++ [.received x]) = timeWait a p ∧
     closing a (p ++ [.received x]) = closing a p ∧
@@ -95,7 +96,7 @@ theorem state_flags_snoc_np (a : Agreed) (p : List Event) :
     ourFinAcked a (p ++ [.received x]) = ourFinAcked a p := by
   have hofa : ourFinAcked a (p ++ [.received x]) = ourFinAcked a p := by
     unfold ourFinAcked; rw [ourFinSeq_snoc_rx, sndState_snoc_np hne]
-  have hac := activeClose_snoc_rx (x := x) hne a p
+  have hac := activeClose_snoc_rx x a p
   have hpf := peerFinSeq_snoc_np hne a p
   refine ⟨?_, ?_, ?_, hofa⟩
   · unfold timeWait; rw [hac, hofa, hpf]
@@ -148,9 +149,8 @@ theorem probesAnswered_snoc_np (a : Agreed) (p : List Event) :
   rw [peerAckWindow_snoc_np hne, Progress.withPrefix_append, List.filter_append]
   simp only [List.filter_cons, List.filter_nil, Bool.false_eq_true, ↓reduceIte, List.append_nil]
   split
-  · next heq => simp only [heq]
+  · rfl
   · next last heq =>
-    simp only [heq]
     rw [List.drop_append_eq_append_drop, List.any_append]
     generalize (last.1.length + 1 - (withPrefix p).length) = k
     cases k <;> simp [beq_process_false hne]
@@ -162,7 +162,7 @@ theorem eceOn_snoc_rx {x : Rx} (hce : x.d.ceHonored = false) (hne : x.d.action �
     eceOn (p ++ [.received x]) = eceOn p := by
   unfold eceOn
   rw [rxs_snoc_rx, List.foldl_append]
-  simp [hce, beq_process_false hne]
+  simp [hce, hne, beq_process_false hne]
 
 theorem urgentEndOffset_snoc_rx {M : Type} (tr : List (Entry M)) (x : Rx) (m : RecvMore) :
     urgentEndOffset (tr ++ [.received x m]) = urgentEndOffset tr := by
@@ -197,5 +197,94 @@ theorem peerSyns_snoc_np {x : Rx} (hne : x.d.action ≠ .process) {p : List Even
   simp only [List.find?_cons, List.find?_nil, List.findSome?_cons, List.findSome?_nil,
     beq_process_false hne, hnc, Bool.or_self, Bool.and_false, Bool.false_eq_true, ↓reduceIte,
     Option.or_none]
+
+/-! ## Entry-level observers of a dropped segment -/
+
+section
+variable {M : Type} {x : Rx} (hact : x.d.action = .dropSilent)
+include hact
+
+theorem ne_process_of_drop : x.d.action ≠ .process := by rw [hact]; decide
+
+theorem listening_snoc_drop (tr : List (Entry M)) (m : RecvMore) :
+    listening (tr ++ [.received x m]) = listening tr := by
+  unfold listening
+  rw [lastCall_snoc_rx, proj_snoc_rx, ended_snoc_rx, peerSyn_snoc_np (ne_process_of_drop hact),
+    ourSyns_snoc_rx]
+  simp [hact]
+
+theorem connectionLive_snoc_drop (a : Agreed) (tr : List (Entry M)) (re : Bool) (m : RecvMore) :
+    connectionLive a (tr ++ [.received x m]) re = connectionLive a tr re := by
+  unfold connectionLive
+  rw [proj_snoc_rx, ended_snoc_rx, phase_snoc_np (ne_process_of_drop hact), List.any_append]
+  simp [Entry.openCall, hact]
+
+theorem stalledSince_snoc_drop (a : Agreed) (tr : List (Entry M)) (m : RecvMore) (y : UInt32)
+    (hout : outstanding (sndState a (proj tr)) y = true) :
+    stalledSince a (tr ++ [.received x m]) y = stalledSince a tr y := by
+  have hne := ne_process_of_drop hact
+  unfold stalledSince
+  simp only [prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil, proj_snoc_rx,
+    sndState_snoc_np hne, hout, Bool.not_true, Bool.false_eq_true, ↓reduceIte, bne_self_eq_false,
+    beq_process_false hne, Bool.and_false, Bool.false_and, Bool.or_false]
+
+theorem probeTransmissions_snoc_drop (a : Agreed) (tr : List (Entry M)) (m : RecvMore) (y : UInt32)
+    (hout : outstanding (sndState a (proj tr)) y = true) :
+    probeTransmissions a (tr ++ [.received x m]) y = probeTransmissions a tr y := by
+  have hne := ne_process_of_drop hact
+  unfold probeTransmissions
+  simp only [prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil, proj_snoc_rx,
+    sndState_snoc_np hne, hout, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+    beq_process_false hne, Bool.and_false, Bool.false_and, Bool.or_false]
+
+end
+
+theorem listens_snoc_rx {M : Type} (l : List (Ev M)) (x : Rx) (m : RecvMore) :
+    listens (l ++ [.entry (.received x m)]) = listens l := by
+  unfold listens; rw [TcpLayerTopDataRfc.entries_snoc_entry, lastCall_snoc_rx]
+
+theorem settings_snoc_rx {M : Type} (cfg : EndpointConfig) (tr : List (Entry M)) (x : Rx)
+    (m : RecvMore) :
+    nagleOn cfg (tr ++ [.received x m]) = nagleOn cfg tr ∧
+    cubicOn (tr ++ [.received x m]) = cubicOn tr ∧
+    r2Now cfg (tr ++ [.received x m]) = r2Now cfg tr ∧
+    userTimeoutNow (tr ++ [.received x m]) = userTimeoutNow tr ∧
+    keepAliveNow cfg (tr ++ [.received x m]) = keepAliveNow cfg tr ∧
+    reportsOn cfg (tr ++ [.received x m]) = reportsOn cfg tr ∧
+    diffservNow cfg (tr ++ [.received x m]) = diffservNow cfg tr ∧
+    ttlNow cfg (tr ++ [.received x m]) = ttlNow cfg tr ∧
+    openedPassively (tr ++ [.received x m]) = openedPassively tr := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · unfold nagleOn; rw [lastCall_snoc_rx]
+  · unfold cubicOn; rw [lastCall_snoc_rx]
+  · unfold r2Now; rw [lastCall_snoc_rx]
+  · unfold userTimeoutNow; rw [lastCall_snoc_rx]
+  · unfold keepAliveNow; rw [lastCall_snoc_rx]
+  · unfold reportsOn; rw [lastCall_snoc_rx]
+  · unfold diffservNow; rw [lastCall_snoc_rx]
+  · unfold ttlNow; rw [lastCall_snoc_rx]
+  · unfold openedPassively; rw [lastCall_snoc_rx]
+
+theorem ecn_snoc_np {x : Rx} (hne : x.d.action ≠ .process) {p : List Event}
+    (hnc : crossingSynAck p x = false) (a : Agreed) :
+    ectEver (p ++ [.received x]) = ectEver p ∧
+    ecnMayMark (p ++ [.received x]) = ecnMayMark p ∧
+    ecnRequired (p ++ [.received x]) = ecnRequired p ∧
+    cwrPending a (p ++ [.received x]) = cwrPending a p := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · unfold ectEver; rw [txs_snoc_rx]
+  · unfold ecnMayMark; rw [txs_snoc_rx, peerSyns_snoc_np hne hnc]
+  · unfold ecnRequired; rw [txs_snoc_rx, peerSyns_snoc_np hne hnc]
+  · unfold cwrPending
+    simp only [Progress.withPrefix_append, List.foldl_append, List.foldl_cons, List.foldl_nil]
+
+theorem reducedThisWindow_snoc_np {M : Type} {x : Rx} (hne : x.d.action ≠ .process) (a : Agreed)
+    (tr : List (Entry M)) (m : RecvMore) :
+    reducedThisWindow a (tr ++ [.received x m]) = reducedThisWindow a tr := by
+  unfold reducedThisWindow
+  have hlo : lastReductionOffset a (tr ++ [.received x m]) = lastReductionOffset a tr := by
+    unfold lastReductionOffset
+    simp only [prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  rw [hlo, proj_snoc_rx, ackedStreamOffset_snoc_np hne, sentNew_snoc_rx]
 
 end TcpLayerTopHandshakeSynSentDropSpec
