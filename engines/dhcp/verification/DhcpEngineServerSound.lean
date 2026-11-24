@@ -53,7 +53,7 @@ theorem ip_inj {a b : U32} (h : ip a = ip b) : a = b := by
 structure PoolOk (p : server.config.Pool) : Prop where
   contiguous : ((~~~ p.mask) &&& core.num.U32.wrapping_add (~~~ p.mask) 1#u32) = 0#u32
   network : p.network &&& p.mask = p.network
-  server : p.server_address &&& p.mask = p.network
+  server : Dhcp.hostAddress (ip p.server_address) = true
   order : p.first.val ≤ p.last.val
   first : p.first &&& p.mask = p.network
   last : p.last &&& p.mask = p.network
@@ -92,14 +92,15 @@ theorem timerOk_lt {d : Option Duration} (h : timerOk d = true) :
 theorem pool_sound_ok (p : server.config.Pool) (h : server.config.pool_sound p = ok true) :
     PoolOk p := by
   unfold server.config.pool_sound at h
-  simp only [contiguous_eq, on_pool_eq, DhcpEngineValues.usable_spec, timer_sound_eq, lift,
+  simp only [contiguous_eq, on_pool_eq, DhcpEngineValues.usable_spec,
+    DhcpEngineValues.host_address_spec, timer_sound_eq, lift,
     bind_ok] at h
   split_ifs at h with h1 h2 h3 h4 h5 h6 h7 h8 h9 <;>
     simp only [Result.ok.injEq, Bool.false_eq_true] at h
   exact {
       contiguous := by simpa using h1
       network := by by_contra hc; exact h2 (bne_iff_ne.2 hc)
-      server := by simpa using h3
+      server := by simpa [ip] using h3
       order := val_le_of_not_lt h4
       first := by simpa using h5
       last := by simpa using h6
@@ -186,6 +187,10 @@ theorem pools_sound_loop_ok (pools : Slice server.config.Pool) :
       cases b1 with
       | true => simp at h
       | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte] at h
+        obtain ⟨b2, -, h⟩ := bind_ok_inv h
+        cases b2
+        case true => simp at h
         simp only [Bool.false_eq_true, ↓reduceIte] at h
         obtain ⟨i2, hi2, hi2v⟩ := Library.ok_of_spec
           (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))

@@ -4599,7 +4599,7 @@ theorem stale_would_fill_active_spec (s : ArrayLink) (a : Std.Array U8 16#usize)
     ∃ b, Link.stale_would_fill_active Mem s (.V6 a) = ok b ∧
       (b = true ↔ a.val[0]'(by omega) ≠ 255#u8 ∧
         (∃ en, nd.Nd.entry Mem s.nd (core.num.U128.from_be_bytes a) = ok (some en) ∧
-          en.reach = .Stale) ∧
+          (en.reach = .Stale ∨ en.reach = .Reachable)) ∧
         activeCount s.nd.cache.val + 1 ≥ 8) := by
   intro ha
   obtain ⟨b0, hb0, hb0_eq⟩ := LinkStationSend.ok_of_spec
@@ -4632,7 +4632,7 @@ theorem stale_would_fill_active_spec (s : ArrayLink) (a : Std.Array U8 16#usize)
       have hcnt1_eq : cnt1.val = activeCount s.nd.cache.val + 1 := by
         have : cnt1.val = cnt.val + 1 := hcnt1v
         omega
-      let isStale : Bool := match en.reach with | .Stale => true | _ => false
+      let isStale : Bool := match en.reach with | .Stale | .Reachable => true | _ => false
       refine ⟨isStale && decide (cnt1 ≥ 8#usize), ?_, ?_⟩
       · unfold Link.stale_would_fill_active
         simp only [hb0, Std.bind_ok, hb0_ne, ↓reduceIte, lift, hoe]
@@ -4641,12 +4641,12 @@ theorem stale_would_fill_active_spec (s : ArrayLink) (a : Std.Array U8 16#usize)
         constructor
         · rintro ⟨hst, hge⟩
           refine ⟨hff, ⟨en, hoe, ?_⟩, ?_⟩
-          · dsimp only [isStale] at hst; cases hr : en.reach <;> simp [hr] at hst; rfl
+          · dsimp only [isStale] at hst; cases hr : en.reach <;> simp [hr] at hst ⊢
           · have : cnt1.val ≥ (8#usize).val := by scalar_tac
             simp at this; omega
         · rintro ⟨-, ⟨en', hen', hr'⟩, hge⟩
           rw [hoe, ok.injEq] at hen'; cases hen'
-          refine ⟨by simp [isStale, hr'], ?_⟩
+          refine ⟨by rcases hr' with h | h <;> simp [isStale, h], ?_⟩
           have : cnt1.val ≥ (8#usize).val := by simp; omega
           scalar_tac
 
@@ -5014,27 +5014,30 @@ theorem wrap_v6_eth_spec
     (hhdr : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem s rq = ok (.Now hd))
     (now : U64) (out : Slice U8)
     (hout_ge : hd.len.val ≤ out.length) (hout_eq : out.length - hd.len.val = rq.bytes.val)
-    (s1 : ArrayLink) (q1 : _root_.Link.Calls.State) (m : Bool)
+    (s1 : ArrayLink) (qa q1 : _root_.Link.Calls.State) (m : Bool)
     (hwrap6 : Link.wrapping6 Mem s now (core.num.U128.from_be_bytes a) out = ok s1)
     (hs1_addr : s1.address = s.address)
-    (hmissed : _root_.Link.Calls.missedAt c q.nd (max s.now.val now.val) m)
+    (hqa_clk : qa.arp.clock ≤ max s.now.val now.val)
+    (hqa_dis : qa.nd.ipv6Disabled = false)
+    (hqa_pre : Sending6Pre q qa (ip6Of (core.num.U128.from_be_bytes a)) (max s.now.val now.val))
+    (hmissed : _root_.Link.Calls.missedAt c qa.nd (max s.now.val now.val) m)
     (hq1 :
       let t := max s.now.val now.val
       let hop := ip6Of (core.num.U128.from_be_bytes a)
       let dst := _root_.Link.Nd.ip6At ((out.val.drop 14).map _root_.Link.ofWire) 24
-      let qt := { q.at t with nd := { q.nd with missedDeadline := m } }
+      let qt := { qa.at t with nd := { qa.nd with missedDeadline := m } }
       let q_pre := if _root_.Link.Nd.isMulticast hop || _root_.Link.Nd.isMulticast dst ||
           _root_.Link.Nd.isUnspecified dst then qt
         else { qt with nd := { qt.nd with dest := qt.nd.dest.sent dst hop } }
       if _root_.Link.Nd.isMulticast hop then q1 = q_pre
-      else ∀ en, q.nd.cache hop = some en →
+      else ∀ en, qa.nd.cache hop = some en →
         let ns := _root_.Link.Nd.Host.nudStep (some en) (.send en.isRouter)
         q1 = { q_pre with nd := (q_pre.nd.setEntry t hop ns.1 false).act hop ns.2 }) :
     ∃ out' r,
       Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap Mem s now rq out = ok (s1, out') ∧
       out'.length = out.length ∧
       out'.val.drop 14 = out.val.drop 14 ∧
-      _root_.Link.Calls.Step c q
+      _root_.Link.Calls.Step c qa
         (.send6 (max s.now.val now.val)
           ⟨a.val.map _root_.Link.ofWire, (out.val.drop 14).map _root_.Link.ofWire, rq.tos.val⟩
           (ip6Of (core.num.U128.from_be_bytes a)) r
@@ -5138,8 +5141,8 @@ theorem wrap_v6_eth_spec
     rw [hmf] at this; cases this
   -- Assemble `Step.send6`
   refine ⟨out', r, hrun, hwh_len, hdrop14, ?_⟩
-  refine ⟨by rw [inv.clock_eq]; exact Nat.le_max_left _ _, inv.bareIp_false, inv.ipv6_enabled,
-    ip6Of_from_be_bytes a, rfl, rfl, hipv6_enc, m, hmissed, ?_⟩
+  refine ⟨hqa_clk, inv.bareIp_false, hqa_dis,
+    ip6Of_from_be_bytes a, hqa_pre.2.2.2, rfl, rfl, by rw [hqa_pre.1]; exact hipv6_enc, m, hmissed, ?_⟩
   cases hm : _root_.Link.Nd.isMulticast (ip6Of (core.num.U128.from_be_bytes a)) with
   | true =>
     simp only [hm, ↓reduceIte] at hq1 ⊢
@@ -5163,7 +5166,8 @@ theorem wrap_v6_eth_spec
       cases hr : en.reach <;> simp [readEntry, readReach, hr] at hen_ne_inc ⊢
     have hlink_some : (readEntry en).linkAddr = some (macOf toMac) := by
       rw [hto_eq]; cases hr : en.reach <;> simp [readEntry, readReach, hr] at hen_ne_inc ⊢
-    exact ⟨readEntry en, macOf toMac, hcache_hop, hreach_ne, hlink_some, rfl,
-      hq1 (readEntry en) hcache_hop⟩
+    obtain ⟨e', hcache', hlink', hinc'⟩ := hqa_pre.2.2.1 _ hcache_hop
+    exact ⟨e', macOf toMac, hcache', fun h => hreach_ne (hinc'.mp h), hlink'.trans hlink_some, rfl,
+      hq1 e' hcache'⟩
 
 end LinkLayerNdWire

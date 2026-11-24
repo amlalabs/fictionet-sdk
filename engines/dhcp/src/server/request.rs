@@ -266,6 +266,15 @@ impl Request {
         false
     }
 
+    /// Whether the request names its client: a client identifier, or a
+    /// hardware address of at least one octet. RFC 2131 section 4.2: "If
+    /// the client does not provide a 'client identifier' option, the server
+    /// MUST use the contents of the 'chaddr' field to identify the client";
+    /// with 'hlen' 0 that is no octets, which every such client shares.
+    pub const fn identified(&self) -> bool {
+        self.client_id.present | (self.header.hlen != 0)
+    }
+
     /// The BROADCAST bit (RFC 2131 Figure 2).
     pub const fn broadcast(&self) -> bool {
         self.header.flags >= 0x8000

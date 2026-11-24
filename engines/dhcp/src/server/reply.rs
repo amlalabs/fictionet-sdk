@@ -209,7 +209,10 @@ fn to_hardware(own: u32, request: &Request, yiaddr: u32) -> Dest {
 /// port; a local DHCPNAK broadcast; a client with an address to it; a
 /// client that set the BROADCAST bit broadcast; otherwise to the offered
 /// address at the client's hardware address, or broadcast when the lower
-/// layer cannot send there without ARP.
+/// layer cannot send there without ARP or 'chaddr' holds no six-octet
+/// hardware address ('hlen' other than 6, which an Ethernet address is):
+/// "If unicasting is not possible, the message MAY be sent as an IP
+/// broadcast".
 pub(super) fn destination(
     config: Config<'_>,
     request: &Request,
@@ -235,6 +238,9 @@ pub(super) fn destination(
         return to_client(own, request.header.ciaddr);
     }
     if request.broadcast() {
+        return broadcast(own);
+    }
+    if request.header.hlen != 6 {
         return broadcast(own);
     }
     let unicast = config.unicast;
