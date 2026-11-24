@@ -5,6 +5,7 @@ public import FictionetProtoTcp.Groups.segment_FIXED_LEN
 public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetProtoTcp.Groups.segment_Permitted
 public import FictionetProtoTcp.Groups.segment_seal
+public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.DEFERRED_OWED
@@ -31,6 +32,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::take_owed]:
     Source: 'layers/tcp/src/lib.rs' -/
@@ -50,8 +54,20 @@ def Tcp.take_owed
   let i2 ← self.owed_len - 1#usize
   let i3 ← lift (~~~ DEFERRED_OWED)
   let i4 ← lift (self.deferred_mask &&& i3)
-  ok (owed,
-    { self with owed_start := i1, owed_len := i2, deferred_mask := i4 })
+  if i4 = 0#u8
+  then
+    ok (owed,
+      {
+        self
+          with
+          owed_start := i1,
+          owed_len := i2,
+          deferred_mask := i4,
+          deferred_at := seq.FAR
+      })
+  else
+    ok (owed,
+      { self with owed_start := i1, owed_len := i2, deferred_mask := i4 })
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::write_reset]:
     Source: 'layers/tcp/src/lib.rs' -/

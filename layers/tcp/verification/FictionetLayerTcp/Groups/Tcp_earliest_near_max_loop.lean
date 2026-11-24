@@ -30,6 +30,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::earliest_near_max]: loop 0:
     Source: 'layers/tcp/src/lib.rs' -/
@@ -284,18 +287,21 @@ def Tcp.earliest_deferred
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) :
   Result Std.U64
   := do
-  let i ← lift (self.deferred_mask &&& DEFERRED_ROWS)
-  let i1 ← seq.FAR - 1#u64
-  let floor ←
-    if self.deferred_at < i1
-    then self.deferred_at + 1#u64
-    else ok i1
-  let count ←
-    memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count self.rows
-  Tcp.earliest_deferred_loop memoryMemoryInst i1 self.rows self.owed
-    self.owed_start self.owed_len self.key self.turn self.prepared self.built
-    self.reports_owed self.deferred_mask self.deferred_at self.clock (i !=
-    0#u8) floor count seq.FAR 0#usize
+  if self.clock != self.deferred_at
+  then ok 0#u64
+  else
+    let i ← lift (self.deferred_mask &&& DEFERRED_ROWS)
+    let i1 ← seq.FAR - 1#u64
+    let floor ←
+      if self.deferred_at < i1
+      then self.deferred_at + 1#u64
+      else ok i1
+    let count ←
+      memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count self.rows
+    Tcp.earliest_deferred_loop memoryMemoryInst i1 self.rows self.owed
+      self.owed_start self.owed_len self.key self.turn self.prepared 
+      self.built self.reports_owed self.deferred_mask self.deferred_at
+      self.clock (i != 0#u8) floor count seq.FAR 0#usize
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::earliest]: loop 0:
     Source: 'layers/tcp/src/lib.rs'

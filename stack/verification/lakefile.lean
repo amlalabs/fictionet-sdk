@@ -20,6 +20,7 @@ require layerLink from "../../layers/link/verification"
 require layerIp from "../../layers/ip/verification"
 require layerTcp from "../../layers/tcp/verification"
 require layerUdp from "../../layers/udp/verification"
+require linkSpec from "../../rfc/link"
 
 package stackProofs where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
@@ -29,3 +30,6 @@ package stackProofs where
 
 -- Monotonic single-point clock clamp and poll-schedule proofs.
 @[default_target] lean_lib StackClock
+
+-- Differential-testing fix proofs (link owed_up drain, poll wake, short-frame pad boundary).
+@[default_target] lean_lib StackDifftest

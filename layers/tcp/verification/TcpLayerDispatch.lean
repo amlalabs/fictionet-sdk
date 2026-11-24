@@ -199,10 +199,7 @@ theorem take_owed_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow
     ∃ o s', Tcp.take_owed mem s = ok (o, s') ∧
       o = (lw.view s.owed).val[s.owed_start.val]'hq.1 ∧
       TcpLayerQueue.HostOk lw s' := by
-  unfold Tcp.take_owed
-  rw [lw.as_ref, bind_ok]
   obtain ⟨o, ho, hov⟩ := ok_of_spec (Slice.index_usize_spec (lw.view s.owed) s.owed_start hq.1)
-  rw [ho, bind_ok]
   have h1 : s.owed_start.val + (1#usize).val ≤ UScalar.max .Usize := by
     have hc := (Slice.len (lw.view s.owed)).hBounds
     have hlt : s.owed_start.val < (Slice.len (lw.view s.owed)).val := hq.1
@@ -215,18 +212,19 @@ theorem take_owed_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow
     rw [hi, bind_ok]
     split <;> exact ⟨_, rfl⟩
   obtain ⟨d, hd, hdv⟩ := ok_of_spec (UScalar.sub_spec (x := s.owed_len) (y := 1#usize) (by simp; omega))
-  have htake : Tcp.take_owed mem s =
-      ok (o, { s with owed_start := a, owed_len := d, deferred_mask := s.deferred_mask &&& ~~~DEFERRED_OWED }) := by
+  let dm := s.deferred_mask &&& ~~~DEFERRED_OWED
+  let s' : Tcp M Bf Rn Rw Ow :=
+    { s with owed_start := a, owed_len := d, deferred_mask := dm,
+             deferred_at := if dm = 0#u8 then seq.FAR else s.deferred_at }
+  have htake : Tcp.take_owed mem s = ok (o, s') := by
     unfold Tcp.take_owed
     rw [lw.as_ref, bind_ok, ho, bind_ok]
     dsimp only
     rw [ha, bind_ok, hd, bind_ok]
     simp only [lift, bind_ok]
-  have hq' := TcpLayerQueue.take_owed_queue lw s _ o hq htake
-  dsimp only
-  rw [ha, bind_ok, hd, bind_ok]
-  simp only [lift, bind_ok]
-  exact ⟨o, _, rfl, hov, hq'⟩
+    split <;> simp [s', dm, *]
+  have hq' := TcpLayerQueue.take_owed_queue lw s s' o hq htake
+  exact ⟨o, s', htake, hov, hq'⟩
 
 /-- `Tcp.write_reset` on a twenty-octet buffer always completes when the owed
 arena is lawful and non-empty, and encodes the front reset `o` cleanly

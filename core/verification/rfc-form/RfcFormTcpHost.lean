@@ -335,13 +335,13 @@ def PairsLinked : List (Inc Message) → Prop
       PairsLinked (d :: rest)
   | _ => True
 
-/-- `ReopenOk` of each reopened log and the log before it, over the IP
+/-- `ReopenOkUntimed` of each reopened log and the log before it, over the IP
 layer of their pair, as `Reopens`. -/
 def IncReopens {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) (tolPpm : Nat) :
     List (Inc Message) → Prop
   | b :: c :: rest =>
     (c.start = .reopened → ∀ net, network b.pair = some net →
-      ReopenOk cfgOf secret net tolPpm b.agreed b.proto c.agreed c.proto
+      ReopenOkUntimed cfgOf secret net tolPpm b.agreed b.proto c.agreed c.proto
         (proj (entries (resumedOwn (rest.map Inc.toConn))))) ∧
       IncReopens cfgOf secret tolPpm (c :: rest)
   | _ => True

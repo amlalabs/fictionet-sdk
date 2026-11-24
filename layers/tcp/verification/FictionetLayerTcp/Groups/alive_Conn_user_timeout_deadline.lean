@@ -7,7 +7,10 @@ public import FictionetLayerTcp.Groups.conn_KeepAlive
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.seq_min64
+public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
+public import FictionetLayerTcp.Groups.conn_Timers_settle
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -23,6 +26,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::user_timeout_deadline]:
@@ -82,8 +88,16 @@ def alive.Conn.user_timeout_deadline
           if (self.keep_alive_ms != seq.FAR) && (self.probes_unanswered >=
             2#u8)
           then
-            ok (core.num.U64.saturating_add self.last_heard
-              self.user_timeout_ms)
+            let by_idle ←
+              lift (core.num.U64.saturating_add self.last_heard
+                self.user_timeout_ms)
+            let i ←
+              conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst self
+            let by_rto ←
+              lift (core.num.U64.saturating_add self.keep_alive_from i)
+            seq.max64 by_idle by_rto
           else ok seq.FAR
 
 /-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::arm_idle]:
@@ -114,7 +128,19 @@ def alive.Conn.arm_idle
       self.send.una)
     then ok seq.FAR
     else
-      ok (core.num.U64.saturating_add self.keep_alive_from self.keep_alive_ms)
+      do
+      let by_idle ←
+        lift (core.num.U64.saturating_add self.keep_alive_from
+          self.keep_alive_ms)
+      if self.probes_unanswered > 0#u8
+      then
+        let i ←
+          conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst { self with state := s }
+        let i1 ← lift (core.num.U64.saturating_add self.keep_alive_from i)
+        seq.max64 by_idle i1
+      else ok by_idle
   let b ←
     match self.keep_alive_owed with
     | conn.KeepAlive.No => ok false
