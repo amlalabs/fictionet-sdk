@@ -560,7 +560,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_reclaim_or_abort
       obtain ⟨k, tk, cv, hik, hkj, hk, h1, h2⟩ :=
         hEcnResp i x m pc hi hact hece hest hmay hcv hred j s n hij hj hss hdata
       exact ⟨k, tk, cv, hik, hkj, by rwa [getElem?_snoc_lt (by omega)],
-        by rwa [take_snoc_le tr e (by omega)], h2⟩
+        by rwa [take_snoc_le tr e (by omega)], by rwa [take_snoc_le tr e (by omega)]⟩
     -- CwndReducedOk
     · refine ⟨fun i ti cv pc hi hcv hlt hrec hect j x m hij hj hnsyn hnd hnp => ?_,
         fun i ti hi hest hect j x m hij hj hnsyn hnd hnp => ?_,
@@ -721,7 +721,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_reclaim_or_abort
     · exact forall_prefixes_snoc hIpFields (by rcases he_kind with rfl | rfl <;> trivial)
     -- LossRecoveryOk
     · refine ⟨fun i ti y hi _ hep => ?_, fun i j s n x m ep hij hi hj hss hep hout => ?_,
-        fun i x m hi hrep _ => ?_, fun i x m hi hrep k tk cv hrek hk hmid pc hpc => ?_,
+        fun i x m hi hrep _ => ?_, fun i x m hi hrep k tk cv hrek hk hcub hmid pc hpc => ?_,
         fun i j s n x m hi hrep i' hii' hi'j hi' hss x' m' hj hout hmid => ?_,
         fun i ti y hi _ => ?_⟩
       · have hilt := lt_of_getElem?_snoc_ne hi (hne_loss ti y).symm
@@ -755,12 +755,12 @@ theorem endpointTraceUntimed_and_noPending_snoc_reclaim_or_abort
         have hklt := lt_of_getElem?_snoc_ne hk (hne_cong tk cv).symm
         rw [getElem?_snoc_lt hilt] at hi; rw [getElem?_snoc_lt hklt] at hk
         rw [take_snoc_le tr e (by omega)] at hrep
-        rw [take_snoc_le tr e (by omega)] at hpc
+        rw [take_snoc_le tr e (by omega)] at hcub hpc
         rw [reactionEnd_snoc_nonReaction tr e hnr hilt] at hrek
         have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
             (match e' with | .lossDetected _ _ | .timerExpired _ => False | _ => True) :=
           fun j hij hjk e' hj => hmid j hij hjk e' (by rwa [getElem?_snoc_lt (by omega)])
-        exact hLossRec.2.2.2.1 i x m hi hrep k tk cv hrek hk hmid' pc hpc
+        exact hLossRec.2.2.2.1 i x m hi hrep k tk cv hrek hk hcub hmid' pc hpc
       · have hjlt := lt_of_getElem?_snoc_ne hj (hne_recv x' m').symm
         have hilt := lt_of_getElem?_snoc_ne hi (hne_recv x m).symm
         have hi'lt : i' < tr.length := by omega

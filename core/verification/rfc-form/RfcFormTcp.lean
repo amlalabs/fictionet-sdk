@@ -123,6 +123,7 @@ inductive UserAsk where
   | abort
   | status
   | setNagle (on : Bool)
+  | setCubic (on : Bool)
   | setR2 (r2 : Option Threshold)
   | setUserTimeout (ms : Option Nat)
   | setKeepAlive (on : Bool) (idleMs : Nat)
@@ -144,6 +145,7 @@ def UserCall.toAsk : UserCall → UserAsk
   | .abort => .abort
   | .status => .status
   | .setNagle on => .setNagle on
+  | .setCubic on => .setCubic on
   | .setR2 r2 => .setR2 r2
   | .setUserTimeout ms => .setUserTimeout ms
   | .setKeepAlive on ms => .setKeepAlive on ms

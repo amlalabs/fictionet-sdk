@@ -47,6 +47,7 @@ structure conn.Agreed where
     Visibility: public -/
 structure conn.TimeWaitSaved where
   active : Bool
+  tw_at_far : Bool
   time_wait_at : Std.U64
   recv_next : Std.U64
   send_max : Std.U64
@@ -59,6 +60,7 @@ structure conn.TimeWaitSaved where
 structure conn.ReopenState where
   saved : conn.TimeWaitSaved
   from_tw : Bool
+  tw_at_far : Bool
   prev_max : Std.U64
 
 end fictionet_layer_tcp

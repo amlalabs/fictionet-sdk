@@ -24,6 +24,7 @@ public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
 public import FictionetLayerTcp.Groups.congestion_flight
 public import FictionetLayerTcp.Groups.congestion_timeout
 public import FictionetLayerTcp.Groups.congestion_cubic_timeout
+public import FictionetLayerTcp.Groups.conn_Conn_time_wait_due
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -213,11 +214,14 @@ def output.Conn.tick
   let i ← if now > self.now
             then ok now
             else ok self.now
+  let tw_due ←
+    conn.Conn.time_wait_due coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst { self with now := i } now
   let b ← seq.reached self.timers.wake now
   if b
   then
-    let b1 ← seq.reached self.timers.time_wait now
-    if b1
+    if tw_due
     then
       arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -235,17 +239,17 @@ def output.Conn.tick
               }
         }
     else
-      let (b2, self1) ←
+      let (b1, self1) ←
         alive.Conn.idle_due coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst { self with owes := true, now := i }
           now
-      if b2
+      if b1
       then ok self1
       else
-        let b3 ← seq.reached self1.timers.retransmit now
+        let b2 ← seq.reached self1.timers.retransmit now
         let self2 ←
-          if b3
+          if b2
           then
             if self1.send.max > self1.send.una
             then
@@ -263,13 +267,69 @@ def output.Conn.tick
                     ecn := { self1.ecn with timer_hold := false }
                 }
           else ok self1
-        let b4 ← seq.reached self2.timers.ack now
-        let (b5, i1) ←
-          if b4
+        let b3 ← seq.reached self2.timers.ack now
+        let (b4, i1) ←
+          if b3
           then ok (true, seq.FAR)
           else ok (self2.ack_owed, self2.timers.ack)
         let t ← conn.Timers.settle { self2.timers with ack := i1 }
-        ok { self2 with ack_owed := b5, timers := t }
-  else ok { self with now := i }
+        ok { self2 with ack_owed := b4, timers := t }
+  else
+    if tw_due
+    then
+      if tw_due
+      then
+        arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
+          {
+            self
+              with
+              owes := true,
+              now := i,
+              reports :=
+                {
+                  self.reports
+                    with
+                    close := conn.CloseReport.Normal, pending := true
+                }
+          }
+      else
+        let (b1, self1) ←
+          alive.Conn.idle_due coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst { self with owes := true, now := i }
+            now
+        if b1
+        then ok self1
+        else
+          let b2 ← seq.reached self1.timers.retransmit now
+          let self2 ←
+            if b2
+            then
+              if self1.send.max > self1.send.una
+              then
+                output.Conn.retransmit_timeout coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                  coreconvertAsMutESliceRunInst self1 now
+              else
+                conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                  coreconvertAsMutESliceRunInst
+                  {
+                    self1
+                      with
+                      timers := { self1.timers with retransmit := seq.FAR },
+                      ecn := { self1.ecn with timer_hold := false }
+                  }
+            else ok self1
+          let b3 ← seq.reached self2.timers.ack now
+          let (b4, i1) ←
+            if b3
+            then ok (true, seq.FAR)
+            else ok (self2.ack_owed, self2.timers.ack)
+          let t ← conn.Timers.settle { self2.timers with ack := i1 }
+          ok { self2 with ack_owed := b4, timers := t }
+    else ok { self with now := i }
 
 end fictionet_layer_tcp
