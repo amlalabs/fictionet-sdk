@@ -67,6 +67,40 @@ theorem cleared_bit_zero (c : U8) :
   rw [hv, hbv]
   rfl
 
+private theorem cleared_preserves_cold_tx (c : U8) :
+    ((c &&& ~~~conn.COLD_DEFERRED).val &&& conn.COLD_TX.val) = (c.val &&& conn.COLD_TX.val) := by
+  rw [← UScalar.val_and, ← UScalar.val_and]
+  have hbv : ((c &&& ~~~conn.COLD_DEFERRED) &&& conn.COLD_TX).bv = (c &&& conn.COLD_TX).bv := by
+    rw [UScalar.bv_and, UScalar.bv_and, UScalar.bv_and, UScalar.bv_not, BitVec.and_assoc]
+    have h1 : (~~~conn.COLD_DEFERRED.bv) &&& conn.COLD_TX.bv = conn.COLD_TX.bv := by
+      unfold conn.COLD_DEFERRED conn.COLD_TX; decide
+    rw [h1]
+  exact congrArg BitVec.toNat hbv
+
+private theorem cleared_preserves_cold_rx (c : U8) :
+    ((c &&& ~~~conn.COLD_DEFERRED).val &&& conn.COLD_RX.val) = (c.val &&& conn.COLD_RX.val) := by
+  rw [← UScalar.val_and, ← UScalar.val_and]
+  have hbv : ((c &&& ~~~conn.COLD_DEFERRED) &&& conn.COLD_RX).bv = (c &&& conn.COLD_RX).bv := by
+    rw [UScalar.bv_and, UScalar.bv_and, UScalar.bv_and, UScalar.bv_not, BitVec.and_assoc]
+    have h1 : (~~~conn.COLD_DEFERRED.bv) &&& conn.COLD_RX.bv = conn.COLD_RX.bv := by
+      unfold conn.COLD_DEFERRED conn.COLD_RX; decide
+    rw [h1]
+  exact congrArg BitVec.toNat hbv
+
+private theorem walkRow_cold_mask_sound {Bf Rn : Type} (b : Bool) (r : conn.Conn Bf Rn)
+    (h : ColdMaskSound r) : ColdMaskSound (walkRow b r) := by
+  unfold walkRow
+  split
+  · unfold clrRow
+    split
+    · refine ⟨fun htx => ?_, fun hrx => ?_⟩
+      · change ((r.cold_mask &&& ~~~conn.COLD_DEFERRED).val &&& conn.COLD_TX.val) ≠ 0
+        rw [cleared_preserves_cold_tx]; exact h.1 htx
+      · change ((r.cold_mask &&& ~~~conn.COLD_DEFERRED).val &&& conn.COLD_RX.val) ≠ 0
+        rw [cleared_preserves_cold_rx]; exact h.2 hrx
+    · exact h
+  · exact h
+
 /-- `clrRow` changes only `owes` and `cold_mask`. -/
 theorem clrRow_eq {Bf Rn : Type} (r : conn.Conn Bf Rn) :
     ∃ o c, clrRow r = { r with owes := o, cold_mask := c } := by
@@ -515,6 +549,9 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
           rw [walkRow_generation]
           exact hrows.gen_mono i row g hrow hg
+        cold_mask_sound := fun i row' hs => by
+          obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
+          exact walkRow_cold_mask_sound b row (hrows.cold_mask_sound i row hrow)
         slot_wf := fun i row' hs => by
           obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
           have hw := hrows.slot_wf i row hrow
