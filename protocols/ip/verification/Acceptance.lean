@@ -24,6 +24,8 @@ import IpAcceptanceFacts
 import Ipv6Carries
 import Ipv6FragmentOf
 import Ipv6EncodeChain
+import Ipv6Encoder
+import IpCodec
 
 /-! # RFC acceptance: the IP, IPv6 and ICMP codecs
 
@@ -885,6 +887,27 @@ def ahHeader : Slice U8 := sl ([17#u8, 4#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8, 0#u8,
     exact absurd (h.mpr ha) (by simp))
   (pin := 17549281334496342738)
 
+/-- The node the decoder reads for: no option beyond its own, every protocol. -/
+def nodeC : Ipv6Config := ⟨fun _ => false, fun _ => true, fun _ => 0⟩
+
+#rfc_acceptance Ipv6Encoder.ipv6_encoder_contract
+  (witness := ⟨ipv6.Receiver, ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes, nodeC,
+    fun _ => rfl, fun _ => rfl, fun _ => ⟨0#u64, rfl, by simp [nodeC]⟩, trivial⟩)
+  (mutant ipv6.encode := fun {R} _ out _ _ _ _ => ok (none, out))
+  (refutes := fun claim => by
+    have h := claim ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes nodeC
+      (fun _ => rfl) (fun _ => rfl) (fun _ => ⟨0#u64, rfl, by simp [nodeC]⟩)
+    obtain ⟨-, hC, -⟩ := h
+    obtain ⟨p, hp⟩ := FictionetSpec.Ip.Witness.example6_encodes nodeC
+    have hl : FictionetSpec.Ip.Witness.example6.length ≤ Usize.max := by
+      have : FictionetSpec.Ip.Witness.example6.length = 50 := by decide +kernel
+      rw [this]; scalar_tac
+    obtain ⟨_, _, _, _, _, hw⟩ := hC p _ hp hl
+    rw [WP.spec_ok] at hw
+    obtain ⟨n, hn, -⟩ := hw
+    cases hn)
+  (pin := 11973790484927755357)
+
 #rfc_coverage (spec := IpProtoSpec)
   -- Covered: each rule with the theorem that states it. The theorems also state the layout
   -- the rules are written in (`v4Version` to `v4Dst`, `frameIpv4Options`, `v6Version` to
@@ -913,7 +936,8 @@ def ahHeader : Slice U8 := sl ([17#u8, 4#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8, 0#u8,
   FictionetSpec.Ip.Ipv6MustReject => Ipv6Valid.ipv6_datagram_decode
   FictionetSpec.Ip.Ipv6Valid => Ipv6Valid.ipv6_datagram_decode
   FictionetSpec.Ip.Ipv6Encodes => Ipv6Write.ipv6_header_write
-  FictionetSpec.Ip.Ipv6EncoderContract => not covered
+  -- `ipv6::encode`, for every node (`Ipv6Config`, given to it as `ipv6::Recognizes`): every packet it writes is an encoding of the packet it was given, and every encoding that fits in memory is one it writes for some input; so the encoder answering with those writes meets the contract.
+  FictionetSpec.Ip.Ipv6EncoderContract => Ipv6Encoder.ipv6_encoder_contract
   -- ICMP and ICMPv6: `read_v4` and `read_v6` cover whole-message decoding (`Icmp4HasError`, `Icmp6HasError`, `Icmp6ChecksumVerifies`); `write` + `put16` + quote checks + `Internet` / `pseudo6` cover `Icmp4Encodes`, `Icmp6Encodes`, `Icmp4EncoderContract` and `Icmp6EncoderContract`.
   FictionetSpec.Ip.Icmp4HasError => IcmpMessage.icmp4_message_decode
   FictionetSpec.Ip.Icmp4Encodes => IcmpWrite.icmp4_write_seal
@@ -1000,7 +1024,8 @@ def ahHeader : Slice U8 := sl ([17#u8, 4#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8, 0#u8,
   FictionetSpec.Ip.Ipv6RecommendedOrder => not covered
   FictionetSpec.Ip.Ipv6ResponseRouting => not covered
   FictionetSpec.Ip.Ipv6RouterAlertAction => not covered
-  FictionetSpec.Ip.Ipv6RouterAlertRequired => not covered
+  -- RFC 2711 3: `ipv6::encode` writes RSVP (protocol 46) only with a Router Alert for RSVP in Hop-by-Hop Options, as `Ipv6Encodes` asks.
+  FictionetSpec.Ip.Ipv6RouterAlertRequired => Ipv6Encoder.ipv6_encoder_contract
   FictionetSpec.Ip.Ipv6SourceInvalid => not covered
   FictionetSpec.Ip.Ipv6Split => not covered
   FictionetSpec.Ip.Ipv6UdpDefaultChecksum => not covered
