@@ -141,30 +141,39 @@ theorem callObl_refused {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
     {ans : fictionet_interface_streams.tcp.TcpHostAnswer} {out' : Slice U8}
     {s' : Tcp M Bf Rn Rw Ow}
     (hcall : (tcpHostApi mem).call s now q = ok ((ans, out'), s'))
-    (hstep : Step mem s s') (hclk : now.val ≤ s'.clock.val)
+    (hstep : Step mem s s') (hclk : s'.clock.val = max s.clock.val now.val)
     (nm : Nat) (c : UserAsk) (why : CallError)
     (habove : ∀ done, tcpReading.above done (.call q) = .call nm c)
     (hup : tcpReading.up (.answer (ans, out')) (.user nm (.refused why))) :
     CallObl mem laws config key s l h now q := by
-  let r := tcpHostForm config.receive_bytes key
-  let T := r.clock l now
-  have hltT : r.latest l ≤ T := Nat.le_max_right _ _
-  have hk := kept_refused config.receive_bytes key (t := T) q (ans, out') nm c why habove hup
+  have hltT : (tcpHostForm config.receive_bytes key).latest l ≤
+      (tcpHostForm config.receive_bytes key).clock l now := Nat.le_max_right _ _
+  have hk := kept_refused config.receive_bytes key
+    (t := (tcpHostForm config.receive_bytes key).clock l now) q (ans, out') nm c why habove hup
     hltT hrel.kept
-  have hne := neutral_hostRefused T (.call nm c) why
-  refine ⟨(ans, out'), s', [.hostRefused T (.call nm c) why], hcall, ?_, ?_, ?_⟩
+  have hne := neutral_hostRefused ((tcpHostForm config.receive_bytes key).clock l now)
+    (.call nm c) why
+  refine ⟨(ans, out'), s',
+    [.hostRefused ((tcpHostForm config.receive_bytes key).clock l now) (.call nm c) why],
+    hcall, ?_, ?_, ?_⟩
   · have hh := toHostLog_neutral hne l []
     have ho := owedState_neutral hne l []
     have hp := pendingReports_neutral hne l []
     simp only [List.append_nil] at hh ho hp
-    refine frame laws config hrel hstep ⟨hh, ho, hp, fun x hx => List.mem_append_left _ hx,
-      hk.allowed.2.2.2⟩ ?_ hk
+    have hlatle : (tcpHostForm config.receive_bytes key).latest l ≤
+        (tcpHostForm config.receive_bytes key).latest
+          (l ++ [.hostRefused ((tcpHostForm config.receive_bytes key).clock l now) (.call nm c) why]) := by
+      rw [TcpLayerTopCloseLog.latest_append]; exact Nat.le_max_left _ _
+    refine frame laws config hrel hstep ⟨hh, ho, hp, fun t nm hx => List.mem_append_left _ hx,
+      hk.allowed.2.2.2,
+      fun hrec => recoverable_drop_neutral config.receive_bytes key hne (fun t nm h => nomatch h)
+        hlatle hrec⟩ ?_ hk
     rw [TcpLayerTopCloseLog.latest_append, latest_single]
-    have h1 := hrel.clock_inv.latest_le_clock
-    have h2 := hstep.clock_le
-    refine Nat.max_le.2 ⟨Nat.le_trans h1 h2, ?_⟩
-    show max now.val ((tcpHostForm config.receive_bytes key).latest l) ≤ s'.clock.val
-    exact Nat.max_le.2 ⟨hclk, Nat.le_trans h1 h2⟩
+    have h1 := hrel.clock_inv.clock_eq
+    show s'.clock.val = max ((tcpHostForm config.receive_bytes key).latest l)
+      (max now.val ((tcpHostForm config.receive_bytes key).latest l))
+    rw [hclk, h1]
+    omega
   · intro e he t' ht
     rw [List.mem_singleton] at he
     subst he
@@ -216,7 +225,7 @@ theorem call_close_stale {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
   | none =>
     obtain ⟨ha, ht, hb⟩ := hnone rfl
     subst ha ht hb
-    exact callObl_refused hrel hcall (step_same hrel hle) hclk (tcpNameId nm) .close
+    exact callObl_refused hrel hcall (step_same hrel hle) hnow1 (tcpNameId nm) .close
       .connectionDoesNotExist (fun _ => rfl) (Or.inr ⟨_, .connectionDoesNotExist, trivial, rfl⟩)
   | some r =>
     by_cases hg : r.generation = nm.generation
@@ -247,19 +256,19 @@ theorem call_close_stale {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         obtain ⟨te, hte, hans⟩ := herr _ hres
         simp only [tcp_error_of, Result.ok.injEq] at hte
         subst hte hans
-        exact callObl_refused hrel hcall hstep hclk (tcpNameId nm) .close
+        exact callObl_refused hrel hcall hstep hnow1 (tcpNameId nm) .close
           .connectionDoesNotExist (fun _ => rfl) (Or.inr ⟨_, .connectionDoesNotExist, trivial, rfl⟩)
       · have hres := (hfin hf).1
         obtain ⟨te, hte, hans⟩ := herr _ hres
         simp only [tcp_error_of, Result.ok.injEq] at hte
         subst hte hans
-        exact callObl_refused hrel hcall hstep hclk (tcpNameId nm) .close
+        exact callObl_refused hrel hcall hstep hnow1 (tcpNameId nm) .close
           .connectionClosing (fun _ => rfl) (Or.inr ⟨_, .connectionClosing, trivial, rfl⟩)
     · obtain ⟨ha, hb, hset⟩ := hmis r rfl hg
       subst ha
       have hstep := step_rowset hrel hle hrow hset (X := r.now) rfl (Nat.le_refl _)
         (Nat.le_trans (hrel.clock_inv.row_now_le _ r (slot_of_row hrel hrow)) hle) hb
-      exact callObl_refused hrel hcall hstep hclk (tcpNameId nm) .close
+      exact callObl_refused hrel hcall hstep hnow1 (tcpNameId nm) .close
         .connectionDoesNotExist (fun _ => rfl) (Or.inr ⟨_, .connectionDoesNotExist, trivial, rfl⟩)
 
 /-- **Phase 3, `call_abort`, for a name that holds no connection**: no row
@@ -280,7 +289,7 @@ theorem call_abort_stale {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
   | none =>
     obtain ⟨ha, ht, hb⟩ := hnone rfl
     subst ha ht hb
-    exact callObl_refused hrel hcall (step_same hrel hle) hclk (tcpNameId nm) .abort
+    exact callObl_refused hrel hcall (step_same hrel hle) hnow1 (tcpNameId nm) .abort
       .connectionDoesNotExist (fun _ => rfl) (Or.inr ⟨_, .connectionDoesNotExist, trivial, rfl⟩)
   | some r =>
     by_cases hg : r.generation = nm.generation
@@ -306,13 +315,13 @@ theorem call_abort_stale {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       obtain ⟨te, hte, hans⟩ := herr _ hres
       simp only [tcp_error_of, Result.ok.injEq] at hte
       subst hte hans
-      exact callObl_refused hrel hcall hstep hclk (tcpNameId nm) .abort
+      exact callObl_refused hrel hcall hstep hnow1 (tcpNameId nm) .abort
         .connectionDoesNotExist (fun _ => rfl) (Or.inr ⟨_, .connectionDoesNotExist, trivial, rfl⟩)
     · obtain ⟨ha, hb, hset⟩ := hmis r rfl hg
       subst ha
       have hstep := step_rowset hrel hle hrow hset (X := r.now) rfl (Nat.le_refl _)
         (Nat.le_trans (hrel.clock_inv.row_now_le _ r (slot_of_row hrel hrow)) hle) hb
-      exact callObl_refused hrel hcall hstep hclk (tcpNameId nm) .abort
+      exact callObl_refused hrel hcall hstep hnow1 (tcpNameId nm) .abort
         .connectionDoesNotExist (fun _ => rfl) (Or.inr ⟨_, .connectionDoesNotExist, trivial, rfl⟩)
 
 end TcpLayerTopCloseStale

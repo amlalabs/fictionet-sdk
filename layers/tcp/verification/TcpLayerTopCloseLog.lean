@@ -113,13 +113,14 @@ end times
 
 section mono
 
-variable {log log' : List (CallsEv Msg)} (sub : ∀ x, x ∈ log → x ∈ log')
+variable {log log' : List (CallsEv Msg)}
+  (sub : ∀ t nm, CallsEv.deferred t nm ∈ log → CallsEv.deferred t nm ∈ log')
 include sub
 
 theorem ackDeferredBelow_mono {nm : Nat} {rx : Rx} (h : AckDeferredBelow log nm rx) :
     AckDeferredBelow log' nm rx := by
   obtain ⟨t, ht, h1, h2⟩ := h
-  exact ⟨t, sub _ ht, h1, h2⟩
+  exact ⟨t, sub _ _ ht, h1, h2⟩
 
 theorem ackDeadlinesOkCalls_mono {nm : Nat} {a : Agreed} {tr : List Event}
     (h : AckDeadlinesOkCalls log nm a tr) : AckDeadlinesOkCalls log' nm a tr := by
@@ -188,8 +189,9 @@ theorem finished_neutral {l m : List (CallsEv Msg)} {e : CallsEv Msg} {t : Nat}
     (h : (tcpHostForm rb key).Finished (l ++ m)) :
     (tcpHostForm rb key).Finished (l ++ [e] ++ m) := by
   obtain ⟨⟨cs, hr, hack, hlive⟩, ho, hp, hnd⟩ := h
-  have sub : ∀ x, x ∈ l ++ m → x ∈ l ++ [e] ++ m := by
-    intro x hx
+  have sub : ∀ t nm, CallsEv.deferred t nm ∈ l ++ m →
+      CallsEv.deferred t nm ∈ l ++ [e] ++ m := by
+    intro t nm hx
     rcases List.mem_append.1 hx with hx | hx
     · exact List.mem_append_left _ (List.mem_append_left _ hx)
     · exact List.mem_append_right _ hx
@@ -206,6 +208,45 @@ theorem finished_neutral {l m : List (CallsEv Msg)} {e : CallsEv Msg} {t : Nat}
   · rw [pendingReports_neutral he]; exact hp
   · exact nonDecreasing_insert hnd het
       (fun x hx tx htx => Nat.le_trans (time_le_latest rb key l x hx tx htx) hlt) hm
+
+/-- `Finished` of `l ++ [e] ++ m` gives `Finished` of `l ++ m` for a neutral
+`e` that is no deferral. -/
+theorem finished_drop_neutral {l m : List (CallsEv Msg)} {e : CallsEv Msg}
+    (he : Neutral e) (hnd : ∀ t nm, e ≠ CallsEv.deferred t nm)
+    (h : (tcpHostForm rb key).Finished (l ++ [e] ++ m)) :
+    (tcpHostForm rb key).Finished (l ++ m) := by
+  obtain ⟨⟨cs, hr, hack, hlive⟩, ho, hp, hnd'⟩ := h
+  have sub : ∀ t nm, CallsEv.deferred t nm ∈ l ++ [e] ++ m →
+      CallsEv.deferred t nm ∈ l ++ m := by
+    intro t nm hx
+    rcases List.mem_append.1 hx with hx | hx
+    · rcases List.mem_append.1 hx with hx | hx
+      · exact List.mem_append_left _ hx
+      · rw [List.mem_singleton] at hx
+        exact absurd hx.symm (hnd t nm)
+    · exact List.mem_append_right _ hx
+  have hh := toHostLog_neutral he l m
+  refine ⟨⟨cs, ?_, ?_, ?_⟩, ?_, ?_, ?_⟩
+  · rw [← hh]; exact hr
+  · rw [← hh]
+    intro nm hnm c hc
+    exact ackDeadlinesOkCalls_mono sub (hack nm hnm c hc)
+  · rw [← hh]
+    intro nm hnm
+    exact incLive_mono (fun c hc => incFinishedCalls_mono sub hc) _ (hlive nm hnm)
+  · rw [← owedState_neutral he]; exact ho
+  · rw [← pendingReports_neutral he]; exact hp
+  · exact List.Pairwise.sublist ((List.sublist_append_left l [e]).append (List.Sublist.refl m)) hnd'
+
+/-- A log recoverable from `t` after a neutral event that is no deferral was
+recoverable from any time up to `t` before it. -/
+theorem recoverable_drop_neutral {l : List (CallsEv Msg)} {e : CallsEv Msg} {t t' : Nat}
+    (he : Neutral e) (hnd : ∀ t nm, e ≠ CallsEv.deferred t nm) (hle : t' ≤ t)
+    (h : (tcpHostForm rb key).Recoverable (l ++ [e]) t) :
+    (tcpHostForm rb key).Recoverable l t' := by
+  obtain ⟨ext, own, from', fin⟩ := h
+  exact ⟨ext, own, fun x hx tx htx => Nat.le_trans hle (from' x hx tx htx),
+    finished_drop_neutral rb key he hnd fin⟩
 
 /-- A neutral event at `t`, no earlier than the log's latest time, keeps
 the log recoverable from `t`. -/
