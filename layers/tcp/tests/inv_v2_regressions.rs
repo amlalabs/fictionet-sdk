@@ -644,9 +644,23 @@ fn reg_f1_sack_options_subtracted_from_segment_mss() {
     // Also test with Timestamps enabled (header 32 + 8*1 SACK = 40, send_mss 1448).
     let mut a2 = make_big(23);
     let mut b2 = make_big(24);
+    b2.listen(0, 80, Bound::Any).expect("listen");
+    a2.connect(
+        0,
+        Ends {
+            network: Network::V4 {
+                source: A_IP,
+                destination: B_IP,
+            },
+            local_port: 18001,
+            remote_port: 80,
+        },
+        200,
+    )
+    .expect("connect");
     a2.rows[0].set_timestamps(true);
     b2.rows[0].set_timestamps(true);
-    establish_pair(&mut a2, &mut b2, 0, 18001, 80, 200);
+    settle(&mut a2, &mut b2, 200);
     assert_eq!(a2.rows[0].state, State::Established);
     assert_eq!(a2.rows[0].agreed.send_mss, 1448); // v4 1460 - 12 TS
     let ooo_seq2 = wire(a2.rows[0].recv.next + 100);
@@ -857,5 +871,293 @@ fn reg_icmp_report_guards() {
     assert!(
         a.reports_owed && a.rows[0].reports.pending,
         "valid TCP IPv4 ICMP error did not record a pending report"
+    );
+}
+
+/// v2.1 item 2a: Reusing a closed slot via `open_active` or `open_passive`
+/// MUST reset all per-connection settings to `Conn::closed` defaults, while
+/// `accept_syn` MUST inherit listener settings into `SynReceived`.
+#[test]
+fn reg_slot_reuse_resets_settings_and_accept_syn_inherits() {
+    use fictionet_layer_tcp::{
+        Algorithm, ChallengeLimit, Ecn, Idle, Nagle, ReportSwitch, RetransLimits,
+    };
+
+    let mut a = make_host(1, RESETS, 41);
+    let mut b = make_host(1, RESETS, 42);
+    establish_pair(&mut a, &mut b, 0, 21000, 80, 100);
+
+    // Mutate every per-connection setting away from its Conn::closed default.
+    {
+        let r = &mut a.rows[0];
+        r.set_nagle(false);
+        r.set_reports(false);
+        r.set_tos(0x28);
+        assert!(r.set_hop_limit(Some(42)));
+        r.set_keep_alive(5_000);
+        r.set_user_timeout(10_000);
+        r.set_r1(1_234);
+        r.set_r2(9_876);
+        r.ack_delay_ms = 75;
+        r.set_challenge_ack_limit(7);
+        r.challenge.count = 3;
+        r.set_timestamps(true);
+        r.set_ecn(true);
+        r.set_congestion_control(Algorithm::Cubic);
+    }
+
+    // Abort and flush the abort reset so slot 0 is closed and reusable.
+    a.rows[0].abort().expect("abort");
+    let mut out = vec![0u8; 1600];
+    let _ = a.pull(&mut out, 110);
+    assert_eq!(a.rows[0].state, State::Closed);
+
+    // 1. Reuse slot 0 via open_active: every setting must reset to defaults.
+    a.connect(
+        0,
+        Ends {
+            network: Network::V4 {
+                source: A_IP,
+                destination: B_IP,
+            },
+            local_port: 21001,
+            remote_port: 80,
+        },
+        120,
+    )
+    .expect("re-open active");
+    let r = &a.rows[0];
+    assert_eq!(r.nagle, Nagle::On, "nagle leaked across open_active");
+    assert_eq!(
+        r.reports.enabled,
+        ReportSwitch::On,
+        "reports.enabled leaked across open_active"
+    );
+    assert_eq!(r.tos, 0, "tos leaked across open_active");
+    assert_eq!(r.hop_limit, None, "hop_limit leaked across open_active");
+    assert_eq!(
+        r.keep_alive_ms, FAR,
+        "keep_alive_ms leaked across open_active"
+    );
+    assert_eq!(
+        r.user_timeout_ms, FAR,
+        "user_timeout_ms leaked across open_active"
+    );
+    assert_eq!(r.idle, Idle::Off, "idle leaked across open_active");
+    assert_eq!(
+        r.keep_alive_at, FAR,
+        "keep_alive_at leaked across open_active"
+    );
+    assert_eq!(
+        r.user_timeout_at, FAR,
+        "user_timeout_at leaked across open_active"
+    );
+    assert_eq!(
+        r.retrans.r1_ms,
+        RetransLimits::DEFAULT.r1_ms,
+        "r1_ms leaked across open_active"
+    );
+    assert_eq!(
+        r.retrans.r2_ms,
+        RetransLimits::DEFAULT.r2_ms,
+        "r2_ms leaked across open_active"
+    );
+    assert_eq!(r.ack_delay_ms, 0, "ack_delay_ms leaked across open_active");
+    assert_eq!(
+        r.challenge,
+        ChallengeLimit::DEFAULT,
+        "challenge leaked across open_active"
+    );
+    assert!(
+        !r.offer_timestamps,
+        "offer_timestamps leaked across open_active"
+    );
+    assert_eq!(r.ecn.enabled, Ecn::Off, "ecn leaked across open_active");
+    assert_eq!(
+        r.cc.algorithm,
+        Algorithm::Reno,
+        "cc.algorithm leaked across open_active"
+    );
+    assert_eq!(r.cold_mask, 0, "cold_mask leaked across open_active");
+
+    // Mutate settings again, abort, then reuse slot 0 via open_passive.
+    a.rows[0].set_tos(0x40);
+    a.rows[0].set_nagle(false);
+    a.rows[0].set_keep_alive(4_000);
+    a.rows[0].set_timestamps(true);
+    a.rows[0].set_ecn(true);
+    a.rows[0].set_congestion_control(Algorithm::Cubic);
+    a.rows[0].abort().expect("abort 2");
+    let _ = a.pull(&mut out, 130);
+
+    a.listen(0, 8080, Bound::Any).expect("re-open passive");
+    let r = &a.rows[0];
+    assert_eq!(r.nagle, Nagle::On, "nagle leaked across open_passive");
+    assert_eq!(r.tos, 0, "tos leaked across open_passive");
+    assert_eq!(
+        r.keep_alive_ms, FAR,
+        "keep_alive_ms leaked across open_passive"
+    );
+    assert_eq!(r.idle, Idle::Off, "idle leaked across open_passive");
+    assert!(
+        !r.offer_timestamps,
+        "offer_timestamps leaked across open_passive"
+    );
+    assert_eq!(r.ecn.enabled, Ecn::Off, "ecn leaked across open_passive");
+    assert_eq!(
+        r.cc.algorithm,
+        Algorithm::Reno,
+        "cc.algorithm leaked across open_passive"
+    );
+    assert_eq!(r.cold_mask, 0, "cold_mask leaked across open_passive");
+
+    // 2. Listener settings MUST inherit through accept_syn into SynReceived.
+    a.rows[0].set_tos(0x18);
+    a.rows[0].set_nagle(false);
+    a.rows[0].set_keep_alive(7_000);
+    a.rows[0].set_timestamps(true);
+    a.rows[0].set_ecn(true);
+    a.rows[0].set_congestion_control(Algorithm::Cubic);
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let syn = build_seg(&peer_net, 22000, 8080, 1234, 0, SYN, 1024, &[]);
+    assert_eq!(
+        a.take(&peer_net, &syn, Syns::Taken, 140),
+        fictionet_layer_tcp::Arrived::Row(0)
+    );
+    assert_eq!(a.rows[0].state, State::SynReceived);
+    assert_eq!(a.rows[0].tos, 0x18, "accept_syn lost listener tos");
+    assert_eq!(
+        a.rows[0].nagle,
+        Nagle::Off,
+        "accept_syn lost listener nagle"
+    );
+    assert_eq!(
+        a.rows[0].keep_alive_ms, 7_000,
+        "accept_syn lost listener keep_alive_ms"
+    );
+    assert!(
+        a.rows[0].offer_timestamps,
+        "accept_syn lost listener offer_timestamps"
+    );
+    assert_eq!(
+        a.rows[0].ecn.enabled,
+        Ecn::On,
+        "accept_syn lost listener ecn"
+    );
+    assert_eq!(
+        a.rows[0].cc.algorithm,
+        Algorithm::Cubic,
+        "accept_syn lost listener cc.algorithm"
+    );
+}
+
+/// v2.1 item 2b: Reusing a closed slot via `open_active` MUST reset
+/// `recv.irs = CYCLE` so `recv.irs <= recv.next` holds when the previous
+/// incarnation had `recv.irs > CYCLE`.
+#[test]
+fn reg_slot_reuse_open_active_resets_recv_irs_to_cycle() {
+    let mut a = make_host(1, RESETS, 43);
+    let mut b = make_host(1, RESETS, 44);
+    establish_pair(&mut a, &mut b, 0, 21100, 80, 100);
+    // Peer's ISN is non-zero (seeded), or force recv.irs strictly above CYCLE.
+    if a.rows[0].recv.irs == CYCLE {
+        a.rows[0].recv.irs = CYCLE + 5000;
+    }
+    assert!(a.rows[0].recv.irs > CYCLE);
+
+    a.rows[0].abort().expect("abort");
+    let mut out = vec![0u8; 1600];
+    let _ = a.pull(&mut out, 110);
+    assert_eq!(a.rows[0].state, State::Closed);
+
+    a.connect(
+        0,
+        Ends {
+            network: Network::V4 {
+                source: A_IP,
+                destination: B_IP,
+            },
+            local_port: 21101,
+            remote_port: 80,
+        },
+        120,
+    )
+    .expect("re-open active");
+    assert_eq!(
+        a.rows[0].recv.irs, CYCLE,
+        "open_active left stale recv.irs={} > recv.next={} (CYCLE)",
+        a.rows[0].recv.irs, a.rows[0].recv.next
+    );
+    assert!(a.rows[0].recv.irs <= a.rows[0].recv.next);
+}
+
+/// v2.1 item 6: `update_window_scaled` MUST use RFC 9293 §3.10.7.4 32-bit
+/// serial comparisons (`lt32`/`le32`) rather than lifted 64-bit `<`/`<=`,
+/// matching `TcpProtoSpec.sndStep` even across > 2 GiB gaps.
+#[test]
+fn reg_update_window_scaled_32bit_wrap_matches_rfc() {
+    let mut a = make_host(1, RESETS, 45);
+    let mut b = make_host(1, RESETS, 46);
+    establish_pair(&mut a, &mut b, 0, 21200, 80, 100);
+
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+
+    // Case 1: wl1 and recv.next are > 2^31 apart (HALF + 1000).
+    // 64-bit `wl1 < position` was true, whereas 32-bit `lt32(wire(wl1), wire(pos))`
+    // is false (`(pos - wl1) mod 2^32 = 0x8000_03e8 >= 0x8000_0000`).
+    a.rows[0].send.wl1 = CYCLE + 100;
+    a.rows[0].send.window = 2000;
+    a.rows[0].recv.next = CYCLE + (1u64 << 31) + 1100;
+    a.rows[0].recv.edge = a.rows[0].recv.next + 1024;
+    let seg1 = build_seg(
+        &peer_net,
+        80,
+        21200,
+        wire(a.rows[0].recv.next),
+        wire(a.rows[0].send.una),
+        ACK,
+        4096,
+        b"z",
+    );
+    assert_eq!(
+        a.take(&peer_net, &seg1, Syns::Taken, 110),
+        fictionet_layer_tcp::Arrived::Row(0)
+    );
+    assert_eq!(
+        a.rows[0].send.window, 2000,
+        "update_window_scaled used 64-bit < instead of 32-bit lt32 across > 2 GiB gap"
+    );
+
+    // Case 2: wl1 == position (mod 2^32) with wl2 and ack > 2^31 apart.
+    // 64-bit `wl2 <= ack` was true, whereas 32-bit `le32(wire(wl2), wire(ack))` is false.
+    a.rows[0].send.wl1 = a.rows[0].recv.next;
+    a.rows[0].send.wl2 = CYCLE + 100;
+    a.rows[0].send.una = CYCLE + (1u64 << 31) + 1100;
+    a.rows[0].send.next = a.rows[0].send.una;
+    a.rows[0].send.max = a.rows[0].send.una;
+    a.rows[0].send.window = 3000;
+    let seg2 = build_seg(
+        &peer_net,
+        80,
+        21200,
+        wire(a.rows[0].recv.next),
+        wire(a.rows[0].send.una),
+        ACK,
+        5120,
+        b"w",
+    );
+    assert_eq!(
+        a.take(&peer_net, &seg2, Syns::Taken, 120),
+        fictionet_layer_tcp::Arrived::Row(0)
+    );
+    assert_eq!(
+        a.rows[0].send.window, 3000,
+        "update_window_scaled used 64-bit <= instead of 32-bit le32 on wl2 tie-break"
     );
 }

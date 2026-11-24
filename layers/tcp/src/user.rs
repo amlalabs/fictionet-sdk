@@ -10,12 +10,13 @@ use crate::arrive::Seg;
 use crate::assemble::Run;
 use crate::congestion::Congestion;
 use crate::conn::{
-    Bound, COLD_DEFERRED, COLD_RX, CloseReport, Conn, DEFAULT_MSS_V4, DEFAULT_MSS_V6, Ecn,
-    EcnState, Ends, Fin, IcmpReport, Isn, MSS_V4, MSS_V6, Opened, RecvCold, ReopenState, Reset,
-    Sack, SendCold, Stamps, State, Timers,
+    Bound, COLD_DEFERRED, COLD_RX, Cc, ChallengeLimit, CloseReport, Conn, DEFAULT_MSS_V4,
+    DEFAULT_MSS_V6, Ecn, EcnState, Ends, Fin, IcmpReport, Idle, Isn, MSS_V4, MSS_V6, Nagle, Opened,
+    RecvCold, ReopenState, ReportSwitch, Reset, RetransLimits, Sack, SendCold, Stamps, State,
+    Timers,
 };
 use crate::output::shift_for;
-use crate::seq::CYCLE;
+use crate::seq::{CYCLE, FAR};
 
 /// Why a call was refused and not serviced (section 3.10): the RFC's
 /// errors, each in its own words.
@@ -274,6 +275,30 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.isn = Isn::Seated;
     }
 
+    /// Resets per-connection settings to their `Conn::closed` defaults so
+    /// reusing a closed slot never leaks configuration from a prior
+    /// incarnation.
+    #[cold]
+    #[inline(never)]
+    const fn reset_settings(&mut self) {
+        self.nagle = Nagle::On;
+        self.reports.enabled = ReportSwitch::On;
+        self.tos = 0;
+        self.hop_limit = None;
+        self.keep_alive_ms = FAR;
+        self.user_timeout_ms = FAR;
+        self.idle = Idle::Off;
+        self.keep_alive_at = FAR;
+        self.user_timeout_at = FAR;
+        self.retrans = RetransLimits::DEFAULT;
+        self.ack_delay_ms = 0;
+        self.challenge = ChallengeLimit::DEFAULT;
+        self.offer_timestamps = false;
+        self.ecn = EcnState::OFF;
+        self.cc = Cc::DEFAULT;
+        self.refresh_cold_mask();
+    }
+
     /// An active OPEN to `ends` at `now` (section 3.10.1): SYN-SENT; the
     /// SYN goes at the next pull, with the ISN chosen then. In LISTEN the
     /// connection changes from passive to active.
@@ -287,6 +312,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if let Some(e) = self.open_active_refusal(&ends) {
             return Err(e);
         }
+        self.reset_settings();
         self.owes = true;
         self.ends = ends;
         self.tx_base_sum = segment::pseudo_const(&ends.network)
@@ -307,6 +333,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.agreed.send_mss = mss.1;
         self.congestion =
             Congestion::opened(mss.1, self.send.iss, crate::congestion::Repair::Partial);
+        self.recv.irs = CYCLE;
         self.recv.edge = CYCLE;
         self.recv.next = CYCLE;
         self.recv_cold.consumed = CYCLE;
@@ -329,6 +356,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if let Some(e) = self.open_passive_refusal() {
             return Err(e);
         }
+        self.reset_settings();
         self.ends.local_port = port;
         self.ends.remote_port = 0;
         self.bound = bound;
@@ -669,15 +697,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Enables or disables Nagle's algorithm (RFC 9293 section 3.7.4, MUST-17).
     pub const fn set_nagle(&mut self, enabled: bool) {
-        self.nagle = if enabled {
-            crate::conn::Nagle::On
-        } else {
-            crate::conn::Nagle::Off
-        };
+        self.nagle = if enabled { Nagle::On } else { Nagle::Off };
     }
 
     /// Turns Nagle's algorithm off: small segments go at once.
     pub const fn set_nagle_off(&mut self) {
-        self.nagle = crate::conn::Nagle::Off;
+        self.nagle = Nagle::Off;
     }
 }

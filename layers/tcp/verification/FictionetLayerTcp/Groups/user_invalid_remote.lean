@@ -22,6 +22,7 @@ public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.Tcp_step_clock
 public import FictionetLayerTcp.Groups.user_CallError
 public import FictionetLayerTcp.Groups.Tcp_connect_conflicts_loop
+public import FictionetLayerTcp.Groups.user_Conn_reset_settings
 public import FictionetLayerTcp.Groups.user_Conn_mss_for
 public import FictionetLayerTcp.Groups.user_unspecified_remote
 @[expose] public section
@@ -99,19 +100,23 @@ def user.Conn.open_active
   let o ← user.Conn.open_active_refusal self ends
   match o with
   | none =>
+    let self1 ←
+      user.Conn.reset_settings coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self
     let i ← fictionet_proto_tcp.segment.pseudo_const ends.network
     let i1 ← lift (core.convert.num.FromU64U16.from ends.local_port)
     let i2 ← i + i1
     let i3 ← lift (core.convert.num.FromU64U16.from ends.remote_port)
     let i4 ← i2 + i3
     let i5 ← fictionet_proto_tcp.segment.max_segment_len ends.network
-    let i6 ← lift (core.num.U64.wrapping_add self.generation 1#u64)
-    let self1 ←
+    let i6 ← lift (core.num.U64.wrapping_add self1.generation 1#u64)
+    let self2 ←
       user.Conn.start_sending coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst
         {
-          self
+          self1
             with
             owes := true,
             now,
@@ -126,21 +131,26 @@ def user.Conn.open_active
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst ends.network
     let c ←
-      congestion.Congestion.opened i8 self1.send.iss congestion.Repair.Partial
-    let self2 ←
+      congestion.Congestion.opened i8 self2.send.iss congestion.Repair.Partial
+    let self3 ←
       conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst
         {
-          self1
+          self2
             with
             state := conn.State.SynSent,
-            agreed := { self1.agreed with send_mss := i8, receive_mss := i7 },
-            recv := { self1.recv with next := seq.CYCLE, edge := seq.CYCLE },
+            agreed := { self2.agreed with send_mss := i8, receive_mss := i7 },
+            recv :=
+              {
+                self2.recv
+                  with
+                  next := seq.CYCLE, edge := seq.CYCLE, irs := seq.CYCLE
+              },
             congestion := c,
             reports :=
               {
-                self1.reports
+                self2.reports
                   with
                   close := conn.CloseReport.None,
                   urgent := false,
@@ -149,9 +159,9 @@ def user.Conn.open_active
                   pending := false
               },
             reopen := conn.ReopenState.NONE,
-            recv_cold := { self1.recv_cold with consumed := seq.CYCLE }
+            recv_cold := { self2.recv_cold with consumed := seq.CYCLE }
         }
-    ok (core.result.Result.Ok (), { self2 with changed := true })
+    ok (core.result.Result.Ok (), { self3 with changed := true })
   | some e => ok (core.result.Result.Err e, self)
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::connect]:
