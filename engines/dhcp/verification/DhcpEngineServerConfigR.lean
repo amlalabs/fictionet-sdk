@@ -332,7 +332,7 @@ theorem authority_spec (c : server.config.Config) (a : U32) :
       cases hpa
 
 theorem net_of_spec (r : server.request.Request) (m : Dhcp.Message) (iface : U32)
-    (hr : ReqOf r m) (hk : r.kind = .Request) :
+    {j : List U8} (hr : ReqOf r m j) (hk : r.kind = .Request) :
     ∃ n, server.receive.net_of r iface = ok n ∧ ip n = Dhcp.netOf m (ip iface) := by
   unfold server.receive.net_of
   rw [hk]

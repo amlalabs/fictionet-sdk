@@ -23,50 +23,50 @@ namespace DhcpServerGrantItems
 
 /-- The options of an offer or acknowledgement before its parameters. -/
 def gItems (answer : server.reply.Answer) (w : List U8) (lease : Duration) (t1 t2 : Option Duration)
-    (r : server.request.Request) : List (U8 × List U8) :=
+    (r : server.request.Request) (j : List U8) : List (U8 × List U8) :=
   [(53#u8, [typeOctet answer]), (54#u8, w), (51#u8, durL lease)] ++ tItem 58#u8 t1 ++
-    tItem 59#u8 t2 ++ closingItems r answer
+    tItem 59#u8 t2 ++ closingItems r j answer
 
 theorem gitems_codes (answer : server.reply.Answer) (w : List U8) (lease : Duration)
-    (t1 t2 : Option Duration) (r : server.request.Request) (x : U8 × List U8)
-    (hx : x ∈ gItems answer w lease t1 t2 r) :
+    (t1 t2 : Option Duration) (r : server.request.Request) (j : List U8) (x : U8 × List U8)
+    (hx : x ∈ gItems answer w lease t1 t2 r j) :
     x.1 = 53#u8 ∨ x.1 = 54#u8 ∨ x.1 = 51#u8 ∨ x.1 = 58#u8 ∨ x.1 = 59#u8 ∨
       (x.1 = 61#u8 ∧ r.client_id.present = true) ∨ x.1 = 56#u8 := by
-  have hx' : x.1 ∈ (gItems answer w lease t1 t2 r).map Prod.fst := List.mem_map_of_mem hx
+  have hx' : x.1 ∈ (gItems answer w lease t1 t2 r j).map Prod.fst := List.mem_map_of_mem hx
   unfold gItems closingItems tItem at hx'
   cases t1 <;> cases t2 <;> cases hp : r.client_id.present <;> simp [hp] at hx' ⊢ <;> tauto
 
 theorem gitems_nodup (answer : server.reply.Answer) (w : List U8) (lease : Duration)
-    (t1 t2 : Option Duration) (r : server.request.Request) :
-    ((gItems answer w lease t1 t2 r).map Prod.fst).Nodup := by
+    (t1 t2 : Option Duration) (r : server.request.Request) (j : List U8) :
+    ((gItems answer w lease t1 t2 r j).map Prod.fst).Nodup := by
   unfold gItems closingItems tItem
   cases t1 <;> cases t2 <;> cases r.client_id.present <;>
     simp only [List.map_cons, List.map_nil, List.cons_append, List.nil_append,
       Bool.false_eq_true, ↓reduceIte] <;> decide
 
 theorem gitems_none (answer : server.reply.Answer) (w : List U8) (lease : Duration)
-    (t1 t2 : Option Duration) (r : server.request.Request) (t : UInt8)
+    (t1 t2 : Option Duration) (r : server.request.Request) (j : List U8) (t : UInt8)
     (h : t ≠ 51 ∧ t ≠ 53 ∧ t ≠ 54 ∧ t ≠ 56 ∧ t ≠ 58 ∧ t ≠ 59 ∧ t ≠ 61) :
-    optsOf (gItems answer w lease t1 t2 r) t = none := by
+    optsOf (gItems answer w lease t1 t2 r j) t = none := by
   apply optsOf_none
   intro x hx hxt
   obtain ⟨h51, h53, h54, h56, h58, h59, h61⟩ := h
-  rcases gitems_codes answer w lease t1 t2 r x hx with e | e | e | e | e | ⟨e, -⟩ | e <;>
+  rcases gitems_codes answer w lease t1 t2 r j x hx with e | e | e | e | e | ⟨e, -⟩ | e <;>
     rw [e] at hxt <;> exact absurd hxt.symm (by assumption)
 
 /-- `grant_options`: the options of an offer or acknowledgement. -/
-theorem grant_options_spec {c p k r prm m net binding} (h : Sel c p k r prm m net binding)
+theorem grant_options_spec {c p k r j prm m net binding} (h : Sel c p k r j prm m net binding)
     (d : server.select.Draft) (hd : DraftOk d) (answer : server.reply.Answer)
     (gr : server.receive.Grant) (hl : gr.lease ≠ .Seconds 0#u32)
     (hp1 : WireOpt (c.pools.val[p.val]'h.pool).renewal_time)
     (hp2 : WireOpt (c.pools.val[p.val]'h.pool).rebinding_time) :
-    ∃ b d', server.receive.grant_options d ⟨c, p, k, r, prm⟩ answer gr = ok (b, d') ∧
+    ∃ b d', server.receive.grant_options d ⟨c, p, k, r, j, prm⟩ answer gr = ok (b, d') ∧
       DraftOk d' ∧
       (b = true → ∃ w c1 c2 a1 b1 o,
         octs w = DhcpHostDefaults.wordBytes (ip (c.pools.val[p.val]'h.pool).server_address) ∧
         LeaseOk c binding net m gr.lease c1 c2 a1 b1 ∧
         itemsOf d' = itemsOf d ++ gItems answer w gr.lease (pickT c1 a1.value)
-          (pickT c2 b1.value) r ++ paramList ⟨c, p, k, r, prm⟩ 1 ∧
+          (pickT c2 b1.value) r j.val ++ paramList ⟨c, p, k, r, j, prm⟩ 1 ∧
         server.receive.draft_mask d' = ok o ∧ usable gr.address o = ok true) := by
   unfold server.receive.grant_options
   rw [DhcpEncode.slice_idx _ _ h.pool, bind_ok]
@@ -82,7 +82,7 @@ theorem grant_options_spec {c p k r prm m net binding} (h : Sel c p k r prm m ne
   · exact ⟨false, d2, rfl, hd2, fun h => by cases h⟩
   obtain ⟨c1, c2, a1, bb1, hok, hi2⟩ := hi2 rfl
   simp only [↓reduceIte]
-  obtain ⟨b3, d3, hc3, hd3, hi3, -⟩ := closing_spec d2 r answer hd2 h.req.clientIdLen
+  obtain ⟨b3, d3, hc3, hd3, hi3, -⟩ := closing_spec d2 r j answer hd2 h.req.clientIdIn
   rw [bind_pair _ b3 d3 _ hc3]
   cases b3
   · exact ⟨false, d3, rfl, hd3, fun h => by cases h⟩
@@ -127,12 +127,12 @@ open DhcpServerView DhcpServerDraft DhcpServerEncode DhcpServerReplyMsg DhcpServ
 namespace DhcpServerGrant
 
 /-- The selection an offer or acknowledgement is made from: the client's binding. -/
-theorem sel_of_grant {c p k r m rx out} {prm : server.Params} {B : Option Dhcp.Binding}
-    (hp : ReplyPremises c p k r m rx out)
+theorem sel_of_grant {c p k r j m rx out} {prm : server.Params} {B : Option Dhcp.Binding}
+    (hp : ReplyPremises c p k r j m rx out)
     (hbind : ∀ code, (B.bind fun b => b.params code) = paramsOf prm code)
     (hcount : prm.count.val ≤ 154)
     (hstored : ∀ e ∈ prm.entries.val.take prm.count.val, e.start.val + e.length.val ≤ 308) :
-    Sel c p k r prm m (Dhcp.netOf m rx) B where
+    Sel c p k r j prm m (Dhcp.netOf m rx) B where
   cfg := cfg_of_sound c hp.sound
   pool := hp.pool
   net := by
@@ -241,26 +241,26 @@ theorem octs_one (x : U8) : octs [x] = [oct x] := rfl
 
 /-- The options before the parameters, looked up. -/
 theorem gopts (answer : server.reply.Answer) (w : List U8) (lease : Duration)
-    (t1 t2 : Option Duration) (r : server.request.Request) :
-    optsOf (gItems answer w lease t1 t2 r) 53 = some [oct (typeOctet answer)] ∧
-    optsOf (gItems answer w lease t1 t2 r) 54 = some (octs w) ∧
-    optsOf (gItems answer w lease t1 t2 r) 51 = some (durBytes lease) ∧
-    optsOf (gItems answer w lease t1 t2 r) 58 = t1.map durBytes ∧
-    optsOf (gItems answer w lease t1 t2 r) 59 = t2.map durBytes ∧
-    optsOf (gItems answer w lease t1 t2 r) 61 = (if r.client_id.present = true then
-      some (octs (r.client_id.bytes.val.take r.client_id.length.val)) else none) := by
+    (t1 t2 : Option Duration) (r : server.request.Request) (j : List U8) :
+    optsOf (gItems answer w lease t1 t2 r j) 53 = some [oct (typeOctet answer)] ∧
+    optsOf (gItems answer w lease t1 t2 r j) 54 = some (octs w) ∧
+    optsOf (gItems answer w lease t1 t2 r j) 51 = some (durBytes lease) ∧
+    optsOf (gItems answer w lease t1 t2 r j) 58 = t1.map durBytes ∧
+    optsOf (gItems answer w lease t1 t2 r j) 59 = t2.map durBytes ∧
+    optsOf (gItems answer w lease t1 t2 r j) 61 = (if r.client_id.present = true then
+      some (octs (DhcpServerStep.valueOf j r.client_id)) else none) := by
   cases t1 <;> cases t2 <;> cases hp : r.client_id.present <;>
     simp [gItems, tItem, closingItems, optsOf_cons, optsOf_nil, oct53, oct54,
       oct51, oct58, oct59, oct56, oct61, octs_durL, hp, octs_one]
 
 /-- What an option before the parameters is. -/
 theorem mem_gitems (answer : server.reply.Answer) (w : List U8) (lease : Duration)
-    (t1 t2 : Option Duration) (r : server.request.Request) (x : U8 × List U8)
-    (hx : x ∈ gItems answer w lease t1 t2 r) :
+    (t1 t2 : Option Duration) (r : server.request.Request) (j : List U8) (x : U8 × List U8)
+    (hx : x ∈ gItems answer w lease t1 t2 r j) :
     x = (53#u8, [typeOctet answer]) ∨ x = (54#u8, w) ∨ x = (51#u8, durL lease) ∨
       (∃ v, t1 = some v ∧ x = (58#u8, durL v)) ∨ (∃ v, t2 = some v ∧ x = (59#u8, durL v)) ∨
       (r.client_id.present = true ∧
-        x = (61#u8, r.client_id.bytes.val.take r.client_id.length.val)) ∨
+        x = (61#u8, DhcpServerStep.valueOf j r.client_id)) ∨
       x = (56#u8, msgText answer) := by
   simp only [gItems, closingItems, List.mem_append, List.mem_cons, List.not_mem_nil, or_false]
     at hx
@@ -289,10 +289,10 @@ def sendOf : server.reply.Answer → Dhcp.Message → Dhcp.ServerSend
 
 /-- The reply `grant` builds: `GrantContract`'s conclusion. -/
 theorem grant_spec (c : server.config.Config) (p : Usize) (k : server.Key)
-    (r : server.request.Request) (prm : server.Params) (m : Dhcp.Message) (rx : Dhcp.IPv4)
-    (db : Dhcp.ServerDb) (answer : server.reply.Answer) (address : U32) (lease : Duration)
-    (out : Slice U8) (len : Usize) (dest : server.Dest) (params : server.Params) (out' : Slice U8)
-    (hp : ReplyPremises c p k r m rx out)
+    (r : server.request.Request) (j : Slice U8) (prm : server.Params) (m : Dhcp.Message)
+    (rx : Dhcp.IPv4) (db : Dhcp.ServerDb) (answer : server.reply.Answer) (address : U32)
+    (lease : Duration) (out : Slice U8) (len : Usize) (dest : server.Dest) (params : server.Params)
+    (out' : Slice U8) (hp : ReplyPremises c p k r j m rx out)
     (hbind : ∀ code, ((db.binding ((specCfg c).key m rx)).bind fun b => b.params code) =
       paramsOf prm code)
     (hcount : prm.count.val ≤ 154)
@@ -301,7 +301,7 @@ theorem grant_spec (c : server.config.Config) (p : Usize) (k : server.Key)
     (hl0 : lease ≠ .Seconds 0#u32) (hwire : lease ≠ .Seconds 4294967295#u32)
     (hans : (answer = .Offer ∧ m.msgType = some .discover) ∨
       (answer = .Ack ∧ m.msgType = some .request ∧ m.requestAddr = some (ip address)))
-    (h : server.receive.grant ⟨c, p, k, r, prm⟩ answer address lease out =
+    (h : server.receive.grant ⟨c, p, k, r, j, prm⟩ answer address lease out =
       ok (some (len, dest, params), out')) :
     let b := octs (out'.val.take len.val)
     ReplyFacts c rx db m (sendOf answer m) len dest out' ∧
@@ -336,7 +336,7 @@ theorem grant_spec (c : server.config.Config) (p : Usize) (k : server.Key)
   have hpool := hp.pool
   have hreq := hp.req
   generalize hB : db.binding ((specCfg c).key m rx) = B at hbind
-  have hsel : Sel c p k r prm m (Dhcp.netOf m rx) B := sel_of_grant hp hbind hcount hstored
+  have hsel : Sel c p k r j prm m (Dhcp.netOf m rx) B := sel_of_grant hp hbind hcount hstored
   have hcfg := hsel.cfg
   obtain ⟨hBc, hBl⟩ := binding_facts prm B hbind hcodes
   have hmem : c.pools.val[p.val]'hpool ∈ c.pools.val := List.getElem_mem hpool
@@ -377,18 +377,18 @@ theorem grant_spec (c : server.config.Config) (p : Usize) (k : server.Key)
   generalize hT1 : pickT c1 a1.value = T1 at hitems
   generalize hT2 : pickT c2 b1.value = T2 at hitems
   -- the codes
-  have hparam_sel : ∀ x ∈ paramList ⟨c, p, k, r, prm⟩ 1, selected x.1 = true :=
-    fun x hx => (paramList_mem ⟨c, p, k, r, prm⟩ _ 1 rfl x hx).2.2.1
-  have hall : ((gItems answer w lease T1 T2 r ++ paramList ⟨c, p, k, r, prm⟩ 1).map Prod.fst).Nodup := by
+  have hparam_sel : ∀ x ∈ paramList ⟨c, p, k, r, j, prm⟩ 1, selected x.1 = true :=
+    fun x hx => (paramList_mem ⟨c, p, k, r, j, prm⟩ _ 1 rfl x hx).2.2.1
+  have hall : ((gItems answer w lease T1 T2 r j.val ++ paramList ⟨c, p, k, r, j, prm⟩ 1).map Prod.fst).Nodup := by
     rw [List.map_append, List.nodup_append]
-    refine ⟨gitems_nodup answer w lease T1 T2 r, paramList_nodup ⟨c, p, k, r, prm⟩ _ 1 rfl, ?_⟩
+    refine ⟨gitems_nodup answer w lease T1 T2 r j.val, paramList_nodup ⟨c, p, k, r, j, prm⟩ _ 1 rfl, ?_⟩
     intro a ha b' hb hab
     subst hab
     obtain ⟨x, hx, rfl⟩ := List.mem_map.mp ha
     obtain ⟨y, hy, hyx⟩ := List.mem_map.mp hb
     have hr := selected_range _ (hparam_sel y hy)
     rw [hyx] at hr
-    rcases gitems_codes answer w lease T1 T2 r x hx with e | e | e | e | e | ⟨e, -⟩ | e <;>
+    rcases gitems_codes answer w lease T1 T2 r j.val x hx with e | e | e | e | e | ⟨e, -⟩ | e <;>
       rw [e] at hr <;> simp at hr
   have hnd : ((itemsOf d4).map Prod.fst).Nodup := by rw [hitems]; exact hall
   -- the recorded parameters
@@ -401,7 +401,7 @@ theorem grant_spec (c : server.config.Config) (p : Usize) (k : server.Key)
     intro x hx hc
     rw [hitems] at hx
     rcases List.mem_append.mp hx with hx | hx
-    · rcases mem_gitems answer w lease T1 T2 r x hx with e | e | e | ⟨v, -, e⟩ | ⟨v, -, e⟩ |
+    · rcases mem_gitems answer w lease T1 T2 r j.val x hx with e | e | e | ⟨v, -, e⟩ | ⟨v, -, e⟩ |
           ⟨-, e⟩ | e <;> subst e
       · exact absurd hc (by dsimp only; decide)
       · exact absurd hc (by dsimp only; decide)
@@ -410,7 +410,7 @@ theorem grant_spec (c : server.config.Config) (p : Usize) (k : server.Key)
       · simp [durL_length]
       · exact absurd hc (by dsimp only; decide)
       · exact absurd hc (by dsimp only; decide)
-    · have hm := paramList_mem ⟨c, p, k, r, prm⟩ _ 1 rfl x hx
+    · have hm := paramList_mem ⟨c, p, k, r, j, prm⟩ _ 1 rfl x hx
       obtain ⟨pk, hpk, -, hpb⟩ := choice_spec hsel x.1
       rw [pickOf_eq _ _ pk hpk] at hm
       rw [hm.2.2.2, Option.map_some] at hpb
@@ -431,7 +431,7 @@ theorem grant_spec (c : server.config.Config) (p : Usize) (k : server.Key)
       (fun d => ok (some (n, d, P), out1))) = ok (some (len, dest, params), out') at h
   rw [DhcpEncode.slice_idx _ _ hpool, bind_ok] at h
   obtain ⟨hn548, hnle, hconf, hbo⟩ :=
-    encode_spec c r answer fx d4 out n d5 out1 hd4 hnd hp.room hreq.prlLen hfxs.1 henc
+    encode_spec c r j answer fx d4 out n d5 out1 hd4 hnd hp.room hreq.prlIn hfxs.1 henc
   obtain ⟨hop, hht, hhl, hho, hxid, hse, hgi, hch, hres, hyi, hci', -, hbr⟩ :=
     header_facts c r answer address fx m hreq (snameOf c answer) (fileOf c answer) (itemsOf d4) hfxs
   obtain ⟨dst, hdst, hsrc, hrdo⟩ := destination_spec c r answer address
@@ -443,25 +443,25 @@ theorem grant_spec (c : server.config.Config) (p : Usize) (k : server.Key)
   -- the message
   generalize hmm : replyMsg fx (snameOf c answer) (fileOf c answer) (itemsOf d4) = mm at *
   have hmsg : msgOf b = mm := msgOf_of_conforms b mm hconf
-  have hopts : mm.opts = optsOf (gItems answer w lease T1 T2 r ++ paramList ⟨c, p, k, r, prm⟩ 1) := by
+  have hopts : mm.opts = optsOf (gItems answer w lease T1 T2 r j.val ++ paramList ⟨c, p, k, r, j, prm⟩ 1) := by
     rw [← hmm, ← hitems]; rfl
-  have hparam_range : ∀ x ∈ paramList ⟨c, p, k, r, prm⟩ 1, x.1.val < 50 ∨ 61 < x.1.val :=
+  have hparam_range : ∀ x ∈ paramList ⟨c, p, k, r, j, prm⟩ 1, x.1.val < 50 ∨ 61 < x.1.val :=
     fun x hx => (selected_range _ (hparam_sel x hx)).2.2
   have hG : ∀ t : UInt8, 50 ≤ t.toNat → t.toNat ≤ 61 →
-      mm.opts t = optsOf (gItems answer w lease T1 T2 r) t := by
+      mm.opts t = optsOf (gItems answer w lease T1 T2 r j.val) t := by
     intro t h1 h2
-    rw [hopts, optsOf_append, optsOf_none (paramList ⟨c, p, k, r, prm⟩ 1) t (fun x hx he => by
+    rw [hopts, optsOf_append, optsOf_none (paramList ⟨c, p, k, r, j, prm⟩ 1) t (fun x hx he => by
       have := hparam_range x hx
       have hv : t.toNat = x.1.val := by rw [← he]; rfl
       omega), Option.or_none]
-  obtain ⟨g53, g54, g51, g58, g59, g61⟩ := gopts answer w lease T1 T2 r
+  obtain ⟨g53, g54, g51, g58, g59, g61⟩ := gopts answer w lease T1 T2 r j.val
   have h53 : mm.opts 53 = some [oct (typeOctet answer)] := by rw [hG 53 (by decide) (by decide), g53]
   have h54 : mm.opts 54 = some (octs w) := by rw [hG 54 (by decide) (by decide), g54]
   have h51 : mm.opts 51 = some (durBytes lease) := by rw [hG 51 (by decide) (by decide), g51]
   have h58 : mm.opts 58 = T1.map durBytes := by rw [hG 58 (by decide) (by decide), g58]
   have h59 : mm.opts 59 = T2.map durBytes := by rw [hG 59 (by decide) (by decide), g59]
   have h61 : mm.opts 61 = (if r.client_id.present = true then
-      some (octs (r.client_id.bytes.val.take r.client_id.length.val)) else none) := by
+      some (octs (DhcpServerStep.valueOf j.val r.client_id)) else none) := by
     rw [hG 61 (by decide) (by decide), g61]
   have hd51 : mm.durationOpt 51 = some (durOf lease) := durOpt_of mm 51 lease rfl h51 hlw
   obtain ⟨⟨t1, hta⟩, ⟨t2, htb⟩, hfit, hbest⟩ := hlok
@@ -493,7 +493,7 @@ theorem grant_spec (c : server.config.Config) (p : Usize) (k : server.Key)
       rw [ofNat_toNat t 59 he (by omega)]; rfl))
     have hne : t ≠ 51 ∧ t ≠ 53 ∧ t ≠ 54 ∧ t ≠ 56 ∧ t ≠ 58 ∧ t ≠ 59 ∧ t ≠ 61 := by
       refine ⟨?_, ?_, ?_, ?_, h58n, h59n, ?_⟩ <;> intro he <;> subst he <;> simp at hr
-    rw [hopts, optsOf_append, gitems_none answer w lease T1 T2 r t hne, Option.none_or,
+    rw [hopts, optsOf_append, gitems_none answer w lease T1 T2 r j.val t hne, Option.none_or,
       params_opts_all]
     have hs : selected (DhcpRead.toW t) = true := by
       simp only [selected, Bool.and_eq_true, bne_iff_ne, ne_eq]
@@ -534,8 +534,8 @@ theorem grant_spec (c : server.config.Config) (p : Usize) (k : server.Key)
   have hpres : m.has 61 = r.client_id.present := by
     simp only [Dhcp.Message.has, hreq.clientId, octetsOf]
     cases r.client_id.present <;> rfl
-  have hin : ∀ x ∈ gItems answer w lease T1 T2 r ++ paramList ⟨c, p, k, r, prm⟩ 1,
-      oct x.1 ∈ (gItems answer w lease T1 T2 r ++ paramList ⟨c, p, k, r, prm⟩ 1).map
+  have hin : ∀ x ∈ gItems answer w lease T1 T2 r j.val ++ paramList ⟨c, p, k, r, j, prm⟩ 1,
+      oct x.1 ∈ (gItems answer w lease T1 T2 r j.val ++ paramList ⟨c, p, k, r, j, prm⟩ 1).map
         (fun q => oct q.1) := fun x hx => List.mem_map.mpr ⟨x, hx, rfl⟩
   have hmust : ∀ t, (Dhcp.serverOptionRule s t).mustHold (mm.has t) := by
     apply mustHold_all s mm _ (has_iff mm _ hopts)
@@ -549,12 +549,12 @@ theorem grant_spec (c : server.config.Config) (p : Usize) (k : server.Key)
         exact hin (54#u8, w) (List.mem_append_left _ (by simp [gItems]))
       · rw [ofNat_toNat t 61 e (by omega)]
         rw [hsreq, hpres] at e61
-        exact hin (61#u8, r.client_id.bytes.val.take r.client_id.length.val)
+        exact hin (61#u8, DhcpServerStep.valueOf j.val r.client_id)
           (List.mem_append_left _ (by simp [gItems, closingItems, e61]))
     · intro t ht
       obtain ⟨x, hx, rfl⟩ := List.mem_map.mp ht
       rcases List.mem_append.mp hx with hx | hx
-      · rcases mem_gitems answer w lease T1 T2 r x hx with e | e | e | ⟨v, -, e⟩ | ⟨v, -, e⟩ |
+      · rcases mem_gitems answer w lease T1 T2 r j.val x hx with e | e | e | ⟨v, -, e⟩ | ⟨v, -, e⟩ |
             ⟨e61, e⟩ | e <;> subst e <;> dsimp only
         · rcases hs with rfl | rfl <;> simp [Dhcp.serverOptionRule, oct53]
         · rcases hs with rfl | rfl <;> simp [Dhcp.serverOptionRule, oct54]
@@ -614,9 +614,9 @@ theorem grant_spec (c : server.config.Config) (p : Usize) (k : server.Key)
 
 /-- `grant` meets its contract. -/
 theorem grant_contract : GrantContract := by
-  intro c p k r prm m rx db answer address lease out len dest params out' hp hbind hcount hstored
+  intro c p k r j prm m rx db answer address lease out len dest params out' hp hbind hcount hstored
     hcodes hl0 hwire hans h
-  have := grant_spec c p k r prm m rx db answer address lease out len dest params out' hp hbind
+  have := grant_spec c p k r j prm m rx db answer address lease out len dest params out' hp hbind
     hcount hstored hcodes hl0 hwire hans h
   rcases hans with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> exact this
 

@@ -109,7 +109,8 @@ def server.receive.grant
     | some p =>
       let fixed ← server.reply.fixed ctx.config ctx.request answer address
       let (o1, _, out1) ←
-        server.reply.encode ctx.config ctx.request answer fixed draft1 out
+        server.reply.encode ctx.config ctx.request ctx.joined answer fixed
+          draft1 out
       match o1 with
       | none => ok (none, out1)
       | some n =>

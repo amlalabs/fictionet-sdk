@@ -18,10 +18,9 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::server::request::REQUEST_BYTES_MAX]
-    Source: 'engines/dhcp/src/server/request.rs'
-    Visibility: public -/
+/-- [fictionet_engine_dhcp::server::request::CLIENT_ID_START]
+    Source: 'engines/dhcp/src/server/request.rs' -/
 @[global_simps, irreducible]
-def server.request.REQUEST_BYTES_MAX : Std.Usize := 1472#usize
+def server.request.CLIENT_ID_START : Std.Usize := 131014#usize
 
 end fictionet_engine_dhcp

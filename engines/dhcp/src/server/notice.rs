@@ -2,11 +2,11 @@
 //! 4.3.3), DHCPRELEASE (section 4.3.4) and DHCPINFORM (sections 3.4 and
 //! 4.3.5).
 
-use super::config::{own_address, pool_of};
+use super::config::{leased, own_address, pool_of};
 use super::receive::{net_of, parameters_only};
 use super::request::{Address, Request};
 use super::table::{self, binding_for};
-use super::{LeaseState, Memory, Outcome, Params, Server};
+use super::{KEY_BYTES_MAX, LeaseState, Memory, Outcome, Params, Server};
 
 impl<M: Memory> Server<'_, M> {
     /// Whether `request` names this server in its 'server identifier'
@@ -19,20 +19,25 @@ impl<M: Memory> Server<'_, M> {
         }
     }
 
-    /// The row of the requesting client's binding.
+    /// The row of the requesting client's binding. A client identifier
+    /// longer than a key keeps is no binding's.
     fn client_row(&self, request: &Request, interface: u32) -> Option<usize> {
         let pool = match pool_of(self.config.pools, net_of(request, interface)) {
             Some(p) => p,
             None => return None,
         };
-        let key = request.key();
+        if request.client_id.length > KEY_BYTES_MAX {
+            return None;
+        }
+        let key = request.key(self.arenas.joined.as_ref());
         binding_for(self.arenas.bindings.as_ref(), self.bindings_len, pool, &key)
     }
 
     /// RFC 2131 section 4.3.3: "The server MUST mark the network address as
     /// not available and SHOULD notify the local system administrator of a
     /// possible configuration problem." The client's binding of the address
-    /// ends. Refused when the declined table is full.
+    /// ends. Every pool address has a declined row; refused for an address
+    /// outside every pool when the rows for those are all in use.
     pub(super) fn decline(&mut self, request: &Request, interface: u32) -> Outcome {
         if !self.named(request) {
             return Outcome::Silent;
@@ -41,6 +46,9 @@ impl<M: Memory> Server<'_, M> {
             Some(a) => a,
             None => return Outcome::Silent,
         };
+        if !self.room_to_decline(address) {
+            return Outcome::Refused;
+        }
         let row = self.client_row(request, interface);
         let len = self.declined_len;
         let now_s = self.now_s();
@@ -55,6 +63,22 @@ impl<M: Memory> Server<'_, M> {
             }
         }
         Outcome::Declined { address }
+    }
+
+    /// Whether a declined row can be had for `address`: always for an
+    /// address some pool leases or one already marked (its row is
+    /// rewritten), else while fewer than `declined_outside_max` rows hold
+    /// addresses outside every pool.
+    fn room_to_decline(&self, address: u32) -> bool {
+        if leased(self.config.pools, address) {
+            return true;
+        }
+        let rows = self.arenas.declined.as_ref();
+        let outside = match table::declined_row(rows, self.declined_len, address) {
+            Some(_) => return true,
+            None => table::outside_rows(rows, self.declined_len, self.config.pools),
+        };
+        outside < self.declined_outside_max
     }
 
     /// RFC 2131 section 4.3.4: "Upon receipt of a DHCPRELEASE message, the
@@ -79,7 +103,9 @@ impl<M: Memory> Server<'_, M> {
 
     /// RFC 2131 sections 3.4 and 4.3.5: a DHCPACK with the parameters of the
     /// client's subnet, sent to its 'ciaddr', with no lease and no address;
-    /// the server "MUST NOT check for an existing lease".
+    /// the server "MUST NOT check for an existing lease". Refused for a
+    /// client identifier longer than `client_id_bytes_max`: the budget
+    /// that every reply fits its 548 octets counts only that long a one.
     pub(super) fn inform(&self, request: &Request, out: &mut [u8]) -> Outcome {
         let ciaddr = request.header.ciaddr;
         if ciaddr == 0 {
@@ -89,9 +115,13 @@ impl<M: Memory> Server<'_, M> {
             Some(p) => p,
             None => return Outcome::Silent,
         };
-        let key = request.key();
+        if request.client_id.length > self.config.client_id_bytes_max {
+            return Outcome::Refused;
+        }
+        let joined = self.arenas.joined.as_ref();
+        let key = request.key(joined);
         let none = Params::EMPTY;
-        match parameters_only(self.config, request, pool, &key, &none, out) {
+        match parameters_only(self.config, request, joined, pool, &key, &none, out) {
             Some((length, dest)) => Outcome::Reply { length, dest },
             None => Outcome::Silent,
         }

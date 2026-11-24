@@ -250,6 +250,7 @@ theorem call_rfc {M Bf Rn Rw Ow Msg : Type} {mem : memory.Memory M Bf Rn Rw Ow}
               split at hsw
               · simp only [lift, bind_ok] at hsw
                 obtain ⟨_, _, hsw⟩ := bind_ok_inv hsw
+                obtain ⟨_, _, hsw⟩ := bind_ok_inv hsw
                 have he' := (Prod.mk.inj (ok_inj hsw)).1
                 rw [hdone] at he'
                 cases he'
@@ -1705,6 +1706,211 @@ private theorem take_fast_decode_facts (network : fictionet_proto_tcp.segment.Ne
     rw [hsum] at ht; rw [ok_inj ht]; exact hth
   exact ⟨hmax, hhl_cases, hhl_le_len, hsrc, hdst, hdo_eq, hsyn_false, hopt_facts.1, hhdr_holds⟩
 
+private theorem take_fast_from_general {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
+      mem.coreconvertAsMutSelf_OwedSliceOwedInst)
+    (s s' : Tcp M Bf Rn Rw Ow) (rs : List (Option (conn.Conn Bf Rn))) (count : Usize)
+    (dgram : fictionet_interface_datagrams.Datagram (Slice U8))
+    (network : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (now : U64)
+    (arrived : Arrived)
+    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (hlen : count.val = rs.length)
+    (hrow : ∀ i : Usize, i.val < rs.length →
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (rs[i.val]?.join))
+    (hsyns : syns_of dgram = ok syns)
+    (hg : Tcp.take_general mem (if now > s.clock then { s with clock := now } else s)
+      network bytes syns false (if now > s.clock then now else s.clock) = ok (arrived, s')) :
+    let sClk := if now > s.clock then { s with clock := now } else s
+    match TcpProtoSpec.decode net⟦network⟧ ⟪bytes.val⟫ with
+    | .error e =>
+        arrived = .Dropped ∧
+        (s' = sClk ∨ ∃ idx r back st',
+          idx.val < rs.length ∧ rs[idx.val]? = some (some r) ∧
+          mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows idx = ok (some r, back) ∧
+          s' = { sClk with rows := back (some { r with recv := { r.recv with buffer := { r.recv.buffer with storage := st' } } }) }) ∧
+        TcpProtoSpec.Received net⟦network⟧ ⟪bytes.val⟫ (.drop e)
+    | .ok seg =>
+        let arr := inArrival(dgram, network, seg)
+        let pair := inPair(network, seg)
+        (TcpProtoSpec.discardsSyn arr = true →
+          arrived = .Ignored ∧ s' = sClk ∧
+          TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr .ignored) ∧
+        (TcpProtoSpec.discardsSyn arr = false →
+          (arrived = .Untaken → s' = sClk ∧ s.owed_len.val = (lw.view s.owed).length) ∧
+          (arrived = .Closed →
+            (∀ reply, TcpProtoSpec.ClosedOk arr reply →
+              TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.closed reply)) ∨
+            (∃ idx0 s1, idx0.val < rs.length ∧
+              Tcp.tick_row_for_take mem sClk idx0 (if now > s.clock then now else s.clock) = ok (true, s1))) ∧
+          (∀ idx, arrived = .Row idx →
+            (idx.val < rs.length ∧ ∃ r, rs[idx.val]? = some (some r) ∧
+              ((r.state ≠ .Closed ∧ r.state ≠ .Listen ∧
+                  TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.tcb pair)) ∨
+               (r.state = .Listen ∧
+                  TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.listen (rowAwaits r))))) ∨
+            (∃ idx0 s1, idx0.val < rs.length ∧
+              Tcp.tick_row_for_take mem sClk idx0 (if now > s.clock then now else s.clock) = ok (true, s1)))) := by
+  have htg_clk : Tcp.take_general mem (if now > s.clock then { s with clock := now } else s)
+      network bytes syns false (if now > s.clock then now else s.clock) =
+      Tcp.take_general mem s network bytes syns false now := by
+    unfold Tcp.take_general Tcp.step_clock
+    by_cases hgt : now > s.clock
+    · simp only [hgt, ↓reduceIte, bind_ok]
+      have hnot : ¬ (now > now) := by intro h; exact Nat.lt_irrefl _ h
+      simp [hnot]
+    · simp [hgt]
+  rw [htg_clk] at hg
+  cases network with
+  | V4 ns nd =>
+    have hres := take_general_dispatch_core lw s s' rs count dgram (.V4 ns nd) _ bytes syns false now arrived
+        rfl hcnt hlen hrow hsyns hg
+    cases hdec : TcpProtoSpec.decode net⟦.V4 ns nd⟧ ⟪bytes.val⟫ with
+    | error e => rw [hdec] at hres; exact ⟨hres.1, Or.inl hres.2.1, hres.2.2⟩
+    | ok seg => rw [hdec] at hres; exact hres
+  | V6 ns nd =>
+    have hres := take_general_dispatch_core lw s s' rs count dgram (.V6 ns nd) _ bytes syns false now arrived
+        rfl hcnt hlen hrow hsyns hg
+    cases hdec : TcpProtoSpec.decode net⟦.V6 ns nd⟧ ⟪bytes.val⟫ with
+    | error e => rw [hdec] at hres; exact ⟨hres.1, Or.inl hres.2.1, hres.2.2⟩
+    | ok seg => rw [hdec] at hres; exact hres
+
+private theorem take_fast_finish_bad
+    (network : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (header_len : Usize)
+    (h20 : 20 ≤ bytes.length)
+    (hmax : bytes.length ≤ TcpProtoSpec.maxSegmentLen (TcpSegmentRfc.netOf network))
+    (hhl_cases : header_len.val = 20 ∨ header_len.val = 32)
+    (hhl_le_len : header_len.val ≤ bytes.length)
+    (hdo_eq : (TcpProtoSpec.parseHeader ⟪bytes.val⟫).dataOffset = header_len.val / 4)
+    (sum_all : fictionet_codec.checksum.Internet) (v : U16)
+    (hholds : CodecMeaning.Holds sum_all (TcpSegmentRfc.pseudoBytes network bytes.length ++ bytes.val))
+    (hv : fictionet_codec.checksum.Internet.value sum_all = ok v)
+    (hne0 : v ≠ 0#u16) :
+    TcpProtoSpec.decode net⟦network⟧ ⟪bytes.val⟫ = .error .badChecksum := by
+  have hnet_eq : TcpSegmentRfc.netOf network = net⟦network⟧ := by cases network <;> rfl
+  have htb_eq : TcpSegmentRfc.tb bytes.val = ⟪bytes.val⟫ := rfl
+  have hck : TcpProtoSpec.checksumOk net⟦network⟧ ⟪bytes.val⟫ = false := by
+    rw [← hnet_eq, ← htb_eq]
+    cases hc : TcpProtoSpec.checksumOk (TcpSegmentRfc.netOf network) (TcpSegmentRfc.tb bytes.val)
+    · rfl
+    · exact absurd ((holds_value_iff_checksumOk network bytes h20 hmax sum_all v hholds hv).mpr hc) hne0
+  unfold TcpProtoSpec.decode
+  have hlen_tb : ⟪bytes.val⟫.length = bytes.length := by simp [Slice.length]
+  have h1 : ¬ ⟪bytes.val⟫.length < TcpProtoSpec.fixedHeaderLen := by
+    simp [TcpProtoSpec.fixedHeaderLen, hlen_tb]; omega
+  have h2 : ¬ TcpProtoSpec.maxSegmentLen net⟦network⟧ < ⟪bytes.val⟫.length := by
+    rw [← hnet_eq, hlen_tb]; omega
+  have h3 : ¬ (TcpProtoSpec.parseHeader ⟪bytes.val⟫).dataOffset < 5 := by
+    rw [hdo_eq]; rcases hhl_cases with e | e <;> omega
+  have h4 : ¬ ⟪bytes.val⟫.length < 4 * (TcpProtoSpec.parseHeader ⟪bytes.val⟫).dataOffset := by
+    rw [hdo_eq, hlen_tb]; rcases hhl_cases with e | e <;> omega
+  simp only [h1, h2, h3, h4, hck, ↓reduceIte, Bool.not_false]
+
+private theorem take_fast_finish_good {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
+      mem.coreconvertAsMutSelf_OwedSliceOwedInst)
+    (s s' : Tcp M Bf Rn Rw Ow) (rs : List (Option (conn.Conn Bf Rn))) (count : Usize)
+    (dgram : fictionet_interface_datagrams.Datagram (Slice U8))
+    (network : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (now : U64)
+    (arrived : Arrived) (idx : Usize) (sp dp : U16) (ends : conn.Ends)
+    (header_len : Usize) (os : List TcpProtoSpec.TcpOption)
+    (hcnt1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.count
+      (if now > s.clock then { s with clock := now } else s).rows = ok count)
+    (hlen : count.val = rs.length)
+    (hrow1 : ∀ i : Usize, i.val < rs.length →
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row
+        (if now > s.clock then { s with clock := now } else s).rows i = ok (rs[i.val]?.join))
+    (hends : ends_of network sp dp = ok ends)
+    (ho : Tcp.find mem (if now > s.clock then { s with clock := now } else s) ends = ok (some idx))
+    (h20 : 20 ≤ bytes.length)
+    (hmax : bytes.length ≤ TcpProtoSpec.maxSegmentLen (TcpSegmentRfc.netOf network))
+    (hhl_cases : header_len.val = 20 ∨ header_len.val = 32)
+    (hhl_le_len : header_len.val ≤ bytes.length)
+    (hsrc : (TcpProtoSpec.parseHeader ⟪bytes.val⟫).srcPort = UInt16.ofNat sp.val)
+    (hdst : (TcpProtoSpec.parseHeader ⟪bytes.val⟫).dstPort = UInt16.ofNat dp.val)
+    (hdo_eq : (TcpProtoSpec.parseHeader ⟪bytes.val⟫).dataOffset = header_len.val / 4)
+    (hsyn_false : (TcpProtoSpec.parseHeader ⟪bytes.val⟫).flags.syn = false)
+    (hos : TcpProtoSpec.parseOptions (TcpProtoSpec.optionArea ⟪bytes.val⟫) = .ok os)
+    (sum_all : fictionet_codec.checksum.Internet) (v : U16)
+    (hholds : CodecMeaning.Holds sum_all (TcpSegmentRfc.pseudoBytes network bytes.length ++ bytes.val))
+    (hv : fictionet_codec.checksum.Internet.value sum_all = ok v)
+    (hv0 : v = 0#u16)
+    (harr : arrived = .Row idx) :
+    let sClk := if now > s.clock then { s with clock := now } else s
+    match TcpProtoSpec.decode net⟦network⟧ ⟪bytes.val⟫ with
+    | .error e =>
+        arrived = .Dropped ∧
+        (s' = sClk ∨ ∃ idx r back st',
+          idx.val < rs.length ∧ rs[idx.val]? = some (some r) ∧
+          mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows idx = ok (some r, back) ∧
+          s' = { sClk with rows := back (some { r with recv := { r.recv with buffer := { r.recv.buffer with storage := st' } } }) }) ∧
+        TcpProtoSpec.Received net⟦network⟧ ⟪bytes.val⟫ (.drop e)
+    | .ok seg =>
+        let arr := inArrival(dgram, network, seg)
+        let pair := inPair(network, seg)
+        (TcpProtoSpec.discardsSyn arr = true →
+          arrived = .Ignored ∧ s' = sClk ∧
+          TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr .ignored) ∧
+        (TcpProtoSpec.discardsSyn arr = false →
+          (arrived = .Untaken → s' = sClk ∧ s.owed_len.val = (lw.view s.owed).length) ∧
+          (arrived = .Closed →
+            (∀ reply, TcpProtoSpec.ClosedOk arr reply →
+              TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.closed reply)) ∨
+            (∃ idx0 s1, idx0.val < rs.length ∧
+              Tcp.tick_row_for_take mem sClk idx0 (if now > s.clock then now else s.clock) = ok (true, s1))) ∧
+          (∀ idx, arrived = .Row idx →
+            (idx.val < rs.length ∧ ∃ r, rs[idx.val]? = some (some r) ∧
+              ((r.state ≠ .Closed ∧ r.state ≠ .Listen ∧
+                  TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.tcb pair)) ∨
+               (r.state = .Listen ∧
+                  TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.listen (rowAwaits r))))) ∨
+            (∃ idx0 s1, idx0.val < rs.length ∧
+              Tcp.tick_row_for_take mem sClk idx0 (if now > s.clock then now else s.clock) = ok (true, s1)))) := by
+  have hnet_eq : TcpSegmentRfc.netOf network = net⟦network⟧ := by cases network <;> rfl
+  have htb_eq : TcpSegmentRfc.tb bytes.val = ⟪bytes.val⟫ := rfl
+  have hck : TcpProtoSpec.checksumOk net⟦network⟧ ⟪bytes.val⟫ = true := by
+    rw [← hnet_eq, ← htb_eq]
+    exact (holds_value_iff_checksumOk network bytes h20 hmax sum_all v hholds hv).mp hv0
+  let seg0 : TcpProtoSpec.Segment :=
+    { header := TcpProtoSpec.parseHeader ⟪bytes.val⟫, options := os,
+      data := TcpProtoSpec.payload ⟪bytes.val⟫ }
+  have hdec_ok : TcpProtoSpec.decode net⟦network⟧ ⟪bytes.val⟫ = .ok seg0 := by
+    unfold TcpProtoSpec.decode
+    have hlen_tb : ⟪bytes.val⟫.length = bytes.length := by simp [Slice.length]
+    have h1 : ¬ ⟪bytes.val⟫.length < TcpProtoSpec.fixedHeaderLen := by
+      simp [TcpProtoSpec.fixedHeaderLen, hlen_tb]; omega
+    have h2 : ¬ TcpProtoSpec.maxSegmentLen net⟦network⟧ < ⟪bytes.val⟫.length := by
+      rw [← hnet_eq, hlen_tb]; omega
+    have h3 : ¬ (TcpProtoSpec.parseHeader ⟪bytes.val⟫).dataOffset < 5 := by
+      rw [hdo_eq]; rcases hhl_cases with e | e <;> omega
+    have h4 : ¬ ⟪bytes.val⟫.length < 4 * (TcpProtoSpec.parseHeader ⟪bytes.val⟫).dataOffset := by
+      rw [hdo_eq, hlen_tb]; rcases hhl_cases with e | e <;> omega
+    simp only [h1, h2, h3, h4, hck, hos, ↓reduceIte, Bool.not_true, Bool.false_eq_true, seg0]
+  rw [hdec_ok]
+  dsimp only
+  have hdisc_false : TcpProtoSpec.discardsSyn inArrival(dgram, network, seg0) = false := by
+    simp [TcpProtoSpec.discardsSyn, seg0, hsyn_false]
+  refine ⟨fun h => absurd h (by rw [hdisc_false]; decide), fun _ => ?_⟩
+  refine ⟨fun hunt => absurd (harr.symm.trans hunt) (by simp),
+    fun hcl => absurd (harr.symm.trans hcl) (by simp), fun idx' hrow' => ?_⟩
+  have eidx : idx = idx' := by
+    have := harr.symm.trans hrow'; injection this
+  subst eidx
+  obtain ⟨f2, hf2, hdisp⟩ := TcpLayerDispatch.find_dispatch_rfc
+    (if now > s.clock then { s with clock := now } else s) rs ends
+    inArrival(dgram, network, seg0) count hcnt1 hlen hrow1
+  rw [ho] at hf2; obtain rfl := ok_inj hf2
+  dsimp only at hdisp
+  have hpair_eq : ∀ (x : TcpProtoSpec.Lookup.Pair AddressesRoutes.Address),
+      x = endsPair ends → x = inPair(network, seg0) := fun x hx => by
+    rw [hx]
+    cases network <;> unfold ends_of at hends <;> obtain rfl := ok_inj hends <;>
+      simp [seg0, hsrc, hdst]
+  rcases hdisp with ⟨h1, r, hr, ⟨ha, hb, hd⟩ | ⟨ha, hd⟩⟩
+  · refine Or.inl ⟨h1, r, hr, Or.inl ⟨ha, hb, ?_⟩⟩
+    rwa [← hpair_eq _ rfl]
+  · refine Or.inl ⟨h1, r, hr, Or.inr ⟨ha, ?_⟩⟩
+    rwa [← hpair_eq _ rfl]
+
 /-- Whole-host `Tcp.take` against `rfc/tcp` (`Received`, `discardsSyn`,
 `Lookup.Dispatch`, and `ClosedOk`):
 * Full owed queue: returns `Arrived.Untaken` and leaves `s` unchanged.
@@ -1782,63 +1988,9 @@ theorem take_dispatch_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
   have hrow1 : ∀ i : Usize, i.val < rs.length →
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row sClk.rows i = ok (rs[i.val]?.join) := by
     rw [hsClk_rows]; exact hrow
-  have htg_clk : ∀ now1, (now1 = if now > s.clock then now else s.clock) →
-      Tcp.take_general mem sClk network bytes syns false now1 =
-        Tcp.take_general mem s network bytes syns false now := by
-    intro now1 h1
-    subst h1
-    unfold Tcp.take_general Tcp.step_clock
-    by_cases hgt : now > s.clock
-    · simp only [sClk, hgt, ↓reduceIte, bind_ok]
-      have hnot : ¬ (now > now) := by intro h; exact Nat.lt_irrefl _ h
-      simp [hnot]
-    · simp [sClk, hgt]
   have from_general : Tcp.take_general mem sClk network bytes syns false
-      (if now > s.clock then now else s.clock) = ok (arrived, s') →
-      match TcpProtoSpec.decode net⟦network⟧ ⟪bytes.val⟫ with
-      | .error e =>
-          arrived = .Dropped ∧
-          (s' = sClk ∨ ∃ idx r back st',
-            idx.val < rs.length ∧ rs[idx.val]? = some (some r) ∧
-            mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows idx = ok (some r, back) ∧
-            s' = { sClk with rows := back (some { r with recv := { r.recv with buffer := { r.recv.buffer with storage := st' } } }) }) ∧
-          TcpProtoSpec.Received net⟦network⟧ ⟪bytes.val⟫ (.drop e)
-      | .ok seg =>
-          let arr := inArrival(dgram, network, seg)
-          let pair := inPair(network, seg)
-          (TcpProtoSpec.discardsSyn arr = true →
-            arrived = .Ignored ∧ s' = sClk ∧
-            TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr .ignored) ∧
-          (TcpProtoSpec.discardsSyn arr = false →
-            (arrived = .Untaken → s' = sClk ∧ s.owed_len.val = (lw.view s.owed).length) ∧
-            (arrived = .Closed →
-              (∀ reply, TcpProtoSpec.ClosedOk arr reply →
-                TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.closed reply)) ∨
-              (∃ idx0 s1, idx0.val < rs.length ∧
-                Tcp.tick_row_for_take mem sClk idx0 (if now > s.clock then now else s.clock) = ok (true, s1))) ∧
-            (∀ idx, arrived = .Row idx →
-              (idx.val < rs.length ∧ ∃ r, rs[idx.val]? = some (some r) ∧
-                ((r.state ≠ .Closed ∧ r.state ≠ .Listen ∧
-                    TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.tcb pair)) ∨
-                 (r.state = .Listen ∧
-                    TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.listen (rowAwaits r))))) ∨
-              (∃ idx0 s1, idx0.val < rs.length ∧
-                Tcp.tick_row_for_take mem sClk idx0 (if now > s.clock then now else s.clock) = ok (true, s1)))) := by
-    intro hg
-    rw [htg_clk _ rfl] at hg
-    cases network with
-    | V4 ns nd =>
-      have hres := take_general_dispatch_core lw s s' rs count dgram (.V4 ns nd) _ bytes syns false now arrived
-          rfl hcnt hlen hrow hsyns hg
-      cases hdec : TcpProtoSpec.decode net⟦.V4 ns nd⟧ ⟪bytes.val⟫ with
-      | error e => rw [hdec] at hres; exact ⟨hres.1, Or.inl hres.2.1, hres.2.2⟩
-      | ok seg => rw [hdec] at hres; exact hres
-    | V6 ns nd =>
-      have hres := take_general_dispatch_core lw s s' rs count dgram (.V6 ns nd) _ bytes syns false now arrived
-          rfl hcnt hlen hrow hsyns hg
-      cases hdec : TcpProtoSpec.decode net⟦.V6 ns nd⟧ ⟪bytes.val⟫ with
-      | error e => rw [hdec] at hres; exact ⟨hres.1, Or.inl hres.2.1, hres.2.2⟩
-      | ok seg => rw [hdec] at hres; exact hres
+      (if now > s.clock then now else s.clock) = ok (arrived, s') → _ :=
+    take_fast_from_general lw s s' rs count dgram network bytes syns now arrived hcnt hlen hrow hsyns
   unfold Tcp.take at htake
   rw [hsc, bind_ok] at htake
   dsimp only at htake
@@ -1911,10 +2063,10 @@ theorem take_dispatch_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
         · rw [hrm_back, hsClk_eta] at htake; exact from_general htake
         have hst_est : row.state = .Established := by
           simp only [Bool.and_eq_true] at hfast_cond
-          exact hs1_eq.2 hfast_cond.1.1.1.1.1.2
+          exact hs1_eq.2 hfast_cond.1.1.1.1.1.1.1.2
         have hlen_le_max : bytes.length ≤ row.tx_max_len.val := by
           simp only [Bool.and_eq_true, decide_eq_true_eq] at hfast_cond
-          simpa [Slice.len_val, TcpLayerArrive.uscalar_le_iff] using hfast_cond.1.1.1.1.1.1
+          simpa [Slice.len_val, TcpLayerArrive.uscalar_le_iff] using hfast_cond.1.1.1.1.1.1.1.1
         obtain ⟨⟨opt_ok, opt_sum, stamps⟩, hopt, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
         rcases hite_cases htake with ⟨hopt_true, htake⟩ | ⟨-, htake⟩
         swap
@@ -1957,109 +2109,10 @@ theorem take_dispatch_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
           take_fast_decode_facts network bytes row.tx_base_sum row.tx_max_len pc w0 seq_wire ack_wire w3 w4
             i2 i4 i5 header_len opt_sum hdr_total stamps h20 hlen_le_max hpc htxmax hw0 hi2 hseqw hackw hw3
             hi4 hi5 hw4 hhlen hhdr_ok htxsum _ hopt hhdr_do
-        have hnet_eq : TcpSegmentRfc.netOf network = net⟦network⟧ := by
-          cases network <;> rfl
-        have htb_eq : TcpSegmentRfc.tb bytes.val = ⟪bytes.val⟫ := rfl
-        -- Helper for completing either fast path once `CodecMeaning.Holds` for all bytes is established.
-        have finish_bad : ∀ (sum_all : fictionet_codec.checksum.Internet) (v : U16),
-            CodecMeaning.Holds sum_all (TcpSegmentRfc.pseudoBytes network bytes.length ++ bytes.val) →
-            fictionet_codec.checksum.Internet.value sum_all = ok v →
-            v ≠ 0#u16 →
-            TcpProtoSpec.decode net⟦network⟧ ⟪bytes.val⟫ = .error .badChecksum := by
-          intro sum_all v hholds hv hne0
-          have hck : TcpProtoSpec.checksumOk net⟦network⟧ ⟪bytes.val⟫ = false := by
-            rw [← hnet_eq, ← htb_eq]
-            cases hc : TcpProtoSpec.checksumOk (TcpSegmentRfc.netOf network) (TcpSegmentRfc.tb bytes.val)
-            · rfl
-            · exact absurd ((holds_value_iff_checksumOk network bytes h20 hmax sum_all v hholds hv).mpr hc) hne0
-          unfold TcpProtoSpec.decode
-          have hlen_tb : ⟪bytes.val⟫.length = bytes.length := by simp [Slice.length]
-          have h1 : ¬ ⟪bytes.val⟫.length < TcpProtoSpec.fixedHeaderLen := by
-            simp [TcpProtoSpec.fixedHeaderLen, hlen_tb]; omega
-          have h2 : ¬ TcpProtoSpec.maxSegmentLen net⟦network⟧ < ⟪bytes.val⟫.length := by
-            rw [← hnet_eq, hlen_tb]; omega
-          have h3 : ¬ (TcpProtoSpec.parseHeader ⟪bytes.val⟫).dataOffset < 5 := by
-            rw [hdo_eq]; rcases hhl_cases with e | e <;> omega
-          have h4 : ¬ ⟪bytes.val⟫.length < 4 * (TcpProtoSpec.parseHeader ⟪bytes.val⟫).dataOffset := by
-            rw [hdo_eq, hlen_tb]; rcases hhl_cases with e | e <;> omega
-          simp only [h1, h2, h3, h4, hck, ↓reduceIte, Bool.not_false]
-        have finish_good : ∀ (sum_all : fictionet_codec.checksum.Internet) (v : U16),
-            CodecMeaning.Holds sum_all (TcpSegmentRfc.pseudoBytes network bytes.length ++ bytes.val) →
-            fictionet_codec.checksum.Internet.value sum_all = ok v →
-            v = 0#u16 →
-            arrived = .Row idx →
-            match TcpProtoSpec.decode net⟦network⟧ ⟪bytes.val⟫ with
-            | .error e =>
-                arrived = .Dropped ∧
-                (s' = sClk ∨ ∃ idx r back st',
-                  idx.val < rs.length ∧ rs[idx.val]? = some (some r) ∧
-                  mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows idx = ok (some r, back) ∧
-                  s' = { sClk with rows := back (some { r with recv := { r.recv with buffer := { r.recv.buffer with storage := st' } } }) }) ∧
-                TcpProtoSpec.Received net⟦network⟧ ⟪bytes.val⟫ (.drop e)
-            | .ok seg =>
-                let arr := inArrival(dgram, network, seg)
-                let pair := inPair(network, seg)
-                (TcpProtoSpec.discardsSyn arr = true →
-                  arrived = .Ignored ∧ s' = sClk ∧
-                  TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr .ignored) ∧
-                (TcpProtoSpec.discardsSyn arr = false →
-                  (arrived = .Untaken → s' = sClk ∧ s.owed_len.val = (lw.view s.owed).length) ∧
-                  (arrived = .Closed →
-                    (∀ reply, TcpProtoSpec.ClosedOk arr reply →
-                      TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.closed reply)) ∨
-                    (∃ idx0 s1, idx0.val < rs.length ∧
-                      Tcp.tick_row_for_take mem sClk idx0 (if now > s.clock then now else s.clock) = ok (true, s1))) ∧
-                  (∀ idx, arrived = .Row idx →
-                    (idx.val < rs.length ∧ ∃ r, rs[idx.val]? = some (some r) ∧
-                      ((r.state ≠ .Closed ∧ r.state ≠ .Listen ∧
-                          TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.tcb pair)) ∨
-                       (r.state = .Listen ∧
-                          TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.listen (rowAwaits r))))) ∨
-                    (∃ idx0 s1, idx0.val < rs.length ∧
-                      Tcp.tick_row_for_take mem sClk idx0 (if now > s.clock then now else s.clock) = ok (true, s1)))) := by
-          intro sum_all v hholds hv hv0 harr
-          have hck : TcpProtoSpec.checksumOk net⟦network⟧ ⟪bytes.val⟫ = true := by
-            rw [← hnet_eq, ← htb_eq]
-            exact (holds_value_iff_checksumOk network bytes h20 hmax sum_all v hholds hv).mp hv0
-          let seg0 : TcpProtoSpec.Segment :=
-            { header := TcpProtoSpec.parseHeader ⟪bytes.val⟫, options := os,
-              data := TcpProtoSpec.payload ⟪bytes.val⟫ }
-          have hdec_ok : TcpProtoSpec.decode net⟦network⟧ ⟪bytes.val⟫ = .ok seg0 := by
-            unfold TcpProtoSpec.decode
-            have hlen_tb : ⟪bytes.val⟫.length = bytes.length := by simp [Slice.length]
-            have h1 : ¬ ⟪bytes.val⟫.length < TcpProtoSpec.fixedHeaderLen := by
-              simp [TcpProtoSpec.fixedHeaderLen, hlen_tb]; omega
-            have h2 : ¬ TcpProtoSpec.maxSegmentLen net⟦network⟧ < ⟪bytes.val⟫.length := by
-              rw [← hnet_eq, hlen_tb]; omega
-            have h3 : ¬ (TcpProtoSpec.parseHeader ⟪bytes.val⟫).dataOffset < 5 := by
-              rw [hdo_eq]; rcases hhl_cases with e | e <;> omega
-            have h4 : ¬ ⟪bytes.val⟫.length < 4 * (TcpProtoSpec.parseHeader ⟪bytes.val⟫).dataOffset := by
-              rw [hdo_eq, hlen_tb]; rcases hhl_cases with e | e <;> omega
-            simp only [h1, h2, h3, h4, hck, hos, ↓reduceIte, Bool.not_true, Bool.false_eq_true, seg0]
-          rw [hdec_ok]
-          dsimp only
-          have hdisc_false : TcpProtoSpec.discardsSyn inArrival(dgram, network, seg0) = false := by
-            simp [TcpProtoSpec.discardsSyn, seg0, hsyn_false]
-          refine ⟨fun h => absurd h (by rw [hdisc_false]; decide), fun _ => ?_⟩
-          refine ⟨fun hunt => absurd (harr.symm.trans hunt) (by simp),
-            fun hcl => absurd (harr.symm.trans hcl) (by simp), fun idx' hrow' => ?_⟩
-          have eidx : idx = idx' := by
-            have := harr.symm.trans hrow'; injection this
-          subst eidx
-          obtain ⟨f2, hf2, hdisp⟩ := TcpLayerDispatch.find_dispatch_rfc sClk rs ends
-            inArrival(dgram, network, seg0) count hcnt1 hlen hrow1
-          rw [ho] at hf2; obtain rfl := ok_inj hf2
-          dsimp only at hdisp
-          have hpair_eq : ∀ (x : TcpProtoSpec.Lookup.Pair AddressesRoutes.Address),
-              x = endsPair ends → x = inPair(network, seg0) := fun x hx => by
-            rw [hx]
-            cases network <;> unfold ends_of at hends <;> obtain rfl := ok_inj hends <;>
-              simp [seg0, hsrc, hdst, sp, dp]
-          rcases hdisp with ⟨h1, r, hr, ⟨ha, hb, hd⟩ | ⟨ha, hd⟩⟩
-          · refine Or.inl ⟨h1, r, hr, Or.inl ⟨ha, hb, ?_⟩⟩
-            rwa [← hpair_eq _ rfl]
-          · refine Or.inl ⟨h1, r, hr, Or.inr ⟨ha, ?_⟩⟩
-            rwa [← hpair_eq _ rfl]
+        have finish_bad := take_fast_finish_bad network bytes header_len h20 hmax hhl_cases hhl_le_len hdo_eq
+        have finish_good := take_fast_finish_good lw s s' rs count dgram network bytes now arrived idx
+          sp dp ends header_len os hcnt1 hlen hrow1 hends ho h20 hmax hhl_cases hhl_le_len hsrc hdst
+          hdo_eq hsyn_false hos
         have htextv : text.val = bytes.length - header_len.val := by
           have := (TcpLayerArrive.sub_ok _ _ _ htext).2
           simpa [Slice.len_val] using this
@@ -2115,17 +2168,15 @@ theorem take_dispatch_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
             rw [← hsum1, List.append_assoc, hs2v, List.take_append_drop] at h1
             exact h1
           obtain ⟨i32, hi32, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
-          split at htake
-          · rename_i hne0
-            have hne0' : i32 ≠ 0#u16 := by simpa using hne0
+          rcases hite_cases htake with ⟨hne0, htake⟩ | ⟨heq0, htake⟩
+          · have hne0' : i32 ≠ 0#u16 := by simpa using hne0
             obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj htake)
             have hdec_err := finish_bad sum1 i32 hholds_all hi32 hne0'
             rw [hdec_err]
             refine ⟨e1.symm, Or.inr ⟨idx, row, back, st', hidx_lt, hrs_some, hrm_eq, ?_⟩,
               decode_err_received _ _ _ hdec_err⟩
             rw [← e2, hr_buf, hs1_eq.1, hf_eq, hi16_eq]
-          · rename_i heq0
-            have heq0' : i32 = 0#u16 := by by_contra h; exact heq0 (by simp [h])
+          · have heq0' : i32 = 0#u16 := by by_contra h; exact heq0 (by simp [h])
             obtain ⟨_, _, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
             obtain ⟨_, _, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
             obtain ⟨_, _, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
@@ -2153,23 +2204,21 @@ theorem take_dispatch_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
           have htake_all : bytes.val.take header_len.val = bytes.val :=
             List.take_of_length_le (by show bytes.length ≤ header_len.val; omega)
           obtain ⟨ack, hack, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
-          split at htake
+          rcases hite_cases htake with ⟨-, htake⟩ | ⟨-, htake⟩
           swap
           · rw [hrm_back, hsClk_eta] at htake; exact from_general htake
           obtain ⟨i29, hi29, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
           obtain ⟨i30, hi30, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
           have hholds_all : CodecMeaning.Holds i29 (TcpSegmentRfc.pseudoBytes network bytes.length ++ bytes.val) := by
             have := hhdr_holds i29 hi29; rwa [htake_all] at this
-          split at htake
-          · rename_i hne0
-            have hne0' : i30 ≠ 0#u16 := by simpa using hne0
+          rcases hite_cases htake with ⟨hne0, htake⟩ | ⟨heq0, htake⟩
+          · have hne0' : i30 ≠ 0#u16 := by simpa using hne0
             rw [hrm_back, hsClk_eta] at htake
             obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj htake)
             have hdec_err := finish_bad i29 i30 hholds_all hi30 hne0'
             rw [hdec_err]
             exact ⟨e1.symm, Or.inl e2.symm, decode_err_received _ _ _ hdec_err⟩
-          · rename_i heq0
-            have heq0' : i30 = 0#u16 := by by_contra h; exact heq0 (by simp [h])
+          · have heq0' : i30 = 0#u16 := by by_contra h; exact heq0 (by simp [h])
             obtain ⟨_, _, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
             obtain ⟨_, _, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
             obtain ⟨_, _, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake

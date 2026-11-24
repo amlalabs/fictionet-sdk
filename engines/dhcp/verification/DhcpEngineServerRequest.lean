@@ -1,4 +1,5 @@
 import DhcpEngineServerAckR
+import DhcpEngineServerSound
 
 /-! # DHCPREQUEST: `RequestContract`
 
@@ -19,13 +20,13 @@ open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerStep DhcpServerTableR
 
 namespace DhcpServerRequest
 
-variable {M B O D : Type} (inst : server.Memory M B O D)
+variable {M B O D J : Type} (inst : server.Memory M B O D J)
 
 /-- The part of `Server::request` after the server identifier test: the
 client's pool, the form of the request, and the answer. -/
-def tailOf (s : server.Server M B O D) (request : server.request.Request) (interface : U32)
+def tailOf (s : server.Server M B O D J) (request : server.request.Request) (interface : U32)
     (out : Slice U8) (key : server.Key) :
-    Result (server.Outcome × server.Server M B O D × Slice U8) := do
+    Result (server.Outcome × server.Server M B O D J × Slice U8) := do
   let i ← server.receive.net_of request interface
   let o ← server.config.pool_of s.config.pools i
   match o with
@@ -54,8 +55,8 @@ def tailOf (s : server.Server M B O D) (request : server.request.Request) (inter
 changes nothing, a DHCPNAK that changes nothing, or a DHCPACK that
 commits; an INIT-REBOOT client gets an answer only when the server has
 its binding or it is off its subnet. -/
-def TailOk (s : server.Server M B O D) (m : Dhcp.Message) (rx : Dhcp.IPv4)
-    (o : server.Outcome) (s' : server.Server M B O D) (out' : Slice U8) : Prop :=
+def TailOk (s : server.Server M B O D J) (m : Dhcp.Message) (rx : Dhcp.IPv4)
+    (o : server.Outcome) (s' : server.Server M B O D J) (out' : Slice U8) : Prop :=
   (o = .Silent ∧ s' = s) ∨
   (s' = s ∧ (∃ len dest, o = .Reply len dest ∧
       ReplyFacts s.config rx (dbOf inst s) m (.nak m) len dest out') ∧
@@ -65,7 +66,7 @@ def TailOk (s : server.Server M B O D) (m : Dhcp.Message) (rx : Dhcp.IPv4)
   (AckDone inst s m rx o s' out' ∧
     (m.isInitRebootRequest = true → ∃ b, (dbOf inst s).binding ((specCfg s.config).key m rx) = some b))
 
-theorem init_reboot_of (r : server.request.Request) (m : Dhcp.Message) (hr : ReqOf r m)
+theorem init_reboot_of (r : server.request.Request) (m : Dhcp.Message) {j : List U8} (hr : ReqOf r m j)
     (h : m.isInitRebootRequest = true) :
     r.server_id = .Absent ∧ m.ciaddr = 0 ∧ r.header.ciaddr = 0#u32 := by
   unfold Dhcp.Message.isInitRebootRequest at h
@@ -90,13 +91,16 @@ theorem init_reboot_of (r : server.request.Request) (m : Dhcp.Message) (hr : Req
     exact (ip_eq_zero _).1 hc
 
 theorem tail_spec (hg : GrantContract) (hn : NakContract inst) (laws : Laws inst)
-    (s : server.Server M B O D) (hI : Inv inst s.config s) (r : server.request.Request)
+    (s : server.Server M B O D J) (hI : Inv inst s.config s) (r : server.request.Request)
     (m : Dhcp.Message) (iface : U32) (out : Slice U8) (key : server.Key)
-    (hr : ReqOf r m) (hkind : r.kind = .Request)
+    (jsl : Slice U8)
+    (hjsl : inst.coreconvertAsRefSelf_JoinedSliceU8Inst.as_ref s.arenas.joined = ok jsl)
+    (hr : ReqOf r m jsl.val) (hkind : r.kind = .Request)
     (hid : r.client_id.length.val ≤ s.config.client_id_bytes_max.val)
+    (hidle : r.client_id.length.val ≤ 255)
     (hroom : 548 ≤ out.val.length) (hkeyOf : keyOf key = m.key) (hklen : key.length.val ≤ 255)
-    (hreqs : ∀ c, server.request.Request.requests r c = ok (m.requests (oct c)))
-    (o : server.Outcome) (s' : server.Server M B O D) (out' : Slice U8)
+    (hreqs : ∀ c, server.request.Request.requests r jsl c = ok (m.requests (oct c)))
+    (o : server.Outcome) (s' : server.Server M B O D J) (out' : Slice U8)
     (h : tailOf inst s r iface out key = ok (o, s', out')) :
     TailOk inst s m (ip iface) o s' out' := by
   have htype : m.msgType = some .request := by rw [hr.type, hkind]; rfl
@@ -118,8 +122,8 @@ theorem tail_spec (hg : GrantContract) (hn : NakContract inst) (laws : Laws inst
     have hnet : poolAt s.config.pools.val (Dhcp.netOf m (ip iface)) = some p := by
       rw [← hnv, hpat]
       simp [hpp]
-    have hRP : ReplyPremises s.config pool key r m (ip iface) out :=
-      ⟨hI.sound, hp, by rw [hnet, hpp], hr, hid, hkeyOf, hklen, hreqs, hroom⟩
+    have hRP : ReplyPremises s.config pool key r jsl m (ip iface) out :=
+      ⟨hI.sound, hp, by rw [hnet, hpp], hr, hid, hidle, hkeyOf, hklen, hreqs, hroom⟩
     have hkey : (specCfg s.config).key m (ip iface) = scopedOf s.config.pools.val pool key :=
       key_of_pool s.config pool p hpp m (ip iface) hnet key hkeyOf
     obtain ⟨ko, hko, h⟩ := bind_eq_ok.1 h
@@ -162,7 +166,8 @@ theorem tail_spec (hg : GrantContract) (hn : NakContract inst) (laws : Laws inst
       | true =>
         simp only [↓reduceIte] at h
         obtain ⟨⟨o2, s1, out1⟩, hack, h⟩ := bind_eq_ok.1 h
-        rcases acknowledge_spec inst hg laws s hI r m (ip iface) pool p hpp hnet key out hRP htype
+        rcases acknowledge_spec inst hg laws s hI r m (ip iface) pool p hpp hnet key out jsl hjsl hRP
+          htype
           o2 s1 out1 hack with ⟨ho2, hs1⟩ | ⟨oc, hoc, hdone⟩
         · subst ho2
           rw [hs1] at h
@@ -194,7 +199,7 @@ theorem tail_spec (hg : GrantContract) (hn : NakContract inst) (laws : Laws inst
           simp only [ok.injEq, Prod.mk.injEq] at h'
           obtain ⟨h1, h2, h3⟩ := h'
           subst h1 h2 h3
-          rcases hn s pool key r m (ip iface) (dbOf inst s) out o3 out1 hRP htype hnak with
+          rcases hn s pool key r jsl m (ip iface) (dbOf inst s) out o3 out1 hjsl hRP htype hnak with
             hsil | ⟨len, dest, ho3, hfacts⟩
           · exact Or.inl ⟨hsil, rfl⟩
           · refine Or.inr (Or.inl ⟨rfl, ⟨len, dest, ho3, hfacts⟩, ?_⟩)
@@ -273,8 +278,8 @@ theorem step_54_none (self : Dhcp.IPv4 → Prop) (cfg : Dhcp.ServerConfig) (now 
 theorem same_refl (db : Dhcp.ServerDb) : db.sameLeases db := ⟨rfl, rfl, rfl⟩
 
 /-- The answer of the tail, from a request naming no server. -/
-theorem answers_no54 (s : server.Server M B O D) (hI : Inv inst s.config s)
-    (m : Dhcp.Message) (iface : U32) (o : server.Outcome) (s' : server.Server M B O D)
+theorem answers_no54 (s : server.Server M B O D J) (hI : Inv inst s.config s)
+    (m : Dhcp.Message) (iface : U32) (o : server.Outcome) (s' : server.Server M B O D J)
     (out' : Slice U8) (hop : m.op = .bootRequest) (htype : m.msgType = some .request)
     (h54 : m.has 54 = false) (ht : TailOk inst s m (ip iface) o s' out') :
     Answers inst s.config s m iface o s' out' := by
@@ -313,8 +318,8 @@ theorem answers_no54 (s : server.Server M B O D) (hI : Inv inst s.config s)
       exact h3
 
 /-- The answer of the tail, from a request naming this server. -/
-theorem answers_54 (s : server.Server M B O D) (hI : Inv inst s.config s)
-    (m : Dhcp.Message) (iface : U32) (o : server.Outcome) (s' : server.Server M B O D)
+theorem answers_54 (s : server.Server M B O D J) (hI : Inv inst s.config s)
+    (m : Dhcp.Message) (iface : U32) (o : server.Outcome) (s' : server.Server M B O D J)
     (out' : Slice U8) (hop : m.op = .bootRequest) (htype : m.msgType = some .request)
     (h54 : m.has 54 = true) (sid : Dhcp.IPv4) (hsid : m.serverId = some sid)
     (hself : selfOf s.config sid) (ht : TailOk inst s m (ip iface) o s' out') :
@@ -354,16 +359,43 @@ theorem answers_54 (s : server.Server M B O D) (hI : Inv inst s.config s)
 contracts. -/
 theorem request_contract (hg : GrantContract) (hn : NakContract inst) : RequestContract inst := by
   intro config s r m iface out o s' out' hpre hkind h
-  obtain ⟨laws, hI, hr, hid, hroom, ⟨key, hkey, hkeyOf, hklen⟩, hreqs⟩ := hpre
+  obtain ⟨laws, hI, hr0, hroom, hkf, hrf⟩ := hpre
   obtain rfl : s.config = config := hI.cfg
-  have htype : m.msgType = some .request := by rw [hr.type, hkind]; rfl
+  have htype : m.msgType = some .request := by rw [hr0.type, hkind]; rfl
   have hop : m.op = .bootRequest := by
-    have hd := hr.direction
+    have hd := hr0.direction
     rw [hkind] at hd
     simpa [DhcpDecode.typeOf, Dhcp.MessageType.fromClient] using hd
-  have hsid := hr.serverId
+  have hsid := hr0.serverId
   unfold server.acknowledge.Server.request at h
-  rw [hkey, bind_ok] at h
+  -- a client identifier longer than the server keeps: silent, nothing changed (RFC 2131
+  -- section 4.2: servers "are not required to respond to every DHCPDISCOVER and DHCPREQUEST")
+  by_cases hlong : r.client_id.length > s.config.client_id_bytes_max
+  · simp only [hlong, ↓reduceIte, ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl, rfl⟩ := h
+    refine ⟨hI, rfl, fun h => (by cases h), fun _ => ⟨?_, fun x hx => by cases hx⟩⟩
+    cases h54 : m.has 54 with
+    | false =>
+      exact step_no54 _ _ _ _ _ _ m _ hop htype h54 (fun _ _ _ => rfl)
+        (Or.inl ⟨rfl, same_refl _⟩)
+    | true =>
+      cases hsv : m.serverId with
+      | none => exact step_54_none _ _ _ _ _ _ m _ hop htype h54 hsv ⟨rfl, same_refl _⟩
+      | some sid =>
+        exact step_54 _ _ _ _ _ _ m _ hop htype h54 sid hsv
+          (fun _ => Or.inl ⟨rfl, same_refl _⟩) (fun _ => ⟨rfl, same_refl _⟩)
+  simp only [hlong, ↓reduceIte] at h
+  have hid : r.client_id.length.val ≤ s.config.client_id_bytes_max.val := by
+    have : ¬ s.config.client_id_bytes_max.val < r.client_id.length.val := hlong
+    omega
+  have hidle : r.client_id.length.val ≤ 255 :=
+    le_trans hid (DhcpServerSound.sound_settings _ hI.sound).clientIdMax
+  obtain ⟨jsl, jback, hjsl, -, -⟩ := laws.joined s.arenas.joined
+  have hjv : jsl.val = joinedOf inst s := (joinedOf_of hjsl).symm
+  obtain ⟨key, hkey, hkeyOf, hklen⟩ := hkf jsl hjv hidle
+  have hreqs := hrf jsl hjv
+  have hr : ReqOf r m jsl.val := hjv ▸ hr0
+  rw [hjsl, bind_ok, hkey, bind_ok] at h
   cases hs : r.server_id with
   | Absent =>
     rw [hs] at h hsid
@@ -372,7 +404,8 @@ theorem request_contract (hg : GrantContract) (hn : NakContract inst) : RequestC
     have h54 : m.has 54 = false := by simp [Dhcp.Message.has, hsid.1]
     have ht : tailOf inst s r iface out key = ok (o, s', out') := h
     exact answers_no54 inst s hI m iface o s' out' hop htype h54
-      (tail_spec inst hg hn laws s hI r m iface out key hr hkind hid hroom hkeyOf hklen hreqs
+      (tail_spec inst hg hn laws s hI r m iface out key jsl hjsl hr hkind hid hidle hroom hkeyOf hklen
+        hreqs
         o s' out' ht)
   | Invalid =>
     rw [hs] at h hsid
@@ -395,7 +428,8 @@ theorem request_contract (hg : GrantContract) (hn : NakContract inst) : RequestC
       simp only [↓reduceIte] at h
       have ht : tailOf inst s r iface out key = ok (o, s', out') := h
       exact answers_54 inst s hI m iface o s' out' hop htype h54 _ hsid.2 (hobiff.1 rfl)
-        (tail_spec inst hg hn laws s hI r m iface out key hr hkind hid hroom hkeyOf hklen hreqs
+        (tail_spec inst hg hn laws s hI r m iface out key jsl hjsl hr hkind hid hidle hroom hkeyOf hklen
+        hreqs
           o s' out' ht)
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at h
