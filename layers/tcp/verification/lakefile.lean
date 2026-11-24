@@ -150,3 +150,5 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 @[default_target] lean_lib TcpLayerTopHandshakeTickTrace
 @[default_target] lean_lib TcpLayerTopHandshakePreEstRxTrace
 @[default_target] lean_lib TcpLayerTopHandshakeEstRxTrace
+-- Phase 1 SYN-SENT arrival (Claude worker tcp-pw-synsent): host-step *_spec lemmas.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentTake
