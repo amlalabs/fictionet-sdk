@@ -7,7 +7,8 @@ took and found sound, a clock no later than `LIMIT`, table lengths within
 their arenas, binding rows the server writes (on a pool, a key it can hold,
 parameters inside their octets and of configuration codes only, an expiry whose seconds left fit the
 32-bit lease time field), at most one binding per scoped client key, at
-most one held offer and one declined row per address. -/
+most one held offer and one declined row per address, and no declined row
+marked after the clock. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
@@ -66,5 +67,10 @@ structure Inv {M B O D : Type} (inst : server.Memory M B O D) (config : server.c
     (fun a b => scopedOf config.pools.val a.pool a.key ≠ scopedOf config.pools.val b.pool b.key)
   offerAddrs : (offersOf inst s).Pairwise (fun a b => a.address ≠ b.address)
   declAddrs : (declinedOf inst s).Pairwise (fun a b => a.address ≠ b.address)
+  /-- No address is marked not available after the clock: `Server::new`
+  refuses a restored row in the future, `mark_declined` writes the clock,
+  and the clock never goes back (`table::probation_over` computes
+  `now_s - d.at_s` before it tests `d.at_s <= now_s`). -/
+  declTimes : ∀ d ∈ declinedOf inst s, d.at_s.val ≤ nowOf s
 
 end DhcpServerInv

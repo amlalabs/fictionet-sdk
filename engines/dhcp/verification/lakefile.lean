@@ -126,3 +126,19 @@ package engineDhcp where
 @[default_target] lean_lib DhcpEngineServerGrantDest
 
 @[default_target] lean_lib DhcpEngineServerGrantReply
+
+@[default_target] lean_lib DhcpEngineServerTotalTick
+
+@[default_target] lean_lib DhcpEngineServerTotalGrant
+
+@[default_target] lean_lib DhcpEngineServerTotalDiscover
+
+@[default_target] lean_lib DhcpEngineServerTotalRequest
+
+@[default_target] lean_lib DhcpEngineServerTotalNotice
+
+@[default_target] lean_lib DhcpEngineServerTotal
+
+@[default_target] lean_lib DhcpEngineServerTotalRfc
+
+@[default_target] lean_lib DhcpEngineServerTotalCheck
