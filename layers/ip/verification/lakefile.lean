@@ -34,6 +34,9 @@ package layerIp where
 @[default_target] lean_lib IpLayerV4Echo
 @[default_target] lean_lib IpLayerV4Deliver
 @[default_target] lean_lib IpLayerV4Refused
+@[default_target] lean_lib IpLayerV4Timeout
+@[default_target] lean_lib IpLayerV4Reasm
+@[default_target] lean_lib IpLayerV4Arrive
 @[default_target] lean_lib IpLayerV4
 @[default_target] lean_lib IpLayerV6
 @[default_target] lean_lib IpLayerRoutes

@@ -173,10 +173,12 @@ def Ip.expire_loop
           then
             match slot.key.version with
             | reasm.Version.V4 =>
-              v4.timed_out memoryMemoryInst self.host self.reasm «at» now
+              v4.timed_out memoryMemoryInst { self.host with now } self.reasm
+                «at» now
             | reasm.Version.V6 =>
-              v6.timed_out memoryMemoryInst self.host self.reasm «at» now
-          else ok self.host
+              v6.timed_out memoryMemoryInst { self.host with now } self.reasm
+                «at» now
+          else ok { self.host with now }
         let r1 ← reasm.Reassembly.free memoryMemoryInst self.reasm «at»
         ok (h1, r1)
       else ok (self.host, self.reasm)

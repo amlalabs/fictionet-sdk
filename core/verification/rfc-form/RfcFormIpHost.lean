@@ -892,7 +892,7 @@ def whole (cfg : HostConfig) (ch : Choices) : Rfc Ev Below Up FromTransport Down
         | _ => [])
       (fun
         | .reject6 now .. | .icmp4 now .. | .icmp6 now .. | .handBack4 now .. | .handBack6 now ..
-        | .send4 now .. | .send4Unsent now .. | .send6 now .. | .send6Unsent now ..
+        | .send4 now _ _ (.sent _ _) _ _ | .send6 now _ (_ :: _) _
         | .out now .. | .frag4 now .. | .completeReasmIcmp4 now .. | .expireReasm4 now ..
         | .frag6 now .. | .completeReasmIcmp6 now .. | .completeReasmReject6 now ..
         | .expireReasm6 now .. | .ipsecOut now .. | .raise now .. | .forget now .. => some now

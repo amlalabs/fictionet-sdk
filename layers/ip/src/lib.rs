@@ -1308,6 +1308,7 @@ impl<M: Memory> Ip<M> {
         let mut at = 0;
         while (at < self.reasm.count) & (self.host.icmp.len < self.host.icmp.count) {
             if self.reasm.expired(at, now) {
+                self.host.now = now;
                 let slot = self.reasm.slot(at);
                 if matches!(slot.phase, Phase::Gathering) & (slot.head > 0) {
                     match slot.key.version {
@@ -1431,7 +1432,6 @@ impl<M: Memory> Layer for Ip<M> {
                 self.host.now
             };
             if self.reasm.wake() <= eff {
-                self.host.now = eff;
                 self.expire(eff);
             }
         }

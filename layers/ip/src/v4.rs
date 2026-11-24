@@ -451,29 +451,52 @@ fn icmp<'a, M: Memory>(
     let Some(h) = taken(d) else {
         return Arrival::Done;
     };
-    let now = host.tick(now);
-    if host.routes4_len != 0 {
-        host.set_now(now);
-    }
     let message = &d[h.header_len..h.total_len];
     if (message.len() < 8) | (internet(message) != 0) {
+        let now = host.tick(now);
+        if host.routes4_len != 0 {
+            host.set_now(now);
+        }
         return Arrival::Done;
     }
     let kind = message[0];
     let code = message[1];
     if kind == 8 {
         if (code == 0) & matches!(arrived.cast, Cast4::Ours) {
+            if host.icmp.len > 0 {
+                return Arrival::Done;
+            }
+            let now = host.tick(now);
+            if host.routes4_len != 0 {
+                host.set_now(now);
+            }
             let request = Echo {
                 identifier: u16::from_be_bytes([message[4], message[5]]),
                 sequence: u16::from_be_bytes([message[6], message[7]]),
             };
             echo(host, &h, request, d);
+            return Arrival::Done;
+        }
+        let now = host.tick(now);
+        if host.routes4_len != 0 {
+            host.set_now(now);
         }
         return Arrival::Done;
     }
     if kind == 5 {
+        if host.icmp.len > 0 {
+            return Arrival::Done;
+        }
+        let now = host.tick(now);
+        if host.routes4_len != 0 {
+            host.set_now(now);
+        }
         handle_redirect(host, h.source, message);
         return Arrival::Done;
+    }
+    let now = host.tick(now);
+    if host.routes4_len != 0 {
+        host.set_now(now);
     }
     if (kind != 3) & (kind != 11) & (kind != 12) {
         return Arrival::Done;
@@ -727,7 +750,7 @@ fn fragment<'a, M: Memory>(
     let data = &p[h.header_len..h.total_len];
     // RFC 791 section 3.2: every fragment but the last carries a
     // multiple of eight octets; one that does not is refused.
-    if more & !data.len().is_multiple_of(8) {
+    if data.is_empty() || (more & !data.len().is_multiple_of(8)) {
         return Arrival::Done;
     }
     if (data.len() > ip.reasm.data_max) || (start > ip.reasm.data_max - data.len()) {
@@ -799,6 +822,10 @@ pub fn slot_for<M: Memory>(gathered: &mut Reasm<M>, key: &Key, now: u64, timeout
 fn reassembled<'a, M: Memory>(ip: &mut Ip<M>, now: u64, at: usize) -> Arrival<Above<'a>, Taken> {
     let slot = ip.reasm.slot(at);
     let unit = ip.reasm.unit_mut(at);
+    if (unit.len() > ip.host.config.mtu) || ((unit[6] & 0x80) != 0) {
+        ip.reasm.free(at);
+        return Arrival::Done;
+    }
     let ecn = ecn_of(slot.ecn, unit[1]);
     if !ipv4::rejoin(unit, slot.head, ecn) {
         ip.reasm.free(at);
