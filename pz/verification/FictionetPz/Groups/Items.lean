@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetPz.Groups.core_marker_PhantomData
+public import FictionetPz.Groups.Read
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,5 +26,81 @@ namespace fictionet_pz
 structure Items (T : Type _) where
   rest : Slice Std.U8
   item : core.marker.PhantomData T
+
+/-- [fictionet_pz::{fictionet_pz::Items<'a, T>}::new]:
+    Source: 'pz/src/lib.rs'
+    Visibility: public -/
+def Items.new (T : Type _) (octets : Slice Std.U8) : Result (Items T) := do
+  ok { rest := octets, item := () }
+
+/-- [fictionet_pz::{fictionet_pz::Items<'a, T>}::rest]:
+    Source: 'pz/src/lib.rs'
+    Visibility: public -/
+def Items.impl.rest {T : Type _} (self : Items T) : Result (Slice Std.U8) := do
+  ok self.rest
+
+/-- [fictionet_pz::{impl core::iter::traits::iterator::Iterator<core::result::Result<T, Clause0_Error>> for fictionet_pz::Items<'a, T>}::next]:
+    Source: 'pz/src/lib.rs'
+    Visibility: public -/
+def Items.Insts.CoreIterTraitsIteratorIteratorResult.next
+  {T : Type _} {Clause0_Error : Type _} (ReadInst : Read T Clause0_Error)
+  (self : Items T) :
+  Result ((Option (core.result.Result T Clause0_Error)) × (Items T))
+  := do
+  let b ← core.slice.Slice.is_empty self.rest
+  if b
+  then ok (none, self)
+  else
+    let r ← ReadInst.read self.rest
+    match r with
+    | core.result.Result.Ok p =>
+      let (value, after) := p
+      ok (some (core.result.Result.Ok value), { self with rest := after })
+    | core.result.Result.Err e =>
+      let i := Slice.len self.rest
+      let (_, none1) ← core.slice.Slice.split_at self.rest i
+      ok (some (core.result.Result.Err e), { self with rest := none1 })
+
+/-- Trait implementation: [fictionet_pz::{impl core::iter::traits::iterator::Iterator<core::result::Result<T, Clause0_Error>> for fictionet_pz::Items<'a, T>}]
+    Source: 'pz/src/lib.rs' -/
+@[reducible]
+def Items.Insts.CoreIterTraitsIteratorIteratorResult {T : Type _}
+  {Clause0_Error : Type _} (ReadInst : Read T Clause0_Error) :
+  core.iter.traits.iterator.Iterator (Items T) (core.result.Result T
+  Clause0_Error) := {
+  next := Items.Insts.CoreIterTraitsIteratorIteratorResult.next ReadInst
+}
+
+/-- [fictionet_pz::count]: loop 0:
+    Source: 'pz/src/lib.rs'
+    Visibility: public -/
+@[rust_loop]
+def count_loop
+  {T : Type _} {Clause0_Error : Type _} (ReadInst : Read T Clause0_Error)
+  (items : Items T) (n : Std.Usize) :
+  Result (core.result.Result Std.Usize Clause0_Error)
+  := do
+  let (o, items1) ←
+    Items.Insts.CoreIterTraitsIteratorIteratorResult.next ReadInst items
+  match o with
+  | none => ok (core.result.Result.Ok n)
+  | some item =>
+    match item with
+    | core.result.Result.Ok _ =>
+      let n1 ← lift (core.num.Usize.wrapping_add n 1#usize)
+      count_loop ReadInst items1 n1
+    | core.result.Result.Err e => ok (core.result.Result.Err e)
+partial_fixpoint
+
+/-- [fictionet_pz::count]:
+    Source: 'pz/src/lib.rs'
+    Visibility: public -/
+def count
+  {T : Type _} {Clause0_Error : Type _} (ReadInst : Read T Clause0_Error)
+  (octets : Slice Std.U8) :
+  Result (core.result.Result Std.Usize Clause0_Error)
+  := do
+  let items ← Items.new T octets
+  count_loop ReadInst items 0#usize
 
 end fictionet_pz

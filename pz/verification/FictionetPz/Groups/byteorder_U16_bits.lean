@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetPz.Groups.byteorder_U16
-public import FictionetPz.Groups.byteorder_U16_get
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
