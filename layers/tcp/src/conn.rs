@@ -276,8 +276,10 @@ pub enum CloseReport {
     None,
     /// Closed normally via FIN handshake or TIME-WAIT completion.
     Normal,
-    /// Aborted via peer RST or timeout.
+    /// Aborted via peer RST or R2 timeout.
     Aborted,
+    /// Aborted via user timeout (RFC 9293 §3.10.8).
+    UserTimeout,
     /// Queued SENDs answered with "error: closing" on CLOSE in SYN-SENT.
     Closing,
 }
@@ -315,6 +317,8 @@ impl IcmpReport {
 pub struct TimeWaitSaved {
     /// Whether a TIME-WAIT incarnation is saved.
     pub active: bool,
+    /// Whether the saved TIME-WAIT incarnation expires at exact `FAR` (`u64::MAX`).
+    pub tw_at_far: bool,
     /// Original 2 MSL expiry deadline.
     pub time_wait_at: u64,
     /// Original RCV.NXT.
@@ -323,18 +327,40 @@ pub struct TimeWaitSaved {
     pub send_max: u64,
     /// Original TS.Recent.
     pub ts_recent: u32,
+    /// Host time (ms) when `ts_recent` was last recorded (RFC 7323 section 5.5).
+    pub ts_recent_at: u64,
     /// Original agreed options.
     pub agreed: Agreed,
+    /// Original per-connection Diffserv / TOS octet.
+    pub tos: u8,
+    /// Original per-connection IP TTL / Hop Limit.
+    pub hop_limit: Option<u8>,
+    /// Original Nagle setting.
+    pub nagle: Nagle,
+    /// Original error-report switch.
+    pub reports_enabled: ReportSwitch,
+    /// Original data R2 threshold.
+    pub r2_ms: u64,
+    /// Original user timeout.
+    pub user_timeout_ms: u64,
+    /// Original keep-alive interval.
+    pub keep_alive_ms: u64,
+    /// Original congestion control algorithm.
+    pub algorithm: Algorithm,
+    /// Original open mode.
+    pub opened: Opened,
 }
 
 impl TimeWaitSaved {
     /// No saved TIME-WAIT incarnation.
     pub const NONE: Self = Self {
         active: false,
+        tw_at_far: false,
         time_wait_at: FAR,
         recv_next: CYCLE,
         send_max: CYCLE,
         ts_recent: 0,
+        ts_recent_at: 0,
         agreed: Agreed {
             send_mss: DEFAULT_MSS_V4,
             receive_mss: MSS_V4,
@@ -345,17 +371,28 @@ impl TimeWaitSaved {
             sack: Sack::Off,
             ecn: Ecn::Off,
         },
+        tos: 0,
+        hop_limit: None,
+        nagle: Nagle::On,
+        reports_enabled: ReportSwitch::On,
+        r2_ms: DEFAULT_R2_MS,
+        user_timeout_ms: FAR,
+        keep_alive_ms: FAR,
+        algorithm: Algorithm::Reno,
+        opened: Opened::Active,
     };
 }
 
 /// What TCP tells the application asynchronously via `pull` (RFC 9293
-/// sections 3.6, 3.8.3, 3.8.5, 3.9.1.8, 3.10.4; `TcpProtoSpec.Report`).
+/// sections 3.6, 3.8.3, 3.8.5, 3.9.1.8, 3.10.4, 3.10.8; `TcpProtoSpec.Report`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Report {
     /// Normal close (FIN handshake or TIME-WAIT completion; MUST-12).
     ClosedNormally,
-    /// Aborted (peer RST or timeout; MUST-12).
+    /// Aborted (peer RST or R2 timeout; MUST-12).
     Aborted,
+    /// Aborted due to user timeout (RFC 9293 §3.10.8).
+    UserTimeout,
     /// "error: closing" for queued SENDs on CLOSE in SYN-SENT (§3.10.4).
     Closing,
     /// Soft ICMP error arrived (MUST-47).
@@ -470,6 +507,8 @@ pub struct RecvCold {
     /// Index in `early` of the most recently inserted/merged run, for RFC
     /// 2018 section 4 first-SACK-block ordering.
     pub early_last: usize,
+    /// Host time (ms) when `ts_recent` was last recorded (RFC 7323 section 5.5).
+    pub ts_recent_at: u64,
 }
 
 impl RecvCold {
@@ -478,6 +517,7 @@ impl RecvCold {
         consumed: CYCLE,
         urgent_signaled: false,
         early_last: 0,
+        ts_recent_at: 0,
     };
 }
 
@@ -660,6 +700,9 @@ pub struct ReopenState {
     pub saved: TimeWaitSaved,
     /// Whether the current SYN-RECEIVED came from reopening a TIME-WAIT row.
     pub from_tw: bool,
+    /// Whether the current TIME-WAIT incarnation's `twAnchor + 2 * MSL_MS`
+    /// equals `FAR` (`u64::MAX`) exactly (so it expires at `now == FAR`).
+    pub tw_at_far: bool,
     /// Highest `send.max` of the previous TIME-WAIT incarnation (`ReopenIsnOk`).
     pub prev_max: u64,
 }
@@ -669,6 +712,7 @@ impl ReopenState {
     pub const NONE: Self = Self {
         saved: TimeWaitSaved::NONE,
         from_tw: false,
+        tw_at_far: false,
         prev_max: CYCLE,
     };
 }
@@ -1155,9 +1199,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// Sets the per-connection Diffserv / TOS octet (RFC 9293 section
-    /// 3.9.1.9, MUST-48).
+    /// 3.9.1.9, MUST-48), masking the low two ECN bits (RFC 3168).
     pub const fn set_tos(&mut self, tos: u8) {
-        self.tos = tos;
+        self.tos = tos & 0xfc;
         self.refresh_cold_mask();
     }
 
@@ -1219,7 +1263,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     pub const fn tx_tos(&self, seq: u64, text: u64, flags: u8) -> u8 {
         let ecn = self.agreed.ecn;
         if !matches!(ecn, Ecn::On) {
-            return self.tos;
+            return self.tos & 0xfc;
         }
         let syn_or_rst = (flags & (crate::arrive::SYN | crate::arrive::RST)) != 0;
         let fresh_data = (text > 0) & !syn_or_rst & (seq >= self.send.max);
@@ -1250,6 +1294,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return match cl {
                 CloseReport::Normal => Some(Report::ClosedNormally),
                 CloseReport::Aborted => Some(Report::Aborted),
+                CloseReport::UserTimeout => Some(Report::UserTimeout),
                 CloseReport::Closing => Some(Report::Closing),
                 CloseReport::None => None,
             };
@@ -1332,6 +1377,23 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         )
     }
 
+    /// Cold check near the lifted sequence ceiling (`seq::LIMIT`) so opening
+    /// the receive window never crosses `LIMIT - 1`.
+    #[cold]
+    #[inline(never)]
+    const fn window_offered_near_limit(&self, kept: u64, room: u64) -> u64 {
+        if self
+            .recv
+            .next
+            .saturating_add(min64(room, 65535u64 << self.agreed.receive_shift))
+            < crate::seq::LIMIT - 1
+        {
+            room
+        } else {
+            kept
+        }
+    }
+
     /// RCV.WND as the next segment offers it, before scaling (RFC 9293
     /// section 3.8.6.2.2, the receiver's SWS avoidance): the window that
     /// keeps RCV.NXT + RCV.WND where it was, "until the reduction
@@ -1345,6 +1407,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return kept;
         }
         if room >= kept + self.update_step() {
+            if self.recv.next >= crate::seq::LIMIT - (1u64 << 31) {
+                return self.window_offered_near_limit(kept, room);
+            }
             room
         } else {
             kept
@@ -1376,8 +1441,21 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     pub const fn enter_time_wait(&mut self, now: u64) {
         self.state = State::TimeWait;
         self.timers = Timers::NONE;
+        self.keep_alive_at = FAR;
+        self.user_timeout_at = FAR;
         self.timers.time_wait = now.saturating_add(2 * MSL_MS);
+        self.reopen.tw_at_far = now == FAR - 2 * MSL_MS;
         self.timers.settle();
         self.changed = true;
+    }
+
+    /// Whether a `TIME-WAIT` row has reached its 2 MSL expiry at `now`,
+    /// including the exact `twAnchor + 2 * MSL_MS == FAR` (`u64::MAX`) corner.
+    #[must_use]
+    pub const fn time_wait_due(&self, now: u64) -> bool {
+        if !matches!(self.state, State::TimeWait) {
+            return false;
+        }
+        crate::seq::reached(self.timers.time_wait, now) || ((now == FAR) & self.reopen.tw_at_far)
     }
 }

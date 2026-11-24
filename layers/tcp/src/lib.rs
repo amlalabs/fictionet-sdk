@@ -822,6 +822,7 @@ impl<M: Memory> Tcp<M> {
                                 && row.recv.next <= row.last_ack_sent
                             {
                                 row.ts_recent = value;
+                                row.recv_cold.ts_recent_at = row.now;
                             }
                             row.recv.buffer.len += text;
                             row.recv.next += text64;
@@ -856,6 +857,7 @@ impl<M: Memory> Tcp<M> {
                                 && row.recv.next <= row.last_ack_sent
                             {
                                 row.ts_recent = value;
+                                row.recv_cold.ts_recent_at = row.now;
                             }
                             if row.ack_owed
                                 | (row.unsent() > 0)
@@ -923,6 +925,16 @@ impl<M: Memory> Tcp<M> {
         if (self.owed_len == self.owed.as_ref().len()) && self.row_would_owe_reset(at, &seg, now) {
             return Arrived::Untaken;
         }
+        let at = if self.tick_row_for_take(at, now) {
+            let Some(at2) = self.find_for(network, source_port, destination_port) else {
+                let ends = ends_of(network, source_port, destination_port);
+                self.owe(ends, arrive::reset_for(seg));
+                return Arrived::Closed;
+            };
+            at2
+        } else {
+            at
+        };
         let (reply, reported, rst_tos, rst_hop) = match self.rows.row_mut(at) {
             Some(row) => {
                 let r = arrive_row_with(
@@ -956,6 +968,30 @@ impl<M: Memory> Tcp<M> {
         Arrived::Row(at)
     }
 
+    /// Advances row `at`'s clock and ticks any due timers before general segment
+    /// arrival, returning whether the row is now `State::Closed` (so an arriving
+    /// segment can re-dispatch to any `Listen` slot on the port).
+    #[cold]
+    #[inline(never)]
+    fn tick_row_for_take(&mut self, at: usize, now: u64) -> bool {
+        let (expired_closed, expired_reported) = match self.rows.row_mut(at) {
+            Some(row) => {
+                if now > row.now {
+                    row.now = now;
+                }
+                if reached(row.timers.wake, now) || ((now == FAR) & row.reopen.tw_at_far) {
+                    row.tick(now);
+                }
+                (matches!(row.state, State::Closed), row.reports.pending)
+            }
+            None => (false, false),
+        };
+        if expired_reported {
+            self.reports_owed = true;
+        }
+        expired_closed
+    }
+
     /// Whether processing `seg` on row `at` at `now` could push a reset onto
     /// `self.owed`.
     ///
@@ -973,7 +1009,7 @@ impl<M: Memory> Tcp<M> {
         if has(seg.flags, RST) {
             return false;
         }
-        let may_close_on_tick = reached(row.timers.time_wait, now)
+        let may_close_on_tick = row.time_wait_due(now)
             | (reached(row.timers.retransmit, now) & (row.send.max > row.send.una))
             | reached(row.user_timeout_at, now);
         if may_close_on_tick {
@@ -1133,6 +1169,9 @@ impl<M: Memory> Tcp<M> {
         } else {
             clock
         };
+        if !matches!(row.resend, conn::Resend::No) && row.check_fast_retrans_r1_r2(eff) {
+            self.reports_owed = true;
+        }
         if !plan_row(row, &self.key, &mut self.built, eff) {
             return None;
         }
@@ -1146,6 +1185,9 @@ impl<M: Memory> Tcp<M> {
     #[cold]
     #[inline(never)]
     fn offer_reset(&mut self, at: usize, now: u64) -> Option<usize> {
+        if self.owed_len >= self.owed.as_ref().len() {
+            return None;
+        }
         let _ = self.step_clock(now);
         let Some(row) = self.rows.row_mut(at) else {
             return None;
@@ -1291,6 +1333,9 @@ impl<M: Memory> Tcp<M> {
         self.owed_start = after(self.owed_start, places.len());
         self.owed_len -= 1;
         self.deferred_mask &= !DEFERRED_OWED;
+        if self.deferred_mask == 0 {
+            self.deferred_at = FAR;
+        }
         owed
     }
 
@@ -1383,6 +1428,9 @@ impl<M: Memory> Tcp<M> {
     #[cold]
     #[inline(never)]
     fn earliest_deferred(&self) -> u64 {
+        if self.clock != self.deferred_at {
+            return 0;
+        }
         let has_deferred_rows = (self.deferred_mask & DEFERRED_ROWS) != 0;
         let floor = if self.deferred_at < FAR - 1 {
             self.deferred_at + 1
@@ -1812,6 +1860,9 @@ impl<M: Memory> Tcp<M> {
         if now > row.now {
             row.now = now;
         }
+        if row.time_wait_due(now) {
+            row.tick(now);
+        }
         let res = row.abort();
         let reported = row.reports.pending;
         if reported {
@@ -1936,7 +1987,7 @@ impl<M: Memory> Tcp<M> {
         let mut at = 0;
         while at < count {
             let reported = if let Some(row) = self.rows.row_mut(at)
-                && reached(row.timers.wake, now)
+                && (reached(row.timers.wake, now) || row.time_wait_due(now))
             {
                 row.tick(now);
                 row.reports.pending
@@ -1956,6 +2007,7 @@ const fn tcp_report_of(r: Report) -> TcpReport {
     match r {
         Report::ClosedNormally => TcpReport::ClosedNormally,
         Report::Aborted => TcpReport::Aborted,
+        Report::UserTimeout => TcpReport::UserTimeout,
         Report::Closing => TcpReport::Closing,
         Report::Icmp { ipv6, kind, code } => TcpReport::Icmp { ipv6, kind, code },
         Report::ExcessiveRetransmission => TcpReport::ExcessiveRetransmission,
@@ -2322,6 +2374,14 @@ fn arrive_row_with<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>
             )
         }
         State::Closed => arrive::reset_for(seg),
+        State::TimeWait => {
+            if (now == FAR) & row.reopen.tw_at_far {
+                row.tick(now);
+                return arrive::reset_for(seg);
+            }
+            let ends = ends_of(network, source_port, destination_port);
+            row.arrive_open_with(decoded, seg, bytes, ends, ce, now)
+        }
         _ => {
             let ends = ends_of(network, source_port, destination_port);
             row.arrive_open_with(decoded, seg, bytes, ends, ce, now)

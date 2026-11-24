@@ -15,6 +15,7 @@ public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.Stack
+public import FictionetStack.Groups.Stack_sync_link_due
 public import FictionetStack.Groups.tx_RawUdpPlan
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -86,9 +87,10 @@ def tx.Stack.prepare_raw_udp
               fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
                 fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
                 self.link self.last_now hdr.requested
+            let self1 ← Stack.sync_link_due { self with link }
             if link.owed_len > 0#usize
-            then ok (tx.RawUdpStep.DrainLink, { self with link })
-            else ok (tx.RawUdpStep.Wait, { self with link })
+            then ok (tx.RawUdpStep.DrainLink, self1)
+            else ok (tx.RawUdpStep.Wait, self1)
         | some mac =>
           let hdr_len ← fictionet_layer_link.HEADER + hdr.len
           let total ← hdr_len + udp_len

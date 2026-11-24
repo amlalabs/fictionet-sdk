@@ -280,7 +280,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// incarnation.
     #[cold]
     #[inline(never)]
-    const fn reset_settings(&mut self) {
+    pub(crate) const fn reset_settings(&mut self) {
         self.nagle = Nagle::On;
         self.reports.enabled = ReportSwitch::On;
         self.tos = 0;
@@ -288,6 +288,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.keep_alive_ms = FAR;
         self.user_timeout_ms = FAR;
         self.idle = Idle::Off;
+        self.keep_alive_owed = crate::conn::KeepAlive::No;
         self.keep_alive_at = FAR;
         self.user_timeout_at = FAR;
         self.retrans = RetransLimits::DEFAULT;
@@ -425,6 +426,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if let Some(e) = self.send_refusal() {
             return Err(e);
         }
+        let cap = self.send.buffer.capacity() as u64;
+        if self.send.una.saturating_add(cap).saturating_add(4) >= crate::seq::LIMIT {
+            return Err(CallError::InsufficientResources);
+        }
         self.owes = true;
         Ok(self.send.buffer.write(data))
     }
@@ -522,16 +527,20 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 self.close_row();
             }
             State::SynReceived => {
+                // Queue the FIN and stay in SYN-RECEIVED until the FIN is
+                // actually sent on the wire (`after_fin_sent` transitions to
+                // FIN-WAIT-1) or the peer's ACK completes the handshake
+                // (`arrive_ack` transitions to FIN-WAIT-1), RFC 9293 §3.10.4.
                 self.send.fin = Fin::Queued;
                 self.owes = true;
-                if self.send.buffer.len == 0 {
-                    self.state = State::FinWait1;
-                }
             }
             State::Established => {
                 self.send.fin = Fin::Queued;
                 self.owes = true;
                 self.state = State::FinWait1;
+                if self.idle_on() {
+                    self.arm_idle();
+                }
             }
             // CLOSE-WAIT: the FIN is queued, and LAST-ACK follows it.
             _ => {
@@ -567,14 +576,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         // <SEQ=SND.NXT><CTL=RST>: SND.NXT is the highest position sent
         // (`send.max`).
         if sends {
-            let tos = if matches!(self.agreed.ecn, Ecn::On) {
-                self.tos & 0xfc
-            } else {
-                self.tos
-            };
+            let tos = self.tos & 0xfc;
             self.reset = Reset::Owed {
                 ends: self.ends,
-                seq: crate::seq::wire(self.send.max),
+                seq: if self.send.max > self.send.iss {
+                    crate::seq::wire(self.send.max)
+                } else {
+                    0
+                },
                 tos,
                 hop_limit: self.hop_limit,
             };

@@ -109,3 +109,9 @@ package layerTcp where
 
 -- Invariant-independent RFC endpoint-trace and HostReads snoc preservation lemmas (shared by Phases 2-3).
 @[default_target] lean_lib TcpLayerTopDataRfc
+
+-- Pure TcpProtoSpec preservation for STATUS / setting user calls (shared by Phases 1-4).
+@[default_target] lean_lib TcpLayerTopHandshakeUserTrace
+
+-- Pure TcpProtoSpec reclaim-close & finishing lemmas (shared by Phases 1-4).
+@[default_target] lean_lib TcpLayerTopHandshakeReclaim
