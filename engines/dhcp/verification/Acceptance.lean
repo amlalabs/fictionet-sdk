@@ -5,6 +5,7 @@ import DhcpEngineServerCheck
 import DhcpEngineServerTotalCheck
 import DhcpEngineServerShouldCheck
 import DhcpEngineServerVendorCheck
+import DhcpEngineServerSendCheck
 
 /-! # RFC acceptance: the DHCPv4 engine
 
@@ -514,6 +515,24 @@ shows that a `tick` keeping an offer row whose hold has ended (an arena row
   (refutes := DhcpServerShouldCheck.refutes_keep)
   (pin := 8397857950519570960)
 
+/-! `DhcpEngineRfc.server_send_should_rfc` states, for every run of the same
+kind, that every reply meets RFC 2131's SHOULDs on a reply
+(`Dhcp.ServerRunSendShould`): the 'message' option (Table 3), no 'yiaddr'
+in a DHCPACK to a DHCPINFORM (section 4.3.5), T1 and T2 as section 4.4.5
+asks under the MUSTs (`Dhcp.TimersReturned`), and in a DHCPACK to a
+DHCPREQUEST that carries a 'server identifier' no configuration parameter in
+conflict with the DHCPOFFER the run sent earlier to that client with the
+request's 'xid' (section 3.1 step 4, `Dhcp.offerTo`). Its witness is the
+server one; `DhcpServerSendCheck.refutes_nomsg` shows that a `receive`
+answering with an offer of the message type alone (no option 56) breaks the
+statement on the one-call run from the server `Server::new` makes. -/
+
+#rfc_acceptance DhcpEngineRfc.server_send_should_rfc
+  (witness := DhcpServerCheck.witness)
+  (mutant server.Server.receive := @DhcpServerSendCheck.mutReceive)
+  (refutes := DhcpServerSendCheck.refutes_nomsg)
+  (pin := 0)
+
 /-! ## 6. The vendor SHOULDs on the server's replies
 
 `DhcpEngineRfc.server_vendor_rfc` states that every reply of every run of
@@ -593,7 +612,9 @@ runs are explicitly marked `not covered`. -/
   Dhcp.AckCommits => DhcpEngineRfc.server_meets_rfc_rfc
   Dhcp.ServerParamsMust => DhcpEngineRfc.server_meets_rfc_rfc
   Dhcp.ServerAddressMust => DhcpEngineRfc.server_meets_rfc_rfc
-  Dhcp.ServerSendShould => not covered
+  Dhcp.ServerSendShould => DhcpEngineRfc.server_send_should_rfc
+  Dhcp.TimersReturned => DhcpEngineRfc.server_send_should_rfc
+  Dhcp.ServerRunSendShould => DhcpEngineRfc.server_send_should_rfc
   Dhcp.PreferenceOrderShould => DhcpEngineRfc.server_shoulds_rfc
   Dhcp.StaticRouteOrderShould => DhcpEngineRfc.server_shoulds_rfc
   Dhcp.VendorReplyShould => DhcpEngineRfc.server_vendor_rfc
