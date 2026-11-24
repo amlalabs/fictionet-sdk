@@ -226,3 +226,6 @@ package layerTcp where
 
 -- Phase 2 Data: frozen RFC trace & host-log snoc preservation for `.wire (.closed t .timeout)` + report.
 @[default_target] lean_lib TcpLayerTopDataRfcTickClose
+
+-- Phase 2 Data: composable NoPendingEndpointObligations restoration for .process, .lossDetected, and non-closing .timerExpired bursts.
+@[default_target] lean_lib TcpLayerTopDataProcNoPend
