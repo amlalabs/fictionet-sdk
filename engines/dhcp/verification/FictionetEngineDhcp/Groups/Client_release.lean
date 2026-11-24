@@ -5,7 +5,8 @@ public import FictionetCore.Groups.queue_Queue
 public import FictionetEngineDhcp.Groups.Phase
 public import FictionetEngineDhcp.Groups.Notice
 public import FictionetEngineDhcp.Groups.Kind
-public import FictionetEngineDhcp.Groups.Client
+public import FictionetEngineDhcp.Groups.Memory
+public import FictionetEngineDhcp.Groups.Arenas
 public import FictionetEngineDhcp.Groups.Client_push
 public import FictionetEngineDhcp.Groups.Client_elapsed
 @[expose] public section
@@ -25,24 +26,30 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::release]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::release]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.release
-  {B : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (self : Client B OFFERS OUT) :
-  Result (Client B OFFERS OUT)
+  {B : Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults :
+  Type _} {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} {OFFERS :
+  Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) :
+  Result (Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+    Clause2_Scratch OFFERS OUT)
   := do
   let (lease, o) := core.option.Option.take self.lease
   match lease with
   | none => ok { self with lease := o }
   | some l =>
     let self1 ←
-      Client.emit coreconvertAsRefBSliceU8Inst corecloneCloneInst
+      Client.emit coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
         { self with lease := o } (Kind.Release l.configuration.address
         l.server)
     let i ← fictionet_core.queue.Queue.impl.len self1.outputs
-    Client.notice coreconvertAsRefBSliceU8Inst corecloneCloneInst
+    Client.notice coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
       {
         self1
           with

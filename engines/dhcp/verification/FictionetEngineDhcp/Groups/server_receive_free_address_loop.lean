@@ -9,7 +9,7 @@ public import FictionetEngineDhcp.Groups.server_config_on_pool
 public import FictionetEngineDhcp.Groups.server_receive_Server_row
 public import FictionetEngineDhcp.Groups.server_table_active
 public import FictionetEngineDhcp.Groups.server_receive_Tables
-public import FictionetEngineDhcp.Groups.server_table_same_octets_loop
+public import FictionetEngineDhcp.Groups.server_table_same_kind
 public import FictionetEngineDhcp.Groups.server_receive_Server_now_s
 public import FictionetEngineDhcp.Groups.server_receive_in_range
 public import FictionetEngineDhcp.Groups.server_table_held_for_other
@@ -70,29 +70,31 @@ def server.receive.free_address
   server.receive.free_address_loop t.bindings t.offers t.declined t.now_ms
     p.last pool key p.first
 
-/-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined>}::free_address]:
+/-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Joined>}::free_address]:
     Source: 'engines/dhcp/src/server/receive.rs' -/
 def server.receive.Server.free_address
   {M : Type _} {Clause0_Bindings : Type _} {Clause0_Offers : Type _}
-  {Clause0_Declined : Type _} (MemoryInst : server.Memory M Clause0_Bindings
-  Clause0_Offers Clause0_Declined)
-  (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined)
-  (pool : Std.Usize) (key : server.Key) :
+  {Clause0_Declined : Type _} {Clause0_Joined : Type _} (MemoryInst :
+  server.Memory M Clause0_Bindings Clause0_Offers Clause0_Declined
+  Clause0_Joined)
+  (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined
+  Clause0_Joined) (pool : Std.Usize) (key : server.Key) :
   Result (Option Std.U32)
   := do
   let t ← server.receive.Server.tables MemoryInst self
   let p ← Slice.index_usize self.config.pools pool
   server.receive.free_address t p pool key
 
-/-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined>}::offer_address]:
+/-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Joined>}::offer_address]:
     Source: 'engines/dhcp/src/server/receive.rs' -/
 def server.receive.Server.offer_address
   {M : Type _} {Clause0_Bindings : Type _} {Clause0_Offers : Type _}
-  {Clause0_Declined : Type _} (MemoryInst : server.Memory M Clause0_Bindings
-  Clause0_Offers Clause0_Declined)
-  (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined)
-  (pool : Std.Usize) (key : server.Key) (row : Option Std.Usize)
-  (asked : Option Std.U32) :
+  {Clause0_Declined : Type _} {Clause0_Joined : Type _} (MemoryInst :
+  server.Memory M Clause0_Bindings Clause0_Offers Clause0_Declined
+  Clause0_Joined)
+  (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined
+  Clause0_Joined) (pool : Std.Usize) (key : server.Key)
+  (row : Option Std.Usize) (asked : Option Std.U32) :
   Result (Option Std.U32)
   := do
   let p ← Slice.index_usize self.config.pools pool

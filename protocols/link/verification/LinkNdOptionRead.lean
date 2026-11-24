@@ -5,7 +5,7 @@ import LinkNdOptionRfc
 /-! # How the ND parser reads one option, against RFC 4861 section 4.6
 
 The steps `ndp::Message` takes for one option on receipt, each read
-against `LinkProtoSpec`: the option its type octet starts
+against `LinkWireSpec`: the option its type octet starts
 (`option_started_spec`), what its length octet makes of it
 (`option_sized_spec`), what `option_fixed::whole` reads from its fixed
 fields (`whole_link`, `whole_prefix`, `whole_mtu`, `whole_redirect`), and

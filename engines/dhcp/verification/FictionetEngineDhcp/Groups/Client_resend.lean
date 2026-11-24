@@ -4,7 +4,8 @@ public import Aeneas
 public import FictionetEngineDhcp.Groups.Phase
 public import FictionetEngineDhcp.Groups.Entropy
 public import FictionetEngineDhcp.Groups.Kind
-public import FictionetEngineDhcp.Groups.Client
+public import FictionetEngineDhcp.Groups.Memory
+public import FictionetEngineDhcp.Groups.Arenas
 public import FictionetEngineDhcp.Groups.Client_elapsed
 public import FictionetEngineDhcp.Groups.Client_schedule_retry
 public import FictionetEngineDhcp.Groups.Client_schedule_renewal
@@ -26,12 +27,17 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::resend]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::resend]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.resend
-  {B : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (self : Client B OFFERS OUT) :
+  {B : Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults :
+  Type _} {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} {OFFERS :
+  Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) :
   Result Resend
   := do
   match self.phase with
@@ -66,14 +72,19 @@ def Client.resend
   | Phase.Informed => ok Resend.Nothing
   | Phase.Stopped => ok Resend.Nothing
 
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::retry_send]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::retry_send]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.retry_send
-  {B : Type _} {E : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (EntropyInst : Entropy E)
-  (self : Client B OFFERS OUT) (entropy : E) (old_xid : Std.U32) :
-  Result (Client B OFFERS OUT)
+  {B : Type _} {M : Type _} {E : Type _} {Clause2_Values : Type _}
+  {Clause2_Defaults : Type _} {Clause2_Vendors : Type _} {Clause2_Scratch :
+  Type _} {OFFERS : Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst
+  : core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch) (EntropyInst : Entropy E)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) (entropy : E) (old_xid : Std.U32) :
+  Result (Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+    Clause2_Scratch OFFERS OUT)
   := do
   let self1 ←
     match self.phase with
@@ -81,7 +92,7 @@ def Client.retry_send
     | Phase.InitReboot => ok self
     | Phase.Selecting =>
       Client.prepare_discover coreconvertAsRefBSliceU8Inst corecloneCloneInst
-        self old_xid
+        MemoryInst self old_xid
     | Phase.Requesting => ok self
     | Phase.Bound => ok self
     | Phase.Renewing => ok self
@@ -90,18 +101,22 @@ def Client.retry_send
     | Phase.Informing => ok self
     | Phase.Informed => ok self
     | Phase.Stopped => ok self
-  let r ← Client.resend coreconvertAsRefBSliceU8Inst corecloneCloneInst self1
+  let r ←
+    Client.resend coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+      self1
   match r with
   | Resend.Backoff kind =>
     let self2 ←
-      Client.emit coreconvertAsRefBSliceU8Inst corecloneCloneInst self1 kind
+      Client.emit coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+        self1 kind
     Client.schedule_retry coreconvertAsRefBSliceU8Inst corecloneCloneInst
-      EntropyInst self2 entropy
+      MemoryInst EntropyInst self2 entropy
   | Resend.Renewal kind target =>
     let self2 ←
-      Client.emit coreconvertAsRefBSliceU8Inst corecloneCloneInst self1 kind
+      Client.emit coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+        self1 kind
     Client.schedule_renewal coreconvertAsRefBSliceU8Inst corecloneCloneInst
-      self2 target
+      MemoryInst self2 target
   | Resend.Nothing => ok { self1 with next_at := none }
 
 end fictionet_engine_dhcp

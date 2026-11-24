@@ -24,7 +24,7 @@ set_option linter.unusedSimpArgs false
 
 namespace IpLayerBuild
 
-/-- Concrete initial `Whole.State` with empty paths, queues, histories, reassembly, and IPsec. -/
+/-- Concrete initial `Whole.State` with empty paths, queues, histories, and reassembly. -/
 def initialWholeState : Whole.State where
   paths := { routes := [], failed := [], positive := [], paths := [] }
   owed := []
@@ -33,10 +33,9 @@ def initialWholeState : Whole.State where
   sent6 := []
   sent6Frag := []
   reasm := []
-  ipsec := []
 
 theorem initialWholeState_initial : initialWholeState.Initial :=
-  ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- The empty log is recoverable from time `0` under `Whole.whole` for any host
 configuration and choices. -/
@@ -864,7 +863,6 @@ theorem ip_build_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       limitNow := by show ip4.host.limit.last.val ≤ ip4.host.now.val; rw [hlim_eq, hnow_eq]
       paths := pathsInv_initial config initialWholeState.paths initialWholeState_initial.1
       sent4Atomic := fun _ h => nomatch h
-      noIpsec := rfl
       heldNone := rfl
       defaults := ⟨hany, hr4l_eq, hr6l_eq⟩
       pmtu := by

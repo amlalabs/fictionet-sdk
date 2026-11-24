@@ -27,6 +27,9 @@ definition of this package. `Acceptance.lean` checks them.
   `from_client_rfc`, `overload_rfc`: the remaining decoding functions.
 * `option_length_ok_rfc`, `option_valid_rfc`, `text_nul_free_rfc`: option
   length, value decoding and trailing-NUL checks (RFC 2132).
+* `option_defined_rfc`, `encapsulated_rfc`: whether RFC 2132 defines a code,
+  and whether an option 43 value is "Encapsulated vendor-specific options"
+  (RFC 2132 §8.4).
 * `encoder_rfc`: the encoder made of the translated `encode_message` meets
   `Dhcp.EncoderCorrect`.
 * `encode_rfc`: `encode_message` produces conforming, bounded, pad-terminated
@@ -620,6 +623,73 @@ theorem option_length_ok_rfc (code : U8) (len : Usize) :
         | some k => k.lengthOk len.val
         | none => true) :=
   DhcpOptionKind.option_length_ok_spec code len
+
+/-- `option_defined`: RFC 2132 defines option `code` (RFC 2132 §3 to §9,
+and the site-specific codes of §2): `Dhcp.kindOf` gives it a rule. -/
+theorem option_defined_rfc (code : U8) :
+    dhcp.option_defined code = ok (Dhcp.kindOf (specOctet code)).isSome :=
+  DhcpOptionKind.option_defined_spec code
+
+/-- `begins_with_cookie`: the value's first four octets are the magic cookie. -/
+theorem begins_with_cookie_spec (value : Slice U8) :
+    dhcp.begins_with_cookie value =
+      ok (decide ((specBytes value.val).take 4 = Dhcp.cookie)) := by
+  unfold dhcp.begins_with_cookie
+  by_cases h4 : value.val.length < 4
+  · have hlt : Slice.len value < 4#usize := by
+      change (Slice.len value).val < (4#usize).val; simp; omega
+    have hne : (specBytes value.val).take 4 ≠ Dhcp.cookie := by
+      intro h; have := congrArg List.length h; simp [Dhcp.cookie] at this; omega
+    simp only [hlt, ↓reduceIte, hne, decide_false]
+  · have hlt : ¬ Slice.len value < 4#usize := by
+      change ¬ (Slice.len value).val < (4#usize).val; simp; omega
+    simp only [hlt, ↓reduceIte]
+    have e : (specBytes value.val).take 4 =
+        [DhcpRead.ofW value.val[0], DhcpRead.ofW value.val[1], DhcpRead.ofW value.val[2],
+          DhcpRead.ofW value.val[3]] := by
+      rw [← List.map_take]
+      apply List.ext_getElem
+      · simp; omega
+      · intro i h1 _
+        simp at h1
+        have : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 := by omega
+        rcases this with rfl | rfl | rfl | rfl <;> simp [DhcpRead.ofW]
+    have i0 : DhcpRead.ofW value.val[0] = 99 ↔ value.val[0] = 99#u8 := DhcpRead.ofW_eq _ _
+    have i1 : DhcpRead.ofW value.val[1] = 130 ↔ value.val[1] = 130#u8 := DhcpRead.ofW_eq _ _
+    have i2 : DhcpRead.ofW value.val[2] = 83 ↔ value.val[2] = 83#u8 := DhcpRead.ofW_eq _ _
+    have i3 : DhcpRead.ofW value.val[3] = 99 ↔ value.val[3] = 99#u8 := DhcpRead.ofW_eq _ _
+    rw [e, DhcpArea.idx value 0#usize (by simp; omega), DhcpArea.idx value 1#usize (by simp; omega),
+      DhcpArea.idx value 2#usize (by simp; omega), DhcpArea.idx value 3#usize (by simp; omega)]
+    clear e hlt
+    simp only [bind_ok, Dhcp.cookie, List.cons.injEq, and_true, i0, i1, i2, i3]
+    by_cases c0 : value.val[0] = 99#u8 <;> by_cases c1 : value.val[1] = 130#u8 <;>
+      by_cases c2 : value.val[2] = 83#u8 <;> by_cases c3 : value.val[3] = 99#u8 <;>
+      simp_all
+
+/-- `encapsulated` (RFC 2132 §8.4): the value scans as an options field
+with no option running past its end, and does not begin with the magic
+cookie, the reading `Dhcp.VendorEncapsulationShould` asks of option 43. -/
+theorem encapsulated_rfc (value : Slice U8) :
+    dhcp.encapsulated value =
+      ok (decide ((Dhcp.scan (specBytes value.val)).stop ≠ .overrun ∧
+        (specBytes value.val).take 4 ≠ Dhcp.cookie)) := by
+  unfold dhcp.encapsulated
+  rw [begins_with_cookie_spec, bind_ok]
+  by_cases hc : (specBytes value.val).take 4 = Dhcp.cookie
+  · simp [hc]
+  · simp only [hc, decide_false, Bool.false_eq_true, ↓reduceIte, ne_eq, not_false_eq_true,
+      and_true]
+    have hl : (Slice.len value).val = value.val.length := by simp [Slice.len]
+    obtain ⟨a, ha, hstop, -⟩ := scan_rfc value 0#usize (Slice.len value) (by simp)
+      (by rw [hl])
+    rw [ha, bind_ok]
+    have hsl : value.val.slice (0#usize).val (Slice.len value).val = value.val := by
+      rw [hl]; simp [List.slice]
+    rw [hsl] at hstop
+    rw [DhcpDerived.stop_spec] at hstop
+    unfold dhcp.Area.overran
+    cases hs : (Dhcp.scan (specBytes value.val)).stop <;> rw [hs] at hstop <;>
+      cases hp : a.phase <;> rw [hp] at hstop <;> simp_all
 
 /-- `option_valid` checks whether an option value decodes cleanly under the
 code's RFC 2132 kind (`Dhcp.Kind.decode`). -/

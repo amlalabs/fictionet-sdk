@@ -25,7 +25,7 @@ def lowered : HostPaths := ⟨[], [], [], [⟨key6 big6.bytes, 1280, some 5, non
 /-- `big6` owed, its path at 1280. -/
 def owedLowered : State :=
   { paths := lowered, owed := [big6], errors6 := [], sent4 := [], sent6 := [], sent6Frag := [],
-    reasm := [], ipsec := [] }
+    reasm := [] }
 
 theorem big6_limit : lowered.sendLimit cfg0 (key6 big6.bytes) = 1280 := by decide +kernel
 

@@ -54,3 +54,4 @@ package layerIp where
 @[default_target] lean_lib IpLayerPrepare
 @[default_target] lean_lib IpLayerBuild
 @[default_target] lean_lib IpLayerTop
+@[default_target] lean_lib IpLayerIcmpExt

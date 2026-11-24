@@ -238,15 +238,15 @@ def unavailableIn (decl : List server.Declined) (a : Dhcp.IPv4) : Prop :=
 def declinedAtIn (decl : List server.Declined) (a : Dhcp.IPv4) : Option Nat :=
   (decl.find? (fun d => ip d.address == a)).map (fun d => d.at_s.val)
 
-theorem dbOf_binding {M B O D : Type} (inst : server.Memory M B O D) (s : server.Server M B O D) :
+theorem dbOf_binding {M B O D J : Type} (inst : server.Memory M B O D J) (s : server.Server M B O D J) :
     (dbOf inst s).binding = bindingIn s.config.pools.val (rowsOf inst s) := rfl
 
-theorem dbOf_unavailable {M B O D : Type} (inst : server.Memory M B O D)
-    (s : server.Server M B O D) :
+theorem dbOf_unavailable {M B O D J : Type} (inst : server.Memory M B O D J)
+    (s : server.Server M B O D J) :
     (dbOf inst s).unavailable = unavailableIn (declinedOf inst s) := rfl
 
-theorem dbOf_declinedAt {M B O D : Type} (inst : server.Memory M B O D)
-    (s : server.Server M B O D) :
+theorem dbOf_declinedAt {M B O D J : Type} (inst : server.Memory M B O D J)
+    (s : server.Server M B O D J) :
     (dbOf inst s).declinedAt = declinedAtIn (declinedOf inst s) := rfl
 
 /-- The scoped key of a row on a pool of the configuration. -/
@@ -272,8 +272,8 @@ theorem scopedOf_eq_iff {c : server.config.Config} (hs : server.config.sound c =
 
 /-- The binding of a client of pool row `p` is the row `binding_for`
 finds. -/
-theorem binding_for_db {M B O D : Type} {inst : server.Memory M B O D}
-    {config : server.config.Config} {s : server.Server M B O D} (hinv : Inv inst config s)
+theorem binding_for_db {M B O D J : Type} {inst : server.Memory M B O D J}
+    {config : server.config.Config} {s : server.Server M B O D J} (hinv : Inv inst config s)
     {sb : Slice server.Binding}
     (hsb : core.convert.AsRef.as_ref inst.coreconvertAsRefSelf_BindingsSliceBindingInst
       s.arenas.bindings = ok sb)
@@ -346,12 +346,12 @@ def dbFrom (pools : List server.config.Pool) (rows : List server.Binding)
   offered := offeredIn pools offers
   declinedAt := declinedAtIn decl
 
-theorem dbOf_eq {M B O D : Type} (inst : server.Memory M B O D) (s : server.Server M B O D) :
+theorem dbOf_eq {M B O D J : Type} (inst : server.Memory M B O D J) (s : server.Server M B O D J) :
     dbOf inst s = dbFrom s.config.pools.val (rowsOf inst s) (offersOf inst s) (declinedOf inst s) :=
   rfl
 
 /-- Two states with the same configuration and tables are one database. -/
-theorem dbOf_congr {M B O D : Type} {inst : server.Memory M B O D} {s s' : server.Server M B O D}
+theorem dbOf_congr {M B O D J : Type} {inst : server.Memory M B O D J} {s s' : server.Server M B O D J}
     (hc : s'.config = s.config) (hb : rowsOf inst s' = rowsOf inst s)
     (ho : offersOf inst s' = offersOf inst s) (hd : declinedOf inst s' = declinedOf inst s) :
     dbOf inst s' = dbOf inst s := by
@@ -384,8 +384,8 @@ theorem bindingOf_released (b : server.Binding) :
     bindingOf { b with state := .Released } = { bindingOf b with released := true } := rfl
 
 /-- The rows in use after row `j` of the arena is written back. -/
-theorem rowsOf_write {M B O D : Type} {inst : server.Memory M B O D}
-    {s s' : server.Server M B O D} {sb : Slice server.Binding}
+theorem rowsOf_write {M B O D J : Type} {inst : server.Memory M B O D J}
+    {s s' : server.Server M B O D J} {sb : Slice server.Binding}
     {back : Slice server.Binding → B}
     (hview : viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst s.arenas.bindings = sb.val)
     (hback : ∀ t : Slice server.Binding, t.val.length = sb.val.length →
@@ -418,7 +418,8 @@ theorem mark_declined_spec (rows : Slice server.Declined) (len : Usize) (a : U32
     ∃ o rows', server.table.mark_declined rows len a t = ok (o, rows') ∧
       rows'.val.length = rows.val.length ∧
       match o with
-      | none => rows' = rows
+      | none => rows' = rows ∧ rows.val.length ≤ len.val ∧
+          ∀ x ∈ rows.val.take len.val, x.address ≠ a
       | some n => n.val ≤ rows.val.length ∧
           Marked (rows.val.take len.val) (rows'.val.take n.val) a t := by
   obtain ⟨o, ho, hf⟩ := declined_row_spec rows len a hlen
@@ -445,7 +446,15 @@ theorem mark_declined_spec (rows : Slice server.Declined) (len : Usize) (a : U32
           List.take_set_of_le (Nat.le_refl _)]
         simp
     · simp only [hlt, ↓reduceIte]
-      exact ⟨none, rows, rfl, rfl, rfl⟩
+      refine ⟨none, rows, rfl, rfl, rfl, ?_, ?_⟩
+      · have : ¬ len.val < rows.val.length := by
+          intro hl; exact hlt ((UScalar.lt_equiv _ _).2 (by rwa [len_val]))
+        omega
+      · intro x hx hxa
+        obtain ⟨j, hj, hjx⟩ := List.mem_iff_getElem.mp hx
+        rw [List.getElem_take] at hjx
+        simp only [List.length_take] at hj
+        exact hf j (by omega) (Nat.zero_le _) (by omega) (hjx ▸ hxa)
   | some i =>
     obtain ⟨-, hin, hil, hiP, hib⟩ := hf
     obtain ⟨⟨d, back⟩, hm, hd, hback⟩ := ok_of_spec (Slice.index_mut_usize_spec rows i hil)
@@ -531,13 +540,30 @@ theorem marked_pairwise {old new : List server.Declined} {a : U32} {t : U64}
     subst hy
     exact hall x hx
 
+/-- A mark at `t` keeps every row's mark at or before `n` when `t` is. -/
+theorem marked_times {old new : List server.Declined} {a : U32} {t : U64} {n : Nat}
+    (hm : Marked old new a t) (hp : ∀ x ∈ old, x.at_s.val ≤ n) (ht : t.val ≤ n) :
+    ∀ x ∈ new, x.at_s.val ≤ n := by
+  rcases hm with ⟨i, hi, -, -, hn⟩ | ⟨-, hn⟩
+  · rw [hn]
+    intro x hx
+    rcases List.mem_or_eq_of_mem_set hx with hx | hx
+    · exact hp x hx
+    · subst hx; exact ht
+  · rw [hn]
+    intro x hx
+    rcases List.mem_append.1 hx with hx | hx
+    · exact hp x hx
+    · simp only [List.mem_singleton] at hx
+      subst hx; exact ht
+
 /-! ## The invariant after a notice -/
 
 /-- The invariant after a change that keeps the configuration, the clock and
 the offers, keeps the binding rows or changes one row's state, and keeps
 the declined rows or marks one address. -/
-theorem inv_update {M B O D : Type} {inst : server.Memory M B O D} {config : server.config.Config}
-    {s s' : server.Server M B O D} (hinv : Inv inst config s)
+theorem inv_update {M B O D J : Type} {inst : server.Memory M B O D J} {config : server.config.Config}
+    {s s' : server.Server M B O D J} (hinv : Inv inst config s)
     (hcfg : s'.config = s.config) (hnow : s'.now_ms = s.now_ms)
     (hrows : rowsOf inst s' = rowsOf inst s ∨ ∃ j, ∃ hj : j < (rowsOf inst s).length,
       ∃ st, rowsOf inst s' = (rowsOf inst s).set j { (rowsOf inst s)[j] with state := st })
@@ -547,13 +573,20 @@ theorem inv_update {M B O D : Type} {inst : server.Memory M B O D} {config : ser
     (holen : s'.offers_len.val ≤
       (viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst s'.arenas.offers).length)
     (hdecl : declinedOf inst s' = declinedOf inst s ∨
-      ∃ a t, Marked (declinedOf inst s) (declinedOf inst s') a t)
+      ∃ a t, t.val ≤ nowOf s ∧ Marked (declinedOf inst s) (declinedOf inst s') a t)
     (hdlen : s'.declined_len.val ≤
-      (viewOf inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst s'.arenas.declined).length) :
+      (viewOf inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst s'.arenas.declined).length)
+    (hjoined : s'.arenas.joined = s.arenas.joined)
+    (hmax : s'.declined_outside_max = s.declined_outside_max)
+    (harena : (viewOf inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst s'.arenas.declined).length =
+      (viewOf inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst s.arenas.declined).length)
+    (hout : (declinedOf inst s').countP (fun d => outside config.pools.val (ip d.address)) ≤
+      s'.declined_outside_max.val) :
     Inv inst config s' := by
   have hn : nowOf s' = nowOf s := by simp [nowOf, hnow]
   have hkeys := hinv.keys
-  refine ⟨hcfg.trans hinv.cfg, hinv.sound, hnow ▸ hinv.now, hblen, holen, hdlen, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨hcfg.trans hinv.cfg, hinv.sound, hnow ▸ hinv.now, hblen, holen, hdlen, ?_, ?_, ?_, ?_, ?_,
+    ?_, by rw [hjoined]; exact hinv.joined, by rw [hmax, harena]; exact hinv.outsideMax, hout⟩
   · intro b hb
     rw [hn]
     rcases hrows with hr | ⟨j, hj, st, hr⟩
@@ -569,7 +602,8 @@ theorem inv_update {M B O D : Type} {inst : server.Memory M B O D} {config : ser
             count := h0.count
             entries := h0.entries
             codes := h0.codes
-            expiry := h0.expiry }
+            expiry := h0.expiry
+            vendor := h0.vendor }
   · rw [hoffers]; exact hinv.offers
   · rcases hrows with hr | ⟨j, hj, st, hr⟩
     · rw [hr]; exact hkeys
@@ -590,8 +624,12 @@ theorem inv_update {M B O D : Type} {inst : server.Memory M B O D} {config : ser
       exact (List.pairwise_map (f := fun b : server.Binding => scopedOf config.pools.val b.pool b.key)
         (R := (· ≠ ·))).mp h1
   · rw [hoffers]; exact hinv.offerAddrs
-  · rcases hdecl with hd | ⟨a, t, hm⟩
+  · rcases hdecl with hd | ⟨a, t, -, hm⟩
     · rw [hd]; exact hinv.declAddrs
     · exact marked_pairwise hm hinv.declAddrs
+  · rw [hn]
+    rcases hdecl with hd | ⟨a, t, ht, hm⟩
+    · rw [hd]; exact hinv.declTimes
+    · exact marked_times hm hinv.declTimes ht
 
 end DhcpServerTable

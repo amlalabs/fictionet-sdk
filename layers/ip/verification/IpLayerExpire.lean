@@ -277,7 +277,7 @@ private theorem ip_expire_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             hm.reasmV4Ok k0 r0 (by rw [hqm]; exact (List.mem_filter.mp hm0).1) hv40,
           owed := hm.owed, icmpCountHalf := hm.icmpCountHalf, icmpSize := hm.icmpSize,
           owedOk := hm.owedOk, limit := hm.limit, limit4 := hm.limit4, limitNow := hm.limitNow,
-          paths := hm.paths, sent4Atomic := hm.sent4Atomic, noIpsec := hm.noIpsec, heldNone := hm.heldNone, defaults := hm.defaults, pmtu := hm.pmtu }
+          paths := hm.paths, sent4Atomic := hm.sent4Atomic, heldNone := hm.heldNone, defaults := hm.defaults, pmtu := hm.pmtu }
     by_cases hsend : (b1 && (sl.head > 0#usize)) = true
     · simp only [Bool.and_eq_true, decide_eq_true_eq] at hsend
       obtain ⟨hb1_t, hhd_pos⟩ := hsend

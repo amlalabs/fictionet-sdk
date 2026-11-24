@@ -40,7 +40,7 @@
 //! - A listening socket becomes the connection of the first SYN it takes,
 //!   as smoltcp's does, and returns to LISTEN when that connection is
 //!   reset in SYN-RECEIVED.
-//! - The MSS offered is 1460 on IPv4 and 1440 on IPv6; window scaling is
+//! - The MSS offered is 1460 on IPv4 and 1220 on IPv6; window scaling is
 //!   offered when the receive buffer is larger than 65535 octets, and
 //!   timestamps when enabled via `set_tsval_generator` (off by default,
 //!   matching smoltcp).
@@ -279,6 +279,25 @@ const fn ends_of(local: IpAddress, local_port: u16, remote: IpEndpoint) -> Optio
         local_port,
         remote_port: remote.port,
     })
+}
+
+/// Whether an interface prefix makes `remote` a directed broadcast.
+fn is_directed_broadcast(cx: &Context, remote: Ipv4Address) -> bool {
+    let addresses = cx.ip_addrs();
+    let mut at = 0;
+    while at < addresses.len() {
+        let Some(cidr) = addresses.get(at) else {
+            return false;
+        };
+        if let IpAddress::Ipv4(addr) = cidr.address()
+            && cidr.prefix_len() < 31
+            && remote.to_bits() == (addr.to_bits() | !crate::wire::mask4(cidr.prefix_len()))
+        {
+            return true;
+        }
+        at += 1;
+    }
+    false
 }
 
 /// The address a listening row is bound to, as the wire module has it.
@@ -710,6 +729,11 @@ impl<'a> Socket<'a> {
         let local = local_endpoint.into();
         if self.is_active() {
             return Err(ConnectError::InvalidState);
+        }
+        if let IpAddress::Ipv4(remote_addr) = remote.addr
+            && is_directed_broadcast(cx, remote_addr)
+        {
+            return Err(ConnectError::Unaddressable);
         }
         let source = match local.addr {
             Some(a) if a.is_unspecified() => return Err(ConnectError::Unaddressable),

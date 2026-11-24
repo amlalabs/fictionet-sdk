@@ -6,7 +6,8 @@ public import FictionetEngineDhcp.Groups.Notice
 public import FictionetEngineDhcp.Groups.Command
 public import FictionetEngineDhcp.Groups.Answer
 public import FictionetEngineDhcp.Groups.Entropy
-public import FictionetEngineDhcp.Groups.Client
+public import FictionetEngineDhcp.Groups.Memory
+public import FictionetEngineDhcp.Groups.Arenas
 public import FictionetEngineDhcp.Groups.Client_within
 public import FictionetEngineDhcp.Groups.Client_output_room
 public import FictionetEngineDhcp.Groups.Client_push
@@ -33,12 +34,17 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::renewable]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::renewable]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.renewable
-  {B : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (self : Client B OFFERS OUT) :
+  {B : Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults :
+  Type _} {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} {OFFERS :
+  Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) :
   Result Bool
   := do
   match self.phase with
@@ -56,14 +62,19 @@ def Client.renewable
   | Phase.Informed => ok false
   | Phase.Stopped => ok false
 
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::apply]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::apply]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.apply
-  {B : Type _} {E : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (EntropyInst : Entropy E)
-  (self : Client B OFFERS OUT) (entropy : E) (command : Command B) :
-  Result (Answer × (Client B OFFERS OUT))
+  {B : Type _} {M : Type _} {E : Type _} {Clause2_Values : Type _}
+  {Clause2_Defaults : Type _} {Clause2_Vendors : Type _} {Clause2_Scratch :
+  Type _} {OFFERS : Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst
+  : core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch) (EntropyInst : Entropy E)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) (entropy : E) (command : Command B) :
+  Result (Answer × (Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+    Clause2_Scratch OFFERS OUT))
   := do
   match command with
   | Command.Boot saved =>
@@ -80,8 +91,8 @@ def Client.apply
     | Phase.Informed => ok (Answer.Refused, self)
     | Phase.Stopped =>
       let self1 ←
-        Client.boot coreconvertAsRefBSliceU8Inst corecloneCloneInst EntropyInst
-          self entropy saved
+        Client.boot coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+          EntropyInst self entropy saved
       ok (Answer.Consumed, self1)
   | Command.NetworkChanged =>
     let (saved, o) := core.option.Option.take self.lease
@@ -92,12 +103,12 @@ def Client.apply
         do
         let self2 ←
           Client.notice coreconvertAsRefBSliceU8Inst corecloneCloneInst
-            { self with lease := o } (Notice.StopAddress
+            MemoryInst { self with lease := o } (Notice.StopAddress
             l.configuration.address)
         ok (self2, saved)
     let self2 ←
-      Client.boot coreconvertAsRefBSliceU8Inst corecloneCloneInst EntropyInst
-        self1 entropy saved1
+      Client.boot coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+        EntropyInst self1 entropy saved1
     ok (Answer.Consumed, self2)
   | Command.Inform address =>
     match self.phase with
@@ -117,17 +128,18 @@ def Client.apply
       then
         let self1 ←
           Client.start_inform coreconvertAsRefBSliceU8Inst corecloneCloneInst
-            EntropyInst self entropy address
+            MemoryInst EntropyInst self entropy address
         ok (Answer.Consumed, self1)
       else ok (Answer.Refused, self)
   | Command.RenewEarly =>
     let b ←
-      Client.renewable coreconvertAsRefBSliceU8Inst corecloneCloneInst self
+      Client.renewable coreconvertAsRefBSliceU8Inst corecloneCloneInst
+        MemoryInst self
     if b
     then
       let self1 ←
         Client.begin_renewal coreconvertAsRefBSliceU8Inst corecloneCloneInst
-          EntropyInst self entropy false
+          MemoryInst EntropyInst self entropy false
       ok (Answer.Consumed, self1)
     else ok (Answer.Refused, self)
   | Command.Release =>
@@ -135,34 +147,43 @@ def Client.apply
     | none => ok (Answer.Refused, self)
     | some _ =>
       let self1 ←
-        Client.release coreconvertAsRefBSliceU8Inst corecloneCloneInst self
+        Client.release coreconvertAsRefBSliceU8Inst corecloneCloneInst
+          MemoryInst self
       ok (Answer.Consumed, self1)
 
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::command]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::command]:
     Source: 'engines/dhcp/src/lib.rs'
     Visibility: public -/
 def Client.command
-  {B : Type _} {E : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (EntropyInst : Entropy E)
-  (self : Client B OFFERS OUT) (entropy : E) (command : Command B) :
-  Result (Answer × (Client B OFFERS OUT))
+  {B : Type _} {M : Type _} {E : Type _} {Clause2_Values : Type _}
+  {Clause2_Defaults : Type _} {Clause2_Vendors : Type _} {Clause2_Scratch :
+  Type _} {OFFERS : Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst
+  : core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch) (EntropyInst : Entropy E)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) (entropy : E) (command : Command B) :
+  Result (Answer × (Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+    Clause2_Scratch OFFERS OUT))
   := do
-  let b ← Client.within coreconvertAsRefBSliceU8Inst corecloneCloneInst self
+  let b ←
+    Client.within coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+      self
   if b
   then
     let b1 ←
-      Client.output_room coreconvertAsRefBSliceU8Inst corecloneCloneInst self
+      Client.output_room coreconvertAsRefBSliceU8Inst corecloneCloneInst
+        MemoryInst self
     if b1
     then
       let (answer, self1) ←
-        Client.apply coreconvertAsRefBSliceU8Inst corecloneCloneInst
+        Client.apply coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
           EntropyInst self entropy command
       match answer with
       | Answer.Consumed =>
         let self2 ←
           Client.pump coreconvertAsRefBSliceU8Inst corecloneCloneInst
-            EntropyInst self1 entropy
+            MemoryInst EntropyInst self1 entropy
         ok (Answer.Consumed, self2)
       | Answer.Busy => ok (Answer.Busy, self1)
       | Answer.Refused => ok (Answer.Refused, self1)

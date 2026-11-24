@@ -139,7 +139,8 @@ def baseStack : Stack :=
     addrs6_len := 0#usize
     gateway6 := 0#u128
     link := baseLink
-    ip := baseIp }
+    ip := baseIp
+    negative_advice_count := 0#u64 }
 
 /-- Stack with 1 pending `OwedUp` notice (e.g. DAD completion report). -/
 def stackWithOwedUp : Stack :=
@@ -326,10 +327,60 @@ private theorem unresolved_ready_offset :
     cases hdec)
   (pin := 2963555536590650307)
 
+/-- Stack with an expired `want_wake` timer (`1000 ms`) while `icmp.len = 0` and `reasm.earliest = U64.MAX`. -/
+def stackWithWantWake : Stack :=
+  { baseStack with
+    ip := { baseIp with host := { baseIp.host with want_wake := 1000#u64 } } }
+
+private theorem want_wake_ip_wake :
+    fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+      stackWithWantWake.ip = ok 1000#u64 := by
+  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
+    fictionet_layer_ip.reasm.Reassembly.wake
+  simp only [stackWithWantWake, baseIp, show ¬ (0#usize > 0#usize) by decide,
+    show (1000#u64 < core.num.U64.MAX) by decide, ↓reduceIte, Std.bind_ok]
+
+/-! ### 5. `needs_ip_drain_complete_rfc` (Item 25: `want_wake` busy-poll fix) -/
+
+#rfc_acceptance StackDifftest.needs_ip_drain_complete_rfc
+  (witness := ⟨stackWithWantWake, trivial⟩)
+  (mutant tx.Stack.needs_ip_drain := fun s => do
+    let i ←
+      fictionet_layer_ip.reasm.Reassembly.wake
+        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+        s.ip.reasm
+    ok ((s.ip.host.icmp.len > 0#usize) || (i <= s.last_now)))
+  (refutes := fun claim => by
+    obtain ⟨hw, -⟩ := claim stackWithWantWake
+    have h := hw 1000#u64 want_wake_ip_wake (by decide)
+    unfold fictionet_layer_ip.reasm.Reassembly.wake at h
+    simp only [stackWithWantWake, baseStack, baseIp, Std.bind_ok, Result.ok.injEq,
+      show ¬ (0#usize > 0#usize) by decide,
+      show ¬ (core.num.U64.MAX ≤ 1000#u64) by decide, decide_false, Bool.or_self] at h
+    exact Bool.noConfusion h)
+  (pin := 13932381331167914991)
+
+/-! ### 6. `tcp_mss_fits_ip_payload_max_rfc` (Item 26: `MSS_V6 = 1220` vs `payload_max.2 = 1240`) -/
+
+#rfc_acceptance StackDifftest.tcp_mss_fits_ip_payload_max_rfc
+  (witness := ⟨1500#usize, by unfold FictionetSpec.Ip.ipv6MinMtu; decide, by decide, trivial⟩)
+  (mutant fictionet_stack.ip_layer := fun _ =>
+    ok (some { baseIp with host := { baseIp.host with payload_max := (1480#u32, 1239#u32) } }))
+  (refutes := fun claim => by
+    obtain ⟨ip, hip, hfit6, -, -⟩ := claim 1500#usize (by unfold FictionetSpec.Ip.ipv6MinMtu; decide) (by decide)
+    simp only [Result.ok.injEq, Option.some.injEq] at hip
+    subst hip
+    unfold fictionet_layer_tcp.conn.MSS_V6 TcpProtoSpec.fixedHeaderLen at hfit6
+    simp at hfit6)
+  (pin := 2475999182393703602)
+
 #print axioms StackDifftest.drain_link_up_quiescent_rfc
 #print axioms StackDifftest.needs_link_drain_complete_rfc
 #print axioms StackDifftest.has_link_owed_iff_ready_rfc
 #print axioms StackDifftest.short_eth_accepts_complete_arp_rfc
 #print axioms StackDifftest.short_eth_pad_sound_and_runt_rejected_rfc
+#print axioms StackDifftest.needs_ip_drain_complete_rfc
+#print axioms StackDifftest.tcp_mss_fits_ip_payload_max_rfc
 
 end StackDifftestAcceptance

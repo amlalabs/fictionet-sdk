@@ -42,6 +42,7 @@ structure Tcp (M : Type _) (Clause0_Buffer : Type _) (Clause0_Runs : Type _)
   prepared : Prepared
   built : output.Built
   reports_owed : Bool
+  advice_owed : Bool
   deferred_mask : Std.U8
   deferred_at : Std.U64
   clock : Std.U64

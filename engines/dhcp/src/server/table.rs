@@ -4,9 +4,12 @@
 //! (a pool and a key) has at most one binding and at most one held offer,
 //! and an address at most one held offer and one declined row.
 
-use super::config::{Config, KeyKind, KeySpan, octets, on_pool};
+use super::config::{
+    Config, KeyKind, KeySpan, Pool, VendorItems, leased, octets, on_pool, vendor_value_sound,
+};
 use super::{
     Binding, Declined, KEY_BYTES_MAX, Key, LeaseState, Offer, PARAM_BYTES_MAX, PARAMS_MAX, Params,
+    Stored,
 };
 use fictionet_proto_dhcp::dhcp;
 
@@ -234,15 +237,78 @@ pub(super) fn drop_key_offers(rows: &mut [Offer], len: usize, key: &Key) -> usiz
 }
 
 /// Holds `offer`: the client's earlier offer and any other offer of the
-/// address go, and the new one is kept when there is room. The new count.
-pub(super) fn hold(rows: &mut [Offer], len: usize, offer: Offer) -> usize {
+/// address go, and the new one is kept. The new count; `None` when there
+/// is no room, which happens only when no row went, so nothing changed.
+pub(super) fn hold(rows: &mut [Offer], len: usize, offer: Offer) -> Option<usize> {
     let kept = drop_client_offers(rows, len, offer.pool, &offer.key, offer.address);
     if kept < rows.len() {
         rows[kept] = offer;
-        kept + 1
+        Some(kept + 1)
     } else {
-        kept
+        None
     }
+}
+
+/// Whether row `o` is the offer of `address` to `key` on `pool` answering
+/// 'xid' `xid`.
+fn is_offer(o: &Offer, pool: usize, key: &Key, address: u32, xid: u32) -> bool {
+    if o.pool != pool {
+        return false;
+    }
+    if o.address != address {
+        return false;
+    }
+    if o.xid != xid {
+        return false;
+    }
+    same_key(&o.key, key)
+}
+
+/// The row of the offer of `address` to `key` on `pool` answering 'xid'
+/// `xid`.
+pub(super) fn offer_row(
+    rows: &[Offer],
+    len: usize,
+    pool: usize,
+    key: &Key,
+    address: u32,
+    xid: u32,
+) -> Option<usize> {
+    let mut i = 0;
+    while i < len {
+        if is_offer(&rows[i], pool, key, address, xid) {
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
+}
+
+/// Whether the entry `e` of `a` gives its code a value other than the one
+/// `b` gives it.
+fn entry_conflicts(a: &Params, e: Stored, b: &Params) -> bool {
+    match param_of(b, e.code) {
+        Some((start, length)) => {
+            let from = e.start as usize;
+            let mine = &a.octets[from..from + e.length as usize];
+            !same_octets(mine, &b.octets[start..start + length])
+        }
+        None => false,
+    }
+}
+
+/// Whether `a` and `b` give some code two values (RFC 2131 section 3.1
+/// step 4: the parameters of a DHCPACK "SHOULD NOT conflict with those in
+/// the earlier DHCPOFFER").
+pub(super) fn conflicts(a: &Params, b: &Params) -> bool {
+    let mut i = 0;
+    while i < a.count {
+        if entry_conflicts(a, a.entries[i], b) {
+            return true;
+        }
+        i += 1;
+    }
+    false
 }
 
 /// Lets go of the offers whose hold has ended at `now_ms`; the new count.
@@ -316,6 +382,20 @@ pub(super) fn mark_declined(
     }
 }
 
+/// How many of the first `len` declined rows hold an address no pool
+/// leases.
+pub(super) fn outside_rows(rows: &[Declined], len: usize, pools: &[Pool]) -> usize {
+    let mut count = 0;
+    let mut i = 0;
+    while i < len {
+        if !leased(pools, rows[i].address) {
+            count += 1;
+        }
+        i += 1;
+    }
+    count
+}
+
 /// The stored value of `code` in `params`: its start and length.
 pub(super) fn param_of(params: &Params, code: u8) -> Option<(usize, usize)> {
     let mut i = 0;
@@ -383,7 +463,33 @@ fn binding_sound(config: Config<'_>, b: &Binding, now_s: u64) -> bool {
         }
         None => {}
     }
-    params_sound(&b.params)
+    stored_sound(config.vendor_items, &b.params)
+}
+
+/// Whether restored parameters are ones a DHCPACK of this configuration
+/// carries: [`params_sound`], and option 43 values that meet RFC 2132
+/// section 8.4 for `items`.
+fn stored_sound(items: VendorItems, params: &Params) -> bool {
+    if !params_sound(params) {
+        return false;
+    }
+    params_vendor(items, params)
+}
+
+/// Whether every stored option 43 value meets RFC 2132 section 8.4 for
+/// `items`, in parameters [`params_sound`] accepted.
+fn params_vendor(items: VendorItems, params: &Params) -> bool {
+    let mut i = 0;
+    while i < params.count {
+        let e = params.entries[i];
+        let start = e.start as usize;
+        let end = start + e.length as usize;
+        if !vendor_value_sound(items, e.code, &params.octets[start..end]) {
+            return false;
+        }
+        i += 1;
+    }
+    true
 }
 
 /// Whether no row before `i` is the binding of row `i`'s client.

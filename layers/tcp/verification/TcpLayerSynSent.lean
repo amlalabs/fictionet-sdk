@@ -167,12 +167,29 @@ private theorem syn_acked_preserves {B E : Type} (iR : core.convert.AsRef B (Sli
     (h : arrive.Conn.syn_acked iR iM eR eM c sg = ok c') :
     c'.send = c.send ∧ c'.state = c.state ∧ c'.ack_owed = c.ack_owed := by
   unfold arrive.Conn.syn_acked at h
-  obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
   obtain ⟨t, _, h⟩ := bind_ok_inv h
+  obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
+  obtain ⟨s1b, hs1b, h⟩ := bind_ok_inv h
   obtain ⟨s2, hs2, h⟩ := bind_ok_inv h
   obtain ⟨b, _, h⟩ := bind_ok_inv h
-  have p1 := sample_from_ack_preserves iR iM eR eM c s1 sg.stamps c.send.una hs1
-  have p2 : s2.send = s1.send ∧ s2.state = s1.state ∧ s2.ack_owed = s1.ack_owed := by
+  have p1 := sample_from_ack_preserves iR iM eR eM _ s1 sg.stamps c.send.una hs1
+  have p1b : s1b.send = s1.send ∧ s1b.state = s1.state ∧ s1b.ack_owed = s1.ack_owed := by
+    unfold conn.Conn.refresh_cold_mask at hs1b
+    obtain ⟨⟨_, _⟩, _, hs1b⟩ := bind_ok_inv hs1b
+    obtain ⟨⟨_, _⟩, _, hs1b⟩ := bind_ok_inv hs1b
+    obtain ⟨⟨_, _⟩, _, hs1b⟩ := bind_ok_inv hs1b
+    obtain ⟨⟨_, _⟩, _, hs1b⟩ := bind_ok_inv hs1b
+    obtain ⟨⟨st, _⟩, hst, hs1b⟩ := bind_ok_inv hs1b
+    have hst_eq : st = s1.state := by
+      cases hx : s1.state <;> rw [hx] at hst <;> exact (Prod.mk.inj (ok_inj hst)).1.symm
+    subst hst_eq
+    obtain ⟨⟨_, _⟩, _, hs1b⟩ := bind_ok_inv hs1b
+    obtain ⟨_, _, hs1b⟩ := bind_ok_inv hs1b
+    obtain ⟨_, _, hs1b⟩ := bind_ok_inv hs1b
+    simp only [lift, bind_ok] at hs1b
+    obtain ⟨_, _, hs1b⟩ := bind_ok_inv hs1b
+    rw [← ok_inj hs1b]; exact ⟨rfl, rfl, rfl⟩
+  have p2 : s2.send = s1b.send ∧ s2.state = s1b.state ∧ s2.ack_owed = s1b.ack_owed := by
     split at hs2
     · simpa using set_retransmit_preserves iR iM eR eM _ s2 _ hs2
     · obtain ⟨_, _, hs2⟩ := bind_ok_inv hs2
@@ -182,8 +199,9 @@ private theorem syn_acked_preserves {B E : Type} (iR : core.convert.AsRef B (Sli
     split at h
     · exact arm_idle_preserves iR iM eR eM s2 c' h
     · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
-  exact ⟨p3.1.trans (p2.1.trans p1.1), p3.2.1.trans (p2.2.1.trans p1.2.1),
-    p3.2.2.trans (p2.2.2.trans p1.2.2)⟩
+  exact ⟨p3.1.trans (p2.1.trans (p1b.1.trans p1.1)),
+    p3.2.1.trans (p2.2.1.trans (p1b.2.1.trans p1.2.1)),
+    p3.2.2.trans (p2.2.2.trans (p1b.2.2.trans p1.2.2))⟩
 
 private theorem note_urgent_preserves {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run)) (c c' : conn.Conn B E) (sg : arrive.Seg) (base : U64)
@@ -369,7 +387,6 @@ theorem arrive_syn_sent_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
           obtain ⟨_, _, h⟩ := bind_ok_inv h
           obtain ⟨_, _, h⟩ := bind_ok_inv h
           obtain ⟨s2, hs2m, h⟩ := bind_ok_inv h
-          obtain ⟨i4, _, h⟩ := bind_ok_inv h
           rw [hrange] at h
           simp only [↓reduceIte] at h
           obtain ⟨ack1, _, h⟩ := bind_ok_inv h

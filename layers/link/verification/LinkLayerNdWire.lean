@@ -1687,7 +1687,7 @@ theorem owed_na_emit_spec
       (.na s.now.val sol rep (optRawList out s.address)
         ⟨ip6Of out.source, ip6Of out.destination, 255, [], 0, none⟩ icmp r
         (outBuf'.val.map _root_.Link.ofWire)) q' := by
-    refine ⟨by rw [inv.clock_eq], inv.ipv6_enabled, preNa, postNa, m, hna_split, hm,
+    refine ⟨by rw [inv.clock_eq], inv.bareIp_false, inv.ipv6_enabled, preNa, postNa, m, hna_split, hm,
       hanswers, hencEth, hout_dst, ?_, hrep_tlla_has, rfl⟩
     · intro hnm
       obtain ⟨en, hcache, hreach, hlink⟩ := hunicast hnm
@@ -2916,7 +2916,7 @@ theorem emit_dad_spec
         ⟨ip6Of 0#u128, ip6Of group, 255, [], 0, none⟩ icmp r
         (out'.val.map _root_.Link.ofWire)) q' := by
     have haddr_ip6 : LinkNdEmitRfc.addr o.address = ip6Of o.address := rfl
-    refine ⟨by rw [inv.clock_eq], inv.ipv6_enabled, ⟨o.dad.sent.val, o.dad.received.val⟩, htest_o,
+    refine ⟨by rw [inv.clock_eq], inv.bareIp_false, inv.ipv6_enabled, ⟨o.dad.sent.val, o.dad.received.val⟩, htest_o,
       by rw [inv.transmits_eq]; exact hsent, ?_, ip6Of_zero, hdst_sn, ?_, m, hm, rfl⟩
     · rw [hdad0.1]; exact hdad_inv.2.2.1
     · simpa [msg, LinkNdEmitRfc.bodyOf, haddr_ip6] using hencEth
@@ -3374,7 +3374,7 @@ theorem emit_ns_spec
         ⟨ip6Of src, ip6Of dst, 255, [], 0, none⟩ icmp r
         (out'.val.map _root_.Link.ofWire)) q' := by
     have haddr_ip6 : LinkNdEmitRfc.addr n.address = ip6Of n.address := rfl
-    exact ⟨by rw [inv.clock_eq], inv.ipv6_enabled, howed_mem, hns_addr, hns_spacing,
+    exact ⟨by rw [inv.clock_eq], inv.bareIp_false, inv.ipv6_enabled, howed_mem, hns_addr, hns_spacing,
       by simpa [msg, LinkNdEmitRfc.bodyOf, haddr_ip6] using hencEth,
       m, hm, rfl⟩
   -- Preserve `StateInv c s' q'`
@@ -3754,7 +3754,7 @@ theorem emit_rs_spec
       (.rs s.now.val (optRawList msg s.address)
         ⟨ip6Of src, ip6Of nd.ALL_ROUTERS, 255, [], 0, none⟩ icmp r
         (out'.val.map _root_.Link.ofWire)) q' :=
-    ⟨by rw [inv.clock_eq], inv.ipv6_enabled,
+    ⟨by rw [inv.clock_eq], inv.bareIp_false, inv.ipv6_enabled,
       ⟨s.nd.enabled_at.val, Or.inl hq_en, hrs_times'⟩, ip6Of_allRouters,
       by simpa [msg, LinkNdEmitRfc.bodyOf] using hencEth, m, hm, rfl⟩
   -- Preserve `StateInv c s' q'`
@@ -4870,7 +4870,7 @@ theorem wrap_v6_eth_spec
     rw [hmf] at this; cases this
   -- Assemble `Step.send6`
   refine ⟨out', r, hrun, hwh_len, hdrop14, ?_⟩
-  refine ⟨by rw [inv.clock_eq]; exact Nat.le_max_left _ _, inv.ipv6_enabled,
+  refine ⟨by rw [inv.clock_eq]; exact Nat.le_max_left _ _, inv.bareIp_false, inv.ipv6_enabled,
     ip6Of_from_be_bytes a, rfl, rfl, hipv6_enc, m, hmissed, ?_⟩
   cases hm : _root_.Link.Nd.isMulticast (ip6Of (core.num.U128.from_be_bytes a)) with
   | true =>

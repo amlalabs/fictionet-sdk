@@ -252,6 +252,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         self.recv.irs = CYCLE + u64::from(seg.seq);
         self.recv.next = self.recv.irs + 1;
+        self.recv.edge = self.recv.next;
         self.recv.urgent = self.recv.next;
         self.recv_cold.consumed = self.recv.next;
         self.last_ack_sent = self.recv.next;
@@ -263,7 +264,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.agreed.ecn = Ecn::On;
         }
         self.refresh_cold_mask();
-        self.send.window = u64::from(seg.window) << self.agreed.send_shift;
+        // RFC 7323 §2.2: SYN and SYN,ACK window fields are never scaled.
+        self.send.window = u64::from(seg.window);
         self.send.max_window = self.send.window;
         self.send.wl1 = self.recv.irs;
         if acceptable_ack {
@@ -273,9 +275,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 self.send.next = ack;
             }
             self.send.wl2 = ack;
-            // The SYN,ACK's window field is not scaled (RFC 7323 2.2).
-            self.send.window = u64::from(seg.window);
-            self.send.max_window = self.send.window;
             self.state = State::Established;
             self.syn_acked(&seg);
             if has(seg.flags, URG) {
@@ -288,7 +287,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         self.state = State::SynReceived;
         self.send.next = self.send.iss;
-        self.send.window = u64::from(seg.window);
+        self.send.wl2 = CYCLE + u64::from(seg.ack);
         self.ack_owed = true;
         Reply::None
     }
@@ -299,9 +298,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cold]
     #[inline(never)]
     fn syn_acked(&mut self, seg: &Seg) {
-        self.sample_from_ack(seg.stamps, self.send.una);
         self.rtt = Estimator::begin_data(self.rtt);
+        self.sample_from_ack(seg.stamps, self.send.una);
         self.retrans.r1_advised = false;
+        self.retrans.probe_since = FAR;
+        self.refresh_cold_mask();
         if self.send.una >= self.send.max {
             self.set_retransmit(FAR);
         } else {
@@ -584,10 +585,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         let pipe = self.sacked.pipe(una, max, edge, rxt);
         let flight = congestion::flight(una, max);
         self.congestion = congestion::sack_window(self.congestion, flight, pipe);
+        self.send_cold.sack_resent = 0;
         if matches!(self.resend, Resend::First) {
             return;
         }
         self.resend = Resend::No;
+        if self.send_cold.ep_seg_sent >= self.send_cold.ep_seg_budget {
+            return;
+        }
         if ssthresh < pipe + mss {
             return;
         }
@@ -613,6 +618,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.keep_alive_at = FAR;
         self.user_timeout_at = FAR;
         self.keep_alive_owed = crate::conn::KeepAlive::No;
+        self.reopen = crate::conn::ReopenState::NONE;
         self.ack_owed = false;
         self.cold_mask &= !crate::conn::COLD_DEFERRED;
     }
@@ -626,7 +632,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.keep_alive_at = FAR;
         self.user_timeout_at = FAR;
         self.keep_alive_owed = crate::conn::KeepAlive::No;
-        self.reopen.tw_at_far = false;
+        self.reopen = crate::conn::ReopenState::NONE;
         self.ack_owed = false;
         self.send.fin = Fin::None;
         self.cold_mask &= !crate::conn::COLD_DEFERRED;
@@ -698,6 +704,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             & (self.recv.early.len == 0)
             & matches!(self.send.fin, Fin::None)
             & matches!(self.idle, crate::conn::Idle::Off)
+            & (self.send.window > 0)
+            & (seg.window > 0)
             & !self.paws_rejects_fields(seg.flags, seg.stamps);
         if predicted {
             if seg.text > 0 {
@@ -716,6 +724,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                     self.update_window(self.recv.next, self.send.una, seg.window);
                     if let Some((value, _)) = seg.stamps
                         && self.recv.next <= self.last_ack_sent
+                        && (le32(self.ts_recent, value)
+                            || sub0(self.now, self.recv_cold.ts_recent_at) > TS_IDLE_LIMIT_MS)
                     {
                         self.ts_recent = value;
                         self.recv_cold.ts_recent_at = self.now;
@@ -751,6 +761,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                     self.update_window(self.recv.next, ack, seg.window);
                     if let Some((value, _)) = seg.stamps
                         && self.recv.next <= self.last_ack_sent
+                        && (le32(self.ts_recent, value)
+                            || sub0(self.now, self.recv_cold.ts_recent_at) > TS_IDLE_LIMIT_MS)
                     {
                         self.ts_recent = value;
                         self.recv_cold.ts_recent_at = self.now;
@@ -788,37 +800,45 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// outside the header-predicted cases.
     #[cold]
     #[inline(never)]
+    #[allow(clippy::too_many_lines)]
     fn arrive_open_general(&mut self, seg: Seg, bytes: &[u8]) -> Reply {
         let seg = &seg;
-        let length = segment_length(seg);
-        let paws = self.paws_rejects(seg);
-        if paws | !acceptable(self.recv.next, self.receive_window(), seg.seq, length) {
-            self.note_rx_ack_window(seg);
-            if !has(seg.flags, RST) {
-                self.ack_owed = true;
-                self.owes = true;
-                if !paws {
-                    self.time_wait_again(seg.flags, seg.seq, seg.text);
-                }
-            }
-            return Reply::None;
-        }
         if has(seg.flags, RST) {
             self.note_rx_ack_window(seg);
             self.arrive_reset(seg.seq);
-            if self.ack_owed {
-                self.owes = true;
+            return Reply::None;
+        }
+        let length = segment_length(seg);
+        let paws = self.paws_rejects(seg);
+        let window = self.receive_window();
+        let is_acc = acceptable(self.recv.next, window, seg.seq, length);
+        let zw_urg = (window == 0)
+            & !has(seg.flags, SYN)
+            & has(seg.flags, URG)
+            & (lift_seq(self.recv.next, seg.seq) == self.recv.next);
+        if paws | (!is_acc & !zw_urg) {
+            self.note_rx_ack_window(seg);
+            self.ack_owed = true;
+            self.owes = true;
+            if !paws {
+                self.time_wait_again(seg.flags, seg.seq, seg.text);
             }
             return Reply::None;
         }
-        if matches!(self.agreed.stamps, Stamps::On) {
+        if is_acc && matches!(self.agreed.stamps, Stamps::On) {
             self.note_timestamp(seg);
         }
         if has(seg.flags, SYN) {
             self.note_rx_ack_window(seg);
-            if matches!(self.state, State::SynReceived) & matches!(self.opened, Opened::Passive) {
-                self.listen_again();
-                return Reply::None;
+            if matches!(self.state, State::SynReceived) {
+                if self.reopen.from_tw & self.reopen.saved.active {
+                    self.restore_time_wait();
+                    return Reply::None;
+                }
+                if matches!(self.opened, Opened::Passive) {
+                    self.listen_again();
+                    return Reply::None;
+                }
             }
             // RFC 5961 sections 4.2 and 7: a rate-limited challenge ACK.
             self.owe_challenge_ack();
@@ -844,6 +864,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.ecn.ece_owed = false;
         }
         self.arrive_text(seg, bytes);
+        if !is_acc && !matches!(self.state, State::Closed) {
+            self.ack_owed = true;
+        }
         if !matches!(self.state, State::Closed)
             && (self.ack_owed
                 | (self.unsent() > 0)
@@ -879,25 +902,33 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// The second check, a reset (RFC 5961 sections 3.2 and 7): taken when
-    /// SEG.SEQ is exactly RCV.NXT, else answered with a rate-limited challenge
-    /// ACK.
+    /// SEG.SEQ is exactly RCV.NXT (even at zero window, RFC 9293 §3.4 MUST-66),
+    /// answered with a rate-limited challenge ACK when strictly in
+    /// `(RCV.NXT, RCV.NXT + RCV.WND)`, and silently dropped otherwise.
     #[cold]
     #[inline(never)]
     const fn arrive_reset(&mut self, sequence: u32) {
         let position = lift_seq(self.recv.next, sequence);
         if position == self.recv.next {
             self.reset();
-        } else {
+        } else if in_window(self.recv.next, self.receive_window(), position) {
             self.owe_challenge_ack();
+            if self.ack_owed {
+                self.owes = true;
+            }
         }
     }
 
     /// RFC 7323 section 4.3: TS.Recent takes the segment's `TSval` when the
-    /// segment covers Last.ACK.sent.
+    /// segment covers Last.ACK.sent and `SEG.TSval >= TS.Recent` (or TS.Recent
+    /// has expired past the 24-day idle limit).
     const fn note_timestamp(&mut self, seg: &Seg) {
         if let Some((value, _)) = seg.stamps {
             let position = lift_seq(self.recv.next, seg.seq);
-            if position <= self.last_ack_sent {
+            if position <= self.last_ack_sent
+                && (le32(self.ts_recent, value)
+                    || sub0(self.now, self.recv_cold.ts_recent_at) > TS_IDLE_LIMIT_MS)
+            {
                 self.ts_recent = value;
                 self.recv_cold.ts_recent_at = self.now;
             }
@@ -937,9 +968,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 };
                 self.changed = true;
                 self.send.window = u64::from(seg.window) << self.agreed.send_shift;
-                self.send.max_window = self.send.window;
+                if self.send.window > self.send.max_window {
+                    self.send.max_window = self.send.window;
+                }
                 self.send.wl1 = lift_seq(self.recv.next, seg.seq);
                 self.send.wl2 = ack;
+                self.rtt = Estimator::begin_data(self.rtt);
             } else {
                 self.has_rx_ack_window = true;
                 self.last_rx_ack_window = seg.window;
@@ -968,23 +1002,27 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.last_rx_ack_window = seg.window;
             return Step::Go;
         }
-        if matches!(self.agreed.ecn, Ecn::On) & has(seg.flags, ECE) {
+        let ece_block = matches!(self.agreed.ecn, Ecn::On) & has(seg.flags, ECE);
+        if ece_block {
             self.handle_ece();
         }
         let una = self.send.una;
         if (una < ack) & (ack <= self.send.max) {
-            let ece_block = matches!(self.agreed.ecn, Ecn::On) & has(seg.flags, ECE);
             self.advance_una_inner(ack, seg.stamps, ece_block);
         } else if (ack == una) & (seg.text == 0) & !has(seg.flags, FIN) & (self.send.max > una) {
-            self.duplicate(seg.window);
+            self.duplicate(seg.window, ece_block);
         }
         self.has_rx_ack_window = true;
         self.last_rx_ack_window = seg.window;
+        let prev_window = self.send.window;
         if (una <= ack) & (ack <= self.send.max) {
             self.update_window(lift_seq(self.recv.next, seg.seq), ack, seg.window);
         }
+        if (prev_window == 0) | (self.send.window == 0) {
+            self.zwp_acked();
+        }
         if self.idle_on() {
-            self.idle_acked();
+            self.arm_idle();
         }
         self.after_ack()
     }
@@ -1045,6 +1083,22 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             if self.send.una >= self.ecn.reduced_until {
                 self.ecn.cwr_owed = true;
                 self.ecn.reduced_until = self.send.max;
+                let flight = congestion::flight(self.send.una, self.send.max);
+                let prev_ssthresh = self.congestion.ssthresh;
+                let algo = self.cc.algorithm;
+                match algo {
+                    Algorithm::Reno => {
+                        let threshold = congestion::loss_threshold(flight, self.congestion.mss);
+                        self.congestion.ssthresh =
+                            min64(min64(prev_ssthresh, threshold), self.congestion.cwnd);
+                    }
+                    Algorithm::Cubic => {
+                        let (c, _) =
+                            congestion::cubic_on_ece(self.congestion, self.cc.cubic, flight);
+                        self.congestion.ssthresh = min64(prev_ssthresh, c.ssthresh);
+                    }
+                }
+                self.congestion.round_end = self.send.max;
             }
             self.refresh_cold_mask();
             return;
@@ -1060,9 +1114,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         let algo = self.cc.algorithm;
         match algo {
             Algorithm::Reno => {
+                let new_cwnd = max64(prev_cwnd / 2, self.congestion.mss);
                 let threshold = congestion::loss_threshold(flight, self.congestion.mss);
-                self.congestion.ssthresh = min64(prev_ssthresh, threshold);
-                self.congestion.cwnd = max64(prev_cwnd / 2, self.congestion.mss);
+                self.congestion.cwnd = new_cwnd;
+                self.congestion.ssthresh = min64(min64(prev_ssthresh, threshold), new_cwnd);
+                self.congestion.round_end = self.send.max;
             }
             Algorithm::Cubic => {
                 let (mut c, cb) = congestion::cubic_on_ece(self.congestion, self.cc.cubic, flight);
@@ -1102,12 +1158,18 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.sample_from_ack(stamps, ack);
         let was_fast = matches!(self.congestion.recovery, Recovery::Fast);
         let prev_recover = self.congestion.recover;
+        if was_fast & (ack >= self.send_cold.ep_round_end) {
+            self.send_cold.ep_seg_sent = 0;
+        }
         if ece_block {
             self.congestion.duplicate_acks = 0;
             if was_fast {
                 if ack > prev_recover {
                     self.congestion.recovery = Recovery::None;
-                    self.congestion.cwnd = min64(self.congestion.cwnd, self.congestion.ssthresh);
+                    let capped = min64(self.congestion.cwnd, self.congestion.ssthresh);
+                    self.congestion.cwnd = capped;
+                    self.congestion.ssthresh = capped;
+                    self.congestion.round_end = self.send.max;
                     self.cc.cubic.epoch_active = false;
                     self.resend = Resend::No;
                 } else {
@@ -1130,6 +1192,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             }
         }
         if was_fast & (ack > prev_recover) {
+            self.congestion.round_end = self.send.max;
+            self.send_cold.sack_resent = 0;
+            self.send_cold.ep_seg_budget = 0;
+            self.send_cold.ep_seg_sent = 0;
+            self.send_cold.ep_round_end = 0;
             self.send_cold.prev_loss_start = ack;
             let end_est = ack.saturating_add(max64(self.send_cold.loss_flight, 1));
             self.send_cold.prev_loss_end = max64(end_est, self.send.max);
@@ -1217,6 +1284,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             }
         }
         if ack >= self.send.max {
+            self.retrans.probe_since = FAR;
             if ((self.cold_mask & COLD_RX) == 0) || !self.ecn.timer_hold {
                 self.set_retransmit(FAR);
             } else if ece_block {
@@ -1250,9 +1318,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[inline(never)]
     fn recovery_ack(&mut self, acked: u64, ack: u64) {
         let prev_recover = self.congestion.recover;
+        if ack >= self.send_cold.ep_round_end {
+            self.send_cold.ep_seg_sent = 0;
+        }
         self.congestion = congestion::recovery_ack(self.congestion, acked, ack);
         self.recovery_acked();
         if ack > prev_recover {
+            self.congestion.round_end = self.send.max;
+            self.send_cold.sack_resent = 0;
+            self.send_cold.ep_seg_budget = 0;
+            self.send_cold.ep_seg_sent = 0;
+            self.send_cold.ep_round_end = 0;
             self.send_cold.prev_loss_start = ack;
             let end_est = ack.saturating_add(max64(self.send_cold.loss_flight, 1));
             self.send_cold.prev_loss_end = max64(end_est, self.send.max);
@@ -1260,24 +1336,28 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
     }
 
-    /// Enforces R1/R2 thresholds (RFC 9293 §3.8.3) before a fast retransmit
-    /// or SACK recovery resend at `now`: suppresses resend at/past R2 and
-    /// queues negative advice and the R1 report at/past R1. Returns whether
-    /// `self.reports.pending` is now set.
+    /// Enforces R1/R2 thresholds (RFC 9293 §3.8.3) before any retransmission
+    /// at `now`: suppresses the retransmission at/past R2 (returning `false`),
+    /// queues negative advice on every retransmission at/past R1, and queues
+    /// the R1 application report once per stall.
     #[cold]
     #[inline(never)]
-    pub(crate) const fn check_fast_retrans_r1_r2(&mut self, now: u64) -> bool {
-        if matches!(self.resend, Resend::No) {
-            return self.reports.pending;
-        }
-        let syn = matches!(self.state, State::SynSent | State::SynReceived);
-        let zwp_answered = (self.send.window == 0)
-            & matches!(self.probe_answered, crate::conn::Answered::Yes)
-            & !syn;
+    pub(crate) const fn check_retrans_r1_r2(&mut self, now: u64) -> bool {
+        let syn = self.send.una == self.send.iss;
+        let zwp = !syn & (self.send.window == 0);
+        let zwp_answered = zwp & matches!(self.probe_answered, crate::conn::Answered::Yes);
         if zwp_answered {
-            return self.reports.pending;
+            return true;
         }
-        let elapsed = sub0(now, self.retrans.una_since);
+        let since = if zwp {
+            self.retrans.probe_since
+        } else {
+            self.retrans.una_since
+        };
+        if since == FAR {
+            return true;
+        }
+        let elapsed = sub0(now, since);
         let r2 = if syn {
             self.retrans.r2_syn_ms
         } else {
@@ -1285,18 +1365,20 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         };
         if (r2 < FAR) & (elapsed >= r2) {
             self.resend = Resend::No;
-            return self.reports.pending;
+            return false;
         }
-        if !self.retrans.r1_advised & (elapsed >= self.retrans.r1_ms) {
-            self.retrans.r1_advised = true;
+        if elapsed >= self.retrans.r1_ms {
             self.retrans.negative_advice_owed = true;
-            if matches!(self.reports.enabled, crate::conn::ReportSwitch::On) {
-                self.reports.r1 = true;
-                self.reports.pending = true;
+            if !self.retrans.r1_advised {
+                self.retrans.r1_advised = true;
+                if matches!(self.reports.enabled, crate::conn::ReportSwitch::On) {
+                    self.reports.r1 = true;
+                    self.reports.pending = true;
+                }
             }
             self.refresh_cold_mask();
         }
-        self.reports.pending
+        true
     }
 
     /// After an ACK of new data: a full acknowledgment ended fast recovery,
@@ -1315,15 +1397,49 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.sack_recovery();
             return;
         }
-        self.resend = Resend::First;
+        if self.send_cold.ep_seg_sent < self.send_cold.ep_seg_budget {
+            self.resend = Resend::First;
+        } else {
+            self.resend = Resend::No;
+        }
         self.karn.active = false;
+    }
+
+    /// Initializes the RFC 5681 §4.3 per-episode segment budget (`e.segments / 2`
+    /// per RTT) when entering fast recovery.
+    #[cold]
+    #[inline(never)]
+    #[allow(
+        clippy::manual_checked_ops,
+        reason = "Aeneas-friendly non-zero guard before integer division"
+    )]
+    const fn init_recovery_budget(&mut self, flight: u64, una: u64, next: u64) {
+        let mss = self.congestion.mss;
+        let fin_len = match self.send.fin {
+            Fin::Sent(at) if (at >= una) & (at < next) => 1u64,
+            _ => 0u64,
+        };
+        let syn_len = ((una == self.send.iss) & (next > una)) as u64;
+        let data_flight = sub0(flight, syn_len + fin_len);
+        let est_segs = if mss > 0 {
+            data_flight.saturating_add(mss - 1) / mss
+        } else {
+            0
+        };
+        self.send_cold.ep_seg_budget = max64(est_segs / 2, 1);
+        self.send_cold.ep_seg_sent = 0;
+        self.send_cold.ep_round_end = una;
     }
 
     /// A duplicate ACK (RFC 5681 section 3.2 / RFC 9438 section 4.6): the
     /// third triggers fast retransmit and fast recovery.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "handles Reno/CUBIC dup-ACK, ECN clamp, RFC 5681 §4.3 successive-loss and budget init"
+    )]
     #[cold]
     #[inline(never)]
-    fn duplicate(&mut self, window: u16) {
+    fn duplicate(&mut self, window: u16, ece_block: bool) {
         if !self.has_rx_ack_window | (self.last_rx_ack_window != window) {
             return;
         }
@@ -1353,8 +1469,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 r
             }
         };
+        if ece_block {
+            self.congestion.cwnd = min64(self.congestion.cwnd, prev_cwnd);
+            self.congestion.ssthresh = min64(self.congestion.ssthresh, prev_ssthresh);
+        }
         if matches!(resend, Resend::First) {
             self.send_cold.loss_flight = flight;
+            self.send_cold.sack_resent = 0;
+            if !was_fast {
+                self.init_recovery_budget(flight, una, next);
+            }
             if !was_fast
                 & (self.send_cold.prev_loss_end != 0)
                 & (una >= self.send_cold.prev_loss_start)
@@ -1460,7 +1584,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.note_urgent(seg, self.recv.next);
         }
         let whole = if takes_text & (seg.text > 0) {
-            self.take_text(seg, bytes, position)
+            if self.receive_window() > 0 {
+                self.take_text(seg, bytes, position)
+            } else {
+                false
+            }
         } else if takes_text {
             if position == self.recv.next {
                 true
