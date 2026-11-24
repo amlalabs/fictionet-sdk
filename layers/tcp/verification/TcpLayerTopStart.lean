@@ -208,7 +208,8 @@ theorem reset_closed_in_place_spec {B E : Type}
     row'.recv.next = seq.CYCLE ∧
     row'.keep_alive_ms = seq.FAR ∧
     row'.user_timeout_ms = seq.FAR ∧
-    row'.idle = conn.Idle.Off := by
+    row'.idle = conn.Idle.Off ∧
+    ColdMaskSound row' := by
   unfold conn.Conn.reset_closed_in_place at h
   obtain ⟨rc, -, h⟩ := bind_ok_inv h
   obtain ⟨s, hs, h⟩ := bind_ok_inv h
@@ -229,8 +230,11 @@ theorem reset_closed_in_place_spec {B E : Type}
   obtain rfl := ok_inj hr
   unfold assemble.Runs.clear at hrk
   obtain rfl := ok_inj hrk
-  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩
+  constructor <;> intro hcm <;>
+    simp [coldTx, coldRx, conn.EcnState.OFF, conn.SendCold.EMPTY, conn.Cc.DEFAULT,
+      conn.ReopenState.NONE, conn.RetransLimits.DEFAULT, conn.RecvCold.EMPTY] at hcm
 
 private theorem reset_rows_loop_spec {B E R : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
@@ -428,17 +432,18 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
               row'.challenge = conn.ChallengeLimit.DEFAULT ∧
               row'.keep_alive_ms = seq.FAR ∧
               row'.user_timeout_ms = seq.FAR ∧
-              row'.idle = conn.Idle.Off := by
+              row'.idle = conn.Idle.Off ∧
+              ColdMaskSound row' := by
             intro i row' ⟨n, hn, hi_lt, hrow'⟩
             rw [hcnt'] at hn; obtain rfl := ok_inj hn
             obtain ⟨row0, hrow0, hres⟩ := hreset_all i hi_lt row' hrow'
             obtain ⟨hrx_ge, hrx_le, htx_ge, htx_le, he_ge, hs_ge⟩ := hfit_all i hi_lt row0 hrow0
             obtain ⟨hst, howes, hcm, hnow, had, htim, hrst, hrep, hchal,
               hrx_st, hrx_s0, hrx_l0, htx_st, htx_s0, htx_l0,
-              he_st, he_l0, hs_st, hs_l0, -, -, -, hka, hut, hidle⟩ :=
+              he_st, he_l0, hs_st, hs_l0, -, -, -, hka, hut, hidle, hcms⟩ :=
               reset_closed_in_place_spec _ _ _ _ row0 row' hres
             refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-              hst, howes, hcm, hnow, had, htim, hrst, hrep, hchal, hka, hut, hidle⟩
+              hst, howes, hcm, hnow, had, htim, hrst, hrep, hchal, hka, hut, hidle, hcms⟩
             · -- RingWf recv
               refine ⟨by rw [hrx_st]; exact hrx_le, by rw [hrx_l0]; exact Nat.zero_le _,
                 fun hp => by rw [hrx_s0]; exact hp, fun _ => ⟨by simp [hrx_s0], by simp [hrx_l0]⟩⟩
@@ -509,8 +514,14 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
             refine
               { count_ok := ⟨cnt, hcnt', by rw [← hneed_rows]; exact hcnt_gev⟩
                 gen_mono := fun _ _ _ _ hm => by simp [toHostLog, names] at hm
+                cold_mask_sound := fun i row hslot =>
+                  (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+                live_no_reset := fun i row hslot _ =>
+                  (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+                reopen_no_syn_data := fun _ hm => by simp [toHostLog, names] at hm
+                all_syns_ws := fun _ hm => by simp [toHostLog, names] at hm
                 slot_wf := fun i row hslot => by
-                  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, hst, howes, hcm, _, had, htim, hrst, _, hchal, hka, hut, hidle⟩ :=
+                  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, hst, howes, hcm, _, had, htim, hrst, _, hchal, hka, hut, hidle, _⟩ :=
                     hrow_facts i row hslot
                   refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, ?_, ?_, Or.inl hka, Or.inl hut, by simp [hidle, hka, hut], ?_, ?_, ?_⟩
                   · rw [had]; decide

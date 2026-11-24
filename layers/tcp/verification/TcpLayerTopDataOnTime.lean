@@ -659,8 +659,6 @@ theorem incReopens_append_finish {Secret : Type}
     (hrst_only : ∀ tx m, .sent tx m ∈ suf → tx.seg.header.flags.rst = true ∧ tx.seg.isSyn = false)
     (hvalid : ValidTraceUntimed cfgOf secret net tolPpm c.agreed (proj (entries c.log ++ suf)))
     (hlast : (proj (entries c.log ++ suf)).getLast? = some (.closed t cause))
-    (hstrict : (c.start = .reopened ∨ c.start = .resumed) →
-      AckDeadlinesOk c.agreed (proj (entries c.log ++ suf)))
     (ht_ge : ∀ b ∈ pre, ∀ ev ∈ b.proto, ev.time ≤ t) :
     IncReopens cfgOf secret tolPpm (pre ++ [extendOwn c (suf.map Ev.entry)]) := by
   set c' := extendOwn c (suf.map Ev.entry) with hc'
@@ -669,7 +667,7 @@ theorem incReopens_append_finish {Secret : Type}
     simp only [c', extendOwn, ← List.append_assoc, entries_append, entries_map_entry, proj_append]
   have hlog_eq : entries c.log ++ suf = entries c'.log := by
     unfold Conn.log; simp only [c', extendOwn, ← List.append_assoc, entries_append, entries_map_entry]
-  rw [hlog_eq] at hvalid hlast hstrict
+  rw [hlog_eq] at hvalid hlast
   have hpair_reop : ∀ (xs : List (Inc Message)) (b : Option (Conn Message)),
       Linked b ((xs ++ [c]).map Inc.toConn) →
       PairsLinked (xs ++ [c]) →
@@ -694,10 +692,7 @@ theorem incReopens_append_finish {Secret : Type}
         subst hnet_eq
         have hro0 := hro.1 hst_c net0 hnet0
         obtain ⟨hv_a, _, ⟨x, y, tail, hgl_a, hreop_x, hc_eq, ht_xy, hb_xy, ha_xy⟩, hisn, _⟩ := hro0
-        have hv_c' : ValidTrace cfgOf secret net0 tolPpm c'.agreed c'.proto :=
-          (validTrace_iff_untimed_and_ackDeadlines cfgOf secret net0 tolPpm c'.agreed c'.proto).mpr
-            ⟨hvalid, hstrict (Or.inl hst_c)⟩
-        refine ⟨hv_a, hv_c', ⟨x, y, tail ++ proj suf, hgl_a, hreop_x, ?_, ht_xy, hb_xy, ha_xy⟩, ?_, ?_⟩
+        refine ⟨hv_a, hvalid, ⟨x, y, tail ++ proj suf, hgl_a, hreop_x, ?_, ht_xy, hb_xy, ha_xy⟩, ?_, ?_⟩
         · rw [hc'_proto, hc_eq, List.cons_append]
         · intro iss hiss
           rw [hc'_proto, sndState_append_finish hvf hrst_only] at hiss
@@ -751,8 +746,7 @@ theorem incReopens_append_finish {Secret : Type}
                 simp only [hcar_c, entries_append, proj_append, List.append_assoc]; rfl
               refine ⟨?_, ?_⟩
               · rw [hproto_eq, ← hag_c]
-                exact (validTrace_iff_untimed_and_ackDeadlines cfgOf secret net0 tolPpm c'.agreed c'.proto).mpr
-                  ⟨hvalid, hstrict (Or.inr hres)⟩
+                exact hvalid
               · intro last hlast_d e he
                 simp only [resumedOwn, c', extendOwn, hres, ↓reduceIte,
                   entries_append, entries_map_entry, proj_append, List.mem_append] at he
@@ -800,8 +794,6 @@ def ReadyToFinish {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Sec
     NoPendingEndpointObligations cfg c.agreed (entries c.log ++ suf) (c.start == .reopened) ∧
     ended (proj (entries c.log ++ suf)) = true ∧
     (proj (entries c.log ++ suf)).getLast? = some (.closed t cause) ∧
-    ((c.start = .reopened ∨ c.start = .resumed) →
-      AckDeadlinesOk c.agreed (proj (entries c.log ++ suf))) ∧
     (∀ b ∈ pre, ∀ ev ∈ b.proto, ev.time ≤ t)
 
 private theorem incFinishedCalls_of_finish {Secret : Type}
@@ -883,7 +875,7 @@ theorem host_finish_live_records {Secret : Type}
   | cons nm rest ih =>
     obtain ⟨hnm_not_in, hnd_rest⟩ := List.nodup_cons.mp hnodup
     obtain ⟨hnm_mem, pre, c, hcs_nm, hpre_fin,
-      net, suf, cause, hnet, hne, hvf, hrst_only, htr', hdead', how', hpa', hfinAck', hnp', hend', hlast', hstrict', ht_pre⟩ :=
+      net, suf, cause, hnet, hne, hvf, hrst_only, htr', hdead', how', hpa', hfinAck', hnp', hend', hlast', ht_pre⟩ :=
       htodo nm List.mem_cons_self
     let step : List (CallsEv Message) := suf.map (finishEntryToCalls nm c.pair)
     let c' : Inc Message := extendOwn c (suf.map Ev.entry)
@@ -913,7 +905,7 @@ theorem host_finish_live_records {Secret : Type}
         rw [hlog_eq]; exact htr'
     have hre_c' : IncReopens cfgOf secret tolPpm (pre ++ [c']) :=
       incReopens_append_finish hrec_nm.2.1 hrec_nm.2.2.1 hrec_nm.2.2.2.1 hnet hvf hrst_only
-        htr'.2.2.2.2.1 hlast' hstrict' ht_pre
+        htr'.2.2.2.2.1 hlast' ht_pre
     have hnext_c' : nextStart c'.toConn = .fresh := by
       unfold nextStart
       have hpro_eq : c'.toConn.proto = proj (entries c.log ++ suf) := by
@@ -1002,7 +994,7 @@ theorem host_finish_live_records {Secret : Type}
       intro n hn
       have hne_nm : n ≠ nm := fun h => by subst h; exact hnm_not_in hn
       obtain ⟨hn_l, pre0, c0, hcs0, hpre0,
-        net0, suf0, cause0, hnet0, hne0, hvf0, hrst0, htr0, hdead0, how0, hpa0, hfin0, hnp0, hend0, hlast0, hstr0, htp0⟩ :=
+        net0, suf0, cause0, hnet0, hne0, hvf0, hrst0, htr0, hdead0, how0, hpa0, hfin0, hnp0, hend0, hlast0, htp0⟩ :=
         htodo n (List.mem_cons_of_mem _ hn)
       refine ⟨by rw [hto_step, names_append]; exact List.mem_append_left _ hn_l,
         pre0, c0, by simp only [cs', hne_nm, ↓reduceIte]; exact hcs0,
@@ -1010,7 +1002,7 @@ theorem host_finish_live_records {Secret : Type}
           incFinishedCalls_mono hsub_l (hpre0 d hd).2⟩,
         net0, suf0, cause0, hnet0, hne0, hvf0, hrst0, htr0,
         ackDeadlinesOkCalls_mono hsub_l hdead0, how0, hpa0,
-        finishedAckOkCalls_mono hsub_l hfin0, hnp0, hend0, hlast0, hstr0, htp0⟩
+        finishedAckOkCalls_mono hsub_l hfin0, hnp0, hend0, hlast0, htp0⟩
     obtain ⟨ext_rest, hown_r, hfrom_r, hfin_r⟩ :=
       ih hnd_rest hR' hst' hprs' hnd' hle' hhost_le' hdone' htodo'
     refine ⟨step ++ ext_rest, ?_, ?_, by simpa [List.append_assoc] using hfin_r⟩

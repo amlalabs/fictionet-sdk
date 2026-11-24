@@ -1591,11 +1591,11 @@ private theorem align_incarnations {Secret : Type}
               have hrec_new₁ : RecvOk net₁ (cfgOf secret) d₁.agreed [] y₁ := by
                 have hmem : ([], Event.received y₁) ∈ withPrefix d₁.proto := by
                   rw [hop₁]; simp [withPrefix, withPrefixAux]
-                exact (hr₁_ok.2.1.2.2.2.2.2.2.2.2.2.2.2 _ hmem).2.2.2.2.2.2
+                exact (hr₁_ok.2.1.2.2.2.2.2.2.2.2.2.2 _ hmem).2.2.2.2.2.2
               have hrec_new₂ : RecvOk net₂ (cfgOf secret) d₂.agreed [] y₂ := by
                 have hmem : ([], Event.received y₂) ∈ withPrefix d₂.proto := by
                   rw [hop₂]; simp [withPrefix, withPrefixAux]
-                exact (hr₂_ok.2.1.2.2.2.2.2.2.2.2.2.2.2 _ hmem).2.2.2.2.2.2
+                exact (hr₂_ok.2.1.2.2.2.2.2.2.2.2.2.2 _ hmem).2.2.2.2.2.2
               have hd1p : y₁.d.action = .process := reopen_action_process hrec_old₁ hact₁ har₁ hrec_new₁
               have hd2p : y₂.d.action = .process := reopen_action_process hrec_old₂ hact₂ har₂ hrec_new₂
               have ⟨hy1q, hy1f⟩ := hreop_clean d₁ (List.mem_cons_of_mem _ List.mem_cons_self) y₁ m₁ hcar₁
@@ -1851,6 +1851,7 @@ theorem ackDeadlines_and_fresh_of_recoverable {Secret : Type}
         | unmatchedPath _ _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below] at h1
         | hostRefused _ _ _ => have h1 := he_own.2; simp [HostCalls.form, CallsEv.above] at h1
         | localSetting _ _ => have h1 := he_own.2; simp [HostCalls.form, CallsEv.above] at h1
+        | upperRefusal _ => have h1 := he_own.2; simp [HostCalls.form, CallsEv.above] at h1
         | flushAbort _ _ | sendReply _ _ _ _ | sendConnReply _ _ _ _ _
         | deferred _ _ | pullReport _ _ _ | clockTick _ =>
           simp only [toHostLog] at h; exact ih h hown_r hfrom_r
