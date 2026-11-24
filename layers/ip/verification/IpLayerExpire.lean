@@ -258,7 +258,7 @@ private theorem ip_expire_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             hm.reasmV4Ok k0 r0 (by rw [hqm]; exact (List.mem_filter.mp hm0).1) hv40,
           owed := hm.owed, icmpCountHalf := hm.icmpCountHalf, icmpSize := hm.icmpSize,
           owedOk := hm.owedOk, limit := hm.limit, limit4 := hm.limit4, limitNow := hm.limitNow,
-          paths := hm.paths, sent4Atomic := hm.sent4Atomic, heldNone := hm.heldNone, defaults := hm.defaults }
+          paths := hm.paths, sent4Atomic := hm.sent4Atomic, heldNone := hm.heldNone, defaults := hm.defaults, frozen := hm.frozen_of rfl rfl rfl rfl rfl, sound := hm.sound }
     by_cases hsend : (b1 && (sl.head > 0#usize)) = true
     · simp only [Bool.and_eq_true, decide_eq_true_eq] at hsend
       obtain ⟨hb1_t, hhd_pos⟩ := hsend
@@ -754,7 +754,7 @@ theorem ip_prepare_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok, owed := hinv.owed,
       icmpCountHalf := hinv.icmpCountHalf, icmpSize := hinv.icmpSize, owedOk := hinv.owedOk,
       limit := hinv.limit, limit4 := hinv.limit4, limitNow := hinv.limitNow, paths := hinv.paths,
-      sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, defaults := hinv.defaults }
+      sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, defaults := hinv.defaults, frozen := hinv.frozen_of rfl rfl rfl rfl rfl, sound := hinv.sound }
   have hr46z : (s.host.routes4_len ||| s.host.routes6_len) = 0#usize := by
     rw [hinv.defaults.2.1, hinv.defaults.2.2]; decide
   have hprep_body :

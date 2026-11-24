@@ -474,4 +474,31 @@ theorem step_keeps_entry {q q' : Whole.State} {e : Whole.Ev} {k : Key} {r : Reas
   · rw [(step_frame hs htouch).1]
     exact hmem
 
+/-- Events untimed or timed at `c`, run from a state with no slot overdue at `c`, keep the log on time and
+leave no slot overdue at `c`. -/
+theorem onTime_extend {c : Nat} {l es : List Whole.Ev} {q0 q : Whole.State}
+    (hrun0 : Runs cfg ch l q0) (hrun : Runs cfg ch (l ++ es) q)
+    (hlog : Whole.OnTimeLog cfg ch (Whole.whole cfg ch).time l) (hno : ¬ q0.Overdue cfg c)
+    (hes : ∀ e ∈ es, (Whole.whole cfg ch).time e = none ∨ (Whole.whole cfg ch).time e = some c) :
+    Whole.OnTimeLog cfg ch (Whole.whole cfg ch).time (l ++ es) ∧ ¬ q.Overdue cfg c := by
+  induction es using List.reverseRecOn generalizing q with
+  | nil =>
+    rw [List.append_nil] at hrun
+    exact ⟨by rwa [List.append_nil], fun h => hno (overdue_congr (runs_det hrun hrun0).1 h)⟩
+  | append_singleton es0 e ih =>
+    rw [← List.append_assoc] at hrun
+    obtain ⟨q1, h1, hs1⟩ := runs_snoc_inv hrun
+    obtain ⟨hlog1, hno1⟩ := ih h1 (fun e' he' => hes e' (List.mem_append_left _ he'))
+    have he := hes e (List.mem_append_right _ (List.mem_singleton_self e))
+    refine ⟨?_, fun h => hno1 (overdue_mono hs1 he h)⟩
+    rw [← List.append_assoc]
+    refine onTimeLog_snoc hlog1 h1 ?_
+    intro t ht
+    rcases he with he | he
+    · rw [he] at ht
+      cases ht
+    · rw [he, Option.some.injEq] at ht
+      subst ht
+      exact hno1
+
 end IpLayerRuns

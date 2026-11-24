@@ -70,16 +70,13 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
   let self1 ←
     if self.reasm.earliest != core.num.U64.MAX
     then
-      if h.icmp.len < h.icmp.count
-      then
-        do
-        let eff ← if now > h.now
-                    then ok now
-                    else ok h.now
-        let i2 ← reasm.Reassembly.wake memoryMemoryInst self.reasm
-        if i2 <= eff
-        then Ip.expire memoryMemoryInst { self with host := h } eff
-        else ok { self with host := h }
+      do
+      let eff ← if now > h.now
+                  then ok now
+                  else ok h.now
+      let i2 ← reasm.Reassembly.wake memoryMemoryInst self.reasm
+      if i2 <= eff
+      then Ip.expire memoryMemoryInst { self with host := h } eff
       else ok { self with host := h }
     else ok { self with host := h }
   let o ← icmp.Icmp.front memoryMemoryInst self1.host.icmp
