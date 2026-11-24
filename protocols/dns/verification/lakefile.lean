@@ -105,3 +105,6 @@ package protoDns where
 
 -- The emitter's checks are the RFC's limits and sender rules.
 @[default_target] lean_lib DnsEncLogic
+
+-- The encoder's pass over RDATA: Octets.
+@[default_target] lean_lib DnsEncWalkOctets
