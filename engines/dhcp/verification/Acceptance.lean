@@ -683,6 +683,10 @@ runs are explicitly marked `not covered`. -/
   Dhcp.ServerEncodeMust => DhcpEngineRfc.server_meets_rfc_rfc
   Dhcp.ServerRequestOk => not covered
   Dhcp.ServerStepShould => not covered
+  Dhcp.InitRebootNakShould => not covered
+  Dhcp.SelectingExpiryShould => not covered
+  Dhcp.Binding.ownedElsewhere => not covered
+  Dhcp.ServerDb.holds => DhcpEngineRfc.server_meets_rfc_rfc
   Dhcp.selectableOffer => not covered
   Dhcp.ClientState.LeaseOf => not covered
   Dhcp.ClientState.fallbackDestOk => not covered

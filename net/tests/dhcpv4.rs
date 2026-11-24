@@ -368,8 +368,15 @@ fn dhcpv4_dora_renewal_bounded_poll_and_waker() {
     iface.update_ip_addrs(|a| {
         a.push(Ipv4Cidr::new(CLIENT_IP, 24).into()).unwrap();
     });
-    let t1 = iface.poll_at(t_disc, &sockets).expect("T1 scheduled");
-    let _ = iface.poll(t1, &mut device, &mut sockets);
+    // Run from wake to wake until T1's renewal starts.
+    let mut t1 = t_disc;
+    for _ in 0..8 {
+        t1 = iface.poll_at(t1, &sockets).expect("T1 scheduled");
+        let _ = iface.poll(t1, &mut device, &mut sockets);
+        if !device.tx.is_empty() {
+            break;
+        }
+    }
     // RFC 2131 section 4.4.5: the renewal goes "(via unicast)" to the
     // server, so the stack first asks for the server's hardware address
     // (RFC 1122 section 2.3.2.1), then sends the DHCPREQUEST there.
