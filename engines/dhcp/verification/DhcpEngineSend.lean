@@ -6,7 +6,6 @@ import FictionetEngineDhcp.Groups.Client_transaction_sequence
 import FictionetEngineDhcp.Groups.Client_retransmission_xid
 import FictionetEngineDhcp.Groups.Client_retransmission_draws
 import FictionetEngineDhcp.Groups.Client_known_or_broadcast
-import FictionetEngineDhcp.Groups.without_lease_codes_loop
 import FictionetEngineDhcp.Groups.identity_sound
 import FictionetEngineDhcp.Groups.fresh_identifiers
 import FictionetEngineDhcp.Groups.lease_request_sound
@@ -18,7 +17,7 @@ import DhcpBehavior
 Proves that the Aeneas-translated DHCPv4 client's outgoing message builder
 (`Client.message`, `Client.elapsed`), backoff and renewal timers
 (`Client.schedule_retry`, `Client.schedule_renewal`, `Client.restart`,
-`retry_center`, `draw`), PRL filter (`without_lease_codes`), configuration
+`retry_center`, `draw`), configuration
 predicates (`identity_sound`, `fresh_identifiers`, `lease_request_sound`), and
 transaction identifier generator (`Client.new_transaction`,
 `Client.retransmission_xid`) satisfy the RFC 2131 / 2132 rules in
@@ -76,13 +75,36 @@ def diagnosticBytes : Diagnostic → Option Dhcp.Bytes
 def chaddrOf (hw : List U8) : Dhcp.Bytes :=
   (specBytes hw).take 16 ++ List.replicate (16 - hw.length) 0
 
-/-- Convert a client `Send` together with its `ClientConfig` and filtered PRL
-into the spec's `Dhcp.Message`. -/
-def sendToMessage (cfg : ClientConfig) (prlFiltered : Option (alloc.vec.Vec U8))
+/-- The octets of `span` in the values arena `vals` (the Rust `octets`):
+none when the span does not lie there, which `Client::new` refuses. -/
+def spanOctets (vals : List U8) (span : server.config.Span) : List U8 :=
+  if span.start.val + span.length.val ≤ vals.length then
+    (vals.drop span.start.val).take span.length.val
+  else []
+
+/-- The hardware address: the first `hlen` octets of 'chaddr' (the Rust
+`hardware`). -/
+def hwOf (cfg : ClientConfig) : List U8 := cfg.chaddr.val.take cfg.hlen.val
+
+/-- The client identifier the configuration sends (option 61). -/
+def clientIdOf (cfg : ClientConfig) (vals : List U8) : Option (List U8) :=
+  match cfg.client_id with
+  | .Absent => none
+  | .Hardware => some (cfg.htype :: hwOf cfg)
+  | .Octets span => some (spanOctets vals span)
+
+/-- A code a request list keeps before any DHCPDISCOVER (not 51, 58 or 59,
+RFC 2131 section 4.4.3). -/
+def keptBeforeDiscover (code : U8) : Bool :=
+  ((code != 51#u8) && (code != 58#u8)) && (code != 59#u8)
+
+/-- Convert a client `Send` together with its `ClientConfig` and the values
+arena `vals` into the spec's `Dhcp.Message`. -/
+def sendToMessage (cfg : ClientConfig) (vals : List U8)
     (s : Send) : Dhcp.Message :=
   { op := .bootRequest
     htype := specOctet cfg.htype
-    hlen := UInt8.ofNat cfg.hw_addr.val.length
+    hlen := UInt8.ofNat (hwOf cfg).length
     hops := 0
     xid := u32Of s.xid
     secs := u16Of s.secs
@@ -92,7 +114,7 @@ def sendToMessage (cfg : ClientConfig) (prlFiltered : Option (alloc.vec.Vec U8))
     yiaddr := 0
     siaddr := 0
     giaddr := 0
-    chaddr := chaddrOf cfg.hw_addr.val
+    chaddr := chaddrOf (hwOf cfg)
     sname := .text []
     file := .text []
     opts := fun c =>
@@ -104,12 +126,14 @@ def sendToMessage (cfg : ClientConfig) (prlFiltered : Option (alloc.vec.Vec U8))
       | 55 =>
         match s.prl with
         | .Omitted => none
-        | .Configured => cfg.prl.map (fun v => specBytes v.val)
-        | .Filtered => prlFiltered.map (fun v => specBytes v.val)
+        | .Configured => cfg.prl.map (fun sp => specBytes (spanOctets vals sp))
+        | .Filtered =>
+          cfg.prl.map (fun sp => specBytes ((spanOctets vals sp).filter keptBeforeDiscover))
       | 56 => diagnosticBytes s.diagnostic
       | 57 => if s.extras then some (be16Bytes cfg.maximum_size) else none
-      | 60 => if s.extras then cfg.vendor_class.map (fun v => specBytes v.val) else none
-      | 61 => cfg.client_id.map (fun v => specBytes v.val)
+      | 60 => if s.extras then cfg.vendor_class.map (fun sp => specBytes (spanOctets vals sp))
+          else none
+      | 61 => (clientIdOf cfg vals).map specBytes
       | _ => none }
 
 /-- Convert a client `Send` into the spec's `Dhcp.Dest` (every client message
@@ -155,7 +179,7 @@ cannot receive unconfigured unicast or has an empty hardware address; configured
 and Decline/Release exchanges do not. -/
 def needsBroadcastFor (cfg : ClientConfig) : Kind → Bool
   | .Discover | .Select .. | .Reboot _ =>
-    !cfg.can_receive_unconfigured_unicast || cfg.hw_addr.val.length == 0
+    !cfg.can_receive_unconfigured_unicast || cfg.hlen == 0#u8
   | .Renew .. | .Rebind _ | .Inform _ | .Decline .. | .Release .. => false
 
 /-- Exact `Send` structure produced by `Client.message` given elapsed `secs`. -/
@@ -167,7 +191,7 @@ def expectedSend {B M V D W S : Type _} {OFFERS OUT : Usize}
       xid := self.xid
       secs := secs
       broadcast := (!self.config.can_receive_unconfigured_unicast) ||
-        (alloc.vec.Vec.len self.config.hw_addr = 0#usize)
+        (self.config.hlen = 0#u8)
       ciaddr := 0#u32
       server_id := none
       requested_ip := self.config.requested_ip
@@ -184,7 +208,7 @@ def expectedSend {B M V D W S : Type _} {OFFERS OUT : Usize}
       xid := if self.tries = 1#u64 then xid else self.xid
       secs := self.discover_secs
       broadcast := (!self.config.can_receive_unconfigured_unicast) ||
-        (alloc.vec.Vec.len self.config.hw_addr = 0#usize)
+        (self.config.hlen = 0#u8)
       ciaddr := 0#u32
       server_id := some server
       requested_ip := some address
@@ -201,7 +225,7 @@ def expectedSend {B M V D W S : Type _} {OFFERS OUT : Usize}
       xid := self.xid
       secs := secs
       broadcast := (!self.config.can_receive_unconfigured_unicast) ||
-        (alloc.vec.Vec.len self.config.hw_addr = 0#usize)
+        (self.config.hlen = 0#u8)
       ciaddr := 0#u32
       server_id := none
       requested_ip := some address
@@ -345,30 +369,11 @@ theorem u32Of_wrapping_add_one (x : U32) :
 
 theorem specOctet_toNat (x : U8) : (specOctet x).toNat = x.val := rfl
 
-theorem vec_len_eq_zero_iff (v : alloc.vec.Vec U8) :
-    decide (alloc.vec.Vec.len v = 0#usize) = (v.val.length == 0) := by
-  have hv : (alloc.vec.Vec.len v).val = v.val.length := by simp [alloc.vec.Vec.len]
-  by_cases h : v.val.length = 0
-  · have h0 : alloc.vec.Vec.len v = 0#usize := by
-      apply UScalar.eq_of_val_eq
-      simpa [hv] using h
-    rw [h0]
-    simp [h]
-  · have hne : alloc.vec.Vec.len v ≠ 0#usize := by
-      intro h0
-      have := congrArg UScalar.val h0
-      rw [hv] at this
-      exact h (by simpa using this)
-    simp [h, hne]
+/-! ## Parameter Request List filtering (before any DHCPDISCOVER) -/
 
-/-! ## Parameter Request List filtering (`without_lease_codes`) -/
-
-private def keepNonLeaseCode (code : U8) : Bool :=
-  ((code != 51#u8) && (code != 58#u8)) && (code != 59#u8)
-
-private theorem keepNonLeaseCode_specOctet (code : U8) (h : keepNonLeaseCode code = true) :
+theorem keptBeforeDiscover_specOctet (code : U8) (h : keptBeforeDiscover code = true) :
     specOctet code ≠ 51 ∧ specOctet code ≠ 58 ∧ specOctet code ≠ 59 := by
-  simp only [keepNonLeaseCode, Bool.and_eq_true, bne_iff_ne] at h
+  simp only [keptBeforeDiscover, Bool.and_eq_true, bne_iff_ne] at h
   obtain ⟨⟨h51, h58⟩, h59⟩ := h
   refine ⟨?_, ?_, ?_⟩
   · intro heq
@@ -387,147 +392,68 @@ private theorem keepNonLeaseCode_specOctet (code : U8) (h : keepNonLeaseCode cod
     have := congrArg UInt8.toNat heq
     simpa [specOctet_toNat] using this
 
-private theorem without_lease_codes_loop_spec_aux (prl : Slice U8) :
-    ∀ (n : Nat) (kept : alloc.vec.Vec U8) (i : Usize),
-      i.val ≤ prl.val.length →
-      prl.val.length - i.val = n →
-      kept.val.length ≤ i.val →
-      ∃ v, without_lease_codes_loop prl kept i = ok v ∧
-        v.val = kept.val ++ (prl.val.drop i.val).filter keepNonLeaseCode := by
-  intro n
-  have hlen : (Slice.len prl).val = prl.val.length := by simp [Slice.len]
-  induction n with
-  | zero =>
-    intro kept i hi hdiff _
-    have heq : i.val = prl.val.length := by omega
-    rw [without_lease_codes_loop]
-    have hnotlt : ¬ (i < Slice.len prl) := by
-      intro hlt
-      have := (UScalar.lt_equiv _ _).1 hlt
-      omega
-    simp only [hnotlt, ↓reduceIte]
-    refine ⟨kept, rfl, ?_⟩
-    rw [heq, List.drop_length, List.filter_nil, List.append_nil]
-  | succ k ih =>
-    intro kept i hi hdiff hkept
-    have hlt_nat : i.val < prl.val.length := by omega
-    have hlt : i < Slice.len prl := (UScalar.lt_equiv _ _).2 (by omega)
-    have hprl_max : prl.val.length ≤ Usize.max := prl.property
-    have hidx : Slice.index_usize prl i = ok (prl.val[i.val]'hlt_nat) := by
-      simp [Slice.index_usize, List.getElem?_eq_getElem hlt_nat]
-    have h1 : (1#usize).val = 1 := rfl
-    obtain ⟨i2, hi2_eq, hi2_val⟩ := ok_of_spec (Usize.add_spec (x := i) (y := 1#usize) (by omega))
-    have hi2_nat : i2.val = i.val + 1 := by omega
-    rw [without_lease_codes_loop]
-    simp only [hlt, ↓reduceIte, hidx, bind_ok]
-    have hdrop : prl.val.drop i.val = (prl.val[i.val]'hlt_nat) :: prl.val.drop (i.val + 1) :=
-      List.drop_eq_getElem_cons hlt_nat
-    by_cases hkeep : keepNonLeaseCode (prl.val[i.val]'hlt_nat) = true
-    · have hpush_lt : kept.val.length < Usize.max := by omega
-      obtain ⟨kept1, hpush_eq, hpush_val⟩ :=
-        ok_of_spec (alloc.vec.Vec.push_spec kept (prl.val[i.val]'hlt_nat) hpush_lt)
-      have hcond :
-          ((((prl.val[i.val]'hlt_nat) != 51#u8) && ((prl.val[i.val]'hlt_nat) != 58#u8)) &&
-            ((prl.val[i.val]'hlt_nat) != 59#u8)) = true := hkeep
-      simp only [hcond, ↓reduceIte, hpush_eq, bind_ok, hi2_eq]
-      obtain ⟨v, hv_eq, hv_val⟩ := ih kept1 i2 (by omega) (by omega)
-        (by rw [hpush_val, List.length_append, List.length_singleton]; omega)
-      refine ⟨v, hv_eq, ?_⟩
-      rw [hv_val, hpush_val, hi2_nat, hdrop, List.filter_cons]
-      simp [hkeep]
-    · have hcond :
-          ((((prl.val[i.val]'hlt_nat) != 51#u8) && ((prl.val[i.val]'hlt_nat) != 58#u8)) &&
-            ((prl.val[i.val]'hlt_nat) != 59#u8)) = false := by
-        cases hval : keepNonLeaseCode (prl.val[i.val]'hlt_nat)
-        · exact hval
-        · exact absurd hval hkeep
-      simp only [hcond, Bool.false_eq_true, ↓reduceIte, bind_ok, hi2_eq]
-      obtain ⟨v, hv_eq, hv_val⟩ := ih kept i2 (by omega) (by omega) (by omega)
-      refine ⟨v, hv_eq, ?_⟩
-      have hkf : keepNonLeaseCode (prl.val[i.val]'hlt_nat) = false := hcond
-      rw [hv_val, hi2_nat, hdrop, List.filter_cons, hkf]
-      rfl
-
-/-- `without_lease_codes` always succeeds and drops option codes 51 (lease time),
-58 (T1), and 59 (T2) while preserving all other requested codes in order
-(RFC 2131 §4.4.3). -/
-theorem without_lease_codes_spec (prl : Slice U8) :
-    ∃ v, without_lease_codes prl = ok v ∧
-      v.val = prl.val.filter (fun code => ((code != 51#u8) && (code != 58#u8)) && (code != 59#u8)) ∧
-      (∀ c ∈ specBytes v.val, c ≠ 51 ∧ c ≠ 58 ∧ c ≠ 59) := by
-  obtain ⟨v, hv_eq, hv_val⟩ :=
-    without_lease_codes_loop_spec_aux prl prl.val.length (alloc.vec.Vec.new U8) 0#usize
-      (Nat.zero_le _) (Nat.sub_zero _) (by simp [alloc.vec.Vec.new])
-  have hval : v.val = prl.val.filter keepNonLeaseCode := by
-    simpa [alloc.vec.Vec.new, alloc.vec.Vec.from_val] using hv_val
-  refine ⟨v, hv_eq, hval, ?_⟩
+/-- The list a filtered request carries holds none of 51, 58 and 59 (RFC 2131
+section 4.4.3). -/
+theorem no_lease_codes_filtered (l : List U8) :
+    ∀ c ∈ specBytes (l.filter keptBeforeDiscover), c ≠ 51 ∧ c ≠ 58 ∧ c ≠ 59 := by
   intro c hc
   simp only [specBytes, List.mem_map] at hc
   obtain ⟨u, hu_mem, rfl⟩ := hc
-  rw [hval, List.mem_filter] at hu_mem
-  exact keepNonLeaseCode_specOctet u hu_mem.2
-
-/-- Corollary: the output of `without_lease_codes` contains none of 51, 58, 59. -/
-theorem no_lease_codes_of_without_lease_codes {prl : Slice U8} {v : alloc.vec.Vec U8}
-    (h : without_lease_codes prl = ok v) :
-    ¬ (51 ∈ specBytes v.val ∨ 58 ∈ specBytes v.val ∨ 59 ∈ specBytes v.val) := by
-  obtain ⟨v', hv', -, hno⟩ := without_lease_codes_spec prl
-  rw [hv', Result.ok.injEq] at h
-  subst h
-  rintro (h51 | h58 | h59)
-  · exact (hno 51 h51).1 rfl
-  · exact (hno 58 h58).2.1 rfl
-  · exact (hno 59 h59).2.2 rfl
+  rw [List.mem_filter] at hu_mem
+  exact keptBeforeDiscover_specOctet u hu_mem.2
 
 /-! ## Configuration predicates -/
 
-/-- `identity_sound` holds iff `hw_addr` fits in the 16-octet `chaddr` field,
-either `client_id` has length ≥ 2 or `hw_addr` is non-empty, and an empty
-`hw_addr` forbids unconfigured unicast. -/
+/-- `identity_sound` holds iff the hardware address fits in the 16-octet
+`chaddr` field, the client identifier sent (if any) has length ≥ 2 or the
+hardware address is non-empty, and an empty hardware address forbids
+unconfigured unicast. -/
 theorem identity_sound_spec (config : ClientConfig) :
     ∃ b, identity_sound config = ok b ∧
       (b = true ↔
-        config.hw_addr.val.length ≤ 16 ∧
+        config.hlen.val ≤ 16 ∧
         (match config.client_id with
-         | none => config.hw_addr.val.length ≠ 0
-         | some id => 2 ≤ id.val.length) ∧
-        (config.hw_addr.val.length ≠ 0 ∨ config.can_receive_unconfigured_unicast = false)) := by
+         | .Absent => config.hlen.val ≠ 0
+         | .Hardware => config.hlen.val ≠ 0
+         | .Octets id => 2 ≤ id.length.val) ∧
+        (config.hlen.val ≠ 0 ∨ config.can_receive_unconfigured_unicast = false)) := by
   unfold identity_sound
-  have hlen : (alloc.vec.Vec.len config.hw_addr).val = config.hw_addr.val.length := by
-    simp [alloc.vec.Vec.len]
-  have hle16 : alloc.vec.Vec.len config.hw_addr ≤ 16#usize ↔
-      config.hw_addr.val.length ≤ 16 := by
-    simp [UScalar.le_equiv, hlen]
-  have hne0 : (alloc.vec.Vec.len config.hw_addr != 0#usize) = true ↔
-      config.hw_addr.val.length ≠ 0 := by
+  have hcast : lift (UScalar.cast .Usize config.hlen) = ok (UScalar.cast .Usize config.hlen) := rfl
+  rw [hcast, bind_ok]
+  generalize hn : UScalar.cast .Usize config.hlen = n
+  have hnv : n.val = config.hlen.val := by rw [← hn]; scalar_tac
+  have hle16 : n ≤ 16#usize ↔ config.hlen.val ≤ 16 := by
+    simp [UScalar.le_equiv, hnv]
+  have hne0 : (n != 0#usize) = true ↔ config.hlen.val ≠ 0 := by
     simp only [bne_iff_ne, ne_eq]
     constructor
     · intro h heq
       apply h
       apply UScalar.eq_of_val_eq
-      simpa [hlen] using heq
+      simpa [hnv] using heq
     · intro h heq
       apply h
       have := congrArg UScalar.val heq
-      simpa [hlen] using this
+      simpa [hnv] using this
   cases hcid : config.client_id with
-  | none =>
-    simp only [bind_ok]
+  | Absent =>
     refine ⟨_, rfl, ?_⟩
     simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, hle16, hne0,
       Bool.not_eq_true, and_assoc]
-  | some id =>
-    have hidlen : (alloc.vec.Vec.len id).val = id.val.length := by simp [alloc.vec.Vec.len]
-    have hge2 : alloc.vec.Vec.len id ≥ 2#usize ↔ 2 ≤ id.val.length := by
-      simp [ge_iff_le, UScalar.le_equiv, hidlen]
-    simp only [bind_ok]
+  | Hardware =>
+    refine ⟨_, rfl, ?_⟩
+    simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, hle16, hne0,
+      Bool.not_eq_true, and_assoc]
+  | Octets id =>
+    have hge2 : id.length ≥ 2#usize ↔ 2 ≤ id.length.val := by
+      simp [ge_iff_le, UScalar.le_equiv]
     refine ⟨_, rfl, ?_⟩
     simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, hle16, hne0, hge2,
       Bool.not_eq_true, and_assoc]
 
-/-- Any `ClientConfig` accepted by `identity_sound` has `hw_addr.val.length ≤ 16`. -/
+/-- Any `ClientConfig` accepted by `identity_sound` has `hlen ≤ 16`. -/
 theorem identity_sound_hw_len {config : ClientConfig} (h : identity_sound config = ok true) :
-    config.hw_addr.val.length ≤ 16 := by
+    config.hlen.val ≤ 16 := by
   obtain ⟨b, hb, hiff⟩ := identity_sound_spec config
   rw [h, Result.ok.injEq] at hb
   subst hb
@@ -703,32 +629,38 @@ theorem message_spec
 
 /-! ## RFC 2131 / 2132 conformance of `Client.message` -/
 
+/-- The hardware address is at most the 16 octets of 'chaddr'. -/
+theorem hwOf_length_le (cfg : ClientConfig) : (hwOf cfg).length ≤ 16 := by
+  have h : cfg.chaddr.val.length = 16 := cfg.chaddr.property
+  simp only [hwOf, List.length_take]
+  omega
+
 private theorem sendToMessage_hwAddr (cfg : ClientConfig)
-    (prlFiltered : Option (alloc.vec.Vec U8)) (s : Send)
-    (hhw : cfg.hw_addr.val.length ≤ 16) :
-    (sendToMessage cfg prlFiltered s).hlen.toNat = (specBytes cfg.hw_addr.val).length ∧
-    (sendToMessage cfg prlFiltered s).hwAddr = specBytes cfg.hw_addr.val := by
-  have hlen_nat : (UInt8.ofNat cfg.hw_addr.val.length).toNat = cfg.hw_addr.val.length := by
-    simp [Nat.mod_eq_of_lt (by omega : cfg.hw_addr.val.length < 256)]
-  have hspec_len : (specBytes cfg.hw_addr.val).length = cfg.hw_addr.val.length := by
+    (vals : List U8) (s : Send) :
+    (sendToMessage cfg vals s).hlen.toNat = (specBytes (hwOf cfg)).length ∧
+    (sendToMessage cfg vals s).hwAddr = specBytes (hwOf cfg) := by
+  have hhw := hwOf_length_le cfg
+  have hlen_nat : (UInt8.ofNat (hwOf cfg).length).toNat = (hwOf cfg).length := by
+    simp [Nat.mod_eq_of_lt (by omega : (hwOf cfg).length < 256)]
+  have hspec_len : (specBytes (hwOf cfg)).length = (hwOf cfg).length := by
     simp [specBytes]
   refine ⟨by simp [sendToMessage, hlen_nat, hspec_len], ?_⟩
   simp only [Dhcp.Message.hwAddr, sendToMessage, chaddrOf, hlen_nat]
-  have htake16 : (specBytes cfg.hw_addr.val).take 16 = specBytes cfg.hw_addr.val :=
+  have htake16 : (specBytes (hwOf cfg)).take 16 = specBytes (hwOf cfg) :=
     List.take_of_length_le (by omega)
   rw [htake16, List.take_append_of_le_length (by omega), List.take_of_length_le (by omega)]
 
 private theorem sendToMessage_msgType (cfg : ClientConfig)
-    (prlFiltered : Option (alloc.vec.Vec U8)) (s : Send) :
-    (sendToMessage cfg prlFiltered s).msgType = some (sendTypeToMessageType s.kind) := by
+    (vals : List U8) (s : Send) :
+    (sendToMessage cfg vals s).msgType = some (sendTypeToMessageType s.kind) := by
   cases h : s.kind <;>
     simp [Dhcp.Message.msgType, Dhcp.Message.value, Dhcp.kindOf, Dhcp.Kind.decode,
       Dhcp.Kind.lengthOk, sendToMessage, sendTypeToMessageType, h, Dhcp.MessageType.code,
       Dhcp.MessageType.ofCode, Dhcp.byteAt]
 
 private theorem sendToMessage_serverId (cfg : ClientConfig)
-    (prlFiltered : Option (alloc.vec.Vec U8)) (s : Send) :
-    (sendToMessage cfg prlFiltered s).serverId = s.server_id.map u32Of := by
+    (vals : List U8) (s : Send) :
+    (sendToMessage cfg vals s).serverId = s.server_id.map u32Of := by
   cases h : s.server_id with
   | none =>
     simp [Dhcp.Message.serverId, Dhcp.Message.addrOpt, Dhcp.Message.value, sendToMessage, h]
@@ -738,8 +670,8 @@ private theorem sendToMessage_serverId (cfg : ClientConfig)
     simpa [be32Bytes] using congrArg Option.some (word32_be32Bytes srv)
 
 private theorem sendToMessage_requestedIp (cfg : ClientConfig)
-    (prlFiltered : Option (alloc.vec.Vec U8)) (s : Send) :
-    (sendToMessage cfg prlFiltered s).requestedIp = s.requested_ip.map u32Of := by
+    (vals : List U8) (s : Send) :
+    (sendToMessage cfg vals s).requestedIp = s.requested_ip.map u32Of := by
   cases h : s.requested_ip with
   | none =>
     simp [Dhcp.Message.requestedIp, Dhcp.Message.addrOpt, Dhcp.Message.value, sendToMessage, h]
@@ -755,24 +687,24 @@ theorem message_client_send_must
     (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
     (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)
     (self : Client B M V D W S OFFERS OUT) (kind : Kind) (offer : Dhcp.Message) (send : Send)
-    (hhw : self.config.hw_addr.val.length ≤ 16)
+    (vals : List U8)
     (hoffer : ∀ xid server address, kind = .Select xid server address →
       offer.serverId = some (u32Of server) ∧
       offer.yiaddr = u32Of address ∧
       offer.xid = u32Of xid)
     (hmsg : Client.message coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self kind = ok send) :
-    Dhcp.ClientSendMust (⟨self.config.htype.bv⟩) (specBytes self.config.hw_addr.val)
+    Dhcp.ClientSendMust (⟨self.config.htype.bv⟩) (specBytes (hwOf self.config))
       (kindToClientSend self offer kind)
-      (sendToMessage self.config self.prl_filtered send) := by
+      (sendToMessage self.config vals send) := by
   obtain ⟨secs, send', -, hmsg', -, hsend_eq⟩ :=
     message_spec coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self kind
   rw [hmsg', Result.ok.injEq] at hmsg
   subst hmsg
   subst hsend_eq
-  obtain ⟨hhlen, hhwAddr⟩ := sendToMessage_hwAddr self.config self.prl_filtered _ hhw
-  have hmt := sendToMessage_msgType self.config self.prl_filtered (expectedSend self secs kind)
-  have hsid := sendToMessage_serverId self.config self.prl_filtered (expectedSend self secs kind)
-  have hrip := sendToMessage_requestedIp self.config self.prl_filtered (expectedSend self secs kind)
+  obtain ⟨hhlen, hhwAddr⟩ := sendToMessage_hwAddr self.config vals _
+  have hmt := sendToMessage_msgType self.config vals (expectedSend self secs kind)
+  have hsid := sendToMessage_serverId self.config vals (expectedSend self secs kind)
+  have hrip := sendToMessage_requestedIp self.config vals (expectedSend self secs kind)
   cases kind with
   | Discover =>
     refine ⟨rfl, rfl, hhlen, hhwAddr, rfl, rfl, rfl, rfl, rfl, rfl, hmt, ?_, trivial⟩
@@ -943,13 +875,12 @@ theorem message_client_send_should
     (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
     (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)
     (self : Client B M V D W S OFFERS OUT) (kind : Kind) (offer : Dhcp.Message) (send : Send)
-    (hinform : ∀ a, kind = .Inform a →
-      self.discover_sent = false ∧
-      ∀ v, self.prl_filtered = some v → ∀ c ∈ specBytes v.val, c ≠ 51 ∧ c ≠ 58 ∧ c ≠ 59)
+    (vals : List U8)
+    (hinform : ∀ a, kind = .Inform a → self.discover_sent = false)
     (hmsg : Client.message coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self kind = ok send) :
     Dhcp.ClientSendShould (needsBroadcastFor self.config kind)
       (kindToClientSend self offer kind)
-      (sendToMessage self.config self.prl_filtered send) := by
+      (sendToMessage self.config vals send) := by
   obtain ⟨secs, send', -, hmsg', -, hsend_eq⟩ :=
     message_spec coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self kind
   rw [hmsg', Result.ok.injEq] at hmsg
@@ -957,10 +888,10 @@ theorem message_client_send_should
   subst hsend_eq
   have hbcast_eq :
       ((!self.config.can_receive_unconfigured_unicast) ||
-        decide (alloc.vec.Vec.len self.config.hw_addr = 0#usize)) =
+        decide (self.config.hlen = 0#u8)) =
       (!self.config.can_receive_unconfigured_unicast ||
-        self.config.hw_addr.val.length == 0) := by
-    rw [vec_len_eq_zero_iff]
+        self.config.hlen == 0#u8) := by
+    by_cases h : self.config.hlen = 0#u8 <;> simp [h]
   cases kind with
   | Discover =>
     refine ⟨?_, (fun _ => by simpa [sendToMessage, expectedSend, needsBroadcastFor] using hbcast_eq),
@@ -1001,7 +932,7 @@ theorem message_client_send_should
     generalize c.toNat = n
     split <;> trivial
   | Inform address =>
-    obtain ⟨hds, hfilt⟩ := hinform address rfl
+    have hds := hinform address rfl
     refine ⟨?_, (fun _ => rfl), (fun h => by rcases h with h | h <;> cases h), ?_⟩
     · intro c
       simp only [Dhcp.clientOptionRule, kindToClientSend, Dhcp.ClientSend.declineOrRelease,
@@ -1012,18 +943,19 @@ theorem message_client_send_should
       have h55 : (55 : UInt8).toNat = 55 := rfl
       simp only [Dhcp.Message.prl, sendToMessage, expectedSend, hds, Bool.false_eq_true,
         ↓reduceIte, h55] at hl
-      cases hpf : self.prl_filtered with
+      cases hpf : self.config.prl with
       | none =>
         rw [hpf] at hl
         cases hl
-      | some v =>
+      | some sp =>
         rw [hpf] at hl
         simp only [Option.map_some, Option.some.injEq] at hl
         subst hl
+        have hno := no_lease_codes_filtered (spanOctets vals sp)
         rintro (h51 | h58 | h59)
-        · exact (hfilt v hpf 51 h51).1 rfl
-        · exact (hfilt v hpf 58 h58).2.1 rfl
-        · exact (hfilt v hpf 59 h59).2.2 rfl
+        · exact (hno 51 h51).1 rfl
+        · exact (hno 58 h58).2.1 rfl
+        · exact (hno 59 h59).2.2 rfl
   | Decline address server =>
     refine ⟨?_, (fun h => by cases h), (fun h => by rcases h with h | h <;> cases h),
       (fun h => by cases h)⟩
@@ -1041,29 +973,6 @@ theorem message_client_send_should
     generalize c.toNat = n
     split <;> first | trivial | (split <;> trivial)
 
-/-- Corollary: `Kind.Inform` before any DISCOVER with `prl_filtered` built by
-`without_lease_codes` satisfies `Dhcp.ClientSendShould`. -/
-theorem message_inform_client_send_should
-    {B M V D W S : Type _} {OFFERS OUT : Usize}
-    (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
-    (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)
-    (self : Client B M V D W S OFFERS OUT) (address : U32) (offer : Dhcp.Message) (send : Send)
-    (hds : self.discover_sent = false)
-    (hpf : ∀ v, self.prl_filtered = some v → ∃ prl : Slice U8, without_lease_codes prl = ok v)
-    (hmsg : Client.message coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self
-      (.Inform address) = ok send) :
-    Dhcp.ClientSendShould false (kindToClientSend self offer (.Inform address))
-      (sendToMessage self.config self.prl_filtered send) := by
-  apply message_client_send_should coreconvertAsRefBSliceU8Inst corecloneCloneInst inst
-    self (.Inform address) offer send _ hmsg
-  intro a _
-  refine ⟨hds, fun v hv => ?_⟩
-  obtain ⟨prl, hwl⟩ := hpf v hv
-  obtain ⟨v', hv', -, hno⟩ := without_lease_codes_spec prl
-  rw [hv', Result.ok.injEq] at hwl
-  subst hwl
-  exact hno
-
 /-- Every message built by `Client.message` satisfies `Dhcp.VendorClassShould`:
 option 60 on non-Decline/Release messages equals `config.vendor_class`
 (RFC 2131 §4.2, Table 5). -/
@@ -1072,10 +981,11 @@ theorem message_vendor_class_should
     (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
     (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)
     (self : Client B M V D W S OFFERS OUT) (kind : Kind) (offer : Dhcp.Message) (send : Send)
+    (vals : List U8)
     (hmsg : Client.message coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self kind = ok send) :
-    Dhcp.VendorClassShould (self.config.vendor_class.map (fun v => specBytes v.val))
+    Dhcp.VendorClassShould (self.config.vendor_class.map (fun sp => specBytes (spanOctets vals sp)))
       (kindToClientSend self offer kind)
-      (sendToMessage self.config self.prl_filtered send) := by
+      (sendToMessage self.config vals send) := by
   obtain ⟨secs, send', -, hmsg', -, hsend_eq⟩ :=
     message_spec coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self kind
   rw [hmsg', Result.ok.injEq] at hmsg
