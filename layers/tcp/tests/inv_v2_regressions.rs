@@ -2097,3 +2097,510 @@ fn reg_keepalive_timeout_with_nothing_outstanding_reports_aborted() {
     }
     assert!(got_aborted, "Bug #11: expected TcpReport::Aborted");
 }
+
+/// `#197` Bug #13: PAWS must invalidate `TS.Recent` after 24 days idle
+/// (`TS_IDLE_LIMIT_MS = 2_073_600_000` ms, RFC 7323 §5.5).
+#[test]
+fn reg_paws_invalidates_ts_recent_after_24_days() {
+    let mut a = make_host(1, RESETS, 74);
+    let mut b = make_host(1, RESETS, 75);
+    b.listen(0, 80, Bound::Any).expect("listen");
+    a.connect(
+        0,
+        Ends {
+            network: Network::V4 {
+                source: A_IP,
+                destination: B_IP,
+            },
+            local_port: 19019,
+            remote_port: 80,
+        },
+        100,
+    )
+    .expect("connect");
+    a.rows[0].set_timestamps(true);
+    b.rows[0].set_timestamps(true);
+    settle(&mut a, &mut b, 100);
+    assert_eq!(a.rows[0].state, State::Established);
+    assert_eq!(a.rows[0].recv_cold.ts_recent_at, 100);
+
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let old_ts = a.rows[0].ts_recent.wrapping_sub(5);
+    let out = Outgoing {
+        source_port: 80,
+        destination_port: 19019,
+        sequence: wire(a.rows[0].recv.next),
+        acknowledgment: wire(a.rows[0].send.una),
+        flags: ACK,
+        window: 4096,
+        urgent: 0,
+        options: Summary {
+            timestamps: Some(Timestamps {
+                value: old_ts,
+                echo: 100,
+            }),
+            ..Summary::absent()
+        },
+    };
+    let hlen = segment::header_len(&peer_net, &out, 0, 4).expect("header fits");
+    let mut pkt = vec![0u8; hlen + 4];
+    pkt[hlen..].copy_from_slice(b"data");
+    assert!(segment::write(&peer_net, &out, &[], hlen, &mut pkt));
+
+    // Within 24 days: PAWS rejects old TSval, data not buffered.
+    let _ = a.take(&peer_net, &pkt, Syns::Taken, 100 + 1_000);
+    assert_eq!(a.rows[0].recv.buffer.len, 0, "PAWS must reject within 24d");
+
+    // Past 24 days: PAWS invalidates TS.Recent, segment accepted and ts_recent updated.
+    let after_24d = 100 + 2_073_600_000 + 1;
+    let _ = a.take(&peer_net, &pkt, Syns::Taken, after_24d);
+    assert_eq!(
+        a.rows[0].recv.buffer.len, 4,
+        "Bug #13: segment past 24d idle must bypass PAWS"
+    );
+    assert_eq!(a.rows[0].ts_recent, old_ts);
+    assert_eq!(a.rows[0].recv_cold.ts_recent_at, after_24d);
+}
+
+/// `#197` Bug #14 & #15 + `#199` Bug #16:
+/// - Rule R3 updates `ts_recent` on in-window non-RST segment even before SYN/ACK checks;
+/// - CWR on a bad-ACK segment must NOT clear `ecn.ece_owed`;
+/// - Check 5 bad-ACK must owe an unthrottled ACK even when challenge-ACK limit is 0.
+#[test]
+fn reg_arrive_open_ts_rule_r3_cwr_bad_ack_and_unthrottled_check5() {
+    let mut a = make_host(1, RESETS, 76);
+    let mut b = make_host(1, RESETS, 77);
+    b.listen(0, 80, Bound::Any).expect("listen");
+    a.connect(
+        0,
+        Ends {
+            network: Network::V4 {
+                source: A_IP,
+                destination: B_IP,
+            },
+            local_port: 19020,
+            remote_port: 80,
+        },
+        100,
+    )
+    .expect("connect");
+    a.rows[0].set_timestamps(true);
+    b.rows[0].set_timestamps(true);
+    a.rows[0].set_ecn(true);
+    b.rows[0].set_ecn(true);
+    settle(&mut a, &mut b, 100);
+    assert_eq!(a.rows[0].state, State::Established);
+
+    a.rows[0].ecn.ece_owed = true;
+    a.rows[0].set_challenge_ack_limit(0);
+
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let new_ts = a.rows[0].ts_recent.wrapping_add(77);
+    // Bad ACK (past SND.MAX) carrying CWR=1 and a newer TSval at SEG.SEQ <= Last.ACK.sent.
+    let out = Outgoing {
+        source_port: 80,
+        destination_port: 19020,
+        sequence: wire(a.rows[0].recv.next),
+        acknowledgment: wire(a.rows[0].send.max + 500),
+        flags: ACK | 0x80, // ACK | CWR
+        window: 4096,
+        urgent: 0,
+        options: Summary {
+            timestamps: Some(Timestamps {
+                value: new_ts,
+                echo: 100,
+            }),
+            ..Summary::absent()
+        },
+    };
+    let hlen = segment::header_len(&peer_net, &out, 0, 0).expect("header fits");
+    let mut pkt = vec![0u8; hlen];
+    assert!(segment::write(&peer_net, &out, &[], hlen, &mut pkt));
+
+    let _ = a.take(&peer_net, &pkt, Syns::Taken, 200);
+    assert_eq!(
+        a.rows[0].ts_recent, new_ts,
+        "Bug #14: Rule R3 must record TSval even when check 5 drops bad ACK"
+    );
+    assert!(
+        a.rows[0].ecn.ece_owed,
+        "Bug #15: CWR on a dropped bad-ACK must NOT clear ece_owed"
+    );
+    assert!(
+        a.rows[0].ack_owed && a.rows[0].owes,
+        "Bug #16: check 5 bad-ACK must owe an unthrottled ACK even with challenge limit 0"
+    );
+}
+
+/// `#201` Bug #17: when an arriving SYN hits an expired TCB (e.g. 2MSL TIME-WAIT)
+/// and another slot is LISTENing on that port, `take_general` must re-dispatch to
+/// the LISTEN slot instead of answering with a CLOSED-port RST.
+#[test]
+fn reg_expired_tcb_redispatches_to_listen_slot() {
+    let mut a = make_host(2, RESETS, 78);
+    let mut b = make_host(1, RESETS, 79);
+    // Establish on slot 0 (server A on port 80, client B on port 19021),
+    // then put A's slot 0 in TIME-WAIT at t=200.
+    a.listen(0, 80, Bound::Any).expect("listen");
+    b.connect(
+        0,
+        Ends {
+            network: Network::V4 {
+                source: B_IP,
+                destination: A_IP,
+            },
+            local_port: 19021,
+            remote_port: 80,
+        },
+        100,
+    )
+    .expect("connect");
+    settle(&mut a, &mut b, 100);
+    assert_eq!(a.rows[0].state, State::Established);
+    a.rows[0].enter_time_wait(200);
+    // Slot 1 is a listener on port 80.
+    a.rows[1]
+        .open_passive(80, Bound::Any)
+        .expect("open_passive");
+
+    // After 2MSL expires, a fresh SYN from the same peer 4-tuple arrives.
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let syn = build_seg(&peer_net, 19021, 80, 9999, 0, SYN, 4096, &[]);
+    let after_2msl = 200 + 2 * MSL_MS + 10;
+    let _ = a.take(&peer_net, &syn, Syns::Taken, after_2msl);
+
+    assert_eq!(a.rows[0].state, State::Closed, "slot 0 expired to Closed");
+    assert_eq!(
+        a.rows[1].state,
+        State::SynReceived,
+        "Bug #17: SYN must re-dispatch to Listen slot 1 instead of sending RST"
+    );
+    assert_eq!(a.owed_len, 0, "Bug #17: must not queue a CLOSED-port RST");
+}
+
+/// `#211`/`#220` Bug #18: `can_reopen_time_wait` must check `lt32(peerFinSeq, seg.seq)`
+/// where `peerFinSeq = wire(recv.next).wrapping_sub(1)`, even when `Stamps::On` and
+/// `TSval > ts_recent` (under `timestampsForNew = false`, RFC 6191 §2), and must
+/// reject the exact `peerFinSeq + 2^31` wrap boundary.
+#[test]
+fn reg_can_reopen_time_wait_checks_peer_fin_seq_and_ts() {
+    use fictionet_layer_tcp::Stamps;
+    let mut a = make_host(1, RESETS, 80);
+    let mut b = make_host(1, RESETS, 81);
+    a.listen(0, 80, Bound::Any).expect("listen");
+    b.connect(
+        0,
+        Ends {
+            network: Network::V4 {
+                source: B_IP,
+                destination: A_IP,
+            },
+            local_port: 19022,
+            remote_port: 80,
+        },
+        100,
+    )
+    .expect("connect");
+    settle(&mut a, &mut b, 100);
+    a.rows[0].enter_time_wait(200);
+    let peer_fin_seq = wire(a.rows[0].recv.next).wrapping_sub(1);
+
+    let make_syn = |seq: u32, stamps: Option<(u32, u32)>| fictionet_layer_tcp::Seg {
+        seq,
+        ack: 0,
+        flags: SYN,
+        window: 4096,
+        urgent: 0,
+        at: 0,
+        text: 0,
+        stamps,
+    };
+
+    // Counterexample 1: Stamps::On with TSval > ts_recent but old SEG.SEQ <= peerFinSeq.
+    a.rows[0].agreed.stamps = Stamps::On;
+    a.rows[0].ts_recent = 500;
+    assert!(
+        !a.rows[0].can_reopen_time_wait(&make_syn(peer_fin_seq, Some((600, 0)))),
+        "Bug #18: old SEG.SEQ == peerFinSeq must not reopen even if TSval > ts_recent"
+    );
+    assert!(
+        !a.rows[0].can_reopen_time_wait(&make_syn(peer_fin_seq.wrapping_sub(10), Some((600, 0)))),
+        "Bug #18: old SEG.SEQ < peerFinSeq must not reopen even if TSval > ts_recent"
+    );
+
+    // Counterexample 2: exact 2^31 wrap boundary (SEG.SEQ = peerFinSeq + 2^31).
+    let half = peer_fin_seq.wrapping_add(1u32 << 31);
+    assert!(
+        !a.rows[0].can_reopen_time_wait(&make_syn(half, Some((600, 0)))),
+        "Bug #18: SEG.SEQ == peerFinSeq + 2^31 must not reopen (Stamps::On)"
+    );
+    a.rows[0].agreed.stamps = Stamps::Off;
+    assert!(
+        !a.rows[0].can_reopen_time_wait(&make_syn(half, None)),
+        "Bug #18: SEG.SEQ == peerFinSeq + 2^31 must not reopen (Stamps::Off)"
+    );
+
+    // Positive check: SEG.SEQ = peerFinSeq + 1 (= wire(recv.next)) MUST reopen.
+    assert!(
+        a.rows[0].can_reopen_time_wait(&make_syn(peer_fin_seq.wrapping_add(1), None)),
+        "Bug #18: SEG.SEQ == peerFinSeq + 1 must reopen (Stamps::Off)"
+    );
+    a.rows[0].agreed.stamps = Stamps::On;
+    assert!(
+        a.rows[0].can_reopen_time_wait(&make_syn(peer_fin_seq.wrapping_add(1), Some((600, 0)))),
+        "Bug #18: SEG.SEQ == peerFinSeq + 1 with fresh TSval must reopen (Stamps::On)"
+    );
+}
+
+/// `#223` & `#224`:
+/// - `sent_idle_restart` must set `ecn.cwr_owed = true` when `Ecn::On` and idle
+///   restart lowers `cwnd` (RFC 3168 §6.1.2).
+/// - `row_would_owe_reset` must NOT refuse a segment with `Untaken` solely
+///   because `keep_alive_at` is due when `user_timeout_at` is `FAR` (keep-alive
+///   expiry itself never closes the row).
+#[test]
+fn reg_idle_restart_sets_cwr_and_keep_alive_at_does_not_block_take() {
+    use fictionet_layer_tcp::Ecn;
+    let mut a = make_host(1, 1, 82);
+    let mut b = make_host(1, 1, 83);
+    establish_pair(&mut a, &mut b, 0, 19023, 80, 10);
+
+    // Part 1: sent_idle_restart with Ecn::On lowers cwnd -> sets ecn.cwr_owed.
+    a.rows[0].agreed.ecn = Ecn::On;
+    a.rows[0].ecn.cwr_owed = false;
+    a.rows[0].congestion.cwnd = 10 * a.rows[0].congestion.mss;
+    let prev_cwnd = a.rows[0].congestion.cwnd;
+    a.rows[0].send(b"after idle").expect("send");
+    let after_idle = 10 + 10_000;
+    let mut out = [0u8; 1500];
+    let emitted = a.pull(&mut out, after_idle);
+    assert!(emitted.is_some(), "should emit segment after idle");
+    assert!(
+        a.rows[0].congestion.cwnd < prev_cwnd,
+        "idle restart should lower cwnd"
+    );
+    assert!(
+        a.rows[0].ecn.cwr_owed,
+        "#223: idle restart lowering cwnd with Ecn::On must set ecn.cwr_owed"
+    );
+
+    // Part 2: keep_alive_at due with owed-reset ring full must NOT cause Untaken.
+    let mut c = make_host(1, 1, 84);
+    let mut d = make_host(1, 1, 85);
+    establish_pair(&mut c, &mut d, 0, 19024, 80, 10);
+    let other_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let stray = build_seg(&other_net, 9991, 9992, 1, 0, SYN, 1024, &[]);
+    assert_eq!(
+        c.take(&other_net, &stray, Syns::Taken, 20),
+        fictionet_layer_tcp::Arrived::Closed
+    );
+    assert_eq!(c.owed_len, 1);
+    c.rows[0].set_keep_alive(1_000);
+    let ka_due = c.rows[0].keep_alive_at;
+    assert_ne!(ka_due, FAR);
+    assert_eq!(c.rows[0].user_timeout_at, FAR);
+    let data_seg = build_seg(
+        &other_net,
+        80,
+        19024,
+        wire(c.rows[0].recv.next),
+        wire(c.rows[0].send.una),
+        ACK,
+        1024,
+        b"hi",
+    );
+    assert_eq!(
+        c.take(&other_net, &data_seg, Syns::Taken, ka_due + 1),
+        fictionet_layer_tcp::Arrived::Row(0),
+        "#224: keep_alive_at due must not cause Untaken when user_timeout_at is FAR"
+    );
+}
+
+/// `#222` Bugs #19-#23, `#225` `TcpSetting::R1Ms`, and `#227` Bug #25:
+/// - Bug #19: advancing ECE=1 ACK must clear `duplicate_acks` and exit/deflate
+///   `Recovery::Fast` when `ack > recover`.
+/// - Bug #20: `handle_ece` must never increase `ssthresh` or `cwnd` (Reno & CUBIC).
+/// - Bug #21: `ecn.timer_hold` must survive `ack >= send.max` and arm even when
+///   `una < reduced_until` if `cwnd <= mss`.
+/// - Bug #22: FIN-ACKs are never duplicate ACKs, and `duplicate` matches the raw
+///   16-bit window of the last incoming ACK segment.
+/// - Bug #23: Reno `duplicate_ack` leaves `ssthresh`/`cwnd` unchanged when
+///   `!covers(una, recover)`.
+/// - `#225`: `Call::Set(TcpSetting::R1Ms(..))` preserves `DEFAULT_R1_MS` (3000 ms).
+/// - Bug #25: 3rd dup ACK in a successive loss window caps `cwnd`/`ssthresh`
+///   below prior values per RFC 5681 §4.3.
+#[test]
+fn reg_micro_bundle_2f_ece_dup_ack_r1_and_successive_loss() {
+    use fictionet_interface_streams::tcp::TcpSetting;
+    use fictionet_layer_tcp::{Algorithm, Ecn, Recovery};
+    const ECE: u8 = 0x40;
+
+    // 1. #225: TcpSetting::R1Ms via apply_setting keeps DEFAULT_R1_MS = 3000.
+    let mut a = make_host(1, RESETS, 86);
+    let mut b = make_host(1, RESETS, 87);
+    establish_pair(&mut a, &mut b, 0, 19030, 80, 100);
+    let orig_r1 = a.rows[0].retrans.r1_ms;
+    a.rows[0].apply_setting(TcpSetting::R1Ms(123));
+    assert_eq!(a.rows[0].retrans.r1_ms, orig_r1);
+
+    // 2. Bug #23: Reno duplicate_ack when !covers(una, recover) leaves cwnd/ssthresh intact.
+    let _ = a.rows[0].send(b"hello world").expect("send");
+    let mut out = [0u8; 1500];
+    let _ = a.pull(&mut out, 110).expect("data");
+    // Right after handshake una == iss + 1, recover == iss, so !covers(una, recover).
+    let prev_ssthresh = a.rows[0].congestion.ssthresh;
+    let prev_cwnd = a.rows[0].congestion.cwnd;
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let wnd = a.rows[0].last_rx_ack_window;
+    let dup = build_seg(
+        &peer_net,
+        80,
+        19030,
+        wire(a.rows[0].recv.next),
+        wire(a.rows[0].send.una),
+        ACK,
+        wnd,
+        &[],
+    );
+    for t in [120, 121, 122] {
+        let _ = a.take(&peer_net, &dup, Syns::Taken, t);
+    }
+    assert_eq!(a.rows[0].congestion.recovery, Recovery::None);
+    assert_eq!(a.rows[0].congestion.ssthresh, prev_ssthresh);
+    assert_eq!(a.rows[0].congestion.cwnd, prev_cwnd);
+
+    // 3. Bug #22: FIN-ACK must NOT increment duplicate_acks.
+    a.rows[0].congestion.duplicate_acks = 0;
+    let fin_ack = build_seg(
+        &peer_net,
+        80,
+        19030,
+        wire(a.rows[0].recv.next),
+        wire(a.rows[0].send.una),
+        ACK | FIN,
+        wnd,
+        &[],
+    );
+    let _ = a.take(&peer_net, &fin_ack, Syns::Taken, 125);
+    assert_eq!(
+        a.rows[0].congestion.duplicate_acks, 0,
+        "Bug #22: FIN-ACK must not count as duplicate ACK"
+    );
+
+    // 4. Bugs #19, #20, #21: ECN ECE handling on advancing ACK, monotonicity, and timer_hold.
+    let mut c = make_host(1, RESETS, 88);
+    let mut d = make_host(1, RESETS, 89);
+    establish_pair(&mut c, &mut d, 0, 19031, 80, 100);
+    c.rows[0].agreed.ecn = Ecn::On;
+    c.rows[0].cc.algorithm = Algorithm::Reno;
+    c.rows[0].refresh_cold_mask();
+    let _ = c.rows[0].send(b"ecn payload").expect("send");
+    let _ = c.pull(&mut out, 110).expect("data");
+    // Put c in Fast recovery with small ssthresh and cwnd > ssthresh, then send advancing ECE=1 ACK.
+    let mss = c.rows[0].congestion.mss;
+    c.rows[0].congestion.recovery = Recovery::Fast;
+    c.rows[0].congestion.duplicate_acks = 3;
+    c.rows[0].congestion.recover = c.rows[0].send.una;
+    c.rows[0].congestion.ssthresh = 2 * mss;
+    c.rows[0].congestion.cwnd = 5 * mss;
+    c.rows[0].ecn.reduced_until = c.rows[0].send.max; // already reduced this window
+    let ece_adv = build_seg(
+        &peer_net,
+        80,
+        19031,
+        wire(c.rows[0].recv.next),
+        wire(c.rows[0].send.max),
+        ACK | ECE,
+        c.rows[0].last_rx_ack_window,
+        &[],
+    );
+    let _ = c.take(&peer_net, &ece_adv, Syns::Taken, 130);
+    assert_eq!(c.rows[0].congestion.duplicate_acks, 0, "Bug #19");
+    assert_eq!(c.rows[0].congestion.recovery, Recovery::None, "Bug #19");
+    assert!(
+        c.rows[0].congestion.cwnd <= c.rows[0].congestion.ssthresh,
+        "Bug #19: cwnd must deflate <= ssthresh on recovery exit with ECE=1"
+    );
+
+    // Bug #21: cwnd <= mss with ECE=1 arms timer_hold even if una < reduced_until,
+    // and timer_hold is NOT cleared by ack >= send.max.
+    let _ = c.rows[0].send(b"more").expect("send");
+    let _ = c.pull(&mut out, 140).expect("data");
+    c.rows[0].congestion.cwnd = mss;
+    c.rows[0].ecn.reduced_until = c.rows[0].send.max + 10;
+    let ece_hold = build_seg(
+        &peer_net,
+        80,
+        19031,
+        wire(c.rows[0].recv.next),
+        wire(c.rows[0].send.max),
+        ACK | ECE,
+        c.rows[0].last_rx_ack_window,
+        &[],
+    );
+    let _ = c.take(&peer_net, &ece_hold, Syns::Taken, 150);
+    assert!(c.rows[0].ecn.timer_hold, "Bug #21b: timer_hold must arm");
+    assert_ne!(
+        c.rows[0].timers.retransmit, FAR,
+        "Bug #21a: ack >= send.max must not cancel retransmit timer while timer_hold is true"
+    );
+
+    // 5. Bug #25: successive loss window caps cwnd < prev_cwnd and ssthresh < prev_ssthresh.
+    let mut e = make_host(1, RESETS, 90);
+    let mut f = make_host(1, RESETS, 91);
+    establish_pair(&mut e, &mut f, 0, 19032, 80, 100);
+    let _ = e.rows[0].send(b"warmup").expect("warmup");
+    settle(&mut e, &mut f, 105);
+    let _ = e.rows[0].send(&[b'A'; 4000]).expect("send");
+    let _ = e.pull(&mut out, 110);
+    let _ = e.pull(&mut out, 110);
+    let emss = e.rows[0].congestion.mss;
+    e.rows[0].congestion.cwnd = 4 * emss;
+    e.rows[0].congestion.ssthresh = 6 * emss;
+    e.rows[0].send_cold.prev_loss_start = e.rows[0].send.una;
+    e.rows[0].send_cold.prev_loss_end = e.rows[0].send.max + 1000;
+    e.rows[0].refresh_cold_mask();
+    let e_wnd = e.rows[0].last_rx_ack_window;
+    let dup_e = build_seg(
+        &peer_net,
+        80,
+        19032,
+        wire(e.rows[0].recv.next),
+        wire(e.rows[0].send.una),
+        ACK,
+        e_wnd,
+        &[],
+    );
+    for t in [120, 121, 122] {
+        let _ = e.take(&peer_net, &dup_e, Syns::Taken, t);
+    }
+    assert_eq!(e.rows[0].congestion.recovery, Recovery::Fast);
+    assert!(
+        e.rows[0].owes,
+        "Bug #25: 3rd dup ACK should trigger fast retransmit"
+    );
+    assert!(
+        e.rows[0].congestion.cwnd < 4 * emss
+            && e.rows[0].congestion.cwnd <= e.rows[0].congestion.ssthresh,
+        "Bug #25: successive-window loss must lower cwnd <= ssthresh and < prev_cwnd"
+    );
+    assert!(
+        e.rows[0].congestion.ssthresh < 6 * emss,
+        "Bug #25: successive-window loss must lower ssthresh < prev_ssthresh"
+    );
+}

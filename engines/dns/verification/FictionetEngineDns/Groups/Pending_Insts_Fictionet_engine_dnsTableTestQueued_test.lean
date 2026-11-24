@@ -25,12 +25,11 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
-/-- [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Queued<B>> for fictionet_engine_dns::Pending<S, A>}::test]:
+/-- [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Queued> for fictionet_engine_dns::Pending<S, A>}::test]:
     Source: 'engines/dns/src/table.rs'
     Visibility: public -/
 def Pending.Insts.Fictionet_engine_dnsTableTestQueued.test
-  {B : Type _} {S : Std.Usize} {A : Std.Usize} (self : Pending S A)
-  (row : Queued B) :
+  {S : Std.Usize} {A : Std.Usize} (self : Pending S A) (row : Queued) :
   Result Bool
   := do
   match row with
@@ -40,30 +39,29 @@ def Pending.Insts.Fictionet_engine_dnsTableTestQueued.test
   | Queued.Connect _ _ => ok false
   | Queued.Close _ => ok false
   | Queued.Failed _ _ => ok false
-  | Queued.Respond _ _ => ok false
 
-/-- Trait implementation: [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Queued<B>> for fictionet_engine_dns::Pending<S, A>}]
+/-- Trait implementation: [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Queued> for fictionet_engine_dns::Pending<S, A>}]
     Source: 'engines/dns/src/table.rs' -/
 @[reducible]
-def Pending.Insts.Fictionet_engine_dnsTableTestQueued (B : Type _) (S :
-  Std.Usize) (A : Std.Usize) : table.Test (Pending S A) (Queued B) := {
+def Pending.Insts.Fictionet_engine_dnsTableTestQueued (S : Std.Usize) (A :
+  Std.Usize) : table.Test (Pending S A) Queued := {
   test := Pending.Insts.Fictionet_engine_dnsTableTestQueued.test
 }
 
-/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::clear_queries]:
+/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::clear_queries]:
     Source: 'engines/dns/src/tick.rs' -/
 def tick.Dns.clear_queries
-  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
-  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
+  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
+  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
   (slot : Std.Usize) :
-  Result (Dns B L S A C Q P X)
+  Result (Dns L S A C Q P X)
   := do
   let p ← Array.index_usize self.lookups.rows slot
   if p.attempt_count != 0#usize
   then
     let q ←
-      table.drop_where (Pending.Insts.Fictionet_engine_dnsTableTestQueued B S
-        A) self.output p
+      table.drop_where (Pending.Insts.Fictionet_engine_dnsTableTestQueued S A)
+        self.output p
     ok { self with output := q }
   else ok self
 

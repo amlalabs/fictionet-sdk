@@ -44,13 +44,13 @@ def slots.Slots.slot
        ok (UScalar.cast .Usize i)
   else ok 0#usize
 
-/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::finish]:
+/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::finish]:
     Source: 'engines/dns/src/tick.rs' -/
 def tick.Dns.finish
-  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
-  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
+  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
+  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
   («at» : Std.Usize) (why : Failure) :
-  Result (Dns B L S A C Q P X)
+  Result (Dns L S A C Q P X)
   := do
   let slot ←
     slots.Slots.slot (Pending.Insts.CoreMarkerCopy S A) self.lookups «at»
@@ -69,13 +69,13 @@ def tick.Dns.finish
       (Queued.Failed p.request.handle why)
   else ok self
 
-/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::service_tcp]:
+/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::service_tcp]:
     Source: 'engines/dns/src/tick.rs' -/
 def tick.Dns.service_tcp
-  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
-  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
+  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
+  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
   («at» : Std.Usize) (slot : Std.Usize) (all_in : Bool) :
-  Result (Bool × (Dns B L S A C Q P X))
+  Result (Bool × (Dns L S A C Q P X))
   := do
   let b ← tick.Dns.tcp_server self slot all_in
   if b

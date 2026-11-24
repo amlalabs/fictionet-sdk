@@ -1349,7 +1349,92 @@ theorem r3_m7_neg : ¬ DeliveryReportOk ecfg agreed r3m7NegTr := by
       (by decide +kernel) (by decide +kernel) (by decide +kernel)
   rcases (show k = 0 ∨ k = 1 by omega) with rfl | rfl <;> cases hrep
 
+/-! ## `stalledSince` & `reached (.elapsed ms)` Partial-ACK Witnesses (RFC 9293 §3.8.3) -/
+
+def ecfgElapsedR1R2 : EndpointConfig :=
+  { ecfg with r1 := .elapsed 3000, r2 := some (.elapsed 5000) }
+
+def stalledSend2 : Tx := mkTx 100 1001 5001 fAck [0x41, 0x42]
+def stalledPartialAck : Rx := mkRx 4000 5001 1002 fAck 5001
+def stalledRetxEarly : Tx := mkTx 5000 1002 5001 fAck [0x42]
+def stalledRetxLate : Tx := mkTx 7000 1002 5001 fAck [0x42]
+
+def stalledPartialAckPre : List (Entry Unit) :=
+  [.sent openSyn (sMore),
+   .received peerSynAck (rMore),
+   .sent synAckAck (sMore),
+   .sent stalledSend2 (sMore),
+   .received stalledPartialAck (rMore)]
+
+def stalledPartialAckPosTr : List (Entry Unit) :=
+  [.sent openSyn (sMore),
+   .received peerSynAck (rMore),
+   .sent synAckAck (sMore),
+   .sent stalledSend2 (sMore),
+   .received stalledPartialAck (rMore),
+   .sent stalledRetxEarly (sMore)]
+
+def stalledPartialAckNegTr : List (Entry Unit) :=
+  [.sent openSyn (sMore),
+   .received peerSynAck (rMore),
+   .sent synAckAck (sMore),
+   .sent stalledSend2 (sMore),
+   .received stalledPartialAck (rMore),
+   .sent stalledRetxLate (sMore)]
+
+/-- **Positive (`stalledSince` + `reached (.elapsed ms)` with partial ACK):**
+Bytes 1001..1002 are sent at `t = 100`; a partial ACK at `t = 4000` advances
+`SND.UNA` to 1002 while byte 1002 stays outstanding. Thus `stalledSince` resets
+to `some 4000` (while `(transmissions ... 1002).2 = some 100`), so with
+`R1 = .elapsed 3000`, `reached` is `false` at `t = 5000` (1000 ms since progress)
+and `true` at `t = 7000` (3000 ms since progress), and retransmitting byte 1002
+at `t = 5000` without negative advice satisfies `R1Ok`. -/
+theorem stalled_since_partial_ack_pos :
+    (transmissions agreed stalledPartialAckPre 1002).2 = some 100 ∧
+    stalledSince agreed stalledPartialAckPre 1002 = some 4000 ∧
+    reached agreed stalledPartialAckPre 1002 5000 (.elapsed 3000) = false ∧
+    reached agreed stalledPartialAckPre 1002 7000 (.elapsed 3000) = true ∧
+    R1Ok ecfgElapsedR1R2 agreed stalledPartialAckPosTr := by
+  refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, ?_⟩
+  intro i j x m z n y hij hx hz _ _ _ hoz hreach _ _
+  have hltj : j < 6 := (List.getElem?_eq_some_iff.1 hz).1
+  rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 by omega) with
+    rfl | rfl | rfl | rfl | rfl | rfl <;>
+    (try (exfalso; omega)) <;>
+    (dsimp only [stalledPartialAckPosTr, List.getElem?_cons_zero, List.getElem?_cons_succ] at hz; cases hz)
+  · obtain ⟨k, hk, _⟩ := inRange32_some hoz
+    have : synAckAck.seg.segLen = 0 := rfl
+    omega
+  · obtain ⟨k, hk, rfl⟩ := inRange32_some hoz
+    have hlen : stalledSend2.seg.segLen = 2 := rfl
+    rcases (show k = 0 ∨ k = 1 by omega) with rfl | rfl <;>
+      exact absurd hreach (by decide +kernel)
+  · obtain ⟨k, hk, rfl⟩ := inRange32_some hoz
+    have hlen : stalledRetxEarly.seg.segLen = 1 := rfl
+    obtain rfl : k = 0 := by omega
+    exact absurd hreach (by decide +kernel)
+
+/-- **Negative (`stalledSince` + `reached (.elapsed ms)` with partial ACK):**
+Once 3000 ms have elapsed *after* the partial ACK (`t = 7000`, `4000 + 3000 ≤ 7000`),
+`reached` becomes `true`, so retransmitting byte 1002 at `t = 7000` without emitting
+`.negativeAdvice` violates `R1Ok`. -/
+theorem stalled_since_partial_ack_neg :
+    ¬ R1Ok ecfgElapsedR1R2 agreed stalledPartialAckNegTr := by
+  intro h
+  obtain ⟨k, t, hki, hkj, hneg⟩ :=
+    (h 3 5 stalledSend2 sMore stalledRetxLate sMore 1002 (by omega) rfl rfl
+      (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+      (by decide +kernel) (by decide +kernel)
+      (fun k hk1 hk2 w o hk => by
+        rcases (show k = 4 by omega) with rfl
+        cases hk)).1
+  rcases (show k = 4 by omega) with rfl
+  cases hneg
+
 /-! ## Axiom Verification -/
+
+#print axioms stalled_since_partial_ack_pos
+#print axioms stalled_since_partial_ack_neg
 
 #print axioms r3_c1_pos
 #print axioms r3_c1_neg

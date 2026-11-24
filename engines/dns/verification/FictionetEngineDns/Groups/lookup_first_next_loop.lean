@@ -7,7 +7,6 @@ public import FictionetEngineDns.Groups.Open
 public import FictionetEngineDns.Groups.names_Name
 public import FictionetEngineDns.Groups.Failure
 public import FictionetEngineDns.Groups.Config
-public import FictionetEngineDns.Groups.Asked
 public import FictionetEngineDns.Groups.Queued
 public import FictionetEngineDns.Groups.Sent
 public import FictionetEngineDns.Groups.Attempt
@@ -97,13 +96,13 @@ def lookup.first_next
     pending.middle_size_tried pending.preferred retry_limit all_in count
     0#usize
 
-/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::service_one]:
+/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::service_one]:
     Source: 'engines/dns/src/tick.rs' -/
 def tick.Dns.service_one
-  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
-  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
+  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
+  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
   («at» : Std.Usize) :
-  Result (Bool × (Dns B L S A C Q P X))
+  Result (Bool × (Dns L S A C Q P X))
   := do
   let slot ←
     slots.Slots.slot (Pending.Insts.CoreMarkerCopy S A) self.lookups «at»
@@ -126,18 +125,17 @@ def tick.Dns.service_one
         then tick.Dns.service_tcp self «at» slot all_in
         else tick.Dns.service_udp self «at» slot all_in
 
-/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::service]: loop 0:
+/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::service]: loop 0:
     Source: 'engines/dns/src/tick.rs' -/
 @[rust_loop]
 def tick.Dns.service_loop
-  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
-  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
+  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
+  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
   («at» : Std.Usize) :
   Result (Std.U64 × Std.Usize × Std.Usize × Std.U64 × (Option (Std.U16 ×
-    Std.U16)) × (Option Std.U64) × (fictionet_core.queue.Queue (Queued B) Q)
-    × (fictionet_core.queue.Queue (Asked B) Q) × Std.U64 × (Config P X) ×
-    (Array (Pending S A) L) × (Array Std.U16 L) × Std.Usize × (slots.Slots
-    Rtt 1024#usize) × (Array Connection C) × (Array Open C))
+    Std.U16)) × (Option Std.U64) × (fictionet_core.queue.Queue Queued Q) ×
+    (Config P X) × (Array (Pending S A) L) × (Array Std.U16 L) × Std.Usize
+    × (slots.Slots Rtt 1024#usize) × (Array Connection C) × (Array Open C))
   := do
   if «at» < self.lookups.count
   then
@@ -149,20 +147,18 @@ def tick.Dns.service_loop
   else
     ok (self.now, self.connection_count, self.opening_count,
       self.client_credits, self.draw, self.server_idle, self.output,
-      self.asked, self.next_handle, self.config, self.lookups.rows,
-      self.lookups.order, self.lookups.count, self.rtts, self.connections,
-      self.opening)
+      self.config, self.lookups.rows, self.lookups.order, self.lookups.count,
+      self.rtts, self.connections, self.opening)
 partial_fixpoint
 
-/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::service]:
+/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::service]:
     Source: 'engines/dns/src/tick.rs' -/
 def tick.Dns.service
-  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
-  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
-  :
-  Result (Dns B L S A C Q P X)
+  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
+  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X) :
+  Result (Dns L S A C Q P X)
   := do
-  let (i, i1, i2, i3, o, o1, q, q1, i4, c, a, a1, i5, s, a2, a3) ←
+  let (i, i1, i2, i3, o, o1, q, c, a, a1, i4, s, a2, a3) ←
     tick.Dns.service_loop self 0#usize
   ok
     {
@@ -173,10 +169,8 @@ def tick.Dns.service
       draw := o,
       server_idle := o1,
       output := q,
-      asked := q1,
-      next_handle := i4,
       config := c,
-      lookups := { rows := a, order := a1, count := i5 },
+      lookups := { rows := a, order := a1, count := i4 },
       rtts := s,
       connections := a2,
       opening := a3

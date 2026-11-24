@@ -17,13 +17,15 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-namespace fictionet_engine_dns
-/-- [fictionet_engine_dns::Origin]
-    Source: 'engines/dns/src/lib.rs'
+namespace fictionet_layer_tcp
+/-- [fictionet_layer_tcp::arrive::TS_IDLE_LIMIT_MS]
+    Source: 'layers/tcp/src/arrive.rs'
     Visibility: public -/
-@[discriminant isize]
-inductive Origin (B : Type _) where
-| Malformed : B → Bool → Origin B
-| Query : B → Std.U16 → Origin B
+@[global_simps, irreducible]
+def arrive.TS_IDLE_LIMIT_MS : Result Std.U64 := do
+  let i ← 24#u64 * 24#u64
+  let i1 ← i * 60#u64
+  let i2 ← i1 * 60#u64
+  i2 * 1000#u64
 
-end fictionet_engine_dns
+end fictionet_layer_tcp

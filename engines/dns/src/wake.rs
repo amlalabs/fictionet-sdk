@@ -64,7 +64,6 @@ fn next_to<const S: usize, const A: usize>(
 }
 
 impl<
-    B,
     const L: usize,
     const S: usize,
     const A: usize,
@@ -72,21 +71,17 @@ impl<
     const Q: usize,
     const P: usize,
     const X: usize,
-> Dns<B, L, S, A, C, Q, P, X>
+> Dns<L, S, A, C, Q, P, X>
 {
     /// `wake`: now when an output is queued; otherwise the earliest of
-    /// each lookup's deadline and due time, now for a held question, and
-    /// each idle connection's close time; none when there is nothing. A
+    /// each lookup's deadline and due time, and each idle connection's close time; none when there is nothing. A
     /// close time past `u64::MAX` reads as `u64::MAX`, which the clock
     /// never reaches (`CLOCK_LIMIT`).
     pub fn wake(&mut self) -> Option<u64> {
         if !self.output.is_empty() {
             return Some(self.now);
         }
-        let mut best = self.lookups_wake();
-        if !self.asked.is_empty() {
-            best = earlier(best, self.now);
-        }
+        let best = self.lookups_wake();
         self.connections_wake(best)
     }
 
@@ -161,13 +156,9 @@ impl<
         }
     }
 
-    /// `outstanding`: a held question, a transmission or a queued output
-    /// on the connection `key`. The two queues go round once and keep
-    /// their order.
+    /// `outstanding`: a transmission or a queued output on the connection
+    /// `key`. The queue goes round once and keeps its order.
     pub(crate) fn outstanding(&mut self, key: u64) -> bool {
-        if table::queue_any(&mut self.asked, &table::Uses(key)) {
-            return true;
-        }
         if self.lookups.any(&OnTcp(key)) {
             return true;
         }
