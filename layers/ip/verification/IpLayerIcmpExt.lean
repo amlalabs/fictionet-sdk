@@ -78,7 +78,7 @@ theorem v4_quoted_time_exceeded_ext {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       v4.quoted mem host h arrived d = ok (some (.Upward (.Error pr8 te))) ∧
       ReadError4 te r ∧ SpecDest (hostOf c e4 e6 g4 g6) false (destination4 errorDatagram4) spec ∧
       r = error4 errorDatagram4 spec (original4 ++ List.replicate 100 0 ++ extensionStructure) ∧
-      r.protocol = 17 ∧ r.originalHeader = original4.take 20 ∧ r.quoted.take 8 = udpHeader := by
+      r.protocol = 17 ∧ r.originalHeader = original4.take 20 ∧ r.quoted.take 8 = udpHeader4 := by
   have hw : WellFormed4 errorDatagram4 := by
     unfold WellFormed4 ChecksumVerifies; decide +kernel
   have h8 : 8 ≤ (payload4 errorDatagram4).length := by decide +kernel
@@ -118,7 +118,7 @@ theorem v6_quoted_time_exceeded_ext (h : fictionet_proto_ip.ipv6.Packet) (at_ : 
     (hsrc : h.source.val = v6Src errorPacket6) (hdst : h.destination.val = v6Dst errorPacket6)
     (hend : h.end.val = 188) :
     ∃ u r, v6.quoted h at_ false d = ok (some u) ∧ ReadUp6 u (.upward (.error 17 r)) ∧
-      r.protocol = 17 ∧ r.originalHeader = original6.take 40 ∧ r.quoted.take 8 = udpHeader := by
+      r.protocol = 17 ∧ r.originalHeader = original6.take 40 ∧ r.quoted.take 8 = udpHeader6 := by
   have hdl : d.length = 188 := by
     have := congrArg List.length hd
     simp only [wire, List.length_map] at this
