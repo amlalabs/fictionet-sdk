@@ -8,12 +8,12 @@ public import FictionetEngineDhcp.Groups.Answer
 public import FictionetEngineDhcp.Groups.Entropy
 public import FictionetEngineDhcp.Groups.Memory
 public import FictionetEngineDhcp.Groups.Arenas
+public import FictionetEngineDhcp.Groups.host_address
 public import FictionetEngineDhcp.Groups.Client_within
 public import FictionetEngineDhcp.Groups.Client_output_room
 public import FictionetEngineDhcp.Groups.Client_push
 public import FictionetEngineDhcp.Groups.Client_begin_renewal
 public import FictionetEngineDhcp.Groups.Client_fire_ordinary
-public import FictionetEngineDhcp.Groups.host_address
 public import FictionetEngineDhcp.Groups.Client_boot
 public import FictionetEngineDhcp.Groups.Client_start_inform
 public import FictionetEngineDhcp.Groups.Client_release
@@ -148,7 +148,7 @@ def Client.apply
     | some _ =>
       let self1 ←
         Client.release coreconvertAsRefBSliceU8Inst corecloneCloneInst
-          MemoryInst self
+          MemoryInst EntropyInst self entropy
       ok (Answer.Consumed, self1)
 
 /-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::command]:

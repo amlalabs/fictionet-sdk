@@ -61,8 +61,7 @@ def Client.bind
         }
     let self2 ←
       Client.notice coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
-        { self1 with choose_at := none, reboot_rejected := false }
-        (Notice.Initialized configuration)
+        { self1 with choose_at := none } (Notice.Initialized configuration)
     let self3 ←
       Client.push coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
         self2 (Output.AnnounceAddress l.configuration.address)

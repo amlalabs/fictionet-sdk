@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.values_be16
-public import FictionetEngineDhcp.Groups.host_address
+public import FictionetEngineDhcp.Groups.reserved_host
 public import FictionetEngineDhcp.Groups.server_select_Draft
 public import FictionetEngineDhcp.Groups.server_reply_Answer
 public import FictionetEngineDhcp.Groups.server_select_ENTRIES_MAX

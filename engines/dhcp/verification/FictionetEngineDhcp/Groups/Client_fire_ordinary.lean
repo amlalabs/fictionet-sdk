@@ -14,7 +14,7 @@ public import FictionetEngineDhcp.Groups.Client_first_acceptable_loop
 public import FictionetEngineDhcp.Groups.Client_begin_renewal
 public import FictionetEngineDhcp.Groups.Client_renewal_origin
 public import FictionetEngineDhcp.Groups.Client_inform_or_zero
-public import FictionetEngineDhcp.Groups.Client_retry_or_give_up
+public import FictionetEngineDhcp.Groups.Client_broadcast_tried
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -82,14 +82,7 @@ def Client.fire_ordinary
           Client.choose coreconvertAsRefBSliceU8Inst corecloneCloneInst
             MemoryInst EntropyInst self entropy row
         ok (true, self1)
-      else
-        let self1 ←
-          Client.clear_offers coreconvertAsRefBSliceU8Inst corecloneCloneInst
-            MemoryInst self
-        let self2 ←
-          Client.retry coreconvertAsRefBSliceU8Inst corecloneCloneInst
-            MemoryInst EntropyInst { self1 with choose_at := none } entropy
-        ok (true, self2)
+      else ok (true, { self with choose_at := none })
     | Timer.Start =>
       let self1 ←
         Client.start coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
