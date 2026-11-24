@@ -519,7 +519,7 @@ state), listed because they are propositions. -/
   Link.Nd.EthFrameOk => not covered
   Link.Nd.Ipv6Encodes => not covered
   Link.Nd.Ipv6PacketMatches => not covered
-  Link.Nd.NoLinkLocalPrefix => not covered
+  Link.Nd.NoLinkLocalPrefix => LinkRows.nd_option_no_link_local_prefix_rfc
   Link.Nd.ProtectedRedirectMaximal => not covered
   Link.Nd.Receives => LinkRfc.nd_receive_rfc
   Link.Nd.ReceivesInEthernet => not covered
