@@ -1573,6 +1573,7 @@ theorem can_reopen_time_wait_rfc {B E : Type}
     (c : conn.Conn B E) (seg : arrive.Seg) :
     arrive.Conn.can_reopen_time_wait iR iM eR eM c seg =
       ok ((match c.state with | .TimeWait => true | _ => false) &&
+          decide (c.send.max.val < seq.LIMIT.val - 8589934592) &&
           ((TcpProtoSpec.Flags.ofNat seg.flags.val).syn &&
             !(TcpProtoSpec.Flags.ofNat seg.flags.val).ack &&
             !(TcpProtoSpec.Flags.ofNat seg.flags.val).rst &&
@@ -1592,34 +1593,58 @@ theorem can_reopen_time_wait_rfc {B E : Type}
   unfold arrive.Conn.can_reopen_time_wait
   cases c.state with
   | TimeWait =>
-    simp only [bind_ok, ↓reduceIte, Bool.true_and]
-    rw [has_syn, bind_ok, has_ack, bind_ok, has_rst, bind_ok, has_fin, bind_ok]
-    cases hsyn : (TcpProtoSpec.Flags.ofNat seg.flags.val).syn <;>
-      cases hack : (TcpProtoSpec.Flags.ofNat seg.flags.val).ack <;>
-      cases hrst : (TcpProtoSpec.Flags.ofNat seg.flags.val).rst <;>
-      cases hfin : (TcpProtoSpec.Flags.ofNat seg.flags.val).fin
-    all_goals simp only [Bool.not_true, Bool.not_false, Bool.or_true, Bool.or_false,
-      Bool.true_and, Bool.false_and, Bool.and_false, Bool.false_eq_true,
-      not_true_eq_false, not_false_eq_true, decide_true, decide_false, ↓reduceIte]
-    -- Only remaining goal: syn = true, ack = false, rst = false, fin = false
-    obtain ⟨w, hw, hwv⟩ := wire_eq c.recv.next
-    cases c.agreed.stamps
-    · simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
-      rw [hw, bind_ok, lt32_eq, hwv]
-    · simp only [bind_ok, ↓reduceIte]
-      cases seg.stamps with
-      | none => rfl
-      | some p =>
-        rcases p with ⟨tsval, _⟩
-        simp only [uncurry_apply_pair]
-        rw [lt32_eq, bind_ok]
-        cases hlt : TcpProtoSpec.lt32 (UInt32.ofNat c.ts_recent.val) (UInt32.ofNat tsval.val)
-        · simp only [Bool.false_eq_true, ↓reduceIte, Bool.false_or]
-          rw [hw, bind_ok, lt32_eq, bind_ok, hwv]
-          cases (decide (tsval = c.ts_recent) &&
-            TcpProtoSpec.lt32 (UInt32.ofNat (c.recv.next.val % 4294967296))
-              (UInt32.ofNat seg.seq.val)) <;> rfl
-        · simp
+    have hsh : (1#u64 <<< 33#i32 : Result U64) = ok 8589934592#u64 := by
+      have e64 : UScalar.size UScalarTy.U64 = 18446744073709551616 := by
+        rw [UScalar.size_def]; decide
+      obtain ⟨z, hz, hzv, -⟩ :=
+        ok_of_spec (UScalar.ShiftLeft_IScalar_spec 1#u64 33#i32 (UScalar.size .U64) (by decide) (by decide) rfl)
+      have hzval : z.val = 8589934592 := by
+        rw [hzv, e64]; decide
+      rw [hz]; exact congrArg ok (UScalar.eq_of_val_eq hzval)
+    have hlim : (seq.LIMIT - 8589934592#u64 : Result U64) = ok 4611686009837453312#u64 := by
+      obtain ⟨z, hz, hzv⟩ := ok_of_spec (UScalar.sub_spec (x := seq.LIMIT) (y := 8589934592#u64) (by unfold seq.LIMIT; decide))
+      have hzval : z.val = 4611686009837453312 := by
+        rw [hzv.1]; unfold seq.LIMIT; decide
+      rw [hz]; exact congrArg ok (UScalar.eq_of_val_eq hzval)
+    simp only [bind_ok, ↓reduceIte, Bool.true_and, hsh, hlim]
+    by_cases hge : c.send.max ≥ 4611686009837453312#u64
+    · have hltf : decide (c.send.max.val < seq.LIMIT.val - 8589934592) = false := by
+        have hgev : 4611686009837453312 ≤ c.send.max.val := hge
+        have : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+        simp; omega
+      simp [hge, hltf]
+    · have hltt : decide (c.send.max.val < seq.LIMIT.val - 8589934592) = true := by
+        have hltv : ¬ (4611686009837453312 ≤ c.send.max.val) := hge
+        have : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+        simp; omega
+      simp only [hge, hltt, Bool.true_and, ↓reduceIte]
+      rw [has_syn, bind_ok, has_ack, bind_ok, has_rst, bind_ok, has_fin, bind_ok]
+      cases hsyn : (TcpProtoSpec.Flags.ofNat seg.flags.val).syn <;>
+        cases hack : (TcpProtoSpec.Flags.ofNat seg.flags.val).ack <;>
+        cases hrst : (TcpProtoSpec.Flags.ofNat seg.flags.val).rst <;>
+        cases hfin : (TcpProtoSpec.Flags.ofNat seg.flags.val).fin
+      all_goals simp only [Bool.not_true, Bool.not_false, Bool.or_true, Bool.or_false,
+        Bool.true_and, Bool.false_and, Bool.and_false, Bool.false_eq_true,
+        not_true_eq_false, not_false_eq_true, decide_true, decide_false, ↓reduceIte]
+      -- Only remaining goal: syn = true, ack = false, rst = false, fin = false
+      obtain ⟨w, hw, hwv⟩ := wire_eq c.recv.next
+      cases c.agreed.stamps
+      · simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
+        rw [hw, bind_ok, lt32_eq, hwv]
+      · simp only [bind_ok, ↓reduceIte]
+        cases seg.stamps with
+        | none => rfl
+        | some p =>
+          rcases p with ⟨tsval, _⟩
+          simp only [uncurry_apply_pair]
+          rw [lt32_eq, bind_ok]
+          cases hlt : TcpProtoSpec.lt32 (UInt32.ofNat c.ts_recent.val) (UInt32.ofNat tsval.val)
+          · simp only [Bool.false_eq_true, ↓reduceIte, Bool.false_or]
+            rw [hw, bind_ok, lt32_eq, bind_ok, hwv]
+            cases (decide (tsval = c.ts_recent) &&
+              TcpProtoSpec.lt32 (UInt32.ofNat (c.recv.next.val % 4294967296))
+                (UInt32.ofNat seg.seq.val)) <;> rfl
+          · simp
   | _ => simp
 
 /-- RFC 9293 §3.6.1 MAY-2 condition (2) (`TcpProtoSpec.ReopenOk`): a `RST` in
@@ -1659,6 +1684,8 @@ theorem restore_time_wait_reset_rfc {B E : Type}
       c_rst.reopen.from_tw = false ∧
       c_rst.reopen.saved = conn.TimeWaitSaved.NONE := by
     unfold arrive.Conn.restore_time_wait at h_rst
+    obtain ⟨_, _, h_rst⟩ := bind_ok_inv h_rst
+    obtain ⟨_, _, h_rst⟩ := bind_ok_inv h_rst
     obtain ⟨w, hw⟩ := timers_settle_eq { conn.Timers.NONE with time_wait := c.reopen.saved.time_wait_at }
     rw [hw, bind_ok] at h_rst
     simp only [ring.Ring.clear, assemble.Runs.clear, bind_ok] at h_rst
@@ -1851,6 +1878,7 @@ theorem challenge_ack_and_tw_reopen_rfc {B E : Type}
         c_chal.ack_owed = c.ack_owed ∧ c_chal.challenge.count.val = effCount)) ∧
     (arrive.Conn.can_reopen_time_wait iR iM eR eM c seg =
       ok ((match c.state with | .TimeWait => true | _ => false) &&
+          decide (c.send.max.val < seq.LIMIT.val - 8589934592) &&
           ((TcpProtoSpec.Flags.ofNat seg.flags.val).syn &&
             !(TcpProtoSpec.Flags.ofNat seg.flags.val).ack &&
             !(TcpProtoSpec.Flags.ofNat seg.flags.val).rst &&

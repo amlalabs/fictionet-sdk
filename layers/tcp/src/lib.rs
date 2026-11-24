@@ -1383,6 +1383,9 @@ impl<M: Memory> Tcp<M> {
     #[cold]
     #[inline(never)]
     fn earliest_deferred(&self) -> u64 {
+        if self.clock != self.deferred_at {
+            return 0;
+        }
         let has_deferred_rows = (self.deferred_mask & DEFERRED_ROWS) != 0;
         let floor = if self.deferred_at < FAR - 1 {
             self.deferred_at + 1
@@ -1812,6 +1815,9 @@ impl<M: Memory> Tcp<M> {
         if now > row.now {
             row.now = now;
         }
+        if row.time_wait_due(now) {
+            row.tick(now);
+        }
         let res = row.abort();
         let reported = row.reports.pending;
         if reported {
@@ -1936,7 +1942,7 @@ impl<M: Memory> Tcp<M> {
         let mut at = 0;
         while at < count {
             let reported = if let Some(row) = self.rows.row_mut(at)
-                && reached(row.timers.wake, now)
+                && (reached(row.timers.wake, now) || row.time_wait_due(now))
             {
                 row.tick(now);
                 row.reports.pending
@@ -1956,6 +1962,7 @@ const fn tcp_report_of(r: Report) -> TcpReport {
     match r {
         Report::ClosedNormally => TcpReport::ClosedNormally,
         Report::Aborted => TcpReport::Aborted,
+        Report::UserTimeout => TcpReport::UserTimeout,
         Report::Closing => TcpReport::Closing,
         Report::Icmp { ipv6, kind, code } => TcpReport::Icmp { ipv6, kind, code },
         Report::ExcessiveRetransmission => TcpReport::ExcessiveRetransmission,
@@ -2322,6 +2329,14 @@ fn arrive_row_with<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>
             )
         }
         State::Closed => arrive::reset_for(seg),
+        State::TimeWait => {
+            if (now == FAR) & row.reopen.tw_at_far {
+                row.tick(now);
+                return arrive::reset_for(seg);
+            }
+            let ends = ends_of(network, source_port, destination_port);
+            row.arrive_open_with(decoded, seg, bytes, ends, ce, now)
+        }
         _ => {
             let ends = ends_of(network, source_port, destination_port);
             row.arrive_open_with(decoded, seg, bytes, ends, ce, now)

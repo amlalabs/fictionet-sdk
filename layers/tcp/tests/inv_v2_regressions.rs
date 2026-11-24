@@ -1369,3 +1369,253 @@ fn reg_buffers_fit_rejects_mismatched_window_scale_shift() {
         "Tcp::new / buffers_fit must reject rx_cap whose shift_for differs from layout.receive_bytes"
     );
 }
+
+/// Calling `TcpHostCall::Abort` on a `TIME-WAIT` row whose 2 MSL deadline has
+/// already expired must close the row normally (`ClosedNormally` report) and
+/// refuse `ABORT` with `ConnectionDoesNotExist`.
+#[test]
+fn reg_host_abort_expired_time_wait_closes_normally_and_refuses_abort() {
+    let mut a = make_host(1, RESETS, 30);
+    let mut b = make_host(1, RESETS, 31);
+    establish_pair(&mut a, &mut b, 0, 19000, 80, 100);
+
+    a.rows[0].close().expect("a close");
+    settle(&mut a, &mut b, 100);
+    b.rows[0].close().expect("b close");
+    settle(&mut a, &mut b, 100);
+    assert_eq!(a.rows[0].state, State::TimeWait);
+    let generation = a.rows[0].generation;
+
+    // Call ABORT after 2 * MSL_MS without ticking first.
+    let ans = a.host_call(
+        100 + 2 * MSL_MS + 50,
+        TcpHostCall::Abort {
+            name: fictionet_interface_streams::tcp::TcpName { row: 0, generation },
+        },
+        &[],
+        &mut [],
+    );
+    assert_eq!(
+        ans,
+        TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist),
+        "expired TIME-WAIT must expire normally and refuse ABORT"
+    );
+    assert_eq!(a.rows[0].state, State::Closed);
+    assert!(a.reports_owed, "ClosedNormally report must be owed");
+}
+
+/// Exact `twAnchor == FAR - 2 * MSL_MS` boundary: `timers.time_wait` saturates
+/// to `FAR`, yet `now == FAR` must expire `TIME-WAIT` (both via `tick` and via
+/// `host_abort`).
+#[test]
+fn reg_time_wait_exact_far_boundary_expires_at_u64_max() {
+    let mut a = make_host(1, RESETS, 32);
+    let mut b = make_host(1, RESETS, 33);
+    establish_pair(&mut a, &mut b, 0, 19001, 80, 100);
+
+    let anchor = FAR - 2 * MSL_MS;
+    a.rows[0].enter_time_wait(anchor);
+    assert_eq!(a.rows[0].timers.time_wait, FAR);
+    assert!(a.rows[0].reopen.tw_at_far);
+    assert!(!a.rows[0].time_wait_due(FAR - 1));
+    assert!(a.rows[0].time_wait_due(FAR));
+
+    a.tick(FAR);
+    assert_eq!(
+        a.rows[0].state,
+        State::Closed,
+        "TIME-WAIT entered at FAR - 2*MSL_MS must expire at now == FAR"
+    );
+}
+
+/// When `CLOSE` queued our FIN (`State::FinWait1`, `send.fin = Fin::Queued`,
+/// FIN not yet emitted on wire) and the peer's `<FIN>` arrives first, we must
+/// enter `State::CloseWait` (so our subsequent FIN enters `LastAck`, not
+/// `Closing` -> `TimeWait`).
+#[test]
+fn reg_fin_wait1_queued_fin_peer_fin_enters_close_wait() {
+    let mut a = make_host(1, RESETS, 34);
+    let mut b = make_host(1, RESETS, 35);
+    establish_pair(&mut a, &mut b, 0, 19002, 80, 100);
+
+    // Local side calls CLOSE (queues FIN, enters FinWait1, does NOT pull yet).
+    a.rows[0].close().expect("a close");
+    assert_eq!(a.rows[0].state, State::FinWait1);
+    assert!(matches!(
+        a.rows[0].send.fin,
+        fictionet_layer_tcp::Fin::Queued
+    ));
+
+    // Peer closes and emits its <FIN> first.
+    b.rows[0].close().expect("b close");
+    let mut buf = [0u8; 256];
+    let (len, net) = b.pull(&mut buf, 110).expect("b fin");
+    let _ = a.take(&net, &buf[..len], Syns::Taken, 115);
+
+    assert_eq!(
+        a.rows[0].state,
+        State::CloseWait,
+        "peer FIN arriving before local queued FIN was sent must enter CloseWait"
+    );
+}
+
+/// After a lower-layer deferral at `deferred_at = 100`, if the host clock
+/// later advances (e.g. an arriving segment at `now = 1000` sets `clock = 1000`),
+/// `earliest()` must return `0` (not `FAR - 1`) so the deferred row is woken
+/// immediately instead of starving past the 500 ms ACK deadline.
+#[test]
+fn reg_earliest_deferred_returns_zero_when_clock_advances() {
+    let mut a = make_host(1, RESETS, 36);
+    let mut b = make_host(1, RESETS, 37);
+    establish_pair(&mut a, &mut b, 0, 19003, 80, 100);
+
+    // Queue data on a, prepare at t=100, and simulate lower-layer deferral.
+    a.rows[0].send(b"hi").expect("send");
+    assert!(a.prepare(100).is_some());
+    a.deferred(100);
+    assert!(a.earliest() > 100);
+
+    // Peer sends data at t=1000 -> advances a's clock past deferred_at=100.
+    b.rows[0].send(b"yo").expect("b send");
+    let mut buf = [0u8; 256];
+    let (len, net) = b.pull(&mut buf, 1000).expect("b data");
+    let _ = a.take(&net, &buf[..len], Syns::Taken, 1000);
+
+    assert_eq!(
+        a.earliest(),
+        0,
+        "earliest_deferred must return 0 once host clock advances past deferred_at"
+    );
+}
+
+/// `#166`: `listen_again` and `close_row` must clear `keep_alive_at` and
+/// `user_timeout_at` to `FAR` so `row_would_owe_reset` never sees stale idle
+/// deadlines on a LISTEN or CLOSED row.
+#[test]
+fn reg_listen_again_and_close_row_clear_idle_deadlines() {
+    let mut a = make_host(1, RESETS, 38);
+    let mut b = make_host(1, RESETS, 39);
+    establish_pair(&mut a, &mut b, 0, 19004, 80, 100);
+
+    a.rows[0].set_keep_alive(5_000);
+    a.rows[0].set_user_timeout(10_000);
+    assert_ne!(a.rows[0].keep_alive_at, FAR);
+    a.rows[0].listen_again();
+    assert_eq!(a.rows[0].keep_alive_at, FAR);
+    assert_eq!(a.rows[0].user_timeout_at, FAR);
+
+    let mut a2 = make_host(1, RESETS, 48);
+    let mut b2 = make_host(1, RESETS, 49);
+    establish_pair(&mut a2, &mut b2, 0, 19005, 80, 200);
+    a2.rows[0].set_keep_alive(5_000);
+    a2.rows[0].set_user_timeout(10_000);
+    a2.rows[0].close_row();
+    assert_eq!(a2.rows[0].keep_alive_at, FAR);
+    assert_eq!(a2.rows[0].user_timeout_at, FAR);
+}
+
+/// `#165 #2`: User-timeout expiry in `idle_due` must queue
+/// `TcpReport::UserTimeout` so `UserTimeoutOk` is satisfied.
+#[test]
+fn reg_user_timeout_emits_user_timeout_report() {
+    use fictionet_core::layer::{Pulled, Takes};
+    use fictionet_interface_streams::Notice;
+    use fictionet_interface_streams::tcp::TcpReport;
+
+    let mut a = make_host(1, RESETS, 40);
+    let mut b = make_host(1, RESETS, 41);
+    establish_pair(&mut a, &mut b, 0, 19006, 80, 100);
+
+    a.rows[0].set_user_timeout(500);
+    a.rows[0].send(b"unacked").expect("send");
+    let mut buf = [0u8; 256];
+    let _ = a.pull(&mut buf, 110).expect("segment sent");
+
+    // Advance past user timeout (110 + 500 = 610) without ACK.
+    a.tick(650);
+    assert_eq!(a.rows[0].state, State::Closed);
+    assert!(a.reports_owed);
+    match Takes::pull(&mut a, 650) {
+        Pulled::Up(Notice::Report(rr)) => {
+            assert_eq!(rr.report, TcpReport::UserTimeout);
+        }
+        _ => panic!("expected Pulled::Up(Notice::Report(TcpReport::UserTimeout))"),
+    }
+}
+
+/// `#165 #3`: After at least one unanswered keep-alive probe, both the next
+/// keep-alive probe and the keep-alive user-timeout close must wait at least
+/// `rto_ms()` past `keep_alive_from` (RFC 9293 §3.8.4 MUST-29).
+#[test]
+fn reg_keep_alive_repeat_and_timeout_floor_by_rto() {
+    let mut a = make_host(1, RESETS, 42);
+    let mut b = make_host(1, RESETS, 43);
+    establish_pair(&mut a, &mut b, 0, 19007, 80, 100);
+
+    // Very short keep-alive interval (10 ms) < RTO (1000 ms).
+    a.rows[0].set_keep_alive(10);
+    a.rows[0].set_user_timeout(50);
+    let rto = a.rows[0].rto_ms();
+    assert!(rto >= 1_000);
+
+    // Trigger first keep-alive probe at t=120.
+    a.tick(120);
+    let mut buf = [0u8; 256];
+    let _ = a.pull(&mut buf, 120).expect("first keep-alive probe");
+    assert_eq!(a.rows[0].probes_unanswered, 1);
+    assert!(
+        a.rows[0].keep_alive_at >= 120 + rto,
+        "repeat keep-alive must wait at least RTO after previous probe"
+    );
+
+    // Trigger second keep-alive probe at t=120+rto.
+    let t2 = 120 + rto;
+    a.tick(t2);
+    let _ = a.pull(&mut buf, t2).expect("second keep-alive probe");
+    assert_eq!(a.rows[0].probes_unanswered, 2);
+    assert!(
+        a.rows[0].user_timeout_at >= t2 + rto,
+        "keep-alive user-timeout close must wait at least RTO after last probe"
+    );
+}
+
+/// `#169`: Reopening from TIME-WAIT must reset per-connection settings to
+/// defaults and mark `Opened::Active`; if a RST then restores TIME-WAIT, the
+/// original incarnation's settings must be restored cleanly.
+#[test]
+fn reg_reopen_from_time_wait_resets_and_restores_settings() {
+    use fictionet_layer_tcp::{Nagle, Opened};
+
+    let mut a = make_host(1, RESETS, 44);
+    let mut b = make_host(1, RESETS, 45);
+    establish_pair(&mut a, &mut b, 0, 19008, 80, 100);
+
+    a.rows[0].set_tos(0x28);
+    assert!(a.rows[0].set_hop_limit(Some(32)));
+    a.rows[0].set_nagle(false);
+    a.rows[0].enter_time_wait(200);
+
+    // Peer sends a fresh SYN with sequence number strictly above a.rows[0].recv.next
+    // to trigger TIME-WAIT reopen.
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let next_seq = wire(a.rows[0].recv.next).wrapping_add(1000);
+    let syn_bytes = build_seg(&peer_net, 80, 19008, next_seq, 0, SYN, 4096, &[]);
+
+    let _ = a.take(&peer_net, &syn_bytes, Syns::Taken, 310);
+    assert_eq!(a.rows[0].state, State::SynReceived);
+    assert!(a.rows[0].reopen.from_tw);
+    assert_eq!(a.rows[0].opened, Opened::Active);
+    assert_eq!(a.rows[0].tos, 0);
+    assert_eq!(a.rows[0].hop_limit, None);
+    assert_eq!(a.rows[0].nagle, Nagle::On);
+
+    // RST restores the saved TIME-WAIT incarnation and its original settings.
+    a.rows[0].reset();
+    assert_eq!(a.rows[0].state, State::TimeWait);
+    assert_eq!(a.rows[0].tos, 0x28);
+    assert_eq!(a.rows[0].hop_limit, Some(32));
+    assert_eq!(a.rows[0].nagle, Nagle::Off);
+}
