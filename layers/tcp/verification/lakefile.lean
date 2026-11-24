@@ -100,3 +100,9 @@ package layerTcp where
 
 -- Phase 3 (close): Tcp::pull_report and Takes::pull *_spec lemmas.
 @[default_target] lean_lib TcpLayerTopClosePull
+
+-- Phase 3 (close): call-log events no host reading sees (Allowed, Finished, OnTime, Kept).
+@[default_target] lean_lib TcpLayerTopCloseLog
+
+-- Phase 3 (close): TcpTopRel across a step that moves only clocks (frame).
+@[default_target] lean_lib TcpLayerTopCloseFrame
