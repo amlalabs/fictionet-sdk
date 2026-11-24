@@ -533,7 +533,9 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
     (hreset : row'.reset = row.reset)
     (htimers : row'.timers = conn.Timers.NONE)
     (hut_at : row'.user_timeout_at = seq.FAR)
-    (_hka_at : row'.keep_alive_at = seq.FAR)
+    (hka_at : row'.keep_alive_at = seq.FAR)
+    (hka_owed : row'.keep_alive_owed = conn.KeepAlive.No)
+    (hrtt_cfg : row'.rtt_config = row.rtt_config)
     (hut_ms : row'.user_timeout_ms = row.user_timeout_ms)
     (hka_ms : row'.keep_alive_ms = row.keep_alive_ms)
     (hidle : row'.idle = row.idle)
@@ -1182,7 +1184,7 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
       exact ⟨hne_i, hs, hact_i.2.1, hgl, hm0⟩
   -- 7. `NotBeforeInv`:
   have hNB' : NotBeforeInv mem laws s' cs2 (l ++ [ev1, ev2]) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i r0 inc0 hact_i hrt_ne
       exact hNB.rto_floor i r0 inc0 (hact_to_old i r0 inc0 hact_i).2 hrt_ne
     · intro i r0 inc0 hact_i hper_ne
@@ -1201,6 +1203,18 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
       · subst i; subst r0; rw [htimers] at hid_ne; unfold conn.Timers.NONE at hid_ne; exact absurd rfl hid_ne
       · exact hNB.idle_positive_and_eligible i r0 hs hid_ne
+    · intro i r0 hs'
+      rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
+      · subst i; subst r0
+        refine ⟨by rw [htimers, hka_at, hut_at]; unfold conn.Timers.NONE; simp,
+          fun _ => ⟨hka_at, hut_at, hka_owed⟩,
+          fun _ => ⟨by unfold keepAliveDeadline; rw [hka_at, hstate]; simp,
+                    by unfold userTimeoutDeadline; rw [hut_at, hstate]; simp⟩⟩
+      · exact hNB.idle_deadlines_exact i r0 hs
+    · intro i r0 hs'
+      rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
+      · subst i; subst r0; rw [hrtt_cfg]; exact hNB.rtt_min_floor at_ row hslot
+      · exact hNB.rtt_min_floor i r0 hs
     · intro i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
       · subst i; subst r0; rw [htimers]; unfold conn.Timers.NONE; simp

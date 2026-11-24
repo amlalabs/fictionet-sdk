@@ -248,7 +248,10 @@ theorem call_receive {M Bf Rn Rw Ow : Type}
               unsent_syn_no_syns := fun hft' heq => by rw [hproto_eq]; exact hmatch0.unsent_syn_no_syns hft' heq
               rcv_sync := fun hft' hne => by rw [hproto_eq]; exact hmatch0.rcv_sync hft' hne
               our_syns_ws := by rw [hproto_eq]; exact hmatch0.our_syns_ws
-              ts_sync := fun hft' hon => by rw [hproto_eq]; exact hmatch0.ts_sync hft' hon
+              ts_sync := fun hft' hon tc htc => by
+                rw [hproto_eq] at htc
+                obtain ⟨t1, t2, t3, t4, t5, t6⟩ := hmatch0.ts_sync hft' hon tc htc
+                exact ⟨t1, t2, t3, fun hf => Nat.lt_of_lt_of_le (t4 hf) (Nat.sub_le_sub_right hnow_mono _), t5, t6⟩
               settings_sync := hsync_set
               cong_sync := hsync_cong
               ecn_sync := hsync_ecn
@@ -270,7 +273,10 @@ theorem call_receive {M Bf Rn Rw Ow : Type}
               now now1 nm row row0 init last ent hent_du hnow1_val rfl hslot hg hcl hsplit_c hmatch0
               h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_dm' h2_da'
               h2_cnt' h2_other' hrow'_at
-              rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl id id id rfl rfl rfl rfl rfl rfl (Nat.le_refl _)
+              rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl id id id rfl rfl rfl rfl rfl rfl
+              (hnb.idle_deadlines_exact nm.row row hslot)
+              (hnb.rtt_min_floor nm.row row hslot)
+              (Nat.le_refl _)
               (fun x => Or.inl x)
               (hrows.cold_mask_sound nm.row row hslot)
               (hrows.rx_shift_eq nm.row row hslot)
@@ -330,7 +336,7 @@ theorem call_receive {M Bf Rn Rw Ow : Type}
                 (bufLaw laws) row0 n hwf0.1 hwin_rx
             rw [hcons1] at hcons
             obtain rfl := TcpLayerArrive.ok_inj hcons
-            obtain ⟨hcold', hstart_early, hurg0, hurg1⟩ :=
+            obtain ⟨hcold', hstart_early, hurg0, hurg1, htsra'⟩ :=
               user_consume_urgent_and_cold _ _ (bufLaw laws) row0 row1 n hwf0.1 hcons1
                 (hrows.cold_mask_sound nm.row row hslot)
             have hn_le_buf : n.val ≤ row.recv.buffer.len.val := by
@@ -511,11 +517,13 @@ theorem call_receive {M Bf Rn Rw Ow : Type}
                 agreed_sync := fun hft hne => by
                   rw [hr_agreed, hr_ends]; exact hmatch0.agreed_sync (hr_state ▸ hft) (hr_state ▸ hne)
                 our_syns_ws := by rw [hproto_eq]; exact hmatch0.our_syns_ws
-                ts_sync := fun hft hon => by
-                  rw [hproto_eq, hr_rnext, hr_redge,
+                ts_sync := fun hft hon tc htc => by
+                  rw [hproto_eq] at htc
+                  obtain ⟨t1, t2, t3, t4, t5, t6⟩ := hmatch0.ts_sync (hr_state ▸ hft) (hr_agreed ▸ hon) tc htc
+                  rw [hr_rnext, hr_redge, htsra',
                       show row1.ts_recent = row.ts_recent from by rw [hrow'_eq],
                       show row1.last_ack_sent = row.last_ack_sent from by rw [hrow'_eq]]
-                  exact hmatch0.ts_sync (hr_state ▸ hft) (hr_agreed ▸ hon)
+                  exact ⟨t1, t2, t3, fun hf => Nat.lt_of_lt_of_le (t4 hf) (Nat.sub_le_sub_right (by rw [hr_now]; exact hnow_mono) _), t5, t6⟩
                 settings_sync := hsync_set
                 cong_sync := hsync_cong
                 ecn_sync := hsync_ecn
@@ -609,7 +617,34 @@ theorem call_receive {M Bf Rn Rw Ow : Type}
                       show row1.probes_unanswered = row.probes_unanswered from by rw [hrow'_eq]]
                   exact hel)
                 (by rw [hr_send]) (by rw [hr_send]) (by rw [hr_send]) (by rw [hr_send])
-                (by rw [hr_send]) hr_rto (by rw [hr_send])
+                (by rw [hr_send]) hr_rto
+                (by
+                  obtain ⟨e1, e2, e3⟩ := hnb.idle_deadlines_exact nm.row row hslot
+                  refine ⟨by rw [hr_timers, show row1.keep_alive_at = row.keep_alive_at from by rw [hrow'_eq],
+                      show row1.user_timeout_at = row.user_timeout_at from by rw [hrow'_eq]]; exact e1,
+                    fun hoff => by rw [show row1.keep_alive_at = row.keep_alive_at from by rw [hrow'_eq],
+                      show row1.user_timeout_at = row.user_timeout_at from by rw [hrow'_eq],
+                      show row1.keep_alive_owed = row.keep_alive_owed from by rw [hrow'_eq]]; exact e2 (by rw [← show row1.idle = row.idle from by rw [hrow'_eq]]; exact hoff),
+                    fun hon => ?_⟩
+                  obtain ⟨ek, eu⟩ := e3 (by rw [← show row1.idle = row.idle from by rw [hrow'_eq]]; exact hon)
+                  refine ⟨?_, ?_⟩
+                  · unfold keepAliveDeadline at ek ⊢
+                    rw [show row1.keep_alive_at = row.keep_alive_at from by rw [hrow'_eq], hr_state,
+                        show row1.keep_alive_owed = row.keep_alive_owed from by rw [hrow'_eq],
+                        show row1.keep_alive_ms = row.keep_alive_ms from by rw [hrow'_eq], hr_send,
+                        show row1.keep_alive_from = row.keep_alive_from from by rw [hrow'_eq],
+                        show row1.probes_unanswered = row.probes_unanswered from by rw [hrow'_eq], hr_rto]; exact ek
+                  · unfold userTimeoutDeadline at eu ⊢
+                    rw [show row1.user_timeout_at = row.user_timeout_at from by rw [hrow'_eq], hr_state,
+                        show row1.probe_answered = row.probe_answered from by rw [hrow'_eq],
+                        show row1.user_timeout_ms = row.user_timeout_ms from by rw [hrow'_eq], hr_send,
+                        show row1.outstanding_since = row.outstanding_since from by rw [hrow'_eq],
+                        show row1.keep_alive_ms = row.keep_alive_ms from by rw [hrow'_eq],
+                        show row1.probes_unanswered = row.probes_unanswered from by rw [hrow'_eq],
+                        show row1.last_heard = row.last_heard from by rw [hrow'_eq],
+                        show row1.keep_alive_from = row.keep_alive_from from by rw [hrow'_eq], hr_rto]; exact eu)
+                (by rw [show row1.rtt_config = row.rtt_config from by rw [hrow'_eq]]; exact hnb.rtt_min_floor nm.row row hslot)
+                (by rw [hr_send])
                 (fun x => Or.inl (by rw [hr_send] at x; exact x))
                 hcold'
                 (by rw [hst_rbuf']; exact hrows.rx_shift_eq nm.row row hslot)

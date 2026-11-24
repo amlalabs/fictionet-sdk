@@ -74,6 +74,7 @@ theorem arrive_close_row_spec {B E : Type}
         owes := c'.owes
         ack_owed := false
         changed := true
+        keep_alive_owed := .No
         cold_mask := c'.cold_mask
         timers := conn.Timers.NONE
         keep_alive_at := seq.FAR
@@ -98,6 +99,7 @@ theorem arrive_close_row_spec {B E : Type}
       owes := false
       ack_owed := false
       changed := true
+      keep_alive_owed := .No
       cold_mask := c.cold_mask &&& ~~~conn.COLD_DEFERRED
       timers := conn.Timers.NONE
       keep_alive_at := seq.FAR
@@ -112,6 +114,7 @@ theorem arrive_close_row_spec {B E : Type}
       owes := true
       ack_owed := false
       changed := true
+      keep_alive_owed := .No
       cold_mask := c.cold_mask &&& ~~~conn.COLD_DEFERRED
       timers := conn.Timers.NONE
       keep_alive_at := seq.FAR

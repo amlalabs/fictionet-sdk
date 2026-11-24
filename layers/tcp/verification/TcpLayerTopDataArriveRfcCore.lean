@@ -855,7 +855,9 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
       ∀ tc, tsState inc.agreed (inc.proto ++ [.received x]) = some tc →
         tc.st.tsRecent = UInt32.ofNat row'.ts_recent.val ∧
         tc.st.lastAckSent = UInt32.ofNat row'.last_ack_sent.val ∧
-        tc.st.tsRecentValid = true ∧
+        tc.lastRecordMs = row'.recv_cold.ts_recent_at.val ∧
+        (tc.st.tsRecentValid = false →
+          TcpProtoSpec.tsIdleLimitMs < row'.now.val - row'.recv_cold.ts_recent_at.val) ∧
         row'.last_ack_sent.val ≤ row'.recv.next.val ∧
         row'.recv.edge.val - row'.last_ack_sent.val ≤ 1073741824)
     (hece_sync' : eceOn (inc.proto ++ [.received x]) = true → row'.ecn.ece_owed = true) :
@@ -1293,7 +1295,9 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
       ∀ tc, tsState inc.agreed (inc.proto ++ [.received x]) = some tc →
         tc.st.tsRecent = UInt32.ofNat row'.ts_recent.val ∧
         tc.st.lastAckSent = UInt32.ofNat row'.last_ack_sent.val ∧
-        tc.st.tsRecentValid = true ∧
+        tc.lastRecordMs = row'.recv_cold.ts_recent_at.val ∧
+        (tc.st.tsRecentValid = false →
+          TcpProtoSpec.tsIdleLimitMs < row'.now.val - row'.recv_cold.ts_recent_at.val) ∧
         row'.last_ack_sent.val ≤ row'.recv.next.val ∧
         row'.recv.edge.val - row'.last_ack_sent.val ≤ 1073741824)
     (hece_sync' : eceOn (inc.proto ++ [.received x]) = true → row'.ecn.ece_owed = true) :
@@ -1816,7 +1820,7 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
     ⟨hslot, hne_cl, by rw [hcs_nm]; simp, hmatch0⟩
   -- 7. `NotBeforeInv`:
   have hNB' : NotBeforeInv mem laws s' cs' (l ++ [ev]) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i r0 inc0 hact_i hrt_ne
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
       · subst i; subst r0; subst inc0
@@ -1855,6 +1859,24 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
         rw [hidle, hka_at, hka_ms, hka_owed, hstate, hsend, hut_at, hut_ms, hprobe_ans, hprobes]
         exact hel
       · exact hNB.idle_positive_and_eligible i r0 hs hid_ne
+    · intro i r0 hs'
+      rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
+      · subst i; subst r0
+        obtain ⟨h1, h2, h3⟩ := hNB.idle_deadlines_exact at_ row hslot
+        refine ⟨by rw [htimers, hka_at, hut_at]; exact h1,
+          fun hoff => by rw [hka_at, hut_at, hka_owed]; exact h2 (hidle ▸ hoff),
+          fun hon => ?_⟩
+        obtain ⟨hka_eq, hut_eq⟩ := h3 (hidle ▸ hon)
+        refine ⟨?_, ?_⟩
+        · unfold keepAliveDeadline at hka_eq ⊢
+          rw [hka_at, hstate, hka_owed, hka_ms, hsend, hka_from, hprobes, hrtt]; exact hka_eq
+        · unfold userTimeoutDeadline at hut_eq ⊢
+          rw [hut_at, hstate, hprobe_ans, hut_ms, hsend, hout_since, hka_ms, hprobes, hlast_heard, hka_from, hrtt]; exact hut_eq
+      · exact hNB.idle_deadlines_exact i r0 hs
+    · intro i r0 hs'
+      rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
+      · subst i; subst r0; rw [hrtt_cfg]; exact hNB.rtt_min_floor at_ row hslot
+      · exact hNB.rtt_min_floor i r0 hs
     · intro i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
       · subst i; subst r0; rw [htimers]; exact hNB.timers_wake_eq at_ row hslot

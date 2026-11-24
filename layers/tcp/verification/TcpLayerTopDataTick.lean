@@ -311,6 +311,7 @@ theorem alive_idle_due_spec {B E : Type}
       have hclose_else : ∀ (s : conn.State), s = c.state →
           ∃ closed c',
             (do
+              let cr ← if c.send.max > c.send.una then ok conn.CloseReport.UserTimeout else ok conn.CloseReport.Aborted
               let r ← ring.Ring.clear bR bM c.send.buffer
               let r1 ← ring.Ring.clear bR bM c.recv.buffer
               let r2 ← assemble.Runs.clear eR eM c.recv.early
@@ -319,7 +320,7 @@ theorem alive_idle_due_spec {B E : Type}
                 { c with state := s,
                          send := { c.send with buffer := r },
                          recv := { c.recv with buffer := r1, early := r2 },
-                         reports := { c.reports with close := .UserTimeout, pending := true },
+                         reports := { c.reports with close := cr, pending := true },
                          sacked := r3 }
               ok (true, self1)) = ok (closed, c') ∧
             (closed = true →
@@ -348,6 +349,9 @@ theorem alive_idle_due_spec {B E : Type}
                   (min c'.timers.ack.val (min c'.timers.time_wait.val (min c'.timers.persist.val c'.timers.idle.val))) ∨
                c'.timers = c.timers)) := by
         intro s hs; subst hs
+        set cr := if c.send.max > c.send.una then conn.CloseReport.UserTimeout else conn.CloseReport.Aborted
+        have hcr : (if c.send.max > c.send.una then ok conn.CloseReport.UserTimeout else ok conn.CloseReport.Aborted) = ok cr := by
+          dsimp only [cr]; split <;> rfl
         obtain ⟨rtx, hrtx, hrtx_st, -, -, hrtx_wf, -⟩ := ring_clear_spec lwB c.send.buffer hwf_tx
         obtain ⟨rrx, hrrx, hrrx_st, -, -, hrrx_wf, -⟩ := ring_clear_spec lwB c.recv.buffer hwf_rx
         have hcl_early : assemble.Runs.clear eR eM c.recv.early = ok { c.recv.early with len := 0#usize } := rfl
@@ -356,7 +360,7 @@ theorem alive_idle_due_spec {B E : Type}
           { c with
             send := { c.send with buffer := rtx },
             recv := { c.recv with buffer := rrx, early := { c.recv.early with len := 0#usize } },
-            reports := { c.reports with close := .UserTimeout, pending := true },
+            reports := { c.reports with close := cr, pending := true },
             sacked := { c.sacked with len := 0#usize } }
         obtain ⟨c1, hc1, hc1eq, -, hdef1⟩ := arrive_close_row_spec bR bM eR eM c0
         dsimp only [c0] at hc1
@@ -365,11 +369,11 @@ theorem alive_idle_due_spec {B E : Type}
             state := c.state,
             send := { c.send with buffer := rtx },
             recv := { c.recv with buffer := rrx, early := { c.recv.early with len := 0#usize } },
-            reports := { c.reports with close := .UserTimeout, pending := true },
+            reports := { c.reports with close := cr, pending := true },
             sacked := { c.sacked with len := 0#usize } }
         have hrec : c0_dup = c0 := rfl
         dsimp only [c0_dup, c0] at hrec
-        simp only [hrtx, hrrx, hcl_early, hcl_sack, bind_ok, hrec, hc1]
+        simp only [hcr, hrtx, hrrx, hcl_early, hcl_sack, bind_ok, hrec, hc1]
         exact ⟨true, c1, rfl, fun _ =>
           ⟨by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], hdef1,
            by rw [hc1eq]; exact hrtx_wf, by rw [hc1eq]; exact hrrx_wf,
@@ -473,7 +477,8 @@ theorem output_retransmit_timeout_spec {B E : Type}
                      sacked := r4 }
         else
           let (b1, b2, r) ←
-            if (¬ c.retrans.r1_advised) && (elapsed1 >= c.retrans.r1_ms)
+            if ((¬ c.retrans.r1_advised) && (elapsed1 >= c.retrans.r1_ms)) &&
+                (¬ (((c.send.window = 0#u64) && b) && (¬ syn)))
             then do
               let b3 ← match c.reports.enabled with | .Off => ok false | .On => ok true
               let (b4, b5) ← if b3 then ok (true, true) else ok (c.reports.r1, c.reports.pending)
@@ -574,14 +579,16 @@ theorem output_retransmit_timeout_spec {B E : Type}
         by rw [hc'eq], by rw [hc'eq], by rw [hc'eq], Or.inl (by rw [hc'eq])⟩
     · simp only [hr2_hit, Bool.false_eq_true, ↓reduceIte]
       have hr1_step : ∃ b1 b2 r,
-          (if (¬ c.retrans.r1_advised) && (elapsed >= c.retrans.r1_ms)
+          (if ((¬ c.retrans.r1_advised) && (elapsed >= c.retrans.r1_ms)) &&
+              (¬ (((c.send.window = 0#u64) && pa) && (¬ syn)))
            then do
              let b3 ← match c.reports.enabled with | .Off => ok false | .On => ok true
              let (b4, b5) ← if b3 then ok (true, true) else ok (c.reports.r1, c.reports.pending)
              ok (true, true, { c.reports with r1 := b4, pending := b5 })
            else ok (c.retrans.r1_advised, c.retrans.negative_advice_owed, c.reports)) = ok (b1, b2, r) ∧
           (c.reports.pending = true → r.pending = true) := by
-        by_cases hr1 : ((¬ c.retrans.r1_advised) && (elapsed >= c.retrans.r1_ms)) = true
+        by_cases hr1 : (((¬ c.retrans.r1_advised) && (elapsed >= c.retrans.r1_ms)) &&
+            (¬ (((c.send.window = 0#u64) && pa) && (¬ syn)))) = true
         · simp only [hr1, ↓reduceIte]
           cases he : c.reports.enabled <;> simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair]
           · exact ⟨true, true, { c.reports with enabled := .Off }, rfl, fun h => h⟩

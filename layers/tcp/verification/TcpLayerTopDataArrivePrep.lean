@@ -1134,6 +1134,8 @@ theorem tcpTopRel_clock_step_core {M Bf Rn Rw Ow : Type}
       time_wait_only := fun i row hs => hNB.time_wait_only i row ((hslot_iff i row).mp hs)
       user_timeout_valid := fun i row hs => hNB.user_timeout_valid i row ((hslot_iff i row).mp hs)
       idle_positive_and_eligible := fun i row hs => hNB.idle_positive_and_eligible i row ((hslot_iff i row).mp hs)
+      idle_deadlines_exact := fun i row hs => hNB.idle_deadlines_exact i row ((hslot_iff i row).mp hs)
+      rtt_min_floor := fun i row hs => hNB.rtt_min_floor i row ((hslot_iff i row).mp hs)
       timers_wake_eq := fun i row hs => hNB.timers_wake_eq i row ((hslot_iff i row).mp hs) }
   have hDue' : DueInv mem laws sClk cs (l ++ [.clockTick t]) :=
     { owed_conn_replies := fun i row inc hact => hDue.owed_conn_replies i row inc ((hact_iff _ _ _).mp hact)

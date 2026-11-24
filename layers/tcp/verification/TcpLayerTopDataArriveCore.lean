@@ -445,7 +445,9 @@ theorem arrive_note_timestamp_spec {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (seg : arrive.Seg) (hnext : c.recv.next.val < 2 ^ 62) :
     ∃ c', arrive.Conn.note_timestamp bR bM eR eM c seg = ok c' ∧
-      c' = { c with ts_recent := c'.ts_recent } := by
+      c' = { c with
+        ts_recent := c'.ts_recent
+        recv_cold := { c.recv_cold with ts_recent_at := c'.recv_cold.ts_recent_at } } := by
   unfold arrive.Conn.note_timestamp
   cases hst : seg.stamps with
   | none => exact ⟨c, rfl, rfl⟩
@@ -454,7 +456,8 @@ theorem arrive_note_timestamp_spec {B E : Type}
     obtain ⟨pos, hpos, -⟩ := ok_of_spec (lift_seq_spec c.recv.next seg.seq hnext)
     simp only [hpos, bind_ok]
     by_cases hle : pos <= c.last_ack_sent
-    · simp only [hle, ↓reduceIte]; exact ⟨{ c with ts_recent := val }, rfl, rfl⟩
+    · simp only [hle, ↓reduceIte]
+      exact ⟨{ c with ts_recent := val, recv_cold := { c.recv_cold with ts_recent_at := c.now } }, rfl, rfl⟩
     · simp only [hle, ↓reduceIte]; exact ⟨c, rfl, rfl⟩
 
 theorem arrive_note_urgent_spec {B E : Type}
