@@ -56,3 +56,9 @@ package protoDns where
 
 -- What WriteMessage writes: pieces, pieceOcts, Adv.
 @[default_target] lean_lib DnsEncEmitDefs
+
+-- WriteMessage: Entries.
+@[default_target] lean_lib DnsEncEmitEntries
+
+-- The encoder's name functions on names written in full (Pieces::name).
+@[default_target] lean_lib DnsEncName
