@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetEngineDhcp.Groups.server_config_Authority
 public import FictionetEngineDhcp.Groups.server_Key
 public import FictionetEngineDhcp.Groups.server_LeaseState
-public import FictionetEngineDhcp.Groups.server_table_same_octets_loop
+public import FictionetEngineDhcp.Groups.server_table_same_kind
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

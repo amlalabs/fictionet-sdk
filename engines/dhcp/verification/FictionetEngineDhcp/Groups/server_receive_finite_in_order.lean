@@ -29,17 +29,22 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::server::receive::infinite_coherent]:
+/-- [fictionet_engine_dhcp::server::receive::finite_in_order]:
     Source: 'engines/dhcp/src/server/receive.rs' -/
-def server.receive.infinite_coherent
-  (a : Option Std.U64) (b : Option Std.U64) : Result Bool := do
-  match a with
-  | none => match b with
-            | none => ok true
-            | some _ => ok false
-  | some x => match b with
-              | none => ok false
-              | some y => ok (x < y)
+def server.receive.finite_in_order
+  (t1 : Option Duration) (t2 : Option Duration) : Result Bool := do
+  match t1 with
+  | none => ok false
+  | some d =>
+    match d with
+    | Duration.Seconds x =>
+      match t2 with
+      | none => ok false
+      | some d1 =>
+        match d1 with
+        | Duration.Seconds y => ok (x < y)
+        | Duration.Infinity => ok false
+    | Duration.Infinity => ok false
 
 /-- [fictionet_engine_dhcp::server::receive::infinite_timers]:
     Source: 'engines/dhcp/src/server/receive.rs' -/
@@ -47,12 +52,10 @@ def server.receive.infinite_timers
   (t1 : Option Duration) (t2 : Option Duration) :
   Result ((Option Duration) × (Option Duration))
   := do
-  let a ← relative_timer Duration.Infinity t1 1#u64 2#u64
-  let b ← relative_timer Duration.Infinity t2 7#u64 8#u64
-  let b1 ← server.receive.infinite_coherent a b
-  if b1
+  let b ← server.receive.finite_in_order t1 t2
+  if b
   then ok (t1, t2)
-  else ok (none, none)
+  else ok (some Duration.Infinity, some Duration.Infinity)
 
 /-- [fictionet_engine_dhcp::server::receive::server_timers]:
     Source: 'engines/dhcp/src/server/receive.rs' -/
@@ -63,31 +66,28 @@ def server.receive.server_timers
   := do
   match duration with
   | Duration.Seconds n =>
-    if n < 3#u32
-    then ok (none, none)
-    else
-      let fuzz ←
-        if n < 16#u32
-        then ok 0#u32
-        else do
-             let i ← n / 16#u32
-             word % i
-      let i ← n / 2#u32
-      let i1 ← i + fuzz
-      let i2 ← server.receive.seven_eighths n
-      let i3 ← i2 + fuzz
-      let first ←
-        match t1 with
-        | none => ok (Duration.Seconds i1)
-        | some d => ok d
-      let second ←
-        match t2 with
-        | none => ok (Duration.Seconds i3)
-        | some d => ok d
-      let b ← server.receive.timers_ordered duration first second
-      if b
-      then ok (some first, some second)
-      else ok (some (Duration.Seconds i1), some (Duration.Seconds i3))
+    let fuzz ←
+      if n < 16#u32
+      then ok 0#u32
+      else do
+           let i ← n / 16#u32
+           word % i
+    let i ← n / 2#u32
+    let i1 ← i + fuzz
+    let i2 ← server.receive.seven_eighths n
+    let i3 ← i2 + fuzz
+    let first ←
+      match t1 with
+      | none => ok (Duration.Seconds i1)
+      | some d => ok d
+    let second ←
+      match t2 with
+      | none => ok (Duration.Seconds i3)
+      | some d => ok d
+    let b ← server.receive.timers_ordered duration first second
+    if b
+    then ok (some first, some second)
+    else ok (some (Duration.Seconds i1), some (Duration.Seconds i3))
   | Duration.Infinity => server.receive.infinite_timers t1 t2
 
 /-- [fictionet_engine_dhcp::server::receive::lease_options]:
@@ -107,46 +107,28 @@ def server.receive.lease_options
       server.receive.server_timers d pool.renewal_time pool.rebinding_time word
     let a1 ← server.select.timer ctx 58#u8 t1
     let b1 ← server.select.timer ctx 59#u8 t2
-    let (carry1, carry2) ← server.receive.choose_timers d a1 b1
-    if carry1
-    then
-      match a1.value with
-      | none =>
-        if carry2
-        then
-          match b1.value with
-          | none => ok (true, draft1)
-          | some v =>
-            let a2 ← server.reply.duration_octets v
-            let s1 ← lift (Array.to_slice a2)
-            server.select.Draft.push draft1 59#u8 s1
-        else ok (true, draft1)
+    let timers ← server.receive.choose_timers d a1 b1
+    match timers.t1 with
+    | none =>
+      match timers.t2 with
+      | none => ok (true, draft1)
       | some v =>
         let a2 ← server.reply.duration_octets v
         let s1 ← lift (Array.to_slice a2)
-        let (b2, draft2) ← server.select.Draft.push draft1 58#u8 s1
-        if b2
-        then
-          if carry2
-          then
-            match b1.value with
-            | none => ok (true, draft2)
-            | some v1 =>
-              let a3 ← server.reply.duration_octets v1
-              let s2 ← lift (Array.to_slice a3)
-              server.select.Draft.push draft2 59#u8 s2
-          else ok (true, draft2)
-        else ok (false, draft2)
-    else
-      if carry2
+        server.select.Draft.push draft1 59#u8 s1
+    | some v =>
+      let a2 ← server.reply.duration_octets v
+      let s1 ← lift (Array.to_slice a2)
+      let (b2, draft2) ← server.select.Draft.push draft1 58#u8 s1
+      if b2
       then
-        match b1.value with
-        | none => ok (true, draft1)
-        | some v =>
-          let a2 ← server.reply.duration_octets v
-          let s1 ← lift (Array.to_slice a2)
-          server.select.Draft.push draft1 59#u8 s1
-      else ok (true, draft1)
+        match timers.t2 with
+        | none => ok (true, draft2)
+        | some v1 =>
+          let a3 ← server.reply.duration_octets v1
+          let s2 ← lift (Array.to_slice a3)
+          server.select.Draft.push draft2 59#u8 s2
+      else ok (false, draft2)
   else ok (false, draft1)
 
 end fictionet_engine_dhcp

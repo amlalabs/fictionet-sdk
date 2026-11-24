@@ -1,4 +1,4 @@
-import DhcpEngineServerStep
+import DhcpEngineServerShouldR
 import DhcpEngineValues
 import DhcpEngineServerSound
 
@@ -389,18 +389,22 @@ theorem inform_contract {M B O D J : Type} (inst : server.Memory M B O D J)
     simpa [DhcpDecode.typeOf, Dhcp.MessageType.fromClient] using hd
   have hci : m.ciaddr = ip r.header.ciaddr := hreq.ciaddr
   have hcfg : s.config = config := hinv.cfg
+  have hnone : ∀ o1 out1, replyOf m o1 out1 = none → Holds inst config s m iface o1 s out1 :=
+    fun o1 out1 hr => DhcpServerShouldR.holds_none inst config s m iface o1 s out1 hr
+      (fun _ h => h)
   rcases inform_cases inst s r out o out' h with ⟨hz, rfl⟩ | ⟨hz, hpool, rfl⟩ |
     ⟨hz, hlong, rfl⟩ | ⟨hz, hle, p, j, k, res, hp, hpa, hj, hk, hq, rfl⟩
-  · refine ⟨hinv, rfl, (fun h => by cases h), fun _ => ?_⟩
+  · refine ⟨⟨hinv, rfl, (fun h => by cases h), fun _ => ?_⟩, hnone _ _ rfl⟩
     exact silent_step_ok _ _ _ _ _ _ hop hty
       (no_ack_inform_ciaddr_zero _ _ _ _ _ (by rw [hci, hz]; rfl))
-  · refine ⟨hinv, rfl, (fun h => by cases h), fun _ => ?_⟩
+  · refine ⟨⟨hinv, rfl, (fun h => by cases h), fun _ => ?_⟩, hnone _ _ rfl⟩
     rw [hcfg, ← hci] at hpool
     have hne : m.ciaddr ≠ 0 := by rw [hci]; exact fun e => hz (ip_eq_zero.mp e)
     exact silent_step_ok _ _ _ _ _ _ hop hty
       (no_ack_inform_no_pool config (sound_masked config hinv.sound) _ _ _ hty hne hpool)
   · -- a client identifier longer than `client_id_bytes_max`: refused (`MsgRefusal`)
-    refine ⟨hinv, rfl, fun _ => ⟨rfl, Or.inl ⟨hop, hty, ?_⟩⟩, fun h => absurd rfl h⟩
+    refine ⟨⟨hinv, rfl, fun _ => ⟨rfl, Or.inl ⟨hop, hty, ?_⟩⟩, fun h => absurd rfl h⟩,
+      hnone _ _ rfl⟩
     rw [hcfg] at hlong
     have hpres : r.client_id.present = true := by
       cases hpc : r.client_id.present
@@ -411,8 +415,7 @@ theorem inform_contract {M B O D J : Type} (inst : server.Memory M B O D J)
     · have := hreq.clientIdIn
       simp [octs, valueOf]
       omega
-  · refine ⟨hinv, rfl, (fun h => by rcases res with _ | ⟨_, _⟩ <;> cases h), fun _ => ?_⟩
-    have hne : m.ciaddr ≠ 0 := by rw [hci]; exact fun e => hz (ip_eq_zero.mp e)
+  · have hne : m.ciaddr ≠ 0 := by rw [hci]; exact fun e => hz (ip_eq_zero.mp e)
     have hjv : j.val = joinedOf inst s := (joinedOf_of hj).symm
     have hidle : r.client_id.length.val ≤ 255 :=
       le_trans hle (DhcpServerSound.sound_settings _ (hcfg ▸ hinv.sound)).clientIdMax
@@ -440,17 +443,32 @@ theorem inform_contract {M B O D J : Type} (inst : server.Memory M B O D J)
     cases res with
     | none =>
       obtain ⟨id, h61, hbad⟩ := hr
+      refine ⟨⟨hinv, rfl, (fun h => by cases h), fun _ => ?_⟩, hnone _ _ rfl⟩
       exact silent_step_ok _ _ _ _ _ _ hop hty
         (no_ack_inform_bad_client_id _ _ _ _ _ id h61 hbad)
     | some ld =>
       obtain ⟨len, dest⟩ := ld
-      obtain ⟨-, -, hok⟩ := hr
+      obtain ⟨hfacts, h56, h58, h59, hyi⟩ := hr
+      obtain ⟨hmust, -⟩ := DhcpServerShouldR.must_of_facts hfacts
+      obtain ⟨-, -, hok⟩ := hfacts
       have hsend : sendOf m (msgOf (octs (out'.val.take len.val))) = .ackInform m := by
         simp [sendOf, hty]
-      show Dhcp.ServerStepOk _ _ _ _ _ _
-        (some (sendOf m (msgOf (octs (out'.val.take len.val))),
-          msgOf (octs (out'.val.take len.val)), octs (out'.val.take len.val), destOf dest)) _
-      rw [hsend]
-      exact reply_step_ok _ _ _ _ _ _ hop hty _ _ _ hok
+      refine ⟨⟨hinv, rfl, (fun h => by cases h), fun _ => ?_⟩, ?_, ?_, fun _ _ h => h⟩
+      · show Dhcp.ServerStepOk _ _ _ _ _ _
+          (some (sendOf m (msgOf (octs (out'.val.take len.val))),
+            msgOf (octs (out'.val.take len.val)), octs (out'.val.take len.val), destOf dest)) _
+        rw [hsend]
+        exact reply_step_ok _ _ _ _ _ _ hop hty _ _ _ hok
+      -- `Holds`: the DHCPACK meets `ServerSendShould` (no 'yiaddr', no timers)
+      · intro x hx
+        simp only [replyOf, hsend, Option.some.injEq] at hx
+        subst hx
+        refine ⟨fun want _ => DhcpServerShouldR.send_should _ want _ _ hmust h56
+          (fun q _ => ⟨h58, h59, hyi⟩) (fun q hq => ?_), fun hq => by cases hq⟩
+        rcases hq with hq | hq <;> cases hq
+      · intro x hx hx1
+        simp only [replyOf, hsend, Option.some.injEq] at hx
+        subst hx
+        cases hx1
 
 end DhcpServerInform

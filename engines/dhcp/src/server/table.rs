@@ -9,6 +9,7 @@ use super::config::{
 };
 use super::{
     Binding, Declined, KEY_BYTES_MAX, Key, LeaseState, Offer, PARAM_BYTES_MAX, PARAMS_MAX, Params,
+    Stored,
 };
 use fictionet_proto_dhcp::dhcp;
 
@@ -236,15 +237,78 @@ pub(super) fn drop_key_offers(rows: &mut [Offer], len: usize, key: &Key) -> usiz
 }
 
 /// Holds `offer`: the client's earlier offer and any other offer of the
-/// address go, and the new one is kept when there is room. The new count.
-pub(super) fn hold(rows: &mut [Offer], len: usize, offer: Offer) -> usize {
+/// address go, and the new one is kept. The new count; `None` when there
+/// is no room, which happens only when no row went, so nothing changed.
+pub(super) fn hold(rows: &mut [Offer], len: usize, offer: Offer) -> Option<usize> {
     let kept = drop_client_offers(rows, len, offer.pool, &offer.key, offer.address);
     if kept < rows.len() {
         rows[kept] = offer;
-        kept + 1
+        Some(kept + 1)
     } else {
-        kept
+        None
     }
+}
+
+/// Whether row `o` is the offer of `address` to `key` on `pool` answering
+/// 'xid' `xid`.
+fn is_offer(o: &Offer, pool: usize, key: &Key, address: u32, xid: u32) -> bool {
+    if o.pool != pool {
+        return false;
+    }
+    if o.address != address {
+        return false;
+    }
+    if o.xid != xid {
+        return false;
+    }
+    same_key(&o.key, key)
+}
+
+/// The row of the offer of `address` to `key` on `pool` answering 'xid'
+/// `xid`.
+pub(super) fn offer_row(
+    rows: &[Offer],
+    len: usize,
+    pool: usize,
+    key: &Key,
+    address: u32,
+    xid: u32,
+) -> Option<usize> {
+    let mut i = 0;
+    while i < len {
+        if is_offer(&rows[i], pool, key, address, xid) {
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
+}
+
+/// Whether the entry `e` of `a` gives its code a value other than the one
+/// `b` gives it.
+fn entry_conflicts(a: &Params, e: Stored, b: &Params) -> bool {
+    match param_of(b, e.code) {
+        Some((start, length)) => {
+            let from = e.start as usize;
+            let mine = &a.octets[from..from + e.length as usize];
+            !same_octets(mine, &b.octets[start..start + length])
+        }
+        None => false,
+    }
+}
+
+/// Whether `a` and `b` give some code two values (RFC 2131 section 3.1
+/// step 4: the parameters of a DHCPACK "SHOULD NOT conflict with those in
+/// the earlier DHCPOFFER").
+pub(super) fn conflicts(a: &Params, b: &Params) -> bool {
+    let mut i = 0;
+    while i < a.count {
+        if entry_conflicts(a, a.entries[i], b) {
+            return true;
+        }
+        i += 1;
+    }
+    false
 }
 
 /// Lets go of the offers whose hold has ended at `now_ms`; the new count.
