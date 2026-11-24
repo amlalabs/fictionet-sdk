@@ -147,6 +147,9 @@ where
             {
                 return false;
             }
+            if crate::output::shift_for(rx_cap) != crate::output::shift_for(layout.receive_bytes) {
+                return false;
+            }
             if row.recv.early.capacity() < layout.runs {
                 return false;
             }

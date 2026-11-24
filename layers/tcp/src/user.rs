@@ -533,6 +533,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 self.send.fin = Fin::Queued;
                 self.owes = true;
                 self.state = State::FinWait1;
+                if self.idle_on() {
+                    self.arm_idle();
+                }
             }
             // CLOSE-WAIT: the FIN is queued, and LAST-ACK follows it.
             _ => {
