@@ -1312,6 +1312,10 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                         by_cases hre : x.d.action = .reopen
                         · exact ⟨x, rfl, hre⟩
                         · simp only [hre, ↓reduceIte] at hnext2; cases hnext2
+                    | closed _ c0 =>
+                      cases c0 with
+                      | toListenTimeout => simp only at hnext2; split at hnext2 <;> cases hnext2
+                      | _ => simp at hnext2
                     | _ => simp at hnext2
                 obtain ⟨x, hx_last, _⟩ := hlast_rx
                 have hext_ne : ext_p ≠ [] := by
@@ -1553,6 +1557,33 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                                   · split at hact <;> (rw [htl] at hact; cases hact)
                         rw [hc2_split]
                         exact peerSyn_isSome_mono _ _ hps_pre
+                      | closed t0 c0 =>
+                        have hc0 : c0 = .toListenTimeout := by
+                          cases c0 <;> simp at hns_l; rfl
+                        subst hc0
+                        have hc2_split : c₂.proto = c₂.proto.dropLast ++ [.closed t0 .toListenTimeout] := by
+                          have hne : c₂.proto ≠ [] := by intro h0; rw [h0] at hg; cases hg
+                          obtain ⟨init, last, h⟩ := (List.eq_nil_or_concat c₂.proto).resolve_left hne
+                          rw [List.concat_eq_append] at h
+                          have : c₂.proto.getLast? = some last := by rw [h]; simp
+                          rw [hg] at this; cases this
+                          simp [h]
+                        have hmem : (c₂.proto.dropLast, Event.closed t0 .toListenTimeout) ∈ withPrefix c₂.proto := by
+                          have h1 : (c₂.proto.dropLast, Event.closed t0 .toListenTimeout) ∈
+                              withPrefix (c₂.proto.dropLast ++ [.closed t0 .toListenTimeout]) := by
+                            rw [withPrefix_snoc]; simp
+                          rwa [← hc2_split] at h1
+                        have hev := hv2.2.2.2.2.2.2.2.2.2.2 (c₂.proto.dropLast, .closed t0 .toListenTimeout) hmem
+                        have hph : phase c₂.agreed c₂.proto.dropLast = .synReceived := hev.2.2.2.2.2.2.1
+                        have hps_pre : (peerSyn c₂.proto.dropLast).isSome = true := by
+                          unfold phase at hph
+                          cases hp' : (peerSyn c₂.proto.dropLast).isSome with
+                          | true => rfl
+                          | false =>
+                            simp [hp', established] at hph
+                            split at hph <;> cases hph
+                        rw [hc2_split]
+                        exact peerSyn_isSome_mono _ _ hps_pre
                       | _ => simp at hns_l
                   set sp := proj (entries (startPrefix c₂.agreed c₂.log))
                   have hsp_pre : ∃ tail_s, c₂.proto = sp ++ tail_s := by
@@ -1705,6 +1736,14 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                               · simp only [hr, ↓reduceIte] at hns_r; cases hns_r
                             · simp only [htl, ↓reduceIte] at hns_r
                               split at hns_r <;> cases hns_r
+                          | closed _ c0 =>
+                            cases c0 with
+                            | toListenTimeout =>
+                              simp only at hns_r
+                              by_cases hr : c₁.toConn.start = .reopened
+                              · exact hr
+                              · simp only [hr, ↓reduceIte] at hns_r; cases hns_r
+                            | _ => simp at hns_r
                           | _ => simp at hns_r
                       obtain ⟨hb_rel, hb_last⟩ := hb b₁ b₂ rfl rfl
                       obtain ⟨hb1_l, hb2_l, hb1_nd⟩ := hb_last c₁ (d₁ :: r₁') rfl hc1_reop
