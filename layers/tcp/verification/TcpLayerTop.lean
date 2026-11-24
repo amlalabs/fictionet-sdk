@@ -1971,7 +1971,7 @@ private theorem pairwise_toHostLog {l : List (TcpProtoSpec.HostCalls.CallsEv Msg
           · obtain ⟨c, hc, ht⟩ := ihy hx' (fun z hz => hncr z (List.mem_cons_of_mem _ hz))
             exact ⟨c, List.mem_cons_of_mem _ hc, ht⟩
         | connRstOwe _ _ _ _ _ _ _ | abortOwe _ _ _ _ _
-        | queueReport _ _ _ | unsentSeg _ _ _ _ _ =>
+        | queueReport _ _ _ | negativeAdvice _ _ _ | unsentSeg _ _ _ _ _ =>
           exact (hncr _ List.mem_cons_self).1.elim
         | sendReply _ _ _ _ | unsentReply _ _ _ _ _
         | sendConnReply _ _ _ _ _ | unsentConnReply _ _ _ _ _ _
@@ -2000,7 +2000,7 @@ private theorem pairwise_toHostLog {l : List (TcpProtoSpec.HostCalls.CallsEv Msg
       obtain ⟨c, hc, hct⟩ := hmem_time b hb hncr
       exact hnd.1 c hc ta tb hta (hct.trans htb)
     | connRstOwe _ _ _ _ _ _ _ | abortOwe _ _ _ _ _
-    | queueReport _ _ _ | unsentSeg _ _ _ _ _ =>
+    | queueReport _ _ _ | negativeAdvice _ _ _ | unsentSeg _ _ _ _ _ =>
       exact (hnc _ List.mem_cons_self).1.elim
     | sendReply _ _ _ _ | unsentReply _ _ _ _ _
     | sendConnReply _ _ _ _ _ | unsentConnReply _ _ _ _ _ _

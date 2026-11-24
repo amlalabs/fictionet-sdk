@@ -1122,6 +1122,7 @@ theorem retransmit_timeout_clears_sack_rfc
     obtain ⟨t1, -, h⟩ := bind_ok_inv h
     obtain ⟨rto, -, h⟩ := bind_ok_inv h
     obtain ⟨at_, -, h⟩ := bind_ok_inv h
+    obtain ⟨i4, -, h⟩ := bind_ok_inv h
     have hc' := ok_inj h
     have hnext_eq : next' = match c.state with
         | conn.State.SynSent | conn.State.SynReceived => c.send.iss

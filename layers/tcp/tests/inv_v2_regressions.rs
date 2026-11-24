@@ -1619,3 +1619,262 @@ fn reg_reopen_from_time_wait_resets_and_restores_settings() {
     assert_eq!(a.rows[0].hop_limit, Some(32));
     assert_eq!(a.rows[0].nagle, Nagle::Off);
 }
+
+/// `#170 Bug #7`: `retransmit_timeout` must not arm `timers.persist` in
+/// `SynSent`/`SynReceived` or with `unsent() == 0`, and `Conn::tick` must
+/// clear any stale reached `timers.persist` so `wake == now` cannot livelock.
+#[test]
+fn reg_persist_not_armed_on_syn_or_empty_unsent() {
+    let mut a = make_host(1, RESETS, 46);
+    a.connect(
+        0,
+        Ends {
+            network: Network::V4 {
+                source: A_IP,
+                destination: B_IP,
+            },
+            local_port: 19009,
+            remote_port: 80,
+        },
+        100,
+    )
+    .expect("connect");
+    let mut buf = [0u8; 256];
+    let _ = a.pull(&mut buf, 100).expect("initial SYN");
+    assert_eq!(a.rows[0].state, State::SynSent);
+    assert_eq!(a.rows[0].send.window, 0);
+
+    // Expire RTO in SynSent while send.window == 0 and unsent == 0.
+    let rto_at = a.rows[0].timers.retransmit;
+    assert!(rto_at < FAR);
+    a.tick(rto_at);
+    assert_eq!(
+        a.rows[0].timers.persist, FAR,
+        "SynSent RTO must not arm timers.persist"
+    );
+    let _ = a.pull(&mut buf, rto_at).expect("retransmitted SYN");
+    assert!(
+        a.rows[0].timers.wake > rto_at,
+        "timers.wake must advance strictly past rto_at after SYN retransmit"
+    );
+}
+
+/// `#174 Bug #8`: `offer_reset` must not clear `row.reset` and drop the abort
+/// `<RST>` when the `owed` reset ring is already full.
+#[test]
+fn reg_offer_reset_does_not_drop_when_owed_full() {
+    let mut a = make_host(1, 1, 47);
+    let mut b = make_host(1, 1, 48);
+    establish_pair(&mut a, &mut b, 0, 19010, 80, 100);
+
+    // Fill the 1-slot owed ring via an unmatched segment to a closed port.
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let unmatched = build_seg(&peer_net, 9999, 12345, 1, 0, SYN, 4096, &[]);
+    let _ = a.take(&peer_net, &unmatched, Syns::Taken, 110);
+    assert_eq!(a.owed_len, 1);
+
+    // Abort slot 0: its RST stays on `row.reset` because `owed` is full.
+    a.rows[0].abort().expect("abort");
+    assert!(!matches!(a.rows[0].reset, Reset::None));
+
+    // Defer the owed ring so `choose_rows_cold` visits slot 0 while `owed_len == cap`.
+    let mut buf = [0u8; 256];
+    let _ = a.prepare(115);
+    a.deferred(115);
+    // While owed ring is deferred and full, `prepare` must not drop `row.reset`.
+    let _ = a.prepare(116);
+    assert!(
+        !matches!(a.rows[0].reset, Reset::None),
+        "offer_reset must preserve row.reset while owed ring is full"
+    );
+
+    // Unblock and drain BOTH resets (the unmatched RST and the abort RST).
+    a.unblocked();
+    let _ = a.pull(&mut buf, 120).expect("first RST (unmatched)");
+    let _ = a.pull(&mut buf, 121).expect("second RST (abort)");
+    assert!(matches!(a.rows[0].reset, Reset::None));
+}
+
+/// `#173 Bugs A, B, C`:
+/// - Bug A: out-of-order pure FIN must not advance `recv.next` or enter `CloseWait`.
+/// - Bug B: FIN at `recv.edge` (outside `RCV.WND`) must not push `recv.next > recv.edge`.
+/// - Bug C: in-order FIN with non-empty `recv.early` must clear `recv.early` and not
+///   pull post-FIN early runs into `recv.buffer`.
+#[test]
+fn reg_arrive_fin_order_window_and_early_clear() {
+    let mut a = make_host(1, RESETS, 49);
+    let mut b = make_host(1, RESETS, 50);
+    establish_pair(&mut a, &mut b, 0, 19011, 80, 100);
+
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let rcv_nxt0 = a.rows[0].recv.next;
+    let ack_num = wire(a.rows[0].send.max);
+
+    // Bug A: out-of-order pure FIN (seq = RCV.NXT + 10, text = 0).
+    let ooo_fin = build_seg(
+        &peer_net,
+        80,
+        19011,
+        wire(rcv_nxt0 + 10),
+        ack_num,
+        ACK | FIN,
+        4096,
+        &[],
+    );
+    let _ = a.take(&peer_net, &ooo_fin, Syns::Taken, 110);
+    assert_eq!(
+        a.rows[0].state,
+        State::Established,
+        "Bug A: OOO pure FIN must not close"
+    );
+    assert!(!a.rows[0].recv.fin, "Bug A: recv.fin must stay false");
+    assert_eq!(
+        a.rows[0].recv.next, rcv_nxt0,
+        "Bug A: recv.next must not advance"
+    );
+    assert!(a.rows[0].ack_owed, "Bug A: OOO pure FIN must owe an ACK");
+
+    // Bug B: fill receive window completely with text + FIN so FIN lands at recv.edge.
+    let wnd = (a.rows[0].recv.edge - a.rows[0].recv.next) as usize;
+    let fill = vec![0x42u8; wnd];
+    let fill_fin = build_seg(
+        &peer_net,
+        80,
+        19011,
+        wire(rcv_nxt0),
+        ack_num,
+        ACK | FIN,
+        4096,
+        &fill,
+    );
+    let _ = a.take(&peer_net, &fill_fin, Syns::Taken, 120);
+    assert_eq!(
+        a.rows[0].recv.next, a.rows[0].recv.edge,
+        "Bug B: recv.next must stop at recv.edge"
+    );
+    assert!(
+        !a.rows[0].recv.fin,
+        "Bug B: FIN at recv.edge must not be taken"
+    );
+    assert_eq!(
+        a.rows[0].state,
+        State::Established,
+        "Bug B: must stay Established"
+    );
+
+    // Drain receive buffer and advertise fresh window, then test Bug C.
+    a.rows[0].receive_read(wnd).expect("receive_read");
+    let mut tx_buf = [0u8; 256];
+    let _ = a.pull(&mut tx_buf, 125);
+    assert!(a.rows[0].recv.edge > a.rows[0].recv.next);
+
+    // Queue an out-of-order run at RCV.NXT + 5 (post-FIN garbage), then send in-order 4 bytes + FIN.
+    let base = a.rows[0].recv.next;
+    let early_seg = build_seg(
+        &peer_net,
+        80,
+        19011,
+        wire(base + 5),
+        ack_num,
+        ACK,
+        4096,
+        b"XXXX",
+    );
+    let _ = a.take(&peer_net, &early_seg, Syns::Taken, 130);
+    assert_eq!(a.rows[0].recv.early.len, 1);
+
+    let data_fin = build_seg(
+        &peer_net,
+        80,
+        19011,
+        wire(base),
+        ack_num,
+        ACK | FIN,
+        4096,
+        b"abcd",
+    );
+    let _ = a.take(&peer_net, &data_fin, Syns::Taken, 135);
+    assert!(a.rows[0].recv.fin, "Bug C: in-order FIN must be taken");
+    assert_eq!(a.rows[0].state, State::CloseWait);
+    assert_eq!(
+        a.rows[0].recv.next,
+        base + 5,
+        "Bug C: recv.next must be base + 4 + 1 (not include post-FIN early run)"
+    );
+    assert_eq!(
+        a.rows[0].recv.early.len, 0,
+        "Bug C: recv.early must be cleared on FIN"
+    );
+    assert_eq!(
+        a.rows[0].recv.buffer.len, 4,
+        "Bug C: only 4 pre-FIN bytes buffered"
+    );
+}
+
+/// `#165 #5` (Rust half): fast retransmit must check R1/R2 against
+/// `una_since` so it never retransmits past R2 and always advises R1 first.
+#[test]
+fn reg_fast_retransmit_respects_r1_and_r2() {
+    let mut a = make_host(1, RESETS, 51);
+    let mut b = make_host(1, RESETS, 52);
+    establish_pair(&mut a, &mut b, 0, 19012, 80, 100);
+
+    // Exchange 1 byte first so SND.UNA advances past initial `recover = ISS`.
+    let _ = a.rows[0].send(b"x").expect("warmup send");
+    settle(&mut a, &mut b, 105);
+
+    // Set R1 = 100 ms and R2 = 300 ms (< default RTO = 1000 ms).
+    a.rows[0].set_r1(100);
+    a.rows[0].set_r2(300);
+    let _ = a.rows[0].send(b"hello world").expect("send");
+    let mut buf = [0u8; 256];
+    let _ = a.pull(&mut buf, 110).expect("data segment");
+
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let wnd_raw = (a.rows[0].send.window >> a.rows[0].agreed.send_shift) as u16;
+    let dup_ack = build_seg(
+        &peer_net,
+        80,
+        19012,
+        wire(a.rows[0].recv.next),
+        wire(a.rows[0].send.una),
+        ACK,
+        wnd_raw,
+        &[],
+    );
+    // 3 dup ACKs at t = 250 (elapsed 140 ms >= R1 = 100 ms, < R2 = 300 ms):
+    // prepare(250) must advise R1 before emitting the fast retransmit.
+    let _ = a.take(&peer_net, &dup_ack, Syns::Taken, 240);
+    let _ = a.take(&peer_net, &dup_ack, Syns::Taken, 245);
+    let _ = a.take(&peer_net, &dup_ack, Syns::Taken, 250);
+    assert!(
+        a.prepare(250).is_some(),
+        "fast retransmit should be prepared below R2"
+    );
+    assert!(
+        a.rows[0].retrans.r1_advised,
+        "R1 must be advised before fast retransmit"
+    );
+    assert!(a.rows[0].retrans.negative_advice_owed);
+    assert!(a.rows[0].reports.r1);
+    assert!(a.reports_owed);
+
+    // Cancel prepared segment via deferred/unblocked, then advance now past R2
+    // (elapsed = 350 >= 300): fast retransmit must be suppressed!
+    a.deferred(250);
+    a.unblocked();
+    let pulled = a.pull(&mut buf, 460);
+    assert!(
+        pulled.is_none(),
+        "fast retransmit must be suppressed once elapsed >= R2"
+    );
+}
