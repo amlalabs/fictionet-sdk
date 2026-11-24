@@ -676,7 +676,7 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       row.recv.irs.val ≤ row.recv.next.val ∧
       row.recv.next.val ≤ row.recv.edge.val ∧
       row.recv.edge.val - row.recv.next.val ≤ 1073741824 ∧
-      row.recv.edge.val < seq.LIMIT.val + 1073741824 ∧
+      row.recv.edge.val < seq.LIMIT.val - 1 ∧
       (RttProofs.config row.rtt_config).Valid ∧
       (RttProofs.tcp row.rtt).Bounded ∧
       1000 ≤ row.rtt.rto.val ∧ row.rtt.rto.val ≤ 60000 ∧
@@ -814,8 +814,11 @@ structure NotBeforeInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow
     row.state ≠ .TimeWait →
     row.timers.time_wait = seq.FAR ∧ row.reopen.tw_at_far = false
   user_timeout_valid : ∀ i row, SlotSome mem s i row →
-    (row.state = .Closed ∨ row.state = .Listen) →
-    row.user_timeout_at = seq.FAR ∧ row.keep_alive_at = seq.FAR
+    row.user_timeout_at ≠ seq.FAR →
+    row.user_timeout_ms ≠ seq.FAR ∧
+    HasFourTuple row.state ∧
+    (row.send.una.val < row.send.max.val ∨
+     (row.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.probes_unanswered.val))
   idle_positive_and_eligible : ∀ i row, SlotSome mem s i row →
     row.timers.idle ≠ seq.FAR →
     IdleEligibleOrUserTimeoutActive row ∧

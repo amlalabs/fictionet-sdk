@@ -1821,21 +1821,25 @@ private theorem take_owed_pop_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
   rw [← hov] at h0
   obtain ⟨a', r', bs', hq0, h01, h02, h03, h04⟩ := h0
   cases hq0
-  refine ⟨o, _, rfl, h01, h02, h03, h04, ?_, rfl, rfl, rfl⟩
-  refine
+  have hqm : ∀ dat, QueueMatch lw cap
+      { s with owed_start := a1, owed_len := d,
+               deferred_mask := s.deferred_mask &&& ~~~DEFERRED_OWED, deferred_at := dat } rest := fun dat =>
     { cap_eq := hq.cap_eq
       cap_pos := hq.cap_pos
       cap_add := hq.cap_add
       start_lt := ha1_lt
       len_le := by dsimp only; have := hq.len_le; simp at hdv; omega
       q_len := by dsimp only; have := hq.q_len; simp at this hdv; omega
-      entry := fun k hk => ?_ }
-  have hk1 : k + 1 < (.reply a r bs :: rest).length := by simp; omega
-  have hmodk : (a1.val + k) % cap = (s.owed_start.val + (k + 1)) % cap := by
-    rw [ha1m, Nat.add_mod, Nat.mod_mod, ← Nat.add_mod, Nat.add_assoc, Nat.add_comm 1 k]
-  have he := hq.entry (k + 1) hk1
-  simp only [List.getElem_cons_succ, ← hmodk] at he
-  exact he
+      entry := fun k hk => by
+        have hk1 : k + 1 < (.reply a r bs :: rest).length := by simp; omega
+        have hmodk : (a1.val + k) % cap = (s.owed_start.val + (k + 1)) % cap := by
+          rw [ha1m, Nat.add_mod, Nat.mod_mod, ← Nat.add_mod, Nat.add_assoc, Nat.add_comm 1 k]
+        have he := hq.entry (k + 1) hk1
+        simp only [List.getElem_cons_succ, ← hmodk] at he
+        exact he }
+  split
+  · exact ⟨o, _, rfl, h01, h02, h03, h04, hqm seq.FAR, rfl, rfl, rfl⟩
+  · exact ⟨o, _, rfl, h01, h02, h03, h04, hqm s.deferred_at, rfl, rfl, rfl⟩
 
 private theorem send_of_owed_facts (o : Owed) :
     ∃ rq, send_of_owed o fictionet_proto_tcp.segment.FIXED_LEN = ok rq ∧
@@ -2923,7 +2927,7 @@ theorem tcp_meets_rfc {M Bf Rn Rw Ow Secret : Type}
               obtain ⟨_, _, htake⟩ := bind_ok_inv htake
               obtain ⟨_, _, htake⟩ := bind_ok_inv htake
               simp only [lift, bind_ok] at htake
-              exact (Prod.mk.inj (ok_inj htake)).1.symm
+              split at htake <;> exact (Prod.mk.inj (ok_inj htake)).1.symm
             subst o'
             obtain ⟨out', hwr, hout'_len, hout'_octs, -⟩ := owed_write_spec o out hout
             have hwrite_reset : Tcp.write_reset mem s1 out = ok (s2, out') := by
@@ -2989,7 +2993,7 @@ theorem tcp_meets_rfc {M Bf Rn Rw Ow Secret : Type}
               obtain ⟨_, _, htake⟩ := bind_ok_inv htake
               obtain ⟨_, _, htake⟩ := bind_ok_inv htake
               simp only [lift, bind_ok] at htake
-              exact (Prod.mk.inj (ok_inj htake)).1.symm
+              split at htake <;> exact (Prod.mk.inj (ok_inj htake)).1.symm
             subst ho_eq
             let s3 : Tcp M Bf Rn Rw Ow := { s2 with prepared := .Nothing }
             have huns : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent

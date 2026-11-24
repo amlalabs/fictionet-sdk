@@ -6,6 +6,7 @@ public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.seq_sub0
+public import FictionetLayerTcp.Groups.seq_LIMIT
 public import FictionetLayerTcp.Groups.ring_Ring_capacity
 public import FictionetLayerTcp.Groups.ring_Ring_room
 @[expose] public section
@@ -67,7 +68,11 @@ def conn.Conn.window_offered
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst self
     let i1 ← kept + i
-    if room >= i1
+    let i2 ← 65535#u64 <<< self.agreed.receive_shift
+    let i3 ← seq.min64 room i2
+    let i4 ← lift (core.num.U64.saturating_add self.recv.next i3)
+    let i5 ← seq.LIMIT - 1#u64
+    if (room >= i1) && (i4 < i5)
     then ok room
     else ok kept
 

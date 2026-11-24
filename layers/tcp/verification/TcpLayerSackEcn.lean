@@ -1183,7 +1183,7 @@ theorem tx_tos_ecn_rfc
     {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (seq text : U64) (flags tos : U8)
     (h : conn.Conn.tx_tos iR iM eR eM c seq text flags = ok tos) :
-    (c.agreed.ecn = conn.Ecn.Off → tos = c.tos) ∧
+    (c.agreed.ecn = conn.Ecn.Off → tos = (c.tos &&& 252#u8)) ∧
     (c.agreed.ecn = conn.Ecn.On →
       (tos &&& 252#u8) = (c.tos &&& 252#u8) ∧
       ((tos &&& 3#u8) = 2#u8 ↔
@@ -1200,7 +1200,7 @@ theorem tx_tos_ecn_rfc
   · rw [hecn] at hb
     have hb0 : b = false := (ok_inj hb).symm
     subst hb0
-    simp only [Bool.false_eq_true, ↓reduceIte] at h
+    simp only [Bool.false_eq_true, ↓reduceIte, lift, bind_ok] at h
     exact ⟨fun _ => (ok_inj h).symm, (fun hc => by cases hc)⟩
   · rw [hecn] at hb
     have hb1 : b = true := (ok_inj hb).symm
