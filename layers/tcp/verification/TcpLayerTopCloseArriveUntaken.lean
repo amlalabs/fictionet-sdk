@@ -1040,7 +1040,7 @@ theorem controlOnly_of_row_would_owe_reset_phase3 {M Bf Rn Rw Ow : Type}
   rw [hbelow]
   obtain ⟨cs, hreads, hrows, hnb, _⟩ := hrel.witness
   have hwf := hrows.slot_wf i row hslot
-  obtain ⟨-, hiss_le, -, -, -, hdiff, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
+  obtain ⟨-, hiss_le, -, -, -, hdiff, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
     inc, hinc_last, hrmi, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
   have hnm := hrmi.in_names
   have hrec := hreads.1 (slotRecordId i row) hnm
