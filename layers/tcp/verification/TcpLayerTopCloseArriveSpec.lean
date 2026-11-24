@@ -241,16 +241,18 @@ def canReopenTw (c : conn.Conn B E) (seg : arrive.Seg) : Bool :=
   !((seg.flags &&& arrive.ACK) != 0#u8) &&
   !((seg.flags &&& arrive.RST) != 0#u8) &&
   !((seg.flags &&& arrive.FIN) != 0#u8) &&
+  let seqGt := TcpProtoSpec.lt32
+    (UInt32.ofNat (c.recv.next.val % 4294967296) - 1)
+    (UInt32.ofNat seg.seq.val)
   match c.agreed.stamps with
   | .On =>
     match seg.stamps with
     | none => false
     | some (tsval, _) =>
-      TcpProtoSpec.lt32 (UInt32.ofNat c.ts_recent.val) (UInt32.ofNat tsval.val) ||
-      (decide (tsval = c.ts_recent) &&
-        TcpProtoSpec.lt32 (UInt32.ofNat (c.recv.next.val % 4294967296)) (UInt32.ofNat seg.seq.val))
-  | .Off =>
-    TcpProtoSpec.lt32 (UInt32.ofNat (c.recv.next.val % 4294967296)) (UInt32.ofNat seg.seq.val)
+      seqGt &&
+        (TcpProtoSpec.lt32 (UInt32.ofNat c.ts_recent.val) (UInt32.ofNat tsval.val) ||
+          decide (tsval = c.ts_recent))
+  | .Off => seqGt
 
 theorem can_reopen_time_wait_spec (c : conn.Conn B E) (seg : arrive.Seg) :
     arrive.Conn.can_reopen_time_wait iR iM eR eM c seg = ok (canReopenTw c seg) := by
@@ -276,26 +278,35 @@ theorem can_reopen_time_wait_spec (c : conn.Conn B E) (seg : arrive.Seg) :
       cases hf : ((seg.flags &&& arrive.FIN) != 0#u8) <;>
       simp [hs, ha, hr, hf]
     obtain ⟨w, hw, hwv⟩ := TcpLayerArrive.wire_val c.recv.next
+    have hw1 : UInt32.ofNat (core.num.U32.wrapping_sub w 1#u32).val =
+        UInt32.ofNat (c.recv.next.val % 4294967296) - 1 := by
+      have h32 : UScalar.size UScalarTy.U32 = 4294967296 := by
+        rw [UScalar.size_def, UScalarTy.U32_numBits_eq]; rfl
+      have hdv : (core.num.U32.wrapping_sub w 1#u32).val = (w.val + 4294967295) % 4294967296 := by
+        rw [core.num.U32.wrapping_sub_val_eq, h32]
+        have h1 : (1#u32).val = 1 := rfl
+        rw [h1]
+      have hwlt : w.val < 4294967296 := by
+        have hb := w.hBounds; change w.val < 2 ^ 32 at hb; omega
+      have hsub' : (UInt32.ofNat (core.num.U32.wrapping_sub w 1#u32).val).toNat =
+          (UInt32.ofNat (c.recv.next.val % 4294967296) - 1).toNat := by
+        have hsz : UInt32.size = 4294967296 := rfl
+        rw [UInt32.toNat_ofNat_of_lt' (by rw [hdv, hsz]; omega), hdv,
+          UInt32.toNat_sub, ← hwv, UInt32.toNat_ofNat_of_lt' (by rw [hsz]; exact hwlt)]
+        change (w.val + 4294967295) % 4294967296 = (2 ^ 32 - 1 + w.val) % 2 ^ 32
+        omega
+      exact UInt32.eq_of_toBitVec_eq (BitVec.eq_of_toNat_eq hsub')
+    rw [hw, bind_ok, lift, bind_ok, seq_lt32_spec, hw1, bind_ok]
     cases hstmp : c.agreed.stamps with
     | Off =>
-      simp only [hstmp, Bool.false_eq_true, ↓reduceIte, bind_ok, hw, seq_lt32_spec, hwv]
+      simp only [hstmp, bind_ok, Bool.false_eq_true, ↓reduceIte]
     | On =>
-      simp only [hstmp, ↓reduceIte, bind_ok]
+      simp only [hstmp, bind_ok, ↓reduceIte]
       cases hss : seg.stamps with
-      | none => simp
+      | none => rfl
       | some p =>
         rcases p with ⟨tsval, tse⟩
-        simp only [seq_lt32_spec, bind_ok]
-        cases hlt1 : TcpProtoSpec.lt32 (UInt32.ofNat c.ts_recent.val) (UInt32.ofNat tsval.val) with
-        | true => simp [hlt1]
-        | false =>
-          simp only [hlt1, Bool.false_or, Bool.false_eq_true, ↓reduceIte, hw, bind_ok, seq_lt32_spec, hwv]
-          by_cases hteq : tsval = c.ts_recent
-          · subst hteq
-            cases hlt2 : TcpProtoSpec.lt32 (UInt32.ofNat (c.recv.next.val % 4294967296)) (UInt32.ofNat seg.seq.val) <;>
-              simp [hlt1, hlt2]
-          · cases hlt2 : TcpProtoSpec.lt32 (UInt32.ofNat (c.recv.next.val % 4294967296)) (UInt32.ofNat seg.seq.val) <;>
-              simp [hlt1, hteq, hlt2]
+        simp only [uncurry_apply_pair, seq_lt32_spec, bind_ok]
 
 /-! ## `time_wait_again_spec` -/
 
@@ -405,6 +416,7 @@ theorem after_ack_spec (c : conn.Conn B E) :
             cold_mask := c.cold_mask &&& ~~~conn.COLD_DEFERRED, timers := conn.Timers.NONE,
             send := { c.send with fin := .None },
             keep_alive_at := seq.FAR, user_timeout_at := seq.FAR,
+            keep_alive_owed := conn.KeepAlive.No,
             reopen := { c.reopen with tw_at_far := false },
             reports := { c.reports with close := .Normal, pending := true } }) ∧
         (c.state ≠ .FinWait1 → c.state ≠ .Closing → c.state ≠ .LastAck → step = .Go ∧ c' = c)) := by
@@ -938,6 +950,7 @@ theorem reset_settings_spec (c : conn.Conn B E) :
         user_timeout_ms := seq.FAR,
         keep_alive_at := seq.FAR,
         user_timeout_at := seq.FAR,
+        keep_alive_owed := conn.KeepAlive.No,
         retrans := conn.RetransLimits.DEFAULT,
         tos := 0#u8,
         hop_limit := none,

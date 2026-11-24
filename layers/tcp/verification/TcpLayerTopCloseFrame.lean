@@ -90,7 +90,8 @@ variable {Bf Rn : Type}
   {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
 
 theorem rmi_now {l l' : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {inc : Inc Msg}
-    (h : RowMatchesInc lwB lwE l nm r inc) (hl : toHostLog l' = toHostLog l) (x : U64) :
+    (h : RowMatchesInc lwB lwE l nm r inc) (hl : toHostLog l' = toHostLog l) (x : U64)
+    (hx : r.now.val ≤ x.val) :
     RowMatchesInc lwB lwE l' nm { r with now := x } inc where
   in_names := by rw [hl]; exact h.in_names
   not_ended := h.not_ended
@@ -113,7 +114,9 @@ theorem rmi_now {l l' : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {in
   rcv_sync := h.rcv_sync
   agreed_sync := h.agreed_sync
   our_syns_ws := h.our_syns_ws
-  ts_sync := h.ts_sync
+  ts_sync := fun hft hst tc htc => by
+    obtain ⟨h1, h2, h3, h4, h5, h6⟩ := h.ts_sync hft hst tc htc
+    exact ⟨h1, h2, h3, fun hinv => by dsimp only; have := h4 hinv; omega, h5, h6⟩
   settings_sync := h.settings_sync
   cong_sync := h.cong_sync
   ecn_sync := h.ecn_sync
@@ -123,12 +126,6 @@ theorem rmi_now {l l' : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {in
   send_buf_bytes := h.send_buf_bytes
   recv_buf_bytes := h.recv_buf_bytes
   recv_early_bytes := h.recv_early_bytes
-
-theorem rmi_back {l l' : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {inc : Inc Msg}
-    {x : U64} (h : RowMatchesInc lwB lwE l' nm { r with now := x } inc)
-    (hl : toHostLog l' = toHostLog l) :
-    RowMatchesInc lwB lwE l nm r inc :=
-  rmi_now h hl.symm r.now
 
 end rmi
 
@@ -176,7 +173,7 @@ def SlotWf (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (i : Usize)
       row.send.max.val < seq.LIMIT.val ∧
       row.send.max.val - row.send.una.val ≤ 1073741826 ∧
       row.send.window.val ≤ 1073741824 ∧
-      row.send.max_window.val < 1073741824 ∧
+      row.send.max_window.val ≤ 1073725440 ∧
       row.agreed.send_shift.val ≤ 14 ∧
       row.agreed.receive_shift.val ≤ 14 ∧
       seq.CYCLE.val ≤ row.recv.irs.val ∧
@@ -207,24 +204,37 @@ theorem slotWf_now {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)} {i 
   refine ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, ?_, ?_⟩
   · intro hst
     obtain ⟨w, inc, h1, h2, h3⟩ := a15 hst
-    exact ⟨w, inc, h1, rmi_now h2 hl x, h3⟩
+    exact ⟨w, inc, h1, rmi_now h2 hl x hx, h3⟩
   · intro hf
     obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14, b15, b16, b17, b18,
       b19, b20, b21, b22, b23, b24, b25, inc, h1, h2, h3⟩ := a16 hf
     exact ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14, b15, b16, b17, b18,
       b19, Nat.le_trans b20 hx, Nat.le_trans b21 hx, Nat.le_trans b22 hx,
-      b23, b24, b25, inc, h1, rmi_now h2 hl x, h3⟩
+      b23, b24, b25, inc, h1, rmi_now h2 hl x hx, h3⟩
 
 variable {s s' : Tcp M Bf Rn Rw Ow} {l l' : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
 
-theorem activeRowInc_back (hs : Step mem s s') (hl : toHostLog l' = toHostLog l)
+theorem activeRowInc_back {key : Std.Array U8 32#usize}
+    (hrows : RowsInv mem laws config key s cs l) (hs : Step mem s s')
     {i : Usize} {r' : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : ActiveRowInc mem laws s' cs l' i r' inc) :
     ∃ r x, r' = { r with now := x } ∧ r.now.val ≤ x.val ∧ ActiveRowInc mem laws s cs l i r inc := by
-  obtain ⟨hsl, hst, hlast, hm⟩ := h
+  obtain ⟨hsl, hst, hlast, _⟩ := h
   obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
   obtain ⟨x, rfl, hx, -⟩ := bumped_cases hb
-  exact ⟨r, x, rfl, hx, hsl0, hst, hlast, rmi_back hm hl⟩
+  have hwf := hrows.slot_wf i r hsl0
+  have hlast0_eq : slotRecordId i { r with now := x } = slotRecordId i r := rfl
+  rw [hlast0_eq] at hlast
+  by_cases hst_l : r.state = conn.State.Listen
+  · obtain ⟨-, inc0, hlast0, hm0, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hst_l
+    rw [hlast] at hlast0; obtain rfl := Option.some.inj hlast0
+    exact ⟨r, x, rfl, hx, hsl0, hst, hlast, hm0⟩
+  · have hft : HasFourTuple r.state := by
+      cases h0 : r.state <;> simp_all [HasFourTuple]
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+      inc0, hlast0, hm0, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    rw [hlast] at hlast0; obtain rfl := Option.some.inj hlast0
+    exact ⟨r, x, rfl, hx, hsl0, hst, hlast, hm0⟩
 
 /-- `TcpTopRel` survives a step that moves only clocks and adds only events
 no host reading sees. -/
@@ -377,8 +387,8 @@ theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
         hrows.closed_inc_ended nm hnm inc hinc (by
           rintro ⟨i, r, hsl, hst, hid, hm⟩
           obtain ⟨r', hsl', hb⟩ := slot_fwd hs hsl
-          obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
-          exact hnot ⟨i, _, hsl', hst, hid, rmi_now hm hl.host x⟩)
+          obtain ⟨x, rfl, hx, -⟩ := bumped_cases hb
+          exact hnot ⟨i, _, hsl', hst, hid, rmi_now hm hl.host x hx⟩)
       refine ⟨hend, ⟨net, hnet, h1, h2, h3, h5, h6, h7, h8, h9, h10⟩, fun hrec => ?_⟩
       obtain ⟨ha, hf⟩ := hack (hl.rec_back hrec)
       exact ⟨ackDeadlinesOkCalls_mono hl.sub ha, finishedAckOkCalls_mono hl.sub hf⟩
@@ -395,7 +405,7 @@ theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
       obtain ⟨x2, rfl, -, -⟩ := bumped_cases hb2
       exact hrows.unique_listen i j r1 r2 hij hs10 hs20 hl1 hl2 hp
     · intro i r' inc ha hftw
-      obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws hs hl.host ha
+      obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws config hrows hs ha
       exact hrows.reopen_saved_sync i r inc ha0 hftw
   · -- NotBeforeInv
     refine
@@ -405,17 +415,19 @@ theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
         time_wait_only := ?_
         user_timeout_valid := ?_
         idle_positive_and_eligible := ?_
+        idle_deadlines_exact := ?_
+        rtt_min_floor := ?_
         timers_wake_eq := ?_ }
     · intro i r' inc ha hre
-      obtain ⟨r, x, rfl, hx, ha0⟩ := activeRowInc_back laws hs hl.host ha
+      obtain ⟨r, x, rfl, hx, ha0⟩ := activeRowInc_back laws config hrows hs ha
       obtain ⟨t, ht, hle⟩ := hnb.rto_floor i r inc ha0 hre
       exact ⟨t, Nat.le_trans ht hx, hle⟩
     · intro i r' inc ha hre
-      obtain ⟨r, x, rfl, hx, ha0⟩ := activeRowInc_back laws hs hl.host ha
+      obtain ⟨r, x, rfl, hx, ha0⟩ := activeRowInc_back laws config hrows hs ha
       obtain ⟨t, ht, hle⟩ := hnb.persist_floor i r inc ha0 hre
       exact ⟨t, Nat.le_trans ht hx, hle⟩
     · intro i r' inc ha hst
-      obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws hs hl.host ha
+      obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws config hrows hs ha
       exact hnb.time_wait_exact i r inc ha0 hst
     · intro i r' hsl hst
       obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
@@ -433,6 +445,14 @@ theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
     · intro i r' hsl
       obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
       obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
+      exact hnb.idle_deadlines_exact i r hsl0
+    · intro i r' hsl
+      obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
+      obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
+      exact hnb.rtt_min_floor i r hsl0
+    · intro i r' hsl
+      obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
+      obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
       exact hnb.timers_wake_eq i r hsl0
   · -- DueInv
     have hcl := hs.clock_le
@@ -446,13 +466,13 @@ theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
         pending_reset_tracked := ?_
         pending_report_pullable := ?_ }
     · intro i r' inc ha hne
-      obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws hs hl.host ha
+      obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws config hrows hs ha
       exact hdue.owed_conn_replies i r inc ha0 hne
     · intro i r' inc ha hst hnx
-      obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws hs hl.host ha
+      obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws config hrows hs ha
       exact hdue.active_open_syn_due i r inc ha0 hst hnx
     · intro i r' inc idx rx ha hrx hneed hnot
-      obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws hs hl.host ha
+      obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws config hrows hs ha
       obtain ⟨h1, h2, h3, h4⟩ := hdue.ack_deadline_armed i r inc idx rx ha0 hrx hneed hnot
       refine ⟨h1, h2, h3, ?_⟩
       rcases h4 with h4 | ⟨h4a, h4b, h4c⟩ | h4
@@ -460,7 +480,7 @@ theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
       · exact Or.inr (Or.inl ⟨h4a, h4b, h4c.imp (ackDeferredBelow_mono hl.sub) (fun h => Nat.le_trans h hcl)⟩)
       · exact Or.inr (Or.inr h4)
     · intro i r' inc t0 ha ht0
-      obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws hs hl.host ha
+      obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws config hrows hs ha
       obtain ⟨h1, h2⟩ := hdue.unacked_rto_armed i r inc t0 ha0 ht0
       refine ⟨h1, ?_⟩
       rcases h2 with h2 | h2 | h2
@@ -468,7 +488,7 @@ theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
       · exact Or.inr (Or.inl h2)
       · exact Or.inr (Or.inr (Nat.le_trans h2 (Nat.add_le_add_right hcl _)))
     · intro i r' inc b ha hpw hbuf
-      obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws hs hl.host ha
+      obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws config hrows hs ha
       obtain ⟨h1, h2⟩ := hdue.zwp_armed i r inc b ha0 hpw hbuf
       refine ⟨fun he => ?_, fun he => ?_⟩
       · rcases h1 he with h | h | h
@@ -480,14 +500,14 @@ theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
         · exact Or.inr (Or.inl h)
         · exact Or.inr (Or.inr (Nat.le_trans h (Nat.add_le_add_right hcl _)))
     · intro i r' inc ha hf
-      obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws hs hl.host ha
+      obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws config hrows hs ha
       exact hdue.fin_queued_progress i r inc ha0 hf
     · intro i r' hsl hre
       obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
       obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
       exact hdue.pending_reset_tracked i r hsl0 hre
     · intro i r' inc ha hno
-      obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws hs hl.host ha
+      obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws config hrows hs ha
       obtain ⟨h1, h2⟩ := hdue.pending_report_pullable i r inc ha0 hno
       exact ⟨h1, by rw [hs.reports_owed]; exact h2⟩
 

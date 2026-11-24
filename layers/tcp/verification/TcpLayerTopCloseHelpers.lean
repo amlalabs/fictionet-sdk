@@ -1200,4 +1200,117 @@ theorem arm_idle_finWait1_notBefore {Bf Rn : Type} {c : conn.Conn Bf Rn} {now1 :
       · simp only [hp, hw0, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hfut_ne ⊢
         exact hrest (by rintro ⟨h1, -, -, -⟩; exact hw0 h1) hfut_ne
 
+theorem closed_idle_deadlines_exact {Bf Rn : Type} {row : conn.Conn Bf Rn}
+    (hst : row.state = conn.State.Closed)
+    (htim : row.timers = conn.Timers.NONE)
+    (hka : row.keep_alive_at = seq.FAR)
+    (hut : row.user_timeout_at = seq.FAR)
+    (how : row.keep_alive_owed = conn.KeepAlive.No) :
+    row.timers.idle.val = min row.keep_alive_at.val row.user_timeout_at.val ∧
+    (row.idle = conn.Idle.Off →
+      row.keep_alive_at = seq.FAR ∧
+      row.user_timeout_at = seq.FAR ∧
+      row.keep_alive_owed = conn.KeepAlive.No) ∧
+    (row.idle = conn.Idle.On →
+      row.keep_alive_at.val = keepAliveDeadline row ∧
+      row.user_timeout_at.val = userTimeoutDeadline row) := by
+  refine ⟨by rw [htim, hka, hut]; simp [conn.Timers.NONE],
+    fun _ => ⟨hka, hut, how⟩,
+    fun _ => ⟨by unfold keepAliveDeadline; simp [hst, hka],
+      by unfold userTimeoutDeadline; simp [hst, hut]⟩⟩
+
+theorem connRtoU64_val_eq {Bf Rn : Type} (c : conn.Conn Bf Rn) :
+    (TcpLayerTopCloseSpec.connRtoU64 c).val = min c.rtt.rto.val seq.FAR.val := by
+  unfold TcpLayerTopCloseSpec.connRtoU64
+  have hfar : seq.FAR.val = 18446744073709551615 := by
+    simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+  have hcast_far : (UScalar.cast .U128 seq.FAR).val = seq.FAR.val := by
+    rw [UScalar.cast_val_eq]; simp [UScalarTy.numBits, hfar]
+  by_cases hgt : c.rtt.rto > UScalar.cast .U128 seq.FAR
+  · have hgtv : seq.FAR.val < c.rtt.rto.val := by
+      have : (UScalar.cast .U128 seq.FAR).val < c.rtt.rto.val := hgt
+      omega
+    simp only [hgt, ↓reduceIte]; omega
+  · have hlev : c.rtt.rto.val ≤ seq.FAR.val := by
+      have : ¬ ((UScalar.cast .U128 seq.FAR).val < c.rtt.rto.val) := hgt
+      omega
+    simp only [hgt, ↓reduceIte]
+    rw [UScalar.cast_val_eq]
+    have h64 : 2 ^ UScalarTy.U64.numBits = 18446744073709551616 := by simp [UScalarTy.numBits]
+    rw [h64, Nat.mod_eq_of_lt (by omega)]
+    omega
+
+theorem finWait1UserTimeout_val_eq_userTimeoutDeadline {Bf Rn : Type}
+    (c r' : conn.Conn Bf Rn)
+    (hst : r'.state = conn.State.FinWait1)
+    (h1 : r'.user_timeout_ms = c.user_timeout_ms)
+    (h2 : r'.send.window = c.send.window)
+    (h3 : r'.probe_answered = c.probe_answered)
+    (h4 : r'.send.max = c.send.max)
+    (h5 : r'.send.una = c.send.una)
+    (h6 : r'.outstanding_since = c.outstanding_since)
+    (h7 : r'.keep_alive_ms = c.keep_alive_ms)
+    (h8 : r'.probes_unanswered = c.probes_unanswered)
+    (h9 : r'.last_heard = c.last_heard)
+    (h10 : r'.keep_alive_from = c.keep_alive_from)
+    (h11 : r'.rtt.rto = c.rtt.rto) :
+    (TcpLayerTopCloseSpec.finWait1UserTimeout c).val = userTimeoutDeadline r' := by
+  have hfar : seq.FAR.val = 18446744073709551615 := by
+    simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+  have hmax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
+    rw [UScalar.max_def]; simp [UScalarTy.numBits]
+  have hsat : ∀ a b : U64, (core.num.U64.saturating_add a b).val = min (a.val + b.val) seq.FAR.val := fun a b => by
+    rw [core.num.U64.saturating_add_val_eq, hmax, hfar]; omega
+  have hmax64 : ∀ a b : U64, (TcpLayerTopCloseSpec.max64Val a b).val = max a.val b.val := fun a b => by
+    unfold TcpLayerTopCloseSpec.max64Val
+    by_cases h : a < b
+    · have hv : a.val < b.val := h; simp only [h, ↓reduceIte]; omega
+    · have hv : ¬ (a.val < b.val) := h; simp only [h, ↓reduceIte]; omega
+  unfold TcpLayerTopCloseSpec.finWait1UserTimeout userTimeoutDeadline
+  rw [hst, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11]
+  by_cases hms : c.user_timeout_ms = seq.FAR
+  · simp [hms]
+  · simp only [hms, ↓reduceIte, Bool.false_eq_true, or_false]
+    have hbranch :
+        (if c.send.max > c.send.una then core.num.U64.saturating_add c.outstanding_since c.user_timeout_ms
+         else if (c.keep_alive_ms != seq.FAR) && (c.probes_unanswered >= 2#u8) then
+           TcpLayerTopCloseSpec.max64Val (core.num.U64.saturating_add c.last_heard c.user_timeout_ms)
+             (core.num.U64.saturating_add c.keep_alive_from (TcpLayerTopCloseSpec.connRtoU64 c))
+         else seq.FAR).val =
+        if c.send.una.val < c.send.max.val then
+          min (c.outstanding_since.val + c.user_timeout_ms.val) seq.FAR.val
+        else if c.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ c.probes_unanswered.val then
+          max (min (c.last_heard.val + c.user_timeout_ms.val) seq.FAR.val)
+            (min (c.keep_alive_from.val + min c.rtt.rto.val seq.FAR.val) seq.FAR.val)
+        else seq.FAR.val := by
+      by_cases hgt : c.send.max > c.send.una
+      · have hgtv : c.send.una.val < c.send.max.val := hgt
+        simp only [hgt, hgtv, ↓reduceIte, hsat]
+      · have hngtv : ¬ (c.send.una.val < c.send.max.val) := hgt
+        simp only [hgt, hngtv, ↓reduceIte]
+        by_cases hka : c.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ c.probes_unanswered.val
+        · have hkab : ((c.keep_alive_ms != seq.FAR) && (c.probes_unanswered >= 2#u8)) = true := by
+            simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq]
+            exact ⟨hka.1, hka.2⟩
+          simp only [hkab, ↓reduceIte]
+          split_ifs
+          rw [hmax64, hsat, hsat, connRtoU64_val_eq]
+        · have hkab : ((c.keep_alive_ms != seq.FAR) && (c.probes_unanswered >= 2#u8)) = false := by
+            cases hb : ((c.keep_alive_ms != seq.FAR) && (c.probes_unanswered >= 2#u8))
+            · rfl
+            · simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at hb
+              exact absurd ⟨hb.1, hb.2⟩ hka
+          simp only [hkab, Bool.false_eq_true, ↓reduceIte]
+          split_ifs
+          rfl
+    cases hp : c.probe_answered with
+    | Yes =>
+      by_cases hw : c.send.window = 0#u64
+      · simp [hw]
+      · simp only [hw, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte, false_and]
+        exact hbranch
+    | No =>
+      simp only [Bool.and_false, Bool.false_eq_true, ↓reduceIte, and_false, false_and]
+      exact hbranch
+
 end TcpLayerTopCloseHelpers

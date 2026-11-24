@@ -267,9 +267,9 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
     intro j r inc
     constructor
     · rintro ⟨hsl, hst, hlast, hm⟩
-      exact ⟨(hslotIff j r).mp hsl, hst, hlast, rmi_now hm hh.symm r.now⟩
+      exact ⟨(hslotIff j r).mp hsl, hst, hlast, rmi_now hm hh.symm r.now (Nat.le_refl _)⟩
     · rintro ⟨hsl, hst, hlast, hm⟩
-      exact ⟨(hslotIff j r).mpr hsl, hst, hlast, rmi_now hm hh r.now⟩
+      exact ⟨(hslotIff j r).mpr hsl, hst, hlast, rmi_now hm hh r.now (Nat.le_refl _)⟩
   refine { kept := hk, clock_inv := ?_, host_queue := ?_, witness := ⟨cs, ?_, ?_, ?_, ?_⟩ }
   · refine
       { key_eq := hc.key_eq
@@ -340,7 +340,7 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
           obtain ⟨hend, ⟨net, hnet, h1, h2, h3, h5, h6, h7, h8, h9, h10⟩, hack⟩ :=
             hrows.closed_inc_ended nm hnm inc hinc (by
               rintro ⟨i, r, hsl, hst, hid, hm⟩
-              exact hnot ⟨i, r, (hslotIff i r).mpr hsl, hst, hid, rmi_now hm hh r.now⟩)
+              exact hnot ⟨i, r, (hslotIff i r).mpr hsl, hst, hid, rmi_now hm hh r.now (Nat.le_refl _)⟩)
           refine ⟨hend, ⟨net, hnet, h1, h2, h3, h5, h6, h7, h8, h9, h10⟩, fun hrec => ?_⟩
           obtain ⟨ha, hf⟩ := hack (hrecBack hrec)
           exact ⟨ackDeadlinesOkCalls_mono hsub ha, finishedAckOkCalls_mono hsub hf⟩
@@ -357,6 +357,10 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         user_timeout_valid := fun i r hsl => hnb.user_timeout_valid i r ((hslotIff i r).mp hsl)
         idle_positive_and_eligible := fun i r hsl =>
           hnb.idle_positive_and_eligible i r ((hslotIff i r).mp hsl)
+        idle_deadlines_exact := fun i r hsl =>
+          hnb.idle_deadlines_exact i r ((hslotIff i r).mp hsl)
+        rtt_min_floor := fun i r hsl =>
+          hnb.rtt_min_floor i r ((hslotIff i r).mp hsl)
         timers_wake_eq := fun i r hsl => hnb.timers_wake_eq i r ((hslotIff i r).mp hsl) }
   · refine
       { owed_conn_replies := fun i r inc ha =>
@@ -510,7 +514,7 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
       have hm0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i r) r inc :=
         rmi_reports (r := { r with reports := rs }) (rs := r.reports) hen.symm hm hhost.symm
       exact Or.inl ⟨rfl, rfl, hslI, hst, hlast, hm0⟩
-    · exact Or.inr ⟨hne, hsl0, hst, hlast, rmi_now hm hhost.symm r'.now⟩
+    · exact Or.inr ⟨hne, hsl0, hst, hlast, rmi_now hm hhost.symm r'.now (Nat.le_refl _)⟩
   refine { kept := hk, clock_inv := ?_, host_queue := ?_, witness := ⟨cs, ?_, ?_, ?_, ?_⟩ }
   · refine
       { key_eq := hc.key_eq
@@ -640,7 +644,7 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
               · subst j; subst r0
                 exact hnot ⟨i, { r with reports := rs }, hsl', hst, hid,
                   rmi_reports hen hm hhost⟩
-              · exact hnot ⟨j, r0, hsl', hst, hid, rmi_now hm hhost r0.now⟩)
+              · exact hnot ⟨j, r0, hsl', hst, hid, rmi_now hm hhost r0.now (Nat.le_refl _)⟩)
           refine ⟨hend, ⟨net, hnet, h1, h2, h3, h5, h6, h7, h8, h9, h10⟩, fun hrec => ?_⟩
           obtain ⟨ha, hf⟩ := hack (hrecBack hrec)
           exact ⟨ackDeadlinesOkCalls_mono hsub ha, finishedAckOkCalls_mono hsub hf⟩
@@ -687,6 +691,14 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
           rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
           · subst j; subst r'; exact hnb.idle_positive_and_eligible i r hslI
           · exact hnb.idle_positive_and_eligible j r' hsl0
+        idle_deadlines_exact := fun j r' hsl => by
+          rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
+          · subst j; subst r'; exact hnb.idle_deadlines_exact i r hslI
+          · exact hnb.idle_deadlines_exact j r' hsl0
+        rtt_min_floor := fun j r' hsl => by
+          rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
+          · subst j; subst r'; exact hnb.rtt_min_floor i r hslI
+          · exact hnb.rtt_min_floor j r' hsl0
         timers_wake_eq := fun j r' hsl => by
           rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
           · subst j; subst r'; exact hnb.timers_wake_eq i r hslI

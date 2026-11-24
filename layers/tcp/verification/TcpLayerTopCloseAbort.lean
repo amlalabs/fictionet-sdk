@@ -325,6 +325,7 @@ private theorem call_abort_tw_expired
         send := { r.send with fin := conn.Fin.None },
         keep_alive_at := seq.FAR,
         user_timeout_at := seq.FAR,
+        keep_alive_owed := conn.KeepAlive.No,
         reopen := { r.reopen with tw_at_far := false },
         reports := { r.reports with close := conn.CloseReport.Normal, pending := true } }) :
     CallObl mem laws config key s l h now (.Abort nm, data, out) := by
@@ -359,6 +360,7 @@ private theorem call_abort_tw_expired
       send := { r.send with fin := conn.Fin.None },
       keep_alive_at := seq.FAR,
       user_timeout_at := seq.FAR,
+      keep_alive_owed := conn.KeepAlive.No,
       reopen := { r.reopen with tw_at_far := false },
       reports := { r.reports with close := conn.CloseReport.Normal, pending := true } } := ⟨_, rfl⟩
   have hst1 : r1.state = conn.State.Closed := by rw [hr1_eq]
@@ -893,6 +895,14 @@ private theorem call_abort_tw_expired
           rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
           · rw [htim1] at hne0; exact absurd (by simp [conn.Timers.NONE]) hne0
           · exact hnb.idle_positive_and_eligible j r' hsl0 hne0
+        idle_deadlines_exact := fun j r' hsl => by
+          rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+          · exact closed_idle_deadlines_exact hst1 htim1 (by rw [hr1_eq]) (by rw [hr1_eq]) (by rw [hr1_eq])
+          · exact hnb.idle_deadlines_exact j r' hsl0
+        rtt_min_floor := fun j r' hsl => by
+          rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+          · rw [hr1_eq]; exact hnb.rtt_min_floor nm.row r hslI
+          · exact hnb.rtt_min_floor j r' hsl0
         timers_wake_eq := fun j r' hsl => by
           rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
           · rw [htim1]; exact timers_none_wake_eq
@@ -1909,6 +1919,14 @@ theorem call_abort
               rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
               · rw [htim1] at hne0; exact absurd (by simp [conn.Timers.NONE]) hne0
               · exact hnb.idle_positive_and_eligible j r' hsl0 hne0
+            idle_deadlines_exact := fun j r' hsl => by
+              rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+              · exact closed_idle_deadlines_exact hst1 htim1 (by rw [hr1_eq]) (by rw [hr1_eq]) (by rw [hr1_eq])
+              · exact hnb.idle_deadlines_exact j r' hsl0
+            rtt_min_floor := fun j r' hsl => by
+              rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+              · rw [hr1_eq]; exact hnb.rtt_min_floor nm.row r hslI
+              · exact hnb.rtt_min_floor j r' hsl0
             timers_wake_eq := fun j r' hsl => by
               rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
               · rw [htim1]; exact timers_none_wake_eq
@@ -2438,6 +2456,14 @@ theorem call_abort
               rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
               · rw [htim1] at hne0; exact absurd (by simp [conn.Timers.NONE]) hne0
               · exact hnb.idle_positive_and_eligible j r' hsl0 hne0
+            idle_deadlines_exact := fun j r' hsl => by
+              rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+              · exact closed_idle_deadlines_exact hst1 htim1 (by rw [hr1_eq]) (by rw [hr1_eq]) (by rw [hr1_eq])
+              · exact hnb.idle_deadlines_exact j r' hsl0
+            rtt_min_floor := fun j r' hsl => by
+              rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+              · rw [hr1_eq]; exact hnb.rtt_min_floor nm.row r hslI
+              · exact hnb.rtt_min_floor j r' hsl0
             timers_wake_eq := fun j r' hsl => by
               rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
               · rw [htim1]; exact timers_none_wake_eq

@@ -569,8 +569,10 @@ private theorem call_close_sync
       rcv_sync := fun _ _ => by rw [hinc1_proto, hr1_eq']; exact hm.rcv_sync hft_r hr_ne_ss
       agreed_sync := fun _ _ => by rw [hr1_eq']; exact hm.agreed_sync hft_r hr_ne_ss
       our_syns_ws := by rw [hinc1_proto]; exact hm.our_syns_ws
-      ts_sync := fun _ hts0 => by
-        rw [hinc1_proto]; rw [hr1_eq'] at hts0 ⊢; exact hm.ts_sync hft_r hts0
+      ts_sync := fun _ hts0 tc htc => by
+        rw [hinc1_proto] at htc; rw [hr1_eq'] at hts0 ⊢
+        obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hm.ts_sync hft_r hts0 tc htc
+        exact ⟨h1, h2, h3, fun hinv => by dsimp only; have := h4 hinv; have := hX.1; omega, h5, h6⟩
       settings_sync := by
         rw [hinc1_ent, nagleOn_snoc_close, cubicOn_snoc_close, r2Now_snoc_close,
           userTimeoutNow_snoc_close, keepAliveNow_snoc_close, reportsOn_snoc_close,
@@ -1057,6 +1059,44 @@ private theorem call_close_sync
             obtain ⟨hel, ta, hta, hlt0⟩ := htm_idle hne0
             exact ⟨hel, ta, by rw [hr1_eq']; exact hta, by rw [hr1_eq']; exact hlt0⟩
           · exact hnb.idle_positive_and_eligible j r' hsl0 hne0
+        idle_deadlines_exact := fun j r' hsl => by
+          rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+          · obtain ⟨hmin0, hoff0, hon0⟩ := hnb.idle_deadlines_exact nm.row r hslI
+            rcases hsync_st with hst | hst | hst
+            · have hr1_s := (hsr_cw_sp hfin_none (Or.inl hst)).2
+              rw [hr1_s]
+              exact ⟨hmin0, hoff0, fun hi => by
+                obtain ⟨hka0, hut0⟩ := hon0 hi
+                exact ⟨by rw [hka0]; rfl, by rw [hut0]; rfl⟩⟩
+            · cases hi : r.idle with
+              | Off =>
+                have hr1_s := (hest_sp hfin_none hst).2.1 hi
+                rw [hr1_s]
+                exact ⟨hmin0, fun _ => hoff0 hi, fun h => by rw [hi] at h; cases h⟩
+              | On =>
+                obtain ⟨w, _, hr1_s⟩ := (hest_sp hfin_none hst).2.2 hi
+                have hfut_eq : TcpLayerTopCloseSpec.finWait1UserTimeout { r with now := X } =
+                    TcpLayerTopCloseSpec.finWait1UserTimeout r := rfl
+                rw [hfut_eq] at hr1_s
+                rw [hr1_s]
+                have hfar : seq.FAR.val = 18446744073709551615 := by
+                  simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+                have hfut_le : (TcpLayerTopCloseSpec.finWait1UserTimeout r).val ≤ seq.FAR.val := by
+                  have hb := (TcpLayerTopCloseSpec.finWait1UserTimeout r).hBounds
+                  change _ < 2 ^ 64 at hb; omega
+                refine ⟨by dsimp only; omega, (fun h => by rw [hi] at h; cases h), fun _ => ⟨?_, ?_⟩⟩
+                · unfold keepAliveDeadline; simp
+                · exact finWait1UserTimeout_val_eq_userTimeoutDeadline r _ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+            · have hr1_s := (hsr_cw_sp hfin_none (Or.inr hst)).2
+              rw [hr1_s]
+              exact ⟨hmin0, hoff0, fun hi => by
+                obtain ⟨hka0, hut0⟩ := hon0 hi
+                exact ⟨by rw [hka0]; rfl, by rw [hut0]; rfl⟩⟩
+          · exact hnb.idle_deadlines_exact j r' hsl0
+        rtt_min_floor := fun j r' hsl => by
+          rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+          · rw [hr1_eq']; exact hnb.rtt_min_floor nm.row r hslI
+          · exact hnb.rtt_min_floor j r' hsl0
         timers_wake_eq := fun j r' hsl => by
           rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
           · rw [hr1_eq']; exact htm_wake
@@ -1539,6 +1579,7 @@ theorem call_close
               timers := conn.Timers.NONE,
               keep_alive_at := seq.FAR,
               user_timeout_at := seq.FAR,
+              keep_alive_owed := conn.KeepAlive.No,
               reopen := { r.reopen with tw_at_far := false },
               reports := { r.reports with close := conn.CloseReport.Closing, pending := true },
               send := { r.send with
@@ -1937,6 +1978,14 @@ theorem call_close
                   rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
                   · rw [htim1] at hne0; exact absurd (by simp [conn.Timers.NONE]) hne0
                   · exact hnb.idle_positive_and_eligible j r' hsl0 hne0
+                idle_deadlines_exact := fun j r' hsl => by
+                  rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+                  · exact closed_idle_deadlines_exact hst1 htim1 (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq'])
+                  · exact hnb.idle_deadlines_exact j r' hsl0
+                rtt_min_floor := fun j r' hsl => by
+                  rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+                  · rw [hr1_eq']; exact hnb.rtt_min_floor nm.row r hslI
+                  · exact hnb.rtt_min_floor j r' hsl0
                 timers_wake_eq := fun j r' hsl => by
                   rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
                   · rw [htim1]; exact timers_none_wake_eq
@@ -2018,6 +2067,7 @@ theorem call_close
                 timers := conn.Timers.NONE,
                 keep_alive_at := seq.FAR,
                 user_timeout_at := seq.FAR,
+                keep_alive_owed := conn.KeepAlive.No,
                 reopen := { r.reopen with tw_at_far := false },
                 send := { r.send with
                   fin := conn.Fin.None,
@@ -2396,6 +2446,14 @@ theorem call_close
                   rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
                   · rw [htim1] at hne0; exact absurd (by simp [conn.Timers.NONE]) hne0
                   · exact hnb.idle_positive_and_eligible j r' hsl0 hne0
+                idle_deadlines_exact := fun j r' hsl => by
+                  rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+                  · exact closed_idle_deadlines_exact hst1 htim1 (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq'])
+                  · exact hnb.idle_deadlines_exact j r' hsl0
+                rtt_min_floor := fun j r' hsl => by
+                  rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+                  · rw [hr1_eq']; exact hnb.rtt_min_floor nm.row r hslI
+                  · exact hnb.rtt_min_floor j r' hsl0
                 timers_wake_eq := fun j r' hsl => by
                   rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
                   · rw [htim1]; exact timers_none_wake_eq

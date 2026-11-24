@@ -46,6 +46,7 @@ theorem close_row_spec (c : conn.Conn B E) :
         send := { c.send with fin := conn.Fin.None },
         keep_alive_at := seq.FAR,
         user_timeout_at := seq.FAR,
+        keep_alive_owed := conn.KeepAlive.No,
         reopen := { c.reopen with tw_at_far := false } } := by
   unfold arrive.Conn.close_row
   cases h : c.reset <;> simp [lift, h, resetOwes]
@@ -200,6 +201,7 @@ theorem close_spec (c : conn.Conn B E) :
           send := { c.send with fin := conn.Fin.None },
           keep_alive_at := seq.FAR,
           user_timeout_at := seq.FAR,
+          keep_alive_owed := conn.KeepAlive.No,
           reopen := { c.reopen with tw_at_far := false } }) ∧
       (c.send.fin = conn.Fin.None → c.state = conn.State.SynSent →
         res = .Ok () ∧
@@ -212,6 +214,7 @@ theorem close_spec (c : conn.Conn B E) :
           timers := conn.Timers.NONE,
           keep_alive_at := seq.FAR,
           user_timeout_at := seq.FAR,
+          keep_alive_owed := conn.KeepAlive.No,
           reopen := { c.reopen with tw_at_far := false },
           reports := if c.send.buffer.len.val > 0
             then { c.reports with close := conn.CloseReport.Closing, pending := true }
@@ -337,6 +340,7 @@ theorem abort_spec (c : conn.Conn B E) :
           timers := conn.Timers.NONE,
           keep_alive_at := seq.FAR,
           user_timeout_at := seq.FAR,
+          keep_alive_owed := conn.KeepAlive.No,
           reopen := { c.reopen with tw_at_far := false },
           reset := c'.reset,
           send := { c.send with
@@ -429,6 +433,7 @@ theorem tick_time_wait_due_spec (c : conn.Conn B E) (now : U64)
         send := { c.send with fin := conn.Fin.None },
         keep_alive_at := seq.FAR,
         user_timeout_at := seq.FAR,
+        keep_alive_owed := conn.KeepAlive.No,
         reopen := { c.reopen with tw_at_far := false },
         reports := { c.reports with close := conn.CloseReport.Normal, pending := true } } := by
   unfold output.Conn.tick
@@ -592,6 +597,7 @@ theorem host_abort_spec (hR : Machines.Storage.RowsLawful mem.fictionet_corelaye
             send := { r.send with fin := conn.Fin.None },
             keep_alive_at := seq.FAR,
             user_timeout_at := seq.FAR,
+            keep_alive_owed := conn.KeepAlive.No,
             reopen := { r.reopen with tw_at_far := false },
             reports := { r.reports with close := conn.CloseReport.Normal, pending := true } }
           ans = .Refused .ConnectionDoesNotExist ∧
@@ -701,6 +707,7 @@ theorem host_abort_spec (hR : Machines.Storage.RowsLawful mem.fictionet_corelaye
           send := { r.send with fin := conn.Fin.None },
           keep_alive_at := seq.FAR,
           user_timeout_at := seq.FAR,
+          keep_alive_owed := conn.KeepAlive.No,
           reopen := { r.reopen with tw_at_far := false },
           reports := { r.reports with close := conn.CloseReport.Normal, pending := true } }
         have hab1 : user.Conn.abort mem.coreconvertAsRefSelf_BufferSliceU8Inst
