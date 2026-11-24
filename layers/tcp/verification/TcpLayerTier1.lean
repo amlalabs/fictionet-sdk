@@ -331,7 +331,7 @@ theorem r1_r2_thresholds_rfc {B E : Type}
       c'.sacked.len = 0#usize) ∧
     (zwpAnswered → c'.state = c.state) ∧
     ((¬ (r2.val < seq.FAR.val ∧ r2.val ≤ elapsed ∧ ¬ zwpAnswered) ∧
-      c.retrans.r1_advised = false ∧ c.retrans.r1_ms.val ≤ elapsed) →
+      c.retrans.r1_advised = false ∧ c.retrans.r1_ms.val ≤ elapsed ∧ ¬ zwpAnswered) →
       c'.retrans.r1_advised = true ∧
       c'.retrans.negative_advice_owed = true ∧
       (c.reports.enabled = .On → c'.reports.r1 = true ∧ c'.reports.pending = true)) ∧
@@ -416,7 +416,7 @@ theorem r1_r2_thresholds_rfc {B E : Type}
     subst hc'
     refine ⟨fun hp => False.elim (hnot_p (by rw [hr2_def, hsyn_def]; exact hp)),
       fun _ => rfl, ?_, ⟨hdef.1, hdef.2.2⟩⟩
-    rintro ⟨_, hnot_adv, hel_r1⟩
+    rintro ⟨_, hnot_adv, hel_r1, hnot_zwp⟩
     have hge_r1 : el ≥ c.retrans.r1_ms := by
       show c.retrans.r1_ms.val ≤ el.val
       omega
@@ -438,7 +438,15 @@ theorem r1_r2_thresholds_rfc {B E : Type}
         exact ⟨hb1, hb2, fun _ => by simp [hrep]⟩
     · rename_i hno_r1
       exfalso; apply hno_r1
-      simp [hnot_adv, hge_r1]
+      rw [Bool.and_eq_true, Bool.and_eq_true, hnot_adv, decide_eq_true (by decide),
+        decide_eq_true hge_r1, decide_eq_true_eq]
+      refine ⟨⟨rfl, rfl⟩, fun hz => hnot_zwp ?_⟩
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hz
+      refine ⟨hz.1.1, hb_iff.mp hz.1.2, ?_⟩
+      rw [← hsyn_def]
+      cases syn
+      · rfl
+      · exact False.elim (hz.2 rfl)
 
 /-! ## Gap 2: Karn's algorithm for non-Timestamp RTT sampling -/
 
