@@ -181,7 +181,7 @@ impl<'c> Wire<'c> {
     /// `interface`, relayed by `relay` when it is not 0.
     fn deliver(&mut self, run: &Run, send: &Send, interface: u32, relay: u32) -> Outcome {
         let mut bytes = Vec::new();
-        encode(send, run.c.config(), &mut bytes);
+        encode(send, run.c.config(), run.c.values(), &mut bytes);
         if relay != 0 {
             bytes[24..28].copy_from_slice(&relay.to_be_bytes());
         }
@@ -218,7 +218,7 @@ fn client(hw: [u8; 6]) -> Run {
     Run::new(cfg, Draw::Middle)
 }
 
-fn config_for(hw: [u8; 6]) -> fictionet_engine_dhcp::ClientConfig {
+fn config_for(hw: [u8; 6]) -> Settings {
     support::config(hw)
 }
 
@@ -901,7 +901,7 @@ fn malformed_requests_are_refused_or_ignored() {
     let mut run = Run::new(config_for(HW), Draw::Middle);
     let discover = run.discover();
     let mut bytes = Vec::new();
-    encode(&discover, run.c.config(), &mut bytes);
+    encode(&discover, run.c.config(), run.c.values(), &mut bytes);
     let mut short = [0; 100];
     assert_eq!(
         wire.server.receive(&bytes, SERVER, &mut short),

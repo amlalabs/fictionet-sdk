@@ -33,7 +33,12 @@
 //! buffer `B` (an owned range, such as a reference-counted slice): an
 //! offer, a lease and a configuration notice keep that buffer and its
 //! codec reading, and read option values from it when they are needed.
-//! Nothing is allocated after [`Client::new`].
+//!
+//! Memory comes from the caller. The configuration ([`ClientConfig`]) is
+//! read in place for the client's whole life. [`layout`] computes the
+//! arena a configuration needs, where option values split over several
+//! instances are joined; the caller makes it once and hands it to
+//! [`Client::new`] as [`Arenas`]. The client allocates nothing.
 //!
 //! Each public call first runs the timers that are due (expiry first),
 //! then handles its input, then runs the timers its input made due, as
@@ -46,7 +51,10 @@
 #[cfg(test)]
 extern crate std;
 
-extern crate alloc;
+// The tests share the test suites' configuration builder, which names the
+// crate.
+#[cfg(test)]
+extern crate self as fictionet_engine_dhcp;
 
 mod values;
 
@@ -55,12 +63,10 @@ pub mod server;
 #[cfg(test)]
 mod tests;
 
-use alloc::vec;
-use alloc::vec::Vec;
-
 use fictionet_core::{Queue, Time};
 use fictionet_proto_dhcp::dhcp;
 
+pub use server::Span;
 pub use values::{configuration_code, valid};
 
 /// The limited broadcast address 255.255.255.255.
@@ -219,26 +225,29 @@ impl<B> Received<B> {
     }
 }
 
-/// RFC 2132 sections 3 to 9: a configured parameter value.
-#[derive(Clone, Debug)]
+/// RFC 2132 sections 3 to 9: a configured parameter value. A list or a
+/// string is a span of the values arena ([`Memory::Values`]) holding it in
+/// the option's form: addresses and numbers as big-endian octets, four per
+/// address, eight per pair, two per 16-bit number.
+#[derive(Clone, Copy, Debug)]
 pub enum Value {
     Addr(u32),
-    Addrs(Vec<u32>),
-    AddrPairs(Vec<(u32, u32)>),
+    Addrs(Span),
+    AddrPairs(Span),
     I32(i32),
     U32(u32),
     U16(u16),
     U8(u8),
     Flag(bool),
-    Text(Vec<u8>),
-    Opaque(Vec<u8>),
-    U16s(Vec<u16>),
+    Text(Span),
+    Opaque(Span),
+    U16s(Span),
     /// RFC 2132 section 8.7: B, P, M and H node, as 1, 2, 4 and 8.
     NodeType(u8),
 }
 
 /// A configured parameter: an option code and its value.
-#[derive(Clone, Debug)]
+#[derive(Clone, Copy, Debug)]
 pub struct Parameter {
     pub code: u8,
     pub value: Value,
@@ -506,35 +515,53 @@ impl HostContext {
     };
 }
 
-/// The interface's fixed configuration (`ClientConfig`). The client's
-/// fallback parameters are `defaults` followed by the Host Requirements
-/// defaults for `host` whose codes `defaults` lacks
+/// The client identifier the client sends (option 61, RFC 2132 section
+/// 9.14).
+#[derive(Clone, Copy, Debug)]
+pub enum ClientId {
+    /// None: servers know the client by 'chaddr' (RFC 2131 section 4.2).
+    Absent,
+    /// 'htype' followed by the hardware address: "it MAY consist of a
+    /// hardware type and hardware address" (RFC 2132 section 9.14).
+    Hardware,
+    /// These octets of the values arena.
+    Octets(Span),
+}
+
+/// The interface's fixed configuration (`ClientConfig`). Its octets
+/// (identifiers, lists, parameter values) are spans of the values arena
+/// ([`Memory::Values`]), its explicit fallback parameters the rows of the
+/// defaults arena, and the vendor classes it recognizes the spans in the
+/// vendors arena; all are read in place for the client's whole life. The
+/// client's fallback parameters are the explicit ones followed by the Host
+/// Requirements defaults for `host` whose codes those lack
 /// (`ClientConfig.fallback`). Retransmission uses the recommended backoff:
 /// 4, 8, 16, 32 and then 64 seconds, each with up to a second of uniform
 /// jitter either way (RFC 2131 section 4.1).
-#[derive(Debug)]
+#[derive(Clone, Copy, Debug)]
 pub struct ClientConfig {
     pub htype: u8,
-    /// At most 16 octets.
-    pub hw_addr: Vec<u8>,
-    pub client_id: Option<Vec<u8>>,
-    pub prl: Option<Vec<u8>>,
-    pub vendor_class: Option<Vec<u8>>,
+    /// The length of the hardware address, at most 16 (RFC 2131 section
+    /// 2, 'hlen').
+    pub hlen: u8,
+    /// The hardware address: its first `hlen` octets (RFC 2131 section 2,
+    /// 'chaddr').
+    pub chaddr: [u8; 16],
+    pub client_id: ClientId,
+    pub prl: Option<Span>,
+    pub vendor_class: Option<Span>,
     pub requested_ip: Option<u32>,
     pub requested_lease: Option<Duration>,
     pub known_server: Option<u32>,
     pub maximum_size: u16,
     pub can_receive_unconfigured_unicast: bool,
-    /// Explicit local fallback settings, each with a configuration code
-    /// (RFC 2132 sections 3 to 8). [`Client::new`] moves them into the
-    /// client's fallback list ([`Client::fallback`]), so the stored
-    /// configuration's list is empty.
-    pub defaults: Vec<Parameter>,
     /// The capabilities that decide the Host Requirements defaults.
     pub host: HostContext,
-    pub recognized_vendors: Vec<Vec<u8>>,
-    pub acceptable_servers: Option<Vec<u32>>,
-    pub required_offer_parameters: Vec<u8>,
+    /// The servers whose offers are acceptable, four big-endian octets
+    /// each; `None` for any server.
+    pub acceptable_servers: Option<Span>,
+    /// The codes an acceptable offer carries, one octet each.
+    pub required_offer_parameters: Span,
     pub minimum_offer_lease: Duration,
     pub collect_milliseconds: u64,
     pub request_attempts: u64,
@@ -602,10 +629,53 @@ struct Times {
     expires: Option<u64>,
 }
 
+/// Every arena of one client, named by one type.
+pub trait Memory: Sized {
+    /// The configuration's octets, which its spans name: a byte arena.
+    type Values: AsRef<[u8]> + AsMut<[u8]>;
+    /// The explicit fallback parameters, each with a configuration code
+    /// (RFC 2132 sections 3 to 8), the first of the client's fallback
+    /// parameters ([`Client::fallback`]): a table arena.
+    type Defaults: AsRef<[Parameter]> + AsMut<[Parameter]>;
+    /// The vendor classes the client recognizes (RFC 2132 section 8.4),
+    /// spans of the values arena: a table arena.
+    type Vendors: AsRef<[Span]> + AsMut<[Span]>;
+    /// Where an option value split over several instances is joined (RFC
+    /// 3396 section 7): a byte arena.
+    type Scratch: AsRef<[u8]> + AsMut<[u8]>;
+}
+
+/// What a configuration needs: octets in each byte arena.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Layout {
+    pub scratch_bytes: usize,
+}
+
+/// What `config` needs. A joined value is never longer than the message
+/// it is read from, and the client reads every message the codec decodes,
+/// so the scratch arena takes the longest one, whatever the configuration.
+#[must_use]
+pub const fn layout(config: &ClientConfig) -> Layout {
+    let _ = config;
+    Layout {
+        scratch_bytes: dhcp::MAX_MESSAGE,
+    }
+}
+
+/// One value of each arena of `M`, handed to the client once: the
+/// configuration's (`values`, `defaults` and `vendors`, written by the
+/// caller) and the client's working memory (`scratch`).
+pub struct Arenas<M: Memory> {
+    pub values: M::Values,
+    pub defaults: M::Defaults,
+    pub vendors: M::Vendors,
+    pub scratch: M::Scratch,
+}
+
 /// The client of one interface. Hot fields first; the configuration, the
-/// index of the message in hand and the buffer split option values are
+/// index of the message in hand and the arena split option values are
 /// joined in come last.
-pub struct Client<B, const OFFERS: usize, const OUT: usize> {
+pub struct Client<B, M: Memory, const OFFERS: usize, const OUT: usize> {
     now: u64,
     next_at: Option<u64>,
     choose_at: Option<u64>,
@@ -638,16 +708,16 @@ pub struct Client<B, const OFFERS: usize, const OUT: usize> {
     offers: [Option<Offer<B>>; OFFERS],
     outputs: Queue<Output<B>, OUT>,
     config: ClientConfig,
-    /// `ClientConfig.fallback`: the explicit defaults, then the Host
-    /// Requirements defaults whose codes they lack.
-    fallback: Vec<Parameter>,
-    prl_filtered: Option<Vec<u8>>,
+    /// The codes of [`CATALOG`] whose Host Requirements default for the
+    /// configuration's host is a fallback parameter: the host gives it a
+    /// value and no explicit default has its code (`ClientConfig.fallback`).
+    host_rows: Codes,
     /// A fallback parameter is a broadcast address (option 28).
     fallback_broadcast: bool,
     /// The first fallback parameter with code 1, when it is an address.
     fallback_mask: Option<u32>,
     index: dhcp::Index,
-    scratch: Vec<u8>,
+    arenas: Arenas<M>,
 }
 
 /// Element equality for [`same`].
@@ -693,41 +763,71 @@ fn same<T: Same>(a: &[T], b: &[T]) -> bool {
     equal
 }
 
-/// `list.contains(x)` for addresses, stopping at the first match.
-fn contains(list: &[u32], x: u32) -> bool {
-    let mut i = 0;
-    while i < list.len() {
-        if list[i] == x {
+/// Whether `span` lies in `values`.
+fn inside(values: &[u8], span: Span) -> bool {
+    if span.start > values.len() {
+        return false;
+    }
+    span.length <= values.len() - span.start
+}
+
+/// The octets of `span` in `values`, none when it does not lie there
+/// ([`Client::new`] refuses a configuration with such a span).
+fn octets(values: &[u8], span: Span) -> &[u8] {
+    if inside(values, span) {
+        &values[span.start..span.start + span.length]
+    } else {
+        &values[..0]
+    }
+}
+
+/// Whether the big-endian four-octet words of `list` hold `x`, stopping
+/// at the first match.
+fn contains(list: &[u8], x: u32) -> bool {
+    let mut at = 0;
+    while at + 4 <= list.len() {
+        if values::be32(list, at) == x {
             return true;
         }
-        i += 1;
+        at += 4;
     }
     false
 }
 
-/// Whether one of `list` holds the same octets as `x`.
-fn listed(list: &[Vec<u8>], x: &[u8]) -> bool {
+/// Whether one of the spans `list` of `values` holds the same octets as
+/// `x`.
+fn listed(values: &[u8], list: &[Span], x: &[u8]) -> bool {
     let mut found = false;
     let mut i = 0;
     while i < list.len() {
-        found |= same(&list[i], x);
+        found |= same(octets(values, list[i]), x);
         i += 1;
     }
     found
 }
 
-/// The configured request list without the lease time codes 51, 58 and 59.
-fn without_lease_codes(prl: &[u8]) -> Vec<u8> {
-    let mut kept = Vec::new();
-    let mut i = 0;
-    while i < prl.len() {
-        let code = prl[i];
-        if (code != 51) & (code != 58) & (code != 59) {
-            kept.push(code);
-        }
-        i += 1;
+/// The hardware address: the first `hlen` octets of 'chaddr'.
+fn hardware(config: &ClientConfig) -> &[u8] {
+    let n = config.hlen as usize;
+    if n <= 16 {
+        &config.chaddr[..n]
+    } else {
+        &config.chaddr
     }
-    kept
+}
+
+/// Whether `x` is the client identifier the configuration sends.
+fn identifier_is(config: &ClientConfig, values: &[u8], x: &[u8]) -> bool {
+    match config.client_id {
+        ClientId::Absent => false,
+        ClientId::Octets(id) => same(octets(values, id), x),
+        ClientId::Hardware => {
+            if x.len() == 0 {
+                return false;
+            }
+            (x[0] == config.htype) & same(hardware(config), &x[1..])
+        }
+    }
 }
 
 /// The row of the first fallback parameter with code `code`, or the count
@@ -830,24 +930,22 @@ fn client_default(host: &HostContext, code: u8) -> Option<Value> {
     }
 }
 
-/// `ClientConfig.fallback`: `defaults`, then each Host Requirements
-/// default for `host`, by code, whose code `defaults` lacks.
-fn host_fallback(defaults: Vec<Parameter>, host: &HostContext) -> Vec<Parameter> {
-    let mut fallback = defaults;
-    let explicit = fallback.len();
+/// The host rows of `ClientConfig.fallback`: each code of the catalog
+/// whose Host Requirements default `host` has, when `defaults` lacks it.
+fn host_rows(defaults: &[Parameter], host: &HostContext) -> Codes {
+    let mut rows = Codes::NONE;
     let mut i = 0;
     while i < CATALOG.len() {
         let code = CATALOG[i];
-        // The first row with the code is not an explicit default.
-        if fallback_row(&fallback, code) >= explicit {
+        if fallback_row(defaults, code) >= defaults.len() {
             match client_default(host, code) {
-                Some(value) => fallback.push(Parameter { code, value }),
+                Some(_) => rows.add(code),
                 None => {}
             }
         }
         i += 1;
     }
-    fallback
+    rows
 }
 
 /// Whether every parameter has a configuration code.
@@ -884,10 +982,11 @@ fn draw<E: Entropy>(entropy: &E, index: u64, upper: u64) -> u64 {
 /// unicast before configuration; a client identifier of at least two
 /// octets.
 fn identity_sound(config: &ClientConfig) -> bool {
-    let hardware = config.hw_addr.len();
-    let identifier = match &config.client_id {
-        Some(id) => id.len() >= 2,
-        None => hardware != 0,
+    let hardware = config.hlen as usize;
+    let identifier = match config.client_id {
+        ClientId::Octets(id) => id.length >= 2,
+        ClientId::Hardware => hardware != 0,
+        ClientId::Absent => hardware != 0,
     };
     let unicast = config.can_receive_unconfigured_unicast;
     (hardware <= 16) & identifier & ((hardware != 0) | !unicast)
@@ -917,15 +1016,76 @@ fn lease_request_sound(lease: Option<Duration>) -> bool {
 /// least two hours (RFC 1122 section 4.2.3.6) and a configuration code for
 /// every explicit default (RFC 2132 sections 3 to 8). The machine limit:
 /// the defaults and the catalog's rows together fit a `usize` count.
-fn fallback_sound(config: &ClientConfig) -> bool {
+fn fallback_sound(config: &ClientConfig, defaults: &[Parameter]) -> bool {
     let keepalive = config.host.keepalive_interval_seconds >= 7200;
-    let room = config.defaults.len() <= usize::MAX - CATALOG.len();
-    keepalive & room & configuration_codes(&config.defaults)
+    let room = defaults.len() <= usize::MAX - CATALOG.len();
+    keepalive & room & configuration_codes(defaults)
+}
+
+/// The octets of a list value: `span` lies in `values` and holds whole
+/// elements of `width` octets.
+fn list_inside(values: &[u8], span: Span, width: usize) -> bool {
+    inside(values, span) & (span.length % width == 0)
+}
+
+/// Whether an optional span lies in `values`.
+fn maybe_inside(values: &[u8], span: Option<Span>) -> bool {
+    match span {
+        Some(s) => inside(values, s),
+        None => true,
+    }
+}
+
+/// Whether the octets of `value` lie in `values`.
+fn value_inside(values: &[u8], value: Value) -> bool {
+    match value {
+        Value::Addrs(s) => list_inside(values, s, 4),
+        Value::AddrPairs(s) => list_inside(values, s, 8),
+        Value::U16s(s) => list_inside(values, s, 2),
+        Value::Text(s) => inside(values, s),
+        Value::Opaque(s) => inside(values, s),
+        _ => true,
+    }
+}
+
+/// The machine part of soundness: every span of the configuration lies
+/// in the values arena, a list's holding whole elements.
+fn spans_inside(
+    config: &ClientConfig,
+    values: &[u8],
+    defaults: &[Parameter],
+    vendors: &[Span],
+) -> bool {
+    let id = match config.client_id {
+        ClientId::Octets(span) => inside(values, span),
+        ClientId::Hardware => true,
+        ClientId::Absent => true,
+    };
+    let servers = match config.acceptable_servers {
+        Some(span) => list_inside(values, span, 4),
+        None => true,
+    };
+    let mut all = id
+        & servers
+        & maybe_inside(values, config.prl)
+        & maybe_inside(values, config.vendor_class)
+        & inside(values, config.required_offer_parameters);
+    let mut i = 0;
+    while i < defaults.len() {
+        all &= value_inside(values, defaults[i].value);
+        i += 1;
+    }
+    let mut j = 0;
+    while j < vendors.len() {
+        all &= inside(values, vendors[j]);
+        j += 1;
+    }
+    all
 }
 
 /// `ClientConfig.Sound` but the offer room, which [`Client::new`] checks
-/// on its own; room for six outputs; and a collection time within
-/// [`LIMIT`].
+/// on its own and the fallback part; room for six outputs; and a
+/// collection time within [`LIMIT`].
 fn sound(config: &ClientConfig, out: usize) -> bool {
     identity_sound(config)
         & (config.maximum_size >= 576)
@@ -933,31 +1093,38 @@ fn sound(config: &ClientConfig, out: usize) -> bool {
         & fresh_identifiers(config.transaction_identifiers)
         & (config.collect_milliseconds <= LIMIT)
         & lease_request_sound(config.requested_lease)
-        & fallback_sound(config)
         & (out >= 6)
 }
 
-impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OFFERS, OUT> {
-    /// A stopped client, or `None` when the configuration is not sound or
-    /// there is no room for an offer or for six outputs.
-    pub fn new(config: ClientConfig) -> Option<Self> {
+impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
+    Client<B, M, OFFERS, OUT>
+{
+    /// A stopped client on `config`, its memory `arenas`, or `None` when
+    /// the configuration is not sound, there is no room for an offer or for
+    /// six outputs, or an arena is shorter than [`layout`] says.
+    pub fn new(config: ClientConfig, arenas: Arenas<M>) -> Option<Self> {
         if OFFERS == 0 {
             return None;
         }
         if !sound(&config, OUT) {
             return None;
         }
-        let fallback = host_fallback(config.defaults, &config.host);
-        let config = ClientConfig {
-            defaults: Vec::new(),
-            ..config
-        };
-        let prl_filtered = match &config.prl {
-            None => None,
-            Some(list) => Some(without_lease_codes(list)),
-        };
-        let fallback_broadcast = fallback_row(&fallback, 28) < fallback.len();
-        let fallback_mask = first_mask(&fallback);
+        let defaults = arenas.defaults.as_ref();
+        if !fallback_sound(&config, defaults) {
+            return None;
+        }
+        if !spans_inside(&config, arenas.values.as_ref(), defaults, arenas.vendors.as_ref()) {
+            return None;
+        }
+        let need = layout(&config);
+        if arenas.scratch.as_ref().len() < need.scratch_bytes {
+            return None;
+        }
+        let host_rows = host_rows(defaults, &config.host);
+        // Codes 28 and 1 are not in the catalog: only an explicit default
+        // has them.
+        let fallback_broadcast = fallback_row(defaults, 28) < defaults.len();
+        let fallback_mask = first_mask(defaults);
         Some(Self {
             now: 0,
             next_at: None,
@@ -986,12 +1153,11 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
             offers: core::array::from_fn(|_| None),
             outputs: Queue::new(),
             config,
-            fallback,
-            prl_filtered,
+            host_rows,
             fallback_broadcast,
             fallback_mask,
             index: dhcp::Index::new(),
-            scratch: vec![0; dhcp::MAX_MESSAGE],
+            arenas,
         })
     }
 
@@ -1101,20 +1267,61 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
     }
 
     /// The configuration in use.
-    pub fn config(&self) -> &ClientConfig {
+    pub const fn config(&self) -> &ClientConfig {
         &self.config
     }
 
-    /// The fallback parameters: the configuration's explicit defaults,
-    /// then the Host Requirements defaults whose codes they lack. A
-    /// configuration lists the ones its source message does not cover.
-    pub fn fallback(&self) -> &[Parameter] {
-        &self.fallback
+    /// The configuration's octets, which its spans name.
+    pub fn values(&self) -> &[u8] {
+        self.arenas.values.as_ref()
     }
 
-    /// The request list a send with [`Prl::Filtered`] carries.
-    pub fn filtered_prl(&self) -> &Option<Vec<u8>> {
-        &self.prl_filtered
+    /// The octets of `span` of the values arena (none past its end).
+    pub fn octets(&self, span: Span) -> &[u8] {
+        octets(self.arenas.values.as_ref(), span)
+    }
+
+    /// The count of fallback parameters ([`Client::fallback`]).
+    pub fn fallback_count(&self) -> usize {
+        let mut count = self.arenas.defaults.as_ref().len();
+        let mut i = 0;
+        while i < CATALOG.len() {
+            if self.host_rows.has(CATALOG[i]) {
+                count += 1;
+            }
+            i += 1;
+        }
+        count
+    }
+
+    /// The fallback parameter at `row`, `None` from
+    /// [`Client::fallback_count`] on. The fallback parameters are the
+    /// configuration's explicit defaults, then the Host Requirements
+    /// defaults whose codes they lack, in the catalog's order
+    /// (`ClientConfig.fallback`). A configuration lists the ones its
+    /// source message does not cover.
+    pub fn fallback(&self, row: usize) -> Option<Parameter> {
+        let defaults = self.arenas.defaults.as_ref();
+        let explicit = defaults.len();
+        if row < explicit {
+            return Some(defaults[row]);
+        }
+        let mut left = row - explicit;
+        let mut i = 0;
+        while i < CATALOG.len() {
+            let code = CATALOG[i];
+            if self.host_rows.has(code) {
+                if left == 0 {
+                    return match client_default(&self.config.host, code) {
+                        Some(value) => Some(Parameter { code, value }),
+                        None => None,
+                    };
+                }
+                left -= 1;
+            }
+            i += 1;
+        }
+        None
     }
 
     /// Whether every counter is below [`LIMIT`].
@@ -1164,7 +1371,7 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
     /// `clientMessage` and `clientDestination`.
     fn message(&self, kind: Kind) -> Send {
         let base_broadcast =
-            !self.config.can_receive_unconfigured_unicast | (self.config.hw_addr.len() == 0);
+            !self.config.can_receive_unconfigured_unicast | (self.config.hlen == 0);
         let known = if self.known_tried {
             BROADCAST
         } else {
@@ -1820,21 +2027,22 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
 
     /// Where option `code` of `message` is, `message` being the one the
     /// index was built from. A value split over several instances is
-    /// joined into the scratch buffer.
+    /// joined into the scratch arena.
     fn locate(&mut self, message: &Received<B>, code: u8) -> dhcp::Located {
         if !self.index.has(code) {
             return dhcp::Located::Absent;
         }
         let bytes = message.payload.as_ref();
         let overload = message.reading.overload;
-        dhcp::locate(bytes, overload, &self.index, code, &mut self.scratch)
+        let scratch = self.arenas.scratch.as_mut();
+        dhcp::locate(bytes, overload, &self.index, code, scratch)
     }
 
     /// A four-octet option as a number (`Message.addrOpt`).
     fn word(&mut self, message: &Received<B>, code: u8) -> Option<u32> {
         match self.locate(message, code) {
             dhcp::Located::At(at, 4) => Some(values::be32(message.payload.as_ref(), at)),
-            dhcp::Located::Held(4) => Some(values::be32(&self.scratch, 0)),
+            dhcp::Located::Held(4) => Some(values::be32(self.arenas.scratch.as_ref(), 0)),
             _ => None,
         }
     }
@@ -1850,20 +2058,24 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
     /// Whether `code` is one of the message's configuration parameters:
     /// a configuration code with a valid value (`parametersOfWire`).
     fn parameter(&mut self, message: &Received<B>, code: u8) -> bool {
-        parameter_in(&self.index, &mut self.scratch, message, code)
+        parameter_in(&self.index, self.arenas.scratch.as_mut(), message, code)
     }
 
     /// The vendor class in effect (`m.vendorClass.orElse c.vendorClass`) is
     /// one the client recognizes.
     fn vendor_recognized(&mut self, message: &Received<B>) -> bool {
-        match self.locate(message, 60) {
-            dhcp::Located::At(at, n) => listed(
-                &self.config.recognized_vendors,
-                &message.payload.as_ref()[at..at + n],
-            ),
-            dhcp::Located::Held(n) => listed(&self.config.recognized_vendors, &self.scratch[..n]),
-            _ => match &self.config.vendor_class {
-                Some(v) => listed(&self.config.recognized_vendors, v),
+        let located = self.locate(message, 60);
+        let values = self.arenas.values.as_ref();
+        let vendors = self.arenas.vendors.as_ref();
+        match located {
+            dhcp::Located::At(at, n) => {
+                listed(values, vendors, &message.payload.as_ref()[at..at + n])
+            }
+            dhcp::Located::Held(n) => {
+                listed(values, vendors, &self.arenas.scratch.as_ref()[..n])
+            }
+            _ => match self.config.vendor_class {
+                Some(v) => listed(values, vendors, octets(values, v)),
                 None => false,
             },
         }
@@ -1873,15 +2085,15 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
     /// when the reply has one (RFC 6842 section 3), otherwise the hardware
     /// address.
     fn identified(&mut self, message: &Received<B>) -> bool {
-        match self.locate(message, 61) {
-            dhcp::Located::At(at, n) => match &self.config.client_id {
-                Some(id) => same(id, &message.payload.as_ref()[at..at + n]),
-                None => false,
-            },
-            dhcp::Located::Held(n) => match &self.config.client_id {
-                Some(id) => same(id, &self.scratch[..n]),
-                None => false,
-            },
+        let located = self.locate(message, 61);
+        let values = self.arenas.values.as_ref();
+        match located {
+            dhcp::Located::At(at, n) => {
+                identifier_is(&self.config, values, &message.payload.as_ref()[at..at + n])
+            }
+            dhcp::Located::Held(n) => {
+                identifier_is(&self.config, values, &self.arenas.scratch.as_ref()[..n])
+            }
             _ => {
                 let header = message.reading.header;
                 if header.htype != self.config.htype {
@@ -1889,16 +2101,16 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
                 }
                 let bytes = message.payload.as_ref();
                 let hw = dhcp::chaddr(bytes);
-                same(&hw[..header.hlen as usize], &self.config.hw_addr)
+                same(&hw[..header.hlen as usize], hardware(&self.config))
             }
         }
     }
 
     /// The server test of `acceptableOffer`: any server, or a listed one.
     fn server_acceptable(&self, server: u32) -> bool {
-        match &self.config.acceptable_servers {
+        match self.config.acceptable_servers {
             None => true,
-            Some(servers) => contains(servers, server),
+            Some(servers) => contains(octets(self.arenas.values.as_ref(), servers), server),
         }
     }
 
@@ -1919,11 +2131,12 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
         if !self.lease_acceptable(lease) {
             return false;
         }
-        let count = self.config.required_offer_parameters.len();
+        let required = self.config.required_offer_parameters;
+        let count = octets(self.arenas.values.as_ref(), required).len();
         let mut all = true;
         let mut i = 0;
         while i < count {
-            let code = self.config.required_offer_parameters[i];
+            let code = octets(self.arenas.values.as_ref(), required)[i];
             if self.parameter(message, code) {
                 i += 1;
             } else {
@@ -2025,7 +2238,14 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
     /// `configured` for message `m` with address `address`.
     fn configure(&mut self, m: &Received<B>, address: u32) -> Configuration<B> {
         let vendor = self.vendor_recognized(m);
-        let covered = covered_codes(&self.fallback, &self.index, &mut self.scratch, m, vendor);
+        let covered = covered_codes(
+            self.arenas.defaults.as_ref(),
+            self.host_rows,
+            &self.index,
+            self.arenas.scratch.as_mut(),
+            m,
+            vendor,
+        );
         let mut broadcast = None;
         if !self.parameter(m, 28) {
             if !self.fallback_broadcast {
@@ -2076,7 +2296,7 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
 
     /// `vendorNotices`.
     fn vendor_notices(&mut self, message: &Received<B>) {
-        match &self.config.vendor_class {
+        match self.config.vendor_class {
             None => {}
             Some(_) => {
                 let ok = if self.parameter(message, 43) {
@@ -2628,7 +2848,8 @@ fn parameter_in<B: AsRef<[u8]>>(
 /// configuration parameters, vendor information (43) only when the
 /// vendor is recognized.
 fn covered_codes<B: AsRef<[u8]>>(
-    fallback: &[Parameter],
+    explicit: &[Parameter],
+    host: Codes,
     index: &dhcp::Index,
     scratch: &mut [u8],
     message: &Received<B>,
@@ -2636,17 +2857,37 @@ fn covered_codes<B: AsRef<[u8]>>(
 ) -> Codes {
     let mut covered = Codes::NONE;
     let mut i = 0;
-    while i < fallback.len() {
-        let code = fallback[i].code;
-        // An absent code is one table read (`Index::has`).
-        if index.has(code) & ((code != 43) | vendor) {
-            if parameter_in(index, scratch, message, code) {
-                covered.add(code);
-            }
-        }
+    while i < explicit.len() {
+        cover(&mut covered, index, scratch, message, vendor, explicit[i].code);
         i += 1;
     }
+    let mut j = 0;
+    while j < CATALOG.len() {
+        let code = CATALOG[j];
+        if host.has(code) {
+            cover(&mut covered, index, scratch, message, vendor, code);
+        }
+        j += 1;
+    }
     covered
+}
+
+/// Adds `code` to `covered` when `message` carries it as a configuration
+/// parameter, vendor information (43) only when the vendor is recognized.
+fn cover<B: AsRef<[u8]>>(
+    covered: &mut Codes,
+    index: &dhcp::Index,
+    scratch: &mut [u8],
+    message: &Received<B>,
+    vendor: bool,
+    code: u8,
+) {
+    // An absent code is one table read (`Index::has`).
+    if index.has(code) & ((code != 43) | vendor) {
+        if parameter_in(index, scratch, message, code) {
+            covered.add(code);
+        }
+    }
 }
 
 /// Whether a host may take `a` as its own address (`hostAddress`), RFC
@@ -2774,17 +3015,49 @@ fn write_filtered_prl(w: &mut dhcp::Writer, prl: &[u8], out: &mut [u8]) -> bool 
     }
 }
 
+/// Writes the client identifier option (61) the configuration sends.
+fn write_client_id(
+    cfg: &ClientConfig,
+    values: &[u8],
+    w: &mut dhcp::Writer,
+    out: &mut [u8],
+) -> bool {
+    match cfg.client_id {
+        ClientId::Absent => true,
+        ClientId::Octets(id) => match w.option(61, octets(values, id), out) {
+            Ok(()) => true,
+            Err(_) => false,
+        },
+        ClientId::Hardware => {
+            let hw = hardware(cfg);
+            let mut id = [0u8; 17];
+            id[0] = cfg.htype;
+            id[1..1 + hw.len()].copy_from_slice(hw);
+            match w.option(61, &id[..1 + hw.len()], out) {
+                Ok(()) => true,
+                Err(_) => false,
+            }
+        }
+    }
+}
+
 /// Writes the trailing options of a client `Send` (PRL, extras, diagnostic).
-fn write_send_tail(send: &Send, cfg: &ClientConfig, w: &mut dhcp::Writer, out: &mut [u8]) -> bool {
-    match &cfg.prl {
-        Some(prl) => match send.prl {
+fn write_send_tail(
+    send: &Send,
+    cfg: &ClientConfig,
+    values: &[u8],
+    w: &mut dhcp::Writer,
+    out: &mut [u8],
+) -> bool {
+    match cfg.prl {
+        Some(span) => match send.prl {
             Prl::Omitted => {}
-            Prl::Configured => match w.option(55, prl, out) {
+            Prl::Configured => match w.option(55, octets(values, span), out) {
                 Ok(()) => {}
                 Err(_) => return false,
             },
             Prl::Filtered => {
-                if !write_filtered_prl(w, prl, out) {
+                if !write_filtered_prl(w, octets(values, span), out) {
                     return false;
                 }
             }
@@ -2797,8 +3070,8 @@ fn write_send_tail(send: &Send, cfg: &ClientConfig, w: &mut dhcp::Writer, out: &
             Ok(()) => {}
             Err(_) => return false,
         }
-        match &cfg.vendor_class {
-            Some(v) => match w.option(60, v, out) {
+        match cfg.vendor_class {
+            Some(v) => match w.option(60, octets(values, v), out) {
                 Ok(()) => {}
                 Err(_) => return false,
             },
@@ -2821,16 +3094,19 @@ fn write_send_tail(send: &Send, cfg: &ClientConfig, w: &mut dhcp::Writer, out: &
 impl Send {
     /// Starts encoding this client send into `out` via `protocols/dhcp`'s
     /// [`dhcp::Writer`], writing the fixed header, magic cookie, and all
-    /// standard RFC 2131 Table 5 options. Callers may append extra options
-    /// before calling [`dhcp::Writer::finish`].
-    pub fn start_encode(&self, cfg: &ClientConfig, out: &mut [u8]) -> Option<dhcp::Writer> {
-        let hlen = if cfg.hw_addr.len() > 16 {
-            16
-        } else {
-            cfg.hw_addr.len()
-        };
+    /// standard RFC 2131 Table 5 options, from the configuration `cfg` and
+    /// its values arena `values` ([`Client::values`]). Callers may append
+    /// extra options before calling [`dhcp::Writer::finish`].
+    pub fn start_encode(
+        &self,
+        cfg: &ClientConfig,
+        values: &[u8],
+        out: &mut [u8],
+    ) -> Option<dhcp::Writer> {
+        let hw = hardware(cfg);
+        let hlen = hw.len();
         let mut chaddr = [0u8; 16];
-        chaddr[..hlen].copy_from_slice(&cfg.hw_addr[..hlen]);
+        chaddr[..hlen].copy_from_slice(hw);
         let fixed = dhcp::Fixed {
             header: dhcp::Header {
                 op: 1,
@@ -2864,12 +3140,8 @@ impl Send {
             Ok(()) => {}
             Err(_) => return None,
         }
-        match &cfg.client_id {
-            Some(id) => match w.option(61, id, out) {
-                Ok(()) => {}
-                Err(_) => return None,
-            },
-            None => {}
+        if !write_client_id(cfg, values, &mut w, out) {
+            return None;
         }
         match self.requested_ip {
             Some(a) => {
@@ -2905,7 +3177,7 @@ impl Send {
             }
             None => {}
         }
-        if !write_send_tail(self, cfg, &mut w, out) {
+        if !write_send_tail(self, cfg, values, &mut w, out) {
             return None;
         }
         Some(w)
@@ -2913,8 +3185,8 @@ impl Send {
 
     /// Encodes this client send into `out`, padded to the 300-octet BOOTP
     /// minimum with zero pad octets after 'end' (RFC 2131 §2, RFC 2132 §3.2).
-    pub fn encode(&self, cfg: &ClientConfig, out: &mut [u8]) -> Option<usize> {
-        let w = match self.start_encode(cfg, out) {
+    pub fn encode(&self, cfg: &ClientConfig, values: &[u8], out: &mut [u8]) -> Option<usize> {
+        let w = match self.start_encode(cfg, values, out) {
             Some(w) => w,
             None => return None,
         };

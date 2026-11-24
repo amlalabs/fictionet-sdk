@@ -4,7 +4,8 @@ public import Aeneas
 public import FictionetEngineDhcp.Groups.Received
 public import FictionetEngineDhcp.Groups.Phase
 public import FictionetEngineDhcp.Groups.Notice
-public import FictionetEngineDhcp.Groups.Client
+public import FictionetEngineDhcp.Groups.Memory
+public import FictionetEngineDhcp.Groups.Arenas
 public import FictionetEngineDhcp.Groups.Client_push
 public import FictionetEngineDhcp.Groups.Client_mask
 public import FictionetEngineDhcp.Groups.Client_vendor_notices
@@ -25,26 +26,31 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::inform_ack]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::inform_ack]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.inform_ack
-  {B : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (self : Client B OFFERS OUT)
-  (message : Received B) :
-  Result (Client B OFFERS OUT)
+  {B : Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults :
+  Type _} {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} {OFFERS :
+  Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) (message : Received B) :
+  Result (Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+    Clause2_Scratch OFFERS OUT)
   := do
   let self1 ←
     Client.vendor_notices coreconvertAsRefBSliceU8Inst corecloneCloneInst
-      { self with next_at := none, phase := Phase.Informed } message
+      MemoryInst { self with next_at := none, phase := Phase.Informed } message
   let (o, address) ←
     match self1.inform_address with
     | none => ok (none, 0#u32)
     | some a => ok (self1.inform_address, a)
   let (configuration, self2) ←
-    Client.configure coreconvertAsRefBSliceU8Inst corecloneCloneInst
+    Client.configure coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
       { self1 with inform_address := o } message address
-  Client.notice coreconvertAsRefBSliceU8Inst corecloneCloneInst self2
-    (Notice.Initialized configuration)
+  Client.notice coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+    self2 (Notice.Initialized configuration)
 
 end fictionet_engine_dhcp
