@@ -147,6 +147,41 @@ theorem ra_same_retrans_keeps_anchor {c : Config} {n n' : NdState} {ip : IpField
 
 end ClassWitnesses
 end Calls
+
+/-! ## Class B, R4-L18 (ARP): a send never uses an out-of-date entry -/
+
+namespace Station
+namespace ClassWitnesses
+
+open Link.Eth Link.Examples
+
+/-- Positive: right after Y learned X (at 0), X's entry is fresh under the
+one-minute timeout, so a send to X may map through it. -/
+theorem fresh_after_took :
+    Checks.afterTook.fresh 60000 = [⟨etherTypeIPv4, xIp, xMac.toList⟩] := by
+  simp [State.fresh, Checks.afterTook, stamp, Merges]
+
+/-- Y's state once the clock reached `10^9` with X's entry still in the
+table (no flush logged). -/
+def stale : State := { Checks.afterTook with owed := [], clock := 10 ^ 9 }
+
+/-- Negative, R4-L18's trace: at `10^9` the entry stamped 0 is out of date,
+so no send to X (192.0.2.1, neither broadcast nor multicast) is allowed. -/
+theorem stale_send_refused (f : StackBoundary.Frame) (hf : f.nextHop = xIp) (w : Bytes)
+    (q' : State) : ¬ Step Checks.y stale (.send f w) q' := by
+  rintro ⟨⟨-, dst, -, -, hres, -⟩, -⟩
+  have hfresh : stale.fresh Checks.y.timeout = [] := by
+    simp [State.fresh, stale, Checks.afterTook, stamp, Merges, Checks.y]
+  rw [hfresh, hf] at hres
+  rcases hres with ⟨e, he, -⟩ | ⟨hb, -⟩ | ⟨a, b, c, d, hab, ha, -⟩
+  · cases he
+  · exact absurd hb (by decide)
+  · simp only [xIp, List.cons.injEq] at hab
+    obtain ⟨rfl, -⟩ := hab
+    exact absurd ha (by decide)
+
+end ClassWitnesses
+end Station
 end Link
 
 #print axioms Link.Calls.ClassWitnesses.bare_ack_up
@@ -158,3 +193,5 @@ end Link
 #print axioms Link.Calls.ClassWitnesses.delay_retrans_refused
 #print axioms Link.Calls.ClassWitnesses.ra_new_retrans_moves_anchor
 #print axioms Link.Calls.ClassWitnesses.ra_same_retrans_keeps_anchor
+#print axioms Link.Station.ClassWitnesses.fresh_after_took
+#print axioms Link.Station.ClassWitnesses.stale_send_refused

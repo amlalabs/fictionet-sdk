@@ -4688,22 +4688,26 @@ theorem header_v4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
         omega
       have hcache : ∀ n ∈ s.neighbours.to_slice.val, n.kept = .Resolved → s.now.val < n.until.val →
           ∀ b : Std.Array U8 4#usize, core.num.U32.from_be_bytes b = n.address →
-            (⟨_root_.Link.Eth.etherTypeIPv4, b.val.map _root_.Link.ofWire, n.link.val.map _root_.Link.ofWire⟩ : _root_.Link.Arp.Entry) ∈ q.arp.tbl := by
+            (⟨_root_.Link.Eth.etherTypeIPv4, b.val.map _root_.Link.ofWire, n.link.val.map _root_.Link.ofWire⟩ : _root_.Link.Arp.Entry) ∈ q.arp.fresh c.station.timeout := by
         intro n hn hmr hmu b hb
         rw [Array.val_to_slice] at hn
-        obtain ⟨t0, ht0_mem, -⟩ := inv.nb_resolved_in_table n hn hmr hmu
-        rw [_root_.Link.Station.State.tbl, List.mem_map]
-        refine ⟨(⟨0x0800, bytes4 n.address, n.link.val.map _root_.Link.ofWire⟩, t0), ht0_mem, ?_⟩
-        rw [← hb, bytes4_from_be_bytes]; rfl
+        obtain ⟨t0, ht0_mem, hunt⟩ := inv.nb_resolved_in_table n hn hmr hmu
+        rw [_root_.Link.Station.State.fresh, List.mem_map]
+        refine ⟨(⟨0x0800, bytes4 n.address, n.link.val.map _root_.Link.ofWire⟩, t0),
+          List.mem_filter.mpr ⟨ht0_mem, ?_⟩, ?_⟩
+        · have h1 : n.until.val ≤ t0 + s.keep_ms.val := hunt ▸ min_le_right _ _
+          rw [inv.clock_eq, inv.station_timeout]
+          exact decide_eq_true (by omega)
+        · rw [← hb, bytes4_from_be_bytes]; rfl
       have hans : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem s rq =
           ok (.Now ⟨HEADER, (), MIN_FRAME⟩) := by
         rw [heth, ite_eq_right_of_eq_false _ _ (eq_false hbig), er, Std.bind_ok]; rfl
       obtain ⟨out', hwrap, -, -, hlen', hdrop', hsends⟩ :=
         LinkStationSend.wrap_sends Mem s s.neighbours.to_slice (by simp [mem_nb_ref, array_as_ref_eq])
-          now rq a out (q.station c).st q.arp.tbl ⟨HEADER, (), MIN_FRAME⟩
+          now rq a out (q.station c).st (q.arp.fresh c.station.timeout) ⟨HEADER, (), MIN_FRAME⟩
           inv.medium hhop hans hroom hfits inv.station_hrd inv.station_hw hind hcache
       refine ⟨out', q, hwrap, hlen', hdrop', ?_, rfl⟩
-      refine ⟨q.arp, q.nd.missedDeadline, ⟨by simpa [MIN_FRAME] using hsends, rfl⟩, rfl, rfl, (fun _ _ _ h => by cases h), Or.inr inv.bareIp_false⟩
+      refine ⟨q.arp, q.nd.missedDeadline, ⟨by simpa [MIN_FRAME, _root_.Link.Calls.State.station] using hsends, rfl⟩, rfl, rfl, (fun _ _ _ h => by cases h), Or.inr inv.bareIp_false⟩
     | none =>
       simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, unheld_live_spec, Std.bind_ok]
       have hbytes_a : bytes4 (core.num.U32.from_be_bytes a) = a.val.map _root_.Link.ofWire := bytes4_from_be_bytes a
