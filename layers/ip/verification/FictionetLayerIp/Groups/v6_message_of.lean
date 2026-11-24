@@ -10,9 +10,7 @@ public import FictionetProtoIp.Groups.ipv6_Tail
 public import FictionetProtoIp.Groups.ipv6_extension
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Host
-public import FictionetLayerIp.Groups.v6_MTU_MIN
 public import FictionetLayerIp.Groups.v6_ICMP6
-public import FictionetLayerIp.Groups.v6_has_fragment_header_loop
 public import FictionetLayerIp.Groups.v6_too_big
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -100,20 +98,7 @@ def v6.released
           | fictionet_proto_ip.icmp.Message.V6DestinationUnreachable _ =>
             ok host
           | fictionet_proto_ip.icmp.Message.V6PacketTooBig mtu =>
-            let i1 ← lift (UScalar.cast .Usize mtu)
-            if i1 < v6.MTU_MIN
-            then ok host
-            else
-              let o1 ← v6.quoted h «at» true unit
-              match o1 with
-              | none => ok host
-              | some _ =>
-                let i2 ← «at» + 8#usize
-                let s ←
-                  core.slice.index.Slice.index
-                    (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) unit
-                    { start := i2, «end» := h.end }
-                v6.too_big memoryMemoryInst host host.now message s
+            v6.too_big memoryMemoryInst host host.now mtu unit «at» h.end
           | fictionet_proto_ip.icmp.Message.V6TimeExceeded _ => ok host
           | fictionet_proto_ip.icmp.Message.V6ParameterProblem _ _ => ok host
           | fictionet_proto_ip.icmp.Message.V6EchoRequest _ => ok host

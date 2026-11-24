@@ -42,6 +42,7 @@ package layerIp where
 @[default_target] lean_lib IpLayerV6Base
 @[default_target] lean_lib IpLayerV6Field
 @[default_target] lean_lib IpLayerV6Send
+@[default_target] lean_lib IpLayerV6TooBig
 @[default_target] lean_lib IpLayerV6Icmp
 @[default_target] lean_lib IpLayerV6Reasm
 @[default_target] lean_lib IpLayerV6

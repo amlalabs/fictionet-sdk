@@ -339,24 +339,37 @@ fn icmp<'a, M: Memory>(
     {
         return Arrival::Done;
     }
-    match quoted(&h, at, fragments, d) {
-        Some(e) => {
-            too_big(host, now, message, &d[at + 8..h.end]);
-            Arrival::Up(e)
-        }
+    let quote = quoted(&h, at, fragments, d);
+    if let icmp::Message::V6PacketTooBig { mtu } = message {
+        too_big(host, now, mtu, d, at, h.end);
+    }
+    match quote {
+        Some(e) => Arrival::Up(e),
         None => Arrival::Done,
     }
 }
 
-/// A Packet Too Big handed to the transport whose packet `invoking` it
-/// quotes lowers the PMTU of that packet's path (RFC 8201 section 4); the
-/// node's rule for a report below the minimum link MTU was applied before.
-const fn too_big<M: Memory>(host: &mut Host<M>, now: u64, message: icmp::Message, invoking: &[u8]) {
-    if let icmp::Message::V6PacketTooBig { mtu } = message
-        && let Some(f) = ipv6::fixed(invoking)
-    {
-        host.too_big6(now, f.destination, mtu);
+/// A Packet Too Big reporting `mtu`, its message from `at` to `end` of `d`
+/// quoting an IPv6 packet with an upper layer, lowers the PMTU of that
+/// packet's path, whatever transport the quote names (RFC 8201 section 4:
+/// "When a node receives a Packet Too Big message, it must reduce its
+/// estimate of the PMTU for the relevant path"); one reporting less than
+/// the minimum link MTU is discarded (same section).
+fn too_big<M: Memory>(host: &mut Host<M>, now: u64, mtu: u32, d: &[u8], at: usize, end: usize) {
+    if (mtu as usize) < MTU_MIN {
+        return;
     }
+    if end - at < 8 {
+        return;
+    }
+    let invoking = &d[at + 8..end];
+    let Some(original) = ipv6::fixed(invoking) else {
+        return;
+    };
+    let Some(_) = ipv6::upper(invoking, original.next_header, HEADER) else {
+        return;
+    };
+    host.too_big6(now, original.destination, mtu);
 }
 
 /// The transports are done with the packet reassembly completed, `unit`:
@@ -380,14 +393,8 @@ pub fn released<M: Memory>(host: &mut Host<M>, unit: &[u8]) {
     let icmp::Message::V6PacketTooBig { mtu } = message else {
         return;
     };
-    if (mtu as usize) < MTU_MIN {
-        return;
-    }
-    let Some(_) = quoted(&h, at, true, unit) else {
-        return;
-    };
     let now = host.now;
-    too_big(host, now, message, &unit[at + 8..h.end]);
+    too_big(host, now, mtu, unit, at, h.end);
 }
 
 /// Whether the IPv6 extension-header chain of `payload` (starting with
@@ -655,7 +662,7 @@ fn reassembled<'a, M: Memory>(ip: &mut Ip<M>, now: u64, at: usize) -> Arrival<Ab
                 at: icmp_at,
             } = h.tail
             {
-                echo_whole(&mut ip.host, &h, icmp_at, ip.reasm.unit(at));
+                echo_whole(&mut ip.host, now, &h, icmp_at, ip.reasm.unit(at));
             }
         }
         Err(refusal) => {
@@ -668,14 +675,21 @@ fn reassembled<'a, M: Memory>(ip: &mut Ip<M>, now: u64, at: usize) -> Arrival<Ab
     Arrival::Done
 }
 
-/// An Echo Request in the packet `d` to this node, its `ICMPv6` header at
-/// `at`, answered as `icmp` answers one: its message checked, then the
-/// Echo Reply owed.
-fn echo_whole<M: Memory>(host: &mut Host<M>, h: &V6, at: usize, d: &[u8]) {
-    if let Some(icmp::Message::V6EchoRequest(request)) = message_of(h, at, d)
-        && !multicast(h.destination)
-    {
-        echo(host, h, at, request, d);
+/// A reassembled `ICMPv6` message in the packet `d` to this node that goes
+/// to no transport, its header at `at`: an Echo Request answered as `icmp`
+/// answers one, a Packet Too Big applied to the PMTU of the path it quotes
+/// (RFC 8201 section 4), anything else dropped.
+fn echo_whole<M: Memory>(host: &mut Host<M>, now: u64, h: &V6, at: usize, d: &[u8]) {
+    match message_of(h, at, d) {
+        Some(icmp::Message::V6EchoRequest(request)) => {
+            if !multicast(h.destination) {
+                echo(host, h, at, request, d);
+            }
+        }
+        Some(icmp::Message::V6PacketTooBig { mtu }) => {
+            too_big(host, now, mtu, d, at, h.end);
+        }
+        _ => {}
     }
 }
 
