@@ -1,0 +1,387 @@
+import TcpLayerTopHandshakeReclaim
+
+/-! # The reset a bad ACK owes, against `rfc/tcp`
+
+RFC 9293 §3.10.7.3 (SYN-SENT, first check) and §3.10.7.4 (SYN-RECEIVED,
+fifth check): an arriving segment whose acknowledgment is not acceptable is
+answered with `<SEQ=SEG.ACK><CTL=RST>` ("form a reset segment
+<SEQ=SEG.ACK><CTL=RST> and send it"). In `rfc/tcp` the arrival is
+`RxAction.replyRst`, which owes `Reply.rst SEG`, and the reset is the `.sent`
+that answers it (`ReplyOk ... (.rst SEG)` = `RstFormOk`).
+
+Pure `TcpProtoSpec` (no Aeneas, no `TcpLayerTopInv`):
+* `replyRstTx`: the reset segment for an arriving segment `sIn` with ACK set,
+  as a `Tx` (`WireRoundTrip.encode`).
+* `rstFormOk_replyRst`: it has the form `RstFormOk sIn` requires.
+* `validTraceUntimed_snoc_replyRst`: `ValidTraceUntimed` across `p ++ [.sent tx]`
+  when the oldest reply owed after `p` is `.rst sIn`.
+* `owedReplies_snoc_replyRst`, `pendingAbort_snoc_replyRst`,
+  `sndState_snoc_replyRst`, `ended_snoc_replyRst`: what the reset changes.
+-/
+
+open TcpProtoSpec
+open TcpLayerTopHandshakeUserTrace TcpLayerTopHandshakeReclaim
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+
+namespace TcpLayerTopHandshakeSynRecvRstRfc
+
+/-! ## The reset segment -/
+
+/-- `<SEQ=SEG.ACK><CTL=RST>` for the arriving segment `sIn`, ports swapped,
+no options, no data, zero window and urgent pointer. -/
+def replyRstBase (sIn : Segment) : Segment where
+  header :=
+    { srcPort := sIn.header.dstPort
+      dstPort := sIn.header.srcPort
+      seq := sIn.header.ack
+      ack := 0
+      dataOffset := 5
+      reserved := 0
+      flags := Flags.ofNat 4
+      window := 0
+      checksum := 0
+      urgent := 0 }
+  options := []
+  data := []
+
+/-- The reset as sent at time `t`, encoded for `net`. `held` is the
+out-of-order queue the connection keeps (`SendLocal.held`). -/
+def replyRstTx (net : Network) (sIn : Segment) (t : Nat) (held : UInt32 → Bool) : Tx where
+  t := t
+  seg := WireRoundTrip.sent net (replyRstBase sIn)
+  bytes := WireRoundTrip.encode net (replyRstBase sIn)
+  loc :=
+    { mmsS := fixedHeaderLen
+      ipOptionSize := 0
+      rcvWnd := 0
+      held := held
+      sndUp := none }
+  ect := false
+  dontFragment := true
+
+theorem replyRstTx_bytes_length (net : Network) (sIn : Segment) (t : Nat) (held : UInt32 → Bool) :
+    (replyRstTx net sIn t held).bytes.length = fixedHeaderLen := by
+  simp [replyRstTx, WireRoundTrip.encode, WireRoundTrip.headerBytes_length,
+    replyRstBase, WireRoundTrip.optionAreaOf, WireRoundTrip.optionBytes, fixedHeaderLen]
+
+theorem replyRstTx_encodes (net : Network) (sIn : Segment) (t : Nat) (held : UInt32 → Bool) :
+    Encodes net (replyRstTx net sIn t held).seg (replyRstTx net sIn t held).bytes := by
+  apply WireRoundTrip.encode_encodes
+  · exact ⟨(fun _ h => by cases h),
+      by simp [replyRstBase, WireRoundTrip.optionAreaOf, WireRoundTrip.optionBytes]⟩
+  · cases net <;> simp [replyRstBase, WireRoundTrip.optionAreaOf, WireRoundTrip.optionBytes,
+      maxSegmentLen]
+
+theorem replyRstTx_fields (net : Network) (sIn : Segment) (t : Nat) (held : UInt32 → Bool) :
+    let s := (replyRstTx net sIn t held).seg
+    s.header.srcPort = sIn.header.dstPort ∧
+    s.header.dstPort = sIn.header.srcPort ∧
+    s.header.seq = sIn.header.ack ∧
+    s.header.ack = 0 ∧
+    s.header.flags = Flags.ofNat 4 ∧
+    s.header.window = 0 ∧
+    s.header.urgent = 0 ∧
+    s.options = [] ∧
+    s.data = [] := by
+  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+theorem replyRstTx_flags (net : Network) (sIn : Segment) (t : Nat) (held : UInt32 → Bool) :
+    let f := (replyRstTx net sIn t held).seg.header.flags
+    f.rst = true ∧ f.syn = false ∧ f.ack = false ∧ f.fin = false ∧ f.urg = false ∧
+    f.psh = false ∧ f.cwr = false ∧ f.ece = false := by
+  intro f
+  have hf : f = Flags.ofNat 4 := (replyRstTx_fields net sIn t held).2.2.2.2.1
+  rw [hf]
+  decide
+
+/-- The reset has the form `rfc/tcp` gives the reply to a segment with ACK set
+(RFC 9293 §3.10.7.3/§3.10.7.4: `<SEQ=SEG.ACK><CTL=RST>`). -/
+theorem rstFormOk_replyRst (net : Network) (sIn : Segment) (t : Nat) (held : UInt32 → Bool)
+    (hack : sIn.header.flags.ack = true) :
+    RstFormOk sIn (replyRstTx net sIn t held).seg := by
+  obtain ⟨hsp, hdp, hseq, -, -, -, -, -, -⟩ := replyRstTx_fields net sIn t held
+  obtain ⟨hrst, hsyn, hack', hfin, hurg, hpsh, -, -⟩ := replyRstTx_flags net sIn t held
+  unfold RstFormOk
+  refine ⟨hsp, hdp, hpsh, hrst, hsyn, hfin, hurg, ?_⟩
+  simp only [hack, ↓reduceIte]
+  exact ⟨hack', hseq⟩
+
+/-! ## What the reset changes in the protocol log -/
+
+section snoc
+
+variable (net : Network) (sIn : Segment) (t : Nat) (held : UInt32 → Bool)
+
+theorem sndState_snoc_replyRst (a : Agreed) (p : List Event) :
+    sndState a (p ++ [.sent (replyRstTx net sIn t held)]) = sndState a p := by
+  have hrst := (replyRstTx_flags net sIn t held).1
+  unfold sndState
+  rw [withPrefix_snoc, List.foldl_append]
+  simp only [List.foldl_cons, List.foldl_nil, sndStep, hrst, Bool.true_or, ↓reduceIte]
+
+theorem owedReplies_snoc_replyRst (a : Agreed) (p : List Event) (rest : List Reply)
+    (howed : owedReplies a p = .rst sIn :: rest) :
+    owedReplies a (p ++ [.sent (replyRstTx net sIn t held)]) = rest := by
+  unfold owedReplies
+  rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  change owedStep a (owedReplies a p) (p, .sent (replyRstTx net sIn t held)) = rest
+  rw [howed]
+  simp [owedStep, Reply.isAck]
+
+theorem pendingAbort_snoc_replyRst (a : Agreed) (p : List Event) (rest : List Reply)
+    (howed : owedReplies a p = .rst sIn :: rest) (hack : sIn.header.flags.ack = true) :
+    pendingAbort a (p ++ [.sent (replyRstTx net sIn t held)]) = false := by
+  have hrst := (replyRstTx_flags net sIn t held).1
+  have hform := rstFormOk_replyRst net sIn t held hack
+  unfold pendingAbort
+  have hgl : (p ++ [Event.sent (replyRstTx net sIn t held)]).getLast? =
+      some (Event.sent (replyRstTx net sIn t held)) := by simp
+  have hdl : (p ++ [Event.sent (replyRstTx net sIn t held)]).dropLast = p := by simp
+  rw [hgl, hdl]
+  dsimp only
+  rw [howed, hrst]
+  simp [hform]
+
+theorem ended_snoc_replyRst (p : List Event) (hne : ended p = false)
+    (hnrst : awaitingRstClose p = false) :
+    ended (p ++ [.sent (replyRstTx net sIn t held)]) = false := by
+  have h : ended (p ++ [.sent (replyRstTx net sIn t held)]) = (ended p || awaitingRstClose p) := by
+    unfold ended
+    rw [withPrefix_snoc, List.any_append]
+    simp
+  rw [h, hne, hnrst]; rfl
+
+end snoc
+
+/-! ## `ValidTraceUntimed` across the reset -/
+
+private theorem mem_withPrefixAux_of_mem (e : Event) :
+    ∀ (xs acc : List Event), e ∈ xs → ∃ pre, (pre, e) ∈ withPrefixAux acc xs
+  | [], _, h => by cases h
+  | x :: xs, acc, h => by
+    rw [List.mem_cons] at h
+    rcases h with rfl | hxs
+    · exact ⟨acc, List.mem_cons_self ..⟩
+    · obtain ⟨pre, hpre⟩ := mem_withPrefixAux_of_mem e xs (acc ++ [x]) hxs
+      exact ⟨pre, List.mem_cons_of_mem _ hpre⟩
+
+private theorem pathLimit_ge_fixedHeaderLen (net : Network) (cfg : LocalConfig) (a : Agreed)
+    (p : List Event) (hPl1 : fixedHeaderLen ≤ cfg.initialPathLimit)
+    (hEvs : ∀ pe ∈ withPrefix p, EventOk net cfg a pe) :
+    fixedHeaderLen ≤ pathLimit cfg p := by
+  unfold pathLimit
+  suffices ∀ (xs : List Event) (acc : Nat), fixedHeaderLen ≤ acc →
+      (∀ e ∈ xs, (∀ t n, e = .pathMtuReduced t n → fixedHeaderLen ≤ n) ∧
+                 (∀ t n, e = .pathMtuConfirmed t n → fixedHeaderLen ≤ n)) →
+      fixedHeaderLen ≤ xs.foldl (fun limit e =>
+        match e with
+        | .pathMtuReduced _ n => min limit n
+        | .pathMtuConfirmed _ n => min cfg.initialPathLimit n
+        | _ => limit) acc by
+    refine this p cfg.initialPathLimit hPl1 (fun e he => ?_)
+    obtain ⟨pre, hmem⟩ := mem_withPrefixAux_of_mem e p [] he
+    have hok := (hEvs (pre, e) hmem).2.2.2.2.2.2
+    exact ⟨fun t n h => by rw [h] at hok; exact hok.1,
+      fun t n h => by rw [h] at hok; exact hok.1⟩
+  intro xs
+  induction xs with
+  | nil => intro acc hacc _; exact hacc
+  | cons e rest ih =>
+    intro acc hacc hmem
+    simp only [List.foldl_cons]
+    have he := hmem e (List.mem_cons_self ..)
+    have hr : ∀ e' ∈ rest, (∀ t n, e' = .pathMtuReduced t n → fixedHeaderLen ≤ n) ∧
+        (∀ t n, e' = .pathMtuConfirmed t n → fixedHeaderLen ≤ n) :=
+      fun e' h => hmem e' (List.mem_cons_of_mem _ h)
+    cases e with
+    | pathMtuReduced t n => exact ih (min acc n) (Nat.le_min.mpr ⟨hacc, he.1 t n rfl⟩) hr
+    | pathMtuConfirmed t n =>
+      exact ih (min cfg.initialPathLimit n) (Nat.le_min.mpr ⟨hPl1, he.2 t n rfl⟩) hr
+    | _ => exact ih acc hacc hr
+
+/-- The reset `<SEQ=SEG.ACK><CTL=RST>` answering the oldest owed reply
+`.rst sIn` keeps the protocol log valid. `held` must hold only queued
+octets (`SendRules`). -/
+theorem validTraceUntimed_snoc_replyRst {Secret : Type}
+    (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network) (tolPpm : Nat)
+    (a : Agreed) (p : List Event) (sIn : Segment) (t : Nat) (held : UInt32 → Bool)
+    (rest : List Reply)
+    (hvu : ValidTraceUntimed cfgOf secret net tolPpm a p)
+    (ht : ∀ ev ∈ p, ev.time ≤ t)
+    (hne : ended p = false)
+    (hnrst : awaitingRstClose p = false)
+    (hnpab : pendingAbort a p = false)
+    (hnla : ¬ (lastAck a p = true ∧ ourFinAcked a p = true))
+    (hntw : ¬ (timeWait a p = true ∧ twAnchor a p + 2 * mslMs ≤ t))
+    (howed : owedReplies a p = .rst sIn :: rest)
+    (hack : sIn.header.flags.ack = true)
+    (hheld : ∀ y, held y = true →
+      ∃ q, receiveState a p = some q ∧ y ∈ q.queued ∧ q.fin ≠ some y)
+    (hports : ∀ pe ∈ p.filterMap (fun ev => match ev with
+        | .sent x => some (x.seg.header.srcPort, x.seg.header.dstPort)
+        | .received x => some (x.seg.header.dstPort, x.seg.header.srcPort)
+        | _ => none),
+      pe = (sIn.header.dstPort, sIn.header.srcPort)) :
+    ValidTraceUntimed cfgOf secret net tolPpm a (p ++ [.sent (replyRstTx net sIn t held)]) := by
+  set tx := replyRstTx net sIn t held with htx_def
+  rcases hvu with ⟨hPorts, hMms1, hMms2, hCap, hPl1, hPl2, hTimes, hTsClk, hIsn, hAckCnt, hEvs⟩
+  have hAg : AgreedOk net.version (cfgOf secret).rcvShiftWanted p a :=
+    agreedOk_of_validTraceUntimed
+      ⟨hPorts, hMms1, hMms2, hCap, hPl1, hPl2, hTimes, hTsClk, hIsn, hAckCnt, hEvs⟩
+  have htxf := replyRstTx_fields net sIn t held
+  have hbl : tx.bytes.length = fixedHeaderLen := replyRstTx_bytes_length net sIn t held
+  obtain ⟨hrst, hsyn, hackf, hfin, hurg, hpsh, hcwr, hece⟩ := replyRstTx_flags net sIn t held
+  have hrxs : rxs (p ++ [Event.sent tx]) = rxs p := by
+    simp [rxs, List.filterMap_append, Event.rx?]
+  have htxs : txs (p ++ [Event.sent tx]) = txs p ++ [tx] := by
+    simp [txs, List.filterMap_append, Event.tx?]
+  have hoss : ourSyns (p ++ [Event.sent tx]) = ourSyns p := by
+    unfold ourSyns; rw [htxs, List.map_append, List.filter_append]
+    simp [Segment.isSyn, hsyn]
+  have hsnd : sndState a (p ++ [Event.sent tx]) = sndState a p :=
+    sndState_snoc_replyRst net sIn t held a p
+  have hAg' : AgreedOk net.version (cfgOf secret).rcvShiftWanted (p ++ [Event.sent tx]) a := by
+    have hps : peerSyn (p ++ [Event.sent tx]) = peerSyn p := by unfold peerSyn; rw [hrxs]
+    have hpss : peerSyns (p ++ [Event.sent tx]) = peerSyns p := by
+      unfold peerSyns
+      rw [hrxs, withPrefix_snoc, List.findSome?_append]
+      simp
+    have hhs : handshakeSeen (p ++ [Event.sent tx]) = handshakeSeen p := by
+      unfold handshakeSeen; rw [hps, hoss]
+    have hcs : crossingSyns (p ++ [Event.sent tx]) = crossingSyns p := by
+      unfold crossingSyns; rw [hoss, hrxs]
+    have hws : windowScaleSeen (p ++ [Event.sent tx]) = windowScaleSeen p := by
+      unfold windowScaleSeen; rw [hpss, hoss]
+    have hcas : crossingAckSeen (p ++ [Event.sent tx]) = crossingAckSeen p := by
+      unfold crossingAckSeen
+      have hfind : (txs (p ++ [Event.sent tx])).find? (·.seg.isInitialSyn) =
+          (txs p).find? (·.seg.isInitialSyn) := by
+        rw [htxs, List.find?_append]
+        have hnis : tx.seg.isInitialSyn = false := by simp [Segment.isInitialSyn, hsyn]
+        simp [hnis]
+      rw [hfind, hrxs]
+      cases (txs p).find? (·.seg.isInitialSyn) with
+      | none => rfl
+      | some ours =>
+        have hflt : (txs (p ++ [Event.sent tx])).filter
+            (fun t => t.seg.isSyn && t.seg.header.seq == ours.seg.header.seq) =
+            (txs p).filter (fun t => t.seg.isSyn && t.seg.header.seq == ours.seg.header.seq) := by
+          rw [htxs, List.filter_append]
+          simp [Segment.isSyn, hsyn]
+        simp only [hflt]
+    have hcos : crossingOptionsSettled (p ++ [Event.sent tx]) = crossingOptionsSettled p := by
+      unfold crossingOptionsSettled; rw [hcas, hoss, hpss]
+    unfold AgreedOk at hAg ⊢
+    rw [hps, hhs, hpss, hoss, hcs, hws, hcos]
+    exact hAg
+  have hSendRules : SendRules net (cfgOf secret) a p tx := by
+    unfold SendRules
+    dsimp only
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+      ?_, ?_, ?_⟩
+    · unfold SendSequenceOk
+      simp [htxf.2.2.2.2.2.2.2.2, hsyn, hfin]
+    · intro _; exact ⟨hfin, hurg, hpsh⟩
+    · rw [howed]
+      exact Or.inl (rstFormOk_replyRst net sIn t held hack)
+    · intro h; simp [hsyn] at h
+    · intro h; simp [hsyn] at h
+    · intro h; simp [hsyn] at h
+    · intro _ h; simp [hrst] at h
+    · intro v hv; simp [Segment.mssValues, htxf.2.2.2.2.2.2.2.1] at hv
+    · intro c hc; simp [Segment.wsValues, htxf.2.2.2.2.2.2.2.1] at hc
+    · simp only [hsyn, Bool.false_eq_true, ↓reduceIte, htxf.2.2.2.2.2.1]
+      exact ⟨by simp [tx, replyRstTx], by simp [tx, replyRstTx]⟩
+    · intro _ h; simp [Segment.tsValues, htxf.2.2.2.2.2.2.2.1] at h
+    · intro _ h; simp [hrst] at h
+    · intro q hq; simp [Segment.tsValues, htxf.2.2.2.2.2.2.2.1] at hq
+    · intro h; simp [Segment.hasSackPermitted, htxf.2.2.2.2.2.2.2.1] at h
+    · intro bs hbs; simp [Segment.sackValues, htxf.2.2.2.2.2.2.2.1] at hbs
+    · intro y hy; exact hheld y hy
+    · intro h; simp [hrst] at h
+    · intro up hup; simp [tx, replyRstTx] at hup
+    · unfold DataWindowOk; simp [htxf.2.2.2.2.2.2.2.2]
+    · intro h; simp [Segment.isEcnSetupSynAck, Segment.isSynAck, hsyn] at h
+    · intro h; simp [tx, replyRstTx] at h
+    · intro h; simp [hcwr] at h
+    · intro _ _ _ hnew; simp [newData, htxf.2.2.2.2.2.2.2.2] at hnew
+    · intro _ _ _; exact hcwr
+    · intro _ _ h; simp [hrst] at h
+  refine ⟨?_, hMms1, hMms2, ?_, hPl1, hPl2, ?_, ?_, ?_, ?_, ?_⟩
+  · -- ConnectionPortsOk
+    unfold ConnectionPortsOk at hPorts ⊢
+    dsimp only at hPorts ⊢
+    intro x hx y hy
+    rw [List.filterMap_append] at hx hy
+    simp only [List.filterMap_cons, List.filterMap_nil, List.mem_append, List.mem_singleton,
+      htxf.1, htxf.2.1] at hx hy
+    rcases hx with hx | rfl <;> rcases hy with hy | rfl
+    · exact hPorts x hx y hy
+    · exact hports x hx
+    · exact (hports y hy).symm
+    · rfl
+  · intro cap hc; rw [hsnd]; exact hCap cap hc
+  · exact timesOk_snoc p (.sent tx) hTimes ht
+  · -- TsClockOk
+    intro hany
+    rw [htxs, List.any_append] at hany
+    have hnot : (tx.seg.tsValues.any fun q => !tx.seg.header.flags.rst || q.1 != 0) = false := by
+      simp [Segment.tsValues, htxf.2.2.2.2.2.2.2.1]
+    simp only [List.any_cons, List.any_nil, hnot, Bool.or_false] at hany
+    have h1 := hTsClk hany
+    have hfn : bytesSent (p ++ [Event.sent tx]) = bytesSent p := by
+      funext t0
+      unfold bytesSent
+      rw [htxs, List.filter_append, List.map_append, List.sum_append]
+      by_cases hle : tx.t ≤ t0 <;> simp [hle, htxf.2.2.2.2.2.2.2.2]
+    rw [hfn]; exact h1
+  · intro hne_syn; rw [hoss] at hne_syn; exact hIsn hne_syn
+  · -- AckCountOk
+    have hba : bareAck a p tx.seg = false := by simp [bareAck, hackf]
+    refine ⟨?_, ?_⟩
+    · intro n
+      by_cases hn : n ≤ p.length
+      · rw [take_snoc_le p _ hn]; exact hAckCnt.1 n
+      · have htk : (p ++ [Event.sent tx]).take n = p ++ [Event.sent tx] :=
+          List.take_of_length_le (by simp; omega)
+        rw [htk, hrxs]
+        have hackSpent : acksSpent a (p ++ [Event.sent tx]) = acksSpent a p := by
+          unfold acksSpent
+          rw [withPrefix_snoc, List.filter_append]
+          simp [hba]
+        rw [hackSpent]
+        have := hAckCnt.1 p.length
+        rwa [List.take_length] at this
+    · intro pe hpe
+      rw [withPrefix_snoc, List.mem_append, List.mem_singleton] at hpe
+      rcases hpe with h1 | rfl
+      · exact hAckCnt.2 pe h1
+      · intro hch; simp [hba] at hch
+  · -- EventOk
+    intro pe hpe
+    rw [withPrefix_snoc, List.mem_append, List.mem_singleton] at hpe
+    rcases hpe with h1 | rfl
+    · exact hEvs pe h1
+    · have hmax : fixedHeaderLen ≤ maxSegmentLen net := by
+        cases net <;> simp [fixedHeaderLen, maxSegmentLen]
+      refine ⟨hAg', hne, fun h => absurd h (by simp [hnrst]),
+        fun h => absurd h (by simp [hnpab]),
+        fun h1 h2 => False.elim (hnla ⟨h1, h2⟩),
+        fun h1 h2 => False.elim (hntw ⟨h1, h2⟩),
+        replyRstTx_encodes net sIn t held,
+        hSendRules, ?_, ?_, ?_, Nat.le_refl _, hmax, ?_⟩
+      · intro _ _
+        refine ⟨rfl, ?_⟩
+        have hpl := pathLimit_ge_fixedHeaderLen net (cfgOf secret) a p hPl1 hEvs
+        show fixedHeaderLen ≤ pathLimit (cfgOf secret) p ∧
+          tx.bytes.length + 0 ≤ pathLimit (cfgOf secret) p
+        exact ⟨hpl, by omega⟩
+      · show tx.bytes.length + 0 ≤ maxSegmentLen net
+        omega
+      · show tx.bytes.length + 0 ≤ fixedHeaderLen
+        omega
+      · unfold SegmentSizeOk; rw [htxf.2.2.2.2.2.2.2.2]; exact Nat.zero_le _
+
+end TcpLayerTopHandshakeSynRecvRstRfc
