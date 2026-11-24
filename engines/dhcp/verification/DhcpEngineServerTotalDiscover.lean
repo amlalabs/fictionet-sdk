@@ -96,27 +96,69 @@ theorem available_total (laws : Laws inst) (config : server.config.Config)
   obtain ⟨b, hb⟩ := available_tables_total t hto p key hk a
   exact ⟨b, by rw [server.receive.Server.available, ht, bind_ok, hb]⟩
 
-theorem free_address_loop_total (t : server.receive.Tables) (ht : TablesOk t) (last : U32)
-    (p : Usize) (key : server.Key) (hk : key.length.val ≤ 255) :
+theorem on_record_loop_total (s : Slice server.Binding) (a : U32) :
+    ∀ (n : Nat) (i : Usize), s.val.length - i.val = n →
+      ∃ b, server.receive.on_record_loop s a i = ok b := by
+  intro n
+  induction n with
+  | zero =>
+    intro i hn
+    rw [server.receive.on_record_loop]
+    have hnlt : ¬ (i < Slice.len s) := fun h => by
+      have := (UScalar.lt_equiv _ _).1 h
+      simp [Slice.len] at this
+      omega
+    simp only [hnlt, ↓reduceIte]
+    exact ⟨_, rfl⟩
+  | succ k ih =>
+    intro i hn
+    rw [server.receive.on_record_loop]
+    have hil : i.val < s.val.length := by omega
+    have hlt : i < Slice.len s := (UScalar.lt_equiv _ _).2 (by simp [Slice.len]; omega)
+    simp only [hlt, ↓reduceIte, DhcpEncode.slice_idx s i hil, bind_ok]
+    split
+    · exact ⟨_, rfl⟩
+    · obtain ⟨i1, hi1, hi1v⟩ := Library.ok_of_spec
+        (Usize.add_spec (x := i) (y := 1#usize) (by have := s.property; scalar_tac))
+      rw [hi1, bind_ok]
+      exact ih i1 (by simp at hi1v; omega)
+
+theorem takes_total (t : server.receive.Tables) (ht : TablesOk t) (p : Usize)
+    (key : server.Key) (hk : key.length.val ≤ 255) (a : U32) (reuse : server.receive.Reuse) :
+    ∃ b, server.receive.takes t p key a reuse = ok b := by
+  unfold server.receive.takes
+  obtain ⟨b, hb⟩ := available_tables_total t ht p key hk a
+  rw [hb, bind_ok]
+  split
+  · cases reuse with
+    | Never =>
+      obtain ⟨c, hc⟩ := on_record_loop_total t.bindings a _ 0#usize rfl
+      simp only [server.receive.on_record, hc, bind_ok]
+      exact ⟨_, rfl⟩
+    | Allowed => exact ⟨_, rfl⟩
+  · exact ⟨_, rfl⟩
+
+theorem first_free_loop_total (t : server.receive.Tables) (ht : TablesOk t) (last : U32)
+    (p : Usize) (key : server.Key) (hk : key.length.val ≤ 255) (reuse : server.receive.Reuse) :
     ∀ (n : Nat) (a : U32), last.val - a.val = n →
-      ∃ r, server.receive.free_address_loop t.bindings t.offers t.declined t.now_ms last p key a =
-        ok r := by
+      ∃ r, server.receive.first_free_loop t.bindings t.offers t.declined t.now_ms last p key
+        reuse a = ok r := by
   intro n
   induction n with
   | zero =>
     intro a hn
-    rw [server.receive.free_address_loop]
+    rw [server.receive.first_free_loop]
     have hnlt : ¬ (a < last) := fun h => by have := (UScalar.lt_equiv _ _).1 h; omega
     simp only [hnlt, ↓reduceIte]
-    obtain ⟨b, hb⟩ := available_tables_total t ht p key hk last
+    obtain ⟨b, hb⟩ := takes_total t ht p key hk last reuse
     rw [hb, bind_ok]
     split <;> exact ⟨_, rfl⟩
   | succ k ih =>
     intro a hn
-    rw [server.receive.free_address_loop]
+    rw [server.receive.first_free_loop]
     have hlt : a < last := (UScalar.lt_equiv _ _).2 (by omega)
     simp only [hlt, ↓reduceIte]
-    obtain ⟨b, hb⟩ := available_tables_total t ht p key hk a
+    obtain ⟨b, hb⟩ := takes_total t ht p key hk a reuse
     rw [hb, bind_ok]
     split
     · exact ⟨_, rfl⟩
@@ -130,11 +172,35 @@ theorem free_address_total (laws : Laws inst) (config : server.config.Config)
     (hp : p.val < s.config.pools.val.length) (key : server.Key) (hk : key.length.val ≤ 255) :
     ∃ r, server.receive.Server.free_address inst s p key = ok r := by
   obtain ⟨t, ht, hto⟩ := tables_ok inst laws config s inv
-  obtain ⟨r, hr⟩ := free_address_loop_total t hto (s.config.pools.val[p.val]'hp).last p key hk _
-    (s.config.pools.val[p.val]'hp).first rfl
-  refine ⟨r, ?_⟩
   rw [server.receive.Server.free_address, ht, bind_ok, DhcpEncode.slice_idx _ _ hp, bind_ok]
-  exact hr
+  unfold server.receive.free_address server.receive.first_free
+  obtain ⟨r1, hr1⟩ := first_free_loop_total t hto (s.config.pools.val[p.val]'hp).last p key hk
+    .Never _ (s.config.pools.val[p.val]'hp).first rfl
+  rw [hr1, bind_ok]
+  cases r1 with
+  | none =>
+    obtain ⟨r2, hr2⟩ := first_free_loop_total t hto (s.config.pools.val[p.val]'hp).last p key hk
+      .Allowed _ (s.config.pools.val[p.val]'hp).first rfl
+    exact ⟨r2, hr2⟩
+  | some _ => exact ⟨_, rfl⟩
+
+theorem slot_total (laws : Laws inst) (config : server.config.Config)
+    (s : server.Server M B O D J) (inv : Inv inst config s) (row : Option Usize) :
+    ∃ x, server.acknowledge.Server.slot inst s row = ok x := by
+  unfold server.acknowledge.Server.slot
+  cases row with
+  | some j => exact ⟨_, rfl⟩
+  | none =>
+    obtain ⟨sb, back, href, -, -⟩ := laws.bindings s.arenas.bindings
+    simp only [href, bind_ok]
+    split
+    · exact ⟨_, rfl⟩
+    · rename_i hge
+      obtain ⟨t, htt, -⟩ := DhcpServerRequestA.now_s_spec inst s
+      rw [htt, bind_ok]
+      obtain ⟨r, hr, -⟩ := DhcpServerTableR.inactive_row_spec sb s.bindings_len t (by
+        have := inv.blen; simpa [viewOf, href] using this)
+      exact ⟨_, hr⟩
 
 theorem offer_address_total (laws : Laws inst) (config : server.config.Config)
     (s : server.Server M B O D J) (inv : Inv inst config s) (p : Usize)
@@ -224,6 +290,12 @@ theorem discover_total (config : server.config.Config) (s : server.Server M B O 
     split
     · exact ⟨_, rfl⟩
     rename_i hlong
+    obtain ⟨idn, hidn⟩ : ∃ b, server.request.Request.identified r = ok b := ⟨_, rfl⟩
+    rw [hidn, bind_ok]
+    cases idn
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      exact ⟨_, rfl⟩
+    simp only [↓reduceIte]
     have hid : r.client_id.length.val ≤ s.config.client_id_bytes_max.val := by
       have : ¬ s.config.client_id_bytes_max.val < r.client_id.length.val := hlong
       omega
@@ -236,7 +308,14 @@ theorem discover_total (config : server.config.Config) (s : server.Server M B O 
     obtain ⟨row, hrow, -, hrowl⟩ := binding_of_spec inst config s laws inv p key hklen
     obtain ⟨o1, ho1⟩ : ∃ o1, server.request.Address.valid r.requested = ok o1 := by
       cases r.requested <;> simp [server.request.Address.valid]
-    rw [hjsl, bind_ok, hkey, bind_ok, hrow, bind_ok, ho1, bind_ok]
+    rw [hjsl, bind_ok, hkey, bind_ok, hrow, bind_ok]
+    obtain ⟨sl, hsl⟩ := slot_total inst laws config s inv row
+    rw [hsl, bind_ok]
+    cases sl with
+    | none => exact ⟨_, rfl⟩
+    | some _ =>
+    simp only
+    rw [ho1, bind_ok]
     obtain ⟨o2, ho2⟩ := offer_address_total inst laws config s inv p hp key hklen row hrowl o1
     rw [ho2, bind_ok]
     cases o2 with

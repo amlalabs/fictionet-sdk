@@ -117,6 +117,55 @@ theorem reachable_retrans_refused (t : Nat) (q' : State) :
   · cases h
   · simp [withEntry] at hany
 
+/-! ## RFC 4861 7.3.3: a send never finds an aged REACHABLE entry -/
+
+/-- Neighbor `yLl`'s REACHABLE entry as `withEntry .reachable` holds it. -/
+def reachableEntry : Entry := ⟨.reachable, some Link.HostModel.yMac, false⟩
+
+/-- Negative: with the entry REACHABLE since 0 and ReachableTime 30000, no
+`send6` step exists at 30000 or later: the send must find the entry STALE, so
+its timer runs first. -/
+theorem send6_aged_reachable_refused (t : Nat) (f : StackBoundary.Frame) (r : Request)
+    (w : Bytes) (q' : State) (ht : 30000 ≤ t) :
+    ¬ Step Checks.x (withEntry .reachable) (.send6 t f yLl r w) q' := by
+  rintro ⟨-, -, -, -, hfresh, -⟩
+  have h := hfresh reachableEntry (by simp [withEntry, State.initial, reachableEntry]) rfl
+  simp [withEntry, State.initial, Checks.x] at h
+  omega
+
+/-- Positive: at 30000 the entry's timer is a step, and it makes the entry
+STALE. -/
+theorem aged_reachable_timer_stales :
+    ∃ q', Step Checks.x (withEntry .reachable) (.nud 30000 yLl .reachableTimeout) q' ∧
+      q'.nd.cache yLl = some ⟨.stale, some Link.HostModel.yMac, false⟩ := by
+  obtain ⟨m, hm⟩ := exists_missedAt Checks.x (withEntry .reachable).nd 30000
+  refine ⟨_, ⟨Nat.zero_le _, Or.inl rfl, ?_, m, hm, rfl⟩, ?_⟩
+  · simp [TimerAfter, withEntry, State.initial, Checks.x]
+  · simp [NdState.setEntry, NdState.act, nudStep, withEntry, State.initial, Checks.x]
+
+/-- Positive: from the STALE entry the timer left, a send moves the entry to
+DELAY. -/
+theorem send6_from_stale_delays (q q' : State) (t : Nat) (f : StackBoundary.Frame)
+    (r : Request) (w : Bytes)
+    (hq : q.nd.cache yLl = some ⟨.stale, some Link.HostModel.yMac, false⟩)
+    (h : Step Checks.x q (.send6 t f yLl r w) q') :
+    q'.nd.cache yLl = some ⟨.delay, some Link.HostModel.yMac, false⟩ := by
+  obtain ⟨-, -, -, -, -, -, -, -, m, -, hrest⟩ := h
+  have hmc : isMulticast yLl = false := by decide
+  simp only [hmc, Bool.false_or, Bool.false_eq_true, ↓reduceIte] at hrest
+  obtain ⟨en, m', hen, -, -, -, hq'⟩ := hrest
+  rw [hq] at hen
+  cases hen
+  split at hq' <;> subst hq' <;>
+    simp [NdState.setEntry, NdState.act, nudStep]
+
+/-- Positive: at 29999 the entry is still REACHABLE for a send. -/
+theorem young_reachable_send_allowed :
+    ∀ en, (withEntry .reachable).nd.cache yLl = some en → en.reach = .reachable →
+      29999 < (withEntry .reachable).nd.since yLl + (withEntry .reachable).nd.vars.reachableTime := by
+  intro en _ _
+  simp [withEntry, State.initial, Checks.x]
+
 /-! ## Class B, R4-L5: an unchanged RetransTimer postpones nothing -/
 
 /-- Any accepted RA leaves `retransChangedAt` unless it changed RetransTimer. -/
@@ -360,6 +409,10 @@ end Link
 #print axioms Link.Calls.ClassWitnesses.bare_taken_allowed
 #print axioms Link.Calls.ClassWitnesses.incomplete_retrans_allowed
 #print axioms Link.Calls.ClassWitnesses.delay_retrans_refused
+#print axioms Link.Calls.ClassWitnesses.send6_aged_reachable_refused
+#print axioms Link.Calls.ClassWitnesses.aged_reachable_timer_stales
+#print axioms Link.Calls.ClassWitnesses.send6_from_stale_delays
+#print axioms Link.Calls.ClassWitnesses.young_reachable_send_allowed
 #print axioms Link.Calls.ClassWitnesses.ra_new_retrans_moves_anchor
 #print axioms Link.Calls.ClassWitnesses.ra_same_retrans_keeps_anchor
 #print axioms Link.Station.ClassWitnesses.fresh_after_took

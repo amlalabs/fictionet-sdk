@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_OptionEntry
 public import FictionetEngineDhcp.Groups.server_request_Octets
+public import FictionetEngineDhcp.Groups.server_request_Octets_value
 public import FictionetEngineDhcp.Groups.server_select_Draft
 public import FictionetEngineDhcp.Groups.server_reply_Answer
 public import FictionetEngineDhcp.Groups.server_budget_REPLY_BYTES_MAX
