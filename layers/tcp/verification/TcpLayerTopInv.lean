@@ -514,6 +514,8 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     tcpNameId { row := i, generation := g } ∈ names (toHostLog l) →
     g.val ≤ row.generation.val
   cold_mask_sound : ∀ i row, SlotSome mem s i row → ColdMaskSound row
+  reopen_no_syn_data : ∀ nm ∈ names (toHostLog l), ∀ inc ∈ cs nm,
+    ∀ y m, inc.carried = [.entry (.received y m)] → y.d.queued = []
   slot_wf : ∀ i row, SlotSome mem s i row →
     RingWf (bufLaw laws) row.recv.buffer ∧
     RingWf (bufLaw laws) row.send.buffer ∧
