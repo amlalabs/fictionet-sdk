@@ -361,7 +361,7 @@ private theorem want_wake_ip_wake :
     exact Bool.noConfusion h)
   (pin := 13932381331167914991)
 
-/-! ### 6. `tcp_mss_fits_ip_payload_max_rfc` (Item 26: `MSS_V6 = 1220` vs `payload_max.2 = 1240`) -/
+/-! ### 6. `tcp_mss_fits_ip_payload_max_rfc` (Item 26: `MSS_V6 = 1220` vs `payload_max.2 = mtu - 40`) -/
 
 #rfc_acceptance StackDifftest.tcp_mss_fits_ip_payload_max_rfc
   (witness := ⟨1500#usize, by unfold FictionetSpec.Ip.ipv6MinMtu; decide, by decide, trivial⟩)
@@ -373,7 +373,7 @@ private theorem want_wake_ip_wake :
     subst hip
     unfold fictionet_layer_tcp.conn.MSS_V6 TcpProtoSpec.fixedHeaderLen at hfit6
     simp at hfit6)
-  (pin := 2475999182393703602)
+  (pin := 8471459123688759959)
 
 #print axioms StackDifftest.drain_link_up_quiescent_rfc
 #print axioms StackDifftest.needs_link_drain_complete_rfc
