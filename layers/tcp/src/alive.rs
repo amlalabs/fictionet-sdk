@@ -254,7 +254,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             if (self.send.window == 0) & matches!(answered, Answered::Yes) & synchronized {
                 self.outstanding_since = now;
             } else {
-                self.reports.close = crate::conn::CloseReport::UserTimeout;
+                self.reports.close = if self.send.max > self.send.una {
+                    crate::conn::CloseReport::UserTimeout
+                } else {
+                    crate::conn::CloseReport::Aborted
+                };
                 self.reports.pending = true;
                 self.send.buffer.clear();
                 self.recv.buffer.clear();
