@@ -15,9 +15,9 @@ open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerStep DhcpServerTableR
 
 namespace DhcpServerAckR
 
-variable {M B O D : Type} (inst : server.Memory M B O D)
+variable {M B O D J : Type} (inst : server.Memory M B O D J)
 
-theorem request_address_spec (r : server.request.Request) (m : Dhcp.Message) (hr : ReqOf r m)
+theorem request_address_spec (r : server.request.Request) (m : Dhcp.Message) {j : List U8} (hr : ReqOf r m j)
     (o : Option U32) (h : server.request.Request.request_address r = ok o) :
     ∀ a, o = some a → m.requestAddr = some (ip a) := by
   intro a ha
@@ -51,14 +51,14 @@ theorem request_address_spec (r : server.request.Request) (m : Dhcp.Message) (hr
     rw [ite_eq_left hz]
 
 /-- The rows of the table, through the view and the count. -/
-theorem rows_get (s : server.Server M B O D) (i : Nat) :
+theorem rows_get (s : server.Server M B O D J) (i : Nat) :
     (rowsOf inst s)[i]? = if i < s.bindings_len.val then (viewB inst s)[i]? else none := by
   unfold rowsOf
   rw [List.getElem?_take]
 
 /-- What `acknowledge` does. -/
-structure AckDone (s : server.Server M B O D) (m : Dhcp.Message) (rx : Dhcp.IPv4)
-    (o : server.Outcome) (s' : server.Server M B O D) (out' : Slice U8) : Prop where
+structure AckDone (s : server.Server M B O D J) (m : Dhcp.Message) (rx : Dhcp.IPv4)
+    (o : server.Outcome) (s' : server.Server M B O D J) (out' : Slice U8) : Prop where
   commit : ∃ slot len dest, o = .Commit slot len dest ∧
     ReplyFacts s.config rx (dbOf inst s) m (.ackRequest m) len dest out' ∧
     Dhcp.AckCommits (specCfg s.config) (dbOf inst s) (dbOf inst s') (nowOf s) rx m
@@ -66,14 +66,15 @@ structure AckDone (s : server.Server M B O D) (m : Dhcp.Message) (rx : Dhcp.IPv4
   inv : Inv inst s.config s'
   now : s'.now_ms = s.now_ms
 
-theorem acknowledge_spec (hg : GrantContract) (laws : Laws inst) (s : server.Server M B O D)
+theorem acknowledge_spec (hg : GrantContract) (laws : Laws inst) (s : server.Server M B O D J)
     (hI : Inv inst s.config s) (r : server.request.Request) (m : Dhcp.Message)
     (rx : Dhcp.IPv4) (pool : Usize) (p : server.config.Pool)
     (hpp : s.config.pools.val[pool.val]? = some p)
     (hnet : poolAt s.config.pools.val (Dhcp.netOf m rx) = some p)
-    (key : server.Key) (out : Slice U8)
-    (hRP : ReplyPremises s.config pool key r m rx out) (htype : m.msgType = some .request)
-    (o : Option server.Outcome) (s' : server.Server M B O D) (out' : Slice U8)
+    (key : server.Key) (out : Slice U8) (j : Slice U8)
+    (hj : inst.coreconvertAsRefSelf_JoinedSliceU8Inst.as_ref s.arenas.joined = ok j)
+    (hRP : ReplyPremises s.config pool key r j m rx out) (htype : m.msgType = some .request)
+    (o : Option server.Outcome) (s' : server.Server M B O D J) (out' : Slice U8)
     (h : server.acknowledge.Server.acknowledge inst s r pool key out = ok (o, s', out')) :
     (o = none ∧ s' = s) ∨ ∃ oc, o = some oc ∧ AckDone inst s m rx oc s' out' := by
   have hr := hRP.req
@@ -124,7 +125,7 @@ theorem acknowledge_spec (hg : GrantContract) (laws : Laws inst) (s : server.Ser
           have hslot := slot_spec inst laws s hI row sl hso
           simp only at h
           obtain ⟨prm, hprm, hprm0, hprm1⟩ := params_of_spec inst laws s row hrowv
-          rw [hprm, bind_ok] at h
+          rw [hprm, bind_ok, hj, bind_ok] at h
           obtain ⟨⟨o3, out1⟩, hacked, h⟩ := bind_eq_ok.1 h
           cases o3 with
           | none =>
@@ -148,12 +149,12 @@ theorem acknowledge_spec (hg : GrantContract) (laws : Laws inst) (s : server.Ser
             right
             refine ⟨_, rfl, ?_⟩
             -- the tables after the commit and the offers let go
-            obtain ⟨c1now, c1cfg, c1olen, c1dlen, c1off, c1decl, hslv, hview, hlen1⟩ :=
+            obtain ⟨c1now, c1cfg, c1olen, c1dlen, c1off, c1decl, c1j, c1m, hslv, hview, hlen1⟩ :=
               commit_spec inst laws s sl _ s1 hcommit
             have holen1 : s1.offers_len.val ≤ (viewO inst s1).length := by
               simp only [viewO, c1off, c1olen]
               exact hI.olen
-            obtain ⟨f2now, f2cfg, f2blen, f2dlen, f2b, f2decl, f2olen, f2off⟩ :=
+            obtain ⟨f2now, f2cfg, f2blen, f2dlen, f2b, f2decl, f2j, f2m, f2olen, f2off⟩ :=
               forget_offer_spec inst laws s1 holen1 key s2 hforget
             have hle : sl.val ≤ s.bindings_len.val := by
               cases row with
@@ -220,7 +221,7 @@ theorem acknowledge_spec (hg : GrantContract) (laws : Laws inst) (s : server.Ser
             obtain ⟨hdbk, hdbother⟩ := commit_db inst s s2 hI sl _ _ hW2
               (f2cfg.trans c1cfg) rfl hnew hold
             -- the reply
-            have hgrant : server.receive.grant ⟨s.config, pool, key, r, prm⟩ .Ack a lease out =
+            have hgrant : server.receive.grant ⟨s.config, pool, key, r, j, prm⟩ .Ack a lease out =
                 ok (some (len, dest, recorded), out1) := by
               unfold server.acknowledge.acked at hacked
               exact hacked
@@ -266,7 +267,7 @@ theorem acknowledge_spec (hg : GrantContract) (laws : Laws inst) (s : server.Ser
                 cases hb'
                 rw [hprmb]
                 exact ⟨hbok.count, hbok.entries, hbok.codes⟩
-            obtain ⟨hfacts, hy, hdur, hparams, hconv, hrc, hre, hrk⟩ := hg s.config pool key r prm m rx
+            obtain ⟨hfacts, hy, hdur, hparams, hconv, hrc, hre, hrk⟩ := hg s.config pool key r j prm m rx
               (dbOf inst s) .Ack a lease out len dest recorded out1 hRP hprmdb hcount.1 hcount.2.1
               hcount.2.2 hlf.fine.ne_zero hlf.fine.ne_max (Or.inr ⟨rfl, htype, hra⟩) hgrant
             -- the binding committed
@@ -328,7 +329,8 @@ theorem acknowledge_spec (hg : GrantContract) (laws : Laws inst) (s : server.Ser
                 unfold offersOf
                 rw [c1off, c1olen]
               exact commit_inv inst s s2 hI sl _ (keepOffer key) hW2 (f2cfg.trans c1cfg)
-                (f2now.trans c1now) (f2decl.trans c1decl) (f2dlen.trans c1dlen) hblen2 f2olen
+                (f2now.trans c1now) (f2decl.trans c1decl) (f2dlen.trans c1dlen) (f2j.trans c1j)
+                (f2m.trans c1m) hblen2 f2olen
                 hoffers2
                 { pool := hp
                   key := hklen

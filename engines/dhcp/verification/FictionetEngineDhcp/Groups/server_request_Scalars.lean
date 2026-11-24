@@ -4,8 +4,9 @@ public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_Overload
 public import FictionetEngineDhcp.Groups.Duration
 public import FictionetEngineDhcp.Groups.server_request_Address
-public import FictionetEngineDhcp.Groups.server_request_joined
-public import FictionetEngineDhcp.Groups.server_request_word
+public import FictionetEngineDhcp.Groups.server_request_gather
+public import FictionetEngineDhcp.Groups.server_request_address
+public import FictionetEngineDhcp.Groups.server_request_duration
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -34,26 +35,27 @@ structure server.request.Scalars where
     Source: 'engines/dhcp/src/server/request.rs' -/
 def server.request.scalars
   (payload : Slice Std.U8) (overload : fictionet_proto_dhcp.dhcp.Overload)
-  (scratch : Slice Std.U8) :
+  (arena : Slice Std.U8) :
   Result ((Option server.request.Scalars) × (Slice Std.U8))
   := do
-  let (o, scratch1) ← server.request.joined payload overload 54#u8 scratch
+  let (o, arena1) ←
+    server.request.gather payload overload 54#u8 arena 0#usize
   match o with
-  | none => ok (none, scratch1)
+  | none => ok (none, arena1)
   | some o1 =>
-    let server_id ← server.request.address o1
-    let (o2, scratch2) ←
-      server.request.joined payload overload 50#u8 scratch1
+    let server_id ← server.request.address o1 arena1
+    let (o2, arena2) ←
+      server.request.gather payload overload 50#u8 arena1 0#usize
     match o2 with
-    | none => ok (none, scratch2)
+    | none => ok (none, arena2)
     | some o3 =>
-      let requested ← server.request.address o3
-      let (o4, scratch3) ←
-        server.request.joined payload overload 51#u8 scratch2
+      let requested ← server.request.address o3 arena2
+      let (o4, arena3) ←
+        server.request.gather payload overload 51#u8 arena2 0#usize
       match o4 with
-      | none => ok (none, scratch3)
+      | none => ok (none, arena3)
       | some o5 =>
-        let lease ← server.request.duration o5
-        ok (some { server_id, requested, lease }, scratch3)
+        let lease ← server.request.duration o5 arena3
+        ok (some { server_id, requested, lease }, arena3)
 
 end fictionet_engine_dhcp
