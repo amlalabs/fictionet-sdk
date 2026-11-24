@@ -158,7 +158,7 @@ theorem unavailable_monotone :
         rw [show exDecline.serverId = some 0xC0000201 by decide +kernel]
         have hrip : exDecline.requestedIp = some 0xC000020A := by decide +kernel
         refine ⟨fun _ => ⟨fun _ => ?_, fun hn =>
-          absurd ⟨0xC000020A, hrip, Or.inr (by simp [dbHeld, probCfg])⟩ hn⟩, fun h => absurd rfl h⟩
+          absurd ⟨0xC000020A, hrip, Or.inr (by simp [dbHeld, probCfg]; rfl)⟩ hn⟩, fun h => absurd rfl h⟩
         refine ⟨fun a => ?_, fun a => ?_, by simp [db0, dbHeld, dbDeclined100], fun _ _ => rfl⟩
         · simp [dbDeclined100, dbHeld, db0, hrip, eq_comm]
         · simp [dbDeclined100, dbHeld, db0, hrip, eq_comm]

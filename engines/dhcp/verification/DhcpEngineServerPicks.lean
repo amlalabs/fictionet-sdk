@@ -255,13 +255,14 @@ theorem pool_timer_spec (c : server.config.Config) (prm : server.Params) (p : se
     by_cases c59 : code = 59#u8
     · subst c59
       have h59 : oct 59#u8 = 59 := rfl
-      simp only [↓reduceIte, h59]
+      have h5958 : ¬ ((59#u8 : U8) = 58#u8) := by decide
+      simp only [h5958, ↓reduceIte, h59, bind_ok]
       generalize p.rebinding_time = t
       cases t with
       | none => exact ⟨_, rfl, Or.inl rfl, rfl⟩
       | some d => exact timer_some c prm d
     · have n59 : ¬ (oct code = 59) := fun h => c59 (DhcpServerReplyMsg.oct_inj (by rw [h]; rfl))
-      simp only [c58, c59, ↓reduceIte, n58, n59]
+      simp only [c58, c59, ↓reduceIte, n58, n59, bind_ok]
       exact ⟨_, rfl, Or.inl rfl, rfl⟩
 
 theorem client_loop_spec (vals : Slice U8) (s : Slice server.config.ClientParam) (pool : Usize)
