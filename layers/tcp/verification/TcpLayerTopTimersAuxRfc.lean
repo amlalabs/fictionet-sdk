@@ -276,6 +276,7 @@ def TimerAuxCond {M : Type} (net : Network) (cfg : EndpointConfig) (a : Agreed)
         reached a tr y t r2 = true → probesAnswered a (proj tr) = true) ∧
       (∀ i r m', i < tr.length → tr[i]? = some (.received r m') → r.d.action = .process →
         r.seg.header.flags.ece = true → ecnMayMark (proj (tr.take i)) = true →
+        reducedThisWindow a (tr.take i) = false →
         ∀ c, congestionNow (tr.take i) = some c → c.cwnd ≤ c.smss →
         (∀ j, i < j → j < tr.length → ∀ e', tr[j]? = some e' →
           (match e' with | .timerExpired _ => False | _ => True)) →
@@ -428,14 +429,17 @@ theorem endpointTraceUntimed_and_noPending_snoc_aux
     · intro k tk r hk
       have hklt := lt_of_getElem?_snoc_ne hk (hne_rtt tk r)
       rw [List.getElem?_append_left hklt] at hk
-      obtain ⟨j, y, n, hjk, htrig, hnrtt, hacks, i, s, o, hij, hi, hss, hout, hr, honce⟩ := hRttSamp k tk r hk
+      obtain ⟨j, y, n, hjk, htrig, hnrtt, hacks, hdisj⟩ := hRttSamp k tk r hk
       refine ⟨j, y, n, hjk, by rwa [List.take_append_of_le_length (by omega)],
-        by rwa [List.take_append_of_le_length (by omega)], by rwa [List.take_append_of_le_length (by omega)],
-        i, s, o, hij, by rwa [List.getElem?_append_left (by omega)],
-        by rwa [List.take_append_of_le_length (by omega)], by rwa [List.take_append_of_le_length (by omega)], hr, ?_⟩
-      rwa [List.take_append_of_le_length (by omega)]
+        by rwa [List.take_append_of_le_length (by omega)], by rwa [List.take_append_of_le_length (by omega)], ?_⟩
+      rcases hdisj with ⟨i, s, o, hij, hi, hss, hout, hr, honce⟩ | ⟨hts, i, s, o, hij, hi, hr, htsm⟩
+      · exact Or.inl ⟨i, s, o, hij, by rwa [List.getElem?_append_left (by omega)],
+          by rwa [List.take_append_of_le_length (by omega)], by rwa [List.take_append_of_le_length (by omega)], hr,
+          by rwa [List.take_append_of_le_length (by omega)]⟩
+      · exact Or.inr ⟨by rwa [List.take_append_of_le_length (by omega)], i, s, o, hij,
+          by rwa [List.getElem?_append_left (by omega)], hr, htsm⟩
     -- RttPerRttOk
-    · intro i j s n r m' hij _ hi hj hss honce hout
+    · intro i j s n r m' hij _ hi hj hss honce hout _
       have hjlt := lt_of_getElem?_snoc_ne hj (hne_recv r m')
       have hilt : i < tr.length := by omega
       rw [List.getElem?_append_left hilt] at hi; rw [List.getElem?_append_left hjlt] at hj
@@ -459,8 +463,20 @@ theorem endpointTraceUntimed_and_noPending_snoc_aux
       obtain ⟨⟨k1, t1, h1a, h1b, hk1⟩, hrep⟩ := hR1 i j y n z o u hij hi hj hss1 hocc1 hss2 hocc2 hreach hpa hmid'
       refine ⟨⟨k1, t1, h1a, h1b, by rwa [List.getElem?_append_left (by omega)]⟩, fun hron => ?_⟩
       rw [List.take_append_of_le_length (by omega)] at hron
-      obtain ⟨k2, t2, h2a, h2b, hk2⟩ := hrep hron
-      exact ⟨k2, t2, h2a, h2b, by rwa [List.getElem?_append_left (by omega)]⟩
+      obtain ⟨k2, t2, h2s, h2r, hk2⟩ := hrep hron
+      have hk2lt : k2 < tr.length := by have := h2s.1; omega
+      refine ⟨k2, t2, ⟨h2s.1, ?_, ?_⟩,
+        by rw [List.take_append_of_le_length (by omega : k2 ≤ tr.length)]; exact h2r,
+        by rwa [List.getElem?_append_left hk2lt]⟩
+      · intro l hkl hlj
+        rw [List.take_append_of_le_length (by omega : l ≤ tr.length),
+          List.take_append_of_le_length (by omega : j ≤ tr.length)]
+        exact h2s.2.1 l hkl hlj
+      · intro l r m hkl hlj hl ha hp
+        rw [List.getElem?_append_left (by omega)] at hl
+        rw [List.take_append_of_le_length (by omega : l ≤ tr.length),
+          List.take_append_of_le_length (by omega : l + 1 ≤ tr.length)]
+        exact h2s.2.2 l r m hkl hlj hl ha hp
     -- R2Ok
     · refine ⟨fun j z n hj hss y hocc hout r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩
       · have hjlt := lt_of_getElem?_snoc_ne hj (hne_sent z n)
@@ -547,27 +563,27 @@ theorem endpointTraceUntimed_and_noPending_snoc_aux
     -- CwndBoundOk
     · exact forall_prefixes_snoc hCwndBnd (by cases kind <;> trivial)
     -- EceTimerOk
-    · refine ⟨fun i r m' hi hact hece hmay cv hcv hcwnd j s n hij hj hnew => ?_,
-        fun i r m' hi hact hece hmay cv hcv hcwnd k tk hik hk hmid => ?_⟩
+    · refine ⟨fun i r m' hi hact hece hmay hred cv hcv hcwnd j s n hij hj hnew => ?_,
+        fun i r m' hi hact hece hmay hred cv hcv hcwnd k tk hik hk hmid => ?_⟩
       · have hjlt := lt_of_getElem?_snoc_ne hj (hne_sent s n)
         have hilt : i < tr.length := by omega
         rw [List.getElem?_append_left hilt] at hi; rw [List.getElem?_append_left hjlt] at hj
-        rw [List.take_append_of_le_length (by omega)] at hmay hcv
+        rw [List.take_append_of_le_length (by omega)] at hmay hred hcv
         rw [List.take_append_of_le_length (by omega)] at hnew
         obtain ⟨k, tk, hik, hkj, hk, hle⟩ :=
-          hEceTim.1 i r m' hi hact hece hmay cv hcv hcwnd j s n hij hj hnew
+          hEceTim.1 i r m' hi hact hece hmay hred cv hcv hcwnd j s n hij hj hnew
         exact ⟨k, tk, hik, hkj, by rwa [List.getElem?_append_left (by omega)],
           by rwa [hrto_rx r m' hilt hi]⟩
       · have hilt := lt_of_getElem?_snoc_ne hi (hne_recv r m')
         rw [List.getElem?_append_left hilt] at hi
-        rw [List.take_append_of_le_length (by omega)] at hmay hcv
+        rw [List.take_append_of_le_length (by omega)] at hmay hred hcv
         rw [hrto_rx r m' hilt hi]
         by_cases hklt : k < tr.length
         · rw [List.getElem?_append_left hklt] at hk
           have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
               (match e' with | .timerExpired _ => False | _ => True) :=
             fun j hij hjk e' hj => hmid j hij hjk e' (by rwa [List.getElem?_append_left (by omega)])
-          exact hEceTim.2 i r m' hi hact hece hmay cv hcv hcwnd k tk hik hk hmid'
+          exact hEceTim.2 i r m' hi hact hece hmay hred cv hcv hcwnd k tk hik hk hmid'
         · have hkeq : k = tr.length := by
             have := (List.getElem?_eq_some_iff.mp hk).1; simp [tr'] at this; omega
           subst hkeq
@@ -577,7 +593,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_aux
             simp only [tr', e, TimerAuxEntry.toEntry, List.getElem?_append_right (Nat.le_refl _),
               Nat.sub_self, List.getElem?_cons_zero, Option.some.injEq, Entry.timerExpired.injEq] at hk
             subst hk
-            exact hcond.2.2 i r m' hilt hi hact hece hmay cv hcv hcwnd
+            exact hcond.2.2 i r m' hilt hi hact hece hmay hred cv hcv hcwnd
               (fun j hij hjlt e' hj => hmid j hij hjlt e' (by rwa [List.getElem?_append_left hjlt]))
     -- EcnResponseOk
     · intro i r m' pc hi hact hece hest hmay hcv hred j s n hij hj hss hdata
@@ -754,7 +770,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_aux
     · refine ⟨fun i ti y hi _ hep => ?_, fun i j s n r m' ep hij hi hj hss hep hout => ?_,
         fun i r m' hi hrep _ => ?_, fun i r m' hi hrep k tk cv hrek hk hcub hmid pc hpc => ?_,
         fun i j s n r m' hi hrep i' hii' hi'j hi' hss r' m'' hj hout hmid => ?_,
-        fun i ti y hi _ => ?_⟩
+        fun i ti y hi _ => ?_, fun i s n ep r hi hss hep hmin => ?_⟩
       · have hilt := lt_of_getElem?_snoc_ne hi (hne_loss ti y)
         rw [List.getElem?_append_left hilt] at hi
         rw [List.take_append_of_le_length (by omega)] at hep ⊢
@@ -769,7 +785,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_aux
         rw [List.take_append_of_le_length (by omega), List.take_append_of_le_length (by omega)] at hout
         simp only [tr', List.length_append, List.length_singleton]
         rw [range_filter_snoc_false tr.length _ (by simp; omega)]
-        refine le_trans (le_of_eq (congrArg (· * 2) (congrArg List.length ?_)))
+        refine le_trans (le_of_eq (congrArg List.length ?_))
           (hLossRec.2.1 i j s n r m' ep hij hi hj hss hep hout)
         apply List.filter_congr
         intro k hk
@@ -785,13 +801,23 @@ theorem endpointTraceUntimed_and_noPending_snoc_aux
       · have hilt := lt_of_getElem?_snoc_ne hi (hne_recv r m')
         rw [List.getElem?_append_left hilt] at hi
         rw [List.take_append_of_le_length (by omega)] at hrep
-        rw [hre_rx r m' hilt hi] at hrek
+        have hre_i := hre_rx r m' hilt hi
+        rw [hre_i] at hrek hmid
         by_cases hklt : k < tr.length
         · rw [List.getElem?_append_left hklt] at hk
           rw [List.take_append_of_le_length (by omega)] at hcub hpc
           have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
-              (match e' with | .lossDetected _ _ | .timerExpired _ => False | _ => True) :=
-            fun j hij hjk e' hj => hmid j hij hjk e' (by rwa [List.getElem?_append_left (by omega)])
+              (match e' with
+               | .lossDetected _ _ | .timerExpired _ => False
+               | .congestion _ c' => reactionEnd tr i ≤ j → ∀ pc', congestionNow (tr.take j) = some pc' → pc'.cwnd ≤ c'.cwnd
+               | _ => True) := by
+            intro j hij hjk e' hj
+            have h0 := hmid j hij hjk e' (by rwa [List.getElem?_append_left (by omega)])
+            cases e' with
+            | congestion _ c' =>
+              intro hle pc' hpc'
+              exact h0 hle pc' (by rwa [List.take_append_of_le_length (by omega)])
+            | _ => exact h0
           exact hLossRec.2.2.2.1 i r m' hi hrep k tk cv hrek hk hcub hmid' pc hpc
         · have hkeq : k = tr.length := by
             have := (List.getElem?_eq_some_iff.mp hk).1; simp [tr'] at this; omega
@@ -809,18 +835,29 @@ theorem endpointTraceUntimed_and_noPending_snoc_aux
         rw [List.take_append_of_le_length (by omega)] at hrep
         rw [List.take_append_of_le_length (by omega)] at hss
         rw [List.take_append_of_le_length (by omega), List.take_append_of_le_length (by omega)] at hout
+        have hre_i := hre_rx r m' hilt hi
         have hre_eq := hre_rx r' m'' hjlt hj
         have hre_le := TcpLayerTopDataRfc.reactionEnd_le_length tr j hjlt
         have hhi_lt : reactionEnd tr j - 1 < tr.length := by
           have : j + 1 ≤ reactionEnd tr j := by unfold reactionEnd; dsimp only; omega
           omega
-        rw [hre_eq] at hmid ⊢
+        rw [hre_eq, hre_i] at hmid
+        rw [hre_eq]
         rw [TcpLayerTopHandshakeReclaim.maxSmssInRange_snoc_lt tr e hhi_lt]
         simp only [tr', List.length_append, List.length_singleton]
         rw [range_filter_snoc_false tr.length _ (by simp; omega)]
         have hmid' : ∀ k, i < k → k ≤ reactionEnd tr j - 1 → ∀ e', tr[k]? = some e' →
-            (match e' with | .lossDetected _ _ | .timerExpired _ => False | _ => True) :=
-          fun k hik hkh e' hk => hmid k hik hkh e' (by rwa [List.getElem?_append_left (by omega)])
+            (match e' with
+             | .lossDetected _ _ | .timerExpired _ => False
+             | .congestion _ c' => reactionEnd tr i ≤ k → ∀ pc', congestionNow (tr.take k) = some pc' → pc'.cwnd ≤ c'.cwnd
+             | _ => True) := by
+          intro k hik hkh e' hk
+          have h0 := hmid k hik hkh e' (by rwa [List.getElem?_append_left (by omega)])
+          cases e' with
+          | congestion _ c' =>
+            intro hle pc' hpc'
+            exact h0 hle pc' (by rwa [List.take_append_of_le_length (by omega)])
+          | _ => exact h0
         refine le_trans (le_of_eq (congrArg List.sum ?_))
           (hLossRec.2.2.2.2.1 i j s n r m' hi hrep i' hii' hi'j hi' hss r' m'' hj hout hmid')
         apply List.map_congr_left
@@ -836,6 +873,19 @@ theorem endpointTraceUntimed_and_noPending_snoc_aux
         have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
         exact ⟨k, tk, cv, pc, hik, by rwa [hre_loss ti y hilt hi],
           by rwa [List.getElem?_append_left hklt], hpc, h1, h2, h3, h4⟩
+      · have hilt := lt_of_getElem?_snoc_ne hi (hne_sent s n)
+        rw [List.getElem?_append_left hilt] at hi
+        rw [List.take_append_of_le_length (by omega)] at hss hep hmin
+        simp only [tr', List.length_append, List.length_singleton]
+        rw [range_filter_snoc_false tr.length _ (by
+          simp only [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self, List.getElem?_cons_zero]
+          cases kind <;> simp [e, TimerAuxEntry.toEntry])]
+        refine le_trans (le_of_eq (congrArg List.length ?_))
+          (hLossRec.2.2.2.2.2.2 i s n ep r hi hss hep hmin)
+        apply List.filter_congr
+        intro k hk
+        have hklt : k < tr.length := List.mem_range.mp hk
+        rw [List.getElem?_append_left hklt, List.take_append_of_le_length (by omega)]
     -- LocalAddressOk
     · intro i j y n hij hj
       have hjlt := lt_of_getElem?_snoc_ne hj (hne_sent y n)

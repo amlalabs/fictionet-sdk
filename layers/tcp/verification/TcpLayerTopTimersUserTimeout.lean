@@ -61,6 +61,7 @@ theorem sndState_snoc_nonTxRx (a : Agreed) (p : List Event) (ev : Event)
   | pathMtuReduced _ _ => rfl
   | pathMtuConfirmed _ _ => rfl
   | pathProbeRequested _ _ _ => rfl
+  | closeRequested _ => rfl
 
 theorem peerAckWindow_snoc_nonTxRx (a : Agreed) (p : List Event) (ev : Event)
     (hnx : ∀ x, ev ≠ .sent x) (hnr : ∀ r, ev ≠ .received r) :
@@ -86,7 +87,7 @@ theorem probesAnswered_snoc_nonTxRx (a : Agreed) (p : List Event) (ev : Event)
     cases ev with
     | sent x => exact absurd rfl (hnx x)
     | received _ | closed _ _ | cwndReduced _ | pathMtuReduced _ _
-    | pathMtuConfirmed _ _ | pathProbeRequested _ _ _ => rfl)]
+    | pathMtuConfirmed _ _ | pathProbeRequested _ _ _ | closeRequested _ => rfl)]
   cases hlast : ((withPrefix p).filter fun pe => match pe.2 with
       | .sent x => isProbe a pe.1 x.seg
       | _ => false).getLast? with
@@ -124,7 +125,7 @@ theorem probesAnswered_snoc_nonTxRx (a : Agreed) (p : List Event) (ev : Event)
       cases ev with
       | received r => exact absurd rfl (hnr r)
       | sent _ | closed _ _ | cwndReduced _ | pathMtuReduced _ _
-      | pathMtuConfirmed _ _ | pathProbeRequested _ _ _ => rfl), Bool.or_false]
+      | pathMtuConfirmed _ _ | pathProbeRequested _ _ _ | closeRequested _ => rfl), Bool.or_false]
 
 theorem userTimeoutNow_snoc_ne {M : Type} (tr : List (Entry M)) (e : Entry M)
     (hne : ∀ t ms, e ≠ .user t (.setUserTimeout ms)) :
@@ -145,8 +146,12 @@ theorem stalledSince_snoc {M : Type} (a : Agreed) (tr : List (Entry M)) (e : Ent
         if streamSend a (proj tr) x.seg && occupies x.seg y
         then (stalledSince a tr y).or (some x.t) else stalledSince a tr y
       | .received r _ =>
+        let zeroNow :=
+          (match peerAckWindow a (proj tr) with | some (_, 0) => true | _ => false) ||
+          (match peerAckWindow a (proj (tr ++ [e])) with | some (_, 0) => true | _ => false)
         if !outstanding (sndState a (proj (tr ++ [e]))) y then none
-        else if (sndState a (proj tr)).una != (sndState a (proj (tr ++ [e]))).una then some r.t
+        else if (sndState a (proj tr)).una != (sndState a (proj (tr ++ [e]))).una ||
+            (r.seg.header.flags.ack && r.d.action == .process && zeroNow) then some r.t
         else stalledSince a tr y
       | _ => if outstanding (sndState a (proj (tr ++ [e]))) y then stalledSince a tr y else none := by
   unfold stalledSince
@@ -174,7 +179,18 @@ theorem proj_snoc_nonTxRx_sndState {M : Type} (a : Agreed) (tr : List (Entry M))
     exact sndState_snoc_nonTxRx a (proj tr) w
       (fun x hwx => h.2.2.1 x (he.trans (congrArg Entry.wire hwx)))
       (fun r hwr => h.2.2.2 r (he.trans (congrArg Entry.wire hwr)))
-  | user _ _ | refused _ _ | timerExpired _ | rtt _ _ | rttCleared _ | congestion _ _ | lossDetected _ _
+  | user t c =>
+    cases c with
+    | close =>
+      have hpe : proj ([Entry.user t .close] : List (Entry M)) = [.closeRequested t] := rfl
+      rw [hpe]
+      exact sndState_snoc_nonTxRx a (proj tr) (.closeRequested t) (fun _ h => by cases h) (fun _ h => by cases h)
+    | openActive _ _ | openPassive _ | send _ _ | receive _ | abort | status
+    | setNagle _ | setCubic _ | setR2 _ | setUserTimeout _ | setKeepAlive _ _
+    | setReports _ | setDiffserv _ | setTtl _ =>
+      have hpe : proj ([e] : List (Entry M)) = [] := by rw [he]; rfl
+      rw [← he, hpe, List.append_nil]
+  | refused _ _ | timerExpired _ | rtt _ _ | rttCleared _ | congestion _ _ | lossDetected _ _
   | report _ _ | negativeAdvice _ | icmp _ _ | sourceSelected _ _ | interfaceMtus _ _
   | memoryLost _ | optionReset _ _ | reclaimed _ =>
     have hpe : proj [e] = [] := by rw [he]; rfl
@@ -193,7 +209,18 @@ theorem proj_snoc_nonTxRx_probesAnswered {M : Type} (a : Agreed) (tr : List (Ent
     exact probesAnswered_snoc_nonTxRx a (proj tr) w
       (fun x hwx => h.2.2.1 x (he.trans (congrArg Entry.wire hwx)))
       (fun r hwr => h.2.2.2 r (he.trans (congrArg Entry.wire hwr)))
-  | user _ _ | refused _ _ | timerExpired _ | rtt _ _ | rttCleared _ | congestion _ _ | lossDetected _ _
+  | user t c =>
+    cases c with
+    | close =>
+      have hpe : proj ([Entry.user t .close] : List (Entry M)) = [.closeRequested t] := rfl
+      rw [hpe]
+      exact probesAnswered_snoc_nonTxRx a (proj tr) (.closeRequested t) (fun _ h => by cases h) (fun _ h => by cases h)
+    | openActive _ _ | openPassive _ | send _ _ | receive _ | abort | status
+    | setNagle _ | setCubic _ | setR2 _ | setUserTimeout _ | setKeepAlive _ _
+    | setReports _ | setDiffserv _ | setTtl _ =>
+      have hpe : proj ([e] : List (Entry M)) = [] := by rw [he]; rfl
+      rw [← he, hpe, List.append_nil]
+  | refused _ _ | timerExpired _ | rtt _ _ | rttCleared _ | congestion _ _ | lossDetected _ _
   | report _ _ | negativeAdvice _ | icmp _ _ | sourceSelected _ _ | interfaceMtus _ _
   | memoryLost _ | optionReset _ _ | reclaimed _ =>
     have hpe : proj [e] = [] := by rw [he]; rfl

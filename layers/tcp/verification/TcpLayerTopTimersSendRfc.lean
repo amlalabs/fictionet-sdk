@@ -262,6 +262,13 @@ theorem acksSpent_add_ackAllowance_le_rxs (a : Agreed) (p : List Event)
         unfold ackAllowance; rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
       have hr : rxs (init ++ [.pathProbeRequested t s n]) = rxs init := by simp [rxs, List.filterMap_append, Event.rx?]
       rw [hs, ha, hr]; exact ih'
+    | closeRequested t =>
+      have hs : acksSpent a (init ++ [.closeRequested t]) = acksSpent a init := by
+        unfold acksSpent; rw [withPrefix_snoc, List.filter_append, List.filter_cons, List.filter_nil]; simp
+      have ha : ackAllowance a (init ++ [.closeRequested t]) = ackAllowance a init := by
+        unfold ackAllowance; rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+      have hr : rxs (init ++ [.closeRequested t]) = rxs init := by simp [rxs, List.filterMap_append, Event.rx?]
+      rw [hs, ha, hr]; exact ih'
 
 /-! ## 3. Per-millisecond `TsClockOk` criterion (RFC 7323 §5.4) -/
 
