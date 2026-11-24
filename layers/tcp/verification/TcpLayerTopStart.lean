@@ -205,7 +205,10 @@ theorem reset_closed_in_place_spec {B E : Type}
     row'.sacked.len = 0#usize ∧
     row'.send.una = seq.CYCLE ∧
     row'.send.max = seq.CYCLE ∧
-    row'.recv.next = seq.CYCLE := by
+    row'.recv.next = seq.CYCLE ∧
+    row'.keep_alive_ms = seq.FAR ∧
+    row'.user_timeout_ms = seq.FAR ∧
+    row'.idle = conn.Idle.Off := by
   unfold conn.Conn.reset_closed_in_place at h
   obtain ⟨rc, -, h⟩ := bind_ok_inv h
   obtain ⟨s, hs, h⟩ := bind_ok_inv h
@@ -227,7 +230,7 @@ theorem reset_closed_in_place_spec {B E : Type}
   unfold assemble.Runs.clear at hrk
   obtain rfl := ok_inj hrk
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem reset_rows_loop_spec {B E R : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
@@ -422,17 +425,20 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
               row'.timers = conn.Timers.NONE ∧
               row'.reset = conn.Reset.None ∧
               row'.reports = conn.Reports.EMPTY ∧
-              row'.challenge = conn.ChallengeLimit.DEFAULT := by
+              row'.challenge = conn.ChallengeLimit.DEFAULT ∧
+              row'.keep_alive_ms = seq.FAR ∧
+              row'.user_timeout_ms = seq.FAR ∧
+              row'.idle = conn.Idle.Off := by
             intro i row' ⟨n, hn, hi_lt, hrow'⟩
             rw [hcnt'] at hn; obtain rfl := ok_inj hn
             obtain ⟨row0, hrow0, hres⟩ := hreset_all i hi_lt row' hrow'
             obtain ⟨hrx_ge, hrx_le, htx_ge, htx_le, he_ge, hs_ge⟩ := hfit_all i hi_lt row0 hrow0
             obtain ⟨hst, howes, hcm, hnow, had, htim, hrst, hrep, hchal,
               hrx_st, hrx_s0, hrx_l0, htx_st, htx_s0, htx_l0,
-              he_st, he_l0, hs_st, hs_l0, -, -, -⟩ :=
+              he_st, he_l0, hs_st, hs_l0, -, -, -, hka, hut, hidle⟩ :=
               reset_closed_in_place_spec _ _ _ _ row0 row' hres
             refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-              hst, howes, hcm, hnow, had, htim, hrst, hrep, hchal⟩
+              hst, howes, hcm, hnow, had, htim, hrst, hrep, hchal, hka, hut, hidle⟩
             · -- RingWf recv
               refine ⟨by rw [hrx_st]; exact hrx_le, by rw [hrx_l0]; exact Nat.zero_le _,
                 fun hp => by rw [hrx_s0]; exact hp, fun _ => ⟨by simp [hrx_s0], by simp [hrx_l0]⟩⟩
@@ -455,7 +461,7 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
               clock_inv :=
                 { key_eq := rfl
                   non_decreasing := .nil
-                  latest_le_clock := by simp [tcpHostForm, HostCalls.form, Rfc.latest]
+                  clock_eq := rfl
                   host_time_le := fun _ hm => by simp [toHostLog] at hm
                   owed_cap_pos := howed_pos
                   owed_cap_ok := howed_le
@@ -483,7 +489,7 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
                   reports_owed_sound := fun _ i row hslot => by
                     rw [(hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]
                     simp [conn.Reports.EMPTY]
-                  pending_reports_match := ⟨[], rfl,
+                  pending_reports_match := ⟨[], rfl, List.nodup_nil,
                     fun i row hslot => by
                       have hrep := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
                       simp [rowPendingReports, hrep, conn.Reports.EMPTY, conn.IcmpReport.NONE],
@@ -504,9 +510,9 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
               { count_ok := ⟨cnt, hcnt', by rw [← hneed_rows]; exact hcnt_gev⟩
                 gen_mono := fun _ _ _ _ hm => by simp [toHostLog, names] at hm
                 slot_wf := fun i row hslot => by
-                  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, hst, howes, hcm, _, had, htim, hrst, _, hchal⟩ :=
+                  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, hst, howes, hcm, _, had, htim, hrst, _, hchal, hka, hut, hidle⟩ :=
                     hrow_facts i row hslot
-                  refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, ?_, ?_, ?_, ?_, ?_⟩
+                  refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, ?_, ?_, Or.inl hka, Or.inl hut, by simp [hidle, hka, hut], ?_, ?_, ?_⟩
                   · rw [had]; decide
                   · rw [hchal]; unfold conn.ChallengeLimit.DEFAULT conn.DEFAULT_CHALLENGE_LIMIT; decide
                   · intro _
