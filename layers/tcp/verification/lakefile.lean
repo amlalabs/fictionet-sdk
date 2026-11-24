@@ -202,3 +202,6 @@ package layerTcp where
 
 -- Phase 2 Data: RFC-to-row preservation core for synchronized non-FIN arrivals.
 @[default_target] lean_lib TcpLayerTopDataArriveRfcCore
+
+-- Phase 2 Data: accepted in-order RST closing an open data row.
+@[default_target] lean_lib TcpLayerTopDataArriveRst
