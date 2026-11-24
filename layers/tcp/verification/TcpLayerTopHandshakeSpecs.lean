@@ -1205,6 +1205,7 @@ theorem rowMatchesInc_of_toHostLog_eq {Bf Rn : Type}
     not_ended := h.not_ended
     not_awaiting_rst := h.not_awaiting_rst
     not_pending_abort := h.not_pending_abort
+    no_abort_call := h.no_abort_call
     no_owed_rst := h.no_owed_rst
     no_pending_obl := h.no_pending_obl
     pair_eq := h.pair_eq
@@ -1217,6 +1218,7 @@ theorem rowMatchesInc_of_toHostLog_eq {Bf Rn : Type}
     fin_in_closing := h.fin_in_closing
     fin_sent_iff := h.fin_sent_iff
     snd_sync := h.snd_sync
+    unsent_syn_no_syns := h.unsent_syn_no_syns
     rcv_sync := h.rcv_sync
     agreed_sync := h.agreed_sync
     our_syns_ws := h.our_syns_ws
@@ -1401,6 +1403,7 @@ theorem step_noop_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
         { count_ok := hrows.count_ok
           gen_mono := fun i row g hslot hmem => hrows.gen_mono i row g hslot (by rwa [htohl_eq] at hmem)
           cold_mask_sound := hrows.cold_mask_sound
+          live_no_reset := hrows.live_no_reset
           reopen_no_syn_data := fun nm hnm => hrows.reopen_no_syn_data nm (by rwa [htohl_eq] at hnm)
           all_syns_ws := fun nm hnm => hrows.all_syns_ws nm (by rwa [htohl_eq] at hnm)
           slot_wf := fun i row hslot => by

@@ -1187,6 +1187,11 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
         not_ended := by rw [hinc'_proto]; exact hrm.not_ended
         not_awaiting_rst := by rw [hinc'_proto]; exact hrm.not_awaiting_rst
         not_pending_abort := by rw [hinc'_proto]; exact hrm.not_pending_abort
+        no_abort_call := by
+          rw [hinc'_entries, List.any_append]
+          have hu_na : (Entry.user t uc : Entry Msg).abortCall = false := by
+            cases uc <;> simp [IsStatusOrSetting] at huc <;> rfl
+          simp [hrm.no_abort_call, hu_na]
         no_owed_rst := by rw [hinc'_proto]; exact hrm.no_owed_rst
         no_pending_obl := by rw [hinc'_entries]; exact hno'
         pair_eq := fun hft => by rw [hpres.ends]; exact hrm.pair_eq (hst_eq ▸ hft)
@@ -1216,6 +1221,8 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
           rw [hinc'_proto, hpres.send]; exact hrm.fin_sent_iff (hst_eq ▸ hft)
         snd_sync := fun hft hlt => by
           rw [hinc'_proto, hpres.send]; exact hrm.snd_sync (hst_eq ▸ hft) (hpres.send ▸ hlt)
+        unsent_syn_no_syns := fun hft heq => by
+          rw [hinc'_proto]; exact hrm.unsent_syn_no_syns (hst_eq ▸ hft) (hpres.send ▸ heq)
         rcv_sync := fun hft hns => by
           rw [hinc'_proto, hpres.recv]; exact hrm.rcv_sync (hst_eq ▸ hft) (hst_eq ▸ hns)
         agreed_sync := fun hft hns => by
@@ -1250,7 +1257,8 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
       RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) n r0 c0 := fun n r0 c0 hm =>
     { in_names := (hnames_iff n).mpr hm.in_names
       not_ended := hm.not_ended, not_awaiting_rst := hm.not_awaiting_rst,
-      not_pending_abort := hm.not_pending_abort, no_owed_rst := hm.no_owed_rst,
+      not_pending_abort := hm.not_pending_abort, no_abort_call := hm.no_abort_call,
+      no_owed_rst := hm.no_owed_rst,
       no_pending_obl := hm.no_pending_obl,
       pair_eq := hm.pair_eq, phase_eq := hm.phase_eq, listening_eq := hm.listening_eq,
       listen_sync := fun hl => by
@@ -1258,7 +1266,8 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
         exact ⟨h1, h2, by rw [haw_eq]; exact h3⟩,
       live_sync := hm.live_sync, state_sync := hm.state_sync,
       fin_called_iff := hm.fin_called_iff, fin_in_closing := hm.fin_in_closing,
-      fin_sent_iff := hm.fin_sent_iff, snd_sync := hm.snd_sync, rcv_sync := hm.rcv_sync,
+      fin_sent_iff := hm.fin_sent_iff, snd_sync := hm.snd_sync,
+      unsent_syn_no_syns := hm.unsent_syn_no_syns, rcv_sync := hm.rcv_sync,
       agreed_sync := hm.agreed_sync, our_syns_ws := hm.our_syns_ws, ts_sync := hm.ts_sync,
       settings_sync := hm.settings_sync,
       sent_before := hm.sent_before, written_eq := hm.written_eq,
@@ -1268,7 +1277,8 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
       RowMatchesInc (bufLaw laws) (runsLaw laws) l n r0 c0 := fun n r0 c0 hm =>
     { in_names := (hnames_iff n).mp hm.in_names
       not_ended := hm.not_ended, not_awaiting_rst := hm.not_awaiting_rst,
-      not_pending_abort := hm.not_pending_abort, no_owed_rst := hm.no_owed_rst,
+      not_pending_abort := hm.not_pending_abort, no_abort_call := hm.no_abort_call,
+      no_owed_rst := hm.no_owed_rst,
       no_pending_obl := hm.no_pending_obl,
       pair_eq := hm.pair_eq, phase_eq := hm.phase_eq, listening_eq := hm.listening_eq,
       listen_sync := fun hl => by
@@ -1276,7 +1286,8 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
         exact ⟨h1, h2, by rw [haw_eq] at h3; exact h3⟩,
       live_sync := hm.live_sync, state_sync := hm.state_sync,
       fin_called_iff := hm.fin_called_iff, fin_in_closing := hm.fin_in_closing,
-      fin_sent_iff := hm.fin_sent_iff, snd_sync := hm.snd_sync, rcv_sync := hm.rcv_sync,
+      fin_sent_iff := hm.fin_sent_iff, snd_sync := hm.snd_sync,
+      unsent_syn_no_syns := hm.unsent_syn_no_syns, rcv_sync := hm.rcv_sync,
       agreed_sync := hm.agreed_sync, our_syns_ws := hm.our_syns_ws, ts_sync := hm.ts_sync,
       settings_sync := hm.settings_sync,
       sent_before := hm.sent_before, written_eq := hm.written_eq,
@@ -1404,6 +1415,10 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
             · exact hcms
             · exact hrows.cold_mask_sound j rj hsj
+          live_no_reset := fun j rj hsj hne => by
+            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+            · rw [hpres.reset]; exact hrows.live_no_reset i row hslot (by rw [← hpres.state]; exact hne)
+            · exact hrows.live_no_reset j rj hsj hne
           reopen_no_syn_data := fun n hn c0 hc0 y m hcar => by
             rw [hnames_iff] at hn
             by_cases hnn : n = nm
@@ -1789,7 +1804,8 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     · have hm := rowMatchesInc_of_toHostLog_eq hthl.symm hm0
       exact
         { in_names := hm.in_names, not_ended := hm.not_ended, not_awaiting_rst := hm.not_awaiting_rst,
-          not_pending_abort := hm.not_pending_abort, no_owed_rst := hm.no_owed_rst,
+          not_pending_abort := hm.not_pending_abort, no_abort_call := hm.no_abort_call,
+          no_owed_rst := hm.no_owed_rst,
           no_pending_obl := hm.no_pending_obl,
           pair_eq := fun hft => by rw [← hpres.ends]; exact hm.pair_eq (hst_eq.symm ▸ hft),
           phase_eq := by rw [hm.phase_eq]; simp [rowPhase, hst_eq, hpres.send],
@@ -1803,6 +1819,7 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
           fin_in_closing := fun hcl => by rw [← hpres.send]; exact hm.fin_in_closing (hst_eq.symm ▸ hcl),
           fin_sent_iff := fun hft => by rw [← hpres.send]; exact hm.fin_sent_iff (hst_eq.symm ▸ hft),
           snd_sync := fun hft hlt => by rw [← hpres.send]; exact hm.snd_sync (hst_eq.symm ▸ hft) (hpres.send.symm ▸ hlt),
+          unsent_syn_no_syns := fun hft heq => hm.unsent_syn_no_syns (hst_eq.symm ▸ hft) (hpres.send.symm ▸ heq),
           rcv_sync := fun hft hns => by rw [← hpres.recv]; exact hm.rcv_sync (hst_eq.symm ▸ hft) (hst_eq.symm ▸ hns),
           agreed_sync := fun hft hns => by rw [← hpres.agreed]; exact hm.agreed_sync (hst_eq.symm ▸ hft) (hst_eq.symm ▸ hns),
           our_syns_ws := hm.our_syns_ws,
@@ -1822,7 +1839,8 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
             rw [← hpres.recv]; exact hm.recv_early_bytes (hst_eq.symm ▸ hft) (hst_eq.symm ▸ hns) }
     · exact rowMatchesInc_of_toHostLog_eq hthl
         { in_names := hm0.in_names, not_ended := hm0.not_ended, not_awaiting_rst := hm0.not_awaiting_rst,
-          not_pending_abort := hm0.not_pending_abort, no_owed_rst := hm0.no_owed_rst,
+          not_pending_abort := hm0.not_pending_abort, no_abort_call := hm0.no_abort_call,
+          no_owed_rst := hm0.no_owed_rst,
           no_pending_obl := hm0.no_pending_obl,
           pair_eq := fun hft => by rw [hpres.ends]; exact hm0.pair_eq (hst_eq ▸ hft),
           phase_eq := by rw [hm0.phase_eq]; simp [rowPhase, hst_eq, hpres.send],
@@ -1836,6 +1854,7 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
           fin_in_closing := fun hcl => by rw [hpres.send]; exact hm0.fin_in_closing (hst_eq ▸ hcl),
           fin_sent_iff := fun hft => by rw [hpres.send]; exact hm0.fin_sent_iff (hst_eq ▸ hft),
           snd_sync := fun hft hlt => by rw [hpres.send]; exact hm0.snd_sync (hst_eq ▸ hft) (hpres.send ▸ hlt),
+          unsent_syn_no_syns := fun hft heq => hm0.unsent_syn_no_syns (hst_eq ▸ hft) (hpres.send ▸ heq),
           rcv_sync := fun hft hns => by rw [hpres.recv]; exact hm0.rcv_sync (hst_eq ▸ hft) (hst_eq ▸ hns),
           agreed_sync := fun hft hns => by rw [hpres.agreed]; exact hm0.agreed_sync (hst_eq ▸ hft) (hst_eq ▸ hns),
           our_syns_ws := hm0.our_syns_ws,
@@ -1958,6 +1977,10 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
             · exact hwf.cold_mask_sound
             · exact hrows.cold_mask_sound j rj hsj
+          live_no_reset := fun j rj hsj hne => by
+            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+            · rw [hpres.reset]; exact hrows.live_no_reset nm.row row hslot (by rw [← hpres.state]; exact hne)
+            · exact hrows.live_no_reset j rj hsj hne
           reopen_no_syn_data := fun n hn c0 hc0 y m hcar => by
             rw [hthl] at hn
             exact hrows.reopen_no_syn_data n hn c0 hc0 y m hcar

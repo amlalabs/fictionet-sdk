@@ -1062,6 +1062,7 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       not_ended := hrm.not_ended
       not_awaiting_rst := hrm.not_awaiting_rst
       not_pending_abort := hrm.not_pending_abort
+      no_abort_call := hrm.no_abort_call
       no_owed_rst := hrm.no_owed_rst
       no_pending_obl := hrm.no_pending_obl
       pair_eq := hrm.pair_eq
@@ -1078,6 +1079,7 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       fin_in_closing := hrm.fin_in_closing
       fin_sent_iff := hrm.fin_sent_iff
       snd_sync := hrm.snd_sync
+      unsent_syn_no_syns := hrm.unsent_syn_no_syns
       rcv_sync := hrm.rcv_sync
       agreed_sync := hrm.agreed_sync
       our_syns_ws := hrm.our_syns_ws
@@ -1095,6 +1097,7 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       not_ended := hrm.not_ended
       not_awaiting_rst := hrm.not_awaiting_rst
       not_pending_abort := hrm.not_pending_abort
+      no_abort_call := hrm.no_abort_call
       no_owed_rst := hrm.no_owed_rst
       no_pending_obl := hrm.no_pending_obl
       pair_eq := hrm.pair_eq
@@ -1111,6 +1114,7 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       fin_in_closing := hrm.fin_in_closing
       fin_sent_iff := hrm.fin_sent_iff
       snd_sync := hrm.snd_sync
+      unsent_syn_no_syns := hrm.unsent_syn_no_syns
       rcv_sync := hrm.rcv_sync
       agreed_sync := hrm.agreed_sync
       our_syns_ws := hrm.our_syns_ws
@@ -1163,6 +1167,7 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
         { count_ok := hrows.count_ok
           gen_mono := fun i row g hslot hmem => hrows.gen_mono i row g hslot (by rwa [hnames] at hmem)
           cold_mask_sound := hrows.cold_mask_sound
+          live_no_reset := hrows.live_no_reset
           reopen_no_syn_data := fun nm hnm => hrows.reopen_no_syn_data nm (by rwa [← hnames])
           all_syns_ws := fun nm hnm => hrows.all_syns_ws nm (by rwa [← hnames])
           slot_wf := fun i row hslot => by
