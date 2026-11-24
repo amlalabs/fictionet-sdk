@@ -21,6 +21,8 @@ require layerIp from "../../layers/ip/verification"
 require layerTcp from "../../layers/tcp/verification"
 require layerUdp from "../../layers/udp/verification"
 require linkSpec from "../../rfc/link"
+require protoIpSpec from "../../rfc/ip"
+require protoTcpSpec from "../../rfc/tcp"
 
 package stackProofs where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"

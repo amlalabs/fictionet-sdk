@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
 public import FictionetCodec.Groups.parse_Span_len
-public import FictionetPz.Groups.byteorder_U16_get
+public import FictionetPz.Groups.byteorder_U16
 public import FictionetProtoTls.Groups.tls_wire_Reader
 public import FictionetProtoTls.Groups.tls_Error
 public import FictionetProtoTls.Groups.tls_wire_Reader_left

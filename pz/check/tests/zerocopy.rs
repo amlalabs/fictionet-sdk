@@ -2,7 +2,9 @@
 //! random octets, short inputs included: the same fields, the same rest, the
 //! same octets written back.
 use fictionet_pz::{FromBytes as _, IntoBytes as _};
-use fictionet_pz_check::{Ethernet, EthernetIpv4, Ipv4, Signed, TcpHeader};
+use fictionet_pz_check::{
+    Ethernet, EthernetIpv4, Ipv4, OffsetWord, Packed32, Packed64, Signed, TcpHeader,
+};
 use zerocopy::{FromBytes as _, IntoBytes as _};
 
 mod zc {
@@ -102,6 +104,47 @@ fn tcp_reads_and_writes_as_zerocopy() {
         assert!(p.write_to_prefix(&mut ours).is_ok());
         assert!(z.write_to_prefix(&mut theirs).is_ok());
         assert_eq!(ours, theirs);
+    }
+}
+
+/// Bit fields of the one-octet words read as the number shifted and masked:
+/// every 16-bit word, and random 32- and 64-bit ones.
+#[test]
+fn bit_getters_read_every_word() {
+    for word in 0..=u16::MAX {
+        let (w, _) = OffsetWord::read_from_prefix(&word.to_be_bytes()).unwrap();
+        assert_eq!(u16::from(w.data_offset()), word >> 12);
+        assert_eq!(u16::from(w.reserved()), (word >> 8) & 15);
+        assert_eq!(u16::from(w.flags()), word & 0xff);
+        let mut tcp = [0u8; 20];
+        tcp[12..14].copy_from_slice(&word.to_be_bytes());
+        let (t, _) = TcpHeader::read_from_prefix(&tcp).unwrap();
+        assert_eq!(u16::from(t.data_offset()), word >> 12);
+        assert_eq!(u16::from(t.reserved()), (word >> 9) & 7);
+        assert_eq!(t.flags(), word & 0x1ff);
+    }
+    let mut x = 0x005e_ed0f_ba5e_ba11;
+    for _ in 0..200_000 {
+        let v = next(&mut x);
+        let (p, _) = Packed32::read_from_prefix(&(v as u32).to_be_bytes()).unwrap();
+        let v32 = v as u32;
+        assert_eq!(u32::from(p.high()), v32 >> 28);
+        assert_eq!(u32::from(p.next()), (v32 >> 24) & 0xf);
+        assert_eq!(u32::from(p.second()), (v32 >> 16) & 0xff);
+        assert_eq!(u32::from(p.third()), (v32 >> 13) & 0x7);
+        assert_eq!(u32::from(p.fourth()), (v32 >> 8) & 0x1f);
+        assert_eq!(u32::from(p.last()), v32 & 0xff);
+        let (q, _) = Packed64::read_from_prefix(&v.to_be_bytes()).unwrap();
+        assert_eq!(u64::from(q.top()), v >> 63);
+        assert_eq!(u64::from(q.rest()), (v >> 56) & 0x7f);
+        assert_eq!(u64::from(q.second()), (v >> 48) & 0xff);
+        assert_eq!(u64::from(q.third()), (v >> 46) & 0x3);
+        assert_eq!(u64::from(q.fourth()), (v >> 40) & 0x3f);
+        assert_eq!(u64::from(q.o4()), (v >> 32) & 0xff);
+        assert_eq!(u64::from(q.o5()), (v >> 24) & 0xff);
+        assert_eq!(u64::from(q.o6()), (v >> 16) & 0xff);
+        assert_eq!(u64::from(q.o7()), (v >> 8) & 0xff);
+        assert_eq!(u64::from(q.o8()), v & 0xff);
     }
 }
 

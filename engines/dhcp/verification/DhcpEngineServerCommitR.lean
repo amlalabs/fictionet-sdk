@@ -205,7 +205,7 @@ theorem commit_inv (s s2 : server.Server M B O D) (hI : Inv inst s.config s) (sl
     Inv inst s.config s2 := by
   have hnowOf : nowOf s2 = nowOf s := by unfold nowOf; rw [hnow]
   refine ⟨hc, hI.sound, by rw [hnow]; exact hI.now, hblen, holen,
-    by rw [hdecl, hdl]; exact hI.dlen, ?_, ?_, ?_, ?_, ?_⟩
+    by rw [hdecl, hdl]; exact hI.dlen, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro b hb
     rw [hnowOf]
     rcases written_mem hW b hb with h | h
@@ -223,6 +223,11 @@ theorem commit_inv (s s2 : server.Server M B O D) (hI : Inv inst s.config s) (sl
       rw [hdecl, hdl]
     rw [this]
     exact hI.declAddrs
+  · have : declinedOf inst s2 = declinedOf inst s := by
+      unfold declinedOf
+      rw [hdecl, hdl]
+    rw [this, hnowOf]
+    exact hI.declTimes
 
 /-! ## Letting go of offers -/
 
@@ -243,7 +248,7 @@ theorem forget_inv (laws : Laws inst) (s s1 : server.Server M B O D)
     rw [hb, hl]
   have hnowOf : nowOf s1 = nowOf s := by unfold nowOf; rw [hnow]
   refine ⟨⟨hc, hI.sound, by rw [hnow]; exact hI.now, by rw [hb, hl]; exact hI.blen, holen,
-    by rw [hd, hdl]; exact hI.dlen, ?_, ?_, ?_, ?_, ?_⟩, hnow,
+    by rw [hd, hdl]; exact hI.dlen, ?_, ?_, ?_, ?_, ?_, ?_⟩, hnow,
     same_leases inst s s1 hb hl hc hd hdl⟩
   · rw [hrows, hnowOf]
     exact hI.rows
@@ -259,5 +264,10 @@ theorem forget_inv (laws : Laws inst) (s s1 : server.Server M B O D)
       rw [hd, hdl]
     rw [this]
     exact hI.declAddrs
+  · have : declinedOf inst s1 = declinedOf inst s := by
+      unfold declinedOf
+      rw [hd, hdl]
+    rw [this, hnowOf]
+    exact hI.declTimes
 
 end DhcpServerCommitR

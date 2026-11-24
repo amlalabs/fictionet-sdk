@@ -292,4 +292,23 @@ def MeetsRfc {M B O D : Type} (inst : server.Memory M B O D) : Prop :=
       st 0 = s0 → (∀ i < n, Called inst (st i) (call i) (ans i) (st (i + 1))) →
       Dhcp.ServerRunOk (selfOf config) (specCfg config) (traceOf inst st call ans n)
 
+/-- Panic freedom: from every state a run of the translated server from its
+constructor reaches, on every configuration and every lawful memory, every
+`tick` and every `receive` returns (`ok`; the translation's `fail` is a Rust
+panic). -/
+def NeverPanics {M B O D : Type} (inst : server.Memory M B O D) : Prop :=
+  Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_BindingsSliceBindingInst
+      inst.coreconvertAsMutSelf_BindingsSliceBindingInst →
+  Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_OffersSliceOfferInst
+      inst.coreconvertAsMutSelf_OffersSliceOfferInst →
+  Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst
+      inst.coreconvertAsMutSelf_DeclinedSliceDeclinedInst →
+  ∀ (config : server.config.Config) (arenas : server.Arenas M B O D) (now : U64)
+    (restored : server.Restored) (s0 : server.Server M B O D),
+    server.Server.new inst config arenas now restored = ok (some s0) →
+    ∀ (n : Nat) (st : Nat → server.Server M B O D) (call : Nat → Call) (ans : Nat → Returned),
+      st 0 = s0 → (∀ i < n, Called inst (st i) (call i) (ans i) (st (i + 1))) →
+      (∀ ms, ∃ r, server.Server.tick inst (st n) ms = ok r) ∧
+      (∀ payload iface out, ∃ r, server.Server.receive inst (st n) payload iface out = ok r)
+
 end DhcpServerView

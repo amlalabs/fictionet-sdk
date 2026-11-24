@@ -43,7 +43,7 @@ def Tcp.row_reusable
       let b ←
         match row.reset with
         | conn.Reset.None => ok true
-        | conn.Reset.Owed _ _ _ _ => ok false
+        | conn.Reset.Owed _ _ _ _ _ _ _ => ok false
       let s ←
         memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
           self.owed

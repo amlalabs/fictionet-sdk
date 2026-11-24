@@ -6,8 +6,8 @@ public import FictionetProtoIp.Groups.ipv6_ROUTER_ALERT
 public import FictionetProtoIp.Groups.ipv6_JUMBO
 public import FictionetProtoIp.Groups.ipv6_PAYLOAD_MAX
 public import FictionetProtoIp.Groups.ipv6_octet
-public import FictionetProtoIp.Groups.ipv6_ALERT_RSVP
 public import FictionetProtoIp.Groups.ipv6_Recognizes
+public import FictionetProtoIp.Groups.ipv6_ALERT_RSVP
 public import FictionetProtoIp.Groups.ipv6_Sizes
 public import FictionetProtoIp.Groups.ipv6_Seen
 public import FictionetProtoIp.Groups.ipv6_zeros_loop

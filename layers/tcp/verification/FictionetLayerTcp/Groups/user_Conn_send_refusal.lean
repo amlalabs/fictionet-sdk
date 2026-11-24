@@ -6,11 +6,11 @@ public import FictionetInterfaceStreams.Groups.tcp_TcpHostAnswer
 public import FictionetInterfaceStreams.Groups.tcp_TcpName
 public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_State
-public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
-public import FictionetLayerTcp.Groups.conn_Conn_refresh_cold_mask
-public import FictionetLayerTcp.Groups.ring_Ring_room
+public import FictionetLayerTcp.Groups.seq_max64
+public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.ring_wrap
+public import FictionetLayerTcp.Groups.ring_Ring_room
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.user_CallError
@@ -86,8 +86,10 @@ def user.Conn.send_data
           coreconvertAsMutBSliceU8Inst self.send.buffer data
       if urgent
       then
-        let i2 ← lift (UScalar.cast .U64 r.len)
-        let «end» ← lift (core.num.U64.saturating_add self.send.una i2)
+        let i2 ← lift (core.num.U64.saturating_add self.send.iss 1#u64)
+        let text_start ← seq.max64 self.send.una i2
+        let i3 ← lift (UScalar.cast .U64 r.len)
+        let «end» ← lift (core.num.U64.saturating_add text_start i3)
         let self1 ←
           conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -101,7 +103,7 @@ def user.Conn.send_data
                   {
                     self.send_cold
                       with
-                      urgent := «end», urgent_active := true
+                      urgent := «end», urgent_active := (r.len > 0#usize)
                   }
             }
         ok (core.result.Result.Ok (), self1)

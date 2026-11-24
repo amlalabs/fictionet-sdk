@@ -113,6 +113,10 @@ pub struct Slot {
     /// IPv6: where in its headers the Next Header field naming the
     /// Fragment header lies.
     pub field: usize,
+    /// IPv4: the first up to eight data octets of the offset-zero fragment,
+    /// preserved unchanged for RFC 1122 section 3.3.2 reassembly timeout
+    /// reporting even if later overlapping IPv4 fragments overwrite data.
+    pub zero_quote: [u8; 8],
 }
 
 /// A slot holding nothing.
@@ -134,6 +138,7 @@ pub const FREE: Slot = Slot {
     cast: LinkCast::Unicast,
     next: 0,
     field: 0,
+    zero_quote: [0; 8],
 };
 
 /// What placing a fragment's data did.
@@ -263,8 +268,14 @@ impl<M: Memory> Reassembly<M> {
         slot.cast = LinkCast::Unicast;
         slot.next = 0;
         slot.field = 0;
-        if deadline < self.earliest {
-            self.earliest = deadline;
+        slot.zero_quote = [0; 8];
+        let wake = if deadline == u64::MAX {
+            u64::MAX - 1
+        } else {
+            deadline
+        };
+        if wake < self.earliest {
+            self.earliest = wake;
         }
         at
     }
@@ -294,8 +305,13 @@ impl<M: Memory> Reassembly<M> {
         while at < self.count {
             let slot = &slots[at];
             let used = matches!(slot.phase, Phase::Gathering | Phase::Abandoned);
-            if used & (slot.deadline < earliest) {
-                earliest = slot.deadline;
+            let wake = if slot.deadline == u64::MAX {
+                u64::MAX - 1
+            } else {
+                slot.deadline
+            };
+            if used & (wake < earliest) {
+                earliest = wake;
             }
             at += 1;
         }
@@ -308,7 +324,7 @@ impl<M: Memory> Reassembly<M> {
     pub fn expired(&self, at: usize, now: u64) -> bool {
         let slot = &self.slots.as_ref()[at];
         let used = matches!(slot.phase, Phase::Gathering | Phase::Abandoned);
-        used & (slot.deadline <= now)
+        used & (slot.deadline < u64::MAX) & (slot.deadline <= now)
     }
 
     /// The earliest deadline of a slot in use.
@@ -394,8 +410,12 @@ impl<M: Memory> Reassembly<M> {
 
     /// Hands slot `at` up: it is held until `release`.
     pub fn hold(&mut self, at: usize) {
+        if self.holding < self.count {
+            self.release();
+        }
         self.slots.as_mut()[at].phase = Phase::Held;
         self.holding = at;
+        self.recount();
     }
 
     /// The datagram handed up, or nothing.

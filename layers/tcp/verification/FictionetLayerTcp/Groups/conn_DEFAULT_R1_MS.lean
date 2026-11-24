@@ -10,14 +10,14 @@ public import FictionetLayerTcp.Groups.conn_RetransLimits
 public import FictionetLayerTcp.Groups.conn_Idle
 public import FictionetLayerTcp.Groups.conn_KeepAlive
 public import FictionetLayerTcp.Groups.conn_Ends
-public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Run
-public import FictionetLayerTcp.Groups.arrive_Seg
-public import FictionetLayerTcp.Groups.conn_Conn_refresh_cold_mask
+public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.conn_DEFAULT_R2_MS
 public import FictionetLayerTcp.Groups.conn_EcnState_OFF
+public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.congestion_Cubic_INITIAL
-public import FictionetLayerTcp.Groups.conn_DEFAULT_CHALLENGE_LIMIT
+public import FictionetLayerTcp.Groups.conn_DEFAULT_CHALLENGE_INTERVAL_MS
 public import FictionetLayerTcp.Groups.conn_MIN_R2_SYN_MS
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -51,6 +51,8 @@ def conn.RetransLimits.DEFAULT : conn.RetransLimits :=
     r2_ms := conn.DEFAULT_R2_MS,
     r2_syn_ms := conn.MIN_R2_SYN_MS,
     una_since := 0#u64,
+    probe_since := seq.FAR,
+    probe_seen := false,
     r1_advised := false,
     negative_advice_owed := false
   }
@@ -129,7 +131,24 @@ def arrive.Conn.reopen_from_time_wait
                   tw_at_far := self.reopen.tw_at_far,
                   time_wait_at := self.timers.time_wait,
                   recv_next := self.recv.next,
+                  recv_irs := self.recv.irs,
+                  recv_edge := self.recv.edge,
+                  recv_urgent := self.recv.urgent,
+                  last_ack_sent := self.last_ack_sent,
+                  has_rx_ack_window := self.has_rx_ack_window,
+                  last_rx_ack_window := self.last_rx_ack_window,
+                  send_fin := self.send.fin,
+                  send_iss := self.send.iss,
                   send_max := self.send.max,
+                  send_max_window := self.send.max_window,
+                  send_window := self.send.window,
+                  send_wl1 := self.send.wl1,
+                  send_wl2 := self.send.wl2,
+                  cc_state := self.congestion,
+                  ecn := self.ecn,
+                  send_cold := self.send_cold,
+                  probe_answered := self.probe_answered,
+                  rtt := self.rtt,
                   ts_recent := self.ts_recent,
                   ts_recent_at := self.recv_cold.ts_recent_at,
                   agreed := self.agreed,
@@ -145,7 +164,9 @@ def arrive.Conn.reopen_from_time_wait
                 },
               from_tw := true,
               prev_max := self.send.max
-          }
+          },
+        send_cold :=
+          { self2.send_cold with ts_offset := self.send_cold.ts_offset }
     }
 
 end fictionet_layer_tcp

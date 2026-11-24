@@ -48,14 +48,14 @@ instance decExistsSent (e : Event) : Decidable (∃ x, e = .sent x) :=
   match e with
   | .sent x => isTrue ⟨x, rfl⟩
   | .received _ | .cwndReduced _ | .pathMtuReduced _ _ | .pathMtuConfirmed _ _
-  | .pathProbeRequested _ _ _ | .closed _ _ => isFalse (fun ⟨_, h⟩ => by cases h)
+  | .pathProbeRequested _ _ _ | .closeRequested _ | .closed _ _ => isFalse (fun ⟨_, h⟩ => by cases h)
 
 instance decExistsClosed (e : Event) (c : CloseCause) : Decidable (∃ t, e = .closed t c) :=
   match e with
   | .closed t c' => if h : c' = c then isTrue ⟨t, by rw [h]⟩
     else isFalse (fun ⟨_, h'⟩ => by cases h'; exact h rfl)
   | .sent _ | .received _ | .cwndReduced _ | .pathMtuReduced _ _ | .pathMtuConfirmed _ _
-  | .pathProbeRequested _ _ _ => isFalse (fun ⟨_, h⟩ => by cases h)
+  | .pathProbeRequested _ _ _ | .closeRequested _ => isFalse (fun ⟨_, h⟩ => by cases h)
 
 instance (v : IpVersion) (s : Segment) (m : Nat) : Decidable (SendMss v s m) := by
   unfold SendMss
@@ -106,7 +106,8 @@ instance (a : Agreed) (p : List Event) (x : Rx) : Decidable (ReceiveQueueOk a p 
   unfold ReceiveQueueOk
   split <;> infer_instance
 
-instance (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx) : Decidable (RttmOk cfg a p x) := by
+instance (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx) :
+    Decidable (RttmOk net cfg a p x) := by
   unfold RttmOk
   split <;> infer_instance
 

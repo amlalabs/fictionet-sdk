@@ -9,7 +9,8 @@ configuration code other than T1 and T2 whose value lies in `values`, is at
 most 255 octets and meets RFC 2132 (`option_valid`), the keys and classes
 lie in `values`, the client identifiers the server keeps are at most 255
 octets, the keepalive interval is at least two hours, 'sname' and 'file'
-fit their fields with no NUL, and `budget::fits` holds. -/
+fit their fields with no NUL, the vendor rules (`vendor_sound`) and
+`budget::fits` hold. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
@@ -47,6 +48,7 @@ structure CfgOk (c : server.config.Config) : Prop where
   keepalive : 7200 ≤ c.host.keepalive_interval_seconds.val
   sname : c.server_name.val.length ≤ 63 ∧ ∀ x ∈ c.server_name.val, x ≠ 0#u8
   file : c.boot_file.val.length ≤ 127 ∧ ∀ x ∈ c.boot_file.val, x ≠ 0#u8
+  vendor : server.config.vendor_sound c = ok true
   fits : server.budget.fits c = ok true
 
 /-! ## The checks, one by one -/
@@ -427,11 +429,15 @@ theorem cfg_of_sound (c : server.config.Config) (h : server.config.sound c = ok 
   cases b6
   · simp at h
   simp only [↓reduceIte] at h
+  obtain ⟨b7, hb7, h⟩ := DhcpEncode.bind_eq_ok h
+  cases b7
+  · simp at h
+  simp only [↓reduceIte] at h
   have hp := pools_loop_spec c.pools _ 0#usize rfl hb
   obtain ⟨hid, hka⟩ := settings_spec c hb1
   obtain ⟨hsn, hfl⟩ := boot_spec c hb2
   refine ⟨fun i hi => (hp i hi (by simp)).1, fun i j hi hj hij => (hp i hi (by simp)).2 j hj hij,
-    ?_, ?_, ?_, ?_, hid, hka, hsn, hfl, h⟩
+    ?_, ?_, ?_, ?_, hid, hka, hsn, hfl, hb7, h⟩
   · intro r hr
     obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hr
     exact explicit_loop_spec c.values c.explicit _ 0#usize rfl hb3 j hj (by simp)

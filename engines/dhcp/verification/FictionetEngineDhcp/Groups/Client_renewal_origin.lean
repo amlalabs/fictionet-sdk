@@ -3,7 +3,8 @@ module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.Phase
 public import FictionetEngineDhcp.Groups.Entropy
-public import FictionetEngineDhcp.Groups.Client
+public import FictionetEngineDhcp.Groups.Memory
+public import FictionetEngineDhcp.Groups.Arenas
 public import FictionetEngineDhcp.Groups.Client_retransmission_xid
 public import FictionetEngineDhcp.Groups.Client_retransmission_draws
 public import FictionetEngineDhcp.Groups.Client_resend
@@ -24,73 +25,88 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::renewal_origin]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::renewal_origin]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.renewal_origin
-  {B : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (self : Client B OFFERS OUT)
-  (old_xid : Std.U32) :
+  {B : Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults :
+  Type _} {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} {OFFERS :
+  Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) (old_xid : Std.U32) :
   Result Std.U64
   := do
   if self.xid != old_xid
   then ok self.now
   else ok self.request_at
 
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::retry_request_at]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::retry_request_at]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.retry_request_at
-  {B : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (self : Client B OFFERS OUT)
-  (old_xid : Std.U32) :
+  {B : Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults :
+  Type _} {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} {OFFERS :
+  Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) (old_xid : Std.U32) :
   Result Std.U64
   := do
   match self.phase with
   | Phase.Init => ok self.request_at
   | Phase.InitReboot => ok self.request_at
   | Phase.Selecting =>
-    Client.renewal_origin coreconvertAsRefBSliceU8Inst corecloneCloneInst self
-      old_xid
+    Client.renewal_origin coreconvertAsRefBSliceU8Inst corecloneCloneInst
+      MemoryInst self old_xid
   | Phase.Requesting =>
-    Client.renewal_origin coreconvertAsRefBSliceU8Inst corecloneCloneInst self
-      old_xid
+    Client.renewal_origin coreconvertAsRefBSliceU8Inst corecloneCloneInst
+      MemoryInst self old_xid
   | Phase.Bound => ok self.request_at
   | Phase.Renewing =>
-    Client.renewal_origin coreconvertAsRefBSliceU8Inst corecloneCloneInst self
-      old_xid
+    Client.renewal_origin coreconvertAsRefBSliceU8Inst corecloneCloneInst
+      MemoryInst self old_xid
   | Phase.Rebinding =>
-    Client.renewal_origin coreconvertAsRefBSliceU8Inst corecloneCloneInst self
-      old_xid
+    Client.renewal_origin coreconvertAsRefBSliceU8Inst corecloneCloneInst
+      MemoryInst self old_xid
   | Phase.Rebooting =>
-    Client.renewal_origin coreconvertAsRefBSliceU8Inst corecloneCloneInst self
-      old_xid
+    Client.renewal_origin coreconvertAsRefBSliceU8Inst corecloneCloneInst
+      MemoryInst self old_xid
   | Phase.Informing => ok self.request_at
   | Phase.Informed => ok self.request_at
   | Phase.Stopped => ok self.request_at
 
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::retry]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::retry]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.retry
-  {B : Type _} {E : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (EntropyInst : Entropy E)
-  (self : Client B OFFERS OUT) (entropy : E) :
-  Result (Client B OFFERS OUT)
+  {B : Type _} {M : Type _} {E : Type _} {Clause2_Values : Type _}
+  {Clause2_Defaults : Type _} {Clause2_Vendors : Type _} {Clause2_Scratch :
+  Type _} {OFFERS : Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst
+  : core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch) (EntropyInst : Entropy E)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) (entropy : E) :
+  Result (Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+    Clause2_Scratch OFFERS OUT)
   := do
   let xid ←
     Client.retransmission_xid coreconvertAsRefBSliceU8Inst corecloneCloneInst
-      EntropyInst self entropy
+      MemoryInst EntropyInst self entropy
   let used ←
     Client.retransmission_draws coreconvertAsRefBSliceU8Inst corecloneCloneInst
-      self
+      MemoryInst self
   let i ← self.tries + 1#u64
   let i1 ←
     Client.retry_request_at coreconvertAsRefBSliceU8Inst corecloneCloneInst
+      MemoryInst
       { self with xid, last_xid := (some xid), tries := i, known_tried := true
       } self.xid
   let i2 ← self.entropy_index + used
-  Client.retry_send coreconvertAsRefBSliceU8Inst corecloneCloneInst EntropyInst
+  Client.retry_send coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+    EntropyInst
     {
       self
         with

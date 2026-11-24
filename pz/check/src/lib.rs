@@ -5,7 +5,7 @@
 //! cut with [`fictionet_pz::take`].
 #![no_std]
 
-use fictionet_pz::network_endian::{U16, U32};
+use fictionet_pz::network_endian::{U16, U32, U64};
 use fictionet_pz::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
 /// Failure of a checked read.
@@ -49,6 +49,52 @@ pub struct TcpHeader {
     pub checksum: U16,
     /// Urgent pointer.
     pub urgent: U16,
+}
+
+/// The word of the TCP header after the Acknowledgment Number (RFC 9293
+/// 3.1): Data Offset, the reserved bits and the control bits, each inside one
+/// octet, so each is read from its octet.
+#[derive(
+    FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq,
+)]
+#[repr(C)]
+pub struct OffsetWord {
+    /// Data Offset (4 bits), reserved (4), control bits (8).
+    #[pz(bits(data_offset: 4, reserved: 4, flags: 8))]
+    pub word: U16,
+}
+
+/// A 32-bit word of fields that each lie inside one octet.
+#[derive(
+    FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq,
+)]
+#[repr(C)]
+pub struct Packed32 {
+    /// Four fields of 4, 4, 8, 3 and 5 bits and a last octet.
+    #[pz(bits(high: 4, next: 4, second: 8, third: 3, fourth: 5, last: 8))]
+    pub word: U32,
+}
+
+/// A 64-bit word of fields that each lie inside one octet.
+#[derive(
+    FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq,
+)]
+#[repr(C)]
+pub struct Packed64 {
+    /// A bit, seven bits, an octet, two and six bits, then five octets.
+    #[pz(bits(
+        top: 1,
+        rest: 7,
+        second: 8,
+        third: 2,
+        fourth: 6,
+        o4: 8,
+        o5: 8,
+        o6: 8,
+        o7: 8,
+        o8: 8
+    ))]
+    pub word: U64,
 }
 
 /// An Ethernet II header: two 6-octet addresses and the `EtherType`.
