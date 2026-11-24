@@ -93,8 +93,8 @@ def hostLimits : memory.Limits :=
     addresses6 := 4#usize
     routes4 := 4#usize
     routes6 := 4#usize
-    slots := 0#usize
-    data_max := 0#usize
+    slots := 1#usize
+    data_max := 1264#usize
     messages := 2#usize
     message_bytes := 1280#usize }
 
@@ -105,8 +105,8 @@ def hostArenas :
     addresses6 := slOf (List.replicate 4 NO_CIDR6) (by simp)
     routes4 := slOf (List.replicate 4 routes.NO_ROUTE4) (by simp)
     routes6 := slOf (List.replicate 4 routes.NO_ROUTE6) (by simp)
-    slots := slOf [] (by simp)
-    reassembly := slOf [] (by simp)
+    slots := slOf [reasm.FREE] (by simp)
+    reassembly := slOf (List.replicate 1550 0#u8) (by simp only [List.length_replicate]; decide)
     messages := slOf (List.replicate 2 icmp.NO_MESSAGE) (by simp)
     message_bytes := slOf (List.replicate 2560 0#u8) (by simp only [List.length_replicate]; decide) }
 
@@ -145,7 +145,8 @@ private theorem host_addrs_valid : Ip.addrs_valid testMem hostAddrs4 hostAddrs6 
     rw [hbv]; decide
   have hadd01 : (0#usize : Usize) + 1#usize = ok 1#usize := by
     obtain ⟨x, hx, hxv⟩ := IpLayerWire.ok_of_spec (Usize.add_spec (x := 0#usize) (y := 1#usize) (by scalar_tac))
-    rw [hx]; congr 1; exact UScalar.eq_of_val_eq (by rw [hxv]; rfl)
+    have hx1 : x = 1#usize := UScalar.eq_of_val_eq (by rw [hxv]; rfl)
+    rw [hx, hx1]
   have hloop00 : Ip.addrs_valid_loop0_loop0 hostAddrs4 true hostV4.address 0#usize = ok true := by
     rw [Ip.addrs_valid_loop0_loop0]
     simp only [hlen4, show (0#usize < 1#usize) = true by decide, Bool.and_true, ↓reduceIte,
@@ -206,6 +207,10 @@ private theorem hostCfg_payload_limits : ∃ pm, payload_limits hostCfg.mtu = ok
     (IpLayerHost.payload_limits_spec hostCfg.mtu (by decide) (by decide))
   exact ⟨pm, hpm⟩
 
+private theorem testMem_laws : IpLayerWire.MemLaws testMem :=
+  ⟨testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful,
+   testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful⟩
+
 /-- Check B2 witness: `Ip.build` accepts our closed dual-stack configuration
 (`192.0.2.1/24`, `2001:db8::1/64`, MTU 1280, hop limit 64, 60 s reassembly
 timeout, 2 × 1280 B ICMP queue). Proved strictly on the foundations. -/
@@ -249,37 +254,48 @@ theorem ip_starts_net_default :
   have hmb_ok : ((hostLimits.message_bytes < hostCfg.mtu) || (hostLimits.message_bytes > LENGTH_MAX)) = false := by
     unfold hostLimits hostCfg LENGTH_MAX; decide
   have hany_f : hostCfg.any_ip = false := rfl
+  let need : memory.Layout :=
+    { addresses4 := 4#usize, addresses6 := 4#usize, routes4 := 4#usize, routes6 := 4#usize,
+      slots := 1#usize, data_max := 1264#usize, reassembly_bytes := 1550#usize,
+      messages := 2#usize, message_bytes := 1280#usize, messages_bytes := 2560#usize }
+  have hlay : memory.layout hostLimits = ok need := by
+    unfold memory.layout
+    have hcap : ¬ (1264#usize > reasm.DATA_MAX) := by unfold reasm.DATA_MAX; decide
+    have hdiv8 : (1264#usize : Usize) / 8#usize = ok 158#usize := by
+      obtain ⟨x, hx, hxv⟩ := IpLayerWire.ok_of_spec (Usize.div_spec (x := 1264#usize) (y := 8#usize) (by decide))
+      rw [hx]; congr 1; exact UScalar.eq_of_val_eq (by rw [hxv]; rfl)
+    have hmul8 : (158#usize : Usize) * 8#usize = ok 1264#usize := by
+      obtain ⟨x, hx, hxv⟩ := IpLayerWire.ok_of_spec (Usize.mul_spec (x := 158#usize) (y := 8#usize) (by scalar_tac))
+      rw [hx]; congr 1; exact UScalar.eq_of_val_eq (by rw [hxv]; rfl)
+    obtain ⟨sb, hsb, hsbv⟩ := IpLayerReassemble.slot_bytes_spec 1264#usize (by decide)
+    have hsb1550 : sb = 1550#usize := UScalar.eq_of_val_eq (by
+      rw [hsbv]; simp [IpLayerReassemble.slotBytesNat, IpLayerReassemble.ceilDiv8])
+    have hmul0 : (1#usize : Usize) * 1550#usize = ok 1550#usize := by
+      obtain ⟨x, hx, hxv⟩ := IpLayerWire.ok_of_spec (Usize.mul_spec (x := 1#usize) (y := 1550#usize) (by scalar_tac))
+      rw [hx]; congr 1; exact UScalar.eq_of_val_eq (by rw [hxv]; rfl)
+    have hmulm : (2#usize : Usize) * 1280#usize = ok 2560#usize := by
+      obtain ⟨x, hx, hxv⟩ := IpLayerWire.ok_of_spec (Usize.mul_spec (x := 2#usize) (y := 1280#usize) (by scalar_tac))
+      rw [hx]; congr 1; exact UScalar.eq_of_val_eq (by rw [hxv]; rfl)
+    dsimp only [hostLimits]
+    simp only [hcap, ↓reduceIte, bind_ok, hdiv8, hmul8, hsb, hsb1550, hmul0, hmulm, need]
+  have hgt576 : hostCfg.mtu > 576#usize := by unfold hostCfg; decide
+  have hhdr20 : v4.HEADER = 20#usize := by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
+  have hadd1284 : (1264#usize : Usize) + 20#usize = ok 1284#usize := by
+    obtain ⟨x, hx, hxv⟩ := IpLayerWire.ok_of_spec (Usize.add_spec (x := 1264#usize) (y := 20#usize) (by scalar_tac))
+    rw [hx]; congr 1; exact UScalar.eq_of_val_eq (by rw [hxv]; rfl)
+  have hchk : (decide (hostLimits.slots = 0#usize) || decide ((1284#usize : Usize) < hostCfg.mtu)) = false := by
+    unfold hostLimits hostCfg; decide
+  have hadd1284' : need.data_max + 20#usize = ok 1284#usize := hadd1284
+  simp only [hgt576, ↓reduceIte, bind_ok, hlay, hhdr20, hadd1284', hchk, Bool.false_eq_true]
   simp only [hmb_ok, hany_f, Bool.false_eq_true, ↓reduceIte, host_addrs_valid, bind_ok]
   -- Evaluate `Ip.new`
   have hnew : ∃ ip0, Ip.new testMem hostCfg hostLimits hostArenas = ok (some ip0) ∧
       ip0.host.config = hostCfg ∧ ip0.host.v4.length = 4 ∧ ip0.host.v4_len = 0#usize ∧
       ip0.host.v6.length = 4 ∧ ip0.host.v6_len = 0#usize := by
-    let need : memory.Layout :=
-      { addresses4 := 4#usize, addresses6 := 4#usize, routes4 := 4#usize, routes6 := 4#usize,
-        slots := 0#usize, data_max := 0#usize, reassembly_bytes := 0#usize,
-        messages := 2#usize, message_bytes := 1280#usize, messages_bytes := 2560#usize }
-    have hlay : memory.layout hostLimits = ok need := by
-      unfold memory.layout
-      have hcap : ¬ (0#usize > reasm.DATA_MAX) := by unfold reasm.DATA_MAX; decide
-      have hdiv8 : (0#usize : Usize) / 8#usize = ok 0#usize := by
-        obtain ⟨x, hx, hxv⟩ := IpLayerWire.ok_of_spec (Usize.div_spec (x := 0#usize) (y := 8#usize) (by decide))
-        rw [hx]; congr 1; exact UScalar.eq_of_val_eq (by rw [hxv]; rfl)
-      have hmul8 : (0#usize : Usize) * 8#usize = ok 0#usize := by
-        obtain ⟨x, hx, hxv⟩ := IpLayerWire.ok_of_spec (Usize.mul_spec (x := 0#usize) (y := 8#usize) (by scalar_tac))
-        rw [hx]; congr 1; exact UScalar.eq_of_val_eq (by rw [hxv]; rfl)
-      obtain ⟨sb, hsb, _⟩ := IpLayerReassemble.slot_bytes_spec 0#usize (by decide)
-      have hmul0 : (0#usize : Usize) * sb = ok 0#usize := by
-        obtain ⟨x, hx, hxv⟩ := IpLayerWire.ok_of_spec (Usize.mul_spec (x := 0#usize) (y := sb) (by scalar_tac))
-        rw [hx]; congr 1; exact UScalar.eq_of_val_eq (by rw [hxv]; simp)
-      have hmulm : (2#usize : Usize) * 1280#usize = ok 2560#usize := by
-        obtain ⟨x, hx, hxv⟩ := IpLayerWire.ok_of_spec (Usize.mul_spec (x := 2#usize) (y := 1280#usize) (by scalar_tac))
-        rw [hx]; congr 1; exact UScalar.eq_of_val_eq (by rw [hxv]; rfl)
-      dsimp only [hostLimits]
-      simp only [hcap, ↓reduceIte, bind_ok, hdiv8, hmul8, hsb, hmul0, hmulm, need]
     have hfit : memory.Arenas.fit testMem hostArenas need = ok true := by
       unfold memory.Arenas.fit
       simp only [testMem, idAsRef, bind_ok, hostArenas, need, slOf, Slice.len, Slice.from_val,
-        List.length_replicate, List.length_nil]
+        List.length_replicate]
       rfl
     have hicmp : ∃ owed, icmp.Icmp.new testMem hostArenas.messages hostArenas.message_bytes need = ok owed := by
       obtain ⟨q1, hq1, _⟩ := fill_exists icmp.Message.Insts.CoreCloneClone hostArenas.messages icmp.NO_MESSAGE (fun _ => rfl)
@@ -342,22 +358,13 @@ theorem ip_starts_net_default :
       · rw [hv6, hs3l]; simp only [hostArenas, slOf, Slice.length, Slice.from_val, List.length_replicate]
     obtain ⟨h0, hh0, hcfg0, hv4l0, hv4len0, hv6l0, hv6len0⟩ := hhost
     have hreasm : ∃ r0, reasm.Reassembly.new testMem hostArenas.reassembly hostArenas.slots need = ok r0 := by
-      obtain ⟨s1, hs1, _⟩ := fill_exists reasm.Slot.Insts.CoreCloneClone hostArenas.slots reasm.FREE (fun _ => rfl)
-      have hnl : reasm.Reassembly.new_loop testMem need.slots need.data_max hostArenas.reassembly 0#usize =
-          ok hostArenas.reassembly := by
-        rw [reasm.Reassembly.new_loop]; simp [need]
-      have hspec : reasm.Reassembly.new testMem hostArenas.reassembly hostArenas.slots need ⦃ _ => True ⦄ := by
-        unfold reasm.Reassembly.new
-        have hm : testMem.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut hostArenas.slots
-            ⦃ p => p = (hostArenas.slots, fun s' => s') ⦄ := by simp [testMem, idAsMut]
-        have hf : core.slice.Slice.fill reasm.Slot.Insts.CoreCloneClone hostArenas.slots reasm.FREE
-            ⦃ s => s = s1 ⦄ := by rw [hs1]; simp
-        have hnl' : reasm.Reassembly.new_loop testMem need.slots need.data_max hostArenas.reassembly 0#usize
-            ⦃ t => t = hostArenas.reassembly ⦄ := by rw [hnl]; simp
-        step with hm as ⟨_, _, e1, e2⟩; subst e1; subst e2
-        step with hf as ⟨_, e⟩; subst e
-        step with hnl' as ⟨_, _⟩
-      obtain ⟨r0, hr0, _⟩ := IpLayerWire.ok_of_spec hspec
+      obtain ⟨r0, hr0, _⟩ := IpLayerReassemble.reasm_new_spec testMem ⟨testMem_laws.lawSl, testMem_laws.lawRe⟩
+        hostArenas.reassembly hostArenas.slots need (by decide) (by decide)
+        ⟨hostArenas.slots, by simp [testMem, idAsRef], by
+          simp only [need, hostArenas, slOf, Slice.length, Slice.from_val]; decide⟩
+        ⟨hostArenas.reassembly, by simp [testMem, idAsRef], by
+          simp only [need, hostArenas, slOf, Slice.length, Slice.from_val, List.length_replicate]
+          simp [IpLayerReassemble.slotBytesNat, IpLayerReassemble.ceilDiv8]⟩ (IpLayerHost.hostOf hostCfg [hostV4] [] [] [])
       exact ⟨r0, hr0⟩
     obtain ⟨r0, hr0⟩ := hreasm
     unfold Ip.new
@@ -380,7 +387,8 @@ theorem ip_starts_net_default :
     rw [hx, hxv]; simp [hostAddrs6, slOf, Slice.from_val]
   have hadd01 : (0#usize : Usize) + 1#usize = ok 1#usize := by
     obtain ⟨x, hx, hxv⟩ := IpLayerWire.ok_of_spec (Usize.add_spec (x := 0#usize) (y := 1#usize) (by scalar_tac))
-    rw [hx]; congr 1; exact UScalar.eq_of_val_eq (by rw [hxv]; rfl)
+    have hx1 : x = 1#usize := UScalar.eq_of_val_eq (by rw [hxv]; rfl)
+    rw [hx, hx1]
   have hloop0 : ∃ ip1, Ip.build_loop0 testMem hostAddrs4 ip0 true 0#usize = ok (ip1, true) ∧
       ip1.host.config = hostCfg ∧ ip1.host.v6.length = 4 ∧ ip1.host.v6_len = 0#usize := by
     have hadd4 : ∃ h1, Host.add4 testMem ip0.host hostV4 = ok (true, h1) ∧
@@ -530,9 +538,7 @@ private theorem testRq_header
         { next_hop := .V4 (core.num.U32.to_be_bytes 3221225986#u32)
           bytes := 28#u32
           tos := 0#u8 }, 0#usize⟩) := by
-  have hlaws : IpLayerWire.MemLaws testMem :=
-    ⟨testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful,
-     testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful⟩
+  have hlaws : IpLayerWire.MemLaws testMem := testMem_laws
   obtain ⟨g4', g6', _, hinv0, _, _, _, _, _, _, _⟩ :=
     IpLayerBuild.ip_build_spec testMem hlaws hostCfg hostLimits hostArenas hostAddrs4 hostAddrs6 emptyG4 emptyG6 s₀ start
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv0.addr4
@@ -877,7 +883,7 @@ private theorem runs_step_of_mem {Q E : Type} {init : Q → Prop} {step : Q → 
       | _ =>
         simp only [FictionetSpec.Ip.Host.Whole.whole, Machines.Rfc.ofSteps, List.mem_singleton,
           List.not_mem_nil, reduceCtorEq] at hd0_in)
-  (pin := 12747599149765724737)
+  (pin := 15497802845779859100)
 
 /-! ## Static CIDR routing, `any_ip`, RFC 6724 IPv6 source selection, and IPv4 source selection
 
@@ -1487,6 +1493,8 @@ private def reasmV4Slot0 : reasm.Slot :=
     key := { source := 3221225986#u128, destination := 3221225985#u128, id := 1#u32,
              version := .V4, protocol := 17#u8 }
     deadline := 60000#u64
+    first := 0#u64
+    timeout_ms := 60000#u64
     head := 20#usize
     zero := 8#usize
     total := 16#usize
@@ -1740,6 +1748,8 @@ private def reasmV6Slot0 : reasm.Slot :=
              destination := 42540766411282592856903984951653826561#u128,
              id := 1#u32, version := .V6, protocol := 0#u8 }
     deadline := 60000#u64
+    first := 0#u64
+    timeout_ms := 60000#u64
     head := 40#usize
     zero := 8#usize
     total := 16#usize
