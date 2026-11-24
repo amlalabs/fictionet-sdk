@@ -55,10 +55,19 @@ structure RowOk (config : server.config.Config) (now : Nat) (b : server.Binding)
   encapsulated (RFC 2132 §8.4). -/
   vendor : config.vendor_items = .Several → ∀ v, paramsOf b.params 43 = some v → VendorEnc v
 
-/-- An offer row the server writes. -/
+/-- An offer row the server writes: on a pool, a key it can hold, the
+parameters of the offer inside their octets and of configuration codes
+only, and a lease of at least a second the wire carries as itself. -/
 structure OfferOk (config : server.config.Config) (o : server.Offer) : Prop where
   pool : o.pool.val < config.pools.val.length
   key : o.key.length.val ≤ 255
+  count : o.params.count.val ≤ 154
+  entries : ∀ e ∈ o.params.entries.val.take o.params.count.val,
+    e.start.val + e.length.val ≤ 308
+  codes : ∀ e ∈ o.params.entries.val.take o.params.count.val,
+    Dhcp.isConfigParam (oct e.code) = true
+  leaseZero : o.lease ≠ .Seconds 0#u32
+  leaseMax : o.lease ≠ .Seconds 4294967295#u32
 
 /-- The invariant. -/
 structure Inv {M B O D : Type} (inst : server.Memory M B O D) (config : server.config.Config)

@@ -88,6 +88,46 @@ def Answers {M B O D : Type} (inst : server.Memory M B O D) (config : server.con
   (o ≠ .Refused → Dhcp.ServerStepOk (selfOf config) (specCfg config) (nowOf s) (ip iface)
     (dbOf inst s) m (replyOf m o out') (dbOf inst s'))
 
+/-- The binding a reply's RFC 2131 section 4.3.1 selection reads
+(`ServerReplyOk`): the client's, none for a DHCPACK to a DHCPINFORM. -/
+def bindingFor (cfg : Dhcp.ServerConfig) (db : Dhcp.ServerDb) (m : Dhcp.Message) (rx : Dhcp.IPv4)
+    (send : Dhcp.ServerSend) : Option Dhcp.Binding :=
+  match send with
+  | .ackInform _ => none
+  | _ => db.binding (cfg.key m rx)
+
+/-- What a method of `receive` owes for RFC 2131's SHOULDs on its reply and
+for the offers it holds. Its reply meets `ServerSendShould` with no earlier
+offer, under the section 4.3.1 selection; a DHCPACK to a DHCPREQUEST that
+carries a 'server identifier' answers an offer held for the client with the
+request's 'xid', no configuration parameter of the two conflicting (RFC
+2131 section 3.1 step 4). A DHCPOFFER is held, for the client and the 'xid'
+it carries, with every configuration parameter it carries, every other row
+held one held before and of another client. With no DHCPOFFER, every row
+held was held before. -/
+def Holds {M B O D : Type} (inst : server.Memory M B O D) (config : server.config.Config)
+    (s : server.Server M B O D) (m : Dhcp.Message) (iface : U32)
+    (o : server.Outcome) (s' : server.Server M B O D) (out' : Slice U8) : Prop :=
+  (∀ x, replyOf m o out' = some x →
+    (∀ want, (specCfg config).SelectOk
+        (bindingFor (specCfg config) (dbOf inst s) m (ip iface) x.1)
+        (Dhcp.netOf m (ip iface)) m want → Dhcp.ServerSendShould want x.1 none x.2.1) ∧
+    (x.1 = .ackRequest m → m.has 54 = true → ∃ h ∈ offersOf inst s,
+      scopedOf config.pools.val h.pool h.key = (specCfg config).key m (ip iface) ∧
+      UInt32.ofNat h.xid.val = m.xid ∧
+      ∀ c v w, Dhcp.isConfigParam c = true → x.2.1.opts c = some v →
+        paramsOf h.params c = some w → v = w)) ∧
+  (∀ x, replyOf m o out' = some x → x.1 = .offer m →
+    ∃ nw ∈ offersOf inst s',
+      scopedOf config.pools.val nw.pool nw.key = (specCfg config).key m (ip iface) ∧
+      UInt32.ofNat nw.xid.val = x.2.1.xid ∧
+      (∀ c v, Dhcp.isConfigParam c = true → x.2.1.opts c = some v →
+        paramsOf nw.params c = some v) ∧
+      ∀ h ∈ offersOf inst s', h = nw ∨ (h ∈ offersOf inst s ∧
+        scopedOf config.pools.val h.pool h.key ≠ (specCfg config).key m (ip iface))) ∧
+  ((∀ x, replyOf m o out' = some x → x.1 ≠ .offer m) →
+    ∀ h ∈ offersOf inst s', h ∈ offersOf inst s)
+
 /-- The premises every method contract has. -/
 def Premises {M B O D : Type} (inst : server.Memory M B O D) (config : server.config.Config)
     (s : server.Server M B O D) (r : server.request.Request) (m : Dhcp.Message)
@@ -103,42 +143,43 @@ def DiscoverContract {M B O D : Type} (inst : server.Memory M B O D) : Prop :=
   ∀ config s r m iface out o s' out', Premises inst config s r m out →
     r.kind = .Discover →
     server.receive.Server.discover inst s r iface out = ok (o, s', out') →
-    Answers inst config s m iface o s' out'
+    Answers inst config s m iface o s' out' ∧ Holds inst config s m iface o s' out'
 
 /-- DHCPREQUEST (RFC 2131 section 4.3.2). -/
 def RequestContract {M B O D : Type} (inst : server.Memory M B O D) : Prop :=
   ∀ config s r m iface out o s' out', Premises inst config s r m out →
     r.kind = .Request →
     server.acknowledge.Server.request inst s r iface out = ok (o, s', out') →
-    Answers inst config s m iface o s' out'
+    Answers inst config s m iface o s' out' ∧ Holds inst config s m iface o s' out'
 
 /-- DHCPDECLINE (RFC 2131 section 4.3.3). -/
 def DeclineContract {M B O D : Type} (inst : server.Memory M B O D) : Prop :=
   ∀ config s r m iface out o s', Premises inst config s r m out →
     r.kind = .Decline →
     server.notice.Server.decline inst s r iface = ok (o, s') →
-    Answers inst config s m iface o s' out
+    Answers inst config s m iface o s' out ∧ Holds inst config s m iface o s' out
 
 /-- DHCPRELEASE (RFC 2131 section 4.3.4). -/
 def ReleaseContract {M B O D : Type} (inst : server.Memory M B O D) : Prop :=
   ∀ config s r m iface out o s', Premises inst config s r m out →
     r.kind = .Release →
     server.notice.Server.release inst s r iface = ok (o, s') →
-    Answers inst config s m iface o s' out
+    Answers inst config s m iface o s' out ∧ Holds inst config s m iface o s' out
 
 /-- DHCPINFORM (RFC 2131 sections 3.4 and 4.3.5). -/
 def InformContract {M B O D : Type} (inst : server.Memory M B O D) : Prop :=
   ∀ config s r m iface out o out', Premises inst config s r m out →
     r.kind = .Inform →
     server.notice.Server.inform inst s r out = ok (o, out') →
-    Answers inst config s m iface o s out'
+    Answers inst config s m iface o s out' ∧ Holds inst config s m iface o s out'
 
 /-- `tick` (RFC 2131 sections 4.3.1 to 4.3.3, `ServerTickStep`). -/
 def TickContract {M B O D : Type} (inst : server.Memory M B O D) : Prop :=
   ∀ config s ms s', Laws inst → Inv inst config s →
     server.Server.tick inst s ms = ok (true, s') →
     Inv inst config s' ∧ nowOf s ≤ nowOf s' ∧
-    Dhcp.ServerTickStep (specCfg config) (nowOf s') (dbOf inst s) (dbOf inst s')
+    Dhcp.ServerTickStep (specCfg config) (nowOf s') (dbOf inst s) (dbOf inst s') ∧
+    ∀ h ∈ offersOf inst s', h ∈ offersOf inst s
 
 /-! ## The replies the methods share -/
 
@@ -203,7 +244,10 @@ def GrantContract : Prop :=
       (msgOf b).opts code = some v) ∧
     params.count.val ≤ 154 ∧
     (∀ e ∈ params.entries.val.take params.count.val, e.start.val + e.length.val ≤ 308) ∧
-    (∀ e ∈ params.entries.val.take params.count.val, Dhcp.isConfigParam (oct e.code) = true)
+    (∀ e ∈ params.entries.val.take params.count.val, Dhcp.isConfigParam (oct e.code) = true) ∧
+    (msgOf b).has 56 = true ∧
+    ∀ want, (specCfg c).SelectOk (db.binding ((specCfg c).key m rx)) (Dhcp.netOf m rx) m want →
+      Dhcp.TimersReturned want m (msgOf b)
 
 /-- `nak`: a DHCPNAK to a DHCPREQUEST meets `ServerReplyOk`, from any
 state (a DHCPNAK carries no parameters). -/
@@ -213,7 +257,8 @@ def NakContract {M B O D : Type} (inst : server.Memory M B O D) : Prop :=
     (o : server.Outcome) (out' : Slice U8),
     ReplyPremises s.config p k r m rx out → m.msgType = some .request →
     server.acknowledge.Server.nak inst s r p out = ok (o, out') →
-    o = .Silent ∨ ∃ len dest, o = .Reply len dest ∧ ReplyFacts s.config rx db m (.nak m) len dest out'
+    o = .Silent ∨ ∃ len dest, o = .Reply len dest ∧ ReplyFacts s.config rx db m (.nak m) len dest out' ∧
+      (msgOf (octs (out'.val.take len.val))).has 56 = true
 
 /-- `parameters_only`: a DHCPACK to a DHCPINFORM with a nonzero 'ciaddr',
 whose pool is row `p`, meets `ServerReplyOk` from any state (RFC 2131
@@ -227,7 +272,11 @@ def InformReplyContract : Prop :=
     ReplyPremises c p k r m rx out → m.msgType = some .inform → m.ciaddr ≠ 0 →
     server.receive.parameters_only c r p k server.Params.EMPTY out = ok (res, out') →
     match res with
-    | some (len, dest) => ReplyFacts c rx db m (.ackInform m) len dest out'
+    | some (len, dest) => ReplyFacts c rx db m (.ackInform m) len dest out' ∧
+      (msgOf (octs (out'.val.take len.val))).has 56 = true ∧
+      (msgOf (octs (out'.val.take len.val))).has 58 = false ∧
+      (msgOf (octs (out'.val.take len.val))).has 59 = false ∧
+      (msgOf (octs (out'.val.take len.val))).yiaddr = 0
     | none => ∃ id, m.opts 61 = some id ∧ (Dhcp.Kind.decode .clientId id).isNone
 
 end DhcpServerStep
