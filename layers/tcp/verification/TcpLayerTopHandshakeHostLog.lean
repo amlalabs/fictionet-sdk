@@ -288,7 +288,7 @@ theorem stateOf_singleton_zero_empty {M : Type} (inc : Inc M) (hcar : inc.carrie
     stateOf [inc] 0 none = ⟨[], []⟩ := by
   unfold stateOf current
   simp [hcar, entries, proj, ended, phase, withPrefix, withPrefixAux,
-    established, peerSyn, ourSyns, ourFinSeq, rxs, txs]
+    established, peerSyn, ourSyns, ourFinSeq, rxs, txs, listens, activeOpen, lastCall]
 
 theorem linked_snoc_own_extend {M : Type} (before : Option (Conn M))
     (init : List (Conn M)) (c : Conn M) (ev : Ev M)
@@ -379,9 +379,11 @@ private theorem evOk_congr {M : Type} {cs1 cs2 : Nat → List (Inc M)} {pre : Li
         split at hhold
         · simp at hhold
         · split at hhold
-          · cases haw : awaitsAt n pre with
-            | none => rw [haw] at hhold; simp at hhold
-            | some w => exact mem_names_of_awaitsAt_some haw
+          · split at hhold
+            · cases haw : awaitsAt n pre with
+              | none => rw [haw] at hhold; simp at hhold
+              | some w => exact mem_names_of_awaitsAt_some haw
+            · split at hhold <;> simp at hhold
           · simp at hhold
     refine ⟨h1, h2, h3, l, by rwa [← hheld], ?_, hok⟩
     unfold Holds at hhold ⊢; rwa [← hrec n hn_mem]
@@ -1154,9 +1156,11 @@ theorem map_swapHostEv_eq_of_fresh {Secret M : Type}
           split at hhold
           · simp at hhold
           · split at hhold
-            · cases haw : awaitsAt nm (pre.take i) with
-              | none => rw [haw] at hhold; simp at hhold
-              | some w => exact mem_names_of_awaitsAt_some haw
+            · split at hhold
+              · cases haw : awaitsAt nm (pre.take i) with
+                | none => rw [haw] at hhold; simp at hhold
+                | some w => exact mem_names_of_awaitsAt_some haw
+              · split at hhold <;> simp at hhold
             · simp at hhold
       have hna : nm ≠ a := fun h => ha (h ▸ hmem)
       have hnb : nm ≠ b := fun h => hb (h ▸ hmem)

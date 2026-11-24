@@ -370,7 +370,8 @@ def TcpRowsEquiv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (s0 s : Tcp M Bf Rn Rw Ow) : Prop :=
   s0.owed = s.owed ∧ s0.owed_start = s.owed_start ∧ s0.owed_len = s.owed_len ∧
   s0.key = s.key ∧ s0.turn = s.turn ∧ s0.prepared = s.prepared ∧ s0.built = s.built ∧
-  s0.reports_owed = s.reports_owed ∧ s0.deferred_mask = s.deferred_mask ∧
+  s0.reports_owed = s.reports_owed ∧ s0.advice_owed = s.advice_owed ∧
+  s0.deferred_mask = s.deferred_mask ∧
   s0.deferred_at = s.deferred_at ∧ s0.clock = s.clock ∧
   mem.fictionet_corelayerRowsSelf_RowsConnInst.count s0.rows =
     mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
@@ -379,7 +380,7 @@ def TcpRowsEquiv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
 theorem tcpRowsEquiv_refl {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) : TcpRowsEquiv mem s s :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl⟩
 
 theorem tcpTopRel_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -387,7 +388,7 @@ theorem tcpTopRel_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     (heq : TcpRowsEquiv mem s0 s)
     (hRel : TcpTopRel mem laws config key s l h) :
     TcpTopRel mem laws config key s0 l h := by
-  obtain ⟨ho, hos, hol, hk, ht, hp, hb, hrep, hdm, hda, hclk, hcnt, hrow⟩ := heq
+  obtain ⟨ho, hos, hol, hk, ht, hp, hb, hrep, hadv, hdm, hda, hclk, hcnt, hrow⟩ := heq
   have hslot_iff : ∀ i r, SlotSome mem s0 i r ↔ SlotSome mem s i r := by
     intro i r; simp only [SlotSome, hcnt, hrow]
   refine
@@ -414,9 +415,10 @@ theorem tcpTopRel_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
               fun k hk => by rw [ho, hos]; exact h3 k (by rwa [← hol]),
               h4,
               fun nm entry hmem => by
-                obtain ⟨i, row, ends, seqNo, tos, hop, hs, rest⟩ := h5 nm entry hmem
-                exact ⟨i, row, ends, seqNo, tos, hop, (hslot_iff i row).mpr hs, rest⟩,
-              fun i row ends seqNo tos hop hs hr => h6 i row ends seqNo tos hop ((hslot_iff i row).mp hs) hr⟩
+                obtain ⟨i, row, ends, seqNo, tos, hop, ts_p, ts_v, ts_e, hs, rest⟩ := h5 nm entry hmem
+                exact ⟨i, row, ends, seqNo, tos, hop, ts_p, ts_v, ts_e, (hslot_iff i row).mpr hs, rest⟩,
+              fun i row ends seqNo tos hop ts_p ts_v ts_e hs hr =>
+                h6 i row ends seqNo tos hop ts_p ts_v ts_e ((hslot_iff i row).mp hs) hr⟩
           deferred_rows_sync := fun ⟨i, r, hs, hr⟩ => by
             rw [hdm]; exact hRel.host_queue.deferred_rows_sync ⟨i, r, (hslot_iff i r).mp hs, hr⟩
           deferred_row_logged := fun i r hs hne hcm => by
@@ -428,6 +430,8 @@ theorem tcpTopRel_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
             rw [hda]; exact hRel.host_queue.deferred_at_far (by rwa [← hdm])
           reports_owed_sound := fun hf i r hs =>
             hRel.host_queue.reports_owed_sound (by rwa [← hrep]) i r ((hslot_iff i r).mp hs)
+          advice_owed_sound := fun hf i r hs =>
+            hRel.host_queue.advice_owed_sound (by rwa [← hadv]) i r ((hslot_iff i r).mp hs)
           pending_reports_match := by
             obtain ⟨prs, h1, hnd_p, h2, h3⟩ := hRel.host_queue.pending_reports_match
             refine ⟨prs, h1, hnd_p, fun i r hs => h2 i r ((hslot_iff i r).mp hs), fun nm r => ?_⟩
@@ -478,7 +482,8 @@ theorem tcpTopRel_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
         ack_deadline_armed := fun i r inc idx rx ha => by rw [hclk]; exact hdue.ack_deadline_armed i r inc idx rx ((hact_iff i r inc).mp ha)
         unacked_rto_armed := fun i r inc t0 ha => by rw [hclk]; exact hdue.unacked_rto_armed i r inc t0 ((hact_iff i r inc).mp ha)
         zwp_armed := fun i r inc b ha => by rw [hclk]; exact hdue.zwp_armed i r inc b ((hact_iff i r inc).mp ha)
-        fin_queued_progress := fun i r inc ha => hdue.fin_queued_progress i r inc ((hact_iff i r inc).mp ha)
+        fin_queued_progress := fun i r inc ha => by rw [hclk]; exact hdue.fin_queued_progress i r inc ((hact_iff i r inc).mp ha)
+        unsent_progress := fun i r inc ha => by rw [hclk]; exact hdue.unsent_progress i r inc ((hact_iff i r inc).mp ha)
         pending_reset_tracked := fun i r hs => hdue.pending_reset_tracked i r ((hslot_iff i r).mp hs)
         pending_report_pullable := fun i r inc ha hnp => by
           rw [hrep]; exact hdue.pending_report_pullable i r inc ((hact_iff i r inc).mp ha) hnp }
@@ -570,7 +575,7 @@ theorem take_falls_to_general_of_not_estab {M Bf Rn Rw Ow : Type} {mem : memory.
             unfold seq.reached; exact ⟨_, rfl⟩
           obtain ⟨hcnt', hrow'⟩ := hRows.2.1 s1.rows at_ row back hmut1 row
           have heq_row : TcpRowsEquiv mem { s1 with rows := back (some row) } s1 := by
-            refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt', fun j => ?_⟩
+            refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt', fun j => ?_⟩
             rw [hrow' j]
             by_cases hja : j = at_
             · subst hja; simp [ho1]

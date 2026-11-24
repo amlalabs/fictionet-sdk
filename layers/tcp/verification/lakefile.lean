@@ -133,19 +133,19 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentSpecs
 @[default_target] lean_lib TcpLayerTopHandshakeHostLog
 @[default_target] lean_lib TcpLayerTopHandshakeOnTime
--- TEMP(2G): waiting for Micro-Bundle 2G (Bug #26 + idle_deadlines_exact) before re-syncing StatusSet & Open
--- @[default_target] lean_lib TcpLayerTopHandshakeStatusSet
--- @[default_target] lean_lib TcpLayerTopHandshakeOpen
-@[default_target] lean_lib TcpLayerTopHandshakeArriveDispatch
-@[default_target] lean_lib TcpLayerTopHandshakeDiscardedHelpers
-@[default_target] lean_lib TcpLayerTopHandshakeArriveDiscarded
+-- Wave 2 (syncing next): StatusSet, Open, ArriveDispatch, DiscardedHelpers, ArriveDiscarded, IcmpSpecs, ArriveIcmp, ArriveIcmpEnd, ArriveListenSyn
+lean_lib TcpLayerTopHandshakeStatusSet
+lean_lib TcpLayerTopHandshakeOpen
+lean_lib TcpLayerTopHandshakeArriveDispatch
+lean_lib TcpLayerTopHandshakeDiscardedHelpers
+lean_lib TcpLayerTopHandshakeArriveDiscarded
 @[default_target] lean_lib TcpLayerTopHandshakeIcmpTrace
-@[default_target] lean_lib TcpLayerTopHandshakeIcmpSpecs
-@[default_target] lean_lib TcpLayerTopHandshakeArriveIcmp
-@[default_target] lean_lib TcpLayerTopHandshakeArriveIcmpEnd
-@[default_target] lean_lib TcpLayerTopHandshakeListenSynTrace
+lean_lib TcpLayerTopHandshakeIcmpSpecs
+lean_lib TcpLayerTopHandshakeArriveIcmp
+lean_lib TcpLayerTopHandshakeArriveIcmpEnd
+lean_lib TcpLayerTopHandshakeListenSynTrace
 @[default_target] lean_lib TcpLayerTopHandshakeTickSpecs
-@[default_target] lean_lib TcpLayerTopHandshakeArriveListenSyn
+lean_lib TcpLayerTopHandshakeArriveListenSyn
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvSpecs
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvTake
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvOpen
