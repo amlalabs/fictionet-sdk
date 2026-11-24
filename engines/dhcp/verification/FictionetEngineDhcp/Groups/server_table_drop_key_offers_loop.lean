@@ -65,15 +65,17 @@ def server.table.drop_key_offers
   := do
   server.table.drop_key_offers_loop rows len key 0#usize 0#usize
 
-/-- [fictionet_engine_dhcp::server::acknowledge::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined>}::forget_offer]:
+/-- [fictionet_engine_dhcp::server::acknowledge::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Joined>}::forget_offer]:
     Source: 'engines/dhcp/src/server/acknowledge.rs' -/
 def server.acknowledge.Server.forget_offer
   {M : Type _} {Clause0_Bindings : Type _} {Clause0_Offers : Type _}
-  {Clause0_Declined : Type _} (MemoryInst : server.Memory M Clause0_Bindings
-  Clause0_Offers Clause0_Declined)
-  (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined)
-  (key : server.Key) :
-  Result (server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined)
+  {Clause0_Declined : Type _} {Clause0_Joined : Type _} (MemoryInst :
+  server.Memory M Clause0_Bindings Clause0_Offers Clause0_Declined
+  Clause0_Joined)
+  (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined
+  Clause0_Joined) (key : server.Key) :
+  Result (server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined
+    Clause0_Joined)
   := do
   let (s, as_mut_back) ←
     MemoryInst.coreconvertAsMutSelf_OffersSliceOfferInst.as_mut
@@ -82,17 +84,18 @@ def server.acknowledge.Server.forget_offer
   let t := as_mut_back s1
   ok { self with offers_len := i, arenas := { self.arenas with offers := t } }
 
-/-- [fictionet_engine_dhcp::server::acknowledge::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined>}::acknowledge]:
+/-- [fictionet_engine_dhcp::server::acknowledge::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Joined>}::acknowledge]:
     Source: 'engines/dhcp/src/server/acknowledge.rs' -/
 def server.acknowledge.Server.acknowledge
   {M : Type _} {Clause0_Bindings : Type _} {Clause0_Offers : Type _}
-  {Clause0_Declined : Type _} (MemoryInst : server.Memory M Clause0_Bindings
-  Clause0_Offers Clause0_Declined)
-  (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined)
-  (request : server.request.Request) (pool : Std.Usize) (key : server.Key)
-  (out : Slice Std.U8) :
+  {Clause0_Declined : Type _} {Clause0_Joined : Type _} (MemoryInst :
+  server.Memory M Clause0_Bindings Clause0_Offers Clause0_Declined
+  Clause0_Joined)
+  (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined
+  Clause0_Joined) (request : server.request.Request) (pool : Std.Usize)
+  (key : server.Key) (out : Slice Std.U8) :
   Result ((Option server.Outcome) × (server.Server M Clause0_Bindings
-    Clause0_Offers Clause0_Declined) × (Slice Std.U8))
+    Clause0_Offers Clause0_Declined Clause0_Joined) × (Slice Std.U8))
   := do
   let o ← server.request.Request.request_address request
   match o with
@@ -113,10 +116,19 @@ def server.acknowledge.Server.acknowledge
         | none => ok (none, self, out)
         | some s =>
           let params ← server.receive.Server.params_of MemoryInst self row
+          let s1 ←
+            MemoryInst.coreconvertAsRefSelf_JoinedSliceU8Inst.as_ref
+              self.arenas.joined
           let (o3, out1) ←
             server.acknowledge.acked
-              { config := self.config, pool, key, request, binding := params }
-              a lease out
+              {
+                config := self.config,
+                pool,
+                key,
+                request,
+                joined := s1,
+                binding := params
+              } a lease out
           match o3 with
           | none => ok (none, self, out1)
           | some r =>

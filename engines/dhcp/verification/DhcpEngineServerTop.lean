@@ -31,7 +31,7 @@ namespace DhcpServerTop
 
 /-- The top theorem: every run of the translated server is one the RFC
 spec allows. -/
-theorem server_meets_rfc {M B O D : Type} (inst : server.Memory M B O D) : MeetsRfc inst :=
+theorem server_meets_rfc {M B O D J : Type} (inst : server.Memory M B O D J) : MeetsRfc inst :=
   DhcpServerCall.meets_rfc_of_contracts DhcpServerRead.read_contract
     (DhcpServerDiscover.discover_contract DhcpServerGrantReply.grant_contract inst)
     (DhcpServerRequest.request_contract inst DhcpServerGrantReply.grant_contract

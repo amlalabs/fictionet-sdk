@@ -459,7 +459,7 @@ fn grant_options(draft: &mut Draft, ctx: Context<'_>, answer: Answer, grant: Gra
     if !lease_options(draft, ctx, grant.lease, &pool) {
         return false;
     }
-    if !reply::closing(draft, ctx.request, answer) {
+    if !reply::closing(draft, ctx.request, ctx.joined, answer) {
         return false;
     }
     if !select::parameters(draft, ctx) {
@@ -487,7 +487,15 @@ pub(super) fn grant(
         None => return None,
     };
     let fixed = reply::fixed(ctx.config, ctx.request, answer, address);
-    let length = match reply::encode(ctx.config, ctx.request, answer, &fixed, &mut draft, out) {
+    let length = match reply::encode(
+        ctx.config,
+        ctx.request,
+        ctx.joined,
+        answer,
+        &fixed,
+        &mut draft,
+        out,
+    ) {
         Some(n) => n,
         None => return None,
     };
@@ -502,6 +510,7 @@ pub(super) fn grant(
 pub(super) fn parameters_only(
     config: Config<'_>,
     request: &Request,
+    joined: &[u8],
     pool: usize,
     key: &Key,
     binding: &Params,
@@ -512,6 +521,7 @@ pub(super) fn parameters_only(
         pool,
         key,
         request,
+        joined,
         binding,
     };
     let own = config.pools[pool].server_address;
@@ -519,14 +529,22 @@ pub(super) fn parameters_only(
     if !reply::controls(&mut draft, Answer::Inform, own) {
         return None;
     }
-    if !reply::closing(&mut draft, request, Answer::Inform) {
+    if !reply::closing(&mut draft, request, joined, Answer::Inform) {
         return None;
     }
     if !select::parameters(&mut draft, ctx) {
         return None;
     }
     let fixed = reply::fixed(config, request, Answer::Inform, 0);
-    let length = match reply::encode(config, request, Answer::Inform, &fixed, &mut draft, out) {
+    let length = match reply::encode(
+        config,
+        request,
+        joined,
+        Answer::Inform,
+        &fixed,
+        &mut draft,
+        out,
+    ) {
         Some(n) => n,
         None => return None,
     };
@@ -700,7 +718,10 @@ impl<M: Memory> Server<'_, M> {
     }
 
     /// RFC 2131 section 4.3.1: a DHCPOFFER of an address on the client's
-    /// subnet, held for the client.
+    /// subnet, held for the client. Silent for a client identifier longer
+    /// than `client_id_bytes_max`, which no binding keeps (section 4.3.1:
+    /// the server "may refuse to allocate an address to a particular
+    /// client even though free addresses are available").
     pub(super) fn discover(
         &mut self,
         request: &Request,
@@ -711,7 +732,10 @@ impl<M: Memory> Server<'_, M> {
             Some(p) => p,
             None => return Outcome::Silent,
         };
-        let key = request.key();
+        if request.client_id.length > self.config.client_id_bytes_max {
+            return Outcome::Silent;
+        }
+        let key = request.key(self.arenas.joined.as_ref());
         let row = self.binding_of(pool, &key);
         let address = match self.offer_address(pool, &key, row, request.requested.valid()) {
             Some(a) => a,
@@ -727,6 +751,7 @@ impl<M: Memory> Server<'_, M> {
             pool,
             key: &key,
             request,
+            joined: self.arenas.joined.as_ref(),
             binding: &params,
         };
         let (length, dest, _) = match grant(ctx, Answer::Offer, address, lease, out) {

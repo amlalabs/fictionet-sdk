@@ -12,7 +12,7 @@ public import FictionetEngineDhcp.Groups.server_config_Param
 public import FictionetEngineDhcp.Groups.server_config_Authority
 public import FictionetEngineDhcp.Groups.server_LeaseState
 public import FictionetEngineDhcp.Groups.server_table_binding_for_loop
-public import FictionetEngineDhcp.Groups.server_KEY_BYTES_MAX
+public import FictionetEngineDhcp.Groups.server_table_REMAINING_S
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

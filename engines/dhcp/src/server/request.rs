@@ -1,40 +1,50 @@
 //! A received client message as the server reads it: the codec's reading
 //! of the fixed fields (`decode`), and the joined value of each option the
-//! server acts on (RFC 3396 section 7), read with `dhcp::option` into the
-//! request's own octets. The spec's `Message.opts` for these codes.
+//! server acts on (RFC 3396 section 7), gathered with `dhcp::option` into
+//! the server's joined-value arena. The spec's `Message.opts` for these
+//! codes.
+//!
+//! Every message the codec decodes is read, and every joined value whole,
+//! of any length: a value is never longer than its message, and the codec
+//! decodes messages of at most [`dhcp::MAX_MESSAGE`] octets, so each of the
+//! arena's three regions of that size holds any value.
 
 use fictionet_proto_dhcp::dhcp;
 
 use super::{Key, KeyKind};
 use crate::Duration;
 
-/// The longest joined value of an option the server reads: one option
-/// instance, and no more than a key keeps (`KEY_BYTES_MAX`).
-pub(super) const OPTION_BYTES_MAX: usize = 255;
+/// The octets of one region of the joined-value arena: the longest message
+/// the codec decodes, [`dhcp::MAX_MESSAGE`].
+pub(super) const REGION_BYTES: usize = 65_507;
 
-/// The longest message the server reads: the UDP payload of a 1500-octet
-/// Ethernet frame (1500 less 20 octets of IP header and 8 of UDP header).
-pub const REQUEST_BYTES_MAX: usize = 1472;
+/// Where the client identifier's region starts: after two regions.
+const CLIENT_ID_START: usize = 131_014;
 
-/// The joined value of an option, when the message has one
-/// (`Message.opts c`).
+/// The octets of the joined-value arena: a region for the parameter
+/// request list (and before it the address and lease options), one for the
+/// vendor class identifier, and one for the client identifier.
+pub const JOINED_BYTES: usize = 196_521;
+
+/// Where the joined value of an option is in the joined-value arena, when
+/// the message has one (`Message.opts c`).
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Octets {
     pub present: bool,
+    pub start: usize,
     pub length: usize,
-    pub bytes: [u8; OPTION_BYTES_MAX],
 }
 
 impl Octets {
     const ABSENT: Self = Self {
         present: false,
+        start: 0,
         length: 0,
-        bytes: [0; OPTION_BYTES_MAX],
     };
 
-    /// The value's octets.
-    pub fn value(&self) -> &[u8] {
-        &self.bytes[..self.length]
+    /// The value's octets in the joined-value arena.
+    pub fn value<'a>(&self, joined: &'a [u8]) -> &'a [u8] {
+        &joined[self.start..self.start + self.length]
     }
 }
 
@@ -78,54 +88,47 @@ pub(super) struct Request {
     pub client_id: Octets,
 }
 
-/// The joined value of option `code`, gathered into `scratch` (as long as
-/// the payload); `None` when it is longer than [`OPTION_BYTES_MAX`].
-fn joined(
+/// The joined value of option `code`, gathered into the region of
+/// `arena` from `start`; `None` when it does not fit there, which a
+/// message the codec decodes never does.
+fn gather(
     payload: &[u8],
     overload: dhcp::Overload,
     code: u8,
-    scratch: &mut [u8],
+    arena: &mut [u8],
+    start: usize,
 ) -> Option<Octets> {
-    let mut out = Octets::ABSENT;
-    match dhcp::option(payload, overload, code, scratch) {
-        dhcp::Value::Absent => Some(out),
-        dhcp::Value::Held(n) => {
-            if n > OPTION_BYTES_MAX {
-                return None;
-            }
-            out.present = true;
-            out.length = n;
-            out.bytes[..n].copy_from_slice(&scratch[..n]);
-            Some(out)
-        }
+    let region = &mut arena[start..start + REGION_BYTES];
+    match dhcp::option(payload, overload, code, region) {
+        dhcp::Value::Absent => Some(Octets::ABSENT),
+        dhcp::Value::Held(n) => Some(Octets {
+            present: true,
+            start,
+            length: n,
+        }),
         dhcp::Value::NoRoom => None,
     }
 }
 
-/// The big-endian word of the first four octets.
-fn word(o: &Octets) -> u32 {
-    crate::values::be32(&o.bytes, 0)
-}
-
 /// An address option read from its joined value.
-fn address(o: &Octets) -> Address {
+fn address(o: &Octets, joined: &[u8]) -> Address {
     if !o.present {
         return Address::Absent;
     }
     if o.length == 4 {
-        Address::Valid(word(o))
+        Address::Valid(crate::values::be32(joined, o.start))
     } else {
         Address::Invalid
     }
 }
 
 /// A duration option read from its joined value (`Kind.duration`).
-fn duration(o: &Octets) -> Option<Duration> {
+fn duration(o: &Octets, joined: &[u8]) -> Option<Duration> {
     if !o.present {
         return None;
     }
     if o.length == 4 {
-        Some(crate::duration_of(word(o)))
+        Some(crate::duration_of(crate::values::be32(joined, o.start)))
     } else {
         None
     }
@@ -145,18 +148,19 @@ struct Scalars {
     lease: Option<Duration>,
 }
 
-/// Options 54, 50 and 51; `None` when one is longer than the server reads.
-fn scalars(payload: &[u8], overload: dhcp::Overload, scratch: &mut [u8]) -> Option<Scalars> {
-    let server_id = match joined(payload, overload, 54, scratch) {
-        Some(o) => address(&o),
+/// Options 54, 50 and 51, each read from the first region as soon as it
+/// is gathered there.
+fn scalars(payload: &[u8], overload: dhcp::Overload, arena: &mut [u8]) -> Option<Scalars> {
+    let server_id = match gather(payload, overload, 54, arena, 0) {
+        Some(o) => address(&o, arena),
         None => return None,
     };
-    let requested = match joined(payload, overload, 50, scratch) {
-        Some(o) => address(&o),
+    let requested = match gather(payload, overload, 50, arena, 0) {
+        Some(o) => address(&o, arena),
         None => return None,
     };
-    let lease = match joined(payload, overload, 51, scratch) {
-        Some(o) => duration(&o),
+    let lease = match gather(payload, overload, 51, arena, 0) {
+        Some(o) => duration(&o, arena),
         None => return None,
     };
     Some(Scalars {
@@ -173,17 +177,17 @@ struct Lists {
     client_id: Octets,
 }
 
-/// Options 55, 60 and 61; `None` when one is longer than the server reads.
-fn lists(payload: &[u8], overload: dhcp::Overload, scratch: &mut [u8]) -> Option<Lists> {
-    let prl = match joined(payload, overload, 55, scratch) {
+/// Options 55, 60 and 61, each in its own region.
+fn lists(payload: &[u8], overload: dhcp::Overload, arena: &mut [u8]) -> Option<Lists> {
+    let prl = match gather(payload, overload, 55, arena, 0) {
         Some(o) => o,
         None => return None,
     };
-    let class = match joined(payload, overload, 60, scratch) {
+    let class = match gather(payload, overload, 60, arena, REGION_BYTES) {
         Some(o) => o,
         None => return None,
     };
-    let client_id = match joined(payload, overload, 61, scratch) {
+    let client_id = match gather(payload, overload, 61, arena, CLIENT_ID_START) {
         Some(o) => o,
         None => return None,
     };
@@ -197,14 +201,10 @@ fn lists(payload: &[u8], overload: dhcp::Overload, scratch: &mut [u8]) -> Option
 impl Request {
     /// The request `payload` holds: a message the codec reads, whose 'op'
     /// is BOOTREQUEST exactly when its type is one a client sends (RFC 2131
-    /// section 3.1), of at most [`REQUEST_BYTES_MAX`] octets, each option the
-    /// server reads no longer than it reads,
-    /// and a client identifier of at most `id_max` octets. `None`
+    /// section 3.1), with the joined values of the options the server
+    /// reads in `arena` (at least [`JOINED_BYTES`] octets). `None`
     /// otherwise.
-    pub fn read(payload: &[u8], id_max: usize) -> Option<Self> {
-        if payload.len() > REQUEST_BYTES_MAX {
-            return None;
-        }
+    pub fn read(payload: &[u8], arena: &mut [u8]) -> Option<Self> {
         let message = match dhcp::decode(payload) {
             Ok(m) => m,
             Err(_) => return None,
@@ -213,18 +213,14 @@ impl Request {
             return None;
         }
         let overload = message.overload;
-        let mut scratch = [0; REQUEST_BYTES_MAX];
-        let s = match scalars(payload, overload, &mut scratch) {
+        let s = match scalars(payload, overload, arena) {
             Some(s) => s,
             None => return None,
         };
-        let l = match lists(payload, overload, &mut scratch) {
+        let l = match lists(payload, overload, arena) {
             Some(l) => l,
             None => return None,
         };
-        if l.client_id.length > id_max {
-            return None;
-        }
         Some(Self {
             kind: message.kind,
             header: message.header,
@@ -239,13 +235,14 @@ impl Request {
     }
 
     /// `Message.key`: the client identifier, else 'htype' and the client's
-    /// hardware address ('hlen' octets of 'chaddr').
-    pub fn key(&self) -> Key {
+    /// hardware address ('hlen' octets of 'chaddr'). The client identifier
+    /// is at most `KEY_BYTES_MAX` octets.
+    pub fn key(&self, joined: &[u8]) -> Key {
         let mut key = Key::EMPTY;
         if self.client_id.present {
             key.kind = KeyKind::ClientId;
             key.length = self.client_id.length;
-            key.octets[..self.client_id.length].copy_from_slice(self.client_id.value());
+            key.octets[..self.client_id.length].copy_from_slice(self.client_id.value(joined));
         } else {
             let hlen = self.header.hlen as usize;
             key.kind = KeyKind::Hardware;
@@ -257,8 +254,8 @@ impl Request {
     }
 
     /// `Message.requests c`: the parameter request list holds `code`.
-    pub fn requests(&self, code: u8) -> bool {
-        let list = self.prl.value();
+    pub fn requests(&self, joined: &[u8], code: u8) -> bool {
+        let list = self.prl.value(joined);
         let mut i = 0;
         while i < list.len() {
             if list[i] == code {
