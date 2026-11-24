@@ -1368,10 +1368,10 @@ fn sack_and_ecn_end_to_end() {
     };
     let mut a = host(1, 41);
     let mut b = host(1, 42);
-    a.rows[0].set_ecn(true);
-    b.rows[0].set_ecn(true);
     b.listen(0, 80, Bound::Any).unwrap();
     a.connect(0, ends, 0).unwrap();
+    a.rows[0].set_ecn(true);
+    b.rows[0].set_ecn(true);
     assert_eq!(settle(&mut a, &mut b, 0), 3);
     assert!(
         matches!(a.rows[0].agreed.sack, Sack::On),
@@ -1899,9 +1899,9 @@ fn timestamps_opt_in_and_default_off() {
     // 1. One-sided opt-in (active offers, passive default-off) stays Stamps::Off.
     let mut a = host(1, 301);
     let mut b = host(1, 302);
-    a.rows[0].set_timestamps(true);
     b.listen(0, 80, fictionet_layer_tcp::Bound::Any).unwrap();
     a.connect(0, ends, 1).unwrap();
+    a.rows[0].set_timestamps(true);
     settle(&mut a, &mut b, 2);
     assert!(matches!(a.rows[0].agreed.stamps, Stamps::Off));
     assert!(matches!(b.rows[0].agreed.stamps, Stamps::Off));
@@ -1910,10 +1910,10 @@ fn timestamps_opt_in_and_default_off() {
     // 2. Both ends opt in: negotiates Stamps::On, Eff.snd.MSS = 1448, 32-byte headers.
     let mut a = host(1, 303);
     let mut b = host(1, 304);
-    a.rows[0].set_timestamps(true);
-    b.rows[0].set_timestamps(true);
     b.listen(0, 80, fictionet_layer_tcp::Bound::Any).unwrap();
     a.connect(0, ends, 1).unwrap();
+    a.rows[0].set_timestamps(true);
+    b.rows[0].set_timestamps(true);
     settle(&mut a, &mut b, 2);
     assert!(matches!(a.rows[0].agreed.stamps, Stamps::On));
     assert!(matches!(b.rows[0].agreed.stamps, Stamps::On));

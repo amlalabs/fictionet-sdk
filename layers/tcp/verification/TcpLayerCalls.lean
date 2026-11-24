@@ -433,7 +433,7 @@ theorem connect_rfc {M Bf Rn Rw Ow Msg : Type} {mem : memory.Memory M Bf Rn Rw O
           subst ee
           cases opt with
           | none =>
-            iterate 11 (obtain ⟨_, _, hoa⟩ := bind_ok_inv hoa)
+            iterate 12 (obtain ⟨_, _, hoa⟩ := bind_ok_inv hoa)
             have he' := (Prod.mk.inj (ok_inj hoa)).1
             rw [hr1] at he'
             cases he'
@@ -526,8 +526,7 @@ theorem listen_call_rfc {M Bf Rn Rw Ow Msg : Type} {mem : memory.Memory M Bf Rn 
         subst ee
         cases opt with
         | none =>
-          obtain ⟨_, _, hop⟩ := bind_ok_inv hop
-          obtain ⟨_, _, hop⟩ := bind_ok_inv hop
+          iterate 3 (obtain ⟨_, _, hop⟩ := bind_ok_inv hop)
           have he' := (Prod.mk.inj (ok_inj hop)).1
           rw [hr1] at he'
           cases he'

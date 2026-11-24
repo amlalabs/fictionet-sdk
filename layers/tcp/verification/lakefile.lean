@@ -95,6 +95,18 @@ package layerTcp where
 -- RFC 9293 section 3.10.4: a CLOSE the row takes queues the FIN, and the FIN goes once the queued text is out.
 @[default_target] lean_lib TcpLayerCloseFin
 
+-- Phase 4: clearing Form 2 deferrals (Layer.unblocked keeps TcpTopRel).
+@[default_target] lean_lib TcpLayerTopTimersDeferred
+
+-- Phase 4: the host's wake, Tcp::earliest's walk over rows.
+@[default_target] lean_lib TcpLayerTopTimersWake
+
+-- Phase 4: Tcp::deferred_chosen and Tcp::earliest with nothing deferred.
+@[default_target] lean_lib TcpLayerTopTimersChosen
+
+-- Recoverability of the host log: the delete step through HostReads (shared by Phases 1-4).
+@[default_target] lean_lib TcpLayerTopRecoverable
+
 -- Phase 2 Data: per-function ring buffer specs.
 @[default_target] lean_lib TcpLayerTopDataRing
 
@@ -154,3 +166,6 @@ package layerTcp where
 
 -- Phase 2 Data: Agreed-independence of sndState core, sentAcks, receiveState & AckDeadlinesOkCalls.
 @[default_target] lean_lib TcpLayerTopDataAgreedIndep
+
+-- Phase 2 Data: prefix protocol alignment and Recoverable ACK-deadline extraction.
+@[default_target] lean_lib TcpLayerTopDataAlign
