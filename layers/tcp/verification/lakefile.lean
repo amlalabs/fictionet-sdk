@@ -128,5 +128,14 @@ package layerTcp where
 -- Phase 4: 6-level burst metric and Clauses 5–6 foundations.
 @[default_target] lean_lib TcpLayerTopTimersBurst
 
+-- Phase 4: row-level burst monotonicity and strict decrease (tick, plan_row, sent).
+@[default_target] lean_lib TcpLayerTopTimersBurstRows
+
+-- Phase 4: PlanFacts, sent_burst_lt, and Clauses 5–6 (prepare + emit / unsent).
+@[default_target] lean_lib TcpLayerTopTimersBurstSent
+
 -- Phase 4: step_clock, deferred, offer_reset, and Prepared.Reset emit/unsent.
 @[default_target] lean_lib TcpLayerTopTimersReset
+
+-- Phase 4: BurstHost — choose_len / prepare_emit / prepare_unsent strict burst decrease.
+@[default_target] lean_lib TcpLayerTopTimersBurstHost
