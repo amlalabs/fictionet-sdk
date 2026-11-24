@@ -41,7 +41,14 @@ def arrive.Conn.note_timestamp
     let (value, _) := p
     let position ← seq.lift_seq self.recv.next seg.seq
     if position <= self.last_ack_sent
-    then ok { self with ts_recent := value }
+    then
+      ok
+        {
+          self
+            with
+            ts_recent := value,
+            recv_cold := { self.recv_cold with ts_recent_at := self.now }
+        }
     else ok self
 
 end fictionet_layer_tcp

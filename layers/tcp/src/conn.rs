@@ -327,6 +327,8 @@ pub struct TimeWaitSaved {
     pub send_max: u64,
     /// Original TS.Recent.
     pub ts_recent: u32,
+    /// Host time (ms) when `ts_recent` was last recorded (RFC 7323 section 5.5).
+    pub ts_recent_at: u64,
     /// Original agreed options.
     pub agreed: Agreed,
     /// Original per-connection Diffserv / TOS octet.
@@ -358,6 +360,7 @@ impl TimeWaitSaved {
         recv_next: CYCLE,
         send_max: CYCLE,
         ts_recent: 0,
+        ts_recent_at: 0,
         agreed: Agreed {
             send_mss: DEFAULT_MSS_V4,
             receive_mss: MSS_V4,
@@ -504,6 +507,8 @@ pub struct RecvCold {
     /// Index in `early` of the most recently inserted/merged run, for RFC
     /// 2018 section 4 first-SACK-block ordering.
     pub early_last: usize,
+    /// Host time (ms) when `ts_recent` was last recorded (RFC 7323 section 5.5).
+    pub ts_recent_at: u64,
 }
 
 impl RecvCold {
@@ -512,6 +517,7 @@ impl RecvCold {
         consumed: CYCLE,
         urgent_signaled: false,
         early_last: 0,
+        ts_recent_at: 0,
     };
 }
 

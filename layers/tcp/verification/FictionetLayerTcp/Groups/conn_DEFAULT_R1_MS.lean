@@ -134,6 +134,7 @@ def arrive.Conn.reopen_from_time_wait
                   recv_next := self.recv.next,
                   send_max := self.send.max,
                   ts_recent := self.ts_recent,
+                  ts_recent_at := self.recv_cold.ts_recent_at,
                   agreed := self.agreed,
                   tos := self.tos,
                   hop_limit := self.hop_limit,

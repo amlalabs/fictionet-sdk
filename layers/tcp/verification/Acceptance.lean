@@ -178,7 +178,7 @@ def defAgreed : conn.Agreed :=
     stamps := .Off, scaling := .Off, sack := .Off, ecn := .Off }
 def defReopen : conn.ReopenState :=
   { saved := { active := false, tw_at_far := false, time_wait_at := 0#u64, recv_next := 0#u64,
-               send_max := 0#u64, ts_recent := 0#u32, agreed := defAgreed,
+               send_max := 0#u64, ts_recent := 0#u32, ts_recent_at := 0#u64, agreed := defAgreed,
                tos := 0#u8, hop_limit := none, nagle := .On, reports_enabled := .On,
                r2_ms := 0#u64, user_timeout_ms := 0#u64, keep_alive_ms := 0#u64,
                algorithm := .Reno, opened := .Active },
@@ -208,7 +208,7 @@ def noRuns : assemble.Runs (Slice assemble.Run) :=
   { rows := runRows (List.replicate 4 { start := 0#u64, «end» := 0#u64 }), len := 0#usize }
 def defSendCold : conn.SendCold :=
   { urgent := 0#u64, urgent_active := false, rxt := 0#u64, room := 0#u64 }
-def defRecvCold : conn.RecvCold := { consumed := 0#u64, urgent_signaled := false, early_last := 0#usize }
+def defRecvCold : conn.RecvCold := { consumed := 0#u64, urgent_signaled := false, early_last := 0#usize, ts_recent_at := 0#u64 }
 def defCubic : congestion.Cubic :=
   { w_max := 0#u64, cwnd_prior := 0#u64, cwnd_epoch := 0#u64, w_est := 0#u64,
     k_ms := 0#u64, t_epoch := 0#u64, epoch_active := false, fast_convergence := false,
@@ -416,7 +416,7 @@ theorem witness_arrive : ∃ (d : fictionet_proto_tcp.segment.Decoded) (sg : arr
     have h2 := (h.2.2 hr).2 (fun x => by have := x.1; simp [row] at this)
     have := congrArg conn.Conn.owes h2
     simp [row] at this)
-  (pin := 13515663323250643982)
+  (pin := 381883200668079433)
 
 /-! ## The segment out -/
 
@@ -1315,7 +1315,7 @@ theorem row_cache : ∀ r, some r ∈ [some row] → r.state = .Established →
       (fun _ _ => ⟨fun _ => testHost.rows, by simp [testMem, sliceRows, testHost, sl1], rfl⟩)
       row_cache plain_syns_of rfl
     simp [TcpProtoSpec.decode, TcpProtoSpec.fixedHeaderLen, sl] at h)
-  (pin := 874367220164820926)
+  (pin := 13765413035180114932)
 
 #rfc_acceptance TcpLayerCalls.prepare_emit_reset_rfc
   (witness := ⟨Unit, Slice U8, Slice assemble.Run, Slice (Option (conn.Conn (Slice U8) (Slice assemble.Run))), Slice Owed, testMem,
@@ -3357,7 +3357,7 @@ def twSavedRow : conn.Conn (Slice U8) (Slice assemble.Run) :=
   { row with
     state := .SynReceived,
     reopen := { saved := { active := true, tw_at_far := false, time_wait_at := 5000#u64, recv_next := 100#u64,
-                           send_max := 200#u64, ts_recent := 7#u32, agreed := defAgreed,
+                           send_max := 200#u64, ts_recent := 7#u32, ts_recent_at := 0#u64, agreed := defAgreed,
                            tos := 0#u8, hop_limit := none, nagle := .On, reports_enabled := .On,
                            r2_ms := 0#u64, user_timeout_ms := 0#u64, keep_alive_ms := 0#u64,
                            algorithm := .Reno, opened := .Active },
