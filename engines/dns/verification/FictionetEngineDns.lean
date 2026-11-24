@@ -104,6 +104,10 @@ public import FictionetEngineDns.Groups.message_Message_full_rcode
 public import FictionetEngineDns.Groups.names_Name_Insts_CoreCloneClone_clone
 public import FictionetEngineDns.Groups.names_Name_from_wire_loop
 public import FictionetEngineDns.Groups.names_Name_bytes
+public import FictionetEngineDns.Groups.query_FLAGS_RD
+public import FictionetEngineDns.Groups.query_OPT
+public import FictionetEngineDns.Groups.query_offered
+public import FictionetEngineDns.Groups.query_opt_count
 public import FictionetEngineDns.Groups.reply_offered
 public import FictionetEngineDns.Groups.reply_Answers
 public import FictionetEngineDns.Groups.reply_question_fits
