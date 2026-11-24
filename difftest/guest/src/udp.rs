@@ -1,0 +1,199 @@
+//! The Linux side of the UDP and ICMP scenarios.
+//!
+//! - `udp echo port= count= [v6]`: returns `count` datagrams to their senders.
+//! - `udp send addr= port= size= count= seed= [sport=] [reply]`: sends
+//!   `count` datagrams, the k-th the stream `seed + k` (`size` octets);
+//!   with `reply`, then reads `count` answers and checks each against the
+//!   one sent.
+//! - `udp recv port= count= size= seed= [v6]`: reads `count` datagrams and
+//!   checks each is one of the streams `seed + k` of `size` octets.
+//! - `udp unreach addr= port=`: sends one datagram on a connected socket
+//!   and reads: `err=refused` when an ICMP Port Unreachable came back.
+//! - `udp ping addr= size= count=`: ICMP echo through a ping socket; checks
+//!   each reply carries what was sent.
+//!
+//! The answer: `done tx=N rx=N bad=N err=KIND`.
+
+use std::io;
+use std::net::{IpAddr, SocketAddr, UdpSocket};
+use std::time::Duration;
+
+use fictionet_difftest_guest::{fill, mismatch};
+use nix::sys::socket::{AddressFamily, SockFlag, SockProtocol, SockType, socket};
+
+use crate::tcp::kind;
+use crate::{Options, Reply};
+
+fn timeout(options: &Options) -> Duration {
+    Duration::from_millis(options.number("timeout_ms", 5_000))
+}
+
+fn bind(options: &Options, v6: bool, port: u16) -> io::Result<UdpSocket> {
+    let any = if v6 {
+        IpAddr::from([0u16; 8])
+    } else {
+        IpAddr::from([0u8; 4])
+    };
+    let socket = UdpSocket::bind(SocketAddr::new(any, port))?;
+    socket.set_read_timeout(Some(timeout(options)))?;
+    Ok(socket)
+}
+
+fn target(options: &Options) -> Option<SocketAddr> {
+    let ip = options.text("addr")?.parse::<IpAddr>().ok()?;
+    Some(SocketAddr::new(ip, options.number("port", 7000) as u16))
+}
+
+fn echo(options: &Options, reply: &Reply) -> io::Result<String> {
+    let socket = bind(
+        options,
+        options.flag("v6"),
+        options.number("port", 7000) as u16,
+    )?;
+    reply.send("ready");
+    let mut buffer = vec![0u8; 70000];
+    let mut count = 0;
+    for _ in 0..options.number("count", 1) {
+        let (n, from) = socket.recv_from(&mut buffer)?;
+        socket.send_to(&buffer[..n], from)?;
+        count += 1;
+    }
+    Ok(format!("tx={count} rx={count} bad=0 err=none"))
+}
+
+fn send(options: &Options) -> io::Result<String> {
+    let to = target(options).ok_or_else(|| io::Error::other("usage"))?;
+    let socket = bind(options, to.is_ipv6(), options.number("sport", 0) as u16)?;
+    let size = options.number("size", 100) as usize;
+    let seed = options.number("seed", 1);
+    let count = options.number("count", 1);
+    let mut datagram = vec![0u8; size];
+    for k in 0..count {
+        fill(seed + k, 0, &mut datagram);
+        socket.send_to(&datagram, to)?;
+    }
+    if !options.flag("reply") {
+        return Ok(format!("tx={count} rx=0 bad=0 err=none"));
+    }
+    let (mut received, mut bad) = (0, 0);
+    let mut buffer = vec![0u8; 70000];
+    for _ in 0..count {
+        match socket.recv_from(&mut buffer) {
+            Ok((n, _)) => {
+                received += 1;
+                if !matches_one(&buffer[..n], seed, count, size) {
+                    bad += 1;
+                }
+            }
+            Err(e) => {
+                return Ok(format!(
+                    "tx={count} rx={received} bad={bad} err={}",
+                    kind(&e)
+                ));
+            }
+        }
+    }
+    Ok(format!("tx={count} rx={received} bad={bad} err=none"))
+}
+
+fn matches_one(data: &[u8], seed: u64, count: u64, size: usize) -> bool {
+    data.len() == size && (0..count).any(|k| mismatch(seed + k, 0, data).is_none())
+}
+
+fn receive(options: &Options, reply: &Reply) -> io::Result<String> {
+    let socket = bind(
+        options,
+        options.flag("v6"),
+        options.number("port", 7000) as u16,
+    )?;
+    reply.send("ready");
+    let size = options.number("size", 100) as usize;
+    let seed = options.number("seed", 1);
+    let count = options.number("count", 1);
+    let (mut received, mut bad) = (0, 0);
+    let mut buffer = vec![0u8; 70000];
+    for _ in 0..count {
+        match socket.recv_from(&mut buffer) {
+            Ok((n, _)) => {
+                received += 1;
+                if !matches_one(&buffer[..n], seed, count, size) {
+                    bad += 1;
+                }
+            }
+            Err(e) => return Ok(format!("tx=0 rx={received} bad={bad} err={}", kind(&e))),
+        }
+    }
+    Ok(format!("tx=0 rx={received} bad={bad} err=none"))
+}
+
+fn unreachable(options: &Options) -> io::Result<String> {
+    let to = target(options).ok_or_else(|| io::Error::other("usage"))?;
+    let socket = bind(options, to.is_ipv6(), 0)?;
+    socket.connect(to)?;
+    socket.send(b"anyone there?")?;
+    let mut buffer = [0u8; 64];
+    let end = match socket.recv(&mut buffer) {
+        Ok(_) => "answered".to_owned(),
+        Err(e) => kind(&e),
+    };
+    Ok(format!("tx=1 rx=0 bad=0 err={end}"))
+}
+
+fn ping(options: &Options) -> io::Result<String> {
+    let to = target(options).ok_or_else(|| io::Error::other("usage"))?;
+    let (family, protocol, request) = if to.is_ipv6() {
+        (AddressFamily::Inet6, SockProtocol::IcmpV6, 128u8)
+    } else {
+        (AddressFamily::Inet, SockProtocol::Icmp, 8u8)
+    };
+    let socket = UdpSocket::from(socket(
+        family,
+        SockType::Datagram,
+        SockFlag::empty(),
+        protocol,
+    )?);
+    socket.set_read_timeout(Some(timeout(options)))?;
+    let size = options.number("size", 56) as usize;
+    let count = options.number("count", 1);
+    let (mut received, mut bad) = (0, 0);
+    let mut answer = vec![0u8; 70000];
+    for k in 0..count {
+        let mut message = vec![request, 0, 0, 0, 0, 0, 0, k as u8];
+        let mut payload = vec![0u8; size];
+        fill(k, 0, &mut payload);
+        message.extend_from_slice(&payload);
+        socket.send_to(&message, to)?;
+        match socket.recv(&mut answer) {
+            Ok(n) => {
+                received += 1;
+                if n != 8 + size || answer[8..n] != payload[..] {
+                    bad += 1;
+                }
+            }
+            Err(e) => {
+                return Ok(format!(
+                    "tx={} rx={received} bad={bad} err={}",
+                    k + 1,
+                    kind(&e)
+                ));
+            }
+        }
+    }
+    Ok(format!("tx={count} rx={received} bad={bad} err=none"))
+}
+
+/// Runs `udp <kind>`.
+pub fn run(reply: &Reply, kind_: &str, options: &Options) {
+    let result = match kind_ {
+        "echo" => echo(options, reply),
+        "send" => send(options),
+        "recv" => receive(options, reply),
+        "unreach" => unreachable(options),
+        "ping" => ping(options),
+        _ => Err(io::Error::other("usage")),
+    };
+    match result {
+        Ok(answer) => reply.send(&format!("done {answer}")),
+        Err(e) => reply.send(&format!("done err={}", kind(&e))),
+    }
+}

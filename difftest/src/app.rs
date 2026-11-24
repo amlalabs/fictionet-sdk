@@ -1,0 +1,280 @@
+//! A TCP application run on an in-process stack, doing what the guest's
+//! `tcp listen` and `tcp connect` modes do on Linux (see `guest/src/tcp.rs`),
+//! so a scenario reads the same with either peer.
+
+use std::net::SocketAddr;
+
+use fictionet_difftest_guest::{fill, mismatch};
+
+use crate::stack::{Received, Stack, TcpOptions, TcpState};
+
+/// What the application does once connected.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    /// Read to the end, checking the stream.
+    Sink,
+    /// Send this many octets, close, then read to the end.
+    Source(u64),
+    /// Send this many octets (stream `seed ^ 1`) while reading (`seed`).
+    Duplex(u64),
+    /// Send back what is read; close after the peer's FIN.
+    Echo,
+    /// ABORT at once.
+    Rst,
+    /// Wait this long before reading (a zero window), then sink.
+    Hold(u64),
+    /// CLOSE at once, then sink.
+    Shut,
+    /// Wait this long, sending nothing, then CLOSE and sink.
+    Idle(u64),
+}
+
+/// How the application opens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Role {
+    /// Passive OPEN on this port.
+    Listen(u16),
+    /// Active OPEN toward this endpoint from this local port.
+    Connect(SocketAddr, u16),
+}
+
+/// An application, as a scenario gives it.
+#[derive(Debug, Clone, Copy)]
+pub struct Spec {
+    /// How it opens.
+    pub role: Role,
+    /// What it does.
+    pub mode: Mode,
+    /// The stream it checks (it sends `seed ^ 1` in duplex, `seed` in source).
+    pub seed: u64,
+    /// The socket's settings.
+    pub tcp: TcpOptions,
+    /// ABORT instead of CLOSE at the end.
+    pub close_rst: bool,
+}
+
+/// What the application saw, as the guest reports it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Report {
+    /// Octets read.
+    pub rx: u64,
+    /// Octets the stack took to send.
+    pub tx: u64,
+    /// The first octet read that was not the stream's.
+    pub bad: Option<u64>,
+    /// How it ended: `none`, `reset` (closed with no FIN), `timeout`.
+    pub err: String,
+}
+
+/// An application running.
+pub struct App {
+    spec: Spec,
+    socket: usize,
+    started_us: Option<i64>,
+    connected_us: Option<i64>,
+    rx: u64,
+    tx: u64,
+    bad: Option<u64>,
+    echo_pending: Vec<u8>,
+    finished: bool,
+    closed: bool,
+    report: Option<Report>,
+    /// The error the stack gave the OPEN call, if any.
+    pub open_error: Option<String>,
+}
+
+impl App {
+    /// Makes the socket and opens it.
+    pub fn start(stack: &mut dyn Stack, spec: Spec) -> Self {
+        let socket = stack.tcp_socket(&spec.tcp);
+        let result = match spec.role {
+            Role::Listen(port) => stack.tcp_listen(socket, port),
+            Role::Connect(remote, local) => stack.tcp_connect(socket, remote, local),
+        };
+        Self {
+            spec,
+            socket,
+            started_us: None,
+            connected_us: None,
+            rx: 0,
+            tx: 0,
+            bad: None,
+            echo_pending: Vec::new(),
+            finished: false,
+            closed: false,
+            report: None,
+            open_error: result.err(),
+        }
+    }
+
+    /// The socket, in its stack.
+    #[must_use]
+    pub const fn socket(&self) -> usize {
+        self.socket
+    }
+
+    /// Octets read and sent so far.
+    #[must_use]
+    pub const fn progress(&self) -> (u64, u64) {
+        (self.rx, self.tx)
+    }
+
+    /// The report, once done.
+    #[must_use]
+    pub const fn report(&self) -> Option<&Report> {
+        self.report.as_ref()
+    }
+
+    const fn sending_seed(&self) -> u64 {
+        match self.spec.mode {
+            Mode::Duplex(_) => self.spec.seed ^ 1,
+            _ => self.spec.seed,
+        }
+    }
+
+    fn read(&mut self, stack: &mut dyn Stack) {
+        let mut buffer = [0u8; 16384];
+        loop {
+            match stack.tcp_recv(self.socket, &mut buffer) {
+                Received::Data(n) => {
+                    if self.bad.is_none()
+                        && let Some(at) = mismatch(self.spec.seed, self.rx, &buffer[..n])
+                    {
+                        self.bad = Some(self.rx + at as u64);
+                    }
+                    if self.spec.mode == Mode::Echo {
+                        self.echo_pending.extend_from_slice(&buffer[..n]);
+                    }
+                    self.rx += n as u64;
+                }
+                Received::Finished => {
+                    self.finished = true;
+                    return;
+                }
+                Received::Nothing | Received::Invalid => return,
+            }
+        }
+    }
+
+    fn send(&mut self, stack: &mut dyn Stack, total: u64) {
+        let mut chunk = [0u8; 16384];
+        while self.tx < total {
+            let n = (total - self.tx).min(chunk.len() as u64) as usize;
+            fill(self.sending_seed(), self.tx, &mut chunk[..n]);
+            let taken = stack.tcp_send(self.socket, &chunk[..n]);
+            if taken == 0 {
+                return;
+            }
+            self.tx += taken as u64;
+        }
+    }
+
+    fn echo(&mut self, stack: &mut dyn Stack) {
+        if self.echo_pending.is_empty() {
+            return;
+        }
+        let taken = stack.tcp_send(self.socket, &self.echo_pending);
+        self.echo_pending.drain(..taken);
+        self.tx += taken as u64;
+    }
+
+    fn close(&mut self, stack: &mut dyn Stack) {
+        if !self.closed {
+            self.closed = true;
+            if self.spec.close_rst {
+                stack.tcp_abort(self.socket);
+            } else {
+                stack.tcp_close(self.socket);
+            }
+        }
+    }
+
+    fn finish(&mut self, err: &str) {
+        if self.report.is_none() {
+            self.report = Some(Report {
+                rx: self.rx,
+                tx: self.tx,
+                bad: self.bad,
+                err: err.to_owned(),
+            });
+        }
+    }
+
+    /// Runs the application after a poll at `now_us`.
+    pub fn step(&mut self, stack: &mut dyn Stack, now_us: i64) {
+        if self.report.is_some() {
+            return;
+        }
+        self.started_us.get_or_insert(now_us);
+        let state = stack.tcp_state(self.socket);
+        let opened = !matches!(
+            state,
+            TcpState::Closed | TcpState::Listen | TcpState::SynSent | TcpState::SynReceived
+        );
+        if opened && self.connected_us.is_none() {
+            self.connected_us = Some(now_us);
+        }
+        let Some(connected) = self.connected_us else {
+            if state == TcpState::Closed && self.open_error.is_none() && self.saw_open(stack) {
+                self.finish("refused");
+            }
+            return;
+        };
+        self.run_mode(stack, now_us - connected);
+        if self.report.is_none() && stack.tcp_state(self.socket) == TcpState::Closed {
+            let err = if self.finished { "none" } else { "reset" };
+            self.finish(err);
+        }
+    }
+
+    fn saw_open(&self, stack: &dyn Stack) -> bool {
+        // A connect that went from SYN-SENT back to CLOSED was refused or
+        // timed out; a listener never goes to CLOSED by itself.
+        matches!(self.spec.role, Role::Connect(..))
+            && stack.tcp_state(self.socket) == TcpState::Closed
+    }
+
+    fn run_mode(&mut self, stack: &mut dyn Stack, since_us: i64) {
+        match self.spec.mode {
+            // ABORT once the peer has surely taken the connection (its
+            // final handshake ACK may still be on the way at ESTABLISHED).
+            Mode::Rst if since_us < 100_000 => {}
+            Mode::Rst => {
+                stack.tcp_abort(self.socket);
+                self.finish("none");
+            }
+            Mode::Hold(ms) | Mode::Idle(ms) if since_us < (ms as i64) * 1000 => {}
+            Mode::Sink | Mode::Hold(_) => self.sink(stack),
+            Mode::Shut | Mode::Idle(_) => {
+                self.close(stack);
+                self.sink(stack);
+            }
+            Mode::Source(total) | Mode::Duplex(total) => {
+                self.send(stack, total);
+                if self.tx == total {
+                    self.close(stack);
+                }
+                self.read(stack);
+                if self.finished && self.tx == total {
+                    self.finish("none");
+                }
+            }
+            Mode::Echo => {
+                self.read(stack);
+                self.echo(stack);
+                if self.finished && self.echo_pending.is_empty() {
+                    self.close(stack);
+                    self.finish("none");
+                }
+            }
+        }
+    }
+
+    fn sink(&mut self, stack: &mut dyn Stack) {
+        self.read(stack);
+        if self.finished {
+            self.close(stack);
+            self.finish("none");
+        }
+    }
+}

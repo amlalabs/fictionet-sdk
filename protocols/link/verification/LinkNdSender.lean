@@ -143,44 +143,83 @@ theorem sent_prefix_refuses (wire : ndp.option_fixed.PrefixBody)
 /-- Every Router Advertisement header a sender may send passes: one whose
 MaxRtrAdvInterval `interval` is at least 4 s, with a Router Lifetime of zero
 or from `interval` to 65535 s and a Reachable Time of at most 3,600,000 ms
-(RFC 4861 section 6.2.1, RFC 8319 section 4). -/
+(RFC 4861 section 6.2.1, RFC 8319 section 4), on an envelope whose destination
+is neither unspecified nor loopback and whose source is not loopback (RFC 4291
+sections 2.5.2 and 2.5.3). -/
 theorem sent_header_accepts (hop : U8) (managed other : Bool) (lifetime : U16)
-    (reachable retrans : U32) (interval : Nat) (hi : 4 ≤ interval)
+    (reachable retrans : U32) (env : ndp.Envelope)
+    (hd0 : env.destination ≠ 0#u128) (hd1 : env.destination ≠ 1#u128) (hs1 : env.source ≠ 1#u128)
+    (interval : Nat) (hi : 4 ≤ interval)
     (hl : lifetime.val = 0 ∨ (interval ≤ lifetime.val ∧ lifetime.val ≤ 65535))
     (hr : reachable.val ≤ 3600000) :
-    ndp.sent_header (.RouterAdvertisement hop managed other lifetime reachable retrans) =
+    ndp.sent_header (.RouterAdvertisement hop managed other lifetime reachable retrans) env =
       ok (.Ok ()) := by
   have h1 : ¬ reachable > 3600000#u32 := by scalar_tac
-  simp [ndp.sent_header, h1]
-  intro _
-  rcases hl with hl | ⟨hl, -⟩ <;> omega
+  have h2 : ¬ (1 ≤ lifetime.val ∧ lifetime.val ≤ 3) := by
+    rcases hl with hl | ⟨hl, -⟩ <;> omega
+  unfold ndp.sent_header
+  simp only [hd0, hd1, hs1, decide_false, Bool.or_self, Bool.false_eq_true, ↓reduceIte, h1]
+  have h3 : (decide (lifetime ≥ 1#u16) && decide (lifetime ≤ 3#u16)) = false := by
+    by_cases ha : lifetime ≥ 1#u16
+    · have hb : ¬ lifetime ≤ 3#u16 := by intro h; apply h2; constructor <;> scalar_tac
+      simp [ha, hb]
+    · simp [ha]
+  simp only [h3, Bool.false_eq_true, ↓reduceIte]
 
 /-- A Router Advertisement header with a Reachable Time above 3,600,000 ms,
 or a Router Lifetime of 1 to 3 s, is refused, each with its own error. -/
 theorem sent_header_refuses (hop : U8) (managed other : Bool) (lifetime : U16)
-    (reachable retrans : U32) :
+    (reachable retrans : U32) (env : ndp.Envelope)
+    (hd0 : env.destination ≠ 0#u128) (hd1 : env.destination ≠ 1#u128) (hs1 : env.source ≠ 1#u128) :
     (3600000 < reachable.val →
-      ndp.sent_header (.RouterAdvertisement hop managed other lifetime reachable retrans) =
+      ndp.sent_header (.RouterAdvertisement hop managed other lifetime reachable retrans) env =
         ok (.Err .ReachableTime)) ∧
     (reachable.val ≤ 3600000 → 1 ≤ lifetime.val → lifetime.val ≤ 3 →
-      ndp.sent_header (.RouterAdvertisement hop managed other lifetime reachable retrans) =
+      ndp.sent_header (.RouterAdvertisement hop managed other lifetime reachable retrans) env =
         ok (.Err .RouterLifetime)) := by
   refine ⟨fun big => ?_, fun small lo hi => ?_⟩
   · have h1 : reachable > 3600000#u32 := by scalar_tac
-    simp [ndp.sent_header, h1]
+    unfold ndp.sent_header
+    simp only [hd0, hd1, hs1, decide_false, Bool.or_self, Bool.false_eq_true, ↓reduceIte, h1]
   · have h1 : ¬ reachable > 3600000#u32 := by scalar_tac
     have h2 : lifetime ≥ 1#u16 := by scalar_tac
     have h3 : lifetime ≤ 3#u16 := by scalar_tac
-    simp [ndp.sent_header, h1, h2, h3]
+    unfold ndp.sent_header
+    simp only [hd0, hd1, hs1, decide_false, Bool.or_self, Bool.false_eq_true, ↓reduceIte, h1, h2, h3,
+      decide_true, Bool.and_self]
 
-/-- Only a Router Advertisement header has bounds of its own to check. -/
-theorem sent_header_others (header : ndp.Header)
+/-- A Neighbor Solicitation header with the unspecified target `::` or loopback
+`::1` is refused (RFC 4291 sections 2.5.2 and 2.5.3, RFC 4861 section 4.3). -/
+theorem sent_header_ns_refuses (env : ndp.Envelope)
+    (hd0 : env.destination ≠ 0#u128) (hd1 : env.destination ≠ 1#u128) (hs1 : env.source ≠ 1#u128) :
+    ndp.sent_header (.NeighborSolicitation 0#u128) env = ok (.Err .Target) ∧
+    ndp.sent_header (.NeighborSolicitation 1#u128) env = ok (.Err .Target) := by
+  constructor <;> (unfold ndp.sent_header; simp only [hd0, hd1, hs1, decide_false, Bool.or_self,
+    Bool.false_eq_true, ↓reduceIte]; rfl)
+
+/-- Only a Router Advertisement header (and an unspecified/loopback Neighbor
+Solicitation target or invalid envelope source/destination) has bounds of its
+own to check. -/
+theorem sent_header_others (header : ndp.Header) (env : ndp.Envelope)
+    (hd0 : env.destination ≠ 0#u128) (hd1 : env.destination ≠ 1#u128) (hs1 : env.source ≠ 1#u128)
     (h : ∀ hop managed other lifetime reachable retrans,
-      header ≠ .RouterAdvertisement hop managed other lifetime reachable retrans) :
-    ndp.sent_header header = ok (.Ok ()) := by
+      header ≠ .RouterAdvertisement hop managed other lifetime reachable retrans)
+    (hns0 : header ≠ .NeighborSolicitation 0#u128)
+    (hns1 : header ≠ .NeighborSolicitation 1#u128) :
+    ndp.sent_header header env = ok (.Ok ()) := by
+  unfold ndp.sent_header
+  simp only [hd0, hd1, hs1, decide_false, Bool.or_self, Bool.false_eq_true, ↓reduceIte]
   cases header with
   | RouterAdvertisement hop managed other lifetime reachable retrans =>
     exact absurd rfl (h hop managed other lifetime reachable retrans)
+  | NeighborSolicitation target =>
+    have ht0 : target ≠ 0#u128 := fun ht => hns0 (by subst ht; rfl)
+    have ht1 : target ≠ 1#u128 := fun ht => hns1 (by subst ht; rfl)
+    dsimp only
+    split
+    · exact absurd rfl ht0
+    · exact absurd rfl ht1
+    · rfl
   | _ => rfl
 
 /-- `sent_prefix` returns on every body. -/
