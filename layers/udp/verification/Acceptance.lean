@@ -951,6 +951,7 @@ theorem ex_arrival_eq : Udp.Host.udpArrivalOf exDg = exArrivalTop := by
     rcases hor2 with ⟨es2, hRel2, -, -, -, -⟩ | ⟨-, hOwes, -⟩
     swap
     · exact bound53_not_owes hOwes
+    have hRel2 := hRel2 (by intro c; cases c)
     -- Step 3: receive on handle 0 returns `none`.
     let qRecv : fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8) × Slice U8 :=
       (.Receive 0#usize, emptySl)
@@ -1067,7 +1068,7 @@ theorem ex_arrival_eq : Udp.Host.udpArrivalOf exDg = exArrivalTop := by
         | _ => simp [Udp.Host.Ev.below] at hbe2
       | _ => simp [Udp.Host.Ev.below] at hbe2
     | _ => simp [Udp.Host.Ev.above] at hae1)
-  (pin := 5340625066295734896)
+  (pin := 5996918715157399844)
 
 end UdpLayerAcceptance
 

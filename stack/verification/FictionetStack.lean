@@ -46,6 +46,13 @@ public import FictionetStack.Groups.Stack_reassembly_timeout_ms
 public import FictionetStack.Groups.Stack_set_reassembly_timeout_ms
 public import FictionetStack.Groups.Stack_set_ethernet_addr
 public import FictionetStack.Groups.Stack_sync6
+public import FictionetStack.Groups.Stack_join_group4
+public import FictionetStack.Groups.Stack_join_group6
+public import FictionetStack.Groups.Stack_leave_group4
+public import FictionetStack.Groups.Stack_leave_group6
+public import FictionetStack.Groups.Stack_has_group4
+public import FictionetStack.Groups.Stack_has_group6
+public import FictionetStack.Groups.Stack_poll_maintenance_now
 public import FictionetStack.Groups.Stack_lower_wake
 public import FictionetStack.Groups.Upper
 public import FictionetStack.Groups.is_complete_short_eth

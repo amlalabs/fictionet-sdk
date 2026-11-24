@@ -282,7 +282,7 @@ ones `fragment_at` read, its octets before the Fragment header and its
 fragment data are the packet's, and the field that named the Fragment
 header is the decoder's `field`. -/
 theorem ipv6_fragment_of (cfg : Ipv6Config) (p : Slice U8) :
-    ipv6.decode p ⦃ r => ∀ k a, r = .Ok k → k.tail = .Fragment a →
+    ipv6.decode ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p ⦃ r => ∀ k a, r = .Ok k → k.tail = .Fragment a →
       ipv6.fragment_at p a ⦃ o => ∃ fr, o = some fr ∧ ∀ f : Ipv6Fragment,
         (Ipv6FragmentOf cfg (wire p.val) f ↔
           (f.src.toNat = k.source.val ∧ f.dst.toNat = k.destination.val ∧
@@ -290,8 +290,8 @@ theorem ipv6_fragment_of (cfg : Ipv6Config) (p : Slice U8) :
            f.nextHeader = fr.next_header.val ∧ f.perFragment = (wire p.val).take a.val ∧
            f.nhField = k.field.val ∧
            f.data = slice (wire p.val) (a.val + 8) (k.end.val - (a.val + 8)))) ⦄ ⦄ := by
-  apply WP.spec_mono (Ipv6DecodeStep.spec_and (Ipv6Walk.decode_spec p)
-    (Ipv6DecodeField.decode_field_spec p))
+  apply WP.spec_mono (Ipv6DecodeStep.spec_and (Ipv6Walk.decode_spec Ipv6Walk.receiver_represents Ipv6Walk.receiver_upper p)
+    (Ipv6DecodeField.decode_field_spec Ipv6Walk.receiver_represents Ipv6Walk.receiver_upper p))
   intro r ⟨hr, hfld⟩ k a hk ht
   have hfl := hfld k a hk ht
   subst hk

@@ -1,5 +1,6 @@
 import FictionetLayerIp
 import RfcFormIpHost
+import StorageLaws
 import Ipv4Write
 import Ipv6Write
 import IcmpWrite
@@ -290,24 +291,99 @@ theorem cast6_spec (m : Bool) :
 
 /-! ## Arena lens laws for `memory.Memory` -/
 
-/-- The caller's `Memory` arenas behave as slices: `as_ref` succeeds on each
-arena used by IP, and `as_mut` on the ICMP arenas yields the same slice and
-writes back any same-length replacement. -/
+/-- The caller's `Memory` arenas behave as slices (`Machines.Storage.SliceLawful`
+for all eight arenas of `memory.Memory`). -/
 structure MemLaws {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
-  ref4 : ∀ a : A4, ∃ s, mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref a = ok s
-  ref6 : ∀ a : A6, ∃ s, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref a = ok s
-  refM : ∀ a : Ms, ∃ s, mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref a = ok s
-  mutM : ∀ (a : Ms) (s : Slice icmp.Message),
-    mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref a = ok s →
+  law4 : Machines.Storage.SliceLawful
+    mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst
+    mem.coreconvertAsMutSelf_Addresses4SliceCidr4Inst
+  law6 : Machines.Storage.SliceLawful
+    mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst
+    mem.coreconvertAsMutSelf_Addresses6SliceCidr6Inst
+  lawR4 : Machines.Storage.SliceLawful
+    mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst
+    mem.coreconvertAsMutSelf_Routes4SliceRoute4Inst
+  lawR6 : Machines.Storage.SliceLawful
+    mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst
+    mem.coreconvertAsMutSelf_Routes6SliceRoute6Inst
+  lawSl : Machines.Storage.SliceLawful
+    mem.coreconvertAsRefSelf_SlotsSliceSlotInst
+    mem.coreconvertAsMutSelf_SlotsSliceSlotInst
+  lawRe : Machines.Storage.SliceLawful
+    mem.coreconvertAsRefSelf_ReassemblySliceU8Inst
+    mem.coreconvertAsMutSelf_ReassemblySliceU8Inst
+  lawM : Machines.Storage.SliceLawful
+    mem.coreconvertAsRefSelf_MessagesSliceMessageInst
+    mem.coreconvertAsMutSelf_MessagesSliceMessageInst
+  lawB : Machines.Storage.SliceLawful
+    mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst
+    mem.coreconvertAsMutSelf_MessageBytesSliceU8Inst
+
+theorem MemLaws.ref4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb} (h : MemLaws mem) (a : A4) :
+    ∃ s, mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref a = ok s := by
+  obtain ⟨s, _, hr, _⟩ := h.law4 a; exact ⟨s, hr⟩
+
+theorem MemLaws.mut4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb} (h : MemLaws mem) (a : A4) (s : Slice Cidr4)
+    (href : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref a = ok s) :
+    ∃ back, mem.coreconvertAsMutSelf_Addresses4SliceCidr4Inst.as_mut a = ok (s, back) ∧
+      ∀ s', s'.length = s.length →
+        mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref (back s') = ok s' := by
+  obtain ⟨s0, back, hr0, hm0, hwb⟩ := h.law4 a
+  rw [href, ok.injEq] at hr0; subst hr0; exact ⟨back, hm0, hwb⟩
+
+theorem MemLaws.ref6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb} (h : MemLaws mem) (a : A6) :
+    ∃ s, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref a = ok s := by
+  obtain ⟨s, _, hr, _⟩ := h.law6 a; exact ⟨s, hr⟩
+
+theorem MemLaws.mut6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb} (h : MemLaws mem) (a : A6) (s : Slice Cidr6)
+    (href : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref a = ok s) :
+    ∃ back, mem.coreconvertAsMutSelf_Addresses6SliceCidr6Inst.as_mut a = ok (s, back) ∧
+      ∀ s', s'.length = s.length →
+        mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref (back s') = ok s' := by
+  obtain ⟨s0, back, hr0, hm0, hwb⟩ := h.law6 a
+  rw [href, ok.injEq] at hr0; subst hr0; exact ⟨back, hm0, hwb⟩
+
+theorem MemLaws.refSl {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb} (h : MemLaws mem) (a : Sl) :
+    ∃ s, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref a = ok s := by
+  obtain ⟨s, _, hr, _⟩ := h.lawSl a; exact ⟨s, hr⟩
+
+theorem MemLaws.refRe {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb} (h : MemLaws mem) (a : Re) :
+    ∃ s, mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref a = ok s := by
+  obtain ⟨s, _, hr, _⟩ := h.lawRe a; exact ⟨s, hr⟩
+
+theorem MemLaws.refM {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb} (h : MemLaws mem) (a : Ms) :
+    ∃ s, mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref a = ok s := by
+  obtain ⟨s, _, hr, _⟩ := h.lawM a; exact ⟨s, hr⟩
+
+theorem MemLaws.mutM {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb} (h : MemLaws mem) (a : Ms) (s : Slice icmp.Message)
+    (href : mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref a = ok s) :
     ∃ back, mem.coreconvertAsMutSelf_MessagesSliceMessageInst.as_mut a = ok (s, back) ∧
       ∀ s', s'.length = s.length →
-        mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref (back s') = ok s'
-  refB : ∀ a : Mb, ∃ s, mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref a = ok s
-  mutB : ∀ (a : Mb) (s : Slice U8),
-    mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref a = ok s →
+        mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref (back s') = ok s' := by
+  obtain ⟨s0, back, hr0, hm0, hwb⟩ := h.lawM a
+  rw [href, ok.injEq] at hr0; subst hr0; exact ⟨back, hm0, hwb⟩
+
+theorem MemLaws.refB {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb} (h : MemLaws mem) (a : Mb) :
+    ∃ s, mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref a = ok s := by
+  obtain ⟨s, _, hr, _⟩ := h.lawB a; exact ⟨s, hr⟩
+
+theorem MemLaws.mutB {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb} (h : MemLaws mem) (a : Mb) (s : Slice U8)
+    (href : mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref a = ok s) :
     ∃ back, mem.coreconvertAsMutSelf_MessageBytesSliceU8Inst.as_mut a = ok (s, back) ∧
       ∀ s', s'.length = s.length →
-        mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref (back s') = ok s'
+        mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref (back s') = ok s' := by
+  obtain ⟨s0, back, hr0, hm0, hwb⟩ := h.lawB a
+  rw [href, ok.injEq] at hr0; subst hr0; exact ⟨back, hm0, hwb⟩
 
 end IpLayerWire

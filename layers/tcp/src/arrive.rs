@@ -796,6 +796,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// outside the header-predicted cases.
     #[cold]
     #[inline(never)]
+    #[allow(clippy::too_many_lines)]
     fn arrive_open_general(&mut self, seg: Seg, bytes: &[u8]) -> Reply {
         let seg = &seg;
         let length = segment_length(seg);

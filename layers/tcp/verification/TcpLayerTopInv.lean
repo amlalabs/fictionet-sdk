@@ -443,14 +443,16 @@ structure RowMatchesInc {Bf Rn : Type}
       (∀ y ∈ rs.queued,
         ∃ r ∈ TcpLayerSackInv.boardOf (lwE.view row.recv.early.rows) row.recv.early.len,
           ∃ p, r.1 ≤ p ∧ p < r.2 ∧ y = UInt32.ofNat p)
-  rcv_urgent_sync   : HasFourTuple row.state → row.state ≠ .SynSent → row.recv.fin = false →
-    match rcvUpOffset inc.agreed inc.proto with
-    | none =>
-        row.recv.urgent.val ≤ row.recv.irs.val + 1 ∧
-        row.recv_cold.urgent_signaled = false
-    | some v =>
-        row.recv.urgent.val = row.recv.irs.val + 1 + v ∧
-        (row.recv_cold.urgent_signaled = true ↔ (receivedStream (entries inc.log)).length < v)
+  rx_ack_window_sync : HasFourTuple row.state →
+    (if row.has_rx_ack_window then some (UInt16.ofNat row.last_rx_ack_window.val) else none) =
+      ((rxs inc.proto).filter (·.seg.header.flags.ack)).getLast?.map (·.seg.header.window)
+  rx_urgent_sync    : HasFourTuple row.state → row.state ≠ .SynSent → row.recv.fin = false →
+    let delivered := (receivedStream (entries inc.log)).length
+    (rcvUpOffset inc.agreed inc.proto = none →
+      row.recv_cold.urgent_signaled = false ∧ row.recv.urgent.val ≤ row.recv.irs.val + 1) ∧
+    (∀ v, rcvUpOffset inc.agreed inc.proto = some v →
+      row.recv.urgent.val = row.recv.irs.val + 1 + v ∧
+      (v ≤ delivered → row.recv_cold.urgent_signaled = false))
   agreed_sync       : HasFourTuple row.state → row.state ≠ .SynSent →
     row.agreed.send_mss.val ≤
       min inc.agreed.sendMss (match row.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1440) -
@@ -508,8 +510,13 @@ structure RowMatchesInc {Bf Rn : Type}
     (row.congestion.recovery = .Fast ↔
       (inRecovery inc.agreed (entries inc.log) = true ∨
        (lossEpisode inc.agreed (entries inc.log)).1.isSome = true)) ∧
+    (inRecovery inc.agreed (entries inc.log) = true →
+      (lossEpisode inc.agreed (entries inc.log)).1.isSome = true) ∧
     (∀ ep, (lossEpisode inc.agreed (entries inc.log)).1 = some ep →
       ep.recover = UInt32.ofNat (row.congestion.recover.val + 1) ∧
+      ep.flight = row.send_cold.loss_flight.val ∧
+      row.send.una.val ≤ row.congestion.recover.val + 1 ∧
+      row.congestion.recover.val + 1 ≤ row.send.max.val ∧
       row.send_cold.ep_seg_budget.val * 2 ≤ ep.segments ∧
       row.send_cold.ep_seg_sent.val ≤ row.send_cold.ep_seg_budget.val ∧
       row.send.una.val ≤ row.send_cold.ep_round_end.val ∧
@@ -539,7 +546,11 @@ structure RowMatchesInc {Bf Rn : Type}
      | some w =>
          row.send_cold.prev_loss_end ≠ 0#u64 ∧
          UInt32.ofNat row.send_cold.prev_loss_start.val = w.start ∧
-         UInt32.ofNat row.send_cold.prev_loss_end.val = w.windowEnd) ∧
+         UInt32.ofNat row.send_cold.prev_loss_end.val = w.windowEnd ∧
+         row.send_cold.prev_loss_start.val < row.send_cold.prev_loss_end.val ∧
+         row.send.una.val < row.send_cold.prev_loss_end.val ∧
+         row.send_cold.prev_loss_end.val - row.send_cold.prev_loss_start.val < 2147483648 ∧
+         row.send_cold.prev_loss_start.val - row.send.una.val < 2147483648) ∧
     (row.congestion.recovery ≠ .Fast →
       let tr := entries inc.log
       ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →

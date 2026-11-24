@@ -8,6 +8,7 @@ public import FictionetInterfaceDatagrams.Groups.PortUnreachable
 public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Refused
+public import FictionetLayerIp.Groups.Host_tick
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.v6_refused
 public import FictionetLayerIp.Groups.v4_taken
@@ -56,6 +57,7 @@ def
   | none => ok self
   | some p =>
     let (d, which) := p
+    let (now1, h) ← Host.tick memoryMemoryInst self.host now
     let b ← core.slice.Slice.is_empty d.packet
     let version ←
       if b
@@ -65,10 +67,10 @@ def
            i >>> 4#i32
     if version = 6#u8
     then
-      let h ← v6.refused memoryMemoryInst self.host now d.link d.packet which
-      ok { self with host := h }
+      let h1 ← v6.refused memoryMemoryInst h now1 d.link d.packet which
+      ok { self with host := h1 }
     else
-      let h ← v4.refused memoryMemoryInst self.host now d.link d.packet which
-      ok { self with host := h }
+      let h1 ← v4.refused memoryMemoryInst h now1 d.link d.packet which
+      ok { self with host := h1 }
 
 end fictionet_layer_ip

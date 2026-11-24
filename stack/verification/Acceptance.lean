@@ -93,6 +93,7 @@ def baseIp : ArrayIp :=
         last6 := (0#u128, 0#u128, none)
         identification := 0#u16
         limit := { tokens := 0#u64, last := 0#u64 }
+        limit4 := { tokens := 0#u64, last := 0#u64 }
         icmp :=
           { queue := Std.Array.repeat 2#usize fictionet_layer_ip.icmp.NO_MESSAGE
             bytes := Std.Array.repeat 3000#usize 0#u8
@@ -100,14 +101,24 @@ def baseIp : ArrayIp :=
             size := 3000#usize
             start := 0#usize
             len := 0#usize }
-        payload_max := (1480#u32, 1460#u32)
+        payload_max := (1480#u32, 1240#u32)
         routes4_len := 0#usize
         routes6_len := 0#usize
         now := 1000#u64
         last4_until := 0#u64
         last6_until := 0#u64
         routes4 := Std.Array.repeat 8#usize fictionet_layer_ip.routes.NO_ROUTE4
-        routes6 := Std.Array.repeat 8#usize fictionet_layer_ip.routes.NO_ROUTE6 }
+        routes6 := Std.Array.repeat 8#usize fictionet_layer_ip.routes.NO_ROUTE6
+        want_wake := core.num.U64.MAX
+        redirect4_src := 0#u32
+        redirect4_dst := 0#u32
+        redirect4_tos := 0#u8
+        redirect4_set := false
+        redirect4_gw := 0#u32
+        groups4_len := 0#usize
+        groups6_len := 0#usize
+        groups4 := Std.Array.repeat 8#usize fictionet_layer_ip.multicast.NO_GROUP4
+        groups6 := Std.Array.repeat 8#usize fictionet_layer_ip.multicast.NO_GROUP6 }
     reasm :=
       { memory := Std.Array.repeat 7280#usize 0#u8
         slots := Std.Array.repeat 4#usize fictionet_layer_ip.reasm.FREE
@@ -243,15 +254,15 @@ private theorem unresolved_ready_offset :
 
 #rfc_acceptance StackDifftest.drain_link_up_quiescent_rfc
   (witness := ⟨stackWithOwedUp, by decide, by decide, by decide, by decide,
-    rfl, rfl, rfl, trivial⟩)
+    rfl, rfl, rfl, rfl, trivial⟩)
   (mutant Stack.drain_link_up := fun s => ok s)
   (refutes := fun claim => by
     obtain ⟨s', hok, hup0, -, -, -⟩ :=
-      claim stackWithOwedUp (by decide) (by decide) (by decide) (by decide) rfl rfl rfl
+      claim stackWithOwedUp (by decide) (by decide) (by decide) (by decide) rfl rfl rfl rfl
     simp only [Result.ok.injEq] at hok
     subst hok
     simp [stackWithOwedUp] at hup0)
-  (pin := 9564525631346721875)
+  (pin := 5529225505239566542)
 
 /-! ### 2. `needs_link_drain_complete_rfc` -/
 

@@ -130,12 +130,7 @@ theorem sendable_unsent_val (c : conn.Conn B E) (unsent mss v : U64)
       by_cases h0 : v.val = 0
       · exact Or.inl h0
       · exact Or.inr ⟨by omega, by omega⟩
-    · split at h
-      · have hv := min64_val _ _ _ h
-        by_cases h0 : v.val = 0
-        · exact Or.inl h0
-        · exact Or.inr ⟨by omega, by omega⟩
-      · left; rw [← ok_inj h]; rfl
+    · left; rw [← ok_inj h]; rfl
 
 /-- The text `sendable` allows: none, or what `fits` allows. -/
 theorem sendable_val (c : conn.Conn B E) (v : U64) (h : output.Conn.sendable iR iM eR eM c = ok v) :

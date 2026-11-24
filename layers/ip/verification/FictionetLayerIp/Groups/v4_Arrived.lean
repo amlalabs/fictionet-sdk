@@ -7,9 +7,9 @@ public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfaceDatagrams.Groups.Upward
 public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetProtoIp.Groups.ipv4_Header
-public import FictionetProtoIp.Groups.ipv4_Quoted
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Host
+public import FictionetLayerIp.Groups.v4_ICMP
 public import FictionetLayerIp.Groups.v4_Cast4
 public import FictionetLayerIp.Groups.v4_specific
 @[expose] public section
@@ -35,7 +35,6 @@ namespace fictionet_layer_ip
 structure v4.Arrived where
   cast : v4.Cast4
   link : fictionet_interface_packets.LinkCast
-  fragments : Bool
 
 /-- [fictionet_layer_ip::v4::quoted]:
     Source: 'layers/ip/src/v4.rs' -/
@@ -58,36 +57,53 @@ def v4.quoted
   let quote ←
     core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
       Std.U8) d { start := i, «end» := h.total_len }
-  let o ← fictionet_proto_ip.ipv4.quoted quote
-  match o with
-  | none => ok none
-  | some original =>
-    let s ←
-      core.slice.index.Slice.index
-        (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) d
-        { «end» := h.total_len }
-    let i1 ← lift (UScalar.cast .U32 h.header_len)
-    let i2 ← i + original.header_len
-    let i3 ← lift (UScalar.cast .U32 i2)
-    let i4 ← lift (UScalar.cast .U32 h.total_len)
-    let b ←
-      match arrived.cast with
-      | v4.Cast4.Ours => ok true
-      | v4.Cast4.Broadcast => ok false
-      | v4.Cast4.Multicast => ok false
-      | v4.Cast4.Not => ok false
-    let s1 ← v4.specific memoryMemoryInst host b
-    ok (some (fictionet_interface_datagrams.Up.Upward
-      (fictionet_interface_datagrams.Upward.Error original.protocol
-      {
-        packet := s,
-        start := i1,
-        upper := i3,
-        «end» := i4,
-        protocol := original.protocol,
-        hop_limit := h.ttl,
-        fragment_header := arrived.fragments,
-        specific := s1
-      })))
+  let i1 := Slice.len quote
+  if i1 < 20#usize
+  then ok none
+  else
+    let i2 ← Slice.index_usize quote 0#usize
+    let ver ← i2 >>> 4#i32
+    let i3 ← lift (i2 &&& 15#u8)
+    let ihl ← lift (UScalar.cast .Usize i3)
+    if (ver != 4#u8) || (ihl < 5#usize)
+    then ok none
+    else
+      let protocol ← Slice.index_usize quote 9#usize
+      if protocol = v4.ICMP
+      then ok none
+      else
+        let raw_header ← ihl * 4#usize
+        let i4 := Slice.len quote
+        let header ←
+          if raw_header < i4
+          then ok raw_header
+          else ok (Slice.len quote)
+        let s ←
+          core.slice.index.Slice.index
+            (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) d
+            { «end» := h.total_len }
+        let i5 ← lift (UScalar.cast .U32 h.header_len)
+        let i6 ← i + header
+        let i7 ← lift (UScalar.cast .U32 i6)
+        let i8 ← lift (UScalar.cast .U32 h.total_len)
+        let b ←
+          match arrived.cast with
+          | v4.Cast4.Ours => ok true
+          | v4.Cast4.Broadcast => ok false
+          | v4.Cast4.Multicast => ok false
+          | v4.Cast4.Not => ok false
+        let s1 ← v4.specific memoryMemoryInst host b
+        ok (some (fictionet_interface_datagrams.Up.Upward
+          (fictionet_interface_datagrams.Upward.Error protocol
+          {
+            packet := s,
+            start := i5,
+            upper := i7,
+            «end» := i8,
+            protocol,
+            hop_limit := h.ttl,
+            fragment_header := false,
+            specific := s1
+          })))
 
 end fictionet_layer_ip

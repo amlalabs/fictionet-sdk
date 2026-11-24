@@ -124,9 +124,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         let full = both >= mss;
         let all = bracket & (unsent <= usable);
         let half = bracket & (2 * both >= s.max_window);
-        if full | all | half {
-            min64(both, mss)
-        } else if s.next < s.max {
+        if full | all | half | (s.next < s.max) {
             min64(both, mss)
         } else {
             0
