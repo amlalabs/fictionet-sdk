@@ -26,4 +26,12 @@ def byteorder.U16.Insts.CoreDefaultDefault.default : Result byteorder.U16 := do
   let a ← core.default.DefaultArray.default 2#usize core.default.DefaultU8
   ok a
 
+/-- Trait implementation: [fictionet_pz::byteorder::{impl core::default::Default for fictionet_pz::byteorder::U16}]
+    Source: 'pz/src/lib.rs' -/
+@[reducible]
+def byteorder.U16.Insts.CoreDefaultDefault : core.default.Default byteorder.U16
+  := {
+  default := byteorder.U16.Insts.CoreDefaultDefault.default
+}
+
 end fictionet_pz

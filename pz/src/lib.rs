@@ -14,6 +14,8 @@
 //! Attributes:
 //! - `#[pz(bits(a: 4, b: 12))]` on a `U16`, `U32` or `U64` field: a getter
 //!   and a setter per bit field, numbered from the most significant bit.
+//!   When every bit field of the word lies inside one octet (`4, 4, 8` in
+//!   16 bits), each getter reads its octet: no byte swap of the whole word.
 //! - `#[pz(size = N)]` on a field whose type is another derived struct of
 //!   `N` octets. Its type must be named from the crate root or from the
 //!   module the outer struct is in.
@@ -508,6 +510,15 @@ pub mod byteorder {
     }
 
     impl U16 {
+        /// Bits `shift..shift + w` of octet `index`, where `mask` is
+        /// `2^w - 1` and `shift + w <= 8`; octet 0 is the first on the wire,
+        /// the most significant. A bit field inside one octet is read from
+        /// that octet: no byte swap of the whole number.
+        #[inline(always)]
+        #[must_use]
+        pub const fn octet_bits(self, index: usize, shift: u32, mask: u8) -> u8 {
+            (self.0[index] >> shift) & mask
+        }
         /// Bits `shift..shift + w` of the number, counted from the least
         /// significant bit, where `mask` is `2^w - 1`.
         #[inline(always)]
@@ -523,6 +534,15 @@ pub mod byteorder {
         }
     }
     impl U32 {
+        /// Bits `shift..shift + w` of octet `index`, where `mask` is
+        /// `2^w - 1` and `shift + w <= 8`; octet 0 is the first on the wire,
+        /// the most significant. A bit field inside one octet is read from
+        /// that octet: no byte swap of the whole number.
+        #[inline(always)]
+        #[must_use]
+        pub const fn octet_bits(self, index: usize, shift: u32, mask: u8) -> u8 {
+            (self.0[index] >> shift) & mask
+        }
         /// Bits `shift..shift + w` of the number, counted from the least
         /// significant bit, where `mask` is `2^w - 1`.
         #[inline(always)]
@@ -538,6 +558,15 @@ pub mod byteorder {
         }
     }
     impl U64 {
+        /// Bits `shift..shift + w` of octet `index`, where `mask` is
+        /// `2^w - 1` and `shift + w <= 8`; octet 0 is the first on the wire,
+        /// the most significant. A bit field inside one octet is read from
+        /// that octet: no byte swap of the whole number.
+        #[inline(always)]
+        #[must_use]
+        pub const fn octet_bits(self, index: usize, shift: u32, mask: u8) -> u8 {
+            (self.0[index] >> shift) & mask
+        }
         /// Bits `shift..shift + w` of the number, counted from the least
         /// significant bit, where `mask` is `2^w - 1`.
         #[inline(always)]
