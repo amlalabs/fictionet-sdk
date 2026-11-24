@@ -183,8 +183,9 @@ private theorem data_mss_bounds {B E : Type}
           · rename_i hmne
             have hmpos : 0 < c.agreed.send_mss.val := by
               by_contra hz
-              apply hmne; apply UScalar.eq_of_val_eq
-              show c.agreed.send_mss.val = 0; omega
+              apply hmne
+              have h0 : c.agreed.send_mss = 0#u64 := UScalar.eq_of_val_eq (by scalar_tac)
+              simp [h0]
             obtain ⟨avail, hav, hblk⟩ := bind_ok_inv hblk
             have havv : avail.val = c.agreed.send_mss.val - 1 :=
               (sub_ok c.agreed.send_mss 1#u64 avail hav).2
@@ -902,7 +903,7 @@ theorem plan_first_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl : 
 lost segments are owed (`Resend.Lost`), `plan_owed` answers the segment of
 `plan_lost` when it has one, and exactly what `plan_new` answers when it
 has none; otherwise it answers the segment of `plan_first`. -/
-theorem plan_owed_rfc (c : conn.Conn B E) :
+theorem plan_owed_rfc (c : conn.Conn B E) (hts : c.agreed.stamps = conn.Stamps.Off) :
     (c.resend = conn.Resend.Lost →
       ∀ pl, output.Conn.plan_lost rB mB rE mE c = ok (some pl) →
         output.Conn.plan_owed rB mB rE mE c = ok (output.Planned.Segment pl)) ∧
@@ -912,20 +913,33 @@ theorem plan_owed_rfc (c : conn.Conn B E) :
     (c.resend ≠ conn.Resend.Lost →
       ∀ pl, output.Conn.plan_first rB mB rE mE c = ok pl →
         output.Conn.plan_owed rB mB rE mE c = ok (output.Planned.Segment pl)) := by
+  have hroom : output.Conn.ts_byte_room rB mB rE mE c = ok seq.FAR := by
+    unfold output.Conn.ts_byte_room
+    simp [hts]
+  have hnot_gt : ∀ p : output.Plan, ((p.text > 0#u64) && (p.text > seq.FAR)) = false := by
+    intro p
+    have hle : ¬ (p.text > seq.FAR) := by
+      show ¬ (seq.FAR.val < p.text.val)
+      have hfar : seq.FAR.val = 18446744073709551615 := by
+        simp [seq.FAR, core.num.U64.MAX, U64.max_eq, U64.rMax]
+      have hb := p.text.hBounds
+      simp only [UScalarTy.numBits, UScalar.cMax] at hb
+      omega
+    simp [hle]
   refine ⟨fun hr pl hl => ?_, fun hr hl => ?_, fun hr pl hf => ?_⟩
   · have hc : ({ c with resend := conn.Resend.Lost } : conn.Conn B E) = c := by rw [← hr]
     unfold output.Conn.plan_owed output.Conn.plan_resend
-    simp only [hr, bind_ok, uncurry_apply_pair, ↓reduceIte, hc, hl]
+    simp only [hr, bind_ok, uncurry_apply_pair, ↓reduceIte, hc, hl, hroom, hnot_gt, Bool.false_eq_true]
   · have hc : ({ c with resend := conn.Resend.Lost } : conn.Conn B E) = c := by rw [← hr]
     unfold output.Conn.plan_owed output.Conn.plan_resend
     simp only [hr, bind_ok, uncurry_apply_pair, ↓reduceIte, hc, hl]
   · rcases resend_cases c.resend with h1 | h1 | h1
     · have hc : ({ c with resend := conn.Resend.No } : conn.Conn B E) = c := by rw [← h1]
       unfold output.Conn.plan_owed output.Conn.plan_resend
-      simp only [h1, bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true, hc, hf]
+      simp only [h1, bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true, hc, hf, hroom, hnot_gt]
     · have hc : ({ c with resend := conn.Resend.First } : conn.Conn B E) = c := by rw [← h1]
       unfold output.Conn.plan_owed output.Conn.plan_resend
-      simp only [h1, bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true, hc, hf]
+      simp only [h1, bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true, hc, hf, hroom, hnot_gt]
     · exact absurd h1 hr
 
 /-! ## Witnesses
@@ -978,7 +992,7 @@ segment owed `r` and the congestion window `cwnd`. -/
     congestion :=
       { c0.congestion with
         cwnd := cwnd, ssthresh := 6#u64, mss := 2#u64, repair := congestion.Repair.Sack }
-    agreed := { c0.agreed with send_mss := 2#u64 }
+    agreed := { c0.agreed with send_mss := 2#u64, stamps := conn.Stamps.Off }
     sacked := { rows := exRows, len := 1#usize } }
 
 variable (c0 : conn.Conn (Slice U8) (Slice assemble.Run)) (r : conn.Resend) (w : U64)
@@ -1136,14 +1150,14 @@ theorem witness_plan_owed_lost :
     ∃ pl, output.Conn.plan_owed bufRef bufMut runsRef runsMut
       (exConn c0 conn.Resend.Lost 8#u64) = ok (output.Planned.Segment pl) := by
   obtain ⟨pl, hpl⟩ := witness_plan_lost c0
-  exact ⟨pl, (plan_owed_rfc bufRef bufMut runsRef runsMut _).1 rfl pl hpl⟩
+  exact ⟨pl, (plan_owed_rfc bufRef bufMut runsRef runsMut _ (by simp [exConn])).1 rfl pl hpl⟩
 
 /-- `plan_owed_rfc` on the example: with lost segments owed and none in
 cwnd, `plan_owed` answers what `plan_new` answers. -/
 theorem witness_plan_owed_new :
     output.Conn.plan_owed bufRef bufMut runsRef runsMut (exConn c0 conn.Resend.Lost 0#u64) =
       output.Conn.plan_new bufRef bufMut runsRef runsMut (exConn c0 conn.Resend.Lost 0#u64) :=
-  (plan_owed_rfc bufRef bufMut runsRef runsMut _).2.1 rfl (witness_plan_lost_none c0)
+  (plan_owed_rfc bufRef bufMut runsRef runsMut _ (by simp [exConn])).2.1 rfl (witness_plan_lost_none c0)
 
 /-- `plan_owed_rfc` on the example: with a fast retransmit owed,
 `plan_owed` answers the segment of `plan_first`. -/
@@ -1151,7 +1165,7 @@ theorem witness_plan_owed_first :
     ∃ pl, output.Conn.plan_owed bufRef bufMut runsRef runsMut
       (exConn c0 conn.Resend.First 8#u64) = ok (output.Planned.Segment pl) := by
   obtain ⟨pl, hpl⟩ := witness_plan_first c0
-  exact ⟨pl, (plan_owed_rfc bufRef bufMut runsRef runsMut _).2.2 (by simp [exConn]) pl hpl⟩
+  exact ⟨pl, (plan_owed_rfc bufRef bufMut runsRef runsMut _ (by simp [exConn])).2.2 (by simp [exConn]) pl hpl⟩
 
 end Witnesses
 

@@ -2,8 +2,9 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Nagle
-public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.user_Conn_release_nagle
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -32,6 +33,8 @@ def user.Conn.set_nagle_off
   assemble.Run)) (self : conn.Conn B E) :
   Result (conn.Conn B E)
   := do
-  ok { self with nagle := conn.Nagle.Off }
+  user.Conn.release_nagle coreconvertAsRefBSliceU8Inst
+    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+    coreconvertAsMutESliceRunInst { self with nagle := conn.Nagle.Off }
 
 end fictionet_layer_tcp

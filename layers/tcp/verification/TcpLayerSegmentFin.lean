@@ -72,7 +72,7 @@ theorem plan_ack_fin (c : conn.Conn B E) (pl : output.Plan)
   unfold output.Conn.plan_ack at h
   obtain ⟨b, -, h⟩ := bind_ok_inv h
   split at h
-  · obtain rfl := Option.some.inj (ok_inj h); exact finOk_of_bit0 c _ bit0_ack
+  · split at h <;> (obtain rfl := Option.some.inj (ok_inj h); exact finOk_of_bit0 c _ bit0_ack)
   · simp at h
 
 theorem plan_syn_fin (c : conn.Conn B E) (f : U8) (pl : output.Plan) (hf : f.val.testBit 0 = false)
@@ -83,28 +83,109 @@ theorem plan_syn_fin (c : conn.Conn B E) (f : U8) (pl : output.Plan) (hf : f.val
   · exact plan_ack_fin iR iM eR eM c pl h
 
 theorem plan_ecn_hold_fin (c : conn.Conn B E) (u : U64) (pl : output.Plan)
+    (hN : c.send.una.val ≤ c.send.next.val)
+    (huv : u.val = c.send.buffer.len.val - (c.send.next.val - c.send.una.val))
     (h : output.Conn.plan_ecn_hold iR iM eR eM c u = ok (.Segment pl)) : FinOk c pl := by
   unfold output.Conn.plan_ecn_hold at h
-  obtain ⟨b, -, h⟩ := bind_ok_inv h
+  obtain ⟨mss, -, h⟩ := bind_ok_inv h
+  obtain ⟨ts_room, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  have handle_fin_tail :
+      (do
+        let b ← output.Conn.fin_goes iR iM eR eM c 0#u64 u
+        if b = true then
+          let i ← lift (arrive.ACK ||| arrive.FIN)
+          ok (output.Planned.Segment { seq := c.send.next, text := 0#u64, flags := i })
+        else
+          let b1 ← seq.reached c.timers.persist c.now
+          if (((b1 && decide (u > 0#u64)) && decide (mss > 0#u64)) && decide (ts_room > 0#u64)) = true then
+            let i ← output.Conn.fits iR iM eR eM c u mss
+            let fits ← seq.min64 i ts_room
+            let i1 ← lift (arrive.ACK ||| arrive.PSH)
+            if fits > 0#u64 then
+              ok (output.Planned.Segment { seq := c.send.next, text := fits, flags := i1 })
+            else
+              ok (output.Planned.Segment { seq := c.send.next, text := 1#u64, flags := i1 })
+          else
+            let b2 ← match c.keep_alive_owed with
+              | conn.KeepAlive.No => ok false
+              | conn.KeepAlive.Owed => ok true
+            if (b2 && decide (c.send.max = c.send.una)) = true then
+              let i ← c.send.next - 1#u64
+              ok (output.Planned.Segment { seq := i, text := 0#u64, flags := arrive.ACK })
+            else
+              let o ← output.Conn.plan_ack iR iM eR eM c
+              match o with
+              | none => if u > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
+              | some p => ok (output.Planned.Segment p)) = ok (.Segment pl) → FinOk c pl := by
+    intro ht
+    obtain ⟨fin, hfg, ht⟩ := bind_ok_inv ht
+    split at ht
+    · rename_i hf
+      obtain ⟨fl1, hfl1, ht⟩ := bind_ok_inv ht
+      have hfl1v : fl1 = arrive.ACK ||| arrive.FIN := by simp only [lift] at hfl1; exact (ok_inj hfl1).symm
+      have e := ok_inj ht; simp only [output.Planned.Segment.injEq] at e; subst e
+      intro _
+      unfold output.Conn.fin_goes at hfg
+      have ⟨howed, hu0⟩ : c.send.fin ≠ conn.Fin.None ∧ 0#u64 = u := by
+        cases hc : c.send.fin with
+        | None => rw [hc] at hfg; rw [← ok_inj hfg] at hf; exact absurd hf (by simp)
+        | Queued => rw [hc] at hfg; rw [← ok_inj hfg] at hf; exact ⟨by simp, by simpa using hf⟩
+        | Sent at' => rw [hc] at hfg; rw [← ok_inj hfg] at hf; exact ⟨by simp, by simp at hf; exact hf.2⟩
+      subst hu0
+      refine ⟨howed, ?_, hN, ?_, ?_⟩
+      · simp only; rw [hfl1v]; exact (bits_fin arrive.ACK (Or.inl rfl)).2
+      · simp only; omega
+      · simp only; omega
+    · obtain ⟨_, -, ht⟩ := bind_ok_inv ht
+      split at ht
+      · obtain ⟨_, -, ht⟩ := bind_ok_inv ht
+        obtain ⟨_, -, ht⟩ := bind_ok_inv ht
+        obtain ⟨i1, hi1, ht⟩ := bind_ok_inv ht
+        have hi1v : i1 = arrive.ACK ||| arrive.PSH := by simp only [lift] at hi1; exact (ok_inj hi1).symm
+        split at ht <;>
+        · have e := ok_inj ht; simp only [output.Planned.Segment.injEq] at e; subst e
+          exact finOk_of_bit0 c _ (by simp only; rw [hi1v]; exact bit0_ack_psh)
+      · obtain ⟨_, -, ht⟩ := bind_ok_inv ht
+        split at ht
+        · obtain ⟨_, -, ht⟩ := bind_ok_inv ht
+          have e := ok_inj ht; simp only [output.Planned.Segment.injEq] at e; subst e
+          exact finOk_of_bit0 c _ bit0_ack
+        · obtain ⟨o, ho, ht⟩ := bind_ok_inv ht
+          split at ht
+          · split at ht <;> simp at ht
+          · rename_i p
+            have e := ok_inj ht; simp only [output.Planned.Segment.injEq] at e; subst e
+            exact plan_ack_fin iR iM eR eM c p ho
   split at h
   · obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨f, -, h⟩ := bind_ok_inv h
-    obtain ⟨i, hi, h⟩ := bind_ok_inv h
-    have hiv : i = arrive.ACK ||| arrive.PSH := by simp only [lift] at hi; exact (ok_inj hi).symm
-    split at h <;>
-    · have e := ok_inj h; simp only [output.Planned.Segment.injEq] at e; subst e
-      exact finOk_of_bit0 c _ (by simp only; rw [hiv]; exact bit0_ack_psh)
-  · obtain ⟨b2, -, h⟩ := bind_ok_inv h
+    obtain ⟨_, -, h⟩ := bind_ok_inv h
+    obtain ⟨t, -, h⟩ := bind_ok_inv h
     split at h
-    · obtain ⟨i, -, h⟩ := bind_ok_inv h
-      have e := ok_inj h; simp only [output.Planned.Segment.injEq] at e; subst e
-      exact finOk_of_bit0 c _ bit0_ack
-    · obtain ⟨o, ho, h⟩ := bind_ok_inv h
+    · obtain ⟨fin, hfg, h⟩ := bind_ok_inv h
+      obtain ⟨fl, hfl, h⟩ := bind_ok_inv h
+      have hflv : fl = arrive.ACK ||| arrive.PSH := by simp only [lift] at hfl; exact (ok_inj hfl).symm
       split at h
-      · split at h <;> simp at h
-      · rename_i p
+      · rename_i hf
+        obtain ⟨fl1, hfl1, h⟩ := bind_ok_inv h
+        have hfl1v : fl1 = fl ||| arrive.FIN := by simp only [lift] at hfl1; exact (ok_inj hfl1).symm
         have e := ok_inj h; simp only [output.Planned.Segment.injEq] at e; subst e
-        exact plan_ack_fin iR iM eR eM c p ho
+        intro _
+        unfold output.Conn.fin_goes at hfg
+        have ⟨howed, htu⟩ : c.send.fin ≠ conn.Fin.None ∧ t = u := by
+          cases hc : c.send.fin with
+          | None => rw [hc] at hfg; rw [← ok_inj hfg] at hf; exact absurd hf (by simp)
+          | Queued => rw [hc] at hfg; rw [← ok_inj hfg] at hf; exact ⟨by simp, by simpa using hf⟩
+          | Sent at' => rw [hc] at hfg; rw [← ok_inj hfg] at hf; exact ⟨by simp, by simp at hf; exact hf.2⟩
+        subst htu
+        refine ⟨howed, ?_, hN, ?_, ?_⟩
+        · simp only; rw [hfl1v]; exact (bits_fin fl (Or.inr hflv)).2
+        · simp only; omega
+        · simp only; omega
+      · have e := ok_inj h; simp only [output.Planned.Segment.injEq] at e; subst e
+        exact finOk_of_bit0 c _ (by simp only; rw [hflv]; exact bit0_ack_psh)
+    · exact handle_fin_tail h
+  · exact handle_fin_tail h
 
 /-- Any retransmission built by `plan_again` puts FIN only at a previously sent
 FIN position `at'` (`start + text == at'`), meeting `FinOk`. -/
@@ -360,7 +441,7 @@ theorem plan_new_fin (c : conn.Conn B E) (pl : output.Plan)
               unfold output.Conn.plan_ack at ho
               obtain ⟨_, -, ho⟩ := bind_ok_inv ho
               split at ho
-              · obtain rfl := Option.some.inj (ok_inj ho); rw [bit0_ack]; simp
+              · split at ho <;> (obtain rfl := Option.some.inj (ok_inj ho); rw [bit0_ack]; simp)
               · simp at ho)
   have ite_ok : ∀ {α : Type} {P : Prop} {p : Prop} [Decidable p] {a b : Result α} {r : α},
       (if p then a else b) = ok r → (a = ok r → P) → (b = ok r → P) → P := by
@@ -375,9 +456,10 @@ theorem plan_new_fin (c : conn.Conn B E) (pl : output.Plan)
     rcases hceq with rfl
     unfold output.Conn.plan_new_cold at hs
     apply ite_ok hs
-    · intro hs; exact plan_ecn_hold_fin iR iM eR eM _ _ _ hs
+    · intro hs; exact plan_ecn_hold_fin iR iM eR eM _ _ _ hN huv hs
     · intro hs
       obtain ⟨mss, -, hs⟩ := bind_ok_inv hs
+      obtain ⟨ts_room, -, hs⟩ := bind_ok_inv hs
       obtain ⟨⟨r, in_fast⟩, hr, hs⟩ := bind_ok_inv hs
       have hr_eq : r = c'.congestion.recovery := by
         cases hx : c'.congestion.recovery <;> rw [hx] at hr <;> exact (Prod.mk.inj (ok_inj hr)).1.symm
@@ -386,9 +468,10 @@ theorem plan_new_fin (c : conn.Conn B E) (pl : output.Plan)
       have handle_tail : ∀ (c1 : conn.Conn B E),
           (do
             let b ← seq.reached c'.timers.persist c'.now
-            if ((¬ (in_fast && (c'.send_cold.ep_seg_sent >= c'.send_cold.ep_seg_budget))) && b) &&
-                (u > 0#u64) then
-              let fits ← output.Conn.fits iR iM eR eM c1 u mss
+            if (((((¬ (in_fast && (c'.send_cold.ep_seg_sent >= c'.send_cold.ep_seg_budget))) && b) &&
+                (u > 0#u64)) && (mss > 0#u64)) && (ts_room > 0#u64)) then
+              let i0 ← output.Conn.fits iR iM eR eM c1 u mss
+              let fits ← seq.min64 i0 ts_room
               let i ← lift (arrive.ACK ||| arrive.PSH)
               if fits > 0#u64 then
                 ok (output.Planned.Segment { seq := c1.send.next, text := fits, flags := i })
@@ -410,6 +493,7 @@ theorem plan_new_fin (c : conn.Conn B E) (pl : output.Plan)
         obtain ⟨b, -, ht⟩ := bind_ok_inv ht
         split at ht
         · obtain ⟨_, -, ht⟩ := bind_ok_inv ht
+          obtain ⟨_, -, ht⟩ := bind_ok_inv ht
           obtain ⟨i1, hi1, ht⟩ := bind_ok_inv ht
           have hi1v : i1 = arrive.ACK ||| arrive.PSH := by
             simp only [lift] at hi1; exact (ok_inj hi1).symm
@@ -431,7 +515,7 @@ theorem plan_new_fin (c : conn.Conn B E) (pl : output.Plan)
                 unfold output.Conn.plan_ack at ho
                 obtain ⟨_, -, ho⟩ := bind_ok_inv ho
                 split at ho
-                · obtain rfl := Option.some.inj (ok_inj ho); rw [bit0_ack]; simp
+                · split at ho <;> (obtain rfl := Option.some.inj (ok_inj ho); rw [bit0_ack]; simp)
                 · simp at ho)
       split at hs
       · exact handle_tail { c' with congestion := { c'.congestion with recovery := c'.congestion.recovery } } hs
@@ -439,6 +523,7 @@ theorem plan_new_fin (c : conn.Conn B E) (pl : output.Plan)
         have hs_eq : s = c'.send := by
           split at htext
           · obtain ⟨_, -, htext⟩ := bind_ok_inv htext
+            obtain ⟨_, -, htext⟩ := bind_ok_inv htext
             obtain ⟨⟨_, _⟩, -, htext⟩ := bind_ok_inv htext
             simp only [uncurry_apply_pair] at htext
             obtain ⟨⟨s1, _⟩, hsi, htext⟩ := bind_ok_inv htext
@@ -509,7 +594,7 @@ theorem plan_new_fin (c : conn.Conn B E) (pl : output.Plan)
             ok (output.Planned.Segment { seq := c.send.next, text, flags })
         else
           let b2 ← seq.reached c.timers.persist c.now
-          if b2 && (u > 0#u64) then
+          if (b2 && (u > 0#u64)) && (a.send_mss > 0#u64) then
             let fits ← output.Conn.fits iR iM eR eM { c' with agreed := a } u a.send_mss
             let i1 ← lift (arrive.ACK ||| arrive.PSH)
             if fits > 0#u64 then
@@ -593,7 +678,7 @@ theorem plan_new_fin (c : conn.Conn B E) (pl : output.Plan)
               unfold output.Conn.plan_ack at ho
               obtain ⟨_, -, ho⟩ := bind_ok_inv ho
               split at ho
-              · obtain rfl := Option.some.inj (ok_inj ho); rw [bit0_ack]; simp
+              · split at ho <;> (obtain rfl := Option.some.inj (ok_inj ho); rw [bit0_ack]; simp)
               · simp at ho)
   unfold output.Conn.plan_new at h
   obtain ⟨u, hu, h⟩ := bind_ok_inv h
@@ -667,9 +752,12 @@ theorem plan_fin (c : conn.Conn B E) (pl : output.Plan)
           have hf := plan_new_fin iR iM eR eM _ pl (by simpa using hN) hs
           simpa using hf
         | some p =>
-          have e := ok_inj hs; simp only [output.Planned.Segment.injEq] at e; subst e
-          have hf := plan_resend_fin iR iM eR eM _ p (by simpa using finAt) ho
-          simpa using hf
+          obtain ⟨_, -, hs⟩ := bind_ok_inv hs
+          split at hs
+          · cases ok_inj hs
+          · have e := ok_inj hs; simp only [output.Planned.Segment.injEq] at e; subst e
+            have hf := plan_resend_fin iR iM eR eM _ p (by simpa using finAt) ho
+            simpa using hf
   have syn_rcvd : output.Conn.plan_syn_received iR iM eR eM c = ok (.Segment pl) → FinOk c pl := by
     intro hs
     unfold output.Conn.plan_syn_received at hs
@@ -692,18 +780,16 @@ theorem plan_fin (c : conn.Conn B E) (pl : output.Plan)
         have hfinq : c.send.fin = conn.Fin.Queued := hbq hb
         split at hs
         · rename_i hlen0
-          split at hs
-          · cases ok_inj hs
-          · obtain ⟨i, hi, hs⟩ := bind_ok_inv hs
-            have hpl := output.Planned.Segment.inj (ok_inj hs)
-            subst hpl
-            have hi_eq : i = arrive.FIN ||| arrive.ACK := by
-              simp only [lift] at hi; exact (ok_inj hi).symm
-            intro _
-            refine ⟨by rw [hfinq]; simp, ?_, hN, ?_, by simp⟩
-            · rw [hi_eq]; simp [arrive.FIN, arrive.ACK]; decide
-            · have hlenv : c.send.buffer.len.val = 0 := by rw [hlen0]; rfl
-              simp [hlenv]; omega
+          obtain ⟨i, hi, hs⟩ := bind_ok_inv hs
+          have hpl := output.Planned.Segment.inj (ok_inj hs)
+          subst hpl
+          have hi_eq : i = arrive.FIN ||| arrive.ACK := by
+            simp only [lift] at hi; exact (ok_inj hi).symm
+          intro _
+          refine ⟨by rw [hfinq]; simp, ?_, hN, ?_, by simp⟩
+          · rw [hi_eq]; simp [arrive.FIN, arrive.ACK]; decide
+          · have hlenv : c.send.buffer.len.val = 0 := by rw [hlen0]; rfl
+            simp [hlenv]; omega
         · obtain ⟨o, ho, hs⟩ := bind_ok_inv hs
           have := son o hs; subst this
           exact plan_ack_fin iR iM eR eM c pl ho

@@ -2249,6 +2249,7 @@ theorem prepare_emit_reset_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     (hstart : s.owed_start.val < (lw.view s.owed).length)
     (hlen : s.owed_len.val ≤ (lw.view s.owed).length)
     (hpos : 0 < s.owed_len.val) (hdef : s.deferred_mask = 0#u8) (hout : out.length = 20)
+    (hts : ((lw.view s.owed).val[s.owed_start.val]'hstart).ts_present = false)
     (hseq : s_in.header.seq = UInt32.ofNat sg.seq.val)
     (hack : s_in.header.ack = UInt32.ofNat sg.ack.val)
     (hf : s_in.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val)
@@ -2301,21 +2302,22 @@ theorem prepare_emit_reset_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
         simp only [TcpLayerHost.addresses_of_v6, hp, bind_ok] at hip
         rw [← ok_inj hip]
         simp [PROTOCOL]
+    have hots : o.ts_present = false := by rw [hov]; exact hts
     by_cases hgt : now > s.clock
     · let s1 : Tcp M Bf Rn Rw Ow := { s with prepared := .Reset, clock := now }
       have hnot : ¬ (now > now) := fun h => Nat.lt_irrefl _ h
       have hclen : Tcp.choose_len mem s now =
           ok (some fictionet_proto_tcp.segment.FIXED_LEN, s1) := by
         unfold Tcp.choose_len Tcp.step_clock
-        simp only [hpos_u, hdef, hgt, hm0, lift, bind_ok, decide_true, Bool.true_or,
-          bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, s1]
+        simp only [hpos_u, hdef, hgt, hm0, lw.as_ref, ho, hots, lift, bind_ok, decide_true,
+          Bool.true_or, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, s1]
       have hprep : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
           ok (some { len := fictionet_proto_tcp.segment.FIXED_LEN, requested := ip, least := 0#usize }, s1) := by
         unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
         rw [hclen, bind_ok]
         simp [s1, lw.as_ref, ho, hip]
       obtain ⟨s2, out', r, hwr, henc, hrst_ok⟩ := TcpLayerDispatch.write_reset_rfc lw s1 out sg s_in rep
-        hstart hlen hpos hout hseq hack hf ht hlt hrst hrep hports howed
+        hstart hlen hpos hout hts hseq hack hf ht hlt hrst hrep hports howed
       have hemit : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem s1 now out =
           ok ({ s2 with prepared := .Nothing }, out') := by
         unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit Tcp.write_chosen
@@ -2327,15 +2329,15 @@ theorem prepare_emit_reset_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       have hclen : Tcp.choose_len mem s now =
           ok (some fictionet_proto_tcp.segment.FIXED_LEN, s1) := by
         unfold Tcp.choose_len Tcp.step_clock
-        simp only [hpos_u, hdef, hgt, hm0, lift, bind_ok, decide_true, Bool.true_or,
-          bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, s1]
+        simp only [hpos_u, hdef, hgt, hm0, lw.as_ref, ho, hots, lift, bind_ok, decide_true,
+          Bool.true_or, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, s1]
       have hprep : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
           ok (some { len := fictionet_proto_tcp.segment.FIXED_LEN, requested := ip, least := 0#usize }, s1) := by
         unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
         rw [hclen, bind_ok]
         simp [s1, lw.as_ref, ho, hip]
       obtain ⟨s2, out', r, hwr, henc, hrst_ok⟩ := TcpLayerDispatch.write_reset_rfc lw s1 out sg s_in rep
-        hstart hlen hpos hout hseq hack hf ht hlt hrst hrep hports howed
+        hstart hlen hpos hout hts hseq hack hf ht hlt hrst hrep hports howed
       have hemit : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem s1 now out =
           ok ({ s2 with prepared := .Nothing }, out') := by
         unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit Tcp.write_chosen

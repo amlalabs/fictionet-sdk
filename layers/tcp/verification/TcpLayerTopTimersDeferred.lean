@@ -487,15 +487,15 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     exact
       { owed_match := ⟨ost, ho1, ho2, ho3, ho4,
           fun nm entry hmem => by
-            obtain ⟨i, row, ends, seqNo, tos, hop, hs, hid, hrs, hm⟩ := ho5 nm entry hmem
-            refine ⟨i, walkRow b row, ends, seqNo, tos, hop, slot_fwd hiff hs, ?_, ?_, hm⟩
+            obtain ⟨i, row, ends, seqNo, tos, hop, ts_p, ts_v, ts_e, hs, hid, hrs, hm⟩ := ho5 nm entry hmem
+            refine ⟨i, walkRow b row, ends, seqNo, tos, hop, ts_p, ts_v, ts_e, slot_fwd hiff hs, ?_, ?_, hm⟩
             · rw [walkRow_id]; exact hid
             · rw [walkRow_reset]; exact hrs,
-          fun i row' ends seqNo tos hop hs hrs => by
+          fun i row' ends seqNo tos hop ts_p ts_v ts_e hs hrs => by
             obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
             rw [walkRow_reset] at hrs
             rw [walkRow_id]
-            exact ho6 i row ends seqNo tos hop hrow hrs⟩
+            exact ho6 i row ends seqNo tos hop ts_p ts_v ts_e hrow hrs⟩
         deferred_rows_sync := by
           rintro ⟨i, row', hs, hst, hbit⟩
           obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
