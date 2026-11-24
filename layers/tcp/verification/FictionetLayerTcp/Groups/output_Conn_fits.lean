@@ -29,13 +29,13 @@ def output.Conn.fits
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) (unsent : Std.U64) :
+  assemble.Run)) (self : conn.Conn B E) (unsent : Std.U64) (mss : Std.U64) :
   Result Std.U64
   := do
   let window ← seq.min64 self.send.window self.congestion.cwnd
   let i ← self.send.una + window
   let room ← seq.sub0 i self.send.next
   let i1 ← seq.min64 room unsent
-  seq.min64 i1 self.agreed.send_mss
+  seq.min64 i1 mss
 
 end fictionet_layer_tcp

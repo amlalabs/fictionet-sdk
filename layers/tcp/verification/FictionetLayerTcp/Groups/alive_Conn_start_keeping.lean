@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_Answered
 public import FictionetLayerTcp.Groups.conn_KeepAlive
+public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
@@ -87,6 +88,22 @@ def alive.Conn.set_keep_alive
     then ok (0#u8, self1.now)
     else ok (self1.probes_unanswered, self1.keep_alive_from)
   let i2 ← alive.clamp_idle_ms interval_ms
+  let (s, b) ←
+    match self1.state with
+    | conn.State.Closed => ok (conn.State.Closed, true)
+    | conn.State.Listen => ok (conn.State.Listen, false)
+    | conn.State.SynSent => ok (conn.State.SynSent, false)
+    | conn.State.SynReceived => ok (conn.State.SynReceived, false)
+    | conn.State.Established => ok (conn.State.Established, false)
+    | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
+    | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
+    | conn.State.CloseWait => ok (conn.State.CloseWait, false)
+    | conn.State.Closing => ok (conn.State.Closing, false)
+    | conn.State.LastAck => ok (conn.State.LastAck, false)
+    | conn.State.TimeWait => ok (conn.State.TimeWait, false)
+  let b1 ← if b
+             then ok self1.owes
+             else ok true
   let self2 ←
     alive.Conn.settle_idle coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -94,7 +111,8 @@ def alive.Conn.set_keep_alive
       {
         self1
           with
-          owes := true,
+          state := s,
+          owes := b1,
           keep_alive_owed := conn.KeepAlive.No,
           probes_unanswered := i,
           keep_alive_ms := i2,
@@ -123,6 +141,22 @@ def alive.Conn.set_user_timeout
     then ok (self1.now, self1.now)
     else ok (self1.last_heard, self1.outstanding_since)
   let i2 ← alive.clamp_idle_ms timeout_ms
+  let (s, b) ←
+    match self1.state with
+    | conn.State.Closed => ok (conn.State.Closed, true)
+    | conn.State.Listen => ok (conn.State.Listen, false)
+    | conn.State.SynSent => ok (conn.State.SynSent, false)
+    | conn.State.SynReceived => ok (conn.State.SynReceived, false)
+    | conn.State.Established => ok (conn.State.Established, false)
+    | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
+    | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
+    | conn.State.CloseWait => ok (conn.State.CloseWait, false)
+    | conn.State.Closing => ok (conn.State.Closing, false)
+    | conn.State.LastAck => ok (conn.State.LastAck, false)
+    | conn.State.TimeWait => ok (conn.State.TimeWait, false)
+  let b1 ← if b
+             then ok self1.owes
+             else ok true
   let self2 ←
     alive.Conn.settle_idle coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -130,7 +164,8 @@ def alive.Conn.set_user_timeout
       {
         self1
           with
-          owes := true,
+          state := s,
+          owes := b1,
           user_timeout_ms := i2,
           last_heard := i,
           outstanding_since := i1

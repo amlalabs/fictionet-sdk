@@ -71,7 +71,7 @@ def user.Conn.close
   assemble.Run)) (self : conn.Conn B E) :
   Result ((core.result.Result Unit user.CallError) × (conn.Conn B E))
   := do
-  let o ← user.Conn.close_refusal { self with owes := true }
+  let o ← user.Conn.close_refusal self
   match o with
   | none =>
     match self.state with
@@ -88,7 +88,7 @@ def user.Conn.close
       let self1 ←
         arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst { self with owes := true }
+          coreconvertAsMutESliceRunInst self
       ok (core.result.Result.Ok (), { self1 with changed := true })
     | conn.State.SynSent =>
       let r ←
@@ -108,13 +108,7 @@ def user.Conn.close
         arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst
-          {
-            self
-              with
-              owes := true,
-              send := { self.send with buffer := r1 },
-              reports := r
-          }
+          { self with send := { self.send with buffer := r1 }, reports := r }
       ok (core.result.Result.Ok (), { self1 with changed := true })
     | conn.State.SynReceived =>
       if self.send.buffer.len = 0#usize
@@ -201,7 +195,7 @@ def user.Conn.close
             changed := true,
             send := { self.send with fin := conn.Fin.Queued }
         })
-  | some e => ok (core.result.Result.Err e, { self with owes := true })
+  | some e => ok (core.result.Result.Err e, self)
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::host_close]:
     Source: 'layers/tcp/src/lib.rs' -/

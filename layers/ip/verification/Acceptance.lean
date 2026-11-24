@@ -387,7 +387,7 @@ private theorem runs_step_of_mem {Q E : Type} {init : Q → Prop} {step : Q → 
       | _ =>
         simp only [FictionetSpec.Ip.Host.Whole.whole, Machines.Rfc.ofSteps, List.mem_singleton,
           List.not_mem_nil, reduceCtorEq] at hd0_in)
-  (pin := 9650821681257426489)
+  (pin := 7519199351705126017)
 
 /-! ## Static CIDR routing, `any_ip`, RFC 6724 IPv6 source selection, and IPv4 source selection
 
@@ -957,7 +957,7 @@ B1 (hypotheses): hcfg names [c, e4, e6] and is not a constructor answer, a stora
 B1 (hypotheses): hinit names [mem, c, e4, e6, s₀] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: s₀.host.config = c ∧ s₀.host.payload_max = (1260#u32, 1240#u32) ∧ (∃ s4, mem.coreconvertAsRefSelf_Addresses4SliceCidr4In …
 B2 (a configuration the constructor accepts): no theorem is named in `(starts := …)` that the constructor accepts the default configuration
 C1 (form): the conclusion is not `∃ Rel, Rel s₀ [] [] ∧ F …` with F one of [Machines.Calls.MeetsRfc, Machines.Calls.StackMeetsRfc]: it is written by hand, with 19 antecedents of its own
-   antecedent: fictionet_interface_packets.IpInput.casesOn b (fun a a_1 => (FictionetSpec.Ip.Host.WellFormed4 (List.map (fun x => { toBitVec := x.bv }) ↑a) ∧ Fiction …
+   antecedent: fictionet_interface_packets.ToIp.casesOn b (fun a => fictionet_interface_packets.IpInput.casesOn a (fun a a_1 => (FictionetSpec.Ip.Host.WellFormed4 (L …
    antecedent: a = fictionet_core.layer.Arrival.Up x
    antecedent: why = fictionet_core.layer.PairRefusal.Neither x ∨ ∃ pr d, x = fictionet_interface_datagrams.Up.Upward (fictionet_interface_datagrams.Upward.Transport …
 -/

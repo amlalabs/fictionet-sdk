@@ -12,8 +12,8 @@ use crate::nd::{
     NO_NEIGHBOUR6, NO_OWN, NO_ROUTER6, Neighbour6, Own, OwnState, RTR_SOLICITATION_INTERVAL_MS,
     Reach, Routers, Solicit, Verdict,
 };
-use crate::ndwire::{self, Envelope, LinkOption, NdOut, Read};
-use crate::{Link, Medium, Memory, Owed};
+use crate::ndwire::{self, Envelope, LinkOption, NdOut, Read, TargetLink};
+use crate::{Link, Medium, Memory, Owed, When};
 use fictionet_interface_packets::{AddressReport, AddressRequest, Confirm, LinkParameters};
 
 /// Whether a step confirms the neighbour's reachability (RFC 4861 section
@@ -32,21 +32,49 @@ impl<M: Memory> Link<M> {
     /// this interface, else silently discarded) and not handed up.
     #[cold]
     #[inline(never)]
-    pub fn discovery(&mut self, now: u64, p: &[u8]) -> bool {
+    pub fn discovery(&mut self, now: u64, _from: [u8; 6], p: &[u8]) -> bool {
         let Some(envelope) = ndwire::envelope(p) else {
             return false;
         };
+        // While the queue of frames owed is full, the message is not read:
+        // the link owes an output and has no room for an answer, and the
+        // message is lost as one lost on the wire.
+        if self.owed_len == self.owed.as_ref().len() {
+            self.prune_owed(now);
+        }
+        if self.owed_len == self.owed.as_ref().len() {
+            return true;
+        }
         // A test that ended by `now` has its verdict before the message is
         // read (RFC 4862 section 5.4).
         if now >= self.due {
             self.timers(now);
+            if self.owed_len == self.owed.as_ref().len() {
+                self.prune_owed(now);
+            }
+            if self.owed_len == self.owed.as_ref().len() {
+                return true;
+            }
         }
-        if !self.nd.listens(envelope.destination) {
+        if !self.nd.listens(envelope.destination)
+            | (envelope.source == 1)
+            | nd::is_multicast(envelope.source)
+        {
             return true;
         }
-        let Some(read) = ndwire::read(p, &envelope, self.nd.owned()) else {
+        let Some(read) = ndwire::read(
+            p,
+            &envelope,
+            self.nd.owned(),
+            &self.nd.dests,
+            self.nd.cache.as_ref(),
+            self.nd.routers.as_ref(),
+        ) else {
             return true;
         };
+        if self.owed_len > 0 {
+            self.expire_anycast_owed(now);
+        }
         match read.header {
             ndp::Header::NeighborSolicitation { target } => {
                 self.solicited(now, &envelope, target, read.slla);
@@ -62,7 +90,13 @@ impl<M: Memory> Link<M> {
             ndp::Header::RouterAdvertisement { .. } => {
                 self.router_advertised(now, &envelope, &read);
             }
-            _ => {}
+            ndp::Header::Redirect {
+                target,
+                destination,
+            } => {
+                self.redirected(now, target, destination, read.tlla);
+            }
+            ndp::Header::RouterSolicitation => {}
         }
         true
     }
@@ -98,21 +132,23 @@ impl<M: Memory> Link<M> {
             source,
             envelope.destination,
             target,
-            false,
+            own.anycast,
             false,
             true,
         );
-        let to = if reply.destination == ALL_NODES {
-            Some(nd::group_link(ALL_NODES))
+        let mut to = [0u8; 6];
+        let mut target_link = TargetLink::Known;
+        if reply.destination == ALL_NODES {
+            to = nd::group_link(ALL_NODES);
+        } else if let Some(link) = self.nd.resolved(reply.destination) {
+            to = link;
         } else {
-            self.nd.resolved(reply.destination)
-        };
-        let Some(to) = to else {
-            // A unicast solicitation without its source's address: the
-            // answer needs address resolution first (section 7.2.4).
-            self.resolve6(now, source);
-            return;
-        };
+            self.resolve6(now, reply.destination);
+            if self.unresolved_owed_count() + 1 >= self.owed.as_ref().len() {
+                self.drop_oldest_unresolved();
+            }
+            target_link = TargetLink::Resolve;
+        }
         let option = if reply.tlla.is_some() {
             LinkOption::Target
         } else {
@@ -129,6 +165,12 @@ impl<M: Memory> Link<M> {
             destination: reply.destination,
             to,
             option,
+            anycast_at: if own.anycast {
+                When::At(now)
+            } else {
+                When::Never
+            },
+            target_link,
         });
     }
 
@@ -145,10 +187,14 @@ impl<M: Memory> Link<M> {
     ) {
         let at = self.nd.own_place(target);
         if at < self.nd.own_len {
-            if matches!(self.nd.own.as_ref()[at].state, OwnState::Tentative) {
+            let state = self.nd.own.as_ref()[at].state;
+            if matches!(state, OwnState::Tentative) {
                 self.found_duplicate(at);
+                return;
             }
-            return;
+            if matches!(state, OwnState::Assigned) {
+                return;
+            }
         }
         let (router, solicited, overrides) = flags;
         let before = self.nd.entry(target);
@@ -179,23 +225,71 @@ impl<M: Memory> Link<M> {
         let before = self.nd.entry(source);
         let after = nd::ra_learn(read.slla, before);
         self.apply6(now, source, after, nd::NO_ACTIONS, Confirmed::No);
+        let old_hop = self.nd.cur_hop_limit;
+        let old_mtu = self.nd.link_mtu;
         if cur_hop_limit != 0 {
             self.nd.cur_hop_limit = cur_hop_limit;
         }
         let reachable = u64::from(reachable_time);
-        if (reachable != 0) & (reachable != self.nd.base_reachable_ms) {
+        let reachable_changed = (reachable != 0) & (reachable != self.nd.base_reachable_ms);
+        if reachable_changed {
             self.nd.base_reachable_ms = reachable;
             self.nd.reachable_ms = self.nd.sample_reachable(reachable);
         }
         if retrans_timer != 0 {
             self.nd.retrans_ms = u64::from(retrans_timer);
         }
+        let timing_changed = reachable_changed | (retrans_timer != 0);
         if (read.mtu >= MIN_LINK_MTU) & (read.mtu <= MAX_ETHERNET_MTU) {
             self.nd.link_mtu = read.mtu;
+        }
+        if (self.nd.cur_hop_limit != old_hop) | (self.nd.link_mtu != old_mtu) {
+            let _ = self.owe_up(crate::OwedUp::Parameters(self.parameters()));
         }
         self.router_lifetime(now, source, router_lifetime);
         if router_lifetime != 0 {
             self.nd.solicit_at = u64::MAX;
+        }
+        if timing_changed {
+            self.refresh_deadlines();
+            self.due = self.next_due();
+        }
+    }
+
+    /// Recomputes cached `deadline` values after `reachable_ms` or
+    /// `retrans_ms` changes from a Router Advertisement.
+    fn refresh_deadlines(&mut self) {
+        let retrans_ms = self.nd.retrans_ms;
+        let reachable_ms = self.nd.reachable_ms;
+        let own_len = self.nd.own_len;
+        let mut at = 0;
+        while at < own_len {
+            let own = self.nd.own.as_ref()[at];
+            if matches!(own.state, OwnState::Tentative) & (own.dad.sent > 0) {
+                self.nd.own.as_mut()[at].deadline = active_at(own.last.saturating_add(retrans_ms));
+            }
+            at += 1;
+        }
+        let cache_len = self.nd.cache_len();
+        let mut place = 0;
+        while place < cache_len {
+            let n = self.nd.cache.as_ref()[place];
+            if n.address != 0 {
+                let deadline = match n.entry.reach {
+                    Reach::Reachable => active_at(n.since.saturating_add(reachable_ms)),
+                    Reach::Delay => active_at(n.since.saturating_add(DELAY_FIRST_PROBE_TIME_MS)),
+                    Reach::Incomplete | Reach::Probe => {
+                        if matches!(n.want_ns, Solicit::Nothing) {
+                            active_at(n.since.saturating_add(retrans_ms))
+                        } else {
+                            u64::MAX
+                        }
+                    }
+                    Reach::Stale => u64::MAX,
+                };
+                self.nd.cache.as_mut()[place].deadline = deadline;
+            }
+            place += 1;
         }
     }
 
@@ -208,18 +302,26 @@ impl<M: Memory> Link<M> {
         if seconds == 0 {
             if at < self.nd.routers_len() {
                 self.nd.routers.as_mut()[at] = NO_ROUTER6;
-                self.nd.generation += 1;
+                self.nd.drop_router(router);
+                self.nd.generation = self.nd.generation.wrapping_add(1);
             }
             return;
         }
         #[allow(clippy::cast_lossless, reason = "From is not const")]
-        let until = now.saturating_add(1000 * (seconds as u64));
+        let lifetime_ms = 1000 * (seconds as u64);
+        let until = active_at(now.saturating_add(lifetime_ms));
         if at == self.nd.routers_len() {
             at = self.router_victim();
-            self.nd.generation += 1;
+            let evicted = self.nd.routers.as_ref()[at].address;
+            if evicted != 0 {
+                self.nd.drop_router(evicted);
+            }
+            self.nd.generation = self.nd.generation.wrapping_add(1);
         }
         self.nd.routers.as_mut()[at] = nd::Router6 {
             address: router,
+            since: now,
+            lifetime_ms,
             until,
         };
         self.schedule(until);
@@ -276,15 +378,21 @@ impl<M: Memory> Link<M> {
             }
             at += 1;
         }
-        self.nd.generation += removed;
+        self.nd.drop_router(router);
+        self.nd.generation = self.nd.generation.wrapping_add(removed);
     }
 
     /// The tentative address at `at` is a duplicate: never assigned (RFC
     /// 4862 section 5.4.5).
     fn found_duplicate(&mut self, at: usize) {
+        let address = self.nd.own.as_ref()[at].address;
         self.nd.own.as_mut()[at].state = OwnState::Duplicate;
         self.nd.own.as_mut()[at].deadline = u64::MAX;
-        self.nd.generation += 1;
+        self.nd.generation = self.nd.generation.wrapping_add(1);
+        let _ = self.owe_up(crate::OwedUp::Address(AddressReport::Duplicate {
+            address,
+            ipv6_disabled: false,
+        }));
     }
 
     /// Puts `after`, the new entry of the neighbour `address`, into the
@@ -301,9 +409,15 @@ impl<M: Memory> Link<M> {
         if matches!(actions.routers, Routers::Remove) {
             self.remove_router(address);
         }
+        if matches!(actions.queued, nd::Queued::Unreachable) {
+            let _ = self.owe_up(crate::OwedUp::Unreachable(address));
+            self.drop_owed_na_to(address);
+        }
         let mut at = self.nd.place(address);
         let Some(en) = after else {
             if at < self.nd.cache_len() {
+                let evicted = self.nd.cache.as_ref()[at];
+                self.note_ns_evicted(evicted.last_ns);
                 self.nd.cache.as_mut()[at] = NO_NEIGHBOUR6;
             }
             return;
@@ -311,57 +425,128 @@ impl<M: Memory> Link<M> {
         let fresh = at == self.nd.cache_len();
         if fresh {
             at = self.nd.victim();
+            if at == self.nd.cache_len() {
+                return;
+            }
         }
         let before = self.nd.cache.as_ref()[at];
+        if fresh & (before.address != 0) {
+            self.note_ns_evicted(before.last_ns);
+        }
         let moved = fresh | !same_reach(before.entry.reach, en.reach);
+        let last_ns = if fresh { When::Never } else { before.last_ns };
+        let want_ns = if !matches!(actions.solicit, Solicit::Nothing) {
+            actions.solicit
+        } else if moved {
+            Solicit::Nothing
+        } else {
+            before.want_ns
+        };
         let mut place = Neighbour6 {
             address,
             entry: en,
+            since: before.since,
             deadline: before.deadline,
             sent: before.sent,
+            want_ns,
+            last_ns,
         };
         let confirms = matches!(confirmed, Confirmed::Yes) & matches!(en.reach, Reach::Reachable);
-        if moved | confirms {
-            place.sent = 0;
+        let re_solicit = !moved & !matches!(actions.solicit, Solicit::Nothing);
+        if moved | confirms | re_solicit {
+            place.since = now;
+            if moved {
+                place.sent = 0;
+            }
             place.deadline = match en.reach {
-                Reach::Reachable => now.saturating_add(self.nd.reachable_ms),
-                Reach::Delay => now.saturating_add(DELAY_FIRST_PROBE_TIME_MS),
+                Reach::Reachable => active_at(now.saturating_add(self.nd.reachable_ms)),
+                Reach::Delay => active_at(now.saturating_add(DELAY_FIRST_PROBE_TIME_MS)),
                 Reach::Stale | Reach::Incomplete | Reach::Probe => u64::MAX,
             };
         }
-        if !matches!(actions.solicit, Solicit::Nothing) {
+        self.finish_apply6(now, at, place);
+    }
+
+    /// Commits `place` into `self.nd.cache[at]`, schedules its timers, and
+    /// updates any queued unicast Neighbor Advertisements now resolved.
+    fn finish_apply6(&mut self, now: u64, at: usize, mut place: Neighbour6) {
+        if !matches!(place.want_ns, Solicit::Nothing) & (self.nd.assigned_source() == 0) {
+            place.want_ns = Solicit::Nothing;
             place.sent = place.sent.saturating_add(1);
-            place.deadline = now.saturating_add(self.nd.retrans_ms);
+            place.since = now;
+            if matches!(place.entry.reach, Reach::Incomplete | Reach::Probe) {
+                place.deadline = active_at(now.saturating_add(self.nd.retrans_ms));
+            }
         }
         self.nd.cache.as_mut()[at] = place;
         self.schedule(place.deadline);
-        self.solicit(address, en, actions.solicit);
+        if !matches!(place.want_ns, Solicit::Nothing) {
+            self.schedule(active_at(self.ns_ready_at(place.last_ns)));
+        }
+        self.resolve_owed_na(now, place.address, place.entry);
     }
 
-    /// Sends the solicitation `solicit` for the neighbour `target` (RFC 4861
-    /// sections 7.2.2 and 7.3.3): to its solicited-node group, or to its
-    /// cached link-layer address, from an assigned address, with this
-    /// interface's link-layer address.
-    fn solicit(&mut self, target: u128, en: Entry, solicit: Solicit) {
-        let source = self.nd.assigned_source();
-        if source == 0 {
+    /// Updates any queued unicast Neighbor Advertisement addressed to
+    /// `destination` once `destination`'s link-layer address is known, dropping
+    /// any expired anycast advertisement whose response window already passed.
+    fn resolve_owed_na(&mut self, now: u64, destination: u128, en: Entry) {
+        if matches!(en.reach, Reach::Incomplete) | (self.owed_len == 0) | (destination == ALL_NODES)
+        {
             return;
         }
-        let (destination, to) = match solicit {
-            Solicit::Nothing => return,
-            Solicit::Multicast => {
-                let group = nd::solicited_node(target);
-                (group, nd::group_link(group))
+        let link = en.link;
+        let size = self.owed.as_ref().len();
+        let mut k = 0;
+        while k < self.owed_len {
+            let idx = crate::ring_at(self.owed_start, k, size);
+            let item = self.owed.as_ref()[idx];
+            match item {
+                Owed::Arp(_) => {
+                    k += 1;
+                }
+                Owed::Nd(mut out) => {
+                    if out.destination == destination {
+                        let expired = match out.anycast_at {
+                            When::At(t) => {
+                                crate::elapsed(now, t, MAX_RTR_SOLICITATION_DELAY_MS + 1)
+                            }
+                            When::Never => false,
+                        };
+                        if expired {
+                            let _ = self.pop_owed(k);
+                        } else {
+                            out.to = link;
+                            out.target_link = TargetLink::Known;
+                            self.owed.as_mut()[idx] = Owed::Nd(out);
+                            k += 1;
+                        }
+                    } else {
+                        k += 1;
+                    }
+                }
             }
-            Solicit::Unicast => (target, en.link),
-        };
-        let _ = self.owe_nd(NdOut {
-            header: ndp::Header::NeighborSolicitation { target },
-            source,
-            destination,
-            to,
-            option: LinkOption::Source,
-        });
+        }
+    }
+
+    /// Records the last solicitation time of a deleted or evicted neighbour.
+    const fn note_ns_evicted(&mut self, last_ns: When) {
+        self.nd.ns_unheld = crate::when_latest(self.nd.ns_unheld, last_ns);
+    }
+
+    /// Earliest time a solicitation for a neighbour whose last went at
+    /// `last_ns` may be emitted (RFC 4861 section 7.3.3).
+    #[must_use]
+    pub const fn ns_ready_at(&self, last_ns: When) -> u64 {
+        let base = crate::when_latest(self.nd.ns_unheld, last_ns);
+        crate::when_ready_at(base, self.nd.retrans_ms)
+    }
+
+    /// Whether a solicitation for a neighbour whose last went at `last_ns`
+    /// meets `NsSpacing` at `now` (RFC 4861 section 7.3.3).
+    #[must_use]
+    pub const fn ns_ready(&self, last_ns: When, now: u64) -> bool {
+        let base = crate::when_latest(self.nd.ns_unheld, last_ns);
+        crate::when_elapsed(base, now, self.nd.retrans_ms)
     }
 
     /// Queues a Neighbor Discovery message, if the codec writes it; answers
@@ -381,13 +566,39 @@ impl<M: Memory> Link<M> {
     #[cold]
     #[inline(never)]
     pub fn resolve6(&mut self, now: u64, address: u128) {
-        if (address == 0) | nd::is_multicast(address) {
+        if (address == 0) | (address == 1) | nd::is_multicast(address) {
             return;
         }
-        if self.nd.place(address) < self.nd.cache_len() {
+        if now >= self.due {
+            self.timers(now);
+        }
+        self.resolve6_now(now, address);
+    }
+
+    /// Resolves `address` at `now` assuming due timers have already run.
+    fn resolve6_now(&mut self, now: u64, address: u128) {
+        if (address == 0) | (address == 1) | nd::is_multicast(address) {
             return;
         }
-        if self.nd.assigned_source() == 0 {
+        let place = self.nd.place(address);
+        if place < self.nd.cache_len() {
+            let entry = self.nd.cache.as_ref()[place];
+            let stale_idle = matches!(entry.entry.reach, Reach::Stale)
+                & (self.due == u64::MAX)
+                & (self.owed_up_len == 0)
+                & (self.nd.active_count() + 1 < self.nd.cache_len());
+            if !stale_idle {
+                return;
+            }
+            self.note_ns_evicted(entry.last_ns);
+            self.nd.cache.as_mut()[place] = NO_NEIGHBOUR6;
+        } else if self.nd.assigned_source() == 0 {
+            return;
+        }
+        if self.nd.active_count() + 1 >= self.nd.cache_len() {
+            return;
+        }
+        if self.nd.victim() == self.nd.cache_len() {
             return;
         }
         let router = if self.nd.is_router(address) {
@@ -399,11 +610,25 @@ impl<M: Memory> Link<M> {
         self.apply6(now, address, after, actions, Confirmed::No);
     }
 
-    /// A packet goes to the neighbour `address` (RFC 4861 section 7.3.3):
-    /// a STALE entry turns DELAY.
+    /// A valid Redirect (RFC 4861 section 8.3): the target's entry
+    /// (`redirect_learn`), and the destination's next hop in the
+    /// Destination Cache.
+    fn redirected(&mut self, now: u64, target: u128, destination: u128, tlla: Option<[u8; 6]>) {
+        let before = self.nd.entry(target);
+        let after = nd::redirect_learn(target, destination, tlla, before);
+        self.apply6(now, target, after, nd::NO_ACTIONS, Confirmed::No);
+        self.nd.set_dest(destination, target);
+    }
+
+    /// A packet to `destination` goes to the neighbour `address`: the
+    /// Destination Cache keeps its next hop (RFC 4861 section 5.2), and a
+    /// STALE entry turns DELAY (section 7.3.3).
     #[cold]
     #[inline(never)]
-    pub fn sending6(&mut self, now: u64, address: u128) {
+    pub fn sending6(&mut self, now: u64, address: u128, destination: u128) {
+        if !nd::is_multicast(address) & !nd::is_multicast(destination) & (destination != 0) {
+            self.nd.set_dest(destination, address);
+        }
         let at = self.nd.place(address);
         if at == self.nd.cache_len() {
             return;
@@ -426,47 +651,84 @@ impl<M: Memory> Link<M> {
     }
 
     /// IP installs or withdraws an IPv6 address (`AddressRequest`, RFC 4862
-    /// section 5.4). A new unicast address is tested before it is
-    /// assigned; an anycast address is not tested (RFC 4862 section 5.4:
+    /// section 5.4). A unicast address, new or installed again, is tested
+    /// before it is assigned; an anycast address is not tested (RFC 4862 section 5.4:
     /// "Duplicate Address Detection MUST NOT be performed on anycast
     /// addresses"), nor any on a bare IP link, which has no Neighbor
-    /// Discovery, or when `DupAddrDetectTransmits` is zero. An address held
-    /// already keeps its state. The first address on Ethernet starts the
+    /// Discovery, or when `DupAddrDetectTransmits` is zero. The first
+    /// address ever installed on Ethernet enables the interface and starts the
     /// Router Solicitations, the first after a random delay of up to a
     /// second (RFC 4861 section 6.3.7). A withdrawn address leaves the
     /// interface.
     pub fn request(&mut self, now: u64, request: AddressRequest) {
         match request {
             AddressRequest::Install {
-                address, anycast, ..
-            } => self.install(now, address, anycast),
+                address,
+                anycast,
+                preferred_lifetime,
+                valid_lifetime,
+            } => {
+                if preferred_lifetime.is_some() | valid_lifetime.is_some() {
+                    return;
+                }
+                self.install(now, address, anycast);
+            }
             AddressRequest::Withdraw(address) => self.withdraw(address),
         }
     }
 
     /// Installs `address`.
     fn install(&mut self, now: u64, address: u128, anycast: bool) {
-        if self.nd.own_place(address) < self.nd.own_len {
+        if (address == 0) | (address == 1) | nd::is_multicast(address) {
             return;
         }
+        // An address installed again replaces the one held, its test
+        // started over (RFC 4862 section 5.4: an address is tested before
+        // it is assigned). An idempotent anycast re-install keeps queued NAs.
+        let prev = self.nd.own_place(address);
+        let keep_na = if prev < self.nd.own_len {
+            let old = self.nd.own.as_ref()[prev];
+            matches!(old.state, OwnState::Assigned) & old.anycast & anycast
+        } else {
+            false
+        };
+        if !keep_na {
+            self.drop_owed_na(address);
+        }
+        self.withdraw_own(address);
         if self.nd.own_len == self.nd.own_capacity() {
             return;
         }
         let ethernet = matches!(self.medium, Medium::Ethernet);
-        if ethernet & (self.nd.own_len == 0) {
-            let delay = self.nd.draw(MAX_RTR_SOLICITATION_DELAY_MS);
+        if ethernet & matches!(self.nd.enabled, nd::Enabled::No) {
+            self.nd.enabled = nd::Enabled::Yes;
+            self.nd.enabled_at = now;
+            let delay = 1 + self.nd.draw(MAX_RTR_SOLICITATION_DELAY_MS - 1);
+            self.nd.rs_delay = delay;
+            self.nd.last_rs = When::Never;
             self.nd.solicitations = 0;
-            self.nd.solicit_at = now.saturating_add(delay);
+            self.nd.solicit_at = active_at(now.saturating_add(delay));
             self.schedule(self.nd.solicit_at);
         }
         let own = self.new_own(now, address, anycast);
+        let assigned_now = matches!(own.state, OwnState::Assigned);
         self.nd.own.as_mut()[self.nd.own_len] = own;
         self.nd.own_len += 1;
-        self.nd.generation += 1;
+        self.nd.generation = self.nd.generation.wrapping_add(1);
+        if assigned_now {
+            let _ = self.owe_up(crate::OwedUp::Address(AddressReport::Assigned(address)));
+        }
     }
 
-    /// Withdraws `address`.
+    /// Withdraws `address` and drops any queued Neighbor Advertisements
+    /// targeting it (RFC 4861 section 7.2.4, RFC 4862 section 2).
     fn withdraw(&mut self, address: u128) {
+        self.drop_owed_na(address);
+        self.withdraw_own(address);
+    }
+
+    /// Removes `address` from the interface's address table.
+    fn withdraw_own(&mut self, address: u128) {
         let mut at = self.nd.own_place(address);
         if at == self.nd.own_len {
             return;
@@ -478,7 +740,101 @@ impl<M: Memory> Link<M> {
         }
         self.nd.own_len -= 1;
         self.nd.own.as_mut()[self.nd.own_len] = NO_OWN;
-        self.nd.generation += 1;
+        self.nd.generation = self.nd.generation.wrapping_add(1);
+        self.due = self.next_due();
+    }
+
+    /// Drops any queued Neighbor Advertisement targeting `address`.
+    fn drop_owed_na(&mut self, address: u128) {
+        let size = self.owed.as_ref().len();
+        let mut k = 0;
+        while k < self.owed_len {
+            let idx = crate::ring_at(self.owed_start, k, size);
+            let item = self.owed.as_ref()[idx];
+            let drop_it = match item {
+                Owed::Nd(out) => match out.header {
+                    ndp::Header::NeighborAdvertisement { target, .. } => target == address,
+                    _ => false,
+                },
+                Owed::Arp(_) => false,
+            };
+            if drop_it {
+                let _ = self.pop_owed(k);
+            } else {
+                k += 1;
+            }
+        }
+    }
+
+    /// Drops any queued unicast Neighbor Advertisement addressed to
+    /// `destination` when Neighbor Discovery resolution of `destination` fails
+    /// (RFC 4861 sections 7.2.2 and 7.2.4).
+    fn drop_owed_na_to(&mut self, destination: u128) {
+        let size = self.owed.as_ref().len();
+        let mut k = 0;
+        while k < self.owed_len {
+            let idx = crate::ring_at(self.owed_start, k, size);
+            let item = self.owed.as_ref()[idx];
+            let drop_it = match item {
+                Owed::Nd(out) => (out.destination == destination) & (out.destination != ALL_NODES),
+                Owed::Arp(_) => false,
+            };
+            if drop_it {
+                let _ = self.pop_owed(k);
+            } else {
+                k += 1;
+            }
+        }
+    }
+
+    /// How many queued frames are unicast Neighbor Advertisements awaiting
+    /// Neighbor Cache resolution.
+    #[must_use]
+    fn unresolved_owed_count(&self) -> usize {
+        let places = self.owed.as_ref();
+        let size = places.len();
+        let mut count = 0;
+        let mut k = 0;
+        while k < self.owed_len {
+            let idx = crate::ring_at(self.owed_start, k, size);
+            let item = places[idx];
+            let is_res = match item {
+                Owed::Nd(out) => {
+                    let tl = out.target_link;
+                    matches!(tl, TargetLink::Resolve)
+                }
+                Owed::Arp(_) => false,
+            };
+            if is_res {
+                count += 1;
+            }
+            k += 1;
+        }
+        count
+    }
+
+    /// Drops the oldest queued unicast Neighbor Advertisement awaiting
+    /// Neighbor Cache resolution (RFC 4861 section 7.2.2: "When a queue
+    /// overflows, the new arrival SHOULD replace the oldest entry").
+    fn drop_oldest_unresolved(&mut self) {
+        let size = self.owed.as_ref().len();
+        let mut k = 0;
+        while k < self.owed_len {
+            let idx = crate::ring_at(self.owed_start, k, size);
+            let item = self.owed.as_ref()[idx];
+            let is_res = match item {
+                Owed::Nd(out) => {
+                    let tl = out.target_link;
+                    matches!(tl, TargetLink::Resolve)
+                }
+                Owed::Arp(_) => false,
+            };
+            if is_res {
+                let _ = self.pop_owed(k);
+                return;
+            }
+            k += 1;
+        }
     }
 
     /// What became of the address `address` IP installed
@@ -518,10 +874,12 @@ impl<M: Memory> Link<M> {
             matches!(self.medium, Medium::Ethernet) & nd::needs_dad(self.nd.dad_transmits, anycast);
         let mut own = NO_OWN;
         own.address = address;
+        own.anycast = anycast;
         if tested {
+            let at = active_at(now);
             own.state = OwnState::Tentative;
-            own.deadline = now;
-            self.schedule(now);
+            own.deadline = at;
+            self.schedule(at);
         } else {
             own.state = OwnState::Assigned;
         }
@@ -545,100 +903,352 @@ impl<M: Memory> Link<M> {
         let mut place = 0;
         while place < self.nd.cache_len() {
             let n = self.nd.cache.as_ref()[place];
-            if (n.address != 0) & (n.deadline <= now) {
-                self.neighbour_timer(now, n);
+            if n.address != 0 {
+                if !matches!(n.want_ns, Solicit::Nothing) & (self.nd.assigned_source() == 0) {
+                    let entry = &mut self.nd.cache.as_mut()[place];
+                    entry.want_ns = Solicit::Nothing;
+                    entry.sent = entry.sent.saturating_add(1);
+                    entry.since = now;
+                    if matches!(n.entry.reach, Reach::Incomplete | Reach::Probe) {
+                        entry.deadline = active_at(now.saturating_add(self.nd.retrans_ms));
+                    }
+                } else if matches!(n.want_ns, Solicit::Nothing) & (n.deadline <= now) {
+                    self.neighbour_timer(now, n);
+                }
             }
             place += 1;
         }
         let mut r = 0;
         while r < self.nd.routers_len() {
             let router = self.nd.routers.as_ref()[r];
-            if (router.address != 0) & (router.until <= now) {
+            if (router.address != 0) & crate::elapsed(now, router.since, router.lifetime_ms) {
                 self.nd.routers.as_mut()[r] = NO_ROUTER6;
-                self.nd.generation += 1;
+                self.nd.drop_router(router.address);
+                self.nd.generation = self.nd.generation.wrapping_add(1);
             }
             r += 1;
         }
-        if self.nd.solicit_at <= now {
-            self.router_solicitation(now);
+        if (self.nd.solicit_at <= now)
+            & (self.nd.solicitations == 0)
+            & crate::elapsed(now, self.nd.enabled_at, MAX_RTR_SOLICITATION_DELAY_MS + 1)
+        {
+            self.nd.solicit_at = u64::MAX;
         }
         self.due = self.next_due();
     }
 
-    /// The test of the tentative address at `at` acts (RFC 4862 section
-    /// 5.4.2): another solicitation from the unspecified address to the
-    /// address's solicited-node group, `RetransTimer` after the last, or,
-    /// all sent and `RetransTimer` passed, the verdict.
+    /// The test of the tentative address at `at` finishes once all
+    /// solicitations went and `RetransTimer` passed (RFC 4862 section 5.4).
     fn dad_timer(&mut self, now: u64, at: usize) {
         let own = self.nd.own.as_ref()[at];
         let transmits = u32::from(self.nd.dad_transmits);
-        if own.dad.sent < transmits {
-            let group = nd::solicited_node(own.address);
-            let sent = self.owe_nd(NdOut {
-                header: ndp::Header::NeighborSolicitation {
-                    target: own.address,
-                },
-                source: 0,
-                destination: group,
-                to: nd::group_link(group),
-                option: LinkOption::Nothing,
-            });
-            if sent {
-                let deadline = now.saturating_add(self.nd.retrans_ms);
-                let tested = &mut self.nd.own.as_mut()[at];
-                tested.dad.sent += 1;
-                tested.last = now;
-                tested.deadline = deadline;
-            }
-            return;
-        }
         let verdict = nd::dad_done(transmits, self.nd.retrans_ms, own.last, now, own.dad);
         if matches!(verdict, Verdict::Unique) {
             self.nd.own.as_mut()[at].state = OwnState::Assigned;
             self.nd.own.as_mut()[at].deadline = u64::MAX;
-            self.nd.generation += 1;
+            self.nd.generation = self.nd.generation.wrapping_add(1);
+            let _ = self.owe_up(crate::OwedUp::Address(AddressReport::Assigned(own.address)));
         }
     }
 
     /// The timer of the neighbour `n` ran out (RFC 4861 section 7.3.3).
     fn neighbour_timer(&mut self, now: u64, n: Neighbour6) {
-        let event = match n.entry.reach {
-            Reach::Reachable => Event::ReachableTimeout,
-            Reach::Delay => Event::DelayTimeout,
-            Reach::Incomplete | Reach::Probe => Event::RetransTimeout(n.sent),
+        let (event, duration) = match n.entry.reach {
+            Reach::Reachable => (Event::ReachableTimeout, self.nd.reachable_ms),
+            Reach::Delay => (Event::DelayTimeout, DELAY_FIRST_PROBE_TIME_MS),
+            Reach::Incomplete | Reach::Probe => (Event::RetransTimeout(n.sent), self.nd.retrans_ms),
             Reach::Stale => return,
         };
+        if !crate::elapsed(now, n.since, duration) {
+            return;
+        }
         let (after, actions) = nd::nud_step(Some(n.entry), event);
         self.apply6(now, n.address, after, actions, Confirmed::No);
     }
 
-    /// A Router Solicitation to all-routers (RFC 4861 sections 4.1 and
-    /// 6.3.7), from an assigned address with this interface's link-layer
-    /// address, else from the unspecified address without it; the next
-    /// `RTR_SOLICITATION_INTERVAL` later, `MAX_RTR_SOLICITATIONS` in all.
-    fn router_solicitation(&mut self, now: u64) {
+    /// Removes any queued anycast Neighbor Advertisement whose RFC 4861
+    /// section 7.2.4 response window has passed.
+    fn expire_anycast_owed(&mut self, now: u64) {
+        let size = self.owed.as_ref().len();
+        let mut k = 0;
+        while k < self.owed_len {
+            let idx = crate::ring_at(self.owed_start, k, size);
+            let item = self.owed.as_ref()[idx];
+            let expired = match item {
+                Owed::Arp(_) => false,
+                Owed::Nd(out) => match out.anycast_at {
+                    When::At(t) => crate::elapsed(now, t, MAX_RTR_SOLICITATION_DELAY_MS + 1),
+                    When::Never => false,
+                },
+            };
+            if expired {
+                let _ = self.pop_owed(k);
+            } else {
+                k += 1;
+            }
+        }
+    }
+
+    /// Removes any queued anycast NA whose RFC 4861 section 7.2.4 response
+    /// window passed, starts resolution for uncached unicast NA destinations,
+    /// then updates each queued unicast NA's link-layer status against the
+    /// resulting Neighbor Cache without further cache evictions.
+    pub fn prune_owed(&mut self, now: u64) {
+        if now >= self.due {
+            self.timers(now);
+        }
+        self.expire_anycast_owed(now);
+        let size = self.owed.as_ref().len();
+        let mut k = 0;
+        while k < self.owed_len {
+            let idx = crate::ring_at(self.owed_start, k, size);
+            let item = self.owed.as_ref()[idx];
+            match item {
+                Owed::Arp(_) => {}
+                Owed::Nd(out) => {
+                    if (out.destination != ALL_NODES) & self.nd.entry(out.destination).is_none() {
+                        self.resolve6_now(now, out.destination);
+                    }
+                }
+            }
+            k += 1;
+        }
+        let mut j = 0;
+        while j < self.owed_len {
+            let idx = crate::ring_at(self.owed_start, j, size);
+            let item = self.owed.as_ref()[idx];
+            match item {
+                Owed::Arp(_) => {
+                    j += 1;
+                }
+                Owed::Nd(mut out) => {
+                    if out.destination == ALL_NODES {
+                        j += 1;
+                    } else if let Some(link) = self.nd.resolved(out.destination) {
+                        out.to = link;
+                        out.target_link = TargetLink::Known;
+                        self.owed.as_mut()[idx] = Owed::Nd(out);
+                        j += 1;
+                    } else {
+                        let tl = out.target_link;
+                        if matches!(tl, TargetLink::Resolve) {
+                            j += 1;
+                        } else {
+                            out.target_link = TargetLink::Resolve;
+                            self.owed.as_mut()[idx] = Owed::Nd(out);
+                            if self.unresolved_owed_count() >= size {
+                                self.drop_oldest_unresolved();
+                            } else {
+                                j += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Offset in `0..self.owed_len` of the first queued frame ready to emit
+    /// (ARP, multicast NA, or resolved unicast NA), or `self.owed_len` when
+    /// every queued frame is awaiting Neighbor Cache resolution.
+    #[must_use]
+    pub fn ready_owed_offset(&self) -> usize {
+        let places = self.owed.as_ref();
+        let size = places.len();
+        let mut k = 0;
+        while k < self.owed_len {
+            let idx = crate::ring_at(self.owed_start, k, size);
+            let item = places[idx];
+            match item {
+                Owed::Arp(_) => return k,
+                Owed::Nd(out) => {
+                    let tl = out.target_link;
+                    if matches!(tl, TargetLink::Known) {
+                        return k;
+                    }
+                }
+            }
+            k += 1;
+        }
+        self.owed_len
+    }
+
+    /// The first tentative address whose DAD solicitation is ready at `now`,
+    /// or `own_len`.
+    fn ready_dad(&self, now: u64) -> usize {
+        let transmits = u32::from(self.nd.dad_transmits);
+        let owned = self.nd.owned();
+        let mut at = 0;
+        while at < owned.len() {
+            let own = owned[at];
+            let ready = (own.dad.sent == 0) | crate::elapsed(now, own.last, self.nd.retrans_ms);
+            if matches!(own.state, OwnState::Tentative) & (own.dad.sent < transmits) & ready {
+                return at;
+            }
+            at += 1;
+        }
+        owned.len()
+    }
+
+    /// The first neighbour whose solicitation is ready at `now`, or
+    /// `cache_len()`.
+    fn ready_ns(&self, now: u64) -> usize {
+        let count = self.nd.cache_len();
+        if self.nd.assigned_source() == 0 {
+            return count;
+        }
+        let cache = self.nd.cache.as_ref();
+        let mut place = 0;
+        while place < count {
+            let n = cache[place];
+            if (n.address != 0)
+                & !matches!(n.want_ns, Solicit::Nothing)
+                & self.ns_ready(n.last_ns, now)
+            {
+                return place;
+            }
+            place += 1;
+        }
+        count
+    }
+
+    /// Whether a Router Solicitation is ready to emit at `now`.
+    const fn ready_rs(&self, now: u64) -> bool {
+        if (self.nd.solicit_at == u64::MAX) | (self.nd.solicitations >= MAX_RTR_SOLICITATIONS) {
+            return false;
+        }
+        if self.nd.solicitations == 0 {
+            crate::elapsed(now, self.nd.enabled_at, self.nd.rs_delay)
+                & !crate::elapsed(now, self.nd.enabled_at, MAX_RTR_SOLICITATION_DELAY_MS + 1)
+        } else {
+            crate::when_elapsed(self.nd.last_rs, now, RTR_SOLICITATION_INTERVAL_MS)
+        }
+    }
+
+    /// The length of the next on-demand Neighbor Discovery frame ready at
+    /// `now` (DAD NS, NUD NS, or RS), or zero for none.
+    #[must_use]
+    pub fn nd_ready_len(&self, now: u64) -> usize {
+        if self.ready_dad(now) < self.nd.own_len {
+            return crate::HEADER + ndwire::IPV6_HEADER + 24;
+        }
+        if self.ready_ns(now) < self.nd.cache_len() {
+            return crate::HEADER + ndwire::IPV6_HEADER + 24 + 8;
+        }
+        if self.ready_rs(now) {
+            let opt = if self.nd.assigned_source() == 0 { 0 } else { 8 };
+            return crate::HEADER + ndwire::IPV6_HEADER + 8 + opt;
+        }
+        0
+    }
+
+    /// Writes the next on-demand Neighbor Discovery frame ready at `now`
+    /// into `out` and advances its state; answers whether one was written.
+    pub fn write_nd_ready(&mut self, now: u64, out: &mut [u8]) -> bool {
+        let dad = self.ready_dad(now);
+        if dad < self.nd.own_len {
+            self.emit_dad(now, dad, out);
+            return true;
+        }
+        let ns = self.ready_ns(now);
+        if ns < self.nd.cache_len() {
+            self.emit_ns(now, ns, out);
+            return true;
+        }
+        if self.ready_rs(now) {
+            self.emit_rs(now, out);
+            return true;
+        }
+        false
+    }
+
+    /// Emits the DAD solicitation for `self.nd.own[at]`.
+    fn emit_dad(&mut self, now: u64, at: usize, out: &mut [u8]) {
+        let target = self.nd.own.as_ref()[at].address;
+        let group = nd::solicited_node(target);
+        let msg = NdOut {
+            header: ndp::Header::NeighborSolicitation { target },
+            source: 0,
+            destination: group,
+            to: nd::group_link(group),
+            option: LinkOption::Nothing,
+            anycast_at: When::Never,
+            target_link: TargetLink::Known,
+        };
+        crate::write_header(out, msg.to, self.address, crate::IPV6);
+        ndwire::write(&msg, self.address, &mut out[crate::HEADER..]);
+        let deadline = active_at(now.saturating_add(self.nd.retrans_ms));
+        let tested = &mut self.nd.own.as_mut()[at];
+        tested.dad.sent += 1;
+        tested.last = now;
+        tested.deadline = deadline;
+        self.due = self.next_due();
+    }
+
+    /// Emits the NUD solicitation for `self.nd.cache[place]`.
+    fn emit_ns(&mut self, now: u64, place: usize, out: &mut [u8]) {
+        let n = self.nd.cache.as_ref()[place];
+        let source = self.nd.assigned_source();
+        let (destination, to) = match n.want_ns {
+            Solicit::Multicast => {
+                let group = nd::solicited_node(n.address);
+                (group, nd::group_link(group))
+            }
+            Solicit::Unicast | Solicit::Nothing => (n.address, n.entry.link),
+        };
+        let msg = NdOut {
+            header: ndp::Header::NeighborSolicitation { target: n.address },
+            source,
+            destination,
+            to,
+            option: LinkOption::Source,
+            anycast_at: When::Never,
+            target_link: TargetLink::Known,
+        };
+        crate::write_header(out, msg.to, self.address, crate::IPV6);
+        ndwire::write(&msg, self.address, &mut out[crate::HEADER..]);
+        let deadline = match n.entry.reach {
+            Reach::Incomplete | Reach::Probe => active_at(now.saturating_add(self.nd.retrans_ms)),
+            Reach::Reachable => active_at(now.saturating_add(self.nd.reachable_ms)),
+            Reach::Delay => active_at(now.saturating_add(DELAY_FIRST_PROBE_TIME_MS)),
+            Reach::Stale => u64::MAX,
+        };
+        let entry = &mut self.nd.cache.as_mut()[place];
+        entry.want_ns = Solicit::Nothing;
+        entry.sent = entry.sent.saturating_add(1);
+        entry.since = now;
+        entry.last_ns = When::At(now);
+        entry.deadline = deadline;
+        self.due = self.next_due();
+    }
+
+    /// Emits a Router Solicitation at `now`.
+    fn emit_rs(&mut self, now: u64, out: &mut [u8]) {
         let source = self.nd.assigned_source();
         let option = if source == 0 {
             LinkOption::Nothing
         } else {
             LinkOption::Source
         };
-        let sent = self.owe_nd(NdOut {
+        let msg = NdOut {
             header: ndp::Header::RouterSolicitation,
             source,
             destination: ALL_ROUTERS,
             to: nd::group_link(ALL_ROUTERS),
             option,
-        });
-        if !sent {
-            return;
-        }
+            anycast_at: When::Never,
+            target_link: TargetLink::Known,
+        };
+        crate::write_header(out, msg.to, self.address, crate::IPV6);
+        ndwire::write(&msg, self.address, &mut out[crate::HEADER..]);
         self.nd.solicitations += 1;
+        self.nd.last_rs = When::At(now);
         self.nd.solicit_at = if self.nd.solicitations < MAX_RTR_SOLICITATIONS {
-            now.saturating_add(RTR_SOLICITATION_INTERVAL_MS)
+            active_at(now.saturating_add(RTR_SOLICITATION_INTERVAL_MS))
         } else {
             u64::MAX
         };
+        self.due = self.next_due();
     }
 
     /// The earliest timer of Neighbor Discovery.
@@ -658,8 +1268,16 @@ impl<M: Memory> Link<M> {
         let mut place = 0;
         while place < cache.len() {
             let n = cache[place];
-            if (n.address != 0) & (n.deadline < due) {
-                due = n.deadline;
+            if n.address != 0 {
+                if n.deadline < due {
+                    due = n.deadline;
+                }
+                if !matches!(n.want_ns, Solicit::Nothing) {
+                    let ready = active_at(self.ns_ready_at(n.last_ns));
+                    if ready < due {
+                        due = ready;
+                    }
+                }
             }
             place += 1;
         }
@@ -674,6 +1292,11 @@ impl<M: Memory> Link<M> {
         }
         due
     }
+}
+
+/// An active deadline, never `u64::MAX` (which means no timer).
+const fn active_at(at: u64) -> u64 {
+    if at == u64::MAX { u64::MAX - 1 } else { at }
 }
 
 /// Whether two states are the same.

@@ -11,6 +11,7 @@ public import FictionetLayerTcp.Groups.DEFERRED_OWED
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.after
+public import FictionetLayerTcp.Groups.Tcp_step_clock
 public import FictionetLayerTcp.Groups.Tcp_choose_len_loop0
 public import FictionetLayerTcp.Groups.output_Conn_resent
 public import FictionetLayerTcp.Groups.output_Conn_begin_syn
@@ -92,15 +93,16 @@ def Tcp.write_chosen
   Result ((Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) ×
     (Slice Std.U8))
   := do
-  match self.prepared with
-  | Prepared.Nothing => ok (self, out)
+  let (now1, self1) ← Tcp.step_clock memoryMemoryInst self now
+  match self1.prepared with
+  | Prepared.Nothing => ok (self1, out)
   | Prepared.Reset =>
-    let (self1, out1) ← Tcp.write_reset memoryMemoryInst self out
-    ok ({ self1 with prepared := Prepared.Nothing }, out1)
+    let (self2, out1) ← Tcp.write_reset memoryMemoryInst self1 out
+    ok ({ self2 with prepared := Prepared.Nothing }, out1)
   | Prepared.Row row =>
     let (o, row_mut_back) ←
       memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
-        self.rows row
+        self1.rows row
     let (t, out1) ←
       match o with
       | none => let t1 := row_mut_back none
@@ -113,7 +115,7 @@ def Tcp.write_chosen
             memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
             memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
             memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst conn
-            self.built out
+            self1.built out
         let t1 ←
           if b
           then
@@ -124,7 +126,7 @@ def Tcp.write_chosen
                 memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                 memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
                 memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst conn
-                self.built now
+                self1.built now1
             ok (row_mut_back (some conn1))
           else ok (row_mut_back o)
         ok (t1, out2)
@@ -132,12 +134,12 @@ def Tcp.write_chosen
     let i ← memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count t
     if next < i
     then
-      ok ({ self with rows := t, turn := next, prepared := Prepared.Nothing },
+      ok ({ self1 with rows := t, turn := next, prepared := Prepared.Nothing },
         out1)
     else
       ok
-        ({ self with rows := t, turn := 0#usize, prepared := Prepared.Nothing },
-        out1)
+        ({ self1 with rows := t, turn := 0#usize, prepared := Prepared.Nothing
+         }, out1)
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::pull]:
     Source: 'layers/tcp/src/lib.rs'
@@ -179,15 +181,16 @@ def Tcp.unsent_chosen
   (now : Std.U64) :
   Result (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   := do
-  match self.prepared with
-  | Prepared.Nothing => ok self
+  let (now1, self1) ← Tcp.step_clock memoryMemoryInst self now
+  match self1.prepared with
+  | Prepared.Nothing => ok self1
   | Prepared.Reset =>
-    let (_, self1) ← Tcp.take_owed memoryMemoryInst self
-    ok { self1 with prepared := Prepared.Nothing }
+    let (_, self2) ← Tcp.take_owed memoryMemoryInst self1
+    ok { self2 with prepared := Prepared.Nothing }
   | Prepared.Row row =>
     let (o, row_mut_back) ←
       memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
-        self.rows row
+        self1.rows row
     let t ←
       match o with
       | none => ok (row_mut_back none)
@@ -199,13 +202,15 @@ def Tcp.unsent_chosen
             memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
             memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
             memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst conn
-            self.built now
+            self1.built now1
         ok (row_mut_back (some conn1))
     let next ← row + 1#usize
     let i ← memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count t
     if next < i
-    then ok { self with rows := t, turn := next, prepared := Prepared.Nothing }
+    then
+      ok { self1 with rows := t, turn := next, prepared := Prepared.Nothing }
     else
-      ok { self with rows := t, turn := 0#usize, prepared := Prepared.Nothing }
+      ok
+        { self1 with rows := t, turn := 0#usize, prepared := Prepared.Nothing }
 
 end fictionet_layer_tcp

@@ -48,7 +48,7 @@ use fictionet_core::layer::{Arrival, Header, Holds, Layer, PairRefusal, Pulled, 
 use fictionet_interface_datagrams::{
     Datagram, Errored, IpSend, PortUnreachable, SendRefusal, Up, Upward, length,
 };
-use fictionet_interface_packets::{Frame, IpInput, LinkCast, Taken};
+use fictionet_interface_packets::{Frame, IpInput, LinkCast, Taken, ToIp};
 use fictionet_proto_ip::{ipv4, ipv6};
 
 /// What IP hands its transports: a datagram or an ICMP error for one.
@@ -890,7 +890,7 @@ impl<M: Memory> Ip<M> {
 
 /// IP as a layer between the link and the transports.
 impl<'a, M: Memory> Takes<'a> for Ip<M> {
-    type Below = IpInput<&'a [u8]>;
+    type Below = ToIp<&'a [u8]>;
     type Above = Above<'a>;
     type Refusal = Taken;
     type UpperRefusal = Refusal<'a>;
@@ -900,16 +900,19 @@ impl<'a, M: Memory> Takes<'a> for Ip<M> {
         reason = "fusing IPv4 arrival with Chain::arrive avoids spilling Arrival onto the stack"
     )]
     #[inline(always)]
-    fn arrive(&mut self, now: u64, below: IpInput<&'a [u8]>) -> Arrival<Above<'a>, Taken> {
+    fn arrive(&mut self, now: u64, below: ToIp<&'a [u8]>) -> Arrival<Above<'a>, Taken> {
         match below {
-            IpInput::Ipv4 { bytes, link } => v4::arrive(self, now, link, bytes),
-            IpInput::Ipv6 { bytes, multicast } => {
+            ToIp::Packet(IpInput::Ipv4 { bytes, link }) => v4::arrive(self, now, link, bytes),
+            ToIp::Packet(IpInput::Ipv6 { bytes, multicast }) => {
                 if self.host.routes6_len != 0 {
                     self.host.set_now(now);
                 }
                 v6::arrive(self, now, cast6(multicast), bytes)
             }
-            IpInput::Failure(_) => Arrival::Done,
+            ToIp::Packet(IpInput::Failure(_))
+            | ToIp::Address(_)
+            | ToIp::Unreachable(_)
+            | ToIp::Parameters(_) => Arrival::Done,
         }
     }
 

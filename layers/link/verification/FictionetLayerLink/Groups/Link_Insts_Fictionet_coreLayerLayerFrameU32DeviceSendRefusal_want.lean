@@ -3,11 +3,11 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfacePackets.Groups.Frame
-public import FictionetLayerLink.Groups.Neighbour
+public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.nd_Nd_is_router_loop
-public import FictionetLayerLink.Groups.Link_resolve4
+public import FictionetLayerLink.Groups.discovery_Link_resolve6
 public import FictionetLayerLink.Groups.Link_advance
+public import FictionetLayerLink.Groups.Link_ask_at
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -51,9 +51,9 @@ def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
     match request.next_hop with
     | fictionet_core.addresses.Address.V4 a =>
       let i ← lift (core.num.U32.from_be_bytes a)
-      Link.resolve4 memoryMemoryInst self1 now i
+      Link.resolve4 memoryMemoryInst self1 self1.now i
     | fictionet_core.addresses.Address.V6 a =>
       let i ← lift (core.num.U128.from_be_bytes a)
-      discovery.Link.resolve6 memoryMemoryInst self1 now i
+      discovery.Link.resolve6 memoryMemoryInst self1 self1.now i
 
 end fictionet_layer_link

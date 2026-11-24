@@ -38,13 +38,4 @@ structure nd.Entry where
   link : Array Std.U8 6#usize
   router : nd.IsRouter
 
-/-- [fictionet_layer_link::nd::Neighbour6]
-    Source: 'layers/link/src/nd.rs'
-    Visibility: public -/
-structure nd.Neighbour6 where
-  address : Std.U128
-  entry : nd.Entry
-  deadline : Std.U64
-  sent : Std.U8
-
 end fictionet_layer_link

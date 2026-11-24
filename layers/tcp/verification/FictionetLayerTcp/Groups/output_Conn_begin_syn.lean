@@ -12,7 +12,7 @@ public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.seq_wire
 public import FictionetLayerTcp.Groups.output_Built
-public import FictionetLayerTcp.Groups.output_Conn_fill_sack_loop
+public import FictionetLayerTcp.Groups.output_Conn_sack_blocks_cap
 public import FictionetLayerTcp.Groups.output_Conn_needs_full_header
 public import FictionetLayerTcp.Groups.ring_Ring_run_at
 @[expose] public section

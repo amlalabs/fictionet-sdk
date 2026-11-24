@@ -2,10 +2,12 @@
 module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.Errored
+public import FictionetInterfaceDatagrams.Groups.ErroredSharedASliceU8_bytes
 public import FictionetInterfaceDatagrams.Groups.ErroredSharedASliceU8_header_at
 public import FictionetInterfaceDatagrams.Groups.ErroredSharedASliceU8_original_header
 public import FictionetInterfaceDatagrams.Groups.ErroredSharedASliceU8_quoted
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
+public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetLayerTcp.Groups.conn_Ecn
 public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.conn_State
@@ -83,7 +85,7 @@ def user.Conn.abort
   assemble.Run)) (self : conn.Conn B E) :
   Result ((core.result.Result Unit user.CallError) × (conn.Conn B E))
   := do
-  let o ← user.Conn.abort_refusal { self with owes := true }
+  let o ← user.Conn.abort_refusal self
   match o with
   | none =>
     let sends ←
@@ -118,7 +120,7 @@ def user.Conn.abort
       arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst
-        { self with owes := true, agreed := a, send := s, reset := r }
+        { self with agreed := a, send := s, reset := r }
     let r1 ←
       ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
         self1.send.buffer
@@ -135,7 +137,7 @@ def user.Conn.abort
           send := { self1.send with buffer := r1 },
           recv := { self1.recv with buffer := r2, early := r3 }
       })
-  | some e => ok (core.result.Result.Err e, { self with owes := true })
+  | some e => ok (core.result.Result.Err e, self)
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::report]:
     Source: 'layers/tcp/src/lib.rs'
@@ -148,92 +150,110 @@ def Tcp.report
   (e : fictionet_interface_datagrams.Errored (Slice Std.U8)) :
   Result (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   := do
-  let quoted ← fictionet_interface_datagrams.ErroredSharedASliceU8.quoted e
-  let i := Slice.len quoted
-  if i < 8#usize
+  if e.protocol != 6#u8
   then ok self
   else
-    let s ←
-      fictionet_interface_datagrams.ErroredSharedASliceU8.original_header e
-    let o ← quoted_ends s
-    match o with
-    | none => ok self
-    | some p =>
-      let (source, destination) := p
-      let o1 ← network_of source destination
-      match o1 with
-      | none => ok self
-      | some network =>
-        let i1 ← Slice.index_usize quoted 0#usize
-        let i2 ← lift (core.convert.num.FromU16U8.from i1)
-        let i3 ← i2 <<< 8#i32
-        let i4 ← Slice.index_usize quoted 1#usize
-        let i5 ← lift (core.convert.num.FromU16U8.from i4)
-        let i6 ← lift (i3 ||| i5)
-        let i7 ← Slice.index_usize quoted 2#usize
-        let i8 ← lift (core.convert.num.FromU16U8.from i7)
-        let i9 ← i8 <<< 8#i32
-        let i10 ← Slice.index_usize quoted 3#usize
-        let i11 ← lift (core.convert.num.FromU16U8.from i10)
-        let i12 ← lift (i9 ||| i11)
-        let i13 ← Slice.index_usize quoted 4#usize
-        let i14 ← lift (core.convert.num.FromU32U8.from i13)
-        let i15 ← i14 <<< 24#i32
-        let i16 ← Slice.index_usize quoted 5#usize
-        let i17 ← lift (core.convert.num.FromU32U8.from i16)
-        let i18 ← i17 <<< 16#i32
-        let i19 ← lift (i15 ||| i18)
-        let i20 ← Slice.index_usize quoted 6#usize
-        let i21 ← lift (core.convert.num.FromU32U8.from i20)
-        let i22 ← i21 <<< 8#i32
-        let i23 ← lift (i19 ||| i22)
-        let i24 ← Slice.index_usize quoted 7#usize
-        let i25 ← lift (core.convert.num.FromU32U8.from i24)
-        let quoted_seq ← lift (i23 ||| i25)
-        let o2 ←
-          Tcp.connection memoryMemoryInst self
-            { network, local_port := i6, remote_port := i12 }
-        match o2 with
+    let s ← fictionet_interface_datagrams.ErroredSharedASliceU8.bytes e
+    let i := Slice.len s
+    if i < 2#usize
+    then ok self
+    else
+      let quoted ←
+        fictionet_interface_datagrams.ErroredSharedASliceU8.quoted e
+      let i1 := Slice.len quoted
+      if i1 < 8#usize
+      then ok self
+      else
+        let s1 ←
+          fictionet_interface_datagrams.ErroredSharedASliceU8.original_header e
+        let o ← quoted_ends s1
+        match o with
         | none => ok self
-        | some «at» =>
-          let message ←
-            fictionet_interface_datagrams.ErroredSharedASliceU8.message e
-          let v6 ← fictionet_interface_datagrams.ErroredSharedASliceU8.ipv6 e
-          let (o3, row_mut_back) ←
-            memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
-              self.rows «at»
-          let (t, reported) ←
-            match o3 with
-            | none => let t1 := row_mut_back none
-                      ok (t1, false)
-            | some row =>
-              do
-              let (e1, row1) ←
-                icmp.Conn.icmp_error
-                  memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                  memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                  memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                  memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row
-                  message v6 quoted_seq
-              let b ←
-                match e1 with
-                | icmp.Effect.Kept => ok false
-                | icmp.Effect.Abort => ok true
-              if b
-              then
-                let (_, row2) ←
-                  user.Conn.abort
-                    memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                    memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                    memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                    memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row1
-                let t1 := row_mut_back (some row2)
-                ok (t1, row2.reports.pending)
-              else
-                let t1 := row_mut_back (some row1)
-                ok (t1, row1.reports.pending)
-          if reported
-          then ok { self with rows := t, reports_owed := true }
-          else ok { self with rows := t }
+        | some p =>
+          let (source, destination) := p
+          let o1 ← network_of source destination
+          match o1 with
+          | none => ok self
+          | some network =>
+            let v6 ←
+              fictionet_interface_datagrams.ErroredSharedASliceU8.ipv6 e
+            let b ←
+              match network with
+              | fictionet_proto_tcp.segment.Network.V4 _ _ => ok false
+              | fictionet_proto_tcp.segment.Network.V6 _ _ => ok true
+            if v6 != b
+            then ok self
+            else
+              let i2 ← Slice.index_usize quoted 0#usize
+              let i3 ← lift (core.convert.num.FromU16U8.from i2)
+              let i4 ← i3 <<< 8#i32
+              let i5 ← Slice.index_usize quoted 1#usize
+              let i6 ← lift (core.convert.num.FromU16U8.from i5)
+              let i7 ← lift (i4 ||| i6)
+              let i8 ← Slice.index_usize quoted 2#usize
+              let i9 ← lift (core.convert.num.FromU16U8.from i8)
+              let i10 ← i9 <<< 8#i32
+              let i11 ← Slice.index_usize quoted 3#usize
+              let i12 ← lift (core.convert.num.FromU16U8.from i11)
+              let i13 ← lift (i10 ||| i12)
+              let i14 ← Slice.index_usize quoted 4#usize
+              let i15 ← lift (core.convert.num.FromU32U8.from i14)
+              let i16 ← i15 <<< 24#i32
+              let i17 ← Slice.index_usize quoted 5#usize
+              let i18 ← lift (core.convert.num.FromU32U8.from i17)
+              let i19 ← i18 <<< 16#i32
+              let i20 ← lift (i16 ||| i19)
+              let i21 ← Slice.index_usize quoted 6#usize
+              let i22 ← lift (core.convert.num.FromU32U8.from i21)
+              let i23 ← i22 <<< 8#i32
+              let i24 ← lift (i20 ||| i23)
+              let i25 ← Slice.index_usize quoted 7#usize
+              let i26 ← lift (core.convert.num.FromU32U8.from i25)
+              let quoted_seq ← lift (i24 ||| i26)
+              let o2 ←
+                Tcp.connection memoryMemoryInst self
+                  { network, local_port := i7, remote_port := i13 }
+              match o2 with
+              | none => ok self
+              | some «at» =>
+                let message ←
+                  fictionet_interface_datagrams.ErroredSharedASliceU8.message e
+                let (o3, row_mut_back) ←
+                  memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
+                    self.rows «at»
+                let (t, reported) ←
+                  match o3 with
+                  | none => let t1 := row_mut_back none
+                            ok (t1, false)
+                  | some row =>
+                    do
+                    let (e1, row1) ←
+                      icmp.Conn.icmp_error
+                        memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                        memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                        memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                        memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                        row message v6 quoted_seq
+                    let b1 ←
+                      match e1 with
+                      | icmp.Effect.Kept => ok false
+                      | icmp.Effect.Abort => ok true
+                    if b1
+                    then
+                      let (_, row2) ←
+                        user.Conn.abort
+                          memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                          memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                          memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                          memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                          row1
+                      let t1 := row_mut_back (some row2)
+                      ok (t1, row2.reports.pending)
+                    else
+                      let t1 := row_mut_back (some row1)
+                      ok (t1, row1.reports.pending)
+                if reported
+                then ok { self with rows := t, reports_owed := true }
+                else ok { self with rows := t }
 
 end fictionet_layer_tcp

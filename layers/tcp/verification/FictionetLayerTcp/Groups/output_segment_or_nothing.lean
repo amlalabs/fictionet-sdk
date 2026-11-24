@@ -82,20 +82,20 @@ def output.Conn.plan_new
       let i ← lift (self.cold_mask &&& conn.COLD_TX)
       if i != 0#u8
       then
-        if self.ecn.timer_hold
-        then
-          output.Conn.plan_ecn_hold coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst
-            {
-              self
-                with
-                keep_alive_owed := owed, send := { self.send with fin := f }
-            } unsent
-        else
-          let text ←
-            if unsent > 0#u64
-            then
+        output.Conn.plan_new_cold coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
+          {
+            self
+              with
+              keep_alive_owed := owed, send := { self.send with fin := f }
+          } unsent
+      else
+        let (a, text) ←
+          if unsent > 0#u64
+          then
+            do
+            let text1 ←
               output.Conn.sendable_unsent coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
                 coreconvertAsMutESliceRunInst
@@ -104,93 +104,9 @@ def output.Conn.plan_new
                     with
                     keep_alive_owed := owed,
                     send := { self.send with fin := f }
-                } unsent
-            else ok 0#u64
-          let fin ←
-            output.Conn.fin_goes coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst
-              {
-                self
-                  with
-                  keep_alive_owed := owed, send := { self.send with fin := f }
-              } text unsent
-          if (text > 0#u64) || fin
-          then
-            let flags ←
-              if text > 0#u64
-              then ok (arrive.ACK ||| arrive.PSH)
-              else ok arrive.ACK
-            if fin
-            then
-              let flags1 ← lift (flags ||| arrive.FIN)
-              ok (output.Planned.Segment
-                { seq := self.send.next, text, flags := flags1 })
-            else
-              ok (output.Planned.Segment
-                { seq := self.send.next, text, flags })
-          else
-            let b2 ← seq.reached self.timers.persist self.now
-            if b2 && (unsent > 0#u64)
-            then
-              let fits ←
-                output.Conn.fits coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                  coreconvertAsMutESliceRunInst
-                  {
-                    self
-                      with
-                      keep_alive_owed := owed,
-                      send := { self.send with fin := f }
-                  } unsent
-              let i1 ← lift (arrive.ACK ||| arrive.PSH)
-              if fits > 0#u64
-              then
-                ok (output.Planned.Segment
-                  { seq := self.send.next, text := fits, flags := i1 })
-              else
-                ok (output.Planned.Segment
-                  { seq := self.send.next, text := 1#u64, flags := i1 })
-            else
-              let b3 ←
-                match owed with
-                | conn.KeepAlive.No => ok false
-                | conn.KeepAlive.Owed => ok true
-              if b3 && (self.send.max = self.send.una)
-              then
-                let i1 ← self.send.next - 1#u64
-                ok (output.Planned.Segment
-                  { seq := i1, text := 0#u64, flags := arrive.ACK })
-              else
-                let o ←
-                  output.Conn.plan_ack coreconvertAsRefBSliceU8Inst
-                    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                    coreconvertAsMutESliceRunInst
-                    {
-                      self
-                        with
-                        keep_alive_owed := owed,
-                        send := { self.send with fin := f }
-                    }
-                match o with
-                | none =>
-                  if unsent > 0#u64
-                  then ok output.Planned.Held
-                  else ok output.Planned.Nothing
-                | some p => ok (output.Planned.Segment p)
-      else
-        let text ←
-          if unsent > 0#u64
-          then
-            output.Conn.sendable_unsent coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst
-              {
-                self
-                  with
-                  keep_alive_owed := owed, send := { self.send with fin := f }
-              } unsent
-          else ok 0#u64
+                } unsent self.agreed.send_mss
+            ok (self.agreed, text1)
+          else ok (self.agreed, 0#u64)
         let fin ←
           output.Conn.fin_goes coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -198,7 +114,9 @@ def output.Conn.plan_new
             {
               self
                 with
-                keep_alive_owed := owed, send := { self.send with fin := f }
+                keep_alive_owed := owed,
+                agreed := a,
+                send := { self.send with fin := f }
             } text unsent
         if (text > 0#u64) || fin
         then
@@ -225,8 +143,9 @@ def output.Conn.plan_new
                   self
                     with
                     keep_alive_owed := owed,
+                    agreed := a,
                     send := { self.send with fin := f }
-                } unsent
+                } unsent a.send_mss
             let i1 ← lift (arrive.ACK ||| arrive.PSH)
             if fits > 0#u64
             then
@@ -254,6 +173,7 @@ def output.Conn.plan_new
                     self
                       with
                       keep_alive_owed := owed,
+                      agreed := a,
                       send := { self.send with fin := f }
                   }
               match o with
@@ -266,85 +186,24 @@ def output.Conn.plan_new
     let i ← lift (self.cold_mask &&& conn.COLD_TX)
     if i != 0#u8
     then
-      if self.ecn.timer_hold
-      then
-        output.Conn.plan_ecn_hold coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst self unsent
-      else
-        let text ←
-          if unsent > 0#u64
-          then
-            output.Conn.sendable_unsent coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst self unsent
-          else ok 0#u64
-        let fin ←
-          output.Conn.fin_goes coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst self text unsent
-        if (text > 0#u64) || fin
-        then
-          let flags ←
-            if text > 0#u64
-            then ok (arrive.ACK ||| arrive.PSH)
-            else ok arrive.ACK
-          if fin
-          then
-            let flags1 ← lift (flags ||| arrive.FIN)
-            ok (output.Planned.Segment
-              { seq := self.send.next, text, flags := flags1 })
-          else
-            ok (output.Planned.Segment { seq := self.send.next, text, flags })
-        else
-          let b ← seq.reached self.timers.persist self.now
-          if b && (unsent > 0#u64)
-          then
-            let fits ←
-              output.Conn.fits coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                coreconvertAsMutESliceRunInst self unsent
-            let i1 ← lift (arrive.ACK ||| arrive.PSH)
-            if fits > 0#u64
-            then
-              ok (output.Planned.Segment
-                { seq := self.send.next, text := fits, flags := i1 })
-            else
-              ok (output.Planned.Segment
-                { seq := self.send.next, text := 1#u64, flags := i1 })
-          else
-            let b1 ←
-              match self.keep_alive_owed with
-              | conn.KeepAlive.No => ok false
-              | conn.KeepAlive.Owed => ok true
-            if b1 && (self.send.max = self.send.una)
-            then
-              let i1 ← self.send.next - 1#u64
-              ok (output.Planned.Segment
-                { seq := i1, text := 0#u64, flags := arrive.ACK })
-            else
-              let o ←
-                output.Conn.plan_ack coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                  coreconvertAsMutESliceRunInst self
-              match o with
-              | none =>
-                if unsent > 0#u64
-                then ok output.Planned.Held
-                else ok output.Planned.Nothing
-              | some p => ok (output.Planned.Segment p)
+      output.Conn.plan_new_cold coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self unsent
     else
-      let text ←
+      let (a, text) ←
         if unsent > 0#u64
         then
-          output.Conn.sendable_unsent coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst self unsent
-        else ok 0#u64
+          do
+          let text1 ←
+            output.Conn.sendable_unsent coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst self unsent self.agreed.send_mss
+          ok (self.agreed, text1)
+        else ok (self.agreed, 0#u64)
       let fin ←
         output.Conn.fin_goes coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst self text unsent
+          coreconvertAsMutESliceRunInst { self with agreed := a } text unsent
       if (text > 0#u64) || fin
       then
         let flags ←
@@ -364,7 +223,8 @@ def output.Conn.plan_new
           let fits ←
             output.Conn.fits coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst self unsent
+              coreconvertAsMutESliceRunInst { self with agreed := a } unsent
+              a.send_mss
           let i1 ← lift (arrive.ACK ||| arrive.PSH)
           if fits > 0#u64
           then
@@ -387,7 +247,7 @@ def output.Conn.plan_new
             let o ←
               output.Conn.plan_ack coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                coreconvertAsMutESliceRunInst self
+                coreconvertAsMutESliceRunInst { self with agreed := a }
             match o with
             | none =>
               if unsent > 0#u64

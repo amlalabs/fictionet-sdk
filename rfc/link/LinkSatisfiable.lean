@@ -202,7 +202,7 @@ theorem sends_arp_request :
 address sends from the unspecified address to all-routers. -/
 theorem rs_encodes : Nd.Encodes Examples.soliciting .none .rs [] Examples.rsIp Examples.rsWire := by
   refine ⟨Examples.soliciting_wellFormed, by decide, by decide, by decide, by decide, by decide, ?_,
-    by decide +kernel, by simp, rfl, by decide, ?_⟩
+    by decide +kernel, by simp, rfl, by decide, by decide, by decide, by decide, ?_⟩
   · intro i h4 h8
     obtain rfl | rfl | rfl | rfl : i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 := by omega
     all_goals rfl
@@ -303,20 +303,23 @@ def senderX : Sender := { senderY with assigned := fun a => a = xLl, mac := xMac
 /-- X's view as a receiver. -/
 def receiverX : Receiver := ⟨.host, fun _ => none, fun a => a == xLl, fun _ => false, fun _ => false, none⟩
 
-theorem lls_ok : isUnspecified xLl = false ∧ isMulticast xLl = false
-    ∧ isUnspecified yLl = false ∧ isMulticast yLl = false := by decide
+theorem lls_ok : isUnspecified xLl = false ∧ isLoopback xLl = false ∧ isMulticast xLl = false
+    ∧ isUnspecified yLl = false ∧ isLoopback yLl = false ∧ isMulticast yLl = false := by decide
 
 theorem senderY_wellFormed : senderY.WellFormed := by
   refine ⟨by decide, by decide, by decide, fun a h => ?_, fun _ h => by simp [senderY] at h⟩
-  simp only [senderY, or_false] at h; subst h; exact ⟨lls_ok.2.2.1, lls_ok.2.2.2⟩
+  simp only [senderY, or_false] at h; subst h
+  exact ⟨lls_ok.2.2.2.1, lls_ok.2.2.2.2.1, lls_ok.2.2.2.2.2⟩
 
 theorem senderX_wellFormed : senderX.WellFormed := by
   refine ⟨by decide, by decide, by decide, fun a h => ?_, fun _ h => by simp [senderX, senderY] at h⟩
-  simp only [senderX, senderY, or_false] at h; subst h; exact ⟨lls_ok.1, lls_ok.2.1⟩
+  simp only [senderX, senderY, or_false] at h; subst h
+  exact ⟨lls_ok.1, lls_ok.2.1, lls_ok.2.2.1⟩
 
 theorem receiverX_wellFormed : receiverX.WellFormed := by
   refine ⟨fun a h => ?_, fun _ h => by simp [receiverX] at h⟩
-  simp [receiverX] at h; subst h; exact ⟨lls_ok.1, lls_ok.2.1⟩
+  simp [receiverX] at h; subst h
+  exact ⟨lls_ok.1, lls_ok.2.1, lls_ok.2.2.1⟩
 
 /-- Y's link-layer address option, and X's. -/
 def yLinkOpt : RawOption := ⟨optSourceLinkAddr, 1, yMac.toList⟩
@@ -328,7 +331,8 @@ def nsWire : Bytes := build nsIp (.ns xLl) [yLinkOpt]
 
 theorem ns_encodes : Encodes senderY .none (.ns xLl) [yLinkOpt] nsIp nsWire := by
   refine ⟨senderY_wellFormed, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
-    by decide +kernel, ?_, by decide +kernel, ?_, rfl, by decide +kernel, ?_⟩
+    by decide +kernel, ?_, by decide +kernel, ?_, rfl, by decide +kernel, by decide +kernel,
+    by decide +kernel, by decide +kernel, ?_⟩
   · intro i h4 h8
     obtain rfl | rfl | rfl | rfl : i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 := by omega
     all_goals decide +kernel
@@ -337,9 +341,11 @@ theorem ns_encodes : Encodes senderY .none (.ns xLl) [yLinkOpt] nsIp nsWire := b
     refine ⟨?_, ?_⟩
     · unfold optionSenderOk; decide
     · exact ⟨fun _ => rfl, fun h => absurd h (by decide)⟩
-  · refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · exact Or.inl rfl
     · exact Or.inl rfl
+    · decide +kernel
+    · decide +kernel
     · decide +kernel
     · intro h; exact absurd h (by decide +kernel)
     · intro _ _; decide +kernel
@@ -352,7 +358,8 @@ def naWire : Bytes := build naIp naBody [xLinkOpt]
 
 theorem na_encodes : Encodes senderX (.answers nsIp nsWire) naBody [xLinkOpt] naIp naWire := by
   refine ⟨senderX_wellFormed, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
-    by decide +kernel, ?_, by decide +kernel, ?_, rfl, by decide +kernel, ?_⟩
+    by decide +kernel, ?_, by decide +kernel, ?_, rfl, by decide +kernel, by decide +kernel,
+    by decide +kernel, by decide +kernel, ?_⟩
   · exact ⟨by decide +kernel, fun i h5 h8 => by
       obtain rfl | rfl | rfl : i = 5 ∨ i = 6 ∨ i = 7 := by omega
       all_goals decide +kernel⟩
@@ -396,7 +403,8 @@ def prefixInfo : PrefixInfo := ⟨64, true, true, .seconds 86400, .seconds 14400
 theorem ra_encodes : Encodes (Examples.advertiser 600) .none raBody [rLinkOpt, pio] raIp raWire := by
   refine ⟨Examples.advertiser_wellFormed _, by decide +kernel, by decide +kernel, by decide +kernel,
     by decide +kernel, by decide +kernel, show byteAt raWire 5 % 64 = 0 by decide +kernel,
-    by decide +kernel, ?_, rfl, by decide +kernel, ?_⟩
+    by decide +kernel, ?_, rfl, by decide +kernel, by decide +kernel, by decide +kernel,
+    by decide +kernel, ?_⟩
   · intro o m
     simp only [List.mem_cons, List.not_mem_nil, or_false] at m
     rcases m with rfl | rfl
@@ -497,9 +505,9 @@ theorem host_run :
   · refine ⟨by decide, ?_, by decide, by simp⟩
     intro t ht; simp at ht; subst ht; decide
   · exact ⟨by decide, by simp, ⟨8500, rfl, rfl⟩⟩
-  · intro r m
-    simp only [List.mem_singleton] at m; subst m
-    exact ⟨_, List.mem_singleton_self _, le_refl _, fun h => by simp at h, false, rfl⟩
+  · refine ⟨id, Function.injective_id, fun i => ?_⟩
+    fin_cases i
+    exact ⟨le_refl _, fun h => by simp at h, false, rfl⟩
 
 /-- The same run, for the remaining rules of `LinkHostRules` and `LinkNdHost`:
 X picks its own address as the source of its solicitations; selects and
@@ -547,9 +555,8 @@ theorem arp_must_answer (tbl : Arp.Table) : ¬ Arp.Receives station [] yAsks tbl
 /-- RFC 4861 section 7.2.4: a node that sends nothing does not answer Y. -/
 theorem nd_must_answer :
     ¬ Answers false xMac (fun _ => false) (fun _ => false) [(2000, yLl, solicitedNode xLl, xLl)] [] := by
-  intro h
-  obtain ⟨s, m, -⟩ := h _ (List.mem_singleton_self _)
-  cases m
+  rintro ⟨f, -, -⟩
+  exact Fin.elim0 (f ⟨0, by decide⟩)
 
 /-- RFC 4861 section 7.2.2: a node with a packet for an unknown neighbor must
 start address resolution. -/

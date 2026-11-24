@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetProtoTcp.Groups.segment_max_segment_len
 public import FictionetProtoTcp.Groups.segment_quads
+public import FictionetLayerTcp.Groups.conn_CloseReport
 public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.conn_Opened
 public import FictionetLayerTcp.Groups.conn_State
@@ -13,10 +14,12 @@ public import FictionetLayerTcp.Groups.seq_CYCLE
 public import FictionetLayerTcp.Groups.conn_Conn_refresh_cold_mask
 public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
 public import FictionetLayerTcp.Groups.congestion_Cubic_INITIAL
+public import FictionetLayerTcp.Groups.conn_IcmpReport_NONE
 public import FictionetLayerTcp.Groups.conn_ReopenState_NONE
 public import FictionetLayerTcp.Groups.Name
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
+public import FictionetLayerTcp.Groups.Tcp_step_clock
 public import FictionetLayerTcp.Groups.user_CallError
 public import FictionetLayerTcp.Groups.Tcp_connect_conflicts_loop
 public import FictionetLayerTcp.Groups.user_Conn_mss_for
@@ -93,7 +96,7 @@ def user.Conn.open_active
   assemble.Run)) (self : conn.Conn B E) (ends : conn.Ends) (now : Std.U64) :
   Result ((core.result.Result Unit user.CallError) × (conn.Conn B E))
   := do
-  let o ← user.Conn.open_active_refusal { self with owes := true } ends
+  let o ← user.Conn.open_active_refusal self ends
   match o with
   | none =>
     let i ← fictionet_proto_tcp.segment.pseudo_const ends.network
@@ -122,7 +125,8 @@ def user.Conn.open_active
       user.Conn.mss_for coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst ends.network
-    let c ← congestion.Congestion.new i8
+    let c ←
+      congestion.Congestion.opened i8 self1.send.iss congestion.Repair.Partial
     let self2 ←
       conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -134,11 +138,21 @@ def user.Conn.open_active
             agreed := { self1.agreed with send_mss := i8, receive_mss := i7 },
             recv := { self1.recv with next := seq.CYCLE, edge := seq.CYCLE },
             congestion := c,
+            reports :=
+              {
+                self1.reports
+                  with
+                  close := conn.CloseReport.None,
+                  urgent := false,
+                  icmp := conn.IcmpReport.NONE,
+                  r1 := false,
+                  pending := false
+              },
             reopen := conn.ReopenState.NONE,
             recv_cold := { self1.recv_cold with consumed := seq.CYCLE }
         }
     ok (core.result.Result.Ok (), { self2 with changed := true })
-  | some e => ok (core.result.Result.Err e, { self with owes := true })
+  | some e => ok (core.result.Result.Err e, self)
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::connect]:
     Source: 'layers/tcp/src/lib.rs'
@@ -164,29 +178,31 @@ def Tcp.connect
     then
       ok (core.result.Result.Err user.CallError.ConnectionAlreadyExists, self)
     else
+      let (now1, self1) ← Tcp.step_clock memoryMemoryInst self now
       let (o1, row_mut_back) ←
         memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
-          self.rows «at»
+          self1.rows «at»
       match o1 with
       | none =>
         let t := row_mut_back none
         ok (core.result.Result.Err user.CallError.InsufficientResources,
-          { self with rows := t })
+          { self1 with rows := t })
       | some row =>
         let (r, row1) ←
           user.Conn.open_active
             memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
             memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
             memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row ends now
+            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row ends
+            now1
         match r with
         | core.result.Result.Ok _ =>
           let t := row_mut_back (some row1)
           ok (core.result.Result.Ok
             { row := «at», generation := row1.generation },
-            { self with rows := t })
+            { self1 with rows := t })
         | core.result.Result.Err e =>
           let t := row_mut_back (some row1)
-          ok (core.result.Result.Err e, { self with rows := t })
+          ok (core.result.Result.Err e, { self1 with rows := t })
 
 end fictionet_layer_tcp

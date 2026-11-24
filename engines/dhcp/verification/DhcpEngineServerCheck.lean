@@ -1,0 +1,388 @@
+import DhcpEngineServerRfc
+import DhcpEngineServerBudget
+
+/-! # Concrete witnesses for the server's acceptance test
+
+A server `Server::new` accepts, for `Acceptance.lean`: memory of plain slices
+(`mem`, lawful), one pool on 192.168.0.0/24 leasing .100 to .200 with the
+server at .1, no parameter tables (`cfg`), and one restored binding: the
+client with hardware address 02:02:02:02:02:02 holds 192.168.0.100 on an
+infinite lease (`row0`). `new_ok` evaluates `Server::new` on them, and
+`tick_ok` one `tick` of the server it makes: a tick past `LIMIT`, which
+reports no change. `witness` is that one-call run.
+
+The mutant `mutTick` is a `tick` that forgets every binding.
+`refutes_forget`: the RFC statement fails for it, since RFC 2131 keeps an
+active binding across a tick (`Dhcp.ServerTickStep`) and the one tick of a
+run from `s0` drops the client's live lease. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_engine_dhcp fictionet_proto_dhcp
+open DhcpEngineRfc
+
+namespace DhcpServerCheck
+
+/-! ## Arithmetic and slices on literals -/
+
+theorem okOf {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) : ∃ v, m = ok v ∧ P v := by
+  cases m <;> simp_all
+
+theorem usize_add (a b c : Usize) (h : a.val + b.val = c.val) : a + b = ok c := by
+  obtain ⟨z, hz, hzv⟩ := okOf (UScalar.add_spec (x := a) (y := b) (by scalar_tac))
+  have : z = c := UScalar.eq_of_val_eq (by omega)
+  rwa [this] at hz
+
+theorem u64_add (a b c : U64) (h : a.val + b.val = c.val) : a + b = ok c := by
+  obtain ⟨z, hz, hzv⟩ := okOf (UScalar.add_spec (x := a) (y := b) (by scalar_tac))
+  have : z = c := UScalar.eq_of_val_eq (by omega)
+  rwa [this] at hz
+
+theorem u64_sub (a b c : U64) (h : b.val ≤ a.val) (hc : a.val - b.val = c.val) : a - b = ok c := by
+  obtain ⟨z, hz, hzv⟩ := okOf (UScalar.sub_spec (x := a) (y := b) (by scalar_tac))
+  have : z = c := UScalar.eq_of_val_eq (by omega)
+  rwa [this] at hz
+
+theorem u64_div (a b c : U64) (hb : b.val ≠ 0) (h : a.val / b.val = c.val) : a / b = ok c := by
+  obtain ⟨z, hz, hzv⟩ := UScalar.div_spec a hb
+  have : z = c := UScalar.eq_of_val_eq (by omega)
+  rwa [this] at hz
+
+theorem len_nil {α : Type} (s : Slice α) (h : s.val = []) : Slice.len s = 0#usize :=
+  UScalar.eq_of_val_eq (by simp [h])
+
+theorem len_new {α : Type} : Slice.len (Slice.new α) = 0#usize := len_nil _ (Slice.new_val α)
+
+theorem len_one {α : Type} (x : α) (h : [x].length ≤ Usize.max) :
+    Slice.len (Slice.from [x] h) = 1#usize :=
+  UScalar.eq_of_val_eq (by simp)
+
+theorem index_one {α : Type} (x : α) (h : [x].length ≤ Usize.max) :
+    Slice.index_usize (Slice.from [x] h) 0#usize = ok x := by
+  rw [DhcpServerSound.index_ok _ _ (by simp)]
+  simp
+
+/-- The words of `Codes::NONE`. -/
+theorem zero_word (k : Nat) : ([0#u64, 0#u64, 0#u64, 0#u64][k]?).getD 0#u64 = 0#u64 := by
+  rcases k with _ | _ | _ | _ | k <;> simp
+
+theorem codes_none (code : U8) : Codes.has (Array.repeat 4#usize 0#u64) code = ok false := by
+  rw [DhcpServerHostReq.codes_has_spec]
+  simp [DhcpServerView.codesHas, zero_word]
+
+/-! ## The memory -/
+
+/-- Each arena a slice, read and written in place. -/
+def mem : server.Memory Unit (Slice server.Binding) (Slice server.Offer) (Slice server.Declined) where
+  coreconvertAsRefSelf_BindingsSliceBindingInst := ⟨fun s => ok s⟩
+  coreconvertAsMutSelf_BindingsSliceBindingInst := ⟨fun s => ok (s, fun s' => s')⟩
+  coreconvertAsRefSelf_OffersSliceOfferInst := ⟨fun s => ok s⟩
+  coreconvertAsMutSelf_OffersSliceOfferInst := ⟨fun s => ok (s, fun s' => s')⟩
+  coreconvertAsRefSelf_DeclinedSliceDeclinedInst := ⟨fun s => ok s⟩
+  coreconvertAsMutSelf_DeclinedSliceDeclinedInst := ⟨fun s => ok (s, fun s' => s')⟩
+
+theorem lawful (T : Type) :
+    Machines.Storage.SliceLawful (⟨fun s => ok s⟩ : core.convert.AsRef (Slice T) (Slice T))
+      ⟨fun s => ok (s, fun s' => s')⟩ :=
+  fun x => ⟨x, fun s' => s', rfl, rfl, fun _ _ => rfl⟩
+
+/-! ## The configuration -/
+
+/-- 192.168.0.0/24, the server at .1, leasing .100 to .200. -/
+def pool0 : server.config.Pool where
+  network := 3232235520#u32
+  mask := 4294967040#u32
+  server_address := 3232235521#u32
+  first := 3232235620#u32
+  last := 3232235720#u32
+  authority := .Extends
+  renewal_time := none
+  rebinding_time := none
+
+def pools0 : Slice server.config.Pool := Slice.from [pool0] (by scalar_tac)
+
+/-- One pool, no parameter tables, no Host Requirements parameters, an hour's
+default lease and a day's longest. -/
+def cfg : server.config.Config where
+  pools := pools0
+  values := Slice.new U8
+  explicit := Slice.new server.config.Param
+  clients := Slice.new server.config.ClientParam
+  classes := Slice.new server.config.ClassParam
+  subnets := Slice.new server.config.SubnetParam
+  recognized := Array.repeat 4#usize 0#u64
+  host := { ethernet := true, tcp_keepalive := false, router_discovery := false,
+            multicast := false, keepalive_interval_seconds := 7200#u32 }
+  default_lease := .Seconds 3600#u32
+  maximum_lease := .Seconds 86400#u32
+  lease_requests := .Honored
+  offer_hold_ms := 60000#u64
+  decline_probation_s := none
+  unicast := .Possible
+  boot_server := 0#u32
+  server_name := Slice.new U8
+  boot_file := Slice.new U8
+  client_id_bytes_max := 64#usize
+
+-- `cfg` as the loops rebuild it from its fields.
+set_option quotPrecheck false in
+local notation "cfgR" =>
+  ({ pools := cfg.pools, values := cfg.values, explicit := cfg.explicit, clients := cfg.clients,
+     classes := cfg.classes, subnets := cfg.subnets, recognized := cfg.recognized,
+     host := cfg.host, default_lease := cfg.default_lease, maximum_lease := cfg.maximum_lease,
+     lease_requests := cfg.lease_requests, offer_hold_ms := cfg.offer_hold_ms,
+     decline_probation_s := cfg.decline_probation_s, unicast := cfg.unicast,
+     boot_server := cfg.boot_server, server_name := cfg.server_name, boot_file := cfg.boot_file,
+     client_id_bytes_max := cfg.client_id_bytes_max } : server.config.Config)
+
+/-! ## `config::sound` on `cfg` -/
+
+theorem pools0_len : Slice.len pools0 = 1#usize := len_one _ _
+
+theorem pools0_idx : Slice.index_usize pools0 0#usize = ok pool0 := index_one _ _
+
+theorem pool_sound_ok : server.config.pool_sound pool0 = ok true := by
+  simp +decide [server.config.pool_sound, server.config.contiguous, server.config.on_pool,
+    server.config.timer_sound, DhcpEngineValues.usable_spec, pool0, lift]
+
+theorem pools_ok : server.config.pools_sound cfg.pools = ok true := by
+  simp only [server.config.pools_sound, cfg]
+  rw [server.config.pools_sound_loop]
+  simp +decide only [pools0_idx, pool_sound_ok, bind_ok, ↓reduceIte,
+    server.config.overlaps_later, usize_add 0#usize 1#usize 1#usize rfl]
+  rw [server.config.overlaps_later_loop]
+  simp +decide only [bind_ok, ↓reduceIte]
+  rw [server.config.pools_sound_loop]
+  simp +decide only [↓reduceIte]
+
+theorem settings_ok : server.config.settings_sound cfg = ok true := by
+  simp +decide [server.config.settings_sound, server.config.lease_sound, dur_le, cfg,
+    DhcpEngineClient.limit_eq]
+
+theorem boot_ok : server.config.boot_sound cfg = ok true := by
+  simp only [server.config.boot_sound, server.config.no_nul, cfg]
+  rw [server.config.no_nul_loop]
+  simp +decide
+
+theorem tables_ok :
+    server.config.explicit_sound cfg = ok true ∧ server.config.clients_sound cfg = ok true ∧
+      server.config.classes_sound cfg = ok true ∧ server.config.subnets_sound cfg = ok true := by
+  simp only [server.config.explicit_sound, server.config.clients_sound,
+    server.config.classes_sound, server.config.subnets_sound, cfg]
+  rw [server.config.explicit_sound_loop, server.config.clients_sound_loop,
+    server.config.classes_sound_loop, server.config.subnets_sound_loop]
+  simp [len_new]
+
+/-! ## `budget::fits` on `cfg` -/
+
+/-- With no tables and no Host Requirements parameters, no code costs an octet. -/
+theorem cost_zero (c : server.config.Config) (he : c.explicit.val = [])
+    (hcl : c.clients.val = []) (hcs : c.classes.val = []) (hsn : c.subnets.val = [])
+    (hr : c.recognized = Array.repeat 4#usize 0#u64) (code : U8) :
+    server.budget.code_cost c code = ok 0#usize := by
+  simp only [server.budget.code_cost, server.budget.explicit_longest,
+    server.budget.clients_longest, server.budget.classes_longest,
+    server.budget.subnets_longest, server.budget.default_longest]
+  rw [server.budget.explicit_longest_loop, server.budget.clients_longest_loop,
+    server.budget.classes_longest_loop, server.budget.subnets_longest_loop]
+  simp [len_nil _ he, len_nil _ hcl, len_nil _ hcs, len_nil _ hsn, DhcpServerBudget.longer_spec, hr,
+    codes_none]
+
+theorem cost_cfg (code : U8) : server.budget.code_cost cfgR code = ok 0#usize :=
+  cost_zero _ (by simp [cfg]) (by simp [cfg]) (by simp [cfg]) (by simp [cfg]) rfl code
+
+theorem sizes_loop (n : Nat) : ∀ code total : Usize, 255 - code.val = n → code.val ≤ 255 →
+    server.budget.sizes_fit_loop cfg.pools cfg.values cfg.explicit cfg.clients cfg.classes
+      cfg.subnets cfg.recognized cfg.host cfg.default_lease cfg.maximum_lease cfg.lease_requests
+      cfg.offer_hold_ms cfg.decline_probation_s cfg.unicast cfg.boot_server cfg.server_name
+      cfg.boot_file cfg.client_id_bytes_max total code = ok total := by
+  have hmax := DhcpEncode.usize_max_ge_2_32
+  induction n with
+  | zero =>
+    intro code total hn hle
+    rw [server.budget.sizes_fit_loop]
+    have hlt : ¬ (code < 255#usize) := by change ¬ (code.val < (255#usize).val); simp; omega
+    simp only [hlt, ↓reduceIte]
+  | succ n ih =>
+    intro code total hn hle
+    rw [server.budget.sizes_fit_loop]
+    have hlt : code < 255#usize := by change code.val < (255#usize).val; simp; omega
+    simp only [hlt, ↓reduceIte, lift, bind_ok]
+    rw [cost_cfg, bind_ok, usize_add total 0#usize total (by simp), bind_ok]
+    obtain ⟨c1, hc1, hc1v⟩ := okOf (Usize.add_spec (x := code) (y := 1#usize) (by simp; omega))
+    rw [hc1, bind_ok]
+    exact ih c1 total (by simp at hc1v; omega) (by simp at hc1v; omega)
+
+theorem sizes_ok : server.budget.sizes_fit cfg = ok true := by
+  unfold server.budget.sizes_fit
+  rw [DhcpServerBudget.control_bytes, bind_ok, usize_add 273#usize 2#usize 275#usize rfl, bind_ok,
+    usize_add 275#usize cfg.client_id_bytes_max 339#usize (by simp [cfg]), bind_ok,
+    sizes_loop _ 1#usize 339#usize rfl (by simp)]
+  simp +decide [server.budget.REPLY_BYTES_MAX]
+
+theorem broadcasts_ok :
+    server.budget.configured_broadcasts_legal cfg = ok true ∧
+      server.budget.default_broadcasts_legal cfg = ok true := by
+  constructor
+  · simp only [server.budget.configured_broadcasts_legal, server.budget.count_all,
+      server.budget.count_explicit, server.budget.count_clients, server.budget.count_classes,
+      server.budget.count_subnets]
+    rw [server.budget.count_explicit_loop, server.budget.count_clients_loop,
+      server.budget.count_classes_loop, server.budget.count_subnets_loop]
+    simp only [cfg, len_new, lt_self_iff_false, ↓reduceIte, bind_ok,
+      usize_add 0#usize 0#usize 0#usize rfl]
+    rw [server.budget.configured_broadcasts_legal_loop]
+    simp
+  · simp only [server.budget.default_broadcasts_legal, cfg, codes_none, bind_ok,
+      Bool.false_eq_true, ↓reduceIte]
+
+theorem fits_ok : server.budget.fits cfg = ok true := by
+  simp only [server.budget.fits, sizes_ok, broadcasts_ok, bind_ok, ↓reduceIte]
+
+theorem sound_ok : server.config.sound cfg = ok true := by
+  obtain ⟨h1, h2, h3, h4⟩ := tables_ok
+  simp only [server.config.sound, pools_ok, settings_ok, boot_ok, h1, h2, h3, h4, fits_ok,
+    bind_ok, ↓reduceIte]
+
+/-! ## The restored binding and the server -/
+
+/-- The hardware key 02:02:02:02:02:02 (Ethernet). -/
+def key0 : server.Key where
+  kind := .Hardware
+  htype := 1#u8
+  length := 6#usize
+  octets := Array.repeat 255#usize 2#u8
+
+def params0 : server.Params where
+  count := 0#usize
+  entries := Array.repeat 154#usize { code := 0#u8, start := 0#u16, length := 0#u8 }
+  octets := Array.repeat 308#usize 0#u8
+
+/-- The client's binding: 192.168.0.100 on pool 0, an infinite lease, live. -/
+def row0 : server.Binding where
+  pool := 0#usize
+  key := key0
+  address := 3232235620#u32
+  expires_s := none
+  state := .Live
+  params := params0
+
+def rows0 : Slice server.Binding := Slice.from [row0] (by scalar_tac)
+
+def arenas0 : server.Arenas Unit (Slice server.Binding) (Slice server.Offer) (Slice server.Declined) where
+  bindings := rows0
+  offers := Slice.new server.Offer
+  declined := Slice.new server.Declined
+
+def restored0 : server.Restored := { bindings := 1#usize, declined := 0#usize }
+
+/-- The server `Server::new` makes at one second. -/
+def s0 : server.Server Unit (Slice server.Binding) (Slice server.Offer) (Slice server.Declined) where
+  now_ms := 1000#u64
+  bindings_len := 1#usize
+  offers_len := 0#usize
+  declined_len := 0#usize
+  config := cfg
+  arenas := arenas0
+
+theorem rows0_val : rows0.val = [row0] := Slice.from_val _ _
+
+theorem rows0_len : Slice.len rows0 = 1#usize := len_one _ _
+
+theorem rows0_idx : Slice.index_usize rows0 0#usize = ok row0 := index_one _ _
+
+theorem params_ok : server.table.params_sound params0 = ok true := by
+  unfold server.table.params_sound
+  rw [server.table.params_sound_loop]
+  simp +decide
+
+theorem binding_ok : server.table.binding_sound cfgR row0 1#u64 = ok true := by
+  unfold server.table.binding_sound
+  simp +decide only [cfg, pools0_idx, row0, key0, server.KEY_BYTES_MAX, bind_ok,
+    ↓reduceIte, server.config.on_pool, lift, pool0, params_ok]
+
+theorem bindings_ok : server.table.bindings_sound cfg rows0 1#usize 1#u64 = ok true := by
+  unfold server.table.bindings_sound
+  simp +decide only [↓reduceIte]
+  rw [server.table.bindings_sound_loop]
+  simp +decide only [rows0_idx, bind_ok, ↓reduceIte]
+  rw [binding_ok]
+  simp +decide only [bind_ok, ↓reduceIte, server.table.first_of_client, server.table.binding_for,
+    rows0_idx]
+  rw [server.table.binding_for_loop]
+  simp +decide only [bind_ok, ↓reduceIte, usize_add 0#usize 1#usize 1#usize rfl]
+  rw [server.table.bindings_sound_loop]
+  simp +decide only [↓reduceIte]
+
+theorem declined_ok :
+    server.table.declined_sound (Slice.new server.Declined) 0#usize 1#u64 = ok true := by
+  unfold server.table.declined_sound
+  rw [server.table.declined_sound_loop]
+  simp +decide
+
+/-- `Server::new` accepts the configuration, the arenas and the restored
+binding at one second. -/
+theorem new_ok : server.Server.new mem cfg arenas0 1000#u64 restored0 = ok (some s0) := by
+  unfold server.Server.new
+  simp +decide only [DhcpEngineClient.limit_eq, bind_ok, ↓reduceIte, sound_ok,
+    u64_div 1000#u64 1000#u64 1#u64 (by decide) rfl, mem, arenas0, restored0, bindings_ok,
+    declined_ok]
+  rfl
+
+/-! ## A tick of the real server -/
+
+/-- `tick` by more milliseconds than the clock has left before `LIMIT`
+reports no change and keeps `s0`. -/
+theorem tick_ok : server.Server.tick mem s0 18446744073709551615#u64 = ok (false, s0) := by
+  have hc : 18446744073709551615#u64 > 4611686018427386904#u64 := by scalar_tac
+  have hnow : s0.now_ms = 1000#u64 := rfl
+  unfold server.Server.tick
+  rw [DhcpEngineClient.limit_eq, bind_ok, hnow,
+    u64_sub 4611686018427387904#u64 1000#u64 4611686018427386904#u64 (by simp) (by simp), bind_ok]
+  simp only [hc, ↓reduceIte]
+
+/-! ## The mutant: a tick that forgets every binding -/
+
+def mutTick {M B O D : Type} (_inst : server.Memory M B O D) (s : server.Server M B O D)
+    (_ms : U64) : Result (Bool × server.Server M B O D) :=
+  ok (true, { s with bindings_len := 0#usize })
+
+/-- RFC 2131 keeps an active binding across a tick: a server whose tick
+forgets bindings breaks the statement on the one-tick run from `s0`. -/
+theorem refutes_forget : ¬ (srvRunsRfc @mutTick) := by
+  intro h
+  have hrun := h mem (lawful _) (lawful _) (lawful _) cfg arenas0 1000#u64 restored0 s0 new_ok 1
+    (fun i => if i = 0 then s0 else { s0 with bindings_len := 0#usize }) (fun _ => true)
+    (fun _ => 0#u64) (fun _ => true) (fun _ => Slice.new U8) (fun _ => 0#u32)
+    (fun _ => Slice.new U8) (fun _ => .Silent) (fun _ => Slice.new U8) rfl
+    (by intro i hi; obtain rfl : i = 0 := (by omega); rfl)
+  have hmem := hrun.2.2 _ (List.mem_filterMap.2 ⟨0, by simp, rfl⟩)
+  have hkeep := hmem.1 (srvScoped cfg.pools.val row0.pool row0.key) (srvBinding row0)
+  simp [Dhcp.ServerDb.active, mem, s0, arenas0, rows0_val, Dhcp.ltT, row0] at hkeep
+
+/-! ## The witness -/
+
+theorem witness :
+    ∃ (M B O D : Type) (inst : server.Memory M B O D)
+      (_ : Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_BindingsSliceBindingInst
+        inst.coreconvertAsMutSelf_BindingsSliceBindingInst)
+      (_ : Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_OffersSliceOfferInst
+        inst.coreconvertAsMutSelf_OffersSliceOfferInst)
+      (_ : Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst
+        inst.coreconvertAsMutSelf_DeclinedSliceDeclinedInst)
+      (config : server.config.Config) (arenas : server.Arenas M B O D) (now : U64)
+      (restored : server.Restored) (s0 : server.Server M B O D)
+      (_ : server.Server.new inst config arenas now restored = ok (some s0))
+      (n : Nat) (st : Nat → server.Server M B O D) (ticks : Nat → Bool) (ms : Nat → U64)
+      (done : Nat → Bool) (payload : Nat → Slice U8) (iface : Nat → U32)
+      (out : Nat → Slice U8) (outcome : Nat → server.Outcome) (out' : Nat → Slice U8)
+      (_ : st 0 = s0)
+      (_ : ∀ i < n, if ticks i then server.Server.tick inst (st i) (ms i) = ok (done i, st (i + 1))
+          else server.Server.receive inst (st i) (payload i) (iface i) (out i) =
+            ok (outcome i, st (i + 1), out' i)), True :=
+  ⟨Unit, Slice server.Binding, Slice server.Offer, Slice server.Declined, mem, lawful _, lawful _,
+    lawful _, cfg, arenas0, 1000#u64, restored0, s0, new_ok, 1, fun _ => s0, fun _ => true,
+    fun _ => 18446744073709551615#u64, fun _ => false, fun _ => Slice.new U8, fun _ => 0#u32, fun _ => Slice.new U8,
+    fun _ => .Silent, fun _ => Slice.new U8, rfl,
+    (fun i hi => by obtain rfl : i = 0 := (by omega); exact tick_ok), trivial⟩
+
+end DhcpServerCheck
