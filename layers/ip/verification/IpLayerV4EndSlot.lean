@@ -70,7 +70,7 @@ theorem end_slot4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       r1.count = s.reasm.count ∧ r1.data_max = s.reasm.data_max ∧ r1.holding = s.reasm.holding ∧
       h1.now.val = eff.val ∧ h1.limit.last = s.host.limit.last ∧
       h1.want_wake = s.host.want_wake ∧ h1.icmp.count = s.host.icmp.count ∧
-      h1.icmp.len.val ≤ s.host.icmp.len.val + 1 ∧
+      h1.icmp.len.val ≤ s.host.icmp.len.val + 1 ∧ (∀ f ∈ owe, f.bytes.length ≤ 1280) ∧
       (∀ ss1, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r1.slots = ok ss1 →
         ss1.val = ss.val.set atIdx.val { ss.val[atIdx.val]'hvl with phase := .Free }) := by
   let sl := ss.val[atIdx.val]'hvl
@@ -126,7 +126,7 @@ theorem end_slot4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           hm.reasmV4Ok k0 r0 (by rw [hqm]; exact (List.mem_filter.mp hm0).1) hv40,
         owed := hm.owed, icmpCountHalf := hm.icmpCountHalf, icmpSize := hm.icmpSize,
         owedOk := hm.owedOk, limit := hm.limit, limit4 := hm.limit4, limitNow := hm.limitNow,
-        paths := hm.paths, sent4Atomic := hm.sent4Atomic, heldNone := hm.heldNone, holdNone := by show r1.holding = r1.count; rw [hhold1, hcnt1]; exact hm.holdNone, defaults := hm.defaults,
+        paths := hm.paths, sent4Atomic := hm.sent4Atomic, heldNone := hm.heldNone, holdNone := by show r1.holding = r1.count; rw [hhold1, hcnt1]; exact hm.holdNone, defaults := hm.defaults, pmtu := hm.pmtu,
         frozen := hm.frozen_of rfl rfl hcnt1 rfl hdm1,
         sound := fun k0 r0 hm0 => hm.sound k0 r0 (by rw [hqm]; exact (List.mem_filter.mp hm0).1),
         v4Live := fun s0 d0 p0 i0 r0 hm0 =>
@@ -141,11 +141,11 @@ theorem end_slot4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       | Abandoned => simp [b1, hp] at hb1_t
       | Held => simp [b1, hp] at hb1_t
     have hhd_pos_n : 0 < sl.head.val := by scalar_tac
-    obtain ⟨h1, owe, hto_ok, hstep, hinv_m, hlim1, hnow1, hww1, hcnt_h1, hlen_h1⟩ :=
+    obtain ⟨h1, owe, hto_ok, hstep, hinv_m, hlim1, hnow1, hww1, hcnt_h1, hlen_h1, hsz_owe⟩ :=
       v4_timed_out_spec mem c e4 e6 g4 g6 { s with host := { s.host with now := eff } } q
         hinv_eff atIdx eff eff.val hat ss bs hss hbs hvl hgath hhd_pos_n hv4 k r_ent hmem hunf hmatch hexp_rfc
     have hinv1 := hmk_inv h1 { q with owed := q.owed ++ owe } hinv_m rfl
-    refine ⟨h1, r1, owe, ?_, hstep, hinv1, hcnt1, hdm1, hhold1, ?_, ?_, hww1, hcnt_h1, hlen_h1, hslices⟩
+    refine ⟨h1, r1, owe, ?_, hstep, hinv1, hcnt1, hdm1, hhold1, ?_, ?_, hww1, hcnt_h1, hlen_h1, hsz_owe, hslices⟩
     · have hto_ok' : v4.timed_out mem { s.host with now := eff } s.reasm atIdx eff = ok h1 := hto_ok
       have hv4' : sl.key.version = .V4 := hv4
       unfold Ip.end_slot
@@ -185,7 +185,7 @@ theorem end_slot4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         { q with owed := q.owed ++ [], reasm := qr' } := by
       simpa only [List.append_nil] using hinv1
     refine ⟨h1, r1, [], ?_, hstep, hinv1', hcnt1, hdm1, hhold1, rfl, rfl, rfl, rfl,
-      (by show s.host.icmp.len.val ≤ s.host.icmp.len.val + 1; omega), hslices⟩
+      (by show s.host.icmp.len.val ≤ s.host.icmp.len.val + 1; omega), (fun _ h => by cases h), hslices⟩
     unfold Ip.end_slot
     refine end_bind hslot_ok ?_; refine end_bind hb1_ok ?_
     simp only [hcond_f, Bool.false_eq_true, ↓reduceIte, bind_ok]
@@ -245,7 +245,7 @@ theorem expire_key4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       have hq_eq : r_e2 = r_ent := pairwise_unique_val hinv.reasm.pairwise hmem2 hmem3
       subst hq_eq
       have hv4' : (ss.val[idx.val]'hvl').key.version = .V4 := by rw [hkey_eq]; exact hv4
-      obtain ⟨h1, r1, owe, hend, hstep, hinv1, hcnt1, hdm1, hhold1, hnow1, hlim1, _, _, _, _⟩ :=
+      obtain ⟨h1, r1, owe, hend, hstep, hinv1, hcnt1, hdm1, hhold1, hnow1, hlim1, _, _, _, _, _⟩ :=
         end_slot4_spec mem c e4 e6 g4 g6 s q hinv idx eff heff_ge hlt ss bs hss hbs hvl' hsl_act hv4'
           r_e2 hmem2 hmatch2 (hunf _ hmem2) hexp2
       rw [hkey_eq] at hstep hinv1

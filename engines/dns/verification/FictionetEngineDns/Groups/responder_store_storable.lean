@@ -22,9 +22,9 @@ namespace fictionet_engine_dns
 /-- [fictionet_engine_dns::responder::store::storable]:
     Source: 'engines/dns/src/responder/store.rs' -/
 def responder.store.storable (kind : Std.U16) : Result Bool := do
-  if (((kind = 0#u16) || (kind = 41#u16)) || (kind = 250#u16)) || (kind =
-    responder.store.SOA)
+  if ((((kind = 0#u16) || (kind = 41#u16)) || (kind = 249#u16)) || (kind =
+    250#u16)) || (kind = responder.store.SOA)
   then ok false
-  else ok (kind < 251#u16)
+  else ok ((kind < 251#u16) || (kind > 255#u16))
 
 end fictionet_engine_dns

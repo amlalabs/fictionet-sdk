@@ -78,7 +78,7 @@ private theorem step_request_preserves_not_overdue {c : _root_.Link.Calls.Config
         intro o ho
         simp only [_root_.Link.Nd.Host.without, List.mem_filter, bne_iff_ne] at ho
         exact hp o ho.2
-      rcases hc with ⟨b, d, htb, hcase⟩ | h2 | h3 | ⟨sol, hsol, hany, hr, hlt⟩
+      rcases hc with ⟨b, d, htb, hcase⟩ | h2 | h3 | ⟨sol, hsol, hany, hr, hlt⟩ | h5
       · by_cases hba : b = addr
         · subst hba
           have hst : (fun x : _root_.Link.Nd.Ip6 => if x.toList = a then t else q.nd.started x) b = t := by
@@ -123,7 +123,7 @@ private theorem step_request_preserves_not_overdue {c : _root_.Link.Calls.Config
               (rw [h] at htb; rw [hfind_app _ _ rfl (fun o ho => by have hne : o.address ≠ b := fun hb => hba (hb.symm.trans ho); simp [hne])] at htb; exact htb)
           apply hnod; refine ⟨hen, Or.inl ⟨b, d, htb0, ?_⟩⟩
           dsimp only at hcase
-          simp only [hbal, ↓reduceIte] at hcase; exact hcase
+          simp only [hbal, ↓reduceIte, _root_.Link.Calls.NdState.dadRetryAt] at hcase ⊢; exact hcase
       · exact hnod ⟨hen, Or.inr (Or.inl h2)⟩
       · exact hnod ⟨hen, Or.inr (Or.inr (Or.inl h3))⟩
       · -- `sol ∈ filterAssignedNa own' (q.nd.owedNa.filter ...)`
@@ -171,10 +171,11 @@ private theorem step_request_preserves_not_overdue {c : _root_.Link.Calls.Config
               · exact hm
               · simp only [List.mem_singleton] at hm; subst hm; exact absurd hp1.1.symm hta
             exact ⟨o1, (List.mem_filter.mp hm_wo).1, by simp [hp1.1, hp1.2]⟩
-        exact hnod ⟨hen, Or.inr (Or.inr (Or.inr ⟨sol, hsol_mem, hany0, hr, hlt⟩))⟩
+        exact hnod ⟨hen, Or.inr (Or.inr (Or.inr (Or.inl ⟨sol, hsol_mem, hany0, hr, hlt⟩)))⟩
+      · exact hnod ⟨hen, Or.inr (Or.inr (Or.inr (Or.inr h5)))⟩
     · -- Invalid install: `own' = own`
       subst hown_eq
-      rcases hc with ⟨b, d, htb, hcase⟩ | h2 | h3 | ⟨sol, hsol, hany, hr, hlt⟩
+      rcases hc with ⟨b, d, htb, hcase⟩ | h2 | h3 | ⟨sol, hsol, hany, hr, hlt⟩ | h5
       · have hbal : b.toList ≠ a := by
           intro hba
           unfold _root_.Link.Calls.NdState.test at htb
@@ -184,19 +185,21 @@ private theorem step_request_preserves_not_overdue {c : _root_.Link.Calls.Config
           rw [hba_eq] at h1 h2 h3
           exact hnvalid ⟨b, hba, h1, h2, h3⟩
         dsimp only at hcase
-        simp only [hbal, ↓reduceIte] at hcase; exact hnod ⟨hen, Or.inl ⟨b, d, htb, hcase⟩⟩
+        simp only [hbal, ↓reduceIte, _root_.Link.Calls.NdState.dadRetryAt] at hcase
+        exact hnod ⟨hen, Or.inl ⟨b, d, htb, by simpa only [_root_.Link.Calls.NdState.dadRetryAt] using hcase⟩⟩
       · exact hnod ⟨hen, Or.inr (Or.inl h2)⟩
       · exact hnod ⟨hen, Or.inr (Or.inr (Or.inl h3))⟩
       · have hsol_mem : sol ∈ q.nd.owedNa := by
           unfold _root_.Link.Calls.filterAssignedNa at hsol
           exact (List.mem_filter.mp (List.mem_filter.mp hsol).1).1
-        exact hnod ⟨hen, Or.inr (Or.inr (Or.inr ⟨sol, hsol_mem, hany, hr, hlt⟩))⟩
+        exact hnod ⟨hen, Or.inr (Or.inr (Or.inr (Or.inl ⟨sol, hsol_mem, hany, hr, hlt⟩)))⟩
+      · exact hnod ⟨hen, Or.inr (Or.inr (Or.inr (Or.inr h5)))⟩
   | withdraw a =>
     have hsub : ∀ x ∈ own', x ∈ q.nd.own := by
       rcases hall with ⟨addr, -, hwo, -⟩ | ⟨-, hwo, -⟩
       · rw [hwo]; intro x hx; exact (List.mem_filter.mp hx).1
       · rw [hwo]; intro x hx; exact hx
-    rcases hc with ⟨b, d, htb, hcase⟩ | h2 | h3 | ⟨sol, hsol, hany, hr, hlt⟩
+    rcases hc with ⟨b, d, htb, hcase⟩ | h2 | h3 | ⟨sol, hsol, hany, hr, hlt⟩ | h5
     · have htb0 : q.nd.test b = some d := by
         rcases hall with ⟨addr, -, hwo, -⟩ | ⟨-, hwo, -⟩
         · unfold _root_.Link.Calls.NdState.test at htb ⊢
@@ -234,7 +237,8 @@ private theorem step_request_preserves_not_overdue {c : _root_.Link.Calls.Config
       have hany0 : (q.nd.own.any fun o => o.address == sol.target && o.anycast) = true := by
         rw [List.any_eq_true] at hany ⊢
         obtain ⟨o, ho, hp⟩ := hany; exact ⟨o, hsub o ho, hp⟩
-      exact hnod ⟨hen, Or.inr (Or.inr (Or.inr ⟨sol, hsol_mem, hany0, hr, hlt⟩))⟩
+      exact hnod ⟨hen, Or.inr (Or.inr (Or.inr (Or.inl ⟨sol, hsol_mem, hany0, hr, hlt⟩)))⟩
+    · exact hnod ⟨hen, Or.inr (Or.inr (Or.inr (Or.inr h5)))⟩
 
 /-- Single-step `Overdue` preservation for `Step.confirm`. -/
 private theorem step_confirm_preserves_not_overdue {c : _root_.Link.Calls.Config}

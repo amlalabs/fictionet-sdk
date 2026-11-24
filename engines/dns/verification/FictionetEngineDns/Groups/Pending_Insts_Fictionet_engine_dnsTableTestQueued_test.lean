@@ -33,7 +33,7 @@ def Pending.Insts.Fictionet_engine_dnsTableTestQueued.test
   Result Bool
   := do
   match row with
-  | Queued.Query route id _ _ =>
+  | Queued.Query _ route id _ _ =>
     table.any table.Transmission.Insts.Fictionet_engine_dnsTableTestAttempt
       self.attempts self.attempt_count { route, id }
   | Queued.Connect _ _ => ok false

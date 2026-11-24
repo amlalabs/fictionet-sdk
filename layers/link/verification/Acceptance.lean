@@ -2,6 +2,7 @@ import RfcAcceptance
 import LinkStationSend
 import LinkNdHostRfc
 import LinkLayerNdBridge
+import RfcFormLinkClassWitnesses
 
 /-! # RFC acceptance: the link layer
 
@@ -119,7 +120,7 @@ theorem x_cache : ∀ n ∈ xCache.val, n.kept = .Resolved → x.now.val < n.unt
     · simp only [allOnes, Std.Array.make, Std.Array.from_val, List.map_cons, List.map_nil, List.cons.injEq] at hab
       rw [← hab.1] at h14
       revert h14; decide)
-  (pin := 9533720637051972586)
+  (pin := 691725683074896235)
 
 /-- Default arenas sized for `memory.Config.DEFAULT` (`4, 8, 4, 8, 2, 8`). -/
 def defaultArenas : LinkLayerState.ArrayArenas where
@@ -271,7 +272,7 @@ theorem link_starts_net_default :
         first | exact absurd he_ab List.not_mem_nil | (have h := List.mem_singleton.mp he_ab; cases h)
     | _ =>
       first | exact absurd he_ab List.not_mem_nil | (have h := List.mem_singleton.mp he_ab; cases h))
-  (pin := 17568666005377177024)
+  (pin := 11889770855651549328)
 
 #print axioms link_starts_net_default
 #print axioms LinkLayerNdBridge.link_meets_rfc

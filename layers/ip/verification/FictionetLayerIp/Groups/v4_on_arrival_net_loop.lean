@@ -544,7 +544,30 @@ def v4.icmp
         if (code = 0#u8) && b
         then
           if host.icmp.len > 0#usize
-          then ok (fictionet_core.layer.Arrival.Done, host)
+          then
+            let host1 ← Host.settle_owed memoryMemoryInst host now
+            if host1.icmp.len > 0#usize
+            then ok (fictionet_core.layer.Arrival.Done, host1)
+            else
+              let (now1, host2) ← Host.tick memoryMemoryInst host1 now
+              let host3 ←
+                if host2.routes4_len != 0#usize
+                then Host.set_now memoryMemoryInst host2 now1
+                else ok host2
+              let i2 ← Slice.index_usize message 4#usize
+              let i3 ← Slice.index_usize message 5#usize
+              let i4 ←
+                lift (core.num.U16.from_be_bytes
+                  (Array.make 2#usize [ i2, i3 ]))
+              let i5 ← Slice.index_usize message 6#usize
+              let i6 ← Slice.index_usize message 7#usize
+              let i7 ←
+                lift (core.num.U16.from_be_bytes
+                  (Array.make 2#usize [ i5, i6 ]))
+              let host4 ←
+                v4.echo memoryMemoryInst host3 h
+                  { identifier := i4, sequence := i7 } d
+              ok (fictionet_core.layer.Arrival.Done, host4)
           else
             let (now1, host1) ← Host.tick memoryMemoryInst host now
             let host2 ←
@@ -574,7 +597,19 @@ def v4.icmp
         if kind = 5#u8
         then
           if host.icmp.len > 0#usize
-          then ok (fictionet_core.layer.Arrival.Done, host)
+          then
+            let host1 ← Host.settle_owed memoryMemoryInst host now
+            if host1.icmp.len > 0#usize
+            then ok (fictionet_core.layer.Arrival.Done, host1)
+            else
+              let (now1, host2) ← Host.tick memoryMemoryInst host1 now
+              let host3 ←
+                if host2.routes4_len != 0#usize
+                then Host.set_now memoryMemoryInst host2 now1
+                else ok host2
+              let host4 ←
+                v4.handle_redirect memoryMemoryInst host3 h.source message
+              ok (fictionet_core.layer.Arrival.Done, host4)
           else
             let (now1, host1) ← Host.tick memoryMemoryInst host now
             let host2 ←

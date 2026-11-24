@@ -134,7 +134,7 @@ private theorem v4_fragment_finish_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       limitNow := hinv_eff.limitNow, paths := hinv_eff.paths,
       sent4Atomic := hinv_eff.sent4Atomic, heldNone := hinv_eff.heldNone,
       holdNone := by show r_cur.holding = r_cur.count; rw [hhold_c, hcnt_c]; exact hinv_eff.holdNone,
-      defaults := hinv_eff.defaults,
+      defaults := hinv_eff.defaults, pmtu := hinv_eff.pmtu,
       frozen := hinv_eff.frozen_of rfl rfl hcnt_c rfl hdm_c,
       sound := by
         intro k0 r0 hm0
@@ -997,7 +997,7 @@ theorem v4_fragment_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           defaults := hinv_eff.defaults,
           frozen := hinv_eff.frozen_of rfl rfl (hcf.trans (hcntx.trans hcnt0)) rfl (hdf.trans (hdmx.trans hdm0)),
           sound := fun k0 r0 hm0 => hinv_eff.sound k0 r0 (List.mem_filter.mp hm0).1,
-          v4Live := fun s0 d0 p0 i0 r0 hm0 => hinv_eff.v4Live s0 d0 p0 i0 r0 (List.mem_filter.mp hm0).1 }⟩
+          v4Live := fun s0 d0 p0 i0 r0 hm0 => hinv_eff.v4Live s0 d0 p0 i0 r0 (List.mem_filter.mp hm0).1, pmtu := hinv_eff.pmtu }⟩
     -- Prefix reduction of `v4.fragment` up to `ends`:
     have hfrag_prefix : v4.fragment mem s_o now link p = (do
         let (b1, r1) ← reasm.Reassembly.ends mem r0 atIdx endU h.more_fragments
@@ -1621,9 +1621,11 @@ theorem v4_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     ∃ a s', v4.arrive mem s now link p = ok (a, s') ∧
       (match a with | .Refused _ => False | _ => True) ∧
       s'.host.limit.last = s.host.limit.last ∧
-      ((a = .Done ∧ s' = s ∧ 0 < s.host.icmp.len.val ∧ v4Protocol (wire p.val) = 1) ∨
-       (∃ s1 q0 pre, ArrivalPre mem c e4 e6 g4 g6 t s s1 q q0 pre ∧
-         IpInv mem c e4 e6 g4 g6 s1 q0 ∧ q0.sent4 = q.sent4 ∧ q0.errors6 = q.errors6 ∧
+      ∃ s1 q0 pre, (ArrivalPre mem c e4 e6 g4 g6 t s s1 q q0 pre ∨
+          IpLayerFrontFitting.SettlePre mem c e4 e6 g4 g6 t s s1 q q0 pre) ∧
+        IpInv mem c e4 e6 g4 g6 s1 q0 ∧ q0.sent4 = q.sent4 ∧ q0.errors6 = q.errors6 ∧
+        ((a = .Done ∧ s' = s1 ∧ v4Protocol (wire p.val) = 1 ∧
+           q.owed.dropWhile (IpLayerFrontFitting.outgrown (hostOf c e4 e6 g4 g6) q.paths) ≠ []) ∨
          ∃ ev q',
          Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q0 ev q' ∧
          (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev = [.input (.ipv4 (wire p.val) (castOf link))] ∧
@@ -1648,7 +1650,7 @@ theorem v4_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             (∀ pr d, u = .Upward (.Transport pr d) → 0 < d.packet.length ∧ byteAt (wire d.packet.val) 0 / 16 = 4) ∧
             IpInv mem c e4 e6 g4 g6 s' q' ∧ q'.sent4 = q.sent4 ∧ q'.errors6 = q.errors6) ∨
           (a = .Held ∧ s'.host.now.val = t ∧ (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = [] ∧
-            Nonempty (V4HeldData mem c e4 e6 g4 g6 s' q') ∧ q'.sent4 = q.sent4 ∧ q'.errors6 = q.errors6)))) := by
+            Nonempty (V4HeldData mem c e4 e6 g4 g6 s' q') ∧ q'.sent4 = q.sent4 ∧ q'.errors6 = q.errors6))) := by
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
   obtain ⟨ot, hot, htaken⟩ := ok_of_spec (taken_spec p)
   cases ot with
@@ -1657,7 +1659,7 @@ theorem v4_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       ⟨fun hc => htaken ⟨hc.1.1, hc.1.2.2.2⟩, fun hc => htaken ⟨hc.2.1, hc.2.2.2.2⟩,
         fun hf => absurd ⟨hf.1, hf.2.1⟩ htaken, rfl⟩
     exact ⟨.Done, s, by unfold v4.arrive; rw [hot, bind_ok], trivial, rfl,
-      Or.inr ⟨s, q, [], Or.inl ⟨rfl, rfl, rfl⟩, hinv, rfl, rfl, .recv4 (wire p.val) (castOf link) .none, q, hstep, rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩,
+      s, q, [], Or.inl (Or.inl ⟨rfl, rfl, rfl⟩), hinv, rfl, rfl, Or.inr ⟨.recv4 (wire p.val) (castOf link) .none, q, hstep, rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩,
         Or.inl ⟨rfl, rfl, Or.inl ⟨hinv, rfl, rfl⟩⟩⟩⟩
   | some h =>
     obtain ⟨hwf, hclean, _, hmean_ex, hhl, htl, htos, hid, _, hmf, hfo, httl, hpr, hsrc, hdst⟩ := htaken
@@ -1675,7 +1677,7 @@ theorem v4_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         unfold v4.arrive; refine step_bind hot ?_; refine step_bind hac ?_
         rw [hac_not]; simp only [bind_ok, ↓reduceIte]
       exact ⟨.Done, s, harr_not, trivial, rfl,
-        Or.inr ⟨s, q, [], Or.inl ⟨rfl, rfl, rfl⟩, hinv, rfl, rfl, .recv4 (wire p.val) (castOf link) .none, q, hstep, rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩,
+        s, q, [], Or.inl (Or.inl ⟨rfl, rfl, rfl⟩), hinv, rfl, rfl, Or.inr ⟨.recv4 (wire p.val) (castOf link) .none, q, hstep, rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩,
           Or.inl ⟨rfl, rfl, Or.inl ⟨hinv, rfl, rfl⟩⟩⟩⟩
     · have haddr : Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) := hne_not.mp hac_not
       have hmatch_f_all : ∀ x : v4.Cast4, x ≠ .Not →
@@ -1697,16 +1699,16 @@ theorem v4_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         rcases hbody with ⟨rfl, hs_eq, hst⟩ | ⟨rfl, hnow', q1, hst1, hrest⟩ | ⟨rfl, hnow', q1, hst1, hhd_d, hs4', he6'⟩
         · subst hs_eq
           exact ⟨.Done, s', harr_op, trivial, hlim',
-            Or.inr ⟨s', q0, pre, hpre, hinv1, hs4x, he6x, .recv4 (wire p.val) (castOf link) .none, q0, hst,
+            s', q0, pre, Or.inl hpre, hinv1, hs4x, he6x, Or.inr ⟨.recv4 (wire p.val) (castOf link) .none, q0, hst,
               rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩, Or.inl ⟨rfl, rfl, Or.inl ⟨hinv1, hs4x, he6x⟩⟩⟩⟩
         · refine ⟨.Done, s', harr_op, trivial, hlim',
-            Or.inr ⟨s1, q0, pre, hpre, hinv1, hs4x, he6x, .frag4 t (wire p.val) (castOf link), q1, hst1,
+            s1, q0, pre, Or.inl hpre, hinv1, hs4x, he6x, Or.inr ⟨.frag4 t (wire p.val) (castOf link), q1, hst1,
               rfl, rfl, rfl, Or.inr ⟨rfl, hnow'⟩, Or.inl ⟨rfl, rfl, ?_⟩⟩⟩
           rcases hrest with ⟨hi, a1, b1⟩ | ⟨ev2, q2, hst2, b1, b2, b3, b4, b5, hi2, a2, b2'⟩
           · exact Or.inl ⟨hi, a1.trans hs4x, b1.trans he6x⟩
           · exact Or.inr ⟨ev2, q2, hnow', hst2, b1, b2, b3, b4, b5, hi2, a2.trans hs4x, b2'.trans he6x⟩
         · exact ⟨.Held, s', harr_op, trivial, hlim',
-            Or.inr ⟨s1, q0, pre, hpre, hinv1, hs4x, he6x, .frag4 t (wire p.val) (castOf link), q1, hst1,
+            s1, q0, pre, Or.inl hpre, hinv1, hs4x, he6x, Or.inr ⟨.frag4 t (wire p.val) (castOf link), q1, hst1,
               rfl, rfl, rfl, Or.inr ⟨rfl, hnow'⟩,
               Or.inr (Or.inr ⟨rfl, hnow', rfl, hhd_d, hs4'.trans hs4x, he6'.trans he6x⟩)⟩⟩
       · have hfrag_f : (h.more_fragments || (h.fragment_offset != 0#u16)) = false := Bool.eq_false_iff.mpr hfrag
@@ -1730,11 +1732,19 @@ theorem v4_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         have harr_op : v4.arrive mem s now link p = ok (a, { s with host := h' }) := by
           unfold v4.arrive; refine step_bind hot ?_; refine step_bind hac ?_; refine step_bind hmatch_f ?_
           simp only [Bool.false_eq_true, ↓reduceIte, v4.is_fragment, bind_ok, hfrag_f, hdel_op]; rfl
-        rcases hres with ⟨ev, q', hst, hbel, habv, hup, hdwn, htm, hinv', hlim', hs4', he6'⟩ | ⟨rfl, rfl, hpos, hp1v⟩
+        obtain ⟨ds, q0, hruns0, hq0, hnow0, ⟨h1, hinv1, hlim1, hnil1, hcons1⟩, hres⟩ := hres
+        rcases hres with ⟨ev, q', hst, hbel, habv, hup, hdwn, htm, hinv', hlim', hs4', he6'⟩ |
+            ⟨rfl, hlim0, hp1v, hrest, hinv0, hnil0⟩
         · refine ⟨a, { s with host := h' }, harr_op, by cases a <;> simp at ha_ok ⊢, hlim',
-            Or.inr ⟨s, q, [], Or.inl ⟨rfl, rfl, rfl⟩, hinv, rfl, rfl, ev, q', hst, hbel, habv, hdwn, ?_, ?_⟩⟩
+            { s with host := h1 }, q0, ds.map (Whole.Ev.outTooBig t),
+            Or.inr ⟨ds, rfl, hruns0, hq0, hinv1, ⟨h1, rfl⟩, hlim1, fun hd => by rw [hnil1 hd],
+              fun hd => (hcons1 hd).trans ht.symm⟩, hinv1, by rw [hq0], by rw [hq0],
+            Or.inr ⟨ev, q', hst, hbel, habv, hdwn, ?_, ?_⟩⟩
           · rcases htm with ⟨htn, hnw⟩ | ⟨hts, hnw⟩
-            · exact Or.inl ⟨htn, hnw⟩
+            · refine Or.inl ⟨htn, ?_⟩
+              by_cases hd : ds = []
+              · rw [hnw]; show s.host.now = h1.now; rw [hnil1 hd]
+              · exact UScalar.eq_of_val_eq ((hnow0 hd).trans (hcons1 hd).symm)
             · exact Or.inr ⟨hts, hnw.trans ht.symm⟩
           · cases a with
             | Done => exact Or.inl ⟨rfl, hup, Or.inl ⟨hinv', hs4', he6'⟩⟩
@@ -1742,6 +1752,10 @@ theorem v4_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               obtain ⟨u', hup_eq, hru, htr⟩ := hup
               exact Or.inr (Or.inl ⟨u, u', rfl, hup_eq, hru, htr, hinv', hs4', he6'⟩)
             | Held | Refused _ => exact False.elim ha_ok
-        · exact ⟨.Done, s, harr_op, trivial, rfl, Or.inl ⟨rfl, rfl, hpos, hp1v⟩⟩
+        · exact ⟨.Done, { s with host := h' }, harr_op, trivial, hlim0, { s with host := h' }, q0,
+            ds.map (Whole.Ev.outTooBig t),
+            Or.inr ⟨ds, rfl, hruns0, hq0, hinv0, ⟨h', rfl⟩, hlim0, fun hd => by rw [hnil0 hd],
+              fun hd => (hnow0 hd).trans ht.symm⟩, hinv0, by rw [hq0], by rw [hq0],
+            Or.inl ⟨rfl, rfl, hp1v, hrest⟩⟩
 
 end IpLayerV4

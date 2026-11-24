@@ -1009,6 +1009,9 @@ impl<M: Memory> Link<M> {
         cast: LinkCast,
         data: &'b [u8],
     ) -> Arrival<ToIp<&'b [u8]>, Device> {
+        if self.sent_here(from, kind, cast) {
+            return Arrival::Done;
+        }
         let Some(input) = input_of(kind, cast, data) else {
             if kind == ARP {
                 self.arp_frame(data);
@@ -1022,6 +1025,15 @@ impl<M: Memory> Link<M> {
             }
         }
         Arrival::Up(ToIp::Packet(input))
+    }
+
+    /// Whether a frame from `from` of type `kind` addressed as `cast` is a
+    /// multicast IPv4 packet this link sent, which RFC 1112 section 7.3
+    /// keeps from IP: "The local network module must not deliver up any
+    /// multicast packets that were transmitted from that module".
+    #[inline]
+    fn sent_here(&self, from: [u8; 6], kind: u16, cast: LinkCast) -> bool {
+        matches!(cast, LinkCast::Multicast) && (kind == IPV4) && (from == self.address)
     }
 
     /// IP's IPv6 packet in `out`, behind the header, goes to the neighbour
@@ -1117,6 +1129,29 @@ impl<M: Memory> Link<M> {
         };
         self.write_arp(&request, out);
         self.arp_due = self.next_arp();
+    }
+
+    /// Drops the frame `prepare` offered, `ready` the offset of the first
+    /// owed frame ready to go: it is written to a scratch buffer as `emit`
+    /// writes it, so its state moves on as if it went.
+    fn drop_unsent(&mut self, now: u64, ready: usize) {
+        let len = if ready == self.owed_len {
+            let nd_len = self.nd_ready_len(now);
+            if nd_len > 0 {
+                nd_len
+            } else if self.request_header().is_some() {
+                MIN_FRAME
+            } else {
+                return;
+            }
+        } else {
+            let idx = ring_at(self.owed_start, ready, self.owed.as_ref().len());
+            Self::owed_len_of(&self.owed.as_ref()[idx])
+        };
+        let mut scratch = [0u8; 96];
+        if len <= scratch.len() {
+            self.emit(now, &mut scratch[..len]);
+        }
     }
 
     /// True when sending to a `Stale` IPv6 next hop would start NUD and fill
@@ -1390,30 +1425,22 @@ impl<M: Memory> Layer for Link<M> {
 
     /// Consumes the link-generated frame that `prepare` offered when the layer
     /// below refuses it (RFC 1122 section 3.4), so the link never spins on an
-    /// unsendable frame.
+    /// unsendable frame. A refused DAD solicitation is not counted as sent:
+    /// it is tried again `RetransTimer` later.
     #[cold]
     #[inline(never)]
     fn unsent(&mut self, now: u64, _why: SendRefusal) {
         self.advance(now);
         let now = self.now;
         let ready = self.ready_owed_offset();
-        let len = if ready == self.owed_len {
-            let nd_len = self.nd_ready_len(now);
-            if nd_len > 0 {
-                nd_len
-            } else if self.request_header().is_some() {
-                MIN_FRAME
-            } else {
+        if ready == self.owed_len {
+            let dad = self.ready_dad(now);
+            if dad < self.nd.own_len {
+                self.dad_refused(now, dad);
                 return;
             }
-        } else {
-            let idx = ring_at(self.owed_start, ready, self.owed.as_ref().len());
-            Self::owed_len_of(&self.owed.as_ref()[idx])
-        };
-        let mut scratch = [0u8; 96];
-        if len <= scratch.len() {
-            self.emit(now, &mut scratch[..len]);
         }
+        self.drop_unsent(now, ready);
     }
 
     #[allow(

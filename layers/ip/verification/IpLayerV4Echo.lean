@@ -762,7 +762,7 @@ theorem send_echo_with_route_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       have howed_f : OwedFrameOk c e4 e6 g4 g6 (redirOf s.host) f := by
         unfold OwedFrameOk
         have hdec : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = false := decide_eq_false hnot6
-        refine ⟨by rw [hdec]; simp only [Bool.false_eq_true, ↓reduceIte]; exact hf_len.le.trans htot_le_mtu, rfl,
+        refine ⟨hf_len.le.trans htot_le_mtu, rfl,
           fun _ => ⟨⟨dg, hmean_f, hdf4, hmf4, hfo4⟩, by rw [show byteAt f.bytes 0 = 64 + hl_u.val / 4 from hb0_18]; exact echo_nibble4 _ _ (by rw [hhl_eq]) hcnt_le9⟩, fun st hst => ?_⟩
         rw [hdec]; simp only [Bool.false_eq_true, ↓reduceIte, hkey4_f]
         have hfh := firstHop4_of_hop4For c e4 e6 g4 g6 (redirOf s.host) st hst from_ route.dst 0#u8
@@ -784,7 +784,7 @@ theorem send_echo_with_route_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             · exact hinv.owedOk fr hm
             · exact howed_f
           limit := hinv.limit, limit4 := hinv.limit4, limitNow := hinv.limitNow, paths := hinv.paths,
-          sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, holdNone := hinv.holdNone, defaults := hinv.defaults, frozen := hinv.frozen_of rfl rfl rfl hcnt_eq' rfl, sound := hinv.sound, v4Live := hinv.v4Live }
+          sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, holdNone := hinv.holdNone, defaults := hinv.defaults, frozen := hinv.frozen_of rfl rfl rfl hcnt_eq' rfl, sound := hinv.sound, v4Live := hinv.v4Live, pmtu := hinv.pmtu }
       have hx_enc : Icmp4Encodes (.echoReply 0 request.identifier.bv request.sequence.bv (wire pay.val)) dg.payload := by
         rw [hpay4]
         have hbv16 : ∀ u : U16, BitVec.ofNat 16 u.val = u.bv := fun u =>
