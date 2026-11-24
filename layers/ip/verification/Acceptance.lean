@@ -533,7 +533,7 @@ private theorem testRq_header
   have hlaws : IpLayerWire.MemLaws testMem :=
     ⟨testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful,
      testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful⟩
-  obtain ⟨g4', g6', _, hinv0, _, _, _, _, _, _⟩ :=
+  obtain ⟨g4', g6', _, hinv0, _, _, _, _, _, _, _⟩ :=
     IpLayerBuild.ip_build_spec testMem hlaws hostCfg hostLimits hostArenas hostAddrs4 hostAddrs6 emptyG4 emptyG6 s₀ start
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv0.addr4
   have hs4_eq : s4 = s₀.host.v4 := by simpa [testMem, idAsRef] using hs4.symm

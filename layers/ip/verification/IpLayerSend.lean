@@ -535,17 +535,26 @@ abbrev LogOnTime (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32
   Whole.OnTimeLog (hostOf c e4 e6 g4 g6) ipChoices (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time l
 
 /-- In a related state no slot is finished (the finished slot of a run is the held one, and none is held). -/
+theorem IpInv0.unfinished {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {l : List Whole.Ev} {q : Whole.State}
+    (hrun : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q)
+    (hinv : IpInv0 mem c e4 e6 g4 g6 s q) :
+    ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z := by
+  intro e he ⟨n, z, hf⟩
+  have := (IpLayerRuns.specInv_of_runs hrun).2 e.1 e.2 n z he hf
+  rw [hinv.heldNone] at this
+  simp at this
+
 theorem IpInv.unfinished {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {l : List Whole.Ev} {q : Whole.State}
     (hrun : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) :
-    ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z := by
-  intro e he ⟨n, z, hf⟩
-  have := (IpLayerRuns.specInv_of_runs hrun).2 e.1 e.2 n z he hf
-  rw [hinv.heldNone] at this
-  simp at this
+    ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z :=
+  IpInv0.unfinished hrun hinv.toIpInv0
 
 /-- **A related state whose reassemblies are not past their deadline at `t` can still be finished from
 `t`**: expire the slots earliest deadline first, each at its own deadline (all are at `t` or later),
@@ -556,7 +565,7 @@ theorem recoverable_of_not_overdue {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (l : List Whole.Ev) (q : Whole.State)
     (hrun : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q)
-    (hinv : IpInv mem c e4 e6 g4 g6 s q) (hlog : LogOnTime c e4 e6 g4 g6 l) (t : Nat)
+    (hinv : IpInv0 mem c e4 e6 g4 g6 s q) (hlog : LogOnTime c e4 e6 g4 g6 l) (t : Nat)
     (hno : ¬ q.Overdue (hostOf c e4 e6 g4 g6) t) :
     (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).Recoverable l t := by
   have hunf := hinv.unfinished hrun
@@ -592,16 +601,14 @@ theorem recoverable_of_not_overdue {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       omega
     · exact Nat.le_trans ht_le (htime2 e h2 t0 ht0)
 
-/-- **Conversely**, a related log that can still be finished from `t` kept its deadlines, and no slot of
-the table is past its deadline at `t`: an overdue slot is unfinished and has no reason for an untimed drop
-(`IpInv.sound`), so it could leave only by a timed `expireReasm`, at a time `≥ t`, which `OnTimeLog` forbids. -/
-theorem not_overdue_of_recoverable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+/-- **Conversely**, a log that can still be finished from `t` kept its deadlines, and no unfinished reassembly of
+the table is past its deadline at `t`: an overdue unfinished slot that is `Sound` has no reason for an untimed
+drop, so it could leave only by a timed `expireReasm`, at a time `≥ t`, which `OnTimeLog` forbids. -/
+theorem not_overdue_of_recoverable_sound (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (l : List Whole.Ev) (q : Whole.State)
+    (l : List Whole.Ev) (q : Whole.State)
     (hrun : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q)
-    (hinv : IpInv mem c e4 e6 g4 g6 s q) (t : Nat)
+    (hsound : ∀ k r, (k, r) ∈ q.reasm → (¬ ∃ n z, Finished r n z) → IpLayerRuns.Sound r) (t : Nat)
     (hrec : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).Recoverable l t) :
     LogOnTime c e4 e6 g4 g6 l ∧ ¬ q.Overdue (hostOf c e4 e6 g4 g6) t := by
   obtain ⟨ext, _, hfrom, ⟨qf, hrunf, _, hreasmf, _⟩, hlogf⟩ := hrec
@@ -622,13 +629,48 @@ theorem not_overdue_of_recoverable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       rw [← List.append_assoc] at h'
       obtain ⟨q0, h0, hs0⟩ := IpLayerRuns.runs_snoc_inv h'
       have hk0 := ih ⟨e :: rest, by rw [hext]; simp⟩ q0 h0
-      exact IpLayerRuns.step_keeps_entry (IpLayerRuns.specInv_of_runs h0) hs0 hk0 hun (hinv.sound k r hm)
+      exact IpLayerRuns.step_keeps_entry (IpLayerRuns.specInv_of_runs h0) hs0 hk0 hun (hsound k r hm hun)
         hlate
         (fun te hte => hfrom e (by rw [hext]; simp) te hte)
         (fun te hte hov => hlogf (l ++ ex0) e rest q0 te (by rw [hext]; simp) h0 hte hov)
   have := hkey ext ⟨[], by simp⟩ qf hrunf
   rw [hreasmf] at this
   cases this
+
+/-- **Conversely**, a related log that can still be finished from `t` kept its deadlines, and no slot of
+the table is past its deadline at `t`. -/
+theorem not_overdue_of_recoverable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (g4 : List U32) (g6 : List U128)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (l : List Whole.Ev) (q : Whole.State)
+    (hrun : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q)
+    (hinv : IpInv mem c e4 e6 g4 g6 s q) (t : Nat)
+    (hrec : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).Recoverable l t) :
+    LogOnTime c e4 e6 g4 g6 l ∧ ¬ q.Overdue (hostOf c e4 e6 g4 g6) t :=
+  not_overdue_of_recoverable_sound c e4 e6 g4 g6 l q hrun (fun k r hm _ => hinv.sound k r hm) t hrec
+
+/-- The `OnTime` obligation of a call whose events `es` are at `c` or untimed, from the state `(l, q0)`, whose
+unfinished reassemblies are sound, to the related state `(l ++ es, q)`. -/
+theorem onTime_of_runs_sound {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (g4 : List U32) (g6 : List U128)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (l es : List Whole.Ev) (q0 q : Whole.State)
+    (hrun0 : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q0)
+    (hsound0 : ∀ k r, (k, r) ∈ q0.reasm → (¬ ∃ n z, Finished r n z) → IpLayerRuns.Sound r)
+    (hrun : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) (l ++ es) q)
+    (hinv : IpInv0 mem c e4 e6 g4 g6 s q) (t : Nat)
+    (hat : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).At t es) :
+    Machines.Calls.OnTime (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices) l es t t := by
+  intro hrec
+  obtain ⟨hlog, hno⟩ := not_overdue_of_recoverable_sound c e4 e6 g4 g6 l q0 hrun0 hsound0 t hrec
+  obtain ⟨hlog', hno'⟩ := IpLayerRuns.onTime_extend hrun0 hrun hlog hno
+    (fun e he => by
+      cases hte : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e with
+      | none => exact Or.inl rfl
+      | some te => exact Or.inr (by rw [hat e he te hte]))
+  exact recoverable_of_not_overdue mem c e4 e6 g4 g6 s (l ++ es) q hrun hinv hlog' t hno'
 
 /-- The `OnTime` obligation of a call whose events `es` are at `c` or untimed, from the related state
 `(l, q0)` to the related state `(l ++ es, q)`. -/
@@ -642,15 +684,25 @@ theorem onTime_of_runs {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (hrun : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) (l ++ es) q)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (t : Nat)
     (hat : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).At t es) :
-    Machines.Calls.OnTime (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices) l es t t := by
-  intro hrec
-  obtain ⟨hlog, hno⟩ := not_overdue_of_recoverable mem c e4 e6 g4 g6 s0 l q0 hrun0 hinv0 t hrec
-  obtain ⟨hlog', hno'⟩ := IpLayerRuns.onTime_extend hrun0 hrun hlog hno
-    (fun e he => by
-      cases hte : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e with
-      | none => exact Or.inl rfl
-      | some te => exact Or.inr (by rw [hat e he te hte]))
-  exact recoverable_of_not_overdue mem c e4 e6 g4 g6 s (l ++ es) q hrun hinv hlog' t hno'
+    Machines.Calls.OnTime (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices) l es t t :=
+  onTime_of_runs_sound mem c e4 e6 g4 g6 s l es q0 q hrun0 (fun k r hm _ => hinv0.sound k r hm) hrun
+    hinv.toIpInv0 t hat
+
+/-- The reassemblies of a held state that are not finished are those of the state without the held one. -/
+theorem held_sound {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {l : List Whole.Ev} {q : Whole.State} {k : FictionetSpec.Ip.Host.Key}
+    {r : FictionetSpec.Ip.Host.Reassembly} {n : Nat} {z : FictionetSpec.Ip.Host.Zero}
+    (hrun : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q)
+    (hmem : (k, r) ∈ q.reasm) (hfin : Finished r n z)
+    (hsound : ∀ k' r', (k', r') ∈ q.reasm.filter (fun e => decide (e.1 ≠ k)) → IpLayerRuns.Sound r') :
+    ∀ k' r', (k', r') ∈ q.reasm → (¬ ∃ n z, Finished r' n z) → IpLayerRuns.Sound r' := by
+  intro k' r' hm hun
+  by_cases hk : k' = k
+  · subst hk
+    have := IpLayerReassemble.pairwise_unique_val (IpLayerRuns.specInv_of_runs hrun).1 hm hmem
+    subst this
+    exact absurd ⟨n, z, hfin⟩ hun
+  · exact hsound k' r' (List.mem_filter.mpr ⟨hm, by simp [hk]⟩)
 
 theorem finished_of_nil {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (_mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)

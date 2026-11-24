@@ -209,7 +209,7 @@ theorem expire_key6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       s1.reasm.holding = s.reasm.holding ∧ s1.host.config = s.host.config ∧
       s1.host.now.val ≤ eff.val ∧
       q0.sent4 = q.sent4 ∧
-      (pre = [] → s1 = s ∧ q0 = q) ∧
+      (pre = [] → s1 = s ∧ q0 = q) ∧ (∀ e ∈ q0.reasm, e ∈ q.reasm) ∧
       (∀ r, (keyOf key, r) ∈ q0.reasm → eff.val < r.first + timeout (hostOf c e4 e6 g4 g6) (keyOf key)) := by
   obtain ⟨ss, bs, idx, hss, hbs, hfind, hle, hfound, hmiss⟩ :=
     reasm_find_spec mem (hostOf c e4 e6 g4 g6) s.reasm q.reasm key hinv.reasm hcanon
@@ -225,7 +225,7 @@ theorem expire_key6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           (ss.val[idx.val]'hvl').first.val + (ss.val[idx.val]'hvl').timeout_ms.val ≤ eff.val) := by
         intro h; have := hb_iff.mpr h; cases this
       refine ⟨s, q, [], ?_, Or.inl ⟨rfl, rfl, rfl⟩, hinv, hinv6, rfl, rfl, rfl, rfl, heff_ge, rfl,
-        fun _ => ⟨rfl, rfl⟩, ?_⟩
+        fun _ => ⟨rfl, rfl⟩, fun _ he => he, ?_⟩
       · unfold Ip.expire_key
         refine end_bind hfind ?_
         simp only [show idx < s.reasm.count from by scalar_tac, ↓reduceIte]
@@ -257,7 +257,7 @@ theorem expire_key6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       refine ⟨{ host := h1, reasm := r1 }, _, [.expireReasm6 eff.val (keyOf key) owe], ?_,
         Or.inr ⟨_, rfl, ?_, rfl, rfl, rfl, rfl, rfl, hinv1, reasmV6Inv_filter hinv6 _, hnow1, rfl, hcore1⟩,
         hinv1, reasmV6Inv_filter hinv6 _, hcnt1, hdm1, hhold1, hcfg1, le_of_eq (by rw [hnow1]), rfl,
-        (fun h => by cases h), ?_⟩
+        (fun h => by cases h), (fun e he => (List.mem_filter.mp he).1), ?_⟩
       · unfold Ip.expire_key
         refine end_bind hfind ?_
         simp only [show idx < s.reasm.count from by scalar_tac, ↓reduceIte]
@@ -270,7 +270,7 @@ theorem expire_key6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         simp at this
   · have hidx : idx = s.reasm.count := UScalar.eq_of_val_eq (by omega)
     refine ⟨s, q, [], ?_, Or.inl ⟨rfl, rfl, rfl⟩, hinv, hinv6, rfl, rfl, rfl, rfl, heff_ge, rfl,
-      fun _ => ⟨rfl, rfl⟩, ?_⟩
+      fun _ => ⟨rfl, rfl⟩, fun _ he => he, ?_⟩
     · unfold Ip.expire_key
       refine end_bind hfind ?_
       simp only [hlt, show ¬ (idx < s.reasm.count) from by scalar_tac, ↓reduceIte]
