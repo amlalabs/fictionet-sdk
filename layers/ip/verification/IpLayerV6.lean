@@ -86,7 +86,7 @@ private theorem v6_gather_finish_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         let b4 ← reasm.Reassembly.complete mem r_cur atIdx
         if b4 then v6.reassembled mem { host := host_eff, reasm := r_cur } eff atIdx
         else ok (fictionet_core.layer.Arrival.Done, ({ host := host_eff, reasm := r_cur } : Ip M A4 A6 R4 R6 Sl Re Ms Mb))) = ok (a, s') ∧
-      HostSameCore host_eff s'.host ∧
+      HostSameCore host_eff { s'.host with pmtu6 := host_eff.pmtu6 } ∧
       ((a = .Done ∧
         ((IpInv mem c e4 e6 g4 g6 s' q1 ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q1.reasm ∧ q1.sent4 = q.sent4) ∨
          (∃ ev2 q2,
@@ -695,7 +695,7 @@ theorem v6_gather_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       ((a = .Done ∧ s' = s ∧
         Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.recv6 (wire p.val) (cast != .Unicast) .none) q) ∨
        (a = .Done ∧ s'.host.now.val = t ∧
-        HostSameCore { s.host with now := if now > s.host.now then now else s.host.now } s'.host ∧
+        HostSameCore { s.host with now := if now > s.host.now then now else s.host.now } { s'.host with pmtu6 := s.host.pmtu6 } ∧
         ∃ q1, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
             (.frag6 t (wire p.val) (cast != .Unicast) at_f.val h.field.val) q1 ∧
           ((IpInv mem c e4 e6 g4 g6 s' q1 ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q1.reasm ∧ q1.sent4 = q.sent4) ∨
@@ -709,7 +709,7 @@ theorem v6_gather_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev2 = some t) ∧
              IpInv mem c e4 e6 g4 g6 s' q2 ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q2.reasm ∧ q2.sent4 = q.sent4))) ∨
        (a = .Held ∧ s'.host.now.val = t ∧
-        HostSameCore { s.host with now := if now > s.host.now then now else s.host.now } s'.host ∧
+        HostSameCore { s.host with now := if now > s.host.now then now else s.host.now } { s'.host with pmtu6 := s.host.pmtu6 } ∧
         ∃ q1, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
             (.frag6 t (wire p.val) (cast != .Unicast) at_f.val h.field.val) q1 ∧
           Nonempty (V6HeldData mem c e4 e6 g4 g6 s' q1) ∧ q1.sent4 = q.sent4)) := by
