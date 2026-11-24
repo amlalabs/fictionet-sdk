@@ -74,6 +74,7 @@ fn request(handle: u64, deadline: u64) -> Lookup<2> {
         },
         servers: [endpoint(53, 53), endpoint(54, 53)],
         server_count: 2,
+        sources: [crate::Address::ZERO; 2],
         deadline,
         tcp_first: false,
         edns: EdnsMode::Optional,
@@ -849,6 +850,7 @@ fn request6(handle: u64, tcp_first: bool) -> Lookup<2> {
     Lookup {
         servers: [endpoint6(53, 53), endpoint6(54, 53)],
         server_count: 1,
+        sources: [crate::Address::ZERO; 2],
         tcp_first,
         ..request(handle, 100_000)
     }
@@ -1216,6 +1218,7 @@ fn a_reply_to_the_one_transmission_on_its_route_updates_the_rtt_cache() {
 fn one_server(handle: u64) -> Lookup<2> {
     Lookup {
         server_count: 1,
+        sources: [crate::Address::ZERO; 2],
         ..request(handle, 100_000)
     }
 }

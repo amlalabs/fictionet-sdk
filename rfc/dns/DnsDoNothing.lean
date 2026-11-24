@@ -37,7 +37,7 @@ theorem served_needs_formErr {p : Responder} {s : Served}
     (h : MustReplyFormErr p.opq s.query)
     (hn : s.reply = none) : ¬ ServedOk p s := by
   intro hs
-  have := hs.1 hsess h
+  have := hs.1 hsess (Or.inl h)
   rw [hn] at this
   cases this
 
