@@ -19,7 +19,7 @@ use super::reply::{self, Answer};
 use super::request::{Address, Request};
 use super::select::{Context, Draft};
 use super::table::{self, active, inactive_row};
-use super::{Binding, Key, LeaseState, Memory, Outcome, Params, Server};
+use super::{Binding, Key, LeaseState, Memory, Offer, Outcome, Params, Server};
 use crate::Duration;
 
 impl<M: Memory> Server<'_, M> {
@@ -52,8 +52,8 @@ impl<M: Memory> Server<'_, M> {
             Some(k) => k,
             None => return Outcome::Silent,
         };
-        if self.may_acknowledge(pool, &key, kind) {
-            if let Some(outcome) = self.acknowledge(request, pool, &key, out) {
+        if self.may_acknowledge(pool, &key, kind, request.header.xid) {
+            if let Some(outcome) = self.acknowledge(request, pool, &key, kind, out) {
                 return outcome;
             }
             return Outcome::Silent;
@@ -71,14 +71,24 @@ impl<M: Memory> Server<'_, M> {
     }
 
     /// The form's test (RFC 2131 sections 3.1, 3.2 and 4.3.2). SELECTING:
-    /// an available address of the pool. INIT-REBOOT: the client's binding
-    /// on this subnet holds the address, and it is available. RENEWING or
-    /// REBINDING: an available address on the subnet that the server may
-    /// lease on its own authority, or that the client's live lease holds.
-    fn may_acknowledge(&self, pool: usize, key: &Key, kind: RequestKind) -> bool {
+    /// an available address of the pool, which the server holds offered to
+    /// the client for the request's 'xid' `xid`. INIT-REBOOT: the client's
+    /// binding on this subnet holds the address, and it is available.
+    /// RENEWING or REBINDING: an available address on the subnet that the
+    /// server may lease on its own authority, or that the client's live
+    /// lease holds.
+    fn may_acknowledge(&self, pool: usize, key: &Key, kind: RequestKind, xid: u32) -> bool {
         let p = self.config.pools[pool];
         match kind {
-            RequestKind::Selecting(_, a) => in_range(&p, a) & self.available(pool, key, a),
+            RequestKind::Selecting(_, a) => {
+                if !(in_range(&p, a) & self.available(pool, key, a)) {
+                    return false;
+                }
+                match self.answered(pool, key, kind, xid) {
+                    Some(_) => true,
+                    None => false,
+                }
+            }
             RequestKind::Rebooting(a) => {
                 if !on_pool(&p, a) {
                     return false;
@@ -155,12 +165,37 @@ impl<M: Memory> Server<'_, M> {
         }
     }
 
+    /// The offer a SELECTING request answers (RFC 2131 section 3.1 step
+    /// 4): the one the server holds of the requested address for `key` on
+    /// `pool`, for the request's 'xid' `xid`. None for the other forms.
+    fn answered(&self, pool: usize, key: &Key, kind: RequestKind, xid: u32) -> Option<Offer> {
+        match kind {
+            RequestKind::Selecting(_, a) => {
+                let rows = self.arenas.offers.as_ref();
+                match table::offer_row(rows, self.offers_len, pool, key, a, xid) {
+                    Some(j) => Some(rows[j]),
+                    None => None,
+                }
+            }
+            _ => None,
+        }
+    }
+
     /// The lease an acknowledgement gives, and its end (RFC 2131 sections
-    /// 3.3 and 4.3.2): a renewal of 'ciaddr' the server has no authority
-    /// for keeps the client's live lease of it, to the second; `None` when
+    /// 3.3 and 4.3.2): the lease of the offer a SELECTING request answers,
+    /// from now; a renewal of 'ciaddr' the server has no authority for
+    /// keeps the client's live lease of it, to the second; `None` when
     /// there is no such lease. Every other acknowledgement takes the
     /// policy's lease from now.
-    fn ack_lease(&self, request: &Request, row: Option<usize>) -> Option<(Duration, Option<u64>)> {
+    fn ack_lease(
+        &self,
+        request: &Request,
+        row: Option<usize>,
+        offer: Option<Offer>,
+    ) -> Option<(Duration, Option<u64>)> {
+        if let Some(o) = offer {
+            return Some((o.lease, deadline_s(self.now_s(), o.lease)));
+        }
         let ciaddr = request.header.ciaddr;
         if (ciaddr != 0) & !authority(self.config, ciaddr) {
             let j = match row {
@@ -194,12 +229,16 @@ impl<M: Memory> Server<'_, M> {
     }
 
     /// A DHCPACK of the requested address, its binding committed (RFC 2131
-    /// section 3.1 step 4); `None` when `AckCommits` cannot be met.
+    /// section 3.1 step 4); `None` when `AckCommits` cannot be met. To a
+    /// SELECTING request, a DHCPNAK when a configuration parameter of the
+    /// DHCPACK would conflict with the offer the client answers (section
+    /// 3.1 step 4: they "SHOULD NOT conflict").
     fn acknowledge(
         &mut self,
         request: &Request,
         pool: usize,
         key: &Key,
+        kind: RequestKind,
         out: &mut [u8],
     ) -> Option<Outcome> {
         let a = match request.request_address() {
@@ -210,7 +249,8 @@ impl<M: Memory> Server<'_, M> {
         if !self.grantable(pool, key, row, a) {
             return None;
         }
-        let (lease, expires_s) = match self.ack_lease(request, row) {
+        let offer = self.answered(pool, key, kind, request.header.xid);
+        let (lease, expires_s) = match self.ack_lease(request, row, offer) {
             Some(l) => l,
             None => return None,
         };
@@ -231,6 +271,11 @@ impl<M: Memory> Server<'_, M> {
             Some(r) => r,
             None => return None,
         };
+        if let Some(o) = offer {
+            if table::conflicts(&o.params, &recorded) {
+                return Some(self.nak(request, pool, out));
+            }
+        }
         let binding = Binding {
             pool,
             key: *key,
@@ -240,7 +285,11 @@ impl<M: Memory> Server<'_, M> {
             params: recorded,
         };
         self.commit(slot, binding);
-        self.forget_offer(key);
+        // The offer a SELECTING request answers stays held, so that a
+        // retransmitted request gets the same DHCPACK.
+        if let None = offer {
+            self.forget_offer(key);
+        }
         Some(Outcome::Commit {
             row: slot,
             length,

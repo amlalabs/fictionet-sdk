@@ -1,5 +1,6 @@
 import DhcpEngineServerOfferD
 import DhcpEngineServerRequestA
+import DhcpEngineServerShouldR
 import DhcpEngineValues
 import DhcpEngineServerSound
 
@@ -14,7 +15,10 @@ offers it only when `grantable` passes: on the client's subnet, in the pool
 or the client's current lease, and `mayGive`. The lease (`offer_duration`)
 is what `OfferLeaseMust` allows, at least a second and below the 0xffffffff
 that means infinity (`LeaseOk`). Holding the offer
-(`hold`) keeps the invariant and every lease (`sameLeases`). -/
+(`hold`) keeps the invariant and every lease (`sameLeases`); an offer that
+cannot be held is not sent. The offer held is the one sent: the client's
+key, the DHCPDISCOVER's 'xid' and the configuration parameters the reply
+carries (`Holds`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
@@ -316,9 +320,10 @@ theorem discover_contract (hg : GrantContract) {M B O D J : Type} (inst : server
     rw [hk] at this
     simpa [DhcpDecode.typeOf, Dhcp.MessageType.fromClient] using this
   have silent : ∀ out1, s' = s → o = .Silent → out' = out1 →
-      Answers inst s.config s m iface o s' out' := by
+      Answers inst s.config s m iface o s' out' ∧ Holds inst s.config s m iface o s' out' := by
     rintro out1 rfl rfl rfl
-    refine ⟨inv, rfl, (fun h => by cases h), fun _ => ⟨?_, fun x hx => by simp [replyOf] at hx⟩⟩
+    refine ⟨⟨inv, rfl, (fun h => by cases h), fun _ => ⟨?_, fun x hx => by simp [replyOf] at hx⟩⟩,
+      DhcpServerShouldR.holds_none inst _ _ m iface _ _ _ rfl (fun _ h => h)⟩
     simp only [replyOf, Option.map_none, Dhcp.ServerStep, hop, hty]
     exact ⟨⟨rfl, rfl, rfl⟩, Or.inl trivial⟩
   unfold server.receive.Server.discover at h
@@ -397,23 +402,42 @@ theorem discover_contract (hg : GrantContract) {M B O D J : Type} (inst : server
           exact silent out1 rfl rfl rfl
         | some res3 =>
           obtain ⟨len, dest, params⟩ := res3
-          obtain ⟨s1, hh, h⟩ := bind_eq_ok h
-          rw [Result.ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-          obtain ⟨ho, hs', hout⟩ := h
-          subst ho hs' hout
-          obtain ⟨inv1, hnow1, hsame⟩ := hold_spec inst s.config s laws inv p key a hp hklen
-            s1 hh
-          have hpoolOf : poolAt s.config.pools.val (Dhcp.netOf m (ip iface)) =
-              s.config.pools.val[p.val]? := by
-            rw [hpoolAt, List.getElem?_eq_getElem hp]
-          obtain ⟨hfacts, hyi, hdur, _⟩ := hg s.config p key r jsl prm m (ip iface)
+          obtain ⟨hfacts, hyi, hdur, hpar, -, hcount, hent, hcodes, h56, htimes, -⟩ :=
+            hg s.config p key r jsl prm m (ip iface)
             (dbOf inst s) .Offer a lease out len dest params out1
-            ⟨inv.sound, hp, hpoolOf, hjv ▸ hreq, hid, hidle, hkeyOf, hklen, hreqs, hroom⟩
+            ⟨inv.sound, hp, by rw [hpoolAt, List.getElem?_eq_getElem hp], hjv ▸ hreq, hid, hidle,
+              hkeyOf, hklen, hreqs, hroom⟩
             (fun code => by rw [hK, hbind]; exact hprmv code)
             hprmc hprme hprmk hleaseok.ne_zero hleaseok.ne_max (Or.inl ⟨rfl, hty⟩) hgr
-          obtain ⟨_, _, hreply⟩ := hfacts
-          have hsend : sendOf m (msgOf (octs (out1.val.take len.val))) = .offer m := by simp [sendOf, hty]
-          refine ⟨inv1, hnow1, (fun h => by cases h), fun _ => ⟨?_, ?_⟩⟩
+          obtain ⟨i1, -, h⟩ := bind_eq_ok h
+          obtain ⟨⟨b1, s1⟩, hh, h⟩ := bind_eq_ok h
+          set offer : server.Offer :=
+            { pool := p, key := key, address := a, xid := r.header.xid, lease := lease,
+              params := params, held_until_ms := i1 } with hoffer
+          have hok : OfferOk s.config offer :=
+            ⟨hp, hklen, hcount, hent, hcodes, hleaseok.ne_zero, hleaseok.ne_max⟩
+          obtain ⟨inv1, hnow1, hsame, hheld, hnot⟩ :=
+            hold_spec inst s.config s laws inv offer hok b1 s1 hh
+          cases b1 with
+          | false =>
+            simp at h
+            obtain ⟨rfl, rfl, rfl⟩ := h
+            have hoff := hnot rfl
+            refine ⟨⟨inv1, hnow1, (fun h => by cases h), fun _ => ⟨?_, fun x hx => by
+              simp [replyOf] at hx⟩⟩,
+              DhcpServerShouldR.holds_none inst _ s m iface _ s1 _ rfl
+                (fun x hx => by rw [hoff] at hx; exact hx)⟩
+            simp only [replyOf, Option.map_none, Dhcp.ServerStep, hop, hty]
+            exact ⟨hsame, Or.inl trivial⟩
+          | true =>
+          simp at h
+          obtain ⟨rfl, rfl, rfl⟩ := h
+          obtain ⟨hmem, hrest⟩ := hheld rfl
+          have hreply := hfacts.2.2
+          have hsend : sendOf m (msgOf (octs (out1.val.take len.val))) = .offer m := by
+            simp [sendOf, hty]
+          obtain ⟨hmust, hxid⟩ := DhcpServerShouldR.must_of_facts hfacts
+          refine ⟨⟨inv1, hnow1, (fun h => by cases h), fun _ => ⟨?_, ?_⟩⟩, ?_, ?_, ?_⟩
           · simp only [replyOf, hsend, Option.map_some, Dhcp.ServerStep, hop, hty]
             refine ⟨hsame, Or.inr ⟨_, rfl, ?_, ?_, ?_, ?_⟩⟩
             · show subnetOf s.config.pools.val (Dhcp.netOf m (ip iface)) =
@@ -450,5 +474,29 @@ theorem discover_contract (hg : GrantContract) {M B O D J : Type} (inst : server
             simp only [replyOf, hsend, Option.some.injEq] at hx
             subst hx
             exact hreply
+          -- `Holds`: the reply meets `ServerSendShould` with no earlier offer
+          · intro x hx
+            simp only [replyOf, hsend, Option.some.injEq] at hx
+            subst hx
+            refine ⟨fun want hw => DhcpServerShouldR.send_should _ want _ _ hmust h56
+              (fun q hq => by cases hq) (fun q _ => htimes want hw), fun hq => by cases hq⟩
+          -- the offer sent is held: the client's key, the 'xid', the parameters
+          · intro x hx _
+            simp only [replyOf, hsend, Option.some.injEq] at hx
+            subst hx
+            refine ⟨offer, hmem, hK.symm, ?_, fun c v hc hv => hpar c v hc hv, ?_⟩
+            · show UInt32.ofNat r.header.xid.val = (msgOf (octs (out1.val.take len.val))).xid
+              rw [hxid]
+              exact hreq.xid.symm
+            · intro o ho
+              rcases hrest o ho with he | ⟨hold, hkept⟩
+              · exact Or.inl he
+              · refine Or.inr ⟨hold, fun hko => ?_⟩
+                have hop : o.pool.val < s.config.pools.val.length := (inv.offers o hold).pool
+                rw [hK, scopedOf, scopedOf, Dhcp.ClientKey.scoped.injEq] at hko
+                have hpo : o.pool = p := networkOf_inj inv.sound o.pool p hop hp hko.1
+                simp [keptB, hpo, hko.2, hoffer] at hkept
+          · intro hno
+            exact absurd hsend (hno _ rfl)
 
 end DhcpServerDiscover

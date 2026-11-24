@@ -6,15 +6,19 @@ public import FictionetEngineDhcp.Groups.server_Link
 public import FictionetEngineDhcp.Groups.server_Key
 public import FictionetEngineDhcp.Groups.server_LeaseState
 public import FictionetEngineDhcp.Groups.server_request_Octets
+public import FictionetEngineDhcp.Groups.server_receive_RequestKind
+public import FictionetEngineDhcp.Groups.server_reply_type_octet
+public import FictionetEngineDhcp.Groups.server_table_same_octets_loop
 public import FictionetEngineDhcp.Groups.server_request_Address_valid
 public import FictionetEngineDhcp.Groups.server_receive_Server_row
-public import FictionetEngineDhcp.Groups.server_table_same_octets_loop
+public import FictionetEngineDhcp.Groups.server_table_same_kind
 public import FictionetEngineDhcp.Groups.server_receive_in_range
 public import FictionetEngineDhcp.Groups.server_table_binding_for_loop
 public import FictionetEngineDhcp.Groups.server_PARAMS_MAX
 public import FictionetEngineDhcp.Groups.server_acknowledge_Server_commit
 public import FictionetEngineDhcp.Groups.server_table_inactive_row_loop
 public import FictionetEngineDhcp.Groups.server_receive_zero_seconds
+public import FictionetEngineDhcp.Groups.server_table_is_offer
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -93,7 +97,7 @@ def server.acknowledge.Server.acknowledge
   Clause0_Joined)
   (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined
   Clause0_Joined) (request : server.request.Request) (pool : Std.Usize)
-  (key : server.Key) (out : Slice Std.U8) :
+  (key : server.Key) (kind : server.receive.RequestKind) (out : Slice Std.U8) :
   Result ((Option server.Outcome) × (server.Server M Clause0_Bindings
     Clause0_Offers Clause0_Declined Clause0_Joined) × (Slice Std.U8))
   := do
@@ -105,8 +109,11 @@ def server.acknowledge.Server.acknowledge
     let b ← server.receive.Server.grantable MemoryInst self pool key row a
     if b
     then
+      let offer ←
+        server.acknowledge.Server.answered MemoryInst self pool key kind
+          request.header.xid
       let o1 ←
-        server.acknowledge.Server.ack_lease MemoryInst self request row
+        server.acknowledge.Server.ack_lease MemoryInst self request row offer
       match o1 with
       | none => ok (none, self, out)
       | some l =>
@@ -133,19 +140,41 @@ def server.acknowledge.Server.acknowledge
           | none => ok (none, self, out1)
           | some r =>
             let (length, dest, recorded) := r
-            let self1 ←
-              server.acknowledge.Server.commit MemoryInst self s
-                {
-                  pool,
-                  key,
-                  address := a,
-                  expires_s,
-                  state := server.LeaseState.Live,
-                  params := recorded
-                }
-            let self2 ←
-              server.acknowledge.Server.forget_offer MemoryInst self1 key
-            ok (some (server.Outcome.Commit s length dest), self2, out1)
+            match offer with
+            | none =>
+              let self1 ←
+                server.acknowledge.Server.commit MemoryInst self s
+                  {
+                    pool,
+                    key,
+                    address := a,
+                    expires_s,
+                    state := server.LeaseState.Live,
+                    params := recorded
+                  }
+              let self2 ←
+                server.acknowledge.Server.forget_offer MemoryInst self1 key
+              ok (some (server.Outcome.Commit s length dest), self2, out1)
+            | some o4 =>
+              let b1 ← server.table.conflicts o4.params recorded
+              if b1
+              then
+                let (o5, out2) ←
+                  server.acknowledge.Server.nak MemoryInst self request pool
+                    out1
+                ok (some o5, self, out2)
+              else
+                let self1 ←
+                  server.acknowledge.Server.commit MemoryInst self s
+                    {
+                      pool,
+                      key,
+                      address := a,
+                      expires_s,
+                      state := server.LeaseState.Live,
+                      params := recorded
+                    }
+                ok (some (server.Outcome.Commit s length dest), self1, out1)
     else ok (none, self, out)
 
 end fictionet_engine_dhcp

@@ -10,7 +10,7 @@ public import FictionetEngineDhcp.Groups.server_reply_type_octet
 public import FictionetEngineDhcp.Groups.server_select_Context
 public import FictionetEngineDhcp.Groups.server_select_config_param
 public import FictionetEngineDhcp.Groups.server_receive_Grant
-public import FictionetEngineDhcp.Groups.server_receive_infinite_coherent
+public import FictionetEngineDhcp.Groups.server_receive_finite_in_order
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

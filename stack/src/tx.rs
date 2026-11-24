@@ -382,9 +382,9 @@ impl Stack {
         if plan.hdr_len <= plan.total && plan.total <= out.len() {
             tcp.emit(now, &mut out[plan.hdr_len..plan.total]);
             self.ip.wrap(now, &plan.request, &mut out[..plan.total]);
-        }
-        if tcp.advice_owed {
-            self.drain_tcp_advice(tcp);
+            if tcp.advice_owed {
+                self.drain_tcp_advice(tcp);
+            }
         }
     }
 
@@ -491,9 +491,9 @@ impl Stack {
             if total < out.len() {
                 out[total..].fill(0);
             }
-        }
-        if tcp.advice_owed {
-            self.drain_tcp_advice(tcp);
+            if tcp.advice_owed {
+                self.drain_tcp_advice(tcp);
+            }
         }
     }
 
