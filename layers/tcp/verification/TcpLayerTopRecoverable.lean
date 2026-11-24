@@ -5622,7 +5622,13 @@ theorem recoverable_of_rel_due_at
     obtain ⟨hno_owes, hack_ge⟩ := hrows_ok i row inc hact
     rcases hcases with h1 | ⟨_, _, hdef⟩ | ⟨hne_far, hlt_ack⟩
     · exact False.elim (hno_owes h1)
-    · exact Or.inr (Or.inr hdef)
+    · rcases hdef with hdb | hclk_ge
+      · exact Or.inr (Or.inr hdb)
+      · rcases hlive_clk i row inc hact idx r hi hna with
+          ⟨k, tx, hik, hk, _, hacks⟩ | hlt_clk | hdb
+        · exact False.elim (hex ⟨k, tx, hik, hk, hacks⟩)
+        · omega
+        · exact Or.inr (Or.inr hdb)
     · have := hack_ge hne_far
       exact Or.inr (Or.inl (by omega))
 
