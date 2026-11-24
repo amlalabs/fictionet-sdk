@@ -157,7 +157,7 @@ def BareIpRel (c : _root_.Link.Calls.Config) (s : ArrayLink)
 private theorem bare_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : BareIpInv c s q) (t : Nat) :
     ¬ q.nd.Overdue c t := by
-  rintro ⟨-, h1 | h2 | h3 | h4⟩
+  rintro ⟨-, h1 | h2 | h3 | h4 | h5⟩
   · obtain ⟨a, d, htest, -⟩ := h1
     unfold _root_.Link.Calls.NdState.test at htest
     rw [inv.own_eq, List.findSome?_map] at htest
@@ -169,6 +169,8 @@ private theorem bare_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
     rw [inv.nd_owedNs_nil] at hmem; cases hmem
   · obtain ⟨sol, hsol, -⟩ := h4
     rw [inv.nd_owedNa_nil] at hsol; cases hsol
+  · obtain ⟨a, d, hrt, -⟩ := h5
+    rw [inv.nd_routers_none a] at hrt; cases hrt
 
 private theorem bare_done_iff {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : BareIpInv c s q) :
@@ -185,7 +187,7 @@ private theorem bare_done_iff {c : _root_.Link.Calls.Config} {s : ArrayLink}
       rw [inv.own_eq, List.mem_map] at ho
       obtain ⟨x, -, rfl⟩ := ho; simp
     · intro a en hca; rw [inv.nd_cache_none a] at hca; cases hca
-    · intro a d hrt; rw [inv.nd_routers_none a] at hrt; cases hrt
+    · intro a; exact inv.nd_routers_none a
     · unfold _root_.Link.Nd.Host.Ages
       rw [inv.own_eq]
       generalize s.nd.own.val.take s.nd.own_len.val = xs

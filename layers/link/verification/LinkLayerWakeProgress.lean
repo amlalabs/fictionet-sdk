@@ -4552,13 +4552,14 @@ theorem not_overdue_next_of_raw_quiet {c : _root_.Link.Calls.Config} {s : ArrayL
       match whenMax s.nd.ns_unheld n.last_ns with
       | .Never => False
       | .At t => s.now.val < t.val + s.nd.retrans_ms.val)
+    (hrouters : ∀ r ∈ s.nd.routers.val, r.address ≠ 0#u128 → s.now.val < r.since.val + r.lifetime_ms.val)
     (howed : ∀ out, Owed.Nd out ∈ ringElems s.owed.val s.owed_start.val s.owed_len.val 8 →
       out.target_link = .Resolve) :
     ¬ q.nd.Overdue c (s.now.val + 1) := by
   have hvars := inv.vars_eq
   have hret_eq : q.nd.vars.retransTimer = s.nd.retrans_ms.val := by rw [hvars]
   have htr1 : c.transmits = 1 := by rw [inv.transmits_eq, inv.dad_one]; rfl
-  rintro ⟨-, ⟨a, d, htest, hcase⟩ | ⟨a, en, hc, hcase⟩ | ⟨a, act, hmem, hlt⟩ | ⟨sol, hsol, hany, hready, hlt⟩⟩
+  rintro ⟨-, ⟨a, d, htest, hcase⟩ | ⟨a, en, hc, hcase⟩ | ⟨a, act, hmem, hlt⟩ | ⟨sol, hsol, hany, hready, hlt⟩ | ⟨a, d, hrt, hlt⟩⟩
   · -- Case 1: tentative address DAD timer
     unfold _root_.Link.Calls.NdState.test at htest
     rw [List.findSome?_eq_some_iff] at htest
@@ -4699,6 +4700,17 @@ theorem not_overdue_next_of_raw_quiet {c : _root_.Link.Calls.Config} {s : ArrayL
         rw [hc] at hres hall_inc
         simp only [Option.any_some, Option.all_some, bne_iff_ne, beq_iff_eq] at hres hall_inc
         exact hres hall_inc
+  · -- Case 5: a default router, alive at `s.now`
+    rw [inv.routers_eq] at hrt
+    cases hf : s.nd.routers.val.find? (fun r => r.address != 0#u128 && decide (ip6Of r.address = a)) with
+    | none => rw [hf] at hrt; cases hrt
+    | some r =>
+      rw [hf] at hrt; simp only [Option.map_some, Option.some.injEq] at hrt
+      have hr_mem := List.mem_of_find?_eq_some hf
+      have hp := List.find?_some hf
+      simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at hp
+      have hal := hrouters r hr_mem hp.1
+      omega
 
 /-- When `prepare Mem s now = ok (none, s')`, `q'.nd` is not overdue at `s'.now.val + 1`. -/
 theorem prepare_none_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
@@ -4750,14 +4762,15 @@ theorem prepare_none_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
           (n.entry.reach = .Delay → s2.now.val < n.since.val + 5000) ∧
           ((n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe) → n.want_ns = .Nothing →
             s2.now.val < n.since.val + s2.nd.retrans_ms.val) ∧
-          (n.want_ns ≠ .Nothing → ∃ asrc, nd.Nd.assigned_source Mem s2.nd = ok asrc ∧ asrc ≠ 0#u128))) ∧
+          (n.want_ns ≠ .Nothing → ∃ asrc, nd.Nd.assigned_source Mem s2.nd = ok asrc ∧ asrc ≠ 0#u128)) ∧
+        (∀ r ∈ s2.nd.routers.val, r.address ≠ 0#u128 → s2.now.val < r.since.val + r.lifetime_ms.val)) ∧
       StateInv c s2 q2 := by
     by_cases hge : s1.due ≤ s1.now
     · obtain ⟨s2, _, q2, htm, -, -, -, -, -, hinv2⟩ := timers_spec inv1 hge
-      obtain ⟨hnow2, -, -, -, -, -, hup2, -, -, -, qo2, qc2, -, -, -, -⟩ := timers_rank_post inv1 hge htm
+      obtain ⟨hnow2, -, -, -, -, -, hup2, -, -, -, qo2, qc2, qr2, -, -, -⟩ := timers_rank_post inv1 hge htm
       exact ⟨s2, q2, by rw [ite_eq_left hge]; exact htm, hnow2, hup2,
         fun hlt => by have : s1.due.val ≤ s1.now.val := hge; omega,
-        fun _ => ⟨qo2, qc2⟩, hinv2⟩
+        fun _ => ⟨qo2, qc2, qr2⟩, hinv2⟩
     · exact ⟨s1, q.at now1.val, by rw [ite_eq_right hge], rfl, le_refl _, fun _ => rfl,
         fun hle => by exfalso; exact hge hle, inv1⟩
   obtain ⟨s2, q2, hs2_exec, hs2_now, hs2_up, hs2_lt, hs2_quiet, inv2⟩ := hs2_ex
@@ -4774,18 +4787,19 @@ theorem prepare_none_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
             s3.now.val < n.since.val + s3.nd.retrans_ms.val) ∧
           (n.want_ns ≠ .Nothing →
             (∃ asrc, nd.Nd.assigned_source Mem s3.nd = ok asrc ∧ asrc ≠ 0#u128) ∨
-            s3.now.val < whenReady (whenMax s3.nd.ns_unheld n.last_ns) s3.nd.retrans_ms.val))) ∧
+            s3.now.val < whenReady (whenMax s3.nd.ns_unheld n.last_ns) s3.nd.retrans_ms.val)) ∧
+      (∀ r ∈ s3.nd.routers.val, r.address ≠ 0#u128 → s3.now.val < r.since.val + r.lifetime_ms.val)) ∧
       StateInv c s3 q3 := by
     by_cases hpos : s2.owed_len > 0#usize
     · obtain ⟨s3, _, q3, hpr, -, -, -, -, -, -, -, inv3⟩ := prune_owed_spec inv2
       obtain ⟨hnow3, -, -, -, -, -, hup3, -, -, -, hlt3, hge3⟩ := prune_owed_rank_post inv2 hpr
       refine ⟨s3, q3, by rw [ite_eq_left hpos, ← hs2_now]; exact hpr, hnow3.trans hs2_now, hup3, ?_, inv3⟩
       by_cases hd2 : s2.due.val ≤ s2.now.val
-      · obtain ⟨qo, qc, -, -⟩ := hge3 hd2
-        exact ⟨qo, fun n hn hnz => let ⟨_, c2, c3, c4⟩ := qc n hn hnz; ⟨c2, c3, fun hw => Or.inl (c4 hw)⟩⟩
+      · obtain ⟨qo, qc, qr, -⟩ := hge3 hd2
+        exact ⟨qo, fun n hn hnz => let ⟨_, c2, c3, c4⟩ := qc n hn hnz; ⟨c2, c3, fun hw => Or.inl (c4 hw)⟩, qr⟩
       · have hlt2 : s2.now.val < s2.due.val := by omega
-        obtain ⟨ho3, hol3, -, hret3, -, -, -, -, -, -, hcm3, hnsm3⟩ := hlt3 hlt2
-        refine ⟨?_, ?_⟩
+        obtain ⟨ho3, hol3, hrt3, hret3, -, -, -, -, -, -, hcm3, hnsm3⟩ := hlt3 hlt2
+        refine ⟨?_, ?_, ?_⟩
         · intro i hi o ho hst
           rw [hol3] at hi; rw [ho3] at ho; rw [hnow3, hret3]
           obtain ⟨hsle, -, -, -, hs1⟩ := inv2.own_dad_inv i hi o ho hst
@@ -4818,14 +4832,19 @@ theorem prepare_none_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
               omega
           · refine ⟨(fun h => by rw [hrc] at h; cases h), (fun _ h => by rw [hwn] at h; cases h),
               (fun _ => Or.inl ⟨asrc, hasrc, hne⟩)⟩
+        · intro r hr hnz
+          rw [hrt3] at hr; rw [hnow3]
+          have hdb := inv2.due_bound.2.2.2 r hr hnz
+          have hdl := (inv2.routers_fields r hr hnz).2
+          rw [hdl] at hdb; unfold activeAt at hdb; omega
     · refine ⟨s2, q2, by rw [ite_eq_right hpos], hs2_now, le_refl _, ?_, inv2⟩
       by_cases hd1 : s1.due.val ≤ s1.now.val
-      · obtain ⟨qo, qc⟩ := hs2_quiet hd1
-        exact ⟨qo, fun n hn hnz => let ⟨_, c2, c3, c4⟩ := qc n hn hnz; ⟨c2, c3, fun hw => Or.inl (c4 hw)⟩⟩
+      · obtain ⟨qo, qc, qr⟩ := hs2_quiet hd1
+        exact ⟨qo, fun n hn hnz => let ⟨_, c2, c3, c4⟩ := qc n hn hnz; ⟨c2, c3, fun hw => Or.inl (c4 hw)⟩, qr⟩
       · have hs2_s1 : s2 = s1 := hs2_lt (by omega)
         subst hs2_s1
         have hlt1 : s1.now.val < s1.due.val := by omega
-        refine ⟨?_, ?_⟩
+        refine ⟨?_, ?_, ?_⟩
         · intro i hi o ho hst
           obtain ⟨hsle, -, -, -, hs1⟩ := inv2.own_dad_inv i hi o ho hst
           by_cases h0 : o.dad.sent.val = 0
@@ -4851,6 +4870,10 @@ theorem prepare_none_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
             have hmin : activeAt (whenReady (whenMax s1.nd.ns_unheld n.last_ns) s1.nd.retrans_ms.val) ≤
                 whenReady (whenMax s1.nd.ns_unheld n.last_ns) s1.nd.retrans_ms.val := Nat.min_le_left _ _
             omega
+        · intro r hr hnz
+          have hdb := inv2.due_bound.2.2.2 r hr hnz
+          have hdl := (inv2.routers_fields r hr hnz).2
+          rw [hdl] at hdb; unfold activeAt at hdb; omega
   obtain ⟨s3, q3, hs3_exec, hs3_now, hs3_up, hs3_quiet, inv3⟩ := hs3_ex
   rw [hs3_exec, Std.bind_ok] at hprep
   -- Step 3: `ready_owed_offset` on `s3`
@@ -4925,8 +4948,8 @@ theorem prepare_none_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
       obtain ⟨ns', src', hsrc', hns', -, -, hns_none⟩ := LinkLayerNdWire.ready_ns_spec s3 s1.now inv3.own_len_le
       rw [hns, ok.injEq] at hns'; subst hns'
       rw [hsrc, ok.injEq] at hsrc'; subst hsrc'
-      obtain ⟨qo, qc⟩ := hs3_quiet
-      refine not_overdue_next_of_raw_quiet inv' hperm hlive ?_ ?_ ?_ howed'
+      obtain ⟨qo, qc, qr⟩ := hs3_quiet
+      refine not_overdue_next_of_raw_quiet inv' hperm hlive ?_ ?_ ?_ ?_ howed'
       · intro i hi o ho hst
         rw [hs'_nd] at hi ho ⊢; rw [hs'_now]
         have hdad_not := hdad_prev i (by omega) o ho
@@ -4971,6 +4994,9 @@ theorem prepare_none_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
           cases hwm : whenMax s3.nd.ns_unheld n.last_ns with
           | Never => rw [hwm] at hlt_ns; simp [whenReady] at hlt_ns
           | At t => rw [hwm] at hlt_ns; simp only [whenReady] at hlt_ns; omega
+      · intro r hr hnz
+        rw [hs'_nd] at hr; rw [hs'_now, ← hs3_now]
+        exact qr r hr hnz
   · -- `ready ≠ s3.owed_len`: `prepare` returns `some _`, contradicting `none`!
     exfalso
     rw [ite_eq_right hreq_len] at hprep

@@ -632,6 +632,16 @@ def SendRefusable (q : State) (nextHop : List UInt8) (bytes : Nat)
 /-- The state at a timed event at `t`: the clock moved to `t`. -/
 def State.at (q : State) (t : Nat) : State := { q with arp := { q.arp with clock := t } }
 
+/-
+RFC 4861, verbatim:
+
+6.3.5.  Timing out Prefixes and Default Routers
+
+   Whenever the Lifetime of an entry in the Default Router List expires,
+   that entry is discarded.
+-/
+/- A Default Router List entry is a timer: one still listed `c.timerSlack`
+past the end of its lifetime is overdue (the last disjunct). -/
 /-- Whether any active Neighbor Discovery timer in `n` has already passed its
 deadline plus `c.timerSlack` at time `t` (while IPv6 is enabled). -/
 def NdState.Overdue (c : Config) (n : NdState) (t : Nat) : Prop :=
@@ -653,7 +663,45 @@ def NdState.Overdue (c : Config) (n : NdState) (t : Nat) : Prop :=
       max (max n.lastAnyNs (n.since a) + n.vars.retransTimer) n.retransChangedAt + c.timerSlack < t) ∨
     (∃ s ∈ n.owedNa, (n.own.any fun o => o.address == s.target && o.anycast) = true ∧
       (isUnspecified s.ip.src = true ∨ (n.cache s.ip.src).any (·.reach != .incomplete) = true) ∧
-      s.received + maxAnycastDelayTime < t))
+      s.received + maxAnycastDelayTime < t) ∨
+    (∃ a d, n.routers a = some d ∧ d + c.timerSlack < t))
+
+/-- The last disjunct of `Overdue`'s five first (the router deadline), for
+case splits that treat it on its own. -/
+theorem or5_last {P1 P2 P3 P4 P5 : Prop} (h : P1 ∨ P2 ∨ P3 ∨ P4 ∨ P5) :
+    P5 ∨ P1 ∨ P2 ∨ P3 ∨ P4 := by
+  rcases h with h | h | h | h | h
+  · exact Or.inr (Or.inl h)
+  · exact Or.inr (Or.inr (Or.inl h))
+  · exact Or.inr (Or.inr (Or.inr (Or.inl h)))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr h)))
+  · exact Or.inl h
+
+/-- Replacing the Default Router List and Destination Cache creates no
+overdue timer when every router of the new list is either one of the old
+list with the same deadline or not yet invalid at `t`. -/
+theorem overdue_of_routers_update (c : Config) (n : NdState)
+    (t : Nat) (r : Ip6 → Option Nat) (d : DestinationCache)
+    (hr : ∀ a dd, r a = some dd → n.routers a = some dd ∨ t ≤ dd)
+    (h : ({ n with routers := r, dest := d } : NdState).Overdue c t) :
+    n.Overdue c t := by
+  rcases h with ⟨hen, h1 | h2 | h3 | h4 | ⟨a, dd, hra, hlt⟩⟩
+  · exact ⟨hen, Or.inl h1⟩
+  · exact ⟨hen, Or.inr (Or.inl h2)⟩
+  · exact ⟨hen, Or.inr (Or.inr (Or.inl h3))⟩
+  · exact ⟨hen, Or.inr (Or.inr (Or.inr (Or.inl h4)))⟩
+  · rcases hr a dd hra with hold | hle
+    · exact ⟨hen, Or.inr (Or.inr (Or.inr (Or.inr ⟨a, dd, hold, hlt⟩)))⟩
+    · omega
+
+/-- Removing routers (`collectRouter`, `routerExpires`) creates no overdue
+timer. -/
+theorem overdue_of_routers_sub (c : Config) (n : NdState)
+    (t : Nat) (r : Ip6 → Option Nat) (d : DestinationCache)
+    (hr : ∀ a dd, r a = some dd → n.routers a = some dd)
+    (h : ({ n with routers := r, dest := d } : NdState).Overdue c t) :
+    n.Overdue c t :=
+  overdue_of_routers_update c n t r d (fun a dd h => Or.inl (hr a dd h)) h
 
 /-- `m` records whether a deadline has been missed by time `t`: either one was
 already missed, or some active Neighbor Discovery timer is overdue at `t`. -/
@@ -1065,14 +1113,15 @@ def Step (c : Config) (q : State) : Ev → State → Prop
 /-- Nothing owed (`Finished`). When IPv6 operation has been disabled on the
 interface (RFC 4862 section 5.4.5), IPv4 station obligations and owed upward
 reports still apply while IPv6 transmission/resolution timers do not block
-quiescence. -/
+quiescence. A listed default router is a timer still running (RFC 4861
+section 6.3.5): nothing is owed only once the Default Router List is empty. -/
 def Done (c : Config) (q : State) : Prop :=
   Station.Done (q.station c) q.arp ∧ q.nd.owedUp = [] ∧ q.nd.missedDeadline = false ∧
   (q.nd.ipv6Disabled = false →
     q.nd.owedNa = [] ∧ q.nd.owedNs = [] ∧
     (∀ o ∈ q.nd.own, ∀ d, o.status ≠ .tentative d) ∧
     (∀ a en, q.nd.cache a = some en → en.reach = .reachable ∨ en.reach = .stale) ∧
-    (∀ a d, q.nd.routers a = some d → q.arp.clock < d) ∧
+    (∀ a, q.nd.routers a = none) ∧
     Ages q.arp.clock q.nd.own q.nd.own [])
 
 /-- The state the host starts in: nothing learned, no address, the
@@ -1155,7 +1204,7 @@ theorem rfc_recoverable_empty (c : Config) : (rfc c).Recoverable [] 0 := by
   refine ⟨⟨rfl, fun _ h => by cases h⟩, rfl, rfl, fun _ => ?_⟩
   refine ⟨rfl, rfl, (fun _ h => by cases h), ?_, ?_, ⟨rfl, rfl⟩⟩
   · intro _ _ h; simp [State.initial] at h
-  · intro _ _ h; simp [State.initial] at h
+  · intro _; rfl
 
 /-- Map a non-`.keep` `OwnRefused` payload to the corresponding own-output
 `Ev`; a refused Duplicate Address Detection solicitation has none (its step
@@ -1257,7 +1306,7 @@ theorem runs_single {c : Config} {e : Ev} {q : State}
 def afterTook : State := { State.initial y with arp := Station.Checks.afterTook }
 
 theorem initial_not_overdue (c : Config) (t : Nat) : ¬ (State.initial c).nd.Overdue c t := by
-  rintro ⟨-, ⟨a, d, h, -⟩ | ⟨a, d, h, -⟩ | ⟨a, en, h, -⟩ | ⟨a, act, h, -⟩⟩ <;>
+  rintro ⟨-, ⟨a, d, h, -⟩ | ⟨a, en, h, -⟩ | ⟨a, act, h, -⟩ | ⟨s, h, -⟩ | ⟨a, d, h, -⟩⟩ <;>
     simp [State.initial, NdState.test] at h
 
 theorem step_took : Step y (State.initial y) (.station Station.Checks.took) afterTook :=
@@ -1294,7 +1343,7 @@ theorem answered_finished :
   rotate_left
   · intro o h; simp [State.initial] at h
   · intro a en h; simp [State.initial] at h
-  · intro a d h; simp [State.initial] at h
+  · intro a; rfl
   intro ea hea
   simp only [Station.Checks.afterTook, Station.stamp, List.mapIdx_cons, List.mapIdx_nil,
     List.mem_singleton] at hea
@@ -1407,7 +1456,7 @@ def answered : State :=
 theorem step_na : Step x ⟨⟨[], [], [], 0⟩, x.station.st.addrs, [], n1⟩
     (.na 1 ⟨0, nsIp, nsWire, xLl⟩ reply [xLinkOpt] naIp naWire naFrame (Model.frame naFrame)) answered := by
   have hnot_od : ¬ n1.Overdue x 1 := by
-    rintro ⟨-, ⟨a, d, h, -⟩ | ⟨a, en, h, hor⟩ | ⟨a, act, h, -⟩ | ⟨s, hs, hany, -, -⟩⟩
+    rintro ⟨-, ⟨a, d, h, -⟩ | ⟨a, en, h, hor⟩ | ⟨a, act, h, -⟩ | ⟨s, hs, hany, -, -⟩ | ⟨a, d, h, -⟩⟩
     · simp [n1, n0, NdState.setEntry, NdState.test, xOwn] at h
     · simp only [n1, NdState.setEntry] at h
       split at h
@@ -1417,6 +1466,7 @@ theorem step_na : Step x ⟨⟨[], [], [], 0⟩, x.station.st.addrs, [], n1⟩
       · simp [n0, State.initial] at h
     · simp [n1, n0, NdState.setEntry, State.initial] at h
     · simp [n1, n0, NdState.setEntry, xOwn] at hany
+    · simp [n1, n0, NdState.setEntry, State.initial] at h
   refine ⟨by decide, rfl, rfl, [], [], false, rfl, ?_, ?_, na_in_ethernet, rfl, ?_, by decide, rfl⟩
   · simp only [missedAt, hnot_od, or_false]
     simp [n1, n0, NdState.setEntry, State.initial]
@@ -1446,8 +1496,8 @@ theorem answered_done : Done x answered := by
     split at h
     · rw [hv] at h; cases h; exact Or.inr rfl
     · cases h
-  · intro a d h
-    simp [answered, State.at, n1, NdState.setEntry, n0, State.initial] at h
+  · intro a
+    simp [answered, State.at, n1, NdState.setEntry, n0, State.initial]
   · simp only [answered, State.at, n1, NdState.setEntry, n0]
     exact ⟨by decide, by decide⟩
 
@@ -1479,7 +1529,7 @@ theorem addr6_at_cap_noops :
       { State.initial xCap1 with nd := n0 } := by
   refine ⟨Nat.le_refl _, false, ?_, Or.inl ⟨Or.inr (Or.inr ?_), rfl, rfl, rfl⟩⟩
   · have hno : ¬ n0.Overdue xCap1 0 := by
-      rintro ⟨-, ⟨a, d, h, -⟩ | ⟨a, en, h, -⟩ | ⟨a, act, h, -⟩ | ⟨s, h, -⟩⟩ <;>
+      rintro ⟨-, ⟨a, d, h, -⟩ | ⟨a, en, h, -⟩ | ⟨a, act, h, -⟩ | ⟨s, h, -⟩ | ⟨a, d, h, -⟩⟩ <;>
         simp [n0, xOwn, State.initial, NdState.test] at h
     simp only [missedAt, hno, or_false]
     simp [n0, State.initial]

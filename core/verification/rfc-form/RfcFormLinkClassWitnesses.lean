@@ -166,7 +166,7 @@ theorem refusedX_test : refusedX.nd.test xLl = some ⟨0, 0⟩ := by
   simp [refusedX, tentativeX, NdState.test]
 
 theorem tentativeX_not_overdue : ¬ tentativeX.nd.Overdue Checks.x 0 := by
-  rintro ⟨-, ⟨a, d, h, hor⟩ | ⟨a, en, h, -⟩ | ⟨a, act, h, -⟩ | ⟨s, h, -⟩⟩
+  rintro ⟨-, ⟨a, d, h, hor⟩ | ⟨a, en, h, -⟩ | ⟨a, act, h, -⟩ | ⟨s, h, -⟩ | ⟨a, d, h, -⟩⟩
   · by_cases ha : a = xLl
     · rw [ha] at h hor
       rw [tentativeX_test] at h; cases h
@@ -174,6 +174,7 @@ theorem tentativeX_not_overdue : ¬ tentativeX.nd.Overdue Checks.x 0 := by
       · simp [tentativeX, State.initial, NdState.dadRetryAt] at hlt
       · simp [Checks.x] at hs
     · simp [tentativeX, NdState.test, Ne.symm ha] at h
+  · simp [tentativeX, State.initial] at h
   · simp [tentativeX, State.initial] at h
   · simp [tentativeX, State.initial] at h
   · simp [tentativeX, State.initial] at h
@@ -208,6 +209,60 @@ theorem dad_refused_spaced (opts : List RawOption) (ip : IpFields) (icmp : Bytes
   rintro ⟨-, -, -, d, hd, -, hdue, -⟩
   rw [refusedX_test] at hd; cases hd
   simp [refusedX, tentativeX, State.initial, NdState.dadRetryAt, Checks.x] at hdue
+
+/-! ## Class B (routers): an expired default router is overdue -/
+
+/-- X's Neighbor Discovery state with router `yLl` on the Default Router
+List, its lifetime ending at 5000. -/
+def withRouter : NdState :=
+  { (State.initial Checks.x).nd with routers := fun a => if a = yLl then some 5000 else none }
+
+/-- Positive: within the slack after its lifetime ends (at 5500), the router
+not yet discarded is not overdue. -/
+theorem router_within_slack_not_overdue : ¬ withRouter.Overdue Checks.x 5500 := by
+  rintro ⟨-, ⟨a, d, h, -⟩ | ⟨a, en, h, -⟩ | ⟨a, act, h, -⟩ | ⟨s, h, -⟩ | ⟨a, d, h, hlt⟩⟩
+  · simp [withRouter, State.initial, NdState.test] at h
+  · simp [withRouter, State.initial] at h
+  · simp [withRouter, State.initial] at h
+  · simp [withRouter, State.initial] at h
+  · simp only [withRouter] at h
+    split at h
+    · cases h; simp [Checks.x] at hlt
+    · cases h
+
+/-- Negative: still listed at `10^9`, the router is overdue, so every timed
+event latches `missedDeadline` and `Done` is refused. -/
+theorem router_expired_overdue : withRouter.Overdue Checks.x (10 ^ 9) :=
+  ⟨rfl, Or.inr (Or.inr (Or.inr (Or.inr ⟨yLl, 5000, by simp [withRouter], by simp [Checks.x]⟩)))⟩
+
+theorem router_expired_latches (m : Bool) (h : missedAt Checks.x withRouter (10 ^ 9) m) :
+    m = true :=
+  h.mpr (Or.inr router_expired_overdue)
+
+theorem router_expired_not_done (arp : Station.State) (addrs4 : List (Nat × Bytes))
+    (dups : List (Ip6 × Bool)) (m : Bool) (h : missedAt Checks.x withRouter (10 ^ 9) m) :
+    ¬ Done Checks.x ⟨arp, addrs4, dups, { withRouter with missedDeadline := m }⟩ := by
+  rintro ⟨-, -, hm, -⟩
+  rw [router_expired_latches m h] at hm
+  cases hm
+
+/-- Negative: a listed router, even one alive, is a timer still running, so
+the host is not done. -/
+theorem router_listed_not_done (arp : Station.State) (addrs4 : List (Nat × Bytes))
+    (dups : List (Ip6 × Bool)) :
+    ¬ Done Checks.x ⟨arp, addrs4, dups, withRouter⟩ := by
+  rintro ⟨-, -, -, hnd⟩
+  have := (hnd rfl).2.2.2.2.1 yLl
+  simp [withRouter] at this
+
+/-- Negative: the router's expiry is a timer's: it cannot happen before its
+lifetime ends. -/
+@[rfc_trigger timer Link.Calls.Ev.routerExpires]
+theorem router_expires_not_early (t : Nat) (ht : t < 5000) (q' : State) :
+    ¬ Step Checks.x { State.initial Checks.x with nd := withRouter } (.routerExpires t yLl) q' := by
+  rintro ⟨-, d, hd, hle, -⟩
+  simp [withRouter] at hd
+  omega
 
 end ClassWitnesses
 end Calls
@@ -262,3 +317,8 @@ end Link
 #print axioms Link.Calls.ClassWitnesses.dad_refused_not_counted
 #print axioms Link.Calls.ClassWitnesses.dad_refused_not_assigned
 #print axioms Link.Calls.ClassWitnesses.dad_refused_spaced
+#print axioms Link.Calls.ClassWitnesses.router_within_slack_not_overdue
+#print axioms Link.Calls.ClassWitnesses.router_expired_overdue
+#print axioms Link.Calls.ClassWitnesses.router_expired_not_done
+#print axioms Link.Calls.ClassWitnesses.router_listed_not_done
+#print axioms Link.Calls.ClassWitnesses.router_expires_not_early

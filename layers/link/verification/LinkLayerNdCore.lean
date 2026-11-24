@@ -113,7 +113,7 @@ theorem dropped_forces_missed {c : _root_.Link.Calls.Config} {s : ArrayLink}
   rcases hdrop x hx with hmd | ⟨h1, h2, h3⟩
   · exact Or.inl hmd
   · right
-    refine ⟨hdis, Or.inr (Or.inr (Or.inr ⟨x, ?_, h1, h2, by unfold _root_.Link.Nd.Host.maxAnycastDelayTime; omega⟩))⟩
+    refine ⟨hdis, Or.inr (Or.inr (Or.inr (Or.inl ⟨x, ?_, h1, h2, by unfold _root_.Link.Nd.Host.maxAnycastDelayTime; omega⟩)))⟩
     exact hperm.mem_iff.mpr (List.mem_append_left live hx)
 
 /-- Silent step predicate at time `t` (no below/above/up/down I/O). -/
@@ -4856,7 +4856,7 @@ theorem missedAt_of_dropped_mem {c : _root_.Link.Calls.Config} {s : ArrayLink} {
   rcases hdrop x hx with hmd | ⟨hanyc, hres, hexp⟩
   · exact Or.inl hmd
   · right
-    refine ⟨inv.ipv6_enabled, Or.inr (Or.inr (Or.inr ⟨x, ?_, hanyc, hres, hexp⟩))⟩
+    refine ⟨inv.ipv6_enabled, Or.inr (Or.inr (Or.inr (Or.inl ⟨x, ?_, hanyc, hres, hexp⟩)))⟩
     exact hperm.symm.subset (List.mem_append_left live hx)
 
 theorem report_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
@@ -12382,9 +12382,9 @@ theorem clean_owedNa_of_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLin
       rw [hnm] at hx
       rcases hx with h | ⟨ha, hr, ht⟩
       · cases h
-      · exact hno ⟨inv.ipv6_enabled, Or.inr (Or.inr (Or.inr ⟨x,
+      · exact hno ⟨inv.ipv6_enabled, Or.inr (Or.inr (Or.inr (Or.inl ⟨x,
           hperm.mem_iff.mpr (List.mem_append_left lv List.mem_cons_self),
-          ha, hr, by unfold _root_.Link.Nd.Host.maxAnycastDelayTime; omega⟩))⟩
+          ha, hr, by unfold _root_.Link.Nd.Host.maxAnycastDelayTime; omega⟩)))⟩
   subst hdr; exact ⟨lv, hperm, hrel⟩
 
 /-- Full spec for `discovery.Link.timers` (when `s.due ≤ s.now`):
@@ -13580,7 +13580,7 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
                 refine ⟨Bool.eq_false_iff.mpr fun ht =>
                   (hm_e.mp ht).elim (by rw [hnm]; decide) hno, ?_⟩
                 intro hov
-                rcases hov with ⟨hd, h1 | h2 | h3 | ⟨x, hx, ha, hr, ht⟩⟩
+                rcases hov with ⟨hd, h1 | h2 | h3 | ⟨x, hx, ha, hr, ht⟩ | h5⟩
                 · exact hno ⟨hd, Or.inl h1⟩
                 · exact hno ⟨hd, Or.inr (Or.inl h2)⟩
                 · exact hno ⟨hd, Or.inr (Or.inr (Or.inl h3))⟩
@@ -13588,7 +13588,8 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
                     rw [hq_split]
                     exact (List.mem_append.mp hx).elim (List.mem_append_left _)
                       (fun h => List.mem_append_right _ (List.mem_cons_of_mem _ h))
-                  exact hno ⟨hd, Or.inr (Or.inr (Or.inr ⟨x, hx_q, ha, hr, ht⟩))⟩
+                  exact hno ⟨hd, Or.inr (Or.inr (Or.inr (Or.inl ⟨x, hx_q, ha, hr, ht⟩)))⟩
+                · exact hno ⟨hd, Or.inr (Or.inr (Or.inr (Or.inr h5)))⟩
               have hinv_m := inv.with_missedDeadline m_e (fun h => hm_e.mpr (Or.inl h))
               refine ⟨[.expireUnresolvedAnycastNa s.now.val sol], q1, runs_single_step hstep,
                 fun e he => by simp at he; subst he; exact ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩,
@@ -13690,8 +13691,8 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
                   q.nd.missedDeadline = false ∧ ¬ q.nd.Overdue c s.now.val := by
                 intro _ hno
                 exfalso
-                exact hno ⟨inv.ipv6_enabled, Or.inr (Or.inr (Or.inr ⟨sol, hsol_mem, hanyc.1, hready,
-                  by unfold _root_.Link.Nd.Host.maxAnycastDelayTime; omega⟩))⟩
+                exact hno ⟨inv.ipv6_enabled, Or.inr (Or.inr (Or.inr (Or.inl ⟨sol, hsol_mem, hanyc.1, hready,
+                  by unfold _root_.Link.Nd.Host.maxAnycastDelayTime; omega⟩)))⟩
               refine ⟨[], q, .nil rfl, by simp, hclean1, ?_⟩
               exact
                 { inv with

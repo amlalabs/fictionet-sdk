@@ -312,6 +312,9 @@ theorem nudStep_preserves_not_overdue {c : _root_.Link.Calls.Config}
     dsimp only [n2, n1, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry,
       _root_.Link.Calls.NdState.dadRetryAt]
     split_ifs <;> rfl
+  have hrouters_sub : ∀ b d, n2.routers b = some d → n.routers b = some d := fun b d h => by
+    dsimp only [n2, n1, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry] at h
+    split_ifs at h <;> (try dsimp only at h) <;> first | exact h | (split at h <;> first | exact h | cases h)
   have hlast2 : n2.lastAnyNs = n.lastAnyNs := by
     dsimp only [n2, n1, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry]
     split_ifs <;> rfl
@@ -408,7 +411,7 @@ theorem nudStep_preserves_not_overdue {c : _root_.Link.Calls.Config}
       · left
         dsimp only [n1, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry]
         simp [hch]
-  rcases hcases with ⟨b, d, htb, hcase⟩ | ⟨b, en, hcb, hcase⟩ | ⟨b, act, hmb, hlt⟩ | ⟨sol, hsol, hany, hready, hlt⟩
+  rcases hcases with ⟨b, d, htb, hcase⟩ | ⟨b, en, hcb, hcase⟩ | ⟨b, act, hmb, hlt⟩ | ⟨sol, hsol, hany, hready, hlt⟩ | ⟨b, d, hrb, hlt⟩
   · apply hnod; refine ⟨hen0, Or.inl ⟨b, d, ?_, ?_⟩⟩
     · rw [← htest2]; exact htb
     · rwa [← hdad2, ← hstarted2, ← hdr2, ← hvars2, ← hrca2]
@@ -441,13 +444,14 @@ theorem nudStep_preserves_not_overdue {c : _root_.Link.Calls.Config}
       exact ⟨hen0, Or.inr (Or.inr (Or.inl ⟨b, act, (howedNs_other b act hba).mp hmb,
         by rw [← hlast2, ← hsince_other b hba, ← hvars2, ← hrca2]; exact hlt⟩))⟩
   · apply hnod
-    refine ⟨hen0, Or.inr (Or.inr (Or.inr ⟨sol, howedNa_sub sol hsol, by rwa [← hown2], ?_, hlt⟩))⟩
+    refine ⟨hen0, Or.inr (Or.inr (Or.inr (Or.inl ⟨sol, howedNa_sub sol hsol, by rwa [← hown2], ?_, hlt⟩)))⟩
     rcases hready with hu | hcr
     · exact Or.inl hu
     · right
       by_cases hsa : sol.ip.src = a
       · rw [hsa] at hcr ⊢; exact hnoninc_a hcr
       · rwa [← hcache_other sol.ip.src hsa]
+  · exact hnod ⟨hen0, Or.inr (Or.inr (Or.inr (Or.inr ⟨b, d, hrouters_sub b d hrb, hlt⟩)))⟩
 
 /-- Any single `Link.Calls.Step` with empty `above`, `up`, `down`, timestamp `none` or `some t`,
 and not `.nd` preserves `missedDeadline = false ∧ ¬ Overdue c t ∧ OwedNsMatched`. -/
@@ -498,28 +502,30 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
     have ht' : t' = t := htime_eq t' rfl; subst t'
     obtain ⟨-, -, pre, post, m, hsplit, hm, -, -, -, rfl⟩ := hstep
     refine ⟨missedAt_false hm hnm hnod, fun ⟨hen, hc⟩ => hnod ⟨hen, ?_⟩, hmatch⟩
-    rcases hc with h1 | h2 | h3 | ⟨s0, hs0, hany, hr, hlt⟩
+    rcases hc with h1 | h2 | h3 | ⟨s0, hs0, hany, hr, hlt⟩ | h5
     · exact Or.inl h1
     · exact Or.inr (Or.inl h2)
     · exact Or.inr (Or.inr (Or.inl h3))
-    · refine Or.inr (Or.inr (Or.inr ⟨s0, ?_, hany, hr, hlt⟩))
+    · refine Or.inr (Or.inr (Or.inr (Or.inl ⟨s0, ?_, hany, hr, hlt⟩)))
       rw [hsplit]
       rcases List.mem_append.mp hs0 with h1 | h2
       · exact List.mem_append_left _ h1
       · exact List.mem_append_right _ (List.mem_cons_of_mem _ h2)
+    · exact Or.inr (Or.inr (Or.inr (Or.inr h5)))
   | expireUnresolvedAnycastNa t' sol =>
     have ht' : t' = t := htime_eq t' rfl; subst t'
     obtain ⟨-, -, pre, post, m, hsplit, hm, -, -, -, -, rfl⟩ := hstep
     refine ⟨missedAt_false hm hnm hnod, fun ⟨hen, hc⟩ => hnod ⟨hen, ?_⟩, hmatch⟩
-    rcases hc with h1 | h2 | h3 | ⟨s0, hs0, hany, hr, hlt⟩
+    rcases hc with h1 | h2 | h3 | ⟨s0, hs0, hany, hr, hlt⟩ | h5
     · exact Or.inl h1
     · exact Or.inr (Or.inl h2)
     · exact Or.inr (Or.inr (Or.inl h3))
-    · refine Or.inr (Or.inr (Or.inr ⟨s0, ?_, hany, hr, hlt⟩))
+    · refine Or.inr (Or.inr (Or.inr (Or.inl ⟨s0, ?_, hany, hr, hlt⟩)))
       rw [hsplit]
       rcases List.mem_append.mp hs0 with h1 | h2
       · exact List.mem_append_left _ h1
       · exact List.mem_append_right _ (List.mem_cons_of_mem _ h2)
+    · exact Or.inr (Or.inr (Or.inr (Or.inr h5)))
   | nsUnsendable t' target act =>
     have ht' : t' = t := htime_eq t' rfl; subst t'
     obtain ⟨-, -, -, -, m, hm, rfl⟩ := hstep
@@ -569,7 +575,7 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
       have hen0 : q.nd.ipv6Disabled = false := (Bool.or_eq_false_iff.mp hdis_eq).1
       apply hnod; refine ⟨hen0, ?_⟩
       simp only [Bool.false_eq_true, ↓reduceIte] at hc
-      rcases hc with ⟨b, d', htb, hcase⟩ | h2 | h3 | ⟨sol, hsol, hany, hr, hlt⟩
+      rcases hc with ⟨b, d', htb, hcase⟩ | h2 | h3 | ⟨sol, hsol, hany, hr, hlt⟩  | h5
       · left
         have hmap_none : ∀ xs : List _root_.Link.Nd.Host.OwnAddress,
             (xs.map (fun o => if o.address = a then { o with status := .assigned false } else o)).findSome?
@@ -612,13 +618,14 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
           convert htb'
       · exact Or.inr (Or.inl h2)
       · exact Or.inr (Or.inr (Or.inl h3))
-      · refine Or.inr (Or.inr (Or.inr ⟨sol, hsol, ?_, hr, hlt⟩))
+      · refine Or.inr (Or.inr (Or.inr (Or.inl ⟨sol, hsol, ?_, hr, hlt⟩)))
         rw [hown', List.any_eq_true] at hany
         rw [List.any_eq_true]
         obtain ⟨_, hm', hp'⟩ := hany
         obtain ⟨o0, ho0, rfl⟩ := List.mem_map.mp hm'
         refine ⟨o0, ho0, ?_⟩
         split_ifs at hp' <;> exact hp'
+      · exact Or.inr (Or.inr (Or.inr (Or.inr h5)))
     · refine ⟨?_, ?_⟩
       · intro b act hmem
         dsimp only at hmem ⊢
@@ -665,7 +672,7 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
     have ht' : t' = t := htime_eq t' rfl; subst t'
     obtain ⟨-, en, m, hca, hrc, hm, rfl⟩ := hstep
     refine ⟨missedAt_false hm hnm hnod, fun ⟨hen, hc⟩ => hnod ⟨hen, ?_⟩, ?_⟩
-    · rcases hc with h1 | ⟨b, en', hcb, hcase⟩ | ⟨b, act, hmb, hlt⟩ | ⟨sol, hsol, hany, hr, hlt⟩
+    · rcases hc with h1 | ⟨b, en', hcb, hcase⟩ | ⟨b, act, hmb, hlt⟩ | ⟨sol, hsol, hany, hr, hlt⟩ | h5
       · exact Or.inl h1
       · by_cases hba : b = a
         · subst hba; simp [_root_.Link.Calls.NdState.setEntry] at hcb
@@ -683,26 +690,27 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
             have hm' : (b, act) ∈ q.nd.owedNs ∧ b ≠ a := by simpa [_root_.Link.Calls.NdState.setEntry] using hmb
             exact hm'.2
           simpa [_root_.Link.Calls.NdState.setEntry, hba] using hlt
-      · refine Or.inr (Or.inr (Or.inr ⟨sol, hsol, hany, ?_, hlt⟩))
+      · refine Or.inr (Or.inr (Or.inr (Or.inl ⟨sol, hsol, hany, ?_, hlt⟩)))
         rcases hr with hu | hcr
         · exact Or.inl hu
         · right
           by_cases hsa : sol.ip.src = a
           · rw [hsa] at hcr; simp [_root_.Link.Calls.NdState.setEntry] at hcr
           · simpa [_root_.Link.Calls.NdState.setEntry, hsa] using hcr
+      · exact Or.inr (Or.inr (Or.inr (Or.inr h5)))
     · refine ⟨fun b act hmb => ?_, hmatch.2⟩
       have hm' : (b, act) ∈ q.nd.owedNs ∧ b ≠ a := by simpa [_root_.Link.Calls.NdState.setEntry] using hmb
       simpa [_root_.Link.Calls.NdState.setEntry, hm'.2] using hmatch.1 b act hm'.1
   | collectDest _ =>
     subst hstep; exact ⟨hnm, hnod, hmatch⟩
-  | collectRouter t' _ =>
+  | collectRouter t' a =>
     have ht' : t' = t := htime_eq t' rfl; subst t'
     obtain ⟨-, -, m, hm, rfl⟩ := hstep
-    exact ⟨missedAt_false hm hnm hnod, hnod, hmatch⟩
-  | routerExpires t' _ =>
+    exact ⟨missedAt_false hm hnm hnod, fun h => hnod (_root_.Link.Calls.overdue_of_routers_sub c q.nd t (fun x => if x = a then none else q.nd.routers x) (q.nd.dest.dropRouter a) (fun x dd h => by split at h <;> first | exact h | cases h) h), hmatch⟩
+  | routerExpires t' a =>
     have ht' : t' = t := htime_eq t' rfl; subst t'
     obtain ⟨-, -, -, -, m, hm, rfl⟩ := hstep
-    exact ⟨missedAt_false hm hnm hnod, hnod, hmatch⟩
+    exact ⟨missedAt_false hm hnm hnod, fun h => hnod (_root_.Link.Calls.overdue_of_routers_sub c q.nd t (fun x => if x = a then none else q.nd.routers x) (q.nd.dest.dropRouter a) (fun x dd h => by split at h <;> first | exact h | cases h) h), hmatch⟩
   | age t' own' reports =>
     have ht' : t' = t := htime_eq t' rfl; subst t'
     obtain ⟨-, ⟨hown', -⟩, m, hm, rfl⟩ := hstep
@@ -726,7 +734,7 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
             rw [hx'a, hy'a]; exact hrel y hy
       exact hfm_pw q.nd.own hmatch.2
     refine ⟨missedAt_false hm hnm hnod, fun ⟨hen, hc⟩ => hnod ⟨hen, ?_⟩, ⟨hmatch.1, hown'_pw⟩⟩
-    rcases hc with ⟨b, d, htb, hcase⟩ | h2 | h3 | ⟨sol, hsol, hany, hr, hlt⟩
+    rcases hc with ⟨b, d, htb, hcase⟩ | h2 | h3 | ⟨sol, hsol, hany, hr, hlt⟩ | h5
     · left
       have hfind_imp : ∀ (xs : List _root_.Link.Nd.Host.OwnAddress),
           xs.Pairwise (fun x y => x.address ≠ y.address) →
@@ -776,13 +784,14 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
       exact hfind_imp q.nd.own hmatch.2 htb
     · exact Or.inr (Or.inl h2)
     · exact Or.inr (Or.inr (Or.inl h3))
-    · refine Or.inr (Or.inr (Or.inr ⟨sol, List.mem_of_mem_filter hsol, ?_, hr, hlt⟩))
+    · refine Or.inr (Or.inr (Or.inr (Or.inl ⟨sol, List.mem_of_mem_filter hsol, ?_, hr, hlt⟩)))
       rw [hown', List.any_eq_true] at hany
       rw [List.any_eq_true]
       obtain ⟨o', hm', hp'⟩ := hany
       obtain ⟨o0, ho0, hage⟩ := List.mem_filterMap.mp hm'
       obtain ⟨ha0, hany0, -⟩ := age_mem_props hage
       exact ⟨o0, ho0, by simpa [ha0, hany0] using hp'⟩
+    · exact Or.inr (Or.inr (Or.inr (Or.inr h5)))
 
 /-- Multi-step preservation of `missedDeadline = false ∧ ¬ Overdue c t ∧ OwedNsMatched` across any run
 with empty `above`/`up`/`down`, timestamps `none` or `some t`, and no `.nd` events. -/
