@@ -1,7 +1,8 @@
 //! The SDK's build driver. `cargo xtask aeneas` translates crates to Lean
 //! with Charon and Aeneas, `cargo xtask verify` checks those translations
 //! and builds the Lean packages, `cargo xtask rfc-quotes` checks the specs'
-//! RFC quotes against the vendored RFC texts, `cargo xtask lemmas` searches
+//! RFC quotes against the vendored RFC texts, `cargo xtask review-doc`
+//! writes the review document of the top theorems, `cargo xtask lemmas` searches
 //! the declarations of the built Lean modules, `cargo xtask difftest` runs the
 //! differential tests of the TCP/IP stack, and the `ci-` commands run the
 //! merge queue.
@@ -27,6 +28,7 @@ mod difftest;
 mod lemmas;
 mod mutants;
 mod pz;
+mod review_doc;
 mod rfc_quotes;
 mod split;
 
@@ -58,10 +60,11 @@ fn run() -> io::Result<()> {
         Some("verify") => verify_command(root, arguments),
         Some("mutants") => mutants::command(root, arguments),
         Some("rfc-quotes") => rfc_quotes::command(root, arguments),
+        Some("review-doc") => review_doc::command(root, arguments),
         Some("lemmas") => lemmas::command(root, arguments),
         Some("difftest") => difftest::command(root, arguments),
         _ => Err(Error::other(
-            "expected aeneas, verify, mutants, rfc-quotes, lemmas or difftest; use --help for usage",
+            "expected aeneas, verify, mutants, rfc-quotes, review-doc, lemmas or difftest; use --help for usage",
         )),
     }
 }
@@ -341,7 +344,8 @@ fn target() -> io::Result<PathBuf> {
 fn help() -> io::Result<()> {
     writeln!(
         io::stdout().lock(),
-        "{USAGE}\n{}\n{}",
+        "{USAGE}\n{}\n{}\n{}",
+        review_doc::USAGE,
         lemmas::USAGE,
         difftest::USAGE
     )

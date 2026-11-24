@@ -5,6 +5,10 @@ use super::*;
 use std::rc::Rc;
 use std::vec::Vec;
 
+#[path = "../tests/support/settings.rs"]
+mod settings;
+use settings::{Heap, Settings};
+
 #[derive(Clone, Debug)]
 struct Buf(Rc<[u8]>);
 
@@ -38,8 +42,8 @@ const HW: [u8; 6] = [2, 0, 0, 0, 0, 1];
 const SERVER: u32 = 0xc000_0201;
 const ADDRESS: u32 = 0xc000_020a;
 
-fn config() -> ClientConfig {
-    ClientConfig {
+fn config() -> Settings {
+    Settings {
         htype: 1,
         hw_addr: HW.to_vec(),
         client_id: None,
@@ -60,6 +64,7 @@ fn config() -> ClientConfig {
                 value: Value::U16(1500),
             },
         ],
+        values: Vec::new(),
         host: HostContext::STANDARD,
         recognized_vendors: Vec::new(),
         acceptable_servers: None,
@@ -73,10 +78,10 @@ fn config() -> ClientConfig {
     }
 }
 
-type C = Client<Buf, 4, 16>;
+type C = Client<Buf, Heap, 4, 16>;
 
 fn client() -> C {
-    match C::new(config()) {
+    match config().client() {
         Some(c) => c,
         None => panic!("the test configuration is sound"),
     }
@@ -92,17 +97,20 @@ fn the_fallback_is_the_defaults_then_the_host_defaults_they_lack() {
         value: Value::Flag(true),
     });
     let explicit: Vec<u8> = cfg.defaults.iter().map(|p| p.code).collect();
-    let Some(c) = C::new(cfg) else {
+    let Some(c): Option<C> = cfg.client() else {
         panic!("the configuration is sound")
     };
-    let codes: Vec<u8> = c.fallback().iter().map(|p| p.code).collect();
+    let fallback: Vec<Parameter> = (0..c.fallback_count())
+        .map(|row| c.fallback(row).unwrap())
+        .collect();
+    assert!(c.fallback(c.fallback_count()).is_none());
+    let codes: Vec<u8> = fallback.iter().map(|p| p.code).collect();
     assert!(codes.starts_with(&explicit));
-    assert!(c.config().defaults.is_empty());
     for code in CATALOG {
-        let rows: Vec<&Parameter> = c.fallback().iter().filter(|p| p.code == code).collect();
+        let rows: Vec<&Parameter> = fallback.iter().filter(|p| p.code == code).collect();
         assert_eq!(rows.len(), 1, "code {code}");
     }
-    let router = c.fallback().iter().find(|p| p.code == 19);
+    let router = fallback.iter().find(|p| p.code == 19);
     assert!(matches!(
         router,
         Some(Parameter {
@@ -113,10 +121,14 @@ fn the_fallback_is_the_defaults_then_the_host_defaults_they_lack() {
     // Without router discovery, options 31 and 32 have no default.
     let mut quiet = config();
     quiet.host.router_discovery = false;
-    let Some(q) = C::new(quiet) else {
+    let Some(q): Option<C> = quiet.client() else {
         panic!("the configuration is sound")
     };
-    assert!(q.fallback().iter().all(|p| (p.code != 31) & (p.code != 32)));
+    assert!(
+        (0..q.fallback_count())
+            .map(|row| q.fallback(row).unwrap())
+            .all(|p| (p.code != 31) & (p.code != 32))
+    );
 }
 
 #[test]
@@ -127,11 +139,11 @@ fn new_refuses_control_codes_and_short_keepalives() {
             code,
             value: Value::U8(1),
         });
-        assert!(C::new(cfg).is_none(), "code {code}");
+        assert!(cfg.client::<Buf, 4, 16>().is_none(), "code {code}");
     }
     let mut cfg = config();
     cfg.host.keepalive_interval_seconds = 7199;
-    assert!(C::new(cfg).is_none());
+    assert!(cfg.client::<Buf, 4, 16>().is_none());
 }
 
 /// A server message: header fields, then options as (code, value).
@@ -463,8 +475,15 @@ fn inform_before_discover_omits_lease_time_codes() {
     assert_eq!(inform.len(), 1);
     assert_eq!(inform[0].kind, SendType::Inform);
     assert_eq!(inform[0].prl, Prl::Filtered);
-    let filtered = c.prl_filtered.as_ref().unwrap();
-    assert!(!filtered.iter().any(|x| matches!(x, 51 | 58 | 59)));
+    // The encoded request list leaves the lease time codes out.
+    let mut out = [0u8; 576];
+    let n = inform[0].encode(c.config(), c.values(), &mut out).unwrap();
+    let m = dhcp::decode(&out[..n]).unwrap();
+    let mut joined = [0u8; 576];
+    let dhcp::Value::Held(k) = dhcp::option(&out[..n], m.overload, 55, &mut joined) else {
+        panic!("the INFORM carries a request list")
+    };
+    assert_eq!(&joined[..k], &[1, 3, 6]);
     // An unanswered INFORM ends with defaults after a minute (RFC 2131 4.4.3).
     assert!(c.tick(&e, 60_000));
     let last = drain_all(&mut c, &e);
@@ -549,4 +568,54 @@ fn random_schedules_keep_the_bounds() {
             }
         }
     }
+}
+
+#[test]
+fn a_hardware_client_identifier_is_the_type_then_the_address() {
+    // RFC 2132 section 9.14: "it MAY consist of a hardware type and
+    // hardware address".
+    let e = Mix(21);
+    let (mut cfg, arenas) = config().arenas();
+    cfg.client_id = ClientId::Hardware;
+    let Some(mut c): Option<C> = Client::new(cfg, arenas) else {
+        panic!("the configuration is sound")
+    };
+    assert_eq!(c.command(&e, Command::Boot(None)), Answer::Consumed);
+    assert!(c.tick(&e, 10_000));
+    let discover = sends(&drain_all(&mut c, &e))[0];
+    let mut out = [0u8; 576];
+    let n = discover.encode(c.config(), c.values(), &mut out).unwrap();
+    let m = dhcp::decode(&out[..n]).unwrap();
+    let mut id = [0u8; 576];
+    let dhcp::Value::Held(k) = dhcp::option(&out[..n], m.overload, 61, &mut id) else {
+        panic!("the DISCOVER carries a client identifier")
+    };
+    assert_eq!(&id[..k], &[1, 2, 0, 0, 0, 0, 1]);
+    // An offer echoing another identifier is not for this client (RFC 6842
+    // section 3); one echoing this client's is.
+    let mut other = lease_options(600);
+    other.push((61, std::vec![1, 2, 0, 0, 0, 0, 2]));
+    assert!(c.receive(&e, message(2, discover.xid, &other)).is_none());
+    assert!(sends(&drain_all(&mut c, &e)).is_empty());
+    let mut ours = lease_options(600);
+    ours.push((61, std::vec![1, 2, 0, 0, 0, 0, 1]));
+    assert!(c.receive(&e, message(2, discover.xid, &ours)).is_none());
+    let request = sends(&drain_all(&mut c, &e));
+    assert_eq!(request.len(), 1);
+    assert_eq!(request[0].kind, SendType::Request);
+}
+
+#[test]
+fn new_refuses_a_span_past_the_values_and_a_short_scratch_arena() {
+    let (cfg, arenas) = config().arenas();
+    assert!(Client::<Buf, Heap, 4, 16>::new(cfg, arenas).is_some());
+    let (mut cfg, arenas) = config().arenas();
+    cfg.prl = Some(Span {
+        start: arenas.values.len(),
+        length: 1,
+    });
+    assert!(Client::<Buf, Heap, 4, 16>::new(cfg, arenas).is_none());
+    let (cfg, mut arenas) = config().arenas();
+    arenas.scratch.truncate(layout(&cfg).scratch_bytes - 1);
+    assert!(Client::<Buf, Heap, 4, 16>::new(cfg, arenas).is_none());
 }

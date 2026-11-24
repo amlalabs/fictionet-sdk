@@ -3,7 +3,8 @@ module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.Configuration
 public import FictionetEngineDhcp.Groups.Notice
-public import FictionetEngineDhcp.Groups.Client
+public import FictionetEngineDhcp.Groups.Memory
+public import FictionetEngineDhcp.Groups.Arenas
 public import FictionetEngineDhcp.Groups.Client_push
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -22,16 +23,21 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::hold_candidate]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::hold_candidate]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.hold_candidate
-  {B : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (self : Client B OFFERS OUT)
-  (lease : Lease B) :
-  Result (Client B OFFERS OUT)
+  {B : Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults :
+  Type _} {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} {OFFERS :
+  Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) (lease : Lease B) :
+  Result (Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+    Clause2_Scratch OFFERS OUT)
   := do
-  Client.push coreconvertAsRefBSliceU8Inst corecloneCloneInst
+  Client.push coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
     { self with next_at := none, candidate := (some lease) }
     (Output.CheckAddress lease.configuration.address)
 

@@ -5,7 +5,7 @@ public import FictionetEngineDhcp.Groups.LIMIT
 public import FictionetEngineDhcp.Groups.server_Arenas
 public import FictionetEngineDhcp.Groups.server_config_Authority
 public import FictionetEngineDhcp.Groups.server_LeaseState
-public import FictionetEngineDhcp.Groups.server_config_settings_sound
+public import FictionetEngineDhcp.Groups.server_config_vendor_value_sound
 public import FictionetEngineDhcp.Groups.server_table_first_of_client
 public import FictionetEngineDhcp.Groups.server_table_declined_sound_loop
 public import FictionetEngineDhcp.Groups.server_Restored
