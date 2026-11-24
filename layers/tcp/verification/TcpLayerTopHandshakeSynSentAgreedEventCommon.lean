@@ -282,6 +282,11 @@ theorem sackPriorQueued_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) (
     have hq := noProc_of_lastRx h hl
     simp only [receiveState_none_of_noProc a q hq, receiveState_none_of_noProc a' q hq]
 
+/-- `sackPriorQueued` as a function, the form `SendRules` passes it in. -/
+theorem sackPriorQueued_agreed_fun (a a' : Agreed) {p : List Event} (h : NoProc p) :
+    sackPriorQueued a p = sackPriorQueued a' p :=
+  funext (sackPriorQueued_agreed a a' h)
+
 theorem synInWindow_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) (x : Rx) :
     synInWindow a p x = synInWindow a' p x := by
   unfold synInWindow; simp only [sentAcks_agreed a a' h]
