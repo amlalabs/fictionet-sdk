@@ -84,7 +84,7 @@ theorem receive_total {M B O D : Type} (inst : server.Memory M B O D) (laws : La
   cases v with
   | none => exact ⟨_, rfl⟩
   | some r =>
-    obtain ⟨hreq, -, -, hkey, hreqs⟩ := DhcpServerRead.read_contract payload _ r hrd
+    obtain ⟨hreq, hid, -, hkey, hreqs⟩ := DhcpServerRead.read_contract payload _ r hrd
     simp only
     cases hk : r.kind with
     | Discover =>
@@ -92,7 +92,7 @@ theorem receive_total {M B O D : Type} (inst : server.Memory M B O D) (laws : La
         hroom hkey hreqs
     | Request =>
       exact DhcpServerTotalRequest.request_total inst laws config s hinv r _ iface out hreq hroom
-        hkey hreqs
+        hkey hreqs (by rw [hinv.cfg] at hid; exact hid) hk
     | Decline =>
       obtain ⟨⟨o1, x1⟩, hc⟩ := DhcpServerTotalNotice.decline_total inst laws config s hinv r _
         iface hreq hkey

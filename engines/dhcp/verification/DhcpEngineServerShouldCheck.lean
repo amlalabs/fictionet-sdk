@@ -26,6 +26,9 @@ def offerEmpty : server.Offer where
   key := { kind := .Hardware, htype := 0#u8, length := 0#usize,
            octets := Array.repeat 255#usize 0#u8 }
   address := 0#u32
+  xid := 0#u32
+  lease := .Infinity
+  params := server.Params.EMPTY
   held_until_ms := 0#u64
 
 def offers1 : Slice server.Offer := Slice.from [offerEmpty] (by scalar_tac)
