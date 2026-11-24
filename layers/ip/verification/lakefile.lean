@@ -48,6 +48,7 @@ package layerIp where
 @[default_target] lean_lib IpLayerV6Send
 @[default_target] lean_lib IpLayerV6Icmp
 @[default_target] lean_lib IpLayerV6Reasm
+@[default_target] lean_lib IpLayerV6EndSlot
 @[default_target] lean_lib IpLayerV6
 @[default_target] lean_lib IpLayerRoutes
 @[default_target] lean_lib IpLayerTxFrag
