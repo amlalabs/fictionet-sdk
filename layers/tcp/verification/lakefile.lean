@@ -125,6 +125,15 @@ package layerTcp where
 -- Phase 3 (close): RecReads pair/address consistency and IncReopens preservation across close/abort.
 @[default_target] lean_lib TcpLayerTopCloseReopen
 
+-- Phase 3 (close): shared helpers for call_close and call_abort.
+@[default_target] lean_lib TcpLayerTopCloseHelpers
+
+-- Phase 3 (close): full HostQ.Close (stale + live, early close + synchronized FIN queue).
+@[default_target] lean_lib TcpLayerTopCloseCall
+
+-- Phase 3 (close): full HostQ.Abort (stale + live, with and without ABORT RST).
+@[default_target] lean_lib TcpLayerTopCloseAbort
+
 -- Phase 4: clearing Form 2 deferrals (Layer.unblocked keeps TcpTopRel).
 @[default_target] lean_lib TcpLayerTopTimersDeferred
 

@@ -315,6 +315,9 @@ theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
         gen_mono := ?_
         cold_mask_sound := ?_
         live_no_reset := ?_
+        rx_shift_eq := ?_
+        pre_sync_clean := ?_
+        send_max_le_buf := ?_
         reopen_no_syn_data := by rw [hl.host]; exact hrows.reopen_no_syn_data
         all_syns_ws := by rw [hl.host]; exact hrows.all_syns_ws
         slot_wf := ?_
@@ -336,6 +339,18 @@ theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
       obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
       obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
       exact hrows.live_no_reset i r hsl0 hst
+    · intro i r' hsl
+      obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
+      obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
+      exact hrows.rx_shift_eq i r hsl0
+    · intro i r' hsl
+      obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
+      obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
+      exact hrows.pre_sync_clean i r hsl0
+    · intro i r' hsl hft
+      obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
+      obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
+      exact hrows.send_max_le_buf i r hsl0 hft
     · intro i r' hsl
       obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
       obtain ⟨x, rfl, hx, -⟩ := bumped_cases hb
