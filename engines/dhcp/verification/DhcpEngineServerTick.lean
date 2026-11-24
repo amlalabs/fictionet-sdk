@@ -150,6 +150,7 @@ theorem RowOk.mono {config : server.config.Config} {now now' : Nat} {b : server.
   key := h.key
   count := h.count
   entries := h.entries
+  codes := h.codes
   expiry := fun t ht => by have := h.expiry t ht; omega
 
 /-! ## The contract -/

@@ -563,7 +563,13 @@ theorem inv_update {M B O D : Type} {inst : server.Memory M B O D} {config : ser
       · exact hinv.rows b hb
       · have h0 := hinv.rows _ (List.getElem_mem hj)
         subst hb
-        exact ⟨h0.pool, h0.key, h0.count, h0.entries, h0.expiry⟩
+        exact
+          { pool := h0.pool
+            key := h0.key
+            count := h0.count
+            entries := h0.entries
+            codes := h0.codes
+            expiry := h0.expiry }
   · rw [hoffers]; exact hinv.offers
   · rcases hrows with hr | ⟨j, hj, st, hr⟩
     · rw [hr]; exact hkeys

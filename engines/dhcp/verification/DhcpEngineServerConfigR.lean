@@ -21,6 +21,16 @@ def LeaseOk : Duration → Prop
   | .Seconds n => 1 ≤ n.val ∧ n.val < 4294967295
   | .Infinity => True
 
+theorem LeaseOk.ne_zero {d : Duration} (h : LeaseOk d) : d ≠ .Seconds 0#u32 := by
+  rintro rfl
+  have := h.1
+  simp at this
+
+theorem LeaseOk.ne_max {d : Duration} (h : LeaseOk d) : d ≠ .Seconds 4294967295#u32 := by
+  rintro rfl
+  have := h.2
+  simp at this
+
 /-- Pool rows that share no address. -/
 def Disjoint (pools : List server.config.Pool) : Prop :=
   ∀ (i j : Nat) (p q : server.config.Pool) (a : U32), pools[i]? = some p → pools[j]? = some q →
