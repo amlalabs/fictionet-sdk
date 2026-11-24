@@ -85,7 +85,7 @@ open DhcpEngineCheck
     have hmt : Dhcp.Message.msgType _ = some Dhcp.MessageType.discover := hv.2.2.2.2.2.2.2.2.2.2.1
     revert hmt
     decide +kernel)
-  (pin := 7351052569629162299)
+  (pin := 7095354373786528580)
 
 #rfc_acceptance DhcpEngineRfc.client_message_dest_rfc
   (witness := by
@@ -105,7 +105,7 @@ open DhcpEngineCheck
     have hsrc := hv.2.2.2
     revert hsrc
     decide)
-  (pin := 3294433073360328225)
+  (pin := 16035871723640925348)
 
 #rfc_acceptance DhcpEngineRfc.client_message_should_rfc
   (witness := by
@@ -124,7 +124,7 @@ open DhcpEngineCheck
     have h57 := hv.2.2.1 (Or.inl rfl)
     revert h57
     decide)
-  (pin := 10110480268930615683)
+  (pin := 4412249702295393942)
 
 /-! ## 3. Lease timing, fuzzing, backoff, and restart delays -/
 
@@ -143,7 +143,7 @@ open DhcpEngineCheck
     unfold Dhcp.ServerTimesMust
     rw [sampleAck_d51, sampleAck_d58, sampleAck_d59]
     exact Or.inl ⟨rfl, rfl⟩)
-  (pin := 16873259472427753787)
+  (pin := 1775407508022874089)
 
 #rfc_acceptance DhcpEngineRfc.client_fuzz_rfc
   (witness := ⟨Slice U8, Unit, Unit, Slice U8, Slice Parameter, Slice server.config.Span, Slice U8, 4#usize, 8#usize, sliceAsRef, sliceClone, sampleMemory, zeroEntropy,
@@ -161,7 +161,7 @@ open DhcpEngineCheck
     unfold Dhcp.LeaseTimesOk at hok
     revert hok
     decide)
-  (pin := 11227002171357077090)
+  (pin := 10087246614436065190)
 
 #rfc_acceptance DhcpEngineRfc.client_backoff_rfc
   (witness := ⟨Slice U8, Unit, Unit, Slice U8, Slice Parameter, Slice server.config.Span, Slice U8, 4#usize, 8#usize, sliceAsRef, sliceClone, sampleMemory, zeroEntropy,
@@ -177,7 +177,7 @@ open DhcpEngineCheck
     subst hnext
     unfold Dhcp.BackoffShould at hbo
     simp [sampleClient] at hbo)
-  (pin := 10016175354491950842)
+  (pin := 13158953786947507581)
 
 #rfc_acceptance DhcpEngineRfc.client_random_must_rfc
   (witness := ⟨Slice U8, Unit, Slice U8, Slice Parameter, Slice server.config.Span, Slice U8, 4#usize, 8#usize, sliceAsRef, sliceClone, sampleMemory,
@@ -207,7 +207,7 @@ open DhcpEngineCheck
     dsimp only at h0
     rw [hmean0, hpol0] at h0
     omega)
-  (pin := 11834387105002621643)
+  (pin := 11857221533683156872)
 
 #rfc_acceptance DhcpEngineRfc.client_renewal_wait_rfc
   (witness := ⟨Slice U8, Unit, Slice U8, Slice Parameter, Slice server.config.Span, Slice U8, 4#usize, 8#usize, sliceAsRef, sliceClone, sampleMemory, sampleClient .Renewing,
@@ -223,7 +223,7 @@ open DhcpEngineCheck
     subst hnext
     unfold Dhcp.RenewWaitShould at hrw
     simp [sampleClient] at hrw)
-  (pin := 1051955382917913448)
+  (pin := 14194870613551985980)
 
 #rfc_acceptance DhcpEngineRfc.client_restart_delay_rfc
   (witness := ⟨Slice U8, Unit, Unit, Slice U8, Slice Parameter, Slice server.config.Span, Slice U8, 4#usize, 8#usize, sliceAsRef, sliceClone, sampleMemory, zeroEntropy,
@@ -241,7 +241,7 @@ open DhcpEngineCheck
     subst hnext
     unfold Dhcp.StartDelayShould at hsd
     simp [sampleClient] at hsd)
-  (pin := 14765043956804708162)
+  (pin := 9612244122228664108)
 
 /-! ## 4. Client state-machine transitions -/
 
@@ -262,7 +262,7 @@ open DhcpEngineCheck
       ⟨rfl, rfl, rfl, fun _ _ => rfl, rfl, rfl, fun hc => by cases hc⟩ rfl
     have hcontra := hexp sampleSpecLease 3601000 rfl rfl rfl (by decide)
     cases hcontra)
-  (pin := 12791900097823822363)
+  (pin := 4116653530381415621)
 
 #rfc_acceptance DhcpEngineRfc.client_tick_expire_rfc
   (witness := ⟨Slice U8, Unit, Unit, Slice U8, Slice Parameter, Slice server.config.Span, Slice U8, 4#usize, 8#usize, sliceAsRef, sliceClone, sampleMemory, zeroEntropy,
@@ -283,7 +283,7 @@ open DhcpEngineCheck
     rw [Result.ok.injEq, Prod.mk.injEq] at htick
     obtain ⟨-, rfl⟩ := htick
     cases hp')
-  (pin := 15500179804525610080)
+  (pin := 16862537032268735672)
 
 #rfc_acceptance DhcpEngineRfc.client_fire_renew_rfc
   (witness := ⟨Slice U8, Unit, Unit, Slice U8, Slice Parameter, Slice server.config.Span, Slice U8, 4#usize, 8#usize, sliceAsRef, sliceClone, sampleMemory, zeroEntropy,
@@ -309,7 +309,7 @@ open DhcpEngineCheck
     rw [Result.ok.injEq, Prod.mk.injEq] at hfire
     obtain ⟨-, rfl⟩ := hfire
     exact htimers.1 sampleSpecLease 1801000 rfl rfl (by decide) rfl (by decide) href'.1)
-  (pin := 12374104998004331865)
+  (pin := 3996380728879723212)
 
 #rfc_acceptance DhcpEngineRfc.client_fire_rebind_rfc
   (witness := ⟨Slice U8, Unit, Unit, Slice U8, Slice Parameter, Slice server.config.Span, Slice U8, 4#usize, 8#usize, sliceAsRef, sliceClone, sampleMemory, zeroEntropy,
@@ -335,7 +335,7 @@ open DhcpEngineCheck
     rw [Result.ok.injEq, Prod.mk.injEq] at hfire
     obtain ⟨-, rfl⟩ := hfire
     exact htimers.2 sampleSpecLease 3151000 rfl rfl (by decide) rfl (by decide) href'.1)
-  (pin := 7690571771633593562)
+  (pin := 10542917914555064085)
 
 #rfc_acceptance DhcpEngineRfc.client_input_nak_rfc
   (witness := by
@@ -368,7 +368,7 @@ open DhcpEngineCheck
     rw [Result.ok.injEq] at hin
     subst hin
     cases hp')
-  (pin := 3232670622089133238)
+  (pin := 2094668513088255366)
 
 #rfc_acceptance DhcpEngineRfc.client_probe_clear_rfc
   (witness := ⟨Slice U8, Unit, Unit, Slice U8, Slice Parameter, Slice server.config.Span, Slice U8, 4#usize, 8#usize, sliceAsRef, sliceClone, sampleMemory, zeroEntropy,
@@ -392,7 +392,7 @@ open DhcpEngineCheck
     rw [Result.ok.injEq, Prod.mk.injEq] at hpr
     obtain ⟨-, rfl⟩ := hpr
     cases hp')
-  (pin := 5323627057485619968)
+  (pin := 4338588017285267357)
 
 #rfc_acceptance DhcpEngineRfc.client_probe_in_use_rfc
   (witness := ⟨Slice U8, Unit, Unit, Slice U8, Slice Parameter, Slice server.config.Span, Slice U8, 4#usize, 8#usize, sliceAsRef, sliceClone, sampleMemory, zeroEntropy,
@@ -416,7 +416,7 @@ open DhcpEngineCheck
     rw [Result.ok.injEq, Prod.mk.injEq] at hpr
     obtain ⟨-, rfl⟩ := hpr
     cases hp')
-  (pin := 10847676727144551588)
+  (pin := 6508250701252244032)
 
 #rfc_acceptance DhcpEngineRfc.client_command_release_rfc
   (witness := ⟨Slice U8, Unit, Unit, Slice U8, Slice Parameter, Slice server.config.Span, Slice U8, 4#usize, 8#usize, sliceAsRef, sliceClone, sampleMemory, zeroEntropy,
@@ -437,7 +437,7 @@ open DhcpEngineCheck
     rw [Result.ok.injEq, Prod.mk.injEq] at hcmd
     obtain ⟨-, rfl⟩ := hcmd
     cases hp')
-  (pin := 6514183684568775522)
+  (pin := 13239089212961592850)
 
 #rfc_acceptance DhcpEngineRfc.client_command_inform_rfc
   (witness := ⟨Slice U8, Unit, Unit, Slice U8, Slice Parameter, Slice server.config.Span, Slice U8, 4#usize, 8#usize, sliceAsRef, sliceClone, sampleMemory, zeroEntropy,
@@ -458,7 +458,7 @@ open DhcpEngineCheck
     rw [Result.ok.injEq, Prod.mk.injEq] at hcmd
     obtain ⟨-, rfl⟩ := hcmd
     cases hp')
-  (pin := 17779345809738630250)
+  (pin := 7560093278775549262)
 
 /-! ## 5. The server (`Server::new`, `receive`, `tick`)
 
