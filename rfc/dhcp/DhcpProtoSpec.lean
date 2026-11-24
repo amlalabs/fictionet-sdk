@@ -4547,6 +4547,65 @@ def ServerParamsMust (self : IPv4 → Prop) (want : UInt8 → Option Bytes) (s :
         carried want m' allCodes ≤ carried want m allCodes))
 
 /- RFC text (verbatim):
+  None: this definition states no RFC rule (a reply with its timer options replaced, for `TimersReturned`).
+-/
+/-- Reply `m` with option 58 (T1) set to `x58` and option 59 (T2) to `x59`,
+every other field as in `m`. -/
+def Message.withTimers (m : Message) (x58 x59 : Option Bytes) : Message :=
+  { m with opts := fun c => if c = 58 then x58 else if c = 59 then x59 else m.opts c }
+
+/- RFC text (verbatim):
+RFC 2131 4.4.5:
+  The client maintains two times, T1 and T2, that specify the times at
+  which the client tries to extend its lease on its network address.
+  T1 is the time at which the client enters the RENEWING state and
+  attempts to contact the server that originally issued the client's
+  network address.  T2 is the time at which the client enters the
+  REBINDING state and attempts to contact any server. T1 MUST be
+  earlier than T2, which, in turn, MUST be earlier than the time at
+  which the client's lease will expire.
+
+  A client MAY choose to renew or extend its lease prior to T1.  The
+  server MAY choose to extend the client's lease according to policy
+  set by the network administrator.  The server SHOULD return T1 and
+  T2, and their values SHOULD be adjusted from their original values to
+  take account of the time remaining on the lease.
+
+RFC 2131 4.3.1:
+     -- The server MUST NOT return a value for that parameter,
+  The server MUST supply as many of the requested parameters as
+  possible and MUST omit any parameters it cannot provide.  The
+  server MUST include each requested parameter only once unless
+  explicitly allowed in the DHCP Options and BOOTP Vendor
+  Extensions document.
+-/
+/-- RFC 2131 §4.4.5 "The server SHOULD return T1 and T2" in a reply `m` to
+`req`, once the MUSTs are applied. A timer the client requested is governed
+by the §4.3.1 MUSTs alone (`ServerParamsMust`: returned when a rule selects a
+value that fits, never otherwise). Of the timers the client did not request,
+the reply carries as many as it can: no reply that differs from `m` only in
+its unrequested timers, carries each of them as a duration (the value the
+§4.3.1 rules select, `want`, when one is selected), meets `ServerTimesMust`
+(§4.4.5: "T1 MUST be earlier than T2, which, in turn, MUST be earlier than
+the time at which the client's lease will expire") and carries every
+unrequested timer `m` carries, carries one more. So a timer is left out only
+when no value of it meets `ServerTimesMust` with the rest of such a reply:
+for a 1-second lease T1 alone, of 0 seconds, before the client's default T2
+of 0.875 seconds. -/
+def TimersReturned (want : UInt8 → Option Bytes) (req m : Message) : Prop :=
+  ∀ x58 x59 : Option Bytes,
+    (∀ c, (c = 58 ∨ c = 59) →
+      (req.requests c = true → (m.withTimers x58 x59).opts c = m.opts c) ∧
+      (req.requests c = false → (m.withTimers x58 x59).has c = true →
+        ((m.withTimers x58 x59).durationOpt c).isSome = true ∧
+        ∀ w, want c = some w → (m.withTimers x58 x59).opts c = some w)) →
+    ServerTimesMust (m.withTimers x58 x59) →
+    (∀ c, (c = 58 ∨ c = 59) → req.requests c = false → m.has c = true →
+      (m.withTimers x58 x59).has c = true) →
+    ∀ c, (c = 58 ∨ c = 59) → req.requests c = false → (m.withTimers x58 x59).has c = true →
+      m.has c = true
+
+/- RFC text (verbatim):
 RFC 2131 3.1:
   4. The servers receive the DHCPREQUEST broadcast from the client.
      Those servers not selected by the DHCPREQUEST message use the
@@ -4575,15 +4634,17 @@ RFC 2131 4.4.5:
 'yiaddr' in DHCPACK to DHCPINFORM (§4.3.5); a DHCPACK's parameters do not
 conflict with the DHCPOFFER it follows (§3.1 step 4, §4.3.2); §4.4.5 "The
 server SHOULD return T1 and T2" in a DHCPOFFER and a DHCPACK to a
-DHCPREQUEST (their values are in `ServerStepShould`). -/
-def ServerSendShould (s : ServerSend) (priorOffer : Option Message) (m : Message) : Prop :=
+DHCPREQUEST, as `TimersReturned` states it under the MUSTs, `want` being the
+§4.3.1 selection (their values are in `ServerStepShould`). -/
+def ServerSendShould (want : UInt8 → Option Bytes) (s : ServerSend) (priorOffer : Option Message)
+    (m : Message) : Prop :=
   (∀ c, (serverOptionRule s c).shouldHold (m.has c)) ∧
   (match s with | .ackInform _ => m.yiaddr = 0 | _ => True) ∧
   (match s, priorOffer with
    | .ackRequest _, some o => ∀ c, isConfigParam c → o.has c → m.has c → m.opts c = o.opts c
    | _, _ => True) ∧
   (match s with
-   | .offer _ | .ackRequest _ => m.has 58 = true ∧ m.has 59 = true
+   | .offer _ | .ackRequest _ => TimersReturned want s.req m
    | _ => True)
 
 /- RFC text (verbatim):

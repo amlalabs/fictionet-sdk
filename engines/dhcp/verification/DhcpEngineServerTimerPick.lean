@@ -108,35 +108,29 @@ theorem timers_ordered_ok (d first second : Duration) :
     exact ⟨_, rfl⟩
   · exact ⟨false, rfl⟩
 
-/-- `server_timers` returns timers the wire carries as themselves. -/
+/-- `server_timers` returns both timers, each one the wire carries as
+itself. -/
 theorem server_timers_ok (d : Duration) (t1 t2 : Option Duration) (word : U32)
     (h1 : WireOpt t1) (h2 : WireOpt t2) :
-    ∃ x y, server.receive.server_timers d t1 t2 word = ok (x, y) ∧ WireOpt x ∧ WireOpt y := by
+    ∃ x y, server.receive.server_timers d t1 t2 word = ok (x, y) ∧ WireOpt x ∧ WireOpt y ∧
+      x.isSome = true ∧ y.isSome = true := by
   unfold server.receive.server_timers
   cases d with
   | Infinity =>
+    have hinf : WireOpt (some Duration.Infinity) := fun e he => by cases he; trivial
+    obtain ⟨bb, hbb, hbt⟩ : ∃ bb, server.receive.finite_in_order t1 t2 = ok bb ∧
+        (bb = true → t1.isSome = true ∧ t2.isSome = true) := by
+      unfold server.receive.finite_in_order
+      rcases t1 with _ | (x | _) <;> rcases t2 with _ | (y | _) <;> simp
     unfold server.receive.infinite_timers
-    obtain ⟨a, ha⟩ := relative_ok .Infinity t1 1#u64 2#u64 (by simp) (by simp)
-    obtain ⟨b, hb⟩ := relative_ok .Infinity t2 7#u64 8#u64 (by simp) (by simp)
-    obtain ⟨c, hc⟩ : ∃ c, server.receive.infinite_coherent a b = ok c := by
-      unfold server.receive.infinite_coherent
-      rcases a with _ | x <;> rcases b with _ | y
-      · exact ⟨_, rfl⟩
-      · exact ⟨_, rfl⟩
-      · exact ⟨_, rfl⟩
-      · exact ⟨_, rfl⟩
-    simp only [ha, hb, hc, bind_ok]
-    cases c
-    · exact ⟨none, none, rfl, wireOpt_none, wireOpt_none⟩
-    · exact ⟨t1, t2, rfl, h1, h2⟩
+    rw [hbb, bind_ok]
+    cases bb
+    · exact ⟨_, _, rfl, hinf, hinf, rfl, rfl⟩
+    · obtain ⟨h1s, h2s⟩ := hbt rfl
+      exact ⟨_, _, rfl, h1, h2, h1s, h2s⟩
   | Seconds n =>
     dsimp only
     have hn := DhcpEngineValues.u32_lt n
-    by_cases h3 : n < 3#u32
-    · simp only [h3, ↓reduceIte]
-      exact ⟨none, none, rfl, wireOpt_none, wireOpt_none⟩
-    simp only [h3, ↓reduceIte]
-    have h3' : 3 ≤ n.val := DhcpServerSound.val_le_of_not_lt h3
     -- the fuzz, below a sixteenth of the lease
     obtain ⟨fz, hfz, hfzb⟩ : ∃ fz : U32,
         (if n < 16#u32 then ok 0#u32 else do
@@ -187,8 +181,10 @@ theorem server_timers_ok (d : Duration) (t1 t2 : Option Duration) (word : U32)
     obtain ⟨b, hb⟩ := timers_ordered_ok (.Seconds n) (t1.getD (.Seconds i1)) (t2.getD (.Seconds i3))
     rw [hb, bind_ok]
     cases b
-    · exact ⟨_, _, rfl, fun e he => by cases he; exact hw1, fun e he => by cases he; exact hw3⟩
-    · exact ⟨_, _, rfl, fun e he => by cases he; exact hfw, fun e he => by cases he; exact hsw⟩
+    · exact ⟨_, _, rfl, fun e he => by cases he; exact hw1, fun e he => by cases he; exact hw3,
+        rfl, rfl⟩
+    · exact ⟨_, _, rfl, fun e he => by cases he; exact hfw, fun e he => by cases he; exact hsw,
+        rfl, rfl⟩
 
 end DhcpServerComputed
 
@@ -456,31 +452,15 @@ theorem push_dur (dd : server.select.Draft) (hdd : DraftOk dd) (code : U8) (v : 
   rw [hi, ite_t _ _ (of_decide_eq_true hb)]
   simp [Array.to_slice, hav]
 
-/-- The T2 step. -/
-theorem tail59 (dd : server.select.Draft) (hdd : DraftOk dd) (c2 : Bool) (v : Option Duration) :
-    ∃ b d', (if c2 = true then
-        match v with
-        | none => ok (true, dd)
-        | some y => do
-          let a ← server.reply.duration_octets y
-          server.select.Draft.push dd 59#u8 (Array.to_slice a)
-      else ok (true, dd)) = ok (b, d') ∧ DraftOk d' ∧
-      (b = true → itemsOf d' = itemsOf dd ++ tItem 59#u8 (pickT c2 v)) := by
-  cases c2
-  · exact ⟨true, dd, rfl, hdd, fun _ => by simp [pickT, tItem]⟩
-  · cases v with
-    | none => exact ⟨true, dd, rfl, hdd, fun _ => by simp [pickT, tItem]⟩
-    | some y =>
-      obtain ⟨b, d', he, hd', hi⟩ := push_dur dd hdd 59#u8 y
-      exact ⟨b, d', he, hd', fun hb => by rw [hi hb]; simp [pickT, tItem]⟩
-
-/-- What `lease_options` chose. -/
+/-- What `lease_options` chose: the candidates `select::timer` made from the
+server's computed timers (always some), and the values `choose_timers`
+picked from them. -/
 structure LeaseOk (c : server.config.Config) (binding : Option Dhcp.Binding) (net : Dhcp.IPv4)
-    (m : Dhcp.Message) (lease : Duration) (c1 c2 : Bool) (a b : server.select.Timer) : Prop where
-  t1 : ∃ t, TimerOk (wantOf c binding net m 58) (m.requests 58) t a
-  t2 : ∃ t, TimerOk (wantOf c binding net m 59) (m.requests 59) t b
-  fit : fitB lease a b c1 c2 = true
-  best : ∀ x y, fitB lease a b x y = true → rankN a b x y ≤ rankN a b c1 c2
+    (m : Dhcp.Message) (lease : Duration) (tm : server.receive.Timers)
+    (a b : server.select.Timer) : Prop where
+  t1 : ∃ t, t.isSome = true ∧ TimerOk (wantOf c binding net m 58) (m.requests 58) t a
+  t2 : ∃ t, t.isSome = true ∧ TimerOk (wantOf c binding net m 59) (m.requests 59) t b
+  chosen : ChosenOk lease a b tm
 
 /-- `lease_options`: the lease time and the chosen timers. -/
 theorem lease_options_spec {c p k r prm m net binding} (h : Sel c p k r prm m net binding)
@@ -489,9 +469,9 @@ theorem lease_options_spec {c p k r prm m net binding} (h : Sel c p k r prm m ne
     (hp2 : WireOpt pool.rebinding_time) :
     ∃ b d', server.receive.lease_options d ⟨c, p, k, r, prm⟩ lease pool = ok (b, d') ∧
       DraftOk d' ∧
-      (b = true → ∃ c1 c2 a1 b1, LeaseOk c binding net m lease c1 c2 a1 b1 ∧
-        itemsOf d' = itemsOf d ++ [(51#u8, durL lease)] ++ tItem 58#u8 (pickT c1 a1.value) ++
-          tItem 59#u8 (pickT c2 b1.value)) := by
+      (b = true → ∃ tm a1 b1, LeaseOk c binding net m lease tm a1 b1 ∧
+        itemsOf d' = itemsOf d ++ [(51#u8, durL lease)] ++ tItem 58#u8 tm.t1 ++
+          tItem 59#u8 tm.t2) := by
   unfold server.receive.lease_options
   obtain ⟨a0, ha0, ha0v, -⟩ := durL_spec lease
   rw [ha0, bind_ok]
@@ -510,48 +490,54 @@ theorem lease_options_spec {c p k r prm m net binding} (h : Sel c p k r prm m ne
     simp [Array.to_slice, ha0v]
   obtain ⟨w, hw⟩ := key_word_ok k h.keyLen
   rw [hw, bind_ok]
-  obtain ⟨t1, t2, hst, ht1, ht2⟩ := server_timers_ok lease pool.renewal_time pool.rebinding_time w
-    hp1 hp2
+  obtain ⟨t1, t2, hst, ht1, ht2, hs1, hs2⟩ := server_timers_ok lease pool.renewal_time
+    pool.rebinding_time w hp1 hp2
   rw [bind_pair _ t1 t2 _ hst]
   obtain ⟨a1, ha1, hta1⟩ := timer_spec h 58#u8 t1 ht1
   rw [ha1, bind_ok]
   obtain ⟨b1, hb1', htb1⟩ := timer_spec h 59#u8 t2 ht2
   rw [hb1', bind_ok]
-  obtain ⟨c1, c2, hch, hfit, hbest⟩ := choose_spec lease a1 b1 hl
-  rw [bind_pair _ c1 c2 _ hch]
-  have hok : LeaseOk c binding net m lease c1 c2 a1 b1 := ⟨⟨t1, hta1⟩, ⟨t2, htb1⟩, hfit, hbest⟩
-  rcases a1 with ⟨v1, s1, q1⟩
-  cases c1
-  · obtain ⟨b, d', he, hd', hi⟩ := tail59 d1 hd1 c2 b1.value
-    refine ⟨b, d', he, hd', fun hb => ⟨false, c2, _, b1, hok, ?_⟩⟩
-    rw [hi hb, hi1']
-    simp [pickT, tItem]
-  · cases v1 with
+  obtain ⟨tm, hch, hco⟩ := choose_spec lease a1 b1 hl hta1.wire htb1.wire
+  rw [hch, bind_ok]
+  have hok : LeaseOk c binding net m lease tm a1 b1 := ⟨⟨t1, hs1, hta1⟩, ⟨t2, hs2, htb1⟩, hco⟩
+  rcases htm : tm with ⟨u1, u2⟩
+  rw [htm] at hok
+  cases u1 with
+  | none =>
+    cases u2 with
     | none =>
-      obtain ⟨b, d', he, hd', hi⟩ := tail59 d1 hd1 c2 b1.value
-      refine ⟨b, d', he, hd', fun hb => ⟨true, c2, _, b1, hok, ?_⟩⟩
+      exact ⟨true, d1, rfl, hd1, fun _ => ⟨_, a1, b1, hok, by rw [hi1']; simp [tItem]⟩⟩
+    | some y =>
+      simp only
+      obtain ⟨b, d', he, hd', hi⟩ := push_dur d1 hd1 59#u8 y
+      refine ⟨b, d', he, hd', fun hb => ⟨_, a1, b1, hok, ?_⟩⟩
       rw [hi hb, hi1']
-      simp [pickT, tItem]
-    | some x =>
-      simp only [↓reduceIte]
-      obtain ⟨a2, ha2, ha2v, -⟩ := durL_spec x
-      rw [ha2, bind_ok]
-      obtain ⟨d2, hp2, hd2, hi2, -⟩ := push_spec d1 58#u8 (Array.to_slice a2) hd1
-      rw [bind_pair _ _ d2 _ hp2]
-      by_cases hb2 : d1.count.val < 160 ∧ (Array.to_slice a2).val.length + d1.used.val ≤ 548
-      swap
-      · rw [decide_eq_false hb2]
-        simp only [Bool.false_eq_true, ↓reduceIte]
-        exact ⟨false, d2, rfl, hd2, fun h => by cases h⟩
-      rw [decide_eq_true hb2]
-      simp only [↓reduceIte]
-      have hi2' : itemsOf d2 = itemsOf d1 ++ [(58#u8, durL x)] := by
-        rw [hi2, ite_t _ _ hb2]
-        simp [Array.to_slice, ha2v]
-      obtain ⟨b, d', he, hd', hi⟩ := tail59 d2 hd2 c2 b1.value
-      refine ⟨b, d', he, hd', fun hb => ⟨true, c2, _, b1, hok, ?_⟩⟩
+      simp [tItem]
+  | some x =>
+    simp only
+    obtain ⟨a2, ha2, ha2v, -⟩ := durL_spec x
+    rw [ha2, bind_ok]
+    obtain ⟨d2, hp2, hd2, hi2, -⟩ := push_spec d1 58#u8 (Array.to_slice a2) hd1
+    rw [bind_pair _ _ d2 _ hp2]
+    by_cases hb2 : d1.count.val < 160 ∧ (Array.to_slice a2).val.length + d1.used.val ≤ 548
+    swap
+    · rw [decide_eq_false hb2]
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      exact ⟨false, d2, rfl, hd2, fun h => by cases h⟩
+    rw [decide_eq_true hb2]
+    simp only [↓reduceIte]
+    have hi2' : itemsOf d2 = itemsOf d1 ++ [(58#u8, durL x)] := by
+      rw [hi2, ite_t _ _ hb2]
+      simp [Array.to_slice, ha2v]
+    cases u2 with
+    | none =>
+      exact ⟨true, d2, rfl, hd2, fun _ => ⟨_, a1, b1, hok, by rw [hi2', hi1']; simp [tItem]⟩⟩
+    | some y =>
+      simp only
+      obtain ⟨b, d', he, hd', hi⟩ := push_dur d2 hd2 59#u8 y
+      refine ⟨b, d', he, hd', fun hb => ⟨_, a1, b1, hok, ?_⟩⟩
       rw [hi hb, hi2', hi1']
-      simp [pickT, tItem]
+      simp [tItem]
 
 end DhcpServerLease
 

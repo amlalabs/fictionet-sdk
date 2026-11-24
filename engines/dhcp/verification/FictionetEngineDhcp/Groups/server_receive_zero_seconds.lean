@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetEngineDhcp.Groups.Duration
 public import FictionetEngineDhcp.Groups.server_config_LeaseRequests
 public import FictionetEngineDhcp.Groups.server_config_Authority
+public import FictionetEngineDhcp.Groups.server_Key
 public import FictionetEngineDhcp.Groups.server_LeaseState
 public import FictionetEngineDhcp.Groups.server_request_Octets
 public import FictionetEngineDhcp.Groups.server_receive_Server_row
@@ -64,27 +65,34 @@ def server.acknowledge.Server.ack_lease
   {Clause0_Declined : Type _} (MemoryInst : server.Memory M Clause0_Bindings
   Clause0_Offers Clause0_Declined)
   (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined)
-  (request : server.request.Request) (row : Option Std.Usize) :
+  (request : server.request.Request) (row : Option Std.Usize)
+  (offer : Option server.Offer) :
   Result (Option (Duration × (Option Std.U64)))
   := do
-  let b ← server.receive.authority self.config request.header.ciaddr
-  if (request.header.ciaddr != 0#u32) && (¬ b)
-  then
-    match row with
-    | none => ok none
-    | some j =>
-      let b1 ← server.receive.Server.row MemoryInst self j
+  match offer with
+  | none =>
+    let b ← server.receive.authority self.config request.header.ciaddr
+    if (request.header.ciaddr != 0#u32) && (¬ b)
+    then
+      match row with
+      | none => ok none
+      | some j =>
+        let b1 ← server.receive.Server.row MemoryInst self j
+        let i ← server.receive.Server.now_s MemoryInst self
+        let b2 ← server.table.active b1 i
+        if b2 && (b1.address = request.header.ciaddr)
+        then
+          let d ← server.receive.remaining i b1.expires_s
+          ok (some (d, b1.expires_s))
+        else ok none
+    else
+      let d ← server.receive.policy_duration self.config request.lease
       let i ← server.receive.Server.now_s MemoryInst self
-      let b2 ← server.table.active b1 i
-      if b2 && (b1.address = request.header.ciaddr)
-      then
-        let d ← server.receive.remaining i b1.expires_s
-        ok (some (d, b1.expires_s))
-      else ok none
-  else
-    let d ← server.receive.policy_duration self.config request.lease
+      let o ← server.receive.deadline_s i d
+      ok (some (d, o))
+  | some o =>
     let i ← server.receive.Server.now_s MemoryInst self
-    let o ← server.receive.deadline_s i d
-    ok (some (d, o))
+    let o1 ← server.receive.deadline_s i o.lease
+    ok (some (o.lease, o1))
 
 end fictionet_engine_dhcp

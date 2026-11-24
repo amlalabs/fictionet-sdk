@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_Stored
-public import FictionetEngineDhcp.Groups.server_select_Pick
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -48,16 +47,5 @@ def server.table.param_of
   Result (Option (Std.Usize × Std.Usize))
   := do
   server.table.param_of_loop params code 0#usize
-
-/-- [fictionet_engine_dhcp::server::select::stored_pick]:
-    Source: 'engines/dhcp/src/server/select.rs' -/
-def server.select.stored_pick
-  (params : server.Params) (code : Std.U8) : Result server.select.Pick := do
-  let o ← server.table.param_of params code
-  match o with
-  | none => ok server.select.Pick.Nothing
-  | some p =>
-    let (start, length) := p
-    ok (server.select.Pick.Stored start length)
 
 end fictionet_engine_dhcp
