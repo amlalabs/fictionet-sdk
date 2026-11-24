@@ -1205,6 +1205,7 @@ theorem rowMatchesInc_of_toHostLog_eq {Bf Rn : Type}
     not_ended := h.not_ended
     not_awaiting_rst := h.not_awaiting_rst
     not_pending_abort := h.not_pending_abort
+    no_pending_obl := h.no_pending_obl
     pair_eq := h.pair_eq
     phase_eq := h.phase_eq
     listening_eq := h.listening_eq
@@ -1239,6 +1240,7 @@ theorem step_noop_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
     (hthl : toHostLog [ev] = [])
     (howed : ∀ st, HostCalls.owedStep st ev = some st)
     (hrep : ∀ prs, HostCalls.reportsStep prs ev = some prs)
+    (hne_def : ∀ td nm, ev ≠ .deferred td nm)
     (hbelow : ev.below = tookBelow tcpReading h xs)
     (habove : ev.above = tookAbove tcpReading h xs)
     (hup : List.Forall₂ tcpReading.up (ups xs) ev.up)
@@ -1280,11 +1282,60 @@ theorem step_noop_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
       have ht_ev : r.time ev = some t := htime
       simp only [Rfc.latest, ht_ev, Option.getD_some, Nat.max_zero]
     rw [hsing, Nat.max_eq_right ht_ge]
-  have hlat_le_eff : r.latest (l ++ [ev]) ≤ eff.val := by
-    rw [hlat_eq, heff]
-    have h1 : r.latest l ≤ s.clock.val := hRel.clock_inv.latest_le_clock
-    show max now.val (r.latest l) ≤ max s.clock.val now.val
-    omega
+  have hclk_eq : eff.val = r.latest (l ++ [ev]) := by
+    rw [hlat_eq, heff, hRel.clock_inv.clock_eq]
+    show max (r.latest l) now.val = max now.val (r.latest l)
+    exact Nat.max_comm _ _
+  have hrec_back : r.Recoverable (l ++ [ev]) (r.latest (l ++ [ev])) → r.Recoverable l (r.latest l) := by
+    rintro ⟨tail, hown, hfrom, ⟨cs_t, hreads_t, hack_t, hfin_t⟩, hf2, hf3, hf4⟩
+    have hth_eq : toHostLog ((l ++ [ev]) ++ tail) = toHostLog (l ++ tail) := by
+      rw [toHostLog_append, htohl_eq, toHostLog_append]
+    have hdef_back : ∀ nm rx, AckDeferredBelow ((l ++ [ev]) ++ tail) nm rx → AckDeferredBelow (l ++ tail) nm rx := by
+      rintro nm rx ⟨td, hmem, h1, h2⟩
+      rw [List.mem_append, List.mem_append, List.mem_singleton] at hmem
+      rcases hmem with (hl | heq) | ht
+      · exact ⟨td, List.mem_append_left _ hl, h1, h2⟩
+      · exact absurd heq.symm (hne_def td nm)
+      · exact ⟨td, List.mem_append_right _ ht, h1, h2⟩
+    refine ⟨tail, hown, fun e he ta hta => Nat.le_trans (by rw [hlat_eq]; exact ht_ge) (hfrom e he ta hta),
+      ⟨cs_t, by rwa [← hth_eq], ?_, ?_⟩, ?_, ?_, ?_⟩
+    · intro nm hnm c hc i j rx hij hi hna hj
+      rcases hack_t nm (by rwa [hth_eq]) c hc i j rx hij hi hna hj with h1 | h2
+      · exact Or.inl h1
+      · exact Or.inr (hdef_back nm rx h2)
+    · intro nm hnm
+      refine incLive_mono (fun c hc => ?_) _ (hfin_t nm (by rwa [hth_eq]))
+      obtain ⟨net, hnet, het, hack, how, hpa, hfa, htw, hnp, hcl, hab, hre, hao⟩ := hc
+      refine ⟨net, hnet, het, fun i j rx hij hi hna hj => ?_, how, hpa, fun i rx hi hna => ?_, htw, hnp, hcl, hab, hre, hao⟩
+      · rcases hack i j rx hij hi hna hj with h1 | h2
+        · exact Or.inl h1
+        · exact Or.inr (hdef_back nm rx h2)
+      · rcases hfa i rx hi hna with ⟨k, tx, hik, hk, hcond, hacks⟩ | ⟨k, e, hik, hk, hcond, hend⟩
+        · exact Or.inl ⟨k, tx, hik, hk, hcond.imp id (hdef_back nm rx), hacks⟩
+        · exact Or.inr ⟨k, e, hik, hk, hcond.imp id (hdef_back nm rx), hend⟩
+    · unfold owedState at hf2 ⊢
+      rw [List.append_assoc, owedFrom_append] at hf2
+      rw [owedFrom_append]
+      cases hoq : owedFrom OwedState.empty l with
+      | none => rw [hoq] at hf2; cases hf2
+      | some st =>
+        rw [hoq] at hf2
+        simp only [Option.bind_some, List.singleton_append, owedFrom, howed st] at hf2
+        exact hf2
+    · unfold pendingReports at hf3 ⊢
+      rw [List.append_assoc, pendingReportsFrom_append] at hf3
+      rw [pendingReportsFrom_append]
+      cases hpr : pendingReportsFrom [] l with
+      | none => rw [hpr] at hf3; cases hf3
+      | some prs =>
+        rw [hpr] at hf3
+        simp only [Option.bind_some, List.singleton_append, pendingReportsFrom, hrep prs] at hf3
+        exact hf3
+    · unfold NonDecreasing at hf4 ⊢
+      rw [List.pairwise_append] at hf4
+      rw [List.pairwise_append]
+      exact ⟨hRel.clock_inv.non_decreasing, hf4.2.1,
+        fun a ha b hb ta tb hta htb => hf4.2.2 a (List.mem_append_left _ ha) b hb ta tb hta htb⟩
   have hall' : r.Allowed (l ++ [ev]) := by
     obtain ⟨ha1, ha2, ha3, -⟩ := hRel.kept.allowed
     refine ⟨?_, ?_, ?_, hnd'⟩
@@ -1311,7 +1362,7 @@ theorem step_noop_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
   have hclock' : ClockInv mem laws config.receive_bytes key s' (l ++ [ev]) :=
     { key_eq := hRel.clock_inv.key_eq
       non_decreasing := hnd'
-      latest_le_clock := hlat_le_eff
+      clock_eq := hclk_eq
       host_time_le := fun e he ta hta =>
         Nat.le_trans (hRel.clock_inv.host_time_le e (by rwa [htohl_eq] at he) ta hta) hclk_le
       owed_cap_pos := hRel.clock_inv.owed_cap_pos
@@ -1331,7 +1382,7 @@ theorem step_noop_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
       pending_reports_match := by rw [hrep_eq]; exact hRel.host_queue.pending_reports_match }
   have hwit' : ∃ cs,
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs ∧
-      RowsInv mem laws config s' cs (l ++ [ev]) ∧
+      RowsInv mem laws config key s' cs (l ++ [ev]) ∧
       NotBeforeInv mem laws s' cs (l ++ [ev]) ∧
       DueInv mem laws s' cs (l ++ [ev]) := by
     obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hRel.witness
@@ -1351,13 +1402,14 @@ theorem step_noop_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
             have hwf := hrows.slot_wf i row hslot
             refine ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
               hwf.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1,
-              hwf.2.2.2.2.2.2.2.2.2.2.1, ?_, ?_⟩
+              hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
+              hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.1, ?_, ?_⟩
             · intro hlis
-              obtain ⟨hwk, inc, hlast, hrm, hpos⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.1 hlis
+              obtain ⟨hwk, inc, hlast, hrm, hpos⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hlis
               exact ⟨hwk, inc, hlast, rowMatchesInc_of_toHostLog_eq htohl_eq hrm, hpos⟩
             · intro hft
-              have hf := hwf.2.2.2.2.2.2.2.2.2.2.2.2 hft
-              obtain ⟨inc, hlast, hrm, hpos⟩ := hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+              have hf := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+              obtain ⟨inc, hlast, hrm, hpos⟩ := hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
               exact ⟨hf.1, hf.2.1, hf.2.2.1, hf.2.2.2.1, hf.2.2.2.2.1, hf.2.2.2.2.2.1,
                 hf.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.2.2.1,
                 hf.2.2.2.2.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.2.2.2.2.2.1,
@@ -1366,13 +1418,16 @@ theorem step_noop_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
                 hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
                 hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
                 hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+                hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+                hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
                 inc, hlast, rowMatchesInc_of_toHostLog_eq htohl_eq hrm, hpos⟩
-          closed_inc_ended := fun nm hnm inc hinc hna =>
-            hrows.closed_inc_ended nm (by rwa [htohl_eq] at hnm) inc hinc (fun h => hna (hown_mpr nm inc h))
+          closed_inc_ended := fun nm hnm inc hinc hna => by
+            obtain ⟨hend, ⟨net, hnet, het, how, hpa, hfa, htw, hnp, hcl, hab, hre, hao⟩, hack⟩ :=
+              hrows.closed_inc_ended nm (by rwa [htohl_eq] at hnm) inc hinc (fun h => hna (hown_mpr nm inc h))
+            exact ⟨hend, ⟨net, hnet, het, how, hpa,
+                finishedAckOkCalls_mono (fun e he => List.mem_append_left _ he) hfa,
+                htw, hnp, hcl, hab, hre, hao⟩,
+              fun hrec => ackDeadlinesOkCalls_mono (fun e he => List.mem_append_left _ he) (hack (hrec_back hrec))⟩
           unique_tcb := hrows.unique_tcb
           unique_listen := hrows.unique_listen }
     · exact

@@ -105,7 +105,7 @@ theorem arrive_icmp_unmatched {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
       Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive,
       hclk, bind_ok, uncurry_apply_pair]
     rw [hrep eff, bind_ok]
-  obtain ⟨hRel', hAt, hOT⟩ := step_noop_event (xs := [.below (.Upward (.Error p e))]) now eff ev hRel heff rfl rfl (fun _ => rfl) (fun _ => rfl)
+  obtain ⟨hRel', hAt, hOT⟩ := step_noop_event (xs := [.below (.Upward (.Error p e))]) now eff ev hRel heff rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ _ h => by simp [ev] at h)
     (by simp [ev, CallsEv.below, tookBelow, tcpReading])
     (by simp [ev, CallsEv.above, tookAbove])
     (by simp [ev, CallsEv.up, ups])
@@ -549,7 +549,7 @@ theorem mem_toHostLog_of_own_time {recvCap : Usize} {key : Std.Array U8 32#usize
       · exact ⟨.queueReport nm tr r, List.mem_cons_self, by exact htb⟩
       · obtain ⟨ce, hce, htce⟩ := ih hrest_own hmem
         exact ⟨ce, List.mem_cons_of_mem _ hce, htce⟩
-    | flushAbort _ _ | sendReply _ _ _ _ | sendConnReply _ _ _ _ _ | deferred _ _ | pullReport _ _ _ =>
+    | flushAbort _ _ | sendReply _ _ _ _ | sendConnReply _ _ _ _ _ | deferred _ _ | pullReport _ _ _ | clockTick _ =>
       simp only [toHostLog] at hb
       obtain ⟨ce, hce, htce⟩ := ih hrest_own hb
       exact ⟨ce, List.mem_cons_of_mem _ hce, htce⟩
@@ -831,11 +831,207 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       have ht_ev : r.time (.host he) = some t := htime
       simp only [Rfc.latest, ht_ev, Option.getD_some, Nat.max_zero]
     rw [hsing, Nat.max_eq_right hle_lat]
-  have hlat_le_eff : r.latest (l ++ [.host he]) ≤ eff.val := by
-    rw [hlat_eq, heff]
-    have h1 : r.latest l ≤ s.clock.val := hRel.clock_inv.latest_le_clock
-    show max now.val (r.latest l) ≤ max s.clock.val now.val
-    omega
+  have hclk_eq : eff.val = r.latest (l ++ [.host he]) := by
+    rw [hlat_eq, heff, hRel.clock_inv.clock_eq]
+    show max (r.latest l) now.val = max now.val (r.latest l)
+    exact Nat.max_comm _ _
+  have hostReads_drop : ∀ (post : List (HostEv Msg)) (cs' : Nat → List (Inc Msg)),
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+        (toHostLog l ++ [he] ++ post) cs' →
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+        (toHostLog l ++ post) cs' := by
+    intro post cs' hreads_p
+    obtain ⟨hrec, hev_all, hopen_ok, huniq_tcb, hact_open, hpw⟩ := hreads_p
+    have hlen1 : (toHostLog l ++ [he]).length = (toHostLog l).length + 1 := by simp
+    refine ⟨fun nm hnm => ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · rw [← names_insert_non_conn _ post he hnc] at hnm
+      rw [← subLog_insert_non_conn nm _ post he hnc]
+      exact hrec nm hnm
+    · intro i e hi
+      by_cases hlt : i < (toHostLog l).length
+      · have hlt1 : i < (toHostLog l ++ [he]).length := by simp; omega
+        rw [List.getElem?_append_left hlt] at hi
+        have hi' : (toHostLog l ++ [he] ++ post)[i]? = some e := by
+          rw [List.getElem?_append_left hlt1, List.getElem?_append_left hlt]; exact hi
+        have h0 := hev_all i e hi'
+        rw [List.take_append_of_le_length (by simp; omega), List.take_append_of_le_length (Nat.le_of_lt hlt)] at h0
+        rwa [List.take_append_of_le_length (Nat.le_of_lt hlt)]
+      · have hi' : (toHostLog l ++ [he] ++ post)[i + 1]? = some e := by
+          rw [List.getElem?_append_right (by omega), hlen1]
+          rw [List.getElem?_append_right (by omega)] at hi
+          have : i + 1 - ((toHostLog l).length + 1) = i - (toHostLog l).length := by omega
+          rwa [this]
+        have htake1 : (toHostLog l ++ [he] ++ post).take (i + 1) =
+            toHostLog l ++ [he] ++ post.take (i - (toHostLog l).length) := by
+          rw [List.take_append, List.take_of_length_le (by omega), hlen1]
+          have : i + 1 - ((toHostLog l).length + 1) = i - (toHostLog l).length := by omega
+          rw [this]
+        have htake2 : (toHostLog l ++ post).take i =
+            toHostLog l ++ post.take (i - (toHostLog l).length) := by
+          rw [List.take_append, List.take_of_length_le (by omega)]
+        have h0 := hev_all (i + 1) e hi'
+        rw [htake1, evOk_insert_non_conn cs' _ _ he e hnc, ← htake2] at h0
+        exact h0
+    · constructor
+      · intro i nm x hi hop j hj x'
+        by_cases hlt : i < (toHostLog l).length
+        · have hlt1 : i < (toHostLog l ++ [he]).length := by simp; omega
+          rw [List.getElem?_append_left hlt] at hi
+          have hi' : (toHostLog l ++ [he] ++ post)[i]? = some (.conn nm x) := by
+            rw [List.getElem?_append_left hlt1, List.getElem?_append_left hlt]; exact hi
+          have hj_lt : j < (toHostLog l).length := Nat.lt_trans hj hlt
+          have hj1 : j < (toHostLog l ++ [he]).length := by simp; omega
+          have h0 := hopen_ok.1 i nm x hi' hop j hj x'
+          rw [List.getElem?_append_left hj1, List.getElem?_append_left hj_lt] at h0
+          rwa [List.getElem?_append_left hj_lt]
+        · have hi' : (toHostLog l ++ [he] ++ post)[i + 1]? = some (.conn nm x) := by
+            rw [List.getElem?_append_right (by omega), hlen1]
+            rw [List.getElem?_append_right (by omega)] at hi
+            have : i + 1 - ((toHostLog l).length + 1) = i - (toHostLog l).length := by omega
+            rwa [this]
+          by_cases hj_lt : j < (toHostLog l).length
+          · have hj1 : j < (toHostLog l ++ [he]).length := by simp; omega
+            have h0 := hopen_ok.1 (i + 1) nm x hi' hop j (by omega) x'
+            rw [List.getElem?_append_left hj1, List.getElem?_append_left hj_lt] at h0
+            rwa [List.getElem?_append_left hj_lt]
+          · have h0 := hopen_ok.1 (i + 1) nm x hi' hop (j + 1) (by omega) x'
+            rw [List.getElem?_append_right (by omega), hlen1] at h0
+            have : j + 1 - ((toHostLog l).length + 1) = j - (toHostLog l).length := by omega
+            rw [this] at h0
+            rwa [List.getElem?_append_right (by omega)]
+      · intro i t0 aw la hi
+        by_cases hlt : i < (toHostLog l).length
+        · have hlt1 : i < (toHostLog l ++ [he]).length := by simp; omega
+          rw [List.getElem?_append_left hlt] at hi
+          have hi' : (toHostLog l ++ [he] ++ post)[i]? = some (.refused t0 aw la .portInUse) := by
+            rw [List.getElem?_append_left hlt1, List.getElem?_append_left hlt]; exact hi
+          have h0 := hopen_ok.2 i t0 aw la hi'
+          rw [List.take_append_of_le_length (by simp; omega), List.take_append_of_le_length (Nat.le_of_lt hlt)] at h0
+          rwa [List.take_append_of_le_length (Nat.le_of_lt hlt)]
+        · have hi' : (toHostLog l ++ [he] ++ post)[i + 1]? = some (.refused t0 aw la .portInUse) := by
+            rw [List.getElem?_append_right (by omega), hlen1]
+            rw [List.getElem?_append_right (by omega)] at hi
+            have : i + 1 - ((toHostLog l).length + 1) = i - (toHostLog l).length := by omega
+            rwa [this]
+          have htake1 : (toHostLog l ++ [he] ++ post).take (i + 1) =
+              toHostLog l ++ [he] ++ post.take (i - (toHostLog l).length) := by
+            rw [List.take_append, List.take_of_length_le (by omega), hlen1]
+            have : i + 1 - ((toHostLog l).length + 1) = i - (toHostLog l).length := by omega
+            rw [this]
+          have htake2 : (toHostLog l ++ post).take i =
+              toHostLog l ++ post.take (i - (toHostLog l).length) := by
+            rw [List.take_append, List.take_of_length_le (by omega)]
+          have hres := hopen_ok.2 (i + 1) t0 aw la hi'
+          rw [htake1] at hres
+          rw [htake2]
+          obtain ⟨nm, hnm, c, evs, hcur, hend, hns, hnr, hdisj⟩ := hres
+          refine ⟨nm, ?_, c, evs, ?_, hend, hns, hnr, ?_⟩
+          · rwa [names_insert_non_conn _ _ he hnc] at hnm
+          · rwa [subLog_insert_non_conn nm _ _ he hnc] at hcur
+          · rcases hdisj with ⟨hph, hlis, aw', haw', hport⟩ | hne
+            · left; exact ⟨hph, hlis, aw', by rwa [awaitsAt_insert_non_conn nm _ _ he hnc] at haw', hport⟩
+            · right; exact hne
+    · intro i nm₁ nm₂ p hne
+      by_cases hle : i ≤ (toHostLog l).length
+      · have h0 := huniq_tcb i nm₁ nm₂ p hne
+        rw [List.take_append_of_le_length (by simp; omega), List.take_append_of_le_length hle] at h0
+        rwa [List.take_append_of_le_length hle]
+      · have htake1 : (toHostLog l ++ [he] ++ post).take (i + 1) =
+            toHostLog l ++ [he] ++ post.take (i - (toHostLog l).length) := by
+          rw [List.take_append, List.take_of_length_le (by omega), hlen1]
+          have : i + 1 - ((toHostLog l).length + 1) = i - (toHostLog l).length := by omega
+          rw [this]
+        have htake2 : (toHostLog l ++ post).take i =
+            toHostLog l ++ post.take (i - (toHostLog l).length) := by
+          rw [List.take_append, List.take_of_length_le (by omega)]
+        have h0 := huniq_tcb (i + 1) nm₁ nm₂ p hne
+        rw [htake1, recordAt_insert_non_conn cs' _ _ he hnc nm₁,
+          recordAt_insert_non_conn cs' _ _ he hnc nm₂, ← htake2] at h0
+        exact h0
+    · intro i nm x t0 la b0 r0 p hi hx hp nm' hne
+      by_cases hlt : i < (toHostLog l).length
+      · have hlt1 : i < (toHostLog l ++ [he]).length := by simp; omega
+        rw [List.getElem?_append_left hlt] at hi
+        have hi' : (toHostLog l ++ [he] ++ post)[i]? = some (.conn nm x) := by
+          rw [List.getElem?_append_left hlt1, List.getElem?_append_left hlt]; exact hi
+        rw [List.take_append_of_le_length (Nat.le_of_lt hlt)] at hp ⊢
+        have h0 := hact_open i nm x t0 la b0 r0 p hi' hx
+          (by rwa [List.take_append_of_le_length (by simp; omega), List.take_append_of_le_length (Nat.le_of_lt hlt)]) nm' hne
+        rwa [List.take_append_of_le_length (by simp; omega), List.take_append_of_le_length (Nat.le_of_lt hlt)] at h0
+      · have hi' : (toHostLog l ++ [he] ++ post)[i + 1]? = some (.conn nm x) := by
+          rw [List.getElem?_append_right (by omega), hlen1]
+          rw [List.getElem?_append_right (by omega)] at hi
+          have : i + 1 - ((toHostLog l).length + 1) = i - (toHostLog l).length := by omega
+          rwa [this]
+        have htake1 : (toHostLog l ++ [he] ++ post).take (i + 1) =
+            toHostLog l ++ [he] ++ post.take (i - (toHostLog l).length) := by
+          rw [List.take_append, List.take_of_length_le (by omega), hlen1]
+          have : i + 1 - ((toHostLog l).length + 1) = i - (toHostLog l).length := by omega
+          rw [this]
+        have htake2 : (toHostLog l ++ post).take i =
+            toHostLog l ++ post.take (i - (toHostLog l).length) := by
+          rw [List.take_append, List.take_of_length_le (by omega)]
+        have hp' : x.pair = some p ∨ ∃ c, incAt (cs' nm) (HostForm.subLog nm ((toHostLog l ++ [he] ++ post).take (i + 1))).length = some c ∧ c.pair = p := by
+          rwa [htake1, subLog_insert_non_conn nm _ _ he hnc, ← htake2]
+        have h0 := hact_open (i + 1) nm x t0 la b0 r0 p hi' hx hp' nm' hne
+        rwa [htake1, recordAt_insert_non_conn cs' _ _ he hnc nm', ← htake2] at h0
+    · rw [List.pairwise_append, List.pairwise_append] at hpw
+      rw [List.pairwise_append]
+      exact ⟨hpw.1.1, hpw.2.1, fun a ha b hb ta tb hta htb => hpw.2.2 a (List.mem_append_left _ ha) b hb ta tb hta htb⟩
+  have hrec_back : r.Recoverable (l ++ [.host he]) (r.latest (l ++ [.host he])) → r.Recoverable l (r.latest l) := by
+    rintro ⟨tail, hown, hfrom, ⟨cs_t, hreads_t, hack_t, hfin_t⟩, hf2, hf3, hf4⟩
+    rw [toHostLog_append, hthl] at hreads_t hack_t hfin_t
+    have hreads_drop := hostReads_drop (toHostLog tail) cs_t hreads_t
+    have hdef_back : ∀ nm rx, AckDeferredBelow ((l ++ [.host he]) ++ tail) nm rx → AckDeferredBelow (l ++ tail) nm rx := by
+      rintro nm rx ⟨td, hmem, h1, h2⟩
+      rw [List.mem_append, List.mem_append, List.mem_singleton] at hmem
+      rcases hmem with (hl | heq) | ht
+      · exact ⟨td, List.mem_append_left _ hl, h1, h2⟩
+      · cases heq
+      · exact ⟨td, List.mem_append_right _ ht, h1, h2⟩
+    refine ⟨tail, hown, fun e he' ta hta => Nat.le_trans (by rw [hlat_eq]; exact hle_lat) (hfrom e he' ta hta),
+      ⟨cs_t, by rw [toHostLog_append]; exact hreads_drop, ?_, ?_⟩, ?_, ?_, ?_⟩
+    · intro nm hnm c hc i j rx hij hi hna hj
+      rw [toHostLog_append] at hnm
+      rw [← names_insert_non_conn _ _ he hnc] at hnm
+      rcases hack_t nm hnm c hc i j rx hij hi hna hj with h1 | h2
+      · exact Or.inl h1
+      · exact Or.inr (hdef_back nm rx h2)
+    · intro nm hnm
+      rw [toHostLog_append] at hnm
+      rw [← names_insert_non_conn _ _ he hnc] at hnm
+      refine incLive_mono (fun c hc => ?_) _ (hfin_t nm hnm)
+      obtain ⟨net, hnet, het, hack, how, hpa, hfa, htw, hnp, hcl, hab, hre, hao⟩ := hc
+      refine ⟨net, hnet, het, fun i j rx hij hi hna hj => ?_, how, hpa, fun i rx hi hna => ?_, htw, hnp, hcl, hab, hre, hao⟩
+      · rcases hack i j rx hij hi hna hj with h1 | h2
+        · exact Or.inl h1
+        · exact Or.inr (hdef_back nm rx h2)
+      · rcases hfa i rx hi hna with ⟨k, tx, hik, hk, hcond, hacks⟩ | ⟨k, e, hik, hk, hcond, hend⟩
+        · exact Or.inl ⟨k, tx, hik, hk, hcond.imp id (hdef_back nm rx), hacks⟩
+        · exact Or.inr ⟨k, e, hik, hk, hcond.imp id (hdef_back nm rx), hend⟩
+    · unfold owedState at hf2 ⊢
+      rw [List.append_assoc, owedFrom_append] at hf2
+      rw [owedFrom_append]
+      cases hoq : owedFrom OwedState.empty l with
+      | none => rw [hoq] at hf2; cases hf2
+      | some st =>
+        rw [hoq] at hf2
+        simp only [Option.bind_some, List.singleton_append, owedFrom, HostCalls.owedStep, hnorep] at hf2
+        exact hf2
+    · unfold pendingReports at hf3 ⊢
+      rw [List.append_assoc, pendingReportsFrom_append] at hf3
+      rw [pendingReportsFrom_append]
+      cases hpr : pendingReportsFrom [] l with
+      | none => rw [hpr] at hf3; cases hf3
+      | some prs =>
+        rw [hpr] at hf3
+        simp only [Option.bind_some, List.singleton_append, pendingReportsFrom, HostCalls.reportsStep] at hf3
+        exact hf3
+    · unfold NonDecreasing at hf4 ⊢
+      rw [List.pairwise_append] at hf4
+      rw [List.pairwise_append]
+      exact ⟨hRel.clock_inv.non_decreasing, hf4.2.1,
+        fun a ha b hb ta tb hta htb => hf4.2.2 a (List.mem_append_left _ ha) b hb ta tb hta htb⟩
   have hAllow' : r.Allowed (l ++ [.host he]) := by
     obtain ⟨_, hq_some, hpr_some, _⟩ := hRel.kept.allowed
     refine ⟨⟨cs, hreads'⟩, ?_, ?_, hnd'⟩
@@ -865,6 +1061,7 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       not_ended := hrm.not_ended
       not_awaiting_rst := hrm.not_awaiting_rst
       not_pending_abort := hrm.not_pending_abort
+      no_pending_obl := hrm.no_pending_obl
       pair_eq := hrm.pair_eq
       phase_eq := hrm.phase_eq
       listening_eq := hrm.listening_eq
@@ -895,6 +1092,7 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       not_ended := hrm.not_ended
       not_awaiting_rst := hrm.not_awaiting_rst
       not_pending_abort := hrm.not_pending_abort
+      no_pending_obl := hrm.no_pending_obl
       pair_eq := hrm.pair_eq
       phase_eq := hrm.phase_eq
       listening_eq := hrm.listening_eq
@@ -932,13 +1130,13 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
         clock_inv :=
           { key_eq := hRel.clock_inv.key_eq
             non_decreasing := hnd'
-            latest_le_clock := hlat_le_eff
+            clock_eq := hclk_eq
             host_time_le := fun e he' ta hta => by
               rw [hthl, List.mem_append, List.mem_singleton] at he'
               rcases he' with hmem | rfl
               · exact Nat.le_trans (hRel.clock_inv.host_time_le e hmem ta hta) hclk_le
               · rw [htime] at hta; cases hta
-                have ht_le_eff : t ≤ eff.val := by rw [← hlat_eq]; exact hlat_le_eff
+                have ht_le_eff : t ≤ eff.val := by rw [hclk_eq, hlat_eq]
                 exact ht_le_eff
             owed_cap_pos := hRel.clock_inv.owed_cap_pos
             owed_cap_ok := hRel.clock_inv.owed_cap_ok
@@ -963,13 +1161,14 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
             have hwf := hrows.slot_wf i row hslot
             refine ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
               hwf.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1,
-              hwf.2.2.2.2.2.2.2.2.2.2.1, ?_, ?_⟩
+              hwf.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.2.2.2.1,
+              hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.1, ?_, ?_⟩
             · intro hlis
-              obtain ⟨hwk, inc, hlast, hrm, hpos⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.1 hlis
+              obtain ⟨hwk, inc, hlast, hrm, hpos⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hlis
               exact ⟨hwk, inc, hlast, hrow_match_mp _ _ _ hrm, hpos⟩
             · intro hft
-              have hf := hwf.2.2.2.2.2.2.2.2.2.2.2.2 hft
-              obtain ⟨inc, hlast, hrm, hpos⟩ := hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+              have hf := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+              obtain ⟨inc, hlast, hrm, hpos⟩ := hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
               exact ⟨hf.1, hf.2.1, hf.2.2.1, hf.2.2.2.1, hf.2.2.2.2.1, hf.2.2.2.2.2.1,
                 hf.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.2.2.1,
                 hf.2.2.2.2.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.2.2.2.2.2.1,
@@ -978,13 +1177,16 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
                 hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
                 hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
                 hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+                hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+                hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
                 inc, hlast, hrow_match_mp _ _ _ hrm, hpos⟩
-          closed_inc_ended := fun nm hnm inc hinc hna =>
-            hrows.closed_inc_ended nm (by rwa [← hnames]) inc hinc (fun h => hna (hown_mpr nm inc h))
+          closed_inc_ended := fun nm hnm inc hinc hna => by
+            obtain ⟨hend, ⟨net, hnet, het, how, hpa, hfa, htw, hnp, hcl, hab, hre, hao⟩, hack⟩ :=
+              hrows.closed_inc_ended nm (by rwa [← hnames]) inc hinc (fun h => hna (hown_mpr nm inc h))
+            exact ⟨hend, ⟨net, hnet, het, how, hpa,
+                finishedAckOkCalls_mono (fun e he' => List.mem_append_left _ he') hfa,
+                htw, hnp, hcl, hab, hre, hao⟩,
+              fun hrec => ackDeadlinesOkCalls_mono (fun e he' => List.mem_append_left _ he') (hack (hrec_back hrec))⟩
           unique_tcb := hrows.unique_tcb
           unique_listen := hrows.unique_listen }
     · exact

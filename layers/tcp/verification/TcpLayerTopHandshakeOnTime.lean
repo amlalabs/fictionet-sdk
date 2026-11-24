@@ -47,6 +47,7 @@ def swapCallsEv {M : Type} (a b : Nat) : CallsEv M → CallsEv M
   | .queueReport nm t r => .queueReport (swapId a b nm) t r
   | .pullReport t nm r => .pullReport t (swapId a b nm) r
   | .localSetting t nm => .localSetting t (swapId a b nm)
+  | .clockTick t => .clockTick t
   | e => e
 
 def swapOwedState (a b : Nat) (st : OwedState) : OwedState :=
@@ -298,6 +299,7 @@ theorem swapCallsEv_own {Secret M : Type}
   | abortOwe _ _ _ _ _ => cases ha
   | hostRefused _ _ _ => cases ha
   | localSetting _ _ => cases ha
+  | clockTick _ => exact ⟨rfl, rfl⟩
 
 theorem swapCallsEv_from {Secret M : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
@@ -372,7 +374,7 @@ theorem own_hostEv_of_own_tail {Secret M : Type}
       · exact ⟨rfl, rfl⟩
       · exact ih hrest_own hr
     | flushAbort _ _ | sendReply _ _ _ _ | sendConnReply _ _ _ _ _
-    | deferred _ _ | pullReport _ _ _ => exact ih hrest_own hb
+    | deferred _ _ | pullReport _ _ _ | clockTick _ => exact ih hrest_own hb
     | closedOwe _ _ _ _ => cases he_own.1
     | listenOwe _ _ _ _ _ => cases he_own.1
     | connRstOwe _ _ _ _ _ _ _ => cases he_own.1
