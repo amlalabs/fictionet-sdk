@@ -276,8 +276,10 @@ pub enum CloseReport {
     None,
     /// Closed normally via FIN handshake or TIME-WAIT completion.
     Normal,
-    /// Aborted via peer RST or timeout.
+    /// Aborted via peer RST or R2 timeout.
     Aborted,
+    /// Aborted via user timeout (RFC 9293 §3.10.8).
+    UserTimeout,
     /// Queued SENDs answered with "error: closing" on CLOSE in SYN-SENT.
     Closing,
 }
@@ -315,6 +317,8 @@ impl IcmpReport {
 pub struct TimeWaitSaved {
     /// Whether a TIME-WAIT incarnation is saved.
     pub active: bool,
+    /// Whether the saved TIME-WAIT incarnation expires at exact `FAR` (`u64::MAX`).
+    pub tw_at_far: bool,
     /// Original 2 MSL expiry deadline.
     pub time_wait_at: u64,
     /// Original RCV.NXT.
@@ -325,12 +329,31 @@ pub struct TimeWaitSaved {
     pub ts_recent: u32,
     /// Original agreed options.
     pub agreed: Agreed,
+    /// Original per-connection Diffserv / TOS octet.
+    pub tos: u8,
+    /// Original per-connection IP TTL / Hop Limit.
+    pub hop_limit: Option<u8>,
+    /// Original Nagle setting.
+    pub nagle: Nagle,
+    /// Original error-report switch.
+    pub reports_enabled: ReportSwitch,
+    /// Original data R2 threshold.
+    pub r2_ms: u64,
+    /// Original user timeout.
+    pub user_timeout_ms: u64,
+    /// Original keep-alive interval.
+    pub keep_alive_ms: u64,
+    /// Original congestion control algorithm.
+    pub algorithm: Algorithm,
+    /// Original open mode.
+    pub opened: Opened,
 }
 
 impl TimeWaitSaved {
     /// No saved TIME-WAIT incarnation.
     pub const NONE: Self = Self {
         active: false,
+        tw_at_far: false,
         time_wait_at: FAR,
         recv_next: CYCLE,
         send_max: CYCLE,
@@ -345,17 +368,28 @@ impl TimeWaitSaved {
             sack: Sack::Off,
             ecn: Ecn::Off,
         },
+        tos: 0,
+        hop_limit: None,
+        nagle: Nagle::On,
+        reports_enabled: ReportSwitch::On,
+        r2_ms: DEFAULT_R2_MS,
+        user_timeout_ms: FAR,
+        keep_alive_ms: FAR,
+        algorithm: Algorithm::Reno,
+        opened: Opened::Active,
     };
 }
 
 /// What TCP tells the application asynchronously via `pull` (RFC 9293
-/// sections 3.6, 3.8.3, 3.8.5, 3.9.1.8, 3.10.4; `TcpProtoSpec.Report`).
+/// sections 3.6, 3.8.3, 3.8.5, 3.9.1.8, 3.10.4, 3.10.8; `TcpProtoSpec.Report`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Report {
     /// Normal close (FIN handshake or TIME-WAIT completion; MUST-12).
     ClosedNormally,
-    /// Aborted (peer RST or timeout; MUST-12).
+    /// Aborted (peer RST or R2 timeout; MUST-12).
     Aborted,
+    /// Aborted due to user timeout (RFC 9293 §3.10.8).
+    UserTimeout,
     /// "error: closing" for queued SENDs on CLOSE in SYN-SENT (§3.10.4).
     Closing,
     /// Soft ICMP error arrived (MUST-47).
@@ -660,6 +694,9 @@ pub struct ReopenState {
     pub saved: TimeWaitSaved,
     /// Whether the current SYN-RECEIVED came from reopening a TIME-WAIT row.
     pub from_tw: bool,
+    /// Whether the current TIME-WAIT incarnation's `twAnchor + 2 * MSL_MS`
+    /// equals `FAR` (`u64::MAX`) exactly (so it expires at `now == FAR`).
+    pub tw_at_far: bool,
     /// Highest `send.max` of the previous TIME-WAIT incarnation (`ReopenIsnOk`).
     pub prev_max: u64,
 }
@@ -669,6 +706,7 @@ impl ReopenState {
     pub const NONE: Self = Self {
         saved: TimeWaitSaved::NONE,
         from_tw: false,
+        tw_at_far: false,
         prev_max: CYCLE,
     };
 }
@@ -1250,6 +1288,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return match cl {
                 CloseReport::Normal => Some(Report::ClosedNormally),
                 CloseReport::Aborted => Some(Report::Aborted),
+                CloseReport::UserTimeout => Some(Report::UserTimeout),
                 CloseReport::Closing => Some(Report::Closing),
                 CloseReport::None => None,
             };
@@ -1377,7 +1416,18 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.state = State::TimeWait;
         self.timers = Timers::NONE;
         self.timers.time_wait = now.saturating_add(2 * MSL_MS);
+        self.reopen.tw_at_far = now == FAR - 2 * MSL_MS;
         self.timers.settle();
         self.changed = true;
+    }
+
+    /// Whether a `TIME-WAIT` row has reached its 2 MSL expiry at `now`,
+    /// including the exact `twAnchor + 2 * MSL_MS == FAR` (`u64::MAX`) corner.
+    #[must_use]
+    pub const fn time_wait_due(&self, now: u64) -> bool {
+        if !matches!(self.state, State::TimeWait) {
+            return false;
+        }
+        crate::seq::reached(self.timers.time_wait, now) || ((now == FAR) & self.reopen.tw_at_far)
     }
 }

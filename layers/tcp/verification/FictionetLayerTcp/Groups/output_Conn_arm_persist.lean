@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
-public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
+public import FictionetLayerTcp.Groups.conn_Timers_settle
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -22,6 +22,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::arm_persist]:

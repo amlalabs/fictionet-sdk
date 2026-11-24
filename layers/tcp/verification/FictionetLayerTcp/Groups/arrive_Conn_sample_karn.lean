@@ -9,6 +9,7 @@ public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
 public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
 public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_RST
@@ -25,9 +26,8 @@ public import FictionetLayerTcp.Groups.conn_Conn_refresh_cold_mask
 public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
 public import FictionetLayerTcp.Groups.arrive_Conn_note_urgent
 public import FictionetLayerTcp.Groups.conn_Conn_receive_window
-public import FictionetLayerTcp.Groups.conn_TimeWaitSaved_NONE
+public import FictionetLayerTcp.Groups.conn_DEFAULT_R2_MS
 public import FictionetLayerTcp.Groups.conn_Conn_set_retransmit
-public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
 public import FictionetLayerTcp.Groups.arrive_Conn_sample
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -44,6 +44,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::sample_karn]:

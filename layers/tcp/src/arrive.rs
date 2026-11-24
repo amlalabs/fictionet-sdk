@@ -395,6 +395,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     pub const fn restore_time_wait(&mut self) {
         let saved = self.reopen.saved;
         self.reopen.from_tw = false;
+        self.reopen.tw_at_far = saved.tw_at_far;
         self.reopen.saved = TimeWaitSaved::NONE;
         self.state = State::TimeWait;
         self.recv.next = saved.recv_next;
@@ -405,6 +406,22 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.send.next = saved.send_max;
         self.ts_recent = saved.ts_recent;
         self.agreed = saved.agreed;
+        self.tos = saved.tos;
+        self.hop_limit = saved.hop_limit;
+        self.nagle = saved.nagle;
+        self.reports.enabled = saved.reports_enabled;
+        self.retrans.r2_ms = saved.r2_ms;
+        self.user_timeout_ms = saved.user_timeout_ms;
+        self.keep_alive_ms = saved.keep_alive_ms;
+        self.idle = if (saved.keep_alive_ms & saved.user_timeout_ms) == FAR {
+            crate::conn::Idle::Off
+        } else {
+            crate::conn::Idle::On
+        };
+        self.cc.algorithm = saved.algorithm;
+        self.opened = saved.opened;
+        self.keep_alive_at = FAR;
+        self.user_timeout_at = FAR;
         self.timers = crate::conn::Timers::NONE;
         self.timers.time_wait = saved.time_wait_at;
         self.timers.settle();
@@ -421,6 +438,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[must_use]
     pub const fn can_reopen_time_wait(&self, seg: &Seg) -> bool {
         if !matches!(self.state, State::TimeWait) {
+            return false;
+        }
+        if self.send.max >= LIMIT - (1u64 << 33) {
             return false;
         }
         if !has(seg.flags, SYN) | has(seg.flags, ACK) | has(seg.flags, RST) | has(seg.flags, FIN) {
@@ -456,13 +476,25 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     ) {
         let saved = TimeWaitSaved {
             active: true,
+            tw_at_far: self.reopen.tw_at_far,
             time_wait_at: self.timers.time_wait,
             recv_next: self.recv.next,
             send_max: self.send.max,
             ts_recent: self.ts_recent,
             agreed: self.agreed,
+            tos: self.tos,
+            hop_limit: self.hop_limit,
+            nagle: self.nagle,
+            reports_enabled: self.reports.enabled,
+            r2_ms: self.retrans.r2_ms,
+            user_timeout_ms: self.user_timeout_ms,
+            keep_alive_ms: self.keep_alive_ms,
+            algorithm: self.cc.algorithm,
+            opened: self.opened,
         };
         let prev_max = self.send.max;
+        self.reopen.tw_at_far = false;
+        self.reset_settings();
         self.accept_syn(
             decoded.options.mss,
             decoded.options.window_scale,
@@ -471,7 +503,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             ends,
             now,
         );
-        self.opened = Opened::Passive;
+        self.opened = Opened::Active;
         self.reopen.saved = saved;
         self.reopen.from_tw = true;
         self.reopen.prev_max = prev_max;
@@ -573,6 +605,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.send.fin = Fin::None;
         self.recv.fin = false;
         self.timers = crate::conn::Timers::NONE;
+        self.keep_alive_at = FAR;
+        self.user_timeout_at = FAR;
         self.ack_owed = false;
         self.cold_mask &= !crate::conn::COLD_DEFERRED;
     }
@@ -583,6 +617,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     pub const fn close_row(&mut self) {
         self.state = State::Closed;
         self.timers = crate::conn::Timers::NONE;
+        self.keep_alive_at = FAR;
+        self.user_timeout_at = FAR;
+        self.reopen.tw_at_far = false;
         self.ack_owed = false;
         self.send.fin = Fin::None;
         self.cold_mask &= !crate::conn::COLD_DEFERRED;
@@ -1446,21 +1483,25 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                     self.arm_idle();
                 }
             }
-            State::FinWait1 => {
-                let acked = match self.send.fin {
-                    Fin::Sent(at) => self.send.una > at,
-                    _ => false,
-                };
-                if acked {
-                    let now = self.now;
-                    self.enter_time_wait(now);
-                } else {
-                    self.state = State::Closing;
+            State::FinWait1 => match self.send.fin {
+                Fin::Sent(at) => {
+                    if self.send.una > at {
+                        let now = self.now;
+                        self.enter_time_wait(now);
+                    } else {
+                        self.state = State::Closing;
+                        if self.idle_on() {
+                            self.arm_idle();
+                        }
+                    }
+                }
+                Fin::None | Fin::Queued => {
+                    self.state = State::CloseWait;
                     if self.idle_on() {
                         self.arm_idle();
                     }
                 }
-            }
+            },
             State::FinWait2 => {
                 let now = self.now;
                 self.enter_time_wait(now);

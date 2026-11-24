@@ -1337,6 +1337,7 @@ theorem enter_time_wait_recv (y d : conn.Conn B E) (now : U64)
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   simp only [lift, bind_ok] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
   rw [← ok_inj h]; exact ⟨rfl, rfl⟩
 
 theorem arrive_fin_next (y d : conn.Conn B E) (h : arrive.Conn.arrive_fin iR iM eR eM y = ok d) :
@@ -1370,16 +1371,25 @@ theorem arrive_fin_next (y d : conn.Conn B E) (h : arrive.Conn.arrive_fin iR iM 
          · obtain ⟨r1, r2, -⟩ := arm_idle_frame iR iM eR eM _ d h
            exact ⟨by rw [r1]; simp only; rw [hiv]; rfl, fun _ => by rw [r2]; simp⟩
          · rw [← ok_inj h]; exact ⟨by simp only; rw [hiv]; rfl, fun _ => by simp⟩)
-      | (obtain ⟨⟨f, a⟩, _, h⟩ := bind_ok_inv h
-         simp only [uncurry_apply_pair] at h
-         split at h
-         · obtain ⟨r1, r2⟩ := enter_time_wait_recv iR iM eR eM _ _ _ h
-           exact ⟨by rw [r1]; simp only; rw [hiv]; rfl, fun _ => by rw [r2]; simp⟩
+      | (cases hf2 : y.send.fin <;> simp only [hf2] at h
          · obtain ⟨b, _, h⟩ := bind_ok_inv h
            split at h
            · obtain ⟨r1, r2, -⟩ := arm_idle_frame iR iM eR eM _ d h
              exact ⟨by rw [r1]; simp only; rw [hiv]; rfl, fun _ => by rw [r2]; simp⟩
-           · rw [← ok_inj h]; exact ⟨by simp only; rw [hiv]; rfl, fun _ => by simp⟩)
+           · rw [← ok_inj h]; exact ⟨by simp only; rw [hiv]; rfl, fun _ => by simp⟩
+         · obtain ⟨b, _, h⟩ := bind_ok_inv h
+           split at h
+           · obtain ⟨r1, r2, -⟩ := arm_idle_frame iR iM eR eM _ d h
+             exact ⟨by rw [r1]; simp only; rw [hiv]; rfl, fun _ => by rw [r2]; simp⟩
+           · rw [← ok_inj h]; exact ⟨by simp only; rw [hiv]; rfl, fun _ => by simp⟩
+         · split at h
+           · obtain ⟨r1, r2⟩ := enter_time_wait_recv iR iM eR eM _ _ _ h
+             exact ⟨by rw [r1]; simp only; rw [hiv]; rfl, fun _ => by rw [r2]; simp⟩
+           · obtain ⟨b, _, h⟩ := bind_ok_inv h
+             split at h
+             · obtain ⟨r1, r2, -⟩ := arm_idle_frame iR iM eR eM _ d h
+               exact ⟨by rw [r1]; simp only; rw [hiv]; rfl, fun _ => by rw [r2]; simp⟩
+             · rw [← ok_inj h]; exact ⟨by simp only; rw [hiv]; rfl, fun _ => by simp⟩)
 
 theorem reset_next (y d : conn.Conn B E) (hns : y.state ≠ .SynReceived)
     (h : arrive.Conn.reset iR iM eR eM y = ok d) :
@@ -1510,6 +1520,8 @@ theorem listen_again_state (y d : conn.Conn B E) (h : arrive.Conn.listen_again i
 theorem restore_time_wait_state (y d : conn.Conn B E)
     (h : arrive.Conn.restore_time_wait iR iM eR eM y = ok d) : d.state = .TimeWait := by
   unfold arrive.Conn.restore_time_wait at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h

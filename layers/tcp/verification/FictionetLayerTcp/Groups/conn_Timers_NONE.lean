@@ -25,6 +25,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Timers}::NONE]
     Source: 'layers/tcp/src/conn.rs'
@@ -68,7 +71,10 @@ def arrive.Conn.close_row
         cold_mask := i1,
         timers := conn.Timers.NONE,
         send := { self.send with fin := conn.Fin.None },
-        reset := r
+        reset := r,
+        keep_alive_at := seq.FAR,
+        user_timeout_at := seq.FAR,
+        reopen := { self.reopen with tw_at_far := false }
     }
 
 end fictionet_layer_tcp

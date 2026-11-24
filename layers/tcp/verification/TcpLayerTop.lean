@@ -1429,10 +1429,15 @@ private theorem earliest_deferred_closed {M Bf Rn Rw Ow : Type} {mem : memory.Me
     · simp only [hlt, ↓reduceIte]
       exact ⟨fm1, rfl⟩
   obtain ⟨fl, hfl⟩ := hfl
-  refine ⟨fm1, ?_⟩
-  simp only [hdm, hmor, lift, bind_ok, hfm1, hfl, hcl.1, bne_self_eq_false]
-  have heq := earliest_deferred_loop_closed hRows fm1 s fl n hcl hpos n.val 0#usize (by simp)
-  simpa [hdm] using heq
+  by_cases hclk : s.clock = s.deferred_at
+  · refine ⟨fm1, ?_⟩
+    have hbne : (s.clock != s.deferred_at) = false := by simp [hclk]
+    simp only [hdm, hmor, lift, bind_ok, hfm1, hfl, hcl.1, bne_self_eq_false, hbne, Bool.false_eq_true, ↓reduceIte]
+    have heq := earliest_deferred_loop_closed hRows fm1 s fl n hcl hpos n.val 0#usize (by simp)
+    simpa [hdm] using heq
+  · refine ⟨0#u64, ?_⟩
+    have hbne : (s.clock != s.deferred_at) = true := by simp [hclk]
+    simp only [hdm, hmor, lift, bind_ok, hfm1, hfl, hcl.1, bne_self_eq_false, hbne, ↓reduceIte]
 
 /-! ### Reset encoding and ring-buffer FIFO simulation -/
 
