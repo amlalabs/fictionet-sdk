@@ -293,8 +293,9 @@ theorem call_abort_stale {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       .connectionDoesNotExist (fun _ => rfl) (Or.inr ⟨_, .connectionDoesNotExist, trivial, rfl⟩)
   | some r =>
     by_cases hg : r.generation = nm.generation
-    · obtain ⟨res, r1, hc, hset, hb, -, herr⟩ := hmat r rfl hg
-      have hsta : r.state = conn.State.Closed := hst r hrow hg
+    · have hsta : r.state = conn.State.Closed := hst r hrow hg
+      obtain ⟨-, htw_false⟩ := hmat r rfl hg
+      obtain ⟨res, r1, hc, hset, hb, -, herr⟩ := htw_false (by simp [TcpLayerTopCloseSpec.isTimeWaitDue, hsta])
       obtain ⟨X, hXdef⟩ : ∃ X : U64, X = if r.now.val < now1.val then now1 else r.now := ⟨_, rfl⟩
       rw [← hXdef] at hc
       obtain ⟨res', r1', hc', hclosed, -⟩ :=

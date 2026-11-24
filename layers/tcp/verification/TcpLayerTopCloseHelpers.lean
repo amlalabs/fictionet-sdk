@@ -504,6 +504,9 @@ theorem rmi_other_slot {l l' : List (CallsEv Msg)} {nm n : Nat}
   our_syns_ws := h.our_syns_ws
   ts_sync := h.ts_sync
   settings_sync := h.settings_sync
+  cong_sync := h.cong_sync
+  ecn_sync := h.ecn_sync
+  karn_sync := h.karn_sync
   sent_before := h.sent_before
   written_eq := h.written_eq
   send_buf_bytes := h.send_buf_bytes
@@ -1078,6 +1081,19 @@ theorem upsertReport_closing (prs : List (Nat × Report)) (nm : Nat) :
       simp [upsertReport.go, hsame, ih]
   rw [hgo]; rfl
 
+theorem upsertReport_closedNormally (prs : List (Nat × Report)) (nm : Nat) :
+    upsertReport prs nm .closedNormally = prs ++ [(nm, .closedNormally)] := by
+  unfold upsertReport
+  have hgo : ∀ xs : List (Nat × Report), upsertReport.go nm .closedNormally xs = (false, xs) := by
+    intro xs
+    induction xs with
+    | nil => rfl
+    | cons x rest ih =>
+      rcases x with ⟨n, r'⟩
+      have hsame : sameReportSlot r' .closedNormally = false := by cases r' <;> rfl
+      simp [upsertReport.go, hsame, ih]
+  rw [hgo]; rfl
+
 theorem arm_idle_finWait1_notBefore {Bf Rn : Type} {c : conn.Conn Bf Rn} {now1 : U64}
     (hidle : c.idle = conn.Idle.On)
     (hut_wf : c.user_timeout_ms = seq.FAR ∨
@@ -1111,13 +1127,15 @@ theorem arm_idle_finWait1_notBefore {Bf Rn : Type} {c : conn.Conn Bf Rn} {now1 :
             conn.State.FinWait1 ≠ .SynSent ∧ conn.State.FinWait1 ≠ .SynReceived) →
         ((if c.send.max > c.send.una then core.num.U64.saturating_add c.outstanding_since c.user_timeout_ms
           else if (c.keep_alive_ms != seq.FAR) && (c.probes_unanswered >= 2#u8) then
-            core.num.U64.saturating_add c.last_heard c.user_timeout_ms
+            TcpLayerTopCloseSpec.max64Val (core.num.U64.saturating_add c.last_heard c.user_timeout_ms)
+              (core.num.U64.saturating_add c.keep_alive_from (TcpLayerTopCloseSpec.connRtoU64 c))
           else seq.FAR) ≠ seq.FAR) →
         IdleEligibleOrUserTimeoutActive c' ∧
         ∃ t_arm, t_arm ≤ now1.val ∧
           t_arm < (if c.send.max > c.send.una then core.num.U64.saturating_add c.outstanding_since c.user_timeout_ms
             else if (c.keep_alive_ms != seq.FAR) && (c.probes_unanswered >= 2#u8) then
-              core.num.U64.saturating_add c.last_heard c.user_timeout_ms
+              TcpLayerTopCloseSpec.max64Val (core.num.U64.saturating_add c.last_heard c.user_timeout_ms)
+                (core.num.U64.saturating_add c.keep_alive_from (TcpLayerTopCloseSpec.connRtoU64 c))
             else seq.FAR).val := by
       intro hnot_zw hne2
       by_cases hgt : c.send.max > c.send.una
@@ -1149,9 +1167,23 @@ theorem arm_idle_finWait1_notBefore {Bf Rn : Type} {c : conn.Conn Bf Rn} {now1 :
             rw [core.num.U64.saturating_add_val_eq, hmax]
           have hfar : seq.FAR.val = 18446744073709551615 := by
             simp [seq.FAR, core.num.U64.MAX, U64.rMax]
-          have hlt_max : (core.num.U64.saturating_add c.last_heard c.user_timeout_ms).val < 18446744073709551615 := by
-            have hne_val : (core.num.U64.saturating_add c.last_heard c.user_timeout_ms).val ≠ seq.FAR.val :=
+          have hge_left : (core.num.U64.saturating_add c.last_heard c.user_timeout_ms).val ≤
+              (TcpLayerTopCloseSpec.max64Val (core.num.U64.saturating_add c.last_heard c.user_timeout_ms)
+                (core.num.U64.saturating_add c.keep_alive_from (TcpLayerTopCloseSpec.connRtoU64 c))).val := by
+            unfold TcpLayerTopCloseSpec.max64Val
+            split_ifs with hcmp
+            · have : (core.num.U64.saturating_add c.last_heard c.user_timeout_ms).val <
+                (core.num.U64.saturating_add c.keep_alive_from (TcpLayerTopCloseSpec.connRtoU64 c)).val := hcmp
+              omega
+            · exact Nat.le_refl _
+          have hlt_max : (TcpLayerTopCloseSpec.max64Val (core.num.U64.saturating_add c.last_heard c.user_timeout_ms)
+              (core.num.U64.saturating_add c.keep_alive_from (TcpLayerTopCloseSpec.connRtoU64 c))).val < 18446744073709551615 := by
+            have hne_val : (TcpLayerTopCloseSpec.max64Val (core.num.U64.saturating_add c.last_heard c.user_timeout_ms)
+                (core.num.U64.saturating_add c.keep_alive_from (TcpLayerTopCloseSpec.connRtoU64 c))).val ≠ seq.FAR.val :=
               fun heq => hne2 (UScalar.eq_of_val_eq heq)
+            have hbd := (TcpLayerTopCloseSpec.max64Val (core.num.U64.saturating_add c.last_heard c.user_timeout_ms)
+                (core.num.U64.saturating_add c.keep_alive_from (TcpLayerTopCloseSpec.connRtoU64 c))).hBounds
+            change _ < 2 ^ 64 at hbd
             omega
           refine ⟨⟨hidle, Or.inr ⟨hfut_orig, hms, trivial, hnot_zw, Or.inr ⟨hka1, hka2⟩⟩⟩,
             c.last_heard.val, hlh_le, by omega⟩

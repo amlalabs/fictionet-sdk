@@ -448,7 +448,7 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
       obtain ⟨k, tk, c, hik, hkj, hk, h1, h2⟩ :=
         hEcnResp i x m pc hi hact hece hest hecn hcn hred j s n hij hj hss hne_data
       exact ⟨k, tk, c, hik, hkj, by rwa [getElem?_snoc_lt (by omega)],
-        by rwa [take_snoc_le tr _ (by omega)], h2⟩
+        by rwa [take_snoc_le tr _ (by omega)], by rwa [take_snoc_le tr _ (by omega)]⟩
     · have hjeq : j = tr.length := by
         have := (List.getElem?_eq_some_iff.mp hj).1; simp [tr'] at this; omega
       subst hjeq
@@ -659,7 +659,7 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
       | cons r rs => exact ⟨r, List.mem_cons_self .., rfl⟩
   -- LossRecoveryOk
   · refine ⟨fun i ti y hi _ hep => ?_, fun i j s n x m ep hij hi hj hss hep hout => ?_,
-      fun i x m hi hrep _ => ?_, fun i x m hi hrep k tk cv hrek hk hmid pc hpc => ?_,
+      fun i x m hi hrep _ => ?_, fun i x m hi hrep k tk cv hrek hk hcub hmid pc hpc => ?_,
       fun i j s n x m hi hrep i' hii' hi'j hi' hss x' m' hj hout hmid => ?_,
       fun i ti y hi _ => ?_⟩
     · have hilt := lt_of_getElem?_snoc_ne hi (hne_loss ti y).symm
@@ -694,13 +694,13 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
       have hklt := lt_of_getElem?_snoc_ne hk (hne_cong tk cv).symm
       rw [getElem?_snoc_lt hilt] at hi; rw [getElem?_snoc_lt hklt] at hk
       rw [take_snoc_le tr _ (by omega)] at hrep
-      rw [take_snoc_le tr _ (by omega)] at hpc
+      rw [take_snoc_le tr _ (by omega)] at hcub hpc
       have hipre := hlt_pre i (.received x m) hilt hi (by intro h; cases h)
       rw [hre_eq i hipre] at hrek
       have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
           (match e' with | .lossDetected _ _ | .timerExpired _ => False | _ => True) :=
         fun j hij hjk e' hj => hmid j hij hjk e' (by rwa [getElem?_snoc_lt (by omega)])
-      exact hLossRec.2.2.2.1 i x m hi hrep k tk cv hrek hk hmid' pc hpc
+      exact hLossRec.2.2.2.1 i x m hi hrep k tk cv hrek hk hcub hmid' pc hpc
     · have hjlt := lt_of_getElem?_snoc_ne hj (hne_recv x' m').symm
       have hilt := lt_of_getElem?_snoc_ne hi (hne_recv x m).symm
       have hi'lt : i' < tr.length := by omega
@@ -1036,7 +1036,7 @@ private abbrev NoPendingOther {M : Type} (cfg : EndpointConfig) (a : Agreed) (tr
   (∀ i ti y, tr[i]? = some (.lossDetected ti y) →
     (lossEpisode a (tr.take i)).1 = none →
     ∃ k tk c, i < k ∧ k < reactionEnd tr i ∧ tr[k]? = some (.congestion tk c) ∧
-      c.ssthresh ≤ lossThreshold (flightSize a (proj (tr.take i))) c.smss) ∧
+      c.ssthresh ≤ lossThresholdFor (cubicOn (tr.take i)) (flightSize a (proj (tr.take i))) c.smss) ∧
   (∀ i x m, tr[i]? = some (.received x m) →
     repairs a (tr.take i) x = true →
     ∃ k tk c, i < k ∧ k < reactionEnd tr i ∧ tr[k]? = some (.congestion tk c) ∧
@@ -1049,8 +1049,8 @@ private abbrev NoPendingOther {M : Type} (cfg : EndpointConfig) (a : Agreed) (tr
     ∃ k tk c pc, i < k ∧ k < reactionEnd tr i ∧ tr[k]? = some (.congestion tk c) ∧
       congestionNow (tr.take i) = some pc ∧
       (c.cwnd < pc.cwnd ∨ pc.cwnd ≤ c.smss) ∧ (c.ssthresh < pc.ssthresh ∨ pc.ssthresh ≤ 2 * c.smss) ∧
-      c.cwnd ≤ max (pc.cwnd / 2) c.smss ∧
-      c.ssthresh ≤ lossThreshold (flightSize a p) c.smss) ∧
+      c.cwnd ≤ (if cubicOn (tr.take i) then c.ssthresh else max (pc.cwnd / 2) c.smss) ∧
+      c.ssthresh ≤ lossThresholdFor (cubicOn (tr.take i)) (flightSize a p) c.smss) ∧
   (∀ i j s n x m, i < j → tr[i]? = some (.sent s n) → tr[j]? = some (.received x m) →
     streamSend a (proj (tr.take i)) s.seg = true → sentOnce a (tr.take j) i s →
     (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj (tr.take j))) y = true ∧
@@ -1334,7 +1334,7 @@ private theorem endpoint_snoc_close_early_core
     obtain ⟨k, tk, c, hik, hkj, hk, h1, h2⟩ :=
       hEcnResp i x m pc hi hact hece hest hecn hcn hred j s n hij hj hss hne_data
     exact ⟨k, tk, c, hik, hkj, by rwa [getElem?_snoc_lt (by omega)],
-      by rwa [take_snoc_le tr e (by omega)], h2⟩
+      by rwa [take_snoc_le tr e (by omega)], by rwa [take_snoc_le tr e (by omega)]⟩
   -- CwndReducedOk
   · refine ⟨fun i ti cv pc hi hcv hlt hrec hect j x m hij hj hnsyn hnd hnp => ?_,
       fun i ti hi hest hect j x m hij hj hnsyn hnd hnp => ?_,
@@ -1496,7 +1496,7 @@ private theorem endpoint_snoc_close_early_core
   · exact forall_prefixes_snoc hIpFields (by rcases he_kind with rfl | rfl | rfl <;> trivial)
   -- LossRecoveryOk
   · refine ⟨fun i ti y hi _ hep => ?_, fun i j s n x m ep hij hi hj hss hep hout => ?_,
-      fun i x m hi hrep _ => ?_, fun i x m hi hrep k tk cv hrek hk hmid pc hpc => ?_,
+      fun i x m hi hrep _ => ?_, fun i x m hi hrep k tk cv hrek hk hcub hmid pc hpc => ?_,
       fun i j s n x m hi hrep i' hii' hi'j hi' hss x' m' hj hout hmid => ?_,
       fun i ti y hi _ => ?_⟩
     · have hilt := lt_of_getElem?_snoc_ne hi (hne_loss ti y).symm
@@ -1530,12 +1530,12 @@ private theorem endpoint_snoc_close_early_core
       have hklt := lt_of_getElem?_snoc_ne hk (hne_cong tk cv).symm
       rw [getElem?_snoc_lt hilt] at hi; rw [getElem?_snoc_lt hklt] at hk
       rw [take_snoc_le tr e (by omega)] at hrep
-      rw [take_snoc_le tr e (by omega)] at hpc
+      rw [take_snoc_le tr e (by omega)] at hcub hpc
       rw [hre_pres i hilt (fun _ h => by rw [hi] at h; cases h)] at hrek
       have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
           (match e' with | .lossDetected _ _ | .timerExpired _ => False | _ => True) :=
         fun j hij hjk e' hj => hmid j hij hjk e' (by rwa [getElem?_snoc_lt (by omega)])
-      exact hLossRec.2.2.2.1 i x m hi hrep k tk cv hrek hk hmid' pc hpc
+      exact hLossRec.2.2.2.1 i x m hi hrep k tk cv hrek hk hcub hmid' pc hpc
     · have hjlt := lt_of_getElem?_snoc_ne hj (hne_recv x' m').symm
       have hilt := lt_of_getElem?_snoc_ne hi (hne_recv x m).symm
       have hi'lt : i' < tr.length := by omega

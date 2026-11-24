@@ -134,6 +134,9 @@ package layerTcp where
 -- Phase 3 (close): full HostQ.Abort (stale + live, with and without ABORT RST).
 @[default_target] lean_lib TcpLayerTopCloseAbort
 
+-- Phase 3 (close): pure TcpProtoSpec state-transition & twAnchor lemmas for Phase 3 arrival.
+@[default_target] lean_lib TcpLayerTopCloseArriveRfc
+
 -- Phase 4: clearing Form 2 deferrals (Layer.unblocked keeps TcpTopRel).
 @[default_target] lean_lib TcpLayerTopTimersDeferred
 
