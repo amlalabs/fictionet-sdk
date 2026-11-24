@@ -259,3 +259,6 @@ package layerTcp where
 
 -- Phase 2 Data: GeneralTake route and TcpObsEq (rows read the same) with TcpTopRel transfer.
 @[default_target] lean_lib TcpLayerTopDataGeneralDefs
+
+-- Phase 2 Data: arrive_open_general_with branch spec (general path).
+@[default_target] lean_lib TcpLayerTopDataGeneralOpenBranch
