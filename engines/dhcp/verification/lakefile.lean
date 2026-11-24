@@ -132,3 +132,11 @@ package engineDhcp where
 @[default_target] lean_lib DhcpEngineServerGrantDest
 
 @[default_target] lean_lib DhcpEngineServerGrantReply
+
+@[default_target] lean_lib DhcpEngineServerVendor
+
+@[default_target] lean_lib DhcpEngineServerVendorRun
+
+@[default_target] lean_lib DhcpEngineServerVendorRfc
+
+@[default_target] lean_lib DhcpEngineServerVendorCheck

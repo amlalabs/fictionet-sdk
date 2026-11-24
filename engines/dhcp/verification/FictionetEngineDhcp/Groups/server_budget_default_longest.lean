@@ -5,6 +5,7 @@ public import FictionetEngineDhcp.Groups.Duration
 public import FictionetEngineDhcp.Groups.Codes
 public import FictionetEngineDhcp.Groups.HostContext
 public import FictionetEngineDhcp.Groups.host_requirement_bytes
+public import FictionetEngineDhcp.Groups.server_config_VendorItems
 public import FictionetEngineDhcp.Groups.server_config_Unicast
 public import FictionetEngineDhcp.Groups.server_config_LeaseRequests
 public import FictionetEngineDhcp.Groups.server_config_Span
@@ -74,7 +75,8 @@ def server.budget.sizes_fit_loop
   (c : Codes) (hc : HostContext) (d : Duration) (d1 : Duration)
   (lr : server.config.LeaseRequests) (i : Std.U64) (o : Option Std.U64)
   (u : server.config.Unicast) (i1 : Std.U32) (s6 : Slice Std.U8)
-  (s7 : Slice Std.U8) (i2 : Std.Usize) (total : Std.Usize) (code : Std.Usize) :
+  (s7 : Slice Std.U8) (i2 : Std.Usize) (vi : server.config.VendorItems)
+  (total : Std.Usize) (code : Std.Usize) :
   Result Std.Usize
   := do
   if code < 255#usize
@@ -100,12 +102,13 @@ def server.budget.sizes_fit_loop
           boot_server := i1,
           server_name := s6,
           boot_file := s7,
-          client_id_bytes_max := i2
+          client_id_bytes_max := i2,
+          vendor_items := vi
         } i3
     let total1 ← total + i4
     let code1 ← code + 1#usize
     server.budget.sizes_fit_loop s s1 s2 s3 s4 s5 c hc d d1 lr i o u i1 s6 s7
-      i2 total1 code1
+      i2 vi total1 code1
   else ok total
 partial_fixpoint
 
@@ -121,7 +124,7 @@ def server.budget.sizes_fit (config : server.config.Config) : Result Bool := do
       config.host config.default_lease config.maximum_lease
       config.lease_requests config.offer_hold_ms config.decline_probation_s
       config.unicast config.boot_server config.server_name config.boot_file
-      config.client_id_bytes_max total 1#usize
+      config.client_id_bytes_max config.vendor_items total 1#usize
   ok (total1 <= server.budget.REPLY_BYTES_MAX)
 
 end fictionet_engine_dhcp

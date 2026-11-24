@@ -1,4 +1,5 @@
 import DhcpEngineServerCommitR
+import DhcpEngineServerVendor
 
 /-! # A DHCPACK to a DHCPREQUEST commits the binding
 
@@ -265,7 +266,7 @@ theorem acknowledge_spec (hg : GrantContract) (laws : Laws inst) (s : server.Ser
                 cases hb'
                 rw [hprmb]
                 exact ⟨hbok.count, hbok.entries, hbok.codes⟩
-            obtain ⟨hfacts, hy, hdur, hparams, hrc, hre, hrk⟩ := hg s.config pool key r prm m rx
+            obtain ⟨hfacts, hy, hdur, hparams, hconv, hrc, hre, hrk⟩ := hg s.config pool key r prm m rx
               (dbOf inst s) .Ack a lease out len dest recorded out1 hRP hprmdb hcount.1 hcount.2.1
               hcount.2.2 hlf.fine.ne_zero hlf.fine.ne_max (Or.inr ⟨rfl, htype, hra⟩) hgrant
             -- the binding committed
@@ -334,6 +335,12 @@ theorem acknowledge_spec (hg : GrantContract) (laws : Laws inst) (s : server.Ser
                   count := hrc
                   entries := hre
                   codes := hrk
-                  expiry := hlf.fits } hnew
+                  expiry := hlf.fits
+                  vendor := fun hsev v hv =>
+                    DhcpServerVendor.reply_enc (selfOf s.config) (specCfg s.config) rx
+                      (dbOf inst s) m _ hfacts.2.2
+                      (DhcpServerVendor.cfg_enc s.config hRP.sound hsev)
+                      (DhcpServerVendor.db_enc inst s.config s hI hsev) v
+                      (hconv 43 v (by decide) hv) } hnew
 
 end DhcpServerAckR

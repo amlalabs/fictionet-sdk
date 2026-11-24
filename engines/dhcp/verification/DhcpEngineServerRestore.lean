@@ -1,6 +1,7 @@
 import DhcpEngineServerKey
 import DhcpEngineServerRun
 import DhcpEngineServerGrantDest
+import DhcpEngineServerVendor
 
 /-! # `Server::new` establishes the invariant
 
@@ -194,7 +195,7 @@ theorem binding_sound_ok (config : server.config.Config) (b : server.Binding) (n
   swap
   · simp at h
   have hexp : (∀ t, b.expires_s = some t → t.val < now.val + 4294967295) ∧
-      server.table.params_sound b.params = ok true := by
+      server.table.stored_sound config.vendor_items b.params = ok true := by
     cases hx : b.expires_s with
     | none =>
       rw [hx] at h
@@ -220,14 +221,16 @@ theorem binding_sound_ok (config : server.config.Config) (b : server.Binding) (n
         cases ht'
         have := val_le_of_not_lt h5
         omega
-  obtain ⟨hcount, hentries, hcodes⟩ := params_sound_ok b.params hexp.2
+  obtain ⟨hps, hven⟩ := DhcpServerVendor.stored_sound_ok _ _ hexp.2
+  obtain ⟨hcount, hentries, hcodes⟩ := params_sound_ok b.params hps
   exact
     { pool := hpool
       key := hkey
       count := hcount
       entries := hentries
       codes := hcodes
-      expiry := hexp.1 }
+      expiry := hexp.1
+      vendor := fun hsev => hven hsev ⟨hcount, hentries⟩ }
 
 /-- What `bindings_sound` passed: every row from `i` on is one the server
 writes, and no row before it is of the same client. -/
@@ -238,7 +241,7 @@ theorem bindings_sound_loop_ok (config : server.config.Config) (rows : Slice ser
         config.clients config.classes config.subnets config.recognized config.host
         config.default_lease config.maximum_lease config.lease_requests config.offer_hold_ms
         config.decline_probation_s config.unicast config.boot_server config.server_name
-        config.boot_file config.client_id_bytes_max rows len now i = ok true →
+        config.boot_file config.client_id_bytes_max config.vendor_items rows len now i = ok true →
       ∀ k : Usize, (hk : k.val < len.val) → i.val ≤ k.val →
         server.table.binding_sound config (rows.val[k.val]'(by omega)) now = ok true ∧
           server.table.first_of_client rows k = ok true := by

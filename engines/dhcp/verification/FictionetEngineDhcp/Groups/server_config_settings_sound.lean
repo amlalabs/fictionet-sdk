@@ -4,11 +4,7 @@ public import Aeneas
 public import FictionetEngineDhcp.Groups.LIMIT
 public import FictionetEngineDhcp.Groups.Duration
 public import FictionetEngineDhcp.Groups.server_config_Authority
-public import FictionetEngineDhcp.Groups.server_budget_nth_subnet_span_loop
-public import FictionetEngineDhcp.Groups.server_config_overlap
 public import FictionetEngineDhcp.Groups.server_config_lease_sound
-public import FictionetEngineDhcp.Groups.server_config_param_sound
-public import FictionetEngineDhcp.Groups.server_config_no_nul_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -52,38 +48,6 @@ def server.config.settings_sound
               match config.decline_probation_s with
               | none => ok true
               | some s => ok (s <= i)
-      else ok false
-    else ok false
-  else ok false
-
-/-- [fictionet_engine_dhcp::server::config::sound]:
-    Source: 'engines/dhcp/src/server/config.rs' -/
-def server.config.sound (config : server.config.Config) : Result Bool := do
-  let b ← server.config.pools_sound config.pools
-  if b
-  then
-    let b1 ← server.config.settings_sound config
-    if b1
-    then
-      let b2 ← server.config.boot_sound config
-      if b2
-      then
-        let b3 ← server.config.explicit_sound config
-        if b3
-        then
-          let b4 ← server.config.clients_sound config
-          if b4
-          then
-            let b5 ← server.config.classes_sound config
-            if b5
-            then
-              let b6 ← server.config.subnets_sound config
-              if b6
-              then server.budget.fits config
-              else ok false
-            else ok false
-          else ok false
-        else ok false
       else ok false
     else ok false
   else ok false
