@@ -6,6 +6,7 @@ public import FictionetProtoIp.Groups.icmp_NextHopMtu
 public import FictionetProtoIp.Groups.ipv6_Tail
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Host
+public import FictionetLayerIp.Groups.Host_payload_max6
 public import FictionetLayerIp.Groups.v6_ICMP6
 public import FictionetLayerIp.Groups.v6_multicast
 public import FictionetLayerIp.Groups.v6_message_of
@@ -51,11 +52,14 @@ def v6.echo
     let data ←
       core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
         Std.U8) p { start := i, «end» := h.end }
+    let i1 ← Host.payload_max6 memoryMemoryInst host h.source
+    let i2 ← lift (UScalar.cast .Usize i1)
+    let room ← lift (core.num.Usize.saturating_sub i2 8#usize)
     let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
     let s1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
     v6.send memoryMemoryInst host (h.source, h.destination)
       (fictionet_proto_ip.icmp.Message.V6EchoReply request)
-      (Array.make 3#usize [ data, s, s1 ])
+      (Array.make 3#usize [ data, s, s1 ]) room
 
 /-- [fictionet_layer_ip::v6::echo_whole]:
     Source: 'layers/ip/src/v6.rs' -/

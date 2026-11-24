@@ -25,6 +25,7 @@ package protoIpSpec where
 @[default_target] lean_lib IpTransport
 @[default_target] lean_lib IpReassemble6
 @[default_target] lean_lib IpPaths
+@[default_target] lean_lib IpPmtu6Witnesses
 @[default_target] lean_lib IpIcmpActs
 @[default_target] lean_lib IpIcmp6Report
 @[default_target] lean_lib IpIpsec
