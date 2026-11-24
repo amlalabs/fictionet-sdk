@@ -542,25 +542,27 @@ private def dbDeclined100 : ServerDb :=
     declinedAt := fun a => if a = 0xC000020A then some 100 else none }
 
 private theorem decline_step_100 (c : ServerConfig) :
-    ServerStepOk self c 100 iface db0 exDecline none dbDeclined100 := by
+    ServerStepOk self c 100 iface (offeredTo (c.key exDecline iface)) exDecline none
+      dbDeclined100 := by
   refine ⟨?_, fun _ hx => by cases hx⟩
   unfold ServerStep
   rw [show exDecline.op = .bootRequest from rfl,
       show exDecline.msgType = some .decline by decide +kernel]
   refine ⟨rfl, ?_⟩
   rw [show exDecline.serverId = some 0xC0000201 by decide +kernel]
-  refine ⟨fun _ => ?_, fun h => absurd rfl h⟩
   have hrip : exDecline.requestedIp = some 0xC000020A := by decide +kernel
-  refine ⟨fun a => ?_, fun a => ?_, by simp [db0, dbDeclined100], fun _ _ => rfl⟩
-  · simp [dbDeclined100, db0, hrip, eq_comm]
-  · simp [dbDeclined100, db0, hrip, eq_comm]
+  refine ⟨fun _ => ⟨fun _ => ?_, fun hn =>
+    absurd ⟨0xC000020A, hrip, Or.inr (by simp [offeredTo])⟩ hn⟩, fun h => absurd rfl h⟩
+  refine ⟨fun a => ?_, fun a => ?_, by simp [offeredTo, dbDeclined100, db0], fun _ _ => rfl⟩
+  · simp [dbDeclined100, offeredTo, db0, hrip, eq_comm]
+  · simp [dbDeclined100, offeredTo, db0, hrip, eq_comm]
 
 /-- D5 positive: with a 600 s probation period, a DHCPDECLINE at t = 100 marks
 `192.0.2.10` unavailable, and a tick at t = 700 (`100 + 600 ≤ 700`) legally clears
 the decline mark in `ServerRunOk`. -/
 theorem d5_pos :
     ServerRunOk self probCfg
-      [ { now := 100, db := db0, ev := .recv iface exDecline none, db' := dbDeclined100 },
+      [ { now := 100, db := offeredTo (probCfg.key exDecline iface), ev := .recv iface exDecline none, db' := dbDeclined100 },
         { now := 700, db := dbDeclined100, ev := .tick, db' := db0 } ] := by
   refine ⟨?_, ?_, ?_⟩
   · intro i hi
@@ -586,10 +588,10 @@ fails `ServerRunOk` under `probCfg`, and (2) clearing it at t = 10000 fails `Ser
 when `declineProbation = none`. -/
 theorem d5_neg :
     ¬ ServerRunOk self probCfg
-      [ { now := 100, db := db0, ev := .recv iface exDecline none, db' := dbDeclined100 },
+      [ { now := 100, db := offeredTo (probCfg.key exDecline iface), ev := .recv iface exDecline none, db' := dbDeclined100 },
         { now := 699, db := dbDeclined100, ev := .tick, db' := db0 } ] ∧
     ¬ ServerRunOk self cfg
-      [ { now := 100, db := db0, ev := .recv iface exDecline none, db' := dbDeclined100 },
+      [ { now := 100, db := offeredTo (cfg.key exDecline iface), ev := .recv iface exDecline none, db' := dbDeclined100 },
         { now := 10000, db := dbDeclined100, ev := .tick, db' := db0 } ] := by
   constructor
   · intro h
@@ -1147,6 +1149,277 @@ theorem run_timers_both_blocked : ¬ ServerRunTimersBoth self cfg (offerRun bloc
 #print axioms timers_both_impossible_short
 #print axioms run_timers_both_pos
 #print axioms run_timers_both_blocked
+
+/-! ## A DHCPDECLINE names the client's own address (`ServerStep`, `ServerDb.holds`) -/
+
+/-- 192.0.2.10 offered to client `k` and marked not available at 0. -/
+private def dbMarked (k : ClientKey) : ServerDb :=
+  { offeredTo k with
+    unavailable := fun a => a = 0xC000020A
+    declinedAt := fun a => if a = 0xC000020A then some 0 else none }
+
+/-- A client other than the one of `exDecline`. -/
+private def stranger : ClientKey := .clientId [7]
+
+/-- Positive witness: the client 192.0.2.10 is offered to declines it, and
+the server marks it not available. -/
+theorem decline_own_pos :
+    ServerStep self cfg 0 iface (offeredTo (cfg.key exDecline iface)) exDecline none
+      (dbMarked (cfg.key exDecline iface)) := by
+  unfold ServerStep
+  rw [show exDecline.op = .bootRequest from rfl,
+      show exDecline.msgType = some .decline by decide +kernel]
+  refine ⟨rfl, ?_⟩
+  rw [show exDecline.serverId = some 0xC0000201 by decide +kernel]
+  have hrip : exDecline.requestedIp = some 0xC000020A := by decide +kernel
+  refine ⟨fun _ => ⟨fun _ => ?_, fun hn =>
+    absurd ⟨0xC000020A, hrip, Or.inr (by simp [offeredTo])⟩ hn⟩, fun h => absurd rfl h⟩
+  refine ⟨fun a => ?_, fun a => ?_, by simp [offeredTo, dbMarked], fun _ _ => rfl⟩
+  · simp [dbMarked, offeredTo, hrip, eq_comm]
+  · simp [dbMarked, offeredTo, hrip, eq_comm]
+
+/-- Negative witness: a client 192.0.2.10 is not offered to, and that holds
+no lease of it, declines it; marking it breaks the rule. -/
+theorem decline_stranger_neg :
+    ¬ ServerStep self cfg 0 iface (offeredTo stranger) exDecline none (dbMarked stranger) := by
+  intro h
+  have hk : stranger ≠ cfg.key exDecline iface := by simp [stranger, ServerConfig.key]
+  have hsame := decline_of_another_keeps (show exDecline.op = .bootRequest from rfl)
+    (by decide +kernel) (show exDecline.serverId = some 0xC0000201 by decide +kernel)
+    (show self 0xC0000201 from rfl) (decline_of_another_premise cfg 0 iface stranger hk) h
+  have hu := congrFun hsame.2.1 0xC000020A
+  simp [dbMarked, offeredTo] at hu
+
+/-! ## Lease extension needs authority (`AckCommits`) -/
+
+/-- The server of `cfg`, with no authority to extend any lease. -/
+private def cfgNA : ServerConfig := { cfg with authority := fun _ => False }
+
+/-- An INIT-REBOOT DHCPREQUEST for 192.0.2.10 from the client of `request`. -/
+private def rebootReq : Message :=
+  { discoverMessage with opts := collect [(53, [3]), (50, [192, 0, 2, 10])] }
+
+/-- An INIT-REBOOT DHCPREQUEST for 192.0.2.11 from the client of `request`. -/
+private def rebootOther : Message :=
+  { discoverMessage with opts := collect [(53, [3]), (50, [192, 0, 2, 11])] }
+
+private theorem reboot_key : cfgNA.key rebootReq iface = cfg.key request iface := by
+  decide +kernel
+
+private theorem active_db1 :
+    db1.active 0 (cfg.key request iface) = some binding := by
+  simp [ServerDb.active, db1, binding, ltT]
+
+/-- The client's binding, extended to 7200 seconds. -/
+private def db1Extended : ServerDb :=
+  { db1 with binding := fun k =>
+      if k = cfg.key request iface then some { binding with expiry := some 7200 } else none }
+
+/-- Positive witness: without authority, the DHCPACK to the INIT-REBOOT of a
+client that holds 192.0.2.10 keeps its expiry. -/
+theorem ack_without_authority_pos : AckCommits cfgNA db1 db1 0 iface rebootReq ack := by
+  unfold AckCommits
+  rw [reboot_key]
+  have hnet : netOf rebootReq iface = iface := by decide +kernel
+  refine ⟨by unfold ServerConfig.onSubnet; rw [hnet]; decide +kernel, Or.inl trivial,
+    ⟨id, fun k' hk' b hb => ?_⟩,
+    ⟨binding, by simp [db1], rfl, rfl, rfl, ⟨.seconds 3600, by decide +kernel,
+      by simp [relTo, durLe, binding]⟩, fun c v _ h => by simp [binding, h],
+      fun h => absurd (show rebootReq.ciaddr = 0 from rfl) h,
+      fun _ b hb _ => by rw [active_db1] at hb; cases hb; rfl,
+      fun _ _ => ⟨binding, active_db1, rfl⟩⟩, rfl, rfl, fun _ _ => Or.inl rfl⟩
+  simp [ServerDb.active, db1, hk'] at hb
+
+/-- Negative witness: without authority, a DHCPACK to the SELECTING request
+of a client that holds 192.0.2.10 until 3600 moves the expiry to 7200. -/
+theorem ack_extends_without_authority_neg :
+    ¬ AckCommits cfgNA db1 db1Extended 0 iface request ack := by
+  intro h
+  obtain ⟨b', hb', -, -, -, -, -, -, hkeep, -⟩ := h.2.2.2.1
+  have hk : cfgNA.key request iface = cfg.key request iface := rfl
+  rw [hk] at hb' hkeep
+  simp only [db1Extended, ↓reduceIte, Option.some.injEq] at hb'
+  have := hkeep (fun h => h) binding active_db1 rfl
+  rw [← hb'] at this
+  simp [binding] at this
+
+/-- Negative witness: without authority, a DHCPACK to an INIT-REBOOT from a
+client that holds no lease leases 192.0.2.10 anew. -/
+theorem ack_new_without_authority_neg :
+    ¬ AckCommits cfgNA db0 db1 0 iface rebootReq ack := by
+  intro h
+  obtain ⟨b', -, -, -, -, -, -, -, -, hheld⟩ := h.2.2.2.1
+  obtain ⟨b, hb, -⟩ := hheld (by decide +kernel) (fun h => h)
+  simp [ServerDb.active, db0] at hb
+
+/-! ## INIT-REBOOT for an address that is no longer the client's (`InitRebootNakShould`) -/
+
+/-- Another client, holding 192.0.2.10 until 3600. -/
+private def holder : ClientKey := .clientId [9]
+
+/-- The client of `request` and `holder` both recorded at 192.0.2.10 until
+3600 (as after the client's lease lapsed and the address went to
+`holder`, on a clock read before the lapse). -/
+private def dbTaken : ServerDb :=
+  { db1 with binding := fun k =>
+      if k = cfg.key request iface then some binding
+      else if k = holder then some binding else none }
+
+private theorem holder_ne : holder ≠ cfg.key request iface := by
+  simp [holder, ServerConfig.key]
+
+private theorem reboot_key_cfg : cfg.key rebootReq iface = cfg.key request iface := by
+  decide +kernel
+
+/-- Negative witness: the client's INIT-REBOOT asks for 192.0.2.10, which
+another client holds; silence breaks the rule. -/
+theorem init_reboot_taken_silent_neg :
+    ¬ InitRebootNakShould cfg 0 iface dbTaken rebootReq none := by
+  intro h
+  unfold InitRebootNakShould at h
+  rw [reboot_key_cfg] at h
+  obtain ⟨m, hm⟩ := h (by decide +kernel) 0xC000020A (by decide +kernel)
+    (Or.inr ⟨binding, by simp [dbTaken],
+      fun ho => by simp [Binding.ownedElsewhere, binding, ltT] at ho,
+      Or.inr (Or.inl fun hg => hg.2 holder holder_ne binding
+        (by simp [ServerDb.active, dbTaken, holder_ne, binding, ltT]) rfl)⟩)
+  cases hm
+
+/-- Positive witness: a DHCPNAK to that request meets the rule. -/
+theorem init_reboot_taken_nak_pos (m : Message) :
+    InitRebootNakShould cfg 0 iface dbTaken rebootReq (some (.nak rebootReq, m)) :=
+  fun _ _ _ _ => ⟨m, rfl⟩
+
+/-- Positive witness: on a server with no authority over the address, an
+expired binding is one "owned by another server" (RFC 2131 §3.2), and
+silence to an INIT-REBOOT for another address meets the rule. -/
+theorem init_reboot_owned_elsewhere_silent_pos :
+    InitRebootNakShould cfgNA 7200 iface db1 rebootOther none := by
+  intro _ r hr hcase
+  have hr' : r = 0xC000020B := by
+    have : rebootOther.requestedIp = some 0xC000020B := by decide +kernel
+    rw [this] at hr; exact (Option.some.inj hr).symm
+  subst hr'
+  rcases hcase with hoff | ⟨b, hb, hown, -⟩
+  · exact absurd (by unfold ServerConfig.onSubnet; decide +kernel) hoff
+  · have hk : cfgNA.key rebootOther iface = cfg.key request iface := by decide +kernel
+    rw [hk] at hb
+    simp only [db1, ↓reduceIte, Option.some.injEq] at hb
+    subst hb
+    exact absurd ⟨rfl, by simp [binding, ltT], fun h => h⟩ hown
+
+/-! ## A SELECTING DHCPACK that asks for no lease keeps the expiry (`SelectingExpiryShould`) -/
+
+/-- Positive witness: the client holding 192.0.2.10 until 3600 selects it
+again without asking for a lease; the binding keeps 3600. -/
+theorem selecting_keeps_expiry_pos :
+    SelectingExpiryShould cfg 0 iface db1 request (some (.ackRequest request, ack)) db1 := by
+  intro m b b' _ _ _ hb _ hb'
+  rw [show cfg.key request iface = cfg.key request iface from rfl] at hb hb'
+  rw [active_db1] at hb
+  simp only [db1, ↓reduceIte, Option.some.injEq] at hb'
+  cases hb
+  rw [← hb']
+
+/-- Negative witness: the same DHCPACK moving the expiry to 7200 breaks the
+rule. -/
+theorem selecting_extends_expiry_neg :
+    ¬ SelectingExpiryShould cfg 0 iface db1 request (some (.ackRequest request, ack))
+      db1Extended := by
+  intro h
+  have := h ack binding { binding with expiry := some 7200 } rfl (by decide +kernel)
+    (by decide +kernel) active_db1 rfl (by simp [db1Extended])
+  simp [binding] at this
+
+/-! ## A new address is one no binding records (`OfferAddrShould`) -/
+
+/-- Another client's released binding of 192.0.2.10. -/
+private def dbReleased : ServerDb :=
+  { db0 with binding := fun k =>
+      if k = holder then some { binding with released := true } else none }
+
+/-- The new client's key, as `OfferAddrShould` names it. -/
+private abbrev newKey : ClientKey := ClientKey.scoped (cfg.subnetOf iface) discoverMessage.key
+
+private theorem new_ne_holder : newKey ≠ holder := by simp [holder]
+
+private theorem discover_none : discoverMessage.requestedIp = none := by decide +kernel
+
+private theorem released_none : dbReleased.binding newKey = none := by
+  simp [dbReleased, new_ne_holder]
+
+private theorem released_active : dbReleased.active 0 newKey = none := by
+  simp [ServerDb.active, released_none]
+
+private theorem released_previous : dbReleased.previous 0 newKey = none := by
+  simp [ServerDb.previous, released_none]
+
+/-- Every binding of `dbReleased` holds 192.0.2.10. -/
+private theorem released_addr (k : ClientKey) (b : Binding) (hb : dbReleased.binding k = some b) :
+    b.addr = 0xC000020A := by
+  by_cases hk : k = holder
+  · simp only [dbReleased, hk, ↓reduceIte, Option.some.injEq] at hb
+    rw [← hb]; rfl
+  · simp [dbReleased, hk] at hb
+
+/-- Positive witness: a new client is offered 192.0.2.11, which no binding
+records. -/
+theorem new_address_unrecorded_pos :
+    OfferAddrShould cfg dbReleased 0 iface discoverMessage 0xC000020B := by
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · intro b hb
+    rw [released_active] at hb
+    cases hb
+  · intro _ p hp
+    rw [released_previous] at hp
+    cases hp
+  · intro _ _ r hr
+    rw [discover_none] at hr
+    cases hr
+  · intro _ _ _
+    trivial
+  · intro _ _ _ _ k' b hb
+    rw [released_addr k' b hb]
+    decide
+
+/-- Negative witness: offering the new client 192.0.2.10, which the other
+client's released binding records, while 192.0.2.11 is free breaks the
+rule. -/
+theorem new_address_recorded_neg :
+    ¬ OfferAddrShould cfg dbReleased 0 iface discoverMessage 0xC000020A := by
+  intro h
+  have hfree : ∃ p, (cfg.pool (cfg.subnetOf iface) p ∧ dbReleased.mayGive 0 newKey p) ∧
+      ∀ k' b, dbReleased.binding k' = some b → b.addr ≠ p := by
+    refine ⟨0xC000020B, ⟨trivial, id, fun k' _ b hb => ?_⟩, fun k' b hb => ?_⟩
+    · have hk : dbReleased.binding k' = some b := by
+        unfold ServerDb.active at hb
+        split at hb
+        · rename_i b0 hb0
+          split at hb
+          · cases hb; exact hb0
+          · cases hb
+        · cases hb
+      rw [released_addr k' b hk]
+      decide
+    · rw [released_addr k' b hb]
+      decide
+  have := h.2.2.2.2 released_active (fun p hp => by rw [released_previous] at hp; cases hp)
+    (fun r hr => by rw [discover_none] at hr; cases hr) hfree holder
+    { binding with released := true } (by simp [dbReleased])
+  exact this rfl
+
+#print axioms decline_own_pos
+#print axioms decline_stranger_neg
+#print axioms init_reboot_taken_silent_neg
+#print axioms init_reboot_taken_nak_pos
+#print axioms init_reboot_owned_elsewhere_silent_pos
+#print axioms selecting_keeps_expiry_pos
+#print axioms selecting_extends_expiry_neg
+#print axioms new_address_unrecorded_pos
+#print axioms new_address_recorded_neg
+#print axioms ack_without_authority_pos
+#print axioms ack_extends_without_authority_neg
+#print axioms ack_new_without_authority_neg
 
 end SpecTests
 end Dhcp

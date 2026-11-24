@@ -618,7 +618,7 @@ fn nxdomain_nodata_and_tc_fail_cleanly() {
     assert_eq!(w1.count(), 1);
     assert_eq!(
         host.dns_mut(sock_h).get_query_result(q1),
-        Err(GetQueryResultError::Failed)
+        Err(GetQueryResultError::NoSuchName)
     );
 
     // Case 2: NODATA (NOERROR with empty answer section).
@@ -640,7 +640,7 @@ fn nxdomain_nodata_and_tc_fail_cleanly() {
     host.deliver_v4(30, SERVER1_V4, CLIENT_V4, 53, p2, &nodata);
     assert_eq!(
         host.dns_mut(sock_h).get_query_result(q2),
-        Err(GetQueryResultError::Failed)
+        Err(GetQueryResultError::NoData)
     );
 
     // Case 3: Truncated reply (TC=1) is never treated as a valid complete answer.
@@ -660,10 +660,16 @@ fn nxdomain_nodata_and_tc_fail_cleanly() {
         &[(&[0xc0, 0x0c], 1, 60, &[10, 0, 0, 1])],
     );
     host.deliver_v4(50, SERVER1_V4, CLIENT_V4, 53, p3, &tc);
-    assert_eq!(
-        host.dns_mut(sock_h).get_query_result(q3),
-        Err(GetQueryResultError::Failed)
-    );
+    // The lookup would ask again over TCP (RFC 2181 section 9); this socket
+    // has no TCP connection, so it ends without an answer.
+    let mut t = 50;
+    let mut result = host.dns_mut(sock_h).get_query_result(q3);
+    while t < 10_000 && result == Err(GetQueryResultError::Pending) {
+        t += 250;
+        let _ = host.poll_at_ms(t);
+        result = host.dns_mut(sock_h).get_query_result(q3);
+    }
+    assert_eq!(result, Err(GetQueryResultError::Failed));
 }
 
 #[test]
@@ -690,7 +696,10 @@ fn retry_failover_to_second_server_and_timeout() {
     let (_, dst1, p1, _, pay1) = parse_v4_udp(&sent1[0]);
     assert_eq!(dst1, SERVER1_V4);
 
-    // SERVER1 answers with SERVFAIL (RCODE 2): lookup must stay pending to fail over.
+    // SERVER1 answers with SERVFAIL (RCODE 2): it leaves the server list
+    // and the lookup asks SERVER2_V4 at once (RFC 1035 section 7.2: "it
+    // should remove it from SLIST, and may wish to schedule an immediate
+    // transmission to the next candidate server address").
     let servfail = build_dns_reply(
         u16::from_be_bytes([pay1[0], pay1[1]]),
         0x8182,
@@ -704,16 +713,6 @@ fn retry_failover_to_second_server_and_timeout() {
         Err(GetQueryResultError::Pending)
     );
     assert_eq!(wakes.count(), 0);
-
-    // Engine schedules retry at udp_delay(5000) = 7500 ms.
-    let next_poll = host
-        .iface
-        .poll_at(Instant::from_millis(50), &host.set)
-        .expect("retry wake scheduled");
-    assert_eq!(next_poll, Instant::from_millis(7500));
-
-    // At t = 7500 ms, second transmission fails over to SERVER2_V4!
-    let _ = host.poll_at_ms(7500);
     let sent2 = host.take_sent();
     assert_eq!(sent2.len(), 1);
     let (_, dst2, p2, _, pay2) = parse_v4_udp(&sent2[0]);
@@ -1096,7 +1095,7 @@ fn identical_questions_in_two_dns_sockets_settle_separately() {
                 done += 1;
             }
             Err(GetQueryResultError::Pending) => pending += 1,
-            Err(GetQueryResultError::Failed) => panic!("no query failed"),
+            Err(why) => panic!("no query failed: {why:?}"),
         }
     }
     assert_eq!((done, pending), (1, 1));
@@ -1483,4 +1482,235 @@ fn the_dns_source_port_avoids_ports_udp_sockets_hold() {
         host.dns_mut(h).get_query_result(q).unwrap().as_slice(),
         &[IpAddress::v4(93, 184, 216, 34)]
     );
+}
+
+fn txid_of(p: &[u8]) -> u16 {
+    u16::from_be_bytes([p[0], p[1]])
+}
+
+fn arcount_of(p: &[u8]) -> u16 {
+    u16::from_be_bytes([p[10], p[11]])
+}
+
+/// RFC 6891 sections 6.2.2 and 7: a server without EDNS answers FORMERR
+/// with no OPT; the lookup asks again without OPT, and the answer to that
+/// settles it.
+#[test]
+fn formerr_without_opt_falls_back_to_a_query_without_opt() {
+    let mut host = Host::new_v4(CLIENT_V4, 0x4444_0001);
+    let h = host.set.add(DnsSocket::new(
+        &[IpAddress::Ipv4(SERVER1_V4)],
+        make_slots(1),
+    ));
+    let q = start(&mut host, h, "legacy.example", DnsQueryType::A);
+    let _ = host.poll_at_ms(0);
+    let sent = host.take_sent();
+    let (_, _, port, _, p) = parse_v4_udp(&sent[0]);
+    assert_eq!(arcount_of(p), 1, "the first query offers EDNS");
+    let formerr = build_dns_reply(txid_of(p), 0x8181, &wire_name("legacy.example"), 1, &[]);
+    host.deliver_v4(10, SERVER1_V4, CLIENT_V4, 53, port, &formerr);
+    assert_eq!(
+        host.dns_mut(h).get_query_result(q),
+        Err(GetQueryResultError::Pending)
+    );
+    let later = run_v4(&mut host, 250, 250);
+    assert_eq!(later.len(), 1, "the lookup asks again at once");
+    let (_, _, port2, _, p2) = parse_v4_udp(&later[0].1);
+    assert_eq!(arcount_of(p2), 0, "without OPT");
+    let reply = build_dns_reply(
+        txid_of(p2),
+        0x8180,
+        &wire_name("legacy.example"),
+        1,
+        &[(&[0xc0, 0x0c], 1, 60, &[192, 0, 2, 33])],
+    );
+    host.deliver_v4(later[0].0 + 10, SERVER1_V4, CLIENT_V4, 53, port2, &reply);
+    assert_eq!(
+        host.dns_mut(h).get_query_result(q).unwrap().as_slice(),
+        &[IpAddress::v4(192, 0, 2, 33)]
+    );
+}
+
+/// RFC 1035 section 7.2: the server that answered SERVFAIL leaves the
+/// server list; the other server is asked at once and the first is not
+/// asked again.
+#[test]
+fn a_server_that_answered_servfail_is_not_asked_again() {
+    let mut host = Host::new_v4(CLIENT_V4, 0x4444_0005);
+    let h = host.set.add(DnsSocket::new(
+        &[IpAddress::Ipv4(SERVER1_V4), IpAddress::Ipv4(SERVER2_V4)],
+        make_slots(1),
+    ));
+    let _ = start(&mut host, h, "flaky.example", DnsQueryType::A);
+    let _ = host.poll_at_ms(0);
+    let sent = host.take_sent();
+    let (_, dst, port, _, p) = parse_v4_udp(&sent[0]);
+    assert_eq!(dst, SERVER1_V4);
+    let servfail = build_dns_reply(txid_of(p), 0x8182, &wire_name("flaky.example"), 1, &[]);
+    host.deliver_v4(50, SERVER1_V4, CLIENT_V4, 53, port, &servfail);
+    let mut later: Vec<(i64, Vec<u8>)> = host.take_sent().into_iter().map(|p| (50, p)).collect();
+    later.extend(run_v4(&mut host, 250, 20_000));
+    assert_eq!(
+        parse_v4_udp(&later[0].1).1,
+        SERVER2_V4,
+        "the next server, at once"
+    );
+    assert_eq!(later[0].0, 50);
+    assert!(
+        later
+            .iter()
+            .all(|(_, pkt)| parse_v4_udp(pkt).1 != SERVER1_V4)
+    );
+}
+
+/// RFC 2181 section 9 and RFC 7766 section 5: without a TCP connection to
+/// ask over, a truncated reply ends the lookup; it is never used as an
+/// answer.
+#[test]
+fn a_truncated_reply_without_tcp_ends_the_lookup() {
+    let mut host = Host::new_v4(CLIENT_V4, 0x4444_0002);
+    let h = host.set.add(DnsSocket::new(
+        &[IpAddress::Ipv4(SERVER1_V4)],
+        make_slots(1),
+    ));
+    let q = start(&mut host, h, "big.example", DnsQueryType::A);
+    let _ = host.poll_at_ms(0);
+    let sent = host.take_sent();
+    let (_, _, port, _, p) = parse_v4_udp(&sent[0]);
+    let tc = build_dns_reply(
+        txid_of(p),
+        0x8380,
+        &wire_name("big.example"),
+        1,
+        &[(&[0xc0, 0x0c], 1, 60, &[192, 0, 2, 1])],
+    );
+    host.deliver_v4(10, SERVER1_V4, CLIENT_V4, 53, port, &tc);
+    let _ = run_v4(&mut host, 20, 10_000);
+    assert_eq!(
+        host.dns_mut(h).get_query_result(q),
+        Err(GetQueryResultError::Failed)
+    );
+}
+
+/// RFC 6724 section 5, rule 2: a host with a link-local and a global IPv6
+/// address (link-local listed first) sends a query to an off-link server
+/// from the address the interface picks, the global one.
+#[test]
+fn a_query_to_an_off_link_v6_server_leaves_from_the_global_address() {
+    let ll = Ipv6Address::new(0xfe80, 0, 0, 0, 0, 0, 0, 1);
+    let mut host = Host::new_v6(ll, 0x4444_0006);
+    host.iface.update_ip_addrs(|a| {
+        a.push(IpCidr::new(IpAddress::Ipv6(CLIENT_V6), 64)).unwrap();
+    });
+    let _ = host
+        .iface
+        .routes_mut()
+        .add_default_ipv6_route(Ipv6Address::new(0xfe80, 0, 0, 0, 0, 0, 0, 0xffff));
+    let server = Ipv6Address::new(0x2001, 0x4860, 0x4860, 0, 0, 0, 0, 0x8888);
+    let expected = host.iface.context().get_source_address_ipv6(&server);
+    let h = host
+        .set
+        .add(DnsSocket::new(&[IpAddress::Ipv6(server)], make_slots(1)));
+    let _ = start(&mut host, h, "example.com", DnsQueryType::Aaaa);
+    let _ = host.poll_at_ms(0);
+    let sent = host.take_sent();
+    assert_eq!(sent.len(), 1);
+    let (src, dst, _, _, _) = parse_v6_udp(&sent[0]);
+    assert_eq!(src, expected, "query to {dst}");
+}
+
+/// RFC 1122 section 3.3.4.3: with two IPv4 subnets and no gateway, a query
+/// to a server on the second leaves from the address on that subnet, as
+/// the interface (and UDP sockets) pick.
+#[test]
+fn a_query_leaves_from_the_address_on_the_servers_subnet() {
+    let other = Ipv4Address::new(10, 0, 0, 5);
+    let mut host = Host::new_v4(other, 0x4444_0007);
+    host.iface.update_ip_addrs(|a| {
+        a.push(IpCidr::new(IpAddress::Ipv4(CLIENT_V4), 24)).unwrap();
+    });
+    let expected = host
+        .iface
+        .context()
+        .get_source_address_ipv4(&SERVER1_V4)
+        .unwrap();
+    let h = host.set.add(DnsSocket::new(
+        &[IpAddress::Ipv4(SERVER1_V4)],
+        make_slots(1),
+    ));
+    let q = start(&mut host, h, "example.com", DnsQueryType::A);
+    let sent = run_v4(&mut host, 0, 11_000);
+    let _ = host.dns_mut(h).get_query_result(q);
+    let srcs: Vec<(i64, Ipv4Address, Ipv4Address)> = sent
+        .iter()
+        .map(|(t, pkt)| {
+            let (s, d, _, _, _) = parse_v4_udp(pkt);
+            (*t, s, d)
+        })
+        .collect();
+    assert!(
+        !srcs.is_empty() && srcs.iter().all(|(_, s, _)| *s == expected),
+        "the query to an on-link server never leaves from the address on its subnet"
+    );
+}
+
+/// RFC 1034 5.2.3: a temporary failure is not reported as a name error.
+#[test]
+fn a_timeout_and_a_name_error_are_told_apart() {
+    let mut host = Host::new_v4(CLIENT_V4, 0x4444_0009);
+    let h = host.set.add(DnsSocket::new(
+        &[IpAddress::Ipv4(SERVER1_V4)],
+        make_slots(2),
+    ));
+    let silent = start(&mut host, h, "silent.example", DnsQueryType::A);
+    let gone = start(&mut host, h, "gone.example", DnsQueryType::A);
+    let _ = host.poll_at_ms(0);
+    let sent = host.take_sent();
+    assert_eq!(sent.len(), 2);
+    for pkt in &sent {
+        let (_, _, port, _, p) = parse_v4_udp(pkt);
+        // Question name starts at 12; "gone" has a 4-octet first label.
+        if &p[13..17] == b"gone" {
+            let nx = build_dns_reply(txid_of(p), 0x8183, &wire_name("gone.example"), 1, &[]);
+            host.deliver_v4(10, SERVER1_V4, CLIENT_V4, 53, port, &nx);
+        }
+    }
+    let _ = run_v4(&mut host, 250, 11_000);
+    let a = host.dns_mut(h).get_query_result(silent);
+    let b = host.dns_mut(h).get_query_result(gone);
+    assert_eq!(a, Err(GetQueryResultError::Failed));
+    assert_eq!(b, Err(GetQueryResultError::NoSuchName));
+}
+
+/// RFC 1034 3.6.2: "CNAME loops signalled as an error". A three-name
+/// loop with an A record at one of its names gives no address.
+#[test]
+fn a_cname_loop_is_an_error() {
+    let mut host = Host::new_v4(CLIENT_V4, 0x4444_000a);
+    let h = host.set.add(DnsSocket::new(
+        &[IpAddress::Ipv4(SERVER1_V4)],
+        make_slots(1),
+    ));
+    let q = start(&mut host, h, "q.example", DnsQueryType::A);
+    let _ = host.poll_at_ms(0);
+    let sent = host.take_sent();
+    let (_, _, port, _, p) = parse_v4_udp(&sent[0]);
+    let qn = wire_name("q.example");
+    let b = wire_name("b.example");
+    let c = wire_name("c.example");
+    let reply = build_dns_reply(
+        txid_of(p),
+        0x8180,
+        &qn,
+        1,
+        &[
+            (&qn, 5, 60, &b),
+            (&b, 5, 60, &c),
+            (&c, 5, 60, &qn),
+            (&b, 1, 60, &[5, 6, 7, 8]),
+        ],
+    );
+    host.deliver_v4(10, SERVER1_V4, CLIENT_V4, 53, port, &reply);
+    let result = host.dns_mut(h).get_query_result(q);
+    assert_eq!(result, Err(GetQueryResultError::Failed));
 }

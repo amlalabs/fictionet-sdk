@@ -29,7 +29,9 @@ layer, as they are; nothing here restates a rule.
   step that made it (`reply`). The log is finished only when no reply is
   owed: RFC 826 "Send the packet".
 * An ARP request goes out as `Arp.EthRequestEncodes` says over the current
-  table (a pair not in it), at most one per second per target address
+  table (a pair not in it), or as a unicast poll of a pair the table holds
+  (`Arp.EthPollEncodes`, RFC 1122 section 2.3.2.1), at most one per second
+  per target address
   (`Arp.RequestSpacing`, RFC 1122 section 2.3.2.1) (`request`). It takes
   nothing from IP: the unit IP sends waits in IP while its next hop is
   resolved.
@@ -172,7 +174,8 @@ def Step (c : Config) (q : State) : Ev → State → Prop
   | .request t target p r w, q' => q.clock ≤ t ∧
       target ≠ [255, 255, 255, 255] ∧
       (¬ ∃ a b c d : UInt8, target = [a, b, c, d] ∧ a.toNat / 16 = 14) ∧
-      Arp.EthRequestEncodes c.st q.tbl etherTypeIPv4 target p r w ∧
+      (Arp.EthRequestEncodes c.st q.tbl etherTypeIPv4 target p r w ∨
+        Arp.EthPollEncodes c.st q.tbl etherTypeIPv4 target p r w) ∧
       Arp.RequestSpacing (((q.asked.filter (·.1 = target)).map (·.2)) ++ [t]) ∧
       q' = { q with asked := q.asked ++ [(target, t)], clock := t }
   /-

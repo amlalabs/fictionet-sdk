@@ -38,21 +38,19 @@ def responder.write.TCP_LIMIT : Std.Usize := 65535#usize
 /-- [fictionet_engine_dns::responder::write::limit]:
     Source: 'engines/dns/src/responder/write.rs' -/
 def responder.write.limit
-  (on : responder.Transport) (query : responder.read.Query) :
+  (on : responder.Transport) (query : responder.read.Query) (own : Std.U16) :
   Result Std.Usize
   := do
   match on with
   | responder.Transport.Udp =>
-    match query.opt with
-    | none => ok 512#usize
-    | some opt =>
-      let offered ← lift (UScalar.cast .Usize opt.payload)
-      if offered < 512#usize
+    let requestor ← responder.write.asked query
+    let server ←
+      if own < 512#u16
       then ok 512#usize
-      else
-        if offered > responder.write.UDP_MAX
-        then ok responder.write.UDP_MAX
-        else ok offered
+      else ok (UScalar.cast .Usize own)
+    if server < requestor
+    then ok server
+    else ok requestor
   | responder.Transport.Tcp => ok responder.write.TCP_LIMIT
 
 /-- [fictionet_engine_dns::responder::write::{fictionet_engine_dns::responder::Server<M, Clause0_Zones, Clause0_Records, Clause0_Blocked, Clause0_Octets, Clause0_Stage, Clause0_Sections>}::finish]:
@@ -82,7 +80,7 @@ def responder.write.Server.finish
       let (b, self2) ← responder.write.Server.put MemoryInst self1 base opt
       if b
       then
-        let room ← responder.write.limit on query
+        let room ← responder.write.limit on query self2.config.udp_payload
         let head ← responder.write.Server.head_size MemoryInst self2 reply1
         let i ← responder.write.Reply.records reply1
         let i1 ←
@@ -106,7 +104,7 @@ def responder.write.Server.finish
               out
       else ok (responder.Outcome.Dropped, self2, out)
   else
-    let room ← responder.write.limit on query
+    let room ← responder.write.limit on query self.config.udp_payload
     let head ← responder.write.Server.head_size MemoryInst self reply
     let i ← responder.write.Reply.records reply
     let i1 ←

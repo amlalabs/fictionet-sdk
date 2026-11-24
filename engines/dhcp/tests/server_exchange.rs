@@ -923,10 +923,19 @@ fn unsound_configurations_are_refused() {
     let mut broadcast = good;
     broadcast[0].last = ip(192, 0, 2, 255);
     assert!(!make(&broadcast));
-    // A server address off the subnet.
+    // A server address no host may have (RFC 1122 section 3.2.1.3), and
+    // one a pool leases (RFC 2131 section 1.6). A server address off the
+    // pool's subnet is the server's address for a relayed subnet (RFC 2131
+    // section 4.1), and is taken.
+    let mut loopback = good;
+    loopback[0].server_address = ip(127, 0, 0, 1);
+    assert!(!make(&loopback));
+    let mut leased = good;
+    leased[1].server_address = FIRST;
+    assert!(!make(&leased));
     let mut off = good;
-    off[0].server_address = ip(10, 0, 0, 1);
-    assert!(!make(&off));
+    off[1].server_address = SERVER;
+    assert!(make(&off));
     // A zero default lease, and options that do not fit 576 octets.
     let mut cfg = config(&good);
     cfg.default_lease = Duration::Seconds(0);
@@ -978,7 +987,12 @@ fn probation_lets_a_declined_address_go() {
     cfg.decline_probation_s = Some(600);
     let mut wire = Wire::new(&cfg);
     let mut run = Run::new(config_for(HW), Draw::Middle);
-    let mut decline = run.discover();
+    // The client declines the address it was offered (section 3.1 step 4:
+    // the client and the address identify the lease).
+    let discover = run.discover();
+    let offer = wire.exchange(&run, &discover, SERVER, 0);
+    assert_eq!(header(&offer).yiaddr, FIRST);
+    let mut decline = discover;
     decline.kind = SendType::Decline;
     decline.server_id = Some(SERVER);
     decline.requested_ip = Some(FIRST);
@@ -1306,14 +1320,16 @@ fn a_client_identifier_longer_than_kept() {
         wire.server.receive(&release, SERVER, &mut wire.out),
         Outcome::Silent
     );
-    // A DHCPDECLINE from it is taken in full (RFC 2131 section 4.3.3),
-    // also with a 300-octet identifier.
+    // A DHCPDECLINE from it is read in full, also with a 300-octet
+    // identifier: no lease or offer is its (section 3.1 step 4: the client
+    // and the address identify the lease), so nothing is marked.
     let long = vec![7; 300];
     let decline = raw(4, 0, &[(61, &long), (54, &sid), (50, &first)], 1000);
     assert_eq!(
         wire.server.receive(&decline, SERVER, &mut wire.out),
-        Outcome::Declined { address: FIRST }
+        Outcome::Silent
     );
+    assert!(wire.server.declined().is_empty());
     // A DHCPINFORM is refused: its reply would carry the identifier.
     let inform = raw(8, FIRST + 1, &[(61, &id)], 1000);
     assert_eq!(
@@ -1325,39 +1341,87 @@ fn a_client_identifier_longer_than_kept() {
 #[test]
 fn every_pool_address_can_be_declined() {
     // RFC 2131 section 4.3.3: "The server MUST mark the network address as
-    // not available". Every address of both pools is marked; an address
-    // outside them takes one of the `LIMITS.declined` rows, and is refused
-    // once those are in use.
+    // not available". Each address is declined by the client it is offered
+    // to (section 3.1 step 4: the client and the address identify the
+    // lease), and every address of both pools is marked.
     let pools = pools();
     let cfg = config(&pools);
     let mut wire = Wire::new(&cfg);
-    let sid = SERVER.to_be_bytes();
-    let decline = |a: u32| raw(4, 0, &[(54, &sid), (50, &a.to_be_bytes())], 1000);
     for pool in &pools {
+        let own = pool.server_address;
+        let sid = own.to_be_bytes();
         for a in pool.first..=pool.last {
+            let id = [9, (a >> 8) as u8, a as u8];
+            let asked = a.to_be_bytes();
+            let discover = raw(1, 0, &[(61, &id), (50, &asked)], 1000);
+            let offered = wire.server.receive(&discover, own, &mut wire.out);
+            assert_eq!(header(&wire.reply(offered)).yiaddr, a);
+            let decline = raw(4, 0, &[(61, &id), (54, &sid), (50, &asked)], 1000);
             assert_eq!(
-                wire.server.receive(&decline(a), SERVER, &mut wire.out),
+                wire.server.receive(&decline, own, &mut wire.out),
                 Outcome::Declined { address: a }
             );
+            assert!(wire.server.tick(60_000));
         }
     }
-    for k in 0..LIMITS.declined as u32 {
-        let a = ip(203, 0, 113, 1) + k;
+    let leased: u32 = pools.iter().map(|p| p.last - p.first + 1).sum();
+    assert_eq!(wire.server.declined().len(), leased as usize);
+    // An address outside every range (here live leases restored on the
+    // subnet past the range) takes one of the `LIMITS.declined` rows, and
+    // is refused once those are in use. An address already marked keeps
+    // its row: declined again, it is marked again (its time rewritten),
+    // with every row in use.
+    let again = ip(192, 0, 2, 200);
+    let client = |n: u8| [9, 9, n];
+    let mut ar = arenas(LIMITS);
+    for n in 0..5u8 {
+        let address = if n == 4 {
+            again
+        } else {
+            ip(192, 0, 2, 100 + n)
+        };
+        let mut b = Binding::EMPTY;
+        b.key.kind = KeyKind::ClientId;
+        b.key.length = 3;
+        b.key.octets[..3].copy_from_slice(&client(n));
+        b.address = address;
+        b.expires_s = Some(3600);
+        b.state = LeaseState::Live;
+        ar.bindings[usize::from(n)] = b;
+    }
+    ar.declined[0] = Declined {
+        address: again,
+        at_s: 0,
+    };
+    let restored = Restored {
+        bindings: 5,
+        declined: 1,
+    };
+    let mut server = Server::<Mem>::new(cfg, ar, 5_000, restored).expect("sound");
+    let mut out = vec![0; REPLY_BYTES_MAX];
+    let sid = SERVER.to_be_bytes();
+    let decline = |n: u8, a: u32| {
+        raw(
+            4,
+            0,
+            &[(61, &client(n)), (54, &sid), (50, &a.to_be_bytes())],
+            1000,
+        )
+    };
+    for n in 0..3u8 {
+        let a = ip(192, 0, 2, 100 + n);
         assert_eq!(
-            wire.server.receive(&decline(a), SERVER, &mut wire.out),
+            server.receive(&decline(n, a), SERVER, &mut out),
             Outcome::Declined { address: a }
         );
     }
     assert_eq!(
-        wire.server
-            .receive(&decline(ip(203, 0, 113, 99)), SERVER, &mut wire.out),
+        server.receive(&decline(3, ip(192, 0, 2, 103)), SERVER, &mut out),
         Outcome::Refused
     );
-    // An address already marked keeps its row: declined again, it is
-    // marked again (its time rewritten), with every row in use.
-    let again = ip(203, 0, 113, 1);
     assert_eq!(
-        wire.server.receive(&decline(again), SERVER, &mut wire.out),
+        server.receive(&decline(4, again), SERVER, &mut out),
         Outcome::Declined { address: again }
     );
+    assert_eq!(server.declined()[0].at_s, 5);
 }

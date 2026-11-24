@@ -1059,6 +1059,7 @@ within the limits and meets the rules, is refused. -/
   Dns.ForwarderTransactions => not covered
     -- no forwarding path.
   Dns.IdleTimerResetRecommended => not covered
+  Dns.ServerIdleTimeoutRecommended => not covered
     -- Input::PartialRead is a no-op; no engine or net code calls StreamMessage::parse to detect a
     -- complete message.
   Dns.LowestTtlFrom => not covered
