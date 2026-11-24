@@ -786,10 +786,8 @@ theorem v4_slot_for_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     have heq_cnt : found = r.count := UScalar.eq_of_val_eq (by omega)
     have hfresh := hmiss heq_cnt
     let dl := core.num.U64.saturating_add now timeout_ms
-    have hdl_val : dl.val = min U64.max (now.val + timeout cfg (keyOf key)) := by
-      dsimp only [dl]; rw [hto, core.num.U64.saturating_add_val_eq]; simp [UScalar.max_U64_eq]
     obtain ⟨idx, r', hopen, hle', hcnt', hdm', hfull, hopen_inv⟩ :=
-      reasm_open_spec mem cfg r qr key now.val dl hinv hcanon hfresh hdl_val
+      reasm_open_spec mem cfg r qr key now timeout_ms hinv hcanon hfresh hto.symm
     refine ⟨idx, r', ?_, hle', hcnt', hdm', fun heq => ⟨(hfull heq).1,
       Or.inr ⟨hfresh, reasm_all_used_le mem cfg r qr hinv hhold ((hfull heq).2 hdm_pos)⟩⟩, fun hlt' => ?_⟩
     · unfold v4.slot_for; rw [hfind, bind_ok]
@@ -814,7 +812,7 @@ theorem v4_slot_for_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         -- Actually we already have `j` matching `(keyOf key, ...)`, wait: we need `idx.val` itself!
         -- Get `ss'.val[idx.val]` from `reasm_open_wf_spec`:
         obtain ⟨idx2, r2, hopen2, _, _, _, _, _, _, _, hroom2⟩ :=
-          reasm_open_wf_spec mem r key dl hinv.wf hcanon (fun ss1 hss1 j1 hj1 hjl1 hact1 heq1 => by
+          reasm_open_wf_spec mem r key now timeout_ms dl rfl hinv.wf hcanon (fun ss1 hss1 j1 hj1 hjl1 hact1 heq1 => by
             rw [hss, Result.ok.injEq] at hss1; subst hss1
             obtain ⟨_, hact_qr0, _⟩ := hinv.matchSlices ss bs hss hbs
             obtain ⟨q1, hm1, _⟩ := hact_qr0 j1 hj1 hjl1 hact1
@@ -825,7 +823,8 @@ theorem v4_slot_for_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         obtain ⟨⟨hidx_vl, _⟩, hss'_len, hss'_val⟩ := hss_eq ss ss' hss hss'
         have hidx_vl' : idx.val < ss'.val.length := by rw [← Slice.length, hss'_len]; simpa [Slice.length] using hidx_vl
         have hget_idx : ss'.val[idx.val]'hidx_vl' =
-            { phase := .Gathering, key := key, deadline := dl, head := 0#usize, zero := 0#usize,
+            { phase := .Gathering, key := key, deadline := dl, first := now, timeout_ms := timeout_ms,
+              head := 0#usize, zero := 0#usize,
               total := reasm.UNKNOWN, reach := 0#usize, ecn := 0#u8,
               cast := fictionet_interface_packets.LinkCast.Unicast, next := 0#u8, field := 0#usize,
               zero_quote := Array.repeat 8#usize 0#u8 } := by

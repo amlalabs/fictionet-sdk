@@ -799,7 +799,7 @@ theorem v4_expirable_of_zero
           simp [hv4]
         have hok_f : OwedFrameOk c e4 e6 g4 g6 redir f := by
           unfold OwedFrameOk; simp only [f, hnot6, Bool.false_eq_true, ↓reduceIte]
-          exact ⟨by omega, trivial, fun _ => ⟨out, hmean_o, hdf_o, hmf_o, hfo_o⟩, hfh_all⟩
+          exact ⟨by omega, trivial, fun _ => ⟨⟨out, hmean_o, hdf_o, hmf_o, hfo_o⟩, hv4_b⟩, hfh_all⟩
         obtain ⟨hnb_s, hlt14_s, hne0_s, hne127_s⟩ := local4_facts c e4 e6 g4 g6 hok e_src.address hloc_s
         have hsrc_ok : ¬ v4IsThisNetwork src.bv ∧ ¬ v4IsLoopback src.bv := by
           constructor

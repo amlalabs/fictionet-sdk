@@ -40,8 +40,9 @@ def OwedFrameOk (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
   let is6 := decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6)
   let k := if is6 then Whole.key6 f.bytes else Whole.key4 f.bytes
   f.bytes.length ≤ (if is6 then min c.mtu.val 1280 else c.mtu.val) ∧ f.tos = 0 ∧
-  (is6 = false → ∃ d, ipv4Meaning f.bytes false true = some d ∧
+  (is6 = false → (∃ d, ipv4Meaning f.bytes false true = some d ∧
     d.header.df = true ∧ d.header.mf = false ∧ d.header.fragmentOffset.toNat = 0) ∧
+    byteAt f.bytes 0 / 16 = 4) ∧
   ∀ st, PathsInv c redir st → FirstHop (hostOf c e4 e6 g4 g6) st k f.nextHop ∧
     ∃ st', CacheAfterSend (hostOf c e4 e6 g4 g6) st k f.nextHop st' ∧ PathsInv c redir st'
 
@@ -311,7 +312,7 @@ theorem emit_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   · have his6_f : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = false :=
       Bool.eq_false_iff.mpr his6
     have hflen4 : f.bytes.length ≤ c.mtu.val := by simpa [his6_f] using hflen
-    obtain ⟨dg, hdg, hdf, hmf, hfo⟩ := hfv4 his6_f
+    obtain ⟨dg, hdg, hdf, hmf, hfo⟩ := (hfv4 his6_f).1
     have hdg_at : Ipv4Atomic dg := ⟨hdf, hmf, hfo⟩
     have huniq' : Ipv4IdentificationUnique (hostOf c e4 e6 g4 g6).mdl (q.sent4 ++ [(t, dg)]) :=
       id_unique_append_atomic _ t (hostOf_mdl_pos c e4 e6 g4 g6) q.sent4 dg hinv.sent4Atomic hdg_at
@@ -477,7 +478,7 @@ private theorem drain_owed (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
       · have his6_f : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = false :=
           Bool.eq_false_iff.mpr his6
         have hflen4 : f.bytes.length ≤ c.mtu.val := by simpa [his6_f] using hflen
-        obtain ⟨dg, hdg, hdf, hmf, hfo⟩ := hfv4 his6_f
+        obtain ⟨dg, hdg, hdf, hmf, hfo⟩ := (hfv4 his6_f).1
         have hdg_at : Ipv4Atomic dg := ⟨hdf, hmf, hfo⟩
         have huniq1 : Ipv4IdentificationUnique (hostOf c e4 e6 g4 g6).mdl (q.sent4 ++ [(t, dg)]) :=
           id_unique_append_atomic _ t (hostOf_mdl_pos c e4 e6 g4 g6) q.sent4 dg hat hdg_at
