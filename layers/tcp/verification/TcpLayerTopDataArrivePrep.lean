@@ -1211,11 +1211,7 @@ theorem controlOnly_of_row_would_owe_reset {M Bf Rn Rw Ow : Type}
     (hdec : fictionet_proto_tcp.segment.decode net bytes = ok (.Ok decoded))
     (hseg : arrive.seg_of decoded (Slice.len bytes) = ok seg)
     (hfind : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some at_))
-    (hwould : Tcp.row_would_owe_reset mem s at_ seg now1 = ok true)
-    (hut_elig : row.user_timeout_at ≠ seq.FAR →
-      row.user_timeout_ms ≠ seq.FAR ∧
-      (row.send.una.val < row.send.max.val ∨
-       (row.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.probes_unanswered.val))) :
+    (hwould : Tcp.row_would_owe_reset mem s at_ seg now1 = ok true) :
     (tcpHostForm config.receive_bytes key).controlOnly l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
   have hslot := hact.1
@@ -1368,7 +1364,7 @@ theorem controlOnly_of_row_would_owe_reset {M Bf Rn Rw Ow : Type}
   · exact Or.inr (Or.inr (Or.inl (heo_of_lt hgt)))
   · have hut_ne_far : row.user_timeout_at ≠ seq.FAR := fun h => by
       rw [h] at hut_lt_far; exact Nat.lt_irrefl _ hut_lt_far
-    obtain ⟨hut_ms_ne, huna_lt | ⟨hka_ms_ne, _⟩⟩ := hut_elig hut_ne_far
+    obtain ⟨hut_ms_ne, -, huna_lt | ⟨hka_ms_ne, _⟩⟩ := hNB.user_timeout_valid at_ row hslot hut_ne_far
     · exact Or.inr (Or.inr (Or.inl (heo_of_lt huna_lt)))
     · have hss := hact.2.2.2.settings_sync
       refine Or.inr (Or.inr (Or.inr ⟨?_, ?_⟩))

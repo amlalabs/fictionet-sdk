@@ -2443,6 +2443,9 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
     (hr_reopen : row'.reopen = row.reopen)
     (hr_ka_at : row'.keep_alive_at = row.keep_alive_at)
     (hr_ut_at : row'.user_timeout_at = row.user_timeout_at)
+    (hr_ut_ms : row'.user_timeout_ms = row.user_timeout_ms)
+    (hr_ka_ms : row'.keep_alive_ms = row.keep_alive_ms)
+    (hr_probes : row'.probes_unanswered = row.probes_unanswered)
     (hr_now : row'.now = if now1 > row.now then now1 else row.now)
     (hr_def : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val))
     (hr_owes : row.owes = true → row'.owes = true)
@@ -2522,7 +2525,7 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
         row'.recv.irs.val ≤ row'.recv.next.val ∧
         row'.recv.next.val ≤ row'.recv.edge.val ∧
         row'.recv.edge.val - row'.recv.next.val ≤ 1073741824 ∧
-        row'.recv.edge.val < seq.LIMIT.val + 1073741824 ∧
+        row'.recv.edge.val < seq.LIMIT.val - 1 ∧
         (RttProofs.config row'.rtt_config).Valid ∧
         (RttProofs.tcp row'.rtt).Bounded ∧
         1000 ≤ row'.rtt.rto.val ∧ row'.rtt.rto.val ≤ 60000 ∧
@@ -2957,7 +2960,9 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
       · exact hnb.time_wait_only i r0 hs hne
     · intro i r0 hs' hcl
       rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-      · rw [hr_ut_at, hr_ka_at]; exact hnb.user_timeout_valid nm.row row hslot (hr_state ▸ hcl)
+      · rw [hr_ut_at] at hcl
+        rw [hr_ut_ms, hr_state, hr_una, hr_max, hr_ka_ms, hr_probes]
+        exact hnb.user_timeout_valid nm.row row hslot hcl
       · exact hnb.user_timeout_valid i r0 hs hcl
     · intro i r0 hs' hne_far
       rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
