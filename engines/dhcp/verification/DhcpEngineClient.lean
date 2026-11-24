@@ -508,12 +508,15 @@ theorem identifier_is_spec (cfg : ClientConfig) (values x : Slice U8) :
           simp only [Slice.length]
           rw [hx]
           simp
-        simp [h1, hx]
+        simp [hx]
       simp only [h0, ↓reduceIte, hidx, bind_ok, hhw, hfrom, same_u8_spec, hhwv]
       simp only [Option.some.injEq]
       have h1v : (1#usize).val = 1 := rfl
-      by_cases ha : a = cfg.htype <;> by_cases ht : DhcpEngineSend.hwOf cfg = t <;>
-        simp [h1v, hx, ha, ht, eq_comm]
+      by_cases ha : a = cfg.htype
+      · subst ha
+        simp [h1v, hx]
+      · have ha' : cfg.htype ≠ a := fun h => ha h.symm
+        simp [h1v, hx, ha, ha']
 
 /-! ## Option lookup and `Client.identified` ↔ `Dhcp.ClientState.matches` -/
 
