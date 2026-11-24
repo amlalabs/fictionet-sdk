@@ -48,13 +48,13 @@ def table.Between.Insts.Fictionet_engine_dnsTableTestOpen : table.Test
   test := table.Between.Insts.Fictionet_engine_dnsTableTestOpen.test
 }
 
-/-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::remove_opening]:
+/-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::remove_opening]:
     Source: 'engines/dns/src/lib.rs' -/
 def Dns.remove_opening
-  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
-  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
+  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
+  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
   («local» : Endpoint) (remote : Endpoint) :
-  Result (Dns B L S A C Q P X)
+  Result (Dns L S A C Q P X)
   := do
   let (i, a) ←
     table.remove Open.Insts.CoreMarkerCopy

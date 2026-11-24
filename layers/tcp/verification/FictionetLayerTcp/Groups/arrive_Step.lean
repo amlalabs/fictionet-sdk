@@ -8,6 +8,7 @@ public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
+public import FictionetLayerTcp.Groups.arrive_FIN
 public import FictionetLayerTcp.Groups.alive_Conn_idle_acked
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
 public import FictionetLayerTcp.Groups.arrive_ECE
@@ -18,7 +19,6 @@ public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.seq_CYCLE
 public import FictionetLayerTcp.Groups.seq_le32
 public import FictionetLayerTcp.Groups.congestion_icbrt_loop
-public import FictionetLayerTcp.Groups.conn_Conn_owe_challenge_ack
 public import FictionetLayerTcp.Groups.conn_MSL_MS
 public import FictionetLayerTcp.Groups.congestion_loss_threshold
 public import FictionetLayerTcp.Groups.congestion_cubic_on_ece
@@ -37,9 +37,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::arrive::Step]
@@ -187,27 +184,26 @@ def arrive.Conn.arrive_ack
       let low ← seq.sub0 self.send.una i1
       if (ack < low) || (ack > self.send.max)
       then
-        let self1 ←
-          conn.Conn.owe_challenge_ack coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst
-            {
-              self
-                with
-                state := s1,
-                changed := true,
-                send :=
-                  {
-                    self.send
-                      with
-                      window := i1,
-                      wl1 := i2,
-                      wl2 := ack,
-                      max_window := i1,
-                      fin := f
-                  }
-            }
-        ok (arrive.Step.Drop, self1)
+        ok (arrive.Step.Drop,
+          {
+            self
+              with
+              state := s1,
+              ack_owed := true,
+              changed := true,
+              has_rx_ack_window := true,
+              last_rx_ack_window := seg.window,
+              send :=
+                {
+                  self.send
+                    with
+                    window := i1,
+                    wl1 := i2,
+                    wl2 := ack,
+                    max_window := i1,
+                    fin := f
+                }
+          })
       else
         let i3 ← lift (core.convert.num.FromU64U16.from seg.window)
         let offered ← i3 <<< self.agreed.send_shift
@@ -235,6 +231,8 @@ def arrive.Conn.arrive_ack
                 with
                 state := s1,
                 changed := true,
+                has_rx_ack_window := true,
+                last_rx_ack_window := seg.window,
                 send :=
                   {
                     self.send
@@ -308,8 +306,10 @@ def arrive.Conn.arrive_ack
                 { self1 with agreed := { self1.agreed with ecn := e1 } } ack
                 seg.stamps (b5 && b4)
             else
-              if ((ack = self1.send.una) && (seg.text = 0#usize)) &&
-                (self1.send.max > self1.send.una)
+              do
+              let b5 ← arrive.has seg.flags arrive.FIN
+              if (((ack = self1.send.una) && (seg.text = 0#usize)) && (¬ b5))
+                && (self1.send.max > self1.send.una)
               then
                 arrive.Conn.duplicate coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -322,8 +322,19 @@ def arrive.Conn.arrive_ack
               let i5 ← seq.lift_seq self2.recv.next seg.seq
               arrive.Conn.update_window coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                coreconvertAsMutESliceRunInst self2 i5 ack seg.window
-            else ok self2
+                coreconvertAsMutESliceRunInst
+                {
+                  self2
+                    with
+                    has_rx_ack_window := true, last_rx_ack_window := seg.window
+                } i5 ack seg.window
+            else
+              ok
+                {
+                  self2
+                    with
+                    has_rx_ack_window := true, last_rx_ack_window := seg.window
+                }
           let b5 ←
             alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -340,16 +351,26 @@ def arrive.Conn.arrive_ack
             coreconvertAsMutESliceRunInst self4
     else
       ok (arrive.Step.Reset (arrive.Reply.Reset seg.ack),
-        { self with state := s })
+        {
+          self
+            with
+            state := s,
+            has_rx_ack_window := true,
+            last_rx_ack_window := seg.window
+        })
   else
     let low ← seq.sub0 self.send.una self.send.max_window
     if (ack < low) || (ack > self.send.max)
     then
-      let self1 ←
-        conn.Conn.owe_challenge_ack coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst { self with state := s }
-      ok (arrive.Step.Drop, self1)
+      ok (arrive.Step.Drop,
+        {
+          self
+            with
+            state := s,
+            ack_owed := true,
+            has_rx_ack_window := true,
+            last_rx_ack_window := seg.window
+        })
     else
       let i ← lift (core.convert.num.FromU64U16.from seg.window)
       let offered ← i <<< self.agreed.send_shift
@@ -373,7 +394,14 @@ def arrive.Conn.arrive_ack
       if b1
       then
         ok (arrive.Step.Go,
-          { self with state := s, send := { self.send with max_window := i1 } })
+          {
+            self
+              with
+              state := s,
+              has_rx_ack_window := true,
+              last_rx_ack_window := seg.window,
+              send := { self.send with max_window := i1 }
+          })
       else
         let (e, b2) ←
           match self.agreed.ecn with
@@ -416,7 +444,9 @@ def arrive.Conn.arrive_ack
               { self1 with agreed := { self1.agreed with ecn := e1 } } ack
               seg.stamps (b4 && b3)
           else
-            if ((ack = self1.send.una) && (seg.text = 0#usize)) &&
+            do
+            let b4 ← arrive.has seg.flags arrive.FIN
+            if (((ack = self1.send.una) && (seg.text = 0#usize)) && (¬ b4)) &&
               (self1.send.max > self1.send.una)
             then
               arrive.Conn.duplicate coreconvertAsRefBSliceU8Inst
@@ -430,8 +460,19 @@ def arrive.Conn.arrive_ack
             let i2 ← seq.lift_seq self2.recv.next seg.seq
             arrive.Conn.update_window coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst self2 i2 ack seg.window
-          else ok self2
+              coreconvertAsMutESliceRunInst
+              {
+                self2
+                  with
+                  has_rx_ack_window := true, last_rx_ack_window := seg.window
+              } i2 ack seg.window
+          else
+            ok
+              {
+                self2
+                  with
+                  has_rx_ack_window := true, last_rx_ack_window := seg.window
+              }
         let b4 ←
           alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst

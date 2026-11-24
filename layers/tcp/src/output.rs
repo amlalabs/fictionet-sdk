@@ -841,6 +841,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cold]
     #[inline(never)]
     const fn sent_idle_restart(&mut self, idle: u64, rto: u64) {
+        let prev_cwnd = self.congestion.cwnd;
         let algo = self.cc.algorithm;
         match algo {
             Algorithm::Reno => {
@@ -852,6 +853,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 self.congestion = c;
                 self.cc.cubic = cb;
             }
+        }
+        if matches!(self.agreed.ecn, Ecn::On) & (self.congestion.cwnd < prev_cwnd) {
+            self.ecn.cwr_owed = true;
+            self.refresh_cold_mask();
         }
     }
 
@@ -869,6 +874,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         {
             self.ecn.cwr_owed = false;
             self.refresh_cold_mask();
+        }
+        if (self.send_cold.prev_loss_end != 0)
+            & !matches!(self.congestion.recovery, congestion::Recovery::Fast)
+            & (self.send.una == self.send_cold.prev_loss_start)
+            & (self.send.max > self.send_cold.prev_loss_end)
+        {
+            self.send_cold.prev_loss_end = self.send.max;
         }
     }
 
@@ -1120,6 +1132,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if matches!(self.agreed.ecn, Ecn::On) {
             self.ecn.cwr_owed = true;
             self.ecn.reduced_until = self.send.max;
+        }
+        if matches!(self.congestion.recovery, congestion::Recovery::Fast) {
+            self.send_cold.prev_loss_start = self.congestion.recover.saturating_add(1);
+            let span = max64(self.send_cold.loss_flight, 1);
+            self.send_cold.prev_loss_end = self.send.max.saturating_add(span);
         }
         self.refresh_cold_mask();
         let flight = congestion::flight(self.send.una, self.send.max);

@@ -18,9 +18,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::RecvCold> for fictionet_layer_tcp::conn::RecvCold}::eq]:
     Source: 'layers/tcp/src/conn.rs'
@@ -30,7 +27,10 @@ def conn.RecvCold.Insts.CoreCmpPartialEqRecvCold.eq
   if self.consumed = other.consumed
   then
     if self.urgent_signaled = other.urgent_signaled
-    then ok (self.early_last = other.early_last)
+    then
+      if self.ts_recent_at = other.ts_recent_at
+      then ok (self.early_last = other.early_last)
+      else ok false
     else ok false
   else ok false
 

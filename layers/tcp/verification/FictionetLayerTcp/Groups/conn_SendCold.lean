@@ -17,9 +17,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::SendCold]
     Source: 'layers/tcp/src/conn.rs'
@@ -29,5 +26,8 @@ structure conn.SendCold where
   urgent_active : Bool
   rxt : Std.U64
   room : Std.U64
+  prev_loss_start : Std.U64
+  prev_loss_end : Std.U64
+  loss_flight : Std.U64
 
 end fictionet_layer_tcp

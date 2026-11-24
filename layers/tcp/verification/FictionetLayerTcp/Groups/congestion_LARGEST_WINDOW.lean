@@ -34,9 +34,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::congestion::LARGEST_WINDOW]
     Source: 'layers/tcp/src/congestion.rs'
@@ -110,16 +107,18 @@ def arrive.Conn.agree
                  then ok 14#u8
                  else ok shift
       ok (i2, offered_shift, conn.Scaling.On)
-  let (i2, s1, kr, options) ←
+  let (i2, s1, kr, rc, options) ←
     if self.offer_timestamps
     then
       match stamps with
-      | none => ok (self.ts_recent, conn.Stamps.Off, self.karn, 0#u64)
+      | none =>
+        ok (self.ts_recent, conn.Stamps.Off, self.karn, self.recv_cold, 0#u64)
       | some p =>
         let (value, _) := p
         ok (value, conn.Stamps.On, { self.karn with active := false },
+          { self.recv_cold with ts_recent_at := self.now },
           arrive.TIMESTAMPS_LEN)
-    else ok (self.ts_recent, conn.Stamps.Off, self.karn, 0#u64)
+    else ok (self.ts_recent, conn.Stamps.Off, self.karn, self.recv_cold, 0#u64)
   let b ←
     match sack_permitted with
     | fictionet_proto_tcp.segment.Permitted.No => ok false
@@ -159,7 +158,8 @@ def arrive.Conn.agree
               sack := s2
           },
         congestion := c,
-        karn := kr
+        karn := kr,
+        recv_cold := rc
     }
 
 end fictionet_layer_tcp

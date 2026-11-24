@@ -8,6 +8,7 @@ public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.seq_min64
+public import FictionetLayerTcp.Groups.conn_Conn_refresh_cold_mask
 public import FictionetLayerTcp.Groups.congestion_recovery_ack
 public import FictionetLayerTcp.Groups.congestion_flight
 public import FictionetLayerTcp.Groups.congestion_sack_window
@@ -28,9 +29,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::assemble::first_hole]: loop 0:
@@ -192,8 +190,25 @@ def arrive.Conn.recovery_ack
   Result (conn.Conn B E)
   := do
   let c ← congestion.recovery_ack self.congestion acked ack
-  arrive.Conn.recovery_acked coreconvertAsRefBSliceU8Inst
-    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-    coreconvertAsMutESliceRunInst { self with congestion := c }
+  let self1 ←
+    arrive.Conn.recovery_acked coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst { self with congestion := c }
+  if ack > self.congestion.recover
+  then
+    let i ← seq.max64 self1.send_cold.loss_flight 1#u64
+    let end_est ← lift (core.num.U64.saturating_add ack i)
+    let i1 ← seq.max64 end_est self1.send.max
+    conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst
+      {
+        self1
+          with
+          send_cold :=
+            { self1.send_cold with prev_loss_start := ack, prev_loss_end := i1
+            }
+      }
+  else ok self1
 
 end fictionet_layer_tcp

@@ -84,12 +84,6 @@ pub(crate) fn be32(bytes: &[u8], at: usize) -> u32 {
     ((be16(bytes, at) as u32) << 16) | (be16(bytes, at + 2) as u32)
 }
 
-/// The octets hold a whole header (RFC 1035 section 4.1.1, 12 octets) with
-/// QR clear: a query.
-pub fn query_header(bytes: &[u8]) -> bool {
-    (bytes.len() >= 12) & (octet(bytes, 2) < 128)
-}
-
 impl<B: Octets, const R: usize> Message<B, R> {
     /// RFC 1035 section 4.1.1: the ID.
     pub fn id(&self) -> u16 {
@@ -206,57 +200,6 @@ impl<B: Octets, const R: usize> Message<B, R> {
     /// The message carries OPT (RFC 6891 section 6.1.1).
     pub fn has_opt(&self) -> bool {
         self.opt_ttl().is_some()
-    }
-
-    /// OPT names an EDNS version other than 0: VERSION is the second octet
-    /// of OPT's TTL (RFC 6891 section 6.1.3).
-    fn other_version(&self) -> bool {
-        match self.opt_ttl() {
-            Some(ttl) => (ttl >> 16) & 255 != 0,
-            None => false,
-        }
-    }
-
-    /// QTYPE of the question that ends the question section (RFC 1035
-    /// section 4.1.2: the four octets before its end are QTYPE and QCLASS).
-    fn last_question_type(&self) -> u16 {
-        let end = self.question_end as usize;
-        if end < 4 {
-            return 0;
-        }
-        be16(self.octets.octets(), end - 4)
-    }
-
-    /// `immediateError`: the RCODE a server returns for a query at once,
-    /// before any zone is read, in the spec's order. FORMERR (1) for
-    /// several questions in a standard query (RFC 9619 section 4); BADVERS (16) for an EDNS
-    /// version other than 0 (RFC 6891 section 6.1.3); NOTIMP (4) for
-    /// another opcode (RFC 1035 section 4.1.1); FORMERR for a query with no
-    /// question; REFUSED (5) for a zone transfer (QTYPE 251 or 252), which
-    /// this server does not offer. None for a query to answer. A message
-    /// with two OPT records never decodes (the codec refuses it,
-    /// `multipleOpt`), so it reaches the server as a malformed message and
-    /// gets FORMERR with OPT there (RFC 6891 sections 6.1.1 and 7).
-    pub fn immediate_error(&self) -> Option<u16> {
-        let opcode = self.opcode();
-        let questions = self.question_count();
-        if (opcode == 0) & (questions > 1) {
-            return Some(1);
-        }
-        if self.other_version() {
-            return Some(16);
-        }
-        if opcode != 0 {
-            return Some(4);
-        }
-        if questions != 1 {
-            return Some(1);
-        }
-        let qtype = self.last_question_type();
-        if (qtype == 251) | (qtype == 252) {
-            return Some(5);
-        }
-        None
     }
 
     /// RFC 6891 section 6.1.3: the 12-bit RCODE, the high octet of OPT's
