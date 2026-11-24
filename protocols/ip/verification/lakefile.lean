@@ -100,3 +100,5 @@ package protoIp where
 
 @[default_target] lean_lib Ipv6EncodeTail
 @[default_target] lean_lib Ipv6EncodeSpans
+
+@[default_target] lean_lib Ipv6EncodeFacts2
