@@ -9,6 +9,7 @@ public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
 public import FictionetLayerTcp.Groups.ring_Ring_clear
 public import FictionetLayerTcp.Groups.output_Built
@@ -120,15 +121,41 @@ def user.Conn.close
             send := { self.send with fin := conn.Fin.Queued }
         })
     | conn.State.Established =>
-      ok (core.result.Result.Ok (),
-        {
-          self
-            with
-            state := conn.State.FinWait1,
-            owes := true,
-            changed := true,
-            send := { self.send with fin := conn.Fin.Queued }
-        })
+      let b ←
+        alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
+          {
+            self
+              with
+              state := conn.State.FinWait1,
+              owes := true,
+              send := { self.send with fin := conn.Fin.Queued }
+          }
+      if b
+      then
+        let self1 ←
+          alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
+            {
+              self
+                with
+                state := conn.State.FinWait1,
+                owes := true,
+                send := { self.send with fin := conn.Fin.Queued }
+            }
+        ok (core.result.Result.Ok (), { self1 with changed := true })
+      else
+        ok (core.result.Result.Ok (),
+          {
+            self
+              with
+              state := conn.State.FinWait1,
+              owes := true,
+              changed := true,
+              send := { self.send with fin := conn.Fin.Queued }
+          })
     | conn.State.FinWait1 =>
       ok (core.result.Result.Ok (),
         {
