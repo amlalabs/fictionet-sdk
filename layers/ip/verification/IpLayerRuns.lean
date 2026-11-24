@@ -125,6 +125,29 @@ theorem step_remove {q q' : Whole.State} {e : Whole.Ev} {k : Key}
     refine ⟨?_, ?_, _, by assumption⟩
     all_goals first | rfl | simp_all
 
+/-- The three IPv4 events that end a reassembly by taking the datagram out of it are the same from a state with
+nothing held and from the one where that reassembly is the held one: `held` only ever ends up cleared. -/
+theorem step_completeReasm4_held {q q' : Whole.State} {k : Key} {full link out}
+    (hq : q.held = none) (hs : Whole.Step cfg ch q (.completeReasm4 k full link out) q') :
+    Whole.Step cfg ch { q with held := some k } (.completeReasm4 k full link out) q' := by
+  cases q; dsimp only at hq; subst hq
+  simp only [Whole.Step] at hs ⊢
+  simpa using hs
+
+theorem step_completeReasmIcmp4_held {q q' : Whole.State} {k : Key} {now full link out act owe}
+    (hq : q.held = none) (hs : Whole.Step cfg ch q (.completeReasmIcmp4 now k full link out act owe) q') :
+    Whole.Step cfg ch { q with held := some k } (.completeReasmIcmp4 now k full link out act owe) q' := by
+  cases q; dsimp only at hq; subst hq
+  simp only [Whole.Step] at hs ⊢
+  simpa using hs
+
+theorem step_dropReasm4_held {q q' : Whole.State} {k : Key}
+    (hq : q.held = none) (hs : Whole.Step cfg ch q (.dropReasm4 k) q') :
+    Whole.Step cfg ch { q with held := some k } (.dropReasm4 k) q' := by
+  cases q; dsimp only at hq; subst hq
+  simp only [Whole.Step] at hs ⊢
+  simpa using hs
+
 theorem touches_cases (e : Whole.Ev) (ht : TouchesReasm e) :
     (∃ k, removes e = some k) ∨ (∃ now p link, e = .frag4 now p link) ∨
       (∃ now p g pos fld, e = .frag6 now p g pos fld) := by

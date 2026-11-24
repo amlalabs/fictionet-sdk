@@ -1,4 +1,5 @@
 import IpLayerV4Reasm
+import IpLayerV4EndSlot
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerReassemble
@@ -128,7 +129,7 @@ private theorem v4_fragment_finish_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       owed := hinv_eff.owed, icmpCountHalf := hinv_eff.icmpCountHalf, icmpSize := hinv_eff.icmpSize,
       owedOk := hinv_eff.owedOk, limit := hinv_eff.limit, limit4 := hinv_eff.limit4,
       limitNow := hinv_eff.limitNow, paths := hinv_eff.paths,
-      sent4Atomic := hinv_eff.sent4Atomic, heldNone := hinv_eff.heldNone, defaults := hinv_eff.defaults, frozen := hinv_eff.frozen_of rfl rfl rfl rfl rfl, sound := hinv_eff.sound }
+      sent4Atomic := hinv_eff.sent4Atomic, heldNone := hinv_eff.heldNone, defaults := hinv_eff.defaults, frozen := hinv_eff.frozen_of rfl rfl rfl rfl rfl, sound := hinv_eff.sound, v4Live := hinv_eff.v4Live }
   have hnf_c : ∀ ssx, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r_cur.slots = ok ssx →
       ∀ (h : atIdx.val < ssx.val.length), (ssx.val[atIdx.val]'h).phase ≠ .Free := by
     intro ssx hssx h0; rw [hssc, Result.ok.injEq] at hssx; subst hssx
@@ -872,7 +873,7 @@ theorem v4_fragment_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           owed := hinv_eff.owed, icmpCountHalf := hinv_eff.icmpCountHalf, icmpSize := hinv_eff.icmpSize,
           owedOk := hinv_eff.owedOk, limit := hinv_eff.limit, limit4 := hinv_eff.limit4,
           limitNow := hinv_eff.limitNow, paths := hinv_eff.paths,
-          sent4Atomic := hinv_eff.sent4Atomic, heldNone := hinv_eff.heldNone, defaults := hinv_eff.defaults, frozen := hinv_eff.frozen_of rfl rfl rfl rfl rfl, sound := hinv_eff.sound }⟩
+          sent4Atomic := hinv_eff.sent4Atomic, heldNone := hinv_eff.heldNone, defaults := hinv_eff.defaults, frozen := hinv_eff.frozen_of rfl rfl rfl rfl rfl, sound := hinv_eff.sound, v4Live := hinv_eff.v4Live }⟩
     -- Prefix reduction of `v4.fragment` up to `ends`:
     have hfrag_prefix : v4.fragment mem s now link p = (do
         let (b1, r1) ← reasm.Reassembly.ends mem r0 atIdx endU h.more_fragments

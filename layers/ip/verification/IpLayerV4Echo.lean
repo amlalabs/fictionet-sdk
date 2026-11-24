@@ -462,7 +462,7 @@ theorem send_echo_with_route_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     ∃ h', v4.send_echo_with_route mem s.host from_ route request data = ok h' ∧
       h'.limit.last = s.host.limit.last ∧ h'.now = s.host.now ∧
       ((hop4For c e4 (redirOf s.host) from_ route.dst 0#u8 = none ∧ h' = s.host) ∨
-       (0 < s.host.icmp.len.val ∧ h' = s.host) ∨
+       (s.host.icmp.len.val = s.host.icmp.count.val ∧ h' = s.host) ∨
        (∃ nh f out pay_w,
           hop4For c e4 (redirOf s.host) from_ route.dst 0#u8 = some nh ∧
           f.bytes.length ≤ c.mtu.val ∧
@@ -563,7 +563,7 @@ theorem send_echo_with_route_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     by_cases hfull : s.host.icmp.len.val = s.host.icmp.count.val
     · obtain ⟨slot_back, hslot_op, hback_eq⟩ :=
         IpLayerQueue.slot_full mem s.host.icmp q.owed hinv.owed hinv.icmpCountHalf hfull
-      refine ⟨s.host, ?_, rfl, rfl, Or.inr (Or.inl ⟨by omega, rfl⟩)⟩
+      refine ⟨s.host, ?_, rfl, rfl, Or.inr (Or.inl ⟨hfull, rfl⟩)⟩
       unfold v4.send_echo_with_route
       refine step_bind hi_c4 ?_
       refine step_bind hopt_len ?_
@@ -781,7 +781,7 @@ theorem send_echo_with_route_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             · exact hinv.owedOk fr hm
             · exact howed_f
           limit := hinv.limit, limit4 := hinv.limit4, limitNow := hinv.limitNow, paths := hinv.paths,
-          sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, defaults := hinv.defaults, frozen := hinv.frozen_of rfl rfl rfl hcnt_eq' rfl, sound := hinv.sound }
+          sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, defaults := hinv.defaults, frozen := hinv.frozen_of rfl rfl rfl hcnt_eq' rfl, sound := hinv.sound, v4Live := hinv.v4Live }
       have hx_enc : Icmp4Encodes (.echoReply 0 request.identifier.bv request.sequence.bv (wire pay.val)) dg.payload := by
         rw [hpay4]
         have hbv16 : ∀ u : U16, BitVec.ofNat 16 u.val = u.bv := fun u =>
@@ -816,7 +816,7 @@ theorem v4_echo_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (t : Nat) :
     ∃ h', v4.echo mem s.host h req p = ok h' ∧
       h'.limit.last = s.host.limit.last ∧ h'.now = s.host.now ∧
-      ((0 < s.host.icmp.len.val ∧ IpInv mem c e4 e6 g4 g6 { s with host := h' } q) ∨
+      ((s.host.icmp.len.val = s.host.icmp.count.val ∧ IpInv mem c e4 e6 g4 g6 { s with host := h' } q) ∨
        (∃ act owe,
           Answer4 (hostOf c e4 e6 g4 g6) ipChoices t q.paths w link act owe q.paths ∧
           IpInv mem c e4 e6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe })) := by
@@ -957,7 +957,7 @@ theorem v4_echo_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             else ok data
           v4.send mem s.host (h.destination, h.source) (.V4EchoReply req) data1) = ok h' ∧
       h'.limit.last = s.host.limit.last ∧ h'.now = s.host.now ∧
-      ((0 < s.host.icmp.len.val ∧ IpInv mem c e4 e6 g4 g6 { s with host := h' } q) ∨
+      ((s.host.icmp.len.val = s.host.icmp.count.val ∧ IpInv mem c e4 e6 g4 g6 { s with host := h' } q) ∨
        (∃ act owe,
           Answer4 (hostOf c e4 e6 g4 g6) ipChoices t q.paths w link act owe q.paths ∧
           IpInv mem c e4 e6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe })) := by
@@ -1092,8 +1092,8 @@ theorem v4_echo_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               fun ⟨e, he⟩ => False.elim (hno_err e he)⟩, fun h => absurd hia h⟩
           · have : { q with owed := q.owed ++ [] } = q := by cases q; simp
             rw [this]; exact hinv'
-        · -- Queue full: `0 < s.host.icmp.len.val`!
-          exact ⟨h', hdir_run, congrArg icmp.Limit.last hlim', hnow', Or.inl ⟨by omega, hinv'⟩⟩
+        · -- Queue full: nothing is queued.
+          exact ⟨h', hdir_run, congrArg icmp.Limit.last hlim', hnow', Or.inl ⟨hfull, hinv'⟩⟩
       · -- Reply frame `f` queued!
         obtain ⟨hmay_o, hndir_o, h0o, h127o, hlimo, hmco, hceo⟩ :=
           hmay_send_of h.source out hnf httl_o hsrc_o hdst_o
