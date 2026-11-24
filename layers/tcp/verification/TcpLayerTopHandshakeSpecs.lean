@@ -1205,6 +1205,7 @@ theorem rowMatchesInc_of_toHostLog_eq {Bf Rn : Type}
     not_ended := h.not_ended
     not_awaiting_rst := h.not_awaiting_rst
     not_pending_abort := h.not_pending_abort
+    no_owed_rst := h.no_owed_rst
     no_pending_obl := h.no_pending_obl
     pair_eq := h.pair_eq
     phase_eq := h.phase_eq
@@ -1218,6 +1219,7 @@ theorem rowMatchesInc_of_toHostLog_eq {Bf Rn : Type}
     snd_sync := h.snd_sync
     rcv_sync := h.rcv_sync
     agreed_sync := h.agreed_sync
+    our_syns_ws := h.our_syns_ws
     ts_sync := h.ts_sync
     settings_sync := h.settings_sync
     sent_before := h.sent_before
@@ -1398,6 +1400,9 @@ theorem step_noop_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
     · exact
         { count_ok := hrows.count_ok
           gen_mono := fun i row g hslot hmem => hrows.gen_mono i row g hslot (by rwa [htohl_eq] at hmem)
+          cold_mask_sound := hrows.cold_mask_sound
+          reopen_no_syn_data := fun nm hnm => hrows.reopen_no_syn_data nm (by rwa [htohl_eq] at hnm)
+          all_syns_ws := fun nm hnm => hrows.all_syns_ws nm (by rwa [htohl_eq] at hnm)
           slot_wf := fun i row hslot => by
             have hwf := hrows.slot_wf i row hslot
             refine ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
@@ -1422,12 +1427,13 @@ theorem step_noop_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
                 hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
                 inc, hlast, rowMatchesInc_of_toHostLog_eq htohl_eq hrm, hpos⟩
           closed_inc_ended := fun nm hnm inc hinc hna => by
-            obtain ⟨hend, ⟨net, hnet, het, how, hpa, hfa, htw, hnp, hcl, hab, hre, hao⟩, hack⟩ :=
+            obtain ⟨hend, ⟨net, hnet, het, how, hpa, htw, hnp, hcl, hab, hre, hao⟩, hack⟩ :=
               hrows.closed_inc_ended nm (by rwa [htohl_eq] at hnm) inc hinc (fun h => hna (hown_mpr nm inc h))
-            exact ⟨hend, ⟨net, hnet, het, how, hpa,
-                finishedAckOkCalls_mono (fun e he => List.mem_append_left _ he) hfa,
-                htw, hnp, hcl, hab, hre, hao⟩,
-              fun hrec => ackDeadlinesOkCalls_mono (fun e he => List.mem_append_left _ he) (hack (hrec_back hrec))⟩
+            exact ⟨hend, ⟨net, hnet, het, how, hpa, htw, hnp, hcl, hab, hre, hao⟩,
+              fun hrec =>
+                let ⟨h1, h2⟩ := hack (hrec_back hrec)
+                ⟨ackDeadlinesOkCalls_mono (fun e he => List.mem_append_left _ he) h1,
+                 finishedAckOkCalls_mono (fun e he => List.mem_append_left _ he) h2⟩⟩
           unique_tcb := hrows.unique_tcb
           unique_listen := hrows.unique_listen }
     · exact

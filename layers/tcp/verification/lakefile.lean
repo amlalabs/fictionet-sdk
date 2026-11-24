@@ -107,6 +107,15 @@ package layerTcp where
 -- Recoverability of the host log: the delete step through HostReads (shared by Phases 1-4).
 @[default_target] lean_lib TcpLayerTopRecoverable
 
+-- Invariant-independent RFC endpoint-trace and HostReads snoc preservation lemmas (shared by Phases 2-3).
+@[default_target] lean_lib TcpLayerTopDataRfc
+
+-- Pure TcpProtoSpec preservation for STATUS / setting user calls (shared by Phases 1-4).
+@[default_target] lean_lib TcpLayerTopHandshakeUserTrace
+
+-- Pure TcpProtoSpec reclaim-close & finishing lemmas (shared by Phases 1-4).
+@[default_target] lean_lib TcpLayerTopHandshakeReclaim
+
 -- Phase 1 (Handshake) per-function *_spec lemmas and no-op steppers.
 @[default_target] lean_lib TcpLayerTopHandshakeSpecs
 
@@ -121,8 +130,7 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeConnOps
 @[default_target] lean_lib TcpLayerTopHandshakeArriveBase
 @[default_target] lean_lib TcpLayerTopHandshakeTrace
-@[default_target] lean_lib TcpLayerTopHandshakeUserTrace
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentSpecs
 @[default_target] lean_lib TcpLayerTopHandshakeHostLog
 @[default_target] lean_lib TcpLayerTopHandshakeOnTime
-@[default_target] lean_lib TcpLayerTopHandshakeReclaim
+@[default_target] lean_lib TcpLayerTopHandshakeStatusSet

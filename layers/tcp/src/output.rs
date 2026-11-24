@@ -227,9 +227,31 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         match self.state {
             State::Closed | State::Listen | State::TimeWait => segment_or_nothing(self.plan_ack()),
             State::SynSent => segment_or_nothing(self.plan_syn(SYN)),
-            State::SynReceived => segment_or_nothing(self.plan_syn(SYN | ACK)),
+            State::SynReceived => self.plan_syn_received(),
             _ => self.plan_open(),
         }
+    }
+
+    /// Cold-path planner for `SYN-RECEIVED`: emits the `SYN,ACK` while unsent,
+    /// or sends the queued FIN when no data is pending (RFC 9293 §3.10.4),
+    /// else any owed ACK.
+    #[cold]
+    #[inline(never)]
+    const fn plan_syn_received(&self) -> Planned {
+        if self.send.next == self.send.iss {
+            return segment_or_nothing(self.plan_syn(SYN | ACK));
+        }
+        if matches!(self.send.fin, Fin::Queued) && (self.send.buffer.len == 0) {
+            if self.ecn.timer_hold {
+                return Planned::Held;
+            }
+            return Planned::Segment(Plan {
+                flags: FIN | ACK,
+                seq: self.send.next,
+                text: 0,
+            });
+        }
+        segment_or_nothing(self.plan_ack())
     }
 
     /// The SYN or SYN,ACK while it is not yet sent or is due again.

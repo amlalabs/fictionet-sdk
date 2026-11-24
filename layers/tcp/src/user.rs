@@ -522,11 +522,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 self.close_row();
             }
             State::SynReceived => {
+                // Queue the FIN and stay in SYN-RECEIVED until the FIN is
+                // actually sent on the wire (`after_fin_sent` transitions to
+                // FIN-WAIT-1) or the peer's ACK completes the handshake
+                // (`arrive_ack` transitions to FIN-WAIT-1), RFC 9293 §3.10.4.
                 self.send.fin = Fin::Queued;
                 self.owes = true;
-                if self.send.buffer.len == 0 {
-                    self.state = State::FinWait1;
-                }
             }
             State::Established => {
                 self.send.fin = Fin::Queued;

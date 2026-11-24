@@ -564,6 +564,7 @@ theorem mem_toHostLog_of_own_time {recvCap : Usize} {key : Std.Array U8 32#usize
     | abortOwe _ _ _ _ _ => exact False.elim (by cases he_own.2)
     | hostRefused _ _ _ => exact False.elim (by cases he_own.2)
     | localSetting _ _ => exact False.elim (by cases he_own.2)
+    | upperRefusal _ => exact False.elim (by cases he_own.2)
 
 /-- Step `TcpTopRel`, `At`, and `OnTime` across any single `.host he` event
 where `he` is NOT `.conn` and carries no deferred reply (`.discarded`,
@@ -1061,6 +1062,7 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       not_ended := hrm.not_ended
       not_awaiting_rst := hrm.not_awaiting_rst
       not_pending_abort := hrm.not_pending_abort
+      no_owed_rst := hrm.no_owed_rst
       no_pending_obl := hrm.no_pending_obl
       pair_eq := hrm.pair_eq
       phase_eq := hrm.phase_eq
@@ -1078,6 +1080,7 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       snd_sync := hrm.snd_sync
       rcv_sync := hrm.rcv_sync
       agreed_sync := hrm.agreed_sync
+      our_syns_ws := hrm.our_syns_ws
       ts_sync := hrm.ts_sync
       settings_sync := hrm.settings_sync
       sent_before := hrm.sent_before
@@ -1092,6 +1095,7 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       not_ended := hrm.not_ended
       not_awaiting_rst := hrm.not_awaiting_rst
       not_pending_abort := hrm.not_pending_abort
+      no_owed_rst := hrm.no_owed_rst
       no_pending_obl := hrm.no_pending_obl
       pair_eq := hrm.pair_eq
       phase_eq := hrm.phase_eq
@@ -1109,6 +1113,7 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       snd_sync := hrm.snd_sync
       rcv_sync := hrm.rcv_sync
       agreed_sync := hrm.agreed_sync
+      our_syns_ws := hrm.our_syns_ws
       ts_sync := hrm.ts_sync
       settings_sync := hrm.settings_sync
       sent_before := hrm.sent_before
@@ -1157,6 +1162,9 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     · exact
         { count_ok := hrows.count_ok
           gen_mono := fun i row g hslot hmem => hrows.gen_mono i row g hslot (by rwa [hnames] at hmem)
+          cold_mask_sound := hrows.cold_mask_sound
+          reopen_no_syn_data := fun nm hnm => hrows.reopen_no_syn_data nm (by rwa [← hnames])
+          all_syns_ws := fun nm hnm => hrows.all_syns_ws nm (by rwa [← hnames])
           slot_wf := fun i row hslot => by
             have hwf := hrows.slot_wf i row hslot
             refine ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
@@ -1181,12 +1189,13 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
                 hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
                 inc, hlast, hrow_match_mp _ _ _ hrm, hpos⟩
           closed_inc_ended := fun nm hnm inc hinc hna => by
-            obtain ⟨hend, ⟨net, hnet, het, how, hpa, hfa, htw, hnp, hcl, hab, hre, hao⟩, hack⟩ :=
+            obtain ⟨hend, ⟨net, hnet, het, how, hpa, htw, hnp, hcl, hab, hre, hao⟩, hack⟩ :=
               hrows.closed_inc_ended nm (by rwa [← hnames]) inc hinc (fun h => hna (hown_mpr nm inc h))
-            exact ⟨hend, ⟨net, hnet, het, how, hpa,
-                finishedAckOkCalls_mono (fun e he' => List.mem_append_left _ he') hfa,
-                htw, hnp, hcl, hab, hre, hao⟩,
-              fun hrec => ackDeadlinesOkCalls_mono (fun e he' => List.mem_append_left _ he') (hack (hrec_back hrec))⟩
+            exact ⟨hend, ⟨net, hnet, het, how, hpa, htw, hnp, hcl, hab, hre, hao⟩,
+              fun hrec =>
+                let ⟨h1, h2⟩ := hack (hrec_back hrec)
+                ⟨ackDeadlinesOkCalls_mono (fun e he' => List.mem_append_left _ he') h1,
+                 finishedAckOkCalls_mono (fun e he' => List.mem_append_left _ he') h2⟩⟩
           unique_tcb := hrows.unique_tcb
           unique_listen := hrows.unique_listen }
     · exact
