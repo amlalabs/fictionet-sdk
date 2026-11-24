@@ -130,8 +130,7 @@ theorem sndState_snoc_replyRst (a : Agreed) (p : List Event) :
 
 theorem owedStep_sent_rst (a : Agreed) (p : List Event) (tx : Tx) (o : Segment)
     (rest : List Reply) :
-    owedStep a (.rst o :: rest) (p, .sent tx) = rest := by
-  simp [owedStep, Reply.isAck]
+    owedStep a (.rst o :: rest) (p, .sent tx) = rest := rfl
 
 theorem owedReplies_snoc_replyRst (a : Agreed) (p : List Event) (rest : List Reply)
     (howed : owedReplies a p = .rst sIn :: rest) :
