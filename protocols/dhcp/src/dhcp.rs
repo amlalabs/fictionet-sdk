@@ -1252,10 +1252,11 @@ const fn begins_with_cookie(value: &[u8]) -> bool {
     value[3] == 99
 }
 
-/// Whether `value` is encoded as "Encapsulated vendor-specific options"
-/// (RFC 2132 §8.4): code/length/value fields "of identical syntax to the
-/// DHCP options field", no option running past the end of `value`, and
-/// no "magic cookie" field at its start.
+/// Whether `value` is "Encapsulated vendor-specific options" (RFC 2132 §8.4).
+///
+/// That is code/length/value fields "of identical syntax to the DHCP
+/// options field", no option running past the end of `value`, and no
+/// "magic cookie" field at its start.
 #[must_use]
 pub fn encapsulated(value: &[u8]) -> bool {
     if begins_with_cookie(value) {
