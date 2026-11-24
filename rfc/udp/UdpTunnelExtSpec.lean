@@ -2,9 +2,11 @@
 # UDP zero-checksum tunnels: the tunnel protocol's own requirements (optional)
 
 RFC 6936 section 5 states requirements on protocols and tunnel
-encapsulations that use a zero UDP checksum over IPv6: "This section defines
-requirements and recommendations for protocols and tunnel encapsulations
-that make use of a zero UDP checksum". They bind the tunnel protocol and its
+encapsulations that use a zero UDP checksum over IPv6: "This section is an
+applicability statement that identifies requirements and recommendations for
+protocols and tunnel encapsulations that are transported over an IPv6
+transport flow (e.g., a tunnel) that does not perform a UDP checksum
+calculation to verify the integrity at the transport endpoints". They bind the tunnel protocol and its
 deployment (its corruption rate, its own integrity checks, keepalives,
 fallback), not UDP: each rule here is a proposition over a
 `TunnelAssessment`, a description of a tunnel protocol, and over no

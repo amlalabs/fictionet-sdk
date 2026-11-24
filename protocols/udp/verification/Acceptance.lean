@@ -435,8 +435,11 @@ protocol that uses zero UDP checksums: `layers/udp` enables no tunnel mode
 `UdpLayerRfc.no_tunnel`). On 2026-11-24 they moved, unchanged, to their own
 optional spec, `UdpTunnelExtSpec`, listed below as optional, not implemented.
 * `Udp.TunnelRequirements` (RFC 6936 section 5 items 3-5; RFC 8085 3.4.1):
-  "This section defines requirements and recommendations for protocols and
-  tunnel encapsulations that make use of a zero UDP checksum". The spec makes
+  "This section is an applicability statement that identifies requirements
+  and recommendations for protocols and tunnel encapsulations that are
+  transported over an IPv6 transport flow (e.g., a tunnel) that does not
+  perform a UDP checksum calculation to verify the integrity at the transport
+  endpoints". The spec makes
   it a field of `Udp.TunnelMode` (`requirements`), so whoever enables a
   tunnel mode must supply the proof for that tunnel protocol; the UDP code
   takes it as given and cannot establish it.
