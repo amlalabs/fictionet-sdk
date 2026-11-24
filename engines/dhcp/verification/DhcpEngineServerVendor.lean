@@ -417,8 +417,19 @@ theorem cfg_enc (c : server.config.Config) (h : server.config.sound c = ok true)
     have hcode := List.find?_some hr
     simp only [Bool.and_eq_true, beq_iff_eq] at hcode
     exact enc r.code r.value hcode.2 (hok.classes r hmem).2.inside (hv.classes r hmem).2
-  · simp only [specCfg, Option.map_eq_some_iff] at hw
-    obtain ⟨r, hr, rfl⟩ := hw
+  · have h43 : ∀ sn, poolTimerOf c.pools.val sn 43 = none := by
+      intro sn
+      unfold poolTimerOf
+      split <;> simp
+    simp only [specCfg, h43] at hw
+    generalize hf : List.find? (fun r => networkOf c.pools.val r.pool == some sn &&
+      oct r.code == 43) c.subnets.val = f at hw
+    cases f with
+    | none => simp at hw
+    | some r =>
+    have hr := hf
+    simp at hw
+    subst hw
     have hmem := List.mem_of_find?_eq_some hr
     have hcode := List.find?_some hr
     simp only [Bool.and_eq_true, beq_iff_eq] at hcode

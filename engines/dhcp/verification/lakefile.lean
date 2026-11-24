@@ -161,6 +161,8 @@ package engineDhcp where
 
 @[default_target] lean_lib DhcpEngineServerTotalGrant
 
+@[default_target] lean_lib DhcpEngineServerOutLen
+
 @[default_target] lean_lib DhcpEngineServerTotalDiscover
 
 @[default_target] lean_lib DhcpEngineServerTotalRequest
