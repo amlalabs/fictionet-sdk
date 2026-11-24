@@ -141,7 +141,13 @@ theorem nak_contract {M B O D : Type} (inst : server.Memory M B O D) :
   change mm.broadcast = _ at hbr
   simp only [isAck, isNak, Bool.false_eq_true, ↓reduceIte, true_and] at hci hsi hbr
   have hyi' : mm.yiaddr = 0 := by rw [hyi]; rfl
-  refine ⟨hnle, by rw [hmsg, hmt]; rfl, ?_⟩
+  refine ⟨⟨hnle, by rw [hmsg, hmt]; rfl, ?_⟩, ?h56⟩
+  case h56 =>
+    have h56 : mm.opts 56 = some (octs (msgText .Nak)) := by
+      rw [hopts, ← oct56]
+      exact optsOf_unique _ 56#u8 _ (by simp [nakItems, closingItems]) (nakItems_nodup r w)
+    rw [hmsg]
+    simp [Dhcp.Message.has, h56]
   unfold Dhcp.ServerReplyOk
   dsimp only
   rw [hmsg]

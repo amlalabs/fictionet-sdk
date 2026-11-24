@@ -111,7 +111,7 @@ def Holds {M B O D : Type} (inst : server.Memory M B O D) (config : server.confi
   (∀ x, replyOf m o out' = some x →
     (∀ want, (specCfg config).SelectOk
         (bindingFor (specCfg config) (dbOf inst s) m (ip iface) x.1)
-        (Dhcp.netOf m (ip iface)) m want → Dhcp.ServerSendShould want x.1 none x.2.1) ∧
+        (Dhcp.netOf m (ip iface)) m want → Dhcp.ServerSendShould (selfOf config) want x.1 none x.2.1) ∧
     (x.1 = .ackRequest m → m.has 54 = true → ∃ h ∈ offersOf inst s,
       scopedOf config.pools.val h.pool h.key = (specCfg config).key m (ip iface) ∧
       UInt32.ofNat h.xid.val = m.xid ∧
@@ -247,7 +247,8 @@ def GrantContract : Prop :=
     (∀ e ∈ params.entries.val.take params.count.val, Dhcp.isConfigParam (oct e.code) = true) ∧
     (msgOf b).has 56 = true ∧
     ∀ want, (specCfg c).SelectOk (db.binding ((specCfg c).key m rx)) (Dhcp.netOf m rx) m want →
-      Dhcp.TimersReturned want m (msgOf b)
+      Dhcp.TimersReturned (selfOf c) want (match answer with | .Offer => .offer m | _ => .ackRequest m)
+        (msgOf b)
 
 /-- `nak`: a DHCPNAK to a DHCPREQUEST meets `ServerReplyOk`, from any
 state (a DHCPNAK carries no parameters). -/

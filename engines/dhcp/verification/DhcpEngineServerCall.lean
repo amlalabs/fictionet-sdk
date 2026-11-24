@@ -88,31 +88,31 @@ theorem receive_answers {M B O D : Type} {inst : server.Memory M B O D}
         cases hk : r.kind with
         | Discover =>
           rw [hk] at h
-          exact hd config s r _ iface out o s' out' prem hk h
+          exact (hd config s r _ iface out o s' out' prem hk h).1
         | Request =>
           rw [hk] at h
-          exact hq config s r _ iface out o s' out' prem hk h
+          exact (hq config s r _ iface out o s' out' prem hk h).1
         | Decline =>
           rw [hk] at h
           obtain ⟨⟨o1, x1⟩, hc, h⟩ := DhcpEncode.bind_eq_ok h
           change ok (o1, x1, out) = ok (o, s', out') at h
           simp only [ok.injEq, Prod.mk.injEq] at h
           obtain ⟨rfl, rfl, rfl⟩ := h
-          exact hl config s r _ iface out o1 x1 prem hk hc
+          exact (hl config s r _ iface out o1 x1 prem hk hc).1
         | Release =>
           rw [hk] at h
           obtain ⟨⟨o1, x1⟩, hc, h⟩ := DhcpEncode.bind_eq_ok h
           change ok (o1, x1, out) = ok (o, s', out') at h
           simp only [ok.injEq, Prod.mk.injEq] at h
           obtain ⟨rfl, rfl, rfl⟩ := h
-          exact he config s r _ iface out o1 x1 prem hk hc
+          exact (he config s r _ iface out o1 x1 prem hk hc).1
         | Inform =>
           rw [hk] at h
           obtain ⟨⟨o1, x1⟩, hc, h⟩ := DhcpEncode.bind_eq_ok h
           change ok (o1, s, x1) = ok (o, s', out') at h
           simp only [ok.injEq, Prod.mk.injEq] at h
           obtain ⟨rfl, rfl, rfl⟩ := h
-          exact hi config s r _ iface out o1 x1 prem hk hc
+          exact (hi config s r _ iface out o1 x1 prem hk hc).1
         | Offer =>
           rw [hk] at h
           simp only [ok.injEq, Prod.mk.injEq] at h
@@ -174,7 +174,7 @@ theorem call_contract {M B O D : Type} {inst : server.Memory M B O D}
         subst hs
         exact ⟨hinv, le_refl _, rfl, rfl⟩
       | true =>
-        obtain ⟨hinv', hnow, htick⟩ := ht config s ms s' laws hinv hcall
+        obtain ⟨hinv', hnow, htick, -⟩ := ht config s ms s' laws hinv hcall
         exact ⟨hinv', hnow, htick, rfl, rfl, rfl⟩
   | recv payload iface out =>
     cases a with
