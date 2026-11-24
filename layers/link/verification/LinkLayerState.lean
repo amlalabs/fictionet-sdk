@@ -1593,7 +1593,7 @@ theorem StateInv.flush_one {c : _root_.Link.Calls.Config} {s : ArrayLink}
                nd := { q.nd with missedDeadline := m } } := by
     refine ⟨{ q.arp with table := q.arp.table.erase (e, a) }, m, ?_, hm, rfl, ?_⟩
     · exact ⟨le_refl _, hmem, hexp, rfl⟩
-    · intro _ _ _ h; cases h
+    · exact ⟨(fun _ _ _ h => by cases h), Or.inr inv.bareIp_false⟩
   refine ⟨m, hstep, ?_⟩
   have hne_ea : ∀ ea : _root_.Link.Arp.Entry × Nat,
       q.arp.clock < ea.2 + c.station.timeout → ea ≠ (e, a) := by

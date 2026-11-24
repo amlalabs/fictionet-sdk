@@ -399,7 +399,7 @@ def alwaysBroadcast (s : Std.Array U8 6#usize) (_ : Option (Std.Array U8 6#usize
     revert hd
     unfold arp.BROADCAST
     decide +kernel)
-  (pin := 18224581561783124568)
+  (pin := 15542608996982407511)
 
 /-! ## One rule per theorem: the option encoder
 
