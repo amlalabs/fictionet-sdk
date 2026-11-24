@@ -465,6 +465,39 @@ def ActiveRowOwns {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   ∃ i row, SlotSome mem s i row ∧ row.state ≠ .Closed ∧
     slotRecordId i row = nm ∧ RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc
 
+/-- Hot-line `COLD_TX` condition matching `Conn::refresh_cold_mask`
+(`layers/tcp/src/conn.rs:1112-1121`). -/
+def coldTx {Bf Rn : Type} (row : conn.Conn Bf Rn) : Bool :=
+  (row.tos != 0#u8) ||
+  row.hop_limit.isSome ||
+  (match row.ecn.enabled with | .On => true | .Off => false) ||
+  (match row.agreed.ecn with | .On => true | .Off => false) ||
+  row.ecn.timer_hold ||
+  row.ecn.ece_owed ||
+  row.ecn.cwr_owed ||
+  row.send_cold.urgent_active ||
+  (0 < row.recv.early.len.val) ||
+  (match row.cc.algorithm with | .Reno => false | .Cubic => true)
+
+/-- Hot-line `COLD_RX` condition matching `Conn::refresh_cold_mask`
+(`layers/tcp/src/conn.rs:1122-1128`). -/
+def coldRx {Bf Rn : Type} (row : conn.Conn Bf Rn) : Bool :=
+  row.send_cold.urgent_active ||
+  (0 < row.sacked.len.val) ||
+  row.reopen.from_tw ||
+  row.retrans.r1_advised ||
+  (match row.agreed.ecn with | .On => true | .Off => false) ||
+  (match row.cc.algorithm with | .Reno => false | .Cubic => true) ||
+  row.recv_cold.urgent_signaled
+
+/-- Sound over-approximation of `cold_mask` summary bits (`COLD_TX`, `COLD_RX`):
+whenever any cold TX/RX flag is active, the corresponding hot-line bit is set
+(one-way implication, since `arrive.rs:765` and `output.rs:936` may clear
+`ece_owed`/`r1_advised` lazily without recomputing `cold_mask`). -/
+def ColdMaskSound {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
+  (coldTx row = true → (row.cold_mask.val &&& conn.COLD_TX.val) ≠ 0) ∧
+  (coldRx row = true → (row.cold_mask.val &&& conn.COLD_RX.val) ≠ 0)
+
 /-- Group 1 (`rows`): Per-slot buffer/ring/run-table well-formedness, SACK
 scoreboard `RunsInv` (`Apart` + `[una, max]`), sequence liftoff bounds
 (`CYCLE..LIMIT`), cached `tx_base_sum`/`tx_max_len`, `TcpLayerSegmentFin` FIN
@@ -480,6 +513,7 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   gen_mono : ∀ i row g, SlotSome mem s i row →
     tcpNameId { row := i, generation := g } ∈ names (toHostLog l) →
     g.val ≤ row.generation.val
+  cold_mask_sound : ∀ i row, SlotSome mem s i row → ColdMaskSound row
   slot_wf : ∀ i row, SlotSome mem s i row →
     RingWf (bufLaw laws) row.recv.buffer ∧
     RingWf (bufLaw laws) row.send.buffer ∧
