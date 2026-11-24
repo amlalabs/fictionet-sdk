@@ -512,6 +512,21 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
               rw [bne_iff_ne] at this
               exact Classical.byContradiction this
             exact absurd hz (hq.deferred_rows_sync ⟨i, row, hrow, hst, hbit⟩)
+        deferred_row_logged := fun i row' hs hst hbit => by
+          obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
+          rw [walkRow_state] at hst
+          by_cases hb : b = true
+          · have hz := clrRow_bit_zero row
+            simp only [walkRow, hb, ↓reduceIte] at hbit
+            exact absurd hz hbit
+          · have hb' : b = false := by rwa [Bool.not_eq_true] at hb
+            simp only [walkRow, hb', Bool.false_eq_true, ↓reduceIte] at hbit
+            have hz : (s.deferred_mask &&& DEFERRED_ROWS) = 0#u8 := by
+              have : ¬ (((s.deferred_mask &&& DEFERRED_ROWS) != 0#u8) = true) := by
+                rw [← hbdef]; exact hb
+              rw [bne_iff_ne] at this
+              exact Classical.byContradiction this
+            exact absurd hz (hq.deferred_rows_sync ⟨i, row, hrow, hst, hbit⟩)
         deferred_owed_imp := fun hne => absurd hne (zero_and_ne _)
         deferred_mask_bits := zero_and_u8 _
         deferred_at_far := fun _ => rfl
@@ -557,6 +572,26 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           rw [walkRow_state] at hne
           rw [walkRow_reset]
           exact hrows.live_no_reset i row hrow hne
+        live_no_close_report := fun i row' hs hne => by
+          obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
+          obtain ⟨o, c, heq⟩ := walkRow_eq b row
+          rw [heq] at hne ⊢
+          exact hrows.live_no_close_report i row hrow hne
+        rx_shift_eq := fun i row' hs => by
+          obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
+          obtain ⟨o, c, heq⟩ := walkRow_eq b row
+          rw [heq]
+          exact hrows.rx_shift_eq i row hrow
+        pre_sync_clean := fun i row' hs => by
+          obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
+          obtain ⟨o, c, heq⟩ := walkRow_eq b row
+          rw [heq]
+          exact hrows.pre_sync_clean i row hrow
+        send_max_le_buf := fun i row' hs hft => by
+          obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
+          obtain ⟨o, c, heq⟩ := walkRow_eq b row
+          rw [heq] at hft ⊢
+          exact hrows.send_max_le_buf i row hrow hft
         reopen_no_syn_data := hrows.reopen_no_syn_data
         all_syns_ws := hrows.all_syns_ws
         slot_wf := fun i row' hs => by
@@ -596,7 +631,13 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           rw [he2] at hl2
           rw [he1, he2] at hp
           rw [he1, he2]
-          exact hrows.unique_listen i j r1 r2 hij hr1 hr2 hl1 hl2 hp }
+          exact hrows.unique_listen i j r1 r2 hij hr1 hr2 hl1 hl2 hp
+        reopen_saved_sync := fun i row' inc ha hftw => by
+          obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
+          obtain ⟨o, c, heq⟩ := walkRow_eq b row
+          rw [walkRow_id]
+          rw [heq] at hftw ⊢
+          exact hrows.reopen_saved_sync i row inc hrow hftw }
   · -- NotBeforeInv
     exact
       { rto_floor := fun i row' inc ha hne => by
@@ -614,11 +655,31 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           obtain ⟨o, c, heq⟩ := walkRow_eq b row
           rw [heq] at htw ⊢
           exact hnb.time_wait_exact i row inc hrow htw
+        time_wait_only := fun i row' hs hne => by
+          obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
+          obtain ⟨o, c, heq⟩ := walkRow_eq b row
+          rw [heq] at hne ⊢
+          exact hnb.time_wait_only i row hrow hne
+        user_timeout_valid := fun i row' hs hne => by
+          obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
+          obtain ⟨o, c, heq⟩ := walkRow_eq b row
+          rw [heq] at hne ⊢
+          exact hnb.user_timeout_valid i row hrow hne
         idle_positive_and_eligible := fun i row' hs hne => by
           obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
           obtain ⟨o, c, heq⟩ := walkRow_eq b row
           rw [heq] at hne ⊢
           exact hnb.idle_positive_and_eligible i row hrow hne
+        idle_deadlines_exact := fun i row' hs => by
+          obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
+          obtain ⟨o, c, heq⟩ := walkRow_eq b row
+          rw [heq]
+          exact hnb.idle_deadlines_exact i row hrow
+        rtt_min_floor := fun i row' hs => by
+          obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
+          obtain ⟨o, c, heq⟩ := walkRow_eq b row
+          rw [heq]
+          exact hnb.rtt_min_floor i row hrow
         timers_wake_eq := fun i row' hs => by
           obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
           obtain ⟨o, c, heq⟩ := walkRow_eq b row

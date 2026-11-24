@@ -9,8 +9,9 @@ public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
-public import FictionetLayerTcp.Groups.conn_Timers_NONE
+public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
 public import FictionetLayerTcp.Groups.ring_Ring_clear
+public import FictionetLayerTcp.Groups.conn_Timers_NONE
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.user_CallError
@@ -30,6 +31,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B, E>}::close_refusal]:
@@ -120,15 +124,41 @@ def user.Conn.close
             send := { self.send with fin := conn.Fin.Queued }
         })
     | conn.State.Established =>
-      ok (core.result.Result.Ok (),
-        {
-          self
-            with
-            state := conn.State.FinWait1,
-            owes := true,
-            changed := true,
-            send := { self.send with fin := conn.Fin.Queued }
-        })
+      let b ←
+        alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
+          {
+            self
+              with
+              state := conn.State.FinWait1,
+              owes := true,
+              send := { self.send with fin := conn.Fin.Queued }
+          }
+      if b
+      then
+        let self1 ←
+          alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
+            {
+              self
+                with
+                state := conn.State.FinWait1,
+                owes := true,
+                send := { self.send with fin := conn.Fin.Queued }
+            }
+        ok (core.result.Result.Ok (), { self1 with changed := true })
+      else
+        ok (core.result.Result.Ok (),
+          {
+            self
+              with
+              state := conn.State.FinWait1,
+              owes := true,
+              changed := true,
+              send := { self.send with fin := conn.Fin.Queued }
+          })
     | conn.State.FinWait1 =>
       ok (core.result.Result.Ok (),
         {

@@ -5,13 +5,13 @@ public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_Resend
 public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.output_Plan
 public import FictionetLayerTcp.Groups.arrive_FIN
 public import FictionetLayerTcp.Groups.arrive_PSH
 public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.seq_sub0
-public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.assemble_lost_edge_loop
 public import FictionetLayerTcp.Groups.assemble_first_hole_loop
 public import FictionetLayerTcp.Groups.output_Conn_data_mss_cold
@@ -32,6 +32,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::plan_again]:
@@ -91,9 +94,10 @@ def output.Conn.plan_lost
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst self
     let text ← seq.min64 i3 i4
-    let i5 ← h_start + text
-    let i6 ← self.send.una + self.congestion.cwnd
-    if i5 > i6
+    let i5 ← lift (core.num.U64.saturating_add h_start text)
+    let i6 ←
+      lift (core.num.U64.saturating_add self.send.una self.congestion.cwnd)
+    if (text = 0#u64) || (i5 > i6)
     then ok none
     else
       let p ←

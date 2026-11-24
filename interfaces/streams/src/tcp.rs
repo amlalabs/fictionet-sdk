@@ -44,8 +44,10 @@ pub enum TcpError {
 pub enum TcpReport {
     /// Normal close (FIN handshake or TIME-WAIT completion; MUST-12).
     ClosedNormally,
-    /// Aborted (peer RST or timeout; MUST-12).
+    /// Aborted (peer RST or R2 timeout; MUST-12).
     Aborted,
+    /// Aborted due to user timeout (RFC 9293 §3.10.8, §3.9.1.1).
+    UserTimeout,
     /// "error: closing" for queued SENDs on CLOSE in SYN-SENT (§3.10.4).
     Closing,
     /// Soft ICMP error arrived (MUST-47).

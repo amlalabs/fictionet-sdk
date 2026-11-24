@@ -145,6 +145,7 @@ def tcpBoundAddr : fictionet_interface_streams.tcp.TcpBound → Option Addresses
 def tcpReportOf : fictionet_interface_streams.tcp.TcpReport → Report
   | .ClosedNormally => .closedNormally
   | .Aborted => .aborted
+  | .UserTimeout => .userTimeout
   | .Closing => .closing
   | .Icmp ipv6 kind code => .icmp ipv6 kind.val code.val
   | .ExcessiveRetransmission => .excessiveRetransmission
@@ -177,6 +178,7 @@ def tcpClampIdleMs (ms : Nat) : Nat :=
 (matching `Conn::apply_setting`, `set_hop_limit`, `set_tos`, and `clamp_idle_ms`). -/
 def tcpSettingAsk : fictionet_interface_streams.tcp.TcpSetting → UserAsk
   | .Nagle on => .setNagle on
+  | .Cubic on => .setCubic on
   | .R2Ms ms => .setR2 (if ms.val = U64.max then none else some (.elapsed ms.val))
   | .UserTimeoutMs ms =>
       .setUserTimeout (if ms.val = U64.max then none else some (tcpClampIdleMs ms.val))

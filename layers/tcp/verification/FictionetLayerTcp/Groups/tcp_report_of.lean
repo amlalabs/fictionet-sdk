@@ -26,6 +26,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::tcp_report_of]:
     Source: 'layers/tcp/src/lib.rs' -/
@@ -35,6 +38,8 @@ def tcp_report_of
   | conn.Report.ClosedNormally =>
     ok fictionet_interface_streams.tcp.TcpReport.ClosedNormally
   | conn.Report.Aborted => ok fictionet_interface_streams.tcp.TcpReport.Aborted
+  | conn.Report.UserTimeout =>
+    ok fictionet_interface_streams.tcp.TcpReport.UserTimeout
   | conn.Report.Closing => ok fictionet_interface_streams.tcp.TcpReport.Closing
   | conn.Report.Icmp ipv6 kind code =>
     ok (fictionet_interface_streams.tcp.TcpReport.Icmp ipv6 kind code)

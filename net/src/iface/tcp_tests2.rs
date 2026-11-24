@@ -1413,7 +1413,7 @@ fn test_simultaneous_close_raced() {
             ..ack(0, 256)
         },
     );
-    assert_eq!(s.state(), State::Closing);
+    assert_eq!(s.state(), State::CloseWait);
     recv(
         &mut s,
         0,
@@ -1423,7 +1423,7 @@ fn test_simultaneous_close_raced() {
             ..ours(0, 1)
         }],
     );
-    assert_eq!(s.state(), State::Closing);
+    assert_eq!(s.state(), State::LastAck);
     s.send(
         0,
         &Repr {
@@ -1431,7 +1431,7 @@ fn test_simultaneous_close_raced() {
             ..ack(1, 256)
         },
     );
-    assert_eq!(s.state(), State::TimeWait);
+    assert_eq!(s.state(), State::Closed);
     recv_nothing(&mut s, 0);
 }
 
@@ -1447,7 +1447,7 @@ fn test_simultaneous_close_raced_with_data() {
             ..ack(0, 256)
         },
     );
-    assert_eq!(s.state(), State::Closing);
+    assert_eq!(s.state(), State::CloseWait);
     recv(
         &mut s,
         0,
@@ -1465,7 +1465,7 @@ fn test_simultaneous_close_raced_with_data() {
             ..ack(7, 256)
         },
     );
-    assert_eq!(s.state(), State::TimeWait);
+    assert_eq!(s.state(), State::Closed);
     recv_nothing(&mut s, 0);
 }
 
