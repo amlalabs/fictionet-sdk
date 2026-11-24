@@ -3676,6 +3676,9 @@ private theorem owedFrom_ge_len {Msg : Type} (st : TcpProtoSpec.HostCalls.OwedSt
         | clockTick _ =>
           simp only [TcpProtoSpec.HostCalls.owedStep, Option.some.injEq] at hs
           rw [← hs]
+        | upperRefusal _ =>
+          simp only [TcpProtoSpec.HostCalls.owedStep, Option.some.injEq] at hs
+          rw [← hs]
       refine ⟨Nat.le_trans hq1_ge hle1, fun x hx => ?_⟩
       rcases List.mem_cons.mp hx with rfl | hrest
       · cases x with
@@ -4142,6 +4145,7 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
     | hostRefused _ _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe
     | localSetting _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe
     | clockTick _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe
+    | upperRefusal _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe
     | host hev =>
       have htl : TcpProtoSpec.HostCalls.toHostLog (es1 ++ es2) =
           TcpProtoSpec.HostCalls.toHostLog pre ++ hev :: TcpProtoSpec.HostCalls.toHostLog post := by

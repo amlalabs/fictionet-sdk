@@ -1972,7 +1972,7 @@ private theorem pairwise_toHostLog {l : List (TcpProtoSpec.HostCalls.CallsEv Msg
         | sendConnReply _ _ _ _ _ | unsentConnReply _ _ _ _ _ _
         | flushAbort _ _ | deferred _ _ | pullReport _ _ _
         | unmatchedIcmp _ _ | unmatchedPath _ _ _ _ _
-        | hostRefused _ _ _ | localSetting _ _ | clockTick _ =>
+        | hostRefused _ _ _ | localSetting _ _ | clockTick _ | upperRefusal _ =>
           obtain ⟨c, hc, ht⟩ := ihy hx hncr
           exact ⟨c, List.mem_cons_of_mem _ hc, ht⟩
     cases e with
@@ -2001,7 +2001,7 @@ private theorem pairwise_toHostLog {l : List (TcpProtoSpec.HostCalls.CallsEv Msg
     | sendConnReply _ _ _ _ _ | unsentConnReply _ _ _ _ _ _
     | flushAbort _ _ | deferred _ _ | pullReport _ _ _
     | unmatchedIcmp _ _ | unmatchedPath _ _ _ _ _
-    | hostRefused _ _ _ | localSetting _ _ | clockTick _ =>
+    | hostRefused _ _ _ | localSetting _ _ | clockTick _ | upperRefusal _ =>
       exact ih hnc hnd.2
 
 private theorem hostFinished_of_noConn {Secret : Type}
