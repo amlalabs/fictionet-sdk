@@ -199,3 +199,6 @@ package layerTcp where
 
 -- Phase 2 Data: arrival preparation (datagram/reading bridge, dispatch, fast checksum, clock step, controlOnly).
 @[default_target] lean_lib TcpLayerTopDataArrivePrep
+
+-- Phase 2 Data: RFC-to-row preservation core for synchronized non-FIN arrivals.
+@[default_target] lean_lib TcpLayerTopDataArriveRfcCore
