@@ -84,7 +84,7 @@ open TcpLayerTopHandshakeUserTrace (getElem?_snoc_lt take_snoc_le) in
 theorem sameStall_snoc_drop {M : Type} {x : Rx} (hact : x.d.action = .dropSilent) (a : Agreed)
     (tr : List (Entry M)) (m : RecvMore) (y : UInt32) (k : Nat)
     (hst : sameStall a tr y k tr.length) :
-    sameStall a (tr ++ [.received x m]) y k (tr ++ [.received x m]).length := by
+    sameStall a (tr ++ [Entry.received x m]) y k (tr ++ [Entry.received x m]).length := by
   have hne := ne_process_of_drop hact
   obtain ⟨hk, h2, h3⟩ := hst
   have hlen : (tr ++ [Entry.received x m]).length = tr.length + 1 := by simp
@@ -113,67 +113,6 @@ theorem sameStall_snoc_drop {M : Type} {x : Rx} (hact : x.d.action = .dropSilent
         Option.some.injEq, Entry.received.injEq] at hget
       obtain ⟨rfl, -⟩ := hget
       exact absurd hproc hne
-
-open TcpLayerTopHandshakeUserTrace (getElem?_snoc_lt take_snoc_le) in
-/-- Karn's bookkeeping does not look at a received segment. -/
-theorem karn_snoc_drop {M : Type} {x : Rx} (a : Agreed) (tr : List (Entry M)) (m : RecvMore)
-    {act : Bool} {una kseq kmax kat : Nat} {soff : Prop}
-    (hk1 : act = true →
-      una < kseq ∧ kseq ≤ kmax ∧
-      ∃ i s n, i < tr.length ∧ tr[i]? = some (.sent s n) ∧ s.t = kat ∧
-        streamSend a (proj (tr.take i)) s.seg = true ∧ sentOnce a tr i s ∧
-        occupies s.seg (UInt32.ofNat (kseq - 1)) = true)
-    (hk2 : soff → act = false →
-      ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
-        streamSend a (proj (tr.take i)) s.seg = true → sentOnce a tr i s →
-        ∀ y : Nat, una ≤ y → y < kmax → occupies s.seg (UInt32.ofNat y) = true →
-          (∃ k t r, i < k ∧ k < tr.length ∧ tr[k]? = some (.rtt t r)) ∨
-          (∃ k e, i < k ∧ k < tr.length ∧ tr[k]? = some e ∧
-            match e with
-            | .lossDetected _ _ | .timerExpired _ => True
-            | .sent z _ => ∃ y', retransmits a (proj (tr.take k)) z.seg y' = true
-            | _ => False)) :
-    (act = true →
-      una < kseq ∧ kseq ≤ kmax ∧
-      ∃ i s n, i < (tr ++ [.received x m]).length ∧ (tr ++ [.received x m])[i]? = some (.sent s n) ∧
-        s.t = kat ∧ streamSend a (proj ((tr ++ [.received x m]).take i)) s.seg = true ∧
-        sentOnce a (tr ++ [.received x m]) i s ∧
-        occupies s.seg (UInt32.ofNat (kseq - 1)) = true) ∧
-    (soff → act = false →
-      ∀ i s n, i < (tr ++ [.received x m]).length → (tr ++ [.received x m])[i]? = some (.sent s n) →
-        streamSend a (proj ((tr ++ [.received x m]).take i)) s.seg = true →
-        sentOnce a (tr ++ [.received x m]) i s →
-        ∀ y : Nat, una ≤ y → y < kmax → occupies s.seg (UInt32.ofNat y) = true →
-          (∃ k t r, i < k ∧ k < (tr ++ [.received x m]).length ∧
-            (tr ++ [.received x m])[k]? = some (.rtt t r)) ∨
-          (∃ k e, i < k ∧ k < (tr ++ [.received x m]).length ∧ (tr ++ [.received x m])[k]? = some e ∧
-            match e with
-            | .lossDetected _ _ | .timerExpired _ => True
-            | .sent z _ => ∃ y', retransmits a (proj ((tr ++ [.received x m]).take k)) z.seg y' = true
-            | _ => False)) := by
-  constructor
-  · intro hact'
-    obtain ⟨h1, h2, i, s, n, hi, hget, ht, hss, hso, hocc⟩ := hk1 hact'
-    exact ⟨h1, h2, i, s, n, by simp; omega, by rw [getElem?_snoc_lt hi]; exact hget, ht,
-      by rw [take_snoc_le _ _ (Nat.le_of_lt hi)]; exact hss, (sentOnce_snoc_rx a tr x m hi s).mpr hso,
-      hocc⟩
-  · intro hoff hna i s n hi hget hss hso y hy1 hy2 hocc
-    have hi' : i < tr.length := by
-      rcases Nat.lt_or_ge i tr.length with h | h
-      · exact h
-      · exfalso
-        have hieq : i = tr.length := by simp at hi; omega
-        subst hieq
-        simp at hget
-    rw [getElem?_snoc_lt hi'] at hget
-    rw [take_snoc_le _ _ (Nat.le_of_lt hi')] at hss
-    have hso0 := (sentOnce_snoc_rx a tr x m hi' s).mp hso
-    rcases hk2 hoff hna i s n hi' hget hss hso0 y hy1 hy2 hocc with
-      ⟨k, t, r, hik, hkl, hk⟩ | ⟨k, e, hik, hkl, hk, he⟩
-    · exact Or.inl ⟨k, t, r, hik, by simp; omega, by rw [getElem?_snoc_lt hkl]; exact hk⟩
-    · refine Or.inr ⟨k, e, hik, by simp; omega, by rw [getElem?_snoc_lt hkl]; exact hk, ?_⟩
-      rw [take_snoc_le _ _ (Nat.le_of_lt hkl)]
-      exact he
 
 theorem rowMatchesInc_snoc_synSent_drop {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
@@ -233,14 +172,14 @@ theorem rowMatchesInc_snoc_synSent_drop {Bf Rn : Type}
         apply hm.no_owed_rst o rest
         have hd : demandedReply inc.agreed inc.proto x = none := by unfold demandedReply; rw [hact]
         rw [hproto, owedReplies_snoc_rx] at h
-        simpa [owedStep, hact, hd] using h
+        simpa [TcpProtoSpec.owedStep, hact, hd] using h
       no_pending_obl := by rw [hent]; exact hno'
       pair_eq := fun h => hm.pair_eq h
       phase_eq := by rw [hproto, phase_snoc_np hne]; exact hm.phase_eq
       listening_eq := by rw [hent, listening_snoc_drop hact]; exact hm.listening_eq
-      listen_sync := fun h => absurd (show row.state = .Listen from h) (by rw [hss]; decide)
+      listen_sync := fun h => absurd (show row.state = .Listen from h) (by rw [hss]; intro h0; cases h0)
       syn_sent_syns := fun h s hs => hm.syn_sent_syns h s (by rw [hproto, ourSyns_snoc_rx] at hs; exact hs)
-      syn_recv_passive := fun h => absurd (show row.state = .SynReceived from h) (by rw [hss]; decide)
+      syn_recv_passive := fun h => absurd (show row.state = .SynReceived from h) (by rw [hss]; intro h0; cases h0)
       agreed_scaling_sync := fun _ h => hnot h
       live_sync := fun h => by
         obtain ⟨h1, h2⟩ := hm.live_sync h
@@ -311,8 +250,35 @@ theorem rowMatchesInc_snoc_synSent_drop {Bf Rn : Type}
         exact hm.retrans_timer_ge_lastSend h hr hlt t0 r0 hls
       karn_sync := fun h => by
         obtain ⟨hk1, hk2⟩ := hm.karn_sync h
-        rw [hent]
-        exact karn_snoc_drop inc.agreed (entries inc.log) m hk1 hk2
+        refine ⟨fun hact' => ?_, fun hoff hna => ?_⟩
+        · dsimp only
+          rw [hent]
+          obtain ⟨h1, h2, i, s, n, hi, hget, ht, hss', hso, hocc⟩ := hk1 hact'
+          exact ⟨h1, h2, i, s, n, by simp; omega,
+            by rw [TcpLayerTopHandshakeUserTrace.getElem?_snoc_lt hi]; exact hget, ht,
+            by rw [TcpLayerTopHandshakeUserTrace.take_snoc_le _ _ (Nat.le_of_lt hi)]; exact hss',
+            (sentOnce_snoc_rx _ _ x m hi s).mpr hso, hocc⟩
+        · dsimp only at hk2 ⊢
+          rw [hent]
+          intro i s n hi hget hss' hso y hy1 hy2 hocc
+          have hi' : i < (entries inc.log).length := by
+            rcases Nat.lt_or_ge i (entries inc.log).length with hlt | hge
+            · exact hlt
+            · exfalso
+              have hieq : i = (entries inc.log).length := by simp at hi; omega
+              subst hieq
+              simp at hget
+          rw [TcpLayerTopHandshakeUserTrace.getElem?_snoc_lt hi'] at hget
+          rw [TcpLayerTopHandshakeUserTrace.take_snoc_le _ _ (Nat.le_of_lt hi')] at hss'
+          have hso0 := (sentOnce_snoc_rx _ _ x m hi' s).mp hso
+          rcases hk2 hoff hna i s n hi' hget hss' hso0 y hy1 hy2 hocc with
+            ⟨k, t, r, hik, hkl, hk⟩ | ⟨k, e, hik, hkl, hk, he⟩
+          · exact Or.inl ⟨k, t, r, hik, by simp; omega,
+              by rw [TcpLayerTopHandshakeUserTrace.getElem?_snoc_lt hkl]; exact hk⟩
+          · refine Or.inr ⟨k, e, hik, by simp; omega,
+              by rw [TcpLayerTopHandshakeUserTrace.getElem?_snoc_lt hkl]; exact hk, ?_⟩
+            rw [TcpLayerTopHandshakeUserTrace.take_snoc_le _ _ (Nat.le_of_lt hkl)]
+            exact he
       sent_before := fun h y h1 h2 => by
         rw [hproto, sentBefore_snoc_np hne]; exact hm.sent_before h y h1 h2
       written_eq := fun h => by
