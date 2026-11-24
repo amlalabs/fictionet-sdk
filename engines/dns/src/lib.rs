@@ -44,6 +44,7 @@ mod tests;
 mod lookup;
 pub mod message;
 mod names;
+pub mod query;
 mod reply;
 pub mod responder;
 mod retry;

@@ -55,3 +55,5 @@ package engineDns where
 
 -- A standard query with more than one question gets FORMERR, against DnsProtoSpec (RFC 9619 4).
 @[default_target] lean_lib DnsResponderOverflow
+-- The client's query octets against DnsProtoSpec (RFC 1035 4.1, 4.1.1, 4.2.1; RFC 6891 6.1.2).
+@[default_target] lean_lib DnsQueryWire
