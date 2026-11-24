@@ -11459,7 +11459,7 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
         have hstep_nud : _root_.Link.Calls.Step c q (.nud s.now.val (ip6Of n.address) (.retransTimeout n.sent.val))
             (apply6QBase s q n.address (some n.entry) acts discovery.Confirmed.No m) := by
           have hqsent : q.nd.sent (ip6Of n.address) = n.sent.val := hn_cf.2.2.1.symm
-          refine ⟨by rw [inv.clock_eq], Or.inr (Or.inr ⟨by rw [hqsent], hnot_owed_ns.1, hnot_owed_ns.2⟩), ?_, m, hm, ?_⟩
+          refine ⟨by rw [inv.clock_eq], Or.inr (Or.inr ⟨by rw [hqsent], by rw [hq_cache_n]; simp [readEntry, readReach, hrc], hnot_owed_ns.1, hnot_owed_ns.2⟩), ?_, m, hm, ?_⟩
           · dsimp only [_root_.Link.Nd.Host.TimerAfter]; rw [inv.vars_eq, ← hn_cf.1]; exact hel
           · dsimp only [apply6QBase, readConfirmed]
             rw [state_at_self q s.now.val inv.clock_eq, hq_cache_n]
@@ -11514,7 +11514,7 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
         have hstep_nud : _root_.Link.Calls.Step c q (.nud s.now.val (ip6Of n.address) (.retransTimeout 3))
             (apply6QBase s q n.address none acts discovery.Confirmed.No m) := by
           have hqsent : q.nd.sent (ip6Of n.address) = 3 := by rw [← hn_cf.2.2.1, hsent3_val]
-          refine ⟨by rw [inv.clock_eq], Or.inr (Or.inr ⟨by rw [hqsent], hnot_owed_ns.1, hnot_owed_ns.2⟩), ?_, m, hm, ?_⟩
+          refine ⟨by rw [inv.clock_eq], Or.inr (Or.inr ⟨by rw [hqsent], by rw [hq_cache_n]; simp [readEntry, readReach, hrc], hnot_owed_ns.1, hnot_owed_ns.2⟩), ?_, m, hm, ?_⟩
           · dsimp only [_root_.Link.Nd.Host.TimerAfter]; rw [inv.vars_eq, ← hn_cf.1]; exact hel
           · dsimp only [apply6QBase, readConfirmed]
             rw [state_at_self q s.now.val inv.clock_eq, hq_cache_n]
@@ -12179,7 +12179,7 @@ private theorem silent_step_owedUp_le {c : _root_.Link.Calls.Config} {t : Nat}
   | station e' =>
     obtain ⟨_, _, _, _, hq', _⟩ := hstep; rw [hq']
   | ipv6DisabledDrop _ _ =>
-    obtain ⟨_, _, _, hq'⟩ := hstep; rw [hq']
+    obtain ⟨_, _, _, _, hq'⟩ := hstep; rw [hq']
   | tick _ =>
     obtain ⟨_, _, _, hq'⟩ := hstep; rw [hq']
   | nd _ _ _ _ _ _ _ =>
@@ -12205,7 +12205,7 @@ private theorem silent_step_owedUp_le {c : _root_.Link.Calls.Config} {t : Nat}
     obtain ⟨_, _, _, _, _, hq'⟩ := hstep
     rw [hq']; cases ev <;> simp [_root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry]
   | resolve _ _ =>
-    obtain ⟨_, _, _, _, _, _, _, _, hq'⟩ := hstep
+    obtain ⟨_, _, _, _, _, _, _, _, _, hq'⟩ := hstep
     rw [hq']; simp [_root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry]
   | send6 _ _ _ _ _ =>
     have h := hsil.2.2.2.1; dsimp [_root_.Link.Calls.rfc] at h; cases h
@@ -12467,7 +12467,7 @@ private theorem resolve6_insert_helper {c : _root_.Link.Calls.Config} {s : Array
   obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q.nd s.now.val
   have hstep_res : _root_.Link.Calls.Step c q (.resolve s.now.val (ip6Of address))
       (apply6QBase s q address after1 acts discovery.Confirmed.No m) := by
-    refine ⟨by rw [inv.clock_eq], inv.ipv6_enabled, hnone,
+    refine ⟨by rw [inv.clock_eq], inv.bareIp_false, inv.ipv6_enabled, hnone,
       Bool.eq_false_iff.mpr (fun h => haddr_nz ((isUnspecified_ip6Of_iff address).mp h)),
       Bool.eq_false_iff.mpr (fun h => haddr_ne1 ((isLoopback_ip6Of_iff address).mp h)),
       isMulticast_ip6Of_false address haddr_nm, m, hm, ?_⟩

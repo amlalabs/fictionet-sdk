@@ -113,6 +113,13 @@ def stamp (merges : Prop) [Decidable merges] (p : Arp.Packet) (t : Nat)
   tbl'.mapIdx fun i e =>
     (e, if merges ∧ e.pro = p.pro ∧ e.spa = p.spa then t else ((old[i]?).map (·.2)).getD t)
 
+/-- The entries of RFC 826's table that are not out of date at the latest
+time: each was merged or added less than `timeout` milliseconds ago. An
+entry past its timeout is one the flush mechanism (`flush`) removes; a send
+never maps a next hop through it. -/
+def State.fresh (timeout : Nat) (q : State) : Arp.Table :=
+  (q.table.filter fun ea => q.clock < ea.2 + timeout).map (·.1)
+
 /-- What happens at the station's sides. -/
 inductive Ev where
   /-- Octets that do not decode as a frame. -/
@@ -168,7 +175,21 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       Arp.EthRequestEncodes c.st q.tbl etherTypeIPv4 target p r w ∧
       Arp.RequestSpacing (((q.asked.filter (·.1 = target)).map (·.2)) ++ [t]) ∧
       q' = { q with asked := q.asked ++ [(target, t)], clock := t }
-  | .send f w, q' => SendsIpv4 c.st q.tbl f (.frame w) ∧ q' = q
+  /-
+  RFC deadline: the flush mechanism's timeout binds the send too. IP's
+  datagram goes to the hardware address of an entry that is not out of date
+  (`State.fresh`); an entry past its timeout is flushed, not used (R4-L18).
+  -/
+  /-
+  RFC 1122, verbatim:
+
+  2.3.2.1  ARP Cache Validation
+
+     An implementation of the Address Resolution Protocol (ARP)
+     [LINK:2] MUST provide a mechanism to flush out-of-date cache
+     entries.
+  -/
+  | .send f w, q' => SendsIpv4 c.st (q.fresh c.timeout) f (.frame w) ∧ q' = q
   | .flush t e a, q' => q.clock ≤ t ∧ (e, a) ∈ q.table ∧ a + c.timeout ≤ t ∧
       q' = { q with table := q.table.erase (e, a), clock := t }
   | .taken, q' => q' = q
@@ -275,7 +296,7 @@ theorem step_took : Step y ⟨[], [], [], 0⟩ took afterTook := by
 set_option maxRecDepth 4096 in
 theorem reply_encodes : Arp.EthReplyEncodes yStation checks [] [⟨etherTypeIPv4, xIp, xMac.toList⟩]
     arpRequest ⟨xMac.toList, arpReply⟩ replyRequest replyFrame := by
-  refine ⟨rfl, ?_, receive_request, ?_, ⟨rfl, rfl, rfl⟩, ?_⟩
+  refine ⟨rfl, ?_, receive_request, ?_, ⟨rfl, rfl, rfl, rfl⟩, ?_⟩
   · unfold Arp.WellFormed; decide
   · unfold Arp.WellFormed; decide
   · refine ⟨by decide, by decide, ?_, ?_, ?_, ?_, ⟨List.replicate 18 0, by unfold padLengthOk; decide, rfl⟩⟩
