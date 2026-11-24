@@ -52,3 +52,6 @@ package engineDns where
 
 -- The responder's header-only error replies: their encoding and RCODE (RFC 1035 4.1.1, RFC 6891 6.1.3).
 @[default_target] lean_lib DnsResponderError
+
+-- The client's query octets against DnsProtoSpec (RFC 1035 4.1, 4.1.1, 4.2.1; RFC 6891 6.1.2).
+@[default_target] lean_lib DnsQueryWire
