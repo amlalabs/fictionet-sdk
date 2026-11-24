@@ -21,7 +21,7 @@ abbrev uz (n : Nat) : Usize := ⟨BitVec.ofNat _ n⟩
 theorem uz_val (n : Nat) (h : n ≤ Usize.max) : (uz n).val = n :=
   DnsRData.mkUsize_val n h
 
-theorem octs_length (bytes : Slice U8) (a n : Nat) (h : a + n ≤ bytes.val.length) :
+theorem octs_length_names (bytes : Slice U8) (a n : Nat) (h : a + n ≤ bytes.val.length) :
     (octs bytes a n).length = n := by
   unfold octs
   simp only [List.length_take, List.length_drop]
@@ -46,7 +46,7 @@ theorem at_name_names_ne (sk lf : U8) (tl : dns_message.TailRule) (sc : dns_mess
         | exact absurd (dns_message.DataRule.Names.inj ‹_›).1 hne)
 
 /-- The skip octets of a `Names` rule: `plain_byte` takes each one. -/
-theorem clean_skip : ∀ (n : Nat) (sk lf : U8) (tl : dns_message.TailRule)
+theorem clean_skip_names : ∀ (n : Nat) (sk lf : U8) (tl : dns_message.TailRule)
     (sc : dns_message.NameScan) (a : Nat) (xs : List U8),
     sk.val = n → xs.length = n → a + n ≤ Usize.max →
     Clean (.Names sk lf tl sc) (uz a) xs (.Names 0#u8 lf tl sc)
@@ -74,10 +74,10 @@ theorem clean_skip : ∀ (n : Nat) (sk lf : U8) (tl : dns_message.TailRule)
       · exact at_name_names_ne sk lf tl sc hne
       · simp [dns_message.DataRule.plain_byte, hne, lift]
       · rw [uz_val (a + 1) (by omega), uz_val a (by omega)]
-      · exact clean_skip n _ lf tl sc (a + 1) xs' hsub hxs' (by omega)
+      · exact clean_skip_names n _ lf tl sc (a + 1) xs' hsub hxs' (by omega)
 
 /-- The fixed tail of a `Names` rule with no names left: `TailRule::byte`. -/
-theorem clean_tail : ∀ (n : Nat) (t : U8) (sc : dns_message.NameScan) (a : Nat)
+theorem clean_tail_names : ∀ (n : Nat) (t : U8) (sc : dns_message.NameScan) (a : Nat)
     (xs : List U8), t.val = n → xs.length = n → a + n ≤ Usize.max →
     Clean (.Names 0#u8 0#u8 (.Fixed t) sc) (uz a) xs (.Names 0#u8 0#u8 (.Fixed 0#u8) sc)
   | 0, t, sc, a, xs, ht, hxs, _ => by
@@ -108,10 +108,10 @@ theorem clean_tail : ∀ (n : Nat) (t : U8) (sc : dns_message.NameScan) (a : Nat
       · simp [dns_message.DataRule.plain_byte, dns_message.TailRule.byte, hne, ht1,
           Library.result_branch_ok]
       · rw [uz_val (a + 1) (by omega), uz_val a (by omega)]
-      · exact clean_tail n t1 sc (a + 1) xs' hv1 hxs' (by omega)
+      · exact clean_tail_names n t1 sc (a + 1) xs' hv1 hxs' (by omega)
 
 /-- `name_taken` at the end of a single name. -/
-theorem name_taken_one (tl : dns_message.TailRule) (sc : dns_message.NameScan) (q : Nat) :
+theorem name_taken_one_names (tl : dns_message.TailRule) (sc : dns_message.NameScan) (q : Nat) :
     ∃ sc2, dns_message.DataRule.name_taken (.Names 0#u8 1#u8 tl sc) (uz q) =
       ok (.Names 0#u8 0#u8 tl sc2) := by
   obtain ⟨sc2, hsc⟩ : ∃ s, dns_message.NameScan.new (uz q) sc.compressed = ok s := ⟨_, rfl⟩
@@ -160,18 +160,18 @@ theorem walk_one (bytes : Slice U8) (s e : Nat) (sk t : U8) (sc : dns_message.Na
     (hd : Dns.decodeName (spec bytes) [] e (s + sk.val) = .ok (n, q, t'))
     (hq : q + t.val = e) (hmax : bytes.val.length + 65600 ≤ Usize.max) :
     WalkPath bytes s e (.Names sk 1#u8 (.Fixed t) sc) := by
-  obtain ⟨sc2, htk⟩ := name_taken_one (.Fixed t) sc q
+  obtain ⟨sc2, htk⟩ := name_taken_one_names (.Fixed t) sc q
   refine ⟨s + sk.val, q, 1, .Names 0#u8 1#u8 (.Fixed t) sc, .Names 0#u8 0#u8 (.Fixed t) sc2,
     .Names 0#u8 0#u8 (.Fixed 0#u8) sc2, by omega, by omega, by omega, ?_, Or.inr ?_,
     namesPath_one bytes e (s + sk.val) q (.Fixed t) sc sc2 n t' hd (by omega) htk,
     fun _ => at_name_names_zero _ _, ?_, ?_⟩
-  · have hc := clean_skip sk.val sk 1#u8 (.Fixed t) sc s (octs bytes s (s + sk.val - s)) rfl
-      (by rw [octs_length bytes s (s + sk.val - s) (by omega)]; omega) (by omega)
+  · have hc := clean_skip_names sk.val sk 1#u8 (.Fixed t) sc s (octs bytes s (s + sk.val - s)) rfl
+      (by rw [octs_length_names bytes s (s + sk.val - s) (by omega)]; omega) (by omega)
     exact hc
   · exact at_name_names_one _ _
   · have hlen : (octs bytes q (e - q)).length = t.val := by
-      rw [octs_length bytes q (e - q) (by omega)]; omega
-    exact clean_tail t.val t sc2 q (octs bytes q (e - q)) rfl hlen (by omega)
+      rw [octs_length_names bytes q (e - q) (by omega)]; omega
+    exact clean_tail_names t.val t sc2 q (octs bytes q (e - q)) rfl hlen (by omega)
   · simp [dns_message.DataRule.finish, dns_message.TailRule.finish, dns_message.whole]
 
 /-- A format with two names after `sk` octets and `t` octets after them. -/
@@ -183,19 +183,19 @@ theorem walk_two (bytes : Slice U8) (s e : Nat) (sk t : U8) (sc : dns_message.Na
     (hp1 : p1 ≤ q) (hq : q + t.val = e) (hmax : bytes.val.length + 65600 ≤ Usize.max) :
     WalkPath bytes s e (.Names sk 2#u8 (.Fixed t) sc) := by
   obtain ⟨sc1, htk1⟩ := name_taken_two (.Fixed t) sc p1
-  obtain ⟨sc2, htk2⟩ := name_taken_one (.Fixed t) sc1 q
+  obtain ⟨sc2, htk2⟩ := name_taken_one_names (.Fixed t) sc1 q
   refine ⟨s + sk.val, q, 2, .Names 0#u8 2#u8 (.Fixed t) sc, .Names 0#u8 0#u8 (.Fixed t) sc2,
     .Names 0#u8 0#u8 (.Fixed 0#u8) sc2, by omega, by omega, by omega, ?_, Or.inr ?_,
     namesPath_two bytes e (s + sk.val) p1 q (.Fixed t) sc sc1 sc2 n1 n2 t1 t2 hd1 hd2
       (by omega) (by omega) htk1 htk2,
     fun h => absurd h (by omega), ?_, ?_⟩
-  · have hc := clean_skip sk.val sk 2#u8 (.Fixed t) sc s (octs bytes s (s + sk.val - s)) rfl
-      (by rw [octs_length bytes s (s + sk.val - s) (by omega)]; omega) (by omega)
+  · have hc := clean_skip_names sk.val sk 2#u8 (.Fixed t) sc s (octs bytes s (s + sk.val - s)) rfl
+      (by rw [octs_length_names bytes s (s + sk.val - s) (by omega)]; omega) (by omega)
     exact hc
   · exact at_name_names_two _ _
   · have hlen : (octs bytes q (e - q)).length = t.val := by
-      rw [octs_length bytes q (e - q) (by omega)]; omega
-    exact clean_tail t.val t sc2 q (octs bytes q (e - q)) rfl hlen (by omega)
+      rw [octs_length_names bytes q (e - q) (by omega)]; omega
+    exact clean_tail_names t.val t sc2 q (octs bytes q (e - q)) rfl hlen (by omega)
   · simp [dns_message.DataRule.finish, dns_message.TailRule.finish, dns_message.whole]
 
 

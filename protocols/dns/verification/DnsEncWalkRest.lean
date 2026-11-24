@@ -18,19 +18,19 @@ theorem octs_length_le (bytes : Slice U8) (a n : Nat) : (octs bytes a n).length 
   unfold octs
   simp
 
-theorem octs_length (bytes : Slice U8) (a n : Nat) (h : a + n ≤ bytes.val.length) :
+theorem octs_length_rest (bytes : Slice U8) (a n : Nat) (h : a + n ≤ bytes.val.length) :
     (octs bytes a n).length = n := by
   unfold octs
   simp only [List.length_take, List.length_drop]
   omega
 
-theorem octs_add (bytes : Slice U8) (a n m : Nat) :
+theorem octs_add_rest (bytes : Slice U8) (a n m : Nat) :
     octs bytes a (n + m) = octs bytes a n ++ octs bytes (a + n) m := by
   unfold octs
   simp [List.take_add, List.drop_drop]
 
 /-- Clean octets, the rule `Rest` after `sk` fixed octets and no name field. -/
-theorem clean_skip (sc : dns_message.NameScan) (lf : U8) :
+theorem clean_skip_rest (sc : dns_message.NameScan) (lf : U8) :
     ∀ (n : Nat) (sk : U8) (xs : List U8) (a : Usize), sk.val = n → xs.length = n →
       a.val + n ≤ Usize.max →
       Clean (.Names sk lf .Rest sc) a xs (.Names 0#u8 lf .Rest sc) := by
@@ -91,7 +91,7 @@ theorem clean_rest_zero (sc : dns_message.NameScan) :
         core.result.Result.Insts.CoreOpsTry.branch]
 
 /-- Clean runs concatenate. -/
-theorem clean_append {r : dns_message.DataRule} {a : Usize} {xs : List U8}
+theorem clean_append_rest {r : dns_message.DataRule} {a : Usize} {xs : List U8}
     {r1 : dns_message.DataRule} (h : Clean r a xs r1) :
     ∀ (ys : List U8) (r2 : dns_message.DataRule) (a' : Usize),
       a'.val = a.val + xs.length → Clean r1 a' ys r2 → Clean r a (xs ++ ys) r2 := by
@@ -106,7 +106,7 @@ theorem clean_append {r : dns_message.DataRule} {a : Usize} {xs : List U8}
     have h2 := ih ys r2 a' (by simp only [List.length_cons] at ha'; omega) hc
     exact Clean.cons r a a1 b (xs ++ ys) r1 r2 hnf hn hp ha h2
 
-theorem name_taken_one (sc : dns_message.NameScan) (e : Usize) :
+theorem name_taken_one_rest (sc : dns_message.NameScan) (e : Usize) :
     ∃ sc2, dns_message.DataRule.name_taken (.Names 0#u8 1#u8 .Rest sc) e =
       ok (.Names 0#u8 0#u8 .Rest sc2) := by
   have hs11 : core.num.U8.saturating_sub 1#u8 1#u8 = 0#u8 := by decide
@@ -737,7 +737,7 @@ theorem walk_names18 (kind cls : U16) (bytes : Slice U8) (s e : Nat) (c : dns_me
       rw [hoff, h18v]
       omega)
   refine ⟨.Names 18#u8 1#u8 .Rest sc, hnew, ?_⟩
-  obtain ⟨sc2, htk⟩ := name_taken_one sc ⟨BitVec.ofNat _ p1⟩
+  obtain ⟨sc2, htk⟩ := name_taken_one_rest sc ⟨BitVec.ofNat _ p1⟩
   have hat : dns_message.DataRule.at_name (.Names 0#u8 1#u8 .Rest sc) = ok true := by
     rw [at_name_names]
     simp
@@ -747,8 +747,8 @@ theorem walk_names18 (kind cls : U16) (bytes : Slice U8) (s e : Nat) (c : dns_me
   have hc1 : Clean (.Names 18#u8 1#u8 .Rest sc) ⟨BitVec.ofNat _ s⟩
       (octs bytes s (s + 18 - s)) (.Names 0#u8 1#u8 .Rest sc) := by
     rw [show s + 18 - s = 18 by omega]
-    exact clean_skip sc 1#u8 18 18#u8 (octs bytes s 18) ⟨BitVec.ofNat _ s⟩ rfl
-      (octs_length bytes s 18 (by omega)) (by rw [hoff]; omega)
+    exact clean_skip_rest sc 1#u8 18 18#u8 (octs bytes s 18) ⟨BitVec.ofNat _ s⟩ rfl
+      (octs_length_rest bytes s 18 (by omega)) (by rw [hoff]; omega)
   have hc2 : Clean (.Names 0#u8 0#u8 .Rest sc2) ⟨BitVec.ofNat _ p1⟩
       (octs bytes p1 (e - p1)) (.Names 0#u8 0#u8 .Rest sc2) :=
     clean_rest_zero sc2 _ ⟨BitVec.ofNat _ p1⟩ (by
@@ -784,20 +784,20 @@ theorem walk_key4 (kind cls : U16) (bytes : Slice U8) (s e : Nat) (c : dns_messa
   refine ⟨.Names 4#u8 0#u8 .Rest sc, hnew, ?_⟩
   have hc1 : Clean (.Names 4#u8 0#u8 .Rest sc) ⟨BitVec.ofNat _ s⟩ (octs bytes s 4)
       (.Names 0#u8 0#u8 .Rest sc) :=
-    clean_skip sc 0#u8 4 4#u8 (octs bytes s 4) ⟨BitVec.ofNat _ s⟩ rfl
-      (octs_length bytes s 4 (by omega)) (by rw [hoff]; omega)
+    clean_skip_rest sc 0#u8 4 4#u8 (octs bytes s 4) ⟨BitVec.ofNat _ s⟩ rfl
+      (octs_length_rest bytes s 4 (by omega)) (by rw [hoff]; omega)
   have hc2 : Clean (.Names 0#u8 0#u8 .Rest sc) ⟨BitVec.ofNat _ (s + 4)⟩
       (octs bytes (s + 4) (e - s - 4)) (.Names 0#u8 0#u8 .Rest sc) :=
     clean_rest_zero sc _ ⟨BitVec.ofNat _ (s + 4)⟩ (by
       have := octs_length_le bytes (s + 4) (e - s - 4)
       rw [hoff2]
       omega)
-  have hcat := clean_append hc1 (octs bytes (s + 4) (e - s - 4)) (.Names 0#u8 0#u8 .Rest sc)
-    ⟨BitVec.ofNat _ (s + 4)⟩ (by rw [hoff2, hoff, octs_length bytes s 4 (by omega)]) hc2
+  have hcat := clean_append_rest hc1 (octs bytes (s + 4) (e - s - 4)) (.Names 0#u8 0#u8 .Rest sc)
+    ⟨BitVec.ofNat _ (s + 4)⟩ (by rw [hoff2, hoff, octs_length_rest bytes s 4 (by omega)]) hc2
   have hbig : Clean (.Names 4#u8 0#u8 .Rest sc) ⟨BitVec.ofNat _ s⟩ (octs bytes s (e - s))
       (.Names 0#u8 0#u8 .Rest sc) := by
     have hsplit : e - s = 4 + (e - s - 4) := by omega
-    rw [hsplit, octs_add]
+    rw [hsplit, octs_add_rest]
     exact hcat
   have hnil : octs bytes e 0 = [] := by simp [octs]
   have hemp : Clean (.Names 0#u8 0#u8 .Rest sc) ⟨BitVec.ofNat _ e⟩ (octs bytes e (e - e))

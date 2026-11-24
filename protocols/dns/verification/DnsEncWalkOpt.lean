@@ -30,7 +30,7 @@ theorem at_name_opt (h : U8) (l lft : U16) :
   simp [dns_message.DataRule.at_name]
 
 /-- Clean runs concatenate, the second starting where the first ends. -/
-theorem clean_append {r : dns_message.DataRule} {a : Usize} {xs : List U8}
+theorem clean_append_opt {r : dns_message.DataRule} {a : Usize} {xs : List U8}
     {r1 : dns_message.DataRule} (h1 : Clean r a xs r1) :
     ∀ {b : Usize} {ys : List U8} {r2 : dns_message.DataRule}, Clean r1 b ys r2 →
       b.val = a.val + xs.length → Clean r a (xs ++ ys) r2 := by
@@ -45,10 +45,10 @@ theorem clean_append {r : dns_message.DataRule} {a : Usize} {xs : List U8}
     exact Clean.cons r a a1 c (xs ++ ys) r1 r2 hnf hn hp ha (ih h2 (by simp at hb; omega))
 
 /-- The octets of `bytes` from `p`, `n` of them. -/
-theorem octs_zero (bytes : Slice U8) (p : Nat) : octs bytes p 0 = [] := by
+theorem octs_zero_opt (bytes : Slice U8) (p : Nat) : octs bytes p 0 = [] := by
   simp [octs]
 
-theorem octs_add (bytes : Slice U8) (p n m : Nat) :
+theorem octs_add_opt (bytes : Slice U8) (p n m : Nat) :
     octs bytes p (n + m) = octs bytes p n ++ octs bytes (p + n) m := by
   simp [octs, List.take_add, List.drop_drop, Nat.add_comm]
 
@@ -60,7 +60,7 @@ theorem octs_succ (bytes : Slice U8) (p m n : Nat) (hm : m = n + 1) (h : p < byt
   unfold octs
   rw [List.drop_eq_getElem_cons h, List.take_succ_cons]
 
-theorem octs_length (bytes : Slice U8) (p n : Nat) (h : p + n ≤ bytes.val.length) :
+theorem octs_length_opt (bytes : Slice U8) (p n : Nat) (h : p + n ≤ bytes.val.length) :
     (octs bytes p n).length = n := by
   unfold octs
   simp only [List.length_take, List.length_drop]
@@ -202,7 +202,7 @@ theorem opts_clean (bytes : Slice U8) (hlen : bytes.val.length + 65600 ≤ Usize
   intro p e os he hle hd l lft
   rcases Nat.eq_zero_or_pos n with hn | hn
   · subst hn
-    exact ⟨l, lft, by rw [octs_zero]; exact Clean.nil _ _⟩
+    exact ⟨l, lft, by rw [octs_zero_opt]; exact Clean.nil _ _⟩
   · have hpe : p < e := by omega
     rw [Dns.decodeOptions] at hd
     simp only [hpe, ↓reduceDIte] at hd
@@ -218,7 +218,7 @@ theorem opts_clean (bytes : Slice U8) (hlen : bytes.val.length + 65600 ≤ Usize
             DnsFraming.be16_at bytes.val (p + 2) (by omega)
           rw [hL] at h
           exact h
-        have hD : (octs bytes (p + 4) L).length = L := octs_length bytes (p + 4) L (by omega)
+        have hD : (octs bytes (p + 4) L).length = L := octs_length_opt bytes (p + 4) L (by omega)
         have h4 : octs bytes p (4 + L) = bytes.val[p]! :: octs bytes (p + 1) (3 + L) :=
           octs_succ bytes p (4 + L) (3 + L) (by omega) (by omega)
         have h3 : octs bytes (p + 1) (3 + L) = bytes.val[p + 1]! :: octs bytes (p + 2) (2 + L) :=
@@ -241,10 +241,10 @@ theorem opts_clean (bytes : Slice U8) (hlen : bytes.val.length + 65600 ≤ Usize
           hle hrest' olen lft'
         refine ⟨x, y, ?_⟩
         have hn' : n = (4 + L) + (n - (4 + L)) := by omega
-        rw [hn', octs_add]
-        exact clean_append hcl1 hcl2
+        rw [hn', octs_add_opt]
+        exact clean_append_opt hcl1 hcl2
           (by rw [off_val (p + (4 + L)) (by omega), off_val p (by omega),
-            octs_length bytes p (4 + L) (by omega)])
+            octs_length_opt bytes p (4 + L) (by omega)])
       · cases hd
     · cases hd
 
@@ -262,7 +262,7 @@ theorem walkPath_opt (cls : U16) (bytes : Slice U8) (s e : Nat) {os : List Dns.E
     refine ⟨e, e, 0, .Options 0#u8 x y, .Options 0#u8 x y, .Options 0#u8 x y, by norm_num,
       hse, le_refl e, hcl, Or.inl rfl, NamesPath.nil e _, fun _ => at_name_opt _ _ _, ?_,
       ?_⟩
-    · rw [Nat.sub_self, octs_zero]
+    · rw [Nat.sub_self, octs_zero_opt]
       exact Clean.nil _ _
     · simp [dns_message.DataRule.finish]
 

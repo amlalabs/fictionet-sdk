@@ -535,7 +535,7 @@ theorem clean_append_gen {r : dns_message.DataRule} {a : Usize} {xs : List U8}
     simp only [List.cons_append, List.length_cons] at ha' ⊢
     exact Clean.cons r a a1 b (xs ++ ys) r1 r2 hnf hn hp ha (ih (by omega) h2)
 
-theorem octs_cons (bytes : Slice U8) (c n : Nat) (hn : c + n + 1 ≤ bytes.val.length) :
+theorem octs_cons_na6 (bytes : Slice U8) (c n : Nat) (hn : c + n + 1 ≤ bytes.val.length) :
     octs bytes c (n + 1) = bytes.val[c]! :: octs bytes (c + 1) n := by
   unfold octs
   have hw := DnsName.window_cons bytes.val c (c + (n + 1)) (by omega) (by omega)
@@ -729,7 +729,7 @@ theorem clean_fixed : ∀ (xs : List U8) (q : Nat) (k : U8), xs.length = k.val �
 def rAfter (sc : dns_message.NameScan) (e : Nat) : dns_message.DataRule :=
   .Names 0#u8 0#u8 (.Fixed 0#u8) ⟨.Ok false, DnsRData.mkUsize e, 0#u8, 0#u8, none, 0#usize, sc.compressed⟩
 
-theorem name_taken_one (sc : dns_message.NameScan) (e : Nat) :
+theorem name_taken_one_na6 (sc : dns_message.NameScan) (e : Nat) :
     dns_message.DataRule.name_taken (.Names 0#u8 1#u8 (.Fixed 0#u8) sc) ⟨BitVec.ofNat _ e⟩ =
       ok (rAfter sc e) := by
   simp [dns_message.DataRule.name_taken, dns_message.NameScan.new, lift, sat_1_1', DnsRData.mkUsize, rAfter]
@@ -746,7 +746,7 @@ theorem at_name_zero (sc : dns_message.NameScan) :
     dns_message.DataRule.at_name (.Names 0#u8 0#u8 (.Fixed 0#u8) sc) = ok false := by
   unfold dns_message.DataRule.at_name; rfl
 
-theorem octs_nil (bytes : Slice U8) (e : Nat) : octs bytes e (e - e) = [] := by
+theorem octs_nil_na6 (bytes : Slice U8) (e : Nat) : octs bytes e (e - e) = [] := by
   simp [octs]
 
 theorem walkPath_naptra6 (kind cls : U16) (bytes : Slice U8) (s e : Nat) {rd : Dns.RData}
@@ -802,21 +802,21 @@ theorem walkPath_naptra6 (kind cls : U16) (bytes : Slice U8) (s e : Nat) {rd : D
       rw [octs_split bytes s (s + 4) p0 (by omega) (by omega), show s + 4 - s = 4 by omega,
         octs_split bytes (s + 4) c2 p0 (by omega) (by omega),
         show c2 - (s + 4) = (bytes.val[s + 4]!).val + 1 by omega,
-        octs_cons bytes (s + 4) (bytes.val[s + 4]!).val (by omega),
+        octs_cons_na6 bytes (s + 4) (bytes.val[s + 4]!).val (by omega),
         octs_split bytes c2 c3 p0 (by omega) (by omega),
         show c3 - c2 = (bytes.val[c2]!).val + 1 by omega,
-        octs_cons bytes c2 (bytes.val[c2]!).val (by omega),
+        octs_cons_na6 bytes c2 (bytes.val[c2]!).val (by omega),
         show p0 - c3 = (bytes.val[c3]!).val + 1 by omega,
-        octs_cons bytes c3 (bytes.val[c3]!).val (by omega)]
+        octs_cons_na6 bytes c3 (bytes.val[c3]!).val (by omega)]
     have hCl : Clean (.Naptr 4#u8 0#u8 0#u8) (DnsRData.mkUsize s) (octs bytes s (p0 - s))
         (.Names 0#u8 1#u8 (.Fixed 0#u8) sc) := by
       rw [hO]; exact hA3
-    have hrA := name_taken_one sc e
+    have hrA := name_taken_one_na6 sc e
     refine ⟨p0, e, 1, .Names 0#u8 1#u8 (.Fixed 0#u8) sc, rAfter sc e, rAfter sc e, by norm_num, by omega, by omega,
       hCl, Or.inr (at_name_one sc), ?_, fun _ => at_name_zero _, ?_, finish_zero _⟩
     · exact NamesPath.cons 0 _ (rAfter sc e) (rAfter sc e) p0 e e n t' (at_name_one sc) k8 (by omega) hrA
         (NamesPath.nil e _)
-    · rw [octs_nil]; exact Clean.nil _ _
+    · rw [octs_nil_na6]; exact Clean.nil _ _
   · -- A6
     have ht := fmt_a6 hfmt
     obtain ⟨hk38, hc1⟩ := ht
@@ -839,12 +839,12 @@ theorem walkPath_naptra6 (kind cls : U16) (bytes : Slice U8) (s e : Nat) {rd : D
       have hlf : (if bytes.val[s]! = 0#u8 then 0#u8 else 1#u8) = 0#u8 := by simp [hx0]
       rw [hlf] at hC
       have hO : octs bytes s (e - s) = bytes.val[s]! :: octs bytes (s + 1) (pl - 1) := by
-        rw [show e - s = (pl - 1) + 1 by omega, octs_cons bytes s (pl - 1) (by omega)]
+        rw [show e - s = (pl - 1) + 1 by omega, octs_cons_na6 bytes s (pl - 1) (by omega)]
       refine ⟨e, e, 0, .Names 0#u8 0#u8 (.Fixed 0#u8) sc, .Names 0#u8 0#u8 (.Fixed 0#u8) sc,
         .Names 0#u8 0#u8 (.Fixed 0#u8) sc, by norm_num, by omega, le_refl _, ?_, Or.inl rfl,
         NamesPath.nil e _, fun _ => at_name_zero _, ?_, finish_zero _⟩
       · rw [hO]; exact hC
-      · rw [octs_nil]; exact Clean.nil _ _
+      · rw [octs_nil_na6]; exact Clean.nil _ _
     · have hx0 : bytes.val[s]! ≠ 0#u8 := fun h => hz (by rw [h]; rfl)
       obtain ⟨n, t', hdn⟩ := k6 hz
       have hlen : (octs bytes (s + 1) (pl - 1)).length = 16 - (bytes.val[s]!).val / 8 := by
@@ -857,13 +857,13 @@ theorem walkPath_naptra6 (kind cls : U16) (bytes : Slice U8) (s e : Nat) {rd : D
         · simp only [h, ↓reduceIte]
       rw [hlf] at hC
       have hO : octs bytes s (s + pl - s) = bytes.val[s]! :: octs bytes (s + 1) (pl - 1) := by
-        rw [show s + pl - s = (pl - 1) + 1 by omega, octs_cons bytes s (pl - 1) (by omega)]
-      have hrA := name_taken_one sc e
+        rw [show s + pl - s = (pl - 1) + 1 by omega, octs_cons_na6 bytes s (pl - 1) (by omega)]
+      have hrA := name_taken_one_na6 sc e
       refine ⟨s + pl, e, 1, .Names 0#u8 1#u8 (.Fixed 0#u8) sc, rAfter sc e, rAfter sc e, by norm_num, by omega, by omega,
         ?_, Or.inr (at_name_one sc), ?_, fun _ => at_name_zero _, ?_, finish_zero _⟩
       · rw [hO]; exact hC
       · exact NamesPath.cons 0 _ (rAfter sc e) (rAfter sc e) (s + pl) e e n t' (at_name_one sc) hdn
           (by omega) hrA (NamesPath.nil e _)
-      · rw [octs_nil]; exact Clean.nil _ _
+      · rw [octs_nil_na6]; exact Clean.nil _ _
 
 end DnsEncWalk

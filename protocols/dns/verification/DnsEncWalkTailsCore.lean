@@ -18,10 +18,10 @@ namespace DnsEncWalk
 theorem usize_val (n : Nat) (h : n ≤ Usize.max) : (⟨BitVec.ofNat _ n⟩ : Usize).val = n :=
   DnsRData.mkUsize_val n h
 
-theorem octs_zero (bytes : Slice U8) (a : Nat) : octs bytes a 0 = [] := by
+theorem octs_zero_tails (bytes : Slice U8) (a : Nat) : octs bytes a 0 = [] := by
   simp [octs]
 
-theorem octs_length (bytes : Slice U8) (a n : Nat) (h : a + n ≤ bytes.val.length) :
+theorem octs_length_tails (bytes : Slice U8) (a n : Nat) (h : a + n ≤ bytes.val.length) :
     (octs bytes a n).length = n := by
   simp only [octs, List.length_take, List.length_drop]
   omega
@@ -63,7 +63,7 @@ theorem plain_byte_skip1 (lf : U8) (tr : dns_message.TailRule) (sc : dns_message
 
 /-- A name-free tail with every octet accepted is a `Clean` run from the
 `Names` rule with nothing left, to the rule after the octets. -/
-theorem clean_tail (sc : dns_message.NameScan) : ∀ (x : List U8)
+theorem clean_tail_tails (sc : dns_message.NameScan) : ∀ (x : List U8)
     (tr tr' : dns_message.TailRule) (a : Usize),
     a.val + x.length ≤ Usize.max → List.foldlM DnsTail.tstep (.Ok tr) x = ok (.Ok tr') →
     Clean (.Names 0#u8 0#u8 tr sc) a x (.Names 0#u8 0#u8 tr' sc) := by
@@ -173,9 +173,9 @@ theorem walk_whole (bytes : Slice U8) (s e : Nat) (tr tr' : dns_message.TailRule
   refine ⟨e, e, 0, .Names 0#u8 0#u8 tr' sc, .Names 0#u8 0#u8 tr' sc,
     .Names 0#u8 0#u8 tr' sc, by norm_num, hse, le_refl e, ?_, Or.inl rfl,
     NamesPath.nil e _, fun _ => rfl, ?_, ?_⟩
-  · exact clean_tail sc (octs bytes s (e - s)) tr tr' ⟨BitVec.ofNat _ s⟩
-      (by rw [usize_val s (by omega), octs_length bytes s (e - s) (by omega)]; omega) hfold
-  · rw [Nat.sub_self, octs_zero]
+  · exact clean_tail_tails sc (octs bytes s (e - s)) tr tr' ⟨BitVec.ofNat _ s⟩
+      (by rw [usize_val s (by omega), octs_length_tails bytes s (e - s) (by omega)]; omega) hfold
+  · rw [Nat.sub_self, octs_zero_tails]
     exact Clean.nil _ _
   · simp only [dns_message.DataRule.finish, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
     exact hfin
@@ -193,13 +193,13 @@ theorem walk_name0 (bytes : Slice U8) (s e p1 : Nat) (n : Dns.Name) (t : Dns.Tab
   subst hr0
   have hu : p1 ≤ Usize.max := by omega
   obtain ⟨sc1, htk⟩ := name_taken_names tr sc ⟨BitVec.ofNat _ p1⟩
-  have hlen : (octs bytes p1 (e - p1)).length = e - p1 := octs_length bytes p1 (e - p1) (by omega)
-  have hc := clean_tail sc1 (octs bytes p1 (e - p1)) tr tr' ⟨BitVec.ofNat _ p1⟩
+  have hlen : (octs bytes p1 (e - p1)).length = e - p1 := octs_length_tails bytes p1 (e - p1) (by omega)
+  have hc := clean_tail_tails sc1 (octs bytes p1 (e - p1)) tr tr' ⟨BitVec.ofNat _ p1⟩
     (by rw [usize_val p1 hu, hlen]; omega) hfold
   refine ⟨s, p1, 1, .Names 0#u8 1#u8 tr sc, .Names 0#u8 0#u8 tr sc1,
     .Names 0#u8 0#u8 tr' sc1, by norm_num, le_refl s, hp1, ?_, Or.inr rfl, ?_,
     fun _ => rfl, hc, ?_⟩
-  · rw [Nat.sub_self, octs_zero]
+  · rw [Nat.sub_self, octs_zero_tails]
     exact Clean.nil _ _
   · exact NamesPath.cons 0 _ _ _ s p1 p1 n t rfl hd hu htk (NamesPath.nil p1 _)
   · simp only [dns_message.DataRule.finish, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
@@ -218,13 +218,13 @@ theorem walk_name2 (bytes : Slice U8) (s e p1 : Nat) (n : Dns.Name) (t : Dns.Tab
   subst hr0
   have hu : p1 ≤ Usize.max := by omega
   obtain ⟨sc1, htk⟩ := name_taken_names tr sc ⟨BitVec.ofNat _ p1⟩
-  have hlen : (octs bytes p1 (e - p1)).length = e - p1 := octs_length bytes p1 (e - p1) (by omega)
-  have hc := clean_tail sc1 (octs bytes p1 (e - p1)) tr tr' ⟨BitVec.ofNat _ p1⟩
+  have hlen : (octs bytes p1 (e - p1)).length = e - p1 := octs_length_tails bytes p1 (e - p1) (by omega)
+  have hc := clean_tail_tails sc1 (octs bytes p1 (e - p1)) tr tr' ⟨BitVec.ofNat _ p1⟩
     (by rw [usize_val p1 hu, hlen]; omega) hfold
   have hskip : Clean (.Names 2#u8 1#u8 tr sc) ⟨BitVec.ofNat _ s⟩ (octs bytes s (s + 2 - s))
       (.Names 0#u8 1#u8 tr sc) := by
     rw [show s + 2 - s = 2 by omega]
-    have hx : (octs bytes s 2).length = 2 := octs_length bytes s 2 (by omega)
+    have hx : (octs bytes s 2).length = 2 := octs_length_tails bytes s 2 (by omega)
     exact clean_skip2 1#u8 tr sc _ _ (by rw [usize_val s (by omega)]; omega) hx
   refine ⟨s + 2, p1, 1, .Names 0#u8 1#u8 tr sc, .Names 0#u8 0#u8 tr sc1,
     .Names 0#u8 0#u8 tr' sc1, by norm_num, by omega, hp1, hskip, Or.inr rfl, ?_,

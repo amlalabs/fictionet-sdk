@@ -111,3 +111,6 @@ package protoDns where
 -- WriteMessage: Entries.
 @[default_target] lean_lib DnsEncEmitEntries
 
+
+-- The encoder's pass over RDATA written in full: rdata_check and rdata_walk.
+@[default_target] lean_lib DnsEncRData
