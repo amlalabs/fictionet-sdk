@@ -27,75 +27,163 @@ open TcpLayerSackInv (RunsInv SliceRunsOk runsInv_to_sliceRunsOk sliceRunsOk_to_
 
 /-! ## `assemble.remove`, `assemble.reached`, `assemble.Runs.reached` -/
 
-private theorem remove_one_head_spec (rows : Slice assemble.Run) (len : Usize)
-    (hpos : 0 < len.val) (hlen : len.val ≤ rows.length) (hcap : rows.length < Usize.max) :
-    ∃ left rows', assemble.remove rows len 0#usize 1#usize = ok (left, rows') ∧
-      left.val = len.val - 1 ∧ rows'.length = rows.length ∧
-      ∀ j, j < left.val → ∀ (hl' : j < rows'.val.length) (hl : j + 1 < rows.val.length),
-        rows'.val[j]'hl' = rows.val[j + 1]'hl := by
+private theorem remove_head_spec (rows : Slice assemble.Run) (len count : Usize)
+    (hcnt : count.val ≤ len.val) (hlen : len.val ≤ rows.length) (hcap : rows.length < Usize.max) :
+    ∃ left rows', assemble.remove rows len 0#usize count = ok (left, rows') ∧
+      left.val = len.val - count.val ∧ rows'.length = rows.length ∧
+      ∀ j, j < left.val → ∀ (hl' : j < rows'.val.length) (hl : j + count.val < rows.val.length),
+        rows'.val[j]'hl' = rows.val[j + count.val]'hl := by
   unfold assemble.remove
-  have hne : (1#usize : Usize) ≠ 0#usize := by decide
-  simp only [hne, ↓reduceIte]
-  have h1v : (1#usize).val = 1 := rfl
-  have hloop_aux : ∀ (fuel : Nat) (rs : Slice assemble.Run) (k : Usize),
-      rs.length = rows.length → k.val ≤ len.val → len.val - k.val ≤ fuel →
-      ∃ rs', assemble.remove_loop rs len 1#usize k = ok rs' ∧
-        rs'.length = rs.length ∧
-        (∀ j, j < k.val → ∀ (hl : j < rs.val.length) (hl' : j < rs'.val.length),
-          rs'.val[j]'hl' = rs.val[j]'hl) ∧
-        (∀ j, k.val ≤ j → j + 1 < len.val →
-          ∀ (hl' : j < rs'.val.length) (hl2 : j + 1 < rs.val.length),
-          rs'.val[j]'hl' = rs.val[j + 1]'hl2) := by
-    intro fuel
-    induction fuel with
-    | zero =>
-      intro rs k hrs hk hfuel
-      unfold assemble.remove_loop
-      obtain ⟨idx, hidx, hidxv⟩ := ok_of_spec
-        (UScalar.add_spec (x := k) (y := 1#usize) (by rw [usize_max_eq]; omega))
-      have hge : ¬ (idx < len) := fun hlt => by have : idx.val < len.val := hlt; omega
-      rw [hidx, bind_ok]
-      simp only [hge, ↓reduceIte]
-      exact ⟨rs, rfl, rfl, fun _ _ _ _ => rfl, fun _ _ _ _ _ => by omega⟩
-    | succ fuel ih =>
-      intro rs k hrs hk hfuel
-      unfold assemble.remove_loop
-      obtain ⟨idx, hidx, hidxv⟩ := ok_of_spec
-        (UScalar.add_spec (x := k) (y := 1#usize) (by rw [usize_max_eq]; omega))
-      rw [hidx, bind_ok]
-      by_cases hlt : idx < len
-      · have hltv : idx.val < len.val := hlt
-        simp only [hlt, ↓reduceIte]
-        obtain ⟨r, hr, hrv⟩ := ok_of_spec (Slice.index_usize_spec rs idx (by omega))
-        obtain ⟨s, hs, hsv⟩ := ok_of_spec (Slice.update_spec rs k r (by omega))
-        have hsl : s.length = rs.length := by
-          rw [hsv]; show (rs.set k r).val.length = rs.val.length; rw [Slice.set_val_eq, List.length_set]
-        simp only [hr, hs, bind_ok]
-        obtain ⟨rs', hlp, hlen', hlow, hhigh⟩ := ih s idx (hsl.trans hrs) (by omega) (by omega)
-        refine ⟨rs', hlp, hlen'.trans hsl, ?_, ?_⟩
-        · intro j hj hl hl'
-          have hl_s : j < s.val.length := by show j < s.length; omega
-          rw [hlow j (by omega) hl_s hl']
-          simp only [hsv, Slice.set_val_eq, List.getElem_set_ne (by omega : k.val ≠ j)]
-        · intro j hj1 hj2 hl' hl2
-          by_cases hjk : j = k.val
-          · subst hjk
-            have hl_s : k.val < s.val.length := by show k.val < s.length; omega
-            rw [hlow k.val (by omega) hl_s hl']
-            simp only [hsv, Slice.set_val_eq, List.getElem_set_self, hrv]
-            congr 1
-          · have hl2_s : j + 1 < s.val.length := by show j + 1 < s.length; omega
-            rw [hhigh j (by omega) hj2 hl' hl2_s]
-            simp only [hsv, Slice.set_val_eq, List.getElem_set_ne (by omega : k.val ≠ j + 1)]
-      · simp only [hlt, ↓reduceIte]
-        have hge : ¬ idx.val < len.val := hlt
+  by_cases h0 : count = 0#usize
+  · simp only [h0, ↓reduceIte]
+    have h0v : (0#usize).val = 0 := rfl
+    refine ⟨len, rows, rfl, by rw [h0v]; omega, rfl, fun j _ hl' hl => ?_⟩
+    simp only [h0v, Nat.add_zero]
+  · simp only [h0, ↓reduceIte]
+    have hpos : 0 < count.val := by
+      have h0v : (0#usize).val = 0 := rfl
+      by_contra hc; apply h0; apply UScalar.eq_of_val_eq; omega
+    have h1v : (1#usize).val = 1 := rfl
+    have hloop_aux : ∀ (fuel : Nat) (rs : Slice assemble.Run) (k : Usize),
+        rs.length = rows.length → k.val + count.val ≤ len.val → len.val - (k.val + count.val) ≤ fuel →
+        ∃ rs', assemble.remove_loop rs len count k = ok rs' ∧
+          rs'.length = rs.length ∧
+          (∀ j, j < k.val → ∀ (hl : j < rs.val.length) (hl' : j < rs'.val.length),
+            rs'.val[j]'hl' = rs.val[j]'hl) ∧
+          (∀ j, k.val ≤ j → j + count.val < len.val →
+            ∀ (hl' : j < rs'.val.length) (hl2 : j + count.val < rs.val.length),
+            rs'.val[j]'hl' = rs.val[j + count.val]'hl2) := by
+      intro fuel
+      induction fuel with
+      | zero =>
+        intro rs k hrs hk hfuel
+        unfold assemble.remove_loop
+        obtain ⟨idx, hidx, hidxv⟩ := ok_of_spec
+          (UScalar.add_spec (x := k) (y := count) (by rw [usize_max_eq]; omega))
+        have hge : ¬ (idx < len) := fun hlt => by have : idx.val < len.val := hlt; omega
+        rw [hidx, bind_ok]
+        simp only [hge, ↓reduceIte]
         exact ⟨rs, rfl, rfl, fun _ _ _ _ => rfl, fun _ _ _ _ _ => by omega⟩
-  obtain ⟨rows1, hlp, hlen1, -, hhigh⟩ := hloop_aux len.val rows 0#usize rfl (Nat.zero_le _) (by
-    have h0 : (0#usize).val = 0 := rfl; omega)
-  obtain ⟨left, hleft, hleftv, -⟩ := ok_of_spec (UScalar.sub_spec (x := len) (y := 1#usize) (by omega))
-  rw [hlp, bind_ok, hleft, bind_ok]
-  refine ⟨left, rows1, rfl, by omega, hlen1, fun j hj hl' hl => ?_⟩
-  exact hhigh j (Nat.zero_le _) (by omega) hl' hl
+      | succ fuel ih =>
+        intro rs k hrs hk hfuel
+        unfold assemble.remove_loop
+        obtain ⟨idx, hidx, hidxv⟩ := ok_of_spec
+          (UScalar.add_spec (x := k) (y := count) (by rw [usize_max_eq]; omega))
+        rw [hidx, bind_ok]
+        by_cases hlt : idx < len
+        · have hltv : idx.val < len.val := hlt
+          simp only [hlt, ↓reduceIte]
+          obtain ⟨r, hr, hrv⟩ := ok_of_spec (Slice.index_usize_spec rs idx (by omega))
+          obtain ⟨s, hs, hsv⟩ := ok_of_spec (Slice.update_spec rs k r (by omega))
+          have hsl : s.length = rs.length := by
+            rw [hsv]; show (rs.set k r).val.length = rs.val.length; rw [Slice.set_val_eq, List.length_set]
+          obtain ⟨k1, hk1, hk1v⟩ := ok_of_spec
+            (UScalar.add_spec (x := k) (y := 1#usize) (by rw [usize_max_eq]; omega))
+          simp only [hr, hs, hk1, bind_ok]
+          obtain ⟨rs', hlp, hlen', hlow, hhigh⟩ := ih s k1 (hsl.trans hrs) (by omega) (by omega)
+          refine ⟨rs', hlp, hlen'.trans hsl, ?_, ?_⟩
+          · intro j hj hl hl'
+            have hl_s : j < s.val.length := by show j < s.length; omega
+            rw [hlow j (by omega) hl_s hl']
+            simp only [hsv, Slice.set_val_eq, List.getElem_set_ne (by omega : k.val ≠ j)]
+          · intro j hj1 hj2 hl' hl2
+            by_cases hjk : j = k.val
+            · subst hjk
+              have hl_s : k.val < s.val.length := by show k.val < s.length; omega
+              rw [hlow k.val (by omega) hl_s hl']
+              simp only [hsv, Slice.set_val_eq, List.getElem_set_self, hrv]
+              congr 1
+            · have hl2_s : j + count.val < s.val.length := by show j + count.val < s.length; omega
+              rw [hhigh j (by omega) hj2 hl' hl2_s]
+              simp only [hsv, Slice.set_val_eq, List.getElem_set_ne (by omega : k.val ≠ j + count.val)]
+        · simp only [hlt, ↓reduceIte]
+          have hge : ¬ idx.val < len.val := hlt
+          exact ⟨rs, rfl, rfl, fun _ _ _ _ => rfl, fun _ _ _ _ _ => by omega⟩
+    obtain ⟨rows1, hlp, hlen1, -, hhigh⟩ := hloop_aux (len.val - count.val) rows 0#usize rfl
+      (by have h0v : (0#usize).val = 0 := rfl; omega) (by have h0v : (0#usize).val = 0 := rfl; omega)
+    obtain ⟨left, hleft, hleftv, -⟩ := ok_of_spec (UScalar.sub_spec (x := len) (y := count) hcnt)
+    rw [hlp, bind_ok, hleft, bind_ok]
+    refine ⟨left, rows1, rfl, by omega, hlen1, fun j hj hl' hl => ?_⟩
+    exact hhigh j (Nat.zero_le _) (by omega) hl' hl
+
+private theorem reached_loop_spec (rows : Slice assemble.Run) (len : Usize) (lo hi : Nat)
+    (hok : SliceRunsOk rows.val len.val lo hi) (hcap : rows.length < Usize.max) :
+    ∀ (fuel : Nat) (cur : U64) (gone : Usize),
+      gone.val ≤ len.val → len.val - gone.val ≤ fuel → cur.val ≤ hi →
+      ∃ cur' gone', assemble.reached_loop rows len cur gone = ok (cur', gone') ∧
+        cur.val ≤ cur'.val ∧ cur'.val ≤ hi ∧ gone'.val ≤ len.val ∧
+        (∀ j, gone'.val ≤ j → j < len.val → ∀ (hl : j < rows.val.length),
+          cur'.val < (rows.val[j]'hl).start.val) := by
+  intro fuel
+  induction fuel with
+  | zero =>
+    intro cur gone hle hfuel hcur
+    unfold assemble.reached_loop
+    have hge : ¬ (gone < len) := fun hlt => by have : gone.val < len.val := hlt; omega
+    simp only [hge, ↓reduceIte]
+    exact ⟨cur, gone, rfl, Nat.le_refl _, hcur, hle, fun _ _ _ _ => by omega⟩
+  | succ fuel ih =>
+    intro cur gone hle hfuel hcur
+    unfold assemble.reached_loop
+    by_cases hlt : gone < len
+    · have hltv : gone.val < len.val := hlt
+      simp only [hlt, ↓reduceIte]
+      have hgl : gone.val < rows.val.length := by have := hok.le_len; omega
+      obtain ⟨run, hrun, hrunv⟩ := ok_of_spec (Slice.index_usize_spec rows gone hgl)
+      have hr_eq : rows.val[gone.val]'hgl = run := by simpa using hrunv.symm
+      rw [hrun, bind_ok]
+      by_cases hgt : run.start > cur
+      · have hgtv : cur.val < run.start.val := hgt
+        simp only [hgt, ↓reduceIte]
+        refine ⟨cur, gone, rfl, Nat.le_refl _, hcur, hle, fun j hj1 hj2 hl => ?_⟩
+        by_cases heq : j = gone.val
+        · subst heq; rw [hr_eq]; exact hgtv
+        · have hmono : ∀ d, gone.val + d < len.val →
+              ∀ (h1 : gone.val < rows.val.length) (h2 : gone.val + d < rows.val.length),
+              (rows.val[gone.val]'h1).start.val ≤ (rows.val[gone.val + d]'h2).start.val := by
+            intro d
+            induction d with
+            | zero => intro _ _ _; exact Nat.le_refl _
+            | succ d ihd =>
+              intro hd h1 h2
+              have hprev : gone.val + d < rows.val.length := by have := hok.le_len; omega
+              have h1d := ihd (by omega) h1 hprev
+              have hap := hok.apart (gone.val + d) (by omega)
+              have hbd := hok.bounds (gone.val + d) (by omega)
+              have hassoc : gone.val + (d + 1) = gone.val + d + 1 := by omega
+              simp only [hassoc]
+              omega
+          have hstep := hmono (j - gone.val) (by omega) hgl (by omega)
+          have heq_idx : gone.val + (j - gone.val) = j := by omega
+          have hge_s : (rows.val[gone.val]'hgl).start.val ≤ (rows.val[j]'hl).start.val := by
+            simpa [heq_idx] using hstep
+          rw [hr_eq] at hge_s
+          omega
+      · simp only [hgt, ↓reduceIte]
+        let cur1 : U64 := if run.«end» > cur then run.«end» else cur
+        have hcur1_eq : (if run.«end» > cur then ok run.«end» else ok cur) = ok cur1 := by
+          by_cases h : run.«end» > cur <;> simp [cur1, h]
+        have hbd := hok.bounds gone.val hltv
+        rw [hr_eq] at hbd
+        have hcur1_ge : cur.val ≤ cur1.val := by
+          by_cases h : run.«end» > cur
+          · have : cur.val < run.«end».val := h; simp [cur1, h]; omega
+          · simp [cur1, h]
+        have hcur1_le : cur1.val ≤ hi := by
+          by_cases h : run.«end» > cur
+          · simp [cur1, h]; exact hbd.2.2
+          · simp [cur1, h]; exact hcur
+        have h1v : (1#usize).val = 1 := rfl
+        have hgl_cap : gone.val < rows.length := hgl
+        obtain ⟨gone1, hgone1, hgone1v⟩ := ok_of_spec
+          (UScalar.add_spec (x := gone) (y := 1#usize) (by rw [usize_max_eq]; omega))
+        rw [hcur1_eq, bind_ok, hgone1, bind_ok]
+        obtain ⟨cur', gone', hlp, hge', hle', hg', hall⟩ :=
+          ih cur1 gone1 (by omega) (by omega) hcur1_le
+        exact ⟨cur', gone', hlp, Nat.le_trans hcur1_ge hge', hle', hg', hall⟩
+    · simp only [hlt, ↓reduceIte]
+      have hge : ¬ gone.val < len.val := hlt
+      exact ⟨cur, gone, rfl, Nat.le_refl _, hcur, hle, fun _ _ _ _ => by omega⟩
 
 theorem assemble_runs_reached_spec {E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
@@ -107,59 +195,57 @@ theorem assemble_runs_reached_spec {E : Type}
     ∃ end_ r', assemble.Runs.reached eR eM r next = ok (end_, r') ∧
       (lw.view r'.rows).length = (lw.view r.rows).length ∧
       next.val ≤ end_.val ∧ end_.val ≤ hi ∧
-      RunsInv lw r' lo hi := by
+      RunsInv lw r' lo hi ∧
+      RunsInv lw r' end_.val hi := by
   unfold assemble.Runs.reached assemble.reached
   obtain ⟨back, hmut, hback⟩ := lw.as_mut r.rows
   simp only [hmut, bind_ok, uncurry_apply_pair]
   set s := lw.view r.rows with hs_def
   have hok : SliceRunsOk s.val r.len.val lo hi := runsInv_to_sliceRunsOk hinv
-  by_cases hz : r.len = 0#usize
-  · simp only [hz, ↓reduceIte, bind_ok]
-    have hv : lw.view (back s) = s := hback s rfl
-    refine ⟨next, { rows := back s, len := 0#usize }, rfl, by rw [hv], Nat.le_refl _, hnext_le, ?_⟩
-    apply sliceRunsOk_to_runsInv (r := { rows := back s, len := 0#usize })
-    rw [hv, ← hz]; exact hok
-  · simp only [hz, ↓reduceIte]
-    have hpos : 0 < r.len.val := by
-      have h0 : (0#usize).val = 0 := rfl
-      by_contra hc; apply hz; apply UScalar.eq_of_val_eq; omega
-    have h0_lt : 0 < s.val.length := by have := hok.le_len; omega
-    obtain ⟨first, hfirst, hfirstv⟩ := ok_of_spec (Slice.index_usize_spec s 0#usize (by
-      have h0 : (0#usize).val = 0 := rfl; show 0 < s.length; exact h0_lt))
-    rw [hfirst, bind_ok]
-    have hf_eq : s.val[0]'h0_lt = first := by simpa using hfirstv.symm
-    by_cases hgt : first.start > next
-    · simp only [hgt, ↓reduceIte, bind_ok]
-      have hv : lw.view (back s) = s := hback s rfl
-      refine ⟨next, { rows := back s, len := r.len }, rfl, by rw [hv], Nat.le_refl _, hnext_le, ?_⟩
-      apply sliceRunsOk_to_runsInv (r := { rows := back s, len := r.len })
-      rw [hv]; exact hok
-    · simp only [hgt, ↓reduceIte]
-      obtain ⟨left, rows1, hrem, hleftv, hlen1, hshift⟩ :=
-        remove_one_head_spec s r.len hpos hok.le_len hcap
-      obtain ⟨end_, hend, hendv⟩ := max64_spec first.«end» next
-      simp only [hrem, hend, bind_ok, uncurry_apply_pair]
-      have hv : lw.view (back rows1) = rows1 := hback rows1 hlen1
-      have hb0 := hok.bounds 0 hpos
-      rw [hf_eq] at hb0
-      have hs_len : rows1.val.length = s.val.length := hlen1
-      have hok_le : r.len.val ≤ s.val.length := hok.le_len
-      refine ⟨end_, { rows := back rows1, len := left }, rfl, by rw [hv]; exact hlen1,
-        by omega, by omega, ?_⟩
-      apply sliceRunsOk_to_runsInv (r := { rows := back rows1, len := left })
-      rw [hv]
-      refine ⟨by show left.val ≤ rows1.val.length; omega, ?_, ?_⟩
-      · intro j hj
-        have hj' : j < left.val := hj
-        have hget := hshift j hj' (by omega) (by omega)
-        rw [hget]
-        exact hok.bounds (j + 1) (by omega)
-      · intro j hj
-        have hj' : j + 1 < left.val := hj
-        have hget1 := hshift j (by omega) (by omega) (by omega)
-        have hget2 := hshift (j + 1) hj' (by omega) (by omega)
-        rw [hget1, hget2]
-        exact hok.apart (j + 1) (by omega)
+  have h0v : (0#usize).val = 0 := rfl
+  obtain ⟨cur, gone, hlp, hge_next, hle_hi, hgone_le, hall⟩ :=
+    reached_loop_spec s r.len lo hi hok hcap r.len.val next 0#usize
+      (Nat.zero_le _) (by omega) hnext_le
+  obtain ⟨left, rows1, hrem, hleftv, hlen1, hshift⟩ :=
+    remove_head_spec s r.len gone hgone_le hok.le_len hcap
+  simp only [hlp, hrem, bind_ok, uncurry_apply_pair]
+  have hv : lw.view (back rows1) = rows1 := hback rows1 hlen1
+  have hs_len : rows1.val.length = s.val.length := hlen1
+  have hok_le : r.len.val ≤ s.val.length := hok.le_len
+  refine ⟨cur, { rows := back rows1, len := left }, rfl, by rw [hv]; exact hlen1,
+    hge_next, hle_hi, ?_, ?_⟩
+  · apply sliceRunsOk_to_runsInv (r := { rows := back rows1, len := left })
+    rw [hv]
+    refine ⟨by show left.val ≤ rows1.val.length; omega, ?_, ?_⟩
+    · intro j hj
+      have hj' : j < left.val := hj
+      have hget := hshift j hj' (by omega) (by omega)
+      rw [hget]
+      exact hok.bounds (j + gone.val) (by omega)
+    · intro j hj
+      have hj' : j + 1 < left.val := hj
+      have hget1 := hshift j (by omega) (by omega) (by omega)
+      have hget2 := hshift (j + 1) hj' (by omega) (by omega)
+      rw [hget1, hget2]
+      have hidx : j + 1 + gone.val = j + gone.val + 1 := by omega
+      simpa [hidx] using hok.apart (j + gone.val) (by omega)
+  · apply sliceRunsOk_to_runsInv (r := { rows := back rows1, len := left })
+    rw [hv]
+    refine ⟨by show left.val ≤ rows1.val.length; omega, ?_, ?_⟩
+    · intro j hj
+      have hj' : j < left.val := hj
+      have hget := hshift j hj' (by omega) (by omega)
+      rw [hget]
+      have hbd := hok.bounds (j + gone.val) (by omega)
+      have hgt := hall (j + gone.val) (by omega) (by omega) (by omega)
+      exact ⟨Nat.le_of_lt hgt, hbd.2.1, hbd.2.2⟩
+    · intro j hj
+      have hj' : j + 1 < left.val := hj
+      have hget1 := hshift j (by omega) (by omega) (by omega)
+      have hget2 := hshift (j + 1) hj' (by omega) (by omega)
+      rw [hget1, hget2]
+      have hidx : j + 1 + gone.val = j + gone.val + 1 := by omega
+      simpa [hidx] using hok.apart (j + gone.val) (by omega)
 
 /-! ## `arrive.Conn.update_window_scaled` & `arrive.Conn.update_window` -/
 
@@ -219,7 +305,33 @@ theorem arrive_update_window_spec {B E : Type}
     · rw [h1, hwin_eq]; exact hmul_le
     · rw [h1]; exact hle
 
-/-! ## `arrive.Conn.text_taken` -/
+/-! ## `seq.arm`, `arrive.Conn.text_taken_delayed`, and `arrive.Conn.text_taken` -/
+
+theorem seq_arm_spec (base delay : U64) :
+    ∃ at_, seq.arm base delay = ok at_ ∧
+      at_ ≠ seq.FAR ∧
+      at_.val = min (base.val + delay.val) (seq.FAR.val - 1) := by
+  unfold seq.arm
+  simp only [lift, bind_ok]
+  set s := core.num.U64.saturating_add base delay
+  have hfar : seq.FAR.val = 2 ^ 64 - 1 := by unfold seq.FAR; decide
+  have h1v : (1#u64).val = 1 := rfl
+  have hsv : s.val = min (base.val + delay.val) (2 ^ 64 - 1) := by
+    have h := core.num.U64.saturating_add_val_eq base delay
+    have hmax : UScalar.max .U64 = 2 ^ 64 - 1 := by simp [u64_max_eq, U64.max_def, U64.numBits]
+    rw [hmax] at h
+    show (core.num.U64.saturating_add base delay).val = _
+    omega
+  by_cases h : s = seq.FAR
+  · simp only [h, ↓reduceIte]
+    obtain ⟨m, hm, hmv, -⟩ := ok_of_spec (UScalar.sub_spec (x := seq.FAR) (y := 1#u64) (by omega))
+    refine ⟨m, hm, ?_, ?_⟩
+    · intro heq; rw [heq] at hmv; omega
+    · have hsv' : seq.FAR.val = min (base.val + delay.val) (2 ^ 64 - 1) := by rw [← h]; exact hsv
+      omega
+  · simp only [h, ↓reduceIte]
+    have hne_val : s.val ≠ seq.FAR.val := fun heq => h (UScalar.eq_of_val_eq heq)
+    exact ⟨s, rfl, h, by omega⟩
 
 theorem arrive_text_taken_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -240,7 +352,8 @@ theorem arrive_text_taken_spec {B E : Type}
           (min c'.timers.ack.val (min c'.timers.time_wait.val (min c'.timers.persist.val c'.timers.idle.val))) ∨
        c'.timers = c.timers) ∧
       (c'.ack_owed = true ∨
-        (c.timers.ack = seq.FAR ∧ c'.timers.ack = core.num.U64.saturating_add c.now c.ack_delay_ms) ∨
+        (c.timers.ack = seq.FAR ∧ c'.timers.ack ≠ seq.FAR ∧
+          c'.timers.ack.val ≤ c.now.val + c.ack_delay_ms.val) ∨
         (c.timers.ack ≠ seq.FAR ∧ c'.timers = c.timers)) := by
   unfold arrive.Conn.text_taken
   simp only [lift, bind_ok]
@@ -250,18 +363,30 @@ theorem arrive_text_taken_spec {B E : Type}
     exact ⟨{ c with ack_owed := true, recv := { c.recv with unacknowledged := i } }, rfl, rfl,
       fun _ => rfl, rfl, rfl, rfl, rfl, Or.inr rfl, Or.inl rfl⟩
   · simp only [himm, Bool.false_eq_true, ↓reduceIte]
-    by_cases hfar : c.timers.ack = seq.FAR
-    · simp only [hfar, ↓reduceIte, lift, bind_ok]
-      set at_ := core.num.U64.saturating_add c.now c.ack_delay_ms
-      obtain ⟨c', hc', hceq, hrt, hack, htw, hper, hidle, hwake⟩ :=
-        set_ack_spec bR bM eR eM { c with recv := { c.recv with unacknowledged := i } } at_
-      refine ⟨c', hc', ?_, ?_, hrt, htw, hper, hidle, Or.inl (by rw [hrt, hack, htw, hper, hidle]; exact hwake),
-        Or.inr (Or.inl ⟨trivial, hack⟩)⟩
-      · rw [hceq]
-      · intro ha; rw [hceq]; exact ha
-    · simp only [hfar, ↓reduceIte]
-      exact ⟨{ c with recv := { c.recv with unacknowledged := i } }, rfl, rfl,
-        fun h => h, rfl, rfl, rfl, rfl, Or.inr rfl, Or.inr (Or.inr ⟨hfar, rfl⟩)⟩
+    unfold arrive.Conn.text_taken_delayed
+    have hfar : seq.FAR.val = 2 ^ 64 - 1 := by unfold seq.FAR; decide
+    have h1v : (1#u64).val = 1 := rfl
+    obtain ⟨fm1, hfm1, -, -⟩ := ok_of_spec (UScalar.sub_spec (x := seq.FAR) (y := 1#u64) (by omega))
+    rw [hfm1, bind_ok]
+    by_cases hhi : c.now >= fm1
+    · simp only [hhi, ↓reduceIte]
+      exact ⟨{ c with ack_owed := true, recv := { c.recv with unacknowledged := i } }, rfl, rfl,
+        fun _ => rfl, rfl, rfl, rfl, rfl, Or.inr rfl, Or.inl rfl⟩
+    · simp only [hhi, ↓reduceIte]
+      by_cases hfar_ack : c.timers.ack = seq.FAR
+      · simp only [hfar_ack, ↓reduceIte]
+        obtain ⟨at_, hat, hat_ne, hatv⟩ := seq_arm_spec c.now c.ack_delay_ms
+        rw [hat, bind_ok]
+        obtain ⟨c', hc', hceq, hrt, hack, htw, hper, hidle, hwake⟩ :=
+          set_ack_spec bR bM eR eM { c with recv := { c.recv with unacknowledged := i } } at_
+        refine ⟨c', hc', ?_, ?_, hrt, htw, hper, hidle,
+          Or.inl (by rw [hrt, hack, htw, hper, hidle]; exact hwake),
+          Or.inr (Or.inl ⟨trivial, by rw [hack]; exact hat_ne, by rw [hack, hatv]; exact Nat.min_le_left _ _⟩)⟩
+        · rw [hceq]
+        · intro ha; rw [hceq]; exact ha
+      · simp only [hfar_ack, ↓reduceIte]
+        exact ⟨{ c with recv := { c.recv with unacknowledged := i } }, rfl, rfl,
+          fun h => h, rfl, rfl, rfl, rfl, Or.inr rfl, Or.inr (Or.inr ⟨hfar_ack, rfl⟩)⟩
 
 /-! ## `arrive.Conn.note_timestamp` & `arrive.Conn.note_urgent` -/
 
