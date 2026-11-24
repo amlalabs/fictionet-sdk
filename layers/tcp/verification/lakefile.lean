@@ -154,3 +154,6 @@ package layerTcp where
 
 -- Phase 4: pure-RFC timer-close burst preservation (time_wait_due, idle_due, R2 timeout).
 @[default_target] lean_lib TcpLayerTopTimersCloseRfc
+
+-- Phase 4: pure-RFC .sent step equations, AckCountOk credit invariant, TsClockOk, ValidTraceUntimed snoc.
+@[default_target] lean_lib TcpLayerTopTimersSendRfc
