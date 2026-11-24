@@ -71,12 +71,11 @@ theorem tick_row_for_take_synSent_quiet_spec {M Bf Rn Rw Ow : Type}
   refine ⟨nw, back (some { row with now := nw }), hnw, ?_, hcnt, hget⟩
   unfold Tcp.tick_row_for_take
   rw [hmut, bind_ok]
-  dsimp only
-  rw [hnw_eq, bind_ok, hwake, bind_ok]
+  simp only [uncurry_apply_pair, hnw_eq, bind_ok]
+  rw [hwake, bind_ok]
   simp only [htwf, Bool.and_false, Bool.false_eq_true, ↓reduceIte, bind_ok]
   rw [hst]
-  dsimp only
-  simp only [bind_ok]
+  simp only [bind_ok, uncurry_apply_pair]
   rw [hb, bind_ok]
   cases ha : row.retrans.negative_advice_owed with
   | false => simp only [Bool.false_eq_true, ↓reduceIte]
