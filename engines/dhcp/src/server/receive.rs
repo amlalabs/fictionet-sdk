@@ -669,19 +669,67 @@ pub(super) fn available(t: Tables<'_>, pool: usize, key: &Key, a: u32) -> bool {
     !offered_elsewhere(t.offers, t.offers.len(), t.now_ms, pool, key, a)
 }
 
-/// The first address of pool `p` (row `pool`) available to `key`.
-fn free_address(t: Tables<'_>, p: Pool, pool: usize, key: &Key) -> Option<u32> {
+/// Which addresses an allocation may take.
+#[derive(Clone, Copy)]
+enum Reuse {
+    /// Only addresses no binding records.
+    Never,
+    /// Any available address.
+    Allowed,
+}
+
+/// Whether some binding row, live or kept, records `a`.
+fn on_record(t: Tables<'_>, a: u32) -> bool {
+    let mut i = 0;
+    while i < t.bindings.len() {
+        if t.bindings[i].address == a {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
+/// Whether `a` is available to `key` and, unless `reuse` allows it, no
+/// binding records it.
+fn takes(t: Tables<'_>, pool: usize, key: &Key, a: u32, reuse: Reuse) -> bool {
+    if !available(t, pool, key, a) {
+        return false;
+    }
+    match reuse {
+        Reuse::Never => !on_record(t, a),
+        Reuse::Allowed => true,
+    }
+}
+
+/// The first address of pool `p` (row `pool`) that `key` `takes`.
+fn first_free(t: Tables<'_>, p: Pool, pool: usize, key: &Key, reuse: Reuse) -> Option<u32> {
     let mut a = p.first;
     while a < p.last {
-        if available(t, pool, key, a) {
+        if takes(t, pool, key, a, reuse) {
             return Some(a);
         }
         a += 1;
     }
-    if available(t, pool, key, p.last) {
+    if takes(t, pool, key, p.last, reuse) {
         Some(p.last)
     } else {
         None
+    }
+}
+
+/// A new address for `key` from pool `p` (row `pool`): the first one no
+/// binding records, else the first available. RFC 2131 section 2.2: the
+/// server "attempts to return the same network address each time the
+/// client requests an address", and "In some environments it will be
+/// necessary to reassign network addresses due to exhaustion of available
+/// addresses. In such environments, the allocation mechanism will reuse
+/// addresses whose lease has expired." So an address an expired or
+/// released lease records is kept for its client while others are free.
+fn free_address(t: Tables<'_>, p: Pool, pool: usize, key: &Key) -> Option<u32> {
+    match first_free(t, p, pool, key, Reuse::Never) {
+        Some(a) => Some(a),
+        None => first_free(t, p, pool, key, Reuse::Allowed),
     }
 }
 
@@ -823,8 +871,17 @@ impl<M: Memory> Server<'_, M> {
         if request.client_id.length > self.config.client_id_bytes_max {
             return Outcome::Silent;
         }
+        if !request.identified() {
+            return Outcome::Silent;
+        }
         let key = request.key(self.arenas.joined.as_ref());
         let row = self.binding_of(pool, &key);
+        // An offer the server could not commit is not made: with every
+        // binding row a live lease of another client, the DHCPREQUEST that
+        // answers it would get a DHCPNAK (RFC 2131 section 3.1 step 4).
+        if let None = self.slot(row) {
+            return Outcome::Silent;
+        }
         let address = match self.offer_address(pool, &key, row, request.requested.valid()) {
             Some(a) => a,
             None => return Outcome::Silent,

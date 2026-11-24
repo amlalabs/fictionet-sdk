@@ -13,6 +13,7 @@ public import FictionetEngineDhcp.Groups.server_receive_Server_now_s
 public import FictionetEngineDhcp.Groups.server_config_leased_loop
 public import FictionetEngineDhcp.Groups.server_notice_Server_named
 public import FictionetEngineDhcp.Groups.server_KEY_BYTES_MAX
+public import FictionetEngineDhcp.Groups.server_table_offer_of_loop
 public import FictionetEngineDhcp.Groups.server_table_mark_declined
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -106,60 +107,29 @@ def server.notice.Server.decline
     match o with
     | none => ok (server.Outcome.Silent, self)
     | some a =>
-      let b1 ← server.notice.Server.room_to_decline MemoryInst self a
+      let b1 ← server.notice.Server.owns MemoryInst self request interface a
       if b1
       then
-        let row ←
-          server.notice.Server.client_row MemoryInst self request interface
-        let now_s ← server.receive.Server.now_s MemoryInst self
-        let (s, as_mut_back) ←
-          MemoryInst.coreconvertAsMutSelf_DeclinedSliceDeclinedInst.as_mut
-            self.arenas.declined
-        let (o1, s1) ← server.table.mark_declined s self.declined_len a now_s
-        match o1 with
-        | none =>
-          let t := as_mut_back s1
-          ok (server.Outcome.Refused,
-            { self with arenas := { self.arenas with declined := t } })
-        | some n =>
-          match row with
+        let b2 ← server.notice.Server.room_to_decline MemoryInst self a
+        if b2
+        then
+          let row ←
+            server.notice.Server.client_row MemoryInst self request interface
+          let now_s ← server.receive.Server.now_s MemoryInst self
+          let (s, as_mut_back) ←
+            MemoryInst.coreconvertAsMutSelf_DeclinedSliceDeclinedInst.as_mut
+              self.arenas.declined
+          let (o1, s1) ←
+            server.table.mark_declined s self.declined_len a now_s
+          match o1 with
           | none =>
             let t := as_mut_back s1
-            ok (server.Outcome.Declined a,
-              {
-                self
-                  with
-                  declined_len := n,
-                  arenas := { self.arenas with declined := t }
-              })
-          | some j =>
-            let t := as_mut_back s1
-            let b2 ←
-              server.receive.Server.row MemoryInst
-                {
-                  self
-                    with
-                    declined_len := n,
-                    arenas := { self.arenas with declined := t }
-                } j
-            if b2.address = a
-            then
-              let (s2, as_mut_back1) ←
-                MemoryInst.coreconvertAsMutSelf_BindingsSliceBindingInst.as_mut
-                  self.arenas.bindings
-              let (b3, index_mut_back) ← Slice.index_mut_usize s2 j
-              let s3 :=
-                index_mut_back { b3 with state := server.LeaseState.Released }
-              let t1 := as_mut_back1 s3
-              ok (server.Outcome.Declined a,
-                {
-                  self
-                    with
-                    declined_len := n,
-                    arenas :=
-                      { self.arenas with bindings := t1, declined := t }
-                })
-            else
+            ok (server.Outcome.Refused,
+              { self with arenas := { self.arenas with declined := t } })
+          | some n =>
+            match row with
+            | none =>
+              let t := as_mut_back s1
               ok (server.Outcome.Declined a,
                 {
                   self
@@ -167,7 +137,44 @@ def server.notice.Server.decline
                     declined_len := n,
                     arenas := { self.arenas with declined := t }
                 })
-      else ok (server.Outcome.Refused, self)
+            | some j =>
+              let t := as_mut_back s1
+              let b3 ←
+                server.receive.Server.row MemoryInst
+                  {
+                    self
+                      with
+                      declined_len := n,
+                      arenas := { self.arenas with declined := t }
+                  } j
+              if b3.address = a
+              then
+                let (s2, as_mut_back1) ←
+                  MemoryInst.coreconvertAsMutSelf_BindingsSliceBindingInst.as_mut
+                    self.arenas.bindings
+                let (b4, index_mut_back) ← Slice.index_mut_usize s2 j
+                let s3 :=
+                  index_mut_back
+                    { b4 with state := server.LeaseState.Released }
+                let t1 := as_mut_back1 s3
+                ok (server.Outcome.Declined a,
+                  {
+                    self
+                      with
+                      declined_len := n,
+                      arenas :=
+                        { self.arenas with bindings := t1, declined := t }
+                  })
+              else
+                ok (server.Outcome.Declined a,
+                  {
+                    self
+                      with
+                      declined_len := n,
+                      arenas := { self.arenas with declined := t }
+                  })
+        else ok (server.Outcome.Refused, self)
+      else ok (server.Outcome.Silent, self)
   else ok (server.Outcome.Silent, self)
 
 end fictionet_engine_dhcp

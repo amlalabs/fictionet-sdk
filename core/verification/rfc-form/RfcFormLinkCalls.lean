@@ -1005,7 +1005,28 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       ∃ m, missedAt c q.nd t m ∧
       let r := nudStep none (.send (q.nd.routers a).isSome)
       q' = { q.at t with nd := { (q.nd.setEntry t a r.1 false).act a r.2 with missedDeadline := m } }
+  /-
+  A send never finds a REACHABLE entry whose ReachableTime has passed: its
+  timer (`.nud … .reachableTimeout`) runs first, so the send moves the STALE
+  entry to DELAY. The RFC lets the change wait until the send, not past it.
+  -/
+  /-
+  RFC 4861, verbatim:
+
+  7.3.3.  Node Behavior
+
+     When ReachableTime milliseconds have passed since receipt of the last
+     reachability confirmation for a neighbor, the Neighbor Cache entry's
+     state changes from REACHABLE to STALE.
+
+        Note: An implementation may actually defer changing the state from
+        REACHABLE to STALE until a packet is sent to the neighbor, i.e.,
+        there need not be an explicit timeout event associated with the
+        expiration of ReachableTime.
+  -/
   | .send6 t f hop r w, q' => q.arp.clock ≤ t ∧ c.bareIp = false ∧ q.nd.ipv6Disabled = false ∧ hop.toList = f.nextHop ∧
+      (∀ en, q.nd.cache hop = some en → en.reach = .reachable →
+        t < q.nd.since hop + q.nd.vars.reachableTime) ∧
       r.src = c.station.recog.station ∧ r.tag = none ∧
       Ipv6Encodes q.nd.vars.linkMtu hop f.bytes r w ∧
       ∃ m, missedAt c q.nd t m ∧
