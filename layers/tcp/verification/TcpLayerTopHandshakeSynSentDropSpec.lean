@@ -13,7 +13,7 @@ keep-alive and probe counters, the retransmission bookkeeping, and the bytes
 sent. Each lemma unfolds only the definition it is about.
 -/
 
-open TcpProtoSpec
+open TcpProtoSpec TcpProtoSpec.HostForm
 open TcpLayerTopHandshakePreEstRxTrace
 open TcpLayerTopHandshakeUserTrace (prefixes_snoc)
 
@@ -33,6 +33,15 @@ theorem activeClose_snoc_rx (x : Rx) (a : Agreed) (p : List Event) :
   cases (withPrefix p).find? (fun pe => match pe.2 with
     | .closeRequested _ => true
     | .sent t => t.seg.header.flags.fin && !t.seg.header.flags.rst | _ => false) <;> simp
+
+theorem any_drop_snoc {α : Type} (P : α → Bool) (b : α) (hb : P b = false) :
+    ∀ (A : List α) (n : Nat), (List.drop n (A ++ [b])).any P = (List.drop n A).any P
+  | [], 0 => by simp [hb]
+  | [], _ + 1 => by simp
+  | _ :: _, 0 => by simp [List.any_append, hb]
+  | _ :: A, n + 1 => by
+    simp only [List.cons_append, List.drop_succ_cons]
+    exact any_drop_snoc P b hb A n
 
 section
 variable {x : Rx} (hne : x.d.action ≠ .process)
@@ -148,12 +157,10 @@ theorem probesAnswered_snoc_np (a : Agreed) (p : List Event) :
   unfold probesAnswered
   rw [peerAckWindow_snoc_np hne, Progress.withPrefix_append, List.filter_append]
   simp only [List.filter_cons, List.filter_nil, Bool.false_eq_true, ↓reduceIte, List.append_nil]
+  congr 1
   split
   · rfl
-  · next last heq =>
-    rw [List.drop_append_eq_append_drop, List.any_append]
-    generalize (last.1.length + 1 - (withPrefix p).length) = k
-    cases k <;> simp [beq_process_false hne]
+  · exact any_drop_snoc _ _ (by simp [beq_process_false hne]) _ _
 
 end
 
@@ -206,18 +213,22 @@ include hact
 
 theorem ne_process_of_drop : x.d.action ≠ .process := by rw [hact]; decide
 
+theorem ends_false_of_drop :
+    (x.d.action == .reset || x.d.action == .toListen || x.d.action == .reopen) = false := by
+  rw [hact]; rfl
+
 theorem listening_snoc_drop (tr : List (Entry M)) (m : RecvMore) :
     listening (tr ++ [.received x m]) = listening tr := by
   unfold listening
-  rw [lastCall_snoc_rx, proj_snoc_rx, ended_snoc_rx, peerSyn_snoc_np (ne_process_of_drop hact),
-    ourSyns_snoc_rx]
-  simp [hact]
+  rw [lastCall_snoc_rx, proj_snoc_rx, ended_snoc_rx, ends_false_of_drop hact, Bool.or_false,
+    peerSyn_snoc_np (ne_process_of_drop hact), ourSyns_snoc_rx]
 
 theorem connectionLive_snoc_drop (a : Agreed) (tr : List (Entry M)) (re : Bool) (m : RecvMore) :
     connectionLive a (tr ++ [.received x m]) re = connectionLive a tr re := by
   unfold connectionLive
-  rw [proj_snoc_rx, ended_snoc_rx, phase_snoc_np (ne_process_of_drop hact), List.any_append]
-  simp [Entry.openCall, hact]
+  rw [proj_snoc_rx, ended_snoc_rx, ends_false_of_drop hact, Bool.or_false,
+    phase_snoc_np (ne_process_of_drop hact), List.any_append]
+  simp [Entry.openCall]
 
 theorem stalledSince_snoc_drop (a : Agreed) (tr : List (Entry M)) (m : RecvMore) (y : UInt32)
     (hout : outstanding (sndState a (proj tr)) y = true) :
