@@ -158,7 +158,8 @@ local macro "linkReading!" : term =>
       (fun d o => match d with
         | .unit _ body => o = _root_.Link.Calls.Down.frame (body.map _root_.Link.ofWire)
         | .request _ => o = _root_.Link.Calls.Down.deviceRequest
-        | .refusal _ => False))
+        | .refusal _ => False)
+      none)
 
 local macro "linkApi!" : term =>
   `(Machines.Calls.Api.mk
@@ -8531,7 +8532,11 @@ theorem link_meets_rfc_inner (c : _root_.Link.Calls.Config) (deps : TopDeps c) :
   rw [← linkReading_eq_core]
   exact
     { kept := fun ⟨_, _, hkept, _, _, _⟩ => hkept
-      arrive := fun now b hrel => link_arrive_spec deps now b hrel
+      arrive := fun now b hrel => by
+        obtain ⟨a, s', ha, hh, hdisj⟩ := link_arrive_spec deps now b hrel
+        rcases hdisj with ⟨es, hr, hat, hon, hhe, hrf⟩ | h2
+        · exact ⟨a, s', ha, hh, Or.inl ⟨es, fun _ => hr, hat, hon, hhe, hrf⟩⟩
+        · exact ⟨a, s', ha, hh, Or.inr h2⟩
       call := fun now call hadm hrel => link_call_spec deps now call hadm hrel
       pull := fun now hrel => link_pull_spec deps now hrel
       header := fun rq hrel => link_header_spec deps rq hrel

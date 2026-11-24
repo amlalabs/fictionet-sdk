@@ -171,7 +171,7 @@ theorem quiet_meets {S K : Type}
   arrive := by
     rintro s l h now b ⟨rfl, a, count⟩
     obtain ⟨s', e, ht⟩ := harrive s now b
-    refine ⟨.Done, s', e, trivial, Or.inl ⟨[.below b], ⟨rfl, ?_, ?_⟩, at_all _ _, onTime _ _ _ _, ?_, ?_⟩⟩
+    refine ⟨.Done, s', e, trivial, Or.inl ⟨[.below b], fun _ => ⟨rfl, ?_, ?_⟩, at_all _ _, onTime _ _ _ _, ?_, ?_⟩⟩
     · refine allowed_append a ?_
       intro i x hi
       cases i <;> simp [answer] at hi

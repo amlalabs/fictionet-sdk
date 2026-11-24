@@ -15,13 +15,14 @@ public import FictionetProtoIp.Groups.ipv6_Tail
 public import FictionetProtoIp.Groups.ipv6_octet
 public import FictionetProtoIp.Groups.ipv6_be128_loop
 public import FictionetProtoIp.Groups.ipv6_bounded
+public import FictionetProtoIp.Groups.ipv6_Recognizes
 public import FictionetProtoIp.Groups.ipv6_Carrier
 public import FictionetProtoIp.Groups.ipv6_options_loop
 public import FictionetProtoIp.Groups.ipv6_Step
 public import FictionetProtoIp.Groups.ipv6_Bounds
 public import FictionetProtoIp.Groups.ipv6_esp
 public import FictionetProtoIp.Groups.ipv6_ah
-public import FictionetProtoIp.Groups.ipv6_fragment
+public import FictionetProtoIp.Groups.ipv6_at_least
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -42,8 +43,9 @@ namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ipv6::extension]:
     Source: 'protocols/ip/src/ipv6.rs' -/
 def ipv6.extension
-  (p : Slice Std.U8) (bounds : ipv6.Bounds) (next : Std.U8)
-  («at» : Std.Usize) (field : Std.Usize) :
+  {R : Type _} (RecognizesInst : ipv6.Recognizes R) (p : Slice Std.U8)
+  (bounds : ipv6.Bounds) (next : Std.U8) («at» : Std.Usize)
+  (field : Std.Usize) :
   Result ipv6.Step
   := do
   let i ← bounds.end - «at»
@@ -77,7 +79,7 @@ def ipv6.extension
           else ok ipv6.Carrier.Destination
         let i5 ← «at» + 2#usize
         let i6 ← «at» + size
-        let r ← ipv6.options p i5 i6 carrier bounds.base
+        let r ← ipv6.options RecognizesInst p i5 i6 carrier bounds.base
         match r with
         | core.result.Result.Ok _ =>
           let i7 ← Slice.index_usize p «at»
@@ -87,8 +89,9 @@ def ipv6.extension
 /-- [fictionet_proto_ip::ipv6::step]:
     Source: 'protocols/ip/src/ipv6.rs' -/
 def ipv6.step
-  (p : Slice Std.U8) (bounds : ipv6.Bounds) (next : Std.U8)
-  («at» : Std.Usize) (field : Std.Usize) (first : Bool) :
+  {R : Type _} (RecognizesInst : ipv6.Recognizes R) (p : Slice Std.U8)
+  (bounds : ipv6.Bounds) (next : Std.U8) («at» : Std.Usize)
+  (field : Std.Usize) (first : Bool) :
   Result ipv6.Step
   := do
   if next = ipv6.NO_NEXT
@@ -99,10 +102,10 @@ def ipv6.step
     else
       if ((next = ipv6.HOP_BY_HOP) || (next = ipv6.DESTINATION)) || (next =
         ipv6.ROUTING)
-      then ipv6.extension p bounds next «at» field
+      then ipv6.extension RecognizesInst p bounds next «at» field
       else
         if next = ipv6.FRAGMENT
-        then ipv6.fragment p bounds «at» field
+        then ipv6.fragment RecognizesInst p bounds «at» field
         else
           if next = ipv6.AH
           then ipv6.ah p bounds.end «at»
@@ -115,14 +118,15 @@ def ipv6.step
     Source: 'protocols/ip/src/ipv6.rs' -/
 @[rust_loop]
 def ipv6.walk_loop
-  (going : ipv6.Step) (p : Slice Std.U8) (bounds : ipv6.Bounds) (next : Std.U8)
+  {R : Type _} (RecognizesInst : ipv6.Recognizes R) (going : ipv6.Step)
+  (p : Slice Std.U8) (bounds : ipv6.Bounds) (next : Std.U8)
   («at» : Std.Usize) (field : Std.Usize) (first : Bool) :
   Result (Std.Usize × ipv6.Step)
   := do
   match going with
   | ipv6.Step.Next n a f =>
-    let going1 ← ipv6.step p bounds n a f false
-    ipv6.walk_loop going1 p bounds n a f false
+    let going1 ← ipv6.step RecognizesInst p bounds n a f false
+    ipv6.walk_loop RecognizesInst going1 p bounds n a f false
   | ipv6.Step.End _ => ok (field, going)
   | ipv6.Step.Refused _ => ok (field, going)
 partial_fixpoint
@@ -130,13 +134,14 @@ partial_fixpoint
 /-- [fictionet_proto_ip::ipv6::walk]:
     Source: 'protocols/ip/src/ipv6.rs' -/
 def ipv6.walk
-  (p : Slice Std.U8) (bounds : ipv6.Bounds) :
+  {R : Type _} (RecognizesInst : ipv6.Recognizes R) (p : Slice Std.U8)
+  (bounds : ipv6.Bounds) :
   Result (core.result.Result (ipv6.Tail × Std.Usize) ipv6.Error)
   := do
   let next ← Slice.index_usize p 6#usize
-  let going ← ipv6.step p bounds next ipv6.HEADER 6#usize true
+  let going ← ipv6.step RecognizesInst p bounds next ipv6.HEADER 6#usize true
   let (field, going1) ←
-    ipv6.walk_loop going p bounds next ipv6.HEADER 6#usize true
+    ipv6.walk_loop RecognizesInst going p bounds next ipv6.HEADER 6#usize true
   match going1 with
   | ipv6.Step.Next _ _ _ => ok (core.result.Result.Err ipv6.Error.Truncated)
   | ipv6.Step.End tail => ok (core.result.Result.Ok (tail, field))
@@ -146,7 +151,9 @@ def ipv6.walk
     Source: 'protocols/ip/src/ipv6.rs'
     Visibility: public -/
 def ipv6.decode
-  (p : Slice Std.U8) : Result (core.result.Result ipv6.Packet ipv6.Error) := do
+  {R : Type _} (RecognizesInst : ipv6.Recognizes R) (p : Slice Std.U8) :
+  Result (core.result.Result ipv6.Packet ipv6.Error)
+  := do
   let i := Slice.len p
   if i < ipv6.HEADER
   then ok (core.result.Result.Err ipv6.Error.Truncated)
@@ -172,7 +179,9 @@ def ipv6.decode
         if i11 >= hbh_end
         then
           let i12 ← ipv6.HEADER + 2#usize
-          let r ← ipv6.options p i12 hbh_end ipv6.Carrier.HopByHop 0#usize
+          let r ←
+            ipv6.options RecognizesInst p i12 hbh_end ipv6.Carrier.HopByHop
+              0#usize
           match r with
           | core.result.Result.Ok _ =>
             let payload ← ipv6.payload_length p base
@@ -183,11 +192,13 @@ def ipv6.decode
             else
               if ((base = 0#usize) && (i4 = ipv6.HOP_BY_HOP)) && (payload <=
                 ipv6.PAYLOAD_MAX)
-              then let e ← ipv6.missing_jumbo p
-                   ok (core.result.Result.Err e)
+              then
+                let e ← ipv6.missing_jumbo RecognizesInst p
+                ok (core.result.Result.Err e)
               else
                 let i15 ← ipv6.HEADER + payload
-                let r1 ← ipv6.walk p { «end» := i15, payload, base }
+                let r1 ←
+                  ipv6.walk RecognizesInst p { «end» := i15, payload, base }
                 match r1 with
                 | core.result.Result.Ok p1 =>
                   let (tail, field) := p1
@@ -213,11 +224,13 @@ def ipv6.decode
           else
             if ((base = 0#usize) && (i4 = ipv6.HOP_BY_HOP)) && (payload <=
               ipv6.PAYLOAD_MAX)
-            then let e ← ipv6.missing_jumbo p
-                 ok (core.result.Result.Err e)
+            then
+              let e ← ipv6.missing_jumbo RecognizesInst p
+              ok (core.result.Result.Err e)
             else
               let i14 ← ipv6.HEADER + payload
-              let r ← ipv6.walk p { «end» := i14, payload, base }
+              let r ←
+                ipv6.walk RecognizesInst p { «end» := i14, payload, base }
               match r with
               | core.result.Result.Ok p1 =>
                 let (tail, field) := p1
@@ -242,11 +255,13 @@ def ipv6.decode
         else
           if ((base = 0#usize) && (i4 = ipv6.HOP_BY_HOP)) && (payload <=
             ipv6.PAYLOAD_MAX)
-          then let e ← ipv6.missing_jumbo p
-               ok (core.result.Result.Err e)
+          then
+            let e ← ipv6.missing_jumbo RecognizesInst p
+            ok (core.result.Result.Err e)
           else
             let i9 ← ipv6.HEADER + payload
-            let r ← ipv6.walk p { «end» := i9, payload, base }
+            let r ←
+              ipv6.walk RecognizesInst p { «end» := i9, payload, base }
             match r with
             | core.result.Result.Ok p1 =>
               let (tail, field) := p1

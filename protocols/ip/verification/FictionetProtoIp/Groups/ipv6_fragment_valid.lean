@@ -5,9 +5,9 @@ public import FictionetProtoIp.Groups.ip_Extension
 public import FictionetProtoIp.Groups.ipv6_HEADER
 public import FictionetProtoIp.Groups.ipv6_HOP_BY_HOP
 public import FictionetProtoIp.Groups.ipv6_PAYLOAD_MAX
-public import FictionetProtoIp.Groups.ipv6_Fragment
 public import FictionetProtoIp.Groups.ipv6_Recognizes
 public import FictionetProtoIp.Groups.ipv6_at_least
+public import FictionetProtoIp.Groups.ipv6_Fragment
 public import FictionetProtoIp.Groups.ipv6_Sizes
 public import FictionetProtoIp.Groups.ipv6_Seen
 public import FictionetProtoIp.Groups.ipv6_jumbo_valid
@@ -66,8 +66,7 @@ def ipv6.fragment_valid
               let i6 ← «at» + 8#usize
               let i7 := Slice.len p
               let b1 ←
-                ipv6.chain_complete_for RecognizesInst p fragment.next_header
-                  i6 i7
+                ipv6.chain_complete RecognizesInst p fragment.next_header i6 i7
               if (offset = 0#usize) && (¬ b1)
               then ok none
               else ok (some true)

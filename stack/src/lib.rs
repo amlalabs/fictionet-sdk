@@ -544,6 +544,70 @@ impl Stack {
         true
     }
 
+    /// Joins an IPv4 multicast group and queues an `IGMPv2` Membership Report.
+    #[cold]
+    #[inline(never)]
+    pub fn join_group4(&mut self, group: u32) -> bool {
+        if self.ip.host.join_group4(group) {
+            let _ = self.ip.host.emit_igmp_report(group);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Joins an IPv6 multicast group and queues an `MLDv2` Report.
+    #[cold]
+    #[inline(never)]
+    pub fn join_group6(&mut self, group: u128) -> bool {
+        if self.ip.host.join_group6(group) {
+            let _ = self.ip.host.emit_mld_report(group, true);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Leaves an IPv4 multicast group and queues an `IGMPv2` Leave Group.
+    #[cold]
+    #[inline(never)]
+    pub fn leave_group4(&mut self, group: u32) -> bool {
+        if self.ip.host.leave_group4(group) {
+            let _ = self.ip.host.emit_igmp_leave(group);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Leaves an IPv6 multicast group and queues an `MLDv2` Leave Report.
+    #[cold]
+    #[inline(never)]
+    pub fn leave_group6(&mut self, group: u128) -> bool {
+        if self.ip.host.leave_group6(group) {
+            let _ = self.ip.host.emit_mld_report(group, false);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Whether `group` is in IP's dynamic IPv4 multicast group table.
+    #[cold]
+    #[inline(never)]
+    #[must_use]
+    pub const fn has_group4(&self, group: u32) -> bool {
+        self.ip.host.has_group4(group)
+    }
+
+    /// Whether `group` is in IP's dynamic IPv6 multicast group table.
+    #[cold]
+    #[inline(never)]
+    #[must_use]
+    pub const fn has_group6(&self, group: u128) -> bool {
+        self.ip.host.has_group6(group)
+    }
+
     /// The first assigned IPv4 and IPv6 addresses.
     const fn first_addresses(&self) -> (u32, u128) {
         let host = &self.ip.host;

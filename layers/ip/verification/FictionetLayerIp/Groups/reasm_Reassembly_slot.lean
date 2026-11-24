@@ -2,12 +2,12 @@
 module
 public import Aeneas
 public import FictionetProtoIp.Groups.icmp_NextHopMtu
-public import FictionetProtoIp.Groups.ipv6_Fragment
+public import FictionetProtoIp.Groups.ipv6_fragment_offset
 public import FictionetLayerIp.Groups.reasm_Phase
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.reasm_Reassembly
-public import FictionetLayerIp.Groups.v6_MTU_MIN
+public import FictionetLayerIp.Groups.v6_Host_own6_loop
 public import FictionetLayerIp.Groups.reasm_Reassembly_base
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -67,14 +67,6 @@ def v6.timed_out
   := do
   let slot ← reasm.Reassembly.slot memoryMemoryInst gathered «at»
   let unit ← reasm.Reassembly.unit memoryMemoryInst gathered «at»
-  let fragment ←
-    fictionet_proto_ip.ipv6.fragment_octets
-      {
-        next_header := slot.next,
-        offset := 0#u16,
-        more := true,
-        identification := slot.key.id
-      }
   let invoking ←
     core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice
       Std.U8) unit { «end» := slot.head }
@@ -82,12 +74,49 @@ def v6.timed_out
   let tail ←
     core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
       Std.U8) unit { start := slot.head, «end» := i }
-  let s ← lift (Array.to_slice fragment)
-  v6.report memoryMemoryInst host now slot.cast
-    (Array.make 3#usize [ invoking, s, tail ])
-    {
-      error := (fictionet_proto_ip.icmp.Message.V6TimeExceeded 1#u8),
-      group := false
-    }
+  let o ← fictionet_proto_ip.ipv6.upper tail slot.next 0#usize
+  match o with
+  | none =>
+    let s ← lift (Array.to_slice slot.zero_quote)
+    v6.report memoryMemoryInst host now slot.cast
+      (Array.make 3#usize [ invoking, s, tail ])
+      {
+        error := (fictionet_proto_ip.icmp.Message.V6TimeExceeded 1#u8),
+        group := false
+      }
+  | some p =>
+    let (i1, upper) := p
+    match i1 with
+    | 58#uscalar =>
+      let i2 := Slice.len tail
+      if upper < i2
+      then
+        let i3 ← Slice.index_usize tail upper
+        if (i3 < 128#u8) || (i3 = 137#u8)
+        then ok host
+        else
+          let s ← lift (Array.to_slice slot.zero_quote)
+          v6.report memoryMemoryInst host now slot.cast
+            (Array.make 3#usize [ invoking, s, tail ])
+            {
+              error := (fictionet_proto_ip.icmp.Message.V6TimeExceeded 1#u8),
+              group := false
+            }
+      else
+        let s ← lift (Array.to_slice slot.zero_quote)
+        v6.report memoryMemoryInst host now slot.cast
+          (Array.make 3#usize [ invoking, s, tail ])
+          {
+            error := (fictionet_proto_ip.icmp.Message.V6TimeExceeded 1#u8),
+            group := false
+          }
+    | _ =>
+      let s ← lift (Array.to_slice slot.zero_quote)
+      v6.report memoryMemoryInst host now slot.cast
+        (Array.make 3#usize [ invoking, s, tail ])
+        {
+          error := (fictionet_proto_ip.icmp.Message.V6TimeExceeded 1#u8),
+          group := false
+        }
 
 end fictionet_layer_ip

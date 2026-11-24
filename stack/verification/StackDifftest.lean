@@ -320,7 +320,8 @@ theorem drain_link_up_quiescent_rfc (s : Stack)
     (harp : s.last_now.val < s.link.arp_due.val)
     (howed : s.link.owed_len = 0#usize)
     (hicmp : s.ip.host.icmp.len = 0#usize)
-    (hreasm : s.ip.reasm.earliest = core.num.U64.MAX) :
+    (hreasm : s.ip.reasm.earliest = core.num.U64.MAX)
+    (hwant : s.ip.host.want_wake = core.num.U64.MAX) :
     ∃ s', Stack.drain_link_up s = ok s' ∧
       s'.link.owed_up_len = 0#usize ∧
       s'.link_due.val = min s'.link.due.val s'.link.arp_due.val ∧
@@ -370,7 +371,7 @@ theorem drain_link_up_quiescent_rfc (s : Stack)
     unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
       fictionet_layer_ip.reasm.Reassembly.wake
     have h0 : ¬ (0#usize > 0#usize) := by decide
-    simp [s', hicmp, hreasm, h0]
+    simp [s', hicmp, hreasm, hwant, h0]
   let lw := if s'.link.arp_due < s'.link.due then s'.link.arp_due else s'.link.due
   have hlw_gt : s'.last_now.val < lw.val := by
     dsimp [lw, s']
