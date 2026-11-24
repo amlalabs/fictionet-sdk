@@ -633,6 +633,15 @@ impl<M: Memory> Link<M> {
         if at == self.nd.cache_len() {
             return;
         }
+        let n = self.nd.cache.as_ref()[at];
+        // RFC 4861 section 7.3.3: "When ReachableTime milliseconds have
+        // passed since receipt of the last reachability confirmation for a
+        // neighbor, the Neighbor Cache entry's state changes from REACHABLE
+        // to STALE." A send later than the prepare that would have run the
+        // entry's timer runs it first, so the send finds the entry STALE.
+        if matches!(n.entry.reach, Reach::Reachable) & matches!(n.want_ns, Solicit::Nothing) {
+            self.neighbour_timer(now, n);
+        }
         let en = self.nd.cache.as_ref()[at].entry;
         if !matches!(en.reach, Reach::Stale) {
             return;
