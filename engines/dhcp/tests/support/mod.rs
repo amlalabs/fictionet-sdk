@@ -5,14 +5,18 @@
 #![allow(dead_code)]
 
 use fictionet_engine_dhcp::{
-    Action, Client, ClientConfig, Command, Configuration, Duration, Entropy, HostContext, Notice,
-    Observation, Output, Phase, ProbeResult, Received, Send, SendType, XidPolicy,
+    Action, Client, Command, Configuration, Duration, Entropy, HostContext, Notice, Observation,
+    Output, Phase, ProbeResult, Received, Send, SendType, XidPolicy,
 };
 use fictionet_proto_dhcp::dhcp;
 use std::rc::Rc;
 
+#[path = "settings.rs"]
+mod settings;
+pub use settings::{Heap, Settings};
+
 pub type Buf = Rc<[u8]>;
-pub type C = Client<Buf, 4, 16>;
+pub type C = Client<Buf, Heap, 4, 16>;
 
 pub const fn ip(a: u8, b: u8, c: u8, d: u8) -> u32 {
     u32::from_be_bytes([a, b, c, d])
@@ -49,8 +53,8 @@ pub struct Run {
     pub draw: Draw,
 }
 
-pub fn config(hw: [u8; 6]) -> ClientConfig {
-    ClientConfig {
+pub fn config(hw: [u8; 6]) -> Settings {
+    Settings {
         htype: 1,
         hw_addr: hw.to_vec(),
         client_id: None,
@@ -62,6 +66,7 @@ pub fn config(hw: [u8; 6]) -> ClientConfig {
         maximum_size: 1432,
         can_receive_unconfigured_unicast: false,
         defaults: Vec::new(),
+        values: Vec::new(),
         host: HostContext::STANDARD,
         recognized_vendors: Vec::new(),
         acceptable_servers: None,
@@ -76,9 +81,9 @@ pub fn config(hw: [u8; 6]) -> ClientConfig {
 }
 
 impl Run {
-    pub fn new(config: ClientConfig, draw: Draw) -> Self {
+    pub fn new(config: Settings, draw: Draw) -> Self {
         Run {
-            c: C::new(config).expect("sound configuration"),
+            c: config.client().expect("sound configuration"),
             draw,
         }
     }

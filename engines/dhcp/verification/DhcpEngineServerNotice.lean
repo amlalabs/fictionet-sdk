@@ -453,7 +453,7 @@ theorem decline_contract {M B O D : Type} (inst : server.Memory M B O D) :
             { s.arenas with declined := backd s1 } } rfl rfl
           obtain ⟨hun, hat⟩ := hdb _ hd'
           refine ⟨inv_update hinv rfl rfl (Or.inl rfl) hinv.blen rfl hinv.olen
-              (Or.inr ⟨a, ns, hd' ▸ hm⟩) (by rw [hdl']; exact hnl), rfl, (fun h => by cases h),
+              (Or.inr ⟨a, ns, by rw [hnsv], hd' ▸ hm⟩) (by rw [hdl']; exact hnl), rfl, (fun h => by cases h),
             fun _ => step_ok_of_step ?_⟩
           unfold Dhcp.ServerStep
           rw [hop, ht, hms]
@@ -476,7 +476,7 @@ theorem decline_contract {M B O D : Type} (inst : server.Memory M B O D) :
               { s.arenas with declined := backd s1 } } rfl rfl
             obtain ⟨hun, hat⟩ := hdb _ hd'
             refine ⟨inv_update hinv rfl rfl (Or.inl rfl) hinv.blen rfl hinv.olen
-                (Or.inr ⟨a, ns, hd' ▸ hm⟩) (by rw [hdl']; exact hnl), rfl, (fun h => by cases h),
+                (Or.inr ⟨a, ns, by rw [hnsv], hd' ▸ hm⟩) (by rw [hdl']; exact hnl), rfl, (fun h => by cases h),
               fun _ => step_ok_of_step ?_⟩
             unfold Dhcp.ServerStep
             rw [hop, ht, hms]
@@ -511,7 +511,7 @@ theorem decline_contract {M B O D : Type} (inst : server.Memory M B O D) :
                 declined := backd s1 } } rfl rfl
           obtain ⟨hun, hat⟩ := hdb _ hd'
           refine ⟨inv_update hinv rfl rfl (Or.inr ⟨j.val, hj, .Released, hr⟩)
-              (by rw [hvlen]; exact hinv.blen) rfl hinv.olen (Or.inr ⟨a, ns, hd' ▸ hm⟩)
+              (by rw [hvlen]; exact hinv.blen) rfl hinv.olen (Or.inr ⟨a, ns, by rw [hnsv], hd' ▸ hm⟩)
               (by rw [hdl']; exact hnl), rfl, (fun h => by cases h),
             fun _ => step_ok_of_step ?_⟩
           unfold Dhcp.ServerStep

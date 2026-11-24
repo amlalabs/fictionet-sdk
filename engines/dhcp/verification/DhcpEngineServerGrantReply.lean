@@ -308,6 +308,8 @@ theorem grant_spec (c : server.config.Config) (p : Usize) (k : server.Key)
     (msgOf b).yiaddr = ip address ∧ (msgOf b).durationOpt 51 = some (durOf lease) ∧
     (∀ code v, Dhcp.isConfigParam code = true → (msgOf b).opts code = some v →
       paramsOf params code = some v) ∧
+    (∀ code v, Dhcp.isConfigParam code = true → paramsOf params code = some v →
+      (msgOf b).opts code = some v) ∧
     params.count.val ≤ 154 ∧
     (∀ e ∈ params.entries.val.take params.count.val, e.start.val + e.length.val ≤ 308) ∧
     (∀ e ∈ params.entries.val.take params.count.val, Dhcp.isConfigParam (oct e.code) = true) := by
@@ -595,7 +597,7 @@ theorem grant_spec (c : server.config.Config) (p : Usize) (k : server.Key)
       cases m.broadcast <;> simp
   -- the reply
   refine ⟨⟨hnle, by rw [hmsg, hmt], ?_⟩, by rw [hmsg]; exact hyi, by rw [hmsg]; exact hd51, ?_,
-    hPc, hPe, stored_codes P (itemsOf d4) hPi⟩
+    ?_, hPc, hPe, stored_codes P (itemsOf d4) hPi⟩
   · unfold Dhcp.ServerReplyOk
     rw [hmsg]
     have hbt := hbo s (by rw [hsreq]; exact prl_of hreq) (by rw [hsreq]; exact hreq.maxSize)
@@ -607,6 +609,8 @@ theorem grant_spec (c : server.config.Config) (p : Usize) (k : server.Key)
   · intro code v hc hv
     rw [hmsg] at hv
     rw [recorded_params P (itemsOf d4) hPi code hc, hopt, hv]
+  · intro code v hc hv
+    rw [hmsg, ← hv, recorded_params P (itemsOf d4) hPi code hc, hopt]
 
 /-- `grant` meets its contract. -/
 theorem grant_contract : GrantContract := by

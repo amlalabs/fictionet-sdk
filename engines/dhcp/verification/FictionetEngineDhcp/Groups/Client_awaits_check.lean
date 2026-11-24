@@ -7,7 +7,8 @@ public import FictionetEngineDhcp.Groups.Phase
 public import FictionetEngineDhcp.Groups.Entropy
 public import FictionetEngineDhcp.Groups.Facts
 public import FictionetEngineDhcp.Groups.Times
-public import FictionetEngineDhcp.Groups.Client
+public import FictionetEngineDhcp.Groups.Memory
+public import FictionetEngineDhcp.Groups.Arenas
 public import FictionetEngineDhcp.Groups.Client_clear_offers_loop
 public import FictionetEngineDhcp.Groups.Client_expire
 public import FictionetEngineDhcp.Groups.Client_mask
@@ -32,12 +33,17 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::awaits_check]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::awaits_check]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.awaits_check
-  {B : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (self : Client B OFFERS OUT) :
+  {B : Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults :
+  Type _} {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} {OFFERS :
+  Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) :
   Result Bool
   := do
   match self.phase with
@@ -53,15 +59,20 @@ def Client.awaits_check
   | Phase.Informed => ok false
   | Phase.Stopped => ok false
 
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::accept_ack]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::accept_ack]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.accept_ack
-  {B : Type _} {E : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (EntropyInst : Entropy E)
-  (self : Client B OFFERS OUT) (entropy : E) (message : Received B)
+  {B : Type _} {M : Type _} {E : Type _} {Clause2_Values : Type _}
+  {Clause2_Defaults : Type _} {Clause2_Vendors : Type _} {Clause2_Scratch :
+  Type _} {OFFERS : Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst
+  : core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch) (EntropyInst : Entropy E)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) (entropy : E) (message : Received B)
   (facts : Facts) (times : Times) :
-  Result (Client B OFFERS OUT)
+  Result (Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+    Clause2_Scratch OFFERS OUT)
   := do
   let b ← reached self.now times.expires
   if b
@@ -72,28 +83,29 @@ def Client.accept_ack
       | some l => ok (self.lease, some l.configuration.address)
     match old with
     | none =>
-      Client.restart coreconvertAsRefBSliceU8Inst corecloneCloneInst
+      Client.restart coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
         EntropyInst { self with lease := o } entropy 0#u64
     | some address =>
-      Client.expire coreconvertAsRefBSliceU8Inst corecloneCloneInst EntropyInst
-        { self with lease := o } entropy address
+      Client.expire coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+        EntropyInst { self with lease := o } entropy address
   else
     let fuzzed ←
-      Client.fuzz coreconvertAsRefBSliceU8Inst corecloneCloneInst EntropyInst
-        self entropy facts times
+      Client.fuzz coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+        EntropyInst self entropy facts times
     let (configuration, self1) ←
-      Client.configure coreconvertAsRefBSliceU8Inst corecloneCloneInst self
-        message message.reading.header.yiaddr
+      Client.configure coreconvertAsRefBSliceU8Inst corecloneCloneInst
+        MemoryInst self message message.reading.header.yiaddr
     let i ← self1.entropy_index + 1#u64
     let self2 ←
       Client.vendor_notices coreconvertAsRefBSliceU8Inst corecloneCloneInst
-        { self1 with entropy_index := i } message
+        MemoryInst { self1 with entropy_index := i } message
     let b1 ←
-      Client.awaits_check coreconvertAsRefBSliceU8Inst corecloneCloneInst self2
+      Client.awaits_check coreconvertAsRefBSliceU8Inst corecloneCloneInst
+        MemoryInst self2
     if b1
     then
       Client.hold_candidate coreconvertAsRefBSliceU8Inst corecloneCloneInst
-        self2
+        MemoryInst self2
         {
           configuration,
           server := fuzzed.server,
@@ -103,7 +115,8 @@ def Client.accept_ack
           expires := fuzzed.expires
         }
     else
-      Client.bind_ack coreconvertAsRefBSliceU8Inst corecloneCloneInst self2
+      Client.bind_ack coreconvertAsRefBSliceU8Inst corecloneCloneInst
+        MemoryInst self2
         {
           configuration,
           server := fuzzed.server,

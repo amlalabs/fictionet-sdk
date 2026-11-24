@@ -2,6 +2,9 @@
 module
 public import FictionetPzCheck.Groups.Error
 public import FictionetPzCheck.Groups.TcpHeader
+public import FictionetPzCheck.Groups.OffsetWord
+public import FictionetPzCheck.Groups.Packed32
+public import FictionetPzCheck.Groups.Packed64
 public import FictionetPzCheck.Groups.Ethernet
 public import FictionetPzCheck.Groups.Ipv4
 public import FictionetPzCheck.Groups.Signed

@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetPz.Groups.byteorder_U32
+public import FictionetPz.Groups.IntoWire
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,5 +26,13 @@ namespace fictionet_pz
 def byteorder.U32.Insts.Fictionet_pzIntoWire4.to_wire
   (self : byteorder.U32) : Result (Array Std.U8 4#usize) := do
   ok self
+
+/-- Trait implementation: [fictionet_pz::byteorder::{impl fictionet_pz::IntoWire<4usize> for fictionet_pz::byteorder::U32}]
+    Source: 'pz/src/lib.rs' -/
+@[reducible]
+def byteorder.U32.Insts.Fictionet_pzIntoWire4 : IntoWire byteorder.U32 4#usize
+  := {
+  to_wire := byteorder.U32.Insts.Fictionet_pzIntoWire4.to_wire
+}
 
 end fictionet_pz

@@ -3,7 +3,8 @@ module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.Entropy
 public import FictionetEngineDhcp.Groups.Timer
-public import FictionetEngineDhcp.Groups.Client
+public import FictionetEngineDhcp.Groups.Memory
+public import FictionetEngineDhcp.Groups.Arenas
 public import FictionetEngineDhcp.Groups.Client_output_room
 public import FictionetEngineDhcp.Groups.Client_clear_offers_loop
 public import FictionetEngineDhcp.Groups.Client_expire
@@ -31,85 +32,98 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::fire_ordinary]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::fire_ordinary]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.fire_ordinary
-  {B : Type _} {E : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (EntropyInst : Entropy E)
-  (self : Client B OFFERS OUT) (entropy : E) (timer : Timer) :
-  Result (Bool × (Client B OFFERS OUT))
+  {B : Type _} {M : Type _} {E : Type _} {Clause2_Values : Type _}
+  {Clause2_Defaults : Type _} {Clause2_Vendors : Type _} {Clause2_Scratch :
+  Type _} {OFFERS : Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst
+  : core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch) (EntropyInst : Entropy E)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) (entropy : E) (timer : Timer) :
+  Result (Bool × (Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+    Clause2_Scratch OFFERS OUT))
   := do
   let b ←
-    Client.output_room coreconvertAsRefBSliceU8Inst corecloneCloneInst self
+    Client.output_room coreconvertAsRefBSliceU8Inst corecloneCloneInst
+      MemoryInst self
   if b
   then
     match timer with
     | Timer.Expire =>
       let self1 ←
         Client.give_up coreconvertAsRefBSliceU8Inst corecloneCloneInst
-          EntropyInst self entropy
+          MemoryInst EntropyInst self entropy
       ok (true, self1)
     | Timer.CandidateExpire =>
       let self1 ←
         Client.give_up coreconvertAsRefBSliceU8Inst corecloneCloneInst
-          EntropyInst self entropy
+          MemoryInst EntropyInst self entropy
       ok (true, self1)
     | Timer.Rebind =>
       let self1 ←
         Client.give_up coreconvertAsRefBSliceU8Inst corecloneCloneInst
-          EntropyInst self entropy
+          MemoryInst EntropyInst self entropy
       ok (true, self1)
     | Timer.Renew =>
       let self1 ←
         Client.give_up coreconvertAsRefBSliceU8Inst corecloneCloneInst
-          EntropyInst self entropy
+          MemoryInst EntropyInst self entropy
       ok (true, self1)
     | Timer.Choose =>
       let row ←
         Client.first_acceptable coreconvertAsRefBSliceU8Inst corecloneCloneInst
-          self
+          MemoryInst self
       if row < OFFERS
       then
         let self1 ←
           Client.choose coreconvertAsRefBSliceU8Inst corecloneCloneInst
-            EntropyInst self entropy row
+            MemoryInst EntropyInst self entropy row
         ok (true, self1)
       else
         let self1 ←
           Client.clear_offers coreconvertAsRefBSliceU8Inst corecloneCloneInst
-            self
+            MemoryInst self
         let self2 ←
           Client.retry coreconvertAsRefBSliceU8Inst corecloneCloneInst
-            EntropyInst { self1 with choose_at := none } entropy
+            MemoryInst EntropyInst { self1 with choose_at := none } entropy
         ok (true, self2)
     | Timer.Start =>
       let self1 ←
-        Client.start coreconvertAsRefBSliceU8Inst corecloneCloneInst
+        Client.start coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
           EntropyInst self entropy
       ok (true, self1)
     | Timer.Retry =>
       let self1 ←
-        Client.retry coreconvertAsRefBSliceU8Inst corecloneCloneInst
+        Client.retry coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
           EntropyInst self entropy
       ok (true, self1)
     | Timer.GiveUp =>
       let self1 ←
         Client.give_up coreconvertAsRefBSliceU8Inst corecloneCloneInst
-          EntropyInst self entropy
+          MemoryInst EntropyInst self entropy
       ok (true, self1)
   else ok (false, self)
 
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::fire]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::fire]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.fire
-  {B : Type _} {E : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (EntropyInst : Entropy E)
-  (self : Client B OFFERS OUT) (entropy : E) :
-  Result (Bool × (Client B OFFERS OUT))
+  {B : Type _} {M : Type _} {E : Type _} {Clause2_Values : Type _}
+  {Clause2_Defaults : Type _} {Clause2_Vendors : Type _} {Clause2_Scratch :
+  Type _} {OFFERS : Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst
+  : core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch) (EntropyInst : Entropy E)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) (entropy : E) :
+  Result (Bool × (Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+    Clause2_Scratch OFFERS OUT))
   := do
-  let o ← Client.timer coreconvertAsRefBSliceU8Inst corecloneCloneInst self
+  let o ←
+    Client.timer coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+      self
   match o with
   | none => ok (false, self)
   | some t =>
@@ -121,73 +135,83 @@ def Client.fire
     | Timer.Expire =>
       let self1 ←
         Client.expire coreconvertAsRefBSliceU8Inst corecloneCloneInst
-          EntropyInst { self with lease := o1 } entropy address
+          MemoryInst EntropyInst { self with lease := o1 } entropy address
       ok (true, self1)
     | Timer.CandidateExpire =>
       let self1 ←
         Client.restart coreconvertAsRefBSliceU8Inst corecloneCloneInst
-          EntropyInst { self with lease := o1 } entropy 0#u64
+          MemoryInst EntropyInst { self with lease := o1 } entropy 0#u64
       ok (true, self1)
     | Timer.Rebind =>
       let self1 ←
         Client.begin_renewal coreconvertAsRefBSliceU8Inst corecloneCloneInst
-          EntropyInst { self with lease := o1 } entropy true
+          MemoryInst EntropyInst { self with lease := o1 } entropy true
       ok (true, self1)
     | Timer.Renew =>
       let self1 ←
         Client.begin_renewal coreconvertAsRefBSliceU8Inst corecloneCloneInst
-          EntropyInst { self with lease := o1 } entropy false
+          MemoryInst EntropyInst { self with lease := o1 } entropy false
       ok (true, self1)
     | Timer.Choose =>
       Client.fire_ordinary coreconvertAsRefBSliceU8Inst corecloneCloneInst
-        EntropyInst { self with lease := o1 } entropy Timer.Choose
+        MemoryInst EntropyInst { self with lease := o1 } entropy Timer.Choose
     | Timer.Start =>
       Client.fire_ordinary coreconvertAsRefBSliceU8Inst corecloneCloneInst
-        EntropyInst { self with lease := o1 } entropy Timer.Start
+        MemoryInst EntropyInst { self with lease := o1 } entropy Timer.Start
     | Timer.Retry =>
       Client.fire_ordinary coreconvertAsRefBSliceU8Inst corecloneCloneInst
-        EntropyInst { self with lease := o1 } entropy Timer.Retry
+        MemoryInst EntropyInst { self with lease := o1 } entropy Timer.Retry
     | Timer.GiveUp =>
       Client.fire_ordinary coreconvertAsRefBSliceU8Inst corecloneCloneInst
-        EntropyInst { self with lease := o1 } entropy Timer.GiveUp
+        MemoryInst EntropyInst { self with lease := o1 } entropy Timer.GiveUp
 
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::pump]: loop 0:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::pump]: loop 0:
     Source: 'engines/dhcp/src/lib.rs' -/
 @[rust_loop]
 def Client.pump_loop
-  {B : Type _} {E : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (EntropyInst : Entropy E)
-  (self : Client B OFFERS OUT) (entropy : E) (rounds : Std.U8) :
-  Result (Client B OFFERS OUT)
+  {B : Type _} {M : Type _} {E : Type _} {Clause2_Values : Type _}
+  {Clause2_Defaults : Type _} {Clause2_Vendors : Type _} {Clause2_Scratch :
+  Type _} {OFFERS : Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst
+  : core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch) (EntropyInst : Entropy E)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) (entropy : E) (rounds : Std.U8) :
+  Result (Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+    Clause2_Scratch OFFERS OUT)
   := do
   if rounds > 0#u8
   then
     let (b, self1) ←
-      Client.fire coreconvertAsRefBSliceU8Inst corecloneCloneInst EntropyInst
-        self entropy
+      Client.fire coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+        EntropyInst self entropy
     if b
     then
       let rounds1 ← rounds - 1#u8
       Client.pump_loop coreconvertAsRefBSliceU8Inst corecloneCloneInst
-        EntropyInst self1 entropy rounds1
+        MemoryInst EntropyInst self1 entropy rounds1
     else
       Client.pump_loop coreconvertAsRefBSliceU8Inst corecloneCloneInst
-        EntropyInst self1 entropy 0#u8
+        MemoryInst EntropyInst self1 entropy 0#u8
   else ok self
 partial_fixpoint
 
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::pump]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::pump]:
     Source: 'engines/dhcp/src/lib.rs' -/
 @[reducible]
 def Client.pump
-  {B : Type _} {E : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (EntropyInst : Entropy E)
-  (self : Client B OFFERS OUT) (entropy : E) :
-  Result (Client B OFFERS OUT)
+  {B : Type _} {M : Type _} {E : Type _} {Clause2_Values : Type _}
+  {Clause2_Defaults : Type _} {Clause2_Vendors : Type _} {Clause2_Scratch :
+  Type _} {OFFERS : Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst
+  : core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch) (EntropyInst : Entropy E)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) (entropy : E) :
+  Result (Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+    Clause2_Scratch OFFERS OUT)
   := do
-  Client.pump_loop coreconvertAsRefBSliceU8Inst corecloneCloneInst EntropyInst
-    self entropy 3#u8
+  Client.pump_loop coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+    EntropyInst self entropy 3#u8
 
 end fictionet_engine_dhcp

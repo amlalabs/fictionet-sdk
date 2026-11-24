@@ -3,8 +3,6 @@ module
 public import Aeneas
 public import FictionetPz.Groups.SizeError
 public import FictionetPz.Groups.byteorder_U16
-public import FictionetPz.Groups.byteorder_U16_Insts_Fictionet_pzFromWire2_from_wire
-public import FictionetPz.Groups.byteorder_U16_get
 public import FictionetPz.Groups.split
 public import FictionetProtoModbus.Groups.modbus_MAX_PDU
 public import FictionetProtoModbus.Groups.modbus_SingleWriteFunction

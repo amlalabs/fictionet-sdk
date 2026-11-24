@@ -4,7 +4,8 @@ public import Aeneas
 public import FictionetEngineDhcp.Groups.Configuration
 public import FictionetEngineDhcp.Groups.Phase
 public import FictionetEngineDhcp.Groups.Notice
-public import FictionetEngineDhcp.Groups.Client
+public import FictionetEngineDhcp.Groups.Memory
+public import FictionetEngineDhcp.Groups.Arenas
 public import FictionetEngineDhcp.Groups.Client_push
 public import FictionetEngineDhcp.Groups.Client_clear_offers_loop
 @[expose] public section
@@ -24,13 +25,19 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::bind]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::bind]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.bind
-  {B : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (self : Client B OFFERS OUT) :
-  Result (Client B OFFERS OUT)
+  {B : Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults :
+  Type _} {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} {OFFERS :
+  Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) :
+  Result (Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+    Clause2_Scratch OFFERS OUT)
   := do
   let (lease, o) := core.option.Option.take self.candidate
   match lease with
@@ -41,6 +48,7 @@ def Client.bind
         l.configuration
     let self1 ←
       Client.clear_offers coreconvertAsRefBSliceU8Inst corecloneCloneInst
+        MemoryInst
         {
           self
             with
@@ -52,19 +60,19 @@ def Client.bind
             remembered := none
         }
     let self2 ←
-      Client.notice coreconvertAsRefBSliceU8Inst corecloneCloneInst
+      Client.notice coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
         { self1 with choose_at := none, reboot_rejected := false }
         (Notice.Initialized configuration)
     let self3 ←
-      Client.push coreconvertAsRefBSliceU8Inst corecloneCloneInst self2
-        (Output.AnnounceAddress l.configuration.address)
+      Client.push coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+        self2 (Output.AnnounceAddress l.configuration.address)
     match self3.previous_address with
     | none => ok self3
     | some old =>
       if old != l.configuration.address
       then
-        Client.notice coreconvertAsRefBSliceU8Inst corecloneCloneInst self3
-          (Notice.AddressChanged old l.configuration.address)
+        Client.notice coreconvertAsRefBSliceU8Inst corecloneCloneInst
+          MemoryInst self3 (Notice.AddressChanged old l.configuration.address)
       else ok self3
 
 end fictionet_engine_dhcp

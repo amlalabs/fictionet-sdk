@@ -25,7 +25,7 @@ mod captures;
 mod encode;
 
 use captures::{EXCHANGES, Exchange};
-use fictionet_engine_dhcp::{Command, Lease, Output, Phase, ProbeResult, Send, SendType};
+use fictionet_engine_dhcp::{ClientId, Command, Lease, Output, Phase, ProbeResult, Send, SendType};
 use support::*;
 
 // ---- reading captured messages ---------------------------------------------
@@ -789,10 +789,11 @@ fn real_servers_short_and_duplicated_replies_are_taken_once() {
 
 /// `send` encoded by the benchmark's encoder and read back by dhcproto,
 /// an independent decoder: the Table 5 fields match the `Send`.
-fn encoded_round_trip(send: &Send, cfg: &fictionet_engine_dhcp::ClientConfig) {
+fn encoded_round_trip(send: &Send, c: &C) {
     use dhcproto::{Decodable, Decoder, v4};
+    let cfg = c.config();
     let mut out = Vec::new();
-    encode::encode(send, cfg, &mut out);
+    encode::encode(send, cfg, c.values(), &mut out);
     let m = v4::Message::decode(&mut Decoder::new(&out)).expect("dhcproto decodes it");
     let kind = match m.opts().msg_type().unwrap() {
         v4::MessageType::Discover => SendType::Discover,
@@ -805,7 +806,7 @@ fn encoded_round_trip(send: &Send, cfg: &fictionet_engine_dhcp::ClientConfig) {
     assert_eq!(kind, send.kind);
     assert_eq!(m.xid(), send.xid);
     assert_eq!(u32::from(m.ciaddr()), send.ciaddr);
-    assert_eq!(m.chaddr(), &cfg.hw_addr[..]);
+    assert_eq!(m.chaddr(), &cfg.chaddr[..usize::from(cfg.hlen)]);
     let requested = match m.opts().get(v4::OptionCode::RequestedIpAddress) {
         Some(v4::DhcpOption::RequestedIpAddress(a)) => Some(u32::from(*a)),
         _ => None,
@@ -820,7 +821,11 @@ fn encoded_round_trip(send: &Send, cfg: &fictionet_engine_dhcp::ClientConfig) {
         Some(v4::DhcpOption::ClientIdentifier(id)) => Some(id.clone()),
         _ => None,
     };
-    assert_eq!(id, cfg.client_id);
+    let ours = match cfg.client_id {
+        ClientId::Octets(span) => Some(c.octets(span).to_vec()),
+        _ => None,
+    };
+    assert_eq!(id, ours);
 }
 
 #[test]
@@ -836,17 +841,17 @@ fn our_encoded_sends_read_back_with_dhcproto() {
     for decline in [false, true] {
         let mut run = client_for(e, &msgs, Draw::Middle);
         let discover = run.discover();
-        encoded_round_trip(&discover, run.c.config());
+        encoded_round_trip(&discover, &run.c);
         run.receive(offer.to(discover.xid));
         let request = only(&run.drain(), SendType::Request);
-        encoded_round_trip(&request, run.c.config());
+        encoded_round_trip(&request, &run.c);
         run.receive(ack.to(request.xid));
         run.drain();
         let address = ack.yiaddr();
         if decline {
             run.probe(address, ProbeResult::InUse);
             let d = only(&run.drain(), SendType::Decline);
-            encoded_round_trip(&d, run.c.config());
+            encoded_round_trip(&d, &run.c);
             kinds.push(d.kind);
             continue;
         }
@@ -854,16 +859,16 @@ fn our_encoded_sends_read_back_with_dhcproto() {
         run.drain();
         let events = run.until(run.now() + 1_000_000, |o| !sends(o).is_empty());
         let renew = only(&events.last().unwrap().1, SendType::Request);
-        encoded_round_trip(&renew, run.c.config());
+        encoded_round_trip(&renew, &run.c);
         run.command(Command::Release);
         let release = only(&run.drain(), SendType::Release);
-        encoded_round_trip(&release, run.c.config());
+        encoded_round_trip(&release, &run.c);
         kinds.extend([discover.kind, request.kind, release.kind]);
     }
     let mut run = client_for(e, &msgs, Draw::Middle);
     run.command(Command::Inform(ack.yiaddr()));
     let inform = only(&run.drain(), SendType::Inform);
-    encoded_round_trip(&inform, run.c.config());
+    encoded_round_trip(&inform, &run.c);
     kinds.push(inform.kind);
     for k in [
         SendType::Discover,

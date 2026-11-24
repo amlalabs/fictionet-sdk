@@ -531,6 +531,23 @@ theorem marked_pairwise {old new : List server.Declined} {a : U32} {t : U64}
     subst hy
     exact hall x hx
 
+/-- A mark at `t` keeps every row's mark at or before `n` when `t` is. -/
+theorem marked_times {old new : List server.Declined} {a : U32} {t : U64} {n : Nat}
+    (hm : Marked old new a t) (hp : ∀ x ∈ old, x.at_s.val ≤ n) (ht : t.val ≤ n) :
+    ∀ x ∈ new, x.at_s.val ≤ n := by
+  rcases hm with ⟨i, hi, -, -, hn⟩ | ⟨-, hn⟩
+  · rw [hn]
+    intro x hx
+    rcases List.mem_or_eq_of_mem_set hx with hx | hx
+    · exact hp x hx
+    · subst hx; exact ht
+  · rw [hn]
+    intro x hx
+    rcases List.mem_append.1 hx with hx | hx
+    · exact hp x hx
+    · simp only [List.mem_singleton] at hx
+      subst hx; exact ht
+
 /-! ## The invariant after a notice -/
 
 /-- The invariant after a change that keeps the configuration, the clock and
@@ -547,13 +564,14 @@ theorem inv_update {M B O D : Type} {inst : server.Memory M B O D} {config : ser
     (holen : s'.offers_len.val ≤
       (viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst s'.arenas.offers).length)
     (hdecl : declinedOf inst s' = declinedOf inst s ∨
-      ∃ a t, Marked (declinedOf inst s) (declinedOf inst s') a t)
+      ∃ a t, t.val ≤ nowOf s ∧ Marked (declinedOf inst s) (declinedOf inst s') a t)
     (hdlen : s'.declined_len.val ≤
       (viewOf inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst s'.arenas.declined).length) :
     Inv inst config s' := by
   have hn : nowOf s' = nowOf s := by simp [nowOf, hnow]
   have hkeys := hinv.keys
-  refine ⟨hcfg.trans hinv.cfg, hinv.sound, hnow ▸ hinv.now, hblen, holen, hdlen, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨hcfg.trans hinv.cfg, hinv.sound, hnow ▸ hinv.now, hblen, holen, hdlen, ?_, ?_, ?_, ?_, ?_,
+    ?_⟩
   · intro b hb
     rw [hn]
     rcases hrows with hr | ⟨j, hj, st, hr⟩
@@ -569,7 +587,8 @@ theorem inv_update {M B O D : Type} {inst : server.Memory M B O D} {config : ser
             count := h0.count
             entries := h0.entries
             codes := h0.codes
-            expiry := h0.expiry }
+            expiry := h0.expiry
+            vendor := h0.vendor }
   · rw [hoffers]; exact hinv.offers
   · rcases hrows with hr | ⟨j, hj, st, hr⟩
     · rw [hr]; exact hkeys
@@ -590,8 +609,12 @@ theorem inv_update {M B O D : Type} {inst : server.Memory M B O D} {config : ser
       exact (List.pairwise_map (f := fun b : server.Binding => scopedOf config.pools.val b.pool b.key)
         (R := (· ≠ ·))).mp h1
   · rw [hoffers]; exact hinv.offerAddrs
-  · rcases hdecl with hd | ⟨a, t, hm⟩
+  · rcases hdecl with hd | ⟨a, t, -, hm⟩
     · rw [hd]; exact hinv.declAddrs
     · exact marked_pairwise hm hinv.declAddrs
+  · rw [hn]
+    rcases hdecl with hd | ⟨a, t, ht, hm⟩
+    · rw [hd]; exact hinv.declTimes
+    · exact marked_times hm hinv.declTimes ht
 
 end DhcpServerTable

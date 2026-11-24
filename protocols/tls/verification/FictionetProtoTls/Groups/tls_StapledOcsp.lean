@@ -2,11 +2,10 @@
 module
 public import Aeneas
 public import FictionetPz.Groups.Choice
+public import FictionetPz.Groups.FromWire
 public import FictionetPz.Groups.Read
-public import FictionetPz.Groups.U8_Insts_Fictionet_pzFromWire1
-public import FictionetPz.Groups.byteorder_U24_Insts_Fictionet_pzLength3
-public import FictionetPz.Groups.choose
-public import FictionetPz.Groups.take_prefixed
+public import FictionetPz.Groups.U8_Insts_Fictionet_pzFromWire1_from_wire
+public import FictionetPz.Groups.byteorder_U24
 public import FictionetProtoTls.Groups.tls_Error
 public import FictionetProtoTls.Groups.tls_CUT
 @[expose] public section
