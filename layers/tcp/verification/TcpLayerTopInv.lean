@@ -671,7 +671,7 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       row.send.max.val < seq.LIMIT.val ∧
       row.send.max.val - row.send.una.val ≤ 1073741826 ∧
       row.send.window.val ≤ 1073741824 ∧
-      row.send.max_window.val < 1073741824 ∧
+      row.send.max_window.val ≤ 1073725440 ∧
       row.agreed.send_shift.val ≤ 14 ∧
       row.agreed.receive_shift.val ≤ 14 ∧
       seq.CYCLE.val ≤ row.recv.irs.val ∧

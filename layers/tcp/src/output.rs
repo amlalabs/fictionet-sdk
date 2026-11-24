@@ -841,6 +841,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cold]
     #[inline(never)]
     const fn sent_idle_restart(&mut self, idle: u64, rto: u64) {
+        let prev_cwnd = self.congestion.cwnd;
         let algo = self.cc.algorithm;
         match algo {
             Algorithm::Reno => {
@@ -852,6 +853,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 self.congestion = c;
                 self.cc.cubic = cb;
             }
+        }
+        if matches!(self.agreed.ecn, Ecn::On) & (self.congestion.cwnd < prev_cwnd) {
+            self.ecn.cwr_owed = true;
+            self.refresh_cold_mask();
         }
     }
 

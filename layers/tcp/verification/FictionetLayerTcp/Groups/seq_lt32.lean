@@ -78,6 +78,9 @@ def arrive.Conn.can_reopen_time_wait
       if (((¬ b1) || b2) || b3) || b4
       then ok false
       else
+        let i2 ← seq.wire self.recv.next
+        let i3 ← lift (core.num.U32.wrapping_sub i2 1#u32)
+        let seq_gt ← seq.lt32 i3 seg.seq
         let b5 ←
           match self.agreed.stamps with
           | conn.Stamps.Off => ok false
@@ -89,16 +92,8 @@ def arrive.Conn.can_reopen_time_wait
           | some p =>
             let (tsval, _) := p
             let b6 ← seq.lt32 self.ts_recent tsval
-            if b6
-            then ok true
-            else
-              let i2 ← seq.wire self.recv.next
-              let b7 ← seq.lt32 i2 seg.seq
-              if (tsval = self.ts_recent) && b7
-              then ok true
-              else ok false
-        else let i2 ← seq.wire self.recv.next
-             seq.lt32 i2 seg.seq
+            ok (seq_gt && (b6 || (tsval = self.ts_recent)))
+        else ok seq_gt
   else ok false
 
 end fictionet_layer_tcp

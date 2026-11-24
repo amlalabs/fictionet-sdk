@@ -451,19 +451,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if !has(seg.flags, SYN) | has(seg.flags, ACK) | has(seg.flags, RST) | has(seg.flags, FIN) {
             return false;
         }
+        let seq_gt = lt32(wire(self.recv.next).wrapping_sub(1), seg.seq);
         if matches!(self.agreed.stamps, Stamps::On) {
             if let Some((tsval, _)) = seg.stamps {
-                if lt32(self.ts_recent, tsval) {
-                    return true;
-                }
-                if (tsval == self.ts_recent) & lt32(wire(self.recv.next), seg.seq) {
-                    return true;
-                }
-                return false;
+                return seq_gt & (lt32(self.ts_recent, tsval) | (tsval == self.ts_recent));
             }
             return false;
         }
-        lt32(wire(self.recv.next), seg.seq)
+        seq_gt
     }
 
     /// Reopens a TIME-WAIT row on a fresh SYN (RFC 6191 section 2, RFC 9293

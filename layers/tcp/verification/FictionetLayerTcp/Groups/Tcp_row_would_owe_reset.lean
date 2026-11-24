@@ -59,23 +59,22 @@ def Tcp.row_would_owe_reset
           memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row now
       let b2 ← seq.reached row.timers.retransmit now
       let b3 ← seq.reached row.user_timeout_at now
-      let b4 ← seq.reached row.keep_alive_at now
-      if ((b1 || (b2 && (row.send.max > row.send.una))) || b3) || b4
+      if (b1 || (b2 && (row.send.max > row.send.una))) || b3
       then ok true
       else
         match row.state with
         | conn.State.Closed => ok true
         | conn.State.Listen => arrive.has seg.flags arrive.ACK
         | conn.State.SynSent =>
-          let b5 ← arrive.has seg.flags arrive.ACK
-          if b5
+          let b4 ← arrive.has seg.flags arrive.ACK
+          if b4
           then
             let ack ← seq.lift_seq row.send.una seg.ack
             ok ((ack <= row.send.iss) || (ack > row.send.max))
           else ok false
         | conn.State.SynReceived =>
-          let b5 ← arrive.has seg.flags arrive.ACK
-          if b5
+          let b4 ← arrive.has seg.flags arrive.ACK
+          if b4
           then
             let ack ← seq.lift_seq row.send.una seg.ack
             ok (¬ ((row.send.una < ack) && (ack <= row.send.max)))
