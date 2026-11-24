@@ -457,9 +457,9 @@ theorem new_config_rfc {L S A C Q P X : Std.Usize}
   by_cases hhp2 : tot >= HIGH_PORTS
   · simp only [hhp2, ↓reduceIte] at hnew; exact absurd hnew hnone
   simp only [hhp2, ↓reduceIte] at hnew
-  by_cases hlc : decide (cfg.unicast_count > P) = true
+  by_cases hlc : cfg.unicast_count > P
   · simp only [hlc, ↓reduceIte] at hnew; exact absurd hnew hnone
-  simp only [hlc, Bool.false_eq_true, ↓reduceIte] at hnew
+  simp only [hlc, ↓reduceIte] at hnew
   obtain ⟨tv, htv, hnew⟩ := bind_eq_ok hnew
   cases tv with
   | false => exact absurd hnew hnone
