@@ -28,7 +28,7 @@ public import FictionetLayerTcp.Groups.ring_Ring_room
 public import FictionetLayerTcp.Groups.conn_Conn_receive_window
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.conn_Conn_set_ack
-public import FictionetLayerTcp.Groups.arrive_Conn_update_window_scaled
+public import FictionetLayerTcp.Groups.seq_le32
 public import FictionetLayerTcp.Groups.congestion_icbrt_loop
 public import FictionetLayerTcp.Groups.arrive_Conn_paws_rejects_fields
 public import FictionetLayerTcp.Groups.conn_Conn_tx_tos
