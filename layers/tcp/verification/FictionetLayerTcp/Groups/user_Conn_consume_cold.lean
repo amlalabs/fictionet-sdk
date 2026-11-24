@@ -2,14 +2,14 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_State
-public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.seq_min64
+public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.ring_Ring_clear
 public import FictionetLayerTcp.Groups.seq_sub0
-public import FictionetLayerTcp.Groups.conn_Conn_refresh_cold_mask
-public import FictionetLayerTcp.Groups.ring_Ring_capacity
-public import FictionetLayerTcp.Groups.ring_Ring_room
 public import FictionetLayerTcp.Groups.conn_Conn_receive_window
+public import FictionetLayerTcp.Groups.ring_Ring_room
+public import FictionetLayerTcp.Groups.ring_Ring_capacity
 public import FictionetLayerTcp.Groups.ring_Ring_consume
 public import FictionetLayerTcp.Groups.conn_COLD_RX
 @[expose] public section
@@ -108,19 +108,25 @@ def user.Conn.consume
       | conn.State.Closing => ok (conn.State.Closing, false)
       | conn.State.LastAck => ok (conn.State.LastAck, false)
       | conn.State.TimeWait => ok (conn.State.TimeWait, false)
+    let room ←
+      conn.Conn.room coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+        coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst
+        { self1 with state := s }
+    let i3 ← room >>> self1.agreed.receive_shift
+    let i4 ← seq.min64 i3 65535#u64
+    let scaled ← i4 <<< self1.agreed.receive_shift
     if synchronized
     then
-      let i3 ←
-        conn.Conn.room coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst { self1 with state := s }
-      let i4 ←
-        conn.Conn.update_step coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst { self1 with state := s }
-      let i5 ← offered + i4
-      if i3 >= i5
-      then ok { self1 with state := s, owes := true, ack_owed := true }
+      if scaled > offered
+      then
+        let i5 ←
+          conn.Conn.update_step coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst { self1 with state := s }
+        let i6 ← offered + i5
+        if room >= i6
+        then ok { self1 with state := s, owes := true, ack_owed := true }
+        else ok { self1 with state := s }
       else ok { self1 with state := s }
     else ok { self1 with state := s }
   else ok self1

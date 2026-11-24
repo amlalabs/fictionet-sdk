@@ -386,6 +386,9 @@ theorem shape_inv : ∀ n, NoProcessed r n → SynSentShape (sndState a (pre r n
     | pathProbeRequested t y k =>
       have hstep : sndStep a (sndState a (pre r m)) (pre r m, .pathProbeRequested t y k) = sndState a (pre r m) := rfl
       rw [hstep, ourSyns_notSent _ _ rfl]; exact ⟨hack, hst⟩
+    | closeRequested t =>
+      have hstep : sndStep a (sndState a (pre r m)) (pre r m, .closeRequested t) = sndState a (pre r m) := rfl
+      rw [hstep, ourSyns_notSent _ _ rfl]; exact ⟨hack, hst⟩
 
 /-- Before any segment is processed, a segment taken is a SYN: in LISTEN
 only a <SYN> is (§3.10.7.2), in SYN-SENT only a segment with SYN
@@ -544,6 +547,8 @@ theorem passive_quiet (j0 : Nat) (hfirst : ∀ m < j0, ∀ y, rb m ≠ .received
     | pathMtuConfirmed t k => exact ⟨by rw [txs_snoc, ht]; rfl, by rw [rxs_snoc, hrx]; rfl,
         by rw [owedReplies_append, ho]; rfl⟩
     | pathProbeRequested t y k => exact ⟨by rw [txs_snoc, ht]; rfl, by rw [rxs_snoc, hrx]; rfl,
+        by rw [owedReplies_append, ho]; rfl⟩
+    | closeRequested t => exact ⟨by rw [txs_snoc, ht]; rfl, by rw [rxs_snoc, hrx]; rfl,
         by rw [owedReplies_append, ho]; rfl⟩
 
 /-- **LISTEN (§3.10.7.2).** The passive side's first segment, sent from a

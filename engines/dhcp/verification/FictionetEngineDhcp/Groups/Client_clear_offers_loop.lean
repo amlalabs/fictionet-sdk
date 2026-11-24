@@ -3,7 +3,8 @@ module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.Phase
 public import FictionetEngineDhcp.Groups.Entropy
-public import FictionetEngineDhcp.Groups.Client
+public import FictionetEngineDhcp.Groups.Memory
+public import FictionetEngineDhcp.Groups.Arenas
 public import FictionetEngineDhcp.Groups.draw
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -22,13 +23,17 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::clear_offers]: loop 0:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::clear_offers]: loop 0:
     Source: 'engines/dhcp/src/lib.rs' -/
 @[rust_loop]
 def Client.clear_offers_loop
-  {B : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (self : Client B OFFERS OUT) (i : Std.Usize) :
-  Result (Client B OFFERS OUT)
+  {B : Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults :
+  Type _} {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} {OFFERS :
+  Std.Usize} {OUT : Std.Usize}
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) (i : Std.Usize) :
+  Result (Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+    Clause2_Scratch OFFERS OUT)
   := do
   if i < OFFERS
   then
@@ -40,25 +45,36 @@ def Client.clear_offers_loop
   else ok self
 partial_fixpoint
 
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::clear_offers]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::clear_offers]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.clear_offers
-  {B : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (self : Client B OFFERS OUT) :
-  Result (Client B OFFERS OUT)
+  {B : Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults :
+  Type _} {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} {OFFERS :
+  Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) :
+  Result (Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+    Clause2_Scratch OFFERS OUT)
   := do
   let self1 ← Client.clear_offers_loop self 0#usize
   ok { self1 with offer_count := 0#usize }
 
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::restart]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::restart]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.restart
-  {B : Type _} {E : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (EntropyInst : Entropy E)
-  (self : Client B OFFERS OUT) (entropy : E) (delay : Std.U64) :
-  Result (Client B OFFERS OUT)
+  {B : Type _} {M : Type _} {E : Type _} {Clause2_Values : Type _}
+  {Clause2_Defaults : Type _} {Clause2_Vendors : Type _} {Clause2_Scratch :
+  Type _} {OFFERS : Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst
+  : core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch) (EntropyInst : Entropy E)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) (entropy : E) (delay : Std.U64) :
+  Result (Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+    Clause2_Scratch OFFERS OUT)
   := do
   let jitter ← draw EntropyInst entropy self.entropy_index 9000#u64
   let i ← self.now + delay
@@ -67,6 +83,7 @@ def Client.restart
   let i3 ← self.entropy_index + 1#u64
   let self1 ←
     Client.clear_offers coreconvertAsRefBSliceU8Inst corecloneCloneInst
+      MemoryInst
       {
         self
           with

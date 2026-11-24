@@ -4,6 +4,8 @@ public import Aeneas
 public import FictionetLayerIp.Groups.reasm_Phase
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.reasm_Reassembly
+public import FictionetLayerIp.Groups.reasm_Reassembly_recount_loop
+public import FictionetLayerIp.Groups.reasm_Reassembly_release
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -38,11 +40,16 @@ def reasm.Reassembly.hold
     Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
     Clause0_Messages Clause0_MessageBytes)
   := do
+  let self1 ←
+    if self.holding < self.count
+    then reasm.Reassembly.release memoryMemoryInst self
+    else ok self
   let (s, as_mut_back) ←
-    memoryMemoryInst.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut self.slots
+    memoryMemoryInst.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut self1.slots
   let (s1, index_mut_back) ← Slice.index_mut_usize s «at»
   let s2 := index_mut_back { s1 with phase := reasm.Phase.Held }
   let t := as_mut_back s2
-  ok { self with slots := t, holding := «at» }
+  reasm.Reassembly.recount memoryMemoryInst
+    { self1 with slots := t, holding := «at» }
 
 end fictionet_layer_ip

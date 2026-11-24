@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.rtt_SCALE
-public import FictionetCore.Groups.rtt_maximum
 public import FictionetCore.Groups.rtt_Interval
 public import FictionetCore.Groups.rtt_next_wide
 public import FictionetCore.Groups.rtt_TcpConfig
@@ -110,7 +109,8 @@ def rtt.Tcp.expire
         with
         rto := i1,
         backoffs := i2,
-        short_syn_timeout := (before.short_syn_timeout || syn)
+        short_syn_timeout :=
+          (before.short_syn_timeout || (syn && (cfg.initial_rto < 3000#u64)))
     }
 
 /-- [fictionet_core::rtt::{fictionet_core::rtt::Tcp}::begin_data]:
@@ -118,9 +118,7 @@ def rtt.Tcp.expire
     Visibility: public -/
 def rtt.Tcp.begin_data (before : rtt.Tcp) : Result rtt.Tcp := do
   if before.short_syn_timeout
-  then
-    let i ← rtt.maximum 3000#u128 before.rto
-    ok { before with rto := i, short_syn_timeout := false }
+  then ok { before with rto := 3000#u128, short_syn_timeout := false }
   else ok before
 
 /-- [fictionet_core::rtt::{fictionet_core::rtt::Tcp}::clear]:

@@ -173,6 +173,128 @@ fn handshake_text_and_close() {
 }
 
 #[test]
+fn old_router_zero_mtu_reduces_the_send_size() {
+    use fictionet_interface_datagrams::IcmpMessage;
+    let (mut a, _) = open_pair();
+    let before = a.rows[0].agreed.send_mss;
+    a.rows[0].send(&[1; 1000]).unwrap();
+    let mut out = [0; 1600];
+    a.pull(&mut out, 10).unwrap();
+    let seq = fictionet_layer_tcp::wire(a.rows[0].send.una);
+    a.rows[0].icmp_error_with_quote(
+        IcmpMessage {
+            kind: 3,
+            code: 4,
+            rest: [0; 4],
+        },
+        false,
+        seq,
+        1040,
+        20,
+    );
+    assert!(
+        a.rows[0].agreed.send_mss < before,
+        "old router notification left send MSS unchanged at {before}"
+    );
+}
+
+#[test]
+fn timeout_after_path_mtu_reduction_uses_current_segment_size() {
+    use fictionet_interface_datagrams::IcmpMessage;
+    let (mut a, _) = open_pair();
+    a.rows[0].send(&[1; 1000]).unwrap();
+    let mut out = [0; 1600];
+    a.pull(&mut out, 10).unwrap();
+    let seq = fictionet_layer_tcp::wire(a.rows[0].send.una);
+    a.rows[0].icmp_error(
+        IcmpMessage {
+            kind: 3,
+            code: 4,
+            rest: [0, 0, 0, 100],
+        },
+        false,
+        seq,
+    );
+    assert_eq!(a.rows[0].agreed.send_mss, 60);
+    let deadline = a.rows[0].timers.retransmit;
+    a.tick(deadline);
+    assert!(
+        a.rows[0].congestion.cwnd <= a.rows[0].agreed.send_mss,
+        "cwnd {} exceeds current SMSS {}; congestion SMSS {}",
+        a.rows[0].congestion.cwnd,
+        a.rows[0].agreed.send_mss,
+        a.rows[0].congestion.mss
+    );
+}
+
+#[test]
+fn disabling_nagle_releases_already_buffered_small_send() {
+    let (mut a, _) = open_pair();
+    let mut out = [0; 1600];
+    a.rows[0].send(&[1; 1000]).unwrap();
+    a.pull(&mut out, 10).unwrap();
+    a.rows[0].send(&[2; 10]).unwrap();
+    assert!(a.pull(&mut out, 11).is_none());
+    assert!(!a.rows[0].owes);
+    a.rows[0].set_nagle(false);
+    assert!(
+        a.pull(&mut out, 12).is_some(),
+        "Nagle disabled with sendable {} but owes {} and wake {}",
+        a.rows[0].sendable(),
+        a.rows[0].owes,
+        a.rows[0].timers.wake
+    );
+}
+
+#[test]
+fn sack_only_ack_respects_reduced_path_payload_limit() {
+    use fictionet_interface_datagrams::IcmpMessage;
+    use fictionet_proto_tcp::segment::{self, Outgoing, Summary};
+    let (mut a, _) = open_pair();
+    let mut out = [0; 1600];
+    a.rows[0].send(&[1; 1000]).unwrap();
+    a.pull(&mut out, 10).unwrap();
+    let seq = fictionet_layer_tcp::wire(a.rows[0].send.una);
+    a.rows[0].icmp_error(
+        IcmpMessage {
+            kind: 3,
+            code: 4,
+            rest: [0, 0, 0, 68],
+        },
+        false,
+        seq,
+    );
+    assert_eq!(a.rows[0].agreed.send_mss, 28);
+    let net = Network::V4 {
+        source: B,
+        destination: A,
+    };
+    let recv_next = fictionet_layer_tcp::wire(a.rows[0].recv.next);
+    for offset in [100, 200, 300, 400] {
+        let header = Outgoing {
+            source_port: 80,
+            destination_port: 10000,
+            sequence: recv_next + offset,
+            acknowledgment: seq,
+            flags: fictionet_layer_tcp::ACK,
+            window: 4096,
+            urgent: 0,
+            options: Summary::absent(),
+        };
+        let mut packet = [0; 21];
+        packet[20] = 9;
+        assert!(segment::write(&net, &header, &[], 20, &mut packet));
+        a.take(&net, &packet, Syns::Taken, 11);
+    }
+    assert_eq!(a.rows[0].recv.early.len, 4);
+    let (len, _) = a.pull(&mut out, 12).unwrap();
+    assert!(
+        len <= 48,
+        "SACK-only ACK length {len} exceeds IPv4 path payload limit 48"
+    );
+}
+
+#[test]
 fn bulk_both_ways() {
     let (mut a, mut b) = open_pair();
     let mut got = 0;
@@ -967,10 +1089,10 @@ fn resets_owed_fill_the_owed_arena() {
     assert_eq!(sent, 2);
 }
 
-/// RFC 9293 section 3.9.2.2: an ICMP Protocol or Port Unreachable (type 3,
-/// codes 2 and 3) is a hard error and aborts a connection in SYN-SENT; RFC
-/// 9293 names no `ICMPv6` hard error, so an `ICMPv6` Destination Unreachable
-/// (type 1, code 4) leaves the connection opening, kept as a soft error.
+/// RFC 9293 section 3.9.2.2 and RFC 5927 section 5.1: ICMPv4 Protocol or Port
+/// Unreachable (type 3, codes 2 and 3) and `ICMPv6` Destination Unreachable
+/// codes 1 and 4 are hard errors and abort a connection in SYN-SENT; soft
+/// errors (`ICMPv6` type 1 codes 0 and 3) leave the connection opening.
 #[test]
 fn only_rfc_9293_hard_errors_abort() {
     use fictionet_interface_datagrams::IcmpMessage;
@@ -992,14 +1114,21 @@ fn only_rfc_9293_hard_errors_abort() {
         (a, seq)
     };
     let (mut a, seq) = opening();
+    let v6_soft = IcmpMessage {
+        kind: 1,
+        code: 0,
+        rest: [0; 4],
+    };
+    assert_eq!(a.rows[0].icmp_error(v6_soft, true, seq), Effect::Kept);
+    assert_eq!(a.rows[0].state, State::SynSent);
+    assert_eq!(a.rows[0].soft_error, Some(v6_soft));
+    let (mut a, seq) = opening();
     let v6_port = IcmpMessage {
         kind: 1,
         code: 4,
         rest: [0; 4],
     };
-    assert_eq!(a.rows[0].icmp_error(v6_port, true, seq), Effect::Kept);
-    assert_eq!(a.rows[0].state, State::SynSent);
-    assert_eq!(a.rows[0].soft_error, Some(v6_port));
+    assert_eq!(a.rows[0].icmp_error(v6_port, true, seq), Effect::Abort);
     let (mut a, seq) = opening();
     let v4_port = IcmpMessage {
         kind: 3,
@@ -1509,8 +1638,12 @@ fn run_tables_hold_as_many_runs_as_their_arenas() {
     let newest = seq_of(&segments[79]);
     assert_eq!(blocks.len(), 4, "four blocks without Timestamps");
     assert_eq!(blocks[0], (newest, newest.wrapping_add(20)), "newest first");
-    let first = seq_of(&segments[1]);
-    assert_eq!(blocks[1], (first, first.wrapping_add(20)));
+    let prev = seq_of(&segments[77]);
+    assert_eq!(
+        blocks[1],
+        (prev, prev.wrapping_add(20)),
+        "most recently reported second"
+    );
     b.take(&up, &segments[0], Syns::Taken, 4);
     assert_eq!(b.rows[0].recv.next, next + 40, "the first run joined");
     assert_eq!(b.rows[0].recv.early.len, 39);
@@ -1521,18 +1654,17 @@ fn run_tables_hold_as_many_runs_as_their_arenas() {
         b.take(&up, &segments[2 * k + 1], Syns::Taken, 3);
     }
     assert_eq!(b.rows[0].recv.early.len, 4);
-    let held = b.rows[0].recv.early.rows.clone();
     b.take(&up, &segments[9], Syns::Taken, 3);
-    assert_eq!(b.rows[0].recv.early.len, 4, "the fifth new run is dropped");
     assert_eq!(
-        b.rows[0].recv.early.rows, held,
-        "the four runs are as before"
+        b.rows[0].recv.early.len, 4,
+        "evicting the highest run keeps the table at capacity"
     );
     let (n, _) = b.pull(&mut out, 3).unwrap();
-    let dropped = seq_of(&segments[9]);
-    assert!(
-        sack_blocks(&out[..n]).iter().all(|b| b.0 != dropped),
-        "the dropped run is not reported"
+    let newest = seq_of(&segments[9]);
+    assert_eq!(
+        sack_blocks(&out[..n])[0],
+        (newest, newest.wrapping_add(20)),
+        "RFC 2018 §8: first SACK block reports the newest segment after evicting highest run"
     );
     b.take(&up, &segments[2], Syns::Taken, 4);
     assert_eq!(
@@ -1924,5 +2056,8 @@ fn timestamps_opt_in_and_default_off() {
     let (n, net) = a.pull(&mut out, 10).unwrap();
     assert_eq!(n, 32 + 5, "32-byte header with Timestamps option");
     let _ = b.take(&net, &out[..n], Syns::Taken, 15);
-    assert_eq!(b.rows[0].ts_recent, 10);
+    assert_eq!(
+        b.rows[0].ts_recent,
+        10u32.wrapping_add(a.rows[0].send_cold.ts_offset)
+    );
 }

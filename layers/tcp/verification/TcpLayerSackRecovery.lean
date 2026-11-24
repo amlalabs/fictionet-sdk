@@ -183,8 +183,9 @@ private theorem data_mss_bounds {B E : Type}
           · rename_i hmne
             have hmpos : 0 < c.agreed.send_mss.val := by
               by_contra hz
-              apply hmne; apply UScalar.eq_of_val_eq
-              show c.agreed.send_mss.val = 0; omega
+              apply hmne
+              have h0 : c.agreed.send_mss = 0#u64 := UScalar.eq_of_val_eq (by scalar_tac)
+              simp [h0]
             obtain ⟨avail, hav, hblk⟩ := bind_ok_inv hblk
             have havv : avail.val = c.agreed.send_mss.val - 1 :=
               (sub_ok c.agreed.send_mss 1#u64 avail hav).2
@@ -491,20 +492,28 @@ theorem sack_recovery_rfc (lw : PoolProofs.Lawful rE mE) (c c' : conn.Conn B E)
       c'.congestion.cwnd.val =
         min c.congestion.cwnd.val
           (c.congestion.ssthresh.val + (c.send.max.val - c.send.una.val - p)) ∧
-      (c.resend = conn.Resend.First → c' = { c with congestion := c'.congestion }) ∧
+      (c.resend = conn.Resend.First →
+        c' = { c with
+          congestion := c'.congestion,
+          send_cold := { c.send_cold with sack_resent := 0#u64 } }) ∧
       (c.resend ≠ conn.Resend.First →
-        ((RoomOk c.congestion.ssthresh.val p c.congestion.mss.val ∧
+        ((c.send_cold.ep_seg_sent.val < c.send_cold.ep_seg_budget.val ∧
+            RoomOk c.congestion.ssthresh.val p c.congestion.mss.val ∧
             ∃ s, Rule1 board⟦lw.view c.sacked.rows, c.sacked.len⟧ c.congestion.mss.val
               c.send.una.val c.send.max.val c.send_cold.rxt.val s) →
           c' = { c with
               resend := conn.Resend.Lost,
               congestion := c'.congestion,
-              send_cold := { c.send_cold with room := c'.send_cold.room } } ∧
+              send_cold := { c.send_cold with room := c'.send_cold.room, sack_resent := 0#u64 } } ∧
           c'.send_cold.room.val = c.congestion.ssthresh.val - p) ∧
-        (¬ (RoomOk c.congestion.ssthresh.val p c.congestion.mss.val ∧
+        (¬ (c.send_cold.ep_seg_sent.val < c.send_cold.ep_seg_budget.val ∧
+            RoomOk c.congestion.ssthresh.val p c.congestion.mss.val ∧
             ∃ s, Rule1 board⟦lw.view c.sacked.rows, c.sacked.len⟧ c.congestion.mss.val
               c.send.una.val c.send.max.val c.send_cold.rxt.val s) →
-          c' = { c with resend := conn.Resend.No, congestion := c'.congestion })) := by
+          c' = { c with
+            resend := conn.Resend.No,
+            congestion := c'.congestion,
+            send_cold := { c.send_cold with sack_resent := 0#u64 } })) := by
   intro p hp
   unfold arrive.Conn.sack_recovery at h
   obtain ⟨edge, hedge, h⟩ := bind_ok_inv h
@@ -541,108 +550,138 @@ theorem sack_recovery_rfc (lw : PoolProofs.Lawful rE mE) (c c' : conn.Conn B E)
     have hc := ok_inj h
     subst hc
     refine ⟨rfl, hcw, fun _ => ?_, fun hne => absurd hr hne⟩
-    rw [← hr]
+    simp [hr]
   all_goals
     have hne : c.resend ≠ conn.Resend.First := by rw [hr]; simp
     simp only [hr, bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true] at h
-    obtain ⟨i, hi, h⟩ := bind_ok_inv h
-    have hiv := add_ok pv c.congestion.mss i hi
     split at h
-    · rename_i hlt
-      have hltv : c.congestion.ssthresh.val < i.val := hlt
+    · rename_i hbud
+      have hbudv : c.send_cold.ep_seg_budget.val ≤ c.send_cold.ep_seg_sent.val := hbud
       have hc := ok_inj h
       subst hc
-      refine ⟨rfl, hcw, fun hh => absurd hh hne, fun _ => ⟨fun hroom => ?_, fun _ => rfl⟩⟩
-      have hro := hroom.1
-      unfold RoomOk at hro
+      refine ⟨rfl, hcw, fun hh => absurd hh hne, fun _ => ⟨fun hcond => ?_, fun _ => rfl⟩⟩
       omega
-    · rename_i hge
-      have hgev : ¬ (c.congestion.ssthresh.val < i.val) := hge
-      obtain ⟨frm, hfrm, h⟩ := bind_ok_inv h
-      obtain ⟨⟨hs, he⟩, hhole, h⟩ := bind_ok_inv h
-      have hN := plan_lost_hole rE mE lw c frm edge hs he hfrm hedge hhole hap
-        (fun r hr => (hin r hr).2)
-      simp only [uncurry_apply_pair] at h
+    · rename_i hbud
+      have hbudv : c.send_cold.ep_seg_sent.val < c.send_cold.ep_seg_budget.val := by
+        have : ¬ (c.send_cold.ep_seg_budget.val ≤ c.send_cold.ep_seg_sent.val) := hbud
+        omega
+      obtain ⟨i, hi, h⟩ := bind_ok_inv h
+      have hiv := add_ok pv c.congestion.mss i hi
       split at h
-      · rename_i hhe
-        have hhev : ¬ (hs.val < he.val) := by
-          have : he.val ≤ hs.val := hhe
-          omega
+      · rename_i hlt
+        have hltv : c.congestion.ssthresh.val < i.val := hlt
         have hc := ok_inj h
         subst hc
         refine ⟨rfl, hcw, fun hh => absurd hh hne, fun _ => ⟨fun hroom => ?_, fun _ => rfl⟩⟩
-        obtain ⟨s, hs1⟩ := hroom.2
-        exact absurd hs1 (hN.2 hhev s)
-      · rename_i hhe
-        have hhev : hs.val < he.val := by
-          have : ¬ (he.val ≤ hs.val) := hhe
-          omega
-        obtain ⟨i4, hi4, h⟩ := bind_ok_inv h
-        have hi4v := sub_ok c.congestion.ssthresh pv i4 hi4
-        have hc := ok_inj h
-        subst hc
-        have hroom : RoomOk c.congestion.ssthresh.val p c.congestion.mss.val ∧
-            ∃ s, Rule1 board⟦lw.view c.sacked.rows, c.sacked.len⟧ c.congestion.mss.val
-              c.send.una.val c.send.max.val c.send_cold.rxt.val s := by
-          refine ⟨?_, hs.val, (hN.1 hhev).1⟩
-          unfold RoomOk
-          omega
-        refine ⟨rfl, hcw, fun hh => absurd hh hne,
-          fun _ => ⟨fun _ => ⟨rfl, ?_⟩, fun hn => absurd hroom hn⟩⟩
-        show i4.val = c.congestion.ssthresh.val - p
+        have hro := hroom.2.1
+        unfold RoomOk at hro
         omega
+      · rename_i hge
+        have hgev : ¬ (c.congestion.ssthresh.val < i.val) := hge
+        obtain ⟨frm, hfrm, h⟩ := bind_ok_inv h
+        obtain ⟨⟨hs, he⟩, hhole, h⟩ := bind_ok_inv h
+        have hN := plan_lost_hole rE mE lw c frm edge hs he hfrm hedge hhole hap
+          (fun r hr => (hin r hr).2)
+        simp only [uncurry_apply_pair] at h
+        split at h
+        · rename_i hhe
+          have hhev : ¬ (hs.val < he.val) := by
+            have : he.val ≤ hs.val := hhe
+            omega
+          have hc := ok_inj h
+          subst hc
+          refine ⟨rfl, hcw, fun hh => absurd hh hne, fun _ => ⟨fun hroom => ?_, fun _ => rfl⟩⟩
+          obtain ⟨s, hs1⟩ := hroom.2.2
+          exact absurd hs1 (hN.2 hhev s)
+        · rename_i hhe
+          have hhev : hs.val < he.val := by
+            have : ¬ (he.val ≤ hs.val) := hhe
+            omega
+          obtain ⟨i4, hi4, h⟩ := bind_ok_inv h
+          have hi4v := sub_ok c.congestion.ssthresh pv i4 hi4
+          have hc := ok_inj h
+          subst hc
+          have hroom : c.send_cold.ep_seg_sent.val < c.send_cold.ep_seg_budget.val ∧
+              RoomOk c.congestion.ssthresh.val p c.congestion.mss.val ∧
+              ∃ s, Rule1 board⟦lw.view c.sacked.rows, c.sacked.len⟧ c.congestion.mss.val
+                c.send.una.val c.send.max.val c.send_cold.rxt.val s := by
+            refine ⟨hbudv, ?_, hs.val, (hN.1 hhev).1⟩
+            unfold RoomOk
+            omega
+          refine ⟨rfl, hcw, fun hh => absurd hh hne,
+            fun _ => ⟨fun _ => ⟨rfl, ?_⟩, fun hn => absurd hroom hn⟩⟩
+          show i4.val = c.congestion.ssthresh.val - p
+          omega
 
 /-! ## `resent`: steps C.2, C.4 and C.5 -/
 
 /-- What `resent` leaves when no fast retransmit was owed. -/
-private theorem resent_else (c c' : conn.Conn B E) (i W text : U64) (R : conn.Resend)
+private theorem resent_else (c c' : conn.Conn B E) (i S text : U64) (R : conn.Resend)
     (hR : R = c.resend) (hne : c.resend ≠ conn.Resend.First)
-    (h : (if core.num.U64.saturating_sub c.send_cold.room text < c.congestion.mss then
+    (h : (if (decide (core.num.U64.saturating_sub c.send_cold.room text < c.congestion.mss) ||
+        decide (core.num.U64.saturating_add c.send_cold.ep_seg_sent 1#u64 ≥
+          c.send_cold.ep_seg_budget)) = true then
         ok
           { c with
             resend := conn.Resend.No,
-            congestion := { c.congestion with cwnd := W },
             send_cold :=
               { c.send_cold with
-                rxt := i, room := core.num.U64.saturating_sub c.send_cold.room text } }
+                rxt := i, room := core.num.U64.saturating_sub c.send_cold.room text,
+                sack_resent := S } }
       else
         ok
           { c with
             resend := R,
-            congestion := { c.congestion with cwnd := W },
             send_cold :=
               { c.send_cold with
-                rxt := i, room := core.num.U64.saturating_sub c.send_cold.room text } }) =
+                rxt := i, room := core.num.U64.saturating_sub c.send_cold.room text,
+                sack_resent := S } }) =
       ok c') :
     c' = { c with
         resend := c'.resend,
-        congestion := { c.congestion with cwnd := c'.congestion.cwnd },
-        send_cold := { c.send_cold with rxt := c'.send_cold.rxt, room := c'.send_cold.room } } ∧
-    c'.congestion.cwnd = W ∧ c'.send_cold.rxt = i ∧
+        send_cold :=
+          { c.send_cold with
+            rxt := c'.send_cold.rxt, room := c'.send_cold.room,
+            sack_resent := c'.send_cold.sack_resent } } ∧
+    c'.send_cold.sack_resent = S ∧ c'.send_cold.rxt = i ∧
     c'.send_cold.room.val = c.send_cold.room.val - text.val ∧
     (c'.resend = conn.Resend.Lost ↔
       c.resend = conn.Resend.Lost ∧
-        c.congestion.mss.val ≤ c.send_cold.room.val - text.val) ∧
+        c.congestion.mss.val ≤ c.send_cold.room.val - text.val ∧
+        min (UScalar.max .U64) (c.send_cold.ep_seg_sent.val + 1) <
+          c.send_cold.ep_seg_budget.val) ∧
     (c'.resend ≠ conn.Resend.Lost → c'.resend = conn.Resend.No) := by
   subst hR
   have hsat := sat_val c.send_cold.room text
+  have hadd : (core.num.U64.saturating_add c.send_cold.ep_seg_sent 1#u64).val =
+      min (UScalar.max .U64) (c.send_cold.ep_seg_sent.val + 1) := by
+    rw [core.num.U64.saturating_add_val_eq]; rfl
   split at h
-  · rename_i hlt
-    have hltv : (core.num.U64.saturating_sub c.send_cold.room text).val <
-        c.congestion.mss.val := hlt
+  · rename_i hstop
+    simp only [Bool.or_eq_true, decide_eq_true_eq] at hstop
     have hc := ok_inj h
     subst hc
     refine ⟨rfl, rfl, rfl, hsat, ⟨fun hh => ?_, fun hh => ?_⟩, fun _ => rfl⟩
     · cases hh
     · exfalso
-      have := hh.2
-      omega
-  · rename_i hge
+      rcases hstop with hlt | hge
+      · have hltv : (core.num.U64.saturating_sub c.send_cold.room text).val <
+            c.congestion.mss.val := hlt
+        have := hh.2.1
+        omega
+      · have hgev : c.send_cold.ep_seg_budget.val ≤
+            (core.num.U64.saturating_add c.send_cold.ep_seg_sent 1#u64).val := hge
+        have := hh.2.2
+        omega
+  · rename_i hgo
+    simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hgo
     have hgev : ¬ ((core.num.U64.saturating_sub c.send_cold.room text).val <
-        c.congestion.mss.val) := hge
+        c.congestion.mss.val) := hgo.1
+    have hltv : ¬ (c.send_cold.ep_seg_budget.val ≤
+        (core.num.U64.saturating_add c.send_cold.ep_seg_sent 1#u64).val) := hgo.2
     have hc := ok_inj h
     subst hc
-    refine ⟨rfl, rfl, rfl, hsat, ⟨fun hh => ⟨hh, by omega⟩, fun hh => hh.1⟩, fun hnl => ?_⟩
+    refine ⟨rfl, rfl, rfl, hsat, ⟨fun hh => ⟨hh, by omega, by omega⟩, fun hh => hh.1⟩, fun hnl => ?_⟩
     rcases resend_cases c.resend with h1 | h1 | h1
     · exact h1
     · exact absurd h1 hne
@@ -653,13 +692,13 @@ segment of `text` octets from `start`, with `prev_max` the highest
 position sent before it. A segment at or past `prev_max` is new text: no
 segment is owed again and nothing else changes. Otherwise `rxt` is one
 past the segment ("HighRxt MUST be set to the highest sequence number of
-the retransmitted segment", `RetransmittedOk`); with SACK cwnd falls by
-the octets sent, to 0 at least (step C.4 seen through the window that
-`sack_recovery_rfc` holds), and without it cwnd stays; a fast retransmit
-owed is owed no more; otherwise the room falls by the octets sent, and
-lost segments stay owed exactly while they were owed and the room left
-holds a segment ("If cwnd - pipe >= 1 SMSS, return to (C.1)"). No other
-field changes. -/
+the retransmitted segment", `RetransmittedOk`); `congestion.cwnd` is never
+mutated (M5: SACK retransmissions advance `send_cold.sack_resent` instead so
+cwnd is not artificially lowered under ECN); a fast retransmit owed is owed
+no more; otherwise the room falls by the octets sent, and lost segments stay
+owed exactly while they were owed, the room left holds a segment ("If
+cwnd - pipe >= 1 SMSS, return to (C.1)"), and the RFC 5681 §4.3 per-episode
+segment budget still has room. No other field changes. -/
 theorem resent_rfc (c c' : conn.Conn B E) (start text prev_max : U64)
     (h : output.Conn.resent rB mB rE mE c start text prev_max = ok c') :
     ((prev_max.val ≤ start.val ∨ text.val = 0) → c' = { c with resend := conn.Resend.No }) ∧
@@ -667,20 +706,24 @@ theorem resent_rfc (c c' : conn.Conn B E) (start text prev_max : U64)
       RetransmittedOk start.val text.val c'.send_cold.rxt.val ∧
       c' = { c with
           resend := c'.resend,
-          congestion := { c.congestion with cwnd := c'.congestion.cwnd },
           send_cold :=
-            { c.send_cold with rxt := c'.send_cold.rxt, room := c'.send_cold.room } } ∧
+            { c.send_cold with
+              rxt := c'.send_cold.rxt, room := c'.send_cold.room,
+              sack_resent := c'.send_cold.sack_resent } } ∧
       (c.congestion.repair = congestion.Repair.Sack →
-        c'.congestion.cwnd.val = c.congestion.cwnd.val - text.val) ∧
+        c'.send_cold.sack_resent.val =
+          min (UScalar.max .U64) (c.send_cold.sack_resent.val + text.val)) ∧
       (c.congestion.repair = congestion.Repair.Partial →
-        c'.congestion.cwnd = c.congestion.cwnd) ∧
+        c'.send_cold.sack_resent = c.send_cold.sack_resent) ∧
       (c.resend = conn.Resend.First →
         c'.resend = conn.Resend.No ∧ c'.send_cold.room = c.send_cold.room) ∧
       (c.resend ≠ conn.Resend.First →
         c'.send_cold.room.val = c.send_cold.room.val - text.val ∧
         (c'.resend = conn.Resend.Lost ↔
           c.resend = conn.Resend.Lost ∧
-            c.congestion.mss.val ≤ c.send_cold.room.val - text.val) ∧
+            c.congestion.mss.val ≤ c.send_cold.room.val - text.val ∧
+            min (UScalar.max .U64) (c.send_cold.ep_seg_sent.val + 1) <
+              c.send_cold.ep_seg_budget.val) ∧
         (c'.resend ≠ conn.Resend.Lost → c'.resend = conn.Resend.No))) := by
   unfold output.Conn.resent at h
   split at h
@@ -704,7 +747,8 @@ theorem resent_rfc (c c' : conn.Conn B E) (start text prev_max : U64)
     have hiv : i.val = start.val + text.val := add_ok start text i hi
     rcases repair_cases c.congestion.repair with hrep | hrep <;>
       rcases resend_cases c.resend with hres | hres | hres <;>
-      simp only [hrep, hres, seq.sub0, bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true] at h <;>
+      simp only [hrep, hres, seq.sub0, lift, bind_ok, uncurry_apply_pair,
+        ↓reduceIte, Bool.false_eq_true] at h <;>
       rw [← hrep] at h
     · -- without SACK, nothing owed
       obtain ⟨E1, E2, E3, E4, E5, E6⟩ :=
@@ -724,18 +768,21 @@ theorem resent_rfc (c c' : conn.Conn B E) (start text prev_max : U64)
     · -- with SACK, nothing owed
       obtain ⟨E1, E2, E3, E4, E5, E6⟩ :=
         resent_else c c' i _ text _ hres.symm (by rw [hres]; simp) h
-      exact ⟨(by rw [E3]; exact hiv), E1, fun _ => (by rw [E2]; exact sat_val _ _),
+      exact ⟨(by rw [E3]; exact hiv), E1,
+        fun _ => by rw [E2, core.num.U64.saturating_add_val_eq],
         fun hh => (by rw [hrep] at hh; cases hh),
         fun hh => (by rw [hres] at hh; cases hh), fun _ => ⟨E4, E5, E6⟩⟩
     · -- with SACK, a fast retransmit owed
       have hc := ok_inj h
       subst hc
-      exact ⟨hiv, rfl, fun _ => sat_val _ _, fun hh => (by rw [hrep] at hh; cases hh),
+      exact ⟨hiv, rfl, fun _ => core.num.U64.saturating_add_val_eq _ _,
+        fun hh => (by rw [hrep] at hh; cases hh),
         fun _ => ⟨rfl, rfl⟩, fun hne => absurd hres hne⟩
     · -- with SACK, lost segments owed
       obtain ⟨E1, E2, E3, E4, E5, E6⟩ :=
         resent_else c c' i _ text _ hres.symm (by rw [hres]; simp) h
-      exact ⟨(by rw [E3]; exact hiv), E1, fun _ => (by rw [E2]; exact sat_val _ _),
+      exact ⟨(by rw [E3]; exact hiv), E1,
+        fun _ => by rw [E2, core.num.U64.saturating_add_val_eq],
         fun hh => (by rw [hrep] at hh; cases hh),
         fun hh => (by rw [hres] at hh; cases hh), fun _ => ⟨E4, E5, E6⟩⟩
 
@@ -856,7 +903,7 @@ theorem plan_first_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl : 
 lost segments are owed (`Resend.Lost`), `plan_owed` answers the segment of
 `plan_lost` when it has one, and exactly what `plan_new` answers when it
 has none; otherwise it answers the segment of `plan_first`. -/
-theorem plan_owed_rfc (c : conn.Conn B E) :
+theorem plan_owed_rfc (c : conn.Conn B E) (hts : c.agreed.stamps = conn.Stamps.Off) :
     (c.resend = conn.Resend.Lost →
       ∀ pl, output.Conn.plan_lost rB mB rE mE c = ok (some pl) →
         output.Conn.plan_owed rB mB rE mE c = ok (output.Planned.Segment pl)) ∧
@@ -866,20 +913,33 @@ theorem plan_owed_rfc (c : conn.Conn B E) :
     (c.resend ≠ conn.Resend.Lost →
       ∀ pl, output.Conn.plan_first rB mB rE mE c = ok pl →
         output.Conn.plan_owed rB mB rE mE c = ok (output.Planned.Segment pl)) := by
+  have hroom : output.Conn.ts_byte_room rB mB rE mE c = ok seq.FAR := by
+    unfold output.Conn.ts_byte_room
+    simp [hts]
+  have hnot_gt : ∀ p : output.Plan, ((p.text > 0#u64) && (p.text > seq.FAR)) = false := by
+    intro p
+    have hle : ¬ (p.text > seq.FAR) := by
+      show ¬ (seq.FAR.val < p.text.val)
+      have hfar : seq.FAR.val = 18446744073709551615 := by
+        simp [seq.FAR, core.num.U64.MAX, U64.max_eq, U64.rMax]
+      have hb := p.text.hBounds
+      simp only [UScalarTy.numBits, UScalar.cMax] at hb
+      omega
+    simp [hle]
   refine ⟨fun hr pl hl => ?_, fun hr hl => ?_, fun hr pl hf => ?_⟩
   · have hc : ({ c with resend := conn.Resend.Lost } : conn.Conn B E) = c := by rw [← hr]
     unfold output.Conn.plan_owed output.Conn.plan_resend
-    simp only [hr, bind_ok, uncurry_apply_pair, ↓reduceIte, hc, hl]
+    simp only [hr, bind_ok, uncurry_apply_pair, ↓reduceIte, hc, hl, hroom, hnot_gt, Bool.false_eq_true]
   · have hc : ({ c with resend := conn.Resend.Lost } : conn.Conn B E) = c := by rw [← hr]
     unfold output.Conn.plan_owed output.Conn.plan_resend
     simp only [hr, bind_ok, uncurry_apply_pair, ↓reduceIte, hc, hl]
   · rcases resend_cases c.resend with h1 | h1 | h1
     · have hc : ({ c with resend := conn.Resend.No } : conn.Conn B E) = c := by rw [← h1]
       unfold output.Conn.plan_owed output.Conn.plan_resend
-      simp only [h1, bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true, hc, hf]
+      simp only [h1, bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true, hc, hf, hroom, hnot_gt]
     · have hc : ({ c with resend := conn.Resend.First } : conn.Conn B E) = c := by rw [← h1]
       unfold output.Conn.plan_owed output.Conn.plan_resend
-      simp only [h1, bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true, hc, hf]
+      simp only [h1, bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true, hc, hf, hroom, hnot_gt]
     · exact absurd h1 hr
 
 /-! ## Witnesses
@@ -925,11 +985,14 @@ segment owed `r` and the congestion window `cwnd`. -/
       { c0.send with
         una := 10#u64, max := 24#u64, fin := conn.Fin.None,
         buffer := { c0.send.buffer with len := 14#usize } }
-    send_cold := { c0.send_cold with rxt := 10#u64, room := 2#u64 }
+    send_cold :=
+      { c0.send_cold with
+        rxt := 10#u64, room := 2#u64, sack_resent := 0#u64,
+        ep_seg_budget := 2#u64, ep_seg_sent := 0#u64 }
     congestion :=
       { c0.congestion with
         cwnd := cwnd, ssthresh := 6#u64, mss := 2#u64, repair := congestion.Repair.Sack }
-    agreed := { c0.agreed with send_mss := 2#u64 }
+    agreed := { c0.agreed with send_mss := 2#u64, stamps := conn.Stamps.Off }
     sacked := { rows := exRows, len := 1#usize } }
 
 variable (c0 : conn.Conn (Slice U8) (Slice assemble.Run)) (r : conn.Resend) (w : U64)
@@ -1047,9 +1110,10 @@ theorem witness_resent :
     ∃ c', output.Conn.resent bufRef bufMut runsRef runsMut
         (exConn c0 conn.Resend.Lost 8#u64) 10#u64 2#u64 24#u64 = ok c' ∧
       c'.resend = conn.Resend.No := by
-  simp [output.Conn.resent, exConn, seq.sub0,
+  simp [output.Conn.resent, exConn, seq.sub0, lift,
     add_lit (x := 10#u64) (y := 2#u64) (z := 12#u64) (by simp),
-    sat_lit (x := 8#u64) (y := 2#u64) (z := 6#u64) (by simp),
+    sat_add_lit (x := 0#u64) (y := 2#u64) (z := 2#u64) (by simp),
+    sat_add_lit (x := 0#u64) (y := 1#u64) (z := 1#u64) (by simp),
     sat_lit (x := 2#u64) (y := 2#u64) (z := 0#u64) (by simp)]
 
 /-- `assemble.first_hole` on the example table from 10 up to `max = 24`:
@@ -1086,14 +1150,14 @@ theorem witness_plan_owed_lost :
     ∃ pl, output.Conn.plan_owed bufRef bufMut runsRef runsMut
       (exConn c0 conn.Resend.Lost 8#u64) = ok (output.Planned.Segment pl) := by
   obtain ⟨pl, hpl⟩ := witness_plan_lost c0
-  exact ⟨pl, (plan_owed_rfc bufRef bufMut runsRef runsMut _).1 rfl pl hpl⟩
+  exact ⟨pl, (plan_owed_rfc bufRef bufMut runsRef runsMut _ (by simp [exConn])).1 rfl pl hpl⟩
 
 /-- `plan_owed_rfc` on the example: with lost segments owed and none in
 cwnd, `plan_owed` answers what `plan_new` answers. -/
 theorem witness_plan_owed_new :
     output.Conn.plan_owed bufRef bufMut runsRef runsMut (exConn c0 conn.Resend.Lost 0#u64) =
       output.Conn.plan_new bufRef bufMut runsRef runsMut (exConn c0 conn.Resend.Lost 0#u64) :=
-  (plan_owed_rfc bufRef bufMut runsRef runsMut _).2.1 rfl (witness_plan_lost_none c0)
+  (plan_owed_rfc bufRef bufMut runsRef runsMut _ (by simp [exConn])).2.1 rfl (witness_plan_lost_none c0)
 
 /-- `plan_owed_rfc` on the example: with a fast retransmit owed,
 `plan_owed` answers the segment of `plan_first`. -/
@@ -1101,7 +1165,7 @@ theorem witness_plan_owed_first :
     ∃ pl, output.Conn.plan_owed bufRef bufMut runsRef runsMut
       (exConn c0 conn.Resend.First 8#u64) = ok (output.Planned.Segment pl) := by
   obtain ⟨pl, hpl⟩ := witness_plan_first c0
-  exact ⟨pl, (plan_owed_rfc bufRef bufMut runsRef runsMut _).2.2 (by simp [exConn]) pl hpl⟩
+  exact ⟨pl, (plan_owed_rfc bufRef bufMut runsRef runsMut _ (by simp [exConn])).2.2 (by simp [exConn]) pl hpl⟩
 
 end Witnesses
 

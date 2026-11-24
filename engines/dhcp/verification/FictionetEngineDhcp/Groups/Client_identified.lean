@@ -4,9 +4,11 @@ public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_Located
 public import FictionetProtoDhcp.Groups.dhcp_chaddr
 public import FictionetEngineDhcp.Groups.Received
-public import FictionetEngineDhcp.Groups.Client
+public import FictionetEngineDhcp.Groups.Memory
+public import FictionetEngineDhcp.Groups.Arenas
 public import FictionetEngineDhcp.Groups.U8_Insts_Fictionet_engine_dhcpSame_same
 public import FictionetEngineDhcp.Groups.same_loop
+public import FictionetEngineDhcp.Groups.hardware
 public import FictionetEngineDhcp.Groups.Client_locate
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -25,19 +27,27 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::identified]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::identified]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.identified
-  {B : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (self : Client B OFFERS OUT)
-  (message : Received B) :
-  Result (Bool × (Client B OFFERS OUT))
+  {B : Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults :
+  Type _} {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} {OFFERS :
+  Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) (message : Received B) :
+  Result (Bool × (Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+    Clause2_Scratch OFFERS OUT))
   := do
-  let (l, self1) ←
-    Client.locate coreconvertAsRefBSliceU8Inst corecloneCloneInst self message
-      61#u8
-  match l with
+  let (located, self1) ←
+    Client.locate coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+      self message 61#u8
+  let values ←
+    MemoryInst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref
+      self1.arenas.values
+  match located with
   | fictionet_proto_dhcp.dhcp.Located.Absent =>
     if message.reading.header.htype != self1.config.htype
     then ok (false, self1)
@@ -49,32 +59,27 @@ def Client.identified
         core.slice.index.Slice.index
           (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) hw
           { «end» := i }
-      let s1 := alloc.vec.Vec.deref self1.config.hw_addr
+      let s1 ← hardware self1.config
       let b ← same U8.Insts.Fictionet_engine_dhcpSame s s1
       ok (b, self1)
   | fictionet_proto_dhcp.dhcp.Located.At «at» n =>
-    match self1.config.client_id with
-    | none => ok (false, self1)
-    | some id =>
-      let s := alloc.vec.Vec.deref id
-      let s1 ← coreconvertAsRefBSliceU8Inst.as_ref message.payload
-      let i ← «at» + n
-      let s2 ←
-        core.slice.index.Slice.index
-          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) s1
-          { start := «at», «end» := i }
-      let b ← same U8.Insts.Fictionet_engine_dhcpSame s s2
-      ok (b, self1)
+    let s ← coreconvertAsRefBSliceU8Inst.as_ref message.payload
+    let i ← «at» + n
+    let s1 ←
+      core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
+        Std.U8) s { start := «at», «end» := i }
+    let b ← identifier_is self1.config values s1
+    ok (b, self1)
   | fictionet_proto_dhcp.dhcp.Located.Held n =>
-    match self1.config.client_id with
-    | none => ok (false, self1)
-    | some id =>
-      let s := alloc.vec.Vec.deref id
-      let s1 ←
-        alloc.vec.Vec.index (core.slice.index.SliceIndexRangeToUsizeSlice
-          Std.U8) self1.scratch { «end» := n }
-      let b ← same U8.Insts.Fictionet_engine_dhcpSame s s1
-      ok (b, self1)
+    let s ←
+      MemoryInst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref
+        self1.arenas.scratch
+    let s1 ←
+      core.slice.index.Slice.index
+        (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) s
+        { «end» := n }
+    let b ← identifier_is self1.config values s1
+    ok (b, self1)
   | fictionet_proto_dhcp.dhcp.Located.NoRoom =>
     if message.reading.header.htype != self1.config.htype
     then ok (false, self1)
@@ -86,7 +91,7 @@ def Client.identified
         core.slice.index.Slice.index
           (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) hw
           { «end» := i }
-      let s1 := alloc.vec.Vec.deref self1.config.hw_addr
+      let s1 ← hardware self1.config
       let b ← same U8.Insts.Fictionet_engine_dhcpSame s s1
       ok (b, self1)
 

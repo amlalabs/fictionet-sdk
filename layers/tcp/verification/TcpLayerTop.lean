@@ -1201,7 +1201,7 @@ private theorem earliest_loop_closed {M Bf Rn Rw Ow : Type} {mem : memory.Memory
     (hcl : ClosedRows mem.fictionet_corelayerRowsSelf_RowsConnInst n s.rows) :
     ∀ (k : Nat) (at' : Usize), n.val - at'.val ≤ k →
       Tcp.earliest_loop mem s.rows s.owed s.owed_start s.owed_len s.key s.turn s.prepared s.built
-        s.reports_owed s.deferred_mask s.deferred_at s.clock n seq.FAR at' = ok seq.FAR
+        s.reports_owed s.advice_owed s.deferred_mask s.deferred_at s.clock n seq.FAR at' = ok seq.FAR
   | 0, at', hk => by
     unfold Tcp.earliest_loop
     have hge : ¬ at' < n := fun h => by have : at'.val < n.val := h; omega
@@ -1376,7 +1376,7 @@ private theorem earliest_deferred_loop_closed {M Bf Rn Rw Ow : Type} {mem : memo
     (hpos : s.owed_len > 0#usize) :
     ∀ (k : Nat) (at' : Usize), n.val - at'.val ≤ k →
       Tcp.earliest_deferred_loop mem fm1 s.rows s.owed s.owed_start s.owed_len s.key s.turn
-        s.prepared s.built s.reports_owed s.deferred_mask s.deferred_at s.clock
+        s.prepared s.built s.reports_owed s.advice_owed s.deferred_mask s.deferred_at s.clock
         false floor n seq.FAR at' = ok fm1
   | 0, at', hk => by
     unfold Tcp.earliest_deferred_loop
@@ -2276,7 +2276,31 @@ theorem tcp_meets_rfc {M Bf Rn Rw Ow Secret : Type}
       ⟨TcpProtoSpec.HostCalls.form_allowed_nil, rfl, rfl, .nil, .nil⟩⟩
   · refine
       { kept := fun ⟨_, _, _, _, _, _, _, _, _, hk⟩ => hk
-        arrive := ?_
+        arrive := fun {s l h} now b hrel =>
+          (fun hf => by
+            obtain ⟨a, s', ha, hh, hdisj⟩ := hf now b hrel
+            rcases hdisj with ⟨es, hr, hat, hon, hhe, hrf⟩ | h2
+            · exact ⟨a, s', ha, hh, Or.inl ⟨es, fun _ => hr, hat, hon, hhe, hrf⟩⟩
+            · exact ⟨a, s', ha, hh, Or.inr h2⟩)
+          (?_ : ∀ {s l h} (now : U64)
+            (b : fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
+              (fictionet_interface_datagrams.Errored (Slice U8))), Rel s l h →
+            ∃ a s',
+              (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple mem).arrive s now b = ok (a, s') ∧
+              Hands (fun pu b => ∃ proto, b = fictionet_interface_datagrams.Up.Upward
+                (fictionet_interface_datagrams.Upward.Transport proto pu.datagram)) b a ∧
+              ((∃ es, Rel s' (l ++ es) (h ++ .below b :: answer a) ∧
+                rfc.At (rfc.clock l now) es ∧ OnTime rfc l es (rfc.clock l now) (rfc.clock l now) ∧
+                (a = .Held → HeldThen (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple mem) rfc (fun _ _ => False) Rel s' (l ++ es) (h ++ [.below b]) now) ∧
+                ∀ x, a = .Up x → ∀ why, (fun _ _ => False) why x → ∃ s'' es',
+                  (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple mem).refused s' now why = ok s'' ∧
+                  Rel s'' (l ++ es ++ es') (h ++ .below b :: answer a ++ [.above (.refusal why)]) ∧
+                  rfc.At (rfc.clock (l ++ es) now) es' ∧
+                  OnTime rfc (l ++ es) es' (rfc.clock (l ++ es) now) (rfc.clock (l ++ es) now)) ∨
+               (a = .Done ∧ OwesPrepare (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple mem) s now ∧
+                rfc.controlOnly l (rd.below (downs h) (.record b)) ∧
+                ∃ es, Rel s' (l ++ es) (h ++ [.offered b]) ∧
+                rfc.At (rfc.clock l now) es ∧ OnTime rfc l es (rfc.clock l now) (rfc.clock l now))))
         call := fun _ q _ _ => q.elim
         pull := ?_
         header := fun rq _ => nomatch rq

@@ -19,11 +19,11 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
-/-- [fictionet_engine_dns::wake::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::idle_ms]:
+/-- [fictionet_engine_dns::wake::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::idle_ms]:
     Source: 'engines/dns/src/wake.rs' -/
 def wake.Dns.idle_ms
-  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
-  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
+  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
+  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
   (client : Bool) :
   Result Std.U64
   := do

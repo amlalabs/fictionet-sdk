@@ -317,12 +317,17 @@ theorem tcp_meets_rfc_of_phases {M Bf Rn Rw Ow : Type}
   refine ⟨TcpTopRel mem laws config key, tcp_new_inv mem hBuf hRuns hRows hOwed config arenas key s₀ start, ?_⟩
   refine
     { kept := fun hRel => hRel.kept
-      arrive := fun {s _ _} now b hRel => by
-        by_cases h2 : IsPhase2Arrival mem s b
-        · exact p2.arrive_data now b hRel h2
-        · by_cases h3 : IsPhase3Arrival mem s b
-          · exact p3.arrive_close_fin now b hRel h3
-          · exact p1.arrive_handshake now b hRel ⟨h2, h3⟩
+      arrive := fun {s l h} now b hRel => by
+        have hObl : ArriveObl mem laws config key s l h now b := by
+          by_cases h2 : IsPhase2Arrival mem s b
+          · exact p2.arrive_data now b hRel h2
+          · by_cases h3 : IsPhase3Arrival mem s b
+            · exact p3.arrive_close_fin now b hRel h3
+            · exact p1.arrive_handshake now b hRel ⟨h2, h3⟩
+        obtain ⟨a, s', ha, hh, hdisj⟩ := hObl
+        rcases hdisj with ⟨es, hr, hat, hon, hhe, hrf⟩ | h2
+        · exact ⟨a, s', ha, hh, Or.inl ⟨es, fun _ => hr, hat, hon, hhe, hrf⟩⟩
+        · exact ⟨a, s', ha, hh, Or.inr h2⟩
       call := fun now q _ hRel => by
         rcases q with ⟨c, data, out⟩
         cases c with

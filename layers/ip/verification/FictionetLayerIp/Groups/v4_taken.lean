@@ -10,7 +10,7 @@ public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Refused
 public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.v4_ICMP
-public import FictionetLayerIp.Groups.v4_broadcast_of
+public import FictionetLayerIp.Groups.v4_report
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

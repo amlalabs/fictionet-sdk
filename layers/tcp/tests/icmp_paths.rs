@@ -1,0 +1,442 @@
+//! ICMP errors and path MTU as they act on a connection: which errors end
+//! it, which are only reported, and how a smaller path changes what is
+//! sent.
+#![allow(
+    missing_docs,
+    clippy::pedantic,
+    clippy::nursery,
+    clippy::too_many_arguments
+)]
+
+use fictionet_interface_datagrams::{Errored, IcmpMessage, Specific};
+use fictionet_layer_tcp::{
+    Arenas, Config, Conn, Effect, Ends, Memory, NO_RESET, Owed, RESETS, Run, State, Syns, Tcp,
+    layout, runs_for,
+};
+use fictionet_proto_tcp::segment::Network;
+
+struct Heap;
+
+impl Memory for Heap {
+    type Buffer = Vec<u8>;
+    type Runs = Vec<Run>;
+    type Rows = Vec<Conn<Vec<u8>, Vec<Run>>>;
+    type Owed = Vec<Owed>;
+}
+
+type Host = Tcp<Heap>;
+
+fn made(bytes: usize, seed: u32) -> Host {
+    let config = Config {
+        connections: 1,
+        receive_bytes: bytes,
+        send_bytes: bytes,
+        runs: runs_for(bytes),
+        resets: RESETS,
+    };
+    let need = layout(&config);
+    let rows = (0..need.rows)
+        .map(|_| {
+            Conn::closed(
+                vec![0; need.receive_bytes],
+                vec![0; need.send_bytes],
+                vec![Run::EMPTY; need.runs],
+                vec![Run::EMPTY; need.runs],
+            )
+        })
+        .collect();
+    let arenas = Arenas {
+        rows,
+        owed: vec![NO_RESET; need.owed],
+    };
+    let mut key = [0; 32];
+    key[..4].copy_from_slice(&seed.to_le_bytes());
+    Tcp::new(&config, arenas, key).expect("the arenas fit the layout")
+}
+
+const A4: u32 = 0x0a00_0001;
+const B4: u32 = 0x0a00_0002;
+const A6: u128 = 0x2001_0db8_0000_0000_0000_0000_0000_0001;
+const B6: u128 = 0x2001_0db8_0000_0000_0000_0000_0000_0002;
+
+fn net(v6: bool, from_a: bool) -> Network {
+    match (v6, from_a) {
+        (false, true) => Network::V4 {
+            source: A4,
+            destination: B4,
+        },
+        (false, false) => Network::V4 {
+            source: B4,
+            destination: A4,
+        },
+        (true, true) => Network::V6 {
+            source: A6,
+            destination: B6,
+        },
+        (true, false) => Network::V6 {
+            source: B6,
+            destination: A6,
+        },
+    }
+}
+
+fn seq_of(out: &[u8]) -> u32 {
+    u32::from_be_bytes([out[4], out[5], out[6], out[7]])
+}
+
+/// Moves segments both ways until both hosts are quiet; answers the
+/// lengths of the segments `a` sent.
+fn settle(a: &mut Host, b: &mut Host, v6: bool, now: u64) -> Vec<usize> {
+    let mut out = vec![0u8; 70_000];
+    let mut sent = Vec::new();
+    loop {
+        let mut moved = false;
+        while let Some((n, _)) = a.pull(&mut out, now) {
+            sent.push(n);
+            let _ = b.take(&net(v6, true), &out[..n], Syns::Taken, now);
+            moved = true;
+        }
+        while let Some((n, _)) = b.pull(&mut out, now) {
+            let _ = a.take(&net(v6, false), &out[..n], Syns::Taken, now);
+            moved = true;
+        }
+        if !moved {
+            return sent;
+        }
+    }
+}
+
+fn ends(v6: bool) -> Ends {
+    Ends {
+        network: net(v6, true),
+        local_port: 10000,
+        remote_port: 80,
+    }
+}
+
+fn pair(v6: bool, bytes: usize) -> (Host, Host) {
+    let mut a = made(bytes, 1000);
+    let mut b = made(bytes, 900_000);
+    b.rows[0]
+        .open_passive(80, fictionet_layer_tcp::Bound::Any)
+        .unwrap();
+    a.connect(0, ends(v6), 1).unwrap();
+    settle(&mut a, &mut b, v6, 1);
+    assert_eq!(a.rows[0].state, State::Established);
+    (a, b)
+}
+
+const PORT_UNREACHABLE_V4: IcmpMessage = IcmpMessage {
+    kind: 3,
+    code: 3,
+    rest: [0; 4],
+};
+
+fn too_big_v4(mtu: u16) -> IcmpMessage {
+    let m = mtu.to_be_bytes();
+    IcmpMessage {
+        kind: 3,
+        code: 4,
+        rest: [0, 0, m[0], m[1]],
+    }
+}
+
+/// Builds a synthetic IPv4 ICMP payload (8-byte ICMP header + 20-byte quoted
+/// IPv4 header with `quoted_total_len` + 8-byte quoted TCP header).
+fn make_v4_icmp_bytes(
+    kind: u8,
+    code: u8,
+    rest: [u8; 4],
+    src_ip: u32,
+    dst_ip: u32,
+    quoted_total_len: u16,
+    src_port: u16,
+    dst_port: u16,
+    seq: u32,
+) -> Vec<u8> {
+    let mut buf = vec![0u8; 8 + 20 + 8];
+    buf[0] = kind;
+    buf[1] = code;
+    buf[4..8].copy_from_slice(&rest);
+    // Quoted IPv4 header at offset 8..28
+    buf[8] = 0x45; // version 4, IHL 5 (20 bytes)
+    buf[10..12].copy_from_slice(&quoted_total_len.to_be_bytes());
+    buf[17] = 6; // TCP
+    buf[20..24].copy_from_slice(&src_ip.to_be_bytes());
+    buf[24..28].copy_from_slice(&dst_ip.to_be_bytes());
+    // Quoted TCP first 8 bytes at offset 28..36
+    buf[28..30].copy_from_slice(&src_port.to_be_bytes());
+    buf[30..32].copy_from_slice(&dst_port.to_be_bytes());
+    buf[32..36].copy_from_slice(&seq.to_be_bytes());
+    buf
+}
+
+/// RFC 9293 section 3.9.2.2 (SHLD-26) and RFC 5927 section 5.2: a hard
+/// error SHOULD abort the connection; the synchronized states RFC 5927
+/// excepts are ESTABLISHED through TIME-WAIT, so SYN-RECEIVED is not one of
+/// them. Passive SYN-RECEIVED returns to LISTEN via `Tcp::report`; active
+/// (simultaneous-open) SYN-RECEIVED closes.
+#[test]
+fn hard_error_in_syn_received_aborts() {
+    let mut a = made(4096, 1000);
+    let mut b = made(4096, 900_000);
+    b.rows[0]
+        .open_passive(80, fictionet_layer_tcp::Bound::Any)
+        .unwrap();
+    a.connect(0, ends(false), 1).unwrap();
+    let mut out = vec![0u8; 1600];
+    let (n, _) = a.pull(&mut out, 1).unwrap();
+    let _ = b.take(&net(false, true), &out[..n], Syns::Taken, 1);
+    let (n, _) = b.pull(&mut out, 1).unwrap();
+    let syn_ack_seq = seq_of(&out[..n]);
+    assert_eq!(b.rows[0].state, State::SynReceived);
+    let effect = b.rows[0].icmp_error(PORT_UNREACHABLE_V4, false, syn_ack_seq);
+    assert_eq!(
+        effect,
+        Effect::Abort,
+        "an in-flight Port Unreachable about the SYN,ACK leaves SYN-RECEIVED open"
+    );
+    // Through Tcp::report, a passive SYN-RECEIVED returns to LISTEN.
+    let icmp_bytes = make_v4_icmp_bytes(3, 3, [0; 4], B4, A4, 44, 80, 10000, syn_ack_seq);
+    let errored = Errored {
+        packet: &icmp_bytes[..],
+        start: 0,
+        upper: 28,
+        end: 36,
+        protocol: 6,
+        hop_limit: 64,
+        fragment_header: false,
+        specific: Specific::Destination,
+    };
+    b.report(errored);
+    assert_eq!(
+        b.rows[0].state,
+        State::Listen,
+        "passive SYN-RECEIVED hard error must return to LISTEN"
+    );
+}
+
+/// RFC 5927 section 5.1, as rfc/tcp `IcmpError.hard` reads it: `ICMPv6`
+/// Destination Unreachable codes 1 and 4 are hard errors, and a hard error
+/// SHOULD abort an opening connection (RFC 9293 SHLD-26).
+#[test]
+fn icmpv6_port_unreachable_aborts_syn_sent() {
+    for code in [1u8, 4] {
+        let mut a = made(4096, 1000);
+        a.connect(0, ends(true), 1).unwrap();
+        let mut out = vec![0u8; 1600];
+        let (n, _) = a.pull(&mut out, 1).unwrap();
+        let seq = seq_of(&out[..n]);
+        let message = IcmpMessage {
+            kind: 1,
+            code,
+            rest: [0; 4],
+        };
+        assert_eq!(
+            a.rows[0].icmp_error(message, true, seq),
+            Effect::Abort,
+            "ICMPv6 Destination Unreachable code {code} keeps SYN-SENT open"
+        );
+    }
+}
+
+/// RFC 5927 section 5.2 and RFC 9293 section 3.9.2.2: once synchronized
+/// (ESTABLISHED through TIME-WAIT), hard errors are treated as soft errors
+/// (reported, never aborting) to prevent blind-reset attacks.
+#[test]
+fn hard_error_in_established_kept_as_soft() {
+    let (mut a, _b) = pair(false, 4096);
+    a.rows[0].send(&[1; 100]).unwrap();
+    let mut out = vec![0u8; 1600];
+    let (n, _) = a.pull(&mut out, 2).unwrap();
+    let seq = seq_of(&out[..n]);
+    assert_eq!(
+        a.rows[0].icmp_error(PORT_UNREACHABLE_V4, false, seq),
+        Effect::Kept
+    );
+    assert_eq!(a.rows[0].state, State::Established);
+    assert_eq!(a.rows[0].soft_error, Some(PORT_UNREACHABLE_V4));
+}
+
+/// RFC 1191 sections 5 and 6.4: a burst of segments that all hit one old
+/// router (Next-Hop MTU zero) gives one Datagram Too Big per segment, each
+/// quoting a datagram of the same size. The next estimate is the plateau
+/// below that size (corrected by `4 * IHL` when not below the current PMTU);
+/// repeated notices for datagrams of that size must not walk the estimate
+/// down a plateau each.
+#[test]
+fn old_router_burst_steps_down_one_plateau() {
+    // 4.2BSD old router quotes Total Length = 1500 + 20 = 1520 (IHL = 20):
+    // corrected = 1520 - 20 = 1500 -> plateau 1492 -> send_mss = 1452,
+    // unchanged across all 3 notices of the burst.
+    {
+        let (mut a, _b) = pair(false, 65536);
+        assert_eq!(a.rows[0].agreed.send_mss, 1460);
+        a.rows[0].send(&[9; 3 * 1460]).unwrap();
+        let mut out = vec![0u8; 1600];
+        let mut seqs = Vec::new();
+        while let Some((n, _)) = a.pull(&mut out, 2) {
+            if n == 20 + 1460 {
+                seqs.push(seq_of(&out[..n]));
+            }
+        }
+        assert!(seqs.len() >= 3, "three full segments in flight: {seqs:?}");
+        for seq in &seqs {
+            let icmp_bytes = make_v4_icmp_bytes(3, 4, [0; 4], A4, B4, 1520, 10000, 80, *seq);
+            let errored = Errored {
+                packet: &icmp_bytes[..],
+                start: 0,
+                upper: 28,
+                end: 36,
+                protocol: 6,
+                hop_limit: 64,
+                fragment_header: false,
+                specific: Specific::Destination,
+            };
+            a.report(errored);
+        }
+        assert_eq!(
+            a.rows[0].agreed.send_mss,
+            1492 - 40,
+            "three 4.2BSD old-router notices must stop at plateau 1492 (send_mss 1452)"
+        );
+    }
+
+    // Standard old router quotes Total Length = 1500 (IHL = 20):
+    // RFC 1191 §5 conservatively reduces 1500 >= 1500 by 20 -> 1480 ->
+    // plateau 1006 -> send_mss = 966, and repeated notices in the burst
+    // MUST NOT step down further (never 508/468).
+    {
+        let (mut a, _b) = pair(false, 65536);
+        assert_eq!(a.rows[0].agreed.send_mss, 1460);
+        a.rows[0].send(&[9; 3 * 1460]).unwrap();
+        let mut out = vec![0u8; 1600];
+        let mut seqs = Vec::new();
+        while let Some((n, _)) = a.pull(&mut out, 2) {
+            if n == 20 + 1460 {
+                seqs.push(seq_of(&out[..n]));
+            }
+        }
+        assert!(seqs.len() >= 3, "three full segments in flight: {seqs:?}");
+        for seq in &seqs {
+            let icmp_bytes = make_v4_icmp_bytes(3, 4, [0; 4], A4, B4, 1500, 10000, 80, *seq);
+            let errored = Errored {
+                packet: &icmp_bytes[..],
+                start: 0,
+                upper: 28,
+                end: 36,
+                protocol: 6,
+                hop_limit: 64,
+                fragment_header: false,
+                specific: Specific::Destination,
+            };
+            a.report(errored);
+        }
+        assert_eq!(
+            a.rows[0].agreed.send_mss,
+            1006 - 40,
+            "three standard old-router notices must stop at one plateau (1006 -> send_mss 966), not walk to 468"
+        );
+    }
+}
+
+/// RFC 8201 section 4: an `ICMPv6` Packet Too Big reporting an MTU below
+/// 1280 must be discarded (neither lowering nor clamping `path_mss`/`send_mss`).
+#[test]
+fn ipv6_ptb_below_1280_discarded() {
+    let (mut a, _b) = pair(true, 4096);
+    let before_send = a.rows[0].agreed.send_mss;
+    let before_path = a.rows[0].send_cold.path_mss;
+    a.rows[0].send(&[5; 200]).unwrap();
+    let mut out = vec![0u8; 1600];
+    let (n, _) = a.pull(&mut out, 2).unwrap();
+    let seq = seq_of(&out[..n]);
+    let ptb_1000 = IcmpMessage {
+        kind: 2,
+        code: 0,
+        rest: 1000u32.to_be_bytes(),
+    };
+    assert_eq!(a.rows[0].icmp_error(ptb_1000, true, seq), Effect::Kept);
+    assert_eq!(a.rows[0].agreed.send_mss, before_send);
+    assert_eq!(a.rows[0].send_cold.path_mss, before_path);
+}
+
+/// RFC 1191 section 6.4: after a Datagram Too Big the segment is sent
+/// again no larger than the new PMTU (here at the retransmission timeout).
+#[test]
+fn too_big_segment_goes_again_at_the_new_size() {
+    let (mut a, _b) = pair(false, 16384);
+    a.rows[0].send(&[5; 1460]).unwrap();
+    let mut out = vec![0u8; 1600];
+    let (n, _) = a.pull(&mut out, 2).unwrap();
+    assert_eq!(n, 20 + 1460);
+    let seq = seq_of(&out[..n]);
+    assert_eq!(
+        a.rows[0].icmp_error(too_big_v4(576), false, seq),
+        Effect::Kept
+    );
+    assert_eq!(a.rows[0].agreed.send_mss, 536);
+    let mut longest = 0;
+    for t in (3..5000).step_by(50) {
+        a.tick(t);
+        while let Some((n, _)) = a.pull(&mut out, t) {
+            longest = longest.max(n);
+        }
+    }
+    assert!(longest > 0, "nothing was sent again");
+    assert!(
+        longest <= 576 - 20,
+        "a segment of {longest} octets on a 576 path"
+    );
+}
+
+/// RFC 8200 section 8.1: the IPv6 pseudo-header is the source and
+/// destination addresses, the 32-bit upper-layer length and the next
+/// header, three zero octets before it. A segment the stack sends over
+/// IPv6 checks under that sum computed here independently.
+#[test]
+fn ipv6_segments_carry_the_rfc_8200_pseudo_header_checksum() {
+    let (mut a, mut b) = pair(true, 4096);
+    a.rows[0].send(&[0xab; 333]).unwrap();
+    let mut out = vec![0u8; 1600];
+    let (n, network) = a.pull(&mut out, 2).unwrap();
+    assert_eq!(network, net(true, true));
+    let mut words: u64 = 0;
+    let mut add = |bytes: &[u8]| {
+        let mut i = 0;
+        while i < bytes.len() {
+            let hi = u64::from(bytes[i]) << 8;
+            let lo = if i + 1 < bytes.len() {
+                u64::from(bytes[i + 1])
+            } else {
+                0
+            };
+            words += hi | lo;
+            i += 2;
+        }
+    };
+    add(&A6.to_be_bytes());
+    add(&B6.to_be_bytes());
+    add(&(n as u32).to_be_bytes());
+    add(&[0, 0, 0, 6]);
+    add(&out[..n]);
+    while words > 0xffff {
+        words = (words & 0xffff) + (words >> 16);
+    }
+    assert_eq!(words, 0xffff, "IPv6 pseudo-header checksum does not verify");
+    // And the receiver takes it.
+    let _ = b.take(&net(true, true), &out[..n], Syns::Taken, 2);
+    let (x, y) = b.rows[0].readable();
+    assert_eq!(x.len() + y.len(), 333);
+    // A one-octet change to the pseudo-header (another source) is refused.
+    let wrong = Network::V6 {
+        source: A6 ^ 1,
+        destination: B6,
+    };
+    let (mut c, mut d) = pair(true, 4096);
+    c.rows[0].send(&[0xab; 10]).unwrap();
+    let (n, _) = c.pull(&mut out, 2).unwrap();
+    let _ = d.take(&wrong, &out[..n], Syns::Taken, 2);
+    let (x, y) = d.rows[0].readable();
+    assert_eq!(x.len() + y.len(), 0);
+}

@@ -44,8 +44,7 @@ def tick.open_choice_loop
   (i9 : Std.U32) (i10 : Std.U16) (i11 : Std.U32) (i12 : Std.U32)
   (retry : Std.U32) (i13 : Std.U64) (i14 : Std.U64) (a5 : Array Endpoint P)
   (i15 : Std.Usize) (a6 : Array Std.U16 X) (i16 : Std.Usize)
-  (a7 : Array Endpoint P) (i17 : Std.Usize) (a8 : Array Address P)
-  (i18 : Std.Usize) (i19 : Std.U64) (i20 : Std.U32) (opening : Array Open C)
+  (a7 : Array Address P) (i17 : Std.Usize) (opening : Array Open C)
   (opening_count : Std.Usize) (all_in : Bool) (retry1 : Std.U32)
   (count : Std.Usize) (server : Std.Usize) :
   Result tick.OpenChoice
@@ -101,12 +100,8 @@ def tick.open_choice_loop
                 source_count := i15,
                 excluded := a6,
                 excluded_count := i16,
-                listeners := a7,
-                listener_count := i17,
-                unicast := a8,
-                unicast_count := i18,
-                server_hold_ms := i19,
-                held_max := i20
+                unicast := a7,
+                unicast_count := i17
               } remote
           if source < P
           then
@@ -117,23 +112,23 @@ def tick.open_choice_loop
             else
               let server1 ← server + 1#usize
               tick.open_choice_loop l n a i i1 a1 i2 a2 i3 a3 a4 i4 i5 b b1 i6
-                b2 o i7 i8 i9 i10 i11 i12 retry i13 i14 a5 i15 a6 i16 a7 i17 a8
-                i18 i19 i20 opening opening_count all_in retry1 count server1
+                b2 o i7 i8 i9 i10 i11 i12 retry i13 i14 a5 i15 a6 i16 a7 i17
+                opening opening_count all_in retry1 count server1
           else
             let server1 ← server + 1#usize
             tick.open_choice_loop l n a i i1 a1 i2 a2 i3 a3 a4 i4 i5 b b1 i6 b2
-              o i7 i8 i9 i10 i11 i12 retry i13 i14 a5 i15 a6 i16 a7 i17 a8 i18
-              i19 i20 opening opening_count all_in retry1 count server1
+              o i7 i8 i9 i10 i11 i12 retry i13 i14 a5 i15 a6 i16 a7 i17 opening
+              opening_count all_in retry1 count server1
       else
         let server1 ← server + 1#usize
         tick.open_choice_loop l n a i i1 a1 i2 a2 i3 a3 a4 i4 i5 b b1 i6 b2 o
-          i7 i8 i9 i10 i11 i12 retry i13 i14 a5 i15 a6 i16 a7 i17 a8 i18 i19
-          i20 opening opening_count all_in retry1 count server1
+          i7 i8 i9 i10 i11 i12 retry i13 i14 a5 i15 a6 i16 a7 i17 opening
+          opening_count all_in retry1 count server1
     else
       let server1 ← server + 1#usize
       tick.open_choice_loop l n a i i1 a1 i2 a2 i3 a3 a4 i4 i5 b b1 i6 b2 o i7
-        i8 i9 i10 i11 i12 retry i13 i14 a5 i15 a6 i16 a7 i17 a8 i18 i19 i20
-        opening opening_count all_in retry1 count server1
+        i8 i9 i10 i11 i12 retry i13 i14 a5 i15 a6 i16 a7 i17 opening
+        opening_count all_in retry1 count server1
   else ok tick.OpenChoice.Nothing
 partial_fixpoint
 
@@ -154,8 +149,7 @@ def tick.open_choice
     config.max_retained config.max_lookups config.udp_receive
     config.udp_minimum config.no_history config.retry_limit config.tcp_wait
     config.server_idle config.sources config.source_count config.excluded
-    config.excluded_count config.listeners config.listener_count config.unicast
-    config.unicast_count config.server_hold_ms config.held_max opening
+    config.excluded_count config.unicast config.unicast_count opening
     opening_count all_in config.retry_limit count 0#usize
 
 end fictionet_engine_dns

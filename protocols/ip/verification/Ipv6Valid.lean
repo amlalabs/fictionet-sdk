@@ -48,11 +48,11 @@ accepts every packet that breaks no rule (`Ipv6Valid`). A packet that
 breaks only a rule a node may reject for (a first fragment without the
 whole header chain, RFC 7112 5) it may refuse. -/
 theorem ipv6_datagram_decode (p : Slice U8) :
-    ipv6.decode p ⦃ r =>
+    ipv6.decode ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p ⦃ r =>
       (Ipv6MustReject ⟨fun _ => false, fun _ => true, fun _ => 0⟩ (wire p.val) →
         ∃ e, r = .Err e) ∧
       (Ipv6Valid ⟨fun _ => false, fun _ => true, fun _ => 0⟩ (wire p.val) → ∃ k, r = .Ok k) ⦄ := by
-  apply WP.spec_mono (Ipv6Walk.decode_spec p)
+  apply WP.spec_mono (Ipv6Walk.decode_spec Ipv6Walk.receiver_represents Ipv6Walk.receiver_upper p)
   intro r hr
   cases r with
   | Ok k =>

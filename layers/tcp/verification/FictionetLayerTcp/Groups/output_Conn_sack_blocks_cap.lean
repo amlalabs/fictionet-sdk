@@ -4,11 +4,11 @@ public import Aeneas
 public import FictionetProtoTcp.Groups.segment_Outgoing
 public import FictionetProtoTcp.Groups.segment_Permitted
 public import FictionetProtoTcp.Groups.segment_header_len
-public import FictionetLayerTcp.Groups.conn_Scaling
 public import FictionetLayerTcp.Groups.conn_Ecn
+public import FictionetLayerTcp.Groups.conn_Scaling
 public import FictionetLayerTcp.Groups.conn_Sack
 public import FictionetLayerTcp.Groups.conn_Stamps
-public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.output_Plan
@@ -18,7 +18,8 @@ public import FictionetLayerTcp.Groups.arrive_URG
 public import FictionetLayerTcp.Groups.arrive_ECE
 public import FictionetLayerTcp.Groups.arrive_CWR
 public import FictionetLayerTcp.Groups.seq_wire
-public import FictionetLayerTcp.Groups.output_Conn_fill_sack_loop
+public import FictionetLayerTcp.Groups.conn_Conn_tx_tsval
+public import FictionetLayerTcp.Groups.output_used_contains
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -64,26 +65,26 @@ def output.Conn.sack_blocks_cap
       if self.recv.early.len < max_blocks
       then ok self.recv.early.len
       else ok max_blocks
-    if has_text
-    then
-      if self.agreed.send_mss = 0#u64
-      then ok 0#usize
-      else
-        let avail ← self.agreed.send_mss - 1#u64
-        let fit ←
-          if stamps_on
-          then avail / 8#u64
-          else
-            if avail >= 12#u64
-            then do
-                 let i ← avail - 4#u64
-                 i / 8#u64
-            else ok 0#u64
-        let i ← lift (UScalar.cast .U64 raw)
-        if i < fit
-        then ok raw
-        else ok (UScalar.cast .Usize fit)
-    else ok raw
+    if has_text && (self.agreed.send_mss = 0#u64)
+    then ok 0#usize
+    else
+      let avail ←
+        if has_text
+        then self.agreed.send_mss - 1#u64
+        else ok self.agreed.send_mss
+      let fit ←
+        if stamps_on
+        then avail / 8#u64
+        else
+          if avail >= 12#u64
+          then do
+               let i ← avail - 4#u64
+               i / 8#u64
+          else ok 0#u64
+      let i ← lift (UScalar.cast .U64 raw)
+      if i < fit
+      then ok raw
+      else ok (UScalar.cast .Usize fit)
 
 /-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::options]:
     Source: 'layers/tcp/src/output.rs' -/
@@ -106,7 +107,11 @@ def output.Conn.options
     if stamps_on || (((i != 0#u8) && (i1 = 0#u8)) && self.offer_timestamps)
     then
       do
-      let i2 ← seq.wire self.now
+      let i2 ←
+        conn.Conn.tx_tsval coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
+          { self with agreed := { self.agreed with stamps := s } }
       let i3 ←
         if (i != 0#u8) && (i1 = 0#u8)
         then ok 0#u32
@@ -219,12 +224,13 @@ def output.Conn.outgoing
           if self1.ecn.ece_owed && (i2 != 0#u8)
           then ok (plan.flags ||| arrive.ECE)
           else ok plan.flags
-        let i3 ←
-          if ((self1.ecn.cwr_owed && (plan.text > 0#u64)) && (plan.seq >=
+        let i3 ← lift (core.num.U64.saturating_add plan.seq plan.text)
+        let i4 ←
+          if ((self1.ecn.cwr_owed && (plan.text > 0#u64)) && (i3 >
             self1.send.max)) && (self1.send.window > 0#u64)
           then ok (flags1 ||| arrive.CWR)
           else ok flags1
-        ok (self1.send, i3)
+        ok (self1.send, i4)
       else ok (self1.send, plan.flags)
   let (flags1, urgent) ←
     if ((self1.send_cold.urgent_active && (¬ (i1 != 0#u8))) && (plan.seq >=

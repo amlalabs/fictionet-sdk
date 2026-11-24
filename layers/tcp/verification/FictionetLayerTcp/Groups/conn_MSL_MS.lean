@@ -4,13 +4,12 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_State
-public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_Timers_settle
 public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
+public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.assemble_Runs_clear
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
-public import FictionetLayerTcp.Groups.conn_Conn_refresh_cold_mask
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -166,8 +165,24 @@ def arrive.Conn.arrive_fin
               state := conn.State.CloseWait, ack_owed := true, changed := true
           }
     | conn.State.FinWait1 =>
-      match self1.send.fin with
-      | conn.Fin.None =>
+      let (f, acked) ←
+        match self1.send.fin with
+        | conn.Fin.None => ok (conn.Fin.None, false)
+        | conn.Fin.Queued => ok (conn.Fin.Queued, false)
+        | conn.Fin.Sent «at» => ok (self1.send.fin, self1.send.una > «at»)
+      if acked
+      then
+        conn.Conn.enter_time_wait coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
+          {
+            self1
+              with
+              ack_owed := true,
+              changed := true,
+              send := { self1.send with fin := f }
+          } self1.now
+      else
         let b ←
           alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -175,9 +190,10 @@ def arrive.Conn.arrive_fin
             {
               self1
                 with
-                state := conn.State.CloseWait,
+                state := conn.State.Closing,
                 ack_owed := true,
-                changed := true
+                changed := true,
+                send := { self1.send with fin := f }
             }
         if b
         then
@@ -187,92 +203,21 @@ def arrive.Conn.arrive_fin
             {
               self1
                 with
-                state := conn.State.CloseWait,
+                state := conn.State.Closing,
                 ack_owed := true,
-                changed := true
+                changed := true,
+                send := { self1.send with fin := f }
             }
         else
           ok
             {
               self1
                 with
-                state := conn.State.CloseWait,
+                state := conn.State.Closing,
                 ack_owed := true,
-                changed := true
+                changed := true,
+                send := { self1.send with fin := f }
             }
-      | conn.Fin.Queued =>
-        let b ←
-          alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst
-            {
-              self1
-                with
-                state := conn.State.CloseWait,
-                ack_owed := true,
-                changed := true
-            }
-        if b
-        then
-          alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst
-            {
-              self1
-                with
-                state := conn.State.CloseWait,
-                ack_owed := true,
-                changed := true
-            }
-        else
-          ok
-            {
-              self1
-                with
-                state := conn.State.CloseWait,
-                ack_owed := true,
-                changed := true
-            }
-      | conn.Fin.Sent «at» =>
-        if self1.send.una > «at»
-        then
-          conn.Conn.enter_time_wait coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst
-            { self1 with ack_owed := true, changed := true } self1.now
-        else
-          let b ←
-            alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst
-              {
-                self1
-                  with
-                  state := conn.State.Closing,
-                  ack_owed := true,
-                  changed := true
-              }
-          if b
-          then
-            alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst
-              {
-                self1
-                  with
-                  state := conn.State.Closing,
-                  ack_owed := true,
-                  changed := true
-              }
-          else
-            ok
-              {
-                self1
-                  with
-                  state := conn.State.Closing,
-                  ack_owed := true,
-                  changed := true
-              }
     | conn.State.FinWait2 =>
       conn.Conn.enter_time_wait coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst

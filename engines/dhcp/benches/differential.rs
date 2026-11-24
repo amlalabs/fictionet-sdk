@@ -53,7 +53,7 @@ fn dhcproto_decode(bencher: Bencher, is_ack: bool) {
 }
 
 fn payload(is_ack: bool) -> Vec<u8> {
-    let mut c = C::new(config()).unwrap();
+    let mut c = config().client().unwrap();
     let request = if is_ack {
         requesting(&mut c)
     } else {
@@ -67,7 +67,7 @@ fn payload(is_ack: bool) -> Vec<u8> {
 }
 
 fn prepared(is_ack: bool) -> Box<C> {
-    let mut c = C::new(config()).unwrap();
+    let mut c = config().client().unwrap();
     if is_ack {
         requesting(&mut c);
     } else {

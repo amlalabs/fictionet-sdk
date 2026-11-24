@@ -1,6 +1,7 @@
 import DhcpEngineServerKey
 import DhcpEngineServerRun
 import DhcpEngineServerGrantDest
+import DhcpEngineServerVendor
 
 /-! # `Server::new` establishes the invariant
 
@@ -194,7 +195,7 @@ theorem binding_sound_ok (config : server.config.Config) (b : server.Binding) (n
   swap
   · simp at h
   have hexp : (∀ t, b.expires_s = some t → t.val < now.val + 4294967295) ∧
-      server.table.params_sound b.params = ok true := by
+      server.table.stored_sound config.vendor_items b.params = ok true := by
     cases hx : b.expires_s with
     | none =>
       rw [hx] at h
@@ -220,14 +221,16 @@ theorem binding_sound_ok (config : server.config.Config) (b : server.Binding) (n
         cases ht'
         have := val_le_of_not_lt h5
         omega
-  obtain ⟨hcount, hentries, hcodes⟩ := params_sound_ok b.params hexp.2
+  obtain ⟨hps, hven⟩ := DhcpServerVendor.stored_sound_ok _ _ hexp.2
+  obtain ⟨hcount, hentries, hcodes⟩ := params_sound_ok b.params hps
   exact
     { pool := hpool
       key := hkey
       count := hcount
       entries := hentries
       codes := hcodes
-      expiry := hexp.1 }
+      expiry := hexp.1
+      vendor := fun hsev => hven hsev ⟨hcount, hentries⟩ }
 
 /-- What `bindings_sound` passed: every row from `i` on is one the server
 writes, and no row before it is of the same client. -/
@@ -238,7 +241,7 @@ theorem bindings_sound_loop_ok (config : server.config.Config) (rows : Slice ser
         config.clients config.classes config.subnets config.recognized config.host
         config.default_lease config.maximum_lease config.lease_requests config.offer_hold_ms
         config.decline_probation_s config.unicast config.boot_server config.server_name
-        config.boot_file config.client_id_bytes_max rows len now i = ok true →
+        config.boot_file config.client_id_bytes_max config.vendor_items rows len now i = ok true →
       ∀ k : Usize, (hk : k.val < len.val) → i.val ≤ k.val →
         server.table.binding_sound config (rows.val[k.val]'(by omega)) now = ok true ∧
           server.table.first_of_client rows k = ok true := by
@@ -393,6 +396,50 @@ theorem declined_sound_len (rows : Slice server.Declined) (len : Usize) (now : U
   · simp at h
   · have := val_le_of_not_lt hgt; simpa [Slice.len] using this
 
+theorem declined_sound_loop_times (rows : Slice server.Declined) (len : Usize) (now : U64)
+    (hlen : len.val ≤ rows.val.length) :
+    ∀ (n : Nat) (i : Usize), len.val - i.val = n →
+      server.table.declined_sound_loop rows len now i = ok true →
+      ∀ k (hk : k < len.val), i.val ≤ k → (rows.val[k]'(by omega)).at_s.val ≤ now.val := by
+  intro n
+  induction n with
+  | zero =>
+    intro i hn _ k hk hik
+    omega
+  | succ m ih =>
+    intro i hn h k hk hik
+    have hi : i.val < len.val := by omega
+    have hlt : i < len := (UScalar.lt_equiv _ _).2 hi
+    have hmax : rows.val.length ≤ Usize.max := rows.property
+    rw [server.table.declined_sound_loop] at h
+    simp only [hlt, ↓reduceIte, index_ok rows i (by omega), bind_ok] at h
+    split_ifs at h with hgt
+    · simp at h
+    obtain ⟨o, ho, h⟩ := bind_ok_inv h
+    cases o with
+    | some _ => simp at h
+    | none =>
+      dsimp only at h
+      obtain ⟨i1, hi1, hi1v⟩ := Library.ok_of_spec
+        (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
+      have h1 : (1#usize).val = 1 := rfl
+      rw [hi1, bind_ok] at h
+      rcases Nat.lt_or_eq_of_le hik with hlt' | hik'
+      · exact ih i1 (by omega) h k hk (by omega)
+      · subst hik'
+        exact val_le_of_not_lt hgt
+
+/-- `declined_sound`: no restored declined row is marked after the clock. -/
+theorem declined_sound_times (rows : Slice server.Declined) (len : Usize) (now : U64)
+    (h : server.table.declined_sound rows len now = ok true) (hlen : len.val ≤ rows.val.length) :
+    ∀ k (hk : k < len.val), (rows.val[k]'(by omega)).at_s.val ≤ now.val := by
+  unfold server.table.declined_sound at h
+  dsimp only at h
+  split_ifs at h with hgt
+  · simp at h
+  intro k hk
+  exact declined_sound_loop_times rows len now hlen _ 0#usize rfl h k hk (by simp)
+
 /-- `declined_sound`: no two restored declined rows of one address. -/
 theorem declined_sound_ok (rows : Slice server.Declined) (len : Usize) (now : U64)
     (h : server.table.declined_sound rows len now = ok true) (hlen : len.val ≤ rows.val.length) :
@@ -445,6 +492,7 @@ theorem new_contract {M B O D : Type} (inst : server.Memory M B O D) : NewContra
   have hrows := bindings_sound_ok config sb restored.bindings z hb1 hblen
   have hdlen := declined_sound_len sd restored.declined z hb2
   have hdecl := declined_sound_ok sd restored.declined z hb2 hdlen
+  have htimes := declined_sound_times sd restored.declined z hb2 hdlen
   have hz' : z.val = now.val / 1000 := by simpa using hzv
   refine
     { cfg := rfl
@@ -457,7 +505,8 @@ theorem new_contract {M B O D : Type} (inst : server.Memory M B O D) : NewContra
       offers := ?_
       keys := ?_
       offerAddrs := ?_
-      declAddrs := ?_ }
+      declAddrs := ?_
+      declTimes := ?_ }
   · simp only [hvb]; exact hblen
   · simp
   · simp only [hvd]; exact hdlen
@@ -499,5 +548,11 @@ theorem new_contract {M B O D : Type} (inst : server.Memory M B O D) : NewContra
     simp only [List.length_take] at hi hj
     simp only [List.getElem_take]
     exact hdecl i j hij (by omega)
+  · intro d hd
+    simp only [declinedOf, hvd] at hd
+    obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.1 hd
+    simp only [List.length_take] at hk
+    simp only [List.getElem_take, nowOf, ← hz']
+    exact htimes k (by omega)
 
 end DhcpServerRestore

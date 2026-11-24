@@ -26,4 +26,12 @@ def byteorder.U16.Insts.CoreCmpPartialEqU16.eq
   (self : byteorder.U16) (other : byteorder.U16) : Result Bool := do
   core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 self other
 
+/-- Trait implementation: [fictionet_pz::byteorder::{impl core::cmp::PartialEq<fictionet_pz::byteorder::U16> for fictionet_pz::byteorder::U16}]
+    Source: 'pz/src/lib.rs' -/
+@[reducible]
+def byteorder.U16.Insts.CoreCmpPartialEqU16 : core.cmp.PartialEq byteorder.U16
+  byteorder.U16 := {
+  eq := byteorder.U16.Insts.CoreCmpPartialEqU16.eq
+}
+
 end fictionet_pz

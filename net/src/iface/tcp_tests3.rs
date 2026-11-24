@@ -448,7 +448,10 @@ fn test_fin_wait_1_retransmit_reset_after_ack() {
 /// smoltcp's `test_fast_retransmit_after_triple_duplicate_ack`, with an
 /// SMSS of 3: the initial window is four segments, the third duplicate ACK
 /// resends the first alone (RFC 5681 section 3.2, step 3), and the window
-/// inflated to ssthresh + 3 SMSS lets one new segment go (step 5).
+/// inflated to ssthresh + 3 SMSS lets one new segment go (step 5). Under
+/// RFC 5681 section 4.3, at most half the outstanding segments (4 / 2 = 2)
+/// may be sent per RTT during loss recovery, so a fourth duplicate ACK
+/// inflates cwnd while holding `FFF` until the recovery ACK arrives.
 #[test]
 fn test_fast_retransmit_after_triple_duplicate_ack() {
     let mut s = established_mss(3, 64, 64);
@@ -490,9 +493,14 @@ fn test_fast_retransmit_after_triple_duplicate_ack() {
         s.send(time, &ack(0, 256));
     }
     recv(&mut s, 1100, &[text(0, b"aaa"), text(12, b"eee")]);
-    // A fourth duplicate inflates cwnd by one segment more.
+    // A fourth duplicate inflates cwnd by one segment more, but RFC 5681
+    // section 4.3 caps recovery to e.segments / 2 = 2 segments per RTT.
+    let cwnd_before = s.conn.congestion.cwnd;
     s.send(1102, &ack(0, 256));
-    recv(&mut s, 1110, &[text(15, b"FFF")]);
+    assert_eq!(s.conn.congestion.cwnd, cwnd_before + 3);
+    recv_nothing(&mut s, 1110);
+    s.send(1115, &ack(15, 256));
+    recv(&mut s, 1116, &[text(15, b"FFF")]);
     s.send(1120, &ack(18, 256));
     assert_eq!(s.send_queue(), 0);
 }
@@ -760,6 +768,7 @@ fn test_time_wait_no_window_update() {
         }],
     );
     assert_eq!(s.recv_slice(&mut [0; 32]), Ok(4));
+    assert_eq!(s.recv_slice(&mut [0; 32]), Err(RecvError::Finished));
     recv_nothing(&mut s, 0);
 }
 
@@ -1431,7 +1440,9 @@ fn test_rx_close_fin_in_fin_wait_1() {
             ..data(0, b"abc")
         },
     );
-    assert_eq!(s.state(), State::CloseWait);
+    // RFC 9293 §3.10.7.4 (C1) + §3.6 (U4): FIN in FIN-WAIT-1 enters CLOSING;
+    // already-received bytes drain first, then RECEIVE returns connection closing.
+    assert_eq!(s.state(), State::Closing);
     s.recv(|d| {
         assert_eq!(d, b"abc");
         (3, ())
@@ -1700,12 +1711,13 @@ fn test_nagle_works_with_reduced_payload_from_options() {
             ..ack(0, 256)
         },
     );
+    let off = s.conn.send_cold.ts_offset;
     s.send_slice(b"abcdef").unwrap();
     recv(
         &mut s,
         0,
         &[Repr {
-            timestamp: Some((0, 8)),
+            timestamp: Some((off, 8)),
             ..text(0, b"abcdef")
         }],
     );
@@ -1714,7 +1726,7 @@ fn test_nagle_works_with_reduced_payload_from_options() {
         &mut s,
         0,
         &[Repr {
-            timestamp: Some((0, 8)),
+            timestamp: Some((off, 8)),
             ..text(6, &[0; 52])
         }],
     );
@@ -1813,19 +1825,20 @@ fn test_tsval_established_connection() {
             ..ack(0, 256)
         },
     );
+    let off = s.conn.send_cold.ts_offset;
     s.send_slice(b"abcdef").unwrap();
     recv(
         &mut s,
         1,
         &[Repr {
-            timestamp: Some((1, 8)),
+            timestamp: Some((off.wrapping_add(1), 8)),
             ..text(0, b"abcdef")
         }],
     );
     s.send(
         2,
         &Repr {
-            timestamp: Some((500, 1)),
+            timestamp: Some((500, off.wrapping_add(1))),
             ..ack(6, 256)
         },
     );
@@ -1835,7 +1848,7 @@ fn test_tsval_established_connection() {
         &mut s,
         3,
         &[Repr {
-            timestamp: Some((3, 500)),
+            timestamp: Some((off.wrapping_add(3), 500)),
             ..text(6, b"foobar")
         }],
     );
