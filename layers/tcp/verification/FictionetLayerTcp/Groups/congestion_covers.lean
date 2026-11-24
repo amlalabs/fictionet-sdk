@@ -41,7 +41,7 @@ def congestion.cubic_duplicate_ack
   (una : Std.U64) (next : Std.U64) :
   Result (congestion.Congestion × congestion.Cubic × conn.Resend)
   := do
-  let i ← c.duplicate_acks + 1#u64
+  let i ← lift (core.num.U64.saturating_add c.duplicate_acks 1#u64)
   let b ←
     match c.recovery with
     | congestion.Recovery.None => ok false

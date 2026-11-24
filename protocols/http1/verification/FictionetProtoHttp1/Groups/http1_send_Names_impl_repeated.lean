@@ -9,7 +9,6 @@ public import FictionetProtoHttp1.Groups.http1_start_Version_is_10
 public import FictionetProtoHttp1.Groups.http1_start_Version_at_least_11
 public import FictionetProtoHttp1.Groups.http1_head_Section
 public import FictionetProtoHttp1.Groups.http1_send_Names
-public import FictionetProtoHttp1.Groups.http1_send_Options
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetProtoHttp1.Groups.http1_send_Headers
 public import FictionetProtoHttp1.Groups.http1_send_same_loop
@@ -18,7 +17,7 @@ public import FictionetProtoHttp1.Groups.http1_start_Version_Insts_CoreCmpPartia
 public import FictionetProtoHttp1.Groups.http1_send_Headers_count_of_loop
 public import FictionetProtoHttp1.Groups.http1_send_Headers_lines
 public import FictionetProtoHttp1.Groups.http1_send_response_body
-public import FictionetProtoHttp1.Groups.http1_send_response_length
+public import FictionetProtoHttp1.Groups.http1_send_append
 public import FictionetProtoHttp1.Groups.http1_send_qvalue_loop
 public import FictionetProtoHttp1.Groups.http1_send_protocol_matches
 public import FictionetProtoHttp1.Groups.http1_send_media_type_loop
@@ -67,48 +66,34 @@ def http1.send.Names.impl.repeated
 def http1.send.repeats_loop
   {K : Type _} {L : Std.Usize} (KnowledgeInst : http1.send.Knowledge K) 
   (k : K) (s : Slice Std.U8) (s1 : Slice http1.lines.Row) (i : Std.Usize)
-  (s2 : http1.head.Section) (b : Bool) (o : http1.send.Options)
-  (names : http1.send.Names L) (i1 : Std.Usize) (valid : Bool) :
+  (s2 : http1.head.Section) (names : http1.send.Names L) (i1 : Std.Usize)
+  (valid : Bool) :
   Result Bool
   := do
   if (i1 < i) && valid
   then
-    let b1 ←
+    let b ←
       http1.send.Names.impl.repeated names
-        {
-          bytes := s,
-          rows := s1,
-          count := i,
-          «section» := s2,
-          options_valid := b,
-          options := o
-        } i1
+        { bytes := s, rows := s1, count := i, «section» := s2 } i1
     let valid1 ←
-      if b1
+      if b
       then
         do
         let n ←
           http1.send.Headers.name
-            {
-              bytes := s,
-              rows := s1,
-              count := i,
-              «section» := s2,
-              options_valid := b,
-              options := o
-            } i1
-        let b2 ← http1.send.list_based KnowledgeInst k n
+            { bytes := s, rows := s1, count := i, «section» := s2 } i1
+        let b1 ← http1.send.list_based KnowledgeInst k n
         let s3 ←
           lift (Array.to_slice
             (Array.make 10#usize [
               83#u8, 101#u8, 116#u8, 45#u8, 67#u8, 111#u8, 111#u8, 107#u8,
               105#u8, 101#u8
               ]))
-        let b3 ← http1.send.same n s3
-        ok (b2 || b3)
+        let b2 ← http1.send.same n s3
+        ok (b1 || b2)
       else ok valid
     let i2 ← i1 + 1#usize
-    http1.send.repeats_loop KnowledgeInst k s s1 i s2 b o names i2 valid1
+    http1.send.repeats_loop KnowledgeInst k s s1 i s2 names i2 valid1
   else ok valid
 partial_fixpoint
 
@@ -121,7 +106,7 @@ def http1.send.repeats
   Result Bool
   := do
   http1.send.repeats_loop KnowledgeInst k h.bytes h.rows h.count h.section
-    h.options_valid h.options names 0#usize true
+    names 0#usize true
 
 /-- [fictionet_proto_http1::http1::send::response_head]:
     Source: 'protocols/http1/src/http1/send.rs' -/

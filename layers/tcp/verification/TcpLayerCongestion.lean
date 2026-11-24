@@ -136,6 +136,11 @@ theorem loss_threshold_rfc (flight mss th : U64)
   rw [hmax, hdiv, hmul]
   rfl
 
+private theorem sat_add_le {a b i : U64}
+    (h : lift (core.num.U64.saturating_add a b) = ok i) : i.val ≤ a.val + b.val := by
+  rw [← ok_inj h, core.num.U64.saturating_add_val_eq]
+  exact Nat.min_le_right _ _
+
 /-- RFC 5681 §§3.1, 3.2 and 4.1: every step of `layers/tcp`'s congestion
 control (`new_ack`, `duplicate_ack`, `timeout`, `idle_restart`) satisfies
 `TcpProtoSpec.CongestionStepOk` and the idle restart window bound.
@@ -237,7 +242,7 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
             obtain ⟨i, hi, h⟩ := bind_ok_inv h
             have e := ok_inj h
             subst e
-            have hadd := add_ok_val hi
+            have hadd := sat_add_le hi
             refine ⟨Or.inl (Nat.le_refl _), ?_⟩
             simp only [hrp', Bool.false_eq_true, ↓reduceIte]
             show i.val ≤ c.cwnd.val + c.mss.val
@@ -253,7 +258,7 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
               · rw [← ok_inj hback]
               · rw [← ok_inj hback]; exact Nat.zero_le _
             have hiv := sub0_val hi
-            have hadd := add_ok_val hi1
+            have hadd := sat_add_le hi1
             refine ⟨Or.inl (Nat.le_refl _), ?_⟩
             simp only [hrp', Bool.false_eq_true, ↓reduceIte]
             show i1.val ≤ c.cwnd.val + c.mss.val
@@ -292,7 +297,7 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
           have e := ok_inj h
           subst e
           have hmin := min64_val hi
-          have hadd := add_ok_val hi1
+          have hadd := sat_add_le hi1
           refine ⟨Or.inl (Nat.le_refl _), ?_⟩
           show i1.val ≤ c.cwnd.val + c.mss.val
           omega
@@ -305,7 +310,7 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
             have e := ok_inj h
             subst e
             have hmin := min64_val hi
-            have hadd := add_ok_val hi1
+            have hadd := sat_add_le hi1
             refine ⟨Or.inl (Nat.le_refl _), ?_⟩
             show i1.val ≤ c.cwnd.val + c.mss.val
             omega
@@ -313,7 +318,8 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
     intro flight una next c' res tr x m hlast hacks hdup hloss hcnt hfl h
     unfold congestion.duplicate_ack at h
     obtain ⟨i, hi, h⟩ := bind_ok_inv h
-    have hiv : i.val = c.duplicate_acks.val + 1 := add_ok_val hi
+    have hiv : i.val = min (UScalar.max .U64) (c.duplicate_acks.val + 1) := by
+      rw [← ok_inj hi, core.num.U64.saturating_add_val_eq]; rfl
     unfold TcpProtoSpec.CongestionStepOk
     obtain ⟨pre, rfl⟩ := List.getLast?_eq_some_iff.mp hlast
     have hlt : TcpProtoSpec.lastTrigger (pre ++ [TcpProtoSpec.Entry.received x m]) =
@@ -344,7 +350,7 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
       obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
       obtain ⟨e1, -⟩ := Prod.mk.inj (ok_inj h)
       subst e1
-      have hadd := add_ok_val hi1
+      have hadd := sat_add_le hi1
       refine ⟨Or.inl (Nat.le_refl _), ?_⟩
       simp only [hn, hor, and_false, ↓reduceIte]
       exact ⟨by show i1.val ≤ c.cwnd.val + c.mss.val; omega, Nat.le_refl _⟩
@@ -357,7 +363,11 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
       simp only [hr, bind_ok, Bool.false_eq_true, ↓reduceIte] at h
       by_cases hi3 : i = 3#u64
       · simp only [hi3, ↓reduceIte] at h
-        have h3 : c.duplicate_acks.val + 1 = 3 := by rw [← hiv, hi3]; rfl
+        have h3 : c.duplicate_acks.val + 1 = 3 := by
+          have h4m : (4#u64).val ≤ UScalar.max .U64 := by scalar_tac
+          have h4v : (4#u64).val = 4 := rfl
+          have hv : i.val = 3 := by rw [hi3]; rfl
+          omega
         obtain ⟨b1, hb1, h⟩ := bind_ok_inv h
         cases b1
         · -- does not cover recover: held
@@ -375,7 +385,7 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
           have hthv := loss_threshold_rfc flight c.mss th hth
           have hj1v := min64_val hj1
           have hj2v := mul_ok_val hj2
-          have hj3v := add_ok_val hj3
+          have hj3v := sat_add_le hj3
           have hj4v := min64_val hj4
           have h3v : (3#u64 : U64).val = 3 := rfl
           rw [h3v] at hj2v
@@ -403,7 +413,7 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
           subst e1
           have hthv := loss_threshold_rfc flight c.mss th hth
           have hmul := mul_ok_val hi1
-          have hadd := add_ok_val hi2
+          have hadd := sat_add_le hi2
           refine ⟨Or.inr ⟨rfl, trivial, h3⟩, ?_⟩
           simp only [h3, Nat.reduceLeDiff, false_and, true_and, and_self, ↓reduceIte]
           constructor
@@ -426,7 +436,11 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
         have hne3 : c.duplicate_acks.val + 1 ≠ 3 := by
           intro h3
           apply hi3
-          exact UScalar.eq_of_val_eq (by rw [hiv, h3]; rfl)
+          apply UScalar.eq_of_val_eq
+          have h3m : (3#u64).val ≤ UScalar.max .U64 := by scalar_tac
+          have h3v : (3#u64).val = 3 := rfl
+          change i.val = 3
+          omega
         refine ⟨Or.inl (Nat.le_refl _), ?_⟩
         by_cases hle2 : c.duplicate_acks.val + 1 ≤ 2
         · simp only [hle2, and_self, ↓reduceIte]

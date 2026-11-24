@@ -7,7 +7,7 @@ use fictionet_codec::checksum::internet;
 use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Header, Layer, PairRefusal, Sending, Takes};
 use fictionet_interface_datagrams::{IpSend, PortUnreachable, SendRefusal, Up, Upward};
-use fictionet_interface_packets::{Frame, IpInput, LinkCast};
+use fictionet_interface_packets::{Frame, IpInput, LinkCast, ToIp};
 use fictionet_layer_ip::{
     Above, Arenas, Cidr4, Cidr6, Config, FREE, Ip, Limits, Memory, Message, NO_CIDR4, NO_CIDR6,
     NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, Route4, Route6, Slot, common_prefix_len6, layout, lookup4,
@@ -98,10 +98,10 @@ fn arrive4<'a>(
 ) -> Arrival<Above<'a>, fictionet_interface_packets::Taken> {
     l.arrive(
         0,
-        IpInput::Ipv4 {
+        ToIp::Packet(IpInput::Ipv4 {
             bytes: p,
             link: LinkCast::Unicast,
-        },
+        }),
     )
 }
 
@@ -112,10 +112,10 @@ fn arrive6<'a>(
 ) -> Arrival<Above<'a>, fictionet_interface_packets::Taken> {
     l.arrive(
         0,
-        IpInput::Ipv6 {
+        ToIp::Packet(IpInput::Ipv6 {
             bytes: p,
             multicast: false,
-        },
+        }),
     )
 }
 
@@ -212,7 +212,7 @@ fn arrive4_as<'a>(
     link: LinkCast,
     p: &'a [u8],
 ) -> Arrival<Above<'a>, fictionet_interface_packets::Taken> {
-    l.arrive(0, IpInput::Ipv4 { bytes: p, link })
+    l.arrive(0, ToIp::Packet(IpInput::Ipv4 { bytes: p, link }))
 }
 
 #[test]
@@ -394,10 +394,10 @@ fn a_refusal_is_answered_with_destination_unreachable() {
     l.emit(0, &mut out);
     assert_eq!((out[20], out[21]), (3, 2));
     let broadcast = v4(17, YOU, u32::MAX, &[0; 8]);
-    let b = IpInput::Ipv4 {
+    let b = ToIp::Packet(IpInput::Ipv4 {
         bytes: &broadcast[..],
         link: LinkCast::Broadcast,
-    };
+    });
     let up = handed(l.arrive(0, b));
     l.refused(0, PairRefusal::Neither(up));
     assert!(
@@ -728,10 +728,10 @@ fn any_ip_accepts_routed_unicast_v4_and_v6() {
     // Link-layer broadcast still rejected (RFC 1122 3.3.6).
     let bcast = l.arrive(
         0,
-        IpInput::Ipv4 {
+        ToIp::Packet(IpInput::Ipv4 {
             bytes: &pkt4,
             link: LinkCast::Broadcast,
-        },
+        }),
     );
     assert!(matches!(bcast, Arrival::Done));
 

@@ -1289,6 +1289,7 @@ impl<'a> SocketSet<'a> {
                 reports_owed: false,
                 deferred_mask: 0,
                 deferred_at: u64::MAX,
+                clock: 0,
             },
             udp: UdpState::new(),
             bounds,

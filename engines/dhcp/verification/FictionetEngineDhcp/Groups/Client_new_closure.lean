@@ -13,7 +13,7 @@ public import FictionetEngineDhcp.Groups.HostContext
 public import FictionetEngineDhcp.Groups.Client
 public import FictionetEngineDhcp.Groups.without_lease_codes_loop
 public import FictionetEngineDhcp.Groups.fallback_row_loop
-public import FictionetEngineDhcp.Groups.host_requirement
+public import FictionetEngineDhcp.Groups.client_default
 public import FictionetEngineDhcp.Groups.fallback_sound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

@@ -56,6 +56,12 @@ namespace TcpLayerNewReno
 open TcpLayerArrive (bind_ok_inv ok_inj)
 open TcpLayerCongestion (add_ok_val min64_val sub0_val mul_ok_val loss_threshold_rfc covers_val)
 
+private theorem sat_add_ok_val {a b c : U64}
+    (h : lift (core.num.U64.saturating_add a b) = ok c) :
+    c.val = min (UScalar.max .U64) (a.val + b.val) := by
+  have heq := ok_inj h
+  rw [← heq, core.num.U64.saturating_add_val_eq]
+
 local notation "nr⟦" c "⟧" =>
   ({ cwnd := (congestion.Congestion.cwnd c).val,
      ssthresh := (congestion.Congestion.ssthresh c).val,
@@ -123,7 +129,7 @@ theorem recovery_ack_rfc (c c' : congestion.Congestion) (bytes ack : U64) (fligh
     obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
     rw [← ok_inj h]
     have hiv := sub0_val hi
-    have hadd := add_ok_val hi1
+    have hadd := sat_add_ok_val hi1
     have hb : back.val = if c.mss.val ≤ bytes.val then c.mss.val else 0 := by
       split at hback
       · rename_i hge
@@ -134,8 +140,11 @@ theorem recovery_ack_rfc (c c' : congestion.Congestion) (bytes ack : U64) (fligh
         have hlt' : ¬ c.mss.val ≤ bytes.val := hlt
         rw [← ok_inj hback]
         simp [hlt']
+    have hcwnd_le : c.cwnd.val ≤ U64.max := by scalar_tac
+    have hmss_le : c.mss.val ≤ U64.max := by scalar_tac
     have key : i1.val = c.cwnd.val - bytes.val + (if c.mss.val ≤ bytes.val then c.mss.val else 0) := by
       rw [hadd, hiv, hb]
+      by_cases hmb : c.mss.val ≤ bytes.val <;> simp [hmb] <;> omega
     simp [hng', hfast, key, hrepair]
 
 /-- With SACK (`Repair::Sack`, RFC 6675), an ACK of new data up to `ack`
@@ -147,7 +156,7 @@ acknowledgment is `recovery_ack_full_rfc`. -/
 theorem recovery_ack_sack_rfc (c c' : congestion.Congestion) (bytes ack : U64)
     (hrepair : c.repair = .Sack) (hpartial : ¬ c.recover.val < ack.val)
     (h : congestion.recovery_ack c bytes ack = ok c') :
-    c'.cwnd.val = c.cwnd.val + c.mss.val ∧ c'.ssthresh = c.ssthresh ∧
+    c'.cwnd.val = min (UScalar.max .U64) (c.cwnd.val + c.mss.val) ∧ c'.ssthresh = c.ssthresh ∧
     c'.recover = c.recover ∧ c'.mss = c.mss ∧ c'.repair = c.repair ∧
     c'.recovery = c.recovery ∧ c'.duplicate_acks.val = 0 ∧ c'.round_end = c.round_end := by
   unfold congestion.recovery_ack at h
@@ -157,7 +166,7 @@ theorem recovery_ack_sack_rfc (c c' : congestion.Congestion) (bytes ack : U64)
   · simp only [hrepair, bind_ok, ↓reduceIte] at h
     obtain ⟨i, hi, h⟩ := bind_ok_inv h
     rw [← ok_inj h]
-    exact ⟨add_ok_val hi, rfl, rfl, rfl, hrepair.symm, rfl, rfl, rfl⟩
+    exact ⟨sat_add_ok_val hi, rfl, rfl, rfl, hrepair.symm, rfl, rfl, rfl⟩
 
 /-- `sack_window c flight pipe` sets cwnd to the smaller of cwnd and
 ssthresh plus the octets of `flight` that are not in `pipe`, and changes
@@ -172,9 +181,10 @@ theorem sack_window_rfc (c c' : congestion.Congestion) (flight pipe : U64)
   obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
   rw [← ok_inj h]
   have h1 := sub0_val hi
-  have h2 := add_ok_val hi1
+  have h2 := sat_add_ok_val hi1
   have h3 := min64_val hi2
-  exact ⟨by show i2.val = _; rw [h3, h2, h1], rfl⟩
+  have hcwnd_le : c.cwnd.val ≤ UScalar.max .U64 := by scalar_tac
+  exact ⟨by show i2.val = _; rw [h3, h2, h1]; omega, rfl⟩
 
 /-- Under the cwnd of `sack_window`, `n` more octets past the flight fit
 only when the pipe plus `n` is within ssthresh. -/
@@ -223,7 +233,7 @@ theorem new_ack_sack_rfc (c c' : congestion.Congestion) (bytes una ack next : U6
     (hfast : c.recovery = .Fast) (hrepair : c.repair = .Sack)
     (hpartial : ¬ c.recover.val < ack.val)
     (h : congestion.new_ack c bytes una ack next = ok c') :
-    c'.cwnd.val = c.cwnd.val + c.mss.val ∧ c'.ssthresh = c.ssthresh ∧
+    c'.cwnd.val = min (UScalar.max .U64) (c.cwnd.val + c.mss.val) ∧ c'.ssthresh = c.ssthresh ∧
     c'.recover = c.recover ∧ c'.mss = c.mss ∧ c'.repair = c.repair ∧
     c'.recovery = .Fast ∧ c'.duplicate_acks.val = 0 ∧ c'.round_end = c.round_end := by
   rw [new_ack_fast c bytes una ack next hfast] at h
@@ -245,6 +255,7 @@ with SND.NXT at `next`.
   by equation (2) once per round: while `una` is below `round_end` (SND.NXT
   at the last raise) cwnd stays, and a raise moves `round_end` to `next`. -/
 theorem new_ack_rfc (c c' : congestion.Congestion) (bytes una ack next : U64)
+    (hno : c.cwnd.val + min bytes.val c.mss.val ≤ UScalar.max .U64)
     (h : congestion.new_ack c bytes una ack next = ok c') :
     (c.recovery = .Fast → c.repair = .Partial → ∀ flight : Nat,
       TcpProtoSpec.NewReno.RecoveryAckOk nr⟦c⟧ ack.val bytes.val flight
@@ -291,7 +302,7 @@ theorem new_ack_rfc (c c' : congestion.Congestion) (bytes una ack next : U64)
         obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
         rw [← ok_inj h]
         have hmin := min64_val hi
-        have hadd := add_ok_val hi1
+        have hadd := sat_add_ok_val hi1
         refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun hz => absurd hz h0', fun _ _ => ?_,
           fun _ hle => absurd hss' (by omega)⟩
         show i1.val = c.cwnd.val + min bytes.val c.mss.val
@@ -310,7 +321,7 @@ theorem new_ack_rfc (c c' : congestion.Congestion) (bytes una ack next : U64)
           obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
           rw [← ok_inj h]
           have hmin := min64_val hi
-          have hadd := add_ok_val hi1
+          have hadd := sat_add_ok_val hi1
           refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun hz => absurd hz h0', fun _ hl => absurd hl hss',
             fun _ _ => ⟨fun hl => absurd hl hlt', fun _ => ⟨?_, rfl⟩⟩⟩
           show i1.val = c.cwnd.val + min bytes.val c.mss.val
@@ -403,7 +414,12 @@ theorem duplicate_ack_newreno_rfc (c c' : congestion.Congestion) (r : conn.Resen
     (r = .First ∨ r = .No) := by
   unfold congestion.duplicate_ack at h
   obtain ⟨i, hi, h⟩ := bind_ok_inv h
-  have hiv : i.val = c.duplicate_acks.val + 1 := add_ok_val hi
+  have h4m : (4#u64).val ≤ UScalar.max .U64 := by scalar_tac
+  have h4v : (4#u64).val = 4 := rfl
+  have hiv : i.val = c.duplicate_acks.val + 1 := by
+    have hs := sat_add_ok_val hi
+    have h1v : (1#u64).val = 1 := rfl
+    omega
   have hi3 : i = 3#u64 := UScalar.eq_of_val_eq (by rw [hiv, h3]; rfl)
   have hfb : (match c.recovery with | .Fast => true | _ => false) = false := by
     cases hr : c.recovery <;> simp_all
@@ -431,8 +447,9 @@ theorem duplicate_ack_newreno_rfc (c c' : congestion.Congestion) (r : conn.Resen
       have hthv := loss_threshold_rfc flight c.mss th hth
       have hj1v := min64_val hj1
       have hj2v := mul_ok_val hj2
-      have hj3v := add_ok_val hj3
+      have hj3v := sat_add_ok_val hj3
       have hj4v := min64_val hj4
+      have hcwnd_le : c.cwnd.val ≤ UScalar.max .U64 := by scalar_tac
       have h3v : (3#u64 : U64).val = 3 := rfl
       rw [h3v] at hj2v
       dsimp only at hthv hj1v hj2v hj3v hj4v
@@ -487,7 +504,12 @@ theorem cubic_duplicate_ack_newreno_rfc (c c' : congestion.Congestion)
     (r = .First ∨ r = .No) := by
   unfold congestion.cubic_duplicate_ack at h
   obtain ⟨i, hi, h⟩ := bind_ok_inv h
-  have hiv : i.val = c.duplicate_acks.val + 1 := add_ok_val hi
+  have h4m : (4#u64).val ≤ UScalar.max .U64 := by scalar_tac
+  have h4v : (4#u64).val = 4 := rfl
+  have hiv : i.val = c.duplicate_acks.val + 1 := by
+    have hs := sat_add_ok_val hi
+    have h1v : (1#u64).val = 1 := rfl
+    omega
   have hi3 : i = 3#u64 := UScalar.eq_of_val_eq (by rw [hiv, h3]; rfl)
   cases hr : c.recovery with
   | Fast => exact absurd hr hnf
@@ -578,7 +600,7 @@ theorem cubic_new_ack_sack_newreno_rfc (c c' : congestion.Congestion)
     (hfast : c.recovery = .Fast) (hrepair : c.repair = .Sack)
     (hpartial : ¬ c.recover.val < ack.val)
     (h : congestion.cubic_new_ack c cb acked ack rtt_ms now app_limited = ok (c', cb')) :
-    c'.cwnd.val = c.cwnd.val + c.mss.val ∧ c'.ssthresh = c.ssthresh ∧
+    c'.cwnd.val = min (UScalar.max .U64) (c.cwnd.val + c.mss.val) ∧ c'.ssthresh = c.ssthresh ∧
     c'.recover = c.recover ∧ c'.mss = c.mss ∧ c'.repair = c.repair ∧
     c'.recovery = .Fast ∧ c'.duplicate_acks.val = 0 ∧ c'.round_end = c.round_end ∧
     cb' = { cb with epoch_active := false } := by

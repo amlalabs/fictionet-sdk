@@ -12,6 +12,7 @@ public import FictionetLayerTcp.Groups.SendParams
 public import FictionetLayerTcp.Groups.Name
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
+public import FictionetLayerTcp.Groups.Tcp_step_clock
 public import FictionetLayerTcp.Groups.user_CallError
 public import FictionetLayerTcp.Groups.user_Conn_close_refusal
 public import FictionetLayerTcp.Groups.user_Conn_send_refusal
@@ -62,16 +63,14 @@ def user.Conn.send_written_urgent
   assemble.Run)) (self : conn.Conn B E) (count : Std.Usize) (urgent : Bool) :
   Result ((core.result.Result Unit user.CallError) × (conn.Conn B E))
   := do
-  let o ← user.Conn.send_refusal { self with owes := true }
+  let o ← user.Conn.send_refusal self
   match o with
   | none =>
     let i ←
       ring.Ring.room coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
         self.send.buffer
     if count > i
-    then
-      ok (core.result.Result.Err user.CallError.InsufficientResources,
-        { self with owes := true })
+    then ok (core.result.Result.Err user.CallError.InsufficientResources, self)
     else
       let r ←
         ring.Ring.commit coreconvertAsRefBSliceU8Inst
@@ -100,7 +99,7 @@ def user.Conn.send_written_urgent
       else
         ok (core.result.Result.Ok (),
           { self with owes := true, send := { self.send with buffer := r } })
-  | some e => ok (core.result.Result.Err e, { self with owes := true })
+  | some e => ok (core.result.Result.Err e, self)
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::call]:
     Source: 'layers/tcp/src/lib.rs'
@@ -116,23 +115,24 @@ def Tcp.call
     SendParams) user.CallError) × (Tcp M Clause0_Buffer Clause0_Runs
     Clause0_Rows Clause0_Owed))
   := do
+  let (now1, self1) ← Tcp.step_clock memoryMemoryInst self now
   let (o, row_mut_back) ←
-    memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut 
-      self.rows «name».row
+    memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
+      self1.rows «name».row
   match o with
   | none =>
     let t := row_mut_back none
     ok (fictionet_interface_streams.Called.Gone
-      user.CallError.ConnectionDoesNotExist, { self with rows := t })
+      user.CallError.ConnectionDoesNotExist, { self1 with rows := t })
   | some row =>
     if row.generation != «name».generation
     then
       let t := row_mut_back o
       ok (fictionet_interface_streams.Called.Gone
-        user.CallError.ConnectionDoesNotExist, { self with rows := t })
+        user.CallError.ConnectionDoesNotExist, { self1 with rows := t })
     else
-      let i ← if now > row.now
-                then ok now
+      let i ← if now1 > row.now
+                then ok now1
                 else ok row.now
       let (row1, done1) ←
         match call with
@@ -180,15 +180,15 @@ def Tcp.call
           ok (row2, done2)
       let b ← if row1.reports.pending
                 then ok true
-                else ok self.reports_owed
+                else ok self1.reports_owed
       match done1 with
       | core.result.Result.Ok _ =>
         let t := row_mut_back (some row1)
         ok (fictionet_interface_streams.Called.Taken,
-          { self with rows := t, reports_owed := b })
+          { self1 with rows := t, reports_owed := b })
       | core.result.Result.Err e =>
         let t := row_mut_back (some row1)
         ok (fictionet_interface_streams.Called.Refused e,
-          { self with rows := t, reports_owed := b })
+          { self1 with rows := t, reports_owed := b })
 
 end fictionet_layer_tcp

@@ -168,7 +168,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         self.keep_alive_ms = clamp_idle_ms(interval_ms);
         self.keep_alive_owed = KeepAlive::No;
-        self.owes = true;
+        if !matches!(self.state, State::Closed) {
+            self.owes = true;
+        }
         self.settle_idle();
         self.arm_idle();
     }
@@ -183,7 +185,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.last_heard = self.now;
         }
         self.user_timeout_ms = clamp_idle_ms(timeout_ms);
-        self.owes = true;
+        if !matches!(self.state, State::Closed) {
+            self.owes = true;
+        }
         self.settle_idle();
         self.arm_idle();
     }
