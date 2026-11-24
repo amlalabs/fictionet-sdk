@@ -329,7 +329,7 @@ theorem alive_idle_due_spec {B E : Type}
                   (min c'.timers.ack.val (min c'.timers.time_wait.val (min c'.timers.persist.val c'.timers.idle.val))) ∨
                c'.timers = c.timers)) := by
         intro s hs; subst hs
-        obtain ⟨c1, hc1, hc1eq, hdef1⟩ := arrive_close_row_spec bR bM eR eM c
+        obtain ⟨c1, hc1, hc1eq, -, hdef1⟩ := arrive_close_row_spec bR bM eR eM c
         let c_st : conn.Conn B E := { c with state := c.state }
         have hrec : c_st = c := rfl
         dsimp only [c_st] at hrec
@@ -708,8 +708,15 @@ theorem output_tick_spec {B E : Type}
       · simp only [Bool.false_eq_true, ↓reduceIte, seq_reached_spec, bind_ok]
         obtain ⟨hc1eq, -, -, hc1_tw, -, -⟩ := hcl_f rfl
         have hstep_ret : ∃ c2,
-            (if ((c1.timers.retransmit <= now) && (c1.timers.retransmit < seq.FAR)) = true
-             then output.Conn.retransmit_timeout bR bM eR eM c1 now else ok c1) = ok c2 ∧
+            (if ((c1.timers.retransmit <= now) && (c1.timers.retransmit < seq.FAR)) = true then
+              if c1.send.max > c1.send.una then
+                output.Conn.retransmit_timeout bR bM eR eM c1 now
+              else
+                conn.Conn.refresh_cold_mask bR bM eR eM
+                  { c1 with
+                    timers := { c1.timers with retransmit := seq.FAR }
+                    ecn := { c1.ecn with timer_hold := false } }
+            else ok c1) = ok c2 ∧
             RingWf lwB c2.send.buffer ∧ RingWf lwB c2.recv.buffer ∧
             c2.send.buffer.storage = c.send.buffer.storage ∧
             c2.recv.buffer.storage = c.recv.buffer.storage ∧
@@ -730,22 +737,40 @@ theorem output_tick_spec {B E : Type}
                c2.timers.time_wait = c.timers.time_wait)) := by
           by_cases hr : ((c1.timers.retransmit <= now) && (c1.timers.retransmit < seq.FAR)) = true
           · simp only [hr, ↓reduceIte]
-            obtain ⟨c2, hc2, htx2, hrx2, htxst, hrxst, hest, hsst, -, hrtt_c2, hrtt_b2,
-              hgen2, hends2, hnow2, hdisj⟩ :=
-              output_retransmit_timeout_spec lwB lwE c1 now
-                (by rw [hc1eq]; exact hwf_tx) (by rw [hc1eq]; exact hwf_rx)
-                (by rw [hc1eq]; exact hmss) (by rw [hc1eq]; exact hrtt_cfg) (by rw [hc1eq]; exact hrtt_b)
-            refine ⟨c2, hc2, htx2, hrx2, by rw [htxst, hc1eq], by rw [hrxst, hc1eq],
-              by rw [hest, hc1eq], by rw [hsst, hc1eq], hrtt_c2, hrtt_b2,
-              by rw [hgen2, hc1eq], by rw [hends2, hc1eq], by rw [hnow2, hc1eq]; exact hnow'v, ?_⟩
-            rcases hdisj with hcl2 | ⟨hst2, hiss2, huna2, hmax2, hwin2, hbuf2, hfin2, hrecv2,
-              hag2, howes2, hack2, hrst2, -, -, -, -, -, -, hdef2, hrep2, hm2, -, -, -, htw2, -, -⟩
-            · exact Or.inl hcl2
-            · exact Or.inr ⟨by rw [hst2, hc1eq], by rw [hiss2, hc1eq], by rw [huna2, hc1eq],
-                by rw [hmax2, hc1eq], by rw [hwin2, hc1eq], by rw [hbuf2, hc1eq], by rw [hfin2, hc1eq],
-                by rw [hrecv2, hc1eq], by rw [hag2, hc1eq], by rw [hrst2, hc1eq], by rw [howes2, hc1eq],
-                fun h => by rw [hack2, hc1eq]; exact h, by rw [hdef2, hc1eq],
-                fun h => hrep2 (by rw [hc1eq]; exact h), by rw [hm2, hc1eq], by rw [htw2, hc1_tw]⟩
+            by_cases hgt : c1.send.max > c1.send.una
+            · simp only [hgt, ↓reduceIte]
+              obtain ⟨c2, hc2, htx2, hrx2, htxst, hrxst, hest, hsst, -, hrtt_c2, hrtt_b2,
+                hgen2, hends2, hnow2, hdisj⟩ :=
+                output_retransmit_timeout_spec lwB lwE c1 now
+                  (by rw [hc1eq]; exact hwf_tx) (by rw [hc1eq]; exact hwf_rx)
+                  (by rw [hc1eq]; exact hmss) (by rw [hc1eq]; exact hrtt_cfg) (by rw [hc1eq]; exact hrtt_b)
+              refine ⟨c2, hc2, htx2, hrx2, by rw [htxst, hc1eq], by rw [hrxst, hc1eq],
+                by rw [hest, hc1eq], by rw [hsst, hc1eq], hrtt_c2, hrtt_b2,
+                by rw [hgen2, hc1eq], by rw [hends2, hc1eq], by rw [hnow2, hc1eq]; exact hnow'v, ?_⟩
+              rcases hdisj with hcl2 | ⟨hst2, hiss2, huna2, hmax2, hwin2, hbuf2, hfin2, hrecv2,
+                hag2, howes2, hack2, hrst2, -, -, -, -, -, -, hdef2, hrep2, hm2, -, -, -, htw2, -, -⟩
+              · exact Or.inl hcl2
+              · exact Or.inr ⟨by rw [hst2, hc1eq], by rw [hiss2, hc1eq], by rw [huna2, hc1eq],
+                  by rw [hmax2, hc1eq], by rw [hwin2, hc1eq], by rw [hbuf2, hc1eq], by rw [hfin2, hc1eq],
+                  by rw [hrecv2, hc1eq], by rw [hag2, hc1eq], by rw [hrst2, hc1eq], by rw [howes2, hc1eq],
+                  fun h => by rw [hack2, hc1eq]; exact h, by rw [hdef2, hc1eq],
+                  fun h => hrep2 (by rw [hc1eq]; exact h), by rw [hm2, hc1eq], by rw [htw2, hc1_tw]⟩
+            · simp only [hgt, ↓reduceIte]
+              obtain ⟨c2, hc2, hc2eq, hdef2⟩ := refresh_cold_mask_spec bR bM eR eM
+                { c1 with
+                  timers := { c1.timers with retransmit := seq.FAR }
+                  ecn := { c1.ecn with timer_hold := false } }
+              exact ⟨c2, hc2, by rw [hc2eq, hc1eq]; exact hwf_tx, by rw [hc2eq, hc1eq]; exact hwf_rx,
+                by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq],
+                by rw [hc2eq, hc1eq]; exact hrtt_cfg, by rw [hc2eq, hc1eq]; exact hrtt_b,
+                by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq]; exact hnow'v,
+                Or.inr ⟨by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq],
+                  by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq],
+                  by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq],
+                  by rw [hc2eq, hc1eq], fun h => by rw [hc2eq, hc1eq]; exact h,
+                  by rw [hdef2]; dsimp only; rw [hc1eq],
+                  fun h => by rw [hc2eq, hc1eq]; exact h, by rw [hc2eq, hc1eq],
+                  by rw [hc2eq]; exact hc1_tw⟩⟩
           · simp only [hr, Bool.false_eq_true, ↓reduceIte]
             exact ⟨c1, rfl, by rw [hc1eq]; exact hwf_tx, by rw [hc1eq]; exact hwf_rx,
               by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq],
@@ -798,7 +823,10 @@ theorem row_would_owe_reset_open_data_spec {M Bf Rn Rw Ow : Type}
     (hopen : TcpLayerTopAssembly.IsOpenDataState row.state) :
     Tcp.row_would_owe_reset mem s at_ seg now =
       ok (((seg.flags &&& arrive.RST) = 0#u8) &&
-          ((row.timers.wake <= now) && (row.timers.wake < seq.FAR))) := by
+          (((row.timers.time_wait <= now) && (row.timers.time_wait < seq.FAR)) ||
+           (((row.timers.retransmit <= now) && (row.timers.retransmit < seq.FAR)) &&
+            (row.send.max > row.send.una)) ||
+           ((row.user_timeout_at <= now) && (row.user_timeout_at < seq.FAR)))) := by
   unfold Tcp.row_would_owe_reset
   obtain ⟨_, _, _, hrow⟩ := hslot
   simp only [hrow, bind_ok, arrive_has_spec]
@@ -810,10 +838,13 @@ theorem row_would_owe_reset_open_data_spec {M Bf Rn Rw Ow : Type}
   · have heq : decide (seg.flags &&& arrive.RST = 0#u8) = true := by
       simp only [bne_iff_ne, ne_eq, decide_eq_true_eq, not_not] at hrst
       exact decide_eq_true hrst
-    simp only [hrst, Bool.false_eq_true, ↓reduceIte, heq, Bool.true_and, seq_reached_spec, bind_ok]
-    by_cases hw : ((row.timers.wake <= now) && (row.timers.wake < seq.FAR)) = true
-    · simp only [hw, ↓reduceIte]
-    · simp only [hw, Bool.false_eq_true, ↓reduceIte]
+    simp only [hrst, Bool.false_eq_true, ↓reduceIte, heq, Bool.true_and, seq_reached_spec, lift, bind_ok]
+    by_cases hmay : ((((row.timers.time_wait <= now) && (row.timers.time_wait < seq.FAR)) ||
+        (((row.timers.retransmit <= now) && (row.timers.retransmit < seq.FAR)) &&
+         (row.send.max > row.send.una))) ||
+        ((row.user_timeout_at <= now) && (row.user_timeout_at < seq.FAR))) = true
+    · simp only [hmay, ↓reduceIte]
+    · simp only [hmay, Bool.false_eq_true, ↓reduceIte]
       cases hst : row.state <;> simp [TcpLayerTopAssembly.IsOpenDataState, hst] at hopen ⊢
 
 #print axioms congestion_flight_spec

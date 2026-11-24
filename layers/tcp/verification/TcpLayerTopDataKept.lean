@@ -121,30 +121,30 @@ theorem latest_snoc_at {receiveBytes : Usize} {key : Std.Array U8 32#usize}
   rw [h1]
   exact Nat.max_eq_right hle
 
-/-! ## `owedQueue` helpers -/
+/-! ## `owedState`, `pendingReports`, and `AckDeferredBelow` helpers -/
 
-theorem owedQueue_snoc_host {Message : Type} {l : List (CallsEv Message)} {q : List QueuedReply}
+theorem owedState_snoc_host {Message : Type} {l : List (CallsEv Message)} {st : OwedState}
     {e : HostEv Message}
-    (hq : owedQueue l = some q) (hnd : noDeferredReply e = true) :
-    owedQueue (l ++ [.host e]) = some q := by
-  unfold owedQueue at hq ⊢
+    (hq : owedState l = some st) (hnd : noDeferredReply e = true) :
+    owedState (l ++ [.host e]) = some st := by
+  unfold owedState at hq ⊢
   rw [owedFrom_append, hq]
   simp [owedFrom, HostCalls.owedStep, hnd]
 
-theorem owedQueue_snoc_hostRefused {Message : Type} {l : List (CallsEv Message)} {q : List QueuedReply}
+theorem owedState_snoc_hostRefused {Message : Type} {l : List (CallsEv Message)} {st : OwedState}
     (t : Nat) (ask : Above) (why : CallError)
-    (hq : owedQueue l = some q) :
-    owedQueue (l ++ [.hostRefused t ask why]) = some q := by
-  unfold owedQueue at hq ⊢
+    (hq : owedState l = some st) :
+    owedState (l ++ [.hostRefused t ask why]) = some st := by
+  unfold owedState at hq ⊢
   rw [owedFrom_append, hq]
   rfl
 
-theorem owedQueue_append_hosts {Message : Type} {l : List (CallsEv Message)} {q : List QueuedReply}
+theorem owedState_append_hosts {Message : Type} {l : List (CallsEv Message)} {st : OwedState}
     {es : List (CallsEv Message)}
-    (hq : owedQueue l = some q)
-    (hstep : ∀ e ∈ es, owedStep q e = some q) :
-    owedQueue (l ++ es) = some q := by
-  unfold owedQueue at hq ⊢
+    (hq : owedState l = some st)
+    (hstep : ∀ e ∈ es, owedStep st e = some st) :
+    owedState (l ++ es) = some st := by
+  unfold owedState at hq ⊢
   rw [owedFrom_append, hq]
   dsimp only [Option.bind_some]
   induction es with
@@ -152,6 +152,75 @@ theorem owedQueue_append_hosts {Message : Type} {l : List (CallsEv Message)} {q 
   | cons a rest ih =>
     simp only [owedFrom, hstep a List.mem_cons_self]
     exact ih (fun e he => hstep e (List.mem_cons_of_mem _ he))
+
+theorem pendingReports_snoc_host {Message : Type} {l : List (CallsEv Message)}
+    {prs : List (Nat × Report)} {e : HostEv Message}
+    (hp : pendingReports l = some prs) :
+    pendingReports (l ++ [.host e]) = some prs := by
+  unfold pendingReports at hp ⊢
+  rw [pendingReportsFrom_append, hp]
+  rfl
+
+theorem pendingReports_snoc_hostRefused {Message : Type} {l : List (CallsEv Message)}
+    {prs : List (Nat × Report)} (t : Nat) (ask : Above) (why : CallError)
+    (hp : pendingReports l = some prs) :
+    pendingReports (l ++ [.hostRefused t ask why]) = some prs := by
+  unfold pendingReports at hp ⊢
+  rw [pendingReportsFrom_append, hp]
+  rfl
+
+theorem pendingReports_append_hosts {Message : Type} {l : List (CallsEv Message)}
+    {prs : List (Nat × Report)} {es : List (CallsEv Message)}
+    (hp : pendingReports l = some prs)
+    (hstep : ∀ e ∈ es, reportsStep prs e = some prs) :
+    pendingReports (l ++ es) = some prs := by
+  unfold pendingReports at hp ⊢
+  rw [pendingReportsFrom_append, hp]
+  dsimp only [Option.bind_some]
+  induction es with
+  | nil => rfl
+  | cons a rest ih =>
+    simp only [pendingReportsFrom, hstep a List.mem_cons_self]
+    exact ih (fun e he => hstep e (List.mem_cons_of_mem _ he))
+
+theorem ackDeferredBelow_mono {Message : Type} {l₁ l₂ : List (CallsEv Message)} {nm : Nat} {rx : Rx}
+    (hsub : ∀ e ∈ l₁, e ∈ l₂) (h : AckDeferredBelow l₁ nm rx) :
+    AckDeferredBelow l₂ nm rx := by
+  obtain ⟨t_def, hmem, hle, hlt⟩ := h
+  exact ⟨t_def, hsub _ hmem, hle, hlt⟩
+
+theorem ackDeadlinesOkCalls_mono {Message : Type} {l₁ l₂ : List (CallsEv Message)}
+    {nm : Nat} {a : Agreed} {tr : List Event}
+    (hsub : ∀ e ∈ l₁, e ∈ l₂) (h : AckDeadlinesOkCalls l₁ nm a tr) :
+    AckDeadlinesOkCalls l₂ nm a tr := by
+  intro i j r hij hri hneeds hge
+  rcases h i j r hij hri hneeds hge with ok | hdef
+  · exact Or.inl ok
+  · exact Or.inr (ackDeferredBelow_mono hsub hdef)
+
+theorem finishedAckOkCalls_mono {Message : Type} {l₁ l₂ : List (CallsEv Message)}
+    {nm : Nat} {a : Agreed} {tr : List Event}
+    (hsub : ∀ e ∈ l₁, e ∈ l₂) (h : FinishedAckOkCalls l₁ nm a tr) :
+    FinishedAckOkCalls l₂ nm a tr := by
+  intro i r hri hneeds
+  rcases h i r hri hneeds with ⟨k, t, hik, htk, ht, hacks⟩ | ⟨k, e, hik, hek, ht, hend⟩
+  · exact Or.inl ⟨k, t, hik, htk, ht.elim Or.inl (fun hd => Or.inr (ackDeferredBelow_mono hsub hd)), hacks⟩
+  · exact Or.inr ⟨k, e, hik, hek, ht.elim Or.inl (fun hd => Or.inr (ackDeferredBelow_mono hsub hd)), hend⟩
+
+theorem incFinishedCalls_mono {Secret Message : Type} {cfgOf : Secret → LocalConfig}
+    {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {l₁ l₂ : List (CallsEv Message)} {nm : Nat} {c : Inc Message}
+    (hsub : ∀ e ∈ l₁, e ∈ l₂)
+    (h : IncFinishedCalls cfgOf secret tolPpm cfg l₁ nm c) :
+    IncFinishedCalls cfgOf secret tolPpm cfg l₂ nm c := by
+  obtain ⟨net, hnet, hunt, hack, howed, hpab, hfinAck, htw, hnop, hcl, hab, hret, hact⟩ := h
+  exact ⟨net, hnet, hunt, ackDeadlinesOkCalls_mono hsub hack, howed, hpab,
+    finishedAckOkCalls_mono hsub hfinAck, htw, hnop, hcl, hab, hret, hact⟩
+
+theorem incLive_mono {Message : Type} {P Q : Inc Message → Prop}
+    (himp : ∀ c, P c → Q c) : ∀ {xs : List (Inc Message)}, IncLive P xs → IncLive Q xs
+  | [], _ => trivial
+  | _ :: _, ⟨hhead, htail⟩ => ⟨fun hns => himp _ (hhead hns), incLive_mono himp htail⟩
 
 /-! ## Generic and specialized `Kept` step lemmas -/
 
@@ -193,10 +262,12 @@ theorem kept_snoc_hostRefused {receiveBytes : Usize} {key : Std.Array U8 32#usiz
   intro t ev
   obtain ⟨c, hc⟩ := hask_call
   have hnd : NonDecreasing (l ++ [ev]) :=
-    nonDecreasing_snoc hk.allowed.2.2 (fun e he te ht => time_le_clock_of_mem now he ht) (fun _ ht => by cases ht; rfl)
-  obtain ⟨q0, hq0⟩ := hk.allowed.2.1
+    nonDecreasing_snoc hk.allowed.2.2.2 (fun e he te ht => time_le_clock_of_mem now he ht) (fun _ ht => by cases ht; rfl)
+  obtain ⟨st0, hst0⟩ := hk.allowed.2.1
+  obtain ⟨prs0, hprs0⟩ := hk.allowed.2.2.1
   have hallowed : (tcpHostForm receiveBytes key).Allowed (l ++ [ev]) := by
-    refine ⟨?_, ⟨q0, owedQueue_snoc_hostRefused t _ why hq0⟩, hnd⟩
+    refine ⟨?_, ⟨st0, owedState_snoc_hostRefused t _ why hst0⟩,
+      ⟨prs0, pendingReports_snoc_hostRefused t _ why hprs0⟩, hnd⟩
     have hto : toHostLog (l ++ [ev]) = toHostLog l := by
       rw [toHostLog_append]; simp [ev, toHostLog]
     rw [hto]
@@ -324,7 +395,7 @@ theorem kept_snoc_arrive_burst {receiveBytes : Usize} {key : Std.Array U8 32#usi
       (h ++ [.below b]) := by
   refine kept_step hk hallowed ?_ ?_ ?_ ?_
   · rw [List.flatMap_cons, hburst_below, List.append_nil]
-    simp [tcpHostForm, HostCalls.form, CallsEv.below, HostEv.below, Tagged.below,
+    simp [tcpHostForm, HostCalls.form, CallsEv.below, hostBelowToCalls, HostEv.below, Tagged.below,
       TcpProtoSpec.Ev.below, tookBelow, hb]
   · rw [List.flatMap_cons, hburst_above, List.append_nil]
     simp [tcpHostForm, HostCalls.form, CallsEv.above, HostEv.above, Tagged.above,
@@ -351,21 +422,36 @@ theorem onTime_snoc_hostRefused {receiveBytes : Usize} {key : Std.Array U8 32#us
   intro r t hrec
   obtain ⟨ext, hown, hfrom, hfin⟩ := hrec
   refine ⟨ext, hown, hfrom, ?_⟩
-  rcases hfin with ⟨hhost_fin, howed, hnd⟩
-  refine ⟨?_, ?_, ?_⟩
+  rcases hfin with ⟨⟨cs, hreads, hack, hlive⟩, howed, hprs, hnd⟩
+  have hsub : ∀ e ∈ l ++ ext, e ∈ l ++ [.hostRefused t ask why] ++ ext := by
+    intro e he
+    rcases List.mem_append.mp he with hl | hext
+    · exact List.mem_append_left _ (List.mem_append_left _ hl)
+    · exact List.mem_append_right _ hext
+  refine ⟨?_, ?_, ?_, ?_⟩
   · have hto : toHostLog (l ++ [.hostRefused t ask why] ++ ext) = toHostLog (l ++ ext) := by
       rw [toHostLog_append, toHostLog_append, toHostLog_append]
       simp [toHostLog]
     rw [hto]
-    exact hhost_fin
-  · unfold owedQueue at howed ⊢
+    refine ⟨cs, hreads,
+      fun nm hnm c hc => ackDeadlinesOkCalls_mono hsub (hack nm hnm c hc),
+      fun nm hnm => incLive_mono (fun _ => incFinishedCalls_mono hsub) (hlive nm hnm)⟩
+  · unfold owedState at howed ⊢
     rw [owedFrom_append] at howed
     rw [owedFrom_append, owedFrom_append]
-    cases hql : owedFrom [] l with
+    cases hql : owedFrom OwedState.empty l with
     | none => rw [hql] at howed; cases howed
-    | some q =>
+    | some st =>
       rw [hql] at howed
       simpa [owedFrom, HostCalls.owedStep] using howed
+  · unfold pendingReports at hprs ⊢
+    rw [pendingReportsFrom_append] at hprs
+    rw [pendingReportsFrom_append, pendingReportsFrom_append]
+    cases hpl : pendingReportsFrom [] l with
+    | none => rw [hpl] at hprs; cases hprs
+    | some prs =>
+      rw [hpl] at hprs
+      simpa [pendingReportsFrom, HostCalls.reportsStep] using hprs
   · unfold NonDecreasing at hnd ⊢
     rw [List.pairwise_append] at hnd
     rw [List.pairwise_append, List.pairwise_append]

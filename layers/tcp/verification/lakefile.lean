@@ -151,3 +151,6 @@ package layerTcp where
 
 -- Phase 2 Data: universal EndpointFinished reclaim/abort suffix theorem.
 @[default_target] lean_lib TcpLayerTopDataEndpointFinish
+
+-- Phase 2 Data: Agreed-independence of sndState core, sentAcks, receiveState & AckDeadlinesOkCalls.
+@[default_target] lean_lib TcpLayerTopDataAgreedIndep

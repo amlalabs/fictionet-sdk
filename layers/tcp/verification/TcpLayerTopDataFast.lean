@@ -406,18 +406,22 @@ theorem assemble_first_hole_spec {E : Type}
         · simp only [hlt, ↓reduceIte]; exact ⟨cur, max_, rfl⟩
     exact hloop r.len.val 0#usize from_ (by omega) (by omega)
 
-theorem congestion_sack_window_spec (c : congestion.Congestion) (flight pipe : U64)
-    (hsst : c.ssthresh.val ≤ 2 ^ 32) (hfl : flight.val ≤ 2 ^ 32) :
+theorem congestion_sack_window_spec (c : congestion.Congestion) (flight pipe : U64) :
     ∃ c', congestion.sack_window c flight pipe = ok c' ∧
       c' = { c with cwnd := c'.cwnd } ∧
       (0 < c.cwnd.val → 0 < c.ssthresh.val → 0 < c'.cwnd.val) := by
   unfold congestion.sack_window
   obtain ⟨diff, hdiff, hdiffv⟩ := ok_of_spec (sub0_spec flight pipe)
-  obtain ⟨s1, hs1, hs1v⟩ := ok_of_spec
-    (UScalar.add_spec (x := c.ssthresh) (y := diff) (by rw [u64_scalar_max_val]; omega))
+  set s1 := core.num.U64.saturating_add c.ssthresh diff
+  have hs1v : s1.val = min (UScalar.max .U64) (c.ssthresh.val + diff.val) :=
+    core.num.U64.saturating_add_val_eq c.ssthresh diff
+  have hmax : UScalar.max .U64 = 2 ^ 64 - 1 := u64_scalar_max_val
   obtain ⟨cw, hcw, hcwv⟩ := min64_spec c.cwnd s1
-  rw [hdiff, bind_ok, hs1, bind_ok, hcw, bind_ok]
-  exact ⟨{ c with cwnd := cw }, rfl, rfl, fun hc hs => by rw [hcwv]; exact Nat.lt_min.mpr ⟨hc, by omega⟩⟩
+  rw [hdiff, bind_ok]
+  simp only [lift, bind_ok]
+  rw [hcw, bind_ok]
+  exact ⟨{ c with cwnd := cw }, rfl, rfl, fun hc hs => by
+    rw [hcwv, hs1v, hmax]; exact Nat.lt_min.mpr ⟨hc, by omega⟩⟩
 
 theorem arrive_sack_recovery_spec {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
@@ -427,8 +431,7 @@ theorem arrive_sack_recovery_spec {B E : Type}
     (hcap : (lwE.view c.sacked.rows).length < Usize.max)
     (hle : c.send.una.val ≤ c.send.max.val)
     (hspan : c.send.max.val - c.send.una.val ≤ 2 ^ 31)
-    (hmss : c.congestion.mss.val ≤ 65535)
-    (hsst : c.congestion.ssthresh.val ≤ 2 ^ 32) :
+    (hmss : c.congestion.mss.val ≤ 65535) :
     ∃ c', arrive.Conn.sack_recovery bR bM eR eM c = ok c' ∧
       c' = { c with resend := c'.resend, congestion := c'.congestion, send_cold := c'.send_cold } ∧
       c'.congestion = { c.congestion with cwnd := c'.congestion.cwnd } ∧
@@ -439,7 +442,7 @@ theorem arrive_sack_recovery_spec {B E : Type}
   obtain ⟨pipe, hpipe, hpipe_le⟩ := assemble_pipe_spec lwE c.sacked c.send.una c.send.max
     edge c.send_cold.rxt hinv hcap hle hspan
   obtain ⟨fl, hfl, hflv⟩ := congestion_flight_spec c.send.una c.send.max
-  obtain ⟨cg, hcg, hcgeq, hcg_pos⟩ := congestion_sack_window_spec c.congestion fl pipe hsst (by omega)
+  obtain ⟨cg, hcg, hcgeq, hcg_pos⟩ := congestion_sack_window_spec c.congestion fl pipe
   rw [hedge, bind_ok, hpipe, bind_ok, hfl, bind_ok, hcg, bind_ok]
   cases hr : c.resend with
   | First =>

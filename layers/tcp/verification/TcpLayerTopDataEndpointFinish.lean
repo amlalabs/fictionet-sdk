@@ -115,7 +115,7 @@ private theorem mem_received_of_synced_shape {a : Agreed} {tr : List (Entry Mess
     unfold synced phase established at hs
     cases h1 : (peerSyn (proj tr)).isSome
     · simp only [h1, Bool.false_and, Bool.or_self, Bool.false_eq_true, ↓reduceIte] at hs
-      split at hs <;> cases hs
+      cases h2 : (ourSyns (proj tr)).isEmpty <;> simp [h2] at hs
     · rfl
   unfold peerSyn at hps
   cases hfind : (rxs (proj tr)).find? (fun r => r.seg.isSyn && r.d.action == .process) with
@@ -632,12 +632,10 @@ private theorem abortRst_drain_owed {Secret : Type}
         cases how : (withPrefix (proj tr)).foldl (owedStep a) [] with
         | nil => rw [how] at hpa1_f; cases hpa1_f
         | cons r rest =>
-          rw [how] at hlen hpa1_f
-          cases r with
-          | rst o =>
-            simp only [Reply.isAck, Bool.false_eq_true, ↓reduceIte]
-            simp only [List.length_cons] at hlen; omega
-          | _ => simp at hpa1_f
+          rw [how] at hlen
+          have hfl : (rest.filter (fun q => !q.isAck)).length ≤ rest.length := List.length_filter_le _ _
+          cases hr : r.isAck <;> simp only [hr, Bool.false_eq_true, ↓reduceIte] <;>
+            simp only [List.length_cons] at hlen <;> omega
       obtain ⟨rsts2, hvf2, htr2, hnp2, hdead2, hend2, haw2, hpa2, hla2, htw2,
               htime2, hloc2, hrec2, hfresh2⟩ :=
         ih (tr ++ [Entry.sent tx more]) hlen1 htr1 hnp1 hdead1 hend1 haw1 hpa1_f hab1

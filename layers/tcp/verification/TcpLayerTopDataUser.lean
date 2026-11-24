@@ -469,7 +469,7 @@ theorem user_send_data_spec {B E : Type}
       (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
         (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       (∀ e, res = .Err e →
-        c' = { c with owes := true } ∧
+        c' = c ∧
         ((user.Conn.send_refusal c = ok (some e)) ∨
          (user.Conn.send_refusal c = ok none ∧
           e = .InsufficientResources ∧
@@ -492,13 +492,11 @@ theorem user_send_data_spec {B E : Type}
             core.num.U64.saturating_add c.send.una (UScalar.cast .U64 c'.send.buffer.len))) := by
   unfold user.Conn.send_data
   obtain ⟨o, ho, -, -, -, -⟩ := user_send_refusal_spec c
-  have ho_eq : user.Conn.send_refusal { c with owes := true } = ok o := by
-    rw [← ho]; unfold user.Conn.send_refusal; rfl
-  rw [ho_eq, bind_ok]
+  rw [ho, bind_ok]
   cases o with
   | some e =>
-    refine ⟨.Err e, { c with owes := true }, rfl, hwf, rfl, rfl,
-      fun e' he' => ⟨rfl, Or.inl (by cases he'; exact ho)⟩,
+    refine ⟨.Err e, c, rfl, hwf, rfl, rfl,
+      fun e' he' => ⟨rfl, Or.inl (by cases he'; rfl)⟩,
       fun hok => by cases hok⟩
   | none =>
     obtain ⟨rm, hrm, hrmv⟩ := ring_room_spec lw c.send.buffer hwf
@@ -508,8 +506,8 @@ theorem user_send_data_spec {B E : Type}
         have : rm.val < (Slice.len data).val := hgt
         rw [Slice.len_val, hrmv] at this; exact this
       simp only [hgt, ↓reduceIte]
-      refine ⟨.Err .InsufficientResources, { c with owes := true }, rfl, hwf, rfl, rfl,
-        fun e' he' => ⟨rfl, Or.inr ⟨ho, by cases he'; rfl, hgtv⟩⟩,
+      refine ⟨.Err .InsufficientResources, c, rfl, hwf, rfl, rfl,
+        fun e' he' => ⟨rfl, Or.inr ⟨trivial, by cases he'; rfl, hgtv⟩⟩,
         fun hok => by cases hok⟩
     · have hle : data.length ≤ (lw.view c.send.buffer.storage).length - c.send.buffer.len.val := by
         have : ¬ rm.val < (Slice.len data).val := hgt
@@ -526,7 +524,7 @@ theorem user_send_data_spec {B E : Type}
         simp only [Bool.false_eq_true, ↓reduceIte]
         refine ⟨.Ok (), { c with owes := true, send := { c.send with buffer := r' } }, rfl,
           hwf', hcap', rfl, (fun _ h => by cases h), fun _ => ?_⟩
-        refine ⟨ho, hle, rfl, hst', by show r'.len.val = c.send.buffer.len.val + data.length; omega,
+        refine ⟨trivial, hle, rfl, hst', by show r'.len.val = c.send.buffer.len.val + data.length; omega,
           by rw [hrb', htake_all], fun _ => ⟨rfl, rfl⟩, (fun h => by cases h)⟩
       | true =>
         simp only [↓reduceIte, lift, bind_ok]
@@ -539,7 +537,7 @@ theorem user_send_data_spec {B E : Type}
         rw [hc1, bind_ok]
         refine ⟨.Ok (), c1, rfl, by rw [hc1eq]; exact hwf', by rw [hc1eq]; exact hcap', hdef1,
           (fun _ h => by cases h), fun _ => ?_⟩
-        refine ⟨ho, hle, ?_, ?_, ?_, ?_, (fun h => by cases h), fun _ => ?_⟩
+        refine ⟨trivial, hle, ?_, ?_, ?_, ?_, (fun h => by cases h), fun _ => ?_⟩
         · rw [hc1eq]
         · rw [hc1eq]; exact hst'
         · rw [hc1eq]; show r'.len.val = c.send.buffer.len.val + data.length; omega
@@ -555,6 +553,7 @@ theorem tcp_host_receive_spec {M Bf Rn Rw Ow : Type}
     (hwf : ∀ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some row) →
       RingWf (bufLaw laws) row.recv.buffer ∧ row.recv.edge.val - row.recv.next.val ≤ 1073741824) :
     ∃ ans s' out', Tcp.host_receive mem s now nm out = ok (ans, s', out') ∧
+      s'.clock = s.clock ∧
       s'.owed = s.owed ∧ s'.owed_start = s.owed_start ∧ s'.owed_len = s.owed_len ∧
       s'.key = s.key ∧ s'.turn = s.turn ∧ s'.reports_owed = s.reports_owed ∧
       s'.deferred_mask = s.deferred_mask ∧ s'.deferred_at = s.deferred_at ∧
@@ -605,7 +604,7 @@ theorem tcp_host_receive_spec {M Bf Rn Rw Ow : Type}
     have hback_id : back none = s.rows := laws.rows.2.2.2 s.rows nm.row back hmut
     have hs_eq : ({ s with rows := back none } : Tcp M Bf Rn Rw Ow) = s := by rw [hback_id]
     refine ⟨.Refused .ConnectionDoesNotExist, s, out, by rw [hs_eq],
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl,
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl,
       fun _ => ⟨rfl, rfl, rfl⟩,
       fun row hr => by rw [hrow] at hr; cases ok_inj hr⟩
   | some row =>
@@ -616,7 +615,7 @@ theorem tcp_host_receive_spec {M Bf Rn Rw Ow : Type}
       simp only [hne_b, ↓reduceIte]
       obtain ⟨hcnt, hread⟩ := laws.rows.2.1 s.rows nm.row row back hmut row
       refine ⟨.Refused .ConnectionDoesNotExist, { s with rows := back (some row) }, out, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt, rfl,
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt, rfl,
         (fun i hi => by rw [hread i]; simp only [hi, ↓reduceIte]),
         (fun hn => by rw [hrow] at hn; cases ok_inj hn),
         fun r hr => by
@@ -634,6 +633,7 @@ theorem tcp_host_receive_spec {M Bf Rn Rw Ow : Type}
             ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
                   fictionet_interface_streams.tcp.TcpError.ConnectionDoesNotExist,
                 { s with rows := back (some { row with now := now' }) }, out) = ok (ans, s', out') ∧
+            s'.clock = s.clock ∧
             s'.owed = s.owed ∧ s'.owed_start = s.owed_start ∧ s'.owed_len = s.owed_len ∧
             s'.key = s.key ∧ s'.turn = s.turn ∧ s'.reports_owed = s.reports_owed ∧
             s'.deferred_mask = s.deferred_mask ∧ s'.deferred_at = s.deferred_at ∧
@@ -679,7 +679,7 @@ theorem tcp_host_receive_spec {M Bf Rn Rw Ow : Type}
         intro hcl
         obtain ⟨hcnt, hread⟩ := laws.rows.2.1 s.rows nm.row row back hmut { row with now := now' }
         refine ⟨.Refused .ConnectionDoesNotExist, { s with rows := back (some { row with now := now' }) }, out,
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt, rfl,
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt, rfl,
           (fun i hi => by rw [hread i]; simp only [hi, ↓reduceIte]),
           (fun hn => by rw [hrow] at hn; cases ok_inj hn),
           fun r hr => by
@@ -700,6 +700,7 @@ theorem tcp_host_receive_spec {M Bf Rn Rw Ow : Type}
           (b1 = true ↔ row.send.fin = .None) →
           (row.recv.fin = false ∨ row.send.fin = .None →
             ∃ ans s' out', else_res = ok (ans, s', out') ∧
+            s'.clock = s.clock ∧
             s'.owed = s.owed ∧ s'.owed_start = s.owed_start ∧ s'.owed_len = s.owed_len ∧
             s'.key = s.key ∧ s'.turn = s.turn ∧ s'.reports_owed = s.reports_owed ∧
             s'.deferred_mask = s.deferred_mask ∧ s'.deferred_at = s.deferred_at ∧
@@ -748,6 +749,7 @@ theorem tcp_host_receive_spec {M Bf Rn Rw Ow : Type}
                     fictionet_interface_streams.tcp.TcpError.ConnectionClosing,
                   { s with rows := back (some { row with now := now' }) }, out)
              else else_res) = ok (ans, s', out') ∧
+            s'.clock = s.clock ∧
             s'.owed = s.owed ∧ s'.owed_start = s.owed_start ∧ s'.owed_len = s.owed_len ∧
             s'.key = s.key ∧ s'.turn = s.turn ∧ s'.reports_owed = s.reports_owed ∧
             s'.deferred_mask = s.deferred_mask ∧ s'.deferred_at = s.deferred_at ∧
@@ -797,7 +799,7 @@ theorem tcp_host_receive_spec {M Bf Rn Rw Ow : Type}
           have hfn_ne : row.send.fin ≠ .None := fun h => hclosing.2 (hb1_iff.mpr h)
           obtain ⟨hcnt, hread⟩ := laws.rows.2.1 s.rows nm.row row back hmut { row with now := now' }
           refine ⟨.Refused .ConnectionClosing, { s with rows := back (some { row with now := now' }) }, out,
-            rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt, rfl,
+            rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt, rfl,
             (fun i hi => by rw [hread i]; simp only [hi, ↓reduceIte]),
             (fun hn => by rw [hrow] at hn; cases ok_inj hn),
             fun r hr => by
@@ -832,6 +834,7 @@ theorem tcp_host_receive_spec {M Bf Rn Rw Ow : Type}
             ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
                   fictionet_interface_streams.tcp.TcpError.ConnectionClosing,
                 { s with rows := back (some { row with now := now' }) }, out) = ok (ans, s', out') ∧
+            s'.clock = s.clock ∧
             s'.owed = s.owed ∧ s'.owed_start = s.owed_start ∧ s'.owed_len = s.owed_len ∧
             s'.key = s.key ∧ s'.turn = s.turn ∧ s'.reports_owed = s.reports_owed ∧
             s'.deferred_mask = s.deferred_mask ∧ s'.deferred_at = s.deferred_at ∧
@@ -885,7 +888,7 @@ theorem tcp_host_receive_spec {M Bf Rn Rw Ow : Type}
           · rfl
         obtain ⟨hcnt, hread⟩ := laws.rows.2.1 s.rows nm.row row back hmut { row with now := now' }
         refine ⟨.Refused .ConnectionClosing, { s with rows := back (some { row with now := now' }) }, out,
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt, rfl,
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt, rfl,
           (fun i hi => by rw [hread i]; simp only [hi, ↓reduceIte]),
           (fun hn => by rw [hrow] at hn; cases ok_inj hn),
           fun r hr => by
@@ -914,6 +917,7 @@ theorem tcp_host_receive_spec {M Bf Rn Rw Ow : Type}
                 { row with now := now' } n
               ok (fictionet_interface_streams.tcp.TcpHostAnswer.Received n,
                   { s with rows := back (some row1) }, back_out s1)) = ok (ans, s', out') ∧
+            s'.clock = s.clock ∧
             s'.owed = s.owed ∧ s'.owed_start = s.owed_start ∧ s'.owed_len = s.owed_len ∧
             s'.key = s.key ∧ s'.turn = s.turn ∧ s'.reports_owed = s.reports_owed ∧
             s'.deferred_mask = s.deferred_mask ∧ s'.deferred_at = s.deferred_at ∧
@@ -999,7 +1003,7 @@ theorem tcp_host_receive_spec {M Bf Rn Rw Ow : Type}
               List.take_of_length_le (by show s1.length ≤ n.val; rw [hs1l, hs0l]),
               hs1v, hs0l]
         refine ⟨.Received n, { s with rows := back (some row1) }, back_out s1, rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt, hout1_len,
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt, hout1_len,
           (fun i hi => by rw [hread i]; simp only [hi, ↓reduceIte]),
           (fun hn => by rw [hrow] at hn; cases ok_inj hn),
           fun r hr => by
@@ -1032,6 +1036,7 @@ theorem tcp_host_send_spec {M Bf Rn Rw Ow : Type}
     (hwf : ∀ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some row) →
       RingWf (bufLaw laws) row.send.buffer) :
     ∃ ans s', Tcp.host_send mem s now nm data urgent = ok (ans, s') ∧
+      s'.clock = s.clock ∧
       s'.owed = s.owed ∧ s'.owed_start = s.owed_start ∧ s'.owed_len = s.owed_len ∧
       s'.key = s.key ∧ s'.turn = s.turn ∧ s'.reports_owed = s.reports_owed ∧
       s'.deferred_mask = s.deferred_mask ∧ s'.deferred_at = s.deferred_at ∧
@@ -1066,7 +1071,7 @@ theorem tcp_host_send_spec {M Bf Rn Rw Ow : Type}
     have hback_id : back none = s.rows := laws.rows.2.2.2 s.rows nm.row back hmut
     have hs_eq : ({ s with rows := back none } : Tcp M Bf Rn Rw Ow) = s := by rw [hback_id]
     refine ⟨.Refused .ConnectionDoesNotExist, s, by rw [hs_eq],
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl,
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl,
       fun _ => ⟨rfl, rfl⟩,
       fun row hr => by rw [hrow] at hr; cases ok_inj hr⟩
   | some row =>
@@ -1077,7 +1082,7 @@ theorem tcp_host_send_spec {M Bf Rn Rw Ow : Type}
       simp only [hne_b, ↓reduceIte]
       obtain ⟨hcnt, hread⟩ := laws.rows.2.1 s.rows nm.row row back hmut row
       refine ⟨.Refused .ConnectionDoesNotExist, { s with rows := back (some row) }, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt,
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt,
         (fun i hi => by rw [hread i]; simp only [hi, ↓reduceIte]),
         (fun hn => by rw [hrow] at hn; cases ok_inj hn),
         fun r hr => by
@@ -1100,7 +1105,7 @@ theorem tcp_host_send_spec {M Bf Rn Rw Ow : Type}
       | Ok u =>
         cases u
         refine ⟨.Taken, { s with rows := back (some row') }, rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt,
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt,
           (fun i hi => by rw [hread i]; simp only [hi, ↓reduceIte]),
           (fun hn => by rw [hrow] at hn; cases ok_inj hn),
           fun r hr => by
@@ -1112,7 +1117,7 @@ theorem tcp_host_send_spec {M Bf Rn Rw Ow : Type}
         obtain ⟨te, hte_eq⟩ := hte
         simp only [hte_eq, bind_ok]
         refine ⟨.Refused te, { s with rows := back (some row') }, rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt,
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt,
           (fun i hi => by rw [hread i]; simp only [hi, ↓reduceIte]),
           (fun hn => by rw [hrow] at hn; cases ok_inj hn),
           fun r hr => by
