@@ -6,7 +6,7 @@ Pure, 2G-stable Aeneas `*_spec` lemmas (named projections only, zero `TcpTopRel`
 dependence) for `arrive_open_general` / `arrive_ack` / `arrive_text` on `SynReceived`:
 * `restore_time_wait_spec`, `reset_syn_recv_spec`
 * `owe_challenge_ack_spec`, `arrive_reset_syn_recv_spec`
-* `time_wait_again_non_tw_spec`, `note_rx_ack_window_spec`
+* `time_wait_again_non_tw_spec`
 * `paws_rejects_fields_spec`, `paws_rejects_spec`
 * `update_window_scaled_spec`, `update_window_spec`
 * `seq_arm_spec`, `set_ack_spec`, `text_taken_delayed_spec`, `text_taken_spec`
@@ -15,7 +15,7 @@ dependence) for `arrive_open_general` / `arrive_ack` / `arrive_text` on `SynRece
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
-open TcpLayerAcceptable (ok_of_spec lift_seq_spec)
+open TcpLayerAcceptable (ok_of_spec lift_seq_spec in_window_spec)
 open TcpLayerTopInv
 open TcpLayerTopHandshakeSpecs
 open TcpLayerTopHandshakeConnSpecs
@@ -295,21 +295,54 @@ theorem arrive_reset_syn_recv_spec {B E : Type}
     (c : conn.Conn B E) (sequence : U32)
     (hst : c.state = .SynReceived)
     (hrnxt_lt : c.recv.next.val < 2 ^ 62) :
-    ∃ (pos : U64) (c' : conn.Conn B E),
+    ∃ (pos : U64) (inWin : Bool) (c' : conn.Conn B E),
       seq.lift_seq c.recv.next sequence = ok pos ∧
+      inWin = decide (c.recv.next.val ≤ pos.val ∧ pos.val < max c.recv.next.val c.recv.edge.val) ∧
       arrive.Conn.arrive_reset bR bM eR eM c sequence = ok c' ∧
       (pos = c.recv.next → arrive.Conn.reset bR bM eR eM c = ok c') ∧
-      (pos ≠ c.recv.next → conn.Conn.owe_challenge_ack bR bM eR eM c = ok c') := by
+      (pos ≠ c.recv.next → inWin = false → c' = c) ∧
+      (pos ≠ c.recv.next → inWin = true →
+        ∃ c1, conn.Conn.owe_challenge_ack bR bM eR eM c = ok c1 ∧
+          c' = if c1.ack_owed then { c1 with owes := true } else c1) := by
   obtain ⟨pos, hpos, -⟩ := ok_of_spec (lift_seq_spec c.recv.next sequence hrnxt_lt)
+  let inWin := decide (c.recv.next.val ≤ pos.val ∧ pos.val < max c.recv.next.val c.recv.edge.val)
   by_cases heq : pos = c.recv.next
   · obtain ⟨c', hc', -⟩ := reset_syn_recv_spec bR bM eR eM c hst
-    refine ⟨pos, c', hpos, ?_, fun _ => hc', fun hne => absurd heq hne⟩
+    refine ⟨pos, inWin, c', hpos, rfl, ?_, fun _ => hc', fun hne _ => absurd heq hne,
+      fun hne _ => absurd heq hne⟩
     unfold arrive.Conn.arrive_reset; rw [hpos, bind_ok]; simp only [heq, ↓reduceIte]; exact hc'
-  · obtain ⟨ackOwed, wms, cnt, hc', -⟩ := owe_challenge_ack_spec bR bM eR eM c
-    refine ⟨pos, _, hpos, ?_, fun h => absurd h heq, fun _ => hc'⟩
-    unfold arrive.Conn.arrive_reset; rw [hpos, bind_ok]; simp only [heq, ↓reduceIte]; exact hc'
+  · obtain ⟨win, hwin, hwin_v⟩ := sub0_spec c.recv.edge c.recv.next
+    have hsum_lt : c.recv.next.val + win.val < 2 ^ 64 := by
+      have hn : c.recv.next.val < 2 ^ 64 := by scalar_tac
+      have he : c.recv.edge.val < 2 ^ 64 := by scalar_tac
+      omega
+    obtain ⟨b, hb, hb_eq⟩ := ok_of_spec (in_window_spec c.recv.next win pos hsum_lt)
+    have hb_in : b = inWin := by
+      rw [hb_eq]; dsimp only [inWin]
+      have hmax : c.recv.next.val + win.val = max c.recv.next.val c.recv.edge.val := by omega
+      rw [hmax]
+    cases hb_val : b with
+    | false =>
+      have hin_f : inWin = false := hb_in ▸ hb_val
+      refine ⟨pos, inWin, c, hpos, rfl, ?_, fun h => absurd h heq, fun _ _ => rfl,
+        fun _ h => absurd h (by rw [hin_f]; decide)⟩
+      unfold arrive.Conn.arrive_reset conn.Conn.receive_window
+      rw [hpos, bind_ok]; simp only [heq, ↓reduceIte]
+      rw [hwin, bind_ok, hb, hb_val, bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
+    | true =>
+      have hin_t : inWin = true := hb_in ▸ hb_val
+      obtain ⟨ackOwed, wms, cnt, hc1, -⟩ := owe_challenge_ack_spec bR bM eR eM c
+      let c1 : conn.Conn B E :=
+        { c with ack_owed := ackOwed, challenge := { c.challenge with window_ms := wms, count := cnt } }
+      refine ⟨pos, inWin, (if c1.ack_owed then { c1 with owes := true } else c1), hpos, rfl, ?_,
+        fun h => absurd h heq, fun _ h => absurd h (by rw [hin_t]; decide),
+        fun _ _ => ⟨c1, hc1, rfl⟩⟩
+      unfold arrive.Conn.arrive_reset conn.Conn.receive_window
+      rw [hpos, bind_ok]; simp only [heq, ↓reduceIte]
+      rw [hwin, bind_ok, hb, hb_val, bind_ok]; simp only [↓reduceIte]
+      rw [hc1, bind_ok]; dsimp only [c1]; split <;> rfl
 
-/-! ## `time_wait_again`, `note_rx_ack_window`, `paws_rejects` -/
+/-! ## `time_wait_again`, `paws_rejects` -/
 
 theorem time_wait_again_non_tw_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -325,17 +358,6 @@ theorem time_wait_again_non_tw_spec {B E : Type}
     obtain ⟨b2, hb2, -⟩ := has_spec flags arrive.SYN
     rw [hb1, bind_ok, hb2, bind_ok]
     simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-
-theorem note_rx_ack_window_spec {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c : conn.Conn B E) (seg : arrive.Seg) :
-    let hasAck := (seg.flags &&& arrive.ACK) != 0#u8
-    arrive.Conn.note_rx_ack_window bR bM eR eM c seg =
-      ok (if hasAck then { c with has_rx_ack_window := true, last_rx_ack_window := seg.window } else c) := by
-  unfold arrive.Conn.note_rx_ack_window arrive.has
-  simp only [lift, bind_ok]
-  split <;> rfl
 
 theorem paws_rejects_fields_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -612,9 +634,10 @@ theorem arrive_fin_syn_recv_spec {B E : Type}
     (hrnxt_lt : c.recv.next.val + 1 ≤ UScalar.max .U64)
     (hiss : c.probe_answered = .Yes → c.send.iss.val ≤ c.send.una.val) :
     ∃ (rnxt1 idle1 w ka ut : U64) (m : U8),
+      let nextState : conn.State := match c.state with | .FinWait1 => .Closing | _ => .CloseWait
       let c_out : conn.Conn B E :=
         { c with
-          state := .CloseWait,
+          state := nextState,
           ack_owed := true,
           changed := true,
           cold_mask := m,
@@ -643,8 +666,9 @@ theorem arrive_fin_syn_recv_spec {B E : Type}
   obtain ⟨m, hm, hcd⟩ := refresh_cold_mask_spec bR bM eR eM pre
   have hcms := refresh_cold_mask_sound bR bM eR eM pre m hm
   rw [hm, bind_ok]
+  let nextState : conn.State := match c.state with | .FinWait1 => .Closing | _ => .CloseWait
   have hcw_step : ∀ (x : conn.Conn B E),
-      x = { pre with cold_mask := m, state := .CloseWait, ack_owed := true, changed := true } →
+      x = { pre with cold_mask := m, state := nextState, ack_owed := true, changed := true } →
       ∃ (idle1 w ka ut : U64),
         (do
           let b ← alive.Conn.idle_on bR bM eR eM x
@@ -673,17 +697,44 @@ theorem arrive_fin_syn_recv_spec {B E : Type}
       obtain ⟨ka, ut, idle1, w, harm, hmin, hw, -, hka_dl, hut_dl⟩ := arm_idle_spec bR bM eR eM _
       refine ⟨idle1, w, ka, ut, harm, (fun h => by cases h), (fun _ => ⟨hmin, hw, hka_dl, hut_dl hiss⟩)⟩
   obtain ⟨idle1, w, ka, ut, hcw, hoff, hon⟩ := hcw_step _ rfl
-  refine ⟨rnxt1, idle1, w, ka, ut, m, ?_, hrnxt1_v, hcd, hcms, hoff, hon⟩
+  have hcms_out : ColdMaskSound { pre with
+      state := nextState, ack_owed := true, changed := true, cold_mask := m,
+      timers := { pre.timers with idle := idle1, wake := w },
+      keep_alive_at := ka, user_timeout_at := ut } := by
+    have htx : coldTx { pre with
+        state := nextState, ack_owed := true, changed := true, cold_mask := m,
+        timers := { pre.timers with idle := idle1, wake := w },
+        keep_alive_at := ka, user_timeout_at := ut } = coldTx { pre with cold_mask := m } := by
+      unfold coldTx
+      rcases hst with h | h <;> simp only [nextState, pre, h]
+    have hrx : coldRx { pre with
+        state := nextState, ack_owed := true, changed := true, cold_mask := m,
+        timers := { pre.timers with idle := idle1, wake := w },
+        keep_alive_at := ka, user_timeout_at := ut } = coldRx { pre with cold_mask := m } := rfl
+    exact ⟨fun h => hcms.1 (htx ▸ h), fun h => hcms.2 (hrx ▸ h)⟩
+  refine ⟨rnxt1, idle1, w, ka, ut, m, ?_, hrnxt1_v, hcd, hcms_out, hoff, hon⟩
   rcases hst with hst_e | hst_f
-  · change (match c.state with | _ => _) = _
-    rw [hst_e]; exact hcw
-  · change (match c.state with | _ => _) = _
-    rw [hst_f]
+  · have hns : nextState = .CloseWait := by simp [nextState, hst_e]
+    change (match c.state with | _ => _) = _
+    rw [hst_e]; rw [hns] at hcw; exact hcw
+  · have hns : nextState = .Closing := by simp [nextState, hst_f]
+    change (match c.state with | _ => _) = _
+    rw [hst_f]; rw [hns] at hcw
     rcases hsfin with hfn | hfq
-    · change (match c.send.fin with | _ => _) = _
-      rw [hfn]; exact hcw
-    · change (match c.send.fin with | _ => _) = _
-      rw [hfq]; exact hcw
+    · apply bind_ok_congr (a := (conn.Fin.None, false))
+      · change (match c.send.fin with | _ => _) = _; rw [hfn]
+      · simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+        have hsf : { pre.send with fin := conn.Fin.None } = pre.send := by
+          change { c.send with fin := conn.Fin.None } = c.send; rw [← hfn]
+        dsimp only at hsf ⊢
+        rw [hsf]; exact hcw
+    · apply bind_ok_congr (a := (conn.Fin.Queued, false))
+      · change (match c.send.fin with | _ => _) = _; rw [hfq]
+      · simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+        have hsf : { pre.send with fin := conn.Fin.Queued } = pre.send := by
+          change { c.send with fin := conn.Fin.Queued } = c.send; rw [← hfq]
+        dsimp only at hsf ⊢
+        rw [hsf]; exact hcw
 
 theorem after_ack_syn_recv_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
