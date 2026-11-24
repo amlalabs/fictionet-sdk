@@ -142,6 +142,7 @@ def alive.Conn.zwp_acked
       self
         with
         probe_answered := a,
+        outstanding_since := self.now,
         retrans :=
           {
             self.retrans
