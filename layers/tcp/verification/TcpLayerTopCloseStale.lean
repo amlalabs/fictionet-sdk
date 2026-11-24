@@ -233,7 +233,7 @@ theorem call_close_stale {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       have hsta : r.state = conn.State.Closed := hst r hrow hg
       obtain ⟨X, hXdef⟩ : ∃ X : U64, X = if r.now.val < now1.val then now1 else r.now := ⟨_, rfl⟩
       rw [← hXdef] at hc
-      obtain ⟨res', r1', hc', hfin, hnofin, -, -, -, -⟩ :=
+      obtain ⟨res', r1', hc', hfin, hnofin, -, -, -, -, -⟩ :=
         TcpLayerTopCloseSpec.close_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst { r with now := X }

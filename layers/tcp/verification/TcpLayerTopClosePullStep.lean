@@ -318,6 +318,12 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
           hrows.cold_mask_sound i r ((hslotIff i r).mp hsl)
         live_no_reset := fun i r hsl hst =>
           hrows.live_no_reset i r ((hslotIff i r).mp hsl) hst
+        rx_shift_eq := fun i r hsl =>
+          hrows.rx_shift_eq i r ((hslotIff i r).mp hsl)
+        pre_sync_clean := fun i r hsl =>
+          hrows.pre_sync_clean i r ((hslotIff i r).mp hsl)
+        send_max_le_buf := fun i r hsl hft =>
+          hrows.send_max_le_buf i r ((hslotIff i r).mp hsl) hft
         reopen_no_syn_data := by rw [hh]; exact hrows.reopen_no_syn_data
         all_syns_ws := by rw [hh]; exact hrows.all_syns_ws
         slot_wf := fun i r hsl =>
@@ -583,6 +589,18 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
           rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
           · subst j; subst r'; exact hrows.live_no_reset i r hslI hst
           · exact hrows.live_no_reset j r' hsl0 hst
+        rx_shift_eq := fun j r' hsl => by
+          rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
+          · subst j; subst r'; exact hrows.rx_shift_eq i r hslI
+          · exact hrows.rx_shift_eq j r' hsl0
+        pre_sync_clean := fun j r' hsl => by
+          rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
+          · subst j; subst r'; exact hrows.pre_sync_clean i r hslI
+          · exact hrows.pre_sync_clean j r' hsl0
+        send_max_le_buf := fun j r' hsl hft => by
+          rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
+          · subst j; subst r'; exact hrows.send_max_le_buf i r hslI hft
+          · exact hrows.send_max_le_buf j r' hsl0 hft
         reopen_no_syn_data := by rw [hhost]; exact hrows.reopen_no_syn_data
         all_syns_ws := by rw [hhost]; exact hrows.all_syns_ws
         slot_wf := fun j r' hsl => by
