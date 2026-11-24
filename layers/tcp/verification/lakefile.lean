@@ -208,3 +208,12 @@ package layerTcp where
 
 -- Phase 2 Data: exact board-membership (`inBoard`) and ring-storage byte specs for RX assembly.
 @[default_target] lean_lib TcpLayerTopDataRunsMem
+
+-- Phase 2 Data: open-row no-FIN `.process` serial arithmetic & position specs.
+@[default_target] lean_lib TcpLayerTopDataProcPos
+
+-- Phase 2 Data: open-row no-FIN `.process` RFC RX/urgent bridge.
+@[default_target] lean_lib TcpLayerTopDataProcRfc
+
+-- Phase 2 Data: byte-exact `arrive.Conn.arrive_text` specs for open rows.
+@[default_target] lean_lib TcpLayerTopDataProcText
