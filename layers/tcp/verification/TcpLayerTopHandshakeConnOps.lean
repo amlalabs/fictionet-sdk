@@ -496,20 +496,36 @@ theorem apply_setting_spec {B E : Type}
     rw [hif1, bind_ok, uncurry_apply_pair]
     obtain ⟨i2, hi2, -, -⟩ := clamp_idle_ms_spec ms
     rw [hi2, bind_ok]
-    let c2 : conn.Conn B E :=
-      { c1 with owes := true, user_timeout_ms := i2, last_heard := i, outstanding_since := i1 }
-    have hsp12 : SettingPreserves c1 c2 :=
-      { state := rfl, generation := rfl, ends := rfl, bound := rfl, opened := rfl, reopen := rfl,
-        send := rfl, recv := rfl, agreed := rfl, congestion := rfl, rtt := rfl, rtt_config := rfl,
-        sacked := rfl, isn := rfl, reset := rfl, now := rfl, tx_base_sum := rfl, tx_max_len := rfl,
-        ack_owed := rfl, last_ack_sent := rfl, ts_recent := rfl, resend := rfl, send_cold := rfl,
-        recv_cold := rfl, reports_pending := rfl, reports_close := rfl, reports_urgent := rfl,
-        reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl, retrans_r1_adv := rfl,
-        retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl, timer_tw := rfl,
-        timer_ack := rfl, timers_settled := id, owes_mono := fun _ => rfl, cold_deferred := rfl }
-    obtain ⟨c3, hc3, hsp23⟩ := settle_idle_spec bR bM eR eM c2
-    rw [hc3, bind_ok]
-    exact settingPreserves_arm_idle bR bM eR eM c c3 (settingPreserves_trans (settingPreserves_trans hsp1 hsp12) hsp23)
+    have hstep : ∀ (b1 : Bool) (_ : c1.owes = true → b1 = true),
+        ∃ c', Aeneas.Std.bind (alive.Conn.settle_idle bR bM eR eM
+            { c1 with owes := b1, user_timeout_ms := i2, last_heard := i, outstanding_since := i1 })
+          (fun self2 => alive.Conn.arm_idle bR bM eR eM self2) = ok c' ∧ SettingPreserves c c' := by
+      intro b1 hmono1
+      let c2 : conn.Conn B E :=
+        { c1 with owes := b1, user_timeout_ms := i2, last_heard := i, outstanding_since := i1 }
+      have hsp12 : SettingPreserves c1 c2 :=
+        { state := rfl, generation := rfl, ends := rfl, bound := rfl, opened := rfl, reopen := rfl,
+          send := rfl, recv := rfl, agreed := rfl, congestion := rfl, rtt := rfl, rtt_config := rfl,
+          sacked := rfl, isn := rfl, reset := rfl, now := rfl, tx_base_sum := rfl, tx_max_len := rfl,
+          ack_owed := rfl, last_ack_sent := rfl, ts_recent := rfl, resend := rfl, send_cold := rfl,
+          recv_cold := rfl, reports_pending := rfl, reports_close := rfl, reports_urgent := rfl,
+          reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl, retrans_r1_adv := rfl,
+          retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl, timer_tw := rfl,
+          timer_ack := rfl, timers_settled := id, owes_mono := hmono1, cold_deferred := rfl }
+      obtain ⟨c3, hc3, hsp23⟩ := settle_idle_spec bR bM eR eM c2
+      show ∃ c', (Aeneas.Std.bind (alive.Conn.settle_idle bR bM eR eM c2)
+        (fun self2 => alive.Conn.arm_idle bR bM eR eM self2)) = ok c' ∧ SettingPreserves c c'
+      rw [hc3, bind_ok]
+      exact settingPreserves_arm_idle bR bM eR eM c c3 (settingPreserves_trans (settingPreserves_trans hsp1 hsp12) hsp23)
+    cases hst : c1.state with
+    | Closed =>
+      simp only [bind_ok, uncurry_apply_pair, ↓reduceIte]
+      rw [← hst]
+      exact hstep c1.owes id
+    | Listen | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
+      simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+      rw [← hst]
+      exact hstep true (fun _ => rfl)
   | KeepAliveMs ms =>
     dsimp only
     unfold alive.Conn.set_keep_alive
@@ -522,20 +538,36 @@ theorem apply_setting_spec {B E : Type}
     rw [hif1, bind_ok, uncurry_apply_pair]
     obtain ⟨i2, hi2, -, -⟩ := clamp_idle_ms_spec ms
     rw [hi2, bind_ok]
-    let c2 : conn.Conn B E :=
-      { c1 with owes := true, keep_alive_owed := .No, probes_unanswered := i, keep_alive_ms := i2, keep_alive_from := i1 }
-    have hsp12 : SettingPreserves c1 c2 :=
-      { state := rfl, generation := rfl, ends := rfl, bound := rfl, opened := rfl, reopen := rfl,
-        send := rfl, recv := rfl, agreed := rfl, congestion := rfl, rtt := rfl, rtt_config := rfl,
-        sacked := rfl, isn := rfl, reset := rfl, now := rfl, tx_base_sum := rfl, tx_max_len := rfl,
-        ack_owed := rfl, last_ack_sent := rfl, ts_recent := rfl, resend := rfl, send_cold := rfl,
-        recv_cold := rfl, reports_pending := rfl, reports_close := rfl, reports_urgent := rfl,
-        reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl, retrans_r1_adv := rfl,
-        retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl, timer_tw := rfl,
-        timer_ack := rfl, timers_settled := id, owes_mono := fun _ => rfl, cold_deferred := rfl }
-    obtain ⟨c3, hc3, hsp23⟩ := settle_idle_spec bR bM eR eM c2
-    rw [hc3, bind_ok]
-    exact settingPreserves_arm_idle bR bM eR eM c c3 (settingPreserves_trans (settingPreserves_trans hsp1 hsp12) hsp23)
+    have hstep : ∀ (b1 : Bool) (_ : c1.owes = true → b1 = true),
+        ∃ c', Aeneas.Std.bind (alive.Conn.settle_idle bR bM eR eM
+            { c1 with owes := b1, keep_alive_owed := .No, probes_unanswered := i, keep_alive_ms := i2, keep_alive_from := i1 })
+          (fun self2 => alive.Conn.arm_idle bR bM eR eM self2) = ok c' ∧ SettingPreserves c c' := by
+      intro b1 hmono1
+      let c2 : conn.Conn B E :=
+        { c1 with owes := b1, keep_alive_owed := .No, probes_unanswered := i, keep_alive_ms := i2, keep_alive_from := i1 }
+      have hsp12 : SettingPreserves c1 c2 :=
+        { state := rfl, generation := rfl, ends := rfl, bound := rfl, opened := rfl, reopen := rfl,
+          send := rfl, recv := rfl, agreed := rfl, congestion := rfl, rtt := rfl, rtt_config := rfl,
+          sacked := rfl, isn := rfl, reset := rfl, now := rfl, tx_base_sum := rfl, tx_max_len := rfl,
+          ack_owed := rfl, last_ack_sent := rfl, ts_recent := rfl, resend := rfl, send_cold := rfl,
+          recv_cold := rfl, reports_pending := rfl, reports_close := rfl, reports_urgent := rfl,
+          reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl, retrans_r1_adv := rfl,
+          retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl, timer_tw := rfl,
+          timer_ack := rfl, timers_settled := id, owes_mono := hmono1, cold_deferred := rfl }
+      obtain ⟨c3, hc3, hsp23⟩ := settle_idle_spec bR bM eR eM c2
+      show ∃ c', (Aeneas.Std.bind (alive.Conn.settle_idle bR bM eR eM c2)
+        (fun self2 => alive.Conn.arm_idle bR bM eR eM self2)) = ok c' ∧ SettingPreserves c c'
+      rw [hc3, bind_ok]
+      exact settingPreserves_arm_idle bR bM eR eM c c3 (settingPreserves_trans (settingPreserves_trans hsp1 hsp12) hsp23)
+    cases hst : c1.state with
+    | Closed =>
+      simp only [bind_ok, uncurry_apply_pair, ↓reduceIte]
+      rw [← hst]
+      exact hstep c1.owes id
+    | Listen | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
+      simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+      rw [← hst]
+      exact hstep true (fun _ => rfl)
   | Reports on =>
     unfold conn.Conn.set_reports
     cases on with
@@ -707,15 +739,27 @@ theorem apply_setting_spec {B E : Type}
         (settingPreserves_cold_mask c1 m hcd)⟩
   | ChallengeAckLimit limit =>
     unfold conn.Conn.set_challenge_ack_limit
-    refine ⟨_, rfl,
-      { state := rfl, generation := rfl, ends := rfl, bound := rfl,
-        opened := rfl, reopen := rfl, send := rfl, recv := rfl, agreed := rfl, congestion := rfl,
-        rtt := rfl, rtt_config := rfl, sacked := rfl, isn := rfl, reset := rfl, now := rfl,
-        tx_base_sum := rfl, tx_max_len := rfl, ack_owed := rfl, last_ack_sent := rfl, ts_recent := rfl,
-        resend := rfl, send_cold := rfl, recv_cold := rfl, reports_pending := rfl, reports_close := rfl,
-        reports_urgent := rfl, reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl,
-        retrans_r1_adv := rfl, retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl,
-        timer_tw := rfl, timer_ack := rfl, timers_settled := id, owes_mono := id, cold_deferred := rfl }⟩
+    by_cases hgt : c.challenge.count > limit
+    · simp only [hgt, ↓reduceIte]
+      refine ⟨_, rfl,
+        { state := rfl, generation := rfl, ends := rfl, bound := rfl,
+          opened := rfl, reopen := rfl, send := rfl, recv := rfl, agreed := rfl, congestion := rfl,
+          rtt := rfl, rtt_config := rfl, sacked := rfl, isn := rfl, reset := rfl, now := rfl,
+          tx_base_sum := rfl, tx_max_len := rfl, ack_owed := rfl, last_ack_sent := rfl, ts_recent := rfl,
+          resend := rfl, send_cold := rfl, recv_cold := rfl, reports_pending := rfl, reports_close := rfl,
+          reports_urgent := rfl, reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl,
+          retrans_r1_adv := rfl, retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl,
+          timer_tw := rfl, timer_ack := rfl, timers_settled := id, owes_mono := id, cold_deferred := rfl }⟩
+    · simp only [hgt, ↓reduceIte]
+      refine ⟨_, rfl,
+        { state := rfl, generation := rfl, ends := rfl, bound := rfl,
+          opened := rfl, reopen := rfl, send := rfl, recv := rfl, agreed := rfl, congestion := rfl,
+          rtt := rfl, rtt_config := rfl, sacked := rfl, isn := rfl, reset := rfl, now := rfl,
+          tx_base_sum := rfl, tx_max_len := rfl, ack_owed := rfl, last_ack_sent := rfl, ts_recent := rfl,
+          resend := rfl, send_cold := rfl, recv_cold := rfl, reports_pending := rfl, reports_close := rfl,
+          reports_urgent := rfl, reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl,
+          retrans_r1_adv := rfl, retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl,
+          timer_tw := rfl, timer_ack := rfl, timers_settled := id, owes_mono := id, cold_deferred := rfl }⟩
 
 /-! ## `start_sending`, `window_offered`, `offer_window`, `agree`, `open_active`, and `accept_syn` specs -/
 
@@ -739,7 +783,7 @@ theorem start_sending_spec {B E : Type}
       c'.ack_owed = false ∧
       c'.isn = .Due ∧
       c'.reset = .None ∧
-      c'.reports.pending = false ∧
+      c'.reports = c.reports ∧
       c'.send.iss = seq.CYCLE ∧
       c'.send.una = seq.CYCLE ∧
       c'.send.next = seq.CYCLE ∧
@@ -791,7 +835,7 @@ theorem start_sending_spec {B E : Type}
     exact ⟨_, rfl⟩
   obtain ⟨t, ht⟩ := hrtt
   rw [ht, bind_ok]
-  obtain ⟨cg, hcg, -, -, -, -, -, -, -⟩ := congestion_new_spec conn.DEFAULT_MSS_V4
+  obtain ⟨cg, hcg, -, -, -, -, -, -, -⟩ := congestion_opened_spec conn.DEFAULT_MSS_V4 start .Partial
     (by simp [conn.DEFAULT_MSS_V4])
   rw [hcg, bind_ok]
   simp only [lift, bind_ok]
@@ -1063,10 +1107,7 @@ theorem open_active_ok_spec {B E : Type}
           (min c'.timers.time_wait.val (min c'.timers.ack.val c'.timers.idle.val))) ∧
       (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
   unfold user.Conn.open_active
-  have href' : user.Conn.open_active_refusal { c with owes := true } ends = ok none := by
-    unfold user.Conn.open_active_refusal at href ⊢
-    exact href
-  rw [href', bind_ok]
+  rw [href, bind_ok]
   obtain ⟨pc, hpc, hpc_le⟩ := pseudo_const_spec ends.network
   rw [hpc, bind_ok]
   simp only [lift, bind_ok]
@@ -1081,7 +1122,7 @@ theorem open_active_ok_spec {B E : Type}
   obtain ⟨ml, hml, -⟩ := max_segment_len_spec ends.network
   rw [hml, bind_ok]
   obtain ⟨s1, hs1, -, h1_gen, h1_ends, -, h1_op, -, h1_now, h1_owes, h1_txb, h1_txm,
-      h1_ack, h1_isn, h1_rst, h1_rep, h1_iss, h1_una, h1_nxt, h1_max, h1_wnd, h1_mwnd,
+      h1_ack, h1_isn, h1_rst, -, h1_iss, h1_una, h1_nxt, h1_max, h1_wnd, h1_mwnd,
       h1_fin, h1_sbs, h1_sbst, h1_sbl, h1_rbs, h1_rbst, h1_rbl, h1_er, h1_el, h1_rf,
       h1_sr, h1_sl, h1_shle, h1_sheq, -, -, -, -, -, h1_tr, h1_tp, h1_ttw, h1_ta, h1_tw, h1_cd⟩ :=
     start_sending_spec bR bM eR eM lw
@@ -1098,14 +1139,14 @@ theorem open_active_ok_spec {B E : Type}
     | V6 _ _ => exact ⟨conn.MSS_V6, conn.DEFAULT_MSS_V6, rfl, by simp [conn.DEFAULT_MSS_V6], by simp [conn.DEFAULT_MSS_V6]⟩
   obtain ⟨r_mss, s_mss, hmss, hsm_pos, hsm_le⟩ := hmss
   rw [hmss, bind_ok, uncurry_apply_pair]
-  obtain ⟨cg, hcg, hcg_mss, hcg_cwnd, -, -, -, -, -⟩ := congestion_new_spec s_mss hsm_le
+  obtain ⟨cg, hcg, hcg_mss, hcg_cwnd, -, -, -, -, -⟩ := congestion_opened_spec s_mss s1.send.iss .Partial hsm_le
   rw [hcg, bind_ok]
   obtain ⟨m, hm, hcd⟩ := refresh_cold_mask_spec bR bM eR eM _
   rw [hm, bind_ok]
   refine ⟨_, rfl, rfl, h1_gen, h1_ends, h1_op, h1_now, h1_owes, rfl,
     ⟨⟨pc, by rw [h1_ends]; exact hpc, by rw [h1_txb, h1_ends, hi4v, hi2v, hlp, hrp]⟩,
      by rw [h1_ends, h1_txm]; exact hml⟩,
-    h1_ack, h1_isn, h1_rst, h1_rep, h1_iss, h1_una, h1_nxt, h1_max, h1_wnd, h1_mwnd,
+    h1_ack, h1_isn, h1_rst, rfl, h1_iss, h1_una, h1_nxt, h1_max, h1_wnd, h1_mwnd,
     h1_fin, h1_sbs, h1_sbst, h1_sbl, rfl, rfl, h1_rbs, h1_rbst, h1_rbl, h1_er, h1_el, h1_rf,
     h1_sr, h1_sl, h1_shle, h1_sheq,
     by rw [hcg_mss]; exact hsm_pos, hcg_cwnd hsm_pos,
@@ -1131,7 +1172,7 @@ theorem accept_syn_spec {B E : Type}
       c'.ack_owed = false ∧
       c'.isn = .Due ∧
       c'.reset = .None ∧
-      c'.reports.pending = false ∧
+      c'.reports = c.reports ∧
       c'.send.iss = seq.CYCLE ∧
       c'.send.una = seq.CYCLE ∧
       c'.send.next = seq.CYCLE ∧
@@ -1291,8 +1332,14 @@ theorem take_falls_to_general_of_syn {M Bf Rn Rw Ow : Type}
     (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (now : U64)
     (hsyn : ∀ (h20 : 20 ≤ bytes.val.length), (bytes.val[13]'(by omega)).val &&& 2 ≠ 0) :
-    Tcp.take mem s net bytes syns now = Tcp.take_general mem s net bytes syns false now := by
+    ∃ eff, Tcp.step_clock mem s now = ok (eff, { s with clock := eff }) ∧
+      Tcp.take mem s net bytes syns now =
+        Tcp.take_general mem { s with clock := eff } net bytes syns false eff := by
+  obtain ⟨eff, hclk, -, -, -⟩ := step_clock_spec mem s now
+  refine ⟨eff, hclk, ?_⟩
   unfold Tcp.take
+  rw [hclk, bind_ok]
+  simp only [uncurry_apply_pair]
   by_cases h20 : Slice.len bytes >= 20#usize
   · simp only [h20, ↓reduceIte]
     have hblen : 20 ≤ bytes.val.length := by
