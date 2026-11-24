@@ -1309,3 +1309,29 @@ fn reg_syn_received_abort_before_syn_ack_sends_seq_zero() {
         "ABORT before <SYN,ACK> emitted must send <SEQ=0><CTL=RST>"
     );
 }
+
+/// Closing an Established connection with keep-alive enabled and no user
+/// timeout must disarm `timers.idle` (`FAR`), since `FinWait1` is not eligible
+/// for keep-alive probes (`NotBeforeInv.idle_positive_and_eligible`).
+#[test]
+fn reg_established_close_disarms_keepalive_idle_timer() {
+    let mut a = make_host(1, RESETS, 20);
+    let mut b = make_host(1, RESETS, 21);
+    establish_pair(&mut a, &mut b, 0, 18000, 80, 100);
+
+    a.rows[0].set_keep_alive(5_000);
+    assert_eq!(a.rows[0].state, State::Established);
+    assert_ne!(a.rows[0].keep_alive_at, FAR);
+    assert_ne!(a.rows[0].timers.idle, FAR);
+
+    a.rows[0].close().expect("established close");
+    assert_eq!(a.rows[0].state, State::FinWait1);
+    assert_eq!(
+        a.rows[0].keep_alive_at, FAR,
+        "keep_alive_at must be disarmed in FinWait1"
+    );
+    assert_eq!(
+        a.rows[0].timers.idle, FAR,
+        "timers.idle must be disarmed in FinWait1 when no user timeout is set"
+    );
+}

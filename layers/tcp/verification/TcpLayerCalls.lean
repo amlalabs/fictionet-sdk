@@ -302,6 +302,13 @@ theorem call_rfc {M Bf Rn Rw Ow Msg : Type} {mem : memory.Memory M Bf Rn Rw Ow}
             | (have he' := hcl.1; rw [hdone] at he'; cases he')
             | (obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
                have he' := (Prod.mk.inj (ok_inj hcl)).1; rw [hdone] at he'; cases he')
+            | (obtain ⟨b, _, hcl⟩ := bind_ok_inv hcl
+               cases b with
+               | true =>
+                 obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
+                 have he' := (Prod.mk.inj (ok_inj hcl)).1; rw [hdone] at he'; cases he'
+               | false =>
+                 have he' := (Prod.mk.inj (ok_inj hcl)).1; rw [hdone] at he'; cases he')
             | (obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
                obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
                obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
