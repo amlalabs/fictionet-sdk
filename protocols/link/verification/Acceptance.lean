@@ -1,5 +1,8 @@
 import RfcAcceptance
 import LinkRfc
+import LinkRowLinkAddr
+import LinkRowPrefix
+import LinkRowRedirect
 
 /-! # RFC acceptance: the link codecs
 
@@ -397,6 +400,32 @@ def alwaysBroadcast (s : Std.Array U8 6#usize) (_ : Option (Std.Array U8 6#usize
     unfold arp.BROADCAST
     decide +kernel)
   (pin := 18224581561783124568)
+
+/-! ## One rule per theorem: the option encoder
+
+Each theorem below states one rule of `rfc/link` over `PutOption::new`, on
+every option (`LinkRowLinkAddr`, `LinkRowPrefix`, `LinkRowRedirect`). Each
+mutant refuses every option, which the theorem rules out for an option
+`PutOption::new` never refuses. -/
+
+#rfc_acceptance LinkRows.nd_option_link_addr_rfc
+  (witness := ⟨.Mtu 1280#u32, sl [], trivial⟩)
+  (mutant ndp.PutOption.new := fun _ _ => ok (.Err .Type))
+  (refutes := by
+    intro h
+    obtain ⟨r, hr, hm⟩ := h (.SourceLinkLayer (Std.Array.repeat 6#usize 0#u8)) (sl [])
+    rw [ok.injEq] at hr
+    subst hr
+    exact hm)
+  (pin := 0)
+
+/-! The No Link-Local Prefix rule (`LinkRowPrefix`). -/
+
+-- ROW-PREFIX: the #rfc_acceptance entry of LinkRows.nd_option_no_link_local_prefix_rfc goes here.
+
+/-! The Redirected Header quote rule (`LinkRowRedirect`). -/
+
+-- ROW-REDIRECT: the #rfc_acceptance entry of LinkRows.nd_option_redirect_quote_rfc goes here.
 
 #rfc_coverage (spec := LinkProtoSpec)
   Link.Arp.decode => LinkRfc.arp_decode_rfc
