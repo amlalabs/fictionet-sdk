@@ -17,7 +17,7 @@ use crate::congestion::{self, Algorithm, Repair, Resend};
 use crate::conn::{
     Answered, COLD_TX, CloseReport, Conn, Ecn, Fin, Nagle, Sack, Scaling, Stamps, State,
 };
-use crate::seq::{FAR, LIMIT, max64, min64, reached, sub0, wire};
+use crate::seq::{FAR, max64, min64, reached, sub0, wire};
 
 /// The window scale this end offers: the receive buffer's capacity over
 /// 65535, rounded up to a power of two (RFC 7323 section 2.2).
@@ -227,9 +227,31 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         match self.state {
             State::Closed | State::Listen | State::TimeWait => segment_or_nothing(self.plan_ack()),
             State::SynSent => segment_or_nothing(self.plan_syn(SYN)),
-            State::SynReceived => segment_or_nothing(self.plan_syn(SYN | ACK)),
+            State::SynReceived => self.plan_syn_received(),
             _ => self.plan_open(),
         }
+    }
+
+    /// Cold-path planner for `SYN-RECEIVED`: emits the `SYN,ACK` while unsent,
+    /// or sends the queued FIN when no data is pending (RFC 9293 §3.10.4),
+    /// else any owed ACK.
+    #[cold]
+    #[inline(never)]
+    const fn plan_syn_received(&self) -> Planned {
+        if self.send.next == self.send.iss {
+            return segment_or_nothing(self.plan_syn(SYN | ACK));
+        }
+        if matches!(self.send.fin, Fin::Queued) && (self.send.buffer.len == 0) {
+            if self.ecn.timer_hold {
+                return Planned::Held;
+            }
+            return Planned::Segment(Plan {
+                flags: FIN | ACK,
+                seq: self.send.next,
+                text: 0,
+            });
+        }
+        segment_or_nothing(self.plan_ack())
     }
 
     /// The SYN or SYN,ACK while it is not yet sent or is due again.
@@ -494,7 +516,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         let held = sub0(s.buffer.len as u64, sub0(h_start, s.una));
         let text = min64(min64(h_end - h_start, held), self.data_mss());
-        if h_start + text > s.una + self.congestion.cwnd {
+        if (text == 0) | (h_start.saturating_add(text) > s.una.saturating_add(self.congestion.cwnd))
+        {
             return None;
         }
         Some(self.plan_again(h_start, text))
@@ -533,7 +556,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     )]
     #[inline(always)]
     const fn resent(&mut self, start: u64, text: u64, prev_max: u64) {
-        if start >= prev_max {
+        if (start >= prev_max) | (text == 0) {
             self.resend = Resend::No;
             return;
         }
@@ -818,6 +841,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cold]
     #[inline(never)]
     const fn sent_idle_restart(&mut self, idle: u64, rto: u64) {
+        let prev_cwnd = self.congestion.cwnd;
         let algo = self.cc.algorithm;
         match algo {
             Algorithm::Reno => {
@@ -829,6 +853,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 self.congestion = c;
                 self.cc.cubic = cb;
             }
+        }
+        if matches!(self.agreed.ecn, Ecn::On) & (self.congestion.cwnd < prev_cwnd) {
+            self.ecn.cwr_owed = true;
+            self.refresh_cold_mask();
         }
     }
 
@@ -972,9 +1000,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         {
             self.owes = false;
         }
-        if self.send.next >= LIMIT {
-            self.close_row();
-        }
     }
 
     /// The state a FIN's going moves to (section 3.10.4).
@@ -1021,11 +1046,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if now > self.now {
             self.now = now;
         }
-        if !reached(self.timers.wake, now) {
+        let tw_due = self.time_wait_due(now);
+        if !reached(self.timers.wake, now) && !tw_due {
             return;
         }
         self.owes = true;
-        if reached(self.timers.time_wait, now) {
+        if tw_due {
             self.reports.close = CloseReport::Normal;
             self.reports.pending = true;
             self.close_row();
@@ -1046,6 +1072,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if reached(self.timers.ack, now) {
             self.ack_owed = true;
             self.timers.ack = FAR;
+        }
+        if reached(self.timers.persist, now)
+            & ((self.unsent() == 0)
+                | (self.send.next != self.send.una)
+                | matches!(self.state, State::SynSent | State::SynReceived))
+        {
+            self.timers.persist = FAR;
         }
         self.timers.settle();
     }
@@ -1077,7 +1110,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.close_row();
             return;
         }
-        if !self.retrans.r1_advised & (elapsed >= self.retrans.r1_ms) {
+        if !self.retrans.r1_advised & (elapsed >= self.retrans.r1_ms) & !zwp_answered {
             self.retrans.r1_advised = true;
             self.retrans.negative_advice_owed = true;
             let enabled = self.reports.enabled;
@@ -1114,7 +1147,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.rtt = Estimator::expire(&self.rtt_config, self.rtt, syn);
         self.send.next = if syn { self.send.iss } else { self.send.una };
         self.resend = Resend::No;
-        if self.send.window == 0 {
+        if (self.send.window == 0) & (self.unsent() > 0) & !syn {
             // Nothing fits a zero window: the octet at SND.UNA goes again as
             // a zero-window probe (section 3.8.6.1), at the backed-off RTO.
             self.timers.persist = now;

@@ -3,6 +3,8 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.seq_LIMIT
+public import FictionetLayerTcp.Groups.ring_Ring_capacity
 public import FictionetLayerTcp.Groups.ring_wrap
 public import FictionetLayerTcp.Groups.user_CallError
 public import FictionetLayerTcp.Groups.user_Conn_send_refusal
@@ -22,6 +24,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B, E>}::send]:
     Source: 'layers/tcp/src/user.rs'
@@ -37,11 +42,20 @@ def user.Conn.send
   let o ← user.Conn.send_refusal self
   match o with
   | none =>
-    let (i, r) ←
-      ring.Ring.write coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        self.send.buffer data
-    ok (core.result.Result.Ok i,
-      { self with owes := true, send := { self.send with buffer := r } })
+    let i ←
+      ring.Ring.capacity coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst self.send.buffer
+    let cap ← lift (UScalar.cast .U64 i)
+    let i1 ← lift (core.num.U64.saturating_add self.send.una cap)
+    let i2 ← lift (core.num.U64.saturating_add i1 4#u64)
+    if i2 >= seq.LIMIT
+    then ok (core.result.Result.Err user.CallError.InsufficientResources, self)
+    else
+      let (i3, r) ←
+        ring.Ring.write coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst self.send.buffer data
+      ok (core.result.Result.Ok i3,
+        { self with owes := true, send := { self.send with buffer := r } })
   | some e => ok (core.result.Result.Err e, self)
 
 end fictionet_layer_tcp

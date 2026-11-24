@@ -1429,10 +1429,15 @@ private theorem earliest_deferred_closed {M Bf Rn Rw Ow : Type} {mem : memory.Me
     · simp only [hlt, ↓reduceIte]
       exact ⟨fm1, rfl⟩
   obtain ⟨fl, hfl⟩ := hfl
-  refine ⟨fm1, ?_⟩
-  simp only [hdm, hmor, lift, bind_ok, hfm1, hfl, hcl.1, bne_self_eq_false]
-  have heq := earliest_deferred_loop_closed hRows fm1 s fl n hcl hpos n.val 0#usize (by simp)
-  simpa [hdm] using heq
+  by_cases hclk : s.clock = s.deferred_at
+  · refine ⟨fm1, ?_⟩
+    have hbne : (s.clock != s.deferred_at) = false := by simp [hclk]
+    simp only [hdm, hmor, lift, bind_ok, hfm1, hfl, hcl.1, bne_self_eq_false, hbne, Bool.false_eq_true, ↓reduceIte]
+    have heq := earliest_deferred_loop_closed hRows fm1 s fl n hcl hpos n.val 0#usize (by simp)
+    simpa [hdm] using heq
+  · refine ⟨0#u64, ?_⟩
+    have hbne : (s.clock != s.deferred_at) = true := by simp [hclk]
+    simp only [hdm, hmor, lift, bind_ok, hfm1, hfl, hcl.1, bne_self_eq_false, hbne, ↓reduceIte]
 
 /-! ### Reset encoding and ring-buffer FIFO simulation -/
 
@@ -1816,21 +1821,25 @@ private theorem take_owed_pop_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
   rw [← hov] at h0
   obtain ⟨a', r', bs', hq0, h01, h02, h03, h04⟩ := h0
   cases hq0
-  refine ⟨o, _, rfl, h01, h02, h03, h04, ?_, rfl, rfl, rfl⟩
-  refine
+  have hqm : ∀ dat, QueueMatch lw cap
+      { s with owed_start := a1, owed_len := d,
+               deferred_mask := s.deferred_mask &&& ~~~DEFERRED_OWED, deferred_at := dat } rest := fun dat =>
     { cap_eq := hq.cap_eq
       cap_pos := hq.cap_pos
       cap_add := hq.cap_add
       start_lt := ha1_lt
       len_le := by dsimp only; have := hq.len_le; simp at hdv; omega
       q_len := by dsimp only; have := hq.q_len; simp at this hdv; omega
-      entry := fun k hk => ?_ }
-  have hk1 : k + 1 < (.reply a r bs :: rest).length := by simp; omega
-  have hmodk : (a1.val + k) % cap = (s.owed_start.val + (k + 1)) % cap := by
-    rw [ha1m, Nat.add_mod, Nat.mod_mod, ← Nat.add_mod, Nat.add_assoc, Nat.add_comm 1 k]
-  have he := hq.entry (k + 1) hk1
-  simp only [List.getElem_cons_succ, ← hmodk] at he
-  exact he
+      entry := fun k hk => by
+        have hk1 : k + 1 < (.reply a r bs :: rest).length := by simp; omega
+        have hmodk : (a1.val + k) % cap = (s.owed_start.val + (k + 1)) % cap := by
+          rw [ha1m, Nat.add_mod, Nat.mod_mod, ← Nat.add_mod, Nat.add_assoc, Nat.add_comm 1 k]
+        have he := hq.entry (k + 1) hk1
+        simp only [List.getElem_cons_succ, ← hmodk] at he
+        exact he }
+  split
+  · exact ⟨o, _, rfl, h01, h02, h03, h04, hqm seq.FAR, rfl, rfl, rfl⟩
+  · exact ⟨o, _, rfl, h01, h02, h03, h04, hqm s.deferred_at, rfl, rfl, rfl⟩
 
 private theorem send_of_owed_facts (o : Owed) :
     ∃ rq, send_of_owed o fictionet_proto_tcp.segment.FIXED_LEN = ok rq ∧
@@ -1966,13 +1975,13 @@ private theorem pairwise_toHostLog {l : List (TcpProtoSpec.HostCalls.CallsEv Msg
           · obtain ⟨c, hc, ht⟩ := ihy hx' (fun z hz => hncr z (List.mem_cons_of_mem _ hz))
             exact ⟨c, List.mem_cons_of_mem _ hc, ht⟩
         | connRstOwe _ _ _ _ _ _ _ | abortOwe _ _ _ _ _
-        | queueReport _ _ _ | unsentSeg _ _ _ _ _ =>
+        | queueReport _ _ _ | negativeAdvice _ _ _ | unsentSeg _ _ _ _ _ =>
           exact (hncr _ List.mem_cons_self).1.elim
         | sendReply _ _ _ _ | unsentReply _ _ _ _ _
         | sendConnReply _ _ _ _ _ | unsentConnReply _ _ _ _ _ _
         | flushAbort _ _ | deferred _ _ | pullReport _ _ _
         | unmatchedIcmp _ _ | unmatchedPath _ _ _ _ _
-        | hostRefused _ _ _ | localSetting _ _ =>
+        | hostRefused _ _ _ | localSetting _ _ | clockTick _ | upperRefusal _ =>
           obtain ⟨c, hc, ht⟩ := ihy hx hncr
           exact ⟨c, List.mem_cons_of_mem _ hc, ht⟩
     cases e with
@@ -1995,13 +2004,13 @@ private theorem pairwise_toHostLog {l : List (TcpProtoSpec.HostCalls.CallsEv Msg
       obtain ⟨c, hc, hct⟩ := hmem_time b hb hncr
       exact hnd.1 c hc ta tb hta (hct.trans htb)
     | connRstOwe _ _ _ _ _ _ _ | abortOwe _ _ _ _ _
-    | queueReport _ _ _ | unsentSeg _ _ _ _ _ =>
+    | queueReport _ _ _ | negativeAdvice _ _ _ | unsentSeg _ _ _ _ _ =>
       exact (hnc _ List.mem_cons_self).1.elim
     | sendReply _ _ _ _ | unsentReply _ _ _ _ _
     | sendConnReply _ _ _ _ _ | unsentConnReply _ _ _ _ _ _
     | flushAbort _ _ | deferred _ _ | pullReport _ _ _
     | unmatchedIcmp _ _ | unmatchedPath _ _ _ _ _
-    | hostRefused _ _ _ | localSetting _ _ =>
+    | hostRefused _ _ _ | localSetting _ _ | clockTick _ | upperRefusal _ =>
       exact ih hnc hnd.2
 
 private theorem hostFinished_of_noConn {Secret : Type}
@@ -2918,7 +2927,7 @@ theorem tcp_meets_rfc {M Bf Rn Rw Ow Secret : Type}
               obtain ⟨_, _, htake⟩ := bind_ok_inv htake
               obtain ⟨_, _, htake⟩ := bind_ok_inv htake
               simp only [lift, bind_ok] at htake
-              exact (Prod.mk.inj (ok_inj htake)).1.symm
+              split at htake <;> exact (Prod.mk.inj (ok_inj htake)).1.symm
             subst o'
             obtain ⟨out', hwr, hout'_len, hout'_octs, -⟩ := owed_write_spec o out hout
             have hwrite_reset : Tcp.write_reset mem s1 out = ok (s2, out') := by
@@ -2984,7 +2993,7 @@ theorem tcp_meets_rfc {M Bf Rn Rw Ow Secret : Type}
               obtain ⟨_, _, htake⟩ := bind_ok_inv htake
               obtain ⟨_, _, htake⟩ := bind_ok_inv htake
               simp only [lift, bind_ok] at htake
-              exact (Prod.mk.inj (ok_inj htake)).1.symm
+              split at htake <;> exact (Prod.mk.inj (ok_inj htake)).1.symm
             subst ho_eq
             let s3 : Tcp M Bf Rn Rw Ow := { s2 with prepared := .Nothing }
             have huns : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent

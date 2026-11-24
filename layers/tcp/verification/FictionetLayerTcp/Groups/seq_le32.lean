@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.seq_wire
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -19,7 +20,17 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
+/-- [fictionet_layer_tcp::seq::le32]:
+    Source: 'layers/tcp/src/seq.rs'
+    Visibility: public -/
+def seq.le32 (s : Std.U32) (t : Std.U32) : Result Bool := do
+  let i ← lift (core.num.U32.wrapping_sub t s)
+  ok (i < 2147483648#u32)
+
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::update_window_scaled]:
     Source: 'layers/tcp/src/arrive.rs' -/
 def arrive.Conn.update_window_scaled
@@ -31,8 +42,18 @@ def arrive.Conn.update_window_scaled
   (window : Std.U64) :
   Result (conn.Conn B E)
   := do
-  if (self.send.wl1 < position) || ((self.send.wl1 = position) &&
-    (self.send.wl2 <= ack))
+  let i ← seq.wire position
+  let i1 ← seq.wire self.send.wl1
+  let d ← lift (core.num.U32.wrapping_sub i i1)
+  let newer ←
+    if d = 0#u32
+    then
+      do
+      let i2 ← seq.wire self.send.wl2
+      let i3 ← seq.wire ack
+      seq.le32 i2 i3
+    else seq.le32 0#u32 d
+  if newer
   then
     ok
       {

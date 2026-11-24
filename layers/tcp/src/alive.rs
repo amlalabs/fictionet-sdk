@@ -25,7 +25,7 @@
 use crate::assemble::Run;
 use crate::conn::{Answered, Conn, Idle, KeepAlive, State};
 use crate::output::Plan;
-use crate::seq::{FAR, min64, reached};
+use crate::seq::{FAR, max64, min64, reached};
 
 /// Maximum finite keep-alive or user-timeout interval in milliseconds
 /// (`u64::MAX / 4`), so `now + ms` never saturates to `FAR` while
@@ -103,7 +103,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             if (self.keep_alive_ms == FAR) | !eligible | (self.send.max != self.send.una) {
                 FAR
             } else {
-                self.keep_alive_from.saturating_add(self.keep_alive_ms)
+                let by_idle = self.keep_alive_from.saturating_add(self.keep_alive_ms);
+                if self.probes_unanswered > 0 {
+                    max64(by_idle, self.keep_alive_from.saturating_add(self.rto_ms()))
+                } else {
+                    by_idle
+                }
             };
         let owed = self.keep_alive_owed;
         self.keep_alive_at = if matches!(owed, KeepAlive::Owed) {
@@ -134,7 +139,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return self.outstanding_since.saturating_add(self.user_timeout_ms);
         }
         if (self.keep_alive_ms != FAR) & (self.probes_unanswered >= 2) {
-            return self.last_heard.saturating_add(self.user_timeout_ms);
+            let by_idle = self.last_heard.saturating_add(self.user_timeout_ms);
+            let by_rto = self.keep_alive_from.saturating_add(self.rto_ms());
+            return max64(by_idle, by_rto);
         }
         FAR
     }
@@ -149,7 +156,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.keep_alive_from = now;
         self.probes_unanswered = 0;
         self.keep_alive_owed = KeepAlive::No;
-        self.outstanding_since = now;
+        self.outstanding_since = if self.send.max > self.send.una {
+            self.retrans.una_since
+        } else {
+            now
+        };
         self.probe_answered = if self.send.window == 0 {
             Answered::Yes
         } else {
@@ -181,7 +192,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     pub const fn set_user_timeout(&mut self, timeout_ms: u64) {
         self.start_keeping();
         if self.user_timeout_ms == FAR {
-            self.outstanding_since = self.now;
+            self.outstanding_since = if self.send.max > self.send.una {
+                self.retrans.una_since
+            } else {
+                self.now
+            };
             self.last_heard = self.now;
         }
         self.user_timeout_ms = clamp_idle_ms(timeout_ms);
@@ -239,6 +254,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             if (self.send.window == 0) & matches!(answered, Answered::Yes) & synchronized {
                 self.outstanding_since = now;
             } else {
+                self.reports.close = if self.send.max > self.send.una {
+                    crate::conn::CloseReport::UserTimeout
+                } else {
+                    crate::conn::CloseReport::Aborted
+                };
+                self.reports.pending = true;
+                self.send.buffer.clear();
+                self.recv.buffer.clear();
+                self.recv.early.clear();
+                self.sacked.clear();
                 self.close_row();
                 return true;
             }
