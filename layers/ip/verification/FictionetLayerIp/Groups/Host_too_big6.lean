@@ -40,20 +40,17 @@ def Host.too_big6
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes)
   := do
+  let link ← lift (UScalar.cast .U32 self.config.mtu)
   let slot ← pmtu6_slot destination
   let entry ← Array.index_usize self.pmtu6 slot
-  let (c, estimate) ←
-    if entry.mtu = 0#u32
-    then
-      do
-      let estimate1 ← lift (UScalar.cast .U32 self.config.mtu)
-      ok (self.config, estimate1)
-    else ok (self.config, entry.mtu)
+  let estimate ← if entry.mtu = 0#u32
+                   then ok link
+                   else ok entry.mtu
   let after ← if mtu < estimate
                 then ok mtu
                 else ok estimate
   let a ←
     Array.update self.pmtu6 slot ({ mtu := after, too_big_at := now } : Pmtu6)
-  ok { self with config := c, pmtu6 := a }
+  ok { self with pmtu6 := a }
 
 end fictionet_layer_ip

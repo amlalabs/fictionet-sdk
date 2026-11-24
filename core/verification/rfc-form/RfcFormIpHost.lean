@@ -39,7 +39,9 @@ takes or gives is an input or output of an event the RFC allows:
 * an ICMP message the host decided to send leaves later, to a first hop of
   its path (`out`: `FirstHop`, `CacheAfterSend`, within both the link MTU
   and `sendLimit`, RFC 791 3.2, RFC 8201 1), or is dropped if the link below
-  refuses it (`outUnsent`, RFC 1122 3.2.2);
+  refuses it (`outUnsent`, RFC 1122 3.2.2), or, an ICMPv6 message longer than
+  its path allows after a Packet Too Big lowered the path's PMTU, is dropped
+  (`outTooBig`, RFC 8201 4, 5.4);
 * reassembly (`frag4`, `completeReasm4`, `expireReasm4`, `frag6`,
   `completeReasm6`, `expireReasm6`; RFC 1122 3.3.2, RFC 8200 4.5, RFC 5722 4)
   and IPsec SA management and processing (`ipsecInstall`, `ipsecIn`,
@@ -453,6 +455,10 @@ inductive Ev where
       (nextHop : List UInt8) (bytes tos : Nat)
   | out (now : Nat) (f : StackBoundary.Frame)
   | outUnsent (f : StackBoundary.Frame) (why : StackBoundary.SendRefusal)
+  /-- The first ICMPv6 message owed is longer than its path now allows, a
+  Packet Too Big having lowered the path's PMTU since it was decided: it is
+  dropped, not sent (RFC 8201 4, 5.4). -/
+  | outTooBig (now : Nat) (f : StackBoundary.Frame)
   | frag4 (now : Nat) (p : List UInt8) (link : StackBoundary.LinkCast)
   | completeReasm4 (k : Key) (full : List UInt8) (link : StackBoundary.LinkCast) (out : Upward)
   | completeReasmIcmp4 (now : Nat) (k : Key) (full : List UInt8) (link : StackBoundary.LinkCast)
@@ -530,6 +536,17 @@ RFC 8201 4:
   that is less than the IPv6 minimum link MTU, it must discard it.  A
   node must not reduce its estimate of the Path MTU below the IPv6
   minimum link MTU on receipt of a Packet Too Big message.
+
+RFC 8201 4:
+  After receiving a Packet Too Big message, a node must attempt to
+  avoid eliciting more such messages in the near future.  The node must
+  reduce the size of the packets it is sending along the path.
+
+RFC 8201 5.4:
+  A packetization layer (e.g., TCP) must use the PMTU for the path(s)
+  in use by a connection; it should not send segments that would result
+  in packets larger than the PMTU, except to probe during PMTU
+  Discovery (this probe packet must not be fragmented to the PMTU).
 
 RFC 4302 3.4.1:
   If required, reassembly is performed prior to AH processing.  If a
@@ -648,6 +665,11 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
           let is6 := decide (f.bytes.length ≥ 40 ∧ FictionetSpec.Ip.byteAt f.bytes 0 / 16 = 6)
           let k := if is6 then key6 f.bytes else key4 f.bytes
           FirstHop cfg q.paths k f.nextHop ∧
+          q' = { q with owed := rest }
+  | .outTooBig _ f, q' =>
+        ∃ rest, q.owed = f :: rest ∧
+          decide (f.bytes.length ≥ 40 ∧ FictionetSpec.Ip.byteAt f.bytes 0 / 16 = 6) = true ∧
+          q.paths.sendLimit cfg (key6 f.bytes) < f.bytes.length ∧
           q' = { q with owed := rest }
   | .frag4 now p link, q' =>
       q.held = none ∧
@@ -881,7 +903,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
   | .advice sense k, q' => ∃ paths, AdviceReceived cfg q.paths sense k paths ∧ q' = { q with paths := paths }
   | .linkFailure f, q' => ∃ paths, LinkFailureReceived q.paths f paths ∧ q' = { q with paths := paths }
   | .raise now k pmtu, q' => ∃ paths, PmtuRaised cfg q.paths now k pmtu paths ∧ q' = { q with paths := paths }
-  | .forget now k, q' => ∃ paths, PathForgotten q.paths now k paths ∧ q' = { q with paths := paths }
+  | .forget now k, q' => ∃ paths, PathForgotten cfg q.paths now k paths ∧ q' = { q with paths := paths }
   | .maxSizes k mmsR mmsS, q' => MaxSizes4 cfg q.paths k false mmsR mmsS ∧ q' = q
 
 /-- Control-only inputs for IP: only ICMPv4 packets, accepted ICMPv6 packets, or
@@ -945,7 +967,8 @@ def whole (cfg : HostConfig) (ch : Choices) : Rfc Ev Below Up FromTransport Down
       (fun
         | .reject6 now .. | .icmp4 now .. | .icmp6 now .. | .handBack4 now .. | .handBack6 now ..
         | .send4 now _ _ (.sent _ _) _ _ | .send6 now _ (_ :: _) _
-        | .out now .. | .frag4 now .. | .completeReasmIcmp4 now .. | .expireReasm4 now ..
+        | .out now .. | .outTooBig now .. | .frag4 now .. | .completeReasmIcmp4 now ..
+        | .expireReasm4 now ..
         | .frag6 now .. | .completeReasmIcmp6 now .. | .completeReasmReject6 now ..
         | .expireReasm6 now .. | .ipsecOut now .. | .raise now .. | .forget now .. => some now
         | _ => none) with

@@ -914,7 +914,7 @@ theorem r3_c4_positive_frag_icmp4_echo_reply :
           unfold key4Datagram; rw [hRepProps.1, hRepProps.2.1, hRepProps.2.2.2.2.1]
           unfold hostIp4 peerIp4; decide +kernel
         rw [hk]
-        unfold HostPaths.sendLimit HostPaths.estimate HostPaths.pathOf discovers firstHopMtu
+        unfold HostPaths.sendLimit HostPaths.estimate HostPaths.pmtuOf pmtuKey HostPaths.pathOf discovers firstHopMtu
           initPaths testCfg
         simp
       have hnoErr4 : ∀ e, ¬ Icmp4HasError dReq.payload e := by
@@ -1219,7 +1219,7 @@ theorem r3_c4_positive_frag_icmp6_echo_reply :
               withIcmp6Checksum hostIp6 peerIp6
             decide +kernel)
     · have hlim6 : min testCfg.mtu6 (initPaths.sendLimit testCfg (key6 icmp6ReplyBytes)) = 1280 := by
-        unfold HostPaths.sendLimit HostPaths.estimate HostPaths.pathOf discovers firstHopMtu
+        unfold HostPaths.sendLimit HostPaths.estimate HostPaths.pmtuOf pmtuKey HostPaths.pathOf discovers firstHopMtu
           initPaths testCfg key6
         simp
       rw [hlim6]
@@ -1529,7 +1529,7 @@ theorem r3_c5_positive_send6_df_mtu6_below_pmtu :
     Step testCfg testCh cached1500State (.send6 0 dfOversizeReq6 [] (.refused .tooLarge))
       cached1500State := by
   have hlim : cached1500Paths.sendLimit testCfg (sendKey dfOversizeReq6) = 1500 := by
-    unfold HostPaths.sendLimit HostPaths.estimate HostPaths.pathOf discovers cached1500Paths
+    unfold HostPaths.sendLimit HostPaths.estimate HostPaths.pmtuOf pmtuKey HostPaths.pathOf discovers cached1500Paths
       testCfg
     simp
   refine ⟨hlim, rfl, (fun h => nomatch h),
@@ -1760,11 +1760,11 @@ theorem r3_c6_positive_reduced_pmtu_echo_reply_and_out :
         (.out 11 echoRepFrame576)
         { pmtu576State with sent4 := [(11, dRep)] } := by
   have hlimIn : pmtu576Paths.sendLimit testCfg ⟨false, peerIp4, hostIp4, 0⟩ = 1500 := by
-    unfold HostPaths.sendLimit HostPaths.estimate HostPaths.pathOf discovers firstHopMtu
+    unfold HostPaths.sendLimit HostPaths.estimate HostPaths.pmtuOf pmtuKey HostPaths.pathOf discovers firstHopMtu
       pmtu576Paths kOutHP testCfg peerIp4 hostIp4
     decide +kernel
   have hlimOut : pmtu576Paths.sendLimit testCfg kOutHP = 576 := by
-    unfold HostPaths.sendLimit HostPaths.estimate HostPaths.pathOf discovers firstHopMtu
+    unfold HostPaths.sendLimit HostPaths.estimate HostPaths.pmtuOf pmtuKey HostPaths.pathOf discovers firstHopMtu
       pmtu576Paths kOutHP testCfg peerIp4 hostIp4
     decide +kernel
   have hreqBodyLen : (echoReqIcmpHdr ++ List.replicate 572 0).length = 580 := by
@@ -2415,7 +2415,7 @@ theorem r3_c6_positive_mtu68_carries4reply_frag_and_out :
           · rw [hnot6]
             simp only [Bool.false_eq_true, ↓reduceIte, errFrag0Frame, hk]
             have hl68 : initPaths.sendLimit cfg68 kOutHP = 68 := by
-              unfold HostPaths.sendLimit HostPaths.estimate HostPaths.pathOf discovers firstHopMtu
+              unfold HostPaths.sendLimit HostPaths.estimate HostPaths.pmtuOf pmtuKey HostPaths.pathOf discovers firstHopMtu
                 initPaths cfg68 testCfg kOutHP
               simp
             change errFrag0Bytes.length ≤ initPaths.sendLimit cfg68 kOutHP
@@ -2455,7 +2455,7 @@ theorem r3_c6_positive_mtu68_carries4reply_frag_and_out :
           · rw [hnot6]
             simp only [Bool.false_eq_true, ↓reduceIte, errFrag1Frame, hk]
             have hl68 : initPaths.sendLimit cfg68 kOutHP = 68 := by
-              unfold HostPaths.sendLimit HostPaths.estimate HostPaths.pathOf discovers firstHopMtu
+              unfold HostPaths.sendLimit HostPaths.estimate HostPaths.pmtuOf pmtuKey HostPaths.pathOf discovers firstHopMtu
                 initPaths cfg68 testCfg kOutHP
               simp
             change errFrag1Bytes.length ≤ initPaths.sendLimit cfg68 kOutHP
@@ -2520,7 +2520,7 @@ theorem r3_c6_negative_unfrag600_rejected :
           omega
         | cons _ _ => simp at hlen
   have hlimOut : pmtu576Paths.sendLimit testCfg kOutHP = 576 := by
-    unfold HostPaths.sendLimit HostPaths.estimate HostPaths.pathOf discovers firstHopMtu
+    unfold HostPaths.sendLimit HostPaths.estimate HostPaths.pmtuOf pmtuKey HostPaths.pathOf discovers firstHopMtu
       pmtu576Paths kOutHP testCfg peerIp4 hostIp4
     decide +kernel
   refine ⟨hnoCarries, ?_, ?_⟩
@@ -2906,7 +2906,7 @@ theorem r3_m6_positive_ipsecOut_real_io :
     · unfold EspPlaintextEncodes pl saOut4 saIn4 espOutPlaintext; decide +kernel
   · unfold testCfg espOutReq espOutFrame espOutOuterHdr espOutSealed espOutCipherTag; decide +kernel
   · have hlim : initPaths.sendLimit testCfg (sendKey espOutReq) = 1500 := by
-      unfold HostPaths.sendLimit HostPaths.estimate HostPaths.pathOf discovers firstHopMtu
+      unfold HostPaths.sendLimit HostPaths.estimate HostPaths.pmtuOf pmtuKey HostPaths.pathOf discovers firstHopMtu
         initPaths testCfg espOutReq sendKey
       simp
     change espOutFrame.bytes.length ≤ initPaths.sendLimit testCfg (sendKey espOutReq)

@@ -442,13 +442,10 @@ impl<M: Memory> Host<M> {
     #[cold]
     #[inline(never)]
     pub const fn too_big6(&mut self, now: u64, destination: u128, mtu: u32) {
+        let link = self.config.mtu as u32;
         let slot = pmtu6_slot(destination);
         let entry = self.pmtu6[slot];
-        let estimate = if entry.mtu == 0 {
-            self.config.mtu as u32
-        } else {
-            entry.mtu
-        };
+        let estimate = if entry.mtu == 0 { link } else { entry.mtu };
         let after = if mtu < estimate { mtu } else { estimate };
         self.pmtu6[slot] = Pmtu6 {
             mtu: after,
