@@ -2188,7 +2188,7 @@ theorem reasm_open_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     ∃ (idx : Usize) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
       reasm.Reassembly.open mem r key now timeout_ms = ok (idx, r') ∧
       idx.val ≤ r.count.val ∧
-      r'.count = r.count ∧ r'.data_max = r.data_max ∧
+      r'.count = r.count ∧ r'.data_max = r.data_max ∧ r'.holding = r.holding ∧
       (idx = r.count → r' = r ∧ (0 < r.data_max.val → ∀ ss,
         mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
         ∀ j < r.count.val, ∀ (hj : j < ss.val.length), (ss.val[j]'hj).phase ≠ .Free)) ∧
@@ -2209,7 +2209,7 @@ theorem reasm_open_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     exact hfresh q hmem
   obtain ⟨idx, r', hopen, hle, hcnt', hdm', hhold', hmem', hwf', hfull, hroom⟩ :=
     reasm_open_wf_spec mem r key now timeout_ms deadline hdlEq hinv.wf hcanon hfresh_wf
-  refine ⟨idx, r', hopen, hle, hcnt', hdm', hfull, ?_⟩
+  refine ⟨idx, r', hopen, hle, hcnt', hdm', hhold', hfull, ?_⟩
   intro hlt
   obtain ⟨hdm_pos, hearl', hss_eq⟩ := hroom hlt
   obtain ⟨ss, bs, hss, hbs, hcnt, _, hswfs, _, _⟩ := hinv.wf.memSlices

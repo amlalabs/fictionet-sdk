@@ -26,6 +26,7 @@ package layerIp where
 -- Foundation for IP's whole-host refinement against rfc/ip.
 @[default_target] lean_lib IpLayerWire
 @[default_target] lean_lib IpLayerRuns
+@[default_target] lean_lib IpLayerSound
 @[default_target] lean_lib IpLayerHost
 @[default_target] lean_lib IpLayerQueue
 @[default_target] lean_lib IpLayerReroute
