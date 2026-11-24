@@ -1,0 +1,419 @@
+import DnsEncEmitDefs
+import DnsEncEmitCopy
+import DnsEncEmitNext
+
+/-! # `WriteMessage::emit` with room for every piece
+
+`Piece::copy` writes a piece whole into `out` at `written` when it fits
+(`copy_piece`). Given room for all of them, `WriteMessage::emit` writes the
+header, then the pieces of a run of `Pieces::advance` moves, one after
+another, and reports the message complete once the moves reach section 4
+(`emit_pieces`). -/
+
+open Aeneas Aeneas.Std Result fictionet_proto_dns
+
+namespace DnsEncEmit
+
+open DnsEncWalk
+
+/-- The piece's octets are the ones written into `out` after `written`:
+the spec's `spec out'` is `out`'s octets with the piece spliced in. -/
+theorem copy_finish (x : dns_message.Piece) (bytes out out' : Slice U8) (written len : Usize)
+    (d : List U8) (hd : d.map (fun b : U8 => UInt8.ofBitVec b.bv) = pieceOcts bytes x)
+    (hl : len.val = d.length) (hfit : written.val + d.length ≤ out.length)
+    (hout : out'.val = out.val.setSlice! written.val d) :
+    len.val = (pieceOcts bytes x).length ∧ out'.length = out.length ∧
+      spec out' = (spec out).take written.val ++ pieceOcts bytes x ++
+        (spec out).drop (written.val + len.val) := by
+  have hlen : (pieceOcts bytes x).length = d.length := by rw [← hd, List.length_map]
+  refine ⟨by rw [hl, hlen], ?_, ?_⟩
+  · simp only [Slice.length, hout]
+    exact setSlice_length _ _ _
+  · rw [spec_val out', hout, map_setSlice _ _ _ _ hfit, hl, ← hd, spec_val out]
+
+/-- A `Header` piece: `Header::pz_write`, then `copy_fixed` of its twelve octets. -/
+theorem copy_header (h : dns_message.Header) (bytes out : Slice U8) (written : Usize)
+    (hroom : written.val + (pieceOcts bytes (.Header h)).length ≤ out.length) :
+    ∃ (len : Usize) (out' : Slice U8),
+      dns_message.Piece.copy (.Header h) bytes 0#usize out written = ok (some (len, true), out') ∧
+      len.val = (pieceOcts bytes (.Header h)).length ∧ out'.length = out.length ∧
+      spec out' = (spec out).take written.val ++ pieceOcts bytes (.Header h) ++
+        (spec out).drop (written.val + len.val) := by
+  have hd : (dns_message.Header.bytes h).map (fun b : U8 => UInt8.ofBitVec b.bv) =
+      pieceOcts bytes (.Header h) := rfl
+  have hl12 : (dns_message.Header.bytes h).length = 12 := dns_message.Header.bytes_length h
+  have h12 : (12#usize).val = 12 := rfl
+  have hroom' : written.val + 12 ≤ out.length := by
+    rw [← hd, List.length_map, hl12] at hroom
+    exact hroom
+  obtain ⟨out', hcf, hout', hol⟩ := copy_fixed_fit (dns_message.Header.toBytes h) out written
+    (by rw [h12]; exact hroom')
+  have hcopy : dns_message.Piece.copy (.Header h) bytes 0#usize out written =
+      ok (some (12#usize, true), out') := by
+    simp only [dns_message.Piece.copy]
+    rw [dns_message.Header.pz_write_eq]
+    simp only [bind_ok]
+    rw [hcf, bind_pair_ok]
+  have hout2 : out'.val = out.val.setSlice! written.val (dns_message.Header.bytes h) := by
+    rw [hout', dns_message.Header.toBytes_val]
+  obtain ⟨c1, c2, c3⟩ := copy_finish (.Header h) bytes out out' written 12#usize
+    (dns_message.Header.bytes h) hd (by rw [h12, hl12]) (by rw [hl12]; omega) hout2
+  exact ⟨12#usize, out', hcopy, c1, c2, c3⟩
+
+/-- A `Question` piece: its TYPE and CLASS, four octets by `copy_fixed`. -/
+theorem copy_question (kd cl : Std.U16) (bytes out : Slice U8) (written : Usize)
+    (hroom : written.val + (pieceOcts bytes (.Question kd cl)).length ≤ out.length) :
+    ∃ (len : Usize) (out' : Slice U8),
+      dns_message.Piece.copy (.Question kd cl) bytes 0#usize out written = ok (some (len, true), out') ∧
+      len.val = (pieceOcts bytes (.Question kd cl)).length ∧ out'.length = out.length ∧
+      spec out' = (spec out).take written.val ++ pieceOcts bytes (.Question kd cl) ++
+        (spec out).drop (written.val + len.val) := by
+  obtain ⟨a, b, hab, ha, hb⟩ := be16_octets kd
+  obtain ⟨c, d, hcd, hc, hd⟩ := be16_octets cl
+  have i0 : Array.index_usize (core.num.U16.to_be_bytes kd) 0#usize = ok a :=
+    index_usize_of _ _ _ (by simp [hab])
+  have i1 : Array.index_usize (core.num.U16.to_be_bytes kd) 1#usize = ok b :=
+    index_usize_of _ _ _ (by simp [hab])
+  have i2 : Array.index_usize (core.num.U16.to_be_bytes cl) 0#usize = ok c :=
+    index_usize_of _ _ _ (by simp [hcd])
+  have i3 : Array.index_usize (core.num.U16.to_be_bytes cl) 1#usize = ok d :=
+    index_usize_of _ _ _ (by simp [hcd])
+  have hkv : kd.val < 65536 := by scalar_tac
+  have hcv : cl.val < 65536 := by scalar_tac
+  have hm : [a, b, c, d].map (fun x : U8 => UInt8.ofBitVec x.bv) =
+      pieceOcts bytes (.Question kd cl) := by
+    have e1 := wire_two a b kd.val hkv ha hb
+    have e2 := wire_two c d cl.val hcv hc hd
+    simp only [pieceOcts]
+    rw [← e1, ← e2]
+    rfl
+  have hlen4 : (pieceOcts bytes (.Question kd cl)).length = 4 := by
+    rw [← hm, List.length_map]; rfl
+  have hfit : written.val + (Std.Array.make 4#usize [a, b, c, d] (by simp)).val.length ≤ out.length := by
+    rw [Std.Array.make_val, List.length_cons, List.length_cons, List.length_cons,
+      List.length_cons, List.length_nil]
+    rw [hlen4] at hroom
+    omega
+  obtain ⟨out', hcf, hout', hol⟩ := copy_fixed_fit (Std.Array.make 4#usize [a, b, c, d] (by simp))
+    out written (by rw [show (4#usize).val = 4 from rfl]; omega)
+  have hcopy : dns_message.Piece.copy (.Question kd cl) bytes 0#usize out written =
+      ok (some (4#usize, true), out') := by
+    simp only [dns_message.Piece.copy]
+    simp only [lift, bind_ok, i0, i1, i2, i3]
+    rw [hcf, bind_pair_ok]
+  have hout2 : out'.val = out.val.setSlice! written.val [a, b, c, d] := by
+    rw [hout', Std.Array.make_val]
+  obtain ⟨c1, c2, c3⟩ := copy_finish (.Question kd cl) bytes out out' written 4#usize
+    [a, b, c, d] hm (by rw [show (4#usize).val = 4 from rfl]; rfl)
+    (by rw [hlen4] at hroom; omega) hout2
+  exact ⟨4#usize, out', hcopy, c1, c2, c3⟩
+
+/-- A `Record` piece: TYPE, CLASS, TTL and RDLENGTH, ten octets by `copy_fixed`. -/
+theorem copy_record (kd cl : Std.U16) (ttl : Std.U32) (ln : Std.U16) (bytes out : Slice U8)
+    (written : Usize)
+    (hroom : written.val + (pieceOcts bytes (.Record kd cl ttl ln)).length ≤ out.length) :
+    ∃ (len : Usize) (out' : Slice U8),
+      dns_message.Piece.copy (.Record kd cl ttl ln) bytes 0#usize out written =
+        ok (some (len, true), out') ∧
+      len.val = (pieceOcts bytes (.Record kd cl ttl ln)).length ∧ out'.length = out.length ∧
+      spec out' = (spec out).take written.val ++ pieceOcts bytes (.Record kd cl ttl ln) ++
+        (spec out).drop (written.val + len.val) := by
+  obtain ⟨a, b, hab, ha, hb⟩ := be16_octets kd
+  obtain ⟨c, d, hcd, hc, hd⟩ := be16_octets cl
+  obtain ⟨e, f, g, k, htt, he, hf, hg, hk⟩ := be32_octets ttl
+  obtain ⟨m, n, hln, hm1, hn1⟩ := be16_octets ln
+  have i0 : Array.index_usize (core.num.U16.to_be_bytes kd) 0#usize = ok a :=
+    index_usize_of _ _ _ (by simp [hab])
+  have i1 : Array.index_usize (core.num.U16.to_be_bytes kd) 1#usize = ok b :=
+    index_usize_of _ _ _ (by simp [hab])
+  have i2 : Array.index_usize (core.num.U16.to_be_bytes cl) 0#usize = ok c :=
+    index_usize_of _ _ _ (by simp [hcd])
+  have i3 : Array.index_usize (core.num.U16.to_be_bytes cl) 1#usize = ok d :=
+    index_usize_of _ _ _ (by simp [hcd])
+  have i4 : Array.index_usize (core.num.U32.to_be_bytes ttl) 0#usize = ok e :=
+    index_usize_of _ _ _ (by simp [htt])
+  have i5 : Array.index_usize (core.num.U32.to_be_bytes ttl) 1#usize = ok f :=
+    index_usize_of _ _ _ (by simp [htt])
+  have i6 : Array.index_usize (core.num.U32.to_be_bytes ttl) 2#usize = ok g :=
+    index_usize_of _ _ _ (by simp [htt])
+  have i7 : Array.index_usize (core.num.U32.to_be_bytes ttl) 3#usize = ok k :=
+    index_usize_of _ _ _ (by simp [htt])
+  have i8 : Array.index_usize (core.num.U16.to_be_bytes ln) 0#usize = ok m :=
+    index_usize_of _ _ _ (by simp [hln])
+  have i9 : Array.index_usize (core.num.U16.to_be_bytes ln) 1#usize = ok n :=
+    index_usize_of _ _ _ (by simp [hln])
+  have hkv : kd.val < 65536 := by scalar_tac
+  have hcv : cl.val < 65536 := by scalar_tac
+  have htv : ttl.val < 2 ^ 32 := by scalar_tac
+  have hlv : ln.val < 65536 := by scalar_tac
+  have hm : [a, b, c, d, e, f, g, k, m, n].map (fun x : U8 => UInt8.ofBitVec x.bv) =
+      pieceOcts bytes (.Record kd cl ttl ln) := by
+    have e1 := wire_two a b kd.val hkv ha hb
+    have e2 := wire_two c d cl.val hcv hc hd
+    have e3 := wire_four e f g k ttl.val htv he hf hg hk
+    have e4 := wire_two m n ln.val hlv hm1 hn1
+    simp only [pieceOcts]
+    rw [← e1, ← e2, ← e3, ← e4]
+    rfl
+  have hlen10 : (pieceOcts bytes (.Record kd cl ttl ln)).length = 10 := by
+    rw [← hm, List.length_map]; rfl
+  have hroom10 : written.val + 10 ≤ out.length := by
+    have h10 := hroom
+    rw [hlen10] at h10
+    exact h10
+  obtain ⟨out', hcf, hout', hol⟩ := copy_fixed_fit
+    (Std.Array.make 10#usize [a, b, c, d, e, f, g, k, m, n] (by simp)) out written
+    (by simp; omega)
+  have hcopy : dns_message.Piece.copy (.Record kd cl ttl ln) bytes 0#usize out written =
+      ok (some (10#usize, true), out') := by
+    simp only [dns_message.Piece.copy]
+    simp only [lift, bind_ok, i0, i1, i2, i3, i4, i5, i6, i7, i8, i9]
+    rw [hcf, bind_pair_ok]
+  have hout2 : out'.val = out.val.setSlice! written.val [a, b, c, d, e, f, g, k, m, n] := by
+    rw [hout', Std.Array.make_val]
+  obtain ⟨c1, c2, c3⟩ := copy_finish (.Record kd cl ttl ln) bytes out out' written 10#usize
+    [a, b, c, d, e, f, g, k, m, n] hm (by rw [show (10#usize).val = 10 from rfl]; rfl)
+    (by simp; omega) hout2
+  exact ⟨10#usize, out', hcopy, c1, c2, c3⟩
+
+/-- A `Bytes` piece: the span of the caller's octets, `copy_part` of it. -/
+theorem copy_bytes (sp : fictionet_codec.parse.Span) (bytes out : Slice U8) (written : Usize)
+    (hok : PieceOk bytes (.Bytes sp))
+    (hroom : written.val + (pieceOcts bytes (.Bytes sp)).length ≤ out.length) :
+    ∃ (len : Usize) (out' : Slice U8),
+      dns_message.Piece.copy (.Bytes sp) bytes 0#usize out written = ok (some (len, true), out') ∧
+      len.val = (pieceOcts bytes (.Bytes sp)).length ∧ out'.length = out.length ∧
+      spec out' = (spec out).take written.val ++ pieceOcts bytes (.Bytes sp) ++
+        (spec out).drop (written.val + len.val) := by
+  have hok' : sp.start.val ≤ sp.end.val ∧ sp.end.val ≤ bytes.val.length := hok
+  obtain ⟨sub, hget, hsubv⟩ := get_range bytes sp.start sp.end hok'
+  have hspan : fictionet_codec.parse.Span.of sp bytes = ok (some sub) := by
+    unfold fictionet_codec.parse.Span.of
+    exact hget
+  have hsl : sub.val.length = sp.end.val - sp.start.val := by
+    rw [hsubv, List.length_take, List.length_drop]
+    have := hok'.2
+    omega
+  have hd : sub.val.map (fun x : U8 => UInt8.ofBitVec x.bv) = pieceOcts bytes (.Bytes sp) := by
+    rw [hsubv]
+    simp only [pieceOcts, Dns.slice, spec_val, List.map_take, List.map_drop]
+  have hlen : (pieceOcts bytes (.Bytes sp)).length = sub.val.length := by
+    rw [← hd, List.length_map]
+  obtain ⟨n, out', hn, hcp, hout', hol⟩ := copy_part_fit sub out written
+    (by rw [hlen] at hroom; exact hroom)
+  have hcopy : dns_message.Piece.copy (.Bytes sp) bytes 0#usize out written =
+      ok (some (n, true), out') := by
+    simp only [dns_message.Piece.copy]
+    simp only [bind_ok, hspan]
+    rw [hcp, bind_pair_ok]
+  obtain ⟨c1, c2, c3⟩ := copy_finish (.Bytes sp) bytes out out' written n sub.val hd
+    (by rw [hn]) (by rw [hlen] at hroom; omega) hout'
+  exact ⟨n, out', hcopy, c1, c2, c3⟩
+
+/-- `Piece::copy` writes a piece whole into `out` at `written` when it fits
+(`copy_piece`). -/
+theorem copy_piece (x : dns_message.Piece) (bytes out : Slice U8) (written : Usize)
+    (hok : PieceOk bytes x) (hroom : written.val + (pieceOcts bytes x).length ≤ out.length) :
+    ∃ (len : Usize) (out' : Slice U8),
+      dns_message.Piece.copy x bytes 0#usize out written = ok (some (len, true), out') ∧
+      len.val = (pieceOcts bytes x).length ∧ out'.length = out.length ∧
+      spec out' = (spec out).take written.val ++ pieceOcts bytes x ++
+        (spec out).drop (written.val + len.val) := by
+  cases x with
+  | Header h => exact copy_header h bytes out written hroom
+  | Question kd cl => exact copy_question kd cl bytes out written hroom
+  | Record kd cl ttl ln => exact copy_record kd cl ttl ln bytes out written hroom
+  | Bytes sp => exact copy_bytes sp bytes out written hok hroom
+
+/-- The loop with no piece left in the pieces: `Pieces::next` gives none, and
+the loop reports the message complete at the pieces' end state. -/
+theorem emit_loop_end (qs : Slice dns_message.Question) (an ns ar : Slice dns_message.Record)
+    (bytes : Slice U8) (ch : dns_message.Chains) (P P2 : dns_message.Pieces) (i written : Usize)
+    (out : Slice U8)
+    (hn : dns_message.Pieces.next P qs an ns ar bytes ch = ok (.Ok none, P2)) :
+    dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop none qs an ns ar bytes ch P i
+      out written = ok (written, true, P2, none, 0#usize, out) := by
+  rw [dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop, Library.option_take, hn]
+  simp only [bind_ok]
+  rfl
+
+/-- One piece of the loop: `Pieces::next` gives it, `Piece::copy` writes it
+whole, and the loop goes on from the state the piece leaves. -/
+theorem emit_loop_step (qs : Slice dns_message.Question) (an ns ar : Slice dns_message.Record)
+    (bytes : Slice U8) (ch : dns_message.Chains) (P P1 : dns_message.Pieces)
+    (x : dns_message.Piece) (i written len : Usize) (out out1 : Slice U8)
+    (hn : dns_message.Pieces.next P qs an ns ar bytes ch = ok (.Ok (some x), P1))
+    (hc : dns_message.Piece.copy x bytes 0#usize out written = ok (some (len, true), out1)) :
+    dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop none qs an ns ar bytes ch P i
+      out written =
+    dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop none qs an ns ar bytes ch P1
+      (core.num.Usize.saturating_add 0#usize len) out1
+      (core.num.Usize.saturating_add written len) := by
+  rw [dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop, Library.option_take]
+  change (do let (r, p1) ← dns_message.Pieces.next P qs an ns ar bytes ch; (match r with | core.result.Result.Ok piece => (match piece with | none => ok (written, true, p1, none, 0#usize, out) | some piece1 => (do let (o3, out1) ← dns_message.Piece.copy piece1 bytes 0#usize out written; (match o3 with | none => ok (written, true, p1, none, 0#usize, out1) | some p2 => (match p2 with | (take, complete) => (do let i1 ← lift (core.num.Usize.saturating_add 0#usize take); let written1 ← lift (core.num.Usize.saturating_add written take); if complete = true then dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop none qs an ns ar bytes ch p1 i1 out1 written1 else ok (written1, false, p1, piece, i1, out1)))))) | core.result.Result.Err _ => ok (written, true, p1, none, 0#usize, out)) : Result _) = _
+  rw [hn, bind_pair_ok]
+  dsimp only
+  rw [hc, bind_pair_ok]
+  dsimp only
+  simp only [lift, bind_ok, ↓reduceIte]
+
+/-- Splicing a piece `A` into `S` at `w`, then `B` after it: the octets
+of `S` with `A ++ B` written at `w`. -/
+theorem splice_spec {α : Type} (S A B : List α) (w : Nat)
+    (hw : w + A.length + B.length ≤ S.length) :
+    List.take (w + A.length) (List.take w S ++ A ++ List.drop (w + A.length) S) ++ B ++
+      List.drop (w + A.length + B.length) (List.take w S ++ A ++ List.drop (w + A.length) S) =
+    List.take w S ++ (A ++ B) ++ List.drop (w + (A.length + B.length)) S := by
+  have hlt : (List.take w S).length = w := List.length_take_of_le (by omega)
+  have h1 : List.take (w + A.length) (List.take w S ++ A ++ List.drop (w + A.length) S) =
+      List.take w S ++ A :=
+    List.take_left' (by simp only [List.length_append, hlt])
+  have h2 : List.drop (w + A.length + B.length)
+      (List.take w S ++ A ++ List.drop (w + A.length) S) = List.drop B.length
+      (List.drop (w + A.length) S) := by
+    rw [List.drop_append, List.drop_eq_nil_of_le (by simp only [List.length_append, hlt]; omega),
+      List.nil_append,
+      show w + A.length + B.length - (List.take w S ++ A).length = B.length by
+        simp only [List.length_append, hlt]; omega]
+  rw [h1, h2, List.drop_drop]
+  rw [show w + (A.length + B.length) = w + A.length + B.length by omega]
+  simp only [List.append_assoc]
+
+/-- The loop over a run of pieces: it writes them whole one after another,
+from `written`, and ends at the run's end state, reporting the message
+complete. -/
+theorem emit_loop_adv (qs : Slice dns_message.Question) (an ns ar : Slice dns_message.Record)
+    (bytes : Slice U8) (ch : dns_message.Chains) (ps : List dns_message.Piece) :
+    ∀ (P P2 : dns_message.Pieces) (i written : Usize) (out : Slice U8),
+      Adv qs an ns ar bytes ch P ps P2 → 4 ≤ P2.section.val → P.header = none →
+      (∀ x ∈ ps, PieceOk bytes x) →
+      written.val + (ps.flatMap (pieceOcts bytes)).length ≤ out.length →
+      ∃ (w : Usize) (out' : Slice U8),
+        w.val = written.val + (ps.flatMap (pieceOcts bytes)).length ∧
+        dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop none qs an ns ar bytes ch
+          P i out written = ok (w, true, P2, none, 0#usize, out') ∧
+        spec out' = (spec out).take written.val ++ ps.flatMap (pieceOcts bytes) ++
+          (spec out).drop (written.val + (ps.flatMap (pieceOcts bytes)).length) := by
+  induction ps with
+  | nil =>
+    intro P P2 i written out hadv hend hh _ _
+    have hnl := (next_of_adv qs an ns ar bytes ch P P2 [] hadv hend).1 rfl
+    have hnext := next_of_loop qs an ns ar bytes ch P P2 none hh hnl
+    refine ⟨written, out, by simp, emit_loop_end qs an ns ar bytes ch P P2 i written out hnext, ?_⟩
+    simp [List.take_append_drop]
+  | cons x ps ih =>
+    intro P P2 i written out hadv hend hh hok hroom
+    obtain ⟨-, hx⟩ := next_of_adv qs an ns ar bytes ch P P2 (x :: ps) hadv hend
+    obtain ⟨P1, hnl, hadv1, hh1⟩ := hx x ps rfl
+    have hnext := next_of_loop qs an ns ar bytes ch P P1 (some x) hh hnl
+    have hflat : (x :: ps).flatMap (pieceOcts bytes) =
+        pieceOcts bytes x ++ ps.flatMap (pieceOcts bytes) := by
+      simp [List.flatMap_cons]
+    have hpx : PieceOk bytes x := hok x List.mem_cons_self
+    have hroom2 : written.val + ((pieceOcts bytes x).length +
+        (ps.flatMap (pieceOcts bytes)).length) ≤ out.length := by
+      rw [hflat, List.length_append] at hroom
+      exact hroom
+    have hroomx : written.val + (pieceOcts bytes x).length ≤ out.length := by
+      omega
+    obtain ⟨len, out1, hc, hl, hol, hsp⟩ := copy_piece x bytes out written hpx hroomx
+    have hstep := emit_loop_step qs an ns ar bytes ch P P1 x i written len out out1 hnext hc
+    have hlen_le : written.val + len.val ≤ out.val.length := by
+      rw [hl]
+      exact hroomx
+    have hsat : (core.num.Usize.saturating_add written len).val = written.val + len.val :=
+      sat_add_eq _ _ (by have := Slice.length_ineq out; omega)
+    have hroom1 : (core.num.Usize.saturating_add written len).val +
+        (ps.flatMap (pieceOcts bytes)).length ≤ out1.length := by
+      rw [hsat, hol]
+      omega
+    obtain ⟨w, out', hw, hel, hsp'⟩ := ih P1 P2 (core.num.Usize.saturating_add 0#usize len)
+      (core.num.Usize.saturating_add written len) out1 hadv1 hend (hh1.trans hh)
+      (fun y hy => hok y (List.mem_cons_of_mem _ hy)) hroom1
+    refine ⟨w, out', ?_, ?_, ?_⟩
+    · rw [hw, hsat, hl, hflat, List.length_append]
+      omega
+    · rw [hstep]
+      exact hel
+    · rw [hsp', hsat, hsp, hl, hflat, List.length_append]
+      have hS : written.val + (pieceOcts bytes x).length + (ps.flatMap (pieceOcts bytes)).length ≤
+          (spec out).length := by
+        rw [spec_val, List.length_map]
+        have h3 : written.val + ((pieceOcts bytes x).length +
+            (ps.flatMap (pieceOcts bytes)).length) ≤ out.val.length := hroom2
+        omega
+      exact splice_spec (spec out) (pieceOcts bytes x) (ps.flatMap (pieceOcts bytes)) written.val hS
+
+/-- A six-tuple bound from `ok` is the body at its components. -/
+theorem bind_six_ok {α1 α2 α3 α4 α5 α6 β : Type} (x1 : α1) (x2 : α2) (x3 : α3) (x4 : α4)
+    (x5 : α5) (x6 : α6) (K : α1 → α2 → α3 → α4 → α5 → α6 → Result β) :
+    (do let (a, b, c, d, e, f) ← ok (x1, x2, x3, x4, x5, x6); K a b c d e f : Result β) =
+      K x1 x2 x3 x4 x5 x6 := by
+  simp only [bind_ok]
+  rfl
+
+/-- With a header, `Pieces::next` gives the header piece and the pieces with
+no header. -/
+theorem next_header (qs : Slice dns_message.Question) (an ns ar : Slice dns_message.Record)
+    (bytes : Slice U8) (ch : dns_message.Chains) (P : dns_message.Pieces)
+    (h : dns_message.Header) (hh : P.header = some h) :
+    dns_message.Pieces.next P qs an ns ar bytes ch =
+      ok (.Ok (some (.Header h)), { P with header := none }) := by
+  unfold dns_message.Pieces.next
+  rw [hh, Library.option_take]
+  rfl
+
+theorem emit_pieces (w : dns_message.WriteMessage) (out : Slice U8) (h : dns_message.Header)
+    (ps : List dns_message.Piece) (p2 : dns_message.Pieces)
+    (hcur : w.current = none) (hhdr : w.pieces.header = some h)
+    (hadv : Adv w.questions w.answers w.authorities w.additionals w.bytes w.chains
+      { w.pieces with header := none } ps p2)
+    (hend : 4 ≤ p2.section.val) (hok : ∀ x ∈ ps, PieceOk w.bytes x)
+    (hroom : ((.Header h :: ps).flatMap (pieceOcts w.bytes)).length ≤ out.length)
+    (hmax : out.length + 65600 ≤ Usize.max) :
+    ∃ (n : Usize) (w' : dns_message.WriteMessage) (out' : Slice U8),
+      dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit w out = ok ((n, true), w', out') ∧
+      n.val = ((.Header h :: ps).flatMap (pieceOcts w.bytes)).length ∧
+      (spec out').take n.val = (.Header h :: ps).flatMap (pieceOcts w.bytes) := by
+  have _hmax_unused := hmax
+  have hnext := next_header w.questions w.answers w.authorities w.additionals w.bytes w.chains
+    w.pieces h hhdr
+  have hroomh : (0#usize).val + (pieceOcts w.bytes (.Header h)).length ≤ out.length := by
+    have h0 : (0#usize).val = 0 := rfl
+    rw [h0, Nat.zero_add]
+    simp only [List.flatMap_cons, List.length_append] at hroom
+    omega
+  obtain ⟨len, out1, hc, hl, hol, hsp⟩ := copy_header h w.bytes out 0#usize hroomh
+  have hstep := emit_loop_step w.questions w.answers w.authorities w.additionals w.bytes w.chains
+    w.pieces { w.pieces with header := none } (.Header h) w.at 0#usize len out out1 hnext hc
+  have h0 : (0#usize).val = 0 := rfl
+  have hsa : (core.num.Usize.saturating_add 0#usize len).val = len.val := by
+    rw [sat_add_eq _ _ (by scalar_tac), h0, Nat.zero_add]
+  have hh' : ({ w.pieces with header := none } : dns_message.Pieces).header = none := rfl
+  have hroom1 : (core.num.Usize.saturating_add 0#usize len).val +
+      (ps.flatMap (pieceOcts w.bytes)).length ≤ out1.length := by
+    rw [hsa, hol]
+    simp only [List.flatMap_cons, List.length_append] at hroom
+    omega
+  obtain ⟨w', out', hw, hel, hsp'⟩ := emit_loop_adv w.questions w.answers w.authorities
+    w.additionals w.bytes w.chains ps { w.pieces with header := none } p2
+    (core.num.Usize.saturating_add 0#usize len) (core.num.Usize.saturating_add 0#usize len) out1
+    hadv hend hh' hok hroom1
+  have hS1 : spec out1 = pieceOcts w.bytes (.Header h) ++ (spec out).drop len.val := by
+    rw [hsp, h0, Nat.zero_add, List.take_zero, List.nil_append]
+  have hlen_h : (pieceOcts w.bytes (.Header h)).length = len.val := hl.symm
+  have hT : List.take len.val (spec out1) = pieceOcts w.bytes (.Header h) := by
+    rw [hS1]
+    exact List.take_left' hlen_h
+  refine ⟨w', { w with pieces := p2, current := none, «at» := 0#usize }, out', ?_, ?_, ?_⟩
+  · unfold dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit
+    rw [hcur, hstep, hel, bind_six_ok]
+  · rw [hw, hsa]
+    simp only [List.flatMap_cons, List.length_append]
+    omega
+  · rw [hw, hsp', hsa, hT]
+    rw [List.take_left' (l₁ := pieceOcts w.bytes (.Header h) ++
+      (ps.flatMap (pieceOcts w.bytes))) (by simp [List.length_append, hlen_h])]
+    simp [List.flatMap_cons]
+
+end DnsEncEmit

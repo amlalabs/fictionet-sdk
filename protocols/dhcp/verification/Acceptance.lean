@@ -348,11 +348,14 @@ rules on the messages an engine builds, which live in `engines/dhcp`. -/
   -- DHCPINFORM, agreement with the offer, T1 and T2 present); not covered in
   -- `engines/dhcp` either.
   Dhcp.ServerSendShould => not covered
-  -- The option values a server is configured with and returns (address-list
-  -- order, static route order, vendor information in option 43 and its
-  -- encapsulation); not covered in `engines/dhcp` either.
+  -- The order of the address lists and static routes a server returns:
+  -- engine theorem `DhcpEngineRfc.server_shoulds_rfc` (every reply of every
+  -- run of the server keeps the order of the values the RFC 2131 section
+  -- 4.3.1 rules select for the client).
   Dhcp.PreferenceOrderShould => not covered
   Dhcp.StaticRouteOrderShould => not covered
+  -- Vendor information in option 43 and its encapsulation; not covered in
+  -- `engines/dhcp` either.
   Dhcp.VendorReplyShould => not covered
   Dhcp.VendorEncapsulationShould => not covered
   -- Helpers of the engine rules above: `FieldContent.altOf` is used only by
