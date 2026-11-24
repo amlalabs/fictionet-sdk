@@ -114,3 +114,12 @@ package protoDns where
 
 -- The encoder's pass over RDATA written in full: rdata_check and rdata_walk.
 @[default_target] lean_lib DnsEncRData
+
+-- One record's check in Message::emitter, against recCheck.
+@[default_target] lean_lib DnsEncCheckRec
+
+-- The loops of the checks: questions, and records folded through recCheck.
+@[default_target] lean_lib DnsEncCheckLoop
+
+-- Message::emitter on fields that stand for a message.
+@[default_target] lean_lib DnsEncCheck
