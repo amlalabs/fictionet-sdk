@@ -1084,6 +1084,7 @@ theorem open_active_ok_spec {B E : Type}
       c'.send.buffer.storage = c.send.buffer.storage ∧
       c'.send.buffer.start = 0#usize ∧
       c'.send.buffer.len = 0#usize ∧
+      c'.recv.irs = seq.CYCLE ∧
       c'.recv.next = seq.CYCLE ∧
       c'.recv.edge = seq.CYCLE ∧
       c'.recv.buffer.storage = c.recv.buffer.storage ∧
@@ -1094,6 +1095,26 @@ theorem open_active_ok_spec {B E : Type}
       c'.recv.fin = false ∧
       c'.sacked.rows = c.sacked.rows ∧
       c'.sacked.len = 0#usize ∧
+      c'.nagle = conn.Nagle.On ∧
+      c'.idle = conn.Idle.Off ∧
+      c'.ack_delay_ms = 0#u64 ∧
+      c'.keep_alive_ms = seq.FAR ∧
+      c'.user_timeout_ms = seq.FAR ∧
+      c'.keep_alive_at = seq.FAR ∧
+      c'.user_timeout_at = seq.FAR ∧
+      c'.retrans.r1_ms = conn.RetransLimits.DEFAULT.r1_ms ∧
+      c'.retrans.r2_ms = conn.RetransLimits.DEFAULT.r2_ms ∧
+      c'.retrans.r2_syn_ms = conn.RetransLimits.DEFAULT.r2_syn_ms ∧
+      c'.retrans.una_since = now ∧
+      c'.retrans.r1_advised = false ∧
+      c'.retrans.negative_advice_owed = false ∧
+      c'.tos = 0#u8 ∧
+      c'.hop_limit = none ∧
+      c'.reports.enabled = conn.ReportSwitch.On ∧
+      c'.challenge = conn.ChallengeLimit.DEFAULT ∧
+      c'.ecn = conn.EcnState.OFF ∧
+      c'.cc = conn.Cc.DEFAULT ∧
+      c'.offer_timestamps = false ∧
       c'.agreed.receive_shift.val ≤ 14 ∧
       c'.agreed.receive_shift.val = tcpShiftFor (lw.view c.recv.buffer.storage).length ∧
       0 < c'.congestion.mss.val ∧
@@ -1108,6 +1129,17 @@ theorem open_active_ok_spec {B E : Type}
       (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
   unfold user.Conn.open_active
   rw [href, bind_ok]
+  obtain ⟨m0, hres, -⟩ := reset_settings_spec bR bM eR eM c
+  rw [hres, bind_ok]
+  let c0 : conn.Conn B E :=
+    { c with
+      nagle := conn.Nagle.On, idle := conn.Idle.Off, ack_delay_ms := 0#u64,
+      keep_alive_ms := seq.FAR, user_timeout_ms := seq.FAR,
+      keep_alive_at := seq.FAR, user_timeout_at := seq.FAR,
+      retrans := conn.RetransLimits.DEFAULT, tos := 0#u8, hop_limit := none,
+      reports := { c.reports with enabled := conn.ReportSwitch.On },
+      challenge := conn.ChallengeLimit.DEFAULT, ecn := conn.EcnState.OFF,
+      cc := conn.Cc.DEFAULT, offer_timestamps := false, cold_mask := m0 }
   obtain ⟨pc, hpc, hpc_le⟩ := pseudo_const_spec ends.network
   rw [hpc, bind_ok]
   simp only [lift, bind_ok]
@@ -1122,13 +1154,57 @@ theorem open_active_ok_spec {B E : Type}
   obtain ⟨ml, hml, -⟩ := max_segment_len_spec ends.network
   rw [hml, bind_ok]
   obtain ⟨s1, hs1, -, h1_gen, h1_ends, -, h1_op, -, h1_now, h1_owes, h1_txb, h1_txm,
-      h1_ack, h1_isn, h1_rst, -, h1_iss, h1_una, h1_nxt, h1_max, h1_wnd, h1_mwnd,
+      h1_ack, h1_isn, h1_rst, h1_rep, h1_iss, h1_una, h1_nxt, h1_max, h1_wnd, h1_mwnd,
       h1_fin, h1_sbs, h1_sbst, h1_sbl, h1_rbs, h1_rbst, h1_rbl, h1_er, h1_el, h1_rf,
       h1_sr, h1_sl, h1_shle, h1_sheq, -, -, -, -, -, h1_tr, h1_tp, h1_ttw, h1_ta, h1_tw, h1_cd⟩ :=
     start_sending_spec bR bM eR eM lw
-      { c with
+      { c0 with
         owes := true, now := now, ends := ends, tx_base_sum := i4, tx_max_len := ml,
-        opened := .Active, generation := core.num.U64.wrapping_add c.generation 1#u64 }
+        opened := .Active, generation := core.num.U64.wrapping_add c0.generation 1#u64 }
+  have hc_cl : c.state = .Closed ∨ c.state = .Listen := by
+    unfold user.Conn.open_active_refusal at href
+    cases hst : c.state <;> simp [hst] at href
+    · exact Or.inl rfl
+    · exact Or.inr rfl
+  have h1_set : s1.nagle = conn.Nagle.On ∧ s1.idle = conn.Idle.Off ∧
+      s1.ack_delay_ms = 0#u64 ∧ s1.keep_alive_ms = seq.FAR ∧
+      s1.user_timeout_ms = seq.FAR ∧ s1.keep_alive_at = seq.FAR ∧
+      s1.user_timeout_at = seq.FAR ∧
+      s1.retrans.r1_ms = conn.RetransLimits.DEFAULT.r1_ms ∧
+      s1.retrans.r2_ms = conn.RetransLimits.DEFAULT.r2_ms ∧
+      s1.retrans.r2_syn_ms = conn.RetransLimits.DEFAULT.r2_syn_ms ∧
+      s1.retrans.una_since = now ∧
+      s1.retrans.r1_advised = false ∧
+      s1.retrans.negative_advice_owed = false ∧
+      s1.tos = 0#u8 ∧ s1.hop_limit = none ∧ s1.challenge = conn.ChallengeLimit.DEFAULT ∧
+      s1.ecn = conn.EcnState.OFF ∧ s1.cc = conn.Cc.DEFAULT ∧ s1.offer_timestamps = false := by
+    unfold user.Conn.start_sending at hs1
+    obtain ⟨start, hst, -⟩ := seat_iss_spec bR bM eR eM _ 0#u32
+    rw [hst, bind_ok] at hs1
+    unfold assemble.Runs.clear ring.Ring.clear ring.Ring.capacity at hs1
+    simp only [bind_ok, lw.as_ref] at hs1
+    obtain ⟨sh, hsh, -, -⟩ := shift_for_spec (Slice.len (lw.view c0.recv.buffer.storage))
+    rw [hsh, bind_ok] at hs1
+    have hdef : ∃ tc, fictionet_core.rtt.TcpConfig.Insts.CoreDefaultDefault.default = ok tc := ⟨_, rfl⟩
+    obtain ⟨tc, htc⟩ := hdef
+    rw [htc, bind_ok] at hs1
+    have hrtt : ∃ t, fictionet_core.rtt.Tcp.new tc = ok t := by
+      unfold fictionet_core.rtt.Tcp.new; simp only [lift, bind_ok]; exact ⟨_, rfl⟩
+    obtain ⟨t, ht⟩ := hrtt
+    rw [ht, bind_ok] at hs1
+    obtain ⟨cg, hcg, -, -, -, -, -, -, -⟩ := congestion_opened_spec conn.DEFAULT_MSS_V4 start .Partial
+      (by simp [conn.DEFAULT_MSS_V4])
+    rw [hcg, bind_ok] at hs1
+    simp only [lift, bind_ok] at hs1
+    unfold alive.Conn.start_idle at hs1
+    obtain ⟨ka, ut, idle1, w, harm, -, -, hcl_far⟩ := arm_idle_spec bR bM eR eM _
+    rw [harm, bind_ok] at hs1
+    obtain ⟨hka, hut, -⟩ := hcl_far hc_cl
+    obtain ⟨m1, hm1, -⟩ := refresh_cold_mask_spec bR bM eR eM _
+    rw [hm1] at hs1
+    obtain rfl := TcpLayerScoreboard.ok_inj hs1
+    exact ⟨rfl, rfl, rfl, rfl, rfl, hka, hut, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      by simp [c0, conn.EcnState.OFF], by simp [c0, conn.Cc.DEFAULT], rfl⟩
   rw [hs1, bind_ok]
   have hmss : ∃ r_mss s_mss : U64,
       user.Conn.mss_for bR bM eR eM ends.network = ok (r_mss, s_mss) ∧
@@ -1147,8 +1223,16 @@ theorem open_active_ok_spec {B E : Type}
     ⟨⟨pc, by rw [h1_ends]; exact hpc, by rw [h1_txb, h1_ends, hi4v, hi2v, hlp, hrp]⟩,
      by rw [h1_ends, h1_txm]; exact hml⟩,
     h1_ack, h1_isn, h1_rst, rfl, h1_iss, h1_una, h1_nxt, h1_max, h1_wnd, h1_mwnd,
-    h1_fin, h1_sbs, h1_sbst, h1_sbl, rfl, rfl, h1_rbs, h1_rbst, h1_rbl, h1_er, h1_el, h1_rf,
-    h1_sr, h1_sl, h1_shle, h1_sheq,
+    h1_fin, h1_sbs, h1_sbst, h1_sbl, rfl, rfl, rfl, h1_rbs, h1_rbst, h1_rbl, h1_er, h1_el, h1_rf,
+    h1_sr, h1_sl,
+    h1_set.1, h1_set.2.1, h1_set.2.2.1, h1_set.2.2.2.1, h1_set.2.2.2.2.1, h1_set.2.2.2.2.2.1,
+    h1_set.2.2.2.2.2.2.1, h1_set.2.2.2.2.2.2.2.1, h1_set.2.2.2.2.2.2.2.2.1,
+    h1_set.2.2.2.2.2.2.2.2.2.1, h1_set.2.2.2.2.2.2.2.2.2.2.1, h1_set.2.2.2.2.2.2.2.2.2.2.2.1,
+    h1_set.2.2.2.2.2.2.2.2.2.2.2.2.1, h1_set.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+    h1_set.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, by simp [h1_rep, c0],
+    h1_set.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, h1_set.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+    h1_set.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, h1_set.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2,
+    h1_shle, h1_sheq,
     by rw [hcg_mss]; exact hsm_pos, hcg_cwnd hsm_pos,
     h1_tr, h1_tp, h1_ttw, h1_ta, h1_tw, (cold_mask_val_and_eq hcd).trans h1_cd⟩
 

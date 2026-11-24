@@ -120,6 +120,107 @@ theorem refresh_cold_mask_spec {B E : Type}
     simp only [bind_ok, uncurry_apply_pair] <;>
     exact h1 _ _ _ _ _ _ _ _ _ _ hee.symm hea.symm hcc.symm
 
+/-- Total specification of `user.Conn.reset_settings`: resets all per-connection
+settings to their `Conn::closed` defaults and refreshes `cold_mask` preserving
+`COLD_DEFERRED`. -/
+theorem reset_settings_spec {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) :
+    ∃ mask : U8,
+      user.Conn.reset_settings bR bM eR eM c =
+        ok { c with
+             nagle := conn.Nagle.On,
+             idle := conn.Idle.Off,
+             ack_delay_ms := 0#u64,
+             keep_alive_ms := seq.FAR,
+             user_timeout_ms := seq.FAR,
+             keep_alive_at := seq.FAR,
+             user_timeout_at := seq.FAR,
+             retrans := conn.RetransLimits.DEFAULT,
+             tos := 0#u8,
+             hop_limit := none,
+             reports := { c.reports with enabled := conn.ReportSwitch.On },
+             challenge := conn.ChallengeLimit.DEFAULT,
+             ecn := conn.EcnState.OFF,
+             cc := conn.Cc.DEFAULT,
+             offer_timestamps := false,
+             cold_mask := mask } ∧
+      (mask &&& conn.COLD_DEFERRED) = (c.cold_mask &&& conn.COLD_DEFERRED) := by
+  unfold user.Conn.reset_settings
+  exact refresh_cold_mask_spec bR bM eR eM _
+
+theorem open_passive_spec {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (port : U16) (bound : conn.Bound) :
+    ∃ r row', user.Conn.open_passive bR bM eR eM row port bound = ok (r, row') ∧
+      (row.state = .Closed →
+        r = .Ok () ∧
+        row'.state = .Listen ∧
+        row'.ends.local_port = port ∧
+        row'.ends.remote_port = 0#u16 ∧
+        row'.bound = bound ∧
+        row'.opened = .Passive ∧
+        row'.generation = core.num.U64.wrapping_add row.generation 1#u64 ∧
+        row'.owes = row.owes ∧
+        row'.now = row.now ∧
+        row'.nagle = conn.Nagle.On ∧
+        row'.idle = conn.Idle.Off ∧
+        row'.ack_delay_ms = 0#u64 ∧
+        row'.keep_alive_ms = seq.FAR ∧
+        row'.user_timeout_ms = seq.FAR ∧
+        row'.keep_alive_at = seq.FAR ∧
+        row'.user_timeout_at = seq.FAR ∧
+        row'.retrans = conn.RetransLimits.DEFAULT ∧
+        row'.tos = 0#u8 ∧
+        row'.hop_limit = none ∧
+        row'.challenge = conn.ChallengeLimit.DEFAULT ∧
+        row'.ecn = conn.EcnState.OFF ∧
+        row'.cc = conn.Cc.DEFAULT ∧
+        row'.offer_timestamps = false ∧
+        row'.reset = row.reset ∧
+        row'.reports = { row.reports with enabled := conn.ReportSwitch.On } ∧
+        row'.timers = conn.Timers.NONE ∧
+        row'.ack_owed = false ∧
+        row'.send.fin = conn.Fin.None ∧
+        row'.recv.fin = false ∧
+        row'.send.buffer.storage = row.send.buffer.storage ∧
+        row'.send.buffer.start = 0#usize ∧
+        row'.send.buffer.len = 0#usize ∧
+        row'.recv.buffer.storage = row.recv.buffer.storage ∧
+        row'.recv.buffer.start = 0#usize ∧
+        row'.recv.buffer.len = 0#usize ∧
+        row'.recv.early.rows = row.recv.early.rows ∧
+        row'.recv.early.len = 0#usize ∧
+        row'.sacked = row.sacked ∧
+        (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0) ∧
+      (row.state = .Listen → r = .Err .RemoteSocketUnspecified ∧ row' = row) ∧
+      (HasFourTuple row.state → r = .Err .ConnectionAlreadyExists ∧ row' = row) := by
+  unfold user.Conn.open_passive user.Conn.open_passive_refusal
+  cases hst : row.state with
+  | Closed =>
+    simp only [lift, bind_ok]
+    obtain ⟨m, hm, -⟩ := reset_settings_spec bR bM eR eM row
+    rw [hm, bind_ok]
+    unfold arrive.Conn.listen_again ring.Ring.clear assemble.Runs.clear
+    simp only [lift, bind_ok]
+    refine ⟨.Ok (), _, rfl, (fun _ => ?_), (fun h => by cases h), (fun h => by simp [HasFourTuple] at h)⟩
+    refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      rfl, rfl, rfl, ?_⟩
+    have h1 : (m &&& ~~~conn.COLD_DEFERRED).val = (m.bv &&& ~~~conn.COLD_DEFERRED.bv).toNat := rfl
+    have h2 : conn.COLD_DEFERRED.val = conn.COLD_DEFERRED.bv.toNat := rfl
+    rw [h1, h2, ← BitVec.toNat_and, BitVec.and_assoc]
+    have hzero : (~~~conn.COLD_DEFERRED.bv &&& conn.COLD_DEFERRED.bv) = 0#8 := by ext i; simp
+    rw [hzero, BitVec.and_zero]; rfl
+  | Listen =>
+    exact ⟨.Err .RemoteSocketUnspecified, row, by simp, (fun h => by cases h), (fun _ => ⟨rfl, rfl⟩),
+      (fun h => by simp [HasFourTuple] at h)⟩
+  | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
+    exact ⟨.Err .ConnectionAlreadyExists, row, by simp, (fun h => by cases h),
+      (fun h => by cases h), (fun _ => ⟨rfl, rfl⟩)⟩
+
 /-! ## `output.shift_for` -/
 
 private theorem shift_for_loop_spec (capacity : Usize) :
@@ -563,7 +664,7 @@ theorem call_refused_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
        exact .cons (Or.inr ⟨_, err, hmatch, rfl⟩) .nil)
   obtain ⟨hRel1, hAt, hOT⟩ := step_noop_event
     (xs := [.above (.call (c, data, out)), .up (.answer (.Refused te, out))])
-    now eff ev hRel heff rfl rfl (fun _ => rfl) (fun _ => rfl)
+    now eff ev hRel heff rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ _ h => by simp [ev] at h)
     (by simp [ev, CallsEv.below, tookBelow])
     (by simp [ev, CallsEv.above, tookAbove, ask])
     hup_ev

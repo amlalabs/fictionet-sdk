@@ -362,60 +362,7 @@ theorem ce_of_spec (network : fictionet_proto_tcp.segment.Network)
       rw [hi1, bind_ok]; simp only [lift, bind_ok]
       rw [hi3, bind_ok, hi4, bind_ok, hi5, bind_ok]; exact ⟨_, rfl⟩
 
-/-! ## `user.Conn.open_passive` and `fictionet_layer_tcp.listen` `*_spec` lemmas -/
-
-theorem open_passive_spec {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row : conn.Conn B E) (port : U16) (bound : conn.Bound) :
-    ∃ r row', user.Conn.open_passive bR bM eR eM row port bound = ok (r, row') ∧
-      (row.state = .Closed →
-        r = .Ok () ∧
-        row'.state = .Listen ∧
-        row'.ends.local_port = port ∧
-        row'.ends.remote_port = 0#u16 ∧
-        row'.bound = bound ∧
-        row'.opened = .Passive ∧
-        row'.generation = core.num.U64.wrapping_add row.generation 1#u64 ∧
-        row'.owes = row.owes ∧
-        row'.now = row.now ∧
-        row'.ack_delay_ms = row.ack_delay_ms ∧
-        row'.challenge = row.challenge ∧
-        row'.reset = row.reset ∧
-        row'.reports = row.reports ∧
-        row'.timers = conn.Timers.NONE ∧
-        row'.ack_owed = false ∧
-        row'.send.fin = conn.Fin.None ∧
-        row'.recv.fin = false ∧
-        row'.send.buffer.storage = row.send.buffer.storage ∧
-        row'.send.buffer.start = 0#usize ∧
-        row'.send.buffer.len = 0#usize ∧
-        row'.recv.buffer.storage = row.recv.buffer.storage ∧
-        row'.recv.buffer.start = 0#usize ∧
-        row'.recv.buffer.len = 0#usize ∧
-        row'.recv.early.rows = row.recv.early.rows ∧
-        row'.recv.early.len = 0#usize ∧
-        row'.sacked = row.sacked ∧
-        row'.cold_mask = (row.cold_mask &&& ~~~conn.COLD_DEFERRED)) ∧
-      (row.state = .Listen → r = .Err .RemoteSocketUnspecified ∧ row' = row) ∧
-      (HasFourTuple row.state → r = .Err .ConnectionAlreadyExists ∧ row' = row) := by
-  unfold user.Conn.open_passive user.Conn.open_passive_refusal
-  cases hst : row.state with
-  | Closed =>
-    simp only [lift, bind_ok]
-    unfold arrive.Conn.listen_again ring.Ring.clear assemble.Runs.clear
-    simp only [lift, bind_ok]
-    refine ⟨.Ok (), _, rfl, (fun _ => ?_), (fun h => by cases h), (fun h => by simp [HasFourTuple] at h)⟩
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  | Listen =>
-    exact ⟨.Err .RemoteSocketUnspecified, row, by simp, (fun h => by cases h), (fun _ => ⟨rfl, rfl⟩),
-      (fun h => by simp [HasFourTuple] at h)⟩
-  | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
-    exact ⟨.Err .ConnectionAlreadyExists, row, by simp, (fun h => by cases h),
-      (fun h => by cases h), (fun _ => ⟨rfl, rfl⟩)⟩
-
-/-! ## `Tcp.take` fast-path fallthrough for non-Established targets -/
+/-! ## `TcpRowsEquiv` and `TcpTopRel` transport across row-equivalent hosts -/
 
 /-- Two hosts `s0` and `s` are row-observationally identical (all scalar/owed/clock
 fields equal, same `Rows.count`, and same `Rows.row` at every slot). -/
@@ -448,7 +395,7 @@ theorem tcpTopRel_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       clock_inv :=
         { key_eq := hk.trans hRel.clock_inv.key_eq
           non_decreasing := hRel.clock_inv.non_decreasing
-          latest_le_clock := by rw [hclk]; exact hRel.clock_inv.latest_le_clock
+          clock_eq := by rw [hclk]; exact hRel.clock_inv.clock_eq
           host_time_le := fun e he ta hta => by rw [hclk]; exact hRel.clock_inv.host_time_le e he ta hta
           owed_cap_pos := by rw [ho]; exact hRel.clock_inv.owed_cap_pos
           owed_cap_ok := by rw [ho]; exact hRel.clock_inv.owed_cap_ok
@@ -480,8 +427,8 @@ theorem tcpTopRel_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
           reports_owed_sound := fun hf i r hs =>
             hRel.host_queue.reports_owed_sound (by rwa [← hrep]) i r ((hslot_iff i r).mp hs)
           pending_reports_match := by
-            obtain ⟨prs, h1, h2, h3⟩ := hRel.host_queue.pending_reports_match
-            refine ⟨prs, h1, fun i r hs => h2 i r ((hslot_iff i r).mp hs), fun nm r => ?_⟩
+            obtain ⟨prs, h1, hnd_p, h2, h3⟩ := hRel.host_queue.pending_reports_match
+            refine ⟨prs, h1, hnd_p, fun i r hs => h2 i r ((hslot_iff i r).mp hs), fun nm r => ?_⟩
             rw [h3 nm r]
             exact ⟨fun ⟨i, row, hs, rest⟩ => ⟨i, row, (hslot_iff i row).mpr hs, rest⟩,
                    fun ⟨i, row, hs, rest⟩ => ⟨i, row, (hslot_iff i row).mp hs, rest⟩⟩ }
@@ -644,7 +591,7 @@ theorem arrive_path_mtu {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
     simp only [tcpTakes,
       Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive,
       hclk, bind_ok, uncurry_apply_pair]
-  obtain ⟨hRel', hAt, hOT⟩ := step_noop_event (xs := [.below (.PathMtu p pn)]) now eff ev hRel heff rfl rfl (fun _ => rfl) (fun _ => rfl)
+  obtain ⟨hRel', hAt, hOT⟩ := step_noop_event (xs := [.below (.PathMtu p pn)]) now eff ev hRel heff rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ _ h => by simp [ev] at h)
     (by simp [ev, CallsEv.below, tookBelow, tcpReading])
     (by simp [ev, CallsEv.above, tookAbove])
     (by simp [ev, CallsEv.up, ups])
@@ -664,7 +611,7 @@ theorem arrive_probe_due {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     simp only [tcpTakes,
       Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive,
       hclk, bind_ok, uncurry_apply_pair]
-  obtain ⟨hRel', hAt, hOT⟩ := step_noop_event (xs := [.below (.ProbeDue p pn)]) now eff ev hRel heff rfl rfl (fun _ => rfl) (fun _ => rfl)
+  obtain ⟨hRel', hAt, hOT⟩ := step_noop_event (xs := [.below (.ProbeDue p pn)]) now eff ev hRel heff rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ _ h => by simp [ev] at h)
     (by simp [ev, CallsEv.below, tookBelow, tcpReading])
     (by simp [ev, CallsEv.above, tookAbove])
     (by simp [ev, CallsEv.up, ups])
