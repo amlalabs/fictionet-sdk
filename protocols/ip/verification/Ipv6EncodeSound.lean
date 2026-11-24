@@ -1,4 +1,5 @@
 import Ipv6EncodeFacts
+import Ipv6Write
 
 /-! # Every packet `ipv6::valid` takes is an RFC 8200 encoding
 
@@ -160,5 +161,105 @@ theorem hdrs_flags (cfg : Ipv6Config) (field payload : Nat) (body : Bytes) :
             simp at hf0
         · cases hh
       | Authentication _ _ _ _ => simp [hdrSeen] at hh
+
+/-- What `Ipv6Encodes` asks of each extension header's options. -/
+def ExtRule (e : Ipv6ExtEntry) : Prop :=
+  match e.ext with
+  | .hopByHop opts =>
+    (opts.filter (fun o => match o with | .routerAlert _ => true | _ => false)).length ≤ 1 ∧
+    (opts.filter (fun o => match o with | .jumboPayload _ => true | _ => false)).length ≤ 1
+  | .destination opts => ∀ o ∈ opts, match o with
+    | .other 5 _ => False
+    | .routerAlert _ | .jumboPayload _ => False
+    | _ => True
+  | _ => True
+
+theorem dest_rule (payload : Nat) (s : ipv6.Seen) (cfg : Ipv6Config) (hs base pos : Nat) (d : Bytes)
+    (h : OptsSendable payload s (walkOptions cfg false hs base pos d).options) :
+    ∀ o ∈ (walkOptions cfg false hs base pos d).options, match o with
+      | .other 5 _ => False
+      | .routerAlert _ | .jumboPayload _ => False
+      | _ => True := by
+  intro o ho
+  have h5 := optsSendable_no_type5 _ _ _ h
+  have hd := walkOptions_dest cfg hs base pos d o ho
+  cases o with
+  | routerAlert v => exact hd.1 v rfl
+  | jumboPayload l => exact hd.2 l rfl
+  | pad1 => trivial
+  | padN _ => trivial
+  | other t x =>
+    by_cases ht : t = 5
+    · subst ht; exact h5 x ho
+    · split
+      · rename_i heq; cases heq; exact absurd rfl ht
+      all_goals trivial
+
+/-- Each header a chain `ipv6::headers_valid` takes meets `ExtRule`. -/
+theorem hdrs_entries (cfg : Ipv6Config) (field payload : Nat) (body : Bytes) :
+    ∀ (hs : List (ip.Extension × Bytes)) (pos : Nat) (first : Bool) (s0 s : ipv6.Seen),
+      hdrsSeen cfg field payload body pos first s0 hs = some s →
+      (first = true → s0.alert = false ∧ s0.jumbo = false) →
+      ∀ e ∈ entries cfg field pos hs, ExtRule e := by
+  intro hs
+  induction hs with
+  | nil => intro _ _ _ _ _ _ e he; simp [entries] at he
+  | cons x rest ih =>
+    obtain ⟨h, d⟩ := x
+    intro pos first s0 s hseen h0 e he
+    simp only [hdrsSeen] at hseen
+    cases hh : hdrSeen cfg field payload pos first rest.isEmpty h d body s0 with
+    | none => rw [hh] at hseen; cases hseen
+    | some s' =>
+      rw [hh] at hseen
+      simp only at hseen
+      simp only [entries, List.mem_cons] at he
+      rcases he with rfl | he
+      · cases h with
+        | HopByHop nh' sp =>
+          simp only [hdrSeen] at hh
+          split at hh
+          · rename_i hc
+            obtain ⟨hfirst, -, -, hos⟩ := hc
+            obtain ⟨ha, hj⟩ := h0 hfirst
+            exact optsSendable_counts _ _ _ hos ha hj
+          · cases hh
+        | DestinationOptions nh' sp =>
+          simp only [hdrSeen] at hh
+          split at hh
+          · rename_i hc
+            exact dest_rule _ _ cfg _ _ _ d hc.2.2
+          · cases hh
+        | Routing _ _ _ _ => simp [ExtRule, entryOf]
+        | Fragment _ _ _ _ => simp [ExtRule, entryOf]
+        | Authentication _ _ _ _ => simp [ExtRule, entryOf]
+      · exact ih _ false s' s hseen (fun h => by cases h) e he
+
+/-! ## The packet's length -/
+
+theorem byteAt_b (b : Bytes) (k : Nat) : byteAt b (40 + k) = byteAt (b.drop 40) k :=
+  (Ipv6Write.byteAt_drop b 40 k).symm
+
+/-- A packet whose first header is Hop-by-Hop Options with data `d`: its
+Jumbo Payload field is the one of `d`. -/
+theorem jumbo_field_hbh (b : Bytes) (nh' : U8) (sp : fictionet_codec.parse.Span) (d r : Bytes)
+    (hdrop : b.drop 40 = headerOctets (.HopByHop nh' sp) d ++ r) (hsh : Shaped (.HopByHop nh' sp) d)
+    (hnh : v6NextHeader b = 0) (h40 : 40 ≤ b.length) :
+    v6JumboField b = findJumboPayload 42 d := by
+  obtain ⟨h8, hmax⟩ := hsh
+  have hn := nh'.hBounds
+  obtain ⟨l0, l1, lc, ld, lfit⟩ := options_layout nh'.val d r (by scalar_tac) h8 hmax
+  simp only [headerOctets] at hdrop
+  rw [← hdrop] at l1 lc lfit
+  have hb41 : byteAt b 41 = byteAt (b.drop 40) 1 := byteAt_b b 1
+  have hlen : (b.drop 40).length = b.length - 40 := by simp
+  unfold v6JumboField
+  rw [if_t ⟨hnh, by rw [hb41]; omega⟩]
+  congr 1
+  rw [hb41]
+  have : slice b 42 (6 + 8 * byteAt (b.drop 40) 1) = slice (b.drop 40) 2 (8 + 8 * byteAt (b.drop 40) 1 - 2) := by
+    simp only [slice, List.drop_drop]
+    congr 1; omega
+  rw [this, lc]
 
 end Ipv6EncodeSound
