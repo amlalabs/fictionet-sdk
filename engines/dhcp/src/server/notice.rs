@@ -5,7 +5,7 @@
 use super::config::{leased, own_address, pool_of};
 use super::receive::{net_of, parameters_only};
 use super::request::{Address, Request};
-use super::table::{self, binding_for};
+use super::table::{self, binding_for, same_key};
 use super::{KEY_BYTES_MAX, LeaseState, Memory, Outcome, Params, Server};
 
 impl<M: Memory> Server<'_, M> {
@@ -33,9 +33,43 @@ impl<M: Memory> Server<'_, M> {
         binding_for(self.arenas.bindings.as_ref(), self.bindings_len, pool, &key)
     }
 
-    /// RFC 2131 section 4.3.3: "The server MUST mark the network address as
-    /// not available and SHOULD notify the local system administrator of a
-    /// possible configuration problem." The client's binding of the address
+    /// Whether `address` is the requesting client's: its live lease, or the
+    /// address on record as offered to it. RFC 2131 section 3.1 step 4:
+    /// "The combination of 'client identifier' or 'chaddr' and assigned
+    /// network address constitute a unique identifier for the client's
+    /// lease and are used by both the client and server to identify a lease
+    /// referred to in any DHCP messages."
+    fn owns(&self, request: &Request, interface: u32, address: u32) -> bool {
+        let pool = match pool_of(self.config.pools, net_of(request, interface)) {
+            Some(p) => p,
+            None => return false,
+        };
+        if request.client_id.length > KEY_BYTES_MAX {
+            return false;
+        }
+        let key = request.key(self.arenas.joined.as_ref());
+        let row = binding_for(self.arenas.bindings.as_ref(), self.bindings_len, pool, &key);
+        if let Some(_) = self.live_binding(row, address) {
+            return true;
+        }
+        let offers = self.arenas.offers.as_ref();
+        match table::offer_of(offers, self.offers_len, address) {
+            Some(i) => {
+                let o = offers[i];
+                (o.pool == pool) & same_key(&o.key, &key)
+            }
+            None => false,
+        }
+    }
+
+    /// RFC 2131 section 4.3.3: "If the server receives a DHCPDECLINE
+    /// message, the client has discovered through some other means that the
+    /// suggested network address is already in use. The server MUST mark
+    /// the network address as not available and SHOULD notify the local
+    /// system administrator of a possible configuration problem." The
+    /// suggested address is the client's own lease or offer ([`Self::owns`]);
+    /// a client that names another client's address declines no lease of
+    /// its own, and is not answered. The client's binding of the address
     /// ends. Every pool address has a declined row; refused for an address
     /// outside every pool when the rows for those are all in use.
     pub(super) fn decline(&mut self, request: &Request, interface: u32) -> Outcome {
@@ -46,6 +80,9 @@ impl<M: Memory> Server<'_, M> {
             Some(a) => a,
             None => return Outcome::Silent,
         };
+        if !self.owns(request, interface, address) {
+            return Outcome::Silent;
+        }
         if !self.room_to_decline(address) {
             return Outcome::Refused;
         }

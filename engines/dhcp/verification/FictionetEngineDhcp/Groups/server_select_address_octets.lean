@@ -52,12 +52,12 @@ def server.select.default_pick
       let i ← lift (~~~ p.mask)
       let i1 ← lift (p.network ||| i)
       let a ← server.select.address_octets i1
-      ok (server.select.Pick.Default 4#usize a)
+      ok (server.select.Pick.Inline 4#usize a)
     else
       let (length, bytes) ← host_requirement_bytes config.host code
       if length = 0#usize
       then ok server.select.Pick.Nothing
-      else ok (server.select.Pick.Default length bytes)
+      else ok (server.select.Pick.Inline length bytes)
   else ok server.select.Pick.Nothing
 
 /-- [fictionet_engine_dhcp::server::select::differs]:

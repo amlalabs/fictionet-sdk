@@ -57,7 +57,7 @@ def server.select.timer
     | some w =>
       let d ← duration_of w
       ok { value := (some d), selected := true, requested }
-  | server.select.Pick.Default _ _ =>
+  | server.select.Pick.Inline _ _ =>
     let o ← server.select.pick_word ctx want
     match o with
     | none => ok { value := none, selected := false, requested }

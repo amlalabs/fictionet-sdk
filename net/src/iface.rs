@@ -746,7 +746,7 @@ impl Interface {
     #[cold]
     #[inline(never)]
     fn dispatch_dhcpv4<D: Device + ?Sized>(
-        &self,
+        &mut self,
         timestamp: Instant,
         device: &mut D,
         sockets: &mut SocketSet<'_>,
@@ -757,13 +757,81 @@ impl Interface {
         let mut emitted = false;
         for slot in sockets.tcp.rows.storage.iter_mut() {
             if let Some(Socket::Dhcpv4(s)) = &mut slot.socket {
-                while s.dispatch_frame(medium, timestamp, hardware, seed, |frame| {
-                    if let Some(tx) = device.transmit(timestamp) {
-                        tx.consume(frame.len(), |buf| {
-                            buf[..frame.len()].copy_from_slice(frame);
-                        });
+                let at = DhcpAt {
+                    medium,
+                    hardware,
+                    seed,
+                    timestamp,
+                };
+                emitted |= Self::drain_dhcpv4(&mut self.stack, s, at, device);
+            }
+        }
+        emitted
+    }
+
+    /// Sends what `DHCPv4` socket `s` has queued. A datagram the engine sends
+    /// in a link-layer broadcast goes out as a frame of the socket's own (the
+    /// client may have no address yet); a unicast one (the RENEWING
+    /// DHCPREQUEST and the DHCPRELEASE, RFC 2131 section 4.4.5: "sends (via
+    /// unicast) a DHCPREQUEST message to the server") goes through the
+    /// stack's routing and ARP, to the server's or the router's hardware
+    /// address. A datagram waiting for ARP stays queued.
+    #[cfg(feature = "socket-dhcpv4")]
+    fn drain_dhcpv4<D: Device + ?Sized>(
+        stack: &mut Stack,
+        s: &mut crate::socket::dhcpv4::Socket<'_>,
+        at: DhcpAt,
+        device: &mut D,
+    ) -> bool {
+        let mut emitted = false;
+        let mut wire = [0u8; crate::socket::dhcpv4::MAX_OUTGOING_SIZE];
+        while let Some(out) = s.next_outgoing(at.timestamp, at.hardware, at.seed, &mut wire) {
+            if out.length == 0 {
+                s.sent();
+                continue;
+            }
+            let payload = &wire[..out.length];
+            if out.link_broadcast {
+                let Some(tx) = device.transmit(at.timestamp) else {
+                    break;
+                };
+                let mut frame = [0u8; crate::socket::dhcpv4::MAX_FRAME_SIZE];
+                let n = s.broadcast_frame(at.medium, at.hardware, &out, payload, &mut frame);
+                tx.consume(n, |buf| buf[..n].copy_from_slice(&frame[..n]));
+                s.sent();
+                emitted = true;
+                continue;
+            }
+            let udp_len = fictionet_layer_udp::HEADER + out.length;
+            let to_ip = IpSend {
+                source: core_address_of(IpAddress::Ipv4(out.source)),
+                destination: core_address_of(IpAddress::Ipv4(out.destination)),
+                protocol: fictionet_layer_udp::PROTOCOL,
+                tos: 0,
+                hop_limit: None,
+                dont_fragment: false,
+                options: (),
+                payload: fictionet_interface_datagrams::length(udp_len),
+                receiver_limit: None,
+                initializing: false,
+            };
+            match stack.prepare_raw_udp(to_ip, udp_len) {
+                RawUdpStep::Drop => s.sent(),
+                RawUdpStep::Wait => break,
+                RawUdpStep::DrainLink => {
+                    emitted |= Self::drain_link(stack, at.timestamp, device);
+                    if stack.has_link_owed() {
+                        break;
                     }
-                }) {
+                }
+                RawUdpStep::Emit(plan) => {
+                    let Some(tx) = device.transmit(at.timestamp) else {
+                        break;
+                    };
+                    tx.consume(plan.frame_len, |buf| {
+                        stack.emit_raw_udp(&plan, out.local_port, out.remote_port, payload, buf);
+                    });
+                    s.sent();
                     emitted = true;
                 }
             }
@@ -1253,6 +1321,17 @@ impl UdpState {
             deferred_at: self.deferred_at,
         }
     }
+}
+
+/// How and when a `DHCPv4` socket's frames go out: the device's medium, the
+/// interface's hardware address and secret seed, and the moment.
+#[cfg(feature = "socket-dhcpv4")]
+#[derive(Clone, Copy)]
+struct DhcpAt {
+    medium: Medium,
+    hardware: HardwareAddress,
+    seed: u64,
+    timestamp: Instant,
 }
 
 const fn core_address_of(a: IpAddress) -> Address {

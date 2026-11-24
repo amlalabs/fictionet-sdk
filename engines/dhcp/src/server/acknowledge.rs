@@ -11,7 +11,7 @@
 //! subnet gets no reply: "If the DHCP server has no record of this client,
 //! then it MUST remain silent".
 
-use super::config::{Authority, on_pool, own_address, pool_of};
+use super::config::{Authority, Config, on_pool, own_address, pool_of};
 use super::receive::{
     RequestKind, authority, deadline_s, in_range, net_of, policy_duration, remaining, request_kind,
 };
@@ -52,12 +52,17 @@ impl<M: Memory> Server<'_, M> {
             Some(k) => k,
             None => return Outcome::Silent,
         };
+        if !request.identified() {
+            return Outcome::Silent;
+        }
         if self.may_acknowledge(pool, &key, kind, request.header.xid) {
             if let Some(outcome) = self.acknowledge(request, pool, &key, kind, out) {
                 return outcome;
             }
-            return Outcome::Silent;
         }
+        // Section 3.1 step 4: "If the selected server is unable to satisfy
+        // the DHCPREQUEST message (e.g., the requested network address has
+        // been allocated), the server SHOULD respond with a DHCPNAK".
         if self.should_nak(pool, &key, kind) {
             return self.nak(request, pool, out);
         }
@@ -71,17 +76,25 @@ impl<M: Memory> Server<'_, M> {
     }
 
     /// The form's test (RFC 2131 sections 3.1, 3.2 and 4.3.2). SELECTING:
-    /// an available address of the pool, which the server holds offered to
-    /// the client for the request's 'xid' `xid`. INIT-REBOOT: the client's
-    /// binding on this subnet holds the address, and it is available.
-    /// RENEWING or REBINDING: an available address on the subnet that the
-    /// server may lease on its own authority, or that the client's live
-    /// lease holds.
+    /// an available address that the client's live lease holds (the
+    /// binding the server committed, whose DHCPACK the client may not have
+    /// received), or an available address of the pool which the server
+    /// holds offered to the client for the request's 'xid' `xid`.
+    /// INIT-REBOOT: the client's binding on this subnet holds the address,
+    /// and it is available. RENEWING or REBINDING: an available address on
+    /// the subnet that the server may lease on its own authority, or that
+    /// the client's live lease holds.
     fn may_acknowledge(&self, pool: usize, key: &Key, kind: RequestKind, xid: u32) -> bool {
         let p = self.config.pools[pool];
         match kind {
             RequestKind::Selecting(_, a) => {
-                if !(in_range(&p, a) & self.available(pool, key, a)) {
+                if !self.available(pool, key, a) {
+                    return false;
+                }
+                if let Some(_) = self.live_binding(self.binding_of(pool, key), a) {
+                    return true;
+                }
+                if !in_range(&p, a) {
                     return false;
                 }
                 match self.answered(pool, key, kind, xid) {
@@ -128,9 +141,10 @@ impl<M: Memory> Server<'_, M> {
 
     /// Whether the client's notion is wrong (RFC 2131 sections 3.2 and
     /// 4.3.2). SELECTING this server: an address it cannot give. INIT-REBOOT:
-    /// off the subnet, or a binding the server knows holds another address.
-    /// RENEWING or REBINDING, only with authority for the pool: off the
-    /// subnet, or the client's binding holds another address.
+    /// off the subnet, or a binding the server knows says the address is
+    /// not the client's ([`Self::notion_wrong`]). RENEWING or REBINDING,
+    /// only with authority for the pool: off the subnet, or the client's
+    /// binding holds another address.
     fn should_nak(&self, pool: usize, key: &Key, kind: RequestKind) -> bool {
         let p = self.config.pools[pool];
         match kind {
@@ -140,12 +154,7 @@ impl<M: Memory> Server<'_, M> {
                     return true;
                 }
                 match self.binding_of(pool, key) {
-                    Some(j) => {
-                        let b = self.row(j);
-                        let known =
-                            active(&b, self.now_s()) | matches!(p.authority, Authority::Extends);
-                        known & (b.address != a)
-                    }
+                    Some(j) => self.notion_wrong(pool, key, j, a),
                     None => false,
                 }
             }
@@ -165,6 +174,43 @@ impl<M: Memory> Server<'_, M> {
         }
     }
 
+    /// INIT-REBOOT for `a` on pool `pool` from `key`, whose binding is row
+    /// `row`: whether "the client's notion of its IP address" is wrong (RFC
+    /// 2131 section 4.3.2): the binding holds another address, or `a` is no
+    /// longer the client's to have (another client's lease, marked not
+    /// available, held offered to another client, or outside the pool
+    /// with the client's lease over). Never for an expired binding of a
+    /// pool whose leases another mechanism owns: section 3.2, "a server
+    /// that identifies a request for an expired binding that is owned by
+    /// another server SHOULD NOT respond with a DHCPNAK".
+    fn notion_wrong(&self, pool: usize, key: &Key, row: usize, a: u32) -> bool {
+        let b = self.row(row);
+        if owned_elsewhere(self.config, &b, self.now_s()) {
+            return false;
+        }
+        if b.address != a {
+            return true;
+        }
+        let p = self.config.pools[pool];
+        let held = active(&b, self.now_s());
+        !((in_range(&p, a) | held) & self.available(pool, key, a))
+    }
+
+    /// Binding row `row` when it is a live lease of `a`.
+    pub(super) fn live_binding(&self, row: Option<usize>, a: u32) -> Option<Binding> {
+        match row {
+            Some(j) => {
+                let b = self.row(j);
+                if active(&b, self.now_s()) & (b.address == a) {
+                    Some(b)
+                } else {
+                    None
+                }
+            }
+            None => None,
+        }
+    }
+
     /// The offer a SELECTING request answers (RFC 2131 section 3.1 step
     /// 4): the one the server holds of the requested address for `key` on
     /// `pool`, for the request's 'xid' `xid`. None for the other forms.
@@ -181,32 +227,35 @@ impl<M: Memory> Server<'_, M> {
         }
     }
 
-    /// The lease an acknowledgement gives, and its end (RFC 2131 sections
-    /// 3.3 and 4.3.2): the lease of the offer a SELECTING request answers,
-    /// from now; a renewal of 'ciaddr' the server has no authority for
-    /// keeps the client's live lease of it, to the second; `None` when
-    /// there is no such lease. Every other acknowledgement takes the
-    /// policy's lease from now.
+    /// The lease an acknowledgement of `a` gives, and its end (RFC 2131
+    /// sections 3.3 and 4.3.2: "A DHCP server MAY extend a client's lease
+    /// only if it has local administrative authority to do so"). The
+    /// client's live lease of `a` is kept to the second without authority
+    /// for `a`, and for a SELECTING request that asks for no lease (section
+    /// 4.3.1: "the client must explicitly request a specific lease to
+    /// extend the expiration time on a previously assigned address"); else
+    /// a SELECTING request takes the lease of the offer it answers, from
+    /// now; else, without authority, `None`: the server leases nothing new
+    /// of `a` on its own. Every other acknowledgement takes the policy's
+    /// lease from now.
     fn ack_lease(
         &self,
         request: &Request,
         row: Option<usize>,
         offer: Option<Offer>,
+        a: u32,
     ) -> Option<(Duration, Option<u64>)> {
+        let auth = authority(self.config, a);
+        if !auth | keeps_expiry(request) {
+            if let Some(b) = self.live_binding(row, a) {
+                return Some((remaining(self.now_s(), b.expires_s), b.expires_s));
+            }
+        }
         if let Some(o) = offer {
             return Some((o.lease, deadline_s(self.now_s(), o.lease)));
         }
-        let ciaddr = request.header.ciaddr;
-        if (ciaddr != 0) & !authority(self.config, ciaddr) {
-            let j = match row {
-                Some(j) => j,
-                None => return None,
-            };
-            let b = self.row(j);
-            if !(active(&b, self.now_s()) & (b.address == ciaddr)) {
-                return None;
-            }
-            return Some((remaining(self.now_s(), b.expires_s), b.expires_s));
+        if !auth {
+            return None;
         }
         let d = policy_duration(self.config, request.lease);
         Some((d, deadline_s(self.now_s(), d)))
@@ -214,7 +263,7 @@ impl<M: Memory> Server<'_, M> {
 
     /// The row a new binding of a client takes: its own, an unused one, or
     /// one whose lease is not live.
-    fn slot(&self, row: Option<usize>) -> Option<usize> {
+    pub(super) fn slot(&self, row: Option<usize>) -> Option<usize> {
         if let Some(j) = row {
             return Some(j);
         }
@@ -250,7 +299,7 @@ impl<M: Memory> Server<'_, M> {
             return None;
         }
         let offer = self.answered(pool, key, kind, request.header.xid);
-        let (lease, expires_s) = match self.ack_lease(request, row, offer) {
+        let (lease, expires_s) = match self.ack_lease(request, row, offer, a) {
             Some(l) => l,
             None => return None,
         };
@@ -345,4 +394,26 @@ fn acked(
     out: &mut [u8],
 ) -> Option<(usize, super::Dest, Params)> {
     super::receive::grant(ctx, Answer::Ack, a, lease, out)
+}
+
+/// Section 3.2's "expired binding that is owned by another server": a
+/// lease the client did not give back, past its expiry, of an address
+/// whose leases another mechanism owns (no authority, section 4.3.2).
+fn owned_elsewhere(config: Config<'_>, b: &Binding, now_s: u64) -> bool {
+    let state = b.state;
+    let kept = matches!(state, LeaseState::Live);
+    kept & !active(b, now_s) & !authority(config, b.address)
+}
+
+/// Whether `request` is a SELECTING request that asks for no lease time
+/// (option 51).
+const fn keeps_expiry(request: &Request) -> bool {
+    let chosen = request.server_id;
+    if !matches!(chosen, Address::Valid(_)) {
+        return false;
+    }
+    match request.lease {
+        Some(_) => false,
+        None => true,
+    }
 }
