@@ -184,3 +184,144 @@ package layerTcp where
 
 -- Pure TcpProtoSpec reclaim-close & finishing lemmas (shared by Phases 1-4).
 @[default_target] lean_lib TcpLayerTopHandshakeReclaim
+
+-- Phase 2 Data: per-function ring buffer specs.
+@[default_target] lean_lib TcpLayerTopDataRing
+
+-- Phase 2 Data: per-function user send/receive & host_send/host_receive specs.
+@[default_target] lean_lib TcpLayerTopDataUser
+
+-- Phase 2 Data: totality + RunsInv specs for assemble.Runs.
+@[default_target] lean_lib TcpLayerTopDataRuns
+
+-- Phase 2 Data: per-function synchronized RX helper specs.
+@[default_target] lean_lib TcpLayerTopDataArriveCore
+
+-- Phase 2 Data: per-function synchronized RX text assembly & reset specs.
+@[default_target] lean_lib TcpLayerTopDataArriveText
+
+-- Phase 2 Data: per-function synchronized ACK, RTT, idle & PAWS helper specs.
+@[default_target] lean_lib TcpLayerTopDataArriveAck
+
+-- Phase 2 Data: per-function congestion timeout, idle_due, retransmit_timeout, tick & row_would_owe_reset specs.
+@[default_target] lean_lib TcpLayerTopDataTick
+
+-- Phase 2 Data: per-function SACK ingest, scoreboard queries, sack_recovery, unsent & be32 specs.
+@[default_target] lean_lib TcpLayerTopDataFast
+
+-- Phase 2 Data: frozen RFC trace snoc preservation lemmas for incoming .received x m.
+@[default_target] lean_lib TcpLayerTopDataRfcRx
+
+-- Phase 2 Data: frozen RecReads & HostReads snoc preservation for incoming .received x m.
+@[default_target] lean_lib TcpLayerTopDataRfcHostRx
+
+-- Phase 2 Data: frozen RFC trace & host-log snoc preservation for non-wire reaction entries.
+@[default_target] lean_lib TcpLayerTopDataRfcReact
+
+-- Phase 2 Data: frozen EndpointTraceUntimed snoc preservation for non-wire reaction entries.
+@[default_target] lean_lib TcpLayerTopDataRfcReactTrace
+
+-- Phase 2 Data: frozen RFC trace snoc preservation for .lossDetected and .wire (.cwndReduced).
+@[default_target] lean_lib TcpLayerTopDataRfcLoss
+
+-- Phase 2 Data: frozen RecReads/HostReads/EndpointTraceUntimed snoc lemmas for .lossDetected and .wire (.cwndReduced).
+@[default_target] lean_lib TcpLayerTopDataRfcLossHost
+
+-- Phase 2 Data: frozen Kept, At, NonDecreasing, owedQueue, and hostRefused OnTime helpers.
+@[default_target] lean_lib TcpLayerTopDataKept
+
+-- Phase 2 Data: frozen protocol-level reclaim/abort reset & close lemmas.
+@[default_target] lean_lib TcpLayerTopDataReclaimCore
+
+-- Phase 2 Data: frozen endpoint-level reclaim/abort step & NoPendingEndpointObligations lemmas.
+@[default_target] lean_lib TcpLayerTopDataReclaim
+
+-- Phase 2 Data: universal EndpointFinished reclaim/abort suffix theorem.
+@[default_target] lean_lib TcpLayerTopDataEndpointFinish
+
+-- Phase 2 Data: Agreed-independence of sndState core, sentAcks, receiveState & AckDeadlinesOkCalls.
+@[default_target] lean_lib TcpLayerTopDataAgreedIndep
+
+-- Phase 2 Data: prefix protocol alignment and Recoverable ACK-deadline extraction.
+@[default_target] lean_lib TcpLayerTopDataAlign
+
+-- Phase 2 Data: universal OnTime / Recoverable host-finish constructor.
+@[default_target] lean_lib TcpLayerTopDataOnTime
+
+-- Phase 2 Data: relational TcpTopInv -> OnTime / Recoverable bridge.
+@[default_target] lean_lib TcpLayerTopDataRelOnTime
+
+-- Phase 2 Data: shared sentBefore, stream, ring, and host-step helpers for call_send / call_receive.
+@[default_target] lean_lib TcpLayerTopDataUserHelpers
+
+-- Phase 2 Data: Phase2Data.call_send (Tcp.host_call on Send).
+@[default_target] lean_lib TcpLayerTopDataSend
+
+-- Phase 2 Data: Phase2Data.call_receive (Tcp.host_call on Receive).
+@[default_target] lean_lib TcpLayerTopDataRecv
+
+-- Phase 2 Data: per-function congestion control, handle_ece, advance_una, recovery & duplicate specs.
+@[default_target] lean_lib TcpLayerTopDataCong
+
+-- Phase 2 Data: per-function arrive_ack, arrive_open*, arrive_row_with, and Tcp.take* specs (Phase 2).
+@[default_target] lean_lib TcpLayerTopDataTake
+
+-- Phase 2 Data: arrival preparation (datagram/reading bridge, dispatch, fast checksum, clock step, controlOnly).
+@[default_target] lean_lib TcpLayerTopDataArrivePrep
+
+-- Phase 2 Data: RFC-to-row preservation core for synchronized non-FIN arrivals.
+@[default_target] lean_lib TcpLayerTopDataArriveRfcCore
+
+-- Phase 2 Data: accepted in-order RST closing an open data row.
+@[default_target] lean_lib TcpLayerTopDataArriveRst
+
+-- Phase 2 Data: exact board-membership (`inBoard`) and ring-storage byte specs for RX assembly.
+@[default_target] lean_lib TcpLayerTopDataRunsMem
+
+-- Phase 2 Data: open-row no-FIN `.process` serial arithmetic & position specs.
+@[default_target] lean_lib TcpLayerTopDataProcPos
+
+-- Phase 2 Data: open-row no-FIN `.process` RFC RX/urgent bridge.
+@[default_target] lean_lib TcpLayerTopDataProcRfc
+
+-- Phase 2 Data: byte-exact `arrive.Conn.arrive_text` specs for open rows.
+@[default_target] lean_lib TcpLayerTopDataProcText
+
+-- Phase 2 Data: open-row `.process` RFC send-side, state-flag, ECN, and observer steps.
+@[default_target] lean_lib TcpLayerTopDataProcSnd
+
+-- Phase 2 Data: frozen RFC trace & host-log snoc preservation for `.timerExpired` and `.negativeAdvice`.
+@[default_target] lean_lib TcpLayerTopDataRfcTick
+
+-- Phase 2 Data: frozen RFC trace & host-log snoc preservation for `.wire (.closed t .timeout)` + report.
+@[default_target] lean_lib TcpLayerTopDataRfcTickClose
+
+-- Phase 2 Data: composable NoPendingEndpointObligations restoration for .process, .lossDetected, and non-closing .timerExpired bursts.
+@[default_target] lean_lib TcpLayerTopDataProcNoPend
+
+-- Phase 2 Data: pure TcpProtoSpec RecvOk, PAWS/TS, and ValidTraceUntimed bridge for synchronized open-row arrivals.
+@[default_target] lean_lib TcpLayerTopDataProcRecvOk
+
+-- Phase 2 Data: pure TcpProtoSpec observer snoc lemmas for reaction, loss, and ECN burst entries.
+@[default_target] lean_lib TcpLayerTopDataProcBurstObs
+
+-- Phase 2 Data: pure TcpProtoSpec burst-tail, lastTrigger, and CongestionStepOk helpers.
+@[default_target] lean_lib TcpLayerTopDataProcTail
+
+-- Phase 2 Data: pure TcpProtoSpec retransmission, timer, and probe observer snoc lemmas.
+@[default_target] lean_lib TcpLayerTopDataProcRetransObs
+
+-- Phase 2 Data: pure TcpProtoSpec multi-event tick-burst theorems (RTO non-close, R2 close, idle close).
+@[default_target] lean_lib TcpLayerTopDataTickBurst
+
+-- Phase 2 Data: pure TcpProtoSpec multi-event .lossDetected and .process reaction-burst theorems.
+@[default_target] lean_lib TcpLayerTopDataProcBurst
+
+-- Phase 2 Data: pure HostForm/HostCalls multi-event burst lifting (HostReads, Kept, queues, reports).
+@[default_target] lean_lib TcpLayerTopDataHostBurst
+
+-- Phase 2 Data: pure algebraic header/flags/TSopt lemmas for the speculative fused RX fast path.
+@[default_target] lean_lib TcpLayerTopDataFastAlg
+
+-- Phase 2 Data: closed-port arrival helpers (HostReads, Owed encoding/RstFormOk, HostQueueInv, find_for = none).
+@[default_target] lean_lib TcpLayerTopDataArriveClosedPort
