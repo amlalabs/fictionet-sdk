@@ -169,3 +169,6 @@ package layerTcp where
 
 -- Phase 2 Data: prefix protocol alignment and Recoverable ACK-deadline extraction.
 @[default_target] lean_lib TcpLayerTopDataAlign
+
+-- Phase 2 Data: universal OnTime / Recoverable host-finish constructor.
+@[default_target] lean_lib TcpLayerTopDataOnTime

@@ -383,6 +383,87 @@ theorem noPending_snoc_closed_normal {cfg : EndpointConfig} {a : Agreed}
         by rw [inResponse_append_of_le tr suf j i hlt]; exact hr1,
         by rw [inResponse_append_of_le tr suf j k hltk]; exact hr2⟩
 
+/-! ## Parameterized `AckDeadlinesOkWith` / `FinishedAckOkWith` for `HostCalls` -/
+
+def AckDeadlinesOkWith (D : Rx → Prop) (a : Agreed) (tr : List Event) : Prop :=
+  ∀ i j r, i < j → tr[i]? = some (.received r) → needsAck a (tr.take i) r = true →
+    (∃ e, tr[j]? = some e ∧ r.t + ackDelayMs ≤ e.time) →
+    (∃ k t, i < k ∧ k < j ∧ tr[k]? = some (.sent t) ∧ t.t < r.t + ackDelayMs ∧
+      acksRx a (tr.take i) r t = true) ∨ D r
+
+def FinishedAckOkWith (D : Rx → Prop) (a : Agreed) (tr : List Event) : Prop :=
+  ∀ i r, tr[i]? = some (.received r) → needsAck a (tr.take i) r = true →
+    (∃ k t, i < k ∧ tr[k]? = some (.sent t) ∧
+      (t.t < r.t + ackDelayMs ∨ D r) ∧
+      acksRx a (tr.take i) r t = true) ∨
+    (∃ k e, i < k ∧ tr[k]? = some e ∧
+      (e.time < r.t + ackDelayMs ∨ D r) ∧
+      ended (tr.take (k + 1)) = true)
+
+theorem ackDeadlinesOkWith_snoc_noRx {D : Rx → Prop} {e : Event} (hne : e.rx? = none)
+    (a : Agreed) (p : List Event)
+    (hdead : AckDeadlinesOkWith D a p)
+    (hfresh : ∀ i r, p[i]? = some (.received r) → needsAck a (p.take i) r = true →
+      r.t + ackDelayMs ≤ e.time →
+      (∃ k tx, i < k ∧ k < p.length ∧ p[k]? = some (.sent tx) ∧ tx.t < r.t + ackDelayMs ∧
+        acksRx a (p.take i) r tx = true) ∨ D r) :
+    AckDeadlinesOkWith D a (p ++ [e]) := by
+  intro i j r hij hi hn ⟨ej, hj, hge⟩
+  have hlti : i < p.length := by
+    have h1 := (List.getElem?_eq_some_iff.mp hi).1
+    simp only [List.length_append, List.length_singleton] at h1
+    by_contra hgei
+    have heq : i = p.length := by omega
+    subst heq
+    rw [List.getElem?_append_right (Nat.le_refl _)] at hi
+    simp only [Nat.sub_self, List.getElem?_cons_zero, Option.some.injEq] at hi
+    subst hi; simp [Event.rx?] at hne
+  rw [List.getElem?_append_left hlti] at hi
+  rw [List.take_append_of_le_length (Nat.le_of_lt hlti)] at hn ⊢
+  by_cases hjlt : j < p.length
+  · rw [List.getElem?_append_left hjlt] at hj
+    rcases hdead i j r hij hi hn ⟨ej, hj, hge⟩ with ⟨k, tx, hik, hkj, hk, htk, hacks⟩ | hd
+    · exact Or.inl ⟨k, tx, hik, hkj, by rw [List.getElem?_append_left (by omega)]; exact hk, htk, hacks⟩
+    · exact Or.inr hd
+  · have hjeq : j = p.length := by
+      have h1 := (List.getElem?_eq_some_iff.mp hj).1
+      simp only [List.length_append, List.length_singleton] at h1
+      omega
+    subst hjeq
+    rw [List.getElem?_append_right (Nat.le_refl _)] at hj
+    simp only [Nat.sub_self, List.getElem?_cons_zero, Option.some.injEq] at hj
+    subst hj
+    rcases hfresh i r hi hn hge with ⟨k, tx, hik, hkl, hk, htk, hacks⟩ | hd
+    · exact Or.inl ⟨k, tx, hik, hkl, by rw [List.getElem?_append_left hkl]; exact hk, htk, hacks⟩
+    · exact Or.inr hd
+
+theorem finishedAckOkWith_snoc_closed {D : Rx → Prop} (a : Agreed) (p : List Event)
+    (t : Nat) (c : CloseCause)
+    (hfresh : ∀ i r, p[i]? = some (.received r) → needsAck a (p.take i) r = true →
+      r.t + ackDelayMs ≤ t →
+      (∃ k tx, i < k ∧ k < p.length ∧ p[k]? = some (.sent tx) ∧ tx.t < r.t + ackDelayMs ∧
+        acksRx a (p.take i) r tx = true) ∨ D r) :
+    FinishedAckOkWith D a (p ++ [.closed t c]) := by
+  intro i r hi hn
+  have hlti : i < p.length := by
+    have h1 := (List.getElem?_eq_some_iff.mp hi).1
+    simp only [List.length_append, List.length_singleton] at h1
+    by_contra hge
+    have heq : i = p.length := by omega
+    subst heq; simp at hi
+  rw [List.getElem?_append_left hlti] at hi
+  rw [List.take_append_of_le_length (Nat.le_of_lt hlti)] at hn ⊢
+  have hend' : ended (p ++ [.closed t c]) = true := by rw [ended_append]; simp
+  by_cases hle : r.t + ackDelayMs ≤ t
+  · rcases hfresh i r hi hn hle with ⟨k, tx, hik, hkl, hk, htk, hacks⟩ | hd
+    · exact Or.inl ⟨k, tx, hik, by rw [List.getElem?_append_left hkl]; exact hk, Or.inl htk, hacks⟩
+    · refine Or.inr ⟨p.length, .closed t c, hlti, by simp, Or.inr hd, ?_⟩
+      have hlen : (p ++ [Event.closed t c]).length = p.length + 1 := by simp
+      rw [List.take_of_length_le (by omega)]; exact hend'
+  · refine Or.inr ⟨p.length, .closed t c, hlti, by simp, Or.inl (by simp [Event.time]; omega), ?_⟩
+    have hlen : (p ++ [Event.closed t c]).length = p.length + 1 := by simp
+    rw [List.take_of_length_le (by omega)]; exact hend'
+
 /-! ## Draining owed `<RST>` replies with `abortRstTx` until `pendingAbort = true` -/
 
 /-- Each suffix entry produced by `endpoint_reclaim_finish` is `Own`, timed at `t`,
@@ -395,18 +476,20 @@ def ValidFinishEntry (net : Network) (p : Lookup.Pair Address) (t : Nat) (e : En
   (∀ x m, e = .sent x m →
     x.seg.header.srcPort = p.localSocket.port ∧
     x.seg.header.dstPort = p.remoteSocket.port ∧
-    m.localAddress = p.localSocket.address)
+    m.localAddress = p.localSocket.address) ∧
+  ((∃ t0, e = .reclaimed t0) ∨ (∃ tx m, e = .sent tx m) ∨
+   (∃ t0 cl, e = .wire (.closed t0 cl)) ∨ (∃ t0 r, e = .report t0 r))
 
 private theorem abortRst_drain_owed {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {cfg : EndpointConfig} {p : Lookup.Pair Address}
-    {a : Agreed} {reopened : Bool} {t : Nat}
+    {D : Rx → Prop} {a : Agreed} {reopened : Bool} {t : Nat}
     (n : Nat) :
     ∀ (tr : List (Entry Message)),
       (owedReplies a (proj tr)).length ≤ n →
       EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened →
       NoPendingEndpointObligations cfg a tr reopened →
-      AckDeadlinesOk a (proj tr) →
+      AckDeadlinesOkWith D a (proj tr) →
       ended (proj tr) = false →
       awaitingRstClose (proj tr) = false →
       pendingAbort a (proj tr) = false →
@@ -423,13 +506,13 @@ private theorem abortRst_drain_owed {Secret : Type}
         ∀ i ti ic, tr[i]? = some (Entry.icmp ti ic) → i < j) →
       (∀ i r, (proj tr)[i]? = some (.received r) → needsAck a ((proj tr).take i) r = true →
         r.t + ackDelayMs ≤ t →
-        ∃ k tx, i < k ∧ k < (proj tr).length ∧ (proj tr)[k]? = some (.sent tx) ∧
-          tx.t < r.t + ackDelayMs ∧ acksRx a ((proj tr).take i) r tx = true) →
+        (∃ k tx, i < k ∧ k < (proj tr).length ∧ (proj tr)[k]? = some (.sent tx) ∧
+          tx.t < r.t + ackDelayMs ∧ acksRx a ((proj tr).take i) r tx = true) ∨ D r) →
       ∃ rsts : List (Entry Message),
         (∀ e ∈ rsts, ValidFinishEntry net p t e) ∧
         EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ rsts) reopened ∧
         NoPendingEndpointObligations cfg a (tr ++ rsts) reopened ∧
-        AckDeadlinesOk a (proj (tr ++ rsts)) ∧
+        AckDeadlinesOkWith D a (proj (tr ++ rsts)) ∧
         ended (proj (tr ++ rsts)) = false ∧
         awaitingRstClose (proj (tr ++ rsts)) = false ∧
         pendingAbort a (proj (tr ++ rsts)) = true ∧
@@ -444,9 +527,9 @@ private theorem abortRst_drain_owed {Secret : Type}
         (∀ i r, (proj (tr ++ rsts))[i]? = some (.received r) →
           needsAck a ((proj (tr ++ rsts)).take i) r = true →
           r.t + ackDelayMs ≤ t →
-          ∃ k tx, i < k ∧ k < (proj (tr ++ rsts)).length ∧
+          (∃ k tx, i < k ∧ k < (proj (tr ++ rsts)).length ∧
             (proj (tr ++ rsts))[k]? = some (.sent tx) ∧
-            tx.t < r.t + ackDelayMs ∧ acksRx a ((proj (tr ++ rsts)).take i) r tx = true) := by
+            tx.t < r.t + ackDelayMs ∧ acksRx a ((proj (tr ++ rsts)).take i) r tx = true) ∨ D r) := by
   induction n with
   | zero =>
     intro tr hlen htr hnp hdead hend haw hpa hab htime hports hloc hrec hfresh
@@ -481,14 +564,15 @@ private theorem abortRst_drain_owed {Secret : Type}
     have hnp' : NoPendingEndpointObligations cfg a (tr ++ [.sent tx more]) reopened :=
       noPending_snoc_nonClosed hnp rfl (fun _ _ h => by cases h) (fun _ _ h => by cases h)
         (fun _ _ h => by cases h) (fun _ _ h => by cases h) (fun _ h => by cases h) (fun _ _ h => by cases h)
-    have hdead' : AckDeadlinesOk a (proj (tr ++ [.sent tx more])) := by
-      rw [hproj1]; exact ackDeadlinesOk_snoc_noRx_lt (e := .sent tx) rfl a (proj tr) hdead hfresh
+    have hdead' : AckDeadlinesOkWith D a (proj (tr ++ [.sent tx more])) := by
+      rw [hproj1]; exact ackDeadlinesOkWith_snoc_noRx (e := .sent tx) rfl a (proj tr) hdead hfresh
     have hab_parts : lastAck a (proj tr) = false ∧ timeWait a (proj tr) = false := by
       unfold abortMayRst at hab; simp only [Bool.and_eq_true, Bool.not_eq_true'] at hab
       exact ⟨hab.1.2, hab.2⟩
     refine ⟨[.sent tx more], ?_, htr', hnp', hdead', ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro e he; simp only [List.mem_singleton] at he; subst he
-      exact ⟨rfl, rfl, rfl, trivial, fun x m hx => by cases hx; exact ⟨hsp, hdp, rfl⟩⟩
+      exact ⟨rfl, rfl, rfl, trivial, (fun x m hx => by cases hx; exact ⟨hsp, hdp, rfl⟩),
+        Or.inr (Or.inl ⟨tx, more, rfl⟩)⟩
     · rw [hproj1, ended_snoc_sent haw]; exact hend
     · rw [hproj1]; exact awaitingRstClose_snoc_sent _ _
     · rw [hproj1]; unfold pendingAbort
@@ -518,8 +602,9 @@ private theorem abortRst_drain_owed {Secret : Type}
         simp at hi
       rw [List.getElem?_append_left hlti] at hi
       rw [List.take_append_of_le_length (Nat.le_of_lt hlti)] at hn ⊢
-      obtain ⟨k, tx0, hik, hkl, hk, htk, hacks⟩ := hfresh i r hi hn hle
-      exact ⟨k, tx0, hik, by simp; omega, by rw [List.getElem?_append_left hkl]; exact hk, htk, hacks⟩
+      rcases hfresh i r hi hn hle with ⟨k, tx0, hik, hkl, hk, htk, hacks⟩ | hd
+      · exact Or.inl ⟨k, tx0, hik, by simp; omega, by rw [List.getElem?_append_left hkl]; exact hk, htk, hacks⟩
+      · exact Or.inr hd
   | succ n ih =>
     intro tr hlen htr hnp hdead hend haw hpa hab htime hports hloc hrec hfresh
     let tx := abortRstTx net p.localSocket.port p.remoteSocket.port (sndState a (proj tr)).nxt t
@@ -552,8 +637,8 @@ private theorem abortRst_drain_owed {Secret : Type}
     have hnp1 : NoPendingEndpointObligations cfg a (tr ++ [.sent tx more]) reopened :=
       noPending_snoc_nonClosed hnp rfl (fun _ _ h => by cases h) (fun _ _ h => by cases h)
         (fun _ _ h => by cases h) (fun _ _ h => by cases h) (fun _ h => by cases h) (fun _ _ h => by cases h)
-    have hdead1 : AckDeadlinesOk a (proj (tr ++ [.sent tx more])) := by
-      rw [hproj1]; exact ackDeadlinesOk_snoc_noRx_lt (e := .sent tx) rfl a (proj tr) hdead hfresh
+    have hdead1 : AckDeadlinesOkWith D a (proj (tr ++ [.sent tx more])) := by
+      rw [hproj1]; exact ackDeadlinesOkWith_snoc_noRx (e := .sent tx) rfl a (proj tr) hdead hfresh
     have hend1 : ended (proj (tr ++ [.sent tx more])) = false := by
       rw [hproj1, ended_snoc_sent haw]; exact hend
     have haw1 : awaitingRstClose (proj (tr ++ [.sent tx more])) = false := by
@@ -591,9 +676,9 @@ private theorem abortRst_drain_owed {Secret : Type}
     have hfresh1 : ∀ i r, (proj (tr ++ [.sent tx more]))[i]? = some (.received r) →
         needsAck a ((proj (tr ++ [.sent tx more])).take i) r = true →
         r.t + ackDelayMs ≤ t →
-        ∃ k tx0, i < k ∧ k < (proj (tr ++ [.sent tx more])).length ∧
+        (∃ k tx0, i < k ∧ k < (proj (tr ++ [.sent tx more])).length ∧
           (proj (tr ++ [.sent tx more]))[k]? = some (.sent tx0) ∧
-          tx0.t < r.t + ackDelayMs ∧ acksRx a ((proj (tr ++ [.sent tx more])).take i) r tx0 = true := by
+          tx0.t < r.t + ackDelayMs ∧ acksRx a ((proj (tr ++ [.sent tx more])).take i) r tx0 = true) ∨ D r := by
       intro i r hi hn hle
       rw [hproj1] at hi hn ⊢
       have hlti : i < (proj tr).length := by
@@ -606,10 +691,12 @@ private theorem abortRst_drain_owed {Secret : Type}
         simp at hi
       rw [List.getElem?_append_left hlti] at hi
       rw [List.take_append_of_le_length (Nat.le_of_lt hlti)] at hn ⊢
-      obtain ⟨k, tx0, hik, hkl, hk, htk, hacks⟩ := hfresh i r hi hn hle
-      exact ⟨k, tx0, hik, by simp; omega, by rw [List.getElem?_append_left hkl]; exact hk, htk, hacks⟩
+      rcases hfresh i r hi hn hle with ⟨k, tx0, hik, hkl, hk, htk, hacks⟩ | hd
+      · exact Or.inl ⟨k, tx0, hik, by simp; omega, by rw [List.getElem?_append_left hkl]; exact hk, htk, hacks⟩
+      · exact Or.inr hd
     have hvfe1 : ValidFinishEntry (Message := Message) net p t (.sent tx more) :=
-      ⟨rfl, rfl, rfl, trivial, fun x m hx => by cases hx; exact ⟨hsp, hdp, rfl⟩⟩
+      ⟨rfl, rfl, rfl, trivial, (fun x m hx => by cases hx; exact ⟨hsp, hdp, rfl⟩),
+        Or.inr (Or.inl ⟨tx, more, rfl⟩)⟩
     by_cases hpa1 : pendingAbort a (proj (tr ++ [.sent tx more])) = true
     · have hab_parts : lastAck a (proj (tr ++ [.sent tx more])) = false ∧
           timeWait a (proj (tr ++ [.sent tx more])) = false := by
@@ -657,18 +744,18 @@ private theorem abortRst_drain_owed {Secret : Type}
       · simpa [List.append_assoc] using hrec2
       · simpa [List.append_assoc] using hfresh2
 
-/-! ## Master endpoint finish theorem (`endpoint_reclaim_finish`) -/
+/-! ## Master endpoint finish theorem (`endpoint_reclaim_finish_with`) -/
 
 /-- Helper: finish via `.wire (.closed t c)` + `.report t .closedNormally` for
 `c ∈ {.finished, .timeWaitDone}`. -/
 private theorem finish_closed_normal {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {cfg : EndpointConfig} {p : Lookup.Pair Address}
-    {a : Agreed} {tr : List (Entry Message)} {reopened : Bool} {t : Nat} {c : CloseCause}
+    {D : Rx → Prop} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool} {t : Nat} {c : CloseCause}
     (hc : c = .finished ∨ c = .timeWaitDone)
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
     (hnp : NoPendingEndpointObligations cfg a tr reopened)
-    (hdead : AckDeadlinesOk a (proj tr))
+    (hdead : AckDeadlinesOkWith D a (proj tr))
     (hend : ended (proj tr) = false)
     (haw : awaitingRstClose (proj tr) = false)
     (hpa : pendingAbort a (proj tr) = false)
@@ -682,12 +769,16 @@ private theorem finish_closed_normal {Secret : Type}
       (∀ x m, y = Entry.received x m → m.localAddress = p.localSocket.address))
     (hfresh : ∀ i r, (proj tr)[i]? = some (.received r) → needsAck a ((proj tr).take i) r = true →
       r.t + ackDelayMs ≤ t →
-      ∃ k tx, i < k ∧ k < (proj tr).length ∧ (proj tr)[k]? = some (.sent tx) ∧
-        tx.t < r.t + ackDelayMs ∧ acksRx a ((proj tr).take i) r tx = true) :
+      (∃ k tx, i < k ∧ k < (proj tr).length ∧ (proj tr)[k]? = some (.sent tx) ∧
+        tx.t < r.t + ackDelayMs ∧ acksRx a ((proj tr).take i) r tx = true) ∨ D r) :
     ∃ suf : List (Entry Message),
       (∀ e ∈ suf, ValidFinishEntry net p t e) ∧
-      EndpointFinished cfgOf secret net tolPpm cfg a (tr ++ suf) reopened ∧
-      AckDeadlinesOk a (proj (tr ++ suf)) ∧
+      EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ suf) reopened ∧
+      AckDeadlinesOkWith D a (proj (tr ++ suf)) ∧
+      owedReplies a (proj (tr ++ suf)) = [] ∧
+      pendingAbort a (proj (tr ++ suf)) = false ∧
+      FinishedAckOkWith D a (proj (tr ++ suf)) ∧
+      NoPendingEndpointObligations cfg a (tr ++ suf) reopened ∧
       ended (proj (tr ++ suf)) = true ∧
       (proj (tr ++ suf)).getLast? = some (.closed t c) := by
   have hproj1 : proj (tr ++ [.wire (.closed t c)]) = proj tr ++ [.closed t c] := by
@@ -703,9 +794,6 @@ private theorem finish_closed_normal {Secret : Type}
     rw [hproj1]
     exact validTraceUntimed_snoc_closed htr.2.2.2.2.1 hend haw
       (fun h => by rw [hpa] at h; cases h) hla htw hclose htime_p
-  have hvfin : ValidFinishedTrace cfgOf secret net tolPpm a (proj tr ++ [.closed t c]) :=
-    validFinishedTrace_snoc_closed htr.2.2.2.2.1 hdead hend haw
-      (fun h => by rw [hpa] at h; cases h) hla htw hclose htime_p hfresh
   have htr1 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.wire (.closed t c)]) reopened :=
     endpointTraceUntimed_snoc_reclaimStep
       (Or.inr (Or.inr ⟨c, rfl, by rcases hc with rfl | rfl <;> simp⟩))
@@ -755,37 +843,33 @@ private theorem finish_closed_normal {Secret : Type}
   have htr2' : EndpointTraceUntimed cfgOf secret net tolPpm cfg a
       (tr ++ [.wire (.closed t c), .report t .closedNormally]) reopened := by
     simpa [List.append_assoc] using htr2
-  have hdead2 : AckDeadlinesOk a (proj (tr ++ [.wire (.closed t c), .report t .closedNormally])) := by
-    rw [hproj2]; exact hvfin.1.2.2.2.2.2.2.2.2.2.1
+  have hdead2 : AckDeadlinesOkWith D a (proj (tr ++ [.wire (.closed t c), .report t .closedNormally])) := by
+    rw [hproj2]; exact ackDeadlinesOkWith_snoc_noRx (e := .closed t c) rfl a (proj tr) hdead hfresh
+  have hfinAck2 : FinishedAckOkWith D a (proj (tr ++ [.wire (.closed t c), .report t .closedNormally])) := by
+    rw [hproj2]; exact finishedAckOkWith_snoc_closed a (proj tr) t c hfresh
   have hend2 : ended (proj (tr ++ [.wire (.closed t c), .report t .closedNormally])) = true := by
     rw [hproj2, ended_append]; simp
-  have htrace2 : EndpointTrace cfgOf secret net tolPpm cfg a
-      (tr ++ [.wire (.closed t c), .report t .closedNormally]) reopened := by
-    rcases htr2' with ⟨a1, a2, a3, a4, _, rest⟩
-    exact ⟨a1, a2, a3, a4, by rw [hproj2]; exact hvfin.1, rest⟩
-  have hfin2 : EndpointFinished cfgOf secret net tolPpm cfg a
-      (tr ++ [.wire (.closed t c), .report t .closedNormally]) reopened := by
-    refine ⟨htrace2, ?_, noPending_snoc_closed_normal hc hnp,
-      fun _ => Or.inr hend2, fun _ => hend2,
-      fun _ _ _ _ _ => Or.inr (Or.inr hend2),
-      fun _ _ _ _ _ _ _ => Or.inr hend2⟩
-    rw [hproj2]; exact hvfin
-  refine ⟨[.wire (.closed t c), .report t .closedNormally], ?_, hfin2, hdead2, hend2, ?_⟩
-  · intro e he; simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he
-    rcases he with rfl | rfl <;> exact ⟨rfl, rfl, rfl, trivial, fun _ _ h => by cases h⟩
-  · rw [hproj2]; simp
+  refine ⟨[.wire (.closed t c), .report t .closedNormally], ?_, htr2', hdead2,
+    by rw [hproj2, owedReplies_append]; rfl, by rw [hproj2]; simp [pendingAbort],
+    hfinAck2, noPending_snoc_closed_normal hc hnp, hend2, by rw [hproj2]; simp⟩
+  intro e he; simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he
+  rcases he with rfl | rfl
+  · exact ⟨rfl, rfl, rfl, trivial, (fun _ _ h => by cases h), Or.inr (Or.inr (Or.inl ⟨t, c, rfl⟩))⟩
+  · exact ⟨rfl, rfl, rfl, trivial, (fun _ _ h => by cases h), Or.inr (Or.inr (Or.inr ⟨t, .closedNormally, rfl⟩))⟩
 
-theorem endpoint_reclaim_finish {Secret : Type}
+theorem endpoint_reclaim_finish_with {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {cfg : EndpointConfig} {p : Lookup.Pair Address}
-    {a : Agreed} {tr : List (Entry Message)} {reopened : Bool} {t : Nat}
+    {D : Rx → Prop} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool} {t : Nat}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
     (hnp : NoPendingEndpointObligations cfg a tr reopened)
-    (hdead : AckDeadlinesOk a (proj tr))
+    (hdead : AckDeadlinesOkWith D a (proj tr))
     (hend : ended (proj tr) = false)
     (haw : awaitingRstClose (proj tr) = false)
     (hpa : pendingAbort a (proj tr) = false)
-    (hab_call : tr.any Entry.abortCall = false)
+    (hab_compat : tr.any Entry.abortCall = true →
+      ¬ (lastAck a (proj tr) = true ∧ ourFinAcked a (proj tr) = true) ∧
+      ¬ (timeWait a (proj tr) = true ∧ twAnchor a (proj tr) + 2 * mslMs ≤ t))
     (htime : ∀ y ∈ tr, y.time ≤ t)
     (hports : ∀ ep ∈ (proj tr).filterMap (fun e => match e with
       | .sent x => some (x.seg.header.srcPort, x.seg.header.dstPort)
@@ -796,34 +880,36 @@ theorem endpoint_reclaim_finish {Secret : Type}
       (∀ x m, y = Entry.received x m → m.localAddress = p.localSocket.address))
     (hfresh : ∀ i r, (proj tr)[i]? = some (.received r) → needsAck a ((proj tr).take i) r = true →
       r.t + ackDelayMs ≤ t →
-      ∃ k tx, i < k ∧ k < (proj tr).length ∧ (proj tr)[k]? = some (.sent tx) ∧
-        tx.t < r.t + ackDelayMs ∧ acksRx a ((proj tr).take i) r tx = true) :
+      (∃ k tx, i < k ∧ k < (proj tr).length ∧ (proj tr)[k]? = some (.sent tx) ∧
+        tx.t < r.t + ackDelayMs ∧ acksRx a ((proj tr).take i) r tx = true) ∨ D r) :
     ∃ suf : List (Entry Message), ∃ c : CloseCause,
       (∀ e ∈ suf, ValidFinishEntry net p t e) ∧
-      EndpointFinished cfgOf secret net tolPpm cfg a (tr ++ suf) reopened ∧
-      AckDeadlinesOk a (proj (tr ++ suf)) ∧
+      EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ suf) reopened ∧
+      AckDeadlinesOkWith D a (proj (tr ++ suf)) ∧
+      owedReplies a (proj (tr ++ suf)) = [] ∧
+      pendingAbort a (proj (tr ++ suf)) = false ∧
+      FinishedAckOkWith D a (proj (tr ++ suf)) ∧
+      NoPendingEndpointObligations cfg a (tr ++ suf) reopened ∧
       ended (proj (tr ++ suf)) = true ∧
       (proj (tr ++ suf)).getLast? = some (.closed t c) := by
   by_cases h1 : lastAck a (proj tr) = true ∧ ourFinAcked a (proj tr) = true
-  · obtain ⟨suf, hvf, hfin, hdead', hend', hlast⟩ :=
+  · obtain ⟨suf, hvf, htr', hdead', how', hpa', hfinAck', hnp', hend', hlast⟩ :=
       finish_closed_normal (c := .finished) (Or.inl rfl) htr hnp hdead hend haw hpa
         (fun _ _ => rfl)
         (fun htw _ => by
-          -- lastAck and timeWait are mutually exclusive (activeClose vs !activeClose)!
           unfold lastAck at h1; unfold timeWait at htw
           simp only [Bool.and_eq_true, Bool.not_eq_true'] at h1 htw
           rw [htw.1.1] at h1; cases h1.1.1.1)
-        h1 hab_call htime hloc hfresh
-    exact ⟨suf, .finished, hvf, hfin, hdead', hend', hlast⟩
+        h1 (Bool.eq_false_iff.mpr fun ha => (hab_compat ha).1 h1) htime hloc hfresh
+    exact ⟨suf, .finished, hvf, htr', hdead', how', hpa', hfinAck', hnp', hend', hlast⟩
   · by_cases h2 : timeWait a (proj tr) = true ∧ twAnchor a (proj tr) + 2 * mslMs ≤ t
-    · obtain ⟨suf, hvf, hfin, hdead', hend', hlast⟩ :=
+    · obtain ⟨suf, hvf, htr', hdead', how', hpa', hfinAck', hnp', hend', hlast⟩ :=
         finish_closed_normal (c := .timeWaitDone) (Or.inr rfl) htr hnp hdead hend haw hpa
           (fun hla hoa => absurd ⟨hla, hoa⟩ h1)
           (fun _ _ => rfl)
-          h2 hab_call htime hloc hfresh
-      exact ⟨suf, .timeWaitDone, hvf, hfin, hdead', hend', hlast⟩
-    · -- Append `.reclaimed t` first!
-      have hproj_rec : proj (tr ++ [Entry.reclaimed t]) = proj tr := by
+          h2 (Bool.eq_false_iff.mpr fun ha => (hab_compat ha).2 h2) htime hloc hfresh
+      exact ⟨suf, .timeWaitDone, hvf, htr', hdead', how', hpa', hfinAck', hnp', hend', hlast⟩
+    · have hproj_rec : proj (tr ++ [Entry.reclaimed t]) = proj tr := by
         rw [proj_append]; simp [proj, Entry.event?]
       have htr_rec : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [Entry.reclaimed t]) reopened :=
         endpointTraceUntimed_snoc_reclaimStep (Or.inl rfl) htr hnp hend htime
@@ -852,7 +938,6 @@ theorem endpoint_reclaim_finish {Secret : Type}
         exact (lt_length_of_getElem?_snoc_ne hi (by intro h; cases h)).1
       cases hab : abortMayRst a (proj tr) with
       | false =>
-        -- Directly append `.wire (.closed t .abort)` after `.reclaimed t`!
         let tr1 := tr ++ [Entry.reclaimed t]
         have hproj_cl : proj (tr1 ++ [.wire (.closed t .abort)]) = proj tr ++ [.closed t .abort] := by
           rw [proj_append, hproj_rec]; rfl
@@ -868,12 +953,6 @@ theorem endpoint_reclaim_finish {Secret : Type}
             (fun hla hoa => absurd ⟨hla, hoa⟩ h1)
             (fun htw hle => absurd ⟨htw, hle⟩ h2)
             (fun h => by rw [hab] at h; cases h) htime_p
-        have hvfin : ValidFinishedTrace cfgOf secret net tolPpm a (proj tr ++ [.closed t .abort]) :=
-          validFinishedTrace_snoc_closed htr.2.2.2.2.1 hdead hend haw
-            (fun _ => rfl)
-            (fun hla hoa => absurd ⟨hla, hoa⟩ h1)
-            (fun htw hle => absurd ⟨htw, hle⟩ h2)
-            (fun h => by rw [hab] at h; cases h) htime_p hfresh
         have htr_cl : EndpointTraceUntimed cfgOf secret net tolPpm cfg a
             (tr1 ++ [.wire (.closed t .abort)]) reopened :=
           endpointTraceUntimed_snoc_reclaimStep (Or.inr (Or.inr ⟨.abort, rfl, Or.inl rfl⟩))
@@ -888,27 +967,23 @@ theorem endpoint_reclaim_finish {Secret : Type}
           simpa [tr1, List.append_assoc] using hproj_cl
         have hend' : ended (proj (tr ++ [.reclaimed t, .wire (.closed t .abort)])) = true := by
           rw [hproj_cl', ended_append]; simp
-        have htrace' : EndpointTrace cfgOf secret net tolPpm cfg a
-            (tr ++ [.reclaimed t, .wire (.closed t .abort)]) reopened := by
-          rcases htr_cl' with ⟨a1, a2, a3, a4, _, rest⟩
-          exact ⟨a1, a2, a3, a4, by rw [hproj_cl']; exact hvfin.1, rest⟩
         have hnp' : NoPendingEndpointObligations cfg a (tr ++ [.reclaimed t, .wire (.closed t .abort)]) reopened := by
           simpa [tr1, List.append_assoc] using noPending_snoc_closed_abort (t := t) hnp_rec
-        refine ⟨[.reclaimed t, .wire (.closed t .abort)], .abort, ?_, ?_, ?_, hend', ?_⟩
-        · intro e he; simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he
-          rcases he with rfl | rfl <;> exact ⟨rfl, rfl, rfl, trivial, fun _ _ h => by cases h⟩
-        · exact ⟨htrace', by rw [hproj_cl']; exact hvfin, hnp',
-            fun _ => Or.inr hend', fun _ => hend',
-            fun _ _ _ _ _ => Or.inr (Or.inr hend'),
-            fun _ _ _ _ _ _ _ => Or.inr hend'⟩
-        · rw [hproj_cl']; exact hvfin.1.2.2.2.2.2.2.2.2.2.1
-        · rw [hproj_cl']; simp
+        refine ⟨[.reclaimed t, .wire (.closed t .abort)], .abort, ?_, htr_cl',
+          by rw [hproj_cl']; exact ackDeadlinesOkWith_snoc_noRx (e := .closed t .abort) rfl a (proj tr) hdead hfresh,
+          by rw [hproj_cl', owedReplies_append]; rfl,
+          by rw [hproj_cl']; simp [pendingAbort],
+          by rw [hproj_cl']; exact finishedAckOkWith_snoc_closed a (proj tr) t .abort hfresh,
+          hnp', hend', by rw [hproj_cl']; simp⟩
+        intro e he; simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he
+        rcases he with rfl | rfl
+        · exact ⟨rfl, rfl, rfl, trivial, (fun _ _ h => by cases h), Or.inl ⟨t, rfl⟩⟩
+        · exact ⟨rfl, rfl, rfl, trivial, (fun _ _ h => by cases h), Or.inr (Or.inr (Or.inl ⟨t, .abort, rfl⟩))⟩
       | true =>
-        -- Drain owed replies with `abortRst_drain_owed` until `pendingAbort = true`, then close!
         let tr1 := tr ++ [Entry.reclaimed t]
         obtain ⟨rsts, hvf_r, htr_r, hnp_r, hdead_r, hend_r, haw_r, hpa_r, hla_r, htw_r,
                 htime_r, hloc_r, hrec_r, hfresh_r⟩ :=
-          abortRst_drain_owed (owedReplies a (proj tr)).length tr1
+          abortRst_drain_owed (D := D) (owedReplies a (proj tr)).length tr1
             (by rw [hproj_rec])
             htr_rec hnp_rec (by rw [hproj_rec]; exact hdead)
             (by rw [hproj_rec]; exact hend) (by rw [hproj_rec]; exact haw)
@@ -928,10 +1003,6 @@ theorem endpoint_reclaim_finish {Secret : Type}
           exact validTraceUntimed_snoc_closed htr_r.2.2.2.2.1 hend_r haw_r
             (fun _ => rfl) (fun h _ => by rw [hla_r] at h; cases h)
             (fun h _ => by rw [htw_r] at h; cases h) (fun _ => hpa_r) htime_p2
-        have hvfin : ValidFinishedTrace cfgOf secret net tolPpm a (proj tr2 ++ [.closed t .abort]) :=
-          validFinishedTrace_snoc_closed htr_r.2.2.2.2.1 hdead_r hend_r haw_r
-            (fun _ => rfl) (fun h _ => by rw [hla_r] at h; cases h)
-            (fun h _ => by rw [htw_r] at h; cases h) (fun _ => hpa_r) htime_p2 hfresh_r
         have htr_cl : EndpointTraceUntimed cfgOf secret net tolPpm cfg a
             (tr2 ++ [.wire (.closed t .abort)]) reopened :=
           endpointTraceUntimed_snoc_reclaimStep (Or.inr (Or.inr ⟨.abort, rfl, Or.inl rfl⟩))
@@ -946,28 +1017,23 @@ theorem endpoint_reclaim_finish {Secret : Type}
           rw [heq_tr, hproj_cl]
         have hend' : ended (proj (tr ++ suf)) = true := by
           rw [hproj_cl', ended_append]; simp
-        have htrace' : EndpointTrace cfgOf secret net tolPpm cfg a (tr ++ suf) reopened := by
-          rw [heq_tr]
-          rcases htr_cl with ⟨a1, a2, a3, a4, _, rest⟩
-          exact ⟨a1, a2, a3, a4, by rw [hproj_cl]; exact hvfin.1, rest⟩
         have hnp' : NoPendingEndpointObligations cfg a (tr ++ suf) reopened := by
           rw [heq_tr]; exact noPending_snoc_closed_abort hnp_r
-        refine ⟨suf, .abort, ?_, ?_, ?_, hend', ?_⟩
-        · intro e he
-          simp only [suf, List.mem_append, List.mem_singleton] at he
-          rcases he with (rfl | hmem) | rfl
-          · exact ⟨rfl, rfl, rfl, trivial, fun _ _ h => by cases h⟩
-          · exact hvf_r e hmem
-          · exact ⟨rfl, rfl, rfl, trivial, fun _ _ h => by cases h⟩
-        · exact ⟨htrace', by rw [hproj_cl']; exact hvfin, hnp',
-            fun _ => Or.inr hend', fun _ => hend',
-            fun _ _ _ _ _ => Or.inr (Or.inr hend'),
-            fun _ _ _ _ _ _ _ => Or.inr hend'⟩
-        · rw [hproj_cl']; exact hvfin.1.2.2.2.2.2.2.2.2.2.1
-        · rw [hproj_cl']; simp
+        refine ⟨suf, .abort, ?_, by rw [heq_tr]; exact htr_cl,
+          by rw [hproj_cl']; exact ackDeadlinesOkWith_snoc_noRx (e := .closed t .abort) rfl a (proj tr2) hdead_r hfresh_r,
+          by rw [hproj_cl', owedReplies_append]; rfl,
+          by rw [hproj_cl']; simp [pendingAbort],
+          by rw [hproj_cl']; exact finishedAckOkWith_snoc_closed a (proj tr2) t .abort hfresh_r,
+          hnp', hend', by rw [hproj_cl']; simp⟩
+        intro e he
+        simp only [suf, List.mem_append, List.mem_singleton] at he
+        rcases he with (rfl | hmem) | rfl
+        · exact ⟨rfl, rfl, rfl, trivial, (fun _ _ h => by cases h), Or.inl ⟨t, rfl⟩⟩
+        · exact hvf_r e hmem
+        · exact ⟨rfl, rfl, rfl, trivial, (fun _ _ h => by cases h), Or.inr (Or.inr (Or.inl ⟨t, .abort, rfl⟩))⟩
 
 #print axioms noPending_snoc_closed_abort
 #print axioms noPending_snoc_closed_normal
-#print axioms endpoint_reclaim_finish
+#print axioms endpoint_reclaim_finish_with
 
 end TcpLayerTopDataEndpointFinish
