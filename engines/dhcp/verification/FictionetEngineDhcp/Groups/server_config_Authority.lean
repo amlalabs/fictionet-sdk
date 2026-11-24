@@ -7,7 +7,8 @@ public import FictionetEngineDhcp.Groups.HostContext
 public import FictionetEngineDhcp.Groups.server_Arenas
 public import FictionetEngineDhcp.Groups.server_config_Unicast
 public import FictionetEngineDhcp.Groups.server_config_LeaseRequests
-public import FictionetEngineDhcp.Groups.server_config_Span
+public import FictionetEngineDhcp.Groups.server_config_SubnetParam
+public import FictionetEngineDhcp.Groups.server_config_ClassParam
 public import FictionetEngineDhcp.Groups.server_config_KeyKind
 public import FictionetEngineDhcp.Groups.server_config_Param
 @[expose] public section

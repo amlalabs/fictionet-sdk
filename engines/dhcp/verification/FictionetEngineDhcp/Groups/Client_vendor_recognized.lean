@@ -3,7 +3,9 @@ module
 public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_Located
 public import FictionetEngineDhcp.Groups.Received
-public import FictionetEngineDhcp.Groups.Client
+public import FictionetEngineDhcp.Groups.Memory
+public import FictionetEngineDhcp.Groups.Arenas
+public import FictionetEngineDhcp.Groups.inside
 public import FictionetEngineDhcp.Groups.listed_loop
 public import FictionetEngineDhcp.Groups.Client_locate
 @[expose] public section
@@ -23,50 +25,61 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::vendor_recognized]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::vendor_recognized]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.vendor_recognized
-  {B : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (self : Client B OFFERS OUT)
-  (message : Received B) :
-  Result (Bool × (Client B OFFERS OUT))
+  {B : Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults :
+  Type _} {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} {OFFERS :
+  Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) (message : Received B) :
+  Result (Bool × (Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+    Clause2_Scratch OFFERS OUT))
   := do
-  let (l, self1) ←
-    Client.locate coreconvertAsRefBSliceU8Inst corecloneCloneInst self message
-      60#u8
-  match l with
+  let (located, self1) ←
+    Client.locate coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+      self message 60#u8
+  let values ←
+    MemoryInst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref
+      self1.arenas.values
+  let vendors ←
+    MemoryInst.coreconvertAsRefSelf_VendorsSliceSpanInst.as_ref
+      self1.arenas.vendors
+  match located with
   | fictionet_proto_dhcp.dhcp.Located.Absent =>
     match self1.config.vendor_class with
     | none => ok (false, self1)
     | some v =>
-      let s := alloc.vec.Vec.deref self1.config.recognized_vendors
-      let s1 := alloc.vec.Vec.deref v
-      let b ← listed s s1
+      let s ← octets values v
+      let b ← listed values vendors s
       ok (b, self1)
   | fictionet_proto_dhcp.dhcp.Located.At «at» n =>
-    let s := alloc.vec.Vec.deref self1.config.recognized_vendors
-    let s1 ← coreconvertAsRefBSliceU8Inst.as_ref message.payload
+    let s ← coreconvertAsRefBSliceU8Inst.as_ref message.payload
     let i ← «at» + n
-    let s2 ←
+    let s1 ←
       core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
-        Std.U8) s1 { start := «at», «end» := i }
-    let b ← listed s s2
+        Std.U8) s { start := «at», «end» := i }
+    let b ← listed values vendors s1
     ok (b, self1)
   | fictionet_proto_dhcp.dhcp.Located.Held n =>
-    let s := alloc.vec.Vec.deref self1.config.recognized_vendors
+    let s ←
+      MemoryInst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref
+        self1.arenas.scratch
     let s1 ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)
-        self1.scratch { «end» := n }
-    let b ← listed s s1
+      core.slice.index.Slice.index
+        (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) s
+        { «end» := n }
+    let b ← listed values vendors s1
     ok (b, self1)
   | fictionet_proto_dhcp.dhcp.Located.NoRoom =>
     match self1.config.vendor_class with
     | none => ok (false, self1)
     | some v =>
-      let s := alloc.vec.Vec.deref self1.config.recognized_vendors
-      let s1 := alloc.vec.Vec.deref v
-      let b ← listed s s1
+      let s ← octets values v
+      let b ← listed values vendors s
       ok (b, self1)
 
 end fictionet_engine_dhcp

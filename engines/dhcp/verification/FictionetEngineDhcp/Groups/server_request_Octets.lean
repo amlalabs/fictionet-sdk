@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_Header
 public import FictionetProtoDhcp.Groups.dhcp_MessageType
 public import FictionetEngineDhcp.Groups.Duration
+public import FictionetEngineDhcp.Groups.inside
 public import FictionetEngineDhcp.Groups.server_config_KeyKind
 public import FictionetEngineDhcp.Groups.server_Key
 public import FictionetEngineDhcp.Groups.server_Key_EMPTY
