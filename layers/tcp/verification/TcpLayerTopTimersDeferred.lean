@@ -557,6 +557,21 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           rw [walkRow_state] at hne
           rw [walkRow_reset]
           exact hrows.live_no_reset i row hrow hne
+        rx_shift_eq := fun i row' hs => by
+          obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
+          obtain ⟨o, c, heq⟩ := walkRow_eq b row
+          rw [heq]
+          exact hrows.rx_shift_eq i row hrow
+        pre_sync_clean := fun i row' hs => by
+          obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
+          obtain ⟨o, c, heq⟩ := walkRow_eq b row
+          rw [heq]
+          exact hrows.pre_sync_clean i row hrow
+        send_max_le_buf := fun i row' hs hft => by
+          obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
+          obtain ⟨o, c, heq⟩ := walkRow_eq b row
+          rw [heq] at hft ⊢
+          exact hrows.send_max_le_buf i row hrow hft
         reopen_no_syn_data := hrows.reopen_no_syn_data
         all_syns_ws := hrows.all_syns_ws
         slot_wf := fun i row' hs => by
