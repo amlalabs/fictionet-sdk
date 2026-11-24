@@ -26,7 +26,7 @@ namespace TcpLayerTopHandshakeSynRecvRstTrace
 
 theorem owedReplies_snoc_rx_replyRst (a : Agreed) (p : List Event) (x : Rx)
     (h0 : owedReplies a p = []) (hact : x.d.action = .replyRst) :
-    owedReplies a (p ++ [.received x]) = [.rst x.seg] := by
+    owedReplies a (p ++ [Event.received x]) = [.rst x.seg] := by
   rw [owedReplies_snoc_rx, h0]
   simp [owedStep, demandedReply, hact]
 
@@ -49,39 +49,39 @@ theorem validTraceUntimed_connRst {Secret : Type}
     (hnpab : pendingAbort a p = false)
     (hnla : lastAck a p = false)
     (hntw : timeWait a p = false)
-    (hports : ConnectionPortsOk (p ++ [.received x]))
+    (hports : ConnectionPortsOk (p ++ [Event.received x]))
     (hcap : ∀ cap, (cfgOf secret).maxSndWndCap = some cap →
-      (sndState a (p ++ [.received x])).maxWnd ≤ cap)
-    (hag : AgreedOk net.version (cfgOf secret).rcvShiftWanted (p ++ [.received x]) a)
+      (sndState a (p ++ [Event.received x])).maxWnd ≤ cap)
+    (hag : AgreedOk net.version (cfgOf secret).rcvShiftWanted (p ++ [Event.received x]) a)
     (hrecv : RecvOk net (cfgOf secret) a p x)
     (h0 : owedReplies a p = [])
     (hact : x.d.action = .replyRst)
     (hack : x.seg.header.flags.ack = true)
-    (hnla' : ¬ (lastAck a (p ++ [.received x]) = true ∧ ourFinAcked a (p ++ [.received x]) = true))
-    (hntw' : ¬ (timeWait a (p ++ [.received x]) = true ∧
-      twAnchor a (p ++ [.received x]) + 2 * mslMs ≤ t))
+    (hnla' : ¬ (lastAck a (p ++ [Event.received x]) = true ∧ ourFinAcked a (p ++ [Event.received x]) = true))
+    (hntw' : ¬ (timeWait a (p ++ [Event.received x]) = true ∧
+      twAnchor a (p ++ [Event.received x]) + 2 * mslMs ≤ t))
     (hheld : ∀ y, held y = true →
-      ∃ q, receiveState a (p ++ [.received x]) = some q ∧ y ∈ q.queued ∧ q.fin ≠ some y)
-    (hports' : ∀ pe ∈ (p ++ [.received x]).filterMap (fun ev => match ev with
+      ∃ q, receiveState a (p ++ [Event.received x]) = some q ∧ y ∈ q.queued ∧ q.fin ≠ some y)
+    (hports' : ∀ pe ∈ (p ++ [Event.received x]).filterMap (fun ev => match ev with
         | .sent x => some (x.seg.header.srcPort, x.seg.header.dstPort)
         | .received x => some (x.seg.header.dstPort, x.seg.header.srcPort)
         | _ => none),
       pe = (x.seg.header.dstPort, x.seg.header.srcPort)) :
     ValidTraceUntimed cfgOf secret net tolPpm a
-      ((p ++ [.received x]) ++ [.sent (replyRstTx net x.seg t held)]) := by
+      ((p ++ [Event.received x]) ++ [Event.sent (replyRstTx net x.seg t held)]) := by
   have hv1 := validTraceUntimed_snoc_rx cfgOf secret net tolPpm a p x hvu ht hne hnrst hnpab hnla
     hntw hports hcap hag hrecv
-  have hne1 : ended (p ++ [.received x]) = false := by
+  have hne1 : ended (p ++ [Event.received x]) = false := by
     rw [ended_snoc_rx, hne, hact]; rfl
-  have hnrst1 : awaitingRstClose (p ++ [.received x]) = false := by
+  have hnrst1 : awaitingRstClose (p ++ [Event.received x]) = false := by
     rw [awaitingRstClose_snoc_rx, hact]; rfl
-  have ht1 : ∀ ev ∈ p ++ [.received x], ev.time ≤ t := by
+  have ht1 : ∀ ev ∈ p ++ [Event.received x], ev.time ≤ t := by
     intro ev hev
     rw [List.mem_append, List.mem_singleton] at hev
     rcases hev with h | rfl
     · exact Nat.le_trans (ht ev h) hxt
     · exact hxt
-  exact validTraceUntimed_snoc_replyRst cfgOf secret net tolPpm a (p ++ [.received x]) x.seg t held []
+  exact validTraceUntimed_snoc_replyRst cfgOf secret net tolPpm a (p ++ [Event.received x]) x.seg t held []
     hv1 ht1 hne1 hnrst1 (pendingAbort_snoc_rx a p x) hnla' hntw'
     (owedReplies_snoc_rx_replyRst a p x h0 hact) hack hheld hports'
 
@@ -90,14 +90,14 @@ ABORT reset pending, `SND` as before the arrival's own `sndState` step. -/
 theorem connRst_after (net : Network) (a : Agreed) (p : List Event) (x : Rx) (t : Nat)
     (held : UInt32 → Bool) (h0 : owedReplies a p = []) (hact : x.d.action = .replyRst)
     (hack : x.seg.header.flags.ack = true) (hne : ended p = false) :
-    let p' := (p ++ [.received x]) ++ [.sent (replyRstTx net x.seg t held)]
+    let p' := (p ++ [Event.received x]) ++ [Event.sent (replyRstTx net x.seg t held)]
     owedReplies a p' = [] ∧ ended p' = false ∧ awaitingRstClose p' = false ∧
     pendingAbort a p' = false ∧
-    sndState a p' = sndState a (p ++ [.received x]) := by
+    sndState a p' = sndState a (p ++ [Event.received x]) := by
   intro p'
-  have hne1 : ended (p ++ [.received x]) = false := by
+  have hne1 : ended (p ++ [Event.received x]) = false := by
     rw [ended_snoc_rx, hne, hact]; rfl
-  have hnrst1 : awaitingRstClose (p ++ [.received x]) = false := by
+  have hnrst1 : awaitingRstClose (p ++ [Event.received x]) = false := by
     rw [awaitingRstClose_snoc_rx, hact]; rfl
   have howed1 := owedReplies_snoc_rx_replyRst a p x h0 hact
   refine ⟨owedReplies_snoc_replyRst net x.seg t held a _ [] howed1,
