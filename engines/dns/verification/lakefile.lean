@@ -33,9 +33,7 @@ package engineDns where
 -- RFC 1123 6.1.3.3; RFC 5452 9.2; RFC 6891 6.2.5; RFC 7766 6.2.1).
 @[default_target] lean_lib DnsEngineRetry
 
--- Server-side query size limits, immediate errors, reply addressing and idle
--- connection closing against DnsProtoSpec (RFC 1035 4.1.1, 4.2.1; RFC 2181 4.1, 4.2;
--- RFC 6891 6.1.3, 6.2.4, 7; RFC 7766 6.2.1.1, 6.2.3, 8; RFC 9619 4).
+-- Idle connection closing against DnsProtoSpec (RFC 7766 6.2.3).
 @[default_target] lean_lib DnsEngineIdle
 
 -- The responder's name tests and QTYPE selection against DnsProtoSpec
