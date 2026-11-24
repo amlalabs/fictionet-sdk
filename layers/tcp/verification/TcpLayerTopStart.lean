@@ -516,6 +516,7 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
                 gen_mono := fun _ _ _ _ hm => by simp [toHostLog, names] at hm
                 cold_mask_sound := fun i row hslot =>
                   (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+                reopen_no_syn_data := fun _ hm => by simp [toHostLog, names] at hm
                 slot_wf := fun i row hslot => by
                   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, hst, howes, hcm, _, had, htim, hrst, _, hchal, hka, hut, hidle, _⟩ :=
                     hrow_facts i row hslot
