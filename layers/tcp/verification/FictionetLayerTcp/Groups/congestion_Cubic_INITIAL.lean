@@ -6,6 +6,7 @@ public import FictionetCore.Groups.rtt_TcpConfig
 public import FictionetProtoTcp.Groups.segment_Permitted
 public import FictionetProtoTcp.Groups.segment_max_segment_len
 public import FictionetProtoTcp.Groups.segment_quads
+public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.congestion_Cubic
 public import FictionetLayerTcp.Groups.congestion_Algorithm
 public import FictionetLayerTcp.Groups.conn_Scaling
@@ -19,17 +20,16 @@ public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
+public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.ring_Ring_clear
 public import FictionetLayerTcp.Groups.assemble_Runs_clear
-public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
+public import FictionetLayerTcp.Groups.seq_CYCLE
+public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V4
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
 public import FictionetLayerTcp.Groups.arrive_ECE
 public import FictionetLayerTcp.Groups.arrive_CWR
 public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.arrive_has
-public import FictionetLayerTcp.Groups.seq_CYCLE
-public import FictionetLayerTcp.Groups.conn_Conn_refresh_cold_mask
-public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V4
 public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
 public import FictionetLayerTcp.Groups.ring_Ring_capacity
 public import FictionetLayerTcp.Groups.conn_Conn_receive_window
@@ -158,6 +158,8 @@ def user.Conn.start_sending
               self1.retrans
                 with
                 una_since := self1.now,
+                probe_since := seq.FAR,
+                probe_seen := false,
                 r1_advised := false,
                 negative_advice_owed := false
             },
@@ -239,7 +241,7 @@ def user.Conn.accept_syn
             {
               self3.send
                 with
-                window := i9, wl1 := self3.recv.irs, max_window := i9
+                window := i9, wl1 := self3.recv.irs, max_window := 0#u64
             }
       }
   ok { self4 with changed := true }

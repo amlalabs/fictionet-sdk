@@ -98,15 +98,17 @@ def server.table.hold
     ok (kept1, rows2)
   else ok (kept, rows1)
 
-/-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined>}::hold]:
+/-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Joined>}::hold]:
     Source: 'engines/dhcp/src/server/receive.rs' -/
 def server.receive.Server.hold
   {M : Type _} {Clause0_Bindings : Type _} {Clause0_Offers : Type _}
-  {Clause0_Declined : Type _} (MemoryInst : server.Memory M Clause0_Bindings
-  Clause0_Offers Clause0_Declined)
-  (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined)
-  (pool : Std.Usize) (key : server.Key) (address : Std.U32) :
-  Result (server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined)
+  {Clause0_Declined : Type _} {Clause0_Joined : Type _} (MemoryInst :
+  server.Memory M Clause0_Bindings Clause0_Offers Clause0_Declined
+  Clause0_Joined)
+  (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined
+  Clause0_Joined) (pool : Std.Usize) (key : server.Key) (address : Std.U32) :
+  Result (server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined
+    Clause0_Joined)
   := do
   let i ← self.now_ms + self.config.offer_hold_ms
   let (s, as_mut_back) ←
@@ -118,46 +120,60 @@ def server.receive.Server.hold
   let t := as_mut_back s1
   ok { self with offers_len := i1, arenas := { self.arenas with offers := t } }
 
-/-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined>}::discover]:
+/-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Joined>}::discover]:
     Source: 'engines/dhcp/src/server/receive.rs' -/
 def server.receive.Server.discover
   {M : Type _} {Clause0_Bindings : Type _} {Clause0_Offers : Type _}
-  {Clause0_Declined : Type _} (MemoryInst : server.Memory M Clause0_Bindings
-  Clause0_Offers Clause0_Declined)
-  (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined)
-  (request : server.request.Request) (interface : Std.U32) (out : Slice Std.U8)
-  :
+  {Clause0_Declined : Type _} {Clause0_Joined : Type _} (MemoryInst :
+  server.Memory M Clause0_Bindings Clause0_Offers Clause0_Declined
+  Clause0_Joined)
+  (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined
+  Clause0_Joined) (request : server.request.Request) (interface : Std.U32)
+  (out : Slice Std.U8) :
   Result (server.Outcome × (server.Server M Clause0_Bindings Clause0_Offers
-    Clause0_Declined) × (Slice Std.U8))
+    Clause0_Declined Clause0_Joined) × (Slice Std.U8))
   := do
   let i ← server.receive.net_of request interface
   let o ← server.config.pool_of self.config.pools i
   match o with
   | none => ok (server.Outcome.Silent, self, out)
   | some p =>
-    let key ← server.request.Request.key request
-    let row ← server.receive.Server.binding_of MemoryInst self p key
-    let o1 ← server.request.Address.valid request.requested
-    let o2 ← server.receive.Server.offer_address MemoryInst self p key row o1
-    match o2 with
-    | none => ok (server.Outcome.Silent, self, out)
-    | some a =>
-      let b ← server.receive.Server.grantable MemoryInst self p key row a
-      if b
-      then
-        let lease ←
-          server.receive.Server.offer_duration MemoryInst self request row
-        let params ← server.receive.Server.params_of MemoryInst self row
-        let (o3, out1) ←
-          server.receive.grant
-            { config := self.config, pool := p, key, request, binding := params
-            } server.reply.Answer.Offer a lease out
-        match o3 with
-        | none => ok (server.Outcome.Silent, self, out1)
-        | some r =>
-          let (length, dest, _) := r
-          let self1 ← server.receive.Server.hold MemoryInst self p key a
-          ok (server.Outcome.Reply length dest, self1, out1)
-      else ok (server.Outcome.Silent, self, out)
+    if request.client_id.length > self.config.client_id_bytes_max
+    then ok (server.Outcome.Silent, self, out)
+    else
+      let s ←
+        MemoryInst.coreconvertAsRefSelf_JoinedSliceU8Inst.as_ref
+          self.arenas.joined
+      let key ← server.request.Request.key request s
+      let row ← server.receive.Server.binding_of MemoryInst self p key
+      let o1 ← server.request.Address.valid request.requested
+      let o2 ←
+        server.receive.Server.offer_address MemoryInst self p key row o1
+      match o2 with
+      | none => ok (server.Outcome.Silent, self, out)
+      | some a =>
+        let b ← server.receive.Server.grantable MemoryInst self p key row a
+        if b
+        then
+          let lease ←
+            server.receive.Server.offer_duration MemoryInst self request row
+          let params ← server.receive.Server.params_of MemoryInst self row
+          let (o3, out1) ←
+            server.receive.grant
+              {
+                config := self.config,
+                pool := p,
+                key,
+                request,
+                joined := s,
+                binding := params
+              } server.reply.Answer.Offer a lease out
+          match o3 with
+          | none => ok (server.Outcome.Silent, self, out1)
+          | some r =>
+            let (length, dest, _) := r
+            let self1 ← server.receive.Server.hold MemoryInst self p key a
+            ok (server.Outcome.Reply length dest, self1, out1)
+        else ok (server.Outcome.Silent, self, out)
 
 end fictionet_engine_dhcp

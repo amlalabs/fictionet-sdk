@@ -210,6 +210,41 @@ pub(super) fn pool_of(pools: &[Pool], address: u32) -> Option<usize> {
     None
 }
 
+/// 2^32: the number of IPv4 addresses.
+pub(super) const ADDRESSES: u64 = 4_294_967_296;
+
+/// How many addresses the pools lease, `first` to `last` of each, or
+/// 2^32 when that is more: no list of distinct addresses is longer.
+pub(super) const fn pool_addresses(pools: &[Pool]) -> u64 {
+    let mut total: u64 = 0;
+    let mut i = 0;
+    while i < pools.len() {
+        let p = pools[i];
+        if p.first <= p.last {
+            total += (p.last - p.first) as u64 + 1;
+        }
+        if total >= ADDRESSES {
+            return ADDRESSES;
+        }
+        i += 1;
+    }
+    total
+}
+
+/// Whether some pool leases `address` (`ServerConfig.pool`: `first` to
+/// `last` of a pool).
+pub(super) fn leased(pools: &[Pool], address: u32) -> bool {
+    let mut i = 0;
+    while i < pools.len() {
+        let p = pools[i];
+        if (p.first <= address) & (address <= p.last) {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
 /// Whether `address` is one of the server's own (`self`).
 pub(super) fn own_address(pools: &[Pool], address: u32) -> bool {
     let mut i = 0;

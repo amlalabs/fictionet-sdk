@@ -34,6 +34,7 @@ public import FictionetStack.Groups.Stack_first_addresses
 public import FictionetStack.Groups.Stack_configure6_loop
 public import FictionetStack.Groups.Stack_configure_loop0
 public import FictionetStack.Groups.Stack_impl_last_now
+public import FictionetStack.Groups.Stack_impl_negative_advice_count
 public import FictionetStack.Groups.Stack_clamped_now
 public import FictionetStack.Groups.Stack_advance_link_now
 public import FictionetStack.Groups.Stack_medium
@@ -76,6 +77,7 @@ public import FictionetStack.Groups.tx_Stack_prepare_link
 public import FictionetStack.Groups.tx_Stack_emit_link
 public import FictionetStack.Groups.tx_Stack_prepare_ip_loop
 public import FictionetStack.Groups.tx_Stack_emit_ip
+public import FictionetStack.Groups.tx_Stack_drain_tcp_advice_loop
 public import FictionetStack.Groups.tx_Stack_prepare_tcp_ip
 public import FictionetStack.Groups.tx_Stack_emit_tcp_ip
 public import FictionetStack.Groups.tx_Stack_defer_tcp_eth

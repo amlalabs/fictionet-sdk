@@ -467,7 +467,14 @@ open DhcpEngineCheck
 
 `DhcpEngineRfc.server_meets_rfc_rfc` states that every run of the
 translated server from `Server::new`, on every configuration and every
-lawful memory, is a trace `Dhcp.ServerRunOk` allows. Its witness and its
+lawful memory (its four arenas: bindings, offers, declined addresses and
+the joined values of the options read), is a trace `Dhcp.ServerRunOk`
+allows, and that a datagram it refuses (no step of the trace) is refused
+only for a `srvRefusal`: a reply buffer under 548 octets, a payload the
+spec does not read or reads with 'op' against its type, a DHCPINFORM whose
+client identifier is longer than `client_id_bytes_max`, or a DHCPDECLINE of
+an unmarked address outside every pool when the declined rows past one per
+pool address are all in use. Its witness and its
 refutation are proved in `DhcpEngineServerCheck`: `DhcpServerCheck.witness`
 is a server `Server::new` makes from one pool and one restored binding, run
 through one real `tick` (past `LIMIT`, so it reports no change), and
@@ -479,7 +486,7 @@ binding breaks the statement (RFC 2131: a tick keeps every active binding,
   (witness := DhcpServerCheck.witness)
   (mutant server.Server.tick := @DhcpServerCheck.mutTick)
   (refutes := DhcpServerCheck.refutes_forget)
-  (pin := 15219614223280641802)
+  (pin := 13124235619349064908)
 
 /-! ## 5b. Panic freedom of the server
 
@@ -495,7 +502,7 @@ returns, which breaks the statement. -/
   (witness := DhcpServerCheck.witness)
   (mutant server.Server.tick := @DhcpServerTotalCheck.mutTick)
   (refutes := DhcpServerTotalCheck.refutes_overflow)
-  (pin := 318248248022023839)
+  (pin := 8167285758642166579)
 
 /-! `DhcpEngineRfc.server_shoulds_rfc` states, for every run of the same
 kind, that every `tick` reporting `true` lets go of each offer whose hold
@@ -512,7 +519,7 @@ shows that a `tick` keeping an offer row whose hold has ended (an arena row
   (witness := DhcpServerShouldCheck.witness)
   (mutant server.Server.tick := @DhcpServerShouldCheck.keepTick)
   (refutes := DhcpServerShouldCheck.refutes_keep)
-  (pin := 8397857950519570960)
+  (pin := 13469665099386840424)
 
 /-! ## 6. The vendor SHOULDs on the server's replies
 
@@ -530,7 +537,7 @@ length octet) breaks the statement. -/
   (witness := DhcpServerCheck.witness)
   (mutant server.Server.receive := @DhcpServerVendorCheck.mutReceive)
   (refutes := DhcpServerVendorCheck.refutes_raw)
-  (pin := 9428835960005911543)
+  (pin := 12663765422090154748)
 
 /-! ## RFC coverage across `DhcpProtoSpec` and `DhcpBehavior`
 

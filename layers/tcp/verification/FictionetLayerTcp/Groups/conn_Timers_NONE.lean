@@ -10,6 +10,7 @@ public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
+public import FictionetLayerTcp.Groups.conn_DEFAULT_R2_MS
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -73,7 +74,7 @@ def arrive.Conn.close_row
         reset := r,
         keep_alive_at := seq.FAR,
         user_timeout_at := seq.FAR,
-        reopen := { self.reopen with tw_at_far := false }
+        reopen := conn.ReopenState.NONE
     }
 
 end fictionet_layer_tcp
