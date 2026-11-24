@@ -839,9 +839,10 @@ read through the storage, whose law is `lw`. -/
 theorem fill_sack_rfc
     {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (lw : PoolProofs.Lawful eR eM)
-    (c : conn.Conn B E) (opts opts' : fictionet_proto_tcp.segment.Summary) (stamps_on : Bool)
-    (h : output.Conn.fill_sack iR iM eR eM c opts stamps_on = ok opts') :
-    opts'.sack_len.val ≤ (if stamps_on then 3 else 4) ∧
+    (c : conn.Conn B E) (opts opts' : fictionet_proto_tcp.segment.Summary) (max_blocks : Usize)
+    (hmax_pos : 0 < max_blocks.val) (hmax_le : max_blocks.val ≤ 4)
+    (h : output.Conn.fill_sack iR iM eR eM c opts max_blocks = ok opts') :
+    opts'.sack_len.val ≤ max_blocks.val ∧
     opts'.sack_len.val ≤ c.recv.early.len.val ∧
     (0 < c.recv.early.len.val →
       1 ≤ opts'.sack_len.val ∧
@@ -855,11 +856,9 @@ theorem fill_sack_rfc
             if c.recv_cold.early_last.val < c.recv.early.len.val
             then c.recv_cold.early_last.val else 0⟧.end).val % 4294967296) := by
   unfold output.Conn.fill_sack at h
-  obtain ⟨max_blocks, hmax, h⟩ := bind_ok_inv h
-  have hmax_val : max_blocks.val = if stamps_on then 3 else 4 := by
-    cases stamps_on
-    · simp only [Bool.false_eq_true, ↓reduceIte] at hmax ⊢; rw [← ok_inj hmax]; rfl
-    · simp only [↓reduceIte] at hmax ⊢; rw [← ok_inj hmax]; rfl
+  have hmax_ne0 : ¬ (max_blocks = 0#usize) := by
+    intro h0; subst h0; simp at hmax_pos
+  simp only [hmax_ne0, ↓reduceIte] at h
   obtain ⟨rows, hrows, h⟩ := bind_ok_inv h
   rw [lw.as_ref] at hrows
   have hrows_eq := ok_inj hrows
@@ -901,7 +900,7 @@ theorem fill_sack_rfc
       rfl
     dsimp only
     rw [hslen0]
-    exact ⟨by split <;> omega, by omega, fun hpos => by omega⟩
+    exact ⟨by omega, by omega, fun hpos => by omega⟩
   · have hfirst_lt : first.val < c.recv.early.len.val := by
       rw [hfirst_val]; split <;> omega
     have hlt_b : first < c.recv.early.len := hfirst_lt
@@ -915,12 +914,12 @@ theorem fill_sack_rfc
     obtain ⟨a0, ha0, hinit⟩ := bind_ok_inv hinit
     have ⟨_, ha0val⟩ := array_update_ok opts.sack a0 0#usize { left := w0, right := w1 } ha0
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hinit)
-    have hmax_ge1 : 1 ≤ max_blocks.val := by rw [hmax_val]; split <;> omega
+    have hmax_ge1 : 1 ≤ max_blocks.val := hmax_pos
     obtain ⟨hout1_ge, hout1_eq, hsack0⟩ :=
       fill_sack_loop_aux c.recv.early.len.val (lw.view c.recv.early.rows)
         { opts with sack := a0 } opts2 max_blocks c.recv.early.len first 1#usize out1 0#usize
         (by simp) hfirst_lt (by simp) (by simp) hmax_ge1 (by simp) hloop
-    have hout1_lt256 : out1.val < 256 := by rw [hout1_eq, hmax_val]; split <;> omega
+    have hout1_lt256 : out1.val < 256 := by rw [hout1_eq]; omega
     have hslen_val : slen.val = out1.val := by
       rw [hslen_eq]
       have hc : (UScalar.cast .U8 out1).val = out1.val % 2 ^ 8 := by
@@ -936,7 +935,7 @@ theorem fill_sack_rfc
     have hblk0 : a0.val[0]? = some { left := w0, right := w1 } := by
       rw [ha0val, List.getElem?_set_self (by omega)]
     rw [hblk0]
-    refine ⟨by rw [hout1_eq, hmax_val]; exact Nat.min_le_right _ _,
+    refine ⟨by rw [hout1_eq]; exact Nat.min_le_right _ _,
             by rw [hout1_eq]; exact Nat.min_le_left _ _,
             fun _ => ⟨hout1_ge, { left := w0, right := w1 }, rfl,
                       by dsimp only; rw [hw0v, ← hr0eq, hfirst_val],
@@ -977,6 +976,20 @@ theorem plan_resend_sack_rfc
   obtain ⟨h1, h2, h3, -⟩ :=
     early_first_hole_spec _ c.sacked.len frm c.send.max hs he (by omega) hhole
   obtain ⟨⟨start, avail⟩, hpair, h⟩ := bind_ok_inv h
+  obtain ⟨dm, hdm, h⟩ := bind_ok_inv h
+  have hdm_le : dm.val ≤ c.agreed.send_mss.val := by
+    unfold output.Conn.data_mss at hdm
+    simp only [lift, bind_ok] at hdm
+    split at hdm
+    · obtain rfl := ok_inj hdm; exact Nat.le_refl _
+    · unfold output.Conn.data_mss_cold at hdm
+      obtain ⟨_, _, hdm⟩ := bind_ok_inv hdm
+      simp only [lift, bind_ok] at hdm
+      split at hdm
+      · obtain rfl := ok_inj hdm; exact Nat.le_refl _
+      · obtain ⟨_, _, hdm⟩ := bind_ok_inv hdm
+        obtain ⟨extra, _, hdm⟩ := bind_ok_inv hdm
+        have := sub0_val hdm; omega
   obtain ⟨text, htext, h⟩ := bind_ok_inv h
   have htext_val := min64_val htext
   have hpl_fields : pl.seq = start ∧ pl.text = text := by
@@ -1086,6 +1099,7 @@ theorem retransmit_timeout_clears_sack_rfc
     have he1' := ok_inj he1
     unfold arrive.Conn.close_row at h
     simp only [lift, bind_ok] at h
+    obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
     have hc' := ok_inj h
     rw [← hc', ← he1']
     exact ⟨rfl, Or.inl ⟨rfl, rfl⟩⟩
@@ -1681,7 +1695,7 @@ theorem options_sack_rfc
     {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (lw : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (flags : U8) (opts : fictionet_proto_tcp.segment.Summary)
-    (h : output.Conn.options iR iM eR eM c flags = ok opts) :
+    (h : output.Conn.options iR iM eR eM c flags false = ok opts) :
     ((TcpProtoSpec.Flags.ofNat flags.val).syn = true →
       (opts.sack_permitted = fictionet_proto_tcp.segment.Permitted.Yes ↔
         ((TcpProtoSpec.Flags.ofNat flags.val).ack = false ∨ c.agreed.sack = conn.Sack.On))) ∧
@@ -1747,32 +1761,47 @@ theorem options_sack_rfc
     have hsyn' : (flags &&& arrive.SYN != 0#u8) = false := by rw [hsyn_b, hsyn]
     have hack' : (flags &&& arrive.ACK != 0#u8) = true := by rw [hack_b, hack]
     simp only [hsyn', Bool.false_eq_true, ↓reduceIte] at h
-    obtain ⟨⟨s_sk, sack_on⟩, hsack, h⟩ := bind_ok_inv h
-    rw [hsack_on] at hsack
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsack)
-    have hcond : ((true && (flags &&& arrive.ACK != 0#u8)) &&
+    have hcond : ((flags &&& arrive.ACK != 0#u8) &&
         decide (c.recv.early.len > 0#usize)) = true := by
-      simp only [Bool.true_and, hack', Bool.and_eq_true, decide_eq_true_eq]
+      simp only [hack', Bool.true_and, decide_eq_true_eq]
       exact hlen_pos
-    change (if ((true && (flags &&& arrive.ACK != 0#u8)) &&
+    change (if ((flags &&& arrive.ACK != 0#u8) &&
         decide (c.recv.early.len > 0#usize)) = true then _ else _) = ok opts at h
     rw [hcond] at h
     simp only [↓reduceIte] at h
-    obtain ⟨hb1, hb2, hb3⟩ := fill_sack_rfc iR iM eR eM lw _ opts1 opts stamps_on h
+    obtain ⟨cap, hcap, h⟩ := bind_ok_inv h
+    have hcap_val : cap.val = min c.recv.early.len.val
+        (match c.agreed.stamps with | conn.Stamps.On => 3 | conn.Stamps.Off => 4) := by
+      have hne0 : c.recv.early.len ≠ 0#usize := by
+        intro h0; rw [h0] at hlen_pos; simp at hlen_pos
+      unfold output.Conn.sack_blocks_cap at hcap
+      simp only [hsack_on, hst_eq.1, hne0, bind_ok, decide_false, not_true_eq_false,
+        Bool.false_or, Bool.false_eq_true, ↓reduceIte] at hcap
+      cases hc : c.agreed.stamps
+      · simp only [hc, Bool.false_eq_true, ↓reduceIte, bind_ok] at hcap ⊢
+        obtain ⟨raw, hraw, hcap⟩ := bind_ok_inv hcap
+        obtain rfl := ok_inj hcap
+        split at hraw
+        · rename_i hlt; obtain rfl := ok_inj hraw
+          have hltv : c.recv.early.len.val < 4 := hlt; omega
+        · rename_i hge; obtain rfl := ok_inj hraw
+          have hgev : ¬ (c.recv.early.len.val < 4) := hge; change 4 = min _ 4; omega
+      · simp only [hc, ↓reduceIte, bind_ok] at hcap ⊢
+        obtain ⟨raw, hraw, hcap⟩ := bind_ok_inv hcap
+        obtain rfl := ok_inj hcap
+        split at hraw
+        · rename_i hlt; obtain rfl := ok_inj hraw
+          have hltv : c.recv.early.len.val < 3 := hlt; omega
+        · rename_i hge; obtain rfl := ok_inj hraw
+          have hgev : ¬ (c.recv.early.len.val < 3) := hge; change 3 = min _ 3; omega
+    have hcap_pos : 0 < cap.val := by cases hc : c.agreed.stamps <;> simp only [hc] at hcap_val <;> omega
+    have hcap_le4 : cap.val ≤ 4 := by cases hc : c.agreed.stamps <;> simp only [hc] at hcap_val <;> omega
+    have hcap_gt0 : cap > 0#usize := hcap_pos
+    simp only [hcap_gt0, ↓reduceIte] at h
+    obtain ⟨hb1, hb2, hb3⟩ := fill_sack_rfc iR iM eR eM lw _ opts1 opts cap hcap_pos hcap_le4 h
     dsimp only at hb1 hb2 hb3
     obtain ⟨hge1, hblk⟩ := hb3 hlen_pos
-    have hst_ite : (if stamps_on = true then 3 else 4) =
-        (match c.agreed.stamps with | conn.Stamps.On => 3 | conn.Stamps.Off => 4) := by
-      cases hc : c.agreed.stamps
-      · have hf : stamps_on = false := by
-          cases hso : stamps_on
-          · rfl
-          · have := hst_eq.2.mp hso; rw [hc] at this; cases this
-        simp [hf]
-      · have ht : stamps_on = true := hst_eq.2.mpr hc
-        simp [ht]
-    rw [hst_ite] at hb1
-    exact ⟨hge1, hb1, hb2, hblk⟩
+    exact ⟨hge1, by cases hc : c.agreed.stamps <;> simp only [hc] at hcap_val ⊢ <;> omega, hb2, hblk⟩
 
 /-- RFC 3168 §6.1.3: when a non-RST segment marked with IP CE (`ce = true`)
 arrives on an ECN-agreed connection in `arrive_open_with` (without TIME-WAIT

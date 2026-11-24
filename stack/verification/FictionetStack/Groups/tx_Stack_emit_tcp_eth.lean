@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetLayerIp.Groups.routes_earliest_expiry6_loop
 public import FictionetLayerLink.Groups.HEADER
-public import FictionetLayerLink.Groups.ether_type
+public import FictionetLayerLink.Groups.Link_wrapping6_loop
 public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_emit
 public import FictionetLayerTcp.Groups.memory_Memory

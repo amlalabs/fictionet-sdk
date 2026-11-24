@@ -28,7 +28,11 @@
     clippy::collapsible_match,
     clippy::single_match,
     clippy::manual_div_ceil,
-    clippy::assign_op_pattern
+    clippy::assign_op_pattern,
+    // `Result::is_ok` and `Option::is_some` from a match, and `Ord::clamp`,
+    // which Aeneas leaves without definitions.
+    clippy::redundant_pattern_matching,
+    clippy::manual_clamp
 )]
 
 #[cfg(test)]
@@ -41,6 +45,7 @@ mod lookup;
 pub mod message;
 mod names;
 mod reply;
+pub mod responder;
 mod retry;
 mod rtt;
 mod server;

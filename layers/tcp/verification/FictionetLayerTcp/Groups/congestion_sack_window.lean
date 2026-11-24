@@ -29,7 +29,7 @@ def congestion.sack_window
   Result congestion.Congestion
   := do
   let i ← seq.sub0 flight pipe
-  let i1 ← c.ssthresh + i
+  let i1 ← lift (core.num.U64.saturating_add c.ssthresh i)
   let i2 ← seq.min64 c.cwnd i1
   ok { c with cwnd := i2 }
 

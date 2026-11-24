@@ -33,7 +33,7 @@ namespace IpLayerTop
 set_option quotPrecheck false in
 /-- The IP layer's translated `Takes` instance over caller memory `mem`. -/
 scoped notation:max "ipTakes " mem:max =>
-  Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem
+  Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem
 
 set_option quotPrecheck false in
 /-- Wire octets of a translated `List U8`. -/
@@ -246,14 +246,16 @@ set_option quotPrecheck false in
 scoped notation "ipReading" =>
   ({ below := fun _ x =>
        match x with
-       | .record (.Ipv4 b link) => .input (.ipv4 (ipWire b.val) (ipCastOf link))
-       | .record (.Ipv6 b mc) => .input (.ipv6 (ipWire b.val) mc)
-       | .record (.Failure f) => .input (.failure
+       | .record (.Packet (.Ipv4 b link)) => .input (.ipv4 (ipWire b.val) (ipCastOf link))
+       | .record (.Packet (.Ipv6 b mc)) => .input (.ipv6 (ipWire b.val) mc)
+       | .record (.Packet (.Failure f)) => .input (.failure
            { ipv6 := match f.destination with | .V6 _ => true | .V4 _ => false
              source := ipAddrOf f.source
              destination := ipAddrOf f.destination
              tos := f.tos.val
              nextHop := ipAddrOf f.next_hop })
+       | .record (.Address _) | .record (.Unreachable _) | .record (.Parameters _) => .input (.failure
+           { ipv6 := false, source := [], destination := [], tos := 0, nextHop := [] })
        | .never f => .unsent (ipSendRefusalOf f)
      above := fun _ w =>
        match w with
@@ -285,7 +287,7 @@ scoped notation "ipReading" =>
     Machines.Reading
       FictionetSpec.Ip.Host.Whole.Below FictionetSpec.Ip.Host.Whole.Up
       FictionetSpec.Ip.Host.Whole.FromTransport FictionetSpec.Ip.Host.Whole.Down
-      (Machines.Calls.Took (fictionet_interface_packets.IpInput (Slice Std.U8))
+      (Machines.Calls.Took (fictionet_interface_packets.ToIp (Slice Std.U8))
         fictionet_interface_datagrams.SendRefusal)
       (Machines.Calls.Told
         (fictionet_interface_datagrams.Up
@@ -554,10 +556,10 @@ scoped notation:max "ipArrive6Ok " c:max e4:max e6:max s:max l:max now:max mc:ma
 set_option quotPrecheck false in
 /-- Honest arrival domain condition on `IpInput (Slice U8)`. -/
 scoped notation:max "ipArriveOk " c:max e4:max e6:max s:max l:max now:max b:max =>
-  (match (b : fictionet_interface_packets.IpInput (Slice Std.U8)) with
-   | .Ipv4 p link => ipArrive4Ok c e4 e6 (ipWire p.val) (ipCastOf link)
-   | .Ipv6 p mc => ipArrive6Ok c e4 e6 s l now mc p
-   | .Failure _ => True)
+  (match (b : fictionet_interface_packets.ToIp (Slice Std.U8)) with
+   | .Packet (.Ipv4 p link) => ipArrive4Ok c e4 e6 (ipWire p.val) (ipCastOf link)
+   | .Packet (.Ipv6 p mc) => ipArrive6Ok c e4 e6 s l now mc p
+   | .Packet (.Failure _) | .Address _ | .Unreachable _ | .Parameters _ => True)
 
 set_option quotPrecheck false in
 /-- Honest IPv4 refusal domain condition (matching `IpLayerV4.Refused4Ok`). -/
@@ -1594,7 +1596,7 @@ private theorem forall2_append {α β : Type} {R : α → β → Prop} {l1 l2 : 
 private theorem kept_snoc {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {l : List Whole.Ev}
     {h xs : List (Machines.Calls.Ev
-      (fictionet_interface_packets.IpInput (Slice U8))
+      (fictionet_interface_packets.ToIp (Slice U8))
       (fictionet_interface_datagrams.Up
         (fictionet_interface_datagrams.Datagram (Slice U8))
         (fictionet_interface_datagrams.Errored (Slice U8)))
@@ -1719,7 +1721,7 @@ private theorem errors6_step (cfg : HostConfig) (ch : Choices) (q q' : Whole.Sta
 
 private abbrev IpEv :=
   Machines.Calls.Ev
-    (fictionet_interface_packets.IpInput (Slice U8))
+    (fictionet_interface_packets.ToIp (Slice U8))
     (fictionet_interface_datagrams.Up
       (fictionet_interface_datagrams.Datagram (Slice U8))
       (fictionet_interface_datagrams.Errored (Slice U8)))
@@ -1822,7 +1824,7 @@ private theorem refused_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (hrel : IpRel mem c e4 e6 s l h)
     (hok : ipRefusedOk c e4 e6 s l now why) :
     ∃ s'' es',
-      Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
+      Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
         mem s now why = ok s'' ∧
       IpRel mem c e4 e6 s'' (l ++ es') (h ++ [.above (.refusal why)]) ∧
       (Whole.whole (hostOf c e4 e6) ipChoices).At
@@ -1848,7 +1850,7 @@ private theorem refused_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
            40 + v6PacketPayloadLength (wire d.packet.val) ≤ U32.max)
        else ipRefused4Ok c e4 e6 (wire d.packet.val)) →
       ∃ s'' es',
-        Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
+        Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
           mem s now why = ok s'' ∧
         IpRel mem c e4 e6 s'' (l ++ es') (h ++ [.above (.refusal why)]) ∧
         r.At clk es' ∧ Machines.Calls.OnTime r l es' clk clk := by
@@ -1879,9 +1881,9 @@ private theorem refused_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         rw [v6_refused_size mem s.host h' now d.link d.packet which hv6r]; exact hsz1280
       let hb_w : HandBack := Refused.casesOn which .noTransport .noPort
       let ev : Whole.Ev := .handBack6 now.val (wire d.packet.val) (castOf d.link) hb_w owe
-      have href_eq : Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
+      have href_eq : Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
           mem s now why = ok { s with host := h' } := by
-        unfold Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
+        unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
         rw [href_o, bind_ok]
         change (do
           let b ← core.slice.Slice.is_empty d.packet
@@ -1957,9 +1959,9 @@ private theorem refused_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         rw [v4_refused_size mem s.host h' now d.link d.packet which hv4r]; exact hsz1280
       let hb_w : HandBack := Refused.casesOn which .noTransport .noPort
       let ev : Whole.Ev := .handBack4 clk (wire d.packet.val) (castOf d.link) hb_w owe
-      have href_eq : Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
+      have href_eq : Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
           mem s now why = ok { s with host := h' } := by
-        unfold Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
+        unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
         rw [href_o, bind_ok]
         change (do
           let b ← core.slice.Slice.is_empty d.packet
@@ -2000,7 +2002,7 @@ private theorem refused_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   have hdo_none : refusal_of why = ok none →
       (ipReading).above (Machines.Calls.ups h) (.refusal why) = .handBack [] .unicast .noTransport →
       ∃ s'' es',
-        Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
+        Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
           mem s now why = ok s'' ∧
         IpRel mem c e4 e6 s'' (l ++ es') (h ++ [.above (.refusal why)]) ∧
         r.At clk es' ∧ Machines.Calls.OnTime r l es' clk clk := by
@@ -2016,9 +2018,9 @@ private theorem refused_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       rfl
     have hkept' : Machines.Calls.Kept r (ipReading) (l ++ [ev]) (h ++ [.above (.refusal why)]) :=
       kept_snoc hkept hrun' rfl habv_ev .nil .nil
-    have href_eq : Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
+    have href_eq : Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
         mem s now why = ok s := by
-      unfold Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
+      unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
       rw [href_o, bind_ok]
     refine ⟨s, [ev], href_eq,
       ⟨q, hrun', hinv, hsz1280, hkept',
@@ -2054,12 +2056,12 @@ private theorem arrive4_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (l : List Whole.Ev) (h : List IpEv)
     (now : Std.U64) (p : Slice Std.U8) (link : fictionet_interface_packets.LinkCast)
     (hrel : IpRel mem c e4 e6 s l h)
-    (hok_b : ipArriveOk c e4 e6 s l now (.Ipv4 p link)) :
+    (hok_b : ipArriveOk c e4 e6 s l now (.Packet (.Ipv4 p link))) :
     let r := Whole.whole (hostOf c e4 e6) ipChoices
     let clk := r.clock l now
-    let b : fictionet_interface_packets.IpInput (Slice Std.U8) := .Ipv4 p link
+    let b : fictionet_interface_packets.ToIp (Slice Std.U8) := .Packet (.Ipv4 p link)
     ∃ a s',
-      Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+      Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
         mem s now b = ok (a, s') ∧
       Machines.Calls.Hands (fun _ _ => False) b a ∧
       ((∃ es, IpRel mem c e4 e6 s' (l ++ es) (h ++ .below b :: Machines.Calls.answer a) ∧
@@ -2069,7 +2071,7 @@ private theorem arrive4_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         ∀ x, a = .Up x → ∀ why, ipBackUp why x →
           ipRefusedOk c e4 e6 s' (l ++ es) now why →
           ∃ s'' es',
-            Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
+            Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
               mem s' now why = ok s'' ∧
             IpRel mem c e4 e6 s'' (l ++ es ++ es') (h ++ .below b :: Machines.Calls.answer a ++ [.above (.refusal why)]) ∧
             r.At (r.clock (l ++ es) now) es' ∧
@@ -2087,13 +2089,13 @@ private theorem arrive4_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     v4_arrive_spec mem c e4 e6 hne4 hdir_nm s q hinv hsz1280 hinv.owed.1 now clk link p harr4_ok
   have hsz' : s'.host.icmp.size.val = 1280 := by
     rw [v4_arrive_size mem s s' now link p harr4_ok.1 a hv4a]; exact hsz1280
-  have hhands : Machines.Calls.Hands (fun _ _ => False) (fictionet_interface_packets.IpInput.Ipv4 p link) a := by
+  have hhands : Machines.Calls.Hands (fun _ _ => False) (fictionet_interface_packets.ToIp.Packet (.Ipv4 p link)) a := by
     cases a with | Done | Up _ => trivial | Held | Refused _ => exact hno_hr.elim
   have hne_held : a ≠ .Held := by
     cases a with | Done | Up _ => intro hc; cases hc | Held | Refused _ => exact hno_hr.elim
-  have harr_eq : Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
-      mem s now (.Ipv4 p link) = ok (a, s') := by
-    unfold Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+  have harr_eq : Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+      mem s now (.Packet (.Ipv4 p link)) = ok (a, s') := by
+    unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
     exact hv4a
   refine ⟨a, s', harr_eq, hhands, ?_⟩
   rcases hres with ⟨e, q', hstep, hbel, habv, hup, hdwn, htime, hinv', _, hs4', he6'⟩ |
@@ -2101,7 +2103,7 @@ private theorem arrive4_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   · left
     have hrun' := Machines.Rfc.Runs.snoc hrun hstep
     have hup_f : List.Forall₂ (ipReading).up
-        (Machines.Calls.ups ((.below (fictionet_interface_packets.IpInput.Ipv4 p link) :: Machines.Calls.answer a) : List IpEv)) (r.up e) := by
+        (Machines.Calls.ups ((.below (fictionet_interface_packets.ToIp.Packet (.Ipv4 p link)) :: Machines.Calls.answer a) : List IpEv)) (r.up e) := by
       cases a with
       | Done =>
         simp only [Machines.Calls.answer, Machines.Calls.ups_cons, Machines.Calls.asUp_below,
@@ -2135,17 +2137,17 @@ private theorem arrive4_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           exact hru4.elim
       | Held | Refused _ => exact hno_hr.elim
     have hdwn_f : List.Forall₂ (ipReading).down
-        (Machines.Calls.downs ((.below (.Ipv4 p link) :: Machines.Calls.answer a) : List IpEv)) (r.down e) := by
+        (Machines.Calls.downs ((.below (.Packet (.Ipv4 p link)) :: Machines.Calls.answer a) : List IpEv)) (r.down e) := by
       cases a with
       | Done | Up _ => rw [hdwn]; exact .nil
       | Held | Refused _ => exact hno_hr.elim
     have hbel_f : r.below e = Machines.Calls.tookBelow (ipReading) h
-        ((.below (.Ipv4 p link) :: Machines.Calls.answer a) : List IpEv) := by
+        ((.below (.Packet (.Ipv4 p link)) :: Machines.Calls.answer a) : List IpEv) := by
       cases a with
       | Done | Up _ => exact hbel
       | Held | Refused _ => exact hno_hr.elim
     have habv_f : r.above e = Machines.Calls.tookAbove (ipReading) h
-        ((.below (.Ipv4 p link) :: Machines.Calls.answer a) : List IpEv) := by
+        ((.below (.Packet (.Ipv4 p link)) :: Machines.Calls.answer a) : List IpEv) := by
       cases a with
       | Done | Up _ => exact habv
       | Held | Refused _ => exact hno_hr.elim
@@ -2155,7 +2157,7 @@ private theorem arrive4_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       cases e with
       | recv4 _ _ _ | icmp4 _ _ _ _ _ _ | frag4 _ _ _ | ipsecIn4 _ _ _ _ => exact (List.append_nil _).symm
       | _ => simp only [Whole.whole, Machines.Rfc.ofSteps] at hbel; cases hbel
-    have hrel' : IpRel mem c e4 e6 s' (l ++ [e]) (h ++ .below (.Ipv4 p link) :: Machines.Calls.answer a) :=
+    have hrel' : IpRel mem c e4 e6 s' (l ++ [e]) (h ++ .below (.Packet (.Ipv4 p link)) :: Machines.Calls.answer a) :=
       ⟨q', hrun', hinv', hsz', hkept',
        fun p0 hp0 => by rw [hs4'] at hp0; exact Nat.le_trans (hs4t p0 hp0) (latest_snoc_ge r l e),
        fun p0 hp0 => by
@@ -2183,7 +2185,7 @@ private theorem arrive4_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       obtain ⟨o, hprep, _, hcons⟩ := prepare_spec mem c e4 e6 s q now hinv
       obtain ⟨hd, rfl, _⟩ := hcons f rest hqw
       have howes_call : Machines.Calls.Owes (ipTakes mem) s now := ⟨hd, s, hprep⟩
-      have hkept' : Machines.Calls.Kept r (ipReading) (l ++ []) (h ++ [.offered (.Ipv4 p link)]) :=
+      have hkept' : Machines.Calls.Kept r (ipReading) (l ++ []) (h ++ [.offered (.Packet (.Ipv4 p link))]) :=
         { allowed := by rw [List.append_nil]; exact hkept.allowed
           below := by
             rw [List.append_nil, hkept.below, Machines.Calls.tookBelow_append]
@@ -2215,12 +2217,12 @@ private theorem arrive6_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (l : List Whole.Ev) (h : List IpEv)
     (now : Std.U64) (p : Slice Std.U8) (mc : Bool)
     (hrel : IpRel mem c e4 e6 s l h)
-    (hok_b : ipArriveOk c e4 e6 s l now (.Ipv6 p mc)) :
+    (hok_b : ipArriveOk c e4 e6 s l now (.Packet (.Ipv6 p mc))) :
     let r := Whole.whole (hostOf c e4 e6) ipChoices
     let clk := r.clock l now
-    let b : fictionet_interface_packets.IpInput (Slice Std.U8) := .Ipv6 p mc
+    let b : fictionet_interface_packets.ToIp (Slice Std.U8) := .Packet (.Ipv6 p mc)
     ∃ a s',
-      Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+      Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
         mem s now b = ok (a, s') ∧
       Machines.Calls.Hands (fun _ _ => False) b a ∧
       ((∃ es, IpRel mem c e4 e6 s' (l ++ es) (h ++ .below b :: Machines.Calls.answer a) ∧
@@ -2230,7 +2232,7 @@ private theorem arrive6_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         ∀ x, a = .Up x → ∀ why, ipBackUp why x →
           ipRefusedOk c e4 e6 s' (l ++ es) now why →
           ∃ s'' es',
-            Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
+            Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
               mem s' now why = ok s'' ∧
             IpRel mem c e4 e6 s'' (l ++ es ++ es') (h ++ .below b :: Machines.Calls.answer a ++ [.above (.refusal why)]) ∧
             r.At (r.clock (l ++ es) now) es' ∧
@@ -2252,10 +2254,10 @@ private theorem arrive6_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   obtain ⟨a, s', hv6a, hres⟩ := v6_arrive_spec mem c e4 e6 s q now lc p hinv harr6_ok
   have hsz' : s'.host.icmp.size.val = 1280 := by
     rw [v6_arrive_size mem s s' now lc p hinv.noReasm.1 (hrefSl s.reasm.slots) a hv6a]; exact hsz1280
-  have harr_eq : Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
-      mem s now (.Ipv6 p mc) = ok (a, s') := by
+  have harr_eq : Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+      mem s now (.Packet (.Ipv6 p mc)) = ok (a, s') := by
     have hr6z : s.host.routes6_len = 0#usize := hinv.defaults.2.2
-    unfold Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+    unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
     simp only [hr6z, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, bind_ok]
     have hcast6 : cast6 mc = ok lc := by unfold cast6; cases mc <;> rfl
     rw [hcast6, bind_ok]; exact hv6a
@@ -2267,14 +2269,14 @@ private theorem arrive6_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       | reject6 _ _ _ _ _ => obtain ⟨_, _, _, rfl⟩ := hmatch; trivial
       | icmp6 _ _ _ _ _ _ => cases a with | Done | Up _ => trivial | Held | Refused _ => exact hmatch.2.2.2
       | _ => exact hmatch.elim
-    have hhands : Machines.Calls.Hands (fun _ _ => False) (fictionet_interface_packets.IpInput.Ipv6 p mc) a := by
+    have hhands : Machines.Calls.Hands (fun _ _ => False) (fictionet_interface_packets.ToIp.Packet (.Ipv6 p mc)) a := by
       cases a with | Done | Up _ => trivial | Held | Refused _ => exact hno_hr.elim
     have hne_held : a ≠ .Held := by
       cases a with | Done | Up _ => intro hc; cases hc | Held | Refused _ => exact hno_hr.elim
     refine ⟨a, s', harr_eq, hhands, Or.inl ?_⟩
     have hrun' := Machines.Rfc.Runs.snoc hrun hstep
     have hbel_f : r.below ev = Machines.Calls.tookBelow (ipReading) h
-        ((.below (.Ipv6 p mc) :: Machines.Calls.answer a) : List IpEv) := by
+        ((.below (.Packet (.Ipv6 p mc)) :: Machines.Calls.answer a) : List IpEv) := by
       cases ev with
       | recv6 w g _ =>
         obtain ⟨rfl, rfl, _⟩ := hmatch
@@ -2291,7 +2293,7 @@ private theorem arrive6_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         | Held | Refused _ => exact hno_hr.elim
       | _ => exact hmatch.elim
     have habv_f : r.above ev = Machines.Calls.tookAbove (ipReading) h
-        ((.below (.Ipv6 p mc) :: Machines.Calls.answer a) : List IpEv) := by
+        ((.below (.Packet (.Ipv6 p mc)) :: Machines.Calls.answer a) : List IpEv) := by
       cases ev with
       | recv6 _ _ _ | reject6 _ _ _ _ _ | icmp6 _ _ _ _ _ _ =>
         cases a with
@@ -2299,7 +2301,7 @@ private theorem arrive6_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         | Held | Refused _ => exact hno_hr.elim
       | _ => exact hmatch.elim
     have hdwn_f : List.Forall₂ (ipReading).down
-        (Machines.Calls.downs ((.below (.Ipv6 p mc) :: Machines.Calls.answer a) : List IpEv)) (r.down ev) := by
+        (Machines.Calls.downs ((.below (.Packet (.Ipv6 p mc)) :: Machines.Calls.answer a) : List IpEv)) (r.down ev) := by
       cases ev with
       | recv6 _ _ _ | reject6 _ _ _ _ _ | icmp6 _ _ _ _ _ _ =>
         cases a with
@@ -2307,7 +2309,7 @@ private theorem arrive6_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         | Held | Refused _ => exact hno_hr.elim
       | _ => exact hmatch.elim
     have hup_f : List.Forall₂ (ipReading).up
-        (Machines.Calls.ups ((.below (.Ipv6 p mc) :: Machines.Calls.answer a) : List IpEv)) (r.up ev) := by
+        (Machines.Calls.ups ((.below (.Packet (.Ipv6 p mc)) :: Machines.Calls.answer a) : List IpEv)) (r.up ev) := by
       have hread6 : ∀ (u : fictionet_interface_datagrams.Up
           (fictionet_interface_datagrams.Datagram (Slice U8))
           (fictionet_interface_datagrams.Errored (Slice U8))) (out : Upward),
@@ -2363,7 +2365,7 @@ private theorem arrive6_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       | icmp6 _ _ _ _ _ _ =>
         exact (Option.some.inj ht').symm.trans (hmatch.1.trans hclk_eq.symm)
       | _ => exact hmatch.elim
-    have hrel' : IpRel mem c e4 e6 s' (l ++ [ev]) (h ++ .below (.Ipv6 p mc) :: Machines.Calls.answer a) :=
+    have hrel' : IpRel mem c e4 e6 s' (l ++ [ev]) (h ++ .below (.Packet (.Ipv6 p mc)) :: Machines.Calls.answer a) :=
       ⟨q', hrun', hinv', hsz', hkept',
        fun p0 hp0 => by rw [hs4'] at hp0; exact Nat.le_trans (hs4t p0 hp0) (latest_snoc_ge r l ev),
        fun p0 hp0 => by
@@ -2385,7 +2387,7 @@ private theorem arrive6_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       obtain ⟨o, hprep, _, hcons⟩ := prepare_spec mem c e4 e6 s q now hinv
       obtain ⟨hd, rfl, _⟩ := hcons f rest hqw
       have howes_call : Machines.Calls.Owes (ipTakes mem) s now := ⟨hd, s, hprep⟩
-      have hkept' : Machines.Calls.Kept r (ipReading) (l ++ []) (h ++ [.offered (.Ipv6 p mc)]) :=
+      have hkept' : Machines.Calls.Kept r (ipReading) (l ++ []) (h ++ [.offered (.Packet (.Ipv6 p mc))]) :=
         { allowed := by rw [List.append_nil]; exact hkept.allowed
           below := by
             rw [List.append_nil, hkept.below, Machines.Calls.tookBelow_append]
@@ -2620,7 +2622,7 @@ private theorem prepare_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s' = ok w →
           w.val = Std.U64.max →
           (∃ s'',
-            Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.pull
+            Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.pull
               mem s' now = ok (.Nothing, s'')) →
           r.Recoverable (l ++ es) (r.latest (l ++ es)) →
           r.Finished (l ++ es)) := by
@@ -2778,7 +2780,7 @@ theorem ip_meets_rfc {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     ∃ Rel : Ip M A4 A6 R4 R6 Sl Re Ms Mb →
         List FictionetSpec.Ip.Host.Whole.Ev →
         List (Machines.Calls.Ev
-          (fictionet_interface_packets.IpInput (Slice Std.U8))
+          (fictionet_interface_packets.ToIp (Slice Std.U8))
           (fictionet_interface_datagrams.Up
             (fictionet_interface_datagrams.Datagram (Slice Std.U8))
             (fictionet_interface_datagrams.Errored (Slice Std.U8)))
@@ -2799,10 +2801,10 @@ theorem ip_meets_rfc {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           (FictionetSpec.Ip.Host.Whole.whole (ipHostOf c e4 e6) ipHostChoices)
           (ipReading) l h) ∧
       -- (2) Arrive (IPv4, IPv6, LinkFailure) + refused after Up + Owes room
-      (∀ {s l h} (now : Std.U64) (b : fictionet_interface_packets.IpInput (Slice Std.U8)),
+      (∀ {s l h} (now : Std.U64) (b : fictionet_interface_packets.ToIp (Slice Std.U8)),
         Rel s l h → ipArriveOk c e4 e6 s l now b →
         ∃ a s',
-          Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+          Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
             mem s now b = ok (a, s') ∧
           Machines.Calls.Hands (fun _ _ => False) b a ∧
           ((∃ es, Rel s' (l ++ es) (h ++ .below b :: Machines.Calls.answer a) ∧
@@ -2816,7 +2818,7 @@ theorem ip_meets_rfc {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             ∀ x, a = .Up x → ∀ why, ipBackUp why x →
               ipRefusedOk c e4 e6 s' (l ++ es) now why →
               ∃ s'' es',
-                Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
+                Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
                   mem s' now why = ok s'' ∧
                 Rel s'' (l ++ es ++ es') (h ++ .below b :: Machines.Calls.answer a ++ [.above (.refusal why)]) ∧
                 (FictionetSpec.Ip.Host.Whole.whole (ipHostOf c e4 e6) ipHostChoices).At
@@ -2836,7 +2838,7 @@ theorem ip_meets_rfc {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       -- (3) Pull
       (∀ {s l h} (now : Std.U64), Rel s l h →
         ∃ p s' es,
-          Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.pull
+          Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.pull
             mem s now = ok (p, s') ∧
           Rel s' (l ++ es) (h ++ Machines.Calls.pulled p) ∧
           (FictionetSpec.Ip.Host.Whole.whole (ipHostOf c e4 e6) ipHostChoices).At
@@ -2945,7 +2947,7 @@ theorem ip_meets_rfc {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s' = ok w →
               w.val = Std.U64.max →
               (∃ s'',
-                Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.pull
+                Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.pull
                   mem s' now = ok (.Nothing, s'')) →
               (FictionetSpec.Ip.Host.Whole.whole (ipHostOf c e4 e6) ipHostChoices).Recoverable (l ++ es)
                 ((FictionetSpec.Ip.Host.Whole.whole (ipHostOf c e4 e6) ipHostChoices).latest (l ++ es)) →
@@ -3009,40 +3011,65 @@ theorem ip_meets_rfc {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   -- (2) Arrive (+ refused after Up + Owes room)
   · intro s l h now b hrel hok_b
     cases b with
-    | Ipv4 p link => exact arrive4_step mem c e4 e6 hne4 hdir_nm s l h now p link hrel hok_b
-    | Ipv6 p mc => exact arrive6_step mem c e4 e6 hrefSl s l h now p mc hrel hok_b
-    | Failure f =>
+    | Packet p0 =>
+      cases p0 with
+      | Ipv4 p link => exact arrive4_step mem c e4 e6 hne4 hdir_nm s l h now p link hrel hok_b
+      | Ipv6 p mc => exact arrive6_step mem c e4 e6 hrefSl s l h now p mc hrel hok_b
+      | Failure f =>
+        obtain ⟨q, hrun, hinv, hsz1280, hkept, hs4t, hs4l, herr6⟩ := hrel
+        let clk := r.clock l now
+        have hclk_ge : r.latest l ≤ clk := Nat.le_max_right _ _
+        let lf : StackBoundary.LinkFailure :=
+          { ipv6 := match f.destination with | .V6 _ => true | .V4 _ => false
+            source := addrOf f.source
+            destination := addrOf f.destination
+            tos := f.tos.val
+            nextHop := addrOf f.next_hop }
+        let ev : Whole.Ev := .linkFailure lf
+        have hstep : Whole.Step (hostOf c e4 e6) ipChoices q ev q :=
+          ⟨q.paths, Or.inl rfl, by cases q; rfl⟩
+        have hrun' := Machines.Rfc.Runs.snoc hrun hstep
+        have hkept' : Machines.Calls.Kept r (ipReading) (l ++ [ev]) (h ++ [.below (.Packet (.Failure f))]) :=
+          kept_snoc hkept hrun' rfl rfl .nil .nil
+        have hrel' : IpRel mem c e4 e6 s (l ++ [ev]) (h ++ [.below (.Packet (.Failure f))]) :=
+          ⟨q, hrun', hinv, hsz1280, hkept',
+           fun p0 hp0 => Nat.le_trans (hs4t p0 hp0) (latest_snoc_ge r l ev),
+           fun p0 hp0 => by
+             rcases hs4l p0 hp0 with ⟨t1, cl, req, nh, rest, fs, u, hm, ht1⟩ | ⟨t1, f0, hm, ht1, hmn⟩
+             · exact Or.inl ⟨t1, cl, req, nh, rest, fs, u, List.mem_append_left _ hm, ht1⟩
+             · exact Or.inr ⟨t1, f0, List.mem_append_left _ hm, ht1, hmn⟩,
+           by rw [errors6Of_append, ← herr6]; exact (List.append_nil _).symm⟩
+        have harr_fail : Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+            mem s now (.Packet (.Failure f)) = ok (.Done, s) := rfl
+        refine ⟨.Done, s, harr_fail, trivial, Or.inl ⟨[ev], hrel',
+          (fun e0 he0 _ ht' => by
+            simp only [List.mem_singleton] at he0; subst he0; cases ht'),
+          (fun _ => recoverable_always mem c e4 e6 s (l ++ [ev]) q hrun' hinv clk
+            (fun p0 hp0 => Nat.le_trans (hs4t p0 hp0) hclk_ge)),
+          (fun hc => by cases hc), (fun _ h => by cases h)⟩⟩
+    | Address _ | Unreachable _ | Parameters _ =>
       obtain ⟨q, hrun, hinv, hsz1280, hkept, hs4t, hs4l, herr6⟩ := hrel
       let clk := r.clock l now
       have hclk_ge : r.latest l ≤ clk := Nat.le_max_right _ _
       let lf : StackBoundary.LinkFailure :=
-        { ipv6 := match f.destination with | .V6 _ => true | .V4 _ => false
-          source := addrOf f.source
-          destination := addrOf f.destination
-          tos := f.tos.val
-          nextHop := addrOf f.next_hop }
+        { ipv6 := false, source := [], destination := [], tos := 0, nextHop := [] }
       let ev : Whole.Ev := .linkFailure lf
       have hstep : Whole.Step (hostOf c e4 e6) ipChoices q ev q :=
         ⟨q.paths, Or.inl rfl, by cases q; rfl⟩
       have hrun' := Machines.Rfc.Runs.snoc hrun hstep
-      have hkept' : Machines.Calls.Kept r (ipReading) (l ++ [ev]) (h ++ [.below (.Failure f)]) :=
-        kept_snoc hkept hrun' rfl rfl .nil .nil
-      have hrel' : IpRel mem c e4 e6 s (l ++ [ev]) (h ++ [.below (.Failure f)]) :=
-        ⟨q, hrun', hinv, hsz1280, hkept',
-         fun p0 hp0 => Nat.le_trans (hs4t p0 hp0) (latest_snoc_ge r l ev),
-         fun p0 hp0 => by
-           rcases hs4l p0 hp0 with ⟨t1, cl, req, nh, rest, fs, u, hm, ht1⟩ | ⟨t1, f0, hm, ht1, hmn⟩
-           · exact Or.inl ⟨t1, cl, req, nh, rest, fs, u, List.mem_append_left _ hm, ht1⟩
-           · exact Or.inr ⟨t1, f0, List.mem_append_left _ hm, ht1, hmn⟩,
-         by rw [errors6Of_append, ← herr6]; exact (List.append_nil _).symm⟩
-      have harr_fail : Ip.Insts.Fictionet_coreLayerTakesAIpInputSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
-          mem s now (.Failure f) = ok (.Done, s) := rfl
-      refine ⟨.Done, s, harr_fail, trivial, Or.inl ⟨[ev], hrel',
+      refine ⟨.Done, s, rfl, trivial, Or.inl ⟨[ev], ?_,
         (fun e0 he0 _ ht' => by
           simp only [List.mem_singleton] at he0; subst he0; cases ht'),
         (fun _ => recoverable_always mem c e4 e6 s (l ++ [ev]) q hrun' hinv clk
           (fun p0 hp0 => Nat.le_trans (hs4t p0 hp0) hclk_ge)),
         (fun hc => by cases hc), (fun _ h => by cases h)⟩⟩
+      exact ⟨q, hrun', hinv, hsz1280, kept_snoc hkept hrun' rfl rfl .nil .nil,
+        fun p0 hp0 => Nat.le_trans (hs4t p0 hp0) (latest_snoc_ge r l ev),
+        fun p0 hp0 => by
+          rcases hs4l p0 hp0 with ⟨t1, cl, req, nh, rest, fs, u, hm, ht1⟩ | ⟨t1, f0, hm, ht1, hmn⟩
+          · exact Or.inl ⟨t1, cl, req, nh, rest, fs, u, List.mem_append_left _ hm, ht1⟩
+          · exact Or.inr ⟨t1, f0, List.mem_append_left _ hm, ht1, hmn⟩,
+        by rw [errors6Of_append, ← herr6]; exact (List.append_nil _).symm⟩
   -- (3) Pull
   · intro s l h now hrel
     obtain ⟨q, hrun, hinv, hsz1280, hkept, hs4t, hs4l, herr6⟩ := hrel

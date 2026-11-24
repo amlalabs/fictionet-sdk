@@ -2,9 +2,10 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.message_be16
-public import FictionetEngineDns.Groups.zones_valid_name_loop
 public import FictionetEngineDns.Groups.zones_name_end_loop
+public import FictionetEngineDns.Groups.zones_valid_name_loop
 public import FictionetEngineDns.Groups.zones_same_label
+public import FictionetEngineDns.Groups.zones_record_fields_ok
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

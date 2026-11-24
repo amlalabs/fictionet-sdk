@@ -10,6 +10,7 @@ public import FictionetLayerTcp.Groups.arrive_PSH
 public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.output_Conn_plan_ack
 public import FictionetLayerTcp.Groups.output_Conn_fits
+public import FictionetLayerTcp.Groups.output_Conn_data_mss_cold
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -49,18 +50,22 @@ def output.Conn.plan_ecn_hold
   let b ← seq.reached self.timers.persist self.now
   if b && (unsent > 0#u64)
   then
+    let i ←
+      output.Conn.data_mss coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self
     let fits ←
       output.Conn.fits coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst self unsent
-    let i ← lift (arrive.ACK ||| arrive.PSH)
+        coreconvertAsMutESliceRunInst self unsent i
+    let i1 ← lift (arrive.ACK ||| arrive.PSH)
     if fits > 0#u64
     then
       ok (output.Planned.Segment
-        { seq := self.send.next, text := fits, flags := i })
+        { seq := self.send.next, text := fits, flags := i1 })
     else
       ok (output.Planned.Segment
-        { seq := self.send.next, text := 1#u64, flags := i })
+        { seq := self.send.next, text := 1#u64, flags := i1 })
   else
     let b1 ←
       match self.keep_alive_owed with

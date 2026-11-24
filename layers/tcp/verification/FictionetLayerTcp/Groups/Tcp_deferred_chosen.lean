@@ -7,6 +7,7 @@ public import FictionetLayerTcp.Groups.DEFERRED_ROWS
 public import FictionetLayerTcp.Groups.DEFERRED_OWED
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
+public import FictionetLayerTcp.Groups.Tcp_step_clock
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -35,20 +36,21 @@ def Tcp.deferred_chosen
   (now : Std.U64) :
   Result (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   := do
-  match self.prepared with
-  | Prepared.Nothing => ok self
+  let (now1, self1) ← Tcp.step_clock memoryMemoryInst self now
+  match self1.prepared with
+  | Prepared.Nothing => ok self1
   | Prepared.Reset =>
-    let i ← lift (self.deferred_mask ||| DEFERRED_OWED)
+    let i ← lift (self1.deferred_mask ||| DEFERRED_OWED)
     ok
       {
-        self
+        self1
           with
-          prepared := Prepared.Nothing, deferred_mask := i, deferred_at := now
+          prepared := Prepared.Nothing, deferred_mask := i, deferred_at := now1
       }
   | Prepared.Row row =>
     let (o, row_mut_back) ←
       memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
-        self.rows row
+        self1.rows row
     let t ←
       match o with
       | none => ok (row_mut_back none)
@@ -56,7 +58,7 @@ def Tcp.deferred_chosen
         do
         let i ← lift (c.cold_mask ||| conn.COLD_DEFERRED)
         ok (row_mut_back (some { c with owes := false, cold_mask := i }))
-    let i ← lift (self.deferred_mask ||| DEFERRED_ROWS)
+    let i ← lift (self1.deferred_mask ||| DEFERRED_ROWS)
     let next ← row + 1#usize
     let i1 ←
       memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count t
@@ -64,24 +66,24 @@ def Tcp.deferred_chosen
     then
       ok
         {
-          self
+          self1
             with
             rows := t,
             turn := next,
             prepared := Prepared.Nothing,
             deferred_mask := i,
-            deferred_at := now
+            deferred_at := now1
         }
     else
       ok
         {
-          self
+          self1
             with
             rows := t,
             turn := 0#usize,
             prepared := Prepared.Nothing,
             deferred_mask := i,
-            deferred_at := now
+            deferred_at := now1
         }
 
 end fictionet_layer_tcp

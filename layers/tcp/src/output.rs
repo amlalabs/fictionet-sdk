@@ -106,38 +106,106 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// one segment take.
     #[must_use]
     pub const fn sendable(&self) -> u64 {
-        self.sendable_unsent(self.unsent())
+        self.sendable_unsent(self.unsent(), self.data_mss())
     }
 
-    /// As [`sendable`](Self::sendable), with `unsent` already computed.
+    /// As [`sendable`](Self::sendable), with `unsent` and effective `mss`
+    /// already computed.
     #[inline]
-    const fn sendable_unsent(&self, unsent: u64) -> u64 {
+    const fn sendable_unsent(&self, unsent: u64, mss: u64) -> u64 {
         let s = &self.send;
         if (s.next == s.una) & (unsent <= s.window) {
-            return min64(min64(self.congestion.cwnd, unsent), self.agreed.send_mss);
+            return min64(min64(self.congestion.cwnd, unsent), mss);
         }
         let window = min64(s.window, self.congestion.cwnd);
         let usable = sub0(s.una + window, s.next);
         let both = min64(unsent, usable);
         let bracket = matches!(self.nagle, Nagle::Off) | (s.next == s.una);
-        let full = both >= self.agreed.send_mss;
+        let full = both >= mss;
         let all = bracket & (unsent <= usable);
         let half = bracket & (2 * both >= s.max_window);
         if full | all | half {
-            min64(both, self.agreed.send_mss)
+            min64(both, mss)
         } else {
             0
         }
     }
 
+    /// Effective per-segment data cap (RFC 9293 section 3.7.1 MUST-16): equals
+    /// `agreed.send_mss` on the steady-state fast path (`cold_mask & COLD_TX == 0`),
+    /// and subtracts any SACK option bytes that will be attached to a data
+    /// segment so `header_len + text <= IP payload max`.
+    #[inline]
+    const fn data_mss(&self) -> u64 {
+        if (self.cold_mask & COLD_TX) == 0 {
+            return self.agreed.send_mss;
+        }
+        self.data_mss_cold()
+    }
+
+    /// Number of SACK blocks to include on an established ACK segment
+    /// (`has_text = true` for data segments, `false` for pure ACKs).
+    /// When `has_text` is true and `agreed.send_mss` is very small, caps SACK
+    /// blocks so at least 1 data octet still fits within `agreed.send_mss`.
+    #[cold]
+    #[inline(never)]
+    const fn sack_blocks_cap(&self, has_text: bool) -> usize {
+        if !matches!(self.agreed.sack, Sack::On) | (self.recv.early.len == 0) {
+            return 0;
+        }
+        let stamps_on = matches!(self.agreed.stamps, Stamps::On);
+        let max_blocks = if stamps_on { 3usize } else { 4usize };
+        let raw = if self.recv.early.len < max_blocks {
+            self.recv.early.len
+        } else {
+            max_blocks
+        };
+        if !has_text {
+            return raw;
+        }
+        let mss = self.agreed.send_mss;
+        if mss == 0 {
+            return 0;
+        }
+        let avail = mss - 1;
+        let fit: u64 = if stamps_on {
+            avail / 8
+        } else if avail >= 12 {
+            (avail - 4) / 8
+        } else {
+            0
+        };
+        if (raw as u64) < fit {
+            raw
+        } else {
+            fit as usize
+        }
+    }
+
+    /// Cold path of [`data_mss`](Self::data_mss) when `COLD_TX` is set.
+    #[cold]
+    #[inline(never)]
+    const fn data_mss_cold(&self) -> u64 {
+        let blocks = self.sack_blocks_cap(true) as u64;
+        if blocks == 0 {
+            return self.agreed.send_mss;
+        }
+        let extra = if matches!(self.agreed.stamps, Stamps::On) {
+            8 * blocks
+        } else {
+            4 + 8 * blocks
+        };
+        sub0(self.agreed.send_mss, extra)
+    }
+
     /// As much of the `unsent` octets as the send window, cwnd and one
     /// segment take from SND.NXT.
     #[inline]
-    const fn fits(&self, unsent: u64) -> u64 {
+    const fn fits(&self, unsent: u64, mss: u64) -> u64 {
         let s = &self.send;
         let window = min64(s.window, self.congestion.cwnd);
         let room = sub0(s.una + window, s.next);
-        min64(min64(room, unsent), self.agreed.send_mss)
+        min64(min64(room, unsent), mss)
     }
 
     /// Whether the FIN goes on a segment at SND.NXT carrying `text`
@@ -239,15 +307,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         #[allow(
             clippy::collapsible_if,
-            reason = "nested if keeps single cold_mask test on fast path without redundant branch"
+            reason = "nested if keeps single cold_mask test on fast path with tail-call outline"
         )]
         if (self.cold_mask & COLD_TX) != 0 {
-            if self.ecn.timer_hold {
-                return self.plan_ecn_hold(unsent);
-            }
+            return self.plan_new_cold(unsent);
         }
         let text = if unsent > 0 {
-            self.sendable_unsent(unsent)
+            self.sendable_unsent(unsent, self.agreed.send_mss)
         } else {
             0
         };
@@ -267,7 +333,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             });
         }
         if reached(self.timers.persist, self.now) & (unsent > 0) {
-            let fits = self.fits(unsent);
+            let fits = self.fits(unsent, self.agreed.send_mss);
             return Planned::Segment(Plan {
                 flags: ACK | PSH,
                 seq: self.send.next,
@@ -295,13 +361,70 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
     }
 
+    /// Cold path of [`plan_new`](Self::plan_new) when `COLD_TX` is set
+    /// (ECN timer hold, SACK blocks reducing effective segment MSS, URG, etc.).
+    #[cold]
+    #[inline(never)]
+    const fn plan_new_cold(&self, unsent: u64) -> Planned {
+        if self.ecn.timer_hold {
+            return self.plan_ecn_hold(unsent);
+        }
+        let mss = self.data_mss_cold();
+        let text = if unsent > 0 {
+            self.sendable_unsent(unsent, mss)
+        } else {
+            0
+        };
+        let fin = self.fin_goes(text, unsent);
+        if (text > 0) | fin {
+            let mut flags = ACK;
+            if text > 0 {
+                flags |= PSH;
+            }
+            if fin {
+                flags |= FIN;
+            }
+            return Planned::Segment(Plan {
+                flags,
+                seq: self.send.next,
+                text,
+            });
+        }
+        if reached(self.timers.persist, self.now) & (unsent > 0) {
+            let fits = self.fits(unsent, mss);
+            return Planned::Segment(Plan {
+                flags: ACK | PSH,
+                seq: self.send.next,
+                text: if fits > 0 { fits } else { 1 },
+            });
+        }
+        let owed = self.keep_alive_owed;
+        if matches!(owed, crate::conn::KeepAlive::Owed) & (self.send.max == self.send.una) {
+            return Planned::Segment(Plan {
+                flags: ACK,
+                seq: self.send.next - 1,
+                text: 0,
+            });
+        }
+        match self.plan_ack() {
+            Some(p) => Planned::Segment(p),
+            None => {
+                if unsent > 0 {
+                    Planned::Held
+                } else {
+                    Planned::Nothing
+                }
+            }
+        }
+    }
+
     /// Plans output while `ecn.timer_hold` suppresses new data/FIN until RTO
     /// expires (RFC 3168 section 6.1.2, `EceTimerOk`), outlined off the fast path.
     #[cold]
     #[inline(never)]
     const fn plan_ecn_hold(&self, unsent: u64) -> Planned {
         if reached(self.timers.persist, self.now) & (unsent > 0) {
-            let fits = self.fits(unsent);
+            let fits = self.fits(unsent, self.data_mss());
             return Planned::Segment(Plan {
                 flags: ACK | PSH,
                 seq: self.send.next,
@@ -353,7 +476,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         } else {
             (s.una, min64(sub0(s.max, s.una), s.buffer.len as u64))
         };
-        self.plan_again(start, min64(avail, self.agreed.send_mss))
+        self.plan_again(start, min64(avail, self.data_mss()))
     }
 
     /// A lost segment (RFC 6675 section 4, `NextSeg` rule 1): from the
@@ -370,7 +493,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return None;
         }
         let held = sub0(s.buffer.len as u64, sub0(h_start, s.una));
-        let text = min64(min64(h_end - h_start, held), self.agreed.send_mss);
+        let text = min64(min64(h_end - h_start, held), self.data_mss());
         if h_start + text > s.una + self.congestion.cwnd {
             return None;
         }
@@ -428,11 +551,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
     }
 
-    /// Populates up to 3 (with Timestamps) or 4 (without Timestamps) SACK
-    /// blocks from `recv.early`, placing the block containing the triggering
-    /// segment (`early_last`) first (RFC 2018 section 4).
-    fn fill_sack(&self, options: &mut Summary, stamps_on: bool) {
-        let max_blocks = if stamps_on { 3usize } else { 4usize };
+    /// Populates up to `max_blocks` SACK blocks from `recv.early`, placing the
+    /// block containing the triggering segment (`early_last`) first (RFC 2018
+    /// section 4).
+    fn fill_sack(&self, options: &mut Summary, max_blocks: usize) {
+        if max_blocks == 0 {
+            return;
+        }
         let rows = self.recv.early.rows.as_ref();
         let len = self.recv.early.len;
         let first = if self.recv_cold.early_last < len {
@@ -468,7 +593,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// (on a SYN,ACK only those the peer's SYN offered); else timestamps
     /// when agreed and SACK blocks when agreed and early runs are held.
     #[inline]
-    fn options(&self, flags: u8) -> Summary {
+    fn options(&self, flags: u8, has_text: bool) -> Summary {
         let mut options = Summary::absent();
         let stamps_on = matches!(self.agreed.stamps, Stamps::On);
         let syn = flags & SYN != 0;
@@ -495,9 +620,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             };
             return options;
         }
-        let sack_on = matches!(self.agreed.sack, Sack::On);
-        if sack_on & (flags & ACK != 0) & (self.recv.early.len > 0) {
-            self.fill_sack(&mut options, stamps_on);
+        if (flags & ACK != 0) & (self.recv.early.len > 0) {
+            let cap = self.sack_blocks_cap(has_text);
+            if cap > 0 {
+                self.fill_sack(&mut options, cap);
+            }
         }
         options
     }
@@ -571,7 +698,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             flags,
             window,
             urgent,
-            options: self.options(plan.flags),
+            options: self.options(plan.flags, plan.text > 0),
         }
     }
 
@@ -908,7 +1035,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return;
         }
         if reached(self.timers.retransmit, now) {
-            self.retransmit_timeout(now);
+            if self.send.max > self.send.una {
+                self.retransmit_timeout(now);
+            } else {
+                self.ecn.timer_hold = false;
+                self.timers.retransmit = FAR;
+                self.refresh_cold_mask();
+            }
         }
         if reached(self.timers.ack, now) {
             self.ack_owed = true;
