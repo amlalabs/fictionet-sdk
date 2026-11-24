@@ -2847,7 +2847,14 @@ mod tests {
         assert!(!encapsulated(&[1]));
         assert!(!encapsulated(&[1, 2, 3]));
         assert!(!encapsulated(&[99, 130, 83, 99, 1, 1, 7]));
-        assert!(encapsulated(&[99, 130, 83]));
+        // Three octets of the cookie are not the cookie: option 99 of 130
+        // octets, the first 83, the second 0.
+        let mut not_cookie = [0u8; 132];
+        not_cookie[0] = 99;
+        not_cookie[1] = 130;
+        not_cookie[2] = 83;
+        assert!(encapsulated(&not_cookie));
+        assert!(!encapsulated(&not_cookie[..3]));
         // RFC 2132 sections 2 to 9.
         assert!(option_defined(43));
         assert!(option_defined(76));
