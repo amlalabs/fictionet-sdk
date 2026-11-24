@@ -6,8 +6,6 @@ Exact `*_spec` lemmas, each the only place its function's body is unfolded,
 for the host functions a segment for a `SynSent` row runs through:
 
 * `has_spec`: `arrive.has`.
-* `tick_row_for_take_synSent_quiet_spec`: `Tcp.tick_row_for_take` on a
-  `SynSent` slot whose timers are not due: only the row's clock moves.
 * `row_would_owe_reset_synSent_spec`: `Tcp.row_would_owe_reset` on a
   `SynSent` slot (RFC 9293 section 3.10.7.3, the unacceptable-ACK reset).
 * `syn_unsent_synSent_spec`: `user.Conn.syn_unsent` in `SynSent`.
@@ -31,57 +29,6 @@ theorem has_spec (flags bit : U8) :
     arrive.has flags bit = ok ((flags &&& bit) != 0#u8) := by
   unfold arrive.has
   simp only [lift, bind_ok]
-
-/-! ## `Tcp.tick_row_for_take` on a quiet `SynSent` slot -/
-
-theorem tick_row_for_take_synSent_quiet_spec {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (i : Usize) (row : conn.Conn Bf Rn) (now : U64)
-    (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row))
-    (hst : row.state = .SynSent)
-    (hwake : seq.reached row.timers.wake now = ok false)
-    (htwf : row.reopen.tw_at_far = false)
-    (hrep : row.reports.pending = true → s.reports_owed = true)
-    (hadv : row.retrans.negative_advice_owed = true → s.advice_owed = true) :
-    ∃ (nw : U64) (rows2 : Rw),
-      nw.val = max row.now.val now.val ∧
-      Tcp.tick_row_for_take mem s i now = ok (false, { s with rows := rows2 }) ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows2 =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-      ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows2 j =
-        if j = i then ok (some { row with now := nw })
-        else mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := by
-  obtain ⟨o, back, ho, hmut⟩ := laws.rows.1 s.rows i
-  rw [hrow] at ho
-  obtain rfl := TcpLayerArrive.ok_inj ho
-  let nw : U64 := if now > row.now then now else row.now
-  have hnw_eq : (if now > row.now then ok now else ok row.now : Result U64) = ok nw := by
-    dsimp only [nw]; split <;> rfl
-  have hnw : nw.val = max row.now.val now.val := by
-    dsimp only [nw]
-    split
-    · rename_i h; have : row.now.val < now.val := h; omega
-    · rename_i h; have : ¬ row.now.val < now.val := h; omega
-  have hb : (if row.reports.pending = true then ok true else ok s.reports_owed : Result Bool) =
-      ok s.reports_owed := by
-    cases hp : row.reports.pending with
-    | false => simp
-    | true => simp [hrep hp]
-  obtain ⟨hcnt, hget⟩ := laws.rows.2.1 s.rows i row back hmut { row with now := nw }
-  refine ⟨nw, back (some { row with now := nw }), hnw, ?_, hcnt, hget⟩
-  unfold Tcp.tick_row_for_take
-  rw [hmut, bind_ok]
-  simp only [uncurry_apply_pair, hnw_eq, bind_ok]
-  rw [hwake, bind_ok]
-  simp only [htwf, Bool.and_false, Bool.false_eq_true, ↓reduceIte, bind_ok]
-  rw [hst]
-  simp only [bind_ok, uncurry_apply_pair]
-  rw [hb, bind_ok]
-  cases ha : row.retrans.negative_advice_owed with
-  | false => simp only [Bool.false_eq_true, ↓reduceIte]
-  | true =>
-    simp only [↓reduceIte]
-    rw [hadv ha]
 
 /-! ## `Tcp.row_would_owe_reset` on a `SynSent` slot -/
 
