@@ -32,6 +32,7 @@ public import FictionetLayerTcp.Groups.seq_le32
 public import FictionetLayerTcp.Groups.congestion_icbrt_loop
 public import FictionetLayerTcp.Groups.arrive_Conn_paws_rejects_fields
 public import FictionetLayerTcp.Groups.conn_Conn_tx_tos
+public import FictionetLayerTcp.Groups.conn_Conn_time_wait_due
 public import FictionetLayerTcp.Groups.Syns
 public import FictionetLayerTcp.Groups.addresses_of
 public import FictionetLayerTcp.Groups.Arrived
@@ -84,7 +85,12 @@ def Tcp.row_would_owe_reset
     if b
     then ok false
     else
-      let b1 ← seq.reached row.timers.time_wait now
+      let b1 ←
+        conn.Conn.time_wait_due
+          memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+          memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+          memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+          memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row now
       let b2 ← seq.reached row.timers.retransmit now
       let b3 ← seq.reached row.user_timeout_at now
       if (b1 || (b2 && (row.send.max > row.send.una))) || b3

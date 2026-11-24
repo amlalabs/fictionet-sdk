@@ -1144,6 +1144,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.set_retransmit(FAR);
         } else {
             self.retrans.una_since = self.now;
+            self.retrans.r1_advised = false;
             let at = self.now.saturating_add(self.rto_ms());
             self.set_retransmit(at);
             if self.idle_on() {
@@ -1161,6 +1162,44 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     fn recovery_ack(&mut self, acked: u64, ack: u64) {
         self.congestion = congestion::recovery_ack(self.congestion, acked, ack);
         self.recovery_acked();
+    }
+
+    /// Enforces R1/R2 thresholds (RFC 9293 §3.8.3) before a fast retransmit
+    /// or SACK recovery resend at `now`: suppresses resend at/past R2 and
+    /// queues negative advice and the R1 report at/past R1. Returns whether
+    /// `self.reports.pending` is now set.
+    #[cold]
+    #[inline(never)]
+    pub(crate) const fn check_fast_retrans_r1_r2(&mut self, now: u64) -> bool {
+        if matches!(self.resend, Resend::No) {
+            return self.reports.pending;
+        }
+        let syn = matches!(self.state, State::SynSent | State::SynReceived);
+        let zwp_answered = (self.send.window == 0)
+            & matches!(self.probe_answered, crate::conn::Answered::Yes)
+            & !syn;
+        if zwp_answered {
+            return self.reports.pending;
+        }
+        let elapsed = sub0(now, self.retrans.una_since);
+        let r2 = if syn {
+            self.retrans.r2_syn_ms
+        } else {
+            self.retrans.r2_ms
+        };
+        if (r2 < FAR) & (elapsed >= r2) {
+            self.resend = Resend::No;
+            return self.reports.pending;
+        }
+        if !self.retrans.r1_advised & (elapsed >= self.retrans.r1_ms) {
+            self.retrans.r1_advised = true;
+            self.retrans.negative_advice_owed = true;
+            if matches!(self.reports.enabled, crate::conn::ReportSwitch::On) {
+                self.reports.r1 = true;
+                self.reports.pending = true;
+            }
+        }
+        self.reports.pending
     }
 
     /// After an ACK of new data: a full acknowledgment ended fast recovery,
@@ -1301,11 +1340,24 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         let whole = if takes_text & (seg.text > 0) {
             self.take_text(seg, bytes, position)
+        } else if takes_text {
+            if position == self.recv.next {
+                true
+            } else {
+                if has(seg.flags, FIN) & (position > self.recv.next) {
+                    self.ack_owed = true;
+                }
+                false
+            }
         } else {
             true
         };
         if has(seg.flags, FIN) & whole {
-            self.arrive_fin();
+            if self.recv.fin | (self.recv.next < self.recv.edge) {
+                self.arrive_fin();
+            } else {
+                self.ack_owed = true;
+            }
         }
         if self.recv.next >= LIMIT {
             self.reset();
@@ -1342,7 +1394,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.write_uncovered(self.recv.next, &bytes[from..from + count]);
             self.recv.buffer.extend(count);
             self.recv.next += count as u64;
-            self.join_early_held();
+            let fin_here =
+                has(seg.flags, FIN) & (count == offered) & (self.recv.next < self.recv.edge);
+            if !fin_here {
+                self.join_early_held();
+            }
             count
         };
         self.changed = true;
@@ -1474,6 +1530,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         self.recv.fin = true;
         self.recv.next += 1;
+        self.recv.early.clear();
+        self.refresh_cold_mask();
         self.ack_owed = true;
         self.changed = true;
         match self.state {

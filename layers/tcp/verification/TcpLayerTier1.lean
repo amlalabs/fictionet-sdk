@@ -410,6 +410,7 @@ theorem r1_r2_thresholds_rfc {B E : Type}
     obtain ⟨i1, _, h⟩ := bind_ok_inv h
     obtain ⟨t1, _, h⟩ := bind_ok_inv h
     obtain ⟨i2, _, h⟩ := bind_ok_inv h
+    obtain ⟨i3, _, h⟩ := bind_ok_inv h
     simp only [lift, bind_ok] at h
     have hc' := ok_inj h
     subst hc'

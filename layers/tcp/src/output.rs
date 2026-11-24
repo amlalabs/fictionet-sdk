@@ -1068,6 +1068,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.ack_owed = true;
             self.timers.ack = FAR;
         }
+        if reached(self.timers.persist, now)
+            & ((self.unsent() == 0)
+                | (self.send.next != self.send.una)
+                | matches!(self.state, State::SynSent | State::SynReceived))
+        {
+            self.timers.persist = FAR;
+        }
         self.timers.settle();
     }
 
@@ -1135,7 +1142,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.rtt = Estimator::expire(&self.rtt_config, self.rtt, syn);
         self.send.next = if syn { self.send.iss } else { self.send.una };
         self.resend = Resend::No;
-        if self.send.window == 0 {
+        if (self.send.window == 0) & (self.unsent() > 0) & !syn {
             // Nothing fits a zero window: the octet at SND.UNA goes again as
             // a zero-window probe (section 3.8.6.1), at the backed-off RTO.
             self.timers.persist = now;

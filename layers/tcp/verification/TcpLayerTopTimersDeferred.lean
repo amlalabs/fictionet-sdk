@@ -631,7 +631,13 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           rw [he2] at hl2
           rw [he1, he2] at hp
           rw [he1, he2]
-          exact hrows.unique_listen i j r1 r2 hij hr1 hr2 hl1 hl2 hp }
+          exact hrows.unique_listen i j r1 r2 hij hr1 hr2 hl1 hl2 hp
+        reopen_saved_sync := fun i row' inc ha hftw => by
+          obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
+          obtain ⟨o, c, heq⟩ := walkRow_eq b row
+          rw [walkRow_id]
+          rw [heq] at hftw ⊢
+          exact hrows.reopen_saved_sync i row inc hrow hftw }
   · -- NotBeforeInv
     exact
       { rto_floor := fun i row' inc ha hne => by
