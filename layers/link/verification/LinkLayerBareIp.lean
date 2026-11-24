@@ -157,7 +157,7 @@ def BareIpRel (c : _root_.Link.Calls.Config) (s : ArrayLink)
 private theorem bare_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : BareIpInv c s q) (t : Nat) :
     ¬ q.nd.Overdue c t := by
-  rintro ⟨-, h1 | h2 | h3 | h4⟩
+  rintro ⟨-, h1 | h2 | h3 | h4 | h5⟩
   · obtain ⟨a, d, htest, -⟩ := h1
     unfold _root_.Link.Calls.NdState.test at htest
     rw [inv.own_eq, List.findSome?_map] at htest
@@ -169,6 +169,8 @@ private theorem bare_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
     rw [inv.nd_owedNs_nil] at hmem; cases hmem
   · obtain ⟨sol, hsol, -⟩ := h4
     rw [inv.nd_owedNa_nil] at hsol; cases hsol
+  · obtain ⟨a, d, hrt, -⟩ := h5
+    rw [inv.nd_routers_none a] at hrt; cases hrt
 
 private theorem bare_done_iff {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : BareIpInv c s q) :
@@ -185,7 +187,7 @@ private theorem bare_done_iff {c : _root_.Link.Calls.Config} {s : ArrayLink}
       rw [inv.own_eq, List.mem_map] at ho
       obtain ⟨x, -, rfl⟩ := ho; simp
     · intro a en hca; rw [inv.nd_cache_none a] at hca; cases hca
-    · intro a d hrt; rw [inv.nd_routers_none a] at hrt; cases hrt
+    · intro a; exact inv.nd_routers_none a
     · unfold _root_.Link.Nd.Host.Ages
       rw [inv.own_eq]
       generalize s.nd.own.val.take s.nd.own_len.val = xs
@@ -299,26 +301,26 @@ private theorem bare_step_clock {c : _root_.Link.Calls.Config}
     obtain ⟨arp', m, hst, -, rfl, -⟩ := hs
     have hc := bare_station_step_clock hst
     cases se <;> exact hc
-  | ipv6DisabledDrop _ _ => obtain ⟨-, -, -, rfl⟩ := hs; rfl
+  | ipv6DisabledDrop _ _ => obtain ⟨-, -, -, -, rfl⟩ := hs; rfl
   | tick t => obtain ⟨hle, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
   | nd _ _ t _ _ out _ =>
-    obtain ⟨hle, -, -, -, _, -, hrest⟩ := hs
+    obtain ⟨hle, -, -, -, -, _, -, hrest⟩ := hs
     cases out with
     | discard => obtain ⟨-, rfl⟩ := hrest; exact ⟨hle, rfl⟩
     | accept _ _ => obtain ⟨_, -, -, rfl⟩ := hrest; exact ⟨hle, rfl⟩
     | routerRedirect => cases hrest
-  | na t _ _ _ _ _ _ _ => obtain ⟨hle, -, _, _, _, -, -, -, -, -, -, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
+  | na t _ _ _ _ _ _ _ => obtain ⟨hle, -, -, _, _, _, -, -, -, -, -, -, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
   | dropUnresolvedNa t _ => obtain ⟨hle, -, _, _, _, -, -, -, -, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
   | expireUnresolvedAnycastNa t _ => obtain ⟨hle, -, _, _, _, -, -, -, -, -, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
-  | ns t _ _ _ _ _ _ _ => obtain ⟨hle, -, -, -, -, -, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
+  | ns t _ _ _ _ _ _ _ => obtain ⟨hle, -, -, -, -, -, -, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
   | nsUnsendable t _ _ => obtain ⟨hle, -, -, -, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
-  | dadNs t _ _ _ _ _ _ => obtain ⟨hle, -, _, -, -, -, -, -, -, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
+  | dadNs t _ _ _ _ _ _ => obtain ⟨hle, -, -, _, -, -, -, -, -, -, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
   | dadEnd t _ => obtain ⟨hle, _, -, -, _, _, -, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
-  | rs t _ _ _ _ _ => obtain ⟨hle, -, -, -, -, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
+  | rs t _ _ _ _ _ => obtain ⟨hle, -, -, -, -, -, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
   | nud t _ _ => obtain ⟨hle, -, -, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
-  | resolve t _ => obtain ⟨hle, -, -, -, -, -, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
+  | resolve t _ => obtain ⟨hle, -, -, -, -, -, -, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
   | send6 t f hop _ _ =>
-    obtain ⟨hle, -, -, -, -, -, _, -, hrest⟩ := hs
+    obtain ⟨hle, -, -, -, -, -, -, _, -, hrest⟩ := hs
     change q.arp.clock ≤ t ∧ q'.arp.clock = t
     by_cases hmc : _root_.Link.Nd.isMulticast hop = true
     · simp only [hmc, ↓reduceIte] at hrest; subst hrest
@@ -351,10 +353,10 @@ private theorem bare_step_clock {c : _root_.Link.Calls.Config}
     | keep => subst hs; rfl
     | reply _ _ => obtain ⟨_, _, hst, -, rfl, -⟩ := hs; exact bare_station_step_clock hst
     | request _ _ _ _ _ => obtain ⟨_, _, hst, -, rfl, -⟩ := hs; exact bare_station_step_clock hst
-    | na _ _ _ _ _ _ _ _ => obtain ⟨hle, -, _, _, _, -, -, -, -, -, -, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
-    | ns _ _ _ _ _ _ _ _ => obtain ⟨hle, -, -, -, -, -, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
-    | dadNs _ _ _ _ _ _ _ => obtain ⟨hle, -, _, -, -, -, -, -, -, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
-    | rs _ _ _ _ _ _ => obtain ⟨hle, -, -, -, -, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
+    | na _ _ _ _ _ _ _ _ => obtain ⟨hle, -, -, _, _, _, -, -, -, -, -, -, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
+    | ns _ _ _ _ _ _ _ _ => obtain ⟨hle, -, -, -, -, -, -, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
+    | dadNs _ _ => obtain ⟨hle, -, -, _, -, -, -, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
+    | rs _ _ _ _ _ _ => obtain ⟨hle, -, -, -, -, -, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
   | up _ => obtain ⟨_, _, -, rfl⟩ := hs; rfl
   | bareIpIn _ _ | bareIpOut _ => obtain ⟨-, rfl, -⟩ := hs; rfl
 
@@ -772,7 +774,7 @@ private theorem bare_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
     subst ha
     obtain ⟨q', hrun', hkept', inv'⟩ := hrel'
     have hst : _root_.Link.Calls.Step c q' (.station .taken) q' :=
-      ⟨q'.arp, q'.nd.missedDeadline, rfl, rfl, by cases q'; rfl, fun _ _ _ hc => by cases hc⟩
+      ⟨q'.arp, q'.nd.missedDeadline, rfl, rfl, by cases q'; rfl, (fun _ _ _ hc => by cases hc), Or.inl rfl⟩
     have hrun'' := LinkLayerState.runs_append hrun' (LinkLayerProgress.runs_single_step hst)
     have hkept'' : Machines.Calls.Kept (_root_.Link.Calls.rfc c) _root_.Link.Calls.linkReading
         (l ++ es ++ [.station .taken])
@@ -996,7 +998,7 @@ private theorem bare_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
         bare_onTime hrun2 inv2 _ _, ?_⟩
       intro x hx why _; cases hx
       have hst_t : _root_.Link.Calls.Step c q2 (.station .taken) q2 :=
-        ⟨q2.arp, q2.nd.missedDeadline, rfl, rfl, by cases q2; rfl, fun _ _ _ hc => by cases hc⟩
+        ⟨q2.arp, q2.nd.missedDeadline, rfl, rfl, by cases q2; rfl, (fun _ _ _ hc => by cases hc), Or.inl rfl⟩
       have hrun3 := LinkLayerState.runs_append hrun2 (LinkLayerProgress.runs_single_step hst_t)
       have hkept3 := bare_kept_extend hrun2 (LinkLayerProgress.runs_single_step hst_t) hkept2 (xs := [.above (.refusal why)])
         (by simp [Machines.Calls.tookBelow, _root_.Link.Calls.rfc, _root_.Link.Station.rfc, Machines.Rfc.ofSteps])
@@ -1828,7 +1830,8 @@ private theorem bare_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
                 own := own'
                 owedUp := _root_.Link.Calls.pushOwedUp c.maxOwedUp q.nd.owedUp [.report rep]
                 started := fun x => if x.toList = bytes16 addr then s.now.val else q.nd.started x
-                dadTimes := fun x => if x.toList = bytes16 addr then [] else q.nd.dadTimes x } }
+                dadTimes := fun x => if x.toList = bytes16 addr then [] else q.nd.dadTimes x
+                dadRefused := fun x => if x.toList = bytes16 addr then none else q.nd.dadRefused x } }
           have hallow : _root_.Link.Nd.Host.AddressRequestAllowed c.transmits s.now.val q.nd.own
               (readAddressRequest (.Install addr anyc none none)) own' [rep] := by
             left; refine ⟨ip6Of addr, LinkLayerState.ip6Of_toList addr, hvalid.1, hvalid.2.1, hvalid.2.2, ?_⟩

@@ -55,7 +55,7 @@ theorem Arp.ofFrame_of_ethFrameFor {src : Bytes} {p : Arp.Packet} {toHw : Option
       ∧ (match toHw with
          | none => f.dst = Eth.broadcast
          | some hw => f.dst.toList = hw) := by
-  obtain ⟨hsrc, hbody, hdst⟩ := hf
+  obtain ⟨hsrc, hbody, hdst, -⟩ := hf
   obtain ⟨pad, -, dec⟩ := Eth.decode_of_encodes he
   refine ⟨_, dec, ?_, hsrc, by cases toHw <;> exact hdst⟩
   have client : (Eth.received r pad).client = some (Eth.etherTypeArp, Arp.bytes p ++ pad) := by

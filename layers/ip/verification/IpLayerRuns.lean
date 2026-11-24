@@ -109,7 +109,7 @@ def removes : Whole.Ev → Option Key
   | .completeReasmIcmp6 _ k _ _ _ _ _ => some k
   | .completeReasmReject6 _ k _ _ _ _ => some k
   | .dropReasm6 k => some k
-  | .releaseHeld k => some k
+  | .releaseHeld _ k => some k
   | .expireReasm6 _ k _ => some k
   | _ => none
 
@@ -510,13 +510,7 @@ theorem step_keeps_entry {q q' : Whole.State} {e : Whole.Ev} {k : Key} {r : Reas
           · exact hne hsound.1
           · have := hsound.2.2 f hf hmore g hg
             omega
-        | releaseHeld k0' =>
-          simp only [removes, Option.some.injEq] at hk0
-          subst hk0
-          obtain ⟨-, r0, n, z, hm0, hfin, -⟩ := hs
-          have := pairwise_unique_val hinv.1 hmem hm0
-          subst this
-          exact hun ⟨n, z, hfin⟩
+        | releaseHeld now0 k0' => simp [Whole.whole, Machines.Rfc.ofSteps] at htime
         | _ => simp [removes, Whole.whole, Machines.Rfc.ofSteps] at hk0 htime
       · rw [(step_remove hs hk0).1]
         exact List.mem_filter.mpr ⟨hmem, by simp [Ne.symm hk]⟩

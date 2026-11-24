@@ -7,7 +7,10 @@ use fictionet_core::layer::Header;
 use fictionet_interface_datagrams::length;
 use fictionet_interface_packets::Frame;
 
+use fictionet_proto_ip::ipv6;
+
 use crate::memory::{Layout, Memory};
+use crate::{PMTU6_SLOTS, Pmtu6, path_payload6};
 
 /// The longest message kept by default (`Limits::message_bytes`): one
 /// full datagram of a 1500-octet link.
@@ -122,6 +125,42 @@ impl<M: Memory> Icmp<M> {
             },
             least: 0,
         }
+    }
+
+    /// The octets of the first message, one being owed.
+    #[must_use]
+    pub fn first_bytes(&self) -> &[u8] {
+        let n = self.queue.as_ref()[self.start].len;
+        let from = self.start * self.size;
+        &self.bytes.as_ref()[from..from + n]
+    }
+
+    /// The first message owed that fits its path, on a link whose longest
+    /// payload is `link` with the IPv6 Path MTU entries `pmtu6`: an `ICMPv6`
+    /// message longer than the PMTU a Packet Too Big set for its path since
+    /// it was owed is dropped (RFC 8201 section 4: "After receiving a Packet
+    /// Too Big message, a node must attempt to avoid eliciting more such
+    /// messages in the near future. The node must reduce the size of the
+    /// packets it is sending along the path").
+    #[cold]
+    #[inline(never)]
+    pub fn front_fitting(
+        &mut self,
+        pmtu6: &[Pmtu6; PMTU6_SLOTS],
+        link: u32,
+    ) -> Option<Header<Frame<u32>>> {
+        while self.len > 0 {
+            let first = self.first_bytes();
+            let fits = match ipv6::fixed(first) {
+                Some(f) => first.len() <= path_payload6(pmtu6, link, f.destination) as usize + 40,
+                None => true,
+            };
+            if fits {
+                return self.front();
+            }
+            self.pop();
+        }
+        None
     }
 
     /// Copies the first message into `out`, as long, and drops it.

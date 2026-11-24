@@ -8,6 +8,7 @@ public import FictionetEngineDns.Groups.Queued
 public import FictionetEngineDns.Groups.slots_Slots
 public import FictionetEngineDns.Groups.CLOCK_LIMIT
 public import FictionetEngineDns.Groups.tick_Dns_advance_loop
+public import FictionetEngineDns.Groups.table_HandleIs
 public import FictionetEngineDns.Groups.retry_Dns_spend
 public import FictionetEngineDns.Groups.Dns_retained
 public import FictionetEngineDns.Groups.table_Between
@@ -87,6 +88,9 @@ def Dns.step
     else ok (none, self)
   | Input.ReduceUdp handle size_bytes =>
     let self1 ← Dns.reduce_udp self handle size_bytes
+    ok (none, self1)
+  | Input.Cancel handle =>
+    let self1 ← Dns.cancel self handle
     ok (none, self1)
 
 end fictionet_engine_dns

@@ -476,7 +476,10 @@ fn icmp<'a, M: Memory>(
     if kind == 8 {
         if (code == 0) & matches!(arrived.cast, Cast4::Ours) {
             if host.icmp.len > 0 {
-                return Arrival::Done;
+                host.settle_owed(now);
+                if host.icmp.len > 0 {
+                    return Arrival::Done;
+                }
             }
             let now = host.tick(now);
             if host.routes4_len != 0 {
@@ -497,7 +500,10 @@ fn icmp<'a, M: Memory>(
     }
     if kind == 5 {
         if host.icmp.len > 0 {
-            return Arrival::Done;
+            host.settle_owed(now);
+            if host.icmp.len > 0 {
+                return Arrival::Done;
+            }
         }
         let now = host.tick(now);
         if host.routes4_len != 0 {

@@ -959,7 +959,7 @@ theorem r3_c4_positive_frag_icmp4_echo_reply :
           unfold key4Datagram; rw [hRepProps.1, hRepProps.2.1, hRepProps.2.2.2.2.1]
           unfold hostIp4 peerIp4; decide +kernel
         rw [hk]
-        unfold HostPaths.sendLimit HostPaths.estimate HostPaths.pathOf discovers firstHopMtu
+        unfold HostPaths.sendLimit HostPaths.estimate HostPaths.pmtuOf pmtuKey HostPaths.pathOf discovers firstHopMtu
           initPaths testCfg
         simp
       have hnoErr4 : ∀ e, ¬ Icmp4HasError dReq.payload e := by
@@ -1287,7 +1287,7 @@ theorem r3_c4_positive_frag_icmp6_echo_reply :
               withIcmp6Checksum hostIp6 peerIp6
             decide +kernel)
     · have hlim6 : min testCfg.mtu6 (initPaths.sendLimit testCfg (key6 icmp6ReplyBytes)) = 1280 := by
-        unfold HostPaths.sendLimit HostPaths.estimate HostPaths.pathOf discovers firstHopMtu
+        unfold HostPaths.sendLimit HostPaths.estimate HostPaths.pmtuOf pmtuKey HostPaths.pathOf discovers firstHopMtu
           initPaths testCfg key6
         simp
       rw [hlim6]
@@ -1615,7 +1615,7 @@ theorem r3_c5_positive_send6_df_mtu6_below_pmtu :
     Step testCfg testCh cached1500State (.send6 0 dfOversizeReq6 [] (.refused .tooLarge))
       cached1500State := by
   have hlim : cached1500Paths.sendLimit testCfg (sendKey dfOversizeReq6) = 1500 := by
-    unfold HostPaths.sendLimit HostPaths.estimate HostPaths.pathOf discovers cached1500Paths
+    unfold HostPaths.sendLimit HostPaths.estimate HostPaths.pmtuOf pmtuKey HostPaths.pathOf discovers cached1500Paths
       testCfg
     simp
   refine ⟨hlim, rfl, (fun h => nomatch h),
@@ -1846,11 +1846,11 @@ theorem r3_c6_positive_reduced_pmtu_echo_reply_and_out :
         (.out 11 echoRepFrame576)
         { pmtu576State with sent4 := [(11, dRep)] } := by
   have hlimIn : pmtu576Paths.sendLimit testCfg ⟨false, peerIp4, hostIp4, 0⟩ = 1500 := by
-    unfold HostPaths.sendLimit HostPaths.estimate HostPaths.pathOf discovers firstHopMtu
+    unfold HostPaths.sendLimit HostPaths.estimate HostPaths.pmtuOf pmtuKey HostPaths.pathOf discovers firstHopMtu
       pmtu576Paths kOutHP testCfg peerIp4 hostIp4
     decide +kernel
   have hlimOut : pmtu576Paths.sendLimit testCfg kOutHP = 576 := by
-    unfold HostPaths.sendLimit HostPaths.estimate HostPaths.pathOf discovers firstHopMtu
+    unfold HostPaths.sendLimit HostPaths.estimate HostPaths.pmtuOf pmtuKey HostPaths.pathOf discovers firstHopMtu
       pmtu576Paths kOutHP testCfg peerIp4 hostIp4
     decide +kernel
   have hreqBodyLen : (echoReqIcmpHdr ++ List.replicate 572 0).length = 580 := by
@@ -2502,7 +2502,7 @@ theorem r3_c6_positive_mtu68_carries4reply_frag_and_out :
           · rw [hnot6]
             simp only [Bool.false_eq_true, ↓reduceIte, errFrag0Frame, hk]
             have hl68 : initPaths.sendLimit cfg68 kOutHP = 68 := by
-              unfold HostPaths.sendLimit HostPaths.estimate HostPaths.pathOf discovers firstHopMtu
+              unfold HostPaths.sendLimit HostPaths.estimate HostPaths.pmtuOf pmtuKey HostPaths.pathOf discovers firstHopMtu
                 initPaths cfg68 testCfg kOutHP
               simp
             change errFrag0Bytes.length ≤ initPaths.sendLimit cfg68 kOutHP
@@ -2542,7 +2542,7 @@ theorem r3_c6_positive_mtu68_carries4reply_frag_and_out :
           · rw [hnot6]
             simp only [Bool.false_eq_true, ↓reduceIte, errFrag1Frame, hk]
             have hl68 : initPaths.sendLimit cfg68 kOutHP = 68 := by
-              unfold HostPaths.sendLimit HostPaths.estimate HostPaths.pathOf discovers firstHopMtu
+              unfold HostPaths.sendLimit HostPaths.estimate HostPaths.pmtuOf pmtuKey HostPaths.pathOf discovers firstHopMtu
                 initPaths cfg68 testCfg kOutHP
               simp
             change errFrag1Bytes.length ≤ initPaths.sendLimit cfg68 kOutHP
@@ -2607,7 +2607,7 @@ theorem r3_c6_negative_unfrag600_rejected :
           omega
         | cons _ _ => simp at hlen
   have hlimOut : pmtu576Paths.sendLimit testCfg kOutHP = 576 := by
-    unfold HostPaths.sendLimit HostPaths.estimate HostPaths.pathOf discovers firstHopMtu
+    unfold HostPaths.sendLimit HostPaths.estimate HostPaths.pmtuOf pmtuKey HostPaths.pathOf discovers firstHopMtu
       pmtu576Paths kOutHP testCfg peerIp4 hostIp4
     decide +kernel
   refine ⟨hnoCarries, ?_, ?_⟩
@@ -2903,14 +2903,15 @@ theorem r3_m4_negative_outUnsent_bad_hop_rejected :
 /-! ## Held-key binding and upper-release gating on `Ev.releaseHeld` -/
 
 /-- Positive witness (`releaseHeld`): a completing IPv4 fragment may mark its
-key `held := some k`, after which `.releaseHeld k` clears both `reasm` and
-`held` while consuming `FromTransport.releaseHeld` on the upper side. -/
+key `held := some k`, after which `.releaseHeld t k` clears both `reasm` and
+`held` while consuming `FromTransport.releaseHeld` on the upper side (an IPv4
+datagram leaves the paths as they are). -/
 theorem hole_positive_frag4_held_and_releaseHeld :
     Step testCfg testCh q4aInit (.frag4 10 frag4b .unicast)
       { q4abInit with held := some (Host.key4 frag4a) } ∧
     Step testCfg testCh { q4abInit with held := some (Host.key4 frag4a) }
-      (.releaseHeld (Host.key4 frag4a)) initState ∧
-    (whole testCfg testCh).above (.releaseHeld (Host.key4 frag4a)) = [.releaseHeld] := by
+      (.releaseHeld 10 (Host.key4 frag4a)) initState ∧
+    (whole testCfg testCh).above (.releaseHeld 10 (Host.key4 frag4a)) = [.releaseHeld] := by
   have hzero4a : zeroIf4 testCfg frag4a .unicast (piece4 frag4a) =
       some (zero4of testCfg frag4a .unicast) := by
     have hs0 : (piece4 frag4a).start = 0 := by
@@ -2943,18 +2944,19 @@ theorem hole_positive_frag4_held_and_releaseHeld :
     by decide +kernel, by simp [r4ab, r4a, hm, hf, hzero4a]⟩,
     Or.inr ⟨⟨16, zero4of testCfg frag4a .unicast, hfin⟩,
     by simp [q4abInit, q4aInit, hkeq]⟩⟩,
-    ⟨rfl, r4ab, 16, zero4of testCfg frag4a .unicast, by simp [q4abInit], hfin,
+    ⟨rfl, r4ab, 16, zero4of testCfg frag4a .unicast, initPaths, by simp [q4abInit], hfin,
+      by simp [HeldReleased, Host.key4, q4abInit, initState],
       by simp [q4abInit, initState]⟩, rfl⟩
 
-/-- Negative witness (a) (`releaseHeld` without upper release): `.releaseHeld k`
-is NOT a silent/own event — `whole.above (.releaseHeld k) = [.releaseHeld]`, so
+/-- Negative witness (a) (`releaseHeld` without upper release): `.releaseHeld t k`
+is NOT a silent/own event — `whole.above (.releaseHeld t k) = [.releaseHeld]`, so
 no log with empty upper inputs (`l.flatMap (whole cfg ch).above = []`) can
-contain `.releaseHeld k` (a completed deliverable datagram can never be dropped
+contain `.releaseHeld t k` (a completed deliverable datagram can never be dropped
 silently without an upper `.released` event). -/
 theorem hole_negative_releaseHeld_without_upper_release_rejected
-    (k : Key) (l₁ l₂ : List Ev) :
-    (l₁ ++ [Ev.releaseHeld k] ++ l₂).flatMap (whole testCfg testCh).above ≠ [] ∧
-    ¬ (whole testCfg testCh).Own (Ev.releaseHeld k) := by
+    (t : Nat) (k : Key) (l₁ l₂ : List Ev) :
+    (l₁ ++ [Ev.releaseHeld t k] ++ l₂).flatMap (whole testCfg testCh).above ≠ [] ∧
+    ¬ (whole testCfg testCh).Own (Ev.releaseHeld t k) := by
   refine ⟨?_, ?_⟩
   · simp [whole, Machines.Rfc.ofSteps]
   · intro hown
@@ -2971,8 +2973,8 @@ theorem hole_negative_releaseHeld_wrong_key_rejected :
     let k2 := Host.key4 icmp4Frag0
     let qTwoHeld : State := { initState with reasm := [(k1, r4ab), (k2, rIcmp4ab)], held := some k1 }
     k1 ≠ k2 ∧
-    (¬ ∃ q', Step testCfg testCh qTwoHeld (.releaseHeld k2) q') ∧
-    (¬ ∃ q', Step testCfg testCh q4abInit (.releaseHeld k1) q') := by
+    (¬ ∃ q', Step testCfg testCh qTwoHeld (.releaseHeld 0 k2) q') ∧
+    (¬ ∃ q', Step testCfg testCh q4abInit (.releaseHeld 0 k1) q') := by
   have hne : Host.key4 frag4a ≠ Host.key4 icmp4Frag0 := by
     unfold Host.key4 frag4a frag4aHdr icmp4Frag0 icmp4Frag0Hdr udp16Payload icmp4EchoReqMsg
     decide +kernel

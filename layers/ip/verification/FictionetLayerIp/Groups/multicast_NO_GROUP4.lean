@@ -7,6 +7,7 @@ public import FictionetLayerIp.Groups.icmp_Limit
 public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.NO_CIDR4
 public import FictionetLayerIp.Groups.NO_CIDR6
+public import FictionetLayerIp.Groups.NO_PMTU6
 public import FictionetLayerIp.Groups.Cidr4_Insts_CoreCloneClone_clone
 public import FictionetLayerIp.Groups.Cidr6_Insts_CoreCloneClone_clone
 public import FictionetLayerIp.Groups.Config
@@ -61,6 +62,7 @@ def Host.new
   let p ← payload_limits config.mtu
   let a := Array.repeat 8#usize multicast.NO_GROUP4
   let a1 := Array.repeat 8#usize multicast.NO_GROUP6
+  let a2 := Array.repeat 61#usize NO_PMTU6
   let (s, as_mut_back) ←
     memoryMemoryInst.coreconvertAsMutSelf_Addresses4SliceCidr4Inst.as_mut v4
   let s1 ← core.slice.Slice.fill Cidr4.Insts.CoreCloneClone s NO_CIDR4
@@ -111,7 +113,8 @@ def Host.new
       groups4_len := 0#usize,
       groups6_len := 0#usize,
       groups4 := a,
-      groups6 := a1
+      groups6 := a1,
+      pmtu6 := a2
     }
 
 end fictionet_layer_ip

@@ -7,7 +7,9 @@ public import FictionetLayerLink.Groups.nd_MAX_ETHERNET_MTU
 public import FictionetLayerLink.Groups.nd_MIN_LINK_MTU
 public import FictionetLayerLink.Groups.nd_Solicit
 public import FictionetLayerLink.Groups.nd_Reach
+public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.nd_OwnState
+public import FictionetLayerLink.Groups.nd_Dad
 public import FictionetLayerLink.Groups.ndwire_Read
 public import FictionetLayerLink.Groups.ndwire_Envelope
 public import FictionetLayerLink.Groups.Kept
@@ -42,6 +44,21 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
+/-- [fictionet_layer_link::discovery::dad_deadline]:
+    Source: 'layers/link/src/discovery.rs' -/
+def discovery.dad_deadline
+  (own : nd.Own) (retrans_ms : Std.U64) : Result Std.U64 := do
+  match own.refused with
+  | When.Never =>
+    if own.dad.sent = 0#u32
+    then ok own.deadline
+    else
+      let i ← lift (core.num.U64.saturating_add own.last retrans_ms)
+      discovery.active_at i
+  | When.At t =>
+    let i ← lift (core.num.U64.saturating_add t retrans_ms)
+    discovery.active_at i
+
 /-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::refresh_deadlines]: loop 0:
     Source: 'layers/link/src/discovery.rs' -/
 @[rust_loop]
@@ -58,20 +75,19 @@ def discovery.Link.refresh_deadlines_loop0
   then
     let s ← memoryMemoryInst.coreconvertAsRefSelf_OwnSliceOwnInst.as_ref t
     let own ← Slice.index_usize s «at»
-    let b ←
+    let (os, b) ←
       match own.state with
-      | nd.OwnState.Tentative => ok true
-      | nd.OwnState.Assigned => ok false
-      | nd.OwnState.Duplicate => ok false
-    if b && (own.dad.sent > 0#u32)
+      | nd.OwnState.Tentative => ok (nd.OwnState.Tentative, true)
+      | nd.OwnState.Assigned => ok (nd.OwnState.Assigned, false)
+      | nd.OwnState.Duplicate => ok (nd.OwnState.Duplicate, false)
+    if b
     then
-      let i ← lift (core.num.U64.saturating_add own.last retrans_ms)
-      let i1 ← discovery.active_at i
+      let i ← discovery.dad_deadline { own with state := os } retrans_ms
       let (s1, as_mut_back) ←
         memoryMemoryInst.coreconvertAsMutSelf_OwnSliceOwnInst.as_mut t
       let (o, index_mut_back) ← Slice.index_mut_usize s1 «at»
       let at1 ← «at» + 1#usize
-      let s2 := index_mut_back { o with deadline := i1 }
+      let s2 := index_mut_back { o with deadline := i }
       let t1 := as_mut_back s2
       discovery.Link.refresh_deadlines_loop0 memoryMemoryInst t1 retrans_ms
         own_len at1

@@ -19,7 +19,11 @@ the run sent earlier to that client with the request's 'xid'
 
 The statement takes `receive` as a parameter (`srvSendRfc`), so that
 `DhcpEngineServerSendCheck`'s refutation states it over a mutant
-`receive`. -/
+`receive`.
+
+`server_send_both_rfc` follows from it by `Dhcp.run_send_should_timers_both`:
+every DHCPOFFER and DHCPACK to a DHCPREQUEST carries both timers wherever a
+reply can carry them (`Dhcp.ServerRunTimersBoth`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
@@ -30,8 +34,9 @@ set_option quotPrecheck false
 
 /-- Every run of the server whose `receive` is `receive`, from
 `Server::new`, on every configuration and every lawful memory, makes a
-trace (as in `srvRunsRfc`) `Dhcp.ServerRunSendShould` holds on. -/
-scoped notation "srvSendRfc " receive:max =>
+trace (as in `srvRunsRfc`) the run rule `rule` holds on, with the
+configuration's own addresses and its spec configuration. -/
+scoped notation "srvRunRule " rule:max receive:max =>
   ∀ {M B O D J : Type} (inst : server.Memory M B O D J),
     Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_BindingsSliceBindingInst
         inst.coreconvertAsMutSelf_BindingsSliceBindingInst →
@@ -51,7 +56,7 @@ scoped notation "srvSendRfc " receive:max =>
         (∀ i < n, if ticks i then server.Server.tick inst (st i) (ms i) = ok (done i, st (i + 1))
           else (receive) inst (st i) (payload i) (iface i) (out i) =
             ok (outcome i, st (i + 1), out' i)) →
-        Dhcp.ServerRunSendShould (srvSelf config) (srvCfg config)
+        (rule) (srvSelf config) (srvCfg config)
           ((List.range n).filterMap (fun i =>
             if ticks i then
               if done i then
@@ -66,6 +71,14 @@ scoped notation "srvSendRfc " receive:max =>
                   Dhcp.ServerRunEvent.recv (srvIp (iface i)) (srvMsg (srvOcts (payload i).val))
                     (srvReply (srvMsg (srvOcts (payload i).val)) o (out' i)),
                   srvDb inst (st (i + 1))⟩ : Dhcp.ServerRunStep)))
+
+/-- Every run of the server whose `receive` is `receive` makes a trace
+`Dhcp.ServerRunSendShould` holds on. -/
+scoped notation "srvSendRfc " receive:max => srvRunRule Dhcp.ServerRunSendShould receive
+
+/-- Every run of the server whose `receive` is `receive` makes a trace
+`Dhcp.ServerRunTimersBoth` holds on. -/
+scoped notation "srvBothRfc " receive:max => srvRunRule Dhcp.ServerRunTimersBoth receive
 
 /-- `server_send_should` for every memory is the written-out statement. -/
 theorem send_rfc_of : srvSendRfc server.Server.receive := by
@@ -98,5 +111,21 @@ the DHCPOFFER the run sent the client with the request's 'xid'. -/
 theorem server_send_should_rfc : srvSendRfc server.Server.receive := send_rfc_of
 
 #print axioms server_send_should_rfc
+
+/-- RFC 2131 section 4.4.5 "The server SHOULD return T1 and T2" as first
+stated (both timers in every DHCPOFFER and every DHCPACK to a DHCPREQUEST),
+wherever it can hold: in every run of the translated server from
+`Server::new`, on every configuration it accepts and every lawful memory,
+such a reply carries T1 and T2 whenever a reply that differs from it only in
+its unrequested timers and in content the server MAY leave out meets every
+MUST and carries both (`Dhcp.TimersBothPossible`). -/
+theorem server_send_both_rfc : srvBothRfc server.Server.receive := by
+  intro M B O D J inst hb ho hd hj config arenas now restored s0 hs0 n st ticks ms done payload
+    iface out outcome out' h0 hcalls
+  exact Dhcp.run_send_should_timers_both
+    (send_rfc_of inst hb ho hd hj config arenas now restored s0 hs0 n st ticks ms done payload
+      iface out outcome out' h0 hcalls)
+
+#print axioms server_send_both_rfc
 
 end DhcpEngineRfc
