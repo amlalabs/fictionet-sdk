@@ -43,6 +43,7 @@ namespace fictionet_layer_tcp
 def conn.TimeWaitSaved.NONE : conn.TimeWaitSaved :=
   {
     active := false,
+    tw_at_far := false,
     time_wait_at := seq.FAR,
     recv_next := seq.CYCLE,
     send_max := seq.CYCLE,
@@ -118,7 +119,9 @@ def arrive.Conn.restore_time_wait
             {
               self.reopen
                 with
-                saved := conn.TimeWaitSaved.NONE, from_tw := false
+                saved := conn.TimeWaitSaved.NONE,
+                from_tw := false,
+                tw_at_far := self.reopen.saved.tw_at_far
             }
       }
   ok { self1 with changed := true }

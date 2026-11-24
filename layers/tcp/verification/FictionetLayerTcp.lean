@@ -304,6 +304,7 @@ public import FictionetLayerTcp.Groups.conn_Conn_urgent_remaining
 public import FictionetLayerTcp.Groups.conn_Conn_tx_tos
 public import FictionetLayerTcp.Groups.conn_Conn_refresh_has_report
 public import FictionetLayerTcp.Groups.conn_Conn_set_persist
+public import FictionetLayerTcp.Groups.conn_Conn_time_wait_due
 public import FictionetLayerTcp.Groups.icmp_Reading
 public import FictionetLayerTcp.Groups.icmp_Effect
 public import FictionetLayerTcp.Groups.icmp_MTU_MIN_V4

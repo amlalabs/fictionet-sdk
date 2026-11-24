@@ -26,6 +26,11 @@ namespace fictionet_layer_tcp
     Visibility: public -/
 @[global_simps, irreducible]
 def conn.ReopenState.NONE : conn.ReopenState :=
-  { saved := conn.TimeWaitSaved.NONE, from_tw := false, prev_max := seq.CYCLE }
+  {
+    saved := conn.TimeWaitSaved.NONE,
+    from_tw := false,
+    tw_at_far := false,
+    prev_max := seq.CYCLE
+  }
 
 end fictionet_layer_tcp

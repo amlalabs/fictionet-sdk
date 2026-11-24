@@ -294,6 +294,7 @@ theorem reset_closed_in_place_spec {B E : Type}
     row'.send.una = seq.CYCLE ∧
     row'.send.max = seq.CYCLE ∧
     row'.recv.next = seq.CYCLE ∧
+    row'.recv.edge = seq.CYCLE ∧
     row'.keep_alive_ms = seq.FAR ∧
     row'.user_timeout_ms = seq.FAR ∧
     row'.idle = conn.Idle.Off ∧
@@ -319,7 +320,7 @@ theorem reset_closed_in_place_spec {B E : Type}
   unfold assemble.Runs.clear at hrk
   obtain rfl := ok_inj hrk
   refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩
+    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩
   constructor <;> intro hcm <;>
     simp [coldTx, coldRx, conn.EcnState.OFF, conn.SendCold.EMPTY, conn.Cc.DEFAULT,
       conn.ReopenState.NONE, conn.RetransLimits.DEFAULT, conn.RecvCold.EMPTY] at hcm
@@ -522,18 +523,20 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
               row'.user_timeout_ms = seq.FAR ∧
               row'.idle = conn.Idle.Off ∧
               ColdMaskSound row' ∧
-              tcpShiftFor (lwB.view row'.recv.buffer.storage).length = tcpShiftFor config.receive_bytes.val := by
+              tcpShiftFor (lwB.view row'.recv.buffer.storage).length = tcpShiftFor config.receive_bytes.val ∧
+              row'.recv.edge.val - row'.recv.next.val ≤ 1073741824 := by
             intro i row' ⟨n, hn, hi_lt, hrow'⟩
             rw [hcnt'] at hn; obtain rfl := ok_inj hn
             obtain ⟨row0, hrow0, hres⟩ := hreset_all i hi_lt row' hrow'
             obtain ⟨hrx_ge, hrx_le, htx_ge, htx_le, he_ge, hs_ge, hsh_eq⟩ := hfit_all i hi_lt row0 hrow0
             obtain ⟨hst, howes, hcm, hnow, had, htim, hrst, hrep, hchal,
               hrx_st, hrx_s0, hrx_l0, htx_st, htx_s0, htx_l0,
-              he_st, he_l0, hs_st, hs_l0, -, -, -, hka, hut, hidle, hcms⟩ :=
+              he_st, he_l0, hs_st, hs_l0, -, -, hrnext, hredge, hka, hut, hidle, hcms⟩ :=
               reset_closed_in_place_spec _ _ _ _ row0 row' hres
             refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
               hst, howes, hcm, hnow, had, htim, hrst, hrep, hchal, hka, hut, hidle, hcms,
-              by rw [hrx_st, ← hneed_rx]; exact hsh_eq⟩
+              by rw [hrx_st, ← hneed_rx]; exact hsh_eq,
+              by rw [hrnext, hredge]; omega⟩
             · -- RingWf recv
               refine ⟨by rw [hrx_st]; exact hrx_le, by rw [hrx_l0]; exact Nat.zero_le _,
                 fun hp => by rw [hrx_s0]; exact hp, fun _ => ⟨by simp [hrx_s0], by simp [hrx_l0]⟩⟩
@@ -576,6 +579,8 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
                   deferred_rows_sync := by
                     rintro ⟨i, row, hslot, hne, -⟩
                     exact absurd (hrow_facts i row hslot).2.2.2.2.2.2.2.2.1 hne
+                  deferred_row_logged := fun i row hslot hne _ =>
+                    absurd (hrow_facts i row hslot).2.2.2.2.2.2.2.2.1 hne
                   deferred_owed_imp := fun h => by simp [DEFERRED_OWED] at h
                   deferred_mask_bits := by
                     change (0#u8 &&& ~~~(DEFERRED_ROWS ||| DEFERRED_OWED)) = 0#u8
@@ -608,18 +613,21 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
                   (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
                 live_no_reset := fun i row hslot _ =>
                   (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+                live_no_close_report := fun i row hslot hne =>
+                  absurd (hrow_facts i row hslot).2.2.2.2.2.2.2.2.1 hne
                 rx_shift_eq := fun i row hslot =>
-                  (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+                  (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
                 pre_sync_clean := fun i row hslot => by
                   have hst := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.1
-                  simp [hst]
+                  have hedge := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+                  simp [hst, hedge]
                 send_max_le_buf := fun i row hslot hft => by
                   have hst := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.1
                   rw [hst] at hft; exact False.elim hft
                 reopen_no_syn_data := fun _ hm => by simp [toHostLog, names] at hm
                 all_syns_ws := fun _ hm => by simp [toHostLog, names] at hm
                 slot_wf := fun i row hslot => by
-                  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, hst, howes, hcm, _, had, htim, hrst, _, hchal, hka, hut, hidle, _, _⟩ :=
+                  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, hst, howes, hcm, _, had, htim, hrst, _, hchal, hka, hut, hidle, _, _, _⟩ :=
                     hrow_facts i row hslot
                   refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, ?_, ?_, Or.inl hka, Or.inl hut, by simp [hidle, hka, hut], ?_, ?_, ?_⟩
                   · rw [had]; decide

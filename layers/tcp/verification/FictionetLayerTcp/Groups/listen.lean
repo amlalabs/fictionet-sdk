@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetProtoTcp.Groups.segment_Permitted
+public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Repair
@@ -149,9 +150,18 @@ def arrive_row_with
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst row2 decoded seg bytes ends ce now
   | conn.State.TimeWait =>
-    let ends ← ends_of network source_port destination_port
-    arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst row2 decoded seg bytes ends ce now
+    if (now = seq.FAR) && row2.reopen.tw_at_far
+    then
+      let row3 ←
+        output.Conn.tick coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst row2 now
+      let r ← arrive.reset_for seg
+      ok (r, row3)
+    else
+      let ends ← ends_of network source_port destination_port
+      arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst row2 decoded seg bytes ends ce now
 
 end fictionet_layer_tcp

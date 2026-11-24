@@ -512,6 +512,21 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
               rw [bne_iff_ne] at this
               exact Classical.byContradiction this
             exact absurd hz (hq.deferred_rows_sync ⟨i, row, hrow, hst, hbit⟩)
+        deferred_row_logged := fun i row' hs hst hbit => by
+          obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
+          rw [walkRow_state] at hst
+          by_cases hb : b = true
+          · have hz := clrRow_bit_zero row
+            simp only [walkRow, hb, ↓reduceIte] at hbit
+            exact absurd hz hbit
+          · have hb' : b = false := by rwa [Bool.not_eq_true] at hb
+            simp only [walkRow, hb', Bool.false_eq_true, ↓reduceIte] at hbit
+            have hz : (s.deferred_mask &&& DEFERRED_ROWS) = 0#u8 := by
+              have : ¬ (((s.deferred_mask &&& DEFERRED_ROWS) != 0#u8) = true) := by
+                rw [← hbdef]; exact hb
+              rw [bne_iff_ne] at this
+              exact Classical.byContradiction this
+            exact absurd hz (hq.deferred_rows_sync ⟨i, row, hrow, hst, hbit⟩)
         deferred_owed_imp := fun hne => absurd hne (zero_and_ne _)
         deferred_mask_bits := zero_and_u8 _
         deferred_at_far := fun _ => rfl
@@ -557,6 +572,11 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           rw [walkRow_state] at hne
           rw [walkRow_reset]
           exact hrows.live_no_reset i row hrow hne
+        live_no_close_report := fun i row' hs hne => by
+          obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
+          obtain ⟨o, c, heq⟩ := walkRow_eq b row
+          rw [heq] at hne ⊢
+          exact hrows.live_no_close_report i row hrow hne
         rx_shift_eq := fun i row' hs => by
           obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
           obtain ⟨o, c, heq⟩ := walkRow_eq b row

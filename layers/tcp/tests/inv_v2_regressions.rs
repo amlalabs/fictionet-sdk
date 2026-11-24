@@ -1369,3 +1369,121 @@ fn reg_buffers_fit_rejects_mismatched_window_scale_shift() {
         "Tcp::new / buffers_fit must reject rx_cap whose shift_for differs from layout.receive_bytes"
     );
 }
+
+/// Calling `TcpHostCall::Abort` on a `TIME-WAIT` row whose 2 MSL deadline has
+/// already expired must close the row normally (`ClosedNormally` report) and
+/// refuse `ABORT` with `ConnectionDoesNotExist`.
+#[test]
+fn reg_host_abort_expired_time_wait_closes_normally_and_refuses_abort() {
+    let mut a = make_host(1, RESETS, 30);
+    let mut b = make_host(1, RESETS, 31);
+    establish_pair(&mut a, &mut b, 0, 19000, 80, 100);
+
+    a.rows[0].close().expect("a close");
+    settle(&mut a, &mut b, 100);
+    b.rows[0].close().expect("b close");
+    settle(&mut a, &mut b, 100);
+    assert_eq!(a.rows[0].state, State::TimeWait);
+    let generation = a.rows[0].generation;
+
+    // Call ABORT after 2 * MSL_MS without ticking first.
+    let ans = a.host_call(
+        100 + 2 * MSL_MS + 50,
+        TcpHostCall::Abort {
+            name: fictionet_interface_streams::tcp::TcpName { row: 0, generation },
+        },
+        &[],
+        &mut [],
+    );
+    assert_eq!(
+        ans,
+        TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist),
+        "expired TIME-WAIT must expire normally and refuse ABORT"
+    );
+    assert_eq!(a.rows[0].state, State::Closed);
+    assert!(a.reports_owed, "ClosedNormally report must be owed");
+}
+
+/// Exact `twAnchor == FAR - 2 * MSL_MS` boundary: `timers.time_wait` saturates
+/// to `FAR`, yet `now == FAR` must expire `TIME-WAIT` (both via `tick` and via
+/// `host_abort`).
+#[test]
+fn reg_time_wait_exact_far_boundary_expires_at_u64_max() {
+    let mut a = make_host(1, RESETS, 32);
+    let mut b = make_host(1, RESETS, 33);
+    establish_pair(&mut a, &mut b, 0, 19001, 80, 100);
+
+    let anchor = FAR - 2 * MSL_MS;
+    a.rows[0].enter_time_wait(anchor);
+    assert_eq!(a.rows[0].timers.time_wait, FAR);
+    assert!(a.rows[0].reopen.tw_at_far);
+    assert!(!a.rows[0].time_wait_due(FAR - 1));
+    assert!(a.rows[0].time_wait_due(FAR));
+
+    a.tick(FAR);
+    assert_eq!(
+        a.rows[0].state,
+        State::Closed,
+        "TIME-WAIT entered at FAR - 2*MSL_MS must expire at now == FAR"
+    );
+}
+
+/// When `CLOSE` queued our FIN (`State::FinWait1`, `send.fin = Fin::Queued`,
+/// FIN not yet emitted on wire) and the peer's `<FIN>` arrives first, we must
+/// enter `State::CloseWait` (so our subsequent FIN enters `LastAck`, not
+/// `Closing` -> `TimeWait`).
+#[test]
+fn reg_fin_wait1_queued_fin_peer_fin_enters_close_wait() {
+    let mut a = make_host(1, RESETS, 34);
+    let mut b = make_host(1, RESETS, 35);
+    establish_pair(&mut a, &mut b, 0, 19002, 80, 100);
+
+    // Local side calls CLOSE (queues FIN, enters FinWait1, does NOT pull yet).
+    a.rows[0].close().expect("a close");
+    assert_eq!(a.rows[0].state, State::FinWait1);
+    assert!(matches!(
+        a.rows[0].send.fin,
+        fictionet_layer_tcp::Fin::Queued
+    ));
+
+    // Peer closes and emits its <FIN> first.
+    b.rows[0].close().expect("b close");
+    let mut buf = [0u8; 256];
+    let (len, net) = b.pull(&mut buf, 110).expect("b fin");
+    let _ = a.take(&net, &buf[..len], Syns::Taken, 115);
+
+    assert_eq!(
+        a.rows[0].state,
+        State::CloseWait,
+        "peer FIN arriving before local queued FIN was sent must enter CloseWait"
+    );
+}
+
+/// After a lower-layer deferral at `deferred_at = 100`, if the host clock
+/// later advances (e.g. an arriving segment at `now = 1000` sets `clock = 1000`),
+/// `earliest()` must return `0` (not `FAR - 1`) so the deferred row is woken
+/// immediately instead of starving past the 500 ms ACK deadline.
+#[test]
+fn reg_earliest_deferred_returns_zero_when_clock_advances() {
+    let mut a = make_host(1, RESETS, 36);
+    let mut b = make_host(1, RESETS, 37);
+    establish_pair(&mut a, &mut b, 0, 19003, 80, 100);
+
+    // Queue data on a, prepare at t=100, and simulate lower-layer deferral.
+    a.rows[0].send(b"hi").expect("send");
+    assert!(a.prepare(100).is_some());
+    a.deferred(100);
+    assert!(a.earliest() > 100);
+
+    // Peer sends data at t=1000 -> advances a's clock past deferred_at=100.
+    b.rows[0].send(b"yo").expect("b send");
+    let mut buf = [0u8; 256];
+    let (len, net) = b.pull(&mut buf, 1000).expect("b data");
+    let _ = a.take(&net, &buf[..len], Syns::Taken, 1000);
+
+    assert_eq!(
+        a.earliest(),
+        0,
+        "earliest_deferred must return 0 once host clock advances past deferred_at"
+    );
+}

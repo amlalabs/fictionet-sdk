@@ -4,9 +4,11 @@ public import Aeneas
 public import FictionetInterfaceStreams.Groups.tcp_TcpError
 public import FictionetInterfaceStreams.Groups.tcp_TcpHostAnswer
 public import FictionetInterfaceStreams.Groups.tcp_TcpName
+public import FictionetLayerTcp.Groups.conn_Conn_time_wait_due
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.user_CallError
+public import FictionetLayerTcp.Groups.output_Conn_retransmit_timeout
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -75,24 +77,40 @@ def Tcp.host_abort
       let i ← if now > row.now
                 then ok now
                 else ok row.now
-      let (res, row1) ←
-        user.Conn.abort memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+      let b ←
+        conn.Conn.time_wait_due
+          memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
           memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
           memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
           memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-          { row with now := i }
-      let b ← if row1.reports.pending
-                then ok true
-                else ok self.reports_owed
+          { row with now := i } now
+      let row1 ←
+        if b
+        then
+          output.Conn.tick
+            memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+            { row with now := i } now
+        else ok { row with now := i }
+      let (res, row2) ←
+        user.Conn.abort memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+          memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+          memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+          memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row1
+      let b1 ← if row2.reports.pending
+                 then ok true
+                 else ok self.reports_owed
       match res with
       | core.result.Result.Ok _ =>
-        let t := row_mut_back (some row1)
+        let t := row_mut_back (some row2)
         ok (fictionet_interface_streams.tcp.TcpHostAnswer.Taken,
-          { self with rows := t, reports_owed := b })
+          { self with rows := t, reports_owed := b1 })
       | core.result.Result.Err e =>
         let te ← tcp_error_of e
-        let t := row_mut_back (some row1)
+        let t := row_mut_back (some row2)
         ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused te,
-          { self with rows := t, reports_owed := b })
+          { self with rows := t, reports_owed := b1 })
 
 end fictionet_layer_tcp
