@@ -157,6 +157,8 @@ pub enum TcpSetting {
     Cubic(bool),
     /// Set the RFC 5961 section 7 per-second challenge-ACK rate limit.
     ChallengeAckLimit(u32),
+    /// Set the RFC 5961 section 7 challenge-ACK rate-limit window interval in milliseconds.
+    ChallengeAckIntervalMs(u64),
 }
 
 /// A call of the application on a TCP host (RFC 9293 sections 3.9.1.1 to

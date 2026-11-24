@@ -106,14 +106,32 @@ def Tcp.choose_len
         let (o, self3) ← Tcp.choose_rows_cold memoryMemoryInst self2 eff
         match o with
         | none =>
-          ok (some fictionet_proto_tcp.segment.FIXED_LEN,
-            { self3 with prepared := Prepared.Reset })
+          let s ←
+            memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
+              self3.owed
+          let o1 ← Slice.index_usize s self3.owed_start
+          if o1.ts_present
+          then
+            let i1 ← fictionet_proto_tcp.segment.FIXED_LEN + 12#usize
+            ok (some i1, { self3 with prepared := Prepared.Reset })
+          else
+            ok (some fictionet_proto_tcp.segment.FIXED_LEN,
+              { self3 with prepared := Prepared.Reset })
         | some p =>
           let («at», len) := p
           ok (some len, { self3 with prepared := (Prepared.Row «at») })
       else
-        ok (some fictionet_proto_tcp.segment.FIXED_LEN,
-          { self2 with prepared := Prepared.Reset })
+        let s ←
+          memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
+            self2.owed
+        let o ← Slice.index_usize s self2.owed_start
+        if o.ts_present
+        then
+          let i1 ← fictionet_proto_tcp.segment.FIXED_LEN + 12#usize
+          ok (some i1, { self2 with prepared := Prepared.Reset })
+        else
+          ok (some fictionet_proto_tcp.segment.FIXED_LEN,
+            { self2 with prepared := Prepared.Reset })
     else
       let count ←
         memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count

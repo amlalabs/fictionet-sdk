@@ -7,7 +7,8 @@ public import FictionetEngineDhcp.Groups.Answer
 public import FictionetEngineDhcp.Groups.Action
 public import FictionetEngineDhcp.Groups.Observation
 public import FictionetEngineDhcp.Groups.Entropy
-public import FictionetEngineDhcp.Groups.Client
+public import FictionetEngineDhcp.Groups.Memory
+public import FictionetEngineDhcp.Groups.Arenas
 public import FictionetEngineDhcp.Groups.Client_within
 public import FictionetEngineDhcp.Groups.Client_fire_ordinary
 public import FictionetEngineDhcp.Groups.Client_renewable
@@ -31,17 +32,24 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::drain]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::drain]:
     Source: 'engines/dhcp/src/lib.rs'
     Visibility: public -/
 def Client.drain
-  {B : Type _} {E : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (EntropyInst : Entropy E)
-  (self : Client B OFFERS OUT) (entropy : E) :
-  Result ((Option (Output B)) × (Client B OFFERS OUT))
+  {B : Type _} {M : Type _} {E : Type _} {Clause2_Values : Type _}
+  {Clause2_Defaults : Type _} {Clause2_Vendors : Type _} {Clause2_Scratch :
+  Type _} {OFFERS : Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst
+  : core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch) (EntropyInst : Entropy E)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) (entropy : E) :
+  Result ((Option (Output B)) × (Client B M Clause2_Values Clause2_Defaults
+    Clause2_Vendors Clause2_Scratch OFFERS OUT))
   := do
-  let b ← Client.within coreconvertAsRefBSliceU8Inst corecloneCloneInst self
+  let b ←
+    Client.within coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+      self
   if b
   then
     let (output, q) ← fictionet_core.queue.Queue.pop self.outputs
@@ -53,61 +61,73 @@ def Client.drain
         then self.release_ahead - 1#usize
         else ok self.release_ahead
       let self1 ←
-        Client.pump coreconvertAsRefBSliceU8Inst corecloneCloneInst EntropyInst
-          { self with release_ahead := i, outputs := q } entropy
+        Client.pump coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+          EntropyInst { self with release_ahead := i, outputs := q } entropy
       ok (output, self1)
   else ok (none, self)
 
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::drain_step]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::drain_step]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.drain_step
-  {B : Type _} {E : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (EntropyInst : Entropy E)
-  (self : Client B OFFERS OUT) (entropy : E) :
-  Result ((Observation B) × (Client B OFFERS OUT))
+  {B : Type _} {M : Type _} {E : Type _} {Clause2_Values : Type _}
+  {Clause2_Defaults : Type _} {Clause2_Vendors : Type _} {Clause2_Scratch :
+  Type _} {OFFERS : Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst
+  : core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch) (EntropyInst : Entropy E)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) (entropy : E) :
+  Result ((Observation B) × (Client B M Clause2_Values Clause2_Defaults
+    Clause2_Vendors Clause2_Scratch OFFERS OUT))
   := do
-  let b ← Client.within coreconvertAsRefBSliceU8Inst corecloneCloneInst self
+  let b ←
+    Client.within coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+      self
   if b
   then
     let (o, self1) ←
-      Client.drain coreconvertAsRefBSliceU8Inst corecloneCloneInst EntropyInst
-        self entropy
+      Client.drain coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+        EntropyInst self entropy
     ok (Observation.Output o, self1)
   else ok (Observation.Refused, self)
 
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::step]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::step]:
     Source: 'engines/dhcp/src/lib.rs'
     Visibility: public -/
 def Client.step
-  {B : Type _} {E : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (EntropyInst : Entropy E)
-  (self : Client B OFFERS OUT) (entropy : E) (action : Action B) :
-  Result ((Observation B) × (Client B OFFERS OUT))
+  {B : Type _} {M : Type _} {E : Type _} {Clause2_Values : Type _}
+  {Clause2_Defaults : Type _} {Clause2_Vendors : Type _} {Clause2_Scratch :
+  Type _} {OFFERS : Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst
+  : core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch) (EntropyInst : Entropy E)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) (entropy : E) (action : Action B) :
+  Result ((Observation B) × (Client B M Clause2_Values Clause2_Defaults
+    Clause2_Vendors Clause2_Scratch OFFERS OUT))
   := do
   match action with
   | Action.Tick elapsed =>
     let (b, self1) ←
-      Client.tick coreconvertAsRefBSliceU8Inst corecloneCloneInst EntropyInst
-        self entropy elapsed
+      Client.tick coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+        EntropyInst self entropy elapsed
     if b
     then ok (Observation.Consumed, self1)
     else ok (Observation.Refused, self1)
   | Action.Receive message =>
     Client.receive_step coreconvertAsRefBSliceU8Inst corecloneCloneInst
-      EntropyInst self entropy message
+      MemoryInst EntropyInst self entropy message
   | Action.Probe address result =>
     let (a, self1) ←
-      Client.probe coreconvertAsRefBSliceU8Inst corecloneCloneInst EntropyInst
-        self entropy address result
+      Client.probe coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+        EntropyInst self entropy address result
     match a with
     | Answer.Consumed => ok (Observation.Consumed, self1)
     | Answer.Busy => ok (Observation.Blocked none, self1)
     | Answer.Refused => ok (Observation.Refused, self1)
   | Action.Command command =>
     let (a, self1) ←
-      Client.command coreconvertAsRefBSliceU8Inst corecloneCloneInst
+      Client.command coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
         EntropyInst self entropy command
     match a with
     | Answer.Consumed => ok (Observation.Consumed, self1)
@@ -115,6 +135,6 @@ def Client.step
     | Answer.Refused => ok (Observation.Refused, self1)
   | Action.Drain =>
     Client.drain_step coreconvertAsRefBSliceU8Inst corecloneCloneInst
-      EntropyInst self entropy
+      MemoryInst EntropyInst self entropy
 
 end fictionet_engine_dhcp

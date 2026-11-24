@@ -18,7 +18,7 @@ theorem expire_eq (cfg : RttSpec.Tcp.Config.Checked) (before : RttSpec.FiniteTcp
           | none => max cfg.val.minimum (2 * before.rto)
           | some cap => min cap (max cfg.val.minimum (2 * before.rto)))
         backoffs := min 2 (before.backoffs + 1)
-        shortSynTimeout := before.shortSynTimeout || syn } := by
+        shortSynTimeout := before.shortSynTimeout || (syn && decide (cfg.val.initialRto < 3000)) } := by
   have casts (n : Nat) : 2 * (n : Rat) = ((2*n : Nat) : Rat) := by simp [Rat.natCast_mul]
   simp only [RttSpec.FiniteTcp.expire, casts, RttSpec.Tcp.timeout_nat]
   rfl

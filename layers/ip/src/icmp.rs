@@ -155,20 +155,17 @@ impl<M: Memory> Icmp<M> {
 pub const BURST: u64 = 10;
 /// The errors sent per second, at most, beyond the burst.
 pub const PER_SECOND: u64 = 10;
-/// One error's cost in the bucket: a thousandth of a token per
-/// millisecond and error per second.
-const COST: u64 = 1000;
 
 /// The limit on the rate of ICMP and `ICMPv6` errors sent.
 ///
 /// RFC 4443 section 2.4 (f): "an IPv6 node MUST limit the rate of `ICMPv6`
 /// error messages it originates"; RFC 1122 section 3.2.2 lets an IPv4 host
 /// do the same. A token bucket of `BURST` errors refilled with
-/// `PER_SECOND` errors a second: in any `w` seconds at most `BURST +
+/// `PER_SECOND` errors each second: in any `w` seconds at most `BURST +
 /// PER_SECOND * w` errors leave (`Icmp6RateLimited`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limit {
-    /// The tokens, in thousandths of an error.
+    /// Available error tokens (`0..=BURST`).
     pub tokens: u64,
     /// When the bucket was last filled, in milliseconds.
     pub last: u64,
@@ -179,33 +176,29 @@ impl Limit {
     #[must_use]
     pub const fn new() -> Self {
         Self {
-            tokens: BURST * COST,
+            tokens: BURST,
             last: 0,
         }
     }
 
     /// Whether an error may be sent at `now`; takes its token when it may.
     pub const fn take(&mut self, now: u64) -> bool {
-        if now > self.last {
-            let elapsed = now - self.last;
-            let full = BURST * COST;
-            let room = full - self.tokens;
-            if elapsed >= room {
-                self.tokens = full;
+        let now_tick = now / 100;
+        let last_tick = self.last / 100;
+        if now_tick > last_tick {
+            let elapsed = now_tick - last_tick;
+            let room = BURST - self.tokens;
+            self.tokens = if elapsed >= room {
+                BURST
             } else {
-                let gained = elapsed * PER_SECOND;
-                self.tokens = if gained >= room {
-                    full
-                } else {
-                    self.tokens + gained
-                };
-            }
+                self.tokens + elapsed
+            };
             self.last = now;
         }
-        if self.tokens < COST {
+        if self.tokens == 0 {
             return false;
         }
-        self.tokens -= COST;
+        self.tokens -= 1;
         true
     }
 }

@@ -35,7 +35,31 @@ def conn.SendCold.Insts.CoreCmpPartialEqSendCold.eq
           if self.prev_loss_start = other.prev_loss_start
           then
             if self.prev_loss_end = other.prev_loss_end
-            then ok (self.loss_flight = other.loss_flight)
+            then
+              if self.loss_flight = other.loss_flight
+              then
+                if self.sack_resent = other.sack_resent
+                then
+                  if self.ep_seg_budget = other.ep_seg_budget
+                  then
+                    if self.ep_seg_sent = other.ep_seg_sent
+                    then
+                      if self.ep_round_end = other.ep_round_end
+                      then
+                        if self.path_mss = other.path_mss
+                        then
+                          if self.ts_bytes_at = other.ts_bytes_at
+                          then
+                            if self.ts_bytes = other.ts_bytes
+                            then ok (self.ts_offset = other.ts_offset)
+                            else ok false
+                          else ok false
+                        else ok false
+                      else ok false
+                    else ok false
+                  else ok false
+                else ok false
+              else ok false
             else ok false
           else ok false
         else ok false

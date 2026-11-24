@@ -238,6 +238,21 @@ def startPrefix (a : Agreed) (l : List (Ev Message)) : List (Ev Message) :=
   l.take (((List.range (l.length + 1)).filter fun n =>
     phase a (proj (entries (l.take n))) == .start).getLast?.getD 0)
 
+/-- Whether a `UserCall` is one of the per-connection settings that persist on a
+listener's name across passive `SYN-RECEIVED -> LISTEN` (`listen_again`). -/
+def isListenerSetting : UserCall → Bool
+  | .setNagle _ | .setR2 _ | .setUserTimeout _ | .setKeepAlive _ _
+  | .setReports _ | .setDiffserv _ | .setTtl _ | .setCubic _ => true
+  | _ => false
+
+/-- The carried prefix for a passive return to LISTEN: `startPrefix a l` plus
+any per-connection setting calls made after it on the listener's name. -/
+def listenCarried (a : Agreed) (l : List (Ev Message)) : List (Ev Message) :=
+  let pre := startPrefix a l
+  pre ++ (l.drop pre.length).filter fun
+    | .entry (.user _ c) => isListenerSetting c
+    | _ => false
+
 /-- Where the log after `c` starts, read off how `c` ended: its last
 protocol event. -/
 def nextStart (c : Conn Message) : Start :=
@@ -254,7 +269,7 @@ def Follows (before : Option (Conn Message)) (c d : Conn Message) : Prop :=
   ended c.proto = true ∧ d.start = nextStart c ∧
   match d.start with
   | .fresh => d.carried = []
-  | .listen => d.carried = startPrefix c.agreed c.log
+  | .listen => d.carried = listenCarried c.agreed c.log
   | .reopened => ∃ x y m, c.log.getLast? = some (.entry (.received x m)) ∧
       d.carried = [.entry (.received y m)]
   | .resumed => ∃ b, before = some b ∧ d.carried = b.log.dropLast ∧ d.agreed = b.agreed

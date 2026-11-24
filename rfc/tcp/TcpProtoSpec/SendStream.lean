@@ -428,7 +428,7 @@ theorem peerSyn_notReceived (p : List Event) (e : Event) (he : e.rx? = none) :
   simp
 
 /-- An <RST> this side sends has no SYN. -/
-theorem rst_no_syn {p : List Event} {x : Tx} (h : SendRules cfg a p x)
+theorem rst_no_syn {p : List Event} {x : Tx} (h : SendRules net cfg a p x)
     (hrst : x.seg.header.flags.rst = true) : x.seg.header.flags.syn = false := by
   unfold SendRules at h
   have h3 := h.2.2.1
@@ -579,7 +579,7 @@ theorem peerWindow_lt (g : Segment) {k : Nat} (hk : k ≤ maxShift) : peerWindow
 
 /-- A SYN goes out only before this side's SYN is acknowledged: an initial
 <SYN> before the peer's SYN is processed, a <SYN,ACK> in SYN-RECEIVED. -/
-theorem syn_not_synAcked {p : List Event} {x : Tx} (h : SendRules cfg a p x)
+theorem syn_not_synAcked {p : List Event} {x : Tx} (h : SendRules net cfg a p x)
     (hsa : (sndState a p).synAcked = true → (peerSyn p).isSome = true)
     (hsyn : x.seg.header.flags.syn = true) : (sndState a p).synAcked = false := by
   unfold SendRules at h
@@ -1056,6 +1056,20 @@ theorem noIss_inv : ∀ p : List Event, (∀ pe ∈ withPrefix p, EventOk net cf
     · rw [sentOctets_other _ _ _ rfl rfl]; exact hn.octets
     · rw [ourFinSeq_notSent _ _ rfl]; exact hn.fin
     · rw [Progress.ourSyns_quiet ⟨rfl, rfl⟩]; exact hn.syns
+    · rw [ResetProgress.owedReplies_append]; exact hn.noAckData
+    · intro hps
+      rw [peerSyn_notReceived _ _ rfl] at hps
+      rcases hn.synAck hps with h | h | h | h
+      · rw [hend] at h; cases h
+      · right; left; unfold awaitingRstClose at h ⊢; rw [ResetProgress.lastRxTx_append]; exact h
+      · obtain ⟨t, ht⟩ := hpa h; cases ht
+      · right; right; right; rw [ResetProgress.owedReplies_append]; exact h
+  | closeRequested t =>
+    refine ⟨?_, hwnd', ?_, ?_, hsa', ?_, ?_⟩
+    · rw [sentOctets_other _ _ _ rfl rfl]; exact hn.octets
+    · rw [ourFinSeq_notSent _ _ rfl]; exact hn.fin
+    · simp only [ourSyns, txs, List.filterMap_append, List.filterMap_cons, List.filterMap_nil,
+        Event.tx?, List.append_nil]; exact hn.syns
     · rw [ResetProgress.owedReplies_append]; exact hn.noAckData
     · intro hps
       rw [peerSyn_notReceived _ _ rfl] at hps
@@ -1634,7 +1648,9 @@ variable {Message : Type} (a : Agreed)
 
 theorem proj_snoc (l : List (Entry Message)) (e : Entry Message) :
     proj (l ++ [e]) = proj l ++ e.event?.toList := by
-  cases e <;> simp [proj, List.filterMap_append, Entry.event?]
+  cases e with
+  | user t c => cases c <;> simp [proj, List.filterMap_append, Entry.event?]
+  | _ => simp [proj, List.filterMap_append, Entry.event?]
 
 theorem sentNew_snoc (l : List (Entry Message)) (e : Entry Message) :
     sentNew a (l ++ [e]) = sentNew a l + (match e with
@@ -1748,13 +1764,25 @@ theorem seqState (V : Nat → UInt8 → Prop) : ∀ tr : List (Entry Message), S
         exact Or.inr ⟨s, U', iss_stays (proj l) _ hiss, hi'⟩
     | wire e =>
       simp only [Entry.event?, Option.toList_some, Nat.add_zero] at hev ⊢
-      have htx : e.tx? = none := by cases e <;> simp_all [Event.tx?]
-      have hrx : e.rx? = none := by cases e <;> simp_all [Event.rx?]
+      have htx : e.tx? = none := by cases e <;> first | rfl | exact False.elim hen
+      have hrx : e.rx? = none := by cases e <;> first | rfl | exact False.elim hen
       obtain ⟨hevL, -⟩ := allOk_snoc hev
       rcases ih hshapeL hevL hVL with ⟨hiss0, hn, hN⟩ | ⟨s, U, hiss, hi⟩
       · have hiss' := iss_none_quiet hiss0 htx
         exact Or.inl ⟨hiss', noIss_inv _ hev hiss', hN⟩
       · exact Or.inr ⟨s, U, iss_stays (proj l) _ hiss, hasIss_other hi htx hrx⟩
+    | user t uc =>
+      cases uc with
+      | close =>
+        simp only [Entry.event?, Option.toList_some, Nat.add_zero] at hev ⊢
+        obtain ⟨hevL, -⟩ := allOk_snoc hev
+        rcases ih hshapeL hevL hVL with ⟨hiss0, hn, hN⟩ | ⟨s, U, hiss, hi⟩
+        · have hiss' := iss_none_quiet (e := .closeRequested t) hiss0 rfl
+          exact Or.inl ⟨hiss', noIss_inv _ hev hiss', hN⟩
+        · exact Or.inr ⟨s, U, iss_stays (proj l) _ hiss, hasIss_other hi rfl rfl⟩
+      | _ =>
+        simp only [Entry.event?, Option.toList_none, List.append_nil, Nat.add_zero] at hev ⊢
+        exact ih hshapeL hev hVL
     | _ =>
       simp only [Entry.event?, Option.toList_none, List.append_nil, Nat.add_zero] at hev ⊢
       exact ih hshapeL hev hVL
@@ -2074,6 +2102,7 @@ theorem txs_entry {tr : List (Entry Message)} (hshape : ShapeOk tr) {x : Tx} (hx
       subst hx
       exact ⟨l, m, EndpointSatisfiable.mem_prefixes_last l _⟩
     | wire ev => cases ev <;> simp_all [Entry.event?, Event.tx?]
+    | user _ uc => cases uc <;> simp [Entry.event?, Event.tx?] at hx
     | _ => simp [Entry.event?, Event.tx?] at hx
 
 end Endpoint

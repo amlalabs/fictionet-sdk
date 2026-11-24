@@ -7,7 +7,8 @@ public import FictionetEngineDhcp.Groups.deadline
 public import FictionetEngineDhcp.Groups.after
 public import FictionetEngineDhcp.Groups.Facts
 public import FictionetEngineDhcp.Groups.Times
-public import FictionetEngineDhcp.Groups.Client
+public import FictionetEngineDhcp.Groups.Memory
+public import FictionetEngineDhcp.Groups.Arenas
 public import FictionetEngineDhcp.Groups.unsubnetted_mask
 public import FictionetEngineDhcp.Groups.reserved_network
 public import FictionetEngineDhcp.Groups.reserved_host
@@ -51,13 +52,17 @@ def usable (a : Std.U32) (mask : Option Std.U32) : Result Bool := do
          ok (¬ b2)
   else ok false
 
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::times]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::times]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.times
-  {B : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (self : Client B OFFERS OUT)
-  (yiaddr : Std.U32) (facts : Facts) :
+  {B : Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults :
+  Type _} {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} {OFFERS :
+  Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) (yiaddr : Std.U32) (facts : Facts) :
   Result (Option Times)
   := do
   match facts.lease_time with

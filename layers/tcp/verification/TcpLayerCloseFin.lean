@@ -179,7 +179,9 @@ theorem fin_queued_goes (c : conn.Conn B E)
     (hsent : c.send.una.val + c.send.buffer.len.val ≤ c.send.next.val)
     (hiss : c.send.next ≠ c.send.iss)
     (hres : c.resend = conn.Resend.No)
-    (hecn : (c.cold_mask &&& conn.COLD_TX) = 0#u8 ∨ c.ecn.timer_hold = false) :
+    (hecn : (c.cold_mask &&& conn.COLD_TX) = 0#u8 ∨ c.ecn.timer_hold = false)
+    (hbud : c.congestion.recovery ≠ congestion.Recovery.Fast ∨
+      c.send_cold.ep_seg_sent.val < c.send_cold.ep_seg_budget.val) :
     ∃ pl : output.Plan, output.Conn.plan iR iM eR eM c = ok (.Segment pl) ∧
       pl.flags.val.testBit 0 = true ∧ pl.seq = c.send.next ∧ pl.text.val = 0 := by
   have hu_any : ∀ X : conn.Conn B E, X.send = c.send → conn.Conn.unsent iR iM eR eM X = ok 0#u64 := by
@@ -207,9 +209,9 @@ theorem fin_queued_goes (c : conn.Conn B E)
           cases hst_x : X.agreed.stamps <;>
             (simp only [bind_ok, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
              by_cases hm0 : X.agreed.send_mss = 0#u64
-             · simp only [hm0, ↓reduceIte]
+             · simp only [hm0, decide_true, Bool.true_and, ↓reduceIte]
                split <;> (simp only [bind_ok]; exact ⟨0#usize, rfl, by decide⟩)
-             · simp only [hm0, ↓reduceIte]
+             · simp only [hm0, decide_false, Bool.true_and, Bool.false_eq_true, ↓reduceIte]
                have hmpos : 1 ≤ X.agreed.send_mss.val := by
                  by_contra hz; apply hm0; apply UScalar.eq_of_val_eq; show X.agreed.send_mss.val = 0; omega
                obtain ⟨avail, hav, havv⟩ := TcpLayerAcceptable.ok_of_spec
@@ -285,6 +287,13 @@ theorem fin_queued_goes (c : conn.Conn B E)
       · simp only [bind_ok, ↓reduceIte, hm']
         obtain ⟨z, hz, -⟩ := TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.sub0_spec X.agreed.send_mss m)
         exact ⟨z, hz⟩
+  have hts_room : ∀ X : conn.Conn B E, ∃ r, output.Conn.ts_byte_room iR iM eR eM X = ok r := by
+    intro X
+    unfold output.Conn.ts_byte_room
+    cases X.agreed.stamps
+    · simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]; exact ⟨seq.FAR, rfl⟩
+    · simp only [bind_ok, ↓reduceIte]
+      split <;> (simp only [bind_ok]; obtain ⟨r, hr, -⟩ := TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.sub0_spec 2147483647#u64 _); exact ⟨r, hr⟩)
   have hopen : output.Conn.plan_open iR iM eR eM c =
       ok (.Segment { seq := c.send.next, text := 0#u64, flags := arrive.ACK ||| arrive.FIN }) := by
     unfold output.Conn.plan_open output.Conn.plan_new
@@ -298,7 +307,15 @@ theorem fin_queued_goes (c : conn.Conn B E)
       split
       · unfold output.Conn.plan_new_cold
         obtain ⟨dm, hdm⟩ := hdm_cold { c with resend := conn.Resend.No, keep_alive_owed := conn.KeepAlive.No, send := { c.send with fin := conn.Fin.Queued } }
-        simp [he, hdm, output.Conn.fin_goes, lift]
+        obtain ⟨tsr, htsr⟩ := hts_room { c with resend := conn.Resend.No, keep_alive_owed := conn.KeepAlive.No, send := { c.send with fin := conn.Fin.Queued } }
+        cases hrec : c.congestion.recovery
+        · simp [he, hdm, htsr, hrec, output.Conn.fin_goes, lift]
+        · have hlt : ¬ (c.send_cold.ep_seg_sent >= c.send_cold.ep_seg_budget) := by
+            rcases hbud with hne | hlt
+            · exact absurd hrec hne
+            · show ¬ (c.send_cold.ep_seg_budget.val ≤ c.send_cold.ep_seg_sent.val); omega
+          simp [he, hdm, htsr, hrec, hlt, output.Conn.fin_goes, lift]
+        · simp [he, hdm, htsr, hrec, output.Conn.fin_goes, lift]
       · simp [output.Conn.fin_goes, lift]
     · simp [hk, he, hfin, output.Conn.fin_goes, lift]
     · simp only [hk, hfin, output.Conn.fin_goes, lift, bind_ok, Bool.false_eq_true, Bool.true_and,
@@ -307,7 +324,15 @@ theorem fin_queued_goes (c : conn.Conn B E)
       split
       · unfold output.Conn.plan_new_cold
         obtain ⟨dm, hdm⟩ := hdm_cold { c with resend := conn.Resend.No, keep_alive_owed := conn.KeepAlive.Owed, send := { c.send with fin := conn.Fin.Queued } }
-        simp [he, hdm, output.Conn.fin_goes, lift]
+        obtain ⟨tsr, htsr⟩ := hts_room { c with resend := conn.Resend.No, keep_alive_owed := conn.KeepAlive.Owed, send := { c.send with fin := conn.Fin.Queued } }
+        cases hrec : c.congestion.recovery
+        · simp [he, hdm, htsr, hrec, output.Conn.fin_goes, lift]
+        · have hlt : ¬ (c.send_cold.ep_seg_sent >= c.send_cold.ep_seg_budget) := by
+            rcases hbud with hne | hlt
+            · exact absurd hrec hne
+            · show ¬ (c.send_cold.ep_seg_budget.val ≤ c.send_cold.ep_seg_sent.val); omega
+          simp [he, hdm, htsr, hrec, hlt, output.Conn.fin_goes, lift]
+        · simp [he, hdm, htsr, hrec, output.Conn.fin_goes, lift]
       · simp [output.Conn.fin_goes, lift]
   refine ⟨{ seq := c.send.next, text := 0#u64, flags := arrive.ACK ||| arrive.FIN }, ?_, ?_, rfl, rfl⟩
   · unfold output.Conn.plan

@@ -26,4 +26,12 @@ def Ref.Insts.CoreOpsDerefDeref.deref
   {B : Type _} {T : Type _} (self : Ref B T) : Result T := do
   ok self.value
 
+/-- Trait implementation: [fictionet_pz::{impl core::ops::deref::Deref<T> for fictionet_pz::Ref<B, T>}]
+    Source: 'pz/src/lib.rs' -/
+@[reducible]
+def Ref.Insts.CoreOpsDerefDeref (B : Type _) (T : Type _) :
+  core.ops.deref.Deref (Ref B T) T := {
+  deref := Ref.Insts.CoreOpsDerefDeref.deref
+}
+
 end fictionet_pz

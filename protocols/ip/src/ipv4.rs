@@ -444,7 +444,7 @@ pub fn rejoin(unit: &mut [u8], header_len: usize, ecn: u8) -> bool {
         return false;
     }
     let total = unit.len() as u16;
-    let flags = be16(unit, 6) & 0x4000;
+    let flags = be16(unit, 6) & 0xc000;
     unit[1] = (unit[1] & 0xfc) | (ecn & 3);
     put16(unit, 2, total);
     put16(unit, 6, flags);
@@ -655,15 +655,20 @@ mod tests {
     fn a_rejoined_header_is_the_whole_datagram_s() {
         let mut first = datagram(&[]);
         first[1] = 0xb9;
-        first[6..8].copy_from_slice(&0x6000u16.to_be_bytes());
+        first[6..8].copy_from_slice(&0xe000u16.to_be_bytes());
         let mut unit = summed(first);
         unit.extend_from_slice(&[5; 16]);
         assert!(rejoin(&mut unit, 20, 3));
         let h = decode(&unit, Direction::Receive).unwrap();
         assert_eq!((h.total_len, h.tos), (44, 0xbb));
         assert_eq!(
-            (h.dont_fragment, h.more_fragments, h.fragment_offset),
-            (true, false, 0)
+            (
+                h.reserved,
+                h.dont_fragment,
+                h.more_fragments,
+                h.fragment_offset
+            ),
+            (true, true, false, 0)
         );
         assert!(!rejoin(&mut unit, 19, 0));
         assert!(!rejoin(&mut unit[..18], 20, 0));

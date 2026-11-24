@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetLayerTcp.Groups.conn_Bound
 public import FictionetLayerTcp.Groups.conn_State
-public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.Match
@@ -88,28 +87,25 @@ def matches_peer_early
     if b1
     then ok Match.No
     else
-      if row.send.max = row.send.iss
+      if (row.ends.local_port != destination_port) || (row.ends.remote_port !=
+        source_port)
       then ok Match.No
       else
-        if (row.ends.local_port != destination_port) || (row.ends.remote_port
-          != source_port)
-        then ok Match.No
-        else
-          match row.ends.network with
-          | fictionet_proto_tcp.segment.Network.V4 «local» remote =>
-            match network with
-            | fictionet_proto_tcp.segment.Network.V4 peer us =>
-              if («local» = us) && (remote = peer)
-              then ok Match.Connection
-              else ok Match.No
-            | fictionet_proto_tcp.segment.Network.V6 _ _ => ok Match.No
-          | fictionet_proto_tcp.segment.Network.V6 «local» remote =>
-            match network with
-            | fictionet_proto_tcp.segment.Network.V4 _ _ => ok Match.No
-            | fictionet_proto_tcp.segment.Network.V6 peer us =>
-              if («local» = us) && (remote = peer)
-              then ok Match.Connection
-              else ok Match.No
+        match row.ends.network with
+        | fictionet_proto_tcp.segment.Network.V4 «local» remote =>
+          match network with
+          | fictionet_proto_tcp.segment.Network.V4 peer us =>
+            if («local» = us) && (remote = peer)
+            then ok Match.Connection
+            else ok Match.No
+          | fictionet_proto_tcp.segment.Network.V6 _ _ => ok Match.No
+        | fictionet_proto_tcp.segment.Network.V6 «local» remote =>
+          match network with
+          | fictionet_proto_tcp.segment.Network.V4 _ _ => ok Match.No
+          | fictionet_proto_tcp.segment.Network.V6 peer us =>
+            if («local» = us) && (remote = peer)
+            then ok Match.Connection
+            else ok Match.No
 
 /-- [fictionet_layer_tcp::matches_peer]:
     Source: 'layers/tcp/src/lib.rs' -/

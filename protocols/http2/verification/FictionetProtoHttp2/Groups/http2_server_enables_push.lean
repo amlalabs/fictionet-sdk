@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.error_Flaw
-public import FictionetPz.Groups.byteorder_U16_get
-public import FictionetPz.Groups.byteorder_U32_get
+public import FictionetPz.Groups.byteorder_U16
+public import FictionetPz.Groups.byteorder_U32
 public import FictionetProtoHttp2.Groups.http2_Role
 public import FictionetProtoHttp2.Groups.http2_Error
 public import FictionetProtoHttp2.Groups.http2_Setting

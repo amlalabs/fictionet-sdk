@@ -118,6 +118,7 @@ inductive tcp.TcpSetting where
 | AckDelayMs : Std.U64 → tcp.TcpSetting
 | Cubic : Bool → tcp.TcpSetting
 | ChallengeAckLimit : Std.U32 → tcp.TcpSetting
+| ChallengeAckIntervalMs : Std.U64 → tcp.TcpSetting
 
 /-- [fictionet_interface_streams::tcp::{impl core::clone::Clone for fictionet_interface_streams::tcp::TcpSetting}::clone]:
     Source: 'interfaces/streams/src/tcp.rs'
@@ -173,6 +174,7 @@ def tcp.TcpSetting.Insts.CoreCmpPartialEqTcpSetting.eq
       | tcp.TcpSetting.AckDelayMs _ => fail panic
       | tcp.TcpSetting.Cubic _ => fail panic
       | tcp.TcpSetting.ChallengeAckLimit _ => fail panic
+      | tcp.TcpSetting.ChallengeAckIntervalMs _ => fail panic
     | tcp.TcpSetting.R2Ms __self_0 =>
       match other with
       | tcp.TcpSetting.Nagle _ => fail panic
@@ -189,6 +191,7 @@ def tcp.TcpSetting.Insts.CoreCmpPartialEqTcpSetting.eq
       | tcp.TcpSetting.AckDelayMs _ => fail panic
       | tcp.TcpSetting.Cubic _ => fail panic
       | tcp.TcpSetting.ChallengeAckLimit _ => fail panic
+      | tcp.TcpSetting.ChallengeAckIntervalMs _ => fail panic
     | tcp.TcpSetting.R1Ms __self_0 =>
       match other with
       | tcp.TcpSetting.Nagle _ => fail panic
@@ -205,6 +208,7 @@ def tcp.TcpSetting.Insts.CoreCmpPartialEqTcpSetting.eq
       | tcp.TcpSetting.AckDelayMs _ => fail panic
       | tcp.TcpSetting.Cubic _ => fail panic
       | tcp.TcpSetting.ChallengeAckLimit _ => fail panic
+      | tcp.TcpSetting.ChallengeAckIntervalMs _ => fail panic
     | tcp.TcpSetting.UserTimeoutMs __self_0 =>
       match other with
       | tcp.TcpSetting.Nagle _ => fail panic
@@ -221,6 +225,7 @@ def tcp.TcpSetting.Insts.CoreCmpPartialEqTcpSetting.eq
       | tcp.TcpSetting.AckDelayMs _ => fail panic
       | tcp.TcpSetting.Cubic _ => fail panic
       | tcp.TcpSetting.ChallengeAckLimit _ => fail panic
+      | tcp.TcpSetting.ChallengeAckIntervalMs _ => fail panic
     | tcp.TcpSetting.KeepAliveMs __self_0 =>
       match other with
       | tcp.TcpSetting.Nagle _ => fail panic
@@ -237,6 +242,7 @@ def tcp.TcpSetting.Insts.CoreCmpPartialEqTcpSetting.eq
       | tcp.TcpSetting.AckDelayMs _ => fail panic
       | tcp.TcpSetting.Cubic _ => fail panic
       | tcp.TcpSetting.ChallengeAckLimit _ => fail panic
+      | tcp.TcpSetting.ChallengeAckIntervalMs _ => fail panic
     | tcp.TcpSetting.Reports __self_0 =>
       match other with
       | tcp.TcpSetting.Nagle _ => fail panic
@@ -253,6 +259,7 @@ def tcp.TcpSetting.Insts.CoreCmpPartialEqTcpSetting.eq
       | tcp.TcpSetting.AckDelayMs _ => fail panic
       | tcp.TcpSetting.Cubic _ => fail panic
       | tcp.TcpSetting.ChallengeAckLimit _ => fail panic
+      | tcp.TcpSetting.ChallengeAckIntervalMs _ => fail panic
     | tcp.TcpSetting.Tos __self_0 =>
       match other with
       | tcp.TcpSetting.Nagle _ => fail panic
@@ -269,6 +276,7 @@ def tcp.TcpSetting.Insts.CoreCmpPartialEqTcpSetting.eq
       | tcp.TcpSetting.AckDelayMs _ => fail panic
       | tcp.TcpSetting.Cubic _ => fail panic
       | tcp.TcpSetting.ChallengeAckLimit _ => fail panic
+      | tcp.TcpSetting.ChallengeAckIntervalMs _ => fail panic
     | tcp.TcpSetting.HopLimit __self_0 =>
       match other with
       | tcp.TcpSetting.Nagle _ => fail panic
@@ -285,6 +293,7 @@ def tcp.TcpSetting.Insts.CoreCmpPartialEqTcpSetting.eq
       | tcp.TcpSetting.AckDelayMs _ => fail panic
       | tcp.TcpSetting.Cubic _ => fail panic
       | tcp.TcpSetting.ChallengeAckLimit _ => fail panic
+      | tcp.TcpSetting.ChallengeAckIntervalMs _ => fail panic
     | tcp.TcpSetting.Timestamps __self_0 =>
       match other with
       | tcp.TcpSetting.Nagle _ => fail panic
@@ -301,6 +310,7 @@ def tcp.TcpSetting.Insts.CoreCmpPartialEqTcpSetting.eq
       | tcp.TcpSetting.AckDelayMs _ => fail panic
       | tcp.TcpSetting.Cubic _ => fail panic
       | tcp.TcpSetting.ChallengeAckLimit _ => fail panic
+      | tcp.TcpSetting.ChallengeAckIntervalMs _ => fail panic
     | tcp.TcpSetting.Ecn __self_0 =>
       match other with
       | tcp.TcpSetting.Nagle _ => fail panic
@@ -317,6 +327,7 @@ def tcp.TcpSetting.Insts.CoreCmpPartialEqTcpSetting.eq
       | tcp.TcpSetting.AckDelayMs _ => fail panic
       | tcp.TcpSetting.Cubic _ => fail panic
       | tcp.TcpSetting.ChallengeAckLimit _ => fail panic
+      | tcp.TcpSetting.ChallengeAckIntervalMs _ => fail panic
     | tcp.TcpSetting.AckDelayMs __self_0 =>
       match other with
       | tcp.TcpSetting.Nagle _ => fail panic
@@ -333,6 +344,7 @@ def tcp.TcpSetting.Insts.CoreCmpPartialEqTcpSetting.eq
         lift (core.cmp.impls.PartialEqU64.eq __self_0 __arg1_0)
       | tcp.TcpSetting.Cubic _ => fail panic
       | tcp.TcpSetting.ChallengeAckLimit _ => fail panic
+      | tcp.TcpSetting.ChallengeAckIntervalMs _ => fail panic
     | tcp.TcpSetting.Cubic __self_0 =>
       match other with
       | tcp.TcpSetting.Nagle _ => fail panic
@@ -349,6 +361,7 @@ def tcp.TcpSetting.Insts.CoreCmpPartialEqTcpSetting.eq
       | tcp.TcpSetting.Cubic __arg1_0 =>
         core.cmp.impls.PartialEqBool.eq __self_0 __arg1_0
       | tcp.TcpSetting.ChallengeAckLimit _ => fail panic
+      | tcp.TcpSetting.ChallengeAckIntervalMs _ => fail panic
     | tcp.TcpSetting.ChallengeAckLimit __self_0 =>
       match other with
       | tcp.TcpSetting.Nagle _ => fail panic
@@ -365,6 +378,24 @@ def tcp.TcpSetting.Insts.CoreCmpPartialEqTcpSetting.eq
       | tcp.TcpSetting.Cubic _ => fail panic
       | tcp.TcpSetting.ChallengeAckLimit __arg1_0 =>
         lift (core.cmp.impls.PartialEqU32.eq __self_0 __arg1_0)
+      | tcp.TcpSetting.ChallengeAckIntervalMs _ => fail panic
+    | tcp.TcpSetting.ChallengeAckIntervalMs __self_0 =>
+      match other with
+      | tcp.TcpSetting.Nagle _ => fail panic
+      | tcp.TcpSetting.R2Ms _ => fail panic
+      | tcp.TcpSetting.R1Ms _ => fail panic
+      | tcp.TcpSetting.UserTimeoutMs _ => fail panic
+      | tcp.TcpSetting.KeepAliveMs _ => fail panic
+      | tcp.TcpSetting.Reports _ => fail panic
+      | tcp.TcpSetting.Tos _ => fail panic
+      | tcp.TcpSetting.HopLimit _ => fail panic
+      | tcp.TcpSetting.Timestamps _ => fail panic
+      | tcp.TcpSetting.Ecn _ => fail panic
+      | tcp.TcpSetting.AckDelayMs _ => fail panic
+      | tcp.TcpSetting.Cubic _ => fail panic
+      | tcp.TcpSetting.ChallengeAckLimit _ => fail panic
+      | tcp.TcpSetting.ChallengeAckIntervalMs __arg1_0 =>
+        lift (core.cmp.impls.PartialEqU64.eq __self_0 __arg1_0)
   else ok false
 
 /-- Trait implementation: [fictionet_interface_streams::tcp::{impl core::cmp::PartialEq<fictionet_interface_streams::tcp::TcpSetting> for fictionet_interface_streams::tcp::TcpSetting}]

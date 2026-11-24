@@ -967,6 +967,21 @@ private theorem subnet_mask_ok_spec (value : Slice U8) (h4 : value.val.length = 
         exact congrArg BitVec.toNat hs_bv
       exact h2.trans h1
 
+/-! ## `option_defined` -/
+
+/-- `option_defined`: RFC 2132 gives option `code` a rule (`Dhcp.kindOf`). -/
+theorem option_defined_spec (code : U8) :
+    dhcp.option_defined code = ok (Dhcp.kindOf (ofW code)).isSome := by
+  have hrel := kindExpected_rel code
+  unfold dhcp.option_defined
+  rw [option_kind_eq code, bind_ok]
+  generalize kindExpected code.val = k at hrel
+  generalize Dhcp.kindOf (ofW code) = o at hrel
+  cases k <;> simp only [kindRel] at hrel <;>
+    first
+      | (subst hrel; simp)
+      | (rcases hrel with rfl | rfl | rfl <;> simp)
+
 /-! ## `option_valid` against `Dhcp.Kind.decode` -/
 
 theorem option_valid_spec (code : U8) (value : Slice U8)

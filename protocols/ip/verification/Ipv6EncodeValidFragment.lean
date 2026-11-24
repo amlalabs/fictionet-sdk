@@ -242,7 +242,7 @@ theorem fragment_valid_spec {R : Type} (inst : ipv6.Recognizes R) (cfg : Ipv6Con
               have hsmall' : i5.val ≤ 65535 := by scalar_tac
               step as ⟨i6, hi6⟩
               have hslen : (Slice.len p).val = p.length := Slice.len_val p
-              step with Ipv6EncodeChain.chain_complete_for_spec inst cfg hrep p fr.next_header i6 (Slice.len p)
+              step with Ipv6Walk.chain_complete_spec inst cfg hrep p fr.next_header i6 (Slice.len p)
                 (by scalar_tac) (by scalar_tac) (by scalar_tac) as ⟨b1, hb1⟩
               have hi6v : i6.val = at'.val + 8 := by scalar_tac
               rw [hi6v, hslen, hseg] at hb1

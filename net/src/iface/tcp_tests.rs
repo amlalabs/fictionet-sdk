@@ -566,11 +566,33 @@ fn test_syn_received_ack_too_low() {
 fn test_syn_received_ack_too_high() {
     let mut s = socket_syn_received();
     recv(&mut s, 0, &[our_syn_ack()]);
+    // RFC 9293 §3.10.7.4 / RFC 5961 §5.2 (H1): ACK past SND.NXT is outside
+    // [SND.UNA - MAX.SND.WND, SND.NXT] and gets a bare ACK, not a RST.
     s.send(
         0,
         &Repr {
             seq_number: REMOTE_SEQ + 1,
-            ack_number: Some(LOCAL_SEQ + 2), // wrong
+            ack_number: Some(LOCAL_SEQ + 2), // past SND.NXT
+            ..SEND_TEMPL
+        },
+    );
+    recv(
+        &mut s,
+        0,
+        &[Repr {
+            control: Control::None,
+            seq_number: LOCAL_SEQ + 1,
+            ack_number: Some(REMOTE_SEQ + 1),
+            ..RECV_TEMPL
+        }],
+    );
+    assert_eq!(s.state(), State::SynReceived);
+    // An ACK inside the RFC 5961 range (SND.UNA = LOCAL_SEQ) still gets RST.
+    s.send(
+        0,
+        &Repr {
+            seq_number: REMOTE_SEQ + 1,
+            ack_number: Some(LOCAL_SEQ),
             ..SEND_TEMPL
         },
     );
@@ -579,7 +601,7 @@ fn test_syn_received_ack_too_high() {
         0,
         &[Repr {
             control: Control::Rst,
-            seq_number: LOCAL_SEQ + 2,
+            seq_number: LOCAL_SEQ,
             ack_number: None,
             window_len: 0,
             ..RECV_TEMPL
@@ -1221,4 +1243,24 @@ fn constructors_reach_their_states() {
     assert_eq!(socket_last_ack().state(), State::LastAck);
     assert_eq!(socket_recved().recv_queue(), 6);
     let _ = IpAddress::Ipv4(REMOTE_ADDR);
+}
+
+/// Audit round 2 U2: `Socket::set_nagle_enabled` forwards to `Conn::set_nagle`
+/// and survives `connect`/`listen` via `restore_socket_settings`.
+#[test]
+fn test_socket_nagle_setting_forwarded_to_conn() {
+    let mut s = socket_established();
+    assert_eq!(s.conn.nagle, fictionet_layer_tcp::Nagle::On);
+    s.set_nagle_enabled(false);
+    assert!(!s.nagle_enabled());
+    assert_eq!(s.conn.nagle, fictionet_layer_tcp::Nagle::Off);
+    s.set_nagle_enabled(true);
+    assert!(s.nagle_enabled());
+    assert_eq!(s.conn.nagle, fictionet_layer_tcp::Nagle::On);
+
+    // Disable Nagle before connect: must persist after connect resets Conn settings.
+    let mut s2 = socket();
+    s2.set_nagle_enabled(false);
+    s2.connect(REMOTE_END, LOCAL_END).unwrap();
+    assert_eq!(s2.conn.nagle, fictionet_layer_tcp::Nagle::Off);
 }

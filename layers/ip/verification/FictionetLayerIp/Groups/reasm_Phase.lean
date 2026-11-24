@@ -45,5 +45,6 @@ structure reasm.Slot where
   cast : fictionet_interface_packets.LinkCast
   next : Std.U8
   field : Std.Usize
+  zero_quote : Array Std.U8 8#usize
 
 end fictionet_layer_ip

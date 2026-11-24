@@ -7,6 +7,7 @@ public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetInterfacePackets.Groups.Taken
+public import FictionetProtoIp.Groups.ipv6_Receiver
 public import FictionetProtoIp.Groups.ipv6_Tail
 public import FictionetProtoIp.Groups.ipv6_extension
 public import FictionetLayerIp.Groups.icmp_Icmp
@@ -15,6 +16,8 @@ public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.icmp_Limit
 public import FictionetLayerIp.Groups.Config
 public import FictionetLayerIp.Groups.Host
+public import FictionetLayerIp.Groups.Host_tick
+public import FictionetLayerIp.Groups.Host_has_group6
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.v6_Problem
 public import FictionetLayerIp.Groups.v6_problem_of
@@ -64,50 +67,139 @@ def v6.Host.for_us6_loop
   (t1 : Clause0_Addresses6) (i1 : Std.Usize)
   (p : (Std.U32 × (Option Std.U32)))
   (t2 : (Std.U128 × Std.U128 × (Option Std.U128))) (i2 : Std.U16)
-  (l : icmp.Limit)
+  (l : icmp.Limit) (l1 : icmp.Limit)
   (i3 : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes) (p1 : (Std.U32 × Std.U32)) (i4 : Std.Usize)
   (i5 : Std.Usize) (i6 : Std.U64) (i7 : Std.U64) (i8 : Std.U64)
-  (t3 : Clause0_Routes4) (t4 : Clause0_Routes6) (destination : Std.U128)
-  (addresses : Slice Cidr6) («at» : Std.Usize) :
+  (t3 : Clause0_Routes4) (t4 : Clause0_Routes6) (i9 : Std.U64) (i10 : Std.U32)
+  (i11 : Std.U32) (i12 : Std.U8) (b : Bool) (i13 : Std.U32) (i14 : Std.Usize)
+  (i15 : Std.Usize) (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
+  (destination : Std.U128) (addresses : Slice Cidr6) («at» : Std.Usize) :
   Result Bool
   := do
   if «at» < i1
   then
     let c1 ← Slice.index_usize addresses «at»
-    let i9 ← v6.solicited_node c1.address
-    if (c1.address = destination) || (i9 = destination)
+    let i16 ← v6.solicited_node c1.address
+    if (c1.address = destination) || (i16 = destination)
     then ok true
     else
       let at1 ← «at» + 1#usize
-      v6.Host.for_us6_loop memoryMemoryInst c t i t1 i1 p t2 i2 l i3 p1 i4 i5
-        i6 i7 i8 t3 t4 destination addresses at1
+      v6.Host.for_us6_loop memoryMemoryInst c t i t1 i1 p t2 i2 l l1 i3 p1 i4
+        i5 i6 i7 i8 t3 t4 i9 i10 i11 i12 b i13 i14 i15 a a1 destination
+        addresses at1
   else
-    if c.any_ip
+    let i16 ← destination >>> 120#i32
+    if i16 = 255#u128
     then
-      v6.Host.any_ip_ours6 memoryMemoryInst
-        {
-          config := c,
-          v4 := t,
-          v4_len := i,
-          v6 := t1,
-          v6_len := i1,
-          last4 := p,
-          last6 := t2,
-          identification := i2,
-          limit := l,
-          icmp := i3,
-          payload_max := p1,
-          routes4_len := i4,
-          routes6_len := i5,
-          now := i6,
-          last4_until := i7,
-          last6_until := i8,
-          routes4 := t3,
-          routes6 := t4
-        } destination
-    else ok false
+      let b1 ←
+        Host.has_group6 memoryMemoryInst
+          {
+            config := c,
+            v4 := t,
+            v4_len := i,
+            v6 := t1,
+            v6_len := i1,
+            last4 := p,
+            last6 := t2,
+            identification := i2,
+            limit := l,
+            limit4 := l1,
+            icmp := i3,
+            payload_max := p1,
+            routes4_len := i4,
+            routes6_len := i5,
+            now := i6,
+            last4_until := i7,
+            last6_until := i8,
+            routes4 := t3,
+            routes6 := t4,
+            want_wake := i9,
+            redirect4_src := i10,
+            redirect4_dst := i11,
+            redirect4_tos := i12,
+            redirect4_set := b,
+            redirect4_gw := i13,
+            groups4_len := i14,
+            groups6_len := i15,
+            groups4 := a,
+            groups6 := a1
+          } destination
+      if b1
+      then ok true
+      else
+        if c.any_ip
+        then
+          v6.Host.any_ip_ours6 memoryMemoryInst
+            {
+              config := c,
+              v4 := t,
+              v4_len := i,
+              v6 := t1,
+              v6_len := i1,
+              last4 := p,
+              last6 := t2,
+              identification := i2,
+              limit := l,
+              limit4 := l1,
+              icmp := i3,
+              payload_max := p1,
+              routes4_len := i4,
+              routes6_len := i5,
+              now := i6,
+              last4_until := i7,
+              last6_until := i8,
+              routes4 := t3,
+              routes6 := t4,
+              want_wake := i9,
+              redirect4_src := i10,
+              redirect4_dst := i11,
+              redirect4_tos := i12,
+              redirect4_set := b,
+              redirect4_gw := i13,
+              groups4_len := i14,
+              groups6_len := i15,
+              groups4 := a,
+              groups6 := a1
+            } destination
+        else ok false
+    else
+      if c.any_ip
+      then
+        v6.Host.any_ip_ours6 memoryMemoryInst
+          {
+            config := c,
+            v4 := t,
+            v4_len := i,
+            v6 := t1,
+            v6_len := i1,
+            last4 := p,
+            last6 := t2,
+            identification := i2,
+            limit := l,
+            limit4 := l1,
+            icmp := i3,
+            payload_max := p1,
+            routes4_len := i4,
+            routes6_len := i5,
+            now := i6,
+            last4_until := i7,
+            last6_until := i8,
+            routes4 := t3,
+            routes6 := t4,
+            want_wake := i9,
+            redirect4_src := i10,
+            redirect4_dst := i11,
+            redirect4_tos := i12,
+            redirect4_set := b,
+            redirect4_gw := i13,
+            groups4_len := i14,
+            groups6_len := i15,
+            groups4 := a,
+            groups6 := a1
+          } destination
+      else ok false
 partial_fixpoint
 
 /-- [fictionet_layer_ip::v6::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::for_us6]:
@@ -133,9 +225,11 @@ def v6.Host.for_us6
         self.v6
     v6.Host.for_us6_loop memoryMemoryInst self.config self.v4 self.v4_len
       self.v6 self.v6_len self.last4 self.last6 self.identification self.limit
-      self.icmp self.payload_max self.routes4_len self.routes6_len self.now
-      self.last4_until self.last6_until self.routes4 self.routes6 destination
-      addresses 0#usize
+      self.limit4 self.icmp self.payload_max self.routes4_len self.routes6_len
+      self.now self.last4_until self.last6_until self.routes4 self.routes6
+      self.want_wake self.redirect4_src self.redirect4_dst self.redirect4_tos
+      self.redirect4_set self.redirect4_gw self.groups4_len self.groups6_len
+      self.groups4 self.groups6 destination addresses 0#usize
 
 /-- [fictionet_layer_ip::v6::arrive]:
     Source: 'layers/ip/src/v6.rs'
@@ -158,7 +252,9 @@ def v6.arrive
     Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
     Clause0_Reassembly Clause0_Messages Clause0_MessageBytes))
   := do
-  let decoded ← fictionet_proto_ip.ipv6.decode p
+  let decoded ←
+    fictionet_proto_ip.ipv6.decode
+      fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p
   let o ← v6.ends decoded p
   match o with
   | none => ok (fictionet_core.layer.Arrival.Done, ip)
@@ -192,8 +288,12 @@ def v6.arrive
           match o1 with
           | none => ok (fictionet_core.layer.Arrival.Done, ip)
           | some problem =>
-            let h ← v6.parameter memoryMemoryInst ip.host now link p problem
-            ok (fictionet_core.layer.Arrival.Done, { ip with host := h })
+            if ip.host.icmp.len >= ip.host.icmp.count
+            then ok (fictionet_core.layer.Arrival.Done, ip)
+            else
+              let (now1, h) ← Host.tick memoryMemoryInst ip.host now
+              let h1 ← v6.parameter memoryMemoryInst h now1 link p problem
+              ok (fictionet_core.layer.Arrival.Done, { ip with host := h1 })
       else ok (fictionet_core.layer.Arrival.Done, ip)
     else ok (fictionet_core.layer.Arrival.Done, ip)
 
