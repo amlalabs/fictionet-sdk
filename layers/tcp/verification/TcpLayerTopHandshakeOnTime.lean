@@ -508,9 +508,13 @@ theorem hostReads_clean {Secret M : Type}
           · simp at hh
           · split at hh
             · cases haw : awaitsAt nm (log.take i) with
-              | none => rw [haw] at hh; simp at hh
+              | none =>
+                rw [haw] at hh
+                split at hh
+                · simp at hh
+                · split at hh <;> simp at hh
               | some w => exact mem_names_of_awaitsAt_some haw
-            · split at hh <;> simp at hh
+            · simp at hh
       exact ⟨h1, h2, h3, l, by rwa [hheld], by unfold Holds at hh ⊢; rwa [hrec_mem i nm hmem], hok⟩
     | ignored t a => unfold EvOk at hev0 ⊢; rwa [hheld]
     | discarded _ _ _ _ _ => exact hev0
