@@ -1310,3 +1310,177 @@ fn resolve_over_ipv6_transport() {
     let res = host.dns_mut(sock_h).get_query_result(qh).unwrap();
     assert_eq!(res.as_slice(), &[IpAddress::Ipv6(answer_v6)]);
 }
+
+const SERVER3_V4: Ipv4Address = Ipv4Address::new(192, 0, 2, 55);
+const SERVER4_V4: Ipv4Address = Ipv4Address::new(192, 0, 2, 56);
+
+fn start(
+    host: &mut Host,
+    h: SocketHandle,
+    name: &str,
+    t: DnsQueryType,
+) -> fictionet_net::socket::dns::QueryHandle {
+    host.set
+        .get_mut::<DnsSocket<'_>>(h)
+        .start_query(host.iface.context(), name, t)
+        .unwrap()
+}
+
+/// Polls every 250 ms from `from` to `to` (inclusive) and returns every
+/// IPv4 packet sent, with the time it was sent.
+fn run_v4(host: &mut Host, from: i64, to: i64) -> Vec<(i64, Vec<u8>)> {
+    let mut out = Vec::new();
+    let mut t = from;
+    while t <= to {
+        let _ = host.poll_at_ms(t);
+        for p in host.take_sent() {
+            out.push((t, p));
+        }
+        t += 250;
+    }
+    out
+}
+
+/// The first query's ID and source port of a host built with
+/// `Config::new`.
+fn first_query_of_a_default_host() -> (u16, u16) {
+    let inbound: Shared = Rc::new(RefCell::new(VecDeque::new()));
+    let outbound: Shared = Rc::new(RefCell::new(VecDeque::new()));
+    let mut wire = LoopWire {
+        rx: inbound,
+        tx: outbound.clone(),
+    };
+    let mut iface = Interface::new(
+        Config::new(HardwareAddress::Ip),
+        &mut wire,
+        Instant::from_millis(0),
+    );
+    iface.update_ip_addrs(|a| {
+        a.push(IpCidr::new(IpAddress::Ipv4(CLIENT_V4), 24)).unwrap();
+    });
+    let mut set = SocketSet::new(vec![]);
+    let h = set.add(DnsSocket::new(
+        &[IpAddress::Ipv4(SERVER1_V4)],
+        make_slots(1),
+    ));
+    set.get_mut::<DnsSocket<'_>>(h)
+        .start_query(iface.context(), "bank.example", DnsQueryType::A)
+        .unwrap();
+    let _ = iface.poll(Instant::from_millis(0), &mut wire, &mut set);
+    let sent: Vec<Vec<u8>> = outbound.borrow_mut().drain(..).collect();
+    assert_eq!(sent.len(), 1);
+    let (_, _, port, _, p) = parse_v4_udp(&sent[0]);
+    (u16::from_be_bytes([p[0], p[1]]), port)
+}
+
+/// RFC 5452 section 9.2: hosts built with the default settings do not
+/// share a query ID and source port: each takes its seed from the
+/// operating system.
+#[test]
+fn hosts_with_default_settings_send_different_query_ids_and_ports() {
+    let first = first_query_of_a_default_host();
+    let second = first_query_of_a_default_host();
+    assert_ne!(first, second);
+}
+
+/// A query started a minute after the stack's last poll has its whole
+/// budget from the poll that first sees it: it is sent.
+#[test]
+fn a_query_started_after_an_idle_period_is_sent() {
+    let mut host = Host::new_v4(CLIENT_V4, 0x4444_000e);
+    let h = host.set.add(DnsSocket::new(
+        &[IpAddress::Ipv4(SERVER1_V4)],
+        make_slots(1),
+    ));
+    let _ = host.poll_at_ms(0);
+    assert_eq!(host.iface.poll_at(Instant::from_millis(0), &host.set), None);
+    let q = start(&mut host, h, "example.com", DnsQueryType::A);
+    let _ = host.poll_at_ms(60_000);
+    assert_eq!(host.take_sent().len(), 1);
+    assert_eq!(
+        host.dns_mut(h).get_query_result(q),
+        Err(GetQueryResultError::Pending)
+    );
+}
+
+/// A server listed twice is asked once, and the query goes out.
+#[test]
+fn a_server_listed_twice_is_asked_once() {
+    let mut host = Host::new_v4(CLIENT_V4, 0x4444_0003);
+    let h = host.set.add(DnsSocket::new(
+        &[IpAddress::Ipv4(SERVER1_V4), IpAddress::Ipv4(SERVER1_V4)],
+        make_slots(1),
+    ));
+    let q = start(&mut host, h, "example.com", DnsQueryType::A);
+    let _ = host.poll_at_ms(0);
+    assert_eq!(host.take_sent().len(), 1);
+    assert_eq!(
+        host.dns_mut(h).get_query_result(q),
+        Err(GetQueryResultError::Pending)
+    );
+}
+
+/// RFC 1035 section 7.2: with four silent servers, each is asked before
+/// the query's budget runs out.
+#[test]
+fn every_configured_server_is_queried() {
+    let mut host = Host::new_v4(CLIENT_V4, 0x4444_0004);
+    let servers = [SERVER1_V4, SERVER2_V4, SERVER3_V4, SERVER4_V4];
+    let addrs: Vec<IpAddress> = servers.iter().map(|s| IpAddress::Ipv4(*s)).collect();
+    let h = host.set.add(DnsSocket::new(&addrs, make_slots(1)));
+    let _ = start(&mut host, h, "example.com", DnsQueryType::A);
+    let sent = run_v4(&mut host, 0, 31_000);
+    for s in servers {
+        assert!(
+            sent.iter().any(|(_, pkt)| parse_v4_udp(pkt).1 == s),
+            "server {s} was never queried"
+        );
+    }
+}
+
+/// A query never leaves from a port a UDP socket holds, so its reply
+/// reaches the query, not that socket.
+#[test]
+fn the_dns_source_port_avoids_ports_udp_sockets_hold() {
+    use fictionet_net::socket::udp::{
+        PacketBuffer as UdpBuffer, PacketMetadata as UdpMeta, Socket as UdpSocket,
+    };
+    let udp_buffer = || UdpBuffer::new(vec![UdpMeta::EMPTY; 4], vec![0; 4 * 1500]);
+    let seed = 0x4444_0008;
+    let drawn = {
+        let mut host = Host::new_v4(CLIENT_V4, seed);
+        let h = host.set.add(DnsSocket::new(
+            &[IpAddress::Ipv4(SERVER1_V4)],
+            make_slots(1),
+        ));
+        let _ = start(&mut host, h, "example.com", DnsQueryType::A);
+        let _ = host.poll_at_ms(0);
+        parse_v4_udp(&host.take_sent()[0]).2
+    };
+    let mut host = Host::new_v4(CLIENT_V4, seed);
+    let mut udp = UdpSocket::new(udp_buffer(), udp_buffer());
+    udp.bind(drawn).unwrap();
+    let uh = host.set.add(udp);
+    let h = host.set.add(DnsSocket::new(
+        &[IpAddress::Ipv4(SERVER1_V4)],
+        make_slots(1),
+    ));
+    let q = start(&mut host, h, "example.com", DnsQueryType::A);
+    let _ = host.poll_at_ms(0);
+    let sent = host.take_sent();
+    let (_, _, port, _, p) = parse_v4_udp(&sent[0]);
+    assert_ne!(port, drawn, "the bound port is drawn again");
+    let reply = build_dns_reply(
+        u16::from_be_bytes([p[0], p[1]]),
+        0x8180,
+        &wire_name("example.com"),
+        1,
+        &[(&[0xc0, 0x0c], 1, 60, &[93, 184, 216, 34])],
+    );
+    host.deliver_v4(10, SERVER1_V4, CLIENT_V4, 53, port, &reply);
+    assert!(!host.set.get_mut::<UdpSocket<'_>>(uh).can_recv());
+    assert_eq!(
+        host.dns_mut(h).get_query_result(q).unwrap().as_slice(),
+        &[IpAddress::v4(93, 184, 216, 34)]
+    );
+}
