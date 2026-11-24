@@ -19,6 +19,7 @@ public import FictionetLayerTcp.Groups.Syns
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.network_of
+public import FictionetLayerTcp.Groups.Tcp_step_clock
 public import FictionetLayerTcp.Groups.user_CallError
 public import FictionetLayerTcp.Groups.Tcp_row_would_owe_reset
 public import FictionetLayerTcp.Groups.ce_of
@@ -73,7 +74,9 @@ def
         fictionet_interface_datagrams.DatagramSharedASliceU8.addresses d
       let o ← network_of source destination
       match o with
-      | none => ok (fictionet_core.layer.Arrival.Done, self)
+      | none =>
+        let (_, self1) ← Tcp.step_clock memoryMemoryInst self now
+        ok (fictionet_core.layer.Arrival.Done, self1)
       | some network =>
         let syns ← syns_of d
         let b ← ce_of network d
@@ -90,12 +93,15 @@ def
           let (_, self1) ← Tcp.take memoryMemoryInst self network s syns now
           ok (fictionet_core.layer.Arrival.Done, self1)
     | fictionet_interface_datagrams.Upward.Error _ e =>
-      let self1 ← Tcp.report memoryMemoryInst self e
-      ok (fictionet_core.layer.Arrival.Done, self1)
+      let (_, self1) ← Tcp.step_clock memoryMemoryInst self now
+      let self2 ← Tcp.report memoryMemoryInst self1 e
+      ok (fictionet_core.layer.Arrival.Done, self2)
   | fictionet_interface_datagrams.Up.PathMtu _ _ =>
-    ok (fictionet_core.layer.Arrival.Done, self)
+    let (_, self1) ← Tcp.step_clock memoryMemoryInst self now
+    ok (fictionet_core.layer.Arrival.Done, self1)
   | fictionet_interface_datagrams.Up.ProbeDue _ _ =>
-    ok (fictionet_core.layer.Arrival.Done, self)
+    let (_, self1) ← Tcp.step_clock memoryMemoryInst self now
+    ok (fictionet_core.layer.Arrival.Done, self1)
 
 /-- Trait implementation: [fictionet_layer_tcp::{impl fictionet_core::layer::Takes<'a, fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<&'a [u8]>, fictionet_interface_datagrams::Errored<&'a [u8]>>, fictionet_interface_streams::Notice<fictionet_interface_streams::tcp::TcpRowReport, fictionet_interface_streams::tcp::TcpError>, fictionet_interface_datagrams::PortUnreachable<fictionet_interface_datagrams::Datagram<&'a [u8]>>, fictionet_interface_streams::tcp::TcpError, fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<u32, ()>, fictionet_interface_datagrams::SendRefusal, ()> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}]
     Source: 'layers/tcp/src/lib.rs' -/

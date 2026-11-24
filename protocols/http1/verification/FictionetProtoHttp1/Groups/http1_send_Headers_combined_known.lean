@@ -7,10 +7,10 @@ public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetProtoHttp1.Groups.http1_send_Headers
 public import FictionetProtoHttp1.Groups.http1_send_ClientSendCtx
 public import FictionetProtoHttp1.Groups.http1_send_Headers_value
-public import FictionetProtoHttp1.Groups.http1_send_append
-public import FictionetProtoHttp1.Groups.http1_send_Headers_option_at
-public import FictionetProtoHttp1.Groups.http1_send_end_to_end
+public import FictionetProtoHttp1.Groups.http1_send_Find
+public import FictionetProtoHttp1.Groups.http1_send_EndToEnd
 public import FictionetProtoHttp1.Groups.http1_send_Headers_lines
+public import FictionetProtoHttp1.Groups.http1_send_append
 public import FictionetProtoHttp1.Groups.http1_send_qvalue_loop
 public import FictionetProtoHttp1.Groups.http1_send_Headers_first
 @[expose] public section

@@ -1186,6 +1186,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Sets the RFC 5961 section 7 challenge-ACK rate limit per second.
     pub const fn set_challenge_ack_limit(&mut self, limit: u32) {
         self.challenge.limit = limit;
+        if self.challenge.count > limit {
+            self.challenge.count = limit;
+        }
     }
 
     /// Enables or disables ECN negotiation (RFC 3168).

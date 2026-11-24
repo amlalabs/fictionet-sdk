@@ -1,0 +1,861 @@
+//! Regression tests for `tcp-inv-v2` cold-path Rust fixes.
+//! Every test in this file fails before its corresponding fix and passes after.
+#![allow(
+    missing_docs,
+    clippy::pedantic,
+    clippy::nursery,
+    clippy::too_many_arguments
+)]
+
+use fictionet_core::Address;
+use fictionet_core::layer::Layer;
+use fictionet_interface_streams::tcp::{TcpBound, TcpError, TcpHostAnswer, TcpHostCall};
+use fictionet_layer_tcp::{
+    ACK, Arenas, Bound, CYCLE, Config, Conn, Ends, FAR, FIN, MSL_MS, Memory, NO_RESET, Owed,
+    RESETS, Reset, Run, SYN, State, Syns, Tcp, layout, wire,
+};
+use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary, Timestamps};
+
+struct Heap;
+
+impl Memory for Heap {
+    type Buffer = Vec<u8>;
+    type Runs = Vec<Run>;
+    type Rows = Vec<Conn<Vec<u8>, Vec<Run>>>;
+    type Owed = Vec<Owed>;
+}
+
+type Host = Tcp<Heap>;
+
+const A_IP: u32 = 0x0a00_0001;
+const B_IP: u32 = 0x0a00_0002;
+
+fn make_host(rows: usize, resets: usize, seed: u32) -> Host {
+    let config = Config {
+        connections: rows,
+        receive_bytes: 1024,
+        send_bytes: 1024,
+        runs: 8,
+        resets,
+    };
+    let need = layout(&config);
+    let rows_vec = (0..need.rows)
+        .map(|_| {
+            Conn::closed(
+                vec![0; need.receive_bytes],
+                vec![0; need.send_bytes],
+                vec![Run::EMPTY; need.runs],
+                vec![Run::EMPTY; need.runs],
+            )
+        })
+        .collect();
+    let mut key = [0u8; 32];
+    key[..4].copy_from_slice(&seed.to_le_bytes());
+    Tcp::new(
+        &config,
+        Arenas {
+            rows: rows_vec,
+            owed: vec![NO_RESET; need.owed],
+        },
+        key,
+    )
+    .expect("arenas fit layout")
+}
+
+fn settle(a: &mut Host, b: &mut Host, now: u64) {
+    let mut out = vec![0u8; 1600];
+    loop {
+        let mut moved = false;
+        while let Some(w) = a.pull(&mut out, now) {
+            let _ = b.take(&w.1, &out[..w.0], Syns::Taken, now);
+            moved = true;
+        }
+        while let Some(w) = b.pull(&mut out, now) {
+            let _ = a.take(&w.1, &out[..w.0], Syns::Taken, now);
+            moved = true;
+        }
+        if !moved {
+            break;
+        }
+    }
+}
+
+fn build_seg(
+    net: &Network,
+    src_port: u16,
+    dst_port: u16,
+    seq: u32,
+    ack: u32,
+    flags: u8,
+    window: u16,
+    payload: &[u8],
+) -> Vec<u8> {
+    let out = Outgoing {
+        source_port: src_port,
+        destination_port: dst_port,
+        sequence: seq,
+        acknowledgment: ack,
+        flags,
+        window,
+        urgent: 0,
+        options: Summary::absent(),
+    };
+    let hlen = segment::header_len(net, &out, 0, payload.len()).expect("header fits");
+    let mut buf = vec![0u8; hlen + payload.len()];
+    buf[hlen..].copy_from_slice(payload);
+    assert!(segment::write(net, &out, &[], hlen, &mut buf));
+    buf
+}
+
+fn establish_pair(a: &mut Host, b: &mut Host, row: usize, a_port: u16, b_port: u16, now: u64) {
+    b.listen(row, b_port, Bound::Any).expect("listen");
+    a.connect(
+        row,
+        Ends {
+            network: Network::V4 {
+                source: A_IP,
+                destination: B_IP,
+            },
+            local_port: a_port,
+            remote_port: b_port,
+        },
+        now,
+    )
+    .expect("connect");
+    settle(a, b, now);
+    assert_eq!(a.rows[row].state, State::Established);
+    assert_eq!(b.rows[row].state, State::Established);
+}
+
+/// A1 (p3 G4 + p4 #2/#4): Host-wide monotonic clock prevents cross-row
+/// TIME-WAIT early expiry and stale-timestamp prepare misses.
+#[test]
+fn reg_host_monotonic_clock_time_wait_and_prepare() {
+    let mut a = make_host(2, RESETS, 1);
+    let mut b = make_host(2, RESETS, 2);
+    establish_pair(&mut a, &mut b, 0, 10000, 80, 10);
+
+    // Row 0 on A closes and reaches FIN-WAIT-2 at t = 10.
+    a.rows[0].close().expect("close");
+    settle(&mut a, &mut b, 10);
+    assert_eq!(a.rows[0].state, State::FinWait2);
+
+    // Unrelated activity on host A advances host clock to t = 1000.
+    let _ = a.host_call(
+        1000,
+        TcpHostCall::OpenPassive {
+            row: 1,
+            local_port: 8080,
+            bound: TcpBound::Any,
+        },
+        &[],
+        &mut [],
+    );
+
+    // Now B's FIN arrives at A with a backward caller timestamp now = 500.
+    // The spec stamps it at max(latest=1000, 500) = 1000, so 2 MSL MUST NOT
+    // expire before 1000 + 2 * MSL_MS.
+    b.rows[0].close().expect("b close");
+    let mut out = vec![0u8; 1600];
+    let (len, net) = b.pull(&mut out, 500).expect("b fin");
+    let _ = a.take(&net, &out[..len], Syns::Taken, 500);
+    assert_eq!(a.rows[0].state, State::TimeWait);
+    assert!(
+        a.rows[0].timers.time_wait >= 1000 + 2 * MSL_MS,
+        "TIME-WAIT deadline {} expired early (expected >= {})",
+        a.rows[0].timers.time_wait,
+        1000 + 2 * MSL_MS
+    );
+    // Ticking at 500 + 2 * MSL_MS must NOT close row 0 early.
+    a.tick(500 + 2 * MSL_MS);
+    assert_eq!(a.rows[0].state, State::TimeWait);
+}
+
+/// A2 (p1 #2): `open_active` initializes `congestion.recover == send.iss` (`CYCLE`),
+/// not `0` (while keeping `seat_iss` compatible with RFC 6582 / `tcp_tests3` fast retransmit).
+#[test]
+fn reg_open_active_congestion_recover_at_cycle() {
+    let mut c = Conn::closed(
+        vec![0; 1024],
+        vec![0; 1024],
+        vec![Run::EMPTY; 8],
+        vec![Run::EMPTY; 8],
+    );
+    let ends = Ends {
+        network: Network::V4 {
+            source: A_IP,
+            destination: B_IP,
+        },
+        local_port: 12345,
+        remote_port: 80,
+    };
+    c.open_active(ends, 100).expect("open_active");
+    assert_eq!(
+        c.congestion.recover, CYCLE,
+        "open_active left congestion.recover={} != CYCLE",
+        c.congestion.recover
+    );
+}
+
+/// A4 (p1 #3): `host_open_active` refuses a `State::Listen` row with
+/// `InsufficientResources` instead of orphaning the live passive record.
+#[test]
+fn reg_host_open_active_refuses_listen_row() {
+    let mut h = make_host(1, RESETS, 3);
+    let mut scratch = [0u8; 16];
+    let TcpHostAnswer::Named(ln) = h.host_call(
+        10,
+        TcpHostCall::OpenPassive {
+            row: 0,
+            local_port: 80,
+            bound: TcpBound::Any,
+        },
+        &[],
+        &mut scratch,
+    ) else {
+        panic!("listen failed");
+    };
+    let ans = h.host_call(
+        20,
+        TcpHostCall::OpenActive {
+            row: 0,
+            local_address: Address::v4(A_IP),
+            local_port: 12345,
+            remote_address: Address::v4(B_IP),
+            remote_port: 80,
+        },
+        &[],
+        &mut scratch,
+    );
+    assert_eq!(ans, TcpHostAnswer::Refused(TcpError::InsufficientResources));
+    assert_eq!(h.rows[0].state, State::Listen);
+    assert_eq!(h.rows[0].generation, ln.generation);
+}
+
+/// A5 (p2 A1 + p3 G3): `owes` on `Closed` rows strictly equals
+/// `!matches!(reset, Reset::None)` across refused calls, `close`, `abort`,
+/// `offer_reset`, and fast-path `seq::LIMIT`.
+#[test]
+fn reg_refused_calls_and_close_row_keep_closed_owes_exact() {
+    let mut c = Conn::closed(
+        vec![0; 1024],
+        vec![0; 1024],
+        vec![Run::EMPTY; 8],
+        vec![Run::EMPTY; 8],
+    );
+    assert!(!c.owes);
+    // Refused calls on Closed row must NOT set owes = true.
+    assert!(c.send_data(b"hi", false).is_err());
+    assert!(!c.owes, "refused send_data set owes=true on Closed row");
+    assert!(c.send_written_urgent(1, false).is_err());
+    assert!(
+        !c.owes,
+        "refused send_written_urgent set owes=true on Closed row"
+    );
+    assert!(c.close().is_err());
+    assert!(!c.owes, "refused close set owes=true on Closed row");
+    assert!(c.abort().is_err());
+    assert!(!c.owes, "refused abort set owes=true on Closed row");
+
+    // Closing a Listen row must leave Closed with owes = false.
+    c.open_passive(80, Bound::Any).expect("listen");
+    c.close().expect("close listen");
+    assert_eq!(c.state, State::Closed);
+    assert!(!c.owes, "close on Listen left Closed row with owes=true");
+
+    // Aborting an Established row sets Reset::Owed and owes = true;
+    // prepare flushing the abort reset clears owes = false on the Closed row.
+    let mut a = make_host(1, RESETS, 4);
+    let mut b = make_host(1, RESETS, 5);
+    establish_pair(&mut a, &mut b, 0, 12000, 80, 10);
+    a.rows[0].abort().expect("abort established");
+    assert_eq!(a.rows[0].state, State::Closed);
+    assert!(matches!(a.rows[0].reset, Reset::Owed { .. }));
+    assert!(a.rows[0].owes);
+    let _ = a.prepare(20);
+    assert_eq!(a.rows[0].state, State::Closed);
+    assert_eq!(a.rows[0].reset, Reset::None);
+    assert!(
+        !a.rows[0].owes,
+        "offer_reset left Closed row with owes=true"
+    );
+
+    // Fast-path Tcp::take hitting seq::LIMIT must set reports_owed=true and owes=false.
+    let mut a2 = make_host(1, RESETS, 6);
+    let mut b2 = make_host(1, RESETS, 7);
+    establish_pair(&mut a2, &mut b2, 0, 13000, 80, 10);
+    a2.rows[0].recv.next = 4_611_686_018_427_387_904 - 2;
+    a2.rows[0].recv.edge = a2.rows[0].recv.next + 100;
+    a2.rows[0].owes = false;
+    a2.reports_owed = false;
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let seg = build_seg(
+        &peer_net,
+        80,
+        13000,
+        wire(a2.rows[0].recv.next),
+        wire(a2.rows[0].send.una),
+        ACK,
+        1024,
+        b"abcd",
+    );
+    let _ = a2.take(&peer_net, &seg, Syns::Taken, 20);
+    assert_eq!(a2.rows[0].state, State::Closed);
+    assert!(
+        a2.reports_owed,
+        "fast-path seq::LIMIT did not set reports_owed"
+    );
+    assert!(
+        !a2.rows[0].owes,
+        "fast-path seq::LIMIT left Closed row with owes=true"
+    );
+}
+
+/// A6 (p2 A2 + p1 #6): `row_would_owe_reset` must NOT drop arriving segments on
+/// an Established row just because `timers.ack` (or persist/keep_alive) is due
+/// when `self.owed` is full.
+#[test]
+fn reg_row_would_owe_reset_ignores_ack_persist_keepalive() {
+    let mut a = make_host(1, 1, 8);
+    let mut b = make_host(1, 1, 9);
+    establish_pair(&mut a, &mut b, 0, 14000, 80, 10);
+
+    // Fill A's 1-slot owed-reset ring with an unmatched segment.
+    let other_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let stray = build_seg(&other_net, 9999, 9998, 1, 0, SYN, 1024, &[]);
+    assert_eq!(
+        a.take(&other_net, &stray, Syns::Taken, 20),
+        fictionet_layer_tcp::Arrived::Closed
+    );
+    assert_eq!(a.owed_len, 1);
+
+    // Arm timers.ack at t = 50 on A's Established row (nothing outstanding).
+    a.rows[0].set_ack(50);
+    assert_eq!(a.rows[0].send.una, a.rows[0].send.max);
+
+    // Send a valid data segment to A at t = 60 (past timers.ack = 50).
+    // Fast path is skipped because reached(timers.wake, 60) is true, so it hits
+    // take_general -> row_would_owe_reset. It MUST be taken (Arrived::Row(0)),
+    // NOT dropped as Arrived::Untaken!
+    let data_seg = build_seg(
+        &other_net,
+        80,
+        14000,
+        wire(a.rows[0].recv.next),
+        wire(a.rows[0].send.una),
+        ACK,
+        1024,
+        b"hello",
+    );
+    let arrived = a.take(&other_net, &data_seg, Syns::Taken, 60);
+    assert_eq!(
+        arrived,
+        fictionet_layer_tcp::Arrived::Row(0),
+        "Established data segment dropped as Untaken because timers.ack was due"
+    );
+    assert_eq!(a.rows[0].recv.buffer.len, 5);
+}
+
+/// A7 (p1 #4): `set_challenge_ack_limit` clamps `challenge.count <= limit`.
+#[test]
+fn reg_set_challenge_ack_limit_clamps_count() {
+    let mut c = Conn::closed(
+        vec![0; 1024],
+        vec![0; 1024],
+        vec![Run::EMPTY; 8],
+        vec![Run::EMPTY; 8],
+    );
+    c.challenge.count = 50;
+    c.set_challenge_ack_limit(10);
+    assert_eq!(c.challenge.limit, 10);
+    assert!(
+        c.challenge.count <= c.challenge.limit,
+        "challenge.count {} > limit {}",
+        c.challenge.count,
+        c.challenge.limit
+    );
+}
+
+/// A8 (p2 msg #73): `assemble::reached` pops ALL covered out-of-order runs on a
+/// coalesced arrival, and `take_text`/`hold_early` preserve first-received octets.
+#[test]
+fn reg_assemble_reached_multi_run_and_preserve_first_octets() {
+    let mut a = make_host(1, RESETS, 10);
+    let mut b = make_host(1, RESETS, 11);
+    establish_pair(&mut a, &mut b, 0, 15000, 80, 10);
+
+    let base = a.rows[0].recv.next;
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+
+    // Out-of-order run 1: [base + 10, base + 20) = "AAAAAAAAAA"
+    let seg1 = build_seg(
+        &peer_net,
+        80,
+        15000,
+        wire(base + 10),
+        wire(a.rows[0].send.una),
+        ACK,
+        1024,
+        b"AAAAAAAAAA",
+    );
+    let _ = a.take(&peer_net, &seg1, Syns::Taken, 20);
+    // Out-of-order run 2: [base + 30, base + 40) = "CCCCCCCCCC"
+    let seg2 = build_seg(
+        &peer_net,
+        80,
+        15000,
+        wire(base + 30),
+        wire(a.rows[0].send.una),
+        ACK,
+        1024,
+        b"CCCCCCCCCC",
+    );
+    let _ = a.take(&peer_net, &seg2, Syns::Taken, 20);
+    assert_eq!(a.rows[0].recv.early.len, 2);
+
+    // Coalesced segment [base, base + 35) spanning BOTH runs, with different
+    // payload bytes in the overlap [10..20) and [30..35).
+    let seg3 = build_seg(
+        &peer_net,
+        80,
+        15000,
+        wire(base),
+        wire(a.rows[0].send.una),
+        ACK,
+        1024,
+        b"0123456789BBBBBBBBBBddddddddddEEEEE",
+    );
+    let _ = a.take(&peer_net, &seg3, Syns::Taken, 30);
+
+    // Both early runs MUST be popped, recv.next MUST reach base + 40, and
+    // first-received octets in [10..20) ("A"s) and [30..40) ("C"s) MUST be preserved.
+    assert_eq!(a.rows[0].recv.early.len, 0, "second early run left behind");
+    assert_eq!(a.rows[0].recv.next, base + 40);
+    let mut got = vec![0u8; 40];
+    a.rows[0].recv.buffer.read_at(0, &mut got);
+    assert_eq!(&got, b"0123456789AAAAAAAAAAddddddddddCCCCCCCCCC");
+}
+
+/// A9 (p2 #7 + Claude condition #6): Timer arming near `u64::MAX` must never
+/// silently disarm `timers.ack` by aliasing `FAR` or report `wake == FAR` on
+/// unfinished `TIME-WAIT`.
+#[test]
+fn reg_u64_max_timer_saturation_no_far_alias() {
+    let mut a = make_host(1, RESETS, 12);
+    let mut b = make_host(1, RESETS, 13);
+    establish_pair(&mut a, &mut b, 0, 16000, 80, 10);
+
+    a.rows[0].ack_delay_ms = 200;
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+
+    // Case 1: arrival at now = FAR - 10 with ack_delay_ms = 200.
+    // timers.ack must NOT alias FAR; earliest() must be < FAR.
+    let seg1 = build_seg(
+        &peer_net,
+        80,
+        16000,
+        wire(a.rows[0].recv.next),
+        wire(a.rows[0].send.una),
+        ACK,
+        1024,
+        b"x",
+    );
+    let _ = a.take(&peer_net, &seg1, Syns::Taken, FAR - 10);
+    assert!(
+        a.rows[0].ack_owed || a.rows[0].timers.ack < FAR,
+        "timers.ack aliased FAR at now = FAR - 10"
+    );
+    assert!(
+        a.earliest() < FAR,
+        "earliest() returned FAR with pending delayed ACK"
+    );
+
+    // Drain that ACK, then test Case 2: arrival at now = FAR - 1.
+    let mut out = vec![0u8; 1600];
+    let _ = a.pull(&mut out, FAR - 1);
+    let seg2 = build_seg(
+        &peer_net,
+        80,
+        16000,
+        wire(a.rows[0].recv.next),
+        wire(a.rows[0].send.una),
+        ACK,
+        1024,
+        b"y",
+    );
+    let _ = a.take(&peer_net, &seg2, Syns::Taken, FAR - 1);
+    assert!(
+        a.rows[0].ack_owed,
+        "arrival at FAR - 1 did not set ack_owed=true"
+    );
+    assert_eq!(a.earliest(), 0);
+
+    // Case 3: TIME-WAIT entered at now = FAR - 100 must NOT report wake == FAR.
+    let mut c_host = make_host(1, RESETS, 14);
+    let mut d_host = make_host(1, RESETS, 15);
+    establish_pair(&mut c_host, &mut d_host, 0, 16001, 80, 10);
+    c_host.rows[0].close().expect("c close");
+    settle(&mut c_host, &mut d_host, 10);
+    d_host.rows[0].close().expect("d close");
+    let (len, net) = d_host.pull(&mut out, FAR - 100).expect("d fin");
+    let _ = c_host.take(&net, &out[..len], Syns::Taken, FAR - 100);
+    // Drain the FIN-ACK so only TIME-WAIT remains.
+    let _ = c_host.pull(&mut out, FAR - 100);
+    assert_eq!(c_host.rows[0].state, State::TimeWait);
+    assert!(
+        c_host.earliest() < FAR,
+        "TIME-WAIT near u64::MAX reported wake == FAR (falsifying w = U64.max -> Finished)"
+    );
+}
+
+/// A10 (p1 #6): A pre-SYN `SynSent` row (`send.max == send.iss`) must NOT match
+/// arriving segments before its initial `<SYN>` has been sent (avoiding
+/// processing with dummy `iss = CYCLE + 0` and aligning with `HostForm.stateOf`).
+#[test]
+fn reg_pre_syn_syn_sent_does_not_accept_before_syn_sent() {
+    let mut h = make_host(1, RESETS, 16);
+    let _ = h.host_call(
+        10,
+        TcpHostCall::OpenActive {
+            row: 0,
+            local_address: Address::v4(A_IP),
+            local_port: 17000,
+            remote_address: Address::v4(B_IP),
+            remote_port: 80,
+        },
+        &[],
+        &mut [],
+    );
+    assert_eq!(h.rows[0].state, State::SynSent);
+    assert_eq!(h.rows[0].send.max, h.rows[0].send.iss);
+
+    // Before prepare/emit sends <SYN>, an incoming <SYN> arrives for that 4-tuple.
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let incoming_syn = build_seg(&peer_net, 80, 17000, 5000, 0, SYN, 1024, &[]);
+    let arrived = h.take(&peer_net, &incoming_syn, Syns::Taken, 15);
+    assert_eq!(
+        arrived,
+        fictionet_layer_tcp::Arrived::Closed,
+        "pre-SYN SynSent row matched arriving SYN before initial SYN was sent"
+    );
+    assert_eq!(h.rows[0].state, State::SynSent);
+    assert_eq!(h.rows[0].send.iss, CYCLE);
+    // Silence unused imports if any feature toggles.
+    let _ = (FIN, Timestamps { value: 0, echo: 0 });
+}
+
+/// F1 (difftest, RFC 9293 §3.7.1 MUST-16): When a segment carries SACK blocks,
+/// `plan` / `sendable_unsent` MUST subtract the SACK option bytes from the
+/// per-segment text cap so `header_len + text <= IP payload max` (`1480` v4 /
+/// `1460` v6, i.e. `tx_max_len`).
+#[test]
+fn reg_f1_sack_options_subtracted_from_segment_mss() {
+    let config = Config {
+        connections: 1,
+        receive_bytes: 8192,
+        send_bytes: 8192,
+        runs: 8,
+        resets: RESETS,
+    };
+    let make_big = |seed: u32| -> Host {
+        let need = layout(&config);
+        let rows_vec = (0..need.rows)
+            .map(|_| {
+                Conn::closed(
+                    vec![0; need.receive_bytes],
+                    vec![0; need.send_bytes],
+                    vec![Run::EMPTY; need.runs],
+                    vec![Run::EMPTY; need.runs],
+                )
+            })
+            .collect();
+        let mut key = [0u8; 32];
+        key[..4].copy_from_slice(&seed.to_le_bytes());
+        Tcp::new(
+            &config,
+            Arenas {
+                rows: rows_vec,
+                owed: vec![NO_RESET; need.owed],
+            },
+            key,
+        )
+        .expect("arenas fit")
+    };
+
+    let mut a = make_big(21);
+    let mut b = make_big(22);
+    establish_pair(&mut a, &mut b, 0, 18000, 80, 100);
+    assert_eq!(a.rows[0].state, State::Established);
+    assert_eq!(a.rows[0].agreed.send_mss, 1460); // v4 without TS
+
+    // Deliver an out-of-order segment from B to A so A holds a SACK block.
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let ooo_seq = wire(a.rows[0].recv.next + 100);
+    let ooo_ack = wire(a.rows[0].send.una);
+    let ooo_seg = build_seg(
+        &peer_net,
+        80,
+        18000,
+        ooo_seq,
+        ooo_ack,
+        ACK,
+        8192,
+        &[0xAB; 50],
+    );
+    let _ = a.take(&peer_net, &ooo_seg, Syns::Taken, 110);
+    assert_eq!(a.rows[0].recv.early.len, 1);
+
+    // Queue a full MSS+ of outbound data on A so A piggybacks data + SACK block.
+    let data = vec![0x55u8; 3000];
+    a.rows[0].send(&data).expect("send");
+
+    // Prepare the outgoing segment; total wire length must fit IPv4 MTU (1480).
+    let hd = a.prepare(115).expect("prepared data+SACK segment");
+    assert!(
+        hd.len <= 1480,
+        "F1: data segment with SACK block exceeded IPv4 MTU payload (got {} > 1480)",
+        hd.len
+    );
+    assert!(
+        hd.len <= a.rows[0].tx_max_len,
+        "F1: data segment with SACK block exceeded tx_max_len ({} > {})",
+        hd.len,
+        a.rows[0].tx_max_len
+    );
+
+    // Also test with Timestamps enabled (header 32 + 8*1 SACK = 40, send_mss 1448).
+    let mut a2 = make_big(23);
+    let mut b2 = make_big(24);
+    a2.rows[0].set_timestamps(true);
+    b2.rows[0].set_timestamps(true);
+    establish_pair(&mut a2, &mut b2, 0, 18001, 80, 200);
+    assert_eq!(a2.rows[0].state, State::Established);
+    assert_eq!(a2.rows[0].agreed.send_mss, 1448); // v4 1460 - 12 TS
+    let ooo_seq2 = wire(a2.rows[0].recv.next + 100);
+    let ooo_ack2 = wire(a2.rows[0].send.una);
+    let ooo_out2 = Outgoing {
+        source_port: 80,
+        destination_port: 18001,
+        sequence: ooo_seq2,
+        acknowledgment: ooo_ack2,
+        flags: ACK,
+        window: 8192,
+        urgent: 0,
+        options: Summary {
+            timestamps: Some(Timestamps {
+                value: 205,
+                echo: 200,
+            }),
+            ..Summary::absent()
+        },
+    };
+    let hlen2 = segment::header_len(&peer_net, &ooo_out2, 0, 50).expect("hdr");
+    let mut ooo_buf2 = vec![0u8; hlen2 + 50];
+    ooo_buf2[hlen2..].fill(0xCD);
+    assert!(segment::write(
+        &peer_net,
+        &ooo_out2,
+        &[],
+        hlen2,
+        &mut ooo_buf2
+    ));
+    let _ = a2.take(&peer_net, &ooo_buf2, Syns::Taken, 210);
+    assert_eq!(a2.rows[0].recv.early.len, 1);
+    a2.rows[0].send(&data).expect("send");
+    let hd2 = a2.prepare(215).expect("prepared TS+SACK data segment");
+    assert!(
+        hd2.len <= 1480,
+        "F1 (TS): data segment with SACK block exceeded IPv4 MTU payload (got {} > 1480)",
+        hd2.len
+    );
+}
+
+/// P2 (#86): `congestion::duplicate_ack`, `cubic_duplicate_ack`, `open_ack`,
+/// and `recovery_ack` must saturate rather than panic on `u64::MAX` overflow.
+#[test]
+fn reg_congestion_u64_max_no_overflow() {
+    use fictionet_layer_tcp::{Algorithm, Recovery, Repair};
+    let mut a = make_host(1, RESETS, 31);
+    let mut b = make_host(1, RESETS, 32);
+    establish_pair(&mut a, &mut b, 0, 19000, 80, 100);
+    a.rows[0].send(&[0x42; 500]).expect("send");
+    let mut out = vec![0u8; 1600];
+    let _ = a.pull(&mut out, 105).expect("data sent");
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+
+    // 1. Reno duplicate_acks == u64::MAX receiving another duplicate ACK.
+    a.rows[0].congestion.duplicate_acks = u64::MAX;
+    let dup = build_seg(
+        &peer_net,
+        80,
+        19000,
+        wire(a.rows[0].recv.next),
+        wire(a.rows[0].send.una),
+        ACK,
+        1024,
+        &[],
+    );
+    let _ = a.take(&peer_net, &dup, Syns::Taken, 110);
+    assert_eq!(a.rows[0].congestion.duplicate_acks, u64::MAX);
+
+    // 2. CUBIC duplicate_acks == u64::MAX receiving another duplicate ACK.
+    a.rows[0].set_congestion_control(Algorithm::Cubic);
+    a.rows[0].congestion.duplicate_acks = u64::MAX;
+    let _ = a.take(&peer_net, &dup, Syns::Taken, 112);
+    assert_eq!(a.rows[0].congestion.duplicate_acks, u64::MAX);
+
+    // 3. Reno Fast recovery cwnd near u64::MAX receiving a duplicate ACK.
+    a.rows[0].set_congestion_control(Algorithm::Reno);
+    a.rows[0].congestion.recovery = Recovery::Fast;
+    a.rows[0].congestion.repair = Repair::Partial;
+    a.rows[0].congestion.cwnd = u64::MAX - 10;
+    a.rows[0].congestion.recover = a.rows[0].send.max;
+    let _ = a.take(&peer_net, &dup, Syns::Taken, 114);
+    assert_eq!(a.rows[0].congestion.cwnd, u64::MAX);
+
+    // 3b. Reno SACK fast recovery with ssthresh near u64::MAX (sack_window).
+    a.rows[0].congestion.repair = Repair::Sack;
+    a.rows[0].congestion.ssthresh = u64::MAX - 10;
+    let _ = a.take(&peer_net, &dup, Syns::Taken, 115);
+    assert!(a.rows[0].congestion.cwnd >= u64::MAX - 10);
+
+    // 4. Reno open_ack cwnd near u64::MAX receiving a new ACK.
+    a.rows[0].congestion.recovery = Recovery::None;
+    a.rows[0].congestion.cwnd = u64::MAX - 10;
+    a.rows[0].congestion.ssthresh = u64::MAX;
+    let ack_new = build_seg(
+        &peer_net,
+        80,
+        19000,
+        wire(a.rows[0].recv.next),
+        wire(a.rows[0].send.una + 100),
+        ACK,
+        1024,
+        &[],
+    );
+    let _ = a.take(&peer_net, &ack_new, Syns::Taken, 116);
+    assert_eq!(a.rows[0].congestion.cwnd, u64::MAX);
+}
+
+/// #91 item 2: `Tcp::report` MUST ignore ICMP errors whose `protocol != 6`,
+/// whose outer IP version disagrees with the quoted header's IP version, or
+/// whose ICMP bytes are shorter than 2 octets.
+#[test]
+fn reg_icmp_report_guards() {
+    use fictionet_interface_datagrams::{Errored, Specific};
+
+    let mut a = make_host(1, RESETS, 31);
+    let mut b = make_host(1, RESETS, 32);
+    establish_pair(&mut a, &mut b, 0, 20000, 80, 100);
+    a.rows[0].send(b"hello").expect("send");
+    let mut out = vec![0u8; 1600];
+    let _ = a.pull(&mut out, 105).expect("data sent");
+    let seq_sent = wire(a.rows[0].send.una);
+
+    // Helper: build an ICMP error packet with outer IPv4 (20B) or IPv6 (40B),
+    // 8B ICMP header (type=3, code=1 = Host Unreachable), 20B quoted IPv4 header
+    // (A_IP -> B_IP), and 8B quoted TCP header (20000 -> 80, seq = seq_sent).
+    let make_pkt = |outer_v6: bool| -> (Vec<u8>, u32, u32, u32) {
+        let mut p = Vec::new();
+        let start = if outer_v6 {
+            let mut h = vec![0u8; 40];
+            h[0] = 0x60; // IPv6 version
+            p.extend_from_slice(&h);
+            40u32
+        } else {
+            let mut h = vec![0u8; 20];
+            h[0] = 0x45; // IPv4 version
+            h[12..16].copy_from_slice(&B_IP.to_be_bytes());
+            h[16..20].copy_from_slice(&A_IP.to_be_bytes());
+            p.extend_from_slice(&h);
+            20u32
+        };
+        // 8B ICMPv4 Dest Unreachable (type=3, code=1)
+        p.extend_from_slice(&[3, 1, 0, 0, 0, 0, 0, 0]);
+        // 20B quoted IPv4 header (src=A_IP, dst=B_IP, proto=6)
+        let mut qip = vec![0u8; 20];
+        qip[0] = 0x45;
+        qip[9] = 6;
+        qip[12..16].copy_from_slice(&A_IP.to_be_bytes());
+        qip[16..20].copy_from_slice(&B_IP.to_be_bytes());
+        p.extend_from_slice(&qip);
+        let upper = start + 8 + 20;
+        // 8B quoted TCP header: src_port=20000, dst_port=80, seq=seq_sent
+        p.extend_from_slice(&20000u16.to_be_bytes());
+        p.extend_from_slice(&80u16.to_be_bytes());
+        p.extend_from_slice(&seq_sent.to_be_bytes());
+        let end = p.len() as u32;
+        (p, start, upper, end)
+    };
+
+    // 1. Wrong protocol (UDP = 17): MUST be ignored.
+    let (p1, s1, u1, e1) = make_pkt(false);
+    a.report(Errored {
+        packet: &p1[..],
+        start: s1,
+        upper: u1,
+        end: e1,
+        protocol: 17,
+        hop_limit: 64,
+        fragment_header: false,
+        specific: Specific::Destination,
+    });
+    assert!(
+        !a.reports_owed && !a.rows[0].reports.pending,
+        "non-TCP ICMP (protocol=17) recorded a report on a TCP connection"
+    );
+
+    // 2. Outer IPv6 with quoted IPv4 header: MUST be ignored.
+    let (p2, s2, u2, e2) = make_pkt(true);
+    a.report(Errored {
+        packet: &p2[..],
+        start: s2,
+        upper: u2,
+        end: e2,
+        protocol: 6,
+        hop_limit: 64,
+        fragment_header: false,
+        specific: Specific::Destination,
+    });
+    assert!(
+        !a.reports_owed && !a.rows[0].reports.pending,
+        "outer-IPv6 / quoted-IPv4 ICMP recorded a report on an IPv4 TCP connection"
+    );
+
+    // 3. Valid TCP IPv4 ICMP error: MUST be accepted and mark report pending.
+    a.report(Errored {
+        packet: &p1[..],
+        start: s1,
+        upper: u1,
+        end: e1,
+        protocol: 6,
+        hop_limit: 64,
+        fragment_header: false,
+        specific: Specific::Destination,
+    });
+    assert!(
+        a.reports_owed && a.rows[0].reports.pending,
+        "valid TCP IPv4 ICMP error did not record a pending report"
+    );
+}

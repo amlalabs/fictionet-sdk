@@ -118,7 +118,8 @@ def Tcp.new
               built := output.Built.NONE,
               reports_owed := false,
               deferred_mask := 0#u8,
-              deferred_at := seq.FAR
+              deferred_at := seq.FAR,
+              clock := 0#u64
             })
         else ok none
 

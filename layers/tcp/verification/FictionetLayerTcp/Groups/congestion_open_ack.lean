@@ -36,7 +36,7 @@ def congestion.open_ack
     if c.cwnd < c.ssthresh
     then
       let i ← seq.min64 bytes c.mss
-      let i1 ← c.cwnd + i
+      let i1 ← lift (core.num.U64.saturating_add c.cwnd i)
       ok
         {
           c
@@ -56,7 +56,7 @@ def congestion.open_ack
           }
       else
         let i ← seq.min64 bytes c.mss
-        let i1 ← c.cwnd + i
+        let i1 ← lift (core.num.U64.saturating_add c.cwnd i)
         ok
           {
             c

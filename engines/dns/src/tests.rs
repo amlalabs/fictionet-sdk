@@ -1213,7 +1213,7 @@ fn one_server(handle: u64) -> Lookup<2> {
 }
 
 #[test]
-fn two_transmissions_on_one_route_give_no_rtt_sample() {
+fn a_retry_takes_another_source_port() {
     let mut engine = two_sends();
     engine.step(Input::Lookup(one_server(1)));
     engine.step(Input::Entropy {
@@ -1222,28 +1222,17 @@ fn two_transmissions_on_one_route_give_no_rtt_sample() {
     });
     engine.step(Input::Tick { elapsed_ms: 0 });
     assert_eq!(drain(&mut engine).len(), 1);
-    // The retry goes to the same server from the same port, with another ID.
+    // RFC 5452 section 9.2: two outstanding queries, even of one lookup,
+    // use different source ports. A draw of the port in use sends nothing.
     engine.step(Input::Tick { elapsed_ms: 7500 });
     engine.step(Input::Entropy {
         id: 78,
         port: 40000,
     });
     engine.step(Input::Tick { elapsed_ms: 0 });
-    assert_eq!(drain(&mut engine).len(), 1);
+    assert_eq!(drain(&mut engine).len(), 0);
     let slot = engine.lookups.slot(0);
-    assert_eq!(engine.lookups.rows[slot].attempt_count, 2);
-    let mut local = config().sources[0];
-    local.port = 40000;
-    let server = request(1, 0).servers[0];
-    // RFC 1035 section 7.2: the reply could answer either, so no sample.
-    engine.record_rtt(
-        slot,
-        &Route::Udp {
-            local,
-            remote: server,
-        },
-    );
-    assert_eq!(engine.rtts.count, 0);
+    assert_eq!(engine.lookups.rows[slot].attempt_count, 1);
 }
 
 #[test]

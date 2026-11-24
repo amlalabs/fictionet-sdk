@@ -5,7 +5,6 @@ public import FictionetProtoHttp1.Groups.http1_class_part
 public import FictionetProtoHttp1.Groups.http1_lines_Row
 public import FictionetProtoHttp1.Groups.http1_lines_row
 public import FictionetProtoHttp1.Groups.http1_head_Section
-public import FictionetProtoHttp1.Groups.http1_send_Options
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -30,8 +29,6 @@ structure http1.send.Headers where
   rows : Slice http1.lines.Row
   count : Std.Usize
   «section» : http1.head.Section
-  options_valid : Bool
-  options : http1.send.Options
 
 /-- [fictionet_proto_http1::http1::send::{fictionet_proto_http1::http1::send::Headers<'a>}::name]:
     Source: 'protocols/http1/src/http1/send.rs'

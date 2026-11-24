@@ -3,8 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_lines_Row
 public import FictionetProtoHttp1.Groups.http1_head_Section
-public import FictionetProtoHttp1.Groups.http1_send_Options
-public import FictionetProtoHttp1.Groups.http1_send_Options_NONE
+public import FictionetProtoHttp1.Groups.http1_send_Kept
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -50,9 +49,7 @@ def http1.send.Kept.empty : Result http1.send.Kept := do
       bytes := (alloc.vec.Vec.new Std.U8),
       rows := (alloc.vec.Vec.new http1.lines.Row),
       count := 0#usize,
-      «section» := http1.head.Section.EMPTY,
-      options_valid := true,
-      options := http1.send.Options.NONE
+      «section» := http1.head.Section.EMPTY
     }
 
 end fictionet_proto_http1

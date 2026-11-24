@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.machine_Source
 public import FictionetCodec.Groups.parse_Fed
-public import FictionetProtoDns.Groups.dns_message_OptFault
+public import FictionetProtoDns.Groups.dns_message_SenderFault
 public import FictionetProtoDns.Groups.dns_message_Name
 public import FictionetProtoDns.Groups.dns_message_Compressed
 @[expose] public section

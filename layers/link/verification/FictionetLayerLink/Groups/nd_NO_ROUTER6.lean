@@ -23,6 +23,8 @@ namespace fictionet_layer_link
     Source: 'layers/link/src/nd.rs'
     Visibility: public -/
 @[global_simps, irreducible]
-def nd.NO_ROUTER6 : nd.Router6 := { address := 0#u128, «until» := 0#u64 }
+def nd.NO_ROUTER6 : nd.Router6 :=
+  { address := 0#u128, since := 0#u64, lifetime_ms := 0#u64, «until» := 0#u64
+  }
 
 end fictionet_layer_link

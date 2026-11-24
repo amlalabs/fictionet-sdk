@@ -31,6 +31,9 @@ def conn.Conn.set_challenge_ack_limit
   assemble.Run)) (self : conn.Conn B E) (limit : Std.U32) :
   Result (conn.Conn B E)
   := do
-  ok { self with challenge := { self.challenge with limit } }
+  if self.challenge.count > limit
+  then
+    ok { self with challenge := { self.challenge with count := limit, limit } }
+  else ok { self with challenge := { self.challenge with limit } }
 
 end fictionet_layer_tcp
