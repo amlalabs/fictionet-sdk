@@ -1154,8 +1154,10 @@ impl<M: Memory> Link<M> {
         }
     }
 
-    /// True when sending to a `Stale` IPv6 next hop would start NUD and fill
-    /// the last active Neighbor Cache slot (RFC 4861 §7.3.3).
+    /// True when sending to a `Stale` IPv6 next hop, or a `Reachable` one
+    /// whose `ReachableTime` may have run out by the time the datagram is
+    /// wrapped, would start NUD and fill the last active Neighbor Cache slot
+    /// (RFC 4861 §7.3.3).
     fn stale_would_fill_active(&self, next_hop: Address) -> bool {
         let Address::V6(a) = next_hop else {
             return false;
@@ -1167,7 +1169,8 @@ impl<M: Memory> Link<M> {
             return false;
         };
         let reach = en.reach;
-        matches!(reach, nd::Reach::Stale) & (self.nd.active_count() + 1 >= self.nd.cache_len())
+        matches!(reach, nd::Reach::Stale | nd::Reach::Reachable)
+            & (self.nd.active_count() + 1 >= self.nd.cache_len())
     }
 }
 

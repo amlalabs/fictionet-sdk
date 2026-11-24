@@ -9,7 +9,7 @@ public import FictionetEngineDhcp.Groups.server_config_ADDRESSES
 public import FictionetEngineDhcp.Groups.server_config_vendor_value_sound
 public import FictionetEngineDhcp.Groups.server_table_outside_rows_loop
 public import FictionetEngineDhcp.Groups.server_request_JOINED_BYTES
-public import FictionetEngineDhcp.Groups.server_table_first_of_client
+public import FictionetEngineDhcp.Groups.server_table_sole_holder_loop
 public import FictionetEngineDhcp.Groups.server_table_declined_sound_loop
 public import FictionetEngineDhcp.Groups.server_Restored
 @[expose] public section

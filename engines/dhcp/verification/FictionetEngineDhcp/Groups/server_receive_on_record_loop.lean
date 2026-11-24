@@ -13,6 +13,7 @@ public import FictionetEngineDhcp.Groups.server_table_same_kind
 public import FictionetEngineDhcp.Groups.server_receive_Server_now_s
 public import FictionetEngineDhcp.Groups.server_receive_in_range
 public import FictionetEngineDhcp.Groups.server_table_held_for_other
+public import FictionetEngineDhcp.Groups.server_receive_Reuse
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -30,45 +31,98 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::server::receive::free_address]: loop 0:
+/-- [fictionet_engine_dhcp::server::receive::on_record]: loop 0:
     Source: 'engines/dhcp/src/server/receive.rs' -/
 @[rust_loop]
-def server.receive.free_address_loop
+def server.receive.on_record_loop
+  (s : Slice server.Binding) (a : Std.U32) (i : Std.Usize) : Result Bool := do
+  let i1 := Slice.len s
+  if i < i1
+  then
+    let b ← Slice.index_usize s i
+    if b.address = a
+    then ok true
+    else let i2 ← i + 1#usize
+         server.receive.on_record_loop s a i2
+  else ok false
+partial_fixpoint
+
+/-- [fictionet_engine_dhcp::server::receive::on_record]:
+    Source: 'engines/dhcp/src/server/receive.rs' -/
+@[reducible]
+def server.receive.on_record
+  (t : server.receive.Tables) (a : Std.U32) : Result Bool := do
+  server.receive.on_record_loop t.bindings a 0#usize
+
+/-- [fictionet_engine_dhcp::server::receive::takes]:
+    Source: 'engines/dhcp/src/server/receive.rs' -/
+def server.receive.takes
+  (t : server.receive.Tables) (pool : Std.Usize) (key : server.Key)
+  (a : Std.U32) (reuse : server.receive.Reuse) :
+  Result Bool
+  := do
+  let b ← server.receive.available t pool key a
+  if b
+  then
+    match reuse with
+    | server.receive.Reuse.Never =>
+      let b1 ← server.receive.on_record t a
+      ok (¬ b1)
+    | server.receive.Reuse.Allowed => ok true
+  else ok false
+
+/-- [fictionet_engine_dhcp::server::receive::first_free]: loop 0:
+    Source: 'engines/dhcp/src/server/receive.rs' -/
+@[rust_loop]
+def server.receive.first_free_loop
   (s : Slice server.Binding) (s1 : Slice server.Offer)
   (s2 : Slice server.Declined) (i : Std.U64) (i1 : Std.U32) (pool : Std.Usize)
-  (key : server.Key) (a : Std.U32) :
+  (key : server.Key) (reuse : server.receive.Reuse) (a : Std.U32) :
   Result (Option Std.U32)
   := do
   if a < i1
   then
     let b ←
-      server.receive.available
+      server.receive.takes
         { bindings := s, offers := s1, declined := s2, now_ms := i } pool key a
+        reuse
     if b
     then ok (some a)
     else
       let a1 ← a + 1#u32
-      server.receive.free_address_loop s s1 s2 i i1 pool key a1
+      server.receive.first_free_loop s s1 s2 i i1 pool key reuse a1
   else
     let b ←
-      server.receive.available
+      server.receive.takes
         { bindings := s, offers := s1, declined := s2, now_ms := i } pool key
-        i1
+        i1 reuse
     if b
     then ok (some i1)
     else ok none
 partial_fixpoint
 
-/-- [fictionet_engine_dhcp::server::receive::free_address]:
+/-- [fictionet_engine_dhcp::server::receive::first_free]:
     Source: 'engines/dhcp/src/server/receive.rs' -/
 @[reducible]
+def server.receive.first_free
+  (t : server.receive.Tables) (p : server.config.Pool) (pool : Std.Usize)
+  (key : server.Key) (reuse : server.receive.Reuse) :
+  Result (Option Std.U32)
+  := do
+  server.receive.first_free_loop t.bindings t.offers t.declined t.now_ms 
+    p.last pool key reuse p.first
+
+/-- [fictionet_engine_dhcp::server::receive::free_address]:
+    Source: 'engines/dhcp/src/server/receive.rs' -/
 def server.receive.free_address
   (t : server.receive.Tables) (p : server.config.Pool) (pool : Std.Usize)
   (key : server.Key) :
   Result (Option Std.U32)
   := do
-  server.receive.free_address_loop t.bindings t.offers t.declined t.now_ms
-    p.last pool key p.first
+  let o ← server.receive.first_free t p pool key server.receive.Reuse.Never
+  match o with
+  | none => server.receive.first_free t p pool key server.receive.Reuse.Allowed
+  | some _ => ok o
 
 /-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Joined>}::free_address]:
     Source: 'engines/dhcp/src/server/receive.rs' -/
