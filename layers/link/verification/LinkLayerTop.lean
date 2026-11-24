@@ -349,7 +349,7 @@ theorem step_clock {c : _root_.Link.Calls.Config}
   | resolve t _ =>
     obtain ⟨hle, -, -, -, -, -, -, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
   | send6 t f hop _ _ =>
-    obtain ⟨hle, -, -, -, -, -, -, _, -, hrest⟩ := hs
+    obtain ⟨hle, -, -, -, -, -, -, -, _, -, hrest⟩ := hs
     change q.arp.clock ≤ t ∧ q'.arp.clock = t
     by_cases hmc : _root_.Link.Nd.isMulticast hop = true
     · simp only [hmc, ↓reduceIte] at hrest
@@ -1842,7 +1842,7 @@ theorem send6_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : Nat}
     (hmatch : OwedNsMatchesCache q.nd) :
     q'.nd.missedDeadline = false ∧ ¬ q'.nd.Overdue c t ∧
       (q'.nd.own.map (·.address)).Nodup ∧ OwedNsMatchesCache q'.nd := by
-  obtain ⟨-, -, -, -, -, -, -, m, hm, hrest⟩ := hstep
+  obtain ⟨-, -, -, -, -, -, -, -, m, hm, hrest⟩ := hstep
   have hm_f : m = false := by
     cases hmv : m with
     | false => rfl
@@ -4369,10 +4369,19 @@ private theorem sending6_rs_eq {s s' : ArrayLink} {now : U64} {addr dst : U128}
   · obtain ⟨_, -, h⟩ := bind_ok_elim h
     obtain ⟨_, -, h⟩ := bind_ok_elim h
     obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
+    obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
+    obtain ⟨s2, hs2, h⟩ := bind_ok_elim h
+    have h2 : rsFields s2.nd = rsFields s1.nd := by
+      split at hs2
+      · exact (neighbour_timer_now_rs hs2).2
+      · rw [ok.injEq] at hs2; rw [← hs2]
+    obtain ⟨_, -, h⟩ := bind_ok_elim h
+    obtain ⟨_, -, h⟩ := bind_ok_elim h
+    obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
     split at h
     · obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-      exact (apply6_now_rs h).2.trans h1
-    · rw [ok.injEq] at h; rw [← h]; exact h1
+      exact (apply6_now_rs h).2.trans (h2.trans h1)
+    · rw [ok.injEq] at h; rw [← h]; exact h2.trans h1
 
 theorem wrapping6_rs_eq {s s' : ArrayLink} {now : U64} {hop : U128} {out : Slice U8}
     (h : Link.wrapping6 Mem s now hop out = ok s') : rsFields s'.nd = rsFields s.nd := by
@@ -5172,14 +5181,14 @@ private theorem send6_step_extract {c : _root_.Link.Calls.Config}
     _root_.Link.Nd.Ipv6Encodes q.nd.vars.linkMtu hop f.bytes r w ∧
     (_root_.Link.Nd.isMulticast hop = false →
       ∃ en m', q.nd.cache hop = some en ∧ en.reach ≠ .incomplete ∧ en.linkAddr = some m' ∧ r.dst = m') := by
-  obtain ⟨-, -, -, hhop_list, hr_src, hr_tag, hipv6_enc, _, -, hrest⟩ := hstep
+  obtain ⟨-, -, -, hhop_list, -, hr_src, hr_tag, hipv6_enc, _, -, hrest⟩ := hstep
   refine ⟨hhop_list, hr_src, hr_tag, hipv6_enc, fun hmc => ?_⟩
   simp only [hmc, Bool.false_eq_true, ↓reduceIte] at hrest
   obtain ⟨en, m', hcache_q, hne_inc, hlink, hrdst, -⟩ := hrest
   exact ⟨en, m', hcache_q, hne_inc, hlink, hrdst⟩
 
 private theorem wrap_v6_extract_eth {c : _root_.Link.Calls.Config}
-    {s s1 : ArrayLink} {q : _root_.Link.Calls.State}
+    {s s1 : ArrayLink} {q q1 : _root_.Link.Calls.State} {m : Bool}
     (inv : StateInv c s q)
     (rq : fictionet_interface_packets.Frame U32) (a : Std.Array U8 16#usize)
     (hhop : rq.next_hop = .V6 a)
@@ -5188,7 +5197,10 @@ private theorem wrap_v6_extract_eth {c : _root_.Link.Calls.Config}
     (now : U64) (out : Slice U8)
     (hout_ge : hd.len.val ≤ out.length) (hout_eq : out.length - hd.len.val = rq.bytes.val)
     (hwrap6 : Link.wrapping6 Mem s now (core.num.U128.from_be_bytes a) out = ok s1)
-    (hs1_addr : s1.address = s.address) :
+    (hs1_addr : s1.address = s.address)
+    (hq1_clk : q1.arp.clock = max s.now.val now.val) (hq1_en : q1.nd.ipv6Disabled = false)
+    (hq1_pre : LinkLayerState.Sending6Pre q q1 (ip6Of (core.num.U128.from_be_bytes a)) (max s.now.val now.val))
+    (hm_at : _root_.Link.Calls.missedAt c q1.nd (max s.now.val now.val) m) :
     ∃ out' r,
       Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap Mem s now rq out = ok (s1, out') ∧
       out'.length = out.length ∧
@@ -5196,40 +5208,40 @@ private theorem wrap_v6_extract_eth {c : _root_.Link.Calls.Config}
       (ip6Of (core.num.U128.from_be_bytes a)).toList = a.val.map _root_.Link.ofWire ∧
       r.src = c.station.recog.station ∧
       r.tag = none ∧
-      _root_.Link.Nd.Ipv6Encodes q.nd.vars.linkMtu (ip6Of (core.num.U128.from_be_bytes a))
+      _root_.Link.Nd.Ipv6Encodes q1.nd.vars.linkMtu (ip6Of (core.num.U128.from_be_bytes a))
         ((out.val.drop 14).map _root_.Link.ofWire) r
         ((out'.val.map _root_.Link.ofWire) ++ List.replicate (60 - out.length) 0) ∧
       (_root_.Link.Nd.isMulticast (ip6Of (core.num.U128.from_be_bytes a)) = false →
-        ∃ en m', q.nd.cache (ip6Of (core.num.U128.from_be_bytes a)) = some en ∧
+        ∃ en m', q1.nd.cache (ip6Of (core.num.U128.from_be_bytes a)) = some en ∧
           en.reach ≠ .incomplete ∧ en.linkAddr = some m' ∧ r.dst = m') := by
-  obtain ⟨m0, hm0⟩ := _root_.Link.Calls.exists_missedAt c q.nd (max s.now.val now.val)
   obtain ⟨out', r, hwrap_ok, hout'_len, hdrop14, hstep_dummy⟩ :=
     LinkLayerNdWire.wrap_v6_eth_spec inv rq a hhop hd hhdr now out hout_ge hout_eq
-      s1 (v6DummyState q (max s.now.val now.val) (ip6Of (core.num.U128.from_be_bytes a))
-        (_root_.Link.Nd.ip6At ((out.val.drop 14).map _root_.Link.ofWire) 24) m0)
-      m0 hwrap6 hs1_addr hm0
+      s1 q1 (v6DummyState q1 (max s.now.val now.val) (ip6Of (core.num.U128.from_be_bytes a))
+        (_root_.Link.Nd.ip6At ((out.val.drop 14).map _root_.Link.ofWire) 24) m)
+      m hwrap6 hs1_addr hq1_clk.le hq1_en hq1_pre hm_at
       (by
         generalize (ip6Of (core.num.U128.from_be_bytes a)) = hop
-        exact v6DummyState_spec q (max s.now.val now.val) hop
-          (_root_.Link.Nd.ip6At ((out.val.drop 14).map _root_.Link.ofWire) 24) m0)
+        exact v6DummyState_spec q1 (max s.now.val now.val) hop
+          (_root_.Link.Nd.ip6At ((out.val.drop 14).map _root_.Link.ofWire) 24) m)
   obtain ⟨hhop_list, hr_src, hr_tag, hipv6_enc, hunic⟩ := send6_step_extract hstep_dummy
   exact ⟨out', r, hwrap_ok, hout'_len, hdrop14, hhop_list, hr_src, hr_tag, hipv6_enc, hunic⟩
 
 private theorem wrap_v6_step_join {c : _root_.Link.Calls.Config}
-    {q q1 q' : _root_.Link.Calls.State} {t : Nat}
+    {q1 q' : _root_.Link.Calls.State} {t : Nat}
     {f : StackBoundary.Frame} {hop : _root_.Link.Nd.Ip6}
     {r : _root_.Link.Eth.Request} {w : _root_.Link.Bytes}
     {m : Bool} {es_post : List _root_.Link.Calls.Ev}
     (hq1_clk : q1.arp.clock = t)
     (hq1_en : q1.nd.ipv6Disabled = false) (hbare : c.bareIp = false)
-    (hq1_cache : q1.nd.cache = q.nd.cache)
+    (hfresh : ∀ en, q1.nd.cache hop = some en → en.reach = .reachable →
+      t < q1.nd.since hop + q1.nd.vars.reachableTime)
     (hhop_list : hop.toList = f.nextHop)
     (hr_src : r.src = c.station.recog.station)
     (hr_tag : r.tag = none)
     (hipv6_enc : _root_.Link.Nd.Ipv6Encodes q1.nd.vars.linkMtu hop f.bytes r w)
     (hm_at : _root_.Link.Calls.missedAt c q1.nd t m)
     (hunic : _root_.Link.Nd.isMulticast hop = false →
-      ∃ en m', q.nd.cache hop = some en ∧ en.reach ≠ .incomplete ∧ en.linkAddr = some m' ∧ r.dst = m')
+      ∃ en m', q1.nd.cache hop = some en ∧ en.reach ≠ .incomplete ∧ en.linkAddr = some m' ∧ r.dst = m')
     (hrun_post :
       let dst := _root_.Link.Nd.ip6At f.bytes 24
       let qt := { q1 with nd := { q1.nd with missedDeadline := m } }
@@ -5259,11 +5271,10 @@ private theorem wrap_v6_step_join {c : _root_.Link.Calls.Config}
   | true =>
     have hrun_post' : Machines.Rfc.Runs (fun x => x = qt) (_root_.Link.Calls.Step c) es_post q' := by
       simpa only [hmc, Bool.true_or, ↓reduceIte] using hrun_post
-    refine ⟨qt, ⟨by rw [hq1_clk], hbare, hq1_en, hhop_list, hr_src, hr_tag, hipv6_enc, m, hm_at, ?_⟩, hrun_post'⟩
+    refine ⟨qt, ⟨by rw [hq1_clk], hbare, hq1_en, hhop_list, hfresh, hr_src, hr_tag, hipv6_enc, m, hm_at, ?_⟩, hrun_post'⟩
     simp only [hmc, Bool.true_or, ↓reduceIte, hq1_at]; rfl
   | false =>
-    obtain ⟨en, m', hcache_q, hne_inc, hlink, hrdst⟩ := hunic hmc
-    have hcache_q1 : q1.nd.cache hop = some en := by rw [hq1_cache]; exact hcache_q
+    obtain ⟨en, m', hcache_q1, hne_inc, hlink, hrdst⟩ := hunic hmc
     cases hdu : (_root_.Link.Nd.isMulticast (_root_.Link.Nd.ip6At f.bytes 24) ||
         _root_.Link.Nd.isUnspecified (_root_.Link.Nd.ip6At f.bytes 24)) with
     | true =>
@@ -5271,7 +5282,7 @@ private theorem wrap_v6_step_join {c : _root_.Link.Calls.Config}
       let qm : _root_.Link.Calls.State := { qt with nd := (qt.nd.setEntry t hop ns.1 false).act hop ns.2 }
       have hrun_post' : Machines.Rfc.Runs (fun x => x = qm) (_root_.Link.Calls.Step c) es_post q' := by
         simpa only [hmc, Bool.false_or, hdu, Bool.false_eq_true, ↓reduceIte, hcache_q1, eq_true hne_inc] using hrun_post
-      refine ⟨qm, ⟨by rw [hq1_clk], hbare, hq1_en, hhop_list, hr_src, hr_tag, hipv6_enc, m, hm_at, ?_⟩, hrun_post'⟩
+      refine ⟨qm, ⟨by rw [hq1_clk], hbare, hq1_en, hhop_list, hfresh, hr_src, hr_tag, hipv6_enc, m, hm_at, ?_⟩, hrun_post'⟩
       simp only [hmc, Bool.false_or, hdu, Bool.false_eq_true, ↓reduceIte]
       refine ⟨en, m', hcache_q1, hne_inc, hlink, hrdst, ?_⟩
       dsimp only [qm, qt, ns]; rw [hq1_at]
@@ -5282,7 +5293,7 @@ private theorem wrap_v6_step_join {c : _root_.Link.Calls.Config}
       let qm : _root_.Link.Calls.State := { qt2 with nd := (qt2.nd.setEntry t hop ns.1 false).act hop ns.2 }
       have hrun_post' : Machines.Rfc.Runs (fun x => x = qm) (_root_.Link.Calls.Step c) es_post q' := by
         simpa only [hmc, Bool.false_or, hdu, Bool.false_eq_true, ↓reduceIte, hcache_q1, eq_true hne_inc] using hrun_post
-      refine ⟨qm, ⟨by rw [hq1_clk], hbare, hq1_en, hhop_list, hr_src, hr_tag, hipv6_enc, m, hm_at, ?_⟩, hrun_post'⟩
+      refine ⟨qm, ⟨by rw [hq1_clk], hbare, hq1_en, hhop_list, hfresh, hr_src, hr_tag, hipv6_enc, m, hm_at, ?_⟩, hrun_post'⟩
       simp only [hmc, Bool.false_or, hdu, Bool.false_eq_true, ↓reduceIte]
       refine ⟨en, m', hcache_q1, hne_inc, hlink, hrdst, ?_⟩
       dsimp only [qm, qt2, qt, ns]; rw [hq1_at]
@@ -5320,7 +5331,8 @@ theorem wrap_v6_full {c : _root_.Link.Calls.Config}
   obtain ⟨rfl, -, haddr_nz, hne1, ⟨toMac, hdst⟩, hnot_stale_fill⟩ := hnow _ rfl
   let addr := core.num.U128.from_be_bytes a
   have ha16 : a.val.length = 16 := a.property
-  have hstale_active : ∀ nb ∈ s.nd.cache.val, nb.address = addr → nb.entry.reach = .Stale →
+  have hstale_active : ∀ nb ∈ s.nd.cache.val, nb.address = addr →
+      (nb.entry.reach = .Stale ∨ nb.entry.reach = .Reachable) →
       activeCount s.nd.cache.val + 1 < 8 ∧ addr ≠ 1#u128 := by
     intro nb hnb_mem hnb_addr hnb_stale
     refine ⟨?_, hne1⟩
@@ -5358,8 +5370,8 @@ theorem wrap_v6_full {c : _root_.Link.Calls.Config}
               (hnb'_addr ▸ haddr_nz) (hnb_addr ▸ haddr_nz) (hnb'_addr.trans hnb_addr.symm)
       have htrue := hb_iff.mpr ⟨hff, ⟨nb.entry, hen, hnb_stale⟩, hge8⟩
       cases htrue
-  obtain ⟨s1, es_pre, q1, m, es_post, q', hwrap6, hrun_pre, hsil_pre, hq1_clk, hq1_cache, hq1_vars,
-      hq1_en, hm_at, hrun_post, hsil_post, inv'⟩ :=
+  obtain ⟨s1, es_pre, q1, m, es_post, q', hwrap6, hrun_pre, hsil_pre, hq1_clk, hq1_en, hq1_pre,
+      hm_at, hrun_post, hsil_post, inv'⟩ :=
     LinkLayerNdCore.wrapping6_spec inv now addr out haddr_nz hstale_active
   have hs1_addr : s1.address = s.address := by
     have h1 : macOf s1.address = macOf s.address := inv'.station_mac.symm.trans inv.station_mac
@@ -5376,7 +5388,8 @@ theorem wrap_v6_full {c : _root_.Link.Calls.Config}
     exact (Std.Array.eq_iff s1.address s.address).mpr hval
   have hhdr_raw : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem s rq = ok (.Now _) := hhdr
   obtain ⟨out', r, hwrap_ok, hout'_len, hdrop14, hhop_list, hr_src, hr_tag, hipv6_enc, hunic_eth⟩ :=
-    wrap_v6_extract_eth inv rq a hhop _ hhdr_raw now out hout_ge hout_eq hwrap6 hs1_addr
+    wrap_v6_extract_eth inv rq a hhop _ hhdr_raw now out hout_ge hout_eq hwrap6 hs1_addr hq1_clk hq1_en
+      hq1_pre hm_at
   let t := max s.now.val now.val
   let hop := ip6Of addr
   have hpad_eq : (Machines.Calls.pad 60 out'.val).map _root_.Link.ofWire =
@@ -5388,8 +5401,8 @@ theorem wrap_v6_full {c : _root_.Link.Calls.Config}
   have hbuild : ∃ q_mid,
       _root_.Link.Calls.Step c q1 ev_send q_mid ∧
       Machines.Rfc.Runs (fun x => x = q_mid) (_root_.Link.Calls.Step c) es_post q' :=
-    wrap_v6_step_join hq1_clk hq1_en inv.bareIp_false hq1_cache hhop_list hr_src hr_tag
-      (by rw [hpad_eq, hq1_vars]; exact hipv6_enc) hm_at hunic_eth hrun_post
+    wrap_v6_step_join hq1_clk hq1_en inv.bareIp_false hq1_pre.2.2.2 hhop_list hr_src hr_tag
+      (by rw [hpad_eq]; exact hipv6_enc) hm_at hunic_eth hrun_post
   obtain ⟨q_mid, hstep_send, hrun_post'⟩ := hbuild
   let es := es_pre ++ [ev_send] ++ es_post
   have hrun_all : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' :=

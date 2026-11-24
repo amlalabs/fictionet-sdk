@@ -734,6 +734,18 @@ def activeCount (cache : List nd.Neighbour6) : Nat :=
     | .Incomplete | .Delay | .Probe => true
     | _ => false
 
+/-- What the `send6` step is taken from (`q1`), seen from the state `q` before `sending6`'s
+pre-events, for the next hop `hop` at time `t`: the host variables and `ipv6Disabled`
+are those of `q`; a cached next hop stays cached with its link address, and is
+`INCOMPLETE` only if it was; and no `REACHABLE` next hop is older than ReachableTime (RFC 4861
+section 7.3.3: its timer has run first). -/
+def Sending6Pre (q q1 : _root_.Link.Calls.State) (hop : _root_.Link.Nd.Ip6) (t : Nat) : Prop :=
+  q1.nd.vars = q.nd.vars ∧ q1.nd.ipv6Disabled = q.nd.ipv6Disabled ∧
+  (∀ e, q.nd.cache hop = some e → ∃ e', q1.nd.cache hop = some e' ∧ e'.linkAddr = e.linkAddr ∧
+    (e'.reach = .incomplete ↔ e.reach = .incomplete)) ∧
+  (∀ e', q1.nd.cache hop = some e' → e'.reach = .reachable →
+    t < q1.nd.since hop + q1.nd.vars.reachableTime)
+
 /-- Extract ARP items from `owed` ring. -/
 def owedArps (l : List Owed) : List ArpOut :=
   l.filterMap fun | .Arp a => some a | .Nd _ => none
