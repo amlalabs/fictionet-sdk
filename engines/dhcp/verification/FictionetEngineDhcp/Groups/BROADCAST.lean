@@ -18,7 +18,6 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-
 /-- [fictionet_engine_dhcp::BROADCAST]
     Source: 'engines/dhcp/src/lib.rs'
     Visibility: public -/
