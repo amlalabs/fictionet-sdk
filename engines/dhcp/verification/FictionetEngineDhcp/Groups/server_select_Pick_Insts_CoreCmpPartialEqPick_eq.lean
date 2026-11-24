@@ -37,7 +37,7 @@ def server.select.Pick.Insts.CoreCmpPartialEqPick.eq
       | server.select.Pick.Configured __arg1_0 =>
         server.config.Span.Insts.CoreCmpPartialEqSpan.eq __self_0 __arg1_0
       | server.select.Pick.Stored _ _ => ok true
-      | server.select.Pick.Default _ _ => ok true
+      | server.select.Pick.Inline _ _ => ok true
     | server.select.Pick.Stored __self_0 __self_1 =>
       match other with
       | server.select.Pick.Nothing => ok true
@@ -47,13 +47,13 @@ def server.select.Pick.Insts.CoreCmpPartialEqPick.eq
         if b
         then lift (core.cmp.impls.PartialEqUsize.eq __self_1 __arg1_1)
         else ok false
-      | server.select.Pick.Default _ _ => ok true
-    | server.select.Pick.Default __self_0 __self_1 =>
+      | server.select.Pick.Inline _ _ => ok true
+    | server.select.Pick.Inline __self_0 __self_1 =>
       match other with
       | server.select.Pick.Nothing => ok true
       | server.select.Pick.Configured _ => ok true
       | server.select.Pick.Stored _ _ => ok true
-      | server.select.Pick.Default __arg1_0 __arg1_1 =>
+      | server.select.Pick.Inline __arg1_0 __arg1_1 =>
         let b ← lift (core.cmp.impls.PartialEqUsize.eq __self_0 __arg1_0)
         if b
         then

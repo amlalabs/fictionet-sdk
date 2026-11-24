@@ -35,8 +35,22 @@ scoped notation "srvDur " d:max =>
     | fictionet_engine_dhcp.Duration.Seconds n => Dhcp.Duration.seconds n.val
     | fictionet_engine_dhcp.Duration.Infinity => Dhcp.Duration.infinity) d)
 
+scoped notation "srvDurBytes " d:max =>
+  ((fun x : fictionet_engine_dhcp.Duration =>
+    match x with
+    | fictionet_engine_dhcp.Duration.Seconds n => DhcpHostDefaults.wordBytes (srvIp n)
+    | fictionet_engine_dhcp.Duration.Infinity => ([255, 255, 255, 255] : Dhcp.Bytes)) d)
+
 /-! ## Configuration (`poolAt`, `subnetOf`, `networkOf`, `keySpanOf`, `codesHas`,
-`ctxOf`, `specCfg`, `selfOf`) -/
+`ctxOf`, `poolTimerOf`, `specCfg`, `selfOf`) -/
+
+scoped notation "srvPoolTimer " ps:max s:max code:max =>
+  (match List.find? (fun p : server.config.Pool => srvIp p.network == (s)) (ps) with
+   | some p =>
+     if (code) = (58 : UInt8) then p.renewal_time.map (fun d => srvDurBytes d)
+     else if (code) = (59 : UInt8) then p.rebinding_time.map (fun d => srvDurBytes d)
+     else none
+   | none => (none : Option Dhcp.Bytes))
 
 scoped notation "srvPoolAt " ps:max a:max =>
   (List.find? (fun p : server.config.Pool => ((a) &&& srvIp p.mask) == srvIp p.network) (ps))
@@ -78,9 +92,10 @@ scoped notation "srvCfg " c:max =>
            srvSpan (c).values.val r.class == cls && srvOct r.code == code)).map
          (fun r : server.config.ClassParam => srvSpan (c).values.val r.value)
      perSubnet := fun s code =>
-       ((c).subnets.val.find? (fun r : server.config.SubnetParam =>
+       (((c).subnets.val.find? (fun r : server.config.SubnetParam =>
            srvNetworkOf (c).pools.val r.pool == some s && srvOct r.code == code)).map
-         (fun r : server.config.SubnetParam => srvSpan (c).values.val r.value)
+         (fun r : server.config.SubnetParam => srvSpan (c).values.val r.value)) <|>
+         srvPoolTimer (c).pools.val s code
      pool := fun net a => ∃ p ∈ (c).pools.val, srvIp p.network = net ∧ p.first.val ≤ a.toNat ∧
        a.toNat ≤ p.last.val
      subnetOf := fun a =>
@@ -95,9 +110,9 @@ scoped notation "srvCfg " c:max =>
      understandsClass := fun cls =>
        (c).classes.val.any (fun r : server.config.ClassParam => srvSpan (c).values.val r.class == cls)
      understandsVendor := fun _ => false
-     canUnicast := fun _ _ =>
+     canUnicast := fun _ hw =>
        match (c).unicast with
-       | server.config.Unicast.Possible => true
+       | server.config.Unicast.Possible => hw.length == 6
        | server.config.Unicast.Impossible => false
      defaultLease := srvDur (c).default_lease
      authority := fun a => ∃ p, srvPoolAt (c).pools.val a = some p ∧

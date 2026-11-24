@@ -21,11 +21,6 @@ def Wire : Duration → Prop
   | .Seconds n => n.val < 4294967295
   | .Infinity => True
 
-/-- The octets of a duration, big-endian, 0xffffffff for infinity. -/
-def durBytes : Duration → Dhcp.Bytes
-  | .Seconds n => DhcpHostDefaults.wordBytes (ip n)
-  | .Infinity => [255, 255, 255, 255]
-
 /-- `duration_octets`: the octets of `d`. -/
 theorem duration_octets_spec (d : Duration) :
     ∃ a, server.reply.duration_octets d = ok a ∧ octs a.val = durBytes d := by

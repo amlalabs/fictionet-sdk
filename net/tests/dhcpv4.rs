@@ -196,6 +196,25 @@ fn parse_eth_udp_v4(frame: &[u8]) -> (Ipv4Address, Ipv4Address, u16, u16, &[u8])
     (src, dst, sp, dp, &udp[8..ulen])
 }
 
+/// The ARP reply of `mac` at `ip` to the ARP request `request`.
+fn arp_reply(request: &[u8], mac: [u8; 6], ip: Ipv4Address) -> Vec<u8> {
+    let mut f = vec![0u8; 42];
+    f[0..6].copy_from_slice(&request[6..12]);
+    f[6..12].copy_from_slice(&mac);
+    f[12..14].copy_from_slice(&[0x08, 0x06]);
+    let arp = &mut f[14..];
+    arp[0..2].copy_from_slice(&[0, 1]);
+    arp[2..4].copy_from_slice(&[0x08, 0x00]);
+    arp[4] = 6;
+    arp[5] = 4;
+    arp[6..8].copy_from_slice(&[0, 2]);
+    arp[8..14].copy_from_slice(&mac);
+    arp[14..18].copy_from_slice(&ip.octets());
+    arp[18..24].copy_from_slice(&request[22..28]);
+    arp[24..28].copy_from_slice(&request[28..32]);
+    f
+}
+
 fn build_dhcp_reply(msg_type: u8, xid: u32, yiaddr: Ipv4Address, lease_secs: u32) -> Vec<u8> {
     let mut buf = vec![0u8; 240];
     buf[0] = 2; // BOOTREPLY
@@ -351,7 +370,16 @@ fn dhcpv4_dora_renewal_bounded_poll_and_waker() {
     });
     let t1 = iface.poll_at(t_disc, &sockets).expect("T1 scheduled");
     let _ = iface.poll(t1, &mut device, &mut sockets);
+    // RFC 2131 section 4.4.5: the renewal goes "(via unicast)" to the
+    // server, so the stack first asks for the server's hardware address
+    // (RFC 1122 section 2.3.2.1), then sends the DHCPREQUEST there.
+    let arp = device.tx.pop_front().expect("ARP request for the server");
+    assert_eq!(&arp[12..14], &[0x08, 0x06]);
+    assert_eq!(&arp[38..42], &SERVER_IP.octets());
+    device.rx.push_back(arp_reply(&arp, SERVER_MAC, SERVER_IP));
+    let _ = iface.poll(t1, &mut device, &mut sockets);
     let renew_frame = device.tx.pop_front().expect("T1 DHCPREQUEST");
+    assert_eq!(&renew_frame[..6], &SERVER_MAC);
     let (r_src, r_dst, _, _, r_payload) = parse_eth_udp_v4(&renew_frame);
     assert_eq!(r_src, CLIENT_IP);
     assert_eq!(r_dst, SERVER_IP);

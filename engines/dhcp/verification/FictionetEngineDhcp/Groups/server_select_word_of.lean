@@ -50,7 +50,7 @@ def server.select.pick_word
         (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) ctx.binding.octets
         { start, «end» := i }
     server.select.word_of s
-  | server.select.Pick.Default length bytes =>
+  | server.select.Pick.Inline length bytes =>
     let s ←
       core.array.Array.index (core.ops.index.IndexSlice
         (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) bytes
