@@ -1043,11 +1043,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if now > self.now {
             self.now = now;
         }
-        if !reached(self.timers.wake, now) {
+        let tw_due = self.time_wait_due(now);
+        if !reached(self.timers.wake, now) && !tw_due {
             return;
         }
         self.owes = true;
-        if reached(self.timers.time_wait, now) {
+        if tw_due {
             self.reports.close = CloseReport::Normal;
             self.reports.pending = true;
             self.close_row();

@@ -74,16 +74,19 @@ def conn.TimeWaitSaved.Insts.CoreCmpPartialEqTimeWaitSaved.eq
   (self : conn.TimeWaitSaved) (other : conn.TimeWaitSaved) : Result Bool := do
   if self.active = other.active
   then
-    if self.time_wait_at = other.time_wait_at
+    if self.tw_at_far = other.tw_at_far
     then
-      if self.recv_next = other.recv_next
+      if self.time_wait_at = other.time_wait_at
       then
-        if self.send_max = other.send_max
+        if self.recv_next = other.recv_next
         then
-          if self.ts_recent = other.ts_recent
+          if self.send_max = other.send_max
           then
-            conn.Agreed.Insts.CoreCmpPartialEqAgreed.eq self.agreed
-              other.agreed
+            if self.ts_recent = other.ts_recent
+            then
+              conn.Agreed.Insts.CoreCmpPartialEqAgreed.eq self.agreed
+                other.agreed
+            else ok false
           else ok false
         else ok false
       else ok false

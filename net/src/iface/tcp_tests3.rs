@@ -1429,7 +1429,7 @@ fn test_rx_close_fin_in_fin_wait_1() {
             ..data(0, b"abc")
         },
     );
-    assert_eq!(s.state(), State::Closing);
+    assert_eq!(s.state(), State::CloseWait);
     s.recv(|d| {
         assert_eq!(d, b"abc");
         (3, ())

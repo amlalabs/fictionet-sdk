@@ -258,8 +258,10 @@ def arrive.Conn.reopen_from_time_wait
   let self1 ←
     user.Conn.accept_syn coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self decoded.options.mss
-      decoded.options.window_scale decoded.options.sack_permitted seg ends now
+      coreconvertAsMutESliceRunInst
+      { self with reopen := { self.reopen with tw_at_far := false } }
+      decoded.options.mss decoded.options.window_scale
+      decoded.options.sack_permitted seg ends now
   conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
     coreconvertAsMutESliceRunInst
@@ -269,17 +271,20 @@ def arrive.Conn.reopen_from_time_wait
         opened := conn.Opened.Passive,
         reopen :=
           {
-            saved :=
-              {
-                active := true,
-                time_wait_at := self.timers.time_wait,
-                recv_next := self.recv.next,
-                send_max := self.send.max,
-                ts_recent := self.ts_recent,
-                agreed := self.agreed
-              },
-            from_tw := true,
-            prev_max := self.send.max
+            self1.reopen
+              with
+              saved :=
+                {
+                  active := true,
+                  tw_at_far := self.reopen.tw_at_far,
+                  time_wait_at := self.timers.time_wait,
+                  recv_next := self.recv.next,
+                  send_max := self.send.max,
+                  ts_recent := self.ts_recent,
+                  agreed := self.agreed
+                },
+              from_tw := true,
+              prev_max := self.send.max
           }
     }
 

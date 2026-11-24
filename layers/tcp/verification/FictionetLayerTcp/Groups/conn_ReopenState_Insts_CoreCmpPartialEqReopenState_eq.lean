@@ -27,10 +27,13 @@ def conn.ReopenState.Insts.CoreCmpPartialEqReopenState.eq
   (self : conn.ReopenState) (other : conn.ReopenState) : Result Bool := do
   if self.from_tw = other.from_tw
   then
-    if self.prev_max = other.prev_max
+    if self.tw_at_far = other.tw_at_far
     then
-      conn.TimeWaitSaved.Insts.CoreCmpPartialEqTimeWaitSaved.eq self.saved
-        other.saved
+      if self.prev_max = other.prev_max
+      then
+        conn.TimeWaitSaved.Insts.CoreCmpPartialEqTimeWaitSaved.eq self.saved
+          other.saved
+      else ok false
     else ok false
   else ok false
 
