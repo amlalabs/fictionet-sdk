@@ -478,7 +478,7 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
         | .LengthMismatch => .lengthMismatch
         | .ReservedVid => .reservedVid) err
     have hstep_bad : _root_.Link.Calls.Step c q1 (.station (.bad b err')) q1 := by
-      refine ⟨q1.arp, q1.nd.missedDeadline, ⟨hreceives, rfl⟩, rfl, ?_, fun _ _ _ h => by cases h⟩
+      refine ⟨q1.arp, q1.nd.missedDeadline, ⟨hreceives, rfl⟩, rfl, ?_, (fun _ _ _ h => by cases h), Or.inr inv1.bareIp_false⟩
       cases q1; rfl
     refine ⟨.Done, s1, [.tick now1.val, .station (.bad b err')], q1, rfl, Or.inl rfl,
       .snoc hrun_tick hstep_bad, rfl, rfl, rfl, rfl, ?_, inv1⟩
@@ -526,7 +526,7 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
       | none =>
         have hstep_ip : _root_.Link.Calls.Step c q1 (.station (.ip b f none)) q1 := by
           refine ⟨q1.arp, q1.nd.missedDeadline, ⟨hrec_f, harpf, handsUp_unrecognized hnrecog, rfl⟩,
-            rfl, by cases q1; rfl, fun _ _ _ h => ?_⟩
+            rfl, by cases q1; rfl, fun _ _ _ h => ?_, Or.inr inv1.bareIp_false⟩
           cases h
           exact ⟨fun ⟨h1, _⟩ => hnrecog h1, Or.inl inv1.ipv6_enabled⟩
         refine ⟨.Done, s1, [.tick now1.val, .station (.ip b f none)], q1, rfl, Or.inl rfl,
@@ -539,7 +539,7 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
       | some x =>
         have hstep_ign : _root_.Link.Calls.Step c q1 (.station (.arpIgnored b f)) q1 := by
           refine ⟨q1.arp, q1.nd.missedDeadline, ⟨hrec_f, ⟨x, harpf⟩, Or.inl hnrecog, rfl⟩,
-            rfl, by cases q1; rfl, fun _ _ _ h => by cases h⟩
+            rfl, by cases q1; rfl, (fun _ _ _ h => by cases h), Or.inr inv1.bareIp_false⟩
         refine ⟨.Done, s1, [.tick now1.val, .station (.arpIgnored b f)], q1, rfl, Or.inl rfl,
           .snoc hrun_tick hstep_ign, rfl, rfl, rfl, rfl, ?_, inv1⟩
         intro e he
@@ -568,7 +568,7 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
         | none =>
           have hstep_ip : _root_.Link.Calls.Step c q1 (.station (.ip b f none)) q1 := by
             refine ⟨q1.arp, q1.nd.missedDeadline, ⟨hrec_f, harpf, handsUp_llc_none hf_llc, rfl⟩,
-              rfl, by cases q1; rfl, fun _ _ _ h => ?_⟩
+              rfl, by cases q1; rfl, fun _ _ _ h => ?_, Or.inr inv1.bareIp_false⟩
             cases h
             exact ⟨fun ⟨_, hnd⟩ => not_carriesNd_of_llc hf_llc hnd, Or.inl inv1.ipv6_enabled⟩
           refine ⟨.Done, s1, [.tick now1.val, .station (.ip b f none)], q1, rfl, Or.inl rfl,
@@ -581,7 +581,7 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
         | some x =>
           have hstep_ign : _root_.Link.Calls.Step c q1 (.station (.arpIgnored b f)) q1 := by
             refine ⟨q1.arp, q1.nd.missedDeadline, ⟨hrec_f, ⟨x, harpf⟩, Or.inr ⟨_, hf_llc⟩, rfl⟩,
-              rfl, by cases q1; rfl, fun _ _ _ h => by cases h⟩
+              rfl, by cases q1; rfl, (fun _ _ _ h => by cases h), Or.inr inv1.bareIp_false⟩
           refine ⟨.Done, s1, [.tick now1.val, .station (.arpIgnored b f)], q1, rfl, Or.inl rfl,
             .snoc hrun_tick hstep_ign, rfl, rfl, rfl, rfl, ?_, inv1⟩
           intro e he
@@ -612,7 +612,7 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
             refine ⟨q1.arp, q1.nd.missedDeadline,
               ⟨hrec_f, arp_ofFrame_typed_ne_arp hf_v4 (by decide),
                handsUp_typed_ipv4 hrecog hf_v4 hcast_eq, rfl⟩,
-              rfl, by cases q1; rfl, fun _ _ _ h => ?_⟩
+              rfl, by cases q1; rfl, fun _ _ _ h => ?_, Or.inr inv1.bareIp_false⟩
             cases h
             exact ⟨fun ⟨_, hnd⟩ => not_carriesNd_of_typed_ne_ipv6 hf_v4 (by decide) hnd,
               Or.inl inv1.ipv6_enabled⟩
@@ -664,7 +664,7 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
                 refine ⟨q1.arp, q1.nd.missedDeadline,
                   ⟨hrec_f, arp_ofFrame_typed_ne_arp hf_v6 (by decide),
                    handsUp_typed_ipv6 hrecog hf_v6 hgrp_eq, rfl⟩,
-                  rfl, by cases q1; rfl, fun _ _ _ h => ?_⟩
+                  rfl, by cases q1; rfl, fun _ _ _ h => ?_, Or.inr inv1.bareIp_false⟩
                 cases h
                 exact ⟨fun ⟨_, hnd⟩ => envelope_none_not_carriesNd b f sub hf_v6 henv_none hnd,
                   Or.inl inv1.ipv6_enabled⟩
@@ -727,7 +727,7 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
                 refine ⟨q1.arp, q1.nd.missedDeadline,
                   ⟨hrec_f, arp_ofFrame_typed_ne_arp hf_typed hnearp_v,
                    handsUp_typed_other hf_typed hne4_v hne6_v, rfl⟩,
-                  rfl, by cases q1; rfl, fun _ _ _ h => ?_⟩
+                  rfl, by cases q1; rfl, fun _ _ _ h => ?_, Or.inr inv1.bareIp_false⟩
                 cases h
                 exact ⟨fun ⟨_, hnd⟩ => not_carriesNd_of_typed_ne_ipv6 hf_typed hne6_v hnd,
                   Or.inl inv1.ipv6_enabled⟩
@@ -753,7 +753,7 @@ theorem refused_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
     (_root_.Link.Calls.rfc c).time (.station .taken) = none ∧
     StateInv c s q := by
   refine ⟨rfl, ?_, rfl, rfl, rfl, rfl, rfl, inv⟩
-  exact ⟨q.arp, q.nd.missedDeadline, rfl, rfl, by cases q; rfl, fun _ _ _ h => by cases h⟩
+  exact ⟨q.arp, q.nd.missedDeadline, rfl, rfl, by cases q; rfl, (fun _ _ _ h => by cases h), Or.inl rfl⟩
 
 /-- `Link.held` always returns `ok none`. -/
 theorem held_spec (s : ArrayLink) :
