@@ -402,7 +402,7 @@ theorem handle_redirect_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               owed := hinv.owed, icmpCountHalf := hinv.icmpCountHalf, icmpSize := hinv.icmpSize,
               owedOk := fun f hf => (by rw [howed_nil] at hf; cases hf),
               limit := hinv.limit, limit4 := hinv.limit4, limitNow := hinv.limitNow, paths := hp',
-              sent4Atomic := hinv.sent4Atomic, noIpsec := hinv.noIpsec, heldNone := hinv.heldNone, defaults := hinv.defaults }
+              sent4Atomic := hinv.sent4Atomic, noIpsec := hinv.noIpsec, heldNone := hinv.heldNone, defaults := hinv.defaults, pmtu := hinv.pmtu }
           have hred_ok : Redirected q.paths (source4 w) kq (natBytes 4 gw.val) st' :=
             ⟨by simp [HostPaths.route, st'], fun e he => Or.inr (by simpa [st'] using he), rfl, rfl, Or.inl rfl⟩
           refine ⟨h', by rw [hstep_dir]; simp only [Bool.false_eq_true, ↓reduceIte, hohop, hne, bind_ok, h'], Or.inr ?_⟩
@@ -511,7 +511,7 @@ theorem ipInv_with_now {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     owed := hinv.owed, icmpCountHalf := hinv.icmpCountHalf, icmpSize := hinv.icmpSize,
     owedOk := hinv.owedOk, limit := hinv.limit, limit4 := hinv.limit4,
     limitNow := Nat.le_trans hinv.limitNow hge, paths := hinv.paths,
-    sent4Atomic := hinv.sent4Atomic, noIpsec := hinv.noIpsec, heldNone := hinv.heldNone, defaults := hinv.defaults }
+    sent4Atomic := hinv.sent4Atomic, noIpsec := hinv.noIpsec, heldNone := hinv.heldNone, defaults := hinv.defaults, pmtu := hinv.pmtu }
 
 theorem v4_is_icmp_error_spec (m : Slice U8) :
     v4.is_icmp_error m =
