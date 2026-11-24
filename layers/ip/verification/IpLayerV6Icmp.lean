@@ -1035,7 +1035,7 @@ theorem v6_echo_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               Bool.false_eq_true, and_false, ↓reduceIte]
             exact ⟨hmean, Or.inl ⟨out_w, rfl, hrf⟩⟩
           · rw [sendLimit_hostOf c e4 e6 g4 g6 q.paths]; simp only [Whole.key6, ↓reduceIte, hmtu1280]; omega
-        have hinv' := ipInv_of_hostSameCore hinv h' hcore' rfl rfl rfl rfl (by simpa using howes') hcnt' hsz'
+        have hinv' := ipInv_of_hostSameCore hinv h' hcore' rfl rfl rfl (by simpa using howes') hcnt' hsz'
           (by rw [hostSameCore_redirOf hcore']; exact hinv.owedOk) (by rw [hlim_eq]; exact hinv.limit) hlimNow'
         exact ⟨h', hecho_ok, hcore', hlim_eq, Or.inl ⟨.reply out_w, [], hans, Or.inl ⟨rfl, fun _ _ hc => by cases hc⟩, by simpa using hinv'⟩⟩
       · -- `hop6Of = none`: build pure witness `out_w` and show `¬ ∃ hop, FirstHop ... (key6 out_w) hop`!
@@ -1057,11 +1057,11 @@ theorem v6_echo_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           simp only [show icmp6NdNoFragmentType (icmpType (slice (wire p.val) at_.val (limit6 (wire p.val) - at_.val))) = false from hnd_f,
             Bool.false_eq_true, and_false, ↓reduceIte]
           exact ⟨hmean, Or.inl ⟨out_w, rfl, hrf⟩⟩
-        have hinv' := ipInv_of_hostSameCore hinv h' hcore' rfl rfl rfl rfl (by simpa using howes') hcnt' hsz'
+        have hinv' := ipInv_of_hostSameCore hinv h' hcore' rfl rfl rfl (by simpa using howes') hcnt' hsz'
           (by rw [hostSameCore_redirOf hcore']; exact hinv.owedOk) (by rw [hlim_eq]; exact hinv.limit) hlimNow'
         exact ⟨h', hecho_ok, hcore', hlim_eq, Or.inl ⟨.reply out_w, [], hans, Or.inl ⟨rfl, fun _ _ hc => by cases hc⟩, by simpa using hinv'⟩⟩
       · -- `s.host.icmp` full: `IpInv` is preserved with unchanged `q`!
-        have hinv' := ipInv_of_hostSameCore hinv h' hcore' rfl rfl rfl rfl (by simpa using howes') hcnt' hsz'
+        have hinv' := ipInv_of_hostSameCore hinv h' hcore' rfl rfl rfl (by simpa using howes') hcnt' hsz'
           (by rw [hostSameCore_redirOf hcore']; exact hinv.owedOk) (by rw [hlim_eq]; exact hinv.limit) hlimNow'
         exact ⟨h', hecho_ok, hcore', hlim_eq, Or.inr ⟨hinv', hfull⟩⟩
     | some f =>
@@ -1085,7 +1085,7 @@ theorem v6_echo_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           Bool.false_eq_true, and_false, ↓reduceIte]
         exact ⟨hmean, Or.inl ⟨f.bytes, rfl, hrf⟩⟩
       let q' : Whole.State := { q with owed := q.owed ++ [f] }
-      have hinv' := ipInv_of_hostSameCore (q' := q') hinv h' hcore' rfl rfl rfl rfl (by simpa [q'] using howes') hcnt' hsz'
+      have hinv' := ipInv_of_hostSameCore (q' := q') hinv h' hcore' rfl rfl rfl (by simpa [q'] using howes') hcnt' hsz'
         (fun g hg => by
           rw [hostSameCore_redirOf hcore']
           simp only [q', List.mem_append, List.mem_singleton] at hg
@@ -2138,7 +2138,7 @@ theorem v6_refused_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       ⟨Or.inl hhb, by cases q; simp [Whole.State.owe]⟩
     have hlimNow' : h'.limit.last.val ≤ h'.now.val := by
       rw [hcore'.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; omega
-    have hinv' := ipInv_of_hostSameCore hinv h' hcore' rfl rfl rfl rfl howes' hcnt' hsz'
+    have hinv' := ipInv_of_hostSameCore hinv h' hcore' rfl rfl rfl howes' hcnt' hsz'
       (by rw [hostSameCore_redirOf hcore']; exact hinv.owedOk) hlim' hlimNow'
     exact ⟨h', none, q, hrf, hstep, hinv', hcore', rfl⟩
   obtain ⟨dec, hdec_ok, hdec_spec⟩ := ok_of_spec (Ipv6Walk.ipv6_packet_decode p)
@@ -2283,7 +2283,7 @@ theorem v6_refused_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           let q' : Whole.State := { q.owe q.paths (some f) with errors6 := q.errors6 ++ [now.val] }
           have hlimNow' : h'.limit.last.val ≤ h'.now.val := by
             rw [hcore'.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; omega
-          have hinv' := ipInv_of_hostSameCore (q' := q') hinv h' hcore' rfl rfl rfl rfl
+          have hinv' := ipInv_of_hostSameCore (q' := q') hinv h' hcore' rfl rfl rfl
             (by simpa [q', Whole.State.owe] using howes') hcnt' hsz'
             (fun g hg => by
               rw [hostSameCore_redirOf hcore']

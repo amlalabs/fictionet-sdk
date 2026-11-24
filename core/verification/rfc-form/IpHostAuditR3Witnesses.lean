@@ -76,7 +76,9 @@ def testChRec135 : Choices where
 
 def initPaths : HostPaths := ⟨[], [], [], []⟩
 
-def initState : State := ⟨initPaths, [], [], [], [], [], [], [], none⟩
+def initState : State :=
+  { paths := initPaths, owed := [], errors6 := [], sent4 := [], sent6 := [], sent6Frag := [],
+    reasm := [], held := none }
 
 def dummyFrame : StackBoundary.Frame := ⟨peerIp4, [1, 2, 3, 4], 0⟩
 
@@ -579,7 +581,6 @@ theorem r3_c3_positive_2frag_udp4_complete :
     ⟨hacc, by omega, by omega, by simp [testCfg], some hostIp4, [hostIp4],
       by rw [hdst]; exact specDest_hostIp4, ifaceAddrs4, rfl⟩,
     (fun h => by omega),
-    (fun h => by simp [q4abInit, initState] at h),
     by simp [q4abInit, initState]⟩
 
 /-- Stale (pre-fix) reassembled IPv4 datagram whose header checksum was NOT recomputed. -/
@@ -2751,7 +2752,6 @@ theorem r3_m2_positive_recv4_ts_false :
     ⟨hacc, by omega, by omega, by simp [testCfg], some hostIp4, [hostIp4],
       by rw [hdst]; exact specDest_hostIp4, ifaceAddrs4, rfl⟩,
     (fun h => by omega),
-    (fun h => by simp [initState] at h),
     rfl⟩
 
 /-- Negative witness (R3-M2): with the same `testCh` (`timestampOption = false`),
@@ -2765,185 +2765,6 @@ theorem r3_m2_negative_recv4_ts_false_drop_rejected :
     decide +kernel
   exact hrecv ⟨hacc, by unfold tsOverflowDatagram4; decide +kernel,
     by unfold testCfg tsOverflowDatagram4; decide +kernel⟩
-
-/-! ## R3-M6: IPsec wired to real I/O, no zero-I/O ghost steps, reassembly before IPsec -/
-
-def saIn4 : IpsecSa where
-  id := 1
-  ipv6 := false
-  protocol := 50
-  spi := 0x00001000
-  source := some peerIp4
-  destination := some hostIp4
-  tunnel := false
-  esn := false
-  integrity := true
-  replay := true
-  window := 64
-  sent := 0
-  highest := 0
-  seen := []
-  inbound := true
-  ivLength := 0
-  blockSize := 4
-  defaultPadding := true
-  tagLength := 4
-
-def saOut4 : IpsecSa :=
-  { saIn4 with id := 2, inbound := false, source := some hostIp4, destination := some peerIp4 }
-
-def qIpsec : State := { initState with ipsec := [saIn4, saOut4] }
-
-def espInPkt4 : List UInt8 :=
-  withChecksum [0x45, 0, 0, 32, 0, 91, 0, 0, 64, 50, 0, 0, 192, 0, 2, 1, 192, 0, 2, 2] 10 ++
-    [0, 0, 0x10, 0, 0, 0, 0, 1, 1, 2, 3, 4]
-
-def espOutReq : Send where
-  ipv6 := false
-  source := hostIp4
-  destination := peerIp4
-  protocol := 17
-  tos := 0
-  hopLimit := some 64
-  dontFragment := false
-  options := []
-  payload := [0xAA, 0xBB]
-
-def espOutPlaintext : List UInt8 := [0xAA, 0xBB, 0, 17]
-def espOutCipherTag : List UInt8 := [0xAA, 0xBB, 0, 17, 0xDE, 0xAD, 0xBE, 0xEF]
-def espOutSealed : List UInt8 := [0, 0, 0x10, 0, 0, 0, 0, 1] ++ espOutCipherTag
-
-def espOutOuterHdr : List UInt8 :=
-  withChecksum [0x45, 0, 0, 36, 0, 92, 0, 0, 64, 50, 0, 0, 192, 0, 2, 2, 192, 0, 2, 1] 10
-
-def espOutFrame : StackBoundary.Frame := ⟨peerIp4, espOutOuterHdr ++ espOutSealed, 0⟩
-
-def testCrypto : IpsecTransforms where
-  openPacket := fun _ _ _ => some (17, [0xCA, 0xFE])
-  protectEsp := fun _ _ pt => some (pt ++ [0xDE, 0xAD, 0xBE, 0xEF])
-  sealPacket := fun sa seq _ _ _ =>
-    some (natBytes 4 sa.spi ++ natBytes 4 seq ++ espOutCipherTag)
-
-/-- Positive witness 1 (R3-M6): an inbound IPv4 ESP packet arriving on the wire
-(`whole.below = [.input (.ipv4 ...)]`, `whole.up = [.ipsec (.transport ...)]`)
-succeeds via `Step.ipsecIn4`. -/
-theorem r3_m6_positive_ipsecIn4_real_io :
-    (whole testCfg testCh).below
-      (.ipsecIn4 testCrypto espInPkt4 .unicast (.transport 17 [0xCA, 0xFE])) =
-      [.input (.ipv4 espInPkt4 .unicast)] ∧
-    (whole testCfg testCh).up
-      (.ipsecIn4 testCrypto espInPkt4 .unicast (.transport 17 [0xCA, 0xFE])) =
-      [.ipsec (.transport 17 [0xCA, 0xFE])] ∧
-    Step testCfg testCh qIpsec
-      (.ipsecIn4 testCrypto espInPkt4 .unicast (.transport 17 [0xCA, 0xFE]))
-      { qIpsec with ipsec := [saIn4.record 1, saOut4] } := by
-  refine ⟨rfl, rfl, ?_⟩
-  have hacc : Accepted4 testCfg espInPkt4 .unicast testCh.timestampOption := by
-    unfold Accepted4 WellFormed4 Whole4 Addressed4 Clean4 optionsFault4 routeOpen4
-      ChecksumVerifies testCfg testCh espInPkt4 hostIp4 dirBcast4
-    decide +kernel
-  have hproto : v4Protocol espInPkt4 = 50 := by unfold espInPkt4; decide +kernel
-  have hdst : destination4 espInPkt4 = hostIp4 := by unfold espInPkt4 hostIp4; decide +kernel
-  refine ⟨hacc, Or.inl hproto, some hostIp4, [saIn4.record 1, saOut4],
-    by rw [hdst]; exact specDest_hostIp4, ?_, rfl⟩
-  let d : Delivery :=
-    ⟨false, source4 espInPkt4, destination4 espInPkt4, v4Protocol espInPkt4, header4 espInPkt4,
-      some hostIp4, payload4 espInPkt4, datagram4 espInPkt4, mayReport4 testCfg espInPkt4 .unicast⟩
-  have hmap : qIpsec.ipsec.map (fun b => if b.id = saIn4.id then saIn4.record 1 else b) =
-      [saIn4.record 1, saOut4] := by
-    simp [qIpsec, saIn4, saOut4]
-  have hres : IpsecOpenResult saIn4 (ecnField d.ipv6 d.header) 17 [0xCA, 0xFE] =
-      .transport 17 [0xCA, 0xFE] := by
-    simp [IpsecOpenResult, saIn4]
-  rw [← hmap, ← hres]
-  refine IpsecReceive.accept saIn4 1 17 [0xCA, 0xFE] ?_ ?_ ?_ ?_ ?_ rfl
-    (fun h => by rw [hproto] at h; cases h)
-  · intro _; unfold espInPkt4; decide +kernel
-  · refine ⟨by simp [qIpsec], ?_, ?_⟩
-    · refine ⟨rfl, rfl, by simp [saIn4, hproto],
-        by unfold saIn4 espInPkt4; decide +kernel,
-        (fun s hs => by
-          simp only [saIn4, Option.some.injEq] at hs; subst hs
-          unfold espInPkt4 peerIp4; decide +kernel),
-        (fun t ht => by
-          simp only [saIn4, Option.some.injEq] at ht; subst ht
-          exact hdst.symm)⟩
-    · intro b hb hm
-      simp only [qIpsec, List.mem_cons, List.not_mem_nil, or_false] at hb
-      rcases hb with rfl | rfl
-      · exact Nat.le_refl _
-      · exact absurd hm.1 (by simp [saOut4])
-  · unfold IpsecSa.Valid saIn4; decide +kernel
-  · unfold IpsecStructure espInPkt4; decide +kernel
-  · unfold IpsecSequenceFits saIn4 espInPkt4; decide +kernel
-
-/-- Positive witness 2 (R3-M6): outbound `Step.ipsecOut` consumes `above = [.send req]`
-and emits `down = [.frame espOutFrame]`. -/
-theorem r3_m6_positive_ipsecOut_real_io :
-    (whole testCfg testCh).above
-      (.ipsecOut 10 testCrypto espOutReq saOut4 { saOut4 with sent := 1 } espOutFrame) =
-      [.send espOutReq] ∧
-    (whole testCfg testCh).down
-      (.ipsecOut 10 testCrypto espOutReq saOut4 { saOut4 with sent := 1 } espOutFrame) =
-      [.frame espOutFrame] ∧
-    Step testCfg testCh qIpsec
-      (.ipsecOut 10 testCrypto espOutReq saOut4 { saOut4 with sent := 1 } espOutFrame)
-      { qIpsec with ipsec := [saIn4, { saOut4 with sent := 1 }] } := by
-  refine ⟨rfl, rfl, by simp [qIpsec], rfl, rfl, espOutOuterHdr, espOutSealed, initPaths, ?_,
-    rfl, rfl, ?_, ?_, ?_, ?_, ?_⟩
-  · refine ⟨by unfold IpsecSa.Valid saOut4 saIn4; decide +kernel, rfl,
-      (fun _ => by unfold saOut4 saIn4; decide),
-      by unfold testCrypto saOut4 saIn4 espOutSealed espOutCipherTag; decide +kernel,
-      by unfold saOut4 saIn4 espOutSealed espOutCipherTag; decide +kernel,
-      by unfold saOut4 saIn4 espOutSealed espOutCipherTag; decide +kernel,
-      rfl, (fun _ => ?_), (fun h => nomatch h)⟩
-    let pkt : EspPacket := ⟨0x00001000#32, 1#32, espOutCipherTag⟩
-    let pl : EspPlaintext := ⟨[0xAA, 0xBB], [], 17#8⟩
-    refine ⟨pkt, pl, espOutPlaintext, ?_, rfl, rfl, ?_,
-      by unfold testCrypto espOutPlaintext espOutCipherTag; decide +kernel,
-      by dsimp only [pkt]; unfold saOut4 saIn4 espOutPlaintext espOutCipherTag; decide +kernel⟩
-    · unfold EspEncodes pkt espOutSealed espOutCipherTag; decide +kernel
-    · unfold EspPlaintextEncodes pl saOut4 saIn4 espOutPlaintext; decide +kernel
-  · unfold testCfg espOutReq espOutFrame espOutOuterHdr espOutSealed espOutCipherTag; decide +kernel
-  · have hlim : initPaths.sendLimit testCfg (sendKey espOutReq) = 1500 := by
-      unfold HostPaths.sendLimit HostPaths.estimate HostPaths.pathOf discovers firstHopMtu
-        initPaths testCfg espOutReq sendKey
-      simp
-    change espOutFrame.bytes.length ≤ initPaths.sendLimit testCfg (sendKey espOutReq)
-    rw [hlim]
-    unfold espOutFrame espOutOuterHdr espOutSealed espOutCipherTag; decide +kernel
-  · exact FirstHop.onLink (by unfold direct sendKey espOutReq testCfg hostIp4 peerIp4; decide +kernel)
-  · exact cacheAfterSend_direct testCfg initPaths (sendKey espOutReq) peerIp4
-      (by unfold direct sendKey espOutReq testCfg hostIp4 peerIp4; decide +kernel)
-  · simp [qIpsec, saIn4, saOut4]; rfl
-
-/-- Negative witness 1 (R3-M6): when an IPsec SA is installed (`qIpsec.ipsec ≠ []`),
-raw protocol 50 delivery via `Step.recv4` is REJECTED (even if `upper4 50 = true`). -/
-theorem r3_m6_negative_raw_esp_recv4_rejected :
-    ¬ ∃ out q', Step { testCfg with upper4 := fun n => n == 17 || n == 6 || n == 50 }
-      testCh qIpsec (.recv4 espInPkt4 .unicast out) q' := by
-  rintro ⟨out, q', _, _, hnoEsp, _⟩
-  have hacc : Accepted4 { testCfg with upper4 := fun n => n == 17 || n == 6 || n == 50 }
-      espInPkt4 .unicast testCh.timestampOption := by
-    unfold Accepted4 WellFormed4 Whole4 Addressed4 Clean4 optionsFault4 routeOpen4
-      ChecksumVerifies testCfg testCh espInPkt4 hostIp4 dirBcast4
-    decide +kernel
-  exact hnoEsp ⟨by simp [qIpsec], Or.inl (by unfold espInPkt4; decide +kernel), hacc⟩
-
-/-- Fragmented IPv4 ESP packet (`MF = 1`). -/
-def espFragPkt4 : List UInt8 :=
-  withChecksum [0x45, 0, 0, 32, 0, 93, 0x20, 0, 64, 50, 0, 0, 192, 0, 2, 1, 192, 0, 2, 2] 10 ++
-    [0, 0, 0x10, 0, 0, 0, 0, 1, 1, 2, 3, 4]
-
-/-- Negative witness 2 (R3-M6): a fragmented IPv4 ESP packet (`MF = 1`) is REJECTED
-by `Step.ipsecIn4` (reassembly MUST precede IPsec, RFC 4303 §3.4.1). -/
-theorem r3_m6_negative_fragmented_esp_ipsecIn4_rejected :
-    ¬ ∃ res q', Step testCfg testCh qIpsec (.ipsecIn4 testCrypto espFragPkt4 .unicast res) q' := by
-  rintro ⟨res, q', hacc, _⟩
-  have hmf := hacc.2.1.1
-  revert hmf
-  unfold espFragPkt4
-  decide +kernel
 
 /-! ## R3-m4: `Step.outUnsent` checks `FirstHop` (while accepting any link `SendRefusal`) -/
 
@@ -3106,10 +2927,6 @@ theorem hole_negative_releaseHeld_wrong_key_rejected :
 #print axioms r3_c8_negative_ptb500_deliver_rejected
 #print axioms r3_m2_positive_recv4_ts_false
 #print axioms r3_m2_negative_recv4_ts_false_drop_rejected
-#print axioms r3_m6_positive_ipsecIn4_real_io
-#print axioms r3_m6_positive_ipsecOut_real_io
-#print axioms r3_m6_negative_raw_esp_recv4_rejected
-#print axioms r3_m6_negative_fragmented_esp_ipsecIn4_rejected
 #print axioms r3_m4_positive_outUnsent_valid
 #print axioms r3_m4_negative_outUnsent_bad_hop_rejected
 
