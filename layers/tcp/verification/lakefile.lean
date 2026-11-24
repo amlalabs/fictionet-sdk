@@ -256,3 +256,6 @@ package layerTcp where
 
 -- Phase 2 Data: closed-port arrival helpers (HostReads, Owed encoding/RstFormOk, HostQueueInv, find_for = none).
 @[default_target] lean_lib TcpLayerTopDataArriveClosedPort
+
+-- Phase 2 Data: GeneralTake route and TcpObsEq (rows read the same) with TcpTopRel transfer.
+@[default_target] lean_lib TcpLayerTopDataGeneralDefs
