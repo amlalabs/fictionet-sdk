@@ -381,7 +381,7 @@ theorem grant_spec (c : server.config.Config) (p : Usize) (k : server.Key)
     fun x hx => (paramList_mem ⟨c, p, k, r, j, prm⟩ _ 1 rfl x hx).2.2.1
   have hall : ((gItems answer w lease T1 T2 r j.val ++ paramList ⟨c, p, k, r, j, prm⟩ 1).map Prod.fst).Nodup := by
     rw [List.map_append, List.nodup_append]
-    refine ⟨gitems_nodup answer w lease T1 T2 r, paramList_nodup ⟨c, p, k, r, j, prm⟩ _ 1 rfl, ?_⟩
+    refine ⟨gitems_nodup answer w lease T1 T2 r j.val, paramList_nodup ⟨c, p, k, r, j, prm⟩ _ 1 rfl, ?_⟩
     intro a ha b' hb hab
     subst hab
     obtain ⟨x, hx, rfl⟩ := List.mem_map.mp ha
@@ -454,7 +454,7 @@ theorem grant_spec (c : server.config.Config) (p : Usize) (k : server.Key)
       have := hparam_range x hx
       have hv : t.toNat = x.1.val := by rw [← he]; rfl
       omega), Option.or_none]
-  obtain ⟨g53, g54, g51, g58, g59, g61⟩ := gopts answer w lease T1 T2 r
+  obtain ⟨g53, g54, g51, g58, g59, g61⟩ := gopts answer w lease T1 T2 r j.val
   have h53 : mm.opts 53 = some [oct (typeOctet answer)] := by rw [hG 53 (by decide) (by decide), g53]
   have h54 : mm.opts 54 = some (octs w) := by rw [hG 54 (by decide) (by decide), g54]
   have h51 : mm.opts 51 = some (durBytes lease) := by rw [hG 51 (by decide) (by decide), g51]

@@ -109,12 +109,12 @@ def server.layout
   if addresses > i
   then ok none
   else
-    let inside ← lift (UScalar.cast .Usize addresses)
-    let i1 ← core.num.Usize.MAX - inside
+    let inside1 ← lift (UScalar.cast .Usize addresses)
+    let i1 ← core.num.Usize.MAX - inside1
     if limits.declined > i1
     then ok none
     else
-      let i2 ← inside + limits.declined
+      let i2 ← inside1 + limits.declined
       ok (some
         {
           bindings := limits.leases,

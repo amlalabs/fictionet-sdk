@@ -133,18 +133,19 @@ theorem recorded_total (d : server.select.Draft) (hd : DraftOk d) :
 
 /-! ## `encode` -/
 
-theorem encode_total (c : server.config.Config) (r : server.request.Request)
+theorem encode_total (c : server.config.Config) (r : server.request.Request) (j : Slice U8)
     (answer : server.reply.Answer) (fx : dhcp.Fixed) (d : server.select.Draft) (out : Slice U8)
-    (hd : DraftOk d) (hout : 548 ≤ out.val.length) (hprl : r.prl.length.val ≤ 255)
+    (hd : DraftOk d) (hout : 548 ≤ out.val.length)
+    (hprl : r.prl.start.val + r.prl.length.val ≤ j.val.length)
     (hov : fx.overload = .None) :
-    ∃ x, server.reply.encode c r answer fx d out = ok x := by
+    ∃ x, server.reply.encode c r j answer fx d out = ok x := by
   have hR : server.budget.REPLY_BYTES_MAX.val = 548 := by simp [server.budget.REPLY_BYTES_MAX]
   have hcnt := hd.count
   have hroom := hd.room
   have hel := entries_length d
   have hvl := values_length d
   unfold server.reply.encode
-  obtain ⟨ps, hps, -⟩ := value_spec r.prl hprl
+  obtain ⟨ps, hps, -⟩ := value_spec r.prl j hprl
   rw [hps, bind_ok]
   obtain ⟨⟨s1, back⟩, hs1, hs1v⟩ := Library.ok_of_spec
     (Array.index_mut_SliceIndexRangeToUsizeSlice d.entries { «end» := d.count }
@@ -209,20 +210,20 @@ theorem destination_total (c : server.config.Config) (r : server.request.Request
 client's pool row, the request the spec reads as `m`, the client's key and
 request list as the spec's, a reply buffer of 548 octets or more. -/
 structure Prem (c : server.config.Config) (p : Usize) (k : server.Key)
-    (r : server.request.Request) (m : Dhcp.Message) (out : Slice U8) : Prop where
+    (r : server.request.Request) (j : Slice U8) (m : Dhcp.Message) (out : Slice U8) : Prop where
   sound : server.config.sound c = ok true
   pool : p.val < c.pools.val.length
-  req : ReqOf r m
+  req : ReqOf r m j.val
   key : keyOf k = m.key
   keyLen : k.length.val ≤ 255
-  requests : ∀ code, server.request.Request.requests r code = ok (m.requests (oct code))
+  requests : ∀ code, server.request.Request.requests r j code = ok (m.requests (oct code))
   room : 548 ≤ out.val.length
 
 /-- A selection for the parameters `prm` of a binding. -/
-theorem sel_of {c p k r m out} (h : Prem c p k r m out) (prm : server.Params)
+theorem sel_of {c p k r j m out} (h : Prem c p k r j m out) (prm : server.Params)
     (hcount : prm.count.val ≤ 154)
     (hstored : ∀ e ∈ prm.entries.val.take prm.count.val, e.start.val + e.length.val ≤ 308) :
-    Sel c p k r prm m (ip (c.pools.val[p.val]'h.pool).network)
+    Sel c p k r j prm m (ip (c.pools.val[p.val]'h.pool).network)
       (some { addr := 0, expiry := none, t1 := none, t2 := none, params := paramsOf prm,
               released := false }) where
   cfg := cfg_of_sound c h.sound
@@ -237,12 +238,12 @@ theorem sel_of {c p k r m out} (h : Prem c p k r m out) (prm : server.Params)
   count := hcount
   stored := hstored
 
-theorem grant_total {c p k r m out} (h : Prem c p k r m out) (prm : server.Params)
+theorem grant_total {c p k r j m out} (h : Prem c p k r j m out) (prm : server.Params)
     (hcount : prm.count.val ≤ 154)
     (hstored : ∀ e ∈ prm.entries.val.take prm.count.val, e.start.val + e.length.val ≤ 308)
     (answer : server.reply.Answer) (address : U32) (lease : Duration)
     (hl0 : lease ≠ .Seconds 0#u32) :
-    ∃ x, server.receive.grant ⟨c, p, k, r, prm⟩ answer address lease out = ok x := by
+    ∃ x, server.receive.grant ⟨c, p, k, r, j, prm⟩ answer address lease out = ok x := by
   have hsel := sel_of h prm hcount hstored
   have hpool := h.pool
   have hpo := (DhcpServerSound.sound_pools c h.sound).1 p.val hpool
@@ -273,7 +274,7 @@ theorem grant_total {c p k r m out} (h : Prem c p k r m out) (prm : server.Param
   try dsimp only
   obtain ⟨fx, hfx, hfxs, -⟩ := fixed_spec c r answer address
   rw [hfx, bind_ok]
-  obtain ⟨⟨o1, d5, out1⟩, henc⟩ := encode_total c r answer fx d4 out hd4 h.room h.req.prlLen hfxs
+  obtain ⟨⟨o1, d5, out1⟩, henc⟩ := encode_total c r j answer fx d4 out hd4 h.room h.req.prlIn hfxs
   simp only [henc, bind_ok, uncurry_apply_pair]
   cases o1 with
   | none => exact ⟨_, rfl⟩
@@ -284,7 +285,8 @@ theorem grant_total {c p k r m out} (h : Prem c p k r m out) (prm : server.Param
     exact ⟨_, rfl⟩
 
 theorem nak_total {M B O D J : Type} (inst : server.Memory M B O D J) (s : server.Server M B O D J)
-    {p k r m out} (h : Prem s.config p k r m out) :
+    {p k r j m out} (h : Prem s.config p k r j m out)
+    (hj : inst.coreconvertAsRefSelf_JoinedSliceU8Inst.as_ref s.arenas.joined = ok j) :
     ∃ x, server.acknowledge.Server.nak inst s r p out = ok x := by
   unfold server.acknowledge.Server.nak
   rw [DhcpEncode.slice_idx _ _ h.pool, bind_ok]
@@ -295,15 +297,16 @@ theorem nak_total {M B O D J : Type} (inst : server.Memory M B O D J) (s : serve
   cases b
   · exact ⟨_, rfl⟩
   simp only [↓reduceIte]
-  obtain ⟨b2, d2, hcl, hd2, -⟩ := closing_spec d1 r .Nak hd1 h.req.clientIdLen
+  rw [hj, bind_ok]
+  obtain ⟨b2, d2, hcl, hd2, -⟩ := closing_spec d1 r j .Nak hd1 h.req.clientIdIn
   rw [bind_pair _ b2 d2 _ hcl]
   cases b2
   · exact ⟨_, rfl⟩
   simp only [↓reduceIte]
   obtain ⟨fx, hfx, hfxs, -⟩ := fixed_spec s.config r .Nak 0#u32
   rw [hfx, bind_ok]
-  obtain ⟨⟨o1, d5, out1⟩, henc⟩ := encode_total s.config r .Nak fx d2 out hd2 h.room
-    h.req.prlLen hfxs
+  obtain ⟨⟨o1, d5, out1⟩, henc⟩ := encode_total s.config r j .Nak fx d2 out hd2 h.room
+    h.req.prlIn hfxs
   simp only [henc, bind_ok, uncurry_apply_pair]
   cases o1 with
   | none => exact ⟨_, rfl⟩
@@ -312,8 +315,8 @@ theorem nak_total {M B O D J : Type} (inst : server.Memory M B O D J) (s : serve
     simp only [hdst, bind_ok]
     exact ⟨_, rfl⟩
 
-theorem parameters_only_total {c p k r m out} (h : Prem c p k r m out) :
-    ∃ x, server.receive.parameters_only c r p k server.Params.EMPTY out = ok x := by
+theorem parameters_only_total {c p k r j m out} (h : Prem c p k r j m out) :
+    ∃ x, server.receive.parameters_only c r j p k server.Params.EMPTY out = ok x := by
   have hsel := sel_of h server.Params.EMPTY (by simp [server.Params.EMPTY])
     (by simp [server.Params.EMPTY])
   unfold server.receive.parameters_only
@@ -325,7 +328,7 @@ theorem parameters_only_total {c p k r m out} (h : Prem c p k r m out) :
   cases b
   · exact ⟨_, rfl⟩
   simp only [↓reduceIte]
-  obtain ⟨b2, d2, hcl, hd2, -⟩ := closing_spec d1 r .Inform hd1 h.req.clientIdLen
+  obtain ⟨b2, d2, hcl, hd2, -⟩ := closing_spec d1 r j .Inform hd1 h.req.clientIdIn
   rw [bind_pair _ b2 d2 _ hcl]
   cases b2
   · exact ⟨_, rfl⟩
@@ -337,8 +340,8 @@ theorem parameters_only_total {c p k r m out} (h : Prem c p k r m out) :
   simp only [↓reduceIte]
   obtain ⟨fx, hfx, hfxs, -⟩ := fixed_spec c r .Inform 0#u32
   rw [hfx, bind_ok]
-  obtain ⟨⟨o1, d5, out1⟩, henc⟩ := encode_total c r .Inform fx d3 out hd3 h.room
-    h.req.prlLen hfxs
+  obtain ⟨⟨o1, d5, out1⟩, henc⟩ := encode_total c r j .Inform fx d3 out hd3 h.room
+    h.req.prlIn hfxs
   simp only [henc, bind_ok, uncurry_apply_pair]
   cases o1 with
   | none => exact ⟨_, rfl⟩

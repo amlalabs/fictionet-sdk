@@ -474,7 +474,6 @@ theorem new_contract {M B O D J : Type} (inst : server.Memory M B O D J) : NewCo
   obtain ⟨sj, hsj, h⟩ := bind_ok_inv h
   have hjb : server.request.JOINED_BYTES.val = 196521 := by
     unfold server.request.JOINED_BYTES; rfl
-  dsimp only at h
   split_ifs at h with hjl
   · simp at h
   have hjlen : 196521 ≤ sj.val.length := by
@@ -483,15 +482,16 @@ theorem new_contract {M B O D J : Type} (inst : server.Memory M B O D J) : NewCo
     simpa using this
   -- the declined arena: a row per pool address and the rows outside
   obtain ⟨sd, hsd, h⟩ := bind_ok_inv h
-  dsimp only at h
   simp only [lift, bind_ok] at h
   have hrowsv : (UScalar.cast .U64 (Slice.len sd) : U64).val = sd.val.length := by
     rw [UScalar.cast_val_eq]
     apply Nat.mod_eq_of_lt
-    have := sd.property
-    have := DhcpEngineValues.usize_big32
-    simp [UScalarTy.numBits, Slice.len] at *
-    scalar_tac
+    have hp : sd.val.length ≤ Usize.max := sd.property
+    have hm : Usize.max + 1 = 2 ^ System.Platform.numBits := Usize.cMax_bound'.2
+    have h64 : 2 ^ System.Platform.numBits ≤ 2 ^ 64 := by
+      rcases System.Platform.numBits_eq with h | h <;> simp [h]
+    simp only [Slice.len, UScalarTy.numBits, Usize.ofNatCore, UScalar.val]
+    omega
   obtain ⟨inside, hin, hinv⟩ := DhcpServerCount.pool_addresses_spec config.pools
   rw [hin, bind_ok] at h
   split_ifs at h with hlt

@@ -1,4 +1,4 @@
-import DhcpEngineServerInv
+import DhcpEngineServerTable
 import DhcpEngineValues
 
 /-! # Counting declined rows
@@ -75,13 +75,10 @@ theorem nodup_len_le_count (pools : List server.config.Pool) (l : List Nat) (hl 
   unfold poolCount
   exact Nat.le_min.mpr ⟨nodup_len_le_pools pools l hl hin, nodup_len_le_words l hl hw⟩
 
-/-- A translated address as a number. -/
-theorem ip_toNat (a : U32) : (ip a).toNat = a.val := DhcpEngineValues.u32_ofNat_toNat a
-
 /-- `outside` of a translated address: no pool leases it. -/
 theorem outside_false_iff (pools : List server.config.Pool) (a : U32) :
     outside pools (ip a) = false ↔ ∃ p ∈ pools, p.first.val ≤ a.val ∧ a.val ≤ p.last.val := by
-  simp [outside, leasedBy, ip_toNat]
+  simp [outside, leasedBy, DhcpServerTable.ip_toNat]
 
 /-- The rows inside the pools, numbered by address. -/
 def insideAddrs (pools : List server.config.Pool) (rows : List server.Declined) : List Nat :=
@@ -179,7 +176,7 @@ theorem leasedBy_decide (p : server.config.Pool) (a : U32) :
   rw [Bool.eq_iff_iff, decide_eq_true_iff, Bool.and_eq_true, decide_eq_true_iff,
     decide_eq_true_iff, UScalar.le_equiv, UScalar.le_equiv]
   unfold leasedBy
-  rw [ip_toNat]
+  rw [DhcpServerTable.ip_toNat]
 
 theorem outside_eq (pools : List server.config.Pool) (a : U32) :
     outside pools (ip a) = !leasedIn pools a := by
@@ -297,7 +294,7 @@ theorem bind_ex {α β : Type} {X : Result α} {f : α → Result β} {P : β �
     ∃ r, (X >>= f) = ok r ∧ P r := by
   obtain ⟨t, rfl, hq⟩ := hX
   obtain ⟨r, hr, hp⟩ := hf t hq
-  exact ⟨r, by rw [bind_ok]; exact hr, hp⟩
+  exact ⟨r, by simp [hr], hp⟩
 
 /-- One pool's addresses added to `total`. -/
 theorem pool_step (p : server.config.Pool) (total : U64) (ht : total.val < 2 ^ 32) :
@@ -394,24 +391,54 @@ theorem pool_addresses_spec (pools : Slice server.config.Pool) :
   obtain ⟨r, hr, hrv⟩ := pool_addresses_loop_spec pools _ 0#u64 0#usize rfl (by simp) (by simp)
   exact ⟨r, hr, by rw [hrv]; simp [poolCount]⟩
 
-/-- `room_to_decline`: some pool leases `a`, or fewer rows in use than
-`declined_outside_max` hold addresses outside every pool. -/
+/-- The first `len` rows hold no row of `a` when `declined_row` finds none. -/
+theorem none_of_first {rows : List server.Declined} {len : Nat} {a : U32}
+    (hf : DhcpServerTable.FirstFrom rows len 0 (fun d => d.address = a) none) :
+    ∀ d ∈ rows.take len, d.address ≠ a := by
+  intro d hd
+  obtain ⟨j, hj, hjd⟩ := List.mem_iff_getElem.mp hd
+  simp only [List.length_take] at hj
+  rw [List.getElem_take] at hjd
+  rw [← hjd]
+  exact hf j (by omega) (Nat.zero_le _) (by omega)
+
+/-- `room_to_decline`: true when some pool leases `a`, a row in use already
+holds `a`, or fewer rows in use than `declined_outside_max` hold addresses
+outside every pool; false otherwise. -/
 theorem room_to_decline_spec {M B O D J : Type} (inst : server.Memory M B O D J)
     (s : server.Server M B O D J) (sd : Slice server.Declined)
     (hsd : core.convert.AsRef.as_ref inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst
       s.arenas.declined = ok sd) (hlen : s.declined_len.val ≤ sd.val.length) (a : U32) :
-    server.notice.Server.room_to_decline inst s a =
-      ok (!outside s.config.pools.val (ip a) ||
-        decide ((sd.val.take s.declined_len.val).countP
-          (fun d => outside s.config.pools.val (ip d.address)) < s.declined_outside_max.val)) := by
+    ∃ b, server.notice.Server.room_to_decline inst s a = ok b ∧
+      (b = false → outside s.config.pools.val (ip a) = true ∧
+        (∀ d ∈ sd.val.take s.declined_len.val, d.address ≠ a) ∧
+        s.declined_outside_max.val ≤ (sd.val.take s.declined_len.val).countP
+          (fun d => outside s.config.pools.val (ip d.address))) ∧
+      (b = true → outside s.config.pools.val (ip a) = false ∨
+        (∃ d ∈ sd.val.take s.declined_len.val, d.address = a) ∨
+        (sd.val.take s.declined_len.val).countP
+          (fun d => outside s.config.pools.val (ip d.address)) < s.declined_outside_max.val) := by
   unfold server.notice.Server.room_to_decline
   rw [leased_spec, bind_ok]
   cases ho : outside s.config.pools.val (ip a)
-  · simp
-  · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, Bool.false_or]
+  · refine ⟨true, by simp, fun h => Bool.noConfusion h, fun _ => Or.inl rfl⟩
+  · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
     rw [hsd, bind_ok]
-    obtain ⟨r, hr, hrv⟩ := outside_rows_spec sd s.declined_len s.config.pools hlen
-    rw [hr, bind_ok, ← hrv]
-    congr 1
+    obtain ⟨o, hro, hf⟩ := DhcpServerTable.declined_row_spec sd s.declined_len a hlen
+    rw [hro, bind_ok]
+    cases o with
+    | none =>
+      obtain ⟨r, hr, hrv⟩ := outside_rows_spec sd s.declined_len s.config.pools hlen
+      rw [hr, bind_ok]
+      refine ⟨_, rfl, fun h => ⟨trivial, none_of_first hf, ?_⟩, fun h => Or.inr (Or.inr ?_)⟩
+      · rw [← hrv]
+        simpa using h
+      · rw [← hrv]
+        simpa using h
+    | some p =>
+      obtain ⟨-, hpn, hpl, hpa, -⟩ := hf
+      refine ⟨true, rfl, fun h => Bool.noConfusion h, fun _ => Or.inr (Or.inl ⟨sd.val[p.val], ?_, hpa⟩)⟩
+      rw [List.mem_iff_getElem]
+      exact ⟨p.val, by simp; omega, by simp⟩
 
 end DhcpServerCount

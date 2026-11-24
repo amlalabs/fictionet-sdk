@@ -43,7 +43,7 @@ theorem ctrl_bounds (r : server.request.Request) (j : List U8) (w : List U8) (hw
     (ctrlItems r j w).length ≤ 4 ∧ usedOf (ctrlItems r j w) ≤ 7 + r.client_id.length.val := by
   unfold ctrlItems closingItems
   have hl : (DhcpServerStep.valueOf j r.client_id).length ≤ r.client_id.length.val :=
-    by simp
+    DhcpServerStep.valueOf_length_le j r.client_id
   split
   · simp [usedOf, msgText, hw] at hl ⊢; omega
   · simp [usedOf, msgText, hw]
@@ -148,6 +148,7 @@ theorem inform_reply_none (c : server.config.Config) (p : Usize) (k : server.Key
           have := hp.idLe
           split at hq <;> simp [msgText] at hq <;>
             rcases hq with rfl | rfl | rfl | rfl <;> simp [hwl]
+          all_goals exact le_trans (DhcpServerStep.valueOf_length_le _ _) this
         rcases hcode with hc | hc | ⟨hc, _⟩ | hc <;> rw [hc] <;> exact ⟨by decide, by decide, by decide, hlen⟩
       · obtain ⟨hw', hs⟩ := hparam q hq
         have hr := selected_range _ hs

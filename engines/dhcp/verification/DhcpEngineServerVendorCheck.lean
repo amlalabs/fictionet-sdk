@@ -65,7 +65,7 @@ carry option 43 values that do not scan as encapsulated options breaks the
 statement on the one-call run from `s0`. -/
 theorem refutes_raw : ¬ (srvVendorRfc @mutReceive) := by
   intro h
-  have hrun := h mem (lawful _) (lawful _) (lawful _) cfg arenas0 1000#u64 restored0 s0 new_ok 1
+  have hrun := h mem (lawful _) (lawful _) (lawful _) (lawful _) cfg arenas0 1000#u64 restored0 s0 new_ok 1
     (fun _ => s0) (fun _ => false) (fun _ => 0#u64) (fun _ => false) (fun _ => Slice.new U8)
     (fun _ => 0#u32) (fun _ => Slice.new U8) (fun _ => .Reply 247#usize dest0)
     (fun _ => offerWire) rfl
