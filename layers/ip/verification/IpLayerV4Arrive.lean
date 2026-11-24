@@ -128,7 +128,7 @@ private theorem v4_fragment_finish_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       owed := hinv_eff.owed, icmpCountHalf := hinv_eff.icmpCountHalf, icmpSize := hinv_eff.icmpSize,
       owedOk := hinv_eff.owedOk, limit := hinv_eff.limit, limit4 := hinv_eff.limit4,
       limitNow := hinv_eff.limitNow, paths := hinv_eff.paths,
-      sent4Atomic := hinv_eff.sent4Atomic, noIpsec := hinv_eff.noIpsec, heldNone := hinv_eff.heldNone, defaults := hinv_eff.defaults }
+      sent4Atomic := hinv_eff.sent4Atomic, heldNone := hinv_eff.heldNone, defaults := hinv_eff.defaults }
   have hnf_c : ∀ ssx, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r_cur.slots = ok ssx →
       ∀ (h : atIdx.val < ssx.val.length), (ssx.val[atIdx.val]'h).phase ≠ .Free := by
     intro ssx hssx h0; rw [hssc, Result.ok.injEq] at hssx; subst hssx
@@ -575,7 +575,7 @@ theorem v4_fragment_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         ∃ q1, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.frag4 t (wire p.val) (castOf link)) q1 ∧
           Nonempty (V4HeldData mem c e4 e6 g4 g6 s' q1) ∧ q1.sent4 = q.sent4 ∧ q1.errors6 = q.errors6)) := by
   have hstep_drop_frag : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.recv4 (wire p.val) (castOf link) .none) q :=
-    ⟨fun hc => hnwh hc.1.2.1, fun hc => hnwh hc.2.2.1, fun hc => hnwh hc.2.2.2.1, rfl⟩
+    ⟨fun hc => hnwh hc.1.2.1, fun hc => hnwh hc.2.2.1, rfl⟩
   have hlen_p : (wire p.val).length = p.length := wire_length p.val
   have hhl_tl : h.header_len.val ≤ h.total_len.val := by rw [hhl, htl]; exact hwf.2.2.2.1
   have htl_le : h.total_len.val ≤ p.length := by rw [htl, ← hlen_p]; exact hwf.2.2.2.2.1
@@ -872,7 +872,7 @@ theorem v4_fragment_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           owed := hinv_eff.owed, icmpCountHalf := hinv_eff.icmpCountHalf, icmpSize := hinv_eff.icmpSize,
           owedOk := hinv_eff.owedOk, limit := hinv_eff.limit, limit4 := hinv_eff.limit4,
           limitNow := hinv_eff.limitNow, paths := hinv_eff.paths,
-          sent4Atomic := hinv_eff.sent4Atomic, noIpsec := hinv_eff.noIpsec, heldNone := hinv_eff.heldNone, defaults := hinv_eff.defaults }⟩
+          sent4Atomic := hinv_eff.sent4Atomic, heldNone := hinv_eff.heldNone, defaults := hinv_eff.defaults }⟩
     -- Prefix reduction of `v4.fragment` up to `ends`:
     have hfrag_prefix : v4.fragment mem s now link p = (do
         let (b1, r1) ← reasm.Reassembly.ends mem r0 atIdx endU h.more_fragments
@@ -1476,8 +1476,7 @@ theorem v4_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   cases ot with
   | none =>
     have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.recv4 (wire p.val) (castOf link) .none) q :=
-      ⟨fun hc => htaken ⟨hc.1.1, hc.1.2.2.2⟩, fun hc => htaken ⟨hc.2.1, hc.2.2.2.2⟩,
-       fun hc => htaken ⟨hc.2.2.1, hc.2.2.2.2.2⟩, rfl⟩
+      ⟨fun hc => htaken ⟨hc.1.1, hc.1.2.2.2⟩, fun hc => htaken ⟨hc.2.1, hc.2.2.2.2⟩, rfl⟩
     exact ⟨.Done, s, by unfold v4.arrive; rw [hot, bind_ok], trivial, rfl,
       Or.inr ⟨.recv4 (wire p.val) (castOf link) .none, q, hstep, rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩,
         Or.inl ⟨rfl, rfl, Or.inl ⟨hinv, rfl, rfl⟩⟩⟩⟩
@@ -1492,7 +1491,7 @@ theorem v4_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     by_cases hac_not : ac = .Not
     · have hna : ¬ Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) := fun ha => hne_not.mpr ha hac_not
       have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.recv4 (wire p.val) (castOf link) .none) q :=
-        ⟨fun hc => hna hc.1.2.2.1, fun hc => hna hc.2.2.2.1, fun hc => hna hc.2.2.2.2.1, rfl⟩
+        ⟨fun hc => hna hc.1.2.2.1, fun hc => hna hc.2.2.2.1, rfl⟩
       have harr_not : v4.arrive mem s now link p = ok (.Done, s) := by
         unfold v4.arrive; refine step_bind hot ?_; refine step_bind hac ?_
         rw [hac_not]; simp only [bind_ok, ↓reduceIte]
