@@ -111,6 +111,7 @@ impl Interface {
                 routes: Routes::default(),
                 tcp_key: key_of_seed(config.random_seed),
                 draw: config.random_seed | 1,
+                dns_stream: fictionet_core::Stream::new(types::dns_key(config.random_seed)),
             },
             hardware: config.hardware_addr,
             stack,

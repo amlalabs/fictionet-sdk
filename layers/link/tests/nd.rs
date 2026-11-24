@@ -553,6 +553,33 @@ fn unreachability_detection_goes_stale_delay_probe_and_deletes() {
 }
 
 #[test]
+fn a_reachable_entry_past_reachable_time_ages_before_a_send() {
+    let mut l = assigned();
+    l.want(3000, &hop(YOU));
+    drain(&mut l, 3000);
+    let f = icmp6(
+        OURS,
+        PEER,
+        YOU,
+        ME,
+        255,
+        &na(false, true, true, YOU, Some(PEER)),
+    );
+    l.arrive(3000, Wire { bytes: &f });
+    assert_eq!(l.nd.entry(YOU).map(|e| e.reach), Some(Reach::Reachable));
+    let t = 3000 + l.nd.reachable_ms;
+    // IP's datagram at the deadline: the link's prepare runs first, so the
+    // entry is STALE (RFC 4861 7.3.3) when the datagram goes, and the send
+    // moves it to DELAY.
+    drain(&mut l, t);
+    assert_eq!(l.nd.entry(YOU).map(|e| e.reach), Some(Reach::Stale));
+    assert!(matches!(l.header(&hop(YOU)), Sending::Now(_)));
+    let mut out = vec![0; HEADER + 40];
+    l.wrap(t, &hop(YOU), &mut out);
+    assert_eq!(l.nd.entry(YOU).map(|e| e.reach), Some(Reach::Delay));
+}
+
+#[test]
 fn a_solicited_advertisement_in_probe_confirms() {
     let mut l = assigned();
     l.want(3000, &hop(YOU));
