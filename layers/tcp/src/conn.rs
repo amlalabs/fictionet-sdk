@@ -959,8 +959,9 @@ pub const DEFAULT_CHALLENGE_LIMIT: u32 = 100;
 
 /// The MSS this end offers on IPv4: 1460 octets of a 1500-octet MTU.
 pub const MSS_V4: u64 = 1460;
-/// The MSS this end offers on IPv6: 1440 octets of a 1500-octet MTU.
-pub const MSS_V6: u64 = 1440;
+/// The MSS this end offers on IPv6: 1220 octets of the 1280-octet RFC 8201
+/// section 1 minimum MTU (while `discover6 = false`).
+pub const MSS_V6: u64 = 1220;
 /// The default send MSS without an MSS option (RFC 9293 section 3.7.1).
 pub const DEFAULT_MSS_V4: u64 = 536;
 /// The same on IPv6 (RFC 8200 section 8.3).

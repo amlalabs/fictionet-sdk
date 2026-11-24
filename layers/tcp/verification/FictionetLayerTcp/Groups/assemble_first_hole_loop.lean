@@ -264,6 +264,7 @@ def arrive.Conn.recovery_ack
       {
         self1
           with
+          congestion := { self1.congestion with round_end := self1.send.max },
           send_cold :=
             {
               self1.send_cold

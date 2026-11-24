@@ -570,7 +570,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_status_or_setting
         rw [take_snoc_le tr e (by omega), take_snoc_le tr e (by omega)] at hout
         simp only [tr', List.length_append, List.length_singleton]
         rw [range_filter_snoc (by simp [e])]
-        refine le_trans (le_of_eq (congrArg (· * 2) (congrArg List.length ?_)))
+        refine le_trans (le_of_eq (congrArg List.length ?_))
           (hLossRec.2.1 i j s n x m ep hij hi hj hss hep hout)
         apply List.filter_congr
         intro k hk

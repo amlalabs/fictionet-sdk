@@ -92,11 +92,12 @@ public import FictionetLayerTcp.Groups.congestion_Cubic_INITIAL
 public import FictionetLayerTcp.Groups.conn_DEFAULT_CHALLENGE_LIMIT
 public import FictionetLayerTcp.Groups.conn_MIN_R2_SYN_MS
 public import FictionetLayerTcp.Groups.conn_DEFAULT_R1_MS
+public import FictionetLayerTcp.Groups.seq_le32
 public import FictionetLayerTcp.Groups.ring_wrap
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.seq_arm
 public import FictionetLayerTcp.Groups.conn_Conn_set_ack
-public import FictionetLayerTcp.Groups.seq_le32
+public import FictionetLayerTcp.Groups.arrive_Conn_update_window_scaled
 public import FictionetLayerTcp.Groups.ring_Ring_consume
 public import FictionetLayerTcp.Groups.conn_COLD_RX
 public import FictionetLayerTcp.Groups.congestion_open_ack

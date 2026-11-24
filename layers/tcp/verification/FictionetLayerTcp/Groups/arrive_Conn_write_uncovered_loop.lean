@@ -349,11 +349,18 @@ def arrive.Conn.arrive_text
     if takes_text && (seg.text > 0#usize)
     then
       do
-      let (whole1, self3) ←
-        arrive.Conn.take_text coreconvertAsRefBSliceU8Inst
+      let i ←
+        conn.Conn.receive_window coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst self1 seg bytes position
-      ok (self3, whole1)
+          coreconvertAsMutESliceRunInst self1
+      if i > 0#u64
+      then
+        let (whole1, self3) ←
+          arrive.Conn.take_text coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst self1 seg bytes position
+        ok (self3, whole1)
+      else ok (self1, false)
     else
       if takes_text
       then

@@ -805,7 +805,7 @@ theorem endpointTraceUntimed_snoc_dataUser {Secret : Type}
       rw [take_snoc_of_le (Nat.le_of_lt hltj), take_snoc_of_le (by omega)] at hocc
       rw [List.length_append, List.length_singleton]
       refine Nat.le_trans (Nat.le_of_eq ?_) (hLossRec.2.1 i j s n x m ep hij hi hj' hss hep hocc)
-      congr 2
+      congr 1
       rw [range_filter_snoc_lt tr.length _ (j - 1) (by omega) (fun k hk => by
         simp only [Bool.and_eq_true, decide_eq_true_eq] at hk; omega)]
       apply List.filter_congr

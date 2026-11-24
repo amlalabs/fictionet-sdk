@@ -29,6 +29,7 @@ def tx.Stack.needs_ip_drain (self : Stack) : Result Bool := do
     fictionet_layer_ip.reasm.Reassembly.wake
       IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
       self.ip.reasm
-  ok ((self.ip.host.icmp.len > 0#usize) || (i <= self.last_now))
+  ok (((self.ip.host.icmp.len > 0#usize) || (i <= self.last_now)) ||
+    (self.ip.host.want_wake <= self.last_now))
 
 end fictionet_stack

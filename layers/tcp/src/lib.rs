@@ -828,6 +828,9 @@ impl<M: Memory> Tcp<M> {
                             row.update_window_scaled(row.recv.next, row.send.una, offered);
                             if let Some((value, _)) = stamps
                                 && row.recv.next <= row.last_ack_sent
+                                && (seq::le32(row.ts_recent, value)
+                                    || sub0(row.now, row.recv_cold.ts_recent_at)
+                                        > arrive::TS_IDLE_LIMIT_MS)
                             {
                                 row.ts_recent = value;
                                 row.recv_cold.ts_recent_at = row.now;
@@ -865,6 +868,9 @@ impl<M: Memory> Tcp<M> {
                             row.update_window_scaled(row.recv.next, ack, offered);
                             if let Some((value, _)) = stamps
                                 && row.recv.next <= row.last_ack_sent
+                                && (seq::le32(row.ts_recent, value)
+                                    || sub0(row.now, row.recv_cold.ts_recent_at)
+                                        > arrive::TS_IDLE_LIMIT_MS)
                             {
                                 row.ts_recent = value;
                                 row.recv_cold.ts_recent_at = row.now;

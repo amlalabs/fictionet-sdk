@@ -455,11 +455,12 @@ structure RowMatchesInc {Bf Rn : Type}
       (v ≤ delivered → row.recv_cold.urgent_signaled = false))
   agreed_sync       : HasFourTuple row.state → row.state ≠ .SynSent →
     row.agreed.send_mss.val ≤
-      min inc.agreed.sendMss (match row.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1440) -
+      min inc.agreed.sendMss (match row.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
         (match row.agreed.stamps with | .On => 12 | .Off => 0) ∧
     inc.agreed.rcvShift = row.agreed.receive_shift.val ∧
     inc.agreed.sndShift = row.agreed.send_shift.val ∧
     inc.agreed.tsOk = (match row.agreed.stamps with | .On => true | .Off => false) ∧
+    inc.agreed.pawsEnabled = true ∧
     (TcpProtoSpec.established inc.agreed inc.proto = true →
       TcpProtoSpec.crossingSyns inc.proto = true →
       TcpProtoSpec.crossingOptionsSettled inc.proto = true)
@@ -467,6 +468,7 @@ structure RowMatchesInc {Bf Rn : Type}
     ∀ s1 ∈ TcpProtoSpec.ourSyns inc.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns inc.proto,
       s1.wsValues.isEmpty = s2.wsValues.isEmpty
   ts_sync           : HasFourTuple row.state → row.agreed.stamps = conn.Stamps.On →
+    (row.state ≠ .SynSent → (tsState inc.agreed inc.proto).isSome = true) ∧
     ∀ tc, tsState inc.agreed inc.proto = some tc →
       tc.st.tsRecent = UInt32.ofNat row.ts_recent.val ∧
       tc.st.lastAckSent = UInt32.ofNat row.last_ack_sent.val ∧
@@ -502,7 +504,7 @@ structure RowMatchesInc {Bf Rn : Type}
       c.smss = row.congestion.mss.val) ∧
     row.agreed.send_mss.val ≤ row.congestion.mss.val ∧
     row.congestion.mss.val ≤
-      min inc.agreed.sendMss (match row.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1440) -
+      min inc.agreed.sendMss (match row.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
         (match row.agreed.stamps with | .On => 12 | .Off => 0) ∧
     (row.congestion.duplicate_acks.val ≥ 3 ↔ dupAcks inc.agreed (entries inc.log) ≥ 3) ∧
     (row.congestion.duplicate_acks.val < 3 →
@@ -517,7 +519,7 @@ structure RowMatchesInc {Bf Rn : Type}
       ep.flight = row.send_cold.loss_flight.val ∧
       row.send.una.val ≤ row.congestion.recover.val + 1 ∧
       row.congestion.recover.val + 1 ≤ row.send.max.val ∧
-      row.send_cold.ep_seg_budget.val * 2 ≤ ep.segments ∧
+      row.send_cold.ep_seg_budget.val ≤ max (ep.segments / 2) 1 ∧
       row.send_cold.ep_seg_sent.val ≤ row.send_cold.ep_seg_budget.val ∧
       row.send.una.val ≤ row.send_cold.ep_round_end.val ∧
       row.send_cold.ep_round_end.val ≤ row.send.max.val ∧
@@ -560,7 +562,7 @@ structure RowMatchesInc {Bf Rn : Type}
           let caSum := (((List.range tr.length).filter (fun k => i < k ∧ k ≤ tr.length - 1)).map
             fun k => match tr[k]?, congestionNow (tr.take k) with
               | some (.congestion _ c), some pc =>
-                if cubicOn (tr.take k) = false ∧ pc.ssthresh < pc.cwnd ∧
+                if cubicOn (tr.take k) = false ∧ pc.ssthresh ≤ pc.cwnd ∧
                    inRecovery inc.agreed (tr.take k) = false
                 then c.cwnd - pc.cwnd else 0
               | _, _ => 0).sum
@@ -569,6 +571,7 @@ structure RowMatchesInc {Bf Rn : Type}
   ecn_sync          : HasFourTuple row.state →
     (ectEver inc.proto = true → row.agreed.ecn = .On) ∧
     (ecnMayMark inc.proto = true → row.agreed.ecn = .On) ∧
+    (ecnRequired inc.proto = true → row.agreed.ecn = .On) ∧
     (eceOn inc.proto = true ↔ row.ecn.ece_owed = true) ∧
     (cwrPending inc.agreed inc.proto = true → row.ecn.cwr_owed = true) ∧
     (row.ecn.cwr_owed = true → ectEver inc.proto = true →
@@ -825,6 +828,7 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       row.recv.irs.val ≤ row.recv.next.val ∧
       row.recv.next.val ≤ row.recv.edge.val ∧
       row.recv.edge.val - row.recv.next.val ≤ 1073741824 ∧
+      row.recv.edge.val - row.recv.next.val ≤ 65535 * 2 ^ row.agreed.receive_shift.val ∧
       row.recv.edge.val < seq.LIMIT.val - 1 ∧
       (RttProofs.config row.rtt_config).Valid ∧
       (RttProofs.tcp row.rtt).Bounded ∧
@@ -900,7 +904,7 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
           tc.st.tsRecent = UInt32.ofNat row.reopen.saved.ts_recent.val ∧
           tc.lastRecordMs = row.reopen.saved.ts_recent_at.val) ∧
       row.reopen.saved.agreed.send_mss.val ≤
-        min prev.agreed.sendMss (match row.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1440) -
+        min prev.agreed.sendMss (match row.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
           (match row.reopen.saved.agreed.stamps with | .On => 12 | .Off => 0) ∧
       prev.agreed.rcvShift = row.reopen.saved.agreed.receive_shift.val ∧
       prev.agreed.sndShift = row.reopen.saved.agreed.send_shift.val ∧
@@ -1181,7 +1185,7 @@ theorem finAt_of_rowsInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       row.send.una.val + row.send.buffer.len.val ≤ at'.val := by
   intro at' hfin hle
   have hwf := (hrows.slot_wf i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
-  have heq := (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 at' hfin).1 hle
+  have heq := (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 at' hfin).1 hle
   unfold textStart at heq
   omega
 

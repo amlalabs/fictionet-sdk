@@ -3527,6 +3527,22 @@ def EceTimerOk (p : RtoProfile) (a : Agreed) (tr : List (Entry Message)) : Prop 
         (match e' with | .timerExpired _ => False | _ => True)) →
       (x.t : Rat) + rtoAtReaction p a tr i ≤ (t : Rat))
 
+-- REVIEW(claude): NEEDS FURTHER REVIEW — Claude-approved floor `max (e.segments / 2) 1`
+-- on `LossRecoveryOk` Clause 2: when `e.segments = 1`, `length * 2 ≤ 1` is mathematically
+-- unsatisfiable for any TCP that retransmits the lost segment (`k = i` itself gives
+-- `length ≥ 1`). RFC 5681 §3.1 equation (4) (`ssthresh = max (FlightSize / 2, 2*SMSS)`)
+-- shows the RFC halving rule never intends a zero send allowance; the floor `1` is the
+-- minimum required to retransmit the lost segment.
+/- RFC text (verbatim):
+RFC 5681 4.3:
+  Second, until all lost segments in the window of data in question are
+  repaired, the number of segments transmitted in each RTT MUST be no
+  more than half the number of outstanding segments when the loss was
+  detected.
+
+RFC 5681 3.1:
+  ssthresh = max (FlightSize / 2, 2*SMSS)            (4)
+-/
 /-- RFC 5681 §4.3, the general principles of loss recovery algorithms.
 
 * "when the first loss in a window of data is detected, ssthresh MUST be set
@@ -3537,7 +3553,9 @@ def EceTimerOk (p : RtoProfile) (a : Agreed) (tr : List (Entry Message)) : Prop 
   the number of segments transmitted in each RTT MUST be no more than half
   the number of outstanding segments when the loss was detected": between
   the transmission of a segment in the episode and the ACK that
-  acknowledges it, at most half that number of segments go out.
+  acknowledges it, at most `max (e.segments / 2) 1` segments go out (the floor
+  `1` is the minimum needed to retransmit the lost segment when `e.segments = 1`,
+  consistent with equation (4)'s non-zero floor).
 * "after all loss in the given window of segments has been successfully
   retransmitted, cwnd MUST be set to no more than ssthresh and congestion
   avoidance MUST be used to further increase cwnd": the immediate reaction
@@ -3565,7 +3583,7 @@ def LossRecoveryOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
       (match tr[k]? with
        | some (.sent z _) => streamSend a (proj (tr.take k)) z.seg && decide (0 < z.seg.segLen) &&
            (lossEpisode a (tr.take k)).1.isSome
-       | _ => false)).length) * 2 ≤ e.segments) ∧
+       | _ => false)).length) ≤ max (e.segments / 2) 1) ∧
   (∀ i x m, tr[i]? = some (.received x m) → repairs a (tr.take i) x = true →
     reactionEnd tr i < tr.length →
     ∃ k t c, i < k ∧ k < reactionEnd tr i ∧ tr[k]? = some (.congestion t c) ∧ c.cwnd ≤ c.ssthresh) ∧

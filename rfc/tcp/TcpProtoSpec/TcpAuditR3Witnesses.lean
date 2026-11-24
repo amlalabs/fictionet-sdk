@@ -1579,8 +1579,157 @@ theorem m3_r1_split_neg_no_report : ¬ R1Ok ecfgM3 agreed m3NegNoReportTr := by
   rcases (show k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 by omega) with
     rfl | rfl | rfl | rfl | rfl <;> cases hrep
 
+/-! ## 2G Item 29: `LossRecoveryOk` Clause 2 `max (e.segments / 2) 1` floor -/
+
+def i29S1 : Tx := mkTx 12 1001 5001 fAck (data := [1, 2, 3, 4])
+def i29S2 : Tx := mkTx 13 1005 5001 fAck (data := [5, 6, 7, 8])
+def i29S3 : Tx := mkTx 14 1009 5001 fAck (data := [9, 10, 11, 12])
+def i29S4 : Tx := mkTx 15 1013 5001 fAck (data := [13, 14, 15, 16])
+def i29Retx1 : Tx := mkTx 21 1001 5001 fAck (data := [1, 2, 3, 4])
+def i29New1 : Tx := mkTx 22 1005 5001 fAck (data := [5, 6, 7, 8])
+def i29New4a : Tx := mkTx 22 1017 5001 fAck (data := [17, 18, 19, 20])
+def i29New4b : Tx := mkTx 23 1021 5001 fAck (data := [21, 22, 23, 24])
+def i29Ack1 : Rx := mkRx 30 5001 1005 fAck 5001
+def i29Ack4 : Rx := mkRx 30 5001 1017 fAck 5001
+
+def i29Pos1Tr : List (Entry Unit) :=
+  [.sent openSyn (sMore),         -- 0
+   .received peerSynAck (rMore),  -- 1
+   .sent synAckAck (sMore),       -- 2
+   .congestion 11 r3c6CwndInit,   -- 3
+   .sent i29S1 (sMore),           -- 4 (1 outstanding segment: e.segments = 1)
+   .lossDetected 20 1001,         -- 5
+   .congestion 20 r3c6CwndRed,    -- 6
+   .sent i29Retx1 (sMore),        -- 7 (1 fast retransmit allowed by floor 1)
+   .received i29Ack1 (rMore),     -- 8 (repairs episode)
+   .congestion 30 r3c6CwndRed,    -- 9
+   .user 31 .status]              -- 10
+
+def i29Neg1Tr : List (Entry Unit) :=
+  [.sent openSyn (sMore),         -- 0
+   .received peerSynAck (rMore),  -- 1
+   .sent synAckAck (sMore),       -- 2
+   .congestion 11 r3c6CwndInit,   -- 3
+   .sent i29S1 (sMore),           -- 4 (e.segments = 1)
+   .lossDetected 20 1001,         -- 5
+   .congestion 20 r3c6CwndRed,    -- 6
+   .sent i29Retx1 (sMore),        -- 7 (seg 1)
+   .sent i29New1 (sMore),         -- 8 (seg 2 -> 2 > max (1 / 2) 1 = 1!)
+   .received i29Ack1 (rMore),     -- 9
+   .congestion 30 r3c6CwndRed,    -- 10
+   .user 31 .status]              -- 11
+
+def i29Neg4Tr : List (Entry Unit) :=
+  [.sent openSyn (sMore),         -- 0
+   .received peerSynAck (rMore),  -- 1
+   .sent synAckAck (sMore),       -- 2
+   .congestion 11 r3c6CwndInit,   -- 3
+   .sent i29S1 (sMore),           -- 4
+   .sent i29S2 (sMore),           -- 5
+   .sent i29S3 (sMore),           -- 6
+   .sent i29S4 (sMore),           -- 7 (4 outstanding segments: e.segments = 4)
+   .lossDetected 20 1001,         -- 8
+   .congestion 20 r3c6CwndRed,    -- 9
+   .sent i29Retx1 (sMore),        -- 10 (seg 1)
+   .sent i29New4a (sMore),        -- 11 (seg 2)
+   .sent i29New4b (sMore),        -- 12 (seg 3 -> 3 > max (4 / 2) 1 = 2!)
+   .received i29Ack4 (rMore),     -- 13
+   .congestion 30 r3c6CwndRed,    -- 14
+   .user 31 .status]              -- 15
+
+/-- **2G Item 29 Positive:** With `e.segments = 1`, retransmitting 1 segment during
+recovery satisfies `LossRecoveryOk` (including Clause 2 `1 ≤ max (1 / 2) 1`). -/
+theorem item29_loss_recovery_floor_pos :
+    (lossEpisode agreed (i29Pos1Tr.take 7)).1 = some { recover := 1005, flight := 4, segments := 1 } ∧
+    LossRecoveryOk agreed i29Pos1Tr := by
+  refine ⟨rfl, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · -- Clause 1
+    intro i t y hi _ _
+    have hlt : i < 11 := (List.getElem?_eq_some_iff.1 hi).1
+    rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 ∨ i = 8 ∨ i = 9 ∨ i = 10 by omega) with
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      (dsimp only [i29Pos1Tr] at hi; try cases hi)
+    exact ⟨6, 20, r3c6CwndRed, by omega, by decide +kernel, rfl, by decide +kernel⟩
+  · -- Clause 2
+    intro i j s n x m e hij hs hr hss hep hocc
+    have hlti : i < 11 := (List.getElem?_eq_some_iff.1 hs).1
+    have hltj : j < 11 := (List.getElem?_eq_some_iff.1 hr).1
+    rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 ∨ i = 8 ∨ i = 9 ∨ i = 10 by omega) with
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      (dsimp only [i29Pos1Tr] at hs; try cases hs) <;>
+      try (change none = some e at hep; cases hep)
+    rcases (show j = 8 ∨ j = 9 ∨ j = 10 by omega) with rfl | rfl | rfl <;>
+      (dsimp only [i29Pos1Tr] at hr; try cases hr)
+    have heq : e = { recover := 1005, flight := 4, segments := 1 } := by
+      have h7 : (lossEpisode agreed (i29Pos1Tr.take 7)).1 = some { recover := 1005, flight := 4, segments := 1 } := rfl
+      rw [h7] at hep; exact Option.some.inj hep.symm
+    subst heq
+    decide +kernel
+  · -- Clause 3
+    intro i x m hi hrep _
+    have hlt : i < 11 := (List.getElem?_eq_some_iff.1 hi).1
+    rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 ∨ i = 8 ∨ i = 9 ∨ i = 10 by omega) with
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      (dsimp only [i29Pos1Tr] at hi; try cases hi)
+    · exact absurd hrep (by decide +kernel)
+    · exact ⟨9, 30, r3c6CwndRed, by omega, by decide +kernel, rfl, by decide +kernel⟩
+  · -- Clause 4
+    intro i x m hi hrep k t c hrek hk _ _ pc hpc
+    have hlti : i < 11 := (List.getElem?_eq_some_iff.1 hi).1
+    have hltk : k < 11 := (List.getElem?_eq_some_iff.1 hk).1
+    rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 ∨ i = 8 ∨ i = 9 ∨ i = 10 by omega) with
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      (dsimp only [i29Pos1Tr] at hi; try cases hi)
+    · exact absurd hrep (by decide +kernel)
+    · have hre : reactionEnd i29Pos1Tr 8 = 10 := by decide +kernel
+      rw [hre] at hrek
+      rcases (show k = 10 by omega) with rfl
+      cases hk
+  · -- Clause 5
+    intro i j s n x m hi hrep i' hii' hi'j hi'
+    have hlti : i < 11 := (List.getElem?_eq_some_iff.1 hi).1
+    rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 ∨ i = 8 ∨ i = 9 ∨ i = 10 by omega) with
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      (dsimp only [i29Pos1Tr] at hi; try cases hi)
+    · exact absurd hrep (by decide +kernel)
+    · have hlti' : i' < 11 := (List.getElem?_eq_some_iff.1 hi').1
+      rcases (show i' = 9 ∨ i' = 10 by omega) with rfl | rfl <;> cases hi'
+  · -- Clause 6
+    dsimp only
+    intro i t y hi _ h2
+    have hlt : i < 11 := (List.getElem?_eq_some_iff.1 hi).1
+    rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 ∨ i = 8 ∨ i = 9 ∨ i = 10 by omega) with
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      (dsimp only [i29Pos1Tr] at hi; try cases hi)
+    have hep : lossEpisode agreed (i29Pos1Tr.take 5) = (none, none) := rfl
+    rw [hep] at h2
+    rcases h2 with ⟨h1, _⟩ | ⟨_, w, hw, _⟩
+    · cases h1
+    · cases hw
+
+/-- **2G Item 29 Negative (a):** With `e.segments = 1`, sending 2 segments in one RTT
+during recovery violates `LossRecoveryOk` Clause 2 (`2 > max (1 / 2) 1 = 1`). -/
+theorem item29_loss_recovery_floor_neg_seg1 : ¬ LossRecoveryOk agreed i29Neg1Tr := by
+  intro h
+  have hcl := h.2.1 7 9 i29Retx1 sMore i29Ack1 rMore { recover := 1005, flight := 4, segments := 1 }
+    (by omega) rfl rfl (by decide +kernel) rfl ⟨1001, by decide +kernel, by decide +kernel, by decide +kernel⟩
+  revert hcl
+  decide +kernel
+
+/-- **2G Item 29 Negative (b):** With `e.segments = 4`, sending 3 segments in one RTT
+during recovery violates `LossRecoveryOk` Clause 2 (`3 > max (4 / 2) 1 = 2`). -/
+theorem item29_loss_recovery_floor_neg_seg4 : ¬ LossRecoveryOk agreed i29Neg4Tr := by
+  intro h
+  have hcl := h.2.1 10 13 i29Retx1 sMore i29Ack4 rMore { recover := 1017, flight := 16, segments := 4 }
+    (by omega) rfl rfl (by decide +kernel) rfl ⟨1001, by decide +kernel, by decide +kernel, by decide +kernel⟩
+  revert hcl
+  decide +kernel
+
 /-! ## Axiom Verification -/
 
+#print axioms item29_loss_recovery_floor_pos
+#print axioms item29_loss_recovery_floor_neg_seg1
+#print axioms item29_loss_recovery_floor_neg_seg4
 #print axioms r2_rto_step_ecn_pacing_pos
 #print axioms r2_rto_step_outstanding_neg
 #print axioms m3_r1_split_pos

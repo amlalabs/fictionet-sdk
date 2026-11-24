@@ -18,7 +18,7 @@ public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.seq_HALF
-public import FictionetLayerTcp.Groups.seq_le32
+public import FictionetLayerTcp.Groups.arrive_Conn_update_window_scaled
 public import FictionetLayerTcp.Groups.congestion_icbrt_loop
 public import FictionetLayerTcp.Groups.conn_MSL_MS
 public import FictionetLayerTcp.Groups.arrive_Conn_init_recovery_budget
@@ -305,16 +305,9 @@ def arrive.Conn.arrive_ack
           let self2 ←
             if (self1.send.una < ack) && (ack <= self1.send.max)
             then
-              do
-              let (e1, b5) ←
-                match self1.agreed.ecn with
-                | conn.Ecn.Off => ok (conn.Ecn.Off, false)
-                | conn.Ecn.On => ok (conn.Ecn.On, true)
               arrive.Conn.advance_una_inner coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                coreconvertAsMutESliceRunInst
-                { self1 with agreed := { self1.agreed with ecn := e1 } } ack
-                seg.stamps (b5 && b4)
+                coreconvertAsMutESliceRunInst self1 ack seg.stamps (b3 && b4)
             else
               do
               let b5 ← arrive.has seg.flags arrive.FIN
@@ -323,7 +316,7 @@ def arrive.Conn.arrive_ack
               then
                 arrive.Conn.duplicate coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                  coreconvertAsMutESliceRunInst self1 seg.window
+                  coreconvertAsMutESliceRunInst self1 seg.window (b3 && b4)
               else ok self1
           let self3 ←
             if (self1.send.una <= ack) && (ack <= self2.send.max)
@@ -450,16 +443,9 @@ def arrive.Conn.arrive_ack
         let self2 ←
           if (self1.send.una < ack) && (ack <= self1.send.max)
           then
-            do
-            let (e1, b4) ←
-              match self1.agreed.ecn with
-              | conn.Ecn.Off => ok (conn.Ecn.Off, false)
-              | conn.Ecn.On => ok (conn.Ecn.On, true)
             arrive.Conn.advance_una_inner coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst
-              { self1 with agreed := { self1.agreed with ecn := e1 } } ack
-              seg.stamps (b4 && b3)
+              coreconvertAsMutESliceRunInst self1 ack seg.stamps (b2 && b3)
           else
             do
             let b4 ← arrive.has seg.flags arrive.FIN
@@ -468,7 +454,7 @@ def arrive.Conn.arrive_ack
             then
               arrive.Conn.duplicate coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                coreconvertAsMutESliceRunInst self1 seg.window
+                coreconvertAsMutESliceRunInst self1 seg.window (b2 && b3)
             else ok self1
         let self3 ←
           if (self1.send.una <= ack) && (ack <= self2.send.max)
