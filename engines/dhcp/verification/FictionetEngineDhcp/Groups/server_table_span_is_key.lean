@@ -101,7 +101,8 @@ def server.select.later_pick
   let p ← server.select.stored_pick ctx.binding code
   let stored ← server.select.differs ctx p code
   let client ← server.select.client_pick ctx.config ctx.pool ctx.key code
-  let «class» ← server.select.class_pick ctx.config ctx.request code
+  let «class» ←
+    server.select.class_pick ctx.config ctx.request ctx.joined code
   let p1 ← server.select.subnet_pick ctx.config ctx.pool code
   let subnet ← server.select.differs ctx p1 code
   let p2 ← server.select.or «class» subnet

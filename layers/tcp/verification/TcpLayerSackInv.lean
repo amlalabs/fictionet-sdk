@@ -1057,18 +1057,23 @@ private theorem refresh_cold_mask_preserves {B E : Type}
     c'.sacked = c.sacked ∧ c'.send = c.send ∧ c'.recv = c.recv ∧ c'.state = c.state := by
   unfold conn.Conn.refresh_cold_mask at h
   -- `refresh_cold_mask` only updates `cold_mask` (with `match` arms returning copies of fields).
-  obtain ⟨tx, -, h⟩ := bind_ok_inv h
-  obtain ⟨rx, -, h⟩ := bind_ok_inv h
-  obtain ⟨i, -, h⟩ := bind_ok_inv h
-  obtain ⟨i1, -, h⟩ := bind_ok_inv h
-  obtain ⟨i2, -, h⟩ := bind_ok_inv h
-  obtain ⟨i3, -, h⟩ := bind_ok_inv h
-  obtain ⟨i4, -, h⟩ := bind_ok_inv h
-  obtain ⟨i5, -, h⟩ := bind_ok_inv h
-  obtain ⟨i6, -, h⟩ := bind_ok_inv h
-  obtain ⟨i7, -, h⟩ := bind_ok_inv h
-  obtain ⟨i8, -, h⟩ := bind_ok_inv h
-  obtain ⟨i9, -, h⟩ := bind_ok_inv h
+  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
+  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
+  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
+  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
+  obtain ⟨⟨s, _⟩, hs, h⟩ := bind_ok_inv h
+  have hs_eq : s = c.state := by
+    cases hx : c.state <;> rw [hx] at hs <;> exact (Prod.mk.inj (ok_inj hs)).1.symm
+  subst hs_eq
+  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain rfl := ok_inj h
   exact ⟨rfl, rfl, rfl, rfl⟩
 

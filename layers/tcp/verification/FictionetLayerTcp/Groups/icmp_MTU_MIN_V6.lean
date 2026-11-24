@@ -9,7 +9,7 @@ public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.arrive_TIMESTAMPS_LEN
-public import FictionetLayerTcp.Groups.seq_CYCLE
+public import FictionetLayerTcp.Groups.seq_HALF
 public import FictionetLayerTcp.Groups.icmp_Reading
 public import FictionetLayerTcp.Groups.icmp_Effect
 public import FictionetLayerTcp.Groups.icmp_MTU_MIN_V4

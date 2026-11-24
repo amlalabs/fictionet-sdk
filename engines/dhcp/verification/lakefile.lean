@@ -23,6 +23,8 @@ package engineDhcp where
 
 @[default_target] lean_lib DhcpEngineServerInv
 
+@[default_target] lean_lib DhcpEngineServerCount
+
 @[default_target] lean_lib DhcpEngineServerRun
 
 @[default_target] lean_lib DhcpEngineServerStep

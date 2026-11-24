@@ -20,14 +20,16 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::server::{fictionet_engine_dhcp::server::Server<'c, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined>}::bindings]:
+/-- [fictionet_engine_dhcp::server::{fictionet_engine_dhcp::server::Server<'c, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Joined>}::bindings]:
     Source: 'engines/dhcp/src/server.rs'
     Visibility: public -/
 def server.Server.bindings
   {M : Type _} {Clause0_Bindings : Type _} {Clause0_Offers : Type _}
-  {Clause0_Declined : Type _} (MemoryInst : server.Memory M Clause0_Bindings
-  Clause0_Offers Clause0_Declined)
-  (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined) :
+  {Clause0_Declined : Type _} {Clause0_Joined : Type _} (MemoryInst :
+  server.Memory M Clause0_Bindings Clause0_Offers Clause0_Declined
+  Clause0_Joined)
+  (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined
+  Clause0_Joined) :
   Result (Slice server.Binding)
   := do
   let s ←

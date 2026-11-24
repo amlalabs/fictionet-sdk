@@ -40,7 +40,7 @@
 //! - A listening socket becomes the connection of the first SYN it takes,
 //!   as smoltcp's does, and returns to LISTEN when that connection is
 //!   reset in SYN-RECEIVED.
-//! - The MSS offered is 1460 on IPv4 and 1440 on IPv6; window scaling is
+//! - The MSS offered is 1460 on IPv4 and 1220 on IPv6; window scaling is
 //!   offered when the receive buffer is larger than 65535 octets, and
 //!   timestamps when enabled via `set_tsval_generator` (off by default,
 //!   matching smoltcp).

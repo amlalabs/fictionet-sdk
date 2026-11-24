@@ -29,8 +29,8 @@ namespace fictionet_engine_dhcp
     Source: 'engines/dhcp/src/server/request.rs' -/
 structure server.request.Octets where
   present : Bool
+  start : Std.Usize
   length : Std.Usize
-  bytes : Array Std.U8 255#usize
 
 /-- [fictionet_engine_dhcp::server::request::Request]
     Source: 'engines/dhcp/src/server/request.rs' -/
@@ -49,23 +49,27 @@ structure server.request.Request where
     Source: 'engines/dhcp/src/server/request.rs'
     Visibility: public -/
 def server.request.Octets.value
-  (self : server.request.Octets) : Result (Slice Std.U8) := do
-  core.array.Array.index (core.ops.index.IndexSlice
-    (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) self.bytes
-    { «end» := self.length }
+  (self : server.request.Octets) (joined : Slice Std.U8) :
+  Result (Slice Std.U8)
+  := do
+  let i ← self.start + self.length
+  core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
+    Std.U8) joined { start := self.start, «end» := i }
 
 /-- [fictionet_engine_dhcp::server::request::{fictionet_engine_dhcp::server::request::Request}::key]:
     Source: 'engines/dhcp/src/server/request.rs'
     Visibility: public -/
 def server.request.Request.key
-  (self : server.request.Request) : Result server.Key := do
+  (self : server.request.Request) (joined : Slice Std.U8) :
+  Result server.Key
+  := do
   if self.client_id.present
   then
     let (s, index_mut_back) ←
       core.array.Array.index_mut (core.ops.index.IndexMutSlice
         (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8))
         server.Key.EMPTY.octets { «end» := self.client_id.length }
-    let s1 ← server.request.Octets.value self.client_id
+    let s1 ← server.request.Octets.value self.client_id joined
     let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
     let a := index_mut_back s2
     ok

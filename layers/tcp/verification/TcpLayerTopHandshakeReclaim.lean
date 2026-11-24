@@ -453,8 +453,19 @@ theorem endpointTraceUntimed_and_noPending_snoc_reclaim_or_abort
       obtain ⟨⟨k1, t1, h1a, h1b, hk1⟩, hrep⟩ := hR1 i j x m z n y hij hi hj hss1 hocc1 hss2 hocc2 hreach hpa hmid'
       refine ⟨⟨k1, t1, h1a, h1b, by rwa [getElem?_snoc_lt (by omega)]⟩, fun hron => ?_⟩
       rw [take_snoc_le tr e (by omega)] at hron
-      obtain ⟨k2, t2, h2a, h2b, hk2⟩ := hrep hron
-      exact ⟨k2, t2, h2a, h2b, by rwa [getElem?_snoc_lt (by omega)]⟩
+      obtain ⟨k2, t2, h2s, h2r, hk2⟩ := hrep hron
+      have hk2lt : k2 < tr.length := by have := h2s.1; omega
+      refine ⟨k2, t2, ⟨h2s.1, ?_, ?_⟩, by rw [take_snoc_le tr e (by omega : k2 ≤ tr.length)]; exact h2r,
+        by rwa [getElem?_snoc_lt hk2lt]⟩
+      · intro l hkl hlj
+        rw [take_snoc_le tr e (by omega : l ≤ tr.length),
+          take_snoc_le tr e (by omega : j ≤ tr.length)]
+        exact h2s.2.1 l hkl hlj
+      · intro l r m hkl hlj hl ha hp
+        rw [getElem?_snoc_lt (by omega)] at hl
+        rw [take_snoc_le tr e (by omega : l ≤ tr.length),
+          take_snoc_le tr e (by omega : l + 1 ≤ tr.length)]
+        exact h2s.2.2 l r m hkl hlj hl ha hp
     -- R2Ok
     · refine ⟨fun j z n hj hss y hocc hout r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩
       · have hjlt := lt_of_getElem?_snoc_ne hj (hne_sent z n).symm
@@ -738,7 +749,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_reclaim_or_abort
         rw [take_snoc_le tr e (by omega), take_snoc_le tr e (by omega)] at hout
         simp only [tr', List.length_append, List.length_singleton]
         rw [range_filter_snoc (by rcases he_kind with rfl | rfl <;> simp)]
-        refine le_trans (le_of_eq (congrArg (· * 2) (congrArg List.length ?_)))
+        refine le_trans (le_of_eq (congrArg List.length ?_))
           (hLossRec.2.1 i j s n x m ep hij hi hj hss hep hout)
         apply List.filter_congr
         intro k hk

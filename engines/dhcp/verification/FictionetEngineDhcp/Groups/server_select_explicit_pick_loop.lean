@@ -62,7 +62,8 @@ def server.select.requested_pick
   Result server.select.Pick
   := do
   let client ← server.select.client_pick ctx.config ctx.pool ctx.key code
-  let «class» ← server.select.class_pick ctx.config ctx.request code
+  let «class» ←
+    server.select.class_pick ctx.config ctx.request ctx.joined code
   let subnet ← server.select.subnet_pick ctx.config ctx.pool code
   let stored ← server.select.stored_pick ctx.binding code
   let explicit ← server.select.explicit_pick ctx.config code
