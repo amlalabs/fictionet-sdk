@@ -13,6 +13,7 @@ public import FictionetProtoIp.Groups.ipv4_Header
 public import FictionetProtoIp.Groups.ipv4_rejoin
 public import FictionetLayerIp.Groups.reasm_Version
 public import FictionetLayerIp.Groups.Cidr4
+public import FictionetLayerIp.Groups.icmp_Icmp_on_path4
 public import FictionetLayerIp.Groups.mask4
 public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.Host_tick
@@ -114,83 +115,84 @@ def v4.handle_redirect
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes)
   := do
-  if host.icmp.len > 0#usize
+  let i := Slice.len message
+  if i < 28#usize
   then ok host
   else
-    let i := Slice.len message
-    if i < 28#usize
+    let code ← Slice.index_usize message 1#usize
+    if code > 3#u8
     then ok host
     else
-      let code ← Slice.index_usize message 1#usize
-      if code > 3#u8
+      let i1 ← Slice.index_usize message 4#usize
+      let i2 ← Slice.index_usize message 5#usize
+      let i3 ← Slice.index_usize message 6#usize
+      let i4 ← Slice.index_usize message 7#usize
+      let gateway ←
+        lift (core.num.U32.from_be_bytes
+          (Array.make 4#usize [ i1, i2, i3, i4 ]))
+      let q ←
+        core.slice.index.Slice.index
+          (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) message
+          { start := 8#usize }
+      let i5 := Slice.len q
+      let i6 ← Slice.index_usize q 0#usize
+      let i7 ← i6 >>> 4#i32
+      let i8 ← lift (i6 &&& 15#u8)
+      let i9 := Slice.len q
+      let i10 ← lift (i6 &&& 15#u8)
+      let i11 ← lift (UScalar.cast .Usize i10)
+      let i12 ← i11 * 4#usize
+      if (((i5 < 20#usize) || (i7 != 4#u8)) || (i8 < 5#u8)) || (i9 < i12)
       then ok host
       else
-        let i1 ← Slice.index_usize message 4#usize
-        let i2 ← Slice.index_usize message 5#usize
-        let i3 ← Slice.index_usize message 6#usize
-        let i4 ← Slice.index_usize message 7#usize
-        let gateway ←
-          lift (core.num.U32.from_be_bytes
-            (Array.make 4#usize [ i1, i2, i3, i4 ]))
-        let q ←
-          core.slice.index.Slice.index
-            (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) message
-            { start := 8#usize }
-        let i5 := Slice.len q
-        let i6 ← Slice.index_usize q 0#usize
-        let i7 ← i6 >>> 4#i32
-        let i8 ← lift (i6 &&& 15#u8)
-        let i9 := Slice.len q
-        let i10 ← lift (i6 &&& 15#u8)
-        let i11 ← lift (UScalar.cast .Usize i10)
-        let i12 ← i11 * 4#usize
-        if (((i5 < 20#usize) || (i7 != 4#u8)) || (i8 < 5#u8)) || (i9 < i12)
-        then ok host
-        else
-          let b ← v4.on_arrival_net memoryMemoryInst host gateway
-          if b
-          then
-            let q_tos ← Slice.index_usize q 1#usize
-            let i13 ← Slice.index_usize q 12#usize
-            let i14 ← Slice.index_usize q 13#usize
-            let i15 ← Slice.index_usize q 14#usize
-            let i16 ← Slice.index_usize q 15#usize
-            let q_src ←
-              lift (core.num.U32.from_be_bytes
-                (Array.make 4#usize [ i13, i14, i15, i16 ]))
-            let i17 ← Slice.index_usize q 16#usize
-            let i18 ← Slice.index_usize q 17#usize
-            let i19 ← Slice.index_usize q 18#usize
-            let i20 ← Slice.index_usize q 19#usize
-            let q_dst ←
-              lift (core.num.U32.from_be_bytes
-                (Array.make 4#usize [ i17, i18, i19, i20 ]))
-            let b1 ← Host.is_direct4 memoryMemoryInst host q_src q_dst
-            if b1
-            then ok host
-            else
-              let o ←
-                Host.next_hop4_for_at memoryMemoryInst host q_src q_dst q_tos
-                  host.now
-              match o with
-              | none => ok host
-              | some hop =>
-                if hop != sender
-                then ok host
-                else
-                  ok
-                    {
-                      host
-                        with
-                        last4 := (0#u32, none),
-                        last4_until := core.num.U64.MAX,
-                        redirect4_src := q_src,
-                        redirect4_dst := q_dst,
-                        redirect4_tos := q_tos,
-                        redirect4_set := true,
-                        redirect4_gw := gateway
-                    }
-          else ok host
+        let b ← v4.on_arrival_net memoryMemoryInst host gateway
+        if b
+        then
+          let q_tos ← Slice.index_usize q 1#usize
+          let i13 ← Slice.index_usize q 12#usize
+          let i14 ← Slice.index_usize q 13#usize
+          let i15 ← Slice.index_usize q 14#usize
+          let i16 ← Slice.index_usize q 15#usize
+          let q_src ←
+            lift (core.num.U32.from_be_bytes
+              (Array.make 4#usize [ i13, i14, i15, i16 ]))
+          let i17 ← Slice.index_usize q 16#usize
+          let i18 ← Slice.index_usize q 17#usize
+          let i19 ← Slice.index_usize q 18#usize
+          let i20 ← Slice.index_usize q 19#usize
+          let q_dst ←
+            lift (core.num.U32.from_be_bytes
+              (Array.make 4#usize [ i17, i18, i19, i20 ]))
+          let b1 ← Host.is_direct4 memoryMemoryInst host q_src q_dst
+          if b1
+          then ok host
+          else
+            let o ←
+              Host.next_hop4_for_at memoryMemoryInst host q_src q_dst q_tos
+                host.now
+            match o with
+            | none => ok host
+            | some hop =>
+              if hop != sender
+              then ok host
+              else
+                let i21 ←
+                  icmp.Icmp.reroute4 memoryMemoryInst host.icmp q_src q_dst
+                    q_tos gateway
+                ok
+                  {
+                    host
+                      with
+                      last4 := (0#u32, none),
+                      icmp := i21,
+                      last4_until := core.num.U64.MAX,
+                      redirect4_src := q_src,
+                      redirect4_dst := q_dst,
+                      redirect4_tos := q_tos,
+                      redirect4_set := true,
+                      redirect4_gw := gateway
+                  }
+        else ok host
 
 /-- [fictionet_layer_ip::v4::reassembled]:
     Source: 'layers/ip/src/v4.rs' -/
