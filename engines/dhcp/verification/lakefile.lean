@@ -117,6 +117,12 @@ package engineDhcp where
 
 @[default_target] lean_lib DhcpEngineServerCheck
 
+@[default_target] lean_lib DhcpEngineServerShould
+
+@[default_target] lean_lib DhcpEngineServerShouldRfc
+
+@[default_target] lean_lib DhcpEngineServerShouldCheck
+
 @[default_target] lean_lib DhcpEngineServerTimes
 
 @[default_target] lean_lib DhcpEngineServerTimerPick
