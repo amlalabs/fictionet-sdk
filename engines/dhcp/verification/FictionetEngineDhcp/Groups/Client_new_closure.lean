@@ -3,18 +3,19 @@ module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue
 public import FictionetProtoDhcp.Groups.dhcp_Index
-public import FictionetProtoDhcp.Groups.dhcp_MAX_MESSAGE
 public import FictionetEngineDhcp.Groups.BROADCAST
-public import FictionetEngineDhcp.Groups.Value
 public import FictionetEngineDhcp.Groups.Offer
 public import FictionetEngineDhcp.Groups.Phase
 public import FictionetEngineDhcp.Groups.Notice
-public import FictionetEngineDhcp.Groups.HostContext
-public import FictionetEngineDhcp.Groups.Client
-public import FictionetEngineDhcp.Groups.without_lease_codes_loop
+public import FictionetEngineDhcp.Groups.ClientId
+public import FictionetEngineDhcp.Groups.Memory
+public import FictionetEngineDhcp.Groups.Layout
+public import FictionetEngineDhcp.Groups.Arenas
 public import FictionetEngineDhcp.Groups.fallback_row_loop
 public import FictionetEngineDhcp.Groups.client_default
 public import FictionetEngineDhcp.Groups.fallback_sound
+public import FictionetEngineDhcp.Groups.value_inside
+public import FictionetEngineDhcp.Groups.sound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -32,75 +33,100 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::new::{closure}]
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::new::{closure}]
     Source: 'engines/dhcp/src/lib.rs' -/
 @[reducible]
-def Client.new.closure (B : Type _) (OFFERS : Std.Usize) (OUT : Std.Usize) :=
+def Client.new.closure (B : Type _) (M : Type _) (Clause2_Values : Type _)
+  (Clause2_Defaults : Type _) (Clause2_Vendors : Type _) (Clause2_Scratch :
+  Type _) (OFFERS : Std.Usize) (OUT : Std.Usize) :=
 Unit
 
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<fictionet_engine_dhcp::Offer<B>>> for fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::new::{closure}<B, OFFERS, OUT>}::call_mut]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<fictionet_engine_dhcp::Offer<B>>> for fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, OFFERS, OUT>[TraitClause2]}::new::{closure}<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::call_mut]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionOffer.call_mut
-  {B : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B)
-  (c : Client.new.closure B OFFERS OUT) (tupled_args : Std.Usize) :
-  Result ((Option (Offer B)) × (Client.new.closure B OFFERS OUT))
+  {B : Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults :
+  Type _} {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} {OFFERS :
+  Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch)
+  (c : Client.new.closure B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) (tupled_args : Std.Usize) :
+  Result ((Option (Offer B)) × (Client.new.closure B M Clause2_Values
+    Clause2_Defaults Clause2_Vendors Clause2_Scratch OFFERS OUT))
   := do
   ok (none, c)
 
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<fictionet_engine_dhcp::Offer<B>>> for fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::new::{closure}<B, OFFERS, OUT>}::call_once]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<fictionet_engine_dhcp::Offer<B>>> for fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, OFFERS, OUT>[TraitClause2]}::new::{closure}<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::call_once]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def
   Client.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionOffer.call_once
-  {B : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B)
-  (c : Client.new.closure B OFFERS OUT) (i : Std.Usize) :
+  {B : Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults :
+  Type _} {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} {OFFERS :
+  Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch)
+  (c : Client.new.closure B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) (i : Std.Usize) :
   Result (Option (Offer B))
   := do
   let (o, _) ←
     Client.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionOffer.call_mut
-      coreconvertAsRefBSliceU8Inst corecloneCloneInst c i
+      coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst c i
   ok o
 
-/-- Trait implementation: [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<fictionet_engine_dhcp::Offer<B>>> for fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::new::{closure}<B, OFFERS, OUT>}]
+/-- Trait implementation: [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<fictionet_engine_dhcp::Offer<B>>> for fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, OFFERS, OUT>[TraitClause2]}::new::{closure}<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}]
     Source: 'engines/dhcp/src/lib.rs' -/
 @[reducible]
 def Client.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionOffer {B :
-  Type _} (OFFERS : Std.Usize) (OUT : Std.Usize) (coreconvertAsRefBSliceU8Inst
-  : core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) : core.ops.function.FnOnce (Client.new.closure B OFFERS OUT) Std.Usize
+  Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults : Type _}
+  {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} (OFFERS : Std.Usize)
+  (OUT : Std.Usize) (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (corecloneCloneInst : core.clone.Clone B) (MemoryInst : Memory M
+  Clause2_Values Clause2_Defaults Clause2_Vendors Clause2_Scratch) :
+  core.ops.function.FnOnce (Client.new.closure B M Clause2_Values
+  Clause2_Defaults Clause2_Vendors Clause2_Scratch OFFERS OUT) Std.Usize
   (Option (Offer B)) := {
   call_once :=
     Client.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionOffer.call_once
-    coreconvertAsRefBSliceU8Inst corecloneCloneInst
+    coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
 }
 
-/-- Trait implementation: [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<fictionet_engine_dhcp::Offer<B>>> for fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::new::{closure}<B, OFFERS, OUT>}]
+/-- Trait implementation: [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<fictionet_engine_dhcp::Offer<B>>> for fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, OFFERS, OUT>[TraitClause2]}::new::{closure}<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}]
     Source: 'engines/dhcp/src/lib.rs' -/
 @[reducible]
 def Client.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionOffer {B :
-  Type _} (OFFERS : Std.Usize) (OUT : Std.Usize) (coreconvertAsRefBSliceU8Inst
-  : core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) : core.ops.function.FnMut (Client.new.closure B OFFERS OUT) Std.Usize
+  Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults : Type _}
+  {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} (OFFERS : Std.Usize)
+  (OUT : Std.Usize) (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (corecloneCloneInst : core.clone.Clone B) (MemoryInst : Memory M
+  Clause2_Values Clause2_Defaults Clause2_Vendors Clause2_Scratch) :
+  core.ops.function.FnMut (Client.new.closure B M Clause2_Values
+  Clause2_Defaults Clause2_Vendors Clause2_Scratch OFFERS OUT) Std.Usize
   (Option (Offer B)) := {
   FnOnceInst :=
     Client.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionOffer OFFERS
-    OUT coreconvertAsRefBSliceU8Inst corecloneCloneInst
+    OUT coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
   call_mut :=
     Client.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionOffer.call_mut
-    coreconvertAsRefBSliceU8Inst corecloneCloneInst
+    coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
 }
 
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::new]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::new]:
     Source: 'engines/dhcp/src/lib.rs'
     Visibility: public -/
 def Client.new
-  {B : Type _} (OFFERS : Std.Usize) (OUT : Std.Usize)
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (config : ClientConfig) :
-  Result (Option (Client B OFFERS OUT))
+  {B : Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults :
+  Type _} {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} (OFFERS :
+  Std.Usize) (OUT : Std.Usize) (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch) (config : ClientConfig)
+  (arenas : Arenas M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch) :
+  Result (Option (Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+    Clause2_Scratch OFFERS OUT))
   := do
   if OFFERS = 0#usize
   then ok none
@@ -108,66 +134,77 @@ def Client.new
     let b ← sound config OUT
     if b
     then
-      let fallback ← host_fallback config.defaults config.host
-      let (o, prl_filtered) ←
-        match config.prl with
-        | none => ok (none, none)
-        | some list =>
-          do
-          let s := alloc.vec.Vec.deref list
-          let v ← without_lease_codes s
-          ok (config.prl, some v)
-      let s := alloc.vec.Vec.deref fallback
-      let i ← fallback_row s 28#u8
-      let i1 := alloc.vec.Vec.len fallback
-      let s1 := alloc.vec.Vec.deref fallback
-      let fallback_mask ← first_mask s1
-      let a ←
-        core.array.from_fn OFFERS
-          (Client.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionOffer
-          OFFERS OUT coreconvertAsRefBSliceU8Inst corecloneCloneInst) ()
-      let q ← fictionet_core.queue.Queue.new (Output B) OUT
-      let i2 ← fictionet_proto_dhcp.dhcp.Index.new
-      let v ←
-        alloc.vec.from_elem core.clone.CloneU8 0#u8
-          fictionet_proto_dhcp.dhcp.MAX_MESSAGE
-      ok (some
-        {
-          now := 0#u64,
-          next_at := none,
-          choose_at := none,
-          phase := Phase.Stopped,
-          xid := 0#u32,
-          last_xid := none,
-          entropy_index := 0#u64,
-          tries := 0#u64,
-          started_at := 0#u64,
-          request_at := 0#u64,
-          discover_secs := 0#u16,
-          discover_destination := BROADCAST,
-          known_tried := false,
-          discover_sent := false,
-          reboot_rejected := false,
-          inform_address := none,
-          previous_address := none,
-          offer_count := 0#usize,
-          lease := none,
-          candidate := none,
-          chosen := none,
-          remembered := none,
-          releasing := none,
-          release_ahead := 0#usize,
-          offers := a,
-          outputs := q,
-          config :=
-            { config with prl := o, defaults := (alloc.vec.Vec.new Parameter) },
-          fallback,
-          prl_filtered,
-          fallback_broadcast := (i < i1),
-          fallback_mask,
-          index := i2,
-          scratch := v
-        })
+      let defaults ←
+        MemoryInst.coreconvertAsRefSelf_DefaultsSliceParameterInst.as_ref
+          arenas.defaults
+      let b1 ← fallback_sound config defaults
+      if b1
+      then
+        let s ←
+          MemoryInst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref
+            arenas.values
+        let s1 ←
+          MemoryInst.coreconvertAsRefSelf_VendorsSliceSpanInst.as_ref
+            arenas.vendors
+        let b2 ← spans_inside config s defaults s1
+        if b2
+        then
+          let need ← layout config
+          let s2 ←
+            MemoryInst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref
+              arenas.scratch
+          let i := Slice.len s2
+          if i < need.scratch_bytes
+          then ok none
+          else
+            let host_rows ← catalog_rows defaults config.host
+            let i1 ← fallback_row defaults 28#u8
+            let i2 := Slice.len defaults
+            let fallback_mask ← first_mask defaults
+            let a ←
+              core.array.from_fn OFFERS
+                (Client.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionOffer
+                OFFERS OUT coreconvertAsRefBSliceU8Inst corecloneCloneInst
+                MemoryInst) ()
+            let q ← fictionet_core.queue.Queue.new (Output B) OUT
+            let i3 ← fictionet_proto_dhcp.dhcp.Index.new
+            ok (some
+              {
+                now := 0#u64,
+                next_at := none,
+                choose_at := none,
+                phase := Phase.Stopped,
+                xid := 0#u32,
+                last_xid := none,
+                entropy_index := 0#u64,
+                tries := 0#u64,
+                started_at := 0#u64,
+                request_at := 0#u64,
+                discover_secs := 0#u16,
+                discover_destination := BROADCAST,
+                known_tried := false,
+                discover_sent := false,
+                reboot_rejected := false,
+                inform_address := none,
+                previous_address := none,
+                offer_count := 0#usize,
+                lease := none,
+                candidate := none,
+                chosen := none,
+                remembered := none,
+                releasing := none,
+                release_ahead := 0#usize,
+                offers := a,
+                outputs := q,
+                config,
+                host_rows,
+                fallback_broadcast := (i1 < i2),
+                fallback_mask,
+                index := i3,
+                arenas
+              })
+        else ok none
+      else ok none
     else ok none
 
 end fictionet_engine_dhcp

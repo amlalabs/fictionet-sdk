@@ -3,7 +3,10 @@ module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.Duration
 public import FictionetEngineDhcp.Groups.Received
-public import FictionetEngineDhcp.Groups.Client
+public import FictionetEngineDhcp.Groups.server_config_Span
+public import FictionetEngineDhcp.Groups.Memory
+public import FictionetEngineDhcp.Groups.Arenas
+public import FictionetEngineDhcp.Groups.inside
 public import FictionetEngineDhcp.Groups.values_Kind
 public import FictionetEngineDhcp.Groups.Client_server_acceptable
 public import FictionetEngineDhcp.Groups.Client_lease_acceptable
@@ -24,57 +27,77 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::acceptable]: loop 0:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::acceptable]: loop 0:
     Source: 'engines/dhcp/src/lib.rs' -/
 @[rust_loop]
 def Client.acceptable_loop
-  {B : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (self : Client B OFFERS OUT)
-  (message : Received B) (count : Std.Usize) (all : Bool) (i : Std.Usize) :
-  Result (Bool × (Client B OFFERS OUT))
+  {B : Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults :
+  Type _} {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} {OFFERS :
+  Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) (message : Received B)
+  (required : server.config.Span) (count : Std.Usize) (all : Bool)
+  (i : Std.Usize) :
+  Result (Bool × (Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+    Clause2_Scratch OFFERS OUT))
   := do
   if i < count
   then
-    let code ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.U8)
-        self.config.required_offer_parameters i
+    let s ←
+      MemoryInst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref
+        self.arenas.values
+    let s1 ← span_octets s required
+    let code ← Slice.index_usize s1 i
     let (b, self1) ←
-      Client.parameter coreconvertAsRefBSliceU8Inst corecloneCloneInst self
-        message code
+      Client.parameter coreconvertAsRefBSliceU8Inst corecloneCloneInst
+        MemoryInst self message code
     if b
     then
       let i1 ← i + 1#usize
       Client.acceptable_loop coreconvertAsRefBSliceU8Inst corecloneCloneInst
-        self1 message count all i1
+        MemoryInst self1 message required count all i1
     else
       Client.acceptable_loop coreconvertAsRefBSliceU8Inst corecloneCloneInst
-        self1 message count false count
+        MemoryInst self1 message required count false count
   else ok (all, self)
 partial_fixpoint
 
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::acceptable]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::acceptable]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.acceptable
-  {B : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (self : Client B OFFERS OUT)
-  (message : Received B) (server : Std.U32) (lease : Option Duration) :
-  Result (Bool × (Client B OFFERS OUT))
+  {B : Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults :
+  Type _} {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} {OFFERS :
+  Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) (message : Received B) (server : Std.U32)
+  (lease : Option Duration) :
+  Result (Bool × (Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+    Clause2_Scratch OFFERS OUT))
   := do
   let b ←
     Client.server_acceptable coreconvertAsRefBSliceU8Inst corecloneCloneInst
-      self server
+      MemoryInst self server
   if b
   then
     let b1 ←
       Client.lease_acceptable coreconvertAsRefBSliceU8Inst corecloneCloneInst
-        self lease
+        MemoryInst self lease
     if b1
     then
-      let count := alloc.vec.Vec.len self.config.required_offer_parameters
+      let s ←
+        MemoryInst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref
+          self.arenas.values
+      let s1 ← span_octets s self.config.required_offer_parameters
+      let count := Slice.len s1
       Client.acceptable_loop coreconvertAsRefBSliceU8Inst corecloneCloneInst
-        self message count true 0#usize
+        MemoryInst self message self.config.required_offer_parameters count
+        true 0#usize
     else ok (false, self)
   else ok (false, self)
 

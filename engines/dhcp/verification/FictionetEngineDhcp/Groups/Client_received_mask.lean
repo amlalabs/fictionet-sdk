@@ -3,8 +3,9 @@ module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.Received
 public import FictionetEngineDhcp.Groups.Facts
-public import FictionetEngineDhcp.Groups.Client
-public import FictionetEngineDhcp.Groups.values_be16
+public import FictionetEngineDhcp.Groups.Memory
+public import FictionetEngineDhcp.Groups.Arenas
+public import FictionetEngineDhcp.Groups.Client_locate
 public import FictionetEngineDhcp.Groups.values_Kind
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -23,48 +24,58 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::received_mask]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::received_mask]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.received_mask
-  {B : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (self : Client B OFFERS OUT)
-  (message : Received B) :
-  Result ((Option Std.U32) × (Client B OFFERS OUT))
+  {B : Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults :
+  Type _} {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} {OFFERS :
+  Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) (message : Received B) :
+  Result ((Option Std.U32) × (Client B M Clause2_Values Clause2_Defaults
+    Clause2_Vendors Clause2_Scratch OFFERS OUT))
   := do
   let (b, self1) ←
-    Client.parameter coreconvertAsRefBSliceU8Inst corecloneCloneInst self
-      message 1#u8
+    Client.parameter coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+      self message 1#u8
   if b
   then
-    Client.word coreconvertAsRefBSliceU8Inst corecloneCloneInst self1 message
-      1#u8
+    Client.word coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+      self1 message 1#u8
   else ok (none, self1)
 
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::facts]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::facts]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.facts
-  {B : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (self : Client B OFFERS OUT)
-  (message : Received B) :
-  Result (Facts × (Client B OFFERS OUT))
+  {B : Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults :
+  Type _} {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} {OFFERS :
+  Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) (message : Received B) :
+  Result (Facts × (Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+    Clause2_Scratch OFFERS OUT))
   := do
   let (o, self1) ←
-    Client.word coreconvertAsRefBSliceU8Inst corecloneCloneInst self message
-      54#u8
+    Client.word coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst self
+      message 54#u8
   let (o1, self2) ←
     Client.duration_option coreconvertAsRefBSliceU8Inst corecloneCloneInst
-      self1 message 51#u8
+      MemoryInst self1 message 51#u8
   let (o2, self3) ←
     Client.duration_option coreconvertAsRefBSliceU8Inst corecloneCloneInst
-      self2 message 58#u8
+      MemoryInst self2 message 58#u8
   let (o3, self4) ←
     Client.duration_option coreconvertAsRefBSliceU8Inst corecloneCloneInst
-      self3 message 59#u8
+      MemoryInst self3 message 59#u8
   let (o4, self5) ←
-    Client.received_mask coreconvertAsRefBSliceU8Inst corecloneCloneInst self4
-      message
+    Client.received_mask coreconvertAsRefBSliceU8Inst corecloneCloneInst
+      MemoryInst self4 message
   ok
     ({
        server_id := o,

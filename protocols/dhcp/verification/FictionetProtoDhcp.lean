@@ -49,6 +49,9 @@ public import FictionetProtoDhcp.Groups.dhcp_routes_ok_loop
 public import FictionetProtoDhcp.Groups.dhcp_plateau_ok_loop
 public import FictionetProtoDhcp.Groups.dhcp_codes_ok_loop
 public import FictionetProtoDhcp.Groups.dhcp_subnet_mask_ok
+public import FictionetProtoDhcp.Groups.dhcp_begins_with_cookie
+public import FictionetProtoDhcp.Groups.dhcp_option_defined
+public import FictionetProtoDhcp.Groups.dhcp_option_valid
 public import FictionetProtoDhcp.Groups.dhcp_host_address
 public import FictionetProtoDhcp.Groups.dhcp_Fixed
 public import FictionetProtoDhcp.Groups.dhcp_OptionEntry
