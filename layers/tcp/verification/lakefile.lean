@@ -94,3 +94,60 @@ package layerTcp where
 
 -- RFC 9293 section 3.10.4: a CLOSE the row takes queues the FIN, and the FIN goes once the queued text is out.
 @[default_target] lean_lib TcpLayerCloseFin
+
+-- Phase 2 Data: per-function ring buffer specs.
+@[default_target] lean_lib TcpLayerTopDataRing
+
+-- Phase 2 Data: per-function user send/receive & host_send/host_receive specs.
+@[default_target] lean_lib TcpLayerTopDataUser
+
+-- Phase 2 Data: totality + RunsInv specs for assemble.Runs.
+@[default_target] lean_lib TcpLayerTopDataRuns
+
+-- Phase 2 Data: per-function synchronized RX helper specs.
+@[default_target] lean_lib TcpLayerTopDataArriveCore
+
+-- Phase 2 Data: per-function synchronized RX text assembly & reset specs.
+@[default_target] lean_lib TcpLayerTopDataArriveText
+
+-- Phase 2 Data: frozen RFC trace & host-log snoc preservation lemmas.
+@[default_target] lean_lib TcpLayerTopDataRfc
+
+-- Phase 2 Data: per-function synchronized ACK, RTT, idle & PAWS helper specs.
+@[default_target] lean_lib TcpLayerTopDataArriveAck
+
+-- Phase 2 Data: per-function congestion timeout, idle_due, retransmit_timeout, tick & row_would_owe_reset specs.
+@[default_target] lean_lib TcpLayerTopDataTick
+
+-- Phase 2 Data: per-function SACK ingest, scoreboard queries, sack_recovery, unsent & be32 specs.
+@[default_target] lean_lib TcpLayerTopDataFast
+
+-- Phase 2 Data: frozen RFC trace snoc preservation lemmas for incoming .received x m.
+@[default_target] lean_lib TcpLayerTopDataRfcRx
+
+-- Phase 2 Data: frozen RecReads & HostReads snoc preservation for incoming .received x m.
+@[default_target] lean_lib TcpLayerTopDataRfcHostRx
+
+-- Phase 2 Data: frozen RFC trace & host-log snoc preservation for non-wire reaction entries.
+@[default_target] lean_lib TcpLayerTopDataRfcReact
+
+-- Phase 2 Data: frozen EndpointTraceUntimed snoc preservation for non-wire reaction entries.
+@[default_target] lean_lib TcpLayerTopDataRfcReactTrace
+
+-- Phase 2 Data: frozen RFC trace snoc preservation for .lossDetected and .wire (.cwndReduced).
+@[default_target] lean_lib TcpLayerTopDataRfcLoss
+
+-- Phase 2 Data: frozen RecReads/HostReads/EndpointTraceUntimed snoc lemmas for .lossDetected and .wire (.cwndReduced).
+@[default_target] lean_lib TcpLayerTopDataRfcLossHost
+
+-- Phase 2 Data: frozen Kept, At, NonDecreasing, owedQueue, and hostRefused OnTime helpers.
+@[default_target] lean_lib TcpLayerTopDataKept
+
+-- Phase 2 Data: frozen protocol-level reclaim/abort reset & close lemmas.
+@[default_target] lean_lib TcpLayerTopDataReclaimCore
+
+-- Phase 2 Data: frozen endpoint-level reclaim/abort step & NoPendingEndpointObligations lemmas.
+@[default_target] lean_lib TcpLayerTopDataReclaim
+
+-- Phase 2 Data: universal EndpointFinished reclaim/abort suffix theorem.
+@[default_target] lean_lib TcpLayerTopDataEndpointFinish
