@@ -570,7 +570,7 @@ theorem mod01_neg_oversized_formerr :
   · intro h
     obtain ⟨e, he⟩ := decT_q3
     obtain ⟨-, -, -, hfe, -⟩ := h.2.2.2 server other (List.replicate 600 0) rfl
-    obtain ⟨r, -, -, -, -, hlen⟩ := hfe e he
+    obtain ⟨r, -, -, -, -, hlen, -⟩ := hfe e he
     have hrec : recoveredOpt true (b q3) = none := recOpt_q3
     change (List.replicate 600 (0 : UInt8)).length ≤
       match recoveredOpt true (b q3) with | some o => max 512 o.udpPayloadSize.val | none => 512 at hlen
@@ -1202,8 +1202,7 @@ theorem enc_rMultiFormErr : Encodes rMultiFormErr (b rMultiFormErr) :=
 theorem n6_pos_nonEdns_overflow : NonEdnsServedOk Roles.plainResponder sMultiNonEdns := by
   have hd : decodeWith false (b qMultiNoEdns) = .ok qMultiNoEdns := of_okIs (by decide +kernel)
   have hc : (optScan false (b qMultiNoEdns)).count = 0 := by decide +kernel
-  refine ⟨fun _ _ _ h => by simp only [Roles.plainResponder, sMultiNonEdns, hc] at h; omega,
-    fun _ _ _ _ _ => rfl, ?_⟩
+  refine ⟨fun _ _ _ => rfl, fun _ _ _ _ _ => rfl, ?_⟩
   intro rs rd rb h
   simp only [sMultiNonEdns, Option.some.injEq, Prod.mk.injEq] at h
   obtain ⟨rfl, rfl, rfl⟩ := h
@@ -1214,13 +1213,13 @@ theorem n6_pos_nonEdns_overflow : NonEdnsServedOk Roles.plainResponder sMultiNon
   intro q hq _
   simp only [Roles.plainResponder, sMultiNonEdns, hd, Except.ok.injEq] at hq
   subst hq
-  have hl : channelLimit sMultiNonEdns.on qMultiNoEdns = 512 := by decide
+  have hl : responderLimit Roles.plainResponder sMultiNonEdns.on qMultiNoEdns = 512 := by decide
   rw [hl]
   exact ⟨rMultiFormErr, some (b rMultiFormErr), rMultiFormErr,
     truncation_whole crit06_pos_non_edns_formerr (by decide) enc_rMultiFormErr (by decide +kernel),
     adResponseRule_of_ad_false _ rfl,
     rfl, ⟨false, by unfold RecursionResponseRules; decide⟩, (fun h => by cases h),
-    (by unfold AnswerRRSetsComplete; decide),
+    ⟨by unfold AnswerRRSetsComplete; decide, axfrAnswerOk_of_not (by decide)⟩,
     (by unfold AdditionalAddresses; intro x hx; simp [rMultiFormErr] at hx),
     (fun h => by simp [Roles.plainResponder] at h),
     fun _ hov => absurd (by decide) hov⟩

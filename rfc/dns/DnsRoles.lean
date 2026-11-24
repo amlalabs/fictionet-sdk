@@ -90,7 +90,7 @@ def t3 : Served := ⟨.udp, client 40201, server3, b q2, some (server3, client 4
 def plainRun : ResponderRun := ⟨[t1, t2, t3], []⟩
 
 theorem served_t1 : NonEdnsServedOk plainResponder t1 := by
-  refine ⟨fun _ _ _ _ => rfl, fun _ _ _ _ _ => rfl, ?_⟩
+  refine ⟨fun _ _ _ => rfl, fun _ _ _ _ _ => rfl, ?_⟩
   intro rs rd rb h
   simp only [t1, Option.some.injEq, Prod.mk.injEq] at h
   obtain ⟨rfl, rfl, rfl⟩ := h
@@ -114,7 +114,7 @@ theorem served_t1 : NonEdnsServedOk plainResponder t1 := by
     cases hn
 
 theorem served_t2 : NonEdnsServedOk plainResponder t2 := by
-  refine ⟨fun _ _ _ _ => rfl, fun _ _ _ _ _ => rfl, ?_⟩
+  refine ⟨fun _ _ _ => rfl, fun _ _ _ _ _ => rfl, ?_⟩
   intro rs rd rb h
   simp only [t2, Option.some.injEq, Prod.mk.injEq] at h
   obtain ⟨rfl, rfl, rfl⟩ := h
@@ -137,8 +137,7 @@ theorem served_t2 : NonEdnsServedOk plainResponder t2 := by
     cases hq
 
 theorem served_t3 : NonEdnsServedOk plainResponder t3 := by
-  refine ⟨(fun _ _ _ h => by simp only [plainResponder, t3, count_q2] at h; cases h),
-    fun _ _ _ _ _ => rfl, ?_⟩
+  refine ⟨fun _ _ _ => rfl, fun _ _ _ _ _ => rfl, ?_⟩
   intro rs rd rb h
   simp only [t3, Option.some.injEq, Prod.mk.injEq] at h
   obtain ⟨rfl, rfl, rfl⟩ := h
@@ -149,10 +148,11 @@ theorem served_t3 : NonEdnsServedOk plainResponder t3 := by
   have : decodeWith false (b q2) = .ok q2 := dec_q2
   simp only [plainResponder, t3, this, Except.ok.injEq] at hq
   subst hq
-  have hl : channelLimit t3.on q2 = 512 := by decide
+  have hl : responderLimit plainResponder t3.on q2 = 512 := by decide
   rw [hl]
   exact ⟨r2, some (b r2), r2, tr_q2, adResponseRule_of_ad_false _ rfl,
-    rfl, ⟨false, recursion_r2⟩, aaOnly_r2, complete_r2, additional_r2,
+    rfl, ⟨false, recursion_r2⟩, aaOnly_r2, ⟨complete_r2, axfrAnswerOk_of_not (by decide)⟩,
+    additional_r2,
     (fun h => by simp [plainResponder] at h),
     fun _ _ _ z hz => by simp [plainResponder] at hz; subst hz; exact ⟨zoneAnswer_r2, wildcard_r2, negSoa_r2⟩⟩
 
@@ -174,8 +174,6 @@ theorem plainRun_ok : NonEdnsResponderRunOk plainResponder plainRun := by
 theorem plain_silent : ¬ NonEdnsServedOk plainResponder { t1 with reply := none } := by
   intro h
   have := h.1 (fun _ hc => by cases hc) (by decide +kernel) (by decide +kernel)
-    (by rw [show ({ t1 with reply := none } : Served).query = b qe from rfl,
-      show plainResponder.opq = false from rfl, count_qe])
   cases this
 
 /-- Answering it with an OPT record breaks "MUST NOT include an OPT record". -/
@@ -402,11 +400,11 @@ theorem served_sR : ServedOk referralResponder sR := by
     intro q h
     simp only [referralResponder, sR, decT_qR, Except.ok.injEq] at h
     subst h
-    have hl : channelLimit sR.on qR = 512 := by decide
+    have hl : responderLimit referralResponder sR.on qR = 512 := by decide
     rw [hl]
     exact ⟨rR, some (b rR), rR, tr_qR, adResponseRule_of_ad_false _ rfl,
       rfl, ⟨false, by unfold RecursionResponseRules; decide⟩, (fun h => by cases h),
-      (by unfold AnswerRRSetsComplete; decide), additional_rR,
+      ⟨by unfold AnswerRRSetsComplete; decide, axfrAnswerOk_of_not (by decide)⟩, additional_rR,
       (fun h => by simp [referralResponder] at h),
       fun _ _ _ z hz => by simp [referralResponder] at hz; subst hz; exact ⟨zoneAnswer_rR, wildcard_rR, negSoa_rR⟩⟩
 
@@ -526,11 +524,11 @@ theorem served_f1 : ServedOk fwdResponder f1 := by
     intro q h
     simp only [fwdResponder, f1, hd, Except.ok.injEq] at h
     subst h
-    have hl : channelLimit f1.on qf = 1232 := by decide
+    have hl : responderLimit fwdResponder f1.on qf = 1232 := by decide
     rw [hl]
     exact ⟨rf, some (b rf), rf, tr_qf, adResponseRule_of_ad_false _ rfl,
       rfl, ⟨false, by unfold RecursionResponseRules; decide⟩, (fun h => by cases h),
-      (by unfold AnswerRRSetsComplete; decide),
+      ⟨by unfold AnswerRRSetsComplete; decide, axfrAnswerOk_of_not (by decide)⟩,
       (by unfold AdditionalAddresses; intro x hx; simp [rf] at hx; subst hx; simp [additionalTarget]),
       (fun h => by simp [fwdResponder] at h), fun _ _ _ z hz => by simp [fwdResponder] at hz⟩
 
@@ -545,11 +543,12 @@ theorem served_f2 : ServedOk responder f2 := by
   intro q h
   simp only [responder, f2, decT_qf', Except.ok.injEq] at h
   subst h
-  have hl : channelLimit f2.on qf' = 4096 := by decide
+  have hl : responderLimit responder f2.on qf' = 4096 := by decide
   rw [hl]
   exact ⟨rf', some (b rf'), rf', tr_qf', adResponseRule_of_ad_false _ rfl,
     responderFull_of rfl (by unfold RecursionResponseRules; decide)
       (aaOnly_of (by decide) (by decide)) (by unfold AnswerRRSetsComplete; decide)
+        (axfrAnswerOk_of_not (by decide))
       (additional_of (by decide)) (fun h => by simp [responder] at h)
       (zoneAnswer_of_no_cname rfl (by decide) (by decide) (by decide) (by decide))
       (wildcard_of rfl (by decide) (by decide) (by decide) (by decide))
