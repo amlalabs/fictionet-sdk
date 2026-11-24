@@ -256,6 +256,9 @@ inductive Ev (Bl Ab Rq Ur Rd Rf Q A N : Type) where
   that memory, so the join hands it nowhere (`held_through`). A single layer
   never logs one; a chain's own log shows each one its join let go. -/
   | lost (t : Told Ab A N)
+  /-- Caller released a held reassembled unit without taking it
+  (`HeldThen.drop`, `Holds::release(now, None)`). -/
+  | released
 
 /-- A layer's API: calls of its own, outside the trait, each on the layer's
 state at a time, with its answer, and the calls the layer admits in a state
@@ -528,6 +531,18 @@ end Lost
     (Ev.lost t : Ev Bl Ab Rq Ur Rd Rf Q A N).asAbove = none := rfl
 @[simp] theorem asDown_lost (t : Told Ab A N) :
     (Ev.lost t : Ev Bl Ab Rq Ur Rd Rf Q A N).asDown = none := rfl
+@[simp] theorem asBelow_released :
+    (Ev.released : Ev Bl Ab Rq Ur Rd Rf Q A N).asBelow = none := rfl
+@[simp] theorem asArrival_released :
+    (Ev.released : Ev Bl Ab Rq Ur Rd Rf Q A N).asArrival = none := rfl
+@[simp] theorem asOffered_released :
+    (Ev.released : Ev Bl Ab Rq Ur Rd Rf Q A N).asOffered = none := rfl
+@[simp] theorem asUp_released :
+    (Ev.released : Ev Bl Ab Rq Ur Rd Rf Q A N).asUp = none := rfl
+@[simp] theorem asAbove_released :
+    (Ev.released : Ev Bl Ab Rq Ur Rd Rf Q A N).asAbove = none := rfl
+@[simp] theorem asDown_released :
+    (Ev.released : Ev Bl Ab Rq Ur Rd Rf Q A N).asDown = none := rfl
 
 /-- The items an arrival hands over, after the record itself: nothing for
 `Done`, the record for `Up`, a refusal down for `Refused`. -/
@@ -589,6 +604,7 @@ def tookAbove (rd : Reading B U W D (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (I
   | done, e :: es =>
     (match e with
       | .above w => [rd.above (ups done) w]
+      | .released => rd.released.toList
       | _ => []) ++ tookAbove rd (done ++ [e]) es
 
 variable {rd : Reading B U W D (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf)}
@@ -676,7 +692,7 @@ each call timed at `now`, the arrival's time:
 structure HeldThen {E B U W D : Type} (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (r : Rfc E B U W D)
     (backUp : Ur → Ab → Prop) (Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop)
     (s : S) (l : List E) (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) (now : U64) : Prop where
-  drop : ∃ s' es, m.HoldsInst.release s now none = ok s' ∧ Rel s' (l ++ es) h ∧
+  drop : ∃ s' es, m.HoldsInst.release s now none = ok s' ∧ Rel s' (l ++ es) (h ++ [.released]) ∧
     r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)
   held : ∃ o, m.held s = ok o ∧ ∀ x, o = some x →
     (∃ s' es, m.HoldsInst.release s now none = ok s' ∧
@@ -709,7 +725,7 @@ structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (
   taken. -/
   arrive : ∀ {s l h} (now : U64) (b : Bl), Rel s l h →
     ∃ a s', m.arrive s now b = ok (a, s') ∧ Hands back b a ∧
-      ((∃ es, Rel s' (l ++ es) (h ++ .below b :: answer a) ∧
+      ((∃ es, (a ≠ .Held → Rel s' (l ++ es) (h ++ .below b :: answer a)) ∧
         r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
         (a = .Held → HeldThen m r backUp Rel s' (l ++ es) (h ++ [.below b]) now) ∧
         ∀ x, a = .Up x → ∀ why, backUp why x → ∃ s'' es', m.refused s' now why = ok s'' ∧
@@ -922,7 +938,8 @@ inductive Reach (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A)
     (backUp : Ur → Ab → Prop) (s₀ : S) (sized : Rq → Nat → Prop := fun _ _ => True) : S → Prop
   | start : Reach m api backUp s₀ sized s₀
   | arrive {s s' : S} {now : U64} {b : Bl} {a : layer.Arrival Ab Rf} :
-      Reach m api backUp s₀ sized s → m.arrive s now b = ok (a, s') → Reach m api backUp s₀ sized s'
+      Reach m api backUp s₀ sized s → m.arrive s now b = ok (a, s') → a ≠ .Held →
+      Reach m api backUp s₀ sized s'
   | refused {s s' s'' : S} {now : U64} {b : Bl} {x : Ab} {why : Ur} :
       Reach m api backUp s₀ sized s → m.arrive s now b = ok (.Up x, s') → backUp why x →
       m.refused s' now why = ok s'' → Reach m api backUp s₀ sized s''
@@ -967,7 +984,7 @@ the steps of `Reach`, alone, with its time. -/
 inductive OneCall (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A)
     (backUp : Ur → Ab → Prop) (sized : Rq → Nat → Prop) (now : U64) : S → S → Prop
   | arrive {s s' : S} {b : Bl} {a : layer.Arrival Ab Rf} :
-      m.arrive s now b = ok (a, s') → OneCall m api backUp sized now s s'
+      m.arrive s now b = ok (a, s') → a ≠ .Held → OneCall m api backUp sized now s s'
   | refused {s s' s'' : S} {b : Bl} {x : Ab} {why : Ur} :
       m.arrive s now b = ok (.Up x, s') → backUp why x → m.refused s' now why = ok s'' →
       OneCall m api backUp sized now s s''
@@ -1011,7 +1028,7 @@ theorem Reach.oneCall {m : layer.Takes S Bl Ab Rf Ur Rq Rd N K} {api : Api S Q A
     (step : ∀ {t t' : S} (now : U64), P t → OneCall m api backUp sized now t t' → P t') : P s := by
   induction run with
   | start => exact start
-  | arrive _ e ih => exact step _ ih (.arrive e)
+  | arrive _ e hne ih => exact step _ ih (.arrive e hne)
   | refused _ ea hb er ih => exact step _ ih (.refused ea hb er)
   | release _ ea er ih => exact step _ ih (.release ea er)
   | heldRefused _ ea eh hb ek er ih => exact step _ ih (.heldRefused ea eh hb ek er)
@@ -1038,14 +1055,14 @@ theorem MeetsRfc.reach (hm : MeetsRfc m api r rd bound back backUp Rel sized siz
     (rel : Rel s₀ l h) : ∃ l' h', Rel s l' h' ∧ l <+: l' ∧ h <+: h' := by
   induction run with
   | start => exact ⟨l, h, rel, List.prefix_refl _, List.prefix_refl _⟩
-  | arrive _ e ih =>
+  | arrive _ e hne ih =>
     obtain ⟨l₁, h₁, r₁, pl, ph⟩ := ih
     obtain ⟨a, s', e', -, k⟩ := hm.arrive _ _ r₁
     rw [e] at e'
     simp only [ok.injEq, Prod.mk.injEq] at e'
     obtain ⟨rfl, rfl⟩ := e'
     rcases k with ⟨es, r', -⟩ | ⟨-, -, -, es, r', -⟩
-    · exact ⟨_, _, r', pl.trans (List.prefix_append _ _), ph.trans (List.prefix_append _ _)⟩
+    · exact ⟨_, _, r' hne, pl.trans (List.prefix_append _ _), ph.trans (List.prefix_append _ _)⟩
     · exact ⟨_, _, r', pl.trans (List.prefix_append _ _), ph.trans (List.prefix_append _ _)⟩
   | refused _ ea hb er ih =>
     obtain ⟨l₁, h₁, r₁, pl, ph⟩ := ih
@@ -1075,7 +1092,7 @@ theorem MeetsRfc.reach (hm : MeetsRfc m api r rd bound back backUp Rel sized siz
       subst er'
       refine ⟨_, _, r'', pl.trans ?_, ph.trans ?_⟩
       · rw [List.append_assoc]; exact List.prefix_append _ _
-      · exact List.prefix_append _ _
+      · rw [List.append_assoc]; exact List.prefix_append _ _
     · cases c
   | heldRefused _ ea eh hb ek er ih =>
     obtain ⟨l₁, h₁, r₁, pl, ph⟩ := ih
@@ -1328,6 +1345,7 @@ theorem nothing_only_drops (wake : U64) {api : Api S Q A} {r : Rfc E B U W D}
   rcases k with ⟨es, r', at', onA, -⟩ | ⟨-, ⟨hd, s₁, ep⟩, -⟩
   swap
   · simp [nothing] at ep
+  have r' := r' (by intro c; cases c)
   obtain ⟨o', s'', es', e', r'', -, -, none'⟩ := hm.prepare now r'
   simp only [nothing, ok.injEq, Prod.mk.injEq] at e'
   obtain ⟨rfl, rfl⟩ := e'

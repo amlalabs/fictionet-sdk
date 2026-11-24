@@ -274,7 +274,7 @@ def v6Example : Slice U8 :=
     rw [WP.spec_ok] at h
     have := h.1.mpr ⟨by decide, by decide, by simp [v4Example, Slice.length], by simp [v4Example, Slice.length]⟩
     cases this)
-  (pin := 4859557160095240422)
+  (pin := 8204011873308256424)
 
 /-- An outgoing IPv6 header for UDP (Next Header 17). -/
 def v6Out : ipv6.Outgoing :=

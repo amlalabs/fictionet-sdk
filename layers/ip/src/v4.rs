@@ -822,7 +822,7 @@ pub fn slot_for<M: Memory>(gathered: &mut Reasm<M>, key: &Key, now: u64, timeout
 fn reassembled<'a, M: Memory>(ip: &mut Ip<M>, now: u64, at: usize) -> Arrival<Above<'a>, Taken> {
     let slot = ip.reasm.slot(at);
     let unit = ip.reasm.unit_mut(at);
-    if (unit.len() > ip.host.config.mtu) || ((unit[6] & 0x80) != 0) {
+    if unit.len() > ip.host.config.mtu {
         ip.reasm.free(at);
         return Arrival::Done;
     }

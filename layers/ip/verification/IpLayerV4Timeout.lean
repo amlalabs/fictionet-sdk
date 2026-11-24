@@ -216,7 +216,7 @@ theorem v4_timed_out_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       unfold Icmp4ErrorSuppressed Icmp4ErrorForbidden
       left; right; right; right; right; right; left; simp only [hlg_t, ↓reduceIte]; rfl
     exact ⟨s.host, [], hrun,
-      ⟨r, hmem, hk_v4, hexp, Or.inl ⟨rfl, Or.inr (Or.inr ⟨z, hz, Or.inl hsupp⟩)⟩, rfl⟩,
+      ⟨r, hmem, hk_v4, hexp, Or.inl ⟨rfl, Or.inr (Or.inr ⟨z, hz, Or.inl hsupp⟩)⟩, by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [hhn]⟩,
       hinv_silent, rfl, rfl, rfl, rfl, by omega⟩
   | Unicast =>
     have hlg_f : z.linkGroup = false := by rw [hlg_eq, hcast]; rfl
@@ -480,7 +480,7 @@ theorem v4_timed_out_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                     · omega
                     · exact hnb hbc
       exact ⟨s.host, [], by rw [hto_prefix, hmay]; rfl,
-        ⟨r, hmem, hk_v4, hexp, Or.inl ⟨rfl, Or.inr (Or.inr ⟨z, hz, Or.inl hsupp⟩)⟩, rfl⟩,
+        ⟨r, hmem, hk_v4, hexp, Or.inl ⟨rfl, Or.inr (Or.inr ⟨z, hz, Or.inl hsupp⟩)⟩, by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [hhn]⟩,
         hinv_silent, rfl, rfl, rfl, rfl, by omega⟩
     · -- `may_report4` returned `true`! So `ac = .Ours`, `srcU / 2^24 ≠ 0`, `IsLocal4 e4 dstU`!
       have hmay_t : (isOurs && (s24 != 0#u32)) = true :=
@@ -562,7 +562,7 @@ theorem v4_timed_out_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             have h1 := hinv'.owed.2.2.2.2.2.1; have h2 := hinv.owed.2.2.2.2.2.1
             simp only [State.owe, Option.toList_none, List.append_nil] at h1; omega
           refine ⟨h', [], htail_run,
-            ⟨r, hmem, hk_v4, hexp, Or.inl ⟨rfl, Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr hno_fh_all)⟩)⟩, rfl⟩,
+            ⟨r, hmem, hk_v4, hexp, Or.inl ⟨rfl, Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr hno_fh_all)⟩)⟩, by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [hhn]⟩,
             by have : { q with owed := q.owed ++ [] } = q := by cases q; simp
                rw [this]; exact hinv',
             hlim', hnow', hww', hcnt', by omega⟩
@@ -639,7 +639,7 @@ theorem v4_timed_out_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             simp only [State.owe, Option.toList_some, List.length_append, List.length_singleton] at h1
             omega
           refine ⟨h', [f], htail_run,
-            ⟨r, hmem, hk_v4, hexp, Or.inr ⟨by simp, z, out, .timeExceeded 1 (wire quote.val), hz, hr_nab, hcar_rep, herr_resp⟩, rfl⟩,
+            ⟨r, hmem, hk_v4, hexp, Or.inr ⟨by simp, z, out, .timeExceeded 1 (wire quote.val), hz, hr_nab, hcar_rep, herr_resp⟩, by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [hhn]⟩,
             by simpa [State.owe] using hinv',
             hlim', hnow', hww', hcnt', by omega⟩
       have hicmp_n : v4.ICMP = 1#u8 := by unfold v4.ICMP; rfl
@@ -677,7 +677,7 @@ theorem v4_timed_out_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             left; left; refine ⟨by rw [hpr_inv, hp1]; rfl, hlen_gt, by rw [hb_at]; exact hs6_err⟩
           exact ⟨s.host, [],
             by rw [hto_prefix, hmay_t]; simp only [core.slice.index.Slice.index, ↓reduceIte, hicmp_n, hp1, hs6, hb2, bind_ok],
-            ⟨r, hmem, hk_v4, hexp, Or.inl ⟨rfl, Or.inr (Or.inr ⟨z, hz, Or.inl hsupp⟩)⟩, rfl⟩,
+            ⟨r, hmem, hk_v4, hexp, Or.inl ⟨rfl, Or.inr (Or.inr ⟨z, hz, Or.inl hsupp⟩)⟩, by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [hhn]⟩,
             hinv_silent, rfl, rfl, rfl, rfl, by omega⟩
         | false =>
           rw [hb2_eq] at hb2

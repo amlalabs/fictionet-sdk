@@ -79,12 +79,18 @@ structure State where
   sent6Frag : List (Nat × BitVec 128 × BitVec 128 × BitVec 32 × FictionetSpec.Ip.Bytes)
   reasm : List (Key × Reassembly)
   ipsec : List IpsecSa
+  /-- Key of the completed reassembly slot currently held for the upper layer
+  (`Arrival::Held`), if any. Set when `frag4`/`frag6` finishes a slot put into
+  `Held`, and cleared when the slot is delivered (`completeReasm*`), dropped
+  (`dropReasm*`), expired (`expireReasm*`), or released by the caller
+  (`.releaseHeld k`). -/
+  held : Option Key := none
 
 /-- A host starts with its paths' initial state, nothing owed, no error or
-packet sent, no open reassembly, and no IPsec SA. -/
+packet sent, no open reassembly, no IPsec SA, and no held reassembled unit. -/
 def State.Initial (q : State) : Prop :=
   q.paths.Initial ∧ q.owed = [] ∧ q.errors6 = [] ∧ q.sent4 = [] ∧ q.sent6 = [] ∧
-    q.sent6Frag = [] ∧ q.reasm = [] ∧ q.ipsec = []
+    q.sent6Frag = [] ∧ q.reasm = [] ∧ q.ipsec = [] ∧ q.held = none
 
 /-- Why the transports hand a datagram back: no transport takes its protocol
 ("the user addressed does not exist", RFC 791 3.3; "the designated transport
@@ -111,13 +117,15 @@ inductive Up where
   | maxSizes (mmsR mmsS : Nat)
 
 /-- What the transports hand IP: a SEND, advice, a datagram IP passed up
-(its octets and its link-layer cast as IP delivered them) handed back, or a
-`GET_MAXSIZES` query (RFC 1122 3.4). -/
+(its octets and its link-layer cast as IP delivered them) handed back, a
+`GET_MAXSIZES` query (RFC 1122 3.4), or a caller release of a held reassembled
+unit without taking it (`Holds::release(now, None)`, `LayerRfc.HeldThen.drop`). -/
 inductive FromTransport where
   | send (req : Send)
   | advice (sense : Advice) (k : PathKey)
   | handBack (p : List UInt8) (link : StackBoundary.LinkCast) (why : HandBack)
   | maxSizes (k : PathKey)
+  | releaseHeld
 
 /-- What IP hands down to the link: a frame, or a frame request the link
 refused before octets were written. -/
@@ -458,13 +466,16 @@ inductive Ev where
   | completeReasmReject6 (now : Nat) (k : Key) (full : List UInt8) (group : Bool)
       (e : Ipv6Error) (owe : Option StackBoundary.Frame)
   | dropReasm6 (k : Key)
-  /-- Caller released a completed reassembled datagram via `Holds::release(now, None)`
-  without taking it via `Takes::held` (`LayerRfc.HeldThen.drop`).
-  -- REVIEW(claude): NEEDS FURTHER REVIEW — isolated from `.dropReasm4`/`.dropReasm6`
-  -- to model `LayerRfc.HeldThen.drop` (`core/src/layer.rs` `held_through`/`pull_through`
-  -- `release(now, None)` without `held()`). Used exclusively by `IpLayerTop.lean`
-  -- (`heldThen_v4`, `heldThen_v6`, `ipRel_normalize`) and never by `v4.reassembled`
-  -- or `v6.reassembled`. -/
+  /-- Caller released the currently held completed reassembled datagram via
+  `Holds::release(now, None)` without taking it via `Takes::held`
+  (`LayerRfc.HeldThen.drop`). Takes `FromTransport.releaseHeld` from above
+  (matching `LayerRfc.Calls.Ev.released` via `RfcFormIpReading.ipReading.released`)
+  and requires `q.held = some k`, so a completed datagram can never be dropped
+  silently without an upper release, nor can one release drop any other slot.
+  In a composed stack, `LayerJoin.chain_arrive` immediately invokes
+  `LayerJoin.chain_held` (`layer.held_through`) on `Arrival::Held`, and
+  `LayerRfc.Reach.release` / `LayerRfc.Reach.heldRefused` ensure no reachable
+  state remains in an unreleased `Held` state. -/
   | releaseHeld (k : Key)
   | expireReasm6 (now : Nat) (k : Key) (owe : Option StackBoundary.Frame)
   | ipsecInstall (sa : IpsecSa)
@@ -639,6 +650,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
           FirstHop cfg q.paths k f.nextHop ∧
           q' = { q with owed := rest }
   | .frag4 now p link, q' =>
+      q.held = none ∧
       WellFormed4 p ∧ Clean4 p ch.timestampOption ∧ Addressed4 cfg p link ∧ ¬ Whole4 p ∧
         let k := Host.key4 p
         let g := piece4 p
@@ -653,7 +665,9 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
             r' = { r with fragments := r.fragments ++ [g],
                           last := if g.more then r.last else some g.finish,
                           zero := match r.zero with | some z0 => some z0 | none => z })) ∧
-        q' = { q with reasm := rest ++ [(k, r')] }
+        (q' = { q with reasm := rest ++ [(k, r')] } ∨
+         ((∃ n z', Finished r' n z') ∧
+          q' = { q with reasm := rest ++ [(k, r')], held := some k }))
   | .completeReasm4 k full link out, q' =>
       ∃ r n z body code, (k, r) ∈ q.reasm ∧ (∃ s d pr i, k = .v4 s d pr i) ∧
         Finished r n z ∧ z.header.length + n ≤ limit4 cfg ∧
@@ -664,7 +678,8 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
         ¬ (FictionetSpec.Ip.v4Protocol full = 1 ∧ Accepted4 cfg full link ch.timestampOption) ∧
         ¬ (q.ipsec ≠ [] ∧ (FictionetSpec.Ip.v4Protocol full = 50 ∨ FictionetSpec.Ip.v4Protocol full = 51) ∧
             Accepted4 cfg full link ch.timestampOption) ∧
-        q' = { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) }
+        q' = { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)),
+                      held := if q.held = some k then none else q.held }
   | .completeReasmIcmp4 now k full link out act owe, q' =>
       ∃ r n z body code, (k, r) ∈ q.reasm ∧ (∃ s d pr i, k = .v4 s d pr i) ∧
         Finished r n z ∧ z.header.length + n ≤ limit4 cfg ∧
@@ -675,19 +690,20 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
         RecvIcmp4 cfg full link out ch.timestampOption ∧
         ∃ paths, Answer4 cfg ch now q.paths full link act owe paths ∧
           q' = { q with paths := paths, owed := q.owed ++ owe,
-                        reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) }
+                        reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)),
+                        held := if q.held = some k then none else q.held }
   | .dropReasm4 k, q' =>
       ∃ r, (k, r) ∈ q.reasm ∧ (∃ s d pr i, k = .v4 s d pr i) ∧
         ((∃ n z, Finished r n z ∧
             (limit4 cfg < z.header.length + n ∨
-             FictionetSpec.Ip.byteAt z.header 6 / 128 = 1 ∨
              (q.owed ≠ [] ∧ z.header.length + n ≤ limit4 cfg ∧
               ∃ body code, Reassembles r.fragments n body ∧ ReassemblyEcn r.fragments code ∧
                 FictionetSpec.Ip.v4Protocol (reassembledEcn4 z.header n code ++ body) = 1))) ∨
          (¬ ∃ code, ReassemblyEcn r.fragments code) ∨
          (∃ g ∈ r.fragments, ∃ n, r.last = some n ∧ n < g.finish) ∨
          (∃ f ∈ r.fragments, f.more = false ∧ ∃ g ∈ r.fragments, f.finish < g.finish)) ∧
-        q' = { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) }
+        q' = { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)),
+                      held := if q.held = some k then none else q.held }
   | .expireReasm4 now k owe, q' =>
       ∃ r, (k, r) ∈ q.reasm ∧ (∃ s d p i, k = .v4 s d p i) ∧
         r.first + timeout cfg k ≤ now ∧
@@ -709,8 +725,10 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
               ⟨z.invoking, if z.linkGroup then .broadcast else .unicast,
                 broadcastTo4 cfg (destination4 z.header)⟩
               .reassemblyTimeout out x)) ∧
-        q' = { q with owed := q.owed ++ owe, reasm := q.reasm.filter (fun p => decide (p.1 ≠ k)) }
+        q' = { q with owed := q.owed ++ owe, reasm := q.reasm.filter (fun p => decide (p.1 ≠ k)),
+                      held := if q.held = some k then none else q.held }
   | .frag6 now p group position field, q' =>
+      q.held = none ∧
       WellFormed6 p ∧ Addressed6 cfg p ∧
         walkFrom cfg p (limit6 p) (byteAt p 6) 40 6 true = .fragment position field ∧
         Queueable cfg p (limit6 p) position ∧
@@ -728,7 +746,9 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
             (¬ bad ∧ r' = { r with fragments := r.fragments ++ [g],
                                    last := if g.more then r.last else some g.finish,
                                    zero := match r.zero with | some z0 => some z0 | none => z }))) ∧
-        q' = { q with reasm := rest ++ [(k, r')] }
+        (q' = { q with reasm := rest ++ [(k, r')] } ∨
+         ((∃ n z', Finished r' n z') ∧
+          q' = { q with reasm := rest ++ [(k, r')], held := some k }))
   | .completeReasm6 k full group out, q' =>
       ∃ r n z body code, (k, r) ∈ q.reasm ∧ (∃ s d i, k = .v6 s d i) ∧
         r.abandoned = false ∧ ¬ r.TooLong ∧
@@ -736,7 +756,8 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
         full = rebuildEcn6 z body code ∧ group = z.linkGroup ∧
         Recv6 cfg full group out ∧
         (¬ ∃ position, Accepted6 cfg full 58 position) ∧
-        q' = { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) }
+        q' = { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)),
+                      held := if q.held = some k then none else q.held }
   | .completeReasmIcmp6 now k full group out act owe, q' =>
       ∃ r n z body code, (k, r) ∈ q.reasm ∧ (∃ s d i, k = .v6 s d i) ∧
         r.abandoned = false ∧ ¬ r.TooLong ∧
@@ -748,7 +769,8 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
         ∃ position paths sent6Frag', Accepted6 cfg full 58 position ∧
           Answer6 cfg ch now q.paths q.sent6 q.sent6Frag full position act owe sent6Frag' paths true ∧
           q' = { q with paths := paths, owed := q.owed ++ owe, sent6Frag := sent6Frag',
-                        reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) }
+                        reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)),
+                        held := if q.held = some k then none else q.held }
   | .completeReasmReject6 now k full group e owe, q' =>
       ∃ r n z body code, (k, r) ∈ q.reasm ∧ (∃ s d i, k = .v6 s d i) ∧
         r.abandoned = false ∧ ¬ r.TooLong ∧
@@ -761,7 +783,8 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
                ¬ ∃ hop, FirstHop cfg q.paths (key6 f.bytes) hop)))) ∧
         q' = { q.owe q.paths owe with
           reasm := q.reasm.filter (fun p => decide (p.1 ≠ k)),
-          errors6 := q.errors6 ++ (owe.map (fun _ => now)).toList }
+          errors6 := q.errors6 ++ (owe.map (fun _ => now)).toList,
+          held := if q.held = some k then none else q.held }
   | .dropReasm6 k, q' =>
       ∃ r, (k, r) ∈ q.reasm ∧ (∃ s d i, k = .v6 s d i) ∧
         (r.abandoned = true ∨ r.TooLong ∨
@@ -773,10 +796,12 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
                 (∃ e, FictionetSpec.Ip.Ipv6HasError (protocolConfig6 cfg) full e)))) ∨
          (¬ ∃ code, ReassemblyEcn r.fragments code) ∨
          (∃ f ∈ r.fragments, f.more = false ∧ ∃ g ∈ r.fragments, f.finish < g.finish)) ∧
-        q' = { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) }
+        q' = { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)),
+                      held := if q.held = some k then none else q.held }
   | .releaseHeld k, q' =>
+      q.held = some k ∧
       ∃ r n z, (k, r) ∈ q.reasm ∧ Finished r n z ∧
-        q' = { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) }
+        q' = { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)), held := none }
   | .expireReasm6 now k owe, q' =>
       ∃ r, (k, r) ∈ q.reasm ∧ (∃ s d i, k = .v6 s d i) ∧
         r.first + timeout cfg k ≤ now ∧
@@ -790,7 +815,8 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
               report = some (out, x) ∧ f.bytes = out ∧ f.tos = trafficClass6 out) ∧
         q' = { q.owe q.paths owe with
           reasm := q.reasm.filter (fun p => decide (p.1 ≠ k)),
-          errors6 := q.errors6 ++ (owe.map (fun _ => now)).toList }
+          errors6 := q.errors6 ++ (owe.map (fun _ => now)).toList,
+          held := if q.held = some k then none else q.held }
   | .ipsecInstall sa, q' =>
       sa.Initial ∧ (∀ b ∈ q.ipsec, b.id ≠ sa.id) ∧
         q' = { q with ipsec := q.ipsec ++ [sa] }
@@ -825,7 +851,8 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
             ⟨false, source4 full, destination4 full, FictionetSpec.Ip.v4Protocol full, header4 full,
               spec, payload4 full, datagram4 full, mayReport4 cfg full link⟩
           IpsecReceive crypto q.ipsec d ipsec' res ∧
-          q' = { q with ipsec := ipsec', reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) }
+          q' = { q with ipsec := ipsec', reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)),
+                        held := if q.held = some k then none else q.held }
   | .completeReasmIpsec6 crypto k full group position res, q' =>
       ∃ r n z body code, (k, r) ∈ q.reasm ∧ (∃ s d i, k = .v6 s d i) ∧
         r.abandoned = false ∧ ¬ r.TooLong ∧
@@ -838,7 +865,8 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
               spec, slice full position (limit6 full - position), full.take (limit6 full),
               mayReport6 cfg full (limit6 full) group false⟩
           IpsecReceive crypto q.ipsec d ipsec' res ∧
-          q' = { q with ipsec := ipsec', reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) }
+          q' = { q with ipsec := ipsec', reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)),
+                        held := if q.held = some k then none else q.held }
   | .ipsecOut _ crypto req sa sa' frame, q' =>
       sa ∈ q.ipsec ∧ sa.ipv6 = req.ipv6 ∧ sa.inbound = false ∧
         ∃ outerHeader sealed paths,
@@ -872,7 +900,7 @@ Below is what the link hands IP (an arrival/failure, or a SEND refusal),
 above what the transports hand it, up a datagram, ICMP error, SEND refusal, or
 IPsec cleartext for a transport, down a frame or frame request to the link. -/
 def whole (cfg : HostConfig) (ch : Choices) : Rfc Ev Below Up FromTransport Down :=
-  { Rfc.ofSteps State.Initial (Step cfg ch) (fun q => q.owed = [] ∧ q.reasm = [])
+  { Rfc.ofSteps State.Initial (Step cfg ch) (fun q => q.owed = [] ∧ q.reasm = [] ∧ q.held = none)
       (fun
         | .recv4 p link _ | .icmp4 _ p link .. | .frag4 _ p link | .ipsecIn4 _ p link _ =>
             [.input (.ipv4 p link)]
@@ -889,6 +917,7 @@ def whole (cfg : HostConfig) (ch : Choices) : Rfc Ev Below Up FromTransport Down
         | .advice sense k => [.advice sense k]
         | .handBack4 _ p link why _ | .handBack6 _ p link why _ => [.handBack p link why]
         | .maxSizes k _ _ => [.maxSizes k]
+        | .releaseHeld _ => [.releaseHeld]
         | _ => [])
       (fun
         | .recv4 _ _ out | .recv6 _ _ out | .icmp4 _ _ _ out .. | .icmp6 _ _ _ out ..
