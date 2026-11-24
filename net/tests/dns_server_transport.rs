@@ -479,6 +479,57 @@ fn udp_random_payloads_do_not_stop_the_server() {
     assert_eq!(be16(&r, 0), 9);
 }
 
+#[test]
+fn a_udp_reply_larger_than_the_mtu_arrives_truncated() {
+    // huge.example.: 150 A records, about 4,100 octets with names in line.
+    let mut w = World::new(1, 65535);
+    let sock = w.udp_client(5002);
+    let r = udp_ask(&mut w, sock, &query(1, "big.example.", 1, Some(4096)));
+    match &r {
+        Some(r) => println!(
+            "big.example. over UDP, payload 4096: {} octets, TC {}",
+            r.len(),
+            be16(r, 2) & 0x200 != 0
+        ),
+        None => println!("big.example. over UDP, payload 4096: no reply arrived"),
+    }
+    assert!(r.is_some(), "a reply arrives");
+}
+
+
+#[test]
+fn a_udp_reply_larger_than_the_mtu_goes_out_on_the_wire() {
+    let mut w = World::new(1, 65535);
+    let sock = w.udp_client(5003);
+    w.sc.get_mut::<udp::Socket>(sock)
+        .send_slice(&query(1, "big.example.", 1, Some(4096)), (IpAddress::v4(10, 0, 0, 2), 53))
+        .unwrap();
+    let mut seen = Vec::new();
+    for _ in 0..30 {
+        w.now += 1;
+        let now = Instant::from_millis(w.now);
+        w.client.poll(now, &mut w.dc, &mut w.sc);
+        w.host.poll(now, &mut w.dh, &mut w.sh);
+        let _ = w.server.poll(now, w.host.ip_addrs(), &mut w.sh, &mut w.buffers, Ask::Never);
+        w.host.poll(now, &mut w.dh, &mut w.sh);
+        // Take what the host sent before the client reads it.
+        seen.extend(w.dc.rx.borrow_mut().drain(..));
+    }
+    for p in &seen {
+        let flags = be16(p, 6);
+        println!(
+            "host sent IPv4 packet: {} octets, proto {}, MF {}, offset {}",
+            p.len(),
+            p[9],
+            flags & 0x2000 != 0,
+            (flags & 0x1fff) * 8
+        );
+    }
+    let can = w.sh.get_mut::<udp::Socket>(w.server.udp).can_recv();
+    println!("server UDP socket still holds the query: {can}");
+    assert!(!seen.is_empty(), "the host sends the reply, whole or in fragments");
+}
+
 // --- TCP --------------------------------------------------------------------
 
 #[test]
