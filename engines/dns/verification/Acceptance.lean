@@ -6,6 +6,7 @@ import DnsEngineReply
 import DnsEngineRetry
 import DnsEngineIdle
 import DnsResponderNames
+import DnsResponderUdp
 
 /-! # DNS engine: the RFC acceptance test
 
@@ -50,6 +51,17 @@ def ep1 : Endpoint := ⟨addr192Bytes, false, 1#u16⟩
 def epSrv : Endpoint := ⟨addr198Bytes, false, 53#u16⟩
 def epSrv2 : Endpoint := ⟨addr203Bytes, false, 53#u16⟩
 def addr192 : Address := ⟨addr192Bytes, false⟩
+
+def addrBcastBytes : Array U8 16#usize :=
+  Array.make 16#usize
+    [192#u8, 0#u8, 2#u8, 255#u8, 0#u8, 0#u8, 0#u8, 0#u8,
+     0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8] (by decide)
+
+/-- A query to the broadcast address of 192.0.2.0/24, port 53. -/
+def epBcast : Endpoint := ⟨addrBcastBytes, false, 53#u16⟩
+
+/-- A server holding only 192.0.2.1. -/
+def ownSl : Slice Address := sl [addr192] (by simp; scalar_tac)
 
 def sampleCfg : Config 1#usize 1#usize where
   work_limit := 1#u32
@@ -1444,6 +1456,22 @@ private theorem sampleEngWithLookup_clear0 :
     exact absurd hv (by decide))
   (pin := 2830493093424415584)
 
+/-! ## Section 7: Where the responder sends a UDP reply (`DnsResponderUdp`) -/
+
+-- The mutant is the reply the server sent before: from whatever address the
+-- query came to, a broadcast address included.
+#rfc_acceptance DnsResponderUdp.udp_reply_rfc
+  (witness := ⟨epBcast, ep1, ownSl, trivial⟩)
+  (mutant responder.udp.udp_reply := fun l r _ => ok (some ⟨l, r⟩))
+  (refutes := by
+    intro h
+    obtain ⟨res, hres, hok, -⟩ := h epBcast ep1 ownSl
+    rw [ok.injEq] at hres; subst hres
+    obtain ⟨-, hperm, -⟩ := hok _ rfl
+    revert hperm
+    decide)
+  (pin := 3500709066833715650)
+
 /-! ## Coverage (`DnsProtoSpec` and `DnsResolver`) -/
 
 #rfc_coverage (spec := DnsProtoSpec, DnsResolver)
@@ -1600,10 +1628,7 @@ private theorem sampleEngWithLookup_clear0 :
   Dns.TerminalAnswer => not covered
   Dns.Truncates => not covered
   Dns.Truncation => not covered
-  Dns.UdpReplyAddressing => not covered
-    -- Implemented by net/src/socket/dns_server.rs (each datagram's reply goes to the endpoint it
-    -- came from, from the address it came to); the theorem that stood here belonged to the
-    -- deleted held-question server path.
+  Dns.UdpReplyAddressing => DnsResponderUdp.udp_reply_rfc
   Dns.UdpRequestFits => not covered
     -- A requestor rule (a query the stack sends fits what it learned of the peer's payload); the
     -- theorem that stood here was about the deleted server path's size test, so no theorem covers it.
