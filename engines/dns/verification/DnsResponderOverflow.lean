@@ -1,5 +1,6 @@
 import FictionetEngineDns
 import DnsProtoSpec
+import DnsResponderRead
 
 /-! # A standard query with more than one question, against `rfc/dns`
 
@@ -130,5 +131,64 @@ theorem answer_overflow_finish {M Z R B O S X : Type} (MI : responder.Memory M Z
     refine ⟨opt_present, _, rfl, ?_⟩
     unfold responder.resolve.Server.answer responder.resolve.Server.malformed
     simp [hoct, hc, hread, ho', hq1, lift, bind_ok, responder.write.Reply.empty]
+
+theorem be16_octets (x : List U8) (i : Nat) (h : i + 2 ≤ x.length) :
+    Dns.be16 (x.map (fun b : U8 => UInt8.ofBitVec b.bv)) i =
+      (x[i]'(by omega)).val * 256 + (x[i + 1]'(by omega)).val := by
+  have hi : i < x.length := by omega
+  have hi1 : i + 1 < x.length := by omega
+  have hslice : Dns.slice (x.map (fun b : U8 => UInt8.ofBitVec b.bv)) i 2 =
+      [UInt8.ofBitVec (x[i]'hi).bv, UInt8.ofBitVec (x[i + 1]'hi1).bv] := by
+    simp only [Dns.slice]
+    rw [← List.map_drop, ← List.map_take, List.drop_eq_getElem_cons hi, List.take_succ_cons,
+      List.drop_eq_getElem_cons hi1, List.take_succ_cons, List.take_zero]
+    rfl
+  rw [Dns.be16, hslice, Dns.beNat]
+  simp [List.foldl]
+
+theorem octet_of (x : List U8) (i : Nat) (h : i < x.length) :
+    Dns.octet (x.map (fun b : U8 => UInt8.ofBitVec b.bv)) i = (x[i]'h).val := by
+  simp [Dns.octet, List.getD, List.getElem?_map, List.getElem?_eq_getElem h]
+
+/-- What the responder reads of a query that decodes as a standard query (QR
+clear) with more than one question: a whole header, QR clear in octet 2,
+OPCODE 0 and QDCOUNT above 1 in the flag word and count it keeps, and the
+query's ID. -/
+theorem overflow_query_reads (query : Slice U8) (hmax : query.val.length + 65600 ≤ Usize.max)
+    (qm : Dns.Message)
+    (hdec : Dns.decode (query.val.map (fun b : U8 => UInt8.ofBitVec b.bv)) = .ok qm)
+    (hqr : qm.header.qr = false) (hov : Dns.StandardQuestionOverflow qm) :
+    ∃ (h12 : 12 ≤ query.val.length), (query.val[2]'(by omega)).val < 128 ∧
+      ∃ Q, responder.read.read query = ok Q ∧ Q.flags.val / 2048 % 16 = 0 ∧
+        1 < Q.qdcount.val ∧ Q.id.val = qm.header.id.val := by
+  obtain ⟨h12, hhdr, hqlen⟩ := decode_header _ qm hdec
+  rw [List.length_map] at h12
+  obtain ⟨Q, hread, hid, hflags, hqd, -, -⟩ := DnsResponderRead.read_rfc query hmax h12
+  have hb2 : (query.val[2]'(by omega)).val < 256 := by scalar_tac
+  have hb3 : (query.val[2 + 1]'(by omega)).val < 256 := by scalar_tac
+  have ho2 := octet_of query.val 2 (by omega)
+  have hqr' : (query.val[2]'(by omega)).val < 128 := by
+    have h := congrArg Dns.Header.qr hhdr
+    rw [hqr] at h
+    simp only [Dns.decodeHeader, ho2] at h
+    have : ¬ ((query.val[2]'(by omega)).val / 128 % 2 = 1) := by
+      intro h1; simp [h1] at h
+    omega
+  refine ⟨h12, hqr', Q, hread, ?_, ?_, ?_⟩
+  · have h : qm.header.opcode.val = (query.val[2]'(by omega)).val / 8 % 16 := by
+      rw [hhdr]; simp [Dns.decodeHeader, Dns.bits, ho2]
+    have hop : qm.header.opcode.val = 0 := hov.1
+    rw [hflags, be16_octets query.val 2 (by omega)]
+    omega
+  · rw [hqd, ← hqlen]; exact hov.2
+  · have h := congrArg (fun hd => hd.id.val) hhdr
+    simp only [Dns.decodeHeader, Dns.bits] at h
+    rw [hid, h]
+    have hlt : Dns.be16 (query.val.map (fun b : U8 => UInt8.ofBitVec b.bv)) 0 < 2 ^ 16 := by
+      rw [be16_octets query.val 0 (by omega)]
+      have hb0 : (query.val[0]'(by omega)).val < 256 := by scalar_tac
+      have hb1 : (query.val[0 + 1]'(by omega)).val < 256 := by scalar_tac
+      omega
+    exact (Nat.mod_eq_of_lt hlt).symm
 
 end DnsResponderOverflow
