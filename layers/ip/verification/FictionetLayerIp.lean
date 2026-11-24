@@ -69,7 +69,6 @@ public import FictionetLayerIp.Groups.multicast_NO_GROUP6
 public import FictionetLayerIp.Groups.multicast_NO_GROUP4
 public import FictionetLayerIp.Groups.Host_payload_max6
 public import FictionetLayerIp.Groups.Host_too_big6
-public import FictionetLayerIp.Groups.Host_settle_owed
 public import FictionetLayerIp.Groups.Host_tick
 public import FictionetLayerIp.Groups.multicast_has_group4_loop
 public import FictionetLayerIp.Groups.multicast_is_reportable_group4

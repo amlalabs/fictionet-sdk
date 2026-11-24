@@ -15,7 +15,6 @@ public import FictionetLayerIp.Groups.reasm_Version
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.mask4
 public import FictionetLayerIp.Groups.Host
-public import FictionetLayerIp.Groups.Host_settle_owed
 public import FictionetLayerIp.Groups.Host_tick
 public import FictionetLayerIp.Groups.Host_set_now
 public import FictionetLayerIp.Groups.Host_is_direct4_loop
@@ -526,7 +525,7 @@ def v4.icmp
         then
           if host.icmp.len > 0#usize
           then
-            let host1 ← Host.settle_owed memoryMemoryInst host
+            let host1 ← Host.settle_owed memoryMemoryInst host now
             if host1.icmp.len > 0#usize
             then ok (fictionet_core.layer.Arrival.Done, host1)
             else
@@ -579,7 +578,7 @@ def v4.icmp
         then
           if host.icmp.len > 0#usize
           then
-            let host1 ← Host.settle_owed memoryMemoryInst host
+            let host1 ← Host.settle_owed memoryMemoryInst host now
             if host1.icmp.len > 0#usize
             then ok (fictionet_core.layer.Arrival.Done, host1)
             else

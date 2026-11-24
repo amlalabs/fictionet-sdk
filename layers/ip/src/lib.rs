@@ -456,11 +456,16 @@ impl<M: Memory> Host<M> {
     /// Drops the owed messages at the head of the queue that outgrew their
     /// path since they were owed ([`Icmp::front_fitting`]), before an
     /// arrival is left for later because messages are owed: what is left at
-    /// the head then goes when `prepare` is next asked.
+    /// the head then goes when `prepare` is next asked. A drop happens at
+    /// `now`, so the clock moves to `now` only when something was dropped.
     #[cold]
     #[inline(never)]
-    pub fn settle_owed(&mut self) {
+    pub fn settle_owed(&mut self, now: u64) {
+        let owed = self.icmp.len;
         let _ = self.icmp.front_fitting(&self.pmtu6, self.payload_max.1);
+        if self.icmp.len != owed {
+            let _ = self.tick(now);
+        }
     }
 
     /// Advances the host's monotonic clock to at least `now` and returns it.

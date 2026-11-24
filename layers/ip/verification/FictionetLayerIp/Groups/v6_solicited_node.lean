@@ -17,7 +17,6 @@ public import FictionetLayerIp.Groups.Pmtu6
 public import FictionetLayerIp.Groups.icmp_Limit
 public import FictionetLayerIp.Groups.Config
 public import FictionetLayerIp.Groups.Host
-public import FictionetLayerIp.Groups.Host_settle_owed
 public import FictionetLayerIp.Groups.Host_tick
 public import FictionetLayerIp.Groups.Host_has_group6
 public import FictionetLayerIp.Groups.reasm_Reassembly
@@ -296,7 +295,7 @@ def v6.arrive
           | some problem =>
             if ip.host.icmp.len >= ip.host.icmp.count
             then
-              let h ← Host.settle_owed memoryMemoryInst ip.host
+              let h ← Host.settle_owed memoryMemoryInst ip.host now
               if h.icmp.len >= h.icmp.count
               then
                 ok (fictionet_core.layer.Arrival.Done, { ip with host := h })
