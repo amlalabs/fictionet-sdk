@@ -61,6 +61,7 @@ def conn.TimeWaitSaved.NONE : conn.TimeWaitSaved :=
     recv_next := seq.CYCLE,
     send_max := seq.CYCLE,
     ts_recent := 0#u32,
+    ts_recent_at := 0#u64,
     agreed :=
       {
         send_mss := conn.DEFAULT_MSS_V4,
@@ -162,6 +163,12 @@ def arrive.Conn.restore_time_wait
                 saved := conn.TimeWaitSaved.NONE,
                 from_tw := false,
                 tw_at_far := self.reopen.saved.tw_at_far
+            },
+          recv_cold :=
+            {
+              self.recv_cold
+                with
+                ts_recent_at := self.reopen.saved.ts_recent_at
             },
           cc := { self.cc with algorithm := self.reopen.saved.algorithm }
       }

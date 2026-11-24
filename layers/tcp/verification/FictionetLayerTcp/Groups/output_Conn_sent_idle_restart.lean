@@ -2,8 +2,10 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.congestion_Algorithm
+public import FictionetLayerTcp.Groups.conn_Ecn
 public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.conn_Conn_refresh_cold_mask
 public import FictionetLayerTcp.Groups.congestion_idle_restart
 public import FictionetLayerTcp.Groups.congestion_cubic_idle_restart
 @[expose] public section
@@ -36,13 +38,39 @@ def output.Conn.sent_idle_restart
   assemble.Run)) (self : conn.Conn B E) (idle : Std.U64) (rto : Std.U64) :
   Result (conn.Conn B E)
   := do
-  match self.cc.algorithm with
-  | congestion.Algorithm.Reno =>
-    let c ← congestion.idle_restart self.congestion idle rto
-    ok { self with congestion := c }
-  | congestion.Algorithm.Cubic =>
-    let (c, cb) ←
+  let (c, c1) ←
+    match self.cc.algorithm with
+    | congestion.Algorithm.Reno =>
+      do
+      let c2 ← congestion.idle_restart self.congestion idle rto
+      ok (c2, self.cc.cubic)
+    | congestion.Algorithm.Cubic =>
       congestion.cubic_idle_restart self.congestion self.cc.cubic idle rto
-    ok { self with congestion := c, cc := { self.cc with cubic := cb } }
+  let (e, b) ←
+    match self.agreed.ecn with
+    | conn.Ecn.Off => ok (conn.Ecn.Off, false)
+    | conn.Ecn.On => ok (conn.Ecn.On, true)
+  if b && (c.cwnd < self.congestion.cwnd)
+  then
+    conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst
+      {
+        self
+          with
+          agreed := { self.agreed with ecn := e },
+          congestion := c,
+          ecn := { self.ecn with cwr_owed := true },
+          cc := { self.cc with cubic := c1 }
+      }
+  else
+    ok
+      {
+        self
+          with
+          agreed := { self.agreed with ecn := e },
+          congestion := c,
+          cc := { self.cc with cubic := c1 }
+      }
 
 end fictionet_layer_tcp

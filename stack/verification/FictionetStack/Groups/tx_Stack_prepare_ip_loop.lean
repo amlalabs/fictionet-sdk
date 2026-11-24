@@ -22,6 +22,7 @@ public import FictionetLayerLink.Groups.nd_Nd_has_tentative_loop
 public import FictionetLayerLink.Groups.nd_Router6
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.Stack
+public import FictionetStack.Groups.Stack_sync_link_due
 public import FictionetStack.Groups.tx_IpOnlyPlan
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -127,6 +128,7 @@ def tx.Stack.prepare_ip
   (self : Stack) : Result ((Option tx.IpStep) × Stack) := do
   let (link, ip, result) ←
     tx.Stack.prepare_ip_loop self.last_now self.link self.ip none false
-  ok (result, { self with link, ip })
+  let self1 ← Stack.sync_link_due { self with link, ip }
+  ok (result, self1)
 
 end fictionet_stack

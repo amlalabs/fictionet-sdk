@@ -93,41 +93,45 @@ def conn.TimeWaitSaved.Insts.CoreCmpPartialEqTimeWaitSaved.eq
           then
             if self.ts_recent = other.ts_recent
             then
-              if self.tos = other.tos
+              if self.ts_recent_at = other.ts_recent_at
               then
-                if self.r2_ms = other.r2_ms
+                if self.tos = other.tos
                 then
-                  if self.user_timeout_ms = other.user_timeout_ms
+                  if self.r2_ms = other.r2_ms
                   then
-                    if self.keep_alive_ms = other.keep_alive_ms
+                    if self.user_timeout_ms = other.user_timeout_ms
                     then
-                      let b ←
-                        conn.Agreed.Insts.CoreCmpPartialEqAgreed.eq self.agreed
-                          other.agreed
-                      if b
+                      if self.keep_alive_ms = other.keep_alive_ms
                       then
-                        let b1 ←
-                          core.option.Option.Insts.CoreCmpPartialEqOption.eq
-                            core.cmp.PartialEqU8 self.hop_limit other.hop_limit
-                        if b1
+                        let b ←
+                          conn.Agreed.Insts.CoreCmpPartialEqAgreed.eq
+                            self.agreed other.agreed
+                        if b
                         then
-                          let b2 ←
-                            conn.Nagle.Insts.CoreCmpPartialEqNagle.eq
-                              self.nagle other.nagle
-                          if b2
+                          let b1 ←
+                            core.option.Option.Insts.CoreCmpPartialEqOption.eq
+                              core.cmp.PartialEqU8 self.hop_limit
+                              other.hop_limit
+                          if b1
                           then
-                            let b3 ←
-                              conn.ReportSwitch.Insts.CoreCmpPartialEqReportSwitch.eq
-                                self.reports_enabled other.reports_enabled
-                            if b3
+                            let b2 ←
+                              conn.Nagle.Insts.CoreCmpPartialEqNagle.eq
+                                self.nagle other.nagle
+                            if b2
                             then
-                              let b4 ←
-                                congestion.Algorithm.Insts.CoreCmpPartialEqAlgorithm.eq
-                                  self.algorithm other.algorithm
-                              if b4
+                              let b3 ←
+                                conn.ReportSwitch.Insts.CoreCmpPartialEqReportSwitch.eq
+                                  self.reports_enabled other.reports_enabled
+                              if b3
                               then
-                                conn.Opened.Insts.CoreCmpPartialEqOpened.eq
-                                  self.opened other.opened
+                                let b4 ←
+                                  congestion.Algorithm.Insts.CoreCmpPartialEqAlgorithm.eq
+                                    self.algorithm other.algorithm
+                                if b4
+                                then
+                                  conn.Opened.Insts.CoreCmpPartialEqOpened.eq
+                                    self.opened other.opened
+                                else ok false
                               else ok false
                             else ok false
                           else ok false

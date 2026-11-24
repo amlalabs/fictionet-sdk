@@ -9,6 +9,7 @@ public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_sub0
+public import FictionetLayerTcp.Groups.conn_Conn_refresh_cold_mask
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -86,9 +87,14 @@ def arrive.Conn.check_fast_retrans_r1_r2
             match self.reports.enabled with
             | conn.ReportSwitch.Off => ok (conn.ReportSwitch.Off, false)
             | conn.ReportSwitch.On => ok (conn.ReportSwitch.On, true)
-          if b2
-          then
-            ok (true,
+          let (b3, b4) ←
+            if b2
+            then ok (true, true)
+            else ok (self.reports.r1, self.reports.pending)
+          let self1 ←
+            conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst
               {
                 self
                   with
@@ -102,28 +108,10 @@ def arrive.Conn.check_fast_retrans_r1_r2
                         r1_advised := true, negative_advice_owed := true
                     },
                   reports :=
-                    {
-                      self.reports
-                        with
-                        enabled := rs, r1 := true, pending := true
+                    { self.reports with enabled := rs, r1 := b3, pending := b4
                     }
-              })
-          else
-            ok (self.reports.pending,
-              {
-                self
-                  with
-                  state := s,
-                  resend := r,
-                  probe_answered := a,
-                  retrans :=
-                    {
-                      self.retrans
-                        with
-                        r1_advised := true, negative_advice_owed := true
-                    },
-                  reports := { self.reports with enabled := rs }
-              })
+              }
+          ok (self1.reports.pending, self1)
         else
           ok (self.reports.pending,
             { self with state := s, resend := r, probe_answered := a })
