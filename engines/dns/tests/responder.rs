@@ -1,0 +1,662 @@
+//! The responder answering queries from its zones: answers, CNAME chains,
+//! negative answers with the SOA, wildcards, DNAME, referrals with glue,
+//! additional addresses, blocked names with the Extended DNS Error, UDP
+//! truncation and TCP, and the refusals of data that would break a zone.
+//! Every reply is also decoded by hickory-proto.
+
+use fictionet_engine_dns::responder::stream::{Served, serve};
+use fictionet_engine_dns::responder::{
+    Arenas, Ask, BlockedRow, Config, Data, Limits, Memory, Outcome, RecordRow, Refusal, Server,
+    Transport, ZoneRow, layout,
+};
+
+use fictionet_proto_dns::dns_message::Record;
+
+struct Heap;
+
+impl Memory for Heap {
+    type Zones = Vec<ZoneRow>;
+    type Records = Vec<RecordRow>;
+    type Blocked = Vec<BlockedRow>;
+    type Octets = Vec<u8>;
+    type Stage = Vec<u8>;
+    type Sections = Vec<Record>;
+}
+
+const EMPTY_RECORD: Record = Record {
+    name: fictionet_proto_dns::dns_message::Name {
+        wire: fictionet_codec::parse::Span::EMPTY,
+    },
+    kind: 0,
+    class: 0,
+    ttl: 0,
+    data: fictionet_codec::parse::Span::EMPTY,
+};
+
+fn server() -> Server<Heap> {
+    let limits = Limits {
+        zones: 8,
+        records: 256,
+        blocked: 8,
+        octets: 16384,
+        reply_records: 64,
+    };
+    let l = layout(&limits);
+    let arenas = Arenas::<Heap> {
+        zones: vec![ZoneRow::EMPTY; l.zones],
+        records: vec![RecordRow::EMPTY; l.records],
+        blocked: vec![BlockedRow::EMPTY; l.blocked],
+        octets: vec![0; l.octets],
+        stage: vec![0; l.stage],
+        sections: vec![EMPTY_RECORD; l.sections],
+    };
+    Server::new(Config { udp_payload: 1232 }, arenas).expect("arenas fit the layout")
+}
+
+/// The wire form of a dotted name ("www.example." or "." for the root).
+fn name(dotted: &str) -> Vec<u8> {
+    let mut out = Vec::new();
+    for label in dotted.split('.') {
+        if label.is_empty() {
+            continue;
+        }
+        out.push(label.len() as u8);
+        out.extend_from_slice(label.as_bytes());
+    }
+    out.push(0);
+    out
+}
+
+fn soa(primary: &str, minimum: u32) -> Vec<u8> {
+    let mut d = name(primary);
+    d.extend(name(&format!("hostmaster.{primary}")));
+    for v in [1u32, 3600, 600, 86400, minimum] {
+        d.extend_from_slice(&v.to_be_bytes());
+    }
+    d
+}
+
+fn mx(pref: u16, target: &str) -> Vec<u8> {
+    let mut d = pref.to_be_bytes().to_vec();
+    d.extend(name(target));
+    d
+}
+
+fn rec<'a>(owner: &'a [u8], kind: u16, ttl: u32, data: &'a [u8]) -> Data<'a> {
+    Data {
+        owner,
+        kind,
+        ttl,
+        data,
+    }
+}
+
+const A: u16 = 1;
+const NS: u16 = 2;
+const CNAME: u16 = 5;
+const MX: u16 = 15;
+const TXT: u16 = 16;
+const AAAA: u16 = 28;
+const DNAME: u16 = 39;
+
+/// example.: SOA, NS ns1.example. (with its A), www A, alias CNAME www,
+/// mail MX, *.wild A, a.b.ent A (b.ent an empty non-terminal), d DNAME
+/// target.example., and a cut sub.example. with in-domain glue.
+fn example(s: &mut Server<Heap>) -> usize {
+    let origin = name("example.");
+    let ns1 = name("ns1.example.");
+    let z = s
+        .add_zone(
+            &origin,
+            1,
+            3600,
+            &soa("ns1.example.", 300),
+            rec(&origin, NS, 3600, &ns1),
+        )
+        .expect("zone");
+    let add = |s: &mut Server<Heap>, owner: &str, kind: u16, ttl: u32, data: &[u8]| {
+        let o = name(owner);
+        s.add_record(z, rec(&o, kind, ttl, data)).expect(owner);
+    };
+    add(s, "ns1.example.", A, 3600, &[192, 0, 2, 53]);
+    add(s, "www.example.", A, 600, &[192, 0, 2, 80]);
+    add(s, "www.example.", A, 600, &[192, 0, 2, 81]);
+    add(
+        s,
+        "www.example.",
+        AAAA,
+        600,
+        &[0x20, 1, 0xd, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x80],
+    );
+    add(s, "alias.example.", CNAME, 600, &name("www.example."));
+    add(s, "loop1.example.", CNAME, 600, &name("loop2.example."));
+    add(s, "loop2.example.", CNAME, 600, &name("loop1.example."));
+    add(s, "mail.example.", MX, 600, &mx(10, "mx.example."));
+    add(s, "mx.example.", A, 600, &[192, 0, 2, 25]);
+    add(s, "*.wild.example.", A, 60, &[192, 0, 2, 99]);
+    add(s, "a.b.ent.example.", TXT, 60, b"\x02hi");
+    add(s, "d.example.", DNAME, 600, &name("target.example."));
+    add(s, "x.target.example.", A, 600, &[192, 0, 2, 7]);
+    add(s, "sub.example.", NS, 3600, &name("ns.sub.example."));
+    add(s, "sub.example.", NS, 3600, &name("ns.other.test."));
+    add(s, "ns.sub.example.", A, 3600, &[192, 0, 2, 54]);
+    z
+}
+
+/// A standard query with RD clear, and OPT offering `payload` when given.
+fn query(id: u16, qname: &str, qtype: u16, payload: Option<u16>) -> Vec<u8> {
+    let mut m = id.to_be_bytes().to_vec();
+    m.extend_from_slice(&[
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        if payload.is_some() { 1 } else { 0 },
+    ]);
+    m.extend(name(qname));
+    m.extend_from_slice(&qtype.to_be_bytes());
+    m.extend_from_slice(&[0, 1]);
+    if let Some(p) = payload {
+        m.push(0);
+        m.extend_from_slice(&41u16.to_be_bytes());
+        m.extend_from_slice(&p.to_be_bytes());
+        m.extend_from_slice(&[0, 0, 0, 0, 0, 0]);
+    }
+    m
+}
+
+/// A decoded reply: header fields and the records of each section as
+/// (owner, type, ttl, rdata) with names in RDATA left as sent.
+#[derive(Debug)]
+struct Reply {
+    id: u16,
+    flags: u16,
+    questions: u16,
+    answer: Vec<(String, u16, u32, Vec<u8>)>,
+    authority: Vec<(String, u16, u32, Vec<u8>)>,
+    additional: Vec<(String, u16, u32, Vec<u8>)>,
+}
+
+impl Reply {
+    fn rcode(&self) -> u16 {
+        self.flags & 0xf
+    }
+    fn aa(&self) -> bool {
+        self.flags & 0x0400 != 0
+    }
+    fn tc(&self) -> bool {
+        self.flags & 0x0200 != 0
+    }
+    fn opt(&self) -> Option<&(String, u16, u32, Vec<u8>)> {
+        self.additional.iter().find(|r| r.1 == 41)
+    }
+}
+
+fn read_name(m: &[u8], mut at: usize) -> (String, usize) {
+    let mut out = String::new();
+    let mut end = None;
+    loop {
+        let tag = m[at] as usize;
+        if tag >= 0xc0 {
+            if end.is_none() {
+                end = Some(at + 2);
+            }
+            at = ((tag & 0x3f) << 8) | m[at + 1] as usize;
+            continue;
+        }
+        if tag == 0 {
+            if out.is_empty() {
+                out.push('.');
+            }
+            return (out, end.unwrap_or(at + 1));
+        }
+        out.push_str(std::str::from_utf8(&m[at + 1..at + 1 + tag]).unwrap());
+        out.push('.');
+        at += tag + 1;
+    }
+}
+
+fn decode(m: &[u8]) -> Reply {
+    hickory_proto::op::Message::from_vec(m).expect("hickory-proto decodes the reply");
+    let be16 = |at: usize| u16::from_be_bytes([m[at], m[at + 1]]);
+    let counts = [be16(4), be16(6), be16(8), be16(10)];
+    let mut at = 12;
+    for _ in 0..counts[0] {
+        at = read_name(m, at).1 + 4;
+    }
+    let mut sections = vec![Vec::new(), Vec::new(), Vec::new()];
+    for (s, count) in counts[1..].iter().enumerate() {
+        for _ in 0..*count {
+            let (owner, next) = read_name(m, at);
+            let kind = be16(next);
+            let ttl = u32::from_be_bytes([m[next + 4], m[next + 5], m[next + 6], m[next + 7]]);
+            let len = be16(next + 8) as usize;
+            let data = m[next + 10..next + 10 + len].to_vec();
+            sections[s].push((owner, kind, ttl, data));
+            at = next + 10 + len;
+        }
+    }
+    assert_eq!(at, m.len(), "nothing after the last record");
+    let additional = sections.pop().unwrap();
+    let authority = sections.pop().unwrap();
+    let answer = sections.pop().unwrap();
+    Reply {
+        id: be16(0),
+        flags: be16(2),
+        questions: counts[0],
+        answer,
+        authority,
+        additional,
+    }
+}
+
+fn ask(s: &mut Server<Heap>, on: Transport, q: &[u8]) -> Reply {
+    let mut out = vec![0; 65535];
+    match s.answer(on, q, &mut out, Ask::Never) {
+        Outcome::Reply { length } => decode(&out[..length]),
+        other => panic!("no reply: {other:?}"),
+    }
+}
+
+fn udp(s: &mut Server<Heap>, qname: &str, qtype: u16) -> Reply {
+    ask(s, Transport::Udp, &query(7, qname, qtype, Some(1232)))
+}
+
+#[test]
+fn answers_with_authority() {
+    let mut s = server();
+    example(&mut s);
+    let r = udp(&mut s, "WWW.Example.", A);
+    assert_eq!(r.id, 7);
+    assert_eq!(r.rcode(), 0);
+    assert!(r.aa());
+    assert_eq!(r.flags & 0x8000, 0x8000);
+    assert_eq!(r.questions, 1);
+    assert_eq!(r.answer.len(), 2);
+    assert!(
+        r.answer
+            .iter()
+            .all(|a| a.0 == "www.example." && a.1 == A && a.2 == 600)
+    );
+    assert!(r.authority.is_empty());
+    assert!(r.opt().is_some());
+}
+
+#[test]
+fn cname_chain_is_followed() {
+    let mut s = server();
+    example(&mut s);
+    let r = udp(&mut s, "alias.example.", A);
+    assert_eq!(r.rcode(), 0);
+    assert!(r.aa());
+    assert_eq!(r.answer[0].1, CNAME);
+    assert_eq!(r.answer.iter().filter(|a| a.1 == A).count(), 2);
+    let r = udp(&mut s, "alias.example.", CNAME);
+    assert_eq!(r.answer.len(), 1);
+    assert_eq!(r.answer[0].1, CNAME);
+}
+
+#[test]
+fn cname_loop_ends() {
+    let mut s = server();
+    example(&mut s);
+    let r = udp(&mut s, "loop1.example.", A);
+    assert_eq!(r.rcode(), 0);
+    assert_eq!(r.answer.len(), 2);
+    assert!(r.answer.iter().all(|a| a.1 == CNAME));
+}
+
+#[test]
+fn nxdomain_carries_the_soa() {
+    let mut s = server();
+    example(&mut s);
+    let r = udp(&mut s, "nothing.example.", A);
+    assert_eq!(r.rcode(), 3);
+    assert!(r.aa());
+    assert!(r.answer.is_empty());
+    assert_eq!(r.authority.len(), 1);
+    assert_eq!(r.authority[0].1, 6);
+    // RFC 2308 section 3: the lesser of the SOA's TTL and MINIMUM.
+    assert_eq!(r.authority[0].2, 300);
+}
+
+#[test]
+fn nodata_and_empty_non_terminals() {
+    let mut s = server();
+    example(&mut s);
+    let r = udp(&mut s, "www.example.", MX);
+    assert_eq!(r.rcode(), 0);
+    assert!(r.answer.is_empty());
+    assert_eq!(r.authority[0].1, 6);
+    let r = udp(&mut s, "b.ent.example.", A);
+    assert_eq!(r.rcode(), 0, "an empty non-terminal exists");
+    assert_eq!(r.authority[0].1, 6);
+}
+
+#[test]
+fn wildcard_gives_the_owner() {
+    let mut s = server();
+    example(&mut s);
+    let r = udp(&mut s, "anything.wild.example.", A);
+    assert_eq!(r.rcode(), 0);
+    assert_eq!(r.answer.len(), 1);
+    assert_eq!(r.answer[0].0, "anything.wild.example.");
+    assert_eq!(r.answer[0].3, vec![192, 0, 2, 99]);
+    let r = udp(&mut s, "deep.anything.wild.example.", A);
+    assert_eq!(r.answer[0].0, "deep.anything.wild.example.");
+    let r = udp(&mut s, "anything.wild.example.", TXT);
+    assert_eq!(r.rcode(), 0, "the wildcard exists: NODATA");
+    assert!(r.answer.is_empty());
+}
+
+#[test]
+fn dname_synthesizes_a_cname() {
+    let mut s = server();
+    example(&mut s);
+    let r = udp(&mut s, "x.d.example.", A);
+    assert_eq!(r.rcode(), 0);
+    assert_eq!(r.answer[0].1, DNAME);
+    assert_eq!(r.answer[1].1, CNAME);
+    assert_eq!(r.answer[1].0, "x.d.example.");
+    assert_eq!(r.answer[1].3, name("x.target.example."));
+    assert_eq!(r.answer[1].2, 600);
+    assert_eq!(r.answer[2].1, A);
+    assert_eq!(r.answer[2].0, "x.target.example.");
+    let r = udp(&mut s, "y.d.example.", A);
+    assert_eq!(r.rcode(), 3, "the target does not exist");
+    let long = format!(
+        "{}.d.example.",
+        [
+            "a".repeat(63),
+            "b".repeat(63),
+            "c".repeat(63),
+            "d".repeat(50)
+        ]
+        .join(".")
+    );
+    let r = udp(&mut s, &long, A);
+    assert_eq!(r.rcode(), 6, "YXDOMAIN when the new name is too long");
+    assert!(r.aa());
+}
+
+#[test]
+fn referral_has_glue() {
+    let mut s = server();
+    example(&mut s);
+    let r = udp(&mut s, "host.sub.example.", A);
+    assert_eq!(r.rcode(), 0);
+    assert!(!r.aa());
+    assert!(r.answer.is_empty());
+    assert_eq!(r.authority.len(), 2);
+    assert!(
+        r.authority
+            .iter()
+            .all(|a| a.1 == NS && a.0 == "sub.example.")
+    );
+    let glue: Vec<_> = r.additional.iter().filter(|a| a.1 == A).collect();
+    assert_eq!(glue.len(), 1);
+    assert_eq!(glue[0].0, "ns.sub.example.");
+}
+
+#[test]
+fn mx_gets_addresses() {
+    let mut s = server();
+    example(&mut s);
+    let r = udp(&mut s, "mail.example.", MX);
+    assert_eq!(r.answer.len(), 1);
+    let extra: Vec<_> = r.additional.iter().filter(|a| a.1 == A).collect();
+    assert_eq!(extra.len(), 1);
+    assert_eq!(extra[0].0, "mx.example.");
+}
+
+#[test]
+fn outside_every_zone_is_refused() {
+    let mut s = server();
+    example(&mut s);
+    let r = udp(&mut s, "www.elsewhere.test.", A);
+    assert_eq!(r.rcode(), 5);
+    assert!(!r.aa());
+}
+
+#[test]
+fn blocked_names_get_the_extended_error() {
+    let mut s = server();
+    example(&mut s);
+    s.block(&name("dns.google.")).expect("block");
+    s.block(&name("evil.example.")).expect("block");
+    for q in ["dns.google.", "x.dns.google.", "evil.example."] {
+        let r = udp(&mut s, q, A);
+        assert_eq!(r.rcode(), 3, "{q}");
+        let opt = r.opt().expect("OPT");
+        assert_eq!(opt.3, vec![0, 15, 0, 2, 0, 15], "{q}: EDE 15 Blocked");
+    }
+    // Without OPT, NXDOMAIN and no extended error.
+    let r = ask(&mut s, Transport::Udp, &query(9, "dns.google.", A, None));
+    assert_eq!(r.rcode(), 3);
+    assert!(r.opt().is_none());
+    // A block cannot hide data, and data cannot go under a block.
+    assert_eq!(s.block(&name("www.example.")), Err(Refusal::Blocked));
+    let z = 0;
+    let o = name("a.evil.example.");
+    assert_eq!(
+        s.add_record(z, rec(&o, A, 60, &[1, 2, 3, 4])),
+        Err(Refusal::Blocked)
+    );
+}
+
+#[test]
+fn large_answer_is_truncated_over_udp_and_whole_over_tcp() {
+    let mut s = server();
+    let z = example(&mut s);
+    let big = name("big.example.");
+    for i in 0..40u8 {
+        s.add_record(z, rec(&big, A, 60, &[10, 0, 0, i])).unwrap();
+    }
+    let r = ask(&mut s, Transport::Udp, &query(3, "big.example.", A, None));
+    assert!(r.tc());
+    assert!(r.answer.is_empty());
+    assert_eq!(r.questions, 1);
+    let r = ask(
+        &mut s,
+        Transport::Udp,
+        &query(3, "big.example.", A, Some(4096)),
+    );
+    assert!(!r.tc(), "the OPT payload size fits");
+    assert_eq!(r.answer.len(), 40);
+    let r = ask(&mut s, Transport::Tcp, &query(3, "big.example.", A, None));
+    assert!(!r.tc());
+    assert_eq!(r.answer.len(), 40);
+}
+
+#[test]
+fn errors() {
+    let mut s = server();
+    example(&mut s);
+    // Two OPT records: FORMERR with OPT (RFC 6891 section 6.1.1).
+    let mut q = query(5, "www.example.", A, Some(1232));
+    q[11] = 2;
+    q.extend_from_slice(&[0, 0, 41, 4, 0xd0, 0, 0, 0, 0, 0, 0]);
+    let r = ask(&mut s, Transport::Udp, &q);
+    assert_eq!(r.rcode(), 1);
+    assert!(r.opt().is_some());
+    assert_eq!(r.id, 5);
+    // Two questions: FORMERR (RFC 9619 section 4).
+    let mut q = query(6, "www.example.", A, None);
+    q[5] = 2;
+    q.extend(name("www.example."));
+    q.extend_from_slice(&[0, 1, 0, 1]);
+    let r = ask(&mut s, Transport::Udp, &q);
+    assert_eq!(r.rcode(), 1);
+    // OPCODE 2 (STATUS): NOTIMP with no question.
+    let mut q = query(8, "www.example.", A, None);
+    q[2] = 2 << 3;
+    let r = ask(&mut s, Transport::Udp, &q);
+    assert_eq!(r.rcode(), 4);
+    assert_eq!(r.questions, 0);
+    // EDNS VERSION 1: BADVERS, extended RCODE 1 in OPT.
+    let mut q = query(10, "www.example.", A, Some(1232));
+    let n = q.len();
+    q[n - 5] = 1;
+    let r = ask(&mut s, Transport::Udp, &q);
+    assert_eq!(r.rcode(), 0);
+    let opt = r.opt().unwrap();
+    assert_eq!(opt.2 >> 24, 1);
+    // A response is not answered.
+    let mut q = query(11, "www.example.", A, None);
+    q[2] |= 0x80;
+    let mut out = vec![0; 512];
+    assert_eq!(
+        s.answer(Transport::Udp, &q, &mut out, Ask::Never),
+        Outcome::Dropped
+    );
+}
+
+#[test]
+fn missing_names_are_handed_over() {
+    let mut s = server();
+    let z = example(&mut s);
+    let q = query(12, "new.example.", A, None);
+    let mut out = vec![0; 512];
+    let Outcome::Missing { length } = s.answer(Transport::Udp, &q, &mut out, Ask::Missing) else {
+        panic!("missing");
+    };
+    assert_eq!(&out[..length], &name("new.example.")[..]);
+    let o = name("new.example.");
+    s.add_record(z, rec(&o, A, 60, &[192, 0, 2, 9])).unwrap();
+    let r = ask(&mut s, Transport::Udp, &q);
+    assert_eq!(r.rcode(), 0);
+    assert_eq!(r.answer[0].3, vec![192, 0, 2, 9]);
+}
+
+#[test]
+fn pipelined_tcp_queries() {
+    let mut s = server();
+    example(&mut s);
+    let mut stream = Vec::new();
+    for (id, q) in [(1, "www.example."), (2, "nothing.example.")] {
+        let m = query(id, q, A, None);
+        stream.extend_from_slice(&(m.len() as u16).to_be_bytes());
+        stream.extend(m);
+    }
+    stream.extend_from_slice(&[0, 30, 1]);
+    let mut out = vec![0; 4096];
+    let mut buffer = vec![0; 65535];
+    let Served {
+        consumed, written, ..
+    } = serve(&mut s, &stream, &mut out, &mut buffer, Ask::Never);
+    assert_eq!(consumed, stream.len() - 3, "the partial frame stays");
+    let first = u16::from_be_bytes([out[0], out[1]]) as usize;
+    let r1 = decode(&out[2..2 + first]);
+    let second = u16::from_be_bytes([out[2 + first], out[3 + first]]) as usize;
+    let r2 = decode(&out[4 + first..4 + first + second]);
+    assert_eq!(written, 4 + first + second);
+    assert_eq!((r1.id, r1.rcode()), (1, 0));
+    assert_eq!((r2.id, r2.rcode()), (2, 3));
+}
+
+#[test]
+fn zone_rules_are_kept() {
+    let mut s = server();
+    let z = example(&mut s);
+    let www = name("www.example.");
+    let alias = name("alias.example.");
+    // CNAME exclusivity (RFC 2181 section 10.1).
+    assert_eq!(
+        s.add_record(z, rec(&www, CNAME, 600, &name("x.example."))),
+        Err(Refusal::Conflict)
+    );
+    assert_eq!(
+        s.add_record(z, rec(&alias, A, 600, &[1, 1, 1, 1])),
+        Err(Refusal::Conflict)
+    );
+    // Uniform TTLs (RFC 2181 section 5.2).
+    assert_eq!(
+        s.add_record(z, rec(&www, A, 601, &[1, 1, 1, 1])),
+        Err(Refusal::Ttl)
+    );
+    // Nothing below a DNAME (RFC 6672 section 2.4).
+    let under = name("q.d.example.");
+    assert_eq!(
+        s.add_record(z, rec(&under, A, 600, &[1, 1, 1, 1])),
+        Err(Refusal::Conflict)
+    );
+    // Outside the zone.
+    let other = name("www.other.test.");
+    assert_eq!(
+        s.add_record(z, rec(&other, A, 600, &[1, 1, 1, 1])),
+        Err(Refusal::Outside)
+    );
+    // RDATA of the wrong length for A.
+    assert_eq!(
+        s.add_record(z, rec(&www, A, 600, &[1, 1, 1])),
+        Err(Refusal::Data)
+    );
+    // A record held already is not added twice.
+    let before = s.records();
+    s.add_record(z, rec(&www, A, 600, &[192, 0, 2, 80]))
+        .unwrap();
+    assert_eq!(s.records(), before);
+}
+
+#[test]
+fn child_zone_shares_the_cut() {
+    let mut s = server();
+    example(&mut s);
+    let origin = name("sub.example.");
+    // The child's apex NS RRSet is the parent's cut.
+    let child = s
+        .add_zone(
+            &origin,
+            1,
+            3600,
+            &soa("ns.sub.example.", 60),
+            rec(&origin, NS, 3600, &name("ns.sub.example.")),
+        )
+        .expect_err("the parent holds glue below the cut");
+    assert_eq!(child, Refusal::Outside);
+    let mut s = server();
+    let z = {
+        let origin = name("example.");
+        s.add_zone(
+            &origin,
+            1,
+            3600,
+            &soa("ns1.example.", 300),
+            rec(&origin, NS, 3600, &name("ns1.example.")),
+        )
+        .unwrap()
+    };
+    s.add_record(z, rec(&origin, NS, 3600, &name("ns.sub.example.")))
+        .unwrap();
+    let c = s
+        .add_zone(
+            &origin,
+            1,
+            3600,
+            &soa("ns.sub.example.", 60),
+            rec(&origin, NS, 3600, &name("ns2.sub.example.")),
+        )
+        .unwrap();
+    let host = name("host.sub.example.");
+    s.add_record(c, rec(&host, A, 60, &[192, 0, 2, 11]))
+        .unwrap();
+    assert_eq!(
+        s.add_record(z, rec(&host, A, 60, &[192, 0, 2, 12])),
+        Err(Refusal::Outside)
+    );
+    let r = udp(&mut s, "host.sub.example.", A);
+    assert!(r.aa());
+    assert_eq!(r.answer.len(), 1);
+    let r = udp(&mut s, "sub.example.", NS);
+    assert!(r.aa());
+    assert_eq!(
+        r.answer.len(),
+        2,
+        "the cut's NS and the apex NS are one RRSet"
+    );
+}

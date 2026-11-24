@@ -3,11 +3,17 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Header
 public import FictionetInterfaceFrames.Groups.Device
-public import FictionetLayerLink.Groups.Neighbour
+public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.ring_at
+public import FictionetLayerLink.Groups.discovery_Link_next_due_loop0
 public import FictionetLayerLink.Groups.nd_Verdict
+public import FictionetLayerLink.Groups.nd_Nd_active_count_loop
+public import FictionetLayerLink.Groups.discovery_Link_ready_owed_offset_loop
+public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.Link_advance
 public import FictionetLayerLink.Groups.ndwire_fixed_len
+public import FictionetLayerLink.Groups.Link_request_header
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -43,16 +49,37 @@ def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
   := do
   let self1 ← Link.advance memoryMemoryInst self now
   let self2 ←
-    if now >= self1.due
-    then discovery.Link.timers memoryMemoryInst self1 now
+    if self1.now >= self1.due
+    then discovery.Link.timers memoryMemoryInst self1 self1.now
     else ok self1
-  if self2.owed_len = 0#usize
-  then ok (none, self2)
+  let self3 ←
+    if self2.owed_len > 0#usize
+    then discovery.Link.prune_owed memoryMemoryInst self2 self1.now
+    else ok self2
+  let ready ← discovery.Link.ready_owed_offset memoryMemoryInst self3
+  if ready = self3.owed_len
+  then
+    if self1.now >= self3.due
+    then
+      let len ← discovery.Link.nd_ready_len memoryMemoryInst self3 self1.now
+      if len > 0#usize
+      then ok (some { len, requested := (), least := 0#usize }, self3)
+      else
+        let i ← discovery.Link.next_due memoryMemoryInst self3
+        if self1.now < self3.arp_due
+        then ok (none, { self3 with due := i })
+        else Link.request_header memoryMemoryInst { self3 with due := i }
+    else
+      if self1.now < self3.arp_due
+      then ok (none, self3)
+      else Link.request_header memoryMemoryInst self3
   else
     let s ←
-      memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self2.owed
-    let o ← Slice.index_usize s self2.owed_start
-    let i ← Link.owed_len_of memoryMemoryInst o
-    ok (some { len := i, requested := (), least := 0#usize }, self2)
+      memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self3.owed
+    let i := Slice.len s
+    let idx ← ring_at self3.owed_start ready i
+    let o ← Slice.index_usize s idx
+    let i1 ← Link.owed_len_of memoryMemoryInst o
+    ok (some { len := i1, requested := (), least := 0#usize }, self3)
 
 end fictionet_layer_link

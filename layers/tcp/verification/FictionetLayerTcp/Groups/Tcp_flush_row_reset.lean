@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Ends
+public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.arrive_Reply
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
@@ -44,7 +45,25 @@ def Tcp.flush_row_reset
     | conn.Reset.None => let t := row_mut_back o
                          ok { self with rows := t }
     | conn.Reset.Owed ends seq tos hop_limit =>
-      let t := row_mut_back (some { row with reset := conn.Reset.None })
+      let (s, b) ←
+        match row.state with
+        | conn.State.Closed => ok (conn.State.Closed, true)
+        | conn.State.Listen => ok (conn.State.Listen, false)
+        | conn.State.SynSent => ok (conn.State.SynSent, false)
+        | conn.State.SynReceived => ok (conn.State.SynReceived, false)
+        | conn.State.Established => ok (conn.State.Established, false)
+        | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
+        | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
+        | conn.State.CloseWait => ok (conn.State.CloseWait, false)
+        | conn.State.Closing => ok (conn.State.Closing, false)
+        | conn.State.LastAck => ok (conn.State.LastAck, false)
+        | conn.State.TimeWait => ok (conn.State.TimeWait, false)
+      let b1 ← if b
+                 then ok false
+                 else ok row.owes
+      let t :=
+        row_mut_back (some
+          { row with state := s, owes := b1, reset := conn.Reset.None })
       Tcp.owe_with memoryMemoryInst { self with rows := t } ends
         (arrive.Reply.Reset seq) tos hop_limit
 

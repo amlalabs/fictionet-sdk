@@ -14,6 +14,7 @@ public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.assemble_lost_edge_loop
 public import FictionetLayerTcp.Groups.assemble_first_hole_loop
+public import FictionetLayerTcp.Groups.output_Conn_data_mss_cold
 public import FictionetLayerTcp.Groups.output_Planned
 public import FictionetLayerTcp.Groups.output_segment_or_nothing
 @[expose] public section
@@ -85,10 +86,14 @@ def output.Conn.plan_lost
     let held ← seq.sub0 i i1
     let i2 ← h_end - h_start
     let i3 ← seq.min64 i2 held
-    let text ← seq.min64 i3 self.agreed.send_mss
-    let i4 ← h_start + text
-    let i5 ← self.send.una + self.congestion.cwnd
-    if i4 > i5
+    let i4 ←
+      output.Conn.data_mss coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self
+    let text ← seq.min64 i3 i4
+    let i5 ← h_start + text
+    let i6 ← self.send.una + self.congestion.cwnd
+    if i5 > i6
     then ok none
     else
       let p ←
@@ -128,10 +133,14 @@ def output.Conn.plan_first
       let i2 ← lift (UScalar.cast .U64 self.send.buffer.len)
       let i3 ← seq.min64 i1 i2
       ok (self.send.una, i3)
-  let i1 ← seq.min64 avail self.agreed.send_mss
+  let i1 ←
+    output.Conn.data_mss coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self
+  let i2 ← seq.min64 avail i1
   output.Conn.plan_again coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-    coreconvertAsMutESliceRunInst self start i1
+    coreconvertAsMutESliceRunInst self start i2
 
 /-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::plan_resend]:
     Source: 'layers/tcp/src/output.rs' -/

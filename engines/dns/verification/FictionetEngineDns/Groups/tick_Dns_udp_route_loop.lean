@@ -128,14 +128,14 @@ def tick.Dns.udp_route
   let b ← Config.usable_port self.config port
   if b
   then
-    let p ← Array.index_usize self.lookups.rows slot
     let b1 ←
       slots.Slots.any (Pending.Insts.CoreMarkerCopy S A)
         (table.PortTaken.Insts.Fictionet_engine_dnsTableTestPending S A)
-        self.lookups { handle := p.request.handle, port }
+        self.lookups { port }
     if b1
     then ok none
     else
+      let p ← Array.index_usize self.lookups.rows slot
       let count ← lookup.server_count p.request
       tick.Dns.udp_route_loop self.now self.connection_count self.opening_count
         self.client_credits self.draw self.server_idle self.output self.asked

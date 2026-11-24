@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_lines_Row
 public import FictionetProtoHttp1.Groups.http1_head_Section
-public import FictionetProtoHttp1.Groups.http1_send_Options
 public import FictionetProtoHttp1.Groups.http1_send_Headers
 public import FictionetProtoHttp1.Groups.http1_send_same_loop
 public import FictionetProtoHttp1.Groups.http1_send_ServerSendCtx
@@ -31,28 +30,21 @@ namespace fictionet_proto_http1
 @[rust_loop]
 def http1.send.Headers.count_of_loop
   (s : Slice Std.U8) (s1 : Slice http1.lines.Row) (i : Std.Usize)
-  (s2 : http1.head.Section) (b : Bool) (o : http1.send.Options)
-  («name» : Slice Std.U8) (i1 : Std.Usize) (n : Std.Usize) :
+  (s2 : http1.head.Section) («name» : Slice Std.U8) (i1 : Std.Usize)
+  (n : Std.Usize) :
   Result Std.Usize
   := do
   if i1 < i
   then
     let s3 ←
       http1.send.Headers.name
-        {
-          bytes := s,
-          rows := s1,
-          count := i,
-          «section» := s2,
-          options_valid := b,
-          options := o
-        } i1
-    let b1 ← http1.send.same s3 «name»
-    let n1 ← if b1
+        { bytes := s, rows := s1, count := i, «section» := s2 } i1
+    let b ← http1.send.same s3 «name»
+    let n1 ← if b
                then ok (core.num.Usize.wrapping_add n 1#usize)
                else ok n
     let i2 ← i1 + 1#usize
-    http1.send.Headers.count_of_loop s s1 i s2 b o «name» i2 n1
+    http1.send.Headers.count_of_loop s s1 i s2 «name» i2 n1
   else ok n
 partial_fixpoint
 
@@ -65,7 +57,7 @@ def http1.send.Headers.count_of
   Result Std.Usize
   := do
   http1.send.Headers.count_of_loop self.bytes self.rows self.count self.section
-    self.options_valid self.options «name» 0#usize 0#usize
+    «name» 0#usize 0#usize
 
 /-- [fictionet_proto_http1::http1::send::response_dates]:
     Source: 'protocols/http1/src/http1/send.rs' -/

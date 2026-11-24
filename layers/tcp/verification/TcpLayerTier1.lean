@@ -379,6 +379,7 @@ theorem r1_r2_thresholds_rfc {B E : Type}
   · rename_i hcond
     have hcond_p := hcond_iff.mp hcond
     simp only [ring.Ring.clear, assemble.Runs.clear, arrive.Conn.close_row, lift, bind_ok] at h
+    obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
     have hc' := ok_inj h
     subst hc'
     refine ⟨fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
@@ -707,15 +708,19 @@ theorem close_report_rfc {B E : Type}
     rw [hfin] at h_ack
     have hgt : c.send.una > finAt := hlt
     simp only [bind_ok, uncurry_apply_pair, hgt, hst, arrive.Conn.close_row, lift] at h_ack
-    have e := Prod.mk.inj (ok_inj h_ack)
-    exact ⟨e.1.symm, by rw [← e.2], by rw [← e.2], by rw [← e.2]⟩
+    cases hr : c.reset <;> rw [hr] at h_ack <;> simp only [bind_ok, uncurry_apply_pair] at h_ack
+    all_goals
+      have e := Prod.mk.inj (ok_inj h_ack)
+      exact ⟨e.1.symm, by rw [← e.2], by rw [← e.2], by rw [← e.2]⟩
   · intro hst hfin hpos
     unfold user.Conn.close user.Conn.close_refusal at h_close
     rw [hfin, hst] at h_close
     have hgt : c.send.buffer.len > 0#usize := hpos
     simp only [bind_ok, hgt, ↓reduceIte, ring.Ring.clear, arrive.Conn.close_row, lift] at h_close
-    have e := Prod.mk.inj (ok_inj h_close)
-    exact ⟨e.1.symm, by rw [← e.2], by rw [← e.2], by rw [← e.2]⟩
+    cases hr : c.reset <;> rw [hr] at h_close <;> simp only [bind_ok, uncurry_apply_pair] at h_close
+    all_goals
+      have e := Prod.mk.inj (ok_inj h_close)
+      exact ⟨e.1.symm, by rw [← e.2], by rw [← e.2], by rw [← e.2]⟩
 
 /-- RFC 9293 §3.8.5 (MUST-32, MUST-33, `UrgentReportOk`) and §3.10.7.4 Sixth
 Check: `arrive.Conn.note_urgent` advances `recv.urgent = max recv.urgent up`,
@@ -1909,7 +1914,7 @@ theorem timestamps_toggle_and_negotiation_rfc {B E : Type}
     (hagree : arrive.Conn.agree iR iM eR eM c mss window_scale stamps sack_permitted offered_shift = ok c') :
     conn.Conn.set_timestamps iR iM eR eM c enabled = ok { c with offer_timestamps := enabled } ∧
     (c.agreed.stamps = .Off →
-      ∃ opts, output.Conn.options iR iM eR eM c arrive.SYN = ok opts ∧
+      ∃ opts, output.Conn.options iR iM eR eM c arrive.SYN false = ok opts ∧
         (c.offer_timestamps = false → opts.timestamps = none) ∧
         (c.offer_timestamps = true →
           ∃ w, seq.wire c.now = ok w ∧ opts.timestamps = some { value := w, echo := 0#u32 })) ∧
@@ -1938,7 +1943,7 @@ theorem timestamps_toggle_and_negotiation_rfc {B E : Type}
         uncurry_apply_pair,
         show (2#u8 &&& 2#u8 != 0#u8) = true from by decide,
         show (2#u8 &&& 16#u8 = 0#u8) = true from by decide,
-        decide_true, Bool.false_or, Bool.true_and, Bool.true_or, Bool.and_false, Bool.and_true,
+        decide_true, Bool.false_or, Bool.true_or, Bool.and_false, Bool.and_true,
         Bool.false_eq_true, ↓reduceIte]
       first
         | exact ⟨_, rfl, fun _ => rfl, fun h => False.elim h⟩

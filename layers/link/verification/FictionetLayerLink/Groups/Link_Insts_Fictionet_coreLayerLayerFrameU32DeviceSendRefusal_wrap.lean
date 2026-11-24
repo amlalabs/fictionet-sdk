@@ -2,10 +2,10 @@
 module
 public import Aeneas
 public import FictionetInterfacePackets.Groups.Frame
-public import FictionetLayerLink.Groups.Neighbour
+public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.Link_destination
-public import FictionetLayerLink.Groups.ether_type
+public import FictionetLayerLink.Groups.Link_wrapping6_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
