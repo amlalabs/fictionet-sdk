@@ -217,3 +217,6 @@ package layerTcp where
 
 -- Phase 2 Data: byte-exact `arrive.Conn.arrive_text` specs for open rows.
 @[default_target] lean_lib TcpLayerTopDataProcText
+
+-- Phase 2 Data: open-row `.process` RFC send-side, state-flag, ECN, and observer steps.
+@[default_target] lean_lib TcpLayerTopDataProcSnd
