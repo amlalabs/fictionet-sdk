@@ -822,6 +822,7 @@ impl<M: Memory> Tcp<M> {
                                 && row.recv.next <= row.last_ack_sent
                             {
                                 row.ts_recent = value;
+                                row.recv_cold.ts_recent_at = row.now;
                             }
                             row.recv.buffer.len += text;
                             row.recv.next += text64;
@@ -856,6 +857,7 @@ impl<M: Memory> Tcp<M> {
                                 && row.recv.next <= row.last_ack_sent
                             {
                                 row.ts_recent = value;
+                                row.recv_cold.ts_recent_at = row.now;
                             }
                             if row.ack_owed
                                 | (row.unsent() > 0)
@@ -923,6 +925,16 @@ impl<M: Memory> Tcp<M> {
         if (self.owed_len == self.owed.as_ref().len()) && self.row_would_owe_reset(at, &seg, now) {
             return Arrived::Untaken;
         }
+        let at = if self.tick_row_for_take(at, now) {
+            let Some(at2) = self.find_for(network, source_port, destination_port) else {
+                let ends = ends_of(network, source_port, destination_port);
+                self.owe(ends, arrive::reset_for(seg));
+                return Arrived::Closed;
+            };
+            at2
+        } else {
+            at
+        };
         let (reply, reported, rst_tos, rst_hop) = match self.rows.row_mut(at) {
             Some(row) => {
                 let r = arrive_row_with(
@@ -956,6 +968,30 @@ impl<M: Memory> Tcp<M> {
         Arrived::Row(at)
     }
 
+    /// Advances row `at`'s clock and ticks any due timers before general segment
+    /// arrival, returning whether the row is now `State::Closed` (so an arriving
+    /// segment can re-dispatch to any `Listen` slot on the port).
+    #[cold]
+    #[inline(never)]
+    fn tick_row_for_take(&mut self, at: usize, now: u64) -> bool {
+        let (expired_closed, expired_reported) = match self.rows.row_mut(at) {
+            Some(row) => {
+                if now > row.now {
+                    row.now = now;
+                }
+                if reached(row.timers.wake, now) || ((now == FAR) & row.reopen.tw_at_far) {
+                    row.tick(now);
+                }
+                (matches!(row.state, State::Closed), row.reports.pending)
+            }
+            None => (false, false),
+        };
+        if expired_reported {
+            self.reports_owed = true;
+        }
+        expired_closed
+    }
+
     /// Whether processing `seg` on row `at` at `now` could push a reset onto
     /// `self.owed`.
     ///
@@ -975,7 +1011,8 @@ impl<M: Memory> Tcp<M> {
         }
         let may_close_on_tick = row.time_wait_due(now)
             | (reached(row.timers.retransmit, now) & (row.send.max > row.send.una))
-            | reached(row.user_timeout_at, now);
+            | reached(row.user_timeout_at, now)
+            | reached(row.keep_alive_at, now);
         if may_close_on_tick {
             return true;
         }
