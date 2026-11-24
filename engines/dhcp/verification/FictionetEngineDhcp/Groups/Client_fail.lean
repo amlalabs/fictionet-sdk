@@ -3,7 +3,8 @@ module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.Notice
 public import FictionetEngineDhcp.Groups.Entropy
-public import FictionetEngineDhcp.Groups.Client
+public import FictionetEngineDhcp.Groups.Memory
+public import FictionetEngineDhcp.Groups.Arenas
 public import FictionetEngineDhcp.Groups.Client_push
 public import FictionetEngineDhcp.Groups.Client_clear_offers_loop
 @[expose] public section
@@ -23,19 +24,24 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::fail]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::fail]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.fail
-  {B : Type _} {E : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (EntropyInst : Entropy E)
-  (self : Client B OFFERS OUT) (entropy : E) :
-  Result (Client B OFFERS OUT)
+  {B : Type _} {M : Type _} {E : Type _} {Clause2_Values : Type _}
+  {Clause2_Defaults : Type _} {Clause2_Vendors : Type _} {Clause2_Scratch :
+  Type _} {OFFERS : Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst
+  : core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch) (EntropyInst : Entropy E)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) (entropy : E) :
+  Result (Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+    Clause2_Scratch OFFERS OUT)
   := do
   let self1 ←
-    Client.notice coreconvertAsRefBSliceU8Inst corecloneCloneInst self
-      Notice.FailedAndRestarting
-  Client.restart coreconvertAsRefBSliceU8Inst corecloneCloneInst EntropyInst
-    self1 entropy 0#u64
+    Client.notice coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+      self Notice.FailedAndRestarting
+  Client.restart coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+    EntropyInst self1 entropy 0#u64
 
 end fictionet_engine_dhcp

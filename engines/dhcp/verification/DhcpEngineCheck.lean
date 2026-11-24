@@ -20,10 +20,6 @@ def sl (l : List U8) (h : l.length ≤ 4294967295 := by decide) : Slice U8 :=
 @[simp] theorem sl_val (l : List U8) (h : l.length ≤ 4294967295) : (sl l h).val = l :=
   Slice.from_val _ _
 
-/-- Construct a `Vec U8` from a short list of translated octets. -/
-def vecU8 (l : List U8) (h : l.length ≤ 4294967295 := by decide) : alloc.vec.Vec U8 :=
-  { slice := sl l h }
-
 /-- Identity `AsRef` for `Slice U8`. -/
 def sliceAsRef : core.convert.AsRef (Slice U8) (Slice U8) :=
   { as_ref := fun s => ok s }
@@ -42,10 +38,18 @@ def sampleHw : List U8 := [2#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8]
 
 def sampleHwBytes : Dhcp.Bytes := [2, 0, 0, 0, 0, 1]
 
+/-- The 16 octets of 'chaddr': `sampleHw` padded with zeros. -/
+def sampleChaddr : Std.Array U8 16#usize :=
+  Array.make 16#usize (sampleHw ++ List.replicate 10 0#u8) (by simp [sampleHw])
+
+/-- An empty span of the values arena. -/
+def emptySpan : server.config.Span := { start := 0#usize, length := 0#usize }
+
 def sampleConfig : ClientConfig :=
   { htype := 1#u8
-    hw_addr := vecU8 sampleHw
-    client_id := none
+    hlen := 6#u8
+    chaddr := sampleChaddr
+    client_id := ClientId.Absent
     prl := none
     vendor_class := none
     requested_ip := none
@@ -53,11 +57,9 @@ def sampleConfig : ClientConfig :=
     known_server := none
     maximum_size := 576#u16
     can_receive_unconfigured_unicast := true
-    defaults := alloc.vec.Vec.new Parameter
     host := HostContext.STANDARD
-    recognized_vendors := alloc.vec.Vec.new (alloc.vec.Vec U8)
     acceptable_servers := none
-    required_offer_parameters := alloc.vec.Vec.new U8
+    required_offer_parameters := emptySpan
     minimum_offer_lease := Duration.Seconds 60#u32
     collect_milliseconds := 0#u64
     request_attempts := 4#u64
@@ -86,12 +88,43 @@ theorem emptyQueue_holds (T : Type) : QueueProofs.Holds (emptyQueue T) [] := by
   simp only [emptyQueue, Array.repeat, h8]
   rcases k with _ | _ | _ | _ | _ | _ | _ | _ | k <;> first | rfl | omega
 
-/-- Empty scratch buffer of 512 bytes. -/
-def sampleScratch : alloc.vec.Vec U8 :=
-  { slice := Slice.from (List.replicate 512 0#u8) (by rw [List.length_replicate]; scalar_tac) }
+/-- Empty scratch arena of 512 bytes. -/
+def sampleScratch : Slice U8 :=
+  Slice.from (List.replicate 512 0#u8) (by rw [List.length_replicate]; scalar_tac)
 
-/-- A clean `Client (Slice U8) 4#usize 8#usize` in the given phase. -/
-def sampleClient (ph : Phase := Phase.Init) : Client (Slice U8) 4#usize 8#usize :=
+/-- Arenas that are slices, read and written in place. -/
+def sampleMemory :
+    Memory Unit (Slice U8) (Slice Parameter) (Slice server.config.Span) (Slice U8) where
+  coreconvertAsRefSelf_ValuesSliceU8Inst := ⟨fun s => ok s⟩
+  coreconvertAsMutSelf_ValuesSliceU8Inst := ⟨fun s => ok (s, fun s' => s')⟩
+  coreconvertAsRefSelf_DefaultsSliceParameterInst := ⟨fun s => ok s⟩
+  coreconvertAsMutSelf_DefaultsSliceParameterInst := ⟨fun s => ok (s, fun s' => s')⟩
+  coreconvertAsRefSelf_VendorsSliceSpanInst := ⟨fun s => ok s⟩
+  coreconvertAsMutSelf_VendorsSliceSpanInst := ⟨fun s => ok (s, fun s' => s')⟩
+  coreconvertAsRefSelf_ScratchSliceU8Inst := ⟨fun s => ok s⟩
+  coreconvertAsMutSelf_ScratchSliceU8Inst := ⟨fun s => ok (s, fun s' => s')⟩
+
+/-- Slices read and written in place are lawful arenas. -/
+theorem slice_lawful (T : Type) :
+    Machines.Storage.SliceLawful (⟨fun s => ok s⟩ : core.convert.AsRef (Slice T) (Slice T))
+      ⟨fun s => ok (s, fun s' => s')⟩ :=
+  fun x => ⟨x, fun s' => s', rfl, rfl, fun _ _ => rfl⟩
+
+/-- An empty slice. -/
+def emptySlice (T : Type) : Slice T := Slice.from [] (by simp)
+
+/-- The arenas of `sampleClient`: no configuration octets, defaults or
+vendor classes, and `sampleScratch`. -/
+def sampleArenas : Arenas Unit (Slice U8) (Slice Parameter) (Slice server.config.Span) (Slice U8) :=
+  { values := emptySlice U8
+    defaults := emptySlice Parameter
+    vendors := emptySlice server.config.Span
+    scratch := sampleScratch }
+
+/-- A clean client in the given phase. -/
+def sampleClient (ph : Phase := Phase.Init) :
+    Client (Slice U8) Unit (Slice U8) (Slice Parameter) (Slice server.config.Span) (Slice U8)
+      4#usize 8#usize :=
   { now := 1000#u64
     next_at := none
     choose_at := none
@@ -119,12 +152,11 @@ def sampleClient (ph : Phase := Phase.Init) : Client (Slice U8) 4#usize 8#usize 
     offers := Array.repeat 4#usize none
     outputs := emptyQueue (Output (Slice U8))
     config := sampleConfig
-    fallback := alloc.vec.Vec.new Parameter
-    prl_filtered := none
+    host_rows := Codes.NONE
     fallback_broadcast := false
     fallback_mask := none
     index := DhcpRfcCheck.emptyIndex
-    scratch := sampleScratch }
+    arenas := sampleArenas }
 
 /-- Host IP `192.0.2.10` (`0xC000020A`) and server IP `192.0.2.1` (`0xC0000201`). -/
 def clientIp : U32 := 3221225994#u32
@@ -298,8 +330,17 @@ theorem nakWire_bytes :
 theorem nakWire_len : nakWire.val.length ≤ sampleScratch.val.length := by
   have h1 : nakWire.val.length = 250 := by simp [nakWire]; decide +kernel
   have h2 : sampleScratch.val.length = 512 := by
-    simp only [sampleScratch, alloc.vec.Vec.val, Slice.from_val, List.length_replicate]
+    simp only [sampleScratch, Slice.from_val, List.length_replicate]
   omega
+
+/-- The scratch arena of every `sampleClient` holds `nakWire`. -/
+theorem nakWire_fits (ph : Phase) :
+    ∀ sc, sampleMemory.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref
+      (sampleClient ph).arenas.scratch = ok sc → nakWire.val.length ≤ sc.val.length := by
+  intro sc h
+  simp only [sampleMemory, sampleClient, sampleArenas, Result.ok.injEq] at h
+  subst h
+  exact nakWire_len
 
 theorem nak_reading :
     (match Dhcp.decode nakSpecBytes with

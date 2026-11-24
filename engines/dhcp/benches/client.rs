@@ -18,13 +18,17 @@
 
 use std::rc::Rc;
 
+#[path = "../tests/support/settings.rs"]
+mod settings;
+
 use divan::Bencher;
 use fictionet_bench_support::Bench;
 use fictionet_engine_dhcp::{
-    Answer, Client, ClientConfig, Command, Configuration, Duration, Entropy, HostContext, Lease,
-    Offer, Output, Parameter, Phase, ProbeResult, Received, Value, XidPolicy,
+    Answer, Client, Command, Configuration, Duration, Entropy, HostContext, Lease, Offer, Output,
+    Parameter, Phase, ProbeResult, Received, Value, XidPolicy,
 };
 use fictionet_proto_dhcp::dhcp;
+use settings::{Heap, Settings};
 
 #[derive(Clone)]
 struct Buf(Rc<[u8]>);
@@ -54,8 +58,8 @@ const HW: [u8; 6] = [2, 0, 0, 0, 0, 1];
 const SERVER: u32 = 0xc000_0201;
 const ADDRESS: u32 = 0xc000_020a;
 
-fn config() -> ClientConfig {
-    ClientConfig {
+fn config() -> Settings {
+    Settings {
         htype: 1,
         hw_addr: HW.to_vec(),
         client_id: None,
@@ -80,6 +84,7 @@ fn config() -> ClientConfig {
                 value: Value::U8(64),
             },
         ],
+        values: Vec::new(),
         host: HostContext::STANDARD,
         recognized_vendors: Vec::new(),
         acceptable_servers: None,
@@ -117,7 +122,7 @@ fn server_message(kind: u8, xid: u32) -> Received<Buf> {
     Received::new(Buf(Rc::from(bytes))).expect("the bench message is deliverable")
 }
 
-type C = Client<Buf, 8, 32>;
+type C = Client<Buf, Heap, 8, 32>;
 
 fn drain(c: &mut C, e: &Fixed) -> usize {
     let mut n = 0;
@@ -144,7 +149,7 @@ fn exchange(c: &mut C, e: &Fixed, offer: &Received<Buf>, ack: &Received<Buf>) {
 /// The bench configuration with `rows` explicit defaults: the three of
 /// `config`, then flags with codes from 64 on. The client adds the eight
 /// Host Requirements defaults of `HostContext::STANDARD`.
-fn config_with(rows: usize) -> ClientConfig {
+fn config_with(rows: usize) -> Settings {
     let mut config = config();
     let mut code = 64u8;
     while config.defaults.len() < rows {
@@ -210,7 +215,7 @@ fn renew_typical(bencher: Bencher) {
     let e = Fixed;
     let offer = server_message(2, XID);
     let ack = server_message(5, XID);
-    let mut c = C::new(config()).expect("the bench configuration is sound");
+    let mut c = config().client().expect("the bench configuration is sound");
     exchange(&mut c, &e, &offer, &ack);
     let calls = Bench::new(bencher)
         .case("typical")
@@ -224,7 +229,9 @@ fn renew_large(bencher: Bencher) {
     let offer = server_message(2, XID);
     let ack = large_ack(XID, 1400);
     assert_eq!(ack.payload().0.len(), 1400);
-    let mut c = C::new(config_with(30)).expect("the bench configuration is sound");
+    let mut c = config_with(30)
+        .client()
+        .expect("the bench configuration is sound");
     exchange(&mut c, &e, &offer, &ack);
     let calls = Bench::new(bencher)
         .case("1400 octets, 38 fallback rows")
@@ -238,7 +245,7 @@ fn exchange_and_release(bencher: Bencher) {
     let e = Fixed;
     let offer = server_message(2, XID);
     let ack = server_message(5, XID);
-    let mut c = C::new(config()).expect("the bench configuration is sound");
+    let mut c = config().client().expect("the bench configuration is sound");
     Bench::new(bencher).case("typical").run(|| {
         exchange(&mut c, &e, &offer, &ack);
         assert_eq!(c.command(&e, Command::Release), Answer::Consumed);
@@ -252,7 +259,7 @@ fn discard(bencher: Bencher) {
     let offer = server_message(2, XID);
     let ack = server_message(5, XID);
     let other = server_message(5, XID ^ 1);
-    let mut c = C::new(config()).expect("the bench configuration is sound");
+    let mut c = config().client().expect("the bench configuration is sound");
     exchange(&mut c, &e, &offer, &ack);
     Bench::new(bencher)
         .case("other transaction")

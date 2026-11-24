@@ -4,7 +4,8 @@ public import Aeneas
 public import FictionetEngineDhcp.Groups.Phase
 public import FictionetEngineDhcp.Groups.Entropy
 public import FictionetEngineDhcp.Groups.Kind
-public import FictionetEngineDhcp.Groups.Client
+public import FictionetEngineDhcp.Groups.Memory
+public import FictionetEngineDhcp.Groups.Arenas
 public import FictionetEngineDhcp.Groups.Client_elapsed
 public import FictionetEngineDhcp.Groups.Client_schedule_renewal
 public import FictionetEngineDhcp.Groups.Client_transaction_sequence
@@ -25,14 +26,19 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::begin_renewal]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::begin_renewal]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.begin_renewal
-  {B : Type _} {E : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (EntropyInst : Entropy E)
-  (self : Client B OFFERS OUT) (entropy : E) (rebinding : Bool) :
-  Result (Client B OFFERS OUT)
+  {B : Type _} {M : Type _} {E : Type _} {Clause2_Values : Type _}
+  {Clause2_Defaults : Type _} {Clause2_Vendors : Type _} {Clause2_Scratch :
+  Type _} {OFFERS : Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst
+  : core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch) (EntropyInst : Entropy E)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) (entropy : E) (rebinding : Bool) :
+  Result (Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+    Clause2_Scratch OFFERS OUT)
   := do
   let (o, address, server, t2, expires) ←
     match self.lease with
@@ -60,19 +66,20 @@ def Client.begin_renewal
             else ok Phase.Renewing
   let self1 ←
     Client.new_transaction coreconvertAsRefBSliceU8Inst corecloneCloneInst
-      EntropyInst { self with phase := p, started_at := i, lease := o } entropy
+      MemoryInst EntropyInst
+      { self with phase := p, started_at := i, lease := o } entropy
   if rebinding
   then
     let self2 ←
-      Client.emit coreconvertAsRefBSliceU8Inst corecloneCloneInst self1
-        (Kind.Rebind address)
+      Client.emit coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+        self1 (Kind.Rebind address)
     Client.schedule_renewal coreconvertAsRefBSliceU8Inst corecloneCloneInst
-      self2 expires
+      MemoryInst self2 expires
   else
     let self2 ←
-      Client.emit coreconvertAsRefBSliceU8Inst corecloneCloneInst self1
-        (Kind.Renew address server)
+      Client.emit coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+        self1 (Kind.Renew address server)
     Client.schedule_renewal coreconvertAsRefBSliceU8Inst corecloneCloneInst
-      self2 t2
+      MemoryInst self2 t2
 
 end fictionet_engine_dhcp
