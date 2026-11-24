@@ -130,14 +130,14 @@ impl Address {
     /// Whether every octet of the address is zero: the unspecified
     /// address of its family.
     pub fn unspecified(&self) -> bool {
-        let count = if self.wide { 16 } else { 4 };
-        let mut zero = true;
-        let mut at = 0;
-        while at < count {
-            zero = zero & (self.addr[at] == 0);
-            at += 1;
+        let a = self.addr;
+        let four = a[0] | a[1] | a[2] | a[3];
+        if !self.wide {
+            return four == 0;
         }
-        zero
+        let rest = a[4] | a[5] | a[6] | a[7] | a[8] | a[9] | a[10] | a[11];
+        let last = a[12] | a[13] | a[14] | a[15];
+        (four | rest | last) == 0
     }
 
     /// Whether this is `endpoint`'s address: the same length and octets.
