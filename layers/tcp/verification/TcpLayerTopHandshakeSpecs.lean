@@ -1224,6 +1224,9 @@ theorem rowMatchesInc_of_toHostLog_eq {Bf Rn : Type}
     our_syns_ws := h.our_syns_ws
     ts_sync := h.ts_sync
     settings_sync := h.settings_sync
+    cong_sync := h.cong_sync
+    ecn_sync := h.ecn_sync
+    karn_sync := h.karn_sync
     sent_before := h.sent_before
     written_eq := h.written_eq
     send_buf_bytes := h.send_buf_bytes
@@ -1379,6 +1382,8 @@ theorem step_noop_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
   have hqueue' : HostQueueInv mem laws s' (l ++ [ev]) :=
     { owed_match := by rw [howed_eq]; exact hRel.host_queue.owed_match
       deferred_rows_sync := hRel.host_queue.deferred_rows_sync
+      deferred_row_logged := fun i row hslot hne hcm =>
+        List.mem_append_left _ (hRel.host_queue.deferred_row_logged i row hslot hne hcm)
       deferred_owed_imp := hRel.host_queue.deferred_owed_imp
       deferred_mask_bits := hRel.host_queue.deferred_mask_bits
       deferred_at_far := hRel.host_queue.deferred_at_far
@@ -1404,6 +1409,10 @@ theorem step_noop_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
           gen_mono := fun i row g hslot hmem => hrows.gen_mono i row g hslot (by rwa [htohl_eq] at hmem)
           cold_mask_sound := hrows.cold_mask_sound
           live_no_reset := hrows.live_no_reset
+          live_no_close_report := hrows.live_no_close_report
+          rx_shift_eq := hrows.rx_shift_eq
+          pre_sync_clean := hrows.pre_sync_clean
+          send_max_le_buf := hrows.send_max_le_buf
           reopen_no_syn_data := fun nm hnm => hrows.reopen_no_syn_data nm (by rwa [htohl_eq] at hnm)
           all_syns_ws := fun nm hnm => hrows.all_syns_ws nm (by rwa [htohl_eq] at hnm)
           slot_wf := fun i row hslot => by
@@ -1438,12 +1447,17 @@ theorem step_noop_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
                 ⟨ackDeadlinesOkCalls_mono (fun e he => List.mem_append_left _ he) h1,
                  finishedAckOkCalls_mono (fun e he => List.mem_append_left _ he) h2⟩⟩
           unique_tcb := hrows.unique_tcb
-          unique_listen := hrows.unique_listen }
+          unique_listen := hrows.unique_listen
+          reopen_saved_sync := fun i row inc ha => hrows.reopen_saved_sync i row inc (hact_mp i row inc ha) }
     · exact
         { rto_floor := fun i row inc ha => hnb.rto_floor i row inc (hact_mp i row inc ha)
           persist_floor := fun i row inc ha => hnb.persist_floor i row inc (hact_mp i row inc ha)
           time_wait_exact := fun i row inc ha => hnb.time_wait_exact i row inc (hact_mp i row inc ha)
+          time_wait_only := hnb.time_wait_only
+          user_timeout_valid := hnb.user_timeout_valid
           idle_positive_and_eligible := hnb.idle_positive_and_eligible
+          idle_deadlines_exact := hnb.idle_deadlines_exact
+          rtt_min_floor := hnb.rtt_min_floor
           timers_wake_eq := hnb.timers_wake_eq }
     · exact
         { owed_conn_replies := fun i row inc ha => hdue.owed_conn_replies i row inc (hact_mp i row inc ha)
@@ -1453,7 +1467,9 @@ theorem step_noop_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
             refine ⟨h1, h2, h3, ?_⟩
             rcases hdisj with ha1 | ⟨ha2a, ha2b, hdef⟩ | ha3
             · exact Or.inl ha1
-            · exact Or.inr (Or.inl ⟨ha2a, ha2b, ackDeferredBelow_mono (fun e he => List.mem_append_left _ he) hdef⟩)
+            · exact Or.inr (Or.inl ⟨ha2a, ha2b, hdef.elim
+                (fun d => Or.inl (ackDeferredBelow_mono (fun e he => List.mem_append_left _ he) d))
+                (fun hle => Or.inr (Nat.le_trans hle hclk_le))⟩)
             · exact Or.inr (Or.inr ha3)
           unacked_rto_armed := fun i row inc t0 ha heo => by
             obtain ⟨hlt, hdisj⟩ := hdue.unacked_rto_armed i row inc t0 (hact_mp i row inc ha) heo

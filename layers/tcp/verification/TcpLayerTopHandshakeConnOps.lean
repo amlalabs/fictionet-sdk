@@ -337,7 +337,7 @@ private theorem settingPreserves_arm_idle {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c1 : conn.Conn B E) (hsp : SettingPreserves c c1) :
     ∃ c', alive.Conn.arm_idle bR bM eR eM c1 = ok c' ∧ SettingPreserves c c' := by
-  obtain ⟨ka, ut, idle1, w, harm, -, hw, -⟩ := arm_idle_spec bR bM eR eM c1
+  obtain ⟨ka, ut, idle1, w, harm, -, hw, -, -, -⟩ := arm_idle_spec bR bM eR eM c1
   refine ⟨_, harm, settingPreserves_trans hsp ?_⟩
   exact
     { state := rfl, generation := rfl, ends := rfl, bound := rfl, opened := rfl, reopen := rfl,
@@ -364,25 +364,18 @@ private theorem start_keeping_spec {B E : Type}
     exact ⟨c, rfl, settingPreserves_refl c⟩
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte]
-    split
-    · refine ⟨_, rfl,
-        { state := rfl, generation := rfl, ends := rfl, bound := rfl, opened := rfl, reopen := rfl,
-          send := rfl, recv := rfl, agreed := rfl, congestion := rfl, rtt := rfl, rtt_config := rfl,
-          sacked := rfl, isn := rfl, reset := rfl, now := rfl, tx_base_sum := rfl, tx_max_len := rfl,
-          ack_owed := rfl, last_ack_sent := rfl, ts_recent := rfl, resend := rfl, send_cold := rfl,
-          recv_cold := rfl, reports_pending := rfl, reports_close := rfl, reports_urgent := rfl,
-          reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl, retrans_r1_adv := rfl,
-          retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl, timer_tw := rfl,
-          timer_ack := rfl, timers_settled := id, owes_mono := id, cold_deferred := rfl }⟩
-    · refine ⟨_, rfl,
-        { state := rfl, generation := rfl, ends := rfl, bound := rfl, opened := rfl, reopen := rfl,
-          send := rfl, recv := rfl, agreed := rfl, congestion := rfl, rtt := rfl, rtt_config := rfl,
-          sacked := rfl, isn := rfl, reset := rfl, now := rfl, tx_base_sum := rfl, tx_max_len := rfl,
-          ack_owed := rfl, last_ack_sent := rfl, ts_recent := rfl, resend := rfl, send_cold := rfl,
-          recv_cold := rfl, reports_pending := rfl, reports_close := rfl, reports_urgent := rfl,
-          reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl, retrans_r1_adv := rfl,
-          retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl, timer_tw := rfl,
-          timer_ack := rfl, timers_settled := id, owes_mono := id, cold_deferred := rfl }⟩
+    split <;> (
+      simp only [bind_ok, uncurry_apply_pair]
+      split <;>
+        refine ⟨_, rfl,
+          { state := rfl, generation := rfl, ends := rfl, bound := rfl, opened := rfl, reopen := rfl,
+            send := rfl, recv := rfl, agreed := rfl, congestion := rfl, rtt := rfl, rtt_config := rfl,
+            sacked := rfl, isn := rfl, reset := rfl, now := rfl, tx_base_sum := rfl, tx_max_len := rfl,
+            ack_owed := rfl, last_ack_sent := rfl, ts_recent := rfl, resend := rfl, send_cold := rfl,
+            recv_cold := rfl, reports_pending := rfl, reports_close := rfl, reports_urgent := rfl,
+            reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl, retrans_r1_adv := rfl,
+            retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl, timer_tw := rfl,
+            timer_ack := rfl, timers_settled := id, owes_mono := id, cold_deferred := rfl }⟩)
 
 private theorem settle_idle_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -489,11 +482,18 @@ theorem apply_setting_spec {B E : Type}
     unfold alive.Conn.set_user_timeout
     obtain ⟨c1, hc1, hsp1⟩ := start_keeping_spec bR bM eR eM c
     rw [hc1, bind_ok]
-    have hif1 : ∃ p : U64 × U64,
-        (if c1.user_timeout_ms = seq.FAR then ok (c1.now, c1.now) else ok (c1.last_heard, c1.outstanding_since)) = ok p := by
-      split <;> exact ⟨_, rfl⟩
-    obtain ⟨⟨i, i1⟩, hif1⟩ := hif1
-    rw [hif1, bind_ok, uncurry_apply_pair]
+    have hif1 : ∃ (i i1 : U64),
+        (if c1.user_timeout_ms = seq.FAR then do
+           let (i2, rl1) ←
+             if c1.send.max > c1.send.una then ok (c1.retrans.una_since, c1.retrans) else ok (c1.now, c1.retrans)
+           ok (c1.send, c1.now, i2, rl1)
+         else ok (c1.send, c1.last_heard, c1.outstanding_since, c1.retrans)) =
+        ok (c1.send, i, i1, c1.retrans) := by
+      split
+      · split <;> simp only [bind_ok, uncurry_apply_pair] <;> exact ⟨_, _, rfl⟩
+      · exact ⟨_, _, rfl⟩
+    obtain ⟨i, i1, hif1⟩ := hif1
+    rw [hif1, bind_ok, uncurry_apply_pair, uncurry_apply_pair, uncurry_apply_pair]
     obtain ⟨i2, hi2, -, -⟩ := clamp_idle_ms_spec ms
     rw [hi2, bind_ok]
     have hstep : ∀ (b1 : Bool) (_ : c1.owes = true → b1 = true),
@@ -593,7 +593,8 @@ theorem apply_setting_spec {B E : Type}
           timer_tw := rfl, timer_ack := rfl, timers_settled := id, owes_mono := id, cold_deferred := rfl }⟩
   | Tos tos =>
     unfold conn.Conn.set_tos
-    let c1 : conn.Conn B E := { c with tos := tos }
+    simp only [lift, bind_ok]
+    let c1 : conn.Conn B E := { c with tos := tos &&& 252#u8 }
     obtain ⟨m, hm, hcd⟩ := refresh_cold_mask_spec bR bM eR eM c1
     refine ⟨_, hm, settingPreserves_trans (c2 := c1)
       { state := rfl, generation := rfl, ends := rfl, bound := rfl, opened := rfl, reopen := rfl,
@@ -839,7 +840,7 @@ theorem start_sending_spec {B E : Type}
     (by simp [conn.DEFAULT_MSS_V4])
   rw [hcg, bind_ok]
   simp only [lift, bind_ok]
-  obtain ⟨ka, ut, idle1, w, hs2, -, hw⟩ := start_idle_spec bR bM eR eM _
+  obtain ⟨ka, ut, idle1, w, hs2, -, hw, -, -⟩ := start_idle_spec bR bM eR eM _
   rw [hs2, bind_ok]
   obtain ⟨m, hm, hcd⟩ := refresh_cold_mask_spec bR bM eR eM _
   rw [hm]
@@ -865,6 +866,7 @@ theorem window_offered_spec {B E : Type}
     (lw : PoolProofs.Lawful bR bM)
     (c : conn.Conn B E)
     (hbuf_le : c.recv.buffer.len.val ≤ (lw.view c.recv.buffer.storage).length)
+    (hsh : c.agreed.receive_shift.val ≤ 14)
     (hkept_add : (c.recv.edge.val - c.recv.next.val) + c.agreed.send_mss.val ≤ U64.max) :
     ∃ w : U64, conn.Conn.window_offered bR bM eR eM c = ok w := by
   unfold conn.Conn.window_offered conn.Conn.receive_window conn.Conn.room ring.Ring.room
@@ -892,7 +894,39 @@ theorem window_offered_spec {B E : Type}
         have : step.val ≤ c.agreed.send_mss.val := by omega
         scalar_tac))
     rw [hsum, bind_ok]
-    split <;> exact ⟨_, rfl⟩
+    by_cases hge : UScalar.cast .U64 rm >= sum
+    · simp only [hge, ↓reduceIte]
+      obtain ⟨i2, hi2, hi2v, -⟩ := ok_of_spec
+        (UScalar.ShiftLeft_IScalar_spec 1#u64 31#i32 (UScalar.size .U64) (by decide) (by decide) rfl)
+      have hi2_le : i2.val ≤ seq.LIMIT.val := by
+        rw [hi2v, Nat.shiftLeft_eq]
+        have h1 : (1#u64 : U64).val = 1 := rfl
+        have h31 : (31#i32 : I32).toNat = 31 := by decide
+        have hsz : UScalar.size .U64 = 2 ^ 64 := by scalar_tac
+        have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
+        rw [h1, h31, hsz]
+        have hlt : 1 * (2 : Nat) ^ 31 < 2 ^ 64 := by norm_num
+        rw [Nat.mod_eq_of_lt hlt]
+        have hpow : 1 * (2 : Nat) ^ 31 = 2147483648 := by norm_num
+        omega
+      obtain ⟨i3, hi3, -⟩ := ok_of_spec (UScalar.sub_spec (x := seq.LIMIT) (y := i2) hi2_le)
+      rw [hi2, bind_ok, hi3, bind_ok]
+      by_cases hnl : c.recv.next >= i3
+      · simp only [hnl, ↓reduceIte]
+        unfold conn.Conn.window_offered_near_limit
+        have hsh_lt : c.agreed.receive_shift.val < UScalarTy.U64.numBits := by
+          simp [UScalarTy.numBits]; omega
+        obtain ⟨j0, hj0, -⟩ := ok_of_spec
+          (UScalar.ShiftLeft_spec 65535#u64 c.agreed.receive_shift (UScalar.size .U64) hsh_lt rfl)
+        obtain ⟨j1, hj1, -⟩ := min64_spec (UScalar.cast .U64 rm) j0
+        have hlim1 : (1#u64 : U64).val ≤ seq.LIMIT.val := by simp [seq.LIMIT]
+        obtain ⟨j3, hj3, -⟩ := ok_of_spec (UScalar.sub_spec (x := seq.LIMIT) (y := 1#u64) hlim1)
+        rw [hj0, bind_ok, hj1, bind_ok, lift, bind_ok, hj3, bind_ok]
+        split <;> exact ⟨_, rfl⟩
+      · simp only [hnl, ↓reduceIte]
+        exact ⟨_, rfl⟩
+    · simp only [hge, ↓reduceIte]
+      exact ⟨_, rfl⟩
 
 theorem offer_window_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -909,7 +943,7 @@ theorem offer_window_spec {B E : Type}
       c.recv.next.val ≤ edge'.val ∧
       edge'.val ≤ max c.recv.edge.val (c.recv.next.val + 65535 * 2 ^ c.agreed.receive_shift.val) := by
   unfold arrive.Conn.offer_window
-  obtain ⟨w, hw⟩ := window_offered_spec bR bM eR eM lw c hbuf_le hkept_add
+  obtain ⟨w, hw⟩ := window_offered_spec bR bM eR eM lw c hbuf_le hsh hkept_add
   rw [hw, bind_ok]
   have hsh_lt : c.agreed.receive_shift.val < UScalarTy.U64.numBits := by
     simp [UScalarTy.numBits]; omega
@@ -1018,13 +1052,15 @@ theorem agree_spec {B E : Type}
     | some sh =>
       by_cases hgt : sh > 14#u8 <;> simp [hgt, bind_ok])]
   simp only [uncurry_apply_pair]
-  let tsTuple : U32 × conn.Stamps × conn.KarnRtt × U64 :=
+  let tsTuple : U32 × conn.Stamps × conn.KarnRtt × conn.RecvCold × U64 :=
     if c.offer_timestamps then
       match stamps with
-      | none => (c.ts_recent, conn.Stamps.Off, c.karn, 0#u64)
-      | some p => (p.1, conn.Stamps.On, { c.karn with active := false }, arrive.TIMESTAMPS_LEN)
-    else (c.ts_recent, conn.Stamps.Off, c.karn, 0#u64)
-  rw [bind_eq_ok (v := (tsTuple.1, tsTuple.2.1, tsTuple.2.2.1, tsTuple.2.2.2)) (by
+      | none => (c.ts_recent, conn.Stamps.Off, c.karn, c.recv_cold, 0#u64)
+      | some p =>
+        (p.1, conn.Stamps.On, { c.karn with active := false },
+          { c.recv_cold with ts_recent_at := c.now }, arrive.TIMESTAMPS_LEN)
+    else (c.ts_recent, conn.Stamps.Off, c.karn, c.recv_cold, 0#u64)
+  rw [bind_eq_ok (v := (tsTuple.1, tsTuple.2.1, tsTuple.2.2.1, tsTuple.2.2.2.1, tsTuple.2.2.2.2)) (by
     dsimp only [tsTuple]
     cases c.offer_timestamps with
     | false => rfl
@@ -1041,11 +1077,11 @@ theorem agree_spec {B E : Type}
   rw [bind_eq_ok (v := bs1) (by dsimp only [bs1]; cases sack_perm <;> rfl)]
   let rep : congestion.Repair := if bs1 then .Sack else .Partial
   rw [bind_eq_ok (v := rep) (by dsimp only [rep]; cases hbs : bs1 <;> rfl)]
-  have hi4_le : (core.num.U64.saturating_sub i3 tsTuple.2.2.2).val ≤ 1460 := by
+  have hi4_le : (core.num.U64.saturating_sub i3 tsTuple.2.2.2.2).val ≤ 1460 := by
     rw [TcpLayerScoreboard.sat_val]
     omega
   obtain ⟨cg, hcg, hcg_mss, -, -, hcg_rec, hcg_ry, -, -⟩ :=
-    congestion_opened_spec (core.num.U64.saturating_sub i3 tsTuple.2.2.2) c.send.iss rep (by omega)
+    congestion_opened_spec (core.num.U64.saturating_sub i3 tsTuple.2.2.2.2) c.send.iss rep (by omega)
   rw [hcg, bind_ok]
   obtain ⟨m, hm, hcd⟩ := refresh_cold_mask_spec bR bM eR eM _
   rw [hm]
@@ -1133,7 +1169,8 @@ theorem open_active_ok_spec {B E : Type}
   rw [hres, bind_ok]
   let c0 : conn.Conn B E :=
     { c with
-      nagle := conn.Nagle.On, idle := conn.Idle.Off, ack_delay_ms := 0#u64,
+      nagle := conn.Nagle.On, idle := conn.Idle.Off, keep_alive_owed := conn.KeepAlive.No,
+      ack_delay_ms := 0#u64,
       keep_alive_ms := seq.FAR, user_timeout_ms := seq.FAR,
       keep_alive_at := seq.FAR, user_timeout_at := seq.FAR,
       retrans := conn.RetransLimits.DEFAULT, tos := 0#u8, hop_limit := none,
@@ -1197,7 +1234,7 @@ theorem open_active_ok_spec {B E : Type}
     rw [hcg, bind_ok] at hs1
     simp only [lift, bind_ok] at hs1
     unfold alive.Conn.start_idle at hs1
-    obtain ⟨ka, ut, idle1, w, harm, -, -, hcl_far⟩ := arm_idle_spec bR bM eR eM _
+    obtain ⟨ka, ut, idle1, w, harm, -, -, hcl_far, -, -⟩ := arm_idle_spec bR bM eR eM _
     rw [harm, bind_ok] at hs1
     obtain ⟨hka, hut, -⟩ := hcl_far hc_cl
     obtain ⟨m1, hm1, -⟩ := refresh_cold_mask_spec bR bM eR eM _

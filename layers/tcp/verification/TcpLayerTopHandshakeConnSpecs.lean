@@ -207,6 +207,7 @@ theorem reset_settings_spec {B E : Type}
         ok { c with
              nagle := conn.Nagle.On,
              idle := conn.Idle.Off,
+             keep_alive_owed := conn.KeepAlive.No,
              ack_delay_ms := 0#u64,
              keep_alive_ms := seq.FAR,
              user_timeout_ms := seq.FAR,
@@ -269,7 +270,10 @@ theorem open_passive_spec {B E : Type}
         row'.recv.early.rows = row.recv.early.rows ∧
         row'.recv.early.len = 0#usize ∧
         row'.sacked = row.sacked ∧
-        (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0) ∧
+        (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
+        row'.keep_alive_owed = conn.KeepAlive.No ∧
+        row'.reopen = row.reopen ∧
+        row'.rtt_config = row.rtt_config) ∧
       (row.state = .Listen → r = .Err .RemoteSocketUnspecified ∧ row' = row) ∧
       (HasFourTuple row.state → r = .Err .ConnectionAlreadyExists ∧ row' = row) := by
   unfold user.Conn.open_passive user.Conn.open_passive_refusal
@@ -283,7 +287,7 @@ theorem open_passive_spec {B E : Type}
     refine ⟨.Ok (), _, rfl, (fun _ => ?_), (fun h => by cases h), (fun h => by simp [HasFourTuple] at h)⟩
     refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, ?_⟩
+      rfl, rfl, rfl, ?_, rfl, rfl, rfl⟩
     have h1 : (m &&& ~~~conn.COLD_DEFERRED).val = (m.bv &&& ~~~conn.COLD_DEFERRED.bv).toNat := rfl
     have h2 : conn.COLD_DEFERRED.val = conn.COLD_DEFERRED.bv.toNat := rfl
     rw [h1, h2, ← BitVec.toNat_and, BitVec.and_assoc]
@@ -370,30 +374,192 @@ theorem shift_for_spec (capacity : Usize) :
 
 /-! ## `alive.Conn` helpers (`user_timeout_deadline`, `arm_idle`, `start_idle`, `heard`) -/
 
+theorem max64_spec (a b : U64) :
+    ∃ m : U64, seq.max64 a b = ok m ∧ m.val = max a.val b.val := by
+  unfold seq.max64
+  by_cases h : a < b
+  · simp only [h, ↓reduceIte]; exact ⟨b, rfl, by scalar_tac⟩
+  · simp only [h, ↓reduceIte]; exact ⟨a, rfl, by scalar_tac⟩
+
+theorem rto_ms_spec {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) :
+    ∃ r : U64, conn.Conn.rto_ms bR bM eR eM c = ok r ∧ r.val = min c.rtt.rto.val seq.FAR.val := by
+  unfold conn.Conn.rto_ms fictionet_core.rtt.Tcp.impl.rto
+  simp only [lift, bind_ok]
+  have hfar : seq.FAR.val = 18446744073709551615 := by
+    simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+  have hcast128 : (UScalar.cast .U128 seq.FAR).val = seq.FAR.val := by
+    rw [UScalar.cast_val_eq]; simp only [UScalarTy.numBits]
+    have hlt : 18446744073709551615 < (2 : Nat) ^ 128 := by norm_num
+    exact Nat.mod_eq_of_lt (by omega)
+  by_cases hgt : c.rtt.rto > UScalar.cast .U128 seq.FAR
+  · simp only [hgt, ↓reduceIte]
+    have : seq.FAR.val < c.rtt.rto.val := by rw [← hcast128]; exact hgt
+    exact ⟨seq.FAR, rfl, by omega⟩
+  · simp only [hgt, ↓reduceIte]
+    have hle : c.rtt.rto.val ≤ seq.FAR.val := by
+      have : ¬ ((UScalar.cast .U128 seq.FAR).val < c.rtt.rto.val) := hgt
+      omega
+    refine ⟨UScalar.cast .U64 c.rtt.rto, rfl, ?_⟩
+    rw [UScalar.cast_val_eq]; simp only [UScalarTy.numBits]
+    have h64 : (2 : Nat) ^ 64 = 18446744073709551616 := by norm_num
+    rw [Nat.mod_eq_of_lt (by omega)]; omega
+
+theorem sat_add_u64_val_far (a b : U64) :
+    (core.num.U64.saturating_add a b).val = min (a.val + b.val) seq.FAR.val := by
+  unfold core.num.U64.saturating_add UScalar.saturating_add
+  simp only [UScalar.val, BitVec.toNat_ofNat]
+  have hmax : UScalar.max UScalarTy.U64 = seq.FAR.val := by
+    have h1 : UScalar.max UScalarTy.U64 = U64.max := by scalar_tac
+    have h2 : seq.FAR.val = U64.max := by simp [seq.FAR, core.num.U64.MAX, U64.max_eq, U64.rMax]
+    omega
+  rw [hmax]
+  change min seq.FAR.val (a.val + b.val) % 2 ^ UScalarTy.U64.numBits = min (a.val + b.val) seq.FAR.val
+  have hlt : min seq.FAR.val (a.val + b.val) < 2 ^ UScalarTy.U64.numBits := by scalar_tac
+  rw [Nat.mod_eq_of_lt hlt, Nat.min_comm]
+
+private theorem ut_body_eq {B E : Type} (c : conn.Conn B E) (hfar : c.user_timeout_ms ≠ seq.FAR)
+    (hcl : c.state ≠ .Closed) (hlis : c.state ≠ .Listen)
+    (b1 b2 : Bool)
+    (hb1 : b1 = true ↔ c.state = .SynSent ∨ c.state = .SynReceived)
+    (hb2 : b2 = true ↔ c.probe_answered = .Yes) :
+    userTimeoutDeadline c =
+      if c.send.window = 0#u64 ∧ b2 = true ∧ b1 = false then seq.FAR.val
+      else if c.send.una.val < c.send.max.val then
+        min (c.outstanding_since.val + c.user_timeout_ms.val) seq.FAR.val
+      else if c.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ c.probes_unanswered.val then
+        max (min (c.last_heard.val + c.user_timeout_ms.val) seq.FAR.val)
+            (min (c.keep_alive_from.val + min c.rtt.rto.val seq.FAR.val) seq.FAR.val)
+      else seq.FAR.val := by
+  have hb2_eq : b2 = (match c.probe_answered with | .Yes => true | .No => false) := by
+    cases hpa : c.probe_answered <;> cases b2 <;> simp_all
+  subst hb2_eq
+  cases hst : c.state <;> cases hpa : c.probe_answered
+  all_goals first
+    | exact absurd hst hcl
+    | exact absurd hst hlis
+    | (have hb1_eq : b1 = (match c.state with | .SynSent | .SynReceived => true | _ => false) := by
+         rw [hst]; cases b1 <;> simp_all
+       rw [hb1_eq, hst]
+       simp [userTimeoutDeadline, hfar, hst, hpa])
+
 theorem user_timeout_deadline_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) :
     ∃ d : U64, alive.Conn.user_timeout_deadline bR bM eR eM c = ok d ∧
       (c.user_timeout_ms = seq.FAR → d = seq.FAR) ∧
-      (c.state = .Closed ∨ c.state = .Listen → d = seq.FAR) := by
+      (c.state = .Closed ∨ c.state = .Listen → d = seq.FAR) ∧
+      d.val = userTimeoutDeadline c := by
+  have hbody : ∀ (hfar : c.user_timeout_ms ≠ seq.FAR) (hcl : c.state ≠ .Closed) (hlis : c.state ≠ .Listen)
+      (b1 b2 : Bool)
+      (hb1 : b1 = true ↔ c.state = .SynSent ∨ c.state = .SynReceived)
+      (hb2 : b2 = true ↔ c.probe_answered = .Yes),
+      ∃ d : U64,
+        (if ((c.send.window = 0#u64) && b2) && (¬ b1)
+         then ok seq.FAR
+         else
+           if c.send.max > c.send.una
+           then ok (core.num.U64.saturating_add c.outstanding_since c.user_timeout_ms)
+           else
+             if (c.keep_alive_ms != seq.FAR) && (c.probes_unanswered >= 2#u8)
+             then do
+               let by_idle ← lift (core.num.U64.saturating_add c.last_heard c.user_timeout_ms)
+               let i ← conn.Conn.rto_ms bR bM eR eM c
+               let by_rto ← lift (core.num.U64.saturating_add c.keep_alive_from i)
+               seq.max64 by_idle by_rto
+             else ok seq.FAR) = ok d ∧
+        d.val = userTimeoutDeadline c := by
+    intro hfar hcl hlis b1 b2 hb1 hb2
+    rw [ut_body_eq c hfar hcl hlis b1 b2 hb1 hb2]
+    by_cases hzw : (((c.send.window = 0#u64) && b2) && (¬ b1)) = true
+    · simp only [hzw, ↓reduceIte]
+      simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq] at hzw
+      exact ⟨seq.FAR, rfl, by simp [hzw.1.1, hzw.1.2, hzw.2]⟩
+    · simp only [hzw, ↓reduceIte]
+      have hzw_f : ¬ (c.send.window = 0#u64 ∧ b2 = true ∧ b1 = false) := by
+        rintro ⟨h1, h2, h3⟩; apply hzw; simp [h1, h2, h3]
+      simp only [hzw_f, ↓reduceIte]
+      by_cases hgt : c.send.max > c.send.una
+      · simp only [hgt, ↓reduceIte]
+        have hlt : c.send.una.val < c.send.max.val := hgt
+        exact ⟨_, rfl, by simp [hlt, sat_add_u64_val_far]⟩
+      · simp only [hgt, ↓reduceIte]
+        have hle : ¬ (c.send.una.val < c.send.max.val) := hgt
+        simp only [hle, ↓reduceIte]
+        by_cases hka2 : ((c.keep_alive_ms != seq.FAR) && (c.probes_unanswered >= 2#u8)) = true
+        · simp only [hka2, ↓reduceIte, lift, bind_ok]
+          obtain ⟨rto, hrto, hrtov⟩ := rto_ms_spec bR bM eR eM c
+          rw [hrto, bind_ok]
+          obtain ⟨m, hm, hmv⟩ := max64_spec
+            (core.num.U64.saturating_add c.last_heard c.user_timeout_ms)
+            (core.num.U64.saturating_add c.keep_alive_from rto)
+          rw [hm]
+          simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at hka2
+          have hp2 : 2 ≤ c.probes_unanswered.val := hka2.2
+          refine ⟨m, rfl, ?_⟩
+          rw [hmv, sat_add_u64_val_far, sat_add_u64_val_far, hrtov]
+          simp [hka2.1, hp2]
+        · simp only [hka2, ↓reduceIte]
+          have hka2_f : ¬ (c.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ c.probes_unanswered.val) := by
+            rintro ⟨h1, h2⟩; apply hka2
+            simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq]
+            exact ⟨h1, by scalar_tac⟩
+          exact ⟨seq.FAR, rfl, by simp only [hka2_f, ↓reduceIte]⟩
   unfold alive.Conn.user_timeout_deadline
   by_cases hfar : c.user_timeout_ms = seq.FAR
-  · exact ⟨seq.FAR, by simp [hfar], fun _ => rfl, fun _ => rfl⟩
+  · exact ⟨seq.FAR, by simp [hfar], fun _ => rfl, fun _ => rfl, by simp [userTimeoutDeadline, hfar]⟩
   · simp only [hfar, ↓reduceIte]
     cases hst : c.state with
     | Closed | Listen =>
-      exact ⟨seq.FAR, by simp, (fun h => False.elim h), (fun _ => rfl)⟩
-    | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
+      exact ⟨seq.FAR, by simp, (fun h => False.elim h), (fun _ => rfl),
+        by simp [userTimeoutDeadline, hst]⟩
+    | SynSent | SynReceived =>
       simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-      cases c.probe_answered <;> simp only [bind_ok] <;>
-        (split
-         · exact ⟨seq.FAR, rfl, (fun h => False.elim h), by simp⟩
-         · split
-           · exact ⟨_, rfl, (fun h => False.elim h), by simp⟩
-           · split
-             · exact ⟨_, rfl, (fun h => False.elim h), by simp⟩
-             · exact ⟨seq.FAR, rfl, (fun h => False.elim h), by simp⟩)
+      cases hpa : c.probe_answered with
+      | No =>
+        simp only [bind_ok]
+        obtain ⟨d, hd, hdl⟩ := hbody hfar (by rw [hst]; intro h; cases h) (by rw [hst]; intro h; cases h) true false
+          (by simp [hst]) (by simp [hpa])
+        exact ⟨d, by simpa using hd, (fun h => False.elim h), (by simp), hdl⟩
+      | Yes =>
+        simp only [bind_ok]
+        obtain ⟨d, hd, hdl⟩ := hbody hfar (by rw [hst]; intro h; cases h) (by rw [hst]; intro h; cases h) true true
+          (by simp [hst]) (by simp [hpa])
+        exact ⟨d, by simpa using hd, (fun h => False.elim h), (by simp), hdl⟩
+    | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
+      simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+      cases hpa : c.probe_answered with
+      | No =>
+        simp only [bind_ok]
+        obtain ⟨d, hd, hdl⟩ := hbody hfar (by rw [hst]; intro h; cases h) (by rw [hst]; intro h; cases h) false false
+          (by simp [hst]) (by simp [hpa])
+        exact ⟨d, by simpa using hd, (fun h => False.elim h), (by simp), hdl⟩
+      | Yes =>
+        simp only [bind_ok]
+        obtain ⟨d, hd, hdl⟩ := hbody hfar (by rw [hst]; intro h; cases h) (by rw [hst]; intro h; cases h) false true
+          (by simp [hst]) (by simp [hpa])
+        exact ⟨d, by simpa using hd, (fun h => False.elim h), (by simp), hdl⟩
+
+private theorem ka_body_eq {B E : Type} (c : conn.Conn B E) (eligible owed : Bool)
+    (hel : eligible = true ↔ c.state = .Established ∨ c.state = .CloseWait ∨ c.state = .FinWait2)
+    (how : owed = true ↔ c.keep_alive_owed = .Owed) :
+    keepAliveDeadline c =
+      if c.keep_alive_ms = seq.FAR ∨ eligible = false ∨ c.send.max ≠ c.send.una ∨ owed = true
+      then seq.FAR.val
+      else
+        let byIdle := min (c.keep_alive_from.val + c.keep_alive_ms.val) seq.FAR.val
+        if 0 < c.probes_unanswered.val then
+          max byIdle (min (c.keep_alive_from.val + min c.rtt.rto.val seq.FAR.val) seq.FAR.val)
+        else byIdle := by
+  have hel_eq : eligible = (match c.state with | .Established | .CloseWait | .FinWait2 => true | _ => false) := by
+    cases hst : c.state <;> cases eligible <;> simp_all
+  have how_eq : owed = (match c.keep_alive_owed with | .Owed => true | .No => false) := by
+    cases hkow : c.keep_alive_owed <;> cases owed <;> simp_all
+  subst hel_eq; subst how_eq
+  cases hst : c.state <;> cases hkow : c.keep_alive_owed <;> simp [keepAliveDeadline, hst, hkow]
 
 theorem arm_idle_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -406,16 +572,27 @@ theorem arm_idle_spec {B E : Type}
       idle1.val = min ka.val ut.val ∧
       w.val = min c.timers.retransmit.val (min c.timers.persist.val
                 (min c.timers.time_wait.val (min c.timers.ack.val idle1.val))) ∧
-      (c.state = .Closed ∨ c.state = .Listen → ka = seq.FAR ∧ ut = seq.FAR ∧ idle1 = seq.FAR) := by
+      (c.state = .Closed ∨ c.state = .Listen → ka = seq.FAR ∧ ut = seq.FAR ∧ idle1 = seq.FAR) ∧
+      ka.val = keepAliveDeadline c ∧
+      ut.val = userTimeoutDeadline c := by
   have hstep : ∀ (s : conn.State) (eligible : Bool),
       s = c.state →
+      (eligible = true ↔ c.state = .Established ∨ c.state = .CloseWait ∨ c.state = .FinWait2) →
       (s = .Closed ∨ s = .Listen → eligible = false) →
       ∃ ka ut idle1 w : U64,
         (do
           let keep_alive ←
             if ((c.keep_alive_ms = seq.FAR) || (¬ eligible)) || (c.send.max != c.send.una)
             then ok seq.FAR
-            else ok (core.num.U64.saturating_add c.keep_alive_from c.keep_alive_ms)
+            else
+              do
+              let by_idle ← lift (core.num.U64.saturating_add c.keep_alive_from c.keep_alive_ms)
+              if c.probes_unanswered > 0#u8
+              then
+                let i ← conn.Conn.rto_ms bR bM eR eM { c with state := s }
+                let i1 ← lift (core.num.U64.saturating_add c.keep_alive_from i)
+                seq.max64 by_idle i1
+              else ok by_idle
           let b ← match c.keep_alive_owed with
             | conn.KeepAlive.No => ok false
             | conn.KeepAlive.Owed => ok true
@@ -430,34 +607,84 @@ theorem arm_idle_spec {B E : Type}
         idle1.val = min ka.val ut.val ∧
         w.val = min c.timers.retransmit.val (min c.timers.persist.val
                   (min c.timers.time_wait.val (min c.timers.ack.val idle1.val))) ∧
-        (s = .Closed ∨ s = .Listen → ka = seq.FAR ∧ ut = seq.FAR ∧ idle1 = seq.FAR) := by
-    intro s eligible hse hcl_el
-    let ka0 : U64 :=
-      if ((c.keep_alive_ms = seq.FAR) || (¬ eligible)) || (c.send.max != c.send.una)
-      then seq.FAR
-      else core.num.U64.saturating_add c.keep_alive_from c.keep_alive_ms
-    have hka0 : (if ((c.keep_alive_ms = seq.FAR) || (¬ eligible)) || (c.send.max != c.send.una)
-        then ok seq.FAR
-        else ok (core.num.U64.saturating_add c.keep_alive_from c.keep_alive_ms)) = ok ka0 := by
+        (s = .Closed ∨ s = .Listen → ka = seq.FAR ∧ ut = seq.FAR ∧ idle1 = seq.FAR) ∧
+        ka.val = keepAliveDeadline c ∧
+        ut.val = userTimeoutDeadline c := by
+    intro s eligible hse hel_iff hcl_el
+    have hka0_ex : ∃ ka0 : U64,
+        (if ((c.keep_alive_ms = seq.FAR) || (¬ eligible)) || (c.send.max != c.send.una)
+         then ok seq.FAR
+         else
+           do
+           let by_idle ← lift (core.num.U64.saturating_add c.keep_alive_from c.keep_alive_ms)
+           if c.probes_unanswered > 0#u8
+           then
+             let i ← conn.Conn.rto_ms bR bM eR eM { c with state := s }
+             let i1 ← lift (core.num.U64.saturating_add c.keep_alive_from i)
+             seq.max64 by_idle i1
+           else ok by_idle) = ok ka0 ∧
+        (eligible = false → ka0 = seq.FAR) ∧
+        (c.keep_alive_owed = .No → ka0.val = keepAliveDeadline c) := by
       by_cases hc : (((c.keep_alive_ms = seq.FAR) || (¬ eligible)) || (c.send.max != c.send.una)) = true
-      · simp only [ka0, hc, ↓reduceIte]
-      · simp only [ka0, hc, ↓reduceIte]; rfl
+      · simp only [hc, ↓reduceIte]
+        refine ⟨seq.FAR, rfl, fun _ => rfl, fun hno => ?_⟩
+        rw [ka_body_eq c eligible false hel_iff (by simp [hno])]
+        simp only [Bool.or_eq_true, decide_eq_true_eq, bne_iff_ne] at hc
+        rcases hc with (h1 | h2) | h3
+        · simp [h1]
+        · have hf : eligible = false := by cases eligible <;> simp_all
+          simp [hf]
+        · simp [h3]
+      · simp only [hc, ↓reduceIte, lift, bind_ok]
+        have hnc : c.keep_alive_ms ≠ seq.FAR ∧ eligible = true ∧ c.send.max = c.send.una := by
+          simp only [Bool.or_eq_true, decide_eq_true_eq, bne_iff_ne, not_or, not_not] at hc
+          exact ⟨hc.1.1, by cases eligible <;> simp_all, hc.2⟩
+        by_cases hp : c.probes_unanswered > 0#u8
+        · simp only [hp, ↓reduceIte]
+          obtain ⟨rto, hrto, hrtov⟩ := rto_ms_spec bR bM eR eM { c with state := s }
+          rw [hrto, bind_ok]
+          obtain ⟨m, hm64, hmv⟩ := max64_spec
+            (core.num.U64.saturating_add c.keep_alive_from c.keep_alive_ms)
+            (core.num.U64.saturating_add c.keep_alive_from rto)
+          rw [hm64]
+          refine ⟨m, rfl, (fun hf => by rw [hnc.2.1] at hf; cases hf), fun hno => ?_⟩
+          have hp0 : 0 < c.probes_unanswered.val := hp
+          rw [ka_body_eq c eligible false hel_iff (by simp [hno]), hmv, sat_add_u64_val_far, sat_add_u64_val_far, hrtov]
+          simp [hnc.1, hnc.2.1, hnc.2.2, hp0]
+        · simp only [hp, ↓reduceIte]
+          refine ⟨_, rfl, (fun hf => by rw [hnc.2.1] at hf; cases hf), fun hno => ?_⟩
+          have hp0 : ¬ (0 < c.probes_unanswered.val) := hp
+          rw [ka_body_eq c eligible false hel_iff (by simp [hno]), sat_add_u64_val_far]
+          simp [hnc.1, hnc.2.1, hnc.2.2, hp0]
+    obtain ⟨ka0, hka0, hka0_el, hka0_dl⟩ := hka0_ex
     have hka_owed : ∃ b, (match c.keep_alive_owed with
         | conn.KeepAlive.No => ok false
-        | conn.KeepAlive.Owed => ok true) = ok b := by
-      cases c.keep_alive_owed <;> exact ⟨_, rfl⟩
-    obtain ⟨bo, hbo⟩ := hka_owed
+        | conn.KeepAlive.Owed => ok true) = ok b ∧
+        (b = true ↔ c.keep_alive_owed = .Owed) := by
+      cases c.keep_alive_owed <;> exact ⟨_, rfl, by simp⟩
+    obtain ⟨bo, hbo, hbo_iff⟩ := hka_owed
     let ka : U64 := if bo then seq.FAR else ka0
-    have hka : (if bo then ok seq.FAR else ok ka0) = ok ka := by
-      cases bo <;> rfl
-    obtain ⟨ut, hut, -, hut_cl⟩ := user_timeout_deadline_spec bR bM eR eM
+    have hka : (if bo then ok seq.FAR else ok ka0) = ok ka := by cases bo <;> rfl
+    have hka_dl : ka.val = keepAliveDeadline c := by
+      cases hkow : c.keep_alive_owed with
+      | No =>
+        have hbf : bo = false := by cases bo <;> simp_all
+        simp only [ka, hbf, Bool.false_eq_true, ↓reduceIte]
+        exact hka0_dl hkow
+      | Owed =>
+        have hbt : bo = true := hbo_iff.mpr hkow
+        simp only [ka, hbt, ↓reduceIte]
+        rw [ka_body_eq c eligible true hel_iff (by simp [hkow])]; simp
+    obtain ⟨ut, hut, -, hut_cl, hut_dl⟩ := user_timeout_deadline_spec bR bM eR eM
       { c with state := s, keep_alive_at := ka }
+    have hut_dl_c : ut.val = userTimeoutDeadline c := by
+      rw [hut_dl]; unfold userTimeoutDeadline; rw [hse]
     obtain ⟨idle1, hidle1, hidle1v⟩ := min64_spec ka ut
     obtain ⟨w, hw, hwv⟩ := timers_settle_spec { c.timers with idle := idle1 }
-    refine ⟨ka, ut, idle1, w, ?_, hidle1v, hwv, fun hcl => ?_⟩
+    refine ⟨ka, ut, idle1, w, ?_, hidle1v, hwv, (fun hcl => ?_), hka_dl, hut_dl_c⟩
     · simp only [hka0, hbo, hka, hut, hidle1, hw, bind_ok]
     · have hel : eligible = false := hcl_el hcl
-      have hka0_far : ka0 = seq.FAR := by simp [ka0, hel]
+      have hka0_far : ka0 = seq.FAR := hka0_el hel
       have hka_far : ka = seq.FAR := by cases bo <;> simp [ka, hka0_far]
       have hut_far : ut = seq.FAR := hut_cl hcl
       have hidle_far : idle1 = seq.FAR := UScalar.eq_of_val_eq (by rw [hidle1v, hka_far, hut_far]; omega)
@@ -466,16 +693,16 @@ theorem arm_idle_spec {B E : Type}
   cases hst : c.state with
   | Established | FinWait2 | CloseWait =>
     simp only [bind_ok, uncurry_apply_pair]
-    obtain ⟨ka, ut, idle1, w, h1, h2, h3, h4⟩ := hstep _ true hst.symm (by simp)
-    exact ⟨ka, ut, idle1, w, h1, h2, h3, fun h => h4 (by simp at h)⟩
+    obtain ⟨ka, ut, idle1, w, h1, h2, h3, h4, h5, h6⟩ := hstep _ true hst.symm (by simp [hst]) (by simp)
+    exact ⟨ka, ut, idle1, w, h1, h2, h3, (fun h => h4 (by simp at h)), h5, h6⟩
   | Closed | Listen =>
     simp only [bind_ok, uncurry_apply_pair]
-    obtain ⟨ka, ut, idle1, w, h1, h2, h3, h4⟩ := hstep _ false hst.symm (by simp)
-    exact ⟨ka, ut, idle1, w, h1, h2, h3, fun _ => h4 (by simp)⟩
+    obtain ⟨ka, ut, idle1, w, h1, h2, h3, h4, h5, h6⟩ := hstep _ false hst.symm (by simp [hst]) (by simp)
+    exact ⟨ka, ut, idle1, w, h1, h2, h3, (fun _ => h4 (by simp)), h5, h6⟩
   | SynSent | SynReceived | FinWait1 | Closing | LastAck | TimeWait =>
     simp only [bind_ok, uncurry_apply_pair]
-    obtain ⟨ka, ut, idle1, w, h1, h2, h3, h4⟩ := hstep _ false hst.symm (by simp)
-    exact ⟨ka, ut, idle1, w, h1, h2, h3, fun h => h4 (by simp at h)⟩
+    obtain ⟨ka, ut, idle1, w, h1, h2, h3, h4, h5, h6⟩ := hstep _ false hst.symm (by simp [hst]) (by simp)
+    exact ⟨ka, ut, idle1, w, h1, h2, h3, (fun h => h4 (by simp at h)), h5, h6⟩
 
 theorem start_idle_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -495,9 +722,23 @@ theorem start_idle_spec {B E : Type}
               user_timeout_at := ut } ∧
       idle1.val = min ka.val ut.val ∧
       w.val = min c.timers.retransmit.val (min c.timers.persist.val
-                (min c.timers.time_wait.val (min c.timers.ack.val idle1.val))) := by
+                (min c.timers.time_wait.val (min c.timers.ack.val idle1.val))) ∧
+      ka.val = keepAliveDeadline { c with
+              keep_alive_owed := conn.KeepAlive.No,
+              probes_unanswered := 0#u8,
+              probe_answered := conn.Answered.No,
+              last_heard := c.now,
+              keep_alive_from := c.now,
+              outstanding_since := c.now } ∧
+      ut.val = userTimeoutDeadline { c with
+              keep_alive_owed := conn.KeepAlive.No,
+              probes_unanswered := 0#u8,
+              probe_answered := conn.Answered.No,
+              last_heard := c.now,
+              keep_alive_from := c.now,
+              outstanding_since := c.now } := by
   unfold alive.Conn.start_idle
-  obtain ⟨ka, ut, idle1, w, h, hmin, hw, -⟩ := arm_idle_spec bR bM eR eM
+  obtain ⟨ka, ut, idle1, w, h, hmin, hw, -, hka_dl, hut_dl⟩ := arm_idle_spec bR bM eR eM
     { c with
         keep_alive_owed := conn.KeepAlive.No,
         probes_unanswered := 0#u8,
@@ -505,7 +746,7 @@ theorem start_idle_spec {B E : Type}
         last_heard := c.now,
         keep_alive_from := c.now,
         outstanding_since := c.now }
-  exact ⟨ka, ut, idle1, w, h, hmin, hw⟩
+  exact ⟨ka, ut, idle1, w, h, hmin, hw, hka_dl, hut_dl⟩
 
 theorem heard_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -538,7 +779,7 @@ theorem heard_spec {B E : Type}
       rfl, rfl, rfl, rfl, (fun _ => rfl), (fun _ => rfl)⟩
   | On =>
     simp only [bind_ok, ↓reduceIte]
-    obtain ⟨ka, ut, idle1, w, harm, -, -, hcl⟩ := arm_idle_spec bR bM eR eM
+    obtain ⟨ka, ut, idle1, w, harm, -, -, hcl, -, -⟩ := arm_idle_spec bR bM eR eM
       { c with
           idle := .On,
           keep_alive_owed := conn.KeepAlive.No,

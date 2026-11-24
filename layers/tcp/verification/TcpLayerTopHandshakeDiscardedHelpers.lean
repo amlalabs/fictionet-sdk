@@ -405,8 +405,30 @@ theorem paws_rejects_fields_total {B E : Type}
       cases stamps with
       | none => exact ⟨false, rfl⟩
       | some p =>
-        obtain ⟨b, hb, -⟩ := ok_of_spec (TcpLayerArrive.lt32_spec p.1 c.ts_recent)
-        exact ⟨b, hb⟩
+        rcases p with ⟨val, ecr⟩
+        change ∃ b, (do
+          let b2 ← seq.lt32 val c.ts_recent
+          if b2 = true then do
+            let i ← seq.sub0 c.now c.recv_cold.ts_recent_at
+            let i1 ← arrive.TS_IDLE_LIMIT_MS
+            ok (decide (i ≤ i1))
+          else ok false) = ok b
+        obtain ⟨b, hb, -⟩ := ok_of_spec (TcpLayerArrive.lt32_spec val c.ts_recent)
+        rw [hb, bind_ok]
+        cases b with
+        | false => exact ⟨false, rfl⟩
+        | true =>
+          obtain ⟨i, hi, -⟩ := ok_of_spec (TcpLayerAcceptable.sub0_spec c.now c.recv_cold.ts_recent_at)
+          have hlim : ∃ lim, arrive.TS_IDLE_LIMIT_MS = ok lim := by
+            unfold arrive.TS_IDLE_LIMIT_MS
+            obtain ⟨x0, hx0, hx0v⟩ := ok_of_spec (UScalar.mul_spec (x := 24#u64) (y := 24#u64) (by scalar_tac))
+            obtain ⟨x1, hx1, hx1v⟩ := ok_of_spec (UScalar.mul_spec (x := x0) (y := 60#u64) (by simp at hx0v; scalar_tac))
+            obtain ⟨x2, hx2, hx2v⟩ := ok_of_spec (UScalar.mul_spec (x := x1) (y := 60#u64) (by simp at hx0v hx1v; scalar_tac))
+            obtain ⟨x3, hx3, -⟩ := ok_of_spec (UScalar.mul_spec (x := x2) (y := 1000#u64) (by simp at hx0v hx1v hx2v; scalar_tac))
+            exact ⟨x3, by simp [hx0, hx1, hx2, hx3, bind_ok]⟩
+          obtain ⟨lim, hlim⟩ := hlim
+          rw [hi, bind_ok, hlim, bind_ok]
+          exact ⟨decide (i ≤ lim), rfl⟩
 
 /-! ## Replacing `row.recv.buffer` with free-space-copied `r_buf` preserves `TcpTopRel` -/
 
@@ -476,7 +498,8 @@ theorem tcpTopRel_replace_recv_buf_free {M Bf Rn Rw Ow : Type}
           fin_sent_iff := hrm.fin_sent_iff, snd_sync := hrm.snd_sync
           unsent_syn_no_syns := hrm.unsent_syn_no_syns, rcv_sync := hrm.rcv_sync
           agreed_sync := hrm.agreed_sync, our_syns_ws := hrm.our_syns_ws, ts_sync := hrm.ts_sync
-          settings_sync := hrm.settings_sync, sent_before := hrm.sent_before
+          settings_sync := hrm.settings_sync, cong_sync := hrm.cong_sync
+          ecn_sync := hrm.ecn_sync, karn_sync := hrm.karn_sync, sent_before := hrm.sent_before
           written_eq := hrm.written_eq, send_buf_bytes := hrm.send_buf_bytes
           recv_buf_bytes := fun hf hns => by
             obtain ⟨h1, h2, h3, h4⟩ := hrm.recv_buf_bytes hf hns
@@ -494,7 +517,8 @@ theorem tcpTopRel_replace_recv_buf_free {M Bf Rn Rw Ow : Type}
           fin_sent_iff := hrm.fin_sent_iff, snd_sync := hrm.snd_sync
           unsent_syn_no_syns := hrm.unsent_syn_no_syns, rcv_sync := hrm.rcv_sync
           agreed_sync := hrm.agreed_sync, our_syns_ws := hrm.our_syns_ws, ts_sync := hrm.ts_sync
-          settings_sync := hrm.settings_sync, sent_before := hrm.sent_before
+          settings_sync := hrm.settings_sync, cong_sync := hrm.cong_sync
+          ecn_sync := hrm.ecn_sync, karn_sync := hrm.karn_sync, sent_before := hrm.sent_before
           written_eq := hrm.written_eq, send_buf_bytes := hrm.send_buf_bytes
           recv_buf_bytes := fun hf hns => by
             obtain ⟨h1, h2, h3, h4⟩ := hrm.recv_buf_bytes hf hns
@@ -539,6 +563,11 @@ theorem tcpTopRel_replace_recv_buf_free {M Bf Rn Rw Ow : Type}
             rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
             · subst j; subst r; exact hR.host_queue.deferred_rows_sync ⟨at_, row, hsb, hne, hcd⟩
             · exact hR.host_queue.deferred_rows_sync ⟨j, r, hsb, hne, hcd⟩
+          deferred_row_logged := fun j r hs hne hcd => by
+            rw [h_da]
+            rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
+            · subst j; subst r; exact hR.host_queue.deferred_row_logged at_ row hsb hne hcd
+            · exact hR.host_queue.deferred_row_logged j r hsb hne hcd
           deferred_owed_imp := by rw [h_dm, h_ol]; exact hR.host_queue.deferred_owed_imp
           deferred_mask_bits := by rw [h_dm]; exact hR.host_queue.deferred_mask_bits
           deferred_at_far := by rw [h_dm, h_da]; exact hR.host_queue.deferred_at_far
@@ -575,6 +604,22 @@ theorem tcpTopRel_replace_recv_buf_free {M Bf Rn Rw Ow : Type}
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
           · subst j; subst r; exact hrows.live_no_reset at_ row hsb hne
           · exact hrows.live_no_reset j r hsb hne
+        live_no_close_report := fun j r hs hne => by
+          rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
+          · subst j; subst r; exact hrows.live_no_close_report at_ row hsb hne
+          · exact hrows.live_no_close_report j r hsb hne
+        rx_shift_eq := fun j r hs => by
+          rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
+          · subst j; subst r; dsimp only [row2]; rw [hbuf_len]; exact hrows.rx_shift_eq at_ row hsb
+          · exact hrows.rx_shift_eq j r hsb
+        pre_sync_clean := fun j r hs => by
+          rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
+          · subst j; subst r; dsimp only [row2]; rw [hbuf_rl]; exact hrows.pre_sync_clean at_ row hsb
+          · exact hrows.pre_sync_clean j r hsb
+        send_max_le_buf := fun j r hs => by
+          rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
+          · subst j; subst r; exact hrows.send_max_le_buf at_ row hsb
+          · exact hrows.send_max_le_buf j r hsb
         reopen_no_syn_data := hrows.reopen_no_syn_data
         all_syns_ws := hrows.all_syns_ws
         slot_wf := fun j r hs => by
@@ -629,7 +674,11 @@ theorem tcpTopRel_replace_recv_buf_free {M Bf Rn Rw Ow : Type}
             · exact hrows.unique_listen at_ i2 row r2 hne hb1 hb2 hl1 hl2 hlp
           · rcases hslot_cases i2 r2 h2 with ⟨hja2, hr2e, hb2⟩ | ⟨-, hb2⟩
             · subst i2; subst r2; exact hrows.unique_listen i1 at_ r1 row hne hb1 hb2 hl1 hl2 hlp
-            · exact hrows.unique_listen i1 i2 r1 r2 hne hb1 hb2 hl1 hl2 hlp }
+            · exact hrows.unique_listen i1 i2 r1 r2 hne hb1 hb2 hl1 hl2 hlp
+        reopen_saved_sync := fun j r inc ⟨hs, hne, hlast, hrm⟩ => by
+          rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
+          · subst j; subst r; exact hrows.reopen_saved_sync at_ row inc ⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩
+          · exact hrows.reopen_saved_sync j r inc ⟨hsb, hne, hlast, hrm⟩ }
   · exact
       { rto_floor := fun j r inc ⟨hs, hne, hlast, hrm⟩ => by
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
@@ -643,10 +692,26 @@ theorem tcpTopRel_replace_recv_buf_free {M Bf Rn Rw Ow : Type}
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
           · subst j; subst r; exact hnb.time_wait_exact at_ row inc ⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩
           · exact hnb.time_wait_exact j r inc ⟨hsb, hne, hlast, hrm⟩
+        time_wait_only := fun j r hs => by
+          rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
+          · subst j; subst r; exact hnb.time_wait_only at_ row hsb
+          · exact hnb.time_wait_only j r hsb
+        user_timeout_valid := fun j r hs => by
+          rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
+          · subst j; subst r; exact hnb.user_timeout_valid at_ row hsb
+          · exact hnb.user_timeout_valid j r hsb
         idle_positive_and_eligible := fun j r hs => by
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
           · subst j; subst r; exact hnb.idle_positive_and_eligible at_ row hsb
           · exact hnb.idle_positive_and_eligible j r hsb
+        idle_deadlines_exact := fun j r hs => by
+          rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
+          · subst j; subst r; exact hnb.idle_deadlines_exact at_ row hsb
+          · exact hnb.idle_deadlines_exact j r hsb
+        rtt_min_floor := fun j r hs => by
+          rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
+          · subst j; subst r; exact hnb.rtt_min_floor at_ row hsb
+          · exact hnb.rtt_min_floor j r hsb
         timers_wake_eq := fun j r hs => by
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
           · subst j; subst r; exact hnb.timers_wake_eq at_ row hsb
@@ -661,6 +726,7 @@ theorem tcpTopRel_replace_recv_buf_free {M Bf Rn Rw Ow : Type}
           · subst j; subst r; exact hdue.active_open_syn_due at_ row inc ⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩
           · exact hdue.active_open_syn_due j r inc ⟨hsb, hne, hlast, hrm⟩
         ack_deadline_armed := fun j r inc idx rx ⟨hs, hne, hlast, hrm⟩ => by
+          rw [h_clk]
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
           · subst j; subst r; exact hdue.ack_deadline_armed at_ row inc idx rx ⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩
           · exact hdue.ack_deadline_armed j r inc idx rx ⟨hsb, hne, hlast, hrm⟩

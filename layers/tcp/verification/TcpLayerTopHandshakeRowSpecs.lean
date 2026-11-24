@@ -419,6 +419,8 @@ theorem tcpTopRel_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
               fun i row ends seqNo tos hop hs hr => h6 i row ends seqNo tos hop ((hslot_iff i row).mp hs) hr⟩
           deferred_rows_sync := fun ⟨i, r, hs, hr⟩ => by
             rw [hdm]; exact hRel.host_queue.deferred_rows_sync ⟨i, r, (hslot_iff i r).mp hs, hr⟩
+          deferred_row_logged := fun i r hs hne hcm => by
+            rw [hda]; exact hRel.host_queue.deferred_row_logged i r ((hslot_iff i r).mp hs) hne hcm
           deferred_owed_imp := fun hne => by
             rw [hol]; exact hRel.host_queue.deferred_owed_imp (by rwa [← hdm])
           deferred_mask_bits := by rw [hdm]; exact hRel.host_queue.deferred_mask_bits
@@ -446,6 +448,10 @@ theorem tcpTopRel_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
         gen_mono := fun i r g hs => hrows.gen_mono i r g ((hslot_iff i r).mp hs)
         cold_mask_sound := fun i r hs => hrows.cold_mask_sound i r ((hslot_iff i r).mp hs)
         live_no_reset := fun i r hs => hrows.live_no_reset i r ((hslot_iff i r).mp hs)
+        live_no_close_report := fun i r hs => hrows.live_no_close_report i r ((hslot_iff i r).mp hs)
+        rx_shift_eq := fun i r hs => hrows.rx_shift_eq i r ((hslot_iff i r).mp hs)
+        pre_sync_clean := fun i r hs => hrows.pre_sync_clean i r ((hslot_iff i r).mp hs)
+        send_max_le_buf := fun i r hs => hrows.send_max_le_buf i r ((hslot_iff i r).mp hs)
         reopen_no_syn_data := hrows.reopen_no_syn_data
         all_syns_ws := hrows.all_syns_ws
         slot_wf := fun i r hs => hrows.slot_wf i r ((hslot_iff i r).mp hs)
@@ -454,17 +460,22 @@ theorem tcpTopRel_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
         unique_tcb := fun i j r1 r2 hne hs1 hs2 =>
           hrows.unique_tcb i j r1 r2 hne ((hslot_iff i r1).mp hs1) ((hslot_iff j r2).mp hs2)
         unique_listen := fun i j r1 r2 hne hs1 hs2 =>
-          hrows.unique_listen i j r1 r2 hne ((hslot_iff i r1).mp hs1) ((hslot_iff j r2).mp hs2) }
+          hrows.unique_listen i j r1 r2 hne ((hslot_iff i r1).mp hs1) ((hslot_iff j r2).mp hs2)
+        reopen_saved_sync := fun i r inc ha => hrows.reopen_saved_sync i r inc ((hact_iff i r inc).mp ha) }
   · exact
       { rto_floor := fun i r inc ha => hnb.rto_floor i r inc ((hact_iff i r inc).mp ha)
         persist_floor := fun i r inc ha => hnb.persist_floor i r inc ((hact_iff i r inc).mp ha)
         time_wait_exact := fun i r inc ha => hnb.time_wait_exact i r inc ((hact_iff i r inc).mp ha)
+        time_wait_only := fun i r hs => hnb.time_wait_only i r ((hslot_iff i r).mp hs)
+        user_timeout_valid := fun i r hs => hnb.user_timeout_valid i r ((hslot_iff i r).mp hs)
         idle_positive_and_eligible := fun i r hs => hnb.idle_positive_and_eligible i r ((hslot_iff i r).mp hs)
+        idle_deadlines_exact := fun i r hs => hnb.idle_deadlines_exact i r ((hslot_iff i r).mp hs)
+        rtt_min_floor := fun i r hs => hnb.rtt_min_floor i r ((hslot_iff i r).mp hs)
         timers_wake_eq := fun i r hs => hnb.timers_wake_eq i r ((hslot_iff i r).mp hs) }
   · exact
       { owed_conn_replies := fun i r inc ha => hdue.owed_conn_replies i r inc ((hact_iff i r inc).mp ha)
         active_open_syn_due := fun i r inc ha => hdue.active_open_syn_due i r inc ((hact_iff i r inc).mp ha)
-        ack_deadline_armed := fun i r inc idx rx ha => hdue.ack_deadline_armed i r inc idx rx ((hact_iff i r inc).mp ha)
+        ack_deadline_armed := fun i r inc idx rx ha => by rw [hclk]; exact hdue.ack_deadline_armed i r inc idx rx ((hact_iff i r inc).mp ha)
         unacked_rto_armed := fun i r inc t0 ha => by rw [hclk]; exact hdue.unacked_rto_armed i r inc t0 ((hact_iff i r inc).mp ha)
         zwp_armed := fun i r inc b ha => by rw [hclk]; exact hdue.zwp_armed i r inc b ((hact_iff i r inc).mp ha)
         fin_queued_progress := fun i r inc ha => hdue.fin_queued_progress i r inc ((hact_iff i r inc).mp ha)

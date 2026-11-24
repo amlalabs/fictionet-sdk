@@ -291,7 +291,7 @@ theorem syn_acked_spec {B E : Type}
       h2_txb, h2_txm, h2_rep, h2_tp, h2_ttw, h2_ta, h2_rge, by rw [h2_rtt]; exact h2_rlt, h2_tw⟩
   | On =>
     simp only [bind_ok, ↓reduceIte]
-    obtain ⟨ka, ut, idle1, w, harm, -, htw, -⟩ := arm_idle_spec bR bM eR eM c2
+    obtain ⟨ka, ut, idle1, w, harm, -, htw, -, -, -⟩ := arm_idle_spec bR bM eR eM c2
     rw [harm]
     refine ⟨_, rfl, h2_st, h2_gen, h2_ends, h2_bnd, h2_op, h2_reop, h2_snd, h2_rcv, h2_ag, h2_cg,
       h2_rc, by rw [h2_rtt]; exact hrb2, h2_sck, h2_isn, h2_rst, h2_now, h2_owes, h2_ack, h2_cm,
@@ -389,8 +389,12 @@ theorem close_row_spec {B E : Type}
              state := .Closed,
              owes := match c.reset with | .None => false | .Owed _ _ _ _ => true,
              ack_owed := false, changed := true,
+             keep_alive_owed := conn.KeepAlive.No,
              cold_mask := m, timers := conn.Timers.NONE,
-             send := { c.send with fin := .None } } ∧
+             send := { c.send with fin := .None },
+             keep_alive_at := seq.FAR,
+             user_timeout_at := seq.FAR,
+             reopen := { c.reopen with tw_at_far := false } } ∧
       (m.val &&& conn.COLD_DEFERRED.val) = 0 := by
   unfold arrive.Conn.close_row
   refine ⟨c.cold_mask &&& ~~~conn.COLD_DEFERRED, ?_, ?_⟩
@@ -457,14 +461,18 @@ theorem listen_again_spec {B E : Type}
     ∃ m : U8,
       arrive.Conn.listen_again bR bM eR eM c =
         ok { c with
-             state := .Listen, ack_owed := false, cold_mask := m, timers := conn.Timers.NONE,
+             state := .Listen, ack_owed := false,
+             keep_alive_owed := conn.KeepAlive.No,
+             cold_mask := m, timers := conn.Timers.NONE,
              send := { c.send with
                buffer := { c.send.buffer with start := 0#usize, len := 0#usize },
                fin := .None },
              recv := { c.recv with
                buffer := { c.recv.buffer with start := 0#usize, len := 0#usize },
                fin := false,
-               early := { c.recv.early with len := 0#usize } } } ∧
+               early := { c.recv.early with len := 0#usize } },
+             keep_alive_at := seq.FAR,
+             user_timeout_at := seq.FAR } ∧
       (m.val &&& conn.COLD_DEFERRED.val) = 0 := by
   unfold arrive.Conn.listen_again ring.Ring.clear assemble.Runs.clear
   simp only [lift, bind_ok]
@@ -580,7 +588,7 @@ theorem arrive_syn_sent_spec {B E : Type}
       c'.ends = c.ends ∧
       c'.bound = c.bound ∧
       c'.opened = c.opened ∧
-      c'.reopen = c.reopen ∧
+      (c'.state ≠ .Closed → c'.reopen = c.reopen) ∧
       c'.now = c.now ∧
       (c'.state ≠ .Closed → c'.owes = true) ∧
       c'.tx_base_sum = c.tx_base_sum ∧
@@ -759,7 +767,7 @@ theorem arrive_syn_sent_spec {B E : Type}
     · simp only [hbad, ↓reduceIte]
       obtain ⟨r, hr, -, -⟩ := reset_for_ok seg htext_lt
       rw [hr, bind_ok]
-      exact ⟨r, { c with owes := true }, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, rfl, rfl, rfl,
+      exact ⟨r, { c with owes := true }, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, rfl, fun _ => rfl, rfl, rfl, rfl,
         hbnd, rfl, rfl, rfl, rfl, Or.inl rfl⟩
     · simp only [hbad, Bool.false_eq_true, ↓reduceIte]
       obtain ⟨br, hbr, -, -⟩ := has_ok seg.flags arrive.RST
@@ -774,7 +782,7 @@ theorem arrive_syn_sent_spec {B E : Type}
               h1_er, h1_el, h1_sr, h1_sl, h1_cd⟩ :=
             reset_non_syn_recv_spec bR bM eR eM { c with owes := true } (by simp [hst])
           rw [hs1, bind_ok]
-          have h1_extra : s1.opened = c.opened ∧ s1.reopen = c.reopen ∧
+          have h1_extra : s1.opened = c.opened ∧
               s1.tx_base_sum = c.tx_base_sum ∧ s1.tx_max_len = c.tx_max_len ∧
               s1.rtt_config = c.rtt_config ∧ s1.rtt = c.rtt := by
             unfold arrive.Conn.reset at hs1
@@ -797,15 +805,15 @@ theorem arrive_syn_sent_spec {B E : Type}
             obtain ⟨m2, hm2, -⟩ := refresh_cold_mask_spec bR bM eR eM _
             rw [hm2, bind_ok] at hs1
             obtain rfl := TcpLayerScoreboard.ok_inj hs1
-            exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-          exact ⟨.None, s1, rfl, h1_gen, h1_ends, h1_bnd, h1_extra.1, h1_extra.2.1, h1_now,
-            fun hne => absurd h1_st hne, h1_extra.2.2.1, h1_extra.2.2.2.1, h1_extra.2.2.2.2.1,
-            by rw [h1_extra.2.2.2.2.2]; exact hbnd,
+            exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+          exact ⟨.None, s1, rfl, h1_gen, h1_ends, h1_bnd, h1_extra.1, fun hne => absurd h1_st hne, h1_now,
+            fun hne => absurd h1_st hne, h1_extra.2.1, h1_extra.2.2.1, h1_extra.2.2.2.1,
+            by rw [h1_extra.2.2.2.2]; exact hbnd,
             h1_sbs, h1_rbs, h1_er, h1_sr,
             Or.inr (Or.inl ⟨rfl, h1_st, h1_owes, h1_ack, h1_rp, h1_rc, h1_tm, h1_sbst, h1_sbl, h1_fin,
               h1_rbst, h1_rbl, h1_el, h1_sl, h1_cd⟩)⟩
         · simp only [hrg, Bool.false_eq_true, ↓reduceIte]
-          exact ⟨.None, { c with owes := true }, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, rfl, rfl,
+          exact ⟨.None, { c with owes := true }, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, rfl, fun _ => rfl, rfl, rfl,
             rfl, hbnd, rfl, rfl, rfl, rfl, Or.inl rfl⟩
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte]
@@ -814,7 +822,7 @@ theorem arrive_syn_sent_spec {B E : Type}
         cases bs with
         | false =>
           simp only [Bool.false_eq_true, ↓reduceIte]
-          exact ⟨.None, { c with owes := true }, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, rfl, rfl,
+          exact ⟨.None, { c with owes := true }, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, rfl, fun _ => rfl, rfl, rfl,
             rfl, hbnd, rfl, rfl, rfl, rfl, Or.inl rfl⟩
         | true =>
           simp only [↓reduceIte]
@@ -936,7 +944,7 @@ theorem arrive_syn_sent_spec {B E : Type}
               rw [bind_eq_ok (v := i5) (by dsimp only [i5]; split <;> rfl)]
               simp only [lift, bind_ok]
               rw [hs3, bind_ok, hb5, bind_ok, hs4, bind_ok, hoff, bind_ok]
-            refine ⟨.None, _, hs2.trans hk_eq, h4_gen, h4_ends, h4_bnd, h4_op, h4_reop, h4_now, fun _ => h4_owes,
+            refine ⟨.None, _, hs2.trans hk_eq, h4_gen, h4_ends, h4_bnd, h4_op, fun _ => h4_reop, h4_now, fun _ => h4_owes,
               h4_txb, h4_txm, h4_rc, h4_rb,
               by rw [h4_snd, h3_snd]; dsimp only; rw [h2_snd],
               by rw [h4_rbuf], by rw [h4_re], by rw [h4_sck],
@@ -962,7 +970,7 @@ theorem arrive_syn_sent_spec {B E : Type}
                     wl1 := s2.recv.irs, max_window := i4 } }) := by
               dsimp only [k]
               simp only [hrg, Bool.false_eq_true, ↓reduceIte, lift, bind_ok]
-            refine ⟨.None, _, hs2.trans hk_eq, h2_gen, h2_ends, h2_bnd, h2_op, h2_reop, h2_now, fun _ => h2_owes,
+            refine ⟨.None, _, hs2.trans hk_eq, h2_gen, h2_ends, h2_bnd, h2_op, fun _ => h2_reop, h2_now, fun _ => h2_owes,
               h2_txb, h2_txm, h2_rc, by rw [h2_rtt]; exact hbnd,
               by dsimp only; rw [h2_snd], by rw [h2_rb], by rw [h2_re], by rw [h2_sck],
               Or.inr (Or.inr (Or.inr ⟨rfl, rfl, rfl,
@@ -978,7 +986,7 @@ theorem arrive_syn_sent_spec {B E : Type}
     cases br with
     | true =>
       simp only [↓reduceIte]
-      exact ⟨.None, { c with owes := true }, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, rfl, rfl,
+      exact ⟨.None, { c with owes := true }, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, rfl, fun _ => rfl, rfl, rfl,
         rfl, hbnd, rfl, rfl, rfl, rfl, Or.inl rfl⟩
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte]
@@ -987,7 +995,7 @@ theorem arrive_syn_sent_spec {B E : Type}
       cases bs with
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte]
-        exact ⟨.None, { c with owes := true }, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, rfl, rfl,
+        exact ⟨.None, { c with owes := true }, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, rfl, fun _ => rfl, rfl, rfl,
           rfl, hbnd, rfl, rfl, rfl, rfl, Or.inl rfl⟩
       | true =>
         simp only [↓reduceIte]
@@ -1012,7 +1020,7 @@ theorem arrive_syn_sent_spec {B E : Type}
                 window := core.convert.num.FromU64U16.from seg.window,
                 wl1 := s2.recv.irs, max_window := i4 } }) := by
           dsimp only [k]; simp only [lift, bind_ok]
-        refine ⟨.None, _, hs2.trans hk_eq, h2_gen, h2_ends, h2_bnd, h2_op, h2_reop, h2_now, fun _ => h2_owes,
+        refine ⟨.None, _, hs2.trans hk_eq, h2_gen, h2_ends, h2_bnd, h2_op, fun _ => h2_reop, h2_now, fun _ => h2_owes,
           h2_txb, h2_txm, h2_rc, by rw [h2_rtt]; exact hbnd,
           by dsimp only; rw [h2_snd], by rw [h2_rb], by rw [h2_re], by rw [h2_sck],
           Or.inr (Or.inr (Or.inr ⟨rfl, rfl, rfl,
@@ -1021,6 +1029,30 @@ theorem arrive_syn_sent_spec {B E : Type}
             hwn, by dsimp only; rw [h2_snd], by dsimp only; rw [h2_snd],
             h2_irs, h2_nxt, h2_ed, h2_rb, h2_re, h2_rf, h2_sck,
             h2_smss, h2_ss, h2_rs, h2_cgm, h2_cgr, h2_cgry, h2_tm, h2_rep, h2_cd⟩))⟩
+
+theorem time_wait_due_spec {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (now : U64) :
+    ∃ b : Bool, conn.Conn.time_wait_due bR bM eR eM c now = ok b ∧
+      (b = true ↔ c.state = .TimeWait ∧
+        (seq.reached c.timers.time_wait now = ok true ∨
+         (now = seq.FAR ∧ c.reopen.tw_at_far = true))) := by
+  unfold conn.Conn.time_wait_due
+  cases hst : c.state with
+  | TimeWait =>
+    simp only [bind_ok, ↓reduceIte]
+    obtain ⟨b1, hb1⟩ : ∃ b1 : Bool, seq.reached c.timers.time_wait now = ok b1 := by
+      unfold seq.reached; exact ⟨_, rfl⟩
+    rw [hb1, bind_ok]
+    cases b1 with
+    | true =>
+      exact ⟨true, by simp, by simp [hb1]⟩
+    | false =>
+      refine ⟨(now = seq.FAR) && c.reopen.tw_at_far, by simp, ?_⟩
+      simp [hb1]
+  | Closed | Listen | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck =>
+    exact ⟨false, by simp, by simp⟩
 
 /-- Total specification of `Tcp.row_would_owe_reset`: whenever a slot holds a row
 with `send.una.val < 2 ^ 62`, `row_would_owe_reset` always succeeds and returning
@@ -1037,7 +1069,7 @@ theorem row_would_owe_reset_spec {M Bf Rn Rw Ow : Type}
       (∀ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at' = ok (some row) →
         b = true →
         (seg.flags &&& arrive.RST) = 0#u8 ∧
-        (seq.reached row.timers.time_wait now = ok true ∨
+        (row.state = .TimeWait ∨
          (seq.reached row.timers.retransmit now = ok true ∧ row.send.una.val < row.send.max.val) ∨
          seq.reached row.user_timeout_at now = ok true ∨
          row.state = .Closed ∨
@@ -1047,7 +1079,10 @@ theorem row_would_owe_reset_spec {M Bf Rn Rw Ow : Type}
       (∀ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at' = ok (some row) →
         b = false →
         (seg.flags &&& arrive.RST) ≠ 0#u8 ∨
-        (seq.reached row.timers.time_wait now = ok false ∧
+        (conn.Conn.time_wait_due
+            mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+            mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+            row now = ok false ∧
          (seq.reached row.timers.retransmit now = ok false ∨ row.send.max.val ≤ row.send.una.val) ∧
          seq.reached row.user_timeout_at now = ok false ∧
          row.state ≠ .Closed ∧
@@ -1079,8 +1114,10 @@ theorem row_would_owe_reset_spec {M Bf Rn Rw Ow : Type}
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte]
       have hrst0 : (seg.flags &&& arrive.RST) = 0#u8 := hbr_f.mp rfl
-      obtain ⟨b1, hb1⟩ : ∃ b1 : Bool, seq.reached row.timers.time_wait now = ok b1 := by
-        unfold seq.reached; exact ⟨_, rfl⟩
+      obtain ⟨b1, hb1, hb1_iff⟩ := time_wait_due_spec
+        mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+        row now
       obtain ⟨b2, hb2⟩ : ∃ b2 : Bool, seq.reached row.timers.retransmit now = ok b2 := by
         unfold seq.reached; exact ⟨_, rfl⟩
       obtain ⟨b3, hb3⟩ : ∃ b3 : Bool, seq.reached row.user_timeout_at now = ok b3 := by
@@ -1093,7 +1130,7 @@ theorem row_would_owe_reset_spec {M Bf Rn Rw Ow : Type}
         refine ⟨hrst0, ?_⟩
         simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hmay
         rcases hmay with (rfl | ⟨rfl, hgt⟩) | rfl
-        · exact Or.inl hb1
+        · exact Or.inl (hb1_iff.mp rfl).1
         · exact Or.inr (Or.inl ⟨hb2, hgt⟩)
         · exact Or.inr (Or.inr (Or.inl hb3))
       · simp only [hmay, ↓reduceIte]
@@ -1107,7 +1144,10 @@ theorem row_would_owe_reset_spec {M Bf Rn Rw Ow : Type}
           | true =>
             have hng : ¬ (row.send.una.val < row.send.max.val) := hmay.1.2 rfl
             exact Or.inr (by omega)
-        have htw_f : seq.reached row.timers.time_wait now = ok false := by rwa [hmay_f.1] at hb1
+        have htw_f : conn.Conn.time_wait_due
+            mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+            mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+            row now = ok false := by rwa [hmay_f.1] at hb1
         have hret_f : seq.reached row.timers.retransmit now = ok false ∨ row.send.max.val ≤ row.send.una.val :=
           hmay_f.2.1.elim (fun h => Or.inl (by rwa [h] at hb2)) Or.inr
         have hut_f : seq.reached row.user_timeout_at now = ok false := by rwa [hmay_f.2.2] at hb3
