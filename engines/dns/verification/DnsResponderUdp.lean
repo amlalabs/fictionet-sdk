@@ -19,27 +19,26 @@ namespace DnsResponderUdp
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
 
-/-- An endpoint as the spec sees it: the address's four or sixteen octets, and
-the port. -/
-def epOf (e : Endpoint) : Dns.Endpoint :=
-  ⟨(e.addr.val.take (if e.wide then 16 else 4)).map (fun b : Std.U8 => UInt8.ofBitVec b.bv),
-    Fin.mk e.port.bv.toNat e.port.bv.isLt⟩
+-- The spec's view of an endpoint and of an address: the address's four or
+-- sixteen octets, and the port. Macros, so the accepted statement names only
+-- the spec and the translation.
+local macro "epOf(" e:term ")" : term =>
+  `(Dns.Endpoint.mk
+    ((($e).addr.val.take (if ($e).wide then 16 else 4)).map (fun b : Std.U8 => UInt8.ofBitVec b.bv))
+    (Fin.mk ($e).port.bv.toNat ($e).port.bv.isLt))
 
-/-- An address as the spec sees it. -/
-def addrOf (a : Address) : Dns.Bytes :=
-  (a.addr.val.take (if a.wide then 16 else 4)).map (fun b : Std.U8 => UInt8.ofBitVec b.bv)
+local macro "addrOf(" a:term ")" : term =>
+  `(((($a).addr.val.take (if ($a).wide then 16 else 4)).map (fun b : Std.U8 => UInt8.ofBitVec b.bv) :
+    Dns.Bytes))
 
-/-- The server's own addresses, as the spec sees them. -/
-def ownAddrs (addresses : Slice Address) : List Dns.Bytes :=
-  addresses.val.map addrOf
+local macro "ownOf(" s:term ")" : term =>
+  `((($s).val.map (fun a : Address => addrOf(a)) : List Dns.Bytes))
 
 private theorem usize_succ (a : Std.Usize) (h : a.val + 1 ≤ Usize.max) :
     ∃ z : Std.Usize, a + 1#usize = ok z ∧ z.val = a.val + 1 := by
-  have := UScalar.add_spec (x := a) (y := 1#usize) (by scalar_tac)
-  cases hm : (a + 1#usize) with
-  | ok z => rw [hm] at this; exact ⟨z, rfl, by simpa using this⟩
-  | fail e => rw [hm] at this; simp at this
-  | div => rw [hm] at this; simp at this
+  have hs := UScalar.add_spec (x := a) (y := 1#usize) (by scalar_tac)
+  revert hs
+  cases a + 1#usize <;> simp_all
 
 private theorem index_ok (addresses : Slice Address) (at_ : Std.Usize)
     (h : at_.val < addresses.val.length) :
@@ -47,16 +46,16 @@ private theorem index_ok (addresses : Slice Address) (at_ : Std.Usize)
   simp [Slice.index_usize, List.getElem?_eq_getElem h]
 
 theorem is_of_spec (a : Address) (e : Endpoint) :
-    ∃ r, Address.is_of a e = ok r ∧ (r = true ↔ addrOf a = (epOf e).addr) := by
+    ∃ r, Address.is_of a e = ok r ∧ (r = true ↔ addrOf(a) = epOf(e).addr) := by
   obtain ⟨r, hr, hiff, -⟩ := DnsEngineConfig.endpoint_same_addr_rfc
     { addr := a.addr, wide := a.wide, port := 0#u16 } e
-  exact ⟨r, by simp [Address.is_of, hr], by rw [hiff]; rfl⟩
+  exact ⟨r, by simp [Address.is_of, hr], hiff⟩
 
 theorem own_loop_spec (e : Endpoint) (addresses : Slice Address) :
     ∀ (k : Nat) (at_ : Std.Usize), at_.val + k = addresses.val.length →
       ∃ b, responder.udp.own_loop e addresses at_ = ok b ∧
         (b = true ↔ ∃ (i : Nat) (hi : i < addresses.val.length), at_.val ≤ i ∧
-          addrOf (addresses.val[i]'hi) = (epOf e).addr) := by
+          addrOf(addresses.val[i]'hi) = epOf(e).addr) := by
   intro k
   induction k with
   | zero =>
@@ -139,13 +138,13 @@ neither `local`'s address nor any address of its family. -/
 theorem udp_reply_rfc (local_ remote : Endpoint) (addresses : Slice Address) :
     ∃ res, responder.udp.udp_reply local_ remote addresses = ok res ∧
       (∀ rep, res = some rep →
-        Dns.UdpReplyAddressing (fun a => a ∈ ownAddrs addresses) (ownAddrs addresses)
-          (epOf remote) (epOf local_) (epOf rep.local) (epOf rep.remote)) ∧
-      (res = none ↔ (epOf local_).addr ∉ ownAddrs addresses ∧
+        Dns.UdpReplyAddressing (fun a => a ∈ ownOf(addresses)) ownOf(addresses)
+          epOf(remote) epOf(local_) epOf(rep.local) epOf(rep.remote)) ∧
+      (res = none ↔ epOf(local_).addr ∉ ownOf(addresses) ∧
         ∀ a ∈ addresses.val, a.wide ≠ local_.wide) := by
   obtain ⟨b, hb, hbiff⟩ := own_loop_spec local_ addresses addresses.val.length 0#usize (by simp)
-  have hown : b = true ↔ (epOf local_).addr ∈ ownAddrs addresses := by
-    rw [hbiff, ownAddrs, List.mem_map]
+  have hown : b = true ↔ epOf(local_).addr ∈ ownOf(addresses) := by
+    rw [hbiff, List.mem_map]
     constructor
     · rintro ⟨i, hi, -, heq⟩
       exact ⟨addresses.val[i]'hi, List.getElem_mem hi, heq⟩
@@ -168,7 +167,7 @@ theorem udp_reply_rfc (local_ remote : Endpoint) (addresses : Slice Address) :
       addresses.val.length 0#usize (by simp)
     cases o with
     | none =>
-      refine ⟨none, ?_, fun _ h => by cases h, fun _ => ⟨?_, ?_⟩⟩
+      refine ⟨none, ?_, fun _ h => (by cases h), ⟨fun _ => ⟨?_, ?_⟩, fun _ => rfl⟩⟩
       · simp [responder.udp.udp_reply, responder.udp.own, responder.udp.same_family, hb, ho]
       · intro hm; exact absurd (hown.mpr hm) (by decide)
       · intro a ha
@@ -180,7 +179,8 @@ theorem udp_reply_rfc (local_ remote : Endpoint) (addresses : Slice Address) :
       · simp [responder.udp.udp_reply, responder.udp.own, responder.udp.same_family, hb, ho]
       · intro rep hrep
         cases hrep
-        have hmem : (epOf { local_ with addr := a.addr, wide := a.wide }).addr ∈ ownAddrs addresses :=
+        have hmem : epOf(({ local_ with addr := a.addr, wide := a.wide } : Endpoint)).addr ∈
+            ownOf(addresses) :=
           List.mem_map.mpr ⟨a, ha, rfl⟩
         refine ⟨rfl, hmem, Or.inr ⟨fun hm => ?_, hmem⟩, rfl⟩
         exact absurd (hown.mpr hm) (by decide)
