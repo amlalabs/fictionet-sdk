@@ -107,12 +107,13 @@ theorem subLog_take_length_le (n : Nat) (L : List (HostEv Message)) (i : Nat) :
   conv_rhs => rw [← List.take_append_drop i L, subLog_append]
   simp
 
-theorem awaitsAt_close (n nm t : Nat) (cause : CloseCause) (L : List (HostEv Message)) :
-    awaitsAt n (L ++ [HostEv.conn nm (closeTag t cause)]) = awaitsAt n L := by
+theorem awaitsAt_snoc (n nm : Nat) (x : Tagged Message) (L : List (HostEv Message))
+    (hx : x.ev.isOpen = false) :
+    awaitsAt n (L ++ [HostEv.conn nm x]) = awaitsAt n L := by
   unfold awaitsAt
   rw [subLog_append, subLog_conn]
   split
-  · simp [List.filterMap_append, closeTag, closeEv, Ev.isOpen]
+  · simp [List.filterMap_append, hx]
   · simp
 
 /-! ## Connection logs -/
@@ -267,9 +268,9 @@ variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tol
   {cfg : EndpointConfig}
 
 /-- The record's logs with the last one extended. -/
-def csClose (cs : Nat → List (Inc Message)) (nm : Nat) (pre : List (Inc Message)) (c : Inc Message)
-    (t : Nat) (cause : CloseCause) : Nat → List (Inc Message) :=
-  fun n => if n = nm then pre ++ [extendLast c (closeEv t cause)] else cs n
+def csSnoc (cs : Nat → List (Inc Message)) (nm : Nat) (pre : List (Inc Message)) (c : Inc Message)
+    (e : Ev Message) : Nat → List (Inc Message) :=
+  fun n => if n = nm then pre ++ [extendLast c e] else cs n
 
 theorem tagOk_close (p : Pair Address) (t : Nat) (cause : CloseCause) :
     TagOk p (closeTag (Message := Message) t cause) := by
@@ -279,25 +280,35 @@ theorem tagOk_close (p : Pair Address) (t : Nat) (cause : CloseCause) :
   · intro lp rp la h; simp [closeTag, closeEv, Ev.ends] at h
   · simp [closeTag, closeEv, Ev.openCall, OpensOk]
 
-/-- **The delete step.** Record `nm`'s connection logs are `pre ++ [c]`.
-Extending `c` by its deletion at `t` (no earlier than any event of `L`), a
-log that meets the connection's rules (`hok`, `hre`), keeps the host
-reading. -/
-theorem hostReads_close {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
+/-- **One own event of a record.** Record `nm`'s connection logs are
+`pre ++ [c]`. Appending an event `x` of the record that is no OPEN, at a
+time `t` no earlier than any event of `L`, to the last log `c` keeps the
+host reading, given that the extended log meets the connection's rules
+(`hok`, `hre`), that `x` fits the log's pair and meets the host's
+arrival rules (`hpair`, `hevok`), and that the record holds no TCB after it
+that it did not hold before (`htcb`). -/
+theorem hostReads_snoc {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
     (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
     {pre : List (Inc Message)} {c : Inc Message} (hcs : cs nm = pre ++ [c])
-    {t : Nat} {cause : CloseCause}
+    {t : Nat} (x : Tagged Message)
     (ht : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t)
-    (hok : (extendLast c (closeEv t cause)).Ok cfgOf secret tolPpm cfg)
-    (hre : IncReopens cfgOf secret tolPpm (pre ++ [extendLast c (closeEv t cause)])) :
-    HostReads cfgOf secret tolPpm cfg (L ++ [HostEv.conn nm (closeTag t cause)])
-      (csClose cs nm pre c t cause) := by
-  set c' := extendLast c (closeEv (Message := Message) t cause) with hc'
-  set cs' := csClose cs nm pre c t cause with hcs'
-  set x : Tagged Message := closeTag t cause with hx
+    (hxt : x.ev.time = some t)
+    (hpair : TagOk c.pair x) (hnopen : x.ev.isOpen = false) (hcall : x.ev.openCall = none)
+    (hevok : ∀ (cs₀ : Nat → List (Inc Message)) P, EvOk cs₀ P (HostEv.conn nm x))
+    (hnext : ended (extendLast c x.ev).toConn.proto = true →
+      nextStart (extendLast c x.ev).toConn = .fresh)
+    (htcb : ∀ p, p ∈ (stateOf (pre ++ [extendLast c x.ev]) (total pre + c.own.length + 1)
+        (awaitsAt nm L)).tcbs →
+      p ∈ (stateOf (pre ++ [c]) (total pre + c.own.length) (awaitsAt nm L)).tcbs)
+    (hok : (extendLast c x.ev).Ok cfgOf secret tolPpm cfg)
+    (hre : IncReopens cfgOf secret tolPpm (pre ++ [extendLast c x.ev])) :
+    HostReads cfgOf secret tolPpm cfg (L ++ [HostEv.conn nm x])
+      (csSnoc cs nm pre c x.ev) := by
+  set c' := extendLast c x.ev with hc'
+  set cs' := csSnoc cs nm pre c x.ev with hcs'
   obtain ⟨hrec, hrules⟩ := hR
-  have hcs'nm : cs' nm = pre ++ [c'] := by rw [hcs']; unfold csClose; simp only [↓reduceIte, hc']
-  have hcs'ne : ∀ n, n ≠ nm → cs' n = cs n := fun n h => by simp [cs', csClose, h]
+  have hcs'nm : cs' nm = pre ++ [c'] := by rw [hcs']; unfold csSnoc; simp only [↓reduceIte, hc']
+  have hcs'ne : ∀ n, n ≠ nm → cs' n = cs n := fun n h => by simp [cs', csSnoc, h]
   have hnames : names (L ++ [HostEv.conn nm x]) = names L ++ [nm] := by
     rw [names_append]; rfl
   have hsub : ∀ n, subLog n (L ++ [HostEv.conn nm x]) =
@@ -370,17 +381,14 @@ theorem hostReads_close {L : List (HostEv Message)} {cs : Nat → List (Inc Mess
       · rw [List.map_append] at hR2 ⊢
         exact linked_congr_last c.toConn c'.toConn rfl rfl rfl none _ hR2
       · exact pairsLinked_congr_last c c' rfl rfl (by simp [c', extendLast]) pre hR3
-      · intro d hd _
+      · intro d hd hdend
         rw [List.getLast?_append] at hd
         simp only [List.getLast?_singleton, Option.some_or] at hd
         cases hd
-        unfold nextStart
-        rw [proto_extend]
-        simp
+        exact hnext hdend
       · rw [List.map_append, hR6, List.map_append, List.map_append, List.flatten_append,
           List.flatten_append]
         simp [c', extendLast]
-        try rfl
       · rw [List.map_append, List.pairwise_append]
         refine ⟨hR7, by simp, ?_⟩
         intro a ha b hb ta tb hta htb
@@ -389,15 +397,14 @@ theorem hostReads_close {L : List (HostEv Message)} {cs : Nat → List (Inc Mess
         obtain ⟨y, hy, rfl⟩ := List.mem_map.1 ha
         have hyL := mem_subLog hy
         have htb' : tb = t := by
-          simp [x, closeTag, closeEv, Ev.time, Entry.time, Event.time] at htb
-          exact htb.symm
+          rw [hxt] at htb; exact (Option.some.inj htb).symm
         subst htb'
         exact ht _ hyL ta hta
       · intro k y hk
         by_cases hkl : k < (subLog nm L).length
         · rw [List.getElem?_append_left hkl] at hk
           obtain ⟨d, hd, htag⟩ := hR8 k y hk
-          have hmap := incAt_pair_extend pre c (closeEv t cause) k (by omega)
+          have hmap := incAt_pair_extend pre c x.ev k (by omega)
           rw [hd] at hmap
           rcases hd' : incAt (pre ++ [c']) k with _ | d'
           · rw [hd'] at hmap; cases hmap
@@ -412,9 +419,9 @@ theorem hostReads_close {L : List (HostEv Message)} {cs : Nat → List (Inc Mess
           subst hkk
           simp at hk
           subst hk
-          refine ⟨c', ?_, tagOk_close _ t cause⟩
+          refine ⟨c', ?_, hpair⟩
           rw [hlen]
-          exact incAt_new pre c (closeEv t cause)
+          exact incAt_new pre c x.ev
       · intro d hd
         rw [List.mem_append] at hd
         rcases hd with hd | hd
@@ -439,7 +446,7 @@ theorem hostReads_close {L : List (HostEv Message)} {cs : Nat → List (Inc Mess
         rw [htakeL i (by omega), evOk_congr (hrecAt i) e]
         exact hev i e he
       · obtain ⟨rfl, rfl⟩ := hgetNew i e he hi
-        simp [EvOk, x, closeTag, closeEv]
+        exact hevok cs' _
     · -- MUST-41
       intro i n y he hop j hj y'
       by_cases hi : i < L.length
@@ -450,7 +457,8 @@ theorem hostReads_close {L : List (HostEv Message)} {cs : Nat → List (Inc Mess
         simp only [HostEv.conn.injEq] at he'
         obtain ⟨-, rfl⟩ := he'
         obtain ⟨t0, la, hla⟩ := hop
-        simp [x, closeTag, closeEv] at hla
+        rw [hla] at hcall
+        simp [Ev.openCall] at hcall
     · -- MUST-42
       intro i t0 l la he
       by_cases hi : i < L.length
@@ -479,33 +487,34 @@ theorem hostReads_close {L : List (HostEv Message)} {cs : Nat → List (Inc Mess
       · have htk : (L ++ [HostEv.conn nm x]).take i = L ++ [HostEv.conn nm x] :=
           List.take_of_length_le (by simp; omega)
         rw [htk] at hp₁ ⊢
-        have hgone : ∀ n, n = nm → (recordAt cs' (L ++ [HostEv.conn nm x]) n).tcbs = [] := by
-          intro n hn
-          subst hn
-          unfold recordAt stateOf
-          rw [hcs'nm, hsub]
-          simp only [↓reduceIte, List.length_append, List.length_singleton]
-          have hk : (subLog n L).length + 1 = total pre + c'.own.length := by
-            rw [hlen]; simp [c', extendLast]; omega
-          rw [hk, current_last c' pre]
-          have hend : ended (proj (entries (c'.carried ++ c'.own))) = true := ended_extend c t cause
-          simp [hend]
+        have hsub_nm : (recordAt cs' (L ++ [HostEv.conn nm x]) nm).tcbs ⊆ (recordAt cs L nm).tcbs := by
+          intro p hp
+          unfold recordAt at hp ⊢
+          rw [hcs'nm, hsub, awaitsAt_snoc nm nm x L hnopen] at hp
+          rw [hcs]
+          simp only [↓reduceIte, List.length_append, List.length_singleton] at hp
+          rw [hlen] at hp ⊢
+          exact htcb p hp
         have hsame : ∀ n, n ≠ nm →
             recordAt cs' (L ++ [HostEv.conn nm x]) n = recordAt cs L n := by
           intro n hn
           unfold recordAt
-          rw [hcs'ne n hn, hsub, awaitsAt_close]
+          rw [hcs'ne n hn, hsub, awaitsAt_snoc n nm x L hnopen]
           have hne : ¬ nm = n := fun h => hn h.symm
           simp [hne]
-        by_cases h₁ : n₁ = nm
-        · rw [hgone n₁ h₁] at hp₁; cases hp₁
-        · by_cases h₂ : n₂ = nm
-          · rw [hgone n₂ h₂]; simp
-          · rw [hsame n₁ h₁] at hp₁
-            rw [hsame n₂ h₂]
-            have := huniq L.length n₁ n₂ p hne
-            rw [List.take_length] at this
-            exact this hp₁
+        have hold : ∀ n, ∀ q, q ∈ (recordAt cs' (L ++ [HostEv.conn nm x]) n).tcbs →
+            q ∈ (recordAt cs L n).tcbs := by
+          intro n q hq
+          by_cases hn : n = nm
+          · rw [hn] at hq ⊢; exact hsub_nm hq
+          · rw [hsame n hn] at hq; exact hq
+        have hu := huniq L.length n₁ n₂ p hne
+        rw [List.take_length] at hu
+        intro hp₂
+        by_cases h₂ : n₂ = nm
+        · -- the record whose log grew holds no TCB it did not hold before
+          exact hu (hold n₁ p hp₁) (hold n₂ p hp₂)
+        · exact hu (hold n₁ p hp₁) (hold n₂ p hp₂)
     · -- an active OPEN takes no other record's TCB
       intro i n y t0 l b r p he hcall hp n' hn'
       by_cases hi : i < L.length
@@ -536,7 +545,7 @@ theorem hostReads_close {L : List (HostEv Message)} {cs : Nat → List (Inc Mess
                 have : 0 < (subLog n (L.drop i)).length := List.length_pos_of_ne_nil hne
                 omega
               omega
-            have hmap := incAt_pair_extend pre c (closeEv t cause) _ hk
+            have hmap := incAt_pair_extend pre c x.ev _ hk
             rw [hd] at hmap
             rcases hd0 : incAt (pre ++ [c]) (subLog n (L.take i)).length with _ | d0
             · rw [hd0] at hmap; cases hmap
@@ -548,7 +557,9 @@ theorem hostReads_close {L : List (HostEv Message)} {cs : Nat → List (Inc Mess
       · obtain ⟨-, he'⟩ := hgetNew i _ he hi
         simp only [HostEv.conn.injEq] at he'
         obtain ⟨-, rfl⟩ := he'
-        simp [x, closeTag, closeEv] at hcall
+        rename_i hcall'
+        rw [hcall'] at hcall
+        simp [Ev.openCall] at hcall
     · -- host-wide times
       rw [List.pairwise_append]
       refine ⟨htime, by simp, ?_⟩
@@ -556,10 +567,43 @@ theorem hostReads_close {L : List (HostEv Message)} {cs : Nat → List (Inc Mess
       simp only [List.mem_singleton] at hb
       subst hb
       have htb' : tb = t := by
-        simp [x, closeTag, closeEv, HostEv.time, Ev.time, Entry.time, Event.time] at htb
-        exact htb.symm
+        simp only [HostEv.time] at htb
+        rw [hxt] at htb; exact (Option.some.inj htb).symm
       subst htb'
       exact ht a ha ta hta
+
+
+/-- **The delete step.** Extending record `nm`'s last connection log `c` by
+its deletion at `t` keeps the host reading, given that the extended log
+meets the connection's rules. -/
+theorem hostReads_close {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
+    (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
+    {pre : List (Inc Message)} {c : Inc Message} (hcs : cs nm = pre ++ [c])
+    {t : Nat} {cause : CloseCause}
+    (ht : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t)
+    (hok : (extendLast c (closeEv t cause)).Ok cfgOf secret tolPpm cfg)
+    (hre : IncReopens cfgOf secret tolPpm (pre ++ [extendLast c (closeEv t cause)])) :
+    HostReads cfgOf secret tolPpm cfg (L ++ [HostEv.conn nm (closeTag t cause)])
+      (csSnoc cs nm pre c (closeEv t cause)) := by
+  refine hostReads_snoc hR hnm hcs (closeTag t cause) ht rfl (tagOk_close _ t cause) rfl rfl
+    (fun _ _ => by simp [EvOk, closeTag, closeEv]) ?_ ?_ hok hre
+  · intro _
+    show nextStart (extendLast c (closeEv t cause)).toConn = .fresh
+    unfold nextStart
+    rw [proto_extend]
+    simp
+  · intro p hp
+    have hk : total pre + c.own.length + 1 =
+        total pre + (extendLast c (closeEv (Message := Message) t cause)).own.length := by
+      simp [extendLast]; omega
+    have hlast := current_last (extendLast c (closeEv (Message := Message) t cause)) pre
+    rw [← hk] at hlast
+    have hend := ended_extend (Message := Message) c t cause
+    unfold stateOf at hp
+    simp only [closeTag] at hp
+    rw [hlast] at hp
+    simp only [Conn.proto, Conn.log] at hend
+    simp [hend] at hp
 
 end Step
 
