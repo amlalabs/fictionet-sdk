@@ -110,3 +110,13 @@ package engineDhcp where
 @[default_target] lean_lib DhcpEngineServerWant
 
 @[default_target] lean_lib DhcpEngineServerInformNone
+
+@[default_target] lean_lib DhcpEngineServerTimes
+
+@[default_target] lean_lib DhcpEngineServerTimerPick
+
+@[default_target] lean_lib DhcpEngineServerGrantMax
+
+@[default_target] lean_lib DhcpEngineServerGrantDest
+
+@[default_target] lean_lib DhcpEngineServerGrantReply
