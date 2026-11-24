@@ -222,10 +222,10 @@ impl<'a> Rig<'a> {
     /// Runs to the next wake and returns the frames sent.
     fn next(&mut self) -> Vec<Vec<u8>> {
         self.poll();
-        if let Some(at) = self.iface.poll_at(self.now, &self.sockets) {
-            if at > self.now {
-                self.now = at;
-            }
+        if let Some(at) = self.iface.poll_at(self.now, &self.sockets)
+            && at > self.now
+        {
+            self.now = at;
         }
         self.poll();
         self.device.tx.drain(..).collect()
@@ -275,9 +275,6 @@ impl<'a> Rig<'a> {
         xid
     }
 }
-
-/// RFC 1122 §3.3.6 / rfc2131 §4.4.5: the RENEWING DHCPREQUEST is IP
-/// unicast to the server; it must not go to the link broadcast address.
 
 /// The ARP reply of `mac` at `ip` to the ARP request `request`.
 fn arp_reply(request: &[u8], mac: [u8; 6], ip: Ipv4Address) -> Vec<u8> {
