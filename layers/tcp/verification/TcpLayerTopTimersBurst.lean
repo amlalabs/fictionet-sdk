@@ -667,29 +667,43 @@ theorem take_owed_burst_lt (s s1 : Tcp M Bf Rn Rw Ow) (owed : Owed)
   obtain ⟨i1, _, h⟩ := bind_ok_inv h
   obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
   simp only [lift, bind_ok] at h
-  rcases Prod.mk.inj (ok_inj h) with ⟨_, hs1⟩; subst hs1
   obtain ⟨hi2_le, hi2_eq⟩ := sub_ok s.owed_len 1#usize i2 hi2
-  let s1' : Tcp M Bf Rn Rw Ow :=
-    { s with owed_start := i1, owed_len := i2,
-             deferred_mask := s.deferred_mask &&& ~~~DEFERRED_OWED }
-  have hL5_le : L5 s1' ≤ L5 s := by
-    unfold L5
-    dsimp only [s1']
-    split
-    · rename_i h1
-      have hdm_ne : s.deferred_mask ≠ 0#u8 := by
-        intro h0; apply h1.1; rw [h0]
-        apply UScalar.eq_of_val_eq; rw [UScalar.val_and]; simp
+  split at h
+  · rename_i h0
+    rcases Prod.mk.inj (ok_inj h) with ⟨_, hs1⟩; subst hs1
+    let s1' : Tcp M Bf Rn Rw Ow :=
+      { s with owed_start := i1, owed_len := i2,
+               deferred_mask := s.deferred_mask &&& ~~~DEFERRED_OWED, deferred_at := seq.FAR }
+    have hL5_le : L5 s1' ≤ L5 s := by
+      unfold L5; dsimp only [s1']; simp [h0]
+    exact burst_lt_of_L2 mem rfl hL5_le (le_refl _) (le_refl _)
+      (by
+        unfold L2
+        change i2.val + sumRows mem s.rows resetBit < s.owed_len.val + sumRows mem s.rows resetBit
+        have : (1#usize).val = 1 := rfl
+        omega)
+  · rcases Prod.mk.inj (ok_inj h) with ⟨_, hs1⟩; subst hs1
+    let s1' : Tcp M Bf Rn Rw Ow :=
+      { s with owed_start := i1, owed_len := i2,
+               deferred_mask := s.deferred_mask &&& ~~~DEFERRED_OWED }
+    have hL5_le : L5 s1' ≤ L5 s := by
+      unfold L5
+      dsimp only [s1']
       split
-      · exact le_refl _
-      · rename_i hn2; exact absurd ⟨hdm_ne, h1.2⟩ hn2
-    · exact Nat.zero_le _
-  exact burst_lt_of_L2 mem rfl hL5_le (le_refl _) (le_refl _)
-    (by
-      unfold L2
-      change i2.val + sumRows mem s.rows resetBit < s.owed_len.val + sumRows mem s.rows resetBit
-      have : (1#usize).val = 1 := rfl
-      omega)
+      · rename_i h1
+        have hdm_ne : s.deferred_mask ≠ 0#u8 := by
+          intro h0; apply h1.1; rw [h0]
+          apply UScalar.eq_of_val_eq; rw [UScalar.val_and]; simp
+        split
+        · exact le_refl _
+        · rename_i hn2; exact absurd ⟨hdm_ne, h1.2⟩ hn2
+      · exact Nat.zero_le _
+    exact burst_lt_of_L2 mem rfl hL5_le (le_refl _) (le_refl _)
+      (by
+        unfold L2
+        change i2.val + sumRows mem s.rows resetBit < s.owed_len.val + sumRows mem s.rows resetBit
+        have : (1#usize).val = 1 := rfl
+        omega)
 
 private theorem owe_with_burst_fields
     (s s1 : Tcp M Bf Rn Rw Ow) (ends : conn.Ends) (rep : arrive.Reply) (tos : U8) (hop : Option U8)
@@ -851,7 +865,7 @@ theorem write_chosen_reset_burst_lt (s s'' : Tcp M Bf Rn Rw Ow) (now : U64) (out
       obtain ⟨_, _, htake⟩ := bind_ok_inv htake
       obtain ⟨_, _, htake⟩ := bind_ok_inv htake
       simp only [lift, bind_ok] at htake
-      rcases Prod.mk.inj (ok_inj htake) with ⟨_, hs3⟩; rw [← hs3]
+      split at htake <;> (rcases Prod.mk.inj (ok_inj htake) with ⟨_, hs3⟩; rw [← hs3])
     have hclk_gt : s.clock.val < s3.clock.val := by rw [hclk_s3, stepped_clock, effNow_val]; omega
     exact burst_lt_of_clock_gt mem hclk_gt
   · have hstep_eq : stepped s now = s := by
@@ -880,7 +894,7 @@ theorem unsent_chosen_reset_burst_lt (s s'' : Tcp M Bf Rn Rw Ow) (now : U64)
       obtain ⟨_, _, htake⟩ := bind_ok_inv htake
       obtain ⟨_, _, htake⟩ := bind_ok_inv htake
       simp only [lift, bind_ok] at htake
-      rcases Prod.mk.inj (ok_inj htake) with ⟨_, hs2⟩; rw [← hs2]
+      split at htake <;> (rcases Prod.mk.inj (ok_inj htake) with ⟨_, hs2⟩; rw [← hs2])
     have hclk_gt : s.clock.val < s2.clock.val := by rw [hclk_s2, stepped_clock, effNow_val]; omega
     exact burst_lt_of_clock_gt mem hclk_gt
   · have hstep_eq : stepped s now = s := by
