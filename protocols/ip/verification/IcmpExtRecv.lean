@@ -20,26 +20,19 @@ namespace IcmpExtRecv
 /-- The octets of translated bytes, as the spec reads them. -/
 local notation "wire" l => List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv x)) l
 
-private theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
-    ∃ v, m = ok v ∧ P v := by
-  cases m with
-  | ok v => exact ⟨v, rfl, h⟩
-  | fail e => cases h
-  | div => cases h
-
 /-- RFC 792, RFC 1122 3.2.2.4 and RFC 4884 5: `icmp::read_v4` on the octets of
 an ICMPv4 Time Exceeded carrying an extension structure (`timeExceeded4`)
 accepts it as a Time Exceeded with code 0. -/
 theorem read_v4_time_exceeded_ext (bytes : Slice U8) (hb : (wire bytes.val) = timeExceeded4) :
     ∃ h c, icmp.read_v4 bytes = ok (.Ok h) ∧ h.message = .V4TimeExceeded c ∧ c.val = 0 := by
-  obtain ⟨r, hr, hno, hacc, hm⟩ := ok_of_spec (IcmpMessage.icmp4_message_decode bytes)
+  obtain ⟨r, hr, -, hacc, hm⟩ := IcmpMessage.ok_of_spec (IcmpMessage.icmp4_message_decode bytes)
   rw [hb] at hacc hm
   obtain ⟨h, rfl⟩ := hacc timeExceeded4_accepted
   obtain ⟨-, hmean⟩ := hm
   rw [timeExceeded4_meaning] at hmean
   refine ⟨h, ?_⟩
   cases hmsg : h.message
-  all_goals first | (rw [hmsg] at hmean; simp at hmean; done) | skip
+  all_goals try (rw [hmsg] at hmean; simp at hmean; done)
   case V4TimeExceeded c =>
     rw [hmsg] at hmean
     refine ⟨c, hr, rfl, ?_⟩
@@ -58,7 +51,7 @@ theorem read_v6_time_exceeded_ext (source destination : U128) (bytes : Slice U8)
     (hb : (wire bytes.val) = timeExceeded6) :
     ∃ h c, icmp.read_v6 source destination bytes = ok (.Ok h) ∧
       h.message = .V6TimeExceeded c ∧ c.val = 0 := by
-  obtain ⟨r, hr, hno, hacc, hm⟩ := ok_of_spec (IcmpMessage.icmp6_message_decode source destination bytes)
+  obtain ⟨r, hr, -, hacc, hm⟩ := IcmpMessage.ok_of_spec (IcmpMessage.icmp6_message_decode source destination bytes)
   rw [hb, hs, hd] at hacc
   rw [hb] at hm
   obtain ⟨h, rfl⟩ := hacc timeExceeded6_accepted
@@ -66,7 +59,10 @@ theorem read_v6_time_exceeded_ext (source destination : U128) (bytes : Slice U8)
   rw [timeExceeded6_meaning] at hmean
   refine ⟨h, ?_⟩
   cases hmsg : h.message
-  all_goals first | (rw [hmsg] at hmean; simp at hmean; done) | skip
+  all_goals try (rw [hmsg] at hmean; simp at hmean; done)
+  case V6Unknown k _ =>
+    rw [hmsg] at hmean
+    by_cases hk : (k : Nat) < 128 <;> simp [hk] at hmean
   case V6TimeExceeded c =>
     rw [hmsg] at hmean
     refine ⟨c, hr, rfl, ?_⟩
