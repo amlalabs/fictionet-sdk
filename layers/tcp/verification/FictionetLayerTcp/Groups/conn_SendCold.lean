@@ -29,5 +29,9 @@ structure conn.SendCold where
   prev_loss_start : Std.U64
   prev_loss_end : Std.U64
   loss_flight : Std.U64
+  sack_resent : Std.U64
+  ep_seg_budget : Std.U64
+  ep_seg_sent : Std.U64
+  ep_round_end : Std.U64
 
 end fictionet_layer_tcp

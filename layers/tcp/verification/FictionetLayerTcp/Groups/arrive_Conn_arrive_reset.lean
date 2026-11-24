@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
-public import FictionetLayerTcp.Groups.seq_CYCLE
-public import FictionetLayerTcp.Groups.conn_DEFAULT_R2_MS
+public import FictionetLayerTcp.Groups.seq_HALF
+public import FictionetLayerTcp.Groups.arrive_Conn_restore_time_wait
 public import FictionetLayerTcp.Groups.conn_Conn_owe_challenge_ack
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

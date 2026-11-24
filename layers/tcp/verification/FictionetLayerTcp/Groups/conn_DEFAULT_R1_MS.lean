@@ -12,9 +12,9 @@ public import FictionetLayerTcp.Groups.conn_KeepAlive
 public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
-public import FictionetLayerTcp.Groups.arrive_Seg
-public import FictionetLayerTcp.Groups.conn_Conn_refresh_cold_mask
+public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.conn_DEFAULT_R2_MS
+public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.conn_EcnState_OFF
 public import FictionetLayerTcp.Groups.congestion_Cubic_INITIAL
 public import FictionetLayerTcp.Groups.conn_DEFAULT_CHALLENGE_LIMIT
@@ -51,6 +51,8 @@ def conn.RetransLimits.DEFAULT : conn.RetransLimits :=
     r2_ms := conn.DEFAULT_R2_MS,
     r2_syn_ms := conn.MIN_R2_SYN_MS,
     una_since := 0#u64,
+    probe_since := seq.FAR,
+    probe_seen := false,
     r1_advised := false,
     negative_advice_owed := false
   }

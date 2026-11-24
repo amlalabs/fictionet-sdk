@@ -23,13 +23,13 @@ public import FictionetLayerTcp.Groups.arrive_Reply
 public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.seq_sub0
-public import FictionetLayerTcp.Groups.seq_CYCLE
+public import FictionetLayerTcp.Groups.seq_HALF
 public import FictionetLayerTcp.Groups.seq_wire
 public import FictionetLayerTcp.Groups.seq_LIMIT
 public import FictionetLayerTcp.Groups.ring_Ring_room
 public import FictionetLayerTcp.Groups.conn_Conn_receive_window
 public import FictionetLayerTcp.Groups.arrive_Conn_listen_again
-public import FictionetLayerTcp.Groups.conn_DEFAULT_R2_MS
+public import FictionetLayerTcp.Groups.arrive_Conn_restore_time_wait
 public import FictionetLayerTcp.Groups.seq_lt32
 public import FictionetLayerTcp.Groups.ring_wrap
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
@@ -198,24 +198,42 @@ def arrive.Conn.arrive_open_general
           | conn.State.Closing => ok (conn.State.Closing, false)
           | conn.State.LastAck => ok (conn.State.LastAck, false)
           | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-        let (o, b5) ←
-          match self2.opened with
-          | conn.Opened.Active => ok (conn.Opened.Active, false)
-          | conn.Opened.Passive => ok (conn.Opened.Passive, true)
-        if b4 && b5
+        if b4
         then
-          let self3 ←
-            arrive.Conn.listen_again coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst
-              { self2 with state := s1, opened := o }
-          ok (arrive.Reply.None, self3)
+          if self2.reopen.from_tw && self2.reopen.saved.active
+          then
+            let self3 ←
+              arrive.Conn.restore_time_wait coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst { self2 with state := s1 }
+            ok (arrive.Reply.None, self3)
+          else
+            let (o, b5) ←
+              match self2.opened with
+              | conn.Opened.Active => ok (conn.Opened.Active, false)
+              | conn.Opened.Passive => ok (conn.Opened.Passive, true)
+            if b5
+            then
+              let self3 ←
+                arrive.Conn.listen_again coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                  coreconvertAsMutESliceRunInst
+                  { self2 with state := s1, opened := o }
+              ok (arrive.Reply.None, self3)
+            else
+              let self3 ←
+                conn.Conn.owe_challenge_ack coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                  coreconvertAsMutESliceRunInst
+                  { self2 with state := s1, opened := o }
+              if self3.ack_owed
+              then ok (arrive.Reply.None, { self3 with owes := true })
+              else ok (arrive.Reply.None, self3)
         else
           let self3 ←
             conn.Conn.owe_challenge_ack coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst
-              { self2 with state := s1, opened := o }
+              coreconvertAsMutESliceRunInst { self2 with state := s1 }
           if self3.ack_owed
           then ok (arrive.Reply.None, { self3 with owes := true })
           else ok (arrive.Reply.None, self3)
@@ -369,8 +387,9 @@ def arrive.Conn.arrive_open
       coreconvertAsMutESliceRunInst
       { self with state := s, idle := i8, send := { self.send with fin := f } }
       seg.flags seg.stamps
-  if (((((b && (i6 = arrive.ACK)) && (seg.seq = i7)) && (self.recv.early.len =
-    0#usize)) && b1) && b2) && (¬ b3)
+  if (((((((b && (i6 = arrive.ACK)) && (seg.seq = i7)) && (self.recv.early.len
+    = 0#usize)) && b1) && b2) && (self.send.window > 0#u64)) && (seg.window >
+    0#u16)) && (¬ b3)
   then
     if seg.text > 0#usize
     then

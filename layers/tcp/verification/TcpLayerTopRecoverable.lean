@@ -1727,8 +1727,18 @@ theorem endpointTraceUntimed_snoc_closed_normal
     obtain ⟨⟨k1, t1, h1a, h1b, hk1⟩, hrep⟩ := hR1 i j x m z n y hij hi hj hss1 hocc1 hss2 hocc2 hreach hpa hmid'
     refine ⟨⟨k1, t1, h1a, h1b, by rwa [getElem?_snoc_lt (by omega)]⟩, fun hron => ?_⟩
     rw [take_snoc_le tr e (by omega)] at hron
-    obtain ⟨k2, t2, h2a, h2b, hk2⟩ := hrep hron
-    exact ⟨k2, t2, h2a, h2b, by rwa [getElem?_snoc_lt (by omega)]⟩
+    obtain ⟨k2, t2, h2s, hk2⟩ := hrep hron
+    have hk2lt : k2 < tr.length := by have := h2s.1; omega
+    refine ⟨k2, t2, ⟨h2s.1, ?_, ?_⟩, by rwa [getElem?_snoc_lt hk2lt]⟩
+    · intro l hkl hlj
+      rw [take_snoc_le tr e (by omega : l ≤ tr.length),
+        take_snoc_le tr e (by omega : j ≤ tr.length)]
+      exact h2s.2.1 l hkl hlj
+    · intro l r m hkl hlj hl ha hp
+      rw [getElem?_snoc_lt (by omega)] at hl
+      rw [take_snoc_le tr e (by omega : l ≤ tr.length),
+        take_snoc_le tr e (by omega : l + 1 ≤ tr.length)]
+      exact h2s.2.2 l r m hkl hlj hl ha hp
   · refine ⟨fun j z n hj hss y hocc hout r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩
     · have hjlt := lt_of_getElem?_snoc_ne hj (by simp [e])
       rw [getElem?_snoc_lt hjlt] at hj
@@ -2306,8 +2316,18 @@ theorem endpointTraceUntimed_and_noPending_snoc_report_closedNormally
       obtain ⟨⟨k1, t1, h1a, h1b, hk1⟩, hrep⟩ := hR1 i j x m z n y hij hi hj hss1 hocc1 hss2 hocc2 hreach hpa hmid'
       refine ⟨⟨k1, t1, h1a, h1b, by rwa [getElem?_snoc_lt (by omega)]⟩, fun hron => ?_⟩
       rw [take_snoc_le tr1 rpt (by omega)] at hron
-      obtain ⟨k2, t2, h2a, h2b, hk2⟩ := hrep hron
-      exact ⟨k2, t2, h2a, h2b, by rwa [getElem?_snoc_lt (by omega)]⟩
+      obtain ⟨k2, t2, h2s, hk2⟩ := hrep hron
+      have hk2lt : k2 < tr1.length := by have := h2s.1; omega
+      refine ⟨k2, t2, ⟨h2s.1, ?_, ?_⟩, by rwa [getElem?_snoc_lt hk2lt]⟩
+      · intro l hkl hlj
+        rw [take_snoc_le tr1 rpt (by omega : l ≤ tr1.length),
+          take_snoc_le tr1 rpt (by omega : j ≤ tr1.length)]
+        exact h2s.2.1 l hkl hlj
+      · intro l r m hkl hlj hl ha hp
+        rw [getElem?_snoc_lt (by omega)] at hl
+        rw [take_snoc_le tr1 rpt (by omega : l ≤ tr1.length),
+          take_snoc_le tr1 rpt (by omega : l + 1 ≤ tr1.length)]
+        exact h2s.2.2 l r m hkl hlj hl ha hp
     · refine ⟨fun j z n hj hss y hocc hout r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩
       · have hjlt := lt_of_getElem?_snoc_ne hj (hne_sent z n).symm
         rw [getElem?_snoc_lt hjlt] at hj
@@ -3453,8 +3473,18 @@ theorem endpointTraceUntimed_and_noPending_snoc_abortRst
         obtain ⟨⟨k1, t1, h1a, h1b, hk1⟩, hrep⟩ := hR1 i j x n z n' y hij hi hj hss1 hocc1 hss2 hocc2 hreach hpa hmid'
         refine ⟨⟨k1, t1, h1a, h1b, by rwa [getElem?_snoc_lt (by omega)]⟩, fun hron => ?_⟩
         rw [take_snoc_le tr e (by omega)] at hron
-        obtain ⟨k2, t2, h2a, h2b, hk2⟩ := hrep hron
-        exact ⟨k2, t2, h2a, h2b, by rwa [getElem?_snoc_lt (by omega)]⟩
+        obtain ⟨k2, t2, h2s, hk2⟩ := hrep hron
+        have hk2lt : k2 < tr.length := by have := h2s.1; omega
+        refine ⟨k2, t2, ⟨h2s.1, ?_, ?_⟩, by rwa [getElem?_snoc_lt hk2lt]⟩
+        · intro l hkl hlj
+          rw [take_snoc_le tr e (by omega : l ≤ tr.length),
+            take_snoc_le tr e (by omega : j ≤ tr.length)]
+          exact h2s.2.1 l hkl hlj
+        · intro l r m hkl hlj hl ha hp
+          rw [getElem?_snoc_lt (by omega)] at hl
+          rw [take_snoc_le tr e (by omega : l ≤ tr.length),
+            take_snoc_le tr e (by omega : l + 1 ≤ tr.length)]
+          exact h2s.2.2 l r m hkl hlj hl ha hp
       · have hjeq : j = tr.length := by
           have := (List.getElem?_eq_some_iff.mp hj).1; simp [tr'] at this; omega
         subst hjeq
@@ -5175,7 +5205,7 @@ theorem recoverable_of_rel_at
             exact ⟨inc, hgl, hm⟩
           | _ =>
             have h4 : HasFourTuple row.state := by simp [HasFourTuple, hst]
-            obtain ⟨inc, hgl, hm, -⟩ := (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+            obtain ⟨inc, hgl, hm, -⟩ := (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
             exact ⟨inc, hgl, hm⟩
         obtain ⟨inc, hgl, hm⟩ := hex_inc
         exact ⟨i, row, inc, ⟨hslot, hne_cl, hgl, hm⟩, hfm⟩
@@ -5442,7 +5472,7 @@ theorem recoverable_of_rel_at
               exact ⟨inc, hgl, hm'⟩
             | _ =>
               have h4 : HasFourTuple row.state := by simp [HasFourTuple, hst]
-              obtain ⟨inc, hgl, hm', -⟩ := (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+              obtain ⟨inc, hgl, hm', -⟩ := (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
               exact ⟨inc, hgl, hm'⟩
           obtain ⟨inc, hgl, hm'⟩ := hex_inc
           exact ⟨i, row, inc, ⟨hslot, hne, hgl, hm'⟩, hnm_eq⟩

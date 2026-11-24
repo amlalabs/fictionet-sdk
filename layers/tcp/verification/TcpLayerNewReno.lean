@@ -341,10 +341,14 @@ first unacknowledged segment") and stops the RTT sample
 theorem conn_recovery_ack_rfc (x d : conn.Conn B E) (acked ack : U64) (flight : Nat)
     (hfast : x.congestion.recovery = .Fast) (hrepair : x.congestion.repair = .Partial)
     (h : arrive.Conn.recovery_ack iR iM eR eM x acked ack = ok d) :
+    let epSent : U64 := if ack ≥ x.send_cold.ep_round_end then 0#u64 else x.send_cold.ep_seg_sent
     TcpProtoSpec.NewReno.RecoveryAckOk nr⟦x.congestion⟧ ack.val acked.val flight
       (match d.congestion.recovery with | .Fast => true | _ => false) nr⟦d.congestion⟧ ∧
-    (d.congestion.recovery = .Fast → d.resend = .First ∧ d.karn.active = false) ∧
+    (d.congestion.recovery = .Fast →
+      d.resend = (if epSent < x.send_cold.ep_seg_budget then .First else .No) ∧
+      d.karn.active = false) ∧
     (d.congestion.recovery ≠ .Fast → d.resend = .No) := by
+  dsimp only
   obtain ⟨c, d1, hc, hd1, hnp, hp⟩ := TcpLayerArrive.recovery_ack_steps iR iM eR eM x d acked ack h
   obtain ⟨hspec, -, -, hrep⟩ :=
     recovery_ack_rfc x.congestion c acked ack flight hfast hrepair hc
@@ -368,7 +372,8 @@ theorem conn_recovery_ack_rfc (x d : conn.Conn B E) (acked ack : U64) (flight : 
 /-- RFC 6582 §3.2 step 3 on the connection, full acknowledgments, with or
 without SACK: `Conn::recovery_ack` for an ACK past `recover` changes only
 the congestion state, by `congestion.recovery_ack` (`FullAckOk`, fast
-recovery ends), `resend` to `No`, and cold loss-window tracking (`send_cold` / `cold_mask`). -/
+recovery ends), `resend` to `No`, and cold loss-window / recovery counters
+(`send_cold` / `cold_mask`). -/
 theorem conn_recovery_ack_full_rfc (x d : conn.Conn B E) (acked ack : U64) (flight : Nat)
     (hfull : x.congestion.recover.val < ack.val)
     (h : arrive.Conn.recovery_ack iR iM eR eM x acked ack = ok d) :
@@ -379,7 +384,11 @@ theorem conn_recovery_ack_full_rfc (x d : conn.Conn B E) (acked ack : U64) (flig
         resend := .No,
         congestion := c,
         cold_mask := mask,
-        send_cold := { x.send_cold with prev_loss_start := ack, prev_loss_end := endEst } } := by
+        send_cold :=
+          { x.send_cold with
+            prev_loss_start := ack, prev_loss_end := endEst,
+            sack_resent := 0#u64, ep_seg_budget := 0#u64,
+            ep_seg_sent := 0#u64, ep_round_end := 0#u64 } } := by
   obtain ⟨c, d1, hc, hd1, _, hp⟩ := TcpLayerArrive.recovery_ack_steps iR iM eR eM x d acked ack h
   obtain ⟨hspec, hnone, -⟩ := recovery_ack_full_rfc x.congestion c acked ack flight hfull hc
   obtain ⟨h1, -, -⟩ := TcpLayerArrive.recovery_acked_cases iR iM eR eM _ d1 hd1
@@ -391,13 +400,17 @@ theorem conn_recovery_ack_full_rfc (x d : conn.Conn B E) (acked ack : U64) (flig
 
 /-- On the connection with SACK (`Repair::Sack`, RFC 6675): a partial
 acknowledgment in fast recovery is `Conn::sack_recovery` applied to the
-state after `congestion.recovery_ack` (`recovery_ack_sack_rfc`). -/
+state after `congestion.recovery_ack` (`recovery_ack_sack_rfc`) and any
+per-round segment-budget reset. -/
 theorem conn_recovery_ack_sack_rfc (x d : conn.Conn B E) (acked ack : U64)
     (hfast : x.congestion.recovery = .Fast) (hrepair : x.congestion.repair = .Sack)
     (hpartial : ¬ x.congestion.recover.val < ack.val)
     (h : arrive.Conn.recovery_ack iR iM eR eM x acked ack = ok d) :
+    let epSent : U64 := if ack ≥ x.send_cold.ep_round_end then 0#u64 else x.send_cold.ep_seg_sent
     ∃ c, congestion.recovery_ack x.congestion acked ack = ok c ∧
-      arrive.Conn.sack_recovery iR iM eR eM { x with congestion := c } = ok d := by
+      arrive.Conn.sack_recovery iR iM eR eM
+        { x with congestion := c, send_cold := { x.send_cold with ep_seg_sent := epSent } } = ok d := by
+  dsimp only
   obtain ⟨c, d1, hc, hd1, hnp, _⟩ := TcpLayerArrive.recovery_ack_steps iR iM eR eM x d acked ack h
   rw [hnp hpartial]
   obtain ⟨-, -, -, -, hrep, hrec, -⟩ :=
