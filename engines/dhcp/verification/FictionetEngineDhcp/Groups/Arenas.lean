@@ -3,12 +3,12 @@ module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue
 public import FictionetProtoDhcp.Groups.dhcp_Index
-public import FictionetEngineDhcp.Groups.Value
+public import FictionetEngineDhcp.Groups.Codes
 public import FictionetEngineDhcp.Groups.Configuration
 public import FictionetEngineDhcp.Groups.Offer
 public import FictionetEngineDhcp.Groups.Phase
 public import FictionetEngineDhcp.Groups.Notice
-public import FictionetEngineDhcp.Groups.HostContext
+public import FictionetEngineDhcp.Groups.ClientId
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -26,10 +26,22 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
+/-- [fictionet_engine_dhcp::Arenas]
+    Source: 'engines/dhcp/src/lib.rs'
+    Visibility: public -/
+structure Arenas (M : Type _) (Clause0_Values : Type _) (Clause0_Defaults :
+  Type _) (Clause0_Vendors : Type _) (Clause0_Scratch : Type _) where
+  values : Clause0_Values
+  defaults : Clause0_Defaults
+  vendors : Clause0_Vendors
+  scratch : Clause0_Scratch
+
 /-- [fictionet_engine_dhcp::Client]
     Source: 'engines/dhcp/src/lib.rs'
     Visibility: public -/
-structure Client (B : Type _) (OFFERS : Std.Usize) (OUT : Std.Usize) where
+structure Client (B : Type _) (M : Type _) (Clause0_Values : Type _)
+  (Clause0_Defaults : Type _) (Clause0_Vendors : Type _) (Clause0_Scratch :
+  Type _) (OFFERS : Std.Usize) (OUT : Std.Usize) where
   now : Std.U64
   next_at : Option Std.U64
   choose_at : Option Std.U64
@@ -57,11 +69,11 @@ structure Client (B : Type _) (OFFERS : Std.Usize) (OUT : Std.Usize) where
   offers : Array (Option (Offer B)) OFFERS
   outputs : fictionet_core.queue.Queue (Output B) OUT
   config : ClientConfig
-  fallback : alloc.vec.Vec Parameter
-  prl_filtered : Option (alloc.vec.Vec Std.U8)
+  host_rows : Codes
   fallback_broadcast : Bool
   fallback_mask : Option Std.U32
   index : fictionet_proto_dhcp.dhcp.Index
-  scratch : alloc.vec.Vec Std.U8
+  arenas : Arenas M Clause0_Values Clause0_Defaults Clause0_Vendors
+    Clause0_Scratch
 
 end fictionet_engine_dhcp
