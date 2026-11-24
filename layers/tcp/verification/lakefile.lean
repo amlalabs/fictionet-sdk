@@ -178,3 +178,6 @@ package layerTcp where
 
 -- Phase 2 Data: universal OnTime / Recoverable host-finish constructor.
 @[default_target] lean_lib TcpLayerTopDataOnTime
+
+-- Phase 2 Data: relational TcpTopInv -> OnTime / Recoverable bridge.
+@[default_target] lean_lib TcpLayerTopDataRelOnTime

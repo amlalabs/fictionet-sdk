@@ -1143,4 +1143,265 @@ theorem tcp_host_send_spec {M Bf Rn Rw Ow : Type}
 #print axioms tcp_host_receive_spec
 #print axioms tcp_host_send_spec
 
+/-! ## Companion `ColdMaskSound`, `recv_cold`, and `Tcp.step_clock` specs -/
+
+private theorem cold_mask_bits_sound (btx brx : Bool) (m : U8) :
+    ∃ i2 : U8, (UScalar.cast_fromBool .U8 brx) <<< 1#i32 = ok i2 ∧
+      (btx = true → ((((UScalar.cast_fromBool .U8 btx ||| i2) ||| (m &&& conn.COLD_DEFERRED)).val) &&&
+        conn.COLD_TX.val) ≠ 0) ∧
+      (brx = true → ((((UScalar.cast_fromBool .U8 btx ||| i2) ||| (m &&& conn.COLD_DEFERRED)).val) &&&
+        conn.COLD_RX.val) ≠ 0) := by
+  obtain ⟨i2, hi2, hi2v, -⟩ := ok_of_spec
+    (UScalar.ShiftLeft_IScalar_spec (UScalar.cast_fromBool .U8 brx) 1#i32
+      (UScalar.size .U8) (by decide) (by decide) rfl)
+  have hi2_eq : i2.val = (UScalar.cast_fromBool .U8 brx).val * 2 := by
+    have hsz : UScalar.size .U8 = 256 := by simp only [UScalar.size, UScalarTy.numBits]; decide
+    have hto : (1#i32).toNat = 1 := by decide
+    have h1 : (UScalar.cast_fromBool .U8 brx).val ≤ 1 := by cases brx <;> decide
+    have h2 : (UScalar.cast_fromBool .U8 brx).val <<< 1 < 256 := by
+      rw [Nat.shiftLeft_eq]; omega
+    rw [hi2v, hsz, hto, Nat.mod_eq_of_lt h2, Nat.shiftLeft_eq]
+  have htx_v : conn.COLD_TX.val = 1 := by unfold conn.COLD_TX; decide
+  have hrx_v : conn.COLD_RX.val = 2 := by unfold conn.COLD_RX; decide
+  refine ⟨i2, hi2, ?_, ?_⟩
+  · intro hbtx
+    subst hbtx
+    rw [htx_v, UScalar.val_or, UScalar.val_or, Nat.and_or_distrib_right, Nat.and_or_distrib_right]
+    have h1 : (UScalar.cast_fromBool .U8 true).val &&& 1 = 1 := by decide
+    rw [h1]
+    intro h0
+    have hge : 1 ≤ (1 ||| (i2.val &&& 1)) ||| ((m &&& conn.COLD_DEFERRED).val &&& 1) := by
+      have : ((1 ||| (i2.val &&& 1)) ||| ((m &&& conn.COLD_DEFERRED).val &&& 1)) % 2 = 1 := by
+        simp [Nat.or_mod_two_eq_one]
+      omega
+    omega
+  · intro hbrx
+    subst hbrx
+    have hi2_two : i2.val = 2 := by simp [hi2_eq]
+    rw [hrx_v, UScalar.val_or, UScalar.val_or, Nat.and_or_distrib_right, Nat.and_or_distrib_right, hi2_two]
+    have h2 : 2 &&& 2 = 2 := by decide
+    rw [h2]
+    intro h0
+    have hbit : (((((UScalar.cast_fromBool .U8 btx).val &&& 2) ||| 2) |||
+        ((m &&& conn.COLD_DEFERRED).val &&& 2)) &&& 2) = 2 := by
+      apply Nat.eq_of_testBit_eq
+      intro i
+      simp only [Nat.testBit_and, Nat.testBit_or]
+      cases h2i : Nat.testBit 2 i <;> simp [h2i]
+    rw [h0] at hbit; simp at hbit
+
+theorem refresh_cold_mask_sound {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c' : conn.Conn B E)
+    (h : conn.Conn.refresh_cold_mask bR bM eR eM c = ok c') :
+    ColdMaskSound c' := by
+  have hgt_early : (c.recv.early.len > 0#usize) ↔ (0 < c.recv.early.len.val) := Iff.rfl
+  have hgt_sack : (c.sacked.len > 0#usize) ↔ (0 < c.sacked.len.val) := Iff.rfl
+  unfold conn.Conn.refresh_cold_mask at h
+  cases hhop : c.hop_limit <;> cases hecn : c.ecn.enabled <;>
+    cases haecn : c.agreed.ecn <;> cases halg : c.cc.algorithm <;>
+    simp only [hhop, hecn, haecn, halg, lift, bind_ok, uncurry_apply_pair] at h <;>
+    (obtain ⟨i2, hi2, htx, hrx⟩ := cold_mask_bits_sound _ _ c.cold_mask;
+     rw [hi2, bind_ok] at h;
+     obtain rfl := ok_inj h;
+     refine ⟨fun h1 => htx (by
+         first
+         | (simp only [coldTx, hhop, hecn, haecn, halg, Option.isSome_none, Option.isSome_some,
+             Bool.or_false, Bool.false_or, Bool.or_true, Bool.true_or, Bool.false_eq_true,
+             not_true_eq_false, not_false_eq_true, decide_true, decide_false, hgt_early]; done)
+         | (simp only [coldTx, hhop, hecn, haecn, halg, Option.isSome_none, Option.isSome_some,
+             Bool.or_false, Bool.false_or, Bool.or_true, Bool.true_or, Bool.false_eq_true,
+             not_true_eq_false, not_false_eq_true, decide_true, decide_false, hgt_early] at h1 ⊢
+            exact h1)),
+       fun h2 => hrx (by
+         first
+         | (simp only [coldRx, hhop, hecn, haecn, halg, Option.isSome_none, Option.isSome_some,
+             Bool.or_false, Bool.false_or, Bool.or_true, Bool.true_or, Bool.false_eq_true,
+             not_true_eq_false, not_false_eq_true, decide_true, decide_false, hgt_sack]; done)
+         | (simp only [coldRx, hhop, hecn, haecn, halg, Option.isSome_none, Option.isSome_some,
+             Bool.or_false, Bool.false_or, Bool.or_true, Bool.true_or, Bool.false_eq_true,
+             not_true_eq_false, not_false_eq_true, decide_true, decide_false, hgt_sack] at h2 ⊢
+            exact h2))⟩)
+
+theorem user_consume_cold_sound {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c' : conn.Conn B E)
+    (h : user.Conn.consume_cold bR bM eR eM c = ok c')
+    (hcm : ColdMaskSound c) :
+    ColdMaskSound c' := by
+  unfold user.Conn.consume_cold at h
+  simp only [lift, bind_ok] at h
+  obtain ⟨held, hheld, h⟩ := bind_ok_inv h
+  obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
+  by_cases hge : i2 >= c.recv.urgent
+  · simp only [hge, ↓reduceIte] at h
+    exact refresh_cold_mask_sound bR bM eR eM _ c' h
+  · simp only [hge, ↓reduceIte] at h
+    obtain rfl := ok_inj h
+    exact hcm
+
+theorem user_consume_urgent_and_cold {B E : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful bR bM) (c c' : conn.Conn B E) (count : Usize)
+    (hwf : RingWf lw c.recv.buffer)
+    (h : user.Conn.consume bR bM eR eM c count = ok c')
+    (hcm : ColdMaskSound c) :
+    ColdMaskSound c' ∧
+    (0 < c.recv.early.len.val → 0 < (lw.view c.recv.buffer.storage).length →
+      c'.recv.buffer.start.val =
+        (c.recv.buffer.start.val + min count.val c.recv.buffer.len.val) %
+          (lw.view c.recv.buffer.storage).length) ∧
+    (c.recv_cold.urgent_signaled = false → c'.recv_cold.urgent_signaled = false) ∧
+    (c.recv_cold.urgent_signaled = true →
+      c'.recv_cold.consumed.val =
+        c'.recv.next.val - (c'.recv.buffer.len.val + if c'.recv.fin then 1 else 0) ∧
+      c'.recv_cold.urgent_signaled =
+        (if c.recv.urgent.val ≤ c'.recv_cold.consumed.val then false else true)) := by
+  unfold user.Conn.consume at h
+  obtain ⟨r, hr, h⟩ := bind_ok_inv h
+  have hr_props : RingWf lw r ∧
+      (0 < c.recv.early.len.val → 0 < (lw.view c.recv.buffer.storage).length →
+        r.start.val =
+          (c.recv.buffer.start.val + min count.val c.recv.buffer.len.val) %
+            (lw.view c.recv.buffer.storage).length) := by
+    by_cases hclr : ((count >= c.recv.buffer.len) && (c.recv.early.len = 0#usize)) = true
+    · simp only [hclr, ↓reduceIte] at hr
+      obtain ⟨r0, hr0, -, -, -, hwf0, -⟩ := ring_clear_spec lw c.recv.buffer hwf
+      rw [hr0] at hr; obtain rfl := ok_inj hr
+      refine ⟨hwf0, fun hearly _ => ?_⟩
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hclr
+      have h0 : c.recv.early.len.val = 0 := by rw [hclr.2]; rfl
+      omega
+    · simp only [hclr, Bool.false_eq_true, ↓reduceIte] at hr
+      obtain ⟨r0, hr0, -, hwf0, -, hstart0, -⟩ := ring_consume_spec lw c.recv.buffer count hwf
+      rw [hr0] at hr; obtain rfl := ok_inj hr
+      exact ⟨hwf0, fun _ hcap => hstart0 hcap⟩
+  obtain ⟨hwf_r, hstart_r⟩ := hr_props
+  set c0 : conn.Conn B E := { c with recv := { c.recv with buffer := r } }
+  have hcm0 : ColdMaskSound c0 := hcm
+  simp only [lift, bind_ok] at h
+  obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
+  have hc1_props :
+      c1 = { c0 with recv_cold := c1.recv_cold, cold_mask := c1.cold_mask } ∧
+      ColdMaskSound c1 ∧
+      (c.recv_cold.urgent_signaled = false → c1.recv_cold.urgent_signaled = false) ∧
+      (c.recv_cold.urgent_signaled = true →
+        c1.recv_cold.consumed.val =
+          c1.recv.next.val - (c1.recv.buffer.len.val + if c1.recv.fin then 1 else 0) ∧
+        c1.recv_cold.urgent_signaled =
+          (if c.recv.urgent.val ≤ c1.recv_cold.consumed.val then false else true)) := by
+    by_cases hcold : ((c.cold_mask &&& conn.COLD_RX) != 0#u8) = true
+    · simp only [hcold, ↓reduceIte] at hc1
+      obtain ⟨c1', hc1', hc1'eq, -, hcons, -, hurg⟩ := user_consume_cold_spec bR bM eR eM c0
+        (by show r.len.val ≤ Usize.max / 2; have := hwf_r.1; have := hwf_r.2.1; omega)
+      rw [hc1'] at hc1; obtain rfl := ok_inj hc1
+      refine ⟨hc1'eq, user_consume_cold_sound bR bM eR eM c0 c1' hc1' hcm0,
+        fun huf => by rw [hurg, huf]; split <;> rfl,
+        fun hus => ⟨by rw [hc1'eq]; exact hcons, by rw [hurg, hus]⟩⟩
+    · simp only [hcold, Bool.false_eq_true, ↓reduceIte] at hc1
+      obtain rfl := ok_inj hc1
+      refine ⟨rfl, hcm0, fun huf => huf, fun hus => ?_⟩
+      exfalso
+      have hrx : coldRx c = true := by simp [coldRx, hus]
+      have hne : (c.cold_mask.val &&& conn.COLD_RX.val) ≠ 0 := hcm.2 hrx
+      have hne_u8 : (c.cold_mask &&& conn.COLD_RX) ≠ 0#u8 := by
+        intro heq; apply hne
+        have hv := congrArg UScalar.val heq
+        simpa [UScalar.val_and] using hv
+      exact hcold (by simp [hne_u8])
+  obtain ⟨hc1eq, hcm1, hurg0, hurg1⟩ := hc1_props
+  obtain ⟨off, -, h⟩ := bind_ok_inv h
+  obtain ⟨cap, -, h⟩ := bind_ok_inv h
+  obtain ⟨i2, -, h⟩ := bind_ok_inv h
+  have hc'_eq : c' = { c1 with owes := c'.owes, ack_owed := c'.ack_owed } := by
+    split at h
+    · cases hst : c1.state <;> simp only [hst, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at h
+      all_goals
+        first
+        | (obtain rfl := ok_inj h; rfl)
+        | (obtain ⟨_, -, h⟩ := bind_ok_inv h
+           obtain ⟨_, -, h⟩ := bind_ok_inv h
+           obtain ⟨_, -, h⟩ := bind_ok_inv h
+           split at h <;> (obtain rfl := ok_inj h; rfl))
+    · obtain rfl := ok_inj h; rfl
+  have hcm' : ColdMaskSound c' := by
+    have htx : coldTx c' = coldTx c1 := by rw [hc'_eq]; rfl
+    have hrx : coldRx c' = coldRx c1 := by rw [hc'_eq]; rfl
+    have hmask : c'.cold_mask = c1.cold_mask := by rw [hc'_eq]
+    exact ⟨fun h1 => by rw [hmask]; exact hcm1.1 (htx ▸ h1),
+           fun h2 => by rw [hmask]; exact hcm1.2 (hrx ▸ h2)⟩
+  refine ⟨hcm', ?_, fun huf => by rw [hc'_eq]; exact hurg0 huf, fun hus => ?_⟩
+  · intro hearly hcap
+    have hrv : c'.recv = c1.recv := by rw [hc'_eq]
+    have hrv1 : c1.recv = c0.recv := by rw [hc1eq]
+    rw [hrv, hrv1]
+    exact hstart_r hearly hcap
+  · have hrc : c'.recv_cold = c1.recv_cold := by rw [hc'_eq]
+    have hrv : c'.recv = c1.recv := by rw [hc'_eq]
+    rw [hrc, hrv]
+    exact hurg1 hus
+
+theorem user_send_data_cold_sound {B E : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful bR bM) (c c' : conn.Conn B E) (data : Slice U8) (urgent : Bool)
+    (res : core.result.Result Unit user.CallError)
+    (_hwf : RingWf lw c.send.buffer)
+    (h : user.Conn.send_data bR bM eR eM c data urgent = ok (res, c'))
+    (hcm : ColdMaskSound c) :
+    ColdMaskSound c' := by
+  unfold user.Conn.send_data at h
+  obtain ⟨o, ho, h⟩ := bind_ok_inv h
+  cases o with
+  | some e =>
+    obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
+    exact hcm
+  | none =>
+    obtain ⟨rm, hrm, h⟩ := bind_ok_inv h
+    split at h
+    · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
+      exact hcm
+    · obtain ⟨⟨_, r'⟩, -, h⟩ := bind_ok_inv h
+      simp only [uncurry_apply_pair] at h
+      cases urgent with
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte] at h
+        obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
+        exact hcm
+      | true =>
+        simp only [↓reduceIte, lift, bind_ok] at h
+        obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
+        obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
+        exact refresh_cold_mask_sound bR bM eR eM _ c1 hc1
+
+theorem tcp_step_clock_spec {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (now : U64) :
+    let now1 : U64 := if now > s.clock then now else s.clock
+    let s1 : Tcp M Bf Rn Rw Ow := if now > s.clock then { s with clock := now } else s
+    Tcp.step_clock mem s now = ok (now1, s1) ∧
+    now1.val = max now.val s.clock.val ∧
+    s1 = { s with clock := now1 } := by
+  intro now1 s1
+  unfold Tcp.step_clock
+  by_cases h : now > s.clock
+  · have hv : s.clock.val < now.val := h
+    have hnow1 : now1 = now := by simp [now1, h]
+    have hs1 : s1 = { s with clock := now } := by simp [s1, h]
+    refine ⟨by simp [h, hnow1, hs1], ?_, by rw [hnow1, hs1]⟩
+    rw [hnow1]; exact (Nat.max_eq_left (Nat.le_of_lt hv)).symm
+  · have hv : ¬ s.clock.val < now.val := h
+    have hnow1 : now1 = s.clock := by simp [now1, h]
+    have hs1 : s1 = s := by simp [s1, h]
+    refine ⟨by simp [h, hnow1, hs1], ?_, by rw [hnow1, hs1]⟩
+    rw [hnow1]; exact (Nat.max_eq_right (by omega)).symm
+
+#print axioms refresh_cold_mask_sound
+#print axioms user_consume_cold_sound
+#print axioms user_consume_urgent_and_cold
+#print axioms user_send_data_cold_sound
+#print axioms tcp_step_clock_spec
+
 end TcpLayerTopDataUser

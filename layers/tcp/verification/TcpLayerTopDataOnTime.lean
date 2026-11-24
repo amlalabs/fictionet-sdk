@@ -131,7 +131,7 @@ theorem finishEntryToTag_tagOk {net : Network} {p : Pair Address} {t : Nat}
   · refine ⟨fun q h => by simp [finishEntryToTag] at h,
       fun h => by simp [finishEntryToTag, Ev.addressed] at h,
       fun lp rp la h => by simp [finishEntryToTag, Ev.ends] at h, trivial⟩
-  · obtain ⟨hsp, hdp, hloc⟩ := hvf.2.2.2.2.1 tx m rfl
+  · obtain ⟨hsp, hdp, hloc, _, _⟩ := hvf.2.2.2.2.1 tx m rfl
     refine ⟨fun q h => by simp [finishEntryToTag] at h; exact h.symm,
       fun _ => rfl,
       fun lp rp la h => by
