@@ -1,4 +1,4 @@
-import DhcpEngineServerStep
+import DhcpEngineServerShouldR
 import DhcpEngineServerTable
 import DhcpEngineServerCount
 
@@ -204,8 +204,10 @@ theorem answers_same {M B O D J : Type} {inst : server.Memory M B O D J}
     {o : server.Outcome} {out : Slice U8} (hinv : Inv inst config s) (hno : o ≠ .Refused)
     (ho : replyOf m o out = none)
     (hstep : Dhcp.ServerStep (selfOf config) (specCfg config) (nowOf s) (ip iface) (dbOf inst s) m
-      none (dbOf inst s)) : Answers inst config s m iface o s out :=
-  ⟨hinv, rfl, fun h => absurd h hno, fun _ => by rw [ho]; exact step_ok_of_step hstep⟩
+      none (dbOf inst s)) :
+    Answers inst config s m iface o s out ∧ Holds inst config s m iface o s out :=
+  ⟨⟨hinv, rfl, fun h => absurd h hno, fun _ => by rw [ho]; exact step_ok_of_step hstep⟩,
+    DhcpServerShouldR.holds_none inst config s m iface o s out ho (fun _ h => h)⟩
 
 /-- `row` reads row `j` of the bindings arena. -/
 theorem row_eq {M B O D J : Type} {inst : server.Memory M B O D J} {sb : Slice server.Binding}
@@ -348,7 +350,8 @@ theorem release_contract {M B O D J : Type} (inst : server.Memory M B O D J) :
         inv_update hinv rfl rfl (Or.inr ⟨j.val, hj, .Released, hr⟩)
           (by rw [hvlen]; exact hinv.blen) rfl hinv.olen (Or.inl rfl) hinv.dlen rfl rfl rfl
           hinv.outsideRows
-      refine ⟨hinv', rfl, (fun h => by cases h), fun _ => step_ok_of_step ?_⟩
+      refine ⟨⟨hinv', rfl, (fun h => by cases h), fun _ => step_ok_of_step ?_⟩,
+        DhcpServerShouldR.holds_none inst _ _ m iface _ _ _ rfl (fun _ h => h)⟩
       unfold Dhcp.ServerStep
       rw [hop, ht, hms]
       dsimp only
@@ -500,8 +503,8 @@ theorem decline_contract {M B O D J : Type} (inst : server.Memory M B O D J) :
         simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, rfl⟩ := h
         obtain ⟨hoa, hnone, hcnt⟩ := hrfalse rfl
-        refine ⟨hinv, rfl, fun _ => ⟨rfl, Or.inr ⟨hop, ht, ⟨ip sid, hms, hself⟩, ip a, hmr,
-          hoa, ?_, ?_⟩⟩, fun hn => absurd rfl hn⟩
+        refine ⟨⟨hinv, rfl, fun _ => ⟨rfl, Or.inr ⟨hop, ht, ⟨ip sid, hms, hself⟩, ip a, hmr,
+          hoa, ?_, ?_⟩⟩, fun hn => absurd rfl hn⟩, DhcpServerShouldR.holds_none inst _ _ m iface _ _ _ rfl (fun _ h => h)⟩
         · rw [dbOf_unavailable, hdecl]
           rintro ⟨d, hd, hda⟩
           exact hnone d hd (ip_inj.mp hda)
@@ -560,10 +563,12 @@ theorem decline_contract {M B O D J : Type} (inst : server.Memory M B O D J) :
           obtain ⟨hd', hdl'⟩ := hdw { s with declined_len := n, arenas :=
             { s.arenas with declined := backd s1 } } rfl rfl
           obtain ⟨hun, hat⟩ := hdb _ hd'
-          refine ⟨inv_update hinv rfl rfl (Or.inl rfl) hinv.blen rfl hinv.olen
-              (Or.inr ⟨a, ns, by rw [hnsv], hd' ▸ hm⟩) (by rw [hdl']; exact hnl) rfl rfl (by rw [hdl', hviewd])
-                (by rw [hd']; exact marked_count _ _ hm (hdecl ▸ hout) (hdecl ▸ hroom')), rfl, (fun h => by cases h),
-            fun _ => step_ok_of_step ?_⟩
+          refine ⟨⟨inv_update hinv rfl rfl (Or.inl rfl) hinv.blen rfl hinv.olen
+              (Or.inr ⟨a, ns, by rw [hnsv], hd' ▸ hm⟩) (by rw [hdl']; exact hnl) rfl rfl
+                (by rw [hdl', hviewd])
+                (by rw [hd']; exact marked_count _ _ hm (hdecl ▸ hout) (hdecl ▸ hroom')), rfl,
+                (fun h => by cases h), fun _ => step_ok_of_step ?_⟩,
+              DhcpServerShouldR.holds_none inst _ _ m iface _ _ _ rfl (fun _ h => h)⟩
           unfold Dhcp.ServerStep
           rw [hop, ht, hms]
           dsimp only
@@ -584,10 +589,12 @@ theorem decline_contract {M B O D J : Type} (inst : server.Memory M B O D J) :
             obtain ⟨hd', hdl'⟩ := hdw { s with declined_len := n, arenas :=
               { s.arenas with declined := backd s1 } } rfl rfl
             obtain ⟨hun, hat⟩ := hdb _ hd'
-            refine ⟨inv_update hinv rfl rfl (Or.inl rfl) hinv.blen rfl hinv.olen
-                (Or.inr ⟨a, ns, by rw [hnsv], hd' ▸ hm⟩) (by rw [hdl']; exact hnl) rfl rfl (by rw [hdl', hviewd])
-                (by rw [hd']; exact marked_count _ _ hm (hdecl ▸ hout) (hdecl ▸ hroom')), rfl, (fun h => by cases h),
-              fun _ => step_ok_of_step ?_⟩
+            refine ⟨⟨inv_update hinv rfl rfl (Or.inl rfl) hinv.blen rfl hinv.olen
+                (Or.inr ⟨a, ns, by rw [hnsv], hd' ▸ hm⟩) (by rw [hdl']; exact hnl) rfl rfl
+                (by rw [hdl', hviewd])
+                (by rw [hd']; exact marked_count _ _ hm (hdecl ▸ hout) (hdecl ▸ hroom')), rfl,
+                (fun h => by cases h), fun _ => step_ok_of_step ?_⟩,
+              DhcpServerShouldR.holds_none inst _ _ m iface _ _ _ rfl (fun _ h => h)⟩
             unfold Dhcp.ServerStep
             rw [hop, ht, hms]
             dsimp only
@@ -620,12 +627,13 @@ theorem decline_contract {M B O D J : Type} (inst : server.Memory M B O D J) :
                 bindings := back (sb.set j { sb.val[j.val] with state := .Released })
                 declined := backd s1 } } rfl rfl
           obtain ⟨hun, hat⟩ := hdb _ hd'
-          refine ⟨inv_update hinv rfl rfl (Or.inr ⟨j.val, hj, .Released, hr⟩)
+          refine ⟨⟨inv_update hinv rfl rfl (Or.inr ⟨j.val, hj, .Released, hr⟩)
               (by rw [hvlen]; exact hinv.blen) rfl hinv.olen (Or.inr ⟨a, ns, by rw [hnsv], hd' ▸ hm⟩)
               (by rw [hdl']; exact hnl) rfl rfl (by rw [hdl', hviewd])
               (by rw [hd']; exact marked_count _ _ hm (hdecl ▸ hout) (hdecl ▸ hroom')), rfl,
               (fun h => by cases h),
-            fun _ => step_ok_of_step ?_⟩
+            fun _ => step_ok_of_step ?_⟩,
+              DhcpServerShouldR.holds_none inst _ _ m iface _ _ _ rfl (fun _ h => h)⟩
           unfold Dhcp.ServerStep
           rw [hop, ht, hms]
           dsimp only

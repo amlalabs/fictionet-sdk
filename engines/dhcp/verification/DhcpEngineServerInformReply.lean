@@ -115,7 +115,11 @@ theorem inform_reply_some (c : server.config.Config) (p : Usize) (k : server.Key
     (hp : ReplyPremises c p k r j m rx out) (htype : m.msgType = some .inform) (hci : m.ciaddr ≠ 0)
     (h : server.receive.parameters_only c r j p k server.Params.EMPTY out =
       ok (some (len, dest), out')) :
-    ReplyFacts c rx db m (.ackInform m) len dest out' := by
+    ReplyFacts c rx db m (.ackInform m) len dest out' ∧
+      (msgOf (octs (out'.val.take len.val))).has 56 = true ∧
+      (msgOf (octs (out'.val.take len.val))).has 58 = false ∧
+      (msgOf (octs (out'.val.take len.val))).has 59 = false ∧
+      (msgOf (octs (out'.val.take len.val))).yiaddr = 0 := by
   have hpool := hp.pool
   have hreq := hp.req
   have hsel := sel_of_premises hp
@@ -180,7 +184,7 @@ theorem inform_reply_some (c : server.config.Config) (p : Usize) (k : server.Key
     rw [hyx] at hr
     rcases ctrl_codes r j.val w x hx with h | h | ⟨h, _⟩ | h <;> rw [h] at hr <;>
       simp at hr
-  obtain ⟨hn548, hnle, hconf, hbo⟩ :=
+  obtain ⟨hn548, hnle, hconf, hbo, -⟩ :=
     encode_spec c r j .Inform fx d3 out n d4 out1 hok3 hnd hp.room hreq.prlIn hfxs.1 henc
   set b := octs (out1.val.take n.val) with hb
   set mm := replyMsg fx (snameOf c .Inform) (fileOf c .Inform) (itemsOf d3) with hmm
@@ -245,14 +249,30 @@ theorem inform_reply_some (c : server.config.Config) (p : Usize) (k : server.Key
     | some v => exact absurd (hwant_sel t (by rw [hwt]; rfl)) (by simp [hs])
   have hdur : ∀ t : UInt8, mm.opts t = none → mm.durationOpt t = none := by
     intro t ht; simp [Dhcp.Message.durationOpt, Dhcp.Message.value, ht]
-  obtain ⟨hop, hht, hhl, hho, hxid, hse, hgi, hch, hres, -, hci', -, hbr⟩ :=
+  obtain ⟨hop, hht, hhl, hho, hxid, hse, hgi, hch, hres, hyi, hci', -, hbr⟩ :=
     header_facts c r .Inform 0#u32 fx m hreq _ _ (itemsOf d3) hfxs
   change mm.ciaddr = _ at hci'
   change mm.broadcast = _ at hbr
   simp only [isAck, isNak, Bool.false_eq_true, ↓reduceIte, false_and, false_or] at hci' hbr
   obtain ⟨hdsize, hsize, hsrc, hreach⟩ :=
     common_facts c pl hmem m rx hpoolOf hreq.maxSize dst rfl b (by omega) mm hsid
-  refine ⟨hnle, by rw [hmsg, hmt]; rfl, ?_⟩
+  refine ⟨⟨hnle, by rw [hmsg, hmt]; rfl, ?_⟩, ?h56, ?h58, ?h59, ?hyi⟩
+  case h56 =>
+    have h56 : mm.opts 56 = some (octs (msgText .Inform)) := by
+      rw [hopts, ← oct56]
+      exact optsOf_unique _ 56#u8 _ (by simp [ctrlItems, closingItems]) hall
+    rw [hmsg]
+    simp [Dhcp.Message.has, h56]
+  case h58 =>
+    rw [hmsg]
+    simp [Dhcp.Message.has, hnot_sel 58 (Or.inr (Or.inl rfl))]
+  case h59 =>
+    rw [hmsg]
+    simp [Dhcp.Message.has, hnot_sel 59 (Or.inr (Or.inr rfl))]
+  case hyi =>
+    change mm.yiaddr = _ at hyi
+    rw [hmsg, hyi]
+    rfl
   unfold Dhcp.ServerReplyOk
   dsimp only
   rw [hmsg]
