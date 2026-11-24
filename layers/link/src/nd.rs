@@ -19,6 +19,7 @@
 
 use fictionet_proto_link::ndp;
 
+use crate::When;
 use crate::memory::Memory;
 
 /// How many neighbours the IPv6 Neighbor Cache holds by default
@@ -268,14 +269,7 @@ const fn na_incomplete(
     routers: Routers,
 ) -> (Option<Entry>, Actions) {
     let Some(link) = tlla else {
-        return (
-            Some(en),
-            Actions {
-                routers,
-                solicit: Solicit::Nothing,
-                queued: Queued::Keep,
-            },
-        );
+        return (Some(en), NO_ACTIONS);
     };
     let reach = if solicited {
         Reach::Reachable
@@ -298,7 +292,8 @@ const fn na_incomplete(
 
 /// `na_update` on an entry that is not INCOMPLETE: section 7.2.5's I
 /// (Override clear and a different address: REACHABLE becomes STALE,
-/// nothing else changes) and II (the entry updated).
+/// nothing else changes, and IsRouter/Default Router List are not changed)
+/// and II (the entry updated).
 const fn na_complete(
     router: bool,
     solicited: bool,
@@ -307,11 +302,6 @@ const fn na_complete(
     en: Entry,
     routers: Routers,
 ) -> (Option<Entry>, Actions) {
-    let actions = Actions {
-        routers,
-        solicit: Solicit::Nothing,
-        queued: Queued::Keep,
-    };
     let changed = match tlla {
         Some(link) => !same_link(link, en.link),
         None => false,
@@ -323,6 +313,15 @@ const fn na_complete(
     // I: Override clear and a different address: nothing changes, but a
     // REACHABLE entry turns STALE. II: the entry is updated.
     let ignored = !overrides & changed;
+    let actions = if ignored {
+        NO_ACTIONS
+    } else {
+        Actions {
+            routers,
+            solicit: Solicit::Nothing,
+            queued: Queued::Keep,
+        }
+    };
     let reach = if ignored {
         if matches!(en.reach, Reach::Reachable) {
             Reach::Stale
@@ -595,6 +594,16 @@ pub enum Verdict {
     Unique,
 }
 
+/// Whether the interface is enabled: an address was installed on it
+/// (RFC 4861 section 6.3.7: Router Solicitations start when it is).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Enabled {
+    /// Not yet.
+    No,
+    /// Since its first address.
+    Yes,
+}
+
 /// Whether the interface loops back its own multicast.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Loopback {
@@ -669,10 +678,13 @@ pub enum OwnState {
 }
 
 /// One of the interface's IPv6 addresses.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 pub struct Own {
     /// The address.
     pub address: u128,
+    /// Whether it is an anycast address (RFC 4861 section 7.2.4, RFC 4862
+    /// section 5.4).
+    pub anycast: bool,
     /// What became of it.
     pub state: OwnState,
     /// Its test.
@@ -686,6 +698,7 @@ pub struct Own {
 /// No address.
 pub const NO_OWN: Own = Own {
     address: 0,
+    anycast: false,
     state: OwnState::Duplicate,
     dad: Dad {
         sent: 0,
@@ -698,16 +711,22 @@ pub const NO_OWN: Own = Own {
 /// One Neighbor Cache place: the neighbour (zero for an empty place), its
 /// entry, when its timer runs out and the solicitations sent since its
 /// state last changed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 pub struct Neighbour6 {
     /// The neighbour's address; zero for an empty place.
     pub address: u128,
     /// The entry.
     pub entry: Entry,
+    /// When the entry's current state timer was set.
+    pub since: u64,
     /// When its timer runs out; `u64::MAX` for none.
     pub deadline: u64,
     /// Solicitations sent in INCOMPLETE or PROBE.
     pub sent: u8,
+    /// Solicitation owed for this neighbour, emitted on demand.
+    pub want_ns: Solicit,
+    /// When the last solicitation for this neighbour went.
+    pub last_ns: When,
 }
 
 /// An empty Neighbor Cache place.
@@ -718,24 +737,187 @@ pub const NO_NEIGHBOUR6: Neighbour6 = Neighbour6 {
         link: [0; 6],
         router: IsRouter::No,
     },
+    since: 0,
     deadline: u64::MAX,
     sent: 0,
+    want_ns: Solicit::Nothing,
+    last_ns: When::Never,
 };
 
 /// One Default Router List entry: the router and when its lifetime ends.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 pub struct Router6 {
     /// The router's address; zero for an empty place.
     pub address: u128,
-    /// When its lifetime ends.
+    /// When the router's lifetime was last set.
+    pub since: u64,
+    /// The router's lifetime in milliseconds.
+    pub lifetime_ms: u64,
+    /// When its lifetime ends (saturated for wake scheduling).
     pub until: u64,
 }
 
 /// An empty router place.
 pub const NO_ROUTER6: Router6 = Router6 {
     address: 0,
+    since: 0,
+    lifetime_ms: 0,
     until: 0,
 };
+
+/// How many Destination Cache entries the link keeps.
+pub const DESTS6: usize = 8;
+
+/// One Destination Cache entry (RFC 4861 section 5.1): a destination and
+/// the next hop its packets went to, or a Redirect set.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Dest6 {
+    /// The destination; zero, the unspecified address, which is never a
+    /// destination (RFC 4291 section 2.5.2), for an empty place.
+    pub destination: u128,
+    /// Its next hop.
+    pub hop: u128,
+}
+
+/// An empty Destination Cache place.
+pub const NO_DEST6: Dest6 = Dest6 {
+    destination: 0,
+    hop: 0,
+};
+
+/// A Redirect's effect on its target's entry (RFC 4861 section 8.3).
+///
+/// With a Target Link-Layer Address `tlla`, an entry is created STALE, or
+/// updated, STALE when the address changed; `IsRouter` is TRUE when the
+/// target is not the destination, else FALSE for a new entry and unchanged
+/// for one there.
+#[must_use]
+pub const fn redirect_learn(
+    target: u128,
+    destination: u128,
+    tlla: Option<[u8; 6]>,
+    e: Option<Entry>,
+) -> Option<Entry> {
+    let on_link = target == destination;
+    match e {
+        None => match tlla {
+            Some(link) => Some(Entry {
+                reach: Reach::Stale,
+                link,
+                router: if on_link { IsRouter::No } else { IsRouter::Yes },
+            }),
+            None => None,
+        },
+        Some(en) => {
+            let router = if on_link { en.router } else { IsRouter::Yes };
+            match tlla {
+                None => Some(Entry {
+                    reach: en.reach,
+                    link: en.link,
+                    router,
+                }),
+                Some(link) => {
+                    if holds(en, link) {
+                        Some(Entry {
+                            reach: en.reach,
+                            link: en.link,
+                            router,
+                        })
+                    } else {
+                        Some(Entry {
+                            reach: Reach::Stale,
+                            link,
+                            router,
+                        })
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Where `destination` is in `dests`, or `dests.len()`.
+#[must_use]
+pub const fn dest_place_in(dests: &[Dest6], destination: u128) -> usize {
+    let mut at = 0;
+    while at < dests.len() {
+        if dests[at].destination == destination {
+            return at;
+        }
+        at += 1;
+    }
+    dests.len()
+}
+
+/// The first hop `dests` holds for `destination`.
+#[must_use]
+pub const fn first_hop_in(dests: &[Dest6], destination: u128) -> Option<u128> {
+    if destination == 0 {
+        return None;
+    }
+    let at = dest_place_in(dests, destination);
+    if at == dests.len() {
+        return None;
+    }
+    Some(dests[at].hop)
+}
+
+/// Whether `address` is on the Default Router List `routers`.
+#[must_use]
+pub const fn router_in(routers: &[Router6], address: u128) -> bool {
+    if address == 0 {
+        return false;
+    }
+    let mut at = 0;
+    while at < routers.len() {
+        if routers[at].address == address {
+            return true;
+        }
+        at += 1;
+    }
+    false
+}
+
+/// Whether `address` is in the Neighbor Cache `cache` with `IsRouter` set.
+#[must_use]
+pub const fn cache_is_router_in(cache: &[Neighbour6], address: u128) -> bool {
+    if address == 0 {
+        return false;
+    }
+    let mut at = 0;
+    while at < cache.len() {
+        let entry = cache[at];
+        if (entry.address == address) & matches!(entry.entry.router, IsRouter::Yes) {
+            return true;
+        }
+        at += 1;
+    }
+    false
+}
+
+/// The current first-hop router for `destination` (RFC 4861 section 8.1).
+///
+/// Returns a Destination Cache hop distinct from `destination` that is known
+/// to be a router (on the Default Router List or with `IsRouter` set).
+#[must_use]
+pub const fn first_hop_router_in(
+    dests: &[Dest6],
+    cache: &[Neighbour6],
+    routers: &[Router6],
+    destination: u128,
+) -> Option<u128> {
+    let Some(hop) = first_hop_in(dests, destination) else {
+        return None;
+    };
+    if hop == destination {
+        return None;
+    }
+    if router_in(routers, hop) | cache_is_router_in(cache, hop) {
+        Some(hop)
+    } else {
+        None
+    }
+}
 
 /// A host's Neighbor Discovery state on one interface, its tables in the
 /// arenas `M` names.
@@ -770,6 +952,22 @@ pub struct Nd<M: Memory> {
     pub seed: u64,
     /// Counts the changes to the addresses' states and the routers.
     pub generation: u64,
+    /// The Destination Cache.
+    pub dests: [Dest6; DESTS6],
+    /// Whether the interface was enabled.
+    pub enabled: Enabled,
+    /// When the interface was enabled (its first address installed).
+    pub enabled_at: u64,
+    /// Random delay drawn for the first Router Solicitation.
+    pub rs_delay: u64,
+    /// When the last Router Solicitation went.
+    pub last_rs: When,
+    /// Latest send time of any evicted neighbour's solicitation (RFC 4861
+    /// section 7.3.3 spacing across cache eviction).
+    pub ns_unheld: When,
+    /// The place the next new destination takes when none is empty: old
+    /// entries are collected in turn (RFC 4861 section 5.3).
+    pub dest_next: usize,
 }
 
 /// A random draw between zero and `most`, both included, from the state
@@ -836,6 +1034,13 @@ impl<M: Memory> Nd<M> {
             own_len: 0,
             cache,
             routers,
+            dests: [NO_DEST6; DESTS6],
+            enabled: Enabled::No,
+            enabled_at: 0,
+            rs_delay: 0,
+            last_rs: When::Never,
+            ns_unheld: When::Never,
+            dest_next: 0,
             base_reachable_ms: REACHABLE_TIME_MS,
             reachable_ms,
             retrans_ms: RETRANS_TIMER_MS,
@@ -939,6 +1144,20 @@ impl<M: Memory> Nd<M> {
         0
     }
 
+    /// Whether the interface has any tentative IPv6 address undergoing DAD.
+    #[must_use]
+    pub fn has_tentative(&self) -> bool {
+        let owned = self.owned();
+        let mut at = 0;
+        while at < owned.len() {
+            if matches!(owned[at].state, OwnState::Tentative) {
+                return true;
+            }
+            at += 1;
+        }
+        false
+    }
+
     /// Where the neighbour `address` is kept, or `cache_len()`.
     #[must_use]
     pub fn place(&self, address: u128) -> usize {
@@ -987,9 +1206,32 @@ impl<M: Memory> Nd<M> {
         }
     }
 
+    /// How many Neighbor Cache entries are active (`Incomplete`, `Delay`, or
+    /// `Probe`): entries that cannot be garbage-collected (RFC 4861 sections
+    /// 5.3 and 7.2.2).
+    #[must_use]
+    pub fn active_count(&self) -> usize {
+        let cache = self.cache.as_ref();
+        let mut count = 0;
+        let mut at = 0;
+        while at < cache.len() {
+            let n = cache[at];
+            if (n.address != 0)
+                & matches!(
+                    n.entry.reach,
+                    Reach::Incomplete | Reach::Delay | Reach::Probe
+                )
+            {
+                count += 1;
+            }
+            at += 1;
+        }
+        count
+    }
+
     /// The place a new neighbour takes: an empty one, else a STALE one,
-    /// else the one whose timer runs out first (RFC 4861 section 5.3
-    /// leaves the choice to the node).
+    /// else the earliest REACHABLE one (RFC 4861 section 5.3). Active
+    /// entries (`Incomplete`, `Delay`, `Probe`) are never evicted.
     #[must_use]
     pub fn victim(&self) -> usize {
         let count = self.cache_len();
@@ -1001,7 +1243,7 @@ impl<M: Memory> Nd<M> {
         if stale < count {
             return stale;
         }
-        self.earliest()
+        self.earliest_inactive()
     }
 
     /// The first empty place, or `cache_len()`.
@@ -1018,13 +1260,14 @@ impl<M: Memory> Nd<M> {
         cache.len()
     }
 
-    /// The first STALE place, or `cache_len()`.
+    /// The first STALE place with no pending solicitation, or `cache_len()`.
     #[must_use]
     pub fn first_stale(&self) -> usize {
         let cache = self.cache.as_ref();
         let mut at = 0;
         while at < cache.len() {
-            if matches!(cache[at].entry.reach, Reach::Stale) {
+            let n = cache[at];
+            if matches!(n.entry.reach, Reach::Stale) & matches!(n.want_ns, Solicit::Nothing) {
                 return at;
             }
             at += 1;
@@ -1032,19 +1275,24 @@ impl<M: Memory> Nd<M> {
         cache.len()
     }
 
-    /// The place whose timer runs out first; the cache has at least one
-    /// place (`layout`).
+    /// The REACHABLE or STALE place with no pending solicitation whose timer
+    /// runs out first, or `cache_len()` when none is inactive.
     #[must_use]
-    pub fn earliest(&self) -> usize {
+    pub fn earliest_inactive(&self) -> usize {
         let cache = self.cache.as_ref();
-        let mut best = 0;
-        let mut best_deadline = cache[0].deadline;
-        let mut at = 1;
+        let mut best = cache.len();
+        let mut best_deadline = u64::MAX;
+        let mut at = 0;
         while at < cache.len() {
-            let deadline = cache[at].deadline;
-            if deadline < best_deadline {
-                best = at;
-                best_deadline = deadline;
+            let n = cache[at];
+            if matches!(n.entry.reach, Reach::Stale | Reach::Reachable)
+                & matches!(n.want_ns, Solicit::Nothing)
+            {
+                let deadline = n.deadline;
+                if (best == cache.len()) | (deadline < best_deadline) {
+                    best = at;
+                    best_deadline = deadline;
+                }
             }
             at += 1;
         }
@@ -1105,5 +1353,63 @@ impl<M: Memory> Nd<M> {
             at += 1;
         }
         0
+    }
+
+    /// Where `destination` is in the Destination Cache, or `DESTS6`.
+    #[must_use]
+    pub const fn dest_place(&self, destination: u128) -> usize {
+        let mut at = 0;
+        while at < DESTS6 {
+            if self.dests[at].destination == destination {
+                return at;
+            }
+            at += 1;
+        }
+        DESTS6
+    }
+
+    /// The first hop the Destination Cache holds for `destination`.
+    #[must_use]
+    pub const fn first_hop(&self, destination: u128) -> Option<u128> {
+        if destination == 0 {
+            return None;
+        }
+        let at = self.dest_place(destination);
+        if at == DESTS6 {
+            return None;
+        }
+        Some(self.dests[at].hop)
+    }
+
+    /// `destination`'s next hop becomes `hop`: in its place, an empty one,
+    /// or the next old one collected (RFC 4861 section 5.3).
+    pub const fn set_dest(&mut self, destination: u128, hop: u128) {
+        if destination == 0 {
+            return;
+        }
+        let mut at = self.dest_place(destination);
+        if at == DESTS6 {
+            at = self.dest_place(0);
+        }
+        if at == DESTS6 {
+            at = self.dest_next;
+            self.dest_next = (self.dest_next + 1) % DESTS6;
+        }
+        self.dests[at] = Dest6 { destination, hop };
+    }
+
+    /// Drops every Destination Cache entry whose next hop is `router`
+    /// (RFC 4861 sections 6.3.5 and 7.3.3).
+    pub const fn drop_router(&mut self, router: u128) {
+        if router == 0 {
+            return;
+        }
+        let mut at = 0;
+        while at < DESTS6 {
+            if self.dests[at].hop == router {
+                self.dests[at] = NO_DEST6;
+            }
+            at += 1;
+        }
     }
 }

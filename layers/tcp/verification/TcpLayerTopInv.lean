@@ -2,8 +2,9 @@ import RfcFormTcpReading
 import TcpLayerSackInv
 import TcpLayerSegmentFin
 import StorageLaws
+import RttProofs
 
-/-! # Frozen 4-group relational invariant (`TcpTopInv` / `TcpTopRel`) for `layers/tcp`
+/-! # Frozen v2 4-group relational invariant (`TcpTopInv` / `TcpTopRel`) for `layers/tcp`
 
 The frozen top-level invariant shared by all 4 parallel proof phases:
 * Phase 1 (`Handshake`): `TcpLayerTopHandshake` — `Tcp.new`, `take_general` dispatch,
@@ -11,12 +12,13 @@ The frozen top-level invariant shared by all 4 parallel proof phases:
 * Phase 2 (`Data`): `TcpLayerTopData` — hot `Tcp.take`, synchronized data/ACK/window/PAWS,
   `Send`/`Receive`, Reno/NewReno/CUBIC/SACK/ECN, `StreamOver`.
 * Phase 3 (`Close`): `TcpLayerTopClose` — `Close`/`Abort`, `Fin::Queued -> Sent -> Acked`
-  via `TcpLayerSegmentFin`, incoming `<FIN>`, `abortOwe`, `pull` draining `CloseReport`.
+  via `TcpLayerSegmentFin`, incoming `<FIN>`, `abortOwe`/`flushAbort`, `pull` draining
+  pending upward reports (`CloseReport`, `Urgent`, `Icmp`, `R1`).
 * Phase 4 (`Timers`): `TcpLayerTopTimers` — `tick`, RTO/R1/R2, delayed ACK, ZWP persist,
   2 MSL, `alive.rs` keep-alive/user-timeout, `choose_len`/`emit`/`unsent`/`deferred`,
   `unblocked`, `wake`, and `MeetsRfc.progress` (`rank`, `burst`).
 
-Design invariants (Carbon blueprint + durability rules):
+Design invariants (Carbon blueprint + durability rules + v2 4-phase audit):
 1. **No `prepared_ok` in `Rel`** (`Reach.prepare` can be followed by `call`/`arrive`
    without `emit`; prepared validity is established locally inside `MeetsRfc.prepare`).
 2. **4 disjoint invariant groups**: `RowsInv`, `NotBeforeInv`, `DueInv`, `CleanAt`
@@ -118,7 +120,7 @@ noncomputable def owedLaw {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       mem.coreconvertAsMutSelf_OwedSliceOwedInst :=
   TcpLayerSackInv.lawfulOfSlice laws.owed
 
-/-! ## Pure helper predicates over rows, rings, and ends -/
+/-! ## Pure helper predicates over rows, rings, reports, and ends -/
 
 /-- Row slot `i` in `s.rows` holds `some row` (with `i.val < count`). -/
 def SlotSome {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
@@ -141,10 +143,33 @@ def RingWf {B : Type}
   (cap > 0 → r.start.val < cap) ∧
   (cap = 0 → r.start.val = 0 ∧ r.len.val = 0)
 
-/-- State has a full 4-tuple (`Ends`) in `HostForm.held.tcbs`. -/
+/-- Logical octet at offset `k` (`0 ≤ k < r.len.val`) of ring buffer `r`. -/
+noncomputable def ringByteAt {B : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    (lw : PoolProofs.Lawful bR bM) (r : ring.Ring B) (k : Nat) : UInt8 :=
+  let s := lw.view r.storage
+  let cap := s.length
+  if cap = 0 then 0
+  else UInt8.ofNat (s.val.getD ((r.start.val + k) % cap) 0#u8).val
+
+/-- Sequence position of the first byte stored in `row.send.buffer` (`iss + 1`
+while the initial SYN is unacknowledged, `una` once synchronized). -/
+def textStart {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
+  max row.send.una.val (row.send.iss.val + 1)
+
+/-- Whether `row`'s `State` has a full 4-tuple (`Ends`). -/
 def HasFourTuple : conn.State → Prop
   | .Closed | .Listen => False
   | _ => True
+
+/-- `TcpProtoSpec.Phase` corresponding to `row.state` and whether the initial
+SYN has been emitted (`row.send.iss.val < row.send.max.val`). -/
+def rowPhase {Bf Rn : Type} (row : conn.Conn Bf Rn) : Phase :=
+  match row.state with
+  | .Closed | .Listen => .start
+  | .SynSent => if row.send.iss.val < row.send.max.val then .synSent else .start
+  | .SynReceived => .synReceived
+  | _ => .synchronized
 
 /-- Convert translated `conn.Ends` to `TcpProtoSpec.Lookup.Pair Address`. -/
 def endsToPair (e : conn.Ends) : Lookup.Pair AddressesRoutes.Address :=
@@ -160,6 +185,20 @@ def boundToAddr : conn.Bound → Option AddressesRoutes.Address
   | .V4 a => some (.v4 a.bv)
   | .V6 a => some (.v6 a.bv)
 
+/-- Pending asynchronous reports held in `row.reports`, in `pull_report` drain
+order (`close`, `urgent`, `icmp`, `r1`). -/
+def rowPendingReports {Bf Rn : Type} (row : conn.Conn Bf Rn) : List Report :=
+  (match row.reports.close with
+   | .None => []
+   | .Normal => [.closedNormally]
+   | .Aborted => [.aborted]
+   | .Closing => [.closing]) ++
+  (if row.reports.urgent then [.urgent row.reports.urgent_remaining.val] else []) ++
+  (if row.reports.icmp.active then
+     [.icmp row.reports.icmp.ipv6 row.reports.icmp.kind.val row.reports.icmp.code.val]
+   else []) ++
+  (if row.reports.r1 then [.excessiveRetransmission] else [])
+
 /-- Cached incremental checksum constant and max segment length invariant
 (required by `TcpLayerCalls.take_dispatch_rfc`, `TcpLayerSegmentOut`, and
 `TcpLayerSegmentFin`). -/
@@ -168,11 +207,14 @@ def TxChecksumAndMtuOk {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
     row.tx_base_sum.val = pc.val + row.ends.local_port.val + row.ends.remote_port.val) ∧
   fictionet_proto_tcp.segment.max_segment_len row.ends.network = ok row.tx_max_len
 
-/-- Congestion control well-formedness (`Congestion` + `Cubic` + `iss`). -/
-def CongestionWf (c : congestion.Congestion) (_cb : congestion.Cubic) (iss : U64) : Prop :=
-  0 < c.mss.val ∧
-  0 < c.cwnd.val ∧
-  iss.val ≤ c.recover.val ∧
+/-- Congestion control well-formedness (`Congestion` + `Cubic`):
+* `c.mss.val ≤ 65535`: prevents `2*mss`/`3*mss`/`4*mss` overflow while allowing
+  `send_mss = 0` on tiny peer MSS + Timestamps (RFC 9293 §3.7.1).
+* `cwnd` may reach `0` during NewReno partial-ACK deflation (`recovery_ack`).
+* `seq.CYCLE.val ≤ c.recover.val < seq.LIMIT.val`: lifted sequence range. -/
+def CongestionWf (c : congestion.Congestion) (_cb : congestion.Cubic) : Prop :=
+  c.mss.val ≤ 65535 ∧
+  seq.CYCLE.val ≤ c.recover.val ∧
   c.recover.val < seq.LIMIT.val
 
 /-- Row is either ready to transmit (`owes = true`) or currently deferred by the
@@ -214,44 +256,61 @@ def OwedItemMatches (o : Owed) (entry : QueuedReply) : Prop :=
       tx.seg.data = [] ∧ tx.seg.options = [] ∧
       Encodes net tx.seg tx.bytes
 
+/-- Convert a per-row `Reset.Owed` payload into its corresponding `Owed` wire
+reset record (`ack = 0`, `flags = RST`). -/
+def abortResetOwed (ends : conn.Ends) (seqNo : U32) (tos : U8) (hop : Option U8) : Owed :=
+  { ends := ends, seq := seqNo, ack := 0#u32, flags := arrive.RST, tos := tos, hop_limit := hop }
+
 /-! ## Host-level invariants (`ClockInv` and `HostQueueInv`) -/
 
-/-- Host clock, owed-ring geometry, and `turn` / `deferred` bounds. -/
+/-- Host monotonic clock, owed-ring geometry, and `turn` / `deferred` bounds. -/
 structure ClockInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (receiveBytes : Usize) (key : Std.Array U8 32#usize)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) : Prop where
-  key_eq         : s.key = key
-  non_decreasing : NonDecreasing l
-  owed_cap_pos   : 0 < ((owedLaw laws).view s.owed).length
-  owed_cap_ok    : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2
-  owed_len_le    : s.owed_len.val ≤ ((owedLaw laws).view s.owed).length
-  owed_start_lt  : s.owed_start.val < ((owedLaw laws).view s.owed).length
-  turn_bound     : ∀ n, mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n →
-                     0 < n.val → s.turn.val < n.val
-  deferred_clock : s.deferred_mask ≠ 0#u8 →
-                     s.deferred_at.val ≤ (tcpHostForm receiveBytes key).latest l
-  row_now_le     : ∀ i row, SlotSome mem s i row →
-                     row.now.val ≤ (tcpHostForm receiveBytes key).latest l
+  key_eq          : s.key = key
+  non_decreasing  : NonDecreasing l
+  latest_le_clock : (tcpHostForm receiveBytes key).latest l ≤ s.clock.val
+  host_time_le    : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ s.clock.val
+  owed_cap_pos    : 0 < ((owedLaw laws).view s.owed).length
+  owed_cap_ok     : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2
+  owed_len_le     : s.owed_len.val ≤ ((owedLaw laws).view s.owed).length
+  owed_start_lt   : s.owed_start.val < ((owedLaw laws).view s.owed).length
+  turn_bound      : ∀ n, mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n →
+                      0 < n.val → s.turn.val < n.val
+  deferred_clock  : s.deferred_mask ≠ 0#u8 → s.deferred_at.val ≤ s.clock.val
+  row_now_le      : ∀ i row, SlotSome mem s i row → row.now.val ≤ s.clock.val
 
-/-- Host-level pending `<RST>` ring (`self.owed`), Form 2 `deferred_mask`
-(`DEFERRED_ROWS` / `DEFERRED_OWED`), and `reports_owed` synchronization.
+/-- Host-level two-stage pending `<RST>` queues (`self.owed` + per-row
+`Reset::Owed`), Form 2 `deferred_mask` (`DEFERRED_ROWS` / `DEFERRED_OWED`), and
+asynchronous upward report synchronization (`reports_owed` + `pendingReports`).
 NOTE: `s.prepared` is intentionally NOT constrained here (Carbon §3.1 Bug #1). -/
 structure HostQueueInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow)
     (l : List (CallsEv Msg)) : Prop where
-  owed_match : ∃ q, owedQueue l = some q ∧
-    q.length = s.owed_len.val ∧
-    ∀ k, k < s.owed_len.val →
+  owed_match : ∃ ost, owedState l = some ost ∧
+    ost.replies.length = s.owed_len.val ∧
+    (∀ k, k < s.owed_len.val →
       let cap := ((owedLaw laws).view s.owed).length
       let idx := (s.owed_start.val + k) % cap
       ∃ item entry,
         ((owedLaw laws).view s.owed).val[idx]? = some item ∧
-        q[k]? = some entry ∧
-        OwedItemMatches item entry
+        ost.replies[k]? = some entry ∧
+        OwedItemMatches item entry) ∧
+    (ost.aborts.map Prod.fst).Nodup ∧
+    (∀ nm entry, (nm, entry) ∈ ost.aborts →
+      ∃ i row ends seqNo tos hop,
+        SlotSome mem s i row ∧ slotRecordId i row = nm ∧
+        row.reset = conn.Reset.Owed ends seqNo tos hop ∧
+        OwedItemMatches (abortResetOwed ends seqNo tos hop) entry) ∧
+    (∀ i row ends seqNo tos hop,
+      SlotSome mem s i row →
+      row.reset = conn.Reset.Owed ends seqNo tos hop →
+      ∃ entry, (slotRecordId i row, entry) ∈ ost.aborts ∧
+        OwedItemMatches (abortResetOwed ends seqNo tos hop) entry)
   deferred_rows_sync :
-    (s.deferred_mask &&& DEFERRED_ROWS) ≠ 0#u8 ↔
-      ∃ i row, SlotSome mem s i row ∧
-        row.state ≠ .Closed ∧ (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0
+    (∃ i row, SlotSome mem s i row ∧
+      row.state ≠ .Closed ∧ (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0) →
+    (s.deferred_mask &&& DEFERRED_ROWS) ≠ 0#u8
   deferred_owed_imp :
     (s.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8 → 0 < s.owed_len.val
   deferred_mask_bits :
@@ -261,53 +320,152 @@ structure HostQueueInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow
   reports_owed_sound :
     s.reports_owed = false →
       ∀ i row, SlotSome mem s i row → row.reports.pending = false
+  pending_reports_match : ∃ prs, pendingReports l = some prs ∧
+    (∀ i row, SlotSome mem s i row →
+      (row.reports.pending = true ↔ rowPendingReports row ≠ [])) ∧
+    (∀ nm r, (nm, r) ∈ prs ↔
+      ∃ i row, SlotSome mem s i row ∧ slotRecordId i row = nm ∧ r ∈ rowPendingReports row)
 
 /-! ## Group 1 (`RowsInv`): Per-slot state, SACK scoreboard, FIN, and `HostReads` link -/
 
-/-- Connection-level alignment between a live row `row` and its current
-`HostForm.Inc` incarnation `inc` (`TcpLayerSegmentFin` + `TcpLayerArrive` +
-`TcpLayerUser` + `TcpLayerSegmentOut` side-conditions). -/
-structure RowMatchesInc {Bf Rn : Type} (row : conn.Conn Bf Rn)
-    (inc : Inc Msg) : Prop where
-  pair_eq  : HasFourTuple row.state → endsToPair row.ends = inc.pair
-  not_ended : ended inc.proto = false
-  fin_called : row.send.fin ≠ conn.Fin.None →
-    List.any (entries inc.log) TcpProtoSpec.Entry.closeCall = true
-  sent_before : ∀ y : Nat,
-    row.send.una.val ≤ y → y < row.send.una.val + row.send.buffer.len.val →
-    TcpProtoSpec.sentBefore inc.agreed inc.proto (UInt32.ofNat y) =
-      decide (y < row.send.max.val)
-  written_eq : TcpProtoSpec.written (entries inc.log) =
-    TcpProtoSpec.sentNew inc.agreed (entries inc.log) +
-      (row.send.una.val + row.send.buffer.len.val - row.send.max.val)
+/-- Full row <-> incarnation refinement map between a live row `row` (at record
+ID `nm`) and its current `HostForm.Inc` incarnation `inc` across Phases 1–4. -/
+structure RowMatchesInc {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
+    (l : List (CallsEv Msg)) (nm : Nat)
+    (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
+  in_names          : nm ∈ names (toHostLog l)
+  not_ended         : ended inc.proto = false
+  not_awaiting_rst  : awaitingRstClose inc.proto = false
+  not_pending_abort : pendingAbort inc.agreed inc.proto = false
+  pair_eq           : HasFourTuple row.state → endsToPair row.ends = inc.pair
+  phase_eq          : phase inc.agreed inc.proto = rowPhase row
+  listening_eq      : listening (entries inc.log) =
+    (match row.state with | .Listen => true | _ => false)
+  listen_sync       : row.state = .Listen →
+    listens inc.log = true ∧
+    listening (entries inc.log) = true ∧
+    awaitsAt nm (toHostLog l) =
+      some ⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩
+  live_sync         : HasFourTuple row.state →
+    connectionLive inc.agreed (entries inc.log) (inc.start == .reopened) = true ∧
+    listens inc.log = false
+  state_sync        : HasFourTuple row.state →
+    timeWait inc.agreed inc.proto = (match row.state with | .TimeWait => true | _ => false) ∧
+    closing inc.agreed inc.proto = (match row.state with | .Closing => true | _ => false) ∧
+    lastAck inc.agreed inc.proto = (match row.state with | .LastAck => true | _ => false)
+  fin_called_iff    : HasFourTuple row.state →
+    (row.send.fin ≠ conn.Fin.None ↔ List.any (entries inc.log) TcpProtoSpec.Entry.closeCall = true)
+  fin_in_closing    :
+    (row.state = .FinWait1 ∨ row.state = .FinWait2 ∨ row.state = .Closing ∨
+      row.state = .LastAck ∨ row.state = .TimeWait) →
+    row.send.fin ≠ conn.Fin.None
+  fin_sent_iff      : HasFourTuple row.state →
+    (∀ at' : U64, row.send.fin = conn.Fin.Sent at' →
+      ourFinSeq inc.proto = some (UInt32.ofNat at'.val)) ∧
+    ((row.send.fin = conn.Fin.None ∨ row.send.fin = conn.Fin.Queued) →
+      ourFinSeq inc.proto = none)
+  snd_sync          : HasFourTuple row.state → row.send.iss.val < row.send.max.val →
+    let st := sndState inc.agreed inc.proto
+    st.iss = some (UInt32.ofNat row.send.iss.val) ∧
+    st.una = UInt32.ofNat row.send.una.val ∧
+    st.nxt = UInt32.ofNat row.send.max.val ∧
+    st.maxWnd = row.send.max_window.val ∧
+    (∀ wl1 wl2 wnd, st.wnd = some (wl1, wl2, wnd) → wnd = row.send.window.val)
+  rcv_sync          : HasFourTuple row.state → row.state ≠ .SynSent →
+    ∃ rs, receiveState inc.agreed inc.proto = some rs ∧
+      rs.next = UInt32.ofNat row.recv.next.val ∧
+      rs.finDone = row.recv.fin ∧
+      (peerFinSeq inc.agreed inc.proto).isSome = row.recv.fin
+  agreed_sync       : HasFourTuple row.state → row.state ≠ .SynSent →
+    inc.agreed.sendMss = row.agreed.send_mss.val ∧
+    inc.agreed.rcvShift = row.agreed.receive_shift.val ∧
+    inc.agreed.sndShift = row.agreed.send_shift.val ∧
+    inc.agreed.tsOk = (match row.agreed.stamps with | .On => true | .Off => false)
+  ts_sync           : HasFourTuple row.state → row.agreed.stamps = conn.Stamps.On →
+    ∀ tc, tsState inc.agreed inc.proto = some tc →
+      tc.st.tsRecent = UInt32.ofNat row.ts_recent.val ∧
+      tc.st.lastAckSent = UInt32.ofNat row.last_ack_sent.val
+  settings_sync     :
+    nagleOn tcpEndpointConfig (entries inc.log) =
+      (match row.nagle with | .On => true | .Off => false) ∧
+    reportsOn tcpEndpointConfig (entries inc.log) =
+      (match row.reports.enabled with | .On => true | .Off => false) ∧
+    diffservNow tcpEndpointConfig (entries inc.log) = row.tos.val / 4 ∧
+    ttlNow tcpEndpointConfig (entries inc.log) =
+      (match row.hop_limit with | none => tcpEndpointConfig.ttl | some v => v.val) ∧
+    openedPassively (entries inc.log) =
+      (match row.opened with | .Passive => true | .Active => false)
+  sent_before       : HasFourTuple row.state →
+    ∀ y : Nat, textStart row ≤ y → y < textStart row + row.send.buffer.len.val →
+      TcpProtoSpec.sentBefore inc.agreed inc.proto (UInt32.ofNat y) =
+        decide (y < row.send.max.val)
+  written_eq        : HasFourTuple row.state →
+    TcpProtoSpec.written (entries inc.log) =
+      TcpProtoSpec.sentNew inc.agreed (entries inc.log) +
+        (textStart row + row.send.buffer.len.val - max row.send.max.val (textStart row))
+  send_buf_bytes    : HasFourTuple row.state →
+    let s := sendStream (entries inc.log)
+    let finAcked : Nat :=
+      match row.send.fin with
+      | .Sent at' => if at'.val < row.send.una.val then 1 else 0
+      | _ => 0
+    let off := textStart row - (row.send.iss.val + 1) - finAcked
+    s.length = off + row.send.buffer.len.val ∧
+    ∀ k, k < row.send.buffer.len.val →
+      s[off + k]? = some (ringByteAt lwB row.send.buffer k)
+  recv_buf_bytes    : HasFourTuple row.state → row.state ≠ .SynSent →
+    let delivered := (receivedStream (entries inc.log)).length
+    rcvdData inc.agreed inc.proto = delivered + row.recv.buffer.len.val ∧
+    row.recv.next.val - (if row.recv.fin then 1 else 0) =
+      row.recv.irs.val + 1 + rcvdData inc.agreed inc.proto ∧
+    (row.recv.fin = false → row.recv_cold.consumed.val = row.recv.irs.val + 1 + delivered) ∧
+    ∀ k, k < row.recv.buffer.len.val →
+      let b := ringByteAt lwB row.recv.buffer k
+      (peerOctets inc.agreed inc.proto)[delivered + k]? = some (some b) ∧
+      (delivered + k, b) ∈ acceptedBytes inc.agreed inc.proto
+  recv_early_bytes  : HasFourTuple row.state → row.state ≠ .SynSent →
+    ∀ r ∈ TcpLayerSackInv.boardOf (lwE.view row.recv.early.rows) row.recv.early.len,
+      ∀ p, r.1 ≤ p → p < r.2 →
+        let k := row.recv.buffer.len.val + (p - row.recv.next.val)
+        let b := ringByteAt lwB row.recv.buffer k
+        (recvOctets inc.agreed inc.proto).held.lookup (UInt32.ofNat p) = some b ∧
+        (p - (row.recv.irs.val + 1), b) ∈ acceptedBytes inc.agreed inc.proto
 
 /-- Whether slot `i` currently owns the live (last) incarnation `inc` of record
 `slotRecordId i row`. -/
 def ActiveRowInc {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-    (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg))
+    (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow)
+    (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg))
     (i : Usize) (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
   SlotSome mem s i row ∧
   row.state ≠ .Closed ∧
   (cs (slotRecordId i row)).getLast? = some inc ∧
-  RowMatchesInc row inc
+  RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc
 
 /-- Whether some active non-Closed slot in `s` owns incarnation `inc` of record `nm`. -/
 def ActiveRowOwns {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-    (s : Tcp M Bf Rn Rw Ow) (nm : Nat) (inc : Inc Msg) : Prop :=
+    (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow)
+    (l : List (CallsEv Msg)) (nm : Nat) (inc : Inc Msg) : Prop :=
   ∃ i row, SlotSome mem s i row ∧ row.state ≠ .Closed ∧
-    slotRecordId i row = nm ∧ RowMatchesInc row inc
+    slotRecordId i row = nm ∧ RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc
 
 /-- Group 1 (`rows`): Per-slot buffer/ring/run-table well-formedness, SACK
 scoreboard `RunsInv` (`Apart` + `[una, max]`), sequence liftoff bounds
 (`CYCLE..LIMIT`), cached `tx_base_sum`/`tx_max_len`, `TcpLayerSegmentFin` FIN
-offset (`at' = una + buf.len`), 1-to-1 link to `HostReads` (`cs`), and
-4-tuple / listener uniqueness (`MUST-41`/`MUST-42`). -/
+offset, RTT / idle / shift / window bounds, generation monotonicity, 1-to-1 link
+to `HostReads` (`cs`), and 4-tuple / listener uniqueness (`MUST-41`/`MUST-42`). -/
 structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config)
     (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg))
     (l : List (CallsEv Msg)) : Prop where
-  count_ge : ∀ n, mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n →
+  count_ok : ∃ n, mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n ∧
     config.connections.val ≤ n.val
+  gen_mono : ∀ i row g, SlotSome mem s i row →
+    tcpNameId { row := i, generation := g } ∈ names (toHostLog l) →
+    g.val ≤ row.generation.val
   slot_wf : ∀ i row, SlotSome mem s i row →
     RingWf (bufLaw laws) row.recv.buffer ∧
     RingWf (bufLaw laws) row.send.buffer ∧
@@ -317,15 +475,19 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     config.runs.val ≤ ((runsLaw laws).view row.sacked.rows).length ∧
     TcpLayerSackInv.SackBoardInv (runsLaw laws) row ∧
     TcpLayerSackInv.RunsInv (runsLaw laws) row.recv.early row.recv.next.val
-      (seq.LIMIT.val + 1073741824) ∧
+      (min row.recv.edge.val
+        (row.recv.next.val +
+          (((bufLaw laws).view row.recv.buffer.storage).length - row.recv.buffer.len.val))) ∧
     row.ack_delay_ms.val ≤ 200 ∧
     row.challenge.count.val ≤ row.challenge.limit.val ∧
     (row.state = .Closed →
-      row.owes = false ∧ row.timers.wake = seq.FAR ∧
+      row.owes = (match row.reset with | conn.Reset.None => false | conn.Reset.Owed .. => true) ∧
+      row.timers.wake = seq.FAR ∧
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0) ∧
     (row.state = .Listen →
       row.timers.wake = seq.FAR ∧
-      ∃ inc, (cs (slotRecordId i row)).getLast? = some inc ∧ RowMatchesInc row inc ∧
+      ∃ inc, (cs (slotRecordId i row)).getLast? = some inc ∧
+        RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc ∧
         row.generation.val > 0) ∧
     (HasFourTuple row.state →
       seq.CYCLE.val ≤ row.send.iss.val ∧
@@ -335,18 +497,36 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       row.send.max.val < seq.LIMIT.val ∧
       row.send.max.val - row.send.una.val ≤ 1073741826 ∧
       row.send.window.val ≤ 1073741824 ∧
+      row.send.max_window.val < 1073741824 ∧
+      row.agreed.send_shift.val ≤ 14 ∧
+      row.agreed.receive_shift.val ≤ 14 ∧
       seq.CYCLE.val ≤ row.recv.irs.val ∧
       row.recv.irs.val ≤ row.recv.next.val ∧
       row.recv.next.val ≤ row.recv.edge.val ∧
+      row.recv.edge.val - row.recv.next.val ≤ 1073741824 ∧
       row.recv.edge.val < seq.LIMIT.val + 1073741824 ∧
+      (RttProofs.config row.rtt_config).Valid ∧
+      (RttProofs.tcp row.rtt).Bounded ∧
+      1000 ≤ row.rtt.rto.val ∧ row.rtt.rto.val ≤ 60000 ∧
+      (row.keep_alive_ms = seq.FAR ∨
+        (1 ≤ row.keep_alive_ms.val ∧ row.keep_alive_ms.val ≤ seq.FAR.val / 4)) ∧
+      (row.user_timeout_ms = seq.FAR ∨
+        (1 ≤ row.user_timeout_ms.val ∧ row.user_timeout_ms.val ≤ seq.FAR.val / 4)) ∧
+      (row.idle = conn.Idle.Off ↔
+        (row.keep_alive_ms = seq.FAR ∧ row.user_timeout_ms = seq.FAR)) ∧
+      row.keep_alive_from.val ≤ row.now.val ∧
+      row.outstanding_since.val ≤ row.now.val ∧
+      row.last_heard.val ≤ row.now.val ∧
       TxChecksumAndMtuOk row ∧
-      CongestionWf row.congestion row.cc.cubic row.send.iss ∧
+      CongestionWf row.congestion row.cc.cubic ∧
       (∀ at' : U64, row.send.fin = conn.Fin.Sent at' →
-        at'.val = row.send.una.val + row.send.buffer.len.val) ∧
-      ∃ inc, (cs (slotRecordId i row)).getLast? = some inc ∧ RowMatchesInc row inc ∧
+        (row.send.una.val ≤ at'.val → at'.val = textStart row + row.send.buffer.len.val) ∧
+        (at'.val < row.send.una.val → row.send.buffer.len.val = 0)) ∧
+      ∃ inc, (cs (slotRecordId i row)).getLast? = some inc ∧
+        RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc ∧
         row.generation.val > 0)
   closed_inc_ended : ∀ nm ∈ names (toHostLog l), ∀ inc ∈ cs nm,
-    ¬ ActiveRowOwns mem s nm inc → ended inc.proto = true
+    ¬ ActiveRowOwns mem laws s l nm inc → ended inc.proto = true
   unique_tcb : ∀ i j r1 r2, i ≠ j →
     SlotSome mem s i r1 → SlotSome mem s j r2 →
     HasFourTuple r1.state → HasFourTuple r2.state → r1.ends ≠ r2.ends
@@ -358,38 +538,45 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-! ## Group 2 (`NotBeforeInv`): Timer lower bounds & `timers.wake` exactness -/
 
-/-- Whether a row's idle timer (`keep_alive` or `user_timeout`) is validly armed
-(Carbon Showstopper C-2: never fires as a no-op re-arm). -/
+/-- Whether a row's idle timer (`keep_alive` or `user_timeout`) is validly armed,
+matching `layers/tcp/src/alive.rs` (`arm_idle` / `user_timeout_deadline`). -/
 def IdleEligibleOrUserTimeoutActive {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
   row.idle = conn.Idle.On ∧
   ((row.keep_alive_at ≠ seq.FAR ∧
+      row.keep_alive_ms ≠ seq.FAR ∧
+      row.keep_alive_owed = conn.KeepAlive.No ∧
       (row.state = .Established ∨ row.state = .CloseWait ∨ row.state = .FinWait2) ∧
       row.send.max = row.send.una) ∨
    (row.user_timeout_at ≠ seq.FAR ∧
+      row.user_timeout_ms ≠ seq.FAR ∧
       HasFourTuple row.state ∧
-      row.state ≠ .SynSent ∧ row.state ≠ .SynReceived ∧
-      ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)))
+      ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes ∧
+         row.state ≠ .SynSent ∧ row.state ≠ .SynReceived) ∧
+      (row.send.una.val < row.send.max.val ∨
+       (row.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.probes_unanswered.val))))
 
 /-- Group 2 (`notBefore`): Lower bounds on armed timers (RTO floor, persist floor,
-exact `TIME-WAIT = anchor + 2 * mslMs`, positive eligible idle timer, and exact
-`timers.wake = min` across all 5 deadlines). -/
+exact `TIME-WAIT = min (anchor + 2 * mslMs) FAR`, positive eligible idle timer,
+and exact `timers.wake = min` across all 5 deadlines). -/
 structure NotBeforeInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-    (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) : Prop where
-  rto_floor : ∀ i row inc, ActiveRowInc mem s cs i row inc →
+    (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow)
+    (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) : Prop where
+  rto_floor : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
     row.timers.retransmit ≠ seq.FAR →
     ∃ t_arm, t_arm ≤ row.now.val ∧
-      t_arm + max 1000 row.rtt.rto.val ≤ row.timers.retransmit.val
-  persist_floor : ∀ i row inc, ActiveRowInc mem s cs i row inc →
+      min (t_arm + max 1000 row.rtt.rto.val) seq.FAR.val ≤ row.timers.retransmit.val
+  persist_floor : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
     row.timers.persist ≠ seq.FAR →
     ∃ t_arm, t_arm ≤ row.now.val ∧
-      t_arm + 1 ≤ row.timers.persist.val
-  time_wait_exact : ∀ i row inc, ActiveRowInc mem s cs i row inc →
+      min (t_arm + 1) seq.FAR.val ≤ row.timers.persist.val
+  time_wait_exact : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
     row.state = .TimeWait →
-    row.timers.time_wait.val = TcpProtoSpec.twAnchor inc.agreed inc.proto + 2 * TcpProtoSpec.mslMs
+    row.timers.time_wait.val =
+      min (TcpProtoSpec.twAnchor inc.agreed inc.proto + 2 * TcpProtoSpec.mslMs) seq.FAR.val
   idle_positive_and_eligible : ∀ i row, SlotSome mem s i row →
     row.timers.idle ≠ seq.FAR →
     IdleEligibleOrUserTimeoutActive row ∧
-    row.now.val < row.timers.idle.val
+    ∃ t_arm, t_arm ≤ row.now.val ∧ t_arm < row.timers.idle.val
   timers_wake_eq : ∀ i row, SlotSome mem s i row →
     row.timers.wake.val =
       min row.timers.retransmit.val
@@ -399,38 +586,49 @@ structure NotBeforeInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow
 
 /-! ## Group 3 (`DueInv`): Liveness & obligation tracking -/
 
-/-- Group 3 (`due`): Every pending RFC obligation (owed replies, delayed ACK
-deadline `< rx_t + 500`, unacked RTO, gated ZWP persist/RTO, queued FIN,
-pending abort reset, pending upward report) is armed or immediately ready. -/
+/-- Group 3 (`due`): Every pending RFC obligation (owed replies, active-open
+initial `<SYN>`, delayed ACK deadline `< rx.t + 500` or `AckDeferredBelow`,
+unacked RTO, gated ZWP persist/RTO, queued FIN, pending abort reset, pending
+upward report) is armed or immediately ready to emit (`row.plan ≠ Nothing`). -/
 structure DueInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-    (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) : Prop where
-  owed_conn_replies : ∀ i row inc, ActiveRowInc mem s cs i row inc →
+    (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow)
+    (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) : Prop where
+  owed_conn_replies : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
     TcpProtoSpec.owedReplies inc.agreed inc.proto ≠ [] →
     RowReadyOrDeferred row
-  ack_deadline_armed : ∀ i row inc idx rx, ActiveRowInc mem s cs i row inc →
+  active_open_syn_due : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
+    row.state = .SynSent → row.send.next = row.send.iss →
+    RowReadyOrDeferred row
+  ack_deadline_armed : ∀ i row inc idx rx, ActiveRowInc mem laws s cs l i row inc →
     inc.proto[idx]? = some (.received rx) →
     TcpProtoSpec.needsAck inc.agreed (inc.proto.take idx) rx = true →
     (∀ k tx, idx < k → inc.proto[k]? = some (.sent tx) →
       TcpProtoSpec.acksRx inc.agreed (inc.proto.take idx) rx tx = false) →
-    RowReadyOrDeferred row ∨
-      (row.timers.ack ≠ seq.FAR ∧ row.timers.ack.val < rx.t + TcpProtoSpec.ackDelayMs)
-  unacked_rto_armed : ∀ i row inc t0, ActiveRowInc mem s cs i row inc →
+    row.state ≠ .Closed ∧ row.state ≠ .Listen ∧ row.state ≠ .SynSent ∧
+    ((row.ack_owed = true ∧ row.owes = true) ∨
+     (row.ack_owed = true ∧ (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∧
+       AckDeferredBelow l (slotRecordId i row) rx) ∨
+     (row.timers.ack ≠ seq.FAR ∧ row.timers.ack.val < rx.t + TcpProtoSpec.ackDelayMs))
+  unacked_rto_armed : ∀ i row inc t0, ActiveRowInc mem laws s cs l i row inc →
     TcpProtoSpec.earliestOutstanding inc.agreed inc.proto = some t0 →
-    row.send.una.val < row.send.next.val ∧
-    (RowReadyOrDeferred row ∨ row.timers.retransmit ≠ seq.FAR)
-  zwp_armed : ∀ i row inc b, ActiveRowInc mem s cs i row inc →
+    row.send.una.val < row.send.max.val ∧
+    (RowReadyOrDeferred row ∨ row.timers.retransmit ≠ seq.FAR ∨
+      seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val)
+  zwp_armed : ∀ i row inc b, ActiveRowInc mem laws s cs l i row inc →
     TcpProtoSpec.peerAckWindow inc.agreed inc.proto = some (b, 0) →
     0 < row.send.buffer.len.val →
     (row.send.una = row.send.next →
-      RowReadyOrDeferred row ∨ row.timers.persist ≠ seq.FAR) ∧
+      RowReadyOrDeferred row ∨ row.timers.persist ≠ seq.FAR ∨
+        seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val) ∧
     (row.send.una.val < row.send.next.val →
-      RowReadyOrDeferred row ∨ row.timers.retransmit ≠ seq.FAR)
-  fin_queued_progress : ∀ i row inc, ActiveRowInc mem s cs i row inc →
+      RowReadyOrDeferred row ∨ row.timers.retransmit ≠ seq.FAR ∨
+        seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val)
+  fin_queued_progress : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
     row.send.fin = conn.Fin.Queued →
     RowReadyOrDeferred row ∨ 0 < row.send.buffer.len.val
   pending_reset_tracked : ∀ i row, SlotSome mem s i row →
-    row.reset ≠ conn.Reset.None → RowReadyOrDeferred row
-  pending_report_pullable : ∀ i row inc, ActiveRowInc mem s cs i row inc →
+    row.reset ≠ conn.Reset.None → row.owes = true
+  pending_report_pullable : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
     ¬ TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig inc.agreed
         (entries inc.log) (inc.start == .reopened) →
     row.reports.pending = true ∧ s.reports_owed = true
@@ -438,28 +636,30 @@ structure DueInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 /-! ## Group 4 (`CleanAt`) & `HostWakeEq` -/
 
 /-- Group 4 (`clean`): Holds after `prepare s now = ok (none, s')` and
-`pull s' now = ok (.Nothing, _)`: the owed-reset ring is empty (unconditionally
-guaranteed by 3-step `choose_len`), no row has a pending report, and every
-non-Closed non-deferred row has `owes = false`, `reset = .None`, and
-`now < timers.wake`. -/
+`pull s' now = ok (.Nothing, _)`: the owed-reset ring is empty, no row has a
+pending report, and every non-Closed non-deferred row has `owes = false`,
+`reset = .None`, and `max s.clock now < timers.wake`. -/
 def CleanAt {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) (now : U64) : Prop :=
   s.owed_len = 0#usize ∧
   (∀ i row, SlotSome mem s i row → row.reports.pending = false) ∧
   (∀ i row, SlotSome mem s i row → row.state ≠ .Closed →
     (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 →
-    row.owes = false ∧ row.reset = conn.Reset.None ∧ now.val < row.timers.wake.val)
+    row.owes = false ∧ row.reset = conn.Reset.None ∧
+    max s.clock.val now.val < row.timers.wake.val)
 
 /-- Exact wake characterization of `Tcp.earliest` (matching `Layer.wake` in
 `layers/tcp/src/lib.rs`, including Form 2 `DEFERRED_OWED` / `COLD_DEFERRED`
-clamping strictly past `deferred_at`). -/
+clamping strictly past `deferred_at` and near-`U64.max` saturation guard). -/
 def HostWakeEq {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) (w : U64) : Prop :=
   (tcpTakes mem).LayerInst.wake s = ok w ∧
   (w = seq.FAR →
     s.owed_len = 0#usize ∧
-    s.deferred_mask = 0#u8 ∧
-    ∀ i row, SlotSome mem s i row → row.timers.wake = seq.FAR) ∧
+    (s.deferred_mask &&& DEFERRED_OWED) = 0#u8 ∧
+    ∀ i row, SlotSome mem s i row →
+      row.timers.wake = seq.FAR ∧
+      (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0) ∧
   (s.deferred_mask ≠ 0#u8 →
     (∀ i row, SlotSome mem s i row →
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 →
@@ -469,7 +669,7 @@ def HostWakeEq {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-! ## Top-level frozen relational invariant `TcpTopInv` / `TcpTopRel` -/
 
-/-- Frozen 4-group relational invariant for `Tcp` over `HostCalls.form`. -/
+/-- Frozen v2 4-group relational invariant for `Tcp` over `HostCalls.form`. -/
 structure TcpTopInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config)
     (key : Std.Array U8 32#usize)
@@ -480,8 +680,8 @@ structure TcpTopInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   witness    : ∃ cs,
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs ∧
     RowsInv mem laws config s cs l ∧
-    NotBeforeInv mem s cs ∧
-    DueInv mem s cs
+    NotBeforeInv mem laws s cs l ∧
+    DueInv mem laws s cs l
 
 /-- Relation alias passed to `MeetsRfc`. -/
 abbrev TcpTopRel {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
@@ -516,9 +716,10 @@ theorem finAt_of_rowsInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     ∀ at' : U64, row.send.fin = conn.Fin.Sent at' →
       row.send.una.val ≤ at'.val →
       row.send.una.val + row.send.buffer.len.val ≤ at'.val := by
-  intro at' hfin _
+  intro at' hfin hle
   have hwf := (hrows.slot_wf i row hslot).2.2.2.2.2.2.2.2.2.2.2.2 hft
-  have heq := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.1 at' hfin
+  have heq := (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 at' hfin).1 hle
+  unfold textStart at heq
   omega
 
 end TcpLayerTopInv

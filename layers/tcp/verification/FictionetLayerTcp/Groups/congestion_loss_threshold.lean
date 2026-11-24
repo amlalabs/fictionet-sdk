@@ -50,7 +50,7 @@ def congestion.held
   let i ← congestion.loss_threshold flight c.mss
   let i1 ← seq.min64 c.ssthresh i
   let i2 ← 3#u64 * c.mss
-  let i3 ← i1 + i2
+  let i3 ← lift (core.num.U64.saturating_add i1 i2)
   let i4 ← seq.min64 c.cwnd i3
   ok { c with cwnd := i4, ssthresh := i1 }
 
@@ -62,7 +62,7 @@ def congestion.duplicate_ack
   (next : Std.U64) :
   Result (congestion.Congestion × conn.Resend)
   := do
-  let i ← c.duplicate_acks + 1#u64
+  let i ← lift (core.num.U64.saturating_add c.duplicate_acks 1#u64)
   let b ←
     match c.recovery with
     | congestion.Recovery.None => ok false
@@ -70,7 +70,7 @@ def congestion.duplicate_ack
     | congestion.Recovery.Timeout => ok false
   if b
   then
-    let i1 ← c.cwnd + c.mss
+    let i1 ← lift (core.num.U64.saturating_add c.cwnd c.mss)
     ok ({ c with cwnd := i1, duplicate_acks := i }, conn.Resend.No)
   else
     if i = 3#u64
@@ -80,7 +80,7 @@ def congestion.duplicate_ack
       then
         let threshold ← congestion.loss_threshold flight c.mss
         let i1 ← 3#u64 * c.mss
-        let i2 ← threshold + i1
+        let i2 ← lift (core.num.U64.saturating_add threshold i1)
         let i3 ← seq.sub0 next 1#u64
         ok
           ({

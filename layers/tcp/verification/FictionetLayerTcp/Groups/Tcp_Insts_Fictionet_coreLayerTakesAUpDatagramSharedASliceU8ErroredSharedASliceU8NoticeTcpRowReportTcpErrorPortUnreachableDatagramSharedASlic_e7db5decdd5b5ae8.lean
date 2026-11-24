@@ -34,14 +34,14 @@ def
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (_now : Std.U64) :
+  (now : Std.U64) :
   Result ((fictionet_core.layer.Pulled (fictionet_interface_streams.Notice
     fictionet_interface_streams.tcp.TcpRowReport
     fictionet_interface_streams.tcp.TcpError)) × (Tcp M Clause0_Buffer
     Clause0_Runs Clause0_Rows Clause0_Owed))
   := do
   if self.reports_owed
-  then Tcp.pull_report memoryMemoryInst self
+  then Tcp.pull_report_at memoryMemoryInst self now
   else ok (fictionet_core.layer.Pulled.Nothing, self)
 
 end fictionet_layer_tcp

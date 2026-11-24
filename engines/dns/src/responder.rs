@@ -1,0 +1,282 @@
+//! The DNS server: an authoritative responder for the zones it holds
+//! (RFC 1034 section 4.3.2, RFC 1035, RFC 2181, RFC 2308, RFC 4592,
+//! RFC 6672), answering over UDP with truncation and over TCP (RFC 1035
+//! section 4.2, RFC 7766), with EDNS (RFC 6891) and the Blocked extended
+//! error for names it refuses to resolve (RFC 8914).
+//!
+//! No I/O and no allocation. The zones, their records, the blocked names
+//! and every octet they hold live in arenas the caller hands over once
+//! ([`Arenas`]), sized by [`layout`] from the [`Limits`] it wants. A query
+//! is read in place by the codec's reader (`ReadMessage`), answered from
+//! the zones, and the reply is written by the codec's encoder
+//! (`Message::emitter`) into the caller's buffer.
+//!
+//! The zone data is kept valid as it is added: every zone has its SOA and
+//! NS records at its origin (RFC 1035 section 4.2.1, RFC 2181 section
+//! 6.1), a CNAME owner holds no other data (RFC 1034 section 3.6.2, RFC
+//! 2181 section 10.1), nothing is below a DNAME (RFC 6672 section 2.4),
+//! the TTLs of an RRSet are equal (RFC 2181 section 5.2), and a name's data
+//! is in one zone only (RFC 2181 section 6).
+
+pub mod names;
+mod read;
+mod resolve;
+mod store;
+pub use store::Data;
+pub mod stream;
+mod write;
+
+use fictionet_proto_dns::dns_message::{Record, Scratch};
+
+/// One zone: where its origin's name is in the octets arena, and its class.
+/// The zone's SOA record is row `soa` of the record arena.
+#[derive(Clone, Copy, Debug)]
+pub struct ZoneRow {
+    pub origin: usize,
+    pub origin_len: usize,
+    pub class: u16,
+    pub soa: usize,
+}
+
+impl ZoneRow {
+    /// The value of a row not yet written.
+    pub const EMPTY: Self = Self {
+        origin: 0,
+        origin_len: 0,
+        class: 0,
+        soa: 0,
+    };
+}
+
+/// One resource record of a zone (RFC 1035 section 3.2.1): its zone, where
+/// its owner name and its RDATA are in the octets arena, and its fixed
+/// fields. Names in the RDATA are in line.
+#[derive(Clone, Copy, Debug)]
+pub struct RecordRow {
+    pub zone: usize,
+    pub owner: usize,
+    pub owner_len: usize,
+    pub kind: u16,
+    pub class: u16,
+    pub ttl: u32,
+    pub data: usize,
+    pub data_len: usize,
+}
+
+impl RecordRow {
+    /// The value of a row not yet written.
+    pub const EMPTY: Self = Self {
+        zone: 0,
+        owner: 0,
+        owner_len: 0,
+        kind: 0,
+        class: 0,
+        ttl: 0,
+        data: 0,
+        data_len: 0,
+    };
+}
+
+/// A name the server will not resolve, with every name below it: where it
+/// is in the octets arena.
+#[derive(Clone, Copy, Debug)]
+pub struct BlockedRow {
+    pub name: usize,
+    pub len: usize,
+}
+
+impl BlockedRow {
+    /// The value of a row not yet written.
+    pub const EMPTY: Self = Self { name: 0, len: 0 };
+}
+
+/// Every arena of one server, named by one type.
+pub trait Memory: Sized {
+    /// The zones.
+    type Zones: AsRef<[ZoneRow]> + AsMut<[ZoneRow]>;
+    /// The records of every zone.
+    type Records: AsRef<[RecordRow]> + AsMut<[RecordRow]>;
+    /// The blocked names.
+    type Blocked: AsRef<[BlockedRow]> + AsMut<[BlockedRow]>;
+    /// The names and RDATA of the zones and the blocked names.
+    type Octets: AsRef<[u8]> + AsMut<[u8]>;
+    /// The names and RDATA of one reply, before it is encoded.
+    type Stage: AsRef<[u8]> + AsMut<[u8]>;
+    /// The records of one reply, before it is encoded.
+    type Sections: AsRef<[Record]> + AsMut<[Record]>;
+}
+
+/// How much the server holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limits {
+    pub zones: usize,
+    pub records: usize,
+    pub blocked: usize,
+    /// Octets of names and RDATA, over all zones and blocked names.
+    pub octets: usize,
+    /// Records one reply may carry. A reply that would need more is
+    /// answered SERVFAIL with no data (RFC 1035 section 4.1.1: "the name
+    /// server was unable to process this query").
+    pub reply_records: usize,
+}
+
+/// What [`Limits`] need: the rows and octets of each arena.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Layout {
+    pub zones: usize,
+    pub records: usize,
+    pub blocked: usize,
+    pub octets: usize,
+    pub stage: usize,
+    pub sections: usize,
+}
+
+/// What `limits` need. A reply's records are copies of zone records, each
+/// at most once, and of records it makes: a CNAME from a DNAME (RFC 6672
+/// section 3.2, two names) or a record whose owner a wildcard gives (RFC
+/// 4592 section 2.1, one name). Each of those takes at most two names of
+/// [`names::NAME_MAX`] octets beside its zone record's octets; the
+/// question's name, the OPT record and its option take the rest.
+#[must_use]
+pub const fn layout(limits: &Limits) -> Layout {
+    Layout {
+        zones: limits.zones,
+        records: limits.records,
+        blocked: limits.blocked,
+        octets: limits.octets,
+        stage: limits.octets + limits.reply_records * 2 * names::NAME_MAX + STAGE_FIXED,
+        sections: limits.reply_records + 1,
+    }
+}
+
+/// Octets of a staged reply beside its records: the question's name and
+/// the OPT record's owner and option.
+const STAGE_FIXED: usize = names::NAME_MAX + 16;
+
+/// One value of each arena of `M`, handed to the server once.
+pub struct Arenas<M: Memory> {
+    pub zones: M::Zones,
+    pub records: M::Records,
+    pub blocked: M::Blocked,
+    pub octets: M::Octets,
+    pub stage: M::Stage,
+    pub sections: M::Sections,
+}
+
+/// The server's settings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Config {
+    /// The UDP payload size the server offers in its OPT record (RFC 6891
+    /// section 6.2.3): at least 512.
+    pub udp_payload: u16,
+}
+
+/// The transport a query came on (RFC 7766 section 5: the reply goes back
+/// on the same one).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Transport {
+    Udp,
+    Tcp,
+}
+
+/// Whether a name that does not exist is answered at once, or handed to
+/// the caller first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ask {
+    /// Answer NXDOMAIN (RFC 1034 section 4.3.2 step 3c).
+    Never,
+    /// Hand the name to the caller ([`Outcome::Missing`]), which may add
+    /// data for it and ask again.
+    Missing,
+}
+
+/// What one query did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    /// No reply: not a query (RFC 1035 section 4.1.1, QR set), shorter than
+    /// a header, or an output buffer too small for the reply.
+    Dropped,
+    /// Send the first `length` octets of the output buffer back on the
+    /// transport and between the endpoints the query came on.
+    Reply { length: usize },
+    /// The name in the first `length` octets of the output buffer does not
+    /// exist (asked with [`Ask::Missing`]). Nothing was answered.
+    Missing { length: usize },
+}
+
+/// Why data was not added.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    /// An arena is full.
+    NoRoom,
+    /// A name is not one valid uncompressed name.
+    Name,
+    /// The RDATA is not valid for its TYPE, or the TYPE, CLASS or TTL may
+    /// not be held in a zone.
+    Data,
+    /// No such zone.
+    Zone,
+    /// The owner is not in the zone, or is in another zone.
+    Outside,
+    /// The data would break a rule of the zone: CNAME exclusivity, nothing
+    /// below a DNAME, one SOA, one NXT (RFC 2181 sections 5.3.2, 10.1, RFC
+    /// 6672 section 2.4).
+    Conflict,
+    /// The record's TTL differs from its RRSet's (RFC 2181 section 5.2).
+    Ttl,
+    /// The name is blocked, or data exists where a block was asked.
+    Blocked,
+}
+
+/// The server.
+pub struct Server<M: Memory> {
+    zones_len: usize,
+    records_len: usize,
+    blocked_len: usize,
+    octets_len: usize,
+    config: Config,
+    arenas: Arenas<M>,
+    scratch: Scratch,
+}
+
+impl<M: Memory> Server<M> {
+    /// A server holding no zones. `None` when the offered UDP payload size
+    /// is below 512 (RFC 6891 section 6.2.3), the sections arena has room
+    /// for no record or for more than a header counts (65,535, RFC 1035
+    /// section 4.1.1), or the stage arena is smaller than [`layout`] asks
+    /// for the octets and sections arenas given.
+    pub fn new(config: Config, arenas: Arenas<M>) -> Option<Self> {
+        if config.udp_payload < 512 {
+            return None;
+        }
+        let octets = arenas.octets.as_ref().len();
+        let sections = arenas.sections.as_ref().len();
+        if (sections < 2) | (sections > 65536) {
+            return None;
+        }
+        let reply_records = sections - 1;
+        let stage = octets + reply_records * 2 * names::NAME_MAX + STAGE_FIXED;
+        if arenas.stage.as_ref().len() < stage {
+            return None;
+        }
+        Some(Self {
+            zones_len: 0,
+            records_len: 0,
+            blocked_len: 0,
+            octets_len: 0,
+            config,
+            arenas,
+            scratch: Scratch::new(),
+        })
+    }
+
+    /// The zones held.
+    pub fn zones(&self) -> usize {
+        self.zones_len
+    }
+
+    /// The records held, over all zones.
+    pub fn records(&self) -> usize {
+        self.records_len
+    }
+}

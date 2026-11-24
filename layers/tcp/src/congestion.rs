@@ -132,13 +132,13 @@ pub const fn open_ack(c: Congestion, bytes: u64, una: u64, next: u64) -> Congest
         return out;
     }
     if c.cwnd < c.ssthresh {
-        out.cwnd = c.cwnd + min64(bytes, c.mss);
+        out.cwnd = c.cwnd.saturating_add(min64(bytes, c.mss));
         return out;
     }
     if una < c.round_end {
         return out;
     }
-    out.cwnd = c.cwnd + min64(bytes, c.mss);
+    out.cwnd = c.cwnd.saturating_add(min64(bytes, c.mss));
     out.round_end = next;
     out
 }
@@ -164,11 +164,11 @@ pub const fn recovery_ack(c: Congestion, bytes: u64, ack: u64) -> Congestion {
         return out;
     }
     if matches!(c.repair, Repair::Sack) {
-        out.cwnd = c.cwnd + c.mss;
+        out.cwnd = c.cwnd.saturating_add(c.mss);
         return out;
     }
     let back = if bytes >= c.mss { c.mss } else { 0 };
-    out.cwnd = sub0(c.cwnd, bytes) + back;
+    out.cwnd = sub0(c.cwnd, bytes).saturating_add(back);
     out
 }
 
@@ -182,7 +182,7 @@ pub const fn recovery_ack(c: Congestion, bytes: u64, ack: u64) -> Congestion {
 #[must_use]
 pub const fn sack_window(c: Congestion, flight: u64, pipe: u64) -> Congestion {
     let mut out = c;
-    out.cwnd = min64(c.cwnd, c.ssthresh + sub0(flight, pipe));
+    out.cwnd = min64(c.cwnd, c.ssthresh.saturating_add(sub0(flight, pipe)));
     out
 }
 
@@ -218,9 +218,9 @@ pub const fn duplicate_ack(
     next: u64,
 ) -> (Congestion, Resend) {
     let mut out = c;
-    out.duplicate_acks = c.duplicate_acks + 1;
+    out.duplicate_acks = c.duplicate_acks.saturating_add(1);
     if matches!(c.recovery, Recovery::Fast) {
-        out.cwnd = c.cwnd + c.mss;
+        out.cwnd = c.cwnd.saturating_add(c.mss);
         return (out, Resend::No);
     }
     if out.duplicate_acks == 3 {
@@ -228,7 +228,7 @@ pub const fn duplicate_ack(
             let threshold = loss_threshold(flight, c.mss);
             out.recovery = Recovery::Fast;
             out.ssthresh = threshold;
-            out.cwnd = threshold + 3 * c.mss;
+            out.cwnd = threshold.saturating_add(3 * c.mss);
             out.recover = sub0(next, 1);
             return (out, Resend::First);
         }
@@ -246,7 +246,7 @@ pub const fn duplicate_ack(
 pub const fn held(c: Congestion, flight: u64) -> Congestion {
     let mut out = c;
     out.ssthresh = min64(c.ssthresh, loss_threshold(flight, c.mss));
-    out.cwnd = min64(c.cwnd, out.ssthresh + 3 * c.mss);
+    out.cwnd = min64(c.cwnd, out.ssthresh.saturating_add(3 * c.mss));
     out
 }
 
@@ -668,7 +668,7 @@ pub const fn cubic_duplicate_ack(
     next: u64,
 ) -> (Congestion, Cubic, Resend) {
     let mut out = c;
-    out.duplicate_acks = c.duplicate_acks + 1;
+    out.duplicate_acks = c.duplicate_acks.saturating_add(1);
     if matches!(c.recovery, Recovery::Fast) {
         out.cwnd = min64(c.cwnd.saturating_add(c.mss), LARGEST_WINDOW);
         return (out, cb, Resend::No);

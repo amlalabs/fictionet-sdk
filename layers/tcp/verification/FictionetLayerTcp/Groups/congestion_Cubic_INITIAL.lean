@@ -11,7 +11,6 @@ public import FictionetLayerTcp.Groups.conn_Scaling
 public import FictionetLayerTcp.Groups.conn_Ecn
 public import FictionetLayerTcp.Groups.conn_Sack
 public import FictionetLayerTcp.Groups.conn_Stamps
-public import FictionetLayerTcp.Groups.conn_CloseReport
 public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.conn_Isn
@@ -39,7 +38,6 @@ public import FictionetLayerTcp.Groups.output_shift_for_loop
 public import FictionetLayerTcp.Groups.conn_EcnState_OFF
 public import FictionetLayerTcp.Groups.conn_RecvCold_EMPTY
 public import FictionetLayerTcp.Groups.conn_SendCold_EMPTY
-public import FictionetLayerTcp.Groups.conn_IcmpReport_NONE
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -107,7 +105,9 @@ def user.Conn.start_sending
   let i1 ← output.shift_for i
   let tc ← fictionet_core.rtt.TcpConfig.Insts.CoreDefaultDefault.default
   let t ← fictionet_core.rtt.Tcp.new tc
-  let c ← congestion.Congestion.new conn.DEFAULT_MSS_V4
+  let c ←
+    congestion.Congestion.opened conn.DEFAULT_MSS_V4 self1.send.iss
+      congestion.Repair.Partial
   let i2 ← lift (~~~ conn.COLD_DEFERRED)
   let i3 ← lift (self1.cold_mask &&& i2)
   let self2 ←
@@ -160,16 +160,6 @@ def user.Conn.start_sending
                 negative_advice_owed := false
             },
           karn := { self1.karn with active := false },
-          reports :=
-            {
-              self1.reports
-                with
-                close := conn.CloseReport.None,
-                urgent := false,
-                icmp := conn.IcmpReport.NONE,
-                r1 := false,
-                pending := false
-            },
           ecn := { conn.EcnState.OFF with enabled := self1.ecn.enabled },
           send_cold := conn.SendCold.EMPTY,
           sacked := r,

@@ -3,9 +3,6 @@ module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_lines_Row
 public import FictionetProtoHttp1.Groups.http1_lines_Row_EMPTY
-public import FictionetProtoHttp1.Groups.http1_field_list_loop
-public import FictionetProtoHttp1.Groups.http1_send_Range
-public import FictionetProtoHttp1.Groups.http1_send_Cursor
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -30,26 +27,5 @@ def http1.send.single_row
   let i := Slice.len bytes
   let i1 ← lift (UScalar.cast .U32 i)
   ok (Array.make 1#usize [ { http1.lines.Row.EMPTY with value_end := i1 } ])
-
-/-- [fictionet_proto_http1::http1::send::tokens]:
-    Source: 'protocols/http1/src/http1/send.rs' -/
-def http1.send.tokens
-  (bytes : Slice Std.U8) (protocol : Bool) (recipient : Bool) :
-  Result (Option (alloc.vec.Vec http1.send.Range))
-  := do
-  let a ← http1.send.single_row bytes
-  let s ← lift (Array.to_slice a)
-  let (b, members) ←
-    http1.field.list
-      http1.send.TokenMembers.Insts.Fictionet_proto_http1Http1FieldMember bytes
-      s 1#usize
-      {
-        protocol,
-        record := true,
-        ranges := (alloc.vec.Vec.new http1.send.Range)
-      } (¬ recipient)
-  if b
-  then ok (some members.ranges)
-  else ok none
 
 end fictionet_proto_http1

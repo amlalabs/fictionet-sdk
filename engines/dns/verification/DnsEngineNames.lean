@@ -896,4 +896,15 @@ theorem zones_below_rfc (x y : Slice Std.U8) (a b : Std.Usize)
     · rw [hiff, Dns.Name.AtOrBelow, isSuffix_iff_drop]
       simp only [Dns.Name.Equiv, Dns.Name.canon, List.length_map, List.map_drop, hle, true_and]
 
+/-- `zones::labels` reads the labels of a valid name in place: its label
+count (RFC 1035 3.1). -/
+theorem zones_labels_rfc (x : Slice Std.U8) (a : Std.Usize) (n : Dns.Name) (r : Dns.Bytes)
+    (hv : Dns.Name.Valid n)
+    (hx : (x.val.drop a.val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) = Dns.Name.flat n ++ r) :
+    ∃ res, zones.labels x a = ok res ∧ res.val = n.length := by
+  have hn : n.length ≤ Usize.max := by
+    have := name_len_le_255 hv; scalar_tac
+  obtain ⟨res, h, hres⟩ := labels_loop_spec x n a 0#usize r hv.1 (by simp; omega) hx
+  exact ⟨res, by unfold zones.labels; exact h, by simpa using hres⟩
+
 end DnsEngineNames

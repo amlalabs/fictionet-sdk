@@ -1,0 +1,22 @@
+# The program that runs as /init in the difftest's Linux guest: it brings the
+# guest's network up and runs the Linux side of each scenario on the kernel's
+# own sockets, on the commands the host sends over a virtio serial port.
+# Built for x86_64-unknown-linux-musl, so it needs no libraries in the guest.
+[package]
+name = "fictionet-difftest-guest"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "The Linux side of the difftest: /init in a QEMU guest, driving the kernel's TCP/IP on the host's commands."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "difftest-guest"
+path = "src/main.rs"
+
+[dependencies]
+nix = { version = "0.31", features = ["kmod", "mount", "socket", "net", "fs"] }

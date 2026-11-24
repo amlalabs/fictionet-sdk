@@ -236,14 +236,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.cc.cubic = crate::congestion::Cubic::INITIAL;
         self.rtt_config = TcpConfig::default();
         self.rtt = Estimator::new(&self.rtt_config);
-        self.congestion = Congestion::new(DEFAULT_MSS_V4);
+        self.congestion = Congestion::opened(
+            DEFAULT_MSS_V4,
+            self.send.iss,
+            crate::congestion::Repair::Partial,
+        );
         self.reset = Reset::None;
         self.cold_mask &= !COLD_DEFERRED;
-        self.reports.close = CloseReport::None;
-        self.reports.urgent = false;
-        self.reports.icmp = IcmpReport::NONE;
-        self.reports.r1 = false;
-        self.reports.pending = false;
         self.start_idle();
         self.refresh_cold_mask();
     }
@@ -285,10 +284,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// `RemoteSocketUnspecified` for a remote address or port of zero;
     /// `InvalidRemote` for a broadcast or multicast remote (MUST-46).
     pub fn open_active(&mut self, ends: Ends, now: u64) -> Result<(), CallError> {
-        self.owes = true;
         if let Some(e) = self.open_active_refusal(&ends) {
             return Err(e);
         }
+        self.owes = true;
         self.ends = ends;
         self.tx_base_sum = segment::pseudo_const(&ends.network)
             + u64::from(ends.local_port)
@@ -298,10 +297,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.generation = self.generation.wrapping_add(1);
         self.now = now;
         self.start_sending();
+        self.reports.close = CloseReport::None;
+        self.reports.urgent = false;
+        self.reports.icmp = IcmpReport::NONE;
+        self.reports.r1 = false;
+        self.reports.pending = false;
         let mss = Self::mss_for(&ends.network);
         self.agreed.receive_mss = mss.0;
         self.agreed.send_mss = mss.1;
-        self.congestion = Congestion::new(mss.1);
+        self.congestion =
+            Congestion::opened(mss.1, self.send.iss, crate::congestion::Repair::Partial);
         self.recv.edge = CYCLE;
         self.recv.next = CYCLE;
         self.recv_cold.consumed = CYCLE;
@@ -389,10 +394,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// FIN; `ConnectionDoesNotExist` in CLOSED; `RemoteSocketUnspecified`
     /// in LISTEN.
     pub fn send(&mut self, data: &[u8]) -> Result<usize, CallError> {
-        self.owes = true;
         if let Some(e) = self.send_refusal() {
             return Err(e);
         }
+        self.owes = true;
         Ok(self.send.buffer.write(data))
     }
 
@@ -474,7 +479,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// `ConnectionDoesNotExist` in CLOSED, and `ConnectionClosing` after
     /// an earlier CLOSE.
     pub const fn close(&mut self) -> Result<(), CallError> {
-        self.owes = true;
         if let Some(e) = self.close_refusal() {
             return Err(e);
         }
@@ -491,16 +495,21 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             }
             State::SynReceived => {
                 self.send.fin = Fin::Queued;
+                self.owes = true;
                 if self.send.buffer.len == 0 {
                     self.state = State::FinWait1;
                 }
             }
             State::Established => {
                 self.send.fin = Fin::Queued;
+                self.owes = true;
                 self.state = State::FinWait1;
             }
             // CLOSE-WAIT: the FIN is queued, and LAST-ACK follows it.
-            _ => self.send.fin = Fin::Queued,
+            _ => {
+                self.send.fin = Fin::Queued;
+                self.owes = true;
+            }
         }
         self.changed = true;
         Ok(())
@@ -515,7 +524,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     ///
     /// `ConnectionDoesNotExist` in CLOSED.
     pub const fn abort(&mut self) -> Result<(), CallError> {
-        self.owes = true;
         if let Some(e) = self.abort_refusal() {
             return Err(e);
         }
@@ -578,13 +586,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     ///
     /// As `send_written`.
     pub fn send_written_urgent(&mut self, count: usize, urgent: bool) -> Result<(), CallError> {
-        self.owes = true;
         if let Some(e) = self.send_refusal() {
             return Err(e);
         }
         if count > self.send.buffer.room() {
             return Err(CallError::InsufficientResources);
         }
+        self.owes = true;
         self.send.buffer.commit(count);
         if urgent {
             let end = self.send.una.saturating_add(self.send.buffer.len as u64);
@@ -626,13 +634,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cold]
     #[inline(never)]
     pub fn send_data(&mut self, data: &[u8], urgent: bool) -> Result<(), CallError> {
-        self.owes = true;
         if let Some(e) = self.send_refusal() {
             return Err(e);
         }
         if data.len() > self.send.buffer.room() {
             return Err(CallError::InsufficientResources);
         }
+        self.owes = true;
         let _ = self.send.buffer.write(data);
         if urgent {
             let end = self.send.una.saturating_add(self.send.buffer.len as u64);
