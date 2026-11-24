@@ -401,7 +401,8 @@ theorem sent_cold_spec {B E : Type}
        else ok { row1 with agreed := { row1.agreed with ecn := row1.agreed.ecn } }) = ok row2 ∧
       ∃ mask : U8,
         (mask.val &&& conn.COLD_DEFERRED.val) = (row1.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-        row2 = { row1 with cold_mask := mask,
+        row2 = { row1 with
+          cold_mask := mask,
           ecn := { row1.ecn with cwr_owed := if clearCwr then false else row1.ecn.cwr_owed } } := by
     have hag : { row1.agreed with ecn := row1.agreed.ecn } = row1.agreed := rfl
     by_cases hc : clearCwr
