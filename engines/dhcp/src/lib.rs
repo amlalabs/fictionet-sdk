@@ -693,67 +693,6 @@ fn same<T: Same>(a: &[T], b: &[T]) -> bool {
     equal
 }
 
-/// RFC 2132 section 8.7: the node type a NetBIOS node type octet means
-/// (`nodeType`: 2, 4 and 8 are P, M and H node, any other B node).
-fn node_class(n: u8) -> u8 {
-    if (n == 2) | (n == 4) | (n == 8) { n } else { 1 }
-}
-
-/// Whether two values are the same engine value (`Value` equality, as
-/// `offerAgrees` tests it).
-pub(crate) fn same_value(a: &Value, b: &Value) -> bool {
-    match a {
-        Value::Addr(x) => match b {
-            Value::Addr(y) => *x == *y,
-            _ => false,
-        },
-        Value::Addrs(x) => match b {
-            Value::Addrs(y) => same(x, y),
-            _ => false,
-        },
-        Value::AddrPairs(x) => match b {
-            Value::AddrPairs(y) => same(x, y),
-            _ => false,
-        },
-        Value::I32(x) => match b {
-            Value::I32(y) => *x == *y,
-            _ => false,
-        },
-        Value::U32(x) => match b {
-            Value::U32(y) => *x == *y,
-            _ => false,
-        },
-        Value::U16(x) => match b {
-            Value::U16(y) => *x == *y,
-            _ => false,
-        },
-        Value::U8(x) => match b {
-            Value::U8(y) => *x == *y,
-            _ => false,
-        },
-        Value::Flag(x) => match b {
-            Value::Flag(y) => *x == *y,
-            _ => false,
-        },
-        Value::Text(x) => match b {
-            Value::Text(y) => same(x, y),
-            _ => false,
-        },
-        Value::Opaque(x) => match b {
-            Value::Opaque(y) => same(x, y),
-            _ => false,
-        },
-        Value::U16s(x) => match b {
-            Value::U16s(y) => same(x, y),
-            _ => false,
-        },
-        Value::NodeType(x) => match b {
-            Value::NodeType(y) => node_class(*x) == node_class(*y),
-            _ => false,
-        },
-    }
-}
-
 /// `list.contains(x)` for addresses, stopping at the first match.
 fn contains(list: &[u32], x: u32) -> bool {
     let mut i = 0;
@@ -831,6 +770,22 @@ fn host_requirement(host: &HostContext, code: u8) -> Option<Value> {
         19 | 20 | 30 | 36 | 39 => Some(Value::Flag(false)),
         38 => Some(Value::U32(host.keepalive_interval_seconds)),
         _ => None,
+    }
+}
+
+/// `hostRequirement` of `code` as option octets (`DhcpHostDefaults.Value.bytes`):
+/// its length and its first octets, length 0 when the code has none.
+fn host_requirement_bytes(host: &HostContext, code: u8) -> (usize, [u8; 4]) {
+    match code {
+        19 | 20 | 30 | 36 | 39 => (1, [0; 4]),
+        38 => {
+            let n = host.keepalive_interval_seconds;
+            (
+                4,
+                [(n >> 24) as u8, (n >> 16) as u8, (n >> 8) as u8, n as u8],
+            )
+        }
+        _ => (0, [0; 4]),
     }
 }
 

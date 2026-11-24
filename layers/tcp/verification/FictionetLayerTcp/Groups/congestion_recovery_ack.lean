@@ -45,14 +45,14 @@ def congestion.recovery_ack
       | congestion.Repair.Sack => ok true
     if b
     then
-      let i ← c.cwnd + c.mss
+      let i ← lift (core.num.U64.saturating_add c.cwnd c.mss)
       ok { c with cwnd := i, duplicate_acks := 0#u64 }
     else
       let back ← if bytes >= c.mss
                    then ok c.mss
                    else ok 0#u64
       let i ← seq.sub0 c.cwnd bytes
-      let i1 ← i + back
+      let i1 ← lift (core.num.U64.saturating_add i back)
       ok { c with cwnd := i1, duplicate_acks := 0#u64 }
 
 end fictionet_layer_tcp
