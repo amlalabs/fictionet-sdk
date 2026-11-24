@@ -592,7 +592,7 @@ theorem pendingAbort_snoc_tw (a : Agreed) (p : List Event) (x : Rx) :
 
 theorem state_snoc_tw {a : Agreed} {p : List Event} {x : Rx}
     (htw : timeWait a p = true)
-    (hest : established a p = true)
+    (hph : phase a p = .synchronized)
     (hiss : (sndState a p).iss.isSome = true)
     (huna_nxt : (sndState a p).una = (sndState a p).nxt)
     (hnsyn : x.seg.isSyn = false ∨ x.d.action ≠ .process) :
@@ -600,7 +600,7 @@ theorem state_snoc_tw {a : Agreed} {p : List Event} {x : Rx}
     closing a (p ++ [.received x]) = false ∧
     lastAck a (p ++ [.received x]) = false ∧
     ourFinAcked a (p ++ [.received x]) = true ∧
-    established a (p ++ [.received x]) = true ∧
+    established a (p ++ [.received x]) = established a p ∧
     phase a (p ++ [.received x]) = .synchronized := by
   have hnsyn_i : x.seg.isInitialSyn = false ∨ x.d.action ≠ .process :=
     hnsyn.imp (fun h => by unfold Segment.isSyn at h; unfold Segment.isInitialSyn; simp [h]) id
@@ -616,10 +616,12 @@ theorem state_snoc_tw {a : Agreed} {p : List Event} {x : Rx}
     timeWait_snoc_received_of_timeWait a p x htw hofa'
   have hac' : activeClose a (p ++ [.received x]) = true := by
     rw [activeClose_snoc_received]; exact hac
-  have hest' : established a (p ++ [.received x]) = true := by
-    unfold established at hest ⊢; rw [hst.2.2.2.1, peerSyn_snoc_tw hnsyn]; exact hest
+  have hest' : established a (p ++ [.received x]) = established a p := by
+    unfold established; rw [hst.2.2.2.1, peerSyn_snoc_tw hnsyn]
   have hph' : phase a (p ++ [.received x]) = .synchronized := by
-    unfold phase; simp [hest']
+    unfold phase at hph ⊢
+    rw [hest', peerSyn_snoc_tw hnsyn, ourFinSeq_snoc_received, ourSyns_snoc_received_tw]
+    exact hph
   exact ⟨htw', by unfold closing; simp [hofa'], by unfold lastAck; simp [hac'], hofa', hest', hph'⟩
 
 /-! ## Section 3: `ValidTraceUntimed`, `EndpointTraceUntimed`, and `NoPendingEndpointObligations` -/
@@ -920,7 +922,7 @@ private theorem entry_not_wire_of_received {M : Type} (x : Rx) (m : RecvMore) (e
 /-- Core `EndpointTraceUntimed` preservation for appending `.received x m` onto a
 live `TIME-WAIT` endpoint trace (`timeWait = true`, `una = nxt`, `finDone = true`).
 Works for both stay (`dropSilent`/`replyAck`/`process`) and `reset`! -/
-private theorem endpoint_snoc_tw_core {Secret M : Type}
+theorem endpoint_snoc_tw_core {Secret M : Type}
     (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network) (tolPpm : Nat)
     (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry M)) (reopened : Bool)
     (x : Rx) (m : RecvMore)
@@ -935,7 +937,7 @@ private theorem endpoint_snoc_tw_core {Secret M : Type}
     (hnrst : awaitingRstClose (proj tr) = false)
     (hnpab : pendingAbort a (proj tr) = false)
     (htw : timeWait a (proj tr) = true)
-    (hest : established a (proj tr) = true)
+    (hph_sync : phase a (proj tr) = .synchronized)
     (hiss : (sndState a (proj tr)).iss.isSome = true)
     (huna_nxt : (sndState a (proj tr)).una = (sndState a (proj tr)).nxt)
     (htw_lt : x.t < twAnchor a (proj tr) + 2 * mslMs)
@@ -952,7 +954,6 @@ private theorem endpoint_snoc_tw_core {Secret M : Type}
   simp only [Bool.and_eq_true] at htw0
   obtain ⟨⟨hac, hofa⟩, hpf_some⟩ := htw0
   have hnla : lastAck a (proj tr) = false := by unfold lastAck; simp [hac]
-  have hph_sync : phase a (proj tr) = .synchronized := by unfold phase; simp [hest]
   have hpf_not_none : (peerFinSeq a (proj tr)).isNone = false := by
     cases h : peerFinSeq a (proj tr) with
     | none => rw [h] at hpf_some; cases hpf_some
@@ -1580,7 +1581,7 @@ theorem endpoint_snoc_tw_stay {Secret M : Type}
     (hnrst : awaitingRstClose (proj tr) = false)
     (hnpab : pendingAbort a (proj tr) = false)
     (htw : timeWait a (proj tr) = true)
-    (hest : established a (proj tr) = true)
+    (hph_sync : phase a (proj tr) = .synchronized)
     (hiss : (sndState a (proj tr)).iss.isSome = true)
     (huna_nxt : (sndState a (proj tr)).una = (sndState a (proj tr)).nxt)
     (htw_lt : x.t < twAnchor a (proj tr) + 2 * mslMs)
@@ -1595,7 +1596,7 @@ theorem endpoint_snoc_tw_stay {Secret M : Type}
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.received x m]) reopened ∧
     NoPendingEndpointObligations cfg a (tr ++ [.received x m]) reopened := by
   have het' := endpoint_snoc_tw_core cfgOf secret net tolPpm cfg a tr reopened x m het hno
-    hports ht hne hnrst hnpab htw hest hiss huna_nxt htw_lt hnsyn hCap' hAg' hrecv hnabort hm_loc hm_rr
+    hports ht hne hnrst hnpab htw hph_sync hiss huna_nxt htw_lt hnsyn hCap' hAg' hrecv hnabort hm_loc hm_rr
   have htw0 := htw
   unfold timeWait at htw0
   simp only [Bool.and_eq_true] at htw0
@@ -1749,7 +1750,7 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
     (hnrst : awaitingRstClose (proj tr) = false)
     (hnpab : pendingAbort a (proj tr) = false)
     (htw : timeWait a (proj tr) = true)
-    (hest : established a (proj tr) = true)
+    (hph_sync : phase a (proj tr) = .synchronized)
     (hiss : (sndState a (proj tr)).iss.isSome = true)
     (huna_nxt : (sndState a (proj tr)).una = (sndState a (proj tr)).nxt)
     (htw_lt : x.t < twAnchor a (proj tr) + 2 * mslMs)
@@ -1773,7 +1774,6 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
   unfold timeWait at htw0
   simp only [Bool.and_eq_true] at htw0
   obtain ⟨⟨hac, hofa⟩, hpf_some⟩ := htw0
-  have hph_sync : phase a (proj tr) = .synchronized := by unfold phase; simp [hest]
   have hpf_not_none : (peerFinSeq a (proj tr)).isNone = false := by
     cases h : peerFinSeq a (proj tr) with
     | none => rw [h] at hpf_some; cases hpf_some
@@ -1788,7 +1788,7 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
   set tr1 : List (Entry M) := tr ++ [.received x m]
   have het1 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened :=
     endpoint_snoc_tw_core cfgOf secret net tolPpm cfg a tr reopened x m het hno
-      hports ht hne hnrst hnpab htw hest hiss huna_nxt htw_lt (Or.inr hnp) hCap' hAg' hrecv hnabort hm_loc hm_rr
+      hports ht hne hnrst hnpab htw hph_sync hiss huna_nxt htw_lt (Or.inr hnp) hCap' hAg' hrecv hnabort hm_loc hm_rr
   have htr2_eq : tr2 = tr1 ++ [.report x.t .aborted] := by simp [tr2, tr1]
   have hproj1 : proj tr1 = proj tr ++ [.received x] := by
     simp [tr1, proj, List.filterMap_append, Entry.event?]

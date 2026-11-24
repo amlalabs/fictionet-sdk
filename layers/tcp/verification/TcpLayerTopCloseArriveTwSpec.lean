@@ -830,7 +830,8 @@ theorem owe_challenge_ack_spec (c : conn.Conn B E) :
     ∃ c' : conn.Conn B E, conn.Conn.owe_challenge_ack iR iM eR eM c = ok c' ∧
       ∃ (sent : Bool) (ch : conn.ChallengeLimit),
         c' = { c with ack_owed := if sent then true else c.ack_owed, challenge := ch } ∧
-        ch.limit = c.challenge.limit := by
+        ch.limit = c.challenge.limit ∧
+        (c.challenge.count.val ≤ c.challenge.limit.val → ch.count.val ≤ ch.limit.val) := by
   unfold conn.Conn.owe_challenge_ack
   obtain ⟨diff, hdiff, _⟩ := seq_sub0_spec c.now c.challenge.window_ms
   simp only [hdiff, bind_ok]
@@ -845,13 +846,16 @@ theorem owe_challenge_ack_spec (c : conn.Conn B E) :
     have hmax : c.challenge.limit.val ≤ UScalar.max UScalarTy.U32 := by
       have hb : c.challenge.limit.val < 2 ^ UScalarTy.U32.numBits := c.challenge.limit.hBounds
       rw [UScalar.max_def]; simp [UScalarTy.numBits] at hb ⊢; omega
-    obtain ⟨i3, hi3, _⟩ := ok_of_spec
+    obtain ⟨i3, hi3, hi3v⟩ := ok_of_spec
       (UScalar.add_spec (x := i2) (y := 1#u32) (by have h1 : (1#u32).val = 1 := rfl; omega))
     refine ⟨{ c with ack_owed := true, challenge := { c.challenge with window_ms := i1, count := i3 } },
-      ?_, true, { c.challenge with window_ms := i1, count := i3 }, rfl, rfl⟩
+      ?_, true, { c.challenge with window_ms := i1, count := i3 }, rfl, rfl, fun _ => by
+        have h1 : (1#u32).val = 1 := rfl; dsimp only; omega⟩
     simp only [uncurry_apply_pair, hlt, ↓reduceIte, hi3, bind_ok]
   · refine ⟨{ c with challenge := { c.challenge with window_ms := i1, count := i2 } },
-      ?_, false, { c.challenge with window_ms := i1, count := i2 }, rfl, rfl⟩
+      ?_, false, { c.challenge with window_ms := i1, count := i2 }, rfl, rfl, fun hle => by
+        have h0 : (0#u32).val = 0 := rfl
+        dsimp only [i2]; split <;> omega⟩
     simp only [uncurry_apply_pair, hlt, ↓reduceIte]
 
 theorem paws_rejects_fields_spec (c : conn.Conn B E) (flags : U8)
@@ -1025,7 +1029,8 @@ theorem arrive_reset_tw_spec (c : conn.Conn B E) (sequence : U32)
         (pos ≠ c.recv.next →
           ∃ (sent : Bool) (ch : conn.ChallengeLimit),
             c' = { c with ack_owed := if sent then true else c.ack_owed, challenge := ch } ∧
-            ch.limit = c.challenge.limit) := by
+            ch.limit = c.challenge.limit ∧
+            (c.challenge.count.val ≤ c.challenge.limit.val → ch.count.val ≤ ch.limit.val)) := by
   have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
   obtain ⟨pos, hpos, _⟩ := ok_of_spec (lift_seq_spec c.recv.next sequence (by omega))
   by_cases heq : pos = c.recv.next
@@ -1034,8 +1039,8 @@ theorem arrive_reset_tw_spec (c : conn.Conn B E) (sequence : U32)
     unfold arrive.Conn.arrive_reset
     rw [hpos, bind_ok]
     simp only [heq, ↓reduceIte, hrst]
-  · obtain ⟨c', howe, sent, ch, hc', hlim_eq⟩ := owe_challenge_ack_spec iR iM eR eM c
-    refine ⟨pos, hpos, c', ?_, (fun h => absurd h heq), (fun _ => ⟨sent, ch, hc', hlim_eq⟩)⟩
+  · obtain ⟨c', howe, sent, ch, hc', hlim_eq, hch_le⟩ := owe_challenge_ack_spec iR iM eR eM c
+    refine ⟨pos, hpos, c', ?_, (fun h => absurd h heq), (fun _ => ⟨sent, ch, hc', hlim_eq, hch_le⟩)⟩
     unfold arrive.Conn.arrive_reset
     rw [hpos, bind_ok]
     simp only [heq, ↓reduceIte, howe]

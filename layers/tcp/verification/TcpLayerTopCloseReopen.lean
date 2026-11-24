@@ -849,11 +849,11 @@ private theorem proj_entries_dropLast_reopen {M : Type} (b : Inc M) (x : Rx) (m 
     simp [entries, proj, Entry.event?]
   rw [h1, h2]; simp
 
-/-- Extending the last incarnation `c` of `pre ++ [c]` with a non-received, non-SYN
-event `e` (e.g., `.user t .close`, `.user t .abort`, `.sent abortRstTx more`,
-`.wire (.closed t cause)`, `.report t .closing`) preserves `IncReopens`
-(via `ReopenOkUntimed`). -/
-theorem incReopens_extendLast_closeAbort {Secret M : Type}
+/-- Extending the last incarnation `c` of `pre ++ [c]` with any event `e` whose
+protocol projection does not end in a `.toListen` reception (e.g., `.user`,
+`.sent`, `.wire .closed`, `.report`, or any `.received` with `action ≠ .toListen`)
+preserves `IncReopens` (via `ReopenOkUntimed`). -/
+theorem incReopens_extendLast_nonToListen {Secret M : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv M)} {cs : Nat → List (Inc M)}
     (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
@@ -861,7 +861,7 @@ theorem incReopens_extendLast_closeAbort {Secret M : Type}
     {t : Nat} {e : Ev M}
     (ht : ∀ ev ∈ L, ∀ ta, ev.time = some ta → ta ≤ t)
     (het : e.time = some t)
-    (hnrx : ∀ r m, e ≠ .entry (.received r m))
+    (hntl : ∀ r m, e = .entry (.received r m) → r.d.action ≠ .toListen)
     (hiss : (sndState c.agreed (TcpLayerTopRecoverable.extendLast c e).proto).iss =
             (sndState c.agreed c.proto).iss)
     (hok : (TcpLayerTopRecoverable.extendLast c e).Ok cfgOf secret tolPpm cfg) :
@@ -874,19 +874,22 @@ theorem incReopens_extendLast_closeAbort {Secret M : Type}
   have hvu_c' : ValidTraceUntimed cfgOf secret net_c tolPpm c.agreed c'.proto :=
     htr_c'.2.2.2.2.1
   have hproto_c' : c'.proto = c.proto ++ proj (entries [e]) := proto_extend_eq c e
-  have hnot_rx_last : ∀ ev ∈ proj (entries [e]), ∀ z, ev ≠ Event.received z := by
+  have hnot_tl_last : ∀ ev ∈ proj (entries [e]), ∀ z, ev = Event.received z → z.d.action ≠ .toListen := by
     intro ev hev z hz
     obtain ⟨en0, hev0, hpr⟩ := mem_proj_entries hev
     rw [List.mem_singleton] at hev0
     cases en0 with
-    | received r m => exact hnrx r m hev0.symm
+    | received r m =>
+      simp only [Entry.event?, Option.some.injEq] at hpr; rw [← hpr] at hz
+      obtain rfl := Event.received.inj hz
+      exact hntl r m hev0.symm
     | sent _ _ => simp [Entry.event?] at hpr; rw [← hpr] at hz; cases hz
     | wire w =>
       simp only [Entry.event?, Option.some.injEq] at hpr; subst hpr; subst hz
       have hmem_c' : Ev.entry (Entry.wire (.received z)) ∈ c'.log := by
         show Ev.entry (Entry.wire (.received z)) ∈ c.carried ++ (c.own ++ [e])
         rw [hev0]; exact List.mem_append_right _ (List.mem_append_right _ (List.mem_singleton_self _))
-      exact htr_c'.1 (.wire (.received z)) (mem_entries_of_entry hmem_c')
+      exact False.elim (htr_c'.1 (.wire (.received z)) (mem_entries_of_entry hmem_c'))
     | _ => simp [Entry.event?] at hpr
   have htime_e_proto : ∀ ev ∈ proj (entries [e]), ev.time = t := by
     intro ev hev
@@ -1031,7 +1034,7 @@ theorem incReopens_extendLast_closeAbort {Secret M : Type}
           rw [hproto_c', hpe, List.getLast?_append_of_ne_nil _ (List.cons_ne_nil _ _)] at hzlast
           have hmem_z : Event.received z ∈ proj (entries [e]) := by
             rw [hpe]; exact List.mem_of_getLast? hzlast
-          exact absurd rfl (hnot_rx_last (.received z) hmem_z z)
+          exact absurd hzact (hnot_tl_last (.received z) hmem_z z rfl)
     | cons d ds =>
       cases ds with
       | nil =>
@@ -1098,7 +1101,25 @@ theorem incReopens_extendLast_closeAbort {Secret M : Type}
         have hro0 := hrp.1 hd_reop net hnet_a
         simpa [resumedOwn] using hro0
 
+/-- Extending the last incarnation `c` of `pre ++ [c]` with a non-received, non-SYN
+event `e` preserves `IncReopens`. -/
+theorem incReopens_extendLast_closeAbort {Secret M : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {L : List (HostEv M)} {cs : Nat → List (Inc M)}
+    (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
+    {pre : List (Inc M)} {c : Inc M} (hcs : cs nm = pre ++ [c])
+    {t : Nat} {e : Ev M}
+    (ht : ∀ ev ∈ L, ∀ ta, ev.time = some ta → ta ≤ t)
+    (het : e.time = some t)
+    (hnrx : ∀ r m, e ≠ .entry (.received r m))
+    (hiss : (sndState c.agreed (TcpLayerTopRecoverable.extendLast c e).proto).iss =
+            (sndState c.agreed c.proto).iss)
+    (hok : (TcpLayerTopRecoverable.extendLast c e).Ok cfgOf secret tolPpm cfg) :
+    IncReopens cfgOf secret tolPpm (pre ++ [TcpLayerTopRecoverable.extendLast c e]) :=
+  incReopens_extendLast_nonToListen hR hnm hcs ht het (fun r m he => absurd he (hnrx r m)) hiss hok
+
 #print axioms TcpLayerTopCloseReopen.hostReads_ends_match_pair
+#print axioms TcpLayerTopCloseReopen.incReopens_extendLast_nonToListen
 #print axioms TcpLayerTopCloseReopen.incReopens_extendLast_closeAbort
 
 end TcpLayerTopCloseReopen

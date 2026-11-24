@@ -158,6 +158,12 @@ package layerTcp where
 -- Phase 3 (close): pure RFC helpers & total Aeneas *_spec lemmas for non-reopen TIME-WAIT arrivals.
 @[default_target] lean_lib TcpLayerTopCloseArriveTwSpec
 
+-- Phase 3 (close): non-reopen TIME-WAIT execution & branch classification.
+@[default_target] lean_lib TcpLayerTopCloseArriveTwClassify
+
+-- Phase 3 (close): non-reopen TIME-WAIT arrival (arrive_phase3_timeWait).
+@[default_target] lean_lib TcpLayerTopCloseArriveTimeWait
+
 -- Phase 4: clearing Form 2 deferrals (Layer.unblocked keeps TcpTopRel).
 @[default_target] lean_lib TcpLayerTopTimersDeferred
 
