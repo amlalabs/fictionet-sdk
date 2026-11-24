@@ -629,7 +629,7 @@ def k6Frag (p : Slice U8) : ipv6.Packet :=
       (if IpAcceptanceFacts.frag6bS.length = 56 then (1#u128) else 0#u128) at hs
     rw [e1, e2] at hs
     exact absurd hs (by decide))
-  (pin := 14307731620708862773)
+  (pin := 11364314472082307240)
 
 /-- Forty-four octets: an IPv6 header (Payload Length 4, Next Header 58, Hop
 Limit 64, both addresses zero) and the first four octets of an ICMPv6
@@ -864,7 +864,7 @@ ff02::1. -/
     rw [WP.spec_ok] at h2
     obtain ⟨fr, hfr, -⟩ := h2
     cases hfr)
-  (pin := 11245115756889445332)
+  (pin := 5673941394125452997)
 
 /-- An Authentication Header as a sender writes it (RFC 4302 2.2 to 2.4): Next
 Header 17, Payload Len 4 (24 octets), reserved zero, SPI 256, sequence 1, and
@@ -925,7 +925,7 @@ def espHeader : Slice U8 := sl [0#u8, 0#u8, 1#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8, 
         unfold EspEncodes
         decide +kernel⟩
     exact absurd (h.mpr he) (by simp))
-  (pin := 0)
+  (pin := 9814717011027704846)
 
 /-! ## Coverage
 
