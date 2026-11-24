@@ -1309,3 +1309,63 @@ fn reg_syn_received_abort_before_syn_ack_sends_seq_zero() {
         "ABORT before <SYN,ACK> emitted must send <SEQ=0><CTL=RST>"
     );
 }
+
+/// Closing an Established connection with keep-alive enabled and no user
+/// timeout must disarm `timers.idle` (`FAR`), since `FinWait1` is not eligible
+/// for keep-alive probes (`NotBeforeInv.idle_positive_and_eligible`).
+#[test]
+fn reg_established_close_disarms_keepalive_idle_timer() {
+    let mut a = make_host(1, RESETS, 20);
+    let mut b = make_host(1, RESETS, 21);
+    establish_pair(&mut a, &mut b, 0, 18000, 80, 100);
+
+    a.rows[0].set_keep_alive(5_000);
+    assert_eq!(a.rows[0].state, State::Established);
+    assert_ne!(a.rows[0].keep_alive_at, FAR);
+    assert_ne!(a.rows[0].timers.idle, FAR);
+
+    a.rows[0].close().expect("established close");
+    assert_eq!(a.rows[0].state, State::FinWait1);
+    assert_eq!(
+        a.rows[0].keep_alive_at, FAR,
+        "keep_alive_at must be disarmed in FinWait1"
+    );
+    assert_eq!(
+        a.rows[0].timers.idle, FAR,
+        "timers.idle must be disarmed in FinWait1 when no user timeout is set"
+    );
+}
+
+/// `memory::buffers_fit` must reject rows whose receive buffer capacity has a
+/// different RFC 7323 window-scale shift than `layout.receive_bytes` (so every
+/// row agrees on the host-wide `rcvShiftWanted`).
+#[test]
+fn reg_buffers_fit_rejects_mismatched_window_scale_shift() {
+    let cfg = Config {
+        connections: 1,
+        receive_bytes: 4096,
+        send_bytes: 4096,
+        runs: 4,
+        resets: 4,
+    };
+    let lay = layout(&cfg);
+    // 4096 has shift 0; 131072 has shift 1 -> Tcp::new must reject it.
+    let row = Conn::closed(
+        vec![0u8; 131_072],
+        vec![0u8; lay.send_bytes],
+        vec![Run::EMPTY; lay.runs],
+        vec![Run::EMPTY; lay.runs],
+    );
+    let tcp: Option<Host> = Tcp::new(
+        &cfg,
+        Arenas {
+            rows: vec![row],
+            owed: vec![NO_RESET; lay.owed],
+        },
+        [0u8; 32],
+    );
+    assert!(
+        tcp.is_none(),
+        "Tcp::new / buffers_fit must reject rx_cap whose shift_for differs from layout.receive_bytes"
+    );
+}
