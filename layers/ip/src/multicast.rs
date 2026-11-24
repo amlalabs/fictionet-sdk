@@ -1,7 +1,7 @@
 //! Dynamic multicast group membership (`IGMPv2` RFC 2236 and `MLDv2` RFC 3810).
 //!
 //! Keeps caller-bounded group membership tables on [`Host`](crate::Host)'s cold
-//! tail (zero `unsafe`, zero heap allocation, zero hot-path unicast overhead)
+//! tail (safe Rust, zero heap allocation, zero hot-path unicast overhead)
 //! and constructs wire-level `IGMPv2` Reports/Leaves and `MLDv2` Reports.
 
 use fictionet_proto_ip::{ipv4, ipv6};
