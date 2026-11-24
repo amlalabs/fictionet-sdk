@@ -798,3 +798,59 @@ fn rfc6724_source_selection_and_multihomed_v4() {
     assert_eq!(select_source4(&addrs4, 2, 0x0a99_0001), Some(a1.address));
     assert_eq!(select_source4(&addrs4, 2, 0x0101_0101), Some(a1.address));
 }
+
+/// An RFC 4884 extension structure: version 2, Reserved zero, its checksum,
+/// and one 8-octet object (Class-Num 1, C-Type 1).
+fn extension_structure() -> Vec<u8> {
+    let mut e = vec![0x20, 0, 0, 0, 0, 8, 1, 1, 0xde, 0xad, 0xbe, 0xef];
+    let sum = internet(&e);
+    e[2..4].copy_from_slice(&sum.to_be_bytes());
+    e
+}
+
+/// A Time Exceeded as a router that appends RFC 4884 extensions sends it:
+/// the length attribute set to 128 octets, the original datagram zero padded
+/// to 128 octets, then the extension structure (RFC 4884 sections 4, 7, 8).
+fn time_exceeded_with_extension(header: [u8; 8], original: &[u8]) -> Vec<u8> {
+    let mut m = header.to_vec();
+    m.extend_from_slice(original);
+    m.resize(8 + 128, 0);
+    m.extend_from_slice(&extension_structure());
+    m
+}
+
+/// RFC 4884 section 5 and RFC 1122 3.2.2.4 / RFC 4443 2.4 (d): an ICMP Time
+/// Exceeded carrying an extension structure still goes up to the transport
+/// of the quoted datagram, with the quoted header where it is and the
+/// original UDP header right after it.
+#[test]
+fn a_time_exceeded_with_an_rfc_4884_extension_goes_up_to_udp() {
+    const ROUTER: u32 = 0x0a00_00fe;
+    const ROUTER6: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_00fe;
+    let udp = [4u8, 210, 0, 53, 0, 8, 0x12, 0x34];
+    let mut l = ip();
+
+    let original = v4(17, ME, YOU, &udp);
+    let mut m = time_exceeded_with_extension([11, 0, 0, 0, 0, 32, 0, 0], &original);
+    let sum = internet(&m);
+    m[2..4].copy_from_slice(&sum.to_be_bytes());
+    let p = v4(1, ROUTER, ME, &m);
+    let Up::Upward(Upward::Error { protocol: 17, e }) = handed(arrive4(&mut l, &p)) else {
+        panic!("RFC 1122 3.2.2.4: the error goes to UDP");
+    };
+    assert_eq!((e.start, e.upper, e.end), (20, 48, p.len() as u32));
+    assert_eq!(e.original_header(), &original[..20]);
+    assert_eq!(&e.quoted()[..8], &udp);
+
+    let original6 = v6(17, ME6, YOU6, &udp);
+    let mut m6 = time_exceeded_with_extension([3, 0, 0, 0, 16, 0, 0, 0], &original6);
+    let sum6 = fictionet_proto_ip::icmp::checksum6(ROUTER6, ME6, &m6);
+    m6[2..4].copy_from_slice(&sum6.to_be_bytes());
+    let p6 = v6(58, ROUTER6, ME6, &m6);
+    let Up::Upward(Upward::Error { protocol: 17, e }) = handed(arrive6(&mut l, &p6)) else {
+        panic!("RFC 4443 2.4 (d): the error goes to UDP");
+    };
+    assert_eq!((e.start, e.upper, e.end), (40, 88, p6.len() as u32));
+    assert_eq!(e.original_header(), &original6[..40]);
+    assert_eq!(&e.quoted()[..8], &udp);
+}
