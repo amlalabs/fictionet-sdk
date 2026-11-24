@@ -1,6 +1,7 @@
 import FictionetEngineDns
 import DnsProtoSpec
 import DnsResponderRead
+import DnsResponderError
 
 /-! # A standard query with more than one question, against `rfc/dns`
 
@@ -12,7 +13,11 @@ response message MUST be set to 1 (FORMERR)."
   spec reads from octets 2 and 3, and QDCOUNT questions.
 * `answer_overflow_finish`: `responder::resolve::Server::answer` hands such a
   query, read whole or not, to `finish` with a header-only FORMERR reply, before
-  it looks at the EDNS version or the question. -/
+  it looks at the EDNS version or the question.
+* `answer_overflow_rfc`: every query that decodes as a standard query with more
+  than one question gets a reply, and the reply decodes to a message with RCODE
+  FORMERR (`Dns.StandardQuestionError`), QR set, the query's ID, no question,
+  and the sender rules met. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
@@ -20,6 +25,16 @@ namespace DnsResponderOverflow
 
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
+
+-- An arena whose `as_mut` hands out what `as_ref` reads and whose write-back
+-- stores the slice written (`DnsResponderArena.Lawful`), spelled out so the
+-- accepted statement names only the spec and the translation.
+local macro "lawful(" r:term "," m:term ")" : term =>
+  `(∀ x, ∃ s back, ($m).as_mut x = ok (s, back) ∧ ($r).as_ref x = ok s ∧
+    ∀ s', Slice.length s' = Slice.length s → ($r).as_ref (back s') = ok s')
+
+local macro "wire(" l:term ")" : term =>
+  `(List.map (fun b : U8 => UInt8.ofBitVec b.bv) $l)
 
 theorem except_bind_ok {ε α β : Type} {a : Except ε α} {f : α → Except ε β} {y : β}
     (h : (a >>= f) = .ok y) : ∃ x, a = .ok x ∧ f x = .ok y := by
@@ -190,5 +205,55 @@ theorem overflow_query_reads (query : Slice U8) (hmax : query.val.length + 65600
       have hb1 : (query.val[0 + 1]'(by omega)).val < 256 := by scalar_tac
       omega
     exact (Nat.mod_eq_of_lt hlt).symm
+
+/-- RFC 9619 4: "A DNS message with OPCODE = 0 and QDCOUNT > 1 MUST be treated
+as an incorrectly formatted message. The value of the RCODE parameter in the
+response message MUST be set to 1 (FORMERR)." For every query that decodes as
+a standard query (QR clear) with more than one question, on either transport,
+`Server::answer` replies, and its reply decodes to a message `r` with
+`Dns.StandardQuestionError`: RCODE FORMERR. The reply is a response (QR set)
+with the query's ID and no question (RFC 9619 4 forbids copying the questions),
+and it meets the sender rules. The server's arenas are lawful, as arrays, `Vec`
+and slices are, hold what `Server::new` gives them (a stage of at least one
+octet, at least one section row), and the output buffer holds at least 512
+octets. -/
+theorem answer_overflow_rfc {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
+    (self : responder.Server M Z R B O S X) (on : responder.Transport) (query out : Slice U8)
+    (ask : responder.Ask) (qm : Dns.Message)
+    (hlaw :
+      lawful(MI.coreconvertAsRefSelf_ZonesSliceZoneRowInst,
+        MI.coreconvertAsMutSelf_ZonesSliceZoneRowInst) ∧
+      lawful(MI.coreconvertAsRefSelf_RecordsSliceRecordRowInst,
+        MI.coreconvertAsMutSelf_RecordsSliceRecordRowInst) ∧
+      lawful(MI.coreconvertAsRefSelf_BlockedSliceBlockedRowInst,
+        MI.coreconvertAsMutSelf_BlockedSliceBlockedRowInst) ∧
+      lawful(MI.coreconvertAsRefSelf_OctetsSliceU8Inst, MI.coreconvertAsMutSelf_OctetsSliceU8Inst) ∧
+      lawful(MI.coreconvertAsRefSelf_StageSliceU8Inst, MI.coreconvertAsMutSelf_StageSliceU8Inst) ∧
+      lawful(MI.coreconvertAsRefSelf_SectionsSliceRecordInst,
+        MI.coreconvertAsMutSelf_SectionsSliceRecordInst))
+    (hstage : ∃ s, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref self.arenas.stage = ok s ∧
+      1 ≤ s.length ∧ s.length + 65600 ≤ Usize.max)
+    (hsect : ∃ s, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref self.arenas.sections =
+      ok s ∧ 1 ≤ s.length)
+    (hout : 512 ≤ out.length) (hout' : out.length + 65600 ≤ Usize.max)
+    (hmax : query.val.length + 65600 ≤ Usize.max)
+    (hdec : Dns.decode wire(query.val) = .ok qm) (hqr : qm.header.qr = false)
+    (hov : Dns.StandardQuestionOverflow qm) :
+    ∃ length self' out', responder.resolve.Server.answer MI self on query out ask =
+        ok (.Reply length, self', out') ∧
+      ∃ r, Dns.decode (wire(out'.val).take length.val) = .ok r ∧
+        Dns.StandardQuestionError qm r ∧ r.header.qr = true ∧ r.header.id = qm.header.id ∧
+        r.question = [] ∧ Dns.SenderRules r := by
+  obtain ⟨h12, hb2, Q, hread, hop, hqd, hid⟩ := overflow_query_reads query hmax qm hdec hqr hov
+  obtain ⟨b, r0, hr0, hans⟩ := answer_overflow_finish MI self on query out ask Q h12 hb2 hread hop hqd
+  have hform : responder.write.FORMERR.val = 1 := by unfold responder.write.FORMERR; rfl
+  obtain ⟨length, self', out', hfin, r, hr, hrc, hqr', hid', -, -, -, -, -, hq, -, -, -, hsr⟩ :=
+    DnsResponderError.finish_header_only_rfc MI self Q b r0 responder.write.FORMERR on out hr0
+      hlaw hstage hsect (Or.inl (by rw [hform]; unfold Dns.Rcode.yxDomain; omega)) hout hout'
+  refine ⟨length, self', out', by rw [hans]; exact hfin, r, hr, ?_, hqr', ?_, hq, hsr⟩
+  · intro _
+    rw [hrc, hform]; rfl
+  · apply Fin.ext
+    rw [hid', hid]
 
 end DnsResponderOverflow

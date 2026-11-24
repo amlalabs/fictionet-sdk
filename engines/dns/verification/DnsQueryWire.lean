@@ -263,4 +263,35 @@ theorem query_wire_rfc (id : Std.U16) (question : Question) (opt : Option Std.U1
       · left
         rw [htake]; omega
 
+/-- RFC 1035 4.2.1, RFC 6891 6.2.4: every query the client writes for UDP fits
+a UDP request with no responder payload size learned (`Dns.UdpRequestFits
+none`: at most 512 octets), and is a standard query the spec's encoder allows
+(`Dns.Encodes`): QR clear, OPCODE 0, RD set, one question, no answer or
+authority records, at most one additional record (its OPT). It writes nothing
+only for a name that is not a valid domain name. The statement names only the
+RFC spec and the translation, as the acceptance test asks. -/
+theorem query_wire_fits_rfc (id : Std.U16) (question : Question) (opt : Option Std.U16)
+    (scratch : fictionet_proto_dns.dns_message.Scratch) (out : Slice Std.U8)
+    (hout : 512 ≤ out.length) (hmax : out.length + 65600 ≤ Usize.max) :
+    ∃ res scratch' out', query.query_wire id question opt scratch out = ok (res, scratch', out') ∧
+      (∀ len, res = some len →
+        Dns.UdpRequestFits none ((wire(out'.val)).take len.val) ∧
+        ∃ m : Dns.Message, Dns.Encodes m ((wire(out'.val)).take len.val) ∧
+          m.header.qr = false ∧ m.header.opcode.val = 0 ∧ m.header.rd = true ∧
+          m.question.length = 1 ∧ m.answer = [] ∧ m.authority = [] ∧ m.additional.length ≤ 1) ∧
+      (res = none → ¬ ∃ n, Dns.Name.Valid n ∧
+        wire(question.name.wire.val.take question.name.len.val) = Dns.Name.flat n) := by
+  obtain ⟨res, scratch', out', hq, hres⟩ := query_wire_rfc id question opt scratch out hout hmax
+  refine ⟨res, scratch', out', hq, ?_, ?_⟩
+  · intro len hlen
+    subst hlen
+    obtain ⟨n, -, -, -, henc, hfits⟩ := hres
+    obtain ⟨hqr, hop, hrd, -, -⟩ := queryMessage_header id n question.qtype question.qclass opt
+    refine ⟨hfits, queryMessage id n question.qtype question.qclass opt, henc, hqr, hop, hrd,
+      by simp [queryMessage], by simp [queryMessage], by simp [queryMessage], ?_⟩
+    cases opt <;> simp [queryMessage, queryOpt]
+  · intro hnone
+    subst hnone
+    exact hres
+
 end DnsQueryWire
