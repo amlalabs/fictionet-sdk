@@ -286,7 +286,7 @@ def v6.deliver
       then
         if host.icmp.len >= host.icmp.count
         then
-          let host1 ← Host.settle_owed memoryMemoryInst host now
+          let (_, host1) ← Host.settle_owed memoryMemoryInst host now
           if host1.icmp.len >= host1.icmp.count
           then ok (fictionet_core.layer.Arrival.Done, host1)
           else

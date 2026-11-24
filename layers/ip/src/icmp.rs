@@ -135,20 +135,6 @@ impl<M: Memory> Icmp<M> {
         &self.bytes.as_ref()[from..from + n]
     }
 
-    /// The first message owed that fits its path ([`Icmp::front_fitting`]).
-    #[must_use]
-    #[inline]
-    pub fn front_owed(
-        &mut self,
-        pmtu6: &[Pmtu6; PMTU6_SLOTS],
-        link: u32,
-    ) -> Option<Header<Frame<u32>>> {
-        if self.len == 0 {
-            return None;
-        }
-        self.front_fitting(pmtu6, link)
-    }
-
     /// The first message owed that fits its path, on a link whose longest
     /// payload is `link` with the IPv6 Path MTU entries `pmtu6`: an `ICMPv6`
     /// message longer than the PMTU a Packet Too Big set for its path since
