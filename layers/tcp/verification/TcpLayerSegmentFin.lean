@@ -219,8 +219,6 @@ theorem plan_lost_fin (c : conn.Conn B E) (pl : output.Plan)
     obtain ⟨_, -, h⟩ := bind_ok_inv h
     obtain ⟨t, ht, h⟩ := bind_ok_inv h
     have htv := min64_val _ _ _ ht
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
     split at h
     · simp at h
     · obtain ⟨p, hp, h⟩ := bind_ok_inv h

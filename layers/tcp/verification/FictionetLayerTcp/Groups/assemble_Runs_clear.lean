@@ -2,13 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.assemble_Runs
-public import FictionetLayerTcp.Groups.conn_Fin
-public import FictionetLayerTcp.Groups.conn_State
-public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
-public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
-public import FictionetLayerTcp.Groups.conn_Timers_NONE
-public import FictionetLayerTcp.Groups.ring_Ring_clear
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,6 +19,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::assemble::{fictionet_layer_tcp::assemble::Runs<E>}::clear]:
     Source: 'layers/tcp/src/assemble.rs'
@@ -36,39 +33,5 @@ def assemble.Runs.clear
   Result (assemble.Runs E)
   := do
   ok { self with len := 0#usize }
-
-/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::listen_again]:
-    Source: 'layers/tcp/src/arrive.rs'
-    Visibility: public -/
-def arrive.Conn.listen_again
-  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
-  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
-  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
-  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) :
-  Result (conn.Conn B E)
-  := do
-  let r ←
-    ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      self.send.buffer
-  let r1 ←
-    ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      self.recv.buffer
-  let r2 ←
-    assemble.Runs.clear coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self.recv.early
-  let i ← lift (~~~ conn.COLD_DEFERRED)
-  let i1 ← lift (self.cold_mask &&& i)
-  ok
-    {
-      self
-        with
-        state := conn.State.Listen,
-        ack_owed := false,
-        cold_mask := i1,
-        timers := conn.Timers.NONE,
-        send := { self.send with buffer := r, fin := conn.Fin.None },
-        recv := { self.recv with buffer := r1, fin := false, early := r2 }
-    }
 
 end fictionet_layer_tcp
