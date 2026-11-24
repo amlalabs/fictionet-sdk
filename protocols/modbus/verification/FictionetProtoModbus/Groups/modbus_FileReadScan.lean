@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_byte_at
 public import FictionetCodec.Groups.parse_rest
-public import FictionetPz.Groups.byteorder_U16_get
+public import FictionetPz.Groups.byteorder_U16
 public import FictionetProtoModbus.Groups.modbus_MAX_PDU
 public import FictionetProtoModbus.Groups.modbus_FileReadSub
 public import FictionetProtoModbus.Groups.modbus_FILE_READ_SUB_LEN

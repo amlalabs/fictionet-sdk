@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.error_Flaw
 public import FictionetCodec.Groups.parse_Span
-public import FictionetPz.Groups.FromBytes
-public import FictionetPz.Groups.byteorder_U32_get
+public import FictionetPz.Groups.Ref
+public import FictionetPz.Groups.byteorder_U32
 public import FictionetProtoSsh.Groups.ssh_Error
 public import FictionetProtoSsh.Groups.ssh_Uint32
 @[expose] public section

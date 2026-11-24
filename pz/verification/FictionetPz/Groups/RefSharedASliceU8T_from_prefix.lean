@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetPz.Groups.SizeError
 public import FictionetPz.Groups.Ref
-public import FictionetPz.Groups.FromBytes
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
