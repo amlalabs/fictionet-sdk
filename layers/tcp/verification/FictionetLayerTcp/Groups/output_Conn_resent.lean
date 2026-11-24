@@ -3,24 +3,22 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_Stamps
+public import FictionetLayerTcp.Groups.conn_Nagle
 public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_Resend
 public import FictionetLayerTcp.Groups.conn_KeepAlive
 public import FictionetLayerTcp.Groups.conn_Ends
-public import FictionetLayerTcp.Groups.conn_Nagle
 public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
-public import FictionetLayerTcp.Groups.seq_min64
+public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
+public import FictionetLayerTcp.Groups.conn_Timers_settle
 public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
 public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_FIN
 public import FictionetLayerTcp.Groups.seq_reached
-public import FictionetLayerTcp.Groups.conn_Timers_NONE
 public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.conn_Conn_receive_window
-public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
-public import FictionetLayerTcp.Groups.seq_LIMIT
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.arrive_Conn_offered
 public import FictionetLayerTcp.Groups.conn_COLD_TX
@@ -46,6 +44,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::resent]:
     Source: 'layers/tcp/src/output.rs' -/
@@ -58,7 +59,7 @@ def output.Conn.resent
   (prev_max : Std.U64) :
   Result (conn.Conn B E)
   := do
-  if start >= prev_max
+  if (start >= prev_max) || (text = 0#u64)
   then ok { self with resend := conn.Resend.No }
   else
     let i ← start + text
@@ -653,20 +654,14 @@ def output.Conn.sent
     match self8.reset with
     | conn.Reset.None => ok (conn.Reset.None, true)
     | conn.Reset.Owed _ _ _ _ => ok (self8.reset, false)
-  let b11 ←
-    if ((((((¬ self8.ack_owed) && (¬ more_text)) && b7) && b8) && (¬ b9)) &&
-      b10) && (self8.send.next != self8.send.iss)
-    then ok false
-    else ok self8.owes
-  if self8.send.next >= seq.LIMIT
+  if ((((((¬ self8.ack_owed) && (¬ more_text)) && b7) && b8) && (¬ b9)) &&
+    b10) && (self8.send.next != self8.send.iss)
   then
-    arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst
+    ok
       {
         self8
           with
-          owes := b11,
+          owes := false,
           resend := r6,
           keep_alive_owed := ka1,
           send := { self8.send with fin := f },
@@ -677,7 +672,6 @@ def output.Conn.sent
       {
         self8
           with
-          owes := b11,
           resend := r6,
           keep_alive_owed := ka1,
           send := { self8.send with fin := f },

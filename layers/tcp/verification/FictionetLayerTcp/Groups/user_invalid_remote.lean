@@ -4,9 +4,9 @@ public import Aeneas
 public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetProtoTcp.Groups.segment_max_segment_len
 public import FictionetProtoTcp.Groups.segment_quads
+public import FictionetLayerTcp.Groups.conn_Opened
 public import FictionetLayerTcp.Groups.conn_CloseReport
 public import FictionetLayerTcp.Groups.conn_Ends
-public import FictionetLayerTcp.Groups.conn_Opened
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
@@ -14,6 +14,7 @@ public import FictionetLayerTcp.Groups.seq_CYCLE
 public import FictionetLayerTcp.Groups.conn_Conn_refresh_cold_mask
 public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
 public import FictionetLayerTcp.Groups.congestion_Cubic_INITIAL
+public import FictionetLayerTcp.Groups.conn_DEFAULT_R1_MS
 public import FictionetLayerTcp.Groups.conn_IcmpReport_NONE
 public import FictionetLayerTcp.Groups.conn_ReopenState_NONE
 public import FictionetLayerTcp.Groups.Name
@@ -22,7 +23,6 @@ public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.Tcp_step_clock
 public import FictionetLayerTcp.Groups.user_CallError
 public import FictionetLayerTcp.Groups.Tcp_connect_conflicts_loop
-public import FictionetLayerTcp.Groups.user_Conn_reset_settings
 public import FictionetLayerTcp.Groups.user_Conn_mss_for
 public import FictionetLayerTcp.Groups.user_unspecified_remote
 @[expose] public section
@@ -40,6 +40,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::user::invalid_remote]:

@@ -32,6 +32,7 @@ package rfcForm where
 @[default_target] lean_lib RfcFormTcp
 @[default_target] lean_lib RfcFormTcpHost
 @[default_target] lean_lib RfcFormTcpCalls
+@[default_target] lean_lib RfcFormTcpUniq
 @[default_target] lean_lib RfcFormTcpReading
 @[default_target] lean_lib RfcFormTcpR3Witnesses
 @[default_target] lean_lib RfcFormRouter

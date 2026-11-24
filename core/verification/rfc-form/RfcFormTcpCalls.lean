@@ -130,6 +130,10 @@ inductive CallsEv (Message : Type) where
   event (recorded in `toHostLog` immediately for `rfc/tcp`'s `inResponse`,
   and tracked in `pendingReports` until `pullReport` delivers it upward). -/
   | queueReport (nm : Nat) (t : Nat) (r : Report)
+  /-- Passing negative advice to the IP layer when a segment reaches R1
+  (RFC 9293 §3.8.3 (b), RFC 1122 §3.3.1.4; recorded in `toHostLog` without
+  emitting a wire datagram). -/
+  | negativeAdvice (nm : Nat) (pair : Lookup.Pair Address) (t : Nat)
   /-- Delivering a previously queued upward report for record `nm` to the
   application via `Takes::pull`. -/
   | pullReport (t : Nat) (nm : Nat) (r : Report)
@@ -148,6 +152,9 @@ inductive CallsEv (Message : Type) where
   /-- A pure `Own` host clock advance at time `t` (no wire, host, or user
   effect). -/
   | clockTick (t : Nat)
+  /-- An upper-layer refusal of an asynchronous upcall (`Takes.refused`),
+  taken without changing TCP's host state (matching `RfcFormUdp.Ev.upperRefusal`). -/
+  | upperRefusal (t : Nat)
 
 variable {Message : Type}
 
@@ -174,12 +181,15 @@ def toHostLog : List (CallsEv Message) → List (HostEv Message)
   | .deferred .. :: rest => toHostLog rest
   | .queueReport nm t r :: rest =>
       .conn nm ⟨none, none, .entry (.report t r)⟩ :: toHostLog rest
+  | .negativeAdvice nm pair t :: rest =>
+      .conn nm ⟨some pair, none, .entry (.negativeAdvice t)⟩ :: toHostLog rest
   | .pullReport .. :: rest => toHostLog rest
   | .unmatchedIcmp .. :: rest => toHostLog rest
   | .unmatchedPath .. :: rest => toHostLog rest
   | .hostRefused .. :: rest => toHostLog rest
   | .localSetting .. :: rest => toHostLog rest
   | .clockTick _ :: rest => toHostLog rest
+  | .upperRefusal _ :: rest => toHostLog rest
 
 theorem toHostLog_append (l₁ l₂ : List (CallsEv Message)) :
     toHostLog (l₁ ++ l₂) = toHostLog l₁ ++ toHostLog l₂ := by
@@ -269,12 +279,14 @@ def owedStep (st : OwedState) : CallsEv Message → Option OwedState
   | .unsentSeg .. => some st
   | .deferred .. => some st
   | .queueReport .. => some st
+  | .negativeAdvice .. => some st
   | .pullReport .. => some st
   | .unmatchedIcmp .. => some st
   | .unmatchedPath .. => some st
   | .hostRefused .. => some st
   | .localSetting .. => some st
   | .clockTick _ => some st
+  | .upperRefusal _ => some st
 
 /-- The pending reset state after `log`, starting from `st`. -/
 def owedFrom (st : OwedState) : List (CallsEv Message) → Option OwedState
@@ -449,18 +461,21 @@ def CallsEv.below : CallsEv Message → List (CallsBelow Message)
   | .unsentSeg _ _ _ _ reason => [.sendError reason]
   | .deferred .. => []
   | .queueReport .. => []
+  | .negativeAdvice .. => []
   | .pullReport .. => []
   | .unmatchedIcmp _ e => [.icmp e]
   | .unmatchedPath _ src dst tos mtu => [.pathNotice src dst tos mtu]
   | .hostRefused .. => []
   | .localSetting .. => []
   | .clockTick _ => []
+  | .upperRefusal _ => []
 
 def CallsEv.above : CallsEv Message → List Above
   | .host e => e.above
   | .abortOwe _ nm .. => [.call nm .abort]
   | .hostRefused _ ask _ => [ask]
   | .localSetting _ nm => [.call nm .setLocal]
+  | .upperRefusal _ => [.call 0 .abort]
   | _ => []
 
 def CallsEv.up : CallsEv Message → List Up
@@ -491,9 +506,9 @@ def CallsEv.time : CallsEv Message → Option Nat
   | .closedOwe t .. | .listenOwe t .. | .connRstOwe t .. | .abortOwe t ..
   | .flushAbort t .. | .sendReply t .. | .unsentReply t ..
   | .sendConnReply t .. | .unsentConnReply t .. | .deferred t ..
-  | .queueReport _ t _ | .pullReport t ..
+  | .queueReport _ t _ | .negativeAdvice _ _ t | .pullReport t ..
   | .unmatchedIcmp t .. | .unmatchedPath t .. | .hostRefused t .. | .localSetting t ..
-  | .clockTick t => some t
+  | .clockTick t | .upperRefusal t => some t
 
 /-- Non-decreasing timestamps across the call-layer log. -/
 def NonDecreasing (log : List (CallsEv Message)) : Prop :=
@@ -1250,6 +1265,32 @@ theorem witness_clock_tick_backwards_rejected (cfg : EndpointConfig) :
   have hle := hnd.1 (.clockTick 5) List.mem_cons_self 10 5 rfl rfl
   omega
 
+/-- Positive witness: `upperRefusal` carries `above = [.call 0 .abort]`, `up = []`,
+`below = []`, `down = []`, `time = some t`, and is `Allowed`. -/
+theorem witness_upper_refusal_pos (cfg : EndpointConfig) :
+    CallsEv.above (Message := Unit) (.upperRefusal 5) = [.call 0 .abort] ∧
+    CallsEv.up (Message := Unit) (.upperRefusal 5) = [] ∧
+    CallsEv.below (Message := Unit) (.upperRefusal 5) = [] ∧
+    CallsEv.down (Message := Unit) (.upperRefusal 5) = [] ∧
+    CallsEv.time (Message := Unit) (.upperRefusal 5) = some 5 ∧
+    (form Unit testCfgOf () 0 cfg).Allowed [.upperRefusal 5] := by
+  exact ⟨rfl, rfl, rfl, rfl, rfl, HostForm.form_allowed_nil, ⟨OwedState.empty, rfl⟩, ⟨[], rfl⟩,
+    List.Pairwise.cons (fun _ h => nomatch h) .nil⟩
+
+/-- Negative witness: `upperRefusal` is NOT an `Own` event (it carries an
+`above` refusal), and a backwards-clock `[.upperRefusal 10, .upperRefusal 5]`
+log is refused by `NonDecreasing`. -/
+theorem witness_upper_refusal_neg (cfg : EndpointConfig) :
+    ¬ (form Unit testCfgOf () 0 cfg).Own (.upperRefusal 5) ∧
+    ¬ (form Unit testCfgOf () 0 cfg).Allowed [.upperRefusal 10, .upperRefusal 5] := by
+  refine ⟨?_, ?_⟩
+  · rintro ⟨-, hab⟩
+    exact List.cons_ne_nil _ _ hab
+  · rintro ⟨-, -, -, hnd⟩
+    rw [NonDecreasing, List.pairwise_cons] at hnd
+    have hle := hnd.1 (.upperRefusal 5) List.mem_cons_self 10 5 rfl rfl
+    omega
+
 end Witnesses
 
 #print axioms calls_allowed_projects_to_hostForm
@@ -1275,6 +1316,8 @@ end Witnesses
 #print axioms Witnesses.witness_local_setting_up_neg
 #print axioms Witnesses.witness_clock_tick_pos
 #print axioms Witnesses.witness_clock_tick_backwards_rejected
+#print axioms Witnesses.witness_upper_refusal_pos
+#print axioms Witnesses.witness_upper_refusal_neg
 
 end HostCalls
 end TcpProtoSpec

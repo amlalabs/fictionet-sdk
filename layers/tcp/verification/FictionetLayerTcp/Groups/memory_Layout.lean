@@ -5,6 +5,7 @@ public import FictionetCore.Groups.layer_Rows
 public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.ring_Ring_capacity
+public import FictionetLayerTcp.Groups.output_shift_for_loop
 public import FictionetLayerTcp.Groups.assemble_Runs_capacity
 public import FictionetLayerTcp.Groups.memory_MAX_HALF
 @[expose] public section
@@ -22,6 +23,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::memory::Layout]
@@ -72,23 +76,28 @@ def memory.buffers_fit_loop
         layout.send_bytes)) || (tx_cap > i)
       then ok false
       else
-        let i1 ←
-          assemble.Runs.capacity coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst row.recv.early
-        if i1 < layout.runs
+        let i1 ← output.shift_for rx_cap
+        let i2 ← output.shift_for layout.receive_bytes
+        if i1 != i2
         then ok false
         else
-          let i2 ←
+          let i3 ←
             assemble.Runs.capacity coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst row.sacked
-          if i2 < layout.runs
+              coreconvertAsMutESliceRunInst row.recv.early
+          if i3 < layout.runs
           then ok false
           else
-            let at1 ← «at» + 1#usize
-            memory.buffers_fit_loop coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst
-              rows layout count at1
+            let i4 ←
+              assemble.Runs.capacity coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst row.sacked
+            if i4 < layout.runs
+            then ok false
+            else
+              let at1 ← «at» + 1#usize
+              memory.buffers_fit_loop coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst
+                rows layout count at1
   else ok true
 partial_fixpoint
 
