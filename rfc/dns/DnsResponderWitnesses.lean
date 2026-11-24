@@ -22,6 +22,8 @@ namespace Dns.ResponderWitnesses
 
 open Dns.Run Dns.Satisfiable Dns.Roles Dns.Encode
 
+set_option maxRecDepth 100000
+
 /-! ## A reply to every query -/
 
 /-- The world's server answers the `www.ex. A` query: `ServedOk` holds with
@@ -62,39 +64,40 @@ theorem tr_qf'_1232 : Truncation 1232 qf' rf' (some (b rf')) rf' (b rf') :=
 /-- The capped server answers the forwarder's query with a reply within 1232
 octets: `ServedOk` holds. -/
 theorem capped_served : ServedOk capped f2 := by
+  have hd : decodeWith capped.opq f2.query = .ok qf' := decT_qf'
   refine ⟨fun _ _ => rfl, fun _ _ _ _ _ => rfl, fun _ _ _ _ _ => rfl, ?_⟩
   intro rs rd rb h
+  obtain ⟨ht, ha, htcp, -, -⟩ := served_f2.2.2.2 rs rd rb h
   simp only [f2, Option.some.injEq, Prod.mk.injEq] at h
   obtain ⟨rfl, rfl, rfl⟩ := h
-  refine ⟨⟨rfl, fun _ h => by cases h⟩,
-    (fun _ => by simp +decide [UdpReplyAddressing, capped, Satisfiable.responder]),
-    (fun _ h => by cases h),
-    fun err h => (by simp only [capped, f2, decT_qf'] at h; cases h), ?_⟩
-  intro q h
-  simp only [capped, f2, decT_qf', Except.ok.injEq] at h
-  subst h
-  have hl : responderLimit capped f2.on qf' = 1232 := by decide
-  rw [hl]
-  exact ⟨rf', some (b rf'), rf', tr_qf'_1232, adResponseRule_of_ad_false _ rfl,
-    responderFull_of rfl (by unfold RecursionResponseRules; decide)
-      (aaOnly_of (by decide) (by decide)) (by unfold AnswerRRSetsComplete; decide)
-      (axfrAnswerOk_of_not (by decide))
-      (additional_of (by decide)) (fun h => by simp [capped, Satisfiable.responder] at h)
-      (zoneAnswer_of_no_cname rfl (by decide) (by decide) (by decide) (by decide))
-      (wildcard_of rfl (by decide) (by decide) (by decide) (by decide))
-      (negSoa_of_not (by decide)
-        (fun c => Or.inl (terminal_of rfl (List.mem_cons_self ..) rfl rfl rfl (by decide) c)))⟩
+  refine ⟨ht, ha, htcp, fun err he => ?_, fun q hq => ?_⟩
+  · rw [hd] at he
+    cases he
+  · rw [hd] at hq
+    cases hq
+    rw [show responderLimit capped f2.on qf' = 1232 from capped_limit]
+    exact ⟨rf', some (b rf'), rf', tr_qf'_1232, adResponseRule_of_ad_false _ rfl,
+      responderFull_of rfl (by unfold RecursionResponseRules; decide)
+        (aaOnly_of (by decide) (by decide)) (by unfold AnswerRRSetsComplete; decide)
+        (axfrAnswerOk_of_not (by decide))
+        (additional_of (by decide)) (fun h => by simp [Satisfiable.responder] at h)
+        (zoneAnswer_of_no_cname rfl (by decide) (by decide) (by decide) (by decide))
+        (wildcard_of rfl (by decide) (by decide) (by decide) (by decide))
+        (negSoa_of_not (by decide)
+          (fun c => Or.inl (terminal_of rfl (List.mem_cons_self ..) rfl rfl rfl (by decide) c)))⟩
 
 /-- RFC 6891 6.2.3 and 6.2.4, RFC 1035 4.1.1: a 1300-octet UDP reply from the
 capped server fails `ServedOk`, though the query offered 4096 octets. -/
 theorem capped_oversized :
     ¬ ServedOk capped { f2 with reply := some (server, fwdOut, List.replicate 1300 0) } := by
   intro h
+  have hd : decodeWith capped.opq
+      ({ f2 with reply := some (server, fwdOut, List.replicate 1300 0) } : Served).query =
+        .ok qf' := decT_qf'
   obtain ⟨-, -, -, -, hdec⟩ := h.2.2.2 server fwdOut (List.replicate 1300 0) rfl
-  obtain ⟨full, fb, r, htr, -, -⟩ := hdec qf' decT_qf'
-  have hl : responderLimit capped (f2.on) qf' = 1232 := by decide
-  rw [show ({ f2 with reply := some (server, fwdOut, List.replicate 1300 0) } : Served).on = f2.on
-    from rfl, hl] at htr
+  obtain ⟨full, fb, r, htr, -, -⟩ := hdec qf' hd
+  rw [show ({ f2 with reply := some (server, fwdOut, List.replicate 1300 0) } : Served).on = .udp
+    from rfl, capped_limit] at htr
   obtain ⟨-, -, -, -, -, hfits, -⟩ := htr
   exact absurd hfits (by decide)
 
@@ -111,9 +114,12 @@ def opcode15 : Bytes := [0xab, 0xcd, 0x78, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0xff, 0xff
 @[simp] def rFormErr15 : Message := ⟨hdr 0xabcd true 15 false false 1, [], [], [], []⟩
 
 theorem undecoded_opcode15 : ∃ err, decodeWith true opcode15 = .error err := by
+  have hb : (decodeWith true opcode15).toBool = false := by decide +kernel
   cases h : decodeWith true opcode15 with
   | error e => exact ⟨e, rfl⟩
-  | ok m => exact absurd h (by decide +kernel)
+  | ok m =>
+    rw [h] at hb
+    cases hb
 
 theorem sr_rNotImp : SenderRules rNotImp := by sender_rules
 
@@ -128,7 +134,9 @@ theorem notImp_opcode15 : UndecodedReply Satisfiable.responder opcode15 rNotImp 
   · intro hc
     exact absurd hc (by decide +kernel)
   · intro qo hqo
-    exact absurd hqo (by decide +kernel)
+    have hn : recoveredOpt Satisfiable.responder.opq opcode15 = none := by decide +kernel
+    rw [hn] at hqo
+    cases hqo
   · intro _ _
     rfl
 
