@@ -809,8 +809,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
           held := if q.held = some k then none else q.held }
   | .dropReasm6 k, q' =>
       ∃ r, (k, r) ∈ q.reasm ∧ (∃ s d i, k = .v6 s d i) ∧
-        (r.TooLong ∨
-         (∃ n z, Finished r n z ∧
+        ((∃ n z, Finished r n z ∧
             ((ch.jumbograms6 = false ∧ z.header.length - 40 + n > 65535) ∨
              (q.ring ≤ q.owed.length ∧ ∃ body code, Reassembles r.fragments n body ∧ ReassemblyEcn r.fragments code ∧
                 let full := rebuildEcn6 z body code
