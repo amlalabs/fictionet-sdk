@@ -111,26 +111,14 @@ def user.Conn.close
           { self with send := { self.send with buffer := r1 }, reports := r }
       ok (core.result.Result.Ok (), { self1 with changed := true })
     | conn.State.SynReceived =>
-      if self.send.buffer.len = 0#usize
-      then
-        ok (core.result.Result.Ok (),
-          {
-            self
-              with
-              state := conn.State.FinWait1,
-              owes := true,
-              changed := true,
-              send := { self.send with fin := conn.Fin.Queued }
-          })
-      else
-        ok (core.result.Result.Ok (),
-          {
-            self
-              with
-              owes := true,
-              changed := true,
-              send := { self.send with fin := conn.Fin.Queued }
-          })
+      ok (core.result.Result.Ok (),
+        {
+          self
+            with
+            owes := true,
+            changed := true,
+            send := { self.send with fin := conn.Fin.Queued }
+        })
     | conn.State.Established =>
       ok (core.result.Result.Ok (),
         {
