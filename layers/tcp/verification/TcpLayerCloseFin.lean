@@ -89,9 +89,7 @@ theorem close_rfc {M : Type} (c c' : conn.Conn B E) (a : TcpProtoSpec.Agreed)
     c'.send.max = c.send.max ∧
     (c.state = conn.State.Established → c'.state = conn.State.FinWait1) ∧
     (c.state = conn.State.CloseWait → c'.state = conn.State.CloseWait) ∧
-    (c.state = conn.State.SynReceived → c.send.buffer.len.val = 0 → c'.state = conn.State.FinWait1) ∧
-    (c.state = conn.State.SynReceived → c.send.buffer.len.val ≠ 0 →
-      c'.state = conn.State.SynReceived) := by
+    (c.state = conn.State.SynReceived → c'.state = conn.State.SynReceived) := by
   have hnc : c.state ≠ conn.State.Closed := by rcases hs with h | h | h <;> rw [h] <;> simp
   have hnl : c.state ≠ conn.State.Listen := by rcases hs with h | h | h <;> rw [h] <;> simp
   unfold user.Conn.close at hclose
@@ -131,25 +129,19 @@ theorem close_rfc {M : Type} (c c' : conn.Conn B E) (a : TcpProtoSpec.Agreed)
   rcases hs with h | h | h
   · rw [h] at hclose
     simp only at hclose
-    split at hclose
-    · rename_i h0
-      obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hclose)
-      refine ⟨hcall, rfl, by simp [hany], rfl, rfl, rfl, rfl, by simp [h], by simp [h],
-        fun _ _ => rfl, fun _ hne => absurd (by rw [h0]; rfl) hne⟩
-    · rename_i h0
-      obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hclose)
-      refine ⟨hcall, rfl, by simp [hany], rfl, rfl, rfl, rfl, by simp [h], by simp [h],
-        fun _ hz => absurd (by scalar_tac) h0, fun _ _ => rfl⟩
+    obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hclose)
+    refine ⟨hcall, rfl, by simp [hany], rfl, rfl, rfl, rfl, by simp [h], by simp [h],
+      fun _ => rfl⟩
   · rw [h] at hclose
     simp only at hclose
     obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hclose)
     refine ⟨hcall, rfl, by simp [hany], rfl, rfl, rfl, rfl, fun _ => rfl, by simp [h],
-      by simp [h], by simp [h]⟩
+      by simp [h]⟩
   · rw [h] at hclose
     simp only at hclose
     obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hclose)
     refine ⟨hcall, rfl, by simp [hany], rfl, rfl, rfl, rfl, by simp [h], fun _ => rfl,
-      by simp [h], by simp [h]⟩
+      by simp [h]⟩
 
 /-- RFC 9293 section 3.10.4, "then form a FIN segment and send it": a row in
 a synchronized state (ESTABLISHED, FIN-WAIT-1, FIN-WAIT-2, CLOSE-WAIT,

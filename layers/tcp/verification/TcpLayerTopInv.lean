@@ -341,6 +341,7 @@ structure RowMatchesInc {Bf Rn : Type}
   not_ended         : ended inc.proto = false
   not_awaiting_rst  : awaitingRstClose inc.proto = false
   not_pending_abort : pendingAbort inc.agreed inc.proto = false
+  no_owed_rst       : ∀ o rest, TcpProtoSpec.owedReplies inc.agreed inc.proto ≠ .rst o :: rest
   no_pending_obl    : TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig inc.agreed
     (entries inc.log) (inc.start == .reopened)
   pair_eq           : HasFourTuple row.state → endsToPair row.ends = inc.pair
@@ -465,6 +466,39 @@ def ActiveRowOwns {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   ∃ i row, SlotSome mem s i row ∧ row.state ≠ .Closed ∧
     slotRecordId i row = nm ∧ RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc
 
+/-- Hot-line `COLD_TX` condition matching `Conn::refresh_cold_mask`
+(`layers/tcp/src/conn.rs:1112-1121`). -/
+def coldTx {Bf Rn : Type} (row : conn.Conn Bf Rn) : Bool :=
+  (row.tos != 0#u8) ||
+  row.hop_limit.isSome ||
+  (match row.ecn.enabled with | .On => true | .Off => false) ||
+  (match row.agreed.ecn with | .On => true | .Off => false) ||
+  row.ecn.timer_hold ||
+  row.ecn.ece_owed ||
+  row.ecn.cwr_owed ||
+  row.send_cold.urgent_active ||
+  (0 < row.recv.early.len.val) ||
+  (match row.cc.algorithm with | .Reno => false | .Cubic => true)
+
+/-- Hot-line `COLD_RX` condition matching `Conn::refresh_cold_mask`
+(`layers/tcp/src/conn.rs:1122-1128`). -/
+def coldRx {Bf Rn : Type} (row : conn.Conn Bf Rn) : Bool :=
+  row.send_cold.urgent_active ||
+  (0 < row.sacked.len.val) ||
+  row.reopen.from_tw ||
+  row.retrans.r1_advised ||
+  (match row.agreed.ecn with | .On => true | .Off => false) ||
+  (match row.cc.algorithm with | .Reno => false | .Cubic => true) ||
+  row.recv_cold.urgent_signaled
+
+/-- Sound over-approximation of `cold_mask` summary bits (`COLD_TX`, `COLD_RX`):
+whenever any cold TX/RX flag is active, the corresponding hot-line bit is set
+(one-way implication, since `arrive.rs:765` and `output.rs:936` may clear
+`ece_owed`/`r1_advised` lazily without recomputing `cold_mask`). -/
+def ColdMaskSound {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
+  (coldTx row = true → (row.cold_mask.val &&& conn.COLD_TX.val) ≠ 0) ∧
+  (coldRx row = true → (row.cold_mask.val &&& conn.COLD_RX.val) ≠ 0)
+
 /-- Group 1 (`rows`): Per-slot buffer/ring/run-table well-formedness, SACK
 scoreboard `RunsInv` (`Apart` + `[una, max]`), sequence liftoff bounds
 (`CYCLE..LIMIT`), cached `tx_base_sum`/`tx_max_len`, `TcpLayerSegmentFin` FIN
@@ -480,6 +514,17 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   gen_mono : ∀ i row g, SlotSome mem s i row →
     tcpNameId { row := i, generation := g } ∈ names (toHostLog l) →
     g.val ≤ row.generation.val
+  cold_mask_sound : ∀ i row, SlotSome mem s i row → ColdMaskSound row
+  live_no_reset : ∀ i row, SlotSome mem s i row → row.state ≠ .Closed → row.reset = conn.Reset.None
+  reopen_no_syn_data : ∀ nm ∈ names (toHostLog l), ∀ inc ∈ cs nm,
+    ∀ y m, inc.carried = [.entry (.received y m)] →
+      y.d.queued = [] ∧ y.seg.header.flags.fin = false
+  all_syns_ws : ∀ nm ∈ names (toHostLog l), ∀ inc ∈ cs nm,
+    TcpProtoSpec.crossingSyns inc.proto = false →
+    (∀ s1 ∈ TcpProtoSpec.ourSyns inc.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns inc.proto,
+      s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
+    (∀ s1 ∈ TcpProtoSpec.peerSyns inc.proto, ∀ s2 ∈ TcpProtoSpec.peerSyns inc.proto,
+      s1.wsValues.isEmpty = s2.wsValues.isEmpty)
   slot_wf : ∀ i row, SlotSome mem s i row →
     RingWf (bufLaw laws) row.recv.buffer ∧
     RingWf (bufLaw laws) row.send.buffer ∧
@@ -547,7 +592,6 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
           inc.agreed (entries inc.log) (inc.start == .reopened) ∧
         owedReplies inc.agreed inc.proto = [] ∧
         pendingAbort inc.agreed inc.proto = false ∧
-        FinishedAckOkCalls l nm inc.agreed inc.proto ∧
         (((lastAck inc.agreed inc.proto && ourFinAcked inc.agreed inc.proto) ||
           timeWait inc.agreed inc.proto) = true → ended inc.proto = true) ∧
         NoPendingEndpointObligations tcpEndpointConfig inc.agreed
@@ -559,7 +603,8 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
         ActiveOpenSentOk net inc.agreed (entries inc.log)) ∧
       ((tcpHostForm config.receive_bytes key).Recoverable l
           ((tcpHostForm config.receive_bytes key).latest l) →
-        AckDeadlinesOkCalls l nm inc.agreed inc.proto)
+        AckDeadlinesOkCalls l nm inc.agreed inc.proto ∧
+        FinishedAckOkCalls l nm inc.agreed inc.proto)
   unique_tcb : ∀ i j r1 r2, i ≠ j →
     SlotSome mem s i r1 → SlotSome mem s j r2 →
     HasFourTuple r1.state → HasFourTuple r2.state → r1.ends ≠ r2.ends
