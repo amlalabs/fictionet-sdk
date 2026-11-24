@@ -298,7 +298,8 @@ theorem ctx_W_tail (n : Nat) :
   | succ n ih =>
     rw [show n + 1 + 8 = (n + 8) + 1 by omega, List.range_succ, List.map_append, List.map_singleton,
       ctx_snoc, ih]
-    simp [W, s8, discoverOut, ClientState.retryWaiting, ClientEvent.isRetransmit, ClientEvent.time]
+    simp [W, s8, discoverOut, ClientState.retryWaiting, ClientEvent.isRetransmit, ClientEvent.time,
+      show s7.checking = none from rfl]
 
 theorem W_retry (k : Nat) : ClientRetryDeadlineMust src pol ((List.range k).map W) (W k) := by
   obtain ⟨c1, c2, c3, c4, c5, c6, c7, _⟩ := ctx_W_small

@@ -17,7 +17,8 @@ Properties of the client state machine of `DhcpBehavior` (RFC 2131 Figure 5,
   (`rebind_sends`), selecting an offer (`select_sends`) and a retransmission
   (`retransmit_sends`).
 * Liveness. A usable matching DHCPACK in REQUESTING or REBOOTING completes the
-  handshake: every allowed step goes to BOUND with a lease the DHCPACK gives
+  handshake: every allowed step goes to BOUND with a lease the DHCPACK gives,
+  or keeps that lease while the client checks its address
   (`usable_ack_binds`); in RENEWING and REBINDING it renews the lease
   (`usable_ack_renews`). Once a lease's expiry has come, the next correct step
   stops using the address (`expiry_ends_use`). Both premises hold on concrete
@@ -62,6 +63,11 @@ theorem clientInv_step {s s' : ClientState} {e : ClientEvent} {out : List (Clien
   | retransmitDiscover now dst m hp _ => exact ⟨fun h' => by simp_all, fun h' => by simp_all⟩
   | retransmitRequest o now dst m hp _ _ => exact ⟨fun h' => by simp_all, fun h' => by simp_all⟩
   | retransmitInform a now dst m hp _ _ => exact ⟨fun h' => by simp_all, fun h' => by simp_all⟩
+  | ackCheck m u now l hp _ _ _ _ _ _ =>
+    exact ⟨fun h' => h.1 h', fun h' => by rcases hp with hp | hp <;> simp_all⟩
+  | checkDiscard => exact h
+  | begin r now _ =>
+    refine ⟨fun h' => ?_, fun h' => ?_⟩ <;> cases r <;> simp at h'
   | _ => exact ⟨fun h' => by simp at h', fun h' => by simp at h'⟩
 
 theorem clientInv_reach {init s : ClientState} (h0 : ClientInv init) (hr : ClientReach init s) :
@@ -205,17 +211,23 @@ theorem retransmit_sends {s s' : ClientState} {now : Nat} {out : List (ClientSen
 
 /-! ## Liveness -/
 
-/-- A usable matching DHCPACK in REQUESTING or REBOOTING, with the address not
-found in use, completes the handshake: every allowed step goes to BOUND with a
-lease the DHCPACK gives (§3.1 step 5, §3.2 step 3, §4.4.1). -/
+/-- A usable matching DHCPACK in REQUESTING or REBOOTING, with no DHCPACK's
+address under check and the address not found in use, completes the
+handshake: every allowed step goes to BOUND with a lease the DHCPACK gives,
+or keeps that lease to check its address first (§3.1 step 5, §3.2 step 3,
+§4.4.1). -/
 theorem usable_ack_binds {s s' : ClientState} {m : Message} {now : Nat} {l : Lease}
     {out : List (ClientSend × Message)}
     (hp : s.phase = .requesting ∨ s.phase = .rebooting) (hm : s.matches m)
     (ha : m.msgType = some .ack) (hl : s.LeaseOf m l) (hx : ltT (some now) l.expiry = true)
+    (hck : s.checking = none)
     (hs : ClientStep s (.recv m false now) s' out) :
-    s'.phase = .bound ∧ out = [] ∧ ∃ l', s'.lease = some l' ∧ s.LeaseOf m l' := by
+    (s'.phase = .bound ∧ out = [] ∧ ∃ l', s'.lease = some l' ∧ s.LeaseOf m l') ∨
+      (s'.phase = s.phase ∧ out = [] ∧ ∃ l', s'.checking = some l' ∧ s.LeaseOf m l') := by
   cases hs with
-  | ackBound _ _ l' _ _ _ hl' _ _ => exact ⟨rfl, rfl, l', rfl, hl'⟩
+  | ackBound _ _ l' _ _ _ hl' _ _ => exact Or.inl ⟨rfl, rfl, l', rfl, hl'⟩
+  | ackCheck _ _ _ l' _ _ _ _ hl' _ _ => exact Or.inr ⟨rfl, rfl, l', rfl, hl'⟩
+  | checkDiscard _ _ _ _ hc _ _ => rw [hck] at hc; cases hc
   | collect _ _ _ hs' _ _ => rcases hp with h | h <;> rw [hs'] at h <;> cases h
   | selectingDiscard _ _ _ hs' _ => rcases hp with h | h <;> rw [hs'] at h <;> cases h
   | nak _ _ _ _ _ hn => rw [ha] at hn; cases hn
@@ -251,6 +263,10 @@ theorem usable_ack_renews {s s' : ClientState} {m : Message} {now : Nat} {l : Le
   cases hs with
   | reacquire _ l' _ _ _ _ _ _ hl' _ => exact ⟨rfl, rfl, l', rfl, hl'⟩
   | ackBound _ _ _ hs' => rcases hp with h | h <;> rcases hs' with h' | h' <;>
+      rw [h'] at h <;> cases h
+  | ackCheck _ _ _ _ hs' => rcases hp with h | h <;> rcases hs' with h' | h' <;>
+      rw [h'] at h <;> cases h
+  | checkDiscard _ _ _ hs' => rcases hp with h | h <;> rcases hs' with h' | h' <;>
       rw [h'] at h <;> cases h
   | collect _ _ _ hs' _ _ => rcases hp with h | h <;> rw [hs'] at h <;> cases h
   | selectingDiscard _ _ _ hs' _ => rcases hp with h | h <;> rw [hs'] at h <;> cases h
@@ -290,6 +306,8 @@ theorem expiry_ends_use {htype : UInt8} {hw : Bytes} {known : Option IPv4}
   | expire =>
     refine ⟨rfl, rfl, ?_⟩
     exact List.map_eq_nil_iff.1 hout
+  | checkExpire _ _ hp =>
+    rcases hp with hp | hp <;> simp [ClientState.usesAddress, hp] at hu
 
 /-! ### The premises hold -/
 
@@ -347,7 +365,7 @@ theorem exAck_matches : exRequesting.matches exAck := by
 theorem exAck_lease : exRequesting.LeaseOf exAck exLease := by
   refine ⟨⟨rfl, by decide +kernel, by decide +kernel, ?_,
     leaseTimers_of_ordered exAck_lease51 exAck_t1 exAck_t2 (fun h => by cases h)
-      (Or.inl ⟨rfl, rfl⟩)⟩, rfl⟩
+      (Or.inl ⟨rfl, rfl⟩), by decide +kernel⟩, rfl⟩
   rw [exAck_lease51]; rfl
 
 /-- The premise of `usable_ack_binds` holds, and the client does take the step
@@ -385,7 +403,7 @@ and T2 a server sends, the client's never pass its lease's expiry. -/
 theorem leaseFrom_timers_within {sentAt : Nat} {ack : Message} {l : Lease} {e : Nat}
     (h : LeaseFrom sentAt ack l) (he : l.expiry = some e) :
     (∀ x, l.t1 = some x → x ≤ e) ∧ (∀ x, l.t2 = some x → x ≤ e) := by
-  obtain ⟨-, -, -, -, d, -, -, -, hord⟩ := h
+  obtain ⟨-, -, -, -, ⟨d, -, -, -, hord⟩, -⟩ := h
   rcases hord with hok | ⟨-, h1, h2⟩
   · unfold LeaseTimesOk at hok
     rw [he] at hok
