@@ -37,3 +37,4 @@ package protoIpSpec where
 @[default_target] lean_lib IpAuditClaudeWitnesses
 @[default_target] lean_lib IpTxFragWitnesses
 @[default_target] lean_lib IpMulticastSpec
+@[default_target] lean_lib IpIcmpExtRecvWitnesses
