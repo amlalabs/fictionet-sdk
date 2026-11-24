@@ -5,7 +5,6 @@ public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_Answered
 public import FictionetLayerTcp.Groups.conn_KeepAlive
 public import FictionetLayerTcp.Groups.conn_State
-public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.seq_min64
@@ -41,40 +40,27 @@ def alive.Conn.user_timeout_deadline
   if self.user_timeout_ms = seq.FAR
   then ok seq.FAR
   else
-    let (st, b) ←
+    let b ←
       match self.state with
-      | conn.State.Closed => ok (conn.State.Closed, true)
-      | conn.State.Listen => ok (conn.State.Listen, true)
-      | conn.State.SynSent => ok (conn.State.SynSent, false)
-      | conn.State.SynReceived => ok (conn.State.SynReceived, false)
-      | conn.State.Established => ok (conn.State.Established, false)
-      | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
-      | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
-      | conn.State.CloseWait => ok (conn.State.CloseWait, false)
-      | conn.State.Closing => ok (conn.State.Closing, false)
-      | conn.State.LastAck => ok (conn.State.LastAck, false)
-      | conn.State.TimeWait => ok (conn.State.TimeWait, false)
+      | conn.State.Closed => ok true
+      | conn.State.Listen => ok true
+      | conn.State.SynSent => ok false
+      | conn.State.SynReceived => ok false
+      | conn.State.Established => ok false
+      | conn.State.FinWait1 => ok false
+      | conn.State.FinWait2 => ok false
+      | conn.State.CloseWait => ok false
+      | conn.State.Closing => ok false
+      | conn.State.LastAck => ok false
+      | conn.State.TimeWait => ok false
     if b
     then ok seq.FAR
     else
       let b1 ←
-        match st with
-        | conn.State.Closed => ok false
-        | conn.State.Listen => ok false
-        | conn.State.SynSent => ok true
-        | conn.State.SynReceived => ok true
-        | conn.State.Established => ok false
-        | conn.State.FinWait1 => ok false
-        | conn.State.FinWait2 => ok false
-        | conn.State.CloseWait => ok false
-        | conn.State.Closing => ok false
-        | conn.State.LastAck => ok false
-        | conn.State.TimeWait => ok false
-      let b2 ←
         match self.probe_answered with
         | conn.Answered.No => ok false
         | conn.Answered.Yes => ok true
-      if ((self.send.window = 0#u64) && b2) && (¬ b1)
+      if ((self.send.window = 0#u64) && b1) && (self.send.una > self.send.iss)
       then ok seq.FAR
       else
         if self.send.max > self.send.una

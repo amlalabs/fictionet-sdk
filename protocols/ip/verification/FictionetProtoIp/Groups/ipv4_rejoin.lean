@@ -48,7 +48,7 @@ def ipv4.rejoin
           let i2 := Slice.len unit
           let total ← lift (UScalar.cast .U16 i2)
           let i3 ← ipv4.be16 unit 6#usize
-          let flags ← lift (i3 &&& 16384#u16)
+          let flags ← lift (i3 &&& 49152#u16)
           let i4 ← Slice.index_usize unit 1#usize
           let i5 ← lift (i4 &&& 252#u8)
           let i6 ← lift (ecn &&& 3#u8)

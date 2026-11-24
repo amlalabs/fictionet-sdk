@@ -18,7 +18,7 @@ pub const HEADER: usize = ipv6::HEADER;
 const ICMP6: u8 = ipv6::ICMPV6;
 /// The minimum IPv6 MTU (RFC 8200 section 5), which no `ICMPv6` error
 /// exceeds (RFC 4443 section 2.4 (c)).
-const MTU_MIN: usize = 1280;
+pub const MTU_MIN: usize = 1280;
 /// The reassembly timeout, in milliseconds (RFC 8200 section 4.5:
 /// "within 60 seconds of the reception of the first-arriving fragment").
 const REASSEMBLY_MS: u64 = 60_000;
@@ -61,6 +61,9 @@ const fn problem_of(refusal: Refusal) -> Option<Problem> {
         | Refusal::OptionOverrun(_)
         | Refusal::IpsecMalformed(_) => return None,
     };
+    if pointer > u32::MAX as usize {
+        return None;
+    }
     Some(Problem {
         code,
         pointer: pointer as u32,
@@ -121,6 +124,9 @@ impl<M: Memory> Host<M> {
             }
             at += 1;
         }
+        if (destination >> 120 == 0xff) && self.has_group6(destination) {
+            return true;
+        }
         if self.config.any_ip {
             return self.any_ip_ours6(destination);
         }
@@ -179,7 +185,7 @@ pub fn arrive<'a, M: Memory>(
     link: LinkCast,
     p: &'a [u8],
 ) -> Arrival<Above<'a>, Taken> {
-    let decoded = ipv6::decode(p);
+    let decoded = ipv6::decode::<ipv6::Receiver>(p);
     let Some((source, destination)) = ends(&decoded, p) else {
         return Arrival::Done;
     };
@@ -193,6 +199,10 @@ pub fn arrive<'a, M: Memory>(
         Ok(h) => h,
         Err(refusal) => {
             if let Some(problem) = problem_of(refusal) {
+                if ip.host.icmp.len >= ip.host.icmp.count {
+                    return Arrival::Done;
+                }
+                let now = ip.host.tick(now);
                 parameter(&mut ip.host, now, link, p, problem);
             }
             return Arrival::Done;
@@ -229,6 +239,10 @@ fn deliver<'a, M: Memory>(
         return Arrival::Done;
     }
     if protocol == ICMP6 {
+        if host.icmp.len >= host.icmp.count {
+            return Arrival::Done;
+        }
+        let now = host.tick(now);
         return icmp(host, now, fragments, d);
     }
     Arrival::Up(transport(h, protocol, at, link, d))
@@ -301,7 +315,7 @@ fn icmp<'a, M: Memory>(
 ) -> Arrival<Above<'a>, Taken> {
     // Walked again here rather than handed over: the datagram path keeps
     // its walk in registers.
-    let Ok(h) = ipv6::decode(d) else {
+    let Ok(h) = ipv6::decode::<ipv6::Receiver>(d) else {
         return Arrival::Done;
     };
     let Tail::Upper { at, .. } = h.tail else {
@@ -331,6 +345,35 @@ fn icmp<'a, M: Memory>(
     }
 }
 
+/// Whether the IPv6 extension-header chain of `payload` (starting with
+/// `first_next`) contains a Fragment header (RFC 6980 section 5).
+const fn has_fragment_header(first_next: u8, payload: &[u8]) -> bool {
+    let mut nh = first_next;
+    let mut at = 0;
+    loop {
+        if nh == 44 {
+            return true;
+        }
+        if (nh == 0) || (nh == 43) || (nh == 60) || (nh == 51) {
+            if payload.len() - at < 2 {
+                return false;
+            }
+            let step = if nh == 51 {
+                ((payload[at + 1] as usize) + 2) * 4
+            } else {
+                ((payload[at + 1] as usize) + 1) * 8
+            };
+            if step > payload.len() - at {
+                return false;
+            }
+            nh = payload[at];
+            at += step;
+        } else {
+            return false;
+        }
+    }
+}
+
 /// An `ICMPv6` error at `at` in the packet `h` describes: the quoted
 /// packet's upper-layer octets go up to its transport, read in place,
 /// with its addresses and protocol; dropped when the quote does not reach
@@ -338,7 +381,7 @@ fn icmp<'a, M: Memory>(
 /// not possible to retrieve the upper-layer protocol type from the `ICMPv6`
 /// message, the `ICMPv6` message is silently dropped").
 fn quoted<'a>(h: &V6, at: usize, fragments: bool, d: &'a [u8]) -> Option<Above<'a>> {
-    if h.end < at + 8 {
+    if h.end - at < 8 {
         return None;
     }
     let q = &d[at + 8..h.end];
@@ -348,6 +391,9 @@ fn quoted<'a>(h: &V6, at: usize, fragments: bool, d: &'a [u8]) -> Option<Above<'
     let Some((protocol, upper)) = ipv6::upper(q, original.next_header, HEADER) else {
         return None;
     };
+    if (protocol == ICMP6) | (protocol == 50) | (protocol == 51) {
+        return None;
+    }
     if upper > q.len() {
         return None;
     }
@@ -357,6 +403,11 @@ fn quoted<'a>(h: &V6, at: usize, fragments: bool, d: &'a [u8]) -> Option<Above<'
     if h.end > u32::MAX as usize {
         return None;
     }
+    let frag_hdr = if fragments {
+        true
+    } else {
+        has_fragment_header(fixed.next_header, &d[HEADER..h.end])
+    };
     Some(Up::Upward(Upward::Error {
         protocol,
         e: Errored {
@@ -366,7 +417,7 @@ fn quoted<'a>(h: &V6, at: usize, fragments: bool, d: &'a [u8]) -> Option<Above<'
             end: h.end as u32,
             protocol,
             hop_limit: fixed.hop_limit,
-            fragment_header: fragments,
+            fragment_header: frag_hdr,
             specific: Specific::Destination,
         },
     }))
@@ -384,6 +435,13 @@ fn send<M: Memory>(
     data: [&[u8]; 3],
 ) {
     let (to, from) = ends;
+    let room = MTU_MIN - HEADER - 8;
+    if (data[0].len() > room)
+        || (data[1].len() > room - data[0].len())
+        || (data[2].len() > room - data[0].len() - data[1].len())
+    {
+        return;
+    }
     let length = HEADER + 8 + data[0].len() + data[1].len() + data[2].len();
     let Some(hop) = host.next_hop6(to) else {
         return;
@@ -457,10 +515,15 @@ fn gather<'a, M: Memory>(
     let start = (f.offset as usize) * 8;
     let more = f.more;
     let data = &p[at_f + 8..h.end];
-    let end = start + data.len();
-    if (at_f > HEAD) | (end > ip.reasm.data_max) {
+    if data.is_empty()
+        || (at_f > HEAD)
+        || (data.len() > ip.reasm.data_max)
+        || (start > ip.reasm.data_max - data.len())
+    {
         return Arrival::Done;
     }
+    let eff = if now > ip.host.now { now } else { ip.host.now };
+    let end = start + data.len();
     let key = Key {
         version: Version::V6,
         source: h.source,
@@ -468,19 +531,21 @@ fn gather<'a, M: Memory>(
         protocol: 0,
         id: f.identification,
     };
-    let at = slot_for(&mut ip.reasm, &key, now, REASSEMBLY_MS);
+    let at = slot_for(&mut ip.reasm, &key, eff, REASSEMBLY_MS);
     if at == ip.reasm.count {
         return Arrival::Done;
     }
+    ip.host.now = eff;
+    let now = eff;
     // RFC 8200 section 4.5: the fragments agree on one end; RFC 3168
     // section 5.3: no CE with Not-ECT; RFC 5722: no overlap. Overlapping
     // fragments abandon the packet, and no message is sent.
     if !ip.reasm.ends(at, end, more) {
-        ip.reasm.abandon(at);
+        ip.reasm.free(at);
         return Arrival::Done;
     }
     if !ip.reasm.mark_ecn(at, ipv6::ecn(p)) {
-        ip.reasm.abandon(at);
+        ip.reasm.free(at);
         return Arrival::Done;
     }
     if matches!(
@@ -490,13 +555,14 @@ fn gather<'a, M: Memory>(
         ip.reasm.abandon(at);
         return Arrival::Done;
     }
-    if start == 0 {
+    if (start == 0) && (ip.reasm.slots.as_ref()[at].head == 0) {
         ip.reasm.keep_headers(at, &p[..at_f]);
         let slot = &mut ip.reasm.slots.as_mut()[at];
         slot.next = f.next_header;
         slot.field = h.field;
         slot.zero = data.len();
         slot.cast = cast;
+        slot.zero_quote.copy_from_slice(&p[at_f..at_f + 8]);
     }
     if !ip.reasm.complete(at) {
         return Arrival::Done;
@@ -525,7 +591,7 @@ fn reassembled<'a, M: Memory>(ip: &mut Ip<M>, now: u64, at: usize) -> Arrival<Ab
     // Not for a transport: an option problem is answered, an Echo Request
     // answered as `deliver` answers one that came whole, anything else
     // dropped.
-    match ipv6::decode(ip.reasm.unit(at)) {
+    match ipv6::decode::<ipv6::Receiver>(ip.reasm.unit(at)) {
         Ok(h) => {
             if let Tail::Upper {
                 protocol: ICMP6,
@@ -564,7 +630,7 @@ fn echo_whole<M: Memory>(host: &mut Host<M>, h: &V6, at: usize, d: &[u8]) {
 #[cold]
 #[inline(never)]
 pub fn held(cast: LinkCast, unit: &[u8]) -> Option<Above<'_>> {
-    let Ok(h) = ipv6::decode(unit) else {
+    let Ok(h) = ipv6::decode::<ipv6::Receiver>(unit) else {
         return None;
     };
     let Tail::Upper { protocol, at } = h.tail else {
@@ -582,6 +648,11 @@ pub fn held(cast: LinkCast, unit: &[u8]) -> Option<Above<'_>> {
     if !error_kind(message) {
         return None;
     }
+    if let icmp::Message::V6PacketTooBig { mtu } = message
+        && (mtu as usize) < MTU_MIN
+    {
+        return None;
+    }
     quoted(&h, at, true, unit)
 }
 
@@ -595,19 +666,25 @@ pub fn held(cast: LinkCast, unit: &[u8]) -> Option<Above<'_>> {
 pub fn timed_out<M: Memory>(host: &mut Host<M>, gathered: &Reasm<M>, at: usize, now: u64) {
     let slot = gathered.slot(at);
     let unit = gathered.unit(at);
-    let fragment = ipv6::fragment_octets(&ipv6::Fragment {
-        next_header: slot.next,
-        offset: 0,
-        more: true,
-        identification: slot.key.id,
-    });
     let invoking = &unit[..slot.head];
     let tail = &unit[slot.head..slot.head + slot.zero];
+    if let Some((ICMP6, upper)) = ipv6::upper(tail, slot.next, 0)
+        && upper < tail.len()
+        && ((tail[upper] < 128) | (tail[upper] == 137))
+    {
+        return;
+    }
     let quiet = Report6 {
         error: icmp::Message::V6TimeExceeded { code: 1 },
         group: false,
     };
-    report(host, now, slot.cast, [invoking, &fragment, tail], quiet);
+    report(
+        host,
+        now,
+        slot.cast,
+        [invoking, &slot.zero_quote, tail],
+        quiet,
+    );
 }
 
 /// A transport refused the packet `p`, which came as `cast`: Destination
@@ -618,7 +695,7 @@ pub fn timed_out<M: Memory>(host: &mut Host<M>, gathered: &Reasm<M>, at: usize, 
 #[cold]
 #[inline(never)]
 pub fn refused<M: Memory>(host: &mut Host<M>, now: u64, cast: LinkCast, p: &[u8], why: Refused) {
-    let Ok(h) = ipv6::decode(p) else {
+    let Ok(h) = ipv6::decode::<ipv6::Receiver>(p) else {
         return;
     };
     let Tail::Upper { protocol, .. } = h.tail else {
@@ -641,6 +718,46 @@ pub fn refused<M: Memory>(host: &mut Host<M>, now: u64, cast: LinkCast, p: &[u8]
     report(host, now, cast, [&p[..h.end], &[], &[]], report6);
 }
 
+/// Extracts an RFC 2675 Jumbo Payload length when `payload_length == 0` and
+/// the first extension header is Hop-by-Hop Options carrying option 194.
+const fn packet_payload_len(p: &[u8], fixed_next: u8, fixed_pl: u16) -> usize {
+    if (fixed_pl != 0) | (fixed_next != 0) | (p.len() < HEADER + 8) {
+        return fixed_pl as usize;
+    }
+    let hbh_len = ((p[HEADER + 1] as usize) + 1) * 8;
+    if p.len() < HEADER + hbh_len {
+        return 0;
+    }
+    let mut at = HEADER + 2;
+    let end = HEADER + hbh_len;
+    let mut result = 0usize;
+    let mut done = false;
+    while (at < end) & !done {
+        let kind = p[at];
+        if kind == 0 {
+            at += 1;
+        } else if at + 1 >= end {
+            done = true;
+        } else {
+            let len = p[at + 1] as usize;
+            if at + 2 + len > end {
+                done = true;
+            } else if kind == 194 {
+                if len == 4 {
+                    let n = u32::from_be_bytes([p[at + 2], p[at + 3], p[at + 4], p[at + 5]]);
+                    if n > 65_535 {
+                        result = n as usize;
+                    }
+                }
+                done = true;
+            } else {
+                at += 2 + len;
+            }
+        }
+    }
+    result
+}
+
 /// A Parameter Problem `problem` about the packet `p`, which came as
 /// `cast`, quoting it through its Payload Length, unless the packet carries
 /// an `ICMPv6` error or Redirect (RFC 4443 section 2.4 (e.1), (e.2)).
@@ -648,8 +765,13 @@ fn parameter<M: Memory>(host: &mut Host<M>, now: u64, cast: LinkCast, p: &[u8], 
     let Some(fixed) = ipv6::fixed(p) else {
         return;
     };
-    let end = HEADER + fixed.payload_length as usize;
-    let invoking = if end < p.len() { &p[..end] } else { p };
+    let pl = packet_payload_len(p, fixed.next_header, fixed.payload_length);
+    let invoking = if (fixed.payload_length == 0) && (fixed.next_header == 0) && (pl == 0) {
+        p
+    } else {
+        let end = HEADER.saturating_add(pl);
+        if end < p.len() { &p[..end] } else { p }
+    };
     if let Some((ICMP6, upper)) = ipv6::upper(invoking, fixed.next_header, HEADER)
         && upper < invoking.len()
         && ((invoking[upper] < 128) | (invoking[upper] == 137))
@@ -712,6 +834,9 @@ fn report<M: Memory>(
     } else {
         return;
     };
+    if host.next_hop6(source).is_none() || (host.icmp.len >= host.icmp.count) {
+        return;
+    }
     if !host.limit.take(now) {
         return;
     }

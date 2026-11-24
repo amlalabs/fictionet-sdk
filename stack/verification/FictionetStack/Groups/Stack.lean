@@ -58,5 +58,6 @@ structure Stack where
     fictionet_layer_ip.routes.Route6 8#usize) (Array
     fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
     fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize)
+  negative_advice_count : Std.U64
 
 end fictionet_stack

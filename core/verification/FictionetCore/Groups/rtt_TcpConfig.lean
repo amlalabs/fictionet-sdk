@@ -57,6 +57,18 @@ def rtt.TcpConfig.Insts.CoreMarkerCopy : core.marker.Copy rtt.TcpConfig := {
   cloneInst := rtt.TcpConfig.Insts.CoreCloneClone
 }
 
+/-- [fictionet_core::rtt::{fictionet_core::rtt::TcpConfig}::DEFAULT]
+    Source: 'core/src/rtt.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def rtt.TcpConfig.DEFAULT : rtt.TcpConfig :=
+  {
+    granularity := 1#u64,
+    initial_rto := 1000#u64,
+    minimum := 1000#u64,
+    maximum := (some 60000#u64)
+  }
+
 /-- [fictionet_core::rtt::{fictionet_core::rtt::TcpConfig}::new]:
     Source: 'core/src/rtt.rs'
     Visibility: public -/

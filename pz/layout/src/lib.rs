@@ -675,6 +675,19 @@ fn bit_accessors(f: &Field) -> TokenStream {
             word
         );
         let sdoc = "Sets those bits from the low bits of `v`; higher bits of `v` are dropped.";
+        let n = f.width();
+        let octet = b.shift / 8;
+        // A word whose every bit field lies inside one octet is read from its
+        // octets, with no byte swap of the whole number. A word with a field
+        // across two octets keeps one swapped read: the compiler would split
+        // that load otherwise.
+        let single = f
+            .bits
+            .iter()
+            .all(|c| c.shift / 8 == (c.shift + c.width - 1) / 8);
+        let index = n - 1 - octet;
+        let local = u32::try_from(b.shift % 8).unwrap_or(0);
+        let mask8 = mask(b.width, &format_ident!("u8"));
         let (widen, narrow) = if ty == wty {
             (quote! { v }, quote! { self.#word.bits(#shift, #mask_lit) })
         } else {
@@ -683,12 +696,17 @@ fn bit_accessors(f: &Field) -> TokenStream {
                 quote! { self.#word.bits(#shift, #mask_lit) as #ty },
             )
         };
+        let read = if single {
+            quote! { self.#word.octet_bits(#index, #local, #mask8) }
+        } else {
+            narrow
+        };
         quote! {
             #[doc = #doc]
             #[inline(always)]
             #[must_use]
             pub const fn #get(&self) -> #ty {
-                #narrow
+                #read
             }
             #[doc = #sdoc]
             #[inline(always)]

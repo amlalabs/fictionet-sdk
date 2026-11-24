@@ -8,14 +8,16 @@ public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetInterfacePackets.Groups.Taken
 public import FictionetProtoIp.Groups.icmp_NextHopMtu
+public import FictionetProtoIp.Groups.ipv6_Receiver
 public import FictionetProtoIp.Groups.ipv6_Tail
 public import FictionetProtoIp.Groups.ipv6_extension
 public import FictionetLayerIp.Groups.Cidr4
+public import FictionetLayerIp.Groups.v6_MTU_MIN
 public import FictionetLayerIp.Groups.Host
+public import FictionetLayerIp.Groups.Host_tick
 public import FictionetLayerIp.Groups.v6_ICMP6
 public import FictionetLayerIp.Groups.v6_multicast
-public import FictionetLayerIp.Groups.v6_MTU_MIN
-public import FictionetLayerIp.Groups.v6_quoted
+public import FictionetLayerIp.Groups.v6_has_fragment_header_loop
 public import FictionetLayerIp.Groups.v6_error_kind
 public import FictionetLayerIp.Groups.v6_message_of
 public import FictionetLayerIp.Groups.v6_transport
@@ -56,7 +58,9 @@ def v6.icmp
     Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
     Clause0_Reassembly Clause0_Messages Clause0_MessageBytes))
   := do
-  let r ← fictionet_proto_ip.ipv6.decode d
+  let r ←
+    fictionet_proto_ip.ipv6.decode
+      fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes d
   match r with
   | core.result.Result.Ok h =>
     match h.tail with
@@ -276,7 +280,12 @@ def v6.deliver
     then ok (fictionet_core.layer.Arrival.Done, host)
     else
       if protocol = v6.ICMP6
-      then v6.icmp memoryMemoryInst host now fragments d
+      then
+        if host.icmp.len >= host.icmp.count
+        then ok (fictionet_core.layer.Arrival.Done, host)
+        else
+          let (now1, host1) ← Host.tick memoryMemoryInst host now
+          v6.icmp memoryMemoryInst host1 now1 fragments d
       else
         let u ← v6.transport h protocol «at» link d
         ok (fictionet_core.layer.Arrival.Up u, host)

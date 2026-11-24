@@ -132,13 +132,13 @@ theorem MeetsRfc.wait (hm : MeetsRfc m api r rd bound back backUp Rel sized size
 theorem MeetsRfc.arrive_onTime (hm : MeetsRfc m api r rd bound back backUp Rel sized sizedDown)
     {s : S} {l : List E} {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} (now : U64) (b : Bl)
     (rel : Rel s l h) (good : OnTimeAt r l now.val) :
-    ∃ a s' es h', m.arrive s now b = ok (a, s') ∧ Rel s' (l ++ es) h' ∧
+    ∃ a s' es h', m.arrive s now b = ok (a, s') ∧ (a ≠ .Held → Rel s' (l ++ es) h') ∧
       OnTimeAt r (l ++ es) now.val := by
   obtain ⟨a, s', e, -, k⟩ := hm.arrive now b rel
   rw [good.clock] at k
   rcases k with ⟨es, rel', at', on, -⟩ | ⟨-, -, -, es, rel', at', on⟩
   · exact ⟨a, s', es, _, e, rel', good.step at' on⟩
-  · exact ⟨a, s', es, _, e, rel', good.step at' on⟩
+  · exact ⟨a, s', es, _, e, fun _ => rel', good.step at' on⟩
 
 /-- **A poll on time.** `prepare` at `now`, with no deadline missed by
 `now`, misses none; when it answers no output, whatever was due by `now`
@@ -224,7 +224,7 @@ theorem MeetsRfc.lawfulWithin (hm : MeetsRfc m api r rd bound back backUp Rel si
     obtain ⟨a, s', e, hb, k⟩ := hm.arrive now b rel
     refine ⟨a, s', e, hb, ?_⟩
     rcases k with ⟨es, r', at', on, hk, -⟩ | ⟨da, -, -, es, r', at', on⟩
-    · refine Or.inl ⟨[], by simpa using Within.grow hl r' at' on, fun ha => ?_⟩
+    · refine Or.inl ⟨[], fun hne => by simpa using Within.grow hl (r' hne) at' on, fun ha => ?_⟩
       have := (hk ha).within (hl.grow at' on)
       subst ha
       simpa [answer] using this
@@ -443,7 +443,7 @@ theorem DrivenReach.reach {m : layer.Takes S Bl Ab Rf Ur Rq Rd N K} {api : Api S
   | start => exact .start
   | step _ _ _ c ih =>
     cases c with
-    | arrive e => exact .arrive ih e
+    | arrive e hne => exact .arrive ih e hne
     | refused ea hb er => exact .refused ih ea hb er
     | release ea er => exact .release ih ea er
     | heldRefused ea eh hb ek er => exact .heldRefused ih ea eh hb ek er

@@ -1,0 +1,374 @@
+//! User calls and per-connection settings against rfc/tcp: settings made in
+//! SYN-RECEIVED across return to LISTEN (U1), R2 > R1 delivery report (U3),
+//! and unified RECEIVE refusal across call paths (U4).
+#![allow(missing_docs, clippy::pedantic, clippy::nursery)]
+
+use fictionet_core::Address;
+use fictionet_core::layer::{Layer, Pulled};
+use fictionet_interface_streams::Notice;
+use fictionet_interface_streams::tcp::{
+    TcpBound, TcpHopLimit, TcpHostAnswer, TcpHostCall, TcpName, TcpReport, TcpSetting,
+};
+use fictionet_layer_tcp::{
+    Arenas, Config, Conn, Ends, Memory, NO_RESET, Nagle, Owed, RESETS, Run, State, Syns, Tcp,
+    layout,
+};
+use fictionet_proto_tcp::segment::Network;
+
+struct Heap;
+
+impl Memory for Heap {
+    type Buffer = Vec<u8>;
+    type Runs = Vec<Run>;
+    type Rows = Vec<Conn<Vec<u8>, Vec<Run>>>;
+    type Owed = Vec<Owed>;
+}
+
+type Host = Tcp<Heap>;
+
+const A_IP: u32 = 0x0a00_0001;
+const B_IP: u32 = 0x0a00_0002;
+
+fn make_host(rows: usize, seed: u32) -> Host {
+    let config = Config {
+        connections: rows,
+        receive_bytes: 4096,
+        send_bytes: 4096,
+        runs: 8,
+        resets: RESETS,
+    };
+    let need = layout(&config);
+    let rows_vec = (0..need.rows)
+        .map(|_| {
+            Conn::closed(
+                vec![0; need.receive_bytes],
+                vec![0; need.send_bytes],
+                vec![Run::EMPTY; need.runs],
+                vec![Run::EMPTY; need.runs],
+            )
+        })
+        .collect();
+    let mut key = [0u8; 32];
+    key[..4].copy_from_slice(&seed.to_le_bytes());
+    Tcp::new(
+        &config,
+        Arenas {
+            rows: rows_vec,
+            owed: vec![NO_RESET; need.owed],
+        },
+        key,
+    )
+    .expect("arenas fit layout")
+}
+
+fn settle(a: &mut Host, b: &mut Host, now: u64) {
+    let mut out = vec![0u8; 1600];
+    loop {
+        let mut moved = false;
+        while let Some(w) = a.pull(&mut out, now) {
+            let _ = b.take(&w.1, &out[..w.0], Syns::Taken, now);
+            moved = true;
+        }
+        while let Some(w) = b.pull(&mut out, now) {
+            let _ = a.take(&w.1, &out[..w.0], Syns::Taken, now);
+            moved = true;
+        }
+        if !moved {
+            break;
+        }
+    }
+}
+
+fn ends_ab(local_port: u16) -> Ends {
+    Ends {
+        network: Network::V4 {
+            source: A_IP,
+            destination: B_IP,
+        },
+        local_port,
+        remote_port: 80,
+    }
+}
+
+fn call(h: &mut Host, now: u64, c: TcpHostCall, data: &[u8]) -> TcpHostAnswer {
+    let mut scratch = [0u8; 64];
+    h.host_call(now, c, data, &mut scratch)
+}
+
+fn listen(h: &mut Host, now: u64) -> TcpName {
+    let TcpHostAnswer::Named(n) = call(
+        h,
+        now,
+        TcpHostCall::OpenPassive {
+            row: 0,
+            local_port: 80,
+            bound: TcpBound::Any,
+        },
+        &[],
+    ) else {
+        panic!("passive OPEN refused");
+    };
+    n
+}
+
+/// U1 (form carries settings across passive SYN-RECEIVED -> LISTEN): a setting
+/// made on the listener's name in SYN-RECEIVED persists across `listen_again`
+/// onto the next connection on that listener.
+#[test]
+fn setting_made_in_syn_received_persists_across_return_to_listen() {
+    let mut b = make_host(1, 2);
+    let nb = listen(&mut b, 0);
+
+    let mut a = make_host(1, 1);
+    a.connect(0, ends_ab(10000), 1).expect("connect");
+    let mut out = vec![0u8; 1600];
+    let (n, net) = a.pull(&mut out, 1).expect("A's SYN");
+    let _ = b.take(&net, &out[..n], Syns::Taken, 1);
+    assert_eq!(b.rows[0].state, State::SynReceived);
+
+    assert_eq!(
+        call(
+            &mut b,
+            2,
+            TcpHostCall::Set {
+                name: nb,
+                setting: TcpSetting::Nagle(false),
+            },
+            &[],
+        ),
+        TcpHostAnswer::Taken
+    );
+
+    let (n, net) = b.pull(&mut out, 3).expect("B's SYN,ACK");
+    let mut stranger = make_host(1, 9);
+    let _ = stranger.take(&net, &out[..n], Syns::Taken, 3);
+    let (n, net) = stranger.pull(&mut out, 3).expect("the stranger's RST");
+    let _ = b.take(&net, &out[..n], Syns::Taken, 3);
+    assert_eq!(b.rows[0].state, State::Listen);
+
+    let mut c = make_host(1, 3);
+    c.connect(0, ends_ab(10001), 4).expect("connect");
+    settle(&mut c, &mut b, 4);
+    assert_eq!(b.rows[0].state, State::Established);
+    assert_eq!(b.rows[0].generation, nb.generation);
+    assert_eq!(b.rows[0].nagle, Nagle::Off);
+
+    assert_eq!(
+        call(
+            &mut b,
+            5,
+            TcpHostCall::Send {
+                name: nb,
+                urgent: false,
+            },
+            &[1; 1000],
+        ),
+        TcpHostAnswer::Taken
+    );
+    let (n, _) = b.pull(&mut out, 5).expect("the 1000 octets");
+    assert_eq!(n, 20 + 1000);
+    assert_eq!(
+        call(
+            &mut b,
+            5,
+            TcpHostCall::Send {
+                name: nb,
+                urgent: false,
+            },
+            &[2; 10],
+        ),
+        TcpHostAnswer::Taken
+    );
+    let short = b.pull(&mut out, 5).map(|(n, _)| n);
+    assert_eq!(
+        short,
+        Some(20 + 10),
+        "Nagle off persisted across listen_again, so short segment goes immediately"
+    );
+}
+
+/// U3: RFC 9293 3.8.3 (c)/(e): R2 is kept strictly greater than R1, and the R1
+/// excessive-retransmission report fires before R2 closes the connection even
+/// when the application asks for R2 <= R1.
+#[test]
+fn r2_set_below_r1_still_delivers_excessive_retransmission_report() {
+    let mut a = make_host(1, 1);
+    let mut b = make_host(1, 2);
+    let _ = listen(&mut b, 0);
+    let TcpHostAnswer::Named(na) = call(
+        &mut a,
+        0,
+        TcpHostCall::OpenActive {
+            row: 0,
+            local_address: Address::v4(A_IP),
+            local_port: 10000,
+            remote_address: Address::v4(B_IP),
+            remote_port: 80,
+        },
+        &[],
+    ) else {
+        panic!("active OPEN refused");
+    };
+    settle(&mut a, &mut b, 0);
+    assert_eq!(a.rows[0].state, State::Established);
+    assert_eq!(
+        call(
+            &mut a,
+            0,
+            TcpHostCall::Set {
+                name: na,
+                setting: TcpSetting::R2Ms(2000),
+            },
+            &[],
+        ),
+        TcpHostAnswer::Taken
+    );
+    assert!(
+        a.rows[0].retrans.r2_ms > a.rows[0].retrans.r1_ms,
+        "R2 must remain strictly greater than R1"
+    );
+    assert_eq!(
+        call(
+            &mut a,
+            0,
+            TcpHostCall::Send {
+                name: na,
+                urgent: false,
+            },
+            &[7; 100],
+        ),
+        TcpHostAnswer::Taken
+    );
+    let mut out = vec![0u8; 1600];
+    let mut reports = Vec::new();
+    let mut t = 0;
+    while t <= 600_000 && a.rows[0].state != State::Closed {
+        a.tick(t);
+        while a.pull(&mut out, t).is_some() {}
+        while let Pulled::Up(Notice::Report(r)) = a.pull_report() {
+            reports.push(r.report);
+        }
+        t += 10;
+    }
+    while let Pulled::Up(Notice::Report(r)) = a.pull_report() {
+        reports.push(r.report);
+    }
+    assert_eq!(a.rows[0].state, State::Closed);
+    assert!(
+        reports.contains(&TcpReport::ExcessiveRetransmission),
+        "closed by R2 at t={t} with reports {reports:?} and no excessive-retransmission report"
+    );
+}
+
+/// Control: return to LISTEN without a setting keeps Nagle on.
+#[test]
+fn return_to_listen_without_a_setting_keeps_nagle_on() {
+    let mut b = make_host(1, 2);
+    let nb = listen(&mut b, 0);
+    let mut a = make_host(1, 1);
+    a.connect(0, ends_ab(10000), 1).expect("connect");
+    let mut out = vec![0u8; 1600];
+    let (n, net) = a.pull(&mut out, 1).expect("A's SYN");
+    let _ = b.take(&net, &out[..n], Syns::Taken, 1);
+    let (n, net) = b.pull(&mut out, 3).expect("B's SYN,ACK");
+    let mut stranger = make_host(1, 9);
+    let _ = stranger.take(&net, &out[..n], Syns::Taken, 3);
+    let (n, net) = stranger.pull(&mut out, 3).expect("the stranger's RST");
+    let _ = b.take(&net, &out[..n], Syns::Taken, 3);
+    assert_eq!(b.rows[0].state, State::Listen);
+    let mut c = make_host(1, 3);
+    c.connect(0, ends_ab(10001), 4).expect("connect");
+    settle(&mut c, &mut b, 4);
+    let send = |b: &mut Host, data: &[u8]| {
+        call(
+            b,
+            5,
+            TcpHostCall::Send {
+                name: nb,
+                urgent: false,
+            },
+            data,
+        )
+    };
+    assert_eq!(send(&mut b, &[1; 1000]), TcpHostAnswer::Taken);
+    assert!(b.pull(&mut out, 5).is_some());
+    assert_eq!(send(&mut b, &[2; 10]), TcpHostAnswer::Taken);
+    assert!(b.pull(&mut out, 5).is_none(), "Nagle holds the 10 octets");
+}
+
+/// U4: RFC 9293 3.10.3 CLOSED STATE: RECEIVE on a CLOSED row is refused on
+/// every call path (`host_call`, `Tcp::call`, and `Calls::call`), and
+/// `Calls::set` also refuses CLOSED rows.
+#[test]
+fn receive_after_the_connection_ended_is_refused_on_every_call_path() {
+    use fictionet_core::Time;
+    use fictionet_interface_streams::{Call, Called, Calls};
+    use fictionet_layer_tcp::{Bound, SendParams};
+    let mut a = make_host(1, 1);
+    let mut b = make_host(1, 2);
+    b.listen(0, 80, Bound::Any).expect("listen");
+    let na = a.connect(0, ends_ab(10000), 0).expect("connect");
+    settle(&mut a, &mut b, 0);
+    assert_eq!(b.rows[0].send(&[3; 10]).unwrap(), 10);
+    b.rows[0].close().unwrap();
+    settle(&mut a, &mut b, 1);
+    assert_eq!(a.rows[0].state, State::CloseWait);
+    a.rows[0].close().unwrap();
+    settle(&mut a, &mut b, 2);
+    assert_eq!(a.rows[0].state, State::Closed);
+    let got = a.call(3, &na, &Call::<SendParams>::Receive { count: 10 });
+    assert!(
+        !matches!(got, Called::Taken),
+        "RECEIVE on a CLOSED connection was taken via Tcp::call"
+    );
+    let got2 = Calls::call(&mut a, Time(3), &na, Call::Receive { count: 10 });
+    assert!(
+        !matches!(got2, Called::Taken),
+        "RECEIVE on a CLOSED connection was taken via Calls::call"
+    );
+    let set_closed = Calls::set(&mut a, Time(3), &na, TcpSetting::Nagle(false));
+    assert!(
+        !matches!(set_closed, Called::Taken),
+        "Calls::set on a CLOSED connection was taken"
+    );
+}
+
+/// U1: hop limit set in SYN-RECEIVED persists across return to LISTEN.
+#[test]
+fn ttl_set_in_syn_received_persists_across_return_to_listen() {
+    let mut b = make_host(1, 2);
+    let nb = listen(&mut b, 0);
+    let mut a = make_host(1, 1);
+    a.connect(0, ends_ab(10000), 1).expect("connect");
+    let mut out = vec![0u8; 1600];
+    let (n, net) = a.pull(&mut out, 1).expect("A's SYN");
+    let _ = b.take(&net, &out[..n], Syns::Taken, 1);
+    assert_eq!(
+        call(
+            &mut b,
+            2,
+            TcpHostCall::Set {
+                name: nb,
+                setting: TcpSetting::HopLimit(TcpHopLimit::Set(10)),
+            },
+            &[],
+        ),
+        TcpHostAnswer::Taken
+    );
+    let (n, net) = b.pull(&mut out, 3).expect("B's SYN,ACK");
+    let mut stranger = make_host(1, 9);
+    let _ = stranger.take(&net, &out[..n], Syns::Taken, 3);
+    let (n, net) = stranger.pull(&mut out, 3).expect("the stranger's RST");
+    let _ = b.take(&net, &out[..n], Syns::Taken, 3);
+    assert_eq!(b.rows[0].state, State::Listen);
+    let mut c = make_host(1, 3);
+    c.connect(0, ends_ab(10001), 4).expect("connect");
+    let (n, net) = c.pull(&mut out, 4).expect("C's SYN");
+    let _ = b.take(&net, &out[..n], Syns::Taken, 4);
+    let hdr = b.prepare(4).expect("B's SYN,ACK");
+    assert_eq!(
+        hdr.requested.hop_limit,
+        Some(10),
+        "hop limit set on listener name persists across listen_again"
+    );
+}

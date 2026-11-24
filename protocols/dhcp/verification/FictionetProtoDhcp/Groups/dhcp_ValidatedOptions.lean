@@ -5,7 +5,7 @@ public import FictionetProtoDhcp.Groups.dhcp_MAX_MESSAGE
 public import FictionetProtoDhcp.Groups.dhcp_be16
 public import FictionetProtoDhcp.Groups.dhcp_Overload
 public import FictionetProtoDhcp.Groups.dhcp_MessageType
-public import FictionetProtoDhcp.Groups.dhcp_subnet_mask_ok
+public import FictionetProtoDhcp.Groups.dhcp_option_valid
 public import FictionetProtoDhcp.Groups.dhcp_host_address
 public import FictionetProtoDhcp.Groups.dhcp_Fixed
 public import FictionetProtoDhcp.Groups.dhcp_OptionEntry

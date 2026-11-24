@@ -84,7 +84,7 @@ a refusal that holds it (`backUp`), keeps it with the refusal taken. -/
 structure HeldOn (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (backUp : Ur → Ab → Prop)
     (Inv : S → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop) (s : S)
     (h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) (now : U64) : Prop where
-  drop : ∃ s', m.HoldsInst.release s now none = ok s' ∧ Inv s' h
+  drop : ∃ s', m.HoldsInst.release s now none = ok s' ∧ Inv s' (h ++ [.released])
   held : ∃ o, m.held s = ok o ∧ ∀ x, o = some x →
     (∃ s', m.HoldsInst.release s now none = ok s' ∧ Inv s' (h ++ [.up (.record x)])) ∧
     ∀ why, backUp why x → ∃ k, m.held_refused s why = ok k ∧
@@ -106,7 +106,8 @@ structure Lawful (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (bo
     (okT : U64 → Prop := fun _ => True) : Prop where
   arrive : ∀ {s h} (now : U64), okT now → ∀ (b : Bl), Inv s h →
     ∃ a s', m.arrive s now b = ok (a, s') ∧ Hands back b a ∧
-      ((∃ ls : List (Told Ab A N), Inv s' (h ++ .below b :: answer a ++ ls.map Ev.lost) ∧
+      ((∃ ls : List (Told Ab A N),
+          (a ≠ .Held → Inv s' (h ++ .below b :: answer a ++ ls.map Ev.lost)) ∧
           (a = .Held → HeldOn m backUp Inv s' (h ++ .below b :: answer a ++ ls.map Ev.lost) now)) ∨
         (a = .Done ∧ Inv s' (h ++ [.offered b])))
   pull : ∀ {s h} (now : U64), okT now → Inv s h →
@@ -186,7 +187,7 @@ theorem MeetsRfc.lawful (hm : MeetsRfc m api r rd bound back backUp Rel sized si
     obtain ⟨a, s', e, hb, k⟩ := hm.arrive now b rel
     refine ⟨a, s', e, hb, ?_⟩
     rcases k with ⟨es, r', -, -, hk, -⟩ | ⟨da, -, -, es, r', -⟩
-    · refine Or.inl ⟨[], ⟨_, by simpa using r'⟩, fun ha => ?_⟩
+    · refine Or.inl ⟨[], fun hne => ⟨_, by simpa using r' hne⟩, fun ha => ?_⟩
       have := (hk ha).on
       subst ha
       simpa [answer] using this
@@ -402,9 +403,10 @@ theorem chain_heldOn {s : layer.Chain L U Bl Ab Rf Ur Rq Rd N KL Ab' Ur' Rq' Rq 
     HeldOn (chainT up lo) backU (ChainInv lo up I₁ I₂) s H now where
   drop := by
     obtain ⟨u', er, j₂⟩ := k₂.drop
-    exact ⟨{ s with upper := u' }, by
-      simp [layer.Chain.Insts.Fictionet_coreLayerHolds.release, er], _, _, i₁, j₂, lk, eb, ev, ed,
-      eu, ea, eh⟩
+    refine ⟨{ s with upper := u' }, by
+      simp [layer.Chain.Insts.Fictionet_coreLayerHolds.release, er], _, _, i₁, j₂, ⟨?_, ?_⟩,
+      ?_, ?_, ?_, ?_, ?_, ?_⟩
+    all_goals simp [lk.up, lk.down, eb, ev, ed, eu, ea, eh]
   held := by
     obtain ⟨o, eo, ko⟩ := k₂.held
     refine ⟨o, by simp [layer.Chain.Insts.Fictionet_coreLayerTakes.held, eo], fun x hx => ?_⟩
@@ -454,14 +456,14 @@ theorem chain_held (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT)
     rcases j₂ with ⟨ls₂, j₂, hk₂⟩ | ⟨rfl, j₂⟩
     · cases a₂ with
       | Done =>
-        refine ⟨s₁', s₂, ?_, [], _, _, j₁, j₂, ⟨?_, ?_⟩,
+        refine ⟨s₁', s₂, ?_, [], _, _, j₁, j₂ (by intro c; cases c), ⟨?_, ?_⟩,
           ?_, ?_, ?_, ?_, ?_, ?_⟩
         · simp [layer.held_through, eo, e₂, er]
         all_goals simp [answer, lk.up, lk.down, eb, ev, ed, eu, ea, eh]
       | Up y =>
         have canUp : ∃ t now b y t', up.arrive t now b = ok (.Up y, t') :=
           ⟨s.upper, now, x, y, s₂, e₂⟩
-        refine ⟨s₁', s₂, ?_, [Told.record y], _, _, j₁, j₂,
+        refine ⟨s₁', s₂, ?_, [Told.record y], _, _, j₁, j₂ (by intro c; cases c),
           ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩
         · simp [layer.held_through, eo, e₂, er]
         all_goals simp [answer, lk.up, lk.down, eb, ev, ed, eu, ea, canHold, canUp]
@@ -473,7 +475,7 @@ theorem chain_held (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT)
         all_goals simp [answer, lk.up, lk.down, eb, ev, ed, eu, ea, eh]
       | Refused why =>
         obtain ⟨kk, ek, s₁'', er', j₁'⟩ := kr why hb₂
-        refine ⟨s₁'', s₂, ?_, [], _, _, j₁', j₂, ⟨?_, ?_⟩,
+        refine ⟨s₁'', s₂, ?_, [], _, _, j₁', j₂ (by intro c; cases c), ⟨?_, ?_⟩,
           ?_, ?_, ?_, ?_, ?_, ?_⟩
         · simp [layer.held_through, eo, e₂, ek, er']
         all_goals simp [answer, Item.asked, lk.up, lk.down, eb, ev, ed, eu, ea, eh]
@@ -488,7 +490,8 @@ theorem chain_arrive (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT) (h
     {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} (now : U64) (hok : okT now) (b : Bl)
     (inv : ChainInv lo up I₁ I₂ s H) :
     ∃ a s', (chainT up lo).arrive s now b = ok (a, s') ∧ Hands back b a ∧
-      ((∃ ls : List (Told Ab' A' N), ChainInv lo up I₁ I₂ s' (H ++ .below b :: answer a ++ ls.map Ev.lost) ∧
+      ((∃ ls : List (Told Ab' A' N),
+          (a ≠ .Held → ChainInv lo up I₁ I₂ s' (H ++ .below b :: answer a ++ ls.map Ev.lost)) ∧
           (a = .Held → HeldOn (chainT up lo) backU (ChainInv lo up I₁ I₂) s'
             (H ++ .below b :: answer a ++ ls.map Ev.lost) now)) ∨
         (a = .Done ∧ ChainInv lo up I₁ I₂ s' (H ++ [.offered b]))) := by
@@ -498,12 +501,12 @@ theorem chain_arrive (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT) (h
   · cases a₁ with
     | Done =>
       obtain ⟨u', eu', i₂'⟩ := hu.unblocked i₂
-      refine ⟨.Done, { s with lower := s₁, upper := u' }, ?_, trivial, Or.inl ⟨[], ⟨_, h₂, j₁, i₂',
+      refine ⟨.Done, { s with lower := s₁, upper := u' }, ?_, trivial, Or.inl ⟨[], fun _ => ⟨_, h₂, j₁ (by intro c; cases c), i₂',
         ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩, fun h => by cases h⟩⟩
       · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.arrive, layer.arrive_through, e₁, eu']
       all_goals simp [answer, lk.up, lk.down, eb, ev, ed, eu, ea, eh]
     | Refused f =>
-      refine ⟨.Refused f, { s with lower := s₁ }, ?_, hb₁, Or.inl ⟨[], ⟨_, h₂, j₁, i₂,
+      refine ⟨.Refused f, { s with lower := s₁ }, ?_, hb₁, Or.inl ⟨[], fun _ => ⟨_, h₂, j₁ (by intro c; cases c), i₂,
         ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩, fun h => by cases h⟩⟩
       · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.arrive, layer.arrive_through, e₁]
       all_goals simp [answer, lk.up, lk.down, eb, ev, ed, eu, ea, eh]
@@ -511,27 +514,28 @@ theorem chain_arrive (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT) (h
       obtain ⟨l', u', eht, ls, inv'⟩ := chain_held hu now hok b i₂ lk eb ev ed eu ea eh ls₁
         ⟨_, _, _, _, e₁⟩ (hk₁ rfl)
       refine ⟨.Done, { s with lower := l', upper := u' }, ?_, trivial,
-        Or.inl ⟨ls, by simpa [answer] using inv', fun h => by cases h⟩⟩
+        Or.inl ⟨ls, fun _ => by simpa [answer] using inv', fun h => by cases h⟩⟩
       simp [layer.Chain.Insts.Fictionet_coreLayerTakes.arrive, layer.arrive_through, e₁, eht]
     | Up x =>
+      have j₁ := j₁ (by intro c; cases c)
       obtain ⟨a₂, s₂, e₂, hb₂, j₂⟩ := hu.arrive now hok x i₂
       rcases j₂ with ⟨ls₂, j₂, hk₂⟩ | ⟨rfl, j₂⟩
       · cases a₂ with
         | Done =>
-          refine ⟨.Done, { s with lower := s₁, upper := s₂ }, ?_, trivial, Or.inl ⟨[], ⟨_, _, j₁,
-            j₂, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩, fun h => by cases h⟩⟩
+          refine ⟨.Done, { s with lower := s₁, upper := s₂ }, ?_, trivial, Or.inl ⟨[], fun _ => ⟨_, _, j₁,
+            j₂ (by intro c; cases c), ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩, fun h => by cases h⟩⟩
           · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.arrive, layer.arrive_through, e₁, e₂]
           all_goals simp [answer, lk.up, lk.down, eb, ev, ed, eu, ea, eh]
         | Refused why =>
           obtain ⟨s₃, e₃, j₃⟩ := ha.refused now hok b x why i₁ e₁ hb₂
-          refine ⟨.Done, { s with lower := s₃, upper := s₂ }, ?_, trivial, Or.inl ⟨[], ⟨_, _, j₃,
-            j₂, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩, fun h => by cases h⟩⟩
+          refine ⟨.Done, { s with lower := s₃, upper := s₂ }, ?_, trivial, Or.inl ⟨[], fun _ => ⟨_, _, j₃,
+            j₂ (by intro c; cases c), ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩, fun h => by cases h⟩⟩
           · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.arrive, layer.arrive_through, e₁, e₂,
               e₃]
           all_goals simp [answer, Item.asked, lk.up, lk.down, eb, ev, ed, eu, ea, eh]
         | Up y =>
-          refine ⟨.Up y, { s with lower := s₁, upper := s₂ }, ?_, trivial, Or.inl ⟨[], ⟨_, _, j₁,
-            j₂, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩, fun h => by cases h⟩⟩
+          refine ⟨.Up y, { s with lower := s₁, upper := s₂ }, ?_, trivial, Or.inl ⟨[], fun _ => ⟨_, _, j₁,
+            j₂ (by intro c; cases c), ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩, fun h => by cases h⟩⟩
           · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.arrive, layer.arrive_through, e₁, e₂]
           all_goals simp [answer, lk.up, lk.down, eb, ev, ed, eu, ea, eh]
         | Held =>
@@ -540,11 +544,10 @@ theorem chain_arrive (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT) (h
             ⟨by simp [answer, lk.up], by simp [answer, lk.down]⟩ (by simp [answer, eb])
             (by simp [answer, ev]) (by simp [answer, ed]) (by simp [answer, eu])
             (by simp [answer, ea]) (by simp [answer, eh]) (hk₂ rfl)
-          refine ⟨.Held, { s with lower := s₁, upper := s₂ }, ?_, trivial, Or.inl ⟨[], ⟨_, _, j₁,
-            j₂, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩, fun _ => by simpa [answer] using hon⟩⟩
-          · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.arrive, layer.arrive_through, e₁, e₂]
-          all_goals simp [answer, lk.up, lk.down, eb, ev, ed, eu, ea, eh]
-      · refine ⟨.Done, { s with lower := s₁, upper := s₂ }, ?_, trivial, Or.inl ⟨[], ⟨_, _, j₁, j₂,
+          refine ⟨.Held, { s with lower := s₁, upper := s₂ }, ?_, trivial,
+            Or.inl ⟨[], fun h => absurd rfl h, fun _ => by simpa [answer] using hon⟩⟩
+          simp [layer.Chain.Insts.Fictionet_coreLayerTakes.arrive, layer.arrive_through, e₁, e₂]
+      · refine ⟨.Done, { s with lower := s₁, upper := s₂ }, ?_, trivial, Or.inl ⟨[], fun _ => ⟨_, _, j₁, j₂,
           ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩, fun h => by cases h⟩⟩
         · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.arrive, layer.arrive_through, e₁, e₂]
         all_goals simp [answer, lk.up, lk.down, eb, ev, ed, eu, ea, eh]
@@ -583,13 +586,13 @@ theorem chain_pull (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT) (ha 
     rcases j₂ with ⟨ls₂, j₂, hk₂⟩ | ⟨rfl, j₂⟩
     · cases a₂ with
       | Done =>
-        refine ⟨.Taken, { s with lower := s₁, upper := s₂ }, ?_, _, _, j₁, j₂,
+        refine ⟨.Taken, { s with lower := s₁, upper := s₂ }, ?_, _, _, j₁, j₂ (by intro c; cases c),
           ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩
         · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, e₁, e₂]
         all_goals simp [pulled, answer, lk.up, lk.down, eb, ev, ed, eu, ea, eh]
       | Refused why =>
         obtain ⟨s₃, e₃, j₃⟩ := ha.pulled now hok x why i₁ e₁ hb₂
-        refine ⟨.Taken, { s with lower := s₃, upper := s₂ }, ?_, _, _, j₃, j₂,
+        refine ⟨.Taken, { s with lower := s₃, upper := s₂ }, ?_, _, _, j₃, j₂ (by intro c; cases c),
           ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩
         · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, e₁, e₂, e₃]
         all_goals simp [pulled, answer, Item.asked, lk.up, lk.down, eb, ev, ed, eu, ea, eh]
@@ -600,7 +603,7 @@ theorem chain_pull (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT) (ha 
         · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, e₁, e₂, er₂]
         all_goals simp [pulled, answer, lk.up, lk.down, eb, ev, ed, eu, ea, eh]
       | Up y =>
-        refine ⟨.Up y, { s with lower := s₁, upper := s₂ }, ?_, _, _, j₁, j₂,
+        refine ⟨.Up y, { s with lower := s₁, upper := s₂ }, ?_, _, _, j₁, j₂ (by intro c; cases c),
           ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩
         · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, e₁, e₂]
         all_goals simp [pulled, answer, lk.up, lk.down, eb, ev, ed, eu, ea, eh]
@@ -1114,7 +1117,7 @@ theorem chain_answers (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT)
               e₂] at ea
             obtain ⟨rfl, rfl⟩ := ea
             obtain ⟨s₃, er, j₃⟩ := hau.refused now ht x y' why i₂ e₂ hb
-            refine ⟨{ s with lower := s₁, upper := s₃ }, ?_, _, _, j₁, j₃,
+            refine ⟨{ s with lower := s₁, upper := s₃ }, ?_, _, _, j₁ (by intro c; cases c), j₃,
               ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩
             · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.refused, er]
             all_goals simp [answer, lk.up, lk.down, eb, ev, ed, eu, ea', eh]
@@ -1242,6 +1245,7 @@ def Ev.lift (fa : Ab → Ab') (fr : Rq → Rq') (fu : Ur → Ur') (ff : Rf → R
   | .above w => .above (w.lift fr fu fq)
   | .down d => .down (d.lift ff)
   | .lost t => .lost (t.lift fa fx)
+  | .released => .released
 
 @[simp] theorem arrivals_lift (fa : Ab → Ab') (fr : Rq → Rq') (fu : Ur → Ur') (ff : Rf → Rf')
     (fq : Q → Q') (fx : A → A') (es : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) :
@@ -1407,7 +1411,8 @@ theorem pair_heldOn_first
     HeldOn (pairT num lb la) (pairBackUp u₁ u₂) (PairInv num IA IB) s H now where
   drop := by
     obtain ⟨t, er, j⟩ := k₁.drop
-    exact ⟨{ s with first := t }, by simp [layer.Pair.Insts.Fictionet_coreLayerHoldsEither.release, ht, er], _, h₂, j, i₂, mg⟩
+    refine ⟨{ s with first := t }, by simp [layer.Pair.Insts.Fictionet_coreLayerHoldsEither.release, ht, er], _, h₂, j, i₂, ?_⟩
+    simpa [Ev.lift] using Merge.first [.released] mg (by simp)
   held := by
     obtain ⟨o, eo, ko⟩ := k₁.held
     refine ⟨o.map .First, by cases o <;> simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.held, ht, eo], fun x hx => ?_⟩
@@ -1441,7 +1446,8 @@ theorem pair_heldOn_second
     HeldOn (pairT num lb la) (pairBackUp u₁ u₂) (PairInv num IA IB) s H now where
   drop := by
     obtain ⟨t, er, j⟩ := k₂.drop
-    exact ⟨{ s with second := t }, by simp [layer.Pair.Insts.Fictionet_coreLayerHoldsEither.release, ht, er], h₁, _, i₁, j, mg⟩
+    refine ⟨{ s with second := t }, by simp [layer.Pair.Insts.Fictionet_coreLayerHoldsEither.release, ht, er], h₁, _, i₁, j, ?_⟩
+    simpa [Ev.lift] using Merge.second [.released] mg (by simp)
   held := by
     obtain ⟨o, eo, ko⟩ := k₂.held
     refine ⟨o.map .Second, by cases o <;> simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.held, ht, eo], fun x hx => ?_⟩
@@ -1472,7 +1478,7 @@ theorem pair_arrive (hA : Lawful la a₁ bA back u₁ IA szA szD okT)
     (now : U64) (ht : okT now) (b : Bl) (inv : PairInv num IA IB s H) :
     ∃ a s', (pairT num lb la).arrive s now b = ok (a, s') ∧ Hands (pairBack back) b a ∧
       ((∃ ls : List (Told (layer.Either Ab₁ Ab₂) (layer.Either X₁ X₂) N),
-          PairInv num IA IB s' (H ++ .below b :: answer a ++ ls.map Ev.lost) ∧
+          (a ≠ .Held → PairInv num IA IB s' (H ++ .below b :: answer a ++ ls.map Ev.lost)) ∧
           (a = .Held → HeldOn (pairT num lb la) (pairBackUp u₁ u₂) (PairInv num IA IB) s'
             (H ++ .below b :: answer a ++ ls.map Ev.lost) now)) ∨
         (a = .Done ∧ PairInv num IA IB s' (H ++ [.offered b]))) := by
@@ -1497,23 +1503,23 @@ theorem pair_arrive (hA : Lawful la a₁ bA back u₁ IA szA szD okT)
       cases x₁ with
       | Done =>
         refine ⟨.Done, { s with first := s₁ }, ?_, trivial,
-          Or.inl ⟨ls.map (Told.lift (Ab' := layer.Either Ab₁ Ab₂) (A' := layer.Either X₁ X₂) .First .First), ⟨_, h₂, j₁, i₂, lsl .Done (by simp [answer, Ev.lift, Function.comp_def])⟩,
+          Or.inl ⟨ls.map (Told.lift (Ab' := layer.Either Ab₁ Ab₂) (A' := layer.Either X₁ X₂) .First .First), fun _ => ⟨_, h₂, j₁ (by intro c; cases c), i₂, lsl .Done (by simp [answer, Ev.lift, Function.comp_def])⟩,
             fun h => by cases h⟩⟩
         simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.arrive, en, c1, e₁]
       | Up x =>
         refine ⟨.Up (.First x), { s with first := s₁ }, ?_, trivial,
-          Or.inl ⟨ls.map (Told.lift (Ab' := layer.Either Ab₁ Ab₂) (A' := layer.Either X₁ X₂) .First .First), ⟨_, h₂, j₁, i₂, lsl (.Up (.First x)) (by simp [answer, Ev.lift, Told.lift, Function.comp_def])⟩,
+          Or.inl ⟨ls.map (Told.lift (Ab' := layer.Either Ab₁ Ab₂) (A' := layer.Either X₁ X₂) .First .First), fun _ => ⟨_, h₂, j₁ (by intro c; cases c), i₂, lsl (.Up (.First x)) (by simp [answer, Ev.lift, Told.lift, Function.comp_def])⟩,
             fun h => by cases h⟩⟩
         simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.arrive, en, c1, e₁]
       | Refused f =>
         refine ⟨.Refused (.Refused f), { s with first := s₁ }, ?_, hb₁,
-          Or.inl ⟨ls.map (Told.lift (Ab' := layer.Either Ab₁ Ab₂) (A' := layer.Either X₁ X₂) .First .First), ⟨_, h₂, j₁, i₂, lsl (.Refused (.Refused f)) (by simp [answer, Ev.lift, Item.lift, Function.comp_def])⟩,
+          Or.inl ⟨ls.map (Told.lift (Ab' := layer.Either Ab₁ Ab₂) (A' := layer.Either X₁ X₂) .First .First), fun _ => ⟨_, h₂, j₁ (by intro c; cases c), i₂, lsl (.Refused (.Refused f)) (by simp [answer, Ev.lift, Item.lift, Function.comp_def])⟩,
             fun h => by cases h⟩⟩
         simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.arrive, en, c1, e₁]
       | Held =>
         have mgH := lsl .Held (by simp [answer, Ev.lift, Function.comp_def])
         refine ⟨.Held, { s with first := s₁, holder := .First }, ?_, trivial,
-          Or.inl ⟨ls.map (Told.lift (Ab' := layer.Either Ab₁ Ab₂) (A' := layer.Either X₁ X₂) .First .First), ⟨_, h₂, j₁, i₂, mgH⟩, fun _ => ?_⟩⟩
+          Or.inl ⟨ls.map (Told.lift (Ab' := layer.Either Ab₁ Ab₂) (A' := layer.Either X₁ X₂) .First .First), fun h => absurd rfl h, fun _ => ?_⟩⟩
         · simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.arrive, en, c1, e₁]
         · exact pair_heldOn_first (s := { s with first := s₁, holder := .First }) rfl i₂
             (mgH) (hk₁ rfl)
@@ -1543,23 +1549,23 @@ theorem pair_arrive (hA : Lawful la a₁ bA back u₁ IA szA szD okT)
       cases x₂ with
       | Done =>
         refine ⟨.Done, { s with second := s₂ }, ?_, trivial,
-          Or.inl ⟨ls.map (Told.lift (Ab' := layer.Either Ab₁ Ab₂) (A' := layer.Either X₁ X₂) .Second .Second), ⟨h₁, _, i₁, j₂, lsl .Done (by simp [answer, Ev.lift, Function.comp_def])⟩,
+          Or.inl ⟨ls.map (Told.lift (Ab' := layer.Either Ab₁ Ab₂) (A' := layer.Either X₁ X₂) .Second .Second), fun _ => ⟨h₁, _, i₁, j₂ (by intro c; cases c), lsl .Done (by simp [answer, Ev.lift, Function.comp_def])⟩,
             fun h => by cases h⟩⟩
         simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.arrive, en, c2, c1', e₂]
       | Up x =>
         refine ⟨.Up (.Second x), { s with second := s₂ }, ?_, trivial,
-          Or.inl ⟨ls.map (Told.lift (Ab' := layer.Either Ab₁ Ab₂) (A' := layer.Either X₁ X₂) .Second .Second), ⟨h₁, _, i₁, j₂, lsl (.Up (.Second x)) (by simp [answer, Ev.lift, Told.lift, Function.comp_def])⟩,
+          Or.inl ⟨ls.map (Told.lift (Ab' := layer.Either Ab₁ Ab₂) (A' := layer.Either X₁ X₂) .Second .Second), fun _ => ⟨h₁, _, i₁, j₂ (by intro c; cases c), lsl (.Up (.Second x)) (by simp [answer, Ev.lift, Told.lift, Function.comp_def])⟩,
             fun h => by cases h⟩⟩
         simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.arrive, en, c2, c1', e₂]
       | Refused f =>
         refine ⟨.Refused (.Refused f), { s with second := s₂ }, ?_, hb₂,
-          Or.inl ⟨ls.map (Told.lift (Ab' := layer.Either Ab₁ Ab₂) (A' := layer.Either X₁ X₂) .Second .Second), ⟨h₁, _, i₁, j₂, lsl (.Refused (.Refused f)) (by simp [answer, Ev.lift, Item.lift, Function.comp_def])⟩,
+          Or.inl ⟨ls.map (Told.lift (Ab' := layer.Either Ab₁ Ab₂) (A' := layer.Either X₁ X₂) .Second .Second), fun _ => ⟨h₁, _, i₁, j₂ (by intro c; cases c), lsl (.Refused (.Refused f)) (by simp [answer, Ev.lift, Item.lift, Function.comp_def])⟩,
             fun h => by cases h⟩⟩
         simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.arrive, en, c2, c1', e₂]
       | Held =>
         have mgH := lsl .Held (by simp [answer, Ev.lift, Function.comp_def])
         refine ⟨.Held, { s with second := s₂, holder := .Second }, ?_, trivial,
-          Or.inl ⟨ls.map (Told.lift (Ab' := layer.Either Ab₁ Ab₂) (A' := layer.Either X₁ X₂) .Second .Second), ⟨h₁, _, i₁, j₂, mgH⟩, fun _ => ?_⟩⟩
+          Or.inl ⟨ls.map (Told.lift (Ab' := layer.Either Ab₁ Ab₂) (A' := layer.Either X₁ X₂) .Second .Second), fun h => absurd rfl h, fun _ => ?_⟩⟩
         · simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.arrive, en, c2, c1', e₂]
         · exact pair_heldOn_second (s := { s with second := s₂, holder := .Second }) rfl i₁
             (mgH) (hk₂ rfl)
@@ -1569,7 +1575,7 @@ theorem pair_arrive (hA : Lawful la a₁ bA back u₁ IA szA szD okT)
       · simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.arrive, en, c2, c1', e₂]
       · simpa [Ev.lift] using mg'
   · refine ⟨.Refused (.Neither b), s, ?_, rfl,
-      Or.inl ⟨[], ⟨h₁, h₂, i₁, i₂, ?_⟩, fun h => by cases h⟩⟩
+      Or.inl ⟨[], fun _ => ⟨h₁, h₂, i₁, i₂, ?_⟩, fun h => by cases h⟩⟩
     · simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.arrive, en, c1, c2]
     · simpa [answer] using Merge.neither b n mg en c1 c2
 
@@ -2019,13 +2025,13 @@ theorem Lawful.oneCall {m : layer.Takes S Bl Ab Rf Ur Rq Rd N K} {api : Api S Q 
     (call : OneCall m api backUp sized now s s') {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)}
     (i : Inv s h) : ∃ h', Inv s' h' := by
   cases call with
-  | arrive e =>
+  | arrive e hne =>
     obtain ⟨a, s', e', -, j⟩ := hm.arrive now hn _ i
     rw [e] at e'
     simp only [ok.injEq, Prod.mk.injEq] at e'
     obtain ⟨rfl, rfl⟩ := e'
     rcases j with ⟨ls, j, -⟩ | ⟨-, j⟩
-    · exact ⟨_, j⟩
+    · exact ⟨_, j hne⟩
     · exact ⟨_, j⟩
   | refused ea hb er =>
     obtain ⟨s₂, er', j⟩ := ha.refused now hn _ _ _ i ea hb

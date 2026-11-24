@@ -187,6 +187,28 @@ open fictionet_proto_dhcp
     decide +kernel)
   (pin := 17139617662566643699)
 
+#rfc_acceptance DhcpRfc.option_defined_rfc
+  (witness := ⟨43#u8, trivial⟩)
+  (mutant dhcp.option_defined := fun _ => ok false)
+  (refutes := by
+    intro h
+    have hv := h 43#u8
+    rw [Result.ok.injEq] at hv
+    revert hv
+    decide +kernel)
+  (pin := 12984329617876786994)
+
+#rfc_acceptance DhcpRfc.encapsulated_rfc
+  (witness := ⟨DhcpRfcCheck.sl [1#u8, 1#u8, 7#u8, 255#u8], trivial⟩)
+  (mutant dhcp.encapsulated := fun _ => ok true)
+  (refutes := by
+    intro h
+    have hv := h (DhcpRfcCheck.sl [1#u8])
+    rw [Result.ok.injEq] at hv
+    revert hv
+    decide +kernel)
+  (pin := 2983852687488868121)
+
 #rfc_acceptance DhcpRfc.text_nul_free_rfc
   (witness := ⟨DhcpRfcCheck.replyFixed, DhcpRfcCheck.sl [], DhcpRfcCheck.sl [],
     DhcpRfcCheck.slOpt [], DhcpRfcCheck.sl [], by intro j hj; simp at hj, by simp, trivial⟩)
@@ -354,8 +376,10 @@ rules on the messages an engine builds, which live in `engines/dhcp`. -/
   -- 4.3.1 rules select for the client).
   Dhcp.PreferenceOrderShould => not covered
   Dhcp.StaticRouteOrderShould => not covered
-  -- Vendor information in option 43 and its encapsulation; not covered in
-  -- `engines/dhcp` either.
+  -- Vendor information only in option 43, and its encapsulation: engine
+  -- theorem `DhcpEngineRfc.server_vendor_rfc` (every reply of every run of
+  -- the server from `Server::new`, every configuration). The codec's part is
+  -- `DhcpRfc.encapsulated_rfc` and `DhcpRfc.option_defined_rfc` above.
   Dhcp.VendorReplyShould => not covered
   Dhcp.VendorEncapsulationShould => not covered
   -- Helpers of the engine rules above: `FieldContent.altOf` is used only by

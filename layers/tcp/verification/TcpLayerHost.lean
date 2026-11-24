@@ -253,7 +253,6 @@ theorem owes_prepare_while_owed (s : Tcp M Bf Rn Rw Ow) (now : U64)
     show (0#usize).val < s.owed_len.val
     simp; omega
   obtain ⟨o, ho, -⟩ := ok_of_spec (Slice.index_usize_spec (lw.view s.owed) s.owed_start hq.1)
-  obtain ⟨r, hr⟩ := send_of_owed_ok o fictionet_proto_tcp.segment.FIXED_LEN
   let s1 : Tcp M Bf Rn Rw Ow := if now > s.clock then { s with clock := now } else s
   have hsc : Tcp.step_clock mem s now = ok (if now > s.clock then now else s.clock, s1) := by
     unfold Tcp.step_clock; by_cases hgt : now > s.clock <;> simp [s1, hgt]
@@ -262,18 +261,39 @@ theorem owes_prepare_while_owed (s : Tcp M Bf Rn Rw Ow) (now : U64)
   have hs1_len : s1.owed_len = s.owed_len := by dsimp [s1]; split <;> rfl
   have hs1_def : s1.deferred_mask = s.deferred_mask := by dsimp [s1]; split <;> rfl
   have hmask0 : (0#u8 &&& DEFERRED_OWED) = 0#u8 := by unfold DEFERRED_OWED; decide
-  have hc : Tcp.choose_len mem s now =
-      ok (some fictionet_proto_tcp.segment.FIXED_LEN,
-        { s1 with prepared := Prepared.Reset }) := by
-    unfold Tcp.choose_len
-    simp only [hpos, hdef, hsc, hs1_def, hs1_len, hmask0, lift, bind_ok, uncurry_apply_pair,
-      decide_true, Bool.true_or, ↓reduceIte, bne_self_eq_false, Bool.false_eq_true]
-  refine ⟨{ len := fictionet_proto_tcp.segment.FIXED_LEN, requested := r, least := 0#usize },
-    { s1 with prepared := Prepared.Reset }, ?_⟩
-  show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
-  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-  rw [hc, bind_ok]
-  simp [hs1_owed, hs1_start, lw.as_ref, ho, hr]
+  cases hts : o.ts_present with
+  | false =>
+    obtain ⟨r, hr⟩ := send_of_owed_ok o fictionet_proto_tcp.segment.FIXED_LEN
+    have hc : Tcp.choose_len mem s now =
+        ok (some fictionet_proto_tcp.segment.FIXED_LEN,
+          { s1 with prepared := Prepared.Reset }) := by
+      unfold Tcp.choose_len
+      simp only [hpos, hdef, hsc, hs1_def, hs1_len, hs1_owed, hs1_start, hmask0, lw.as_ref, ho, hts,
+        lift, bind_ok, uncurry_apply_pair, decide_true, Bool.true_or, ↓reduceIte,
+        bne_self_eq_false, Bool.false_eq_true]
+    refine ⟨{ len := fictionet_proto_tcp.segment.FIXED_LEN, requested := r, least := 0#usize },
+      { s1 with prepared := Prepared.Reset }, ?_⟩
+    show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
+    unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    rw [hc, bind_ok]
+    simp [hs1_owed, hs1_start, lw.as_ref, ho, hr]
+  | true =>
+    obtain ⟨len32, hadd, -⟩ := ok_of_spec (Usize.add_spec
+      (x := fictionet_proto_tcp.segment.FIXED_LEN) (y := 12#usize)
+      (by unfold fictionet_proto_tcp.segment.FIXED_LEN; scalar_tac))
+    obtain ⟨r, hr⟩ := send_of_owed_ok o len32
+    have hc : Tcp.choose_len mem s now =
+        ok (some len32, { s1 with prepared := Prepared.Reset }) := by
+      unfold Tcp.choose_len
+      simp only [hpos, hdef, hsc, hs1_def, hs1_len, hs1_owed, hs1_start, hmask0, lw.as_ref, ho, hts,
+        hadd, lift, bind_ok, uncurry_apply_pair, decide_true, Bool.true_or, ↓reduceIte,
+        bne_self_eq_false, Bool.false_eq_true]
+    refine ⟨{ len := len32, requested := r, least := 0#usize },
+      { s1 with prepared := Prepared.Reset }, ?_⟩
+    show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
+    unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    rw [hc, bind_ok]
+    simp [hs1_owed, hs1_start, lw.as_ref, ho, hr]
 
 /-- The call form's Form 2 Option C room rule (`MeetsRfc.arrive`'s second case)
 for TCP: while the host holds as many closed-port resets as its owed arena has
@@ -286,7 +306,7 @@ theorem untaken_while_owed (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segm
     (hq : TcpLayerQueue.HostOk lw s)
     (hfull : s.owed_len.val = (lw.view s.owed).length)
     (hdef : s.deferred_mask = 0#u8)
-    (hdec : fictionet_proto_tcp.segment.decode n bytes = ok (.Ok decoded))
+    (hdec : fictionet_proto_tcp.segment.decode_received n bytes = ok (.Ok decoded))
     (hsg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
     (hign : syn_ignored sg.flags syns n = ok false)
     (hfind : Tcp.find_for mem s n decoded.fields.source_port decoded.fields.destination_port = ok none) :
@@ -298,10 +318,19 @@ theorem untaken_while_owed (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segm
   refine ⟨by
     unfold Tcp.take_general Tcp.step_clock
     by_cases hgt : now > s.clock
-    · simp [hgt, hdec, hsg, hign]
-      unfold Tcp.find_for at hfind ⊢
-      simp [hfind, lw.as_ref, heq]
-    · simp [hgt, hdec, hsg, hign, hfind, lw.as_ref, heq],
+    · cases hst : sg.stamps with
+      | none =>
+        simp [hgt, hdec, hsg, hign, hst]
+        unfold Tcp.find_for at hfind ⊢; simp [hfind, lw.as_ref, heq]
+      | some p =>
+        rcases p with ⟨v, e⟩
+        simp [hgt, hdec, hsg, hign, hst]
+        unfold Tcp.find_for at hfind ⊢; simp [hfind, lw.as_ref, heq]
+    · cases hst : sg.stamps with
+      | none => simp [hgt, hdec, hsg, hign, hst, hfind, lw.as_ref, heq]
+      | some p =>
+        rcases p with ⟨v, e⟩
+        simp [hgt, hdec, hsg, hign, hst, hfind, lw.as_ref, heq],
     owes_prepare_while_owed mem lw s now hq (by have := hq.1; omega) hdef⟩
 
 /-- TCP pads nothing: its `header` answers no header, so no least length

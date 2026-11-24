@@ -2,13 +2,12 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_State
-public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.arrive_RST
 public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.arrive_has
-public import FictionetLayerTcp.Groups.seq_CYCLE
-public import FictionetLayerTcp.Groups.conn_Conn_time_wait_due
+public import FictionetLayerTcp.Groups.seq_sub0
+public import FictionetLayerTcp.Groups.seq_HALF
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
 @[expose] public section
@@ -35,7 +34,7 @@ def Tcp.row_would_owe_reset
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  («at» : Std.Usize) (seg : arrive.Seg) (now : Std.U64) :
+  («at» : Std.Usize) (seg : arrive.Seg) :
   Result Bool
   := do
   let o ←
@@ -48,40 +47,30 @@ def Tcp.row_would_owe_reset
     if b
     then ok false
     else
-      let b1 ←
-        conn.Conn.time_wait_due
-          memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-          memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-          memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-          memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row now
-      let b2 ← seq.reached row.timers.retransmit now
-      let b3 ← seq.reached row.user_timeout_at now
-      if (b1 || (b2 && (row.send.max > row.send.una))) || b3
-      then ok true
-      else
-        match row.state with
-        | conn.State.Closed => ok true
-        | conn.State.Listen => arrive.has seg.flags arrive.ACK
-        | conn.State.SynSent =>
-          let b4 ← arrive.has seg.flags arrive.ACK
-          if b4
-          then
-            let ack ← seq.lift_seq row.send.una seg.ack
-            ok ((ack <= row.send.iss) || (ack > row.send.max))
-          else ok false
-        | conn.State.SynReceived =>
-          let b4 ← arrive.has seg.flags arrive.ACK
-          if b4
-          then
-            let ack ← seq.lift_seq row.send.una seg.ack
-            ok (¬ ((row.send.una < ack) && (ack <= row.send.max)))
-          else ok false
-        | conn.State.Established => ok false
-        | conn.State.FinWait1 => ok false
-        | conn.State.FinWait2 => ok false
-        | conn.State.CloseWait => ok false
-        | conn.State.Closing => ok false
-        | conn.State.LastAck => ok false
-        | conn.State.TimeWait => ok false
+      match row.state with
+      | conn.State.Closed => ok true
+      | conn.State.Listen => arrive.has seg.flags arrive.ACK
+      | conn.State.SynSent =>
+        let b1 ← arrive.has seg.flags arrive.ACK
+        if b1
+        then
+          let ack ← seq.lift_seq row.send.una seg.ack
+          ok ((ack <= row.send.iss) || (ack > row.send.max))
+        else ok false
+      | conn.State.SynReceived =>
+        let b1 ← arrive.has seg.flags arrive.ACK
+        if b1
+        then
+          let ack ← seq.lift_seq row.send.una seg.ack
+          let low ← seq.sub0 row.send.una row.send.max_window
+          ok ((low <= ack) && (ack <= row.send.una))
+        else ok false
+      | conn.State.Established => ok false
+      | conn.State.FinWait1 => ok false
+      | conn.State.FinWait2 => ok false
+      | conn.State.CloseWait => ok false
+      | conn.State.Closing => ok false
+      | conn.State.LastAck => ok false
+      | conn.State.TimeWait => ok false
 
 end fictionet_layer_tcp

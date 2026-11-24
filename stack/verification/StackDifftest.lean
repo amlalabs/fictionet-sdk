@@ -1,6 +1,8 @@
 import FictionetStack
 import LinkProtoSpec
 import LinkNdHost
+import IpProtoSpec
+import TcpProtoSpec
 
 /-! # Stack differential-testing fix proofs
 
@@ -53,6 +55,16 @@ private theorem do_eq_ok_iff {α β : Type} (m : Result α) (f : α → Result �
   | div =>
     change (do let y ← Result.div; f y) = ok b ↔ ∃ a', Result.div = ok a' ∧ f a' = ok b
     simp
+
+private theorem bind_pair_ok {α β γ : Type} {m : Result (α × β)} {a : α} {b : β}
+    {f : α → β → Result γ} (hm : m = ok (a, b)) :
+    (do let (x, y) ← m; f x y) = f a b := by
+  rw [hm, Std.bind_ok]; rfl
+
+private theorem bind_triple_ok {α β γ δ : Type} {m : Result (α × β × γ)} {a : α} {b : β} {c : γ}
+    {f : α → β → γ → Result δ} (hm : m = ok (a, b, c)) :
+    (do let (x, y, z) ← m; f x y z) = f a b c := by
+  rw [hm, Std.bind_ok]; rfl
 
 private theorem usize_add_eq (a b c : Usize) (h : a.val + b.val = c.val) :
     a + b = ok c := by
@@ -320,7 +332,8 @@ theorem drain_link_up_quiescent_rfc (s : Stack)
     (harp : s.last_now.val < s.link.arp_due.val)
     (howed : s.link.owed_len = 0#usize)
     (hicmp : s.ip.host.icmp.len = 0#usize)
-    (hreasm : s.ip.reasm.earliest = core.num.U64.MAX) :
+    (hreasm : s.ip.reasm.earliest = core.num.U64.MAX)
+    (hwant : s.ip.host.want_wake = core.num.U64.MAX) :
     ∃ s', Stack.drain_link_up s = ok s' ∧
       s'.link.owed_up_len = 0#usize ∧
       s'.link_due.val = min s'.link.due.val s'.link.arp_due.val ∧
@@ -370,7 +383,7 @@ theorem drain_link_up_quiescent_rfc (s : Stack)
     unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
       fictionet_layer_ip.reasm.Reassembly.wake
     have h0 : ¬ (0#usize > 0#usize) := by decide
-    simp [s', hicmp, hreasm, h0]
+    simp [s', hicmp, hreasm, hwant, h0]
   let lw := if s'.link.arp_due < s'.link.due then s'.link.arp_due else s'.link.due
   have hlw_gt : s'.last_now.val < lw.val := by
     dsimp [lw, s']
@@ -812,5 +825,475 @@ theorem short_eth_accepts_complete_arp_rfc (frame : Slice U8)
       ∃ pkt, Link.Arp.decode ((frame.val.drop 14).map Link.ofWire) = .ok pkt ∧
         0 < pkt.sha.length ∧ 0 < pkt.spa.length :=
   (short_eth_pad_sound_and_runt_rejected_rfc frame).2.1 hge hlt harp
+
+/-- Whenever `Ip.wake s.ip ≤ s.last_now` (whether from queued ICMP replies,
+    expired reassembly slots, or an expired `want_wake` timer set after
+    `Sending::Later`), `tx.Stack.needs_ip_drain s` returns `ok true`; and
+    when `want_wake` is expired (`0 < want_wake ≤ last_now`) with no queued
+    ICMP or expiring reassembly/routes, `tx.Stack.prepare_ip` clears
+    `want_wake` to `U64.MAX` so `Ip.wake` never busy-polls at `last_now`,
+    while keeping `FictionetSpec.Ip.ipv6MinMtu ≤ mtu` intact. -/
+theorem needs_ip_drain_complete_rfc (s : Stack) :
+    (∀ w,
+      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
+        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+        s.ip = ok w →
+      w.val ≤ s.last_now.val →
+      tx.Stack.needs_ip_drain s = ok true) ∧
+    (0 < s.ip.host.want_wake.val →
+      s.ip.host.want_wake.val ≤ s.last_now.val →
+      s.ip.host.icmp.len = 0#usize →
+      s.ip.host.routes4_len = 0#usize →
+      s.ip.host.routes6_len = 0#usize →
+      s.ip.reasm.earliest = core.num.U64.MAX →
+      FictionetSpec.Ip.ipv6MinMtu ≤ s.ip.host.config.mtu.val →
+      ∃ s', tx.Stack.prepare_ip s = ok (none, s') ∧
+        s'.ip.host.want_wake = core.num.U64.MAX ∧
+        FictionetSpec.Ip.ipv6MinMtu ≤ s'.ip.host.config.mtu.val ∧
+        fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
+          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+          s'.ip = ok core.num.U64.MAX) := by
+  constructor
+  · intro w hwake hdue
+    unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
+      fictionet_layer_ip.reasm.Reassembly.wake at hwake
+    unfold tx.Stack.needs_ip_drain fictionet_layer_ip.reasm.Reassembly.wake
+    simp only [Std.bind_tc_ok, Std.bind_ok]
+    by_cases hicmp : s.ip.host.icmp.len > 0#usize
+    · simp [hicmp]
+    · simp only [hicmp, ↓reduceIte, Std.bind_tc_ok, Std.bind_ok] at hwake
+      by_cases hlt : s.ip.host.want_wake < s.ip.reasm.earliest
+      · simp only [hlt, ↓reduceIte, Result.ok.injEq] at hwake
+        subst hwake
+        have hle : s.ip.host.want_wake <= s.last_now := hdue
+        simp [hle]
+      · simp only [hlt, ↓reduceIte, Result.ok.injEq] at hwake
+        subst hwake
+        have hle : s.ip.reasm.earliest <= s.last_now := hdue
+        simp [hle]
+  · intro hpos hle hicmp hr4 hr6 hreasm hmtu
+    have hwant_step :
+        (if s.ip.host.want_wake != core.num.U64.MAX then do
+            let eff ← if s.last_now > s.ip.host.now then ok s.last_now else ok s.ip.host.now
+            if s.ip.host.want_wake = 0#u64 then
+              let i1 ← core.num.U64.MAX - 1#u64
+              if eff < i1 then eff + 1#u64 else ok i1
+            else if s.ip.host.want_wake <= eff then ok core.num.U64.MAX else ok s.ip.host.want_wake
+          else ok s.ip.host.want_wake) = ok core.num.U64.MAX := by
+      by_cases hmax : s.ip.host.want_wake = core.num.U64.MAX
+      · simp [hmax]
+      · have hne_max : (s.ip.host.want_wake != core.num.U64.MAX) = true := by
+          simp [hmax]
+        have hne0 : ¬ (s.ip.host.want_wake = 0#u64) := by
+          intro h0; rw [h0] at hpos; exact absurd hpos (by decide)
+        simp only [hne_max, ↓reduceIte]
+        by_cases hgt : s.last_now > s.ip.host.now
+        · have hle' : s.ip.host.want_wake <= s.last_now := hle
+          simp only [hgt, ↓reduceIte, Std.bind_tc_ok, Std.bind_ok, hne0, hle']
+        · have hnow_ge : s.last_now.val ≤ s.ip.host.now.val := by
+            have : ¬ (s.ip.host.now.val < s.last_now.val) := hgt; omega
+          have hle' : s.ip.host.want_wake <= s.ip.host.now := by
+            show s.ip.host.want_wake.val ≤ s.ip.host.now.val; omega
+          simp only [hgt, ↓reduceIte, Std.bind_tc_ok, Std.bind_ok, hne0, hle']
+    let ip1 := { s.ip with host := { s.ip.host with want_wake := core.num.U64.MAX } }
+    have hprep :
+        fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
+          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+          s.ip s.last_now = ok (none, ip1) := by
+      unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
+      rw [hwant_step]
+      have hor0 : (0#usize ||| 0#usize) = 0#usize := by
+        apply UScalar.eq_of_val_eq; simp [UScalar.val_or]
+      have hne0 : ((s.ip.host.routes4_len ||| s.ip.host.routes6_len) != 0#usize) = false := by
+        rw [hr4, hr6, hor0]; decide
+      simp only [Std.bind_tc_ok, Std.bind_ok, lift, hne0, hreasm,
+        show (core.num.U64.MAX != core.num.U64.MAX) = false by decide,
+        Bool.false_eq_true, ↓reduceIte]
+      unfold fictionet_layer_ip.icmp.Icmp.front
+      simp only [hicmp, ↓reduceIte, Std.bind_tc_ok, Std.bind_ok, ip1]
+    have hloop_done : tx.Stack.prepare_ip_loop s.last_now s.link ip1 none true =
+        ok (s.link, ip1, none) := by
+      rw [tx.Stack.prepare_ip_loop]; simp
+    have hloop : tx.Stack.prepare_ip_loop s.last_now s.link s.ip none false =
+        ok (s.link, ip1, none) := by
+      conv_lhs => rw [tx.Stack.prepare_ip_loop]
+      simp only [Bool.false_eq_true, ↓reduceIte, hprep, Std.bind_tc_ok, Std.bind_ok]
+      exact hloop_done
+    let ld := if s.link.due < s.link.arp_due then s.link.due else s.link.arp_due
+    let s' : Stack := { s with link := s.link, ip := ip1, link_due := ld }
+    have hsync : Stack.sync_link_due { s with link := s.link, ip := ip1 } = ok s' := by
+      unfold Stack.sync_link_due
+      by_cases hlt : s.link.due < s.link.arp_due <;> simp [s', ld, hlt]
+    have hstack_prep : tx.Stack.prepare_ip s = ok (none, s') := by
+      unfold tx.Stack.prepare_ip
+      rw [bind_triple_ok hloop, hsync, Std.bind_ok]
+    refine ⟨s', hstack_prep, rfl, hmtu, ?_⟩
+    unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
+      fictionet_layer_ip.reasm.Reassembly.wake
+    simp [s', ip1, hicmp, hreasm, show ¬ (0#usize > 0#usize) by decide,
+      show ¬ (core.num.U64.MAX < core.num.U64.MAX) by decide]
+
+private theorem usize_sat_sub_val (a b : Usize) :
+    (core.num.Usize.saturating_sub a b).val = a.val - b.val := by
+  change (max 0 (a.val - b.val)) % 2 ^ UScalarTy.Usize.numBits = _
+  rw [Nat.zero_max, Nat.mod_eq_of_lt]
+  have := a.hmax
+  have := Nat.two_pow_pos UScalarTy.Usize.numBits
+  scalar_tac
+
+private theorem slice_fill_ok {α : Type} (inst : core.clone.Clone α)
+    (hclone : ∀ v : α, inst.clone v = ok v) (s : Slice α) (v : α) :
+    ∃ s', core.slice.Slice.fill inst s v = ok s' ∧ s'.length = s.length := by
+  obtain ⟨s', hs', hl, _⟩ := ok_of_spec
+    (core.slice.Slice.fill.spec inst s v (by rw [hclone v, WP.spec_ok]))
+  exact ⟨s', hs', hl⟩
+
+private theorem div_ceil_1504_8 :
+    core.num.Usize.div_ceil 1504#usize 8#usize = ok 188#usize := by
+  obtain ⟨dc, hdc, hlo, hhi⟩ := ok_of_spec
+    (core.num.Usize.div_ceil.spec_bounds 1504#usize 8#usize (by scalar_tac))
+  have h1504 : (1504#usize).val = 1504 := rfl
+  have h8 : (8#usize).val = 8 := rfl
+  rw [h1504, h8] at hlo hhi
+  have hdc_eq : dc = 188#usize := by scalar_tac
+  rw [← hdc_eq]; exact hdc
+
+private theorem slot_bytes_1504 :
+    fictionet_layer_ip.reasm.slot_bytes 1504#usize = ok 1820#usize := by
+  unfold fictionet_layer_ip.reasm.slot_bytes fictionet_layer_ip.reasm.HEAD
+  have h1 : (128#usize + 1504#usize : Result Usize) = ok 1632#usize :=
+    usize_add_eq 128#usize 1504#usize 1632#usize rfl
+  have h2 : (1632#usize + 188#usize : Result Usize) = ok 1820#usize :=
+    usize_add_eq 1632#usize 188#usize 1820#usize rfl
+  rw [h1, Std.bind_ok, div_ceil_1504_8, Std.bind_ok, h2]
+
+private theorem reasm_new_loop_ok :
+    ∀ (k : Nat) (at_ : Usize) (octets : Std.Array U8 7280#usize),
+      4 - at_.val ≤ k →
+      ∃ octets',
+        fictionet_layer_ip.reasm.Reassembly.new_loop
+          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+          4#usize 1504#usize octets at_ = ok octets' := by
+  intro k
+  induction k with
+  | zero =>
+    intro at_ octets hle
+    have hnot : ¬ (at_ < 4#usize) := by scalar_tac
+    exact ⟨octets, by rw [fictionet_layer_ip.reasm.Reassembly.new_loop]; simp [hnot]⟩
+  | succ m ih =>
+    intro at_ octets hle
+    by_cases hlt : at_ < 4#usize
+    · have hat : at_.val < 4 := hlt
+      obtain ⟨i3, hi3, hi3v⟩ := ok_of_spec (Usize.mul_spec (x := at_) (y := 1820#usize) (by scalar_tac))
+      obtain ⟨i4, hi4, hi4v⟩ := ok_of_spec (Usize.add_spec (x := i3) (y := 128#usize) (by scalar_tac))
+      obtain ⟨blk, hblk, hblkv⟩ := ok_of_spec (Usize.add_spec (x := i4) (y := 1504#usize) (by scalar_tac))
+      obtain ⟨ed, hed, hedv⟩ := ok_of_spec (Usize.add_spec (x := blk) (y := 188#usize) (by scalar_tac))
+      have hslen : octets.to_slice.length = 7280 := by
+        simp [Std.Array.to_slice, octets.property]
+      have hidx_ex : ∃ s1 iback,
+          core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeUsizeSlice U8)
+            octets.to_slice { start := blk, «end» := ed } = ok (s1, iback) := by
+        rw [Slice.index_mut_SliceIndexRangeUsizeSliceInst]
+        obtain ⟨⟨s1, iback⟩, hok, _, _, _⟩ := ok_of_spec
+          (core.slice.index.SliceIndexRangeUsizeSlice.index_mut.step_spec
+            { start := blk, «end» := ed } octets.to_slice (by scalar_tac) (by rw [hslen]; scalar_tac))
+        exact ⟨s1, iback, hok⟩
+      obtain ⟨s1, iback, hidx⟩ := hidx_ex
+      obtain ⟨s2, hfill, _⟩ := slice_fill_ok core.clone.CloneU8 (fun _ => rfl) s1 0#u8
+      obtain ⟨at1, hat1, hat1v⟩ := ok_of_spec (Usize.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
+      obtain ⟨octets', hrec⟩ := ih at1 (Std.Array.from_slice octets (iback s2)) (by scalar_tac)
+      refine ⟨octets', ?_⟩
+      conv_lhs => rw [fictionet_layer_ip.reasm.Reassembly.new_loop]
+      simp only [hlt, ↓reduceIte, slot_bytes_1504, Std.bind_tc_ok, Std.bind_ok, hi3,
+        fictionet_layer_ip.reasm.HEAD, hi4, hblk, div_ceil_1504_8, hed]
+      change (do
+        let (s, back) ← ok (octets.to_slice, fun s => Std.Array.from_slice octets s)
+        let (s1, iback) ← core.slice.index.Slice.index_mut
+          (core.slice.index.SliceIndexRangeUsizeSlice U8) s { start := blk, «end» := ed }
+        let s2 ← core.slice.Slice.fill core.clone.CloneU8 s1 0#u8
+        let at1 ← at_ + 1#usize
+        fictionet_layer_ip.reasm.Reassembly.new_loop
+          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+          4#usize 1504#usize (back (iback s2)) at1) = ok octets'
+      rw [bind_pair_ok rfl, bind_pair_ok hidx, hfill, Std.bind_ok, hat1, Std.bind_ok]
+      exact hrec
+    · exact ⟨octets, by conv_lhs => rw [fictionet_layer_ip.reasm.Reassembly.new_loop]; simp [hlt]⟩
+
+private theorem payload_limits_bounds (mtu : Usize)
+    (hmin : FictionetSpec.Ip.ipv6MinMtu ≤ mtu.val)
+    (hmax : mtu.val ≤ 65535) :
+    ∃ p4 p6, fictionet_layer_ip.payload_limits mtu = ok (p4, p6) ∧
+      p4.val = mtu.val - 20 ∧
+      p6.val = 1240 := by
+  have hmin' : 1280 ≤ mtu.val := hmin
+  unfold fictionet_layer_ip.payload_limits
+    fictionet_layer_ip.v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN
+    fictionet_layer_ip.v6.MTU_MIN fictionet_layer_ip.v6.HEADER fictionet_proto_ip.ipv6.HEADER
+    fictionet_layer_ip.LENGTH_MAX
+  have hnotlt : ¬ (mtu < 1280#usize) := by scalar_tac
+  have hsub4 : (core.num.Usize.saturating_sub mtu 20#usize).val = mtu.val - 20 := by
+    rw [usize_sat_sub_val]; rfl
+  have hsub6 : core.num.Usize.saturating_sub 1280#usize 40#usize = 1240#usize := by
+    apply UScalar.eq_of_val_eq; rw [usize_sat_sub_val]; rfl
+  have hlim4 : (65535#usize - 20#usize : Result Usize) = ok 65515#usize := by
+    obtain ⟨d, hd, hdv⟩ := ok_of_spec (Usize.sub_spec (x := 65535#usize) (y := 20#usize) (by scalar_tac))
+    rw [hd]; congr 1; scalar_tac
+  have h65515 : (65515#usize : Usize).val = 65515 := rfl
+  have hfour_val : (if core.num.Usize.saturating_sub mtu 20#usize < 65515#usize
+      then core.num.Usize.saturating_sub mtu 20#usize else 65515#usize).val = mtu.val - 20 := by
+    split_ifs with h
+    · exact hsub4
+    · have : 65515 ≤ (core.num.Usize.saturating_sub mtu 20#usize).val := by scalar_tac
+      rw [h65515]; omega
+  set four1 := if core.num.Usize.saturating_sub mtu 20#usize < 65515#usize
+      then core.num.Usize.saturating_sub mtu 20#usize else 65515#usize
+  have hmax32 : (UScalar.cast UScalarTy.Usize core.num.U32.MAX : Usize).val = 4294967295 := by
+    rw [UScalar.cast_val_eq]
+    have h1 : core.num.U32.MAX.val = 4294967295 := rfl
+    rw [h1]; exact Nat.mod_eq_of_lt (by scalar_tac)
+  have hlen4 : fictionet_interface_datagrams.length four1 = ok (UScalar.cast .U32 four1) := by
+    unfold fictionet_interface_datagrams.length
+    have hnotgt : ¬ (four1 > UScalar.cast .Usize core.num.U32.MAX) := by
+      show ¬ (four1.val > (UScalar.cast UScalarTy.Usize core.num.U32.MAX : Usize).val); omega
+    simp only [lift, Std.bind_tc_ok, Std.bind_ok, hnotgt, ↓reduceIte]
+  have hlen6 : fictionet_interface_datagrams.length 1240#usize = ok 1240#u32 := by
+    unfold fictionet_interface_datagrams.length
+    have hnotgt : ¬ (1240#usize > UScalar.cast .Usize core.num.U32.MAX) := by
+      show ¬ ((1240#usize : Usize).val > (UScalar.cast UScalarTy.Usize core.num.U32.MAX : Usize).val)
+      rw [hmax32]; decide
+    have hc6 : UScalar.cast .U32 1240#usize = 1240#u32 := by
+      apply UScalar.eq_of_val_eq; rw [UScalar.cast_val_eq]; rfl
+    simp only [lift, Std.bind_tc_ok, Std.bind_ok, hnotgt, ↓reduceIte, hc6]
+  have hfour_if : (if core.num.Usize.saturating_sub mtu 20#usize < 65515#usize
+      then ok (core.num.Usize.saturating_sub mtu 20#usize) else ok 65515#usize) = ok four1 := by
+    dsimp only [four1]; split_ifs <;> rfl
+  refine ⟨UScalar.cast .U32 four1, 1240#u32, ?_, ?_, rfl⟩
+  · simp only [lift, Std.bind_tc_ok, Std.bind_ok, hnotlt, ↓reduceIte, hsub6, hlim4,
+      hfour_if, hlen4, show (1240#usize < 65535#usize) by decide, hlen6]
+  · rw [UScalar.cast_val_eq, hfour_val]
+    exact Nat.mod_eq_of_lt (by have : 2 ^ UScalarTy.U32.numBits = 4294967296 := rfl; omega)
+
+/-- For every link MTU `mtu ∈ [FictionetSpec.Ip.ipv6MinMtu, 65535]`,
+    `fictionet_stack.ip_layer mtu` succeeds with an `Ip` layer whose IPv6
+    `payload_max.2` satisfies RFC 8201 §1 (`payload_max.2 + 40 = ipv6MinMtu`)
+    and fits `conn.MSS_V6 + TcpProtoSpec.fixedHeaderLen`, and for
+    `1500 ≤ mtu`, `payload_max.1` fits `conn.MSS_V4 + TcpProtoSpec.fixedHeaderLen`. -/
+theorem tcp_mss_fits_ip_payload_max_rfc (mtu : Usize)
+    (hmin : FictionetSpec.Ip.ipv6MinMtu ≤ mtu.val)
+    (hmax : mtu.val ≤ 65535) :
+    ∃ ip, fictionet_stack.ip_layer mtu = ok (some ip) ∧
+      fictionet_layer_tcp.conn.MSS_V6.val + TcpProtoSpec.fixedHeaderLen ≤ ip.host.payload_max.2.val ∧
+      ip.host.payload_max.2.val + 40 = FictionetSpec.Ip.ipv6MinMtu ∧
+      (1500 ≤ mtu.val →
+        fictionet_layer_tcp.conn.MSS_V4.val + TcpProtoSpec.fixedHeaderLen ≤ ip.host.payload_max.1.val) := by
+  obtain ⟨p4, p6, hp, hp4, hp6⟩ := payload_limits_bounds mtu hmin hmax
+  have hlim : fictionet_layer_ip.memory.Limits.new fictionet_layer_ip.icmp.MESSAGE_MAX REASSEMBLY_DATA =
+      ok { addresses4 := 4#usize, addresses6 := 4#usize, routes4 := 8#usize, routes6 := 8#usize,
+           slots := 4#usize, data_max := 1504#usize, messages := 2#usize, message_bytes := 1500#usize } := by
+    unfold fictionet_layer_ip.memory.Limits.new fictionet_layer_ip.ADDRESSES
+      fictionet_layer_ip.routes.ROUTES fictionet_layer_ip.reasm.SLOTS fictionet_layer_ip.icmp.QUEUE
+      fictionet_layer_ip.icmp.MESSAGE_MAX REASSEMBLY_DATA
+    rfl
+  let need : fictionet_layer_ip.memory.Layout :=
+    { addresses4 := 4#usize, addresses6 := 4#usize, routes4 := 8#usize, routes6 := 8#usize,
+      slots := 4#usize, data_max := 1504#usize, reassembly_bytes := 7280#usize,
+      messages := 2#usize, message_bytes := 1500#usize, messages_bytes := 3000#usize }
+  have hlay : fictionet_layer_ip.memory.layout
+      { addresses4 := 4#usize, addresses6 := 4#usize, routes4 := 8#usize, routes6 := 8#usize,
+        slots := 4#usize, data_max := 1504#usize, messages := 2#usize, message_bytes := 1500#usize } =
+      ok need := by
+    unfold fictionet_layer_ip.memory.layout fictionet_layer_ip.reasm.DATA_MAX
+    have hdiv : (1504#usize / 8#usize : Result Usize) = ok 188#usize := by
+      obtain ⟨q, hq, hqv⟩ := ok_of_spec (Usize.div_spec (x := 1504#usize) (y := 8#usize) (by scalar_tac))
+      rw [hq]; congr 1; scalar_tac
+    have hmul8 : (188#usize * 8#usize : Result Usize) = ok 1504#usize := by
+      obtain ⟨m, hm, hmv⟩ := ok_of_spec (Usize.mul_spec (x := 188#usize) (y := 8#usize) (by scalar_tac))
+      rw [hm]; congr 1; scalar_tac
+    have h3 : (4#usize * 1820#usize : Result Usize) = ok 7280#usize := by
+      obtain ⟨m, hm, hmv⟩ := ok_of_spec (Usize.mul_spec (x := 4#usize) (y := 1820#usize) (by scalar_tac))
+      rw [hm]; congr 1; scalar_tac
+    have h4 : (2#usize * 1500#usize : Result Usize) = ok 3000#usize := by
+      obtain ⟨m, hm, hmv⟩ := ok_of_spec (Usize.mul_spec (x := 2#usize) (y := 1500#usize) (by scalar_tac))
+      rw [hm]; congr 1; scalar_tac
+    simp only [show ¬ (1504#usize > 65472#usize) by decide, ↓reduceIte,
+      hdiv, hmul8, slot_bytes_1504, h3, h4, Std.bind_tc_ok, Std.bind_ok, need]
+  let arenas : fictionet_layer_ip.memory.Arenas IpArena
+      (Std.Array fictionet_layer_ip.Cidr4 4#usize) (Std.Array fictionet_layer_ip.Cidr6 4#usize)
+      (Std.Array fictionet_layer_ip.routes.Route4 8#usize) (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
+      (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 7280#usize)
+      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize) :=
+    { addresses4 := Std.Array.repeat 4#usize fictionet_layer_ip.NO_CIDR4
+      addresses6 := Std.Array.repeat 4#usize fictionet_layer_ip.NO_CIDR6
+      routes4 := Std.Array.repeat 8#usize fictionet_layer_ip.routes.NO_ROUTE4
+      routes6 := Std.Array.repeat 8#usize fictionet_layer_ip.routes.NO_ROUTE6
+      slots := Std.Array.repeat 4#usize fictionet_layer_ip.reasm.FREE
+      reassembly := Std.Array.repeat 7280#usize 0#u8
+      messages := Std.Array.repeat 2#usize fictionet_layer_ip.icmp.NO_MESSAGE
+      message_bytes := Std.Array.repeat 3000#usize 0#u8 }
+  have hfit : fictionet_layer_ip.memory.Arenas.fit
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+      arenas need = ok true := by
+    unfold fictionet_layer_ip.memory.Arenas.fit
+    have hlen : ∀ {α : Type} (n : Usize) (x : α),
+        Slice.len (Std.Array.repeat n x).to_slice = n := fun n x => by
+      apply UScalar.eq_of_val_eq
+      simp [Slice.len, Std.Array.to_slice, (Std.Array.repeat n x).property]
+    change (do
+      let s ← ok arenas.addresses4.to_slice
+      if Slice.len s < 4#usize then ok false else
+      let s1 ← ok arenas.addresses6.to_slice
+      if Slice.len s1 < 4#usize then ok false else
+      let s2 ← ok arenas.routes4.to_slice
+      if Slice.len s2 < 8#usize then ok false else
+      let s3 ← ok arenas.routes6.to_slice
+      if Slice.len s3 < 8#usize then ok false else
+      let s4 ← ok arenas.slots.to_slice
+      if Slice.len s4 < 4#usize then ok false else
+      let s5 ← ok arenas.reassembly.to_slice
+      if Slice.len s5 < 7280#usize then ok false else
+      let s6 ← ok arenas.messages.to_slice
+      if Slice.len s6 < 2#usize then ok false else
+      let s7 ← ok arenas.message_bytes.to_slice
+      ok (decide (Slice.len s7 >= 3000#usize))) = ok true
+    simp only [Std.bind_tc_ok, Std.bind_ok, arenas, hlen,
+      show ¬ (4#usize < 4#usize) by decide,
+      show ¬ (8#usize < 8#usize) by decide,
+      show ¬ (7280#usize < 7280#usize) by decide,
+      show ¬ (2#usize < 2#usize) by decide,
+      show (3000#usize ≥ 3000#usize) by decide,
+      decide_true, ↓reduceIte]
+  obtain ⟨ms1, hfill_ms, _⟩ := slice_fill_ok fictionet_layer_ip.icmp.Message.Insts.CoreCloneClone
+    (fun _ => rfl) arenas.messages.to_slice fictionet_layer_ip.icmp.NO_MESSAGE
+  obtain ⟨a4_1, hfill_a4, _⟩ := slice_fill_ok fictionet_layer_ip.Cidr4.Insts.CoreCloneClone
+    (fun _ => rfl) arenas.addresses4.to_slice fictionet_layer_ip.NO_CIDR4
+  obtain ⟨a6_1, hfill_a6, _⟩ := slice_fill_ok fictionet_layer_ip.Cidr6.Insts.CoreCloneClone
+    (fun _ => rfl) arenas.addresses6.to_slice fictionet_layer_ip.NO_CIDR6
+  obtain ⟨r4_1, hfill_r4, _⟩ := slice_fill_ok fictionet_layer_ip.routes.Route4.Insts.CoreCloneClone
+    (fun _ => rfl) arenas.routes4.to_slice fictionet_layer_ip.routes.NO_ROUTE4
+  obtain ⟨r6_1, hfill_r6, _⟩ := slice_fill_ok fictionet_layer_ip.routes.Route6.Insts.CoreCloneClone
+    (fun _ => rfl) arenas.routes6.to_slice fictionet_layer_ip.routes.NO_ROUTE6
+  obtain ⟨sl1, hfill_sl, _⟩ := slice_fill_ok fictionet_layer_ip.reasm.Slot.Insts.CoreCloneClone
+    (fun _ => rfl) arenas.slots.to_slice fictionet_layer_ip.reasm.FREE
+  obtain ⟨oct1, hloop_re⟩ := reasm_new_loop_ok 4 0#usize arenas.reassembly (by decide)
+  have hlim_new : fictionet_layer_ip.icmp.Limit.new = ok { tokens := 10#u64, last := 0#u64 } := by
+    unfold fictionet_layer_ip.icmp.Limit.new fictionet_layer_ip.icmp.BURST; rfl
+  let owed : fictionet_layer_ip.icmp.Icmp IpArena
+      (Std.Array fictionet_layer_ip.Cidr4 4#usize) (Std.Array fictionet_layer_ip.Cidr6 4#usize)
+      (Std.Array fictionet_layer_ip.routes.Route4 8#usize) (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
+      (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 7280#usize)
+      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize) :=
+    { queue := Std.Array.from_slice arenas.messages ms1, bytes := arenas.message_bytes,
+      count := need.messages, size := need.message_bytes, start := 0#usize, len := 0#usize }
+  have howed_eq : fictionet_layer_ip.icmp.Icmp.new
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+      arenas.messages arenas.message_bytes need = ok owed := by
+    unfold fictionet_layer_ip.icmp.Icmp.new
+    change (do
+      let (s, back) ← ok (arenas.messages.to_slice, fun s => Std.Array.from_slice arenas.messages s)
+      let s1 ← core.slice.Slice.fill fictionet_layer_ip.icmp.Message.Insts.CoreCloneClone s fictionet_layer_ip.icmp.NO_MESSAGE
+      ok { queue := back s1, bytes := arenas.message_bytes, count := need.messages,
+           size := need.message_bytes, start := 0#usize, len := 0#usize }) = ok owed
+    rw [bind_pair_ok rfl, hfill_ms, Std.bind_ok]
+  let cfg : fictionet_layer_ip.Config :=
+    { gateway4 := 0#u32, gateway6 := 0#u128, hop_limit := 64#u8, mtu,
+      reassembly_timeout_ms := 60000#u64, any_ip := false }
+  let h0 : fictionet_layer_ip.Host IpArena
+      (Std.Array fictionet_layer_ip.Cidr4 4#usize) (Std.Array fictionet_layer_ip.Cidr6 4#usize)
+      (Std.Array fictionet_layer_ip.routes.Route4 8#usize) (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
+      (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 7280#usize)
+      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize) :=
+    { config := cfg
+      v4 := Std.Array.from_slice arenas.addresses4 a4_1, v4_len := 0#usize
+      v6 := Std.Array.from_slice arenas.addresses6 a6_1, v6_len := 0#usize
+      last4 := (0#u32, none), last6 := (0#u128, 0#u128, none), identification := 0#u16
+      limit := { tokens := 10#u64, last := 0#u64 }, limit4 := { tokens := 10#u64, last := 0#u64 }
+      icmp := owed, payload_max := (p4, p6)
+      routes4_len := 0#usize, routes6_len := 0#usize, now := 0#u64
+      last4_until := core.num.U64.MAX, last6_until := core.num.U64.MAX
+      routes4 := Std.Array.from_slice arenas.routes4 r4_1
+      routes6 := Std.Array.from_slice arenas.routes6 r6_1
+      want_wake := core.num.U64.MAX
+      redirect4_src := 0#u32, redirect4_dst := 0#u32, redirect4_tos := 0#u8
+      redirect4_set := false, redirect4_gw := 0#u32
+      groups4_len := 0#usize, groups6_len := 0#usize
+      groups4 := Std.Array.repeat 8#usize fictionet_layer_ip.multicast.NO_GROUP4
+      groups6 := Std.Array.repeat 8#usize fictionet_layer_ip.multicast.NO_GROUP6 }
+  have hhost_eq : fictionet_layer_ip.Host.new
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+      cfg arenas.addresses4 arenas.addresses6 arenas.routes4 arenas.routes6 owed = ok h0 := by
+    unfold fictionet_layer_ip.Host.new
+    simp only [hlim_new, Std.bind_tc_ok, Std.bind_ok, cfg, hp]
+    change (do
+      let (s, b0) ← ok (arenas.addresses4.to_slice, fun s => Std.Array.from_slice arenas.addresses4 s)
+      let s1 ← core.slice.Slice.fill fictionet_layer_ip.Cidr4.Insts.CoreCloneClone s fictionet_layer_ip.NO_CIDR4
+      let (s2, b1) ← ok (arenas.addresses6.to_slice, fun s => Std.Array.from_slice arenas.addresses6 s)
+      let s3 ← core.slice.Slice.fill fictionet_layer_ip.Cidr6.Insts.CoreCloneClone s2 fictionet_layer_ip.NO_CIDR6
+      let (s4, b2) ← ok (arenas.routes4.to_slice, fun s => Std.Array.from_slice arenas.routes4 s)
+      let s5 ← core.slice.Slice.fill fictionet_layer_ip.routes.Route4.Insts.CoreCloneClone s4 fictionet_layer_ip.routes.NO_ROUTE4
+      let (s6, b3) ← ok (arenas.routes6.to_slice, fun s => Std.Array.from_slice arenas.routes6 s)
+      let s7 ← core.slice.Slice.fill fictionet_layer_ip.routes.Route6.Insts.CoreCloneClone s6 fictionet_layer_ip.routes.NO_ROUTE6
+      ok { h0 with v4 := b0 s1, v6 := b1 s3, routes4 := b2 s5, routes6 := b3 s7 }) = ok h0
+    rw [bind_pair_ok rfl, hfill_a4, Std.bind_ok, bind_pair_ok rfl, hfill_a6, Std.bind_ok,
+      bind_pair_ok rfl, hfill_r4, Std.bind_ok, bind_pair_ok rfl, hfill_r6, Std.bind_ok]
+  let r0 : fictionet_layer_ip.reasm.Reassembly IpArena
+      (Std.Array fictionet_layer_ip.Cidr4 4#usize) (Std.Array fictionet_layer_ip.Cidr6 4#usize)
+      (Std.Array fictionet_layer_ip.routes.Route4 8#usize) (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
+      (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 7280#usize)
+      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize) :=
+    { memory := oct1, slots := Std.Array.from_slice arenas.slots sl1, count := 4#usize,
+      data_max := 1504#usize, holding := 4#usize, earliest := core.num.U64.MAX }
+  have hreasm_eq : fictionet_layer_ip.reasm.Reassembly.new
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+      arenas.reassembly arenas.slots need = ok r0 := by
+    unfold fictionet_layer_ip.reasm.Reassembly.new
+    change (do
+      let (s, b0) ← ok (arenas.slots.to_slice, fun s => Std.Array.from_slice arenas.slots s)
+      let s1 ← core.slice.Slice.fill fictionet_layer_ip.reasm.Slot.Insts.CoreCloneClone s fictionet_layer_ip.reasm.FREE
+      let t ← fictionet_layer_ip.reasm.Reassembly.new_loop
+        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+        4#usize 1504#usize arenas.reassembly 0#usize
+      ok { memory := t, slots := b0 s1, count := 4#usize, data_max := 1504#usize,
+           holding := 4#usize, earliest := core.num.U64.MAX }) = ok r0
+    rw [bind_pair_ok rfl, hfill_sl, Std.bind_ok, hloop_re, Std.bind_ok]
+  let ip0 : fictionet_layer_ip.Ip IpArena
+      (Std.Array fictionet_layer_ip.Cidr4 4#usize) (Std.Array fictionet_layer_ip.Cidr6 4#usize)
+      (Std.Array fictionet_layer_ip.routes.Route4 8#usize) (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
+      (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 7280#usize)
+      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize) :=
+    { host := h0, reasm := r0 }
+  refine ⟨ip0, ?_, ?_, ?_, ?_⟩
+  · unfold fictionet_stack.ip_layer fictionet_layer_ip.Config.new fictionet_layer_ip.Ip.new
+    simp only [hlim, Std.bind_tc_ok, Std.bind_ok, hlay]
+    change (do
+      let b ← fictionet_layer_ip.memory.Arenas.fit
+        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+        arenas need
+      if b then do
+        let o ← fictionet_layer_ip.icmp.Icmp.new
+          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+          arenas.messages arenas.message_bytes need
+        let h ← fictionet_layer_ip.Host.new
+          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+          cfg arenas.addresses4 arenas.addresses6 arenas.routes4 arenas.routes6 o
+        let r ← fictionet_layer_ip.reasm.Reassembly.new
+          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+          arenas.reassembly arenas.slots need
+        ok (some { host := h, reasm := r })
+      else ok none) = ok (some ip0)
+    simp only [hfit, Std.bind_tc_ok, Std.bind_ok, ↓reduceIte, howed_eq, hhost_eq, hreasm_eq, ip0]
+  · change fictionet_layer_tcp.conn.MSS_V6.val + TcpProtoSpec.fixedHeaderLen ≤ p6.val
+    rw [hp6]
+    unfold fictionet_layer_tcp.conn.MSS_V6 TcpProtoSpec.fixedHeaderLen
+    decide
+  · change p6.val + 40 = FictionetSpec.Ip.ipv6MinMtu
+    rw [hp6]
+    unfold FictionetSpec.Ip.ipv6MinMtu
+    decide
+  · intro h1500
+    change fictionet_layer_tcp.conn.MSS_V4.val + TcpProtoSpec.fixedHeaderLen ≤ p4.val
+    rw [hp4]
+    unfold fictionet_layer_tcp.conn.MSS_V4 TcpProtoSpec.fixedHeaderLen
+    have h4 : (1460#u64 : U64).val = 1460 := rfl
+    omega
 
 end StackDifftest

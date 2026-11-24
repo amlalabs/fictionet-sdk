@@ -30,15 +30,18 @@
 #[allow(dead_code)]
 #[path = "../tests/support/encode.rs"]
 mod encode;
+#[path = "../tests/support/settings.rs"]
+mod settings;
 
+use settings::{Heap, Settings};
 use std::collections::VecDeque;
 use std::rc::Rc;
 
 use divan::Bencher;
 use fictionet_bench_support::{Bench, Counter};
 use fictionet_engine_dhcp::{
-    Action, Client, ClientConfig, Command, Duration, Entropy, HostContext, Notice, Observation,
-    Output, Phase, ProbeResult, Received, XidPolicy,
+    Action, Client, Command, Duration, Entropy, HostContext, Notice, Observation, Output, Phase,
+    ProbeResult, Received, XidPolicy,
 };
 use smoltcp::iface::{Config as InterfaceConfig, Interface, SocketHandle, SocketSet};
 use smoltcp::phy::{ChecksumCapabilities, Device, DeviceCapabilities, Medium, RxToken, TxToken};
@@ -130,7 +133,7 @@ fn parts() {
         let s = send.unwrap();
         let mut out = Vec::with_capacity(576);
         encode_only += count(&counter, &mut || {
-            encode::encode(black_box(&s), o.c.config(), &mut out);
+            encode::encode(black_box(&s), o.c.config(), o.c.values(), &mut out);
         });
         black_box(out);
     }
@@ -514,10 +517,10 @@ impl Entropy for Fixed {
     }
 }
 
-fn our_config() -> ClientConfig {
+fn our_config() -> Settings {
     let mut id = vec![1];
     id.extend_from_slice(&MAC);
-    ClientConfig {
+    Settings {
         htype: 1,
         hw_addr: MAC.to_vec(),
         client_id: Some(id),
@@ -529,6 +532,7 @@ fn our_config() -> ClientConfig {
         maximum_size: 1432,
         can_receive_unconfigured_unicast: false,
         defaults: Vec::new(),
+        values: Vec::new(),
         host: HostContext::STANDARD,
         recognized_vendors: Vec::new(),
         acceptable_servers: None,
@@ -543,7 +547,7 @@ fn our_config() -> ClientConfig {
 }
 
 struct Ours {
-    c: Box<Client<Payload, 4, 16>>,
+    c: Box<Client<Payload, Heap, 4, 16>>,
     sent: Vec<Vec<u8>>,
     configured: Option<u32>,
     scratch: Vec<u8>,
@@ -551,7 +555,7 @@ struct Ours {
 
 impl Ours {
     fn new() -> Self {
-        let mut c = Box::new(Client::new(our_config()).unwrap());
+        let mut c = Box::new(our_config().client().unwrap());
         assert!(matches!(
             c.step(&Fixed, Action::Command(Command::Boot(None))),
             Observation::Consumed
@@ -571,7 +575,7 @@ impl Ours {
             match self.c.step(&Fixed, Action::Drain) {
                 Observation::Output(Some(Output::Send(s))) => {
                     self.scratch.clear();
-                    encode::encode(&s, self.c.config(), &mut self.scratch);
+                    encode::encode(&s, self.c.config(), self.c.values(), &mut self.scratch);
                     let to = if s.link_broadcast {
                         [0xff; 6]
                     } else {

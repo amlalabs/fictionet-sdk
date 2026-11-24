@@ -31,6 +31,7 @@ def reasm.UNKNOWN : Std.Usize := core.num.Usize.MAX
     Visibility: public -/
 @[global_simps, irreducible]
 def reasm.FREE : reasm.Slot :=
+  let a := Array.repeat 8#usize 0#u8
   {
     phase := reasm.Phase.Free,
     key :=
@@ -49,7 +50,8 @@ def reasm.FREE : reasm.Slot :=
     ecn := 0#u8,
     cast := fictionet_interface_packets.LinkCast.Unicast,
     next := 0#u8,
-    field := 0#usize
+    field := 0#usize,
+    zero_quote := a
   }
 
 end fictionet_layer_ip
