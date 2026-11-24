@@ -742,18 +742,18 @@ theorem endpointTraceUntimed_snoc_reclaimStep {Secret : Type}
       have hre_le := reactionEnd_le_length tr i hlti
       exact ⟨k, t', c, hik, by rw [reactionEnd_snoc_nonReaction tr e i hlti hnr]; exact hkre,
         by rw [getElem?_snoc_lt (by omega)]; exact hk, hc⟩
-    · intro i x m hi hrep k t0 c hrek hk hmid pc hpc
+    · intro i x m hi hrep k t0 c hrek hk hcub hmid pc hpc
       obtain ⟨hltk, hk'⟩ := lt_length_of_getElem?_snoc_ne hk (rs_ne_cong he t0 c)
       have hlti : i < tr.length := by have := reactionEnd_gt (tr ++ [e]) i; omega
       rw [getElem?_snoc_lt hlti] at hi
       rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hrep
       rw [reactionEnd_snoc_nonReaction tr e i hlti hnr] at hrek
-      rw [take_snoc_of_le (Nat.le_of_lt hltk)] at hpc
+      rw [take_snoc_of_le (Nat.le_of_lt hltk)] at hcub hpc
       have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
           (match e' with | .lossDetected _ _ | .timerExpired _ => False | _ => True) := by
         intro j hj1 hj2 e' hj
         exact hmid j hj1 hj2 e' (by rw [getElem?_snoc_lt (by omega)]; exact hj)
-      exact hLossRec.2.2.2.1 i x m hi hrep k t0 c hrek hk' hmid' pc hpc
+      exact hLossRec.2.2.2.1 i x m hi hrep k t0 c hrek hk' hcub hmid' pc hpc
     · intro i j s n x m hi hrep i' hii' hi'j hi' hss x' m' hj hocc
       dsimp only
       intro hmid

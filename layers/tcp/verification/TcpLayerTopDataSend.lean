@@ -302,7 +302,7 @@ theorem call_send {M Bf Rn Rw Ow : Type}
                 have hcl_cond := href_cl.mp (TcpLayerArrive.ok_inj h1)
                 have hnot_lis : row.state ≠ .Listen := by
                   intro hlis
-                  have hps := (hrows.pre_sync_clean nm.row row hslot).1 hlis
+                  have hps := (hrows.pre_sync_clean nm.row row hslot).2.1 hlis
                   rcases hcl_cond with hfin | hst <;> (try exact hfin hps.1)
                   rcases hst with h | h | h | h | h <;> rw [hlis] at h <;> cases h
                 have hft : HasFourTuple row.state := by
@@ -349,6 +349,9 @@ theorem call_send {M Bf Rn Rw Ow : Type}
               unfold Conn.proto; rw [hlog_eq]; exact hmeta.1
             have hto_snoc : toHostLog (l ++ [ev]) = toHostLog l ++ [.conn (tcpNameId nm) ⟨none, none, .entry ent⟩] := by
               rw [toHostLog_append]; rfl
+            obtain ⟨hsync_set, hsync_cong, hsync_ecn, hsync_karn⟩ :=
+              dataUser_preserves_sync (bufLaw laws) (runsLaw laws) hent_du hmatch0
+                rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
             refine { hmatch0 with
               in_names := by rw [hto_snoc, names_append]; exact List.mem_append_left _ hmatch0.in_names
               not_ended := by rw [hproto_eq]; exact hmatch0.not_ended
@@ -378,10 +381,10 @@ theorem call_send {M Bf Rn Rw Ow : Type}
               rcv_sync := fun hft hne => by rw [hproto_eq]; exact hmatch0.rcv_sync hft hne
               our_syns_ws := by rw [hproto_eq]; exact hmatch0.our_syns_ws
               ts_sync := fun hft hon => by rw [hproto_eq]; exact hmatch0.ts_sync hft hon
-              settings_sync := by
-                obtain ⟨s1, s2, s3, s4, s5⟩ := hmatch0.settings_sync
-                rw [hlog_eq, hlog0, hmeta.2.1, hmeta.2.2.1, hmeta.2.2.2.1, hmeta.2.2.2.2.1, hmeta.2.2.2.2.2.1]
-                exact ⟨s1, s2, s3, s4, s5⟩
+              settings_sync := hsync_set
+              cong_sync := hsync_cong
+              ecn_sync := hsync_ecn
+              karn_sync := hsync_karn
               sent_before := fun hft => by rw [hproto_eq]; exact hmatch0.sent_before hft
               written_eq := fun hft => by
                 rw [hent_eq, written_snoc_nonSend _ (fun _ _ _ _ h => by dsimp only [ent] at h; cases h),
@@ -400,7 +403,7 @@ theorem call_send {M Bf Rn Rw Ow : Type}
               h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_dm' h2_da'
               h2_cnt' h2_other' hrow'_at
               (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
-              (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
+              (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
               (by rw [hrow'_eq]) (fun x => by rw [hrow'_eq]; exact x) (fun x => by rw [hrow'_eq]; exact x)
               (fun x => by rw [hrow'_eq]; exact x)
               (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
@@ -505,6 +508,13 @@ theorem call_send {M Bf Rn Rw Ow : Type}
               unfold Conn.proto; rw [hlog_eq]; exact hmeta.1
             have hto_snoc : toHostLog (l ++ [ev]) = toHostLog l ++ [.conn (tcpNameId nm) ⟨none, none, .entry ent⟩] := by
               rw [toHostLog_append]; rfl
+            obtain ⟨hsync_set, hsync_cong, hsync_ecn, hsync_karn⟩ :=
+              dataUser_preserves_sync (bufLaw laws) (runsLaw laws) hent_du hmatch0
+                hr_state hr_ends hr_agreed
+                (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) hr_timers
+                hr_una hr_max
+                (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) hr_reports
+                (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
             refine {
               in_names := by rw [hto_snoc, names_append]; exact List.mem_append_left _ hmatch0.in_names
               not_ended := by rw [hproto_eq]; exact hmatch0.not_ended
@@ -547,14 +557,10 @@ theorem call_send {M Bf Rn Rw Ow : Type}
                     show row0'.ts_recent = row.ts_recent from by rw [hrow'_eq],
                     show row0'.last_ack_sent = row.last_ack_sent from by rw [hrow'_eq]]
                 exact hmatch0.ts_sync hft (hr_agreed ▸ hon)
-              settings_sync := by
-                obtain ⟨s1, s2, s3, s4, s5⟩ := hmatch0.settings_sync
-                rw [hlog_eq, hlog0, hmeta.2.1, hmeta.2.2.1, hmeta.2.2.2.1, hmeta.2.2.2.2.1, hmeta.2.2.2.2.2.1,
-                    show row0'.nagle = row.nagle from by rw [hrow'_eq], hr_reports,
-                    show row0'.tos = row.tos from by rw [hrow'_eq],
-                    show row0'.hop_limit = row.hop_limit from by rw [hrow'_eq],
-                    show row0'.opened = row.opened from by rw [hrow'_eq]]
-                exact ⟨s1, s2, s3, s4, s5⟩
+              settings_sync := hsync_set
+              cong_sync := hsync_cong
+              ecn_sync := hsync_ecn
+              karn_sync := hsync_karn
               sent_before := fun _ y hy_lo hy_hi => by
                 rw [hproto_eq, hr_max]
                 rw [hr_ts] at hy_lo hy_hi; rw [hr_una] at hy_hi
@@ -664,7 +670,7 @@ theorem call_send {M Bf Rn Rw Ow : Type}
               now now1 nm row row0' init last ent hent_du hnow1_val rfl hslot hg hcl hsplit_c hmatch0
               h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_dm' h2_da'
               h2_cnt' h2_other' hrow'_at
-              hr_state hr_gen hr_ends hr_bound hr_timers hr_reset hr_reports hr_now hdef'
+              hr_state hr_gen hr_ends hr_bound hr_timers hr_reset hr_reports (by rw [hrow'_eq]) hr_now hdef'
               (fun _ => hr_owes) (fun x => by rw [hr_ack]; exact x)
               (fun hel => by
                 unfold IdleEligibleOrUserTimeoutActive at hel ⊢
@@ -684,7 +690,7 @@ theorem call_send {M Bf Rn Rw Ow : Type}
               (fun _ => Or.inr hr_owes) hcold'
               (by rw [hr_recv]; exact hrows.rx_shift_eq nm.row row hslot)
               (by
-                rw [hr_state, hr_fin, hr_recv, hr_agreed]
+                rw [hr_state, hr_fin, hr_recv, hr_agreed, hr_max, hr_iss]
                 exact hrows.pre_sync_clean nm.row row hslot)
               (fun _ => by rw [hr_max, hr_ts, hr_fin, hfin_none, hlen', show row0.send.buffer.len = row.send.buffer.len from rfl]; simp; omega)
               htr_ok hmatch' (by

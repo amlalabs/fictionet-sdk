@@ -175,11 +175,12 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
       (((List.range (tr.length + 1)).filter (fun k => decide (i < k ∧ k ≤ tr.length))).map fun k =>
         match (tr ++ [e])[k]?, congestionNow ((tr ++ [e]).take k) with
         | some (Entry.congestion _ c0), some pc =>
-          if pc.ssthresh < pc.cwnd ∧ inRecovery a ((tr ++ [e]).take k) = false then c0.cwnd - pc.cwnd else 0
+          if cubicOn ((tr ++ [e]).take k) = false ∧ pc.ssthresh < pc.cwnd ∧ inRecovery a ((tr ++ [e]).take k) = false then c0.cwnd - pc.cwnd else 0
         | _, _ => 0).sum ≤ maxSmssInRange (tr ++ [e]) i tr.length)
     (hcong_lrec4 : ∀ t c, e = .congestion t c →
       ∀ i x m, i < tr.length → tr[i]? = some (.received x m) → repairs a (tr.take i) x = true →
       reactionEnd tr i < tr.length →
+      cubicOn tr = false →
       (∀ j, i < j → j < tr.length → ∀ e', tr[j]? = some e' →
         (match e' with | .lossDetected _ _ | .timerExpired _ => False | _ => True)) →
       ∀ pc, congestionNow tr = some pc → c.cwnd ≤ pc.cwnd + c.smss)
@@ -195,7 +196,7 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
         (match e' with | .lossDetected _ _ | .timerExpired _ => False | _ => True)) →
       (((List.range (tr.length + 1)).filter (fun k => decide (i' < k ∧ k ≤ tr.length))).map fun k =>
         match (tr ++ [e])[k]?, congestionNow ((tr ++ [e]).take k) with
-        | some (Entry.congestion _ c0), some pc => c0.cwnd - pc.cwnd
+        | some (Entry.congestion _ c0), some pc => if cubicOn ((tr ++ [e]).take k) = false then c0.cwnd - pc.cwnd else 0
         | _, _ => 0).sum ≤ maxSmssInRange (tr ++ [e]) i' tr.length)
     (hicmp_rep : ∀ t ipv6 typ code, e = .report t (.icmp ipv6 typ code) →
       ¬ (ipv6 = false ∧ typ = 4))
@@ -762,7 +763,7 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
       rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hrep
       obtain ⟨k, t, c, hik, hkre, hk, hc⟩ := hLossRec.2.2.1 i x m hi' hrep hre_lt
       exact ⟨k, t, c, hik, by rw [hre_eq]; exact hkre, by rw [getElem?_snoc_lt (by omega)]; exact hk, hc⟩
-    · intro i x m hi hrep k t c hrek hk hmid pc hpc
+    · intro i x m hi hrep k t c hrek hk hcub hmid pc hpc
       by_cases hltk : k < tr.length
       · rw [getElem?_snoc_lt hltk] at hk
         have hlti : i < tr.length := by have := reactionEnd_gt (tr ++ [e]) i; omega
@@ -771,25 +772,25 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
         have hre_lt : reactionEnd (tr ++ [e]) i < (tr ++ [e]).length := by simp; omega
         obtain ⟨hre_eq, _⟩ := reactionEnd_snoc_reaction_lt hlti hreact hre_lt
         rw [hre_eq] at hrek
-        rw [take_snoc_of_le (Nat.le_of_lt hltk)] at hpc
+        rw [take_snoc_of_le (Nat.le_of_lt hltk)] at hcub hpc
         have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
             (match e' with | .lossDetected _ _ | .timerExpired _ => False | _ => True) := by
           intro j hj1 hj2 e' hj
           exact hmid j hj1 hj2 e' (by rw [getElem?_snoc_lt (by omega)]; exact hj)
-        exact hLossRec.2.2.2.1 i x m hi hrep k t c hrek hk hmid' pc hpc
+        exact hLossRec.2.2.2.1 i x m hi hrep k t c hrek hk hcub hmid' pc hpc
       · by_cases heqk : k = tr.length
         · subst heqk; simp at hk
           have hlti : i < tr.length := by have := reactionEnd_gt (tr ++ [e]) i; omega
           rw [getElem?_snoc_lt hlti] at hi
           rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hrep
-          rw [take_snoc_of_le (Nat.le_refl _), List.take_length] at hpc
+          rw [take_snoc_of_le (Nat.le_refl _), List.take_length] at hcub hpc
           have hre_lt : reactionEnd (tr ++ [e]) i < (tr ++ [e]).length := by simp; omega
           obtain ⟨_, hre_lt_tr⟩ := reactionEnd_snoc_reaction_lt hlti hreact hre_lt
           have hmid' : ∀ j, i < j → j < tr.length → ∀ e', tr[j]? = some e' →
               (match e' with | .lossDetected _ _ | .timerExpired _ => False | _ => True) := by
             intro j hj1 hj2 e' hj
             exact hmid j hj1 hj2 e' (by rw [getElem?_snoc_lt hj2]; exact hj)
-          exact hcong_lrec4 t c hk i x m hlti hi hrep hre_lt_tr hmid' pc hpc
+          exact hcong_lrec4 t c hk i x m hlti hi hrep hre_lt_tr hcub hmid' pc hpc
         · have : (tr ++ [e]).length ≤ k := by simp; omega
           rw [List.getElem?_eq_none this] at hk; cases hk
     · intro i j s n x m hi hrep i' hii' hi'j hi' hss x' m' hj hocc

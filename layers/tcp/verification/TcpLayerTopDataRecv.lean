@@ -71,7 +71,7 @@ theorem call_receive {M Bf Rn Rw Ow : Type}
     refine ⟨(hrows.slot_wf nm.row row hslot).1, fun hne => ?_⟩
     cases hst : row.state with
     | Closed => exact absurd hst hne
-    | Listen => exact (hrows.pre_sync_clean nm.row row hslot).1 hst |>.2.2.2
+    | Listen => exact (hrows.pre_sync_clean nm.row row hslot).2.1 hst |>.2.2.2
     | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
       have hft : HasFourTuple row.state := by simp [HasFourTuple, hst]
       exact ((hrows.slot_wf nm.row row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.2.2.2.2.2.2.2.2.2.2.2.2.1
@@ -186,9 +186,9 @@ theorem call_receive {M Bf Rn Rw Ow : Type}
           intro hrf hor_cl hans hout_eq hrow'_at
           subst hans; subst out'
           have hnot_lis : row.state ≠ .Listen := by
-            intro hlis; have := (hrows.pre_sync_clean nm.row row hslot).1 hlis |>.2.1; rw [hrf] at this; cases this
+            intro hlis; have := (hrows.pre_sync_clean nm.row row hslot).2.1 hlis |>.2.1; rw [hrf] at this; cases this
           have hnot_ss : row.state ≠ .SynSent := by
-            intro hss; have := (hrows.pre_sync_clean nm.row row hslot).2 hss |>.1; rw [hrf] at this; cases this
+            intro hss; have := (hrows.pre_sync_clean nm.row row hslot).2.2 hss |>.1; rw [hrf] at this; cases this
           have hft : HasFourTuple row.state := by
             cases hst : row.state <;> first | exact absurd hst hcl | exact absurd hst hnot_lis | exact trivial
           let ent : Entry Msg := .refused t (.receive []) .connectionClosing
@@ -222,6 +222,9 @@ theorem call_receive {M Bf Rn Rw Ow : Type}
               unfold Conn.proto; rw [hlog_eq]; exact hmeta.1
             have hto_snoc : toHostLog (l ++ [ev]) = toHostLog l ++ [.conn (tcpNameId nm) ⟨none, none, .entry ent⟩] := by
               rw [toHostLog_append]; rfl
+            obtain ⟨hsync_set, hsync_cong, hsync_ecn, hsync_karn⟩ :=
+              dataUser_preserves_sync (bufLaw laws) (runsLaw laws) hent_du hmatch0
+                rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
             refine { hmatch0 with
               in_names := by rw [hto_snoc, names_append]; exact List.mem_append_left _ hmatch0.in_names
               not_ended := by rw [hproto_eq]; exact hmatch0.not_ended
@@ -246,10 +249,10 @@ theorem call_receive {M Bf Rn Rw Ow : Type}
               rcv_sync := fun hft' hne => by rw [hproto_eq]; exact hmatch0.rcv_sync hft' hne
               our_syns_ws := by rw [hproto_eq]; exact hmatch0.our_syns_ws
               ts_sync := fun hft' hon => by rw [hproto_eq]; exact hmatch0.ts_sync hft' hon
-              settings_sync := by
-                obtain ⟨s1, s2, s3, s4, s5⟩ := hmatch0.settings_sync
-                rw [hlog_eq, hlog0, hmeta.2.1, hmeta.2.2.1, hmeta.2.2.2.1, hmeta.2.2.2.2.1, hmeta.2.2.2.2.2.1]
-                exact ⟨s1, s2, s3, s4, s5⟩
+              settings_sync := hsync_set
+              cong_sync := hsync_cong
+              ecn_sync := hsync_ecn
+              karn_sync := hsync_karn
               sent_before := fun hft' => by rw [hproto_eq]; exact hmatch0.sent_before hft'
               written_eq := fun hft' => by
                 rw [hent_eq, written_snoc_nonSend _ (fun _ _ _ _ h => by dsimp only [ent] at h; cases h),
@@ -267,7 +270,7 @@ theorem call_receive {M Bf Rn Rw Ow : Type}
               now now1 nm row row0 init last ent hent_du hnow1_val rfl hslot hg hcl hsplit_c hmatch0
               h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_dm' h2_da'
               h2_cnt' h2_other' hrow'_at
-              rfl rfl rfl rfl rfl rfl rfl rfl rfl id id id rfl rfl rfl rfl rfl rfl (Nat.le_refl _)
+              rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl id id id rfl rfl rfl rfl rfl rfl (Nat.le_refl _)
               (fun x => Or.inl x)
               (hrows.cold_mask_sound nm.row row hslot)
               (hrows.rx_shift_eq nm.row row hslot)
@@ -426,8 +429,8 @@ theorem call_receive {M Bf Rn Rw Ow : Type}
                 by_cases hpre : row.state = .Listen ∨ row.state = .SynSent
                 · have hbuf0 : row.recv.buffer.len.val = 0 := by
                     rcases hpre with hlis | hss
-                    · rw [(hrows.pre_sync_clean nm.row row hslot).1 hlis |>.2.2.1]; rfl
-                    · rw [(hrows.pre_sync_clean nm.row row hslot).2 hss |>.2.1]; rfl
+                    · rw [(hrows.pre_sync_clean nm.row row hslot).2.1 hlis |>.2.2.1]; rfl
+                    · rw [(hrows.pre_sync_clean nm.row row hslot).2.2 hss |>.2.1]; rfl
                   have hd0 : d.length = 0 := by omega
                   have hle_rd : (receivedStream (entries last.log)).length ≤ rcvdData last.agreed last.proto :=
                     receivedStream_le_rcvdData_of_trace htr0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
@@ -465,6 +468,13 @@ theorem call_receive {M Bf Rn Rw Ow : Type}
                 unfold Conn.proto; rw [hlog_eq]; exact hmeta.1
               have hto_snoc : toHostLog (l ++ [ev]) = toHostLog l ++ [.conn (tcpNameId nm) ⟨none, none, .entry ent⟩] := by
                 rw [toHostLog_append]; rfl
+              obtain ⟨hsync_set, hsync_cong, hsync_ecn, hsync_karn⟩ :=
+                dataUser_preserves_sync (bufLaw laws) (runsLaw laws) hent_du hmatch0
+                  hr_state hr_ends hr_agreed
+                  (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) hr_timers
+                  (by rw [hr_send]) (by rw [hr_send])
+                  (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) hr_reports
+                  (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
               refine {
                 in_names := by rw [hto_snoc, names_append]; exact List.mem_append_left _ hmatch0.in_names
                 not_ended := by rw [hproto_eq]; exact hmatch0.not_ended
@@ -506,14 +516,10 @@ theorem call_receive {M Bf Rn Rw Ow : Type}
                       show row1.ts_recent = row.ts_recent from by rw [hrow'_eq],
                       show row1.last_ack_sent = row.last_ack_sent from by rw [hrow'_eq]]
                   exact hmatch0.ts_sync (hr_state ▸ hft) (hr_agreed ▸ hon)
-                settings_sync := by
-                  obtain ⟨s1, s2, s3, s4, s5⟩ := hmatch0.settings_sync
-                  rw [hlog_eq, hlog0, hmeta.2.1, hmeta.2.2.1, hmeta.2.2.2.1, hmeta.2.2.2.2.1, hmeta.2.2.2.2.2.1,
-                      show row1.nagle = row.nagle from by rw [hrow'_eq], hr_reports,
-                      show row1.tos = row.tos from by rw [hrow'_eq],
-                      show row1.hop_limit = row.hop_limit from by rw [hrow'_eq],
-                      show row1.opened = row.opened from by rw [hrow'_eq]]
-                  exact ⟨s1, s2, s3, s4, s5⟩
+                settings_sync := hsync_set
+                cong_sync := hsync_cong
+                ecn_sync := hsync_ecn
+                karn_sync := hsync_karn
                 sent_before := fun hft => by
                   rw [hproto_eq, hr_send, show textStart row1 = textStart row from by unfold textStart; rw [hr_send]]
                   exact hmatch0.sent_before (hr_state ▸ hft)
@@ -588,7 +594,7 @@ theorem call_receive {M Bf Rn Rw Ow : Type}
                 now now1 nm row row1 init last ent hent_du hnow1_val rfl hslot hg hcl hsplit_c hmatch0
                 h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_dm' h2_da'
                 h2_cnt' h2_other' hrow'_at
-                hr_state hr_gen hr_ends hr_bound hr_timers hr_reset hr_reports hr_now hdef'
+                hr_state hr_gen hr_ends hr_bound hr_timers hr_reset hr_reports (by rw [hrow'_eq]) hr_now hdef'
                 howes_mono hack_mono
                 (fun hel => by
                   unfold IdleEligibleOrUserTimeoutActive at hel ⊢
@@ -608,15 +614,16 @@ theorem call_receive {M Bf Rn Rw Ow : Type}
                 hcold'
                 (by rw [hst_rbuf']; exact hrows.rx_shift_eq nm.row row hslot)
                 (by
-                  refine ⟨fun hlis => ?_, fun hss => ?_⟩
-                  · have hps := (hrows.pre_sync_clean nm.row row hslot).1 (hr_state ▸ hlis)
+                  refine ⟨fun hcl' => absurd (hr_state ▸ hcl') hcl, fun hlis => ?_, fun hss => ?_⟩
+                  · have hps := (hrows.pre_sync_clean nm.row row hslot).2.1 (hr_state ▸ hlis)
                     refine ⟨by rw [hr_send]; exact hps.1, by rw [hr_rfin]; exact hps.2.1,
                       UScalar.eq_of_val_eq (by rw [hlen_rbuf'', hps.2.2.1]; simp),
                       by rw [hr_redge, hr_rnext]; exact hps.2.2.2⟩
-                  · have hps := (hrows.pre_sync_clean nm.row row hslot).2 (hr_state ▸ hss)
+                  · have hps := (hrows.pre_sync_clean nm.row row hslot).2.2 (hr_state ▸ hss)
                     refine ⟨by rw [hr_rfin]; exact hps.1,
                       UScalar.eq_of_val_eq (by rw [hlen_rbuf'', hps.2.1]; simp),
-                      by rw [hr_agreed]; exact hps.2.2⟩)
+                      by rw [hr_send]; exact hps.2.2.1,
+                      by rw [hr_agreed]; exact hps.2.2.2⟩)
                 (fun hft => by
                   rw [hr_send, show textStart row1 = textStart row from by unfold textStart; rw [hr_send]]
                   exact hrows.send_max_le_buf nm.row row hslot (hr_state ▸ hft))

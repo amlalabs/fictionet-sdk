@@ -640,6 +640,17 @@ theorem output_retransmit_timeout_spec {B E : Type}
   · exact hbody _ false hst.symm
   · exact hbody _ false hst.symm
 
+private theorem conn_time_wait_due_ok {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (now : U64) :
+    ∃ tw_due, conn.Conn.time_wait_due bR bM eR eM c now = ok tw_due := by
+  unfold conn.Conn.time_wait_due
+  cases c.state <;> simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
+  all_goals try exact ⟨false, rfl⟩
+  rw [seq_reached_spec, bind_ok]
+  split <;> exact ⟨_, rfl⟩
+
 theorem output_tick_spec {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
@@ -688,19 +699,36 @@ theorem output_tick_spec {B E : Type}
     by_cases h : now > c.now
     · have : c.now.val < now.val := h; simp only [h, ↓reduceIte]; omega
     · have : ¬ c.now.val < now.val := h; simp only [h, ↓reduceIte]; omega
-  rw [hnow', bind_ok, seq_reached_spec, bind_ok]
-  by_cases hw : ((c.timers.wake <= now) && (c.timers.wake < seq.FAR)) = true
-  · simp only [hw, ↓reduceIte, seq_reached_spec, bind_ok]
-    by_cases htw : ((c.timers.time_wait <= now) && (c.timers.time_wait < seq.FAR)) = true
-    · simp only [htw, ↓reduceIte]
-      obtain ⟨c', hc', hc'eq, -⟩ := arrive_close_row_spec bR bM eR eM
+  obtain ⟨tw_due, htw_due⟩ := conn_time_wait_due_ok bR bM eR eM { c with now := now' } now
+  rw [hnow', bind_ok, htw_due, bind_ok, seq_reached_spec, bind_ok]
+  have hclose_tw : ∃ c',
+      arrive.Conn.close_row bR bM eR eM
         { c with owes := true, now := now',
-                 reports := { c.reports with close := .Normal, pending := true } }
-      refine ⟨c', hc', by rw [hc'eq]; exact hwf_tx, by rw [hc'eq]; exact hwf_rx,
-        by rw [hc'eq], by rw [hc'eq], by rw [hc'eq], by rw [hc'eq],
-        by rw [hc'eq]; exact hrtt_cfg, by rw [hc'eq]; exact hrtt_b,
-        by rw [hc'eq], by rw [hc'eq], by rw [hc'eq]; exact hnow'v, Or.inl (by rw [hc'eq])⟩
-    · simp only [htw, Bool.false_eq_true, ↓reduceIte]
+                 reports := { c.reports with close := .Normal, pending := true } } = ok c' ∧
+      RingWf lwB c'.send.buffer ∧ RingWf lwB c'.recv.buffer ∧
+      c'.send.buffer.storage = c.send.buffer.storage ∧ c'.recv.buffer.storage = c.recv.buffer.storage ∧
+      c'.recv.early.rows = c.recv.early.rows ∧ c'.sacked.rows = c.sacked.rows ∧
+      (RttProofs.config c'.rtt_config).Valid ∧ (RttProofs.tcp c'.rtt).Bounded ∧
+      c'.generation = c.generation ∧ c'.ends = c.ends ∧ c'.now.val = max now.val c.now.val ∧
+      (c'.state = .Closed ∨
+        (c'.state = c.state ∧ c'.send.iss = c.send.iss ∧ c'.send.una = c.send.una ∧
+         c'.send.max = c.send.max ∧ c'.send.window = c.send.window ∧ c'.send.buffer = c.send.buffer ∧
+         c'.send.fin = c.send.fin ∧ c'.recv = c.recv ∧ c'.agreed = c.agreed ∧ c'.reset = c.reset ∧
+         (c.owes = true → c'.owes = true) ∧ (c.ack_owed = true → c'.ack_owed = true) ∧
+         (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+         (c.reports.pending = true → c'.reports.pending = true) ∧
+         c'.congestion.mss = c.congestion.mss ∧ c'.timers.time_wait = c.timers.time_wait)) := by
+    obtain ⟨c', hc', hc'eq, -⟩ := arrive_close_row_spec bR bM eR eM
+      { c with owes := true, now := now',
+               reports := { c.reports with close := .Normal, pending := true } }
+    exact ⟨c', hc', by rw [hc'eq]; exact hwf_tx, by rw [hc'eq]; exact hwf_rx,
+      by rw [hc'eq], by rw [hc'eq], by rw [hc'eq], by rw [hc'eq],
+      by rw [hc'eq]; exact hrtt_cfg, by rw [hc'eq]; exact hrtt_b,
+      by rw [hc'eq], by rw [hc'eq], by rw [hc'eq]; exact hnow'v, Or.inl (by rw [hc'eq])⟩
+  by_cases hw : ((c.timers.wake <= now) && (c.timers.wake < seq.FAR)) = true
+  · simp only [hw, ↓reduceIte]
+    cases tw_due
+    · simp only [Bool.false_eq_true, ↓reduceIte]
       obtain ⟨closed, c1, hidle, hcl_t, hcl_f⟩ :=
         alive_idle_due_spec bR bM eR eM { c with owes := true, now := now' } now
       simp only [hidle, bind_ok, uncurry_apply_pair]
@@ -807,11 +835,15 @@ theorem output_tick_spec {B E : Type}
           by rw [htx1], by rw [hrx1], by rw [hrx1], by rw [hsack1],
           by rw [hrtt_c1]; exact hrtt_cfg, by rw [hrtt_b1]; exact hrtt_b,
           hgen1, hends1, by rw [hnow1]; exact hnow'v, Or.inl hst1⟩
+    · simp only [↓reduceIte]; exact hclose_tw
   · simp only [hw, Bool.false_eq_true, ↓reduceIte]
-    exact ⟨{ c with now := now' }, rfl, hwf_tx, hwf_rx, rfl, rfl, rfl, rfl,
-      hrtt_cfg, hrtt_b, rfl, rfl, hnow'v,
-      Or.inr ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun h => h, fun h => h,
-        rfl, fun h => h, rfl, rfl⟩⟩
+    cases tw_due
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      exact ⟨{ c with now := now' }, rfl, hwf_tx, hwf_rx, rfl, rfl, rfl, rfl,
+        hrtt_cfg, hrtt_b, rfl, rfl, hnow'v,
+        Or.inr ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun h => h, fun h => h,
+          rfl, fun h => h, rfl, rfl⟩⟩
+    · simp only [↓reduceIte]; exact hclose_tw
 
 /-! ## `Tcp.row_would_owe_reset` (for `IsOpenDataState`) -/
 

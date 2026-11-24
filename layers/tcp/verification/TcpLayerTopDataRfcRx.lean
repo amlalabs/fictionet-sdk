@@ -222,7 +222,7 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
       (((List.range tr.length).filter (fun k => decide (i < k))).map fun k =>
         match tr[k]?, congestionNow (tr.take k) with
         | some (.congestion _ c), some pc =>
-          if pc.ssthresh < pc.cwnd ∧ inRecovery a (tr.take k) = false then c.cwnd - pc.cwnd else 0
+          if cubicOn (tr.take k) = false ∧ pc.ssthresh < pc.cwnd ∧ inRecovery a (tr.take k) = false then c.cwnd - pc.cwnd else 0
         | _, _ => 0).sum ≤ maxSmssInRange tr i (tr.length - 1))
     (hloss_rec2_new : ∀ i s n ep, i < tr.length → tr[i]? = some (.sent s n) →
       streamSend a (proj (tr.take i)) s.seg = true → (lossEpisode a (tr.take i)).1 = some ep →
@@ -243,7 +243,7 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
         (match e' with | .lossDetected _ _ | .timerExpired _ => False | _ => True)) →
       (((List.range tr.length).filter (fun k => decide (i' < k))).map fun k =>
         match tr[k]?, congestionNow (tr.take k) with
-        | some (.congestion _ c), some pc => c.cwnd - pc.cwnd
+        | some (.congestion _ c), some pc => if cubicOn (tr.take k) = false then c.cwnd - pc.cwnd else 0
         | _, _ => 0).sum ≤ maxSmssInRange tr i' (tr.length - 1)) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.received x m]) reopened := by
   let e : Entry Message := .received x m
@@ -762,7 +762,7 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
           omega
         · have : (tr ++ [e]).length ≤ i := by simp; omega
           rw [List.getElem?_eq_none this] at hi; cases hi
-    · intro i rx0 m0 hi hrep k t c hrek hk hmid pc hpc
+    · intro i rx0 m0 hi hrep k t c hrek hk hcub hmid pc hpc
       obtain ⟨hltk, hk'⟩ := lt_length_of_getElem?_snoc_ne hk (rx_ne_cong x m t c)
       have hlti : i < tr.length := by
         have := reactionEnd_gt (tr ++ [Entry.received x m]) i
@@ -770,12 +770,12 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
       rw [getElem?_snoc_lt hlti] at hi
       rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hrep
       rw [reactionEnd_snoc_nonReaction tr e i hlti hnr] at hrek
-      rw [take_snoc_of_le (Nat.le_of_lt hltk)] at hpc
+      rw [take_snoc_of_le (Nat.le_of_lt hltk)] at hcub hpc
       have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
           (match e' with | .lossDetected _ _ | .timerExpired _ => False | _ => True) := by
         intro j hj1 hj2 e' hj
         exact hmid j hj1 hj2 e' (by rw [getElem?_snoc_lt (by omega)]; exact hj)
-      exact hLossRec.2.2.2.1 i rx0 m0 hi hrep k t c hrek hk' hmid' pc hpc
+      exact hLossRec.2.2.2.1 i rx0 m0 hi hrep k t c hrek hk' hcub hmid' pc hpc
     · intro i j s n rx0 m0 hi hrep i' hii' hi'j hi' hss x' m' hj hocc
       dsimp only
       intro hmid
