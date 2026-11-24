@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.nd_Reach
-public import FictionetLayerLink.Groups.nd_Solicit
+public import FictionetLayerLink.Groups.nd_Queued
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

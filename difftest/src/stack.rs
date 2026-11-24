@@ -1,0 +1,231 @@
+//! The stacks driven in-process.
+//!
+//! One shape for every stack the harness drives in-process: Fictionet's
+//! (`fictionet-net`) and smoltcp's, each behind the same smoltcp 0.14
+//! interface. [`crate::ours`] and [`crate::smol`] compile the same source
+//! (`host.rs`) against each.
+
+use std::cell::Cell;
+use std::net::{IpAddr, SocketAddr};
+
+/// The connection states of RFC 9293 section 3.3.2.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TcpState {
+    /// CLOSED.
+    Closed,
+    /// LISTEN.
+    Listen,
+    /// SYN-SENT.
+    SynSent,
+    /// SYN-RECEIVED.
+    SynReceived,
+    /// ESTABLISHED.
+    Established,
+    /// FIN-WAIT-1.
+    FinWait1,
+    /// FIN-WAIT-2.
+    FinWait2,
+    /// CLOSE-WAIT.
+    CloseWait,
+    /// CLOSING.
+    Closing,
+    /// LAST-ACK.
+    LastAck,
+    /// TIME-WAIT.
+    TimeWait,
+}
+
+/// What a TCP receive call gave.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Received {
+    /// This many octets.
+    Data(usize),
+    /// Nothing yet.
+    Nothing,
+    /// The peer's FIN, after every octet before it.
+    Finished,
+    /// The socket cannot receive in its state.
+    Invalid,
+}
+
+/// The delayed-ACK setting of a TCP socket.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AckDelay {
+    /// The stack's own default.
+    Default,
+    /// No delayed ACKs.
+    Off,
+    /// This many milliseconds.
+    Ms(u64),
+}
+
+/// The congestion controller of a TCP socket.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Congestion {
+    /// RFC 5681 Reno with RFC 6582 `NewReno`.
+    Reno,
+    /// RFC 9438 CUBIC.
+    Cubic,
+}
+
+/// How a TCP socket is made.
+#[derive(Debug, Clone, Copy)]
+pub struct TcpOptions {
+    /// The receive buffer, in octets.
+    pub rx_bytes: usize,
+    /// The send buffer, in octets.
+    pub tx_bytes: usize,
+    /// Whether RFC 7323 timestamps are offered.
+    pub timestamps: bool,
+    /// Whether Nagle's algorithm runs.
+    pub nagle: bool,
+    /// The keep-alive interval.
+    pub keep_alive_ms: Option<u64>,
+    /// The user timeout.
+    pub timeout_ms: Option<u64>,
+    /// The delayed-ACK setting.
+    pub ack_delay: AckDelay,
+    /// The congestion controller (Fictionet only: the smoltcp build here
+    /// has none, as the benches need).
+    pub congestion: Congestion,
+    /// The IPv4 TTL and IPv6 hop limit (`None`: the stack's default).
+    pub hop_limit: Option<u8>,
+}
+
+impl Default for TcpOptions {
+    fn default() -> Self {
+        Self {
+            rx_bytes: 65535,
+            tx_bytes: 65535,
+            timestamps: false,
+            nagle: true,
+            keep_alive_ms: None,
+            timeout_ms: None,
+            ack_delay: AckDelay::Default,
+            congestion: Congestion::Reno,
+            hop_limit: None,
+        }
+    }
+}
+
+/// An address the DHCP client was given.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Lease {
+    /// The address and its prefix length.
+    pub address: (IpAddr, u8),
+    /// The router, if any.
+    pub router: Option<IpAddr>,
+    /// The DNS servers.
+    pub dns: Vec<IpAddr>,
+}
+
+/// What a DNS query gave so far.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Answer {
+    /// Not finished.
+    Pending,
+    /// Failed.
+    Failed,
+    /// These addresses.
+    Addresses(Vec<IpAddr>),
+}
+
+/// How a host is made.
+#[derive(Debug, Clone)]
+pub struct HostConfig {
+    /// The Ethernet address.
+    pub mac: [u8; 6],
+    /// The addresses, with prefix lengths.
+    pub addresses: Vec<(IpAddr, u8)>,
+    /// The IPv4 default router.
+    pub router4: Option<IpAddr>,
+    /// The seed of the stack's secrets (ISNs, ports, IP ids).
+    pub seed: u64,
+    /// The device MTU (IP octets).
+    pub mtu: usize,
+}
+
+/// A stack driven in-process.
+pub trait Stack {
+    /// Which stack.
+    fn name(&self) -> &'static str;
+    /// Takes a frame from the link.
+    fn receive(&mut self, frame: Vec<u8>);
+    /// Runs the stack at `now_us`; frames it sends go to `out`.
+    fn poll(&mut self, now_us: i64, out: &mut Vec<Vec<u8>>);
+    /// When the stack next wants to run.
+    fn poll_at(&mut self, now_us: i64) -> Option<i64>;
+    /// A new TCP socket.
+    fn tcp_socket(&mut self, options: &TcpOptions) -> usize;
+    /// LISTEN on `port`.
+    ///
+    /// # Errors
+    ///
+    /// The stack's refusal, as text.
+    fn tcp_listen(&mut self, socket: usize, port: u16) -> Result<(), String>;
+    /// OPEN toward `remote` from `local_port`.
+    ///
+    /// # Errors
+    ///
+    /// The stack's refusal, as text.
+    fn tcp_connect(
+        &mut self,
+        socket: usize,
+        remote: SocketAddr,
+        local_port: u16,
+    ) -> Result<(), String>;
+    /// SEND: how many octets the buffer took.
+    fn tcp_send(&mut self, socket: usize, data: &[u8]) -> usize;
+    /// RECEIVE into `buffer`.
+    fn tcp_recv(&mut self, socket: usize, buffer: &mut [u8]) -> Received;
+    /// CLOSE.
+    fn tcp_close(&mut self, socket: usize);
+    /// ABORT.
+    fn tcp_abort(&mut self, socket: usize);
+    /// The connection state.
+    fn tcp_state(&self, socket: usize) -> TcpState;
+    /// Octets queued and not yet acknowledged.
+    fn tcp_send_queue(&self, socket: usize) -> usize;
+    /// A UDP socket bound to `port`.
+    fn udp_socket(&mut self, port: u16) -> usize;
+    /// Queues a datagram.
+    ///
+    /// # Errors
+    ///
+    /// The stack's refusal, as text.
+    fn udp_send(&mut self, socket: usize, data: &[u8], to: SocketAddr) -> Result<(), String>;
+    /// A received datagram and its sender.
+    fn udp_recv(&mut self, socket: usize) -> Option<(Vec<u8>, SocketAddr)>;
+    /// A `DHCPv4` client.
+    fn dhcp_socket(&mut self) -> usize;
+    /// The lease, once configured; the host takes its address and router.
+    fn dhcp_lease(&mut self, socket: usize) -> Option<Lease>;
+    /// A DNS client on `servers`.
+    fn dns_socket(&mut self, servers: &[IpAddr]) -> usize;
+    /// Starts a query for `name` (A, or AAAA when `v6`).
+    ///
+    /// # Errors
+    ///
+    /// The stack's refusal, as text.
+    fn dns_query(&mut self, socket: usize, name: &str, v6: bool) -> Result<usize, String>;
+    /// The query's answer so far.
+    fn dns_answer(&mut self, socket: usize, query: usize) -> Answer;
+}
+
+thread_local! {
+    /// The clock the TCP timestamp generators read, in milliseconds: one
+    /// per thread, as each run (and its scenario clock) has its own thread.
+    static CLOCK_MS: Cell<u32> = const { Cell::new(0) };
+}
+
+/// The `TSval`: the run's clock in milliseconds (RFC 7323 section 5.4 asks
+/// for a clock between 1 ms and 1 s per tick).
+#[must_use]
+pub fn tsval() -> u32 {
+    CLOCK_MS.with(Cell::get)
+}
+
+/// Sets the clock [`tsval`] reads.
+pub fn set_clock(now_us: i64) {
+    CLOCK_MS.with(|c| c.set((now_us / 1000) as u32));
+}

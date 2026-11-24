@@ -24,3 +24,20 @@ package layerLink where
 
 -- IPv6 Neighbor Discovery against rfc/link's LinkNdHost.
 @[default_target] lean_lib LinkNdHostRfc
+
+-- Full Link layer refinement against rfc/link (Link.Calls.rfc).
+@[default_target] lean_lib LinkLayerState
+@[default_target] lean_lib LinkLayerReceive
+@[default_target] lean_lib LinkLayerArp
+@[default_target] lean_lib LinkLayerNdWire
+@[default_target] lean_lib LinkLayerNdCore
+@[default_target] lean_lib LinkLayerProgress
+@[default_target] lean_lib LinkLayerEthArrive
+@[default_target] lean_lib LinkLayerNdRecv
+@[default_target] lean_lib LinkLayerBareIp
+@[default_target] lean_lib LinkLayerWakeProgress
+@[default_target] lean_lib LinkLayerTop
+@[default_target] lean_lib LinkLayerNdBridgeBase
+@[default_target] lean_lib LinkLayerNdBridgeOps
+@[default_target] lean_lib LinkLayerNdBridgeArrive
+@[default_target] lean_lib LinkLayerNdBridge

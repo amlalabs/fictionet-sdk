@@ -1,0 +1,28 @@
+# Differential tests of Fictionet's link, IP, TCP and UDP (and its DHCP and
+# DNS clients) against the Linux kernel, in a QEMU guest, and against
+# smoltcp, on the same scenarios. `cargo xtask difftest` runs them; see
+# README.md.
+[package]
+name = "fictionet-difftest"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "Differential tests of Fictionet's TCP/IP against Linux (in a QEMU guest) and smoltcp."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "difftest"
+path = "src/main.rs"
+
+[dependencies]
+fictionet-difftest-guest = { path = "guest" }
+fictionet-layer-tcp = { path = "../layers/tcp" }
+fictionet-net = { path = "../net" }
+# The same smoltcp the benches use, with IPv6, fragments and its DHCP and DNS
+# sockets for the scenarios that need them. No congestion-control features:
+# those change smoltcp's default controller in every build that shares it.
+smoltcp = { version = "=0.14.0", default-features = false, features = ["std", "medium-ethernet", "proto-ipv4", "proto-ipv6", "proto-ipv4-fragmentation", "proto-ipv6-fragmentation", "socket-tcp", "socket-udp", "socket-dhcpv4", "socket-dns", "auto-icmp-echo-reply"] }

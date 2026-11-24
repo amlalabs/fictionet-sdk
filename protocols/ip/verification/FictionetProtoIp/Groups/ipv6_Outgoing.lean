@@ -103,6 +103,51 @@ def ipv6.Outgoing.Insts.CoreCmpEq : core.cmp.Eq ipv6.Outgoing := {
   assert_fields_are_eq := ipv6.Outgoing.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
+/-- [fictionet_proto_ip::ipv6::put_fixed]:
+    Source: 'protocols/ip/src/ipv6.rs' -/
+def ipv6.put_fixed
+  (out : Slice Std.U8) (header : ipv6.Outgoing) (payload : Std.U16) :
+  Result (Slice Std.U8)
+  := do
+  let i ← lift (UScalar.cast .U32 header.traffic_class)
+  let i1 ← i <<< 20#i32
+  let i2 ← lift (1610612736#u32 ||| i1)
+  let first ← lift (i2 ||| header.flow_label)
+  let (s, index_mut_back) ←
+    core.slice.index.Slice.index_mut
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out
+      { start := 0#usize, «end» := 4#usize }
+  let a ← lift (core.num.U32.to_be_bytes first)
+  let s1 ← lift (Array.to_slice a)
+  let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+  let out1 := index_mut_back s2
+  let (s3, index_mut_back1) ←
+    core.slice.index.Slice.index_mut
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out1
+      { start := 4#usize, «end» := 6#usize }
+  let a1 ← lift (core.num.U16.to_be_bytes payload)
+  let s4 ← lift (Array.to_slice a1)
+  let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
+  let out2 := index_mut_back1 s5
+  let out3 ← Slice.update out2 6#usize header.next_header
+  let out4 ← Slice.update out3 7#usize header.hop_limit
+  let (s6, index_mut_back2) ←
+    core.slice.index.Slice.index_mut
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out4
+      { start := 8#usize, «end» := 24#usize }
+  let a2 ← lift (core.num.U128.to_be_bytes header.source)
+  let s7 ← lift (Array.to_slice a2)
+  let s8 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 s7
+  let out5 := index_mut_back2 s8
+  let (s9, index_mut_back3) ←
+    core.slice.index.Slice.index_mut
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out5
+      { start := 24#usize, «end» := 40#usize }
+  let a3 ← lift (core.num.U128.to_be_bytes header.destination)
+  let s10 ← lift (Array.to_slice a3)
+  let s11 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s9 s10
+  ok (index_mut_back3 s11)
+
 /-- [fictionet_proto_ip::ipv6::write]:
     Source: 'protocols/ip/src/ipv6.rs'
     Visibility: public -/
@@ -124,45 +169,8 @@ def ipv6.write
       else
         let i3 := Slice.len out
         let i4 ← i3 - ipv6.HEADER
-        let payload ← lift (UScalar.cast .U16 i4)
-        let i5 ← lift (UScalar.cast .U32 header.traffic_class)
-        let i6 ← i5 <<< 20#i32
-        let i7 ← lift (1610612736#u32 ||| i6)
-        let first ← lift (i7 ||| header.flow_label)
-        let (s, index_mut_back) ←
-          core.slice.index.Slice.index_mut
-            (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out
-            { start := 0#usize, «end» := 4#usize }
-        let a ← lift (core.num.U32.to_be_bytes first)
-        let s1 ← lift (Array.to_slice a)
-        let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
-        let out1 := index_mut_back s2
-        let (s3, index_mut_back1) ←
-          core.slice.index.Slice.index_mut
-            (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out1
-            { start := 4#usize, «end» := 6#usize }
-        let a1 ← lift (core.num.U16.to_be_bytes payload)
-        let s4 ← lift (Array.to_slice a1)
-        let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
-        let out2 := index_mut_back1 s5
-        let out3 ← Slice.update out2 6#usize header.next_header
-        let out4 ← Slice.update out3 7#usize header.hop_limit
-        let (s6, index_mut_back2) ←
-          core.slice.index.Slice.index_mut
-            (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out4
-            { start := 8#usize, «end» := 24#usize }
-        let a2 ← lift (core.num.U128.to_be_bytes header.source)
-        let s7 ← lift (Array.to_slice a2)
-        let s8 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 s7
-        let out5 := index_mut_back2 s8
-        let (s9, index_mut_back3) ←
-          core.slice.index.Slice.index_mut
-            (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out5
-            { start := 24#usize, «end» := 40#usize }
-        let a3 ← lift (core.num.U128.to_be_bytes header.destination)
-        let s10 ← lift (Array.to_slice a3)
-        let s11 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s9 s10
-        let out6 := index_mut_back3 s11
-        ok (true, out6)
+        let i5 ← lift (UScalar.cast .U16 i4)
+        let out1 ← ipv6.put_fixed out header i5
+        ok (true, out1)
 
 end fictionet_proto_ip
