@@ -51,12 +51,15 @@ structure Step {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       Bumped s'.clock.val r r'
 
 /-- A log step that adds nothing any host reading sees. -/
-structure LogStep (l l' : List (CallsEv Msg)) : Prop where
+structure LogStep (rb : Usize) (key : Std.Array U8 32#usize) (l l' : List (CallsEv Msg)) :
+    Prop where
   host : toHostLog l' = toHostLog l
   owed : owedState l' = owedState l
   reports : pendingReports l' = pendingReports l
-  sub : ∀ x, x ∈ l → x ∈ l'
+  sub : ∀ t nm, CallsEv.deferred t nm ∈ l → CallsEv.deferred t nm ∈ l'
   nd : NonDecreasing l'
+  rec_back : (tcpHostForm rb key).Recoverable l' ((tcpHostForm rb key).latest l') →
+    (tcpHostForm rb key).Recoverable l ((tcpHostForm rb key).latest l)
 
 section rows
 
@@ -93,6 +96,7 @@ theorem rmi_now {l l' : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {in
   not_ended := h.not_ended
   not_awaiting_rst := h.not_awaiting_rst
   not_pending_abort := h.not_pending_abort
+  no_pending_obl := h.no_pending_obl
   pair_eq := h.pair_eq
   phase_eq := h.phase_eq
   listening_eq := h.listening_eq
@@ -142,6 +146,12 @@ def SlotWf (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (i : Usize)
           (((bufLaw laws).view row.recv.buffer.storage).length - row.recv.buffer.len.val))) ∧
     row.ack_delay_ms.val ≤ 200 ∧
     row.challenge.count.val ≤ row.challenge.limit.val ∧
+    (row.keep_alive_ms = seq.FAR ∨
+      (1 ≤ row.keep_alive_ms.val ∧ row.keep_alive_ms.val ≤ seq.FAR.val / 4)) ∧
+    (row.user_timeout_ms = seq.FAR ∨
+      (1 ≤ row.user_timeout_ms.val ∧ row.user_timeout_ms.val ≤ seq.FAR.val / 4)) ∧
+    (row.idle = conn.Idle.Off ↔
+      (row.keep_alive_ms = seq.FAR ∧ row.user_timeout_ms = seq.FAR)) ∧
     (row.state = .Closed →
       row.owes = (match row.reset with | conn.Reset.None => false | conn.Reset.Owed .. => true) ∧
       row.timers.wake = seq.FAR ∧
@@ -170,12 +180,6 @@ def SlotWf (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (i : Usize)
       (RttProofs.config row.rtt_config).Valid ∧
       (RttProofs.tcp row.rtt).Bounded ∧
       1000 ≤ row.rtt.rto.val ∧ row.rtt.rto.val ≤ 60000 ∧
-      (row.keep_alive_ms = seq.FAR ∨
-        (1 ≤ row.keep_alive_ms.val ∧ row.keep_alive_ms.val ≤ seq.FAR.val / 4)) ∧
-      (row.user_timeout_ms = seq.FAR ∨
-        (1 ≤ row.user_timeout_ms.val ∧ row.user_timeout_ms.val ≤ seq.FAR.val / 4)) ∧
-      (row.idle = conn.Idle.Off ↔
-        (row.keep_alive_ms = seq.FAR ∧ row.user_timeout_ms = seq.FAR)) ∧
       row.keep_alive_from.val ≤ row.now.val ∧
       row.outstanding_since.val ≤ row.now.val ∧
       row.last_heard.val ≤ row.now.val ∧
@@ -192,17 +196,17 @@ theorem slotWf_now {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)} {i 
     {r : conn.Conn Bf Rn} {x : U64} (h : SlotWf laws config cs l i r)
     (hl : toHostLog l' = toHostLog l) (hx : r.now.val ≤ x.val) :
     SlotWf laws config cs l' i { r with now := x } := by
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13⟩ := h
-  refine ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, ?_, ?_⟩
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16⟩ := h
+  refine ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, ?_, ?_⟩
   · intro hst
-    obtain ⟨w, inc, h1, h2, h3⟩ := a12 hst
+    obtain ⟨w, inc, h1, h2, h3⟩ := a15 hst
     exact ⟨w, inc, h1, rmi_now h2 hl x, h3⟩
   · intro hf
     obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14, b15, b16, b17, b18,
-      b19, b20, b21, b22, b23, b24, b25, b26, b27, b28, inc, h1, h2, h3⟩ := a13 hf
+      b19, b20, b21, b22, b23, b24, b25, inc, h1, h2, h3⟩ := a16 hf
     exact ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14, b15, b16, b17, b18,
-      b19, b20, b21, b22, Nat.le_trans b23 hx, Nat.le_trans b24 hx, Nat.le_trans b25 hx,
-      b26, b27, b28, inc, h1, rmi_now h2 hl x, h3⟩
+      b19, Nat.le_trans b20 hx, Nat.le_trans b21 hx, Nat.le_trans b22 hx,
+      b23, b24, b25, inc, h1, rmi_now h2 hl x, h3⟩
 
 variable {s s' : Tcp M Bf Rn Rw Ow} {l l' : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
 
@@ -218,8 +222,9 @@ theorem activeRowInc_back (hs : Step mem s s') (hl : toHostLog l' = toHostLog l)
 /-- `TcpTopRel` survives a step that moves only clocks and adds only events
 no host reading sees. -/
 theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
-    (hrel : TcpTopRel mem laws config key s l h) (hs : Step mem s s') (hl : LogStep l l')
-    (hlat : (tcpHostForm config.receive_bytes key).latest l' ≤ s'.clock.val)
+    (hrel : TcpTopRel mem laws config key s l h) (hs : Step mem s s')
+    (hl : LogStep config.receive_bytes key l l')
+    (hlat : s'.clock.val = (tcpHostForm config.receive_bytes key).latest l')
     (hk : Kept (tcpHostForm config.receive_bytes key) tcpReading l' h') :
     TcpTopRel mem laws config key s' l' h' := by
   have hc := hrel.clock_inv
@@ -230,7 +235,7 @@ theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
     refine
       { key_eq := hs.key.trans hc.key_eq
         non_decreasing := hl.nd
-        latest_le_clock := hlat
+        clock_eq := hlat
         host_time_le := ?_
         owed_cap_pos := by rw [hs.owed]; exact hc.owed_cap_pos
         owed_cap_ok := by rw [hs.owed]; exact hc.owed_cap_ok
@@ -255,7 +260,7 @@ theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
       exact hb.2.2
   · -- HostQueueInv
     obtain ⟨ost, ho, hlen, hk1, hnd, hab1, hab2⟩ := hq.owed_match
-    obtain ⟨prs, hp, hp1, hp2⟩ := hq.pending_reports_match
+    obtain ⟨prs, hp, hpnd, hp1, hp2⟩ := hq.pending_reports_match
     refine
       { owed_match := ⟨ost, by rw [hl.owed]; exact ho, by rw [hs.owed_len]; exact hlen,
           by rw [hs.owed_len, hs.owed_start, hs.owed]; exact hk1, hnd, ?_, ?_⟩
@@ -264,7 +269,7 @@ theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
         deferred_mask_bits := by rw [hs.deferred_mask]; exact hq.deferred_mask_bits
         deferred_at_far := by rw [hs.deferred_mask, hs.deferred_at]; exact hq.deferred_at_far
         reports_owed_sound := ?_
-        pending_reports_match := ⟨prs, by rw [hl.reports]; exact hp, ?_, ?_⟩ }
+        pending_reports_match := ⟨prs, by rw [hl.reports]; exact hp, hpnd, ?_, ?_⟩ }
     · intro nm entry hmem
       obtain ⟨i, r, ends, seqNo, tos, hop, hsl, hid, hre, hm⟩ := hab1 nm entry hmem
       obtain ⟨r', hsl', hb⟩ := slot_fwd hs hsl
@@ -322,11 +327,14 @@ theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
       exact slotWf_now laws config h0 hl.host hx
     · intro nm hnm inc hinc hnot
       rw [hl.host] at hnm
-      refine hrows.closed_inc_ended nm hnm inc hinc ?_
-      rintro ⟨i, r, hsl, hst, hid, hm⟩
-      obtain ⟨r', hsl', hb⟩ := slot_fwd hs hsl
-      obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
-      exact hnot ⟨i, _, hsl', hst, hid, rmi_now hm hl.host x⟩
+      obtain ⟨hend, ⟨net, hnet, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10⟩, hack⟩ :=
+        hrows.closed_inc_ended nm hnm inc hinc (by
+          rintro ⟨i, r, hsl, hst, hid, hm⟩
+          obtain ⟨r', hsl', hb⟩ := slot_fwd hs hsl
+          obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
+          exact hnot ⟨i, _, hsl', hst, hid, rmi_now hm hl.host x⟩)
+      refine ⟨hend, ⟨net, hnet, h1, h2, h3, finishedAckOkCalls_mono hl.sub h4, h5, h6, h7, h8,
+        h9, h10⟩, fun hrec => ackDeadlinesOkCalls_mono hl.sub (hack (hl.rec_back hrec))⟩
     · intro i j r1' r2' hij hs1 hs2 hf1 hf2
       obtain ⟨r1, hs10, hb1⟩ := slot_back hs hs1
       obtain ⟨x1, rfl, -, -⟩ := bumped_cases hb1
