@@ -7,16 +7,16 @@ public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.arrive_FIN
+public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.arrive_URG
 public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.arrive_has
-public import FictionetLayerTcp.Groups.seq_CYCLE
-public import FictionetLayerTcp.Groups.conn_Conn_refresh_cold_mask
+public import FictionetLayerTcp.Groups.seq_HALF
 public import FictionetLayerTcp.Groups.arrive_Conn_note_urgent
 public import FictionetLayerTcp.Groups.seq_LIMIT
 public import FictionetLayerTcp.Groups.ring_Ring_room
 public import FictionetLayerTcp.Groups.conn_Conn_receive_window
-public import FictionetLayerTcp.Groups.conn_DEFAULT_R2_MS
+public import FictionetLayerTcp.Groups.arrive_Conn_restore_time_wait
 public import FictionetLayerTcp.Groups.ring_wrap
 public import FictionetLayerTcp.Groups.conn_Conn_set_ack
 public import FictionetLayerTcp.Groups.conn_MSL_MS
@@ -349,11 +349,18 @@ def arrive.Conn.arrive_text
     if takes_text && (seg.text > 0#usize)
     then
       do
-      let (whole1, self3) ←
-        arrive.Conn.take_text coreconvertAsRefBSliceU8Inst
+      let i ←
+        conn.Conn.receive_window coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst self1 seg bytes position
-      ok (self3, whole1)
+          coreconvertAsMutESliceRunInst self1
+      if i > 0#u64
+      then
+        let (whole1, self3) ←
+          arrive.Conn.take_text coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst self1 seg bytes position
+        ok (self3, whole1)
+      else ok (self1, false)
     else
       if takes_text
       then

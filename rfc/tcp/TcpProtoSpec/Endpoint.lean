@@ -1378,13 +1378,21 @@ def awaitingSynAck (a : Agreed) (p : List Event) : Bool :=
 * §5: "a TCP implementation MAY clear SRTT and RTTVAR after backing off the
   timer multiple times"; "Once SRTT and RTTVAR are cleared, they should be
   initialized with the next RTT sample taken per (2.2)".
+* §5.2: "When all outstanding data has been acknowledged, turn off the
+  retransmission timer."
 * §5.5: "The host MUST set RTO <- RTO * 2 ("back off the timer"). The
   maximum value discussed in (2.5) above may be used to provide an upper
   bound to this doubling operation."
 * §5.7: "If the timer expires awaiting the ACK of a SYN segment and the TCP
   implementation is using an RTO less than 3 seconds, the RTO MUST be
   re-initialized to 3 seconds when data transmission begins (i.e., after
-  the three-way handshake completes)." -/
+  the three-way handshake completes)."
+
+Because §5.2 turns off the retransmission timer when no data is outstanding,
+§5.4–5.6 / §5.5 backoff applies only to expiry while
+`earliestOutstanding.isSome`; an RFC 3168 §6.1.2 ECN pacing expiry with
+nothing outstanding sends a new packet rather than a retransmission and does
+not double RTO. -/
 def rtoStep (p : RtoProfile) (a : Agreed) (st : RtoState) (pe : List (Entry Message) × Entry Message) : RtoState :=
   let st1 : RtoState := match pe.2 with
     | .rtt _ r =>
@@ -1395,10 +1403,12 @@ def rtoStep (p : RtoProfile) (a : Agreed) (st : RtoState) (pe : List (Entry Mess
       { st with estimate := some (s, var), rto := p.bound (s + max p.granularity (4 * var)), backoffs := 0 }
     | .rttCleared _ => { st with estimate := none }
     | .timerExpired _ =>
-      { st with
-        rto := (match p.cap with | none => 2 * st.rto | some c => min c (2 * st.rto))
-        backoffs := st.backoffs + 1
-        shortSyn := st.shortSyn || (awaitingSynAck a (proj pe.1) && decide (st.rto < 3000)) }
+      if (earliestOutstanding a (proj pe.1)).isSome then
+        { st with
+          rto := (match p.cap with | none => 2 * st.rto | some c => min c (2 * st.rto))
+          backoffs := st.backoffs + 1
+          shortSyn := st.shortSyn || (awaitingSynAck a (proj pe.1) && decide (st.rto < 3000)) }
+      else st
     | _ => st
   if st1.shortSyn && established a (proj (pe.1 ++ [pe.2])) && !established a (proj pe.1) then
     { st1 with rto := 3000, shortSyn := false }
@@ -2541,20 +2551,43 @@ def probesAnswered (a : Agreed) (p : List Event) : Bool :=
       | .received r => r.seg.header.flags.ack && r.d.action == .process
       | _ => false
 
+/-- Index `k < j` belongs to the same uninterrupted retransmission stall of
+position `y` as index `j`: `y` remained continuously outstanding with unchanged
+`SND.UNA` from `k` through `j`, and no processed zero-window ACK reset the
+probe stall between `k` and `j`.
+
+RFC 9293 §3.8.3 (b) requires negative advice on every retransmission at or past
+R1, whereas §3.8.3 (e) requires informing the application of the delivery
+problem once R1 is reached and before R2 (matching `DeliveryReportOk`). -/
+def sameStall (a : Agreed) (tr : List (Entry Message)) (y : UInt32) (k j : Nat) : Prop :=
+  k < j ∧
+  (∀ l, k ≤ l → l ≤ j →
+    outstanding (sndState a (proj (tr.take l))) y = true ∧
+    (sndState a (proj (tr.take l))).una = (sndState a (proj (tr.take j))).una) ∧
+  (∀ l r m, k ≤ l → l < j → tr[l]? = some (.received r m) →
+    r.seg.header.flags.ack = true → r.d.action = .process →
+    (match peerAckWindow a (proj (tr.take l)) with | some (_, 0) => False | _ => True) ∧
+    (match peerAckWindow a (proj (tr.take (l + 1))) with | some (_, 0) => False | _ => True))
+
 /-- RFC 9293 §3.8.3: "The following procedure MUST be used to handle
 excessive retransmissions of data segments (MUST-20): ... (b) When the
 number of transmissions of the same segment reaches or exceeds threshold
 R1, pass negative advice (see Section 3.3.1.4 of [19]) to the IP layer, to
-trigger dead-gateway diagnosis." "SYN retransmissions MUST be handled in
-the general way just described for data retransmissions, including
-notification of the application layer" (RFC 9293 §3.8.3). RFC 9293 §3.9.1.8: "the conditions that are
-reported asynchronously to the application MUST include: ... Excessive
-retransmissions (see Section 3.8.3)" (MUST-47). RFC 9293 §3.8.6.1 (MUST-37):
-answered zero-window probes do not represent delivery failure.
+trigger dead-gateway diagnosis." "(e) TCP implementations SHOULD inform the
+application of the delivery problem (unless such information has been disabled
+by the application; see the "Asynchronous Reports" section (Section 3.9.1.8)),
+when R1 is reached and before R2 (SHLD-9)." "SYN retransmissions MUST be
+handled in the general way just described for data retransmissions, including
+notification of the application layer" (RFC 9293 §3.8.3). RFC 9293 §3.9.1.8:
+"the conditions that are reported asynchronously to the application MUST
+include: ... Excessive retransmissions (see Section 3.8.3)" (MUST-47). RFC
+9293 §3.8.6.1 (MUST-37): answered zero-window probes do not represent delivery
+failure.
 
-Once R1 is reached for a segment (not answered zero-window probes), before it
-is transmitted again, negative advice has gone to IP and, unless the
-application disabled reports, the application was told. -/
+Once R1 is reached for a segment (not answered zero-window probes), before each
+subsequent transmission negative advice has gone to IP, and (unless the
+application disabled reports) the application has been informed at least once
+during the current stall. -/
 def R1Ok (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Prop :=
   ∀ i j x m z n y, i < j → tr[i]? = some (.sent x m) → tr[j]? = some (.sent z n) →
     streamSend a (proj (tr.take i)) x.seg = true → occupies x.seg y = true →
@@ -2565,7 +2598,9 @@ def R1Ok (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Prop 
       streamSend a (proj (tr.take k)) w.seg = true → occupies w.seg y = false) →
     (∃ k t, i < k ∧ k < j ∧ tr[k]? = some (.negativeAdvice t)) ∧
     (reportsOn cfg (tr.take j) = true →
-      ∃ k t, i < k ∧ k < j ∧ tr[k]? = some (.report t .excessiveRetransmission))
+      ∃ k t, sameStall a tr y k j ∧
+        reached a (tr.take k) y t (thresholds cfg a (tr.take k) y).1 = true ∧
+        tr[k]? = some (.report t .excessiveRetransmission))
 
 /- RFC 9293 §3.8.6.1, verbatim:
 
@@ -3498,6 +3533,22 @@ def EceTimerOk (p : RtoProfile) (a : Agreed) (tr : List (Entry Message)) : Prop 
         (match e' with | .timerExpired _ => False | _ => True)) →
       (x.t : Rat) + rtoAtReaction p a tr i ≤ (t : Rat))
 
+/- Clause 2 uses the Souvik-approved floor `max (e.segments / 2) 1`: when
+`e.segments = 1`, `length * 2 ≤ 1` would forbid even the single retransmission
+needed to repair the lost segment (`k = i` already gives `length ≥ 1`), whereas
+RFC 5681 §3.1 equation (4) (`ssthresh = max (FlightSize / 2, 2*SMSS)`) shows
+the halving rule never intends a zero send allowance.
+
+RFC text (verbatim):
+RFC 5681 4.3:
+  Second, until all lost segments in the window of data in question are
+  repaired, the number of segments transmitted in each RTT MUST be no
+  more than half the number of outstanding segments when the loss was
+  detected.
+
+RFC 5681 3.1:
+  ssthresh = max (FlightSize / 2, 2*SMSS)            (4)
+-/
 /-- RFC 5681 §4.3, the general principles of loss recovery algorithms.
 
 * "when the first loss in a window of data is detected, ssthresh MUST be set
@@ -3508,7 +3559,9 @@ def EceTimerOk (p : RtoProfile) (a : Agreed) (tr : List (Entry Message)) : Prop 
   the number of segments transmitted in each RTT MUST be no more than half
   the number of outstanding segments when the loss was detected": between
   the transmission of a segment in the episode and the ACK that
-  acknowledges it, at most half that number of segments go out.
+  acknowledges it, at most `max (e.segments / 2) 1` segments go out (the floor
+  `1` is the minimum needed to retransmit the lost segment when `e.segments = 1`,
+  consistent with equation (4)'s non-zero floor).
 * "after all loss in the given window of segments has been successfully
   retransmitted, cwnd MUST be set to no more than ssthresh and congestion
   avoidance MUST be used to further increase cwnd": the immediate reaction
@@ -3536,7 +3589,7 @@ def LossRecoveryOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
       (match tr[k]? with
        | some (.sent z _) => streamSend a (proj (tr.take k)) z.seg && decide (0 < z.seg.segLen) &&
            (lossEpisode a (tr.take k)).1.isSome
-       | _ => false)).length) * 2 ≤ e.segments) ∧
+       | _ => false)).length) ≤ max (e.segments / 2) 1) ∧
   (∀ i x m, tr[i]? = some (.received x m) → repairs a (tr.take i) x = true →
     reactionEnd tr i < tr.length →
     ∃ k t c, i < k ∧ k < reactionEnd tr i ∧ tr[k]? = some (.congestion t c) ∧ c.cwnd ≤ c.ssthresh) ∧

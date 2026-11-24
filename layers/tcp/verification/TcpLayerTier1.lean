@@ -183,30 +183,40 @@ theorem refresh_cold_mask_eq {B E : Type}
       rw [ha]
       simpa [Bind.bind, bind_ok] using hd
     apply mkMatch
-    · refine ⟨(c.hop_limit, c.hop_limit.isSome), by cases c.hop_limit <;> rfl, ?_⟩
+    · refine ⟨(c.congestion.recovery, match c.congestion.recovery with | .Fast => true | _ => false),
+        by cases c.congestion.recovery <;> rfl, ?_⟩
       apply mkMatch
-      · refine ⟨(c.ecn.enabled, match c.ecn.enabled with | .Off => false | .On => true),
-          by cases c.ecn.enabled <;> rfl, ?_⟩
+      · refine ⟨(c.hop_limit, c.hop_limit.isSome), by cases c.hop_limit <;> rfl, ?_⟩
         apply mkMatch
-        · refine ⟨(c.agreed.ecn, match c.agreed.ecn with | .Off => false | .On => true),
-            by cases c.agreed.ecn <;> rfl, ?_⟩
+        · refine ⟨(c.ecn.enabled, match c.ecn.enabled with | .Off => false | .On => true),
+            by cases c.ecn.enabled <;> rfl, ?_⟩
           apply mkMatch
-          · refine ⟨(c.cc.algorithm, match c.cc.algorithm with | .Reno => true | .Cubic => false),
-              by cases c.cc.algorithm <;> rfl, ?_⟩
+          · refine ⟨(c.agreed.ecn, match c.agreed.ecn with | .Off => false | .On => true),
+              by cases c.agreed.ecn <;> rfl, ?_⟩
             apply mkMatch
-            · refine ⟨match c.agreed.ecn with | .Off => false | .On => true,
-                by cases c.agreed.ecn <;> rfl, ?_⟩
+            · refine ⟨(c.state, match c.state with | .Closed | .Listen | .SynSent => true | _ => false),
+                by cases c.state <;> rfl, ?_⟩
               apply mkMatch
-              · refine ⟨match c.cc.algorithm with | .Reno => true | .Cubic => false,
+              · refine ⟨(c.cc.algorithm, match c.cc.algorithm with | .Reno => true | .Cubic => false),
                   by cases c.cc.algorithm <;> rfl, ?_⟩
-                simp only [lift, bind_ok]
-                obtain ⟨y, hy, _⟩ := ok_of_spec
-                  (UScalar.ShiftLeft_IScalar_spec _ 1#i32 (UScalar.size .U8) (by decide) (by decide) rfl)
-                rw [hy, bind_ok]
-                exact ⟨_, rfl⟩
+                apply mkMatch
+                · refine ⟨match c.agreed.ecn with | .Off => false | .On => true,
+                    by cases c.agreed.ecn <;> rfl, ?_⟩
+                  apply mkMatch
+                  · refine ⟨match c.cc.algorithm with | .Reno => true | .Cubic => false,
+                      by cases c.cc.algorithm <;> rfl, ?_⟩
+                    simp only [lift, bind_ok]
+                    obtain ⟨y, hy, _⟩ := ok_of_spec
+                      (UScalar.ShiftLeft_IScalar_spec _ 1#i32 (UScalar.size .U8) (by decide) (by decide) rfl)
+                    rw [hy, bind_ok]
+                    exact ⟨_, rfl⟩
   obtain ⟨d, hd⟩ := hex
   have hmask : ∃ mask : U8, d = { c with cold_mask := mask } := by
     unfold conn.Conn.refresh_cold_mask at hd
+    obtain ⟨⟨r, _⟩, hr, hd⟩ := bind_ok_inv hd
+    have hr_eq : r = c.congestion.recovery := by
+      cases hx : c.congestion.recovery <;> rw [hx] at hr <;> exact (Prod.mk.inj (ok_inj hr)).1.symm
+    subst hr_eq
     obtain ⟨⟨o, b⟩, ho, hd⟩ := bind_ok_inv hd
     have ho_eq : o = c.hop_limit := by
       cases hx : c.hop_limit <;> rw [hx] at ho <;> exact (Prod.mk.inj (ok_inj ho)).1.symm
@@ -219,6 +229,10 @@ theorem refresh_cold_mask_eq {B E : Type}
     have he1_eq : e1 = c.agreed.ecn := by
       cases hx : c.agreed.ecn <;> rw [hx] at he1 <;> exact (Prod.mk.inj (ok_inj he1)).1.symm
     subst he1_eq
+    obtain ⟨⟨s, _⟩, hs, hd⟩ := bind_ok_inv hd
+    have hs_eq : s = c.state := by
+      cases hx : c.state <;> rw [hx] at hs <;> exact (Prod.mk.inj (ok_inj hs)).1.symm
+    subst hs_eq
     obtain ⟨⟨a, b3⟩, ha, hd⟩ := bind_ok_inv hd
     have ha_eq : a = c.cc.algorithm := by
       cases hx : c.cc.algorithm <;> rw [hx] at ha <;> exact (Prod.mk.inj (ok_inj ha)).1.symm
@@ -339,14 +353,14 @@ theorem r1_r2_thresholds_rfc {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c' : conn.Conn B E) (now : U64)
     (h : output.Conn.retransmit_timeout iR iM eR eM c now = ok c') :
-    let syn : Bool := match c.state with
-      | .SynSent | .SynReceived => true
-      | _ => false
+    let syn : Bool := decide (c.send.una = c.send.iss)
+    let since : U64 :=
+      if !syn && c.send.window == 0#u64 then c.retrans.probe_since else c.retrans.una_since
     let r2 : U64 := if syn then c.retrans.r2_syn_ms else c.retrans.r2_ms
-    let elapsed : Nat := now.val - c.retrans.una_since.val
+    let elapsed : Nat := now.val - since.val
     let zwpAnswered : Prop :=
       c.send.window = 0#u64 ∧ c.probe_answered = .Yes ∧ syn = false
-    ((r2.val < seq.FAR.val ∧ r2.val ≤ elapsed ∧ ¬ zwpAnswered) →
+    ((since.val < seq.FAR.val ∧ r2.val < seq.FAR.val ∧ r2.val ≤ elapsed ∧ ¬ zwpAnswered) →
       c'.state = .Closed ∧
       c'.reports.close = .Aborted ∧
       c'.reports.pending = true ∧
@@ -355,53 +369,51 @@ theorem r1_r2_thresholds_rfc {B E : Type}
       c'.recv.early.len = 0#usize ∧
       c'.sacked.len = 0#usize) ∧
     (zwpAnswered → c'.state = c.state) ∧
-    ((¬ (r2.val < seq.FAR.val ∧ r2.val ≤ elapsed ∧ ¬ zwpAnswered) ∧
-      c.retrans.r1_advised = false ∧ c.retrans.r1_ms.val ≤ elapsed ∧ ¬ zwpAnswered) →
+    ((¬ (since.val < seq.FAR.val ∧ r2.val < seq.FAR.val ∧ r2.val ≤ elapsed ∧ ¬ zwpAnswered) ∧
+      since.val < seq.FAR.val ∧ c.retrans.r1_ms.val ≤ elapsed ∧ ¬ zwpAnswered) →
       c'.retrans.r1_advised = true ∧
       c'.retrans.negative_advice_owed = true ∧
-      (c.reports.enabled = .On → c'.reports.r1 = true ∧ c'.reports.pending = true)) ∧
+      (c.retrans.r1_advised = false → c.reports.enabled = .On →
+        c'.reports.r1 = true ∧ c'.reports.pending = true)) ∧
     (180000 ≤ conn.RetransLimits.DEFAULT.r2_syn_ms.val ∧
       TcpProtoSpec.Threshold.lt
         (TcpProtoSpec.Threshold.elapsed conn.RetransLimits.DEFAULT.r1_ms.val)
         (TcpProtoSpec.Threshold.elapsed conn.RetransLimits.DEFAULT.r2_syn_ms.val)) := by
   dsimp only
   unfold output.Conn.retransmit_timeout at h
-  obtain ⟨⟨s, syn⟩, hsyn_eq, h⟩ := bind_ok_inv h
-  have hsyn_facts : s = c.state ∧
-      syn = (match c.state with | .SynSent | .SynReceived => true | _ => false) := by
-    cases hst : c.state <;> rw [hst] at hsyn_eq <;>
-      exact ⟨(Prod.mk.inj (ok_inj hsyn_eq)).1.symm, (Prod.mk.inj (ok_inj hsyn_eq)).2.symm⟩
-  obtain ⟨hs_eq, hsyn_def⟩ := hsyn_facts
-  subst hs_eq
+  obtain ⟨since, hsince_eq, h⟩ := bind_ok_inv h
+  have hsince_def : since =
+      (if !(decide (c.send.una = c.send.iss)) && (c.send.window == 0#u64)
+       then c.retrans.probe_since else c.retrans.una_since) := by
+    by_cases hs : c.send.una = c.send.iss <;> by_cases hw : c.send.window = 0#u64 <;>
+      simp [hs, hw] at hsince_eq ⊢ <;> exact hsince_eq.symm
   obtain ⟨el, hel_eq, h⟩ := bind_ok_inv h
-  have hel_val : el.val = now.val - c.retrans.una_since.val := by
-    obtain ⟨r, hr, hrv⟩ := sub0_eq now c.retrans.una_since
+  have hel_val : el.val = now.val - since.val := by
+    obtain ⟨r, hr, hrv⟩ := sub0_eq now since
     rw [hr] at hel_eq; rw [← ok_inj hel_eq, hrv]
   obtain ⟨r2, hr2_eq, h⟩ := bind_ok_inv h
-  have hr2_def : r2 = (if syn then c.retrans.r2_syn_ms else c.retrans.r2_ms) := by
-    cases syn <;> simp only [Bool.false_eq_true, ↓reduceIte] at hr2_eq ⊢ <;>
-      exact (ok_inj hr2_eq).symm
+  have hr2_def : r2 = (if decide (c.send.una = c.send.iss) then c.retrans.r2_syn_ms else c.retrans.r2_ms) := by
+    by_cases hs : c.send.una = c.send.iss <;> simp [hs] at hr2_eq ⊢ <;> exact hr2_eq.symm
   obtain ⟨b, hb_eq, h⟩ := bind_ok_inv h
   have hb_iff : b = true ↔ c.probe_answered = .Yes := by
     cases hp : c.probe_answered <;> rw [hp] at hb_eq <;>
       simp [← ok_inj hb_eq]
+  have hzwp_iff :
+      (((decide ¬(c.send.una = c.send.iss) && decide (c.send.window = 0#u64)) && b) = true) ↔
+      (c.send.window = 0#u64 ∧ c.probe_answered = .Yes ∧ decide (c.send.una = c.send.iss) = false) := by
+    simp only [Bool.and_eq_true, decide_eq_true_eq, decide_eq_false_iff_not, hb_iff]
+    tauto
   have hcond_iff :
-      (((decide (r2 < seq.FAR) && decide (el ≥ r2)) &&
-        decide ¬((decide (c.send.window = 0#u64) && b) && decide ¬syn = true) = true) = true) ↔
-      (r2.val < seq.FAR.val ∧ r2.val ≤ now.val - c.retrans.una_since.val ∧
-        ¬ (c.send.window = 0#u64 ∧ c.probe_answered = .Yes ∧ syn = false)) := by
-    simp only [Bool.and_eq_true, decide_eq_true_eq]
-    have hlt : (r2 < seq.FAR) ↔ r2.val < seq.FAR.val := Iff.rfl
+      ((((decide (since < seq.FAR) && decide (r2 < seq.FAR)) && decide (el ≥ r2)) &&
+        decide ¬((decide ¬(c.send.una = c.send.iss) && decide (c.send.window = 0#u64)) && b) = true) = true) ↔
+      (since.val < seq.FAR.val ∧ r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧
+        ¬ (c.send.window = 0#u64 ∧ c.probe_answered = .Yes ∧ decide (c.send.una = c.send.iss) = false)) := by
+    simp only [Bool.and_eq_true, decide_eq_true_eq, decide_eq_false_iff_not]
+    have hlt1 : (since < seq.FAR) ↔ since.val < seq.FAR.val := Iff.rfl
+    have hlt2 : (r2 < seq.FAR) ↔ r2.val < seq.FAR.val := Iff.rfl
     have hge : (el ≥ r2) ↔ r2.val ≤ el.val := Iff.rfl
-    rw [hlt, hge, hel_val, hb_iff]
-    constructor
-    · rintro ⟨⟨h1, h2⟩, h3⟩
-      refine ⟨h1, h2, fun ⟨hw, hp, hs⟩ => h3 ⟨⟨hw, hp⟩, by rw [hs]; decide⟩⟩
-    · rintro ⟨h1, h2, h3⟩
-      refine ⟨⟨h1, h2⟩, fun ⟨⟨hw, hp⟩, hs⟩ => h3 ⟨hw, hp, ?_⟩⟩
-      cases syn
-      · rfl
-      · exact False.elim (hs rfl)
+    rw [hlt1, hlt2, hge, hel_val, hb_iff]
+    tauto
   have hdef := retrans_limits_default_rfc
   split at h
   · rename_i hcond
@@ -411,69 +423,71 @@ theorem r1_r2_thresholds_rfc {B E : Type}
     have hc' := ok_inj h
     subst hc'
     refine ⟨fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
-      fun hz => False.elim (hcond_p.2.2 ⟨hz.1, hz.2.1, hsyn_def.trans hz.2.2⟩),
+      fun hz => False.elim (hcond_p.2.2.2 hz),
       fun hn => False.elim (hn.1 ?_),
       ⟨hdef.1, hdef.2.2⟩⟩
-    rw [← hsyn_def, ← hr2_def]
+    rw [← hsince_def, ← hr2_def]
     exact hcond_p
   · rename_i hcond
-    have hnot_p : ¬ (r2.val < seq.FAR.val ∧ r2.val ≤ now.val - c.retrans.una_since.val ∧
-        ¬ (c.send.window = 0#u64 ∧ c.probe_answered = .Yes ∧ syn = false)) :=
+    have hnot_p : ¬ (since.val < seq.FAR.val ∧ r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧
+        ¬ (c.send.window = 0#u64 ∧ c.probe_answered = .Yes ∧ decide (c.send.una = c.send.iss) = false)) :=
       fun hp => hcond (hcond_iff.mpr hp)
     obtain ⟨⟨b1, b2, rep⟩, hr1_eq, h⟩ := bind_ok_inv h
-    obtain ⟨e, _, h⟩ := bind_ok_inv h
-    obtain ⟨⟨e1, b3⟩, _, h⟩ := bind_ok_inv h
+    obtain ⟨r1, _, h⟩ := bind_ok_inv h
+    obtain ⟨⟨e, b3⟩, _, h⟩ := bind_ok_inv h
     obtain ⟨⟨b4, i⟩, _, h⟩ := bind_ok_inv h
     obtain ⟨⟨r3, b5⟩, _, h⟩ := bind_ok_inv h
     obtain ⟨sc, _, h⟩ := bind_ok_inv h
+    obtain ⟨flight, _, h⟩ := bind_ok_inv h
+    obtain ⟨⟨cc, c1⟩, _, h⟩ := bind_ok_inv h
     obtain ⟨self1, hself1_eq, h⟩ := bind_ok_inv h
     obtain ⟨mask, hmask⟩ := refresh_cold_mask_eq iR iM eR eM _
     rw [hmask] at hself1_eq
     have hself1 := ok_inj hself1_eq
     subst hself1
-    obtain ⟨flight, _, h⟩ := bind_ok_inv h
-    obtain ⟨⟨cc, c1⟩, _, h⟩ := bind_ok_inv h
     obtain ⟨t, _, h⟩ := bind_ok_inv h
     obtain ⟨i1, _, h⟩ := bind_ok_inv h
-    obtain ⟨t1, _, h⟩ := bind_ok_inv h
     obtain ⟨i2, _, h⟩ := bind_ok_inv h
+    obtain ⟨t1, _, h⟩ := bind_ok_inv h
     obtain ⟨i3, _, h⟩ := bind_ok_inv h
     simp only [lift, bind_ok] at h
     have hc' := ok_inj h
     subst hc'
-    refine ⟨fun hp => False.elim (hnot_p (by rw [hr2_def, hsyn_def]; exact hp)),
+    refine ⟨fun hp => False.elim (hnot_p (by rw [hsince_def, hr2_def]; exact hp)),
       fun _ => rfl, ?_, ⟨hdef.1, hdef.2.2⟩⟩
-    rintro ⟨_, hnot_adv, hel_r1, hnot_zwp⟩
+    rintro ⟨_, hsince_lt, hel_r1, hnot_zwp⟩
+    have hlt_since : since < seq.FAR := by
+      show since.val < seq.FAR.val
+      rw [hsince_def]; exact hsince_lt
     have hge_r1 : el ≥ c.retrans.r1_ms := by
       show c.retrans.r1_ms.val ≤ el.val
-      omega
+      rw [hel_val, hsince_def]; exact hel_r1
     split at hr1_eq
-    · cases henab : c.reports.enabled
-      · rw [henab] at hr1_eq
-        simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hr1_eq
-        have hpair := ok_inj hr1_eq
-        have hb1 : b1 = true := (Prod.mk.inj hpair).1.symm
-        have hb2 : b2 = true := (Prod.mk.inj (Prod.mk.inj hpair).2).1.symm
-        exact ⟨hb1, hb2, fun hOn => by cases hOn⟩
-      · rw [henab] at hr1_eq
-        simp only [bind_ok, uncurry_apply_pair, ↓reduceIte] at hr1_eq
-        have hpair := ok_inj hr1_eq
-        have hb1 : b1 = true := (Prod.mk.inj hpair).1.symm
-        have hb2 : b2 = true := (Prod.mk.inj (Prod.mk.inj hpair).2).1.symm
-        have hrep : rep = { c.reports with r1 := true, pending := true } :=
-          (Prod.mk.inj (Prod.mk.inj hpair).2).2.symm
-        exact ⟨hb1, hb2, fun _ => by simp [hrep]⟩
+    · obtain ⟨⟨b3', r1'⟩, hinner, hr1_eq⟩ := bind_ok_inv hr1_eq
+      have hpair := ok_inj hr1_eq
+      have hb1 : b1 = b3' := (Prod.mk.inj hpair).1.symm
+      have hb2 : b2 = true := (Prod.mk.inj (Prod.mk.inj hpair).2).1.symm
+      have hrep_eq : rep = r1' := (Prod.mk.inj (Prod.mk.inj hpair).2).2.symm
+      subst hb1; subst hb2; subst hrep_eq
+      cases hadv : c.retrans.r1_advised
+      · simp only [hadv, Bool.false_eq_true, ↓reduceIte] at hinner
+        cases henab : c.reports.enabled
+        · rw [henab] at hinner
+          simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hinner
+          have hp2 := ok_inj hinner
+          exact ⟨(Prod.mk.inj hp2).1.symm, rfl, fun _ hOn => by cases hOn⟩
+        · rw [henab] at hinner
+          simp only [bind_ok, uncurry_apply_pair, ↓reduceIte] at hinner
+          have hp2 := ok_inj hinner
+          exact ⟨(Prod.mk.inj hp2).1.symm, rfl, fun _ _ => by rw [← (Prod.mk.inj hp2).2]; exact ⟨rfl, rfl⟩⟩
+      · simp only [hadv, ↓reduceIte] at hinner
+        have hp2 := ok_inj hinner
+        exact ⟨(Prod.mk.inj hp2).1.symm, rfl, fun hf => by cases hf⟩
     · rename_i hno_r1
       exfalso; apply hno_r1
-      rw [Bool.and_eq_true, Bool.and_eq_true, hnot_adv, decide_eq_true (by decide),
+      rw [Bool.and_eq_true, Bool.and_eq_true, decide_eq_true hlt_since,
         decide_eq_true hge_r1, decide_eq_true_eq]
-      refine ⟨⟨rfl, rfl⟩, fun hz => hnot_zwp ?_⟩
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at hz
-      refine ⟨hz.1.1, hb_iff.mp hz.1.2, ?_⟩
-      rw [← hsyn_def]
-      cases syn
-      · rfl
-      · exact False.elim (hz.2 rfl)
+      exact ⟨⟨rfl, rfl⟩, fun hz => hnot_zwp (hzwp_iff.mp hz)⟩
 
 /-! ## Gap 2: Karn's algorithm for non-Timestamp RTT sampling -/
 
@@ -845,9 +859,11 @@ theorem send_urgent_rfc {B E : Type}
     (plan : output.Plan) (window : U16) (out : fictionet_proto_tcp.segment.Outgoing)
     (h_wr : user.Conn.send_written_urgent iR iM eR eM c count true = ok (.Ok (), c_wr))
     (h_out : output.Conn.outgoing iR iM eR eM c plan window = ok out) :
-    (c_wr.send_cold.urgent_active = true ∧
-      c_wr.send_cold.urgent =
-        core.num.U64.saturating_add c.send.una (UScalar.cast .U64 c_wr.send.buffer.len)) ∧
+    (c_wr.send_cold.urgent_active = decide (0 < c_wr.send.buffer.len.val) ∧
+      c_wr.send_cold.urgent.val =
+        min (UScalar.max .U64)
+          (max c.send.una.val (min (UScalar.max .U64) (c.send.iss.val + 1)) +
+            c_wr.send.buffer.len.val)) ∧
     ((c.send_cold.urgent_active = true ∧
       (TcpProtoSpec.Flags.ofNat plan.flags.val).syn = false ∧
       c.send.una.val ≤ plan.seq.val ∧ plan.seq.val < c.send_cold.urgent.val) →
@@ -858,9 +874,11 @@ theorem send_urgent_rfc {B E : Type}
       c.send.una.val ≤ plan.seq.val ∧ plan.seq.val < c.send_cold.urgent.val)) →
       (TcpProtoSpec.Flags.ofNat plan.flags.val).urg = false →
       (TcpProtoSpec.Flags.ofNat out.flags.val).urg = false ∧ out.urgent = 0#u16) := by
-  have hwr_post : c_wr.send_cold.urgent_active = true ∧
-      c_wr.send_cold.urgent =
-        core.num.U64.saturating_add c.send.una (UScalar.cast .U64 c_wr.send.buffer.len) := by
+  have hwr_post : c_wr.send_cold.urgent_active = decide (0 < c_wr.send.buffer.len.val) ∧
+      c_wr.send_cold.urgent.val =
+        min (UScalar.max .U64)
+          (max c.send.una.val (min (UScalar.max .U64) (c.send.iss.val + 1)) +
+            c_wr.send.buffer.len.val) := by
     unfold user.Conn.send_written_urgent at h_wr
     obtain ⟨o, _, h_wr⟩ := bind_ok_inv h_wr
     cases o with
@@ -876,11 +894,37 @@ theorem send_urgent_rfc {B E : Type}
       · rw [ite_eq_right hgt] at h_wr
         obtain ⟨r, _, h_wr⟩ := bind_ok_inv h_wr
         simp only [↓reduceIte, lift, bind_ok] at h_wr
+        obtain ⟨ts, hts, h_wr⟩ := bind_ok_inv h_wr
+        have hts_val : ts.val = max c.send.una.val (min (UScalar.max .U64) (c.send.iss.val + 1)) := by
+          have h1 : (1#u64 : U64).val = 1 := rfl
+          unfold seq.max64 at hts
+          split at hts <;> rename_i hcmp
+          · rw [← ok_inj hts, core.num.U64.saturating_add_val_eq]
+            have : c.send.una.val < (core.num.U64.saturating_add c.send.iss 1#u64).val := hcmp
+            rw [core.num.U64.saturating_add_val_eq, h1] at this
+            rw [h1]
+            omega
+          · rw [← ok_inj hts]
+            have : ¬ (c.send.una.val < (core.num.U64.saturating_add c.send.iss 1#u64).val) := hcmp
+            rw [core.num.U64.saturating_add_val_eq, h1] at this
+            omega
         obtain ⟨mask, hmask⟩ := refresh_cold_mask_eq iR iM eR eM _
         rw [hmask, bind_ok] at h_wr
         have hc := (Prod.mk.inj (ok_inj h_wr)).2
         subst hc
-        exact ⟨rfl, rfl⟩
+        refine ⟨?_, ?_⟩
+        · show decide (r.len > 0#usize) = decide (0 < r.len.val)
+          simp only [GT.gt, LT.lt]
+          rfl
+        · rw [core.num.U64.saturating_add_val_eq, hts_val]
+          have hcast : (UScalar.cast UScalarTy.U64 r.len).val = r.len.val := by
+            rw [UScalar.cast_val_eq]
+            simp only [UScalarTy.numBits]
+            have hlt : r.len.val < 2 ^ System.Platform.numBits := r.len.hBounds
+            have hle : 2 ^ System.Platform.numBits ≤ 2 ^ 64 := by
+              rcases System.Platform.numBits_eq with e | e <;> simp [e]
+            exact Nat.mod_eq_of_lt (lt_of_lt_of_le hlt hle)
+          rw [hcast]
   unfold output.Conn.outgoing at h_out
   simp only [lift, bind_ok] at h_out
   obtain ⟨⟨self1, ack⟩, hself1_eq, h_out⟩ := bind_ok_inv h_out
@@ -1124,9 +1168,11 @@ theorem upward_reports_and_urgent_rfc {M Bf Rn Rw Ow Message : Type}
         c_urg.reports.urgent = true ∧ c_urg.reports.pending = true ∧
         c_urg.reports.urgent_remaining.val = c_urg.recv.urgent.val - c_urg.recv_cold.consumed.val ∧
         c_urg.reports.urgent_remaining = rem)) ∧
-    (c_wr.send_cold.urgent_active = true ∧
-      c_wr.send_cold.urgent =
-        core.num.U64.saturating_add c.send.una (UScalar.cast .U64 c_wr.send.buffer.len) ∧
+    (c_wr.send_cold.urgent_active = decide (0 < c_wr.send.buffer.len.val) ∧
+      c_wr.send_cold.urgent.val =
+        min (UScalar.max .U64)
+          (max c.send.una.val (min (UScalar.max .U64) (c.send.iss.val + 1)) +
+            c_wr.send.buffer.len.val) ∧
       ((c.send_cold.urgent_active = true ∧
         (TcpProtoSpec.Flags.ofNat plan.flags.val).syn = false ∧
         c.send.una.val ≤ plan.seq.val ∧ plan.seq.val < c.send_cold.urgent.val) →
@@ -1773,6 +1819,34 @@ private theorem hold_preserves_iss {B E : Type}
         rw [← ok_inj hc1]
       · rw [← ok_inj hc1]
 
+private theorem check_retrans_r1_r2_preserves_iss {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row row' : conn.Conn B E) (now : U64) (allow : Bool)
+    (h : arrive.Conn.check_retrans_r1_r2 iR iM eR eM row now = ok (allow, row')) :
+    row'.send.iss = row.send.iss := by
+  unfold arrive.Conn.check_retrans_r1_r2 at h
+  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  split at h
+  · rw [← (Prod.mk.inj (ok_inj h)).2]
+  · obtain ⟨_, _, h⟩ := bind_ok_inv h
+    split at h
+    · rw [← (Prod.mk.inj (ok_inj h)).2]
+    · obtain ⟨_, _, h⟩ := bind_ok_inv h
+      obtain ⟨_, _, h⟩ := bind_ok_inv h
+      split at h
+      · rw [← (Prod.mk.inj (ok_inj h)).2]
+      · split at h
+        · obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+          simp only [uncurry_apply_pair] at h
+          obtain ⟨row1, hrow1, h⟩ := bind_ok_inv h
+          obtain ⟨mask, hmask⟩ := refresh_cold_mask_eq iR iM eR eM _
+          rw [hmask] at hrow1
+          have h1 := ok_inj hrow1
+          subst h1
+          rw [← (Prod.mk.inj (ok_inj h)).2]
+        · rw [← (Prod.mk.inj (ok_inj h)).2]
+
 /-- RFC 6191 §2 and RFC 9293 §3.6.1 MAY-2 condition (1)
 (`TcpProtoSpec.ReopenIsnOk`): when `row.reopen.from_tw = true` and
 `row.syn_unsent = true`, `plan_row` seats an ISS whose wire value strictly
@@ -1783,10 +1857,10 @@ row.reopen.prev_max.val`. -/
 theorem plan_row_reopen_isn_rfc {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row row' : conn.Conn B E) (key : Array U8 32#usize)
-    (built built' : output.Built) (now : U64) (okFlag : Bool)
+    (built built' : output.Built) (now : U64) (okFlags : U8)
     (h_unsent : user.Conn.syn_unsent iR iM eR eM row = ok true)
     (h_ftw : row.reopen.from_tw = true)
-    (h_plan : plan_row iR iM eR eM row key built now = ok (okFlag, row', built')) :
+    (h_plan : plan_row iR iM eR eM row key built now = ok (okFlags, row', built')) :
     TcpProtoSpec.lt32
       (UInt32.ofNat ((row.reopen.prev_max.val - 1) % 4294967296))
       (UInt32.ofNat row'.send.iss.val) = true ∧
@@ -1846,8 +1920,12 @@ theorem plan_row_reopen_isn_rfc {B E : Type}
     unfold user.Conn.seat_iss at hrow1
     simp only [lift, bind_ok] at hrow1
     obtain ⟨st, hst, hrow1⟩ := bind_ok_inv hrow1
-    have hr1 := ok_inj hrow1
-    subst hr1
+    have hrow1_s : row1.send.iss = st := by
+      split at hrow1
+      · obtain ⟨_, _, hrow1⟩ := bind_ok_inv hrow1
+        rw [← ok_inj hrow1]
+      · rw [← ok_inj hrow1]
+    rw [hrow1_s]
     have hst_v := add_ok_val hst
     have hcy : seq.CYCLE.val = 4294967296 := by simp [seq.CYCLE]
     have hfr : (core.convert.num.FromU64U32.from iss1).val = iss1.val :=
@@ -1860,17 +1938,53 @@ theorem plan_row_reopen_isn_rfc {B E : Type}
     obtain ⟨p, _, h_plan⟩ := bind_ok_inv h_plan
     cases p with
     | Segment pl =>
-      obtain ⟨_, _, h_plan⟩ := bind_ok_inv h_plan
-      obtain ⟨o, _, h_plan⟩ := bind_ok_inv h_plan
-      cases o with
-      | none =>
-        have hpr := Prod.mk.inj (ok_inj h_plan)
-        have hpr2 := Prod.mk.inj hpr.2
-        rw [← hpr2.1]
-      | some b1 =>
-        have hpr := Prod.mk.inj (ok_inj h_plan)
-        have hpr2 := Prod.mk.inj hpr.2
-        rw [← hpr2.1]
+      dsimp only at h_plan
+      split at h_plan
+      · simp only [lift, bind_ok] at h_plan
+        split at h_plan
+        · obtain ⟨⟨allow, row2⟩, hchk, h_plan⟩ := bind_ok_inv h_plan
+          simp only [uncurry_apply_pair] at h_plan
+          have h2_iss := check_retrans_r1_r2_preserves_iss iR iM eR eM row1 row2 now allow hchk
+          obtain ⟨_, _, h_plan⟩ := bind_ok_inv h_plan
+          obtain ⟨_, _, h_plan⟩ := bind_ok_inv h_plan
+          split at h_plan
+          · obtain ⟨_, _, h_plan⟩ := bind_ok_inv h_plan
+            obtain ⟨o, _, h_plan⟩ := bind_ok_inv h_plan
+            cases o with
+            | none =>
+              have hpr := Prod.mk.inj (ok_inj h_plan)
+              have hpr2 := Prod.mk.inj hpr.2
+              rw [← hpr2.1]; exact h2_iss
+            | some b1 =>
+              have hpr := Prod.mk.inj (ok_inj h_plan)
+              have hpr2 := Prod.mk.inj hpr.2
+              rw [← hpr2.1]; exact h2_iss
+          · have hpr := Prod.mk.inj (ok_inj h_plan)
+            have hpr2 := Prod.mk.inj hpr.2
+            rw [← hpr2.1]; exact h2_iss
+        · obtain ⟨_, _, h_plan⟩ := bind_ok_inv h_plan
+          obtain ⟨o, _, h_plan⟩ := bind_ok_inv h_plan
+          cases o with
+          | none =>
+            have hpr := Prod.mk.inj (ok_inj h_plan)
+            have hpr2 := Prod.mk.inj hpr.2
+            rw [← hpr2.1]
+          | some b1 =>
+            have hpr := Prod.mk.inj (ok_inj h_plan)
+            have hpr2 := Prod.mk.inj hpr.2
+            rw [← hpr2.1]
+      · obtain ⟨_, _, h_plan⟩ := bind_ok_inv h_plan
+        obtain ⟨o, _, h_plan⟩ := bind_ok_inv h_plan
+        cases o with
+        | none =>
+          have hpr := Prod.mk.inj (ok_inj h_plan)
+          have hpr2 := Prod.mk.inj hpr.2
+          rw [← hpr2.1]
+        | some b1 =>
+          simp only [lift, bind_ok] at h_plan
+          have hpr := Prod.mk.inj (ok_inj h_plan)
+          have hpr2 := Prod.mk.inj hpr.2
+          rw [← hpr2.1]
     | Held =>
       obtain ⟨row2, hrow2, h_plan⟩ := bind_ok_inv h_plan
       have hpr := Prod.mk.inj (ok_inj h_plan)
@@ -1909,13 +2023,13 @@ theorem challenge_ack_and_tw_reopen_rfc {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c_chal c_rst c_res row row' : conn.Conn B E)
     (seg : arrive.Seg) (key : Array U8 32#usize)
-    (built built' : output.Built) (now : U64) (okFlag : Bool)
+    (built built' : output.Built) (now : U64) (okFlags : U8)
     (h_chal : conn.Conn.owe_challenge_ack iR iM eR eM c = ok c_chal)
     (h_rst : arrive.Conn.restore_time_wait iR iM eR eM c = ok c_rst)
     (h_res : arrive.Conn.reset iR iM eR eM c = ok c_res)
     (h_unsent : user.Conn.syn_unsent iR iM eR eM row = ok true)
     (h_ftw : row.reopen.from_tw = true)
-    (h_plan : plan_row iR iM eR eM row key built now = ok (okFlag, row', built')) :
+    (h_plan : plan_row iR iM eR eM row key built now = ok (okFlags, row', built')) :
     (let rollover : Bool :=
         decide (c.challenge.count = 0#u32) || decide (1000 ≤ c.now.val - c.challenge.window_ms.val)
       let effCount : Nat := if rollover then 0 else c.challenge.count.val
@@ -1959,7 +2073,7 @@ theorem challenge_ack_and_tw_reopen_rfc {B E : Type}
         TcpProtoSpec.ReopenIsnOk a old (UInt32.ofNat row'.send.iss.val)) := by
   have hc := owe_challenge_ack_rfc iR iM eR eM c c_chal h_chal
   have hr := restore_time_wait_reset_rfc iR iM eR eM c c_rst c_res h_rst h_res
-  have hp := plan_row_reopen_isn_rfc iR iM eR eM row row' key built built' now okFlag h_unsent h_ftw h_plan
+  have hp := plan_row_reopen_isn_rfc iR iM eR eM row row' key built built' now okFlags h_unsent h_ftw h_plan
   refine ⟨⟨hc.2.1, hc.2.2.1⟩, can_reopen_time_wait_rfc iR iM eR eM c seg, ?_, hp⟩
   intro hst hft hact
   have heq := hr.2 hst hft hact
@@ -1993,7 +2107,8 @@ theorem timestamps_toggle_and_negotiation_rfc {B E : Type}
     (sack_permitted : fictionet_proto_tcp.segment.Permitted)
     (offered_shift : U8) (c' : conn.Conn B E)
     (hagree : arrive.Conn.agree iR iM eR eM c mss window_scale stamps sack_permitted offered_shift = ok c') :
-    conn.Conn.set_timestamps iR iM eR eM c enabled = ok { c with offer_timestamps := enabled } ∧
+    ((c.state = .Closed ∨ c.state = .Listen ∨ (c.state = .SynSent ∧ c.send.max = c.send.iss)) →
+      conn.Conn.set_timestamps iR iM eR eM c enabled = ok { c with offer_timestamps := enabled }) ∧
     (c.agreed.stamps = .Off →
       ∃ opts, output.Conn.options iR iM eR eM c arrive.SYN false = ok opts ∧
         (c.offer_timestamps = false → opts.timestamps = none) ∧
@@ -2015,7 +2130,11 @@ theorem timestamps_toggle_and_negotiation_rfc {B E : Type}
             | none => match c.ends.network with | .V4 _ _ => conn.DEFAULT_MSS_V4.val | .V6 _ _ => conn.DEFAULT_MSS_V6.val
             | some m => m.val)
           (match c.ends.network with | .V4 _ _ => conn.MSS_V4.val | .V6 _ _ => conn.MSS_V6.val) - 12)) := by
-  refine ⟨rfl, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_⟩
+  · rintro (h | h | ⟨h, hm⟩)
+    · unfold conn.Conn.set_timestamps; simp [h]
+    · unfold conn.Conn.set_timestamps; simp [h]
+    · unfold conn.Conn.set_timestamps; simp [h, hm]
   · intro hoff
     cases hot : c.offer_timestamps <;> cases hsc : c.agreed.scaling <;> cases hsk : c.agreed.sack
     all_goals

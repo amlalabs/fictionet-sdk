@@ -3,8 +3,10 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
-public import FictionetLayerTcp.Groups.seq_CYCLE
-public import FictionetLayerTcp.Groups.conn_DEFAULT_R2_MS
+public import FictionetLayerTcp.Groups.seq_in_window
+public import FictionetLayerTcp.Groups.seq_HALF
+public import FictionetLayerTcp.Groups.conn_Conn_receive_window
+public import FictionetLayerTcp.Groups.arrive_Conn_restore_time_wait
 public import FictionetLayerTcp.Groups.conn_Conn_owe_challenge_ack
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -39,8 +41,20 @@ def arrive.Conn.arrive_reset
     arrive.Conn.reset coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self
   else
-    conn.Conn.owe_challenge_ack coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self
+    let i ←
+      conn.Conn.receive_window coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self
+    let b ← seq.in_window self.recv.next i position
+    if b
+    then
+      let self1 ←
+        conn.Conn.owe_challenge_ack coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self
+      if self1.ack_owed
+      then ok { self1 with owes := true }
+      else ok self1
+    else ok self
 
 end fictionet_layer_tcp

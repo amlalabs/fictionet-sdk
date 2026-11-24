@@ -32,8 +32,14 @@ def conn.RetransLimits.Insts.CoreCmpPartialEqRetransLimits.eq
       then
         if self.una_since = other.una_since
         then
-          if self.r1_advised = other.r1_advised
-          then ok (self.negative_advice_owed = other.negative_advice_owed)
+          if self.probe_since = other.probe_since
+          then
+            if self.probe_seen = other.probe_seen
+            then
+              if self.r1_advised = other.r1_advised
+              then ok (self.negative_advice_owed = other.negative_advice_owed)
+              else ok false
+            else ok false
           else ok false
         else ok false
       else ok false

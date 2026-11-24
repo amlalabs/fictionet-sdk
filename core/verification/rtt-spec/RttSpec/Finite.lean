@@ -49,11 +49,11 @@ def expire (cfg : Tcp.Config.Checked) (before : State) (syn : Bool) : State :=
   { before with
     rto := min clockLimit (Tcp.timeout cfg (2 * (before.rto : Rat)))
     backoffs := min 2 (before.backoffs + 1)
-    shortSynTimeout := before.shortSynTimeout || syn }
+    shortSynTimeout := before.shortSynTimeout || (syn && decide (cfg.val.initialRto < 3000)) }
 
 def beginData (before : State) : State :=
   { before with
-    rto := if before.shortSynTimeout then max 3000 before.rto else before.rto
+    rto := if before.shortSynTimeout then 3000 else before.rto
     shortSynTimeout := false }
 
 def clear (before : State) (forget : Bool) : State :=
@@ -78,7 +78,7 @@ def Refines (bounds : State) (exact : Tcp.State) : Prop :=
     | _, _ => False) ∧
   min clockLimit exact.rto ≤ bounds.rto ∧
   bounds.backoffs = min 2 exact.backoffs ∧
-  (exact.shortSynTimeout = true → bounds.shortSynTimeout = true)
+  bounds.shortSynTimeout = exact.shortSynTimeout
 
 theorem initial_refines (cfg : Tcp.Config.Checked) : Refines (initial cfg) (Tcp.initial cfg) := by
   simp [Refines, initial, Tcp.initial]
@@ -125,17 +125,16 @@ theorem expire_refines (cfg : Tcp.Config.Checked) (before : State) (exact : Tcp.
   refine ⟨estimates, ?_, ?_, ?_⟩
   · cases cfg.val.maximum <;> simp only <;> omega
   · omega
-  · simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at *
-    grind
+  · rw [flag]
 
 theorem beginData_refines (before : State) (exact : Tcp.State)
     (refines : Refines before exact) : Refines (beginData before) (Tcp.beginData exact) := by
   simp only [Refines, beginData, Tcp.beginData] at *
   rcases refines with ⟨estimates, timer, count, flag⟩
-  refine ⟨estimates, ?_, count, by simp⟩
-  cases hs : exact.shortSynTimeout <;> cases hb : before.shortSynTimeout <;>
-    simp_all
-  all_goals unfold clockLimit at *; omega
+  refine ⟨estimates, ?_, count, trivial⟩
+  rw [flag]
+  cases hs : exact.shortSynTimeout <;> simp_all
+  unfold clockLimit; omega
 
 theorem clear_refines (before : State) (exact : Tcp.State) (forget : Bool)
     (refines : Refines before exact) : Refines (clear before forget) (Tcp.clear exact forget) := by

@@ -23,18 +23,19 @@ public import FictionetLayerTcp.Groups.arrive_Reply
 public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.seq_sub0
-public import FictionetLayerTcp.Groups.seq_CYCLE
+public import FictionetLayerTcp.Groups.seq_HALF
 public import FictionetLayerTcp.Groups.seq_wire
 public import FictionetLayerTcp.Groups.seq_LIMIT
 public import FictionetLayerTcp.Groups.ring_Ring_room
 public import FictionetLayerTcp.Groups.conn_Conn_receive_window
 public import FictionetLayerTcp.Groups.arrive_Conn_listen_again
-public import FictionetLayerTcp.Groups.conn_DEFAULT_R2_MS
+public import FictionetLayerTcp.Groups.arrive_Conn_restore_time_wait
 public import FictionetLayerTcp.Groups.seq_lt32
+public import FictionetLayerTcp.Groups.seq_le32
 public import FictionetLayerTcp.Groups.ring_wrap
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.conn_Conn_set_ack
-public import FictionetLayerTcp.Groups.seq_le32
+public import FictionetLayerTcp.Groups.arrive_Conn_update_window_scaled
 public import FictionetLayerTcp.Groups.congestion_icbrt_loop
 public import FictionetLayerTcp.Groups.conn_Conn_owe_challenge_ack
 public import FictionetLayerTcp.Groups.arrive_Conn_write_uncovered_loop
@@ -119,26 +120,39 @@ def arrive.Conn.arrive_open_general
   (bytes : Slice Std.U8) :
   Result (arrive.Reply × (conn.Conn B E))
   := do
-  let length ← arrive.segment_length seg
-  let paws ←
-    arrive.Conn.paws_rejects coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self seg
-  let i ←
-    conn.Conn.receive_window coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self
-  let b ← arrive.acceptable self.recv.next i seg.seq length
-  if paws || (¬ b)
+  let b ← arrive.has seg.flags arrive.RST
+  if b
   then
     let self1 ←
       arrive.Conn.note_rx_ack_window coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst self seg
-    let b1 ← arrive.has seg.flags arrive.RST
-    if b1
-    then ok (arrive.Reply.None, self1)
-    else
+    let self2 ←
+      arrive.Conn.arrive_reset coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self1 seg.seq
+    ok (arrive.Reply.None, self2)
+  else
+    let length ← arrive.segment_length seg
+    let paws ←
+      arrive.Conn.paws_rejects coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self seg
+    let window ←
+      conn.Conn.receive_window coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self
+    let is_acc ← arrive.acceptable self.recv.next window seg.seq length
+    let b1 ← arrive.has seg.flags arrive.SYN
+    let b2 ← arrive.has seg.flags arrive.URG
+    let i ← seq.lift_seq self.recv.next seg.seq
+    if paws || ((¬ is_acc) && (¬ ((((window = 0#u64) && (¬ b1)) && b2) && (i
+      = self.recv.next))))
+    then
+      let self1 ←
+        arrive.Conn.note_rx_ack_window coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self seg
       if paws
       then
         ok (arrive.Reply.None, { self1 with owes := true, ack_owed := true })
@@ -150,42 +164,30 @@ def arrive.Conn.arrive_open_general
             { self1 with owes := true, ack_owed := true } seg.flags seg.seq
             seg.text
         ok (arrive.Reply.None, self2)
-  else
-    let b1 ← arrive.has seg.flags arrive.RST
-    if b1
-    then
-      let self1 ←
-        arrive.Conn.note_rx_ack_window coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst self seg
-      let self2 ←
-        arrive.Conn.arrive_reset coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst self1 seg.seq
-      if self2.ack_owed
-      then ok (arrive.Reply.None, { self2 with owes := true })
-      else ok (arrive.Reply.None, self2)
     else
-      let (s, b2) ←
-        match self.agreed.stamps with
-        | conn.Stamps.Off => ok (conn.Stamps.Off, false)
-        | conn.Stamps.On => ok (conn.Stamps.On, true)
       let self1 ←
-        if b2
+        if is_acc
         then
-          arrive.Conn.note_timestamp coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst
-            { self with agreed := { self.agreed with stamps := s } } seg
-        else ok { self with agreed := { self.agreed with stamps := s } }
-      let b3 ← arrive.has seg.flags arrive.SYN
-      if b3
+          do
+          let (s, b3) ←
+            match self.agreed.stamps with
+            | conn.Stamps.Off => ok (conn.Stamps.Off, false)
+            | conn.Stamps.On => ok (conn.Stamps.On, true)
+          if b3
+          then
+            arrive.Conn.note_timestamp coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst
+              { self with agreed := { self.agreed with stamps := s } } seg
+          else ok { self with agreed := { self.agreed with stamps := s } }
+        else ok self
+      if b1
       then
         let self2 ←
           arrive.Conn.note_rx_ack_window coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst self1 seg
-        let (s1, b4) ←
+        let (s, b3) ←
           match self2.state with
           | conn.State.Closed => ok (conn.State.Closed, false)
           | conn.State.Listen => ok (conn.State.Listen, false)
@@ -198,49 +200,67 @@ def arrive.Conn.arrive_open_general
           | conn.State.Closing => ok (conn.State.Closing, false)
           | conn.State.LastAck => ok (conn.State.LastAck, false)
           | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-        let (o, b5) ←
-          match self2.opened with
-          | conn.Opened.Active => ok (conn.Opened.Active, false)
-          | conn.Opened.Passive => ok (conn.Opened.Passive, true)
-        if b4 && b5
+        if b3
         then
-          let self3 ←
-            arrive.Conn.listen_again coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst
-              { self2 with state := s1, opened := o }
-          ok (arrive.Reply.None, self3)
+          if self2.reopen.from_tw && self2.reopen.saved.active
+          then
+            let self3 ←
+              arrive.Conn.restore_time_wait coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst { self2 with state := s }
+            ok (arrive.Reply.None, self3)
+          else
+            let (o, b4) ←
+              match self2.opened with
+              | conn.Opened.Active => ok (conn.Opened.Active, false)
+              | conn.Opened.Passive => ok (conn.Opened.Passive, true)
+            if b4
+            then
+              let self3 ←
+                arrive.Conn.listen_again coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                  coreconvertAsMutESliceRunInst
+                  { self2 with state := s, opened := o }
+              ok (arrive.Reply.None, self3)
+            else
+              let self3 ←
+                conn.Conn.owe_challenge_ack coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                  coreconvertAsMutESliceRunInst
+                  { self2 with state := s, opened := o }
+              if self3.ack_owed
+              then ok (arrive.Reply.None, { self3 with owes := true })
+              else ok (arrive.Reply.None, self3)
         else
           let self3 ←
             conn.Conn.owe_challenge_ack coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst
-              { self2 with state := s1, opened := o }
+              coreconvertAsMutESliceRunInst { self2 with state := s }
           if self3.ack_owed
           then ok (arrive.Reply.None, { self3 with owes := true })
           else ok (arrive.Reply.None, self3)
       else
-        let b4 ← arrive.has seg.flags arrive.ACK
-        if b4
+        let b3 ← arrive.has seg.flags arrive.ACK
+        if b3
         then
           let (reply, self2) ←
             arrive.Conn.arrive_ack coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst self1 seg
-          let b5 ←
+          let b4 ←
             match reply with
             | arrive.Step.Go => ok true
             | arrive.Step.Drop => ok false
             | arrive.Step.Reset _ => ok false
-          if b5
+          if b4
           then
-            let (e, b6) ←
+            let (e, b5) ←
               match self2.agreed.ecn with
               | conn.Ecn.Off => ok (conn.Ecn.Off, false)
               | conn.Ecn.On => ok (conn.Ecn.On, true)
-            let b7 ← arrive.has seg.flags arrive.CWR
+            let b6 ← arrive.has seg.flags arrive.CWR
             let es ←
-              if b6 && b7
+              if b5 && b6
               then ok { self2.ecn with ece_owed := false }
               else ok self2.ecn
             let self3 ←
@@ -252,8 +272,32 @@ def arrive.Conn.arrive_open_general
                     with
                     agreed := { self2.agreed with ecn := e }, ecn := es
                 } seg bytes
-            let (s1, b8) ←
-              match self3.state with
+            let self4 ←
+              if is_acc
+              then ok self3
+              else
+                do
+                let (s, b7) ←
+                  match self3.state with
+                  | conn.State.Closed => ok (conn.State.Closed, true)
+                  | conn.State.Listen => ok (conn.State.Listen, false)
+                  | conn.State.SynSent => ok (conn.State.SynSent, false)
+                  | conn.State.SynReceived =>
+                    ok (conn.State.SynReceived, false)
+                  | conn.State.Established =>
+                    ok (conn.State.Established, false)
+                  | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
+                  | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
+                  | conn.State.CloseWait => ok (conn.State.CloseWait, false)
+                  | conn.State.Closing => ok (conn.State.Closing, false)
+                  | conn.State.LastAck => ok (conn.State.LastAck, false)
+                  | conn.State.TimeWait => ok (conn.State.TimeWait, false)
+                let b8 ← if b7
+                           then ok self3.ack_owed
+                           else ok true
+                ok { self3 with state := s, ack_owed := b8 }
+            let (s, b7) ←
+              match self4.state with
               | conn.State.Closed => ok (conn.State.Closed, true)
               | conn.State.Listen => ok (conn.State.Listen, false)
               | conn.State.SynSent => ok (conn.State.SynSent, false)
@@ -265,60 +309,60 @@ def arrive.Conn.arrive_open_general
               | conn.State.Closing => ok (conn.State.Closing, false)
               | conn.State.LastAck => ok (conn.State.LastAck, false)
               | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-            if b8
-            then ok (arrive.Reply.None, { self3 with state := s1 })
+            if b7
+            then ok (arrive.Reply.None, { self4 with state := s })
             else
               let i1 ←
                 conn.Conn.unsent coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                  coreconvertAsMutESliceRunInst { self3 with state := s1 }
-              let (f, b9) ←
-                match self3.send.fin with
+                  coreconvertAsMutESliceRunInst { self4 with state := s }
+              let (f, b8) ←
+                match self4.send.fin with
                 | conn.Fin.None => ok (conn.Fin.None, true)
                 | conn.Fin.Queued => ok (conn.Fin.Queued, false)
-                | conn.Fin.Sent _ => ok (self3.send.fin, false)
-              let (r, b10) ←
-                match self3.resend with
+                | conn.Fin.Sent _ => ok (self4.send.fin, false)
+              let (r, b9) ←
+                match self4.resend with
                 | conn.Resend.No => ok (conn.Resend.No, true)
                 | conn.Resend.First => ok (conn.Resend.First, false)
                 | conn.Resend.Lost => ok (conn.Resend.Lost, false)
-              let (ka, b11) ←
-                match self3.keep_alive_owed with
+              let (ka, b10) ←
+                match self4.keep_alive_owed with
                 | conn.KeepAlive.No => ok (conn.KeepAlive.No, false)
                 | conn.KeepAlive.Owed => ok (conn.KeepAlive.Owed, true)
-              if ((((self3.ack_owed || (i1 > 0#u64)) || (¬ b9)) || (¬ b10))
-                || b11) || (self3.send.next = self3.send.iss)
+              if ((((self4.ack_owed || (i1 > 0#u64)) || (¬ b8)) || (¬ b9)) ||
+                b10) || (self4.send.next = self4.send.iss)
               then
                 ok (arrive.Reply.None,
                   {
-                    self3
+                    self4
                       with
-                      state := s1,
+                      state := s,
                       owes := true,
                       resend := r,
                       keep_alive_owed := ka,
-                      send := { self3.send with fin := f }
+                      send := { self4.send with fin := f }
                   })
               else
                 ok (arrive.Reply.None,
                   {
-                    self3
+                    self4
                       with
-                      state := s1,
+                      state := s,
                       resend := r,
                       keep_alive_owed := ka,
-                      send := { self3.send with fin := f }
+                      send := { self4.send with fin := f }
                   })
           else
-            let b6 ← if self2.ack_owed
+            let b5 ← if self2.ack_owed
                        then ok true
                        else ok self2.owes
             match reply with
             | arrive.Step.Go =>
-              ok (arrive.Reply.None, { self2 with owes := b6 })
+              ok (arrive.Reply.None, { self2 with owes := b5 })
             | arrive.Step.Drop =>
-              ok (arrive.Reply.None, { self2 with owes := b6 })
-            | arrive.Step.Reset r => ok (r, { self2 with owes := b6 })
+              ok (arrive.Reply.None, { self2 with owes := b5 })
+            | arrive.Step.Reset r => ok (r, { self2 with owes := b5 })
         else ok (arrive.Reply.None, self1)
 
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::arrive_open]:
@@ -369,8 +413,9 @@ def arrive.Conn.arrive_open
       coreconvertAsMutESliceRunInst
       { self with state := s, idle := i8, send := { self.send with fin := f } }
       seg.flags seg.stamps
-  if (((((b && (i6 = arrive.ACK)) && (seg.seq = i7)) && (self.recv.early.len =
-    0#usize)) && b1) && b2) && (¬ b3)
+  if (((((((b && (i6 = arrive.ACK)) && (seg.seq = i7)) && (self.recv.early.len
+    = 0#usize)) && b1) && b2) && (self.send.window > 0#u64)) && (seg.window >
+    0#u16)) && (¬ b3)
   then
     if seg.text > 0#usize
     then
@@ -425,7 +470,19 @@ def arrive.Conn.arrive_open
             let (i14, rc) ←
               if self1.recv.next <= self1.last_ack_sent
               then
-                ok (value, { self1.recv_cold with ts_recent_at := self1.now })
+                do
+                let b4 ← seq.le32 self1.ts_recent value
+                let (i15, i16) ←
+                  if b4
+                  then ok (value, self1.now)
+                  else
+                    do
+                    let i17 ← seq.sub0 self1.now self1.recv_cold.ts_recent_at
+                    let i18 ← arrive.TS_IDLE_LIMIT_MS
+                    if i17 > i18
+                    then ok (value, self1.now)
+                    else ok (self1.ts_recent, self1.recv_cold.ts_recent_at)
+                ok (i15, { self1.recv_cold with ts_recent_at := i16 })
               else ok (self1.ts_recent, self1.recv_cold)
             ok { self1 with ts_recent := i14, recv_cold := rc }
         let i14 ← seg.at + seg.text
@@ -522,7 +579,19 @@ def arrive.Conn.arrive_open
             let (i11, rc) ←
               if self2.recv.next <= self2.last_ack_sent
               then
-                ok (value, { self2.recv_cold with ts_recent_at := self2.now })
+                do
+                let b4 ← seq.le32 self2.ts_recent value
+                let (i12, i13) ←
+                  if b4
+                  then ok (value, self2.now)
+                  else
+                    do
+                    let i14 ← seq.sub0 self2.now self2.recv_cold.ts_recent_at
+                    let i15 ← arrive.TS_IDLE_LIMIT_MS
+                    if i14 > i15
+                    then ok (value, self2.now)
+                    else ok (self2.ts_recent, self2.recv_cold.ts_recent_at)
+                ok (i12, { self2.recv_cold with ts_recent_at := i13 })
               else ok (self2.ts_recent, self2.recv_cold)
             ok { self2 with ts_recent := i11, recv_cold := rc }
         if self3.recv.next >= seq.LIMIT

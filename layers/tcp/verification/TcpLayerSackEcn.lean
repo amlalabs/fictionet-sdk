@@ -294,9 +294,11 @@ private theorem refresh_cold_mask_eq
     (h : conn.Conn.refresh_cold_mask iR iM eR eM c = ok c') :
     ∃ m, c' = { c with cold_mask := m } := by
   unfold conn.Conn.refresh_cold_mask at h
+  obtain ⟨⟨r, _⟩, hr, h⟩ := bind_ok_inv h
   obtain ⟨⟨o, b⟩, ho, h⟩ := bind_ok_inv h
   obtain ⟨⟨e, b1⟩, he, h⟩ := bind_ok_inv h
   obtain ⟨⟨e1, b2⟩, he1, h⟩ := bind_ok_inv h
+  obtain ⟨⟨s, _⟩, hs, h⟩ := bind_ok_inv h
   obtain ⟨⟨a, b3⟩, ha, h⟩ := bind_ok_inv h
   obtain ⟨b4, -, h⟩ := bind_ok_inv h
   obtain ⟨b5, -, h⟩ := bind_ok_inv h
@@ -307,16 +309,20 @@ private theorem refresh_cold_mask_eq
   obtain ⟨i4, -, h⟩ := bind_ok_inv h
   obtain ⟨i5, -, h⟩ := bind_ok_inv h
   have hc' := ok_inj h
+  have hr_eq : r = c.congestion.recovery := by
+    cases hh : c.congestion.recovery <;> rw [hh] at hr <;> exact (Prod.mk.inj (ok_inj hr)).1.symm
   have ho_eq : o = c.hop_limit := by
     cases hh : c.hop_limit <;> rw [hh] at ho <;> exact (Prod.mk.inj (ok_inj ho)).1.symm
   have he_eq : e = c.ecn.enabled := by
     cases hh : c.ecn.enabled <;> rw [hh] at he <;> exact (Prod.mk.inj (ok_inj he)).1.symm
   have he1_eq : e1 = c.agreed.ecn := by
     cases hh : c.agreed.ecn <;> rw [hh] at he1 <;> exact (Prod.mk.inj (ok_inj he1)).1.symm
+  have hs_eq : s = c.state := by
+    cases hh : c.state <;> rw [hh] at hs <;> exact (Prod.mk.inj (ok_inj hs)).1.symm
   have ha_eq : a = c.cc.algorithm := by
     cases hh : c.cc.algorithm <;> rw [hh] at ha <;> exact (Prod.mk.inj (ok_inj ha)).1.symm
   refine ⟨i5, ?_⟩
-  rw [← hc', ho_eq, he_eq, he1_eq, ha_eq]
+  rw [← hc', hr_eq, ho_eq, he_eq, he1_eq, hs_eq, ha_eq]
 
 private theorem set_retransmit_spec
     {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -1076,17 +1082,11 @@ theorem retransmit_timeout_clears_sack_rfc
      (c'.karn.active = false ∧
       c'.ecn.timer_hold = false ∧
       c'.resend = conn.Resend.No ∧
-      c'.send.next = (match c.state with
-        | conn.State.SynSent | conn.State.SynReceived => c.send.iss
-        | _ => c.send.una) ∧
+      c'.send.next = (if c.send.una = c.send.iss then c.send.iss else c.send.una) ∧
       (c.agreed.ecn = conn.Ecn.On →
         c'.ecn.cwr_owed = true ∧ c'.ecn.reduced_until = c.send.max))) := by
   unfold output.Conn.retransmit_timeout at h
-  obtain ⟨⟨s, syn⟩, hst, h⟩ := bind_ok_inv h
-  have hsyn_eq : syn = match c.state with
-      | conn.State.SynSent | conn.State.SynReceived => true
-      | _ => false := by
-    cases hs : c.state <;> rw [hs] at hst <;> exact (Prod.mk.inj (ok_inj hst)).2.symm
+  obtain ⟨since, -, h⟩ := bind_ok_inv h
   obtain ⟨elapsed, -, h⟩ := bind_ok_inv h
   obtain ⟨r2, -, h⟩ := bind_ok_inv h
   obtain ⟨b, -, h⟩ := bind_ok_inv h
@@ -1115,24 +1115,21 @@ theorem retransmit_timeout_clears_sack_rfc
     obtain ⟨⟨b4, ru⟩, hcw, h⟩ := bind_ok_inv h
     obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
     obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨self1, hself1, h⟩ := bind_ok_inv h
-    obtain ⟨m, hm⟩ := refresh_cold_mask_eq iR iM eR eM _ _ hself1
     obtain ⟨flight, -, h⟩ := bind_ok_inv h
     obtain ⟨⟨cc, cb⟩, -, h⟩ := bind_ok_inv h
+    obtain ⟨self1, hself1, h⟩ := bind_ok_inv h
+    obtain ⟨m, hm⟩ := refresh_cold_mask_eq iR iM eR eM _ _ hself1
     obtain ⟨rtt', -, h⟩ := bind_ok_inv h
     obtain ⟨next', hnext', h⟩ := bind_ok_inv h
+    obtain ⟨i2, -, h⟩ := bind_ok_inv h
     obtain ⟨t1, -, h⟩ := bind_ok_inv h
     obtain ⟨rto, -, h⟩ := bind_ok_inv h
-    obtain ⟨at_, -, h⟩ := bind_ok_inv h
     obtain ⟨i4, -, h⟩ := bind_ok_inv h
     have hc' := ok_inj h
-    have hnext_eq : next' = match c.state with
-        | conn.State.SynSent | conn.State.SynReceived => c.send.iss
-        | _ => c.send.una := by
+    have hnext_eq : next' = (if c.send.una = c.send.iss then c.send.iss else c.send.una) := by
       rw [hm] at hnext'
       dsimp only at hnext'
-      cases hs : c.state <;> rw [hs] at hsyn_eq <;> rw [hsyn_eq] at hnext' <;>
-        simpa using (ok_inj hnext').symm
+      by_cases hs : c.send.una = c.send.iss <;> simp [hs] at hnext' ⊢ <;> exact hnext'.symm
     rw [← hc', hm, ← he']
     refine ⟨rfl, Or.inr ⟨rfl, rfl, rfl, hnext_eq, ?_⟩⟩
     intro hecn_on
@@ -1180,7 +1177,8 @@ private theorem u8_and_252_and_3 (x : U8) :
 /-- RFC 3168 §6.1.4: `conn.Conn.tx_tos` leaves `c.tos` unchanged when ECN is
 off; when ECN is on, it preserves the 6-bit Diffserv field (`tos &&& 252`) and
 marks ECT(0) (`tos &&& 3 = 2`) iff the segment carries fresh non-SYN, non-RST
-data (`text > 0`, no SYN/RST, `seq ≥ send.max`), otherwise Not-ECT (`0`). -/
+data (`text > 0`, no SYN/RST, `seq ≥ send.max`, `send.window > 0`), otherwise
+Not-ECT (`0`). -/
 theorem tx_tos_ecn_rfc
     {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (seq text : U64) (flags tos : U8)
@@ -1191,10 +1189,12 @@ theorem tx_tos_ecn_rfc
       ((tos &&& 3#u8) = 2#u8 ↔
         (0 < text.val ∧
          (flags &&& (arrive.SYN ||| arrive.RST)) = 0#u8 ∧
-         c.send.max.val ≤ seq.val)) ∧
+         c.send.max.val ≤ seq.val ∧
+         0 < c.send.window.val)) ∧
       (¬ (0 < text.val ∧
           (flags &&& (arrive.SYN ||| arrive.RST)) = 0#u8 ∧
-          c.send.max.val ≤ seq.val) →
+          c.send.max.val ≤ seq.val ∧
+          0 < c.send.window.val) →
         (tos &&& 3#u8) = 0#u8)) := by
   unfold conn.Conn.tx_tos at h
   obtain ⟨b, hb, h⟩ := bind_ok_inv h
@@ -1210,11 +1210,13 @@ theorem tx_tos_ecn_rfc
     simp only [↓reduceIte, lift, bind_ok] at h
     refine ⟨(fun hc => by cases hc), fun _ => ?_⟩
     have hcond_iff :
-        (((text > 0#u64) && !(flags &&& (arrive.SYN ||| arrive.RST) != 0#u8)) &&
-          (seq >= c.send.max)) = true ↔
-        (0 < text.val ∧ (flags &&& (arrive.SYN ||| arrive.RST)) = 0#u8 ∧ c.send.max.val ≤ seq.val) := by
+        ((((text > 0#u64) && !(flags &&& (arrive.SYN ||| arrive.RST) != 0#u8)) &&
+          (seq >= c.send.max)) && (c.send.window > 0#u64)) = true ↔
+        (0 < text.val ∧ (flags &&& (arrive.SYN ||| arrive.RST)) = 0#u8 ∧
+          c.send.max.val ≤ seq.val ∧ 0 < c.send.window.val) := by
       simp only [Bool.and_eq_true, Bool.not_eq_true', bne_eq_false_iff_eq, decide_eq_true_eq]
-      exact ⟨fun ⟨⟨h1, h2⟩, h3⟩ => ⟨h1, h2, h3⟩, fun ⟨h1, h2, h3⟩ => ⟨⟨h1, h2⟩, h3⟩⟩
+      exact ⟨fun ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ => ⟨h1, h2, h3, h4⟩,
+        fun ⟨h1, h2, h3, h4⟩ => ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩⟩
     split at h
     · rename_i hfresh
       have hf := hcond_iff.mp hfresh
@@ -1225,7 +1227,7 @@ theorem tx_tos_ecn_rfc
               fun hnf => absurd hf hnf⟩
     · rename_i hnotfresh
       have hnf : ¬ (0 < text.val ∧ (flags &&& (arrive.SYN ||| arrive.RST)) = 0#u8 ∧
-          c.send.max.val ≤ seq.val) := fun hf => hnotfresh (hcond_iff.mpr hf)
+          c.send.max.val ≤ seq.val ∧ 0 < c.send.window.val) := fun hf => hnotfresh (hcond_iff.mpr hf)
       have htos := ok_inj h
       rw [← htos]
       refine ⟨u8_and_252_and_252 c.tos,
@@ -1271,8 +1273,9 @@ theorem handle_ece_rfc
         (c.cc.algorithm = congestion.Algorithm.Reno →
           c'.congestion.cwnd.val = max (c.congestion.cwnd.val / 2) c.congestion.mss.val ∧
           c'.congestion.ssthresh.val =
-            min c.congestion.ssthresh.val
-              (TcpProtoSpec.lossThreshold (c.send.max.val - c.send.una.val) c.congestion.mss.val)) ∧
+            min (min c.congestion.ssthresh.val
+              (TcpProtoSpec.lossThreshold (c.send.max.val - c.send.una.val) c.congestion.mss.val))
+              (max (c.congestion.cwnd.val / 2) c.congestion.mss.val)) ∧
         (c.cc.algorithm = congestion.Algorithm.Cubic →
           ∃ s_rfc : TcpProtoSpec.Cubic.State,
             TcpProtoSpec.Cubic.EceDecreaseOk cubicState⟦c⟧ ((c.send.max.val - c.send.una.val : Nat) : ℝ) s_rfc ∧
@@ -1288,7 +1291,7 @@ theorem handle_ece_rfc
     obtain ⟨rto, hrto, h⟩ := bind_ok_inv h
     simp only [lift, bind_ok] at h
     obtain ⟨self1, hself1, h⟩ := bind_ok_inv h
-    obtain ⟨⟨b, i1⟩, hbi, h⟩ := bind_ok_inv h
+    obtain ⟨⟨c2, b, i1, c1⟩, hbi, h⟩ := bind_ok_inv h
     obtain ⟨m, hm⟩ := refresh_cold_mask_eq iR iM eR eM _ _ h
     have hrto_c : conn.Conn.rto_ms iR iM eR eM c = ok rto := by
       rw [rto_ms_congr_rtt iR iM eR eM c _ rfl]; exact hrto
@@ -1326,8 +1329,11 @@ theorem handle_ece_rfc
       show self1.ecn.reduced_until.val ≤ self1.send.una.val
       rw [hst.2.1, hst.2.2.1]; exact hge
     simp only [hge1, ↓reduceIte] at hbi
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hbi)
-    exact ⟨rfl, hst.2.1 ▸ rfl⟩
+    obtain ⟨_, -, hbi⟩ := bind_ok_inv hbi
+    obtain ⟨_, -, hbi⟩ := bind_ok_inv hbi
+    have heq := ok_inj hbi
+    exact ⟨(Prod.mk.inj (Prod.mk.inj heq).2).1.symm,
+      (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj heq).2).2).1.symm.trans (hst.2.1 ▸ rfl)⟩
   · rename_i hcwnd_gt
     have hcwnd_gtv : c.congestion.mss.val < c.congestion.cwnd.val := by
       have : ¬ (c.congestion.cwnd.val ≤ c.congestion.mss.val) := hcwnd_gt; omega
@@ -1347,15 +1353,16 @@ theorem handle_ece_rfc
       rw [hm]
       refine ⟨fun hlt => by omega, fun _ => ⟨rfl, rfl, ?_, ?_, ?_, ?_⟩⟩
       · cases hca : c.cc.algorithm <;> rw [hca] at halgo
-        · obtain ⟨th, -, halgo⟩ := bind_ok_inv halgo
-          obtain ⟨i6, -, halgo⟩ := bind_ok_inv halgo
-          obtain ⟨i7, hi7, halgo⟩ := bind_ok_inv halgo
-          obtain ⟨i8, hi8, halgo⟩ := bind_ok_inv halgo
+        · obtain ⟨i6, hi6, halgo⟩ := bind_ok_inv halgo
+          obtain ⟨nc, hnc, halgo⟩ := bind_ok_inv halgo
+          obtain ⟨th, -, halgo⟩ := bind_ok_inv halgo
+          obtain ⟨i7, -, halgo⟩ := bind_ok_inv halgo
+          obtain ⟨i8, -, halgo⟩ := bind_ok_inv halgo
           have heq := ok_inj halgo
-          have hcw : ci = i8 := (Prod.mk.inj heq).1.symm
-          have hi7v := (div_ok c.congestion.cwnd 2#u64 i7 hi7).2
-          have hi8v := max64_val hi8
-          rw [hcw, hi8v, hi7v]
+          have hcw : ci = nc := (Prod.mk.inj heq).1.symm
+          have hi6v := (div_ok c.congestion.cwnd 2#u64 i6 hi6).2
+          have hncv := max64_val hnc
+          rw [hcw, hncv, hi6v]
           exact Nat.max_le.mpr ⟨Nat.div_le_self _ _, by omega⟩
         · obtain ⟨⟨c1, cb⟩, -, halgo⟩ := bind_ok_inv halgo
           obtain ⟨i6, hi6, halgo⟩ := bind_ok_inv halgo
@@ -1365,14 +1372,17 @@ theorem handle_ece_rfc
           have hi6v := min64_val hi6
           rw [hcw, hi6v]; exact Nat.min_le_left _ _
       · cases hca : c.cc.algorithm <;> rw [hca] at halgo
-        · obtain ⟨th, -, halgo⟩ := bind_ok_inv halgo
-          obtain ⟨i6, hi6, halgo⟩ := bind_ok_inv halgo
-          obtain ⟨i7, -, halgo⟩ := bind_ok_inv halgo
-          obtain ⟨i8, -, halgo⟩ := bind_ok_inv halgo
+        · obtain ⟨i6, -, halgo⟩ := bind_ok_inv halgo
+          obtain ⟨nc, -, halgo⟩ := bind_ok_inv halgo
+          obtain ⟨th, -, halgo⟩ := bind_ok_inv halgo
+          obtain ⟨i7, hi7, halgo⟩ := bind_ok_inv halgo
+          obtain ⟨i8, hi8, halgo⟩ := bind_ok_inv halgo
           have heq := ok_inj halgo
-          have hss : ci1 = i6 := (Prod.mk.inj (Prod.mk.inj heq).2).1.symm
-          have hi6v := min64_val hi6
-          rw [hss, hi6v]; exact Nat.min_le_left _ _
+          have hss : ci1 = i8 := (Prod.mk.inj (Prod.mk.inj heq).2).1.symm
+          have hi7v := min64_val hi7
+          have hi8v := min64_val hi8
+          rw [hss, hi8v, hi7v]
+          exact le_trans (Nat.min_le_left _ _) (Nat.min_le_left _ _)
         · obtain ⟨⟨c1, cb⟩, -, halgo⟩ := bind_ok_inv halgo
           obtain ⟨i6, -, halgo⟩ := bind_ok_inv halgo
           obtain ⟨i7, hi7, halgo⟩ := bind_ok_inv halgo
@@ -1382,19 +1392,21 @@ theorem handle_ece_rfc
           rw [hss, hi7v]; exact Nat.min_le_left _ _
       · intro hreno
         rw [hreno] at halgo
+        obtain ⟨i6, hi6, halgo⟩ := bind_ok_inv halgo
+        have hi6v := (div_ok c.congestion.cwnd 2#u64 i6 hi6).2
+        obtain ⟨nc, hnc, halgo⟩ := bind_ok_inv halgo
+        have hncv := max64_val hnc
         obtain ⟨th, hth, halgo⟩ := bind_ok_inv halgo
         have hthv := loss_threshold_val flight c.congestion.mss th hth
-        obtain ⟨i6, hi6, halgo⟩ := bind_ok_inv halgo
-        have hi6v := min64_val hi6
         obtain ⟨i7, hi7, halgo⟩ := bind_ok_inv halgo
-        have hi7v := (div_ok c.congestion.cwnd 2#u64 i7 hi7).2
+        have hi7v := min64_val hi7
         obtain ⟨i8, hi8, halgo⟩ := bind_ok_inv halgo
-        have hi8v := max64_val hi8
+        have hi8v := min64_val hi8
         have heq := ok_inj halgo
-        have hcw : ci = i8 := (Prod.mk.inj heq).1.symm
-        have hss : ci1 = i6 := (Prod.mk.inj (Prod.mk.inj heq).2).1.symm
+        have hcw : ci = nc := (Prod.mk.inj heq).1.symm
+        have hss : ci1 = i8 := (Prod.mk.inj (Prod.mk.inj heq).2).1.symm
         dsimp only
-        rw [hcw, hss, hi8v, hi7v, hi6v, hthv, hfv]
+        rw [hcw, hss, hi8v, hi7v, hncv, hi6v, hthv, hfv]
         exact ⟨rfl, rfl⟩
       · intro hcubic
         rw [hcubic] at halgo
@@ -1666,7 +1678,7 @@ theorem ecn_syn_flags_rfc
       c.agreed.ecn = conn.Ecn.On →
       c.ecn.cwr_owed = true →
       0 < pl.text.val →
-      c.send.max.val ≤ pl.seq.val →
+      c.send.max.val < min (UScalar.max .U64) (pl.seq.val + pl.text.val) →
       0 < c.send.window.val →
       (TcpProtoSpec.Flags.ofNat out.flags.val).cwr = true) := by
   unfold output.Conn.outgoing at h
@@ -1768,17 +1780,22 @@ theorem ecn_syn_flags_rfc
     · have hf := ok_inj hf_out
       rw [← hf]
       simp only [testBit_or_u8, hece_bits, Bool.or_true]
-  · -- Non-SYN fresh data with agreed.ecn = On and cwr_owed = true -> CWR
+  · -- Non-SYN segment with new data (`seq + text > send.max`) and cwr_owed = true -> CWR
     intro hsyn hon hcwr htext hseq hwin
     have hsyn' : (pl.flags &&& arrive.SYN != 0#u8) = false := by rw [hsyn_b, hsyn]
     have hon' : ecn_on = true := hecn_on_eq.mpr hon
     simp only [hsyn', Bool.false_eq_true, ↓reduceIte, hon', lift, bind_ok] at hflags
     obtain ⟨flags_mid, _, hflags⟩ := bind_ok_inv hflags
+    have hsat : (core.num.U64.saturating_add pl.seq pl.text) > c.send.max := by
+      show c.send.max.val < (core.num.U64.saturating_add pl.seq pl.text).val
+      rw [core.num.U64.saturating_add_val_eq]
+      exact hseq
     have hcwr_cond :
-        (((c.ecn.cwr_owed && (pl.text > 0#u64)) && (pl.seq >= c.send.max)) &&
+        (((c.ecn.cwr_owed && (pl.text > 0#u64)) &&
+            (core.num.U64.saturating_add pl.seq pl.text > c.send.max)) &&
           (c.send.window > 0#u64)) = true := by
       simp only [Bool.and_eq_true, decide_eq_true_eq]
-      exact ⟨⟨⟨hcwr, htext⟩, hseq⟩, hwin⟩
+      exact ⟨⟨⟨hcwr, htext⟩, hsat⟩, hwin⟩
     simp only [hcwr_cond, ↓reduceIte, bind_ok] at hflags
     have hfl := (Prod.mk.inj (ok_inj hflags)).2
     rw [← hfl]

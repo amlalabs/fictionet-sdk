@@ -179,7 +179,9 @@ theorem fin_queued_goes (c : conn.Conn B E)
     (hsent : c.send.una.val + c.send.buffer.len.val ≤ c.send.next.val)
     (hiss : c.send.next ≠ c.send.iss)
     (hres : c.resend = conn.Resend.No)
-    (hecn : (c.cold_mask &&& conn.COLD_TX) = 0#u8 ∨ c.ecn.timer_hold = false) :
+    (hecn : (c.cold_mask &&& conn.COLD_TX) = 0#u8 ∨ c.ecn.timer_hold = false)
+    (hbud : c.congestion.recovery ≠ congestion.Recovery.Fast ∨
+      c.send_cold.ep_seg_sent.val < c.send_cold.ep_seg_budget.val) :
     ∃ pl : output.Plan, output.Conn.plan iR iM eR eM c = ok (.Segment pl) ∧
       pl.flags.val.testBit 0 = true ∧ pl.seq = c.send.next ∧ pl.text.val = 0 := by
   have hu_any : ∀ X : conn.Conn B E, X.send = c.send → conn.Conn.unsent iR iM eR eM X = ok 0#u64 := by
@@ -298,7 +300,14 @@ theorem fin_queued_goes (c : conn.Conn B E)
       split
       · unfold output.Conn.plan_new_cold
         obtain ⟨dm, hdm⟩ := hdm_cold { c with resend := conn.Resend.No, keep_alive_owed := conn.KeepAlive.No, send := { c.send with fin := conn.Fin.Queued } }
-        simp [he, hdm, output.Conn.fin_goes, lift]
+        cases hrec : c.congestion.recovery
+        · simp [he, hdm, hrec, output.Conn.fin_goes, lift]
+        · have hlt : ¬ (c.send_cold.ep_seg_sent >= c.send_cold.ep_seg_budget) := by
+            rcases hbud with hne | hlt
+            · exact absurd hrec hne
+            · show ¬ (c.send_cold.ep_seg_budget.val ≤ c.send_cold.ep_seg_sent.val); omega
+          simp [he, hdm, hrec, hlt, output.Conn.fin_goes, lift]
+        · simp [he, hdm, hrec, output.Conn.fin_goes, lift]
       · simp [output.Conn.fin_goes, lift]
     · simp [hk, he, hfin, output.Conn.fin_goes, lift]
     · simp only [hk, hfin, output.Conn.fin_goes, lift, bind_ok, Bool.false_eq_true, Bool.true_and,
@@ -307,7 +316,14 @@ theorem fin_queued_goes (c : conn.Conn B E)
       split
       · unfold output.Conn.plan_new_cold
         obtain ⟨dm, hdm⟩ := hdm_cold { c with resend := conn.Resend.No, keep_alive_owed := conn.KeepAlive.Owed, send := { c.send with fin := conn.Fin.Queued } }
-        simp [he, hdm, output.Conn.fin_goes, lift]
+        cases hrec : c.congestion.recovery
+        · simp [he, hdm, hrec, output.Conn.fin_goes, lift]
+        · have hlt : ¬ (c.send_cold.ep_seg_sent >= c.send_cold.ep_seg_budget) := by
+            rcases hbud with hne | hlt
+            · exact absurd hrec hne
+            · show ¬ (c.send_cold.ep_seg_budget.val ≤ c.send_cold.ep_seg_sent.val); omega
+          simp [he, hdm, hrec, hlt, output.Conn.fin_goes, lift]
+        · simp [he, hdm, hrec, output.Conn.fin_goes, lift]
       · simp [output.Conn.fin_goes, lift]
   refine ⟨{ seq := c.send.next, text := 0#u64, flags := arrive.ACK ||| arrive.FIN }, ?_, ?_, rfl, rfl⟩
   · unfold output.Conn.plan
