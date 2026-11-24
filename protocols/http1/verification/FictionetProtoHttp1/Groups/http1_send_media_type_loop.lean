@@ -9,12 +9,10 @@ public import FictionetProtoHttp1.Groups.http1_head_Section
 public import FictionetProtoHttp1.Groups.http1_field_list_loop
 public import FictionetProtoHttp1.Groups.http1_field_TransferEncoding
 public import FictionetProtoHttp1.Groups.http1_uri_host_value
-public import FictionetProtoHttp1.Groups.http1_send_Options
 public import FictionetProtoHttp1.Groups.http1_send_Headers
 public import FictionetProtoHttp1.Groups.http1_send_Headers_value
-public import FictionetProtoHttp1.Groups.http1_send_Cursor
 public import FictionetProtoHttp1.Groups.http1_send_single_row
-public import FictionetProtoHttp1.Groups.http1_send_Cursor_ws_loop
+public import FictionetProtoHttp1.Groups.http1_send_Cursor
 public import FictionetProtoHttp1.Groups.http1_send_qvalue_loop
 public import FictionetProtoHttp1.Groups.http1_send_imf_fixdate_loop0
 public import FictionetProtoHttp1.Groups.http1_send_token_list
@@ -221,35 +219,20 @@ def http1.send.known_field
 @[rust_loop]
 def http1.send.fields_ok_loop
   (s : Slice Std.U8) (s1 : Slice http1.lines.Row) (i : Std.Usize)
-  (s2 : http1.head.Section) (b : Bool) (o : http1.send.Options)
-  (i1 : Std.Usize) (valid : Bool) :
+  (s2 : http1.head.Section) (i1 : Std.Usize) (valid : Bool) :
   Result Bool
   := do
   if (i1 < i) && valid
   then
     let s3 ←
       http1.send.Headers.name
-        {
-          bytes := s,
-          rows := s1,
-          count := i,
-          «section» := s2,
-          options_valid := b,
-          options := o
-        } i1
+        { bytes := s, rows := s1, count := i, «section» := s2 } i1
     let s4 ←
       http1.send.Headers.value
-        {
-          bytes := s,
-          rows := s1,
-          count := i,
-          «section» := s2,
-          options_valid := b,
-          options := o
-        } i1
+        { bytes := s, rows := s1, count := i, «section» := s2 } i1
     let valid1 ← http1.send.known_field s3 s4
     let i2 ← i1 + 1#usize
-    http1.send.fields_ok_loop s s1 i s2 b o i2 valid1
+    http1.send.fields_ok_loop s s1 i s2 i2 valid1
   else ok valid
 partial_fixpoint
 
@@ -257,7 +240,6 @@ partial_fixpoint
     Source: 'protocols/http1/src/http1/send.rs' -/
 @[reducible]
 def http1.send.fields_ok (h : http1.send.Headers) : Result Bool := do
-  http1.send.fields_ok_loop h.bytes h.rows h.count h.section h.options_valid
-    h.options 0#usize true
+  http1.send.fields_ok_loop h.bytes h.rows h.count h.section 0#usize true
 
 end fictionet_proto_http1

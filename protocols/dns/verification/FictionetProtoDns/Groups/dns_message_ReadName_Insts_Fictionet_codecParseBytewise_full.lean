@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCodec.Groups.machine_Source
 public import FictionetCodec.Groups.parse_Bytewise
 public import FictionetCore.Groups.Time
-public import FictionetProtoDns.Groups.dns_message_OptFault
+public import FictionetProtoDns.Groups.dns_message_SenderFault
 public import FictionetProtoDns.Groups.dns_message_Compressed
 public import FictionetProtoDns.Groups.dns_message_NameScan_take
 public import FictionetProtoDns.Groups.dns_message_ReadName_settle
