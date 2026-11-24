@@ -366,11 +366,11 @@ fn a_client_resolves_through_the_server() {
     assert_eq!(alias, www, "the CNAME chain is followed");
     assert_eq!(
         resolve(&mut w, dns, "nothing.example"),
-        Err(GetQueryResultError::Failed)
+        Err(GetQueryResultError::NoSuchName)
     );
     assert_eq!(
         resolve(&mut w, dns, "dns.google"),
-        Err(GetQueryResultError::Failed)
+        Err(GetQueryResultError::NoSuchName)
     );
 
     // Place on ask: the server hands the name over, the caller adds it.
@@ -446,4 +446,30 @@ fn blocked_referral_and_truncation_then_tcp() {
     assert_eq!(be16(r, 0), 4);
     assert_eq!(be16(r, 2) & 0x0200, 0, "no TC over TCP");
     assert_eq!(be16(r, 6), 60);
+}
+
+/// RFC 2181 section 9 and RFC 7766 section 5: 60 addresses do not fit the
+/// 1232 octets the client offers; the truncated UDP reply sends the lookup
+/// over TCP to the same server, which answers it whole.
+#[test]
+fn a_truncated_answer_is_fetched_over_tcp() {
+    let (mut w, _) = World::new();
+    let mut t = tcp::Socket::new(
+        tcp::SocketBuffer::new(vec![0; 65535]),
+        tcp::SocketBuffer::new(vec![0; 4096]),
+    );
+    t.set_ack_delay(None);
+    let link = w.sc.add(t);
+    let mut dns = DnsSocket::new(
+        &[IpAddress::v4(10, 0, 0, 2)],
+        (0..4).map(|_| None::<DnsQuery>).collect::<Vec<_>>(),
+    );
+    dns.set_tcp(link, vec![0; FRAME_MAX]);
+    let dns = w.sc.add(dns);
+    let got = resolve(&mut w, dns, "big.example").expect("the answer over TCP");
+    assert_eq!(got.len(), 4, "as many addresses as a result holds");
+    assert!(
+        got.iter()
+            .all(|a| matches!(a, IpAddress::Ipv4(v) if v.octets()[..3] == [10, 1, 0]))
+    );
 }

@@ -55,7 +55,13 @@ fn server_with(reply_records: usize, payload: u16) -> Server<Heap> {
         stage: vec![0; l.stage],
         sections: vec![EMPTY_RECORD; l.sections],
     };
-    Server::new(Config { udp_payload: payload }, arenas).expect("arenas fit")
+    Server::new(
+        Config {
+            udp_payload: payload,
+        },
+        arenas,
+    )
+    .expect("arenas fit")
 }
 
 fn server() -> Server<Heap> {
@@ -239,12 +245,7 @@ fn parse(m: &[u8]) -> Result<Msg, String> {
             let (owner, e) = pname(m, at)?;
             let kind = be16(m, e)?;
             let class = be16(m, e + 2)?;
-            let ttl = u32::from_be_bytes(
-                m.get(e + 4..e + 8)
-                    .ok_or("ttl cut")?
-                    .try_into()
-                    .unwrap(),
-            );
+            let ttl = u32::from_be_bytes(m.get(e + 4..e + 8).ok_or("ttl cut")?.try_into().unwrap());
             let len = be16(m, e + 8)? as usize;
             let data = m.get(e + 10..e + 10 + len).ok_or("rdata cut")?.to_vec();
             secs[s].push(Rr {
@@ -389,7 +390,10 @@ fn flags_in_query() {
         let mut q = Q::new("www.example.", A);
         q.flags = 0x0100 | f;
         let r = run(&mut s, Transport::Udp, &q.wire()).expect("reply");
-        println!("query flags {:#06x} -> reply flags {:#06x}", q.flags, r.flags);
+        println!(
+            "query flags {:#06x} -> reply flags {:#06x}",
+            q.flags, r.flags
+        );
         assert_eq!(r.flags & 0x0040, 0, "Z must be zero");
         assert_eq!(r.flags & 0x0020, 0, "AD must not be set");
         assert_eq!(r.flags & 0x0080, 0, "RA");
@@ -404,7 +408,12 @@ fn flags_in_query() {
 fn question_case_preserved() {
     let mut s = server();
     example(&mut s);
-    for qn in ["WwW.ExAmPlE.", "NOPE.EXAMPLE.", "x.WILD.example.", "Sub.Example."] {
+    for qn in [
+        "WwW.ExAmPlE.",
+        "NOPE.EXAMPLE.",
+        "x.WILD.example.",
+        "Sub.Example.",
+    ] {
         let q = Q::new(qn, A);
         let r = run(&mut s, Transport::Udp, &q.wire()).expect("reply");
         assert_eq!(r.question.len(), 1);
@@ -433,11 +442,7 @@ fn qclass_any() {
     let mut q = Q::new("www.example.", A);
     q.qclass = 255;
     let r = run(&mut s, Transport::Udp, &q.wire()).expect("reply");
-    println!(
-        "QCLASS ANY: rcode {} answers {}",
-        r.rcode(),
-        r.answer.len()
-    );
+    println!("QCLASS ANY: rcode {} answers {}", r.rcode(), r.answer.len());
 }
 
 /// RFC 4035 3.1.4.1: DS at a delegation point is answered from the parent.
@@ -450,8 +455,12 @@ fn ds_at_a_cut_is_answered_from_the_parent() {
     let mut s = server();
     let z = example(&mut s);
     let o = name("sub.example.");
-    let ds = [0x30, 0x39, 8, 2, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32];
-    s.add_record(z, rec(&o, DS, 3600, &ds)).expect("DS at the cut is accepted");
+    let ds = [
+        0x30, 0x39, 8, 2, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
+        21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32,
+    ];
+    s.add_record(z, rec(&o, DS, 3600, &ds))
+        .expect("DS at the cut is accepted");
     let r = run(&mut s, Transport::Udp, &Q::new("sub.example.", DS).wire()).expect("reply");
     println!(
         "DS at cut: rcode {} aa {} answer {:?} authority {:?}",
@@ -475,7 +484,8 @@ fn ds_at_a_held_child_apex_is_answered_from_the_parent() {
     let z = example(&mut s);
     let child = name("child.example.");
     let ns = name("ns1.example.");
-    s.add_record(z, rec(&child, NS, 3600, &ns)).expect("the cut");
+    s.add_record(z, rec(&child, NS, 3600, &ns))
+        .expect("the cut");
     s.add_zone(
         &child,
         1,
@@ -489,14 +499,25 @@ fn ds_at_a_held_child_apex_is_answered_from_the_parent() {
         },
     )
     .expect("the child zone");
-    let ds = [0x30, 0x39, 8, 2, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32];
+    let ds = [
+        0x30, 0x39, 8, 2, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
+        21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32,
+    ];
     s.add_record(z, rec(&child, DS, 3600, &ds))
         .expect("the parent holds the DS at the child's apex");
     let r = run(&mut s, Transport::Udp, &Q::new("child.example.", DS).wire()).expect("reply");
     assert!(r.answer.iter().any(|x| x.kind == DS));
     assert!(r.aa());
-    let soa = run(&mut s, Transport::Udp, &Q::new("child.example.", SOA).wire()).expect("reply");
-    assert!(soa.answer.iter().any(|x| x.kind == SOA), "other TYPEs from the child");
+    let soa = run(
+        &mut s,
+        Transport::Udp,
+        &Q::new("child.example.", SOA).wire(),
+    )
+    .expect("reply");
+    assert!(
+        soa.answer.iter().any(|x| x.kind == SOA),
+        "other TYPEs from the child"
+    );
 }
 
 /// CNAME to a name in no zone held here: the CNAME, NOERROR, AA set.
@@ -564,11 +585,25 @@ fn root_zone() {
     let mut s = server();
     let root = name(".");
     let z = s
-        .add_zone(&root, 1, 86400, &soa("a.root-servers.net.", 86400), rec(&root, NS, 518400, &name("a.root-servers.net.")))
+        .add_zone(
+            &root,
+            1,
+            86400,
+            &soa("a.root-servers.net.", 86400),
+            rec(&root, NS, 518400, &name("a.root-servers.net.")),
+        )
         .unwrap();
-    s.add_record(z, rec(&name("com."), NS, 172800, &name("a.gtld.com."))).unwrap();
-    s.add_record(z, rec(&name("a.gtld.com."), A, 172800, &[192, 5, 6, 30])).unwrap();
-    for (qn, qt) in [(".", SOA), ("com.", NS), ("www.com.", A), ("nope.", A), (".", A)] {
+    s.add_record(z, rec(&name("com."), NS, 172800, &name("a.gtld.com.")))
+        .unwrap();
+    s.add_record(z, rec(&name("a.gtld.com."), A, 172800, &[192, 5, 6, 30]))
+        .unwrap();
+    for (qn, qt) in [
+        (".", SOA),
+        ("com.", NS),
+        ("www.com.", A),
+        ("nope.", A),
+        (".", A),
+    ] {
         let r = run(&mut s, Transport::Udp, &Q::new(qn, qt).wire()).unwrap();
         println!(
             "{qn} {qt}: rcode {} aa {} an {:?} ns {:?} ar {:?}",
@@ -579,7 +614,8 @@ fn root_zone() {
             r.additional.iter().map(|x| x.kind).collect::<Vec<_>>()
         );
     }
-    s.add_record(z, rec(&name("*."), TXT, 60, b"\x01w")).unwrap();
+    s.add_record(z, rec(&name("*."), TXT, 60, b"\x01w"))
+        .unwrap();
     let r = run(&mut s, Transport::Udp, &Q::new("nope.", TXT).wire()).unwrap();
     assert_eq!(r.rcode(), 0);
     assert_eq!(r.answer.len(), 1);
@@ -597,7 +633,9 @@ fn data_types_from_256_are_held_and_tkey_is_not() {
     let mut s = server();
     let z = example(&mut s);
     let o = name("t.example.");
-    let caa = [0u8, 5, b'i', b's', b's', b'u', b'e', b'c', b'a', b'.', b'o', b'r', b'g'];
+    let caa = [
+        0u8, 5, b'i', b's', b's', b'u', b'e', b'c', b'a', b'.', b'o', b'r', b'g',
+    ];
     let mut refused = vec![];
     for kind in [256u16, 257, 32768, 65280] {
         let r = s.add_record(z, rec(&o, kind, 60, &caa));
@@ -607,7 +645,10 @@ fn data_types_from_256_are_held_and_tkey_is_not() {
         }
     }
     assert!(refused.is_empty(), "data TYPEs refused: {refused:?}");
-    assert!(s.add_record(z, rec(&o, 249, 60, &[1, 2, 3])).is_err(), "TKEY");
+    assert!(
+        s.add_record(z, rec(&o, 249, 60, &[1, 2, 3])).is_err(),
+        "TKEY"
+    );
     let r = run(&mut s, Transport::Udp, &Q::new("t.example.", 257).wire()).unwrap();
     assert_eq!(r.answer.iter().filter(|x| x.kind == 257).count(), 1);
 }
@@ -621,9 +662,15 @@ fn a_dname_is_in_the_answer_once() {
     let mut s = server();
     let z = example(&mut s);
     let o = name("d.example.");
-    s.add_record(z, rec(&o, DNAME, 600, &name("example."))).unwrap();
+    s.add_record(z, rec(&o, DNAME, 600, &name("example.")))
+        .unwrap();
     for qtype in [DNAME, 255] {
-        let r = run(&mut s, Transport::Udp, &Q::new("d.d.example.", qtype).wire()).expect("reply");
+        let r = run(
+            &mut s,
+            Transport::Udp,
+            &Q::new("d.d.example.", qtype).wire(),
+        )
+        .expect("reply");
         let dnames = r.answer.iter().filter(|x| x.kind == DNAME).count();
         assert_eq!(dnames, 1, "the DNAME RR is in the answer {dnames} times");
     }
@@ -688,7 +735,13 @@ fn rand_zones(r: &mut Rng, s: &mut Server<Heap>) -> Vec<(Vec<u8>, u16, u16, u32,
         let ns = name(&format!("ns.{origin}"));
         let minimum = *r.pick(&[0u32, 60, 300, 0x8000_0001]);
         let soa_ttl = *r.pick(&[30u32, 600, 3600]);
-        if let Ok(z) = s.add_zone(&o, 1, soa_ttl, &soa(&format!("ns.{origin}"), minimum), rec(&o, NS, 3600, &ns)) {
+        if let Ok(z) = s.add_zone(
+            &o,
+            1,
+            soa_ttl,
+            &soa(&format!("ns.{origin}"), minimum),
+            rec(&o, NS, 3600, &ns),
+        ) {
             zs.push((z, origin.to_string()));
             added.push((lower(&o), SOA, 1, soa_ttl, vec![]));
             added.push((lower(&o), NS, 1, 3600, ns.clone()));
@@ -730,27 +783,54 @@ fn rand_zones(r: &mut Rng, s: &mut Server<Heap>) -> Vec<(Vec<u8>, u16, u16, u32,
 }
 
 fn rand_query(r: &mut Rng) -> (Vec<u8>, Q) {
-    let origin = *r.pick(&["example.", "sub.example.", "test.", "deep.a.test.", "other.org.", "blocked.org.", "."]);
+    let origin = *r.pick(&[
+        "example.",
+        "sub.example.",
+        "test.",
+        "deep.a.test.",
+        "other.org.",
+        "blocked.org.",
+        ".",
+    ]);
     let qn = rand_name(r, origin);
-    let mut q = Q::new(&qn, *r.pick(&[A, AAAA, CNAME, MX, NS, TXT, SOA, DNAME, 255, 253, 254, 99, 0, 41, 65280, DS]));
+    let mut q = Q::new(
+        &qn,
+        *r.pick(&[
+            A, AAAA, CNAME, MX, NS, TXT, SOA, DNAME, 255, 253, 254, 99, 0, 41, 65280, DS,
+        ]),
+    );
     q.qname = rand_case(r, &q.qname);
     q.id = r.below(65536) as u16;
     // Random flags: opcode mostly 0, RD/CD/AD/Z random.
-    let op = if r.below(10) == 0 { r.below(16) as u16 } else { 0 };
+    let op = if r.below(10) == 0 {
+        r.below(16) as u16
+    } else {
+        0
+    };
     q.flags = (op << 11) | (r.below(0x800) as u16 & 0x07f0);
     q.qclass = *r.pick(&[1u16, 1, 1, 1, 3, 4, 255, 254, 0]);
     q.opt = match r.below(4) {
         0 => None,
         1 => Some((*r.pick(&[0u16, 512, 1232, 4096, 65535]), 0, vec![])),
         2 => Some((1232, 0x8000, vec![0, 10, 0, 8, 1, 2, 3, 4, 5, 6, 7, 8])),
-        _ => Some((1232, (r.below(3) as u32) << 16 | (r.below(2) as u32) << 15, vec![])),
+        _ => Some((
+            1232,
+            (r.below(3) as u32) << 16 | (r.below(2) as u32) << 15,
+            vec![],
+        )),
     };
     (q.wire(), q)
 }
 
 /// Checks one reply against the query; returns a description of what is
 /// wrong.
-fn check(q: &Q, qw: &[u8], on: Transport, out: &[u8], zone: &[(Vec<u8>, u16, u16, u32, Vec<u8>)]) -> Result<(), String> {
+fn check(
+    q: &Q,
+    qw: &[u8],
+    on: Transport,
+    out: &[u8],
+    zone: &[(Vec<u8>, u16, u16, u32, Vec<u8>)],
+) -> Result<(), String> {
     let m = parse(out)?;
     let limit = match on {
         Transport::Tcp => 65535,
@@ -785,7 +865,11 @@ fn check(q: &Q, qw: &[u8], on: Transport, out: &[u8], zone: &[(Vec<u8>, u16, u16
     }
     // OPT iff query had OPT.
     if q.opt.is_some() != m.opt().is_some() {
-        return Err(format!("OPT presence: query {} reply {}", q.opt.is_some(), m.opt().is_some()));
+        return Err(format!(
+            "OPT presence: query {} reply {}",
+            q.opt.is_some(),
+            m.opt().is_some()
+        ));
     }
     if m.additional.iter().filter(|x| x.kind == OPT).count() > 1 {
         return Err("two OPT".into());
@@ -802,7 +886,10 @@ fn check(q: &Q, qw: &[u8], on: Transport, out: &[u8], zone: &[(Vec<u8>, u16, u16
         }
         let version = (qttl >> 16) & 0xff;
         if version != 0 && m.full_rcode() != 16 {
-            return Err(format!("version {version} without BADVERS: {}", m.full_rcode()));
+            return Err(format!(
+                "version {version} without BADVERS: {}",
+                m.full_rcode()
+            ));
         }
     }
     let opcode = (q.flags >> 11) & 0xf;
@@ -826,14 +913,23 @@ fn check(q: &Q, qw: &[u8], on: Transport, out: &[u8], zone: &[(Vec<u8>, u16, u16
                 return Err("TTL sign bit".into());
             }
             for y in sec.iter() {
-                if x.kind != OPT && lower(&x.owner) == lower(&y.owner) && x.kind == y.kind && x.class == y.class && x.ttl != y.ttl {
+                if x.kind != OPT
+                    && lower(&x.owner) == lower(&y.owner)
+                    && x.kind == y.kind
+                    && x.class == y.class
+                    && x.ttl != y.ttl
+                {
                     return Err(format!("RRset TTLs differ in section {si}"));
                 }
             }
         }
         for (i, x) in sec.iter().enumerate() {
             for y in sec.iter().skip(i + 1) {
-                if lower(&x.owner) == lower(&y.owner) && x.kind == y.kind && x.data == y.data && x.kind != OPT {
+                if lower(&x.owner) == lower(&y.owner)
+                    && x.kind == y.kind
+                    && x.data == y.data
+                    && x.kind != OPT
+                {
                     return Err(format!("duplicate RR in section {si}"));
                 }
             }
@@ -843,35 +939,53 @@ fn check(q: &Q, qw: &[u8], on: Transport, out: &[u8], zone: &[(Vec<u8>, u16, u16
     if rc == 5 && m.aa() {
         return Err("AA on REFUSED".into());
     }
-    if opcode == 0 && rc == 0 && m.answer.is_empty() && !m.authority.is_empty() && m.authority.iter().all(|x| x.kind == NS) && m.aa() {
+    if opcode == 0
+        && rc == 0
+        && m.answer.is_empty()
+        && !m.authority.is_empty()
+        && m.authority.iter().all(|x| x.kind == NS)
+        && m.aa()
+    {
         return Err("AA on a referral".into());
     }
     // RFC 8020 / 1034 4.3.2: a name that owns data, or has data below it,
     // is never NXDOMAIN when nothing was followed.
     if opcode == 0 && rc == 3 && m.answer.is_empty() {
         let qn = lower(&q.qname);
-        let exists = zone.iter().any(|z| z.0 == qn || (z.0.len() > qn.len() && z.0.ends_with(&qn) && {
-            // label boundary
-            let cut = z.0.len() - qn.len();
-            let mut at = 0;
-            let mut ok = false;
-            while at < z.0.len() {
-                if at == cut { ok = true; break; }
-                at += z.0[at] as usize + 1;
-            }
-            ok
-        }));
+        let exists = zone.iter().any(|z| {
+            z.0 == qn
+                || (z.0.len() > qn.len() && z.0.ends_with(&qn) && {
+                    // label boundary
+                    let cut = z.0.len() - qn.len();
+                    let mut at = 0;
+                    let mut ok = false;
+                    while at < z.0.len() {
+                        if at == cut {
+                            ok = true;
+                            break;
+                        }
+                        at += z.0[at] as usize + 1;
+                    }
+                    ok
+                })
+        });
         if exists {
             return Err("NXDOMAIN for a name that exists".into());
         }
     }
     // Negative answers carry an SOA.
-    if opcode == 0 && (rc == 3 || (rc == 0 && m.answer.is_empty() && m.authority.iter().all(|x| x.kind != NS))) && !m.tc() {
+    if opcode == 0
+        && (rc == 3 || (rc == 0 && m.answer.is_empty() && m.authority.iter().all(|x| x.kind != NS)))
+        && !m.tc()
+    {
         let blocked_out = lower(&q.qname).ends_with(&name("blocked.org."));
         if !blocked_out {
             let soas: Vec<_> = m.authority.iter().filter(|x| x.kind == SOA).collect();
             if soas.len() != 1 {
-                return Err(format!("negative rcode {rc} without one SOA (authority {:?})", m.authority.iter().map(|x| x.kind).collect::<Vec<_>>()));
+                return Err(format!(
+                    "negative rcode {rc} without one SOA (authority {:?})",
+                    m.authority.iter().map(|x| x.kind).collect::<Vec<_>>()
+                ));
             }
             let s = soas[0];
             let min = u32::from_be_bytes(s.data[s.data.len() - 4..].try_into().unwrap());
@@ -892,8 +1006,16 @@ fn check(q: &Q, qw: &[u8], on: Transport, out: &[u8], zone: &[(Vec<u8>, u16, u16
             let owner = lower(&x.owner);
             for z in zone {
                 if z.0 == owner && z.1 == x.kind && z.1 != SOA {
-                    if !m.answer.iter().any(|y| lower(&y.owner) == owner && y.kind == z.1 && lower_data(z.1, &y.data) == lower_data(z.1, &z.4)) {
-                        return Err(format!("RRset {:?}/{} incomplete in answer", String::from_utf8_lossy(&owner), z.1));
+                    if !m.answer.iter().any(|y| {
+                        lower(&y.owner) == owner
+                            && y.kind == z.1
+                            && lower_data(z.1, &y.data) == lower_data(z.1, &z.4)
+                    }) {
+                        return Err(format!(
+                            "RRset {:?}/{} incomplete in answer",
+                            String::from_utf8_lossy(&owner),
+                            z.1
+                        ));
                     }
                 }
             }
@@ -917,7 +1039,10 @@ fn lower_data(kind: u16, d: &[u8]) -> Vec<u8> {
 
 #[test]
 fn random_queries_against_random_zones() {
-    let seed: u64 = std::env::var("AUDIT_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(0x9e37_79b9_7f4a_7c15);
+    let seed: u64 = std::env::var("AUDIT_SEED")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0x9e37_79b9_7f4a_7c15);
     let mut r = Rng(seed);
     let mut failures: std::collections::BTreeMap<String, (usize, String)> = Default::default();
     let mut dropped = std::collections::BTreeMap::<String, usize>::new();
@@ -928,7 +1053,11 @@ fn random_queries_against_random_zones() {
         let zone = rand_zones(&mut r, &mut s);
         for _ in 0..200 {
             let (qw, q) = rand_query(&mut r);
-            let on = if r.below(4) == 0 { Transport::Tcp } else { Transport::Udp };
+            let on = if r.below(4) == 0 {
+                Transport::Tcp
+            } else {
+                Transport::Udp
+            };
             let mut out = vec![0; 70000];
             match s.answer(on, &qw, &mut out, Ask::Never) {
                 Outcome::Reply { length } => {
@@ -985,7 +1114,11 @@ fn random_octets_no_panic() {
         }
         // QR clear so it is answered.
         qw[2] &= 0x7f;
-        let on = if r.below(4) == 0 { Transport::Tcp } else { Transport::Udp };
+        let on = if r.below(4) == 0 {
+            Transport::Tcp
+        } else {
+            Transport::Udp
+        };
         let mut out = vec![0; 70000];
         match s.answer(on, &qw, &mut out, Ask::Never) {
             Outcome::Reply { length } => {
@@ -1028,9 +1161,17 @@ fn rdata_with_a_compression_pointer_is_refused() {
     let mut s = server();
     let z = example(&mut s);
     for (owner, kind, data) in [
-        ("mail.example.", MX, vec![0u8, 10, 3, b'm', b'x', b'2', 0xc0, 13]),
+        (
+            "mail.example.",
+            MX,
+            vec![0u8, 10, 3, b'm', b'x', b'2', 0xc0, 13],
+        ),
         ("alias.example.", CNAME, vec![0xc0u8, 13]),
-        ("d.example.", DNAME, vec![6u8, b't', b'a', b'r', b'g', b'e', b't', 0xc0, 13]),
+        (
+            "d.example.",
+            DNAME,
+            vec![6u8, b't', b'a', b'r', b'g', b'e', b't', 0xc0, 13],
+        ),
         ("sub.example.", NS, vec![3u8, b'n', b's', b'9', 0xc0, 13]),
     ] {
         let o = name(owner);

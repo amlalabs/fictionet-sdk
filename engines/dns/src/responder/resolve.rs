@@ -170,7 +170,11 @@ impl<M: Memory> Server<M> {
             None => true,
             Some(o) => o.version() == 0,
         };
-        let rcode = if q.whole & !version_ok { BADVERS } else { NOTIMP };
+        let rcode = if q.whole & !version_ok {
+            BADVERS
+        } else {
+            NOTIMP
+        };
         let reply = Reply {
             rcode,
             ..Reply::empty(q.opt_present)
