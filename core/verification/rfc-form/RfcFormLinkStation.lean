@@ -176,9 +176,11 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       Arp.RequestSpacing (((q.asked.filter (·.1 = target)).map (·.2)) ++ [t]) ∧
       q' = { q with asked := q.asked ++ [(target, t)], clock := t }
   /-
-  RFC deadline: the flush mechanism's timeout binds the send too. IP's
-  datagram goes to the hardware address of an entry that is not out of date
-  (`State.fresh`); an entry past its timeout is flushed, not used (R4-L18).
+  The flush mechanism's timeout binds the send too. IP's datagram goes to
+  the hardware address of an entry that is not out of date (`State.fresh`);
+  an entry past its timeout is flushed, not used. The flush is a timer's
+  event (tagged `rfc_trigger timer Ev.flush` on `flush_not_early`), and
+  `stale_send_refused` shows the send refused past the timeout.
   -/
   /-
   RFC 1122, verbatim:

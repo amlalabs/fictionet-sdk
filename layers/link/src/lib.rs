@@ -1009,6 +1009,9 @@ impl<M: Memory> Link<M> {
         cast: LinkCast,
         data: &'b [u8],
     ) -> Arrival<ToIp<&'b [u8]>, Device> {
+        if self.sent_here(from, kind, cast) {
+            return Arrival::Done;
+        }
         let Some(input) = input_of(kind, cast, data) else {
             if kind == ARP {
                 self.arp_frame(data);
@@ -1022,6 +1025,15 @@ impl<M: Memory> Link<M> {
             }
         }
         Arrival::Up(ToIp::Packet(input))
+    }
+
+    /// Whether a frame from `from` of type `kind` addressed as `cast` is a
+    /// multicast IPv4 packet this link sent, which RFC 1112 section 7.3
+    /// keeps from IP: "The local network module must not deliver up any
+    /// multicast packets that were transmitted from that module".
+    #[inline]
+    fn sent_here(&self, from: [u8; 6], kind: u16, cast: LinkCast) -> bool {
+        matches!(cast, LinkCast::Multicast) && (kind == IPV4) && (from == self.address)
     }
 
     /// IP's IPv6 packet in `out`, behind the header, goes to the neighbour
