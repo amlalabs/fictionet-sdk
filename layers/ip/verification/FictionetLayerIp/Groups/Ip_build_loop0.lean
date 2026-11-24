@@ -5,6 +5,7 @@ public import FictionetLayerIp.Groups.Cidr6
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.LENGTH_MAX
 public import FictionetLayerIp.Groups.v6_MTU_MIN
+public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.Config
 public import FictionetLayerIp.Groups.multicast_is_reportable_group4
 public import FictionetLayerIp.Groups.mld_ALL_NODES
@@ -199,29 +200,38 @@ def Ip.build
           LENGTH_MAX)
         then ok none
         else
-          if config.any_ip
+          let emtu_r ←
+            if config.mtu > 576#usize
+            then ok config.mtu
+            else ok 576#usize
+          let l ← memory.layout limits
+          let i2 ← l.data_max + v4.HEADER
+          if (limits.slots = 0#usize) || (i2 < emtu_r)
           then ok none
           else
-            let b1 ← Ip.addrs_valid memoryMemoryInst addrs4 addrs6
-            if b1
-            then
-              let o ← Ip.new memoryMemoryInst config limits arenas
-              match o with
-              | none => ok none
-              | some ip =>
-                let (ip1, ok1) ←
-                  Ip.build_loop0 memoryMemoryInst addrs4 ip true 0#usize
-                let (ip2, ok2) ←
-                  Ip.build_loop1 memoryMemoryInst addrs6 ip1 ok1 0#usize
-                let (ip3, ok3) ←
-                  Ip.build_loop2 memoryMemoryInst groups4 ip2 ok2 0#usize
-                let (ip4, ok4) ←
-                  Ip.build_loop3 memoryMemoryInst groups6 ip3 ok3 0#usize
-                if ok4
-                then
-                  let ip5 ← Ip.configured memoryMemoryInst ip4
-                  ok (some ip5)
-                else ok none
-            else ok none
+            if config.any_ip
+            then ok none
+            else
+              let b1 ← Ip.addrs_valid memoryMemoryInst addrs4 addrs6
+              if b1
+              then
+                let o ← Ip.new memoryMemoryInst config limits arenas
+                match o with
+                | none => ok none
+                | some ip =>
+                  let (ip1, ok1) ←
+                    Ip.build_loop0 memoryMemoryInst addrs4 ip true 0#usize
+                  let (ip2, ok2) ←
+                    Ip.build_loop1 memoryMemoryInst addrs6 ip1 ok1 0#usize
+                  let (ip3, ok3) ←
+                    Ip.build_loop2 memoryMemoryInst groups4 ip2 ok2 0#usize
+                  let (ip4, ok4) ←
+                    Ip.build_loop3 memoryMemoryInst groups6 ip3 ok3 0#usize
+                  if ok4
+                  then
+                    let ip5 ← Ip.configured memoryMemoryInst ip4
+                    ok (some ip5)
+                  else ok none
+              else ok none
 
 end fictionet_layer_ip

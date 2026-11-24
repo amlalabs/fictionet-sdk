@@ -112,6 +112,7 @@ public import FictionetLayerIp.Groups.Ip_addrs_valid_loop0_loop0
 public import FictionetLayerIp.Groups.Ip_configured
 public import FictionetLayerIp.Groups.Ip_build_loop0
 public import FictionetLayerIp.Groups.Ip_max_sizes4
+public import FictionetLayerIp.Groups.reasm_Reassembly_expired
 public import FictionetLayerIp.Groups.v6_cut
 public import FictionetLayerIp.Groups.v6_Report6
 public import FictionetLayerIp.Groups.v6_ICMP6
@@ -125,8 +126,8 @@ public import FictionetLayerIp.Groups.v4_ICMP
 public import FictionetLayerIp.Groups.v4_Cast4
 public import FictionetLayerIp.Groups.v4_Host_any_ip_ours4
 public import FictionetLayerIp.Groups.v4_broadcast_of
-public import FictionetLayerIp.Groups.reasm_Reassembly_expired
 public import FictionetLayerIp.Groups.reasm_Reassembly_recount_loop
+public import FictionetLayerIp.Groups.reasm_same_key
 public import FictionetLayerIp.Groups.v6_refused
 public import FictionetLayerIp.Groups.v4_report
 public import FictionetLayerIp.Groups.v4_taken
@@ -157,7 +158,6 @@ public import FictionetLayerIp.Groups.reasm_Reassembly_hold
 public import FictionetLayerIp.Groups.reasm_Reassembly_unit_mut
 public import FictionetLayerIp.Groups.v6_REASSEMBLY_MS
 public import FictionetLayerIp.Groups.reasm_Reassembly_first_free_loop
-public import FictionetLayerIp.Groups.reasm_same_key
 public import FictionetLayerIp.Groups.reasm_Reassembly_mark_ecn
 public import FictionetLayerIp.Groups.reasm_Reassembly_ends
 public import FictionetLayerIp.Groups.reasm_all_marked_tail_loop
