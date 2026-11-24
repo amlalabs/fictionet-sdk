@@ -730,6 +730,10 @@ pub struct Client<B, M: Memory, const OFFERS: usize, const OUT: usize> {
     discover_destination: u32,
     known_tried: bool,
     discover_sent: bool,
+    /// A DHCPNAK has refused a remembered address. It stays set: RFC 2131
+    /// section 3.2 step 3, "If the client receives a DHCPNAK message, it
+    /// cannot reuse its remembered network address", and the client keeps
+    /// no list of the addresses refused, so it never reboots again.
     reboot_rejected: bool,
     inform_address: Option<u32>,
     previous_address: Option<u32>,
@@ -1127,7 +1131,14 @@ fn spans_inside(
 /// on its own and the fallback part; room for six outputs; and a
 /// collection time within [`LIMIT`].
 fn sound(config: &ClientConfig, out: usize) -> bool {
+    // RFC 2131 section 4.4.4: a known server is "the address of a DHCP
+    // server" the client may unicast to, a host address.
+    let known = match config.known_server {
+        Some(s) => host_address(s),
+        None => true,
+    };
     identity_sound(config)
+        & known
         & (config.maximum_size >= 576)
         & (config.request_attempts != 0)
         & fresh_identifiers(config.transaction_identifiers)
@@ -1257,7 +1268,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
     /// (RFC 2131 section 4.4.5), the retransmission and choice moments only
     /// with no candidate lease being checked.
     pub fn wake(&self) -> Option<u64> {
-        let w = Time::earliest(self.lease_wake(), self.inform_wake());
+        let w = self.lease_wake();
         let at = match &self.candidate {
             Some(l) => Time::earliest(w, moment(l.expires)),
             None => Time::earliest(w, self.idle_wake()),
@@ -1281,14 +1292,6 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
                 _ => moment(l.expires),
             },
             None => None,
-        }
-    }
-
-    /// The moment an INFORM exchange gives up, while INFORMING.
-    fn inform_wake(&self) -> Option<Time> {
-        match self.phase {
-            Phase::Informing => Some(Time(self.started_at + 60000)),
-            _ => None,
         }
     }
 
@@ -1528,6 +1531,14 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
         self.push(Output::Send(send));
     }
 
+    /// `emitClient` for a message whose 'xid' the client selected for it
+    /// alone (RFC 2131 Table 5: DHCPDECLINE and DHCPRELEASE).
+    fn emit_selected(&mut self, kind: Kind, xid: u32) {
+        let mut send = self.message(kind);
+        send.xid = xid;
+        self.push(Output::Send(send));
+    }
+
     /// `scheduleRetry`: the recommended backoff, sampled now.
     fn schedule_retry<E: Entropy>(&mut self, entropy: &E) {
         let attempt = if self.tries == 0 { 0 } else { self.tries - 1 };
@@ -1579,15 +1590,23 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
 
     /// `newTransaction`.
     fn new_transaction<E: Entropy>(&mut self, entropy: &E) {
+        let xid = self.select_xid(entropy);
+        self.xid = xid;
+        self.request_at = self.now;
+        self.tries = 1;
+    }
+
+    /// An 'xid' the client selects (RFC 2131 section 4.1): the next
+    /// sequential one after the last it selected since it started, when
+    /// identifiers are sequential, else a random word.
+    fn select_xid<E: Entropy>(&mut self, entropy: &E) -> u32 {
         let xid = match self.transaction_sequence() {
             Some(previous) => previous.wrapping_add(1),
             None => entropy.word(self.entropy_index),
         };
-        self.xid = xid;
         self.last_xid = Some(xid);
         self.entropy_index += 1;
-        self.request_at = self.now;
-        self.tries = 1;
+        xid
     }
 
     /// The previous identifier when identifiers are sequential.
@@ -1607,10 +1626,15 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
     }
 
     /// `startClient`.
+    /// Every start draws a new initial 'xid' (RFC 2131 section 4.1: "a
+    /// client may choose a different, random initial 'xid' each time the
+    /// client is rebooted, and subsequently use sequential 'xid's until the
+    /// next reboot").
     fn start<E: Entropy>(&mut self, entropy: &E) {
         self.started_at = self.now;
         self.clear_offers();
         self.choose_at = None;
+        self.last_xid = None;
         self.new_transaction(entropy);
         match self.reboot_address() {
             Some(address) => {
@@ -1818,10 +1842,15 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
     }
 
     /// A DISCOVER retransmission with a new identifier carries the seconds
-    /// since the start; every one goes to the limited broadcast address.
+    /// since the start and leaves no offer of the old identifier (RFC 2131
+    /// section 4.4.1: an offer whose 'xid' "does not match the 'xid' of the
+    /// most recent DHCPDISCOVER message" is discarded); every one goes to
+    /// the limited broadcast address.
     fn prepare_discover(&mut self, old_xid: u32) {
         if self.xid != old_xid {
             self.discover_secs = self.elapsed();
+            self.clear_offers();
+            self.choose_at = None;
         }
         self.discover_destination = BROADCAST;
     }
@@ -1942,11 +1971,10 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
 
     /// `timerKind` once neither the lease nor the candidate has expired.
     fn timer_after_expiry(&self, candidate: bool, t2: bool, t1: bool) -> Option<Timer> {
+        // RFC 2131 section 4.4.5 and Figure 5: BOUND moves to RENEWING at
+        // T1, and only RENEWING moves to REBINDING at T2.
         match self.phase {
             Phase::Bound => {
-                if t2 {
-                    return Some(Timer::Rebind);
-                }
                 if t1 {
                     return Some(Timer::Renew);
                 }
@@ -1954,11 +1982,6 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
             Phase::Renewing => {
                 if t2 {
                     return Some(Timer::Rebind);
-                }
-            }
-            Phase::Informing => {
-                if self.started_at + 60000 <= self.now {
-                    return Some(Timer::GiveUp);
                 }
             }
             _ => {}
@@ -1988,7 +2011,10 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
             Phase::Requesting => self.retry_or_give_up(),
             Phase::Rebooting => self.retry_or_give_up(),
             Phase::Informing => {
-                if self.tries >= 4 {
+                // RFC 2131 section 4.4.3: "60 seconds or 4 tries", taken at
+                // a retransmission moment.
+                let due = (self.tries >= 4) | (self.started_at + 60000 <= self.now);
+                if due & self.broadcast_tried() {
                     Some(Timer::GiveUp)
                 } else {
                     Some(Timer::Retry)
@@ -2004,11 +2030,29 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
     }
 
     fn retry_or_give_up(&self) -> Option<Timer> {
-        if self.config.request_attempts <= self.tries {
+        if (self.config.request_attempts <= self.tries) & self.broadcast_tried() {
             Some(Timer::GiveUp)
         } else {
             Some(Timer::Retry)
         }
+    }
+
+    /// Whether this exchange has sent to the limited broadcast address: the
+    /// client gives up only then (RFC 2131 section 4.4.4: "If the client
+    /// receives no response to DHCP messages sent to the IP address of a
+    /// known DHCP server, the DHCP client reverts to using the IP broadcast
+    /// address"). A retransmission always broadcasts (`known_tried`); the
+    /// first DHCPREQUEST of REQUESTING goes where the DHCPDISCOVER went, the
+    /// first message of the other exchanges to the known server if any.
+    fn broadcast_tried(&self) -> bool {
+        let first = match self.phase {
+            Phase::Requesting => self.discover_destination == BROADCAST,
+            _ => match self.config.known_server {
+                Some(_) => false,
+                None => true,
+            },
+        };
+        self.known_tried | first
     }
 
     /// One `ClientTimer` step, or `false` when no timer is due or the due
@@ -2039,13 +2083,14 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
         }
         match timer {
             Timer::Choose => {
+                // With no acceptable offer the client waits for the next
+                // retransmission moment (RFC 2131 section 4.1: the backoff
+                // sets the delay between retransmissions).
                 let row = self.first_acceptable();
                 if row < OFFERS {
                     self.choose(entropy, row);
                 } else {
-                    self.clear_offers();
                     self.choose_at = None;
-                    self.retry(entropy);
                 }
             }
             Timer::Start => self.start(entropy),
@@ -2221,6 +2266,12 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
             Some(s) => s,
             None => return None,
         };
+        // RFC 2131 section 4.1: "DHCP clients MUST use the IP address
+        // provided in the 'server identifier' option for any unicast
+        // requests to the DHCP server", so it must be a host address.
+        if !host_address(server) {
+            return None;
+        }
         if !usable(yiaddr, facts.mask) {
             return None;
         }
@@ -2428,7 +2479,6 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
         self.lease = Some(lease);
         self.candidate = None;
         self.next_at = None;
-        self.reboot_rejected = false;
         self.notice(Notice::Initialized(configuration));
     }
 
@@ -2574,7 +2624,6 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
         self.chosen = None;
         self.clear_offers();
         self.choose_at = None;
-        self.reboot_rejected = false;
         self.notice(Notice::Initialized(configuration));
         self.push(Output::AnnounceAddress(address));
         match self.previous_address {
@@ -2593,17 +2642,21 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
             Some(l) => (l.configuration.address, l.server),
             None => (0, 0),
         };
-        self.emit(Kind::Decline(address, server));
+        let xid = self.select_xid(entropy);
+        self.emit_selected(Kind::Decline(address, server), xid);
         self.restart(entropy, 10000);
     }
 
-    /// `bootClient`.
+    /// `bootClient`. A saved lease is rebooted only when its times are in
+    /// order (RFC 2131 section 4.4.5: "T1 MUST be earlier than T2, which,
+    /// in turn, MUST be earlier than the time at which the client's lease
+    /// will expire") and no DHCPNAK has refused a remembered address.
     fn boot<E: Entropy>(&mut self, entropy: &E, saved: Option<Lease<B>>) {
         self.last_xid = None;
         self.restart(entropy, 0);
         match saved {
             Some(l) => {
-                if !self.reboot_rejected {
+                if times_ok(l.t1, l.t2, l.expires) & !self.reboot_rejected {
                     self.phase = Phase::InitReboot;
                     self.remembered = Some(l);
                     self.next_at = Some(self.now);
@@ -2619,20 +2672,23 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
         self.inform_address = Some(address);
         self.started_at = self.now;
         self.known_tried = false;
+        self.last_xid = None;
         self.new_transaction(entropy);
         self.emit(Kind::Inform(address));
         self.schedule_retry(entropy);
     }
 
-    /// `releaseClient`.
-    fn release(&mut self) {
+    /// `releaseClient`. The DHCPRELEASE carries an 'xid' the client selects
+    /// (RFC 2131 Table 5).
+    fn release<E: Entropy>(&mut self, entropy: &E) {
         let lease = self.lease.take();
         let lease = match lease {
             Some(l) => l,
             None => return,
         };
         let address = lease.configuration.address;
-        self.emit(Kind::Release(address, lease.server));
+        let xid = self.select_xid(entropy);
+        self.emit_selected(Kind::Release(address, lease.server), xid);
         self.release_ahead = self.outputs.len();
         self.phase = Phase::Stopped;
         self.remembered = None;
@@ -2823,7 +2879,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
             }
             Command::Release => match &self.lease {
                 Some(_) => {
-                    self.release();
+                    self.release(entropy);
                     Answer::Consumed
                 }
                 None => Answer::Refused,

@@ -76,7 +76,8 @@ def Client.start
       MemoryInst { self with started_at := self.now }
   let self2 ←
     Client.new_transaction coreconvertAsRefBSliceU8Inst corecloneCloneInst
-      MemoryInst EntropyInst { self1 with choose_at := none } entropy
+      MemoryInst EntropyInst { self1 with choose_at := none, last_xid := none }
+      entropy
   let o ←
     Client.reboot_address coreconvertAsRefBSliceU8Inst corecloneCloneInst
       MemoryInst self2

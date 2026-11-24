@@ -47,6 +47,7 @@ def Client.start_inform
         self
           with
           phase := Phase.Informing,
+          last_xid := none,
           started_at := self.now,
           known_tried := false,
           inform_address := (some address)
