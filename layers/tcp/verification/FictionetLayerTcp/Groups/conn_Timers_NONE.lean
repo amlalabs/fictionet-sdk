@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_Timers
+public import FictionetLayerTcp.Groups.conn_KeepAlive
 public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Repair
@@ -68,6 +69,7 @@ def arrive.Conn.close_row
         owes := (¬ b),
         ack_owed := false,
         changed := true,
+        keep_alive_owed := conn.KeepAlive.No,
         cold_mask := i1,
         timers := conn.Timers.NONE,
         send := { self.send with fin := conn.Fin.None },

@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_Fin
+public import FictionetLayerTcp.Groups.conn_KeepAlive
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
@@ -58,6 +59,7 @@ def arrive.Conn.listen_again
         with
         state := conn.State.Listen,
         ack_owed := false,
+        keep_alive_owed := conn.KeepAlive.No,
         cold_mask := i1,
         timers := conn.Timers.NONE,
         send := { self.send with buffer := r, fin := conn.Fin.None },

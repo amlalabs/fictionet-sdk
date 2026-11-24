@@ -8,6 +8,7 @@ public import FictionetLayerTcp.Groups.conn_Nagle
 public import FictionetLayerTcp.Groups.conn_Opened
 public import FictionetLayerTcp.Groups.conn_RetransLimits
 public import FictionetLayerTcp.Groups.conn_Idle
+public import FictionetLayerTcp.Groups.conn_KeepAlive
 public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
@@ -75,6 +76,7 @@ def user.Conn.reset_settings
         with
         nagle := conn.Nagle.On,
         idle := conn.Idle.Off,
+        keep_alive_owed := conn.KeepAlive.No,
         ack_delay_ms := 0#u64,
         keep_alive_ms := seq.FAR,
         user_timeout_ms := seq.FAR,

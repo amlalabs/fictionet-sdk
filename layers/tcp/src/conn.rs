@@ -1371,6 +1371,23 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         )
     }
 
+    /// Cold check near the lifted sequence ceiling (`seq::LIMIT`) so opening
+    /// the receive window never crosses `LIMIT - 1`.
+    #[cold]
+    #[inline(never)]
+    const fn window_offered_near_limit(&self, kept: u64, room: u64) -> u64 {
+        if self
+            .recv
+            .next
+            .saturating_add(min64(room, 65535u64 << self.agreed.receive_shift))
+            < crate::seq::LIMIT - 1
+        {
+            room
+        } else {
+            kept
+        }
+    }
+
     /// RCV.WND as the next segment offers it, before scaling (RFC 9293
     /// section 3.8.6.2.2, the receiver's SWS avoidance): the window that
     /// keeps RCV.NXT + RCV.WND where it was, "until the reduction
@@ -1383,13 +1400,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if room == kept {
             return kept;
         }
-        if (room >= kept + self.update_step())
-            & (self
-                .recv
-                .next
-                .saturating_add(min64(room, 65535u64 << self.agreed.receive_shift))
-                < crate::seq::LIMIT - 1)
-        {
+        if room >= kept + self.update_step() {
+            if self.recv.next >= crate::seq::LIMIT - (1u64 << 31) {
+                return self.window_offered_near_limit(kept, room);
+            }
             room
         } else {
             kept

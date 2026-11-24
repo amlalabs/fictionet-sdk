@@ -1105,7 +1105,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.close_row();
             return;
         }
-        if !self.retrans.r1_advised & (elapsed >= self.retrans.r1_ms) {
+        if !self.retrans.r1_advised & (elapsed >= self.retrans.r1_ms) & !zwp_answered {
             self.retrans.r1_advised = true;
             self.retrans.negative_advice_owed = true;
             let enabled = self.reports.enabled;

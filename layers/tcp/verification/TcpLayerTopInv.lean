@@ -773,6 +773,45 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-! ## Group 2 (`NotBeforeInv`): Timer lower bounds & `timers.wake` exactness -/
 
+/-- Exact keep-alive deadline computed by `layers/tcp/src/alive.rs::arm_idle`. -/
+def keepAliveDeadline {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
+  let eligible : Bool := match row.state with
+    | .Established | .CloseWait | .FinWait2 => true
+    | _ => false
+  let owed : Bool := match row.keep_alive_owed with
+    | .Owed => true
+    | .No => false
+  if row.keep_alive_ms = seq.FAR ∨ eligible = false ∨ row.send.max ≠ row.send.una ∨ owed = true
+  then seq.FAR.val
+  else
+    let byIdle := min (row.keep_alive_from.val + row.keep_alive_ms.val) seq.FAR.val
+    if 0 < row.probes_unanswered.val then
+      max byIdle
+        (min (row.keep_alive_from.val + max row.rtt.rto.val row.rtt_config.minimum.val) seq.FAR.val)
+    else byIdle
+
+/-- Exact user-timeout deadline computed by `layers/tcp/src/alive.rs::user_timeout_deadline`. -/
+def userTimeoutDeadline {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
+  let inactive : Bool := match row.state with
+    | .Closed | .Listen => true
+    | _ => false
+  let synState : Bool := match row.state with
+    | .SynSent | .SynReceived => true
+    | _ => false
+  let answered : Bool := match row.probe_answered with
+    | .Yes => true
+    | .No => false
+  if row.user_timeout_ms = seq.FAR ∨ inactive = true
+  then seq.FAR.val
+  else if row.send.window = 0#u64 ∧ answered = true ∧ synState = false
+  then seq.FAR.val
+  else if row.send.una.val < row.send.max.val then
+    min (row.outstanding_since.val + row.user_timeout_ms.val) seq.FAR.val
+  else if row.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.probes_unanswered.val then
+    max (min (row.last_heard.val + row.user_timeout_ms.val) seq.FAR.val)
+        (min (row.keep_alive_from.val + max row.rtt.rto.val row.rtt_config.minimum.val) seq.FAR.val)
+  else seq.FAR.val
+
 /-- Whether a row's idle timer (`keep_alive` or `user_timeout`) is validly armed,
 matching `layers/tcp/src/alive.rs` (`arm_idle` / `user_timeout_deadline`). -/
 def IdleEligibleOrUserTimeoutActive {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
@@ -823,6 +862,17 @@ structure NotBeforeInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow
     row.timers.idle ≠ seq.FAR →
     IdleEligibleOrUserTimeoutActive row ∧
     ∃ t_arm, t_arm ≤ row.now.val ∧ t_arm < row.timers.idle.val
+  idle_deadlines_exact : ∀ i row, SlotSome mem s i row →
+    row.timers.idle.val = min row.keep_alive_at.val row.user_timeout_at.val ∧
+    (row.idle = conn.Idle.Off →
+      row.keep_alive_at = seq.FAR ∧
+      row.user_timeout_at = seq.FAR ∧
+      row.keep_alive_owed = conn.KeepAlive.No) ∧
+    (row.idle = conn.Idle.On →
+      row.keep_alive_at.val = keepAliveDeadline row ∧
+      row.user_timeout_at.val = userTimeoutDeadline row)
+  rtt_min_floor : ∀ i row, SlotSome mem s i row →
+    1000 ≤ row.rtt_config.minimum.val
   timers_wake_eq : ∀ i row, SlotSome mem s i row →
     row.timers.wake.val =
       min row.timers.retransmit.val
