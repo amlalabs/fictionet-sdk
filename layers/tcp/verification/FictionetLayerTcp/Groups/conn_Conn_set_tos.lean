@@ -35,8 +35,9 @@ def conn.Conn.set_tos
   assemble.Run)) (self : conn.Conn B E) (tos : Std.U8) :
   Result (conn.Conn B E)
   := do
+  let i ← lift (tos &&& 252#u8)
   conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-    coreconvertAsMutESliceRunInst { self with tos }
+    coreconvertAsMutESliceRunInst { self with tos := i }
 
 end fictionet_layer_tcp
