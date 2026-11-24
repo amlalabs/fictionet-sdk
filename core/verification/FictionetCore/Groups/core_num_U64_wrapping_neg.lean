@@ -24,6 +24,6 @@ namespace fictionet_core
     Visibility: public -/
 @[rust_fun "core::num::{u64}::wrapping_neg"]
 def core.num.U64.wrapping_neg (self : Std.U64) : Result Std.U64 := do
-  ok (Std.U64.wrapping_sub 0#u64 self)
+  ok (core.num.U64.wrapping_sub 0#u64 self)
 
 end fictionet_core

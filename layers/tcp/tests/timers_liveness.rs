@@ -1,0 +1,1369 @@
+//! Liveness and timer timing over whole connection lifetimes: two hosts on
+//! a lossy wire with a one-way delay, driven only by the wakes they report.
+//! Each run checks that no host asks to be polled at a time it then does
+//! nothing at (a busy poll), and the tests check that the connection makes
+//! progress or ends when the RFCs say it must.
+#![allow(missing_docs, clippy::pedantic, clippy::nursery)]
+
+use fictionet_layer_tcp::{
+    Arenas, Config, Conn, Ends, FAR, Memory, NO_RESET, Owed, RESETS, Run, State, Syns, Tcp, layout,
+    runs_for,
+};
+use fictionet_proto_tcp::segment::Network;
+
+struct Heap;
+
+impl Memory for Heap {
+    type Buffer = Vec<u8>;
+    type Runs = Vec<Run>;
+    type Rows = Vec<Conn<Vec<u8>, Vec<Run>>>;
+    type Owed = Vec<Owed>;
+}
+
+type Host = Tcp<Heap>;
+
+fn made(receive_bytes: usize, send_bytes: usize, seed: u32) -> Host {
+    let runs = runs_for(receive_bytes.max(send_bytes));
+    let config = Config {
+        connections: 1,
+        receive_bytes,
+        send_bytes,
+        runs,
+        resets: RESETS,
+    };
+    let need = layout(&config);
+    let rows = (0..need.rows)
+        .map(|_| {
+            Conn::closed(
+                vec![0; need.receive_bytes],
+                vec![0; need.send_bytes],
+                vec![Run::EMPTY; need.runs],
+                vec![Run::EMPTY; need.runs],
+            )
+        })
+        .collect();
+    let arenas = Arenas {
+        rows,
+        owed: vec![NO_RESET; need.owed],
+    };
+    let mut key = [0; 32];
+    key[..4].copy_from_slice(&seed.to_le_bytes());
+    Tcp::new(&config, arenas, key).expect("the arenas fit the layout")
+}
+
+const A: u32 = 0x0a00_0001;
+const B: u32 = 0x0a00_0002;
+const AB: Network = Network::V4 {
+    source: A,
+    destination: B,
+};
+const BA: Network = Network::V4 {
+    source: B,
+    destination: A,
+};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Dir {
+    AtoB,
+    BtoA,
+}
+
+/// A segment as seen on the wire.
+#[derive(Clone, Debug)]
+struct Seen {
+    t: u64,
+    dir: Dir,
+    flags: u8,
+    seq: u32,
+    ack: u32,
+    window: u16,
+    len: usize,
+    dropped: bool,
+}
+
+impl Seen {
+    fn of(t: u64, dir: Dir, bytes: &[u8]) -> Self {
+        let off = (bytes[12] >> 4) as usize * 4;
+        Self {
+            t,
+            dir,
+            flags: bytes[13],
+            seq: u32::from_be_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]),
+            ack: u32::from_be_bytes([bytes[8], bytes[9], bytes[10], bytes[11]]),
+            window: u16::from_be_bytes([bytes[14], bytes[15]]),
+            len: bytes.len() - off,
+            dropped: false,
+        }
+    }
+    fn syn(&self) -> bool {
+        self.flags & 0x02 != 0
+    }
+    fn fin(&self) -> bool {
+        self.flags & 0x01 != 0
+    }
+    #[allow(dead_code)]
+    fn rst(&self) -> bool {
+        self.flags & 0x04 != 0
+    }
+}
+
+/// Two hosts, a wire with a fixed one-way delay, and what crossed it.
+struct World {
+    a: Host,
+    b: Host,
+    now: u64,
+    delay: u64,
+    flight: Vec<(u64, Dir, Vec<u8>)>,
+    log: Vec<Seen>,
+    /// Every wake a host reported, with the time it was reported at.
+    wakes: Vec<(u64, u64, u64)>,
+    /// Extra delay up to this, drawn per segment (reordering).
+    jitter: u64,
+    /// Percent of segments delivered twice.
+    dup: u64,
+    /// Percent of delivered segments marked CE.
+    ce: u64,
+    /// When set, CE marks only segments going this way.
+    ce_only: Option<Dir>,
+    rng: Rng,
+    /// Clock jumps to a host's wake after which nothing moved.
+    spurious: u64,
+    jumps: u64,
+    /// Which timer a spurious jump was for.
+    spurious_kind: std::collections::BTreeMap<String, u64>,
+    /// Segments delivered: (time, direction, seq, length incl. SYN/FIN).
+    delivered: Vec<(u64, Dir, u32, u32)>,
+}
+
+#[derive(Debug)]
+enum Stop {
+    /// Nothing left to happen: both wakes FAR and nothing in flight.
+    Quiet(#[allow(dead_code)] u64),
+    /// Reached the end time.
+    End,
+    /// A host asked for a poll at or before `now` and a poll at `now` did nothing.
+    Busy(u64, u64, u64),
+}
+
+impl World {
+    fn new(receive_bytes: usize, send_bytes: usize, delay: u64) -> Self {
+        Self {
+            a: made(receive_bytes, send_bytes, 1000),
+            b: made(receive_bytes, send_bytes, 900_000),
+            now: 0,
+            delay,
+            flight: Vec::new(),
+            log: Vec::new(),
+            wakes: Vec::new(),
+            jitter: 0,
+            dup: 0,
+            ce: 0,
+            ce_only: None,
+            rng: Rng(7),
+            spurious: 0,
+            jumps: 0,
+            spurious_kind: Default::default(),
+            delivered: Vec::new(),
+        }
+    }
+
+    fn when(&mut self) -> u64 {
+        let j = if self.jitter > 0 {
+            self.rng.below(self.jitter + 1)
+        } else {
+            0
+        };
+        self.now + self.delay + j
+    }
+
+    fn put(&mut self, dir: Dir, bytes: &[u8]) {
+        let t = self.when();
+        self.flight.push((t, dir, bytes.to_vec()));
+        if self.dup > 0 && self.rng.below(100) < self.dup {
+            let t = self.when();
+            self.flight.push((t, dir, bytes.to_vec()));
+        }
+    }
+
+    /// B listens on 80, A opens to it at `now`.
+    fn open(&mut self) {
+        self.b.rows[0]
+            .open_passive(80, fictionet_layer_tcp::Bound::Any)
+            .unwrap();
+        let ends = Ends {
+            network: AB,
+            local_port: 10000,
+            remote_port: 80,
+        };
+        self.a.connect(0, ends, self.now).unwrap();
+    }
+
+    /// Pulls everything both hosts owe at `self.now`, putting it in flight
+    /// unless `drop` says it is lost, and delivers everything due by now.
+    /// Answers whether anything moved.
+    fn pass(&mut self, drop: &mut dyn FnMut(&Seen, &World) -> bool) -> bool {
+        let mut moved = false;
+        let mut out = vec![0u8; 70000];
+        loop {
+            let mut any = false;
+            // Deliveries due.
+            let now = self.now;
+            let mut i = 0;
+            while i < self.flight.len() {
+                if self.flight[i].0 <= now {
+                    let (_, dir, bytes) = self.flight.remove(i);
+                    let ce = self.ce > 0
+                        && self.ce_only.is_none_or(|d| d == dir)
+                        && self.rng.below(100) < self.ce;
+                    {
+                        let sn = Seen::of(now, dir, &bytes);
+                        let l = sn.len as u32 + u32::from(sn.syn()) + u32::from(sn.fin());
+                        self.delivered.push((now, dir, sn.seq, l));
+                    }
+                    match dir {
+                        Dir::AtoB => {
+                            let _ = self.b.take_with_ce(&AB, &bytes, Syns::Taken, ce, now);
+                        }
+                        Dir::BtoA => {
+                            let _ = self.a.take_with_ce(&BA, &bytes, Syns::Taken, ce, now);
+                        }
+                    }
+                    any = true;
+                } else {
+                    i += 1;
+                }
+            }
+            while let Some((n, net)) = self.a.pull(&mut out, now) {
+                assert_eq!(net, AB);
+                let mut s = Seen::of(now, Dir::AtoB, &out[..n]);
+                s.dropped = drop(&s, self);
+                if !s.dropped {
+                    self.put(Dir::AtoB, &out[..n]);
+                }
+                self.log.push(s);
+                any = true;
+            }
+            while let Some((n, net)) = self.b.pull(&mut out, now) {
+                assert_eq!(net, BA);
+                let mut s = Seen::of(now, Dir::BtoA, &out[..n]);
+                s.dropped = drop(&s, self);
+                if !s.dropped {
+                    self.put(Dir::BtoA, &out[..n]);
+                }
+                self.log.push(s);
+                any = true;
+            }
+            if !any {
+                return moved;
+            }
+            moved = true;
+        }
+    }
+
+    /// Runs until `end`, moving the clock only to the next wake or delivery.
+    fn run(&mut self, end: u64, drop: &mut dyn FnMut(&Seen, &World) -> bool) -> Stop {
+        let mut idle_passes = 0;
+        let mut jumped_to_host = false;
+        let mut kind = String::new();
+        let mut kind_a = false;
+        loop {
+            let moved = self.pass(drop);
+            if jumped_to_host {
+                self.jumps += 1;
+                if !moved {
+                    self.spurious += 1;
+                    *self.spurious_kind.entry(kind.clone()).or_default() += 1;
+                    if kind.contains("unsent=true hold=true wnd0=false")
+                        && std::env::var("SPUR").is_ok()
+                    {
+                        let r = if kind_a {
+                            &self.a.rows[0]
+                        } else {
+                            &self.b.rows[0]
+                        };
+                        eprintln!("spurdump {}", dump(r));
+                    }
+                }
+            }
+            jumped_to_host = false;
+            let wa = self.a.earliest();
+            let wb = self.b.earliest();
+            self.wakes.push((self.now, wa, wb));
+            let wf = self.flight.iter().map(|f| f.0).min().unwrap_or(FAR);
+            let w = wa.min(wb).min(wf);
+            if w <= self.now {
+                if moved {
+                    idle_passes = 0;
+                } else {
+                    idle_passes += 1;
+                    if idle_passes > 3 {
+                        return Stop::Busy(self.now, wa, wb);
+                    }
+                }
+                continue;
+            }
+            idle_passes = 0;
+            if w == FAR {
+                return Stop::Quiet(self.now);
+            }
+            if w > end {
+                self.now = end;
+                return Stop::End;
+            }
+            jumped_to_host = wa.min(wb) == w && wf > w;
+            if jumped_to_host {
+                kind_a = wa == w;
+                let r = if wa == w {
+                    &self.a.rows[0]
+                } else {
+                    &self.b.rows[0]
+                };
+                let t = r.timers;
+                kind = format!(
+                    "{:?}:{}{}{}{}{} ka_owed={:?} outst={} unsent={} hold={} wnd0={} nagle={:?}",
+                    r.state,
+                    if t.retransmit == w { "rtx " } else { "" },
+                    if t.persist == w { "persist " } else { "" },
+                    if t.ack == w { "ack " } else { "" },
+                    if t.idle == w {
+                        if r.keep_alive_at == w {
+                            "keepalive "
+                        } else {
+                            "usertimeout "
+                        }
+                    } else {
+                        ""
+                    },
+                    if t.time_wait == w { "tw " } else { "" },
+                    r.keep_alive_owed,
+                    r.send.max > r.send.una,
+                    r.unsent() > 0,
+                    r.ecn.timer_hold,
+                    r.send.window == 0,
+                    r.nagle
+                );
+            }
+            self.now = w;
+        }
+    }
+
+    fn sent(&self, dir: Dir) -> impl Iterator<Item = &Seen> {
+        self.log.iter().filter(move |s| s.dir == dir)
+    }
+}
+
+fn never(_: &Seen, _: &World) -> bool {
+    false
+}
+
+/// A connected pair at time 1000, with a one-way delay of 10 ms.
+fn connected(receive_bytes: usize, send_bytes: usize) -> World {
+    let mut w = World::new(receive_bytes, send_bytes, 10);
+    w.now = 1000;
+    w.open();
+    let stop = w.run(1100, &mut never);
+    assert!(
+        !matches!(stop, Stop::Busy(..)),
+        "busy during handshake: {stop:?}"
+    );
+    assert_eq!(w.a.rows[0].state, State::Established);
+    assert_eq!(w.b.rows[0].state, State::Established);
+    w
+}
+
+fn timeline(w: &World, dir: Dir) -> String {
+    w.sent(dir)
+        .map(|s| {
+            format!(
+                "t={} f={:02x} seq={} ack={} win={} len={}{}",
+                s.t,
+                s.flags,
+                s.seq,
+                s.ack,
+                s.window,
+                s.len,
+                if s.dropped { " DROPPED" } else { "" }
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+// ---------------------------------------------------------------------------
+// Baselines: things the RFCs fix, which the stack should already meet.
+// ---------------------------------------------------------------------------
+
+/// RFC 6298 (2.1), (5.5), (5.7) and RFC 9293 MUST-23: SYN retransmissions
+/// at 1 s, then doubling; data after a SYN timeout starts at RTO 3 s.
+#[test]
+fn lost_syns_back_off_and_data_starts_at_three_seconds() {
+    let mut w = World::new(4096, 4096, 10);
+    w.now = 1000;
+    w.open();
+    let mut syns = 0;
+    let stop = w.run(20_000, &mut |s: &Seen, _| {
+        if s.dir == Dir::AtoB && s.syn() {
+            syns += 1;
+            syns <= 2
+        } else {
+            false
+        }
+    });
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    let times: Vec<u64> = w.sent(Dir::AtoB).filter(|s| s.syn()).map(|s| s.t).collect();
+    assert_eq!(times, vec![1000, 2000, 4000], "{}", timeline(&w, Dir::AtoB));
+    assert_eq!(w.a.rows[0].state, State::Established);
+    assert_eq!(w.a.rows[0].rto_ms(), 3000, "RFC 6298 (5.7)");
+}
+
+/// A peer that goes silent with data outstanding: retransmissions back off
+/// to the cap, never earlier than one RTO, and R2 (180 s) ends it.
+#[test]
+fn silent_peer_with_data_outstanding_is_closed_by_r2() {
+    let mut w = connected(4096, 4096);
+    let t0 = w.now;
+    w.a.rows[0].send(&[1; 100]).unwrap();
+    let stop = w.run(t0 + 3_600_000, &mut |s: &Seen, _| s.dir == Dir::AtoB);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    assert_eq!(w.a.rows[0].state, State::Closed);
+    let times: Vec<u64> = w
+        .sent(Dir::AtoB)
+        .filter(|s| s.len > 0)
+        .map(|s| s.t)
+        .collect();
+    let gaps: Vec<u64> = times.windows(2).map(|p| p[1] - p[0]).collect();
+    for g in &gaps {
+        assert!(*g >= 1000 && *g <= 60_000, "gap {g}: {gaps:?}");
+    }
+    let closed_at = w.wakes.iter().rev().find(|x| x.1 == FAR).map(|x| x.0);
+    eprintln!("data times {times:?} gaps {gaps:?} closed by {closed_at:?}");
+}
+
+/// Lost FIN and lost final ACK: LAST-ACK retransmits its FIN, the TIME-WAIT
+/// side answers it and restarts 2 MSL; both end.
+#[test]
+fn lost_fin_and_lost_last_ack_both_end() {
+    let mut w = connected(4096, 4096);
+    w.a.rows[0].close().unwrap();
+    let mut dropped_fin = false;
+    let mut dropped_last_ack = 0;
+    let stop = w.run(w.now + 50, &mut |s: &Seen, _| {
+        if s.dir == Dir::AtoB && s.fin() && !dropped_fin {
+            dropped_fin = true;
+            return true;
+        }
+        false
+    });
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    let stop = w.run(w.now + 10_000, &mut never);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    assert_eq!(w.a.rows[0].state, State::FinWait2);
+    assert_eq!(w.b.rows[0].state, State::CloseWait);
+    w.b.rows[0].close().unwrap();
+    let stop = w.run(w.now + 600_000, &mut |s: &Seen, _| {
+        if s.dir == Dir::AtoB && !s.fin() && s.len == 0 && dropped_last_ack < 3 {
+            dropped_last_ack += 1;
+            return true;
+        }
+        false
+    });
+    assert!(matches!(stop, Stop::Quiet(_)), "{stop:?}");
+    assert_eq!(w.a.rows[0].state, State::Closed);
+    assert_eq!(w.b.rows[0].state, State::Closed);
+}
+
+/// Simultaneous close with the first FINs lost: CLOSING, then TIME-WAIT on
+/// both sides, then both end at 2 MSL.
+#[test]
+fn simultaneous_close_with_loss_ends() {
+    let mut w = connected(4096, 4096);
+    w.a.rows[0].close().unwrap();
+    w.b.rows[0].close().unwrap();
+    let mut fins = 0;
+    let stop = w.run(w.now + 600_000, &mut |s: &Seen, _| {
+        if s.fin() && fins < 2 {
+            fins += 1;
+            return true;
+        }
+        false
+    });
+    assert!(matches!(stop, Stop::Quiet(_)), "{stop:?}");
+    assert_eq!(w.a.rows[0].state, State::Closed);
+    assert_eq!(w.b.rows[0].state, State::Closed);
+}
+
+// ---------------------------------------------------------------------------
+// Zero windows.
+// ---------------------------------------------------------------------------
+
+/// The receiver never reads: the sender probes and stays open for hours
+/// while the probes are answered (MUST-37), with no busy poll.
+#[test]
+fn zero_window_answered_for_hours_stays_open() {
+    let mut w = connected(2048, 16384);
+    w.a.rows[0].send(&[1; 16384]).unwrap();
+    let stop = w.run(w.now + 4 * 3_600_000, &mut never);
+    assert!(matches!(stop, Stop::End), "{stop:?}");
+    assert_eq!(w.a.rows[0].state, State::Established);
+    let probes: Vec<u64> = w
+        .sent(Dir::AtoB)
+        .filter(|s| s.len > 0)
+        .map(|s| s.t)
+        .collect();
+    assert!(probes.len() > 10);
+}
+
+/// The receiver reads after its window closed, and the window update it
+/// sends is lost: the sender's probes must still find the open window.
+#[test]
+fn zero_window_with_lost_window_update_recovers() {
+    let mut w = connected(2048, 16384);
+    w.a.rows[0].send(&[1; 16384]).unwrap();
+    let stop = w.run(w.now + 5_000, &mut never);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    let got = w.b.rows[0].receive_queue();
+    assert!(got > 0);
+    w.b.rows[0].consume(got);
+    let t_read = w.now;
+    let mut lost = false;
+    let stop = w.run(w.now + 600_000, &mut |s: &Seen, _| {
+        if s.dir == Dir::BtoA && !lost && s.window > 0 {
+            lost = true;
+            return true;
+        }
+        false
+    });
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    let first_new = w
+        .sent(Dir::AtoB)
+        .find(|s| s.t > t_read && s.len > 1)
+        .map(|s| s.t);
+    assert!(
+        first_new.is_some_and(|t| t <= t_read + 61_000),
+        "read at {t_read}, first full segment after: {first_new:?}\n{}",
+        timeline(&w, Dir::AtoB)
+    );
+}
+
+/// The receiver never reads and the sender then closes: the FIN sits in
+/// front of a zero window and the receiver answers every retransmission
+/// of it. RFC 9293 3.8.6.1 (MUST-37): "As long as the receiving TCP peer
+/// continues to send acknowledgments in response to the probe segments,
+/// the sending TCP peer MUST allow the connection to stay open".
+#[test]
+fn fin_into_answered_zero_window_stays_open() {
+    let mut w = connected(2048, 16384);
+    w.a.rows[0].send(&[1; 2048]).unwrap();
+    let stop = w.run(w.now + 5_000, &mut never);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    assert_eq!(w.a.rows[0].send_queue(), 0, "all 2048 acknowledged");
+    assert_eq!(w.b.rows[0].receive_queue(), 2048);
+    w.a.rows[0].close().unwrap();
+    let t_close = w.now;
+    let stop = w.run(w.now + 3_600_000, &mut never);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    let answered = w
+        .sent(Dir::BtoA)
+        .filter(|s| s.t > t_close && s.window == 0)
+        .count();
+    eprintln!(
+        "A:\n{}\nB:\n{}",
+        tail(&timeline(&w, Dir::AtoB), 40),
+        tail(&timeline(&w, Dir::BtoA), 20)
+    );
+    assert_eq!(
+        w.a.rows[0].state,
+        State::FinWait1,
+        "closed after {answered} zero-window answers from the peer\n{}",
+        timeline(&w, Dir::AtoB)
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Keep-alives and the user timeout.
+// ---------------------------------------------------------------------------
+
+/// Keep-alives on, peer silent: keep-alives go at the interval and never
+/// close the connection by themselves (MUST-29); no busy poll.
+#[test]
+fn keep_alive_silent_peer_no_user_timeout() {
+    let mut w = connected(4096, 4096);
+    w.a.rows[0].set_keep_alive(10_000);
+    let t0 = w.now;
+    let stop = w.run(t0 + 3_600_000, &mut |s: &Seen, _| s.dir == Dir::AtoB);
+    assert!(matches!(stop, Stop::End), "{stop:?}");
+    let ka: Vec<u64> = w
+        .sent(Dir::AtoB)
+        .filter(|s| s.t > t0)
+        .map(|s| s.t)
+        .collect();
+    assert!(ka.len() > 100, "{ka:?}");
+    assert_eq!(w.a.rows[0].state, State::Established);
+}
+
+/// Keep-alives on and a user timeout: a silent peer is dropped.
+#[test]
+fn keep_alive_silent_peer_with_user_timeout_closes() {
+    let mut w = connected(4096, 4096);
+    w.a.rows[0].set_keep_alive(10_000);
+    w.a.rows[0].set_user_timeout(60_000);
+    let t0 = w.now;
+    let stop = w.run(t0 + 3_600_000, &mut |s: &Seen, _| s.dir == Dir::AtoB);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    assert_eq!(w.a.rows[0].state, State::Closed);
+}
+
+// ---------------------------------------------------------------------------
+// The randomized hunt.
+// ---------------------------------------------------------------------------
+
+struct Rng(u64);
+
+impl Rng {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+    fn below(&mut self, n: u64) -> u64 {
+        self.next() % n
+    }
+}
+
+/// Random loss, random application calls and random settings; after the
+/// loss stops, every byte written must arrive and both ends must finish
+/// closing. No host may ever busy-poll, and no connection may sit with
+/// work to do and no wake.
+#[test]
+fn random_lifetimes_make_progress() {
+    let mut failures = Vec::new();
+    let only: Option<u64> = std::env::var("SEED").ok().map(|v| v.parse().unwrap());
+    let n: u64 = std::env::var("SEEDS")
+        .ok()
+        .map(|v| v.parse().unwrap())
+        .unwrap_or(50);
+    for seed in 1..=n {
+        if only.is_some_and(|o| o != seed) {
+            continue;
+        }
+        if let Err(e) = one_lifetime(seed) {
+            failures.push(format!("seed {seed}: {e}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+}
+
+fn one_lifetime(seed: u64) -> Result<(), String> {
+    let mut rng = Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
+    let rbuf = [1024usize, 2048, 4096, 16384][rng.below(4) as usize];
+    let sbuf = [1024usize, 4096, 16384][rng.below(3) as usize];
+    let delay = [1u64, 10, 100, 400][rng.below(4) as usize];
+    let mut w = World::new(rbuf, sbuf, delay);
+    w.now = match rng.below(4) {
+        0 => 1 + rng.below(1_000_000),
+        1 => (1u64 << 32) - 1 - rng.below(150_000),
+        2 => (5u64 << 32) - 1 - rng.below(150_000),
+        _ => (1u64 << 62) + rng.below(1_000_000),
+    };
+    w.rng = Rng(seed.wrapping_mul(31) | 1);
+    if rng.below(2) == 0 {
+        w.jitter = delay;
+    }
+    if rng.below(3) == 0 {
+        w.dup = 5;
+    }
+    let ecn = rng.below(3) == 0 && std::env::var("NOECN").is_err();
+    if ecn {
+        w.ce = 5;
+    }
+    let mut knobs = Vec::new();
+    w.open();
+    if ecn {
+        w.a.rows[0].set_ecn(true);
+        w.b.rows[0].set_ecn(true);
+        knobs.push("ecn");
+    }
+    if rng.below(2) == 0 {
+        w.a.rows[0].set_timestamps(true);
+        w.b.rows[0].set_timestamps(true);
+        knobs.push("ts");
+    }
+    if rng.below(2) == 0 {
+        w.a.rows[0].set_congestion_control(fictionet_layer_tcp::Algorithm::Cubic);
+        w.b.rows[0].set_congestion_control(fictionet_layer_tcp::Algorithm::Cubic);
+        knobs.push("cubic");
+    }
+    if rng.below(2) == 0 {
+        w.a.rows[0].ack_delay_ms = 200;
+        w.b.rows[0].ack_delay_ms = 200;
+        knobs.push("delack");
+    }
+    if rng.below(3) == 0 {
+        w.a.rows[0].set_nagle_off();
+        knobs.push("nonagle");
+    }
+    if rng.below(3) == 0 {
+        w.a.rows[0].set_keep_alive(1 + rng.below(20_000));
+        w.b.rows[0].set_keep_alive(1 + rng.below(20_000));
+        knobs.push("keepalive");
+    }
+    if rng.below(4) == 0 {
+        w.a.rows[0].set_user_timeout(300_000 + rng.below(300_000));
+        knobs.push("usertimeout");
+    }
+    let noloss = std::env::var("NOLOSS").is_ok();
+    let slow = std::env::var("SLOWREAD").is_ok();
+    let loss = if noloss { 0 } else { rng.below(20) };
+    if noloss {
+        w.dup = 0;
+    }
+    let mut drng = Rng(seed ^ 0xabcdef);
+    let mut lossy = |_: &Seen, _: &World| drng.below(100) < loss;
+    let total_a = 20_000usize;
+    let total_b = if std::env::var("ONEWAY").is_ok() {
+        0
+    } else {
+        5_000usize
+    };
+    let mut wrote_a = 0usize;
+    let mut wrote_b = 0usize;
+    let mut read_b = 0usize;
+    let mut read_a = 0usize;
+    let mut a_closed = false;
+    let mut b_closed = false;
+    let lossy_until = w.now + if slow { 1_500_000 } else { 200_000 };
+    let mut steps = 0;
+    while w.now < lossy_until {
+        steps += 1;
+        let step_end = w.now + 1 + rng.below(3_000);
+        if std::env::var("DBG").is_ok() {
+            eprintln!(
+                "dbg {} A {}\ndbg   B {}",
+                w.now,
+                dump(&w.a.rows[0]),
+                dump(&w.b.rows[0])
+            );
+        }
+        match w.run(step_end, &mut lossy) {
+            Stop::Busy(t, wa, wb) => {
+                return Err(format!(
+                    "busy at {t}: wakes {wa} {wb}; A {:?} B {:?} {knobs:?}",
+                    w.a.rows[0].state, w.b.rows[0].state
+                ));
+            }
+            Stop::Quiet(_) => {
+                let a = &w.a.rows[0];
+                let b = &w.b.rows[0];
+                let live = a.state != State::Closed && b.state != State::Closed;
+                let work = a.send.max > a.send.una
+                    || b.send.max > b.send.una
+                    || (a.unsent() > 0 && b.receive_queue() < 100)
+                    || (b.unsent() > 0 && a.receive_queue() < 100);
+                if live && work {
+                    return Err(format!(
+                        "stuck: both quiet with work at {}\nrowA {}\nrowB {}",
+                        w.now,
+                        dump(a),
+                        dump(b)
+                    ));
+                }
+                w.now = step_end;
+            }
+            _ => {}
+        }
+        if ended(&w) {
+            break;
+        }
+        // Application steps.
+        if wrote_a < total_a && !a_closed && rng.below(2) == 0 {
+            let n = (1 + rng.below(3000) as usize).min(total_a - wrote_a);
+            let data: Vec<u8> = (wrote_a..wrote_a + n).map(|i| i as u8).collect();
+            if let Ok(k) = w.a.rows[0].send(&data) {
+                wrote_a += k;
+            }
+        }
+        if wrote_b < total_b && !b_closed && rng.below(3) == 0 {
+            let n = (1 + rng.below(500) as usize).min(total_b - wrote_b);
+            let data: Vec<u8> = (wrote_b..wrote_b + n).map(|i| (i as u8) ^ 0x55).collect();
+            if let Ok(k) = w.b.rows[0].send(&data) {
+                wrote_b += k;
+            }
+        }
+        if (!slow && rng.below(3) != 0) || (slow && rng.below(150) == 0) {
+            let q = w.b.rows[0].receive_queue();
+            let k = if q == 0 {
+                0
+            } else {
+                1 + rng.below(q as u64) as usize
+            };
+            check_read(&w.b.rows[0], read_b, k, 0)?;
+            w.b.rows[0].consume(k);
+            read_b += k;
+        }
+        if rng.below(2) == 0 {
+            let q = w.a.rows[0].receive_queue();
+            check_read(&w.a.rows[0], read_a, q, 0x55)?;
+            w.a.rows[0].consume(q);
+            read_a += q;
+        }
+        if wrote_a == total_a && !a_closed && rng.below(5) == 0 {
+            a_closed = w.a.rows[0].close().is_ok();
+        }
+        if wrote_b == total_b && !b_closed && rng.below(5) == 0 {
+            b_closed = w.b.rows[0].close().is_ok();
+        }
+        if steps > 100_000 {
+            return Err("too many steps".into());
+        }
+    }
+    if ended(&w) {
+        // An R2 abort under heavy loss is allowed; nothing more to check.
+        eprintln!(
+            "seed outcome: closed in lossy phase {:?} {:?} (loss {loss}%)",
+            w.a.rows[0].reports.close, w.b.rows[0].reports.close
+        );
+        if noloss && std::env::var("SHOW").is_ok() {
+            eprintln!(
+                "knobs {knobs:?}\nrowA {}\nrowB {}\nA:\n{}\nB:\n{}",
+                dump(&w.a.rows[0]),
+                dump(&w.b.rows[0]),
+                tail(&timeline(&w, Dir::AtoB), 40),
+                tail(&timeline(&w, Dir::BtoA), 40)
+            );
+        }
+        return Ok(());
+    }
+    // Loss stops; the apps finish their writes, read everything, close.
+    let mut guard = 0;
+    loop {
+        guard += 1;
+        if guard > 2000 {
+            return Err(format!(
+                "no finish {knobs:?} closed {a_closed} {b_closed}\nrowA {}\nrowB {}\n: A {:?} B {:?} wrote {wrote_a}/{wrote_b} read {read_b}/{read_a} a_sendq {} b_sendq {} reports {:?} {:?}\nA:\n{}\nB:\n{}",
+                dump(&w.a.rows[0]),
+                dump(&w.b.rows[0]),
+                w.a.rows[0].state,
+                w.b.rows[0].state,
+                w.a.rows[0].send_queue(),
+                w.b.rows[0].send_queue(),
+                w.a.rows[0].reports.close,
+                w.b.rows[0].reports.close,
+                tail(&timeline(&w, Dir::AtoB), 20),
+                tail(&timeline(&w, Dir::BtoA), 25)
+            ));
+        }
+        if wrote_a < total_a {
+            let n = (total_a - wrote_a).min(4000);
+            let data: Vec<u8> = (wrote_a..wrote_a + n).map(|i| i as u8).collect();
+            if let Ok(k) = w.a.rows[0].send(&data) {
+                wrote_a += k;
+            }
+        }
+        if wrote_b < total_b {
+            let n = total_b - wrote_b;
+            let data: Vec<u8> = (wrote_b..wrote_b + n).map(|i| (i as u8) ^ 0x55).collect();
+            if let Ok(k) = w.b.rows[0].send(&data) {
+                wrote_b += k;
+            }
+        }
+        let q = w.b.rows[0].receive_queue();
+        check_read(&w.b.rows[0], read_b, q, 0)?;
+        w.b.rows[0].consume(q);
+        read_b += q;
+        let q = w.a.rows[0].receive_queue();
+        check_read(&w.a.rows[0], read_a, q, 0x55)?;
+        w.a.rows[0].consume(q);
+        read_a += q;
+        if wrote_a == total_a && !a_closed {
+            a_closed = w.a.rows[0].close().is_ok();
+        }
+        if wrote_b == total_b && !b_closed {
+            b_closed = w.b.rows[0].close().is_ok();
+        }
+        let before = w.now;
+        let aborted = |w: &World| ended(w);
+        if aborted(&w) {
+            eprintln!("seed outcome: aborted at {} (loss {loss}%)", w.now);
+            return Ok(());
+        }
+        match w.run(w.now + 120_000, &mut never) {
+            Stop::Busy(t, wa, wb) => {
+                return Err(format!(
+                    "busy (no loss) at {t}: wakes {wa} {wb}; A {:?} B {:?} {knobs:?}\nrowA {}\nrowB {}\nA:\n{}\nB:\n{}",
+                    w.a.rows[0].state,
+                    w.b.rows[0].state,
+                    dump(&w.a.rows[0]),
+                    dump(&w.b.rows[0]),
+                    tail(&timeline(&w, Dir::AtoB), 15),
+                    tail(&timeline(&w, Dir::BtoA), 15)
+                ));
+            }
+            Stop::Quiet(_) => {
+                let a = w.a.rows[0].state;
+                let b = w.b.rows[0].state;
+                if ended(&w) {
+                    eprintln!("seed outcome: aborted late");
+                    return Ok(());
+                }
+                if a == State::Closed && b == State::Closed {
+                    if read_b != total_a || read_a != total_b {
+                        return Err(format!(
+                            "closed with read {read_b}/{total_a} and {read_a}/{total_b} reports A {:?} B {:?}\nA:\n{}\nB:\n{}",
+                            w.a.rows[0].reports.close,
+                            w.b.rows[0].reports.close,
+                            tail(&timeline(&w, Dir::AtoB), 25),
+                            tail(&timeline(&w, Dir::BtoA), 25)
+                        ));
+                    }
+                    eprintln!(
+                        "seed outcome: clean at {} spurious {}/{} {:?}",
+                        w.now, w.spurious, w.jumps, knobs
+                    );
+                    if noloss {
+                        let (d1, t1) = worst_ack_delay(&w, Dir::AtoB);
+                        let (d2, t2) = worst_ack_delay(&w, Dir::BtoA);
+                        eprintln!("ackdelay {d1} at {t1} / {d2} at {t2} {knobs:?}");
+                    }
+                    for (k, v) in &w.spurious_kind {
+                        eprintln!("spurkind {v} {k} {knobs:?}");
+                    }
+                    return Ok(());
+                }
+                let a_work = w.a.rows[0].send_queue() > 0;
+                let b_work = w.b.rows[0].send_queue() > 0;
+                if (a_work || b_work) && w.now == before {
+                    return Err(format!(
+                        "stuck: no wake with work left at {}: A {:?} sendq {} B {:?} sendq {}",
+                        w.now,
+                        a,
+                        w.a.rows[0].send_queue(),
+                        b,
+                        w.b.rows[0].send_queue()
+                    ));
+                }
+            }
+            Stop::End => {}
+        }
+    }
+}
+
+fn dump(r: &Conn<Vec<u8>, Vec<Run>>) -> String {
+    format!(
+        "state {:?} now {} owes {} ack_owed {} fin {:?} una {} next {} max {} wnd {} maxwnd {} buf {} unsent {} timers {:?} idle {:?} ka_owed {:?} ka_at {} ut_at {} resend {:?} recov {:?} cwnd {} ecn_hold {} cold {} rto {} plan {:?}",
+        r.state,
+        r.now,
+        r.owes,
+        r.ack_owed,
+        r.send.fin,
+        r.send.una,
+        r.send.next,
+        r.send.max,
+        r.send.window,
+        r.send.max_window,
+        r.send.buffer.len,
+        r.unsent(),
+        r.timers,
+        r.idle,
+        r.keep_alive_owed,
+        r.keep_alive_at,
+        r.user_timeout_at,
+        r.resend,
+        r.congestion.recovery,
+        r.congestion.cwnd,
+        r.ecn.timer_hold,
+        r.cold_mask,
+        r.rto_ms(),
+        r.plan()
+    )
+}
+
+/// The longest time from a segment's delivery to B until B sent an ACK
+/// covering it, over segments that occupy sequence space and lie at or
+/// below what B later acknowledged.
+fn worst_ack_delay(w: &World, to: Dir) -> (u64, u64) {
+    let back = if to == Dir::AtoB {
+        Dir::BtoA
+    } else {
+        Dir::AtoB
+    };
+    let acks: Vec<&Seen> = w
+        .sent(back)
+        .filter(|s| s.flags & 0x10 != 0 && !s.rst())
+        .collect();
+    let mut worst = (0, 0);
+    for &(t, d, seq, len) in &w.delivered {
+        if d != to || len == 0 {
+            continue;
+        }
+        let end = seq.wrapping_add(len);
+        let _ = end;
+        if let Some(a) = acks.iter().find(|a| a.t >= t)
+            && a.t - t > worst.0
+        {
+            worst = (a.t - t, t);
+        }
+    }
+    worst
+}
+
+fn ended(w: &World) -> bool {
+    use fictionet_layer_tcp::CloseReport::{Aborted, UserTimeout};
+    matches!(w.a.rows[0].reports.close, Aborted | UserTimeout)
+        || matches!(w.b.rows[0].reports.close, Aborted | UserTimeout)
+}
+
+fn check_read(row: &Conn<Vec<u8>, Vec<Run>>, from: usize, k: usize, xor: u8) -> Result<(), String> {
+    let (x, y) = row.readable();
+    let all: Vec<u8> = x.iter().chain(y.iter()).copied().take(k).collect();
+    for (i, b) in all.iter().enumerate() {
+        if *b != ((from + i) as u8) ^ xor {
+            return Err(format!("wrong byte at {}", from + i));
+        }
+    }
+    Ok(())
+}
+
+fn tail(s: &str, n: usize) -> String {
+    let lines: Vec<&str> = s.lines().collect();
+    lines[lines.len().saturating_sub(n)..].join("\n")
+}
+
+// ---------------------------------------------------------------------------
+// Reproductions of what the randomized hunt found.
+// ---------------------------------------------------------------------------
+
+/// The receiver keeps its window closed for ten minutes and answers every
+/// probe (MUST-37: the connection stays open), then reads everything. The
+/// sender must now deliver the rest; the answered zero-window time is not a
+/// retransmission stall (RFC 9293 3.8.3 R2, 3.8.6.1 MUST-37).
+#[test]
+fn zero_window_reopened_after_long_answered_period_delivers() {
+    let mut w = connected(2048, 16384);
+    w.a.rows[0].send(&[1; 16384]).unwrap();
+    let stop = w.run(w.now + 600_000, &mut never);
+    assert!(matches!(stop, Stop::End), "{stop:?}");
+    assert_eq!(w.a.rows[0].state, State::Established);
+    let mut read = 0;
+    let mut busy = None;
+    for _ in 0..200 {
+        let q = w.b.rows[0].receive_queue();
+        w.b.rows[0].consume(q);
+        read += q;
+        if let Stop::Busy(t, wa, wb) = w.run(w.now + 5_000, &mut never) {
+            busy = Some((t, wa, wb));
+            break;
+        }
+        if w.a.rows[0].state == State::Closed {
+            break;
+        }
+    }
+    let q = w.b.rows[0].receive_queue();
+    read += q;
+    assert!(
+        busy.is_none() && read == 16384 && w.a.rows[0].state == State::Established,
+        "busy {busy:?}; read {read} of 16384; A {:?} report {:?}\nrowA {}\nA:\n{}\nB:\n{}",
+        w.a.rows[0].state,
+        w.a.rows[0].reports.close,
+        dump(&w.a.rows[0]),
+        tail(&timeline(&w, Dir::AtoB), 12),
+        tail(&timeline(&w, Dir::BtoA), 8)
+    );
+}
+
+/// ECN agreed. B's cwnd is one SMSS after an RTO, its retransmission is
+/// CE-marked, so A echoes ECE on every segment until B sends CWR, which
+/// only goes on new data. B has no more data and closes, while A keeps
+/// sending to B every 500 ms. B's FIN must still go (RFC 3168 6.1.2: "The
+/// sending TCP will then be able to send a new packet only when the
+/// retransmit timer expires"; the peer's FIN must not wait forever).
+#[test]
+fn ece_echo_stream_does_not_hold_fin_forever() {
+    let mut w = World::new(16384, 16384, 10);
+    w.now = 1000;
+    w.open();
+    w.a.rows[0].set_ecn(true);
+    w.b.rows[0].set_ecn(true);
+    let stop = w.run(1100, &mut never);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    assert_eq!(w.b.rows[0].agreed.ecn, fictionet_layer_tcp::Ecn::On);
+    // B's one segment is lost once: the RTO brings cwnd to one SMSS; its
+    // retransmission arrives CE-marked.
+    w.b.rows[0].send(&[2; 100]).unwrap();
+    let mut first = true;
+    let stop = w.run(1050, &mut |s: &Seen, _| {
+        if s.dir == Dir::BtoA && s.len > 0 && first {
+            first = false;
+            return true;
+        }
+        false
+    });
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    w.ce = 100;
+    let stop = w.run(2_100, &mut never);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    w.ce = 0;
+    assert_eq!(w.a.rows[0].receive_queue(), 100);
+    assert!(w.a.rows[0].ecn.ece_owed, "A echoes ECE until CWR");
+    // Send one fresh segment at cwnd == 1 SMSS so a new-window ECE arms timer_hold,
+    // then close immediately: FIN must still leave without waiting forever.
+    w.b.rows[0].send(&[4; 10]).unwrap();
+    w.ce = 100;
+    let stop = w.run(2_200, &mut never);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    w.ce = 0;
+    assert!(
+        w.b.rows[0].ecn.timer_hold,
+        "B holds new packets until its timer expires"
+    );
+    w.b.rows[0].close().unwrap();
+    let t_close = w.now;
+    for _ in 0..240 {
+        w.a.rows[0].send(&[3; 10]).unwrap();
+        let q = w.b.rows[0].receive_queue();
+        w.b.rows[0].consume(q);
+        let stop = w.run(w.now + 500, &mut never);
+        assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    }
+    let fin = w
+        .sent(Dir::BtoA)
+        .find(|s| s.t >= t_close && s.fin())
+        .map(|s| s.t);
+    assert!(
+        fin.is_some(),
+        "B closed at {t_close}; no FIN by {} while A sent every 500 ms; B {:?}\nrowB {}\nA:\n{}\nB:\n{}",
+        w.now,
+        w.b.rows[0].state,
+        dump(&w.b.rows[0]),
+        tail(&timeline(&w, Dir::AtoB), 6),
+        tail(&timeline(&w, Dir::BtoA), 6)
+    );
+}
+
+/// As above, with the window update arriving at the very millisecond the
+/// retransmission timer expires: the expiry goes back to SND.UNA and sets
+/// the persist deadline to now (the window is still zero), then the update
+/// opens the window. The retransmission is then refused at send time (R2
+/// counted from the first probe), and the host's wake stays at now: every
+/// poll does nothing until the next expiry a full RTO (60 s) later.
+#[test]
+fn window_update_at_rto_expiry_does_not_busy_poll() {
+    let mut w = connected(2048, 16384);
+    w.a.rows[0].send(&[1; 16384]).unwrap();
+    let stop = w.run(w.now + 600_000, &mut never);
+    assert!(matches!(stop, Stop::End), "{stop:?}");
+    let rto_at = w.a.rows[0].timers.retransmit;
+    let stop = w.run(rto_at - w.delay, &mut never);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    let q = w.b.rows[0].receive_queue();
+    w.b.rows[0].consume(q);
+    let stop = w.run(rto_at + 1_000, &mut never);
+    assert!(
+        !matches!(stop, Stop::Busy(..)),
+        "{stop:?} (expiry at {rto_at})\nrowA {}",
+        dump(&w.a.rows[0])
+    );
+}
+
+/// With R2 off (MUST-21 lets the application set it to infinity), the same
+/// window opening is not an abort, but nothing goes until the
+/// retransmission timer, backed off to 60 s by the probes, expires.
+#[test]
+fn zero_window_reopened_data_waits_for_backed_off_rto() {
+    let mut w = connected(2048, 16384);
+    w.a.rows[0].set_r2(FAR);
+    w.a.rows[0].send(&[1; 16384]).unwrap();
+    let stop = w.run(w.now + 600_000, &mut never);
+    assert!(matches!(stop, Stop::End), "{stop:?}");
+    // Read just after the next probe is answered.
+    let probe_at = w.a.rows[0].timers.retransmit;
+    let stop = w.run(probe_at + 2 * w.delay + 1, &mut never);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    let q = w.b.rows[0].receive_queue();
+    w.b.rows[0].consume(q);
+    let t_read = w.now;
+    let stop = w.run(w.now + 120_000, &mut never);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    let first = w
+        .sent(Dir::AtoB)
+        .find(|s| s.t > t_read && s.len > 1)
+        .map(|s| s.t - t_read);
+    assert!(
+        first.is_some_and(|d| d <= 1_000),
+        "window opened at {t_read}; first segment with text after {first:?} ms\n{}",
+        tail(&timeline(&w, Dir::AtoB), 6)
+    );
+}
+
+/// The 64-bit millisecond clock near its end: a lost segment sent less
+/// than one RTO before u64::MAX. Its retransmission deadline saturates.
+#[test]
+fn clock_near_u64_max_lost_segment() {
+    let mut w = World::new(4096, 4096, 10);
+    w.now = FAR - 200_000;
+    w.open();
+    let stop = w.run(FAR - 199_000, &mut never);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    assert_eq!(w.a.rows[0].state, State::Established);
+    let stop = w.run(FAR - 500, &mut never);
+    assert!(matches!(stop, Stop::Quiet(_)), "{stop:?}");
+    w.now = FAR - 500;
+    w.a.rows[0].send(&[1; 100]).unwrap();
+    let mut first = true;
+    let stop = w.run(FAR - 2, &mut |s: &Seen, _| {
+        let d = s.dir == Dir::AtoB && s.len > 0 && first;
+        if d {
+            first = false;
+        }
+        d
+    });
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    // The retransmission deadline saturated to FAR (never); the host
+    // reports FAR - 1 because it has unacknowledged data.
+    assert_eq!(w.a.rows[0].timers.retransmit, FAR);
+    assert_eq!(w.a.earliest(), FAR - 1);
+    let stop = w.run(FAR - 1, &mut never);
+    let stop2 = w.run(FAR - 1, &mut never);
+    eprintln!(
+        "at FAR-1: {stop:?} then {stop2:?}; A una<max {}",
+        w.a.rows[0].send.una < w.a.rows[0].send.max
+    );
+}
+
+/// ECN agreed, A's cwnd at one SMSS. A's segment that carries CWR is lost,
+/// so B keeps echoing ECE on everything it sends (RFC 3168 6.1.3), and B
+/// sends a little data every 300 ms. Every ECE segment pushes A's
+/// retransmission timer one RTO further out (`handle_ece`), so the timer
+/// never expires and the lost segment is never sent again while B talks.
+#[test]
+fn ece_echo_stream_does_not_starve_retransmission() {
+    let mut w = World::new(16384, 16384, 10);
+    w.now = 1000;
+    w.open();
+    w.a.rows[0].set_ecn(true);
+    w.b.rows[0].set_ecn(true);
+    let stop = w.run(1100, &mut never);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    // A's first segment is lost: the RTO brings cwnd to one SMSS. Its
+    // retransmission arrives CE-marked, so B echoes ECE.
+    w.a.rows[0].send(&[1; 100]).unwrap();
+    let mut first = true;
+    let stop = w.run(1050, &mut |s: &Seen, _| {
+        let d = s.dir == Dir::AtoB && s.len > 0 && first;
+        if d {
+            first = false;
+        }
+        d
+    });
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    w.ce = 100;
+    w.ce_only = Some(Dir::AtoB);
+    let stop = w.run(2_100, &mut never);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    w.ce = 0;
+    assert!(w.b.rows[0].ecn.ece_owed, "B echoes ECE until CWR");
+    // Let A's hold run out, then A's next segment (with CWR) is lost.
+    let stop = w.run(10_000, &mut never);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    w.a.rows[0].send(&[2; 100]).unwrap();
+    let t_lost = w.now;
+    let mut lost = false;
+    for _ in 0..400 {
+        w.b.rows[0].send(&[3; 10]).unwrap();
+        let q = w.a.rows[0].receive_queue();
+        w.a.rows[0].consume(q);
+        let stop = w.run(w.now + 300, &mut |s: &Seen, _| {
+            let d = s.dir == Dir::AtoB && s.len > 0 && !lost;
+            if d {
+                lost = true;
+            }
+            d
+        });
+        assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    }
+    let sent: Vec<u64> = w
+        .sent(Dir::AtoB)
+        .filter(|s| s.t >= t_lost && s.len > 0)
+        .map(|s| s.t)
+        .collect();
+    assert!(
+        sent.len() >= 2,
+        "A's segment lost at {t_lost}; A's data segments since: {sent:?} by {}; A {:?} report {:?}\nrowA {}\nA:\n{}\nB:\n{}",
+        w.now,
+        w.a.rows[0].state,
+        w.a.rows[0].reports.close,
+        dump(&w.a.rows[0]),
+        tail(&timeline(&w, Dir::AtoB), 4),
+        tail(&timeline(&w, Dir::BtoA), 4)
+    );
+}
+
+/// Simultaneous open with the first SYNs lost on both sides, then data
+/// and a simultaneous close: both end, no busy poll.
+#[test]
+fn simultaneous_open_with_loss_completes() {
+    for drops in 0..4u32 {
+        let mut w = World::new(4096, 4096, 10);
+        w.now = 1000;
+        let ea = Ends {
+            network: AB,
+            local_port: 10000,
+            remote_port: 20000,
+        };
+        let eb = Ends {
+            network: BA,
+            local_port: 20000,
+            remote_port: 10000,
+        };
+        w.a.connect(0, ea, 1000).unwrap();
+        w.b.connect(0, eb, 1000).unwrap();
+        let mut n = 0;
+        let stop = w.run(60_000, &mut |s: &Seen, _| {
+            let d = s.syn() && n < drops;
+            if d {
+                n += 1;
+            }
+            d
+        });
+        assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+        assert_eq!(
+            w.a.rows[0].state,
+            State::Established,
+            "drops {drops}\n{}",
+            timeline(&w, Dir::AtoB)
+        );
+        assert_eq!(w.b.rows[0].state, State::Established, "drops {drops}");
+        w.a.rows[0].send(&[1; 3000]).unwrap();
+        w.b.rows[0].send(&[2; 3000]).unwrap();
+        let stop = w.run(w.now + 10_000, &mut never);
+        assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+        assert_eq!(w.a.rows[0].receive_queue(), 3000);
+        assert_eq!(w.b.rows[0].receive_queue(), 3000);
+        w.a.rows[0].close().unwrap();
+        w.b.rows[0].close().unwrap();
+        let stop = w.run(w.now + 600_000, &mut never);
+        assert!(matches!(stop, Stop::Quiet(_)), "{stop:?}");
+    }
+}
+
+/// A SYN arrives and the peer then goes silent: SYN-RECEIVED retransmits
+/// its SYN,ACK for at least 3 minutes (MUST-23) and gives up; no busy poll.
+#[test]
+fn syn_received_with_silent_peer_gives_up_after_r2() {
+    let mut w = World::new(4096, 4096, 10);
+    w.now = 1000;
+    w.open();
+    let stop = w.run(3_600_000, &mut |s: &Seen, _| s.dir == Dir::BtoA || !s.syn());
+    assert!(matches!(stop, Stop::Quiet(_) | Stop::End), "{stop:?}");
+    let synacks: Vec<u64> = w.sent(Dir::BtoA).filter(|s| s.syn()).map(|s| s.t).collect();
+    eprintln!(
+        "SYN,ACKs at {synacks:?}; B {:?} {:?}",
+        w.b.rows[0].state, w.b.rows[0].reports.close
+    );
+    assert!(synacks.last().unwrap() - synacks[0] >= 180_000 - 60_000);
+    assert_eq!(
+        w.b.rows[0].state,
+        State::Listen,
+        "T5: passive SYN-RECEIVED returns to LISTEN on R2 timeout"
+    );
+}

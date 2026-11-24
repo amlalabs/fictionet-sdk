@@ -6,11 +6,14 @@ public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfaceDatagrams.Groups.Upward
 public import FictionetInterfacePackets.Groups.LinkCast
+public import FictionetProtoIp.Groups.icmp_NextHopMtu
+public import FictionetProtoIp.Groups.ipv6_Receiver
 public import FictionetProtoIp.Groups.ipv6_Tail
 public import FictionetProtoIp.Groups.ipv6_extension
+public import FictionetLayerIp.Groups.v6_MTU_MIN
 public import FictionetLayerIp.Groups.v6_ICMP6
 public import FictionetLayerIp.Groups.v6_multicast
-public import FictionetLayerIp.Groups.v6_quoted
+public import FictionetLayerIp.Groups.v6_has_fragment_header_loop
 public import FictionetLayerIp.Groups.v6_error_kind
 public import FictionetLayerIp.Groups.v6_message_of
 @[expose] public section
@@ -74,7 +77,10 @@ def v6.held
     (fictionet_interface_datagrams.Datagram (Slice Std.U8))
     (fictionet_interface_datagrams.Errored (Slice Std.U8))))
   := do
-  let r ← fictionet_proto_ip.ipv6.decode unit
+  let r ←
+    fictionet_proto_ip.ipv6.decode
+      fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes
+      unit
   match r with
   | core.result.Result.Ok h =>
     match h.tail with
@@ -93,7 +99,49 @@ def v6.held
           | some message =>
             let b ← v6.error_kind message
             if b
-            then v6.quoted h «at» true unit
+            then
+              match message with
+              | fictionet_proto_ip.icmp.Message.V4EchoReply _ =>
+                v6.quoted h «at» true unit
+              | fictionet_proto_ip.icmp.Message.V4DestinationUnreachable _ _ =>
+                v6.quoted h «at» true unit
+              | fictionet_proto_ip.icmp.Message.V4SourceQuench =>
+                v6.quoted h «at» true unit
+              | fictionet_proto_ip.icmp.Message.V4Redirect _ _ =>
+                v6.quoted h «at» true unit
+              | fictionet_proto_ip.icmp.Message.V4EchoRequest _ =>
+                v6.quoted h «at» true unit
+              | fictionet_proto_ip.icmp.Message.V4TimeExceeded _ =>
+                v6.quoted h «at» true unit
+              | fictionet_proto_ip.icmp.Message.V4ParameterProblem _ _ =>
+                v6.quoted h «at» true unit
+              | fictionet_proto_ip.icmp.Message.V4TimestampRequest _ =>
+                v6.quoted h «at» true unit
+              | fictionet_proto_ip.icmp.Message.V4TimestampReply _ =>
+                v6.quoted h «at» true unit
+              | fictionet_proto_ip.icmp.Message.V4InformationRequest _ =>
+                v6.quoted h «at» true unit
+              | fictionet_proto_ip.icmp.Message.V4InformationReply _ =>
+                v6.quoted h «at» true unit
+              | fictionet_proto_ip.icmp.Message.V6DestinationUnreachable _ =>
+                v6.quoted h «at» true unit
+              | fictionet_proto_ip.icmp.Message.V6PacketTooBig mtu =>
+                let i1 ← lift (UScalar.cast .Usize mtu)
+                if i1 < v6.MTU_MIN
+                then ok none
+                else v6.quoted h «at» true unit
+              | fictionet_proto_ip.icmp.Message.V6TimeExceeded _ =>
+                v6.quoted h «at» true unit
+              | fictionet_proto_ip.icmp.Message.V6ParameterProblem _ _ =>
+                v6.quoted h «at» true unit
+              | fictionet_proto_ip.icmp.Message.V6EchoRequest _ =>
+                v6.quoted h «at» true unit
+              | fictionet_proto_ip.icmp.Message.V6EchoReply _ =>
+                v6.quoted h «at» true unit
+              | fictionet_proto_ip.icmp.Message.V4Unknown _ _ =>
+                v6.quoted h «at» true unit
+              | fictionet_proto_ip.icmp.Message.V6Unknown _ _ =>
+                v6.quoted h «at» true unit
             else ok none
     | fictionet_proto_ip.ipv6.Tail.Ipsec _ _ => ok none
     | fictionet_proto_ip.ipv6.Tail.NoNext _ => ok none

@@ -1,0 +1,391 @@
+//! Integration tests for dynamic multicast (RFC 2236 IGMPv2 / RFC 3810 MLDv2),
+//! RFC 6864 atomic `DF=1/ID=0`, RFC 1122 Redirect & `GET_MAXSIZES`, and
+//! `Ip::build` configuration validation.
+#![allow(missing_docs, clippy::pedantic, clippy::nursery)]
+
+use fictionet_codec::checksum::internet;
+use fictionet_core::Address;
+use fictionet_core::layer::{Arrival, Layer, Takes};
+use fictionet_interface_datagrams::{IpSend, Up, Upward};
+use fictionet_interface_packets::{IpInput, LinkCast, ToIp};
+use fictionet_layer_ip::{
+    Arenas, Cidr4, Cidr6, Config, FREE, Ip, Limits, Memory, Message, NO_CIDR4, NO_CIDR6,
+    NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, Route4, Route6, Slot, TxFrag, igmp, layout, mld,
+};
+use fictionet_proto_ip::ip::Direction;
+use fictionet_proto_ip::{ipv4, ipv6};
+
+struct Heap;
+
+impl Memory for Heap {
+    type Addresses4 = Vec<Cidr4>;
+    type Addresses6 = Vec<Cidr6>;
+    type Routes4 = Vec<Route4>;
+    type Routes6 = Vec<Route6>;
+    type Slots = Vec<Slot>;
+    type Reassembly = Vec<u8>;
+    type Messages = Vec<Message>;
+    type MessageBytes = Vec<u8>;
+}
+
+fn heap(limits: &Limits) -> Arenas<Heap> {
+    let need = layout(limits);
+    Arenas {
+        addresses4: vec![NO_CIDR4; need.addresses4],
+        addresses6: vec![NO_CIDR6; need.addresses6],
+        routes4: vec![NO_ROUTE4; need.routes4],
+        routes6: vec![NO_ROUTE6; need.routes6],
+        slots: vec![FREE; need.slots],
+        reassembly: vec![0; need.reassembly_bytes],
+        messages: vec![NO_MESSAGE; need.messages],
+        message_bytes: vec![0; need.messages_bytes],
+    }
+}
+
+const ME4: u32 = 0x0a00_0002;
+const GW4: u32 = 0x0a00_0001;
+const PEER4: u32 = 0x0a00_0003;
+const ME6: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0002;
+const PEER6: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0003;
+
+fn build_dual_stack() -> Ip<Heap> {
+    let limits = Limits::new(1500, 1504);
+    let mut cfg = Config::new(1500);
+    cfg.gateway4 = GW4;
+    Ip::build(
+        cfg,
+        &limits,
+        heap(&limits),
+        &[Cidr4 {
+            address: ME4,
+            prefix: 24,
+        }],
+        &[Cidr6 {
+            address: ME6,
+            prefix: 64,
+        }],
+        &[0xe000_00fb],
+        &[0xff02_0000_0000_0000_0000_0000_0000_00fb],
+    )
+    .expect("dual-stack MTU 1500 with multicast must build")
+}
+
+#[test]
+fn build_validates_dual_stack_v4_only_v6_only_and_rejects_bad() {
+    let l1500 = Limits::new(1500, 1504);
+    let ip = build_dual_stack();
+    assert_eq!(ip.max_sizes4(0, (ME4, PEER4, 0)), (1480, 1480));
+    assert!(ip.host.has_group4(0xe000_00fb));
+    assert!(
+        ip.host
+            .has_group6(0xff02_0000_0000_0000_0000_0000_0000_00fb)
+    );
+
+    // IPv4-only at MTU 576 succeeds.
+    let l576 = Limits::new(576, 576);
+    let v4_only = Ip::build(
+        Config::new(576),
+        &l576,
+        heap(&l576),
+        &[Cidr4 {
+            address: ME4,
+            prefix: 24,
+        }],
+        &[],
+        &[],
+        &[],
+    )
+    .expect("IPv4-only MTU 576 must build");
+    assert_eq!(v4_only.max_sizes4(0, (ME4, PEER4, 0)), (556, 556));
+
+    // IPv6-only at MTU 1280 succeeds.
+    let l1280 = Limits::new(1280, 1504);
+    assert!(
+        Ip::build(
+            Config::new(1280),
+            &l1280,
+            heap(&l1280),
+            &[],
+            &[Cidr6 {
+                address: ME6,
+                prefix: 64,
+            }],
+            &[],
+            &[],
+        )
+        .is_some()
+    );
+
+    // IPv6 with MTU < 1280 is rejected.
+    assert!(
+        Ip::build(
+            Config::new(576),
+            &l576,
+            heap(&l576),
+            &[],
+            &[Cidr6 {
+                address: ME6,
+                prefix: 64,
+            }],
+            &[],
+            &[],
+        )
+        .is_none()
+    );
+
+    // Zero hop limit or zero reassembly timeout or any_ip is rejected.
+    let mut bad = Config::new(1500);
+    bad.hop_limit = 0;
+    assert!(Ip::build(bad, &l1500, heap(&l1500), &[], &[], &[], &[]).is_none());
+    let mut bad2 = Config::new(1500);
+    bad2.reassembly_timeout_ms = 0;
+    assert!(Ip::build(bad2, &l1500, heap(&l1500), &[], &[], &[], &[]).is_none());
+    let mut bad3 = Config::new(1500);
+    bad3.any_ip = true;
+    assert!(Ip::build(bad3, &l1500, heap(&l1500), &[], &[], &[], &[]).is_none());
+}
+
+#[test]
+fn dynamic_multicast4_rx_and_igmpv2_reports() {
+    let mut ip = build_dual_stack();
+    let group: u32 = 0xefff_0102;
+    assert!(!ip.host.join_group4(0xe000_0001)); // 224.0.0.1 is permanent, never dynamically joined
+
+    // Packet to unjoined group is dropped.
+    let mut pkt = [0u8; 28];
+    let hdr = ipv4::Outgoing {
+        tos: 0,
+        identification: 0,
+        dont_fragment: true,
+        ttl: 1,
+        protocol: 17,
+        source: PEER4,
+        destination: group,
+    };
+    assert!(ipv4::write(&mut pkt, &hdr));
+    assert!(matches!(
+        ip.arrive(
+            0,
+            ToIp::Packet(IpInput::Ipv4 {
+                bytes: &pkt,
+                link: LinkCast::Multicast,
+            })
+        ),
+        Arrival::Done
+    ));
+
+    // Join and verify RX acceptance.
+    assert!(ip.host.join_group4(group));
+    assert!(matches!(
+        ip.arrive(
+            0,
+            ToIp::Packet(IpInput::Ipv4 {
+                bytes: &pkt,
+                link: LinkCast::Multicast,
+            })
+        ),
+        Arrival::Up(Up::Upward(Upward::Transport { protocol: 17, .. }))
+    ));
+
+    // Emit IGMPv2 Membership Report and verify wire format.
+    assert!(ip.host.emit_igmp_report(group));
+    let hd = ip.prepare(10).expect("IGMPv2 report queued");
+    let mut out = vec![0u8; hd.len];
+    ip.emit(10, &mut out);
+    let ip_hdr = ipv4::decode(&out, Direction::Deliver).expect("valid IPv4 + Router Alert");
+    assert_eq!(ip_hdr.protocol, 2);
+    assert_eq!(ip_hdr.ttl, 1);
+    assert_eq!(ip_hdr.destination, group);
+    let igmp_msg = igmp::decode(&out[ip_hdr.header_len..ip_hdr.total_len]).expect("valid IGMPv2");
+    assert_eq!(igmp_msg.kind, igmp::Kind::V2Report);
+    assert_eq!(igmp_msg.group, group);
+
+    // Leave and verify Leave Group packet (to 224.0.0.2) and subsequent RX drop.
+    assert!(ip.host.leave_group4(group));
+    assert!(ip.host.emit_igmp_leave(group));
+    let hd = ip.prepare(20).expect("IGMPv2 leave queued");
+    let mut out = vec![0u8; hd.len];
+    ip.emit(20, &mut out);
+    let ip_hdr = ipv4::decode(&out, Direction::Deliver).expect("valid IPv4 leave");
+    assert_eq!(ip_hdr.destination, 0xe000_0002);
+    let igmp_msg = igmp::decode(&out[ip_hdr.header_len..ip_hdr.total_len]).expect("valid IGMPv2");
+    assert_eq!(igmp_msg.kind, igmp::Kind::Leave);
+    assert_eq!(igmp_msg.group, group);
+
+    assert!(matches!(
+        ip.arrive(
+            30,
+            ToIp::Packet(IpInput::Ipv4 {
+                bytes: &pkt,
+                link: LinkCast::Multicast,
+            })
+        ),
+        Arrival::Done
+    ));
+}
+
+#[test]
+fn dynamic_multicast6_rx_and_mldv2_report() {
+    let mut ip = build_dual_stack();
+    let group: u128 = 0xff05_0000_0000_0000_0000_0000_0000_1234;
+    assert!(
+        !ip.host
+            .join_group6(0xff02_0000_0000_0000_0000_0000_0000_0001)
+    ); // ff02::1 forbidden
+    assert!(
+        !ip.host
+            .join_group6(0xff01_0000_0000_0000_0000_0000_0000_0002)
+    ); // scope 1 forbidden
+
+    let mut pkt = [0u8; 48];
+    let hdr = ipv6::Outgoing {
+        traffic_class: 0,
+        flow_label: 0,
+        next_header: 17,
+        hop_limit: 1,
+        source: PEER6,
+        destination: group,
+    };
+    assert!(ipv6::write(&mut pkt, &hdr));
+    assert!(matches!(
+        ip.arrive(
+            0,
+            ToIp::Packet(IpInput::Ipv6 {
+                bytes: &pkt,
+                multicast: true,
+            })
+        ),
+        Arrival::Done
+    ));
+
+    assert!(ip.host.join_group6(group));
+    assert!(matches!(
+        ip.arrive(
+            0,
+            ToIp::Packet(IpInput::Ipv6 {
+                bytes: &pkt,
+                multicast: true,
+            })
+        ),
+        Arrival::Up(Up::Upward(Upward::Transport { protocol: 17, .. }))
+    ));
+
+    assert!(ip.host.emit_mld_report(group, true));
+    let hd = ip.prepare(10).expect("MLDv2 report queued");
+    let mut out = vec![0u8; hd.len];
+    ip.emit(10, &mut out);
+    let dec = ipv6::decode::<ipv6::Receiver>(&out).expect("valid IPv6 MLDv2 packet");
+    assert_eq!(dec.destination, mld::ALL_MLDV2_ROUTERS);
+    let rec = mld::decode_v2_report_single(dec.source, dec.destination, &out[40..])
+        .expect("valid MLDv2 report");
+    assert_eq!(rec.record_type, mld::RecordType::ChangeToExclude);
+    assert_eq!(rec.multicast_address, group);
+}
+
+#[test]
+fn rfc6864_atomic_wrap_uses_df1_id0_and_tx_frag_uses_df0_counter() {
+    let mut ip = build_dual_stack();
+    let req = IpSend {
+        source: Address::v4(ME4),
+        destination: Address::v4(PEER4),
+        protocol: 17,
+        tos: 0,
+        hop_limit: None,
+        dont_fragment: false,
+        options: (),
+        payload: 12,
+        receiver_limit: None,
+        initializing: false,
+    };
+    let mut buf1 = [0u8; 32];
+    let mut buf2 = [0u8; 32];
+    ip.wrap(1, &req, &mut buf1);
+    ip.wrap(2, &req, &mut buf2);
+    let h1 = ipv4::decode(&buf1, Direction::Deliver).expect("valid v4");
+    let h2 = ipv4::decode(&buf2, Direction::Deliver).expect("valid v4");
+    assert!(h1.dont_fragment);
+    assert_eq!(h1.identification, 0);
+    assert!(h2.dont_fragment);
+    assert_eq!(h2.identification, 0);
+
+    // Fragmented TX uses DF=0 and increments the identification counter.
+    let mut tx_buf = vec![0u8; 4096];
+    let mut tx = TxFrag::new(&mut tx_buf);
+    let big_req = IpSend {
+        payload: 2000,
+        ..req
+    };
+    let big_payload = vec![0xab; 2000];
+    let n1 = ip
+        .host
+        .stage_ipv4_fragment(&mut tx, &big_req, &big_payload)
+        .expect("stage frag 1");
+    assert_eq!(n1, 2);
+    let mut f1 = [0u8; 1500];
+    let len1 = tx.emit_next(&mut f1).expect("emit frag 1");
+    let fh1 = ipv4::decode(&f1[..len1], Direction::Deliver).expect("valid frag 1");
+    assert!(!fh1.dont_fragment);
+    assert!(fh1.more_fragments);
+    assert_eq!(fh1.identification, 0);
+
+    // Second fragmented datagram gets incremented ID = 1.
+    let _ = ip
+        .host
+        .stage_ipv4_fragment(&mut tx, &big_req, &big_payload)
+        .expect("stage frag 2");
+    let len2 = tx.emit_next(&mut f1).expect("emit frag 2");
+    let fh2 = ipv4::decode(&f1[..len2], Direction::Deliver).expect("valid frag 2");
+    assert!(!fh2.dont_fragment);
+    assert_eq!(fh2.identification, 1);
+}
+
+#[test]
+fn rfc1122_redirect_updates_next_hop() {
+    let mut ip = build_dual_stack();
+    let remote: u32 = 0xcb00_710a; // 203.0.113.10 (off-link -> goes via GW4)
+    let new_gw: u32 = 0x0a00_00fe; // 10.0.0.254 (on-link)
+    assert_eq!(ip.host.next_hop4_for_at(ME4, remote, 0, 0), Some(GW4));
+
+    // Build ICMPv4 Redirect (type 5, code 1) from current gateway GW4 quoting ME4->remote.
+    let mut quoted = [0u8; 28];
+    let qh = ipv4::Outgoing {
+        tos: 0,
+        identification: 0,
+        dont_fragment: true,
+        ttl: 64,
+        protocol: 17,
+        source: ME4,
+        destination: remote,
+    };
+    assert!(ipv4::write(&mut quoted, &qh));
+
+    let mut pkt = [0u8; 20 + 8 + 28];
+    pkt[20] = 5; // Redirect
+    pkt[21] = 1; // Redirect Datagram for the Host
+    pkt[24..28].copy_from_slice(&new_gw.to_be_bytes());
+    pkt[28..56].copy_from_slice(&quoted);
+    let csum = internet(&pkt[20..]);
+    pkt[22..24].copy_from_slice(&csum.to_be_bytes());
+    let outer = ipv4::Outgoing {
+        tos: 0,
+        identification: 0,
+        dont_fragment: true,
+        ttl: 64,
+        protocol: 1,
+        source: GW4,
+        destination: ME4,
+    };
+    assert!(ipv4::write(&mut pkt, &outer));
+
+    assert!(matches!(
+        ip.arrive(
+            100,
+            ToIp::Packet(IpInput::Ipv4 {
+                bytes: &pkt,
+                link: LinkCast::Unicast,
+            })
+        ),
+        Arrival::Done
+    ));
+    assert_eq!(ip.host.next_hop4_for_at(ME4, remote, 0, 100), Some(new_gw));
+}

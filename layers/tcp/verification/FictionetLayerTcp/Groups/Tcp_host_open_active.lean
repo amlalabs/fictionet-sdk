@@ -8,6 +8,7 @@ public import FictionetInterfaceStreams.Groups.tcp_TcpHostAnswer
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
+public import FictionetLayerTcp.Groups.ts_offset
 public import FictionetLayerTcp.Groups.network_of
 public import FictionetLayerTcp.Groups.Tcp_step_clock
 public import FictionetLayerTcp.Groups.Tcp_connect_conflicts_loop
@@ -91,6 +92,8 @@ def Tcp.host_open_active
                 self)
             else
               let self1 ← Tcp.flush_row_reset memoryMemoryInst self row
+              let ts_off ←
+                ts_offset self1.key { network, local_port, remote_port }
               let (o2, row_mut_back) ←
                 memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
                   self1.rows row
@@ -110,7 +113,14 @@ def Tcp.host_open_active
                     { network, local_port, remote_port } now
                 match r with
                 | core.result.Result.Ok _ =>
-                  let t := row_mut_back (some c1)
+                  let t :=
+                    row_mut_back (some
+                      {
+                        c1
+                          with
+                          send_cold :=
+                            { c1.send_cold with ts_offset := ts_off }
+                      })
                   ok (fictionet_interface_streams.tcp.TcpHostAnswer.Named
                     { row, generation := c1.generation },
                     { self1 with rows := t })
@@ -161,6 +171,8 @@ def Tcp.host_open_active
                     self)
                 else
                   let self1 ← Tcp.flush_row_reset memoryMemoryInst self row
+                  let ts_off ←
+                    ts_offset self1.key { network, local_port, remote_port }
                   let (o3, row_mut_back) ←
                     memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
                       self1.rows row
@@ -180,7 +192,14 @@ def Tcp.host_open_active
                         c1 { network, local_port, remote_port } now
                     match r with
                     | core.result.Result.Ok _ =>
-                      let t := row_mut_back (some c2)
+                      let t :=
+                        row_mut_back (some
+                          {
+                            c2
+                              with
+                              send_cold :=
+                                { c2.send_cold with ts_offset := ts_off }
+                          })
                       ok (fictionet_interface_streams.tcp.TcpHostAnswer.Named
                         { row, generation := c2.generation },
                         { self1 with rows := t })

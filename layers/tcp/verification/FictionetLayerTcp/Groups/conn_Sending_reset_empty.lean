@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Fin
+public import FictionetLayerTcp.Groups.conn_Sending
 public import FictionetLayerTcp.Groups.ring_Ring_clear
 public import FictionetLayerTcp.Groups.seq_CYCLE
 @[expose] public section

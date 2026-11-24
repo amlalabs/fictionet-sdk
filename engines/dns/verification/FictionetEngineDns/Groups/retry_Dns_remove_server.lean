@@ -25,13 +25,13 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
-/-- [fictionet_engine_dns::retry::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::remove_server]:
+/-- [fictionet_engine_dns::retry::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::remove_server]:
     Source: 'engines/dns/src/retry.rs' -/
 def retry.Dns.remove_server
-  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
-  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
+  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
+  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
   («at» : Std.Usize) (slot : Std.Usize) (server : Std.Usize) :
-  Result (Dns B L S A C Q P X)
+  Result (Dns L S A C Q P X)
   := do
   let p ← Array.index_usize self.lookups.rows slot
   let b ← lookup.others_live p server

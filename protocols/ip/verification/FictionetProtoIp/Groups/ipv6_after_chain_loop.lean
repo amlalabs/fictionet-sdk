@@ -5,12 +5,12 @@ public import FictionetProtoIp.Groups.ip_Extension
 public import FictionetProtoIp.Groups.ipv6_HEADER
 public import FictionetProtoIp.Groups.ipv6_AH
 public import FictionetProtoIp.Groups.ipv6_PAYLOAD_MAX
+public import FictionetProtoIp.Groups.ipv6_Recognizes
 public import FictionetProtoIp.Groups.ipv6_Outgoing
 public import FictionetProtoIp.Groups.ipv6_PACKET_PAYLOAD_MAX
 public import FictionetProtoIp.Groups.ipv6_Shape
 public import FictionetProtoIp.Groups.ipv6_names
 public import FictionetProtoIp.Groups.ipv6_put_fields
-public import FictionetProtoIp.Groups.ipv6_Recognizes
 public import FictionetProtoIp.Groups.ipv6_Sizes
 public import FictionetProtoIp.Groups.ipv6_fragment_valid
 public import FictionetProtoIp.Groups.ipv6_fragment_follows_loop

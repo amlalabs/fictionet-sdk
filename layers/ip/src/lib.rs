@@ -20,7 +20,10 @@
 //! front of it, and the next hop for the link.
 
 mod icmp;
+pub mod igmp;
 mod memory;
+pub mod mld;
+pub mod multicast;
 mod reasm;
 mod routes;
 pub mod tx_frag;
@@ -29,12 +32,18 @@ mod v6;
 
 pub use icmp::{BURST, Icmp, Limit, MESSAGE_MAX, Message, NO_MESSAGE, PER_SECOND, QUEUE};
 pub use memory::{Arenas, Layout, Limits, Memory, layout};
+pub use multicast::{
+    GROUPS, IGMP_PACKET_LEN, MLD_REPORT_PACKET_LEN, NO_GROUP4, NO_GROUP6, has_group4, has_group6,
+    is_link_local6, is_reportable_group4, is_reportable_group6, join_group4, join_group6,
+    leave_group4, leave_group6, valid_mld_report_source, write_igmp_leave_packet,
+    write_igmp_report_packet, write_mld_report_packet,
+};
 pub use reasm::{
     DATA_MAX, FREE, HEAD, Key, Phase, Reasm, SLOTS, Slot, Version, reassembly_bytes, slot_bytes,
 };
 pub use routes::{
-    NO_ROUTE4, NO_ROUTE6, ROUTES, Route4, Route6, common_prefix_len6, is_unicast4, is_unicast6,
-    lookup4, lookup6, prefer6, scope6, select_source4, select_source6,
+    NO_ROUTE4, NO_ROUTE6, ROUTES, Route4, Route6, common_prefix_len6, earliest_expiry4,
+    is_unicast4, is_unicast6, lookup4, lookup6, prefer6, scope6, select_source4, select_source6,
 };
 pub use tx_frag::{
     FragmentPlan, MAX_PAYLOAD as TX_FRAG_MAX_PAYLOAD, MIN_MTU as TX_FRAG_MIN_MTU, TxFrag,
@@ -100,14 +109,18 @@ pub type Send = IpSend<u32, ()>;
 /// unsigned integer".
 pub const LENGTH_MAX: usize = 65_535;
 
-/// The longest payload of an IPv4 and an IPv6 datagram on a link of `mtu`:
-/// the length field's limit, and the MTU less the header.
+/// The longest payload of an IPv4 and an IPv6 datagram on a link of `mtu`.
+///
+/// Bounded by the length field's limit and `mtu` less the header (for IPv6
+/// without Path MTU Discovery, capped at RFC 8201 section 1's 1280-octet
+/// minimum MTU).
 #[must_use]
 pub const fn payload_limits(mtu: usize) -> (u32, u32) {
     // Not named `v4` and `v6`: in the Lean translation a local named like
     // a module hides the module.
     let four = mtu.saturating_sub(v4::HEADER);
-    let six = mtu.saturating_sub(v6::HEADER);
+    let six_mtu = if mtu < v6::MTU_MIN { mtu } else { v6::MTU_MIN };
+    let six = six_mtu.saturating_sub(v6::HEADER);
     (
         length(if four < LENGTH_MAX - v4::HEADER {
             four
@@ -245,6 +258,10 @@ pub struct Host<M: Memory> {
     /// Lean translation a field named like the module would shadow the
     /// module in the fields after it.)
     pub limit: Limit,
+    /// Separate rate limit for `ICMPv4` errors (before `icmp` for the same
+    /// Lean module-shadowing reason; keeps `limit` exact for `ICMPv6`
+    /// RFC 4443 section 2.4 (f)).
+    pub limit4: Limit,
     /// The ICMP messages owed.
     pub icmp: Icmp<M>,
     /// The longest payload an IPv4 and an IPv6 datagram this host sends may
@@ -265,6 +282,29 @@ pub struct Host<M: Memory> {
     pub routes4: M::Routes4,
     /// Static IPv6 CIDR routes, first `routes6_len` (cold tail).
     pub routes6: M::Routes6,
+    /// Deadline scheduled after `Ip::want` on `Sending::Later` (`u64::MAX` when
+    /// idle, `0` when freshly armed by `want`, `1..u64::MAX` while pending)
+    /// (cold tail).
+    pub want_wake: u64,
+    /// Active RFC 1122 section 3.2.2.2 IPv4 Redirect cache entry (cold tail;
+    /// `redirect4_set == false` means empty).
+    pub redirect4_src: u32,
+    /// Redirect cache destination IPv4 address.
+    pub redirect4_dst: u32,
+    /// Redirect cache TOS octet.
+    pub redirect4_tos: u8,
+    /// Whether the 1-entry IPv4 Redirect cache is populated.
+    pub redirect4_set: bool,
+    /// Redirect cache next-hop gateway.
+    pub redirect4_gw: u32,
+    /// How many dynamically joined IPv4 multicast groups are active (cold tail).
+    pub groups4_len: usize,
+    /// How many dynamically joined IPv6 multicast groups are active (cold tail).
+    pub groups6_len: usize,
+    /// Dynamically joined IPv4 multicast groups, first `groups4_len` (cold tail).
+    pub groups4: [u32; GROUPS],
+    /// Dynamically joined IPv6 multicast groups, first `groups6_len` (cold tail).
+    pub groups6: [u128; GROUPS],
 }
 
 impl<M: Memory> Host<M> {
@@ -300,12 +340,160 @@ impl<M: Memory> Host<M> {
             last6_until: u64::MAX,
             routes4: rt4,
             routes6: rt6,
+            want_wake: u64::MAX,
+            limit4: Limit::new(),
+            redirect4_src: 0,
+            redirect4_dst: 0,
+            redirect4_tos: 0,
+            redirect4_set: false,
+            redirect4_gw: 0,
+            groups4_len: 0,
+            groups6_len: 0,
+            groups4: [NO_GROUP4; GROUPS],
+            groups6: [NO_GROUP6; GROUPS],
         };
         host.v4.as_mut().fill(NO_CIDR4);
         host.v6.as_mut().fill(NO_CIDR6);
         host.routes4.as_mut().fill(NO_ROUTE4);
         host.routes6.as_mut().fill(NO_ROUTE6);
         host
+    }
+
+    /// Advances the host's monotonic clock to at least `now` and returns it.
+    pub const fn tick(&mut self, now: u64) -> u64 {
+        if now > self.now {
+            self.now = now;
+        }
+        self.now
+    }
+
+    /// Joins an IPv4 multicast group (RFC 2236 sections 3 and 6). Returns
+    /// `true` if `group` is now joined (excluding `224.0.0.1`, which is
+    /// permanently joined and never dynamically added).
+    #[cold]
+    #[inline(never)]
+    pub const fn join_group4(&mut self, group: u32) -> bool {
+        join_group4(&mut self.groups4, &mut self.groups4_len, group)
+    }
+
+    /// Leaves a dynamically joined IPv4 multicast group (RFC 2236 sections 3
+    /// and 6). Returns `true` if removed.
+    #[cold]
+    #[inline(never)]
+    pub const fn leave_group4(&mut self, group: u32) -> bool {
+        leave_group4(&mut self.groups4, &mut self.groups4_len, group)
+    }
+
+    /// Whether `group` is in the dynamic IPv4 multicast group table.
+    #[cold]
+    #[inline(never)]
+    #[must_use]
+    pub const fn has_group4(&self, group: u32) -> bool {
+        has_group4(&self.groups4, self.groups4_len, group)
+    }
+
+    /// Joins an IPv6 multicast group (RFC 3810 sections 3 and 6). Returns
+    /// `true` if `group` is now joined (excluding `ff02::1` and scopes 0/1).
+    #[cold]
+    #[inline(never)]
+    pub const fn join_group6(&mut self, group: u128) -> bool {
+        join_group6(&mut self.groups6, &mut self.groups6_len, group)
+    }
+
+    /// Leaves a dynamically joined IPv6 multicast group (RFC 3810 sections 3
+    /// and 6). Returns `true` if removed.
+    #[cold]
+    #[inline(never)]
+    pub const fn leave_group6(&mut self, group: u128) -> bool {
+        leave_group6(&mut self.groups6, &mut self.groups6_len, group)
+    }
+
+    /// Whether `group` is in the dynamic IPv6 multicast group table.
+    #[cold]
+    #[inline(never)]
+    #[must_use]
+    pub const fn has_group6(&self, group: u128) -> bool {
+        has_group6(&self.groups6, self.groups6_len, group)
+    }
+
+    /// Queues an `IGMPv2` Membership Report for `group` into the control
+    /// output ring (RFC 2236 sections 2, 3, and 6).
+    #[cold]
+    #[inline(never)]
+    pub fn emit_igmp_report(&mut self, group: u32) -> bool {
+        let src = if self.v4_len > 0 {
+            self.v4.as_ref()[0].address
+        } else {
+            0
+        };
+        let Some(place) = self.icmp.slot() else {
+            return false;
+        };
+        let Some(len) = write_igmp_report_packet(src, group, place) else {
+            return false;
+        };
+        self.icmp.push(len, Address::v4(group));
+        true
+    }
+
+    /// Queues an `IGMPv2` Leave Group message for `group` into the control
+    /// output ring (RFC 2236 sections 2, 3, and 6).
+    #[cold]
+    #[inline(never)]
+    pub fn emit_igmp_leave(&mut self, group: u32) -> bool {
+        let src = if self.v4_len > 0 {
+            self.v4.as_ref()[0].address
+        } else {
+            0
+        };
+        let Some(place) = self.icmp.slot() else {
+            return false;
+        };
+        let Some(len) = write_igmp_leave_packet(src, group, place) else {
+            return false;
+        };
+        self.icmp.push(len, Address::v4(igmp::ALL_ROUTERS));
+        true
+    }
+
+    /// Picks a valid IPv6 link-local source address for `MLDv2` Reports, or
+    /// `::` when none is assigned yet (RFC 3810 section 5.2.13).
+    #[cold]
+    #[inline(never)]
+    #[must_use]
+    pub fn mld_report_source(&self) -> u128 {
+        let addresses = self.v6.as_ref();
+        let mut at = 0;
+        while at < self.v6_len {
+            let addr = addresses[at].address;
+            if is_link_local6(addr) {
+                return addr;
+            }
+            at += 1;
+        }
+        0
+    }
+
+    /// Queues a single-record `MLDv2` Report for `group` (`ChangeToExclude`
+    /// when `join` is `true`, `ChangeToInclude` when `false`, RFC 3810
+    /// sections 5.2 and 6.1).
+    #[cold]
+    #[inline(never)]
+    pub fn emit_mld_report(&mut self, group: u128, join: bool) -> bool {
+        let src = self.mld_report_source();
+        let record_type = if join {
+            mld::RecordType::ChangeToExclude
+        } else {
+            mld::RecordType::ChangeToInclude
+        };
+        let Some(place) = self.icmp.slot() else {
+            return false;
+        };
+        let Some(len) = write_mld_report_packet(src, group, record_type, place) else {
+            return false;
+        };
+        self.icmp.push(len, Address::v6(mld::ALL_MLDV2_ROUTERS));
+        true
     }
 
     /// Updates the host's clock used for route expiry checks, invalidating
@@ -449,18 +637,107 @@ impl<M: Memory> Host<M> {
         self.next_hop4_v4_at(destination, self.now)
     }
 
+    /// Whether `destination` is on-link for an IPv4 datagram from `source`
+    /// (RFC 1122 section 3.3.1.1, RFC 3927 sections 2.6.2 and 2.7): link-local
+    /// source or destination (`169.254/16`), limited broadcast, zero
+    /// broadcast, multicast, directed broadcast of any configured prefix, or
+    /// matching `source`'s own prefix mask.
+    #[cold]
+    #[inline(never)]
+    #[must_use]
+    pub fn is_direct4(&self, source: u32, destination: u32) -> bool {
+        if ((source >> 16) == 0xa9fe)
+            | ((destination >> 16) == 0xa9fe)
+            | (destination == u32::MAX)
+            | (destination == 0)
+            | (destination >> 28 == 14)
+        {
+            return true;
+        }
+        let addresses = self.v4.as_ref();
+        let mut at = 0;
+        let mut matched_src = false;
+        let mut direct = false;
+        while (at < self.v4_len) & !direct {
+            let cidr = addresses[at];
+            let mask = mask4(cidr.prefix);
+            if cidr.prefix < 31 {
+                let bcast = (cidr.address & mask) | !mask;
+                if bcast == destination {
+                    direct = true;
+                }
+            }
+            if !direct && !matched_src && cidr.address == source {
+                matched_src = true;
+                if (cidr.address & mask) == (destination & mask) {
+                    direct = true;
+                }
+            }
+            at += 1;
+        }
+        direct
+    }
+
+    /// The IPv4 next hop for a datagram from `source` to `destination` with
+    /// TOS `tos` at time `now` (RFC 1122 sections 3.3.1.1, 3.3.1.2, and
+    /// 3.2.2.2; RFC 3927 sections 2.6.2 and 2.7).
+    #[must_use]
+    #[cold]
+    #[inline(never)]
+    pub fn next_hop4_for_at(
+        &self,
+        source: u32,
+        destination: u32,
+        tos: u8,
+        now: u64,
+    ) -> Option<u32> {
+        if self.is_direct4(source, destination) {
+            return Some(destination);
+        }
+        if self.redirect4_set
+            & (self.redirect4_src == source)
+            & (self.redirect4_dst == destination)
+            & (self.redirect4_tos == tos)
+        {
+            return Some(self.redirect4_gw);
+        }
+        if self.routes4_len > 0
+            && let Some(gw) = lookup4(self.routes4.as_ref(), self.routes4_len, destination, now)
+        {
+            return Some(gw);
+        }
+        if self.config.gateway4 == 0 {
+            return None;
+        }
+        Some(self.config.gateway4)
+    }
+
+    /// The IPv4 next hop for a datagram from `source` to `destination` with
+    /// TOS `tos` at `self.now`.
+    #[must_use]
+    #[cold]
+    #[inline(never)]
+    pub fn next_hop4_for(&self, source: u32, destination: u32, tos: u8) -> Option<Address> {
+        match self.next_hop4_for_at(source, destination, tos, self.now) {
+            Some(hop) => Some(Address::v4(hop)),
+            None => None,
+        }
+    }
+
     /// The IPv4 next hop for `destination`, as a raw IPv4 address, at time
     /// `now`: the destination when it is on the link of one of the interface's
-    /// prefixes (or a broadcast or multicast), else the longest-prefix
-    /// unexpired static route, else the default gateway; `None` without one.
+    /// prefixes (or link-local, broadcast, or multicast), else the
+    /// longest-prefix unexpired static route, else the default gateway; `None`
+    /// without one.
     #[must_use]
     #[cold]
     #[inline(never)]
     pub fn next_hop4_v4_at(&self, destination: u32, now: u64) -> Option<u32> {
-        if destination == u32::MAX {
-            return Some(u32::MAX);
-        }
-        if destination >> 28 == 14 {
+        if (destination == u32::MAX)
+            | (destination == 0)
+            | (destination >> 28 == 14)
+            | (destination >> 16 == 0xa9fe)
+        {
             return Some(destination);
         }
         let addresses = self.v4.as_ref();
@@ -469,9 +746,6 @@ impl<M: Memory> Host<M> {
             let cidr = addresses[at];
             let mask = mask4(cidr.prefix);
             if (cidr.address & mask) == (destination & mask) {
-                if (destination | mask) == u32::MAX {
-                    return Some(u32::MAX);
-                }
                 return Some(destination);
             }
             at += 1;
@@ -488,16 +762,34 @@ impl<M: Memory> Host<M> {
     }
 
     /// Updates the cached IPv4 next hop and its expiry bound for `destination`
-    /// at `self.now`.
+    /// at `self.now`. Only caches when a single non-link-local IPv4 address is
+    /// configured with no active Redirect entry, so the cache is exact for
+    /// every valid source and TOS.
     #[cold]
     #[inline(never)]
-    fn cache_hop4(&mut self, destination: u32) {
-        self.last4 = (destination, self.next_hop4_v4_at(destination, self.now));
-        self.last4_until = if self.routes4_len > 0 {
-            routes::earliest_expiry4(self.routes4.as_ref(), self.routes4_len, self.now)
+    fn cache_hop4(&mut self, source: u32, destination: u32, tos: u8) {
+        if self.redirect4_set
+            && (self.icmp.len == 0)
+            && !((self.redirect4_src == source)
+                & (self.redirect4_dst == destination)
+                & (self.redirect4_tos == tos))
+        {
+            self.redirect4_set = false;
+        }
+        let simple = (self.v4_len == 1)
+            & !self.redirect4_set
+            & (self.routes4_len == 0)
+            & ((source >> 24) != 0)
+            & ((source >> 16) != 0xa9fe);
+        if simple {
+            self.last4 = (
+                destination,
+                self.next_hop4_for_at(source, destination, tos, self.now),
+            );
         } else {
-            u64::MAX
-        };
+            self.last4 = (0, None);
+        }
+        self.last4_until = u64::MAX;
     }
 
     /// The IPv4 next hop for `destination` at time `now`.
@@ -721,7 +1013,8 @@ impl<M: Memory> Host<M> {
                     return Sending::Never(SendRefusal::Arguments);
                 }
                 let source = u32::from_be_bytes(s);
-                if source >> 24 == 0 {
+                let init_src = source >> 24 == 0;
+                if init_src {
                     if !send.initializing {
                         return Sending::Never(SendRefusal::Arguments);
                     }
@@ -732,7 +1025,16 @@ impl<M: Memory> Host<M> {
                 if (destination >> 24 == 0) | (destination >> 24 == 127) {
                     return Sending::Never(SendRefusal::Arguments);
                 }
-                (v4::HEADER, self.payload_max.0, self.route4(destination))
+                let hop = if init_src {
+                    self.next_hop4_for(source, destination, send.tos)
+                } else if let Some(nh) = self.last4.1
+                    && self.last4.0 == destination
+                {
+                    Some(Address::v4(nh))
+                } else {
+                    self.next_hop4_for(source, destination, send.tos)
+                };
+                (v4::HEADER, self.payload_max.0, hop)
             }
             Address::V6(d) => match self.hop6_for(send, u128::from_be_bytes(d)) {
                 Ok(hop) => (v6::HEADER, self.payload_max.1, hop),
@@ -856,12 +1158,149 @@ impl<M: Memory> Ip<M> {
         })
     }
 
+    /// Validates a host's initial IPv4 and IPv6 address lists against RFC
+    /// 1122 section 3.2.1.3 and RFC 4291 section 2.5/2.7 rules.
+    const fn addrs_valid(addrs4: &[Cidr4], addrs6: &[Cidr6]) -> bool {
+        let mut ok = true;
+        let mut i = 0;
+        while (i < addrs4.len()) & ok {
+            let e = addrs4[i];
+            let first = e.address >> 24;
+            if (e.prefix > 32) | (first == 0) | (first == 127) | (first >= 224) {
+                ok = false;
+            }
+            if ok && e.prefix < 31 {
+                let m = mask4(e.prefix);
+                let bcast = (e.address & m) | !m;
+                if bcast == u32::MAX {
+                    ok = false;
+                }
+            }
+            let mut j = 0;
+            while (j < addrs4.len()) & ok {
+                let f = addrs4[j];
+                if f.prefix < 31 {
+                    let fm = mask4(f.prefix);
+                    if e.address == ((f.address & fm) | !fm) {
+                        ok = false;
+                    }
+                }
+                j += 1;
+            }
+            i += 1;
+        }
+        let mut k = 0;
+        while (k < addrs6.len()) & ok {
+            let e = addrs6[k];
+            if (e.prefix > 128) | (e.address >> 120 == 0xff) | (e.address == 0) | (e.address == 1) {
+                ok = false;
+            }
+            k += 1;
+        }
+        ok
+    }
+
+    /// Builds a validated IP layer with `config`, `limits`, `arenas`, initial
+    /// IPv4/IPv6 addresses, and initial multicast groups; returns `None` if
+    /// any arena does not fit or any configuration parameter breaks RFC host
+    /// validity rules.
+    #[cold]
+    #[inline(never)]
+    #[must_use]
+    pub fn build(
+        config: Config,
+        limits: &Limits,
+        arenas: Arenas<M>,
+        addrs4: &[Cidr4],
+        addrs6: &[Cidr6],
+        groups4: &[u32],
+        groups6: &[u128],
+    ) -> Option<Self> {
+        if (config.hop_limit == 0)
+            | (config.reassembly_timeout_ms == 0)
+            | (config.reassembly_timeout_ms > u64::MAX / 2)
+        {
+            return None;
+        }
+        let min_mtu = if addrs6.is_empty() { 576 } else { v6::MTU_MIN };
+        if (config.mtu < min_mtu) | (config.mtu > LENGTH_MAX) {
+            return None;
+        }
+        if (limits.messages == 0) | (limits.messages > usize::MAX / 2) {
+            return None;
+        }
+        if (limits.message_bytes < config.mtu) | (limits.message_bytes > LENGTH_MAX) {
+            return None;
+        }
+        if config.any_ip || !Self::addrs_valid(addrs4, addrs6) {
+            return None;
+        }
+        let Some(mut ip) = Self::new(config, limits, arenas) else {
+            return None;
+        };
+        let mut ok = true;
+        let mut a4 = 0;
+        while (a4 < addrs4.len()) & ok {
+            if !ip.host.add4(addrs4[a4]) {
+                ok = false;
+            }
+            a4 += 1;
+        }
+        let mut a6 = 0;
+        while (a6 < addrs6.len()) & ok {
+            if !ip.host.add6(addrs6[a6]) {
+                ok = false;
+            }
+            a6 += 1;
+        }
+        let mut g4 = 0;
+        while (g4 < groups4.len()) & ok {
+            if !ip.host.join_group4(groups4[g4]) {
+                ok = false;
+            }
+            g4 += 1;
+        }
+        let mut g6 = 0;
+        while (g6 < groups6.len()) & ok {
+            if !ip.host.join_group6(groups6[g6]) {
+                ok = false;
+            }
+            g6 += 1;
+        }
+        if !ok {
+            return None;
+        }
+        ip.configured();
+        Some(ip)
+    }
+
+    /// Answers RFC 1122 section 3.4 `GET_MAXSIZES(local, remote, TOS)` with
+    /// `(MMS_R, MMS_S)` for this host's IPv4 configuration.
+    #[cold]
+    #[inline(never)]
+    #[must_use]
+    pub const fn max_sizes4(&self, _now: u64, _query: (u32, u32, u8)) -> (u32, u32) {
+        let emtu_r = if self.host.config.mtu > 576 {
+            self.host.config.mtu
+        } else {
+            576
+        };
+        let mms_r = if emtu_r > LENGTH_MAX {
+            (LENGTH_MAX - v4::HEADER) as u32
+        } else {
+            (emtu_r - v4::HEADER) as u32
+        };
+        (mms_r, self.host.payload_max.0)
+    }
+
     /// Forgets the routes looked up, after a change to the configuration.
     pub const fn configured(&mut self) {
         self.host.last4 = (0, None);
         self.host.last4_until = u64::MAX;
         self.host.last6 = (0, 0, None);
         self.host.last6_until = u64::MAX;
+        self.host.redirect4_set = false;
+        self.host.redirect4_gw = 0;
         self.host.payload_max = payload_limits(self.host.config.mtu);
     }
 
@@ -872,8 +1311,9 @@ impl<M: Memory> Ip<M> {
     #[inline(never)]
     pub fn expire(&mut self, now: u64) {
         let mut at = 0;
-        while at < self.reasm.count {
+        while (at < self.reasm.count) & (self.host.icmp.len < self.host.icmp.count) {
             if self.reasm.expired(at, now) {
+                self.host.now = now;
                 let slot = self.reasm.slot(at);
                 if matches!(slot.phase, Phase::Gathering) & (slot.head > 0) {
                     match slot.key.version {
@@ -924,6 +1364,7 @@ impl<'a, M: Memory> Takes<'a> for Ip<M> {
         let Some((d, which)) = refusal_of(why) else {
             return;
         };
+        let now = self.host.tick(now);
         let packet = d.packet;
         let version = if packet.is_empty() { 0 } else { packet[0] >> 4 };
         if version == 6 {
@@ -978,22 +1419,55 @@ impl<M: Memory> Layer for Ip<M> {
         self.host.header_for(request)
     }
 
-    fn want(&mut self, _now: u64, _request: &Send) {}
+    fn want(&mut self, now: u64, request: &Send) {
+        if matches!(self.host.header_for(request), Sending::Later) {
+            let eff = if now > self.host.now {
+                now
+            } else {
+                self.host.now
+            };
+            self.host.want_wake = if eff < u64::MAX - 1000 { eff + 1000 } else { 0 };
+        }
+    }
 
     #[inline]
     fn prepare(&mut self, now: u64) -> Option<Header<Frame<u32>>> {
+        if self.host.want_wake != u64::MAX {
+            let eff = if now > self.host.now {
+                now
+            } else {
+                self.host.now
+            };
+            if self.host.want_wake == 0 {
+                self.host.want_wake = if eff < u64::MAX - 1 {
+                    eff + 1
+                } else {
+                    u64::MAX - 1
+                };
+            } else if self.host.want_wake <= eff {
+                self.host.want_wake = u64::MAX;
+            }
+        }
         if (self.host.routes4_len | self.host.routes6_len) != 0 {
             self.host.set_now(now);
         }
-        if self.reasm.wake() <= now {
-            self.expire(now);
+        if self.reasm.earliest != u64::MAX && self.host.icmp.len < self.host.icmp.count {
+            let eff = if now > self.host.now {
+                now
+            } else {
+                self.host.now
+            };
+            if self.reasm.wake() <= eff {
+                self.expire(eff);
+            }
         }
         self.host.icmp.front()
     }
 
     #[cold]
     #[inline(never)]
-    fn emit(&mut self, _now: u64, out: &mut [u8]) {
+    fn emit(&mut self, now: u64, out: &mut [u8]) {
+        let _ = self.host.tick(now);
         self.host.icmp.pop_into(out);
     }
 
@@ -1007,25 +1481,30 @@ impl<M: Memory> Layer for Ip<M> {
     #[inline(always)]
     fn wrap(&mut self, now: u64, request: &Send, out: &mut [u8]) {
         let host = &mut self.host;
+        if now > host.now {
+            host.now = now;
+        }
         let hops = match request.hop_limit {
             Some(h) => h,
             None => host.config.hop_limit,
         };
         match (request.source, request.destination) {
             (Address::V4(s), Address::V4(d)) => {
+                let source = u32::from_be_bytes(s);
                 let destination = u32::from_be_bytes(d);
                 if host.last4.0 != destination {
-                    host.cache_hop4(destination);
+                    host.cache_hop4(source, destination, request.tos);
                 }
-                let id = host.identification;
-                host.identification = id.wrapping_add(1);
+                // RFC 6864 sections 4.1-4.2: unfragmented datagrams are sent
+                // as atomic (DF=1, ID=0); the identification counter + DF=0
+                // are used only by `stage_ipv4_fragment`.
                 let header = ipv4::Outgoing {
                     tos: request.tos,
-                    identification: id,
-                    dont_fragment: request.dont_fragment,
+                    identification: 0,
+                    dont_fragment: true,
                     ttl: hops,
                     protocol: request.protocol,
-                    source: u32::from_be_bytes(s),
+                    source,
                     destination,
                 };
                 let _ = ipv4::write(out, &header);
@@ -1045,7 +1524,12 @@ impl<M: Memory> Layer for Ip<M> {
         if self.host.icmp.len > 0 {
             return 0;
         }
-        self.reasm.wake()
+        let rw = self.reasm.wake();
+        if self.host.want_wake < rw {
+            self.host.want_wake
+        } else {
+            rw
+        }
     }
 }
 
@@ -1062,6 +1546,7 @@ impl<M: Memory> Holds for Ip<M> {
         if at < self.reasm.count
             && let Some(Some(which)) = refused
         {
+            let now = self.host.tick(now);
             let slot = self.reasm.slot(at);
             let unit = self.reasm.unit(at);
             match slot.key.version {

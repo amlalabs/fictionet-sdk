@@ -166,7 +166,7 @@ theorem meets (back : layer.NoUnit → Slice U8 → Prop) (backUp : layer.NoUnit
   arrive := by
     rintro s l h now b ⟨rfl, a, count⟩
     refine ⟨.Done, ⟨core.num.U64.saturating_add s.discarded 1#u64⟩, arrive_eq s now b, trivial,
-      Or.inl ⟨[.below b], ⟨rfl, ?_, ?_⟩, at_all _ _, onTime _ _ _ _, ?_, ?_⟩⟩
+      Or.inl ⟨[.below b], fun _ => ⟨rfl, ?_, ?_⟩, at_all _ _, onTime _ _ _ _, ?_, ?_⟩⟩
     · refine allowed_append a ?_
       intro i x hi
       cases i <;> simp [answer] at hi

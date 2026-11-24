@@ -4,7 +4,8 @@ public import Aeneas
 public import FictionetEngineDhcp.Groups.ProbeResult
 public import FictionetEngineDhcp.Groups.Answer
 public import FictionetEngineDhcp.Groups.Entropy
-public import FictionetEngineDhcp.Groups.Client
+public import FictionetEngineDhcp.Groups.Memory
+public import FictionetEngineDhcp.Groups.Arenas
 public import FictionetEngineDhcp.Groups.Client_within
 public import FictionetEngineDhcp.Groups.Client_output_room
 public import FictionetEngineDhcp.Groups.Client_fire_ordinary
@@ -27,18 +28,25 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::probe]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::probe]:
     Source: 'engines/dhcp/src/lib.rs'
     Visibility: public -/
 def Client.probe
-  {B : Type _} {E : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (EntropyInst : Entropy E)
-  (self : Client B OFFERS OUT) (entropy : E) (address : Std.U32)
+  {B : Type _} {M : Type _} {E : Type _} {Clause2_Values : Type _}
+  {Clause2_Defaults : Type _} {Clause2_Vendors : Type _} {Clause2_Scratch :
+  Type _} {OFFERS : Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst
+  : core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch) (EntropyInst : Entropy E)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) (entropy : E) (address : Std.U32)
   (result : ProbeResult) :
-  Result (Answer × (Client B OFFERS OUT))
+  Result (Answer × (Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+    Clause2_Scratch OFFERS OUT))
   := do
-  let b ← Client.within coreconvertAsRefBSliceU8Inst corecloneCloneInst self
+  let b ←
+    Client.within coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+      self
   if b
   then
     let (o, checking) ←
@@ -49,20 +57,20 @@ def Client.probe
     then
       let b1 ←
         Client.output_room coreconvertAsRefBSliceU8Inst corecloneCloneInst
-          { self with candidate := o }
+          MemoryInst { self with candidate := o }
       if b1
       then
         let self1 ←
           match result with
           | ProbeResult.Clear =>
             Client.bind coreconvertAsRefBSliceU8Inst corecloneCloneInst
-              { self with candidate := o }
+              MemoryInst { self with candidate := o }
           | ProbeResult.InUse =>
             Client.decline coreconvertAsRefBSliceU8Inst corecloneCloneInst
-              EntropyInst { self with candidate := o } entropy
+              MemoryInst EntropyInst { self with candidate := o } entropy
         let self2 ←
           Client.pump coreconvertAsRefBSliceU8Inst corecloneCloneInst
-            EntropyInst self1 entropy
+            MemoryInst EntropyInst self1 entropy
         ok (Answer.Consumed, self2)
       else ok (Answer.Busy, { self with candidate := o })
     else ok (Answer.Consumed, { self with candidate := o })

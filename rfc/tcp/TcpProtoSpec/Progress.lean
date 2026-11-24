@@ -26,8 +26,13 @@ open TcpProtoSpec TcpProtoSpec.Decide TcpProtoSpec.Satisfiable
 
 /-! ## Appending an entry that is not a segment -/
 
-/-- An entry that is neither a segment sent nor one received. -/
-def Quiet (e : Event) : Prop := e.tx? = none ∧ e.rx? = none
+/-- Flags events that send a segment or request an active close. -/
+def txOrClose : Event → Option Unit
+  | .sent _ | .closeRequested _ => some ()
+  | _ => none
+
+/-- An entry that is neither a segment sent, a segment received, nor a close request. -/
+def Quiet (e : Event) : Prop := txOrClose e = none ∧ e.rx? = none
 
 theorem withPrefix_append (tr : List Event) (e : Event) :
     withPrefix (tr ++ [e]) = withPrefix tr ++ [(tr, e)] := by
@@ -38,7 +43,8 @@ variable {e : Event} (he : Quiet e) (tr : List Event)
 include he
 
 theorem txs_quiet : txs (tr ++ [e]) = txs tr := by
-  simp [txs, List.filterMap_append, he.1]
+  have htx : e.tx? = none := by cases e <;> simp_all [Quiet, txOrClose, Event.tx?]
+  simp [txs, List.filterMap_append, htx]
 
 theorem rxs_quiet : rxs (tr ++ [e]) = rxs tr := by
   simp [rxs, List.filterMap_append, he.2]
@@ -52,7 +58,7 @@ theorem ourSyns_quiet : ourSyns (tr ++ [e]) = ourSyns tr := by
 theorem peerSyns_quiet : peerSyns (tr ++ [e]) = peerSyns tr := by
   unfold peerSyns
   rw [rxs_quiet he, withPrefix_append, List.findSome?_append]
-  cases e <;> simp_all [Quiet, Event.rx?, Event.tx?]
+  cases e <;> simp_all [Quiet, txOrClose, Event.rx?]
 
 theorem crossingAckSeen_quiet : crossingAckSeen (tr ++ [e]) = crossingAckSeen tr := by
   simp [crossingAckSeen, txs_quiet he, rxs_quiet he]
@@ -65,17 +71,17 @@ theorem agreedOk_quiet (v : IpVersion) (r : Nat) (a : Agreed) :
 theorem sndState_quiet (a : Agreed) : sndState a (tr ++ [e]) = sndState a tr := by
   rw [ZeroWindow.sndState_append]
   unfold sndStep
-  cases e <;> simp_all [Quiet, Event.tx?, Event.rx?]
+  cases e <;> simp_all [Quiet, txOrClose, Event.rx?]
 
 theorem acksSpent_quiet (a : Agreed) : acksSpent a (tr ++ [e]) = acksSpent a tr := by
   unfold acksSpent
   rw [withPrefix_append, List.filter_append]
-  cases e <;> simp_all [Quiet, Event.tx?, Event.rx?]
+  cases e <;> simp_all [Quiet, txOrClose, Event.rx?]
 
 theorem portsOk_quiet : ConnectionPortsOk (tr ++ [e]) ↔ ConnectionPortsOk tr := by
   unfold ConnectionPortsOk
   rw [List.filterMap_append]
-  cases e <;> simp_all [Quiet, Event.tx?, Event.rx?]
+  cases e <;> simp_all [Quiet, txOrClose, Event.rx?]
 
 theorem bytesSent_quiet : bytesSent (tr ++ [e]) = bytesSent tr := by
   funext t
@@ -84,7 +90,7 @@ theorem bytesSent_quiet : bytesSent (tr ++ [e]) = bytesSent tr := by
 theorem receiveState_quiet (a : Agreed) : receiveState a (tr ++ [e]) = receiveState a tr := by
   simp only [receiveState, withPrefix_append, List.foldl_append, List.foldl_cons, List.foldl_nil]
   unfold receiveStep
-  cases e <;> simp_all [Quiet, Event.tx?, Event.rx?]
+  cases e <;> simp_all [Quiet, txOrClose, Event.rx?]
 
 theorem ourFinSeq_quiet : ourFinSeq (tr ++ [e]) = ourFinSeq tr := by
   simp [ourFinSeq, txs_quiet he]
@@ -100,7 +106,7 @@ theorem activeClose_quiet (a : Agreed) : activeClose a (tr ++ [e]) = activeClose
   rw [withPrefix_append, List.find?_append]
   cases h : (withPrefix tr).find? _ with
   | some pe => rfl
-  | none => cases e <;> simp_all [Quiet, Event.tx?, Event.rx?]
+  | none => cases e <;> simp_all [Quiet, txOrClose, Event.rx?]
 
 theorem lastAck_quiet (a : Agreed) : lastAck a (tr ++ [e]) = lastAck a tr := by
   simp [lastAck, activeClose_quiet he, ourFinSeq_quiet he, peerFinSeq_quiet he]
@@ -216,7 +222,7 @@ theorem validTrace_quiet {Secret : Type} {cfgOf : Secret → LocalConfig}
       · exact hcount.2 pe hpe
       · simp at hpe
         subst hpe
-        cases e <;> simp [Quiet, Event.tx?] at he ⊢
+        cases e <;> simp [Quiet, txOrClose] at he ⊢
   · intro pe hpe
     rw [withPrefix_append, List.mem_append] at hpe
     rcases hpe with hpe | hpe

@@ -25,11 +25,14 @@ namespace fictionet_layer_tcp
     Visibility: public -/
 @[global_simps, irreducible]
 def conn.RecvCold.EMPTY : conn.RecvCold :=
+  let a := Array.repeat 4#usize 0#u64
   {
     consumed := seq.CYCLE,
     urgent_signaled := false,
     early_last := 0#usize,
-    ts_recent_at := 0#u64
+    ts_recent_at := 0#u64,
+    sack_recent := a,
+    sack_recent_len := 0#usize
   }
 
 end fictionet_layer_tcp

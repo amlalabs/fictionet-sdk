@@ -16,6 +16,12 @@ open Aeneas Aeneas.Std Result
 
 #check @fictionet_pz_check.TcpHeader.pz_read
 #check @fictionet_pz_check.TcpHeader.pz_write
+#check @fictionet_pz_check.OffsetWord.pz_read
+#check @fictionet_pz_check.OffsetWord.pz_write
+#check @fictionet_pz_check.Packed32.pz_read
+#check @fictionet_pz_check.Packed32.pz_write
+#check @fictionet_pz_check.Packed64.pz_read
+#check @fictionet_pz_check.Packed64.pz_write
 #check @fictionet_pz_check.Ethernet.pz_read
 #check @fictionet_pz_check.Ethernet.pz_write
 #check @fictionet_pz_check.Ipv4.pz_read
@@ -156,6 +162,517 @@ theorem set_flags_spec (v : fictionet_pz_check.TcpHeader) (x : Std.U16) :
   unfold fictionet_pz_check.TcpHeader.set_flags; pz_set_bits 9
 
 end fictionet_pz_check.TcpHeader
+
+namespace fictionet_pz_check.OffsetWord
+open Pz
+
+/-- The `OffsetWord` that a block of 2 octets gives, field by field. -/
+def ofBytes (a : Std.Array U8 2#usize) : fictionet_pz_check.OffsetWord :=
+  { «word» := Std.Array.make 2#usize [a.val[0]!, a.val[1]!] }
+
+/-- A `OffsetWord`'s octets, in wire order with no gaps. -/
+def bytes (v : fictionet_pz_check.OffsetWord) : List U8 :=
+  v.«word».val
+
+@[simp] theorem bytes_length (v : fictionet_pz_check.OffsetWord) : (bytes v).length = 2 := by
+  simp [bytes]
+
+/-- A `OffsetWord`'s octets as the array `pz_write` gives. -/
+def toBytes (v : fictionet_pz_check.OffsetWord) : Std.Array U8 2#usize := Std.Array.make 2#usize (bytes v)
+
+@[simp] theorem toBytes_val (v : fictionet_pz_check.OffsetWord) : (toBytes v).val = bytes v := by
+  simp [toBytes]
+
+theorem pz_read_eq (a : Std.Array U8 2#usize) : fictionet_pz_check.OffsetWord.pz_read a = ok (ofBytes a) := by
+  unfold fictionet_pz_check.OffsetWord.pz_read ofBytes; pz_read
+
+@[pz_wire] theorem from_wire_eq (b : Std.Array U8 2#usize) :
+    fictionet_pz_check.OffsetWord.Insts.Fictionet_pzFromWire2.from_wire b = ok (ofBytes b) := by
+  unfold fictionet_pz_check.OffsetWord.Insts.Fictionet_pzFromWire2.from_wire; exact pz_read_eq b
+
+theorem pz_write_eq (v : fictionet_pz_check.OffsetWord) : fictionet_pz_check.OffsetWord.pz_write v = ok (toBytes v) := by
+  unfold fictionet_pz_check.OffsetWord.pz_write; pz_write toBytes_val bytes
+
+@[pz_wire] theorem to_wire_eq (v : fictionet_pz_check.OffsetWord) : fictionet_pz_check.OffsetWord.Insts.Fictionet_pzIntoWire2.to_wire v = ok (toBytes v) := by
+  unfold fictionet_pz_check.OffsetWord.Insts.Fictionet_pzIntoWire2.to_wire; exact pz_write_eq v
+
+/-- Every octet of the block is in the struct it gives. -/
+theorem read_write (a : Std.Array U8 2#usize) : bytes (ofBytes a) = a.val := by
+  simp only [bytes, ofBytes, Std.Array.make]; pz_bytes
+
+/-- A struct's octets give it back. -/
+theorem bytes_inj (v w : fictionet_pz_check.OffsetWord) (h : bytes v = bytes w) : v = w := by
+  obtain ⟨v0⟩ := v
+  obtain ⟨w0⟩ := w
+  simp only [bytes] at h
+  have h0 := h
+  simp only [fictionet_pz_check.OffsetWord.mk.injEq]
+  exact Std.Array.ext _ _ h0
+
+/-- Reading what `pz_write` wrote gives the struct back. -/
+theorem write_read (v : fictionet_pz_check.OffsetWord) : ofBytes (toBytes v) = v :=
+  bytes_inj _ _ (by rw [read_write, toBytes_val])
+
+theorem read_from_prefix_eq (s : Slice U8) :
+    fictionet_pz_check.OffsetWord.Insts.Fictionet_pzFromBytes.read_from_prefix s = ok (Pz.readOf 2#usize ofBytes s) := by
+  unfold fictionet_pz_check.OffsetWord.Insts.Fictionet_pzFromBytes.read_from_prefix; pz_prefix pz_read_eq s 2
+
+theorem ref_from_prefix_eq (s : Slice U8) :
+    fictionet_pz_check.OffsetWord.Insts.Fictionet_pzFromBytes.ref_from_prefix s = ok (Pz.refOf 2#usize ofBytes s) := by
+  unfold fictionet_pz_check.OffsetWord.Insts.Fictionet_pzFromBytes.ref_from_prefix; pz_ref read_from_prefix_eq s 2
+
+theorem write_to_prefix_spec (v : fictionet_pz_check.OffsetWord) (d : Slice U8) :
+    fictionet_pz_check.OffsetWord.Insts.Fictionet_pzIntoBytesArrayU82.write_to_prefix v d ⦃ r d' =>
+      if d.length < 2 then r = .Err () ∧ d' = d
+      else r = .Ok () ∧ d'.val = bytes v ++ d.val.drop 2 ⦄ := by
+  unfold fictionet_pz_check.OffsetWord.Insts.Fictionet_pzIntoBytesArrayU82.write_to_prefix; pz_put pz_write_eq toBytes_val v d 2
+
+theorem as_bytes_eq (v : fictionet_pz_check.OffsetWord) : fictionet_pz_check.OffsetWord.Insts.Fictionet_pzIntoBytesArrayU82.as_bytes v = ok (toBytes v) := by
+  unfold fictionet_pz_check.OffsetWord.Insts.Fictionet_pzIntoBytesArrayU82.as_bytes; exact pz_write_eq v
+
+/-- `data_offset` is bits 0..4 of `word`, counted from the most significant bit. -/
+theorem data_offset_eq (v : fictionet_pz_check.OffsetWord) :
+    fictionet_pz_check.OffsetWord.data_offset v ⦃ x => x.val = (core.num.U16.from_be_bytes v.«word»).val / 2 ^ 12 % 2 ^ 4 ⦄ := by
+  unfold fictionet_pz_check.OffsetWord.data_offset; pz_bits 4
+
+/-- `set_data_offset` writes the low 4 bits of `x` into bits 0..4 of `word`: `data_offset` reads them back,
+and every other bit of the word, so every other bit field, is unchanged. -/
+theorem set_data_offset_spec (v : fictionet_pz_check.OffsetWord) (x : Std.U8) :
+    fictionet_pz_check.OffsetWord.set_data_offset v x ⦃ v' =>
+      (core.num.U16.from_be_bytes v'.«word»).val / 2 ^ 12 % 2 ^ 4 = x.val % 2 ^ 4 ∧
+      (∀ t u, (t + u ≤ 12 ∨ 16 ≤ t) →
+        (core.num.U16.from_be_bytes v'.«word»).val / 2 ^ t % 2 ^ u =
+          (core.num.U16.from_be_bytes v.«word»).val / 2 ^ t % 2 ^ u) ∧
+      v' = { v with «word» := v'.«word» } ⦄ := by
+  unfold fictionet_pz_check.OffsetWord.set_data_offset; pz_set_bits 4
+
+/-- `reserved` is bits 4..8 of `word`, counted from the most significant bit. -/
+theorem reserved_eq (v : fictionet_pz_check.OffsetWord) :
+    fictionet_pz_check.OffsetWord.reserved v ⦃ x => x.val = (core.num.U16.from_be_bytes v.«word»).val / 2 ^ 8 % 2 ^ 4 ⦄ := by
+  unfold fictionet_pz_check.OffsetWord.reserved; pz_bits 4
+
+/-- `set_reserved` writes the low 4 bits of `x` into bits 4..8 of `word`: `reserved` reads them back,
+and every other bit of the word, so every other bit field, is unchanged. -/
+theorem set_reserved_spec (v : fictionet_pz_check.OffsetWord) (x : Std.U8) :
+    fictionet_pz_check.OffsetWord.set_reserved v x ⦃ v' =>
+      (core.num.U16.from_be_bytes v'.«word»).val / 2 ^ 8 % 2 ^ 4 = x.val % 2 ^ 4 ∧
+      (∀ t u, (t + u ≤ 8 ∨ 12 ≤ t) →
+        (core.num.U16.from_be_bytes v'.«word»).val / 2 ^ t % 2 ^ u =
+          (core.num.U16.from_be_bytes v.«word»).val / 2 ^ t % 2 ^ u) ∧
+      v' = { v with «word» := v'.«word» } ⦄ := by
+  unfold fictionet_pz_check.OffsetWord.set_reserved; pz_set_bits 4
+
+/-- `flags` is bits 8..16 of `word`, counted from the most significant bit. -/
+theorem flags_eq (v : fictionet_pz_check.OffsetWord) :
+    fictionet_pz_check.OffsetWord.flags v ⦃ x => x.val = (core.num.U16.from_be_bytes v.«word»).val / 2 ^ 0 % 2 ^ 8 ⦄ := by
+  unfold fictionet_pz_check.OffsetWord.flags; pz_bits 8
+
+/-- `set_flags` writes the low 8 bits of `x` into bits 8..16 of `word`: `flags` reads them back,
+and every other bit of the word, so every other bit field, is unchanged. -/
+theorem set_flags_spec (v : fictionet_pz_check.OffsetWord) (x : Std.U8) :
+    fictionet_pz_check.OffsetWord.set_flags v x ⦃ v' =>
+      (core.num.U16.from_be_bytes v'.«word»).val / 2 ^ 0 % 2 ^ 8 = x.val % 2 ^ 8 ∧
+      (∀ t u, (t + u ≤ 0 ∨ 8 ≤ t) →
+        (core.num.U16.from_be_bytes v'.«word»).val / 2 ^ t % 2 ^ u =
+          (core.num.U16.from_be_bytes v.«word»).val / 2 ^ t % 2 ^ u) ∧
+      v' = { v with «word» := v'.«word» } ⦄ := by
+  unfold fictionet_pz_check.OffsetWord.set_flags; pz_set_bits 8
+
+end fictionet_pz_check.OffsetWord
+
+namespace fictionet_pz_check.Packed32
+open Pz
+
+/-- The `Packed32` that a block of 4 octets gives, field by field. -/
+def ofBytes (a : Std.Array U8 4#usize) : fictionet_pz_check.Packed32 :=
+  { «word» := Std.Array.make 4#usize [a.val[0]!, a.val[1]!, a.val[2]!, a.val[3]!] }
+
+/-- A `Packed32`'s octets, in wire order with no gaps. -/
+def bytes (v : fictionet_pz_check.Packed32) : List U8 :=
+  v.«word».val
+
+@[simp] theorem bytes_length (v : fictionet_pz_check.Packed32) : (bytes v).length = 4 := by
+  simp [bytes]
+
+/-- A `Packed32`'s octets as the array `pz_write` gives. -/
+def toBytes (v : fictionet_pz_check.Packed32) : Std.Array U8 4#usize := Std.Array.make 4#usize (bytes v)
+
+@[simp] theorem toBytes_val (v : fictionet_pz_check.Packed32) : (toBytes v).val = bytes v := by
+  simp [toBytes]
+
+theorem pz_read_eq (a : Std.Array U8 4#usize) : fictionet_pz_check.Packed32.pz_read a = ok (ofBytes a) := by
+  unfold fictionet_pz_check.Packed32.pz_read ofBytes; pz_read
+
+@[pz_wire] theorem from_wire_eq (b : Std.Array U8 4#usize) :
+    fictionet_pz_check.Packed32.Insts.Fictionet_pzFromWire4.from_wire b = ok (ofBytes b) := by
+  unfold fictionet_pz_check.Packed32.Insts.Fictionet_pzFromWire4.from_wire; exact pz_read_eq b
+
+theorem pz_write_eq (v : fictionet_pz_check.Packed32) : fictionet_pz_check.Packed32.pz_write v = ok (toBytes v) := by
+  unfold fictionet_pz_check.Packed32.pz_write; pz_write toBytes_val bytes
+
+@[pz_wire] theorem to_wire_eq (v : fictionet_pz_check.Packed32) : fictionet_pz_check.Packed32.Insts.Fictionet_pzIntoWire4.to_wire v = ok (toBytes v) := by
+  unfold fictionet_pz_check.Packed32.Insts.Fictionet_pzIntoWire4.to_wire; exact pz_write_eq v
+
+/-- Every octet of the block is in the struct it gives. -/
+theorem read_write (a : Std.Array U8 4#usize) : bytes (ofBytes a) = a.val := by
+  simp only [bytes, ofBytes, Std.Array.make]; pz_bytes
+
+/-- A struct's octets give it back. -/
+theorem bytes_inj (v w : fictionet_pz_check.Packed32) (h : bytes v = bytes w) : v = w := by
+  obtain ⟨v0⟩ := v
+  obtain ⟨w0⟩ := w
+  simp only [bytes] at h
+  have h0 := h
+  simp only [fictionet_pz_check.Packed32.mk.injEq]
+  exact Std.Array.ext _ _ h0
+
+/-- Reading what `pz_write` wrote gives the struct back. -/
+theorem write_read (v : fictionet_pz_check.Packed32) : ofBytes (toBytes v) = v :=
+  bytes_inj _ _ (by rw [read_write, toBytes_val])
+
+theorem read_from_prefix_eq (s : Slice U8) :
+    fictionet_pz_check.Packed32.Insts.Fictionet_pzFromBytes.read_from_prefix s = ok (Pz.readOf 4#usize ofBytes s) := by
+  unfold fictionet_pz_check.Packed32.Insts.Fictionet_pzFromBytes.read_from_prefix; pz_prefix pz_read_eq s 4
+
+theorem ref_from_prefix_eq (s : Slice U8) :
+    fictionet_pz_check.Packed32.Insts.Fictionet_pzFromBytes.ref_from_prefix s = ok (Pz.refOf 4#usize ofBytes s) := by
+  unfold fictionet_pz_check.Packed32.Insts.Fictionet_pzFromBytes.ref_from_prefix; pz_ref read_from_prefix_eq s 4
+
+theorem write_to_prefix_spec (v : fictionet_pz_check.Packed32) (d : Slice U8) :
+    fictionet_pz_check.Packed32.Insts.Fictionet_pzIntoBytesArrayU84.write_to_prefix v d ⦃ r d' =>
+      if d.length < 4 then r = .Err () ∧ d' = d
+      else r = .Ok () ∧ d'.val = bytes v ++ d.val.drop 4 ⦄ := by
+  unfold fictionet_pz_check.Packed32.Insts.Fictionet_pzIntoBytesArrayU84.write_to_prefix; pz_put pz_write_eq toBytes_val v d 4
+
+theorem as_bytes_eq (v : fictionet_pz_check.Packed32) : fictionet_pz_check.Packed32.Insts.Fictionet_pzIntoBytesArrayU84.as_bytes v = ok (toBytes v) := by
+  unfold fictionet_pz_check.Packed32.Insts.Fictionet_pzIntoBytesArrayU84.as_bytes; exact pz_write_eq v
+
+/-- `high` is bits 0..4 of `word`, counted from the most significant bit. -/
+theorem high_eq (v : fictionet_pz_check.Packed32) :
+    fictionet_pz_check.Packed32.high v ⦃ x => x.val = (core.num.U32.from_be_bytes v.«word»).val / 2 ^ 28 % 2 ^ 4 ⦄ := by
+  unfold fictionet_pz_check.Packed32.high; pz_bits 4
+
+/-- `set_high` writes the low 4 bits of `x` into bits 0..4 of `word`: `high` reads them back,
+and every other bit of the word, so every other bit field, is unchanged. -/
+theorem set_high_spec (v : fictionet_pz_check.Packed32) (x : Std.U8) :
+    fictionet_pz_check.Packed32.set_high v x ⦃ v' =>
+      (core.num.U32.from_be_bytes v'.«word»).val / 2 ^ 28 % 2 ^ 4 = x.val % 2 ^ 4 ∧
+      (∀ t u, (t + u ≤ 28 ∨ 32 ≤ t) →
+        (core.num.U32.from_be_bytes v'.«word»).val / 2 ^ t % 2 ^ u =
+          (core.num.U32.from_be_bytes v.«word»).val / 2 ^ t % 2 ^ u) ∧
+      v' = { v with «word» := v'.«word» } ⦄ := by
+  unfold fictionet_pz_check.Packed32.set_high; pz_set_bits 4
+
+/-- `next` is bits 4..8 of `word`, counted from the most significant bit. -/
+theorem next_eq (v : fictionet_pz_check.Packed32) :
+    fictionet_pz_check.Packed32.next v ⦃ x => x.val = (core.num.U32.from_be_bytes v.«word»).val / 2 ^ 24 % 2 ^ 4 ⦄ := by
+  unfold fictionet_pz_check.Packed32.next; pz_bits 4
+
+/-- `set_next` writes the low 4 bits of `x` into bits 4..8 of `word`: `next` reads them back,
+and every other bit of the word, so every other bit field, is unchanged. -/
+theorem set_next_spec (v : fictionet_pz_check.Packed32) (x : Std.U8) :
+    fictionet_pz_check.Packed32.set_next v x ⦃ v' =>
+      (core.num.U32.from_be_bytes v'.«word»).val / 2 ^ 24 % 2 ^ 4 = x.val % 2 ^ 4 ∧
+      (∀ t u, (t + u ≤ 24 ∨ 28 ≤ t) →
+        (core.num.U32.from_be_bytes v'.«word»).val / 2 ^ t % 2 ^ u =
+          (core.num.U32.from_be_bytes v.«word»).val / 2 ^ t % 2 ^ u) ∧
+      v' = { v with «word» := v'.«word» } ⦄ := by
+  unfold fictionet_pz_check.Packed32.set_next; pz_set_bits 4
+
+/-- `second` is bits 8..16 of `word`, counted from the most significant bit. -/
+theorem second_eq (v : fictionet_pz_check.Packed32) :
+    fictionet_pz_check.Packed32.second v ⦃ x => x.val = (core.num.U32.from_be_bytes v.«word»).val / 2 ^ 16 % 2 ^ 8 ⦄ := by
+  unfold fictionet_pz_check.Packed32.second; pz_bits 8
+
+/-- `set_second` writes the low 8 bits of `x` into bits 8..16 of `word`: `second` reads them back,
+and every other bit of the word, so every other bit field, is unchanged. -/
+theorem set_second_spec (v : fictionet_pz_check.Packed32) (x : Std.U8) :
+    fictionet_pz_check.Packed32.set_second v x ⦃ v' =>
+      (core.num.U32.from_be_bytes v'.«word»).val / 2 ^ 16 % 2 ^ 8 = x.val % 2 ^ 8 ∧
+      (∀ t u, (t + u ≤ 16 ∨ 24 ≤ t) →
+        (core.num.U32.from_be_bytes v'.«word»).val / 2 ^ t % 2 ^ u =
+          (core.num.U32.from_be_bytes v.«word»).val / 2 ^ t % 2 ^ u) ∧
+      v' = { v with «word» := v'.«word» } ⦄ := by
+  unfold fictionet_pz_check.Packed32.set_second; pz_set_bits 8
+
+/-- `third` is bits 16..19 of `word`, counted from the most significant bit. -/
+theorem third_eq (v : fictionet_pz_check.Packed32) :
+    fictionet_pz_check.Packed32.third v ⦃ x => x.val = (core.num.U32.from_be_bytes v.«word»).val / 2 ^ 13 % 2 ^ 3 ⦄ := by
+  unfold fictionet_pz_check.Packed32.third; pz_bits 3
+
+/-- `set_third` writes the low 3 bits of `x` into bits 16..19 of `word`: `third` reads them back,
+and every other bit of the word, so every other bit field, is unchanged. -/
+theorem set_third_spec (v : fictionet_pz_check.Packed32) (x : Std.U8) :
+    fictionet_pz_check.Packed32.set_third v x ⦃ v' =>
+      (core.num.U32.from_be_bytes v'.«word»).val / 2 ^ 13 % 2 ^ 3 = x.val % 2 ^ 3 ∧
+      (∀ t u, (t + u ≤ 13 ∨ 16 ≤ t) →
+        (core.num.U32.from_be_bytes v'.«word»).val / 2 ^ t % 2 ^ u =
+          (core.num.U32.from_be_bytes v.«word»).val / 2 ^ t % 2 ^ u) ∧
+      v' = { v with «word» := v'.«word» } ⦄ := by
+  unfold fictionet_pz_check.Packed32.set_third; pz_set_bits 3
+
+/-- `fourth` is bits 19..24 of `word`, counted from the most significant bit. -/
+theorem fourth_eq (v : fictionet_pz_check.Packed32) :
+    fictionet_pz_check.Packed32.fourth v ⦃ x => x.val = (core.num.U32.from_be_bytes v.«word»).val / 2 ^ 8 % 2 ^ 5 ⦄ := by
+  unfold fictionet_pz_check.Packed32.fourth; pz_bits 5
+
+/-- `set_fourth` writes the low 5 bits of `x` into bits 19..24 of `word`: `fourth` reads them back,
+and every other bit of the word, so every other bit field, is unchanged. -/
+theorem set_fourth_spec (v : fictionet_pz_check.Packed32) (x : Std.U8) :
+    fictionet_pz_check.Packed32.set_fourth v x ⦃ v' =>
+      (core.num.U32.from_be_bytes v'.«word»).val / 2 ^ 8 % 2 ^ 5 = x.val % 2 ^ 5 ∧
+      (∀ t u, (t + u ≤ 8 ∨ 13 ≤ t) →
+        (core.num.U32.from_be_bytes v'.«word»).val / 2 ^ t % 2 ^ u =
+          (core.num.U32.from_be_bytes v.«word»).val / 2 ^ t % 2 ^ u) ∧
+      v' = { v with «word» := v'.«word» } ⦄ := by
+  unfold fictionet_pz_check.Packed32.set_fourth; pz_set_bits 5
+
+/-- `last` is bits 24..32 of `word`, counted from the most significant bit. -/
+theorem last_eq (v : fictionet_pz_check.Packed32) :
+    fictionet_pz_check.Packed32.last v ⦃ x => x.val = (core.num.U32.from_be_bytes v.«word»).val / 2 ^ 0 % 2 ^ 8 ⦄ := by
+  unfold fictionet_pz_check.Packed32.last; pz_bits 8
+
+/-- `set_last` writes the low 8 bits of `x` into bits 24..32 of `word`: `last` reads them back,
+and every other bit of the word, so every other bit field, is unchanged. -/
+theorem set_last_spec (v : fictionet_pz_check.Packed32) (x : Std.U8) :
+    fictionet_pz_check.Packed32.set_last v x ⦃ v' =>
+      (core.num.U32.from_be_bytes v'.«word»).val / 2 ^ 0 % 2 ^ 8 = x.val % 2 ^ 8 ∧
+      (∀ t u, (t + u ≤ 0 ∨ 8 ≤ t) →
+        (core.num.U32.from_be_bytes v'.«word»).val / 2 ^ t % 2 ^ u =
+          (core.num.U32.from_be_bytes v.«word»).val / 2 ^ t % 2 ^ u) ∧
+      v' = { v with «word» := v'.«word» } ⦄ := by
+  unfold fictionet_pz_check.Packed32.set_last; pz_set_bits 8
+
+end fictionet_pz_check.Packed32
+
+namespace fictionet_pz_check.Packed64
+open Pz
+
+/-- The `Packed64` that a block of 8 octets gives, field by field. -/
+def ofBytes (a : Std.Array U8 8#usize) : fictionet_pz_check.Packed64 :=
+  { «word» := Std.Array.make 8#usize [a.val[0]!, a.val[1]!, a.val[2]!, a.val[3]!, a.val[4]!, a.val[5]!, a.val[6]!, a.val[7]!] }
+
+/-- A `Packed64`'s octets, in wire order with no gaps. -/
+def bytes (v : fictionet_pz_check.Packed64) : List U8 :=
+  v.«word».val
+
+@[simp] theorem bytes_length (v : fictionet_pz_check.Packed64) : (bytes v).length = 8 := by
+  simp [bytes]
+
+/-- A `Packed64`'s octets as the array `pz_write` gives. -/
+def toBytes (v : fictionet_pz_check.Packed64) : Std.Array U8 8#usize := Std.Array.make 8#usize (bytes v)
+
+@[simp] theorem toBytes_val (v : fictionet_pz_check.Packed64) : (toBytes v).val = bytes v := by
+  simp [toBytes]
+
+theorem pz_read_eq (a : Std.Array U8 8#usize) : fictionet_pz_check.Packed64.pz_read a = ok (ofBytes a) := by
+  unfold fictionet_pz_check.Packed64.pz_read ofBytes; pz_read
+
+@[pz_wire] theorem from_wire_eq (b : Std.Array U8 8#usize) :
+    fictionet_pz_check.Packed64.Insts.Fictionet_pzFromWire8.from_wire b = ok (ofBytes b) := by
+  unfold fictionet_pz_check.Packed64.Insts.Fictionet_pzFromWire8.from_wire; exact pz_read_eq b
+
+theorem pz_write_eq (v : fictionet_pz_check.Packed64) : fictionet_pz_check.Packed64.pz_write v = ok (toBytes v) := by
+  unfold fictionet_pz_check.Packed64.pz_write; pz_write toBytes_val bytes
+
+@[pz_wire] theorem to_wire_eq (v : fictionet_pz_check.Packed64) : fictionet_pz_check.Packed64.Insts.Fictionet_pzIntoWire8.to_wire v = ok (toBytes v) := by
+  unfold fictionet_pz_check.Packed64.Insts.Fictionet_pzIntoWire8.to_wire; exact pz_write_eq v
+
+/-- Every octet of the block is in the struct it gives. -/
+theorem read_write (a : Std.Array U8 8#usize) : bytes (ofBytes a) = a.val := by
+  simp only [bytes, ofBytes, Std.Array.make]; pz_bytes
+
+/-- A struct's octets give it back. -/
+theorem bytes_inj (v w : fictionet_pz_check.Packed64) (h : bytes v = bytes w) : v = w := by
+  obtain ⟨v0⟩ := v
+  obtain ⟨w0⟩ := w
+  simp only [bytes] at h
+  have h0 := h
+  simp only [fictionet_pz_check.Packed64.mk.injEq]
+  exact Std.Array.ext _ _ h0
+
+/-- Reading what `pz_write` wrote gives the struct back. -/
+theorem write_read (v : fictionet_pz_check.Packed64) : ofBytes (toBytes v) = v :=
+  bytes_inj _ _ (by rw [read_write, toBytes_val])
+
+theorem read_from_prefix_eq (s : Slice U8) :
+    fictionet_pz_check.Packed64.Insts.Fictionet_pzFromBytes.read_from_prefix s = ok (Pz.readOf 8#usize ofBytes s) := by
+  unfold fictionet_pz_check.Packed64.Insts.Fictionet_pzFromBytes.read_from_prefix; pz_prefix pz_read_eq s 8
+
+theorem ref_from_prefix_eq (s : Slice U8) :
+    fictionet_pz_check.Packed64.Insts.Fictionet_pzFromBytes.ref_from_prefix s = ok (Pz.refOf 8#usize ofBytes s) := by
+  unfold fictionet_pz_check.Packed64.Insts.Fictionet_pzFromBytes.ref_from_prefix; pz_ref read_from_prefix_eq s 8
+
+theorem write_to_prefix_spec (v : fictionet_pz_check.Packed64) (d : Slice U8) :
+    fictionet_pz_check.Packed64.Insts.Fictionet_pzIntoBytesArrayU88.write_to_prefix v d ⦃ r d' =>
+      if d.length < 8 then r = .Err () ∧ d' = d
+      else r = .Ok () ∧ d'.val = bytes v ++ d.val.drop 8 ⦄ := by
+  unfold fictionet_pz_check.Packed64.Insts.Fictionet_pzIntoBytesArrayU88.write_to_prefix; pz_put pz_write_eq toBytes_val v d 8
+
+theorem as_bytes_eq (v : fictionet_pz_check.Packed64) : fictionet_pz_check.Packed64.Insts.Fictionet_pzIntoBytesArrayU88.as_bytes v = ok (toBytes v) := by
+  unfold fictionet_pz_check.Packed64.Insts.Fictionet_pzIntoBytesArrayU88.as_bytes; exact pz_write_eq v
+
+/-- `top` is bits 0..1 of `word`, counted from the most significant bit. -/
+theorem top_eq (v : fictionet_pz_check.Packed64) :
+    fictionet_pz_check.Packed64.top v ⦃ x => x.val = (core.num.U64.from_be_bytes v.«word»).val / 2 ^ 63 % 2 ^ 1 ⦄ := by
+  unfold fictionet_pz_check.Packed64.top; pz_bits 1
+
+/-- `set_top` writes the low 1 bits of `x` into bits 0..1 of `word`: `top` reads them back,
+and every other bit of the word, so every other bit field, is unchanged. -/
+theorem set_top_spec (v : fictionet_pz_check.Packed64) (x : Std.U8) :
+    fictionet_pz_check.Packed64.set_top v x ⦃ v' =>
+      (core.num.U64.from_be_bytes v'.«word»).val / 2 ^ 63 % 2 ^ 1 = x.val % 2 ^ 1 ∧
+      (∀ t u, (t + u ≤ 63 ∨ 64 ≤ t) →
+        (core.num.U64.from_be_bytes v'.«word»).val / 2 ^ t % 2 ^ u =
+          (core.num.U64.from_be_bytes v.«word»).val / 2 ^ t % 2 ^ u) ∧
+      v' = { v with «word» := v'.«word» } ⦄ := by
+  unfold fictionet_pz_check.Packed64.set_top; pz_set_bits 1
+
+/-- `rest` is bits 1..8 of `word`, counted from the most significant bit. -/
+theorem rest_eq (v : fictionet_pz_check.Packed64) :
+    fictionet_pz_check.Packed64.rest v ⦃ x => x.val = (core.num.U64.from_be_bytes v.«word»).val / 2 ^ 56 % 2 ^ 7 ⦄ := by
+  unfold fictionet_pz_check.Packed64.rest; pz_bits 7
+
+/-- `set_rest` writes the low 7 bits of `x` into bits 1..8 of `word`: `rest` reads them back,
+and every other bit of the word, so every other bit field, is unchanged. -/
+theorem set_rest_spec (v : fictionet_pz_check.Packed64) (x : Std.U8) :
+    fictionet_pz_check.Packed64.set_rest v x ⦃ v' =>
+      (core.num.U64.from_be_bytes v'.«word»).val / 2 ^ 56 % 2 ^ 7 = x.val % 2 ^ 7 ∧
+      (∀ t u, (t + u ≤ 56 ∨ 63 ≤ t) →
+        (core.num.U64.from_be_bytes v'.«word»).val / 2 ^ t % 2 ^ u =
+          (core.num.U64.from_be_bytes v.«word»).val / 2 ^ t % 2 ^ u) ∧
+      v' = { v with «word» := v'.«word» } ⦄ := by
+  unfold fictionet_pz_check.Packed64.set_rest; pz_set_bits 7
+
+/-- `second` is bits 8..16 of `word`, counted from the most significant bit. -/
+theorem second_eq (v : fictionet_pz_check.Packed64) :
+    fictionet_pz_check.Packed64.second v ⦃ x => x.val = (core.num.U64.from_be_bytes v.«word»).val / 2 ^ 48 % 2 ^ 8 ⦄ := by
+  unfold fictionet_pz_check.Packed64.second; pz_bits 8
+
+/-- `set_second` writes the low 8 bits of `x` into bits 8..16 of `word`: `second` reads them back,
+and every other bit of the word, so every other bit field, is unchanged. -/
+theorem set_second_spec (v : fictionet_pz_check.Packed64) (x : Std.U8) :
+    fictionet_pz_check.Packed64.set_second v x ⦃ v' =>
+      (core.num.U64.from_be_bytes v'.«word»).val / 2 ^ 48 % 2 ^ 8 = x.val % 2 ^ 8 ∧
+      (∀ t u, (t + u ≤ 48 ∨ 56 ≤ t) →
+        (core.num.U64.from_be_bytes v'.«word»).val / 2 ^ t % 2 ^ u =
+          (core.num.U64.from_be_bytes v.«word»).val / 2 ^ t % 2 ^ u) ∧
+      v' = { v with «word» := v'.«word» } ⦄ := by
+  unfold fictionet_pz_check.Packed64.set_second; pz_set_bits 8
+
+/-- `third` is bits 16..18 of `word`, counted from the most significant bit. -/
+theorem third_eq (v : fictionet_pz_check.Packed64) :
+    fictionet_pz_check.Packed64.third v ⦃ x => x.val = (core.num.U64.from_be_bytes v.«word»).val / 2 ^ 46 % 2 ^ 2 ⦄ := by
+  unfold fictionet_pz_check.Packed64.third; pz_bits 2
+
+/-- `set_third` writes the low 2 bits of `x` into bits 16..18 of `word`: `third` reads them back,
+and every other bit of the word, so every other bit field, is unchanged. -/
+theorem set_third_spec (v : fictionet_pz_check.Packed64) (x : Std.U8) :
+    fictionet_pz_check.Packed64.set_third v x ⦃ v' =>
+      (core.num.U64.from_be_bytes v'.«word»).val / 2 ^ 46 % 2 ^ 2 = x.val % 2 ^ 2 ∧
+      (∀ t u, (t + u ≤ 46 ∨ 48 ≤ t) →
+        (core.num.U64.from_be_bytes v'.«word»).val / 2 ^ t % 2 ^ u =
+          (core.num.U64.from_be_bytes v.«word»).val / 2 ^ t % 2 ^ u) ∧
+      v' = { v with «word» := v'.«word» } ⦄ := by
+  unfold fictionet_pz_check.Packed64.set_third; pz_set_bits 2
+
+/-- `fourth` is bits 18..24 of `word`, counted from the most significant bit. -/
+theorem fourth_eq (v : fictionet_pz_check.Packed64) :
+    fictionet_pz_check.Packed64.fourth v ⦃ x => x.val = (core.num.U64.from_be_bytes v.«word»).val / 2 ^ 40 % 2 ^ 6 ⦄ := by
+  unfold fictionet_pz_check.Packed64.fourth; pz_bits 6
+
+/-- `set_fourth` writes the low 6 bits of `x` into bits 18..24 of `word`: `fourth` reads them back,
+and every other bit of the word, so every other bit field, is unchanged. -/
+theorem set_fourth_spec (v : fictionet_pz_check.Packed64) (x : Std.U8) :
+    fictionet_pz_check.Packed64.set_fourth v x ⦃ v' =>
+      (core.num.U64.from_be_bytes v'.«word»).val / 2 ^ 40 % 2 ^ 6 = x.val % 2 ^ 6 ∧
+      (∀ t u, (t + u ≤ 40 ∨ 46 ≤ t) →
+        (core.num.U64.from_be_bytes v'.«word»).val / 2 ^ t % 2 ^ u =
+          (core.num.U64.from_be_bytes v.«word»).val / 2 ^ t % 2 ^ u) ∧
+      v' = { v with «word» := v'.«word» } ⦄ := by
+  unfold fictionet_pz_check.Packed64.set_fourth; pz_set_bits 6
+
+/-- `o4` is bits 24..32 of `word`, counted from the most significant bit. -/
+theorem o4_eq (v : fictionet_pz_check.Packed64) :
+    fictionet_pz_check.Packed64.o4 v ⦃ x => x.val = (core.num.U64.from_be_bytes v.«word»).val / 2 ^ 32 % 2 ^ 8 ⦄ := by
+  unfold fictionet_pz_check.Packed64.o4; pz_bits 8
+
+/-- `set_o4` writes the low 8 bits of `x` into bits 24..32 of `word`: `o4` reads them back,
+and every other bit of the word, so every other bit field, is unchanged. -/
+theorem set_o4_spec (v : fictionet_pz_check.Packed64) (x : Std.U8) :
+    fictionet_pz_check.Packed64.set_o4 v x ⦃ v' =>
+      (core.num.U64.from_be_bytes v'.«word»).val / 2 ^ 32 % 2 ^ 8 = x.val % 2 ^ 8 ∧
+      (∀ t u, (t + u ≤ 32 ∨ 40 ≤ t) →
+        (core.num.U64.from_be_bytes v'.«word»).val / 2 ^ t % 2 ^ u =
+          (core.num.U64.from_be_bytes v.«word»).val / 2 ^ t % 2 ^ u) ∧
+      v' = { v with «word» := v'.«word» } ⦄ := by
+  unfold fictionet_pz_check.Packed64.set_o4; pz_set_bits 8
+
+/-- `o5` is bits 32..40 of `word`, counted from the most significant bit. -/
+theorem o5_eq (v : fictionet_pz_check.Packed64) :
+    fictionet_pz_check.Packed64.o5 v ⦃ x => x.val = (core.num.U64.from_be_bytes v.«word»).val / 2 ^ 24 % 2 ^ 8 ⦄ := by
+  unfold fictionet_pz_check.Packed64.o5; pz_bits 8
+
+/-- `set_o5` writes the low 8 bits of `x` into bits 32..40 of `word`: `o5` reads them back,
+and every other bit of the word, so every other bit field, is unchanged. -/
+theorem set_o5_spec (v : fictionet_pz_check.Packed64) (x : Std.U8) :
+    fictionet_pz_check.Packed64.set_o5 v x ⦃ v' =>
+      (core.num.U64.from_be_bytes v'.«word»).val / 2 ^ 24 % 2 ^ 8 = x.val % 2 ^ 8 ∧
+      (∀ t u, (t + u ≤ 24 ∨ 32 ≤ t) →
+        (core.num.U64.from_be_bytes v'.«word»).val / 2 ^ t % 2 ^ u =
+          (core.num.U64.from_be_bytes v.«word»).val / 2 ^ t % 2 ^ u) ∧
+      v' = { v with «word» := v'.«word» } ⦄ := by
+  unfold fictionet_pz_check.Packed64.set_o5; pz_set_bits 8
+
+/-- `o6` is bits 40..48 of `word`, counted from the most significant bit. -/
+theorem o6_eq (v : fictionet_pz_check.Packed64) :
+    fictionet_pz_check.Packed64.o6 v ⦃ x => x.val = (core.num.U64.from_be_bytes v.«word»).val / 2 ^ 16 % 2 ^ 8 ⦄ := by
+  unfold fictionet_pz_check.Packed64.o6; pz_bits 8
+
+/-- `set_o6` writes the low 8 bits of `x` into bits 40..48 of `word`: `o6` reads them back,
+and every other bit of the word, so every other bit field, is unchanged. -/
+theorem set_o6_spec (v : fictionet_pz_check.Packed64) (x : Std.U8) :
+    fictionet_pz_check.Packed64.set_o6 v x ⦃ v' =>
+      (core.num.U64.from_be_bytes v'.«word»).val / 2 ^ 16 % 2 ^ 8 = x.val % 2 ^ 8 ∧
+      (∀ t u, (t + u ≤ 16 ∨ 24 ≤ t) →
+        (core.num.U64.from_be_bytes v'.«word»).val / 2 ^ t % 2 ^ u =
+          (core.num.U64.from_be_bytes v.«word»).val / 2 ^ t % 2 ^ u) ∧
+      v' = { v with «word» := v'.«word» } ⦄ := by
+  unfold fictionet_pz_check.Packed64.set_o6; pz_set_bits 8
+
+/-- `o7` is bits 48..56 of `word`, counted from the most significant bit. -/
+theorem o7_eq (v : fictionet_pz_check.Packed64) :
+    fictionet_pz_check.Packed64.o7 v ⦃ x => x.val = (core.num.U64.from_be_bytes v.«word»).val / 2 ^ 8 % 2 ^ 8 ⦄ := by
+  unfold fictionet_pz_check.Packed64.o7; pz_bits 8
+
+/-- `set_o7` writes the low 8 bits of `x` into bits 48..56 of `word`: `o7` reads them back,
+and every other bit of the word, so every other bit field, is unchanged. -/
+theorem set_o7_spec (v : fictionet_pz_check.Packed64) (x : Std.U8) :
+    fictionet_pz_check.Packed64.set_o7 v x ⦃ v' =>
+      (core.num.U64.from_be_bytes v'.«word»).val / 2 ^ 8 % 2 ^ 8 = x.val % 2 ^ 8 ∧
+      (∀ t u, (t + u ≤ 8 ∨ 16 ≤ t) →
+        (core.num.U64.from_be_bytes v'.«word»).val / 2 ^ t % 2 ^ u =
+          (core.num.U64.from_be_bytes v.«word»).val / 2 ^ t % 2 ^ u) ∧
+      v' = { v with «word» := v'.«word» } ⦄ := by
+  unfold fictionet_pz_check.Packed64.set_o7; pz_set_bits 8
+
+/-- `o8` is bits 56..64 of `word`, counted from the most significant bit. -/
+theorem o8_eq (v : fictionet_pz_check.Packed64) :
+    fictionet_pz_check.Packed64.o8 v ⦃ x => x.val = (core.num.U64.from_be_bytes v.«word»).val / 2 ^ 0 % 2 ^ 8 ⦄ := by
+  unfold fictionet_pz_check.Packed64.o8; pz_bits 8
+
+/-- `set_o8` writes the low 8 bits of `x` into bits 56..64 of `word`: `o8` reads them back,
+and every other bit of the word, so every other bit field, is unchanged. -/
+theorem set_o8_spec (v : fictionet_pz_check.Packed64) (x : Std.U8) :
+    fictionet_pz_check.Packed64.set_o8 v x ⦃ v' =>
+      (core.num.U64.from_be_bytes v'.«word»).val / 2 ^ 0 % 2 ^ 8 = x.val % 2 ^ 8 ∧
+      (∀ t u, (t + u ≤ 0 ∨ 8 ≤ t) →
+        (core.num.U64.from_be_bytes v'.«word»).val / 2 ^ t % 2 ^ u =
+          (core.num.U64.from_be_bytes v.«word»).val / 2 ^ t % 2 ^ u) ∧
+      v' = { v with «word» := v'.«word» } ⦄ := by
+  unfold fictionet_pz_check.Packed64.set_o8; pz_set_bits 8
+
+end fictionet_pz_check.Packed64
 
 namespace fictionet_pz_check.Ethernet
 open Pz
@@ -608,6 +1125,80 @@ end fictionet_pz_check.OptionHead
 #print axioms fictionet_pz_check.TcpHeader.set_reserved_spec
 #print axioms fictionet_pz_check.TcpHeader.flags_eq
 #print axioms fictionet_pz_check.TcpHeader.set_flags_spec
+#print axioms fictionet_pz_check.OffsetWord.bytes_length
+#print axioms fictionet_pz_check.OffsetWord.pz_read_eq
+#print axioms fictionet_pz_check.OffsetWord.from_wire_eq
+#print axioms fictionet_pz_check.OffsetWord.pz_write_eq
+#print axioms fictionet_pz_check.OffsetWord.to_wire_eq
+#print axioms fictionet_pz_check.OffsetWord.read_write
+#print axioms fictionet_pz_check.OffsetWord.bytes_inj
+#print axioms fictionet_pz_check.OffsetWord.write_read
+#print axioms fictionet_pz_check.OffsetWord.read_from_prefix_eq
+#print axioms fictionet_pz_check.OffsetWord.ref_from_prefix_eq
+#print axioms fictionet_pz_check.OffsetWord.write_to_prefix_spec
+#print axioms fictionet_pz_check.OffsetWord.as_bytes_eq
+#print axioms fictionet_pz_check.OffsetWord.data_offset_eq
+#print axioms fictionet_pz_check.OffsetWord.set_data_offset_spec
+#print axioms fictionet_pz_check.OffsetWord.reserved_eq
+#print axioms fictionet_pz_check.OffsetWord.set_reserved_spec
+#print axioms fictionet_pz_check.OffsetWord.flags_eq
+#print axioms fictionet_pz_check.OffsetWord.set_flags_spec
+#print axioms fictionet_pz_check.Packed32.bytes_length
+#print axioms fictionet_pz_check.Packed32.pz_read_eq
+#print axioms fictionet_pz_check.Packed32.from_wire_eq
+#print axioms fictionet_pz_check.Packed32.pz_write_eq
+#print axioms fictionet_pz_check.Packed32.to_wire_eq
+#print axioms fictionet_pz_check.Packed32.read_write
+#print axioms fictionet_pz_check.Packed32.bytes_inj
+#print axioms fictionet_pz_check.Packed32.write_read
+#print axioms fictionet_pz_check.Packed32.read_from_prefix_eq
+#print axioms fictionet_pz_check.Packed32.ref_from_prefix_eq
+#print axioms fictionet_pz_check.Packed32.write_to_prefix_spec
+#print axioms fictionet_pz_check.Packed32.as_bytes_eq
+#print axioms fictionet_pz_check.Packed32.high_eq
+#print axioms fictionet_pz_check.Packed32.set_high_spec
+#print axioms fictionet_pz_check.Packed32.next_eq
+#print axioms fictionet_pz_check.Packed32.set_next_spec
+#print axioms fictionet_pz_check.Packed32.second_eq
+#print axioms fictionet_pz_check.Packed32.set_second_spec
+#print axioms fictionet_pz_check.Packed32.third_eq
+#print axioms fictionet_pz_check.Packed32.set_third_spec
+#print axioms fictionet_pz_check.Packed32.fourth_eq
+#print axioms fictionet_pz_check.Packed32.set_fourth_spec
+#print axioms fictionet_pz_check.Packed32.last_eq
+#print axioms fictionet_pz_check.Packed32.set_last_spec
+#print axioms fictionet_pz_check.Packed64.bytes_length
+#print axioms fictionet_pz_check.Packed64.pz_read_eq
+#print axioms fictionet_pz_check.Packed64.from_wire_eq
+#print axioms fictionet_pz_check.Packed64.pz_write_eq
+#print axioms fictionet_pz_check.Packed64.to_wire_eq
+#print axioms fictionet_pz_check.Packed64.read_write
+#print axioms fictionet_pz_check.Packed64.bytes_inj
+#print axioms fictionet_pz_check.Packed64.write_read
+#print axioms fictionet_pz_check.Packed64.read_from_prefix_eq
+#print axioms fictionet_pz_check.Packed64.ref_from_prefix_eq
+#print axioms fictionet_pz_check.Packed64.write_to_prefix_spec
+#print axioms fictionet_pz_check.Packed64.as_bytes_eq
+#print axioms fictionet_pz_check.Packed64.top_eq
+#print axioms fictionet_pz_check.Packed64.set_top_spec
+#print axioms fictionet_pz_check.Packed64.rest_eq
+#print axioms fictionet_pz_check.Packed64.set_rest_spec
+#print axioms fictionet_pz_check.Packed64.second_eq
+#print axioms fictionet_pz_check.Packed64.set_second_spec
+#print axioms fictionet_pz_check.Packed64.third_eq
+#print axioms fictionet_pz_check.Packed64.set_third_spec
+#print axioms fictionet_pz_check.Packed64.fourth_eq
+#print axioms fictionet_pz_check.Packed64.set_fourth_spec
+#print axioms fictionet_pz_check.Packed64.o4_eq
+#print axioms fictionet_pz_check.Packed64.set_o4_spec
+#print axioms fictionet_pz_check.Packed64.o5_eq
+#print axioms fictionet_pz_check.Packed64.set_o5_spec
+#print axioms fictionet_pz_check.Packed64.o6_eq
+#print axioms fictionet_pz_check.Packed64.set_o6_spec
+#print axioms fictionet_pz_check.Packed64.o7_eq
+#print axioms fictionet_pz_check.Packed64.set_o7_spec
+#print axioms fictionet_pz_check.Packed64.o8_eq
+#print axioms fictionet_pz_check.Packed64.set_o8_spec
 #print axioms fictionet_pz_check.Ethernet.bytes_length
 #print axioms fictionet_pz_check.Ethernet.pz_read_eq
 #print axioms fictionet_pz_check.Ethernet.from_wire_eq

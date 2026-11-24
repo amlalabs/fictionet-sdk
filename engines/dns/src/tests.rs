@@ -3,7 +3,7 @@
 
 use crate::*;
 
-type Engine = Dns<Received, 8, 2, 4, 8, 8, 2, 2>;
+type Engine = Dns<8, 2, 4, 8, 8, 2, 2>;
 
 fn config() -> Config<2, 2> {
     Config {
@@ -20,12 +20,8 @@ fn config() -> Config<2, 2> {
         source_count: 1,
         excluded: [5000, 0],
         excluded_count: 1,
-        listeners: [Endpoint::ZERO; 2],
-        listener_count: 0,
         unicast: [address(1), address(2)],
         unicast_count: 2,
-        server_hold_ms: 5000,
-        held_max: 1024,
     }
 }
 
@@ -84,7 +80,7 @@ fn request(handle: u64, deadline: u64) -> Lookup<2> {
     }
 }
 
-fn drain(engine: &mut Engine) -> std::vec::Vec<Output<Received>> {
+fn drain(engine: &mut Engine) -> std::vec::Vec<Output> {
     let mut out = std::vec::Vec::new();
     while let Some(o) = engine.step(Input::Drain) {
         out.push(o);
@@ -117,18 +113,18 @@ fn max_lookups_bounds_the_table_and_admission() {
         max_lookups: 1,
         ..config()
     };
-    assert!(Dns::<Received, 1, 2, 4, 8, 8, 2, 2>::new(one).is_some());
+    assert!(Dns::<1, 2, 4, 8, 8, 2, 2>::new(one).is_some());
     let two = Config {
         max_lookups: 2,
         ..config()
     };
-    assert!(Dns::<Received, 1, 2, 4, 8, 8, 2, 2>::new(two).is_none());
+    assert!(Dns::<1, 2, 4, 8, 8, 2, 2>::new(two).is_none());
     let none = Config {
         max_lookups: 0,
         ..config()
     };
     assert!(Engine::new(none).is_none());
-    let mut engine = Dns::<Received, 1, 2, 4, 8, 8, 2, 2>::new(one).expect("valid config");
+    let mut engine = Dns::<1, 2, 4, 8, 8, 2, 2>::new(one).expect("valid config");
     assert!(engine.step(Input::Lookup(request(1, 1000))).is_none());
     assert_eq!(engine.lookups(), 1);
     assert!(engine.credit_room());
@@ -161,45 +157,15 @@ fn new_refuses_a_source_with_port_zero() {
     assert!(Engine::new(unused).is_some());
 }
 
-/// `Config.Valid` on the other tables: `new` refuses a source whose
-/// address is not one of the host's unicast addresses, a listener on port
-/// 0, listeners none of which is on port 53, and listeners with no unicast
-/// address to answer from; it takes a listener on another port beside one
-/// on 53.
+/// `Config.Valid` on the unicast table: `new` refuses a source whose
+/// address is not one of the host's unicast addresses.
 #[test]
-fn new_refuses_tables_outside_config_valid() {
+fn new_refuses_a_source_outside_the_unicast_addresses() {
     let foreign = Config {
         sources: [endpoint(3, 50000), endpoint(2, 50000)],
         ..config()
     };
     assert!(Engine::new(foreign).is_none());
-    let portless = Config {
-        listeners: [endpoint(1, 53), endpoint(1, 0)],
-        listener_count: 2,
-        ..config()
-    };
-    assert!(Engine::new(portless).is_none());
-    let no_53 = Config {
-        listeners: [endpoint(1, 5353), endpoint(1, 53)],
-        listener_count: 1,
-        ..config()
-    };
-    assert!(Engine::new(no_53).is_none());
-    let no_unicast = Config {
-        sources: [endpoint(1, 50000), endpoint(2, 50000)],
-        source_count: 0,
-        listeners: [endpoint(1, 53), endpoint(1, 5353)],
-        listener_count: 1,
-        unicast_count: 0,
-        ..config()
-    };
-    assert!(Engine::new(no_unicast).is_none());
-    let both = Config {
-        listeners: [endpoint(1, 5353), endpoint(1, 53)],
-        listener_count: 2,
-        ..config()
-    };
-    assert!(Engine::new(both).is_some());
 }
 
 /// Runs `body` on a thread with room on its stack for an engine at the
@@ -213,7 +179,7 @@ fn with_big_stack(body: fn()) {
         .expect("no panic");
 }
 
-type Defaults = Dns<Received, 256, 4, 128, 65536, 65536, 2, 2>;
+type Defaults = Dns<256, 4, 128, 65536, 65536, 2, 2>;
 
 /// The spec's default budgets (`Config`: 128 units of work, 65536 retained
 /// credits, 256 lookups, a 4096-octet UDP offer) fit tables of 256 lookups
@@ -249,12 +215,12 @@ fn the_spec_defaults_build_an_engine() {
             max_lookups: 504,
             ..defaults
         };
-        assert!(Dns::<Received, 504, 1, 128, 65536, 65536, 2, 2>::new(ports).is_none());
+        assert!(Dns::<504, 1, 128, 65536, 65536, 2, 2>::new(ports).is_none());
         let fits = Config {
             max_lookups: 503,
             ..defaults
         };
-        assert!(Dns::<Received, 504, 1, 128, 65536, 65536, 2, 2>::new(fits).is_some());
+        assert!(Dns::<504, 1, 128, 65536, 65536, 2, 2>::new(fits).is_some());
     });
 }
 
@@ -641,13 +607,13 @@ fn work_limit_4_waits_for_in_flight_tcp_reply() {
     // 4) TCP query send (work 1 -> 0, `next = now + tcp_wait`)
     // Intermediate ticks before `tcp_wait` must NOT exhaust the lookup while
     // the TCP reply is in flight.
-    type Engine4 = Dns<Received, 2, 2, 4, 16, 16, 2, 2>;
+    type Engine4 = Dns<2, 2, 4, 16, 16, 2, 2>;
     let mut cfg = config();
     cfg.work_limit = 4;
     cfg.max_retained = 16;
     cfg.max_lookups = 2;
     let mut engine = Engine4::new(cfg).expect("valid config");
-    let drain4 = |eng: &mut Engine4| -> std::vec::Vec<Output<Received>> {
+    let drain4 = |eng: &mut Engine4| -> std::vec::Vec<Output> {
         let mut out = std::vec::Vec::new();
         while let Some(item) = eng.step(Input::Drain) {
             out.push(item);
@@ -1428,149 +1394,6 @@ fn the_reply_header_decides_truncation_extension_failures_and_server_faults() {
     assert!(matches!(decide(&udp, 0x80, 3, None), HeaderAction::Answer));
 }
 
-/// The octets of a message with a 12-octet header whose third octet is
-/// `flags`, and `extra` octets after it.
-fn malformed_octets(flags: u8, extra: usize) -> Received {
-    let mut octets = std::vec![0u8; 12 + extra];
-    octets[0] = 0x12;
-    octets[1] = 0x34;
-    octets[2] = flags;
-    Received(octets)
-}
-
-/// The one response drained: its route, octets and OPT finding.
-fn one_response(engine: &mut Engine) -> (Route, std::vec::Vec<u8>, bool) {
-    let mut out = drain(engine);
-    assert_eq!(out.len(), 1);
-    match out.remove(0) {
-        Output::Respond {
-            route,
-            origin:
-                Origin::Malformed {
-                    octets,
-                    opt_present,
-                },
-        } => (route, octets.0, opt_present),
-        _ => panic!("a response"),
-    }
-}
-
-/// RFC 1035 section 4.1.1 and RFC 6891 section 7 (`Transition.malformed`):
-/// a query the codec could not decode gets FORMERR on the route it came
-/// by, with its octets handed back; a response, a short header, a
-/// non-listener, a client connection or a closed one get nothing.
-#[test]
-fn a_malformed_query_to_a_listener_gets_formerr_and_nothing_else_does() {
-    let listener = endpoint(1, 53);
-    let group = Endpoint {
-        addr: {
-            let mut addr = [0; 16];
-            addr[0] = 224;
-            addr[3] = 251;
-            addr
-        },
-        wide: false,
-        port: 5353,
-    };
-    let mut wide = [0; 16];
-    wide[0] = 0x20;
-    wide[1] = 0x01;
-    wide[15] = 1;
-    let mut config = Config {
-        listeners: [listener, group],
-        listener_count: 2,
-        ..config()
-    };
-    // A v6 address first, so the group reply must pick the v4 one.
-    config.unicast = [
-        Address {
-            addr: wide,
-            wide: true,
-        },
-        address(1),
-    ];
-    let mut engine = Engine::new(config).expect("valid config");
-    let peer = endpoint(9, 40000);
-    let udp = Route::Udp {
-        local: listener,
-        remote: peer,
-    };
-    engine.step(Input::Malformed {
-        route: udp,
-        octets: malformed_octets(0x00, 3),
-        opt_present: true,
-    });
-    let (route, octets, opt) = one_response(&mut engine);
-    assert!(route.same(&udp));
-    assert_eq!(octets.len(), 15);
-    assert!(opt);
-    // To the group: from the host's v4 address, with the group's port.
-    engine.step(Input::Malformed {
-        route: Route::Udp {
-            local: group,
-            remote: peer,
-        },
-        octets: malformed_octets(0x00, 0),
-        opt_present: false,
-    });
-    let (route, _, opt) = one_response(&mut engine);
-    assert!(!opt);
-    match route {
-        Route::Udp { local, remote } => {
-            assert!(local.same(&endpoint(1, 5353)));
-            assert!(remote.same(&peer));
-        }
-        Route::Tcp { .. } => panic!("udp"),
-    }
-    // A response, a short header and a datagram to another port: nothing.
-    for (route, octets) in [
-        (udp, malformed_octets(0x80, 0)),
-        (udp, Received(std::vec![0u8; 11])),
-        (
-            Route::Udp {
-                local: endpoint(1, 54),
-                remote: peer,
-            },
-            malformed_octets(0x00, 0),
-        ),
-    ] {
-        engine.step(Input::Malformed {
-            route,
-            octets,
-            opt_present: true,
-        });
-        assert!(drain(&mut engine).is_empty());
-    }
-    // TCP: a peer's connection to the listener gets FORMERR on it, and the
-    // message counts as activity; a client connection gets nothing.
-    engine.step(Input::Tick { elapsed_ms: 70 });
-    for (key, local, client) in [(4, listener, false), (5, endpoint(1, 40001), true)] {
-        engine.step(Input::Established(Connection {
-            key,
-            local,
-            remote: peer,
-            client,
-            activity: 0,
-        }));
-    }
-    engine.step(Input::Malformed {
-        route: Route::Tcp { key: 4 },
-        octets: malformed_octets(0x00, 0),
-        opt_present: false,
-    });
-    let (route, _, _) = one_response(&mut engine);
-    assert!(route.same(&Route::Tcp { key: 4 }));
-    assert_eq!(engine.connections[0].activity, 70);
-    for key in [5, 6] {
-        engine.step(Input::Malformed {
-            route: Route::Tcp { key },
-            octets: malformed_octets(0x00, 0),
-            opt_present: false,
-        });
-        assert!(drain(&mut engine).is_empty());
-    }
-}
-
 /// `two_sends` with lookup 1 sent once to its first server, at 1000 ms,
 /// its query still queued. Returns the lookup's slot.
 fn sent_once(engine: &mut Engine) -> usize {
@@ -1718,334 +1541,10 @@ fn leaving_the_round_keeps_the_other_entries_in_order() {
     assert!(lookup::others_live(&row, 0));
 }
 
-/// A query with header octet 2 `flags`, QDCOUNT `questions`, one question
-/// `example.` of QTYPE `qtype` (when `questions` is not 0), and the
-/// additional rows `extra`, padded to `size` octets.
-fn query(
-    flags: u8,
-    questions: u8,
-    qtype: u16,
-    extra: [message::Record; 2],
-    additionals: u16,
-    size: usize,
-) -> message::Message<Received, 2> {
-    let mut octets = std::vec![0u8; 12];
-    octets[2] = flags;
-    octets[5] = questions;
-    let mut end = 12;
-    if questions > 0 {
-        octets.extend_from_slice(b"\x07example\x00");
-        octets.extend_from_slice(&qtype.to_be_bytes());
-        octets.extend_from_slice(&[0, 1]);
-        end = octets.len() as u16;
-    }
-    octets.resize(size.max(octets.len()), 0);
-    message::Message {
-        octets: Received(octets),
-        question_at: 12,
-        question_end: end,
-        records: extra,
-        answers: 0,
-        authorities: 0,
-        additionals,
-    }
-}
-
-#[test]
-fn a_query_gets_an_immediate_error_in_the_spec_order() {
-    let opt = |version: u32| message::Record {
-        kind: 41,
-        ttl: version << 16,
-        ..message::Record::ZERO
-    };
-    let none = [message::Record::ZERO; 2];
-    let one = [opt(0), message::Record::ZERO];
-    // A standard query with one question and at most one OPT of version 0.
-    assert_eq!(query(0, 1, 1, none, 0, 0).immediate_error(), None);
-    assert_eq!(query(0, 1, 1, one, 1, 0).immediate_error(), None);
-    // Two OPT rows never come decoded: the codec refuses them and the
-    // server answers the malformed message (tests/received.rs,
-    // `two_opt_records_are_a_format_error`).
-    // Two questions in a standard query: FORMERR before BADVERS.
-    assert_eq!(
-        query(0, 2, 1, [opt(1), message::Record::ZERO], 1, 0).immediate_error(),
-        Some(1)
-    );
-    // EDNS version 1: BADVERS, also for another opcode.
-    assert_eq!(
-        query(0, 1, 1, [opt(1), message::Record::ZERO], 1, 0).immediate_error(),
-        Some(16)
-    );
-    assert_eq!(
-        query(2 << 3, 2, 1, [opt(1), message::Record::ZERO], 1, 0).immediate_error(),
-        Some(16)
-    );
-    // Opcode 2 (STATUS): NOTIMP, whatever the question count.
-    assert_eq!(query(2 << 3, 2, 1, none, 0, 0).immediate_error(), Some(4));
-    // No question: FORMERR.
-    assert_eq!(query(0, 0, 1, none, 0, 0).immediate_error(), Some(1));
-    // A zone transfer (AXFR 252, IXFR 251): REFUSED.
-    assert_eq!(query(0, 1, 252, none, 0, 0).immediate_error(), Some(5));
-    assert_eq!(query(0, 1, 251, none, 0, 0).immediate_error(), Some(5));
-}
-
-#[test]
-fn a_udp_query_fits_512_octets_or_the_receive_size_with_opt() {
-    let engine = Engine::new(config()).expect("valid config");
-    let udp = Route::Udp {
-        local: endpoint(1, 53),
-        remote: endpoint(9, 40000),
-    };
-    let tcp = Route::Tcp { key: 3 };
-    let none = [message::Record::ZERO; 2];
-    let opt = [
-        message::Record {
-            kind: 41,
-            ..message::Record::ZERO
-        },
-        message::Record::ZERO,
-    ];
-    assert!(engine.server_size_ok(&udp, &query(0, 1, 1, none, 0, 512), 512));
-    assert!(!engine.server_size_ok(&udp, &query(0, 1, 1, none, 0, 513), 513));
-    // With OPT, up to this host's receive size (1232 in `config`).
-    assert!(engine.server_size_ok(&udp, &query(0, 1, 1, opt, 1, 1232), 1232));
-    assert!(!engine.server_size_ok(&udp, &query(0, 1, 1, opt, 1, 1233), 1233));
-    // What the server does with each, given whether the held questions
-    // are full. The engine has no listener, so it drops everything.
-    let plain = query(0, 1, 1, none, 0, 40);
-    assert_eq!(
-        engine.server_action(&udp, &plain, 40, false),
-        server::ServerAction::Drop
-    );
-    let listening = Engine::new(Config {
-        listeners: [endpoint(1, 53), Endpoint::ZERO],
-        listener_count: 1,
-        ..config()
-    })
-    .expect("valid config");
-    assert_eq!(
-        listening.server_action(&udp, &plain, 40, false),
-        server::ServerAction::Keep
-    );
-    // Full: dropped over UDP; a TCP query is refused (but this TCP key is
-    // not a connection to the listener, so it is not for the server).
-    assert_eq!(
-        listening.server_action(&udp, &plain, 40, true),
-        server::ServerAction::Drop
-    );
-    assert_eq!(
-        listening.server_action(&tcp, &plain, 40, true),
-        server::ServerAction::Drop
-    );
-    // A TCP query on a connection a peer opened to the listener is kept,
-    // and refused with SERVFAIL when full.
-    let mut serving = listening;
-    serving.step(Input::Established(Connection {
-        key: 3,
-        local: endpoint(1, 53),
-        remote: endpoint(9, 40000),
-        client: false,
-        activity: 0,
-    }));
-    assert_eq!(
-        serving.server_action(&tcp, &plain, 40, false),
-        server::ServerAction::Keep
-    );
-    assert_eq!(
-        serving.server_action(&tcp, &plain, 40, true),
-        server::ServerAction::Respond { rcode: 2 }
-    );
-    let listening = serving;
-    // An immediate error is returned whether or not the table is full.
-    let axfr = query(0, 1, 252, none, 0, 40);
-    assert_eq!(
-        listening.server_action(&udp, &axfr, 40, true),
-        server::ServerAction::Respond { rcode: 5 }
-    );
-    // Too large: dropped before the error is looked at.
-    assert_eq!(
-        listening.server_action(&udp, &axfr, 513, false),
-        server::ServerAction::Drop
-    );
-    // TCP takes any framed message.
-    assert!(engine.server_size_ok(&tcp, &query(0, 1, 1, none, 0, 65535), 65535));
-    assert!(!engine.server_size_ok(&tcp, &query(0, 1, 1, none, 0, 0), 65536));
-}
-
-/// A held question in the table, as `keepQuestion` leaves it; `mark` is the
-/// query's first octet, to tell the rows apart.
-fn hold(engine: &mut Engine, handle: u64, route: Route, deadline: u64, mark: u8) {
-    let mut query = malformed_octets(0, 0);
-    query.0[0] = mark;
-    let row = Asked {
-        handle,
-        route,
-        query,
-        deadline,
-    };
-    assert!(engine.asked.push(row).is_ok());
-}
-
-/// The responses drained: route, the first octet of the query each
-/// answers, and its RCODE.
-fn held_replies(engine: &mut Engine) -> std::vec::Vec<(Route, u8, u16)> {
-    drain(engine)
-        .into_iter()
-        .map(|out| match out {
-            Output::Respond {
-                route,
-                origin: Origin::Query { octets, rcode },
-            } => (route, octets.0[0], rcode),
-            _ => panic!("a reply to a held question"),
-        })
-        .collect()
-}
-
-/// `Transition.answer` and `staleAnswer` (RFC 1034 section 4.3.2): the
-/// application's answer to a live, connected held question queues its
-/// reply (REFUSED: the engine holds no zone) and drops the row; any other
-/// handle, a second answer, or an expired question change nothing.
-#[test]
-fn the_application_answers_a_live_held_question_once() {
-    let mut engine = Engine::new(config()).expect("valid config");
-    let route = Route::Udp {
-        local: endpoint(1, 53),
-        remote: endpoint(9, 40000),
-    };
-    hold(&mut engine, 3, route, 100, 0xa3);
-    hold(&mut engine, 4, route, 0, 0xa4);
-    assert_eq!(engine.retained(), 2);
-    assert!(engine.step(Input::Answer { handle: 7 }).is_none());
-    assert_eq!((engine.held(), engine.queued()), (2, 0));
-    // Handle 4 expired at 0, so it is not answered.
-    assert!(engine.step(Input::Answer { handle: 4 }).is_none());
-    assert_eq!((engine.held(), engine.queued()), (2, 0));
-    assert!(engine.step(Input::Answer { handle: 3 }).is_none());
-    assert_eq!(engine.held(), 1);
-    let replies = held_replies(&mut engine);
-    assert!(matches!(replies.as_slice(), [(r, 0xa3, REFUSED)] if r.same(&route)));
-    assert!(engine.step(Input::Answer { handle: 3 }).is_none());
-    assert_eq!((engine.held(), engine.queued()), (1, 0));
-}
-
-/// `expireAsked`, `AnswerAll` and `loseConnection` (RFC 7766 sections
-/// 6.2.1.1 and 6.2.4): a tick gives SERVFAIL to each held question past
-/// its deadline and answers the others, oldest first, touching their
-/// connection; a lost connection takes its held questions with it, with
-/// no reply.
-#[test]
-fn a_tick_expires_or_answers_every_held_question() {
-    let mut engine = Engine::new(config()).expect("valid config");
-    let udp = Route::Udp {
-        local: endpoint(1, 53),
-        remote: endpoint(9, 40000),
-    };
-    let served = |key| Connection {
-        key,
-        local: endpoint(1, 53),
-        remote: endpoint(9, 40001),
-        client: false,
-        activity: 0,
-    };
-    engine.step(Input::Established(served(1)));
-    engine.step(Input::Established(served(2)));
-    hold(&mut engine, 0, Route::Tcp { key: 1 }, 50, 0xb0);
-    hold(&mut engine, 1, udp, 10, 0xb1);
-    hold(&mut engine, 2, Route::Tcp { key: 2 }, 50, 0xb2);
-    hold(&mut engine, 3, Route::Tcp { key: 1 }, 10, 0xb3);
-    // Connection 2 goes, and its question with it.
-    engine.step(Input::Closed { key: 2 });
-    assert_eq!((engine.held(), engine.queued()), (3, 0));
-    engine.step(Input::Tick { elapsed_ms: 20 });
-    assert_eq!(engine.held(), 0);
-    let replies = held_replies(&mut engine);
-    let expected = [
-        (udp, 0xb1, SERVFAIL),
-        (Route::Tcp { key: 1 }, 0xb3, SERVFAIL),
-    ];
-    assert_eq!(replies.len(), 3);
-    for (got, want) in replies.iter().zip(expected.iter()) {
-        assert!(got.0.same(&want.0) & (got.1 == want.1) & (got.2 == want.2));
-    }
-    assert!(replies[2].0.same(&Route::Tcp { key: 1 }) & (replies[2].1 == 0xb0));
-    assert_eq!(replies[2].2, REFUSED);
-    // The answer was a complete message on connection 1: it is activity.
-    assert_eq!(engine.connections[0].activity, 20);
-}
-
-/// `Receive` with QR clear (RFC 1035 section 4.2, RFC 7766 section
-/// 6.2.1.1): a query to a listener is held under the next handle until
-/// `server_hold_ms` from now, and the application's answer goes back on
-/// the route it came by; an immediate error is answered at once; with
-/// `held_max` questions held, a UDP query is dropped and a TCP one gets
-/// SERVFAIL.
-#[test]
-fn a_query_to_a_listener_is_held_answered_at_once_or_refused_when_full() {
-    let mut engine = Engine::new(Config {
-        listeners: [endpoint(1, 53), Endpoint::ZERO],
-        listener_count: 1,
-        held_max: 1,
-        ..config()
-    })
-    .expect("valid config");
-    let udp = Route::Udp {
-        local: endpoint(1, 53),
-        remote: endpoint(9, 40000),
-    };
-    let none = [message::Record::ZERO; 2];
-    let mut plain = query(0, 1, 1, none, 0, 40);
-    plain.octets.0[0] = 0xc1;
-    engine.serve_query(udp, plain, 40);
-    assert_eq!(
-        (engine.held(), engine.queued(), engine.next_handle),
-        (1, 0, 1)
-    );
-    assert_eq!(engine.asked.pop().map(|row| row.deadline), Some(5000));
-    hold(&mut engine, 0, udp, 5000, 0xc1);
-    // An AXFR query is answered at once with REFUSED (5, `immediateError`).
-    engine.serve_query(udp, query(0, 1, 252, none, 0, 40), 40);
-    assert_eq!(engine.queued(), 1);
-    match drain(&mut engine).remove(0) {
-        Output::Respond {
-            route,
-            origin: Origin::Query { rcode, .. },
-        } => assert!(route.same(&udp) & (rcode == 5)),
-        _ => panic!("an immediate error"),
-    }
-    // Full (one held of one): a UDP query is dropped.
-    engine.serve_query(udp, query(0, 1, 1, none, 0, 40), 40);
-    assert_eq!(
-        (engine.held(), engine.queued(), engine.next_handle),
-        (1, 0, 1)
-    );
-    // The held question is answered on its route.
-    engine.step(Input::Answer { handle: 0 });
-    let replies = held_replies(&mut engine);
-    assert!(matches!(replies.as_slice(), [(r, 0xc1, REFUSED)] if r.same(&udp)));
-    // A TCP query on a connection to the listener, while full, gets SERVFAIL.
-    hold(&mut engine, 1, udp, 5000, 0xc2);
-    engine.step(Input::Established(Connection {
-        key: 3,
-        local: endpoint(1, 53),
-        remote: endpoint(9, 40001),
-        client: false,
-        activity: 0,
-    }));
-    let tcp = Route::Tcp { key: 3 };
-    engine.serve_query(tcp, query(0, 1, 1, none, 0, 40), 40);
-    match drain(&mut engine).remove(0) {
-        Output::Respond {
-            route,
-            origin: Origin::Query { rcode, .. },
-        } => assert!(route.same(&tcp) & (rcode == SERVFAIL)),
-        _ => panic!("SERVFAIL"),
-    }
-}
-
 /// `wake`: nothing to do is no wake; a queued output is now; a lookup
 /// wakes at its due time or deadline, a TCP lookup waiting for its open at
-/// the open's timeout; a held question is now; an idle server connection
-/// at its close time, saturating at `u64::MAX`; a busy one not at all.
+/// the open's timeout; an idle server connection at its close time,
+/// saturating at `u64::MAX`.
 #[test]
 fn the_wake_is_the_earliest_time_work_is_due() {
     let mut engine = two_sends();
@@ -2081,8 +1580,7 @@ fn the_wake_is_the_earliest_time_work_is_due() {
     assert_eq!(engine.opening(), 1);
     assert_eq!(engine.wake(), Some(10000));
 
-    // An idle server connection wakes at activity plus its idle time; a
-    // held question on it keeps it from closing and wakes now.
+    // An idle server connection wakes at activity plus its idle time.
     let mut engine = Engine::new(config()).expect("valid config");
     let served = Connection {
         key: 4,
@@ -2097,9 +1595,6 @@ fn the_wake_is_the_earliest_time_work_is_due() {
         milliseconds: u64::MAX,
     });
     assert_eq!(engine.wake(), Some(u64::MAX));
-    hold(&mut engine, 0, Route::Tcp { key: 4 }, 50, 0xb0);
-    assert_eq!(engine.wake(), Some(0));
-    assert_eq!(engine.held(), 1);
 }
 
 /// Two names placed at the given offsets of one buffer, with filler

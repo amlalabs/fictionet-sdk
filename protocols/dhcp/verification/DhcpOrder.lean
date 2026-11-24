@@ -394,7 +394,7 @@ theorem move_option_to_spec (options : Slice dhcp.OptionEntry) (dst idx : Usize)
 
 /-! ## `order_reply_options` against `Dhcp.normalizePrl` -/
 
-private theorem order_loop0_spec (prl : Slice U8) :
+theorem order_loop0_spec (prl : Slice U8) :
     ∀ k (h1 h3 : Bool) (i : Usize), prl.val.length - i.val = k → i.val ≤ prl.val.length →
       dhcp.order_reply_options_loop0 prl h1 h3 i =
         ok (h1 || (prl.val.drop i.val).contains 1#u8, h3 || (prl.val.drop i.val).contains 3#u8) := by

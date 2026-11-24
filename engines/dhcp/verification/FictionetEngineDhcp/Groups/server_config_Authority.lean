@@ -5,9 +5,11 @@ public import FictionetEngineDhcp.Groups.Duration
 public import FictionetEngineDhcp.Groups.Codes
 public import FictionetEngineDhcp.Groups.HostContext
 public import FictionetEngineDhcp.Groups.server_Arenas
+public import FictionetEngineDhcp.Groups.server_config_VendorItems
 public import FictionetEngineDhcp.Groups.server_config_Unicast
 public import FictionetEngineDhcp.Groups.server_config_LeaseRequests
-public import FictionetEngineDhcp.Groups.server_config_Span
+public import FictionetEngineDhcp.Groups.server_config_SubnetParam
+public import FictionetEngineDhcp.Groups.server_config_ClassParam
 public import FictionetEngineDhcp.Groups.server_config_KeyKind
 public import FictionetEngineDhcp.Groups.server_config_Param
 @[expose] public section
@@ -70,6 +72,7 @@ structure server.config.Config where
   server_name : Slice Std.U8
   boot_file : Slice Std.U8
   client_id_bytes_max : Std.Usize
+  vendor_items : server.config.VendorItems
 
 /-- [fictionet_engine_dhcp::server::Server]
     Source: 'engines/dhcp/src/server.rs'

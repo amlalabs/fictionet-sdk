@@ -14,7 +14,6 @@ use crate::table;
 use crate::{Dns, Failure, Route, lookup};
 
 impl<
-    B,
     const L: usize,
     const S: usize,
     const A: usize,
@@ -22,7 +21,7 @@ impl<
     const Q: usize,
     const P: usize,
     const X: usize,
-> Dns<B, L, S, A, C, Q, P, X>
+> Dns<L, S, A, C, Q, P, X>
 {
     /// One unit of the work of the lookup in slot `slot`, with its two
     /// credits (`pendingCredits`). Nothing when no work is left.

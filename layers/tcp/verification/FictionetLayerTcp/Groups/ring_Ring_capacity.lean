@@ -2,9 +2,14 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.ring_Ring
-public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.seq_min64
+public import FictionetLayerTcp.Groups.seq_LIMIT
+public import FictionetLayerTcp.Groups.conn_Conn_receive_window
+public import FictionetLayerTcp.Groups.ring_Ring_room
+public import FictionetLayerTcp.Groups.conn_Conn_window_offered_near_limit
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -51,5 +56,65 @@ def conn.Conn.update_step
   let i1 ← i / 2#usize
   let i2 ← lift (UScalar.cast .U64 i1)
   seq.min64 i2 self.agreed.send_mss
+
+/-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Conn<B, E>}::window_offered]:
+    Source: 'layers/tcp/src/conn.rs'
+    Visibility: public -/
+def conn.Conn.window_offered
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) :
+  Result Std.U64
+  := do
+  let kept ←
+    conn.Conn.receive_window coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self
+  let room ←
+    conn.Conn.room coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self
+  if room = kept
+  then ok kept
+  else
+    let i ←
+      conn.Conn.update_step coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self
+    let i1 ← kept + i
+    if room >= i1
+    then
+      let i2 ← 1#u64 <<< 31#i32
+      let i3 ← seq.LIMIT - i2
+      if self.recv.next >= i3
+      then
+        conn.Conn.window_offered_near_limit coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self kept room
+      else ok room
+    else ok kept
+
+/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::offer_window]:
+    Source: 'layers/tcp/src/arrive.rs'
+    Visibility: public -/
+def arrive.Conn.offer_window
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) :
+  Result (conn.Conn B E)
+  := do
+  let i ←
+    conn.Conn.window_offered coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self
+  let i1 ← i >>> self.agreed.receive_shift
+  let field ← seq.min64 i1 65535#u64
+  let i2 ← field <<< self.agreed.receive_shift
+  let edge ← self.recv.next + i2
+  let i3 ← seq.max64 self.recv.edge edge
+  ok { self with recv := { self.recv with edge := i3 } }
 
 end fictionet_layer_tcp

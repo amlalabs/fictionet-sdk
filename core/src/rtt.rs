@@ -141,6 +141,15 @@ pub struct TcpConfig {
 }
 
 impl TcpConfig {
+    /// Default RFC 6298 TCP RTO configuration (1 ms granularity, 1 s initial
+    /// and floor, 60 s ceiling).
+    pub const DEFAULT: Self = Self {
+        granularity: 1,
+        initial_rto: 1000,
+        minimum: 1000,
+        maximum: Some(60000),
+    };
+
     /// Reject settings that defeat the RFC's recommended floor or ceiling rules.
     #[must_use]
     pub const fn new(
@@ -352,7 +361,8 @@ impl Tcp {
         );
     }
 
-    /// Back off without wrapping; keep the SYN fallback across intervening ACKs.
+    /// Back off without wrapping; keep the SYN fallback across intervening ACKs
+    /// when the initial RTO is below 3 seconds (RFC 6298 section 5.7).
     #[must_use]
     pub fn expire(cfg: &TcpConfig, mut before: Self, syn: bool) -> Self {
         before.rto = limit_duration(cfg, 2 * before.rto);
@@ -361,15 +371,16 @@ impl Tcp {
         } else {
             2
         };
-        before.short_syn_timeout |= syn;
+        before.short_syn_timeout |= syn & (cfg.initial_rto < 3000);
         before
     }
 
-    /// Apply the conservative three-second SYN fallback when data starts.
+    /// Re-initialize RTO to three seconds when data transmission begins after
+    /// a short-RTO SYN expiry (RFC 6298 section 5.7).
     #[must_use]
     pub const fn begin_data(mut before: Self) -> Self {
         if before.short_syn_timeout {
-            before.rto = maximum(3000, before.rto);
+            before.rto = 3000;
         }
         before.short_syn_timeout = false;
         before

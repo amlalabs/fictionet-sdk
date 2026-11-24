@@ -23,11 +23,11 @@
 //! Internet-Drafts are counted by source, not checked. Nothing is skipped
 //! without being counted.
 
-mod check;
-mod cite;
-mod doc;
+pub mod check;
+pub mod cite;
+pub mod doc;
 mod inline;
-mod lean;
+pub mod lean;
 mod sections;
 #[cfg(test)]
 mod tests;
@@ -48,7 +48,7 @@ use lean::{Form, Found, Quote};
 const DEFAULT_FOLDERS: [&str; 2] = ["rfc", "core/verification/rfc-form"];
 
 /// The folder of the vendored texts, from the workspace root.
-const TEXTS: &str = "rfc/texts";
+pub const TEXTS: &str = "rfc/texts";
 
 /// `cargo xtask rfc-quotes [--verbose] [--texts <folder>] [<folder or file>...]`.
 pub fn command(root: &Path, arguments: impl Iterator<Item = OsString>) -> io::Result<()> {
@@ -144,7 +144,7 @@ struct Checked {
 
 /// What became of a quote.
 #[derive(Clone, Debug, PartialEq, Eq)]
-enum Outcome {
+pub enum Outcome {
     /// It was checked.
     Checked(Status),
     /// Its document is not an RFC or an Internet-Draft.
@@ -203,7 +203,7 @@ fn package_of(file: &str) -> String {
 }
 
 /// Checks one quote.
-fn outcome(
+pub fn outcome(
     quote: &Quote,
     texts: &Path,
     documents: &mut BTreeMap<String, Option<Document>>,

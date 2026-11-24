@@ -8,21 +8,12 @@ use rand::{RngExt, SeedableRng, rngs::StdRng};
 
 use fictionet_engine_dns::{
     Address, Config, Connection, Dns, EdnsMode, Endpoint, Failure, Input, Lookup, Name, Output,
-    Question, message::Octets,
+    Question,
 };
 
 const SERVERS: usize = 4;
 
-/// The octets of a received message. No workload here receives one.
-struct Received(Vec<u8>);
-
-impl Octets for Received {
-    fn octets(&self) -> &[u8] {
-        &self.0
-    }
-}
-
-type Engine = Dns<Received, 64, SERVERS, 8, 64, 64, 1, 1>;
+type Engine = Dns<64, SERVERS, 8, 64, 64, 1, 1>;
 
 fn endpoint(last: u8, port: u16) -> Endpoint {
     let mut addr = [0; 16];
@@ -80,15 +71,11 @@ fn engine(work_limit: u32) -> Box<Engine> {
         source_count: 1,
         excluded: [0],
         excluded_count: 0,
-        listeners: [Endpoint::ZERO],
-        listener_count: 0,
         unicast: [Address {
             addr: endpoint(1, 53).addr,
             wide: false,
         }],
         unicast_count: 1,
-        server_hold_ms: 5000,
-        held_max: 1024,
     };
     match Engine::new(config) {
         Some(engine) => Box::new(engine),
