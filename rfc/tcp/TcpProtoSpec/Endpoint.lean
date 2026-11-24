@@ -2112,6 +2112,33 @@ def transmissions (a : Agreed) (tr : List (Entry Message)) (y : UInt32) : Nat ×
       if streamSend a q x.seg && occupies x.seg y then (acc.1 + 1, acc.2.or (some x.t)) else acc
     | _ => if outstanding (sndState a (proj (pe.1 ++ [pe.2]))) y then acc else (0, none)) (0, none)
 
+-- REVIEW(claude): NEEDS FURTHER REVIEW — Souvik-approved (2026-11-23 23:32 PT)
+-- refinement of the elapsed-time stall clock for R1/R2/UserTimeout.
+/-- REVIEW(claude): NEEDS FURTHER REVIEW.
+Time when the sender's unacknowledged window last stalled with position `y`
+outstanding (RFC 9293 §3.8.3, §3.9.1.1 / §3.10.8): set on the first stream
+transmission when `y` becomes outstanding, reset to the ACK's arrival time
+whenever a processed ACK advances `SND.UNA` while `y` remains outstanding
+(forward progress resets the stall clock, matching RFC 9293's single-timer
+retransmission / user-timeout model without per-byte send timestamps), and
+cleared when `y` stops being outstanding.
+Whenever `SND.UNA` does not advance while `y` is outstanding, `stalledSince`
+coincides with `(transmissions a tr y).2`; in all cases
+`(transmissions a tr y).2 ≤ stalledSince a tr y`. -/
+def stalledSince (a : Agreed) (tr : List (Entry Message)) (y : UInt32) : Option Nat :=
+  (prefixes tr).foldl (fun acc pe =>
+    let q := proj pe.1
+    let stBefore := sndState a q
+    let stAfter := sndState a (proj (pe.1 ++ [pe.2]))
+    match pe.2 with
+    | .sent x _ =>
+      if streamSend a q x.seg && occupies x.seg y then acc.or (some x.t) else acc
+    | .received r _ =>
+      if !outstanding stAfter y then none
+      else if stBefore.una != stAfter.una then some r.t
+      else acc
+    | _ => if outstanding stAfter y then acc else none) none
+
 /- RFC 9293 §3.8.6.1, verbatim:
 
   As long as the receiving TCP peer continues to send acknowledgments in
@@ -2157,13 +2184,21 @@ def effectiveTransmissions (a : Agreed) (tr : List (Entry Message)) (y : UInt32)
        threshold R2 greater than R1, close the connection.
 -/
 
-/-- The threshold is reached at time `now` for position `y` (§3.8.3 (b),
+-- REVIEW(claude): NEEDS FURTHER REVIEW — `.elapsed ms` uses `stalledSince`
+-- (outside zero-window probing) so partial-ACK progress resets the elapsed R1/R2 stall clock.
+/-- REVIEW(claude): NEEDS FURTHER REVIEW.
+The threshold is reached at time `now` for position `y` (§3.8.3 (b),
 (c)): "When the number of transmissions of the same segment reaches or
 exceeds threshold R1"; "reaches a threshold R2". For zero-window probes,
-only transmissions since the last processed ACK count (MUST-37). -/
+only transmissions since the last processed ACK count (MUST-37). For
+time-based thresholds outside zero-window probing, elapsed time is measured
+from `stalledSince` (reset when `SND.UNA` advances). -/
 def reached (a : Agreed) (tr : List (Entry Message)) (y : UInt32) (now : Nat) : Threshold → Bool
   | .count n => decide (n ≤ (effectiveTransmissions a tr y).1)
-  | .elapsed ms => (effectiveTransmissions a tr y).2.any fun f => decide (f + ms ≤ now)
+  | .elapsed ms =>
+    match peerAckWindow a (proj tr) with
+    | some (_, 0) => (probeTransmissions a tr y).2.any fun f => decide (f + ms ≤ now)
+    | _ => (stalledSince a tr y).any fun f => decide (f + ms ≤ now)
 
 /- RFC 9293 §3.8.3, verbatim:
 
@@ -2414,7 +2449,10 @@ one of the reasons the RFC gives.
 * Keep-alives (§3.8.4): with nothing outstanding and keep-alives on; "if a
   keep-alive mechanism is implemented it MUST NOT interpret failure to
   respond to any specific probe as a dead connection (MUST-29)", so at least
-  two probes went unanswered. -/
+  two probes went unanswered.
+
+REVIEW(claude): NEEDS FURTHER REVIEW — user-timeout disjunct uses `stalledSince`
+so partial-ACK progress resets the user-timeout stall clock. -/
 def TimeoutCloseOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Prop :=
   ∀ i t, tr[i]? = some (.wire (.closed t .timeout)) →
     let p := proj (tr.take i)
@@ -2425,7 +2463,7 @@ def TimeoutCloseOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message
         (awaitingSynAck a (proj q) = true → ∀ f, (transmissions a q y).2 = some f → f + 180000 ≤ t)) ∨
     (probesAnswered a p = false ∧
       ∃ ms y f, userTimeoutNow (tr.take i) = some ms ∧ earliestOutstanding a p = some y ∧
-        (transmissions a (tr.take i) y).2 = some f ∧ f + ms ≤ t) ∨
+        stalledSince a (tr.take i) y = some f ∧ f + ms ≤ t) ∨
     (earliestOutstanding a p = none ∧ (keepAliveNow cfg (tr.take i)).1 = true ∧
       2 ≤ keepAlivesUnanswered a p ∧
       ∀ tk, lastKeepAliveTime a p = some tk →
@@ -3460,14 +3498,17 @@ def CloseReportOk (tr : List (Entry Message)) : Prop :=
       CLOSED state, and return.
 -/
 
-/-- Whether the configured user timeout has elapsed at time `t` on an
+-- REVIEW(claude): NEEDS FURTHER REVIEW — uses `stalledSince` so partial-ACK
+-- progress resets the user-timeout stall clock.
+/-- REVIEW(claude): NEEDS FURTHER REVIEW.
+Whether the configured user timeout has elapsed at time `t` on an
 outstanding segment whose zero-window probes are not being answered
-(RFC 9293 §3.10.8, §3.8.6.1 MUST-37). -/
+(RFC 9293 §3.10.8, §3.8.6.1 MUST-37), measured from `stalledSince`. -/
 def userTimeoutExpiredAt (a : Agreed) (pre : List (Entry Message)) (t : Nat) : Bool :=
   !probesAnswered a (proj pre) &&
   match userTimeoutNow pre, earliestOutstanding a (proj pre) with
   | some ms, some y =>
-    match (transmissions a pre y).2 with
+    match stalledSince a pre y with
     | some f => decide (f + ms ≤ t)
     | none => false
   | _, _ => false

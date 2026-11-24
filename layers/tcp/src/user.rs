@@ -210,6 +210,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.send.max_window = 0;
         self.send.fin = Fin::None;
         self.send_cold = SendCold::EMPTY;
+        self.has_rx_ack_window = false;
+        self.last_rx_ack_window = 0;
         self.sacked.clear();
         self.send.buffer.clear();
         self.recv.buffer.clear();

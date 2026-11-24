@@ -232,22 +232,11 @@ pub const fn duplicate_ack(
             out.recover = sub0(next, 1);
             return (out, Resend::First);
         }
-        return (held(out, flight), Resend::No);
+        // RFC 6582 section 3.2 step 2: do not enter fast retransmit and do not
+        // reset ssthresh when SND.UNA does not cover `recover`.
+        return (out, Resend::No);
     }
     (out, Resend::No)
-}
-
-/// A third duplicate ACK that does not cover `recover` (RFC 6582 section
-/// 3.2 step 2: "the TCP does not enter fast retransmit and does not reset
-/// ssthresh"). ssthresh stays, but no higher than equation 4 of `flight`,
-/// and cwnd no higher than ssthresh plus three segments, which RFC 5681
-/// section 3.2 steps 2 and 3 require after every third duplicate ACK.
-#[must_use]
-pub const fn held(c: Congestion, flight: u64) -> Congestion {
-    let mut out = c;
-    out.ssthresh = min64(c.ssthresh, loss_threshold(flight, c.mss));
-    out.cwnd = min64(c.cwnd, out.ssthresh.saturating_add(3 * c.mss));
-    out
 }
 
 /// A retransmission timeout with `flight` octets outstanding and SND.NXT

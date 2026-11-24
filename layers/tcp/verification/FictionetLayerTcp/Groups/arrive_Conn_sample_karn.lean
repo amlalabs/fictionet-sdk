@@ -45,9 +45,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::sample_karn]:
     Source: 'layers/tcp/src/arrive.rs' -/
@@ -199,31 +196,54 @@ def arrive.Conn.arrive_syn_sent
   Result (arrive.Reply × (conn.Conn B E))
   := do
   let b ← arrive.has seg.flags arrive.ACK
+  let (b1, i) ←
+    if b
+    then ok (true, seg.window)
+    else ok (self.has_rx_ack_window, self.last_rx_ack_window)
   if b
   then
     let ack ← seq.lift_seq self.send.una seg.ack
     if (ack <= self.send.iss) || (ack > self.send.max)
-    then let r ← arrive.reset_for seg
-         ok (r, { self with owes := true })
+    then
+      let r ← arrive.reset_for seg
+      ok (r,
+        {
+          self
+            with
+            owes := true, has_rx_ack_window := b1, last_rx_ack_window := i
+        })
     else
-      let b1 ← arrive.has seg.flags arrive.RST
-      if b1
+      let b2 ← arrive.has seg.flags arrive.RST
+      if b2
       then
         if (self.send.una < ack) && (ack <= self.send.max)
         then
           let self1 ←
             arrive.Conn.reset coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst { self with owes := true }
+              coreconvertAsMutESliceRunInst
+              {
+                self
+                  with
+                  owes := true,
+                  has_rx_ack_window := b1,
+                  last_rx_ack_window := i
+              }
           ok (arrive.Reply.None, self1)
-        else ok (arrive.Reply.None, { self with owes := true })
+        else
+          ok (arrive.Reply.None,
+            {
+              self
+                with
+                owes := true, has_rx_ack_window := b1, last_rx_ack_window := i
+            })
       else
-        let b2 ← arrive.has seg.flags arrive.SYN
-        if b2
+        let b3 ← arrive.has seg.flags arrive.SYN
+        if b3
         then
-          let i ← lift (core.convert.num.FromU64U32.from seg.seq)
-          let i1 ← seq.CYCLE + i
-          let i2 ← i1 + 1#u64
+          let i1 ← lift (core.convert.num.FromU64U32.from seg.seq)
+          let i2 ← seq.CYCLE + i1
+          let i3 ← i2 + 1#u64
           let self1 ←
             arrive.Conn.agree coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -232,20 +252,22 @@ def arrive.Conn.arrive_syn_sent
                 self
                   with
                   owes := true,
-                  last_ack_sent := i2,
+                  has_rx_ack_window := b1,
+                  last_rx_ack_window := i,
+                  last_ack_sent := i3,
                   recv :=
-                    { self.recv with next := i2, irs := i1, urgent := i2 },
-                  recv_cold := { self.recv_cold with consumed := i2 }
+                    { self.recv with next := i3, irs := i2, urgent := i3 },
+                  recv_cold := { self.recv_cold with consumed := i3 }
               } mss window_scale seg.stamps sack_permitted shift
           let (e, ecn_enabled) ←
             match self1.ecn.enabled with
             | conn.Ecn.Off => ok (conn.Ecn.Off, false)
             | conn.Ecn.On => ok (conn.Ecn.On, true)
-          let b3 ← arrive.has seg.flags arrive.ECE
-          let b4 ← arrive.has seg.flags arrive.CWR
+          let b4 ← arrive.has seg.flags arrive.ECE
+          let b5 ← arrive.has seg.flags arrive.CWR
           let a ←
-            if ecn_enabled && (((b3 && (¬ b4)) && ((self.send.una < ack) &&
-              (ack <= self.send.max))) || ((b3 && b4) && (¬ ((self.send.una <
+            if ecn_enabled && (((b4 && (¬ b5)) && ((self.send.una < ack) &&
+              (ack <= self.send.max))) || ((b4 && b5) && (¬ ((self.send.una <
               ack) && (ack <= self.send.max)))))
             then ok { self1.agreed with ecn := conn.Ecn.On }
             else ok self1.agreed
@@ -255,16 +277,16 @@ def arrive.Conn.arrive_syn_sent
               coreconvertAsMutESliceRunInst
               { self1 with agreed := a, ecn := { self1.ecn with enabled := e }
               }
-          let i3 ← lift (core.convert.num.FromU64U16.from seg.window)
-          let i4 ← i3 <<< self2.agreed.send_shift
+          let i4 ← lift (core.convert.num.FromU64U16.from seg.window)
+          let i5 ← i4 <<< self2.agreed.send_shift
           if (self.send.una < ack) && (ack <= self.send.max)
           then
             let ack1 ← seq.lift_seq self2.send.una seg.ack
-            let i5 ←
+            let i6 ←
               if self2.send.next < ack1
               then ok ack1
               else ok self2.send.next
-            let i6 ← lift (core.convert.num.FromU64U16.from seg.window)
+            let i7 ← lift (core.convert.num.FromU64U16.from seg.window)
             let self3 ←
               arrive.Conn.syn_acked coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -278,16 +300,16 @@ def arrive.Conn.arrive_syn_sent
                         self2.send
                           with
                           una := ack1,
-                          next := i5,
-                          window := i6,
+                          next := i6,
+                          window := i7,
                           wl1 := self2.recv.irs,
                           wl2 := ack1,
-                          max_window := i6
+                          max_window := i7
                       }
                 } seg
-            let b5 ← arrive.has seg.flags arrive.URG
+            let b6 ← arrive.has seg.flags arrive.URG
             let self4 ←
-              if b5
+              if b6
               then
                 arrive.Conn.note_urgent coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -300,7 +322,7 @@ def arrive.Conn.arrive_syn_sent
                 { self4 with ack_owed := true, changed := true }
             ok (arrive.Reply.None, self5)
           else
-            let i5 ← lift (core.convert.num.FromU64U16.from seg.window)
+            let i6 ← lift (core.convert.num.FromU64U16.from seg.window)
             ok (arrive.Reply.None,
               {
                 self2
@@ -312,23 +334,35 @@ def arrive.Conn.arrive_syn_sent
                       self2.send
                         with
                         next := self2.send.iss,
-                        window := i5,
+                        window := i6,
                         wl1 := self2.recv.irs,
-                        max_window := i4
+                        max_window := i5
                     }
               })
-        else ok (arrive.Reply.None, { self with owes := true })
+        else
+          ok (arrive.Reply.None,
+            {
+              self
+                with
+                owes := true, has_rx_ack_window := b1, last_rx_ack_window := i
+            })
   else
-    let b1 ← arrive.has seg.flags arrive.RST
-    if b1
-    then ok (arrive.Reply.None, { self with owes := true })
+    let b2 ← arrive.has seg.flags arrive.RST
+    if b2
+    then
+      ok (arrive.Reply.None,
+        {
+          self
+            with
+            owes := true, has_rx_ack_window := b1, last_rx_ack_window := i
+        })
     else
-      let b2 ← arrive.has seg.flags arrive.SYN
-      if b2
+      let b3 ← arrive.has seg.flags arrive.SYN
+      if b3
       then
-        let i ← lift (core.convert.num.FromU64U32.from seg.seq)
-        let i1 ← seq.CYCLE + i
-        let i2 ← i1 + 1#u64
+        let i1 ← lift (core.convert.num.FromU64U32.from seg.seq)
+        let i2 ← seq.CYCLE + i1
+        let i3 ← i2 + 1#u64
         let self1 ←
           arrive.Conn.agree coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -337,18 +371,20 @@ def arrive.Conn.arrive_syn_sent
               self
                 with
                 owes := true,
-                last_ack_sent := i2,
-                recv := { self.recv with next := i2, irs := i1, urgent := i2 },
-                recv_cold := { self.recv_cold with consumed := i2 }
+                has_rx_ack_window := b1,
+                last_rx_ack_window := i,
+                last_ack_sent := i3,
+                recv := { self.recv with next := i3, irs := i2, urgent := i3 },
+                recv_cold := { self.recv_cold with consumed := i3 }
             } mss window_scale seg.stamps sack_permitted shift
         let (e, ecn_enabled) ←
           match self1.ecn.enabled with
           | conn.Ecn.Off => ok (conn.Ecn.Off, false)
           | conn.Ecn.On => ok (conn.Ecn.On, true)
-        let b3 ← arrive.has seg.flags arrive.ECE
-        let b4 ← arrive.has seg.flags arrive.CWR
+        let b4 ← arrive.has seg.flags arrive.ECE
+        let b5 ← arrive.has seg.flags arrive.CWR
         let a ←
-          if ecn_enabled && (((b3 && (¬ b4)) && false) || ((b3 && b4) && (¬
+          if ecn_enabled && (((b4 && (¬ b5)) && false) || ((b4 && b5) && (¬
             false)))
           then ok { self1.agreed with ecn := conn.Ecn.On }
           else ok self1.agreed
@@ -357,9 +393,9 @@ def arrive.Conn.arrive_syn_sent
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst
             { self1 with agreed := a, ecn := { self1.ecn with enabled := e } }
-        let i3 ← lift (core.convert.num.FromU64U16.from seg.window)
-        let i4 ← i3 <<< self2.agreed.send_shift
-        let i5 ← lift (core.convert.num.FromU64U16.from seg.window)
+        let i4 ← lift (core.convert.num.FromU64U16.from seg.window)
+        let i5 ← i4 <<< self2.agreed.send_shift
+        let i6 ← lift (core.convert.num.FromU64U16.from seg.window)
         ok (arrive.Reply.None,
           {
             self2
@@ -371,11 +407,17 @@ def arrive.Conn.arrive_syn_sent
                   self2.send
                     with
                     next := self2.send.iss,
-                    window := i5,
+                    window := i6,
                     wl1 := self2.recv.irs,
-                    max_window := i4
+                    max_window := i5
                 }
           })
-      else ok (arrive.Reply.None, { self with owes := true })
+      else
+        ok (arrive.Reply.None,
+          {
+            self
+              with
+              owes := true, has_rx_ack_window := b1, last_rx_ack_window := i
+          })
 
 end fictionet_layer_tcp
