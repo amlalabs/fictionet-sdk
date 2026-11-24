@@ -110,11 +110,17 @@ fn icmp6(source: u128, message: icmp::Message, data: &[u8]) -> Vec<u8> {
 /// A Packet Too Big reporting `mtu` about a UDP packet this node sent to
 /// `destination`: its fixed header and UDP header quoted.
 fn too_big(destination: u128, mtu: u32) -> Vec<u8> {
+    too_big_quoting(destination, mtu, 17)
+}
+
+/// A Packet Too Big reporting `mtu` about a packet of upper layer `next`
+/// this node sent to `destination`.
+fn too_big_quoting(destination: u128, mtu: u32, next: u8) -> Vec<u8> {
     let mut quote = vec![0u8; 1452];
     let sent = ipv6::Outgoing {
         traffic_class: 0,
         flow_label: 0,
-        next_header: 17,
+        next_header: next,
         hop_limit: 64,
         source: ME6,
         destination,
@@ -219,4 +225,13 @@ fn an_owed_reply_that_outgrew_its_path_is_dropped() {
     assert!(arrive(&mut ip, 20, &too_big(PEER6, 1300)));
     assert!(ip.prepare(30).is_none());
     assert_eq!(ip.host.icmp.len, 0);
+}
+
+#[test]
+fn packet_too_big_quoting_no_transport_lowers_its_path() {
+    let mut ip = build();
+    // RFC 8201 4: the estimate of the relevant path falls whatever upper
+    // layer the quoted packet carries, here ICMPv6, which no transport takes.
+    assert!(!arrive(&mut ip, 10, &too_big_quoting(PEER6, 1400, 58)));
+    assert_eq!(ip.host.payload_max6(PEER6), 1360);
 }
