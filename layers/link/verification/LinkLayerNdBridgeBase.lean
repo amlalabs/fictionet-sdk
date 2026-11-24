@@ -474,7 +474,7 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
     | request _ _ _ _ _ | reply _ _ | send _ _ => simp [_root_.Link.Calls.rfc, _root_.Link.Station.rfc, Machines.Rfc.ofSteps] at hdn
     | taken => simp [_root_.Link.Calls.rfc, _root_.Link.Station.rfc, Machines.Rfc.ofSteps] at hab
   | ipv6DisabledDrop _ _ =>
-    obtain ⟨-, -, -, rfl⟩ := hstep; exact ⟨hnm, hnod, hmatch⟩
+    obtain ⟨-, -, -, -, rfl⟩ := hstep; exact ⟨hnm, hnod, hmatch⟩
   | tick t' =>
     have ht' : t' = t := htime_eq t' rfl; subst t'
     obtain ⟨-, m, hm, rfl⟩ := hstep
@@ -645,7 +645,7 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
       · exact hmatch'
   | resolve t' a =>
     have ht' : t' = t := htime_eq t' rfl; subst t'
-    obtain ⟨-, -, hca_none, -, -, -, m, hm, rfl⟩ := hstep
+    obtain ⟨-, -, -, hca_none, -, -, -, m, hm, rfl⟩ := hstep
     have hm_f := missedAt_false hm hnm hnod
     obtain ⟨hnod', hmatch'⟩ := nudStep_preserves_not_overdue (c := c) (n := q.nd) (t := t) (a := a)
       (ev := .send (q.nd.routers a).isSome) hnod hmatch (Or.inr (Or.inr (Or.inr (Or.inl ⟨_, rfl⟩))))
@@ -855,27 +855,27 @@ private theorem step_clock_const {c : _root_.Link.Calls.Config}
     | reply _ _ => obtain ⟨_, _, -, -, rfl⟩ := hse; exact hclk
     | send _ _ => obtain ⟨-, rfl⟩ := hse; exact hclk
     | taken => subst hse; exact hclk
-  | ipv6DisabledDrop _ _ => obtain ⟨-, -, -, rfl⟩ := hstep; exact hclk
+  | ipv6DisabledDrop _ _ => obtain ⟨-, -, -, -, rfl⟩ := hstep; exact hclk
   | tick t' => have ht' := hte t' rfl; obtain ⟨-, _, _, rfl⟩ := hstep; exact ht'
   | nd _ _ t' _ _ out _ =>
     have ht' := hte t' rfl
     cases out with
-    | discard => obtain ⟨-, -, -, -, _, -, -, rfl⟩ := hstep; exact ht'
-    | accept _ _ => obtain ⟨-, -, -, -, _, -, _, -, -, rfl⟩ := hstep; exact ht'
-    | routerRedirect => obtain ⟨-, -, -, -, _, -, hfalse⟩ := hstep; exact hfalse.elim
-  | na t' _ _ _ _ _ _ _ => have ht' := hte t' rfl; obtain ⟨-, -, _, _, _, -, -, -, -, -, -, -, rfl⟩ := hstep; exact ht'
+    | discard => obtain ⟨-, -, -, -, -, _, -, -, rfl⟩ := hstep; exact ht'
+    | accept _ _ => obtain ⟨-, -, -, -, -, _, -, _, -, -, rfl⟩ := hstep; exact ht'
+    | routerRedirect => obtain ⟨-, -, -, -, -, _, -, hfalse⟩ := hstep; exact hfalse.elim
+  | na t' _ _ _ _ _ _ _ => have ht' := hte t' rfl; obtain ⟨-, -, -, _, _, _, -, -, -, -, -, -, -, rfl⟩ := hstep; exact ht'
   | dropUnresolvedNa t' _ => have ht' := hte t' rfl; obtain ⟨-, -, _, _, _, -, -, -, -, -, rfl⟩ := hstep; exact ht'
   | expireUnresolvedAnycastNa t' _ => have ht' := hte t' rfl; obtain ⟨-, -, _, _, _, -, -, -, -, -, -, rfl⟩ := hstep; exact ht'
-  | ns t' _ _ _ _ _ _ _ => have ht' := hte t' rfl; obtain ⟨-, -, -, -, -, -, _, -, rfl⟩ := hstep; exact ht'
+  | ns t' _ _ _ _ _ _ _ => have ht' := hte t' rfl; obtain ⟨-, -, -, -, -, -, -, _, -, rfl⟩ := hstep; exact ht'
   | nsUnsendable t' _ _ => have ht' := hte t' rfl; obtain ⟨-, -, -, -, _, -, rfl⟩ := hstep; exact ht'
-  | dadNs t' _ _ _ _ _ _ => have ht' := hte t' rfl; obtain ⟨-, -, _, -, -, -, -, -, -, _, -, rfl⟩ := hstep; exact ht'
+  | dadNs t' _ _ _ _ _ _ => have ht' := hte t' rfl; obtain ⟨-, -, -, _, -, -, -, -, -, -, _, -, rfl⟩ := hstep; exact ht'
   | dadEnd t' _ => have ht' := hte t' rfl; obtain ⟨-, _, -, -, _, _, -, -, rfl⟩ := hstep; exact ht'
-  | rs t' _ _ _ _ _ => have ht' := hte t' rfl; obtain ⟨-, -, -, -, -, _, -, rfl⟩ := hstep; exact ht'
+  | rs t' _ _ _ _ _ => have ht' := hte t' rfl; obtain ⟨-, -, -, -, -, -, _, -, rfl⟩ := hstep; exact ht'
   | nud t' _ _ => have ht' := hte t' rfl; obtain ⟨-, -, -, _, -, rfl⟩ := hstep; exact ht'
-  | resolve t' _ => have ht' := hte t' rfl; obtain ⟨-, -, -, -, -, -, _, -, rfl⟩ := hstep; exact ht'
+  | resolve t' _ => have ht' := hte t' rfl; obtain ⟨-, -, -, -, -, -, -, _, -, rfl⟩ := hstep; exact ht'
   | send6 t' _ _ _ _ =>
     have ht' := hte t' rfl
-    obtain ⟨-, -, -, -, -, -, _, -, hbr⟩ := hstep
+    obtain ⟨-, -, -, -, -, -, -, _, -, hbr⟩ := hstep
     split_ifs at hbr
     · subst hbr; split_ifs <;> exact ht'
     · obtain ⟨_, _, -, -, -, -, rfl⟩ := hbr; split_ifs <;> exact ht'
@@ -4161,7 +4161,7 @@ private theorem resolve6_ndRecv {c : _root_.Link.Calls.Config} {s : ArrayLink}
               by_cases ha : ip6Of addr = a
               · simp [_root_.Link.Calls.NdState.setEntry, ha]
               · simpa [_root_.Link.Calls.NdState.setEntry, ha] using hmid
-            · rcases hst with ⟨-, -, hca, -, -, -, -, -, rfl⟩
+            · rcases hst with ⟨-, -, -, hca, -, -, -, -, -, rfl⟩
               simp [_root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry,
                 _root_.Link.Nd.Host.nudStep, hca]
         exact hstep_pres q q' es hruns hes_kind hall_inc

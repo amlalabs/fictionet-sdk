@@ -1,0 +1,160 @@
+import RfcFormLinkCalls
+
+/-! # Witnesses for the link reading's spec-hole class fixes (2026-11-24)
+
+Each rule of `RfcFormLinkCalls.lean` that the class sweep
+(`crm/ideas/spec-hole-classes-sweep-20261124.md`, section 2.3) changed gets a
+positive witness (the rule holds on a concrete input that exercises its real
+branch) and a negative witness (the reading refuses a concrete input aimed at
+exactly that rule's requirement).
+
+* Class A, bare IP (`c.bareIp = false` on every Ethernet event): on a bare IP
+  medium no station frame event, no `ipv6DisabledDrop` and no `nd` event can
+  take a packet; the packet goes to IP whole (`bareIpIn`).
+* Class B, R4-L2: `retransTimeout` restarts only an INCOMPLETE or PROBE
+  entry's timer, so a DELAY entry cannot be kept from PROBE.
+* Class B, R4-L5: an RA that repeats RetransTimer leaves the deadline anchor
+  `retransChangedAt` where it was. -/
+
+open Machines Aeneas.Std
+
+namespace Link
+namespace Calls
+namespace ClassWitnesses
+
+open Link.Eth Link.Nd Link.Nd.Host Link.HostModel
+
+/-- Station X of `Checks` on a bare IP medium. -/
+def xBare : Config := { Checks.x with bareIp := true }
+
+/-! ## Class A: the bare IP guard -/
+
+/-- A 40-octet IPv4 TCP ACK (`45 00 00 28 ...`), the sweep's trace. -/
+def tcpAck : Bytes := [0x45, 0, 0, 0x28] ++ List.replicate 36 0
+
+/-- Positive: on a bare IP medium the ACK goes to IP whole. -/
+theorem bare_ack_up :
+    Step xBare (State.initial xBare) (.bareIpIn tcpAck (some (.ipv4 tcpAck .unicast)))
+      (State.initial xBare) := by
+  refine ⟨rfl, rfl, ?_⟩
+  simp [tcpAck]
+
+/-- Negative: no station event but IP's `taken` happens on a bare IP medium. -/
+theorem bare_station_refused (q q' : State) (e : Station.Ev) (he : e ≠ .taken) :
+    ¬ Step xBare q (.station e) q' := by
+  rintro ⟨-, -, -, -, -, -, h⟩
+  rcases h with h | h
+  · exact he h
+  · exact Bool.noConfusion h
+
+/-- Negative, the sweep's trace: the ACK cannot be discarded as a short
+Ethernet frame. -/
+theorem bare_ack_not_bad (q q' : State) :
+    ¬ Step xBare q (.station (.bad tcpAck .tooShort)) q' :=
+  bare_station_refused q q' _ (by intro h; cases h)
+
+/-- Negative: nor can it be read as an Ethernet frame for IP (an IPv4 packet
+from 192.168.x.x reads as a group destination with type C0A8). -/
+theorem bare_ack_not_ethernet_ip (q q' : State) (f : Frame) (out : Option (StackBoundary.IpInput Bytes)) :
+    ¬ Step xBare q (.station (.ip tcpAck f out)) q' :=
+  bare_station_refused q q' _ (by intro h; cases h)
+
+/-- Negative: no Neighbor Discovery event takes a bare IP packet. -/
+theorem bare_nd_refused (q q' : State) (b : Bytes) (f : Frame) (t : Nat) (ip : IpFields)
+    (icmp : Bytes) (out : Outcome) (d : Bool) :
+    ¬ Step xBare q (.nd b f t ip icmp out d) q' := by
+  rintro ⟨-, h, -⟩
+  exact Bool.noConfusion h
+
+/-- Negative: nor is an IPv6 packet discarded as if IPv6 were disabled. -/
+theorem bare_ipv6DisabledDrop_refused (q q' : State) (b : Bytes) (f : Frame) :
+    ¬ Step xBare q (.ipv6DisabledDrop b f) q' := by
+  rintro ⟨h, -⟩
+  exact Bool.noConfusion h
+
+/-- Positive: IP's answer to a packet handed up is still taken on a bare IP
+medium. -/
+theorem bare_taken_allowed :
+    Step xBare (State.initial xBare) (.station .taken) (State.initial xBare) :=
+  ⟨_, false, rfl, rfl, rfl, (fun _ _ _ h => by cases h), Or.inl rfl⟩
+
+/-! ## Class B, R4-L2: DELAY becomes PROBE -/
+
+/-- X with neighbor `yLl` in reachability state `r`, its timer set at 0. -/
+def withEntry (r : Reach) : State :=
+  { State.initial Checks.x with nd := { (State.initial Checks.x).nd with
+      cache := fun a => if a = yLl then some ⟨r, some Link.HostModel.yMac, false⟩ else none } }
+
+/-- Positive: an INCOMPLETE entry's RetransTimer runs out at 1000 (the first
+retransmission is owed). -/
+theorem incomplete_retrans_allowed :
+    ∃ q', Step Checks.x (withEntry .incomplete) (.nud 1000 yLl (.retransTimeout 0)) q' := by
+  obtain ⟨m, hm⟩ := exists_missedAt Checks.x (withEntry .incomplete).nd 1000
+  exact ⟨_, Nat.zero_le _, Or.inr (Or.inr ⟨rfl, by simp [withEntry], by simp [withEntry, State.initial],
+    by simp [withEntry, State.initial]⟩), by simp [TimerAfter, withEntry, State.initial, Checks.x],
+    m, hm, rfl⟩
+
+/-- Negative, R4-L2's trace: a DELAY entry's timer cannot be restarted by a
+`retransTimeout` at any time, so `since` stays and the DELAY deadline holds. -/
+theorem delay_retrans_refused (t : Nat) (q' : State) :
+    ¬ Step Checks.x (withEntry .delay) (.nud t yLl (.retransTimeout 0)) q' := by
+  rintro ⟨-, h, -⟩
+  rcases h with h | h | ⟨-, hany, -⟩
+  · cases h
+  · cases h
+  · simp [withEntry] at hany
+
+/-- Negative: nor a REACHABLE entry's. -/
+theorem reachable_retrans_refused (t : Nat) (q' : State) :
+    ¬ Step Checks.x (withEntry .reachable) (.nud t yLl (.retransTimeout 0)) q' := by
+  rintro ⟨-, h, -⟩
+  rcases h with h | h | ⟨-, hany, -⟩
+  · cases h
+  · cases h
+  · simp [withEntry] at hany
+
+/-! ## Class B, R4-L5: an unchanged RetransTimer postpones nothing -/
+
+/-- Any accepted RA leaves `retransChangedAt` unless it changed RetransTimer. -/
+theorem ra_anchor {c : Config} {n n' : NdState} {t : Nat} {ip : IpFields} {icmp : Bytes}
+    {hop : Option Nat} {m o : Bool} {lifetime : Nat} {reachable retrans : Option Nat}
+    {os : List Option'}
+    (h : Accepts c n t ip icmp (.ra hop m o lifetime reachable retrans) os n') :
+    n'.retransChangedAt =
+      if (if retrans.getD 0 = 0 then n.vars.retransTimer else retrans.getD 0) ≠ n.vars.retransTimer
+      then t else n.retransChangedAt := by
+  obtain ⟨sample, vars', -, hv, rfl⟩ := h
+  subst hv
+  rfl
+
+/-- Positive: an RA that changes RetransTimer from 1000 to 500 moves the
+anchor to its arrival. -/
+theorem ra_new_retrans_moves_anchor {c : Config} {n n' : NdState} {ip : IpFields} {icmp : Bytes}
+    {os : List Option'} (hn : n.vars.retransTimer = 1000)
+    (h : Accepts c n 900 ip icmp (.ra none false false 1800 none (some 500)) os n') :
+    n'.retransChangedAt = 900 := by
+  rw [ra_anchor h, hn]
+  simp
+
+/-- Negative, R4-L5's trace: an RA at 900 repeating RetransTimer 1000 cannot
+move the anchor to 900 (which would postpone every DAD and NS deadline). -/
+theorem ra_same_retrans_keeps_anchor {c : Config} {n n' : NdState} {ip : IpFields} {icmp : Bytes}
+    {os : List Option'} (hn : n.vars.retransTimer = 1000) (h0 : n.retransChangedAt = 0)
+    (h : Accepts c n 900 ip icmp (.ra none false false 1800 none (some 1000)) os n') :
+    n'.retransChangedAt ≠ 900 := by
+  rw [ra_anchor h, hn, h0]
+  decide
+
+end ClassWitnesses
+end Calls
+end Link
+
+#print axioms Link.Calls.ClassWitnesses.bare_ack_up
+#print axioms Link.Calls.ClassWitnesses.bare_station_refused
+#print axioms Link.Calls.ClassWitnesses.bare_ack_not_bad
+#print axioms Link.Calls.ClassWitnesses.bare_nd_refused
+#print axioms Link.Calls.ClassWitnesses.bare_taken_allowed
+#print axioms Link.Calls.ClassWitnesses.incomplete_retrans_allowed
+#print axioms Link.Calls.ClassWitnesses.delay_retrans_refused
+#print axioms Link.Calls.ClassWitnesses.ra_new_retrans_moves_anchor
+#print axioms Link.Calls.ClassWitnesses.ra_same_retrans_keeps_anchor

@@ -268,7 +268,7 @@ theorem arp_reply_sent :
     Arp.EthReplyEncodes station ⟨true, true⟩ [] tableAfter yAsks xAnswers replyFrame
       (Model.frame replyFrame) :=
   ⟨rfl, by unfold Arp.WellFormed; decide, arp_answers, by unfold Arp.WellFormed; decide,
-    ⟨rfl, rfl, rfl⟩, (Model.encodes_frame (by decide +kernel)).1⟩
+    ⟨rfl, rfl, rfl, rfl⟩, (Model.encodes_frame (by decide +kernel)).1⟩
 
 /-- X resolving Z, which its table does not hold, broadcasts a request. -/
 def zIp : Bytes := [192, 0, 2, 3]
@@ -278,7 +278,7 @@ def requestFrame : Eth.Request := ⟨Eth.broadcast, xMac, none, .typed Eth.ether
 theorem arp_request_sent :
     Arp.EthRequestEncodes station tableAfter Eth.etherTypeIPv4 zIp xAsksZ requestFrame
       (Model.frame requestFrame) := by
-  refine ⟨rfl, ⟨?_, ?_, by unfold Arp.WellFormed; decide⟩, ⟨rfl, rfl, rfl⟩,
+  refine ⟨rfl, ⟨?_, ?_, by unfold Arp.WellFormed; decide⟩, ⟨rfl, rfl, rfl, rfl⟩,
     (Model.encodes_frame (by decide +kernel)).1⟩
   · rintro ⟨e, he, -, hs⟩
     simp [tableAfter] at he; subst he; simp [zIp, Examples.yIp] at hs

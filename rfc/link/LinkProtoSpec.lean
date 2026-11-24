@@ -1791,12 +1791,21 @@ def isEthernetIPv4 (p : Packet) : Bool :=
 broadcast to all stations"; a reply goes to the requester's hardware
 address. The frame's source is "48.bit: Ethernet address of sender"
 ("Packet format"): the sending station's own hardware address, the same
-address generation and the reply put in ar$sha. -/
+address generation and the reply put in ar$sha. The frame carries no
+IEEE 802.1Q tag: the station is one untagged interface (as its IPv4 frames,
+`Eth.SendsIpv4`), and a reply goes out on the hardware the request came in
+on, not on a VLAN the log picks.
+
+RFC 826, Packet Reception, verbatim:
+
+	Send the packet to the (new) target hardware address on
+	    the same hardware on which the request was received. -/
 def EthFrameFor (src : Bytes) (p : Packet) (toHw : Option Bytes) (r : Eth.Request) : Prop :=
   r.src.toList = src ∧ r.body = .typed Eth.etherTypeArp (bytes p)
   ∧ (match toHw with
      | none => r.dst = Eth.broadcast
      | some hw => r.dst.toList = hw)
+  ∧ r.tag = none
 
 /-- An ARP packet received in an Ethernet frame: the frame's type is 0x0806
 and the packet decodes from its data (pad included, ignored after tpa).
@@ -6131,6 +6140,21 @@ example : Arp.Encodes arpReply replyWire :=
 example : Arp.decode replyWire = .ok arpReply := by rfl
 
 example : Arp.decode (requestWire.take 27) = .error .truncated := by rfl
+
+/-- Positive witness of `Arp.EthFrameFor`'s tag rule: Y's reply to X, in an
+untagged frame to X's hardware address. -/
+theorem ethFrameFor_reply_untagged :
+    Arp.EthFrameFor yMac.toList arpReply (some xMac.toList)
+      ⟨xMac, yMac, none, .typed Eth.etherTypeArp (Arp.bytes arpReply)⟩ :=
+  ⟨rfl, rfl, rfl, rfl⟩
+
+/-- Negative witness: the same reply on VLAN 7 (R4-L14) is not one RFC 826
+allows the station to send. -/
+theorem ethFrameFor_reply_tagged_refused :
+    ¬ Arp.EthFrameFor yMac.toList arpReply (some xMac.toList)
+      ⟨xMac, yMac, some ⟨0, false, 7⟩, .typed Eth.etherTypeArp (Arp.bytes arpReply)⟩ := by
+  rintro ⟨-, -, -, h⟩
+  cases h
 
 /-- RFC 826 broadcasts ARP requests; RFC 894/2464 preserve the type field. -/
 example : Eth.header ⟨Eth.broadcast, xMac, none, .typed Eth.etherTypeArp requestWire⟩ =

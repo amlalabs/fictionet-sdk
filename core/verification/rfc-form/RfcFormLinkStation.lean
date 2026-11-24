@@ -275,7 +275,7 @@ theorem step_took : Step y ⟨[], [], [], 0⟩ took afterTook := by
 set_option maxRecDepth 4096 in
 theorem reply_encodes : Arp.EthReplyEncodes yStation checks [] [⟨etherTypeIPv4, xIp, xMac.toList⟩]
     arpRequest ⟨xMac.toList, arpReply⟩ replyRequest replyFrame := by
-  refine ⟨rfl, ?_, receive_request, ?_, ⟨rfl, rfl, rfl⟩, ?_⟩
+  refine ⟨rfl, ?_, receive_request, ?_, ⟨rfl, rfl, rfl, rfl⟩, ?_⟩
   · unfold Arp.WellFormed; decide
   · unfold Arp.WellFormed; decide
   · refine ⟨by decide, by decide, ?_, ?_, ?_, ?_, ⟨List.replicate 18 0, by unfold padLengthOk; decide, rfl⟩⟩
