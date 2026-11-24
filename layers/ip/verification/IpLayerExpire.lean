@@ -258,7 +258,7 @@ private theorem ip_expire_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             hm.reasmV4Ok k0 r0 (by rw [hqm]; exact (List.mem_filter.mp hm0).1) hv40,
           owed := hm.owed, icmpCountHalf := hm.icmpCountHalf, icmpSize := hm.icmpSize,
           owedOk := hm.owedOk, limit := hm.limit, limit4 := hm.limit4, limitNow := hm.limitNow,
-          paths := hm.paths, sent4Atomic := hm.sent4Atomic, noIpsec := hm.noIpsec, heldNone := hm.heldNone, defaults := hm.defaults }
+          paths := hm.paths, sent4Atomic := hm.sent4Atomic, noIpsec := hm.noIpsec, heldNone := hm.heldNone, defaults := hm.defaults, pmtu := hm.pmtu }
     by_cases hsend : (b1 && (sl.head > 0#usize)) = true
     · simp only [Bool.and_eq_true, decide_eq_true_eq] at hsend
       obtain ⟨hb1_t, hhd_pos⟩ := hsend
@@ -293,7 +293,7 @@ private theorem ip_expire_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         let q1 : Whole.State :=
           { q.owe q.paths owe with reasm := qr', errors6 := q.errors6 ++ (owe.map (fun _ => eff.val)).toList }
         have hinv1 := hmk_inv h1 { q.owe q.paths owe with errors6 := q.errors6 ++ (owe.map (fun _ => eff.val)).toList } hinv_m rfl
-        rcases hcore1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hnow1, _, hww1, hcnt_h1⟩
+        rcases hcore1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hnow1, _, hww1, _, hcnt_h1⟩
         refine ⟨h1, r1, q1, [.expireReasm6 eff.val k owe], ?_, hinv1, hinv6', hcnt1,
           hww1, hcnt_h1, (by simp [hnow1]), (fun h => by cases h), (fun _ => by simp [hnow1]),
           hact_dec, hlen_h1, (fun kr hkr => (List.mem_filter.mp hkr).1),
