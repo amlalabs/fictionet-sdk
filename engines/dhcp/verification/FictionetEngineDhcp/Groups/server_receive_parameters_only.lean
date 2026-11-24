@@ -7,6 +7,7 @@ public import FictionetEngineDhcp.Groups.server_Stored
 public import FictionetEngineDhcp.Groups.server_Key
 public import FictionetEngineDhcp.Groups.server_LeaseState
 public import FictionetEngineDhcp.Groups.server_request_Octets
+public import FictionetEngineDhcp.Groups.server_request_Octets_value
 public import FictionetEngineDhcp.Groups.server_config_on_pool
 public import FictionetEngineDhcp.Groups.server_select_Draft
 public import FictionetEngineDhcp.Groups.server_reply_Answer

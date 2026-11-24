@@ -3,7 +3,7 @@
 
 use crate::slots::Slots;
 use crate::table::{self, HandleIs, OnTcp, SameEndpoint};
-use crate::{Attempt, EdnsMode, Endpoint, Lookup, Name, Pending, Question, Sent};
+use crate::{Address, Attempt, EdnsMode, Endpoint, Lookup, Name, Pending, Question, Sent};
 
 /// A row no lookup holds.
 pub fn empty<const S: usize, const A: usize>() -> Pending<S, A> {
@@ -17,6 +17,7 @@ pub fn empty<const S: usize, const A: usize>() -> Pending<S, A> {
             },
             servers: [Endpoint::ZERO; S],
             server_count: 0,
+            sources: [Address::ZERO; S],
             deadline: 0,
             tcp_first: false,
             edns: EdnsMode::Off,

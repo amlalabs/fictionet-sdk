@@ -32,19 +32,21 @@ use fictionet_engine_dns::query::query_wire;
 use fictionet_engine_dns::{
     Address as EngineAddress, Config as EngineConfig, Dns, EdnsMode, Endpoint as EngineEndpoint,
     Input as EngineInput, Lookup as EngineLookup, Name as EngineName, Output as EngineOutput,
-    Question as EngineQuestion, Route as EngineRoute,
+    Question as EngineQuestion, Route as EngineRoute, Taken,
 };
 use fictionet_proto_dns::dns_message::{
     Event, Message as ProtoMessage, Name as ProtoName, ReadMessage, Record as ProtoRecord, Scratch,
     Section,
 };
 
-use crate::iface::{Context, IFACE_MAX_ADDR_COUNT, SocketStorage};
+use crate::iface::{Context, IFACE_MAX_ADDR_COUNT, SocketHandle, SocketStorage};
 use crate::socket::Socket as SetSocket;
 #[cfg(feature = "async")]
 use crate::socket::WakerRegistration;
 use crate::storage::ManagedSlice;
 use crate::wire::{DnsQueryType, IpAddress, IpEndpoint, Ipv4Address, Ipv6Address};
+
+mod link;
 
 /// Maximum DNS wire name length in octets (RFC 1035 section 2.3.4).
 pub const DNS_MAX_NAME_SIZE: usize = 255;
@@ -83,32 +85,17 @@ const MAX_RECORDS: usize = 128;
 /// Maximum UDP DNS message length offered via EDNS0 (DNS Flag Day 2020 / RFC 6891).
 const UDP_RECEIVE_SIZE: u16 = 1232;
 
-/// Fixed-capacity, allocation-free packet buffer implementing
-/// `fictionet_engine_dns::message::Octets`.
-pub struct PacketBuf {
-    bytes: [u8; UDP_RECEIVE_SIZE as usize],
-    len: usize,
-}
+/// A received reply, read in place: the engine's view of its octets.
+struct Received<'p>(&'p [u8]);
 
-impl PacketBuf {
-    fn from_slice(src: &[u8]) -> Option<Self> {
-        if src.len() > UDP_RECEIVE_SIZE as usize {
-            return None;
-        }
-        let mut bytes = [0u8; UDP_RECEIVE_SIZE as usize];
-        bytes[..src.len()].copy_from_slice(src);
-        Some(Self {
-            bytes,
-            len: src.len(),
-        })
-    }
-}
-
-impl Octets for PacketBuf {
+impl Octets for Received<'_> {
     fn octets(&self) -> &[u8] {
-        &self.bytes[..self.len]
+        self.0
     }
 }
+
+/// A decoded reply, read in place.
+type Reply<'p> = EngineMessage<Received<'p>, MAX_RECORDS>;
 
 /// Per-server timeout budget in milliseconds (matches smoltcp's 10 s per server).
 const TIMEOUT_PER_SERVER_MS: u64 = 10_000;
@@ -278,6 +265,8 @@ pub struct DnsRuntime {
     next_handle: u64,
     /// When the engine next needs a poll, in milliseconds.
     wake_ms: Option<u64>,
+    /// The key the next DNS connection that comes up takes.
+    next_key: u64,
     parser: ReadMessage,
     scratch: Scratch,
     pub(crate) tx_queue: DnsTxQueue,
@@ -294,6 +283,7 @@ impl DnsRuntime {
             source_count: 0,
             next_handle: 1,
             wake_ms: None,
+            next_key: 1,
             parser: ProtoMessage::parser(),
             scratch: Scratch::new(),
             tx_queue: DnsTxQueue::new(),
@@ -327,7 +317,8 @@ impl DnsRuntime {
             changed |= sock.fail_queries_without_servers();
         }
         self.retract_unowned(sockets);
-        if !dns_sockets(sockets).any(|sock| sock.has_pending_queries()) {
+        let pending = dns_sockets(sockets).any(|sock| sock.has_pending_queries());
+        if !pending & !Self::links_busy(sockets) {
             self.wake_ms = None;
             return changed;
         }
@@ -344,7 +335,11 @@ impl DnsRuntime {
             self.wake_ms = None;
             return changed;
         }
-        changed |= self.submit(sockets, now_ms);
+        if let Some(engine) = self.engine.as_mut() {
+            tick_to(engine, self.epoch_ms, now_ms);
+        }
+        changed |= self.poll_links(sockets);
+        changed |= self.submit(sockets, cx, now_ms);
         changed |= self.service(sockets, cx);
         self.wake_ms = self.next_wake(sockets, now_ms);
         changed
@@ -390,6 +385,7 @@ impl DnsRuntime {
         self.sources = sources;
         self.source_count = source_count;
         self.tx_queue.retain(|_| false);
+        Self::reset_links(sockets);
         for sock in dns_sockets(sockets) {
             sock.restart_lookups();
         }
@@ -400,14 +396,14 @@ impl DnsRuntime {
     /// their queries (which frees the room they held), and hands it every
     /// pending query it has not seen, each under a new handle. True if a
     /// query changed or a datagram was queued.
-    fn submit(&mut self, sockets: &mut [SocketStorage<'_>], now_ms: u64) -> bool {
+    fn submit(&mut self, sockets: &mut [SocketStorage<'_>], cx: &mut Context, now_ms: u64) -> bool {
         let Some(engine) = self.engine.as_mut() else {
             return false;
         };
         tick_to(engine, self.epoch_ms, now_ms);
-        let mut changed = drain(engine, sockets, &mut self.scratch, &mut self.tx_queue);
+        let mut changed = drain(engine, sockets, &mut self.scratch, &mut self.tx_queue, cx);
         for sock in dns_sockets(sockets) {
-            changed |= sock.submit(engine, &mut self.next_handle, self.epoch_ms, now_ms);
+            changed |= sock.submit(engine, cx, &mut self.next_handle, self.epoch_ms, now_ms);
         }
         changed
     }
@@ -423,7 +419,7 @@ impl DnsRuntime {
         while steps < MAX_LOOKUPS * 4 {
             steps += 1;
             let drained_any = engine.holds();
-            changed |= drain(engine, sockets, &mut self.scratch, &mut self.tx_queue);
+            changed |= drain(engine, sockets, &mut self.scratch, &mut self.tx_queue, cx);
             if !matches!(engine.wake(), Some(w) if w <= engine.now()) {
                 break;
             }
@@ -466,10 +462,7 @@ impl DnsRuntime {
 
     /// Takes one UDP datagram to `local` from `remote` that no UDP socket
     /// took. It is claimed when a pending query has sent from its
-    /// destination port. A reply the verified engine matches to a lookup
-    /// (`Dns::reply_lookup`: QR, OPCODE, route, ID, offered size, deadline
-    /// and question) settles the query that owns that lookup, and the
-    /// lookup is then cancelled with its queued sends.
+    /// destination port, and goes through the reply step (`take_reply`).
     pub(crate) fn arrive(
         &mut self,
         sockets: &mut [SocketStorage<'_>],
@@ -486,29 +479,52 @@ impl DnsRuntime {
         };
         tick_to(engine, self.epoch_ms, now_ms);
         // Decode with the zero-axiom verified DNS wire parser.
-        let Some(msg) = decode_reply(&mut self.parser, payload) else {
+        let Some(msg) = decode_reply(&mut self.parser, payload, UDP_RECEIVE_SIZE as usize) else {
             return DnsArrival::Claimed;
         };
         let route = EngineRoute::Udp {
             local: engine_endpoint(local.addr, local.port),
             remote: engine_endpoint(remote.addr, remote.port),
         };
-        let Some(handle) = engine.handle_at(engine.reply_lookup(&route, &msg)) else {
-            return DnsArrival::Claimed;
-        };
-        let Some((at, slot)) = owner_of(sockets, handle) else {
-            return DnsArrival::Claimed;
-        };
-        let Some(SetSocket::Dns(sock)) = &mut sockets[at].socket else {
-            return DnsArrival::Claimed;
-        };
-        if !sock.settle(slot, &msg, payload) {
-            return DnsArrival::Claimed;
-        }
-        let _ = engine.step(EngineInput::Cancel { handle });
-        self.tx_queue.retain(|owner| owner != handle);
-        DnsArrival::Settled
+        take_reply(engine, &mut self.tx_queue, sockets, &route, &msg, payload)
     }
+}
+
+/// The reply step, for a reply on `route` (a datagram, or a frame on a DNS
+/// connection) decoded as `msg` from `payload`. The verified engine matches
+/// it to a lookup (`Dns::reply_lookup`: QR, OPCODE, route, ID, offered
+/// size, deadline and question) and its header decides
+/// (`Dns::take_reply`): over TCP after truncation, without OPT after a
+/// failed extension, at another server after a server fault, or the end of
+/// the lookup. NOERROR and NXDOMAIN settle the query that owns the lookup
+/// from the answer section, and the lookup is then cancelled with its
+/// queued sends.
+fn take_reply(
+    engine: &mut DnsEngine,
+    tx_queue: &mut DnsTxQueue,
+    sockets: &mut [SocketStorage<'_>],
+    route: &EngineRoute,
+    msg: &Reply<'_>,
+    payload: &[u8],
+) -> DnsArrival {
+    let at = engine.reply_lookup(route, msg);
+    let Some(handle) = engine.handle_at(at) else {
+        return DnsArrival::Claimed;
+    };
+    let Some((socket, slot)) = owner_of(sockets, handle) else {
+        return DnsArrival::Claimed;
+    };
+    match engine.take_reply(at, route, msg) {
+        Taken::Again | Taken::Ended => return DnsArrival::Claimed,
+        Taken::Answer => {}
+    }
+    let Some(SetSocket::Dns(sock)) = &mut sockets[socket].socket else {
+        return DnsArrival::Claimed;
+    };
+    sock.settle(slot, msg, payload);
+    let _ = engine.step(EngineInput::Cancel { handle });
+    tx_queue.retain(|owner| owner != handle);
+    DnsArrival::Settled
 }
 
 impl Default for DnsRuntime {
@@ -580,10 +596,24 @@ fn drain(
     sockets: &mut [SocketStorage<'_>],
     scratch: &mut Scratch,
     tx_queue: &mut DnsTxQueue,
+    cx: &mut Context,
 ) -> bool {
     let mut changed = false;
     while let Some(out) = engine.step(EngineInput::Drain) {
-        changed |= dispatch(sockets, scratch, tx_queue, &out);
+        match out {
+            EngineOutput::Connect { local, remote } => {
+                link::connect(engine, sockets, cx, local, remote);
+            }
+            EngineOutput::Close { key } => link::close(sockets, key),
+            EngineOutput::Query {
+                route: EngineRoute::Tcp { key },
+                id,
+                question,
+                opt,
+                ..
+            } => changed |= link::send(sockets, scratch, key, id, &question, opt),
+            other => changed |= dispatch(sockets, scratch, tx_queue, &other),
+        }
     }
     changed
 }
@@ -679,12 +709,23 @@ impl fmt::Display for StartQueryError {
 impl core::error::Error for StartQueryError {}
 
 /// Error returned by [`Socket::get_query_result`].
+///
+/// A name that does not exist and a name with no address are told apart
+/// from a failure to get an answer (RFC 1034 section 5.2.3: a temporary
+/// failure "should not be signalled as a name or data not present error to
+/// applications").
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GetQueryResultError {
     /// The query has not finished yet.
     Pending,
-    /// The query failed (timeout, NXDOMAIN, NODATA, or no usable server).
+    /// No answer was got: every server timed out, failed or refused, no
+    /// server was usable, or the answer was a CNAME loop (RFC 1034 section
+    /// 3.6.2). Asking again later may succeed.
     Failed,
+    /// The name does not exist (NXDOMAIN, RFC 1034 section 5.2.1).
+    NoSuchName,
+    /// The name exists and has no address of the type asked for.
+    NoData,
 }
 
 impl fmt::Display for GetQueryResultError {
@@ -692,6 +733,8 @@ impl fmt::Display for GetQueryResultError {
         match self {
             Self::Pending => f.write_str("DNS query is still pending"),
             Self::Failed => f.write_str("DNS query failed"),
+            Self::NoSuchName => f.write_str("DNS name does not exist"),
+            Self::NoData => f.write_str("DNS name has no address of that type"),
         }
     }
 }
@@ -883,7 +926,7 @@ impl DnsQuery {
 enum QueryState {
     Pending(PendingQuery),
     Completed(QueryResult),
-    Failure,
+    Failure(GetQueryResultError),
 }
 
 #[derive(Clone, Copy)]
@@ -968,6 +1011,8 @@ pub struct Socket<'a> {
     /// A query started since the last poll: the next poll hands it to the
     /// engine.
     started: bool,
+    /// The TCP connection the socket's lookups may ask over (RFC 7766).
+    tcp: Option<link::Tcp<'a>>,
 }
 
 impl fmt::Debug for Socket<'_> {
@@ -995,9 +1040,31 @@ impl<'a> Socket<'a> {
             queries: queries.into(),
             hop_limit: None,
             started: false,
+            tcp: None,
         };
         sock.update_servers(servers);
         sock
+    }
+
+    /// Gives the socket the TCP socket `handle` of the same set, with
+    /// `frames` to receive replies into, for queries over TCP: after a
+    /// truncated UDP reply a lookup asks again over TCP (RFC 2181 section
+    /// 9, RFC 7766 section 5: stub resolvers "MUST support TCP"). The TCP
+    /// socket must be closed when the resolver opens it and is left to it
+    /// while the resolver uses it. A reply longer than `frames` (two octets
+    /// of length and the message, at most 65,537 octets) cannot be read,
+    /// and its connection is closed. Without it, a truncated reply ends
+    /// the lookup.
+    pub fn set_tcp<F>(&mut self, handle: SocketHandle, frames: F)
+    where
+        F: Into<ManagedSlice<'a, u8>>,
+    {
+        self.tcp = Some(link::Tcp {
+            handle,
+            frames: frames.into(),
+            held: 0,
+            link: link::Link::Free,
+        });
     }
 
     /// Replaces the list of recursive DNS servers.
@@ -1147,9 +1214,9 @@ impl<'a> Socket<'a> {
                 *slot = None;
                 Ok(result)
             }
-            QueryState::Failure => {
+            QueryState::Failure(why) => {
                 *slot = None;
-                Err(GetQueryResultError::Failed)
+                Err(why)
             }
         }
     }
@@ -1309,6 +1376,7 @@ impl<'a> Socket<'a> {
     fn submit(
         &mut self,
         engine: &mut DnsEngine,
+        cx: &Context,
         next_handle: &mut u64,
         epoch_ms: u64,
         now_ms: u64,
@@ -1341,6 +1409,7 @@ impl<'a> Socket<'a> {
                     },
                     servers: pq.servers,
                     server_count: pq.server_count,
+                    sources: chosen_sources(cx, &pq.servers, pq.server_count),
                     deadline: pq.deadline().saturating_sub(epoch_ms),
                     tcp_first: false,
                     edns: EdnsMode::Optional,
@@ -1399,6 +1468,12 @@ impl<'a> Socket<'a> {
 
     /// Fails the pending query in slot `slot`. True if it was pending.
     fn fail(&mut self, slot: usize) -> bool {
+        self.fail_with(slot, GetQueryResultError::Failed)
+    }
+
+    /// Ends the pending query in slot `slot` with `why`. True if it was
+    /// pending.
+    fn fail_with(&mut self, slot: usize, why: GetQueryResultError) -> bool {
         let pending = matches!(
             self.queries[slot],
             Some(DnsQuery {
@@ -1407,7 +1482,7 @@ impl<'a> Socket<'a> {
             })
         );
         if pending && let Some(q) = self.queries[slot].as_mut() {
-            q.set_state(QueryState::Failure);
+            q.set_state(QueryState::Failure(why));
         }
         pending
     }
@@ -1415,25 +1490,11 @@ impl<'a> Socket<'a> {
     /// Settles the pending query in slot `slot` with the reply `msg`,
     /// which the engine matched to its lookup. True if the query left
     /// the pending state.
-    fn settle(
-        &mut self,
-        slot: usize,
-        msg: &EngineMessage<PacketBuf, MAX_RECORDS>,
-        payload: &[u8],
-    ) -> bool {
-        // RFC 2181 §9: a truncated UDP response MUST NOT be treated as complete.
-        if msg.truncated() {
-            return self.fail(slot);
-        }
-        let rcode = msg.full_rcode();
-        if rcode == 3 {
-            // NXDOMAIN: authoritative non-existence.
-            return self.fail(slot);
-        }
-        if rcode != 0 {
-            // Transient server error (SERVFAIL, FORMERR, REFUSED, etc.):
-            // leave pending so the engine retries the next server or times out.
-            return false;
+    fn settle(&mut self, slot: usize, msg: &Reply<'_>, payload: &[u8]) -> bool {
+        // The engine's reply step left only NOERROR and NXDOMAIN; NXDOMAIN
+        // is authoritative non-existence.
+        if msg.full_rcode() == 3 {
+            return self.fail_with(slot, GetQueryResultError::NoSuchName);
         }
         let (start_name, qtype) = match &self.queries[slot] {
             Some(DnsQuery {
@@ -1442,11 +1503,12 @@ impl<'a> Socket<'a> {
             }) => (pq.name, pq.qtype),
             _ => return false,
         };
-        let addresses = extract_addresses(msg, payload, start_name, qtype);
-        let new_state = if addresses.is_empty() {
-            QueryState::Failure
-        } else {
-            QueryState::Completed(addresses)
+        let new_state = match extract_addresses(msg, payload, start_name, qtype) {
+            None => QueryState::Failure(GetQueryResultError::Failed),
+            Some(addresses) if addresses.is_empty() => {
+                QueryState::Failure(GetQueryResultError::NoData)
+            }
+            Some(addresses) => QueryState::Completed(addresses),
         };
         if let Some(q) = self.queries[slot].as_mut() {
             q.set_state(new_state);
@@ -1514,14 +1576,15 @@ impl Source<u8> for SliceSource<'_> {
 
 /// Decodes a wire DNS message with `fictionet_proto_dns::dns_message::ReadMessage`
 /// into an `EngineMessage` for verified reply matching.
-fn decode_reply(
+fn decode_reply<'p>(
     parser: &mut ReadMessage,
-    payload: &[u8],
-) -> Option<EngineMessage<PacketBuf, MAX_RECORDS>> {
-    if payload.len() < 12 || payload.len() > UDP_RECEIVE_SIZE as usize {
+    payload: &'p [u8],
+    size_max: usize,
+) -> Option<Reply<'p>> {
+    if payload.len() < 12 || payload.len() > size_max {
         return None;
     }
-    let octets = PacketBuf::from_slice(payload)?;
+    let octets = Received(payload);
     parser.reset();
     let mut input = SliceSource::new(payload);
     let mut msg = EngineMessage {
@@ -1570,7 +1633,7 @@ fn decode_reply(
 }
 
 const fn push_decoded_record(
-    msg: &mut EngineMessage<PacketBuf, MAX_RECORDS>,
+    msg: &mut Reply<'_>,
     rec_count: &mut usize,
     section: Section,
     r: ProtoRecord,
@@ -1596,20 +1659,25 @@ const fn push_decoded_record(
 }
 
 /// Extracts matching A / AAAA addresses from a verified decoded reply,
-/// following in-packet CNAME aliases up to [`MAX_CNAME_HOPS`].
+/// following in-packet CNAME aliases up to [`MAX_CNAME_HOPS`]. None when
+/// the aliases loop: a chain that goes on past as many CNAME records as
+/// the answer holds meets one of them twice (RFC 1034 section 3.6.2:
+/// "CNAME chains should be followed and CNAME loops signalled as an
+/// error").
 fn extract_addresses(
-    msg: &EngineMessage<PacketBuf, MAX_RECORDS>,
+    msg: &Reply<'_>,
     payload: &[u8],
     start_name: EngineName,
     qtype: DnsQueryType,
-) -> QueryResult {
+) -> Option<QueryResult> {
     let mut target = start_name;
     let mut result = QueryResult::new();
     let answer_count = (msg.answers as usize).min(MAX_RECORDS);
 
     // First resolve any in-packet CNAME chain cleanly (even if out of order).
     let mut hops = 0;
-    while hops < MAX_CNAME_HOPS {
+    let mut chain_ended = false;
+    while (hops < MAX_CNAME_HOPS) & (hops <= answer_count) {
         let mut followed = false;
         let mut i = 0;
         while i < answer_count {
@@ -1627,9 +1695,13 @@ fn extract_addresses(
             i += 1;
         }
         if !followed {
+            chain_ended = true;
             break;
         }
         hops += 1;
+    }
+    if !chain_ended {
+        return None;
     }
 
     // Collect matching A or AAAA records for the resolved target name.
@@ -1657,7 +1729,7 @@ fn extract_addresses(
         i += 1;
     }
 
-    result
+    Some(result)
 }
 
 /// Expands a (possibly compressed) wire name inside `payload[start..end]`
@@ -1770,6 +1842,26 @@ pub(crate) const fn ip_from_engine(ep: &EngineEndpoint) -> IpAddress {
             ep.addr[0], ep.addr[1], ep.addr[2], ep.addr[3],
         ))
     }
+}
+
+/// For each of the first `count` servers, the address the interface sends
+/// to it from (`Context::get_source_address`: RFC 6724 section 5 for IPv6,
+/// the address on the server's subnet for IPv4), or the unspecified address
+/// when it names none.
+fn chosen_sources(
+    cx: &Context,
+    servers: &[EngineEndpoint; DNS_MAX_SERVER_COUNT],
+    count: usize,
+) -> [EngineAddress; DNS_MAX_SERVER_COUNT] {
+    let mut sources = [EngineAddress::ZERO; DNS_MAX_SERVER_COUNT];
+    let mut at = 0;
+    while at < count {
+        if let Some(addr) = cx.get_source_address(&ip_from_engine(&servers[at])) {
+            sources[at] = engine_address(addr);
+        }
+        at += 1;
+    }
+    sources
 }
 
 fn collect_sources(

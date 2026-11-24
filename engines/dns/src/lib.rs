@@ -56,6 +56,7 @@ mod wake;
 mod zones;
 
 pub use names::Name;
+pub use reply::Taken;
 use slots::Slots;
 
 use fictionet_core::Queue;
@@ -125,6 +126,19 @@ impl Address {
         addr: [0; 16],
         wide: false,
     };
+
+    /// Whether every octet of the address is zero: the unspecified
+    /// address of its family.
+    pub fn unspecified(&self) -> bool {
+        let a = self.addr;
+        let four = a[0] | a[1] | a[2] | a[3];
+        if !self.wide {
+            return four == 0;
+        }
+        let rest = a[4] | a[5] | a[6] | a[7] | a[8] | a[9] | a[10] | a[11];
+        let last = a[12] | a[13] | a[14] | a[15];
+        (four | rest | last) == 0
+    }
 
     /// Whether this is `endpoint`'s address: the same length and octets.
     pub fn is_of(&self, endpoint: &Endpoint) -> bool {
@@ -236,6 +250,11 @@ pub struct Lookup<const S: usize> {
     pub servers: [Endpoint; S],
     /// How many of `servers` are given, in order.
     pub server_count: usize,
+    /// For each server, the address the IP layer sends to it from (RFC
+    /// 6724 section 5, rule 2: "Prefer appropriate scope"; RFC 1122
+    /// section 3.3.4.3), or an unspecified address when it names none:
+    /// then the first source of the server's family is taken.
+    pub sources: [Address; S],
     pub deadline: u64,
     pub tcp_first: bool,
     pub edns: EdnsMode,
