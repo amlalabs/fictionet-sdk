@@ -285,6 +285,17 @@ theorem recorded_params (P : server.Params) (l : List (U8 × List U8))
   · simp [hx, hc]
   · simp [hx]
 
+/-- Recorded parameters hold configuration codes only. -/
+theorem stored_codes (P : server.Params) (l : List (U8 × List U8))
+    (h : storedItems P = cfgItems l) :
+    ∀ e ∈ P.entries.val.take P.count.val, Dhcp.isConfigParam (oct e.code) = true := by
+  intro e he
+  have hm : (e.code, P.octets.val.slice e.start.val (e.start.val + e.length.val)) ∈
+      cfgItems l := by
+    rw [← h]
+    exact List.mem_map.mpr ⟨e, he, rfl⟩
+  exact (List.mem_filter.mp hm).2
+
 end DhcpServerRecorded
 
 end

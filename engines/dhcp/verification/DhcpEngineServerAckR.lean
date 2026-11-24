@@ -246,31 +246,28 @@ theorem acknowledge_spec (hg : GrantContract) (laws : Laws inst) (s : server.Ser
                 rw [hdb, hprmb]
                 rfl
             have hcount : prm.count.val ≤ 154 ∧
-                ∀ e ∈ prm.entries.val.take prm.count.val, e.start.val + e.length.val ≤ 308 := by
+                (∀ e ∈ prm.entries.val.take prm.count.val, e.start.val + e.length.val ≤ 308) ∧
+                ∀ e ∈ prm.entries.val.take prm.count.val,
+                  Dhcp.isConfigParam (oct e.code) = true := by
               cases row with
               | none =>
                 rw [hprm0 rfl]
                 have hE : server.Params.EMPTY.count.val = 0 := by unfold server.Params.EMPTY; rfl
-                refine ⟨by rw [hE]; omega, fun e he => ?_⟩
-                rw [hE, List.take_zero] at he
-                cases he
+                refine ⟨by rw [hE]; omega, fun e he => ?_, fun e he => ?_⟩
+                · rw [hE, List.take_zero] at he
+                  cases he
+                · rw [hE, List.take_zero] at he
+                  cases he
               | some j =>
                 obtain ⟨b, hb, hbok⟩ := hrowok j rfl
                 obtain ⟨b', hb', hprmb⟩ := hprm1 j rfl
                 rw [hb] at hb'
                 cases hb'
                 rw [hprmb]
-                exact ⟨hbok.count, hbok.entries⟩
-            have hlease0 : lease ≠ .Seconds 0#u32 := by
-              intro he
-              have := hlf.fine
-              rw [he] at this
-              obtain ⟨h1, _⟩ := this
-              have h0 : (0#u32).val = 0 := rfl
-              omega
-            obtain ⟨hfacts, hy, hdur, hparams, hrc, hre⟩ := hg s.config pool key r prm m rx
-              (dbOf inst s) .Ack a lease out len dest recorded out1 hRP hprmdb hcount.1 hcount.2
-              hlease0 (Or.inr ⟨rfl, htype, hra⟩) hgrant
+                exact ⟨hbok.count, hbok.entries, hbok.codes⟩
+            obtain ⟨hfacts, hy, hdur, hparams, hrc, hre, hrk⟩ := hg s.config pool key r prm m rx
+              (dbOf inst s) .Ack a lease out len dest recorded out1 hRP hprmdb hcount.1 hcount.2.1
+              hcount.2.2 hlf.fine.ne_zero hlf.fine.ne_max (Or.inr ⟨rfl, htype, hra⟩) hgrant
             -- the binding committed
             have hactive : ∀ j b0, row = some j → (viewB inst s)[j.val]? = some b0 →
                 live b0 (nowOf s) = true →
@@ -331,6 +328,12 @@ theorem acknowledge_spec (hg : GrantContract) (laws : Laws inst) (s : server.Ser
                 rw [c1off, c1olen]
               exact commit_inv inst s s2 hI sl _ (keepOffer key) hW2 (f2cfg.trans c1cfg)
                 (f2now.trans c1now) (f2decl.trans c1decl) (f2dlen.trans c1dlen) hblen2 f2olen
-                hoffers2 ⟨hp, hklen, hrc, hre, hlf.fits⟩ hnew
+                hoffers2
+                { pool := hp
+                  key := hklen
+                  count := hrc
+                  entries := hre
+                  codes := hrk
+                  expiry := hlf.fits } hnew
 
 end DhcpServerAckR

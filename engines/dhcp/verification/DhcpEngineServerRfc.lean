@@ -13,12 +13,7 @@ kind (`ticks i`: `tick`, else `receive`), its arguments (`ms`; `payload`,
 
 The notations are scoped (`open DhcpEngineRfc`), so that
 `DhcpEngineServerCheck`'s refutation states the same statement
-(`srvRunsRfc`) over the mutant `tick`.
-
-`server_meets_rfc_rfc` still takes `hg`, the contract of `grant`
-(`DhcpServerStep.GrantContract`), which is being proved elsewhere. When it
-is, `hg` goes from the theorem's binder and its proof passes the proved
-contract instead; `srvRunsRfc` is unchanged. -/
+(`srvRunsRfc`) over the mutant `tick`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
@@ -266,10 +261,10 @@ theorem rfc_of_meets (h : ∀ {M B O D : Type} (inst : server.Memory M B O D),
 
 /-- The server's top theorem, stated against the RFC spec alone: every run
 of the translated server from `Server::new`, on every configuration it
-accepts and every lawful memory, is a trace `Dhcp.ServerRunOk` allows.
-`hg` (`grant`'s contract) is the premise still to be proved. -/
-theorem server_meets_rfc_rfc (hg : DhcpServerStep.GrantContract) :
-    srvRunsRfc server.Server.tick :=
-  rfc_of_meets (fun inst => DhcpServerTop.server_meets_rfc hg inst)
+accepts and every lawful memory, is a trace `Dhcp.ServerRunOk` allows. -/
+theorem server_meets_rfc_rfc : srvRunsRfc server.Server.tick :=
+  rfc_of_meets (fun inst => DhcpServerTop.server_meets_rfc inst)
+
+#print axioms server_meets_rfc_rfc
 
 end DhcpEngineRfc

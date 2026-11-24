@@ -5,7 +5,7 @@ import DhcpEngineServerView
 `Inv inst config s`: the state `s` holds the configuration its constructor
 took and found sound, a clock no later than `LIMIT`, table lengths within
 their arenas, binding rows the server writes (on a pool, a key it can hold,
-parameters inside their octets, an expiry whose seconds left fit the
+parameters inside their octets and of configuration codes only, an expiry whose seconds left fit the
 32-bit lease time field), at most one binding per scoped client key, at
 most one held offer and one declined row per address. -/
 
@@ -39,6 +39,8 @@ structure RowOk (config : server.config.Config) (now : Nat) (b : server.Binding)
   count : b.params.count.val ≤ 154
   entries : ∀ e ∈ b.params.entries.val.take b.params.count.val,
     e.start.val + e.length.val ≤ 308
+  codes : ∀ e ∈ b.params.entries.val.take b.params.count.val,
+    Dhcp.isConfigParam (oct e.code) = true
   expiry : ∀ t, b.expires_s = some t → t.val < now + 4294967295
 
 /-- An offer row the server writes. -/
