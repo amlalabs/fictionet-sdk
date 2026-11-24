@@ -143,6 +143,9 @@ package layerTcp where
 -- Phase 3 (close): arrival dispatch helpers & queue-full Arrived.Untaken.
 @[default_target] lean_lib TcpLayerTopCloseArriveUntaken
 
+-- Phase 3 (close): pure TcpProtoSpec endpoint lemmas for TIME-WAIT RFC 6191 reopen.
+@[default_target] lean_lib TcpLayerTopCloseArriveReopenRfc
+
 -- Phase 4: clearing Form 2 deferrals (Layer.unblocked keeps TcpTopRel).
 @[default_target] lean_lib TcpLayerTopTimersDeferred
 
