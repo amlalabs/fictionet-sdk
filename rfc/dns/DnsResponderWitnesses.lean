@@ -80,7 +80,7 @@ theorem capped_served : ServedOk capped f2 := by
       responderFull_of rfl (by unfold RecursionResponseRules; decide)
         (aaOnly_of (by decide) (by decide)) (by unfold AnswerRRSetsComplete; decide)
         (axfrAnswerOk_of_not (by decide))
-        (additional_of (by decide)) (fun h => by simp [Satisfiable.responder] at h)
+        (additional_of (by decide)) (fun h => absurd h (by decide))
         (zoneAnswer_of_no_cname rfl (by decide) (by decide) (by decide) (by decide))
         (wildcard_of rfl (by decide) (by decide) (by decide) (by decide))
         (negSoa_of_not (by decide)
