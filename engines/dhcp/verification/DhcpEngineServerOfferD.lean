@@ -167,7 +167,6 @@ theorem hold_spec {M B O D : Type} (inst : server.Memory M B O D)
       (held = false → offersOf inst s' = offersOf inst s) := by
   unfold server.receive.Server.hold at h
   obtain ⟨so, back, href, hmut, hback⟩ := laws.offers s.arenas.offers
-  rw [hmut, bind_ok] at h
   have hview : viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst s.arenas.offers = so.val := by
     simp [viewOf, href]
   have hrows : ∀ o ∈ so.val.take s.offers_len.val, o.key.length.val ≤ 255 := by
@@ -177,8 +176,7 @@ theorem hold_spec {M B O D : Type} (inst : server.Memory M B O D)
     exact ho
   obtain ⟨res, rows', ht, hl', hres⟩ := hold_table_spec so s.offers_len offer
     (by rw [← hview]; exact inv.olen) hrows hok.key
-  dsimp only at h
-  rw [ht, bind_ok] at h
+  simp [hmut, ht] at h
   have hview' : viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst (back rows') =
       rows'.val := by
     simp [viewOf, hback rows' hl']
@@ -202,7 +200,7 @@ theorem hold_spec {M B O D : Type} (inst : server.Memory M B O D)
       rw [hview', hview]
       exact hres
     refine ⟨⟨inv.cfg, inv.sound, inv.now, inv.blen, ?_, inv.dlen, inv.rows, ?_, inv.keys,
-      ?_, inv.declAddrs, inv.declTimes⟩, rfl, ⟨rfl, rfl, rfl⟩, fun h => by cases h, fun _ => hoffers⟩
+      ?_, inv.declAddrs, inv.declTimes⟩, rfl, ⟨rfl, rfl, rfl⟩, (fun h => by cases h), fun _ => hoffers⟩
     · show s.offers_len.val ≤ (viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst (back rows')).length
       rw [hview', hl', ← hview]; exact inv.olen
     · intro o ho

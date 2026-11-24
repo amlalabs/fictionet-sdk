@@ -618,8 +618,8 @@ theorem timers_fit_spec (lease : Duration) (a b : server.select.Timer) (c1 c2 : 
     cases v <;> rfl)]
   by_cases h1 : (c1 && a.value.isNone) = true
   · simp only [h1, ↓reduceIte]
-    refine ⟨none, rfl, fun t ht => by cases ht, fun hfe => ?_⟩
-    obtain ⟨v1, v2, ha1, -, hc1, -⟩ := hfe
+    refine ⟨none, rfl, (fun t ht => by cases ht), fun hfe => ?_⟩
+    obtain ⟨v1, v2, ha1, -, hc1, -, -⟩ := hfe
     exfalso
     apply nonempty_of a c1 v1 ha1 hc1
     simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at h1
@@ -632,8 +632,8 @@ theorem timers_fit_spec (lease : Duration) (a b : server.select.Timer) (c1 c2 : 
     cases v <;> rfl)]
   by_cases h2 : (c2 && b.value.isNone) = true
   · simp only [h2, ↓reduceIte]
-    refine ⟨none, rfl, fun t ht => by cases ht, fun hfe => ?_⟩
-    obtain ⟨v1, v2, -, ha2, -, hc2⟩ := hfe
+    refine ⟨none, rfl, (fun t ht => by cases ht), fun hfe => ?_⟩
+    obtain ⟨v1, v2, -, ha2, -, hc2, -⟩ := hfe
     exfalso
     apply nonempty_of b c2 v2 ha2 hc2
     simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at h2
@@ -660,7 +660,7 @@ theorem timers_fit_spec (lease : Duration) (a b : server.select.Timer) (c1 c2 : 
     cases hF2 : (c2 && freeB b) with
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, times_ok_spec, ht]
-      refine ⟨none, rfl, fun t he => by cases he, fun hfe => ?_⟩
+      refine ⟨none, rfl, (fun t he => by cases he), fun hfe => ?_⟩
       obtain ⟨v1, v2, ha1, ha2, hc1, hc2, hv⟩ := hfe
       rw [fixed_of a c1 v1 hF1 ha1 hc1, fixed_of b c2 v2 hF2 ha2 hc2] at hv
       exact absurd hv ht
@@ -672,8 +672,8 @@ theorem timers_fit_spec (lease : Duration) (a b : server.select.Timer) (c1 c2 : 
       obtain ⟨d, hd, hdw, hdt⟩ := fallback_t2_spec lease (pickT c1 a.value) hl
       rw [hd, bind_ok, bind_ok, times_ok_spec, bind_ok]
       cases hfit : timesB lease (pickT c1 a.value) (some d)
-      · refine ⟨none, rfl, fun t he => by cases he, fun hfe => ?_⟩
-      obtain ⟨v1, v2, ha1, ha2, hc1, hc2, hv⟩ := hfe
+      · refine ⟨none, rfl, (fun t he => by cases he), fun hfe => ?_⟩
+        obtain ⟨v1, v2, ha1, ha2, hc1, hc2, hv⟩ := hfe
         rw [fixed_of a c1 v1 hF1 ha1 hc1] at hv
         cases v2 with
         | none => cases hc2
@@ -693,8 +693,8 @@ theorem timers_fit_spec (lease : Duration) (a b : server.select.Timer) (c1 c2 : 
       rw [hd, bind_ok, bind_ok, free_spec, bind_ok]
       simp only [hF2, Bool.false_eq_true, ↓reduceIte, bind_ok, times_ok_spec]
       cases hfit : timesB lease (some d) (pickT c2 b.value)
-      · refine ⟨none, rfl, fun t he => by cases he, fun hfe => ?_⟩
-      obtain ⟨v1, v2, ha1, ha2, hc1, hc2, hv⟩ := hfe
+      · refine ⟨none, rfl, (fun t he => by cases he), fun hfe => ?_⟩
+        obtain ⟨v1, v2, ha1, ha2, hc1, hc2, hv⟩ := hfe
         rw [fixed_of b c2 v2 hF2 ha2 hc2] at hv
         cases v1 with
         | none => cases hc1
@@ -711,8 +711,8 @@ theorem timers_fit_spec (lease : Duration) (a b : server.select.Timer) (c1 c2 : 
       rw [hd1, bind_ok, bind_ok, free_spec, bind_ok]
       simp only [hfb, ↓reduceIte, Bool.and_self, bind_ok, hd2, times_ok_spec]
       cases hfit : timesB lease (some d1) (some d2)
-      · refine ⟨none, rfl, fun t he => by cases he, fun hfe => ?_⟩
-      obtain ⟨v1, v2, ha1, ha2, hc1, hc2, hv⟩ := hfe
+      · refine ⟨none, rfl, (fun t he => by cases he), fun hfe => ?_⟩
+        obtain ⟨v1, v2, ha1, ha2, hc1, hc2, hv⟩ := hfe
         cases v1 with
         | none => cases hc1
         | some x =>
