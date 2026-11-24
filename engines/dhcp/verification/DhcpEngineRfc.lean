@@ -1,6 +1,7 @@
 import DhcpEngineValues
 import DhcpEngineSend
 import DhcpEngineClient
+import DhcpEngineServerRfc
 
 /-! # The DHCPv4 engine against the RFC 2131 / 2132 / 6842 spec
 

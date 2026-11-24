@@ -1,6 +1,7 @@
 import RfcAcceptance
 import DhcpEngineRfc
 import DhcpEngineCheck
+import DhcpEngineServerCheck
 
 /-! # RFC acceptance: the DHCPv4 engine
 
@@ -458,6 +459,44 @@ open DhcpEngineCheck
     obtain ⟨-, rfl⟩ := hcmd
     cases hp')
   (pin := 17779345809738630250)
+
+/-! ## 5. The server (`Server::new`, `receive`, `tick`)
+
+`DhcpEngineRfc.server_meets_rfc_rfc` states that every run of the
+translated server from `Server::new`, on every configuration and every
+lawful memory, is a trace `Dhcp.ServerRunOk` allows. It still takes `hg`,
+the contract of `grant` (`DhcpServerStep.GrantContract`), which another
+unit is proving; a definition of this package in the statement fails check 2,
+so the test below is not run yet. Its witness and its refutation are proved
+(`DhcpEngineServerCheck`): `DhcpServerCheck.witness` is a server
+`Server::new` makes from one pool and one restored binding, run through one
+real `tick` (past `LIMIT`, so it reports no change), and `DhcpServerCheck.refutes_forget` shows that a `tick` that
+forgets every binding breaks the statement (RFC 2131: a tick keeps every
+active binding, `Dhcp.ServerTickStep`). Checks 1 to 4 pass on the statement
+without `hg`; the pin is that statement's.
+
+When `GrantContract` is proved, drop `hg` from `server_meets_rfc_rfc`,
+uncomment the test, and point these coverage rows at it (each one the
+statement reaches): `Dhcp.ReplyDestOk`, `Dhcp.ServerSendMust`,
+`Dhcp.ServerTimesMust`, `Dhcp.ServerConfig.onSubnet`, `Dhcp.ServerTickStep`,
+`Dhcp.ServerDb.mayGive`, `Dhcp.OfferLeaseMust`, `Dhcp.Conforms`,
+`Dhcp.InRequestedOrder`, `Dhcp.ServerOrderMust`, `Dhcp.ServerBytesMust`,
+`Dhcp.DatagramSizeOk`, `Dhcp.ServerStep`, `Dhcp.ServerStepOk`,
+`Dhcp.ServerReplyOk`, `Dhcp.ServerRunStepOk`, `Dhcp.ServerRunOk`,
+`Dhcp.AckCommits`, `Dhcp.ServerParamsMust`, `Dhcp.ServerAddressMust`,
+`Dhcp.FieldContent.altOf`, `Dhcp.Req.mustHold`, `Dhcp.ServerEncodeMust`,
+`Dhcp.ServerConfig.SelectOk`, `Dhcp.ServerConfig.authority`,
+`Dhcp.ServerConfig.pool`, `Dhcp.ServerConfig.reachable`,
+`Dhcp.ServerDb.sameLeases`, `Dhcp.ServerDb.unavailable`.
+
+```
+#rfc_acceptance DhcpEngineRfc.server_meets_rfc_rfc
+  (witness := DhcpServerCheck.witness)
+  (mutant server.Server.tick := @DhcpServerCheck.mutTick)
+  (refutes := DhcpServerCheck.refutes_forget)
+  (pin := 15219614223280641802)
+```
+-/
 
 /-! ## RFC coverage across `DhcpProtoSpec` and `DhcpBehavior`
 
