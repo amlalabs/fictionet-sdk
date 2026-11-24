@@ -148,3 +148,4 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeArriveListenSyn
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvSpecs
 @[default_target] lean_lib TcpLayerTopHandshakeTickTrace
+@[default_target] lean_lib TcpLayerTopHandshakePreEstRxTrace
