@@ -152,6 +152,9 @@ package layerTcp where
 -- Phase 3 (close): RFC 6191 §2 TIME-WAIT reopen arrival (arrive_phase3_reopen).
 @[default_target] lean_lib TcpLayerTopCloseArriveReopen
 
+-- Phase 3 (close): pure TcpProtoSpec endpoint & HostReads lemmas for non-reopen TIME-WAIT arrivals.
+@[default_target] lean_lib TcpLayerTopCloseArriveTwRfc
+
 -- Phase 4: clearing Form 2 deferrals (Layer.unblocked keeps TcpTopRel).
 @[default_target] lean_lib TcpLayerTopTimersDeferred
 
