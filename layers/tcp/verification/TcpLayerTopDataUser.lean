@@ -1217,7 +1217,8 @@ theorem refresh_cold_mask_sound {B E : Type}
          | (simp only [coldTx, hhop, hecn, haecn, halg, Option.isSome_none, Option.isSome_some,
              Bool.or_false, Bool.false_or, Bool.or_true, Bool.true_or, Bool.false_eq_true,
              not_true_eq_false, not_false_eq_true, decide_true, decide_false, hgt_early] at h1 ⊢
-            exact h1)),
+            simp only [Bool.or_eq_true] at h1 ⊢
+            rcases h1 with (((((h | h) | h) | h) | h) | h) <;> simp [h])),
        fun h2 => hrx (by
          first
          | (simp only [coldRx, hhop, hecn, haecn, halg, Option.isSome_none, Option.isSome_some,
@@ -1226,7 +1227,8 @@ theorem refresh_cold_mask_sound {B E : Type}
          | (simp only [coldRx, hhop, hecn, haecn, halg, Option.isSome_none, Option.isSome_some,
              Bool.or_false, Bool.false_or, Bool.or_true, Bool.true_or, Bool.false_eq_true,
              not_true_eq_false, not_false_eq_true, decide_true, decide_false, hgt_sack] at h2 ⊢
-            exact h2))⟩)
+            simp only [Bool.or_eq_true] at h2 ⊢
+            rcases h2 with ((((h | h) | h) | h) | h) <;> simp [h]))⟩)
 
 theorem user_consume_cold_sound {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

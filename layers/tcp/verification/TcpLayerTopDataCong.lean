@@ -283,28 +283,6 @@ theorem congestion_covers_spec (ack recover : U64) :
   show recover.val < i.val ↔ recover.val < ack.val - 1
   rw [hiv, h1]
 
-theorem congestion_held_spec (c : congestion.Congestion) (flight : U64)
-    (hmss : c.mss.val ≤ 65535) :
-    ∃ c', congestion.held c flight = ok c' ∧
-      c'.mss = c.mss ∧
-      c'.duplicate_acks = c.duplicate_acks ∧
-      c'.recovery = c.recovery ∧
-      c'.recover = c.recover ∧
-      c'.repair = c.repair ∧
-      c'.round_end = c.round_end ∧
-      (∀ cb, CongestionWf c cb → CongestionWf c' cb) := by
-  unfold congestion.held
-  obtain ⟨thr, hthr, -⟩ := congestion_loss_threshold_spec flight c.mss hmss
-  obtain ⟨i1, hi1, -⟩ := min64_spec c.ssthresh thr
-  have h3v : (3#u64).val = 3 := rfl
-  obtain ⟨i2, hi2, -⟩ := ok_of_spec
-    (UScalar.mul_spec (x := 3#u64) (y := c.mss) (by rw [h3v, u64_scalar_max_val]; omega))
-  set i3 := core.num.U64.saturating_add i1 i2
-  obtain ⟨i4, hi4, -⟩ := min64_spec c.cwnd i3
-  dsimp only [i3] at hi4
-  rw [hthr, bind_ok, hi1, bind_ok, hi2, bind_ok, lift, bind_ok, hi4, bind_ok]
-  exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ h => h⟩
-
 theorem congestion_duplicate_ack_spec (c : congestion.Congestion) (flight una next : U64)
     (hmss : c.mss.val ≤ 65535) :
     ∃ c' resend, congestion.duplicate_ack c flight una next = ok (c', resend) ∧
@@ -343,12 +321,7 @@ theorem congestion_duplicate_ack_spec (c : congestion.Congestion) (flight una ne
         · show i3.val < seq.LIMIT.val; rw [hi3v, h1v]; omega
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte]
-        obtain ⟨c1, hc1, hm, -, -, hrec, hrep, hre, hwf⟩ :=
-          congestion_held_spec { c with duplicate_acks := 3#u64, recovery := c.recovery } flight hmss
-        rw [hr] at hc1
-        dsimp only at hc1 hm hrec hrep hre hwf
-        rw [hc1, bind_ok]
-        exact ⟨c1, .No, rfl, hm, hrep, hre, Or.inl hrec, fun _ _ cb h => hwf cb h⟩
+        exact ⟨_, .No, rfl, rfl, rfl, rfl, Or.inl rfl, fun _ _ _ h => h⟩
     · simp only [h3, ↓reduceIte]
       exact ⟨_, _, rfl, rfl, rfl, rfl, Or.inl rfl, fun _ _ _ h => h⟩
 
@@ -751,36 +724,59 @@ theorem arrive_handle_ece_spec {B E : Type}
              (min c'.timers.ack.val
                (min c'.timers.time_wait.val (min c'.timers.persist.val c'.timers.idle.val))))) := by
   unfold arrive.Conn.handle_ece
-  by_cases hskip : c.send.una < c.ecn.reduced_until
-  · simp only [hskip, ↓reduceIte]
-    exact ⟨c, rfl, rfl, fun h => h, rfl, fun h => h, rfl, rfl, rfl, rfl, Or.inl rfl⟩
-  · simp only [hskip, ↓reduceIte]
-    by_cases hle : c.congestion.cwnd <= c.congestion.mss
-    · simp only [hle, ↓reduceIte]
-      set c0 : conn.Conn B E := { c with
-        ecn := { c.ecn with cwr_owed := true, reduced_until := c.send.max, timer_hold := true } }
-      obtain ⟨rto_v, hrto, hrtov⟩ := conn_rto_ms_spec bR bM eR eM c0
-      set at_ := core.num.U64.saturating_add c.now rto_v
-      have hatv : at_.val = min (c.now.val + min c.rtt.rto.val seq.FAR.val) seq.FAR.val := by
-        show (core.num.U64.saturating_add c.now rto_v).val = _
-        rw [core.num.U64.saturating_add_val_eq, hrtov, u64_scalar_max_val]
-        have hfar : seq.FAR.val = 2 ^ 64 - 1 := by unfold seq.FAR; decide
-        dsimp only [c0]; rw [hfar]; omega
-      obtain ⟨t, ht, hrt, hack, htw, hper, hidle, hwake⟩ := conn_set_retransmit_spec bR bM eR eM c0 at_
-      obtain ⟨c', hc', hc'eq, hdef, hsync⟩ :=
-        refresh_cold_mask_sack_sync_spec bR bM eR eM { c0 with timers := t }
-      dsimp only [c0, at_] at hrto ht hc'
-      rw [hrto, bind_ok, lift, bind_ok, ht, bind_ok, hc']
-      refine ⟨c', rfl, ?_, fun h => ?_, hdef, fun _ => hsync, ?_, ?_, ?_, ?_, Or.inr ⟨?_, ?_⟩⟩
-      · rw [hc'eq]
-      · rw [hc'eq]; exact h
-      · rw [hc'eq]; exact hack
-      · rw [hc'eq]; exact htw
-      · rw [hc'eq]; exact hper
-      · rw [hc'eq]; exact hidle
-      · rw [hc'eq]; dsimp only; rw [hrt]; exact hatv
-      · rw [hc'eq]; dsimp only; rw [hrt, hack, htw, hper, hidle]; exact hwake
-    · simp only [hle, ↓reduceIte]
+  by_cases hle : c.congestion.cwnd <= c.congestion.mss
+  · simp only [hle, ↓reduceIte]
+    set c0 : conn.Conn B E := { c with ecn := { c.ecn with timer_hold := true } }
+    obtain ⟨rto_v, hrto, hrtov⟩ := conn_rto_ms_spec bR bM eR eM c0
+    set at_ := core.num.U64.saturating_add c.now rto_v
+    have hatv : at_.val = min (c.now.val + min c.rtt.rto.val seq.FAR.val) seq.FAR.val := by
+      show (core.num.U64.saturating_add c.now rto_v).val = _
+      rw [core.num.U64.saturating_add_val_eq, hrtov, u64_scalar_max_val]
+      have hfar : seq.FAR.val = 2 ^ 64 - 1 := by unfold seq.FAR; decide
+      dsimp only [c0]; rw [hfar]; omega
+    have htm_step : ∃ c1,
+        (if (c.timers.retransmit = seq.FAR) || (at_ > c.timers.retransmit) then
+           conn.Conn.set_retransmit bR bM eR eM c0 at_
+         else ok c0) = ok c1 ∧
+        c1 = { c0 with timers := c1.timers } ∧
+        c1.timers.ack = c.timers.ack ∧ c1.timers.time_wait = c.timers.time_wait ∧
+        c1.timers.persist = c.timers.persist ∧ c1.timers.idle = c.timers.idle ∧
+        (c1.timers = c.timers ∨
+          (c1.timers.retransmit.val = min (c.now.val + min c.rtt.rto.val seq.FAR.val) seq.FAR.val ∧
+           c1.timers.wake.val =
+             min c1.timers.retransmit.val
+               (min c1.timers.ack.val
+                 (min c1.timers.time_wait.val (min c1.timers.persist.val c1.timers.idle.val))))) := by
+      by_cases hset : ((c.timers.retransmit = seq.FAR) || (at_ > c.timers.retransmit)) = true
+      · simp only [hset, ↓reduceIte]
+        obtain ⟨t, ht, hrt, hack, htw, hper, hidle, hwake⟩ := conn_set_retransmit_spec bR bM eR eM c0 at_
+        exact ⟨{ c0 with timers := t }, ht, rfl, hack, htw, hper, hidle,
+          Or.inr ⟨by dsimp only; rw [hrt]; exact hatv,
+            by dsimp only; rw [hrt, hack, htw, hper, hidle]; exact hwake⟩⟩
+      · simp only [hset, Bool.false_eq_true, ↓reduceIte]
+        exact ⟨c0, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl⟩
+    obtain ⟨c1, hc1, hc1eq, hack1, htw1, hper1, hidle1, htm1⟩ := htm_step
+    set b_cwr := if c1.send.una >= c1.ecn.reduced_until then true else c1.ecn.cwr_owed
+    set i_red := if c1.send.una >= c1.ecn.reduced_until then c1.send.max else c1.ecn.reduced_until
+    have hecn1 : (if c1.send.una >= c1.ecn.reduced_until then ok (true, c1.send.max)
+                  else ok (c1.ecn.cwr_owed, c1.ecn.reduced_until)) = ok (b_cwr, i_red) := by
+      by_cases hge : c1.send.una >= c1.ecn.reduced_until <;> simp only [hge, ↓reduceIte, b_cwr, i_red]
+    obtain ⟨c', hc', hc'eq, hdef, hsync⟩ :=
+      refresh_cold_mask_sack_sync_spec bR bM eR eM
+        { c1 with ecn := { c1.ecn with cwr_owed := b_cwr, reduced_until := i_red } }
+    dsimp only [c0, at_] at hrto hc1
+    rw [hrto, bind_ok, lift, bind_ok, hc1, bind_ok, hecn1, bind_ok, uncurry_apply_pair, hc']
+    refine ⟨c', rfl, ?_, fun h => ?_, by rw [hdef, hc1eq], fun _ => hsync,
+      by rw [hc'eq]; exact hack1, by rw [hc'eq]; exact htw1,
+      by rw [hc'eq]; exact hper1, by rw [hc'eq]; exact hidle1, ?_⟩
+    · rw [hc'eq]; dsimp only; rw [hc1eq]
+    · rw [hc'eq]; dsimp only; rw [hc1eq]; exact h
+    · rw [hc'eq]; exact htm1
+  · simp only [hle, ↓reduceIte]
+    by_cases hskip : c.send.una < c.ecn.reduced_until
+    · simp only [hskip, ↓reduceIte]
+      exact ⟨c, rfl, rfl, fun h => h, rfl, fun h => h, rfl, rfl, rfl, rfl, Or.inl rfl⟩
+    · simp only [hskip, ↓reduceIte]
       obtain ⟨fl, hfl, -⟩ := congestion_flight_spec c.send.una c.send.max
       rw [hfl, bind_ok]
       have hcont : ∀ (cg : congestion.Congestion) (cb' : congestion.Cubic),
@@ -823,19 +819,22 @@ theorem arrive_handle_ece_spec {B E : Type}
       cases halg : c.cc.algorithm with
       | Reno =>
         obtain ⟨thr, hthr, -⟩ := congestion_loss_threshold_spec fl c.congestion.mss hmss
+        obtain ⟨i6, hi6, -⟩ := min64_spec c.congestion.ssthresh thr
         have h2 : (2#u64).val = 2 := rfl
-        obtain ⟨i, hi, -⟩ := UScalar.div_spec (x := c.congestion.cwnd) (y := 2#u64) (by omega)
-        obtain ⟨i1, hi1, -⟩ := max64_spec i c.congestion.mss
-        rw [hthr, bind_ok, hi, bind_ok, hi1, bind_ok, bind_ok, uncurry_apply_pair]
-        have hres := hcont { c.congestion with cwnd := i1, ssthresh := thr } c.cc.cubic (fun h => h)
+        obtain ⟨i7, hi7, -⟩ := UScalar.div_spec (x := c.congestion.cwnd) (y := 2#u64) (by omega)
+        obtain ⟨i8, hi8, -⟩ := max64_spec i7 c.congestion.mss
+        rw [hthr, bind_ok, hi6, bind_ok, hi7, bind_ok, hi8, bind_ok, bind_ok, uncurry_apply_pair]
+        have hres := hcont { c.congestion with cwnd := i8, ssthresh := i6 } c.cc.cubic (fun h => h)
         dsimp only at hres
         rw [halg] at hres
         exact hres
       | Cubic =>
         obtain ⟨cg, cb', hce, -, -, -, -, -, -, -, hwf⟩ :=
           congestion_cubic_on_ece_spec c.congestion c.cc.cubic fl hmss
-        rw [hce, bind_ok, uncurry_apply_pair]
-        have hres := hcont cg cb' hwf
+        obtain ⟨i6, hi6, -⟩ := min64_spec c.congestion.cwnd cg.cwnd
+        obtain ⟨i7, hi7, -⟩ := min64_spec c.congestion.ssthresh cg.ssthresh
+        rw [hce, bind_ok, uncurry_apply_pair, hi6, bind_ok, hi7, bind_ok, bind_ok, uncurry_apply_pair]
+        have hres := hcont { cg with cwnd := i6, ssthresh := i7 } cb' (fun h => hwf h)
         dsimp only at hres
         rw [halg] at hres
         exact hres
@@ -908,16 +907,35 @@ theorem arrive_recovery_ack_spec {B E : Type}
         resend := c'.resend
         congestion := c'.congestion
         karn := c'.karn
-        send_cold := c'.send_cold } ∧
+        send_cold := c'.send_cold
+        cold_mask := c'.cold_mask } ∧
+      (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
+        (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+      (SackColdSync c → SackColdSync c') ∧
       (CongestionWf c.congestion c.cc.cubic → CongestionWf c'.congestion c'.cc.cubic) := by
   unfold arrive.Conn.recovery_ack
   obtain ⟨cg, hcg, hm, -, -, -, -, -, -, -, hwf1⟩ :=
     congestion_recovery_ack_spec c.congestion acked ack
   rw [hcg, bind_ok]
-  obtain ⟨c', hc', hc'eq, -, hwf2⟩ :=
+  obtain ⟨c1, hc1, hc1eq, -, hwf2⟩ :=
     arrive_recovery_acked_spec lwE { c with congestion := cg } hinv hcap hle hspan (by rw [hm]; exact hmss)
-  refine ⟨c', hc', ?_, fun h => hwf2 (hwf1 _ h)⟩
-  rw [hc'eq]
+  rw [hc1, bind_ok]
+  by_cases hgt : ack > c.congestion.recover
+  · simp only [hgt, ↓reduceIte]
+    obtain ⟨i0, hi0, -⟩ := max64_spec c1.send_cold.loss_flight 1#u64
+    obtain ⟨i1, hi1, -⟩ := max64_spec (core.num.U64.saturating_add ack i0) c1.send.max
+    set c2 : conn.Conn B E :=
+      { c1 with send_cold := { c1.send_cold with prev_loss_start := ack, prev_loss_end := i1 } }
+    obtain ⟨c', hc', hc'eq, hdef', hsync'⟩ := refresh_cold_mask_sack_sync_spec bR bM eR eM c2
+    dsimp only [c2] at hc'
+    rw [hi0, bind_ok, lift, bind_ok, hi1, bind_ok, hc']
+    refine ⟨c', rfl, ?_, by rw [hdef']; dsimp only [c2]; rw [hc1eq], fun _ => hsync', fun h => ?_⟩
+    · rw [hc'eq]; dsimp only [c2]; rw [hc1eq]
+    · rw [hc'eq]; dsimp only [c2]; exact hwf2 (hwf1 _ h)
+  · simp only [hgt, ↓reduceIte]
+    refine ⟨c1, rfl, ?_, by rw [hc1eq], fun hs hz => ?_, fun h => hwf2 (hwf1 _ h)⟩
+    · rw [hc1eq]
+    · rw [hc1eq] at hz ⊢; exact hs hz
 
 theorem arrive_duplicate_spec {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
@@ -928,7 +946,7 @@ theorem arrive_duplicate_spec {B E : Type}
     (hle : c.send.una.val ≤ c.send.max.val)
     (hspan : c.send.max.val - c.send.una.val ≤ 2 ^ 31)
     (hmss : c.congestion.mss.val ≤ 65535)
-    (hshift : c.agreed.send_shift.val ≤ 14) :
+    (_hshift : c.agreed.send_shift.val ≤ 14) :
     ∃ c', arrive.Conn.duplicate bR bM eR eM c window = ok c' ∧
       c' = { c with
         resend := c'.resend
@@ -944,17 +962,69 @@ theorem arrive_duplicate_spec {B E : Type}
       (seq.CYCLE.val < c.send.max.val → c.send.max.val ≤ seq.LIMIT.val →
         CongestionWf c.congestion c.cc.cubic → CongestionWf c'.congestion c'.cc.cubic) := by
   unfold arrive.Conn.duplicate
-  simp only [lift, bind_ok]
-  obtain ⟨adv, hadv, -, -⟩ := ok_of_spec
-    (UScalar.ShiftLeft_spec (core.convert.num.FromU64U16.from window) c.agreed.send_shift
-      (UScalar.size .U64) (by simp only [UScalarTy.numBits]; omega) rfl)
-  rw [hadv, bind_ok]
-  by_cases hne : adv != c.send.window
+  by_cases hne : ((¬ c.has_rx_ack_window) || (c.last_rx_ack_window != window)) = true
   · simp only [hne, ↓reduceIte]
     exact ⟨c, rfl, rfl, rfl, fun h => h, fun _ _ h => h⟩
   · simp only [hne, Bool.false_eq_true, ↓reduceIte]
     obtain ⟨fl, hfl, -⟩ := congestion_flight_spec c.send.una c.send.max
     rw [hfl, bind_ok]
+    have hcap_step : ∀ (was_fast : Bool) (algo : congestion.Algorithm) (cg : congestion.Congestion),
+        cg.mss = c.congestion.mss →
+        ∃ c2 : congestion.Congestion,
+          (if (((¬ was_fast) && (c.send_cold.prev_loss_end != 0#u64)) &&
+              (c.send.una >= c.send_cold.prev_loss_start)) &&
+              (c.send.una < c.send_cold.prev_loss_end)
+           then do
+             let i ← seq.sub0 c.congestion.ssthresh 1#u64
+             let i1 ← 2#u64 * cg.mss
+             let ssthresh_cap ← seq.max64 i i1
+             let ssthresh ← seq.min64 cg.ssthresh ssthresh_cap
+             let cwnd_cap ←
+               match algo with
+               | congestion.Algorithm.Reno =>
+                 do let i2 ← c.congestion.cwnd / 2#u64; seq.max64 i2 cg.mss
+               | congestion.Algorithm.Cubic =>
+                 if c.congestion.cwnd > cg.mss then c.congestion.cwnd - 1#u64 else ok c.congestion.cwnd
+             let i2 ← seq.min64 ssthresh cwnd_cap
+             ok { cg with cwnd := i2, ssthresh }
+           else ok cg) = ok c2 ∧
+          c2.mss = c.congestion.mss ∧
+          (∀ cb, CongestionWf cg cb → CongestionWf c2 cb) := by
+      intro was_fast algo cg hcg_mss
+      by_cases hpl : ((((¬ was_fast) && (c.send_cold.prev_loss_end != 0#u64)) &&
+          (c.send.una >= c.send_cold.prev_loss_start)) &&
+          (c.send.una < c.send_cold.prev_loss_end)) = true
+      · simp only [hpl, ↓reduceIte]
+        obtain ⟨i0, hi0, -⟩ := ok_of_spec (sub0_spec c.congestion.ssthresh 1#u64)
+        have h2 : (2#u64).val = 2 := rfl
+        obtain ⟨i1, hi1, -⟩ := ok_of_spec
+          (UScalar.mul_spec (x := 2#u64) (y := cg.mss) (by rw [h2, hcg_mss, u64_scalar_max_val]; omega))
+        obtain ⟨sc, hsc, -⟩ := max64_spec i0 i1
+        obtain ⟨ss, hss, -⟩ := min64_spec cg.ssthresh sc
+        rw [hi0, bind_ok, hi1, bind_ok, hsc, bind_ok, hss, bind_ok]
+        cases algo with
+        | Reno =>
+          obtain ⟨i2, hi2, -⟩ := UScalar.div_spec (x := c.congestion.cwnd) (y := 2#u64) (by omega)
+          obtain ⟨i3, hi3, -⟩ := max64_spec i2 cg.mss
+          obtain ⟨i4, hi4, -⟩ := min64_spec ss i3
+          rw [hi2, bind_ok, hi3, bind_ok, hi4, bind_ok]
+          exact ⟨{ cg with cwnd := i4, ssthresh := ss }, rfl, hcg_mss, fun _ h => h⟩
+        | Cubic =>
+          by_cases hgt : c.congestion.cwnd > cg.mss
+          · have hgtv : cg.mss.val < c.congestion.cwnd.val := hgt
+            simp only [hgt, ↓reduceIte]
+            have h1 : (1#u64).val = 1 := rfl
+            obtain ⟨i2, hi2, -, -⟩ := ok_of_spec
+              (UScalar.sub_spec (x := c.congestion.cwnd) (y := 1#u64) (by omega))
+            obtain ⟨i4, hi4, -⟩ := min64_spec ss i2
+            rw [hi2, bind_ok, hi4, bind_ok]
+            exact ⟨{ cg with cwnd := i4, ssthresh := ss }, rfl, hcg_mss, fun _ h => h⟩
+          · simp only [hgt, ↓reduceIte]
+            obtain ⟨i4, hi4, -⟩ := min64_spec ss c.congestion.cwnd
+            rw [bind_ok, hi4, bind_ok]
+            exact ⟨{ cg with cwnd := i4, ssthresh := ss }, rfl, hcg_mss, fun _ h => h⟩
+      · simp only [hpl, Bool.false_eq_true, ↓reduceIte]
+        exact ⟨cg, rfl, hcg_mss, fun _ h => h⟩
     have hfinal_sack : ∀ (c1 : conn.Conn B E) (cg : congestion.Congestion) (cb' : congestion.Cubic),
         c1 = { c with
           resend := c1.resend, congestion := cg, karn := c1.karn, ecn := c1.ecn,
@@ -1010,19 +1080,66 @@ theorem arrive_duplicate_spec {B E : Type}
       refine ⟨c1, rfl, ?_, hdef1, hsync1, fun hlo hhi hwf => ?_⟩
       · rw [hc1eq]
       · rw [hc1eq]; exact hcg_wf hlo hhi hwf
-    cases halg : c.cc.algorithm
-    · obtain ⟨cg, res, hda, hcg_mss, -, -, -, hwf⟩ :=
-        congestion_duplicate_ack_spec c.congestion fl c.send.una c.send.max hmss
-      rw [hda]
-      simp only [bind_ok, uncurry_apply_pair]
-      set cb' := c.cc.cubic
-      have hcg_wf : seq.CYCLE.val < c.send.max.val → c.send.max.val ≤ seq.LIMIT.val →
-          CongestionWf c.congestion c.cc.cubic → CongestionWf cg cb' :=
-        fun hlo hhi h => hwf hlo hhi _ h
+    have hrun_after_alg : ∀ (was_fast : Bool) (algo : congestion.Algorithm) (cg : congestion.Congestion)
+        (cb' : congestion.Cubic) (res : conn.Resend),
+        cg.mss = c.congestion.mss →
+        (seq.CYCLE.val < c.send.max.val → c.send.max.val ≤ seq.LIMIT.val →
+          CongestionWf c.congestion c.cc.cubic → CongestionWf cg cb') →
+        ∃ c' : conn.Conn B E,
+          (do
+            let b ← match res with | .No => ok false | .First => ok true | .Lost => ok false
+            let self1 ←
+              if b then do
+                let c2 ←
+                  if (((¬ was_fast) && (c.send_cold.prev_loss_end != 0#u64)) &&
+                      (c.send.una >= c.send_cold.prev_loss_start)) &&
+                      (c.send.una < c.send_cold.prev_loss_end)
+                  then do
+                    let i ← seq.sub0 c.congestion.ssthresh 1#u64
+                    let i1 ← 2#u64 * cg.mss
+                    let ssthresh_cap ← seq.max64 i i1
+                    let ssthresh ← seq.min64 cg.ssthresh ssthresh_cap
+                    let cwnd_cap ←
+                      match algo with
+                      | congestion.Algorithm.Reno =>
+                        do let i2 ← c.congestion.cwnd / 2#u64; seq.max64 i2 cg.mss
+                      | congestion.Algorithm.Cubic =>
+                        if c.congestion.cwnd > cg.mss then c.congestion.cwnd - 1#u64 else ok c.congestion.cwnd
+                    let i2 ← seq.min64 ssthresh cwnd_cap
+                    ok { cg with cwnd := i2, ssthresh }
+                  else ok cg
+                let (e, b1) ← match c.agreed.ecn with | .Off => ok (conn.Ecn.Off, false) | .On => ok (conn.Ecn.On, true)
+                let es ← if b1 then ok { c.ecn with cwr_owed := true, reduced_until := c.send.max } else ok c.ecn
+                conn.Conn.refresh_cold_mask bR bM eR eM
+                  { c with
+                    resend := .First, agreed := { c.agreed with ecn := e }, congestion := c2,
+                    karn := { c.karn with active := false }, ecn := es,
+                    send_cold := { c.send_cold with rxt := c.send.una, loss_flight := fl },
+                    cc := { c.cc with cubic := cb' } }
+              else ok { c with congestion := cg, cc := { c.cc with cubic := cb' } }
+            let (r1, b1) ← match self1.congestion.recovery with
+              | .None => ok (congestion.Recovery.None, false)
+              | .Fast => ok (congestion.Recovery.Fast, true)
+              | .Timeout => ok (congestion.Recovery.Timeout, false)
+            let (r2, b2) ← match self1.congestion.repair with
+              | .Partial => ok (congestion.Repair.Partial, false)
+              | .Sack => ok (congestion.Repair.Sack, true)
+            if b1 && b2 then
+              arrive.Conn.sack_recovery bR bM eR eM
+                { self1 with congestion := { self1.congestion with recovery := r1, repair := r2 } }
+            else
+              ok { self1 with congestion := { self1.congestion with recovery := r1, repair := r2 } }) = ok c' ∧
+          c' = { c with
+            resend := c'.resend, congestion := c'.congestion, karn := c'.karn, ecn := c'.ecn,
+            send_cold := c'.send_cold, cc := { c.cc with cubic := c'.cc.cubic }, cold_mask := c'.cold_mask } ∧
+          (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+          (SackColdSync c → SackColdSync c') ∧
+          (seq.CYCLE.val < c.send.max.val → c.send.max.val ≤ seq.LIMIT.val →
+            CongestionWf c.congestion c.cc.cubic → CongestionWf c'.congestion c'.cc.cubic) := by
+      intro was_fast algo cg cb' res hcg_mss hcg_wf
       cases res with
       | No | Lost =>
         simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
-        rw [← halg]
         set c1 : conn.Conn B E := { c with congestion := cg, cc := { c.cc with cubic := cb' } }
         cases hrec1 : c1.congestion.recovery <;> cases hrep1 : c1.congestion.repair <;>
           (simp only [bind_ok, uncurry_apply_pair, Bool.false_and, Bool.and_false, Bool.true_and,
@@ -1033,112 +1150,141 @@ theorem arrive_duplicate_spec {B E : Type}
            | exact hfinal_ok c1 cg cb' rfl rfl (fun h => h) hcg_wf)
       | First =>
         simp only [bind_ok, ↓reduceIte]
+        obtain ⟨c2, hc2, hc2_mss, hc2_wf⟩ := hcap_step was_fast algo cg hcg_mss
+        rw [hc2, bind_ok]
+        have hc2_wf' : seq.CYCLE.val < c.send.max.val → c.send.max.val ≤ seq.LIMIT.val →
+            CongestionWf c.congestion c.cc.cubic → CongestionWf c2 cb' :=
+          fun hlo hhi h => hc2_wf cb' (hcg_wf hlo hhi h)
         cases hecn : c.agreed.ecn with
         | Off =>
           simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
           set c0 : conn.Conn B E :=
             { c with resend := .First, agreed := { c.agreed with ecn := .Off },
-                     congestion := cg, karn := { c.karn with active := false },
-                     ecn := c.ecn, send_cold := { c.send_cold with rxt := c.send.una },
-                     cc := { algorithm := .Reno, cubic := cb' } }
+                     congestion := c2, karn := { c.karn with active := false },
+                     ecn := c.ecn, send_cold := { c.send_cold with rxt := c.send.una, loss_flight := fl },
+                     cc := { c.cc with cubic := cb' } }
           obtain ⟨c1, hc1, hc1eq0, hdef1, hsync1⟩ := refresh_cold_mask_sack_sync_spec bR bM eR eM c0
           dsimp only [c0] at hc1
           rw [hc1, bind_ok]
           have hc1eq : c1 = { c with
-            resend := c1.resend, congestion := cg, karn := c1.karn, ecn := c1.ecn,
+            resend := c1.resend, congestion := c2, karn := c1.karn, ecn := c1.ecn,
             send_cold := c1.send_cold, cc := { c.cc with cubic := cb' }, cold_mask := c1.cold_mask } := by
-            rw [hc1eq0]; dsimp only [c0]; rw [← hecn, halg]
+            rw [hc1eq0]; dsimp only [c0]; rw [← hecn]
           cases hrec1 : c1.congestion.recovery <;> cases hrep1 : c1.congestion.repair <;>
             (simp only [bind_ok, uncurry_apply_pair, Bool.false_and, Bool.and_false, Bool.true_and,
                         Bool.false_eq_true, ↓reduceIte];
-             rw [← hrec1, ← hrep1, ← halg];
+             rw [← hrec1, ← hrep1];
              first
-             | exact hfinal_sack c1 cg cb' hc1eq hdef1 (fun _ => hsync1) hcg_mss hcg_wf
-             | exact hfinal_ok c1 cg cb' hc1eq hdef1 (fun _ => hsync1) hcg_wf)
+             | exact hfinal_sack c1 c2 cb' hc1eq hdef1 (fun _ => hsync1) hc2_mss hc2_wf'
+             | exact hfinal_ok c1 c2 cb' hc1eq hdef1 (fun _ => hsync1) hc2_wf')
         | On =>
           simp only [bind_ok, uncurry_apply_pair, ↓reduceIte]
           set c0 : conn.Conn B E :=
             { c with resend := .First, agreed := { c.agreed with ecn := .On },
-                     congestion := cg, karn := { c.karn with active := false },
+                     congestion := c2, karn := { c.karn with active := false },
                      ecn := { c.ecn with cwr_owed := true, reduced_until := c.send.max },
-                     send_cold := { c.send_cold with rxt := c.send.una },
-                     cc := { algorithm := .Reno, cubic := cb' } }
+                     send_cold := { c.send_cold with rxt := c.send.una, loss_flight := fl },
+                     cc := { c.cc with cubic := cb' } }
           obtain ⟨c1, hc1, hc1eq0, hdef1, hsync1⟩ := refresh_cold_mask_sack_sync_spec bR bM eR eM c0
           dsimp only [c0] at hc1
           rw [hc1, bind_ok]
           have hc1eq : c1 = { c with
-            resend := c1.resend, congestion := cg, karn := c1.karn, ecn := c1.ecn,
+            resend := c1.resend, congestion := c2, karn := c1.karn, ecn := c1.ecn,
             send_cold := c1.send_cold, cc := { c.cc with cubic := cb' }, cold_mask := c1.cold_mask } := by
-            rw [hc1eq0]; dsimp only [c0]; rw [← hecn, halg]
+            rw [hc1eq0]; dsimp only [c0]; rw [← hecn]
           cases hrec1 : c1.congestion.recovery <;> cases hrep1 : c1.congestion.repair <;>
             (simp only [bind_ok, uncurry_apply_pair, Bool.false_and, Bool.and_false, Bool.true_and,
                         Bool.false_eq_true, ↓reduceIte];
-             rw [← hrec1, ← hrep1, ← halg];
+             rw [← hrec1, ← hrep1];
              first
-             | exact hfinal_sack c1 cg cb' hc1eq hdef1 (fun _ => hsync1) hcg_mss hcg_wf
-             | exact hfinal_ok c1 cg cb' hc1eq hdef1 (fun _ => hsync1) hcg_wf)
-    · obtain ⟨cg, cb', res, hda, hcg_mss, -, -, -, hcg_wf⟩ :=
-        congestion_cubic_duplicate_ack_spec c.congestion c.cc.cubic fl c.send.una c.send.max hmss
-      rw [hda]
+             | exact hfinal_sack c1 c2 cb' hc1eq hdef1 (fun _ => hsync1) hc2_mss hc2_wf'
+             | exact hfinal_ok c1 c2 cb' hc1eq hdef1 (fun _ => hsync1) hc2_wf')
+    have hrun_after_rec : ∀ (r0 : congestion.Recovery) (was_fast : Bool),
+        r0 = c.congestion.recovery →
+        ∃ c' : conn.Conn B E,
+          (do
+            let (cg, cb', algo, res) ←
+              match c.cc.algorithm with
+              | congestion.Algorithm.Reno => do
+                let (c2, r1) ← congestion.duplicate_ack { c.congestion with recovery := r0 } fl c.send.una c.send.max
+                ok (c2, c.cc.cubic, congestion.Algorithm.Reno, r1)
+              | congestion.Algorithm.Cubic => do
+                let (c2, cb, r1) ← congestion.cubic_duplicate_ack { c.congestion with recovery := r0 } c.cc.cubic fl c.send.una c.send.max
+                ok (c2, cb, congestion.Algorithm.Cubic, r1)
+            let b ← match res with | .No => ok false | .First => ok true | .Lost => ok false
+            let self1 ←
+              if b then do
+                let c2 ←
+                  if (((¬ was_fast) && (c.send_cold.prev_loss_end != 0#u64)) &&
+                      (c.send.una >= c.send_cold.prev_loss_start)) &&
+                      (c.send.una < c.send_cold.prev_loss_end)
+                  then do
+                    let i ← seq.sub0 c.congestion.ssthresh 1#u64
+                    let i1 ← 2#u64 * cg.mss
+                    let ssthresh_cap ← seq.max64 i i1
+                    let ssthresh ← seq.min64 cg.ssthresh ssthresh_cap
+                    let cwnd_cap ←
+                      match algo with
+                      | congestion.Algorithm.Reno => do let i2 ← c.congestion.cwnd / 2#u64; seq.max64 i2 cg.mss
+                      | congestion.Algorithm.Cubic =>
+                        if c.congestion.cwnd > cg.mss then c.congestion.cwnd - 1#u64 else ok c.congestion.cwnd
+                    let i2 ← seq.min64 ssthresh cwnd_cap
+                    ok { cg with cwnd := i2, ssthresh }
+                  else ok cg
+                let (e, b1) ← match c.agreed.ecn with | .Off => ok (conn.Ecn.Off, false) | .On => ok (conn.Ecn.On, true)
+                let es ← if b1 then ok { c.ecn with cwr_owed := true, reduced_until := c.send.max } else ok c.ecn
+                conn.Conn.refresh_cold_mask bR bM eR eM
+                  { c with
+                    resend := .First, agreed := { c.agreed with ecn := e }, congestion := c2,
+                    karn := { c.karn with active := false }, ecn := es,
+                    send_cold := { c.send_cold with rxt := c.send.una, loss_flight := fl },
+                    cc := { c.cc with cubic := cb' } }
+              else ok { c with congestion := cg, cc := { c.cc with cubic := cb' } }
+            let (r1, b1) ← match self1.congestion.recovery with
+              | .None => ok (congestion.Recovery.None, false)
+              | .Fast => ok (congestion.Recovery.Fast, true)
+              | .Timeout => ok (congestion.Recovery.Timeout, false)
+            let (r2, b2) ← match self1.congestion.repair with
+              | .Partial => ok (congestion.Repair.Partial, false)
+              | .Sack => ok (congestion.Repair.Sack, true)
+            if b1 && b2 then
+              arrive.Conn.sack_recovery bR bM eR eM
+                { self1 with congestion := { self1.congestion with recovery := r1, repair := r2 } }
+            else
+              ok { self1 with congestion := { self1.congestion with recovery := r1, repair := r2 } }) = ok c' ∧
+          c' = { c with
+            resend := c'.resend, congestion := c'.congestion, karn := c'.karn, ecn := c'.ecn,
+            send_cold := c'.send_cold, cc := { c.cc with cubic := c'.cc.cubic }, cold_mask := c'.cold_mask } ∧
+          (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+          (SackColdSync c → SackColdSync c') ∧
+          (seq.CYCLE.val < c.send.max.val → c.send.max.val ≤ seq.LIMIT.val →
+            CongestionWf c.congestion c.cc.cubic → CongestionWf c'.congestion c'.cc.cubic) := by
+      intro r0 was_fast hr0; subst hr0
+      have hcg_eta : { c.congestion with recovery := c.congestion.recovery } = c.congestion := rfl
+      rw [hcg_eta]
+      cases halg : c.cc.algorithm with
+      | Reno =>
+        obtain ⟨cg, res, hda, hcg_mss, -, -, -, hwf⟩ :=
+          congestion_duplicate_ack_spec c.congestion fl c.send.una c.send.max hmss
+        rw [hda]
+        simp only [bind_ok, uncurry_apply_pair]
+        simpa only [halg] using hrun_after_alg was_fast .Reno cg c.cc.cubic res hcg_mss (fun hlo hhi h => hwf hlo hhi _ h)
+      | Cubic =>
+        obtain ⟨cg, cb', res, hda, hcg_mss, -, -, -, hcg_wf⟩ :=
+          congestion_cubic_duplicate_ack_spec c.congestion c.cc.cubic fl c.send.una c.send.max hmss
+        rw [hda]
+        simp only [bind_ok, uncurry_apply_pair]
+        simpa only [halg] using hrun_after_alg was_fast .Cubic cg cb' res hcg_mss hcg_wf
+    cases hrec : c.congestion.recovery with
+    | None =>
       simp only [bind_ok, uncurry_apply_pair]
-      cases res with
-      | No | Lost =>
-        simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
-        rw [← halg]
-        set c1 : conn.Conn B E := { c with congestion := cg, cc := { c.cc with cubic := cb' } }
-        cases hrec1 : c1.congestion.recovery <;> cases hrep1 : c1.congestion.repair <;>
-          (simp only [bind_ok, uncurry_apply_pair, Bool.false_and, Bool.and_false, Bool.true_and,
-                      Bool.false_eq_true, ↓reduceIte];
-           rw [← hrec1, ← hrep1];
-           first
-           | exact hfinal_sack c1 cg cb' rfl rfl (fun h => h) hcg_mss hcg_wf
-           | exact hfinal_ok c1 cg cb' rfl rfl (fun h => h) hcg_wf)
-      | First =>
-        simp only [bind_ok, ↓reduceIte]
-        cases hecn : c.agreed.ecn with
-        | Off =>
-          simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-          set c0 : conn.Conn B E :=
-            { c with resend := .First, agreed := { c.agreed with ecn := .Off },
-                     congestion := cg, karn := { c.karn with active := false },
-                     ecn := c.ecn, send_cold := { c.send_cold with rxt := c.send.una },
-                     cc := { algorithm := .Cubic, cubic := cb' } }
-          obtain ⟨c1, hc1, hc1eq0, hdef1, hsync1⟩ := refresh_cold_mask_sack_sync_spec bR bM eR eM c0
-          dsimp only [c0] at hc1
-          rw [hc1, bind_ok]
-          have hc1eq : c1 = { c with
-            resend := c1.resend, congestion := cg, karn := c1.karn, ecn := c1.ecn,
-            send_cold := c1.send_cold, cc := { c.cc with cubic := cb' }, cold_mask := c1.cold_mask } := by
-            rw [hc1eq0]; dsimp only [c0]; rw [← hecn, halg]
-          cases hrec1 : c1.congestion.recovery <;> cases hrep1 : c1.congestion.repair <;>
-            (simp only [bind_ok, uncurry_apply_pair, Bool.false_and, Bool.and_false, Bool.true_and,
-                        Bool.false_eq_true, ↓reduceIte];
-             rw [← hrec1, ← hrep1, ← halg];
-             first
-             | exact hfinal_sack c1 cg cb' hc1eq hdef1 (fun _ => hsync1) hcg_mss hcg_wf
-             | exact hfinal_ok c1 cg cb' hc1eq hdef1 (fun _ => hsync1) hcg_wf)
-        | On =>
-          simp only [bind_ok, uncurry_apply_pair, ↓reduceIte]
-          set c0 : conn.Conn B E :=
-            { c with resend := .First, agreed := { c.agreed with ecn := .On },
-                     congestion := cg, karn := { c.karn with active := false },
-                     ecn := { c.ecn with cwr_owed := true, reduced_until := c.send.max },
-                     send_cold := { c.send_cold with rxt := c.send.una },
-                     cc := { algorithm := .Cubic, cubic := cb' } }
-          obtain ⟨c1, hc1, hc1eq0, hdef1, hsync1⟩ := refresh_cold_mask_sack_sync_spec bR bM eR eM c0
-          dsimp only [c0] at hc1
-          rw [hc1, bind_ok]
-          have hc1eq : c1 = { c with
-            resend := c1.resend, congestion := cg, karn := c1.karn, ecn := c1.ecn,
-            send_cold := c1.send_cold, cc := { c.cc with cubic := cb' }, cold_mask := c1.cold_mask } := by
-            rw [hc1eq0]; dsimp only [c0]; rw [← hecn, halg]
-          cases hrec1 : c1.congestion.recovery <;> cases hrep1 : c1.congestion.repair <;>
-            (simp only [bind_ok, uncurry_apply_pair, Bool.false_and, Bool.and_false, Bool.true_and,
-                        Bool.false_eq_true, ↓reduceIte];
-             rw [← hrec1, ← hrep1, ← halg];
-             first
-             | exact hfinal_sack c1 cg cb' hc1eq hdef1 (fun _ => hsync1) hcg_mss hcg_wf
-             | exact hfinal_ok c1 cg cb' hc1eq hdef1 (fun _ => hsync1) hcg_wf)
+      exact hrun_after_rec .None false hrec.symm
+    | Fast =>
+      simp only [bind_ok, uncurry_apply_pair]
+      exact hrun_after_rec .Fast true hrec.symm
+    | Timeout =>
+      simp only [bind_ok, uncurry_apply_pair]
+      exact hrun_after_rec .Timeout false hrec.symm
 
 /-! ## `arrive.Conn.advance_una_cubic`, `advance_una_cold`, `advance_una_inner`, `advance_una` -/
 
@@ -1256,12 +1402,27 @@ theorem arrive_advance_una_cold_spec {B E : Type}
   rw [hurg, bind_ok, hr_sack, bind_ok, htw, bind_ok, uncurry_apply_pair]
   dsimp only [c0] at hsamp
   rw [hsamp, bind_ok]
-  have hpost : ∀ (c2 : conn.Conn B E),
+  have hpost : ∀ (was_fast : Bool) (c2 : conn.Conn B E),
       c2 = { c1 with
         resend := c2.resend, congestion := c2.congestion, karn := c2.karn,
         send_cold := c2.send_cold, cc := { c1.cc with cubic := c2.cc.cubic } } →
       (CongestionWf c.congestion c.cc.cubic → CongestionWf c2.congestion c2.cc.cubic) →
-      ∃ c', conn.Conn.refresh_cold_mask bR bM eR eM c2 = ok c' ∧
+      ∃ c',
+        (do
+          let (s, i, i1) ←
+            if was_fast && (ack > c1.congestion.recover) then do
+              let i2 ← seq.max64 c2.send_cold.loss_flight 1#u64
+              let end_est ← lift (core.num.U64.saturating_add ack i2)
+              let i3 ← seq.max64 end_est c2.send.max
+              ok (c2.send, ack, i3)
+            else do
+              let i2 ←
+                if ((¬ was_fast) && (c2.send_cold.prev_loss_end != 0#u64)) &&
+                    (ack >= c2.send_cold.prev_loss_end)
+                then ok 0#u64 else ok c2.send_cold.prev_loss_end
+              ok (c2.send, c2.send_cold.prev_loss_start, i2)
+          conn.Conn.refresh_cold_mask bR bM eR eM
+            { c2 with send := s, send_cold := { c2.send_cold with prev_loss_start := i, prev_loss_end := i1 } }) = ok c' ∧
         c' = { c with
           resend := c'.resend, congestion := c'.congestion, rtt := c'.rtt, retrans := c'.retrans,
           karn := c'.karn, reopen := c'.reopen, send_cold := c'.send_cold, sacked := c'.sacked,
@@ -1273,85 +1434,224 @@ theorem arrive_advance_una_cold_spec {B E : Type}
         (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
           (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
         SackColdSync c' := by
-    intro c2 hc2eq hc2wf
-    obtain ⟨c', hc', hc'eq, hdef', hsync'⟩ := refresh_cold_mask_sack_sync_spec bR bM eR eM c2
+    intro was_fast c2 hc2eq hc2wf
+    have hpl_step : ∃ i_s i_e,
+        (if was_fast && (ack > c1.congestion.recover) then do
+           let i2 ← seq.max64 c2.send_cold.loss_flight 1#u64
+           let end_est ← lift (core.num.U64.saturating_add ack i2)
+           let i3 ← seq.max64 end_est c2.send.max
+           ok (c2.send, ack, i3)
+         else do
+           let i2 ←
+             if ((¬ was_fast) && (c2.send_cold.prev_loss_end != 0#u64)) &&
+                 (ack >= c2.send_cold.prev_loss_end)
+             then ok 0#u64 else ok c2.send_cold.prev_loss_end
+           ok (c2.send, c2.send_cold.prev_loss_start, i2)) = ok (c2.send, i_s, i_e) := by
+      by_cases hwf_gt : (was_fast && decide (ack > c1.congestion.recover)) = true
+      · simp only [hwf_gt, ↓reduceIte]
+        obtain ⟨i2, hi2, -⟩ := max64_spec c2.send_cold.loss_flight 1#u64
+        obtain ⟨i3, hi3, -⟩ := max64_spec (core.num.U64.saturating_add ack i2) c2.send.max
+        rw [hi2, bind_ok, lift, bind_ok, hi3, bind_ok]
+        exact ⟨ack, i3, rfl⟩
+      · simp only [hwf_gt, Bool.false_eq_true, ↓reduceIte]
+        by_cases hclr : (((¬ was_fast) && (c2.send_cold.prev_loss_end != 0#u64)) &&
+            decide (ack >= c2.send_cold.prev_loss_end)) = true
+        · simp only [hclr, ↓reduceIte, bind_ok]
+          exact ⟨c2.send_cold.prev_loss_start, 0#u64, rfl⟩
+        · simp only [hclr, Bool.false_eq_true, ↓reduceIte, bind_ok]
+          exact ⟨c2.send_cold.prev_loss_start, c2.send_cold.prev_loss_end, rfl⟩
+    obtain ⟨i_s, i_e, hpl_eq⟩ := hpl_step
+    rw [hpl_eq, bind_ok, uncurry_apply_pair]
+    set c2' : conn.Conn B E :=
+      { c2 with send := c2.send, send_cold := { c2.send_cold with prev_loss_start := i_s, prev_loss_end := i_e } }
+    obtain ⟨c', hc', hc'eq, hdef', hsync'⟩ := refresh_cold_mask_sack_sync_spec bR bM eR eM c2'
     refine ⟨c', hc', ?_, ?_, ?_, ?_, ?_, ?_, hsync'⟩
-    · rw [hc'eq]; dsimp only; rw [hc2eq]
-    · unfold SackBoardInv; rw [hc'eq, hc2eq]; dsimp only [c1, c0]; rw [huna_eq]; exact hinv_sack
-    · rw [hc'eq, hc2eq]; dsimp only [c1, c0]; exact hcap_sack
-    · rw [hc'eq, hc2eq]; exact hrtt'b
-    · intro h; rw [hc'eq]; exact hc2wf h
-    · rw [hdef', hc2eq]
-  by_cases hece : ece_block = true
-  · simp only [hece, ↓reduceIte, bind_ok]
-    exact hpost c1 rfl (fun h => h)
-  · simp only [hece, Bool.false_eq_true, ↓reduceIte]
-    have hafter3 : ∀ (fast : Bool) (c3 : conn.Conn B E),
-        c3 = { c1 with congestion := c3.congestion, cc := { c1.cc with cubic := c3.cc.cubic } } →
-        c3.congestion.mss = c.congestion.mss →
-        (CongestionWf c.congestion c.cc.cubic → CongestionWf c3.congestion c3.cc.cubic) →
-        ∃ c',
-          (do
-            let self2 ← if fast then arrive.Conn.recovery_acked bR bM eR eM c3 else ok c3
-            conn.Conn.refresh_cold_mask bR bM eR eM self2) = ok c' ∧
-          c' = { c with
-            resend := c'.resend, congestion := c'.congestion, rtt := c'.rtt, retrans := c'.retrans,
-            karn := c'.karn, reopen := c'.reopen, send_cold := c'.send_cold, sacked := c'.sacked,
-            cc := { c.cc with cubic := c'.cc.cubic }, cold_mask := c'.cold_mask } ∧
-          SackBoardInv lwE c' ∧
-          (lwE.view c'.sacked.rows).length = (lwE.view c.sacked.rows).length ∧
-          (RttProofs.tcp c'.rtt).Bounded ∧
-          (CongestionWf c.congestion c.cc.cubic → CongestionWf c'.congestion c'.cc.cubic) ∧
-          (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
-            (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-          SackColdSync c' := by
-      intro fast c3 hc3eq hc3mss hc3wf
-      by_cases hf : fast = true
-      · simp only [hf, ↓reduceIte]
-        have hinv3 : SackBoardInv lwE c3 := by
-          unfold SackBoardInv; rw [hc3eq]; dsimp only [c1, c0]; rw [huna_eq]; exact hinv_sack
-        have hcap3 : (lwE.view c3.sacked.rows).length < Usize.max := by
-          rw [hc3eq]; dsimp only [c1, c0]; omega
-        have hle3 : c3.send.una.val ≤ c3.send.max.val := by
-          rw [hc3eq]; dsimp only [c1, c0]; rw [huna_eq]; exact hack_le_max
-        have hspan3 : c3.send.max.val - c3.send.una.val ≤ 2 ^ 31 := by
-          rw [hc3eq]; dsimp only [c1, c0]; rw [huna_eq]; exact hspan
-        obtain ⟨c2, hc2, hc2eq, -, hwf2⟩ :=
-          arrive_recovery_acked_spec lwE c3 hinv3 hcap3 hle3 hspan3 (by rw [hc3mss]; exact hmss)
-        rw [hc2, bind_ok]
-        exact hpost c2 (by rw [hc2eq]; dsimp only; rw [hc3eq]) (fun h => hwf2 (hc3wf h))
-      · simp only [hf, Bool.false_eq_true, ↓reduceIte, bind_ok]
-        exact hpost c3 (by rw [hc3eq]) hc3wf
-    cases hrc1 : c1.congestion.recovery <;>
-      (rw [bind_ok, uncurry_apply_pair];
-       rw [← hrc1];
-       cases halg : c1.cc.algorithm with
-       | Reno =>
-         obtain ⟨cg, hcg, hm, -, -, -, -, -, hwf⟩ :=
-           congestion_new_ack_spec c1.congestion acked una ack c1.send.max
-         rw [hcg, bind_ok, bind_ok]
-         rw [← halg]
-         exact hafter3 _ { c1 with congestion := cg } rfl hm (fun h => hwf _ h)
-       | Cubic =>
-         obtain ⟨c3, hc3, hc3eq, hwf⟩ :=
-           arrive_advance_una_cubic_spec bR bM eR eM c1 ack acked c1.send.max hmss hrtt'b
-         rw [hc3, bind_ok]
-         have hm : c3.congestion.mss = c.congestion.mss := by
-           unfold arrive.Conn.advance_una_cubic at hc3
-           obtain ⟨o, ho, hc3⟩ := bind_ok_inv hc3
-           obtain ⟨rm, hrm, hc3⟩ := bind_ok_inv hc3
-           obtain ⟨fl, hfl, hc3⟩ := bind_ok_inv hc3
-           obtain ⟨u, hu, hc3⟩ := bind_ok_inv hc3
-           obtain ⟨⟨cg, cb'⟩, hcc, hc3⟩ := bind_ok_inv hc3
-           rw [← ok_inj hc3]
-           obtain ⟨cg2, cb2, hcc2, hm2, -⟩ :=
-             congestion_cubic_new_ack_spec c1.congestion c1.cc.cubic acked ack rm c1.now
-               ((u = 0#u64) && (fl < c1.congestion.cwnd)) hmss
-           rw [hcc] at hcc2
-           obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hcc2)
-           exact hm2
-         rw [← halg]
-         exact hafter3 _ c3 hc3eq hm hwf)
+    · rw [hc'eq]; dsimp only [c2']; rw [hc2eq]
+    · unfold SackBoardInv; rw [hc'eq]; dsimp only [c2']; rw [hc2eq]; dsimp only [c1, c0]; rw [huna_eq]; exact hinv_sack
+    · rw [hc'eq]; dsimp only [c2']; rw [hc2eq]; dsimp only [c1, c0]; exact hcap_sack
+    · rw [hc'eq]; dsimp only [c2']; rw [hc2eq]; exact hrtt'b
+    · intro h; rw [hc'eq]; dsimp only [c2']; exact hc2wf h
+    · rw [hdef']; dsimp only [c2']; rw [hc2eq]
+  have hafter_rec : ∀ (r1 : congestion.Recovery) (was_fast : Bool), r1 = c1.congestion.recovery →
+      ∃ c',
+        (do
+          let self2 ←
+            if ece_block then
+              if was_fast then
+                if ack > c1.congestion.recover then do
+                  let i ← seq.min64 c1.congestion.cwnd c1.congestion.ssthresh
+                  ok { c1 with
+                    resend := conn.Resend.No,
+                    congestion := { c1.congestion with cwnd := i, duplicate_acks := 0#u64, recovery := congestion.Recovery.None },
+                    cc := { c1.cc with cubic := { c1.cc.cubic with epoch_active := false } } }
+                else
+                  arrive.Conn.recovery_acked bR bM eR eM
+                    { c1 with congestion := { c1.congestion with duplicate_acks := 0#u64, recovery := r1 } }
+              else
+                ok { c1 with congestion := { c1.congestion with duplicate_acks := 0#u64, recovery := congestion.Recovery.None } }
+            else do
+              let self3 ←
+                match c1.cc.algorithm with
+                | congestion.Algorithm.Reno => do
+                  let c_r ← congestion.new_ack { c1.congestion with recovery := r1 } acked una ack c1.send.max
+                  ok { c1 with congestion := c_r }
+                | congestion.Algorithm.Cubic =>
+                  arrive.Conn.advance_una_cubic bR bM eR eM
+                    { c1 with congestion := { c1.congestion with recovery := r1 } } ack acked c1.send.max
+              if was_fast then arrive.Conn.recovery_acked bR bM eR eM self3 else ok self3
+          let (s, i, i1) ←
+            if was_fast && (ack > c1.congestion.recover) then do
+              let i2 ← seq.max64 self2.send_cold.loss_flight 1#u64
+              let end_est ← lift (core.num.U64.saturating_add ack i2)
+              let i3 ← seq.max64 end_est self2.send.max
+              ok (self2.send, ack, i3)
+            else do
+              let i2 ←
+                if ((¬ was_fast) && (self2.send_cold.prev_loss_end != 0#u64)) &&
+                    (ack >= self2.send_cold.prev_loss_end)
+                then ok 0#u64 else ok self2.send_cold.prev_loss_end
+              ok (self2.send, self2.send_cold.prev_loss_start, i2)
+          conn.Conn.refresh_cold_mask bR bM eR eM
+            { self2 with send := s, send_cold := { self2.send_cold with prev_loss_start := i, prev_loss_end := i1 } }) = ok c' ∧
+        c' = { c with
+          resend := c'.resend, congestion := c'.congestion, rtt := c'.rtt, retrans := c'.retrans,
+          karn := c'.karn, reopen := c'.reopen, send_cold := c'.send_cold, sacked := c'.sacked,
+          cc := { c.cc with cubic := c'.cc.cubic }, cold_mask := c'.cold_mask } ∧
+        SackBoardInv lwE c' ∧
+        (lwE.view c'.sacked.rows).length = (lwE.view c.sacked.rows).length ∧
+        (RttProofs.tcp c'.rtt).Bounded ∧
+        (CongestionWf c.congestion c.cc.cubic → CongestionWf c'.congestion c'.cc.cubic) ∧
+        (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
+          (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+        SackColdSync c' := by
+    intro r1 was_fast hr1; subst hr1
+    have hc1_rec_eta : { c1.congestion with recovery := c1.congestion.recovery } = c1.congestion := rfl
+    by_cases hece : ece_block = true
+    · simp only [hece, ↓reduceIte]
+      cases was_fast
+      · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
+        set c2 : conn.Conn B E :=
+          { c1 with congestion := { c1.congestion with duplicate_acks := 0#u64, recovery := congestion.Recovery.None } }
+        exact hpost false c2 rfl (fun h => h)
+      · simp only [↓reduceIte]
+        by_cases hgt : ack > c1.congestion.recover
+        · simp only [hgt, ↓reduceIte]
+          obtain ⟨i0, hi0, -⟩ := min64_spec c1.congestion.cwnd c1.congestion.ssthresh
+          rw [hi0, bind_ok, bind_ok]
+          set c2 : conn.Conn B E :=
+            { c1 with
+              resend := conn.Resend.No,
+              congestion := { c1.congestion with cwnd := i0, duplicate_acks := 0#u64, recovery := congestion.Recovery.None },
+              cc := { c1.cc with cubic := { c1.cc.cubic with epoch_active := false } } }
+          simpa only [hgt] using hpost true c2 rfl (fun h => h)
+        · simp only [hgt, ↓reduceIte]
+          set c1d : conn.Conn B E :=
+            { c1 with congestion := { c1.congestion with duplicate_acks := 0#u64, recovery := c1.congestion.recovery } }
+          have hinv1d : SackBoardInv lwE c1d := by
+            unfold SackBoardInv; dsimp only [c1d, c1, c0]; rw [huna_eq]; exact hinv_sack
+          have hcap1d : (lwE.view c1d.sacked.rows).length < Usize.max := by
+            dsimp only [c1d, c1, c0]; omega
+          have hle1d : c1d.send.una.val ≤ c1d.send.max.val := by
+            dsimp only [c1d, c1, c0]; rw [huna_eq]; exact hack_le_max
+          have hspan1d : c1d.send.max.val - c1d.send.una.val ≤ 2 ^ 31 := by
+            dsimp only [c1d, c1, c0]; rw [huna_eq]; exact hspan
+          obtain ⟨c2, hc2, hc2eq, -, hwf2⟩ :=
+            arrive_recovery_acked_spec lwE c1d hinv1d hcap1d hle1d hspan1d hmss
+          dsimp only [c1d] at hc2
+          rw [hc2, bind_ok]
+          simpa only [hgt] using hpost true c2 (by rw [hc2eq]) (fun h => hwf2 h)
+    · simp only [hece, Bool.false_eq_true, ↓reduceIte]
+      have hafter3 : ∀ (c3 : conn.Conn B E),
+          c3 = { c1 with congestion := c3.congestion, cc := { c1.cc with cubic := c3.cc.cubic } } →
+          c3.congestion.mss = c.congestion.mss →
+          (CongestionWf c.congestion c.cc.cubic → CongestionWf c3.congestion c3.cc.cubic) →
+          ∃ c',
+            (do
+              let self2 ← if was_fast then arrive.Conn.recovery_acked bR bM eR eM c3 else ok c3
+              let (s, i, i1) ←
+                if was_fast && (ack > c1.congestion.recover) then do
+                  let i2 ← seq.max64 self2.send_cold.loss_flight 1#u64
+                  let end_est ← lift (core.num.U64.saturating_add ack i2)
+                  let i3 ← seq.max64 end_est self2.send.max
+                  ok (self2.send, ack, i3)
+                else do
+                  let i2 ←
+                    if ((¬ was_fast) && (self2.send_cold.prev_loss_end != 0#u64)) &&
+                        (ack >= self2.send_cold.prev_loss_end)
+                    then ok 0#u64 else ok self2.send_cold.prev_loss_end
+                  ok (self2.send, self2.send_cold.prev_loss_start, i2)
+              conn.Conn.refresh_cold_mask bR bM eR eM
+                { self2 with send := s, send_cold := { self2.send_cold with prev_loss_start := i, prev_loss_end := i1 } }) = ok c' ∧
+            c' = { c with
+              resend := c'.resend, congestion := c'.congestion, rtt := c'.rtt, retrans := c'.retrans,
+              karn := c'.karn, reopen := c'.reopen, send_cold := c'.send_cold, sacked := c'.sacked,
+              cc := { c.cc with cubic := c'.cc.cubic }, cold_mask := c'.cold_mask } ∧
+            SackBoardInv lwE c' ∧
+            (lwE.view c'.sacked.rows).length = (lwE.view c.sacked.rows).length ∧
+            (RttProofs.tcp c'.rtt).Bounded ∧
+            (CongestionWf c.congestion c.cc.cubic → CongestionWf c'.congestion c'.cc.cubic) ∧
+            (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
+              (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+            SackColdSync c' := by
+        intro c3 hc3eq hc3mss hc3wf
+        cases was_fast
+        · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
+          exact hpost false c3 (by rw [hc3eq]) hc3wf
+        · simp only [↓reduceIte]
+          have hinv3 : SackBoardInv lwE c3 := by
+            unfold SackBoardInv; rw [hc3eq]; dsimp only [c1, c0]; rw [huna_eq]; exact hinv_sack
+          have hcap3 : (lwE.view c3.sacked.rows).length < Usize.max := by
+            rw [hc3eq]; dsimp only [c1, c0]; omega
+          have hle3 : c3.send.una.val ≤ c3.send.max.val := by
+            rw [hc3eq]; dsimp only [c1, c0]; rw [huna_eq]; exact hack_le_max
+          have hspan3 : c3.send.max.val - c3.send.una.val ≤ 2 ^ 31 := by
+            rw [hc3eq]; dsimp only [c1, c0]; rw [huna_eq]; exact hspan
+          obtain ⟨c2, hc2, hc2eq, -, hwf2⟩ :=
+            arrive_recovery_acked_spec lwE c3 hinv3 hcap3 hle3 hspan3 (by rw [hc3mss]; exact hmss)
+          rw [hc2, bind_ok]
+          exact hpost true c2 (by rw [hc2eq]; dsimp only; rw [hc3eq]) (fun h => hwf2 (hc3wf h))
+      rw [hc1_rec_eta]
+      cases halg : c1.cc.algorithm with
+      | Reno =>
+        obtain ⟨cg, hcg, hm, -, -, -, -, -, hwf⟩ :=
+          congestion_new_ack_spec c1.congestion acked una ack c1.send.max
+        rw [hcg, bind_ok, bind_ok]
+        have hres := hafter3 { c1 with congestion := cg } rfl hm (fun h => hwf _ h)
+        have hcalg : c.cc.algorithm = congestion.Algorithm.Reno := halg
+        simpa only [hcalg] using hres
+      | Cubic =>
+        have hc1_eta : { c1 with congestion := c1.congestion } = c1 := rfl
+        rw [hc1_eta]
+        obtain ⟨c3, hc3, hc3eq, hwf⟩ :=
+          arrive_advance_una_cubic_spec bR bM eR eM c1 ack acked c1.send.max hmss hrtt'b
+        rw [hc3, bind_ok]
+        have hm : c3.congestion.mss = c.congestion.mss := by
+          unfold arrive.Conn.advance_una_cubic at hc3
+          obtain ⟨o, ho, hc3⟩ := bind_ok_inv hc3
+          obtain ⟨rm, hrm, hc3⟩ := bind_ok_inv hc3
+          obtain ⟨fl, hfl, hc3⟩ := bind_ok_inv hc3
+          obtain ⟨u, hu, hc3⟩ := bind_ok_inv hc3
+          obtain ⟨⟨cg, cb'⟩, hcc, hc3⟩ := bind_ok_inv hc3
+          rw [← ok_inj hc3]
+          obtain ⟨cg2, cb2, hcc2, hm2, -⟩ :=
+            congestion_cubic_new_ack_spec c1.congestion c1.cc.cubic acked ack rm c1.now
+              ((u = 0#u64) && (fl < c1.congestion.cwnd)) hmss
+          rw [hcc] at hcc2
+          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hcc2)
+          exact hm2
+        have hres := hafter3 c3 hc3eq hm hwf
+        have hcalg : c.cc.algorithm = congestion.Algorithm.Cubic := halg
+        simpa only [hcalg] using hres
+  cases hrec : c1.congestion.recovery with
+  | None =>
+    simp only [bind_ok, uncurry_apply_pair]
+    exact hafter_rec .None false hrec.symm
+  | Fast =>
+    simp only [bind_ok, uncurry_apply_pair]
+    exact hafter_rec .Fast true hrec.symm
+  | Timeout =>
+    simp only [bind_ok, uncurry_apply_pair]
+    exact hafter_rec .Timeout false hrec.symm
 
 theorem arrive_advance_una_inner_spec {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
@@ -1405,13 +1705,11 @@ theorem arrive_advance_una_inner_spec {B E : Type}
       c'.timers.time_wait = c.timers.time_wait ∧
       c'.timers.persist = c.timers.persist ∧
       c'.timers.idle = c.timers.idle ∧
-      c'.timers.wake.val =
+      (c'.timers.wake.val =
         min c'.timers.retransmit.val
           (min c'.timers.ack.val
-            (min c'.timers.time_wait.val (min c'.timers.persist.val c'.timers.idle.val))) ∧
-      (c.send.max.val ≤ ack.val → c'.timers.retransmit = seq.FAR) ∧
-      (ack.val < c.send.max.val →
-        c'.timers.retransmit.val = min (c.now.val + min c'.rtt.rto.val seq.FAR.val) seq.FAR.val) := by
+            (min c'.timers.time_wait.val (min c'.timers.persist.val c'.timers.idle.val))) ∨
+       c'.timers = c.timers) := by
   intro fin_at acked_nat
   unfold arrive.Conn.advance_una_inner
   have hlim_val : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; decide
@@ -1484,14 +1782,42 @@ theorem arrive_advance_una_inner_spec {B E : Type}
       (c1.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) →
       ∃ c' : conn.Conn B E,
         (if ack >= c1.send.max then do
-           let self2 ← conn.Conn.set_retransmit bR bM eR eM c1 seq.FAR
-           ok { self2 with changed := true }
+           let i4 ← lift (c1.cold_mask &&& conn.COLD_RX)
+           if i4 = 0#u8 then do
+             let self2 ← conn.Conn.set_retransmit bR bM eR eM c1 seq.FAR
+             ok { self2 with changed := true }
+           else if c1.ecn.timer_hold then
+             if ece_block then do
+               let i5 ← conn.Conn.rto_ms bR bM eR eM c1
+               let at_ ← lift (core.num.U64.saturating_add c1.now i5)
+               if (c1.timers.retransmit = seq.FAR) || (at_ > c1.timers.retransmit) then do
+                 let self2 ← conn.Conn.set_retransmit bR bM eR eM c1 at_
+                 ok { self2 with changed := true }
+               else ok { c1 with changed := true }
+             else ok { c1 with changed := true }
+           else do
+             let self2 ← conn.Conn.set_retransmit bR bM eR eM c1 seq.FAR
+             ok { self2 with changed := true }
          else do
            let i4 ← conn.Conn.rto_ms bR bM eR eM
              { c1 with retrans := { c1.retrans with una_since := c1.now, r1_advised := false } }
            let at_ ← lift (core.num.U64.saturating_add c1.now i4)
-           let self2 ← conn.Conn.set_retransmit bR bM eR eM
-             { c1 with retrans := { c1.retrans with una_since := c1.now, r1_advised := false } } at_
+           let i5 ← lift (c1.cold_mask &&& conn.COLD_RX)
+           let self2 ←
+             if i5 = 0#u8 then
+               conn.Conn.set_retransmit bR bM eR eM
+                 { c1 with retrans := { c1.retrans with una_since := c1.now, r1_advised := false } } at_
+             else if c1.ecn.timer_hold then
+               if c1.timers.retransmit = seq.FAR then
+                 conn.Conn.set_retransmit bR bM eR eM
+                   { c1 with retrans := { c1.retrans with una_since := c1.now, r1_advised := false } } at_
+               else if at_ > c1.timers.retransmit then
+                 conn.Conn.set_retransmit bR bM eR eM
+                   { c1 with retrans := { c1.retrans with una_since := c1.now, r1_advised := false } } at_
+               else ok { c1 with retrans := { c1.retrans with una_since := c1.now, r1_advised := false } }
+             else
+               conn.Conn.set_retransmit bR bM eR eM
+                 { c1 with retrans := { c1.retrans with una_since := c1.now, r1_advised := false } } at_
            let b_idle ← alive.Conn.idle_on bR bM eR eM self2
            if b_idle then ok { self2 with changed := true, outstanding_since := self2.now }
            else ok { self2 with changed := true }) = ok c' ∧
@@ -1518,62 +1844,150 @@ theorem arrive_advance_una_inner_spec {B E : Type}
         c'.timers.time_wait = c.timers.time_wait ∧
         c'.timers.persist = c.timers.persist ∧
         c'.timers.idle = c.timers.idle ∧
-        c'.timers.wake.val =
+        (c'.timers.wake.val =
           min c'.timers.retransmit.val
             (min c'.timers.ack.val
-              (min c'.timers.time_wait.val (min c'.timers.persist.val c'.timers.idle.val))) ∧
-        (c.send.max.val ≤ ack.val → c'.timers.retransmit = seq.FAR) ∧
-        (ack.val < c.send.max.val →
-          c'.timers.retransmit.val = min (c.now.val + min c'.rtt.rto.val seq.FAR.val) seq.FAR.val) := by
+              (min c'.timers.time_wait.val (min c'.timers.persist.val c'.timers.idle.val))) ∨
+         c'.timers = c.timers) := by
     intro c1 hc1eq hinv1 hcap1 hsync1 hrtt1 hwf1 hdef1
-    have hc1_max : c1.send.max = c.send.max := by rw [hc1eq]
     have hc1_now : c1.now = c.now := by rw [hc1eq]
     have hc1_tm : c1.timers = c.timers := by rw [hc1eq]
     have hc1_os : c1.outstanding_since = c.outstanding_since := by rw [hc1eq]
-    by_cases hge : ack >= c1.send.max
-    · have hgev : c.send.max.val ≤ ack.val := by rw [← hc1_max]; exact hge
-      simp only [hge, ↓reduceIte]
-      obtain ⟨t, ht, hrt, hack, htw, hper, hidle, hwake⟩ := conn_set_retransmit_spec bR bM eR eM c1 seq.FAR
-      rw [ht, bind_ok]
-      refine ⟨_, rfl, ?_, by rw [hc1eq]; exact hnxt'_val, by rw [hc1eq]; exact hwf_r,
+    have hfinish_c1 : ∀ (t : conn.Timers),
+        t.ack = c.timers.ack → t.time_wait = c.timers.time_wait →
+        t.persist = c.timers.persist → t.idle = c.timers.idle →
+        (t.wake.val = min t.retransmit.val (min t.ack.val (min t.time_wait.val (min t.persist.val t.idle.val))) ∨
+         t = c.timers) →
+        ∃ c' : conn.Conn B E,
+          ok { c1 with changed := true, timers := t } = ok c' ∧
+          c' = { c with
+            changed := true, resend := c'.resend, timers := c'.timers,
+            send := { c.send with una := ack, next := c'.send.next, buffer := c'.send.buffer },
+            congestion := c'.congestion, rtt := c'.rtt, retrans := c'.retrans,
+            karn := c'.karn, reopen := c'.reopen, send_cold := c'.send_cold, sacked := c'.sacked,
+            cc := { c.cc with cubic := c'.cc.cubic }, cold_mask := c'.cold_mask,
+            outstanding_since := c'.outstanding_since } ∧
+          c'.send.next.val = max c.send.next.val ack.val ∧
+          RingWf lwB c'.send.buffer ∧
+          c'.send.buffer.storage = c.send.buffer.storage ∧
+          c'.send.buffer.len.val = c.send.buffer.len.val - min acked_nat c.send.buffer.len.val ∧
+          ringBytes lwB c'.send.buffer = (ringBytes lwB c.send.buffer).drop (min acked_nat c.send.buffer.len.val) ∧
+          SackBoardInv lwE c' ∧
+          (lwE.view c'.sacked.rows).length = (lwE.view c.sacked.rows).length ∧
+          SackColdSync c' ∧
+          (RttProofs.tcp c'.rtt).Bounded ∧
+          (CongestionWf c.congestion c.cc.cubic → CongestionWf c'.congestion c'.cc.cubic) ∧
+          (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+          (c'.outstanding_since = c.outstanding_since ∨ c'.outstanding_since = c.now) ∧
+          c'.timers.ack = c.timers.ack ∧
+          c'.timers.time_wait = c.timers.time_wait ∧
+          c'.timers.persist = c.timers.persist ∧
+          c'.timers.idle = c.timers.idle ∧
+          (c'.timers.wake.val =
+            min c'.timers.retransmit.val
+              (min c'.timers.ack.val
+                (min c'.timers.time_wait.val (min c'.timers.persist.val c'.timers.idle.val))) ∨
+           c'.timers = c.timers) := by
+      intro t hack_t htw_t hper_t hidle_t hwake_t
+      refine ⟨_, rfl, by rw [hc1eq], by rw [hc1eq]; exact hnxt'_val, by rw [hc1eq]; exact hwf_r,
         by rw [hc1eq]; exact hst_r, by rw [hc1eq]; exact hlen_r, by rw [hc1eq]; exact hrb_r,
         hinv1, hcap1, hsync1, hrtt1, hwf1, hdef1, Or.inl hc1_os,
-        by rw [hack, hc1_tm], by rw [htw, hc1_tm], by rw [hper, hc1_tm], by rw [hidle, hc1_tm],
-        by rw [hrt, hack, htw, hper, hidle]; exact hwake,
-        fun _ => hrt, fun hlt => by omega⟩
-      rw [hc1eq]
-    · have hltv : ack.val < c.send.max.val := by
-        have : ¬ c1.send.max.val ≤ ack.val := hge; rw [hc1_max] at this; omega
-      simp only [hge, ↓reduceIte]
+        hack_t, htw_t, hper_t, hidle_t, hwake_t⟩
+    by_cases hge : ack >= c1.send.max
+    · simp only [hge, ↓reduceIte, lift, bind_ok]
+      by_cases hrx : (c1.cold_mask &&& conn.COLD_RX) = 0#u8
+      · simp only [hrx, ↓reduceIte]
+        obtain ⟨t, ht, hrt, hack, htw, hper, hidle, hwake⟩ := conn_set_retransmit_spec bR bM eR eM c1 seq.FAR
+        rw [ht, bind_ok]
+        exact hfinish_c1 t (by rw [hack, hc1_tm]) (by rw [htw, hc1_tm]) (by rw [hper, hc1_tm]) (by rw [hidle, hc1_tm])
+          (Or.inl (by rw [hrt, hack, htw, hper, hidle]; exact hwake))
+      · simp only [hrx, ↓reduceIte]
+        by_cases hth : c1.ecn.timer_hold = true
+        · simp only [hth, ↓reduceIte]
+          by_cases heb : ece_block = true
+          · simp only [heb, ↓reduceIte]
+            obtain ⟨rto_v, hrto, -⟩ := conn_rto_ms_spec bR bM eR eM c1
+            rw [hrto, bind_ok]
+            set at_ := core.num.U64.saturating_add c1.now rto_v
+            by_cases hset : ((c1.timers.retransmit = seq.FAR) || (at_ > c1.timers.retransmit)) = true
+            · simp only [hset, ↓reduceIte]
+              obtain ⟨t, ht, hrt, hack, htw, hper, hidle, hwake⟩ := conn_set_retransmit_spec bR bM eR eM c1 at_
+              rw [ht, bind_ok]
+              exact hfinish_c1 t (by rw [hack, hc1_tm]) (by rw [htw, hc1_tm]) (by rw [hper, hc1_tm]) (by rw [hidle, hc1_tm])
+                (Or.inl (by rw [hrt, hack, htw, hper, hidle]; exact hwake))
+            · simp only [hset, Bool.false_eq_true, ↓reduceIte]
+              exact hfinish_c1 c1.timers (by rw [hc1_tm]) (by rw [hc1_tm]) (by rw [hc1_tm]) (by rw [hc1_tm]) (Or.inr hc1_tm)
+          · simp only [heb, Bool.false_eq_true, ↓reduceIte]
+            exact hfinish_c1 c1.timers (by rw [hc1_tm]) (by rw [hc1_tm]) (by rw [hc1_tm]) (by rw [hc1_tm]) (Or.inr hc1_tm)
+        · simp only [hth, Bool.false_eq_true, ↓reduceIte]
+          obtain ⟨t, ht, hrt, hack, htw, hper, hidle, hwake⟩ := conn_set_retransmit_spec bR bM eR eM c1 seq.FAR
+          rw [ht, bind_ok]
+          exact hfinish_c1 t (by rw [hack, hc1_tm]) (by rw [htw, hc1_tm]) (by rw [hper, hc1_tm]) (by rw [hidle, hc1_tm])
+            (Or.inl (by rw [hrt, hack, htw, hper, hidle]; exact hwake))
+    · simp only [hge, ↓reduceIte]
       set c1u : conn.Conn B E := { c1 with retrans := { c1.retrans with una_since := c1.now, r1_advised := false } }
-      obtain ⟨rto_v, hrto, hrtov⟩ := conn_rto_ms_spec bR bM eR eM c1u
+      obtain ⟨rto_v, hrto, -⟩ := conn_rto_ms_spec bR bM eR eM c1u
       set at_ := core.num.U64.saturating_add c1.now rto_v
-      have hatv : at_.val = min (c.now.val + min c1.rtt.rto.val seq.FAR.val) seq.FAR.val := by
-        show (core.num.U64.saturating_add c1.now rto_v).val = _
-        rw [core.num.U64.saturating_add_val_eq, hrtov, hc1_now, u64_scalar_max_val]
-        have hfar : seq.FAR.val = 2 ^ 64 - 1 := by unfold seq.FAR; decide
-        dsimp only [c1u]; rw [hfar]; omega
-      obtain ⟨t, ht, hrt, hack, htw, hper, hidle, hwake⟩ := conn_set_retransmit_spec bR bM eR eM c1u at_
-      dsimp only [c1u, at_] at hrto ht
-      rw [hrto, bind_ok, lift, bind_ok, ht, bind_ok, alive_idle_on_spec, bind_ok]
+      dsimp only [c1u, at_] at hrto
+      rw [hrto, bind_ok, lift, bind_ok, lift, bind_ok]
+      have hset_step : ∃ t : conn.Timers,
+          (if (c1.cold_mask &&& conn.COLD_RX) = 0#u8 then
+             conn.Conn.set_retransmit bR bM eR eM c1u at_
+           else if c1.ecn.timer_hold then
+             if c1.timers.retransmit = seq.FAR then
+               conn.Conn.set_retransmit bR bM eR eM c1u at_
+             else if at_ > c1.timers.retransmit then
+               conn.Conn.set_retransmit bR bM eR eM c1u at_
+             else ok c1u
+           else
+             conn.Conn.set_retransmit bR bM eR eM c1u at_) = ok { c1u with timers := t } ∧
+          t.ack = c.timers.ack ∧ t.time_wait = c.timers.time_wait ∧
+          t.persist = c.timers.persist ∧ t.idle = c.timers.idle ∧
+          (t.wake.val = min t.retransmit.val (min t.ack.val (min t.time_wait.val (min t.persist.val t.idle.val))) ∨
+           t = c.timers) := by
+        obtain ⟨t, ht, hrt, hack, htw, hper, hidle, hwake⟩ := conn_set_retransmit_spec bR bM eR eM c1u at_
+        have hok_t : conn.Conn.set_retransmit bR bM eR eM c1u at_ = ok { c1u with timers := t } := ht
+        have ht_props : t.ack = c.timers.ack ∧ t.time_wait = c.timers.time_wait ∧
+            t.persist = c.timers.persist ∧ t.idle = c.timers.idle ∧
+            (t.wake.val = min t.retransmit.val (min t.ack.val (min t.time_wait.val (min t.persist.val t.idle.val))) ∨
+             t = c.timers) :=
+          ⟨by rw [hack]; dsimp only [c1u]; rw [hc1_tm],
+           by rw [htw]; dsimp only [c1u]; rw [hc1_tm],
+           by rw [hper]; dsimp only [c1u]; rw [hc1_tm],
+           by rw [hidle]; dsimp only [c1u]; rw [hc1_tm],
+           Or.inl (by rw [hrt, hack, htw, hper, hidle]; exact hwake)⟩
+        by_cases hrx : (c1.cold_mask &&& conn.COLD_RX) = 0#u8
+        · simp only [hrx, ↓reduceIte]; exact ⟨t, hok_t, ht_props⟩
+        · simp only [hrx, ↓reduceIte]
+          by_cases hth : c1.ecn.timer_hold = true
+          · simp only [hth, ↓reduceIte]
+            by_cases hfar : c1.timers.retransmit = seq.FAR
+            · simp only [hfar, ↓reduceIte]; exact ⟨t, hok_t, ht_props⟩
+            · simp only [hfar, ↓reduceIte]
+              by_cases hgt : at_ > c1.timers.retransmit
+              · simp only [hgt, ↓reduceIte]; exact ⟨t, hok_t, ht_props⟩
+              · simp only [hgt, ↓reduceIte]
+                exact ⟨c1u.timers, rfl, by dsimp only [c1u]; rw [hc1_tm],
+                  by dsimp only [c1u]; rw [hc1_tm], by dsimp only [c1u]; rw [hc1_tm],
+                  by dsimp only [c1u]; rw [hc1_tm], Or.inr (by dsimp only [c1u]; exact hc1_tm)⟩
+          · simp only [hth, Bool.false_eq_true, ↓reduceIte]; exact ⟨t, hok_t, ht_props⟩
+      obtain ⟨t, ht_eq, hack_t, htw_t, hper_t, hidle_t, hwake_t⟩ := hset_step
+      dsimp only [c1u, at_] at ht_eq
+      rw [ht_eq, bind_ok, alive_idle_on_spec, bind_ok]
       cases hid : c1.idle with
       | Off =>
         simp only [Bool.false_eq_true, ↓reduceIte]
         refine ⟨_, rfl, ?_, by rw [hc1eq]; exact hnxt'_val, by rw [hc1eq]; exact hwf_r,
           by rw [hc1eq]; exact hst_r, by rw [hc1eq]; exact hlen_r, by rw [hc1eq]; exact hrb_r,
           hinv1, hcap1, hsync1, hrtt1, hwf1, hdef1, Or.inl hc1_os,
-          by rw [hack, hc1_tm], by rw [htw, hc1_tm], by rw [hper, hc1_tm], by rw [hidle, hc1_tm],
-          by rw [hrt, hack, htw, hper, hidle]; exact hwake,
-          fun hge' => by omega, fun _ => by rw [hrt]; exact hatv⟩
+          hack_t, htw_t, hper_t, hidle_t, hwake_t⟩
         rw [← hid, hc1eq]
       | On =>
         simp only [↓reduceIte]
         refine ⟨_, rfl, ?_, by rw [hc1eq]; exact hnxt'_val, by rw [hc1eq]; exact hwf_r,
           by rw [hc1eq]; exact hst_r, by rw [hc1eq]; exact hlen_r, by rw [hc1eq]; exact hrb_r,
           hinv1, hcap1, hsync1, hrtt1, hwf1, hdef1, Or.inr hc1_now,
-          by rw [hack, hc1_tm], by rw [htw, hc1_tm], by rw [hper, hc1_tm], by rw [hidle, hc1_tm],
-          by rw [hrt, hack, htw, hper, hidle]; exact hwake,
-          fun hge' => by omega, fun _ => by rw [hrt]; exact hatv⟩
+          hack_t, htw_t, hper_t, hidle_t, hwake_t⟩
         rw [← hid, hc1eq]
   simp only [lift, bind_ok] at hr_buf
   cases hf : c.send.fin <;>
@@ -1610,12 +2024,12 @@ theorem arrive_advance_una_inner_spec {B E : Type}
            have : { c2.congestion with recovery := .Fast } = c2.congestion := by rw [← hrc]
            rw [this]
          rw [heta]
-         obtain ⟨c1, hc1, hc1eq, hwf1⟩ :=
+         obtain ⟨c1, hc1, hc1eq, hdef1, hsync1, hwf1⟩ :=
            arrive_recovery_ack_spec lwE c2 acked ack hinv2 hcap_sack hack_hi (by dsimp only [c2, c0]; omega) hmss
          rw [hc1, bind_ok]
          exact hpost c1 (by rw [hc1eq]) (by unfold SackBoardInv; rw [hc1eq]; exact hinv2)
-           (by rw [hc1eq]) (fun _ => by rw [hc1eq]; exact hsack0)
-           (by rw [hc1eq]; exact hrtt'b) hwf1 (by rw [hc1eq])
+           (by rw [hc1eq]) (hsync1 hsync2)
+           (by rw [hc1eq]; exact hrtt'b) hwf1 hdef1
        | None =>
          simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
          have heta : { c2.congestion with recovery := .None } = c2.congestion := by rw [← hrc]
@@ -1685,13 +2099,11 @@ theorem arrive_advance_una_spec {B E : Type}
       c'.timers.time_wait = c.timers.time_wait ∧
       c'.timers.persist = c.timers.persist ∧
       c'.timers.idle = c.timers.idle ∧
-      c'.timers.wake.val =
+      (c'.timers.wake.val =
         min c'.timers.retransmit.val
           (min c'.timers.ack.val
-            (min c'.timers.time_wait.val (min c'.timers.persist.val c'.timers.idle.val))) ∧
-      (c.send.max.val ≤ ack.val → c'.timers.retransmit = seq.FAR) ∧
-      (ack.val < c.send.max.val →
-        c'.timers.retransmit.val = min (c.now.val + min c'.rtt.rto.val seq.FAR.val) seq.FAR.val) := by
+            (min c'.timers.time_wait.val (min c'.timers.persist.val c'.timers.idle.val))) ∨
+       c'.timers = c.timers) := by
   unfold arrive.Conn.advance_una
   exact arrive_advance_una_inner_spec lwB lwE c ack stamps false hwf_tx hinv_sack hcap_sack hsack_sync
     hsend_ord hspan hack_lo hack_hi hmss hrtt_cfg hrtt_b
@@ -1702,7 +2114,6 @@ theorem arrive_advance_una_spec {B E : Type}
 #print axioms congestion_recovery_ack_spec
 #print axioms congestion_new_ack_spec
 #print axioms congestion_covers_spec
-#print axioms congestion_held_spec
 #print axioms congestion_duplicate_ack_spec
 #print axioms congestion_cubic_w_max_update_spec
 #print axioms congestion_cubic_on_loss_spec

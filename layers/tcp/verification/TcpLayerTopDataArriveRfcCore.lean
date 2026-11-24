@@ -943,8 +943,8 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
           rw [hproto_eq, established_snoc_nonProcess _ _ _ hne] at hest; exact hest
         obtain ⟨hc1, hc2, hc3, hc4, hc5, hc6, hc7, hc8⟩ := hm.cong_sync hft hest0
         rw [hent_eq, hcong_obs.1, hcong_obs.2.1, hcong_obs.2.2.1, hcong_obs.2.2.2.1,
-            hcong, hagreed, hends, hcc, hsend]
-        refine ⟨hc1, hc2, hc3, hc4, hc5, hc6, hc7, fun hreno hrec i s n hilt hi hss y hy1 hy2 hocc => ?_⟩
+            hcong, hagreed, hends, hsend]
+        refine ⟨hc1, hc2, hc3, hc4, hc5, hc6, hc7, fun hrec i s n hilt hi hss y hy1 hy2 hocc => ?_⟩
         have hlt_tr : i < (entries inc.log).length :=
           (lt_length_of_getElem?_snoc_ne hi (fun heq => by cases heq)).1
         rw [getElem?_snoc_lt hlt_tr] at hi
@@ -1006,7 +1006,7 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
             apply List.filterMap_congr
             intro k hk
             rw [getElem?_snoc_lt (List.mem_range.mp (List.mem_filter.mp hk).1)]
-        obtain ⟨hca1, hca2⟩ := hc8 hreno hrec i s n hlt_tr hi hss y hy1 hy2 hocc
+        obtain ⟨hca1, hca2⟩ := hc8 hrec i s n hlt_tr hi hss y hy1 hy2 hocc
         dsimp only [inc'] at hca1 hca2 ⊢
         refine ⟨fun h1 => ?_, fun h2 => ?_⟩
         · exact Eq.trans (hsum_gen _ _ (by simp [e_rx])
@@ -1676,7 +1676,7 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
           fun hlis => absurd (hstate ▸ hlis) hnot_lis,
           fun _ => ?_⟩
         have hfw := hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
-        obtain ⟨_, _, _, hgen_pos⟩ := hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+        obtain ⟨_, _, _, hgen_pos⟩ := hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
         refine ⟨by rw [hsend]; exact hfw.1, by rw [hsend]; exact hfw.2.1,
           by rw [hsend]; exact hfw.2.2.1, by rw [hsend]; exact hfw.2.2.2.1,
           by rw [hsend]; exact hfw.2.2.2.2.1, by rw [hsend]; exact hfw.2.2.2.2.2.1,
@@ -1690,11 +1690,12 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
           by rw [hrtt]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
           by rw [hrtt]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
           by rw [hka_from]; exact Nat.le_trans hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnow_ge,
-          by rw [hout_since]; exact Nat.le_trans hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnow_ge,
-          by rw [hlast_heard]; exact Nat.le_trans hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnow_ge,
-          by unfold TxChecksumAndMtuOk; rw [hends, htx_base, htx_max]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-          by unfold CongestionWf; rw [hcong]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-          by unfold textStart; rw [hsend]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+          by rw [hretrans]; exact Nat.le_trans hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnow_ge,
+          by rw [hout_since]; exact Nat.le_trans hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnow_ge,
+          by rw [hlast_heard]; exact Nat.le_trans hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnow_ge,
+          by unfold TxChecksumAndMtuOk; rw [hends, htx_base, htx_max]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+          by unfold CongestionWf; rw [hcong]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+          by unfold textStart; rw [hsend]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
           inc', hgl_at, by rw [hrec_id']; exact hmatch', by rw [hgen]; exact hgen_pos⟩
       · have hwf := hRows.slot_wf i r0 hs
         have hcs_eq : cs' (slotRecordId i r0) = cs (slotRecordId i r0) := by
@@ -1708,7 +1709,7 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
           exact ⟨hwk, inc0, by rw [hcs_eq]; exact hgl, hmatch_other i r0 inc0 hne_i hm0, hg⟩
         · intro hft0
           have hft_wf := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft0
-          obtain ⟨inc0, hgl, hm0, hg⟩ := hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+          obtain ⟨inc0, hgl, hm0, hg⟩ := hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
           exact ⟨hft_wf.1, hft_wf.2.1, hft_wf.2.2.1, hft_wf.2.2.2.1, hft_wf.2.2.2.2.1,
             hft_wf.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.1,
             hft_wf.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.1,
@@ -1718,7 +1719,7 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
             hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
             hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
             hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+            hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
             inc0, by rw [hcs_eq]; exact hgl, hmatch_other i r0 inc0 hne_i hm0, hg⟩
     · intro nm0 hnm0 inc0 hinc0 hno
       have hnm_l := (hnames_eq nm0).mp hnm0
@@ -1787,7 +1788,7 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
             rw [hgl1] at hgl; obtain rfl := Option.some.inj hgl; exact hm1
           | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
             have hft_i : HasFourTuple r0.state := by rw [hst]; trivial
-            obtain ⟨inc1, hgl1, hm1, _⟩ := (hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft_i).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+            obtain ⟨inc1, hgl1, hm1, _⟩ := (hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft_i).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
             rw [hgl1] at hgl; obtain rfl := Option.some.inj hgl; exact hm1
         have hact0 : ActiveRowInc mem laws s cs l i r0 inc0 := ⟨hs, hact_i.2.1, hgl, hm0⟩
         obtain ⟨h1, h2, h3, pre, prev, hcs_pre, hrest⟩ := hRows.reopen_saved_sync i r0 inc0 hact0 hftw
@@ -1813,7 +1814,7 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
           rw [hgl1] at hgl; obtain rfl := Option.some.inj hgl; exact hm1
         | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
           have hft_i : HasFourTuple r0.state := by rw [hst]; trivial
-          obtain ⟨inc1, hgl1, hm1, _⟩ := (hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft_i).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+          obtain ⟨inc1, hgl1, hm1, _⟩ := (hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft_i).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
           rw [hgl1] at hgl; obtain rfl := Option.some.inj hgl; exact hm1
       exact ⟨hne_i, hs, hact_i.2.1, hgl, hm0⟩
   have hact0_at : ActiveRowInc mem laws s cs l at_ row inc :=

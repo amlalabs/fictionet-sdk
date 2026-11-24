@@ -487,12 +487,24 @@ theorem output_retransmit_timeout_spec {B E : Type}
           let r1 ← assemble.Runs.clear eR eM c.sacked
           let (e, b3) ← match c.agreed.ecn with | .Off => ok (conn.Ecn.Off, false) | .On => ok (conn.Ecn.On, true)
           let (b4, i) ← if b3 then ok (true, c.send.max) else ok (c.ecn.cwr_owed, c.ecn.reduced_until)
+          let (r3, b5) ← match c.congestion.recovery with
+            | .None => ok (congestion.Recovery.None, false)
+            | .Fast => ok (congestion.Recovery.Fast, true)
+            | .Timeout => ok (congestion.Recovery.Timeout, false)
+          let sc ← if b5 then do
+            let i1 ← lift (core.num.U64.saturating_add c.congestion.recover 1#u64)
+            let span ← seq.max64 c.send_cold.loss_flight 1#u64
+            let i2 ← lift (core.num.U64.saturating_add c.send.max span)
+            ok { c.send_cold with prev_loss_start := i1, prev_loss_end := i2 }
+          else ok c.send_cold
           let self1 ← conn.Conn.refresh_cold_mask bR bM eR eM
             { c with state := s, agreed := { c.agreed with ecn := e },
+                     congestion := { c.congestion with recovery := r3 },
                      retrans := { c.retrans with r1_advised := b1, negative_advice_owed := b2 },
                      karn := { c.karn with active := false },
                      reports := r,
                      ecn := { c.ecn with cwr_owed := b4, reduced_until := i, timer_hold := false },
+                     send_cold := sc,
                      sacked := r1 }
           let flight ← congestion.flight self1.send.una self1.send.max
           let (cg, cb1) ← match self1.cc.algorithm with
@@ -605,11 +617,32 @@ theorem output_retransmit_timeout_spec {B E : Type}
         · exact ⟨conn.Ecn.Off, c.ecn.cwr_owed, c.ecn.reduced_until, rfl, rfl⟩
         · exact ⟨conn.Ecn.On, true, c.send.max, rfl, rfl⟩
       obtain ⟨e, b4, i_ecn, hecn_eq, he_eq⟩ := hecn_step
+      have hsc_step : ∃ r3 sc,
+          (do let (r3, b5) ← match c.congestion.recovery with
+                | .None => ok (congestion.Recovery.None, false)
+                | .Fast => ok (congestion.Recovery.Fast, true)
+                | .Timeout => ok (congestion.Recovery.Timeout, false)
+              let sc ← if b5 then do
+                let i1 ← lift (core.num.U64.saturating_add c.congestion.recover 1#u64)
+                let span ← seq.max64 c.send_cold.loss_flight 1#u64
+                let i2 ← lift (core.num.U64.saturating_add c.send.max span)
+                ok { c.send_cold with prev_loss_start := i1, prev_loss_end := i2 }
+              else ok c.send_cold
+              ok (r3, sc)) = ok (r3, sc) ∧ r3 = c.congestion.recovery := by
+        cases hrec : c.congestion.recovery with
+        | None => simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair]; exact ⟨.None, c.send_cold, rfl, rfl⟩
+        | Timeout => simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair]; exact ⟨.Timeout, c.send_cold, rfl, rfl⟩
+        | Fast =>
+          obtain ⟨span, hspan, -⟩ := max64_spec c.send_cold.loss_flight 1#u64
+          simp only [bind_ok, ↓reduceIte, uncurry_apply_pair, lift, hspan]
+          exact ⟨.Fast, _, rfl, rfl⟩
+      obtain ⟨r3, sc, hsc_eq, hr3_eq⟩ := hsc_step
       set c1 : conn.Conn B E := { c with
         retrans := { c.retrans with r1_advised := b1, negative_advice_owed := b2 }
         karn := { c.karn with active := false }
         reports := r
         ecn := { c.ecn with cwr_owed := b4, reduced_until := i_ecn, timer_hold := false }
+        send_cold := sc
         sacked := { c.sacked with len := 0#usize } }
       obtain ⟨self1, hself1, hself1_eq, hdef1⟩ := refresh_cold_mask_spec bR bM eR eM c1
       have hs1_send : self1.send = c.send := by rw [hself1_eq]
@@ -661,26 +694,68 @@ theorem output_retransmit_timeout_spec {B E : Type}
         { c with
           state := c.state
           agreed := { c.agreed with ecn := e }
+          congestion := { c.congestion with recovery := r3 }
           retrans := { c.retrans with r1_advised := b1, negative_advice_owed := b2 }
           karn := { c.karn with active := false }
           reports := r
           ecn := { c.ecn with cwr_owed := b4, reduced_until := i_ecn, timer_hold := false }
+          send_cold := sc
           sacked := { c.sacked with len := 0#usize } }
       have hrec_id2 : c1_dup = c1 := by
-        dsimp only [c1_dup, c1]; rw [he_eq]
+        dsimp only [c1_dup, c1]; rw [he_eq, hr3_eq]
       dsimp only [c1_dup] at hrec_id2
-      simp only [hr1_eq, bind_ok, uncurry_apply_pair]
-      rw [hcl_sack, bind_ok]
-      cases hecn : c.agreed.ecn <;> simp only [hecn, bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair] at hecn_eq ⊢
-      all_goals
-        obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (ok_inj hecn_eq)
-        simp only [hrec_id2, hself1, hfl, hcc_eq, bind_ok, uncurry_apply_pair]
-        rw [ht_rtt, bind_ok, hi1, bind_ok]
+      have htail_ok :
+          ∃ c', (do
+            let self1 ← conn.Conn.refresh_cold_mask bR bM eR eM c1
+            let flight ← congestion.flight self1.send.una self1.send.max
+            let (cg, cb1) ← match self1.cc.algorithm with
+              | .Reno => do let c2 ← congestion.timeout self1.congestion flight self1.send.max; ok (c2, self1.cc.cubic)
+              | .Cubic => congestion.cubic_timeout self1.congestion self1.cc.cubic flight self1.send.max
+            let t ← fictionet_core.rtt.Tcp.expire self1.rtt_config self1.rtt syn
+            let i1 ← if syn then ok self1.send.iss else ok self1.send.una
+            let i2 ← conn.Conn.unsent bR bM eR eM
+              { self1 with resend := .No, send := { self1.send with next := i1 },
+                           congestion := cg, rtt := t, cc := { self1.cc with cubic := cb1 } }
+            let t1 ← if ((self1.send.window = 0#u64) && (i2 > 0#u64)) && (¬ syn)
+                     then ok { self1.timers with persist := now }
+                     else ok self1.timers
+            let i3 ← conn.Conn.rto_ms bR bM eR eM
+              { self1 with resend := .No, timers := t1, send := { self1.send with next := i1 },
+                           congestion := cg, rtt := t, cc := { self1.cc with cubic := cb1 } }
+            let i4 ← lift (core.num.U64.saturating_add now i3)
+            ok { self1 with resend := .No, timers := { t1 with retransmit := i4 },
+                            send := { self1.send with next := i1 },
+                            congestion := cg, rtt := t, cc := { self1.cc with cubic := cb1 } }) = ok c' ∧
+            RingWf lwB c'.send.buffer ∧ RingWf lwB c'.recv.buffer ∧
+            c'.send.buffer.storage = c.send.buffer.storage ∧
+            c'.recv.buffer.storage = c.recv.buffer.storage ∧
+            c'.recv.early.rows = c.recv.early.rows ∧
+            c'.sacked.rows = c.sacked.rows ∧
+            c'.sacked.len = 0#usize ∧
+            (RttProofs.config c'.rtt_config).Valid ∧
+            (RttProofs.tcp c'.rtt).Bounded ∧
+            c'.generation = c.generation ∧ c'.ends = c.ends ∧ c'.now = c.now ∧
+            (c'.state = .Closed ∨
+              (c'.state = c.state ∧ c'.send.iss = c.send.iss ∧ c'.send.una = c.send.una ∧
+               c'.send.max = c.send.max ∧ c'.send.window = c.send.window ∧
+               c'.send.buffer = c.send.buffer ∧ c'.send.fin = c.send.fin ∧
+               c'.recv = c.recv ∧ c'.agreed = c.agreed ∧ c'.owes = c.owes ∧
+               c'.ack_owed = c.ack_owed ∧ c'.reset = c.reset ∧ c'.resend = .No ∧
+               c'.idle = c.idle ∧ c'.keep_alive_owed = c.keep_alive_owed ∧
+               c'.keep_alive_at = c.keep_alive_at ∧ c'.user_timeout_at = c.user_timeout_at ∧
+               c'.probe_answered = c.probe_answered ∧
+               (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+               (c.reports.pending = true → c'.reports.pending = true) ∧
+               c'.congestion.mss = c.congestion.mss ∧ c'.congestion.cwnd = c.congestion.mss ∧
+               c'.congestion.recover.val = c.send.max.val - 1 ∧
+               c'.timers.ack = c.timers.ack ∧ c'.timers.time_wait = c.timers.time_wait ∧
+               c'.timers.idle = c.timers.idle ∧
+               (c'.send.next = c.send.iss ∨ c'.send.next = c.send.una))) := by
+        rw [hself1, bind_ok, hfl, bind_ok, hcc_eq, bind_ok, uncurry_apply_pair, ht_rtt, bind_ok, hi1, bind_ok]
         dsimp only [c_uns] at huns
         rw [huns, bind_ok, ht1, bind_ok]
         dsimp only [c_pre] at hrto
-        rw [hrto, bind_ok]
-        simp only [lift, bind_ok]
+        rw [hrto, bind_ok, lift, bind_ok]
         refine ⟨_, rfl, by rw [hs1_send]; exact hwf_tx, by rw [hself1_eq]; exact hwf_rx,
           by rw [hs1_send], by rw [hself1_eq], by rw [hself1_eq], by rw [hself1_eq], by rw [hself1_eq],
           by rw [hs1_rtt_cfg]; exact hrtt_cfg, ht_rtt_b,
@@ -696,6 +771,18 @@ theorem output_retransmit_timeout_spec {B E : Type}
         · show t1.idle = c.timers.idle; dsimp only [t1]; split <;> rw [hself1_eq]
         · show i1 = c.send.iss ∨ i1 = c.send.una
           dsimp only [i1]; cases syn <;> [exact Or.inr (by simp [hs1_send]); exact Or.inl (by simp [hs1_send])]
+      simp only [lift, bind_ok] at htail_ok
+      simp only [hr1_eq, bind_ok, uncurry_apply_pair]
+      rw [hcl_sack, bind_ok]
+      cases hecn : c.agreed.ecn <;> simp only [hecn, bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair] at hecn_eq ⊢
+      all_goals
+        obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (ok_inj hecn_eq)
+        cases hrec : c.congestion.recovery <;> simp only [hrec, bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, lift] at hsc_eq ⊢
+        all_goals
+          (try (obtain ⟨span, hspan, -⟩ := max64_spec c.send_cold.loss_flight 1#u64; rw [hspan, bind_ok, bind_ok] at hsc_eq ⊢))
+          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsc_eq)
+          rw [hrec_id2]
+          exact htail_ok
   cases hst : c.state <;> simp only [bind_ok, uncurry_apply_pair]
   · exact hbody _ false hst.symm
   · exact hbody _ false hst.symm

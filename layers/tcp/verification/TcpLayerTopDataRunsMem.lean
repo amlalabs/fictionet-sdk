@@ -1270,7 +1270,8 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
     (hhi_u64 : hi ≤ U64.max) :
     ∃ c', arrive.Conn.hold_early bR bM eR eM c at_ text bytes position = ok c' ∧
       c' = { c with
-        ack_owed := true, cold_mask := c'.cold_mask, recv_cold := c'.recv_cold,
+        ack_owed := true, cold_mask := c'.cold_mask,
+        recv_cold := { c.recv_cold with early_last := c'.recv_cold.early_last },
         recv := { c.recv with buffer := c'.recv.buffer, early := c'.recv.early } } ∧
       RingWf lwB c'.recv.buffer ∧
       (lwB.view c'.recv.buffer.storage).length = (lwB.view c.recv.buffer.storage).length ∧

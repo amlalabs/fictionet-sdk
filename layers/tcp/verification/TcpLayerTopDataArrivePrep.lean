@@ -1097,9 +1097,9 @@ theorem tcpTopRel_clock_step_core {M Bf Rn Rw Ow : Type}
         · intro hft
           rcases hw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft with
             ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16,
-             h17, h18, h19, h20, h21, h22, h23, h24, h25, inc, hgl, hm, hg⟩
+             h17, h18, h19, h20, h21, h22, h23, h24, h25, h26, inc, hgl, hm, hg⟩
           exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16,
-            h17, h18, h19, h20, h21, h22, h23, h24, h25, inc, hgl, (hmatch_iff _ _ _).mpr hm, hg⟩
+            h17, h18, h19, h20, h21, h22, h23, h24, h25, h26, inc, hgl, (hmatch_iff _ _ _).mpr hm, hg⟩
       closed_inc_ended := fun nm hnm inc hinc hna => by
         rw [hto] at hnm
         have hna0 : ¬ ActiveRowOwns mem laws s l nm inc := fun h => hna ((howns_iff nm inc).mpr h)

@@ -1468,6 +1468,8 @@ theorem output_tick_open_spec {B E : Type}
                   obtain ⟨_, _, hc2'⟩ := bind_ok_inv hc2'
                   obtain ⟨⟨_, _⟩, _, hc2'⟩ := bind_ok_inv hc2'
                   obtain ⟨⟨_, _⟩, _, hc2'⟩ := bind_ok_inv hc2'
+                  obtain ⟨⟨_, _⟩, _, hc2'⟩ := bind_ok_inv hc2'
+                  obtain ⟨_, _, hc2'⟩ := bind_ok_inv hc2'
                   obtain ⟨s1, hs1', hc2'⟩ := bind_ok_inv hc2'
                   obtain ⟨_, _, hc2'⟩ := bind_ok_inv hc2'
                   obtain ⟨⟨_, _⟩, _, hc2'⟩ := bind_ok_inv hc2'
@@ -1654,6 +1656,18 @@ private def ArriveAckOpenPost {B E : Type}
         (min c'.timers.time_wait.val (min c'.timers.persist.val c'.timers.idle.val))) ∨
    c'.timers = c.timers)
 
+private theorem arrive_note_rx_ack_window_spec {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (seg : arrive.Seg) :
+    ∃ c', arrive.Conn.note_rx_ack_window bR bM eR eM c seg = ok c' ∧
+      c' = { c with has_rx_ack_window := c'.has_rx_ack_window, last_rx_ack_window := c'.last_rx_ack_window } := by
+  unfold arrive.Conn.note_rx_ack_window
+  rw [arrive_has_spec, bind_ok]
+  split
+  · exact ⟨_, rfl, rfl⟩
+  · exact ⟨c, rfl, rfl⟩
+
 private theorem arrive_ack_after_step2_spec {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
@@ -1688,30 +1702,32 @@ private theorem arrive_ack_after_step2_spec {B E : Type}
         let self3 ←
           if (una0 <= ack) && (ack <= c2.send.max) then do
             let i2 ← seq.lift_seq c2.recv.next seg.seq
-            arrive.Conn.update_window bR bM eR eM c2 i2 ack seg.window
-          else ok c2
+            arrive.Conn.update_window bR bM eR eM
+              { c2 with has_rx_ack_window := true, last_rx_ack_window := seg.window } i2 ack seg.window
+          else ok { c2 with has_rx_ack_window := true, last_rx_ack_window := seg.window }
         let b4 ← alive.Conn.idle_on bR bM eR eM self3
         let self4 ← if b4 then alive.Conn.idle_acked bR bM eR eM self3 else ok self3
         arrive.Conn.after_ack bR bM eR eM self4) = ok (st, c') ∧
       ArriveAckOpenPost lwB lwE c st c' := by
   have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; decide
   have hnext_lt : c.recv.next.val < 2 ^ 62 := by have := hwf.recv_nxt_lim; omega
+  set c2w : conn.Conn B E := { c2 with has_rx_ack_window := true, last_rx_ack_window := seg.window }
   have hstep3 : ∃ c3,
       (if (una0 <= ack) && (ack <= c2.send.max) then do
          let i2 ← seq.lift_seq c2.recv.next seg.seq
-         arrive.Conn.update_window bR bM eR eM c2 i2 ack seg.window
-       else ok c2) = ok c3 ∧
-      c3 = { c2 with send := { c2.send with window := c3.send.window, wl1 := c3.send.wl1, wl2 := c3.send.wl2 } } ∧
+         arrive.Conn.update_window bR bM eR eM c2w i2 ack seg.window
+       else ok c2w) = ok c3 ∧
+      c3 = { c2w with send := { c2w.send with window := c3.send.window, wl1 := c3.send.wl1, wl2 := c3.send.wl2 } } ∧
       c3.send.window.val ≤ 1073741824 := by
     by_cases huw : ((una0 <= ack) && (ack <= c2.send.max)) = true
     · simp only [huw, ↓reduceIte]
       obtain ⟨pos, hpos, -⟩ := ok_of_spec (lift_seq_spec c2.recv.next seg.seq (by rw [hrecv2]; exact hnext_lt))
       obtain ⟨c3, hc3, hc3eq, -, hwin3⟩ :=
-        arrive_update_window_spec bR bM eR eM c2 pos ack seg.window (by rw [hag2]; exact hwf.send_shift)
+        arrive_update_window_spec bR bM eR eM c2w pos ack seg.window (by dsimp only [c2w]; rw [hag2]; exact hwf.send_shift)
       rw [hpos, bind_ok, hc3]
-      exact ⟨c3, rfl, hc3eq, hwin3 (by rw [hwin2]; exact hwf.send_win)⟩
+      exact ⟨c3, rfl, hc3eq, hwin3 (by dsimp only [c2w]; rw [hwin2]; exact hwf.send_win)⟩
     · simp only [huw, Bool.false_eq_true, ↓reduceIte]
-      exact ⟨c2, rfl, rfl, by rw [hwin2]; exact hwf.send_win⟩
+      exact ⟨c2w, rfl, rfl, by dsimp only [c2w]; rw [hwin2]; exact hwf.send_win⟩
   obtain ⟨c3, hc3, hc3eq, hwin3⟩ := hstep3
   rw [hc3, bind_ok, alive_idle_on_spec, bind_ok]
   have hafter_c4 : ∀ (c4 : conn.Conn B E),
@@ -1806,12 +1822,12 @@ private theorem arrive_ack_after_step2_spec {B E : Type}
         sack_cap := by rw [hc5eq, hc4eq, hc3eq, hcap2]; exact hwf.sack_cap
         early_cap := by rw [hc5eq, hc4eq, hc3eq, hrecv2]; exact hwf.early_cap
         early_inv := by rw [hc5eq, hc4eq, hc3eq, hrecv2]; exact hwf.early_inv
-        send_cycle := by rw [hsend_same, hc3eq, hiss2]; exact hwf.send_cycle
-        send_iss_una := by rw [hsend_same, hc3eq]; dsimp only; rw [hiss2]; have := hwf.send_iss_una; omega
-        send_una_nxt := by rw [hsend_same, hc3eq]; exact hunanxt2
-        send_nxt_max := by rw [hsend_same, hc3eq]; exact hnxtmax2
-        send_max_lim := by rw [hsend_same, hc3eq, hmax2]; exact hwf.send_max_lim
-        send_span := by rw [hsend_same, hc3eq]; dsimp only; rw [hmax2]; have := hwf.send_span; omega
+        send_cycle := by rw [hsend_same, hc3eq]; dsimp only [c2w]; rw [hiss2]; exact hwf.send_cycle
+        send_iss_una := by rw [hsend_same, hc3eq]; dsimp only [c2w]; rw [hiss2]; have := hwf.send_iss_una; omega
+        send_una_nxt := by rw [hsend_same, hc3eq]; dsimp only [c2w]; exact hunanxt2
+        send_nxt_max := by rw [hsend_same, hc3eq]; dsimp only [c2w]; exact hnxtmax2
+        send_max_lim := by rw [hsend_same, hc3eq]; dsimp only [c2w]; rw [hmax2]; exact hwf.send_max_lim
+        send_span := by rw [hsend_same, hc3eq]; dsimp only [c2w]; rw [hmax2]; have := hwf.send_span; omega
         send_win := by rw [hsend_same]; exact hwin3
         send_max_win := by rw [hsend_same, hc3eq, hmw2]; exact hmw_lt
         send_shift := by rw [hc5eq, hc4eq, hc3eq, hag2]; exact hwf.send_shift
@@ -1945,6 +1961,10 @@ theorem arrive_ack_open_spec {B E : Type}
       SackColdSync c1 →
       c1.timers.ack = c.timers.ack → c1.timers.time_wait = c.timers.time_wait →
       c1.timers.persist = c.timers.persist → c1.timers.idle = c.timers.idle →
+      (c1.timers.wake.val =
+        min c1.timers.retransmit.val
+          (min c1.timers.ack.val (min c1.timers.time_wait.val (min c1.timers.persist.val c1.timers.idle.val))) ∨
+       c1.timers = c.timers) →
       c1.agreed.ecn = e1 → c1.send.una.val ≤ ack.val → ack.val ≤ c1.send.max.val →
       ∃ c2, arrive.Conn.advance_una_inner bR bM eR eM
           { c1 with agreed := { c1.agreed with ecn := e1 } } ack seg.stamps eb = ok c2 ∧
@@ -1970,7 +1990,7 @@ theorem arrive_ack_open_spec {B E : Type}
           min c2.timers.retransmit.val
             (min c2.timers.ack.val (min c2.timers.time_wait.val (min c2.timers.persist.val c2.timers.idle.val))) ∨
          c2.timers = c.timers) := by
-    intro c1 e1 eb hc1eq hcg1 hdef1 hsync1 hack1 htw1 hper1 hidle1 he1 hack_lo hack_hi
+    intro c1 e1 eb hc1eq hcg1 hdef1 hsync1 hack1 htw1 hper1 hidle1 hwake1 he1 hack_lo hack_hi
     have heta : ({ c1 with agreed := { c1.agreed with ecn := e1 } } : conn.Conn B E) = c1 := by
       have : ({ c1.agreed with ecn := e1 } : conn.Agreed) = c1.agreed := by rw [← he1]
       rw [this]
@@ -1983,7 +2003,7 @@ theorem arrive_ack_open_spec {B E : Type}
     have hc1_rtt : c1.rtt = c.rtt := by rw [hc1eq]
     have hc1_rtt_cfg : c1.rtt_config = c.rtt_config := by rw [hc1eq]
     obtain ⟨c2, hc2, hc2eq, hnxt2, hwf2, hst2, -, -, hinv2, hcap2, hsync2, hrtt2, hcg2,
-      hdef2, -, hack2, htw2, hper2, hidle2, hwake2, -, -⟩ :=
+      hdef2, -, hack2, htw2, hper2, hidle2, hwake2⟩ :=
       arrive_advance_una_inner_spec lwB lwE c1 ack seg.stamps eb
         (by rw [hc1_send]; exact hwf.wf_tx)
         (by unfold SackBoardInv; rw [hc1_sacked, hc1_send]; exact hwf.sack_inv)
@@ -2007,11 +2027,13 @@ theorem arrive_ack_open_spec {B E : Type}
       by rw [hc2eq, hc1_rtt_cfg], hrtt2, hcg2 hcg1,
       by unfold TxChecksumAndMtuOk; rw [hc2eq, hc1eq]; exact hwf.tx_cache,
       by rw [hdef2, hdef1], by rw [hack2, hack1], by rw [htw2, htw1],
-      by rw [hper2, hper1], by rw [hidle2, hidle1], Or.inl hwake2⟩
+      by rw [hper2, hper1], by rw [hidle2, hidle1],
+      hwake2.elim Or.inl (fun h => by rw [h]; exact hwake1)⟩
   have hrun_bad :
       ∃ st c',
-        ok (arrive.Step.Drop, { c with ack_owed := true }) = ok (st, c') ∧ ArriveAckOpenPost lwB lwE c st c' :=
-    ⟨.Drop, { c with ack_owed := true }, rfl, Or.inr rfl,
+        ok (arrive.Step.Drop, { c with ack_owed := true, has_rx_ack_window := true, last_rx_ack_window := seg.window }) = ok (st, c') ∧
+        ArriveAckOpenPost lwB lwE c st c' :=
+    ⟨.Drop, { c with ack_owed := true, has_rx_ack_window := true, last_rx_ack_window := seg.window }, rfl, Or.inr rfl,
       openRowWf_with_meta hwf rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl,
       fun _ => rfl, rfl, rfl, rfl, rfl, Or.inr rfl⟩
@@ -2031,14 +2053,15 @@ theorem arrive_ack_open_spec {B E : Type}
       ∃ st c',
         (do
           let self2 ←
-            if ((ack = c1.send.una) && (seg.text = 0#usize)) && (c1.send.max > c1.send.una) then
+            if (((ack = c1.send.una) && (seg.text = 0#usize)) && (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (c1.send.max > c1.send.una) then
               arrive.Conn.duplicate bR bM eR eM c1 seg.window
             else ok c1
           let self3 ←
             if (c1.send.una <= ack) && (ack <= self2.send.max) then do
               let i2 ← seq.lift_seq self2.recv.next seg.seq
-              arrive.Conn.update_window bR bM eR eM self2 i2 ack seg.window
-            else ok self2
+              arrive.Conn.update_window bR bM eR eM
+                { self2 with has_rx_ack_window := true, last_rx_ack_window := seg.window } i2 ack seg.window
+            else ok { self2 with has_rx_ack_window := true, last_rx_ack_window := seg.window }
           let b4 ← alive.Conn.idle_on bR bM eR eM self3
           let self4 ← if b4 then alive.Conn.idle_acked bR bM eR eM self3 else ok self3
           arrive.Conn.after_ack bR bM eR eM self4) = ok (st, c') ∧ ArriveAckOpenPost lwB lwE c st c' := by
@@ -2050,7 +2073,7 @@ theorem arrive_ack_open_spec {B E : Type}
     have hc1_sacked : c1.sacked = c.sacked := by rw [hc1eq]
     have hc1_rtt : c1.rtt = c.rtt := by rw [hc1eq]
     have hc1_rtt_cfg : c1.rtt_config = c.rtt_config := by rw [hc1eq]
-    by_cases hdup : (((ack = c1.send.una) && (seg.text = 0#usize)) && (c1.send.max > c1.send.una)) = true
+    by_cases hdup : ((((ack = c1.send.una) && (seg.text = 0#usize)) && (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (c1.send.max > c1.send.una)) = true
     · simp only [hdup, ↓reduceIte]
       simp only [Bool.and_eq_true, decide_eq_true_eq] at hdup
       have hgt_max : c1.send.una.val < c1.send.max.val := hdup.2
@@ -2125,7 +2148,7 @@ theorem arrive_ack_open_spec {B E : Type}
               obtain ⟨c2, hc2, hwf_tx2, hst_tx2, hinv2, hcap2, hsync2, hiss2, huna2, hunanxt2, hnxtmax2, hmax2,
                 hwin2, hmw2, hfin2, hrecv2, hag2, hst2, hrst2, howes2, hacko2, hgen2, hends2, hnow2, hrep2,
                 htsr2, hlas2, hrttcfg2, hrttb2, hcg2, htxc2, hdef2, hacktm2, htwtm2, hpertm2, hidletm2, hwaketm2⟩ :=
-                hrun_adv c1 _ _ hc1eq hcg1 hdef1 hsync1 hack1 htw1 hper1 hidle1 he1 (Nat.le_of_lt hadv.1) hadv.2;
+                hrun_adv c1 _ _ hc1eq hcg1 hdef1 hsync1 hack1 htw1 hper1 hidle1 hwake1 he1 (Nat.le_of_lt hadv.1) hadv.2;
               rw [hc2, bind_ok];
               exact arrive_ack_after_step2_spec lwB lwE c c2 seg ack mw c1.send.una hwf hmw_lt
                 hwf_tx2 hst_tx2 hinv2 hcap2 hsync2 hiss2 huna2 hunanxt2 hnxtmax2 hmax2
@@ -2147,8 +2170,9 @@ private theorem arrive_open_general_post_ts_spec {B E : Type}
     ∃ c',
       (do
         let b3 ← arrive.has seg.flags arrive.SYN
-        if b3 then
-          let (s1, b4) ← match c0.state with
+        if b3 then do
+          let self2 ← arrive.Conn.note_rx_ack_window bR bM eR eM c0 seg
+          let (s1, b4) ← match self2.state with
             | conn.State.Closed => ok (conn.State.Closed, false)
             | conn.State.Listen => ok (conn.State.Listen, false)
             | conn.State.SynSent => ok (conn.State.SynSent, false)
@@ -2160,16 +2184,16 @@ private theorem arrive_open_general_post_ts_spec {B E : Type}
             | conn.State.Closing => ok (conn.State.Closing, false)
             | conn.State.LastAck => ok (conn.State.LastAck, false)
             | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-          let (o, b5) ← match c0.opened with
+          let (o, b5) ← match self2.opened with
             | conn.Opened.Active => ok (conn.Opened.Active, false)
             | conn.Opened.Passive => ok (conn.Opened.Passive, true)
           if b4 && b5 then do
-            let self2 ← arrive.Conn.listen_again bR bM eR eM { c0 with state := s1, opened := o }
-            ok (arrive.Reply.None, self2)
+            let self3 ← arrive.Conn.listen_again bR bM eR eM { self2 with state := s1, opened := o }
+            ok (arrive.Reply.None, self3)
           else do
-            let self2 ← conn.Conn.owe_challenge_ack bR bM eR eM { c0 with state := s1, opened := o }
-            if self2.ack_owed then ok (arrive.Reply.None, { self2 with owes := true })
-            else ok (arrive.Reply.None, self2)
+            let self3 ← conn.Conn.owe_challenge_ack bR bM eR eM { self2 with state := s1, opened := o }
+            if self3.ack_owed then ok (arrive.Reply.None, { self3 with owes := true })
+            else ok (arrive.Reply.None, self3)
         else
           let b4 ← arrive.has seg.flags arrive.ACK
           if b4 then do
@@ -2232,40 +2256,47 @@ private theorem arrive_open_general_post_ts_spec {B E : Type}
   rw [arrive_has_spec, bind_ok]
   by_cases hsyn : ((seg.flags &&& arrive.SYN) != 0#u8) = true
   · simp only [hsyn, ↓reduceIte]
-    have hsyn_body : ∀ (s : conn.State) (op : conn.Opened), s = c0.state → op = c0.opened →
+    obtain ⟨c0w, hc0w, hc0weq⟩ := arrive_note_rx_ack_window_spec bR bM eR eM c0 seg
+    rw [hc0w, bind_ok]
+    have hwf0w : OpenRowWf lwB lwE c0w :=
+      openRowWf_with_meta hwf0 (by rw [hc0weq]) (by rw [hc0weq]) (by rw [hc0weq]) (by rw [hc0weq])
+        (by rw [hc0weq]) (by rw [hc0weq]) (by rw [hc0weq]) (by rw [hc0weq]) (by rw [hc0weq])
+        (by rw [hc0weq]) (by rw [hc0weq]) (by rw [hc0weq]) (by rw [hc0weq])
+    have hsyn_body : ∀ (s : conn.State) (op : conn.Opened), s = c0w.state → op = c0w.opened →
         ∃ c',
           (do
-            let self1 ← conn.Conn.owe_challenge_ack bR bM eR eM { c0 with state := s, opened := op }
+            let self1 ← conn.Conn.owe_challenge_ack bR bM eR eM { c0w with state := s, opened := op }
             if self1.ack_owed then ok (arrive.Reply.None, { self1 with owes := true })
             else ok (arrive.Reply.None, self1)) = ok (.None, c') ∧
           OpenArrivePost lwB lwE c0 c' ∧ c'.now = c0.now := by
       intro s op hs hop
-      have heta : ({ c0 with state := s, opened := op } : conn.Conn B E) = c0 := by rw [hs, hop]
+      have heta : ({ c0w with state := s, opened := op } : conn.Conn B E) = c0w := by rw [hs, hop]
       rw [heta]
-      obtain ⟨c1, hc1, hc1eq, hack1⟩ := conn_owe_challenge_ack_spec bR bM eR eM c0
+      obtain ⟨c1, hc1, hc1eq, hack1⟩ := conn_owe_challenge_ack_spec bR bM eR eM c0w
       rw [hc1, bind_ok]
       have hopen1 : OpenRowWf lwB lwE c1 :=
-        openRowWf_with_meta hwf0 (by rw [hc1eq]) (by rw [hc1eq]) (by rw [hc1eq]) (by rw [hc1eq])
+        openRowWf_with_meta hwf0w (by rw [hc1eq]) (by rw [hc1eq]) (by rw [hc1eq]) (by rw [hc1eq])
           (by rw [hc1eq]) (by rw [hc1eq]) (by rw [hc1eq]) (by rw [hc1eq]) (by rw [hc1eq])
           (by rw [hc1eq]) (by rw [hc1eq]) (by rw [hc1eq]) (by rw [hc1eq])
       by_cases ha : c1.ack_owed = true
       · simp only [ha, ↓reduceIte]
-        exact ⟨_, rfl, ⟨hopen1.wf_tx, hopen1.wf_rx, by rw [hc1eq], by rw [hc1eq], by rw [hc1eq],
-          by rw [hc1eq], hopen1.sack_sync, hopen1.rtt_cfg, hopen1.rtt_b, by rw [hc1eq], by rw [hc1eq],
-          fun h => by rw [hc1eq]; exact h,
+        exact ⟨_, rfl, ⟨hopen1.wf_tx, hopen1.wf_rx, by rw [hc1eq, hc0weq], by rw [hc1eq, hc0weq], by rw [hc1eq, hc0weq],
+          by rw [hc1eq, hc0weq], hopen1.sack_sync, hopen1.rtt_cfg, hopen1.rtt_b, by rw [hc1eq, hc0weq], by rw [hc1eq, hc0weq],
+          fun h => by rw [hc1eq, hc0weq]; exact h,
           Or.inr ⟨openRowWf_with_meta hopen1 rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl,
-            by rw [hc1eq], fun _ => rfl, Or.inr (by rw [hc1eq])⟩⟩, by rw [hc1eq]⟩
+            by rw [hc1eq, hc0weq], fun _ => rfl, Or.inr (by rw [hc1eq, hc0weq])⟩⟩, by rw [hc1eq, hc0weq]⟩
       · simp only [ha, Bool.false_eq_true, ↓reduceIte]
-        exact ⟨c1, rfl, ⟨hopen1.wf_tx, hopen1.wf_rx, by rw [hc1eq], by rw [hc1eq], by rw [hc1eq],
-          by rw [hc1eq], hopen1.sack_sync, hopen1.rtt_cfg, hopen1.rtt_b, by rw [hc1eq], by rw [hc1eq],
-          fun h => by rw [hc1eq]; exact h,
-          Or.inr ⟨hopen1, by rw [hc1eq], hack1, Or.inr (by rw [hc1eq])⟩⟩, by rw [hc1eq]⟩
-    have hos := hwf0.open_state
-    cases hs : c0.state with
+        exact ⟨c1, rfl, ⟨hopen1.wf_tx, hopen1.wf_rx, by rw [hc1eq, hc0weq], by rw [hc1eq, hc0weq], by rw [hc1eq, hc0weq],
+          by rw [hc1eq, hc0weq], hopen1.sack_sync, hopen1.rtt_cfg, hopen1.rtt_b, by rw [hc1eq, hc0weq], by rw [hc1eq, hc0weq],
+          fun h => by rw [hc1eq, hc0weq]; exact h,
+          Or.inr ⟨hopen1, by rw [hc1eq, hc0weq], fun h => hack1 (by rw [hc0weq]; exact h), Or.inr (by rw [hc1eq, hc0weq])⟩⟩,
+          by rw [hc1eq, hc0weq]⟩
+    have hos := hwf0w.open_state
+    cases hs : c0w.state with
     | Closed | Listen | SynSent | SynReceived | Closing | LastAck | TimeWait =>
       simp [IsOpenDataState, hs] at hos
     | Established | FinWait1 | FinWait2 | CloseWait =>
-      cases hop : c0.opened <;>
+      cases hop : c0w.opened <;>
         (simp only [bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte];
          exact hsyn_body _ _ hs.symm hop.symm)
   · simp only [hsyn, Bool.false_eq_true, ↓reduceIte, arrive_has_spec, bind_ok]
@@ -2422,61 +2453,78 @@ theorem arrive_open_general_nofin_spec {B E : Type}
       (by rw [hrwinv]; exact hwf.recv_win) (by omega))
   rw [hlen, bind_ok, hpaws, bind_ok, hrwin, bind_ok, hacc, bind_ok]
   by_cases hrej : (paws || ¬ acc) = true
-  · simp only [hrej, ↓reduceIte, arrive_has_spec, bind_ok]
+  · simp only [hrej, ↓reduceIte]
+    obtain ⟨cw, hcw, hcweq⟩ := arrive_note_rx_ack_window_spec bR bM eR eM c seg
+    rw [hcw, bind_ok, arrive_has_spec, bind_ok]
+    have hwf_w : OpenRowWf lwB lwE cw :=
+      openRowWf_with_meta hwf (by rw [hcweq]) (by rw [hcweq]) (by rw [hcweq]) (by rw [hcweq])
+        (by rw [hcweq]) (by rw [hcweq]) (by rw [hcweq]) (by rw [hcweq]) (by rw [hcweq])
+        (by rw [hcweq]) (by rw [hcweq]) (by rw [hcweq]) (by rw [hcweq])
     by_cases hrst : ((seg.flags &&& arrive.RST) != 0#u8) = true
     · simp only [hrst, ↓reduceIte]
-      exact ⟨c, rfl, ⟨hwf.wf_tx, hwf.wf_rx, rfl, rfl, rfl, rfl, hwf.sack_sync,
-        hwf.rtt_cfg, hwf.rtt_b, rfl, rfl, fun h => h, Or.inr ⟨hwf, rfl, fun h => h, Or.inr rfl⟩⟩, rfl⟩
+      exact ⟨cw, rfl, ⟨hwf_w.wf_tx, hwf_w.wf_rx, by rw [hcweq], by rw [hcweq], by rw [hcweq], by rw [hcweq],
+        hwf_w.sack_sync, hwf_w.rtt_cfg, hwf_w.rtt_b, by rw [hcweq], by rw [hcweq],
+        fun h => by rw [hcweq]; exact h,
+        Or.inr ⟨hwf_w, by rw [hcweq], fun h => by rw [hcweq]; exact h, Or.inr (by rw [hcweq])⟩⟩, by rw [hcweq]⟩
     · simp only [hrst, Bool.false_eq_true, ↓reduceIte]
       by_cases hp : paws = true
       · simp only [hp, ↓reduceIte]
-        exact ⟨_, rfl, ⟨hwf.wf_tx, hwf.wf_rx, rfl, rfl, rfl, rfl, hwf.sack_sync,
-          hwf.rtt_cfg, hwf.rtt_b, rfl, rfl, fun h => h,
-          Or.inr ⟨openRowWf_with_meta hwf rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl,
-            rfl, fun _ => rfl, Or.inr rfl⟩⟩, rfl⟩
+        exact ⟨_, rfl, ⟨hwf_w.wf_tx, hwf_w.wf_rx, by rw [hcweq], by rw [hcweq], by rw [hcweq], by rw [hcweq],
+          hwf_w.sack_sync, hwf_w.rtt_cfg, hwf_w.rtt_b, by rw [hcweq], by rw [hcweq],
+          fun h => by rw [hcweq]; exact h,
+          Or.inr ⟨openRowWf_with_meta hwf_w rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl,
+            by rw [hcweq], fun _ => rfl, Or.inr (by rw [hcweq])⟩⟩, by rw [hcweq]⟩
       · simp only [hp, Bool.false_eq_true, ↓reduceIte]
-        rw [arrive_time_wait_again_ne_spec bR bM eR eM { c with owes := true, ack_owed := true } _ _ _
-          (open_ne_tw hwf.open_state), bind_ok]
-        exact ⟨_, rfl, ⟨hwf.wf_tx, hwf.wf_rx, rfl, rfl, rfl, rfl, hwf.sack_sync,
-          hwf.rtt_cfg, hwf.rtt_b, rfl, rfl, fun h => h,
-          Or.inr ⟨openRowWf_with_meta hwf rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl,
-            rfl, fun _ => rfl, Or.inr rfl⟩⟩, rfl⟩
+        rw [arrive_time_wait_again_ne_spec bR bM eR eM { cw with owes := true, ack_owed := true } _ _ _
+          (open_ne_tw hwf_w.open_state), bind_ok]
+        exact ⟨_, rfl, ⟨hwf_w.wf_tx, hwf_w.wf_rx, by rw [hcweq], by rw [hcweq], by rw [hcweq], by rw [hcweq],
+          hwf_w.sack_sync, hwf_w.rtt_cfg, hwf_w.rtt_b, by rw [hcweq], by rw [hcweq],
+          fun h => by rw [hcweq]; exact h,
+          Or.inr ⟨openRowWf_with_meta hwf_w rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl,
+            by rw [hcweq], fun _ => rfl, Or.inr (by rw [hcweq])⟩⟩, by rw [hcweq]⟩
   · simp only [hrej, Bool.false_eq_true, ↓reduceIte]
     rw [arrive_has_spec, bind_ok]
     by_cases hrst : ((seg.flags &&& arrive.RST) != 0#u8) = true
     · simp only [hrst, ↓reduceIte]
+      obtain ⟨cw, hcw, hcweq⟩ := arrive_note_rx_ack_window_spec bR bM eR eM c seg
+      rw [hcw, bind_ok]
+      have hwf_w : OpenRowWf lwB lwE cw :=
+        openRowWf_with_meta hwf (by rw [hcweq]) (by rw [hcweq]) (by rw [hcweq]) (by rw [hcweq])
+          (by rw [hcweq]) (by rw [hcweq]) (by rw [hcweq]) (by rw [hcweq]) (by rw [hcweq])
+          (by rw [hcweq]) (by rw [hcweq]) (by rw [hcweq]) (by rw [hcweq])
       unfold arrive.Conn.arrive_reset
-      obtain ⟨pos, hpos, -⟩ := ok_of_spec (lift_seq_spec c.recv.next seg.seq hnext_lt)
+      obtain ⟨pos, hpos, -⟩ := ok_of_spec (lift_seq_spec cw.recv.next seg.seq (by rw [hcweq]; exact hnext_lt))
       rw [hpos, bind_ok]
-      by_cases heq : pos = c.recv.next
+      by_cases heq : pos = cw.recv.next
       · simp only [heq, ↓reduceIte]
         obtain ⟨c1, hc1, hst1, hack1, hsack1, hrep1, hwf_tx1, hwf_rx1, htxst1, hrxst1, her1, hsr1,
           hrtt_c1, hrtt_b1, hgen1, hends1, hnow1⟩ :=
-          arrive_reset_sync_full_spec lwB lwE c (open_ne_synr hwf.open_state) hwf.wf_tx hwf.wf_rx
+          arrive_reset_sync_full_spec lwB lwE cw (open_ne_synr hwf_w.open_state) hwf_w.wf_tx hwf_w.wf_rx
         rw [hc1, bind_ok, hack1]
         simp only [Bool.false_eq_true, ↓reduceIte]
-        exact ⟨c1, rfl, ⟨hwf_tx1, hwf_rx1, by rw [htxst1], by rw [hrxst1], by rw [her1], by rw [hsr1],
-          fun _ => hsack1, by rw [hrtt_c1]; exact hwf.rtt_cfg, by rw [hrtt_b1]; exact hwf.rtt_b,
-          hgen1, hends1, fun _ => hrep1, Or.inl hst1⟩, hnow1⟩
+        exact ⟨c1, rfl, ⟨hwf_tx1, hwf_rx1, by rw [htxst1, hcweq], by rw [hrxst1, hcweq], by rw [her1, hcweq], by rw [hsr1, hcweq],
+          fun _ => hsack1, by rw [hrtt_c1, hcweq]; exact hwf.rtt_cfg, by rw [hrtt_b1, hcweq]; exact hwf.rtt_b,
+          by rw [hgen1, hcweq], by rw [hends1, hcweq], fun _ => hrep1, Or.inl hst1⟩, by rw [hnow1, hcweq]⟩
       · simp only [heq, ↓reduceIte]
-        obtain ⟨c1, hc1, hc1eq, hack1⟩ := conn_owe_challenge_ack_spec bR bM eR eM c
+        obtain ⟨c1, hc1, hc1eq, hack1⟩ := conn_owe_challenge_ack_spec bR bM eR eM cw
         rw [hc1, bind_ok]
         have hopen1 : OpenRowWf lwB lwE c1 :=
-          openRowWf_with_meta hwf (by rw [hc1eq]) (by rw [hc1eq]) (by rw [hc1eq]) (by rw [hc1eq])
+          openRowWf_with_meta hwf_w (by rw [hc1eq]) (by rw [hc1eq]) (by rw [hc1eq]) (by rw [hc1eq])
             (by rw [hc1eq]) (by rw [hc1eq]) (by rw [hc1eq]) (by rw [hc1eq]) (by rw [hc1eq])
             (by rw [hc1eq]) (by rw [hc1eq]) (by rw [hc1eq]) (by rw [hc1eq])
         by_cases ha : c1.ack_owed = true
         · simp only [ha, ↓reduceIte]
-          exact ⟨_, rfl, ⟨hopen1.wf_tx, hopen1.wf_rx, by rw [hc1eq], by rw [hc1eq], by rw [hc1eq],
-            by rw [hc1eq], hopen1.sack_sync, hopen1.rtt_cfg, hopen1.rtt_b, by rw [hc1eq], by rw [hc1eq],
-            fun h => by rw [hc1eq]; exact h,
+          exact ⟨_, rfl, ⟨hopen1.wf_tx, hopen1.wf_rx, by rw [hc1eq, hcweq], by rw [hc1eq, hcweq], by rw [hc1eq, hcweq],
+            by rw [hc1eq, hcweq], hopen1.sack_sync, hopen1.rtt_cfg, hopen1.rtt_b, by rw [hc1eq, hcweq], by rw [hc1eq, hcweq],
+            fun h => by rw [hc1eq, hcweq]; exact h,
             Or.inr ⟨openRowWf_with_meta hopen1 rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl,
-              by rw [hc1eq], fun _ => rfl, Or.inr (by rw [hc1eq])⟩⟩, by rw [hc1eq]⟩
+              by rw [hc1eq, hcweq], fun _ => rfl, Or.inr (by rw [hc1eq, hcweq])⟩⟩, by rw [hc1eq, hcweq]⟩
         · simp only [ha, Bool.false_eq_true, ↓reduceIte]
-          exact ⟨c1, rfl, ⟨hopen1.wf_tx, hopen1.wf_rx, by rw [hc1eq], by rw [hc1eq], by rw [hc1eq],
-            by rw [hc1eq], hopen1.sack_sync, hopen1.rtt_cfg, hopen1.rtt_b, by rw [hc1eq], by rw [hc1eq],
-            fun h => by rw [hc1eq]; exact h,
-            Or.inr ⟨hopen1, by rw [hc1eq], hack1, Or.inr (by rw [hc1eq])⟩⟩, by rw [hc1eq]⟩
+          exact ⟨c1, rfl, ⟨hopen1.wf_tx, hopen1.wf_rx, by rw [hc1eq, hcweq], by rw [hc1eq, hcweq], by rw [hc1eq, hcweq],
+            by rw [hc1eq, hcweq], hopen1.sack_sync, hopen1.rtt_cfg, hopen1.rtt_b, by rw [hc1eq, hcweq], by rw [hc1eq, hcweq],
+            fun h => by rw [hc1eq, hcweq]; exact h,
+            Or.inr ⟨hopen1, by rw [hc1eq, hcweq], fun h => hack1 (by rw [hcweq]; exact h), Or.inr (by rw [hc1eq, hcweq])⟩⟩,
+            by rw [hc1eq, hcweq]⟩
     · simp only [hrst, Bool.false_eq_true, ↓reduceIte]
       cases hst_ts : c.agreed.stamps with
       | Off =>
@@ -2518,7 +2566,7 @@ private theorem arrive_open_fast_rx_step {B E : Type}
     (htxt_le_win : seg.text.val ≤ c.recv.edge.val - c.recv.next.val)
     (htxt_le_rm : seg.text.val ≤ (lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val)
     (hmw_lt : mw.val ≤ 1073725440)
-    (hc1eq : c1 = { c with send := { c.send with max_window := mw, window := c1.send.window, wl1 := c1.send.wl1, wl2 := c1.send.wl2 } })
+    (hc1eq : c1 = { c with has_rx_ack_window := true, last_rx_ack_window := seg.window, send := { c.send with max_window := mw, window := c1.send.window, wl1 := c1.send.wl1, wl2 := c1.send.wl2 } })
     (hwin1 : c1.send.window.val ≤ 1073741824)
     (hc2eq : c2 = { c1 with ts_recent := c2.ts_recent, recv_cold := c2.recv_cold }) :
     ∃ (i14 : Usize) (sl : Slice U8) (taken : Usize) (r : ring.Ring B) (i16 : U64) (c3 : conn.Conn B E),
@@ -2542,7 +2590,7 @@ private theorem arrive_open_fast_rx_step {B E : Type}
       (by change i14.val ≤ bytes.length; omega))
   dsimp only at hsl_len
   have hsl_len' : sl.length = seg.text.val := by rw [hsl_len]; omega
-  have hc2_base : c2 = { c with ts_recent := c2.ts_recent, recv_cold := c2.recv_cold, send := { c.send with max_window := mw, window := c1.send.window, wl1 := c1.send.wl1, wl2 := c1.send.wl2 } } := by
+  have hc2_base : c2 = { c with has_rx_ack_window := true, last_rx_ack_window := seg.window, ts_recent := c2.ts_recent, recv_cold := c2.recv_cold, send := { c.send with max_window := mw, window := c1.send.window, wl1 := c1.send.wl1, wl2 := c1.send.wl2 } } := by
     rw [hc2eq, hc1eq]
   have hc2_rx : c2.recv = c.recv := by rw [hc2_base]
   obtain ⟨taken, r, hwr, hwf_r, hcap_r, htv, -, -, -⟩ :=
@@ -2553,7 +2601,7 @@ private theorem arrive_open_fast_rx_step {B E : Type}
       (by rw [u64_scalar_max_val, cast_usize_u64, hc2_rx]; have := open_hi_u64 hwf; rw [u64_max_val] at this; omega))
   let c2' : conn.Conn B E := { c2 with changed := true, recv := { c2.recv with next := i16, buffer := r } }
   obtain ⟨c3, hc3, hc3eq, hack3, -, -, -, -, hwake3, -⟩ := arrive_text_taken_spec bR bM eR eM c2'
-  have hc3_base : c3 = { c with changed := c3.changed, ack_owed := c3.ack_owed, timers := c3.timers, ts_recent := c2.ts_recent, recv_cold := c2.recv_cold, send := { c.send with max_window := mw, window := c1.send.window, wl1 := c1.send.wl1, wl2 := c1.send.wl2 }, recv := { c.recv with next := i16, buffer := r, unacknowledged := c3.recv.unacknowledged } } := by
+  have hc3_base : c3 = { c with changed := c3.changed, ack_owed := c3.ack_owed, has_rx_ack_window := true, last_rx_ack_window := seg.window, timers := c3.timers, ts_recent := c2.ts_recent, recv_cold := c2.recv_cold, send := { c.send with max_window := mw, window := c1.send.window, wl1 := c1.send.wl1, wl2 := c1.send.wl2 }, recv := { c.recv with next := i16, buffer := r, unacknowledged := c3.recv.unacknowledged } } := by
     rw [hc3eq]; dsimp only [c2']; rw [hc2_base]
   have hsl_idx : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8) bytes { start := seg.at, «end» := i14 } = ok sl := by
     rw [Slice.index_SliceIndexRangeUsizeSliceInst]; exact hsl
@@ -2701,12 +2749,12 @@ theorem arrive_open_nofin_spec {B E : Type}
               have hmw : (if offered > c.send.max_window then ok offered else ok c.send.max_window) = ok mw := by
                 by_cases h : offered > c.send.max_window <;> simp only [h, ↓reduceIte, mw]
               have hmw_lt : mw.val ≤ 1073725440 := by dsimp only [mw]; split <;> [exact hoff_lt; exact hwf.send_max_win]
-              set c_mw : conn.Conn B E := { c with send := { c.send with max_window := mw } }
-              have hc_mw_eq : c_mw = { c with send := { c.send with max_window := mw } } := rfl
+              set c_mw : conn.Conn B E := { c with has_rx_ack_window := true, last_rx_ack_window := seg.window, send := { c.send with max_window := mw } }
+              have hc_mw_eq : c_mw = { c with has_rx_ack_window := true, last_rx_ack_window := seg.window, send := { c.send with max_window := mw } } := rfl
               obtain ⟨c1, hc1, hc1eq, -, hwin1⟩ :=
                 arrive_update_window_spec bR bM eR eM c_mw c.recv.next c.send.una seg.window hwf.send_shift
               have hwin1_le : c1.send.window.val ≤ 1073741824 := hwin1 (by rw [hc_mw_eq]; exact hwf.send_win)
-              have hc1eq' : c1 = { c with send := { c.send with max_window := mw, window := c1.send.window, wl1 := c1.send.wl1, wl2 := c1.send.wl2 } } := by
+              have hc1eq' : c1 = { c with has_rx_ack_window := true, last_rx_ack_window := seg.window, send := { c.send with max_window := mw, window := c1.send.window, wl1 := c1.send.wl1, wl2 := c1.send.wl2 } } := by
                 rw [hc1eq, hc_mw_eq]
               rw [hoff, bind_ok, hmw, bind_ok]
               dsimp only [c_mw] at hc1
@@ -2808,10 +2856,10 @@ theorem arrive_open_nofin_spec {B E : Type}
               have hmw : (if offered > c.send.max_window then ok offered else ok c.send.max_window) = ok mw := by
                 by_cases h : offered > c.send.max_window <;> simp only [h, ↓reduceIte, mw]
               have hmw_lt : mw.val ≤ 1073725440 := by dsimp only [mw]; split <;> [exact hoff_lt; exact hwf.send_max_win]
-              set c_mw : conn.Conn B E := { c with send := { c.send with max_window := mw } }
-              have hc_mw_eq : c_mw = { c with send := { c.send with max_window := mw } } := rfl
+              set c_mw : conn.Conn B E := { c with has_rx_ack_window := true, last_rx_ack_window := seg.window, send := { c.send with max_window := mw } }
+              have hc_mw_eq : c_mw = { c with has_rx_ack_window := true, last_rx_ack_window := seg.window, send := { c.send with max_window := mw } } := rfl
               obtain ⟨c1, hc1, hc1eq, hnxt1, hwf_tx1, hst_tx1, -, -, hinv1, hcap1, hsync1, hrtt1, hcg1,
-                hdef1, -, -, -, -, -, hwake1, -, -⟩ :=
+                hdef1, -, -, -, -, -, hwake1⟩ :=
                 arrive_advance_una_spec lwB lwE c_mw ack seg.stamps
                   (by rw [hc_mw_eq]; exact hwf.wf_tx)
                   (by unfold SackBoardInv; rw [hc_mw_eq]; exact hwf.sack_inv)
@@ -2871,7 +2919,8 @@ theorem arrive_open_nofin_spec {B E : Type}
                    fun h => by rw [hc3eq, hc2eq, hc1eq, hc_mw_eq]; exact h,
                    Or.inr ⟨hwf3, by rw [hc3eq, hc2eq, hdef1, hc_mw_eq],
                      fun h => by rw [hc3eq, hc2eq, hc1eq, hc_mw_eq]; exact h,
-                     Or.inl (by rw [hc3eq, hc2eq]; exact hwake1)⟩⟩,
+                     hwake1.elim (fun h => Or.inl (by rw [hc3eq, hc2eq]; exact h))
+                       (fun h => Or.inr (by rw [hc3eq, hc2eq, h, hc_mw_eq]))⟩⟩,
                   by rw [hc3eq, hc2eq, hc1eq, hc_mw_eq]⟩
               cases seg.stamps with
               | none =>
@@ -3615,7 +3664,7 @@ private theorem tcp_take_fast_rx_data_spec {M Bf Rn Rw Ow : Type}
     (htxt_le_win : text.val ≤ row.recv.edge.val - row.recv.next.val)
     (htxt_le_rm : text.val ≤ ((bufLaw laws).view row.recv.buffer.storage).length - row.recv.buffer.len.val)
     (hnxt_lt61 : row.recv.next.val < 2 ^ 61)
-    (hrow1eq : row1 = { row with now := rnow, send := { row.send with max_window := mw, window := row1.send.window, wl1 := row1.send.wl1, wl2 := row1.send.wl2 }, recv := { row.recv with buffer := r_buf } })
+    (hrow1eq : row1 = { row with has_rx_ack_window := row1.has_rx_ack_window, last_rx_ack_window := row1.last_rx_ack_window, now := rnow, send := { row.send with max_window := mw, window := row1.send.window, wl1 := row1.send.wl1, wl2 := row1.send.wl2 }, recv := { row.recv with buffer := r_buf } })
     (hwin1_le : row1.send.window.val ≤ 1073741824)
     (hrow2eq : row2 = { row1 with ts_recent := row2.ts_recent, recv_cold := row2.recv_cold }) :
     ∃ (i38 : Usize) (i39 : U64) (row3 : conn.Conn Bf Rn),
@@ -3628,7 +3677,7 @@ private theorem tcp_take_fast_rx_data_spec {M Bf Rn Rw Ow : Type}
       OpenArrivePost (bufLaw laws) (runsLaw laws) row row3 ∧
       row3.now.val = max (max now.val s.clock.val) row.now.val ∧
       row3.reports.pending = row.reports.pending := by
-  have hr2_base : row2 = { row with now := rnow, ts_recent := row2.ts_recent, recv_cold := row2.recv_cold, send := { row.send with max_window := mw, window := row1.send.window, wl1 := row1.send.wl1, wl2 := row1.send.wl2 }, recv := { row.recv with buffer := r_buf } } := by
+  have hr2_base : row2 = { row with has_rx_ack_window := row1.has_rx_ack_window, last_rx_ack_window := row1.last_rx_ack_window, now := rnow, ts_recent := row2.ts_recent, recv_cold := row2.recv_cold, send := { row.send with max_window := mw, window := row1.send.window, wl1 := row1.send.wl1, wl2 := row1.send.wl2 }, recv := { row.recv with buffer := r_buf } } := by
     rw [hrow2eq, hrow1eq]
   have hr2_rx : row2.recv = { row.recv with buffer := r_buf } := by rw [hr2_base]
   have hlen2_eq : row2.recv.buffer.len = row.recv.buffer.len := by rw [hr2_rx]; exact hlen_r
@@ -3652,7 +3701,7 @@ private theorem tcp_take_fast_rx_data_spec {M Bf Rn Rw Ow : Type}
   obtain ⟨row3, hrow3, hrow3eq, hack3, -, -, -, -, hwake3, -⟩ := arrive_text_taken_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row2'
-  have hr3_base : row3 = { row with now := rnow, changed := row3.changed, ack_owed := row3.ack_owed, timers := row3.timers, ts_recent := row2.ts_recent, recv_cold := row2.recv_cold, send := { row.send with max_window := mw, window := row1.send.window, wl1 := row1.send.wl1, wl2 := row1.send.wl2 }, recv := { row.recv with next := i39, buffer := { r_buf with len := i38 }, unacknowledged := row3.recv.unacknowledged } } := by
+  have hr3_base : row3 = { row with has_rx_ack_window := row1.has_rx_ack_window, last_rx_ack_window := row1.last_rx_ack_window, now := rnow, changed := row3.changed, ack_owed := row3.ack_owed, timers := row3.timers, ts_recent := row2.ts_recent, recv_cold := row2.recv_cold, send := { row.send with max_window := mw, window := row1.send.window, wl1 := row1.send.wl1, wl2 := row1.send.wl2 }, recv := { row.recv with next := i39, buffer := { r_buf with len := i38 }, unacknowledged := row3.recv.unacknowledged } } := by
     rw [hrow3eq]; dsimp only [row2']; rw [hr2_base]
   have hr3_wf : OpenRowWf (bufLaw laws) (runsLaw laws) row3 :=
     { open_state := by rw [hr3_base]; exact hwf.open_state
@@ -3706,7 +3755,7 @@ private theorem tcp_take_fast_ack_post_spec {M Bf Rn Rw Ow : Type}
     (hrnowv : rnow.val = max (max now.val s.clock.val) row.now.val)
     (hmw_lt : mw.val ≤ 1073725440)
     (hack_lo : row.send.una.val < ack.val) (hack_hi : ack.val ≤ row.send.max.val)
-    (hrow0_eq : row0 = { row with now := rnow, send := { row.send with max_window := mw } })
+    (hrow0_eq : row0 = { row with has_rx_ack_window := row0.has_rx_ack_window, last_rx_ack_window := row0.last_rx_ack_window, now := rnow, send := { row.send with max_window := mw } })
     (hrow1eq : row1 = { row0 with changed := true, send := { row0.send with una := ack, next := row1.send.next, buffer := row1.send.buffer }, sacked := row1.sacked, congestion := row1.congestion, rtt := row1.rtt, retrans := row1.retrans, karn := row1.karn, timers := row1.timers, resend := row1.resend, outstanding_since := row1.outstanding_since, cold_mask := row1.cold_mask, reopen := row1.reopen, send_cold := row1.send_cold, cc := { row0.cc with cubic := row1.cc.cubic } })
     (hnxt1 : row1.send.next.val = max row0.send.next.val ack.val)
     (hwf_tx1 : RingWf (bufLaw laws) row1.send.buffer)
@@ -3717,7 +3766,7 @@ private theorem tcp_take_fast_ack_post_spec {M Bf Rn Rw Ow : Type}
     (hrtt1 : (RttProofs.tcp row1.rtt).Bounded)
     (hcg1 : CongestionWf row0.congestion row0.cc.cubic → CongestionWf row1.congestion row1.cc.cubic)
     (hdef1 : (row1.cold_mask.val &&& conn.COLD_DEFERRED.val) = (row0.cold_mask.val &&& conn.COLD_DEFERRED.val))
-    (hwake1 : row1.timers.wake.val = min row1.timers.retransmit.val (min row1.timers.ack.val (min row1.timers.time_wait.val (min row1.timers.persist.val row1.timers.idle.val))))
+    (hwake1 : row1.timers.wake.val = min row1.timers.retransmit.val (min row1.timers.ack.val (min row1.timers.time_wait.val (min row1.timers.persist.val row1.timers.idle.val))) ∨ row1.timers = row0.timers)
     (hrow2eq : row2 = { row1 with send := { row1.send with window := row2.send.window, wl1 := row2.send.wl1, wl2 := row2.send.wl2 } })
     (hwin2_le : row2.send.window.val ≤ 1073741824)
     (hrow3eq : row3 = { row2 with ts_recent := row3.ts_recent, recv_cold := row3.recv_cold }) :
@@ -3759,7 +3808,8 @@ private theorem tcp_take_fast_ack_post_spec {M Bf Rn Rw Ow : Type}
     fun h => by rw [hrow3eq, hrow2eq, hrow1eq, hrow0_eq]; exact h,
     Or.inr ⟨hr3_wf, by rw [hrow3eq, hrow2eq, hdef1, hrow0_eq],
       fun h => by rw [hrow3eq, hrow2eq, hrow1eq, hrow0_eq]; exact h,
-      Or.inl (by rw [hrow3eq, hrow2eq]; exact hwake1)⟩⟩,
+      hwake1.elim (fun h => Or.inl (by rw [hrow3eq, hrow2eq]; exact h))
+        (fun h => Or.inr (by rw [hrow3eq, hrow2eq, h, hrow0_eq]))⟩⟩,
     by rw [hrow3eq, hrow2eq, hrow1eq, hrow0_eq]; exact hrnowv,
     by rw [hrow3eq, hrow2eq, hrow1eq, hrow0_eq]⟩
 
@@ -4173,8 +4223,8 @@ theorem tcp_take_phase2_spec {M Bf Rn Rw Ow : Type}
                       by_cases h : offered > row.send.max_window <;> simp only [h, ↓reduceIte, mw]
                     have hmw_lt : mw.val ≤ 1073725440 := by dsimp only [mw]; split <;> [exact hoff_lt; exact hwf.send_max_win]
                     set row0 : conn.Conn Bf Rn :=
-                      { row with state := .Established, idle := .Off, now := rnow, send := { row.send with max_window := mw, fin := .None }, recv := { row.recv with buffer := r_buf } }
-                    have hrow0_eq : row0 = { row with now := rnow, send := { row.send with max_window := mw }, recv := { row.recv with buffer := r_buf } } := by
+                      { row with state := .Established, idle := .Off, has_rx_ack_window := true, last_rx_ack_window := window, now := rnow, send := { row.send with max_window := mw, fin := .None }, recv := { row.recv with buffer := r_buf } }
+                    have hrow0_eq : row0 = { row with has_rx_ack_window := true, last_rx_ack_window := window, now := rnow, send := { row.send with max_window := mw }, recv := { row.recv with buffer := r_buf } } := by
                       dsimp only [row0]; rw [← hst, ← hf, ← hid]
                     obtain ⟨row1, hrow1, hrow1eq, hwin1_case⟩ := arrive_update_window_scaled_spec
                       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -4184,7 +4234,7 @@ theorem tcp_take_phase2_spec {M Bf Rn Rw Ow : Type}
                       rcases hwin1_case with hw | hw
                       · rw [hw]; omega
                       · rw [hw, hrow0_eq]; exact hwf.send_win
-                    have hrow1eq' : row1 = { row with now := rnow, send := { row.send with max_window := mw, window := row1.send.window, wl1 := row1.send.wl1, wl2 := row1.send.wl2 }, recv := { row.recv with buffer := r_buf } } := by
+                    have hrow1eq' : row1 = { row with has_rx_ack_window := row1.has_rx_ack_window, last_rx_ack_window := row1.last_rx_ack_window, now := rnow, send := { row.send with max_window := mw, window := row1.send.window, wl1 := row1.send.wl1, wl2 := row1.send.wl2 }, recv := { row.recv with buffer := r_buf } } := by
                       rw [hrow1eq, hrow0_eq]
                     dsimp only [row0] at hrow1
                     rw [hrnow, bind_ok, hoff, bind_ok, hmw, bind_ok, hrow1, bind_ok]
@@ -4293,11 +4343,11 @@ theorem tcp_take_phase2_spec {M Bf Rn Rw Ow : Type}
                       by_cases h : offered > row.send.max_window <;> simp only [h, ↓reduceIte, mw]
                     have hmw_lt : mw.val ≤ 1073725440 := by dsimp only [mw]; split <;> [exact hoff_lt; exact hwf.send_max_win]
                     set row0 : conn.Conn Bf Rn :=
-                      { row with state := .Established, idle := .Off, now := rnow, send := { row.send with max_window := mw, fin := .None } }
-                    have hrow0_eq : row0 = { row with now := rnow, send := { row.send with max_window := mw } } := by
+                      { row with state := .Established, idle := .Off, has_rx_ack_window := true, last_rx_ack_window := window, now := rnow, send := { row.send with max_window := mw, fin := .None } }
+                    have hrow0_eq : row0 = { row with has_rx_ack_window := row0.has_rx_ack_window, last_rx_ack_window := row0.last_rx_ack_window, now := rnow, send := { row.send with max_window := mw } } := by
                       dsimp only [row0]; rw [← hst, ← hf, ← hid]
                     obtain ⟨row1, hrow1, hrow1eq, hnxt1, hwf_tx1, hst_tx1, -, -, hinv1, hcap1, hsync1, hrtt1, hcg1,
-                      hdef1, -, -, -, -, -, hwake1, -, -⟩ :=
+                      hdef1, -, -, -, -, -, hwake1⟩ :=
                       arrive_advance_una_spec (bufLaw laws) (runsLaw laws) row0 ack stamps
                         (by rw [hrow0_eq]; exact hwf.wf_tx)
                         (by unfold SackBoardInv; rw [hrow0_eq]; exact hwf.sack_inv)

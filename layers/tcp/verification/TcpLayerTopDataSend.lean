@@ -212,7 +212,7 @@ theorem call_send {M Bf Rn Rw Ow : Type}
             exact ⟨inc, by rw [← hrec_id]; exact hgl, by rw [← hrec_id]; exact hm, hgpos⟩
           | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
             have hft : HasFourTuple row.state := by simp [HasFourTuple, hst]
-            obtain ⟨inc, hgl, hm, hgpos⟩ := (hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+            obtain ⟨inc, hgl, hm, hgpos⟩ := (hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
             exact ⟨inc, by rw [← hrec_id]; exact hgl, by rw [← hrec_id]; exact hm, hgpos⟩
         obtain ⟨last, hgl_last, hmatch0, hgen_pos⟩ := hinc_ex
         have hne_cs : cs (tcpNameId nm) ≠ [] := fun h0 => by rw [h0] at hgl_last; cases hgl_last
@@ -438,9 +438,10 @@ theorem call_send {M Bf Rn Rw Ow : Type}
                   Nat.le_trans hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnow_mono,
                   Nat.le_trans hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnow_mono,
                   Nat.le_trans hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnow_mono,
-                  hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+                  Nat.le_trans hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnow_mono,
                   hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
                   hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+                  hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
                   hgen_pos⟩)
           obtain ⟨hkept', hat'⟩ := kept_snoc_call_refused hrel.kept t q (tcpNameId nm)
             (.send (tcpOcts data.val) urgent false) te why out hwhy_m hask_send hallowed
@@ -772,17 +773,19 @@ theorem call_send {M Bf Rn Rw Ow : Type}
                     by rw [hr_rto]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
                     by rw [show row0'.keep_alive_from = row.keep_alive_from from by rw [hrow'_eq], hr_now]
                        exact Nat.le_trans hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnow_mono,
-                    by rw [show row0'.outstanding_since = row.outstanding_since from by rw [hrow'_eq], hr_now]
+                    by rw [show row0'.retrans = row.retrans from by rw [hrow'_eq], hr_now]
                        exact Nat.le_trans hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnow_mono,
-                    by rw [show row0'.last_heard = row.last_heard from by rw [hrow'_eq], hr_now]
+                    by rw [show row0'.outstanding_since = row.outstanding_since from by rw [hrow'_eq], hr_now]
                        exact Nat.le_trans hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnow_mono,
+                    by rw [show row0'.last_heard = row.last_heard from by rw [hrow'_eq], hr_now]
+                       exact Nat.le_trans hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnow_mono,
                     by unfold TxChecksumAndMtuOk
                        rw [hr_ends, show row0'.tx_base_sum = row.tx_base_sum from by rw [hrow'_eq],
                            show row0'.tx_max_len = row.tx_max_len from by rw [hrow'_eq]]
-                       exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+                       exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
                     by rw [show row0'.congestion = row.congestion from by rw [hrow'_eq],
                            show row0'.cc = row.cc from by rw [hrow'_eq]]
-                       exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+                       exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
                     (fun at' hfin_s => by rw [hr_fin, hfin_none] at hfin_s; cases hfin_s),
                     by rw [hr_gen]; exact hgen_pos⟩⟩)
           obtain ⟨hkept', hat'⟩ := kept_snoc_call_send hrel.kept t nm urgent data out out hallowed
