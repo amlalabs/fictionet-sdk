@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.nd_OwnState
 public import FictionetLayerLink.Groups.nd_Dad
-public import FictionetLayerLink.Groups.nd_Loopback
-public import FictionetLayerLink.Groups.Neighbour
+public import FictionetLayerLink.Groups.nd_Enabled
+public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.nd_solicited_node
 public import FictionetLayerLink.Groups.nd_ALL_NODES
 @[expose] public section

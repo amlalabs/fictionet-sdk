@@ -2,7 +2,8 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.error_Flaw
-public import FictionetProtoDns.Groups.dns_message_OptFault
+public import FictionetProtoDns.Groups.dns_message_SenderFault
+public import FictionetProtoDns.Groups.dns_message_Error_Insts_CoreConvertFromFlaw_from
 public import FictionetProtoDns.Groups.dns_message_TsigPart
 public import FictionetProtoDns.Groups.dns_message_Bitmaps
 public import FictionetProtoDns.Groups.dns_message_Walk

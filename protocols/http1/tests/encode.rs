@@ -684,29 +684,67 @@ fn a_trailer_section_stays_within_the_encoders_own_limits() {
 
 #[test]
 fn a_trailer_line_stays_within_the_encoders_own_line_limit() {
+    // The head's longest line, "Transfer-Encoding: chunked", is 26 octets.
     let limits = Limits {
-        max_field_line: 16,
+        max_field_line: 26,
         ..LIMITS
     };
     let (mut encoder, mut room, _) = chunked_request(limits);
-    // "Checksum: " and 7 octets is a line of 17.
+    // "Checksum: " and 17 octets is a line of 27.
     assert!(matches!(
-        encoder.field(&mut room, b"Checksum", b"abcdefg"),
+        encoder.field(&mut room, b"Checksum", b"abcdefghijklmnopq"),
         Err(Refused::Invalid)
     ));
     encoder
-        .field(&mut room, b"Checksum", b"abcdef")
+        .field(&mut room, b"Checksum", b"abcdefghijklmnop")
         .expect("a line of exactly the limit");
-    // A head line is not a trailer line: the limits are the trailer
-    // section's.
+    // A head line is held to the same line limit (RFC 9110 2.3;
+    // `SectionWithin` in `RequestSendOk` and `ResponseSendOk`).
     let mut encoder = Encoder::<_, 8>::new(Application, limits);
     let mut room = [0u8; 256];
     encoder
         .request_line(&mut room, b"GET", b"/", Version::HTTP_11)
         .expect("a request-line");
+    assert!(matches!(
+        encoder.field(&mut room, b"Host", b"a-much-longer-host.test"),
+        Err(Refused::Invalid)
+    ));
     encoder
-        .field(&mut room, b"Host", b"a-longer-host.test")
-        .expect("a head line");
+        .field(&mut room, b"Host", b"short.test")
+        .expect("a head line within the limit");
+}
+
+#[test]
+fn a_header_section_stays_within_the_encoders_own_limit() {
+    // "Host: h" CRLF and the empty line make a section of 11 octets.
+    let limits = Limits {
+        max_header: 10,
+        ..LIMITS
+    };
+    let mut encoder = Encoder::<_, 8>::new(Application, limits);
+    let mut room = [0u8; 256];
+    encoder
+        .request_line(&mut room, b"GET", b"/", Version::HTTP_11)
+        .expect("a request-line");
+    encoder.field(&mut room, b"Host", b"h").expect("a field");
+    assert!(matches!(
+        encoder.head(&mut room, client_context(b"http://h/"), BodyKind::None),
+        Err(Refused::Invalid)
+    ));
+    let mut encoder = Encoder::<_, 8>::new(
+        Application,
+        Limits {
+            max_header: 11,
+            ..LIMITS
+        },
+    );
+    encoder
+        .request_line(&mut room, b"GET", b"/", Version::HTTP_11)
+        .expect("a request-line");
+    encoder.field(&mut room, b"Host", b"h").expect("a field");
+    encoder
+        .head(&mut room, client_context(b"http://h/"), BodyKind::None)
+        .expect("a section of exactly the limit");
 }
 
 fn request_head_allowed(

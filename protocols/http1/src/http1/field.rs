@@ -159,7 +159,7 @@ impl Cursor {
     /// The octet here: a value's octet, the comma between two lines, or
     /// `END`.
     #[inline]
-    fn peek(&self, section: &[u8]) -> u16 {
+    pub(super) fn peek(&self, section: &[u8]) -> u16 {
         if self.at < self.end {
             return at(section, self.at);
         }
@@ -171,7 +171,7 @@ impl Cursor {
 
     /// Moves past the octet here.
     #[inline]
-    fn bump(&mut self, rows: &[Row]) {
+    pub(super) fn bump(&mut self, rows: &[Row]) {
         if self.at < self.end {
             self.at = self.at.wrapping_add(1);
             return;
