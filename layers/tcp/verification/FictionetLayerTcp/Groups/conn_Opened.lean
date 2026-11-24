@@ -43,6 +43,7 @@ structure conn.TimeWaitSaved where
   recv_next : Std.U64
   send_max : Std.U64
   ts_recent : Std.U32
+  ts_recent_at : Std.U64
   agreed : conn.Agreed
   tos : Std.U8
   hop_limit : Option Std.U8

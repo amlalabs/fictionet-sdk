@@ -2000,7 +2000,7 @@ theorem timestamps_toggle_and_negotiation_rfc {B E : Type}
     obtain ⟨peer, hpeer, hagree⟩ := bind_ok_inv hagree
     obtain ⟨⟨i, i1, s⟩, -, hagree⟩ := bind_ok_inv hagree
     simp only [uncurry_apply_pair] at hagree
-    obtain ⟨⟨i2, s1, kr, opts⟩, hst_res, hagree⟩ := bind_ok_inv hagree
+    obtain ⟨⟨i2, s1, kr, rc, opts⟩, hst_res, hagree⟩ := bind_ok_inv hagree
     simp only [uncurry_apply_pair] at hagree
     obtain ⟨b, -, hagree⟩ := bind_ok_inv hagree
     obtain ⟨s2, -, hagree⟩ := bind_ok_inv hagree
@@ -2046,7 +2046,7 @@ theorem timestamps_toggle_and_negotiation_rfc {B E : Type}
     · intro hoff
       rw [hoff] at hst_res
       simp only [Bool.false_eq_true, ↓reduceIte] at hst_res
-      obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (ok_inj hst_res)
+      obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (ok_inj hst_res)
       refine ⟨rfl, rfl, ?_⟩
       simp only [hi4v, hi3v, hpeer_val, hnet_vals.1, hnet_vals.2]
       cases mss <;> simp
@@ -2055,10 +2055,10 @@ theorem timestamps_toggle_and_negotiation_rfc {B E : Type}
       simp only [↓reduceIte] at hst_res
       refine ⟨fun hst => ?_, fun tv te hst => ?_⟩
       · rw [hst] at hst_res
-        obtain ⟨-, rfl, -, -⟩ := Prod.mk.inj (ok_inj hst_res)
+        obtain ⟨-, rfl, -, -, -⟩ := Prod.mk.inj (ok_inj hst_res)
         rfl
       · rw [hst] at hst_res
-        obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (ok_inj hst_res)
+        obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (ok_inj hst_res)
         have h12 : arrive.TIMESTAMPS_LEN.val = 12 := by simp [arrive.TIMESTAMPS_LEN]
         refine ⟨rfl, rfl, rfl, ?_⟩
         simp only [hi4v, hi3v, hpeer_val, hnet_vals.1, hnet_vals.2, h12]

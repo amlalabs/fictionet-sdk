@@ -18,7 +18,6 @@ public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.seq_CYCLE
 public import FictionetLayerTcp.Groups.seq_le32
 public import FictionetLayerTcp.Groups.congestion_icbrt_loop
-public import FictionetLayerTcp.Groups.conn_Conn_owe_challenge_ack
 public import FictionetLayerTcp.Groups.conn_MSL_MS
 public import FictionetLayerTcp.Groups.congestion_loss_threshold
 public import FictionetLayerTcp.Groups.congestion_cubic_on_ece
@@ -187,27 +186,24 @@ def arrive.Conn.arrive_ack
       let low ← seq.sub0 self.send.una i1
       if (ack < low) || (ack > self.send.max)
       then
-        let self1 ←
-          conn.Conn.owe_challenge_ack coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst
-            {
-              self
-                with
-                state := s1,
-                changed := true,
-                send :=
-                  {
-                    self.send
-                      with
-                      window := i1,
-                      wl1 := i2,
-                      wl2 := ack,
-                      max_window := i1,
-                      fin := f
-                  }
-            }
-        ok (arrive.Step.Drop, self1)
+        ok (arrive.Step.Drop,
+          {
+            self
+              with
+              state := s1,
+              ack_owed := true,
+              changed := true,
+              send :=
+                {
+                  self.send
+                    with
+                    window := i1,
+                    wl1 := i2,
+                    wl2 := ack,
+                    max_window := i1,
+                    fin := f
+                }
+          })
       else
         let i3 ← lift (core.convert.num.FromU64U16.from seg.window)
         let offered ← i3 <<< self.agreed.send_shift
@@ -344,12 +340,7 @@ def arrive.Conn.arrive_ack
   else
     let low ← seq.sub0 self.send.una self.send.max_window
     if (ack < low) || (ack > self.send.max)
-    then
-      let self1 ←
-        conn.Conn.owe_challenge_ack coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst { self with state := s }
-      ok (arrive.Step.Drop, self1)
+    then ok (arrive.Step.Drop, { self with state := s, ack_owed := true })
     else
       let i ← lift (core.convert.num.FromU64U16.from seg.window)
       let offered ← i <<< self.agreed.send_shift
