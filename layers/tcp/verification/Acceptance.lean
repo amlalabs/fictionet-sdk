@@ -416,7 +416,7 @@ theorem witness_arrive : ∃ (d : fictionet_proto_tcp.segment.Decoded) (sg : arr
     have h2 := (h.2.2 hr).2 (fun x => by have := x.1; simp [row] at this)
     have := congrArg conn.Conn.owes h2
     simp [row] at this)
-  (pin := 9235464271514942700)
+  (pin := 13515663323250643982)
 
 /-! ## The segment out -/
 
@@ -3668,6 +3668,9 @@ private theorem owedFrom_ge_len {Msg : Type} (st : TcpProtoSpec.HostCalls.OwedSt
         | queueReport _ _ _ =>
           simp only [TcpProtoSpec.HostCalls.owedStep, Option.some.injEq] at hs
           rw [← hs]
+        | negativeAdvice _ _ _ =>
+          simp only [TcpProtoSpec.HostCalls.owedStep, Option.some.injEq] at hs
+          rw [← hs]
         | pullReport _ _ _ =>
           simp only [TcpProtoSpec.HostCalls.owedStep, Option.some.injEq] at hs
           rw [← hs]
@@ -3743,7 +3746,8 @@ private theorem prefix_record_empty {Msg Secret : Type}
       (TcpProtoSpec.HostForm.subLog nm (pre ++ suf)) (cs nm))
     (hab_pre : pre.flatMap TcpProtoSpec.HostForm.HostEv.above = [])
     (hbel_pre : pre.flatMap TcpProtoSpec.HostForm.HostEv.below = [])
-    (hdown_pre : pre.flatMap TcpProtoSpec.HostForm.HostEv.down = []) :
+    (hdown_pre : ∀ d ∈ pre.flatMap TcpProtoSpec.HostForm.HostEv.down,
+      ∀ src dst b ec df m, d ≠ .conn src dst (.segment b ec df m)) :
     TcpProtoSpec.HostForm.recordAt cs pre nm = ⟨[], []⟩ := by
   have hsub_app := subLog_append nm pre suf
   have hawaits : TcpProtoSpec.HostForm.awaitsAt nm pre = none := by
@@ -3771,9 +3775,12 @@ private theorem prefix_record_empty {Msg Secret : Type}
     constructor
     · intro tx sm heq
       have hpair := htag.2.1 (by simp [heq, TcpProtoSpec.Ev.addressed])
-      have hd := flatMap_nil_elem hdown_pre _ hmem
-      simp [TcpProtoSpec.HostForm.HostEv.down, TcpProtoSpec.HostForm.Tagged.down,
-        hpair, heq, TcpProtoSpec.Ev.down] at hd
+      have hd : TcpProtoSpec.HostForm.Down.conn c.pair.localSocket.address c.pair.remoteSocket.address
+          (.segment tx.bytes tx.ect tx.dontFragment sm) ∈ pre.flatMap TcpProtoSpec.HostForm.HostEv.down :=
+        List.mem_flatMap.mpr ⟨_, hmem, by
+          simp [TcpProtoSpec.HostForm.HostEv.down, TcpProtoSpec.HostForm.Tagged.down,
+            hpair, heq, TcpProtoSpec.Ev.down]⟩
+      exact hdown_pre _ hd _ _ _ _ _ _ rfl
     · intro rx rm heq
       have hpair := htag.2.1 (by simp [heq, TcpProtoSpec.Ev.addressed])
       have hb := flatMap_nil_elem hbel_pre _ hmem
@@ -3980,9 +3987,10 @@ private theorem toHostLog_down_nil {Msg : Type} (l : List (TcpProtoSpec.HostCall
     (hno : ∀ z ∈ l, (∀ t a r bs, z ≠ .closedOwe t a r bs) ∧ (∀ t nm a r bs, z ≠ .listenOwe t nm a r bs) ∧
       (∀ t nm p x m tx mr, z ≠ .connRstOwe t nm p x m tx mr) ∧
       (∀ t nm p tx mr, z ≠ .abortOwe t nm p tx mr)) :
-    (TcpProtoSpec.HostCalls.toHostLog l).flatMap TcpProtoSpec.HostForm.HostEv.down = [] := by
+    ∀ d ∈ (TcpProtoSpec.HostCalls.toHostLog l).flatMap TcpProtoSpec.HostForm.HostEv.down,
+      ∀ src dst b ec df m, d ≠ .conn src dst (.segment b ec df m) := by
   induction l with
-  | nil => rfl
+  | nil => intro d hd; simp [TcpProtoSpec.HostCalls.toHostLog] at hd
   | cons z zs ih =>
     simp only [List.flatMap_cons, List.append_eq_nil_iff] at h
     have hz := hno z List.mem_cons_self
@@ -3993,13 +4001,25 @@ private theorem toHostLog_down_nil {Msg : Type} (l : List (TcpProtoSpec.HostCall
     | connRstOwe t nm p x m tx mr => exact absurd rfl (hz.2.2.1 t nm p x m tx mr)
     | abortOwe t nm p tx mr => exact absurd rfl (hz.2.2.2 t nm p tx mr)
     | host he =>
-      simp only [TcpProtoSpec.HostCalls.toHostLog, List.flatMap_cons, List.append_eq_nil_iff]
-      exact ⟨h.1, ih h.2 hzs⟩
+      intro d hd
+      have hhe : he.down = [] := h.1
+      simp only [TcpProtoSpec.HostCalls.toHostLog, List.flatMap_cons, hhe, List.nil_append] at hd
+      exact ih h.2 hzs d hd
     | unsentSeg _ _ _ _ _ =>
       simp [TcpProtoSpec.HostCalls.CallsEv.down] at h
+    | negativeAdvice nm pair t =>
+      intro d hd src dst b ec df m hseg
+      simp only [TcpProtoSpec.HostCalls.toHostLog, List.flatMap_cons, TcpProtoSpec.HostForm.HostEv.down,
+        TcpProtoSpec.HostForm.Tagged.down, TcpProtoSpec.Ev.down, List.map_cons, List.map_nil,
+        List.cons_append, List.nil_append, List.mem_cons] at hd
+      rcases hd with rfl | hd
+      · cases hseg
+      · exact ih h.2 hzs d hd src dst b ec df m hseg
     | _ =>
-      simp only [TcpProtoSpec.HostCalls.toHostLog]
-      exact ih h.2 hzs
+      intro d hd
+      simp only [TcpProtoSpec.HostCalls.toHostLog, List.flatMap_cons, TcpProtoSpec.HostForm.HostEv.down,
+        TcpProtoSpec.HostForm.Tagged.down, List.nil_append] at hd
+      exact ih h.2 hzs d hd
 
 private theorem ackPacket_sl_val : ackDg.packet.val = ackPacket :=
   Slice.from_val _ _
@@ -4149,6 +4169,7 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
     | unsentSeg _ _ _ _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe
     | deferred _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe
     | queueReport _ _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe
+    | negativeAdvice _ _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe
     | pullReport _ _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe
     | unmatchedIcmp _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe
     | unmatchedPath _ _ _ _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe
@@ -4322,7 +4343,7 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
               TcpProtoSpec.HostForm.HostEv.below, TcpProtoSpec.HostCalls.hostBelowToCalls,
               TcpProtoSpec.HostForm.Tagged.below, TcpProtoSpec.Ev.below, TcpProtoSpec.HostForm.Holds,
               hrec_empty] at hfe hevok)
-  (pin := 5459235529965965109)
+  (pin := 9347227537160107535)
 
 /-! Stage 3A `#stack_shape` verification on `TcpLayerTopAssembly.tcp_meets_rfc_of_phases`
 with Check B2 witness `TcpLayerTopStart.tcp_starts_net_default`:

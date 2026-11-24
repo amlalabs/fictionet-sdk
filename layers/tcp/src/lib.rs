@@ -973,7 +973,7 @@ impl<M: Memory> Tcp<M> {
         if has(seg.flags, RST) {
             return false;
         }
-        let may_close_on_tick = reached(row.timers.time_wait, now)
+        let may_close_on_tick = row.time_wait_due(now)
             | (reached(row.timers.retransmit, now) & (row.send.max > row.send.una))
             | reached(row.user_timeout_at, now);
         if may_close_on_tick {
@@ -1133,6 +1133,9 @@ impl<M: Memory> Tcp<M> {
         } else {
             clock
         };
+        if !matches!(row.resend, conn::Resend::No) && row.check_fast_retrans_r1_r2(eff) {
+            self.reports_owed = true;
+        }
         if !plan_row(row, &self.key, &mut self.built, eff) {
             return None;
         }
@@ -1146,6 +1149,9 @@ impl<M: Memory> Tcp<M> {
     #[cold]
     #[inline(never)]
     fn offer_reset(&mut self, at: usize, now: u64) -> Option<usize> {
+        if self.owed_len >= self.owed.as_ref().len() {
+            return None;
+        }
         let _ = self.step_clock(now);
         let Some(row) = self.rows.row_mut(at) else {
             return None;

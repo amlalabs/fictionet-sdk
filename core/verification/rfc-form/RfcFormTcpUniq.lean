@@ -1841,6 +1841,10 @@ theorem own_ext_no_received {Secret Message : Type}
         simp only [toHostLog, List.mem_singleton] at hy
         cases hy
         rfl
+      | negativeAdvice nm' pair' t' =>
+        simp only [toHostLog, List.mem_singleton] at hy
+        cases hy
+        rfl
       | _ => simp [toHostLog] at hy
     have hbelow_nil : x.below nm = [] := by
       have hfind : ∀ (es : List (CallsEv Message)), HostEv.conn nm x ∈ toHostLog es →
@@ -2327,6 +2331,12 @@ theorem unacked_needsAck_deadline_of_recoverable {Secret Message : Type}
             | unsentSeg _ _ _ _ _ =>
               have hb := hce_own.1; simp [HostCalls.form, CallsEv.below] at hb
             | queueReport nm' t_q r_q =>
+              simp only [toHostLog, List.mem_singleton] at h1
+              cases h1
+              simp [Ev.time, Entry.time] at hxt
+              rw [← hxt]
+              exact hce_fr t_q rfl
+            | negativeAdvice nm' pair' t_q =>
               simp only [toHostLog, List.mem_singleton] at h1
               cases h1
               simp [Ev.time, Entry.time] at hxt
