@@ -477,9 +477,10 @@ theorem endpointTraceUntimed_snoc_dataUser {Secret : Type}
         (by rw [take_snoc_of_le (by omega)]; exact hssk)
     obtain ⟨⟨k1, t1, hk1a, hk1b, hk1⟩, hrep⟩ := hR1 i j x m z n y hij hi hj' hss1 hocc1 hss2 hocc2 hreach hpa hmid'
     refine ⟨⟨k1, t1, hk1a, hk1b, by rw [getElem?_snoc_lt (by omega)]; exact hk1⟩, fun hron => ?_⟩
-    obtain ⟨k2, t2, h2s, hk2⟩ := hrep hron
+    obtain ⟨k2, t2, h2s, h2r, hk2⟩ := hrep hron
     have hk2lt : k2 < tr.length := by have := h2s.1; omega
-    refine ⟨k2, t2, ⟨h2s.1, ?_, ?_⟩, by rw [getElem?_snoc_lt hk2lt]; exact hk2⟩
+    refine ⟨k2, t2, ⟨h2s.1, ?_, ?_⟩, by rw [take_snoc_of_le (by omega : k2 ≤ tr.length)]; exact h2r,
+      by rw [getElem?_snoc_lt hk2lt]; exact hk2⟩
     · intro l hkl hlj
       rw [take_snoc_of_le (by omega : l ≤ tr.length),
         take_snoc_of_le (by omega : j ≤ tr.length)]
