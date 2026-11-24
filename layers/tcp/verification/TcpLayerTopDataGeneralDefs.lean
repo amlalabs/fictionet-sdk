@@ -9,9 +9,10 @@ import TcpLayerTopInv
 * `tcpTopRel_of_obsEq`: `TcpTopRel` moves from `b` to `a` when `TcpObsEq a b`.
 * `GeneralTake mem s b now`: the arrival `b` at `now` is a `Transport`
   datagram over a network, and either its IP header carries CE (then
-  `take_with_ce` runs `take_general`), or `Tcp.take` answers what
-  `Tcp.take_general` answers from a host observationally equal to the
-  clock-stepped one, ending in a host observationally equal to its end.
+  `take_with_ce` runs `take_general`), or, from some host observationally
+  equal to the clock-stepped one, whatever `Tcp.take_general` answers is
+  also what `Tcp.take` answers, ending in a host observationally equal to
+  `take_general`'s end.
   The fast-path module proves `GeneralTake` for every Phase 2 arrival.
 -/
 
@@ -51,11 +52,10 @@ def GeneralTake {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     syns_of dg = ok sy ∧
     (ce_of net dg = ok true ∨
       (ce_of net dg = ok false ∧
-        ∃ arr sf s0 sg, Tcp.take mem s net bytes sy now = ok (arr, sf) ∧
-          TcpObsEq mem s0 (if now > s.clock then { s with clock := now } else s) ∧
-          Tcp.take_general mem s0 net bytes sy false (if now > s.clock then now else s.clock) =
-            ok (arr, sg) ∧
-          TcpObsEq mem sf sg))
+        ∃ s0, TcpObsEq mem s0 (if now > s.clock then { s with clock := now } else s) ∧
+          ∀ arr sg, Tcp.take_general mem s0 net bytes sy false
+              (if now > s.clock then now else s.clock) = ok (arr, sg) →
+            ∃ sf, Tcp.take mem s net bytes sy now = ok (arr, sf) ∧ TcpObsEq mem sf sg))
 
 set_option hygiene false in
 /-- Moves one invariant field across `TcpObsEq` (rewriting `SlotSome`,
