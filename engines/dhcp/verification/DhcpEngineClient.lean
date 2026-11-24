@@ -418,6 +418,7 @@ theorem hardware_spec (cfg : ClientConfig) :
     refine ⟨_, rfl, ?_⟩
     simp only [Array.to_slice, DhcpEngineSend.hwOf]
     rw [List.take_of_length_le (by omega)]
+    exact Slice.from_val _ _
 
 /-- `inside`: the span lies in the arena. -/
 theorem inside_spec (values : Slice U8) (span : server.config.Span) :
@@ -440,7 +441,7 @@ theorem inside_spec (values : Slice U8) (span : server.config.Span) :
       (Usize.sub_spec (x := Slice.len values) (y := span.start) (by scalar_tac))
     rw [hd, bind_ok, Result.ok.injEq]
     apply decide_eq_decide.mpr
-    rw [UScalar.le_equiv, hdv, hl]
+    rw [UScalar.le_equiv, hdv.1, hl]
     omega
 
 /-- `span_octets`: the octets of a span, none when it does not lie in the arena. -/
@@ -507,12 +508,12 @@ theorem identifier_is_spec (cfg : ClientConfig) (values x : Slice U8) :
           simp only [Slice.length]
           rw [hx]
           simp
-        simp [h1]
-      simp only [h0, ↓reduceIte, hidx, bind_ok, hhw, hfrom, same_u8_spec, Slice.drop_val, hx,
-        hhwv]
-      simp only [Option.some.injEq, List.cons.injEq, List.drop_succ_cons, List.drop_zero]
+        simp [h1, hx]
+      simp only [h0, ↓reduceIte, hidx, bind_ok, hhw, hfrom, same_u8_spec, hhwv]
+      simp only [Option.some.injEq]
       have h1v : (1#usize).val = 1 := rfl
-      simp [h1v]
+      by_cases ha : a = cfg.htype <;> by_cases ht : DhcpEngineSend.hwOf cfg = t <;>
+        simp [h1v, hx, ha, ht, eq_comm]
 
 /-! ## Option lookup and `Client.identified` ↔ `Dhcp.ClientState.matches` -/
 
@@ -673,7 +674,7 @@ theorem identified_spec {B M V D W S : Type} {OFFERS OUT : Usize}
           { «end» := UScalar.cast .Usize message.reading.header.hlen } ch hltch)
       simp only [core.slice.index.Slice.index, hsub, bind_ok]
       obtain ⟨hw, hhw, hhwv⟩ := hardware_spec self.config
-      rw [hhw, bind_ok, same_u8_spec sub hw]
+      rw [hhw, bind_ok, same_u8_spec sub hw, bind_ok]
       refine ⟨rd, _, scratch', hrd, rfl, ?_⟩
       have h61' : rd.msg.opts 61 = none := h61
       rw [h61']
@@ -708,7 +709,7 @@ theorem identified_spec {B M V D W S : Type} {OFFERS OUT : Usize}
       (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec
         { start := pos, «end» := endPos } sl (by scalar_tac) (by scalar_tac))
     simp only [core.slice.index.Slice.index, hsub, bind_ok]
-    rw [identifier_is_spec]
+    rw [identifier_is_spec, bind_ok]
     refine ⟨rd, _, scratch', hrd, rfl, ?_⟩
     rw [h61']
     simp only [decide_eq_true_eq]
@@ -730,7 +731,7 @@ theorem identified_spec {B M V D W S : Type} {OFFERS OUT : Usize}
       (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec
         { «end» := n } sc' hbound)
     simp only [core.slice.index.Slice.index, hsub, bind_ok]
-    rw [identifier_is_spec]
+    rw [identifier_is_spec, bind_ok]
     refine ⟨rd, _, scratch', hrd, rfl, ?_⟩
     rw [h61']
     simp only [decide_eq_true_eq]
