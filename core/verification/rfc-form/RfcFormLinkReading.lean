@@ -146,6 +146,58 @@ def linkReading :
     | .request _ => o = .deviceRequest
     | .refusal _ => False
 
+/-
+RFC config tags of `linkLayerConfig` (class E of the spec-hole sweep; one tag
+per field: `optional` = the RFC makes the branch optional, quoted below;
+`must` = only the RFC's own value; `from_config` = the value the Rust
+constructor builds, named):
+* `vars₀` (LinkMTU 1500, CurHopLimit 0, BaseReachableTime 30000, the sampled
+  ReachableTime, RetransTimer 1000): must (RFC 4861 section 10 defaults,
+  RFC 2464 section 2 MTU).
+* `transmits`: optional. 1 on Ethernet (the default); 0 on a bare IP medium,
+  which carries no Neighbor Discovery: RFC 4862 sections 5.1 and 5.4 below.
+* `loopback`: from_config (`Nd.loopback = No`: the medium does not loop back
+  the host's own multicast).
+* `timerSlack`: from_config (the reading's scheduling slack past an RFC
+  deadline; not an RFC value).
+* `maxAddrs4`, `maxAddrs6`: from_config (`ADDRESSES = 4`). The no-op answer
+  past the cap is XL-9, left to the one-constant fix of IP and the stack.
+* `maxOwedUp`: from_config (`OWED_UP = 16`). The drop past the cap is R4-L4.
+* `supportsLifetimes`: from_config (false: no finite lifetime is handed to
+  the link while stateless autoconfiguration is outside the claim, owner
+  decision 2026-11-24 item 5).
+* `station.recog.active := isGroup`: optional, RFC 1112 section 7.3 below.
+-/
+/-
+RFC 4862, verbatim:
+
+5.1.  Node Configuration Variables
+
+   DupAddrDetectTransmits  The number of consecutive Neighbor
+      Solicitation messages sent while performing Duplicate Address
+      Detection on a tentative address.  A value of zero indicates that
+      Duplicate Address Detection is not performed on tentative
+      addresses.
+-/
+/-
+RFC 4862, verbatim:
+
+5.4.  Duplicate Address Detection
+
+   -  An interface whose DupAddrDetectTransmits variable is set to zero
+      does not perform Duplicate Address Detection.
+-/
+/-
+RFC 1112, verbatim:
+
+7.3. Extensions to the Local Network Service Interface
+
+   Any local network module is
+   free to ignore LeaveLocalGroup requests, and may deliver up packets
+   destined to more addresses than just those specified in
+   JoinLocalGroup requests, if it is unable to filter incoming packets
+   adequately.
+-/
 /-- `Link.Calls.Config` determined purely from the link layer's constructor
 configuration (never from `s₀`). -/
 def linkLayerConfig (address : Std.Array Std.U8 6#usize)
