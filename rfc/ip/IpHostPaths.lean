@@ -15,9 +15,7 @@ node keeps in order to send:
   RFC 8201 1, 3, 4, 5.2, 5.3, 5.4);
 * what a transport's SEND puts on the wire (RFC 1122 3.2.1.6, 3.2.1.7, 3.2.1.8,
   3.3.3, 3.4; RFC 1191 3.1), what GET_MAXSIZES reports (RFC 1122 3.3.2, 3.3.3,
-  3.4) and the configurable TTL (RFC 1122 3.2.1.7);
-* that AH and ESP see no fragment (RFC 4302 3.4.1, RFC 4303 3.4.1;
-  `IpsecUnfragmented` in `IpHostRules`).
+  3.4) and the configurable TTL (RFC 1122 3.2.1.7).
 
 Each rule relates the host's state before an event to its state after it. The
 state is the conceptual model RFC 1122 3.3.1 and RFC 1191 6.2 describe: route

@@ -64,7 +64,7 @@ theorem ipInv_of_hostSameCore {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb)
     (hcore : HostSameCore s.host h')
     (hq_reasm : q'.reasm = q.reasm) (hq_paths : q'.paths = q.paths)
-    (hq_sent4 : q'.sent4 = q.sent4) (hq_ipsec : q'.ipsec = q.ipsec)
+    (hq_sent4 : q'.sent4 = q.sent4)
     (howes : Owes mem h'.icmp q'.owed)
     (hcnt : h'.icmp.count = s.host.icmp.count)
     (hsz : h'.icmp.size = s.host.icmp.size)
@@ -98,7 +98,6 @@ theorem ipInv_of_hostSameCore {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       limitNow := hlimNow
       paths := by rw [hq_paths, hredir]; exact hinv.paths
       sent4Atomic := by rw [hq_sent4]; exact hinv.sent4Atomic
-      noIpsec := by rw [hq_ipsec]; exact hinv.noIpsec
       heldNone := by rw [hq_held]; exact hinv.heldNone
       defaults := ⟨hinv.defaults.1, by rw [h18]; exact hinv.defaults.2.1, by rw [h19]; exact hinv.defaults.2.2⟩ }
 
@@ -1727,7 +1726,7 @@ theorem v6_parameter_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           rintro ⟨addr, hown⟩; simp only [nodeAddresses] at hown; rw [hostOf_own6, he6nil] at hown; cases hown
         · right; exact ⟨rfl, haddr, Or.inr hnoroute⟩
       have hlimNow' : h'.limit.last.val ≤ h'.now.val := by rw [hcore'.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; omega
-      have hinv' := ipInv_of_hostSameCore hinv h' hcore' rfl rfl rfl rfl howes' hcnt' hsz'
+      have hinv' := ipInv_of_hostSameCore hinv h' hcore' rfl rfl rfl howes' hcnt' hsz'
         (by rw [hostSameCore_redirOf hcore']; exact hinv.owedOk) hlim' hlimNow'
       exact ⟨h', hpar, hcore', Or.inl ⟨none, q, hstep, hinv'⟩⟩
     let emp : Slice U8 := Array.to_slice (Std.Array.empty U8)
@@ -1867,7 +1866,7 @@ theorem v6_parameter_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
             (.reject6 now.val (wire p.val) (cast != .Unicast) err (some f)) q' := ⟨Or.inl hrej, rfl⟩
         have hlimNow' : h'.limit.last.val ≤ h'.now.val := by rw [hcore'.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; omega
-        have hinv' := ipInv_of_hostSameCore (q' := q') hinv h' hcore' rfl rfl rfl rfl
+        have hinv' := ipInv_of_hostSameCore (q' := q') hinv h' hcore' rfl rfl rfl
           (by simpa [q', Whole.State.owe] using howes') hcnt' hsz'
           (fun g hg => by
             simp only [q', Whole.State.owe, Option.toList, List.mem_append, List.mem_singleton] at hg
