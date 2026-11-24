@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Ecn
+public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.output_Plan
@@ -23,9 +24,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::sent_cold]:
     Source: 'layers/tcp/src/output.rs' -/
@@ -43,18 +41,36 @@ def output.Conn.sent_cold
     | conn.Ecn.Off => ok (conn.Ecn.Off, false)
     | conn.Ecn.On => ok (conn.Ecn.On, true)
   let i ← lift (plan.flags &&& arrive.SYN)
-  if ((((self.ecn.cwr_owed && b) && (i = 0#u8)) && (plan.text > 0#u64)) &&
-    (plan.seq >= prev_max)) && (self.send.window > 0#u64)
+  let self1 ←
+    if ((((self.ecn.cwr_owed && b) && (i = 0#u8)) && (plan.text > 0#u64)) &&
+      (plan.seq >= prev_max)) && (self.send.window > 0#u64)
+    then
+      conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
+        {
+          self
+            with
+            agreed := { self.agreed with ecn := e },
+            ecn := { self.ecn with cwr_owed := false }
+        }
+    else ok { self with agreed := { self.agreed with ecn := e } }
+  let (r, b1) ←
+    match self1.congestion.recovery with
+    | congestion.Recovery.None => ok (congestion.Recovery.None, false)
+    | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, true)
+    | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, false)
+  if (((self1.send_cold.prev_loss_end != 0#u64) && (¬ b1)) && (self1.send.una
+    = self1.send_cold.prev_loss_start)) && (self1.send.max >
+    self1.send_cold.prev_loss_end)
   then
-    conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst
+    ok
       {
-        self
+        self1
           with
-          agreed := { self.agreed with ecn := e },
-          ecn := { self.ecn with cwr_owed := false }
+          congestion := { self1.congestion with recovery := r },
+          send_cold := { self1.send_cold with prev_loss_end := self1.send.max }
       }
-  else ok { self with agreed := { self.agreed with ecn := e } }
+  else ok { self1 with congestion := { self1.congestion with recovery := r } }
 
 end fictionet_layer_tcp

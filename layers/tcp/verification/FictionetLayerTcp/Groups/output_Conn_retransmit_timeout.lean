@@ -10,8 +10,10 @@ public import FictionetLayerTcp.Groups.conn_CloseReport
 public import FictionetLayerTcp.Groups.conn_Resend
 public import FictionetLayerTcp.Groups.conn_Answered
 public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
 public import FictionetLayerTcp.Groups.conn_Timers_settle
 public import FictionetLayerTcp.Groups.seq_reached
@@ -41,9 +43,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::retransmit_timeout]:
@@ -138,6 +137,21 @@ def output.Conn.retransmit_timeout
       if b3
       then ok (true, self.send.max)
       else ok (self.ecn.cwr_owed, self.ecn.reduced_until)
+    let (r3, b5) ←
+      match self.congestion.recovery with
+      | congestion.Recovery.None => ok (congestion.Recovery.None, false)
+      | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, true)
+      | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, false)
+    let sc ←
+      if b5
+      then
+        do
+        let i1 ←
+          lift (core.num.U64.saturating_add self.congestion.recover 1#u64)
+        let span ← seq.max64 self.send_cold.loss_flight 1#u64
+        let i2 ← lift (core.num.U64.saturating_add self.send.max span)
+        ok { self.send_cold with prev_loss_start := i1, prev_loss_end := i2 }
+      else ok self.send_cold
     let self1 ←
       conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -147,6 +161,7 @@ def output.Conn.retransmit_timeout
             with
             state := s,
             agreed := { self.agreed with ecn := e },
+            congestion := { self.congestion with recovery := r3 },
             retrans :=
               { self.retrans with r1_advised := b1, negative_advice_owed := b2
               },
@@ -158,6 +173,7 @@ def output.Conn.retransmit_timeout
                   with
                   cwr_owed := b4, reduced_until := i, timer_hold := false
               },
+            send_cold := sc,
             sacked := r1
         }
     let flight ← congestion.flight self1.send.una self1.send.max

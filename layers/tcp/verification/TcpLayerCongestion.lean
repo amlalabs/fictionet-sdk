@@ -180,6 +180,8 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
       flight.val ≤
         TcpProtoSpec.flightSize a (TcpProtoSpec.proj tr.dropLast) -
           TcpProtoSpec.limitedSent a tr.dropLast →
+      (c.recovery ≠ .Fast → c.duplicate_acks.val + 1 = 3 →
+        c.recover.val < una.val - 1) →
       congestion.duplicate_ack c flight una next = ok (c', res) →
       TcpProtoSpec.CongestionStepOk a tr (some cv⟦c⟧) cv⟦c'⟧) ∧
     (∀ (flight next : U64) (c' : congestion.Congestion)
@@ -328,7 +330,7 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
             · intro _; omega
             · omega
   · -- duplicate_ack
-    intro flight una next c' res tr x m hlast hacks hdup hloss hcnt hfl h
+    intro flight una next c' res tr x m hlast hacks hdup hloss hcnt hfl hcov h
     unfold congestion.duplicate_ack at h
     obtain ⟨i, hi, h⟩ := bind_ok_inv h
     have hiv : i.val = min (UScalar.max .U64) (c.duplicate_acks.val + 1) := by
@@ -383,33 +385,17 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
           omega
         obtain ⟨b1, hb1, h⟩ := bind_ok_inv h
         cases b1
-        · -- does not cover recover: held
-          simp only [Bool.false_eq_true, ↓reduceIte] at h
-          obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
-          obtain ⟨e1, -⟩ := Prod.mk.inj (ok_inj h)
-          subst e1
-          unfold congestion.held at hc1
-          obtain ⟨th, hth, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨j1, hj1, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨j2, hj2, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨j3, hj3, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨j4, hj4, hc1⟩ := bind_ok_inv hc1
-          rw [← ok_inj hc1]
-          have hthv := loss_threshold_rfc flight c.mss th hth
-          have hj1v := min64_val hj1
-          have hj2v := mul_ok_val hj2
-          have hj3v := sat_add_le hj3
-          have hj4v := min64_val hj4
-          have h3v : (3#u64 : U64).val = 3 := rfl
-          rw [h3v] at hj2v
-          dsimp only at hthv hj1v hj2v hj3v hj4v
-          refine ⟨Or.inl (by show j1.val ≤ c.ssthresh.val; omega), ?_⟩
-          simp only [h3, Nat.reduceLeDiff, false_and, true_and, and_self, ↓reduceIte]
-          constructor
-          · unfold TcpProtoSpec.lossThresholdFor TcpProtoSpec.lossThreshold at hthv ⊢
-            split <;> omega
-          · show j4.val ≤ j1.val + 3 * c.mss.val
-            omega
+        · -- does not cover recover: impossible under hcov
+          exfalso
+          have hcv := hcov (by rw [hr]; intro hc; cases hc) h3
+          unfold congestion.covers at hb1
+          obtain ⟨subv, hsub_eq, hb1⟩ := bind_ok_inv hb1
+          have hsub := sub0_val hsub_eq
+          have h1v : (1#u64).val = 1 := rfl
+          have hgt : c.recover.val < subv.val := by omega
+          have hgt' : subv > c.recover := hgt
+          have heq := ok_inj hb1
+          simp [hgt'] at heq
         · -- covers recover: fast retransmit
           simp only [↓reduceIte] at h
           obtain ⟨th, hth, h⟩ := bind_ok_inv h

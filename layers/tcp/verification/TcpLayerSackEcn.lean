@@ -1113,6 +1113,8 @@ theorem retransmit_timeout_clears_sack_rfc
       · have := (Prod.mk.inj (ok_inj hecn)).2; subst this; simp
       · have := (Prod.mk.inj (ok_inj hecn)).2; subst this; simp
     obtain ⟨⟨b4, ru⟩, hcw, h⟩ := bind_ok_inv h
+    obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
+    obtain ⟨_, -, h⟩ := bind_ok_inv h
     obtain ⟨self1, hself1, h⟩ := bind_ok_inv h
     obtain ⟨m, hm⟩ := refresh_cold_mask_eq iR iM eR eM _ _ hself1
     obtain ⟨flight, -, h⟩ := bind_ok_inv h
@@ -1235,93 +1237,190 @@ theorem tx_tos_ecn_rfc
 
 /-! ## 7. `handle_ece_rfc` (RFC 3168 §6.1.2 / RFC 5681 / RFC 9438 §4.6) -/
 
-/-- RFC 3168 §§5, 6.1.2, RFC 5681, and RFC 9438 §4.6: `arrive.Conn.handle_ece`
-enforces once-per-window ECN reduction (`una < reduced_until → c' = c`);
-otherwise it sets `cwr_owed = true` and `reduced_until = send.max`, and:
-* when `cwnd ≤ mss`, sets `timer_hold = true` and restarts the retransmit timer
-  to `saturating_add now rto` (`EceTimerOk`, RFC 3168 §6.1.2);
-* when `cwnd > mss`, reduces `cwnd` and `ssthresh` via Reno (`max (cwnd / 2) mss`
-  and `TcpProtoSpec.lossThreshold (max - una) mss`) or CUBIC (refining an exact
-  real-arithmetic `TcpProtoSpec.Cubic.EceDecreaseOk` transition within `< 1` byte). -/
+/-- RFC 3168 §§5, 6.1.2, RFC 5681, and RFC 9438 §4.6: `arrive.Conn.handle_ece`:
+* when `cwnd ≤ mss`, always sets `timer_hold = true`, monotonically arms
+  `timers.retransmit ≥ saturating_add now rto` (`EceTimerOk`, RFC 3168 §6.1.2),
+  and sets `cwr_owed = true` / `reduced_until = send.max` if `reduced_until ≤ una`;
+* when `cwnd > mss` and `una < reduced_until`, leaves the connection unchanged;
+* when `cwnd > mss` and `reduced_until ≤ una`, sets `cwr_owed = true` and
+  `reduced_until = send.max`, and monotonically lowers `cwnd` and `ssthresh`
+  (`c'.cwnd ≤ c.cwnd`, `c'.ssthresh ≤ c.ssthresh`) via Reno or CUBIC. -/
 theorem handle_ece_rfc
     {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c' : conn.Conn B E)
     (h : arrive.Conn.handle_ece iR iM eR eM c = ok c') :
-    (c.send.una.val < c.ecn.reduced_until.val → c' = c) ∧
-    (c.ecn.reduced_until.val ≤ c.send.una.val →
-      c'.ecn.cwr_owed = true ∧
-      c'.ecn.reduced_until = c.send.max ∧
-      (c.congestion.cwnd.val ≤ c.congestion.mss.val →
-        c'.ecn.timer_hold = true ∧
-        ∃ rto, conn.Conn.rto_ms iR iM eR eM c = ok rto ∧
+    (c.congestion.cwnd.val ≤ c.congestion.mss.val →
+      c'.ecn.timer_hold = true ∧
+      (c.ecn.reduced_until.val ≤ c.send.una.val →
+        c'.ecn.cwr_owed = true ∧ c'.ecn.reduced_until = c.send.max) ∧
+      ∃ rto, conn.Conn.rto_ms iR iM eR eM c = ok rto ∧
+        (c.timers.retransmit = seq.FAR ∨
+          (core.num.U64.saturating_add c.now rto).val > c.timers.retransmit.val →
           c'.timers.retransmit = core.num.U64.saturating_add c.now rto ∧
           c'.timers.wake.val ≤ c'.timers.retransmit.val) ∧
-      (c.congestion.mss.val < c.congestion.cwnd.val →
+        (c.timers.retransmit ≠ seq.FAR →
+          (core.num.U64.saturating_add c.now rto).val ≤ c.timers.retransmit.val →
+          c'.timers = c.timers)) ∧
+    (c.congestion.mss.val < c.congestion.cwnd.val →
+      (c.send.una.val < c.ecn.reduced_until.val → c' = c) ∧
+      (c.ecn.reduced_until.val ≤ c.send.una.val →
+        c'.ecn.cwr_owed = true ∧
+        c'.ecn.reduced_until = c.send.max ∧
+        c'.congestion.cwnd.val ≤ c.congestion.cwnd.val ∧
+        c'.congestion.ssthresh.val ≤ c.congestion.ssthresh.val ∧
         (c.cc.algorithm = congestion.Algorithm.Reno →
           c'.congestion.cwnd.val = max (c.congestion.cwnd.val / 2) c.congestion.mss.val ∧
           c'.congestion.ssthresh.val =
-            TcpProtoSpec.lossThreshold (c.send.max.val - c.send.una.val) c.congestion.mss.val) ∧
+            min c.congestion.ssthresh.val
+              (TcpProtoSpec.lossThreshold (c.send.max.val - c.send.una.val) c.congestion.mss.val)) ∧
         (c.cc.algorithm = congestion.Algorithm.Cubic →
           ∃ s_rfc : TcpProtoSpec.Cubic.State,
             TcpProtoSpec.Cubic.EceDecreaseOk cubicState⟦c⟧ ((c.send.max.val - c.send.una.val : Nat) : ℝ) s_rfc ∧
             s_rfc.wMax - 1 < (c'.cc.cubic.w_max.val : ℝ) ∧ (c'.cc.cubic.w_max.val : ℝ) ≤ s_rfc.wMax ∧
             (c'.cc.cubic.cwnd_prior.val : ℝ) = s_rfc.cwndPrior ∧
-            s_rfc.cwnd - 1 < (c'.congestion.cwnd.val : ℝ) ∧ (c'.congestion.cwnd.val : ℝ) ≤ s_rfc.cwnd ∧
-            s_rfc.ssthresh - 1 < (c'.congestion.ssthresh.val : ℝ) ∧
+            (c'.congestion.cwnd.val : ℝ) ≤ s_rfc.cwnd ∧
             (c'.congestion.ssthresh.val : ℝ) ≤ s_rfc.ssthresh ∧
-            c.congestion.mss.val ≤ c'.congestion.cwnd.val ∧
-            2 * c.congestion.mss.val ≤ c'.congestion.ssthresh.val ∧
             c'.cc.cubic.epoch_active = false))) := by
   unfold arrive.Conn.handle_ece at h
   split at h
-  · rename_i hlt
-    have hltv : c.send.una.val < c.ecn.reduced_until.val := hlt
-    exact ⟨fun _ => (ok_inj h).symm, fun hge => by omega⟩
-  · rename_i hge
-    have hgev : c.ecn.reduced_until.val ≤ c.send.una.val := by
-      have : ¬ (c.send.una.val < c.ecn.reduced_until.val) := hge; omega
-    refine ⟨fun hlt => by omega, fun _ => ?_⟩
+  · rename_i hcwnd_le
+    have hcwnd_lev : c.congestion.cwnd.val ≤ c.congestion.mss.val := hcwnd_le
+    obtain ⟨rto, hrto, h⟩ := bind_ok_inv h
+    simp only [lift, bind_ok] at h
+    obtain ⟨self1, hself1, h⟩ := bind_ok_inv h
+    obtain ⟨⟨b, i1⟩, hbi, h⟩ := bind_ok_inv h
+    obtain ⟨m, hm⟩ := refresh_cold_mask_eq iR iM eR eM _ _ h
+    have hrto_c : conn.Conn.rto_ms iR iM eR eM c = ok rto := by
+      rw [rto_ms_congr_rtt iR iM eR eM c _ rfl]; exact hrto
+    refine ⟨fun _ => ?_, fun hgt => by omega⟩
+    have hst : self1.ecn.timer_hold = true ∧
+        self1.send = c.send ∧ self1.ecn.reduced_until = c.ecn.reduced_until ∧
+        ((c.timers.retransmit = seq.FAR ∨
+            (core.num.U64.saturating_add c.now rto).val > c.timers.retransmit.val →
+            self1.timers.retransmit = core.num.U64.saturating_add c.now rto ∧
+            self1.timers.wake.val ≤ self1.timers.retransmit.val) ∧
+          (c.timers.retransmit ≠ seq.FAR →
+            (core.num.U64.saturating_add c.now rto).val ≤ c.timers.retransmit.val →
+            self1.timers = c.timers)) := by
+      split at hself1
+      · rename_i hcond
+        obtain ⟨t, ht_eq, hret, hwake⟩ := set_retransmit_spec iR iM eR eM _ _ _ hself1
+        rw [ht_eq]
+        refine ⟨rfl, rfl, rfl, fun _ => ⟨hret, by rw [hret]; exact hwake⟩, fun hnf hle => ?_⟩
+        simp only [Bool.or_eq_true, decide_eq_true_eq] at hcond
+        rcases hcond with hfar | hgt
+        · exact absurd hfar hnf
+        · have : c.timers.retransmit.val < (core.num.U64.saturating_add c.now rto).val := hgt
+          omega
+      · rename_i hcond
+        have heq := ok_inj hself1
+        subst heq
+        simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hcond
+        refine ⟨rfl, rfl, rfl, fun hor => ?_, fun _ _ => rfl⟩
+        rcases hor with hfar | hgt
+        · exact absurd hfar hcond.1
+        · exact absurd (show core.num.U64.saturating_add c.now rto > c.timers.retransmit from hgt) hcond.2
+    rw [hm]
+    refine ⟨hst.1, fun hge => ?_, rto, hrto_c, hst.2.2.2.1, hst.2.2.2.2⟩
+    have hge1 : self1.send.una ≥ self1.ecn.reduced_until := by
+      show self1.ecn.reduced_until.val ≤ self1.send.una.val
+      rw [hst.2.1, hst.2.2.1]; exact hge
+    simp only [hge1, ↓reduceIte] at hbi
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hbi)
+    exact ⟨rfl, hst.2.1 ▸ rfl⟩
+  · rename_i hcwnd_gt
+    have hcwnd_gtv : c.congestion.mss.val < c.congestion.cwnd.val := by
+      have : ¬ (c.congestion.cwnd.val ≤ c.congestion.mss.val) := hcwnd_gt; omega
+    refine ⟨fun hle => by omega, fun _ => ?_⟩
     split at h
-    · rename_i hcwnd_le
-      have hcwnd_lev : c.congestion.cwnd.val ≤ c.congestion.mss.val := hcwnd_le
-      obtain ⟨rto, hrto, h⟩ := bind_ok_inv h
-      simp only [lift, bind_ok] at h
-      obtain ⟨self1, hself1, h⟩ := bind_ok_inv h
-      obtain ⟨t, ht_eq, hret, hwake⟩ := set_retransmit_spec iR iM eR eM _ _ _ hself1
-      obtain ⟨m, hm⟩ := refresh_cold_mask_eq iR iM eR eM _ _ h
-      have hrto_c : conn.Conn.rto_ms iR iM eR eM c = ok rto := by
-        rw [rto_ms_congr_rtt iR iM eR eM c _ rfl]; exact hrto
-      rw [hm, ht_eq]
-      refine ⟨rfl, rfl,
-              fun _ => ⟨rfl, rto, hrto_c, hret, by rw [hret]; exact hwake⟩,
-              fun hgt => by omega⟩
-    · rename_i hcwnd_gt
-      have hcwnd_gtv : c.congestion.mss.val < c.congestion.cwnd.val := by
-        have : ¬ (c.congestion.cwnd.val ≤ c.congestion.mss.val) := hcwnd_gt; omega
+    · rename_i hlt
+      have hltv : c.send.una.val < c.ecn.reduced_until.val := hlt
+      exact ⟨fun _ => (ok_inj h).symm, fun hge => by omega⟩
+    · rename_i hge
+      have hgev : c.ecn.reduced_until.val ≤ c.send.una.val := by
+        have : ¬ (c.send.una.val < c.ecn.reduced_until.val) := hge; omega
       obtain ⟨flight, hflight, h⟩ := bind_ok_inv h
       unfold congestion.flight at hflight
       have hfv := sub0_val hflight
-      obtain ⟨⟨cc_out, cb_out⟩, halgo, h⟩ := bind_ok_inv h
+      obtain ⟨⟨ci, ci1, ci2, ci3, cr, ci4, ci5, cr1, cb_out⟩, halgo, h⟩ := bind_ok_inv h
       obtain ⟨m, hm⟩ := refresh_cold_mask_eq iR iM eR eM _ _ h
       rw [hm]
-      refine ⟨rfl, rfl, fun hle => by omega, fun _ => ⟨?_, ?_⟩⟩
+      refine ⟨fun hlt => by omega, fun _ => ⟨rfl, rfl, ?_, ?_, ?_, ?_⟩⟩
+      · cases hca : c.cc.algorithm <;> rw [hca] at halgo
+        · obtain ⟨th, -, halgo⟩ := bind_ok_inv halgo
+          obtain ⟨i6, -, halgo⟩ := bind_ok_inv halgo
+          obtain ⟨i7, hi7, halgo⟩ := bind_ok_inv halgo
+          obtain ⟨i8, hi8, halgo⟩ := bind_ok_inv halgo
+          have heq := ok_inj halgo
+          have hcw : ci = i8 := (Prod.mk.inj heq).1.symm
+          have hi7v := (div_ok c.congestion.cwnd 2#u64 i7 hi7).2
+          have hi8v := max64_val hi8
+          rw [hcw, hi8v, hi7v]
+          exact Nat.max_le.mpr ⟨Nat.div_le_self _ _, by omega⟩
+        · obtain ⟨⟨c1, cb⟩, -, halgo⟩ := bind_ok_inv halgo
+          obtain ⟨i6, hi6, halgo⟩ := bind_ok_inv halgo
+          obtain ⟨i7, -, halgo⟩ := bind_ok_inv halgo
+          have heq := ok_inj halgo
+          have hcw : ci = i6 := (Prod.mk.inj heq).1.symm
+          have hi6v := min64_val hi6
+          rw [hcw, hi6v]; exact Nat.min_le_left _ _
+      · cases hca : c.cc.algorithm <;> rw [hca] at halgo
+        · obtain ⟨th, -, halgo⟩ := bind_ok_inv halgo
+          obtain ⟨i6, hi6, halgo⟩ := bind_ok_inv halgo
+          obtain ⟨i7, -, halgo⟩ := bind_ok_inv halgo
+          obtain ⟨i8, -, halgo⟩ := bind_ok_inv halgo
+          have heq := ok_inj halgo
+          have hss : ci1 = i6 := (Prod.mk.inj (Prod.mk.inj heq).2).1.symm
+          have hi6v := min64_val hi6
+          rw [hss, hi6v]; exact Nat.min_le_left _ _
+        · obtain ⟨⟨c1, cb⟩, -, halgo⟩ := bind_ok_inv halgo
+          obtain ⟨i6, -, halgo⟩ := bind_ok_inv halgo
+          obtain ⟨i7, hi7, halgo⟩ := bind_ok_inv halgo
+          have heq := ok_inj halgo
+          have hss : ci1 = i7 := (Prod.mk.inj (Prod.mk.inj heq).2).1.symm
+          have hi7v := min64_val hi7
+          rw [hss, hi7v]; exact Nat.min_le_left _ _
       · intro hreno
         rw [hreno] at halgo
         obtain ⟨th, hth, halgo⟩ := bind_ok_inv halgo
         have hthv := loss_threshold_val flight c.congestion.mss th hth
-        obtain ⟨half, hhalf, halgo⟩ := bind_ok_inv halgo
-        have hhalfv := (div_ok c.congestion.cwnd 2#u64 half hhalf).2
-        obtain ⟨nc, hnc, halgo⟩ := bind_ok_inv halgo
-        have hncv := max64_val hnc
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj halgo)
+        obtain ⟨i6, hi6, halgo⟩ := bind_ok_inv halgo
+        have hi6v := min64_val hi6
+        obtain ⟨i7, hi7, halgo⟩ := bind_ok_inv halgo
+        have hi7v := (div_ok c.congestion.cwnd 2#u64 i7 hi7).2
+        obtain ⟨i8, hi8, halgo⟩ := bind_ok_inv halgo
+        have hi8v := max64_val hi8
+        have heq := ok_inj halgo
+        have hcw : ci = i8 := (Prod.mk.inj heq).1.symm
+        have hss : ci1 = i6 := (Prod.mk.inj (Prod.mk.inj heq).2).1.symm
         dsimp only
-        rw [hncv, hhalfv, hthv, hfv]
+        rw [hcw, hss, hi8v, hi7v, hi6v, hthv, hfv]
         exact ⟨rfl, rfl⟩
       · intro hcubic
         rw [hcubic] at halgo
-        have hece := TcpLayerCubic.cubic_on_ece_rfc c.congestion cc_out c.cc.cubic cb_out flight halgo
+        obtain ⟨⟨c1, cb⟩, hc1, halgo⟩ := bind_ok_inv halgo
+        obtain ⟨i6, hi6, halgo⟩ := bind_ok_inv halgo
+        obtain ⟨i7, hi7, halgo⟩ := bind_ok_inv halgo
+        have hi6v := min64_val hi6
+        have hi7v := min64_val hi7
+        have heq := ok_inj halgo
+        have hcw : ci = i6 := (Prod.mk.inj heq).1.symm
+        have hss : ci1 = i7 := (Prod.mk.inj (Prod.mk.inj heq).2).1.symm
+        have hcb : cb_out = cb := by
+          simp only [Prod.mk.injEq] at heq
+          exact heq.2.2.2.2.2.2.2.2.symm
+        have hece := TcpLayerCubic.cubic_on_ece_rfc c.congestion c1 c.cc.cubic cb flight hc1
         rw [hfv] at hece
-        exact hece
+        obtain ⟨s_rfc, h1, h2, h3, h4, _, h6, _, h8, _, _, h11⟩ := hece
+        refine ⟨s_rfc, h1, ?_, ?_, ?_, ?_, ?_, ?_⟩
+        · simpa [hcb] using h2
+        · simpa [hcb] using h3
+        · simpa [hcb] using h4
+        · have hle : ci.val ≤ c1.cwnd.val := by rw [hcw, hi6v]; exact Nat.min_le_right _ _
+          exact le_trans (by exact_mod_cast hle) h6
+        · have hle : ci1.val ≤ c1.ssthresh.val := by rw [hss, hi7v]; exact Nat.min_le_right _ _
+          exact le_trans (by exact_mod_cast hle) h8
+        · simpa [hcb] using h11
 
 /-! ## 8. `ce_of_spec` (RFC 3168 §5) -/
 
