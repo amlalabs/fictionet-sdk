@@ -413,4 +413,25 @@ def waiting : nd.Entry := ⟨.Incomplete, Array.repeat 6#usize 0#u8, .No⟩
   Link.Arp.RequestSpacing => not covered
   Link.Arp.FlushOk => not covered
 
+/-! The envelope rules (`LinkProtoSpec`), moved out of the link codec's list on
+2026-11-24 when the link spec was split (`protocols/link/verification/Acceptance.lean`
+gives each one's reason). `link_meets_rfc` reaches the first five through
+`core/verification/rfc-form/RfcFormLinkCalls.lean`, which this test does not
+unfold, so none is covered here: `EncodesInEthernet`, `EthFrameOk` and
+`Ipv6PacketMatches` by every NA, NS and RS the layer sends
+(`LinkLayerProgress.build_*_encodes`, `LinkLayerNdWire.sender_wellFormed`),
+`Ipv6Encodes` by IP's IPv6 sends, `ReceivesInEthernet` through
+`LinkLayerReceive.lean`. `Recommended` (the sender's SHOULDs) has no theorem
+yet. `ProtectedRedirectMaximal` and `SameEnvelope` are about a Redirect under
+ESP, which the layer never sends. -/
+#rfc_coverage (spec := LinkProtoSpec)
+  Link.Nd.EncodesInEthernet => not covered
+  Link.Nd.EthFrameOk => not covered
+  Link.Nd.Ipv6PacketMatches => not covered
+  Link.Nd.Ipv6Encodes => not covered
+  Link.Nd.ReceivesInEthernet => not covered
+  Link.Nd.Recommended => not covered
+  Link.Nd.ProtectedRedirectMaximal => not covered
+  Link.Nd.SameEnvelope => not covered
+
 end LinkNdAcceptance
