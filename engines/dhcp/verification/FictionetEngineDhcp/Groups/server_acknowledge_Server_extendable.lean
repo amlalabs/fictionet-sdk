@@ -39,14 +39,15 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::server::acknowledge::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined>}::extendable]:
+/-- [fictionet_engine_dhcp::server::acknowledge::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Joined>}::extendable]:
     Source: 'engines/dhcp/src/server/acknowledge.rs' -/
 def server.acknowledge.Server.extendable
   {M : Type _} {Clause0_Bindings : Type _} {Clause0_Offers : Type _}
-  {Clause0_Declined : Type _} (MemoryInst : server.Memory M Clause0_Bindings
-  Clause0_Offers Clause0_Declined)
-  (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined)
-  (pool : Std.Usize) (key : server.Key) (a : Std.U32) :
+  {Clause0_Declined : Type _} {Clause0_Joined : Type _} (MemoryInst :
+  server.Memory M Clause0_Bindings Clause0_Offers Clause0_Declined
+  Clause0_Joined)
+  (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined
+  Clause0_Joined) (pool : Std.Usize) (key : server.Key) (a : Std.U32) :
   Result Bool
   := do
   let p ← Slice.index_usize self.config.pools pool
@@ -64,15 +65,16 @@ def server.acknowledge.Server.extendable
       let b3 ← server.table.active b2 i
       ok (b3 && (b2.address = a))
 
-/-- [fictionet_engine_dhcp::server::acknowledge::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined>}::may_acknowledge]:
+/-- [fictionet_engine_dhcp::server::acknowledge::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Joined>}::may_acknowledge]:
     Source: 'engines/dhcp/src/server/acknowledge.rs' -/
 def server.acknowledge.Server.may_acknowledge
   {M : Type _} {Clause0_Bindings : Type _} {Clause0_Offers : Type _}
-  {Clause0_Declined : Type _} (MemoryInst : server.Memory M Clause0_Bindings
-  Clause0_Offers Clause0_Declined)
-  (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined)
-  (pool : Std.Usize) (key : server.Key) (kind : server.receive.RequestKind)
-  (xid : Std.U32) :
+  {Clause0_Declined : Type _} {Clause0_Joined : Type _} (MemoryInst :
+  server.Memory M Clause0_Bindings Clause0_Offers Clause0_Declined
+  Clause0_Joined)
+  (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined
+  Clause0_Joined) (pool : Std.Usize) (key : server.Key)
+  (kind : server.receive.RequestKind) (xid : Std.U32) :
   Result Bool
   := do
   let p ← Slice.index_usize self.config.pools pool
@@ -111,55 +113,28 @@ def server.acknowledge.Server.may_acknowledge
       else ok false
     else ok false
 
-/-- [fictionet_engine_dhcp::server::acknowledge::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined>}::request]:
+/-- [fictionet_engine_dhcp::server::acknowledge::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Joined>}::request]:
     Source: 'engines/dhcp/src/server/acknowledge.rs' -/
 def server.acknowledge.Server.request
   {M : Type _} {Clause0_Bindings : Type _} {Clause0_Offers : Type _}
-  {Clause0_Declined : Type _} (MemoryInst : server.Memory M Clause0_Bindings
-  Clause0_Offers Clause0_Declined)
-  (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined)
-  (request : server.request.Request) (interface : Std.U32) (out : Slice Std.U8)
-  :
+  {Clause0_Declined : Type _} {Clause0_Joined : Type _} (MemoryInst :
+  server.Memory M Clause0_Bindings Clause0_Offers Clause0_Declined
+  Clause0_Joined)
+  (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined
+  Clause0_Joined) (request : server.request.Request) (interface : Std.U32)
+  (out : Slice Std.U8) :
   Result (server.Outcome × (server.Server M Clause0_Bindings Clause0_Offers
-    Clause0_Declined) × (Slice Std.U8))
+    Clause0_Declined Clause0_Joined) × (Slice Std.U8))
   := do
-  let key ← server.request.Request.key request
-  match request.server_id with
-  | server.request.Address.Absent =>
-    let i ← server.receive.net_of request interface
-    let o ← server.config.pool_of self.config.pools i
-    match o with
-    | none => ok (server.Outcome.Silent, self, out)
-    | some p =>
-      let o1 ← server.receive.request_kind request
-      match o1 with
-      | none => ok (server.Outcome.Silent, self, out)
-      | some k =>
-        let b ←
-          server.acknowledge.Server.may_acknowledge MemoryInst self p key k
-            request.header.xid
-        if b
-        then
-          let (o2, self1, out1) ←
-            server.acknowledge.Server.acknowledge MemoryInst self request p key
-              k out
-          match o2 with
-          | none => ok (server.Outcome.Silent, self1, out1)
-          | some outcome => ok (outcome, self1, out1)
-        else
-          let b1 ←
-            server.acknowledge.Server.should_nak MemoryInst self p key k
-          if b1
-          then
-            let (outcome, out1) ←
-              server.acknowledge.Server.nak MemoryInst self request p out
-            ok (outcome, self, out1)
-          else ok (server.Outcome.Silent, self, out)
-  | server.request.Address.Invalid => ok (server.Outcome.Silent, self, out)
-  | server.request.Address.Valid chosen =>
-    let b ← server.config.own_address self.config.pools chosen
-    if b
-    then
+  if request.client_id.length > self.config.client_id_bytes_max
+  then ok (server.Outcome.Silent, self, out)
+  else
+    let s ←
+      MemoryInst.coreconvertAsRefSelf_JoinedSliceU8Inst.as_ref
+        self.arenas.joined
+    let key ← server.request.Request.key request s
+    match request.server_id with
+    | server.request.Address.Absent =>
       let i ← server.receive.net_of request interface
       let o ← server.config.pool_of self.config.pools i
       match o with
@@ -169,10 +144,10 @@ def server.acknowledge.Server.request
         match o1 with
         | none => ok (server.Outcome.Silent, self, out)
         | some k =>
-          let b1 ←
+          let b ←
             server.acknowledge.Server.may_acknowledge MemoryInst self p key k
               request.header.xid
-          if b1
+          if b
           then
             let (o2, self1, out1) ←
               server.acknowledge.Server.acknowledge MemoryInst self request p
@@ -181,16 +156,51 @@ def server.acknowledge.Server.request
             | none => ok (server.Outcome.Silent, self1, out1)
             | some outcome => ok (outcome, self1, out1)
           else
-            let b2 ←
+            let b1 ←
               server.acknowledge.Server.should_nak MemoryInst self p key k
-            if b2
+            if b1
             then
               let (outcome, out1) ←
                 server.acknowledge.Server.nak MemoryInst self request p out
               ok (outcome, self, out1)
             else ok (server.Outcome.Silent, self, out)
-    else
-      let self1 ← server.acknowledge.Server.forget_offer MemoryInst self key
-      ok (server.Outcome.Silent, self1, out)
+    | server.request.Address.Invalid => ok (server.Outcome.Silent, self, out)
+    | server.request.Address.Valid chosen =>
+      let b ← server.config.own_address self.config.pools chosen
+      if b
+      then
+        let i ← server.receive.net_of request interface
+        let o ← server.config.pool_of self.config.pools i
+        match o with
+        | none => ok (server.Outcome.Silent, self, out)
+        | some p =>
+          let o1 ← server.receive.request_kind request
+          match o1 with
+          | none => ok (server.Outcome.Silent, self, out)
+          | some k =>
+            let b1 ←
+              server.acknowledge.Server.may_acknowledge MemoryInst self p key k
+                request.header.xid
+            if b1
+            then
+              let (o2, self1, out1) ←
+                server.acknowledge.Server.acknowledge MemoryInst self request p
+                  key k out
+              match o2 with
+              | none => ok (server.Outcome.Silent, self1, out1)
+              | some outcome => ok (outcome, self1, out1)
+            else
+              let b2 ←
+                server.acknowledge.Server.should_nak MemoryInst self p key k
+              if b2
+              then
+                let (outcome, out1) ←
+                  server.acknowledge.Server.nak MemoryInst self request p out
+                ok (outcome, self, out1)
+              else ok (server.Outcome.Silent, self, out)
+      else
+        let self1 ←
+          server.acknowledge.Server.forget_offer MemoryInst self key
+        ok (server.Outcome.Silent, self1, out)
 
 end fictionet_engine_dhcp

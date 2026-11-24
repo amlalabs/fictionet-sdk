@@ -47,9 +47,9 @@ def dest0 : server.Dest where
 
 /-- The mutant: a `receive` that answers every datagram with the offer of
 the message type alone, changing nothing. -/
-def mutReceive {M B O D : Type} (_inst : server.Memory M B O D) (s : server.Server M B O D)
+def mutReceive {M B O D J : Type} (_inst : server.Memory M B O D J) (s : server.Server M B O D J)
     (_payload : Slice U8) (_iface : U32) (_out : Slice U8) :
-    Result (server.Outcome × server.Server M B O D × Slice U8) :=
+    Result (server.Outcome × server.Server M B O D J × Slice U8) :=
   ok (.Reply 244#usize dest0, s, offerWire)
 
 /-- The first step of a run's `ServerRunSendShould`. -/
@@ -77,7 +77,7 @@ theorem message_should (s : Dhcp.ServerSend) (p : Bool)
 breaks the statement on the one-call run from `s0`. -/
 theorem refutes_nomsg : ¬ (srvSendRfc @mutReceive) := by
   intro h
-  have hrun := h mem (lawful _) (lawful _) (lawful _) cfg arenas0 1000#u64 restored0 s0 new_ok 1
+  have hrun := h mem (lawful _) (lawful _) (lawful _) (lawful _) cfg arenas0 1000#u64 restored0 s0 new_ok 1
     (fun _ => s0) (fun _ => false) (fun _ => 0#u64) (fun _ => false) (fun _ => Slice.new U8)
     (fun _ => 0#u32) (fun _ => Slice.new U8) (fun _ => .Reply 244#usize dest0)
     (fun _ => offerWire) rfl

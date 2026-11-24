@@ -302,7 +302,10 @@ theorem reset_closed_in_place_spec {B E : Type}
     row'.reopen.tw_at_far = false ∧
     row'.idle = conn.Idle.Off ∧
     row'.keep_alive_owed = conn.KeepAlive.No ∧
-    row'.rtt_config.minimum = 1000#u64 ∧
+    row'.rtt_config =
+      { granularity := 1#u64, initial_rto := 1000#u64,
+        minimum := 1000#u64, maximum := some 60000#u64 } ∧
+    row'.retrans = conn.RetransLimits.DEFAULT ∧
     ColdMaskSound row' := by
   unfold conn.Conn.reset_closed_in_place at h
   obtain ⟨rc, hrc, h⟩ := bind_ok_inv h
@@ -311,9 +314,15 @@ theorem reset_closed_in_place_spec {B E : Type}
   obtain ⟨s, hs, h⟩ := bind_ok_inv h
   obtain ⟨r, hr, h⟩ := bind_ok_inv h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨cg, hcg, h⟩ := bind_ok_inv h
   obtain ⟨rk, hrk, h⟩ := bind_ok_inv h
   obtain rfl := ok_inj h
+  have hcg_rec : cg.recovery = congestion.Recovery.None := by
+    unfold congestion.Congestion.new at hcg
+    obtain ⟨_, _, hcg⟩ := bind_ok_inv hcg
+    obtain ⟨_, _, hcg⟩ := bind_ok_inv hcg
+    obtain rfl := ok_inj hcg
+    rfl
   unfold conn.Sending.reset_empty ring.Ring.clear at hs
   obtain ⟨sb, hsb, hs⟩ := bind_ok_inv hs
   obtain rfl := ok_inj hsb
@@ -328,9 +337,9 @@ theorem reset_closed_in_place_spec {B E : Type}
   obtain rfl := ok_inj hrk
   refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
     rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    by simp [conn.ReopenState.NONE], rfl, rfl, rfl, ?_⟩
+    by simp [conn.ReopenState.NONE], rfl, rfl, rfl, rfl, ?_⟩
   constructor <;> intro hcm <;>
-    simp [coldTx, coldRx, conn.EcnState.OFF, conn.SendCold.EMPTY, conn.Cc.DEFAULT,
+    simp [coldTx, coldRx, hcg_rec, conn.EcnState.OFF, conn.SendCold.EMPTY, conn.Cc.DEFAULT,
       conn.ReopenState.NONE, conn.RetransLimits.DEFAULT, conn.RecvCold.EMPTY] at hcm
 
 private theorem reset_rows_loop_spec {B E R : Type}
@@ -504,7 +513,8 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
                 { rows := rows', owed := arenas.owed, owed_start := 0#usize,
                   owed_len := 0#usize, key := key, turn := 0#usize,
                   prepared := Prepared.Nothing, built := output.Built.NONE,
-                  reports_owed := false, deferred_mask := 0#u8, deferred_at := seq.FAR,
+                  reports_owed := false, advice_owed := false,
+                  deferred_mask := 0#u8, deferred_at := seq.FAR,
                   clock := 0#u64 }
                 i row' →
               RingWf lwB row'.recv.buffer ∧
@@ -537,19 +547,22 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
               row'.user_timeout_at = seq.FAR ∧
               row'.reopen.tw_at_far = false ∧
               row'.keep_alive_owed = conn.KeepAlive.No ∧
-              row'.rtt_config.minimum = 1000#u64 := by
+              row'.rtt_config =
+      { granularity := 1#u64, initial_rto := 1000#u64,
+        minimum := 1000#u64, maximum := some 60000#u64 } ∧
+              row'.retrans = conn.RetransLimits.DEFAULT := by
             intro i row' ⟨n, hn, hi_lt, hrow'⟩
             rw [hcnt'] at hn; obtain rfl := ok_inj hn
             obtain ⟨row0, hrow0, hres⟩ := hreset_all i hi_lt row' hrow'
             obtain ⟨hrx_ge, hrx_le, htx_ge, htx_le, he_ge, hs_ge, hsh_eq⟩ := hfit_all i hi_lt row0 hrow0
             obtain ⟨hst, howes, hcm, hnow, had, htim, hrst, hrep, hchal,
               hrx_st, hrx_s0, hrx_l0, htx_st, htx_s0, htx_l0,
-              he_st, he_l0, hs_st, hs_l0, -, -, hrnext, hredge, hka, hut, hkaa, huta, htwf, hidle, hkao, hrm, hcms⟩ :=
+              he_st, he_l0, hs_st, hs_l0, -, -, hrnext, hredge, hka, hut, hkaa, huta, htwf, hidle, hkao, hrm, hret, hcms⟩ :=
               reset_closed_in_place_spec _ _ _ _ row0 row' hres
             refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
               hst, howes, hcm, hnow, had, htim, hrst, hrep, hchal, hka, hut, hidle, hcms,
               by rw [hrx_st, ← hneed_rx]; exact hsh_eq,
-              by rw [hrnext, hredge]; omega, hkaa, huta, htwf, hkao, hrm⟩
+              by rw [hrnext, hredge]; omega, hkaa, huta, htwf, hkao, hrm, hret⟩
             · -- RingWf recv
               refine ⟨by rw [hrx_st]; exact hrx_le, by rw [hrx_l0]; exact Nat.zero_le _,
                 fun hp => by rw [hrx_s0]; exact hp, fun _ => ⟨by simp [hrx_s0], by simp [hrx_l0]⟩⟩
@@ -602,6 +615,9 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
                   reports_owed_sound := fun _ i row hslot => by
                     rw [(hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]
                     simp [conn.Reports.EMPTY]
+                  advice_owed_sound := fun _ i row hslot => by
+                    rw [(hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2]
+                    simp [conn.RetransLimits.DEFAULT]
                   pending_reports_match := ⟨[], rfl, List.nodup_nil,
                     fun i row hslot => by
                       have hrep := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
@@ -685,10 +701,10 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
                   have huta := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
                   have hkao := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
                   refine ⟨by rw [htim, hkaa, huta]; simp [conn.Timers.NONE],
-                    fun _ => ⟨hkaa, huta, hkao⟩, fun hon => by rw [hidle] at hon; cases hon⟩
+                    fun _ => hkao, fun _ => ⟨hkaa, huta, hkao⟩, fun hon => by rw [hidle] at hon; cases hon⟩
                 rtt_min_floor := fun i row hslot => by
-                  have hrm := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
-                  rw [hrm]; decide
+                  have hrc := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+                  exact ⟨by rw [hrc]; decide, hrc⟩
                 timers_wake_eq := fun i row hslot => by
                   have htim := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.1
                   rw [htim]; simp [conn.Timers.NONE] }
@@ -705,6 +721,8 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
                 zwp_armed := fun i row _ _ hact =>
                   absurd (hrow_facts i row hact.1).2.2.2.2.2.2.2.2.1 hact.2.1
                 fin_queued_progress := fun i row _ hact =>
+                  absurd (hrow_facts i row hact.1).2.2.2.2.2.2.2.2.1 hact.2.1
+                unsent_progress := fun i row _ hact =>
                   absurd (hrow_facts i row hact.1).2.2.2.2.2.2.2.2.1 hact.2.1
                 pending_reset_tracked := fun i row hslot hne => by
                   have hrst := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1

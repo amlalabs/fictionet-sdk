@@ -506,7 +506,7 @@ theorem to_hardware_spec (own : U32) (r : server.request.Request) (y : U32)
 /-- `reply::destination` of a DHCPOFFER or DHCPACK meets `ReplyDestOk`. -/
 theorem destination_spec (c : server.config.Config) (r : server.request.Request)
     (answer : server.reply.Answer) (y own : U32) (m mm : Dhcp.Message) (s : Dhcp.ServerSend)
-    (hreq : DhcpServerStep.ReqOf r m) (hs : s = .offer m ∨ s = .ackRequest m)
+    {j : List U8} (hreq : DhcpServerStep.ReqOf r m j) (hs : s = .offer m ∨ s = .ackRequest m)
     (hans : answer = .Offer ∨ answer = .Ack) (hy : mm.yiaddr = ip y) :
     ∃ dst, server.reply.destination c r answer y own = ok dst ∧ dst.source = own ∧
       Dhcp.ReplyDestOk (specCfg c).canUnicast s mm (destOf dst) := by

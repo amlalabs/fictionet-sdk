@@ -20,17 +20,17 @@ theorem oct56 : oct 56#u8 = 56 := rfl
 theorem oct61 : oct 61#u8 = 61 := rfl
 
 /-- The options of a DHCPNAK. -/
-def nakItems (r : server.request.Request) (w : List U8) : List (U8 × List U8) :=
-  [(53#u8, [6#u8]), (54#u8, w)] ++ closingItems r .Nak
+def nakItems (r : server.request.Request) (j : List U8) (w : List U8) : List (U8 × List U8) :=
+  [(53#u8, [6#u8]), (54#u8, w)] ++ closingItems r j .Nak
 
-theorem nakItems_nodup (r : server.request.Request) (w : List U8) :
-    ((nakItems r w).map Prod.fst).Nodup := by
+theorem nakItems_nodup (r : server.request.Request) (j : List U8) (w : List U8) :
+    ((nakItems r j w).map Prod.fst).Nodup := by
   unfold nakItems closingItems
   split <;> simp only [List.map_cons, List.map_nil, List.cons_append,
     List.nil_append] <;> decide
 
-theorem nakItems_codes (r : server.request.Request) (w : List U8) (c : UInt8) :
-    c ∈ (nakItems r w).map (fun p => oct p.1) ↔
+theorem nakItems_codes (r : server.request.Request) (j : List U8) (w : List U8) (c : UInt8) :
+    c ∈ (nakItems r j w).map (fun p => oct p.1) ↔
       c = 53 ∨ c = 54 ∨ (c = 61 ∧ r.client_id.present = true) ∨ c = 56 := by
   unfold nakItems closingItems
   cases r.client_id.present <;>
@@ -41,9 +41,9 @@ theorem ofNat_toNat (c : UInt8) (n : Nat) (h : c.toNat = n) (hn : n < 256) : c =
   rw [h]; simp; omega
 
 /-- `nak` meets `NakContract`. -/
-theorem nak_contract {M B O D : Type} (inst : server.Memory M B O D) :
+theorem nak_contract {M B O D J : Type} (inst : server.Memory M B O D J) :
     DhcpServerStep.NakContract inst := by
-  intro s p k r m rx db out o out' hp htype h
+  intro s p k r j m rx db out o out' hj hp htype h
   have hpool := hp.pool
   have hreq := hp.req
   unfold server.acknowledge.Server.nak at h
@@ -58,14 +58,15 @@ theorem nak_contract {M B O D : Type} (inst : server.Memory M B O D) :
     exact h.1.symm
   simp only [↓reduceIte] at h
   obtain ⟨w, hw, hi1⟩ := hi1 rfl
-  obtain ⟨b2, d2, hc2, hok2, hi2, -⟩ := closing_spec d1 r .Nak hok1 hreq.clientIdLen
+  rw [hj, bind_ok] at h
+  obtain ⟨b2, d2, hc2, hok2, hi2, -⟩ := closing_spec d1 r j .Nak hok1 hreq.clientIdIn
   rw [hc2, bind_ok₂] at h
   cases b2
   · left; simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h
     exact h.1.symm
   simp only [↓reduceIte] at h
   have hi2 := hi2 rfl
-  have hitems : itemsOf d2 = nakItems r w := by
+  have hitems : itemsOf d2 = nakItems r j.val w := by
     rw [hi2, hi1, hi0]; rfl
   obtain ⟨fx, hfx, hfxs⟩ := fixed_spec s.config r .Nak 0#u32
   rw [hfx, bind_ok] at h
@@ -99,21 +100,21 @@ theorem nak_contract {M B O D : Type} (inst : server.Memory M B O D) :
   obtain ⟨rfl, rfl⟩ := h
   refine ⟨len, dst, rfl, ?_⟩
   -- the encoding
-  have hnd : ((itemsOf d2).map Prod.fst).Nodup := by rw [hitems]; exact nakItems_nodup r w
+  have hnd : ((itemsOf d2).map Prod.fst).Nodup := by rw [hitems]; exact nakItems_nodup r j.val w
   obtain ⟨hn548, hnle, hconf, hbo, -⟩ :=
-    encode_spec s.config r .Nak fx d2 out len d3 out1 hok2 hnd hp.room hreq.prlLen hfxs.1 henc
+    encode_spec s.config r j .Nak fx d2 out len d3 out1 hok2 hnd hp.room hreq.prlIn hfxs.1 henc
   set b := octs (out1.val.take len.val) with hb
   set mm := replyMsg fx (snameOf s.config .Nak) (fileOf s.config .Nak) (itemsOf d2) with hmm
   have hmsg : msgOf b = mm := msgOf_of_conforms b mm hconf
-  have hopts : mm.opts = optsOf (nakItems r w) := by rw [hmm, ← hitems]; rfl
+  have hopts : mm.opts = optsOf (nakItems r j.val w) := by rw [hmm, ← hitems]; rfl
   have hbl : b.length = len.val := by simp [hb, octs]; omega
-  have hlist : nakItems r w = [(53#u8, [6#u8]), (54#u8, w)] ++ closingItems r .Nak := rfl
+  have hlist : nakItems r j.val w = [(53#u8, [6#u8]), (54#u8, w)] ++ closingItems r j.val .Nak := rfl
   have h53 : mm.opts 53 = some [oct 6#u8] := by
     rw [hopts, ← oct53]
-    exact optsOf_unique _ 53#u8 [6#u8] (by simp [nakItems]) (nakItems_nodup r w)
+    exact optsOf_unique _ 53#u8 [6#u8] (by simp [nakItems]) (nakItems_nodup r j.val w)
   have h54 : mm.opts 54 = some (octs w) := by
     rw [hopts, ← oct54]
-    exact optsOf_unique _ 54#u8 w (by simp [nakItems]) (nakItems_nodup r w)
+    exact optsOf_unique _ 54#u8 w (by simp [nakItems]) (nakItems_nodup r j.val w)
   have hmt : mm.msgType = some .nak := msgType_of mm 6#u8 .nak h53 rfl
   have hsid : mm.serverId = some (ip pl.server_address) := serverId_of mm w _ h54 hw
   have hnone : ∀ c : UInt8, c ≠ 53 → c ≠ 54 → c ≠ 56 → c ≠ 61 → mm.opts c = none := by
@@ -121,7 +122,7 @@ theorem nak_contract {M B O D : Type} (inst : server.Memory M B O D) :
     rw [hopts]
     apply optsOf_none
     intro q hq
-    have := (nakItems_codes r w (oct q.1)).mp (List.mem_map_of_mem hq)
+    have := (nakItems_codes r j.val w (oct q.1)).mp (List.mem_map_of_mem hq)
     intro he; rw [he] at this
     rcases this with h | h | h | h
     · exact h1 h
@@ -145,7 +146,7 @@ theorem nak_contract {M B O D : Type} (inst : server.Memory M B O D) :
   case h56 =>
     have h56 : mm.opts 56 = some (octs (msgText .Nak)) := by
       rw [hopts, ← oct56]
-      exact optsOf_unique _ 56#u8 _ (by simp [nakItems, closingItems]) (nakItems_nodup r w)
+      exact optsOf_unique _ 56#u8 _ (by simp [nakItems, closingItems]) (nakItems_nodup r j.val w)
     rw [hmsg]
     simp [Dhcp.Message.has, h56]
   unfold Dhcp.ServerReplyOk
@@ -167,7 +168,7 @@ theorem nak_contract {M B O D : Type} (inst : server.Memory M B O D) :
         by_cases hg : m.giaddr = 0
         · simp [hg, hbr]
         · simp [hg, hbr]
-      · apply mustHold_all _ mm ((nakItems r w).map (fun p => oct p.1)) (has_iff mm _ hopts)
+      · apply mustHold_all _ mm ((nakItems r j.val w).map (fun p => oct p.1)) (has_iff mm _ hopts)
         · intro c hc
           rw [nakItems_codes]
           rcases rule_must _ c hc with h | h | h | ⟨h, h61⟩
@@ -196,7 +197,7 @@ theorem nak_contract {M B O D : Type} (inst : server.Memory M B O D) :
         split at hid
         · rw [Option.some.injEq] at hid
           rw [← hid, hopts, ← oct61]
-          apply optsOf_unique _ _ _ _ (nakItems_nodup r w)
+          apply optsOf_unique _ _ _ _ (nakItems_nodup r j.val w)
           simp [nakItems, closingItems, *]
         · cases hid
     · -- ServerTimesMust

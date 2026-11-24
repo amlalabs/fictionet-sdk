@@ -1,5 +1,6 @@
 import DhcpEngineServerShouldR
 import DhcpEngineValues
+import DhcpEngineServerSound
 
 /-! # DHCPINFORM (RFC 2131 sections 3.4 and 4.3.5)
 
@@ -218,21 +219,25 @@ theorem sound_masked (c : server.config.Config) (h : server.config.sound c = ok 
 /-! ## The method -/
 
 /-- What `Server::inform` does: silent on 'ciaddr' 0, silent when no pool
-holds 'ciaddr', else `parameters_only` over that pool (with the client's
-key), silent when it writes no reply. -/
-theorem inform_cases {M B O D : Type} (inst : server.Memory M B O D)
-    (s : server.Server M B O D) (r : server.request.Request) (out : Slice U8)
+holds 'ciaddr', refused for a client identifier longer than
+`client_id_bytes_max`, else `parameters_only` over that pool (with the
+client's key), silent when it writes no reply. -/
+theorem inform_cases {M B O D J : Type} (inst : server.Memory M B O D J)
+    (s : server.Server M B O D J) (r : server.request.Request) (out : Slice U8)
     (o : server.Outcome) (out' : Slice U8)
     (h : server.notice.Server.inform inst s r out = ok (o, out')) :
     (r.header.ciaddr = 0#u32 ∧ o = .Silent) ∨
     (r.header.ciaddr ≠ 0#u32 ∧ poolAt s.config.pools.val (ip r.header.ciaddr) = none ∧
       o = .Silent) ∨
-    (r.header.ciaddr ≠ 0#u32 ∧ ∃ (p : Usize) (k : server.Key)
-        (res : Option (Usize × server.Dest)),
+    (r.header.ciaddr ≠ 0#u32 ∧
+      s.config.client_id_bytes_max.val < r.client_id.length.val ∧ o = .Refused) ∨
+    (r.header.ciaddr ≠ 0#u32 ∧ r.client_id.length.val ≤ s.config.client_id_bytes_max.val ∧
+      ∃ (p : Usize) (j : Slice U8) (k : server.Key) (res : Option (Usize × server.Dest)),
       p.val < s.config.pools.val.length ∧
       poolAt s.config.pools.val (ip r.header.ciaddr) = s.config.pools.val[p.val]? ∧
-      server.request.Request.key r = ok k ∧
-      server.receive.parameters_only s.config r p k server.Params.EMPTY out = ok (res, out') ∧
+      inst.coreconvertAsRefSelf_JoinedSliceU8Inst.as_ref s.arenas.joined = ok j ∧
+      server.request.Request.key r j = ok k ∧
+      server.receive.parameters_only s.config r j p k server.Params.EMPTY out = ok (res, out') ∧
       o = match res with
         | none => .Silent
         | some (len, dest) => .Reply len dest) := by
@@ -253,10 +258,21 @@ theorem inform_cases {M B O D : Type} (inst : server.Memory M B O D)
   | some p =>
     right
     obtain ⟨hp, hpa⟩ := hspec
+    simp only at h
+    by_cases hlong : r.client_id.length > s.config.client_id_bytes_max
+    · left
+      simp only [hlong, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h
+      exact ⟨hz, hlong, h.1.symm⟩
+    right
+    simp only [hlong, ↓reduceIte] at h
+    have hle : r.client_id.length.val ≤ s.config.client_id_bytes_max.val := by
+      have : ¬ s.config.client_id_bytes_max.val < r.client_id.length.val := hlong
+      omega
+    obtain ⟨j, hj, h⟩ := DhcpEncode.bind_eq_ok h
     obtain ⟨k, hk, h⟩ := DhcpEncode.bind_eq_ok h
     obtain ⟨v, hq, h⟩ := DhcpEncode.bind_eq_ok h
     obtain ⟨res, out1⟩ := v
-    refine ⟨hz, p, k, res, hp, hpa, hk, ?_⟩
+    refine ⟨hz, hle, p, j, k, res, hp, hpa, hj, hk, ?_⟩
     cases res with
     | none =>
       change ok (server.Outcome.Silent, out1) = ok (o, out') at h
@@ -269,19 +285,6 @@ theorem inform_cases {M B O D : Type} (inst : server.Memory M B O D)
       simp only [Result.ok.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
       exact ⟨hq, rfl⟩
-
-/-- `Server::inform` never refuses. -/
-theorem inform_not_refused {M B O D : Type} (inst : server.Memory M B O D)
-    (s : server.Server M B O D) (r : server.request.Request) (out : Slice U8)
-    (o : server.Outcome) (out' : Slice U8)
-    (h : server.notice.Server.inform inst s r out = ok (o, out')) : o ≠ .Refused := by
-  rcases inform_cases inst s r out o out' h with ⟨-, rfl⟩ | ⟨-, -, rfl⟩ |
-    ⟨-, p, k, res, -, -, -, -, rfl⟩
-  · exact fun e => by cases e
-  · exact fun e => by cases e
-  · cases res with
-    | none => exact fun e => by cases e
-    | some ld => exact fun e => by cases e
 
 /-! ## No reply meets every rule -/
 
@@ -375,10 +378,10 @@ theorem reply_step_ok (self : Dhcp.IPv4 → Prop) (cfg : Dhcp.ServerConfig) (now
 
 /-- DHCPINFORM meets the RFC: from an invariant state, the state is kept,
 the outcome is never a refusal, and the step is one `ServerStepOk` allows. -/
-theorem inform_contract {M B O D : Type} (inst : server.Memory M B O D)
+theorem inform_contract {M B O D J : Type} (inst : server.Memory M B O D J)
     (hi : InformReplyContract) : InformContract inst := by
   intro config s r m iface out o out' hpre hkind h
-  obtain ⟨-, hinv, hreq, hid, hroom, ⟨k0, hk0, hkey0, hklen0⟩, hreqs⟩ := hpre
+  obtain ⟨-, hinv, hreq, hroom, hkf, hrf⟩ := hpre
   have hty : m.msgType = some .inform := by rw [hreq.type, hkind]; rfl
   have hop : m.op = .bootRequest := by
     have hd := hreq.direction
@@ -386,42 +389,61 @@ theorem inform_contract {M B O D : Type} (inst : server.Memory M B O D)
     simpa [DhcpDecode.typeOf, Dhcp.MessageType.fromClient] using hd
   have hci : m.ciaddr = ip r.header.ciaddr := hreq.ciaddr
   have hcfg : s.config = config := hinv.cfg
-  have hnone : ∀ out1, Holds inst config s m iface .Silent s out1 := fun out1 =>
-    DhcpServerShouldR.holds_none inst config s m iface _ s out1 rfl (fun _ h => h)
+  have hnone : ∀ o1 out1, replyOf m o1 out1 = none → Holds inst config s m iface o1 s out1 :=
+    fun o1 out1 hr => DhcpServerShouldR.holds_none inst config s m iface o1 s out1 hr
+      (fun _ h => h)
   rcases inform_cases inst s r out o out' h with ⟨hz, rfl⟩ | ⟨hz, hpool, rfl⟩ |
-    ⟨hz, p, k, res, hp, hpa, hk, hq, rfl⟩
-  · refine ⟨⟨hinv, rfl, fun _ => rfl, fun _ => ?_⟩, hnone _⟩
+    ⟨hz, hlong, rfl⟩ | ⟨hz, hle, p, j, k, res, hp, hpa, hj, hk, hq, rfl⟩
+  · refine ⟨⟨hinv, rfl, (fun h => by cases h), fun _ => ?_⟩, hnone _ _ rfl⟩
     exact silent_step_ok _ _ _ _ _ _ hop hty
       (no_ack_inform_ciaddr_zero _ _ _ _ _ (by rw [hci, hz]; rfl))
-  · refine ⟨⟨hinv, rfl, fun _ => rfl, fun _ => ?_⟩, hnone _⟩
+  · refine ⟨⟨hinv, rfl, (fun h => by cases h), fun _ => ?_⟩, hnone _ _ rfl⟩
     rw [hcfg, ← hci] at hpool
     have hne : m.ciaddr ≠ 0 := by rw [hci]; exact fun e => hz (ip_eq_zero.mp e)
     exact silent_step_ok _ _ _ _ _ _ hop hty
       (no_ack_inform_no_pool config (sound_masked config hinv.sound) _ _ _ hty hne hpool)
+  · -- a client identifier longer than `client_id_bytes_max`: refused (`MsgRefusal`)
+    refine ⟨⟨hinv, rfl, fun _ => ⟨rfl, Or.inl ⟨hop, hty, ?_⟩⟩, fun h => absurd rfl h⟩,
+      hnone _ _ rfl⟩
+    rw [hcfg] at hlong
+    have hpres : r.client_id.present = true := by
+      cases hpc : r.client_id.present
+      · have := hreq.clientIdAbsent hpc; omega
+      · rfl
+    refine ⟨octs (valueOf (joinedOf inst s) r.client_id), ?_, ?_⟩
+    · rw [hreq.clientId]; simp [octetsOf, hpres]
+    · have := hreq.clientIdIn
+      simp [octs, valueOf]
+      omega
   · have hne : m.ciaddr ≠ 0 := by rw [hci]; exact fun e => hz (ip_eq_zero.mp e)
+    have hjv : j.val = joinedOf inst s := (joinedOf_of hj).symm
+    have hidle : r.client_id.length.val ≤ 255 :=
+      le_trans hle (DhcpServerSound.sound_settings _ (hcfg ▸ hinv.sound)).clientIdMax
+    obtain ⟨k0, hk0, hkey0, hklen0⟩ := hkf j hjv hidle
     have hkk : k = k0 := by rw [hk] at hk0; exact Result.ok_injective hk0
     subst hkk
-    rw [hcfg] at hp hpa hq
+    rw [hcfg] at hp hpa hq hle
     have hcond : (m.msgType == some .inform && m.ciaddr != 0) = true := by simp [hty, hne]
     have hnet : Dhcp.netOf m (ip iface) = ip r.header.ciaddr := by
       unfold Dhcp.netOf
       simp only [hcond, ↓reduceIte]
       exact hci
-    have prem : ReplyPremises config p k r m (ip iface) out :=
+    have prem : ReplyPremises config p k r j m (ip iface) out :=
       { sound := hinv.sound
         pool := hp
         poolOf := by rw [hnet]; exact hpa
-        req := hreq
-        idLen := by rw [← hcfg]; exact hid
+        req := hjv ▸ hreq
+        idLen := hle
+        idLe := hidle
         key := hkey0
         keyLen := hklen0
-        requests := hreqs
+        requests := hrf j hjv
         room := hroom }
-    have hr := hi config p k r m (ip iface) (dbOf inst s) out res out' prem hty hne hq
+    have hr := hi config p k r j m (ip iface) (dbOf inst s) out res out' prem hty hne hq
     cases res with
     | none =>
       obtain ⟨id, h61, hbad⟩ := hr
-      refine ⟨⟨hinv, rfl, fun _ => rfl, fun _ => ?_⟩, hnone _⟩
+      refine ⟨⟨hinv, rfl, (fun h => by cases h), fun _ => ?_⟩, hnone _ _ rfl⟩
       exact silent_step_ok _ _ _ _ _ _ hop hty
         (no_ack_inform_bad_client_id _ _ _ _ _ id h61 hbad)
     | some ld =>
@@ -431,7 +453,7 @@ theorem inform_contract {M B O D : Type} (inst : server.Memory M B O D)
       obtain ⟨-, -, hok⟩ := hfacts
       have hsend : sendOf m (msgOf (octs (out'.val.take len.val))) = .ackInform m := by
         simp [sendOf, hty]
-      refine ⟨⟨hinv, rfl, fun _ => rfl, fun _ => ?_⟩, ?_, ?_, fun _ _ h => h⟩
+      refine ⟨⟨hinv, rfl, (fun h => by cases h), fun _ => ?_⟩, ?_, ?_, fun _ _ h => h⟩
       · show Dhcp.ServerStepOk _ _ _ _ _ _
           (some (sendOf m (msgOf (octs (out'.val.take len.val))),
             msgOf (octs (out'.val.take len.val)), octs (out'.val.take len.val), destOf dest)) _

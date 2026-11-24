@@ -5,8 +5,8 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_len
 public import FictionetCodec.Groups.parse_Span_of
 public import FictionetCodec.Groups.view_Name
-public import FictionetPz.Groups.byteorder_U16_get
-public import FictionetPz.Groups.byteorder_U32_get
+public import FictionetPz.Groups.byteorder_U16
+public import FictionetPz.Groups.byteorder_U32
 public import FictionetPz.Groups.split
 public import FictionetProtoHttp2.Groups.http2_show_number
 public import FictionetProtoHttp2.Groups.http2_span_at

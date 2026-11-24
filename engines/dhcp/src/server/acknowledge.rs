@@ -23,9 +23,15 @@ use super::{Binding, Key, LeaseState, Memory, Offer, Outcome, Params, Server};
 use crate::Duration;
 
 impl<M: Memory> Server<'_, M> {
-    /// RFC 2131 section 4.3.2.
+    /// RFC 2131 section 4.3.2. Silent for a client identifier longer than
+    /// `client_id_bytes_max`, which no binding keeps (section 4.2: "DHCP
+    /// servers are not required to respond to every DHCPDISCOVER and
+    /// DHCPREQUEST message they receive").
     pub(super) fn request(&mut self, request: &Request, interface: u32, out: &mut [u8]) -> Outcome {
-        let key = request.key();
+        if request.client_id.length > self.config.client_id_bytes_max {
+            return Outcome::Silent;
+        }
+        let key = request.key(self.arenas.joined.as_ref());
         match request.server_id {
             Address::Valid(chosen) => {
                 if !own_address(self.config.pools, chosen) {
@@ -258,6 +264,7 @@ impl<M: Memory> Server<'_, M> {
             pool,
             key,
             request,
+            joined: self.arenas.joined.as_ref(),
             binding: &params,
         };
         let (length, dest, recorded) = match acked(ctx, a, lease, out) {
@@ -306,11 +313,20 @@ impl<M: Memory> Server<'_, M> {
         if !reply::controls(&mut draft, Answer::Nak, own) {
             return Outcome::Silent;
         }
-        if !reply::closing(&mut draft, request, Answer::Nak) {
+        let joined = self.arenas.joined.as_ref();
+        if !reply::closing(&mut draft, request, joined, Answer::Nak) {
             return Outcome::Silent;
         }
         let fixed = reply::fixed(self.config, request, Answer::Nak, 0);
-        match reply::encode(self.config, request, Answer::Nak, &fixed, &mut draft, out) {
+        match reply::encode(
+            self.config,
+            request,
+            joined,
+            Answer::Nak,
+            &fixed,
+            &mut draft,
+            out,
+        ) {
             Some(length) => {
                 let dest = reply::destination(self.config, request, Answer::Nak, 0, own);
                 Outcome::Reply { length, dest }

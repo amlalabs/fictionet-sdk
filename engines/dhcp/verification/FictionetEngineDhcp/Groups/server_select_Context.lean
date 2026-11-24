@@ -29,6 +29,7 @@ structure server.select.Context where
   pool : Std.Usize
   key : server.Key
   request : server.request.Request
+  joined : Slice Std.U8
   binding : server.Params
 
 end fictionet_engine_dhcp

@@ -57,7 +57,7 @@ use fictionet_core::endpoints::isn_hash;
 use fictionet_core::layer::Rows;
 use fictionet_core::layer::{Arrival, Header, Holds, Layer, NoUnit, Pulled, Sending, Takes};
 use fictionet_interface_datagrams::{
-    Datagram, Errored, IpSend, LinkCast, PortUnreachable, SendRefusal, Up, Upward, length,
+    Datagram, Errored, IpSend, LinkCast, PortUnreachable, Query, SendRefusal, Up, Upward, length,
 };
 use fictionet_interface_streams::tcp::{
     TcpBound, TcpError, TcpHostAnswer, TcpHostCall, TcpName, TcpReport, TcpRowReport, TcpSetting,
@@ -264,6 +264,9 @@ pub struct Tcp<M: Memory> {
     /// Fast-path flag: true only when at least one row has a pending upward
     /// report for `pull` (0 extra work on steady-state hot path).
     pub reports_owed: bool,
+    /// Fast-path flag: true only when at least one row has pending negative
+    /// delivery advice for IP (`ADVISE_DELIVPROB`, RFC 9293 §3.8.3 (b)).
+    pub advice_owed: bool,
     /// Fast-path bitmask: `DEFERRED_ROWS` when at least one row was deferred,
     /// `DEFERRED_OWED` when the head owed reset was deferred at `deferred_at`.
     pub deferred_mask: u8,
@@ -517,6 +520,7 @@ impl<M: Memory> Tcp<M> {
             prepared: Prepared::Nothing,
             built: Built::NONE,
             reports_owed: false,
+            advice_owed: false,
             deferred_mask: 0,
             deferred_at: FAR,
             clock: 0,
@@ -765,6 +769,8 @@ impl<M: Memory> Tcp<M> {
                     & (row.recv.early.len == 0)
                     & matches!(row.send.fin, Fin::None)
                     & matches!(row.idle, Idle::Off)
+                    & (row.send.window > 0)
+                    & (window > 0)
                     & !reached(row.timers.wake, now)
             {
                 let (opt_ok, opt_sum, stamps) = if data_offset == 8 {
@@ -822,6 +828,9 @@ impl<M: Memory> Tcp<M> {
                             row.update_window_scaled(row.recv.next, row.send.una, offered);
                             if let Some((value, _)) = stamps
                                 && row.recv.next <= row.last_ack_sent
+                                && (seq::le32(row.ts_recent, value)
+                                    || sub0(row.now, row.recv_cold.ts_recent_at)
+                                        > arrive::TS_IDLE_LIMIT_MS)
                             {
                                 row.ts_recent = value;
                                 row.recv_cold.ts_recent_at = row.now;
@@ -859,6 +868,9 @@ impl<M: Memory> Tcp<M> {
                             row.update_window_scaled(row.recv.next, ack, offered);
                             if let Some((value, _)) = stamps
                                 && row.recv.next <= row.last_ack_sent
+                                && (seq::le32(row.ts_recent, value)
+                                    || sub0(row.now, row.recv_cold.ts_recent_at)
+                                        > arrive::TS_IDLE_LIMIT_MS)
                             {
                                 row.ts_recent = value;
                                 row.recv_cold.ts_recent_at = row.now;
@@ -978,7 +990,7 @@ impl<M: Memory> Tcp<M> {
     #[cold]
     #[inline(never)]
     fn tick_row_for_take(&mut self, at: usize, now: u64) -> bool {
-        let (expired_closed, expired_reported) = match self.rows.row_mut(at) {
+        let (expired_closed, expired_reported, expired_advised) = match self.rows.row_mut(at) {
             Some(row) => {
                 if now > row.now {
                     row.now = now;
@@ -986,12 +998,19 @@ impl<M: Memory> Tcp<M> {
                 if reached(row.timers.wake, now) || ((now == FAR) & row.reopen.tw_at_far) {
                     row.tick(now);
                 }
-                (matches!(row.state, State::Closed), row.reports.pending)
+                (
+                    matches!(row.state, State::Closed),
+                    row.reports.pending,
+                    row.retrans.negative_advice_owed,
+                )
             }
-            None => (false, false),
+            None => (false, false, false),
         };
         if expired_reported {
             self.reports_owed = true;
+        }
+        if expired_advised {
+            self.advice_owed = true;
         }
         expired_closed
     }
@@ -1153,10 +1172,13 @@ impl<M: Memory> Tcp<M> {
         if row.timers.wake < FAR {
             let eff = if now < self.clock { self.clock } else { now };
             if row.timers.wake <= eff {
-                let reported = tick_if_not_deferred(row, eff);
+                let (reported, advised) = tick_if_not_deferred(row, eff);
                 self.clock = eff;
                 if reported {
                     self.reports_owed = true;
+                }
+                if advised {
+                    self.advice_owed = true;
                 }
             }
         }
@@ -1173,11 +1195,16 @@ impl<M: Memory> Tcp<M> {
         } else {
             clock
         };
-        if !matches!(row.resend, conn::Resend::No) && row.check_fast_retrans_r1_r2(eff) {
-            self.reports_owed = true;
-        }
-        if !plan_row(row, &self.key, &mut self.built, eff) {
+        let res = plan_row(row, &self.key, &mut self.built, eff);
+        if res == 0 {
             return None;
+        }
+        if res > 1 {
+            self.reports_owed |= (res & 2) != 0;
+            self.advice_owed |= (res & 4) != 0;
+            if (res & 1) == 0 {
+                return None;
+            }
         }
         self.prepared = Prepared::Row(at);
         Some(self.built.length())
@@ -1447,20 +1474,17 @@ impl<M: Memory> Tcp<M> {
         while at < count {
             if let Some(row) = self.rows.row(at) {
                 if has_deferred_rows && (row.cold_mask & COLD_DEFERRED) != 0 {
-                    if row.timers.wake < FAR {
-                        let w = if row.timers.wake < floor {
+                    let w = if row.timers.wake < FAR {
+                        if row.timers.wake < floor {
                             floor
                         } else {
                             row.timers.wake
-                        };
-                        if w < wake {
-                            wake = w;
                         }
-                    } else if (matches!(row.reset, Reset::Owed { .. })
-                        | !matches!(row.plan(), Planned::Nothing))
-                        && (FAR - 1 < wake)
-                    {
-                        wake = FAR - 1;
+                    } else {
+                        FAR - 1
+                    };
+                    if w < wake {
+                        wake = w;
                     }
                 } else {
                     if row.owes
@@ -1984,22 +2008,52 @@ impl<M: Memory> Tcp<M> {
         self.pull_report()
     }
 
+    /// Pulls the next pending negative delivery advice for IP across all rows
+    /// (RFC 9293 §3.8.3 (b), RFC 1122 §3.4 `ADVISE_DELIVPROB`). Out of line so
+    /// steady-state TX pays zero cycles when `!self.advice_owed`.
+    #[cold]
+    #[inline(never)]
+    pub fn take_negative_advice(&mut self) -> Option<Query<Address>> {
+        let count = self.rows.count();
+        let mut at = 0;
+        while at < count {
+            if let Some(row) = self.rows.row_mut(at)
+                && row.retrans.negative_advice_owed
+            {
+                let _ = row.take_negative_advice();
+                let (local_address, remote) = addresses_of(&row.ends.network);
+                return Some(Query::Advise {
+                    positive: false,
+                    local_address,
+                    remote,
+                    tos: row.tos,
+                });
+            }
+            at += 1;
+        }
+        self.advice_owed = false;
+        None
+    }
+
     /// Runs every row's timers due at `now`.
     pub fn tick(&mut self, now: u64) {
         let now = self.step_clock(now);
         let count = self.rows.count();
         let mut at = 0;
         while at < count {
-            let reported = if let Some(row) = self.rows.row_mut(at)
+            let (reported, advised) = if let Some(row) = self.rows.row_mut(at)
                 && (reached(row.timers.wake, now) || row.time_wait_due(now))
             {
                 row.tick(now);
-                row.reports.pending
+                (row.reports.pending, row.retrans.negative_advice_owed)
             } else {
-                false
+                (false, false)
             };
             if reported {
                 self.reports_owed = true;
+            }
+            if advised {
+                self.advice_owed = true;
             }
             at += 1;
         }
@@ -2254,19 +2308,19 @@ const fn bound_to(bound: Bound, network: &Network) -> bool {
 }
 
 /// Ticks `row` at `now` unless it is marked [`COLD_DEFERRED`], returning
-/// whether `row` now has a pending upward report. Out of line so steady-state
+/// `(reports_pending, negative_advice_owed)`. Out of line so steady-state
 /// `offer` stays compact.
 #[cold]
 #[inline(never)]
 fn tick_if_not_deferred<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
     row: &mut Conn<B, E>,
     now: u64,
-) -> bool {
+) -> (bool, bool) {
     if (row.cold_mask & COLD_DEFERRED) != 0 {
-        return false;
+        return (false, false);
     }
     row.tick(now);
-    row.reports.pending
+    (row.reports.pending, row.retrans.negative_advice_owed)
 }
 
 /// Seats the initial sequence number on the first SYN (RFC 9293 §3.4.1 and
@@ -2299,7 +2353,7 @@ fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
     key: &[u8; 32],
     built: &mut Built,
     now: u64,
-) -> bool {
+) -> u8 {
     if row.syn_unsent() {
         seat_syn_iss(row, key, now);
     }
@@ -2308,25 +2362,39 @@ fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
         Planned::Held => {
             row.owes = false;
             row.hold(now);
-            return false;
+            return 0;
         }
         Planned::Nothing => {
             row.owes = false;
-            return false;
+            return 0;
         }
     };
+    let mut flags = 0u8;
+    if (plan.seq < row.send.max) && ((plan.text > 0) | ((plan.flags & (SYN | FIN)) != 0)) {
+        let allow = row.check_retrans_r1_r2(now);
+        if row.reports.pending {
+            flags |= 2;
+        }
+        if row.retrans.negative_advice_owed {
+            flags |= 4;
+        }
+        if !allow {
+            row.owes = false;
+            return flags;
+        }
+    }
     if now > row.now {
         row.now = now;
     }
     let Some(b) = row.build(&plan) else {
-        return false;
+        return flags;
     };
     built.plan.seq = b.plan.seq;
     built.plan.text = b.plan.text;
     built.plan.flags = b.plan.flags;
     built.header = b.header;
     built.window = b.window;
-    true
+    flags | 1
 }
 
 /// The segment for `row`, by its state, with decoded options and IP's CE flag.
