@@ -339,7 +339,7 @@ private theorem call_abort_tw_expired
   have hnm_eq : tcpNameId nm = slotRecordId nm.row r := by unfold slotRecordId; rw [hgen]
   set nmId := slotRecordId nm.row r
   have hwfI := hrows.slot_wf nm.row r hslI
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, inc, hlast, hm, _⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, inc, hlast, hm, _⟩ :=
     hwfI.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
   obtain ⟨pre, hcs_eq⟩ := List.getLast?_eq_some_iff.mp hlast
   have hinc_mem : inc ∈ cs nmId := List.mem_of_getLast? hlast
@@ -993,7 +993,7 @@ theorem call_abort
         exact ⟨inc, hlast, hrmi⟩
       | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
         have hft : HasFourTuple r.state := by simp [HasFourTuple, hst]
-        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, inc, hlast, hrmi, _⟩ :=
+        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, inc, hlast, hrmi, _⟩ :=
           hwfI.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
         exact ⟨inc, hlast, hrmi⟩
     obtain ⟨inc, hlast, hm⟩ := hinc_ex

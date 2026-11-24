@@ -628,14 +628,17 @@ theorem refresh_cold_mask_spec (c : conn.Conn B E) :
     ∃ cm : U8, conn.Conn.refresh_cold_mask iR iM eR eM c = ok { c with cold_mask := cm } ∧
       (cm.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       ColdMaskSound { c with cold_mask := cm } := by
-  set btx := (((((((((c.tos != 0#u8) || (match c.hop_limit with | none => false | some _ => true)) ||
+  set btx := ((((((((((c.tos != 0#u8) || (match c.hop_limit with | none => false | some _ => true)) ||
       (match c.ecn.enabled with | .Off => false | .On => true)) ||
       (match c.agreed.ecn with | .Off => false | .On => true)) ||
       c.ecn.timer_hold) || c.ecn.ece_owed) || c.ecn.cwr_owed) ||
-      c.send_cold.urgent_active) || decide (c.recv.early.len > 0#usize)) ||
+      c.send_cold.urgent_active) || (c.send_cold.prev_loss_end != 0#u64)) ||
+      decide (c.recv.early.len > 0#usize)) ||
       !(match c.cc.algorithm with | .Reno => true | .Cubic => false)
-  set brx := (((((c.send_cold.urgent_active || decide (c.sacked.len > 0#usize)) || c.reopen.from_tw) ||
-      c.retrans.r1_advised) || (match c.agreed.ecn with | .Off => false | .On => true)) ||
+  set brx := (((((((c.send_cold.urgent_active || (c.send_cold.prev_loss_end != 0#u64)) ||
+      decide (c.sacked.len > 0#usize)) || c.reopen.from_tw) ||
+      c.retrans.r1_advised) || c.ecn.timer_hold) ||
+      (match c.agreed.ecn with | .Off => false | .On => true)) ||
       !(match c.cc.algorithm with | .Reno => true | .Cubic => false)) ||
       c.recv_cold.urgent_signaled
   have hshift : ∀ x : Bool, ∃ s : U8, (UScalar.cast_fromBool .U8 x <<< 1#i32) = ok s ∧
@@ -689,11 +692,12 @@ theorem refresh_cold_mask_spec (c : conn.Conn B E) :
             rw [hs1, bind_ok]
             congr 1
             have htx_eq : cm_u8 = ((UScalar.cast_fromBool .U8
-                ((((((((((c.tos != 0#u8) || (match c.hop_limit with | none => false | some _ => true)) ||
+                (((((((((((c.tos != 0#u8) || (match c.hop_limit with | none => false | some _ => true)) ||
                   (match c.ecn.enabled with | .Off => false | .On => true)) ||
                   (match c.agreed.ecn with | .Off => false | .On => true)) ||
                   c.ecn.timer_hold) || c.ecn.ece_owed) || c.ecn.cwr_owed) ||
-                  c.send_cold.urgent_active) || decide (c.recv.early.len > 0#usize)) ||
+                  c.send_cold.urgent_active) || (c.send_cold.prev_loss_end != 0#u64)) ||
+                  decide (c.recv.early.len > 0#usize)) ||
                   !(match c.cc.algorithm with | .Reno => true | .Cubic => false))) ||| s) |||
                 (c.cold_mask &&& conn.COLD_DEFERRED) := rfl
             simp only [h1, h2, h3, h4, Bool.not_true, Bool.not_false] at htx_eq
@@ -1316,6 +1320,8 @@ private theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : co
           karn := { c.karn with active := false },
           ecn := { conn.EcnState.OFF with enabled := c.ecn.enabled },
           send_cold := conn.SendCold.EMPTY,
+          has_rx_ack_window := false,
+          last_rx_ack_window := 0#u16,
           sacked := { c.sacked with len := 0#usize },
           recv_cold := conn.RecvCold.EMPTY,
           cc := { c.cc with cubic := congestion.Cubic.INITIAL } } ∧
@@ -1382,6 +1388,8 @@ private theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : co
     karn := { c.karn with active := false },
     ecn := { conn.EcnState.OFF with enabled := c.ecn.enabled },
     send_cold := conn.SendCold.EMPTY,
+    has_rx_ack_window := false,
+    last_rx_ack_window := 0#u16,
     sacked := { c.sacked with len := 0#usize },
     recv_cold := conn.RecvCold.EMPTY,
     cc := { c.cc with cubic := congestion.Cubic.INITIAL } }
@@ -1656,6 +1664,8 @@ private theorem accept_syn_no_ts_spec (lwB : PoolProofs.Lawful iR iM)
           karn := { c.karn with active := false },
           ecn := conn.EcnState.OFF,
           send_cold := conn.SendCold.EMPTY,
+          has_rx_ack_window := false,
+          last_rx_ack_window := 0#u16,
           sacked := { c.sacked with len := 0#usize },
           recv_cold := { conn.RecvCold.EMPTY with consumed := nxtU64 },
           cc := { c.cc with cubic := congestion.Cubic.INITIAL } } ∧
@@ -1735,7 +1745,8 @@ private theorem accept_syn_no_ts_spec (lwB : PoolProofs.Lawful iR iM)
     keep_alive_at := seq.FAR, user_timeout_at := seq.FAR,
     retrans := { c.retrans with una_since := now, r1_advised := false, negative_advice_owed := false },
     karn := { c.karn with active := false }, ecn := conn.EcnState.OFF,
-    send_cold := conn.SendCold.EMPTY, sacked := { c.sacked with len := 0#usize },
+    send_cold := conn.SendCold.EMPTY, has_rx_ack_window := false, last_rx_ack_window := 0#u16,
+    sacked := { c.sacked with len := 0#usize },
     recv_cold := { conn.RecvCold.EMPTY with consumed := nxtU64 },
     cc := { c.cc with cubic := congestion.Cubic.INITIAL } }
   obtain ⟨mssU64, cg, cm2, hagree_ok, hmss_eq, hcg_wf, hcg_mss, hcg_rec, _, hcg_ry, hcg_da, hcg_ss, hcg_cw, hdef2⟩ :=
@@ -1778,7 +1789,8 @@ private theorem accept_syn_no_ts_spec (lwB : PoolProofs.Lawful iR iM)
       recv := c2.recv, congestion := cg0, rtt := c2.rtt, rtt_config := c2.rtt_config,
       isn := conn.Isn.Due, reset := conn.Reset.None, retrans := c2.retrans, karn := c2.karn,
       ecn := { conn.EcnState.OFF with enabled := c.ecn.enabled },
-      send_cold := conn.SendCold.EMPTY, sacked := c2.sacked,
+      send_cold := conn.SendCold.EMPTY, has_rx_ack_window := false, last_rx_ack_window := 0#u16,
+      sacked := c2.sacked,
       recv_cold := c2.recv_cold, last_ack_sent := nxtU64, cc := c2.cc } : conn.Conn B E) = c2 := by
       simp only [c1, c2, hecn_id]
     change Std.bind (arrive.Conn.agree iR iM eR eM _ mss window_scale seg.stamps sack_permitted shU8) _ = _
@@ -1968,6 +1980,8 @@ theorem reopen_from_time_wait_spec (lwB : PoolProofs.Lawful iR iM)
     karn := { c_rst.karn with active := false },
     ecn := conn.EcnState.OFF,
     send_cold := conn.SendCold.EMPTY,
+    has_rx_ack_window := false,
+    last_rx_ack_window := 0#u16,
     sacked := { c_rst.sacked with len := 0#usize },
     recv_cold := { conn.RecvCold.EMPTY with consumed := nxtU64 },
     cc := { c_rst.cc with cubic := congestion.Cubic.INITIAL } }

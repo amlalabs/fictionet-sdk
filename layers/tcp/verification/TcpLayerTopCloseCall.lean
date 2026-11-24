@@ -294,7 +294,7 @@ private theorem call_close_sync
   have hwfI := hrows.slot_wf nm.row r hslI
   have hft_r0 : HasFourTuple r.state := by
     rcases hsync_st with hst | hst | hst <;> simp [HasFourTuple, hst]
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, inc, hlast, hm, _⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, inc, hlast, hm, _⟩ :=
     hwfI.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft_r0
   obtain ⟨pre, hcs_eq⟩ := List.getLast?_eq_some_iff.mp hlast
   have hinc_mem : inc ∈ cs nmId := List.mem_of_getLast? hlast
@@ -422,9 +422,9 @@ private theorem call_close_sync
           rfl, rfl, rfl, rfl, hwv, fun hne0 => ?_⟩
         have hft_wf := hwfI.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft_r
         have hout_le : r.outstanding_since.val ≤ X.val :=
-          Nat.le_trans hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hX.1
-        have hlh_le : r.last_heard.val ≤ X.val :=
           Nat.le_trans hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hX.1
+        have hlh_le : r.last_heard.val ≤ X.val :=
+          Nat.le_trans hft_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hX.1
         have hnb_fw := arm_idle_finWait1_notBefore (c := r) (now1 := X) hi
           hwfI.2.2.2.2.2.2.2.2.2.2.2.1 hout_le hlh_le hne0
         refine ⟨?_, hnb_fw.2⟩
@@ -587,8 +587,8 @@ private theorem call_close_sync
           by rw [hinc1_ent, dupAcks_snoc_close, hr1_eq']; exact h5,
           by rw [hinc1_ent, inRecovery_snoc_close, lossEpisode_snoc_close, hr1_eq']; exact h6,
           by rw [hinc1_ent, lossEpisode_snoc_close, hr1_eq']; exact h7,
-          fun hreno hnf i s0 n hi hget hss y hy1 hy2 hocc => ?_⟩
-        rw [hr1_eq'] at hreno hnf hy1 hy2
+          fun hnf i s0 n hi hget hss y hy1 hy2 hocc => ?_⟩
+        rw [hr1_eq'] at hnf hy1 hy2
         rw [hinc1_ent] at hi hget hss ⊢
         have hilt : i < (entries inc.log).length := by
           simp only [List.length_append, List.length_singleton] at hi
@@ -597,7 +597,7 @@ private theorem call_close_sync
           subst hieq; simp at hget
         rw [List.getElem?_append_left hilt] at hget
         rw [List.take_append_of_le_length (Nat.le_of_lt hilt)] at hss
-        have hbase := h8 hreno hnf i s0 n hilt hget hss y hy1 hy2 hocc
+        have hbase := h8 hnf i s0 n hilt hget hss y hy1 hy2 hocc
         have hlen_sub : (entries inc.log ++ [Entry.user t .close]).length - 1 = (entries inc.log).length := by simp
         have hlen_succ : (entries inc.log ++ [Entry.user t .close]).length = (entries inc.log).length + 1 := by simp
         have hsum_gen : ∀ (n : Nat) (f g : Nat → Nat) (p1 p2 : Nat → Bool),
@@ -720,7 +720,7 @@ private theorem call_close_sync
   have hwf_r1 : SlotWf laws config cs' (l ++ es) nm.row r1 := by
     obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, _, _, a16⟩ := hwfI
     obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14, b15, b16, b17, b18,
-      b19, b20, b21, b22, b23, b24, _, _, _, _, hgen_pos⟩ := a16 hft_r
+      b19, b20, b20b, b21, b22, b23, b24, _, _, _, _, hgen_pos⟩ := a16 hft_r
     refine ⟨by rw [hr1_eq']; exact a1, by rw [hr1_eq']; exact a2, by rw [hr1_eq']; exact a3,
       by rw [hr1_eq']; exact a4, by rw [hr1_eq']; exact a5, by rw [hr1_eq']; exact a6,
       by rw [hr1_eq']; exact a7, by rw [hr1_eq']; exact a8, by rw [hr1_eq']; exact a9,
@@ -735,6 +735,7 @@ private theorem call_close_sync
         by rw [hr1_eq']; exact b16, by rw [hr1_eq']; exact b17, by rw [hr1_eq']; exact b18,
         by rw [hr1_eq']; exact b19,
         by rw [hr1_eq']; exact Nat.le_trans b20 hX.1,
+        by rw [hr1_eq']; exact Nat.le_trans b20b hX.1,
         by rw [hr1_eq']; exact Nat.le_trans b21 hX.1,
         by rw [hr1_eq']; exact Nat.le_trans b22 hX.1,
         by rw [hr1_eq']; exact b23, by rw [hr1_eq']; exact b24,
@@ -1042,8 +1043,8 @@ private theorem call_close_sync
                 have hne_fut : TcpLayerTopCloseSpec.finWait1UserTimeout r ≠ seq.FAR := by rwa [← hut_eq]
                 have hwf4 := hwfI.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft_r
                 have hnb_fw := arm_idle_finWait1_notBefore hi hwfI.2.2.2.2.2.2.2.2.2.2.2.1
-                  (Nat.le_trans hwf4.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hX.1)
-                  (Nat.le_trans hwf4.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hX.1) hne_fut
+                  (Nat.le_trans hwf4.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hX.1)
+                  (Nat.le_trans hwf4.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hX.1) hne_fut
                 rcases hnb_fw.1.2 with ⟨hka_ne, _⟩ | ⟨_, hms_ne, _, _, hdisj⟩
                 · exact absurd rfl hka_ne
                 · exact ⟨by rw [hr1_eq']; exact hms_ne, hft1, by rw [hr1_eq']; exact hdisj⟩
@@ -1214,7 +1215,7 @@ theorem call_close
         exact ⟨inc, hlast, hrmi⟩
       | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
         have hft : HasFourTuple r.state := by simp [HasFourTuple, hst]
-        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, inc, hlast, hrmi, _⟩ :=
+        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, inc, hlast, hrmi, _⟩ :=
           hwfI.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
         exact ⟨inc, hlast, hrmi⟩
     obtain ⟨inc, hlast, hm⟩ := hinc_ex

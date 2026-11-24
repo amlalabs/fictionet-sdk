@@ -185,6 +185,7 @@ def SlotWf (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (i : Usize)
       (RttProofs.tcp row.rtt).Bounded ∧
       1000 ≤ row.rtt.rto.val ∧ row.rtt.rto.val ≤ 60000 ∧
       row.keep_alive_from.val ≤ row.now.val ∧
+      row.retrans.una_since.val ≤ row.now.val ∧
       row.outstanding_since.val ≤ row.now.val ∧
       row.last_heard.val ≤ row.now.val ∧
       TxChecksumAndMtuOk row ∧
@@ -207,9 +208,9 @@ theorem slotWf_now {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)} {i 
     exact ⟨w, inc, h1, rmi_now h2 hl x hx, h3⟩
   · intro hf
     obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14, b15, b16, b17, b18,
-      b19, b20, b21, b22, b23, b24, b25, inc, h1, h2, h3⟩ := a16 hf
+      b19, b20, b20b, b21, b22, b23, b24, b25, inc, h1, h2, h3⟩ := a16 hf
     exact ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14, b15, b16, b17, b18,
-      b19, Nat.le_trans b20 hx, Nat.le_trans b21 hx, Nat.le_trans b22 hx,
+      b19, Nat.le_trans b20 hx, Nat.le_trans b20b hx, Nat.le_trans b21 hx, Nat.le_trans b22 hx,
       b23, b24, b25, inc, h1, rmi_now h2 hl x hx, h3⟩
 
 variable {s s' : Tcp M Bf Rn Rw Ow} {l l' : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
@@ -231,7 +232,7 @@ theorem activeRowInc_back {key : Std.Array U8 32#usize}
     exact ⟨r, x, rfl, hx, hsl0, hst, hlast, hm0⟩
   · have hft : HasFourTuple r.state := by
       cases h0 : r.state <;> simp_all [HasFourTuple]
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
       inc0, hlast0, hm0, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
     rw [hlast] at hlast0; obtain rfl := Option.some.inj hlast0
     exact ⟨r, x, rfl, hx, hsl0, hst, hlast, hm0⟩
