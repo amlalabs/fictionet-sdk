@@ -20,6 +20,7 @@ public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.Stack
+public import FictionetStack.Groups.Stack_sync_link_due
 public import FictionetStack.Groups.tx_TcpEthStep
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -47,9 +48,10 @@ def tx.Stack.defer_tcp_eth
   Clause0_Owed) (self : Stack)
   (tcp : fictionet_layer_tcp.Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
   Clause0_Owed) (now : Std.U64) :
-  Result (Bool × (fictionet_layer_tcp.Tcp M Clause0_Buffer Clause0_Runs
-    Clause0_Rows Clause0_Owed))
+  Result (Bool × Stack × (fictionet_layer_tcp.Tcp M Clause0_Buffer
+    Clause0_Runs Clause0_Rows Clause0_Owed))
   := do
+  let self1 ← Stack.sync_link_due self
   let (p, was_row) ←
     match tcp.prepared with
     | fictionet_layer_tcp.Prepared.Nothing =>
@@ -60,7 +62,7 @@ def tx.Stack.defer_tcp_eth
   let tcp1 ←
     fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
       fictionet_layer_tcpmemoryMemoryInst { tcp with prepared := p } now
-  ok (was_row || (self.link.owed_len > 0#usize), tcp1)
+  ok (was_row || (self1.link.owed_len > 0#usize), self1, tcp1)
 
 /-- [fictionet_stack::tx::{fictionet_stack::Stack}::prepare_tcp_eth]:
     Source: 'stack/src/tx.rs'
@@ -117,12 +119,12 @@ def tx.Stack.prepare_tcp_eth
               fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
                 fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
                 self.link self.last_now hdr.requested
-            let (b1, tcp2) ←
+            let (b1, self1, tcp2) ←
               tx.Stack.defer_tcp_eth fictionet_layer_tcpmemoryMemoryInst
                 { self with link := l } tcp1 self.last_now
             if b1
-            then ok (tx.TcpEthStep.DrainLink, { self with link := l }, tcp2)
-            else ok (tx.TcpEthStep.None, { self with link := l }, tcp2)
+            then ok (tx.TcpEthStep.DrainLink, self1, tcp2)
+            else ok (tx.TcpEthStep.None, self1, tcp2)
         | some mac =>
           let hdr_len ← fictionet_layer_link.HEADER + hdr.len
           let total ← hdr_len + unit.len

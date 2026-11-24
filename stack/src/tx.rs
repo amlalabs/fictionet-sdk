@@ -174,11 +174,12 @@ fn drain_udp_pulls<M: UdpMemory>(udp: &mut Udp<M>, now: u64) {
 }
 
 impl Stack {
-    /// Whether the link layer currently owes one or more frames.
+    /// Whether the link layer currently owes one or more ready frames.
     #[must_use]
-    #[inline]
-    pub const fn has_link_owed(&self) -> bool {
-        self.link.owed_len > 0
+    #[cold]
+    #[inline(never)]
+    pub fn has_link_owed(&self) -> bool {
+        (self.link.owed_len > 0) && (self.link.ready_owed_offset() < self.link.owed_len)
     }
 
     /// Whether Ethernet link frames or link timers need draining at
@@ -191,7 +192,7 @@ impl Stack {
     )]
     #[inline(always)]
     pub const fn needs_link_drain(&self) -> bool {
-        (self.link.owed_len > 0) | (self.last_now >= self.link.due)
+        (self.link.owed_len > 0) | (self.last_now >= self.link_due)
     }
 
     /// Advances the Ethernet link clock to `self.last_now` and returns whether
@@ -204,7 +205,7 @@ impl Stack {
     pub const fn advance_link_needs_drain(&mut self) -> bool {
         let now = self.last_now;
         self.link.advance(now);
-        (self.link.owed_len > 0) | (now >= self.link.due)
+        (self.link.owed_len > 0) | (now >= self.link_due)
     }
 
     /// Whether the IP layer has queued ICMP messages or expired reassembly
@@ -227,10 +228,16 @@ impl Stack {
         self.ip.host.icmp.len > 0
     }
 
-    /// Prepares the next link-layer frame (ARP / Neighbor Discovery) to send.
+    /// Prepares the next link-layer frame (ARP / Neighbor Discovery) to send
+    /// and drains any upward link notices produced by link timers.
     pub fn prepare_link(&mut self) -> Option<LinkPlan> {
         let now = self.last_now;
-        let Some(next) = self.link.prepare(now) else {
+        let next = self.link.prepare(now);
+        if self.link.owed_up_len > 0 {
+            self.drain_link_up();
+        }
+        self.sync_link_due();
+        let Some(next) = next else {
             return None;
         };
         let frame_len = if next.len < next.least {
@@ -253,6 +260,7 @@ impl Stack {
             if plan.len < plan.frame_len {
                 out[plan.len..plan.frame_len].fill(0);
             }
+            self.sync_link_due();
         }
     }
 
@@ -293,6 +301,7 @@ impl Stack {
                 },
             }
         }
+        self.sync_link_due();
         result
     }
 
@@ -308,6 +317,7 @@ impl Stack {
             if plan.total < plan.frame_len {
                 out[plan.total..plan.frame_len].fill(0);
             }
+            self.sync_link_due();
         }
     }
 
@@ -415,7 +425,8 @@ impl Stack {
     /// prepared TCP segment deferred and returns whether to drain link / retry.
     #[cold]
     #[inline(never)]
-    fn defer_tcp_eth<M: TcpMemory>(&self, tcp: &mut Tcp<M>, now: u64) -> bool {
+    fn defer_tcp_eth<M: TcpMemory>(&mut self, tcp: &mut Tcp<M>, now: u64) -> bool {
+        self.sync_link_due();
         let was_row = matches!(tcp.prepared, Prepared::Row(_));
         tcp.deferred(now);
         was_row | (self.link.owed_len > 0)
@@ -453,6 +464,7 @@ impl Stack {
                 Address::V6(_) => {
                     self.link
                         .wrap_resolved(now, &plan.link_request, plan.mac, &mut out[..total]);
+                    self.sync_link_due();
                 }
             }
             if total < out.len() {
@@ -569,7 +581,8 @@ impl Stack {
     /// prepared UDP socket deferred and returns whether to drain link / retry.
     #[cold]
     #[inline(never)]
-    fn defer_udp_eth<M: UdpMemory>(&self, udp: &mut Udp<M>, now: u64) -> bool {
+    fn defer_udp_eth<M: UdpMemory>(&mut self, udp: &mut Udp<M>, now: u64) -> bool {
+        self.sync_link_due();
         let was_chosen = udp.chosen != usize::MAX;
         udp.deferred(now);
         was_chosen | (self.link.owed_len > 0)
@@ -598,6 +611,9 @@ impl Stack {
                 .wrap(now, &plan.ip_request, &mut out[link_len..total]);
             self.link
                 .wrap_resolved(now, &plan.link_request, plan.mac, &mut out[..total]);
+            if matches!(plan.link_request.next_hop, Address::V6(_)) {
+                self.sync_link_due();
+            }
             if total < frame_len {
                 out[total..frame_len].fill(0);
             }
@@ -641,7 +657,9 @@ impl Stack {
                 return RawUdpStep::Drop;
             }
             link.want(now, &ip_hdr.requested);
-            if link.owed_len > 0 {
+            let owed = link.owed_len > 0;
+            self.sync_link_due();
+            if owed {
                 return RawUdpStep::DrainLink;
             }
             return RawUdpStep::Wait;
@@ -707,6 +725,7 @@ impl Stack {
                 if plan.total < plan.frame_len {
                     out[plan.total..plan.frame_len].fill(0);
                 }
+                self.sync_link_due();
             }
         }
     }
