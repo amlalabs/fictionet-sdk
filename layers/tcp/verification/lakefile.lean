@@ -229,3 +229,15 @@ package layerTcp where
 
 -- Phase 2 Data: composable NoPendingEndpointObligations restoration for .process, .lossDetected, and non-closing .timerExpired bursts.
 @[default_target] lean_lib TcpLayerTopDataProcNoPend
+
+-- Phase 2 Data: pure TcpProtoSpec RecvOk, PAWS/TS, and ValidTraceUntimed bridge for synchronized open-row arrivals.
+@[default_target] lean_lib TcpLayerTopDataProcRecvOk
+
+-- Phase 2 Data: pure TcpProtoSpec observer snoc lemmas for reaction, loss, and ECN burst entries.
+@[default_target] lean_lib TcpLayerTopDataProcBurstObs
+
+-- Phase 2 Data: pure TcpProtoSpec burst-tail, lastTrigger, and CongestionStepOk helpers.
+@[default_target] lean_lib TcpLayerTopDataProcTail
+
+-- Phase 2 Data: pure TcpProtoSpec retransmission, timer, and probe observer snoc lemmas.
+@[default_target] lean_lib TcpLayerTopDataProcRetransObs
