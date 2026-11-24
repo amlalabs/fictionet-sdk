@@ -353,7 +353,7 @@ private theorem bare_step_clock {c : _root_.Link.Calls.Config}
     | request _ _ _ _ _ => obtain ⟨_, _, hst, -, rfl, -⟩ := hs; exact bare_station_step_clock hst
     | na _ _ _ _ _ _ _ _ => obtain ⟨hle, -, -, _, _, _, -, -, -, -, -, -, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
     | ns _ _ _ _ _ _ _ _ => obtain ⟨hle, -, -, -, -, -, -, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
-    | dadNs _ _ _ _ _ _ _ => obtain ⟨hle, -, -, _, -, -, -, -, -, -, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
+    | dadNs _ _ => obtain ⟨hle, -, -, _, -, -, -, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
     | rs _ _ _ _ _ _ => obtain ⟨hle, -, -, -, -, -, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
   | up _ => obtain ⟨_, _, -, rfl⟩ := hs; rfl
   | bareIpIn _ _ | bareIpOut _ => obtain ⟨-, rfl, -⟩ := hs; rfl
@@ -1828,7 +1828,8 @@ private theorem bare_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
                 own := own'
                 owedUp := _root_.Link.Calls.pushOwedUp c.maxOwedUp q.nd.owedUp [.report rep]
                 started := fun x => if x.toList = bytes16 addr then s.now.val else q.nd.started x
-                dadTimes := fun x => if x.toList = bytes16 addr then [] else q.nd.dadTimes x } }
+                dadTimes := fun x => if x.toList = bytes16 addr then [] else q.nd.dadTimes x
+                dadRefused := fun x => if x.toList = bytes16 addr then none else q.nd.dadRefused x } }
           have hallow : _root_.Link.Nd.Host.AddressRequestAllowed c.transmits s.now.val q.nd.own
               (readAddressRequest (.Install addr anyc none none)) own' [rep] := by
             left; refine ⟨ip6Of addr, LinkLayerState.ip6Of_toList addr, hvalid.1, hvalid.2.1, hvalid.2.2, ?_⟩

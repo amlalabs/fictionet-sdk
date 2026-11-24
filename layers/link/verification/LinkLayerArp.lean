@@ -3155,6 +3155,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                 own_eq := by rw [hs2_f]; exact inv1.own_eq
                 dups_mem := by rw [hs2_f]; exact inv1.dups_mem
                 own_dad_inv := by rw [hs2_f]; exact inv1.own_dad_inv
+                own_refused_inv := by (try rw [hs2_f]); exact inv1.own_refused_inv
                 active_count_lt := by rw [hs2_f]; exact inv1.active_count_lt
                 cache_nodup := by rw [hs2_f]; exact inv1.cache_nodup
                 cache_nonmcast := by rw [hs2_f]; exact inv1.cache_nonmcast
@@ -3318,6 +3319,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                 own_eq := by rw [hs2_f]; exact inv1.own_eq
                 dups_mem := by rw [hs2_f]; exact inv1.dups_mem
                 own_dad_inv := by rw [hs2_f]; exact inv1.own_dad_inv
+                own_refused_inv := by (try rw [hs2_f]); exact inv1.own_refused_inv
                 active_count_lt := by rw [hs2_f]; exact inv1.active_count_lt
                 cache_nodup := by rw [hs2_f]; exact inv1.cache_nodup
                 cache_nonmcast := by rw [hs2_f]; exact inv1.cache_nonmcast
@@ -3548,6 +3550,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                     own_eq := by rw [hs3_f]; exact hinv_s2.own_eq
                     dups_mem := by rw [hs3_f]; exact hinv_s2.dups_mem
                     own_dad_inv := by rw [hs3_f]; exact hinv_s2.own_dad_inv
+                    own_refused_inv := by (try rw [hs3_f]); exact hinv_s2.own_refused_inv
                     active_count_lt := by rw [hs3_f]; exact hinv_s2.active_count_lt
                     cache_nodup := by rw [hs3_f]; exact hinv_s2.cache_nodup
                     cache_nonmcast := by rw [hs3_f]; exact hinv_s2.cache_nonmcast
@@ -3790,6 +3793,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                     own_eq := by rw [hs3_f]; exact hinv_s2.own_eq
                     dups_mem := by rw [hs3_f]; exact hinv_s2.dups_mem
                     own_dad_inv := by rw [hs3_f]; exact hinv_s2.own_dad_inv
+                    own_refused_inv := by (try rw [hs3_f]); exact hinv_s2.own_refused_inv
                     active_count_lt := by rw [hs3_f]; exact hinv_s2.active_count_lt
                     cache_nodup := by rw [hs3_f]; exact hinv_s2.cache_nodup
                     cache_nonmcast := by rw [hs3_f]; exact hinv_s2.cache_nonmcast
@@ -3903,6 +3907,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                 own_eq := by rw [hs4_f]; exact hinv3.own_eq
                 dups_mem := by rw [hs4_f]; exact hinv3.dups_mem
                 own_dad_inv := by rw [hs4_f]; exact hinv3.own_dad_inv
+                own_refused_inv := by (try rw [hs4_f]); exact hinv3.own_refused_inv
                 active_count_lt := by rw [hs4_f]; exact hinv3.active_count_lt
                 cache_nodup := by rw [hs4_f]; exact hinv3.cache_nodup
                 cache_nonmcast := by rw [hs4_f]; exact hinv3.cache_nonmcast
@@ -4250,6 +4255,7 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
               own_eq := by rw [hs'_f]; exact inv.own_eq
               dups_mem := by rw [hs'_f]; exact inv.dups_mem
               own_dad_inv := by rw [hs'_f]; exact inv.own_dad_inv
+              own_refused_inv := by (try rw [hs'_f]); exact inv.own_refused_inv
               active_count_lt := by rw [hs'_f]; exact inv.active_count_lt
               cache_nodup := by rw [hs'_f]; exact inv.cache_nodup
               cache_nonmcast := by rw [hs'_f]; exact inv.cache_nonmcast
@@ -4483,6 +4489,7 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
               own_eq := by rw [hs'_f]; exact inv.own_eq
               dups_mem := by rw [hs'_f]; exact inv.dups_mem
               own_dad_inv := by rw [hs'_f]; exact inv.own_dad_inv
+              own_refused_inv := by (try rw [hs'_f]); exact inv.own_refused_inv
               active_count_lt := by rw [hs'_f]; exact inv.active_count_lt
               cache_nodup := by rw [hs'_f]; exact inv.cache_nodup
               cache_nonmcast := by rw [hs'_f]; exact inv.cache_nonmcast

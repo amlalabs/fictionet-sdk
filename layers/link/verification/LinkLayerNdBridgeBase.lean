@@ -307,6 +307,11 @@ theorem nudStep_preserves_not_overdue {c : _root_.Link.Calls.Config}
   have hrca2 : n2.retransChangedAt = n.retransChangedAt := by
     dsimp only [n2, n1, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry]
     split_ifs <;> rfl
+  have hdr2 : n2.dadRetryAt = n.dadRetryAt := by
+    funext x
+    dsimp only [n2, n1, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry,
+      _root_.Link.Calls.NdState.dadRetryAt]
+    split_ifs <;> rfl
   have hlast2 : n2.lastAnyNs = n.lastAnyNs := by
     dsimp only [n2, n1, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry]
     split_ifs <;> rfl
@@ -406,7 +411,7 @@ theorem nudStep_preserves_not_overdue {c : _root_.Link.Calls.Config}
   rcases hcases with ⟨b, d, htb, hcase⟩ | ⟨b, en, hcb, hcase⟩ | ⟨b, act, hmb, hlt⟩ | ⟨sol, hsol, hany, hready, hlt⟩
   · apply hnod; refine ⟨hen0, Or.inl ⟨b, d, ?_, ?_⟩⟩
     · rw [← htest2]; exact htb
-    · rwa [← hdad2, ← hstarted2, ← hvars2, ← hrca2]
+    · rwa [← hdad2, ← hstarted2, ← hdr2, ← hvars2, ← hrca2]
   · by_cases hba : b = a
     · subst hba
       rcases hsince_a_new with hs_t | ⟨hs_eq, hc_eq, hns_iff⟩
@@ -900,14 +905,19 @@ private theorem step_clock_const {c : _root_.Link.Calls.Config}
   | deviceRefusedSend _ _ _ => subst hstep; exact hclk
   | deviceRefusedOwn _ dropped =>
     change _root_.Link.Calls.StepOwn c q dropped q' at hstep
-    rw [_root_.Link.Calls.stepOwn_iff_step] at hstep
+    by_cases hdn : ∃ t' a, dropped = .dadNs t' a
+    · obtain ⟨t', a, rfl⟩ := hdn
+      obtain ⟨-, -, -, d, -, -, -, m, -, rfl⟩ := hstep
+      exact hte t' rfl
+    have hnd : ∀ t' a, dropped ≠ .dadNs t' a := fun t' a h => hdn ⟨t', a, h⟩
+    rw [_root_.Link.Calls.stepOwn_iff_step _ _ _ _ hnd] at hstep
     cases hto : dropped.toEv with
     | none => rw [hto] at hstep; subst hstep; exact hclk
     | some ev =>
       rw [hto] at hstep
       have hce := LinkLayerProgress.step_clock_eq hstep
       have htm : (_root_.Link.Calls.rfc c).time ev = dropped.time := by
-        rw [_root_.Link.Calls.ownRefused_time_eq c, hto]
+        rw [_root_.Link.Calls.ownRefused_time_eq c _ hnd, hto]
       rw [hce, htm]
       cases hdt : dropped.time with
       | none => exact hclk
@@ -1332,6 +1342,7 @@ theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
             own_eq := by rw [hs1_nd]; exact inv.own_eq
             dups_mem := by rw [hs1_nd]; exact inv.dups_mem
             own_dad_inv := by rw [hs1_eq, hs1_nd]; exact inv.own_dad_inv
+            own_refused_inv := by (try rw [hs1_eq]); (try rw [hs1_nd]); exact inv.own_refused_inv
             active_count_lt := by rw [hs1_nd]; exact inv.active_count_lt
             cache_nodup := by rw [hs1_nd]; exact inv.cache_nodup
             cache_nonmcast := by rw [hs1_nd]; exact inv.cache_nonmcast
@@ -1419,6 +1430,7 @@ theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
             own_eq := by rw [hs1_nd]; exact inv.own_eq
             dups_mem := by rw [hs1_nd]; exact inv.dups_mem
             own_dad_inv := by rw [hs1_eq, hs1_nd]; exact inv.own_dad_inv
+            own_refused_inv := by (try rw [hs1_eq]); (try rw [hs1_nd]); exact inv.own_refused_inv
             active_count_lt := by rw [hs1_nd]; exact inv.active_count_lt
             cache_nodup := by rw [hs1_nd]; exact inv.cache_nodup
             cache_nonmcast := by rw [hs1_nd]; exact inv.cache_nonmcast
@@ -1684,6 +1696,7 @@ theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
           own_eq := by rw [hs2_s1]; exact hinv1.own_eq
           dups_mem := by rw [hs2_s1]; exact hinv1.dups_mem
           own_dad_inv := by rw [hs2_s1]; exact hinv1.own_dad_inv
+          own_refused_inv := by (try rw [hs2_s1]); exact hinv1.own_refused_inv
           active_count_lt := by rw [hs2_s1]; exact hinv1.active_count_lt
           cache_nodup := by rw [hs2_s1]; exact hinv1.cache_nodup
           cache_nonmcast := by rw [hs2_s1]; exact hinv1.cache_nonmcast
@@ -4095,6 +4108,7 @@ private theorem resolve6_ndRecv {c : _root_.Link.Calls.Config} {s : ArrayLink}
               dups_mem := by rw [hs1_eq]; exact inv.dups_mem
               dups_false := inv.dups_false
               own_dad_inv := by rw [hs1_eq]; exact inv.own_dad_inv
+              own_refused_inv := by (try rw [hs1_eq]); exact inv.own_refused_inv
               active_count_lt := by rw [hs1_eq]; exact inv.active_count_lt
               cache_nodup := by rw [hs1_eq]; exact inv.cache_nodup
               cache_nonmcast := by rw [hs1_eq]; exact inv.cache_nonmcast

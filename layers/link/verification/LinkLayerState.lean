@@ -759,6 +759,19 @@ def cacheDeadline (ndState : ArrayNd) (n : nd.Neighbour6) : Nat :=
       | _ => U64.max
   | .Stale => U64.max
 
+/-- `RetransTimer` `retrans` after the last refused solicitation of `o` (zero
+when none). -/
+def ownRetryAt (o : nd.Own) (retrans : U64) : Nat :=
+  match o.refused with
+  | .Never => 0
+  | .At t => t.val + retrans.val
+
+/-- The deadline `discovery.dad_deadline` gives a tentative address. -/
+def dadDeadlineVal (o : nd.Own) (retrans_ms : U64) : Nat :=
+  match o.refused with
+  | .At t => activeAt (t.val + retrans_ms.val)
+  | .Never => if o.dad.sent.val = 0 then o.deadline.val else activeAt (o.last.val + retrans_ms.val)
+
 /-- The `When` ready time in `Nat`. -/
 def whenReady (w : When) (d : Nat) : Nat :=
   match w with
@@ -880,11 +893,18 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
     o.dad.received = 0#u32 ∧
     q.nd.started (ip6Of o.address) ≤ s.now.val ∧
     (o.dad.sent.val = 0 → q.nd.dadTimes (ip6Of o.address) = [] ∧
-      o.deadline.val = activeAt (q.nd.started (ip6Of o.address))) ∧
+      o.deadline.val = activeAt (max (q.nd.started (ip6Of o.address))
+        (ownRetryAt o s.nd.retrans_ms))) ∧
     (o.dad.sent.val = 1 →
       q.nd.dadTimes (ip6Of o.address) = [o.last.val] ∧
       o.last.val ≤ s.now.val ∧
       o.deadline.val = activeAt (o.last.val + s.nd.retrans_ms.val))
+  own_refused_inv : ∀ i < s.nd.own_len.val, ∀ o, s.nd.own.val[i]? = some o →
+    o.state = .Tentative →
+    q.nd.dadRefused (ip6Of o.address) =
+      (match o.refused with | .Never => none | .At t => some t.val) ∧
+    (∀ t : U64, o.refused = .At t →
+      o.dad.sent.val = 0 ∧ q.nd.started (ip6Of o.address) ≤ t.val ∧ t.val ≤ s.now.val)
   -- 8. ND Neighbor Cache & NsSpacing
   active_count_lt : activeCount s.nd.cache.val < 8
   cache_nodup : ∀ i j, i < 8 → j < 8 → i ≠ j →
@@ -965,6 +985,61 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
     (∀ a ∈ q.nd.ras, ∀ t ∈ q.nd.rs, ¬ t ≤ a)
   -- 13. Due lower bound
   due_bound : dueBound s
+
+/-- Two different places of the interface's addresses hold different
+addresses. -/
+theorem StateInv.own_addr_ne {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q) {i j : Nat}
+    (hi : i < s.nd.own_len.val) (hj : j < s.nd.own_len.val) (hij : i ≠ j) {x y : nd.Own}
+    (hx : s.nd.own.val[i]? = some x) (hy : s.nd.own.val[j]? = some y) : x.address ≠ y.address := by
+  intro e
+  have h4 : s.nd.own.val.length = 4 := s.nd.own.property
+  have hle := inv.own_len_le
+  have hx' : s.nd.own.val[i]'(by omega) = x := by
+    rw [List.getElem?_eq_getElem (by omega)] at hx; exact Option.some.inj hx
+  have hy' : s.nd.own.val[j]'(by omega) = y := by
+    rw [List.getElem?_eq_getElem (by omega)] at hy; exact Option.some.inj hy
+  have hlen : ((s.nd.own.val.take s.nd.own_len.val).map nd.Own.address).length =
+      s.nd.own_len.val := by simp; omega
+  apply hij
+  exact (List.Nodup.getElem_inj_iff inv.own_nodup (i := i) (j := j) (hi := by omega)
+    (hj := by omega)).mp (by simp only [List.getElem_map, List.getElem_take, hx', hy', e])
+
+/-- A tentative address's deadline is the one `discovery.dad_deadline` gives
+it with the current `RetransTimer`. -/
+theorem StateInv.own_deadline {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q) {i : Nat} (hi : i < s.nd.own_len.val)
+    {o : nd.Own} (ho : s.nd.own.val[i]? = some o) (ht : o.state = .Tentative) :
+    o.deadline.val = dadDeadlineVal o s.nd.retrans_ms := by
+  have hd := inv.own_dad_inv i hi o ho ht
+  have hr := inv.own_refused_inv i hi o ho ht
+  have hle1 : o.dad.sent.val ≤ 1 := hd.1
+  unfold dadDeadlineVal
+  cases href : o.refused with
+  | At t =>
+    obtain ⟨h0, hst, -⟩ := hr.2 t href
+    rw [(hd.2.2.2.1 h0).2]
+    simp only [ownRetryAt, href]
+    congr 1
+    exact Nat.max_eq_right (by omega)
+  | Never =>
+    by_cases h0 : o.dad.sent.val = 0
+    · simp only [h0, ↓reduceIte]
+    · have h1 : o.dad.sent.val = 1 := by omega
+      simp only [h0, ↓reduceIte]
+      exact (hd.2.2.2.2 h1).2.2
+
+/-- What the reading's retry time of a tentative address is in the Rust
+state. -/
+theorem StateInv.dadRetryAt_eq {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q) {i : Nat} (hi : i < s.nd.own_len.val)
+    {o : nd.Own} (ho : s.nd.own.val[i]? = some o) (ht : o.state = .Tentative) :
+    q.nd.dadRetryAt (ip6Of o.address) = ownRetryAt o s.nd.retrans_ms := by
+  have hr := (inv.own_refused_inv i hi o ho ht).1
+  have hrt : q.nd.vars.retransTimer = s.nd.retrans_ms.val := by rw [inv.vars_eq]
+  unfold _root_.Link.Calls.NdState.dadRetryAt ownRetryAt
+  rw [hr]
+  cases o.refused <;> simp [hrt]
 
 /-- The layer relation `Rel` for `MeetsRfc`. -/
 def LinkRel (c : _root_.Link.Calls.Config) (s : ArrayLink) (l : List _root_.Link.Calls.Ev)
@@ -1266,6 +1341,7 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
               dups_mem := by intro a; simp [nd₀, _root_.Link.Calls.State.initial]
               dups_false := by intro p hp; simp [_root_.Link.Calls.State.initial] at hp
               own_dad_inv := by intro i hi; simp [nd₀] at hi
+              own_refused_inv := by intro i hi; simp [nd₀] at hi
               active_count_lt := by
                 change activeCount (arrayMutBack arenas.neighbours6 c1).val < 8
                 simp [activeCount, hcv, hno_nb6_addr]
@@ -1523,6 +1599,9 @@ theorem StateInv.tick {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         obtain ⟨h1, h1r, h2, h3, h4⟩ := inv.own_dad_inv i hi o ho ht
         exact ⟨h1, h1r, Nat.le_trans h2 hle, h3, fun h =>
           let ⟨a, b, c⟩ := h4 h; ⟨a, Nat.le_trans b hle, c⟩⟩
+      own_refused_inv := fun i hi o ho ht => by
+        obtain ⟨h1, h2⟩ := inv.own_refused_inv i hi o ho ht
+        exact ⟨h1, fun t ht => let ⟨a, b, c⟩ := h2 t ht; ⟨a, b, Nat.le_trans c hle⟩⟩
       active_count_lt := inv.active_count_lt
       cache_nodup := inv.cache_nodup
       cache_nonmcast := inv.cache_nonmcast
