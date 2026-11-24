@@ -25,6 +25,11 @@ namespace Ipv6DecodeStep
 /-- The octets of translated bytes, as the spec reads them. -/
 local notation "wire" l => List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv x)) l
 
+variable {R : Type} {inst : ipv6.Recognizes R} {cfg : Ipv6Config} (hrep : Represents inst cfg)
+-- `ipv6::decode` hands every upper-layer protocol to its caller, so the node it
+-- is read against recognizes them all (`R::upper` is the sender's, `ipv6::encode`'s).
+variable (hup : ∀ n, cfg.recognizesUpper n = true)
+
 /-- `xs` is the entry at `pos` followed by `rest`. -/
 def ConsAt (pos : Nat) (rest : List Ipv6ExtEntry) : List Ipv6ExtEntry → Prop
   | e :: xs => e.pos = pos ∧ xs = rest
@@ -52,9 +57,9 @@ theorem onlyAt_iff (pos : Nat) (xs : List Ipv6ExtEntry) :
 Next step goes on from `pos` to a header after it, named by `pos`, and the
 walk there records what `cw` records after `pos`'s entry; the Fragment end
 records only `pos`'s entry. A refused step says nothing. -/
-def StepX (p : Slice U8) (bd : ipv6.Bounds) (cw : ChainWalk) (pos : Nat) : ipv6.Step → Prop
+def StepX (cfg : Ipv6Config) (p : Slice U8) (bd : ipv6.Bounds) (cw : ChainWalk) (pos : Nat) : ipv6.Step → Prop
   | .Next n a f => pos < a.val ∧ a.val ≤ bd.end.val ∧ f.val = pos ∧
-      ConsAt pos (WC p bd n.val f.val false a.val).exts cw.exts
+      ConsAt pos (WC cfg p bd n.val f.val false a.val).exts cw.exts
   | .End (.Fragment a) => a.val = pos ∧ OnlyAt pos cw.exts
   | _ => True
 
@@ -68,12 +73,13 @@ theorem spec_and {α : Type} {m : Result α} {P Q : α → Prop} (h1 : m ⦃ P �
   rw [hv, WP.spec_ok]
   exact ⟨hP, hQ⟩
 
+include hrep in
 /-- A Hop-by-Hop Options, Destination Options or Routing header. -/
 theorem ext_x (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usize) (first : Bool)
     (hE : bd.end.val ≤ p.length) (hpos : at'.val ≤ bd.end.val)
     (hx : next.val = 0 ∨ next.val = 60 ∨ next.val = 43) (hf : next.val = 0 → first = true) :
-    ipv6.extension p bd next at' field ⦃ s =>
-      StepX p bd (WC p bd next.val field.val first at'.val) at'.val s ⦄ := by
+    ipv6.extension inst p bd next at' field ⦃ s =>
+      StepX cfg p bd (WC cfg p bd next.val field.val first at'.val) at'.val s ⦄ := by
   have hb : (wire p.val).length = p.length := by simp [Slice.length]
   have hE' : bd.end.val ≤ (wire p.val).length := by rw [hb]; exact hE
   have sl := seg_length (wire p.val) at'.val bd.end.val hE'
@@ -82,7 +88,7 @@ theorem ext_x (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usize) 
     unfold nhHopByHop; intro ⟨h0, h1⟩; exact h1 (hf h0)
   have hx' : next.val = nhHopByHop ∨ next.val = nhDestination ∨ next.val = nhRouting := by
     unfold nhHopByHop nhDestination nhRouting; omega
-  generalize hcw : WC p bd next.val field.val first at'.val = cw
+  generalize hcw : WC cfg p bd next.val field.val first at'.val = cw
   unfold WC at hcw
   rw [walkChain] at hcw
   simp only [n59, ↓reduceIte, hmis, hx'] at hcw
@@ -166,10 +172,10 @@ theorem ext_x (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usize) 
   rw [hce]; simp only [bind_ok]
   step as ⟨i5, hi5⟩
   step as ⟨i6, hi6⟩
-  have hopt : ipv6.options p i5 i6 carrier bd.base ⦃ r => OptRel r (walkOptions C (decide (next.val = nhHopByHop))
+  have hopt : ipv6.options inst p i5 i6 carrier bd.base ⦃ r => OptRel r (walkOptions cfg (decide (next.val = nhHopByHop))
         at'.val bd.base.val (at'.val + 2) (seg (wire p.val) (at'.val + 2) (at'.val + size.val))).stop ⦄ := by
     unfold ipv6.options
-    have h := options_loop_spec p i6 bd.base (decide (next.val = nhHopByHop)) at'.val (by scalar_tac)
+    have h := options_loop_spec hrep p i6 bd.base (decide (next.val = nhHopByHop)) at'.val (by scalar_tac)
       (i6.val - i5.val) i5 (le_refl _) (by scalar_tac)
     rw [hi5, hi6] at h
     cases carrier with
@@ -199,16 +205,17 @@ theorem ext_x (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usize) 
     rw [← hcw, hr]
     simp only [ConsAt, WC, hn0, hi6, seg_drop, hA, hB, true_and, and_true]
 
+include hrep in
 /-- A Fragment header. -/
 theorem frag_x (p : Slice U8) (bd : ipv6.Bounds) (at' field : Usize) (first : Bool)
     (hE : bd.end.val ≤ p.length) (h40 : 40 ≤ at'.val) (hpos : at'.val ≤ bd.end.val)
     (hend : bd.end.val = 40 + bd.payload.val) :
-    ipv6.fragment p bd at' field ⦃ s =>
-      StepX p bd (WC p bd nhFragment field.val first at'.val) at'.val s ⦄ := by
+    ipv6.fragment inst p bd at' field ⦃ s =>
+      StepX cfg p bd (WC cfg p bd nhFragment field.val first at'.val) at'.val s ⦄ := by
   have hb : (wire p.val).length = p.length := by simp [Slice.length]
   have hE' : bd.end.val ≤ (wire p.val).length := by rw [hb]; exact hE
   have sl := seg_length (wire p.val) at'.val bd.end.val hE'
-  generalize hcw : WC p bd nhFragment field.val first at'.val = cw
+  generalize hcw : WC cfg p bd nhFragment field.val first at'.val = cw
   unfold WC at hcw
   rw [walkChain] at hcw
   simp (config := { decide := true }) only [nhNoNext, nhHopByHop, nhDestination, nhRouting, nhFragment,
@@ -309,10 +316,12 @@ theorem frag_x (p : Slice U8) (bd : ipv6.Bounds) (at' field : Usize) (first : Bo
     rw [← i6v]; scalar_tac
   simp only [small, ↓reduceIte] at hcw
   step as ⟨i7, hi7⟩
-  step with chain_spec p bd.end hE (bd.end.val - i7.val) nx i7 (le_refl _) (by scalar_tac) as ⟨b1, hb1⟩
+  have hlen := len_lt_u64 p
+  step with chain_complete_spec inst cfg hrep p nx i7 bd.end (by scalar_tac) hE
+    (by scalar_tac) as ⟨b1, hb1⟩
   rw [hi7, hnx] at hb1
-  have hcc : chainComplete C (byteAt (wire p.val) at'.val) (seg (wire p.val) (at'.val + 8) bd.end.val) = b1 := by
-    rw [hb1]; rfl
+  have hcc : chainComplete cfg (byteAt (wire p.val) at'.val) (seg (wire p.val) (at'.val + 8) bd.end.val) = b1 :=
+    hb1.symm
   rw [hcc] at hcw
   split
   · rename_i hffi
@@ -327,7 +336,7 @@ theorem frag_x (p : Slice U8) (bd : ipv6.Bounds) (at' field : Usize) (first : Bo
 /-- An Authentication Header. -/
 theorem ah_x (p : Slice U8) (bd : ipv6.Bounds) (at' : Usize) (nhPos : Nat) (first : Bool)
     (hE : bd.end.val ≤ p.length) (hpos : at'.val ≤ bd.end.val) :
-    ipv6.ah p bd.end at' ⦃ s => StepX p bd (WC p bd nhAuth nhPos first at'.val) at'.val s ⦄ := by
+    ipv6.ah p bd.end at' ⦃ s => StepX cfg p bd (WC cfg p bd nhAuth nhPos first at'.val) at'.val s ⦄ := by
   have hb : (wire p.val).length = p.length := by simp [Slice.length]
   have hE' : bd.end.val ≤ (wire p.val).length := by rw [hb]; exact hE
   unfold ipv6.ah
@@ -353,7 +362,7 @@ theorem ah_x (p : Slice U8) (bd : ipv6.Bounds) (at' : Usize) (nhPos : Nat) (firs
 /-- An ESP header. -/
 theorem esp_x (p : Slice U8) (bd : ipv6.Bounds) (at' : Usize) (nhPos : Nat) (first : Bool)
     (hE : bd.end.val ≤ p.length) (hpos : at'.val ≤ bd.end.val) :
-    ipv6.esp p bd.end at' ⦃ s => StepX p bd (WC p bd 50 nhPos first at'.val) at'.val s ⦄ := by
+    ipv6.esp p bd.end at' ⦃ s => StepX cfg p bd (WC cfg p bd 50 nhPos first at'.val) at'.val s ⦄ := by
   have hb : (wire p.val).length = p.length := by simp [Slice.length]
   have hE' : bd.end.val ≤ (wire p.val).length := by rw [hb]; exact hE
   unfold ipv6.esp
@@ -366,12 +375,13 @@ theorem esp_x (p : Slice U8) (bd : ipv6.Bounds) (at' : Usize) (nhPos : Nat) (fir
   · simp only [WP.spec_ok, StepX]
   simp only [WP.spec_ok, StepX]
 
+include hrep in
 /-- One step of the walk, with the headers it records. -/
 theorem step_x (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usize) (first : Bool)
     (hE : bd.end.val ≤ p.length) (h40 : 40 ≤ at'.val) (hpos : at'.val ≤ bd.end.val)
     (hend : bd.end.val = 40 + bd.payload.val) :
-    ipv6.step p bd next at' field first ⦃ s =>
-      StepX p bd (WC p bd next.val field.val first at'.val) at'.val s ⦄ := by
+    ipv6.step inst p bd next at' field first ⦃ s =>
+      StepX cfg p bd (WC cfg p bd next.val field.val first at'.val) at'.val s ⦄ := by
   unfold ipv6.step
   rw [k_nonext, k_hbh, k_dest, k_routing, k_frag, k_ah, k_esp]
   split
@@ -395,7 +405,7 @@ theorem step_x (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usize)
       · left; rw [h]; rfl
       · right; left; rw [h]; rfl
       · right; right; rw [h]; rfl
-    exact ext_x p bd next at' field first hE hpos hx' hf
+    exact ext_x hrep p bd next at' field first hE hpos hx' hf
   rename_i hnx
   simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hnx
   obtain ⟨⟨n0, n60⟩, n43⟩ := hnx
@@ -406,7 +416,7 @@ theorem step_x (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usize)
   · rename_i h
     have k : next.val = nhFragment := by rw [h]; rfl
     rw [k]
-    exact frag_x p bd at' field first hE h40 hpos hend
+    exact frag_x hrep p bd at' field first hE h40 hpos hend
   rename_i n44
   have n44' : next.val ≠ 44 := fun e => n44 (UScalar.eq_of_val_eq (by rw [e]; rfl))
   split

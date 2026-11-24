@@ -90,7 +90,7 @@ theorem reasmV6Inv_append_v6 {cfg : HostConfig}
 private theorem v6_held_icmp_dispatch (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
     (cast : fictionet_interface_packets.LinkCast) (unit : Slice U8)
     (om : Option fictionet_proto_ip.icmp.Message)
-    (hdec : fictionet_proto_ip.ipv6.decode unit = ok (.Ok h))
+    (hdec : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes unit = ok (.Ok h))
     (htail : h.tail = .Upper v6.ICMP6 at_)
     (hnot_gt32 : ¬ h.end > UScalar.cast .Usize core.num.U32.MAX)
     (hom : v6.message_of h at_ unit = ok om) :
@@ -1530,7 +1530,7 @@ theorem v6_reassembled_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
            let r1 ← reasm.Reassembly.hold mem r_mut atIdx
            ok (fictionet_core.layer.Arrival.Held, { s with reasm := r1 })
          else do
-           let r1 ← fictionet_proto_ip.ipv6.decode unit1
+           let r1 ← fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes unit1
            let h ← match r1 with
              | .Ok h1 =>
                match h1.tail with
