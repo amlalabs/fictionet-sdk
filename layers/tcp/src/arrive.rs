@@ -607,6 +607,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.timers = crate::conn::Timers::NONE;
         self.keep_alive_at = FAR;
         self.user_timeout_at = FAR;
+        self.keep_alive_owed = crate::conn::KeepAlive::No;
         self.ack_owed = false;
         self.cold_mask &= !crate::conn::COLD_DEFERRED;
     }
@@ -619,6 +620,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.timers = crate::conn::Timers::NONE;
         self.keep_alive_at = FAR;
         self.user_timeout_at = FAR;
+        self.keep_alive_owed = crate::conn::KeepAlive::No;
         self.reopen.tw_at_far = false;
         self.ack_owed = false;
         self.send.fin = Fin::None;
@@ -1198,6 +1200,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 self.reports.r1 = true;
                 self.reports.pending = true;
             }
+            self.refresh_cold_mask();
         }
         self.reports.pending
     }

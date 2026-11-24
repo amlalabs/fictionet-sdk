@@ -230,6 +230,9 @@ private theorem runs_reasm_first_le_latest (cfg : HostConfig) (ch : Whole.Choice
     | dropReasm6 _ =>
       obtain ⟨_, _, _, _, hq1⟩ := hstep
       intro kr hm; rw [hq1] at hm; exact le_trans (ih kr (List.mem_filter.mp hm).1) hle_prev
+    | releaseHeld _ =>
+      obtain ⟨_, _, _, _, _, hq1⟩ := hstep
+      intro kr hm; rw [hq1] at hm; exact le_trans (ih kr (List.mem_filter.mp hm).1) hle_prev
     | expireReasm6 _ _ _ =>
       obtain ⟨_, _, _, _, _, hq1⟩ := hstep
       intro kr hm; rw [hq1] at hm; exact le_trans (ih kr (List.mem_filter.mp hm).1) hle_prev
@@ -334,6 +337,9 @@ private theorem reasmV6Inv_of_step {cfg : HostConfig} {ch : Whole.Choices}
   | dropReasm6 _ =>
     obtain ⟨_, _, _, _, hq'⟩ := hstep
     rw [hq']; exact reasmV6Inv_filter hinv6 _
+  | releaseHeld _ =>
+    obtain ⟨_, _, _, _, _, hq'⟩ := hstep
+    rw [hq']; exact reasmV6Inv_filter hinv6 _
   | expireReasm6 _ _ _ =>
     obtain ⟨_, _, _, _, _, hq'⟩ := hstep
     rw [hq']; exact reasmV6Inv_filter hinv6 _
@@ -414,6 +420,7 @@ private theorem runs_owed_nonempty_of_down_nil {cfg : HostConfig} {ch : Whole.Ch
     | completeReasm6 _ _ _ _ =>
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hq1⟩ := hstep; rw [hq1]; exact hne0
     | dropReasm6 _ => obtain ⟨_, _, _, _, hq1⟩ := hstep; rw [hq1]; exact hne0
+    | releaseHeld _ => obtain ⟨_, _, _, _, _, hq1⟩ := hstep; rw [hq1]; exact hne0
     | completeReasmIpsec4 _ _ _ _ _ =>
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hq1⟩ := hstep; rw [hq1]; exact hne0
     | completeReasmIpsec6 _ _ _ _ _ _ =>
@@ -543,10 +550,10 @@ private theorem ipRel_normalize {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   · exact ⟨[], (fun _ h => by cases h), by simp, by simpa using hcore⟩
   · rcases hhd_or with ⟨hinv6, hne4⟩ | hne6
     · obtain ⟨hd⟩ := hne4
-      let ev : Whole.Ev := .dropReasm4 hd.k
+      let ev : Whole.Ev := .releaseHeld hd.k
       let q' : Whole.State := { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ hd.k)) }
       have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev q' :=
-        ⟨hd.r, hd.memQ, hd.kV4, Or.inl ⟨hd.n, hd.z, hd.finished⟩, rfl⟩
+        ⟨hd.r, hd.n, hd.z, hd.memQ, hd.finished, rfl⟩
       have hrun' := Machines.Rfc.Runs.snoc hrun hstep
       have hkept' := kept_step (xs := []) hrun' hkept
         (by simp [Machines.Calls.tookBelow, ev, Whole.whole, Machines.Rfc.ofSteps])
@@ -559,10 +566,10 @@ private theorem ipRel_normalize {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       refine ⟨[ev], fun e he => by simp only [List.mem_singleton] at he; subst he; exact ⟨rfl, rfl, rfl, rfl, rfl⟩,
         hlat, ⟨q', hrun', hd.hostInv, reasmV6Inv_filter hinv6 _, by simpa using hkept', hnow_eq.trans hlat.symm⟩⟩
     · obtain ⟨hd⟩ := hne6
-      let ev : Whole.Ev := .dropReasm6 hd.k
+      let ev : Whole.Ev := .releaseHeld hd.k
       let q' : Whole.State := { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ hd.k)) }
       have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev q' :=
-        ⟨hd.r, hd.memQ, hd.kV6, Or.inr (Or.inr (Or.inl ⟨hd.n, hd.z, hd.finished⟩)), rfl⟩
+        ⟨hd.r, hd.n, hd.z, hd.memQ, hd.finished, rfl⟩
       have hrun' := Machines.Rfc.Runs.snoc hrun hstep
       have hkept' := kept_step (xs := []) hrun' hkept
         (by simp [Machines.Calls.tookBelow, ev, Whole.whole, Machines.Rfc.ofSteps])
@@ -991,9 +998,9 @@ private theorem heldThen_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     · rw [latest_singleton_none _ _ htn]; simp
     · rw [latest_singleton_some _ _ _ hts, Nat.max_self]
   constructor
-  · let ev_drop : Whole.Ev := .dropReasm4 hd.k
+  · let ev_drop : Whole.Ev := .releaseHeld hd.k
     have hstep_drop : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev_drop q_filt :=
-      ⟨hd.r, hd.memQ, hd.kV4, Or.inl ⟨hd.n, hd.z, hd.finished⟩, rfl⟩
+      ⟨hd.r, hd.n, hd.z, hd.memQ, hd.finished, rfl⟩
     have hrun_drop := Machines.Rfc.Runs.snoc hrun hstep_drop
     have hkept_drop := kept_step (xs := []) hrun_drop hkept
       (by simp [Machines.Calls.tookBelow, ev_drop, Whole.whole, Machines.Rfc.ofSteps])
@@ -1240,9 +1247,9 @@ private theorem heldThen_v6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     · rw [latest_singleton_none _ _ htn]; simp
     · rw [latest_singleton_some _ _ _ hts, Nat.max_self]
   constructor
-  · let ev_drop : Whole.Ev := .dropReasm6 hd.k
+  · let ev_drop : Whole.Ev := .releaseHeld hd.k
     have hstep_drop : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev_drop q_filt :=
-      ⟨hd.r, hd.memQ, hd.kV6, Or.inr (Or.inr (Or.inl ⟨hd.n, hd.z, hd.finished⟩)), rfl⟩
+      ⟨hd.r, hd.n, hd.z, hd.memQ, hd.finished, rfl⟩
     have hrun_drop := Machines.Rfc.Runs.snoc hrun hstep_drop
     have hkept_drop := kept_step (xs := []) hrun_drop hkept
       (by simp [Machines.Calls.tookBelow, ev_drop, Whole.whole, Machines.Rfc.ofSteps])
@@ -2050,10 +2057,10 @@ private theorem ip_meets_rfc_aux {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         rw [← List.append_assoc, latest_append, latest_singleton_none _ _ htm, ← hnow_eq]; simp
     · intro ho_eq now s' hwant _
       dsimp only [m] at hwant
-      obtain ⟨hww0, hwake0⟩ := hlater_case ho_eq now s' hwant
-      obtain ⟨s'_w, hwant_w, _, _, _, hinv_s'⟩ := want_spec mem c e4 e6 g4 g6 s q now rq hinv
+      obtain ⟨hww_arm, w0, hwake0, hw0_ne⟩ := hlater_case ho_eq now s' hwant
+      obtain ⟨s'_w, hwant_w, hs'_now, _, _, hinv_s'⟩ := want_spec mem c e4 e6 g4 g6 s q now rq hinv
       rw [hwant, Result.ok.injEq] at hwant_w; subst hwant_w
-      refine ⟨Or.inl ⟨0#u64, hwake0, by simp [U64.max, U64.numBits]⟩, ?_⟩
+      refine ⟨Or.inl ⟨w0, hwake0, hw0_ne⟩, ?_⟩
       intro s'' hprep_none
       dsimp only [m] at hprep_none
       obtain ⟨o_p, s1_p, q1_p, _, hprep_p, hinv1_p, _, _, hww1_arm, _, _, _, _, _, _, _, _, _, _, _, _, _, _, honone_p, _⟩ :=
@@ -2061,7 +2068,8 @@ private theorem ip_meets_rfc_aux {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       rw [hprep_none, Result.ok.injEq, Prod.mk.injEq] at hprep_p
       obtain ⟨ho_none, rfl⟩ := hprep_p
       have hq1_nil : q1_p.owed = [] := honone_p ho_none.symm
-      have hww_ne_max : s''.host.want_wake ≠ core.num.U64.MAX := hww1_arm hww0
+      have hww_ne_max : s''.host.want_wake ≠ core.num.U64.MAX :=
+        hww1_arm (by rw [hs'_now]; exact hww_arm)
       obtain ⟨w, hw_ok, _, _, hw_min, _, _⟩ := wake_spec mem c e4 e6 g4 g6 s'' q1_p hinv1_p
       refine ⟨w, hw_ok, ?_⟩
       intro hw_max
@@ -2288,5 +2296,263 @@ theorem ip_meets_rfc {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     exact ip_meets_rfc_aux mem config addrs4.val addrs6.val g4' g6' hto_half
 
 #print axioms IpLayerTop.ip_meets_rfc
+
+/-! ## Direct RFC 791 / RFC 8200 / RFC 3168 reassembly delivery theorems
+
+Standalone positive delivery theorems for IPv4 (`v4.reassembled` + `Ip.held`)
+and IPv6 (`v6.reassembled` + `Ip.held`) with zero `layers/ip/verification/`
+constants in their statements (passes `#rfc_acceptance` Check 2) and universal
+over all configurations accepted by `Ip.build` (zero fixed MTU/buffer literals). -/
+
+/-- **Positive RFC 791 / RFC 3168 IPv4 reassembly delivery theorem (`reasm4_delivers_rfc`)**:
+universal over arbitrary host configurations accepted by `Ip.build`, memory
+layouts, and fragment sets. When a completed IPv4 reassembly slot holds a
+deliverable transport datagram, `v4.reassembled` MUST hold (never silently
+drop) and `Ip.held` MUST deliver the reassembled datagram satisfying
+`FictionetSpec.Ip.Ipv4Reassembly`. -/
+theorem reasm4_delivers_rfc {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (hA4 : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst
+      mem.coreconvertAsMutSelf_Addresses4SliceCidr4Inst)
+    (hA6 : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst
+      mem.coreconvertAsMutSelf_Addresses6SliceCidr6Inst)
+    (hR4 : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst
+      mem.coreconvertAsMutSelf_Routes4SliceRoute4Inst)
+    (hR6 : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst
+      mem.coreconvertAsMutSelf_Routes6SliceRoute6Inst)
+    (hSl : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_SlotsSliceSlotInst
+      mem.coreconvertAsMutSelf_SlotsSliceSlotInst)
+    (hRe : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_ReassemblySliceU8Inst
+      mem.coreconvertAsMutSelf_ReassemblySliceU8Inst)
+    (hMs : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_MessagesSliceMessageInst
+      mem.coreconvertAsMutSelf_MessagesSliceMessageInst)
+    (hMb : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst
+      mem.coreconvertAsMutSelf_MessageBytesSliceU8Inst)
+    (config : Config) (limits : memory.Limits)
+    (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb)
+    (addrs4 : Slice Cidr4) (addrs6 : Slice Cidr6)
+    (groups4 : Slice U32) (groups6 : Slice U128)
+    (s₀ : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
+    (start : Ip.build mem config limits arenas addrs4 addrs6 groups4 groups6 = ok (some s₀))
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (hhost : s.host = s₀.host)
+    (now : U64) (atIdx : Usize)
+    (ss : Slice reasm.Slot) (bs : Slice U8)
+    (fs : List Ipv4Datagram) (first last : Ipv4Datagram) (hdr : Bytes)
+    (hdm_le : s.reasm.data_max.val ≤ U16.max - 63)
+    (hdm_mod : s.reasm.data_max.val % 8 = 0)
+    (hhold_none : s.reasm.holding = s.reasm.count)
+    (hat : atIdx.val < s.reasm.count.val)
+    (hss : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref s.reasm.slots = ok ss)
+    (hbs : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref s.reasm.memory = ok bs)
+    (hcnt_le : s.reasm.count.val ≤ ss.length)
+    (hblen : s.reasm.count.val * (128 + s.reasm.data_max.val + s.reasm.data_max.val / 8) ≤ bs.length)
+    (hvl : atIdx.val < ss.val.length)
+    (hgath : (ss.val[atIdx.val]'hvl).phase = .Gathering)
+    (hv4 : (ss.val[atIdx.val]'hvl).key.version = .V4)
+    (htot_ne : (ss.val[atIdx.val]'hvl).total ≠ reasm.UNKNOWN)
+    (htot_le : (ss.val[atIdx.val]'hvl).total.val ≤ s.reasm.data_max.val)
+    (h20 : 20 ≤ (ss.val[atIdx.val]'hvl).head.val)
+    (h60 : (ss.val[atIdx.val]'hvl).head.val ≤ 60)
+    (hfit_mtu : (ss.val[atIdx.val]'hvl).head.val + (ss.val[atIdx.val]'hvl).total.val ≤ config.mtu.val)
+    (hhdr_eq :
+      let off := atIdx.val * (128 + s.reasm.data_max.val + s.reasm.data_max.val / 8)
+      RfcFormIpReading.ipWire (bs.val.slice (off + 128 - (ss.val[atIdx.val]'hvl).head.val) (off + 128)) = hdr)
+    (hihl : v4Ihl hdr * 4 = hdr.length)
+    (hevil : byteAt hdr 6 < 128)
+    (hecn_fold : (ss.val[atIdx.val]'hvl).ecn.val =
+      (fs.map (fun f => f.header.tos.toNat % 4)).foldl (fun acc x => acc ||| 2 ^ x) 0)
+    (hecn_nomix : ¬ (0 ∈ fs.map (fun f => f.header.tos.toNat % 4) ∧
+      3 ∈ fs.map (fun f => f.header.tos.toNat % 4)))
+    (hfs_valid : ∀ f ∈ fs, ¬ Ipv4Whole f ∧ ∃ b, ¬ Ipv4MustReject b ∧ ipv4Meaning b = some f)
+    (hfs_same : ∀ a ∈ fs, ∀ b ∈ fs, SameIpv4Datagram a b)
+    (hfirst_in : first ∈ fs) (hfirst0 : fragStart first = 0)
+    (hfirst_m : ipv4Meaning (hdr ++ first.payload) = some first)
+    (hlast_in : last ∈ fs) (hlast_mf : last.header.mf = false)
+    (hlast_end : fragEnd last = (ss.val[atIdx.val]'hvl).total.val)
+    (hbody_cov : ∀ k < (ss.val[atIdx.val]'hvl).total.val, ∃ f ∈ fs,
+      let off := atIdx.val * (128 + s.reasm.data_max.val + s.reasm.data_max.val / 8)
+      fragStart f ≤ k ∧ k < fragEnd f ∧
+      (RfcFormIpReading.ipWire (bs.val.slice (off + 128) (off + 128 + (ss.val[atIdx.val]'hvl).total.val)))[k]? =
+        f.payload[k - fragStart f]?)
+    (hdeliver : ∀ code < 4,
+      let off := atIdx.val * (128 + s.reasm.data_max.val + s.reasm.data_max.val / 8)
+      let host := RfcFormIpReading.ipHostOf config.gateway4 config.gateway6 config.hop_limit config.mtu
+        config.reassembly_timeout_ms
+        (addrs4.val.map fun e => (e.address, e.«prefix»))
+        (addrs6.val.map fun e => (e.address, e.«prefix»))
+        groups4.val groups6.val
+      let full := reassembledEcn4 hdr (ss.val[atIdx.val]'hvl).total.val code ++
+        RfcFormIpReading.ipWire (bs.val.slice (off + 128) (off + 128 + (ss.val[atIdx.val]'hvl).total.val))
+      Accepted4 host full (RfcFormIpReading.ipCastOf (ss.val[atIdx.val]'hvl).cast) ∧
+      v4Protocol full ≠ 1 ∧
+      host.upper4 (v4Protocol full) = true) :
+    ∃ s' pr dg d,
+      v4.reassembled mem s now atIdx = ok (.Held, s') ∧
+      Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.held mem s' =
+        ok (some (.Upward (.Transport pr dg))) ∧
+      ipv4Meaning (RfcFormIpReading.ipWire dg.packet.val) = some d ∧
+      Ipv4Reassembly fs d := by
+  have hlaws : MemLaws mem := ⟨hA4, hA6, hR4, hR6, hSl, hRe, hMs, hMb⟩
+  obtain ⟨g4', g6', hcfg_eq, hinv0, _, _, _, _, _, _⟩ :=
+    ip_build_spec mem hlaws config limits arenas addrs4 addrs6 groups4 groups6 s₀ start
+  obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv0.addr4
+  have hdm65 : s.reasm.data_max.val ≤ 65472 := by
+    have : U16.max = 65535 := by simp [U16.max, U16.numBits]
+    omega
+  have hceil : ceilDiv8 s.reasm.data_max.val = s.reasm.data_max.val / 8 := by unfold ceilDiv8; omega
+  have hhead_rw : slotHeadBytes bs s.reasm.data_max.val atIdx.val (ss.val[atIdx.val]'hvl).head.val =
+      bs.val.slice (atIdx.val * (128 + s.reasm.data_max.val + s.reasm.data_max.val / 8) + 128 -
+        (ss.val[atIdx.val]'hvl).head.val)
+        (atIdx.val * (128 + s.reasm.data_max.val + s.reasm.data_max.val / 8) + 128) := by
+    unfold slotHeadBytes slotBase slotBytesNat; rw [hceil]
+  have hdata_rw : slotDataBytes bs s.reasm.data_max.val atIdx.val (ss.val[atIdx.val]'hvl).total.val =
+      bs.val.slice (atIdx.val * (128 + s.reasm.data_max.val + s.reasm.data_max.val / 8) + 128)
+        (atIdx.val * (128 + s.reasm.data_max.val + s.reasm.data_max.val / 8) + 128 +
+          (ss.val[atIdx.val]'hvl).total.val) := by
+    unfold slotDataBytes slotBase slotBytesNat; rw [hceil]
+  have hres := IpLayerV4.reasm4_delivers_internal mem config addrs4.val addrs6.val g4' g6'
+    s now atIdx s4 ss bs fs first last hdr
+    (by rw [hhost]; exact hinv0.cfgEq) hinv0.cfgOk
+    (by rw [hhost]; exact hs4) (by rw [hhost]; exact hs4le) (by rw [hhost]; exact hs4eq)
+    (by rw [hhost]; exact hinv0.groups4.1) (by rw [hhost]; exact hinv0.groups4.2)
+    hSl hRe hdm65 hdm_mod hhold_none hat hss hbs hcnt_le hblen hvl hgath hv4 htot_ne htot_le
+    h20 h60 hfit_mtu (by rw [hhead_rw, ← ipWire_eq_wire]; exact hhdr_eq) hihl hevil
+    hecn_fold hecn_nomix hfs_valid hfs_same hfirst_in hfirst0 hfirst_m hlast_in hlast_mf hlast_end
+    (fun k hk => by rw [hdata_rw, ← ipWire_eq_wire]; exact hbody_cov k hk)
+    (fun code hcode => by
+      dsimp only
+      rw [hdata_rw, ← ipWire_eq_wire, hcfg_eq, ← ipCastOf_eq]
+      exact hdeliver code hcode)
+  exact hres
+
+/-- **Positive RFC 8200 / RFC 3168 IPv6 reassembly delivery theorem (`reasm6_delivers_rfc`)**:
+universal over arbitrary host configurations accepted by `Ip.build`, memory
+layouts, and fragment sets. When a completed IPv6 reassembly slot holds a
+deliverable transport datagram, `v6.reassembled` MUST hold (never silently
+drop) and `Ip.held` MUST deliver the reassembled datagram satisfying
+`FictionetSpec.Ip.Ipv6Reassembly`. -/
+theorem reasm6_delivers_rfc {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (hA4 : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst
+      mem.coreconvertAsMutSelf_Addresses4SliceCidr4Inst)
+    (hA6 : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst
+      mem.coreconvertAsMutSelf_Addresses6SliceCidr6Inst)
+    (hR4 : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst
+      mem.coreconvertAsMutSelf_Routes4SliceRoute4Inst)
+    (hR6 : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst
+      mem.coreconvertAsMutSelf_Routes6SliceRoute6Inst)
+    (hSl : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_SlotsSliceSlotInst
+      mem.coreconvertAsMutSelf_SlotsSliceSlotInst)
+    (hRe : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_ReassemblySliceU8Inst
+      mem.coreconvertAsMutSelf_ReassemblySliceU8Inst)
+    (hMs : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_MessagesSliceMessageInst
+      mem.coreconvertAsMutSelf_MessagesSliceMessageInst)
+    (hMb : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst
+      mem.coreconvertAsMutSelf_MessageBytesSliceU8Inst)
+    (config : Config) (limits : memory.Limits)
+    (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb)
+    (addrs4 : Slice Cidr4) (addrs6 : Slice Cidr6)
+    (groups4 : Slice U32) (groups6 : Slice U128)
+    (s₀ : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
+    (start : Ip.build mem config limits arenas addrs4 addrs6 groups4 groups6 = ok (some s₀))
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (hhost : s.host = s₀.host)
+    (now : U64) (atIdx : Usize)
+    (ss : Slice reasm.Slot) (bs : Slice U8)
+    (fs : List Ipv6Fragment) (first last : Ipv6Fragment)
+    (hdm_le : s.reasm.data_max.val ≤ U16.max - 63)
+    (hdm_mod : s.reasm.data_max.val % 8 = 0)
+    (hhold_none : s.reasm.holding = s.reasm.count)
+    (hat : atIdx.val < s.reasm.count.val)
+    (hss : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref s.reasm.slots = ok ss)
+    (hbs : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref s.reasm.memory = ok bs)
+    (hcnt_le : s.reasm.count.val ≤ ss.length)
+    (hblen : s.reasm.count.val * (128 + s.reasm.data_max.val + s.reasm.data_max.val / 8) ≤ bs.length)
+    (hvl : atIdx.val < ss.val.length)
+    (hgath : (ss.val[atIdx.val]'hvl).phase = .Gathering)
+    (hv6 : (ss.val[atIdx.val]'hvl).key.version = .V6)
+    (htot_ne : (ss.val[atIdx.val]'hvl).total ≠ reasm.UNKNOWN)
+    (hhd_128 : (ss.val[atIdx.val]'hvl).head.val ≤ 128)
+    (htot_le : (ss.val[atIdx.val]'hvl).total.val ≤ s.reasm.data_max.val)
+    (h40 : 40 ≤ first.perFragment.length)
+    (hhead_eq : (ss.val[atIdx.val]'hvl).head.val = first.perFragment.length)
+    (hhdr_eq :
+      let off := atIdx.val * (128 + s.reasm.data_max.val + s.reasm.data_max.val / 8)
+      RfcFormIpReading.ipWire (bs.val.slice (off + 128 - (ss.val[atIdx.val]'hvl).head.val) (off + 128)) =
+        first.perFragment)
+    (hfield_eq : (ss.val[atIdx.val]'hvl).field.val = first.nhField)
+    (hfield_pos : first.nhField = 6 ∨ (40 ≤ first.nhField ∧ first.nhField < first.perFragment.length))
+    (hnext_eq : (ss.val[atIdx.val]'hvl).next.val = first.nextHeader)
+    (hpl_fit : first.perFragment.length - 40 + last.stop ≤ U16.max)
+    (hecn_fold : (ss.val[atIdx.val]'hvl).ecn.val =
+      (fs.map (fun f => v6TrafficClass f.perFragment % 4)).foldl (fun acc x => acc ||| 2 ^ x) 0)
+    (hecn_nomix : ¬ (0 ∈ fs.map (fun f => v6TrafficClass f.perFragment % 4) ∧
+      3 ∈ fs.map (fun f => v6TrafficClass f.perFragment % 4)))
+    (hfirst_in : first ∈ fs) (hfirst0 : first.offset = 0)
+    (hlast_in : last ∈ fs) (hlast_more : last.more = false)
+    (hlast_stop : last.stop = (ss.val[atIdx.val]'hvl).total.val)
+    (hfs_same : ∀ a ∈ fs, ∀ b ∈ fs, SameIpv6Packet a b)
+    (hfs_no_ov : ∀ (i j : Nat) (a b : Ipv6Fragment), i ≠ j → fs[i]? = some a → fs[j]? = some b →
+      ¬ Ipv6Overlap false a b)
+    (hfs_le : ∀ f ∈ fs, f.stop ≤ last.stop)
+    (hfs_last_eq : ∀ f ∈ fs, f.more = false → f.stop = last.stop)
+    (hfs_cov : ∀ k < last.stop, ∃ f ∈ fs, f.start ≤ k ∧ k < f.stop)
+    (hfs_win : ∀ a ∈ fs, ∀ b ∈ fs, b.arrival ≤ a.arrival + 60)
+    (hbody_match : ∀ f ∈ fs,
+      let off := atIdx.val * (128 + s.reasm.data_max.val + s.reasm.data_max.val / 8)
+      slice (RfcFormIpReading.ipWire (bs.val.slice (off + 128) (off + 128 + (ss.val[atIdx.val]'hvl).total.val)))
+        f.start f.data.length = f.data)
+    (hdeliver : ∀ code < 4,
+      let off := atIdx.val * (128 + s.reasm.data_max.val + s.reasm.data_max.val / 8)
+      let host := RfcFormIpReading.ipHostOf config.gateway4 config.gateway6 config.hop_limit config.mtu
+        config.reassembly_timeout_ms
+        (addrs4.val.map fun e => (e.address, e.«prefix»))
+        (addrs6.val.map fun e => (e.address, e.«prefix»))
+        groups4.val groups6.val
+      let plOrig := first.perFragment.length - 40 + last.stop
+      let base := overwrite (overwrite first.perFragment first.nhField [UInt8.ofNat first.nextHeader]) 4
+        (natBytes 2 plOrig)
+      let hdr := overwrite base 1
+        [UInt8.ofNat (byteAt base 1 / 64 * 64 + code * 16 + byteAt base 1 % 16)]
+      let full := hdr ++
+        RfcFormIpReading.ipWire (bs.val.slice (off + 128) (off + 128 + (ss.val[atIdx.val]'hvl).total.val))
+      ∃ pr pos, Accepted6 host full pr pos ∧
+        pr ≠ 58 ∧ pr ≠ 50 ∧ pr ≠ 51 ∧ host.upper6 pr = true) :
+    ∃ s' pr dg,
+      v6.reassembled mem s now atIdx = ok (.Held, s') ∧
+      Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.held mem s' =
+        ok (some (.Upward (.Transport pr dg))) ∧
+      Ipv6Reassembly false fs (RfcFormIpReading.ipWire dg.packet.val) := by
+  have hlaws : MemLaws mem := ⟨hA4, hA6, hR4, hR6, hSl, hRe, hMs, hMb⟩
+  obtain ⟨g4', g6', hcfg_eq, hinv0, _, _, _, _, _, _⟩ :=
+    ip_build_spec mem hlaws config limits arenas addrs4 addrs6 groups4 groups6 s₀ start
+  have hdm65 : s.reasm.data_max.val ≤ 65472 := by
+    have : U16.max = 65535 := by simp [U16.max, U16.numBits]
+    omega
+  have hceil : ceilDiv8 s.reasm.data_max.val = s.reasm.data_max.val / 8 := by unfold ceilDiv8; omega
+  have hhead_rw : slotHeadBytes bs s.reasm.data_max.val atIdx.val (ss.val[atIdx.val]'hvl).head.val =
+      bs.val.slice (atIdx.val * (128 + s.reasm.data_max.val + s.reasm.data_max.val / 8) + 128 -
+        (ss.val[atIdx.val]'hvl).head.val)
+        (atIdx.val * (128 + s.reasm.data_max.val + s.reasm.data_max.val / 8) + 128) := by
+    unfold slotHeadBytes slotBase slotBytesNat; rw [hceil]
+  have hdata_rw : slotDataBytes bs s.reasm.data_max.val atIdx.val (ss.val[atIdx.val]'hvl).total.val =
+      bs.val.slice (atIdx.val * (128 + s.reasm.data_max.val + s.reasm.data_max.val / 8) + 128)
+        (atIdx.val * (128 + s.reasm.data_max.val + s.reasm.data_max.val / 8) + 128 +
+          (ss.val[atIdx.val]'hvl).total.val) := by
+    unfold slotDataBytes slotBase slotBytesNat; rw [hceil]
+  exact IpLayerV6.reasm6_delivers_internal mem config addrs4.val addrs6.val g4' g6'
+    s now atIdx ss bs fs first last hinv0.cfgOk hSl hRe hdm65 hdm_mod hhold_none hat
+    hss hbs hcnt_le hblen hvl hgath hv6 htot_ne hhd_128 htot_le h40 hhead_eq
+    (by rw [hhead_rw, ← ipWire_eq_wire]; exact hhdr_eq)
+    hfield_eq hfield_pos hnext_eq hpl_fit hecn_fold hecn_nomix
+    hfirst_in hfirst0 hlast_in hlast_more hlast_stop hfs_same hfs_no_ov hfs_le hfs_last_eq
+    hfs_cov hfs_win
+    (fun f hf => by rw [hdata_rw, ← ipWire_eq_wire]; exact hbody_match f hf)
+    (fun code hcode => by
+      dsimp only
+      rw [hdata_rw, ← ipWire_eq_wire, hcfg_eq]
+      exact hdeliver code hcode)
+
+#print axioms IpLayerTop.reasm4_delivers_rfc
+#print axioms IpLayerTop.reasm6_delivers_rfc
 
 end IpLayerTop

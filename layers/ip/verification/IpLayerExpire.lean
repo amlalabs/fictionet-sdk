@@ -624,7 +624,7 @@ private theorem prepare_want_wake_spec (ww now hnow : U64) :
         else if ww <= eff then ok core.num.U64.MAX else ok ww
       else ok ww) = ok ww1 ∧
       ww1 ≠ 0#u64 ∧
-      (ww = 0#u64 → ww1 ≠ core.num.U64.MAX) ∧
+      ((ww = 0#u64 ∨ (ww ≠ core.num.U64.MAX ∧ max now.val hnow.val < ww.val)) → ww1 ≠ core.num.U64.MAX) ∧
       wantWeight ww1 ≤ wantWeight ww ∧
       (max now.val hnow.val < U64.max - 1 → max now.val hnow.val < ww1.val) ∧
       (ww ≠ 0#u64 → ww ≠ core.num.U64.MAX → ww.val ≤ max now.val hnow.val →
@@ -677,18 +677,22 @@ private theorem prepare_want_wake_spec (ww now hnow : U64) :
     · simp only [hz, ↓reduceIte]
       by_cases hle : ww <= eff
       · simp only [hle, ↓reduceIte]
-        refine ⟨core.num.U64.MAX, rfl, hmax_ne0, fun h => False.elim h, ?_, ?_, fun _ _ _ => rfl⟩
+        refine ⟨core.num.U64.MAX, rfl, hmax_ne0,
+          fun h => h.elim False.elim (fun ⟨_, hlt⟩ => by
+            have hle' : ww.val ≤ eff.val := hle
+            omega), ?_, ?_, fun _ _ _ => rfl⟩
         · unfold wantWeight; simp [hz, hww_ne_max, hmax_ne0]
         · intro hltm; rw [hmax64]; omega
       · simp only [hle, ↓reduceIte]
-        refine ⟨ww, rfl, hz, fun h => False.elim h, le_refl _, ?_, ?_⟩
+        refine ⟨ww, rfl, hz, fun _ => hww_ne_max, le_refl _, ?_, ?_⟩
         · intro _; rw [← heff_val]; scalar_tac
         · intro _ _ hlem; exfalso; apply hle; rw [← heff_val] at hlem; scalar_tac
   · have hww_max : ww = core.num.U64.MAX := by
       have h1 : (ww != core.num.U64.MAX) = false := Bool.eq_false_iff.mpr hne
       exact of_decide_eq_true (by simpa [bne] using h1)
     simp only [hne, Bool.false_eq_true, ↓reduceIte]
-    refine ⟨ww, rfl, by rw [hww_max]; exact hmax_ne0, fun h => by rw [hww_max] at h; exact absurd h hmax_ne0,
+    refine ⟨ww, rfl, by rw [hww_max]; exact hmax_ne0,
+      fun h => h.elim (fun h0 => by rw [hww_max] at h0; exact absurd h0 hmax_ne0) (fun ⟨hne', _⟩ => absurd hww_max hne'),
       le_refl _, fun hltm => by rw [hww_max, hmax64]; omega, fun _ h => absurd hww_max h⟩
 
 /-- Full specification of `Ip.prepare` with `activeSlots` progress, `wantWeight`
@@ -704,7 +708,9 @@ theorem ip_prepare_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       IpInv mem c e4 e6 g4 g6 s1 q1 ∧
       ReasmV6Inv (hostOf c e4 e6 g4 g6) q1.reasm ∧
       s1.host.want_wake ≠ 0#u64 ∧
-      (s.host.want_wake = 0#u64 → s1.host.want_wake ≠ core.num.U64.MAX) ∧
+      ((s.host.want_wake = 0#u64 ∨
+        (s.host.want_wake ≠ core.num.U64.MAX ∧ max now.val s.host.now.val < s.host.want_wake.val)) →
+        s1.host.want_wake ≠ core.num.U64.MAX) ∧
       wantWeight s1.host.want_wake ≤ wantWeight s.host.want_wake ∧
       (max now.val s.host.now.val < U64.max - 1 → max now.val s.host.now.val < s1.host.want_wake.val) ∧
       (s.host.want_wake ≠ 0#u64 → s.host.want_wake ≠ core.num.U64.MAX →

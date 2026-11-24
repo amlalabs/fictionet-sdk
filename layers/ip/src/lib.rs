@@ -1419,9 +1419,14 @@ impl<M: Memory> Layer for Ip<M> {
         self.host.header_for(request)
     }
 
-    fn want(&mut self, _now: u64, request: &Send) {
+    fn want(&mut self, now: u64, request: &Send) {
         if matches!(self.host.header_for(request), Sending::Later) {
-            self.host.want_wake = 0;
+            let eff = if now > self.host.now {
+                now
+            } else {
+                self.host.now
+            };
+            self.host.want_wake = if eff < u64::MAX - 1000 { eff + 1000 } else { 0 };
         }
     }
 

@@ -11,6 +11,7 @@ public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.Stack
+public import FictionetStack.Groups.Stack_sync_link_due
 public import FictionetStack.Groups.tx_EthPlan
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -66,7 +67,7 @@ def tx.Stack.emit_tcp_eth
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
         IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
         self.ip self.last_now plan.ip_request s2
-    let (l, out3) ←
+    let (self1, out3) ←
       match plan.link_request.next_hop with
       | fictionet_core.addresses.Address.V4 _ =>
         do
@@ -92,7 +93,7 @@ def tx.Stack.emit_tcp_eth
         let s11 ← lift (Array.to_slice (Array.make 2#usize [ 8#u8, 0#u8 ]))
         let s12 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s10 s11
         let out7 := index_mut_back5 s12
-        ok (self.link, out7)
+        ok ({ self with ip := i1 }, out7)
       | fictionet_core.addresses.Address.V6 _ =>
         do
         let out4 := index_mut_back2 s3
@@ -100,12 +101,13 @@ def tx.Stack.emit_tcp_eth
           core.slice.index.Slice.index_mut
             (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) out4
             { «end» := plan.total }
-        let (l1, s5) ←
+        let (l, s5) ←
           fictionet_layer_link.Link.wrap_resolved
             fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
             self.link self.last_now plan.link_request plan.mac s4
+        let self2 ← Stack.sync_link_due { self with link := l, ip := i1 }
         let out5 := index_mut_back3 s5
-        ok (l1, out5)
+        ok (self2, out5)
     let i2 := Slice.len out3
     if plan.total < i2
     then
@@ -116,10 +118,9 @@ def tx.Stack.emit_tcp_eth
       let s5 ← core.slice.Slice.fill core.clone.CloneU8 s4 0#u8
       let out4 := index_mut_back3 s5
       let out5 := index_mut_back out4
-      ok ({ self with link := l, ip := i1 }, tcp1, out5)
-    else
-      let out4 := index_mut_back out3
-      ok ({ self with link := l, ip := i1 }, tcp1, out4)
+      ok (self1, tcp1, out5)
+    else let out4 := index_mut_back out3
+         ok (self1, tcp1, out4)
   else ok (self, tcp, out)
 
 end fictionet_stack

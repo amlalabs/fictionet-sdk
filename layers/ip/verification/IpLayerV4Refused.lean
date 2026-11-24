@@ -407,11 +407,14 @@ theorem v4_held_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             ∃ out, RecvIcmp4 (hostOf c e4 e6 g4 g6) (wire unit.val) (castOf cast) out ∧
               (∃ pr e, out = .error pr e ∧ ReadUp4 u (.upward (.error pr e))) ∧
               ∀ t st, ∃ act, Answer4 (hostOf c e4 e6 g4 g6) ipChoices t st (wire unit.val) (castOf cast) act [] st))
-      | none => True := by
+      | none =>
+          (¬ Accepted4 (hostOf c e4 e6 g4 g6) (wire unit.val) (castOf cast)) ∨
+          (v4Protocol (wire unit.val) = 1 ∧
+            RecvIcmp4 (hostOf c e4 e6 g4 g6) (wire unit.val) (castOf cast) .none) := by
   obtain ⟨ot, hot, htaken⟩ := ok_of_spec (taken_spec unit)
   cases ot with
   | none =>
-    exact ⟨none, by unfold v4.held; rw [hot, bind_ok], trivial⟩
+    exact ⟨none, by unfold v4.held; rw [hot, bind_ok], Or.inl (fun hacc => htaken ⟨hacc.1, hacc.2.2.2⟩)⟩
   | some h =>
     obtain ⟨hwf, hclean, _, hmean_ex, hhl, htl, _, _, _, _, _, httl, hpr, hsrc, hdst⟩ := htaken
     obtain ⟨ac, hac, hac_eq⟩ := ok_of_spec
@@ -421,7 +424,8 @@ theorem v4_held_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     rw [← hac_eq] at haddr_iff
     obtain ⟨hne_not, hours, hbc, _⟩ := haddr_iff
     by_cases hac_not : ac = .Not
-    · exact ⟨none, by unfold v4.held; rw [hot, bind_ok]; dsimp only; rw [hac, bind_ok]; simp [hac_not], trivial⟩
+    · exact ⟨none, by unfold v4.held; rw [hot, bind_ok]; dsimp only; rw [hac, bind_ok]; simp [hac_not],
+        Or.inl (fun hacc => hne_not.mpr hacc.2.2.1 hac_not)⟩
     have haddr : Addressed4 (hostOf c e4 e6 g4 g6) (wire unit.val) (castOf cast) := hne_not.mp hac_not
     have hacc : Accepted4 (hostOf c e4 e6 g4 g6) (wire unit.val) (castOf cast) := ⟨hwf, hwh, haddr, hclean⟩
     have hmatch_f := match_cast_not ac hac_not
@@ -454,7 +458,14 @@ theorem v4_held_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         | Ours | Broadcast | Multicast =>
           simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, hicmp_n, hp1, bne_self_eq_false, hmsg_op, hcsum_op]
       by_cases hbad : ((Slice.len msg < 8#usize) || (csum != 0#u16)) = true
-      · exact ⟨none, by rw [hstep_icmp, hbad]; simp only [↓reduceIte], trivial⟩
+      · have hnia : ¬ IcmpAccepted4 (hostOf c e4 e6 g4 g6) (wire unit.val) (castOf cast) := by
+          intro hia
+          obtain ⟨hcv, h8, _⟩ := hia.2.2 none
+          unfold control4 at hcv h8; rw [hmsg_wlen] at h8
+          have hlt8_f : ¬ (Slice.len msg < 8#usize) := by change ¬ (msg.length < 8); omega
+          have hcs0 : csum = 0#u16 := UScalar.eq_of_val_eq (hcsum_cv.mpr hcv)
+          simp [hlt8_f, hcs0] at hbad
+        exact ⟨none, by rw [hstep_icmp, hbad]; simp only [↓reduceIte], Or.inr ⟨hp1v, fun h => hnia h.1⟩⟩
       have hbad_f' : ((Slice.len msg < 8#usize) || (csum != 0#u16)) = false := Bool.eq_false_iff.mpr hbad
       have hbad_f := hbad_f'
       simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not, bne_eq_false_iff_eq] at hbad_f
@@ -477,7 +488,15 @@ theorem v4_held_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             h8 hac_not haddr hours hbc)
         cases ou with
         | none =>
-          exact ⟨none, by rw [hstep_icmp, hbad_f']; simp only [Bool.false_eq_true, ↓reduceIte, hkind_op, bind_ok, hcond_f, hou], trivial⟩
+          have heq4_some : errorQuote4 (icmp4Message (payload4 (wire unit.val))) = some ((payload4 (wire unit.val)).drop 8) := by
+            unfold icmp4Message errorQuote4; rcases htk with h | h | h <;> simp [h]
+          have hri_none : RecvIcmp4 (hostOf c e4 e6 g4 g6) (wire unit.val) (castOf cast) .none := by
+            rintro ⟨_, q0, pr0, heq4, hqp0, hup0⟩
+            rw [heq4_some, Option.some.injEq] at heq4; subst heq4
+            have hpr1 : pr0 = 1 := hq_out pr0 hqp0
+            simp [hostOf, RfcFormIpReading.ipHostOf, hpr1] at hup0
+          exact ⟨none, by rw [hstep_icmp, hbad_f']; simp only [Bool.false_eq_true, ↓reduceIte, hkind_op, bind_ok, hcond_f, hou],
+            Or.inr ⟨hp1v, hri_none⟩⟩
         | some u =>
           obtain ⟨pr, spec_e, te, hqp, hpr_ne1, hsp_e, _, hrup⟩ := hq_out
           have hia : IcmpAccepted4 (hostOf c e4 e6 g4 g6) (wire unit.val) (castOf cast) := by
@@ -504,7 +523,14 @@ theorem v4_held_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           have hne11 : kind ≠ 11#u8 := fun e => hkerr (Or.inr (Or.inl e))
           have hne12 : kind ≠ 12#u8 := fun e => hkerr (Or.inr (Or.inr e))
           simp [hne3, hne11, hne12]
-        exact ⟨none, by rw [hstep_icmp, hbad_f']; simp only [Bool.false_eq_true, ↓reduceIte, hkind_op, bind_ok, hcond_t], trivial⟩
+        have hri_none : RecvIcmp4 (hostOf c e4 e6 g4 g6) (wire unit.val) (castOf cast) .none := by
+          have hne3 : byteAt (payload4 (wire unit.val)) 0 ≠ 3 := fun e => hkerr (Or.inl (UScalar.eq_of_val_eq (by rw [← hbt0, e]; rfl)))
+          have hne11 : byteAt (payload4 (wire unit.val)) 0 ≠ 11 := fun e => hkerr (Or.inr (Or.inl (UScalar.eq_of_val_eq (by rw [← hbt0, e]; rfl))))
+          have hne12 : byteAt (payload4 (wire unit.val)) 0 ≠ 12 := fun e => hkerr (Or.inr (Or.inr (UScalar.eq_of_val_eq (by rw [← hbt0, e]; rfl))))
+          rintro ⟨_, q0, pr0, heq4, _, _⟩
+          rw [errorQuote4_icmp4Message_ne _ hne3 hne11 hne12] at heq4; cases heq4
+        exact ⟨none, by rw [hstep_icmp, hbad_f']; simp only [Bool.false_eq_true, ↓reduceIte, hkind_op, bind_ok, hcond_t],
+          Or.inr ⟨hp1v, hri_none⟩⟩
     · have hp1v : v4Protocol (wire unit.val) ≠ 1 := fun e => hp1 (UScalar.eq_of_val_eq (by rw [hpr, e]; rfl))
       have htl_le : h.total_len.val ≤ unit.length := by
         have hlen : unit.length = (wire unit.val).length := (wire_length unit.val).symm

@@ -458,6 +458,14 @@ inductive Ev where
   | completeReasmReject6 (now : Nat) (k : Key) (full : List UInt8) (group : Bool)
       (e : Ipv6Error) (owe : Option StackBoundary.Frame)
   | dropReasm6 (k : Key)
+  /-- Caller released a completed reassembled datagram via `Holds::release(now, None)`
+  without taking it via `Takes::held` (`LayerRfc.HeldThen.drop`).
+  -- REVIEW(claude): NEEDS FURTHER REVIEW — isolated from `.dropReasm4`/`.dropReasm6`
+  -- to model `LayerRfc.HeldThen.drop` (`core/src/layer.rs` `held_through`/`pull_through`
+  -- `release(now, None)` without `held()`). Used exclusively by `IpLayerTop.lean`
+  -- (`heldThen_v4`, `heldThen_v6`, `ipRel_normalize`) and never by `v4.reassembled`
+  -- or `v6.reassembled`. -/
+  | releaseHeld (k : Key)
   | expireReasm6 (now : Nat) (k : Key) (owe : Option StackBoundary.Frame)
   | ipsecInstall (sa : IpsecSa)
   | ipsecIn4 (crypto : IpsecTransforms) (p : List UInt8) (link : StackBoundary.LinkCast)
@@ -670,7 +678,12 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
                         reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) }
   | .dropReasm4 k, q' =>
       ∃ r, (k, r) ∈ q.reasm ∧ (∃ s d pr i, k = .v4 s d pr i) ∧
-        ((∃ n z, Finished r n z) ∨
+        ((∃ n z, Finished r n z ∧
+            (limit4 cfg < z.header.length + n ∨
+             FictionetSpec.Ip.byteAt z.header 6 / 128 = 1 ∨
+             (q.owed ≠ [] ∧ z.header.length + n ≤ limit4 cfg ∧
+              ∃ body code, Reassembles r.fragments n body ∧ ReassemblyEcn r.fragments code ∧
+                FictionetSpec.Ip.v4Protocol (reassembledEcn4 z.header n code ++ body) = 1))) ∨
          (¬ ∃ code, ReassemblyEcn r.fragments code) ∨
          (∃ g ∈ r.fragments, ∃ n, r.last = some n ∧ n < g.finish) ∨
          (∃ f ∈ r.fragments, f.more = false ∧ ∃ g ∈ r.fragments, f.finish < g.finish)) ∧
@@ -741,16 +754,28 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
         r.abandoned = false ∧ ¬ r.TooLong ∧
         Finished r n z ∧ Reassembles r.fragments n body ∧ ReassemblyEcn r.fragments code ∧
         full = rebuildEcn6 z body code ∧ group = z.linkGroup ∧
-        Reject6 cfg ch now q.errors6 full group e owe ∧
+        (Reject6 cfg ch now q.errors6 full group e owe ∨
+          (owe = none ∧ Addressed6 cfg full ∧
+            ((¬ ∃ a, (nodeAddresses cfg).ownUnicast a) ∨
+             (∃ f, Reject6 cfg ch now q.errors6 full group e (some f) ∧
+               ¬ ∃ hop, FirstHop cfg q.paths (key6 f.bytes) hop)))) ∧
         q' = { q.owe q.paths owe with
           reasm := q.reasm.filter (fun p => decide (p.1 ≠ k)),
           errors6 := q.errors6 ++ (owe.map (fun _ => now)).toList }
   | .dropReasm6 k, q' =>
       ∃ r, (k, r) ∈ q.reasm ∧ (∃ s d i, k = .v6 s d i) ∧
         (r.abandoned = true ∨ r.TooLong ∨
-         (∃ n z, Finished r n z) ∨
+         (∃ n z, Finished r n z ∧
+            ((ch.jumbograms6 = false ∧ z.header.length - 40 + n > 65535) ∨
+             (q.owed ≠ [] ∧ ∃ body code, Reassembles r.fragments n body ∧ ReassemblyEcn r.fragments code ∧
+                let full := rebuildEcn6 z body code
+                (∃ pos, Accepted6 cfg full 58 pos) ∨
+                (∃ e, FictionetSpec.Ip.Ipv6HasError (protocolConfig6 cfg) full e)))) ∨
          (¬ ∃ code, ReassemblyEcn r.fragments code) ∨
          (∃ f ∈ r.fragments, f.more = false ∧ ∃ g ∈ r.fragments, f.finish < g.finish)) ∧
+        q' = { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) }
+  | .releaseHeld k, q' =>
+      ∃ r n z, (k, r) ∈ q.reasm ∧ Finished r n z ∧
         q' = { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) }
   | .expireReasm6 now k owe, q' =>
       ∃ r, (k, r) ∈ q.reasm ∧ (∃ s d i, k = .v6 s d i) ∧

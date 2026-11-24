@@ -301,7 +301,7 @@ impl Interface {
     /// Synchronizes interface-owned parameters into `sockets` on the auxiliary
     /// path (masking out [`AUX_GEN_BIT`]).
     #[inline]
-    const fn prepare_sockets_aux(&self, sockets: &mut SocketSet<'_>) {
+    fn prepare_sockets_aux(&self, sockets: &mut SocketSet<'_>) {
         if needs_config_sync(sockets.config_gen, self.stack.config_gen()) {
             self.sync_sockets_slow(sockets);
         }
@@ -309,7 +309,7 @@ impl Interface {
 
     #[cold]
     #[inline(never)]
-    const fn sync_sockets_slow(&self, sockets: &mut SocketSet<'_>) {
+    fn sync_sockets_slow(&self, sockets: &mut SocketSet<'_>) {
         let (v4, v6) = self.stack.sources();
         let (s4, s6) = self.stack.sizes();
         sockets.udp.source4 = v4;
@@ -321,6 +321,7 @@ impl Interface {
             sockets.seeded = true;
         }
         sockets.config_gen = aux_gen_set(self.stack.config_gen(), sockets.has_aux());
+        sockets.link_resolved_cold();
     }
 
     /// Runs bounded interface maintenance at `timestamp`: clamps time, applies
@@ -351,7 +352,9 @@ impl Interface {
         let stack = &mut self.stack;
         let mut direct = DirectSockets(sockets);
         rx.consume(|frame| stack.deliver_frame(&mut direct, frame));
-        let _ = self.stack.sync6();
+        if self.stack.sync6() {
+            self.sync_sockets_slow(sockets);
+        }
         let changed = sockets.arrived_changed
             | sockets.finish_poll()
             | (sockets.udp_rx_total() != udp_before);
@@ -380,7 +383,9 @@ impl Interface {
         let udp_before = sockets.udp_rx_total();
         sockets.arrived_changed = false;
         self.deliver_rx_aux(rx, timestamp, sockets);
-        let _ = self.stack.sync6();
+        if self.stack.sync6() {
+            self.sync_sockets_slow(sockets);
+        }
         let changed = sockets.arrived_changed
             | sockets.finish_poll()
             | (sockets.udp_rx_total() != udp_before);
@@ -590,6 +595,24 @@ impl Interface {
         self.drain_udp_tx_body::<D, IS_IP, true>(timestamp, device, sockets, start_at)
     }
 
+    /// Out-of-line link TX/timer drain and IPv6 generation sync when
+    /// `needs_link_drain()` triggers inside `egress_loop`. Returns
+    /// `(changed, should_break)`.
+    #[cold]
+    #[inline(never)]
+    fn drain_link_cold<D: Device + ?Sized>(
+        &mut self,
+        timestamp: Instant,
+        device: &mut D,
+        sockets: &mut SocketSet<'_>,
+    ) -> (bool, bool) {
+        let changed = Self::drain_link(&mut self.stack, timestamp, device);
+        if self.stack.sync6() {
+            self.sync_sockets_slow(sockets);
+        }
+        (changed, self.stack.has_link_owed())
+    }
+
     /// Right-associated TX loop shared by `poll_egress` and `poll`: delegates
     /// planning and framing to [`Stack`] so LLVM fuses layers without spills.
     #[allow(
@@ -612,14 +635,10 @@ impl Interface {
                 changed = true;
             }
             if !IS_IP && self.stack.needs_link_drain() {
-                if Self::drain_link(&mut self.stack, timestamp, device) {
-                    changed = true;
-                }
-                if self.stack.has_link_owed() {
-                    if !self.stack.sync6() {
-                        break;
-                    }
-                    continue;
+                let (drained, still_owed) = self.drain_link_cold(timestamp, device, sockets);
+                changed |= drained;
+                if still_owed {
+                    break;
                 }
             }
             if self.stack.needs_ip_drain() {
@@ -630,6 +649,7 @@ impl Interface {
                     if IS_IP || !self.stack.sync6() {
                         break;
                     }
+                    self.sync_sockets_slow(sockets);
                     continue;
                 }
             }
@@ -695,6 +715,7 @@ impl Interface {
             if IS_IP || !self.stack.sync6() {
                 break;
             }
+            self.sync_sockets_slow(sockets);
         }
         changed
     }
@@ -1720,6 +1741,14 @@ impl<'a> SocketSet<'a> {
     #[inline]
     pub(crate) fn with_tcp_ref<R>(&self, f: impl FnOnce(&Tcp<TcpArena<'a>>) -> R) -> R {
         f(&self.tcp)
+    }
+
+    /// Out-of-line wakeup after IPv6 address/router sync (`sync6() == true`).
+    #[cold]
+    #[inline(never)]
+    fn link_resolved_cold(&mut self) {
+        self.tcp.unblocked();
+        self.unblock_udp();
     }
 
     /// Clears deferred UDP sockets once a lower-layer arrival may have

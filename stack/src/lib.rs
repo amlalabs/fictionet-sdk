@@ -10,7 +10,7 @@
 pub mod facade;
 mod tx;
 
-use fictionet_core::layer::{Arrival, Holds, Layer, Takes};
+use fictionet_core::layer::{Arrival, Holds, Layer, Pulled, Takes};
 use fictionet_interface_frames::Wire;
 use fictionet_interface_packets::{AddressReport, AddressRequest};
 use fictionet_layer_ip::{
@@ -210,6 +210,9 @@ pub struct Stack {
     /// Single monotonic millisecond clock watermark: every time entry clamps
     /// incoming timestamps to `max(raw_now_ms, last_now)`.
     last_now: u64,
+    /// Cached earliest link timer (`min(link.due, link.arp_due)`), refreshed
+    /// whenever a cold link operation may update ND or ARP timers.
+    link_due: u64,
     /// Generation stamp updated whenever `sources` or `sizes` change.
     config_gen: u64,
     /// The link's count of IPv6 address and router changes IP last took.
@@ -223,6 +226,19 @@ pub struct Stack {
     gateway6: u128,
     link: Link<LinkArrays>,
     ip: Ip<IpArena>,
+}
+
+/// Delivers one upward link notice to `ip` and returns whether IP handled it
+/// directly (`Arrival::Done`).
+fn deliver_link_up_notice(
+    ip: &mut Ip<IpArena>,
+    now: u64,
+    record: fictionet_interface_packets::ToIp<&[u8]>,
+) -> bool {
+    match ip.arrive(now, record) {
+        Arrival::Done => true,
+        Arrival::Up(_) | Arrival::Held | Arrival::Refused(_) => false,
+    }
 }
 
 impl Stack {
@@ -247,6 +263,7 @@ impl Stack {
         };
         let mut stack = Self {
             last_now: initial_now_ms,
+            link_due: u64::MAX,
             config_gen: 1,
             generation: 0,
             sources: (0, 0),
@@ -444,6 +461,18 @@ impl Stack {
         }
         host.config.gateway4 = gateway4;
         self.configure6();
+        if self.link.owed_up_len > 0 {
+            self.drain_link_up();
+        }
+        self.sync_link_due();
+    }
+
+    /// Refreshes `self.link_due` from `min(self.link.due, self.link.arp_due)`.
+    #[inline]
+    pub(crate) const fn sync_link_due(&mut self) {
+        let a = self.link.due;
+        let b = self.link.arp_due;
+        self.link_due = if a < b { a } else { b };
     }
 
     /// Gives IP the IPv6 addresses the link reports assigned (RFC 4862
@@ -478,7 +507,14 @@ impl Stack {
         );
         let (v4, v6) = self.sources;
         let (s4, s6) = self.sizes;
-        self.config_gen = config_gen_hash(v4, v6, s4, s6);
+        let base = config_gen_hash(v4, v6, s4, s6);
+        let gw4 = u64::from(self.ip.host.config.gateway4);
+        let gw6 = self.ip.host.config.gateway6;
+        let extra = rotl64(gw4, 11)
+            ^ rotl64(gw6 as u64, 23)
+            ^ rotl64((gw6 >> 64) as u64, 41)
+            ^ rotl64(self.generation, 7);
+        self.config_gen = ((base ^ extra) | 1) & !AUX_GEN_BIT;
     }
 
     /// Syncs link-layer IPv6 address and router changes to IP; returns
@@ -576,13 +612,37 @@ impl Stack {
         (v4, v6)
     }
 
+    /// Drains pending upward notices from the link layer (RFC 4861/4862
+    /// address reports, link parameters, and unreachable next-hop records)
+    /// into IP so `link.owed_up_len` never leaves `lower_wake` pinned at `0`.
+    #[cold]
+    #[inline(never)]
+    pub fn drain_link_up(&mut self) {
+        let now = self.last_now;
+        let mut done = false;
+        while !done {
+            match self.link.pull(now) {
+                Pulled::Up(record) => {
+                    let is_done = deliver_link_up_notice(&mut self.ip, now, record);
+                    debug_assert!(is_done);
+                }
+                Pulled::Nothing | Pulled::Taken => done = true,
+            }
+        }
+        self.sync_link_due();
+    }
+
     /// Runs bounded maintenance at the current clamped clock (`self.last_now`):
-    /// expires timed-out IP reassembly slots and syncs IPv6 link state.
+    /// expires timed-out IP reassembly slots, drains link-up timers/notices,
+    /// and syncs IPv6 link state.
     #[inline]
     pub fn poll_maintenance_now(&mut self) {
         let now = self.last_now;
         if self.ip.reasm.wake() <= now {
             self.ip.expire(now);
+        }
+        if (self.link.owed_up_len > 0) | (now >= self.link.due) {
+            self.drain_link_up();
         }
         let _ = self.sync6();
     }
@@ -714,6 +774,51 @@ fn take_link_held<U: Upper>(
     }
 }
 
+/// Returns whether `frame` (`frame.len() < MIN_FRAME`) is a complete Ethernet
+/// II frame emitted without physical-wire zero-padding by a virtual device
+/// (such as Linux `virtio-net`, `veth`, `tap`, or `smoltcp`), verified strictly
+/// against its inner protocol length so truncated or runt frames are never
+/// padded into synthetic validity.
+#[cold]
+#[inline(never)]
+const fn is_complete_short_eth(frame: &[u8]) -> bool {
+    let len = frame.len();
+    if (len < fictionet_layer_link::HEADER) | (len >= fictionet_layer_link::MIN_FRAME) {
+        return false;
+    }
+    let outer = ((frame[12] as u16) << 8) | (frame[13] as u16);
+    let (etype, start) = if outer == 0x8100 {
+        if len < 18 {
+            return false;
+        }
+        (((frame[16] as u16) << 8) | (frame[17] as u16), 18)
+    } else {
+        (outer, 14)
+    };
+    if etype == 0x0806 {
+        if len < start + 8 {
+            return false;
+        }
+        let hlen = frame[start + 4] as usize;
+        let plen = frame[start + 5] as usize;
+        (hlen > 0) & (plen > 0) & (len >= start + 8 + 2 * hlen + 2 * plen)
+    } else if etype == 0x0800 {
+        if len < start + 20 {
+            return false;
+        }
+        let total = (((frame[start + 2] as u16) << 8) | (frame[start + 3] as u16)) as usize;
+        (total >= 20) & (len >= start + total)
+    } else if etype == 0x86dd {
+        if len < start + 40 {
+            return false;
+        }
+        let payload = (((frame[start + 4] as u16) << 8) | (frame[start + 5] as u16)) as usize;
+        ((payload > 0) | (frame[start + 6] == 59)) & (len >= start + 40 + payload)
+    } else {
+        false
+    }
+}
+
 impl Stack {
     /// Delivers a held link-layer frame out-of-line so the common direct RX
     /// path stays small and inlined.
@@ -729,6 +834,36 @@ impl Stack {
         link.release(now, refused);
     }
 
+    /// Zero-pads a verified complete short Ethernet II frame from a virtual
+    /// device to IEEE 802.3's 60-octet wire minimum before entering `Link`.
+    #[cold]
+    #[inline(never)]
+    fn deliver_short_eth<U: Upper>(&mut self, upper: &mut U, frame: &[u8]) {
+        let mut padded = [0u8; fictionet_layer_link::MIN_FRAME];
+        let mut i = 0;
+        while (i < frame.len()) & (i < fictionet_layer_link::MIN_FRAME) {
+            padded[i] = frame[i];
+            i += 1;
+        }
+        let now = self.last_now;
+        let link = &mut self.link;
+        let ip = &mut self.ip;
+        match link.arrive(now, Wire { bytes: &padded[..] }) {
+            Arrival::Up(packet) => {
+                if let Some(why) = deliver_ip_packet(ip, upper, now, packet) {
+                    link.refused(now, why);
+                }
+            }
+            Arrival::Held => Self::deliver_held(link, ip, upper, now),
+            Arrival::Refused(_) => {}
+            Arrival::Done => upper.link_resolved(),
+        }
+        if self.link.owed_up_len > 0 {
+            self.drain_link_up();
+        }
+        self.sync_link_due();
+    }
+
     /// Delivers one received frame up through link, IP, and `upper` in a
     /// right-associated pass at the stack's current clamped clock (`last_now`).
     #[allow(
@@ -737,6 +872,10 @@ impl Stack {
     )]
     #[inline(always)]
     pub fn deliver_frame<U: Upper>(&mut self, upper: &mut U, frame: &[u8]) {
+        if matches!(self.link.medium, LinkMedium::Ethernet) && is_complete_short_eth(frame) {
+            self.deliver_short_eth(upper, frame);
+            return;
+        }
         let now = self.last_now;
         let link = &mut self.link;
         let ip = &mut self.ip;
@@ -750,6 +889,10 @@ impl Stack {
             Arrival::Refused(_) => {}
             Arrival::Done => upper.link_resolved(),
         }
+        if self.link.owed_up_len > 0 {
+            self.drain_link_up();
+        }
+        self.sync_link_due();
     }
 
     /// Out-of-line fallback for non-unicast-IPv4 frames (ARP, IPv6, broadcast,
@@ -800,6 +943,7 @@ impl Stack {
         let now = self.last_now;
         let addr = self.link.address;
         if (frame.len() >= fictionet_layer_link::HEADER)
+            && (frame.len() <= 1996)
             && ((frame[12] == 0x08)
                 & (frame[13] == 0x00)
                 & ((frame[0] & 1) == 0)

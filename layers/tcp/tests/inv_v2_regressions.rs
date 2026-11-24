@@ -1974,3 +1974,126 @@ fn reg_tos_masks_ecn_bits() {
         other => panic!("expected Reset::Owed, got {other:?}"),
     }
 }
+
+/// `#188` Bug #9: `check_fast_retrans_r1_r2` setting `r1_advised = true` must
+/// refresh `cold_mask` (`COLD_RX`) so the fast ACK path clears `r1_advised`.
+#[test]
+fn reg_fast_retrans_r1_refreshes_cold_mask() {
+    let mut a = make_host(1, RESETS, 68);
+    let mut b = make_host(1, RESETS, 69);
+    establish_pair(&mut a, &mut b, 0, 19016, 80, 100);
+    let _ = a.rows[0].send(b"x").expect("warmup");
+    settle(&mut a, &mut b, 105);
+
+    a.rows[0].set_r1(100);
+    a.rows[0].set_r2(5000);
+    let _ = a.rows[0].send(b"hello world").expect("send");
+    let mut buf = [0u8; 256];
+    let _ = a.pull(&mut buf, 110).expect("data");
+
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let wnd_raw = (a.rows[0].send.window >> a.rows[0].agreed.send_shift) as u16;
+    let dup_ack = build_seg(
+        &peer_net,
+        80,
+        19016,
+        wire(a.rows[0].recv.next),
+        wire(a.rows[0].send.una),
+        ACK,
+        wnd_raw,
+        &[],
+    );
+    let _ = a.take(&peer_net, &dup_ack, Syns::Taken, 240);
+    let _ = a.take(&peer_net, &dup_ack, Syns::Taken, 245);
+    let _ = a.take(&peer_net, &dup_ack, Syns::Taken, 250);
+    assert!(a.prepare(250).is_some());
+    assert!(a.rows[0].retrans.r1_advised);
+    assert_ne!(
+        a.rows[0].cold_mask & 0x02,
+        0,
+        "Bug #9: COLD_RX must be set when r1_advised becomes true"
+    );
+}
+
+/// `#188` Bug #10: `retransmit_timeout` must not advise R1 while zero-window
+/// probes are being answered (`zwp_answered`, RFC 9293 §3.8.6.1 MUST-37).
+#[test]
+fn reg_retransmit_timeout_skips_r1_when_zwp_answered() {
+    let mut a = make_host(1, RESETS, 70);
+    let mut b = make_host(1, RESETS, 71);
+    establish_pair(&mut a, &mut b, 0, 19017, 80, 100);
+    a.rows[0].set_r1(500);
+    let _ = a.rows[0].send(b"data").expect("send");
+    let mut buf = [0u8; 256];
+    let _ = a.pull(&mut buf, 110).expect("data");
+
+    // Simulate zero-window with peer answering ZWP probes.
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let zw_ack = build_seg(
+        &peer_net,
+        80,
+        19017,
+        wire(a.rows[0].recv.next),
+        wire(a.rows[0].send.una),
+        ACK,
+        0,
+        &[],
+    );
+    a.rows[0].set_user_timeout(60_000);
+    let _ = a.take(&peer_net, &zw_ack, Syns::Taken, 120);
+    assert_eq!(a.rows[0].send.window, 0);
+
+    // Fire RTO at t = 1500 (elapsed = 1390 >= r1 = 500) with zwp_answered = true.
+    let _ = a.prepare(1500);
+    assert!(
+        !a.rows[0].retrans.r1_advised,
+        "Bug #10: must not advise R1 while ZWP probes are answered"
+    );
+    assert!(!a.rows[0].reports.r1);
+}
+
+/// `#188` Bug #11: keep-alive timeout with nothing outstanding (`send.max == send.una`)
+/// must report `CloseReport::Aborted`, not `CloseReport::UserTimeout`.
+#[test]
+fn reg_keepalive_timeout_with_nothing_outstanding_reports_aborted() {
+    let mut a = make_host(1, RESETS, 72);
+    let mut b = make_host(1, RESETS, 73);
+    establish_pair(&mut a, &mut b, 0, 19018, 80, 100);
+    a.rows[0].set_keep_alive(1000);
+    a.rows[0].set_user_timeout(2500);
+    assert_eq!(a.rows[0].send.max, a.rows[0].send.una);
+
+    // Drive two unanswered keep-alive probes, then let user_timeout expire.
+    let mut buf = [0u8; 256];
+    assert!(a.pull(&mut buf, 1100).is_some(), "first keep-alive probe");
+    assert!(a.pull(&mut buf, 2100).is_some(), "second keep-alive probe");
+    let _ = a.prepare(3500);
+    assert_eq!(a.rows[0].state, State::Closed);
+    let mut got_aborted = false;
+    while let fictionet_core::layer::Pulled::Up(notice) =
+        fictionet_core::layer::Takes::pull(&mut a, 3500)
+    {
+        if let fictionet_interface_streams::Notice::Report(rr) = notice {
+            assert!(
+                !matches!(
+                    rr.report,
+                    fictionet_interface_streams::tcp::TcpReport::UserTimeout
+                ),
+                "Bug #11: must not emit UserTimeout when nothing is outstanding"
+            );
+            if matches!(
+                rr.report,
+                fictionet_interface_streams::tcp::TcpReport::Aborted
+            ) {
+                got_aborted = true;
+            }
+        }
+    }
+    assert!(got_aborted, "Bug #11: expected TcpReport::Aborted");
+}
