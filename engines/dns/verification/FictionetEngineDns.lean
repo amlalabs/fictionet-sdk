@@ -65,6 +65,7 @@ public import FictionetEngineDns.Groups.lookup_first_next_loop
 public import FictionetEngineDns.Groups.tick_Dns_expire
 public import FictionetEngineDns.Groups.table_Expired
 public import FictionetEngineDns.Groups.tick_Dns_advance_loop
+public import FictionetEngineDns.Groups.table_OwnedBy
 public import FictionetEngineDns.Groups.table_HandleIs
 public import FictionetEngineDns.Groups.lookup_reduce_allowed
 public import FictionetEngineDns.Groups.retry_Dns_spend
@@ -84,6 +85,7 @@ public import FictionetEngineDns.Groups.Dns_impl_now
 public import FictionetEngineDns.Groups.Dns_queued
 public import FictionetEngineDns.Groups.Dns_holds
 public import FictionetEngineDns.Groups.Dns_impl_lookups
+public import FictionetEngineDns.Groups.Dns_handle_at
 public import FictionetEngineDns.Groups.Dns_impl_connections
 public import FictionetEngineDns.Groups.Dns_impl_opening
 public import FictionetEngineDns.Groups.Dns_credit_room
@@ -104,6 +106,10 @@ public import FictionetEngineDns.Groups.message_Message_full_rcode
 public import FictionetEngineDns.Groups.names_Name_Insts_CoreCloneClone_clone
 public import FictionetEngineDns.Groups.names_Name_from_wire_loop
 public import FictionetEngineDns.Groups.names_Name_bytes
+public import FictionetEngineDns.Groups.query_FLAGS_RD
+public import FictionetEngineDns.Groups.query_OPT
+public import FictionetEngineDns.Groups.query_offered
+public import FictionetEngineDns.Groups.query_opt_count
 public import FictionetEngineDns.Groups.reply_offered
 public import FictionetEngineDns.Groups.reply_Answers
 public import FictionetEngineDns.Groups.reply_question_fits
@@ -207,6 +213,9 @@ public import FictionetEngineDns.Groups.responder_store_Server_cut_rows_loop
 public import FictionetEngineDns.Groups.responder_store_Server_any_data_below_loop
 public import FictionetEngineDns.Groups.responder_stream_Served
 public import FictionetEngineDns.Groups.responder_stream_serve_loop
+public import FictionetEngineDns.Groups.responder_udp_UdpReply
+public import FictionetEngineDns.Groups.responder_udp_same_family_loop
+public import FictionetEngineDns.Groups.responder_udp_own_loop
 public import FictionetEngineDns.Groups.responder_write_Reply_Insts_CoreCloneClone_clone
 public import FictionetEngineDns.Groups.responder_ZoneRow_Insts_CoreCloneClone_clone
 public import FictionetEngineDns.Groups.responder_RecordRow_Insts_CoreCloneClone_clone

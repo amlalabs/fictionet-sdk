@@ -26,4 +26,18 @@ def byteorder.U32.Insts.CoreCloneClone.clone
   (self : byteorder.U32) : Result byteorder.U32 := do
   ok self
 
+/-- Trait implementation: [fictionet_pz::byteorder::{impl core::clone::Clone for fictionet_pz::byteorder::U32}]
+    Source: 'pz/src/lib.rs' -/
+@[reducible]
+def byteorder.U32.Insts.CoreCloneClone : core.clone.Clone byteorder.U32 := {
+  clone := byteorder.U32.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_pz::byteorder::{impl core::marker::Copy for fictionet_pz::byteorder::U32}]
+    Source: 'pz/src/lib.rs' -/
+@[reducible]
+def byteorder.U32.Insts.CoreMarkerCopy : core.marker.Copy byteorder.U32 := {
+  cloneInst := byteorder.U32.Insts.CoreCloneClone
+}
+
 end fictionet_pz

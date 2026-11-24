@@ -21,6 +21,6 @@ namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::MSS_V6]
     Source: 'layers/tcp/src/conn.rs'
     Visibility: public -/
-@[global_simps, irreducible] def conn.MSS_V6 : Std.U64 := 1440#u64
+@[global_simps, irreducible] def conn.MSS_V6 : Std.U64 := 1220#u64
 
 end fictionet_layer_tcp

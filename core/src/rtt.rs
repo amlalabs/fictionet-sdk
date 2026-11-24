@@ -352,7 +352,8 @@ impl Tcp {
         );
     }
 
-    /// Back off without wrapping; keep the SYN fallback across intervening ACKs.
+    /// Back off without wrapping; keep the SYN fallback across intervening ACKs
+    /// when the initial RTO is below 3 seconds (RFC 6298 section 5.7).
     #[must_use]
     pub fn expire(cfg: &TcpConfig, mut before: Self, syn: bool) -> Self {
         before.rto = limit_duration(cfg, 2 * before.rto);
@@ -361,15 +362,16 @@ impl Tcp {
         } else {
             2
         };
-        before.short_syn_timeout |= syn;
+        before.short_syn_timeout |= syn & (cfg.initial_rto < 3000);
         before
     }
 
-    /// Apply the conservative three-second SYN fallback when data starts.
+    /// Re-initialize RTO to three seconds when data transmission begins after
+    /// a short-RTO SYN expiry (RFC 6298 section 5.7).
     #[must_use]
     pub const fn begin_data(mut before: Self) -> Self {
         if before.short_syn_timeout {
-            before.rto = maximum(3000, before.rto);
+            before.rto = 3000;
         }
         before.short_syn_timeout = false;
         before

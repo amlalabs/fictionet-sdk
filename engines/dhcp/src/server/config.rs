@@ -5,7 +5,8 @@
 //!
 //! [`sound`] is the test [`Server::new`](super::Server::new) puts a
 //! configuration to: pools on disjoint subnets with usable addresses,
-//! leases of at least a second, option values that meet RFC 2132, and a
+//! leases of at least a second, option values that meet RFC 2132 (with the
+//! vendor rules of sections 8.4 and 9.13), and a
 //! worst-case DHCPACK to a DHCPINFORM that fits the 576 octets every
 //! client takes (RFC 2131 section 2), so the server always has an answer
 //! to a DHCPINFORM that carries every parameter the rules select.
@@ -125,6 +126,20 @@ pub enum Unicast {
     Impossible,
 }
 
+/// Whether the vendor-specific information the administrator configures
+/// (option 43) holds more than one item. RFC 2132 section 8.4: "If a vendor
+/// potentially encodes more than one item of information in this option,
+/// then the vendor SHOULD encode the option using "Encapsulated
+/// vendor-specific options"".
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VendorItems {
+    /// One item: an option 43 value is opaque.
+    One,
+    /// Several items: every option 43 value is encapsulated
+    /// vendor-specific options.
+    Several,
+}
+
 /// The server's configuration (`Dhcp.ServerConfig`).
 #[derive(Clone, Copy, Debug)]
 pub struct Config<'c> {
@@ -161,6 +176,8 @@ pub struct Config<'c> {
     pub boot_file: &'c [u8],
     /// The longest client identifier the server keeps, at most 255.
     pub client_id_bytes_max: usize,
+    /// Whether option 43 values hold several items (RFC 2132 section 8.4).
+    pub vendor_items: VendorItems,
 }
 
 /// The octets of `span`, which [`sound`] checked lie in `values`.
@@ -191,6 +208,41 @@ pub(super) fn pool_of(pools: &[Pool], address: u32) -> Option<usize> {
         i += 1;
     }
     None
+}
+
+/// 2^32: the number of IPv4 addresses.
+pub(super) const ADDRESSES: u64 = 4_294_967_296;
+
+/// How many addresses the pools lease, `first` to `last` of each, or
+/// 2^32 when that is more: no list of distinct addresses is longer.
+pub(super) const fn pool_addresses(pools: &[Pool]) -> u64 {
+    let mut total: u64 = 0;
+    let mut i = 0;
+    while i < pools.len() {
+        let p = pools[i];
+        if p.first <= p.last {
+            total += (p.last - p.first) as u64 + 1;
+        }
+        if total >= ADDRESSES {
+            return ADDRESSES;
+        }
+        i += 1;
+    }
+    total
+}
+
+/// Whether some pool leases `address` (`ServerConfig.pool`: `first` to
+/// `last` of a pool).
+pub(super) fn leased(pools: &[Pool], address: u32) -> bool {
+    let mut i = 0;
+    while i < pools.len() {
+        let p = pools[i];
+        if (p.first <= address) & (address <= p.last) {
+            return true;
+        }
+        i += 1;
+    }
+    false
 }
 
 /// Whether `address` is one of the server's own (`self`).
@@ -431,6 +483,94 @@ fn settings_sound(config: Config<'_>) -> bool {
     }
 }
 
+/// Whether an option 43 value meets RFC 2132 section 8.4 for `items`: with
+/// several items, it is encapsulated vendor-specific options. Every other
+/// code passes.
+pub(super) fn vendor_value_sound(items: VendorItems, code: u8, value: &[u8]) -> bool {
+    if code != 43 {
+        return true;
+    }
+    match items {
+        VendorItems::One => true,
+        VendorItems::Several => dhcp::encapsulated(value),
+    }
+}
+
+/// Every explicit default's option 43 value sound for `items`.
+fn explicit_vendor(arena: &[u8], items: VendorItems, rows: &[Param]) -> bool {
+    let mut i = 0;
+    while i < rows.len() {
+        let p = rows[i];
+        if !vendor_value_sound(items, p.code, octets(arena, p.value)) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// Every client parameter's option 43 value sound for `items`.
+fn clients_vendor(arena: &[u8], items: VendorItems, rows: &[ClientParam]) -> bool {
+    let mut i = 0;
+    while i < rows.len() {
+        let p = rows[i];
+        if !vendor_value_sound(items, p.code, octets(arena, p.value)) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// Every class parameter in an option RFC 2132 defines, its option 43
+/// value sound for `items`. RFC 2132 section 9.13: "Servers that respond
+/// SHOULD only use option 43 to return the vendor-specific information to
+/// the client": a class row in a code RFC 2132 gives no meaning would
+/// return the class's vendor-specific information outside option 43.
+fn classes_vendor(arena: &[u8], items: VendorItems, rows: &[ClassParam]) -> bool {
+    let mut i = 0;
+    while i < rows.len() {
+        let p = rows[i];
+        if !dhcp::option_defined(p.code) {
+            return false;
+        }
+        if !vendor_value_sound(items, p.code, octets(arena, p.value)) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// Every subnet parameter's option 43 value sound for `items`.
+fn subnets_vendor(arena: &[u8], items: VendorItems, rows: &[SubnetParam]) -> bool {
+    let mut i = 0;
+    while i < rows.len() {
+        let p = rows[i];
+        if !vendor_value_sound(items, p.code, octets(arena, p.value)) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// The vendor rules of RFC 2132 sections 8.4 and 9.13 on every parameter
+/// table, whose spans [`sound`] has already found inside `values`.
+fn vendor_sound(config: Config<'_>) -> bool {
+    let items = config.vendor_items;
+    if !explicit_vendor(config.values, items, config.explicit) {
+        return false;
+    }
+    if !clients_vendor(config.values, items, config.clients) {
+        return false;
+    }
+    if !classes_vendor(config.values, items, config.classes) {
+        return false;
+    }
+    subnets_vendor(config.values, items, config.subnets)
+}
+
 /// Whether `config` is one the server runs on.
 pub(super) fn sound(config: Config<'_>) -> bool {
     if !pools_sound(config.pools) {
@@ -452,6 +592,9 @@ pub(super) fn sound(config: Config<'_>) -> bool {
         return false;
     }
     if !subnets_sound(config) {
+        return false;
+    }
+    if !vendor_sound(config) {
         return false;
     }
     super::budget::fits(config)

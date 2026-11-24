@@ -26,7 +26,7 @@ const LEASE: u64 = 1000 * 1000;
 /// smoltcp's client sends a client identifier of type 1 and its MAC. Its
 /// test server echoes none, as servers before RFC 6842 did; such replies
 /// are matched on 'chaddr' (RFC 2131 section 4.4.1).
-fn smoltcp_config() -> fictionet_engine_dhcp::ClientConfig {
+fn smoltcp_config() -> Settings {
     let mut cfg = config(MY_MAC);
     let mut id = vec![1];
     id.extend_from_slice(&MY_MAC);

@@ -69,7 +69,7 @@ theorem ipInv_with_now {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     owed := hinv.owed, icmpCountHalf := hinv.icmpCountHalf, icmpSize := hinv.icmpSize,
     owedOk := hinv.owedOk, limit := hinv.limit, limit4 := hinv.limit4,
     limitNow := Nat.le_trans hinv.limitNow hge, paths := hinv.paths,
-    sent4Atomic := hinv.sent4Atomic, noIpsec := hinv.noIpsec, heldNone := hinv.heldNone, defaults := hinv.defaults, pmtu := hinv.pmtu }
+    sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, defaults := hinv.defaults, pmtu := hinv.pmtu }
 
 end IpLayerV4
 
@@ -278,7 +278,7 @@ theorem front_fitting_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             icmpSize := by rw [hsz]; exact hinv.icmpSize,
             owedOk := fun x hx => hinv.owedOk x (by rw [hq]; exact List.mem_cons_of_mem _ hx),
             limit := hinv.limit, limit4 := hinv.limit4, limitNow := hinv.limitNow, paths := hinv.paths,
-            sent4Atomic := hinv.sent4Atomic, noIpsec := hinv.noIpsec, heldNone := hinv.heldNone,
+            sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone,
             defaults := hinv.defaults, pmtu := hinv.pmtu }
         obtain ⟨o, i', q', drops, hloop, hft⟩ := ih s1 q1 rfl hinv1
         refine ⟨o, i', q', f :: drops, ?_, ?_⟩

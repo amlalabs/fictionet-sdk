@@ -8,7 +8,7 @@ public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.seq_min64
-public import FictionetLayerTcp.Groups.conn_Conn_refresh_cold_mask
+public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.congestion_recovery_ack
 public import FictionetLayerTcp.Groups.congestion_flight
 public import FictionetLayerTcp.Groups.congestion_sack_window
@@ -107,28 +107,64 @@ def arrive.Conn.sack_recovery
     | conn.Resend.First => ok (conn.Resend.First, true)
     | conn.Resend.Lost => ok (conn.Resend.Lost, false)
   if b
-  then ok { self with resend := r, congestion := c }
+  then
+    ok
+      {
+        self
+          with
+          resend := r,
+          congestion := c,
+          send_cold := { self.send_cold with sack_resent := 0#u64 }
+      }
   else
-    let i ← pipe + self.congestion.mss
-    if self.congestion.ssthresh < i
-    then ok { self with resend := conn.Resend.No, congestion := c }
+    if self.send_cold.ep_seg_sent >= self.send_cold.ep_seg_budget
+    then
+      ok
+        {
+          self
+            with
+            resend := conn.Resend.No,
+            congestion := c,
+            send_cold := { self.send_cold with sack_resent := 0#u64 }
+        }
     else
-      let i1 ← seq.max64 self.send.una self.send_cold.rxt
-      let (i2, i3) ←
-        assemble.Runs.first_hole coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst self.sacked i1 edge
-      if i2 >= i3
-      then ok { self with resend := conn.Resend.No, congestion := c }
-      else
-        let i4 ← self.congestion.ssthresh - pipe
+      let i ← pipe + self.congestion.mss
+      if self.congestion.ssthresh < i
+      then
         ok
           {
             self
               with
-              resend := conn.Resend.Lost,
+              resend := conn.Resend.No,
               congestion := c,
-              send_cold := { self.send_cold with room := i4 }
+              send_cold := { self.send_cold with sack_resent := 0#u64 }
           }
+      else
+        let i1 ← seq.max64 self.send.una self.send_cold.rxt
+        let (i2, i3) ←
+          assemble.Runs.first_hole coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst self.sacked i1 edge
+        if i2 >= i3
+        then
+          ok
+            {
+              self
+                with
+                resend := conn.Resend.No,
+                congestion := c,
+                send_cold := { self.send_cold with sack_resent := 0#u64 }
+            }
+        else
+          let i4 ← self.congestion.ssthresh - pipe
+          ok
+            {
+              self
+                with
+                resend := conn.Resend.Lost,
+                congestion := c,
+                send_cold :=
+                  { self.send_cold with room := i4, sack_resent := 0#u64 }
+            }
 
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::recovery_acked]:
     Source: 'layers/tcp/src/arrive.rs' -/
@@ -162,14 +198,27 @@ def arrive.Conn.recovery_acked
             congestion := { self.congestion with recovery := r, repair := r1 }
         }
     else
-      ok
-        {
-          self
-            with
-            resend := conn.Resend.First,
-            congestion := { self.congestion with recovery := r, repair := r1 },
-            karn := { self.karn with active := false }
-        }
+      if self.send_cold.ep_seg_sent < self.send_cold.ep_seg_budget
+      then
+        ok
+          {
+            self
+              with
+              resend := conn.Resend.First,
+              congestion :=
+                { self.congestion with recovery := r, repair := r1 },
+              karn := { self.karn with active := false }
+          }
+      else
+        ok
+          {
+            self
+              with
+              resend := conn.Resend.No,
+              congestion :=
+                { self.congestion with recovery := r, repair := r1 },
+              karn := { self.karn with active := false }
+          }
   else
     ok
       {
@@ -189,24 +238,43 @@ def arrive.Conn.recovery_ack
   assemble.Run)) (self : conn.Conn B E) (acked : Std.U64) (ack : Std.U64) :
   Result (conn.Conn B E)
   := do
+  let i ←
+    if ack >= self.send_cold.ep_round_end
+    then ok 0#u64
+    else ok self.send_cold.ep_seg_sent
   let c ← congestion.recovery_ack self.congestion acked ack
   let self1 ←
     arrive.Conn.recovery_acked coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst { self with congestion := c }
+      coreconvertAsMutESliceRunInst
+      {
+        self
+          with
+          congestion := c,
+          send_cold := { self.send_cold with ep_seg_sent := i }
+      }
   if ack > self.congestion.recover
   then
-    let i ← seq.max64 self1.send_cold.loss_flight 1#u64
-    let end_est ← lift (core.num.U64.saturating_add ack i)
-    let i1 ← seq.max64 end_est self1.send.max
+    let i1 ← seq.max64 self1.send_cold.loss_flight 1#u64
+    let end_est ← lift (core.num.U64.saturating_add ack i1)
+    let i2 ← seq.max64 end_est self1.send.max
     conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst
       {
         self1
           with
+          congestion := { self1.congestion with round_end := self1.send.max },
           send_cold :=
-            { self1.send_cold with prev_loss_start := ack, prev_loss_end := i1
+            {
+              self1.send_cold
+                with
+                prev_loss_start := ack,
+                prev_loss_end := i2,
+                sack_resent := 0#u64,
+                ep_seg_budget := 0#u64,
+                ep_seg_sent := 0#u64,
+                ep_round_end := 0#u64
             }
       }
   else ok self1

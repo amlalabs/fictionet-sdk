@@ -209,7 +209,7 @@ private theorem runs_reasm_first_le_latest (cfg : HostConfig) (ch : Whole.Choice
           · exact le_trans (ih (_, r0) hm0) hle_prev
           · exact le_trans (ih (_, r0) hm0) hle_prev)
     | completeReasm4 _ _ _ _ =>
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hq1⟩ := hstep
+      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hq1⟩ := hstep
       intro kr hm; rw [hq1] at hm; exact le_trans (ih kr (List.mem_filter.mp hm).1) hle_prev
     | completeReasmIcmp4 _ _ _ _ _ _ _ =>
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hq1⟩ := hstep
@@ -238,17 +238,8 @@ private theorem runs_reasm_first_le_latest (cfg : HostConfig) (ch : Whole.Choice
     | expireReasm6 _ _ _ =>
       obtain ⟨_, _, _, _, _, hq1⟩ := hstep
       intro kr hm; rw [hq1] at hm; exact le_trans (ih kr (List.mem_filter.mp hm).1) hle_prev
-    | completeReasmIpsec4 _ _ _ _ _ =>
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hq1⟩ := hstep
-      intro kr hm; rw [hq1] at hm; exact le_trans (ih kr (List.mem_filter.mp hm).1) hle_prev
-    | completeReasmIpsec6 _ _ _ _ _ _ =>
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hq1⟩ := hstep
-      intro kr hm; rw [hq1] at hm; exact le_trans (ih kr (List.mem_filter.mp hm).1) hle_prev
-    | ipsecInstall _ =>
-      obtain ⟨_, _, hq1⟩ := hstep
-      intro kr hm; rw [hq1] at hm; exact le_trans (ih kr hm) hle_prev
     | recv4 _ _ _ =>
-      obtain ⟨_, _, _, hq1⟩ := hstep
+      obtain ⟨_, _, hq1⟩ := hstep
       intro kr hm; rw [hq1] at hm; exact le_trans (ih kr hm) hle_prev
     | recv6 _ _ _ =>
       obtain ⟨_, hq1⟩ := hstep
@@ -258,12 +249,6 @@ private theorem runs_reasm_first_le_latest (cfg : HostConfig) (ch : Whole.Choice
       intro kr hm; rw [hq1] at hm; exact le_trans (ih kr hm) hle_prev
     | send6Unsent _ _ _ _ _ _ =>
       obtain ⟨_, _, _, _, _, hq1⟩ := hstep
-      intro kr hm; rw [hq1] at hm; exact le_trans (ih kr hm) hle_prev
-    | ipsecIn4 _ _ _ _ =>
-      obtain ⟨_, _, _, _, _, _, hq1⟩ := hstep
-      intro kr hm; rw [hq1] at hm; exact le_trans (ih kr hm) hle_prev
-    | ipsecIn6 _ _ _ _ _ =>
-      obtain ⟨_, _, _, _, _, _, _, hq1⟩ := hstep
       intro kr hm; rw [hq1] at hm; exact le_trans (ih kr hm) hle_prev
     | maxSizes _ _ _ =>
       obtain ⟨_, hq1⟩ := hstep
@@ -300,9 +285,6 @@ private theorem runs_reasm_first_le_latest (cfg : HostConfig) (ch : Whole.Choice
     | outTooBig _ _ =>
       obtain ⟨_, _, _, _, hq1⟩ := hstep
       intro kr hm; rw [hq1] at hm; exact le_trans (ih kr hm) hle_prev
-    | ipsecOut _ _ _ _ _ _ =>
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hq1⟩ := hstep
-      intro kr hm; rw [hq1] at hm; exact le_trans (ih kr hm) hle_prev
     | advice _ _ | linkFailure _ | raise _ _ _ | forget _ _ =>
       obtain ⟨_, _, hq1⟩ := hstep
       intro kr hm; rw [hq1] at hm; exact le_trans (ih kr hm) hle_prev
@@ -319,7 +301,7 @@ private theorem reasmV6Inv_of_step {cfg : HostConfig} {ch : Whole.Choices}
     rcases hq' with hq' | ⟨_, hq'⟩ <;>
       (rw [hq']; exact reasmV6Inv_append_v4 (reasmV6Inv_filter hinv6 _) ⟨_, _, _, _, rfl⟩)
   | completeReasm4 _ _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hq'⟩ := hstep
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hq'⟩ := hstep
     rw [hq']; exact reasmV6Inv_filter hinv6 _
   | completeReasmIcmp4 _ _ _ _ _ _ _ =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hq'⟩ := hstep
@@ -348,19 +330,10 @@ private theorem reasmV6Inv_of_step {cfg : HostConfig} {ch : Whole.Choices}
   | expireReasm6 _ _ _ =>
     obtain ⟨_, _, _, _, _, hq'⟩ := hstep
     rw [hq']; exact reasmV6Inv_filter hinv6 _
-  | completeReasmIpsec4 _ _ _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hq'⟩ := hstep
-    rw [hq']; exact reasmV6Inv_filter hinv6 _
-  | completeReasmIpsec6 _ _ _ _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hq'⟩ := hstep
-    rw [hq']; exact reasmV6Inv_filter hinv6 _
-  | ipsecInstall _ => obtain ⟨_, _, hq'⟩ := hstep; rw [hq']; exact hinv6
-  | recv4 _ _ _ => obtain ⟨_, _, _, hq'⟩ := hstep; rw [hq']; exact hinv6
+  | recv4 _ _ _ => obtain ⟨_, _, hq'⟩ := hstep; rw [hq']; exact hinv6
   | recv6 _ _ _ => obtain ⟨_, hq'⟩ := hstep; rw [hq']; exact hinv6
   | send4Unsent _ _ _ _ _ _ _ => obtain ⟨_, _, _, _, hq'⟩ := hstep; rw [hq']; exact hinv6
   | send6Unsent _ _ _ _ _ _ => obtain ⟨_, _, _, _, _, hq'⟩ := hstep; rw [hq']; exact hinv6
-  | ipsecIn4 _ _ _ _ => obtain ⟨_, _, _, _, _, _, hq'⟩ := hstep; rw [hq']; exact hinv6
-  | ipsecIn6 _ _ _ _ _ => obtain ⟨_, _, _, _, _, _, _, hq'⟩ := hstep; rw [hq']; exact hinv6
   | maxSizes _ _ _ => obtain ⟨_, hq'⟩ := hstep; rw [hq']; exact hinv6
   | reject6 _ _ _ _ _ => obtain ⟨_, hq'⟩ := hstep; rw [hq']; exact hinv6
   | icmp4 _ _ _ _ _ _ => obtain ⟨_, _, _, _, _, hq'⟩ := hstep; rw [hq']; exact hinv6
@@ -376,8 +349,6 @@ private theorem reasmV6Inv_of_step {cfg : HostConfig} {ch : Whole.Choices}
     rw [hqr]; exact hinv6
   | outUnsent _ _ => obtain ⟨_, _, _, hq'⟩ := hstep; rw [hq']; exact hinv6
   | outTooBig _ _ => obtain ⟨_, _, _, _, hq'⟩ := hstep; rw [hq']; exact hinv6
-  | ipsecOut _ _ _ _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hq'⟩ := hstep; rw [hq']; exact hinv6
   | advice _ _ | linkFailure _ | raise _ _ _ | forget _ _ =>
     obtain ⟨_, _, hq'⟩ := hstep; rw [hq']; exact hinv6
 
@@ -825,7 +796,7 @@ private theorem heldThen_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       icmpCountHalf := hd.hostInv.icmpCountHalf, icmpSize := hd.hostInv.icmpSize,
       owedOk := hd.hostInv.owedOk, limit := hd.hostInv.limit, limit4 := hd.hostInv.limit4,
       limitNow := hd.hostInv.limitNow, paths := hd.hostInv.paths,
-      sent4Atomic := hd.hostInv.sent4Atomic, noIpsec := hd.hostInv.noIpsec, heldNone := rfl,
+      sent4Atomic := hd.hostInv.sent4Atomic, heldNone := rfl,
       defaults := hd.hostInv.defaults, pmtu := hd.hostInv.pmtu }
   have hinv6_filt : ReasmV6Inv (hostOf c e4 e6 g4 g6) q_filt.reasm := reasmV6Inv_filter hinv6 _
   have hlt_hold : s.reasm.holding < s.reasm.count := by rw [hd.holdingEq]; exact hd.idxLt
@@ -865,7 +836,7 @@ private theorem heldThen_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         .upward (.transport pr d), ?_, rfl, rfl, rfl, rfl, Or.inl rfl, hru⟩
       refine ⟨hd.r, hd.n, hd.z, hd.body, hd.code, hd.memQ, hd.kV4, hd.finished, hd.fitLimit,
         hd.reasmBody, hd.reasmEcn, hd.fullEq, hd.linkEq, hrecv, fun h => hnp1 h.1,
-        fun h => absurd hd.hostInv.noIpsec h.1, by simp [q_filt, hd.heldEq]⟩
+        by simp [q_filt, hd.heldEq]⟩
     · obtain ⟨act, hans_ok⟩ := hans s.host.now.val q.paths
       refine ⟨.completeReasmIcmp4 s.host.now.val hd.k (wire hd.unit.val) (castOf hd.cast) (.error pr e) act [],
         .upward (.error pr e), ?_, rfl, rfl, rfl, rfl, Or.inr rfl, hru⟩
@@ -1050,7 +1021,7 @@ private theorem held_v4_recoverable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     · refine ⟨.completeReasm4 hd.k (wire hd.unit.val) (castOf hd.cast) (.transport pr d),
         ⟨hd.r, hd.n, hd.z, hd.body, hd.code, hd.memQ, hd.kV4, hd.finished, hd.fitLimit,
           hd.reasmBody, hd.reasmEcn, hd.fullEq, hd.linkEq, hrecv, fun h => hnp1 h.1,
-          fun h => absurd hd.hostInv.noIpsec h.1, by simp [q_filt, hd.heldEq]⟩,
+          by simp [q_filt, hd.heldEq]⟩,
         ⟨rfl, rfl⟩, Or.inl rfl⟩
     · obtain ⟨act, hans_ok⟩ := hans t q.paths
       refine ⟨.completeReasmIcmp4 t hd.k (wire hd.unit.val) (castOf hd.cast) (.error pr e) act [],
@@ -1102,7 +1073,7 @@ private theorem heldThen_v6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       icmpCountHalf := hd.hostInv.icmpCountHalf, icmpSize := hd.hostInv.icmpSize,
       owedOk := hd.hostInv.owedOk, limit := hd.hostInv.limit, limit4 := hd.hostInv.limit4,
       limitNow := hd.hostInv.limitNow, paths := hd.hostInv.paths,
-      sent4Atomic := hd.hostInv.sent4Atomic, noIpsec := hd.hostInv.noIpsec, heldNone := rfl,
+      sent4Atomic := hd.hostInv.sent4Atomic, heldNone := rfl,
       defaults := hd.hostInv.defaults, pmtu := hd.hostInv.pmtu }
   have hinv6_filt : ReasmV6Inv (hostOf c e4 e6 g4 g6) q_filt.reasm := hd.reasm6Inv
   have hlt_hold : s.reasm.holding < s.reasm.count := by rw [hd.holdingEq]; exact hd.idxLt
@@ -1857,9 +1828,6 @@ private theorem ip_meets_rfc_aux {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                       | none | transport _ _ => cases hup
                       | error _ _ => exact hstep.1.elim
                     | icmp4 _ _ _ _ _ _ | frag4 _ _ _ => cases htn
-                    | ipsecIn4 _ _ _ res =>
-                      simp only [Whole.whole, Machines.Rfc.ofSteps] at hup
-                      cases res <;> cases hup
                     | _ => cases hbel
                   · rw [hnw, hclk]; exact Nat.le_max_left _ _
                 | _ => cases hru
@@ -2003,9 +1971,6 @@ private theorem ip_meets_rfc_aux {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                         · exact hrec
                         · cases hc
                     | icmp6 _ _ _ _ _ _ | frag6 _ _ _ _ _ | reject6 _ _ _ _ _ => cases htn
-                    | ipsecIn6 _ _ _ _ res =>
-                      simp only [Whole.whole, Machines.Rfc.ofSteps] at hup
-                      cases res <;> cases hup
                     | _ => cases hbel
                   · rw [hnw, hclk]; exact Nat.le_max_left _ _
                 | _ => cases hru

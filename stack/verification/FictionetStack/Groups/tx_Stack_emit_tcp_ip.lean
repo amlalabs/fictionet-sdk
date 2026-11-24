@@ -8,6 +8,7 @@ public import FictionetLayerTcp.Groups.output_Built
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.Stack
 public import FictionetStack.Groups.tx_IpPlan
+public import FictionetStack.Groups.tx_Stack_drain_tcp_advice_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -59,8 +60,16 @@ def tx.Stack.emit_tcp_ip
         fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
           IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
           self.ip self.last_now plan.request s2
-      let out2 := index_mut_back1 s3
-      ok ({ self with ip := i1 }, tcp1, out2)
+      if tcp1.advice_owed
+      then
+        let (self1, tcp2) ←
+          tx.Stack.drain_tcp_advice fictionet_layer_tcpmemoryMemoryInst
+            { self with ip := i1 } tcp1
+        let out2 := index_mut_back1 s3
+        ok (self1, tcp2, out2)
+      else
+        let out2 := index_mut_back1 s3
+        ok ({ self with ip := i1 }, tcp1, out2)
     else ok (self, tcp, out)
   else ok (self, tcp, out)
 

@@ -167,15 +167,15 @@ theorem paramList_cons_length (ctx : server.select.Context) (lo : Nat) (h : lo <
   rw [paramList_ge ctx lo h]; split <;> simp
 
 /-- The loop of `parameters`, from code `code` on. -/
-theorem params_loop_spec {c p k r prm m net binding} (h : Sel c p k r prm m net binding) :
+theorem params_loop_spec {c p k r j prm m net binding} (h : Sel c p k r j prm m net binding) :
     ∀ n (code : U32) (d : server.select.Draft), 255 - code.val = n → code.val ≤ 255 → DraftOk d →
       ∃ b d', server.select.parameters_loop d c.pools c.values c.explicit c.clients c.classes
           c.subnets c.recognized c.host c.default_lease c.maximum_lease c.lease_requests
           c.offer_hold_ms c.decline_probation_s c.unicast c.boot_server c.server_name c.boot_file
-          c.client_id_bytes_max p k r prm code = ok (b, d') ∧ DraftOk d' ∧
-        (b = true → itemsOf d' = itemsOf d ++ paramList ⟨c, p, k, r, prm⟩ code.val) ∧
-        (d.count.val + (paramList ⟨c, p, k, r, prm⟩ code.val).length ≤ 160 →
-          d.used.val + usedOf (paramList ⟨c, p, k, r, prm⟩ code.val) ≤ 548 → b = true) := by
+          c.client_id_bytes_max c.vendor_items p k r j prm code = ok (b, d') ∧ DraftOk d' ∧
+        (b = true → itemsOf d' = itemsOf d ++ paramList ⟨c, p, k, r, j, prm⟩ code.val) ∧
+        (d.count.val + (paramList ⟨c, p, k, r, j, prm⟩ code.val).length ≤ 160 →
+          d.used.val + usedOf (paramList ⟨c, p, k, r, j, prm⟩ code.val) ≤ 548 → b = true) := by
   intro n
   induction n with
   | zero =>
@@ -198,15 +198,15 @@ theorem params_loop_spec {c p k r prm m net binding} (h : Sel c p k r prm m net 
       (by scalar_tac))
     have hc1' : code1.val = code.val + 1 := by rw [hc1v]; simp
     have hrest := ih code1
-    rw [paramList_ge ⟨c, p, k, r, prm⟩ code.val hlt']
+    rw [paramList_ge ⟨c, p, k, r, j, prm⟩ code.val hlt']
     by_cases hs : selected (u8of code.val) = true
     · simp only [hs, ↓reduceIte]
       obtain ⟨pk, hpk, hok, _⟩ := choice_spec h (u8of code.val)
-      have hpk' : server.select.choice ⟨{ c with }, p, k, r, prm⟩ (u8of code.val) = ok pk := hpk
+      have hpk' : server.select.choice ⟨{ c with }, p, k, r, j, prm⟩ (u8of code.val) = ok pk := hpk
       rw [hpk', bind_ok, pickOf_eq _ _ pk hpk]
       obtain ⟨b1, d1, hp1, hd1, hi1, hsome, hnone⟩ :=
-        push_pick_spec d ⟨c, p, k, r, prm⟩ (u8of code.val) pk hd hok
-      have hp1' : server.select.push_pick d ⟨{ c with }, p, k, r, prm⟩ (u8of code.val) pk =
+        push_pick_spec d ⟨c, p, k, r, j, prm⟩ (u8of code.val) pk hd hok
+      have hp1' : server.select.push_pick d ⟨{ c with }, p, k, r, j, prm⟩ (u8of code.val) pk =
           ok (b1, d1) := hp1
       rw [hp1', bind_ok₂]
       cases b1
@@ -241,12 +241,12 @@ theorem params_loop_spec {c p k r prm m net binding} (h : Sel c p k r prm m net 
       exact ⟨b, d', hl, hd', hi, hf⟩
 
 /-- `parameters`: the draft gains `paramList` from code 1. -/
-theorem parameters_spec {c p k r prm m net binding} (h : Sel c p k r prm m net binding)
+theorem parameters_spec {c p k r j prm m net binding} (h : Sel c p k r j prm m net binding)
     (d : server.select.Draft) (hd : DraftOk d) :
-    ∃ b d', server.select.parameters d ⟨c, p, k, r, prm⟩ = ok (b, d') ∧ DraftOk d' ∧
-      (b = true → itemsOf d' = itemsOf d ++ paramList ⟨c, p, k, r, prm⟩ 1) ∧
-      (d.count.val + (paramList ⟨c, p, k, r, prm⟩ 1).length ≤ 160 →
-        d.used.val + usedOf (paramList ⟨c, p, k, r, prm⟩ 1) ≤ 548 → b = true) :=
+    ∃ b d', server.select.parameters d ⟨c, p, k, r, j, prm⟩ = ok (b, d') ∧ DraftOk d' ∧
+      (b = true → itemsOf d' = itemsOf d ++ paramList ⟨c, p, k, r, j, prm⟩ 1) ∧
+      (d.count.val + (paramList ⟨c, p, k, r, j, prm⟩ 1).length ≤ 160 →
+        d.used.val + usedOf (paramList ⟨c, p, k, r, j, prm⟩ 1) ≤ 548 → b = true) :=
   params_loop_spec h _ 1#u32 d rfl (by simp) hd
 
 theorem u8of_self (code : U8) : u8of code.val = code :=

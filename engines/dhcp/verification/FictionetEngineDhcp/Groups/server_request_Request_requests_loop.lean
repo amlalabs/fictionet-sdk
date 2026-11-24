@@ -45,8 +45,10 @@ partial_fixpoint
     Source: 'engines/dhcp/src/server/request.rs'
     Visibility: public -/
 def server.request.Request.requests
-  (self : server.request.Request) (code : Std.U8) : Result Bool := do
-  let list ← server.request.Octets.value self.prl
+  (self : server.request.Request) (joined : Slice Std.U8) (code : Std.U8) :
+  Result Bool
+  := do
+  let list ← server.request.Octets.value self.prl joined
   server.request.Request.requests_loop code list 0#usize
 
 /-- [fictionet_engine_dhcp::server::select::choice]:
@@ -55,7 +57,7 @@ def server.select.choice
   (ctx : server.select.Context) (code : Std.U8) :
   Result server.select.Pick
   := do
-  let b ← server.request.Request.requests ctx.request code
+  let b ← server.request.Request.requests ctx.request ctx.joined code
   if b
   then server.select.requested_pick ctx code
   else server.select.later_pick ctx code

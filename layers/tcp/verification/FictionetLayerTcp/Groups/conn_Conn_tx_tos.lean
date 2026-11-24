@@ -43,7 +43,8 @@ def conn.Conn.tx_tos
   then
     let i ← lift (arrive.SYN ||| arrive.RST)
     let i1 ← lift (flags &&& i)
-    if ((text > 0#u64) && (¬ (i1 != 0#u8))) && (seq >= self.send.max)
+    if (((text > 0#u64) && (¬ (i1 != 0#u8))) && (seq >= self.send.max)) &&
+      (self.send.window > 0#u64)
     then let i2 ← lift (self.tos &&& 252#u8)
          ok (i2 ||| 2#u8)
     else ok (self.tos &&& 252#u8)

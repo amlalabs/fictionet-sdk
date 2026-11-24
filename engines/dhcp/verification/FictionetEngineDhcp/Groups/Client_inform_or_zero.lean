@@ -4,7 +4,8 @@ public import Aeneas
 public import FictionetEngineDhcp.Groups.Phase
 public import FictionetEngineDhcp.Groups.Notice
 public import FictionetEngineDhcp.Groups.Entropy
-public import FictionetEngineDhcp.Groups.Client
+public import FictionetEngineDhcp.Groups.Memory
+public import FictionetEngineDhcp.Groups.Arenas
 public import FictionetEngineDhcp.Groups.Client_push
 public import FictionetEngineDhcp.Groups.Client_fail
 public import FictionetEngineDhcp.Groups.Client_remembered_copy
@@ -27,82 +28,103 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::inform_or_zero]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::inform_or_zero]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.inform_or_zero
-  {B : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (self : Client B OFFERS OUT) :
+  {B : Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults :
+  Type _} {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} {OFFERS :
+  Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) :
   Result Std.U32
   := do
   match self.inform_address with
   | none => ok 0#u32
   | some a => ok a
 
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::give_up_inform]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::give_up_inform]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.give_up_inform
-  {B : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (self : Client B OFFERS OUT) :
-  Result (Client B OFFERS OUT)
+  {B : Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults :
+  Type _} {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} {OFFERS :
+  Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) :
+  Result (Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+    Clause2_Scratch OFFERS OUT)
   := do
   let address ←
-    Client.inform_or_zero coreconvertAsRefBSliceU8Inst corecloneCloneInst self
+    Client.inform_or_zero coreconvertAsRefBSliceU8Inst corecloneCloneInst
+      MemoryInst self
   let defaults ←
     Client.defaults_configuration coreconvertAsRefBSliceU8Inst
-      corecloneCloneInst { self with next_at := none, phase := Phase.Informed }
-      address
-  Client.notice coreconvertAsRefBSliceU8Inst corecloneCloneInst
+      corecloneCloneInst MemoryInst
+      { self with next_at := none, phase := Phase.Informed } address
+  Client.notice coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
     { self with next_at := none, phase := Phase.Informed }
     (Notice.DefaultsForInform defaults)
 
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::give_up]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::give_up]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.give_up
-  {B : Type _} {E : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (EntropyInst : Entropy E)
-  (self : Client B OFFERS OUT) (entropy : E) :
-  Result (Client B OFFERS OUT)
+  {B : Type _} {M : Type _} {E : Type _} {Clause2_Values : Type _}
+  {Clause2_Defaults : Type _} {Clause2_Vendors : Type _} {Clause2_Scratch :
+  Type _} {OFFERS : Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst
+  : core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch) (EntropyInst : Entropy E)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) (entropy : E) :
+  Result (Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+    Clause2_Scratch OFFERS OUT)
   := do
   match self.phase with
   | Phase.Init =>
-    Client.fail coreconvertAsRefBSliceU8Inst corecloneCloneInst EntropyInst
-      self entropy
+    Client.fail coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+      EntropyInst self entropy
   | Phase.InitReboot =>
-    Client.fail coreconvertAsRefBSliceU8Inst corecloneCloneInst EntropyInst
-      self entropy
+    Client.fail coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+      EntropyInst self entropy
   | Phase.Selecting =>
-    Client.fail coreconvertAsRefBSliceU8Inst corecloneCloneInst EntropyInst
-      self entropy
+    Client.fail coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+      EntropyInst self entropy
   | Phase.Requesting =>
-    Client.fail coreconvertAsRefBSliceU8Inst corecloneCloneInst EntropyInst
-      self entropy
+    Client.fail coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+      EntropyInst self entropy
   | Phase.Bound =>
-    Client.fail coreconvertAsRefBSliceU8Inst corecloneCloneInst EntropyInst
-      self entropy
+    Client.fail coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+      EntropyInst self entropy
   | Phase.Renewing =>
-    Client.fail coreconvertAsRefBSliceU8Inst corecloneCloneInst EntropyInst
-      self entropy
+    Client.fail coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+      EntropyInst self entropy
   | Phase.Rebinding =>
-    Client.fail coreconvertAsRefBSliceU8Inst corecloneCloneInst EntropyInst
-      self entropy
+    Client.fail coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+      EntropyInst self entropy
   | Phase.Rebooting =>
     let b ←
-      Client.may_fall_back coreconvertAsRefBSliceU8Inst corecloneCloneInst self
+      Client.may_fall_back coreconvertAsRefBSliceU8Inst corecloneCloneInst
+        MemoryInst self
     if b
-    then Client.fall_back coreconvertAsRefBSliceU8Inst corecloneCloneInst self
+    then
+      Client.fall_back coreconvertAsRefBSliceU8Inst corecloneCloneInst
+        MemoryInst self
     else
-      Client.fail coreconvertAsRefBSliceU8Inst corecloneCloneInst EntropyInst
-        self entropy
+      Client.fail coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+        EntropyInst self entropy
   | Phase.Informing =>
-    Client.give_up_inform coreconvertAsRefBSliceU8Inst corecloneCloneInst self
+    Client.give_up_inform coreconvertAsRefBSliceU8Inst corecloneCloneInst
+      MemoryInst self
   | Phase.Informed =>
-    Client.fail coreconvertAsRefBSliceU8Inst corecloneCloneInst EntropyInst
-      self entropy
+    Client.fail coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+      EntropyInst self entropy
   | Phase.Stopped =>
-    Client.fail coreconvertAsRefBSliceU8Inst corecloneCloneInst EntropyInst
-      self entropy
+    Client.fail coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+      EntropyInst self entropy
 
 end fictionet_engine_dhcp

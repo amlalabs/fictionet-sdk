@@ -23,6 +23,7 @@ package rfcForm where
 @[default_target] lean_lib RfcFormLinkStation
 @[default_target] lean_lib RfcFormLinkCalls
 @[default_target] lean_lib RfcFormLinkReading
+@[default_target] lean_lib RfcFormLinkClassWitnesses
 @[default_target] lean_lib RfcFormUdp
 @[default_target] lean_lib RfcFormUdpReading
 @[default_target] lean_lib RfcFormUdpAuditR3Witnesses

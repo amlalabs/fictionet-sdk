@@ -19,15 +19,18 @@ public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.arrive_URG
 public import FictionetLayerTcp.Groups.arrive_ECE
 public import FictionetLayerTcp.Groups.arrive_CWR
+public import FictionetLayerTcp.Groups.arrive_TS_IDLE_LIMIT_MS
 public import FictionetLayerTcp.Groups.arrive_Reply
 public import FictionetLayerTcp.Groups.arrive_seg_of
-public import FictionetLayerTcp.Groups.seq_CYCLE
+public import FictionetLayerTcp.Groups.seq_sub0
+public import FictionetLayerTcp.Groups.seq_HALF
 public import FictionetLayerTcp.Groups.seq_wire
 public import FictionetLayerTcp.Groups.ring_Ring_room
 public import FictionetLayerTcp.Groups.conn_Conn_receive_window
+public import FictionetLayerTcp.Groups.seq_le32
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.conn_Conn_set_ack
-public import FictionetLayerTcp.Groups.seq_le32
+public import FictionetLayerTcp.Groups.arrive_Conn_update_window_scaled
 public import FictionetLayerTcp.Groups.congestion_icbrt_loop
 public import FictionetLayerTcp.Groups.arrive_Conn_paws_rejects_fields
 public import FictionetLayerTcp.Groups.conn_Conn_tx_tos
@@ -76,10 +79,10 @@ def Tcp.tick_row_for_take
   let (o, row_mut_back) ←
     memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut 
       self.rows «at»
-  let (t, expired_closed, expired_reported) ←
+  let (t, expired_closed, expired_reported, expired_advised) ←
     match o with
     | none => let t1 := row_mut_back none
-              ok (t1, false, false)
+              ok (t1, false, false, false)
     | some row =>
       do
       let i ← if now > row.now
@@ -139,10 +142,15 @@ def Tcp.tick_row_for_take
         | conn.State.TimeWait =>
           let t2 := row_mut_back (some row1)
           ok (t2, false)
-      ok (t1, b1, row1.reports.pending)
-  if expired_reported
-  then ok (expired_closed, { self with rows := t, reports_owed := true })
-  else ok (expired_closed, { self with rows := t })
+      ok (t1, b1, row1.reports.pending, row1.retrans.negative_advice_owed)
+  let b ← if expired_reported
+            then ok true
+            else ok self.reports_owed
+  if expired_advised
+  then
+    ok (expired_closed,
+      { self with rows := t, reports_owed := b, advice_owed := true })
+  else ok (expired_closed, { self with rows := t, reports_owed := b })
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::take_general]:
     Source: 'layers/tcp/src/lib.rs' -/
@@ -593,8 +601,9 @@ def Tcp.take
             | conn.Idle.Off => ok (conn.Idle.Off, true)
             | conn.Idle.On => ok (conn.Idle.On, false)
           let b3 ← seq.reached row.timers.wake now1
-          if ((((((i15 <= row.tx_max_len) && b) && (seq_wire = i16)) &&
-            (row.recv.early.len = 0#usize)) && b1) && b2) && (¬ b3)
+          if ((((((((i15 <= row.tx_max_len) && b) && (seq_wire = i16)) &&
+            (row.recv.early.len = 0#usize)) && b1) && b2) && (row.send.window >
+            0#u64)) && (window > 0#u16)) && (¬ b3)
           then
             let (opt_ok, opt_sum, stamps) ←
               if data_offset = 8#usize
@@ -752,8 +761,23 @@ def Tcp.take
                         let (i38, rc) ←
                           if row1.recv.next <= row1.last_ack_sent
                           then
-                            ok (value,
-                              { row1.recv_cold with ts_recent_at := row1.now })
+                            do
+                            let b4 ← seq.le32 row1.ts_recent value
+                            let (i39, i40) ←
+                              if b4
+                              then ok (value, row1.now)
+                              else
+                                do
+                                let i41 ←
+                                  seq.sub0 row1.now row1.recv_cold.ts_recent_at
+                                let i42 ← arrive.TS_IDLE_LIMIT_MS
+                                if i41 > i42
+                                then ok (value, row1.now)
+                                else
+                                  ok (row1.ts_recent,
+                                    row1.recv_cold.ts_recent_at)
+                            ok (i39,
+                              { row1.recv_cold with ts_recent_at := i40 })
                           else ok (row1.ts_recent, row1.recv_cold)
                         ok { row1 with ts_recent := i38, recv_cold := rc }
                     let i38 ← row2.recv.buffer.len + text
@@ -890,8 +914,23 @@ def Tcp.take
                         let (i35, rc) ←
                           if row2.recv.next <= row2.last_ack_sent
                           then
-                            ok (value,
-                              { row2.recv_cold with ts_recent_at := row2.now })
+                            do
+                            let b4 ← seq.le32 row2.ts_recent value
+                            let (i36, i37) ←
+                              if b4
+                              then ok (value, row2.now)
+                              else
+                                do
+                                let i38 ←
+                                  seq.sub0 row2.now row2.recv_cold.ts_recent_at
+                                let i39 ← arrive.TS_IDLE_LIMIT_MS
+                                if i38 > i39
+                                then ok (value, row2.now)
+                                else
+                                  ok (row2.ts_recent,
+                                    row2.recv_cold.ts_recent_at)
+                            ok (i36,
+                              { row2.recv_cold with ts_recent_at := i37 })
                           else ok (row2.ts_recent, row2.recv_cold)
                         ok { row2 with ts_recent := i35, recv_cold := rc }
                     let i35 ←

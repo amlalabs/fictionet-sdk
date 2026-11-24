@@ -13,6 +13,7 @@ public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.Stack
 public import FictionetStack.Groups.Stack_sync_link_due
 public import FictionetStack.Groups.tx_EthPlan
+public import FictionetStack.Groups.tx_Stack_drain_tcp_advice_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -109,18 +110,26 @@ def tx.Stack.emit_tcp_eth
         let out5 := index_mut_back3 s5
         ok (self2, out5)
     let i2 := Slice.len out3
-    if plan.total < i2
+    let out4 ←
+      if plan.total < i2
+      then
+        do
+        let (s4, index_mut_back3) ←
+          core.slice.index.Slice.index_mut
+            (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out3
+            { start := plan.total }
+        let s5 ← core.slice.Slice.fill core.clone.CloneU8 s4 0#u8
+        ok (index_mut_back3 s5)
+      else ok out3
+    if tcp1.advice_owed
     then
-      let (s4, index_mut_back3) ←
-        core.slice.index.Slice.index_mut
-          (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out3
-          { start := plan.total }
-      let s5 ← core.slice.Slice.fill core.clone.CloneU8 s4 0#u8
-      let out4 := index_mut_back3 s5
+      let (self2, tcp2) ←
+        tx.Stack.drain_tcp_advice fictionet_layer_tcpmemoryMemoryInst self1
+          tcp1
       let out5 := index_mut_back out4
-      ok (self1, tcp1, out5)
-    else let out4 := index_mut_back out3
-         ok (self1, tcp1, out4)
+      ok (self2, tcp2, out5)
+    else let out5 := index_mut_back out4
+         ok (self1, tcp1, out5)
   else ok (self, tcp, out)
 
 end fictionet_stack

@@ -51,7 +51,7 @@ theorem ipInv_with_pmtu {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     icmpCountHalf := hinv.icmpCountHalf, icmpSize := hinv.icmpSize, owedOk := hinv.owedOk,
     limit := hinv.limit, limit4 := hinv.limit4, limitNow := hinv.limitNow,
     paths := pathsInv_with_pmtu hinv.paths ok, sent4Atomic := hinv.sent4Atomic,
-    noIpsec := hinv.noIpsec, heldNone := hinv.heldNone, defaults := hinv.defaults,
+    heldNone := hinv.heldNone, defaults := hinv.defaults,
     pmtu := ⟨rfl, ok⟩ }
 
 /-- `v6.too_big` for a Packet Too Big reporting `mtu` whose message lies in `d`

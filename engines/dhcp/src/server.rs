@@ -6,8 +6,11 @@
 //! caller must store before sending it.
 //!
 //! Memory comes from the caller. [`layout`] computes what the
-//! [`Limits`] need: one row per lease, per held offer and per declined
-//! address. The caller makes each arena once and hands them to
+//! [`Limits`] and the configuration's pools need: one row per lease and
+//! per held offer, one declined row for every address of every pool and
+//! the [`Limits`]' rows for addresses outside them, and the joined values
+//! of the options the server reads ([`JOINED_BYTES`]). The caller makes
+//! each arena once and hands them to
 //! [`Server::new`] as [`Arenas`]; the server allocates nothing after. The
 //! configuration ([`Config`]) is read in place for the server's whole life.
 //!
@@ -23,7 +26,7 @@
 
 use fictionet_proto_dhcp::dhcp;
 
-use crate::LIMIT;
+use crate::{Duration, LIMIT};
 
 mod acknowledge;
 mod budget;
@@ -38,9 +41,9 @@ mod table;
 pub use budget::REPLY_BYTES_MAX;
 pub use config::{
     Authority, ClassParam, ClientParam, Config, KeyKind, KeySpan, LeaseRequests, Param, Pool, Span,
-    SubnetParam, Unicast,
+    SubnetParam, Unicast, VendorItems,
 };
-pub use request::REQUEST_BYTES_MAX;
+pub use request::JOINED_BYTES;
 
 /// The longest client identity a row keeps: a 'client identifier' of up
 /// to 255 octets (RFC 2132 section 9.14), or a hardware address of up to
@@ -148,12 +151,22 @@ impl Binding {
 }
 
 /// An address held for the client it was offered to (RFC 2131 sections
-/// 4.3.1 and 4.3.2: "servers SHOULD NOT reuse offered addresses").
+/// 4.3.1 and 4.3.2: "servers SHOULD NOT reuse offered addresses"), with
+/// what the DHCPOFFER gave: the DHCPACK to the client's answer carries the
+/// same lease and no configuration parameter that conflicts with the
+/// offer's (RFC 2131 section 3.1 step 4).
 #[derive(Clone, Copy, Debug)]
 pub struct Offer {
     pub pool: usize,
     pub key: Key,
     pub address: u32,
+    /// The 'xid' of the DHCPDISCOVER, which the DHCPOFFER carries (RFC
+    /// 2131 Table 3) and the client's DHCPREQUEST repeats.
+    pub xid: u32,
+    /// The lease the DHCPOFFER gave.
+    pub lease: Duration,
+    /// The configuration parameters the DHCPOFFER carried.
+    pub params: Params,
     /// Held while the clock is before this moment, in milliseconds.
     pub held_until_ms: u64,
 }
@@ -164,6 +177,9 @@ impl Offer {
         pool: 0,
         key: Key::EMPTY,
         address: 0,
+        xid: 0,
+        lease: Duration::Infinity,
+        params: Params::EMPTY,
         held_until_ms: 0,
     };
 }
@@ -184,6 +200,9 @@ pub trait Memory: Sized {
     type Offers: AsRef<[Offer]> + AsMut<[Offer]>;
     /// The addresses marked not available: a table arena.
     type Declined: AsRef<[Declined]> + AsMut<[Declined]>;
+    /// The joined values of the options a received message carries (RFC
+    /// 3396 section 7): an octet arena of at least [`JOINED_BYTES`].
+    type Joined: AsRef<[u8]> + AsMut<[u8]>;
 }
 
 /// How many of each thing the server keeps.
@@ -191,25 +210,40 @@ pub trait Memory: Sized {
 pub struct Limits {
     pub leases: usize,
     pub offers: usize,
+    /// Declined addresses outside every pool (RFC 2131 section 4.3.3: the
+    /// server marks whatever address a client declines). Every address of
+    /// every pool has a declined row besides these.
     pub declined: usize,
 }
 
-/// What [`Limits`] need: places in each table arena.
+/// What [`Limits`] and a configuration need: places in each table arena,
+/// and octets of the joined-value arena.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Layout {
     pub bindings: usize,
     pub offers: usize,
     pub declined: usize,
+    pub joined: usize,
 }
 
-/// What `limits` need.
+/// What `limits` need on the pools `pools`. `None` when the declined rows
+/// do not fit a `usize`.
 #[must_use]
-pub const fn layout(limits: &Limits) -> Layout {
-    Layout {
+pub const fn layout(limits: &Limits, pools: &[Pool]) -> Option<Layout> {
+    let addresses = config::pool_addresses(pools);
+    if addresses > usize::MAX as u64 {
+        return None;
+    }
+    let inside = addresses as usize;
+    if limits.declined > usize::MAX - inside {
+        return None;
+    }
+    Some(Layout {
         bindings: limits.leases,
         offers: limits.offers,
-        declined: limits.declined,
-    }
+        declined: inside + limits.declined,
+        joined: JOINED_BYTES,
+    })
 }
 
 /// One value of each arena of `M`, handed to the server once.
@@ -217,6 +251,7 @@ pub struct Arenas<M: Memory> {
     pub bindings: M::Bindings,
     pub offers: M::Offers,
     pub declined: M::Declined,
+    pub joined: M::Joined,
 }
 
 /// Rows of the arenas the caller restores from its store after a restart:
@@ -252,11 +287,13 @@ pub enum Link {
 /// What one received datagram did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
-    /// Not taken, nothing changed: the datagram is not a DHCP request the
-    /// server reads, its client identifier is longer than the server
-    /// keeps, the message is longer than [`REQUEST_BYTES_MAX`], the reply
-    /// buffer is shorter than [`REPLY_BYTES_MAX`], or the
-    /// declined table is full.
+    /// Not taken, nothing changed: the reply buffer is shorter than
+    /// [`REPLY_BYTES_MAX`]; the datagram is not a DHCP message (the codec
+    /// does not decode it) or not one a client sends; a DHCPINFORM's
+    /// client identifier is longer than [`Config::client_id_bytes_max`];
+    /// or a DHCPDECLINE names an address outside every pool and the
+    /// declined rows for such addresses ([`Limits::declined`]) are all in
+    /// use.
     Refused,
     /// Taken, with no reply.
     Silent,
@@ -284,6 +321,9 @@ pub struct Server<'c, M: Memory> {
     bindings_len: usize,
     offers_len: usize,
     declined_len: usize,
+    /// How many declined rows may hold addresses outside every pool: the
+    /// declined arena less a row per pool address.
+    declined_outside_max: usize,
     config: Config<'c>,
     arenas: Arenas<M>,
 }
@@ -293,7 +333,8 @@ impl<'c, M: Memory> Server<'c, M> {
     /// addresses the `restored` rows of `arenas` (RFC 2131 section 3.3: the
     /// clock and the leases survive a restart). `None` when the
     /// configuration is not [sound](config::sound), the clock is past
-    /// [`LIMIT`], or a restored row is not one this server writes.
+    /// [`LIMIT`], an arena is smaller than [`layout`] says, or a restored
+    /// row is not one this server writes.
     pub fn new(
         config: Config<'c>,
         arenas: Arenas<M>,
@@ -306,6 +347,15 @@ impl<'c, M: Memory> Server<'c, M> {
         if !config::sound(config) {
             return None;
         }
+        if arenas.joined.as_ref().len() < JOINED_BYTES {
+            return None;
+        }
+        let rows = arenas.declined.as_ref().len() as u64;
+        let inside = config::pool_addresses(config.pools);
+        if rows < inside {
+            return None;
+        }
+        let outside_max = (rows - inside) as usize;
         let now_s = now_ms / 1000;
         if !table::bindings_sound(config, arenas.bindings.as_ref(), restored.bindings, now_s) {
             return None;
@@ -313,11 +363,17 @@ impl<'c, M: Memory> Server<'c, M> {
         if !table::declined_sound(arenas.declined.as_ref(), restored.declined, now_s) {
             return None;
         }
+        let outside =
+            table::outside_rows(arenas.declined.as_ref(), restored.declined, config.pools);
+        if outside > outside_max {
+            return None;
+        }
         Some(Self {
             now_ms,
             bindings_len: restored.bindings,
             offers_len: 0,
             declined_len: restored.declined,
+            declined_outside_max: outside_max,
             config,
             arenas,
         })
@@ -380,7 +436,7 @@ impl<'c, M: Memory> Server<'c, M> {
         if out.len() < REPLY_BYTES_MAX {
             return Outcome::Refused;
         }
-        let request = match request::Request::read(payload, self.config.client_id_bytes_max) {
+        let request = match request::Request::read(payload, self.arenas.joined.as_mut()) {
             Some(r) => r,
             None => return Outcome::Refused,
         };

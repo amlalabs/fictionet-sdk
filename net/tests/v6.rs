@@ -608,3 +608,76 @@ fn unresolved_unicast_na_in_owed_does_not_block_egress() {
         "an unresolved unicast NA in link.owed must not block UDP/TCP egress to resolved peers"
     );
 }
+
+#[test]
+fn want_wake_timer_drains_via_needs_ip_drain_without_busy_poll() {
+    // Item 25: sending from a tentative IPv6 source triggers `Ip::header_for -> Sending::Later`
+    // -> `Ip::want`, scheduling `ip.host.want_wake = now + 1000`. Once `now >= want_wake`,
+    // `Stack::needs_ip_drain()` MUST return true so `prepare_ip()` clears `want_wake = u64::MAX`
+    // and `poll_at` never busy-polls at `now`.
+    let mut w = World::new(Medium::Ethernet);
+    let mut client = tcp_socket();
+    client
+        .connect(w.a.context(), (v6(B), 80), (v6(A), 10005))
+        .unwrap();
+    w.sa.add(client);
+
+    // t = 0: A is tentative, so TCP SYN triggers ip.want(0) -> want_wake = 1000 ms.
+    w.a.poll(Instant::from_millis(0), &mut w.da, &mut w.sa);
+    // t = 1000: DAD finishes AND want_wake (1000 ms) is due.
+    let t1000 = Instant::from_millis(1000);
+    w.a.poll(t1000, &mut w.da, &mut w.sa);
+    let wake = w.a.poll_at(t1000, &w.sa);
+    assert!(
+        wake.is_none_or(|t| t > t1000),
+        "Item 25: expired ip.host.want_wake must drain inside poll(1000) without busy-polling (got {wake:?})"
+    );
+}
+
+#[test]
+fn ipv6_tcp_bulk_transfer_exceeding_1220b_succeeds() {
+    // Item 26: IPv6 `payload_limits(1500).1 = 1240` (RFC 8201 §1 1280-byte minimum MTU
+    // minus 40-byte IPv6 header). TCP `MSS_V6 = 1220` keeps segments <= 1240 bytes so
+    // bulk transfers (> 1220 B) never stall on `SendRefusal::TooLarge`.
+    let mut w = World::new(Medium::Ethernet);
+    let mut server = tcp_socket();
+    server.listen(80).unwrap();
+    let server = w.sb.add(server);
+    let mut client = tcp_socket();
+    client.connect(w.a.context(), (v6(B), 80), 10006).unwrap();
+    let client = w.sa.add(client);
+    w.run(3000, 50);
+    assert_eq!(
+        w.sb.get::<tcp::Socket<'_>>(server).state(),
+        tcp::State::Established
+    );
+
+    let payload: Vec<u8> = (0..10_000usize).map(|i| (i & 0xff) as u8).collect();
+    let mut sent = 0usize;
+    let mut received = Vec::with_capacity(payload.len());
+    let mut buf = [0u8; 4096];
+    for _ in 0..200 {
+        if sent < payload.len() {
+            let n =
+                w.sa.get_mut::<tcp::Socket<'_>>(client)
+                    .send_slice(&payload[sent..])
+                    .unwrap();
+            sent += n;
+        }
+        w.now += 5;
+        w.settle();
+        while let Ok(n) = w.sb.get_mut::<tcp::Socket<'_>>(server).recv_slice(&mut buf) {
+            if n == 0 {
+                break;
+            }
+            received.extend_from_slice(&buf[..n]);
+        }
+        if received.len() == payload.len() {
+            break;
+        }
+    }
+    assert_eq!(
+        received, payload,
+        "Item 26: 10 KB IPv6 TCP transfer must complete cleanly with MSS_V6 = 1220"
+    );
+}

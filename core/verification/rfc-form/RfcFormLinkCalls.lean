@@ -422,6 +422,21 @@ def Accepts (c : Config) (n : NdState) (t : Nat) (ip : IpFields) (icmp : Bytes) 
       let r := naUpdate router solicited override (tlla os) (n.cache target)
       n' = ((n.setEntry t target r.1
         (solicited && r.1.any (·.reach == .reachable))).act target r.2)
+  /-
+  RFC deadline: `retransChangedAt` (the slack anchor of every RetransTimer
+  deadline in `Overdue`) moves only when the advertisement changes
+  RetransTimer. An advertisement repeating the value changes no deadline, so a
+  stream of them cannot put off a solicitation forever.
+  -/
+  /-
+
+  RFC 4862, verbatim:
+
+  5.4.2.  Sending Neighbor Solicitation Messages
+
+     To check an address, a node sends DupAddrDetectTransmits Neighbor
+     Solicitations, each separated by RetransTimer milliseconds.
+  -/
   | .ra hop _ _ lifetime reachable retrans, os, n' =>
     ∃ sample vars', ReachableTimeOk ((if reachable.getD 0 = 0 then n.vars.baseReachableTime
         else reachable.getD 0)) sample ∧
@@ -434,7 +449,7 @@ def Accepts (c : Config) (n : NdState) (t : Nat) (ip : IpFields) (icmp : Bytes) 
         routers := fun x => if x = ip.src then deadline else n.routers x
         dest := if (n.routers ip.src).isSome && deadline = none then n.dest.dropRouter ip.src else n.dest
         ras := if lifetime = 0 then n.ras else n.ras ++ [t]
-        retransChangedAt := if retrans.getD 0 ≠ 0 then t else n.retransChangedAt
+        retransChangedAt := if vars'.retransTimer ≠ n.vars.retransTimer then t else n.retransChangedAt
         owedUp := pushOwedUp c.maxOwedUp n.owedUp
           (if vars'.parameters = n.vars.parameters then [] else [Up.parameters vars'.parameters]) }
   | .redirect target destination, os, n' =>
@@ -663,10 +678,12 @@ pending output exactly as the corresponding own-output event would. -/
 def StepOwn (c : Config) (q : State) : OwnRefused → State → Prop
   | .keep, q' => q' = q
   | .reply r w, q' => ∃ arp' m, Station.Step (q.station c) q.arp (.reply r w) arp' ∧
-      m = q.nd.missedDeadline ∧ q' = { q with arp := arp', nd := { q.nd with missedDeadline := m } }
+      m = q.nd.missedDeadline ∧ q' = { q with arp := arp', nd := { q.nd with missedDeadline := m } } ∧
+      c.bareIp = false
   | .request t target req r w, q' => ∃ arp' m, Station.Step (q.station c) q.arp (.request t target req r w) arp' ∧
-      missedAt c q.nd t m ∧ q' = { q with arp := arp', nd := { q.nd with missedDeadline := m } }
-  | .na t s reply opts ip icmp r w, q' => q.arp.clock ≤ t ∧ q.nd.ipv6Disabled = false ∧
+      missedAt c q.nd t m ∧ q' = { q with arp := arp', nd := { q.nd with missedDeadline := m } } ∧
+      c.bareIp = false
+  | .na t s reply opts ip icmp r w, q' => q.arp.clock ≤ t ∧ c.bareIp = false ∧ q.nd.ipv6Disabled = false ∧
       ∃ pre post m, q.nd.owedNa = pre ++ s :: post ∧ missedAt c q.nd t m ∧
       Answers false c.station.recog.station (fun a => q.nd.own.any fun o => o.address == a && o.anycast)
         (fun _ => false) [(s.received, s.ip.src, s.ip.dst, s.target)] [(t, reply)] ∧
@@ -677,7 +694,7 @@ def StepOwn (c : Config) (q : State) : OwnRefused → State → Prop
         en.reach ≠ .incomplete ∧ en.linkAddr = some m ∧ r.dst = m) ∧
       hasOption opts optTargetLinkAddr = reply.tlla.isSome ∧
       q' = { q.at t with nd := { q.nd with owedNa := pre ++ post, missedDeadline := m } }
-  | .ns t target act opts ip icmp r w, q' => q.arp.clock ≤ t ∧ q.nd.ipv6Disabled = false ∧
+  | .ns t target act opts ip icmp r w, q' => q.arp.clock ≤ t ∧ c.bareIp = false ∧ q.nd.ipv6Disabled = false ∧
       (target, act) ∈ q.nd.owedNs ∧
       NsAddressed q.nd target act ip r ∧
       NsSpacing q.nd.vars.retransTimer ((q.nd.nsTimes target).getLast?.toList ++ [t]) ∧
@@ -690,7 +707,7 @@ def StepOwn (c : Config) (q : State) : OwnRefused → State → Prop
         sent := fun x => if x = target then q.nd.sent x + 1 else q.nd.sent x
         since := fun x => if x = target then t else q.nd.since x
         missedDeadline := m } }
-  | .dadNs t a opts ip icmp r w, q' => q.arp.clock ≤ t ∧ q.nd.ipv6Disabled = false ∧
+  | .dadNs t a opts ip icmp r w, q' => q.arp.clock ≤ t ∧ c.bareIp = false ∧ q.nd.ipv6Disabled = false ∧
       ∃ d, q.nd.test a = some d ∧
       d.sent < c.transmits ∧
       let due := match (q.nd.dadTimes a).getLast? with
@@ -703,13 +720,42 @@ def StepOwn (c : Config) (q : State) : OwnRefused → State → Prop
       q' = { q.at t with nd := { q.nd.setTest a { d with sent := d.sent + 1 } with
         dadTimes := fun x => if x = a then q.nd.dadTimes x ++ [t] else q.nd.dadTimes x
         missedDeadline := m } }
-  | .rs t opts ip icmp r w, q' => q.arp.clock ≤ t ∧ q.nd.ipv6Disabled = false ∧
+  | .rs t opts ip icmp r w, q' => q.arp.clock ≤ t ∧ c.bareIp = false ∧ q.nd.ipv6Disabled = false ∧
       (∃ e, (q.nd.enabled = some e ∨ e ∈ q.nd.dadFinished) ∧
         RsTimes e (q.nd.rs ++ [t]) q.nd.ras) ∧ ip.dst = allRouters ∧
       EncodesInEthernet (q.nd.sender c) .none .rs opts ip icmp r w ∧
       ∃ m, missedAt c q.nd t m ∧
       q' = { q.at t with nd := { q.nd with rs := q.nd.rs ++ [t], missedDeadline := m } }
 
+/-
+RFC trigger: medium. Every event that reads octets from below as an Ethernet
+frame (the station's frame events, `ipv6DisabledDrop`, `nd`) or writes an
+Ethernet, ARP or Neighbor Discovery frame (the station's `reply`, `request`,
+`send`, and `na`, `ns`, `dadNs`, `rs`, `resolve`, `send6`) needs
+`c.bareIp = false`: on a bare IP medium the octets are an IP datagram, which
+goes to IP whole (`bareIpIn`), and IP's datagrams go out as they are
+(`bareIpOut`). Without the guard a bare IP datagram could be read as a short
+or foreign Ethernet frame and discarded.
+-/
+/-
+
+RFC 1122, verbatim:
+
+2.4  LINK/INTERNET LAYER INTERFACE
+
+     Although the IP layer does not generally know link layer
+     addresses (since every different network medium typically has
+     a different address format), the broadcast address on a
+     broadcast-capable medium is an important special case.
+
+RFC 791, verbatim:
+
+3.1.  Internet Header Format
+
+  All hosts must be prepared
+  to accept datagrams of up to 576 octets (whether they arrive whole
+  or in fragments).
+-/
 /-- One event, over the host's state, by the rules of `rfc/link`. -/
 def Step (c : Config) (q : State) : Ev → State → Prop
   | .station e, q' => ∃ arp' m, Station.Step (q.station c) q.arp e arp' ∧
@@ -719,9 +765,10 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       q' = { q with arp := arp', nd := { q.nd with missedDeadline := m } } ∧
       (∀ b f out, e = .ip b f out →
         ¬ (c.station.recog.Recognizes f.dst ∧ ∃ ip icmp, CarriesNd b f ip icmp) ∧
-        (q.nd.ipv6Disabled = false ∨ ¬ ∃ data, f.payload = .typed etherTypeIPv6 data))
-  | .ipv6DisabledDrop b f, q' => q.nd.ipv6Disabled = true ∧ Eth.Receives b (.ok f) ∧
-      (∃ data, f.payload = .typed etherTypeIPv6 data) ∧ q' = q
+        (q.nd.ipv6Disabled = false ∨ ¬ ∃ data, f.payload = .typed etherTypeIPv6 data)) ∧
+      (e = .taken ∨ c.bareIp = false)
+  | .ipv6DisabledDrop b f, q' => c.bareIp = false ∧ q.nd.ipv6Disabled = true ∧
+      Eth.Receives b (.ok f) ∧ (∃ data, f.payload = .typed etherTypeIPv6 data) ∧ q' = q
   | .tick t, q' => q.arp.clock ≤ t ∧ ∃ m, missedAt c q.nd t m ∧
       q' = { q.at t with nd := { q.nd with missedDeadline := m } }
   /-
@@ -741,7 +788,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
      Multicast addresses must not be used as source addresses in IPv6
      packets or appear in any Routing header.
   -/
-  | .nd b f t ip icmp out disableIpv6, q' => q.arp.clock ≤ t ∧ CarriesNd b f ip icmp ∧
+  | .nd b f t ip icmp out disableIpv6, q' => q.arp.clock ≤ t ∧ c.bareIp = false ∧ CarriesNd b f ip icmp ∧
       c.station.recog.Recognizes f.dst ∧
       (if q.nd.ipv6Disabled = false ∧ Identifies q.nd.own (fun _ => false) ip.dst ∧
           isLoopback ip.src = false ∧ isMulticast ip.src = false then
@@ -761,7 +808,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
             | _ => q.dups
           q' = { q.at t with nd := { n' with missedDeadline := n'.missedDeadline || m }, dups := newDups }
       | .routerRedirect => False
-  | .na t s reply opts ip icmp r w, q' => q.arp.clock ≤ t ∧ q.nd.ipv6Disabled = false ∧
+  | .na t s reply opts ip icmp r w, q' => q.arp.clock ≤ t ∧ c.bareIp = false ∧ q.nd.ipv6Disabled = false ∧
       ∃ pre post m, q.nd.owedNa = pre ++ s :: post ∧ missedAt c q.nd t m ∧
       Answers false c.station.recog.station (fun a => q.nd.own.any fun o => o.address == a && o.anycast)
         (fun _ => false) [(s.received, s.ip.src, s.ip.dst, s.target)] [(t, reply)] ∧
@@ -784,7 +831,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       s.received + maxAnycastDelayTime < t ∧
       isUnspecified s.ip.src = false ∧ (q.nd.cache s.ip.src).all (·.reach == .incomplete) ∧
       q' = { q.at t with nd := { q.nd with owedNa := pre ++ post, missedDeadline := m } }
-  | .ns t target act opts ip icmp r w, q' => q.arp.clock ≤ t ∧ q.nd.ipv6Disabled = false ∧
+  | .ns t target act opts ip icmp r w, q' => q.arp.clock ≤ t ∧ c.bareIp = false ∧ q.nd.ipv6Disabled = false ∧
       (target, act) ∈ q.nd.owedNs ∧
       NsAddressed q.nd target act ip r ∧
       NsSpacing q.nd.vars.retransTimer ((q.nd.nsTimes target).getLast?.toList ++ [t]) ∧
@@ -806,7 +853,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
         sent := fun x => if x = target then q.nd.sent x + 1 else q.nd.sent x
         since := fun x => if x = target then t else q.nd.since x
         missedDeadline := m } }
-  | .dadNs t a opts ip icmp r w, q' => q.arp.clock ≤ t ∧ q.nd.ipv6Disabled = false ∧
+  | .dadNs t a opts ip icmp r w, q' => q.arp.clock ≤ t ∧ c.bareIp = false ∧ q.nd.ipv6Disabled = false ∧
       ∃ d, q.nd.test a = some d ∧
       d.sent < c.transmits ∧
       let due := match (q.nd.dadTimes a).getLast? with
@@ -825,15 +872,36 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       q' = { q.at t with nd := { n' with
         dadFinished := n'.dadFinished ++ [t]
         missedDeadline := n'.missedDeadline || m } }
-  | .rs t opts ip icmp r w, q' => q.arp.clock ≤ t ∧ q.nd.ipv6Disabled = false ∧
+  | .rs t opts ip icmp r w, q' => q.arp.clock ≤ t ∧ c.bareIp = false ∧ q.nd.ipv6Disabled = false ∧
       (∃ e, (q.nd.enabled = some e ∨ e ∈ q.nd.dadFinished) ∧
         RsTimes e (q.nd.rs ++ [t]) q.nd.ras) ∧ ip.dst = allRouters ∧
       EncodesInEthernet (q.nd.sender c) .none .rs opts ip icmp r w ∧
       ∃ m, missedAt c q.nd t m ∧
       q' = { q.at t with nd := { q.nd with rs := q.nd.rs ++ [t], missedDeadline := m } }
+  /-
+  RFC trigger: timer. `retransTimeout` is the timer of an entry that sends
+  solicitations (INCOMPLETE, section 7.2.2; PROBE, section 7.3.3); a DELAY or
+  REACHABLE entry has no RetransTimer, so it cannot restart that entry's timer
+  (a DELAY entry must become PROBE after DELAY_FIRST_PROBE_TIME).
+  -/
+  /-
+
+  RFC 4861, verbatim:
+
+  7.3.3.  Node Behavior
+
+     If the entry is still in
+     the DELAY state when the timer expires, the entry's state changes to
+     PROBE.
+
+     While in the PROBE state, a node retransmits Neighbor
+     Solicitation messages every RetransTimer milliseconds until
+     reachability confirmation is obtained.
+  -/
   | .nud t a ev, q' => q.arp.clock ≤ t ∧
       (ev = .reachableTimeout ∨ ev = .delayTimeout ∨
         (ev = .retransTimeout (q.nd.sent a) ∧
+          (q.nd.cache a).any (fun en => en.reach == .incomplete || en.reach == .probe) = true ∧
           (a, .multicastNs) ∉ q.nd.owedNs ∧ (a, .unicastNs) ∉ q.nd.owedNs)) ∧
       TimerAfter q.nd.vars.reachableTime q.nd.vars.retransTimer (q.nd.since a) ev t ∧
       ∃ m, missedAt c q.nd t m ∧
@@ -843,12 +911,12 @@ def Step (c : Config) (q : State) : Ev → State → Prop
         | .retransTimeout _ => { n1 with since := fun x => if x = a then t else n1.since x }
         | _ => n1
       q' = { q.at t with nd := { n2 with missedDeadline := m } }
-  | .resolve t a, q' => q.arp.clock ≤ t ∧ q.nd.ipv6Disabled = false ∧
+  | .resolve t a, q' => q.arp.clock ≤ t ∧ c.bareIp = false ∧ q.nd.ipv6Disabled = false ∧
       q.nd.cache a = none ∧ isUnspecified a = false ∧ isLoopback a = false ∧ isMulticast a = false ∧
       ∃ m, missedAt c q.nd t m ∧
       let r := nudStep none (.send (q.nd.routers a).isSome)
       q' = { q.at t with nd := { (q.nd.setEntry t a r.1 false).act a r.2 with missedDeadline := m } }
-  | .send6 t f hop r w, q' => q.arp.clock ≤ t ∧ q.nd.ipv6Disabled = false ∧ hop.toList = f.nextHop ∧
+  | .send6 t f hop r w, q' => q.arp.clock ≤ t ∧ c.bareIp = false ∧ q.nd.ipv6Disabled = false ∧ hop.toList = f.nextHop ∧
       r.src = c.station.recog.station ∧ r.tag = none ∧
       Ipv6Encodes q.nd.vars.linkMtu hop f.bytes r w ∧
       ∃ m, missedAt c q.nd t m ∧
@@ -1086,17 +1154,17 @@ theorem stepOwn_iff_step (c : Config) (q : State) (d : OwnRefused) (q' : State) 
   | reply r w =>
     simp only [StepOwn, OwnRefused.toEv, Step]
     constructor
-    · rintro ⟨arp', m, hs, hm, hq⟩
-      exact ⟨arp', m, hs, hm, hq, fun _ _ _ h => by cases h⟩
-    · rintro ⟨arp', m, hs, hm, hq, -⟩
-      exact ⟨arp', m, hs, hm, hq⟩
+    · rintro ⟨arp', m, hs, hm, hq, hb⟩
+      exact ⟨arp', m, hs, hm, hq, (fun _ _ _ h => by cases h), Or.inr hb⟩
+    · rintro ⟨arp', m, hs, hm, hq, -, hb⟩
+      exact ⟨arp', m, hs, hm, hq, hb.resolve_left (by intro h; cases h)⟩
   | request t target req r w =>
     simp only [StepOwn, OwnRefused.toEv, Step]
     constructor
-    · rintro ⟨arp', m, hs, hm, hq⟩
-      exact ⟨arp', m, hs, hm, hq, fun _ _ _ h => by cases h⟩
-    · rintro ⟨arp', m, hs, hm, hq, -⟩
-      exact ⟨arp', m, hs, hm, hq⟩
+    · rintro ⟨arp', m, hs, hm, hq, hb⟩
+      exact ⟨arp', m, hs, hm, hq, (fun _ _ _ h => by cases h), Or.inr hb⟩
+    · rintro ⟨arp', m, hs, hm, hq, -, hb⟩
+      exact ⟨arp', m, hs, hm, hq, hb.resolve_left (by intro h; cases h)⟩
 
 /-- Every `OwnRefused` timestamp matches its underlying own-output event. -/
 theorem ownRefused_time_eq (c : Config) (d : OwnRefused) :
@@ -1164,7 +1232,7 @@ theorem step_took : Step y (State.initial y) (.station Station.Checks.took) afte
     change missedAt y (State.initial y).nd 0 false
     simp only [missedAt, initial_not_overdue, or_false]
     simp [State.initial],
-    rfl, fun _ _ _ h => by cases h⟩
+    rfl, (fun _ _ _ h => by cases h), Or.inr rfl⟩
 
 /-- Taking X's request is allowed. -/
 theorem took_allowed : (rfc y).Allowed [.station Station.Checks.took] :=
@@ -1188,7 +1256,7 @@ theorem answered_finished :
   refine ⟨{ State.initial y with arp := ⟨Station.Checks.afterTook.table, [], [], 0⟩ },
     .snoc (log := [Ev.station Station.Checks.took]) (.snoc (log := []) (.nil rfl) step_took)
       ⟨_, false, ⟨_, [], rfl, Station.Checks.reply_encodes, rfl⟩, rfl,
-        rfl, fun _ _ _ h => by cases h⟩, ?_⟩
+        rfl, (fun _ _ _ h => by cases h), Or.inr rfl⟩, ?_⟩
   refine ⟨⟨rfl, ?_⟩, rfl, rfl, fun _ => ⟨rfl, rfl, ?_, ?_, ?_, ⟨rfl, rfl⟩⟩⟩
   rotate_left
   · intro o h; simp [State.initial] at h
@@ -1316,7 +1384,7 @@ theorem step_na : Step x ⟨⟨[], [], [], 0⟩, x.station.st.addrs, [], n1⟩
       · simp [n0, State.initial] at h
     · simp [n1, n0, NdState.setEntry, State.initial] at h
     · simp [n1, n0, NdState.setEntry, xOwn] at hany
-  refine ⟨by decide, rfl, [], [], false, rfl, ?_, ?_, na_in_ethernet, rfl, ?_, by decide, rfl⟩
+  refine ⟨by decide, rfl, rfl, [], [], false, rfl, ?_, ?_, na_in_ethernet, rfl, ?_, by decide, rfl⟩
   · simp only [missedAt, hnot_od, or_false]
     simp [n1, n0, NdState.setEntry, State.initial]
   · refine ⟨id, Function.injective_id, fun i => ?_⟩

@@ -3,8 +3,11 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.arrive_TS_IDLE_LIMIT_MS
 public import FictionetLayerTcp.Groups.arrive_Seg
-public import FictionetLayerTcp.Groups.seq_CYCLE
+public import FictionetLayerTcp.Groups.seq_sub0
+public import FictionetLayerTcp.Groups.seq_HALF
+public import FictionetLayerTcp.Groups.seq_le32
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -39,13 +42,29 @@ def arrive.Conn.note_timestamp
     let position ← seq.lift_seq self.recv.next seg.seq
     if position <= self.last_ack_sent
     then
-      ok
-        {
-          self
-            with
-            ts_recent := value,
-            recv_cold := { self.recv_cold with ts_recent_at := self.now }
-        }
+      let b ← seq.le32 self.ts_recent value
+      if b
+      then
+        ok
+          {
+            self
+              with
+              ts_recent := value,
+              recv_cold := { self.recv_cold with ts_recent_at := self.now }
+          }
+      else
+        let i ← seq.sub0 self.now self.recv_cold.ts_recent_at
+        let i1 ← arrive.TS_IDLE_LIMIT_MS
+        if i > i1
+        then
+          ok
+            {
+              self
+                with
+                ts_recent := value,
+                recv_cold := { self.recv_cold with ts_recent_at := self.now }
+            }
+        else ok self
     else ok self
 
 end fictionet_layer_tcp

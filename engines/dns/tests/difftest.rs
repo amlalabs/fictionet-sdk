@@ -81,6 +81,7 @@ fn query(engine: &mut Engine) -> (Route, u16, Question, Option<u16>) {
             id,
             question,
             opt,
+            ..
         }) => (route, id, question, opt),
         _ => panic!("expected a query"),
     }

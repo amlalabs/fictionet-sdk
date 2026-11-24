@@ -26,6 +26,8 @@ structure conn.RetransLimits where
   r2_ms : Std.U64
   r2_syn_ms : Std.U64
   una_since : Std.U64
+  probe_since : Std.U64
+  probe_seen : Bool
   r1_advised : Bool
   negative_advice_owed : Bool
 

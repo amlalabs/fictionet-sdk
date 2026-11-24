@@ -448,7 +448,10 @@ fn test_fin_wait_1_retransmit_reset_after_ack() {
 /// smoltcp's `test_fast_retransmit_after_triple_duplicate_ack`, with an
 /// SMSS of 3: the initial window is four segments, the third duplicate ACK
 /// resends the first alone (RFC 5681 section 3.2, step 3), and the window
-/// inflated to ssthresh + 3 SMSS lets one new segment go (step 5).
+/// inflated to ssthresh + 3 SMSS lets one new segment go (step 5). Under
+/// RFC 5681 section 4.3, at most half the outstanding segments (4 / 2 = 2)
+/// may be sent per RTT during loss recovery, so a fourth duplicate ACK
+/// inflates cwnd while holding `FFF` until the recovery ACK arrives.
 #[test]
 fn test_fast_retransmit_after_triple_duplicate_ack() {
     let mut s = established_mss(3, 64, 64);
@@ -490,9 +493,14 @@ fn test_fast_retransmit_after_triple_duplicate_ack() {
         s.send(time, &ack(0, 256));
     }
     recv(&mut s, 1100, &[text(0, b"aaa"), text(12, b"eee")]);
-    // A fourth duplicate inflates cwnd by one segment more.
+    // A fourth duplicate inflates cwnd by one segment more, but RFC 5681
+    // section 4.3 caps recovery to e.segments / 2 = 2 segments per RTT.
+    let cwnd_before = s.conn.congestion.cwnd;
     s.send(1102, &ack(0, 256));
-    recv(&mut s, 1110, &[text(15, b"FFF")]);
+    assert_eq!(s.conn.congestion.cwnd, cwnd_before + 3);
+    recv_nothing(&mut s, 1110);
+    s.send(1115, &ack(15, 256));
+    recv(&mut s, 1116, &[text(15, b"FFF")]);
     s.send(1120, &ack(18, 256));
     assert_eq!(s.send_queue(), 0);
 }

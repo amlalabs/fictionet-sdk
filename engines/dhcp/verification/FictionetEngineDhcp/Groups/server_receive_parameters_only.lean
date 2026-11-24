@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_config_Authority
 public import FictionetEngineDhcp.Groups.server_Link
-public import FictionetEngineDhcp.Groups.server_Key
 public import FictionetEngineDhcp.Groups.server_Stored
+public import FictionetEngineDhcp.Groups.server_Key
 public import FictionetEngineDhcp.Groups.server_LeaseState
 public import FictionetEngineDhcp.Groups.server_request_Octets
 public import FictionetEngineDhcp.Groups.server_config_on_pool
@@ -37,8 +37,8 @@ namespace fictionet_engine_dhcp
     Source: 'engines/dhcp/src/server/receive.rs' -/
 def server.receive.parameters_only
   (config : server.config.Config) (request : server.request.Request)
-  (pool : Std.Usize) (key : server.Key) (binding : server.Params)
-  (out : Slice Std.U8) :
+  (joined : Slice Std.U8) (pool : Std.Usize) (key : server.Key)
+  (binding : server.Params) (out : Slice Std.U8) :
   Result ((Option (Std.Usize × server.Dest)) × (Slice Std.U8))
   := do
   let p ← Slice.index_usize config.pools pool
@@ -48,18 +48,19 @@ def server.receive.parameters_only
   if b
   then
     let (b1, draft2) ←
-      server.reply.closing draft1 request server.reply.Answer.Inform
+      server.reply.closing draft1 request joined server.reply.Answer.Inform
     if b1
     then
       let (b2, draft3) ←
-        server.select.parameters draft2 { config, pool, key, request, binding }
+        server.select.parameters draft2
+          { config, pool, key, request, joined, binding }
       if b2
       then
         let fixed ←
           server.reply.fixed config request server.reply.Answer.Inform 0#u32
         let (o, _, out1) ←
-          server.reply.encode config request server.reply.Answer.Inform fixed
-            draft3 out
+          server.reply.encode config request joined server.reply.Answer.Inform
+            fixed draft3 out
         match o with
         | none => ok (none, out1)
         | some n =>
@@ -71,14 +72,15 @@ def server.receive.parameters_only
     else ok (none, out)
   else ok (none, out)
 
-/-- [fictionet_engine_dhcp::server::notice::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined>}::inform]:
+/-- [fictionet_engine_dhcp::server::notice::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Joined>}::inform]:
     Source: 'engines/dhcp/src/server/notice.rs' -/
 def server.notice.Server.inform
   {M : Type _} {Clause0_Bindings : Type _} {Clause0_Offers : Type _}
-  {Clause0_Declined : Type _} (MemoryInst : server.Memory M Clause0_Bindings
-  Clause0_Offers Clause0_Declined)
-  (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined)
-  (request : server.request.Request) (out : Slice Std.U8) :
+  {Clause0_Declined : Type _} {Clause0_Joined : Type _} (MemoryInst :
+  server.Memory M Clause0_Bindings Clause0_Offers Clause0_Declined
+  Clause0_Joined)
+  (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined
+  Clause0_Joined) (request : server.request.Request) (out : Slice Std.U8) :
   Result (server.Outcome × (Slice Std.U8))
   := do
   if request.header.ciaddr = 0#u32
@@ -88,14 +90,20 @@ def server.notice.Server.inform
     match o with
     | none => ok (server.Outcome.Silent, out)
     | some p =>
-      let key ← server.request.Request.key request
-      let (o1, out1) ←
-        server.receive.parameters_only self.config request p key
-          server.Params.EMPTY out
-      match o1 with
-      | none => ok (server.Outcome.Silent, out1)
-      | some p1 =>
-        let (length, dest) := p1
-        ok (server.Outcome.Reply length dest, out1)
+      if request.client_id.length > self.config.client_id_bytes_max
+      then ok (server.Outcome.Refused, out)
+      else
+        let joined ←
+          MemoryInst.coreconvertAsRefSelf_JoinedSliceU8Inst.as_ref
+            self.arenas.joined
+        let key ← server.request.Request.key request joined
+        let (o1, out1) ←
+          server.receive.parameters_only self.config request joined p key
+            server.Params.EMPTY out
+        match o1 with
+        | none => ok (server.Outcome.Silent, out1)
+        | some p1 =>
+          let (length, dest) := p1
+          ok (server.Outcome.Reply length dest, out1)
 
 end fictionet_engine_dhcp
