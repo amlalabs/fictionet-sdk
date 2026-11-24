@@ -24,4 +24,62 @@ namespace fictionet_pz
 @[reducible]
 def SizeError := Unit
 
+/-- [fictionet_pz::{impl core::clone::Clone for fictionet_pz::SizeError}::clone]:
+    Source: 'pz/src/lib.rs'
+    Visibility: public -/
+def SizeError.Insts.CoreCloneClone.clone
+  (self : SizeError) : Result SizeError := do
+  ok self
+
+/-- Trait implementation: [fictionet_pz::{impl core::clone::Clone for fictionet_pz::SizeError}]
+    Source: 'pz/src/lib.rs' -/
+@[reducible]
+def SizeError.Insts.CoreCloneClone : core.clone.Clone SizeError := {
+  clone := SizeError.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_pz::{impl core::marker::Copy for fictionet_pz::SizeError}]
+    Source: 'pz/src/lib.rs' -/
+@[reducible]
+def SizeError.Insts.CoreMarkerCopy : core.marker.Copy SizeError := {
+  cloneInst := SizeError.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_pz::{impl core::marker::StructuralPartialEq for fictionet_pz::SizeError}]
+    Source: 'pz/src/lib.rs' -/
+@[reducible]
+def SizeError.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq SizeError := {
+}
+
+/-- [fictionet_pz::{impl core::cmp::PartialEq<fictionet_pz::SizeError> for fictionet_pz::SizeError}::eq]:
+    Source: 'pz/src/lib.rs'
+    Visibility: public -/
+def SizeError.Insts.CoreCmpPartialEqSizeError.eq
+  (self : SizeError) (other : SizeError) : Result Bool := do
+  ok true
+
+/-- Trait implementation: [fictionet_pz::{impl core::cmp::PartialEq<fictionet_pz::SizeError> for fictionet_pz::SizeError}]
+    Source: 'pz/src/lib.rs' -/
+@[reducible]
+def SizeError.Insts.CoreCmpPartialEqSizeError : core.cmp.PartialEq SizeError
+  SizeError := {
+  eq := SizeError.Insts.CoreCmpPartialEqSizeError.eq
+}
+
+/-- [fictionet_pz::{impl core::cmp::Eq for fictionet_pz::SizeError}::assert_fields_are_eq]:
+    Source: 'pz/src/lib.rs'
+    Visibility: public -/
+def SizeError.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : SizeError) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_pz::{impl core::cmp::Eq for fictionet_pz::SizeError}]
+    Source: 'pz/src/lib.rs' -/
+@[reducible]
+def SizeError.Insts.CoreCmpEq : core.cmp.Eq SizeError := {
+  partialEqInst := SizeError.Insts.CoreCmpPartialEqSizeError
+  assert_fields_are_eq := SizeError.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
 end fictionet_pz

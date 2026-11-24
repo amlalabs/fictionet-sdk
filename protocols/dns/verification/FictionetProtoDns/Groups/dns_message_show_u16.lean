@@ -5,7 +5,6 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.view_Name
 public import FictionetCodec.Groups.view_Value
 public import FictionetPz.Groups.byteorder_U16
-public import FictionetPz.Groups.byteorder_U16_get
 public import FictionetProtoDns.Groups.dns_message_Header
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

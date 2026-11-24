@@ -187,19 +187,249 @@ theorem u64_set_bits_spec (x : fictionet_pz.byteorder.U64) (s : Std.U32) (m v : 
     rw [hb]
     exact setBits_other _ _ _ _ _ hm t u hd
 
+/-! ## A bit field inside one octet
+
+`octet_bits` reads bits `s .. s + w` of one octet. As a bit field of the
+whole number it is bits `8 k + s ..` of it, where `k` octets lie below it. -/
+
+/-- The number a run of octets gives: the bits `s .. s + w` of the octet `q`,
+with `k` octets below it and any above, are bits `8 k + s ..` of the number. -/
+theorem octet_nat (hi q lo k s w : Nat) (hlo : lo < 256 ^ k) (hsw : s + w ≤ 8) :
+    (hi * 256 ^ (k + 1) + q * 256 ^ k + lo) / 2 ^ (8 * k + s) % 2 ^ w = q / 2 ^ s % 2 ^ w := by
+  have h256 : (256 : Nat) ^ k = 2 ^ (8 * k) := by
+    rw [show (256 : Nat) = 2 ^ 8 by norm_num, ← pow_mul, mul_comm]
+  have hpos : 0 < 256 ^ k := by positivity
+  have e1 : (hi * 256 ^ (k + 1) + q * 256 ^ k + lo) / 256 ^ k = hi * 256 + q := by
+    have : hi * 256 ^ (k + 1) + q * 256 ^ k + lo = lo + (hi * 256 + q) * 256 ^ k := by ring
+    rw [this, Nat.add_mul_div_right _ _ hpos, Nat.div_eq_of_lt hlo]; simp
+  have e2 : (hi * 256 ^ (k + 1) + q * 256 ^ k + lo) / 2 ^ (8 * k + s) = (hi * 256 + q) / 2 ^ s := by
+    rw [show 2 ^ (8 * k + s) = 256 ^ k * 2 ^ s by rw [pow_add, h256], ← Nat.div_div_eq_div_mul, e1]
+  rw [e2]
+  have h8 : (256 : Nat) = 2 ^ s * 2 ^ (8 - s) := by
+    rw [← pow_add, show s + (8 - s) = 8 by omega]; norm_num
+  have e3 : (hi * 256 + q) / 2 ^ s = q / 2 ^ s + hi * 2 ^ (8 - s) := by
+    have : hi * 256 + q = q + (hi * 2 ^ (8 - s)) * 2 ^ s := by rw [h8]; ring
+    rw [this, Nat.add_mul_div_right _ _ (by positivity)]
+  rw [e3]
+  have e4 : hi * 2 ^ (8 - s) = (hi * 2 ^ (8 - s - w)) * 2 ^ w := by
+    rw [mul_assoc, ← pow_add, show 8 - s - w + w = 8 - s by omega]
+  rw [e4]
+  simp [Nat.add_mod]
+
+/-- A 16-bit array is its two octets. -/
+theorem arr2_val (x : Std.Array U8 2#usize) : x.val = [x.val[0]!, x.val[1]!] := by
+  have h : x.val.length = 2 := by simp
+  rcases hl : x.val with _ | ⟨a, _ | ⟨b, _ | ⟨c, l⟩⟩⟩ <;> simp [hl] at h ⊢
+
+/-- The number a 16-bit array gives, from its two octets. -/
+theorem be16_get (x : Std.Array U8 2#usize) :
+    (core.num.U16.from_be_bytes x).val = x.val[0]!.val * 256 + x.val[1]!.val := by
+  have hx : x = Std.Array.make 2#usize [x.val[0]!, x.val[1]!] := by
+    apply Std.Array.ext
+    rw [Std.Array.make_val]
+    exact arr2_val x
+  conv_lhs => rw [hx]
+  exact be16_val _ _
+
+/-- `U16::octet_bits`: bits `s .. s + w` of octet `i` are bits `8 (1 - i) + s ..`
+of the number. -/
+theorem u16_octet_bits_spec (x : fictionet_pz.byteorder.U16) (i : Std.Usize) (s : Std.U32)
+    (m : Std.U8) (w : Nat) (hi : i.val < 2) (hs8 : s.val < 8) (hsw : s.val + w ≤ 8)
+    (hm : m.val = 2 ^ w - 1) :
+    fictionet_pz.byteorder.U16.octet_bits x i s m ⦃ r =>
+      r.val = (core.num.U16.from_be_bytes x).val / 2 ^ (8 * (1 - i.val) + s.val) % 2 ^ w ⦄ := by
+  unfold fictionet_pz.byteorder.U16.octet_bits
+  rw [arr_index x i (by simpa using hi)]
+  simp only [bind_ok]
+  step as ⟨i1, h1, h2⟩
+  show (i1.bv &&& m.bv).toNat = _
+  have hk := bits_toNat (x.val[i.val]!).bv m.bv s.val w hm
+  rw [← h2] at hk
+  rw [hk, be16_get]
+  have hb0 : x.val[0]!.val < 256 := x.val[0]!.hBounds
+  have hb1 : x.val[1]!.val < 256 := x.val[1]!.hBounds
+  have h01 : i.val = 0 ∨ i.val = 1 := by omega
+  rcases h01 with h | h
+  · rw [h]
+    have := octet_nat 0 (x.val[0]!.val) (x.val[1]!.val) 1 s.val w (by simpa using hb1) hsw
+    simpa using this.symm
+  · rw [h]
+    have := octet_nat (x.val[0]!.val) (x.val[1]!.val) 0 0 s.val w (by simp) hsw
+    simpa using this.symm
+
+/-- A 32-bit array is its octets. -/
+theorem arr4_val (x : Std.Array U8 4#usize) : x.val = [x.val[0]!, x.val[1]!, x.val[2]!, x.val[3]!] := by
+  have h : x.val.length = 4 := by simp
+  rcases hl : x.val with _ | ⟨a0, _ | ⟨a1, _ | ⟨a2, _ | ⟨a3, ⟨a4, l⟩⟩⟩⟩⟩ <;> simp [hl] at h ⊢
+
+/-- The number a 32-bit array gives, from its octets. -/
+theorem be32_get (x : Std.Array U8 4#usize) :
+    (core.num.U32.from_be_bytes x).val = (((x.val[0]!.val * 256 + x.val[1]!.val) * 256 + x.val[2]!.val) * 256 + x.val[3]!.val) := by
+  have hx : x = Std.Array.make 4#usize [x.val[0]!, x.val[1]!, x.val[2]!, x.val[3]!] := by
+    apply Std.Array.ext
+    rw [Std.Array.make_val]
+    exact arr4_val x
+  conv_lhs => rw [hx]
+  have := be32_val x.val[0]! x.val[1]! x.val[2]! x.val[3]!
+  simpa using this
+
+/-- `U32::octet_bits`: bits `s .. s + w` of octet `i` are bits `8 (3 - i) + s ..`
+of the number. -/
+theorem u32_octet_bits_spec (x : fictionet_pz.byteorder.U32) (i : Std.Usize) (s : Std.U32)
+    (m : Std.U8) (w : Nat) (hi : i.val < 4) (hs8 : s.val < 8) (hsw : s.val + w ≤ 8)
+    (hm : m.val = 2 ^ w - 1) :
+    fictionet_pz.byteorder.U32.octet_bits x i s m ⦃ r =>
+      r.val = (core.num.U32.from_be_bytes x).val / 2 ^ (8 * (3 - i.val) + s.val) % 2 ^ w ⦄ := by
+  unfold fictionet_pz.byteorder.U32.octet_bits
+  rw [arr_index x i (by simpa using hi)]
+  simp only [bind_ok]
+  step as ⟨i1, h1, h2⟩
+  show (i1.bv &&& m.bv).toNat = _
+  have hk := bits_toNat (x.val[i.val]!).bv m.bv s.val w hm
+  rw [← h2] at hk
+  rw [hk, be32_get]
+  have hb0 : x.val[0]!.val < 256 := x.val[0]!.hBounds
+  have hb1 : x.val[1]!.val < 256 := x.val[1]!.hBounds
+  have hb2 : x.val[2]!.val < 256 := x.val[2]!.hBounds
+  have hb3 : x.val[3]!.val < 256 := x.val[3]!.hBounds
+  have hcase : i.val = 0 ∨ i.val = 1 ∨ i.val = 2 ∨ i.val = 3 := by omega
+  rcases hcase with h | h | h | h
+  · rw [h]
+    have := octet_nat 0 x.val[0]!.val ((x.val[1]!.val * 256 + x.val[2]!.val) * 256 + x.val[3]!.val) 3 s.val w (by simp only [Nat.reducePow]; omega) hsw
+    have e : 0 * 256 ^ (3 + 1) + x.val[0]!.val * 256 ^ 3 + ((x.val[1]!.val * 256 + x.val[2]!.val) * 256 + x.val[3]!.val) = (((x.val[0]!.val * 256 + x.val[1]!.val) * 256 + x.val[2]!.val) * 256 + x.val[3]!.val) := by
+      norm_num; ring
+    rw [e] at this
+    simpa using this.symm
+  · rw [h]
+    have := octet_nat x.val[0]!.val x.val[1]!.val (x.val[2]!.val * 256 + x.val[3]!.val) 2 s.val w (by simp only [Nat.reducePow]; omega) hsw
+    have e : x.val[0]!.val * 256 ^ (2 + 1) + x.val[1]!.val * 256 ^ 2 + (x.val[2]!.val * 256 + x.val[3]!.val) = (((x.val[0]!.val * 256 + x.val[1]!.val) * 256 + x.val[2]!.val) * 256 + x.val[3]!.val) := by
+      norm_num; ring
+    rw [e] at this
+    simpa using this.symm
+  · rw [h]
+    have := octet_nat (x.val[0]!.val * 256 + x.val[1]!.val) x.val[2]!.val x.val[3]!.val 1 s.val w (by simp only [Nat.reducePow]; omega) hsw
+    have e : (x.val[0]!.val * 256 + x.val[1]!.val) * 256 ^ (1 + 1) + x.val[2]!.val * 256 ^ 1 + x.val[3]!.val = (((x.val[0]!.val * 256 + x.val[1]!.val) * 256 + x.val[2]!.val) * 256 + x.val[3]!.val) := by
+      norm_num; ring
+    rw [e] at this
+    simpa using this.symm
+  · rw [h]
+    have := octet_nat ((x.val[0]!.val * 256 + x.val[1]!.val) * 256 + x.val[2]!.val) x.val[3]!.val 0 0 s.val w (by simp only [Nat.reducePow]; omega) hsw
+    have e : ((x.val[0]!.val * 256 + x.val[1]!.val) * 256 + x.val[2]!.val) * 256 ^ (0 + 1) + x.val[3]!.val * 256 ^ 0 + 0 = (((x.val[0]!.val * 256 + x.val[1]!.val) * 256 + x.val[2]!.val) * 256 + x.val[3]!.val) := by
+      norm_num
+    rw [e] at this
+    simpa using this.symm
+
+/-- A 64-bit array is its octets. -/
+theorem arr8_val (x : Std.Array U8 8#usize) : x.val = [x.val[0]!, x.val[1]!, x.val[2]!, x.val[3]!, x.val[4]!, x.val[5]!, x.val[6]!, x.val[7]!] := by
+  have h : x.val.length = 8 := by simp
+  rcases hl : x.val with _ | ⟨a0, _ | ⟨a1, _ | ⟨a2, _ | ⟨a3, _ | ⟨a4, _ | ⟨a5, _ | ⟨a6, _ | ⟨a7, ⟨a8, l⟩⟩⟩⟩⟩⟩⟩⟩⟩ <;> simp [hl] at h ⊢
+
+/-- The number a 64-bit array gives, from its octets. -/
+theorem be64_get (x : Std.Array U8 8#usize) :
+    (core.num.U64.from_be_bytes x).val = (((((((x.val[0]!.val * 256 + x.val[1]!.val) * 256 + x.val[2]!.val) * 256 + x.val[3]!.val) * 256 + x.val[4]!.val) * 256 + x.val[5]!.val) * 256 + x.val[6]!.val) * 256 + x.val[7]!.val) := by
+  have hx : x = Std.Array.make 8#usize [x.val[0]!, x.val[1]!, x.val[2]!, x.val[3]!, x.val[4]!, x.val[5]!, x.val[6]!, x.val[7]!] := by
+    apply Std.Array.ext
+    rw [Std.Array.make_val]
+    exact arr8_val x
+  conv_lhs => rw [hx]
+  have := be64_val x.val[0]! x.val[1]! x.val[2]! x.val[3]! x.val[4]! x.val[5]! x.val[6]! x.val[7]!
+  simpa using this
+
+/-- `U64::octet_bits`: bits `s .. s + w` of octet `i` are bits `8 (7 - i) + s ..`
+of the number. -/
+theorem u64_octet_bits_spec (x : fictionet_pz.byteorder.U64) (i : Std.Usize) (s : Std.U32)
+    (m : Std.U8) (w : Nat) (hi : i.val < 8) (hs8 : s.val < 8) (hsw : s.val + w ≤ 8)
+    (hm : m.val = 2 ^ w - 1) :
+    fictionet_pz.byteorder.U64.octet_bits x i s m ⦃ r =>
+      r.val = (core.num.U64.from_be_bytes x).val / 2 ^ (8 * (7 - i.val) + s.val) % 2 ^ w ⦄ := by
+  unfold fictionet_pz.byteorder.U64.octet_bits
+  rw [arr_index x i (by simpa using hi)]
+  simp only [bind_ok]
+  step as ⟨i1, h1, h2⟩
+  show (i1.bv &&& m.bv).toNat = _
+  have hk := bits_toNat (x.val[i.val]!).bv m.bv s.val w hm
+  rw [← h2] at hk
+  rw [hk, be64_get]
+  have hb0 : x.val[0]!.val < 256 := x.val[0]!.hBounds
+  have hb1 : x.val[1]!.val < 256 := x.val[1]!.hBounds
+  have hb2 : x.val[2]!.val < 256 := x.val[2]!.hBounds
+  have hb3 : x.val[3]!.val < 256 := x.val[3]!.hBounds
+  have hb4 : x.val[4]!.val < 256 := x.val[4]!.hBounds
+  have hb5 : x.val[5]!.val < 256 := x.val[5]!.hBounds
+  have hb6 : x.val[6]!.val < 256 := x.val[6]!.hBounds
+  have hb7 : x.val[7]!.val < 256 := x.val[7]!.hBounds
+  have hcase : i.val = 0 ∨ i.val = 1 ∨ i.val = 2 ∨ i.val = 3 ∨ i.val = 4 ∨ i.val = 5 ∨ i.val = 6 ∨ i.val = 7 := by omega
+  rcases hcase with h | h | h | h | h | h | h | h
+  · rw [h]
+    have := octet_nat 0 x.val[0]!.val ((((((x.val[1]!.val * 256 + x.val[2]!.val) * 256 + x.val[3]!.val) * 256 + x.val[4]!.val) * 256 + x.val[5]!.val) * 256 + x.val[6]!.val) * 256 + x.val[7]!.val) 7 s.val w (by simp only [Nat.reducePow]; omega) hsw
+    have e : 0 * 256 ^ (7 + 1) + x.val[0]!.val * 256 ^ 7 + ((((((x.val[1]!.val * 256 + x.val[2]!.val) * 256 + x.val[3]!.val) * 256 + x.val[4]!.val) * 256 + x.val[5]!.val) * 256 + x.val[6]!.val) * 256 + x.val[7]!.val) = (((((((x.val[0]!.val * 256 + x.val[1]!.val) * 256 + x.val[2]!.val) * 256 + x.val[3]!.val) * 256 + x.val[4]!.val) * 256 + x.val[5]!.val) * 256 + x.val[6]!.val) * 256 + x.val[7]!.val) := by
+      norm_num; ring
+    rw [e] at this
+    simpa using this.symm
+  · rw [h]
+    have := octet_nat x.val[0]!.val x.val[1]!.val (((((x.val[2]!.val * 256 + x.val[3]!.val) * 256 + x.val[4]!.val) * 256 + x.val[5]!.val) * 256 + x.val[6]!.val) * 256 + x.val[7]!.val) 6 s.val w (by simp only [Nat.reducePow]; omega) hsw
+    have e : x.val[0]!.val * 256 ^ (6 + 1) + x.val[1]!.val * 256 ^ 6 + (((((x.val[2]!.val * 256 + x.val[3]!.val) * 256 + x.val[4]!.val) * 256 + x.val[5]!.val) * 256 + x.val[6]!.val) * 256 + x.val[7]!.val) = (((((((x.val[0]!.val * 256 + x.val[1]!.val) * 256 + x.val[2]!.val) * 256 + x.val[3]!.val) * 256 + x.val[4]!.val) * 256 + x.val[5]!.val) * 256 + x.val[6]!.val) * 256 + x.val[7]!.val) := by
+      norm_num; ring
+    rw [e] at this
+    simpa using this.symm
+  · rw [h]
+    have := octet_nat (x.val[0]!.val * 256 + x.val[1]!.val) x.val[2]!.val ((((x.val[3]!.val * 256 + x.val[4]!.val) * 256 + x.val[5]!.val) * 256 + x.val[6]!.val) * 256 + x.val[7]!.val) 5 s.val w (by simp only [Nat.reducePow]; omega) hsw
+    have e : (x.val[0]!.val * 256 + x.val[1]!.val) * 256 ^ (5 + 1) + x.val[2]!.val * 256 ^ 5 + ((((x.val[3]!.val * 256 + x.val[4]!.val) * 256 + x.val[5]!.val) * 256 + x.val[6]!.val) * 256 + x.val[7]!.val) = (((((((x.val[0]!.val * 256 + x.val[1]!.val) * 256 + x.val[2]!.val) * 256 + x.val[3]!.val) * 256 + x.val[4]!.val) * 256 + x.val[5]!.val) * 256 + x.val[6]!.val) * 256 + x.val[7]!.val) := by
+      norm_num; ring
+    rw [e] at this
+    simpa using this.symm
+  · rw [h]
+    have := octet_nat ((x.val[0]!.val * 256 + x.val[1]!.val) * 256 + x.val[2]!.val) x.val[3]!.val (((x.val[4]!.val * 256 + x.val[5]!.val) * 256 + x.val[6]!.val) * 256 + x.val[7]!.val) 4 s.val w (by simp only [Nat.reducePow]; omega) hsw
+    have e : ((x.val[0]!.val * 256 + x.val[1]!.val) * 256 + x.val[2]!.val) * 256 ^ (4 + 1) + x.val[3]!.val * 256 ^ 4 + (((x.val[4]!.val * 256 + x.val[5]!.val) * 256 + x.val[6]!.val) * 256 + x.val[7]!.val) = (((((((x.val[0]!.val * 256 + x.val[1]!.val) * 256 + x.val[2]!.val) * 256 + x.val[3]!.val) * 256 + x.val[4]!.val) * 256 + x.val[5]!.val) * 256 + x.val[6]!.val) * 256 + x.val[7]!.val) := by
+      norm_num; ring
+    rw [e] at this
+    simpa using this.symm
+  · rw [h]
+    have := octet_nat (((x.val[0]!.val * 256 + x.val[1]!.val) * 256 + x.val[2]!.val) * 256 + x.val[3]!.val) x.val[4]!.val ((x.val[5]!.val * 256 + x.val[6]!.val) * 256 + x.val[7]!.val) 3 s.val w (by simp only [Nat.reducePow]; omega) hsw
+    have e : (((x.val[0]!.val * 256 + x.val[1]!.val) * 256 + x.val[2]!.val) * 256 + x.val[3]!.val) * 256 ^ (3 + 1) + x.val[4]!.val * 256 ^ 3 + ((x.val[5]!.val * 256 + x.val[6]!.val) * 256 + x.val[7]!.val) = (((((((x.val[0]!.val * 256 + x.val[1]!.val) * 256 + x.val[2]!.val) * 256 + x.val[3]!.val) * 256 + x.val[4]!.val) * 256 + x.val[5]!.val) * 256 + x.val[6]!.val) * 256 + x.val[7]!.val) := by
+      norm_num; ring
+    rw [e] at this
+    simpa using this.symm
+  · rw [h]
+    have := octet_nat ((((x.val[0]!.val * 256 + x.val[1]!.val) * 256 + x.val[2]!.val) * 256 + x.val[3]!.val) * 256 + x.val[4]!.val) x.val[5]!.val (x.val[6]!.val * 256 + x.val[7]!.val) 2 s.val w (by simp only [Nat.reducePow]; omega) hsw
+    have e : ((((x.val[0]!.val * 256 + x.val[1]!.val) * 256 + x.val[2]!.val) * 256 + x.val[3]!.val) * 256 + x.val[4]!.val) * 256 ^ (2 + 1) + x.val[5]!.val * 256 ^ 2 + (x.val[6]!.val * 256 + x.val[7]!.val) = (((((((x.val[0]!.val * 256 + x.val[1]!.val) * 256 + x.val[2]!.val) * 256 + x.val[3]!.val) * 256 + x.val[4]!.val) * 256 + x.val[5]!.val) * 256 + x.val[6]!.val) * 256 + x.val[7]!.val) := by
+      norm_num; ring
+    rw [e] at this
+    simpa using this.symm
+  · rw [h]
+    have := octet_nat (((((x.val[0]!.val * 256 + x.val[1]!.val) * 256 + x.val[2]!.val) * 256 + x.val[3]!.val) * 256 + x.val[4]!.val) * 256 + x.val[5]!.val) x.val[6]!.val x.val[7]!.val 1 s.val w (by simp only [Nat.reducePow]; omega) hsw
+    have e : (((((x.val[0]!.val * 256 + x.val[1]!.val) * 256 + x.val[2]!.val) * 256 + x.val[3]!.val) * 256 + x.val[4]!.val) * 256 + x.val[5]!.val) * 256 ^ (1 + 1) + x.val[6]!.val * 256 ^ 1 + x.val[7]!.val = (((((((x.val[0]!.val * 256 + x.val[1]!.val) * 256 + x.val[2]!.val) * 256 + x.val[3]!.val) * 256 + x.val[4]!.val) * 256 + x.val[5]!.val) * 256 + x.val[6]!.val) * 256 + x.val[7]!.val) := by
+      norm_num; ring
+    rw [e] at this
+    simpa using this.symm
+  · rw [h]
+    have := octet_nat ((((((x.val[0]!.val * 256 + x.val[1]!.val) * 256 + x.val[2]!.val) * 256 + x.val[3]!.val) * 256 + x.val[4]!.val) * 256 + x.val[5]!.val) * 256 + x.val[6]!.val) x.val[7]!.val 0 0 s.val w (by simp only [Nat.reducePow]; omega) hsw
+    have e : ((((((x.val[0]!.val * 256 + x.val[1]!.val) * 256 + x.val[2]!.val) * 256 + x.val[3]!.val) * 256 + x.val[4]!.val) * 256 + x.val[5]!.val) * 256 + x.val[6]!.val) * 256 ^ (0 + 1) + x.val[7]!.val * 256 ^ 0 + 0 = (((((((x.val[0]!.val * 256 + x.val[1]!.val) * 256 + x.val[2]!.val) * 256 + x.val[3]!.val) * 256 + x.val[4]!.val) * 256 + x.val[5]!.val) * 256 + x.val[6]!.val) * 256 + x.val[7]!.val) := by
+      norm_num
+    rw [e] at this
+    simpa using this.symm
+
 /-- A derived getter against its theorem: one `bits`, then the narrowing
-cast, which keeps the value since it has `w` bits. -/
+cast, which keeps the value since it has `w` bits; or, for a bit field inside
+one octet, one `octet_bits`. -/
 macro "pz_bits " w:num : tactic => `(tactic| (
   first
-  | step with Pz.u16_bits_spec (w := $w) as ⟨r, hr⟩
-  | step with Pz.u32_bits_spec (w := $w) as ⟨r, hr⟩
-  | step with Pz.u64_bits_spec (w := $w) as ⟨r, hr⟩
-  first
-  | simpa using hr
-  | (have hlt : r.val < 2 ^ $w := by rw [hr]; exact Nat.mod_lt _ (by positivity)
-     simp only [UScalar.cast_val_eq, UScalarTy.numBits]
-     rw [Nat.mod_eq_of_lt (by omega)]
-     simpa using hr)))
+  | (step with Pz.u16_octet_bits_spec (w := $w) as ⟨r, hr⟩
+     simpa using hr)
+  | (step with Pz.u32_octet_bits_spec (w := $w) as ⟨r, hr⟩
+     simpa using hr)
+  | (step with Pz.u64_octet_bits_spec (w := $w) as ⟨r, hr⟩
+     simpa using hr)
+  | (first
+       | step with Pz.u16_bits_spec (w := $w) as ⟨r, hr⟩
+       | step with Pz.u32_bits_spec (w := $w) as ⟨r, hr⟩
+       | step with Pz.u64_bits_spec (w := $w) as ⟨r, hr⟩
+     first
+       | simpa using hr
+       | (have hlt : r.val < 2 ^ $w := by rw [hr]; exact Nat.mod_lt _ (by positivity)
+          simp only [UScalar.cast_val_eq, UScalarTy.numBits]
+          rw [Nat.mod_eq_of_lt (by omega)]
+          simpa using hr))))
 
 /-- A derived setter against its theorem: the widening cast keeps the value,
 then one `set_bits`. -/
