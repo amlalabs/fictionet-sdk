@@ -414,3 +414,339 @@ B3 (every configuration): the constructor's argument 9#u16 is not a binder, so i
 #stack_shape one_port (starts := QuietStackExample.quiet_starts_port9)
 
 end QuietStackAcceptance
+
+/-! # `#stack_shape_report` on the Discard example and on a fixture reading
+
+The report (checks C5, C6, C7, the readings' B3 and E; `RfcAcceptance.lean`,
+"The shape report") prints and fails no build. Here `#guard_msgs` pins what
+it prints, so each check is shown to flag what it must and to accept a
+correct tag.
+
+The Discard example's reading takes a record from below and gives nothing
+(C5: RFC 863's service discards, and nothing tags it), has no `Due`, and its
+theorem `DiscardExample.recoverable` makes every log recoverable at every
+time (C6).
+
+The fixture `fxRfc` has one event of each kind the report reads:
+* `data … none` takes a datagram and drops it with no tag (C5 untagged);
+* `junk` is a discard tagged with a quoted permission its step reaches and a
+  negative witness (C5 tagged);
+* `quiet` is tagged with a predicate that has no quote, which its step
+  does not reach (C5 tag fails);
+* `flush` is a drain, tagged on its negative witness (C7 tagged);
+* `expire` takes nothing from either neighbour, has no tag, and
+  `fx_expire_finishes` finishes a log with it (C7: finishes logs, no
+  trigger);
+* `pick` takes a function the log picks (C7 free choice);
+* `fxReading` fixes two fields of the configuration: `strict`, tagged
+  `rfc_must true` and given `false` (B3 breaks its tag), and `echo`, tagged
+  `rfc_must true` and given `true`; `limit` is tagged `rfc_from_config` and
+  is a binder.
+`fxTimed` states a deadline (`Due`), and `fx_timed_can_miss` is the
+witness that it binds (C6). `fxUnhurried` has no deadline by a tagged,
+quoted definition (C6 accepts it). -/
+
+namespace ShapeReportFixture
+
+open Machines
+
+/-- The fixture's events. -/
+inductive Fx where
+  /-- A datagram from below, handed up as `out`, or dropped. -/
+  | data (b : Nat) (out : Option Nat)
+  /-- A datagram of the wrong version, discarded. -/
+  | junk (b : Nat)
+  /-- A datagram dropped. -/
+  | quiet (b : Nat)
+  /-- One unit of the backlog drained. -/
+  | flush (t : Nat)
+  /-- The backlog cleared. -/
+  | expire (t : Nat)
+  /-- The backlog set by a function the event carries. -/
+  | pick (f : Nat → Nat)
+
+/-- The fixture's configuration. -/
+structure FxCfg where
+  limit : Nat
+  echo : Bool
+  strict : Bool
+  /-- Whether to delay the acknowledgement of a datagram.
+
+  RFC text (verbatim):
+  RFC 1122 4.2.3.2:
+    A TCP SHOULD implement a delayed ACK, but an ACK should not
+    be excessively delayed
+  -/
+  delayAck : Bool
+  /-- A field no tag names. -/
+  ttl : Nat
+
+/-- A datagram whose version is not 4 may be dropped.
+
+RFC text (verbatim):
+RFC 1122 3.2.1.1:
+  A datagram whose version number is not 4 MUST be silently
+  discarded.
+-/
+def FxWrongVersion (b : Nat) : Prop := b ≠ 4
+
+/-- A permission with no RFC text. -/
+def FxQuiet (b : Nat) : Prop := b = 0
+
+/-- The fixture's steps, over the backlog. -/
+def fxStep (c : FxCfg) : Nat → Fx → Nat → Prop
+  | q, .data b out, q' => (out = some b ∨ (out = none ∧ c.limit < b)) ∧ q' = q + 1
+  | q, .junk b, q' => FxWrongVersion b ∧ q' = q
+  | q, .quiet _, q' => q' = q
+  | q, .flush _, q' => 0 < q ∧ q' = q - 1
+  | _, .expire _, q' => q' = 0
+  | q, .pick f, q' => q' = f q
+
+/-- The fixture read as an `Rfc`: datagrams from below, handed up. -/
+def fxRfc (c : FxCfg) : Rfc Fx Nat Nat Unit Unit :=
+  Rfc.ofSteps (· = 0) (fxStep c) (· = 0)
+    (fun
+      | .data b _ | .junk b | .quiet b => [b]
+      | _ => [])
+    (fun _ => [])
+    (fun
+      | .data _ out => out.toList
+      | _ => [])
+    (fun _ => [])
+    (fun
+      | .flush t | .expire t => some t
+      | _ => none)
+
+/-- The fixture for any limit, `echo` and `strict` fixed. -/
+def fxReading (limit : Nat) : Rfc Fx Nat Nat Unit Unit := fxRfc ⟨limit, true, false, true, 64⟩
+
+attribute [rfc_from_config] FxCfg.limit
+attribute [rfc_must true] FxCfg.echo
+attribute [rfc_must true] FxCfg.strict
+
+/-- The reading delays acknowledgements, as the code does. -/
+@[rfc_optional FxCfg.delayAck]
+theorem fx_delays_acks (limit : Nat) : (⟨limit, true, false, true, 64⟩ : FxCfg).delayAck = true :=
+  rfl
+
+/-- The step never discards a version-4 datagram. -/
+@[rfc_discard FxWrongVersion Fx.junk]
+theorem fx_junk_keeps_v4 (c : FxCfg) (q q' : Nat) : ¬ fxStep c q (.junk 4) q' := by
+  simp [fxStep, FxWrongVersion]
+
+/-- A negative witness about a predicate the step never uses. -/
+@[rfc_discard FxQuiet Fx.quiet]
+theorem fx_quiet_one : ¬ FxQuiet 1 := by
+  simp [FxQuiet]
+
+/-- Nothing drains an empty backlog. -/
+@[rfc_trigger drain Fx.flush]
+theorem fx_flush_needs_backlog (c : FxCfg) (q' : Nat) : ¬ fxStep c 0 (.flush 0) q' := by
+  simp [fxStep]
+
+/-- `expire` finishes a log. -/
+theorem fx_expire_finishes (c : FxCfg) : (fxRfc c).Recoverable [.data 1 (some 1)] 0 :=
+  ⟨[.expire 0], fun e he => by simp at he; subst he; exact ⟨rfl, rfl⟩,
+    fun _ _ _ _ => Nat.zero_le _,
+    ⟨0, Rfc.Runs.snoc (log := [Fx.data 1 (some 1)])
+      (Rfc.Runs.snoc (log := []) (Rfc.Runs.nil rfl) ⟨Or.inl rfl, rfl⟩) rfl, rfl⟩⟩
+
+/-- The empty log is recoverable at every time. -/
+theorem fx_empty_recoverable (c : FxCfg) (t : Nat) : (fxRfc c).Recoverable [] t :=
+  Rfc.Recoverable.of_finished (r := fxRfc c) ⟨0, Rfc.Runs.nil rfl, rfl⟩ t
+
+/-- The fixture with a deadline: a log is finished only when it is empty,
+and anything logged is due by time 10. -/
+def fxTimed (c : FxCfg) : Rfc Fx Nat Nat Unit Unit :=
+  { fxRfc c with
+    Finished := fun l => l = []
+    Due := fun l t => l ≠ [] ∧ 10 ≤ t }
+
+/-- The deadline binds: a datagram handed up cannot be finished. -/
+theorem fx_timed_can_miss :
+    ∃ l t, (fxTimed ⟨0, true, true, true, 64⟩).Allowed l ∧ ¬ (fxTimed ⟨0, true, true, true, 64⟩).Recoverable l t := by
+  refine ⟨[.data 1 (some 1)], 0, ?_, ?_⟩
+  · show ∃ q, Rfc.Runs (· = 0) (fxStep ⟨0, true, true, true, 64⟩) [Fx.data 1 (some 1)] q
+    exact ⟨1, Rfc.Runs.snoc (log := []) (Rfc.Runs.nil rfl) ⟨Or.inl rfl, rfl⟩⟩
+  · rintro ⟨_, _, _, h⟩
+    simp [fxTimed] at h
+
+/-- No deadline: UDP sets none.
+
+RFC text (verbatim):
+RFC 1122 4.1.1:
+  The User Datagram Protocol UDP [UDP:1] offers only a minimal
+  transport service -- non-guaranteed datagram delivery -- and
+  gives applications direct access to the datagram service of the
+  IP layer.
+-/
+@[rfc_no_deadline]
+def fxNoDeadline (_ : List Fx) (_ : Nat) : Prop := False
+
+/-- The fixture with no deadline, by the tagged definition. -/
+def fxUnhurried (c : FxCfg) : Rfc Fx Nat Nat Unit Unit :=
+  { fxRfc c with Due := fxNoDeadline }
+
+end ShapeReportFixture
+
+/--
+info: #stack_shape_report DiscardExample.discard_meets_rfc (report only: nothing here fails a build)
+Rfc discardRfc:
+reading: DiscardExample.discardRfc; events Machines.Calls.Ev (8 constructors, 8 paths, 0 more the step rules out); no step relation (the step labels are left out)
+C5 (tagged discards): 3 untagged, 0 tagged, 0 failing tags
+C5 untagged discard: below takes an input from below and gives nothing up or down
+C5 untagged discard: unsent takes an input from below and gives nothing up or down
+C5 untagged discard: above takes an input from above and gives nothing up or down
+C6 (nonvacuous Due):
+C6 no deadline: Due is the default `fun _ _ => False`, so `MeetsRfc.prepare`'s `¬ Due` asks nothing
+C6 no witness: no theorem `∃ …, r.Allowed l ∧ ¬ r.Recoverable l t` for this reading, so no deadline is shown to bind
+C6 recoverable at every time: DiscardExample.recoverable states `Recoverable l t` with no hypothesis on t
+C7 (logs finished only by timer or drain events): 0 untagged events built by proofs of `Recoverable`, 5 other untagged, 0 tagged, 0 failing tags, 0 free-choice arguments
+C7 untagged: offered takes nothing from either neighbour
+C7 untagged: up takes nothing from either neighbour
+C7 untagged: down takes nothing from either neighbour
+C7 untagged: lost takes nothing from either neighbour
+C7 untagged: released takes nothing from either neighbour
+B3 (configuration in the readings): 0 fixed values of 0 fields and arguments, 0 breaking their tags
+E (configuration fields): 0 untagged, 0 tagged of 0 fields
+Reading Reading.id (Took (Slice U8) layer.NoUnit) (Told layer.NoUnit U64 layer.NoUnit) (Asked layer.NoUnit layer.NoUnit discard. …: B3 (structures the reading writes): 0 fixed fields
+-/
+#guard_msgs in
+#stack_shape_report DiscardExample.discard_meets_rfc
+
+/--
+info: #stack_shape_report ShapeReportFixture.fxReading (report only: nothing here fails a build)
+Rfc ShapeReportFixture.fxReading:
+reading: ShapeReportFixture.fxReading, ShapeReportFixture.fxRfc; events ShapeReportFixture.Fx (6 constructors, 7 paths, 0 more the step rules out); steps by Rfc.ofSteps
+C5 (tagged discards): 1 untagged, 1 tagged, 1 failing tags
+C5 untagged discard: data [out := none] takes an input from below and gives nothing up or down; the step changes the state
+C5 tagged: junk by ShapeReportFixture.fx_junk_keeps_v4 (ShapeReportFixture.FxWrongVersion)
+C5 tag fails: quiet by ShapeReportFixture.fx_quiet_one: ShapeReportFixture.FxQuiet's docstring has no `RFC text (verbatim):` quote; the step at quiet does not reach ShapeReportFixture.FxQuiet
+C6 (nonvacuous Due):
+C6 no deadline: Due is the default `fun _ _ => False`, so `MeetsRfc.prepare`'s `¬ Due` asks nothing
+C6 no witness: no theorem `∃ …, r.Allowed l ∧ ¬ r.Recoverable l t` for this reading, so no deadline is shown to bind
+C6 recoverable at every time: ShapeReportFixture.fx_empty_recoverable states `Recoverable l t` with no hypothesis on t
+C7 (logs finished only by timer or drain events): 1 untagged events built by proofs of `Recoverable`, 1 other untagged, 1 tagged, 0 failing tags, 1 free-choice arguments
+C7 finishes logs, no trigger: expire takes nothing from either neighbour; built in 1 proof of `Recoverable`: ShapeReportFixture.fx_expire_finishes
+C7 untagged: pick takes nothing from either neighbour
+C7 tagged drain: flush by ShapeReportFixture.fx_flush_needs_backlog
+C7 free choice: pick has the argument f : ℕ → ℕ, a function the log picks per event
+B3 (configuration in the readings): 4 fixed values of 5 fields and arguments, 1 breaking their tags
+B3 fixed: fxRfc c.echo := true [rfc_must]
+B3 fixed: fxRfc c.strict := false [rfc_must true, given another value]
+B3 fixed: fxRfc c.delayAck := true [rfc_optional (ShapeReportFixture.fx_delays_acks)]
+B3 fixed: fxRfc c.ttl := 64
+E (configuration fields): 1 untagged, 4 tagged of 5 fields
+E untagged: fxRfc c.ttl (fixed)
+-/
+#guard_msgs in
+#stack_shape_report ShapeReportFixture.fxReading
+
+/--
+info: #stack_shape_report ShapeReportFixture.fxTimed (report only: nothing here fails a build)
+Rfc ShapeReportFixture.fxTimed:
+reading: ShapeReportFixture.fxTimed; events ShapeReportFixture.Fx (6 constructors, 7 paths, 0 more the step rules out); steps by Rfc.ofSteps
+C5 (tagged discards): 1 untagged, 1 tagged, 1 failing tags
+C5 untagged discard: data [out := none] takes an input from below and gives nothing up or down; the step changes the state
+C5 tagged: junk by ShapeReportFixture.fx_junk_keeps_v4 (ShapeReportFixture.FxWrongVersion)
+C5 tag fails: quiet by ShapeReportFixture.fx_quiet_one: ShapeReportFixture.FxQuiet's docstring has no `RFC text (verbatim):` quote; the step at quiet does not reach ShapeReportFixture.FxQuiet
+C6 (nonvacuous Due):
+C6: Due is fun l t => l ≠ [] ∧ 10 ≤ t
+C6 witness: ShapeReportFixture.fx_timed_can_miss
+C7 (logs finished only by timer or drain events): 0 untagged events built by proofs of `Recoverable`, 2 other untagged, 1 tagged, 0 failing tags, 1 free-choice arguments
+C7 untagged: expire takes nothing from either neighbour
+C7 untagged: pick takes nothing from either neighbour
+C7 tagged drain: flush by ShapeReportFixture.fx_flush_needs_backlog
+C7 free choice: pick has the argument f : ℕ → ℕ, a function the log picks per event
+B3 (configuration in the readings): 0 fixed values of 0 fields and arguments, 0 breaking their tags
+E (configuration fields): 0 untagged, 0 tagged of 0 fields
+-/
+#guard_msgs in
+#stack_shape_report ShapeReportFixture.fxTimed
+
+/--
+info: #stack_shape_report ShapeReportFixture.fxUnhurried (report only: nothing here fails a build)
+Rfc ShapeReportFixture.fxUnhurried:
+reading: ShapeReportFixture.fxUnhurried; events ShapeReportFixture.Fx (6 constructors, 7 paths, 0 more the step rules out); steps by Rfc.ofSteps
+C5 (tagged discards): 1 untagged, 1 tagged, 1 failing tags
+C5 untagged discard: data [out := none] takes an input from below and gives nothing up or down; the step changes the state
+C5 tagged: junk by ShapeReportFixture.fx_junk_keeps_v4 (ShapeReportFixture.FxWrongVersion)
+C5 tag fails: quiet by ShapeReportFixture.fx_quiet_one: ShapeReportFixture.FxQuiet's docstring has no `RFC text (verbatim):` quote; the step at quiet does not reach ShapeReportFixture.FxQuiet
+C6 (nonvacuous Due):
+C6: Due is ShapeReportFixture.fxNoDeadline, no deadline by the RFC (tagged rfc_no_deadline, quoted)
+C6 no witness: no theorem `∃ …, r.Allowed l ∧ ¬ r.Recoverable l t` for this reading, so no deadline is shown to bind
+C7 (logs finished only by timer or drain events): 0 untagged events built by proofs of `Recoverable`, 2 other untagged, 1 tagged, 0 failing tags, 1 free-choice arguments
+C7 untagged: expire takes nothing from either neighbour
+C7 untagged: pick takes nothing from either neighbour
+C7 tagged drain: flush by ShapeReportFixture.fx_flush_needs_backlog
+C7 free choice: pick has the argument f : ℕ → ℕ, a function the log picks per event
+B3 (configuration in the readings): 0 fixed values of 0 fields and arguments, 0 breaking their tags
+E (configuration fields): 0 untagged, 0 tagged of 0 fields
+-/
+#guard_msgs in
+#stack_shape_report ShapeReportFixture.fxUnhurried
+
+/-! # Both kinds of `rfc_trigger` tag
+
+`TriggerFixture.trRfc` has two events that take nothing from either
+neighbour: `fire`, a timer's (it may happen only once the deadline in the
+state has passed), and `drain`, a drain's (it takes one unit of a backlog a
+triggered event left). Each is tagged with its kind on its negative
+witness, and the report names each with its own kind. -/
+
+namespace TriggerFixture
+
+open Machines
+
+/-- The fixture's state: a deadline and a backlog. -/
+structure TrState where
+  deadline : Nat
+  backlog : Nat
+
+/-- The fixture's events. -/
+inductive Tr where
+  /-- The timer runs out at `t`. -/
+  | fire (t : Nat)
+  /-- One unit of the backlog goes at `t`. -/
+  | drain (t : Nat)
+
+/-- The fixture's steps. -/
+def trStep : TrState → Tr → TrState → Prop
+  | q, .fire t, q' => q.deadline ≤ t ∧ q' = { q with backlog := q.backlog + 1 }
+  | q, .drain _, q' => 0 < q.backlog ∧ q' = { q with backlog := q.backlog - 1 }
+
+/-- The fixture read as an `Rfc`. -/
+def trRfc : Rfc Tr Unit Unit Unit Unit :=
+  Rfc.ofSteps (· = ⟨10, 0⟩) trStep (·.backlog = 0)
+    (fun _ => []) (fun _ => []) (fun _ => []) (fun _ => [])
+    (fun
+      | .fire t | .drain t => some t)
+
+/-- The timer does not run out before its deadline. -/
+@[rfc_trigger timer Tr.fire]
+theorem tr_fire_not_early (q' : TrState) : ¬ trStep ⟨10, 0⟩ (.fire 9) q' := by
+  simp [trStep]
+
+/-- Nothing drains an empty backlog. -/
+@[rfc_trigger drain Tr.drain]
+theorem tr_drain_needs_backlog (q' : TrState) : ¬ trStep ⟨10, 0⟩ (.drain 0) q' := by
+  simp [trStep]
+
+end TriggerFixture
+
+/--
+info: #stack_shape_report TriggerFixture.trRfc (report only: nothing here fails a build)
+Rfc TriggerFixture.trRfc:
+reading: TriggerFixture.trRfc; events TriggerFixture.Tr (2 constructors, 2 paths, 0 more the step rules out); steps by Rfc.ofSteps
+C5 (tagged discards): 0 untagged, 0 tagged, 0 failing tags
+C6 (nonvacuous Due):
+C6 no deadline: Due is the default `fun _ _ => False`, so `MeetsRfc.prepare`'s `¬ Due` asks nothing
+C6 no witness: no theorem `∃ …, r.Allowed l ∧ ¬ r.Recoverable l t` for this reading, so no deadline is shown to bind
+C7 (logs finished only by timer or drain events): 0 untagged events built by proofs of `Recoverable`, 0 other untagged, 2 tagged, 0 failing tags, 0 free-choice arguments
+C7 tagged timer: fire by TriggerFixture.tr_fire_not_early
+C7 tagged drain: drain by TriggerFixture.tr_drain_needs_backlog
+B3 (configuration in the readings): 0 fixed values of 0 fields and arguments, 0 breaking their tags
+E (configuration fields): 0 untagged, 0 tagged of 0 fields
+-/
+#guard_msgs in
+#stack_shape_report TriggerFixture.trRfc

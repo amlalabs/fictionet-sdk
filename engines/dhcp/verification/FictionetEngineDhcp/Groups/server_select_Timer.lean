@@ -36,7 +36,7 @@ def server.select.timer
   (ctx : server.select.Context) (code : Std.U8) (computed : Option Duration) :
   Result server.select.Timer
   := do
-  let requested ← server.request.Request.requests ctx.request code
+  let requested ← server.request.Request.requests ctx.request ctx.joined code
   let want ← server.select.choice ctx code
   match want with
   | server.select.Pick.Nothing =>

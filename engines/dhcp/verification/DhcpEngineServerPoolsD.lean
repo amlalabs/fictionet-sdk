@@ -211,6 +211,10 @@ theorem pools_sound_loop_true (pools : Slice server.config.Pool) :
       | true => simp at h
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte] at h
+        obtain ⟨b2, -, h⟩ := bind_eq_ok h
+        cases b2
+        case true => simp at h
+        simp only [Bool.false_eq_true, ↓reduceIte] at h
         obtain ⟨i2, hi2, hi2v⟩ := Library.ok_of_spec
           (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
         rw [hi2, bind_ok] at h

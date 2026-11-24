@@ -24,6 +24,7 @@ public import FictionetEngineDns.Groups.responder_store_Server_name_exists_loop
 public import FictionetEngineDns.Groups.responder_store_Server_owned_by
 public import FictionetEngineDns.Groups.responder_store_Server_cut_of_loop
 public import FictionetEngineDns.Groups.responder_store_Server_best_zone_loop
+public import FictionetEngineDns.Groups.responder_store_DS
 public import FictionetEngineDns.Groups.responder_resolve_Server_rrset_in_reply_loop
 public import FictionetEngineDns.Groups.responder_resolve_Server_negative
 public import FictionetEngineDns.Groups.responder_store_CNAME
@@ -31,6 +32,8 @@ public import FictionetEngineDns.Groups.responder_resolve_Server_add_once_loop
 public import FictionetEngineDns.Groups.responder_resolve_Server_additional
 public import FictionetEngineDns.Groups.responder_resolve_Server_wildcard_loop
 public import FictionetEngineDns.Groups.responder_resolve_Server_outside
+public import FictionetEngineDns.Groups.responder_resolve_Server_at_cut
+public import FictionetEngineDns.Groups.responder_store_Server_delegating_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -154,7 +157,10 @@ def responder.resolve.Server.one_name
           responder.resolve.Server.outside MemoryInst self reply «at»
         ok (core.result.Result.Ok responder.resolve.Step.Done, self1, reply1)
       else ok (core.result.Result.Ok responder.resolve.Step.Done, self, reply)
-    | some z =>
+    | some best =>
+      let z ←
+        responder.resolve.Server.ds_zone MemoryInst self best reply.qtype
+          «at»
       let o ← responder.store.Server.cut_of MemoryInst self z s «at»
       match o with
       | none =>
@@ -196,18 +202,28 @@ def responder.resolve.Server.one_name
               responder.resolve.Server.dname MemoryInst self
                 { reply with aa := b1 } d «at» len
       | some cut =>
-        let (r, self1, reply1) ←
-          responder.resolve.Server.referral MemoryInst self reply z cut
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue _ =>
-          ok (core.result.Result.Ok responder.resolve.Step.Done, self1, reply1)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              responder.resolve.Step (core.convert.FromSame
-              responder.resolve.Full) residual
-          ok (r1, self1, reply1)
+        let b1 ← responder.resolve.Server.at_cut MemoryInst self cut «at»
+        if (reply.qtype = responder.store.DS) && b1
+        then
+          let b2 ← if first
+                     then ok true
+                     else ok reply.aa
+          responder.resolve.Server.node MemoryInst self { reply with aa := b2 }
+            z «at» len
+        else
+          let (r, self1, reply1) ←
+            responder.resolve.Server.referral MemoryInst self reply z cut
+          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+          match cf with
+          | core.ops.control_flow.ControlFlow.Continue _ =>
+            ok (core.result.Result.Ok responder.resolve.Step.Done, self1,
+              reply1)
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r1 ←
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                responder.resolve.Step (core.convert.FromSame
+                responder.resolve.Full) residual
+            ok (r1, self1, reply1)
 
 /-- [fictionet_engine_dns::responder::resolve::{fictionet_engine_dns::responder::Server<M, Clause0_Zones, Clause0_Records, Clause0_Blocked, Clause0_Octets, Clause0_Stage, Clause0_Sections>}::follow]: loop 0:
     Source: 'engines/dns/src/responder/resolve.rs' -/

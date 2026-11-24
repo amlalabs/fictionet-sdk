@@ -757,7 +757,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
         · exact ih h1
         · simp only [List.mem_singleton] at h2; subst h2; exact ⟨_, _, hst⟩
     obtain ⟨sa, sb, hst_nd⟩ := hstep_mem hr he
-    have hcar : _root_.Link.Calls.CarriesNd b f' ip icmp := hst_nd.2.1
+    have hcar : _root_.Link.Calls.CarriesNd b f' ip icmp := hst_nd.2.2.1
     have hrec' : _root_.Link.Eth.Receives b (.ok f') := hcar.1
     have hf_eq := eth_receives_ok_det hrec hrec'
     subst hf_eq
@@ -770,7 +770,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
       | .TooShort => .tooShort | .TooLong => .tooLong | .UndefinedLengthType => .undefinedLengthType
       | .LengthMismatch => .lengthMismatch | .ReservedVid => .reservedVid
     have hstep_bad : _root_.Link.Calls.Step c q1 (.station (.bad b err')) q1 := by
-      cases err <;> exact ⟨q1.arp, q1.nd.missedDeadline, ⟨hreceives, rfl⟩, rfl, by cases q1; rfl, fun _ _ _ h => by cases h⟩
+      cases err <;> exact ⟨q1.arp, q1.nd.missedDeadline, ⟨hreceives, rfl⟩, rfl, by cases q1; rfl, (fun _ _ _ h => by cases h), Or.inr inv1.bareIp_false⟩
     refine ⟨.Done, s1, [.tick now1.val, .station (.bad b err')], q1, rfl, Or.inl rfl,
       .snoc hrun_tick hstep_bad, rfl, rfl,
       fun e he => by simp at he; rcases he with rfl | rfl; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val]); exact Or.inl rfl,
@@ -802,7 +802,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
       | none =>
         have hstep_ip : _root_.Link.Calls.Step c q1 (.station (.ip b f none)) q1 :=
           ⟨q1.arp, q1.nd.missedDeadline, ⟨hrec_f, harpf, handsUp_unrecognized hnrecog, rfl⟩,
-            rfl, by cases q1; rfl, fun _ _ _ h => by cases h; exact ⟨fun ⟨h1, _⟩ => hnrecog h1, Or.inl inv1.ipv6_enabled⟩⟩
+            rfl, by cases q1; rfl, fun _ _ _ h => by cases h; exact ⟨fun ⟨h1, _⟩ => hnrecog h1, Or.inl inv1.ipv6_enabled⟩, Or.inr inv1.bareIp_false⟩
         refine ⟨.Done, s1, [.tick now1.val, .station (.ip b f none)], q1, rfl, Or.inl rfl,
           .snoc hrun_tick hstep_ip, rfl, rfl,
           fun e he => by simp at he; rcases he with rfl | rfl; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val]); exact Or.inl rfl,
@@ -810,7 +810,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
       | some x =>
         have hstep_ign : _root_.Link.Calls.Step c q1 (.station (.arpIgnored b f)) q1 :=
           ⟨q1.arp, q1.nd.missedDeadline, ⟨hrec_f, ⟨x, harpf⟩, Or.inl hnrecog, rfl⟩,
-            rfl, by cases q1; rfl, fun _ _ _ h => by cases h⟩
+            rfl, by cases q1; rfl, (fun _ _ _ h => by cases h), Or.inr inv1.bareIp_false⟩
         refine ⟨.Done, s1, [.tick now1.val, .station (.arpIgnored b f)], q1, rfl, Or.inl rfl,
           .snoc hrun_tick hstep_ign, rfl, rfl,
           fun e he => by simp at he; rcases he with rfl | rfl; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val]); exact Or.inl rfl,
@@ -829,7 +829,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
           have hstep_ip : _root_.Link.Calls.Step c q1 (.station (.ip b f none)) q1 :=
             ⟨q1.arp, q1.nd.missedDeadline, ⟨hrec_f, harpf, handsUp_llc_none hf_llc, rfl⟩,
               rfl, by cases q1; rfl, fun _ _ _ h => by
-                cases h; refine ⟨(fun ⟨_, ⟨_, _, _, d, hfd, _⟩⟩ => by rw [hf_llc] at hfd; cases hfd), Or.inl inv1.ipv6_enabled⟩⟩
+                cases h; refine ⟨(fun ⟨_, ⟨_, _, _, d, hfd, _⟩⟩ => by rw [hf_llc] at hfd; cases hfd), Or.inl inv1.ipv6_enabled⟩, Or.inr inv1.bareIp_false⟩
           refine ⟨.Done, s1, [.tick now1.val, .station (.ip b f none)], q1, rfl, Or.inl rfl,
             .snoc hrun_tick hstep_ip, rfl, rfl,
             fun e he => by simp at he; rcases he with rfl | rfl; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val]); exact Or.inl rfl,
@@ -837,7 +837,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
         | some x =>
           have hstep_ign : _root_.Link.Calls.Step c q1 (.station (.arpIgnored b f)) q1 :=
             ⟨q1.arp, q1.nd.missedDeadline, ⟨hrec_f, ⟨x, harpf⟩, Or.inr ⟨_, hf_llc⟩, rfl⟩,
-              rfl, by cases q1; rfl, fun _ _ _ h => by cases h⟩
+              rfl, by cases q1; rfl, (fun _ _ _ h => by cases h), Or.inr inv1.bareIp_false⟩
           refine ⟨.Done, s1, [.tick now1.val, .station (.arpIgnored b f)], q1, rfl, Or.inl rfl,
             .snoc hrun_tick hstep_ign, rfl, rfl,
             fun e he => by simp at he; rcases he with rfl | rfl; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val]); exact Or.inl rfl,
@@ -849,6 +849,33 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
         rw [hsub_ok, Std.bind_ok]
         have hf_typed : f.payload = .typed kind.val (sub.val.map _root_.Link.ofWire) := by simp [f, hpl, hsub_val]
         unfold Link.client
+        obtain ⟨own, hown_ok, hown_iff⟩ := sent_here_spec s1 frame.source kind cast
+        rw [hown_ok, Std.bind_ok]
+        by_cases hown_t : own = true
+        · have hsent := hown_iff.mp hown_t
+          subst hown_t
+          simp only [↓reduceIte]
+          have hf_v4 : f.payload = .typed _root_.Link.Eth.etherTypeIPv4 (sub.val.map _root_.Link.ofWire) := by
+            rw [hf_typed, hsent.2.1, ipv4_val]
+          have hownf : _root_.Link.Eth.OwnMulticast c.station.recog f :=
+            (ownMulticast_iff inv1 rfl rfl hcast_eq hf_typed).mpr hsent
+          have hstep_ip : _root_.Link.Calls.Step c q1 (.station (.ip b f none)) q1 :=
+            ⟨q1.arp, q1.nd.missedDeadline,
+              ⟨hrec_f, by simp [_root_.Link.Arp.ofFrame, _root_.Link.Eth.Frame.client, hf_v4]; decide,
+               handsUp_own hownf, rfl⟩,
+              rfl, by cases q1; rfl, fun _ _ _ h => by
+                cases h; refine ⟨(fun ⟨_, ⟨_, _, _, d, hfd, _⟩⟩ => by rw [hf_v4] at hfd; cases hfd), Or.inl inv1.ipv6_enabled⟩, Or.inr inv1.bareIp_false⟩
+          exact ⟨.Done, s1, [.tick now1.val, .station (.ip b f none)], q1, rfl, Or.inl rfl,
+            .snoc hrun_tick hstep_ip, rfl, rfl,
+            fun e he => by simp at he; rcases he with rfl | rfl; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val]); exact Or.inl rfl,
+            inv1, hnow1_val, hclean1, Or.inl ⟨rfl, rfl⟩⟩
+        have hsent : ¬ (cast = .Multicast ∧ kind = IPV4 ∧ frame.source.val = s1.address.val) :=
+          fun h => hown_t (hown_iff.mpr h)
+        simp only [Bool.not_eq_true] at hown_t
+        subst hown_t
+        simp only [Bool.false_eq_true, ↓reduceIte]
+        have hnown : ¬ _root_.Link.Eth.OwnMulticast c.station.recog f :=
+          fun h => hsent ((ownMulticast_iff inv1 rfl rfl hcast_eq hf_typed).mp h)
         obtain ⟨o_in, ho_in, ho4, ho6, ho_none⟩ := input_of_spec kind cast sub
         rw [ho_in, Std.bind_ok]
         by_cases hk4 : kind = IPV4
@@ -859,9 +886,9 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
           have hstep_ip : _root_.Link.Calls.Step c q1 (.station (.ip b f (some (readIpInput (.Ipv4 sub cast))))) q1 :=
             ⟨q1.arp, q1.nd.missedDeadline,
               ⟨hrec_f, by simp [_root_.Link.Arp.ofFrame, _root_.Link.Eth.Frame.client, hf_v4]; decide,
-               handsUp_typed_ipv4 hrecog hf_v4 hcast_eq, rfl⟩,
+               handsUp_typed_ipv4 hrecog hnown hf_v4 hcast_eq, rfl⟩,
               rfl, by cases q1; rfl, fun _ _ _ h => by
-                cases h; refine ⟨(fun ⟨_, ⟨_, _, _, d, hfd, _⟩⟩ => by rw [hf_v4] at hfd; cases hfd), Or.inl inv1.ipv6_enabled⟩⟩
+                cases h; refine ⟨(fun ⟨_, ⟨_, _, _, d, hfd, _⟩⟩ => by rw [hf_v4] at hfd; cases hfd), Or.inl inv1.ipv6_enabled⟩, Or.inr inv1.bareIp_false⟩
           refine ⟨.Up (.Packet (.Ipv4 sub cast)), s1,
             [.tick now1.val, .station (.ip b f (some (readIpInput (.Ipv4 sub cast))))], q1,
             rfl, Or.inr ⟨_, rfl⟩, .snoc hrun_tick hstep_ip, rfl, rfl,
@@ -888,7 +915,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                   ⟨hrec_f, by simp [_root_.Link.Arp.ofFrame, _root_.Link.Eth.Frame.client, hf_v6]; decide,
                    handsUp_typed_ipv6 hrecog hf_v6 hgrp_eq, rfl⟩,
                   rfl, by cases q1; rfl, fun _ _ _ h => by
-                    cases h; exact ⟨fun ⟨_, hnd⟩ => envelope_none_not_carriesNd b f sub hf_v6 henv_ok hnd, Or.inl inv1.ipv6_enabled⟩⟩
+                    cases h; exact ⟨fun ⟨_, hnd⟩ => envelope_none_not_carriesNd b f sub hf_v6 henv_ok hnd, Or.inl inv1.ipv6_enabled⟩, Or.inr inv1.bareIp_false⟩
               refine ⟨.Up (.Packet (.Ipv6 sub (isGroupCast cast))), s1,
                 [.tick now1.val, .station (.ip b f (some (readIpInput (.Ipv6 sub (isGroupCast cast)))))], q1,
                 rfl, Or.inr ⟨_, rfl⟩, .snoc hrun_tick hstep_ip, rfl, rfl,
@@ -1173,7 +1200,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                   ⟨hrec_f, by simp [_root_.Link.Arp.ofFrame, _root_.Link.Eth.Frame.client, hf_typed, hnearp_v],
                    handsUp_typed_other hf_typed hne4_v hne6_v, rfl⟩,
                   rfl, by cases q1; rfl, fun _ _ _ h => by
-                    cases h; refine ⟨fun ⟨_, ⟨_, _, _, d, hfd, _⟩⟩ => by rw [hf_typed] at hfd; exact hne6_v (_root_.Link.Eth.Payload.typed.inj hfd).1, Or.inl inv1.ipv6_enabled⟩⟩
+                    cases h; refine ⟨fun ⟨_, ⟨_, _, _, d, hfd, _⟩⟩ => by rw [hf_typed] at hfd; exact hne6_v (_root_.Link.Eth.Payload.typed.inj hfd).1, Or.inl inv1.ipv6_enabled⟩, Or.inr inv1.bareIp_false⟩
               refine ⟨.Done, s1, [.tick now1.val, .station (.ip b f none)], q1, rfl, Or.inl rfl,
                 .snoc hrun_tick hstep_ip, rfl, rfl,
                 fun e he => by simp at he; rcases he with rfl | rfl; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val]); exact Or.inl rfl,
