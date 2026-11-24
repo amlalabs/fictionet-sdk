@@ -18,8 +18,9 @@ use core::ops::Deref;
 use core::task::Waker;
 
 use fictionet_engine_dhcp::{
-    Client, ClientConfig, Command, Configuration, Duration as DhcpDuration, Entropy, HostContext,
-    Notice, Output, Phase, ProbeResult, Received, Send as DhcpSend, XidPolicy,
+    Arenas, Client, ClientConfig, ClientId, Command, Configuration, Duration as DhcpDuration,
+    Entropy, HostContext, Memory, Notice, Output, Parameter, Phase, ProbeResult, Received,
+    Send as DhcpSend, Span, XidPolicy, layout,
 };
 use fictionet_proto_dhcp::dhcp;
 
@@ -294,10 +295,22 @@ impl PendingSends {
     }
 }
 
+/// The engine's arenas, on the heap: the configuration's octets (the
+/// parameter request list), no explicit defaults or vendor classes, and
+/// the scratch arena `layout` asks for.
+struct DhcpMemory;
+
+impl Memory for DhcpMemory {
+    type Values = Vec<u8>;
+    type Defaults = Vec<Parameter>;
+    type Vendors = Vec<Span>;
+    type Scratch = Vec<u8>;
+}
+
 /// Out-of-line DHCP engine state and pending transmit ring, keeping
 /// `dhcpv4::Socket` compact inside `SocketSet`'s `SocketStorage` enum.
 struct DhcpClient {
-    engine: Client<PacketBuf, 2, 8>,
+    engine: Client<PacketBuf, DhcpMemory, 2, 8>,
     pending_sends: PendingSends,
 }
 
@@ -651,6 +664,7 @@ impl<'a> Socket<'a> {
         let len = encode_send(
             &outgoing,
             client.engine.config(),
+            client.engine.values(),
             self.outgoing_options,
             &mut wire,
         );
@@ -753,14 +767,17 @@ impl<'a> Socket<'a> {
             HardwareAddress::Ethernet(a) => a.0,
             HardwareAddress::Ip => FALLBACK_MAC,
         };
-        let mut client_id = Vec::with_capacity(1 + mac.len());
-        client_id.push(1);
-        client_id.extend_from_slice(&mac);
+        let mut chaddr = [0u8; 16];
+        chaddr[..mac.len()].copy_from_slice(&mac);
 
         let prl = self
             .parameter_request_list
             .unwrap_or(DEFAULT_PARAMETER_REQUEST_LIST)
             .to_vec();
+        let prl_span = Span {
+            start: 0,
+            length: prl.len(),
+        };
 
         let requested_lease = self.max_lease_duration.and_then(|d| {
             let secs = u32::try_from(d.secs()).unwrap_or(u32::MAX);
@@ -773,20 +790,23 @@ impl<'a> Socket<'a> {
 
         let config = ClientConfig {
             htype: 1,
-            hw_addr: mac.to_vec(),
-            client_id: Some(client_id),
-            prl: Some(prl),
+            hlen: mac.len() as u8,
+            chaddr,
+            // Type 1 (Ethernet) and the MAC address, as smoltcp sends.
+            client_id: ClientId::Hardware,
+            prl: Some(prl_span),
             vendor_class: None,
             requested_ip: None,
             requested_lease,
             known_server: None,
             maximum_size: MAX_OUTGOING_SIZE as u16,
             can_receive_unconfigured_unicast: false,
-            defaults: Vec::new(),
             host: HostContext::STANDARD,
-            recognized_vendors: Vec::new(),
             acceptable_servers: None,
-            required_offer_parameters: Vec::new(),
+            required_offer_parameters: Span {
+                start: 0,
+                length: 0,
+            },
             minimum_offer_lease: DhcpDuration::Seconds(1),
             collect_milliseconds: 0,
             request_attempts: u64::from(self.retry_config.request_retries.max(1)),
@@ -795,7 +815,13 @@ impl<'a> Socket<'a> {
             retransmission_identifiers: XidPolicy::Reuse,
         };
 
-        let mut engine = Client::new(config).expect("DHCP client configuration is sound");
+        let arenas = Arenas {
+            values: prl,
+            defaults: Vec::new(),
+            vendors: Vec::new(),
+            scratch: alloc::vec![0; layout(&config).scratch_bytes],
+        };
+        let mut engine = Client::new(config, arenas).expect("DHCP client configuration is sound");
         let entropy = SeedEntropy(seed | 1);
         let _ = engine.command(&entropy, Command::Boot(None));
         self.entropy = entropy;
@@ -948,10 +974,11 @@ impl<'a> Socket<'a> {
 fn encode_send(
     send: &DhcpSend,
     cfg: &ClientConfig,
+    values: &[u8],
     extra_options: &[DhcpOption<'_>],
     out: &mut [u8; MAX_OUTGOING_SIZE],
 ) -> usize {
-    let Some(mut w) = send.start_encode(cfg, out) else {
+    let Some(mut w) = send.start_encode(cfg, values, out) else {
         return 0;
     };
     for opt in extra_options {

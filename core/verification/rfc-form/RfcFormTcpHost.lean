@@ -415,10 +415,30 @@ def listens (l : List (Ev Message)) : Bool :=
     | .openActive .. => some false
     | _ => none) == some true
 
+/- RFC 9293 §3.10.1, verbatim:
+
+   *  Create a new transmission control block (TCB) to hold connection
+      state information.  Fill in local socket identifier, remote
+      socket, Diffserv field, security/compartment, and user timeout
+      information.  Note that some parts of the remote socket may be
+      unspecified in a passive OPEN and are to be filled in by the
+      parameters of the incoming SYN segment.
+-/
+
+/-- Whether the most recent OPEN call in `l` was an active OPEN (RFC 9293
+§3.10.1: active OPEN creates the TCB with its 4-tuple immediately, before
+the initial SYN is emitted). -/
+def activeOpen (l : List (Ev Message)) : Bool :=
+  lastCall (entries l) (fun c => match c with
+    | .openActive .. => some true
+    | .openPassive _ => some false
+    | _ => none) == some true
+
 /-- What a record holds after its first `k` own events: a TCB of its pair
-when its connection log has not ended and is past LISTEN (`Phase.start`);
-a record in LISTEN that awaits `aw` when its log is a passive OPEN's that
-has not ended and is in LISTEN; else nothing. -/
+when its connection log has not ended and either is past `Phase.start` or was
+created by an active OPEN (RFC 9293 §3.10.1); a record in LISTEN that awaits
+`aw` when its log is a passive OPEN's that has not ended and is in LISTEN;
+else nothing. -/
 def stateOf (cs : List (Inc Message)) (k : Nat) (aw : Option (Awaits Address)) :
     Records Address :=
   match current cs k with
@@ -426,9 +446,12 @@ def stateOf (cs : List (Inc Message)) (k : Nat) (aw : Option (Awaits Address)) :
   | some (c, l) =>
     if ended (proj (entries l)) then ⟨[], []⟩
     else if phase c.agreed (proj (entries l)) == .start then
-      match aw with
-      | some w => if listens l then ⟨[], [w]⟩ else ⟨[], []⟩
-      | none => ⟨[], []⟩
+      if listens l then
+        match aw with
+        | some w => ⟨[], [w]⟩
+        | none => ⟨[], []⟩
+      else if activeOpen l then ⟨[c.pair], []⟩
+      else ⟨[], []⟩
     else ⟨[c.pair], []⟩
 
 /-- What the record `nm` holds after the events `pre`, its events read as

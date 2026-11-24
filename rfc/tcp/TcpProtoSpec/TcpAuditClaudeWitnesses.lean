@@ -104,7 +104,7 @@ and `SendRules` now ALLOWS retransmitting `<SYN,ACK>` (RFC 9293 §3.10.8). -/
 theorem claude_c1_pos :
     phase agreed c1P2 = .synchronized ∧
     (sndState agreed c1P2).synAcked = false ∧
-    SendRules exWireConfig agreed c1P2 c1SynAckRetx := by
+    SendRules exNet exWireConfig agreed c1P2 c1SynAckRetx := by
   refine ⟨by decide +kernel, by decide +kernel, ?_⟩
   have h1 : c1SynAckRetx.loc.held = fun _ => false := rfl
   have h2 : c1SynAckRetx.seg.sackValues = [] := rfl
@@ -119,7 +119,7 @@ theorem claude_c1_pos :
 `<SYN,ACK>` again is still forbidden by `SendRules`. -/
 theorem claude_c1_neg :
     (sndState agreed c1P3).synAcked = true ∧
-    ¬ SendRules exWireConfig agreed c1P3 c1SynAckRetx := by
+    ¬ SendRules exNet exWireConfig agreed c1P3 c1SynAckRetx := by
   refine ⟨by decide +kernel, fun h => ?_⟩
   have h6 := h.2.2.2.2.2.1 (by decide +kernel) (by decide +kernel)
   exact absurd h6.2.1 (by decide +kernel)
@@ -205,9 +205,8 @@ theorem claude_m4_pos : IsnKeyedOk exWireCfgOf := exWireKeyed
 is now REJECTED by `IsnKeyedOk`. -/
 theorem claude_m4_neg :
     ¬ IsnKeyedOk (fun (s : Nat) => { exWireConfig with isnOffset := fun _ _ _ => s % 2 ^ 32 }) := by
-  rintro ⟨_, h⟩
-  obtain ⟨s', heq, hne⟩ := h 0 exNet exNet 12345 80 12346 80 (by decide)
-  exact hne heq
+  rintro ⟨_, _, ⟨_, _, _, _, _, _, _, _, hne⟩⟩
+  exact hne rfl
 
 /-! ## M5: `SendOk` allows fast-connection TIME-WAIT reopen ISS; SHLD-1 in `IsnFormulaOk` -/
 
@@ -287,8 +286,8 @@ def m15AckDrop : Tx := mkTx 16 1001 5001 fAck
 space `rcvWnd < 2` is insufficient (RFC 2018 §8), satisfies `RetainOutOfOrderOk`
 and `RetainOutOfOrderSendOk`. -/
 theorem claude_m15_pos :
-    RetainOutOfOrderOk agreed m1P0 m15OooKeep ∧
-    RetainOutOfOrderOk agreed m1P0 m15OooFullBuf ∧
+    RetainOutOfOrderOk exWireConfig agreed m1P0 m15OooKeep ∧
+    RetainOutOfOrderOk exWireConfig agreed m1P0 m15OooFullBuf ∧
     RetainOutOfOrderSendOk agreed m15P1 m15AckHold := by
   refine ⟨?_, ?_, ?_⟩
   · intro _
@@ -296,7 +295,7 @@ theorem claude_m15_pos :
         some { next := 5001, queued := [5005, 5006], fin := none, finDone := false } := by
       decide +kernel
     rw [ha]
-    intro _ y hy
+    intro _ _ y hy
     exact hy
   · intro _
     have ha : receiveArrival agreed m1P0 (receiveState agreed m1P0) m15OooFullBuf =
@@ -318,7 +317,7 @@ theorem claude_m15_pos :
 violates `RetainOutOfOrderOk`, and dropping them on the next send violates
 `RetainOutOfOrderSendOk`. -/
 theorem claude_m15_neg :
-    ¬ RetainOutOfOrderOk agreed m1P0 m15OooDrop ∧
+    ¬ RetainOutOfOrderOk exWireConfig agreed m1P0 m15OooDrop ∧
     ¬ RetainOutOfOrderSendOk agreed m15P1 m15AckDrop := by
   refine ⟨fun h => ?_, fun h => ?_⟩
   · have h1 := h (by decide +kernel)
@@ -326,7 +325,7 @@ theorem claude_m15_neg :
         some { next := 5001, queued := [5005, 5006], fin := none, finDone := false } := by
       decide +kernel
     rw [ha] at h1
-    have hm := h1 (by decide) 5005 (by simp)
+    have hm := h1 (by decide) (by decide) 5005 (by simp)
     simp [m15OooDrop, mkRx] at hm
   · unfold RetainOutOfOrderSendOk at h
     have hs : receiveState agreed m15P1 =
@@ -449,8 +448,8 @@ theorem claude_c2_pos :
       obtain ⟨k, hk, rfl⟩ := inRange32_some hocc
       have hk2 : k < 2 := hk
       rcases (show k = 0 ∨ k = 1 by omega) with rfl | rfl
-      · exact Or.inl ⟨by decide +kernel, by decide +kernel⟩
-      · exact Or.inl ⟨by decide +kernel, by decide +kernel⟩
+      · exact Or.inl ⟨by decide +kernel, by decide +kernel, Or.inr ⟨by decide +kernel, Or.inl (by decide +kernel)⟩⟩
+      · exact Or.inl ⟨by decide +kernel, by decide +kernel, Or.inr ⟨by decide +kernel, Or.inl (by decide +kernel)⟩⟩
 
 /-- **C2 Negative:** (a) Fabricating `.lossDetected` with no dup-ACKs and no SACK
 violates `LossDetectedOk`; (b) initiating a new loss episode after RTO before
@@ -471,7 +470,7 @@ theorem claude_c2_neg :
     have hrp := h1.2.2 (by decide +kernel)
     exact absurd hrp (by decide +kernel)
   · have h1 := h (c2NegDoubleRetx.take 12, .sent c2Retx1Again (sMore)) (mem_prefixes_last _ _)
-    rcases h1 (by decide +kernel) 1001 (by decide +kernel) with ⟨_, hnot⟩ | ⟨t0, r0, hls, hle, _⟩
+    rcases h1 (by decide +kernel) 1001 (by decide +kernel) with ⟨_, hnot, _⟩ | ⟨t0, r0, hls, hle, _⟩
     · exact absurd hnot (by decide +kernel)
     · have hls' : lastSend rtoStd agreed (c2NegDoubleRetx.take 12) 1001 = some (23, 1000) := by
         decide +kernel
@@ -759,7 +758,7 @@ theorem claude_m9_neg :
       · exact absurd hecn (by decide +kernel)
       · exact absurd (hdisq 6 (by omega) (by omega) (.received m9AdvAck600 (rMore)) rfl) (by decide +kernel)
       · exact absurd hece (by decide +kernel)
-  · have h2 := h.2 5 r3c8EceAll rMore rfl rfl rfl (by decide +kernel) r3c3CwndOne
+  · have h2 := h.2 5 r3c8EceAll rMore rfl rfl rfl (by decide +kernel) (by decide +kernel) r3c3CwndOne
       (by decide +kernel) (by decide +kernel) 6 500 (by omega) rfl (fun j hj1 hj2 _ _ => by omega)
     revert h2
     decide +kernel
@@ -934,8 +933,11 @@ theorem claude_m12_pos :
 theorem claude_m12_neg :
     ¬ IcmpRecommendedOk ecfg agreedTs m12NegNoPmtudTr := by
   intro h
-  rcases (h 1 5 m12FragNoDf rfl (by decide) (by decide +kernel)).2
-    (by decide +kernel) (by decide +kernel) with ⟨_, hc⟩ | ⟨_, _, hs, _⟩
+  have h2 := (h 1 5 m12FragNoDf rfl (by decide) (by decide +kernel)).2
+    (by decide +kernel) (by decide +kernel)
+  rw [show established agreedTs (proj (m12NegNoPmtudTr.take 1)) = false from by decide +kernel] at h2
+  simp only [↓reduceIte] at h2
+  rcases h2 with ⟨_, hc⟩ | ⟨_, _, hs, _⟩
   · cases hc
   · cases hs
 
@@ -1111,17 +1113,18 @@ theorem claude_m4_minor_pos :
     DeliveryReportOk ecfg agreed m4PosShortUtTr ∧
     DeliveryReportOk ecfg agreed m4PosWithRepTr := by
   refine ⟨?_, ?_⟩
-  · intro i t hi _ te hte y hy r2 hr2 hreach _
+  · intro i t hi j te _ hte q y hy r2 hr2 hreach _
     have hlti : i < 4 := (List.getElem?_eq_some_iff.1 hi).1
     rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 by omega) with rfl | rfl | rfl | rfl <;> try cases hi
-    cases hte
+    have hltj : j < 4 := (List.getElem?_eq_some_iff.1 hte).1
+    rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 by omega) with rfl | rfl | rfl | rfl <;> try cases hte
     have hy0 : earliestOutstanding agreed (proj (m4PosShortUtTr.take 3)) = some 1000 := by decide +kernel
     rw [hy0] at hy; cases hy
     have hr20 : (thresholds ecfg agreed (m4PosShortUtTr.take 3) 1000).2 = some (.elapsed 180000) := by
       decide +kernel
     rw [hr20] at hr2; cases hr2
     exact absurd hreach (by decide +kernel)
-  · intro i t hi _ _ _ _ _ _ _ _ _
+  · intro i t hi _ _ _ _ _ _ _ _ _ _ _
     have hlti : i < 5 := (List.getElem?_eq_some_iff.1 hi).1
     rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 by omega) with
       rfl | rfl | rfl | rfl | rfl <;> try cases hi
@@ -1132,7 +1135,7 @@ with no `.excessiveRetransmission` report, now violates `DeliveryReportOk`. -/
 theorem claude_m4_minor_neg : ¬ DeliveryReportOk ecfg agreed m4NegTr := by
   intro h
   obtain ⟨k, _, hk, hrep⟩ :=
-    h 3 200000 rfl (by omega) 200000 rfl 1000 (by decide +kernel) (.elapsed 180000)
+    h 3 200000 rfl 2 200000 (by decide +kernel) rfl 1000 (by decide +kernel) (.elapsed 180000)
       (by decide +kernel) (by decide +kernel) (by decide +kernel)
   rcases (show k = 0 ∨ k = 1 ∨ k = 2 by omega) with rfl | rfl | rfl <;> cases hrep
 
@@ -1398,7 +1401,7 @@ theorem claude_m8_minor_neg : ¬ TimeoutResendOk agreed m8RtoNegSkipTr := by
 valid outgoing segment (`ClaudeAuditTcp.not_validOutgoing_of_not_sendRules`). -/
 theorem not_validOutgoing_of_not_sendRules {Secret : Type} (cfgOf : Secret → LocalConfig)
     (secret : Secret) (net : Network) (tol : Nat) (a : Agreed) (p : List Event) (x : Tx)
-    (h : ¬ SendRules (cfgOf secret) a p x) : ¬ ValidOutgoing cfgOf secret net tol a p x := by
+    (h : ¬ SendRules net (cfgOf secret) a p x) : ¬ ValidOutgoing cfgOf secret net tol a p x := by
   intro hv
   have he := hv.2.2.2.2.2.2.2.2.2.2.2 (p, .sent x) (mem_withPrefix_last p (.sent x))
   exact h he.2.2.2.2.2.2.2.1
@@ -1420,7 +1423,7 @@ theorem f1_state :
     established agreed f1P2 = false := by
   decide +kernel
 
-theorem f1_fin_allowed : SendRules exWireConfig agreed f1P1 f1Fin := by
+theorem f1_fin_allowed : SendRules exNet exWireConfig agreed f1P1 f1Fin := by
   have h1 : f1Fin.loc.held = fun _ => false := rfl
   have h2 : f1Fin.seg.sackValues = [] := rfl
   have h3 : f1Fin.seg.tsValues = [] := rfl
@@ -1430,7 +1433,7 @@ theorem f1_fin_allowed : SendRules exWireConfig agreed f1P1 f1Fin := by
   and_intros
   all_goals decide +kernel
 
-theorem f1_retransmit_before_fin : SendRules exWireConfig agreed f1P1 f1SynAckAgain := by
+theorem f1_retransmit_before_fin : SendRules exNet exWireConfig agreed f1P1 f1SynAckAgain := by
   have h1 : f1SynAckAgain.loc.held = fun _ => false := rfl
   have h2 : f1SynAckAgain.seg.sackValues = [] := rfl
   have h3 : f1SynAckAgain.seg.tsValues = [] := rfl
@@ -1443,7 +1446,7 @@ theorem f1_retransmit_before_fin : SendRules exWireConfig agreed f1P1 f1SynAckAg
 /-- Closes `ClaudeAuditTcp.f1_retransmit_after_fin_rejected` and
 `ClaudeAuditTcp.f1_not_validOutgoing`: after CLOSE in SYN-RECEIVED (`f1P2`),
 retransmitting `<SYN,ACK>` is now permitted by `SendRules` (RFC 9293 §3.10.8). -/
-theorem f1_retransmit_after_fin_allowed : SendRules exWireConfig agreed f1P2 f1SynAckAgain := by
+theorem f1_retransmit_after_fin_allowed : SendRules exNet exWireConfig agreed f1P2 f1SynAckAgain := by
   have h1 : f1SynAckAgain.loc.held = fun _ => false := rfl
   have h2 : f1SynAckAgain.seg.sackValues = [] := rfl
   have h3 : f1SynAckAgain.seg.tsValues = [] := rfl

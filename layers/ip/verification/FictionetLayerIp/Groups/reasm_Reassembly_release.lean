@@ -5,6 +5,7 @@ public import FictionetCore.Groups.layer_Holds
 public import FictionetLayerIp.Groups.reasm_Version
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Refused
+public import FictionetLayerIp.Groups.Host_tick
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_Reassembly_base
 public import FictionetLayerIp.Groups.reasm_Reassembly_slot
@@ -78,6 +79,7 @@ def Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release
         | none => ok self.host
         | some which =>
           do
+          let (now1, h1) ← Host.tick memoryMemoryInst self.host now
           let slot ←
             reasm.Reassembly.slot memoryMemoryInst self.reasm
               self.reasm.holding
@@ -86,9 +88,9 @@ def Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release
               self.reasm.holding
           match slot.key.version with
           | reasm.Version.V4 =>
-            v4.refused memoryMemoryInst self.host now slot.cast unit which
+            v4.refused memoryMemoryInst h1 now1 slot.cast unit which
           | reasm.Version.V6 =>
-            v6.refused memoryMemoryInst self.host now slot.cast unit which
+            v6.refused memoryMemoryInst h1 now1 slot.cast unit which
     else ok self.host
   let r ← reasm.Reassembly.release memoryMemoryInst self.reasm
   ok { host := h, reasm := r }

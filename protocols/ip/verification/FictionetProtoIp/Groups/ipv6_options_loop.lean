@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoIp.Groups.ipv6_HEADER
 public import FictionetProtoIp.Groups.ipv6_Error
+public import FictionetProtoIp.Groups.ipv6_Recognizes
 public import FictionetProtoIp.Groups.ipv6_jumbo_option
 public import FictionetProtoIp.Groups.ipv6_Carrier
 @[expose] public section
@@ -26,8 +27,9 @@ namespace fictionet_proto_ip
     Source: 'protocols/ip/src/ipv6.rs' -/
 @[rust_loop]
 def ipv6.options_loop
-  (p : Slice Std.U8) («to» : Std.Usize) (base : Std.Usize)
-  (hop_by_hop : Bool) («at» : Std.Usize) :
+  {R : Type _} (RecognizesInst : ipv6.Recognizes R) (p : Slice Std.U8)
+  («to» : Std.Usize) (base : Std.Usize) (hop_by_hop : Bool)
+  («at» : Std.Usize) :
   Result (core.result.Result Unit ipv6.Error)
   := do
   if «at» < «to»
@@ -36,7 +38,7 @@ def ipv6.options_loop
     if kind = 0#u8
     then
       let at1 ← «at» + 1#usize
-      ipv6.options_loop p «to» base hop_by_hop at1
+      ipv6.options_loop RecognizesInst p «to» base hop_by_hop at1
     else
       let i ← «to» - «at»
       if i < 2#usize
@@ -49,12 +51,12 @@ def ipv6.options_loop
         if data > i3
         then ok (core.result.Result.Err (ipv6.Error.OptionOverrun i1))
         else
-          let r ← ipv6.option p «at» data hop_by_hop base
+          let r ← ipv6.option RecognizesInst p «at» data hop_by_hop base
           match r with
           | core.result.Result.Ok _ =>
             let i4 ← 2#usize + data
             let at1 ← «at» + i4
-            ipv6.options_loop p «to» base hop_by_hop at1
+            ipv6.options_loop RecognizesInst p «to» base hop_by_hop at1
           | core.result.Result.Err _ => ok r
   else ok (core.result.Result.Ok ())
 partial_fixpoint
@@ -62,19 +64,23 @@ partial_fixpoint
 /-- [fictionet_proto_ip::ipv6::options]:
     Source: 'protocols/ip/src/ipv6.rs' -/
 def ipv6.options
-  (p : Slice Std.U8) («at» : Std.Usize) («to» : Std.Usize)
-  (carrier : ipv6.Carrier) (base : Std.Usize) :
+  {R : Type _} (RecognizesInst : ipv6.Recognizes R) (p : Slice Std.U8)
+  («at» : Std.Usize) («to» : Std.Usize) (carrier : ipv6.Carrier)
+  (base : Std.Usize) :
   Result (core.result.Result Unit ipv6.Error)
   := do
   let hop_by_hop ←
     match carrier with
     | ipv6.Carrier.HopByHop => ok true
     | ipv6.Carrier.Destination => ok false
-  ipv6.options_loop p «to» base hop_by_hop «at»
+  ipv6.options_loop RecognizesInst p «to» base hop_by_hop «at»
 
 /-- [fictionet_proto_ip::ipv6::missing_jumbo]:
     Source: 'protocols/ip/src/ipv6.rs' -/
-def ipv6.missing_jumbo (p : Slice Std.U8) : Result ipv6.Error := do
+def ipv6.missing_jumbo
+  {R : Type _} (RecognizesInst : ipv6.Recognizes R) (p : Slice Std.U8) :
+  Result ipv6.Error
+  := do
   let i := Slice.len p
   let i1 ← ipv6.HEADER + 8#usize
   if i < i1
@@ -90,7 +96,8 @@ def ipv6.missing_jumbo (p : Slice Std.U8) : Result ipv6.Error := do
     then ok (ipv6.Error.JumboMalformed 4#usize)
     else
       let i7 ← ipv6.HEADER + 2#usize
-      let r ← ipv6.options p i7 «end» ipv6.Carrier.HopByHop 0#usize
+      let r ←
+        ipv6.options RecognizesInst p i7 «end» ipv6.Carrier.HopByHop 0#usize
       match r with
       | core.result.Result.Ok _ => ok (ipv6.Error.JumboMalformed 4#usize)
       | core.result.Result.Err error => ok error

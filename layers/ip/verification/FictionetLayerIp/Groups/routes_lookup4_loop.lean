@@ -98,11 +98,7 @@ def Host.next_hop4_v4_at_loop
     let i2 ← lift (cidr.address &&& mask)
     let i3 ← lift (destination &&& mask)
     if i2 = i3
-    then
-      let i4 ← lift (destination ||| mask)
-      if i4 = core.num.U32.MAX
-      then ok (some core.num.U32.MAX)
-      else ok (some destination)
+    then ok (some destination)
     else
       let at1 ← «at» + 1#usize
       Host.next_hop4_v4_at_loop memoryMemoryInst c i i1 t destination now
@@ -138,18 +134,17 @@ def Host.next_hop4_v4_at
   Clause0_MessageBytes) (destination : Std.U32) (now : Std.U64) :
   Result (Option Std.U32)
   := do
-  if destination = core.num.U32.MAX
-  then ok (some core.num.U32.MAX)
+  let i ← destination >>> 28#i32
+  let i1 ← destination >>> 16#i32
+  if (((destination = core.num.U32.MAX) || (destination = 0#u32)) || (i =
+    14#u32)) || (i1 = 43518#u32)
+  then ok (some destination)
   else
-    let i ← destination >>> 28#i32
-    if i = 14#u32
-    then ok (some destination)
-    else
-      let addresses ←
-        memoryMemoryInst.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref
-          self.v4
-      Host.next_hop4_v4_at_loop memoryMemoryInst self.config self.v4_len
-        self.routes4_len self.routes4 destination now addresses 0#usize
+    let addresses ←
+      memoryMemoryInst.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref
+        self.v4
+    Host.next_hop4_v4_at_loop memoryMemoryInst self.config self.v4_len
+      self.routes4_len self.routes4 destination now addresses 0#usize
 
 /-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::next_hop4_v4]:
     Source: 'layers/ip/src/lib.rs'

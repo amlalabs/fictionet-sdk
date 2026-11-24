@@ -372,7 +372,8 @@ def Stack.new
             addrs6_len := 0#usize,
             gateway6 := 0#u128,
             link := link1,
-            ip
+            ip,
+            negative_advice_count := 0#u64
           } a1 0#usize a2 0#usize 0#u32 0#u128
       ok (some stack)
 

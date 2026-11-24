@@ -99,6 +99,26 @@ theorem u8_eq_iff (x y : U8) : x = y ↔ x.val = y.val := ⟨fun h => by rw [h],
 
 theorem lit (n : BitVec 8) : (UScalar.mk n : U8).val = n.toNat := rfl
 
+/-- `if c then a else b` is `a` when `c` holds. -/
+theorem ite_yes {α : Type} {c : Prop} {_ : Decidable c} (a b : α) (h : c) :
+    (if c then a else b) = a :=
+  ite_eq_left_of_eq_true a b (eq_true h)
+
+/-- `if c then a else b` is `b` when `c` fails. -/
+theorem ite_no {α : Type} {c : Prop} {_ : Decidable c} (a b : α) (h : ¬ c) :
+    (if c then a else b) = b :=
+  ite_eq_right_of_eq_false a b (eq_false h)
+
+/-- The `Usize` value survives the cast to `U64`. -/
+theorem cast_usize_u64 (k : Usize) : (UScalar.cast .U64 k).val = k.val := by
+  have hk := k.hBounds
+  have hn : UScalarTy.Usize.numBits ≤ 64 := by
+    rw [UScalarTy.Usize_numBits_eq]
+    rcases System.Platform.numBits_eq with h | h <;> omega
+  have h2 : k.val < 2 ^ 64 := lt_of_lt_of_le hk (Nat.pow_le_pow_right (by norm_num) hn)
+  rw [UScalar.cast_val_eq, UScalarTy.U64_numBits_eq]
+  exact Nat.mod_eq_of_lt h2
+
 /-- An octet of the packet, as the spec reads it. -/
 theorem idx_spec (p : Slice U8) (i : Usize) (h : i.val < p.length) :
     p.index_usize i ⦃ x => x.val = byteAt (wire p.val) i.val ⦄ := by
@@ -189,6 +209,28 @@ hands every upper-layer protocol to its caller, and measures no upper-layer
 header beyond the ones the spec measures. -/
 def C : Ipv6Config := ⟨fun _ => false, fun _ => true, fun _ => 0⟩
 
+/-- The translated recognition `inst` is the node `cfg`'s (`rfc/ip`'s
+`Ipv6Config`): the same option types and upper-layer protocols, and its
+header lengths capped at 2^64 - 1 (a length that large never fits a
+packet, whose payload is at most 2^32 - 1 octets). Every `cfg` has such an
+`inst`. -/
+def Represents {R : Type} (inst : ipv6.Recognizes R) (cfg : Ipv6Config) : Prop :=
+  (∀ t : U8, inst.option t = ok (cfg.recognizesOption t.val)) ∧
+  (∀ n : U8, inst.upper n = ok (cfg.recognizesUpper n.val)) ∧
+  (∀ n : U8, ∃ v : U64, inst.upper_length n = ok v ∧ v.val = min (cfg.upperHeaderLen n.val) (2 ^ 64 - 1))
+
+/-- The receiver `ipv6::Receiver` is the node `C`. -/
+theorem receiver_represents : Represents ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes C :=
+  ⟨fun _ => rfl, fun _ => rfl, fun _ => ⟨0#u64, rfl, by simp [C]⟩⟩
+
+/-- The receiver recognizes every upper-layer protocol. -/
+theorem receiver_upper : ∀ n, C.recognizesUpper n = true := fun _ => rfl
+
+variable {R : Type} {inst : ipv6.Recognizes R} {cfg : Ipv6Config} (hrep : Represents inst cfg)
+-- `ipv6::decode` hands every upper-layer protocol to its caller, so the node it
+-- is read against recognizes them all (`R::upper` is the sender's, `ipv6::encode`'s).
+variable (hup : ∀ n, cfg.recognizesUpper n = true)
+
 /-- The spec's error for a Rust error, the pointers as numbers. -/
 def spec6 : ipv6.Error → Ipv6Error
   | .Truncated => .truncated
@@ -215,9 +257,16 @@ def OptRel (r : core.result.Result Unit ipv6.Error) (w : Option Ipv6Error) : Pro
 theorem usize_max (p : Slice U8) : p.length < 2 ^ UScalarTy.Usize.numBits := by
   have := p.property; simp [Slice.length] at *; scalar_tac
 
+/-- A slice is shorter than 2^64 octets. -/
+theorem len_lt_u64 (p : Slice U8) : p.length < 2 ^ 64 := by
+  have hn : UScalarTy.Usize.numBits ≤ 64 := by
+    rw [UScalarTy.Usize_numBits_eq]
+    rcases System.Platform.numBits_eq with h | h <;> omega
+  exact lt_of_lt_of_le (usize_max p) (Nat.pow_le_pow_right (by norm_num) hn)
+
 /-- Where `walkOptions` stops at one option of type `t`, `len` octets of
 data `d`, at `pos`, other than Pad1; `none` when it goes on past it. -/
-def optStop (hbh : Bool) (base pos t len : Nat) (d : Bytes) : Option Ipv6Error :=
+def optStop (cfg : Ipv6Config) (hbh : Bool) (base pos t len : Nat) (d : Bytes) : Option Ipv6Error :=
   if t = 1 then none
   else if t = 5 ∧ hbh = true then (if len ≠ 2 then some (.optionOverrun (pos + 1)) else none)
   else if t = 194 then
@@ -226,15 +275,15 @@ def optStop (hbh : Bool) (base pos t len : Nat) (d : Bytes) : Option Ipv6Error :
     else if base ≠ 0 then some (.jumboMalformed pos)
     else if be32 d 0 ≤ 65535 then some (.jumboMalformed (pos + 2))
     else none
-  else if optionAction t = 0 then none
+  else if cfg.recognizesOption t = true ∨ optionAction t = 0 then none
   else some (.optionUnrecognized pos (optionAction t))
 
 theorem walkOptions_tlv (hbh : Bool) (hs base pos : Nat) (t len : UInt8) (data : Bytes)
     (h0 : t.toNat ≠ 0) (hl : len.toNat ≤ data.length) :
-    (walkOptions C hbh hs base pos (t :: len :: data)).stop =
-      match optStop hbh base pos t.toNat len.toNat (data.take len.toNat) with
+    (walkOptions cfg hbh hs base pos (t :: len :: data)).stop =
+      match optStop cfg hbh base pos t.toNat len.toNat (data.take len.toNat) with
       | some e => some e
-      | none => (walkOptions C hbh hs base (pos + 2 + len.toNat) (data.drop len.toNat)).stop := by
+      | none => (walkOptions cfg hbh hs base (pos + 2 + len.toNat) (data.drop len.toNat)).stop := by
   rw [walkOptions]
   simp only [h0, ↓reduceIte, show ¬ len.toNat > data.length by omega]
   unfold optStop
@@ -254,8 +303,9 @@ theorem walkOptions_tlv (hbh : Bool) (hs base pos : Nat) (t len : UInt8) (data :
     by_cases l4 : len.toNat = 4 <;> simp [l4]
     by_cases b0 : base = 0 <;> simp [b0]
     by_cases j : be32 (List.take 4 data) 0 ≤ 65535 <;> simp [j]
-  · simp only [t194, ↓reduceIte, C]
-    by_cases a0 : optionAction t.toNat = 0 <;> simp [a0]
+  · simp only [t194, ↓reduceIte]
+    by_cases ro : cfg.recognizesOption t.toNat = true <;>
+      by_cases a0 : optionAction t.toNat = 0 <;> simp [ro, a0]
 
 /-! ## The Rust constants -/
 
@@ -278,14 +328,15 @@ theorem be32_seg (b : Bytes) (a e : Nat) (he : e ≤ b.length) (h4 : a + 4 ≤ e
     byteAt_seg _ _ _ _ he]
   simp [show a < e by omega, show a + 1 < e by omega, show a + 2 < e by omega, show a + 3 < e by omega]
 
+include hrep in
 /-- One option, other than Pad1, of `data` octets of data at `at'`: the check
 stops where `walkOptions` stops. -/
 theorem option_spec (p : Slice U8) (at' data base : Usize) (hbh : Bool)
     (hd : at'.val + 2 + data.val ≤ p.length) :
-    ipv6.option p at' data hbh base ⦃ r => match r with
-      | .Ok _ => optStop hbh base.val at'.val (byteAt (wire p.val) at'.val) data.val
+    ipv6.option inst p at' data hbh base ⦃ r => match r with
+      | .Ok _ => optStop cfg hbh base.val at'.val (byteAt (wire p.val) at'.val) data.val
           (seg (wire p.val) (at'.val + 2) (at'.val + 2 + data.val)) = none
-      | .Err e => optStop hbh base.val at'.val (byteAt (wire p.val) at'.val) data.val
+      | .Err e => optStop cfg hbh base.val at'.val (byteAt (wire p.val) at'.val) data.val
           (seg (wire p.val) (at'.val + 2) (at'.val + 2 + data.val)) = some (spec6 e) ⦄ := by
   have hb : (wire p.val).length = p.length := by simp [Slice.length]
   unfold ipv6.option
@@ -363,42 +414,54 @@ theorem option_spec (p : Slice U8) (at' data base : Usize) (hbh : Bool)
   rename_i n194
   have n194' : kind.val ≠ 194 := fun e => n194 (UScalar.eq_of_val_eq (by rw [e]; rfl))
   simp only [n194', ↓reduceIte]
+  rw [hrep.1 kind, bind_ok]
   step as ⟨a, ha, _⟩
   have av : a.val = optionAction kind.val := by
     rw [ha, Nat.shiftRight_eq_div_pow]; rfl
+  have hiff : (cfg.recognizesOption kind.val || decide (a = 0#u8)) = true ↔
+      (cfg.recognizesOption kind.val = true ∨ optionAction kind.val = 0) := by
+    rw [Bool.or_eq_true, decide_eq_true_eq, u8_eq_iff, av]
+    rfl
   split
-  · rename_i e0
-    have : a.val = 0 := by rw [e0]; rfl
-    simp [← av, this]
-  · rename_i n0
-    have : a.val ≠ 0 := fun e => n0 (UScalar.eq_of_val_eq (by rw [e]; rfl))
-    simp [← av, this, spec6]
+  · rename_i hor
+    have h := hiff.mp (by simpa using hor)
+    simp [h]
+  · rename_i hnor
+    have hnor' : ¬ (cfg.recognizesOption kind.val = true ∨ optionAction kind.val = 0) :=
+      fun h => hnor (by simpa using hiff.mpr h)
+    have hr : cfg.recognizesOption kind.val = false := by
+      by_contra hc
+      exact hnor' (Or.inl (by simpa using hc))
+    have ha0 : a.val ≠ 0 := by
+      rw [av]; exact fun e => hnor' (Or.inr e)
+    simp [hr, ← av, ha0, spec6]
 
 theorem walkOptions_nil (hbh : Bool) (hs base pos : Nat) :
-    (walkOptions C hbh hs base pos []).stop = none := by
+    (walkOptions cfg hbh hs base pos []).stop = none := by
   unfold walkOptions; rfl
 
 theorem walkOptions_pad1 (hbh : Bool) (hs base pos : Nat) (t : UInt8) (rest : Bytes) (h0 : t.toNat = 0) :
-    (walkOptions C hbh hs base pos (t :: rest)).stop = (walkOptions C hbh hs base (pos + 1) rest).stop := by
+    (walkOptions cfg hbh hs base pos (t :: rest)).stop = (walkOptions cfg hbh hs base (pos + 1) rest).stop := by
   conv_lhs => rw [walkOptions.eq_def]
   simp [h0]
 
 theorem walkOptions_short (hbh : Bool) (hs base pos : Nat) (t : UInt8) (h0 : t.toNat ≠ 0) :
-    (walkOptions C hbh hs base pos [t]).stop = some (.optionOverrun pos) := by
+    (walkOptions cfg hbh hs base pos [t]).stop = some (.optionOverrun pos) := by
   rw [walkOptions]; simp [h0]
 
 theorem walkOptions_long (hbh : Bool) (hs base pos : Nat) (t len : UInt8) (data : Bytes)
     (h0 : t.toNat ≠ 0) (hl : data.length < len.toNat) :
-    (walkOptions C hbh hs base pos (t :: len :: data)).stop = some (.optionOverrun (pos + 1)) := by
+    (walkOptions cfg hbh hs base pos (t :: len :: data)).stop = some (.optionOverrun (pos + 1)) := by
   rw [walkOptions]; simp [h0, hl]
 
+include hrep in
 /-- The options of an options header, from `at'` tE `tE`: the check refuses
 exactly where `walkOptions` stops, with its error. -/
 theorem options_loop_spec (p : Slice U8) (tE base : Usize) (hbh : Bool) (hs : Nat)
     (hto : tE.val ≤ p.length) :
     ∀ n (at' : Usize), tE.val - at'.val ≤ n → at'.val ≤ tE.val →
-      ipv6.options_loop p tE base hbh at' ⦃ r =>
-        OptRel r (walkOptions C hbh hs base.val at'.val (seg (wire p.val) at'.val tE.val)).stop ⦄ := by
+      ipv6.options_loop inst p tE base hbh at' ⦃ r =>
+        OptRel r (walkOptions cfg hbh hs base.val at'.val (seg (wire p.val) at'.val tE.val)).stop ⦄ := by
   have hb : (wire p.val).length = p.length := by simp [Slice.length]
   intro n
   induction n with
@@ -460,7 +523,7 @@ theorem options_loop_spec (p : Slice U8) (tE base : Usize) (hbh : Bool) (hs : Na
       rw [walkOptions_tlv _ _ _ _ _ _ _ k0 fit, seg_take _ _ _ _ (by rw [← dv]; scalar_tac),
         seg_drop]
       have hd : at'.val + 2 + data.val ≤ p.length := by scalar_tac
-      apply WP.spec_bind (option_spec p at' data base hbh hd)
+      apply WP.spec_bind (option_spec hrep p at' data base hbh hd)
       intro r hr
       rw [← t0, dv] at hr
       cases r with
@@ -546,72 +609,184 @@ theorem bounded_spec (p : Slice U8) (at' off e : Usize) (hae : at'.val ≤ e.val
     have h' : ¬ at'.val + off.val < e.val := by scalar_tac
     simp [h']
 
-theorem upper_size_spec (p : Slice U8) (next : U8) (at' e : Usize) (hae : at'.val ≤ e.val)
-    (he : e.val ≤ p.length) :
-    ipv6.upper_size p next at' e ⦃ sz => sz.val = upperHeaderSize C next.val (seg (wire p.val) at'.val e.val) ⦄ := by
-  unfold ipv6.upper_size
+/-! ## Upper-layer header sizes, for the node `cfg` -/
+
+theorem at_least_spec (v : U64) (k : Usize) :
+    ipv6.at_least v k ⦃ r => r.val = max v.val k.val ⦄ := by
+  have hc := cast_usize_u64 k
+  unfold ipv6.at_least
+  simp only [lift, bind_ok]
   split
-  · step with bounded_spec p at' 12#usize e hae he as ⟨x, hx⟩
+  · rename_i hg
+    rw [WP.spec_ok]
+    have h1 : k.val < v.val := by scalar_tac
+    rw [Nat.max_def]
+    split <;> omega
+  · rename_i hg
+    rw [WP.spec_ok, hc]
+    have h1 : v.val ≤ k.val := by scalar_tac
+    rw [Nat.max_def]
+    split <;> omega
+
+/-! ### `upperHeaderSize` unfolded for each Next Header value -/
+
+theorem uhs_six (cfg : Ipv6Config) (nh : Nat) (b : Bytes) (h : nh = 6) :
+    upperHeaderSize cfg nh b = max 20 (4 * (byteAt b 12 / 16)) := by
+  rw [upperHeaderSize, ite_yes _ _ h]
+
+theorem uhs_17_50 (cfg : Ipv6Config) (nh : Nat) (b : Bytes) (h : nh = 17 ∨ nh = 50) :
+    upperHeaderSize cfg nh b = 8 := by
+  rw [upperHeaderSize, ite_no _ _ (show ¬ nh = 6 by omega), ite_yes _ _ h]
+
+theorem uhs_58 (cfg : Ipv6Config) (nh : Nat) (b : Bytes) (h : nh = 58) :
+    upperHeaderSize cfg nh b = (if byteAt b 0 = 1 ∨ byteAt b 0 = 2 ∨ byteAt b 0 = 3 ∨
+      byteAt b 0 = 4 ∨ byteAt b 0 = 128 ∨ byteAt b 0 = 129 then 8 else max 4 (cfg.upperHeaderLen nh)) := by
+  rw [upperHeaderSize, ite_no _ _ (show ¬ nh = 6 by omega),
+    ite_no _ _ (show ¬ (nh = 17 ∨ nh = 50) by omega), ite_yes _ _ h]
+
+theorem uhs_4 (cfg : Ipv6Config) (nh : Nat) (b : Bytes) (h : nh = 4) :
+    upperHeaderSize cfg nh b = max 20 (4 * (byteAt b 0 % 16)) := by
+  rw [upperHeaderSize, ite_no _ _ (show ¬ nh = 6 by omega),
+    ite_no _ _ (show ¬ (nh = 17 ∨ nh = 50) by omega), ite_no _ _ (show ¬ nh = 58 by omega), ite_yes _ _ h]
+
+theorem uhs_41 (cfg : Ipv6Config) (nh : Nat) (b : Bytes) (h : nh = 41) :
+    upperHeaderSize cfg nh b = 40 := by
+  rw [upperHeaderSize, ite_no _ _ (show ¬ nh = 6 by omega),
+    ite_no _ _ (show ¬ (nh = 17 ∨ nh = 50) by omega), ite_no _ _ (show ¬ nh = 58 by omega),
+    ite_no _ _ (show ¬ nh = 4 by omega), ite_yes _ _ h]
+
+theorem uhs_other (cfg : Ipv6Config) (nh : Nat) (b : Bytes) (h6 : nh ≠ 6) (h17 : nh ≠ 17)
+    (h50 : nh ≠ 50) (h58 : nh ≠ 58) (h4 : nh ≠ 4) (h41 : nh ≠ 41) :
+    upperHeaderSize cfg nh b = max 1 (cfg.upperHeaderLen nh) := by
+  rw [upperHeaderSize, ite_no _ _ h6, ite_no _ _ (show ¬ (nh = 17 ∨ nh = 50) by omega), ite_no _ _ h58,
+    ite_no _ _ h4, ite_no _ _ h41]
+
+theorem upper_size_spec {R : Type} (inst : ipv6.Recognizes R) (cfg : Ipv6Config)
+    (hrep : Represents inst cfg) (p : Slice U8) (next : U8) (at' e : Usize)
+    (hae : at'.val ≤ e.val) (he : e.val ≤ p.length) :
+    ipv6.upper_size inst p next at' e ⦃ u =>
+      u.val = min (upperHeaderSize cfg next.val (seg (wire p.val) at'.val e.val)) (2 ^ 64 - 1) ⦄ := by
+  have hb : (wire p.val).length = p.length := by simp [Slice.length]
+  have b0 := byteAt_lt (seg (wire p.val) at'.val e.val) 0
+  have b12 := byteAt_lt (seg (wire p.val) at'.val e.val) 12
+  have e8 : (8#u64 : U64).val = 8 := rfl
+  have e20 : (20#u64 : U64).val = 20 := rfl
+  have e40 : (40#u64 : U64).val = 40 := rfl
+  have k4 : (4#usize : Usize).val = 4 := rfl
+  have k1 : (1#usize : Usize).val = 1 := rfl
+  obtain ⟨v, hv, hvv⟩ := hrep.2.2 next
+  unfold ipv6.upper_size
+  simp only [lift, bind_ok]
+  split
+  · -- next = 6
+    step with bounded_spec p at' 12#usize e hae he as ⟨x, hx⟩
     step as ⟨q, hq⟩
-    step as ⟨c, hc⟩
     step as ⟨o, ho⟩
-    have xl := bits_lt x
     have ov : o.val = 4 * (byteAt (seg (wire p.val) at'.val e.val) 12 / 16) := by
-      rw [ho, hc, U8.cast_Usize_val_eq, hq, hx]
-    simp only [upperHeaderSize, lit]
-    simp only [BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]
-    simp only [show (6 : Nat) = 6 from rfl, ↓reduceIte]
+      rw [ho, U8.cast_U64_val_eq, hq, hx]
+    simp only [lit, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]
+    rw [uhs_six cfg 6 _ rfl]
     split
-    · rename_i hgt; rw [WP.spec_ok]; have : 20 < o.val := by scalar_tac
-      rw [ov] at this ⊢; omega
-    · rename_i hle; rw [WP.spec_ok]; have : o.val ≤ 20 := by scalar_tac
-      rw [ov] at this; simp; omega
-  · simp [upperHeaderSize, lit]
-  · simp [upperHeaderSize, lit]
-  · step with bounded_spec p at' 0#usize e hae he as ⟨x, hx⟩
-    simp only [upperHeaderSize, lit, C]
-    simp only [BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]
-    simp (config := { decide := true }) only [↓reduceIte]
+    · rw [WP.spec_ok]
+      have h20 : 20 < o.val := by scalar_tac
+      rw [ov] at h20 ⊢
+      simp only [Nat.min_def, Nat.max_def]
+      split_ifs <;> omega
+    · rw [WP.spec_ok, e20]
+      have h20 : o.val ≤ 20 := by scalar_tac
+      rw [ov] at h20
+      simp only [Nat.min_def, Nat.max_def]
+      split_ifs <;> omega
+  · -- next = 17
+    simp only [lit, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]
+    rw [WP.spec_ok, uhs_17_50 cfg 17 _ (Or.inl rfl), e8]
+    simp only [Nat.min_def]
+    split_ifs <;> omega
+  · -- next = 50
+    simp only [lit, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]
+    rw [WP.spec_ok, uhs_17_50 cfg 50 _ (Or.inr rfl), e8]
+    simp only [Nat.min_def]
+    split_ifs <;> omega
+  · -- next = 58
+    step with bounded_spec p at' 0#usize e hae he as ⟨x, hx⟩
     have hx' : x.val = byteAt (seg (wire p.val) at'.val e.val) 0 := hx
-    split <;> simp_all [u8_eq_iff, lit]
-  · step with bounded_spec p at' 0#usize e hae he as ⟨x, hx⟩
-    step as ⟨q, hq⟩
-    step as ⟨c, hc⟩
-    step as ⟨o, ho⟩
-    have xl := bits_lt x
-    have ov : o.val = 4 * (byteAt (seg (wire p.val) at'.val e.val) 0 % 16) := by
-      rw [ho, hc, U8.cast_Usize_val_eq, hq, hx]
-    simp only [upperHeaderSize, lit]
-    simp only [BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]
-    simp (config := { decide := true }) only [↓reduceIte]
+    simp only [lit, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]
+    rw [uhs_58 cfg 58 _ rfl, ← hx']
     split
-    · rename_i hgt; rw [WP.spec_ok]; have : 20 < o.val := by scalar_tac
-      rw [ov] at this ⊢; omega
-    · rename_i hle; rw [WP.spec_ok]; have : o.val ≤ 20 := by scalar_tac
-      rw [ov] at this; simp; omega
-  · simp [upperHeaderSize, lit]
-  · rename_i n6 n17 n50 n58 n4 n41
+    · simp [WP.spec_ok, lit, e8]
+    · simp [WP.spec_ok, lit, e8]
+    · simp [WP.spec_ok, lit, e8]
+    · simp [WP.spec_ok, lit, e8]
+    · simp [WP.spec_ok, lit, e8]
+    · simp [WP.spec_ok, lit, e8]
+    · rename_i m1 m2 m3 m4 m128 m129
+      simp only [u8_eq_iff, lit] at m1 m2 m3 m4 m128 m129
+      simp at m1 m2 m3 m4 m128 m129
+      simp only [hv, bind_ok]
+      apply WP.spec_mono (at_least_spec v 4#usize)
+      intro r hr
+      simp only [lit, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod] at hvv
+      rw [hr, k4, hvv]
+      split_ifs with hc
+      · omega
+      · simp only [Nat.min_def, Nat.max_def]
+        split_ifs <;> omega
+  · -- next = 4
+    step with bounded_spec p at' 0#usize e hae he as ⟨x, hx⟩
+    step as ⟨q, hq⟩
+    step as ⟨o, ho⟩
+    have ov : o.val = 4 * (byteAt (seg (wire p.val) at'.val e.val) 0 % 16) := by
+      rw [ho, U8.cast_U64_val_eq, hq, hx]
+    simp only [lit, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]
+    rw [uhs_4 cfg 4 _ rfl]
+    split
+    · rw [WP.spec_ok]
+      have h20 : 20 < o.val := by scalar_tac
+      rw [ov] at h20 ⊢
+      simp only [Nat.min_def, Nat.max_def]
+      split_ifs <;> omega
+    · rw [WP.spec_ok, e20]
+      have h20 : o.val ≤ 20 := by scalar_tac
+      rw [ov] at h20
+      simp only [Nat.min_def, Nat.max_def]
+      split_ifs <;> omega
+  · -- next = 41
+    simp only [lit, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]
+    rw [WP.spec_ok, uhs_41 cfg 41 _ rfl, e40]
+    simp only [Nat.min_def]
+    split_ifs <;> omega
+  · -- default
+    rename_i n6 n17 n50 n58 n4 n41
     simp only [u8_eq_iff, lit] at n6 n17 n50 n58 n4 n41
     simp at n6 n17 n50 n58 n4 n41
-    simp [upperHeaderSize, C, n6, n17, n50, n58, n4, n41]
+    simp only [hv, bind_ok]
+    apply WP.spec_mono (at_least_spec v 1#usize)
+    intro r hr
+    rw [hr, k1, hvv, uhs_other cfg _ _ n6 n17 n50 n58 n4 n41]
+    simp only [Nat.min_def, Nat.max_def]
+    split_ifs <;> omega
 
-theorem chs_nonext (l : Bytes) : chainHeaderSize C 59 l = some 0 := by
+#print axioms upper_size_spec
+
+/-! ## The header chain of the node `cfg` -/
+
+theorem chs_nonext_cfg (cfg : Ipv6Config) (l : Bytes) : chainHeaderSize cfg 59 l = some 0 := by
   rw [chainHeaderSize]; simp [nhNoNext]
 
-theorem chs_short (nh : Nat) (l : Bytes) (h59 : nh ≠ 59)
+theorem chs_short_cfg (cfg : Ipv6Config) (nh : Nat) (l : Bytes) (h59 : nh ≠ 59)
     (hx : nh = 0 ∨ nh = 43 ∨ nh = 60 ∨ nh = 44 ∨ nh = 51) (hl : l.length < 2) :
-    chainHeaderSize C nh l = none := by
+    chainHeaderSize cfg nh l = none := by
   rw [chainHeaderSize]
   simp only [nhNoNext, h59, ↓reduceIte, nhHopByHop, nhRouting, nhDestination, nhFragment, nhAuth]
   have : nh = 0 ∨ nh = 43 ∨ nh = 60 ∨ nh = 44 ∨ nh = 51 := hx
   simp [this, hl]
 
-theorem chs_ext (nh : Nat) (l : Bytes) (h59 : nh ≠ 59)
+theorem chs_ext_cfg (cfg : Ipv6Config) (nh : Nat) (l : Bytes) (h59 : nh ≠ 59)
     (hx : nh = 0 ∨ nh = 43 ∨ nh = 60 ∨ nh = 44 ∨ nh = 51) (hl : ¬ l.length < 2) :
-    chainHeaderSize C nh l =
+    chainHeaderSize cfg nh l =
       if nh = 51 ∧ (extSize nh (byteAt l 1) < 12 ∨ extSize nh (byteAt l 1) % 8 ≠ 0) then none
       else if extSize nh (byteAt l 1) ≤ l.length then
-        (chainHeaderSize C (byteAt l 0) (l.drop (extSize nh (byteAt l 1)))).map
+        (chainHeaderSize cfg (byteAt l 0) (l.drop (extSize nh (byteAt l 1)))).map
           (extSize nh (byteAt l 1) + ·)
       else none := by
   rw [chainHeaderSize]
@@ -619,76 +794,114 @@ theorem chs_ext (nh : Nat) (l : Bytes) (h59 : nh ≠ 59)
   simp only [hx, ↓reduceIte, hl, dite_eq_ite]
   rfl
 
-theorem chs_upper (nh : Nat) (l : Bytes) (h59 : nh ≠ 59)
+theorem chs_upper_cfg (cfg : Ipv6Config) (nh : Nat) (l : Bytes) (h59 : nh ≠ 59)
     (hx : ¬ (nh = 0 ∨ nh = 43 ∨ nh = 60 ∨ nh = 44 ∨ nh = 51)) :
-    chainHeaderSize C nh l =
-      if upperHeaderSize C nh l ≤ l.length then some (upperHeaderSize C nh l) else none := by
+    chainHeaderSize cfg nh l =
+      if upperHeaderSize cfg nh l ≤ l.length then some (upperHeaderSize cfg nh l) else none := by
   rw [chainHeaderSize]
   simp only [nhNoNext, h59, ↓reduceIte, nhHopByHop, nhRouting, nhDestination, nhFragment, nhAuth]
   simp only [hx, ↓reduceIte]
 
-/-- Whether a first fragment holds every header through the upper-layer
-header: `chain_complete` is the spec's `chainComplete`. -/
-theorem chain_spec (p : Slice U8) (e : Usize) (he : e.val ≤ p.length) :
+theorem le_min_iff (uhs L M : Nat) (hL : L < M) : min uhs M ≤ L ↔ uhs ≤ L := by
+  simp only [Nat.min_def]
+  split <;> omega
+
+/-- The comparison `ipv6::encode` makes, `u <= i` with `u` the capped header
+size, is the spec's test whether the header fits. -/
+theorem upper_branch_eq (u i : U64) (uhs L : Nat) (hu : u.val = min uhs (2 ^ 64 - 1))
+    (hi : i.val = L) (hL : L < 2 ^ 64 - 1) :
+    decide (u ≤ i) = (if uhs ≤ L then some uhs else none).isSome := by
+  have key : u ≤ i ↔ uhs ≤ L := by
+    rw [← le_min_iff uhs L (2 ^ 64 - 1) hL, ← hu, ← hi]
+    constructor <;> intro h <;> scalar_tac
+  by_cases h : uhs ≤ L
+  · have : u ≤ i := key.mpr h
+    simp [h, this]
+  · have : ¬ u ≤ i := fun hh => h (key.mp hh)
+    simp [h, this]
+
+theorem chain_loop_spec {R : Type} (inst : ipv6.Recognizes R) (cfg : Ipv6Config)
+    (hrep : Represents inst cfg) (p : Slice U8) (e : Usize) (he : e.val ≤ p.length) :
     ∀ n (next : U8) (at' : Usize), e.val - at'.val ≤ n → at'.val ≤ e.val →
-      ipv6.chain_complete_loop p e next at' ⦃ b =>
-        b = (chainHeaderSize C next.val (seg (wire p.val) at'.val e.val)).isSome ⦄ := by
+      e.val - at'.val < 2 ^ 64 - 1 →
+      ipv6.chain_complete_loop inst p e next at' ⦃ b =>
+        b = (chainHeaderSize cfg next.val (seg (wire p.val) at'.val e.val)).isSome ⦄ := by
   have hb : (wire p.val).length = p.length := by simp [Slice.length]
+  have hseg : ∀ a : Usize, (seg (wire p.val) a.val e.val).length = e.val - a.val :=
+    fun a => seg_length _ _ _ (by rw [hb]; exact he)
   intro n
   induction n with
   | zero =>
-    intro next at' hn hle
+    intro next at' hn hle hsm
     rw [ipv6.chain_complete_loop]
     have hsl : (seg (wire p.val) at'.val e.val).length < 2 := by
-      rw [seg_length _ _ _ (by rw [hb]; exact he)]; omega
+      rw [hseg at']
+      omega
     rw [k_nonext]
     split
-    · rename_i h; have : next.val = 59 := by rw [h]; rfl
-      rw [this, chs_nonext]; simp
+    · rename_i h
+      have : next.val = 59 := by rw [h]; rfl
+      rw [this, chs_nonext_cfg]
+      simp
     rename_i n59
-    have n59' : next.val ≠ 59 := fun e => n59 (UScalar.eq_of_val_eq (by rw [e]; rfl))
-    rw [chained_eq]; simp only [bind_ok]
+    have n59' : next.val ≠ 59 := fun e' => n59 (UScalar.eq_of_val_eq (by rw [e']; rfl))
+    rw [chained_eq]
+    simp only [bind_ok]
     split
     · rename_i hc
       have hx : next.val = 0 ∨ next.val = 43 ∨ next.val = 60 ∨ next.val = 44 ∨ next.val = 51 := by
         simpa using hc
       step as ⟨i, hi⟩
+      have hi2 : i.val < 2 := by omega
       have : i < 2#usize := by scalar_tac
       simp only [this, ↓reduceIte, WP.spec_ok]
-      rw [chs_short _ _ n59' hx hsl]; rfl
+      rw [chs_short_cfg cfg _ _ n59' hx hsl]
+      rfl
     · rename_i hc
       have hx : ¬ (next.val = 0 ∨ next.val = 43 ∨ next.val = 60 ∨ next.val = 44 ∨ next.val = 51) := by
         simpa using hc
-      step with upper_size_spec p next at' e hle he as ⟨u, hu⟩
+      step with upper_size_spec inst cfg hrep p next at' e hle he as ⟨u, hu⟩
       step as ⟨i1, hi1⟩
-      rw [chs_upper _ _ n59' hx, seg_length _ _ _ (by rw [hb]; exact he), ← hu]
-      split <;> simp_all
+      simp only [lift, bind_ok, WP.spec_ok]
+      rw [chs_upper_cfg cfg _ _ n59' hx, hseg at']
+      exact upper_branch_eq _ _ _ _ hu (by rw [cast_usize_u64, hi1]) hsm
   | succ n ih =>
-    intro next at' hn hle
+    intro next at' hn hle hsm
     rw [ipv6.chain_complete_loop]
     rw [k_nonext]
     split
-    · rename_i h; have : next.val = 59 := by rw [h]; rfl
-      rw [this, chs_nonext]; simp
+    · rename_i h
+      have : next.val = 59 := by rw [h]; rfl
+      rw [this, chs_nonext_cfg]
+      simp
     rename_i n59
-    have n59' : next.val ≠ 59 := fun e => n59 (UScalar.eq_of_val_eq (by rw [e]; rfl))
-    rw [chained_eq]; simp only [bind_ok]
+    have n59' : next.val ≠ 59 := fun e' => n59 (UScalar.eq_of_val_eq (by rw [e']; rfl))
+    rw [chained_eq]
+    simp only [bind_ok]
     split
     · rename_i hc
       have hx : next.val = 0 ∨ next.val = 43 ∨ next.val = 60 ∨ next.val = 44 ∨ next.val = 51 := by
         simpa using hc
       step as ⟨i, hi⟩
-      have sl := seg_length (wire p.val) at'.val e.val (by rw [hb]; exact he)
+      have sl := hseg at'
       split
       · rename_i hs
-        rw [chs_short _ _ n59' hx (by rw [sl]; scalar_tac)]; simp
+        have hi2 : i.val < 2 := by scalar_tac
+        rw [chs_short_cfg cfg _ _ n59' hx (by rw [sl]; omega)]
+        simp
       rename_i hs
-      rw [chs_ext _ _ n59' hx (by rw [sl]; scalar_tac)]
-      have hat1 : at'.val + 1 < e.val := by scalar_tac
-      have b1 : byteAt (seg (wire p.val) at'.val e.val) 1 = byteAt (wire p.val) (at'.val + 1) := by
-        rw [byteAt_seg _ _ _ _ (by rw [hb]; exact he)]; simp [hat1]
-      have b0 : byteAt (seg (wire p.val) at'.val e.val) 0 = byteAt (wire p.val) at'.val := by
-        rw [byteAt_seg _ _ _ _ (by rw [hb]; exact he)]; simp [show at'.val < e.val by omega]
+      rw [chs_ext_cfg cfg _ _ n59' hx (by rw [sl]; scalar_tac)]
+      have hat1 : at'.val + 1 < e.val := by
+        have : ¬ i.val < 2 := by scalar_tac
+        omega
+      have b1 : byteAt (seg (wire p.val) at'.val e.val) 1 =
+          byteAt (wire p.val) (at'.val + 1) := by
+        rw [byteAt_seg _ _ _ _ (by rw [hb]; exact he)]
+        simp [hat1]
+      have b0 : byteAt (seg (wire p.val) at'.val e.val) 0 =
+          byteAt (wire p.val) at'.val := by
+        rw [byteAt_seg _ _ _ _ (by rw [hb]; exact he)]
+        simp [show at'.val < e.val by omega]
       rw [b1, b0]
       step as ⟨i1, hi1⟩
       step with idx_spec p i1 (by scalar_tac) as ⟨l1, hl1⟩
@@ -700,37 +913,58 @@ theorem chain_spec (p : Slice U8) (e : Usize) (he : e.val ≤ p.length) :
         rw [hm] at hmis
         have : next.val = 51 ∧ (extSize next.val (byteAt (wire p.val) (at'.val + 1)) < 12 ∨
             extSize next.val (byteAt (wire p.val) (at'.val + 1)) % 8 ≠ 0) := by
-          rw [← hsz]; simpa using hmis
-        simp only [eq_true this, ↓reduceIte]; simp
+          rw [← hsz]
+          simpa using hmis
+        simp only [eq_true this, ↓reduceIte]
+        simp
       rename_i hok
       rw [hm] at hok
       have nmis : ¬ (next.val = 51 ∧ (extSize next.val (byteAt (wire p.val) (at'.val + 1)) < 12 ∨
           extSize next.val (byteAt (wire p.val) (at'.val + 1)) % 8 ≠ 0)) := by
-        rw [← hsz]; simpa using hok
+        rw [← hsz]
+        simpa using hok
       simp only [nmis, ↓reduceIte]
       split
       · rename_i hbig
         have : ¬ extSize next.val (byteAt (wire p.val) (at'.val + 1)) ≤
-            (seg (wire p.val) at'.val e.val).length := by rw [sl, ← hsz]; scalar_tac
+            (seg (wire p.val) at'.val e.val).length := by
+          rw [sl, ← hsz]
+          scalar_tac
         simp [this]
       rename_i hfit
       have fit : extSize next.val (byteAt (wire p.val) (at'.val + 1)) ≤
-          (seg (wire p.val) at'.val e.val).length := by rw [sl, ← hsz]; scalar_tac
+          (seg (wire p.val) at'.val e.val).length := by
+        rw [sl, ← hsz]
+        scalar_tac
       simp only [fit, ↓reduceIte]
       step with idx_spec p at' (by omega) as ⟨n1, hn1⟩
       step as ⟨a1, ha1⟩
       have pos := extSize_pos next.val (byteAt (wire p.val) (at'.val + 1))
-      have := ih n1 a1 (by scalar_tac) (by scalar_tac)
+      have := ih n1 a1 (by omega) (by omega) (by omega)
       rw [hn1, ha1, hsz] at this
       rw [seg_drop, Option.isSome_map]
       exact this
     · rename_i hc
       have hx : ¬ (next.val = 0 ∨ next.val = 43 ∨ next.val = 60 ∨ next.val = 44 ∨ next.val = 51) := by
         simpa using hc
-      step with upper_size_spec p next at' e hle he as ⟨u, hu⟩
+      step with upper_size_spec inst cfg hrep p next at' e hle he as ⟨u, hu⟩
       step as ⟨i1, hi1⟩
-      rw [chs_upper _ _ n59' hx, seg_length _ _ _ (by rw [hb]; exact he), ← hu]
-      split <;> simp_all
+      simp only [lift, bind_ok, WP.spec_ok]
+      rw [chs_upper_cfg cfg _ _ n59' hx, hseg at']
+      exact upper_branch_eq _ _ _ _ hu (by rw [cast_usize_u64, hi1]) hsm
+
+theorem chain_complete_spec {R : Type} (inst : ipv6.Recognizes R) (cfg : Ipv6Config)
+    (hrep : Represents inst cfg) (p : Slice U8) (next : U8) (at' e : Usize)
+    (hae : at'.val ≤ e.val) (he : e.val ≤ p.length) (hsmall : e.val - at'.val < 2 ^ 64 - 1) :
+    ipv6.chain_complete inst p next at' e ⦃ b =>
+      b = chainComplete cfg next.val (seg (wire p.val) at'.val e.val) ⦄ := by
+  unfold ipv6.chain_complete
+  have h := chain_loop_spec inst cfg hrep p e he (e.val - at'.val) next at' le_rfl hae hsmall
+  unfold chainComplete
+  exact h
+
+#print axioms chain_complete_spec
+
 
 /-! ## The payload length: a jumbogram's Jumbo Payload Length -/
 
@@ -1001,8 +1235,8 @@ theorem payload_length_spec (p : Slice U8) (base : Usize) (h40 : 40 ≤ p.length
 
 /-- The spec's walk from the header `nh` at `pos`, named by the field at
 `nhPos`, over the payload's octets from `pos`. -/
-def WC (p : Slice U8) (bd : ipv6.Bounds) (nh nhPos : Nat) (first : Bool) (pos : Nat) : ChainWalk :=
-  walkChain C bd.payload.val nh nhPos first pos (seg (wire p.val) pos bd.end.val) bd.base.val
+def WC (cfg : Ipv6Config) (p : Slice U8) (bd : ipv6.Bounds) (nh nhPos : Nat) (first : Bool) (pos : Nat) : ChainWalk :=
+  walkChain cfg bd.payload.val nh nhPos first pos (seg (wire p.val) pos bd.end.val) bd.base.val
 
 /-- The spec's tail for a Rust tail: a fragment's data starts after its
 header. -/
@@ -1017,10 +1251,10 @@ def Refuses (cw : ChainWalk) (e : Ipv6Error) : Prop :=
   (e ∈ cw.soft ∨ ∃ es, cw.result = .error es ∧ e ∈ es) ∧ e ≠ .truncated ∧ e ≠ .badVersion
 
 /-- A Rust step against the spec walk `cw` from `pos`. -/
-def StepRel (p : Slice U8) (bd : ipv6.Bounds) (cw : ChainWalk) (pos : Nat) : ipv6.Step → Prop
+def StepRel (cfg : Ipv6Config) (p : Slice U8) (bd : ipv6.Bounds) (cw : ChainWalk) (pos : Nat) : ipv6.Step → Prop
   | .Next n a f => pos < a.val ∧ a.val ≤ bd.end.val ∧
-      (WC p bd n.val f.val false a.val).result = cw.result ∧
-      ∀ e ∈ (WC p bd n.val f.val false a.val).soft, e ∈ cw.soft
+      (WC cfg p bd n.val f.val false a.val).result = cw.result ∧
+      ∀ e ∈ (WC cfg p bd n.val f.val false a.val).soft, e ∈ cw.soft
   | .End t => cw.result = .ok (tailSpec t)
   | .Refused e => Refuses cw (spec6 e)
 
@@ -1030,8 +1264,8 @@ theorem refuses_one (cw : ChainWalk) (e : Ipv6Error) (hn : e ≠ .truncated ∧ 
 
 /-- The options walk never stops for a reason outside the headers. -/
 theorem wo_ne (hbh : Bool) (hs base : Nat) : ∀ n (pos : Nat) (l : Bytes), l.length ≤ n →
-    (walkOptions C hbh hs base pos l).stop ≠ some .truncated ∧
-      (walkOptions C hbh hs base pos l).stop ≠ some .badVersion := by
+    (walkOptions cfg hbh hs base pos l).stop ≠ some .truncated ∧
+      (walkOptions cfg hbh hs base pos l).stop ≠ some .badVersion := by
   intro n
   induction n with
   | zero =>
@@ -1068,12 +1302,13 @@ theorem byteAt_segk (b : Bytes) (a e k : Nat) (he : e ≤ b.length) (h : a + k <
     byteAt (seg b a e) k = byteAt b (a + k) := by
   rw [byteAt_seg _ _ _ _ he]; simp [h]
 
+include hrep in
 /-- A Hop-by-Hop Options, Destination Options or Routing header. -/
 theorem ext_spec (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usize) (first : Bool)
     (hE : bd.end.val ≤ p.length) (hpos : at'.val ≤ bd.end.val)
     (hx : next.val = 0 ∨ next.val = 60 ∨ next.val = 43) (hf : next.val = 0 → first = true) :
-    ipv6.extension p bd next at' field ⦃ s =>
-      StepRel p bd (WC p bd next.val field.val first at'.val) at'.val s ⦄ := by
+    ipv6.extension inst p bd next at' field ⦃ s =>
+      StepRel cfg p bd (WC cfg p bd next.val field.val first at'.val) at'.val s ⦄ := by
   have hb : (wire p.val).length = p.length := by simp [Slice.length]
   have hE' : bd.end.val ≤ (wire p.val).length := by rw [hb]; exact hE
   have sl := seg_length (wire p.val) at'.val bd.end.val hE'
@@ -1082,7 +1317,7 @@ theorem ext_spec (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usiz
     unfold nhHopByHop; intro ⟨h0, h1⟩; exact h1 (hf h0)
   have hx' : next.val = nhHopByHop ∨ next.val = nhDestination ∨ next.val = nhRouting := by
     unfold nhHopByHop nhDestination nhRouting; omega
-  generalize hcw : WC p bd next.val field.val first at'.val = cw
+  generalize hcw : WC cfg p bd next.val field.val first at'.val = cw
   unfold WC at hcw
   rw [walkChain] at hcw
   simp only [n59, ↓reduceIte, hmis, hx'] at hcw
@@ -1169,10 +1404,10 @@ theorem ext_spec (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usiz
   rw [hce]; simp only [bind_ok]
   step as ⟨i5, hi5⟩
   step as ⟨i6, hi6⟩
-  have hopt : ipv6.options p i5 i6 carrier bd.base ⦃ r => OptRel r (walkOptions C (decide (next.val = nhHopByHop))
+  have hopt : ipv6.options inst p i5 i6 carrier bd.base ⦃ r => OptRel r (walkOptions cfg (decide (next.val = nhHopByHop))
         at'.val bd.base.val (at'.val + 2) (seg (wire p.val) (at'.val + 2) (at'.val + size.val))).stop ⦄ := by
     unfold ipv6.options
-    have h := options_loop_spec p i6 bd.base (decide (next.val = nhHopByHop)) at'.val (by scalar_tac)
+    have h := options_loop_spec hrep p i6 bd.base (decide (next.val = nhHopByHop)) at'.val (by scalar_tac)
       (i6.val - i5.val) i5 (le_refl _) (by scalar_tac)
     rw [hi5, hi6] at h
     cases carrier with
@@ -1192,7 +1427,7 @@ theorem ext_spec (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usiz
   cases r with
   | Err e =>
     simp only [OptRel] at hr
-    have hn := wo_ne (decide (next.val = nhHopByHop)) at'.val bd.base.val (size.val - 2) (at'.val + 2)
+    have hn := wo_ne (cfg := cfg) (decide (next.val = nhHopByHop)) at'.val bd.base.val (size.val - 2) (at'.val + 2)
       (seg (wire p.val) (at'.val + 2) (at'.val + size.val)) (by rw [seg_length _ _ _ (by omega)]; omega)
     rw [hr] at hn
     simp only [WP.spec_ok, StepRel]
@@ -1219,16 +1454,17 @@ theorem be32_segk (b : Bytes) (a e k : Nat) (he : e ≤ b.length) (h : a + k + 3
     byteAt_segk _ _ _ _ he (by omega), byteAt_segk _ _ _ _ he (by omega)]
   simp only [Nat.add_assoc]
 
+include hrep in
 /-- A Fragment header. -/
 theorem frag_spec (p : Slice U8) (bd : ipv6.Bounds) (at' field : Usize) (first : Bool)
     (hE : bd.end.val ≤ p.length) (h40 : 40 ≤ at'.val) (hpos : at'.val ≤ bd.end.val)
     (hend : bd.end.val = 40 + bd.payload.val) :
-    ipv6.fragment p bd at' field ⦃ s =>
-      StepRel p bd (WC p bd nhFragment field.val first at'.val) at'.val s ⦄ := by
+    ipv6.fragment inst p bd at' field ⦃ s =>
+      StepRel cfg p bd (WC cfg p bd nhFragment field.val first at'.val) at'.val s ⦄ := by
   have hb : (wire p.val).length = p.length := by simp [Slice.length]
   have hE' : bd.end.val ≤ (wire p.val).length := by rw [hb]; exact hE
   have sl := seg_length (wire p.val) at'.val bd.end.val hE'
-  generalize hcw : WC p bd nhFragment field.val first at'.val = cw
+  generalize hcw : WC cfg p bd nhFragment field.val first at'.val = cw
   unfold WC at hcw
   rw [walkChain] at hcw
   simp (config := { decide := true }) only [nhNoNext, nhHopByHop, nhDestination, nhRouting, nhFragment,
@@ -1338,10 +1574,12 @@ theorem frag_spec (p : Slice U8) (bd : ipv6.Bounds) (at' field : Usize) (first :
     rw [← i6v]; scalar_tac
   simp only [small, ↓reduceIte] at hcw
   step as ⟨i7, hi7⟩
-  step with chain_spec p bd.end hE (bd.end.val - i7.val) nx i7 (le_refl _) (by scalar_tac) as ⟨b1, hb1⟩
+  have hlen := len_lt_u64 p
+  step with chain_complete_spec inst cfg hrep p nx i7 bd.end (by scalar_tac) hE
+    (by scalar_tac) as ⟨b1, hb1⟩
   rw [hi7, hnx] at hb1
-  have hcc : chainComplete C (byteAt (wire p.val) at'.val) (seg (wire p.val) (at'.val + 8) bd.end.val) = b1 := by
-    rw [hb1]; rfl
+  have hcc : chainComplete cfg (byteAt (wire p.val) at'.val) (seg (wire p.val) (at'.val + 8) bd.end.val) = b1 :=
+    hb1.symm
   rw [hcc] at hcw
   split
   · rename_i hffi
@@ -1359,11 +1597,11 @@ theorem frag_spec (p : Slice U8) (bd : ipv6.Bounds) (at' field : Usize) (first :
 /-- An Authentication Header. -/
 theorem ah_spec (p : Slice U8) (bd : ipv6.Bounds) (at' : Usize) (nhPos : Nat) (first : Bool)
     (hE : bd.end.val ≤ p.length) (hpos : at'.val ≤ bd.end.val) :
-    ipv6.ah p bd.end at' ⦃ s => StepRel p bd (WC p bd nhAuth nhPos first at'.val) at'.val s ⦄ := by
+    ipv6.ah p bd.end at' ⦃ s => StepRel cfg p bd (WC cfg p bd nhAuth nhPos first at'.val) at'.val s ⦄ := by
   have hb : (wire p.val).length = p.length := by simp [Slice.length]
   have hE' : bd.end.val ≤ (wire p.val).length := by rw [hb]; exact hE
   have sl := seg_length (wire p.val) at'.val bd.end.val hE'
-  generalize hcw : WC p bd nhAuth nhPos first at'.val = cw
+  generalize hcw : WC cfg p bd nhAuth nhPos first at'.val = cw
   unfold WC at hcw
   rw [walkChain] at hcw
   simp (config := { decide := true }) only [nhNoNext, nhHopByHop, nhDestination, nhRouting, nhFragment,
@@ -1433,11 +1671,11 @@ theorem ah_spec (p : Slice U8) (bd : ipv6.Bounds) (at' : Usize) (nhPos : Nat) (f
 /-- An ESP header. -/
 theorem esp_spec (p : Slice U8) (bd : ipv6.Bounds) (at' : Usize) (nhPos : Nat) (first : Bool)
     (hE : bd.end.val ≤ p.length) (hpos : at'.val ≤ bd.end.val) :
-    ipv6.esp p bd.end at' ⦃ s => StepRel p bd (WC p bd 50 nhPos first at'.val) at'.val s ⦄ := by
+    ipv6.esp p bd.end at' ⦃ s => StepRel cfg p bd (WC cfg p bd 50 nhPos first at'.val) at'.val s ⦄ := by
   have hb : (wire p.val).length = p.length := by simp [Slice.length]
   have hE' : bd.end.val ≤ (wire p.val).length := by rw [hb]; exact hE
   have sl := seg_length (wire p.val) at'.val bd.end.val hE'
-  generalize hcw : WC p bd 50 nhPos first at'.val = cw
+  generalize hcw : WC cfg p bd 50 nhPos first at'.val = cw
   unfold WC at hcw
   rw [walkChain] at hcw
   simp (config := { decide := true }) only [nhNoNext, nhHopByHop, nhDestination, nhRouting, nhFragment,
@@ -1469,12 +1707,13 @@ theorem esp_spec (p : Slice U8) (bd : ipv6.Bounds) (at' : Usize) (nhPos : Nat) (
     simp [espMeaning, l8, this]
   simp [hs, tailSpec, k_esp]
 
+include hrep hup in
 /-- One step of the walk is one step of `walkChain`. -/
 theorem step_spec (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usize) (first : Bool)
     (hE : bd.end.val ≤ p.length) (h40 : 40 ≤ at'.val) (hpos : at'.val ≤ bd.end.val)
     (hend : bd.end.val = 40 + bd.payload.val) :
-    ipv6.step p bd next at' field first ⦃ s =>
-      StepRel p bd (WC p bd next.val field.val first at'.val) at'.val s ⦄ := by
+    ipv6.step inst p bd next at' field first ⦃ s =>
+      StepRel cfg p bd (WC cfg p bd next.val field.val first at'.val) at'.val s ⦄ := by
   unfold ipv6.step
   rw [k_nonext, k_hbh, k_dest, k_routing, k_frag, k_ah, k_esp]
   have nb := bits_lt next
@@ -1507,7 +1746,7 @@ theorem step_spec (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usi
       · left; rw [h]; rfl
       · right; left; rw [h]; rfl
       · right; right; rw [h]; rfl
-    exact ext_spec p bd next at' field first hE hpos hx' hf
+    exact ext_spec hrep p bd next at' field first hE hpos hx' hf
   rename_i hnx
   simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hnx
   obtain ⟨⟨n0, n60⟩, n43⟩ := hnx
@@ -1518,7 +1757,7 @@ theorem step_spec (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usi
   · rename_i h
     have k : next.val = nhFragment := by rw [h]; rfl
     rw [k]
-    exact frag_spec p bd at' field first hE h40 hpos hend
+    exact frag_spec hrep p bd at' field first hE h40 hpos hend
   rename_i n44
   have n44' : next.val ≠ 44 := fun e => n44 (UScalar.eq_of_val_eq (by rw [e]; rfl))
   split
@@ -1538,18 +1777,19 @@ theorem step_spec (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usi
   simp only [WP.spec_ok, StepRel, WC]
   rw [walkChain]
   simp [nhNoNext, nhHopByHop, nhDestination, nhRouting, nhFragment, nhAuth, n59', n0', n60', n43', n44',
-    n51', n50', C, tailSpec]
+    n51', n50', tailSpec, hup]
 
+include hrep hup in
 /-- The walk's loop: each step after the first is `walkChain`'s next. -/
 theorem loop_spec (p : Slice U8) (bd : ipv6.Bounds) (hE : bd.end.val ≤ p.length)
     (hend : bd.end.val = 40 + bd.payload.val) :
     ∀ n (going : ipv6.Step) (nh nhPos : Nat) (first : Bool) (pos : Nat) (nx : U8) (a f : Usize) (fst : Bool),
       bd.end.val - pos ≤ n → 40 ≤ pos → pos ≤ bd.end.val →
-      StepRel p bd (WC p bd nh nhPos first pos) pos going →
-      ipv6.walk_loop going p bd nx a f fst ⦃ r => match r.2 with
+      StepRel cfg p bd (WC cfg p bd nh nhPos first pos) pos going →
+      ipv6.walk_loop inst going p bd nx a f fst ⦃ r => match r.2 with
         | .Next _ _ _ => False
-        | .End t => (WC p bd nh nhPos first pos).result = .ok (tailSpec t)
-        | .Refused e => Refuses (WC p bd nh nhPos first pos) (spec6 e) ⦄ := by
+        | .End t => (WC cfg p bd nh nhPos first pos).result = .ok (tailSpec t)
+        | .Refused e => Refuses (WC cfg p bd nh nhPos first pos) (spec6 e) ⦄ := by
   intro n
   induction n with
   | zero =>
@@ -1568,7 +1808,7 @@ theorem loop_spec (p : Slice U8) (bd : ipv6.Bounds) (hE : bd.end.val ≤ p.lengt
       simp only [StepRel] at hrel
       obtain ⟨hlt, hle', hres, hsoft⟩ := hrel
       rw [ipv6.walk_loop]
-      apply WP.spec_bind (step_spec p bd n' a' f' false hE (by omega) hle' hend)
+      apply WP.spec_bind (step_spec hrep hup p bd n' a' f' false hE (by omega) hle' hend)
       intro g hg
       have := ih g n'.val f'.val false a'.val n' a' f' false (by omega) (by omega) hle' hg
       apply WP.spec_mono this
@@ -1587,19 +1827,20 @@ theorem loop_spec (p : Slice U8) (bd : ipv6.Bounds) (hE : bd.end.val ≤ p.lengt
     | Refused e =>
       rw [ipv6.walk_loop]; simpa [StepRel] using hrel
 
+include hrep hup in
 /-- The walk over the headers after the fixed header is `walkChain` from the
 IPv6 header's Next Header. -/
 theorem walk_spec (p : Slice U8) (bd : ipv6.Bounds) (hE : bd.end.val ≤ p.length) (h40 : 40 ≤ bd.end.val)
     (hend : bd.end.val = 40 + bd.payload.val) :
-    ipv6.walk p bd ⦃ r => match r with
-      | .Ok (t, _) => (WC p bd (byteAt (wire p.val) 6) 6 true 40).result = .ok (tailSpec t)
-      | .Err e => Refuses (WC p bd (byteAt (wire p.val) 6) 6 true 40) (spec6 e) ⦄ := by
+    ipv6.walk inst p bd ⦃ r => match r with
+      | .Ok (t, _) => (WC cfg p bd (byteAt (wire p.val) 6) 6 true 40).result = .ok (tailSpec t)
+      | .Err e => Refuses (WC cfg p bd (byteAt (wire p.val) 6) 6 true 40) (spec6 e) ⦄ := by
   unfold ipv6.walk
   step with idx_spec p 6#usize (by simp only [show (6#usize : Usize).val = 6 from rfl]; omega) as ⟨nx, hnx⟩
   rw [k_header]
-  apply WP.spec_bind (step_spec p bd nx 40#usize 6#usize true hE (by simp) (by simpa using h40) hend)
+  apply WP.spec_bind (step_spec hrep hup p bd nx 40#usize 6#usize true hE (by simp) (by simpa using h40) hend)
   intro g hg
-  have := loop_spec p bd hE hend (bd.end.val - 40) g nx.val 6 true 40 nx 40#usize 6#usize true
+  have := loop_spec hrep hup p bd hE hend (bd.end.val - 40) g nx.val 6 true 40 nx 40#usize 6#usize true
     (by omega) (le_refl _) h40 (by simpa using hg)
   apply WP.spec_bind this
   intro r hr
@@ -1682,7 +1923,7 @@ theorem valid_none_iff (b : Bytes) (h : v6PayloadLength b = 0) :
 error of the packet. -/
 theorem hasError_of_refuses (b : Bytes) (x : Ipv6Error) (h40 : 40 ≤ b.length)
     (h1 : b.length ≥ 40 + v6PacketPayloadLength b)
-    (h2 : v6Version b = 6) (h : Refuses (ipv6Walk C b) x) : Ipv6HasError C b x := by
+    (h2 : v6Version b = 6) (h : Refuses (ipv6Walk cfg b) x) : Ipv6HasError cfg b x := by
   obtain ⟨h, n1, n2⟩ := h
   unfold Ipv6HasError
   split
@@ -1691,22 +1932,23 @@ theorem hasError_of_refuses (b : Bytes) (x : Ipv6Error) (h40 : 40 ≤ b.length)
   · exact ⟨h40, h2, Or.inr ⟨h1, h⟩⟩
 
 theorem hasError_of_early (b : Bytes) (x : Ipv6Error) (h40 : 40 ≤ b.length)
-    (h2 : v6Version b = 6) (h : v6EarlyHbhError C b = some x)
-    (n1 : x ≠ .truncated) (n2 : x ≠ .badVersion) : Ipv6HasError C b x := by
+    (h2 : v6Version b = 6) (h : v6EarlyHbhError cfg b = some x)
+    (n1 : x ≠ .truncated) (n2 : x ≠ .badVersion) : Ipv6HasError cfg b x := by
   unfold Ipv6HasError
   split
   · exact absurd rfl n1
   · exact absurd rfl n2
   · exact ⟨h40, h2, Or.inl h⟩
 
+include hrep in
 /-- A zero Payload Length with Hop-by-Hop Options first and no valid Jumbo
 Payload option: the error of its options, or the missing option. -/
 theorem missing_jumbo_spec (p : Slice U8) (h40 : 40 ≤ p.length)
     (hpl0 : v6PayloadLength (wire p.val) = 0) (hnh : v6NextHeader (wire p.val) = 0)
     (hv : v6ValidJumboField (wire p.val) = none) :
-    ipv6.missing_jumbo p ⦃ e => Refuses (ipv6Walk C (wire p.val)) (spec6 e) ⦄ := by
+    ipv6.missing_jumbo inst p ⦃ e => Refuses (ipv6Walk cfg (wire p.val)) (spec6 e) ⦄ := by
   have hb : (wire p.val).length = p.length := by simp [Slice.length]
-  generalize hcw : ipv6Walk C (wire p.val) = cw
+  generalize hcw : ipv6Walk cfg (wire p.val) = cw
   unfold ipv6Walk at hcw
   simp only [hpl0, hnh, nhHopByHop, hv, and_self, ↓reduceIte] at hcw
   unfold ipv6.missing_jumbo
@@ -1743,10 +1985,10 @@ theorem missing_jumbo_spec (p : Slice U8) (h40 : 40 ≤ p.length)
   step as ⟨i7, hi7⟩
   unfold ipv6.options
   simp only [bind_ok]
-  have h := options_loop_spec p e 0#usize true 40 (by scalar_tac) (e.val - i7.val) i7 (le_refl _) (by scalar_tac)
+  have h := options_loop_spec hrep p e 0#usize true 40 (by scalar_tac) (e.val - i7.val) i7 (le_refl _) (by scalar_tac)
   apply WP.spec_bind h
   intro r hr
-  have hn := wo_ne true 40 0 (e.val - 42) 42 (seg (wire p.val) 42 e.val)
+  have hn := wo_ne (cfg := cfg) true 40 0 (e.val - 42) 42 (seg (wire p.val) 42 e.val)
     (by rw [seg_length _ _ _ (by omega)])
   rw [hi7] at hr
   simp only [show (0#usize : Usize).val = 0 from rfl] at hr
@@ -1763,16 +2005,17 @@ theorem missing_jumbo_spec (p : Slice U8) (h40 : 40 ≤ p.length)
 
 theorem walk_eq (b : Bytes)
     (h : ¬ (v6PayloadLength b = 0 ∧ v6NextHeader b = nhHopByHop ∧ v6ValidJumboField b = none)) :
-    ipv6Walk C b = walkChain C (v6PacketPayloadLength b) (v6NextHeader b) 6 true 40 (v6Payload b)
+    ipv6Walk cfg b = walkChain cfg (v6PacketPayloadLength b) (v6NextHeader b) 6 true 40 (v6Payload b)
       (v6PayloadLength b) := by
   unfold ipv6Walk; simp only [h, ↓reduceIte]
 
+include hrep hup in
 /-- The tail of `ipv6.decode` after early Hop-by-Hop option checking passed. -/
 theorem decode_tail_spec (p : Slice U8) (base : Usize) (nh : U8)
     (h40' : 40 ≤ p.length) (v6 : v6Version (wire p.val) = 6)
     (bv : base.val = v6PayloadLength (wire p.val))
     (nv : nh.val = v6NextHeader (wire p.val))
-    (hearly : v6EarlyHbhError C (wire p.val) = none) :
+    (hearly : v6EarlyHbhError cfg (wire p.val) = none) :
     ((do
       let payload ← ipv6.payload_length p base
       let i13 := Slice.len p
@@ -1781,11 +2024,11 @@ theorem decode_tail_spec (p : Slice U8) (base : Usize) (nh : U8)
       then ok (core.result.Result.Err ipv6.Error.Truncated)
       else
         if ((base = 0#usize) && (nh = ipv6.HOP_BY_HOP)) && (payload <= ipv6.PAYLOAD_MAX)
-        then let e ← ipv6.missing_jumbo p
+        then let e ← ipv6.missing_jumbo inst p
              ok (core.result.Result.Err e)
         else
           let i15 ← ipv6.HEADER + payload
-          let r1 ← ipv6.walk p { «end» := i15, payload, base }
+          let r1 ← ipv6.walk inst p { «end» := i15, payload, base }
           match r1 with
           | core.result.Result.Ok p1 =>
             let (tail, field) := p1
@@ -1796,12 +2039,12 @@ theorem decode_tail_spec (p : Slice U8) (base : Usize) (nh : U8)
           | core.result.Result.Err error => ok (core.result.Result.Err error)) :
       Result (core.result.Result ipv6.Packet ipv6.Error))
     ⦃ r => match r with
-      | .Ok k => (ipv6Walk C (wire p.val)).result = .ok (tailSpec k.tail) ∧
+      | .Ok k => (ipv6Walk cfg (wire p.val)).result = .ok (tailSpec k.tail) ∧
           40 ≤ (wire p.val).length ∧ 40 + v6PacketPayloadLength (wire p.val) ≤ (wire p.val).length ∧
           v6Version (wire p.val) = 6 ∧ k.end.val = 40 + v6PacketPayloadLength (wire p.val) ∧
           k.source.val = v6Src (wire p.val) ∧ k.destination.val = v6Dst (wire p.val) ∧
-          v6EarlyHbhError C (wire p.val) = none
-      | .Err e => Ipv6HasError C (wire p.val) (spec6 e) ⦄ := by
+          v6EarlyHbhError cfg (wire p.val) = none
+      | .Err e => Ipv6HasError cfg (wire p.val) (spec6 e) ⦄ := by
   have hb : (wire p.val).length = p.length := by simp [Slice.length]
   rw [k_header, k_hbh, k_pmax]
   step with payload_length_spec p base h40' bv as ⟨payload, hpay⟩
@@ -1823,7 +2066,7 @@ theorem decode_tail_spec (p : Slice U8) (base : Usize) (nh : U8)
     have nh0 : v6NextHeader (wire p.val) = 0 := by rw [← nv, h6]; rfl
     have hvj : v6ValidJumboField (wire p.val) = none := by
       rw [valid_none_iff _ pl0, ← hpay]; scalar_tac
-    apply WP.spec_bind (missing_jumbo_spec p h40' pl0 nh0 hvj)
+    apply WP.spec_bind (missing_jumbo_spec hrep p h40' pl0 nh0 hvj)
     intro e he
     simp only [WP.spec_ok]
     exact hasError_of_refuses _ _ (by rw [hb]; exact h40') hfit v6 he
@@ -1837,13 +2080,13 @@ theorem decode_tail_spec (p : Slice U8) (base : Usize) (nh : U8)
     have := (valid_none_iff _ a).mp d
     rw [← hpay] at this; scalar_tac
   step as ⟨i7, hi7⟩
-  have weq : WC p { «end» := i7, payload := payload, base := base } (byteAt (wire p.val) 6) 6 true 40 =
-      ipv6Walk C (wire p.val) := by
+  have weq : WC cfg p { «end» := i7, payload := payload, base := base } (byteAt (wire p.val) 6) 6 true 40 =
+      ipv6Walk cfg (wire p.val) := by
     rw [walk_eq _ hnot]
     unfold WC v6Payload
     simp only [hpay, hi7, bv, slice_seg]
     congr
-  apply WP.spec_bind (walk_spec p { «end» := i7, payload := payload, base := base }
+  apply WP.spec_bind (walk_spec hrep hup p { «end» := i7, payload := payload, base := base }
     (by rw [hi7]; scalar_tac) (by rw [hi7]; omega) (by rw [hi7]))
   intro r hr
   rw [weq] at hr
@@ -1859,16 +2102,17 @@ theorem decode_tail_spec (p : Slice U8) (base : Usize) (nh : U8)
     simp only [WP.spec_ok]
     exact hasError_of_refuses _ _ (by rw [hb]; exact h40') hfit v6 hr
 
+include hrep hup in
 /-- `decode` against `ipv6Walk` and `ipv6Meaning`, in the package's own
 terms. -/
 theorem decode_spec (p : Slice U8) :
-    ipv6.decode p ⦃ r => match r with
-      | .Ok k => (ipv6Walk C (wire p.val)).result = .ok (tailSpec k.tail) ∧
+    ipv6.decode inst p ⦃ r => match r with
+      | .Ok k => (ipv6Walk cfg (wire p.val)).result = .ok (tailSpec k.tail) ∧
           40 ≤ (wire p.val).length ∧ 40 + v6PacketPayloadLength (wire p.val) ≤ (wire p.val).length ∧
           v6Version (wire p.val) = 6 ∧ k.end.val = 40 + v6PacketPayloadLength (wire p.val) ∧
           k.source.val = v6Src (wire p.val) ∧ k.destination.val = v6Dst (wire p.val) ∧
-          v6EarlyHbhError C (wire p.val) = none
-      | .Err e => Ipv6HasError C (wire p.val) (spec6 e) ⦄ := by
+          v6EarlyHbhError cfg (wire p.val) = none
+      | .Err e => Ipv6HasError cfg (wire p.val) (spec6 e) ⦄ := by
   have hb : (wire p.val).length = p.length := by simp [Slice.length]
   unfold ipv6.decode
   simp only []
@@ -1930,14 +2174,14 @@ theorem decode_spec (p : Slice U8) :
       rw [h42]; simp only [bind_ok]
       unfold ipv6.options
       simp only [bind_ok]
-      have hopt := options_loop_spec p hbh_end 0#usize true 40 (by scalar_tac)
+      have hopt := options_loop_spec hrep p hbh_end 0#usize true 40 (by scalar_tac)
         (hbh_end.val - 42) 42#usize (by simp) (by show 42 ≤ hbh_end.val; omega)
       apply WP.spec_bind hopt
       intro r hr
       have hseg : seg (wire p.val) 42 hbh_end.val = slice (wire p.val) 42 (6 + 8 * byteAt (wire p.val) 41) := by
         rw [slice_seg, show 42 + (6 + 8 * byteAt (wire p.val) 41) = hbh_end.val by omega]
-      have hearly_eq : v6EarlyHbhError C (wire p.val) =
-          (walkOptions C true 40 0 42 (seg (wire p.val) 42 hbh_end.val)).stop := by
+      have hearly_eq : v6EarlyHbhError cfg (wire p.val) =
+          (walkOptions cfg true 40 0 42 (seg (wire p.val) 42 hbh_end.val)).stop := by
         unfold v6EarlyHbhError
         simp only [pl0, nh0, hfitH, and_self, ↓reduceIte, hseg]
       cases r with
@@ -1945,12 +2189,12 @@ theorem decode_spec (p : Slice U8) :
         simp only [OptRel] at hr
         rw [show (0#usize : Usize).val = 0 from rfl, show (42#usize : Usize).val = 42 from rfl] at hr
         rw [hr] at hearly_eq
-        exact decode_tail_spec p base i4 h40' v6 bv nv hearly_eq
+        exact decode_tail_spec hrep hup p base i4 h40' v6 bv nv hearly_eq
       | Err e =>
         simp only [OptRel] at hr
         rw [show (0#usize : Usize).val = 0 from rfl, show (42#usize : Usize).val = 42 from rfl] at hr
         rw [hr] at hearly_eq
-        have hn := wo_ne true 40 0 (hbh_end.val - 42) 42 (seg (wire p.val) 42 hbh_end.val)
+        have hn := wo_ne (cfg := cfg) true 40 0 (hbh_end.val - 42) 42 (seg (wire p.val) 42 hbh_end.val)
           (by rw [seg_length _ _ _ (by omega)])
         rw [hr] at hn
         simp only [WP.spec_ok]
@@ -1959,12 +2203,12 @@ theorem decode_spec (p : Slice U8) :
     · rename_i hlt
       have hshort : ¬ (wire p.val).length ≥ 48 + 8 * byteAt (wire p.val) 41 := by
         rw [hb, ← hev]; scalar_tac
-      have hearly : v6EarlyHbhError C (wire p.val) = none := by
+      have hearly : v6EarlyHbhError cfg (wire p.val) = none := by
         unfold v6EarlyHbhError
         exact ite_eq_right_of_eq_false _ _ (eq_false fun hc => hshort hc.2.2)
-      exact decode_tail_spec p base i4 h40' v6 bv nv hearly
+      exact decode_tail_spec hrep hup p base i4 h40' v6 bv nv hearly
   · rename_i hnocand
-    have hearly : v6EarlyHbhError C (wire p.val) = none := by
+    have hearly : v6EarlyHbhError cfg (wire p.val) = none := by
       unfold v6EarlyHbhError
       split
       · rename_i hc
@@ -1976,7 +2220,7 @@ theorem decode_spec (p : Slice U8) :
         have : 48 ≤ p.length := by rw [← hb]; omega
         scalar_tac
       · rfl
-    exact decode_tail_spec p base i4 h40' v6 bv nv hearly
+    exact decode_tail_spec hrep hup p base i4 h40' v6 bv nv hearly
 
 /-- **The IPv6 packet over a slice.** `ipv6::decode` over the octets the link
 hands up, for a node that recognizes no option beyond Pad1, PadN, Router
@@ -1989,7 +2233,7 @@ with its meaning (`ipv6Meaning`), where the walk over its headers ends, the
 end of its payload (a jumbogram's from its Jumbo Payload option) and its
 addresses. -/
 theorem ipv6_packet_decode (p : Slice U8) :
-    ipv6.decode p ⦃ r =>
+    ipv6.decode ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p ⦃ r =>
       match r with
       | .Ok k =>
         ∃ m, ipv6Meaning ⟨fun _ => false, fun _ => true, fun _ => 0⟩ (wire p.val) = some m ∧
@@ -2015,7 +2259,7 @@ theorem ipv6_packet_decode (p : Slice U8) :
             | .FirstFragmentIncomplete => .firstFragmentIncomplete
             | .IpsecMalformed q => .ipsecMalformed q.val
             | .JumboMalformed q => .jumboMalformed q.val) ⦄ := by
-  apply WP.spec_mono (decode_spec p)
+  apply WP.spec_mono (decode_spec receiver_represents receiver_upper p)
   intro r hr
   cases r with
   | Ok k =>

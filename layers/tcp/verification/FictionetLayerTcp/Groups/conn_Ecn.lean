@@ -26,4 +26,14 @@ inductive conn.Ecn where
 | Off : conn.Ecn
 | On : conn.Ecn
 
+/-- [fictionet_layer_tcp::conn::EcnState]
+    Source: 'layers/tcp/src/conn.rs'
+    Visibility: public -/
+structure conn.EcnState where
+  enabled : conn.Ecn
+  ece_owed : Bool
+  cwr_owed : Bool
+  reduced_until : Std.U64
+  timer_hold : Bool
+
 end fictionet_layer_tcp

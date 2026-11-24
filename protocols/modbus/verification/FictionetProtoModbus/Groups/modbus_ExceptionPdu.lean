@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.emit_PutArray
-public import FictionetPz.Groups.FromBytes
 public import FictionetPz.Groups.FromWire
 public import FictionetPz.Groups.Immutable
 public import FictionetPz.Groups.IntoBytes

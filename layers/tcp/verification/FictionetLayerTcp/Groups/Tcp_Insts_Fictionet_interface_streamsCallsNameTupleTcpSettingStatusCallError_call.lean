@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.Time
 public import FictionetInterfaceStreams.Groups.Call
 public import FictionetInterfaceStreams.Groups.Called
+public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.SendParams
 public import FictionetLayerTcp.Groups.Name
 public import FictionetLayerTcp.Groups.output_Built
@@ -54,69 +55,88 @@ def
     ok (fictionet_interface_streams.Called.Gone
       user.CallError.ConnectionDoesNotExist, self2)
   | some row =>
-    let i ← if now1 > row.now
-              then ok now1
-              else ok row.now
-    let (row1, done1) ←
-      match call with
-      | fictionet_interface_streams.Call.Send count _ =>
-        do
-        let i1 ← lift (UScalar.cast .Usize count)
-        let (done2, row2) ←
-          user.Conn.send_written_urgent
-            memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-            { row with now := i } i1 SendParams.NONE.urgent
-        ok (row2, done2)
-      | fictionet_interface_streams.Call.Receive count =>
-        do
-        let i1 ← lift (UScalar.cast .U64 row.recv.buffer.len)
-        if count > i1
-        then
-          ok ({ row with now := i }, core.result.Result.Err
-            user.CallError.InsufficientResources)
-        else
-          let i2 ← lift (UScalar.cast .Usize count)
+    let (s, b) ←
+      match row.state with
+      | conn.State.Closed => ok (conn.State.Closed, true)
+      | conn.State.Listen => ok (conn.State.Listen, false)
+      | conn.State.SynSent => ok (conn.State.SynSent, false)
+      | conn.State.SynReceived => ok (conn.State.SynReceived, false)
+      | conn.State.Established => ok (conn.State.Established, false)
+      | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
+      | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
+      | conn.State.CloseWait => ok (conn.State.CloseWait, false)
+      | conn.State.Closing => ok (conn.State.Closing, false)
+      | conn.State.LastAck => ok (conn.State.LastAck, false)
+      | conn.State.TimeWait => ok (conn.State.TimeWait, false)
+    if b
+    then
+      let self2 := named_mut_back (some { row with state := s })
+      ok (fictionet_interface_streams.Called.Refused
+        user.CallError.ConnectionDoesNotExist, self2)
+    else
+      let i ← if now1 > row.now
+                then ok now1
+                else ok row.now
+      let (row1, done1) ←
+        match call with
+        | fictionet_interface_streams.Call.Send count _ =>
+          do
+          let i1 ← lift (UScalar.cast .Usize count)
           let (done2, row2) ←
-            user.Conn.receive_read
+            user.Conn.send_written_urgent
               memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
               memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
               memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
               memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-              { row with now := i } i2
+              { row with state := s, now := i } i1 SendParams.NONE.urgent
           ok (row2, done2)
-      | fictionet_interface_streams.Call.Close =>
-        do
-        let (done2, row2) ←
-          user.Conn.close
-            memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-            { row with now := i }
-        ok (row2, done2)
-      | fictionet_interface_streams.Call.Abort =>
-        do
-        let (done2, row2) ←
-          user.Conn.abort
-            memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-            { row with now := i }
-        ok (row2, done2)
-    let self2 ←
-      if row1.reports.pending
-      then
-        let self3 := named_mut_back (some row1)
-        ok { self3 with reports_owed := true }
-      else ok (named_mut_back (some row1))
-    match done1 with
-    | core.result.Result.Ok _ =>
-      ok (fictionet_interface_streams.Called.Taken, self2)
-    | core.result.Result.Err e =>
-      ok (fictionet_interface_streams.Called.Refused e, self2)
+        | fictionet_interface_streams.Call.Receive count =>
+          do
+          let i1 ← lift (UScalar.cast .U64 row.recv.buffer.len)
+          if count > i1
+          then
+            ok ({ row with state := s, now := i }, core.result.Result.Err
+              user.CallError.InsufficientResources)
+          else
+            let i2 ← lift (UScalar.cast .Usize count)
+            let (done2, row2) ←
+              user.Conn.receive_read
+                memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                { row with state := s, now := i } i2
+            ok (row2, done2)
+        | fictionet_interface_streams.Call.Close =>
+          do
+          let (done2, row2) ←
+            user.Conn.close
+              memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+              memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+              memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+              memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+              { row with state := s, now := i }
+          ok (row2, done2)
+        | fictionet_interface_streams.Call.Abort =>
+          do
+          let (done2, row2) ←
+            user.Conn.abort
+              memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+              memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+              memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+              memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+              { row with state := s, now := i }
+          ok (row2, done2)
+      let self2 ←
+        if row1.reports.pending
+        then
+          let self3 := named_mut_back (some row1)
+          ok { self3 with reports_owed := true }
+        else ok (named_mut_back (some row1))
+      match done1 with
+      | core.result.Result.Ok _ =>
+        ok (fictionet_interface_streams.Called.Taken, self2)
+      | core.result.Result.Err e =>
+        ok (fictionet_interface_streams.Called.Refused e, self2)
 
 end fictionet_layer_tcp

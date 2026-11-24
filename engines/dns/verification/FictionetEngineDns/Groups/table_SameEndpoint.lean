@@ -2,9 +2,11 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.Endpoint
-public import FictionetEngineDns.Groups.Config
+public import FictionetEngineDns.Groups.names_Name
 public import FictionetEngineDns.Groups.table_Test
 public import FictionetEngineDns.Groups.table_any_loop
+public import FictionetEngineDns.Groups.lookup_server_count
+public import FictionetEngineDns.Groups.names_valid_from_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -43,14 +45,61 @@ def table.SameEndpoint.Insts.Fictionet_engine_dnsTableTestEndpoint : table.Test
   test := table.SameEndpoint.Insts.Fictionet_engine_dnsTableTestEndpoint.test
 }
 
-/-- [fictionet_engine_dns::{fictionet_engine_dns::Config<P, X>}::listens]:
-    Source: 'engines/dns/src/lib.rs'
-    Visibility: public -/
-def Config.listens
-  {P : Std.Usize} {X : Std.Usize} (self : Config P X) («local» : Endpoint) :
+/-- [fictionet_engine_dns::lookup::servers_valid]: loop 0:
+    Source: 'engines/dns/src/lookup.rs' -/
+@[rust_loop]
+def lookup.servers_valid_loop
+  {S : Std.Usize} (servers : Array Endpoint S) (count : Std.Usize)
+  («at» : Std.Usize) :
   Result Bool
   := do
-  table.any table.SameEndpoint.Insts.Fictionet_engine_dnsTableTestEndpoint
-    self.listeners self.listener_count «local»
+  if «at» < count
+  then
+    if «at» < S
+    then
+      let server ← Array.index_usize servers «at»
+      let b ← Endpoint.valid server
+      if b
+      then
+        let b1 ←
+          table.any
+            table.SameEndpoint.Insts.Fictionet_engine_dnsTableTestEndpoint
+            servers «at» server
+        if b1
+        then ok false
+        else
+          let at1 ← «at» + 1#usize
+          lookup.servers_valid_loop servers count at1
+      else ok false
+    else
+      let at1 ← «at» + 1#usize
+      lookup.servers_valid_loop servers count at1
+  else ok true
+partial_fixpoint
+
+/-- [fictionet_engine_dns::lookup::servers_valid]:
+    Source: 'engines/dns/src/lookup.rs' -/
+@[reducible]
+def lookup.servers_valid
+  {S : Std.Usize} (servers : Array Endpoint S) (count : Std.Usize) :
+  Result Bool
+  := do
+  lookup.servers_valid_loop servers count 0#usize
+
+/-- [fictionet_engine_dns::lookup::valid]:
+    Source: 'engines/dns/src/lookup.rs'
+    Visibility: public -/
+def lookup.valid {S : Std.Usize} (request : Lookup S) : Result Bool := do
+  let b ← names.Name.valid request.question.name
+  if b
+  then
+    if (request.question.qtype = 251#u16) || (request.question.qtype = 252#u16)
+    then ok false
+    else
+      let count ← lookup.server_count request
+      if count = 0#usize
+      then ok false
+      else lookup.servers_valid request.servers count
+  else ok false
 
 end fictionet_engine_dns

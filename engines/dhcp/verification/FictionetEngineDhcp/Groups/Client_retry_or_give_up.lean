@@ -4,7 +4,8 @@ public import Aeneas
 public import FictionetEngineDhcp.Groups.reached
 public import FictionetEngineDhcp.Groups.Phase
 public import FictionetEngineDhcp.Groups.Timer
-public import FictionetEngineDhcp.Groups.Client
+public import FictionetEngineDhcp.Groups.Memory
+public import FictionetEngineDhcp.Groups.Arenas
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -22,24 +23,34 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::retry_or_give_up]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::retry_or_give_up]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.retry_or_give_up
-  {B : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (self : Client B OFFERS OUT) :
+  {B : Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults :
+  Type _} {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} {OFFERS :
+  Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) :
   Result (Option Timer)
   := do
   if self.config.request_attempts <= self.tries
   then ok (some Timer.GiveUp)
   else ok (some Timer.Retry)
 
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::retry_timer]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::retry_timer]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.retry_timer
-  {B : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (self : Client B OFFERS OUT) :
+  {B : Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults :
+  Type _} {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} {OFFERS :
+  Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) :
   Result (Option Timer)
   := do
   match self.phase with
@@ -48,13 +59,13 @@ def Client.retry_timer
   | Phase.Selecting => ok (some Timer.Retry)
   | Phase.Requesting =>
     Client.retry_or_give_up coreconvertAsRefBSliceU8Inst corecloneCloneInst
-      self
+      MemoryInst self
   | Phase.Bound => ok none
   | Phase.Renewing => ok (some Timer.Retry)
   | Phase.Rebinding => ok (some Timer.Retry)
   | Phase.Rebooting =>
     Client.retry_or_give_up coreconvertAsRefBSliceU8Inst corecloneCloneInst
-      self
+      MemoryInst self
   | Phase.Informing =>
     if self.tries >= 4#u64
     then ok (some Timer.GiveUp)
@@ -62,13 +73,17 @@ def Client.retry_timer
   | Phase.Informed => ok none
   | Phase.Stopped => ok none
 
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::timer_after_expiry]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::timer_after_expiry]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.timer_after_expiry
-  {B : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (self : Client B OFFERS OUT)
-  (candidate : Bool) (t2 : Bool) (t1 : Bool) :
+  {B : Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults :
+  Type _} {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} {OFFERS :
+  Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) (candidate : Bool) (t2 : Bool) (t1 : Bool) :
   Result (Option Timer)
   := do
   match self.phase with
@@ -79,7 +94,8 @@ def Client.timer_after_expiry
       let b ← reached self.now self.next_at
       if b
       then
-        Client.retry_timer coreconvertAsRefBSliceU8Inst corecloneCloneInst self
+        Client.retry_timer coreconvertAsRefBSliceU8Inst corecloneCloneInst
+          MemoryInst self
       else ok none
   | Phase.InitReboot =>
     if candidate
@@ -88,7 +104,8 @@ def Client.timer_after_expiry
       let b ← reached self.now self.next_at
       if b
       then
-        Client.retry_timer coreconvertAsRefBSliceU8Inst corecloneCloneInst self
+        Client.retry_timer coreconvertAsRefBSliceU8Inst corecloneCloneInst
+          MemoryInst self
       else ok none
   | Phase.Selecting =>
     if candidate
@@ -102,7 +119,7 @@ def Client.timer_after_expiry
         if b1
         then
           Client.retry_timer coreconvertAsRefBSliceU8Inst corecloneCloneInst
-            self
+            MemoryInst self
         else ok none
   | Phase.Requesting =>
     if candidate
@@ -111,7 +128,8 @@ def Client.timer_after_expiry
       let b ← reached self.now self.next_at
       if b
       then
-        Client.retry_timer coreconvertAsRefBSliceU8Inst corecloneCloneInst self
+        Client.retry_timer coreconvertAsRefBSliceU8Inst corecloneCloneInst
+          MemoryInst self
       else ok none
   | Phase.Bound =>
     if t2
@@ -127,7 +145,7 @@ def Client.timer_after_expiry
           if b
           then
             Client.retry_timer coreconvertAsRefBSliceU8Inst corecloneCloneInst
-              self
+              MemoryInst self
           else ok none
   | Phase.Renewing =>
     if t2
@@ -140,7 +158,7 @@ def Client.timer_after_expiry
         if b
         then
           Client.retry_timer coreconvertAsRefBSliceU8Inst corecloneCloneInst
-            self
+            MemoryInst self
         else ok none
   | Phase.Rebinding =>
     if candidate
@@ -149,7 +167,8 @@ def Client.timer_after_expiry
       let b ← reached self.now self.next_at
       if b
       then
-        Client.retry_timer coreconvertAsRefBSliceU8Inst corecloneCloneInst self
+        Client.retry_timer coreconvertAsRefBSliceU8Inst corecloneCloneInst
+          MemoryInst self
       else ok none
   | Phase.Rebooting =>
     if candidate
@@ -158,7 +177,8 @@ def Client.timer_after_expiry
       let b ← reached self.now self.next_at
       if b
       then
-        Client.retry_timer coreconvertAsRefBSliceU8Inst corecloneCloneInst self
+        Client.retry_timer coreconvertAsRefBSliceU8Inst corecloneCloneInst
+          MemoryInst self
       else ok none
   | Phase.Informing =>
     let i ← self.started_at + 60000#u64
@@ -172,7 +192,7 @@ def Client.timer_after_expiry
         if b
         then
           Client.retry_timer coreconvertAsRefBSliceU8Inst corecloneCloneInst
-            self
+            MemoryInst self
         else ok none
   | Phase.Informed =>
     if candidate
@@ -181,7 +201,8 @@ def Client.timer_after_expiry
       let b ← reached self.now self.next_at
       if b
       then
-        Client.retry_timer coreconvertAsRefBSliceU8Inst corecloneCloneInst self
+        Client.retry_timer coreconvertAsRefBSliceU8Inst corecloneCloneInst
+          MemoryInst self
       else ok none
   | Phase.Stopped =>
     if candidate
@@ -190,15 +211,21 @@ def Client.timer_after_expiry
       let b ← reached self.now self.next_at
       if b
       then
-        Client.retry_timer coreconvertAsRefBSliceU8Inst corecloneCloneInst self
+        Client.retry_timer coreconvertAsRefBSliceU8Inst corecloneCloneInst
+          MemoryInst self
       else ok none
 
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::timer]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::timer]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.timer
-  {B : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (self : Client B OFFERS OUT) :
+  {B : Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults :
+  Type _} {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} {OFFERS :
+  Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) :
   Result (Option Timer)
   := do
   let (expired, t2, t1) ←
@@ -224,6 +251,6 @@ def Client.timer
     then ok (some Timer.CandidateExpire)
     else
       Client.timer_after_expiry coreconvertAsRefBSliceU8Inst corecloneCloneInst
-        { self with candidate := o } candidate t2 t1
+        MemoryInst { self with candidate := o } candidate t2 t1
 
 end fictionet_engine_dhcp

@@ -6,7 +6,7 @@ public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.arrive_Reply
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
-public import FictionetLayerTcp.Groups.Tcp_owe_with
+public import FictionetLayerTcp.Groups.Tcp_owe_with_ts
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -44,7 +44,7 @@ def Tcp.flush_row_reset
     match row.reset with
     | conn.Reset.None => let t := row_mut_back o
                          ok { self with rows := t }
-    | conn.Reset.Owed ends seq tos hop_limit =>
+    | conn.Reset.Owed ends seq tos hop_limit ts_present ts_val ts_ecr =>
       let (s, b) ←
         match row.state with
         | conn.State.Closed => ok (conn.State.Closed, true)
@@ -64,7 +64,7 @@ def Tcp.flush_row_reset
       let t :=
         row_mut_back (some
           { row with state := s, owes := b1, reset := conn.Reset.None })
-      Tcp.owe_with memoryMemoryInst { self with rows := t } ends
-        (arrive.Reply.Reset seq) tos hop_limit
+      Tcp.owe_with_ts memoryMemoryInst { self with rows := t } ends
+        (arrive.Reply.Reset seq) tos hop_limit ts_present ts_val ts_ecr
 
 end fictionet_layer_tcp

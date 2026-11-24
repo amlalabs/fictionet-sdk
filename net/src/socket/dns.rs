@@ -126,7 +126,6 @@ const MAX_CNAME_HOPS: usize = 16;
 
 /// The concrete `fictionet_engine_dns::Dns` engine backing DNS sockets.
 pub type DnsEngine = Dns<
-    PacketBuf,
     MAX_LOOKUPS,
     DNS_MAX_SERVER_COUNT,
     MAX_ATTEMPTS,
@@ -1215,7 +1214,7 @@ impl<'a> Socket<'a> {
         &mut self,
         scratch: &mut Scratch,
         tx_queue: &mut DnsTxQueue,
-        out: &EngineOutput<PacketBuf>,
+        out: &EngineOutput,
     ) -> bool {
         match out {
             EngineOutput::Query {
@@ -1246,8 +1245,7 @@ impl<'a> Socket<'a> {
                 ..
             }
             | EngineOutput::Connect { .. }
-            | EngineOutput::Close { .. }
-            | EngineOutput::Respond { .. } => false,
+            | EngineOutput::Close { .. } => false,
         }
     }
 
@@ -1715,11 +1713,7 @@ const fn build_engine_config(
         source_count,
         excluded: [0; MAX_EXCLUDED],
         excluded_count: 0,
-        listeners: [EngineEndpoint::ZERO; MAX_SOURCES],
-        listener_count: 0,
         unicast,
         unicast_count: source_count,
-        server_hold_ms: 5000,
-        held_max: 1,
     }
 }
