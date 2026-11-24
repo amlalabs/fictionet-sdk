@@ -552,6 +552,11 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
         cold_mask_sound := fun i row' hs => by
           obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
           exact walkRow_cold_mask_sound b row (hrows.cold_mask_sound i row hrow)
+        live_no_reset := fun i row' hs hne => by
+          obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
+          rw [walkRow_state] at hne
+          rw [walkRow_reset]
+          exact hrows.live_no_reset i row hrow hne
         reopen_no_syn_data := hrows.reopen_no_syn_data
         all_syns_ws := hrows.all_syns_ws
         slot_wf := fun i row' hs => by
