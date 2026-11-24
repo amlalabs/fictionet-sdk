@@ -423,7 +423,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if !matches!(self.state, State::TimeWait) {
             return false;
         }
-        if !has(seg.flags, SYN) | has(seg.flags, ACK) | has(seg.flags, RST) {
+        if !has(seg.flags, SYN) | has(seg.flags, ACK) | has(seg.flags, RST) | has(seg.flags, FIN) {
             return false;
         }
         if matches!(self.agreed.stamps, Stamps::On) {
