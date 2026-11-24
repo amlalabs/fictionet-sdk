@@ -1114,7 +1114,7 @@ private theorem live_slot_to_readyToFinish {M Bf Rn Rw Ow : Type}
   exact ⟨net, suf, cause, hnet, hsuf_ne, hvf, hrst_only, htr', hdead', how', hpa', hfinAck', hnp',
     hend', hlast', ht_pre⟩
 
-private theorem linked_init_ended :
+theorem linked_init_ended :
     ∀ {b : Option (Conn Msg)} {pre : List (Inc Msg)} {c : Inc Msg},
       Linked b ((pre ++ [c]).map Inc.toConn) → ∀ d ∈ pre, ended d.proto = true
   | _, [], _, _, _, hd => by cases hd

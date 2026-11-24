@@ -181,3 +181,12 @@ package layerTcp where
 
 -- Phase 2 Data: relational TcpTopInv -> OnTime / Recoverable bridge.
 @[default_target] lean_lib TcpLayerTopDataRelOnTime
+
+-- Phase 2 Data: shared sentBefore, stream, ring, and host-step helpers for call_send / call_receive.
+@[default_target] lean_lib TcpLayerTopDataUserHelpers
+
+-- Phase 2 Data: Phase2Data.call_send (Tcp.host_call on Send).
+@[default_target] lean_lib TcpLayerTopDataSend
+
+-- Phase 2 Data: Phase2Data.call_receive (Tcp.host_call on Receive).
+@[default_target] lean_lib TcpLayerTopDataRecv

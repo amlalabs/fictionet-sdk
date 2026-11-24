@@ -551,7 +551,8 @@ theorem tcp_host_receive_spec {M Bf Rn Rw Ow : Type}
     (s : Tcp M Bf Rn Rw Ow) (now : U64)
     (nm : fictionet_interface_streams.tcp.TcpName) (out : Slice U8)
     (hwf : ∀ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some row) →
-      RingWf (bufLaw laws) row.recv.buffer ∧ row.recv.edge.val - row.recv.next.val ≤ 1073741824) :
+      RingWf (bufLaw laws) row.recv.buffer ∧
+      (row.state ≠ .Closed → row.recv.edge.val - row.recv.next.val ≤ 1073741824)) :
     ∃ ans s' out', Tcp.host_receive mem s now nm out = ok (ans, s', out') ∧
       s'.clock = s.clock ∧
       s'.owed = s.owed ∧ s'.owed_start = s.owed_start ∧ s'.owed_len = s.owed_len ∧
@@ -969,6 +970,7 @@ theorem tcp_host_receive_spec {M Bf Rn Rw Ow : Type}
             · rfl
             · exact absurd (hrec_cl (by show row.recv.buffer.len.val = 0; omega) hf) (by simp)
         obtain ⟨hwf_rx, hwin_rx⟩ := hwf row hrow
+        have hwin_rx' : row.recv.edge.val - row.recv.next.val ≤ 1073741824 := hwin_rx hcl
         let n : Usize := if Slice.len out < row.recv.buffer.len then Slice.len out else row.recv.buffer.len
         have hn_eq : (if Slice.len out < row.recv.buffer.len then ok (Slice.len out) else ok row.recv.buffer.len) = ok n := by
           by_cases h : Slice.len out < row.recv.buffer.len <;> simp [n, h]
@@ -988,7 +990,7 @@ theorem tcp_host_receive_spec {M Bf Rn Rw Ow : Type}
         obtain ⟨row1, hcons, -, -, -, -, -, -, -, -⟩ := user_consume_spec
           mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst
-          (bufLaw laws) { row with now := now' } n hwf_rx hwin_rx
+          (bufLaw laws) { row with now := now' } n hwf_rx hwin_rx'
         simp only [hn_eq, Slice.index_mut_SliceIndexRangeToUsizeSliceInst, hs0, hs1, hcons,
           bind_ok, uncurry_apply_pair]
         obtain ⟨hcnt, hread⟩ := laws.rows.2.1 s.rows nm.row row back hmut row1
