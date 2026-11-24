@@ -724,7 +724,7 @@ theorem missed_of_dropped_mem {c : _root_.Link.Calls.Config} {s : ArrayLink}
   rcases hdrop x hx with hmd | ⟨hanyc, hres, hexp⟩
   · exact Or.inl hmd
   · right
-    refine ⟨inv.ipv6_enabled, Or.inr (Or.inr (Or.inr ⟨x, ?_, hanyc, hres, hexp⟩))⟩
+    refine ⟨inv.ipv6_enabled, Or.inr (Or.inr (Or.inr (Or.inl ⟨x, ?_, hanyc, hres, hexp⟩)))⟩
     exact hperm.mem_iff.mpr (List.mem_append_left live hx)
 
 /-- Shared StateInv preservation when `found_duplicate` transitions a tentative
@@ -1131,25 +1131,56 @@ theorem overdue_dest_irrel (c : _root_.Link.Calls.Config) (n : _root_.Link.Calls
     ({ n with dest := d } : _root_.Link.Calls.NdState).Overdue c t ↔ n.Overdue c t := by
   rfl
 
+/-- Actions that owe no solicitation and report no unreachable neighbour
+(at most removing the router `a`) create no overdue timer. -/
+theorem overdue_of_act_quiet {c : _root_.Link.Calls.Config} {n : _root_.Link.Calls.NdState}
+    {a : _root_.Link.Nd.Ip6} {acts : List _root_.Link.Nd.Host.Action} {cap : Option Nat} {t : Nat}
+    (hf : acts.filter (fun x => x == .multicastNs || x == .unicastNs) = [])
+    (hu : _root_.Link.Nd.Host.Action.addressUnreachable ∉ acts)
+    (h : (n.act a acts cap).Overdue c t) : n.Overdue c t := by
+  have hcu : acts.contains .addressUnreachable = false := by simpa using hu
+  obtain ⟨hen, hb⟩ := h
+  refine ⟨hen, ?_⟩
+  rcases _root_.Link.Calls.or5_last hb with ⟨b, d, hb', hlt⟩ | h1 | ⟨x, en, hc, hcase⟩ | ⟨x, act, hm, hlt⟩ |
+      ⟨s, hs, hany, hr, hlt⟩
+  · right; right; right; right
+    refine ⟨b, d, ?_, hlt⟩
+    simp only [_root_.Link.Calls.NdState.act] at hb'
+    split at hb'
+    · by_cases hba : b = a
+      · subst hba; simp at hb'
+      · simpa [hba] using hb'
+    · exact hb'
+  · exact Or.inl h1
+  · right; left
+    refine ⟨x, en, hc, ?_⟩
+    simpa [_root_.Link.Calls.NdState.act, hf] using hcase
+  · right; right; left
+    exact ⟨x, act, by simpa [_root_.Link.Calls.NdState.act, hf] using hm, hlt⟩
+  · right; right; right; left
+    exact ⟨s, by simpa [_root_.Link.Calls.NdState.act, hu] using hs, hany, hr, hlt⟩
+
 theorem overdue_append_fresh_sol (c : _root_.Link.Calls.Config) (n : _root_.Link.Calls.NdState)
     (t : Nat) (sol : _root_.Link.Calls.Solicited) (hrec : sol.received = t) :
     ({ n with owedNa := n.owedNa ++ [sol] } : _root_.Link.Calls.NdState).Overdue c t ↔
       n.Overdue c t := by
   unfold _root_.Link.Calls.NdState.Overdue
   constructor
-  · rintro ⟨hen, h1 | h2 | h3 | ⟨x, hx, hanyc, hres, hexp⟩⟩
+  · rintro ⟨hen, h1 | h2 | h3 | ⟨x, hx, hanyc, hres, hexp⟩ | h5⟩
     · exact ⟨hen, Or.inl h1⟩
     · exact ⟨hen, Or.inr (Or.inl h2)⟩
     · exact ⟨hen, Or.inr (Or.inr (Or.inl h3))⟩
     · rcases List.mem_append.mp hx with hm | hm
-      · exact ⟨hen, Or.inr (Or.inr (Or.inr ⟨x, hm, hanyc, hres, hexp⟩))⟩
+      · exact ⟨hen, Or.inr (Or.inr (Or.inr (Or.inl ⟨x, hm, hanyc, hres, hexp⟩)))⟩
       · simp only [List.mem_singleton] at hm; subst hm
         rw [hrec] at hexp; unfold _root_.Link.Nd.Host.maxAnycastDelayTime at hexp; omega
-  · rintro ⟨hen, h1 | h2 | h3 | ⟨x, hx, hanyc, hres, hexp⟩⟩
+    · exact ⟨hen, Or.inr (Or.inr (Or.inr (Or.inr h5)))⟩
+  · rintro ⟨hen, h1 | h2 | h3 | ⟨x, hx, hanyc, hres, hexp⟩ | h5⟩
     · exact ⟨hen, Or.inl h1⟩
     · exact ⟨hen, Or.inr (Or.inl h2)⟩
     · exact ⟨hen, Or.inr (Or.inr (Or.inl h3))⟩
-    · exact ⟨hen, Or.inr (Or.inr (Or.inr ⟨x, List.mem_append_left _ hx, hanyc, hres, hexp⟩))⟩
+    · exact ⟨hen, Or.inr (Or.inr (Or.inr (Or.inl ⟨x, List.mem_append_left _ hx, hanyc, hres, hexp⟩)))⟩
+    · exact ⟨hen, Or.inr (Or.inr (Or.inr (Or.inr h5)))⟩
 
 /-- Lift a run of `collect` / `nsUnsendable` steps across a `dest` replacement. -/
 theorem lift_runs_dest {c : _root_.Link.Calls.Config} {t : Nat}
@@ -1226,7 +1257,7 @@ theorem overdue_after_collect {c : _root_.Link.Calls.Config} {n : _root_.Link.Ca
     {t : Nat} {a : _root_.Link.Nd.Ip6} {m : Bool}
     (h : ({ n.setEntry t a none false with missedDeadline := m } : _root_.Link.Calls.NdState).Overdue c t) :
     n.Overdue c t := by
-  rcases h with ⟨hen, h1 | ⟨x, ex, hcx, hbody⟩ | ⟨x, act, hmem, hto⟩ | ⟨s0, hs0, hanyc, hres, hexp⟩⟩
+  rcases h with ⟨hen, h1 | ⟨x, ex, hcx, hbody⟩ | ⟨x, act, hmem, hto⟩ | ⟨s0, hs0, hanyc, hres, hexp⟩ | h5⟩
   · exact ⟨hen, Or.inl h1⟩
   · by_cases hxa : x = a
     · subst hxa; simp [_root_.Link.Calls.NdState.setEntry] at hcx
@@ -1246,13 +1277,14 @@ theorem overdue_after_collect {c : _root_.Link.Calls.Config} {n : _root_.Link.Ca
       simp at hmem
     simp only [hne, false_and, ↓reduceIte] at hto
     exact ⟨hen, Or.inr (Or.inr (Or.inl ⟨x, act, hmem.1, hto⟩))⟩
-  · refine ⟨hen, Or.inr (Or.inr (Or.inr ⟨s0, hs0, hanyc, ?_, hexp⟩))⟩
+  · refine ⟨hen, Or.inr (Or.inr (Or.inr (Or.inl ⟨s0, hs0, hanyc, ?_, hexp⟩)))⟩
     rcases hres with hunsp | hca
     · exact Or.inl hunsp
     · right
       by_cases hxa : s0.ip.src = a
       · simp [_root_.Link.Calls.NdState.setEntry, hxa] at hca
       · simpa [_root_.Link.Calls.NdState.setEntry, hxa] using hca
+  · exact ⟨hen, Or.inr (Or.inr (Or.inr (Or.inr h5)))⟩
 
 theorem overdue_after_nsUnsendable {c : _root_.Link.Calls.Config} {n : _root_.Link.Calls.NdState}
     {t : Nat} {a : _root_.Link.Nd.Ip6} {act : _root_.Link.Nd.Host.Action} {m : Bool}
@@ -1262,7 +1294,7 @@ theorem overdue_after_nsUnsendable {c : _root_.Link.Calls.Config} {n : _root_.Li
         since := fun x => if x = a then t else n.since x
         missedDeadline := m } : _root_.Link.Calls.NdState).Overdue c t) :
     n.Overdue c t := by
-  rcases h with ⟨hen, h1 | ⟨x, ex, hcx, hbody⟩ | ⟨x, act', hmem, hto⟩ | ⟨s0, hs0, hanyc, hres, hexp⟩⟩
+  rcases h with ⟨hen, h1 | ⟨x, ex, hcx, hbody⟩ | ⟨x, act', hmem, hto⟩ | ⟨s0, hs0, hanyc, hres, hexp⟩ | h5⟩
   · exact ⟨hen, Or.inl h1⟩
   · by_cases hxa : x = a
     · subst hxa
@@ -1286,7 +1318,8 @@ theorem overdue_after_nsUnsendable {c : _root_.Link.Calls.Config} {n : _root_.Li
     · subst hxa; simp at hto; omega
     · simp only [hxa, ↓reduceIte] at hto
       exact ⟨hen, Or.inr (Or.inr (Or.inl ⟨x, act', hmem', hto⟩))⟩
-  · exact ⟨hen, Or.inr (Or.inr (Or.inr ⟨s0, hs0, hanyc, hres, hexp⟩))⟩
+  · exact ⟨hen, Or.inr (Or.inr (Or.inr (Or.inl ⟨s0, hs0, hanyc, hres, hexp⟩)))⟩
+  · exact ⟨hen, Or.inr (Or.inr (Or.inr (Or.inr h5)))⟩
 
 /-- The 4th (anycast NA) disjunct of `Overdue`, which is independent of `vars`,
 `routers`, `dest`, `ras`, `retransChangedAt`, and `owedUp`. -/
@@ -1299,7 +1332,7 @@ def OverdueAnycastNa (n : _root_.Link.Calls.NdState) (t : Nat) : Prop :=
 
 theorem overdue_of_anycastNa {c : _root_.Link.Calls.Config} {n : _root_.Link.Calls.NdState} {t : Nat}
     (h : OverdueAnycastNa n t) : n.Overdue c t :=
-  ⟨h.1, Or.inr (Or.inr (Or.inr h.2))⟩
+  ⟨h.1, Or.inr (Or.inr (Or.inr (Or.inl h.2)))⟩
 
 theorem owedNs_reach_compat {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
@@ -1433,7 +1466,9 @@ theorem overdue_after_raLearn_or_na {c : _root_.Link.Calls.Config} {s : ArrayLin
         exact ⟨hen, Or.inr (Or.inr (Or.inl ⟨x, act, hmem.1, hto⟩))⟩
     · simp only [hxs, false_and, ↓reduceIte] at hto
       exact ⟨hen, Or.inr (Or.inr (Or.inl ⟨x, act, hmem.1, hto⟩))⟩
-  · exact Or.inr ⟨hen, hna⟩
+  · rcases hna with hna | hro
+    · exact Or.inr ⟨hen, hna⟩
+    · exact Or.inl ⟨hen, Or.inr (Or.inr (Or.inr (Or.inr hro)))⟩
 
 /-- Lift a run of `collect` / `nsUnsendable` steps at time `t` across RA field
 updates (`vars`, `routers`, `dest`, `ras`, `retransChangedAt`, `owedUp`,
@@ -1893,7 +1928,8 @@ private theorem overdue_of_ends_step {c : _root_.Link.Calls.Config} {n n' : _roo
   have hn_en : n.ipv6Disabled = false := by cases h : n.ipv6Disabled <;> simp [h] at hdis_f ⊢
   apply hnod
   refine ⟨hn_en, ?_⟩
-  rcases hbody with ⟨x, d, htx, hdt⟩ | ⟨x, en, hcx, hor⟩ | ⟨x, act, hm, hlt⟩ | ⟨sol, hsol, hany, -, hgt⟩
+  rcases _root_.Link.Calls.or5_last hbody with h5 | ⟨x, d, htx, hdt⟩ | ⟨x, en, hcx, hor⟩ | ⟨x, act, hm, hlt⟩ | ⟨sol, hsol, hany, -, hgt⟩
+  · exact Or.inr (Or.inr (Or.inr (Or.inr h5)))
   · left
     have htx' : ({ n with own := own' }.test x) = some d := by
       simpa [_root_.Link.Calls.NdState.test, hdis_f] using htx
@@ -2048,7 +2084,8 @@ private theorem overdue_after_setEntry_stable {c : _root_.Link.Calls.Config}
     ¬ (n.setEntry t a after conf).Overdue c t := by
   intro hov
   obtain ⟨hen, hbody⟩ := hov
-  rcases hbody with h1 | ⟨x, en, hcx, hor⟩ | ⟨x, act, hmem, hlt⟩ | ⟨sol, hsol, hany, -, hgt⟩
+  rcases _root_.Link.Calls.or5_last hbody with h5 | h1 | ⟨x, en, hcx, hor⟩ | ⟨x, act, hmem, hlt⟩ | ⟨sol, hsol, hany, -, hgt⟩
+  · exact hnod ⟨hen, Or.inr (Or.inr (Or.inr (Or.inr h5)))⟩
   · exact hnod ⟨hen, Or.inl h1⟩
   · simp only [_root_.Link.Calls.NdState.setEntry] at hcx hor
     by_cases hxa : x = a
@@ -2177,7 +2214,9 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
     subst he
     obtain ⟨-, -, m, hm, rfl⟩ := hstep
     have hmf := hm_false_of hm
-    refine ⟨hmf, fun hov => hnod hov, hcomp, hnoexp⟩
+    refine ⟨hmf, fun hov => hnod (_root_.Link.Calls.overdue_of_routers_sub c q₁.nd t'
+      (fun x => if x = a then none else q₁.nd.routers x) (q₁.nd.dest.dropRouter a)
+      (fun x dd h => by split at h <;> first | exact h | cases h) hov), hcomp, hnoexp⟩
   | dropUnresolvedNa t' sol =>
     subst he
     obtain ⟨-, -, pre, post, m, hona, hm, -, -, -, rfl⟩ := hstep
@@ -2186,11 +2225,12 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
       rw [hona]; rcases List.mem_append.mp hx with h | h <;> simp [h]
     refine ⟨hmf, ?_, hcomp, fun s hs ha => hnoexp s (hsub s hs) ha⟩
     intro hov; apply hnod; refine ⟨hov.1, ?_⟩
-    rcases hov.2 with h1 | h2 | h3 | ⟨s, hs, ha, hrest⟩
+    rcases _root_.Link.Calls.or5_last hov.2 with h5 | h1 | h2 | h3 | ⟨s, hs, ha, hrest⟩
+    · exact Or.inr (Or.inr (Or.inr (Or.inr h5)))
     · exact Or.inl h1
     · exact Or.inr (Or.inl h2)
     · exact Or.inr (Or.inr (Or.inl h3))
-    · exact Or.inr (Or.inr (Or.inr ⟨s, hsub s hs, ha, hrest⟩))
+    · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨s, hsub s hs, ha, hrest⟩)))
   | expireUnresolvedAnycastNa t' sol =>
     subst he
     obtain ⟨-, -, pre, post, m, hona, hm, -, -, -, -, rfl⟩ := hstep
@@ -2199,11 +2239,12 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
       rw [hona]; rcases List.mem_append.mp hx with h | h <;> simp [h]
     refine ⟨hmf, ?_, hcomp, fun s hs ha => hnoexp s (hsub s hs) ha⟩
     intro hov; apply hnod; refine ⟨hov.1, ?_⟩
-    rcases hov.2 with h1 | h2 | h3 | ⟨s, hs, ha, hrest⟩
+    rcases _root_.Link.Calls.or5_last hov.2 with h5 | h1 | h2 | h3 | ⟨s, hs, ha, hrest⟩
+    · exact Or.inr (Or.inr (Or.inr (Or.inr h5)))
     · exact Or.inl h1
     · exact Or.inr (Or.inl h2)
     · exact Or.inr (Or.inr (Or.inl h3))
-    · exact Or.inr (Or.inr (Or.inr ⟨s, hsub s hs, ha, hrest⟩))
+    · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨s, hsub s hs, ha, hrest⟩)))
   | resolve t' a =>
     subst he
     obtain ⟨-, -, -, hnone, -, -, -, m, hm, rfl⟩ := hstep
@@ -2211,7 +2252,11 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
     refine ⟨hmf, ?_, ?_, hnoexp⟩
     · intro hov
       obtain ⟨hen, hbody⟩ := hov
-      rcases hbody with h1 | ⟨x, en, hcx, hor⟩ | ⟨x, act, hmem, hlt⟩ | ⟨s, hs, ha, -, hgt⟩
+      rcases _root_.Link.Calls.or5_last hbody with h5 | h1 | ⟨x, en, hcx, hor⟩ | ⟨x, act, hmem, hlt⟩ | ⟨s, hs, ha, -, hgt⟩
+      · apply hnod; refine ⟨hen, Or.inr (Or.inr (Or.inr (Or.inr ?_)))⟩
+        obtain ⟨b, d, hb, hlt⟩ := h5
+        refine ⟨b, d, ?_, hlt⟩
+        simpa [_root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, _root_.Link.Nd.Host.nudStep] using hb
       · exact hnod ⟨hen, Or.inl h1⟩
       · simp only [_root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry,
           _root_.Link.Nd.Host.nudStep] at hcx hor
@@ -2279,7 +2324,8 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
             intro hov
             obtain ⟨hen, hbody⟩ := hov
             apply hnod; refine ⟨hen, ?_⟩
-            rcases hbody with ⟨x, dx, htx, hdt⟩ | h2 | h3 | ⟨s, hs, ha, -, hgt⟩
+            rcases _root_.Link.Calls.or5_last hbody with h5 | ⟨x, dx, htx, hdt⟩ | h2 | h3 | ⟨s, hs, ha, -, hgt⟩
+            · exact Or.inr (Or.inr (Or.inr (Or.inr h5)))
             · left
               dsimp only at htx
               by_cases hxt : x = target
@@ -2304,7 +2350,8 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
               intro hov
               obtain ⟨hen, hbody⟩ := hov
               apply hnod; refine ⟨hen, ?_⟩
-              rcases hbody with ⟨x, dx, htx, hdt⟩ | h2 | h3 | ⟨s, hs, ha, -, hgt⟩
+              rcases _root_.Link.Calls.or5_last hbody with h5 | ⟨x, dx, htx, hdt⟩ | h2 | h3 | ⟨s, hs, ha, -, hgt⟩
+              · exact Or.inr (Or.inr (Or.inr (Or.inr h5)))
               · left
                 by_cases hxt : x = target
                 · subst hxt
@@ -2363,7 +2410,8 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
             refine ⟨by simp [hnm, hmf, _root_.Link.Calls.NdState.setEntry], ?_,
               owedNsReachCompat_setEntry (t := t') (conf := false) hcomp, hnoexp'⟩
             intro hov
-            rcases hov.2 with h1 | h2 | h3 | ⟨s, hs, ha, -, hgt⟩
+            rcases _root_.Link.Calls.or5_last hov.2 with h5 | h1 | h2 | h3 | ⟨s, hs, ha, -, hgt⟩
+            · exact hnod_se ⟨hov.1, Or.inr (Or.inr (Or.inr (Or.inr h5)))⟩
             · exact hnod_se ⟨hov.1, Or.inl h1⟩
             · exact hnod_se ⟨hov.1, Or.inr (Or.inl h2)⟩
             · exact hnod_se ⟨hov.1, Or.inr (Or.inr (Or.inl h3))⟩
@@ -2416,7 +2464,7 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
             change ((n_se.act target (_root_.Link.Nd.Host.naUpdate router solicited overrides (_root_.Link.Calls.tlla os) (q₁.nd.cache target)).2).missedDeadline || m) = false ∧ _
             refine ⟨by simp [_root_.Link.Calls.NdState.act, hmd_se, hmf], ?_, ?_, ?_⟩
             · intro hov; apply hnod_se'
-              simpa [_root_.Link.Calls.NdState.Overdue, _root_.Link.Calls.NdState.test, _root_.Link.Calls.NdState.act, hact_filt, hno_unreach_mem] using hov
+              exact overdue_of_act_quiet (n := n_se) (a := target) (cap := none) hact_filt hno_unreach_mem hov
             · simpa [OwedNsReachCompat, _root_.Link.Calls.NdState.act, hact_filt] using hcomp_se
             · simpa [_root_.Link.Calls.NdState.act, hno_unreach_mem] using hnoexp_se
       | ra hop _ _ lifetime reachable retrans =>
@@ -2440,15 +2488,24 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
         refine ⟨by simp [hnm, hmf, _root_.Link.Calls.NdState.setEntry], ?_,
           owedNsReachCompat_setEntry (t := t') (conf := false) hcomp, hnoexp⟩
         intro hov
+        have hrouter : ∀ ra rd, (if ra = ip.src then _root_.Link.Nd.Host.routerUpdate t' lifetime (q₁.nd.routers ip.src) else q₁.nd.routers ra) = some rd →
+            rd + c.timerSlack < t' → False := by
+          intro ra rd hra hrlt
+          split at hra
+          · revert hra; unfold _root_.Link.Nd.Host.routerUpdate
+            cases q₁.nd.routers ip.src <;> dsimp only <;> split <;> intro hra <;> cases hra <;> omega
+          · exact hnod_se ⟨hov.1, Or.inr (Or.inr (Or.inr (Or.inr ⟨ra, rd, hra, hrlt⟩)))⟩
         by_cases hrt_eq : vars'.retransTimer = q₁.nd.vars.retransTimer
         · apply hnod_se
           refine ⟨hov.1, ?_⟩
-          rcases hov.2 with ⟨x, d, htx, hdt⟩ | ⟨x, en, hcx, hor⟩ | ⟨x, act, hm, hlt⟩ | ⟨s, hs, ha, -, hgt⟩
+          rcases _root_.Link.Calls.or5_last hov.2 with ⟨ra, rd, hra, hrlt⟩ | ⟨x, d, htx, hdt⟩ | ⟨x, en, hcx, hor⟩ | ⟨x, act, hm, hlt⟩ | ⟨s, hs, ha, -, hgt⟩
+          · exact (hrouter ra rd hra hrlt).elim
           · left; refine ⟨x, d, htx, ?_⟩; simpa [_root_.Link.Calls.NdState.setEntry, hrt_eq] using hdt
           · right; left; refine ⟨x, en, hcx, ?_⟩; simpa [_root_.Link.Calls.NdState.setEntry, hrt_eq] using hor
           · right; right; left; refine ⟨x, act, hm, ?_⟩; simpa [_root_.Link.Calls.NdState.setEntry, hrt_eq] using hlt
           · exfalso; have hle := hnoexp s hs ha; have : _root_.Link.Nd.Host.maxAnycastDelayTime = 1000 := rfl; omega
-        · rcases hov.2 with ⟨_, _, _, ⟨_, hlt⟩ | ⟨_, hlt⟩⟩ | ⟨x, en, hcx, ⟨hd, hlt⟩ | ⟨_, _, _, hlt⟩⟩ | ⟨_, _, _, hlt⟩ | ⟨s, hs, ha, -, hgt⟩
+        · rcases _root_.Link.Calls.or5_last hov.2 with ⟨ra, rd, hra, hrlt⟩ | ⟨_, _, _, ⟨_, hlt⟩ | ⟨_, hlt⟩⟩ | ⟨x, en, hcx, ⟨hd, hlt⟩ | ⟨_, _, _, hlt⟩⟩ | ⟨_, _, _, hlt⟩ | ⟨s, hs, ha, -, hgt⟩
+          · exact (hrouter ra rd hra hrlt).elim
           · simp [hrt_eq] at hlt; omega
           · simp [hrt_eq] at hlt; omega
           · exact hnod_se ⟨hov.1, Or.inr (Or.inl ⟨x, en, hcx, Or.inl ⟨hd, hlt⟩⟩)⟩
@@ -2512,7 +2569,7 @@ theorem no_expired_of_clean_noExpiredAnycast {c : _root_.Link.Calls.Config}
       rcases hdrop x hxm with hmd | ⟨ha, hres, hgt⟩
       · rw [hnm] at hmd; cases hmd
       · apply hnod
-        refine ⟨inv.ipv6_enabled, Or.inr (Or.inr (Or.inr ⟨x, ?_, ha, hres, hgt⟩))⟩
+        refine ⟨inv.ipv6_enabled, Or.inr (Or.inr (Or.inr (Or.inl ⟨x, ?_, ha, hres, hgt⟩)))⟩
         exact hperm.symm.subset (List.mem_append_left live hxm)
   rw [hdnil, List.nil_append] at hperm
   intro sol hsol hany
@@ -3654,11 +3711,6 @@ theorem router_lifetime_congr (s1 s2 : ArrayLink) (now : U64) (router : U128) (s
     · simp only [heq_at, ↓reduceIte, Std.bind_ok] at hok ⊢
       exact hstep_tail s1.nd s2.nd at0 hr hd hg rfl hok
 
-theorem overdue_collectRouter_irrel (c : _root_.Link.Calls.Config) (n : _root_.Link.Calls.NdState)
-    (t : Nat) (r : _root_.Link.Nd.Ip6 → Option Nat) (d : _root_.Link.Nd.Host.DestinationCache) :
-    ({ n with routers := r, dest := d } : _root_.Link.Calls.NdState).Overdue c t ↔ n.Overdue c t := by
-  rfl
-
 theorem lift_runs_collectRouter_ra {c : _root_.Link.Calls.Config} {t : Nat}
     {q₁ q₂ : _root_.Link.Calls.State} {es : List _root_.Link.Calls.Ev}
     (vars' : _root_.Link.Nd.Host.Variables)
@@ -3706,7 +3758,15 @@ theorem lift_runs_collectRouter_ra {c : _root_.Link.Calls.Config} {t : Nat}
       · intro hovn
         subst hq'
         left
-        exact hmiss.mpr (Or.inr hovn)
+        refine hmiss.mpr (Or.inr ?_)
+        rcases hovn with ⟨hen, h1 | h2 | h3 | h4 | ⟨b, dd, hb, hlt⟩⟩
+        · exact ⟨hen, Or.inl h1⟩
+        · exact ⟨hen, Or.inr (Or.inl h2)⟩
+        · exact ⟨hen, Or.inr (Or.inr (Or.inl h3))⟩
+        · exact ⟨hen, Or.inr (Or.inr (Or.inr (Or.inl h4)))⟩
+        · simp only at hb; split at hb
+          · cases hb
+          · exact ⟨hen, Or.inr (Or.inr (Or.inr (Or.inr ⟨b, dd, hb, hlt⟩)))⟩
       · subst hq'; rfl
   obtain ⟨m2, hm2, -, hrun2⟩ := haux
   exact ⟨m2, hm2, hrun2⟩
@@ -4258,7 +4318,15 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
       q1_rl_pre.nd.missedDeadline = true ∨ OverdueAnycastNa q1_rl_pre.nd s.now.val := by
     rw [hq1_rl_pre_eq]
     intro hov
-    have hov1 : q1.nd.Overdue c s.now.val := (overdue_collectRouter_irrel c q1.nd s.now.val routers_ra dest_ra).mp hov
+    have hov1 : q1.nd.Overdue c s.now.val := _root_.Link.Calls.overdue_of_routers_update c q1.nd s.now.val routers_ra dest_ra
+      (fun a dd h => by
+        simp only [routers_ra] at h
+        split at h
+        · right
+          revert h
+          simp only [dl_ra, _root_.Link.Nd.Host.routerUpdate]
+          cases q.nd.routers (ip6Of env.source) <;> dsimp only <;> split <;> intro h <;> cases h <;> omega
+        · left; rw [hq1_rd.1]; exact h) hov
     exact hov1_ra hov1
   -- Lift `es_rl` onto `q1` with RA fields
   have hrun_rl_s : Machines.Rfc.Runs (fun x => x = q1_rl_pre) (_root_.Link.Calls.Step c) es_rl q1_rl := by

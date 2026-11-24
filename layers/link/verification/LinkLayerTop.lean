@@ -579,7 +579,7 @@ theorem cleanAt_of_not_overdue {c : _root_.Link.Calls.Config} {s' : ArrayLink}
       rcases hdrop x hx with hmd | ⟨hany, hready, hlt⟩
       · rw [hnm'] at hmd; cases hmd
       · apply hnod'
-        refine ⟨inv'.ipv6_enabled, Or.inr (Or.inr (Or.inr ⟨x, ?_, hany, hready, ?_⟩))⟩
+        refine ⟨inv'.ipv6_enabled, Or.inr (Or.inr (Or.inr (Or.inl ⟨x, ?_, hany, hready, ?_⟩)))⟩
         · exact hperm.mem_iff.mpr (List.mem_append_left _ hx)
         · have h1000 : _root_.Link.Nd.Host.maxAnycastDelayTime = 1000 := rfl
           rw [h1000]; omega
@@ -692,21 +692,22 @@ theorem emit_frame_step_preserves_cleanAt {c : _root_.Link.Calls.Config}
       obtain ⟨-, -, -, pre, post, m, hona, hm, -, -, -, -, -, rfl⟩ := hstep
       refine ⟨hm_false m hm, ?_⟩
       intro hod; apply hcl.2.1; refine ⟨hod.1, ?_⟩
-      rcases hod.2 with h1 | h2 | h3 | ⟨x, hx, hrest⟩
+      rcases hod.2 with h1 | h2 | h3 | ⟨x, hx, hrest⟩ | h5
       · exact Or.inl h1
       · exact Or.inr (Or.inl h2)
       · exact Or.inr (Or.inr (Or.inl h3))
-      · right; right; right; refine ⟨x, ?_, hrest⟩
+      · right; right; right; left; refine ⟨x, ?_, hrest⟩
         rw [hona]; simp only [List.mem_append, List.mem_cons] at hx ⊢
         rcases hx with h | h
         · exact Or.inl h
         · exact Or.inr (Or.inr h)
+      · exact Or.inr (Or.inr (Or.inr (Or.inr h5)))
     | ns t0 target act opts ip icmp r w0 =>
       simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at ht; subst ht
       obtain ⟨-, -, -, -, -, -, -, m, hm, rfl⟩ := hstep
       refine ⟨hm_false m hm, ?_⟩
       intro hod; apply hcl.2.1; refine ⟨hod.1, ?_⟩
-      rcases hod.2 with h1 | ⟨a, en, hc, hcas⟩ | ⟨a, act', hmem, hlt⟩ | h4
+      rcases hod.2 with h1 | ⟨a, en, hc, hcas⟩ | ⟨a, act', hmem, hlt⟩ | h4 | h5
       · exact Or.inl h1
       · right; left; refine ⟨a, en, hc, ?_⟩
         by_cases hat : a = target
@@ -721,13 +722,14 @@ theorem emit_frame_step_preserves_cleanAt {c : _root_.Link.Calls.Config}
             · have hne : (a, _root_.Link.Nd.Host.Action.unicastNs) ≠ (target, act) := fun e => hat (congrArg Prod.fst e)
               exact (List.mem_erase_of_ne hne).mpr h
       · exfalso; dsimp only at hlt; omega
-      · exact Or.inr (Or.inr (Or.inr h4))
+      · exact Or.inr (Or.inr (Or.inr (Or.inl h4)))
+      · exact Or.inr (Or.inr (Or.inr (Or.inr h5)))
     | dadNs t0 a opts ip icmp r w0 =>
       simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at ht; subst ht
       obtain ⟨-, -, -, d, htest, hlt_tr, -, -, -, -, m, hm, rfl⟩ := hstep
       refine ⟨hm_false m hm, ?_⟩
       intro hod; apply hcl.2.1; refine ⟨hod.1, ?_⟩
-      rcases hod.2 with ⟨x, d', htx, hcas⟩ | h2 | h3 | ⟨sol, hsol, hany, hready, hlt⟩
+      rcases hod.2 with ⟨x, d', htx, hcas⟩ | h2 | h3 | ⟨sol, hsol, hany, hready, hlt⟩ | h5
       · left
         by_cases hxa : x = a
         · subst hxa; exfalso
@@ -754,7 +756,7 @@ theorem emit_frame_step_preserves_cleanAt {c : _root_.Link.Calls.Config}
           exact hcas
       · exact Or.inr (Or.inl h2)
       · exact Or.inr (Or.inr (Or.inl h3))
-      · right; right; right
+      · right; right; right; left
         refine ⟨sol, hsol, ?_, hready, hlt⟩
         simp only [_root_.Link.Calls.NdState.setTest, List.any_map] at hany
         rw [List.any_eq_true] at hany ⊢
@@ -763,6 +765,7 @@ theorem emit_frame_step_preserves_cleanAt {c : _root_.Link.Calls.Config}
         by_cases hoa : o.address = a
         · cases hst : o.status <;> simpa [Function.comp_def, hoa, hst] using hp
         · simpa [Function.comp_def, hoa] using hp
+      · exact Or.inr (Or.inr (Or.inr (Or.inr h5)))
     | rs t0 opts ip icmp r w0 =>
       simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at ht; subst ht
       obtain ⟨-, -, -, -, -, -, m, hm, rfl⟩ := hstep
@@ -929,7 +932,7 @@ theorem silentAt_step_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
         exact hmatch x act hx.1
     refine ⟨hm_false m hm, ?_, hnd_own, hmatch'⟩
     intro hod; apply hnod; refine ⟨hod.1, ?_⟩
-    rcases hod.2 with h1 | ⟨x, en', hcx, hcas⟩ | ⟨x, act, hmem, hlt⟩ | ⟨sol, hsol, hany, hready, hlt⟩
+    rcases hod.2 with h1 | ⟨x, en', hcx, hcas⟩ | ⟨x, act, hmem, hlt⟩ | ⟨sol, hsol, hany, hready, hlt⟩ | h5
     · exact Or.inl h1
     · right; left
       by_cases hxa : x = a
@@ -942,7 +945,7 @@ theorem silentAt_step_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
       · subst hxa; simp at hmem
       · simp only [_root_.Link.Calls.NdState.setEntry, hxa, ↓reduceIte] at hlt
         exact ⟨x, act, hmem.1, hlt⟩
-    · right; right; right
+    · right; right; right; left
       refine ⟨sol, hsol, hany, ?_, hlt⟩
       rcases hready with hu0 | hres
       · exact Or.inl hu0
@@ -950,20 +953,21 @@ theorem silentAt_step_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
         by_cases hxa : sol.ip.src = a
         · subst hxa; simp [_root_.Link.Calls.NdState.setEntry] at hres
         · simpa [_root_.Link.Calls.NdState.setEntry, hxa] using hres
+    · exact Or.inr (Or.inr (Or.inr (Or.inr h5)))
   | collectRouter t0 a =>
     have ht0 : t0 = t := by
       rcases ht with h | h <;> simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at h
       exact h
     subst t0
     obtain ⟨-, -, m, hm, rfl⟩ := hstep
-    exact ⟨hm_false m hm, hnod, hnd_own, hmatch⟩
+    exact ⟨hm_false m hm, fun h => hnod (_root_.Link.Calls.overdue_of_routers_sub c q.nd t (fun x => if x = a then none else q.nd.routers x) (q.nd.dest.dropRouter a) (fun x dd h => by split at h <;> first | exact h | cases h) h), hnd_own, hmatch⟩
   | routerExpires t0 a =>
     have ht0 : t0 = t := by
       rcases ht with h | h <;> simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at h
       exact h
     subst t0
     obtain ⟨-, _, -, -, m, hm, rfl⟩ := hstep
-    exact ⟨hm_false m hm, hnod, hnd_own, hmatch⟩
+    exact ⟨hm_false m hm, fun h => hnod (_root_.Link.Calls.overdue_of_routers_sub c q.nd t (fun x => if x = a then none else q.nd.routers x) (q.nd.dest.dropRouter a) (fun x dd h => by split at h <;> first | exact h | cases h) h), hnd_own, hmatch⟩
   | dropUnresolvedNa t0 sol =>
     have ht0 : t0 = t := by
       rcases ht with h | h <;> simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at h
@@ -972,15 +976,16 @@ theorem silentAt_step_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
     obtain ⟨-, -, pre, post, m, hona, hm, -, -, -, rfl⟩ := hstep
     refine ⟨hm_false m hm, ?_, hnd_own, hmatch⟩
     intro hod; apply hnod; refine ⟨hod.1, ?_⟩
-    rcases hod.2 with h1 | h2 | h3 | ⟨x, hx, hrest⟩
+    rcases hod.2 with h1 | h2 | h3 | ⟨x, hx, hrest⟩ | h5
     · exact Or.inl h1
     · exact Or.inr (Or.inl h2)
     · exact Or.inr (Or.inr (Or.inl h3))
-    · right; right; right; refine ⟨x, ?_, hrest⟩
+    · right; right; right; left; refine ⟨x, ?_, hrest⟩
       rw [hona]; simp only [List.mem_append, List.mem_cons] at hx ⊢
       rcases hx with h | h
       · exact Or.inl h
       · exact Or.inr (Or.inr h)
+    · exact Or.inr (Or.inr (Or.inr (Or.inr h5)))
   | expireUnresolvedAnycastNa t0 sol =>
     have ht0 : t0 = t := by
       rcases ht with h | h <;> simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at h
@@ -989,15 +994,16 @@ theorem silentAt_step_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
     obtain ⟨-, -, pre, post, m, hona, hm, -, -, -, -, rfl⟩ := hstep
     refine ⟨hm_false m hm, ?_, hnd_own, hmatch⟩
     intro hod; apply hnod; refine ⟨hod.1, ?_⟩
-    rcases hod.2 with h1 | h2 | h3 | ⟨x, hx, hrest⟩
+    rcases hod.2 with h1 | h2 | h3 | ⟨x, hx, hrest⟩ | h5
     · exact Or.inl h1
     · exact Or.inr (Or.inl h2)
     · exact Or.inr (Or.inr (Or.inl h3))
-    · right; right; right; refine ⟨x, ?_, hrest⟩
+    · right; right; right; left; refine ⟨x, ?_, hrest⟩
       rw [hona]; simp only [List.mem_append, List.mem_cons] at hx ⊢
       rcases hx with h | h
       · exact Or.inl h
       · exact Or.inr (Or.inr h)
+    · exact Or.inr (Or.inr (Or.inr (Or.inr h5)))
   | nsUnsendable t0 target act =>
     have ht0 : t0 = t := by
       rcases ht with h | h <;> simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at h
@@ -1013,7 +1019,7 @@ theorem silentAt_step_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
       fun x act' hx => hmatch x act' (List.mem_of_mem_erase hx)
     refine ⟨hm_false m hm, ?_, hnd_own, hmatch'⟩
     intro hod; apply hnod; refine ⟨hod.1, ?_⟩
-    rcases hod.2 with h1 | ⟨a, en, hc, hcas⟩ | ⟨a, act', hmem, hlt⟩ | h4
+    rcases hod.2 with h1 | ⟨a, en, hc, hcas⟩ | ⟨a, act', hmem, hlt⟩ | h4 | h5
     · exact Or.inl h1
     · right; left; refine ⟨a, en, hc, ?_⟩
       by_cases hat : a = target
@@ -1034,7 +1040,8 @@ theorem silentAt_step_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
         omega
       · simp only [hat, ↓reduceIte] at hlt
         exact ⟨a, act', List.mem_of_mem_erase hmem, hlt⟩
-    · exact Or.inr (Or.inr (Or.inr h4))
+    · exact Or.inr (Or.inr (Or.inr (Or.inl h4)))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr h5)))
   | dadEnd t0 a =>
     have ht0 : t0 = t := by
       rcases ht with h | h <;> simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at h
@@ -1067,7 +1074,7 @@ theorem silentAt_step_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
       subst hn'_eq
       refine ⟨by simp [hnm, hm_f], ?_, by simpa [hmap_own'] using hnd_own, hmatch⟩
       intro hod; apply hnod; refine ⟨hdis0, ?_⟩
-      rcases hod.2 with ⟨x, d', htx, hcas⟩ | h2 | h3 | ⟨sol, hsol, hany, hready, hlt⟩
+      rcases hod.2 with ⟨x, d', htx, hcas⟩ | h2 | h3 | ⟨sol, hsol, hany, hready, hlt⟩ | h5
       · left
         have htx0 : q.nd.test x = some d' := by
           dsimp only [_root_.Link.Calls.NdState.test] at htx ⊢
@@ -1088,13 +1095,14 @@ theorem silentAt_step_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
         exact ⟨x, d', htx0, hcas⟩
       · exact Or.inr (Or.inl h2)
       · exact Or.inr (Or.inr (Or.inl h3))
-      · right; right; right
+      · right; right; right; left
         refine ⟨sol, hsol, ?_, hready, hlt⟩
         rw [hown'_eq, List.any_map] at hany
         rw [List.any_eq_true] at hany ⊢
         obtain ⟨o, ho, hp⟩ := hany
         refine ⟨o, ho, ?_⟩
         by_cases hoa : o.address = a <;> simpa [Function.comp_def, hoa] using hp
+      · exact Or.inr (Or.inr (Or.inr (Or.inr h5)))
   | nud t0 a ev =>
     have ht0 : t0 = t := by
       rcases ht with h | h <;> simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at h
@@ -1150,7 +1158,7 @@ theorem silentAt_step_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
         obtain ⟨hc_eq, hs_x, hs_a, hns_eq, hna_eq⟩ := hsame hs
         refine ⟨?_, fun x act' hx => by rw [hc_eq]; exact hmatch x act' (hns_eq ▸ hx)⟩
         intro hod; apply hnod; refine ⟨by cases ev <;> exact hod.1, ?_⟩
-        rcases hod.2 with h1 | ⟨x, en', hcx, hcas⟩ | ⟨x, act', hmem, hlt⟩ | ⟨sol, hsol, hany, hready, hlt⟩
+        rcases hod.2 with h1 | ⟨x, en', hcx, hcas⟩ | ⟨x, act', hmem, hlt⟩ | ⟨sol, hsol, hany, hready, hlt⟩ | h5
         · exact Or.inl (by cases ev <;> exact h1)
         · rw [hc_eq] at hcx
           by_cases hxa : x = a
@@ -1175,7 +1183,7 @@ theorem silentAt_step_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
               have h2 := Nat.le_max_left (max q.nd.lastAnyNs t + q.nd.vars.retransTimer) q.nd.retransChangedAt
               cases ev <;> (dsimp only [n2, n1, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry] at hlt; omega)
           · right; right; left; rw [hs_x x hxa] at hlt; cases ev <;> exact ⟨x, act', hmem, hlt⟩
-        · right; right; right
+        · right; right; right; left
           rw [hna_eq] at hsol
           have hready0 : _root_.Link.Nd.isUnspecified sol.ip.src = true ∨
               (q.nd.cache sol.ip.src).any (·.reach != .incomplete) = true := by
@@ -1183,6 +1191,9 @@ theorem silentAt_step_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
             · exact Or.inl hu0
             · exact Or.inr (by rwa [hc_eq] at hres)
           exact ⟨sol, hsol, (by cases ev <;> exact hany), hready0, hlt⟩
+        · obtain ⟨a5, d5, h5a, h5b⟩ := h5
+          refine Or.inr (Or.inr (Or.inr (Or.inr ⟨a5, d5, ?_, h5b⟩)))
+          cases ev <;> simpa [n2, n1, hs, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, List.contains_nil] using h5a
       -- Handle actual state transitions
       cases hc0 : q.nd.cache a with
       | none =>
@@ -1197,7 +1208,7 @@ theorem silentAt_step_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
               simp [r, hc0, hr0, _root_.Link.Nd.Host.nudStep]
             refine ⟨?_, ?_⟩
             · intro hod; apply hnod; refine ⟨hod.1, ?_⟩
-              rcases hod.2 with h1 | ⟨x, en', hcx, hcas⟩ | ⟨x, act', hmem, hlt⟩ | ⟨sol, hsol, hany, hready, hlt⟩
+              rcases hod.2 with h1 | ⟨x, en', hcx, hcas⟩ | ⟨x, act', hmem, hlt⟩ | ⟨sol, hsol, hany, hready, hlt⟩ | h5
               · exact Or.inl h1
               · by_cases hxa : x = a
                 · subst hxa; exfalso
@@ -1219,7 +1230,7 @@ theorem silentAt_step_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
                 · subst hxa; simp at hmem
                 · simp only [hxa, ↓reduceIte] at hlt
                   exact Or.inr (Or.inr (Or.inl ⟨x, act', hmem.1, hlt⟩))
-              · right; right; right
+              · right; right; right; left
                 have hsol0 : sol ∈ q.nd.owedNa := by
                   simpa [n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, List.contains_nil] using hsol
                 refine ⟨sol, hsol0, hany, ?_, hlt⟩
@@ -1229,6 +1240,9 @@ theorem silentAt_step_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
                   by_cases hxa : sol.ip.src = a
                   · subst hxa; simp [hc0, hr0]
                   · simpa [n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hxa] using hres
+              · obtain ⟨a5, d5, h5a, h5b⟩ := h5
+                refine Or.inr (Or.inr (Or.inr (Or.inr ⟨a5, d5, ?_, h5b⟩)))
+                simpa [n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, List.contains_nil] using h5a
             · intro x act' hx
               simp only [n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry,
                 List.filter_nil, List.map_nil, List.append_nil, List.mem_filter] at hx ⊢
@@ -1244,7 +1258,7 @@ theorem silentAt_step_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
               simp [r, hc0, hr0, _root_.Link.Nd.Host.nudStep]
             refine ⟨?_, ?_⟩
             · intro hod; apply hnod; refine ⟨hod.1, ?_⟩
-              rcases hod.2 with h1 | ⟨x, en', hcx, hcas⟩ | ⟨x, act', hmem, hlt⟩ | ⟨sol, hsol, hany, hready, hlt⟩
+              rcases hod.2 with h1 | ⟨x, en', hcx, hcas⟩ | ⟨x, act', hmem, hlt⟩ | ⟨sol, hsol, hany, hready, hlt⟩ | h5
               · exact Or.inl h1
               · by_cases hxa : x = a
                 · subst hxa; exfalso
@@ -1271,7 +1285,7 @@ theorem silentAt_step_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
                     hxa, Ne.symm hxa, ↓reduceIte, List.mem_append, List.mem_filter, List.mem_map, Prod.mk.injEq,
                     false_and, and_false, exists_false, or_false] at hmem hlt
                   exact ⟨x, act', hmem.1, hlt⟩
-              · right; right; right
+              · right; right; right; left
                 have hsol0 : sol ∈ q.nd.owedNa := by
                   simpa [n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry] using hsol
                 refine ⟨sol, hsol0, hany, ?_, hlt⟩
@@ -1281,6 +1295,9 @@ theorem silentAt_step_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
                   by_cases hxa : sol.ip.src = a
                   · subst hxa; simp [hc0, hr0]
                   · simpa [n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hxa] using hres
+              · obtain ⟨a5, d5, h5a, h5b⟩ := h5
+                refine Or.inr (Or.inr (Or.inr (Or.inr ⟨a5, d5, ?_, h5b⟩)))
+                simpa [n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, List.contains_nil] using h5a
             · intro x act' hx
               simp only [n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry,
                 List.mem_append, List.mem_filter, List.mem_map, Prod.mk.injEq] at hx ⊢
@@ -1305,7 +1322,7 @@ theorem silentAt_step_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
                 simp [r, hc0, hr0, hlt3, _root_.Link.Nd.Host.nudStep]
               refine ⟨?_, ?_⟩
               · intro hod; apply hnod; refine ⟨hod.1, ?_⟩
-                rcases hod.2 with h1 | ⟨x, en', hcx, hcas⟩ | ⟨x, act', hmem, hlt⟩ | ⟨sol, hsol, hany, hready, hlt⟩
+                rcases hod.2 with h1 | ⟨x, en', hcx, hcas⟩ | ⟨x, act', hmem, hlt⟩ | ⟨sol, hsol, hany, hready, hlt⟩ | h5
                 · exact Or.inl h1
                 · by_cases hxa : x = a
                   · subst hxa; exfalso
@@ -1334,7 +1351,7 @@ theorem silentAt_step_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
                       hxa, Ne.symm hxa, ↓reduceIte, List.mem_append, List.mem_filter, List.mem_map, Prod.mk.injEq,
                       false_and, and_false, exists_false, or_false] at hmem hlt
                     exact ⟨x, act', hmem.1, hlt⟩
-                · right; right; right
+                · right; right; right; left
                   have hsol0 : sol ∈ q.nd.owedNa := by
                     simpa [n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry] using hsol
                   refine ⟨sol, hsol0, hany, ?_, hlt⟩
@@ -1344,6 +1361,9 @@ theorem silentAt_step_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
                     by_cases hxa : sol.ip.src = a
                     · subst hxa; simp [n2, n1, hr_eq, hr0, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry] at hres
                     · simpa [n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hxa] using hres
+                · obtain ⟨a5, d5, h5a, h5b⟩ := h5
+                  refine Or.inr (Or.inr (Or.inr (Or.inr ⟨a5, d5, ?_, h5b⟩)))
+                  simpa [n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, List.contains_nil] using h5a
               · intro x act' hx
                 simp only [n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry,
                   List.mem_append, List.mem_filter, List.mem_map, Prod.mk.injEq] at hx ⊢
@@ -1362,7 +1382,7 @@ theorem silentAt_step_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
                 simp [r, hc0, hr0, hlt3, _root_.Link.Nd.Host.nudStep]
               refine ⟨?_, ?_⟩
               · intro hod; apply hnod; refine ⟨hod.1, ?_⟩
-                rcases hod.2 with h1 | ⟨x, en', hcx, hcas⟩ | ⟨x, act', hmem, hlt⟩ | ⟨sol, hsol, hany, hready, hlt⟩
+                rcases hod.2 with h1 | ⟨x, en', hcx, hcas⟩ | ⟨x, act', hmem, hlt⟩ | ⟨sol, hsol, hany, hready, hlt⟩ | h5
                 · exact Or.inl h1
                 · by_cases hxa : x = a
                   · subst hxa; simp [n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry] at hcx
@@ -1386,7 +1406,7 @@ theorem silentAt_step_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
                       hxa, Ne.symm hxa, ↓reduceIte, List.mem_append, List.mem_filter, List.mem_map, Prod.mk.injEq,
                       false_and, and_false, exists_false, or_false] at hmem hlt
                     exact ⟨x, act', hmem.1, hlt⟩
-                · right; right; right
+                · right; right; right; left
                   have hsol0 : sol ∈ q.nd.owedNa := by
                     simp only [n2, n1, hr_eq, _root_.Link.Calls.NdState.act, List.contains_cons, beq_self_eq_true,
                       Bool.true_or, ↓reduceIte, List.mem_filter] at hsol
@@ -1398,6 +1418,9 @@ theorem silentAt_step_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
                     by_cases hxa : sol.ip.src = a
                     · subst hxa; simp [n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry] at hres
                     · simpa [n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hxa] using hres
+                · obtain ⟨a5, d5, h5a, h5b⟩ := h5
+                  refine Or.inr (Or.inr (Or.inr (Or.inr ⟨a5, d5, ?_, h5b⟩)))
+                  simpa [n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, List.contains_nil] using h5a
               · intro x act' hx
                 simp only [n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry,
                   List.mem_append, List.mem_filter, List.mem_map] at hx ⊢
@@ -1413,7 +1436,7 @@ theorem silentAt_step_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
                 simp [r, hc0, hr0, hlt3, _root_.Link.Nd.Host.nudStep]
               refine ⟨?_, ?_⟩
               · intro hod; apply hnod; refine ⟨hod.1, ?_⟩
-                rcases hod.2 with h1 | ⟨x, en', hcx, hcas⟩ | ⟨x, act', hmem, hlt⟩ | ⟨sol, hsol, hany, hready, hlt⟩
+                rcases hod.2 with h1 | ⟨x, en', hcx, hcas⟩ | ⟨x, act', hmem, hlt⟩ | ⟨sol, hsol, hany, hready, hlt⟩ | h5
                 · exact Or.inl h1
                 · by_cases hxa : x = a
                   · subst hxa; exfalso
@@ -1442,7 +1465,7 @@ theorem silentAt_step_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
                       hxa, Ne.symm hxa, ↓reduceIte, List.mem_append, List.mem_filter, List.mem_map, Prod.mk.injEq,
                       false_and, and_false, exists_false, or_false] at hmem hlt
                     exact ⟨x, act', hmem.1, hlt⟩
-                · right; right; right
+                · right; right; right; left
                   have hsol0 : sol ∈ q.nd.owedNa := by
                     simpa [n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry] using hsol
                   refine ⟨sol, hsol0, hany, ?_, hlt⟩
@@ -1452,6 +1475,9 @@ theorem silentAt_step_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
                     by_cases hxa : sol.ip.src = a
                     · subst hxa; simp [hc0, hr0]
                     · simpa [n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hxa] using hres
+                · obtain ⟨a5, d5, h5a, h5b⟩ := h5
+                  refine Or.inr (Or.inr (Or.inr (Or.inr ⟨a5, d5, ?_, h5b⟩)))
+                  simpa [n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, List.contains_nil] using h5a
               · intro x act' hx
                 simp only [n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry,
                   List.mem_append, List.mem_filter, List.mem_map, Prod.mk.injEq] at hx ⊢
@@ -1470,7 +1496,7 @@ theorem silentAt_step_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
                 simp [r, hc0, hr0, hlt3, _root_.Link.Nd.Host.nudStep]
               refine ⟨?_, ?_⟩
               · intro hod; apply hnod; refine ⟨hod.1, ?_⟩
-                rcases hod.2 with h1 | ⟨x, en', hcx, hcas⟩ | ⟨x, act', hmem, hlt⟩ | ⟨sol, hsol, hany, hready, hlt⟩
+                rcases hod.2 with h1 | ⟨x, en', hcx, hcas⟩ | ⟨x, act', hmem, hlt⟩ | ⟨sol, hsol, hany, hready, hlt⟩ | h5
                 · exact Or.inl h1
                 · by_cases hxa : x = a
                   · subst hxa; simp [n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry] at hcx
@@ -1493,7 +1519,7 @@ theorem silentAt_step_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
                     simp only [n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry,
                       hxa, ↓reduceIte, List.filter_nil, List.map_nil, List.append_nil, List.mem_filter] at hmem hlt
                     exact ⟨x, act', hmem.1, hlt⟩
-                · right; right; right
+                · right; right; right; left
                   have hsol0 : sol ∈ q.nd.owedNa := by
                     simpa [n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, List.contains_nil] using hsol
                   refine ⟨sol, hsol0, hany, ?_, hlt⟩
@@ -1503,6 +1529,9 @@ theorem silentAt_step_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
                     by_cases hxa : sol.ip.src = a
                     · subst hxa; simp [n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry] at hres
                     · simpa [n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hxa] using hres
+                · obtain ⟨a5, d5, h5a, h5b⟩ := h5
+                  refine Or.inr (Or.inr (Or.inr (Or.inr ⟨a5, d5, ?_, h5b⟩)))
+                  simpa [n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, List.contains_nil] using h5a
               · intro x act' hx
                 simp only [n2, n1, hr_eq, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry,
                   List.filter_nil, List.map_nil, List.append_nil, List.mem_filter] at hx ⊢
@@ -1535,7 +1564,7 @@ theorem silentAt_step_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
         · exact absurd hne.symm hxa
     refine ⟨hm_false m hm, ?_, hnd_own, hmatch'⟩
     intro hod; apply hnod; refine ⟨hod.1, ?_⟩
-    rcases hod.2 with h1 | ⟨x, en', hcx, hcas⟩ | ⟨x, act', hmem, hlt⟩ | ⟨sol, hsol, hany, hready, hlt⟩
+    rcases hod.2 with h1 | ⟨x, en', hcx, hcas⟩ | ⟨x, act', hmem, hlt⟩ | ⟨sol, hsol, hany, hready, hlt⟩ | h5
     · exact Or.inl h1
     · by_cases hxa : x = a
       · subst hxa; exfalso
@@ -1564,7 +1593,7 @@ theorem silentAt_step_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
           _root_.Link.Nd.Host.nudStep, hxa, Ne.symm hxa, ↓reduceIte, List.mem_append, List.mem_filter,
           List.mem_map, Prod.mk.injEq, false_and, and_false, exists_false, or_false] at hmem hlt
         exact ⟨x, act', hmem.1, hlt⟩
-    · right; right; right
+    · right; right; right; left
       refine ⟨sol, hsol, hany, ?_, hlt⟩
       rcases hready with hu0 | hres
       · exact Or.inl hu0
@@ -1575,6 +1604,7 @@ theorem silentAt_step_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
             _root_.Link.Nd.Host.nudStep] at hres
         · simpa [_root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry,
             _root_.Link.Nd.Host.nudStep, hxa] using hres
+    · exact Or.inr (Or.inr (Or.inr (Or.inr h5)))
   | age t0 own' reports =>
     have ht0 : t0 = t := by
       rcases ht with h | h <;> simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at h
@@ -1624,7 +1654,7 @@ theorem silentAt_step_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
       exact hgen q.nd.own hnd_own
     refine ⟨hm_false m hm, ?_, hnd_own', hmatch⟩
     intro hod; apply hnod; refine ⟨hod.1, ?_⟩
-    rcases hod.2 with ⟨x, d, htx, hcas⟩ | h2 | h3 | ⟨sol, hsol, hany, hready, hlt⟩
+    rcases hod.2 with ⟨x, d, htx, hcas⟩ | h2 | h3 | ⟨sol, hsol, hany, hready, hlt⟩ | h5
     · left
       have htx0 : q.nd.test x = some d := by
         unfold _root_.Link.Calls.NdState.test at htx ⊢
@@ -1678,7 +1708,7 @@ theorem silentAt_step_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
       exact ⟨x, d, htx0, hcas⟩
     · exact Or.inr (Or.inl h2)
     · exact Or.inr (Or.inr (Or.inl h3))
-    · right; right; right
+    · right; right; right; left
       have hsol0 : sol ∈ q.nd.owedNa := (List.mem_filter.mp hsol).1
       have hany0 : (q.nd.own.any fun o => o.address == sol.target && o.anycast) = true := by
         rw [hown', List.any_eq_true] at hany
@@ -1689,6 +1719,7 @@ theorem silentAt_step_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
         rw [List.any_eq_true]
         exact ⟨o, ho, by simpa [h1, h2] using hp⟩
       exact ⟨sol, hsol0, hany0, hready, hlt⟩
+    · exact Or.inr (Or.inr (Or.inr (Or.inr h5)))
   | ipv6DisabledDrop _ _ | nd _ _ _ _ _ _ _ | deviceRefusedSend _ _ _ | deviceRefusedOwn _ _ | bareIpIn _ _ =>
     cases hb
   | send6 _ _ _ _ _ | address4 _ | request _ _ _ _ | confirm _ _ | queryReport _ _
@@ -1736,7 +1767,7 @@ private theorem send6_nud_preserves {c : _root_.Link.Calls.Config} {t : Nat}
     rw [hnud]
     refine ⟨hq1_nm, ?_, hq1_own, ?_⟩
     · intro hod; apply hq1_nod; refine ⟨hod.1, ?_⟩
-      rcases hod.2 with h1 | ⟨x, en', hcx, hcas⟩ | ⟨x, act', hmem, hlt⟩ | ⟨sol, hsol, hany, hready, hlt⟩
+      rcases hod.2 with h1 | ⟨x, en', hcx, hcas⟩ | ⟨x, act', hmem, hlt⟩ | ⟨sol, hsol, hany, hready, hlt⟩ | h5
       · exact Or.inl h1
       · by_cases hxh : x = hop
         · subst hxh; exfalso
@@ -1757,7 +1788,7 @@ private theorem send6_nud_preserves {c : _root_.Link.Calls.Config} {t : Nat}
         · subst hxh; simp at hmem
         · simp only [hxh, ↓reduceIte] at hlt
           exact Or.inr (Or.inr (Or.inl ⟨x, act', hmem.1, hlt⟩))
-      · right; right; right
+      · right; right; right; left
         have hsol0 : sol ∈ q1.nd.owedNa := by
           simpa [_root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry] using hsol
         refine ⟨sol, hsol0, hany, ?_, hlt⟩
@@ -1767,6 +1798,7 @@ private theorem send6_nud_preserves {c : _root_.Link.Calls.Config} {t : Nat}
           by_cases hxh : sol.ip.src = hop
           · subst hxh; simp [hc, hr]
           · simpa [_root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hxh] using hres
+      · exact Or.inr (Or.inr (Or.inr (Or.inr h5)))
     · intro x act' hx
       simp only [_root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry,
         List.filter_nil, List.map_nil, List.append_nil, List.mem_filter] at hx ⊢
@@ -1985,7 +2017,7 @@ theorem flush_expired_clean {c : _root_.Link.Calls.Config} {s : ArrayLink}
     intro hod
     apply hclean.2.1
     refine ⟨hod.1, ?_⟩
-    rcases hod.2 with ⟨a, d, h1, h2⟩ | ⟨a, en, h1, h2⟩ | ⟨a, act, h1, h2⟩ | ⟨sol, h1, h2, h3, h4⟩
+    rcases hod.2 with ⟨a, d, h1, h2⟩ | ⟨a, en, h1, h2⟩ | ⟨a, act, h1, h2⟩ | ⟨sol, h1, h2, h3, h4⟩ | ⟨a, d, h1, h2⟩
     · left; refine ⟨a, d, h1, ?_⟩
       rcases h2 with ⟨x, y⟩ | ⟨x, y⟩
       · exact Or.inl ⟨x, Nat.lt_of_lt_of_le y hle⟩
@@ -1995,7 +2027,8 @@ theorem flush_expired_clean {c : _root_.Link.Calls.Config} {s : ArrayLink}
       · exact Or.inl ⟨x, Nat.lt_of_lt_of_le y hle⟩
       · exact Or.inr ⟨x, y1, y2, Nat.lt_of_lt_of_le y3 hle⟩
     · right; right; left; exact ⟨a, act, h1, Nat.lt_of_lt_of_le h2 hle⟩
-    · right; right; right; exact ⟨sol, h1, h2, h3, Nat.lt_of_lt_of_le h4 hle⟩
+    · right; right; right; left; exact ⟨sol, h1, h2, h3, Nat.lt_of_lt_of_le h4 hle⟩
+    · right; right; right; right; exact ⟨a, d, h1, Nat.lt_of_lt_of_le h2 hle⟩
   have hnd := hnd_eq hclean.1 hnod0
   exact cleanAt_of_nd_eq hclean (le_of_eq hclk.symm)
     (by rw [hnd]; exact nd_with_missed_false hclean.1)
@@ -2506,7 +2539,7 @@ theorem dad_unsent_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
   have hrpos : 0 < s.nd.retrans_ms.val := inv.retrans_bounds.1
   have htest_o := LinkLayerNdWire.test_of_own_at inv dad hlt o ho hst
   refine ⟨hm_f, ?_, live, hperm, ?_⟩
-  · rintro ⟨hen, ⟨b, d, htb, hcas⟩ | h2 | h3 | h4⟩
+  · rintro ⟨hen, ⟨b, d, htb, hcas⟩ | h2 | h3 | h4 | h5⟩
     · by_cases hba : b = ip6Of o.address
       · subst hba
         have htb' : q.nd.test (ip6Of o.address) = some d := htb
@@ -2522,7 +2555,8 @@ theorem dad_unsent_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
         simpa only [q_u, _root_.Link.Calls.NdState.dadRetryAt, hba, ↓reduceIte] using hcas
     · exact hnod ⟨hen, Or.inr (Or.inl h2)⟩
     · exact hnod ⟨hen, Or.inr (Or.inr (Or.inl h3))⟩
-    · exact hnod ⟨hen, Or.inr (Or.inr (Or.inr h4))⟩
+    · exact hnod ⟨hen, Or.inr (Or.inr (Or.inr (Or.inl h4)))⟩
+    · exact hnod ⟨hen, Or.inr (Or.inr (Or.inr (Or.inr h5)))⟩
   · rw [hs']; exact hlive
 
 /-- A refusal of the ready Duplicate Address Detection solicitation leaves
