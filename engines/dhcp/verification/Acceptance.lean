@@ -2,6 +2,7 @@ import RfcAcceptance
 import DhcpEngineRfc
 import DhcpEngineCheck
 import DhcpEngineServerCheck
+import DhcpEngineServerTotalCheck
 
 /-! # RFC acceptance: the DHCPv4 engine
 
@@ -477,6 +478,22 @@ binding breaks the statement (RFC 2131: a tick keeps every active binding,
   (mutant server.Server.tick := @DhcpServerCheck.mutTick)
   (refutes := DhcpServerCheck.refutes_forget)
   (pin := 15219614223280641802)
+
+/-! ## 5b. Panic freedom of the server
+
+`DhcpEngineRfc.server_never_panics_rfc` adds panic freedom to the same
+runs: every run from `Server::new` is a trace `Dhcp.ServerRunOk` allows, and
+from every state a run reaches every `tick` and every `receive` returns (no
+overflow, no index or slice out of bounds). Its witness is the server one;
+`DhcpServerTotalCheck.refutes_overflow` shows that a `tick` without its test
+that the milliseconds fit before `LIMIT` panics on the state `Server::new`
+returns, which breaks the statement. -/
+
+#rfc_acceptance DhcpEngineRfc.server_never_panics_rfc
+  (witness := DhcpServerCheck.witness)
+  (mutant server.Server.tick := @DhcpServerTotalCheck.mutTick)
+  (refutes := DhcpServerTotalCheck.refutes_overflow)
+  (pin := 318248248022023839)
 
 /-! ## RFC coverage across `DhcpProtoSpec` and `DhcpBehavior`
 
