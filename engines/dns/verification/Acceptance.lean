@@ -1055,7 +1055,7 @@ private theorem sampleEngWithLookup_clear0 :
     obtain ⟨-, -, hudp, -⟩ := h (L := 1#usize) (S := 1#usize) (A := 1#usize)
       (C := 1#usize) (Q := 1#usize) badCfg _ rfl
     exact absurd hudp (by decide))
-  (pin := 8977601752977234585)
+  (pin := 6627794159403384451)
 
 /-! ## Section 2: Domain names and zone hierarchy (`DnsEngineNames`) -/
 
@@ -1316,7 +1316,7 @@ private theorem sampleEngWithLookup_clear0 :
     obtain ⟨hrange, -⟩ := h sampleEngWithLookup 0#usize false 42#u16 80#u16 0#usize
       (.Udp { ep53 with port := 80#u16 } epSrv) (by decide) (by decide) rfl
     rcases hrange with h53 | hge <;> exact absurd (by assumption) (by decide))
-  (pin := 15656446708610736335)
+  (pin := 3103090330807276010)
 
 #rfc_acceptance DnsEngineRetry.expire_waits_in_flight_rfc
   (witness := ⟨1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize,
@@ -1339,7 +1339,7 @@ private theorem sampleEngWithLookup_clear0 :
       (by decide) rfl (by decide) (by decide)
     rw [ok.injEq, Prod.mk.injEq] at hexp
     cases hexp.1)
-  (pin := 16948023439415888380)
+  (pin := 12595154938881381657)
 
 #rfc_acceptance DnsEngineRetry.expire_exhausted_rfc
   (witness := ⟨1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize,
@@ -1365,7 +1365,7 @@ private theorem sampleEngWithLookup_clear0 :
     obtain ⟨rfl, rfl⟩ := hexp
     obtain ⟨hc, -⟩ := hret.2.2 rfl (Or.inr rfl)
     cases hc)
-  (pin := 3057337091012674624)
+  (pin := 15178759731573224144)
 
 #rfc_acceptance DnsEngineRetry.retry_tcp_rfc
   (witness := ⟨1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize,
@@ -1378,7 +1378,7 @@ private theorem sampleEngWithLookup_clear0 :
       tcDnsMsg 512 (by decide) sampleEngWithLookup_clear0 (by decide) (by decide) (by decide)
     rw [ok.injEq] at hs'; subst hs'
     exact absurd htcp (by decide))
-  (pin := 11637334418865496036)
+  (pin := 17505411175363786995)
 
 /-! ## Section 5: Idle connection closing (`DnsEngineIdle`) -/
 
@@ -1408,7 +1408,7 @@ private theorem sampleEngWithLookup_clear0 :
       simp [sampleEngBusyConn, mkDns, sampleConn, Array.make_val]
     rw [hkey] at hOutNil
     exact absurd hOutNil (by decide))
-  (pin := 8133600309435452484)
+  (pin := 10661424422512775751)
 
 /-! ## Section 6: The responder's names, QTYPE selection and reply limit (`DnsResponderNames`) -/
 
