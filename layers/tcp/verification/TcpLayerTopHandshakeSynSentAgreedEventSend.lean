@@ -44,7 +44,7 @@ theorem sendRules_agreed (net : Network) (cfg : LocalConfig) (a a' : Agreed) {p 
     synced_false a h, synced_false a' h, rcvNxtOk_true a h, rcvNxtOk_true a' h,
     rcvShiftNow_agreed a a' h, tsOkNow_agreed a a' h, tsState_none a p h, tsState_none a' p h,
     established_false a h, established_false a' h, sackTrigger_agreed a a' h,
-    sackPriorQueued_agreed a a' h, receiveState_none_of_noProc a p h,
+    sackPriorQueued_agreed_fun a a' h, receiveState_none_of_noProc a p h,
     receiveState_none_of_noProc a' p h, dataWindowOk_agreed a a' h, sentBefore_agreed a a' h,
     cwrPending_agreed a a' h, newData_agreed a a' h]
 
