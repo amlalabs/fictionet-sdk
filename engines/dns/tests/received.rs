@@ -10,9 +10,9 @@
 use fictionet_codec::Parse;
 use fictionet_codec::{SM, Source};
 use fictionet_core::{Piece, Time};
-use fictionet_engine_dns::message::{Message, Octets, Record};
 use fictionet_engine_dns::Name;
-use fictionet_proto_dns::dns_message::{Error, Event, Message as Wire, OptFault};
+use fictionet_engine_dns::message::{Message, Octets, Record};
+use fictionet_proto_dns::dns_message::{Event, Message as Wire};
 use hickory_proto::op::{Edns, Message as OtherMessage, MessageType, OpCode, Query, ResponseCode};
 use hickory_proto::rr::rdata::{A, NS, SOA};
 use hickory_proto::rr::{Name as OtherName, RData, Record as OtherRecord, RecordType};
