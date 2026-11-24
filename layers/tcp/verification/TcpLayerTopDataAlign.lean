@@ -207,7 +207,7 @@ private theorem sendWindow_of_eventOk {net : Network} {cfg : LocalConfig} {a : A
     (hev : EventOk net cfg a (pre, .sent t))
     (hnsyn : t.seg.header.flags.syn = false) :
     t.seg.header.window.toNat = t.loc.rcvWnd / 2 ^ rcvShiftNow a pre := by
-  have hsr : SendRules cfg a pre t := hev.2.2.2.2.2.2.2.1
+  have hsr : SendRules net cfg a pre t := hev.2.2.2.2.2.2.2.1
   have hw := hsr.2.2.2.2.2.2.2.2.2.1
   simp only [hnsyn, Bool.false_eq_true, ↓reduceIte] at hw
   exact hw.1
@@ -618,7 +618,8 @@ private theorem receiveState_reopen_rel {net₁ net₂ : Network} {cfg : LocalCo
         · rw [hp2] at h2; cases h2
         · rfl
       have hadd : receivePositions a₁ (.received y₁ :: pre) r = receivePositions a₂ (.received y₂ :: pre) r := by
-        unfold receivePositions; rw [hps, hsa]
+        have hos : ourSyns (.received y₁ :: pre) = ourSyns (.received y₂ :: pre) := rfl
+        unfold receivePositions; rw [hps, hos, hsa]
       rcases hrel with h_eq | ⟨s₁, s₂, hq₁, hq₂, hnx, hqu1, hfn1, hfn2, hfd1, hfd2, hsub2⟩ | ⟨s₁, s₂, hq₁, hq₂, hne⟩
       · left; rw [h_eq]; simp only [receiveArrival, hadd, hest]
       · rw [hq₁, hq₂]
@@ -713,7 +714,8 @@ theorem ProtoEquiv.needsAck_imp {net₁ net₂ : Network} {cfg : LocalConfig} {a
         · rfl
       have hadd : receivePositions a₁ (.received y₁ :: tail.take k) r₁ =
           receivePositions a₂ (.received y₂ :: tail.take k) r₁ := by
-        unfold receivePositions; rw [hps, hsa]
+        have hos : ourSyns (.received y₁ :: tail.take k) = ourSyns (.received y₂ :: tail.take k) := rfl
+        unfold receivePositions; rw [hps, hos, hsa]
       rcases hrel with h_eq | ⟨s₁, s₂, hq₁, hq₂, hnx, hqu1, hfn1, hfn2, hfd1, hfd2, hsub2⟩ | ⟨s₁, s₂, hq₁, hq₂, hne⟩
       · unfold needsAck receiveArrival at hneeds ⊢
         rwa [h_eq, hadd, hest] at hneeds
@@ -842,9 +844,9 @@ theorem ProtoEquiv.acksRx_of_tx {net₁ net₂ : Network} {cfg : LocalConfig} {a
       have hsyn_k1 : (sndState a₁ ((Event.received y₁ :: tail).take k)).synAcked = true := by
         rw [htk_split]
         exact synAcked_mono a₁ _ _ (Bool.and_eq_true _ _ |>.mp hest_i1).2
-      have hsr1 : SendRules cfg a₁ ((Event.received y₁ :: tail).take k) tx :=
+      have hsr1 : SendRules net₁ cfg a₁ ((Event.received y₁ :: tail).take k) tx :=
         (he₁ _ (withPrefix_getElem?_mem hk₁)).2.2.2.2.2.2.2.1
-      have hsr2 : SendRules cfg a₂ ((Event.received y₂ :: tail).take k) tx :=
+      have hsr2 : SendRules net₂ cfg a₂ ((Event.received y₂ :: tail).take k) tx :=
         (he₂ _ (withPrefix_getElem?_mem hk₂)).2.2.2.2.2.2.2.1
       have htx_ack : tx.seg.header.flags.ack = true := (Bool.and_eq_true _ _ |>.mp (Bool.and_eq_true _ _ |>.mp hacks₂).1).1
       have htx_nrst : tx.seg.header.flags.rst = false := by
@@ -1170,6 +1172,39 @@ private theorem startPrefix_protoEquiv (a₁ a₂ : Agreed) {l₁ l₂ : List (E
   rw [hsp₁, hsp₂, hk_eq]
   exact heq.take k₂
 
+private theorem proj_entries_filter_empty (f : Ev Message → Bool)
+    (hf : ∀ x, f x = true → proj (entries [x]) = []) :
+    ∀ xs : List (Ev Message), proj (entries (xs.filter f)) = []
+  | [] => rfl
+  | x :: xs => by
+    have ih := proj_entries_filter_empty f hf xs
+    cases hfx : f x with
+    | false => simp only [List.filter_cons, hfx, Bool.false_eq_true, ↓reduceIte]; exact ih
+    | true =>
+      simp only [List.filter_cons, hfx, ↓reduceIte]
+      have h1 : x :: xs.filter f = [x] ++ xs.filter f := rfl
+      rw [h1, proj_entries_append, hf x hfx, List.nil_append, ih]
+
+private theorem proj_entries_listenCarried (a : Agreed) (l : List (Ev Message)) :
+    proj (entries (listenCarried a l)) = proj (entries (startPrefix a l)) := by
+  unfold listenCarried
+  dsimp only
+  rw [proj_entries_append, proj_entries_filter_empty, List.append_nil]
+  intro x hx
+  cases x with
+  | entry en =>
+    cases en with
+    | user _ c =>
+      cases c <;> simp [isListenerSetting] at hx <;> rfl
+    | _ => simp at hx
+  | _ => simp at hx
+
+private theorem listenCarried_protoEquiv (a₁ a₂ : Agreed) {l₁ l₂ : List (Ev Message)}
+    (heq : ProtoEquiv (proj (entries l₁)) (proj (entries l₂))) :
+    ProtoEquiv (proj (entries (listenCarried a₁ l₁))) (proj (entries (listenCarried a₂ l₂))) := by
+  rw [proj_entries_listenCarried, proj_entries_listenCarried]
+  exact startPrefix_protoEquiv a₁ a₂ heq
+
 private theorem nextStart_eq_of_protoEquiv {c₁ c₂ : Inc Message}
     (hs : c₁.start = c₂.start) (heq : ProtoEquiv c₁.proto c₂.proto) :
     nextStart c₁.toConn = nextStart c₂.toConn := by
@@ -1484,7 +1519,7 @@ private theorem align_incarnations {Secret : Type}
             | listen =>
               rw [hds] at hf₁ hd_start; rw [← hd_start] at hf₂
               rw [hf₁, hf₂]
-              exact startPrefix_protoEquiv c₁.agreed c₂.agreed hpeq_c
+              exact listenCarried_protoEquiv c₁.agreed c₂.agreed hpeq_c
             | resumed =>
               rw [hds] at hf₁ hd_start; rw [← hd_start] at hf₂
               obtain ⟨b1c, hb1c, hcar1, _⟩ := hf₁
@@ -1717,6 +1752,10 @@ theorem recReads_prefix_proto_align {Secret : Type}
           exact hmem_e c.own (hxe ▸ hx_ow)
         obtain ⟨_, _, _, htr_c⟩ := hok₂ c hc
         exact htr_c.1 _ hent_in
+      | user _ c =>
+        cases c with
+        | close => simp [Entry.event?] at hev; subst hev; exact ⟨(fun _ h => by cases h), htle⟩
+        | _ => simp [Entry.event?] at hev
       | _ => simp [Entry.event?] at hev
     · simp [Entry.event?] at hev
   exact align_incarnations cs₁ cs₂ none none (proj (entries (slog₂.map Tagged.ev)))
@@ -2171,7 +2210,7 @@ private theorem align_ended_incarnations {Secret : Type}
               | listen =>
                 rw [hds] at hf₁ hd_start; rw [← hd_start] at hf₂
                 rw [hf₁, hf₂]
-                exact startPrefix_protoEquiv c₁.agreed c₂.agreed hpeq_c
+                exact listenCarried_protoEquiv c₁.agreed c₂.agreed hpeq_c
               | resumed =>
                 rw [hds] at hf₁ hd_start; rw [← hd_start] at hf₂
                 obtain ⟨b1c, hb1c, hcar1, _⟩ := hf₁
@@ -2488,6 +2527,10 @@ theorem closed_inc_ackDeadlines_and_finished_of_recoverable {Secret : Type}
           exact hmem_e c.own (hxe ▸ hx_ow)
         obtain ⟨_, _, _, htr_c⟩ := hok₂ c hc
         exact htr_c.1 _ hent_in
+      | user _ c =>
+        cases c with
+        | close => simp [Entry.event?] at hev; subst hev; exact ⟨(fun _ h => by cases h), htle⟩
+        | _ => simp [Entry.event?] at hev
       | _ => simp [Entry.event?] at hev
     · simp [Entry.event?] at hev
   obtain ⟨c₂, hc₂_mem, hpeq⟩ := align_ended_incarnations (cs_l nm) (cs_fin nm) none none

@@ -64,7 +64,7 @@ theorem abortRstTx_seg (net : Network) (sp dp : UInt16) (seq : UInt32) (t : Nat)
 theorem abortRst_sendRules (cfg : LocalConfig) (a : Agreed) (p : List Event)
     (net : Network) (sp dp : UInt16) (t : Nat)
     (hab : abortMayRst a p = true) :
-    SendRules cfg a p (abortRstTx net sp dp (sndState a p).nxt t) := by
+    SendRules net cfg a p (abortRstTx net sp dp (sndState a p).nxt t) := by
   obtain ⟨hf, hopt, hdata, hwin, _, _, hseq, _⟩ := abortRstTx_seg net sp dp (sndState a p).nxt t
   have hloc : (abortRstTx net sp dp (sndState a p).nxt t).loc =
       { rcvWnd := 0, mmsS := 20, ipOptionSize := 0, sndUp := none, held := fun _ => false } := rfl
