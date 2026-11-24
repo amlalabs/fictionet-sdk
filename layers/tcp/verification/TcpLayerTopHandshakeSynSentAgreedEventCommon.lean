@@ -217,26 +217,26 @@ theorem sentOctets_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) :
   simp only [sndState_agreed_noProc a a' pe.1 h1, sndState_agreed_noProc a a' _ hpe,
     peerAckWindow_agreed a a' h1]
 
-theorem sentBefore_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) :
-    sentBefore a p = sentBefore a' p := by
-  funext y; unfold sentBefore; rw [sentOctets_agreed a a' h]
+theorem sentBefore_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) (y : UInt32) :
+    sentBefore a p y = sentBefore a' p y := by
+  unfold sentBefore; simp only [sentOctets_agreed a a' h]
 
-theorem sendCount_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) :
-    sendCount a p = sendCount a' p := by
-  funext y; unfold sendCount; rw [sentOctets_agreed a a' h]
+theorem sendCount_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) (y : UInt32) :
+    sendCount a p y = sendCount a' p y := by
+  unfold sendCount; simp only [sentOctets_agreed a a' h]
 
-theorem origInWindow_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) :
-    OrigInWindow a p = OrigInWindow a' p := by
-  funext y; unfold OrigInWindow; rw [sentOctets_agreed a a' h]
+theorem origInWindow_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) (y : UInt32) :
+    OrigInWindow a p y = OrigInWindow a' p y := by
+  unfold OrigInWindow; simp only [sentOctets_agreed a a' h]
 
-theorem newData_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) :
-    newData a p = newData a' p := by
-  funext s; unfold newData
-  rw [sndState_agreed_noProc a a' p h, sentBefore_agreed a a' h]
+theorem newData_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) (s : Segment) :
+    newData a p s = newData a' p s := by
+  unfold newData
+  simp only [sndState_agreed_noProc a a' p h, sentBefore_agreed a a' h]
 
-theorem isProbe_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) :
-    isProbe a p = isProbe a' p := by
-  funext s; unfold isProbe; rw [peerAckWindow_agreed a a' h]
+theorem isProbe_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) (s : Segment) :
+    isProbe a p s = isProbe a' p s := by
+  unfold isProbe; simp only [peerAckWindow_agreed a a' h]
 
 theorem cwrPending_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) :
     cwrPending a p = cwrPending a' p := by
@@ -245,9 +245,9 @@ theorem cwrPending_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) :
   have h1 := noProc_append_left hpe
   simp only [newData_agreed a a' h1, isProbe_agreed a a' h1]
 
-theorem receivePositions_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) :
-    receivePositions a p = receivePositions a' p := by
-  funext r; unfold receivePositions; simp [peerSyn_none_of_noProc h]
+theorem receivePositions_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) (r : Rx) :
+    receivePositions a p r = receivePositions a' p r := by
+  unfold receivePositions; simp [peerSyn_none_of_noProc h]
 
 /-- The last received entry of a `NoProc` log, with the log before it, has a
 `NoProc` prefix. -/
@@ -257,10 +257,9 @@ theorem noProc_of_lastRx {tr : List Event} (hp : NoProc tr) {q : List Event} {r 
   have hm := List.mem_of_getLast? hl
   obtain ⟨pe, hpe, he⟩ := List.mem_filterMap.1 hm
   cases h2 : pe.2.rx? with
-  | none => rw [h2] at he; cases he
+  | none => simp [h2] at he
   | some y =>
-    rw [h2] at he
-    simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at he
+    simp only [h2, Option.map_some, Option.some.injEq, Prod.mk.injEq] at he
     rw [← he.1]
     exact noProc_fst_of_mem_withPrefix hp hpe
 
@@ -273,9 +272,9 @@ theorem sackTrigger_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) :
     obtain ⟨q, r⟩ := qr
     simp only [receivePositions_agreed a a' (noProc_of_lastRx h hl)]
 
-theorem sackPriorQueued_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) :
-    sackPriorQueued a p = sackPriorQueued a' p := by
-  funext y; unfold sackPriorQueued
+theorem sackPriorQueued_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) (y : UInt32) :
+    sackPriorQueued a p y = sackPriorQueued a' p y := by
+  unfold sackPriorQueued
   cases hl : ((withPrefix p).filterMap (fun pe => pe.2.rx?.map (pe.1, ·))).getLast? with
   | none => rfl
   | some qr =>
@@ -283,17 +282,17 @@ theorem sackPriorQueued_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) :
     have hq := noProc_of_lastRx h hl
     simp only [receiveState_none_of_noProc a q hq, receiveState_none_of_noProc a' q hq]
 
-theorem synInWindow_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) :
-    synInWindow a p = synInWindow a' p := by
-  funext x; unfold synInWindow; rw [sentAcks_agreed a a' h]
+theorem synInWindow_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) (x : Rx) :
+    synInWindow a p x = synInWindow a' p x := by
+  unfold synInWindow; simp only [sentAcks_agreed a a' h]
 
-theorem effectiveRcvWnd_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) :
-    effectiveRcvWnd a p = effectiveRcvWnd a' p := by
-  funext x; unfold effectiveRcvWnd; rw [sentAcks_agreed a a' h]
+theorem effectiveRcvWnd_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) (x : Rx) :
+    effectiveRcvWnd a p x = effectiveRcvWnd a' p x := by
+  unfold effectiveRcvWnd; simp only [sentAcks_agreed a a' h]
 
-theorem demandedReply_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) :
-    demandedReply a p = demandedReply a' p := by
-  funext x; unfold demandedReply; rw [phase_agreed a a' h]
+theorem demandedReply_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) (x : Rx) :
+    demandedReply a p x = demandedReply a' p x := by
+  unfold demandedReply; simp only [phase_agreed a a' h]
 
 theorem owedReplies_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) :
     owedReplies a p = owedReplies a' p := by
@@ -304,22 +303,22 @@ theorem owedReplies_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) :
 
 theorem pendingAbort_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) :
     pendingAbort a p = pendingAbort a' p := by
-  unfold pendingAbort; rw [owedReplies_agreed a a' (noProc_dropLast h)]
+  unfold pendingAbort; simp only [owedReplies_agreed a a' (noProc_dropLast h)]
 
 /-! ## The ACK-count folds (`AckCountOk`) -/
 
-theorem announcedWindow_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) :
-    announcedWindow a p = announcedWindow a' p := by
-  funext s; unfold announcedWindow; rw [rcvShiftNow_agreed a a' h]
+theorem announcedWindow_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) (s : Segment) :
+    announcedWindow a p s = announcedWindow a' p s := by
+  unfold announcedWindow; simp only [rcvShiftNow_agreed a a' h]
 
-theorem bareAck_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) :
-    bareAck a p = bareAck a' p := by
-  funext s; unfold bareAck; rw [sndState_agreed_noProc a a' p h]
+theorem bareAck_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) (s : Segment) :
+    bareAck a p s = bareAck a' p s := by
+  unfold bareAck; simp only [sndState_agreed_noProc a a' p h]
 
-theorem windowUpdate_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) :
-    windowUpdate a p = windowUpdate a' p := by
-  funext s; unfold windowUpdate
-  rw [announcedWindow_agreed a a' h, sentAcks_agreed a a' h]
+theorem windowUpdate_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) (s : Segment) :
+    windowUpdate a p s = windowUpdate a' p s := by
+  unfold windowUpdate
+  simp only [announcedWindow_agreed a a' h, sentAcks_agreed a a' h]
 
 theorem acksSpent_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) :
     acksSpent a p = acksSpent a' p := by
