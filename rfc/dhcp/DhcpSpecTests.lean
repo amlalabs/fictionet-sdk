@@ -653,8 +653,8 @@ SHOULD return T1 and T2", under the MUSTs
 The rule as first written (both timers in every DHCPOFFER and DHCPACK to a
 DHCPREQUEST) contradicted the MUSTs on valid replies: a 1-second lease has
 no T2 that meets `ServerTimesMust`, and a requested timer no rule selects
-"MUST NOT" be returned (`ServerParamsMust`). `TimersReturned` asks for as
-many unrequested timers as the MUSTs leave room for. -/
+"MUST NOT" be returned (`ServerParamsMust`). `TimersReturned` asks for every
+unrequested timer that a reply meeting every MUST can carry. -/
 
 private instance shouldDec (r : Req) (p : Bool) : Decidable (r.shouldHold p) := by
   cases r <;> simp only [Req.shouldHold, Req.mustHold] <;> infer_instance
@@ -664,99 +664,250 @@ option and the timer options `t`. -/
 private def timedOffer (lease : Bytes) (t : List (UInt8 × Bytes)) : Message :=
   { offer with opts := collect ([(53, [2]), (54, [192, 0, 2, 1]), (51, lease), (56, [79, 75])] ++ t) }
 
-private theorem with58 (m : Message) (x58 x59 : Option Bytes) :
-    (m.withTimers x58 x59).opts 58 = x58 := by simp [Message.withTimers]
+/-- Options after those a code does not name leave its value alone. -/
+private theorem collect_append_ne (l t : List (UInt8 × Bytes)) (c : UInt8)
+    (h : ∀ p ∈ t, p.1 ≠ c) : collect (l ++ t) c = collect l c := by
+  unfold collect
+  rw [List.filter_append]
+  have : t.filter (fun p => p.1 == c) = [] := by
+    rw [List.filter_eq_nil_iff]
+    intro p hp
+    simp [h p hp]
+  rw [this, List.append_nil]
 
-private theorem with59 (m : Message) (x58 x59 : Option Bytes) :
-    (m.withTimers x58 x59).opts 59 = x59 := by simp [Message.withTimers]
+/-- Two timed offers differ only in their timers. -/
+private theorem timed_other (lease : Bytes) (t t' : List (UInt8 × Bytes))
+    (ht : ∀ p ∈ t, p.1 = 58 ∨ p.1 = 59) (ht' : ∀ p ∈ t', p.1 = 58 ∨ p.1 = 59) (c : UInt8)
+    (h58 : c ≠ 58) (h59 : c ≠ 59) : (timedOffer lease t').opts c = (timedOffer lease t).opts c := by
+  have hn : ∀ (u : List (UInt8 × Bytes)), (∀ p ∈ u, p.1 = 58 ∨ p.1 = 59) → ∀ p ∈ u, p.1 ≠ c := by
+    intro u hu p hp he
+    rcases hu p hp with h | h <;> rw [he] at h
+    · exact h58 h
+    · exact h59 h
+  show collect (_ ++ t') c = collect (_ ++ t) c
+  rw [collect_append_ne _ _ _ (hn t' ht'), collect_append_ne _ _ _ (hn t ht)]
 
-private theorem with51 (m : Message) (x58 x59 : Option Bytes) :
-    (m.withTimers x58 x59).durationOpt 51 = m.durationOpt 51 := by
-  simp [Message.withTimers, Message.durationOpt, Message.value]
+private theorem discover_requests (c : UInt8) : discoverMessage.requests c = false := by
+  simp [Message.requests, Message.prl, discover_opts.1]
 
-/-- Positive witness: a 1-second lease with T1 of 0 seconds and no T2 returns
-every timer the MUSTs leave room for, since no T2 comes after any T1 and
-before the lease ends. -/
+/-- `ServerParamsMust` with nothing selected, for a reply that carries no
+configuration parameter but the timers (which, unrequested, only
+`ServerTimesMust` and `TimersReturned` govern). -/
+private theorem params_timers (m : Message)
+    (hno : ∀ c, isConfigParam c = true → c ≠ 58 → c ≠ 59 → m.has c = false) :
+    ServerParamsMust self (fun _ => none) (.offer discoverMessage) m := by
+  refine ⟨fun c hc _ hr => ?_, fun c v _ h => (by cases h), ?_⟩
+  · rcases hr with ⟨h58, h59⟩ | hr
+    · exact hno c hc h58 h59
+    · rw [show (ServerSend.offer discoverMessage).req = discoverMessage from rfl,
+        discover_requests] at hr
+      cases hr
+  · intro m' _ _ _ _ _ _ _ _ _
+    simp [carried]
+
+/-- A timed offer carries no configuration parameter but the timers. -/
+private theorem timed_no_config (lease : Bytes) (t : List (UInt8 × Bytes))
+    (ht : ∀ p ∈ t, p.1 = 58 ∨ p.1 = 59) :
+    ∀ c, isConfigParam c = true → c ≠ 58 → c ≠ 59 → (timedOffer lease t).has c = false := by
+  intro c hc h58 h59
+  have h51 : c ≠ 51 := by rintro rfl; revert hc; decide
+  have h53 : c ≠ 53 := by rintro rfl; revert hc; decide
+  have h54 : c ≠ 54 := by rintro rfl; revert hc; decide
+  have h56 : c ≠ 56 := by rintro rfl; revert hc; decide
+  have hn : ∀ p ∈ t, p.1 ≠ c := by
+    intro p hp he
+    rcases ht p hp with h | h <;> rw [he] at h
+    · exact h58 h
+    · exact h59 h
+  unfold Message.has
+  show (collect (_ ++ t) c).isSome = false
+  rw [collect_append_ne _ _ _ hn]
+  simp [collect, List.filter, beq_false_of_ne h51.symm, beq_false_of_ne h53.symm,
+    beq_false_of_ne h54.symm, beq_false_of_ne h56.symm]
+
+/-! ### The replies the negative witnesses name, with every MUST -/
+
+/-- A 1-second offer with T1 of 0 seconds. -/
+private def shortT1 : Message := timedOffer [0, 0, 0, 1] [(58, [0, 0, 0, 0])]
+
+private def shortT1Bytes : Bytes :=
+  replyHeader ++ List.replicate 192 0 ++ cookie ++
+    [53, 1, 2, 54, 4, 192, 0, 2, 1, 51, 4, 0, 0, 0, 1, 56, 2, 79, 75, 58, 4, 0, 0, 0, 0, 255]
+
+set_option maxRecDepth 4096 in
+private theorem shortT1_conforms : Conforms shortT1Bytes shortT1 := by
+  refine ⟨⟨shortT1, [(53, [2]), (54, [192, 0, 2, 1]), (51, [0, 0, 0, 1]), (56, [79, 75]),
+    (58, [0, 0, 0, 0])], []⟩, ?_, rfl, rfl⟩
+  with_unfolding_all rfl
+
+/-- A 2-second offer with T1 of 0 seconds and T2 of 1 second. -/
+private def twoTimers : Message := timedOffer [0, 0, 0, 2] [(58, [0, 0, 0, 0]), (59, [0, 0, 0, 1])]
+
+private def twoTimersBytes : Bytes :=
+  replyHeader ++ List.replicate 192 0 ++ cookie ++
+    [53, 1, 2, 54, 4, 192, 0, 2, 1, 51, 4, 0, 0, 0, 2, 56, 2, 79, 75, 58, 4, 0, 0, 0, 0,
+      59, 4, 0, 0, 0, 1, 255]
+
+set_option maxRecDepth 4096 in
+private theorem twoTimers_conforms : Conforms twoTimersBytes twoTimers := by
+  refine ⟨⟨twoTimers, [(53, [2]), (54, [192, 0, 2, 1]), (51, [0, 0, 0, 2]), (56, [79, 75]),
+    (58, [0, 0, 0, 0]), (59, [0, 0, 0, 1])], []⟩, ?_, rfl, rfl⟩
+  with_unfolding_all rfl
+
+/-- The Table 3, §4.1 and §4.3 MUSTs of a timed offer. -/
+private theorem timed_send_must (lease : Bytes) (t : List (UInt8 × Bytes))
+    (hrule : ∀ c, (serverOptionRule (.offer discoverMessage) c).mustHold
+      ((timedOffer lease t).has c))
+    (hsid : (timedOffer lease t).serverId = some 0xC0000201)
+    (htype : (timedOffer lease t).msgType = some (ServerSend.offer discoverMessage).type)
+    (hlease : ((timedOffer lease t).durationOpt 51).isSome = true) :
+    ServerSendMust self (.offer discoverMessage) (timedOffer lease t) := by
+  refine ⟨by decide +kernel, rfl, rfl, rfl, rfl, rfl, rfl, rfl, trivial, Or.inl rfl, rfl, rfl, rfl,
+    htype, hrule, ?_, ⟨0xC0000201, hsid, rfl⟩, hlease⟩
+  intro id h
+  change discoverMessage.opts 61 = some id at h
+  rw [discover_opts.2.2.1] at h
+  cases h
+
+private theorem shortT1_musts :
+    ServerSendMust self (.offer discoverMessage) shortT1 ∧ ServerTimesMust shortT1 ∧
+      ServerParamsMust self (fun _ => none) (.offer discoverMessage) shortT1 ∧
+      ServerBytesMust (.offer discoverMessage) shortT1Bytes ∧
+      ServerOrderMust (.offer discoverMessage) shortT1 shortT1Bytes ∧
+      ServerAddressMust (.offer discoverMessage) shortT1 := by
+  refine ⟨timed_send_must _ _ ?_ (by decide +kernel) (by decide +kernel) (by decide +kernel), ?_,
+    params_timers _ (timed_no_config _ _ (by simp)), ⟨fun rd hd h1 _ => ?_, ?_⟩, ?_, ?_⟩
+  · intro c
+    unfold serverOptionRule Req.mustHold
+    split <;> decide +revert +kernel
+  · have h51 : shortT1.durationOpt 51 = some (.seconds 1) := by decide +kernel
+    have h58 : shortT1.durationOpt 58 = some (.seconds 0) := by decide +kernel
+    have h59 : shortT1.durationOpt 59 = none := by decide +kernel
+    unfold ServerTimesMust
+    simp only [h51, h58, h59, Option.map_some, Option.map_none, Option.getD_some, Option.getD_none]
+    left
+    decide
+  · obtain ⟨rd', hd', hm, _⟩ := shortT1_conforms
+    rw [hd] at hd'
+    cases hd'
+    rw [hm] at h1
+    exact absurd h1 (by decide +kernel)
+  · have hl : shortT1Bytes.length = 266 := by decide +kernel
+    simp only [ServerSend.req, discover_opts.2.2.2, hl, ipUdpHeaders]
+    decide
+  · intro l hl
+    change discoverMessage.opts 55 = some l at hl
+    rw [discover_opts.1] at hl
+    cases hl
+  · simp only [ServerAddressMust]
+    decide +kernel
+
+private theorem twoTimers_musts :
+    ServerSendMust self (.offer discoverMessage) twoTimers ∧ ServerTimesMust twoTimers ∧
+      ServerParamsMust self (fun _ => none) (.offer discoverMessage) twoTimers ∧
+      ServerBytesMust (.offer discoverMessage) twoTimersBytes ∧
+      ServerOrderMust (.offer discoverMessage) twoTimers twoTimersBytes ∧
+      ServerAddressMust (.offer discoverMessage) twoTimers := by
+  refine ⟨timed_send_must _ _ ?_ (by decide +kernel) (by decide +kernel) (by decide +kernel), ?_,
+    params_timers _ (timed_no_config _ _ (by simp)), ⟨fun rd hd h1 _ => ?_, ?_⟩, ?_, ?_⟩
+  · intro c
+    unfold serverOptionRule Req.mustHold
+    split <;> decide +revert +kernel
+  · have h51 : twoTimers.durationOpt 51 = some (.seconds 2) := by decide +kernel
+    have h58 : twoTimers.durationOpt 58 = some (.seconds 0) := by decide +kernel
+    have h59 : twoTimers.durationOpt 59 = some (.seconds 1) := by decide +kernel
+    unfold ServerTimesMust
+    simp only [h51, h58, h59, Option.map_some, Option.getD_some]
+    left
+    decide
+  · obtain ⟨rd', hd', hm, _⟩ := twoTimers_conforms
+    rw [hd] at hd'
+    cases hd'
+    rw [hm] at h1
+    exact absurd h1 (by decide +kernel)
+  · have hl : twoTimersBytes.length = 272 := by decide +kernel
+    simp only [ServerSend.req, discover_opts.2.2.2, hl, ipUdpHeaders]
+    decide
+  · intro l hl
+    change discoverMessage.opts 55 = some l at hl
+    rw [discover_opts.1] at hl
+    cases hl
+  · simp only [ServerAddressMust]
+    decide +kernel
+
+/-- The lease of a reply `m'` that keeps the lease time option of `m`
+(Table 3: MUST in a DHCPOFFER, so `TimersReturned` keeps it). -/
+private theorem lease_kept (m m' : Message)
+    (hother : ∀ c, c ≠ 58 → c ≠ 59 →
+      m'.opts c = m.opts c ∨
+        (m'.opts c = none ∧ serverOptionRule (.offer discoverMessage) c = .may ∧
+          (isConfigParam c = true → (fun _ => (none : Option Bytes)) c = none))) :
+    m'.durationOpt 51 = m.durationOpt 51 := by
+  rcases hother 51 (by decide) (by decide) with h | ⟨_, hr, _⟩
+  · simp only [Message.durationOpt, Message.value, h]
+  · exact absurd hr (by decide)
+
+/-- Positive witness: a 1-second lease with T1 of 0 seconds and no T2
+returns every timer the MUSTs leave room for, since no T2 comes after any T1
+and before the lease ends. -/
 theorem timers_returned_short :
-    TimersReturned (fun _ => none) discoverMessage
-      (timedOffer [0, 0, 0, 1] [(58, [0, 0, 0, 0])]) := by
-  unfold TimersReturned
-  intro x58 x59 hadm htimes hsup c hc hreq hhas
+    TimersReturned self (fun _ => none) (.offer discoverMessage) shortT1 := by
+  intro m' _ _ _ _ _ hother hdur _ _ htimes _ _ _ _ hsup c hc _ hhas
   rcases hc with rfl | rfl
   · decide +kernel
   · exfalso
-    have h58 := hsup 58 (Or.inl rfl) (by decide +kernel) (by decide +kernel)
-    obtain ⟨d1, hd1⟩ :=
-      Option.isSome_iff_exists.mp ((hadm 58 (Or.inl rfl)).2 (by decide +kernel) h58).1
+    have hr : discoverMessage.requests 58 = false := discover_requests 58
+    have h58 := hsup 58 (Or.inl rfl) hr (by decide +kernel)
+    obtain ⟨d1, hd1⟩ := Option.isSome_iff_exists.mp (hdur 58 (Or.inl rfl) hr h58)
     obtain ⟨d2, hd2⟩ :=
-      Option.isSome_iff_exists.mp ((hadm 59 (Or.inr rfl)).2 (by decide +kernel) hhas).1
-    have hl : (Message.withTimers (timedOffer [0, 0, 0, 1] [(58, [0, 0, 0, 0])]) x58 x59).durationOpt
-        51 = some (.seconds 1) := by
-      rw [with51]; decide +kernel
+      Option.isSome_iff_exists.mp (hdur 59 (Or.inr rfl) (discover_requests 59) hhas)
+    have hl : m'.durationOpt 51 = some (.seconds 1) := by
+      rw [lease_kept shortT1 m' hother]; decide +kernel
     simp only [ServerTimesMust, hl, hd1, hd2, Option.map_some, Option.getD_some] at htimes
     rcases htimes with ⟨h1, h2⟩ | ⟨h, _⟩
-    · cases d1 <;> cases d2 <;> simp [durBefore, Duration.scale] at h1 h2 <;> omega
+    · cases d1 <;> cases d2 <;> simp [durBefore, Duration.scale] at h1 h2
+      omega
     · cases h
 
 /-- Negative witness: a 1-second lease with no timers leaves out a T1 that
-fits (0 seconds, before the default T2 of 0.875 seconds). -/
+fits (0 seconds, before the default T2 of 0.875 seconds) in a reply that
+meets every MUST (`shortT1`). -/
 theorem timers_returned_missing_t1 :
-    ¬ TimersReturned (fun _ => none) discoverMessage (timedOffer [0, 0, 0, 1] []) := by
-  unfold TimersReturned
+    ¬ TimersReturned self (fun _ => none) (.offer discoverMessage) (timedOffer [0, 0, 0, 1] []) := by
   intro h
-  have e51 : (Message.withTimers (timedOffer [0, 0, 0, 1] []) (some [0, 0, 0, 0]) none).durationOpt
-      51 = some (.seconds 1) := by decide +kernel
-  have e58 : (Message.withTimers (timedOffer [0, 0, 0, 1] []) (some [0, 0, 0, 0]) none).durationOpt
-      58 = some (.seconds 0) := by decide +kernel
-  have e59 : (Message.withTimers (timedOffer [0, 0, 0, 1] []) (some [0, 0, 0, 0]) none).durationOpt
-      59 = none := by decide +kernel
-  have := h (some [0, 0, 0, 0]) none ?_ ?_ ?_ 58 (Or.inl rfl) (by decide +kernel)
-    (by rw [Message.has, with58]; rfl)
-  · revert this; decide +kernel
-  · intro c hc
-    refine ⟨fun hq => by revert hq; rcases hc with rfl | rfl <;> decide +kernel, fun _ hh => ?_⟩
-    rcases hc with rfl | rfl
-    · exact ⟨by rw [e58]; rfl, fun w hw => by cases hw⟩
-    · rw [Message.has, with59] at hh; cases hh
-  · simp only [ServerTimesMust, e51, e58, e59, Option.map_some, Option.map_none, Option.getD_some,
-      Option.getD_none, Duration.scale, durBefore]
-    decide
-  · intro c hc _ hm
-    rcases hc with rfl | rfl <;> revert hm <;> decide +kernel
+  obtain ⟨hs, ht, hp, hb, ho, ha⟩ := shortT1_musts
+  have := h shortT1 shortT1Bytes rfl (Or.inl rfl) (Or.inl rfl)
+    (fun c _ hr => by rw [show (ServerSend.offer discoverMessage).req = discoverMessage from rfl,
+      discover_requests] at hr; cases hr)
+    (fun c h58 h59 => Or.inl (timed_other _ _ _ (by simp) (by simp) c h58 h59))
+    (fun c hc _ hm => by rcases hc with rfl | rfl <;> revert hm <;> decide +kernel)
+    shortT1_conforms hs ht hp hb ho ha
+    (fun c hc _ hm => by rcases hc with rfl | rfl <;> revert hm <;> decide +kernel)
+    58 (Or.inl rfl) (discover_requests 58) (by decide +kernel)
+  revert this
+  decide +kernel
 
-/-- Negative witness: a 2-second lease with T1 of 1 second alone, when T1 of 0
-and T2 of 1 second fit together, does not return as many timers as it can. -/
+/-- Negative witness: a 2-second lease with T1 of 1 second alone, when T1 of
+0 and T2 of 1 second fit together in a reply that meets every MUST
+(`twoTimers`), does not return as many timers as it can. -/
 theorem timers_returned_blocks_t2 :
-    ¬ TimersReturned (fun _ => none) discoverMessage
+    ¬ TimersReturned self (fun _ => none) (.offer discoverMessage)
       (timedOffer [0, 0, 0, 2] [(58, [0, 0, 0, 1])]) := by
-  unfold TimersReturned
   intro h
-  have e51 : (Message.withTimers (timedOffer [0, 0, 0, 2] [(58, [0, 0, 0, 1])]) (some [0, 0, 0, 0])
-      (some [0, 0, 0, 1])).durationOpt 51 = some (.seconds 2) := by decide +kernel
-  have e58 : (Message.withTimers (timedOffer [0, 0, 0, 2] [(58, [0, 0, 0, 1])]) (some [0, 0, 0, 0])
-      (some [0, 0, 0, 1])).durationOpt 58 = some (.seconds 0) := by decide +kernel
-  have e59 : (Message.withTimers (timedOffer [0, 0, 0, 2] [(58, [0, 0, 0, 1])]) (some [0, 0, 0, 0])
-      (some [0, 0, 0, 1])).durationOpt 59 = some (.seconds 1) := by decide +kernel
-  have := h (some [0, 0, 0, 0]) (some [0, 0, 0, 1]) ?_ ?_ ?_ 59 (Or.inr rfl) (by decide +kernel)
-    (by rw [Message.has, with59]; rfl)
-  · revert this; decide +kernel
-  · intro c hc
-    refine ⟨fun hq => by revert hq; rcases hc with rfl | rfl <;> decide +kernel, fun _ _ => ?_⟩
-    rcases hc with rfl | rfl
-    · exact ⟨by rw [e58]; rfl, fun w hw => by cases hw⟩
-    · exact ⟨by rw [e59]; rfl, fun w hw => by cases hw⟩
-  · simp only [ServerTimesMust, e51, e58, e59, Option.map_some, Option.getD_some, Duration.scale,
-      durBefore]
-    decide
-  · intro c hc _ _
-    rcases hc with rfl | rfl
-    · rw [Message.has, with58]; rfl
-    · rw [Message.has, with59]; rfl
+  obtain ⟨hs, ht, hp, hb, ho, ha⟩ := twoTimers_musts
+  have := h twoTimers twoTimersBytes rfl (Or.inl rfl) (Or.inl rfl)
+    (fun c _ hr => by rw [show (ServerSend.offer discoverMessage).req = discoverMessage from rfl,
+      discover_requests] at hr; cases hr)
+    (fun c h58 h59 => Or.inl (timed_other _ _ _ (by simp) (by simp) c h58 h59))
+    (fun c hc _ hm => by rcases hc with rfl | rfl <;> revert hm <;> decide +kernel)
+    twoTimers_conforms hs ht hp hb ho ha
+    (fun c hc _ hm => by rcases hc with rfl | rfl <;> revert hm <;> decide +kernel)
+    59 (Or.inr rfl) (discover_requests 59) (by decide +kernel)
+  revert this
+  decide +kernel
 
-private theorem uint8_of_toNat (c : UInt8) : c = UInt8.ofNat c.toNat := by
-  first
-  | exact UInt8.ofNat_toNat.symm
-  | simp
+private theorem uint8_of_toNat (c : UInt8) : c = UInt8.ofNat c.toNat :=
+  UInt8.ofNat_toNat.symm
 
 private theorem range12 (k : Nat) (h1 : 50 ≤ k) (h2 : k ≤ 61) :
     k = 50 ∨ k = 51 ∨ k = 52 ∨ k = 53 ∨ k = 54 ∨ k = 55 ∨ k = 56 ∨ k = 57 ∨ k = 58 ∨ k = 59 ∨
@@ -792,20 +943,18 @@ private def fullOffer : Message :=
 
 /-- Positive witness: that offer meets every reply SHOULD. -/
 theorem send_should_offer :
-    ServerSendShould (fun _ => none) (.offer discoverMessage) none fullOffer := by
+    ServerSendShould self (fun _ => none) (.offer discoverMessage) none fullOffer := by
   refine ⟨rules_should _ (Or.inl rfl) _ ?_, trivial, trivial, ?_⟩
   · intro k h1 h2
     rcases range12 k h1 h2 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
       rfl <;> decide +kernel
-  · show TimersReturned _ _ _
-    unfold TimersReturned
-    intro x58 x59 _ _ _ c hc _ _
+  · intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ c hc _ _
     rcases hc with rfl | rfl <;> decide +kernel
 
 /-- Negative witness: an offer without the 'message' option fails the Table 3
 SHOULD. -/
 theorem send_should_no_message :
-    ¬ ServerSendShould (fun _ => none) (.offer discoverMessage) none
+    ¬ ServerSendShould self (fun _ => none) (.offer discoverMessage) none
       { fullOffer with opts := fun c => if c = 56 then none else fullOffer.opts c } := by
   intro h
   have := h.1 56
@@ -850,13 +999,13 @@ private def goodAck : Message := timedAck [(58, [0, 0, 7, 8]), (59, [0, 0, 12, 7
 /-- The ACK step of `dora2 a`, as `ServerRunSendShould` reads it. -/
 private def ackShould (a : Message) : Prop :=
   ∀ want, cfg.SelectOk (db0.binding (cfg.key request iface)) (netOf request iface) request want →
-    ServerSendShould want (.ackRequest request)
+    ServerSendShould self want (.ackRequest request)
       (if request.has 54 = true then offerTo cfg ((dora2 a).take 1) (cfg.key request iface)
         request.xid else none) a
 
 /-- Positive witness: a DHCPACK whose parameters are the offer's meets
 `ServerRunSendShould` on the run. -/
-theorem run_send_should_pos : ServerRunSendShould cfg (dora2 goodAck) := by
+theorem run_send_should_pos : ServerRunSendShould self cfg (dora2 goodAck) := by
   intro i hi
   match i, hi with
   | 0, _ =>
@@ -868,7 +1017,7 @@ theorem run_send_should_pos : ServerRunSendShould cfg (dora2 goodAck) := by
     intro want hw
     rw [want_none _ rfl _ request_opts.1 request_opts.2.1 want hw]
     have h54 : request.has 54 = true := by decide +kernel
-    rw [if_pos h54, dora2_offerTo]
+    rw [if_pos_eq h54, dora2_offerTo]
     refine ⟨rules_should _ (Or.inr rfl) _ ?_, trivial, ?_, ?_⟩
     · intro k h1 h2
       rcases range12 k h1 h2 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
@@ -888,20 +1037,18 @@ theorem run_send_should_pos : ServerRunSendShould cfg (dora2 goodAck) := by
           beq_false_of_ne h53.symm, beq_false_of_ne h54'.symm, beq_false_of_ne h56.symm,
           beq_false_of_ne (Ne.symm h58), beq_false_of_ne (Ne.symm h59)]
       rw [Message.has, hn] at ho; cases ho
-    · show TimersReturned _ _ _
-      unfold TimersReturned
-      intro x58 x59 _ _ _ c hc _ _
+    · intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ c hc _ _
       rcases hc with rfl | rfl <;> decide +kernel
 
 /-- Negative witness: a DHCPACK with a T1 other than the offer's conflicts
 with the DHCPOFFER the client answers. -/
 theorem run_send_should_conflict :
-    ¬ ServerRunSendShould cfg (dora2 (timedAck [(58, [0, 0, 3, 232]), (59, [0, 0, 12, 78])])) := by
+    ¬ ServerRunSendShould self cfg (dora2 (timedAck [(58, [0, 0, 3, 232]), (59, [0, 0, 12, 78])])) := by
   intro h
   have h1 : ackShould (timedAck [(58, [0, 0, 3, 232]), (59, [0, 0, 12, 78])]) := h 1 (by decide)
   have h54 : request.has 54 = true := by decide +kernel
   have := (h1 (fun _ => none) (select_none none rfl request request_opts.1 request_opts.2.1)).2.2.1
-  rw [if_pos h54, dora2_offerTo] at this
+  rw [if_pos_eq h54, dora2_offerTo] at this
   have h58 := this 58 (by decide) (by decide +kernel) (by decide +kernel)
   revert h58
   decide +kernel

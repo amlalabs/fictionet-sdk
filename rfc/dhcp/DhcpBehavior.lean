@@ -1334,8 +1334,10 @@ RFC 2131 4.3.2:
 is the §4.3.1 one of `ServerReplyOk`, and the DHCPOFFER a DHCPACK must not
 conflict with is, for a DHCPREQUEST carrying a 'server identifier' ("in
 response to a DHCPOFFER message", §4.3.2), the one the run sent earlier to
-that client with the request's 'xid' (`offerTo`). -/
-def ServerRunSendShould (cfg : ServerConfig) (run : List ServerRunStep) : Prop :=
+that client with the request's 'xid' (`offerTo`). `self` is the server's
+own addresses, as in `ServerRunOk`. -/
+def ServerRunSendShould (self : IPv4 → Prop) (cfg : ServerConfig) (run : List ServerRunStep) :
+    Prop :=
   ∀ i (h : i < run.length), match run[i].ev with
     | .recv rxIface req (some x) =>
       ∀ want, cfg.SelectOk
@@ -1343,7 +1345,7 @@ def ServerRunSendShould (cfg : ServerConfig) (run : List ServerRunStep) : Prop :
            | .ackInform _ => none
            | _ => run[i].db.binding (cfg.key req rxIface))
           (netOf req rxIface) req want →
-        ServerSendShould want x.1
+        ServerSendShould self want x.1
           (if req.has 54 = true then offerTo cfg (run.take i) (cfg.key req rxIface) req.xid
            else none) x.2.1
     | _ => True
