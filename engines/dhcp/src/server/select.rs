@@ -105,14 +105,16 @@ pub(super) enum Pick {
 }
 
 /// What a choice is made for: the configuration, the client's pool and
-/// key, the request, and the parameters of the client's existing binding
-/// (none for a DHCPINFORM, RFC 2131 section 3.4).
+/// key, the request and the joined values of its options, and the
+/// parameters of the client's existing binding (none for a DHCPINFORM,
+/// RFC 2131 section 3.4).
 #[derive(Clone, Copy)]
 pub(super) struct Context<'a> {
     pub config: Config<'a>,
     pub pool: usize,
     pub key: &'a Key,
     pub request: &'a Request,
+    pub joined: &'a [u8],
     pub binding: &'a Params,
 }
 
@@ -146,15 +148,16 @@ fn client_pick(config: Config<'_>, pool: usize, key: &Key, code: u8) -> Pick {
 
 /// `perClass` of the request's vendor class, by an exact match of its
 /// octets (RFC 2131 section 4.3.1); none without a class.
-fn class_pick(config: Config<'_>, request: &Request, code: u8) -> Pick {
+fn class_pick(config: Config<'_>, request: &Request, joined: &[u8], code: u8) -> Pick {
     if !request.class.present {
         return Pick::Nothing;
     }
+    let class = request.class.value(joined);
     let mut i = 0;
     while i < config.classes.len() {
         let p = config.classes[i];
         if p.code == code {
-            if same_octets(octets(config.values, p.class), request.class.value()) {
+            if same_octets(octets(config.values, p.class), class) {
                 return Pick::Configured(p.value);
             }
         }
@@ -251,7 +254,7 @@ const fn or(pick: Pick, next: Pick) -> Pick {
 fn requested_pick(ctx: Context<'_>, code: u8) -> Pick {
     let c = ctx.config;
     let client = client_pick(c, ctx.pool, ctx.key, code);
-    let class = class_pick(c, ctx.request, code);
+    let class = class_pick(c, ctx.request, ctx.joined, code);
     let subnet = subnet_pick(c, ctx.pool, code);
     let stored = stored_pick(ctx.binding, code);
     let explicit = explicit_pick(c, code);
@@ -267,14 +270,14 @@ fn later_pick(ctx: Context<'_>, code: u8) -> Pick {
     let c = ctx.config;
     let stored = differs(ctx, stored_pick(ctx.binding, code), code);
     let client = client_pick(c, ctx.pool, ctx.key, code);
-    let class = class_pick(c, ctx.request, code);
+    let class = class_pick(c, ctx.request, ctx.joined, code);
     let subnet = differs(ctx, subnet_pick(c, ctx.pool, code), code);
     or(stored, or(client, or(class, subnet)))
 }
 
 /// `choices`: the value the rules select for `code`.
 pub(super) fn choice(ctx: Context<'_>, code: u8) -> Pick {
-    if ctx.request.requests(code) {
+    if ctx.request.requests(ctx.joined, code) {
         requested_pick(ctx, code)
     } else {
         later_pick(ctx, code)
@@ -342,7 +345,7 @@ fn word_of(value: &[u8]) -> Option<u32> {
 
 /// The candidate of timer option `code`.
 pub(super) fn timer(ctx: Context<'_>, code: u8, computed: Option<Duration>) -> Timer {
-    let requested = ctx.request.requests(code);
+    let requested = ctx.request.requests(ctx.joined, code);
     let want = choice(ctx, code);
     match want {
         Pick::Nothing => Timer {

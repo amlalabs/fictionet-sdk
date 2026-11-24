@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_Overload
 public import FictionetProtoDhcp.Groups.dhcp_Value
 public import FictionetEngineDhcp.Groups.server_request_Octets
-public import FictionetEngineDhcp.Groups.server_request_OPTION_BYTES_MAX
+public import FictionetEngineDhcp.Groups.server_request_REGION_BYTES
 public import FictionetEngineDhcp.Groups.server_request_Octets_ABSENT
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -23,33 +23,29 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::server::request::joined]:
+/-- [fictionet_engine_dhcp::server::request::gather]:
     Source: 'engines/dhcp/src/server/request.rs' -/
-def server.request.joined
+def server.request.gather
   (payload : Slice Std.U8) (overload : fictionet_proto_dhcp.dhcp.Overload)
-  (code : Std.U8) (scratch : Slice Std.U8) :
+  (code : Std.U8) (arena : Slice Std.U8) (start : Std.Usize) :
   Result ((Option server.request.Octets) × (Slice Std.U8))
   := do
-  let (v, scratch1) ←
-    fictionet_proto_dhcp.dhcp.option payload overload code scratch
+  let i ← start + server.request.REGION_BYTES
+  let (region, index_mut_back) ←
+    core.slice.index.Slice.index_mut
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) arena
+      { start, «end» := i }
+  let (v, region1) ←
+    fictionet_proto_dhcp.dhcp.option payload overload code region
   match v with
   | fictionet_proto_dhcp.dhcp.Value.Absent =>
-    ok (some server.request.Octets.ABSENT, scratch1)
+    let arena1 := index_mut_back region1
+    ok (some server.request.Octets.ABSENT, arena1)
   | fictionet_proto_dhcp.dhcp.Value.Held n =>
-    if n > server.request.OPTION_BYTES_MAX
-    then ok (none, scratch1)
-    else
-      let (s, index_mut_back) ←
-        core.array.Array.index_mut (core.ops.index.IndexMutSlice
-          (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8))
-          server.request.Octets.ABSENT.bytes { «end» := n }
-      let s1 ←
-        core.slice.index.Slice.index
-          (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) scratch1
-          { «end» := n }
-      let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
-      let a := index_mut_back s2
-      ok (some { present := true, length := n, bytes := a }, scratch1)
-  | fictionet_proto_dhcp.dhcp.Value.NoRoom => ok (none, scratch1)
+    let arena1 := index_mut_back region1
+    ok (some { present := true, start, length := n }, arena1)
+  | fictionet_proto_dhcp.dhcp.Value.NoRoom =>
+    let arena1 := index_mut_back region1
+    ok (none, arena1)
 
 end fictionet_engine_dhcp

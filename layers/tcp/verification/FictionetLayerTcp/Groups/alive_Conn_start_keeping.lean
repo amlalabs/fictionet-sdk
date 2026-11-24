@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
-public import FictionetLayerTcp.Groups.conn_Answered
 public import FictionetLayerTcp.Groups.conn_KeepAlive
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Repair
@@ -42,11 +41,7 @@ def alive.Conn.start_keeping
   if b
   then ok self
   else
-    let (rl, now) ←
-      if self.send.max > self.send.una
-      then ok (self.retrans, self.retrans.una_since)
-      else ok (self.retrans, self.now)
-    if self.send.window = 0#u64
+    if self.send.max > self.send.una
     then
       ok
         {
@@ -54,11 +49,9 @@ def alive.Conn.start_keeping
             with
             keep_alive_owed := conn.KeepAlive.No,
             probes_unanswered := 0#u8,
-            probe_answered := conn.Answered.Yes,
             last_heard := self.now,
             keep_alive_from := self.now,
-            outstanding_since := now,
-            retrans := rl
+            outstanding_since := self.retrans.una_since
         }
     else
       ok
@@ -67,11 +60,9 @@ def alive.Conn.start_keeping
             with
             keep_alive_owed := conn.KeepAlive.No,
             probes_unanswered := 0#u8,
-            probe_answered := conn.Answered.No,
             last_heard := self.now,
             keep_alive_from := self.now,
-            outstanding_since := now,
-            retrans := rl
+            outstanding_since := self.now
         }
 
 /-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::set_keep_alive]:

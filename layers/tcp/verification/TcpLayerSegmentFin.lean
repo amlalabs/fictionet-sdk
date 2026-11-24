@@ -378,7 +378,119 @@ theorem plan_new_fin (c : conn.Conn B E) (pl : output.Plan)
     · intro hs; exact plan_ecn_hold_fin iR iM eR eM _ _ _ hs
     · intro hs
       obtain ⟨mss, -, hs⟩ := bind_ok_inv hs
-      exact handle_main c' u mss rfl rfl huv hs
+      obtain ⟨⟨r, in_fast⟩, hr, hs⟩ := bind_ok_inv hs
+      have hr_eq : r = c'.congestion.recovery := by
+        cases hx : c'.congestion.recovery <;> rw [hx] at hr <;> exact (Prod.mk.inj (ok_inj hr)).1.symm
+      subst hr_eq
+      simp only [uncurry_apply_pair] at hs
+      have handle_tail : ∀ (c1 : conn.Conn B E),
+          (do
+            let b ← seq.reached c'.timers.persist c'.now
+            if ((¬ (in_fast && (c'.send_cold.ep_seg_sent >= c'.send_cold.ep_seg_budget))) && b) &&
+                (u > 0#u64) then
+              let fits ← output.Conn.fits iR iM eR eM c1 u mss
+              let i ← lift (arrive.ACK ||| arrive.PSH)
+              if fits > 0#u64 then
+                ok (output.Planned.Segment { seq := c1.send.next, text := fits, flags := i })
+              else
+                ok (output.Planned.Segment { seq := c1.send.next, text := 1#u64, flags := i })
+            else
+              let b1 ← match c'.keep_alive_owed with
+                | conn.KeepAlive.No => ok false
+                | conn.KeepAlive.Owed => ok true
+              if b1 && (c1.send.max = c1.send.una) then
+                let i ← c1.send.next - 1#u64
+                ok (output.Planned.Segment { seq := i, text := 0#u64, flags := arrive.ACK })
+              else
+                let o ← output.Conn.plan_ack iR iM eR eM c1
+                match o with
+                | none => if u > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
+                | some p => ok (output.Planned.Segment p)) = ok (.Segment pl) → FinOk c' pl := by
+        intro c1 ht
+        obtain ⟨b, -, ht⟩ := bind_ok_inv ht
+        split at ht
+        · obtain ⟨_, -, ht⟩ := bind_ok_inv ht
+          obtain ⟨i1, hi1, ht⟩ := bind_ok_inv ht
+          have hi1v : i1 = arrive.ACK ||| arrive.PSH := by
+            simp only [lift] at hi1; exact (ok_inj hi1).symm
+          split at ht <;>
+          · have e := ok_inj ht; simp only [output.Planned.Segment.injEq] at e; subst e
+            exact finOk_of_bit0 c' _ (by simp only; rw [hi1v]; exact bit0_ack_psh)
+        · obtain ⟨_, -, ht⟩ := bind_ok_inv ht
+          split at ht
+          · obtain ⟨_, -, ht⟩ := bind_ok_inv ht
+            have e := ok_inj ht; simp only [output.Planned.Segment.injEq] at e; subst e
+            exact finOk_of_bit0 c' _ bit0_ack
+          · obtain ⟨o, ho, ht⟩ := bind_ok_inv ht
+            split at ht
+            · split at ht <;> simp at ht
+            · rename_i p
+              have e := ok_inj ht; simp only [output.Planned.Segment.injEq] at e; subst e
+              intro hb0
+              exact absurd hb0 (by
+                unfold output.Conn.plan_ack at ho
+                obtain ⟨_, -, ho⟩ := bind_ok_inv ho
+                split at ho
+                · obtain rfl := Option.some.inj (ok_inj ho); rw [bit0_ack]; simp
+                · simp at ho)
+      split at hs
+      · exact handle_tail { c' with congestion := { c'.congestion with recovery := c'.congestion.recovery } } hs
+      · obtain ⟨⟨s, r1, t⟩, htext, hs⟩ := bind_ok_inv hs
+        have hs_eq : s = c'.send := by
+          split at htext
+          · obtain ⟨_, -, htext⟩ := bind_ok_inv htext
+            obtain ⟨⟨_, _⟩, -, htext⟩ := bind_ok_inv htext
+            simp only [uncurry_apply_pair] at htext
+            obtain ⟨⟨s1, _⟩, hsi, htext⟩ := bind_ok_inv htext
+            have hs1 : s1 = c'.send := by
+              split at hsi
+              · obtain ⟨_, _, hsi⟩ := bind_ok_inv hsi
+                obtain ⟨_, _, hsi⟩ := bind_ok_inv hsi
+                simp only [lift, bind_ok] at hsi
+                obtain ⟨_, _, hsi⟩ := bind_ok_inv hsi
+                obtain ⟨_, _, hsi⟩ := bind_ok_inv hsi
+                exact (Prod.mk.inj (ok_inj hsi)).1.symm
+              · exact (Prod.mk.inj (ok_inj hsi)).1.symm
+            simp only [uncurry_apply_pair] at htext
+            exact (Prod.mk.inj (ok_inj htext)).1.symm.trans hs1
+          · exact (Prod.mk.inj (ok_inj htext)).1.symm
+        subst hs_eq
+        simp only [uncurry_apply_pair] at hs
+        obtain ⟨fin, hfg, hs⟩ := bind_ok_inv hs
+        split at hs
+        · obtain ⟨fl, hfl, hs⟩ := bind_ok_inv hs
+          have hflv : fl = arrive.ACK ∨ fl = arrive.ACK ||| arrive.PSH := by
+            split at hfl
+            · exact Or.inr (ok_inj hfl).symm
+            · exact Or.inl (ok_inj hfl).symm
+          split at hs
+          · rename_i hf
+            obtain ⟨fl1, hfl1, hs⟩ := bind_ok_inv hs
+            have hfl1v : fl1 = fl ||| arrive.FIN := by
+              simp only [lift] at hfl1; exact (ok_inj hfl1).symm
+            have e := ok_inj hs; simp only [output.Planned.Segment.injEq] at e; subst e
+            intro _
+            unfold output.Conn.fin_goes at hfg
+            have ⟨howed, htu⟩ : c'.send.fin ≠ conn.Fin.None ∧ t = u := by
+              cases hc : c'.send.fin with
+              | None => rw [hc] at hfg; rw [← ok_inj hfg] at hf; exact absurd hf (by simp)
+              | Queued =>
+                rw [hc] at hfg; rw [← ok_inj hfg] at hf
+                exact ⟨by simp, by simpa using hf⟩
+              | Sent at' =>
+                rw [hc] at hfg; rw [← ok_inj hfg] at hf
+                exact ⟨by simp, by simp at hf; exact hf.2⟩
+            subst htu
+            refine ⟨howed, ?_, hN, ?_, ?_⟩
+            · simp only; rw [hfl1v]; exact (bits_fin fl hflv).2
+            · simp only; omega
+            · simp only; omega
+          · have e := ok_inj hs; simp only [output.Planned.Segment.injEq] at e; subst e
+            exact finOk_of_bit0 c' _ (by
+              simp only; rcases hflv with rfl | rfl
+              · exact bit0_ack
+              · exact bit0_ack_psh)
+        · exact handle_tail { c' with congestion := { c'.congestion with recovery := c'.congestion.recovery, repair := r1 } } hs
   have handle_fast : ∀ (c' : conn.Conn B E) (u : U64),
       c' = c → u.val = c.send.buffer.len.val - (c.send.next.val - c.send.una.val) →
       (do

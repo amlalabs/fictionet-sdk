@@ -490,6 +490,18 @@ pub struct SendCold {
     pub prev_loss_end: u64,
     /// `FlightSize` recorded when the current fast-recovery episode started.
     pub loss_flight: u64,
+    /// Octets retransmitted during SACK recovery since the last ACK updated
+    /// `congestion.cwnd` (RFC 6675 section 5 step C.4 pipe growth kept separate
+    /// from `congestion.cwnd` so ECN does not see a spurious cwnd drop).
+    pub sack_resent: u64,
+    /// Per-RTT segment budget for the current fast-recovery episode
+    /// (`e.segments / 2`, RFC 5681 section 4.3).
+    pub ep_seg_budget: u64,
+    /// Occupying segments transmitted in the current fast-recovery RTT round.
+    pub ep_seg_sent: u64,
+    /// Highest sequence end transmitted in the current fast-recovery RTT round;
+    /// once `SND.UNA >= ep_round_end`, `ep_seg_sent` resets for the next RTT.
+    pub ep_round_end: u64,
 }
 
 impl SendCold {
@@ -502,6 +514,10 @@ impl SendCold {
         prev_loss_start: 0,
         prev_loss_end: 0,
         loss_flight: 0,
+        sack_resent: 0,
+        ep_seg_budget: 0,
+        ep_seg_sent: 0,
+        ep_round_end: 0,
     };
 }
 
@@ -601,6 +617,13 @@ pub struct RetransLimits {
     pub r2_syn_ms: u64,
     /// Time of the first transmission of the current SND.UNA, for R1/R2.
     pub una_since: u64,
+    /// Time of the first unanswered transmission of SND.UNA since the last
+    /// processed ACK while `send.window == 0`, or `FAR` if none (RFC 9293
+    /// section 3.8.6.1 MUST-37, `probeTransmissions`).
+    pub probe_since: u64,
+    /// Whether at least one zero-window probe has been sent in this incarnation
+    /// (`probesAnswered`).
+    pub probe_seen: bool,
     /// Whether R1 negative advice was already raised for the current SND.UNA.
     pub r1_advised: bool,
     /// Negative advice owed to IP (RFC 9293 section 3.8.3 (b)).
@@ -614,6 +637,8 @@ impl RetransLimits {
         r2_ms: DEFAULT_R2_MS,
         r2_syn_ms: MIN_R2_SYN_MS,
         una_since: 0,
+        probe_since: FAR,
+        probe_seen: false,
         r1_advised: false,
         negative_advice_owed: false,
     };
@@ -934,8 +959,9 @@ pub const DEFAULT_CHALLENGE_LIMIT: u32 = 100;
 
 /// The MSS this end offers on IPv4: 1460 octets of a 1500-octet MTU.
 pub const MSS_V4: u64 = 1460;
-/// The MSS this end offers on IPv6: 1440 octets of a 1500-octet MTU.
-pub const MSS_V6: u64 = 1440;
+/// The MSS this end offers on IPv6: 1220 octets of the 1280-octet RFC 8201
+/// section 1 minimum MTU (while `discover6 = false`).
+pub const MSS_V6: u64 = 1220;
 /// The default send MSS without an MSS option (RFC 9293 section 3.7.1).
 pub const DEFAULT_MSS_V4: u64 = 536;
 /// The same on IPv6 (RFC 8200 section 8.3).
@@ -1200,6 +1226,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         reason = "pattern match avoids Option::is_some in Aeneas translation"
     )]
     pub const fn refresh_cold_mask(&mut self) {
+        let in_fast = matches!(self.congestion.recovery, crate::congestion::Recovery::Fast);
         let tx = (self.tos != 0)
             | matches!(self.hop_limit, Some(_))
             | matches!(self.ecn.enabled, Ecn::On)
@@ -1209,10 +1236,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             | self.ecn.cwr_owed
             | self.send_cold.urgent_active
             | (self.send_cold.prev_loss_end != 0)
+            | in_fast
+            | (!matches!(self.state, State::Closed | State::Listen | State::SynSent)
+                & (self.send.window == 0))
             | (self.recv.early.len > 0)
             | !matches!(self.cc.algorithm, Algorithm::Reno);
         let rx = self.send_cold.urgent_active
             | (self.send_cold.prev_loss_end != 0)
+            | in_fast
             | (self.sacked.len > 0)
             | self.reopen.from_tw
             | self.retrans.r1_advised
@@ -1224,9 +1255,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// Enables or disables offering and negotiating RFC 7323 Timestamps in
-    /// the handshake (disabled by default).
+    /// the handshake (disabled by default). Ignored once `<SYN>` has been
+    /// emitted or the connection has left `Closed`/`Listen`/`SynSent`
+    /// (RFC 7323 §3.2).
     pub const fn set_timestamps(&mut self, enabled: bool) {
-        self.offer_timestamps = enabled;
+        if matches!(self.state, State::Closed | State::Listen)
+            || (matches!(self.state, State::SynSent) && self.send.max == self.send.iss)
+        {
+            self.offer_timestamps = enabled;
+        }
     }
 
     /// Sets the R2 retransmission threshold in milliseconds (`FAR` for
@@ -1270,6 +1307,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// Enables or disables asynchronous `ERROR_REPORT` notifications (SHLD-20).
     pub const fn set_reports(&mut self, enabled: bool) {
+        if enabled & matches!(self.reports.enabled, ReportSwitch::Off) {
+            self.retrans.r1_advised = false;
+        }
         self.reports.enabled = if enabled {
             ReportSwitch::On
         } else {
@@ -1285,10 +1325,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
     }
 
-    /// Enables or disables ECN negotiation (RFC 3168).
+    /// Enables or disables ECN negotiation (RFC 3168). Ignored once `<SYN>`
+    /// has been emitted or the connection has left `Closed`/`Listen`/`SynSent`
+    /// (RFC 3168 §6.1.1).
     pub const fn set_ecn(&mut self, enabled: bool) {
-        self.ecn.enabled = if enabled { Ecn::On } else { Ecn::Off };
-        self.refresh_cold_mask();
+        if matches!(self.state, State::Closed | State::Listen)
+            || (matches!(self.state, State::SynSent) && self.send.max == self.send.iss)
+        {
+            self.ecn.enabled = if enabled { Ecn::On } else { Ecn::Off };
+            self.refresh_cold_mask();
+        }
     }
 
     /// Selects the congestion control algorithm (RFC 5681 Reno or RFC 9438 CUBIC).
@@ -1316,7 +1362,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return self.tos & 0xfc;
         }
         let syn_or_rst = (flags & (crate::arrive::SYN | crate::arrive::RST)) != 0;
-        let fresh_data = (text > 0) & !syn_or_rst & (seq >= self.send.max);
+        let fresh_data = (text > 0) & !syn_or_rst & (seq >= self.send.max) & (self.send.window > 0);
         if fresh_data {
             (self.tos & 0xfc) | 0x02
         } else {

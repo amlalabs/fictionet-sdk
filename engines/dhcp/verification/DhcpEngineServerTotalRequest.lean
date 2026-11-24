@@ -20,7 +20,7 @@ open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerStep DhcpServerPoolsD 
 
 namespace DhcpServerTotalRequest
 
-variable {M B O D : Type} (inst : server.Memory M B O D)
+variable {M B O D J : Type} (inst : server.Memory M B O D J)
 
 theorem drop_key_offers_loop_total (rows0 : List server.Offer) (len : Usize) (key : server.Key)
     (hk : key.length.val ≤ 255) (hlen : len.val ≤ rows0.length)
@@ -70,7 +70,7 @@ theorem drop_key_offers_loop_total (rows0 : List server.Offer) (len : Usize) (ke
 
 /-- `forget_offer` returns on a state whose held offers fit their arena and
 hold keys of at most 255 octets. -/
-theorem forget_offer_total (laws : Laws inst) (s : server.Server M B O D)
+theorem forget_offer_total (laws : Laws inst) (s : server.Server M B O D J)
     (holen : s.offers_len.val ≤
       (viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst s.arenas.offers).length)
     (hkeys : ∀ o ∈ offersOf inst s, o.key.length.val ≤ 255) (key : server.Key)
@@ -105,7 +105,7 @@ theorem policy_duration_total (c : server.config.Config) (w : Option Duration) :
   ok_tac
 
 theorem extendable_total (laws : Laws inst) (config : server.config.Config)
-    (s : server.Server M B O D) (inv : Inv inst config s) (p : Usize)
+    (s : server.Server M B O D J) (inv : Inv inst config s) (p : Usize)
     (hp : p.val < s.config.pools.val.length) (key : server.Key) (hk : key.length.val ≤ 255)
     (a : U32) :
     ∃ b, server.acknowledge.Server.extendable inst s p key a = ok b := by
@@ -126,7 +126,7 @@ theorem extendable_total (laws : Laws inst) (config : server.config.Config)
     exact ⟨_, rfl⟩
 
 theorem may_acknowledge_total (laws : Laws inst) (config : server.config.Config)
-    (s : server.Server M B O D) (inv : Inv inst config s) (p : Usize)
+    (s : server.Server M B O D J) (inv : Inv inst config s) (p : Usize)
     (hp : p.val < s.config.pools.val.length) (key : server.Key) (hk : key.length.val ≤ 255)
     (kind : server.receive.RequestKind) :
     ∃ b, server.acknowledge.Server.may_acknowledge inst s p key kind = ok b := by
@@ -162,7 +162,7 @@ theorem may_acknowledge_total (laws : Laws inst) (config : server.config.Config)
     · exact ⟨_, rfl⟩
 
 theorem should_nak_total (laws : Laws inst) (config : server.config.Config)
-    (s : server.Server M B O D) (inv : Inv inst config s) (p : Usize)
+    (s : server.Server M B O D J) (inv : Inv inst config s) (p : Usize)
     (hp : p.val < s.config.pools.val.length) (key : server.Key) (hk : key.length.val ≤ 255)
     (kind : server.receive.RequestKind) :
     ∃ b, server.acknowledge.Server.should_nak inst s p key kind = ok b := by
@@ -214,7 +214,7 @@ theorem remaining_total (t : U64) (e : Option U64) :
       exact ⟨_, rfl⟩
 
 theorem ack_lease_total (laws : Laws inst) (config : server.config.Config)
-    (s : server.Server M B O D) (inv : Inv inst config s) (r : server.request.Request)
+    (s : server.Server M B O D J) (inv : Inv inst config s) (r : server.request.Request)
     (row : Option Usize) (hrowl : ∀ j, row = some j → j.val < s.bindings_len.val) :
     ∃ x, server.acknowledge.Server.ack_lease inst s r row = ok x := by
   unfold server.acknowledge.Server.ack_lease
@@ -239,7 +239,7 @@ theorem ack_lease_total (laws : Laws inst) (config : server.config.Config)
     exact ⟨_, rfl⟩
 
 theorem slot_total (laws : Laws inst) (config : server.config.Config)
-    (s : server.Server M B O D) (inv : Inv inst config s) (row : Option Usize) :
+    (s : server.Server M B O D J) (inv : Inv inst config s) (row : Option Usize) :
     ∃ x, server.acknowledge.Server.slot inst s row = ok x := by
   unfold server.acknowledge.Server.slot
   cases row with
@@ -256,7 +256,7 @@ theorem slot_total (laws : Laws inst) (config : server.config.Config)
         have := inv.blen; simpa [viewOf, href] using this)
       exact ⟨_, hr⟩
 
-theorem commit_total (laws : Laws inst) (s : server.Server M B O D) (sl : Usize)
+theorem commit_total (laws : Laws inst) (s : server.Server M B O D J) (sl : Usize)
     (hsl : sl.val < (viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst
       s.arenas.bindings).length)
     (nb : server.Binding) :
@@ -278,8 +278,9 @@ theorem commit_total (laws : Laws inst) (s : server.Server M B O D) (sl : Usize)
     exact ⟨_, rfl⟩
   · exact ⟨_, rfl⟩
 
-theorem acknowledge_total (laws : Laws inst) (s : server.Server M B O D)
-    (inv : Inv inst s.config s) {p key r m out} (h : Prem s.config p key r m out) :
+theorem acknowledge_total (laws : Laws inst) (s : server.Server M B O D J)
+    (inv : Inv inst s.config s) {p key r j m out} (h : Prem s.config p key r j m out)
+    (hj : inst.coreconvertAsRefSelf_JoinedSliceU8Inst.as_ref s.arenas.joined = ok j) :
     ∃ x, server.acknowledge.Server.acknowledge inst s r p key out = ok x := by
   unfold server.acknowledge.Server.acknowledge
   obtain ⟨ra, hra⟩ : ∃ o, server.request.Request.request_address r = ok o := by
@@ -314,7 +315,7 @@ theorem acknowledge_total (laws : Laws inst) (s : server.Server M B O D)
           obtain ⟨hsj, hsn⟩ := DhcpServerRequestB.slot_spec inst laws s inv row sl hsl
           simp only
           obtain ⟨prm, hprm, -, hprmc, hprme, -⟩ := params_of_spec inst s.config s laws inv row hrowl
-          rw [hprm, bind_ok]
+          rw [hprm, bind_ok, hj, bind_ok]
           obtain ⟨⟨o3, out1⟩, hgr⟩ := grant_total h prm hprmc hprme .Ack a lease
             (DhcpServerConfigR.LeaseOk.ne_zero hlf.fine)
           simp only [server.acknowledge.acked, hgr, bind_ok]
@@ -347,18 +348,27 @@ theorem acknowledge_total (laws : Laws inst) (s : server.Server M B O D)
             exact ⟨_, rfl⟩
 
 /-- DHCPREQUEST returns from every invariant state. -/
-theorem request_total (laws : Laws inst) (config : server.config.Config)
-    (s : server.Server M B O D) (inv : Inv inst config s) (r : server.request.Request)
-    (m : Dhcp.Message) (iface : U32) (out : Slice U8) (hreq : ReqOf r m)
-    (hroom : 548 ≤ out.val.length)
-    (hkey : ∃ k, server.request.Request.key r = ok k ∧ keyOf k = m.key ∧ k.length.val ≤ 255)
-    (hreqs : ∀ c, server.request.Request.requests r c = ok (m.requests (oct c))) :
+theorem request_total (config : server.config.Config) (s : server.Server M B O D J)
+    (r : server.request.Request) (m : Dhcp.Message) (iface : U32) (out : Slice U8)
+    (hpre : Premises inst config s r m out) :
     ∃ x, server.acknowledge.Server.request inst s r iface out = ok x := by
-  obtain ⟨key, hkey, hkeyOf, hklen⟩ := hkey
+  obtain ⟨laws, inv, hreq, hroom, hkf, hrf⟩ := hpre
   have hcfg := inv.cfg
   subst hcfg
   unfold server.acknowledge.Server.request
-  rw [hkey, bind_ok]
+  split
+  · exact ⟨_, rfl⟩
+  rename_i hlong
+  have hid : r.client_id.length.val ≤ s.config.client_id_bytes_max.val := by
+    have : ¬ s.config.client_id_bytes_max.val < r.client_id.length.val := hlong
+    omega
+  have hidle : r.client_id.length.val ≤ 255 :=
+    le_trans hid (DhcpServerSound.sound_settings _ inv.sound).clientIdMax
+  obtain ⟨jsl, jback, hjsl, -, -⟩ := laws.joined s.arenas.joined
+  have hjv : jsl.val = joinedOf inst s := (joinedOf_of hjsl).symm
+  obtain ⟨key, hkey, hkeyOf, hklen⟩ := hkf jsl hjv hidle
+  have hreqs := hrf jsl hjv
+  rw [hjsl, bind_ok, hkey, bind_ok]
   obtain ⟨net, hnet⟩ : ∃ n, server.receive.net_of r iface = ok n := by
     unfold server.receive.net_of; ok_tac
   have rest : ∃ x, (do
@@ -389,8 +399,8 @@ theorem request_total (laws : Laws inst) (config : server.config.Config)
     | none => exact ⟨_, rfl⟩
     | some p =>
       have hp := hpol p rfl
-      have hprem : Prem s.config p key r m out :=
-        ⟨inv.sound, hp, hreq, hkeyOf, hklen, hreqs, hroom⟩
+      have hprem : Prem s.config p key r jsl m out :=
+        ⟨inv.sound, hp, hjv ▸ hreq, hkeyOf, hklen, hreqs, hroom⟩
       obtain ⟨rk, hrk⟩ : ∃ o, server.receive.request_kind r = ok o := by
         unfold server.receive.request_kind; ok_tac
       simp only
@@ -402,13 +412,13 @@ theorem request_total (laws : Laws inst) (config : server.config.Config)
         obtain ⟨b, hb⟩ := may_acknowledge_total inst laws s.config s inv p hp key hklen k
         rw [hb, bind_ok]
         split
-        · obtain ⟨⟨o2, s1, out1⟩, ha⟩ := acknowledge_total inst laws s inv hprem
+        · obtain ⟨⟨o2, s1, out1⟩, ha⟩ := acknowledge_total inst laws s inv hprem hjsl
           rw [ha, bind_ok]
           cases o2 <;> exact ⟨_, rfl⟩
         · obtain ⟨b1, hb1⟩ := should_nak_total inst laws s.config s inv p hp key hklen k
           rw [hb1, bind_ok]
           split
-          · obtain ⟨⟨o, out1⟩, hn⟩ := nak_total inst s hprem
+          · obtain ⟨⟨o, out1⟩, hn⟩ := nak_total inst s hprem hjsl
             rw [hn, DhcpServerDraft.bind_ok₂]
             exact ⟨_, rfl⟩
           · exact ⟨_, rfl⟩
