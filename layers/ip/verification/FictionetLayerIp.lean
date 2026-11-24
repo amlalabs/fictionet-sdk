@@ -15,8 +15,8 @@ public import FictionetLayerIp.Groups.memory_Layout
 public import FictionetLayerIp.Groups.icmp_Icmp_next
 public import FictionetLayerIp.Groups.icmp_Icmp_first
 public import FictionetLayerIp.Groups.icmp_Icmp_first_bytes
-public import FictionetLayerIp.Groups.Pmtu6
 public import FictionetLayerIp.Groups.pmtu6_slot
+public import FictionetLayerIp.Groups.Pmtu6
 public import FictionetLayerIp.Groups.icmp_Icmp_pop
 public import FictionetLayerIp.Groups.icmp_BURST
 public import FictionetLayerIp.Groups.icmp_PER_SECOND

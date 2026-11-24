@@ -525,7 +525,7 @@ def v4.icmp
         then
           if host.icmp.len > 0#usize
           then
-            let host1 ← Host.settle_owed memoryMemoryInst host now
+            let (_, host1) ← Host.settle_owed memoryMemoryInst host now
             if host1.icmp.len > 0#usize
             then ok (fictionet_core.layer.Arrival.Done, host1)
             else
@@ -578,7 +578,7 @@ def v4.icmp
         then
           if host.icmp.len > 0#usize
           then
-            let host1 ← Host.settle_owed memoryMemoryInst host now
+            let (_, host1) ← Host.settle_owed memoryMemoryInst host now
             if host1.icmp.len > 0#usize
             then ok (fictionet_core.layer.Arrival.Done, host1)
             else

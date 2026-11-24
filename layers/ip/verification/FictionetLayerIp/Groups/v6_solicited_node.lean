@@ -295,7 +295,7 @@ def v6.arrive
           | some problem =>
             if ip.host.icmp.len >= ip.host.icmp.count
             then
-              let h ← Host.settle_owed memoryMemoryInst ip.host now
+              let (_, h) ← Host.settle_owed memoryMemoryInst ip.host now
               if h.icmp.len >= h.icmp.count
               then
                 ok (fictionet_core.layer.Arrival.Done, { ip with host := h })

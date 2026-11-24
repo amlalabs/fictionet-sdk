@@ -225,6 +225,8 @@ fn an_owed_reply_that_outgrew_its_path_is_dropped() {
     assert!(arrive(&mut ip, 20, &too_big(PEER6, 1300)));
     assert!(ip.prepare(30).is_none());
     assert_eq!(ip.host.icmp.len, 0);
+    // The drop happened at 30: the clock follows it.
+    assert_eq!(ip.host.now, 30);
 }
 
 #[test]
