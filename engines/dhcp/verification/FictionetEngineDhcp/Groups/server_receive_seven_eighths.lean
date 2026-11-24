@@ -21,7 +21,7 @@ namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::receive::seven_eighths]:
     Source: 'engines/dhcp/src/server/receive.rs' -/
 def server.receive.seven_eighths (n : Std.U32) : Result Std.U32 := do
-  let i ← lift (core.convert.num.FromU64U32.from n)
+  let i ← lift (UScalar.cast .U64 n)
   let i1 ← 7#u64 * i
   let i2 ← i1 / 8#u64
   ok (UScalar.cast .U32 i2)
