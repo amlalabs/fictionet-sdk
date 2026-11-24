@@ -249,6 +249,37 @@ theorem assemble_runs_reached_spec {E : Type}
 
 /-! ## `arrive.Conn.update_window_scaled` & `arrive.Conn.update_window` -/
 
+private theorem seq_wire_spec (x : U64) :
+    ∃ w : U32, seq.wire x = ok w ∧ w.val = x.val % 4294967296 := by
+  unfold seq.wire
+  simp only [lift, bind_ok]
+  refine ⟨UScalar.cast .U32 (x &&& 4294967295#u64), rfl, ?_⟩
+  rw [UScalar.cast_val_eq]
+  simp only [UScalarTy.numBits, UScalar.val_and, Nat.and_two_pow_sub_one_eq_mod]
+  have h42 : (4294967295#u64).val = 2 ^ 32 - 1 := by decide
+  rw [h42, Nat.and_two_pow_sub_one_eq_mod, Nat.mod_mod]
+
+private theorem seq_le32_spec (s t : U32) :
+    ∃ b : Bool, seq.le32 s t = ok b ∧
+      b = decide ((t.val + 4294967296 - s.val) % 4294967296 < 2147483648) := by
+  unfold seq.le32
+  simp only [lift, bind_ok]
+  refine ⟨core.num.U32.wrapping_sub t s < 2147483648#u32, rfl, ?_⟩
+  have hw : (core.num.U32.wrapping_sub t s).val = (t.val + 4294967296 - s.val) % 4294967296 := by
+    have hs := s.hBounds; have ht := t.hBounds
+    simp only [core.num.U32.wrapping_sub, UScalar.wrapping_sub, UScalar.size, UScalarTy.numBits]
+    change (t.bv - s.bv).toNat = _
+    rw [BitVec.toNat_sub]
+    have h1 : t.bv.toNat = t.val := rfl
+    have h2 : s.bv.toNat = s.val := rfl
+    rw [h1, h2]
+    have hsz : 2 ^ 32 = 4294967296 := by decide
+    rw [hsz]
+    have heq : 4294967296 - s.val + t.val = t.val + 4294967296 - s.val := by omega
+    rw [heq]
+  simp only [UScalar.lt_equiv, hw]
+  rfl
+
 theorem arrive_update_window_scaled_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -257,11 +288,30 @@ theorem arrive_update_window_scaled_spec {B E : Type}
       c' = { c with send := { c.send with window := c'.send.window, wl1 := c'.send.wl1, wl2 := c'.send.wl2 } } ∧
       (c'.send.window = win ∨ c'.send.window = c.send.window) := by
   unfold arrive.Conn.update_window_scaled
-  by_cases h : ((c.send.wl1 < pos) || ((c.send.wl1 = pos) && (c.send.wl2 <= ack))) = true
-  · simp only [h, ↓reduceIte]
-    exact ⟨{ c with send := { c.send with window := win, wl1 := pos, wl2 := ack } }, rfl, rfl, Or.inl rfl⟩
-  · simp only [h, Bool.false_eq_true, ↓reduceIte]
-    exact ⟨c, rfl, rfl, Or.inr rfl⟩
+  obtain ⟨i, hi, -⟩ := seq_wire_spec pos
+  obtain ⟨i1, hi1, -⟩ := seq_wire_spec c.send.wl1
+  rw [hi, bind_ok, hi1, bind_ok]
+  simp only [lift, bind_ok]
+  set d := core.num.U32.wrapping_sub i i1
+  by_cases hd : d = 0#u32
+  · simp only [hd, ↓reduceIte]
+    obtain ⟨i2, hi2, -⟩ := seq_wire_spec c.send.wl2
+    obtain ⟨i3, hi3, -⟩ := seq_wire_spec ack
+    obtain ⟨b, hb, -⟩ := seq_le32_spec i2 i3
+    rw [hi2, bind_ok, hi3, bind_ok, hb, bind_ok]
+    cases b with
+    | true =>
+      exact ⟨{ c with send := { c.send with window := win, wl1 := pos, wl2 := ack } }, rfl, rfl, Or.inl rfl⟩
+    | false =>
+      exact ⟨c, rfl, rfl, Or.inr rfl⟩
+  · simp only [hd, ↓reduceIte]
+    obtain ⟨b, hb, -⟩ := seq_le32_spec 0#u32 d
+    rw [hb, bind_ok]
+    cases b with
+    | true =>
+      exact ⟨{ c with send := { c.send with window := win, wl1 := pos, wl2 := ack } }, rfl, rfl, Or.inl rfl⟩
+    | false =>
+      exact ⟨c, rfl, rfl, Or.inr rfl⟩
 
 theorem arrive_update_window_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
