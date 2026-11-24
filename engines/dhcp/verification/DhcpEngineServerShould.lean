@@ -234,6 +234,8 @@ def MeetsShoulds {M B O D J : Type} (inst : server.Memory M B O D J) : Prop :=
       inst.coreconvertAsMutSelf_OffersSliceOfferInst →
   Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst
       inst.coreconvertAsMutSelf_DeclinedSliceDeclinedInst →
+  Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_JoinedSliceU8Inst
+      inst.coreconvertAsMutSelf_JoinedSliceU8Inst →
   ∀ (config : server.config.Config) (arenas : server.Arenas M B O D J) (now : U64)
     (restored : server.Restored) (s0 : server.Server M B O D J),
     server.Server.new inst config arenas now restored = ok (some s0) →
@@ -244,8 +246,8 @@ def MeetsShoulds {M B O D J : Type} (inst : server.Memory M B O D J) : Prop :=
 /-- Every run of the translated server meets the SHOULDs. -/
 theorem server_meets_shoulds {M B O D J : Type} (inst : server.Memory M B O D J) :
     MeetsShoulds inst := by
-  intro hb ho hd config arenas now restored s0 hs0 n st call ans hst hcalls i hi
-  have laws : Laws inst := ⟨hb, ho, hd⟩
+  intro hb ho hd hj config arenas now restored s0 hs0 n st call ans hst hcalls i hi
+  have laws : Laws inst := ⟨hb, ho, hd, hj⟩
   have hc := DhcpServerTop.server_call_contract inst laws config
   have h0 : Inv inst config (st 0) := hst ▸ DhcpServerRestore.new_contract inst laws config
     arenas now restored s0 hs0
@@ -255,7 +257,7 @@ theorem server_meets_shoulds {M B O D J : Type} (inst : server.Memory M B O D J)
   refine ⟨fun ms hci hai => ?_, fun payload iface out o out' hci hai x hx => ?_⟩
   · rw [hci, hai] at hcall
     exact reclaim_of_tick laws hinv hcall
-  · have hok := (hc _ _ _ _ hinv hcall).2.2
+  · have hok := (hc _ _ _ _ hinv hcall).2.2.2
     rw [hci, hai] at hok
     cases o with
     | Reply len dest =>

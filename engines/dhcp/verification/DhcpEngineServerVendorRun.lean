@@ -120,7 +120,7 @@ theorem vendor_at {M B O D J : Type} (inst : server.Memory M B O D J) (laws : La
   intro i hi r hr
   have hI := inv_at inst laws config arenas now restored s0 hs0 n st call ans h0 hcalls i
     (by omega)
-  obtain ⟨-, -, hm⟩ := DhcpServerTop.server_call_contract inst laws config _ _ _ _ hI (hcalls i hi)
+  obtain ⟨-, -, -, hm⟩ := DhcpServerTop.server_call_contract inst laws config _ _ _ _ hI (hcalls i hi)
   rw [hr] at hm
   obtain ⟨hrun, hdb, -, -⟩ := hm
   exact step_vendor inst config (st i) hI r hrun hdb

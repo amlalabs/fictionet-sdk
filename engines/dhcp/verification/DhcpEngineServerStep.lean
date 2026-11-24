@@ -25,6 +25,13 @@ namespace DhcpServerStep
 def valueOf (j : List U8) (o : server.request.Octets) : List U8 :=
   (j.drop o.start.val).take o.length.val
 
+/-- A value is no longer than its `length`. -/
+theorem valueOf_length_le (j : List U8) (o : server.request.Octets) :
+    (valueOf j o).length ≤ o.length.val := by
+  unfold valueOf
+  rw [List.length_take]
+  exact Nat.min_le_left _ _
+
 /-- The joined value an option the server reads holds, in the joined-value
 arena `j`. -/
 def octetsOf (j : List U8) (o : server.request.Octets) : Option Dhcp.Bytes :=

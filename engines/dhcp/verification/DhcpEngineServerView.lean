@@ -258,9 +258,10 @@ def poolCount (pools : List server.config.Pool) : Nat :=
 /-- Why a method of `receive` may refuse the message `m` in state `s` of a
 server on `config`: a DHCPINFORM whose client identifier is longer than
 `client_id_bytes_max` (the reply budget counts no longer a one); or a
-DHCPDECLINE naming this server of an address no pool leases, when the
-declined arena has no more rows than one per pool address and one per
-declined address outside the pools (RFC 2131 section 4.3.3: "the client
+DHCPDECLINE naming this server of an address no pool leases and not yet
+marked, when the declined arena has no more rows than one per pool
+address and one per declined address outside the pools (RFC 2131 section
+4.3.3: "the client
 has discovered through some other means that the suggested network
 address is already in use"; this server never suggested it). -/
 def MsgRefusal {M B O D J : Type} (inst : server.Memory M B O D J) (config : server.config.Config)
@@ -270,6 +271,7 @@ def MsgRefusal {M B O D J : Type} (inst : server.Memory M B O D J) (config : ser
   (m.op = .bootRequest ∧ m.msgType = some .decline ∧
     (∃ sid, m.serverId = some sid ∧ selfOf config sid) ∧
     ∃ a, m.requestedIp = some a ∧ outside config.pools.val a = true ∧
+      ¬ (dbOf inst s).unavailable a ∧
       (viewOf inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst s.arenas.declined).length ≤
         poolCount config.pools.val +
           ((viewOf inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst s.arenas.declined).take
@@ -360,6 +362,8 @@ def NeverPanics {M B O D J : Type} (inst : server.Memory M B O D J) : Prop :=
       inst.coreconvertAsMutSelf_OffersSliceOfferInst →
   Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst
       inst.coreconvertAsMutSelf_DeclinedSliceDeclinedInst →
+  Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_JoinedSliceU8Inst
+      inst.coreconvertAsMutSelf_JoinedSliceU8Inst →
   ∀ (config : server.config.Config) (arenas : server.Arenas M B O D J) (now : U64)
     (restored : server.Restored) (s0 : server.Server M B O D J),
     server.Server.new inst config arenas now restored = ok (some s0) →

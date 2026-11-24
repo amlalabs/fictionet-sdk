@@ -31,6 +31,8 @@ scoped notation "srvRunsTotal " tick:max =>
         inst.coreconvertAsMutSelf_OffersSliceOfferInst →
     Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst
         inst.coreconvertAsMutSelf_DeclinedSliceDeclinedInst →
+    Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_JoinedSliceU8Inst
+        inst.coreconvertAsMutSelf_JoinedSliceU8Inst →
     ∀ (config : server.config.Config) (arenas : server.Arenas M B O D J) (now : U64)
       (restored : server.Restored) (s0 : server.Server M B O D J),
       server.Server.new inst config arenas now restored = ok (some s0) →
@@ -41,6 +43,8 @@ scoped notation "srvRunsTotal " tick:max =>
         (∀ i < n, if ticks i then (tick) inst (st i) (ms i) = ok (done i, st (i + 1))
           else server.Server.receive inst (st i) (payload i) (iface i) (out i) =
             ok (outcome i, st (i + 1), out' i)) →
+        (∀ i < n, ticks i = false → outcome i = server.Outcome.Refused →
+          srvRefusal inst config (st i) (payload i) (out i)) ∧
         Dhcp.ServerRunOk (srvSelf config) (srvCfg config)
           ((List.range n).filterMap (fun i =>
             if ticks i then
@@ -65,17 +69,18 @@ spec alone: every run of the translated server from `Server::new` is a
 trace `Dhcp.ServerRunOk` allows, and from every state a run reaches every
 `tick` and every `receive` returns. -/
 theorem server_never_panics_rfc : srvRunsTotal server.Server.tick := by
-  intro M B O D J inst hb ho hd config arenas now restored s0 hs0 n st ticks ms done payload iface
+  intro M B O D J inst hb ho hd hj config arenas now restored s0 hs0 n st ticks ms done payload iface
     out outcome out' h0 hcalls
-  refine ⟨server_meets_rfc_rfc inst hb ho hd config arenas now restored s0 hs0 n st ticks ms done
-    payload iface out outcome out' h0 hcalls, ?_⟩
+  obtain ⟨hrefs, hrun⟩ := server_meets_rfc_rfc inst hb ho hd hj config arenas now restored s0 hs0 n st
+    ticks ms done payload iface out outcome out' h0 hcalls
+  refine ⟨hrefs, hrun, ?_⟩
   have hc : ∀ i < n, DhcpServerView.Called inst (st i)
       (if ticks i then .tick (ms i) else .recv (payload i) (iface i) (out i))
       (if ticks i then .ticked (done i) else .received (outcome i) (out' i)) (st (i + 1)) := by
     intro i hi
     have hi' := hcalls i hi
     cases hk : ticks i <;> simp only [hk] at hi' <;> exact hi'
-  exact DhcpServerTotal.server_never_panics inst hb ho hd config arenas now restored s0 hs0 n st
+  exact DhcpServerTotal.server_never_panics inst hb ho hd hj config arenas now restored s0 hs0 n st
     _ _ h0 hc
 
 #print axioms server_never_panics_rfc

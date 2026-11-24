@@ -38,7 +38,7 @@ def mutTick {M B O D J : Type} (inst : server.Memory M B O D J) (s : server.Serv
 the statement fails for it. -/
 theorem refutes_overflow : ¬ (srvRunsTotal @mutTick) := by
   intro h
-  obtain ⟨-, htick, -⟩ := h mem (lawful _) (lawful _) (lawful _) cfg arenas0 1000#u64 restored0 s0
+  obtain ⟨-, -, htick, -⟩ := h mem (lawful _) (lawful _) (lawful _) (lawful _) cfg arenas0 1000#u64 restored0 s0
     new_ok 0 (fun _ => s0) (fun _ => true) (fun _ => 0#u64) (fun _ => true) (fun _ => Slice.new U8)
     (fun _ => 0#u32) (fun _ => Slice.new U8) (fun _ => .Silent) (fun _ => Slice.new U8) rfl
     (by intro i hi; omega)

@@ -8,6 +8,7 @@ public import FictionetEngineDhcp.Groups.server_LeaseState
 public import FictionetEngineDhcp.Groups.server_request_Octets
 public import FictionetEngineDhcp.Groups.server_request_Address_valid
 public import FictionetEngineDhcp.Groups.server_receive_Server_row
+public import FictionetEngineDhcp.Groups.server_table_declined_row_loop
 public import FictionetEngineDhcp.Groups.server_receive_Server_now_s
 public import FictionetEngineDhcp.Groups.server_config_leased_loop
 public import FictionetEngineDhcp.Groups.server_notice_Server_named
@@ -75,12 +76,16 @@ def server.notice.Server.room_to_decline
   if b
   then ok true
   else
-    let s ←
+    let rows ←
       MemoryInst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst.as_ref
         self.arenas.declined
-    let outside ←
-      server.table.outside_rows s self.declined_len self.config.pools
-    ok (outside < self.declined_outside_max)
+    let o ← server.table.declined_row rows self.declined_len address
+    match o with
+    | none =>
+      let outside ←
+        server.table.outside_rows rows self.declined_len self.config.pools
+      ok (outside < self.declined_outside_max)
+    | some _ => ok true
 
 /-- [fictionet_engine_dhcp::server::notice::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Joined>}::decline]:
     Source: 'engines/dhcp/src/server/notice.rs' -/

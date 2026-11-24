@@ -390,14 +390,14 @@ theorem declinedOf_write {M B O D J : Type} {inst : server.Memory M B O D J}
   exact ⟨rfl, ht⟩
 
 /-- Marking `a` keeps the rows outside the pools at most `max` when `a` is
-inside them or fewer than `max` were. -/
+inside them, already had a row, or fewer than `max` were. -/
 theorem marked_count {old new : List server.Declined} {a : U32} {t : U64}
     (pools : List server.config.Pool) (max : Nat) (hm : Marked old new a t)
     (h : old.countP (fun d => outside pools (ip d.address)) ≤ max)
-    (hroom : outside pools (ip a) = false ∨
+    (hroom : outside pools (ip a) = false ∨ (∃ d ∈ old, d.address = a) ∨
       old.countP (fun d => outside pools (ip d.address)) < max) :
     new.countP (fun d => outside pools (ip d.address)) ≤ max := by
-  rcases hm with ⟨i, hi, -, -, hn⟩ | ⟨-, hn⟩
+  rcases hm with ⟨i, hi, -, -, hn⟩ | ⟨hnone, hn⟩
   · have hmap : new.map (fun d => d.address) = old.map (fun d => d.address) := by
       rw [hn, List.map_set]
       have : ({ old[i] with at_s := t } : server.Declined).address =
@@ -409,8 +409,9 @@ theorem marked_count {old new : List server.Declined} {a : U32} {t : U64}
     rw [e, hmap, ← e]
     exact h
   · rw [hn, List.countP_append]
-    rcases hroom with hr | hr
+    rcases hroom with hr | ⟨d, hd, hda⟩ | hr
     · simp [hr]; exact h
+    · exact absurd hda (hnone d hd)
     · have : List.countP (fun d => outside pools (ip d.address))
           [({ address := a, at_s := t } : server.Declined)] ≤ 1 := by
         simp only [List.countP_singleton]; split <;> omega
@@ -483,32 +484,31 @@ theorem decline_contract {M B O D J : Type} (inst : server.Memory M B O D J) :
         have := hinv.dlen; rwa [hviewd] at this
       have hdecl : declinedOf inst s = sd.val.take s.declined_len.val := by
         simp only [declinedOf, hviewd]
-      have hrs := DhcpServerCount.room_to_decline_spec inst s sd hsdref hdlen a
-      rw [hinv.cfg] at hrs
+      obtain ⟨room, hrs, hrfalse, hrtrue⟩ :=
+        DhcpServerCount.room_to_decline_spec inst s sd hsdref hdlen a
+      rw [hinv.cfg] at hrfalse hrtrue
       rw [hrs, bind_ok] at h
       have harena : s.declined_outside_max.val + poolCount config.pools.val = sd.val.length := by
         have := hinv.outsideMax; rwa [hviewd] at this
       have hout : (sd.val.take s.declined_len.val).countP
           (fun d => outside config.pools.val (ip d.address)) ≤ s.declined_outside_max.val := by
         have := hinv.outsideRows; rwa [hdecl] at this
-      by_cases hroom : (!outside config.pools.val (ip a) || decide ((sd.val.take s.declined_len.val).countP
-          (fun d => outside config.pools.val (ip d.address)) < s.declined_outside_max.val)) = true
-      swap
-      · -- no row for an address outside every pool: refused, nothing changes
-        simp only [hroom, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h
+      cases room
+      case false =>
+        -- no row for an unmarked address outside every pool: refused,
+        -- nothing changes
+        simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, rfl⟩ := h
-        simp only [Bool.or_eq_true, Bool.not_eq_true', decide_eq_true_eq, not_or] at hroom
-        obtain ⟨hoa, hcnt⟩ := hroom
+        obtain ⟨hoa, hnone, hcnt⟩ := hrfalse rfl
         refine ⟨hinv, rfl, fun _ => ⟨rfl, Or.inr ⟨hop, ht, ⟨ip sid, hms, hself⟩, ip a, hmr,
-          by simpa using hoa, ?_⟩⟩, fun hn => absurd rfl hn⟩
-        rw [hviewd]
-        omega
-      simp only [hroom, ↓reduceIte] at h
-      have hroom' : outside config.pools.val (ip a) = false ∨
-          (sd.val.take s.declined_len.val).countP
-            (fun d => outside config.pools.val (ip d.address)) < s.declined_outside_max.val := by
-        simp only [Bool.or_eq_true, Bool.not_eq_true', decide_eq_true_eq] at hroom
-        exact hroom
+          hoa, ?_, ?_⟩⟩, fun hn => absurd rfl hn⟩
+        · rw [dbOf_unavailable, hdecl]
+          rintro ⟨d, hd, hda⟩
+          exact hnone d hd (ip_inj.mp hda)
+        · rw [hviewd]
+          omega
+      have hroom' := hrtrue rfl
+      simp only [↓reduceIte] at h
       obtain ⟨row, hrow, hrs⟩ := client_row_spec laws hinv req hkf iface
       obtain ⟨ns, hns, hnsv⟩ := now_s_spec inst s
       obtain ⟨o1, s1, hmark, hs1len, hcase⟩ := mark_declined_spec sd s.declined_len a ns hdlen
@@ -523,9 +523,10 @@ theorem decline_contract {M B O D J : Type} (inst : server.Memory M B O D J) :
         have hpair : (sd.val.take s.declined_len.val).Pairwise
             (fun a b => a.address ≠ b.address) := by
           have := hinv.declAddrs; rwa [hdecl] at this
-        rcases hroom' with hin | hlt
+        rcases hroom' with hin | ⟨d, hd, hda⟩ | hlt
         · have := DhcpServerCount.room_inside config.pools.val _ _ _ hpair harena hout a hin hnone
           omega
+        · exact hnone d hd hda
         · have := DhcpServerCount.room_outside config.pools.val _ _ _ hpair harena hlt
           omega
       | some n =>

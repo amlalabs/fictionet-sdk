@@ -214,14 +214,11 @@ theorem hold_total (laws : Laws inst) (config : server.config.Config)
   exact ⟨_, rfl⟩
 
 /-- DHCPDISCOVER returns from every invariant state. -/
-theorem discover_total (laws : Laws inst) (config : server.config.Config)
-    (s : server.Server M B O D J) (inv : Inv inst config s) (r : server.request.Request)
-    (m : Dhcp.Message) (iface : U32) (out : Slice U8) (hreq : ReqOf r m)
-    (hroom : 548 ≤ out.val.length)
-    (hkey : ∃ k, server.request.Request.key r = ok k ∧ keyOf k = m.key ∧ k.length.val ≤ 255)
-    (hreqs : ∀ c, server.request.Request.requests r c = ok (m.requests (oct c))) :
+theorem discover_total (config : server.config.Config) (s : server.Server M B O D J)
+    (r : server.request.Request) (m : Dhcp.Message) (iface : U32) (out : Slice U8)
+    (hpre : Premises inst config s r m out) :
     ∃ x, server.receive.Server.discover inst s r iface out = ok x := by
-  obtain ⟨key, hkey, hkeyOf, hklen⟩ := hkey
+  obtain ⟨laws, inv, hreq, hroom, hkf, hrf⟩ := hpre
   have hcfg := inv.cfg
   unfold server.receive.Server.discover
   obtain ⟨net, hnet⟩ : ∃ n, server.receive.net_of r iface = ok n := by
@@ -232,11 +229,23 @@ theorem discover_total (laws : Laws inst) (config : server.config.Config)
   | none => exact ⟨_, rfl⟩
   | some p =>
     have hp := hpol p rfl
+    simp only
+    split
+    · exact ⟨_, rfl⟩
+    rename_i hlong
+    have hid : r.client_id.length.val ≤ s.config.client_id_bytes_max.val := by
+      have : ¬ s.config.client_id_bytes_max.val < r.client_id.length.val := hlong
+      omega
+    have hidle : r.client_id.length.val ≤ 255 :=
+      le_trans hid (hcfg ▸ (DhcpServerSound.sound_settings _ inv.sound).clientIdMax)
+    obtain ⟨jsl, jback, hjsl, -, -⟩ := laws.joined s.arenas.joined
+    have hjv : jsl.val = joinedOf inst s := (joinedOf_of hjsl).symm
+    obtain ⟨key, hkey, hkeyOf, hklen⟩ := hkf jsl hjv hidle
+    have hreqs := hrf jsl hjv
     obtain ⟨row, hrow, -, hrowl⟩ := binding_of_spec inst config s laws inv p key hklen
     obtain ⟨o1, ho1⟩ : ∃ o1, server.request.Address.valid r.requested = ok o1 := by
       cases r.requested <;> simp [server.request.Address.valid]
-    simp only
-    rw [hkey, bind_ok, hrow, bind_ok, ho1, bind_ok]
+    rw [hjsl, bind_ok, hkey, bind_ok, hrow, bind_ok, ho1, bind_ok]
     obtain ⟨o2, ho2⟩ := offer_address_total inst laws config s inv p hp key hklen row hrowl o1
     rw [ho2, bind_ok]
     cases o2 with
@@ -255,8 +264,8 @@ theorem discover_total (laws : Laws inst) (config : server.config.Config)
         obtain ⟨prm, hprm, -, hprmc, hprme, -⟩ :=
           params_of_spec inst config s laws inv row hrowl
         rw [hlease, bind_ok, hprm, bind_ok]
-        have hprem : Prem s.config p key r m out :=
-          ⟨by rw [hcfg]; exact inv.sound, hp, hreq, hkeyOf, hklen, hreqs, hroom⟩
+        have hprem : Prem s.config p key r jsl m out :=
+          ⟨by rw [hcfg]; exact inv.sound, hp, hjv ▸ hreq, hkeyOf, hklen, hreqs, hroom⟩
         obtain ⟨⟨o3, out1⟩, hgr⟩ := grant_total hprem prm hprmc hprme .Offer a lease
           hleaseok.ne_zero
         rw [hgr, bind_ok]

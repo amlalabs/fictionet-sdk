@@ -164,7 +164,7 @@ theorem want_len (c : server.config.Config) (hc : CfgOk c) (net : Dhcp.IPv4) (m 
     | none => rw [h3] at h; simp at h
 
 /-- The parameters of a DHCPACK to a DHCPINFORM fit `sumCost`. -/
-theorem paramList_cost {c p k r m net} (h : Sel c p k r server.Params.EMPTY m net none) :
+theorem paramList_cost {c p k r j m net} (h : Sel c p k r j server.Params.EMPTY m net none) :
     ∀ n lo, 255 - lo = n →
       usedOf (paramList ⟨c, p, k, r, j, server.Params.EMPTY⟩ lo) +
         2 * (paramList ⟨c, p, k, r, j, server.Params.EMPTY⟩ lo).length ≤ sumCost c lo := by
