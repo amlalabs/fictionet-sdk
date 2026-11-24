@@ -20,7 +20,7 @@ server sends meets RFC 2132's two vendor SHOULDs:
   several items (`Config.vendor_items`).
 
 `vendor_trace` states the same over the run's trace (`traceOf`). The proof
-reads the per-call contracts (`DhcpServerCall.call_contract`) and the
+reads the per-call contracts (`DhcpServerTop.server_call_contract`) and the
 invariant every reachable state keeps (`DhcpServerRun.prefix_ok`): a
 reply meets `Dhcp.ServerReplyOk`, so its option 43 value is one the RFC
 2131 §4.3.1 rules select from the configuration or the client's binding
@@ -54,16 +54,6 @@ def VendorShould (config : server.config.Config) (r : Dhcp.ServerRunStep) : Prop
       Dhcp.VendorEncapsulationShould (multipleOf config) x.2.1
   | _ => True
 
-/-- The call contract the top theorem is built from. -/
-theorem call_ok {M B O D : Type} (inst : server.Memory M B O D) : CallContract inst :=
-  DhcpServerCall.call_contract DhcpServerRead.read_contract
-    (DhcpServerDiscover.discover_contract DhcpServerGrantReply.grant_contract inst)
-    (DhcpServerRequest.request_contract inst DhcpServerGrantReply.grant_contract
-      (DhcpServerNak.nak_contract inst))
-    (DhcpServerNotice.decline_contract inst) (DhcpServerNotice.release_contract inst)
-    (DhcpServerInform.inform_contract inst DhcpServerInformNone.inform_reply_contract)
-    (DhcpServerTick.tick_contract inst) (DhcpServerTick.tick_false inst)
-
 /-- Every state of a run from `Server::new` keeps the invariant. -/
 theorem inv_at {M B O D : Type} (inst : server.Memory M B O D) (laws : Laws inst)
     (config : server.config.Config) (arenas : server.Arenas M B O D) (now : U64)
@@ -75,7 +65,8 @@ theorem inv_at {M B O D : Type} (inst : server.Memory M B O D) (laws : Laws inst
   intro i hi
   have hinit : Inv inst config (st 0) :=
     h0 ▸ DhcpServerRestore.new_contract inst laws config arenas now restored s0 hs0
-  exact (prefix_ok inst config (fun s c a s' hI hC => call_ok inst laws config s c a s' hI hC)
+  exact (prefix_ok inst config
+    (fun s c a s' hI hC => DhcpServerTop.server_call_contract inst laws config s c a s' hI hC)
     st call ans hinit i (fun j hj => hcalls j (by omega))).1
 
 /-- A reply step from a state the invariant holds in meets the vendor
@@ -129,7 +120,7 @@ theorem vendor_at {M B O D : Type} (inst : server.Memory M B O D) (laws : Laws i
   intro i hi r hr
   have hI := inv_at inst laws config arenas now restored s0 hs0 n st call ans h0 hcalls i
     (by omega)
-  obtain ⟨-, -, hm⟩ := call_ok inst laws config _ _ _ _ hI (hcalls i hi)
+  obtain ⟨-, -, hm⟩ := DhcpServerTop.server_call_contract inst laws config _ _ _ _ hI (hcalls i hi)
   rw [hr] at hm
   obtain ⟨hrun, hdb, -, -⟩ := hm
   exact step_vendor inst config (st i) hI r hrun hdb
