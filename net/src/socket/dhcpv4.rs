@@ -821,8 +821,7 @@ impl<'a> Socket<'a> {
             vendors: Vec::new(),
             scratch: alloc::vec![0; layout(&config).scratch_bytes],
         };
-        let mut engine =
-            Client::new(config, arenas).expect("DHCP client configuration is sound");
+        let mut engine = Client::new(config, arenas).expect("DHCP client configuration is sound");
         let entropy = SeedEntropy(seed | 1);
         let _ = engine.command(&entropy, Command::Boot(None));
         self.entropy = entropy;

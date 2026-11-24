@@ -27,8 +27,8 @@ use fictionet_engine_dhcp::{
     Answer, Client, Command, Configuration, Duration, Entropy, HostContext, Lease, Offer, Output,
     Parameter, Phase, ProbeResult, Received, Value, XidPolicy,
 };
-use settings::{Heap, Settings};
 use fictionet_proto_dhcp::dhcp;
+use settings::{Heap, Settings};
 
 #[derive(Clone)]
 struct Buf(Rc<[u8]>);
@@ -229,7 +229,9 @@ fn renew_large(bencher: Bencher) {
     let offer = server_message(2, XID);
     let ack = large_ack(XID, 1400);
     assert_eq!(ack.payload().0.len(), 1400);
-    let mut c = config_with(30).client().expect("the bench configuration is sound");
+    let mut c = config_with(30)
+        .client()
+        .expect("the bench configuration is sound");
     exchange(&mut c, &e, &offer, &ack);
     let calls = Bench::new(bencher)
         .case("1400 octets, 38 fallback rows")

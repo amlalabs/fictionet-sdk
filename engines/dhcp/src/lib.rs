@@ -1113,7 +1113,12 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
         if !fallback_sound(&config, defaults) {
             return None;
         }
-        if !spans_inside(&config, arenas.values.as_ref(), defaults, arenas.vendors.as_ref()) {
+        if !spans_inside(
+            &config,
+            arenas.values.as_ref(),
+            defaults,
+            arenas.vendors.as_ref(),
+        ) {
             return None;
         }
         let need = layout(&config);
@@ -2071,9 +2076,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
             dhcp::Located::At(at, n) => {
                 listed(values, vendors, &message.payload.as_ref()[at..at + n])
             }
-            dhcp::Located::Held(n) => {
-                listed(values, vendors, &self.arenas.scratch.as_ref()[..n])
-            }
+            dhcp::Located::Held(n) => listed(values, vendors, &self.arenas.scratch.as_ref()[..n]),
             _ => match self.config.vendor_class {
                 Some(v) => listed(values, vendors, span_octets(values, v)),
                 None => false,
@@ -2858,7 +2861,14 @@ fn covered_codes<B: AsRef<[u8]>>(
     let mut covered = Codes::NONE;
     let mut i = 0;
     while i < explicit.len() {
-        cover(&mut covered, index, scratch, message, vendor, explicit[i].code);
+        cover(
+            &mut covered,
+            index,
+            scratch,
+            message,
+            vendor,
+            explicit[i].code,
+        );
         i += 1;
     }
     let mut j = 0;

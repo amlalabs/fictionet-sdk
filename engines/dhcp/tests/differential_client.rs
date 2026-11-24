@@ -11,8 +11,8 @@ mod settings;
 pub mod fixtures {
     pub use super::settings::{Heap, Settings};
     use fictionet_engine_dhcp::{
-        Action, Client, Duration, Entropy, HostContext, Observation, Output, Phase, Received,
-        Send, SendType, XidPolicy,
+        Action, Client, Duration, Entropy, HostContext, Observation, Output, Phase, Received, Send,
+        SendType, XidPolicy,
     };
     use std::rc::Rc;
 
@@ -48,7 +48,7 @@ pub mod fixtures {
             can_receive_unconfigured_unicast: false,
             defaults: Vec::new(),
             values: Vec::new(),
-        host: HostContext::STANDARD,
+            host: HostContext::STANDARD,
             recognized_vendors: Vec::new(),
             acceptable_servers: None,
             required_offer_parameters: Vec::new(),
