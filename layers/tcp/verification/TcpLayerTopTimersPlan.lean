@@ -101,18 +101,32 @@ theorem plan_ack_total (row : conn.Conn B E) :
     ∃ o, output.Conn.plan_ack iR iM eR eM row = ok o ∧
       (row.ack_owed = true →
         row.state ≠ .Closed → row.state ≠ .Listen → row.state ≠ .SynSent →
-        o = some { seq := row.send.max, text := 0#u64, flags := arrive.ACK }) := by
+        ∃ p, o = some p) := by
   unfold output.Conn.plan_ack
+  have hbody : ∀ b : Bool,
+      ∃ o : Option output.Plan, (if row.ack_owed && !b then
+        if (row.send.window = 0#u64) && (row.send.una > row.send.iss) then
+          ok (some { seq := row.send.una, text := 0#u64, flags := arrive.ACK })
+        else ok (some { seq := row.send.next, text := 0#u64, flags := arrive.ACK })
+      else ok none) = ok o ∧ (row.ack_owed = true → b = false → ∃ p, o = some p) := by
+    intro b
+    cases ha : row.ack_owed <;> cases b
+    · exact ⟨none, rfl, fun h _ => by cases h⟩
+    · exact ⟨none, rfl, fun h _ => by cases h⟩
+    · simp only [Bool.not_false, Bool.and_true, ↓reduceIte]
+      split
+      · exact ⟨_, rfl, fun _ _ => ⟨_, rfl⟩⟩
+      · exact ⟨_, rfl, fun _ _ => ⟨_, rfl⟩⟩
+    · exact ⟨none, rfl, fun _ h => by cases h⟩
   cases hst : row.state <;> simp only [bind_ok]
   all_goals
-    cases ha : row.ack_owed with
-    | true =>
-      simp only [Bool.not_true, Bool.not_false, Bool.and_false, Bool.and_true, ↓reduceIte]
-      exact ⟨_, rfl, fun _ h1 h2 h3 => by
-        first | rfl | exact absurd rfl h1 | exact absurd rfl h2 | exact absurd rfl h3⟩
-    | false =>
-      simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-      exact ⟨_, rfl, fun h => by cases h⟩
+    obtain ⟨o, ho, hsome⟩ := hbody _
+    exact ⟨o, ho, fun ha h1 h2 h3 => by
+      first
+      | exact hsome ha rfl
+      | exact absurd rfl h1
+      | exact absurd rfl h2
+      | exact absurd rfl h3⟩
 
 theorem plan_syn_total (row : conn.Conn B E) (flags : U8) :
     ∃ o, output.Conn.plan_syn iR iM eR eM row flags = ok o := by
@@ -178,16 +192,14 @@ theorem sack_blocks_cap_total (row : conn.Conn B E) (has_text : Bool) :
           ∃ k, (do
             let max_blocks ← if st then ok 3#usize else ok 4#usize
             let raw ← if row.recv.early.len < max_blocks then ok row.recv.early.len else ok max_blocks
-            if has_text then
-              if row.agreed.send_mss = 0#u64 then ok 0#usize
-              else
-                let avail ← row.agreed.send_mss - 1#u64
-                let fit ←
-                  if st then avail / 8#u64
-                  else if avail >= 12#u64 then (do let i ← avail - 4#u64; i / 8#u64) else ok 0#u64
-                let i ← lift (UScalar.cast .U64 raw)
-                if i < fit then ok raw else ok (UScalar.cast .Usize fit)
-            else ok raw) = ok k ∧ k.val ≤ 4 := by
+            if has_text && (row.agreed.send_mss = 0#u64) then ok 0#usize
+            else
+              let avail ← if has_text then row.agreed.send_mss - 1#u64 else ok row.agreed.send_mss
+              let fit ←
+                if st then avail / 8#u64
+                else if avail >= 12#u64 then (do let i ← avail - 4#u64; i / 8#u64) else ok 0#u64
+              let i ← lift (UScalar.cast .U64 raw)
+              if i < fit then ok raw else ok (UScalar.cast .Usize fit)) = ok k ∧ k.val ≤ 4 := by
         intro st _
         let mb : Usize := if st then 3#usize else 4#usize
         have hmb_le : mb.val ≤ 4 := by cases st <;> decide
@@ -201,45 +213,51 @@ theorem sack_blocks_cap_total (row : conn.Conn B E) (has_text : Bool) :
         have hraw_eq : (if row.recv.early.len < mb then ok row.recv.early.len else ok mb) = ok raw := by
           dsimp [raw]; split <;> rfl
         rw [hmb_eq, bind_ok, hraw_eq, bind_ok]
-        cases has_text with
-        | false => exact ⟨raw, rfl, hraw_le⟩
-        | true =>
-          simp only [↓reduceIte]
-          by_cases hm0 : row.agreed.send_mss = 0#u64
-          · exact ⟨0#usize, by simp [hm0], by decide⟩
-          · simp only [hm0, ↓reduceIte]
-            have hmpos : 1 ≤ row.agreed.send_mss.val := by
-              by_contra h0
-              apply hm0; apply UScalar.eq_of_val_eq
-              show row.agreed.send_mss.val = 0; omega
-            obtain ⟨avail, hav, _⟩ := ok_of_spec (UScalar.sub_spec (x := row.agreed.send_mss) (y := 1#u64) (by scalar_tac))
-            have hfit : ∃ fit : U64,
-                (if st then avail / 8#u64
-                 else if avail >= 12#u64 then (do let i ← avail - 4#u64; i / 8#u64) else ok 0#u64) = ok fit := by
-              cases st with
-              | true =>
-                obtain ⟨q, hq, _⟩ := UScalar.div_spec avail (y := 8#u64) (by decide)
-                exact ⟨q, by simp [hq]⟩
-              | false =>
-                simp only [Bool.false_eq_true, ↓reduceIte]
-                by_cases h12 : avail.val ≥ 12
-                · have h12' : avail >= 12#u64 := h12
-                  obtain ⟨a4, ha4, _⟩ := ok_of_spec (UScalar.sub_spec (x := avail) (y := 4#u64) (by scalar_tac))
-                  obtain ⟨q, hq, _⟩ := UScalar.div_spec a4 (y := 8#u64) (by decide)
-                  exact ⟨q, by simp [h12', ha4, hq]⟩
-                · have h12' : ¬ (avail >= 12#u64) := h12
-                  exact ⟨0#u64, by simp [h12']⟩
-            obtain ⟨fit, hfit⟩ := hfit
-            rw [hav, bind_ok, hfit, bind_ok]; simp only [lift, bind_ok]
-            by_cases hlt : (UScalar.cast .U64 raw).val < fit.val
-            · have hlt' : UScalar.cast .U64 raw < fit := hlt
-              exact ⟨raw, by simp [hlt'], hraw_le⟩
-            · have hlt' : ¬ (UScalar.cast .U64 raw < fit) := hlt
-              have hfit_le : fit.val ≤ raw.val := by
-                rw [cast_usize_u64_val] at hlt; omega
-              refine ⟨UScalar.cast .Usize fit, by simp [hlt'], ?_⟩
-              rw [UScalar.cast_val_eq]
-              exact Nat.le_trans (Nat.mod_le _ _) (by omega)
+        by_cases hzero : has_text = true ∧ row.agreed.send_mss = 0#u64
+        · exact ⟨0#usize, by simp [hzero.1, hzero.2], by decide⟩
+        · have hzf : (has_text && decide (row.agreed.send_mss = 0#u64)) = false := by
+            cases has_text <;> simp_all
+          simp only [hzf, Bool.false_eq_true, ↓reduceIte]
+          have hav : ∃ avail : U64,
+              (if has_text then row.agreed.send_mss - 1#u64 else ok row.agreed.send_mss) = ok avail := by
+            cases has_text with
+            | false => exact ⟨row.agreed.send_mss, rfl⟩
+            | true =>
+              have hm0 : row.agreed.send_mss ≠ 0#u64 := fun h => hzero ⟨rfl, h⟩
+              have hmpos : 1 ≤ row.agreed.send_mss.val := by
+                by_contra h0
+                apply hm0; apply UScalar.eq_of_val_eq
+                show row.agreed.send_mss.val = 0; omega
+              obtain ⟨avail, hav, _⟩ := ok_of_spec (UScalar.sub_spec (x := row.agreed.send_mss) (y := 1#u64) (by scalar_tac))
+              exact ⟨avail, hav⟩
+          obtain ⟨avail, hav⟩ := hav
+          have hfit : ∃ fit : U64,
+              (if st then avail / 8#u64
+               else if avail >= 12#u64 then (do let i ← avail - 4#u64; i / 8#u64) else ok 0#u64) = ok fit := by
+            cases st with
+            | true =>
+              obtain ⟨q, hq, _⟩ := UScalar.div_spec avail (y := 8#u64) (by decide)
+              exact ⟨q, by simp [hq]⟩
+            | false =>
+              simp only [Bool.false_eq_true, ↓reduceIte]
+              by_cases h12 : avail.val ≥ 12
+              · have h12' : avail >= 12#u64 := h12
+                obtain ⟨a4, ha4, _⟩ := ok_of_spec (UScalar.sub_spec (x := avail) (y := 4#u64) (by scalar_tac))
+                obtain ⟨q, hq, _⟩ := UScalar.div_spec a4 (y := 8#u64) (by decide)
+                exact ⟨q, by simp [h12', ha4, hq]⟩
+              · have h12' : ¬ (avail >= 12#u64) := h12
+                exact ⟨0#u64, by simp [h12']⟩
+          obtain ⟨fit, hfit⟩ := hfit
+          rw [hav, bind_ok, hfit, bind_ok]; simp only [lift, bind_ok]
+          by_cases hlt : (UScalar.cast .U64 raw).val < fit.val
+          · have hlt' : UScalar.cast .U64 raw < fit := hlt
+            exact ⟨raw, by simp [hlt'], hraw_le⟩
+          · have hlt' : ¬ (UScalar.cast .U64 raw < fit) := hlt
+            have hfit_le : fit.val ≤ raw.val := by
+              rw [cast_usize_u64_val] at hlt; omega
+            refine ⟨UScalar.cast .Usize fit, by simp [hlt'], ?_⟩
+            rw [UScalar.cast_val_eq]
+            exact Nat.le_trans (Nat.mod_le _ _) (by omega)
       cases hst : row.agreed.stamps with
       | Off => simp only [bind_ok]; exact hbody false (by simp [hst])
       | On => simp only [bind_ok]; exact hbody true (by simp [hst])
@@ -328,66 +346,66 @@ theorem fin_goes_total (row : conn.Conn B E) (text unsent : U64) :
   unfold output.Conn.fin_goes
   cases row.send.fin <;> exact ⟨_, rfl⟩
 
-theorem plan_ecn_hold_total (row : conn.Conn B E) (unsent : U64)
-    (hnext : 1 ≤ row.send.next.val)
-    (hwin : row.send.una.val + row.send.window.val ≤ U64.max) :
-    ∃ p, output.Conn.plan_ecn_hold iR iM eR eM row unsent = ok p := by
-  unfold output.Conn.plan_ecn_hold
-  obtain ⟨b, hb, _⟩ := reached_exists row.timers.persist row.now
-  rw [hb, bind_ok]
-  split
-  · obtain ⟨dm, hdm, _⟩ := data_mss_total iR iM eR eM row
-    obtain ⟨ft, hft⟩ := fits_total iR iM eR eM row unsent dm hwin
-    rw [hdm, bind_ok, hft, bind_ok]; simp only [lift, bind_ok]
-    split <;> exact ⟨_, rfl⟩
-  · cases row.keep_alive_owed <;> (
-      simp only [bind_ok]
-      split
-      · obtain ⟨s1, hs1, _⟩ := ok_of_spec (UScalar.sub_spec (x := row.send.next) (y := 1#u64) (by scalar_tac))
-        exact ⟨output.Planned.Segment { seq := s1, text := 0#u64, flags := arrive.ACK }, by simp [hs1]⟩
-      · obtain ⟨o, ho, _⟩ := plan_ack_total iR iM eR eM row
-        rw [ho, bind_ok]
-        cases o with
-        | some p => exact ⟨output.Planned.Segment p, rfl⟩
-        | none =>
-          by_cases hu : unsent > 0#u64
-          · exact ⟨output.Planned.Held, by simp [hu]⟩
-          · exact ⟨output.Planned.Nothing, by simp [hu]⟩)
+theorem ts_byte_room_total (row : conn.Conn B E) :
+    ∃ r, output.Conn.ts_byte_room iR iM eR eM row = ok r := by
+  unfold output.Conn.ts_byte_room
+  cases hst : row.agreed.stamps with
+  | Off => exact ⟨seq.FAR, by simp [hst]⟩
+  | On =>
+    simp only [hst, bind_ok, ↓reduceIte]
+    split
+    · obtain ⟨v, hv, _⟩ := sub0_exists 2147483647#u64 0#u64
+      exact ⟨v, by simp [hv]⟩
+    · obtain ⟨v, hv, _⟩ := sub0_exists 2147483647#u64 (UScalar.cast .U64 row.send_cold.ts_bytes)
+      exact ⟨v, by simp [hv]⟩
 
-theorem plan_new_cold_total (row : conn.Conn B E) (unsent : U64)
+theorem plan_ecn_hold_total (row : conn.Conn B E) (unsent : U64)
     (hnext : 1 ≤ row.send.next.val)
     (hwin : row.send.una.val + row.send.window.val ≤ U64.max)
     (hu2 : 2 * unsent.val ≤ U64.max) :
-    ∃ p, output.Conn.plan_new_cold iR iM eR eM row unsent = ok p := by
-  unfold output.Conn.plan_new_cold
-  cases row.ecn.timer_hold with
-  | true =>
-    simp only [↓reduceIte]
-    exact plan_ecn_hold_total iR iM eR eM row unsent hnext hwin
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte]
-    obtain ⟨mss, hmss, _⟩ := data_mss_cold_total iR iM eR eM row
-    rw [hmss, bind_ok]
-    have htxt : ∃ text : U64,
-        (if unsent > 0#u64 then output.Conn.sendable_unsent iR iM eR eM row unsent mss else ok 0#u64) = ok text := by
-      split
-      · exact sendable_unsent_total iR iM eR eM row unsent mss hwin hu2
-      · exact ⟨0#u64, rfl⟩
-    obtain ⟨text, htxt⟩ := htxt
-    rw [htxt, bind_ok]
-    obtain ⟨fin, hfin⟩ := fin_goes_total iR iM eR eM row text unsent
-    rw [hfin, bind_ok]
-    split
-    · have hfl : ∃ fl : U8, (if text > 0#u64 then ok (arrive.ACK ||| arrive.PSH) else ok arrive.ACK) = ok fl := by
-        split <;> exact ⟨_, rfl⟩
-      obtain ⟨fl, hfl⟩ := hfl
-      rw [hfl, bind_ok]
-      cases fin <;> simp [lift]
-    · obtain ⟨b, hb, _⟩ := reached_exists row.timers.persist row.now
-      rw [hb, bind_ok]
+    ∃ p, output.Conn.plan_ecn_hold iR iM eR eM row unsent = ok p := by
+  unfold output.Conn.plan_ecn_hold
+  obtain ⟨mss, hmss, _⟩ := data_mss_cold_total iR iM eR eM row
+  obtain ⟨tsr, htsr⟩ := ts_byte_room_total iR iM eR eM row
+  obtain ⟨rr, hrr, _⟩ := sub0_exists row.send.max row.send.next
+  rw [hmss, bind_ok, htsr, bind_ok, hrr, bind_ok]
+  have htail : ∃ p, (do
+      let b ← output.Conn.fin_goes iR iM eR eM row 0#u64 unsent
+      if b then
+        let i ← lift (arrive.ACK ||| arrive.FIN)
+        ok (output.Planned.Segment { seq := row.send.next, text := 0#u64, flags := i })
+      else
+        let b1 ← seq.reached row.timers.persist row.now
+        if ((b1 && (unsent > 0#u64)) && (mss > 0#u64)) && (tsr > 0#u64) then
+          let i ← output.Conn.fits iR iM eR eM row unsent mss
+          let fits ← seq.min64 i tsr
+          let i1 ← lift (arrive.ACK ||| arrive.PSH)
+          if fits > 0#u64 then
+            ok (output.Planned.Segment { seq := row.send.next, text := fits, flags := i1 })
+          else
+            ok (output.Planned.Segment { seq := row.send.next, text := 1#u64, flags := i1 })
+        else
+          let b2 ← match row.keep_alive_owed with | conn.KeepAlive.No => ok false | conn.KeepAlive.Owed => ok true
+          if b2 && (row.send.max = row.send.una) then
+            let i ← row.send.next - 1#u64
+            ok (output.Planned.Segment { seq := i, text := 0#u64, flags := arrive.ACK })
+          else
+            let o ← output.Conn.plan_ack iR iM eR eM row
+            match o with
+            | none => if unsent > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
+            | some p => ok (output.Planned.Segment p)) = ok p := by
+    obtain ⟨bf, hbf⟩ := fin_goes_total iR iM eR eM row 0#u64 unsent
+    rw [hbf, bind_ok]
+    cases bf with
+    | true => simp only [↓reduceIte, lift, bind_ok]; exact ⟨_, rfl⟩
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      obtain ⟨b1, hb1, _⟩ := reached_exists row.timers.persist row.now
+      rw [hb1, bind_ok]
       split
       · obtain ⟨ft, hft⟩ := fits_total iR iM eR eM row unsent mss hwin
-        rw [hft, bind_ok]; simp only [lift, bind_ok]
+        obtain ⟨mft, hmft, _⟩ := min64_exists ft tsr
+        rw [hft, bind_ok, hmft, bind_ok]; simp only [lift, bind_ok]
         split <;> exact ⟨_, rfl⟩
       · cases row.keep_alive_owed <;> (
           simp only [bind_ok]
@@ -402,6 +420,213 @@ theorem plan_new_cold_total (row : conn.Conn B E) (unsent : U64)
               by_cases hu : unsent > 0#u64
               · exact ⟨output.Planned.Held, by simp [hu]⟩
               · exact ⟨output.Planned.Nothing, by simp [hu]⟩)
+  split
+  · obtain ⟨su, hsu⟩ := sendable_unsent_total iR iM eR eM row unsent mss hwin hu2
+    obtain ⟨m1, hm1, _⟩ := min64_exists su rr
+    obtain ⟨txt, htxt, _⟩ := min64_exists m1 tsr
+    rw [hsu, bind_ok, hm1, bind_ok, htxt, bind_ok]
+    split
+    · obtain ⟨bf, hbf⟩ := fin_goes_total iR iM eR eM row txt unsent
+      rw [hbf, bind_ok]; simp only [lift, bind_ok]
+      cases bf <;> exact ⟨_, rfl⟩
+    · exact htail
+  · exact htail
+
+theorem plan_new_cold_total (row : conn.Conn B E) (unsent : U64)
+    (hnext : 1 ≤ row.send.next.val)
+    (hwin : row.send.una.val + row.send.window.val ≤ U64.max)
+    (hu2 : 2 * unsent.val ≤ U64.max) :
+    ∃ p, output.Conn.plan_new_cold iR iM eR eM row unsent = ok p := by
+  unfold output.Conn.plan_new_cold
+  cases row.ecn.timer_hold with
+  | true =>
+    simp only [↓reduceIte]
+    exact plan_ecn_hold_total iR iM eR eM row unsent hnext hwin hu2
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    obtain ⟨mss, hmss, _⟩ := data_mss_cold_total iR iM eR eM row
+    obtain ⟨tsr, htsr⟩ := ts_byte_room_total iR iM eR eM row
+    rw [hmss, bind_ok, htsr, bind_ok]
+    have htail : ∀ (r0 : conn.Conn B E) (in_fast : Bool),
+        r0.send = row.send → r0.timers = row.timers → r0.now = row.now →
+        r0.keep_alive_owed = row.keep_alive_owed →
+        ∃ p, (do
+          let b ← seq.reached row.timers.persist row.now
+          if ((((¬ (in_fast && (row.send_cold.ep_seg_sent >=
+            row.send_cold.ep_seg_budget))) && b) && (unsent > 0#u64)) && (mss >
+            0#u64)) && (tsr > 0#u64) then
+            let i ← output.Conn.fits iR iM eR eM r0 unsent mss
+            let fits ← seq.min64 i tsr
+            let i1 ← lift (arrive.ACK ||| arrive.PSH)
+            if fits > 0#u64 then
+              ok (output.Planned.Segment { seq := r0.send.next, text := fits, flags := i1 })
+            else
+              ok (output.Planned.Segment { seq := r0.send.next, text := 1#u64, flags := i1 })
+          else
+            let b1 ← match row.keep_alive_owed with | conn.KeepAlive.No => ok false | conn.KeepAlive.Owed => ok true
+            if b1 && (r0.send.max = r0.send.una) then
+              let i ← r0.send.next - 1#u64
+              ok (output.Planned.Segment { seq := i, text := 0#u64, flags := arrive.ACK })
+            else
+              let o ← output.Conn.plan_ack iR iM eR eM r0
+              match o with
+              | none => if unsent > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
+              | some p => ok (output.Planned.Segment p)) = ok p := by
+      intro r0 in_fast hs ht hn hk
+      obtain ⟨b, hb, _⟩ := reached_exists row.timers.persist row.now
+      rw [hb, bind_ok]
+      split
+      · obtain ⟨ft, hft⟩ := fits_total iR iM eR eM r0 unsent mss (by rw [hs]; exact hwin)
+        obtain ⟨mft, hmft, _⟩ := min64_exists ft tsr
+        rw [hft, bind_ok, hmft, bind_ok]; simp only [lift, bind_ok]
+        split <;> exact ⟨_, rfl⟩
+      · cases row.keep_alive_owed <;> (
+          simp only [bind_ok]
+          split
+          · obtain ⟨s1, hs1, _⟩ := ok_of_spec (UScalar.sub_spec (x := r0.send.next) (y := 1#u64) (by rw [hs]; scalar_tac))
+            exact ⟨output.Planned.Segment { seq := s1, text := 0#u64, flags := arrive.ACK }, by simp [hs1]⟩
+          · obtain ⟨o, ho, _⟩ := plan_ack_total iR iM eR eM r0
+            rw [ho, bind_ok]
+            cases o with
+            | some p => exact ⟨output.Planned.Segment p, rfl⟩
+            | none =>
+              by_cases hu : unsent > 0#u64
+              · exact ⟨output.Planned.Held, by simp [hu]⟩
+              · exact ⟨output.Planned.Nothing, by simp [hu]⟩)
+    have hrec : ∀ (r : congestion.Recovery) (in_fast : Bool),
+        ∃ p, (if in_fast && (row.send_cold.ep_seg_sent >= row.send_cold.ep_seg_budget) then
+          do
+            let b ← seq.reached row.timers.persist row.now
+            if ((((¬ (in_fast && (row.send_cold.ep_seg_sent >=
+              row.send_cold.ep_seg_budget))) && b) && (unsent > 0#u64)) && (mss >
+              0#u64)) && (tsr > 0#u64) then
+              let i ← output.Conn.fits iR iM eR eM { row with congestion := { row.congestion with recovery := r } } unsent mss
+              let fits ← seq.min64 i tsr
+              let i1 ← lift (arrive.ACK ||| arrive.PSH)
+              if fits > 0#u64 then
+                ok (output.Planned.Segment { seq := row.send.next, text := fits, flags := i1 })
+              else
+                ok (output.Planned.Segment { seq := row.send.next, text := 1#u64, flags := i1 })
+            else
+              let b1 ← match row.keep_alive_owed with | conn.KeepAlive.No => ok false | conn.KeepAlive.Owed => ok true
+              if b1 && (row.send.max = row.send.una) then
+                let i ← row.send.next - 1#u64
+                ok (output.Planned.Segment { seq := i, text := 0#u64, flags := arrive.ACK })
+              else
+                let o ← output.Conn.plan_ack iR iM eR eM { row with congestion := { row.congestion with recovery := r } }
+                match o with
+                | none => if unsent > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
+                | some p => ok (output.Planned.Segment p)
+        else
+          do
+            let (s, r1, text) ←
+              if (unsent > 0#u64) && (tsr > 0#u64) then
+                do
+                let i ← output.Conn.sendable_unsent iR iM eR eM { row with congestion := { row.congestion with recovery := r } } unsent mss
+                let raw ← seq.min64 i tsr
+                let (r2, b) ← match row.congestion.repair with | congestion.Repair.Partial => ok (congestion.Repair.Partial, false) | congestion.Repair.Sack => ok (congestion.Repair.Sack, true)
+                let (s1, i1) ←
+                  if in_fast && b then
+                    do
+                    let pipe_cwnd ← seq.sub0 row.congestion.cwnd row.send_cold.sack_resent
+                    let pipe_win ← seq.min64 row.send.window pipe_cwnd
+                    let i2 ← lift (core.num.U64.saturating_add row.send.una pipe_win)
+                    let pipe_room ← seq.sub0 i2 row.send.next
+                    let text1 ← seq.min64 raw pipe_room
+                    ok (row.send, text1)
+                  else ok (row.send, raw)
+                ok (s1, r2, i1)
+              else ok (row.send, row.congestion.repair, 0#u64)
+            let fin ← output.Conn.fin_goes iR iM eR eM { row with send := s, congestion := { row.congestion with recovery := r, repair := r1 } } text unsent
+            if (text > 0#u64) || fin then
+              let flags ← if text > 0#u64 then ok (arrive.ACK ||| arrive.PSH) else ok arrive.ACK
+              if fin then
+                let flags1 ← lift (flags ||| arrive.FIN)
+                ok (output.Planned.Segment { seq := s.next, text, flags := flags1 })
+              else ok (output.Planned.Segment { seq := s.next, text, flags })
+            else
+              let b ← seq.reached row.timers.persist row.now
+              if ((((¬ (in_fast && (row.send_cold.ep_seg_sent >=
+                row.send_cold.ep_seg_budget))) && b) && (unsent > 0#u64)) && (mss >
+                0#u64)) && (tsr > 0#u64) then
+                let i ← output.Conn.fits iR iM eR eM { row with send := s, congestion := { row.congestion with recovery := r, repair := r1 } } unsent mss
+                let fits ← seq.min64 i tsr
+                let i1 ← lift (arrive.ACK ||| arrive.PSH)
+                if fits > 0#u64 then
+                  ok (output.Planned.Segment { seq := s.next, text := fits, flags := i1 })
+                else
+                  ok (output.Planned.Segment { seq := s.next, text := 1#u64, flags := i1 })
+              else
+                let b1 ← match row.keep_alive_owed with | conn.KeepAlive.No => ok false | conn.KeepAlive.Owed => ok true
+                if b1 && (s.max = s.una) then
+                  let i ← s.next - 1#u64
+                  ok (output.Planned.Segment { seq := i, text := 0#u64, flags := arrive.ACK })
+                else
+                  let o ← output.Conn.plan_ack iR iM eR eM { row with send := s, congestion := { row.congestion with recovery := r, repair := r1 } }
+                  match o with
+                  | none => if unsent > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
+                  | some p => ok (output.Planned.Segment p)) = ok p := by
+      intro r in_fast
+      split
+      · exact htail { row with congestion := { row.congestion with recovery := r } } in_fast rfl rfl rfl rfl
+      · have htxt : ∃ (r1 : congestion.Repair) (text : U64),
+            (if (unsent > 0#u64) && (tsr > 0#u64) then
+              do
+              let i ← output.Conn.sendable_unsent iR iM eR eM { row with congestion := { row.congestion with recovery := r } } unsent mss
+              let raw ← seq.min64 i tsr
+              let (r2, b) ← match row.congestion.repair with | congestion.Repair.Partial => ok (congestion.Repair.Partial, false) | congestion.Repair.Sack => ok (congestion.Repair.Sack, true)
+              let (s1, i1) ←
+                if in_fast && b then
+                  do
+                  let pipe_cwnd ← seq.sub0 row.congestion.cwnd row.send_cold.sack_resent
+                  let pipe_win ← seq.min64 row.send.window pipe_cwnd
+                  let i2 ← lift (core.num.U64.saturating_add row.send.una pipe_win)
+                  let pipe_room ← seq.sub0 i2 row.send.next
+                  let text1 ← seq.min64 raw pipe_room
+                  ok (row.send, text1)
+                else ok (row.send, raw)
+              ok (s1, r2, i1)
+            else ok (row.send, row.congestion.repair, 0#u64)) = ok (row.send, r1, text) := by
+          split
+          · obtain ⟨su, hsu⟩ := sendable_unsent_total iR iM eR eM { row with congestion := { row.congestion with recovery := r } } unsent mss hwin hu2
+            obtain ⟨raw, hraw, _⟩ := min64_exists su tsr
+            rw [hsu, bind_ok, hraw, bind_ok]
+            cases hrep : row.congestion.repair with
+            | Partial =>
+              rw [bind_ok]; simp only [uncurry_apply_pair]
+              split
+              · obtain ⟨pc, hpc, _⟩ := sub0_exists row.congestion.cwnd row.send_cold.sack_resent
+                obtain ⟨pw, hpw, _⟩ := min64_exists row.send.window pc
+                obtain ⟨pr, hpr, _⟩ := sub0_exists (core.num.U64.saturating_add row.send.una pw) row.send.next
+                obtain ⟨t1, ht1, _⟩ := min64_exists raw pr
+                refine ⟨congestion.Repair.Partial, t1, ?_⟩
+                rw [hpc, bind_ok, hpw, bind_ok]; simp only [lift, bind_ok]
+                rw [hpr, bind_ok, ht1, bind_ok, bind_ok]; rfl
+              · exact ⟨congestion.Repair.Partial, raw, by rw [bind_ok]; rfl⟩
+            | Sack =>
+              rw [bind_ok]; simp only [uncurry_apply_pair]
+              split
+              · obtain ⟨pc, hpc, _⟩ := sub0_exists row.congestion.cwnd row.send_cold.sack_resent
+                obtain ⟨pw, hpw, _⟩ := min64_exists row.send.window pc
+                obtain ⟨pr, hpr, _⟩ := sub0_exists (core.num.U64.saturating_add row.send.una pw) row.send.next
+                obtain ⟨t1, ht1, _⟩ := min64_exists raw pr
+                refine ⟨congestion.Repair.Sack, t1, ?_⟩
+                rw [hpc, bind_ok, hpw, bind_ok]; simp only [lift, bind_ok]
+                rw [hpr, bind_ok, ht1, bind_ok, bind_ok]; rfl
+              · exact ⟨congestion.Repair.Sack, raw, by rw [bind_ok]; rfl⟩
+          · exact ⟨row.congestion.repair, 0#u64, rfl⟩
+        obtain ⟨r1, text, htxt⟩ := htxt
+        rw [htxt, bind_ok]; simp only [uncurry_apply_pair]
+        obtain ⟨fin, hfin⟩ := fin_goes_total iR iM eR eM { row with send := row.send, congestion := { row.congestion with recovery := r, repair := r1 } } text unsent
+        rw [hfin, bind_ok]
+        split
+        · have hfl : ∃ fl : U8, (if text > 0#u64 then ok (arrive.ACK ||| arrive.PSH) else ok arrive.ACK) = ok fl := by
+            split <;> exact ⟨_, rfl⟩
+          obtain ⟨fl, hfl⟩ := hfl
+          rw [hfl, bind_ok]
+          cases fin <;> simp [lift]
+        · exact htail { row with send := row.send, congestion := { row.congestion with recovery := r, repair := r1 } } in_fast rfl rfl rfl rfl
+    cases row.congestion.recovery <;> (rw [bind_ok]; simp only [uncurry_apply_pair]; exact hrec _ _)
 
 private def planNewBody (r0 : conn.Conn B E) (u : U64) : Result output.Planned := do
   let i ← lift (r0.cold_mask &&& conn.COLD_TX)
@@ -421,7 +646,7 @@ private def planNewBody (r0 : conn.Conn B E) (u : U64) : Result output.Planned :
       else ok (output.Planned.Segment { seq := r0.send.next, text, flags })
     else
       let b ← seq.reached r0.timers.persist r0.now
-      if b && (u > 0#u64) then
+      if (b && (u > 0#u64)) && (a.send_mss > 0#u64) then
         let fits ← output.Conn.fits iR iM eR eM { r0 with agreed := a } u a.send_mss
         let i1 ← lift (arrive.ACK ||| arrive.PSH)
         if fits > 0#u64 then ok (output.Planned.Segment { seq := r0.send.next, text := fits, flags := i1 })
@@ -808,7 +1033,7 @@ theorem planOf_total {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     have hsack := hwf.2.2.2.2.2.2.1
     have hnext : 1 ≤ row.send.next.val := by omega
     have hwin : row.send.una.val + row.send.window.val ≤ U64.max := by omega
-    have hmss : row.congestion.mss.val ≤ 65535 := h4w.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.1
+    have hmss : row.congestion.mss.val ≤ 65535 := h4w.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.1
     unfold output.Conn.plan_open
     by_cases hni : row.send.next = row.send.iss
     · simp only [hni, ↓reduceIte, lift, bind_ok]
@@ -830,7 +1055,11 @@ theorem planOf_total {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
         rw [hwith]
         obtain ⟨p, hp⟩ := plan_first_total _ _ _ _ (runsLaw laws) row hsack h4w.2.2.2.2.1
           (Nat.le_trans h4w.2.2.1 h4w.2.2.2.1)
-        exact ⟨output.Planned.Segment p, by rw [hp, bind_ok, bind_ok]⟩
+        obtain ⟨tsr, htsr⟩ := ts_byte_room_total _ _ _ _ row
+        rw [hp, bind_ok, bind_ok]
+        dsimp only
+        rw [htsr, bind_ok]
+        split <;> exact ⟨_, rfl⟩
       | Lost =>
         simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
         have hwith : ({ row with resend := conn.Resend.Lost } : conn.Conn Bf Rn) = row := by rw [← hr]
@@ -842,7 +1071,11 @@ theorem planOf_total {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
           h4w.2.2.2.2.1 h4w.2.2.2.2.2.1
         rw [ho, bind_ok]
         cases o with
-        | some p => exact ⟨output.Planned.Segment p, rfl⟩
+        | some p =>
+          obtain ⟨tsr, htsr⟩ := ts_byte_room_total _ _ _ _ row
+          dsimp only
+          rw [htsr, bind_ok]
+          split <;> exact ⟨_, rfl⟩
         | none => exact plan_new_total _ _ _ _ row hnext hwin hbuf2
   cases hst : row.state with
   | Closed | Listen =>
@@ -874,21 +1107,67 @@ private theorem plan_ecn_hold_ack_owed (row : conn.Conn B E) (u : U64) (p : outp
     (h1 : row.state ≠ .Closed) (h2 : row.state ≠ .Listen) (h3 : row.state ≠ .SynSent) :
     p ≠ output.Planned.Nothing := by
   unfold output.Conn.plan_ecn_hold at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨mss, _, h⟩ := bind_ok_inv h
+  obtain ⟨tsr, _, h⟩ := bind_ok_inv h
+  obtain ⟨rr, _, h⟩ := bind_ok_inv h
+  have htail : (do
+      let b ← output.Conn.fin_goes iR iM eR eM row 0#u64 u
+      if b then
+        let i ← lift (arrive.ACK ||| arrive.FIN)
+        ok (output.Planned.Segment { seq := row.send.next, text := 0#u64, flags := i })
+      else
+        let b1 ← seq.reached row.timers.persist row.now
+        if ((b1 && (u > 0#u64)) && (mss > 0#u64)) && (tsr > 0#u64) then
+          let i ← output.Conn.fits iR iM eR eM row u mss
+          let fits ← seq.min64 i tsr
+          let i1 ← lift (arrive.ACK ||| arrive.PSH)
+          if fits > 0#u64 then
+            ok (output.Planned.Segment { seq := row.send.next, text := fits, flags := i1 })
+          else
+            ok (output.Planned.Segment { seq := row.send.next, text := 1#u64, flags := i1 })
+        else
+          let b2 ← match row.keep_alive_owed with | conn.KeepAlive.No => ok false | conn.KeepAlive.Owed => ok true
+          if b2 && (row.send.max = row.send.una) then
+            let i ← row.send.next - 1#u64
+            ok (output.Planned.Segment { seq := i, text := 0#u64, flags := arrive.ACK })
+          else
+            let o ← output.Conn.plan_ack iR iM eR eM row
+            match o with
+            | none => if u > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
+            | some p => ok (output.Planned.Segment p)) = ok p →
+      p ≠ output.Planned.Nothing := by
+    intro ht
+    obtain ⟨_, _, ht⟩ := bind_ok_inv ht
+    split at ht
+    · simp only [lift, bind_ok] at ht; obtain rfl := ok_inj ht; intro hc; cases hc
+    · obtain ⟨_, _, ht⟩ := bind_ok_inv ht
+      split at ht
+      · obtain ⟨_, _, ht⟩ := bind_ok_inv ht
+        obtain ⟨_, _, ht⟩ := bind_ok_inv ht
+        simp only [lift, bind_ok] at ht
+        split at ht <;> (obtain rfl := ok_inj ht; intro hc; cases hc)
+      · obtain ⟨_, _, ht⟩ := bind_ok_inv ht
+        split at ht
+        · obtain ⟨_, _, ht⟩ := bind_ok_inv ht
+          obtain rfl := ok_inj ht; intro hc; cases hc
+        · obtain ⟨o, ho, ht⟩ := bind_ok_inv ht
+          obtain ⟨o', ho', hsome⟩ := plan_ack_total iR iM eR eM row
+          rw [ho] at ho'; obtain rfl := ok_inj ho'
+          obtain ⟨p', hp'⟩ := hsome ha h1 h2 h3
+          rw [hp'] at ht
+          obtain rfl := ok_inj ht; intro hc; cases hc
   split at h
   · obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨_, _, h⟩ := bind_ok_inv h
-    simp only [lift, bind_ok] at h
-    split at h <;> (obtain rfl := ok_inj h; intro hc; cases hc)
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
     split at h
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain rfl := ok_inj h; intro hc; cases hc
-    · obtain ⟨o, ho, h⟩ := bind_ok_inv h
-      obtain ⟨o', ho', hsome⟩ := plan_ack_total iR iM eR eM row
-      rw [ho] at ho'; obtain rfl := ok_inj ho'
-      rw [hsome ha h1 h2 h3] at h
-      obtain rfl := ok_inj h; intro hc; cases hc
+      simp only [lift, bind_ok] at h
+      split at h
+      · obtain rfl := ok_inj h; intro hc; cases hc
+      · obtain rfl := ok_inj h; intro hc; cases hc
+    · exact htail h
+  · exact htail h
 
 private theorem plan_new_cold_ack_owed (row : conn.Conn B E) (u : U64) (p : output.Planned)
     (h : output.Conn.plan_new_cold iR iM eR eM row u = ok p)
@@ -898,28 +1177,61 @@ private theorem plan_new_cold_ack_owed (row : conn.Conn B E) (u : U64) (p : outp
   unfold output.Conn.plan_new_cold at h
   split at h
   · exact plan_ecn_hold_ack_owed iR iM eR eM row u p h ha h1 h2 h3
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
+  · obtain ⟨mss, _, h⟩ := bind_ok_inv h
+    obtain ⟨tsr, _, h⟩ := bind_ok_inv h
+    obtain ⟨⟨r, in_fast⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+    have htail : ∀ (r0 : conn.Conn B E),
+        r0.ack_owed = true → r0.state ≠ .Closed → r0.state ≠ .Listen → r0.state ≠ .SynSent →
+        (do
+          let b ← seq.reached row.timers.persist row.now
+          if ((((¬ (in_fast && (row.send_cold.ep_seg_sent >=
+            row.send_cold.ep_seg_budget))) && b) && (u > 0#u64)) && (mss >
+            0#u64)) && (tsr > 0#u64) then
+            let i ← output.Conn.fits iR iM eR eM r0 u mss
+            let fits ← seq.min64 i tsr
+            let i1 ← lift (arrive.ACK ||| arrive.PSH)
+            if fits > 0#u64 then
+              ok (output.Planned.Segment { seq := r0.send.next, text := fits, flags := i1 })
+            else
+              ok (output.Planned.Segment { seq := r0.send.next, text := 1#u64, flags := i1 })
+          else
+            let b1 ← match row.keep_alive_owed with | conn.KeepAlive.No => ok false | conn.KeepAlive.Owed => ok true
+            if b1 && (r0.send.max = r0.send.una) then
+              let i ← r0.send.next - 1#u64
+              ok (output.Planned.Segment { seq := i, text := 0#u64, flags := arrive.ACK })
+            else
+              let o ← output.Conn.plan_ack iR iM eR eM r0
+              match o with
+              | none => if u > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
+              | some p => ok (output.Planned.Segment p)) = ok p →
+        p ≠ output.Planned.Nothing := by
+      intro r0 ha0 h10 h20 h30 ht
+      obtain ⟨_, _, ht⟩ := bind_ok_inv ht
+      split at ht
+      · obtain ⟨_, _, ht⟩ := bind_ok_inv ht
+        obtain ⟨_, _, ht⟩ := bind_ok_inv ht
+        simp only [lift, bind_ok] at ht
+        split at ht <;> (obtain rfl := ok_inj ht; intro hc; cases hc)
+      · obtain ⟨_, _, ht⟩ := bind_ok_inv ht
+        split at ht
+        · obtain ⟨_, _, ht⟩ := bind_ok_inv ht
+          obtain rfl := ok_inj ht; intro hc; cases hc
+        · obtain ⟨o, ho, ht⟩ := bind_ok_inv ht
+          obtain ⟨o', ho', hsome⟩ := plan_ack_total iR iM eR eM r0
+          rw [ho] at ho'; obtain rfl := ok_inj ho'
+          obtain ⟨p', hp'⟩ := hsome ha0 h10 h20 h30
+          rw [hp'] at ht
+          obtain rfl := ok_inj ht; intro hc; cases hc
     split at h
-    · obtain ⟨_, _, h⟩ := bind_ok_inv h
+    · exact htail { row with congestion := { row.congestion with recovery := r } } ha h1 h2 h3 h
+    · obtain ⟨⟨s, r1, text⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+      obtain ⟨fin, _, h⟩ := bind_ok_inv h
       split at h
-      · simp only [lift, bind_ok] at h; obtain rfl := ok_inj h; intro hc; cases hc
-      · obtain rfl := ok_inj h; intro hc; cases hc
-    · obtain ⟨_, _, h⟩ := bind_ok_inv h
-      split at h
-      · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        simp only [lift, bind_ok] at h
-        split at h <;> (obtain rfl := ok_inj h; intro hc; cases hc)
       · obtain ⟨_, _, h⟩ := bind_ok_inv h
         split at h
-        · obtain ⟨_, _, h⟩ := bind_ok_inv h
-          obtain rfl := ok_inj h; intro hc; cases hc
-        · obtain ⟨o, ho, h⟩ := bind_ok_inv h
-          obtain ⟨o', ho', hsome⟩ := plan_ack_total iR iM eR eM row
-          rw [ho] at ho'; obtain rfl := ok_inj ho'
-          rw [hsome ha h1 h2 h3] at h
-          obtain rfl := ok_inj h; intro hc; cases hc
+        · simp only [lift, bind_ok] at h; obtain rfl := ok_inj h; intro hc; cases hc
+        · obtain rfl := ok_inj h; intro hc; cases hc
+      · exact htail { row with send := s, congestion := { row.congestion with recovery := r, repair := r1 } } ha h1 h2 h3 h
 
 private theorem planNewBody_ack_owed (r0 : conn.Conn B E) (u : U64) (p : output.Planned)
     (hb : planNewBody iR iM eR eM r0 u = ok p)
@@ -948,7 +1260,8 @@ private theorem planNewBody_ack_owed (r0 : conn.Conn B E) (u : U64) (p : output.
         · obtain ⟨o, ho, hb⟩ := bind_ok_inv hb
           obtain ⟨o', ho', hsome⟩ := plan_ack_total iR iM eR eM { r0 with agreed := a }
           rw [ho] at ho'; obtain rfl := ok_inj ho'
-          rw [hsome ha0 h10 h20 h30] at hb
+          obtain ⟨p', hp'⟩ := hsome ha0 h10 h20 h30
+          rw [hp'] at hb
           obtain rfl := ok_inj hb; intro hc; cases hc
 
 private theorem plan_new_ack_owed (row : conn.Conn B E) (p : output.Planned)
@@ -965,7 +1278,8 @@ private theorem plan_new_ack_owed (row : conn.Conn B E) (p : output.Planned)
     · obtain ⟨oa, hoa, h⟩ := bind_ok_inv h
       obtain ⟨o', ho', hsome⟩ := plan_ack_total iR iM eR eM { row with keep_alive_owed := o, send := { row.send with fin := f } }
       rw [hoa] at ho'; obtain rfl := ok_inj ho'
-      rw [hsome ha h1 h2 h3] at h
+      obtain ⟨p', hp'⟩ := hsome ha h1 h2 h3
+      rw [hp'] at h
       simp only [output.segment_or_nothing] at h
       obtain rfl := ok_inj h; intro hc; cases hc
     · exact planNewBody_ack_owed iR iM eR eM { row with keep_alive_owed := o, send := { row.send with fin := f } } u p h ha h1 h2 h3
@@ -1003,7 +1317,9 @@ theorem ack_owed_plan_not_nothing {M Bf Rn Rw Ow : Type} (mem : memory.Memory M 
       · unfold output.Conn.plan_owed at ho
         obtain ⟨o, _, ho⟩ := bind_ok_inv ho
         cases o with
-        | some _ => obtain rfl := ok_inj ho; intro h; cases h
+        | some _ =>
+          obtain ⟨_, _, ho⟩ := bind_ok_inv ho
+          split at ho <;> (obtain rfl := ok_inj ho; intro h; cases h)
         | none => exact plan_new_ack_owed _ _ _ _ { row with resend := r } p ho ha hc hl hs
   cases hst : row.state with
   | Closed => exact absurd hst h1
@@ -1014,7 +1330,8 @@ theorem ack_owed_plan_not_nothing {M Bf Rn Rw Ow : Type} (mem : memory.Memory M 
     obtain ⟨o, hoa, hp⟩ := bind_ok_inv hp
     obtain ⟨o', ho', hsome⟩ := plan_ack_total _ _ _ _ row
     rw [hoa] at ho'; obtain rfl := ok_inj ho'
-    rw [hsome ha h1 h2 h3] at hp
+    obtain ⟨p', hp'⟩ := hsome ha h1 h2 h3
+    rw [hp'] at hp
     simp only [output.segment_or_nothing] at hp
     obtain rfl := ok_inj hp; intro h; cases h
   | SynReceived =>
@@ -1034,15 +1351,14 @@ theorem ack_owed_plan_not_nothing {M Bf Rn Rw Ow : Type} (mem : memory.Memory M 
       | true =>
         simp only [↓reduceIte] at hp
         by_cases hbl : row.send.buffer.len = 0#usize
-        · simp only [hbl, ↓reduceIte] at hp
-          cases hth : row.ecn.timer_hold with
-          | true => simp only [hth, ↓reduceIte] at hp; obtain rfl := ok_inj hp; intro h; cases h
-          | false => simp only [hth, Bool.false_eq_true, ↓reduceIte, lift, bind_ok] at hp; obtain rfl := ok_inj hp; intro h; cases h
+        · simp only [hbl, ↓reduceIte, lift, bind_ok] at hp
+          obtain rfl := ok_inj hp; intro h; cases h
         · simp only [hbl, ↓reduceIte] at hp
           obtain ⟨o, hoa, hp⟩ := bind_ok_inv hp
           obtain ⟨o', ho', hsome⟩ := plan_ack_total _ _ _ _ { row with send := { row.send with fin := f } }
           rw [hoa] at ho'; obtain rfl := ok_inj ho'
-          rw [hsome ha h1 h2 h3] at hp
+          obtain ⟨p', hp'⟩ := hsome ha h1 h2 h3
+          rw [hp'] at hp
           simp only [output.segment_or_nothing] at hp
           obtain rfl := ok_inj hp; intro h; cases h
       | false =>
@@ -1050,7 +1366,8 @@ theorem ack_owed_plan_not_nothing {M Bf Rn Rw Ow : Type} (mem : memory.Memory M 
         obtain ⟨o, hoa, hp⟩ := bind_ok_inv hp
         obtain ⟨o', ho', hsome⟩ := plan_ack_total _ _ _ _ { row with send := { row.send with fin := f } }
         rw [hoa] at ho'; obtain rfl := ok_inj ho'
-        rw [hsome ha h1 h2 h3] at hp
+        obtain ⟨p', hp'⟩ := hsome ha h1 h2 h3
+        rw [hp'] at hp
         simp only [output.segment_or_nothing] at hp
         obtain rfl := ok_inj hp; intro h; cases h
   | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck =>
