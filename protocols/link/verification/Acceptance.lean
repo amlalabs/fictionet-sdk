@@ -427,6 +427,48 @@ mutant refuses every option, which the theorem rules out for an option
 
 -- ROW-REDIRECT: the #rfc_acceptance entry of LinkRows.nd_option_redirect_quote_rfc goes here.
 
+/-! ## The rules no codec theorem covers, and why
+
+Each rule below was read against its text in `rfc/link/LinkProtoSpec.lean`.
+
+Layer rules: they relate a message to the frame, the IPv6 packet or the
+interface state around it, which `layers/link` builds, not this crate.
+`LinkLayerNdBridge.link_meets_rfc` (`layers/link/verification`, through
+`core/verification/rfc-form/RfcFormLinkCalls.lean`) covers them:
+- `Link.Nd.EncodesInEthernet`: every NA, NS and RS the layer sends
+  (`RfcFormLinkCalls` steps for answers, NUD and resolution NS, DAD NS and
+  RS; `LinkLayerProgress.build_na_encodes`, `build_dadNs_encodes`,
+  `build_ns_multicast_encodes`, `build_ns_unicast_encodes`). Its parts
+  `Link.Nd.EthFrameOk`, `Link.Nd.Ipv6PacketMatches` and
+  `Link.Nd.Sender.WellFormed` (`LinkLayerNdWire.sender_wellFormed`) are
+  covered with it. The layer writes its own options (`ndwire`), so the
+  address it puts in them is `LinkLayerNdWire.optRawList_linkAddrOk`;
+  `linkAddrOk` is covered here too, for `PutOption::new`.
+- `Link.Nd.Ipv6Encodes`: IP's IPv6 sends (`RfcFormLinkCalls` `send6`;
+  `LinkLayerTop.lean` and `LinkLayerNdWire.lean`).
+- `Link.Nd.ReceivesInEthernet`: the form does not name it. It reads the
+  same composition as `CarriesNd` (`Eth.Receives`, IPv6 type,
+  `Ipv6PacketMatches`) with `Nd.Receives` over the host's view
+  (`LinkLayerReceive.lean`), which `link_meets_rfc` covers.
+- `Link.Nd.Receiver.WellFormed`: a condition on the receiving interface,
+  a hypothesis of `nd_receive_rfc` and `nd_rejects_rfc`; the layer proves
+  its view meets it (`LinkLayerReceive.view_receiver_calls`).
+- `Link.Nd.Recommended`: the SHOULDs on which options and flags a message
+  carries. They are the sender's choices (the codec takes the options it
+  is given) and are not part of `Encodes`. No theorem proves them yet; they
+  belong beside the `build_*_encodes` lemmas of
+  `layers/link/verification/LinkLayerProgress.lean`, for the RS, NS and NA
+  the layer sends.
+
+No code sends what these rules are about: `Link.Nd.ProtectedRedirectMaximal`
+and `Link.Nd.SameEnvelope` (a Redirect under ESP). The layer is a host: it
+sends no Redirect (RFC 4861 section 8.3) and no RA, and nothing implements
+ESP.
+
+Not rules: `Link.Nd.Sender.assigned`, `Link.Nd.Sender.dadInProgress` and
+`Link.Nd.Sender.proxied` are fields of the sender's record (its address
+state), listed because they are propositions. -/
+
 #rfc_coverage (spec := LinkProtoSpec)
   Link.Arp.decode => LinkRfc.arp_decode_rfc
   Link.Arp.bytes => LinkRfc.arp_encode_rfc
@@ -469,7 +511,7 @@ mutant refuses every option, which the theorem rules out for an option
   Link.Nd.SameEnvelope => not covered
   Link.Nd.Valid => LinkRfc.nd_rejects_rfc
   Link.Nd.fixedReservedZero => LinkRfc.nd_fixed_emit_rfc
-  Link.Nd.linkAddrOk => not covered
+  Link.Nd.linkAddrOk => LinkRows.nd_option_link_addr_rfc
   Link.Nd.optionSenderOk => LinkRfc.nd_put_option_rfc
   Link.Nd.Receiver.WellFormed => not covered
   Link.Nd.Sender.WellFormed => not covered
