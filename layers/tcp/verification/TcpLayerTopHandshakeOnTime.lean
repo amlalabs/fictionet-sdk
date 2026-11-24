@@ -45,6 +45,7 @@ def swapCallsEv {M : Type} (a b : Nat) : CallsEv M → CallsEv M
   | .unsentSeg nm p tx more why => .unsentSeg (swapId a b nm) p tx more why
   | .deferred t nm => .deferred t (swapId a b nm)
   | .queueReport nm t r => .queueReport (swapId a b nm) t r
+  | .negativeAdvice nm pair t => .negativeAdvice (swapId a b nm) pair t
   | .pullReport t nm r => .pullReport t (swapId a b nm) r
   | .localSetting t nm => .localSetting t (swapId a b nm)
   | .clockTick t => .clockTick t
@@ -288,7 +289,7 @@ theorem swapCallsEv_own {Secret M : Type}
     exact ⟨by simp [HostCalls.form, swapCallsEv, CallsEv.below, swapHostEv_below_nil a b hb],
            by simp [HostCalls.form, swapCallsEv, CallsEv.above, swapHostEv_above_nil a b ha]⟩
   | flushAbort _ _ | sendReply _ _ _ _ | sendConnReply _ _ _ _ _
-  | deferred _ _ | queueReport _ _ _ | pullReport _ _ _ => exact ⟨rfl, rfl⟩
+  | deferred _ _ | queueReport _ _ _ | negativeAdvice _ _ _ | pullReport _ _ _ => exact ⟨rfl, rfl⟩
   | closedOwe _ _ _ _ => cases hb
   | listenOwe _ _ _ _ _ => cases hb
   | connRstOwe _ _ _ _ _ _ _ => cases hb
@@ -371,6 +372,11 @@ theorem own_hostEv_of_own_tail {Secret M : Type}
                by simpa [HostCalls.form, CallsEv.above] using h2⟩
       · exact ih hrest_own hr
     | queueReport nm tr r =>
+      simp only [toHostLog, List.mem_cons] at hb
+      rcases hb with rfl | hr
+      · exact ⟨rfl, rfl⟩
+      · exact ih hrest_own hr
+    | negativeAdvice nm pair tr =>
       simp only [toHostLog, List.mem_cons] at hb
       rcases hb with rfl | hr
       · exact ⟨rfl, rfl⟩
