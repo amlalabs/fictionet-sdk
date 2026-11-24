@@ -161,7 +161,7 @@ theorem limit_ge (on : responder.Transport) (Q : responder.read.Query) (own : St
   rw [hv]
   have hudp : Dns.udpMaxPayload = 65527 := by unfold Dns.udpMaxPayload; norm_num
   have htcp : Dns.tcpMessageLimit = 65535 := by unfold Dns.tcpMessageLimit; norm_num
-  cases on <;> cases Q.opt <;> simp [hudp, htcp] <;> omega
+  cases on <;> cases Q.opt <;> simp [hudp, htcp]
 
 /-! ## The OPT record -/
 
