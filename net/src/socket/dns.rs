@@ -25,17 +25,18 @@ use core::ops::{Deref, Index};
 use core::task::Waker;
 
 use fictionet_codec::parse::Span;
-use fictionet_codec::{Emit, Parse, SM, Source};
+use fictionet_codec::{Parse, SM, Source};
 use fictionet_core::Time;
 use fictionet_engine_dns::message::{Message as EngineMessage, Octets, Record as EngineRecord};
+use fictionet_engine_dns::query::query_wire;
 use fictionet_engine_dns::{
     Address as EngineAddress, Config as EngineConfig, Dns, EdnsMode, Endpoint as EngineEndpoint,
     Input as EngineInput, Lookup as EngineLookup, Name as EngineName, Output as EngineOutput,
     Question as EngineQuestion, Route as EngineRoute,
 };
 use fictionet_proto_dns::dns_message::{
-    Event, Message as ProtoMessage, Name as ProtoName, Question as ProtoQuestion, ReadMessage,
-    Record as ProtoRecord, Scratch, Section,
+    Event, Message as ProtoMessage, Name as ProtoName, ReadMessage, Record as ProtoRecord, Scratch,
+    Section,
 };
 
 use crate::iface::{Context, IFACE_MAX_ADDR_COUNT};
@@ -114,12 +115,6 @@ const MAX_QUERY_TIMEOUT_MS: u64 = 30_000;
 
 /// DNS Internet class (`IN`, RFC 1035 section 3.2.4).
 const CLASS_IN: u16 = 1;
-
-/// Standard query flags with Recursion Desired (`RD`, RFC 1035 section 4.1.1).
-const FLAGS_RD: u16 = 0x0100;
-
-/// EDNS0 OPT pseudo-record type (RFC 6891 section 6.1.1).
-const TYPE_OPT: u16 = 41;
 
 /// Maximum CNAME chain hops followed inside a single reply (loop guard).
 const MAX_CNAME_HOPS: usize = 16;
@@ -1227,7 +1222,7 @@ impl<'a> Socket<'a> {
                     return false;
                 }
                 let mut wire_buf = [0u8; MAX_DNS_QUERY_WIRE];
-                let Some(len) = encode_query(scratch, *id, question, *opt, &mut wire_buf) else {
+                let Some(len) = query_wire(*id, question, *opt, scratch, &mut wire_buf) else {
                     return false;
                 };
                 tx_queue.push(
@@ -1422,57 +1417,6 @@ const fn push_decoded_record(
     Some(())
 }
 
-/// Encodes an outgoing standard DNS query with `fictionet_proto_dns::dns_message::Message::emitter`.
-fn encode_query(
-    scratch: &mut Scratch,
-    id: u16,
-    question: &EngineQuestion,
-    opt: Option<u16>,
-    out: &mut [u8],
-) -> Option<usize> {
-    let qbytes = question.name.bytes();
-    let qlen = qbytes.len();
-    if qlen == 0 || qlen > DNS_MAX_NAME_SIZE || qbytes[qlen - 1] != 0 {
-        return None;
-    }
-
-    let proto_q = [ProtoQuestion {
-        name: ProtoName {
-            wire: Span {
-                start: 0,
-                end: qlen,
-            },
-        },
-        kind: question.qtype,
-        class: question.qclass,
-    }];
-    let opt_rr = [ProtoRecord {
-        name: ProtoName {
-            wire: Span {
-                start: qlen - 1,
-                end: qlen,
-            },
-        },
-        kind: TYPE_OPT,
-        class: opt.unwrap_or(512),
-        ttl: 0,
-        data: Span::EMPTY,
-    }];
-    let additionals: &[ProtoRecord] = if opt.is_some() { &opt_rr } else { &[] };
-
-    let msg = ProtoMessage {
-        id,
-        flags: FLAGS_RD,
-        questions: &proto_q,
-        answers: &[],
-        authorities: &[],
-        additionals,
-    };
-    let mut emitter = msg.emitter(qbytes, scratch).ok()?;
-    let (written, done) = emitter.emit(out);
-    if done { Some(written) } else { None }
-}
-
 /// Extracts matching A / AAAA addresses from a verified decoded reply,
 /// following in-packet CNAME aliases up to [`MAX_CNAME_HOPS`].
 fn extract_addresses(
@@ -1606,7 +1550,7 @@ fn encode_human_name(
     Ok(pos)
 }
 
-const fn engine_endpoint(addr: IpAddress, port: u16) -> EngineEndpoint {
+pub(crate) const fn engine_endpoint(addr: IpAddress, port: u16) -> EngineEndpoint {
     match addr {
         IpAddress::Ipv4(v4) => {
             let o = v4.octets();
@@ -1624,7 +1568,7 @@ const fn engine_endpoint(addr: IpAddress, port: u16) -> EngineEndpoint {
     }
 }
 
-const fn engine_address(addr: IpAddress) -> EngineAddress {
+pub(crate) const fn engine_address(addr: IpAddress) -> EngineAddress {
     match addr {
         IpAddress::Ipv4(v4) => {
             let o = v4.octets();
@@ -1640,7 +1584,7 @@ const fn engine_address(addr: IpAddress) -> EngineAddress {
     }
 }
 
-const fn ip_from_engine(ep: &EngineEndpoint) -> IpAddress {
+pub(crate) const fn ip_from_engine(ep: &EngineEndpoint) -> IpAddress {
     if ep.wide {
         IpAddress::Ipv6(Ipv6Address::from_octets(ep.addr))
     } else {

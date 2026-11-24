@@ -2,19 +2,24 @@
 //! socket and TCP sockets of a [`SocketSet`] receive.
 //!
 //! The responder is [`fictionet_engine_dns::responder`]. Each reply goes
-//! back the way its query came (RFC 7766 section 5): a datagram to the
-//! endpoint it came from, from the address it came to (RFC 2181 section
-//! 4.1), and on TCP on the same connection, framed (RFC 1035 section
-//! 4.2.2).
+//! back the way its query came (RFC 7766 section 5): a datagram between the
+//! endpoints the responder's `udp_reply` picks (RFC 2181 sections 4.1 and
+//! 4.2: to the endpoint the query came from, from the port it came to and
+//! from the address it came to when that is one of the host's), and on TCP
+//! on the same connection, framed (RFC 1035 section 4.2.2).
 //!
 //! No allocation: every buffer is the caller's.
 
+use fictionet_engine_dns::Address as EngineAddress;
 use fictionet_engine_dns::responder::stream::serve;
+use fictionet_engine_dns::responder::udp::udp_reply;
 use fictionet_engine_dns::responder::{Ask, Memory, Outcome, Server, Transport};
 
-use crate::iface::{SocketHandle, SocketSet};
+use crate::iface::{IFACE_MAX_ADDR_COUNT, SocketHandle, SocketSet};
 use crate::phy::PacketMeta;
+use crate::socket::dns::{engine_address, engine_endpoint, ip_from_engine};
 use crate::socket::{tcp, udp};
+use crate::wire::{IpAddress, IpCidr, IpEndpoint};
 
 /// One TCP socket the server answers on, with the stream octets it has
 /// read and not yet taken: room for a whole frame is 65,537 octets.
@@ -69,15 +74,17 @@ pub struct DnsServer<'b, M: Memory> {
 }
 
 impl<M: Memory> DnsServer<'_, M> {
-    /// Answers what the sockets have received.
+    /// Answers what the sockets have received. `addresses` are the host's
+    /// (`Interface::ip_addrs`): a datagram's reply is sent from one of them.
     pub fn poll(
         &mut self,
+        addresses: &[IpCidr],
         sockets: &mut SocketSet<'_>,
         buffers: &mut Buffers<'_>,
         ask: Ask,
     ) -> Polled {
         let mut replies = 0;
-        match self.poll_udp(sockets, buffers, ask) {
+        match self.poll_udp(addresses, sockets, buffers, ask) {
             Polled::Done { replies: n } => replies += n,
             missing @ Polled::Missing { .. } => return missing,
         }
@@ -95,11 +102,22 @@ impl<M: Memory> DnsServer<'_, M> {
     /// Each datagram received: its reply sent to where it came from.
     fn poll_udp(
         &mut self,
+        addresses: &[IpCidr],
         sockets: &mut SocketSet<'_>,
         buffers: &mut Buffers<'_>,
         ask: Ask,
     ) -> Polled {
+        let mut own = [EngineAddress::ZERO; IFACE_MAX_ADDR_COUNT];
+        let mut owned = 0;
+        for cidr in addresses {
+            let addr = cidr.address();
+            if (owned < own.len()) & !addr.is_unspecified() {
+                own[owned] = engine_address(addr);
+                owned += 1;
+            }
+        }
         let socket = sockets.get_mut::<udp::Socket<'_>>(self.udp);
+        let port = socket.endpoint().port;
         let mut replies = 0;
         while socket.can_recv() {
             let Ok((size, meta)) = socket.peek_slice(buffers.datagram) else {
@@ -115,15 +133,26 @@ impl<M: Memory> DnsServer<'_, M> {
                 Outcome::Missing { length } => return Polled::Missing { length },
                 Outcome::Dropped => {}
                 Outcome::Reply { length } => {
-                    let back = udp::UdpMetadata {
-                        endpoint: meta.endpoint,
-                        local_address: meta.local_address,
-                        meta: PacketMeta::default(),
+                    let to = match meta.local_address {
+                        Some(addr) => addr,
+                        None => unspecified_like(meta.endpoint.addr),
                     };
-                    if socket.send_slice(&buffers.reply[..length], back).is_err() {
-                        break;
+                    let local = engine_endpoint(to, port);
+                    let remote = engine_endpoint(meta.endpoint.addr, meta.endpoint.port);
+                    if let Some(route) = udp_reply(local, remote, &own[..owned]) {
+                        let back = udp::UdpMetadata {
+                            endpoint: IpEndpoint::new(
+                                ip_from_engine(&route.remote),
+                                route.remote.port,
+                            ),
+                            local_address: Some(ip_from_engine(&route.local)),
+                            meta: PacketMeta::default(),
+                        };
+                        if socket.send_slice(&buffers.reply[..length], back).is_err() {
+                            break;
+                        }
+                        replies += 1;
                     }
-                    replies += 1;
                 }
             }
             let _ = socket.recv_slice(buffers.datagram);
@@ -184,5 +213,13 @@ impl<M: Memory> DnsServer<'_, M> {
         Polled::Done {
             replies: usize::from(served.written > 0),
         }
+    }
+}
+
+/// The unspecified address of `addr`'s family.
+const fn unspecified_like(addr: IpAddress) -> IpAddress {
+    match addr {
+        IpAddress::Ipv4(_) => IpAddress::v4(0, 0, 0, 0),
+        IpAddress::Ipv6(_) => IpAddress::v6(0, 0, 0, 0, 0, 0, 0, 0),
     }
 }
