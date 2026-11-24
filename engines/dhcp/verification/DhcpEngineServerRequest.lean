@@ -10,7 +10,8 @@ the datagram, keeps the invariant and the clock and makes a step
 `Dhcp.ServerStepOk` allows (RFC 2131 sections 3.1, 3.2 and 4.3.2): a
 request naming another server is silent and changes no lease; an
 INIT-REBOOT client the server has no record of, on its correct subnet,
-gets no reply; a DHCPNAK changes no lease; a DHCPACK commits the binding
+gets no reply; a DHCPNAK changes no lease, and follows a DHCPACK that could not be
+built when the client's notion is wrong; a DHCPACK commits the binding
 (`AckCommits`). Its replies meet `ServerReplyOk` through `GrantContract`
 and `NakContract`, and RFC 2131's SHOULDs on a reply (`Holds`): a DHCPACK to
 a SELECTING request answers the offer held for the client with the
@@ -40,24 +41,35 @@ def tailOf (s : server.Server M B O D J) (request : server.request.Request) (int
     match o1 with
     | none => ok (server.Outcome.Silent, s, out)
     | some k =>
-      let b ← server.acknowledge.Server.may_acknowledge inst s p key k request.header.xid
-      if b
+      let b0 ← server.request.Request.identified request
+      if b0
       then
-        let (o2, self1, out1) ← server.acknowledge.Server.acknowledge inst s request p key k out
-        match o2 with
-        | none => ok (server.Outcome.Silent, self1, out1)
-        | some outcome => ok (outcome, self1, out1)
-      else
-        let b1 ← server.acknowledge.Server.should_nak inst s p key k
-        if b1
+        let b ← server.acknowledge.Server.may_acknowledge inst s p key k request.header.xid
+        if b
         then
-          let (outcome, out1) ← server.acknowledge.Server.nak inst s request p out
-          ok (outcome, s, out1)
-        else ok (server.Outcome.Silent, s, out)
+          let (o2, self1, out1) ←
+            server.acknowledge.Server.acknowledge inst s request p key k out
+          match o2 with
+          | none =>
+            let b2 ← server.acknowledge.Server.should_nak inst self1 p key k
+            if b2
+            then
+              let (outcome, out2) ← server.acknowledge.Server.nak inst self1 request p out1
+              ok (outcome, self1, out2)
+            else ok (server.Outcome.Silent, self1, out1)
+          | some outcome => ok (outcome, self1, out1)
+        else
+          let b1 ← server.acknowledge.Server.should_nak inst s p key k
+          if b1
+          then
+            let (outcome, out1) ← server.acknowledge.Server.nak inst s request p out
+            ok (outcome, s, out1)
+          else ok (server.Outcome.Silent, s, out)
+      else ok (server.Outcome.Silent, s, out)
 
 /-- What the answer to a DHCPREQUEST on the client's pool is: silence that
-changes nothing, a DHCPNAK that changes nothing, or a DHCPACK that
-commits; an INIT-REBOOT client gets an answer only when the server has
+changes nothing (for a request that names no client too), a DHCPNAK that
+changes nothing, or a DHCPACK that commits; an INIT-REBOOT client gets an answer only when the server has
 its binding or it is off its subnet. -/
 def TailOk (s : server.Server M B O D J) (m : Dhcp.Message) (rx : Dhcp.IPv4)
     (o : server.Outcome) (s' : server.Server M B O D J) (out' : Slice U8) : Prop :=
@@ -105,13 +117,33 @@ theorem may_ack_selecting (s : server.Server M B O D J) (pool : Usize) (key : se
   rw [index_of s.config.pools pool _ (List.getElem?_eq_getElem hp), bind_ok] at h
   simp only at h
   obtain ⟨b, -, h⟩ := bind_eq_ok.1 h
-  obtain ⟨b1, -, h⟩ := bind_eq_ok.1 h
-  split at h
-  · obtain ⟨o, ho, h⟩ := bind_eq_ok.1 h
-    cases o with
-    | none => simp at h
-    | some o => exact ⟨o, ho⟩
-  · simp at h
+  cases b with
+  | false => simp at h
+  | true =>
+  simp only [↓reduceIte] at h
+  obtain ⟨row, -, h⟩ := bind_eq_ok.1 h
+  obtain ⟨kv, -, h⟩ := bind_eq_ok.1 h
+  have hans : ∀ c : Bool, (if c then (do
+        let o2 ← server.acknowledge.Server.answered inst s pool key (.Selecting q a) xid
+        match o2 with
+        | none => ok false
+        | some _ => ok true) else ok false) = ok true →
+      ∃ o, server.acknowledge.Server.answered inst s pool key (.Selecting q a) xid =
+        ok (some o) := by
+    intro c hc
+    split at hc
+    · obtain ⟨o, ho, hc⟩ := bind_eq_ok.1 hc
+      cases o with
+      | none => simp at hc
+      | some o => exact ⟨o, ho⟩
+    · simp at hc
+  cases kv with
+  | none =>
+    obtain ⟨b1, -, h⟩ := bind_eq_ok.1 h
+    exact hans _ h
+  | some _ =>
+    obtain ⟨b1, -, h⟩ := bind_eq_ok.1 h
+    exact hans _ h
 
 theorem tail_spec (hg : GrantContract) (hn : NakContract inst) (laws : Laws inst)
     (s : server.Server M B O D J) (hI : Inv inst s.config s) (r : server.request.Request)
@@ -184,6 +216,53 @@ theorem tail_spec (hg : GrantContract) (hn : NakContract inst) (laws : Laws inst
         subst hj
         obtain ⟨_, b, _, _, hdb⟩ := hfsome j rfl
         exact ⟨_, by rw [hkey]; exact hdb⟩
+      -- no DHCPACK to give: a DHCPNAK when the notion of the client is wrong, else silence
+      have nakcase : ∀ (outx : Slice U8), 548 ≤ outx.val.length →
+          (do
+            let b1 ← server.acknowledge.Server.should_nak inst s pool key k
+            if b1
+            then
+              let (outcome, out1) ← server.acknowledge.Server.nak inst s r pool outx
+              ok (outcome, s, out1)
+            else ok (server.Outcome.Silent, s, outx) : Result _) = ok (o, s', out') →
+          TailOk inst s m (ip iface) o s' out' := by
+        intro outx hroomx h
+        have hRPx : ReplyPremises s.config pool key r jsl m (ip iface) outx :=
+          { hRP with room := hroomx }
+        obtain ⟨b1, hb1, h⟩ := bind_eq_ok.1 h
+        cases b1 with
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at h
+          exact Or.inl ⟨h.1.symm, h.2.1.symm⟩
+        | true =>
+          simp only [↓reduceIte] at h
+          obtain ⟨⟨o3, out1⟩, hnak, h⟩ := bind_eq_ok.1 h
+          have h' : (ok (o3, s, out1) : Result _) = ok (o, s', out') := h
+          simp only [ok.injEq, Prod.mk.injEq] at h'
+          obtain ⟨h1, h2, h3⟩ := h'
+          subst h1 h2 h3
+          rcases hn s pool key r jsl m (ip iface) (dbOf inst s) outx o3 out1 hjsl hRPx htype hnak with
+            hsil | ⟨len, dest, ho3, hfacts, h56⟩
+          · exact Or.inl ⟨hsil, rfl⟩
+          · refine Or.inr (Or.inl ⟨rfl, ⟨len, dest, ho3, hfacts, h56⟩, ?_⟩)
+            intro hir hnone hon
+            obtain ⟨a, hka, hreq⟩ := hreboot hir
+            subst hka
+            rcases should_nak_reboot inst s pool key a hp hb1 with hoff | ⟨j, hj⟩
+            · rw [List.getElem?_eq_getElem hp] at hpp
+              cases hpp
+              exact off_subnet s.config hsf pool _ (List.getElem?_eq_getElem hp) _ hnet a hoff
+                (hon _ hreq)
+            · obtain ⟨b, hb⟩ := hbound j hj
+              rw [hnone] at hb
+              cases hb
+      obtain ⟨bi, hbi, h⟩ := bind_eq_ok.1 h
+      cases bi with
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at h
+        exact Or.inl ⟨h.1.symm, h.2.1.symm⟩
+      | true =>
+      simp only [↓reduceIte] at h
       obtain ⟨b, hb, h⟩ := bind_eq_ok.1 h
       cases b with
       | true =>
@@ -202,19 +281,18 @@ theorem tail_spec (hg : GrantContract) (hn : NakContract inst) (laws : Laws inst
             rw [hks.1] at hsv
             unfold AddrRel at hsv
             simp [Dhcp.Message.has, hsv.1] at h54
-        have hans : ∀ q a, k = .Selecting q a → ∃ o,
-            server.acknowledge.Server.answered inst s pool key k r.header.xid = ok (some o) := by
+        have hans : ∀ q a, k = .Selecting q a →
+            ∃ o, server.acknowledge.Server.answered inst s pool key k r.header.xid = ok (some o) := by
           intro q a hq
           subst hq
           exact may_ack_selecting inst s pool key q a r.header.xid hp hb
         rcases acknowledge_spec inst hg hn laws s hI r m (ip iface) pool p hpp hnet key out jsl hjsl
-          hRP htype k hko hk54 hans o2 s1 out1 hack with ⟨ho2, hs1⟩ | ⟨oc, hoc, hdone⟩ |
+          hRP htype k hko hk54 hans o2 s1 out1 hack with ⟨ho2, hs1, hlen1⟩ | ⟨oc, hoc, hdone⟩ |
             ⟨oc, hoc, hs1, h54, hnak⟩
-        · subst ho2
+        · -- the DHCPACK could not be built: the request falls through to the DHCPNAK test
+          subst ho2
           rw [hs1] at h
-          have h' : (ok (server.Outcome.Silent, s, out1) : Result _) = ok (o, s', out') := h
-          simp only [ok.injEq, Prod.mk.injEq] at h'
-          exact Or.inl ⟨h'.1.symm, h'.2.1.symm⟩
+          exact nakcase out1 (by rw [hlen1]; exact hroom) h
         · subst hoc
           have h' : (ok (oc, s1, out1) : Result _) = ok (o, s', out') := h
           simp only [ok.injEq, Prod.mk.injEq] at h'
@@ -239,33 +317,7 @@ theorem tail_spec (hg : GrantContract) (hn : NakContract inst) (laws : Laws inst
             simp [Dhcp.Message.isInitRebootRequest, h54] at hir
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte] at h
-        obtain ⟨b1, hb1, h⟩ := bind_eq_ok.1 h
-        cases b1 with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at h
-          exact Or.inl ⟨h.1.symm, h.2.1.symm⟩
-        | true =>
-          simp only [↓reduceIte] at h
-          obtain ⟨⟨o3, out1⟩, hnak, h⟩ := bind_eq_ok.1 h
-          have h' : (ok (o3, s, out1) : Result _) = ok (o, s', out') := h
-          simp only [ok.injEq, Prod.mk.injEq] at h'
-          obtain ⟨h1, h2, h3⟩ := h'
-          subst h1 h2 h3
-          rcases hn s pool key r jsl m (ip iface) (dbOf inst s) out o3 out1 hjsl hRP htype hnak with
-            hsil | ⟨len, dest, ho3, hfacts, h56⟩
-          · exact Or.inl ⟨hsil, rfl⟩
-          · refine Or.inr (Or.inl ⟨rfl, ⟨len, dest, ho3, hfacts, h56⟩, ?_⟩)
-            intro hir hnone hon
-            obtain ⟨a, hka, hreq⟩ := hreboot hir
-            subst hka
-            rcases should_nak_reboot inst s pool key a hp hb1 with hoff | ⟨j, hj⟩
-            · rw [List.getElem?_eq_getElem hp] at hpp
-              cases hpp
-              exact off_subnet s.config hsf pool _ (List.getElem?_eq_getElem hp) _ hnet a hoff
-                (hon _ hreq)
-            · obtain ⟨b, hb⟩ := hbound j hj
-              rw [hnone] at hb
-              cases hb
+        exact nakcase out hroom h
 
 /-! ## The spec's step -/
 

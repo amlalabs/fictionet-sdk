@@ -2910,7 +2910,7 @@ fn cover<B: AsRef<[u8]>>(
 /// addresses are used for IP multicasting [IP:4], while Class E addresses
 /// are reserved for experimental use." So 0/8, 127/8 and 224/3 (which
 /// holds 255.255.255.255) are refused.
-fn host_address(a: u32) -> bool {
+pub(crate) fn host_address(a: u32) -> bool {
     let first = a >> 24;
     (first != 0) & (first != 127) & ((a >> 28) < 14)
 }
@@ -2948,7 +2948,8 @@ fn reserved_network(a: u32, mask: u32) -> bool {
 /// The mask of the address's class (`unsubnettedMask`): a host given no
 /// address mask will "use an unsubnetted mask" (RFC 1122 section 3.2.2.9).
 /// Class D and E addresses have none; they are not host addresses.
-fn unsubnetted_mask(a: u32) -> u32 {
+#[must_use]
+pub fn unsubnetted_mask(a: u32) -> u32 {
     if a < 0x8000_0000 {
         0xFF00_0000
     } else if a < 0xC000_0000 {

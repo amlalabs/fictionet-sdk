@@ -6,6 +6,7 @@ public import FictionetEngineDhcp.Groups.server_Link
 public import FictionetEngineDhcp.Groups.server_Key
 public import FictionetEngineDhcp.Groups.server_LeaseState
 public import FictionetEngineDhcp.Groups.server_request_Octets
+public import FictionetEngineDhcp.Groups.server_request_Octets_value
 public import FictionetEngineDhcp.Groups.server_receive_net_of
 public import FictionetEngineDhcp.Groups.server_config_on_pool
 public import FictionetEngineDhcp.Groups.server_reply_Answer
@@ -15,7 +16,8 @@ public import FictionetEngineDhcp.Groups.server_table_same_kind
 public import FictionetEngineDhcp.Groups.server_receive_in_range
 public import FictionetEngineDhcp.Groups.server_table_binding_for_loop
 public import FictionetEngineDhcp.Groups.server_PARAMS_MAX
-public import FictionetEngineDhcp.Groups.server_receive_free_address_loop
+public import FictionetEngineDhcp.Groups.server_table_inactive_row_loop
+public import FictionetEngineDhcp.Groups.server_receive_on_record_loop
 public import FictionetEngineDhcp.Groups.server_receive_Server_offer_duration
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -144,52 +146,63 @@ def server.receive.Server.discover
     if request.client_id.length > self.config.client_id_bytes_max
     then ok (server.Outcome.Silent, self, out)
     else
-      let s ←
-        MemoryInst.coreconvertAsRefSelf_JoinedSliceU8Inst.as_ref
-          self.arenas.joined
-      let key ← server.request.Request.key request s
-      let row ← server.receive.Server.binding_of MemoryInst self p key
-      let o1 ← server.request.Address.valid request.requested
-      let o2 ←
-        server.receive.Server.offer_address MemoryInst self p key row o1
-      match o2 with
-      | none => ok (server.Outcome.Silent, self, out)
-      | some a =>
-        let b ← server.receive.Server.grantable MemoryInst self p key row a
-        if b
-        then
-          let lease ←
-            server.receive.Server.offer_duration MemoryInst self request row
-          let params ← server.receive.Server.params_of MemoryInst self row
-          let (o3, out1) ←
-            server.receive.grant
-              {
-                config := self.config,
-                pool := p,
-                key,
-                request,
-                joined := s,
-                binding := params
-              } server.reply.Answer.Offer a lease out
+      let b ← server.request.Request.identified request
+      if b
+      then
+        let s ←
+          MemoryInst.coreconvertAsRefSelf_JoinedSliceU8Inst.as_ref
+            self.arenas.joined
+        let key ← server.request.Request.key request s
+        let row ← server.receive.Server.binding_of MemoryInst self p key
+        let o1 ← server.acknowledge.Server.slot MemoryInst self row
+        match o1 with
+        | none => ok (server.Outcome.Silent, self, out)
+        | some _ =>
+          let o2 ← server.request.Address.valid request.requested
+          let o3 ←
+            server.receive.Server.offer_address MemoryInst self p key row o2
           match o3 with
-          | none => ok (server.Outcome.Silent, self, out1)
-          | some r =>
-            let (length, dest, given) := r
-            let i1 ← self.now_ms + self.config.offer_hold_ms
-            let (b1, self1) ←
-              server.receive.Server.hold MemoryInst self
-                {
-                  pool := p,
-                  key,
-                  address := a,
-                  xid := request.header.xid,
-                  lease,
-                  params := given,
-                  held_until_ms := i1
-                }
+          | none => ok (server.Outcome.Silent, self, out)
+          | some a =>
+            let b1 ←
+              server.receive.Server.grantable MemoryInst self p key row a
             if b1
-            then ok (server.Outcome.Reply length dest, self1, out1)
-            else ok (server.Outcome.Silent, self1, out1)
-        else ok (server.Outcome.Silent, self, out)
+            then
+              let lease ←
+                server.receive.Server.offer_duration MemoryInst self request
+                  row
+              let params ←
+                server.receive.Server.params_of MemoryInst self row
+              let (o4, out1) ←
+                server.receive.grant
+                  {
+                    config := self.config,
+                    pool := p,
+                    key,
+                    request,
+                    joined := s,
+                    binding := params
+                  } server.reply.Answer.Offer a lease out
+              match o4 with
+              | none => ok (server.Outcome.Silent, self, out1)
+              | some r =>
+                let (length, dest, given) := r
+                let i1 ← self.now_ms + self.config.offer_hold_ms
+                let (b2, self1) ←
+                  server.receive.Server.hold MemoryInst self
+                    {
+                      pool := p,
+                      key,
+                      address := a,
+                      xid := request.header.xid,
+                      lease,
+                      params := given,
+                      held_until_ms := i1
+                    }
+                if b2
+                then ok (server.Outcome.Reply length dest, self1, out1)
+                else ok (server.Outcome.Silent, self1, out1)
+            else ok (server.Outcome.Silent, self, out)
+      else ok (server.Outcome.Silent, self, out)
 
 end fictionet_engine_dhcp

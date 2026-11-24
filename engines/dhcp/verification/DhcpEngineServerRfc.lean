@@ -95,9 +95,9 @@ scoped notation "srvCfg " c:max =>
      understandsClass := fun cls =>
        (c).classes.val.any (fun r : server.config.ClassParam => srvSpan (c).values.val r.class == cls)
      understandsVendor := fun _ => false
-     canUnicast := fun _ _ =>
+     canUnicast := fun _ hw =>
        match (c).unicast with
-       | server.config.Unicast.Possible => true
+       | server.config.Unicast.Possible => hw.length == 6
        | server.config.Unicast.Impossible => false
      defaultLease := srvDur (c).default_lease
      authority := fun a => ∃ p, srvPoolAt (c).pools.val a = some p ∧
