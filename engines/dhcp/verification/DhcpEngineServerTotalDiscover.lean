@@ -188,18 +188,11 @@ theorem offer_address_total (laws : Laws inst) (config : server.config.Config)
           · exact ⟨_, hfa⟩)
 
 theorem hold_total (laws : Laws inst) (config : server.config.Config)
-    (s : server.Server M B O D J) (inv : Inv inst config s) (p : Usize) (key : server.Key)
-    (hk : key.length.val ≤ 255) (a : U32) :
-    ∃ s', server.receive.Server.hold inst s p key a = ok s' := by
+    (s : server.Server M B O D J) (inv : Inv inst config s) (offer : server.Offer)
+    (hk : offer.key.length.val ≤ 255) :
+    ∃ r, server.receive.Server.hold inst s offer = ok r := by
   unfold server.receive.Server.hold
-  have hcfg := inv.cfg
-  have hset := DhcpServerSound.sound_settings config inv.sound
-  obtain ⟨i, hi, -⟩ := Library.ok_of_spec
-    (U64.add_spec (x := s.now_ms) (y := s.config.offer_hold_ms) (by
-      have := inv.now; have := hset.offerHold; rw [hcfg]; scalar_tac))
-  rw [hi, bind_ok]
   obtain ⟨so, back, href, hmut, -⟩ := laws.offers s.arenas.offers
-  rw [hmut, DhcpServerDraft.bind_ok₂]
   have hview : viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst s.arenas.offers = so.val := by
     simp [viewOf, href]
   have hrows : ∀ o ∈ so.val.take s.offers_len.val, o.key.length.val ≤ 255 := by
@@ -207,11 +200,9 @@ theorem hold_total (laws : Laws inst) (config : server.config.Config)
     apply (inv.offers o _).key
     simp only [offersOf, hview]
     exact ho
-  obtain ⟨n, rows', ht, -⟩ := DhcpServerOfferD.hold_table_spec so s.offers_len
-    { pool := p, key := key, address := a, held_until_ms := i }
+  obtain ⟨res, rows', ht, -⟩ := DhcpServerOfferD.hold_table_spec so s.offers_len offer
     (by rw [← hview]; exact inv.olen) hrows hk
-  rw [ht, DhcpServerDraft.bind_ok₂]
-  exact ⟨_, rfl⟩
+  cases res <;> simp [hmut, ht]
 
 /-- DHCPDISCOVER returns from every invariant state. -/
 theorem discover_total (config : server.config.Config) (s : server.Server M B O D J)
@@ -273,8 +264,13 @@ theorem discover_total (config : server.config.Config) (s : server.Server M B O 
         | none => exact ⟨_, rfl⟩
         | some res3 =>
           obtain ⟨len, dest, params⟩ := res3
-          obtain ⟨s1, hh⟩ := hold_total inst laws config s inv p key hklen a
-          simp only [hh, bind_ok]
-          exact ⟨_, rfl⟩
+          have hset := DhcpServerSound.sound_settings config inv.sound
+          obtain ⟨i, hi, -⟩ := Library.ok_of_spec
+            (U64.add_spec (x := s.now_ms) (y := s.config.offer_hold_ms) (by
+              have := inv.now; have := hset.offerHold; rw [hcfg]; scalar_tac))
+          obtain ⟨⟨b1, s1⟩, hh⟩ := hold_total inst laws config s inv
+            { pool := p, key := key, address := a, xid := r.header.xid, lease := lease,
+              params := params, held_until_ms := i } hklen
+          cases b1 <;> simp [hi, hh]
 
 end DhcpServerTotalDiscover

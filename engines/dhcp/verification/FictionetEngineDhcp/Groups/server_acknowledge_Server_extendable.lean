@@ -18,6 +18,7 @@ public import FictionetEngineDhcp.Groups.server_receive_Server_now_s
 public import FictionetEngineDhcp.Groups.server_receive_in_range
 public import FictionetEngineDhcp.Groups.server_table_binding_for_loop
 public import FictionetEngineDhcp.Groups.server_receive_authority
+public import FictionetEngineDhcp.Groups.server_table_is_offer
 public import FictionetEngineDhcp.Groups.server_table_drop_key_offers_loop
 public import FictionetEngineDhcp.Groups.server_acknowledge_Server_should_nak
 public import FictionetEngineDhcp.Groups.server_table_held_for_other
@@ -73,7 +74,7 @@ def server.acknowledge.Server.may_acknowledge
   Clause0_Joined)
   (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined
   Clause0_Joined) (pool : Std.Usize) (key : server.Key)
-  (kind : server.receive.RequestKind) :
+  (kind : server.receive.RequestKind) (xid : Std.U32) :
   Result Bool
   := do
   let p ← Slice.index_usize self.config.pools pool
@@ -81,7 +82,14 @@ def server.acknowledge.Server.may_acknowledge
   | server.receive.RequestKind.Selecting _ a =>
     let b ← server.receive.in_range p a
     let b1 ← server.receive.Server.available MemoryInst self pool key a
-    ok (b && b1)
+    if b && b1
+    then
+      let o ←
+        server.acknowledge.Server.answered MemoryInst self pool key kind xid
+      match o with
+      | none => ok false
+      | some _ => ok true
+    else ok false
   | server.receive.RequestKind.Rebooting a =>
     let b ← server.config.on_pool p a
     if b
@@ -138,11 +146,12 @@ def server.acknowledge.Server.request
         | some k =>
           let b ←
             server.acknowledge.Server.may_acknowledge MemoryInst self p key k
+              request.header.xid
           if b
           then
             let (o2, self1, out1) ←
               server.acknowledge.Server.acknowledge MemoryInst self request p
-                key out
+                key k out
             match o2 with
             | none => ok (server.Outcome.Silent, self1, out1)
             | some outcome => ok (outcome, self1, out1)
@@ -171,11 +180,12 @@ def server.acknowledge.Server.request
           | some k =>
             let b1 ←
               server.acknowledge.Server.may_acknowledge MemoryInst self p key k
+                request.header.xid
             if b1
             then
               let (o2, self1, out1) ←
                 server.acknowledge.Server.acknowledge MemoryInst self request p
-                  key out
+                  key k out
               match o2 with
               | none => ok (server.Outcome.Silent, self1, out1)
               | some outcome => ok (outcome, self1, out1)

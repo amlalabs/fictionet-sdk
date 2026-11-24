@@ -271,7 +271,7 @@ theorem link_starts_net_default :
         first | exact absurd he_ab List.not_mem_nil | (have h := List.mem_singleton.mp he_ab; cases h)
     | _ =>
       first | exact absurd he_ab List.not_mem_nil | (have h := List.mem_singleton.mp he_ab; cases h))
-  (pin := 10057884117872589905)
+  (pin := 17568666005377177024)
 
 #print axioms link_starts_net_default
 #print axioms LinkLayerNdBridge.link_meets_rfc
@@ -413,4 +413,31 @@ def waiting : nd.Entry := ⟨.Incomplete, Array.repeat 6#usize 0#u8, .No⟩
   Link.Arp.RequestSpacing => not covered
   Link.Arp.FlushOk => not covered
 
+/-! The envelope rules (`LinkProtoSpec`), moved out of the link codec's list on
+2026-11-24 when the link spec was split (`protocols/link/verification/Acceptance.lean`
+gives each one's reason). `link_meets_rfc` reaches the first five through
+`core/verification/rfc-form/RfcFormLinkCalls.lean`, which this test does not
+unfold, so none is covered here: `EncodesInEthernet`, `EthFrameOk` and
+`Ipv6PacketMatches` by every NA, NS and RS the layer sends
+(`LinkLayerProgress.build_*_encodes`, `LinkLayerNdWire.sender_wellFormed`),
+`Ipv6Encodes` by IP's IPv6 sends, `ReceivesInEthernet` through
+`LinkLayerReceive.lean`. `Recommended` (the sender's SHOULDs) has no theorem
+yet. `ProtectedRedirectMaximal` and `SameEnvelope` are about a Redirect under
+ESP, which the layer never sends. -/
+#rfc_coverage (spec := LinkProtoSpec)
+  Link.Nd.EncodesInEthernet => not covered
+  Link.Nd.EthFrameOk => not covered
+  Link.Nd.Ipv6PacketMatches => not covered
+  Link.Nd.Ipv6Encodes => not covered
+  Link.Nd.ReceivesInEthernet => not covered
+  Link.Nd.Recommended => not covered
+  Link.Nd.ProtectedRedirectMaximal => not covered
+  Link.Nd.SameEnvelope => not covered
+
 end LinkNdAcceptance
+
+/-! The report of checks C5, C6, C7 and of the readings' configuration (B3, E):
+`#stack_shape_report` (`RfcAcceptance.lean`, "The shape report";
+`crm/ideas/spec-hole-classes-sweep-20261124.md`). Report only: it prints its
+findings and fails no build, so it has no `#guard_msgs`. -/
+#stack_shape_report LinkLayerNdBridge.link_meets_rfc

@@ -101,7 +101,7 @@ theorem nak_contract {M B O D J : Type} (inst : server.Memory M B O D J) :
   refine ⟨len, dst, rfl, ?_⟩
   -- the encoding
   have hnd : ((itemsOf d2).map Prod.fst).Nodup := by rw [hitems]; exact nakItems_nodup r j.val w
-  obtain ⟨hn548, hnle, hconf, hbo⟩ :=
+  obtain ⟨hn548, hnle, hconf, hbo, -⟩ :=
     encode_spec s.config r j .Nak fx d2 out len d3 out1 hok2 hnd hp.room hreq.prlIn hfxs.1 henc
   set b := octs (out1.val.take len.val) with hb
   set mm := replyMsg fx (snameOf s.config .Nak) (fileOf s.config .Nak) (itemsOf d2) with hmm
@@ -142,7 +142,13 @@ theorem nak_contract {M B O D J : Type} (inst : server.Memory M B O D J) :
   change mm.broadcast = _ at hbr
   simp only [isAck, isNak, Bool.false_eq_true, ↓reduceIte, true_and] at hci hsi hbr
   have hyi' : mm.yiaddr = 0 := by rw [hyi]; rfl
-  refine ⟨hnle, by rw [hmsg, hmt]; rfl, ?_⟩
+  refine ⟨⟨hnle, by rw [hmsg, hmt]; rfl, ?_⟩, ?h56⟩
+  case h56 =>
+    have h56 : mm.opts 56 = some (octs (msgText .Nak)) := by
+      rw [hopts, ← oct56]
+      exact optsOf_unique _ 56#u8 _ (by simp [nakItems, closingItems]) (nakItems_nodup r j.val w)
+    rw [hmsg]
+    simp [Dhcp.Message.has, h56]
   unfold Dhcp.ServerReplyOk
   dsimp only
   rw [hmsg]

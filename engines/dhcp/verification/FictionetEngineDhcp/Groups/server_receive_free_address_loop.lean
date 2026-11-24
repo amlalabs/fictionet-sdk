@@ -9,7 +9,7 @@ public import FictionetEngineDhcp.Groups.server_config_on_pool
 public import FictionetEngineDhcp.Groups.server_receive_Server_row
 public import FictionetEngineDhcp.Groups.server_table_active
 public import FictionetEngineDhcp.Groups.server_receive_Tables
-public import FictionetEngineDhcp.Groups.server_table_same_octets_loop
+public import FictionetEngineDhcp.Groups.server_table_same_kind
 public import FictionetEngineDhcp.Groups.server_receive_Server_now_s
 public import FictionetEngineDhcp.Groups.server_receive_in_range
 public import FictionetEngineDhcp.Groups.server_table_held_for_other
