@@ -16,7 +16,7 @@ use fictionet_proto_dhcp::dhcp;
 use super::config::{Authority, Config, LeaseRequests, Pool, on_pool, pool_of};
 use super::reply::{self, Answer, duration_octets};
 use super::request::{Address, Request};
-use super::select::{self, Context, Draft, config_param};
+use super::select::{self, Context, Draft, Timer, config_param};
 use super::table::{self, active, binding_for, bound_elsewhere, declined_row, offered_elsewhere};
 use super::{
     Binding, Key, Memory, Offer, Outcome, PARAM_BYTES_MAX, PARAMS_MAX, Params, Server, Stored,
@@ -303,6 +303,118 @@ fn recorded(draft: &Draft) -> Option<Params> {
     Some(params)
 }
 
+/// A duration in eighths of a second, `None` for infinity
+/// (`Duration.scale 8`).
+const fn eighths(d: Duration) -> Option<u64> {
+    match d {
+        Duration::Seconds(n) => Some(8 * n as u64),
+        Duration::Infinity => None,
+    }
+}
+
+/// `durBefore` on eighths, `None` being infinity.
+const fn before(a: Option<u64>, b: Option<u64>) -> bool {
+    match a {
+        None => false,
+        Some(x) => match b {
+            None => true,
+            Some(y) => x < y,
+        },
+    }
+}
+
+/// `ServerTimesMust` of a reply carrying lease `lease` and the timers `t1`
+/// and `t2` (RFC 2131 section 4.4.5): T1, by default half the lease,
+/// before T2, by default seven eighths of it, before the lease ends; or an
+/// infinite lease whose timers are infinite.
+pub(super) const fn times_ok(lease: Duration, t1: Option<Duration>, t2: Option<Duration>) -> bool {
+    let l = eighths(lease);
+    let e1 = match t1 {
+        Some(d) => eighths(d),
+        None => match l {
+            Some(x) => Some(x / 2),
+            None => None,
+        },
+    };
+    let e2 = match t2 {
+        Some(d) => eighths(d),
+        None => match l {
+            Some(x) => Some(x / 8 * 7),
+            None => None,
+        },
+    };
+    if before(e1, e2) & before(e2, l) {
+        return true;
+    }
+    match l {
+        Some(_) => false,
+        None => matches!(e1, None) & matches!(e2, None),
+    }
+}
+
+/// The rank of carrying the timers `carry1` and `carry2` of `a` and `b`
+/// (`ServerParamsMust`): selected values the client requested first, then
+/// all selected values, then (for the RFC's SHOULD) the timers carried.
+fn rank(a: Timer, b: Timer, carry1: bool, carry2: bool) -> u32 {
+    let mut r = 0;
+    if carry1 & a.selected {
+        r += if a.requested { 100 } else { 10 };
+    }
+    if carry2 & b.selected {
+        r += if b.requested { 100 } else { 10 };
+    }
+    if carry1 {
+        r += 1;
+    }
+    if carry2 {
+        r += 1;
+    }
+    r
+}
+
+/// Whether carrying `carry1` of `a` and `carry2` of `b` is possible and
+/// meets `ServerTimesMust` with `lease`.
+fn timers_fit(lease: Duration, a: Timer, b: Timer, carry1: bool, carry2: bool) -> bool {
+    if carry1 & matches!(a.value, None) {
+        return false;
+    }
+    if carry2 & matches!(b.value, None) {
+        return false;
+    }
+    let t1 = if carry1 { a.value } else { None };
+    let t2 = if carry2 { b.value } else { None };
+    times_ok(lease, t1, t2)
+}
+
+/// Which of the two timers to carry: the best-ranked choice among the four
+/// that meets `ServerTimesMust` (carrying neither always does, for a lease
+/// of at least a second), earlier ones winning ties.
+pub(super) fn choose_timers(lease: Duration, a: Timer, b: Timer) -> (bool, bool) {
+    let mut best = (false, false);
+    let mut score = 0;
+    if timers_fit(lease, a, b, false, true) {
+        let r = rank(a, b, false, true);
+        if r > score {
+            best = (false, true);
+            score = r;
+        }
+    }
+    if timers_fit(lease, a, b, true, false) {
+        let r = rank(a, b, true, false);
+        if r > score {
+            best = (true, false);
+            score = r;
+        }
+    }
+    if timers_fit(lease, a, b, true, true) {
+        let r = rank(a, b, true, true);
+        if r > score {
+            best = (true, true);
+        }
+    }
+    best
+}
+
 /// The lease time (51), T1 (58) and T2 (59) of an offer or acknowledgement
 /// of a lease of `d` from pool `pool`.
 fn lease_options(draft: &mut Draft, ctx: Context<'_>, d: Duration, pool: &Pool) -> bool {
@@ -311,23 +423,22 @@ fn lease_options(draft: &mut Draft, ctx: Context<'_>, d: Duration, pool: &Pool) 
     }
     let word = key_word(ctx.key);
     let (t1, t2) = server_timers(d, pool.renewal_time, pool.rebinding_time, word);
-    let c1 = match t1 {
-        Some(t) => Some(duration_octets(t)),
-        None => None,
-    };
-    let c2 = match t2 {
-        Some(t) => Some(duration_octets(t)),
-        None => None,
-    };
-    if let Some(v) = select::timer_value(ctx, 58, c1) {
-        if !draft.push(58, &v) {
-            return false;
+    let a = select::timer(ctx, 58, t1);
+    let b = select::timer(ctx, 59, t2);
+    let (carry1, carry2) = choose_timers(d, a, b);
+    if carry1 {
+        if let Some(v) = a.value {
+            if !draft.push(58, &duration_octets(v)) {
+                return false;
+            }
         }
     }
-    match select::timer_value(ctx, 59, c2) {
-        Some(v) => draft.push(59, &v),
-        None => true,
+    if carry2 {
+        if let Some(v) = b.value {
+            return draft.push(59, &duration_octets(v));
+        }
     }
+    true
 }
 
 /// What an offer or acknowledgement gives: its address and lease.

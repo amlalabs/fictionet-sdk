@@ -6,8 +6,9 @@ public import FictionetEngineDhcp.Groups.server_config_Authority
 public import FictionetEngineDhcp.Groups.server_select_Draft
 public import FictionetEngineDhcp.Groups.server_select_ENTRIES_MAX
 public import FictionetEngineDhcp.Groups.server_select_Context
-public import FictionetEngineDhcp.Groups.server_select_timer_value
+public import FictionetEngineDhcp.Groups.server_select_Timer
 public import FictionetEngineDhcp.Groups.server_reply_duration_octets
+public import FictionetEngineDhcp.Groups.server_receive_rank
 public import FictionetEngineDhcp.Groups.server_receive_key_word_loop
 public import FictionetEngineDhcp.Groups.server_receive_timers_ordered
 public import FictionetEngineDhcp.Groups.server_receive_seven_eighths
@@ -104,39 +105,48 @@ def server.receive.lease_options
     let word ← server.receive.key_word ctx.key
     let (t1, t2) ←
       server.receive.server_timers d pool.renewal_time pool.rebinding_time word
-    let c1 ←
-      match t1 with
-      | none => ok none
-      | some t => do
-                  let a1 ← server.reply.duration_octets t
-                  ok (some a1)
-    let c2 ←
-      match t2 with
-      | none => ok none
-      | some t => do
-                  let a1 ← server.reply.duration_octets t
-                  ok (some a1)
-    let o ← server.select.timer_value ctx 58#u8 c1
-    match o with
-    | none =>
-      let o1 ← server.select.timer_value ctx 59#u8 c2
-      match o1 with
-      | none => ok (true, draft1)
+    let a1 ← server.select.timer ctx 58#u8 t1
+    let b1 ← server.select.timer ctx 59#u8 t2
+    let (carry1, carry2) ← server.receive.choose_timers d a1 b1
+    if carry1
+    then
+      match a1.value with
+      | none =>
+        if carry2
+        then
+          match b1.value with
+          | none => ok (true, draft1)
+          | some v =>
+            let a2 ← server.reply.duration_octets v
+            let s1 ← lift (Array.to_slice a2)
+            server.select.Draft.push draft1 59#u8 s1
+        else ok (true, draft1)
       | some v =>
-        let s1 ← lift (Array.to_slice v)
-        server.select.Draft.push draft1 59#u8 s1
-    | some v =>
-      let s1 ← lift (Array.to_slice v)
-      let (b1, draft2) ← server.select.Draft.push draft1 58#u8 s1
-      if b1
+        let a2 ← server.reply.duration_octets v
+        let s1 ← lift (Array.to_slice a2)
+        let (b2, draft2) ← server.select.Draft.push draft1 58#u8 s1
+        if b2
+        then
+          if carry2
+          then
+            match b1.value with
+            | none => ok (true, draft2)
+            | some v1 =>
+              let a3 ← server.reply.duration_octets v1
+              let s2 ← lift (Array.to_slice a3)
+              server.select.Draft.push draft2 59#u8 s2
+          else ok (true, draft2)
+        else ok (false, draft2)
+    else
+      if carry2
       then
-        let o1 ← server.select.timer_value ctx 59#u8 c2
-        match o1 with
-        | none => ok (true, draft2)
-        | some v1 =>
-          let s2 ← lift (Array.to_slice v1)
-          server.select.Draft.push draft2 59#u8 s2
-      else ok (false, draft2)
+        match b1.value with
+        | none => ok (true, draft1)
+        | some v =>
+          let a2 ← server.reply.duration_octets v
+          let s1 ← lift (Array.to_slice a2)
+          server.select.Draft.push draft1 59#u8 s1
+      else ok (true, draft1)
   else ok (false, draft1)
 
 end fictionet_engine_dhcp

@@ -17,7 +17,7 @@ use super::config::{Config, Span, octets};
 use super::request::Request;
 use super::table::{param_of, same_octets, span_is_key};
 use super::{Key, Params};
-use crate::host_requirement_bytes;
+use crate::{Duration, host_requirement_bytes};
 
 /// The most options a reply carries: each takes at least two octets of the
 /// options field.
@@ -309,35 +309,58 @@ pub(super) fn parameters(draft: &mut Draft, ctx: Context<'_>) -> bool {
     true
 }
 
-/// The value of a timer option to carry, given the server's `computed`
-/// timer (RFC 2131 section 4.4.5): when no rule selects a value, the
-/// computed one unless the client requested the option (then the server
-/// "MUST NOT return a value", section 4.3.1); when a rule selects one, the
-/// computed one only when it is that value.
-pub(super) fn timer_value(
-    ctx: Context<'_>,
-    code: u8,
-    computed: Option<[u8; 4]>,
-) -> Option<[u8; 4]> {
-    let bytes = match computed {
-        Some(b) => b,
-        None => return None,
-    };
+/// A timer option (58 or 59) the reply may carry (RFC 2131 sections 4.3.1
+/// and 4.4.5): the value a rule selects; with none selected, nothing when
+/// the client requested the option (the server "MUST NOT return a value")
+/// and else the server's `computed` timer.
+#[derive(Clone, Copy)]
+pub(super) struct Timer {
+    pub value: Option<Duration>,
+    /// The value is the one a rule selects.
+    pub selected: bool,
+    pub requested: bool,
+}
+
+/// The big-endian word `pick` holds, when it holds four octets.
+fn pick_word(ctx: Context<'_>, pick: Pick) -> Option<u32> {
+    match pick {
+        Pick::Nothing => None,
+        Pick::Configured(span) => word_of(octets(ctx.config.values, span)),
+        Pick::Stored(start, length) => word_of(&ctx.binding.octets[start..start + length]),
+        Pick::Default(length, bytes) => word_of(&bytes[..length]),
+    }
+}
+
+/// The big-endian word of four octets.
+fn word_of(value: &[u8]) -> Option<u32> {
+    if value.len() == 4 {
+        Some(crate::values::be32(value, 0))
+    } else {
+        None
+    }
+}
+
+/// The candidate of timer option `code`.
+pub(super) fn timer(ctx: Context<'_>, code: u8, computed: Option<Duration>) -> Timer {
+    let requested = ctx.request.requests(code);
     let want = choice(ctx, code);
     match want {
-        Pick::Nothing => {
-            if ctx.request.requests(code) {
-                None
-            } else {
-                Some(bytes)
-            }
-        }
-        _ => {
-            if pick_is(ctx, want, &bytes) {
-                Some(bytes)
-            } else {
-                None
-            }
-        }
+        Pick::Nothing => Timer {
+            value: if requested { None } else { computed },
+            selected: false,
+            requested,
+        },
+        _ => match pick_word(ctx, want) {
+            Some(w) => Timer {
+                value: Some(crate::duration_of(w)),
+                selected: true,
+                requested,
+            },
+            None => Timer {
+                value: None,
+                selected: false,
+                requested,
+            },
+        },
     }
 }
