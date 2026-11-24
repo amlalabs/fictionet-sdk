@@ -156,10 +156,10 @@ theorem hold_table_spec (rows : Slice server.Offer) (len : Usize) (offer : serve
 held offers: when it holds the offer, the rows are some of the earlier ones,
 none of the offer's address or client, and the offer; when it does not,
 the rows are as they were. -/
-theorem hold_spec {M B O D : Type} (inst : server.Memory M B O D)
-    (config : server.config.Config) (s : server.Server M B O D) (laws : Laws inst)
+theorem hold_spec {M B O D J : Type} (inst : server.Memory M B O D J)
+    (config : server.config.Config) (s : server.Server M B O D J) (laws : Laws inst)
     (inv : Inv inst config s) (offer : server.Offer) (hok : OfferOk config offer)
-    (held : Bool) (s' : server.Server M B O D)
+    (held : Bool) (s' : server.Server M B O D J)
     (h : server.receive.Server.hold inst s offer = ok (held, s')) :
     Inv inst config s' ∧ s'.now_ms = s.now_ms ∧ (dbOf inst s).sameLeases (dbOf inst s') ∧
       (held = true → offer ∈ offersOf inst s' ∧ ∀ o ∈ offersOf inst s', o = offer ∨
@@ -200,7 +200,8 @@ theorem hold_spec {M B O D : Type} (inst : server.Memory M B O D)
       rw [hview', hview]
       exact hres
     refine ⟨⟨inv.cfg, inv.sound, inv.now, inv.blen, ?_, inv.dlen, inv.rows, ?_, inv.keys,
-      ?_, inv.declAddrs, inv.declTimes⟩, rfl, ⟨rfl, rfl, rfl⟩, (fun h => by cases h), fun _ => hoffers⟩
+      ?_, inv.declAddrs, inv.declTimes, inv.joined, inv.outsideMax, inv.outsideRows⟩, rfl,
+      ⟨rfl, rfl, rfl⟩, (fun h => by cases h), fun _ => hoffers⟩
     · show s.offers_len.val ≤ (viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst (back rows')).length
       rw [hview', hl', ← hview]; exact inv.olen
     · intro o ho
@@ -226,7 +227,8 @@ theorem hold_spec {M B O D : Type} (inst : server.Memory M B O D)
       have := hka o ho
       simp [keptB, he] at this
     refine ⟨⟨inv.cfg, inv.sound, inv.now, inv.blen, ?_, inv.dlen, inv.rows, ?_, inv.keys,
-      ?_, inv.declAddrs, inv.declTimes⟩, rfl, ⟨rfl, rfl, rfl⟩, fun _ => ⟨?_, ?_⟩, fun h => by cases h⟩
+      ?_, inv.declAddrs, inv.declTimes, inv.joined, inv.outsideMax, inv.outsideRows⟩, rfl,
+      ⟨rfl, rfl, rfl⟩, fun _ => ⟨?_, ?_⟩, fun h => by cases h⟩
     · show n.val ≤ (viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst (back rows')).length
       rw [hview']; exact hn
     · intro o ho

@@ -29,81 +29,19 @@ namespace DhcpServerSendRun
 
 /-- Every `receive` from an invariant state keeps `Holds`, on the spec's
 reading of the payload. -/
-theorem receive_holds {M B O D : Type} {inst : server.Memory M B O D} (laws : Laws inst)
-    {config : server.config.Config} {s : server.Server M B O D} {payload : Slice U8}
-    {iface : U32} {out : Slice U8} {o : server.Outcome} {s' : server.Server M B O D}
+theorem receive_holds {M B O D J : Type} {inst : server.Memory M B O D J} (laws : Laws inst)
+    {config : server.config.Config} {s : server.Server M B O D J} {payload : Slice U8}
+    {iface : U32} {out : Slice U8} {o : server.Outcome} {s' : server.Server M B O D J}
     {out' : Slice U8} (hinv : Inv inst config s)
     (h : server.Server.receive inst s payload iface out = ok (o, s', out')) :
-    Holds inst config s (msgOf (octs payload.val)) iface o s' out' := by
-  have hnone : ∀ (o1 : server.Outcome) out1, replyOf (msgOf (octs payload.val)) o1 out1 = none →
-      Holds inst config s (msgOf (octs payload.val)) iface o1 s out1 := fun o1 out1 hr =>
-    DhcpServerShouldR.holds_none inst config s _ iface o1 s out1 hr (fun _ h => h)
-  unfold server.Server.receive at h
-  by_cases hlen : out.len < server.budget.REPLY_BYTES_MAX
-  · simp only [hlen, ↓reduceIte, ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl, rfl⟩ := h
-    exact hnone _ _ rfl
-  · simp only [hlen, ↓reduceIte] at h
-    have hroom : 548 ≤ out.val.length := by
-      simp only [server.budget.REPLY_BYTES_MAX, Slice.len] at hlen
-      scalar_tac
-    obtain ⟨v, hrd, h⟩ := DhcpEncode.bind_eq_ok h
-    cases v with
-      | none =>
-        simp only [ok.injEq, Prod.mk.injEq] at h
-        obtain ⟨rfl, rfl, rfl⟩ := h
-        exact hnone _ _ rfl
-      | some r =>
-        obtain ⟨hreq, hid, -, hkey, hreqs⟩ := DhcpServerRead.read_contract payload _ r hrd
-        have prem : Premises inst config s r (msgOf (octs payload.val)) out :=
-          ⟨laws, hinv, hreq, hid, hroom, hkey, hreqs⟩
-        simp only at h
-        cases hk : r.kind with
-        | Discover =>
-          rw [hk] at h
-          exact (DhcpServerDiscover.discover_contract DhcpServerGrantReply.grant_contract inst
-            config s r _ iface out o s' out' prem hk h).2
-        | Request =>
-          rw [hk] at h
-          exact (DhcpServerRequest.request_contract inst DhcpServerGrantReply.grant_contract
-            (DhcpServerNak.nak_contract inst) config s r _ iface out o s' out' prem hk h).2
-        | Decline =>
-          rw [hk] at h
-          obtain ⟨⟨o1, x1⟩, hc, h⟩ := DhcpEncode.bind_eq_ok h
-          change ok (o1, x1, out) = ok (o, s', out') at h
-          simp only [ok.injEq, Prod.mk.injEq] at h
-          obtain ⟨rfl, rfl, rfl⟩ := h
-          exact (DhcpServerNotice.decline_contract inst config s r _ iface out o1 x1 prem hk hc).2
-        | Release =>
-          rw [hk] at h
-          obtain ⟨⟨o1, x1⟩, hc, h⟩ := DhcpEncode.bind_eq_ok h
-          change ok (o1, x1, out) = ok (o, s', out') at h
-          simp only [ok.injEq, Prod.mk.injEq] at h
-          obtain ⟨rfl, rfl, rfl⟩ := h
-          exact (DhcpServerNotice.release_contract inst config s r _ iface out o1 x1 prem hk hc).2
-        | Inform =>
-          rw [hk] at h
-          obtain ⟨⟨o1, x1⟩, hc, h⟩ := DhcpEncode.bind_eq_ok h
-          change ok (o1, s, x1) = ok (o, s', out') at h
-          simp only [ok.injEq, Prod.mk.injEq] at h
-          obtain ⟨rfl, rfl, rfl⟩ := h
-          exact (DhcpServerInform.inform_contract inst DhcpServerInformNone.inform_reply_contract
-            config s r _ iface out o1 x1 prem hk hc).2
-        | Offer =>
-          rw [hk] at h
-          simp only [ok.injEq, Prod.mk.injEq] at h
-          obtain ⟨rfl, rfl, rfl⟩ := h
-          exact hnone _ _ rfl
-        | Ack =>
-          rw [hk] at h
-          simp only [ok.injEq, Prod.mk.injEq] at h
-          obtain ⟨rfl, rfl, rfl⟩ := h
-          exact hnone _ _ rfl
-        | Nak =>
-          rw [hk] at h
-          simp only [ok.injEq, Prod.mk.injEq] at h
-          obtain ⟨rfl, rfl, rfl⟩ := h
-          exact hnone _ _ rfl
+    Holds inst config s (msgOf (octs payload.val)) iface o s' out' :=
+  (DhcpServerCall.receive_answers DhcpServerRead.read_contract
+    (DhcpServerDiscover.discover_contract DhcpServerGrantReply.grant_contract inst)
+    (DhcpServerRequest.request_contract inst DhcpServerGrantReply.grant_contract
+      (DhcpServerNak.nak_contract inst))
+    (DhcpServerNotice.decline_contract inst) (DhcpServerNotice.release_contract inst)
+    (DhcpServerInform.inform_contract inst DhcpServerInformNone.inform_reply_contract)
+    laws hinv h).2
 
 /-! ## The offer a run sent last (`Dhcp.offerTo`) -/
 
@@ -176,8 +114,8 @@ theorem run_snoc (self : Dhcp.IPv4 → Prop) (cfg : Dhcp.ServerConfig)
 /-- Every held offer row is the latest DHCPOFFER the trace `tr` sent to its
 client with its 'xid', and keeps every configuration parameter that offer
 carried. -/
-def OffersHeld {M B O D : Type} (inst : server.Memory M B O D) (config : server.config.Config)
-    (s : server.Server M B O D) (tr : List Dhcp.ServerRunStep) : Prop :=
+def OffersHeld {M B O D J : Type} (inst : server.Memory M B O D J) (config : server.config.Config)
+    (s : server.Server M B O D J) (tr : List Dhcp.ServerRunStep) : Prop :=
   ∀ h ∈ offersOf inst s, ∃ o,
     Dhcp.offerTo (specCfg config) tr (scopedOf config.pools.val h.pool h.key)
       (UInt32.ofNat h.xid.val) = some o ∧
@@ -211,9 +149,9 @@ theorem should_prior (self : Dhcp.IPv4 → Prop) (want : UInt8 → Option Dhcp.B
 
 /-- What the first `n` calls of a run keep: the invariant, the held offer
 rows' history, and `ServerRunSendShould` of the trace. -/
-theorem send_prefix {M B O D : Type} (inst : server.Memory M B O D) (laws : Laws inst)
+theorem send_prefix {M B O D J : Type} (inst : server.Memory M B O D J) (laws : Laws inst)
     (config : server.config.Config)
-    (st : Nat → server.Server M B O D) (call : Nat → Call) (ans : Nat → Returned)
+    (st : Nat → server.Server M B O D J) (call : Nat → Call) (ans : Nat → Returned)
     (h0 : Inv inst config (st 0)) (hoff0 : offersOf inst (st 0) = []) (n : Nat)
     (hcalls : ∀ i < n, Called inst (st i) (call i) (ans i) (st (i + 1))) :
     Inv inst config (st n) ∧ OffersHeld inst config (st n) (traceOf inst st call ans n) ∧
@@ -229,7 +167,7 @@ theorem send_prefix {M B O D : Type} (inst : server.Memory M B O D) (laws : Laws
   | succ n ih =>
     obtain ⟨hinv, hheld, hrun⟩ := ih (fun i hi => hcalls i (by omega))
     have hcall := hcalls n (by omega)
-    obtain ⟨hinv', -, -⟩ := DhcpServerTop.server_call_contract inst laws config _ _ _ _ hinv hcall
+    obtain ⟨hinv', -, -, -⟩ := DhcpServerTop.server_call_contract inst laws config _ _ _ _ hinv hcall
     have htr : traceOf inst st call ans (n + 1) = traceOf inst st call ans n ++
         (stepOf inst (st n) (call n) (ans n) (st (n + 1))).toList := by
       unfold traceOf
@@ -342,26 +280,28 @@ theorem send_prefix {M B O D : Type} (inst : server.Memory M B O D) (laws : Laws
             | nak q => trivial
 
 /-- `ServerRunSendShould` of every run from `Server::new`. -/
-def MeetsSendShould {M B O D : Type} (inst : server.Memory M B O D) : Prop :=
+def MeetsSendShould {M B O D J : Type} (inst : server.Memory M B O D J) : Prop :=
   Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_BindingsSliceBindingInst
       inst.coreconvertAsMutSelf_BindingsSliceBindingInst →
   Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_OffersSliceOfferInst
       inst.coreconvertAsMutSelf_OffersSliceOfferInst →
   Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst
       inst.coreconvertAsMutSelf_DeclinedSliceDeclinedInst →
-  ∀ (config : server.config.Config) (arenas : server.Arenas M B O D) (now : U64)
-    (restored : server.Restored) (s0 : server.Server M B O D),
+  Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_JoinedSliceU8Inst
+      inst.coreconvertAsMutSelf_JoinedSliceU8Inst →
+  ∀ (config : server.config.Config) (arenas : server.Arenas M B O D J) (now : U64)
+    (restored : server.Restored) (s0 : server.Server M B O D J),
     server.Server.new inst config arenas now restored = ok (some s0) →
-    ∀ (n : Nat) (st : Nat → server.Server M B O D) (call : Nat → Call) (ans : Nat → Returned),
+    ∀ (n : Nat) (st : Nat → server.Server M B O D J) (call : Nat → Call) (ans : Nat → Returned),
       st 0 = s0 → (∀ i < n, Called inst (st i) (call i) (ans i) (st (i + 1))) →
       Dhcp.ServerRunSendShould (selfOf config) (specCfg config) (traceOf inst st call ans n)
 
 /-- Every run of the translated server meets RFC 2131's SHOULDs on its
 replies. -/
-theorem server_send_should {M B O D : Type} (inst : server.Memory M B O D) :
+theorem server_send_should {M B O D J : Type} (inst : server.Memory M B O D J) :
     MeetsSendShould inst := by
-  intro hb ho hd config arenas now restored s0 hs0 n st call ans hst hcalls
-  have laws : Laws inst := ⟨hb, ho, hd⟩
+  intro hb ho hd hj config arenas now restored s0 hs0 n st call ans hst hcalls
+  have laws : Laws inst := ⟨hb, ho, hd, hj⟩
   have h0 : Inv inst config (st 0) :=
     hst ▸ DhcpServerRestore.new_contract inst laws config arenas now restored s0 hs0
   have hoff0 : offersOf inst (st 0) = [] :=

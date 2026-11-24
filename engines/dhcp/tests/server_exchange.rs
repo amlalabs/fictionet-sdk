@@ -39,10 +39,12 @@ impl Memory for Mem {
     type Bindings = Vec<Binding>;
     type Offers = Vec<Offer>;
     type Declined = Vec<Declined>;
+    type Joined = Vec<u8>;
 }
 
+/// The arenas `limits` need on the pools of [`pools`].
 fn arenas(limits: Limits) -> Arenas<Mem> {
-    let l = layout(&limits);
+    let l = layout(&limits, &pools()).expect("the declined rows fit");
     Arenas {
         bindings: vec![Binding::EMPTY; l.bindings],
         offers: vec![Offer::EMPTY; l.offers],
@@ -53,6 +55,7 @@ fn arenas(limits: Limits) -> Arenas<Mem> {
             };
             l.declined
         ],
+        joined: vec![0; l.joined],
     }
 }
 
@@ -1200,4 +1203,161 @@ fn an_offer_the_server_cannot_hold_is_not_sent() {
     // The first client's own offer is replaced: it gets one again.
     let oa = wire.exchange(&a, &da, SERVER, 0);
     assert_eq!(kind(&oa), dhcp::MessageType::Offer);
+}
+
+/// A client message of type `kind` (RFC 2132 section 9.6) from hardware
+/// address `HW` with 'ciaddr' `ciaddr`, carrying `options` (each a code and
+/// its value; values over 255 octets are split, RFC 3396), encoded into a
+/// buffer of `room` octets.
+fn raw(kind: u8, ciaddr: u32, options: &[(u8, &[u8])], room: usize) -> Vec<u8> {
+    let mut chaddr = [0; 16];
+    chaddr[..6].copy_from_slice(&HW);
+    let fixed = dhcp::Fixed {
+        header: dhcp::Header {
+            op: 1,
+            htype: 1,
+            hlen: 6,
+            hops: 0,
+            xid: 0x1234_5678,
+            secs: 0,
+            flags: 0,
+            ciaddr,
+            yiaddr: 0,
+            siaddr: 0,
+            giaddr: 0,
+        },
+        chaddr,
+        overload: dhcp::Overload::None,
+    };
+    let mut values = vec![kind];
+    let mut entries = vec![dhcp::OptionEntry {
+        code: 53,
+        start: 0,
+        len: 1,
+    }];
+    for (code, value) in options {
+        entries.push(dhcp::OptionEntry {
+            code: *code,
+            start: values.len(),
+            len: value.len(),
+        });
+        values.extend_from_slice(value);
+    }
+    let mut out = vec![0; room];
+    let n = dhcp::encode_message(&fixed, &[], &[], &entries, &values, &mut out)
+        .expect("the message encodes");
+    out.truncate(n);
+    out
+}
+
+#[test]
+fn long_messages_and_long_options_are_read() {
+    // RFC 3396 section 7: every joined value is read whole, and every
+    // message the codec decodes. A DHCPDISCOVER of 2,000 octets whose
+    // parameter request list is 300 octets long (codes 1, 3 and 6 after
+    // 297 octets of 200) gets an offer that carries the router.
+    let pools = pools();
+    let cfg = config(&pools);
+    let mut wire = Wire::new(&cfg);
+    let mut prl = vec![200; 297];
+    prl.extend_from_slice(&[1, 3, 6]);
+    let pad = vec![0x5a; 1400];
+    let bytes = raw(1, 0, &[(55, &prl), (224, &pad)], 4000);
+    assert!(bytes.len() > 1472);
+    let outcome = wire.server.receive(&bytes, SERVER, &mut wire.out);
+    let offer = wire.reply(outcome);
+    assert_eq!(
+        dhcp::decode(&offer).expect("decodes").kind,
+        dhcp::MessageType::Offer
+    );
+    assert_eq!(reply_option(&offer, 3), Some(vec![192, 0, 2, 1]));
+}
+
+#[test]
+fn a_client_identifier_longer_than_kept() {
+    // `client_id_bytes_max` is 64. RFC 2131 section 4.3.1: the server "may
+    // refuse to allocate an address to a particular client": a DHCPDISCOVER
+    // with a 65-octet identifier gets no reply and changes nothing.
+    let pools = pools();
+    let cfg = config(&pools);
+    let mut wire = Wire::new(&cfg);
+    let id = vec![7; 65];
+    let discover = raw(1, 0, &[(61, &id)], 1000);
+    assert_eq!(
+        wire.server.receive(&discover, SERVER, &mut wire.out),
+        Outcome::Silent
+    );
+    assert!(wire.server.offers().is_empty());
+    // Section 4.2: "DHCP servers are not required to respond to every
+    // DHCPDISCOVER and DHCPREQUEST message they receive": a DHCPREQUEST
+    // from it gets no reply and commits nothing.
+    let sid = SERVER.to_be_bytes();
+    let first = FIRST.to_be_bytes();
+    let request = raw(3, 0, &[(61, &id), (54, &sid), (50, &first)], 1000);
+    assert_eq!(
+        wire.server.receive(&request, SERVER, &mut wire.out),
+        Outcome::Silent
+    );
+    assert!(wire.server.bindings().is_empty());
+    // A DHCPRELEASE from it is read in full: no binding is its, so none
+    // is released (section 4.3.4).
+    let release = raw(7, FIRST, &[(61, &id), (54, &sid)], 1000);
+    assert_eq!(
+        wire.server.receive(&release, SERVER, &mut wire.out),
+        Outcome::Silent
+    );
+    // A DHCPDECLINE from it is taken in full (RFC 2131 section 4.3.3),
+    // also with a 300-octet identifier.
+    let long = vec![7; 300];
+    let decline = raw(4, 0, &[(61, &long), (54, &sid), (50, &first)], 1000);
+    assert_eq!(
+        wire.server.receive(&decline, SERVER, &mut wire.out),
+        Outcome::Declined { address: FIRST }
+    );
+    // A DHCPINFORM is refused: its reply would carry the identifier.
+    let inform = raw(8, FIRST + 1, &[(61, &id)], 1000);
+    assert_eq!(
+        wire.server.receive(&inform, SERVER, &mut wire.out),
+        Outcome::Refused
+    );
+}
+
+#[test]
+fn every_pool_address_can_be_declined() {
+    // RFC 2131 section 4.3.3: "The server MUST mark the network address as
+    // not available". Every address of both pools is marked; an address
+    // outside them takes one of the `LIMITS.declined` rows, and is refused
+    // once those are in use.
+    let pools = pools();
+    let cfg = config(&pools);
+    let mut wire = Wire::new(&cfg);
+    let sid = SERVER.to_be_bytes();
+    let decline = |a: u32| raw(4, 0, &[(54, &sid), (50, &a.to_be_bytes())], 1000);
+    for pool in &pools {
+        for a in pool.first..=pool.last {
+            assert_eq!(
+                wire.server.receive(&decline(a), SERVER, &mut wire.out),
+                Outcome::Declined { address: a }
+            );
+        }
+    }
+    for k in 0..LIMITS.declined as u32 {
+        let a = ip(203, 0, 113, 1) + k;
+        assert_eq!(
+            wire.server.receive(&decline(a), SERVER, &mut wire.out),
+            Outcome::Declined { address: a }
+        );
+    }
+    assert_eq!(
+        wire.server
+            .receive(&decline(ip(203, 0, 113, 99)), SERVER, &mut wire.out),
+        Outcome::Refused
+    );
+    // An address already marked keeps its row: declined again, it is
+    // marked again (its time rewritten), with every row in use.
+    let again = ip(203, 0, 113, 1);
+    assert_eq!(
+        wire.server.receive(&decline(again), SERVER, &mut wire.out),
+        Outcome::Declined { address: again }
+    );
 }

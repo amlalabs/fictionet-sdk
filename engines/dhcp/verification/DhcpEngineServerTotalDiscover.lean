@@ -17,7 +17,7 @@ open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerStep DhcpServerPoolsD 
 
 namespace DhcpServerTotalDiscover
 
-variable {M B O D : Type} (inst : server.Memory M B O D)
+variable {M B O D J : Type} (inst : server.Memory M B O D J)
 
 theorem held_for_other_total (o : server.Offer) (now : U64) (p : Usize) (key : server.Key)
     (a : U32) (ho : o.key.length.val ≤ 255) (hk : key.length.val ≤ 255) :
@@ -69,7 +69,7 @@ structure TablesOk (t : server.receive.Tables) : Prop where
   offers : ∀ o ∈ t.offers.val, o.key.length.val ≤ 255
 
 theorem tables_ok (laws : Laws inst) (config : server.config.Config)
-    (s : server.Server M B O D) (inv : Inv inst config s) :
+    (s : server.Server M B O D J) (inv : Inv inst config s) :
     ∃ t, server.receive.Server.tables inst s = ok t ∧ TablesOk t := by
   obtain ⟨t, ht, htb, hto, -, -⟩ := tables_spec inst config s laws inv
   refine ⟨t, ht, ⟨fun b hb => (inv.rows b (by rw [← htb]; exact hb)).key,
@@ -89,7 +89,7 @@ theorem available_tables_total (t : server.receive.Tables) (ht : TablesOk t) (p 
   · exact ⟨_, rfl⟩
 
 theorem available_total (laws : Laws inst) (config : server.config.Config)
-    (s : server.Server M B O D) (inv : Inv inst config s) (p : Usize) (key : server.Key)
+    (s : server.Server M B O D J) (inv : Inv inst config s) (p : Usize) (key : server.Key)
     (hk : key.length.val ≤ 255) (a : U32) :
     ∃ b, server.receive.Server.available inst s p key a = ok b := by
   obtain ⟨t, ht, hto⟩ := tables_ok inst laws config s inv
@@ -126,7 +126,7 @@ theorem free_address_loop_total (t : server.receive.Tables) (ht : TablesOk t) (l
       exact ih a1 (by simp at ha1v; omega)
 
 theorem free_address_total (laws : Laws inst) (config : server.config.Config)
-    (s : server.Server M B O D) (inv : Inv inst config s) (p : Usize)
+    (s : server.Server M B O D J) (inv : Inv inst config s) (p : Usize)
     (hp : p.val < s.config.pools.val.length) (key : server.Key) (hk : key.length.val ≤ 255) :
     ∃ r, server.receive.Server.free_address inst s p key = ok r := by
   obtain ⟨t, ht, hto⟩ := tables_ok inst laws config s inv
@@ -137,7 +137,7 @@ theorem free_address_total (laws : Laws inst) (config : server.config.Config)
   exact hr
 
 theorem offer_address_total (laws : Laws inst) (config : server.config.Config)
-    (s : server.Server M B O D) (inv : Inv inst config s) (p : Usize)
+    (s : server.Server M B O D J) (inv : Inv inst config s) (p : Usize)
     (hp : p.val < s.config.pools.val.length) (key : server.Key) (hk : key.length.val ≤ 255)
     (row : Option Usize) (hrowl : ∀ j, row = some j → j.val < s.bindings_len.val)
     (asked : Option U32) :
@@ -188,7 +188,7 @@ theorem offer_address_total (laws : Laws inst) (config : server.config.Config)
           · exact ⟨_, hfa⟩)
 
 theorem hold_total (laws : Laws inst) (config : server.config.Config)
-    (s : server.Server M B O D) (inv : Inv inst config s) (offer : server.Offer)
+    (s : server.Server M B O D J) (inv : Inv inst config s) (offer : server.Offer)
     (hk : offer.key.length.val ≤ 255) :
     ∃ r, server.receive.Server.hold inst s offer = ok r := by
   unfold server.receive.Server.hold
@@ -205,14 +205,11 @@ theorem hold_total (laws : Laws inst) (config : server.config.Config)
   cases res <;> simp [hmut, ht]
 
 /-- DHCPDISCOVER returns from every invariant state. -/
-theorem discover_total (laws : Laws inst) (config : server.config.Config)
-    (s : server.Server M B O D) (inv : Inv inst config s) (r : server.request.Request)
-    (m : Dhcp.Message) (iface : U32) (out : Slice U8) (hreq : ReqOf r m)
-    (hroom : 548 ≤ out.val.length)
-    (hkey : ∃ k, server.request.Request.key r = ok k ∧ keyOf k = m.key ∧ k.length.val ≤ 255)
-    (hreqs : ∀ c, server.request.Request.requests r c = ok (m.requests (oct c))) :
+theorem discover_total (config : server.config.Config) (s : server.Server M B O D J)
+    (r : server.request.Request) (m : Dhcp.Message) (iface : U32) (out : Slice U8)
+    (hpre : Premises inst config s r m out) :
     ∃ x, server.receive.Server.discover inst s r iface out = ok x := by
-  obtain ⟨key, hkey, hkeyOf, hklen⟩ := hkey
+  obtain ⟨laws, inv, hreq, hroom, hkf, hrf⟩ := hpre
   have hcfg := inv.cfg
   unfold server.receive.Server.discover
   obtain ⟨net, hnet⟩ : ∃ n, server.receive.net_of r iface = ok n := by
@@ -223,11 +220,23 @@ theorem discover_total (laws : Laws inst) (config : server.config.Config)
   | none => exact ⟨_, rfl⟩
   | some p =>
     have hp := hpol p rfl
+    simp only
+    split
+    · exact ⟨_, rfl⟩
+    rename_i hlong
+    have hid : r.client_id.length.val ≤ s.config.client_id_bytes_max.val := by
+      have : ¬ s.config.client_id_bytes_max.val < r.client_id.length.val := hlong
+      omega
+    have hidle : r.client_id.length.val ≤ 255 :=
+      le_trans hid (hcfg ▸ (DhcpServerSound.sound_settings _ inv.sound).clientIdMax)
+    obtain ⟨jsl, jback, hjsl, -, -⟩ := laws.joined s.arenas.joined
+    have hjv : jsl.val = joinedOf inst s := (joinedOf_of hjsl).symm
+    obtain ⟨key, hkey, hkeyOf, hklen⟩ := hkf jsl hjv hidle
+    have hreqs := hrf jsl hjv
     obtain ⟨row, hrow, -, hrowl⟩ := binding_of_spec inst config s laws inv p key hklen
     obtain ⟨o1, ho1⟩ : ∃ o1, server.request.Address.valid r.requested = ok o1 := by
       cases r.requested <;> simp [server.request.Address.valid]
-    simp only
-    rw [hkey, bind_ok, hrow, bind_ok, ho1, bind_ok]
+    rw [hjsl, bind_ok, hkey, bind_ok, hrow, bind_ok, ho1, bind_ok]
     obtain ⟨o2, ho2⟩ := offer_address_total inst laws config s inv p hp key hklen row hrowl o1
     rw [ho2, bind_ok]
     cases o2 with
@@ -246,8 +255,8 @@ theorem discover_total (laws : Laws inst) (config : server.config.Config)
         obtain ⟨prm, hprm, -, hprmc, hprme, -⟩ :=
           params_of_spec inst config s laws inv row hrowl
         rw [hlease, bind_ok, hprm, bind_ok]
-        have hprem : Prem s.config p key r m out :=
-          ⟨by rw [hcfg]; exact inv.sound, hp, hreq, hkeyOf, hklen, hreqs, hroom⟩
+        have hprem : Prem s.config p key r jsl m out :=
+          ⟨by rw [hcfg]; exact inv.sound, hp, hjv ▸ hreq, hkeyOf, hklen, hreqs, hroom⟩
         obtain ⟨⟨o3, out1⟩, hgr⟩ := grant_total hprem prm hprmc hprme .Offer a lease
           hleaseok.ne_zero
         rw [hgr, bind_ok]

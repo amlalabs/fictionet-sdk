@@ -22,9 +22,9 @@ open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerStep DhcpServerTableR
 
 namespace DhcpServerAckR
 
-variable {M B O D : Type} (inst : server.Memory M B O D)
+variable {M B O D J : Type} (inst : server.Memory M B O D J)
 
-theorem request_address_spec (r : server.request.Request) (m : Dhcp.Message) (hr : ReqOf r m)
+theorem request_address_spec (r : server.request.Request) (m : Dhcp.Message) {j : List U8} (hr : ReqOf r m j)
     (o : Option U32) (h : server.request.Request.request_address r = ok o) :
     ∀ a, o = some a → m.requestAddr = some (ip a) := by
   intro a ha
@@ -58,14 +58,14 @@ theorem request_address_spec (r : server.request.Request) (m : Dhcp.Message) (hr
     rw [ite_eq_left hz]
 
 /-- The rows of the table, through the view and the count. -/
-theorem rows_get (s : server.Server M B O D) (i : Nat) :
+theorem rows_get (s : server.Server M B O D J) (i : Nat) :
     (rowsOf inst s)[i]? = if i < s.bindings_len.val then (viewB inst s)[i]? else none := by
   unfold rowsOf
   rw [List.getElem?_take]
 
 /-- What `acknowledge` does. -/
-structure AckDone (s : server.Server M B O D) (m : Dhcp.Message) (rx : Dhcp.IPv4)
-    (o : server.Outcome) (s' : server.Server M B O D) (out' : Slice U8) : Prop where
+structure AckDone (s : server.Server M B O D J) (m : Dhcp.Message) (rx : Dhcp.IPv4)
+    (o : server.Outcome) (s' : server.Server M B O D J) (out' : Slice U8) : Prop where
   commit : ∃ slot len dest, o = .Commit slot len dest ∧
     ReplyFacts s.config rx (dbOf inst s) m (.ackRequest m) len dest out' ∧
     Dhcp.AckCommits (specCfg s.config) (dbOf inst s) (dbOf inst s') (nowOf s) rx m
@@ -86,26 +86,27 @@ structure AckDone (s : server.Server M B O D) (m : Dhcp.Message) (rx : Dhcp.IPv4
   sub : ∀ h ∈ offersOf inst s', h ∈ offersOf inst s
 
 /-- The DHCPNAK `acknowledge` sends in place of a DHCPACK. -/
-def AckNak (s : server.Server M B O D) (m : Dhcp.Message) (rx : Dhcp.IPv4)
+def AckNak (s : server.Server M B O D J) (m : Dhcp.Message) (rx : Dhcp.IPv4)
     (o : server.Outcome) (out' : Slice U8) : Prop :=
   o = .Silent ∨ ∃ len dest, o = .Reply len dest ∧
     ReplyFacts s.config rx (dbOf inst s) m (.nak m) len dest out' ∧
     (msgOf (octs (out'.val.take len.val))).has 56 = true
 
 theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : Laws inst)
-    (s : server.Server M B O D)
+    (s : server.Server M B O D J)
     (hI : Inv inst s.config s) (r : server.request.Request) (m : Dhcp.Message)
     (rx : Dhcp.IPv4) (pool : Usize) (p : server.config.Pool)
     (hpp : s.config.pools.val[pool.val]? = some p)
     (hnet : poolAt s.config.pools.val (Dhcp.netOf m rx) = some p)
-    (key : server.Key) (out : Slice U8)
-    (hRP : ReplyPremises s.config pool key r m rx out) (htype : m.msgType = some .request)
+    (key : server.Key) (out : Slice U8) (j : Slice U8)
+    (hj : inst.coreconvertAsRefSelf_JoinedSliceU8Inst.as_ref s.arenas.joined = ok j)
+    (hRP : ReplyPremises s.config pool key r j m rx out) (htype : m.msgType = some .request)
     (kind : server.receive.RequestKind)
     (hkind : server.receive.request_kind r = ok (some kind))
     (hk54 : m.has 54 = true → ∃ q a, kind = .Selecting q a)
     (hans : ∀ q a, kind = .Selecting q a →
       ∃ o, server.acknowledge.Server.answered inst s pool key kind r.header.xid = ok (some o))
-    (o : Option server.Outcome) (s' : server.Server M B O D) (out' : Slice U8)
+    (o : Option server.Outcome) (s' : server.Server M B O D J) (out' : Slice U8)
     (h : server.acknowledge.Server.acknowledge inst s r pool key kind out = ok (o, s', out')) :
     (o = none ∧ s' = s) ∨ (∃ oc, o = some oc ∧ AckDone inst s m rx oc s' out') ∨
       (∃ oc, o = some oc ∧ s' = s ∧ m.has 54 = true ∧ AckNak inst s m rx oc out') := by
@@ -166,7 +167,7 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
           have hslot := slot_spec inst laws s hI row sl hso
           simp only at h
           obtain ⟨prm, hprm, hprm0, hprm1⟩ := params_of_spec inst laws s row hrowv
-          rw [hprm, bind_ok] at h
+          rw [hprm, bind_ok, hj, bind_ok] at h
           obtain ⟨⟨o3, out1⟩, hacked, h⟩ := bind_eq_ok.1 h
           cases o3 with
           | none =>
@@ -176,7 +177,7 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
           | some res =>
             obtain ⟨len, dest, recorded⟩ := res
             -- the reply
-            have hgrant : server.receive.grant ⟨s.config, pool, key, r, prm⟩ .Ack a lease out =
+            have hgrant : server.receive.grant ⟨s.config, pool, key, r, j, prm⟩ .Ack a lease out =
                 ok (some (len, dest, recorded), out1) := by
               unfold server.acknowledge.acked at hacked
               exact hacked
@@ -224,17 +225,19 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
                 rw [hprmb]
                 exact ⟨hbok.count, hbok.entries, hbok.codes⟩
             obtain ⟨hfacts, hy, hdur, hparams, hconv, hrc, hre, hrk, h56, htimes, hglen⟩ :=
-              hg s.config pool key r prm m rx
+              hg s.config pool key r j prm m rx
               (dbOf inst s) .Ack a lease out len dest recorded out1 hRP hprmdb hcount.1 hcount.2.1
               hcount.2.2 hlf.fine.ne_zero hlf.fine.ne_max (Or.inr ⟨rfl, htype, hra⟩) hgrant
             -- the binding committed, and the offers after it
-            have finish : ∀ (q : server.Offer → Bool) (s1 s2 : server.Server M B O D),
+            have finish : ∀ (q : server.Offer → Bool) (s1 s2 : server.Server M B O D J),
                 server.acknowledge.Server.commit inst s sl
                   { pool, key, address := a, expires_s := exp, state := server.LeaseState.Live,
                     params := recorded } = ok s1 →
                 s2.now_ms = s1.now_ms → s2.config = s1.config →
                 s2.bindings_len = s1.bindings_len → s2.declined_len = s1.declined_len →
                 s2.arenas.bindings = s1.arenas.bindings → s2.arenas.declined = s1.arenas.declined →
+                s2.arenas.joined = s1.arenas.joined →
+                s2.declined_outside_max = s1.declined_outside_max →
                 s2.offers_len.val ≤ (viewO inst s2).length →
                 offersOf inst s2 = (offersOf inst s1).filter q →
                 (m.has 54 = true → ∃ h ∈ offersOf inst s,
@@ -244,8 +247,9 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
                     (msgOf (octs (out1.val.take len.val))).opts c = some v →
                     paramsOf h.params c = some w → v = w) →
                 AckDone inst s m rx (.Commit sl len dest) s2 out1 := by
-              intro q s1 s2 hcommit f2now f2cfg f2blen f2dlen f2b f2decl f2olen f2off hheld54
-              obtain ⟨c1now, c1cfg, c1olen, c1dlen, c1off, c1decl, hslv, hview, hlen1⟩ :=
+              intro q s1 s2 hcommit f2now f2cfg f2blen f2dlen f2b f2decl f2j f2m f2olen f2off
+                hheld54
+              obtain ⟨c1now, c1cfg, c1olen, c1dlen, c1off, c1decl, c1j, c1m, hslv, hview, hlen1⟩ :=
                 commit_spec inst laws s sl _ s1 hcommit
               have hle : sl.val ≤ s.bindings_len.val := by
                 cases row with
@@ -371,8 +375,8 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
                       · omega
                   · exact hI.blen
                 exact commit_inv inst s s2 hI sl _ q hW2 (f2cfg.trans c1cfg)
-                  (f2now.trans c1now) (f2decl.trans c1decl) (f2dlen.trans c1dlen) hblen2 f2olen
-                  hoffers2
+                  (f2now.trans c1now) (f2decl.trans c1decl) (f2dlen.trans c1dlen) (f2j.trans c1j)
+                  (f2m.trans c1m) hblen2 f2olen hoffers2
                   { pool := hp
                     key := hklen
                     count := hrc
@@ -405,15 +409,15 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
               subst ho hs2 hout
               right; left
               refine ⟨_, rfl, ?_⟩
-              obtain ⟨c1now, c1cfg, c1olen, c1dlen, c1off, c1decl, -, -, -⟩ :=
+              obtain ⟨c1now, c1cfg, c1olen, c1dlen, c1off, c1decl, -, -, -, -, -⟩ :=
                 commit_spec inst laws s sl _ s1 hcommit
               have holen1 : s1.offers_len.val ≤ (viewO inst s1).length := by
                 simp only [viewO, c1off, c1olen]
                 exact hI.olen
-              obtain ⟨f2now, f2cfg, f2blen, f2dlen, f2b, f2decl, f2olen, f2off⟩ :=
+              obtain ⟨f2now, f2cfg, f2blen, f2dlen, f2b, f2decl, f2j, f2m, f2olen, f2off⟩ :=
                 forget_offer_spec inst laws s1 holen1 key s2 hforget
               refine finish (keepOffer key) s1 s2 hcommit f2now f2cfg f2blen f2dlen f2b f2decl
-                f2olen f2off (fun h54 => ?_)
+                f2j f2m f2olen f2off (fun h54 => ?_)
               obtain ⟨q, a', hq⟩ := hk54 h54
               obtain ⟨o', ho'⟩ := hans q a' hq
               rw [hoffer] at ho'
@@ -446,7 +450,7 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
                 obtain ⟨ho, hs2, hout⟩ := h2
                 subst ho hs2 hout
                 right; right
-                have hRP1 : ReplyPremises s.config pool key r m rx out1 :=
+                have hRP1 : ReplyPremises s.config pool key r j m rx out1 :=
                   { hRP with room := by rw [hglen]; exact hRP.room }
                 obtain ⟨-, -, -, -, q, a', hq, -⟩ := hofferv ofr rfl
                 have hsv := hr.serverId
@@ -455,7 +459,7 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
                 unfold AddrRel at hsv
                 have h54 : m.has 54 = true := by simp [Dhcp.Message.has, hsv.1]
                 exact ⟨o5, rfl, rfl, h54,
-                  hn s pool key r m rx (dbOf inst s) out1 o5 out2 hRP1 htype hnak⟩
+                  hn s pool key r j m rx (dbOf inst s) out1 o5 out2 hj hRP1 htype hnak⟩
               | false =>
                 simp only [Bool.false_eq_true, ↓reduceIte] at h'
                 obtain ⟨s1, hcommit, h⟩ := bind_eq_ok.1 h'
@@ -464,9 +468,9 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
                 subst ho hs2 hout
                 right; left
                 refine ⟨_, rfl, ?_⟩
-                obtain ⟨c1now, c1cfg, c1olen, c1dlen, c1off, c1decl, -, -, -⟩ :=
+                obtain ⟨c1now, c1cfg, c1olen, c1dlen, c1off, c1decl, -, -, -, -, -⟩ :=
                   commit_spec inst laws s sl _ s1 hcommit
-                refine finish (fun _ => true) s1 s1 hcommit rfl rfl rfl rfl rfl rfl
+                refine finish (fun _ => true) s1 s1 hcommit rfl rfl rfl rfl rfl rfl rfl rfl
                   (by simp only [viewO, c1off, c1olen]; exact hI.olen) (by rw [List.filter_true])
                   (fun _ => ⟨ofr, hmem, ?_, ?_, ?_⟩)
                 · rw [hkey]

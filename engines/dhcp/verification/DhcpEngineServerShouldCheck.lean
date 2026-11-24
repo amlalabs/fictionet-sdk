@@ -33,11 +33,13 @@ def offerEmpty : server.Offer where
 
 def offers1 : Slice server.Offer := Slice.from [offerEmpty] (by scalar_tac)
 
-def arenas1 : server.Arenas Unit (Slice server.Binding) (Slice server.Offer) (Slice server.Declined) :=
+def arenas1 : server.Arenas Unit (Slice server.Binding) (Slice server.Offer) (Slice server.Declined)
+    (Slice U8) :=
   { arenas0 with offers := offers1 }
 
 /-- The server `Server::new` makes from `arenas1` at one second. -/
-def s1 : server.Server Unit (Slice server.Binding) (Slice server.Offer) (Slice server.Declined) :=
+def s1 : server.Server Unit (Slice server.Binding) (Slice server.Offer) (Slice server.Declined)
+    (Slice U8) :=
   { s0 with arenas := arenas1 }
 
 /-- `Server::new` accepts `arenas1` as it accepts `arenas0`: it reads no
@@ -46,19 +48,21 @@ theorem new_ok1 : server.Server.new mem cfg arenas1 1000#u64 restored0 = ok (som
   unfold server.Server.new
   simp +decide only [DhcpEngineClient.limit_eq, bind_ok, ↓reduceIte, sound_ok,
     u64_div 1000#u64 1000#u64 1#u64 (by decide) rfl, mem, arenas1, arenas0, restored0, bindings_ok,
-    declined_ok]
+    declined_ok, joined0_len, joined_bytes, decl0_len, lift, rows_cast, pool_addresses_ok,
+    u64_sub 101#u64 101#u64 0#u64 (by decide) (by decide), outside_cast, outside_ok,
+    show (cfg.pools = pools0) from rfl]
   rfl
 
 /-- The mutant: a `tick` that keeps the arena's offer row as held. -/
-def keepTick {M B O D : Type} (_inst : server.Memory M B O D) (s : server.Server M B O D)
-    (_ms : U64) : Result (Bool × server.Server M B O D) :=
+def keepTick {M B O D J : Type} (_inst : server.Memory M B O D J) (s : server.Server M B O D J)
+    (_ms : U64) : Result (Bool × server.Server M B O D J) :=
   ok (true, { s with offers_len := 1#usize })
 
 /-- RFC 2131 section 3.1 step 2: a server whose tick keeps an offer whose
 hold has ended breaks the statement on the one-tick run from `s1`. -/
 theorem refutes_keep : ¬ (srvShouldsRfc @keepTick) := by
   intro h
-  have hrun := h mem (lawful _) (lawful _) (lawful _) cfg arenas1 1000#u64 restored0 s1 new_ok1 1
+  have hrun := h mem (lawful _) (lawful _) (lawful _) (lawful _) cfg arenas1 1000#u64 restored0 s1 new_ok1 1
     (fun i => if i = 0 then s1 else { s1 with offers_len := 1#usize }) (fun _ => true)
     (fun _ => 0#u64) (fun _ => true) (fun _ => Slice.new U8) (fun _ => 0#u32)
     (fun _ => Slice.new U8) (fun _ => .Silent) (fun _ => Slice.new U8) rfl
@@ -72,17 +76,19 @@ theorem refutes_keep : ¬ (srvShouldsRfc @keepTick) := by
 /-- The witness of `server_meets_rfc_rfc` (`DhcpServerCheck.witness`), the
 one-call run of a real `tick`, with its first call. -/
 theorem witness :
-    ∃ (M B O D : Type) (inst : server.Memory M B O D)
+    ∃ (M B O D J : Type) (inst : server.Memory M B O D J)
       (_ : Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_BindingsSliceBindingInst
         inst.coreconvertAsMutSelf_BindingsSliceBindingInst)
       (_ : Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_OffersSliceOfferInst
         inst.coreconvertAsMutSelf_OffersSliceOfferInst)
       (_ : Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst
         inst.coreconvertAsMutSelf_DeclinedSliceDeclinedInst)
-      (config : server.config.Config) (arenas : server.Arenas M B O D) (now : U64)
-      (restored : server.Restored) (s0 : server.Server M B O D)
+      (_ : Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_JoinedSliceU8Inst
+        inst.coreconvertAsMutSelf_JoinedSliceU8Inst)
+      (config : server.config.Config) (arenas : server.Arenas M B O D J) (now : U64)
+      (restored : server.Restored) (s0 : server.Server M B O D J)
       (_ : server.Server.new inst config arenas now restored = ok (some s0))
-      (n : Nat) (st : Nat → server.Server M B O D) (ticks : Nat → Bool) (ms : Nat → U64)
+      (n : Nat) (st : Nat → server.Server M B O D J) (ticks : Nat → Bool) (ms : Nat → U64)
       (done : Nat → Bool) (payload : Nat → Slice U8) (iface : Nat → U32)
       (out : Nat → Slice U8) (outcome : Nat → server.Outcome) (out' : Nat → Slice U8)
       (_ : st 0 = s0)
@@ -90,8 +96,8 @@ theorem witness :
           else server.Server.receive inst (st i) (payload i) (iface i) (out i) =
             ok (outcome i, st (i + 1), out' i))
       (i : Nat) (_ : i < n), True :=
-  ⟨Unit, Slice server.Binding, Slice server.Offer, Slice server.Declined, mem, lawful _, lawful _,
-    lawful _, cfg, arenas0, 1000#u64, restored0, s0, new_ok, 1, fun _ => s0, fun _ => true,
+  ⟨Unit, Slice server.Binding, Slice server.Offer, Slice server.Declined, Slice U8, mem, lawful _,
+    lawful _, lawful _, lawful _, cfg, arenas0, 1000#u64, restored0, s0, new_ok, 1, fun _ => s0, fun _ => true,
     fun _ => 18446744073709551615#u64, fun _ => false, fun _ => Slice.new U8, fun _ => 0#u32,
     fun _ => Slice.new U8, fun _ => .Silent, fun _ => Slice.new U8, rfl,
     (fun i hi => by obtain rfl : i = 0 := (by omega); exact tick_ok), 0, by omega, trivial⟩

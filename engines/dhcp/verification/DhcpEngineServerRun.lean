@@ -15,51 +15,66 @@ open DhcpServerView DhcpServerInv
 namespace DhcpServerRun
 
 /-- The arenas' laws. -/
-structure Laws {M B O D : Type} (inst : server.Memory M B O D) : Prop where
+structure Laws {M B O D J : Type} (inst : server.Memory M B O D J) : Prop where
   bindings : Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_BindingsSliceBindingInst
     inst.coreconvertAsMutSelf_BindingsSliceBindingInst
   offers : Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_OffersSliceOfferInst
     inst.coreconvertAsMutSelf_OffersSliceOfferInst
   declined : Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst
     inst.coreconvertAsMutSelf_DeclinedSliceDeclinedInst
+  joined : Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_JoinedSliceU8Inst
+    inst.coreconvertAsMutSelf_JoinedSliceU8Inst
 
-/-- What one call keeps and does. -/
-def CallOk {M B O D : Type} (inst : server.Memory M B O D) (config : server.config.Config)
-    (s : server.Server M B O D) (c : Call) (a : Returned) (s' : server.Server M B O D) : Prop :=
+/-- What one call keeps and does: a refused datagram is refused for a
+`Refusal`. -/
+def CallOk {M B O D J : Type} (inst : server.Memory M B O D J) (config : server.config.Config)
+    (s : server.Server M B O D J) (c : Call) (a : Returned) (s' : server.Server M B O D J) : Prop :=
   Inv inst config s' ∧ nowOf s ≤ nowOf s' ∧
+  (∀ payload iface out out', c = .recv payload iface out → a = .received .Refused out' →
+    Refusal inst config s payload out) ∧
   match stepOf inst s c a s' with
   | none => dbOf inst s' = dbOf inst s ∧ nowOf s' = nowOf s
   | some r => Dhcp.ServerRunStepOk (selfOf config) (specCfg config) r ∧
       r.db = dbOf inst s ∧ r.db' = dbOf inst s' ∧ r.now = nowOf s'
 
 /-- Every call from an invariant state is `CallOk`. -/
-def CallContract {M B O D : Type} (inst : server.Memory M B O D) : Prop :=
+def CallContract {M B O D J : Type} (inst : server.Memory M B O D J) : Prop :=
   Laws inst → ∀ config s c a s', Inv inst config s → Called inst s c a s' →
     CallOk inst config s c a s'
 
 /-- The constructor establishes the invariant. -/
-def NewContract {M B O D : Type} (inst : server.Memory M B O D) : Prop :=
+def NewContract {M B O D J : Type} (inst : server.Memory M B O D J) : Prop :=
   Laws inst → ∀ config arenas now restored s0,
     server.Server.new inst config arenas now restored = ok (some s0) → Inv inst config s0
 
 /-- What the first `n` calls of a run keep: the invariant, a trace
 `ServerRunOk` allows, whose last step ends where the run is. -/
-theorem prefix_ok {M B O D : Type} (inst : server.Memory M B O D) (config : server.config.Config)
+theorem prefix_ok {M B O D J : Type} (inst : server.Memory M B O D J) (config : server.config.Config)
     (hc : ∀ s c a s', Inv inst config s → Called inst s c a s' → CallOk inst config s c a s')
-    (st : Nat → server.Server M B O D) (call : Nat → Call) (ans : Nat → Returned)
+    (st : Nat → server.Server M B O D J) (call : Nat → Call) (ans : Nat → Returned)
     (h0 : Inv inst config (st 0)) (n : Nat)
     (hcalls : ∀ i < n, Called inst (st i) (call i) (ans i) (st (i + 1))) :
     Inv inst config (st n) ∧
       Dhcp.ServerRunOk (selfOf config) (specCfg config) (traceOf inst st call ans n) ∧
+      (∀ i < n, ∀ payload iface out out', call i = .recv payload iface out →
+        ans i = .received .Refused out' → Refusal inst config (st i) payload out) ∧
       ∀ r ∈ (traceOf inst st call ans n).getLast?, r.db' = dbOf inst (st n) ∧
         r.now ≤ nowOf (st n) := by
   induction n with
   | zero =>
     refine ⟨h0, ⟨fun i h => by simp [traceOf] at h, fun i h => by simp [traceOf] at h,
-      fun r h => by simp [traceOf] at h⟩, fun r h => by simp [traceOf] at h⟩
+      fun r h => by simp [traceOf] at h⟩, fun i h => absurd h (Nat.not_lt_zero i),
+      fun r h => by simp [traceOf] at h⟩
   | succ n ih =>
-    obtain ⟨hinv, ⟨hchain, hmono, hall⟩, hlast⟩ := ih (fun i hi => hcalls i (by omega))
-    obtain ⟨hinv', hnow, hstep⟩ := hc _ _ _ _ hinv (hcalls n (by omega))
+    obtain ⟨hinv, ⟨hchain, hmono, hall⟩, hrefs, hlast⟩ := ih (fun i hi => hcalls i (by omega))
+    obtain ⟨hinv', hnow, hrefn, hstep⟩ := hc _ _ _ _ hinv (hcalls n (by omega))
+    have hrefs' : ∀ i < n + 1, ∀ payload iface out out', call i = .recv payload iface out →
+        ans i = .received .Refused out' → Refusal inst config (st i) payload out := by
+      intro i hi
+      by_cases hin : i < n
+      · exact hrefs i hin
+      · obtain rfl : i = n := by omega
+        exact hrefn
     have htr : traceOf inst st call ans (n + 1) = traceOf inst st call ans n ++
         (stepOf inst (st n) (call n) (ans n) (st (n + 1))).toList := by
       unfold traceOf
@@ -70,7 +85,7 @@ theorem prefix_ok {M B O D : Type} (inst : server.Memory M B O D) (config : serv
     | none =>
       rw [hs] at hstep
       obtain ⟨hdb, hnw⟩ := hstep
-      refine ⟨hinv', by simpa using ⟨hchain, hmono, hall⟩, ?_⟩
+      refine ⟨hinv', by simpa using ⟨hchain, hmono, hall⟩, hrefs', ?_⟩
       intro r hr
       simp only [Option.toList_none, List.append_nil] at hr
       obtain ⟨h1, h2⟩ := hlast r hr
@@ -97,7 +112,7 @@ theorem prefix_ok {M B O D : Type} (inst : server.Memory M B O D) (config : serv
           have e : (tr ++ [r0])[i + 1]'(by simp; omega) = r0 := by
             rw [List.getElem_append_right (by omega)]; simp [hi']
           rw [e]; exact hend i hi'
-      refine ⟨hinv', ⟨?_, ?_, ?_⟩, ?_⟩
+      refine ⟨hinv', ⟨?_, ?_, ?_⟩, hrefs', ?_⟩
       · refine hsplit (fun a b => a.db' = b.db) hchain ?_
         intro i hi; rw [hdb]; exact (hlast _ (hget i hi)).1
       · refine hsplit (fun a b => a.now ≤ b.now) hmono ?_
@@ -114,12 +129,13 @@ theorem prefix_ok {M B O D : Type} (inst : server.Memory M B O D) (config : serv
         exact ⟨hdb', le_of_eq hrn⟩
 
 /-- The top theorem from the two contracts. -/
-theorem meets_rfc_of {M B O D : Type} (inst : server.Memory M B O D)
+theorem meets_rfc_of {M B O D J : Type} (inst : server.Memory M B O D J)
     (hcall : CallContract inst) (hnew : NewContract inst) : MeetsRfc inst := by
-  intro hb ho hd config arenas now restored s0 hs0 n st call ans hst hcalls
-  have laws : Laws inst := ⟨hb, ho, hd⟩
+  intro hb ho hd hj config arenas now restored s0 hs0 n st call ans hst hcalls
+  have laws : Laws inst := ⟨hb, ho, hd, hj⟩
   have h0 : Inv inst config (st 0) := hst ▸ hnew laws config arenas now restored s0 hs0
-  exact (prefix_ok inst config (fun s c a s' hi hc => hcall laws config s c a s' hi hc)
-    st call ans h0 n hcalls).2.1
+  obtain ⟨-, hrun, hrefs, -⟩ := prefix_ok inst config
+    (fun s c a s' hi hc => hcall laws config s c a s' hi hc) st call ans h0 n hcalls
+  exact ⟨hrun, hrefs⟩
 
 end DhcpServerRun

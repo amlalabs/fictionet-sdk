@@ -152,30 +152,42 @@ theorem run_retransmit_allowed (cfg : Tcp.Config.Checked) (events : List Event)
   retransmit_refines _ _ now last (run_refines cfg events) clock allowed
 
 theorem step_floor (cfg : Tcp.Config.Checked) (fits : cfg.val.minimum ≤ clockLimit)
-    (before : State) (floor : cfg.val.minimum ≤ before.rto) (event : Event) :
-    cfg.val.minimum ≤ (step cfg before event).rto := by
+    (before : State) (floor : cfg.val.minimum ≤ before.rto)
+    (hshort : before.shortSynTimeout = true → cfg.val.minimum ≤ 3000) (event : Event) :
+    cfg.val.minimum ≤ (step cfg before event).rto ∧
+    ((step cfg before event).shortSynTimeout = true → cfg.val.minimum ≤ 3000) := by
   cases event with
   | observe sample =>
     simp only [step, observe]
     split
-    · exact Nat.le_min.mpr ⟨fits, Precision.timeout_floor cfg _⟩
-    · exact floor
-  | expire syn => exact Nat.le_min.mpr ⟨fits, (Tcp.timeout_limits cfg _).1⟩
+    · exact ⟨Nat.le_min.mpr ⟨fits, Precision.timeout_floor cfg _⟩, hshort⟩
+    · exact ⟨floor, hshort⟩
+  | expire syn =>
+    refine ⟨Nat.le_min.mpr ⟨fits, (Tcp.timeout_limits cfg _).1⟩, ?_⟩
+    simp only [step, expire, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq]
+    rintro (hs | ⟨_, hi⟩)
+    · exact hshort hs
+    · have hmin : cfg.val.minimum ≤ cfg.val.initialRto := cfg.property.2.2.1
+      omega
   | beginData =>
     simp only [step, beginData]
+    refine ⟨?_, by simp⟩
     split
-    · exact Nat.le_trans floor (Nat.le_max_right _ _)
+    · rename_i hs
+      exact hshort hs
     · exact floor
   | clear forget =>
     simp only [step, clear]
-    split <;> exact floor
+    split <;> exact ⟨floor, hshort⟩
 
 theorem foldl_floor (cfg : Tcp.Config.Checked) (fits : cfg.val.minimum ≤ clockLimit) :
     ∀ (events : List Event) (before : State), cfg.val.minimum ≤ before.rto →
+      (before.shortSynTimeout = true → cfg.val.minimum ≤ 3000) →
       cfg.val.minimum ≤ (events.foldl (step cfg) before).rto
-  | [], _, floor => floor
-  | event :: events, before, floor =>
-    foldl_floor cfg fits events _ (step_floor cfg fits before floor event)
+  | [], _, floor, _ => floor
+  | event :: events, before, floor, hshort =>
+    have hstep := step_floor cfg fits before floor hshort event
+    foldl_floor cfg fits events _ hstep.1 hstep.2
 
 /-- RFC 6298 section 2.4: after any run the RTO is at least the configured
 minimum, so at least one second. -/
@@ -183,7 +195,7 @@ theorem run_rto_floor (cfg : Tcp.Config.Checked) (representable : cfg.val.Repres
     (events : List Event) :
     cfg.val.minimum ≤ (run cfg events).rto ∧ 1000 ≤ (run cfg events).rto := by
   have floor := foldl_floor cfg (Nat.le_of_lt representable.2.2.1) events (initial cfg)
-    cfg.property.2.2.1
+    cfg.property.2.2.1 (by simp [initial])
   exact ⟨floor, Nat.le_trans cfg.property.2.1 floor⟩
 
 /-- Progress. A timer restarted after an expiry always names a wake, and
