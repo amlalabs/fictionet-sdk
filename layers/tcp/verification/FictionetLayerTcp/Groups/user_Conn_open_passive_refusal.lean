@@ -12,6 +12,7 @@ public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.user_CallError
 public import FictionetLayerTcp.Groups.bounds_overlap
+public import FictionetLayerTcp.Groups.user_Conn_reset_settings
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -63,20 +64,25 @@ def user.Conn.open_passive
   let o ← user.Conn.open_passive_refusal self
   match o with
   | none =>
-    let i ← lift (core.num.U64.wrapping_add self.generation 1#u64)
     let self1 ←
+      user.Conn.reset_settings coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self
+    let i ← lift (core.num.U64.wrapping_add self1.generation 1#u64)
+    let self2 ←
       arrive.Conn.listen_again coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst
         {
-          self
+          self1
             with
-            ends := { self.ends with local_port := port, remote_port := 0#u16 },
+            ends :=
+              { self1.ends with local_port := port, remote_port := 0#u16 },
             opened := conn.Opened.Passive,
             bound,
             generation := i
         }
-    ok (core.result.Result.Ok (), self1)
+    ok (core.result.Result.Ok (), self2)
   | some e => ok (core.result.Result.Err e, self)
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::listen]:
