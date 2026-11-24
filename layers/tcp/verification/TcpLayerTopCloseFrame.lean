@@ -96,6 +96,8 @@ theorem rmi_now {l l' : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {in
   not_ended := h.not_ended
   not_awaiting_rst := h.not_awaiting_rst
   not_pending_abort := h.not_pending_abort
+  no_owed_rst := h.no_owed_rst
+  no_abort_call := h.no_abort_call
   no_pending_obl := h.no_pending_obl
   pair_eq := h.pair_eq
   phase_eq := h.phase_eq
@@ -107,6 +109,7 @@ theorem rmi_now {l l' : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {in
   fin_in_closing := h.fin_in_closing
   fin_sent_iff := h.fin_sent_iff
   snd_sync := h.snd_sync
+  unsent_syn_no_syns := h.unsent_syn_no_syns
   rcv_sync := h.rcv_sync
   agreed_sync := h.agreed_sync
   our_syns_ws := h.our_syns_ws
@@ -310,6 +313,10 @@ theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
     refine
       { count_ok := ?_
         gen_mono := ?_
+        cold_mask_sound := ?_
+        live_no_reset := ?_
+        reopen_no_syn_data := by rw [hl.host]; exact hrows.reopen_no_syn_data
+        all_syns_ws := by rw [hl.host]; exact hrows.all_syns_ws
         slot_wf := ?_
         closed_inc_ended := ?_
         unique_tcb := ?_
@@ -323,19 +330,28 @@ theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
       exact hrows.gen_mono i r g hsl0 hnm
     · intro i r' hsl
       obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
+      obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
+      exact hrows.cold_mask_sound i r hsl0
+    · intro i r' hsl hst
+      obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
+      obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
+      exact hrows.live_no_reset i r hsl0 hst
+    · intro i r' hsl
+      obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
       obtain ⟨x, rfl, hx, -⟩ := bumped_cases hb
       have h0 : SlotWf laws config cs l i r := hrows.slot_wf i r hsl0
       exact slotWf_now laws config h0 hl.host hx
     · intro nm hnm inc hinc hnot
       rw [hl.host] at hnm
-      obtain ⟨hend, ⟨net, hnet, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10⟩, hack⟩ :=
+      obtain ⟨hend, ⟨net, hnet, h1, h2, h3, h5, h6, h7, h8, h9, h10⟩, hack⟩ :=
         hrows.closed_inc_ended nm hnm inc hinc (by
           rintro ⟨i, r, hsl, hst, hid, hm⟩
           obtain ⟨r', hsl', hb⟩ := slot_fwd hs hsl
           obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
           exact hnot ⟨i, _, hsl', hst, hid, rmi_now hm hl.host x⟩)
-      refine ⟨hend, ⟨net, hnet, h1, h2, h3, finishedAckOkCalls_mono hl.sub h4, h5, h6, h7, h8,
-        h9, h10⟩, fun hrec => ackDeadlinesOkCalls_mono hl.sub (hack (hl.rec_back hrec))⟩
+      refine ⟨hend, ⟨net, hnet, h1, h2, h3, h5, h6, h7, h8, h9, h10⟩, fun hrec => ?_⟩
+      obtain ⟨ha, hf⟩ := hack (hl.rec_back hrec)
+      exact ⟨ackDeadlinesOkCalls_mono hl.sub ha, finishedAckOkCalls_mono hl.sub hf⟩
     · intro i j r1' r2' hij hs1 hs2 hf1 hf2
       obtain ⟨r1, hs10, hb1⟩ := slot_back hs hs1
       obtain ⟨x1, rfl, -, -⟩ := bumped_cases hb1

@@ -55,11 +55,11 @@ def ClosingState : conn.State → Prop
   | _ => False
 
 /-- The state a CLOSE that queues the FIN leaves: FIN-WAIT-1 from ESTABLISHED,
-and from SYN-RECEIVED when nothing is queued (`empty`); else the same state. -/
-def finQueuedState (st : conn.State) (empty : Bool) : conn.State :=
+else the same state (`SynReceived` stays until the FIN is actually sent or
+`arrive_ack` completes the handshake, RFC 9293 §3.10.4). -/
+def finQueuedState (st : conn.State) : conn.State :=
   match st with
   | .Established => .FinWait1
-  | .SynReceived => if empty then .FinWait1 else .SynReceived
   | s => s
 
 /-- `Conn::close` (RFC 9293 section 3.10.4), in every state. Refusals change
@@ -68,8 +68,7 @@ queued or sent, or in FIN-WAIT-1, FIN-WAIT-2, CLOSING, LAST-ACK and
 TIME-WAIT; "connection does not exist" in CLOSED. LISTEN closes the row;
 SYN-SENT closes it, flushes the queued text and owes a `Closing` report when
 text was queued; SYN-RECEIVED, ESTABLISHED and CLOSE-WAIT queue the FIN,
-entering FIN-WAIT-1 from ESTABLISHED and from SYN-RECEIVED with nothing
-queued. -/
+entering FIN-WAIT-1 from ESTABLISHED and keeping SYN-RECEIVED/CLOSE-WAIT. -/
 theorem close_spec (c : conn.Conn B E) :
     ∃ res c', user.Conn.close iR iM eR eM c = ok (res, c') ∧
       (c.send.fin ≠ conn.Fin.None →
@@ -110,7 +109,7 @@ theorem close_spec (c : conn.Conn B E) :
         c' = { c with
           owes := true,
           changed := true,
-          state := finQueuedState c.state (decide (c.send.buffer.len.val = 0)),
+          state := finQueuedState c.state,
           send := { c.send with fin := conn.Fin.Queued } }) := by
   unfold user.Conn.close user.Conn.close_refusal
   cases hf : c.send.fin with
@@ -126,8 +125,8 @@ theorem close_spec (c : conn.Conn B E) :
     all_goals (intro h; simp at h)
   | None =>
     cases hs : c.state <;>
-      simp [hs, ClosingState, finQueuedState, close_row_spec, ring.Ring.clear] <;>
-      (split <;> rename_i h0 <;> simp_all)
+      simp [hs, ClosingState, finQueuedState, close_row_spec, ring.Ring.clear]
+    split <;> rename_i h0 <;> simp_all
 
 /-- A record update that sets `ecn` to the value it has changes nothing. -/
 theorem agreed_ecn_eta (a : conn.Agreed) (e : conn.Ecn) (h : a.ecn = e) :
@@ -163,8 +162,8 @@ theorem abort_spec (c : conn.Conn B E) :
         c'.recv.next = c.recv.next ∧
         c'.generation = c.generation ∧ c'.ends = c.ends ∧ c'.reports = c.reports ∧
         c'.sacked = c.sacked ∧ c'.now = c.now ∧ c'.agreed = c.agreed ∧
-        (AbortSends c.state → ∃ w, seq.wire c.send.max = ok w ∧
-          w.val = c.send.max.val % 4294967296 ∧
+        (AbortSends c.state → ∃ w : U32,
+          w.val = (if c.send.iss.val < c.send.max.val then c.send.max.val % 4294967296 else 0) ∧
           c'.reset = conn.Reset.Owed c.ends w
             (match c.agreed.ecn with
              | conn.Ecn.On => c.tos &&& 252#u8
@@ -172,11 +171,19 @@ theorem abort_spec (c : conn.Conn B E) :
         (¬ AbortSends c.state → c'.reset = c.reset)) := by
   obtain ⟨w, hw, hwv⟩ := TcpLayerArrive.wire_val c.send.max
   unfold user.Conn.abort user.Conn.abort_refusal
-  cases hs : c.state <;> cases he : c.agreed.ecn <;>
-    cases hr : c.reset <;>
-    simp [hs, he, hw, hwv, hr, AbortSends, resetOwes, close_row_spec, ring.Ring.clear,
-      assemble.Runs.clear] <;>
-    exact agreed_ecn_eta _ _ he
+  by_cases hgt : c.send.iss.val < c.send.max.val
+  · have hgt' : c.send.max > c.send.iss := hgt
+    cases hs : c.state <;> cases he : c.agreed.ecn <;>
+      cases hr : c.reset <;>
+      simp [hs, he, hgt, hgt', hw, hwv, hr, AbortSends, resetOwes, close_row_spec,
+        ring.Ring.clear, assemble.Runs.clear] <;>
+      exact agreed_ecn_eta _ _ he
+  · have hgt' : ¬ (c.send.max > c.send.iss) := hgt
+    cases hs : c.state <;> cases he : c.agreed.ecn <;>
+      cases hr : c.reset <;>
+      simp [hs, he, hgt, hgt', hr, AbortSends, resetOwes, close_row_spec,
+        ring.Ring.clear, assemble.Runs.clear] <;>
+      exact agreed_ecn_eta _ _ he
 
 /-- How many reports a row holds: the close report, the urgent report, the
 ICMP report and the R1 report. -/
