@@ -268,8 +268,10 @@ private theorem endpointTraceUntimed_and_noPending_append2_icmp
       rcases he2_kind with rfl | rfl
       · intro h; cases h
       · intro h; cases h; rcases hcl with h | h <;> cases h)⟩
-  have hne_cl_to : ∀ ti, e1 ≠ .wire (.closed ti .timeout) ∧ e2 ≠ .wire (.closed ti .timeout) := fun ti =>
-    ⟨(by dsimp only [e1]; intro h; cases h), (by rcases he2_kind with rfl | rfl <;> (intro h; cases h))⟩
+  have hne_cl_to : ∀ ti c, (c = .timeout ∨ c = .toListenTimeout) →
+      e1 ≠ .wire (.closed ti c) ∧ e2 ≠ .wire (.closed ti c) := fun ti c hc =>
+    ⟨(by dsimp only [e1]; intro h; cases h),
+     (by rcases he2_kind with rfl | rfl <;> rcases hc with rfl | rfl <;> (intro h; cases h))⟩
   rcases htr with
     ⟨hShape, hTimes, hCfgV, hTsEq, _,
      hRttClear, hRetxTim, hTimResend, hRttSamp, hRttPerRtt,
@@ -399,15 +401,21 @@ private theorem endpointTraceUntimed_and_noPending_append2_icmp
         rw [take_append2_le tr e1 e2 (by omega)] at heo hr2 hreach hpa
         have hi1 : i + 1 < tr.length := hNoR2 i ti hi y heo r2 hr2 hreach hpa
         obtain ⟨k, tk, hir, hk⟩ := hR2.2 i ti hi hi1 y heo r2 hr2 hreach hpa
-        have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-        exact ⟨k, tk, by rwa [inResponse_append2_le tr e1 e2 (by omega)],
-          by rwa [getElem?_append2_lt hklt]⟩
+        rcases hk with hk | ⟨hph, hpo, hk⟩
+        · have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
+          exact ⟨k, tk, by rwa [inResponse_append2_le tr e1 e2 (by omega)],
+            Or.inl (by rwa [getElem?_append2_lt hklt])⟩
+        · have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
+          exact ⟨k, tk, by rwa [inResponse_append2_le tr e1 e2 (by omega)],
+            Or.inr ⟨by rwa [take_append2_le tr e1 e2 (by omega)],
+              by rwa [take_append2_le tr e1 e2 (by omega)],
+              by rwa [getElem?_append2_lt hklt]⟩⟩
     -- TimeoutCloseOk
-    · intro i ti hi
-      have hilt := lt_of_getElem?_append2_ne hi (hne_cl_to ti).1.symm (hne_cl_to ti).2.symm
+    · intro i ti c hc hi
+      have hilt := lt_of_getElem?_append2_ne hi (hne_cl_to ti c hc).1.symm (hne_cl_to ti c hc).2.symm
       rw [getElem?_append2_lt hilt] at hi
       rw [take_append2_le tr e1 e2 (by omega)]
-      rcases hTimClose i ti hi with
+      rcases hTimClose i ti c hc hi with
         ⟨j, te, y, r2, hir, hj, hpa, heo, hr2, hreach, hsyn⟩ | h2 | h3
       · have hjlt : j < i := lt_of_inResponse hir
         left
@@ -882,7 +890,8 @@ private theorem endpointTraceUntimed_and_noPending_append2_icmp
         · obtain ⟨k, tk, hir, hk⟩ := (hUserTim.1 i ti hi hexp).2 hi2
           have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
           exact ⟨k, tk, by rwa [inResponse_append2_le tr e1 e2 (by omega)], by rwa [getElem?_append2_lt hklt]⟩
-      · have hilt := lt_of_getElem?_append2_ne hi (hne_cl_to ti).1.symm (hne_cl_to ti).2.symm
+      · have hilt := lt_of_getElem?_append2_ne hi (hne_cl_to ti .timeout (Or.inl rfl)).1.symm
+          (hne_cl_to ti .timeout (Or.inl rfl)).2.symm
         rw [getElem?_append2_lt hilt] at hi
         rw [take_append2_le tr e1 e2 (by omega)] at hexp
         obtain ⟨k, tk, hk, hdisj⟩ := hNoUtClose i ti hi hexp
@@ -1056,7 +1065,8 @@ private theorem endpointTraceUntimed_and_noPending_append2_icmp
       have := hNoUtExp i ti hi hexp
       simp only [tr', List.length_append, List.length_cons, List.length_nil]; omega
     · intro i ti hi hexp
-      have hilt := lt_of_getElem?_append2_ne hi (hne_cl_to ti).1.symm (hne_cl_to ti).2.symm
+      have hilt := lt_of_getElem?_append2_ne hi (hne_cl_to ti .timeout (Or.inl rfl)).1.symm
+        (hne_cl_to ti .timeout (Or.inl rfl)).2.symm
       rw [getElem?_append2_lt hilt] at hi
       rw [take_append2_le tr e1 e2 (by omega)] at hexp
       obtain ⟨k, tk, hk, hdisj⟩ := hNoUtClose i ti hi hexp

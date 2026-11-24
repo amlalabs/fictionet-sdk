@@ -446,6 +446,7 @@ theorem tcpTopRel_replace_recv_buf_free {M Bf Rn Rw Ow : Type}
         ((bufLaw laws).view row.recv.buffer.storage).val[(row.recv.buffer.start.val + k) % ((bufLaw laws).view row.recv.buffer.storage).length]?)
     (h_o : s_a.owed = s_b.owed) (h_os : s_a.owed_start = s_b.owed_start) (h_ol : s_a.owed_len = s_b.owed_len)
     (h_k : s_a.key = s_b.key) (h_t : s_a.turn = s_b.turn) (h_rep : s_a.reports_owed = s_b.reports_owed)
+    (h_adv : s_a.advice_owed = s_b.advice_owed)
     (h_dm : s_a.deferred_mask = s_b.deferred_mask) (h_da : s_a.deferred_at = s_b.deferred_at)
     (h_clk : s_a.clock = s_b.clock)
     (hcnt_ab : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s_a.rows =
@@ -489,18 +490,12 @@ theorem tcpTopRel_replace_recv_buf_free {M Bf Rn Rw Ow : Type}
     rw [hrid]
     constructor <;> intro hrm
     · exact
-        { in_names := hrm.in_names, not_ended := hrm.not_ended, not_awaiting_rst := hrm.not_awaiting_rst
-          not_pending_abort := hrm.not_pending_abort, no_abort_call := hrm.no_abort_call
-          no_owed_rst := hrm.no_owed_rst, no_pending_obl := hrm.no_pending_obl
-          pair_eq := hrm.pair_eq, phase_eq := hrm.phase_eq, listening_eq := hrm.listening_eq
-          listen_sync := hrm.listen_sync, live_sync := hrm.live_sync, state_sync := hrm.state_sync
-          fin_called_iff := hrm.fin_called_iff, fin_in_closing := hrm.fin_in_closing
-          fin_sent_iff := hrm.fin_sent_iff, snd_sync := hrm.snd_sync
-          unsent_syn_no_syns := hrm.unsent_syn_no_syns, rcv_sync := hrm.rcv_sync
-          agreed_sync := hrm.agreed_sync, our_syns_ws := hrm.our_syns_ws, ts_sync := hrm.ts_sync
-          settings_sync := hrm.settings_sync, cong_sync := hrm.cong_sync
-          ecn_sync := hrm.ecn_sync, karn_sync := hrm.karn_sync, sent_before := hrm.sent_before
-          written_eq := hrm.written_eq, send_buf_bytes := hrm.send_buf_bytes
+        { hrm with
+          ack_allowance_sync := fun hf hns => by
+            have h := hrm.ack_allowance_sync hf hns
+            dsimp only [row2] at h
+            rw [hbuf_len, hbuf_rl] at h
+            exact h
           recv_buf_bytes := fun hf hns => by
             obtain ⟨h1, h2, h3, h4⟩ := hrm.recv_buf_bytes hf hns
             dsimp only [row2] at h1 h2 h3 h4
@@ -508,18 +503,12 @@ theorem tcpTopRel_replace_recv_buf_free {M Bf Rn Rw Ow : Type}
             exact ⟨h1, h2, h3, fun k hk => by rw [← hbyte_eq k hk]; exact h4 k hk⟩
           recv_early_bytes := fun _ _ r hr => by rw [hboard_nil] at hr; cases hr }
     · exact
-        { in_names := hrm.in_names, not_ended := hrm.not_ended, not_awaiting_rst := hrm.not_awaiting_rst
-          not_pending_abort := hrm.not_pending_abort, no_abort_call := hrm.no_abort_call
-          no_owed_rst := hrm.no_owed_rst, no_pending_obl := hrm.no_pending_obl
-          pair_eq := hrm.pair_eq, phase_eq := hrm.phase_eq, listening_eq := hrm.listening_eq
-          listen_sync := hrm.listen_sync, live_sync := hrm.live_sync, state_sync := hrm.state_sync
-          fin_called_iff := hrm.fin_called_iff, fin_in_closing := hrm.fin_in_closing
-          fin_sent_iff := hrm.fin_sent_iff, snd_sync := hrm.snd_sync
-          unsent_syn_no_syns := hrm.unsent_syn_no_syns, rcv_sync := hrm.rcv_sync
-          agreed_sync := hrm.agreed_sync, our_syns_ws := hrm.our_syns_ws, ts_sync := hrm.ts_sync
-          settings_sync := hrm.settings_sync, cong_sync := hrm.cong_sync
-          ecn_sync := hrm.ecn_sync, karn_sync := hrm.karn_sync, sent_before := hrm.sent_before
-          written_eq := hrm.written_eq, send_buf_bytes := hrm.send_buf_bytes
+        { hrm with
+          ack_allowance_sync := fun hf hns => by
+            have h := hrm.ack_allowance_sync hf hns
+            dsimp only [row2]
+            rw [hbuf_len, hbuf_rl]
+            exact h
           recv_buf_bytes := fun hf hns => by
             obtain ⟨h1, h2, h3, h4⟩ := hrm.recv_buf_bytes hf hns
             dsimp only [row2]
@@ -550,14 +539,14 @@ theorem tcpTopRel_replace_recv_buf_free {M Bf Rn Rw Ow : Type}
             obtain ⟨ost, host, hl, hg, hnd, hab1, hab2⟩ := hR.host_queue.owed_match
             refine ⟨ost, host, by rw [h_ol]; exact hl, fun k hk => by rw [h_o, h_os]; exact hg k (by rwa [← h_ol]), hnd, ?_, ?_⟩
             · intro nm e hm
-              obtain ⟨j, r, en, sq, ts, hp, hs, hi, hr, hm'⟩ := hab1 nm e hm
+              obtain ⟨j, r, en, sq, ts, hp, tp, tv, te, hs, hi, hr, hm'⟩ := hab1 nm e hm
               rcases hslot_b_to_a j r hs with ⟨hja, hre, hsa⟩ | ⟨-, hsa⟩
-              · subst j; subst r; exact ⟨at_, row2, en, sq, ts, hp, hsa, hi, hr, hm'⟩
-              · exact ⟨j, r, en, sq, ts, hp, hsa, hi, hr, hm'⟩
-            · intro j r en sq ts hp hs hr
+              · subst j; subst r; exact ⟨at_, row2, en, sq, ts, hp, tp, tv, te, hsa, hi, hr, hm'⟩
+              · exact ⟨j, r, en, sq, ts, hp, tp, tv, te, hsa, hi, hr, hm'⟩
+            · intro j r en sq ts hp tp tv te hs hr
               rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
-              · subst j; subst r; exact hab2 at_ row en sq ts hp hsb hr
-              · exact hab2 j r en sq ts hp hsb hr
+              · subst j; subst r; exact hab2 at_ row en sq ts hp tp tv te hsb hr
+              · exact hab2 j r en sq ts hp tp tv te hsb hr
           deferred_rows_sync := fun ⟨j, r, hs, hne, hcd⟩ => by
             rw [h_dm]
             rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
@@ -575,6 +564,10 @@ theorem tcpTopRel_replace_recv_buf_free {M Bf Rn Rw Ow : Type}
             rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
             · subst j; subst r; exact hR.host_queue.reports_owed_sound (by rwa [← h_rep]) at_ row hsb
             · exact hR.host_queue.reports_owed_sound (by rwa [← h_rep]) j r hsb
+          advice_owed_sound := fun hf j r hs => by
+            rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
+            · subst j; subst r; exact hR.host_queue.advice_owed_sound (by rwa [← h_adv]) at_ row hsb
+            · exact hR.host_queue.advice_owed_sound (by rwa [← h_adv]) j r hsb
           pending_reports_match := by
             obtain ⟨prs, hprs, hnd, hi1, hi2⟩ := hR.host_queue.pending_reports_match
             refine ⟨prs, hprs, hnd, fun j r hs => ?_, fun nm rep => (hi2 nm rep).trans ⟨?_, ?_⟩⟩
@@ -636,19 +629,12 @@ theorem tcpTopRel_replace_recv_buf_free {M Bf Rn Rw Ow : Type}
                 obtain ⟨hwk, inc, hlast, hrm, hpos⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hl
                 exact ⟨hwk, inc, hlast, (hrm_iff inc).mpr hrm, hpos⟩),
               (fun hf => by
-                have hf0 := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hf
-                obtain ⟨inc, hlast, hrm, hpos⟩ := hf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
-                exact ⟨hf0.1, hf0.2.1, hf0.2.2.1, hf0.2.2.2.1, hf0.2.2.2.2.1, hf0.2.2.2.2.2.1,
-                  hf0.2.2.2.2.2.2.1, hf0.2.2.2.2.2.2.2.1, hf0.2.2.2.2.2.2.2.2.1, hf0.2.2.2.2.2.2.2.2.2.1,
-                  hf0.2.2.2.2.2.2.2.2.2.2.1, hf0.2.2.2.2.2.2.2.2.2.2.2.1, hf0.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                  hf0.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                  hf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                  hf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                  hf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                  hf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                  hf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                  hf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                  hf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+                obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15,
+                  c16, c17, c18, c19, c20, c21, c22, c23, c24, c25, c26, c27, c28, c29,
+                  inc, hlast, hrm, hpos⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hf
+                exact ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15,
+                  c16, c17, c18, c19, c20, c21, c22, c23, c24, c25, c26, c27,
+                  by dsimp only [row2]; rw [hbuf_len, hbuf_rl]; exact c28, c29,
                   inc, hlast, (hrm_iff inc).mpr hrm, hpos⟩)⟩
           · exact hrows.slot_wf j r hsb
         closed_inc_ended := fun nm hnm inc hinc hna =>
@@ -678,7 +664,9 @@ theorem tcpTopRel_replace_recv_buf_free {M Bf Rn Rw Ow : Type}
             · exact hrows.unique_listen i1 i2 r1 r2 hne hb1 hb2 hl1 hl2 hlp
         reopen_saved_sync := fun j r inc ⟨hs, hne, hlast, hrm⟩ => by
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
-          · subst j; subst r; exact hrows.reopen_saved_sync at_ row inc ⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩
+          · subst j; subst r
+            have h := hrows.reopen_saved_sync at_ row inc ⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩
+            dsimp only [row2]; rw [hbuf_len]; exact h
           · exact hrows.reopen_saved_sync j r inc ⟨hsb, hne, hlast, hrm⟩ }
   · exact
       { rto_floor := fun j r inc ⟨hs, hne, hlast, hrm⟩ => by
@@ -742,9 +730,15 @@ theorem tcpTopRel_replace_recv_buf_free {M Bf Rn Rw Ow : Type}
           · subst j; subst r; exact hdue.zwp_armed at_ row inc b ⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩
           · exact hdue.zwp_armed j r inc b ⟨hsb, hne, hlast, hrm⟩
         fin_queued_progress := fun j r inc ⟨hs, hne, hlast, hrm⟩ => by
+          rw [h_clk]
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
           · subst j; subst r; exact hdue.fin_queued_progress at_ row inc ⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩
           · exact hdue.fin_queued_progress j r inc ⟨hsb, hne, hlast, hrm⟩
+        unsent_progress := fun j r inc ⟨hs, hne, hlast, hrm⟩ => by
+          rw [h_clk]
+          rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
+          · subst j; subst r; exact hdue.unsent_progress at_ row inc ⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩
+          · exact hdue.unsent_progress j r inc ⟨hsb, hne, hlast, hrm⟩
         pending_reset_tracked := fun j r hs => by
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
           · subst j; subst r; exact hdue.pending_reset_tracked at_ row hsb
@@ -1013,8 +1007,19 @@ theorem fast_path_options_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf 
           mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
           mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
           row flags ts
-        ok (ok_ts && (¬ b4), sum, ts)
-      else ok (true, 0#u64, none)) = ok (opt_ok, opt_sum, stamps) ∧
+        let (b5, i22, o3) ←
+          if ok_ts
+          then do
+            let b6 ← if b4 then ok false else ok true
+            ok (b6, sum, ts)
+          else ok (false, sum, ts)
+        ok (row.agreed, b5, i22, o3)
+      else do
+        let (s1, b4) ←
+          match row.agreed.stamps with
+          | conn.Stamps.Off => ok (conn.Stamps.Off, true)
+          | conn.Stamps.On => ok (conn.Stamps.On, false)
+        ok ({ row.agreed with stamps := s1 }, b4, 0#u64, none)) = ok (row.agreed, opt_ok, opt_sum, stamps) ∧
       opt_sum.val < 3 * 2 ^ 32 ∧
       (opt_ok = true →
         opt_sum.val % 65535 = (Wire.words16 ((bytes.val.drop 20).take (header_len.val - 20))).sum % 65535 ∧
@@ -1059,7 +1064,9 @@ theorem fast_path_options_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf 
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row flags (some (o11, o2))
       rw [hb4, bind_ok]
-      refine ⟨true && (¬ b4), sum_o, some (o11, o2), rfl, hsum_lt, fun _ => ⟨hsum_mod, ?_⟩⟩
+      have hb6 : (if b4 = true then ok false else ok true) = ok (!b4) := by cases b4 <;> rfl
+      simp only [↓reduceIte, hb6, bind_ok]
+      refine ⟨!b4, sum_o, some (o11, o2), rfl, hsum_lt, fun _ => ⟨hsum_mod, ?_⟩⟩
       rw [hhl32, show 32 - 20 = 12 by rfl, list_drop20_take12 bytes.val h32]
       have ho0_c : o0.val = 16844810 := by rw [hts1]; rfl
       have h20 := hblt 20; have h21 := hblt 21; have h22 := hblt 22; have h23 := hblt 23
@@ -1086,7 +1093,9 @@ theorem fast_path_options_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf 
           mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
           row flags (some (i24 ||| i25, i27 ||| i28))
         rw [hb4, bind_ok]
-        refine ⟨true && (¬ b4), sum_o, some (i24 ||| i25, i27 ||| i28), rfl, hsum_lt, fun _ => ⟨hsum_mod, ?_⟩⟩
+        have hb6 : (if b4 = true then ok false else ok true) = ok (!b4) := by cases b4 <;> rfl
+        simp only [↓reduceIte, hb6, bind_ok]
+        refine ⟨!b4, sum_o, some (i24 ||| i25, i27 ||| i28), rfl, hsum_lt, fun _ => ⟨hsum_mod, ?_⟩⟩
         rw [hhl32, show 32 - 20 = 12 by rfl, list_drop20_take12 bytes.val h32]
         simp only [Bool.and_eq_true, decide_eq_true_eq] at hts2
         have hc2a : i22.val = 2058 := by rw [hts2.1]; rfl
@@ -1111,13 +1120,24 @@ theorem fast_path_options_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf 
           mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
           row flags none
         rw [hb4, bind_ok]
-        exact ⟨false && (¬ b4), sum_o, none, rfl, hsum_lt, fun h => by simp at h⟩
+        simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
+        exact ⟨false, sum_o, none, rfl, hsum_lt, fun h => by simp at h⟩
   · simp only [h8, ↓reduceIte]
     have h5 : UScalar.cast .Usize i3 = 5#usize := by
       rcases hdo_cases with h5 | h8'; exact h5; exact absurd h8' h8
     have hhl20 : header_len.val = 20 := by rw [hhl_val, h5]; simp
-    refine ⟨true, 0#u64, none, rfl, by simp, fun _ => ?_⟩
-    rw [hhl20]; exact ⟨by simp [Wire.words16], ⟨[], by simp [TcpSegmentRfc.tb, TcpProtoSpec.parseOptions]⟩⟩
+    cases hst : row.agreed.stamps with
+    | Off =>
+      simp only [bind_ok, uncurry_apply_pair]
+      have hag : ({ row.agreed with stamps := conn.Stamps.Off } : conn.Agreed) = row.agreed := by
+        cases h_ag : row.agreed; simp_all
+      refine ⟨true, 0#u64, none, by rw [hag], by simp, fun _ => ?_⟩
+      rw [hhl20]; exact ⟨by simp [Wire.words16], ⟨[], by simp [TcpSegmentRfc.tb, TcpProtoSpec.parseOptions]⟩⟩
+    | On =>
+      simp only [bind_ok, uncurry_apply_pair]
+      have hag : ({ row.agreed with stamps := conn.Stamps.On } : conn.Agreed) = row.agreed := by
+        cases h_ag : row.agreed; simp_all
+      exact ⟨false, 0#u64, none, by rw [hag], by simp, fun h => by simp at h⟩
 
 
 end TcpLayerTopHandshakeDiscardedHelpers
