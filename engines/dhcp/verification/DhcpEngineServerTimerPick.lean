@@ -309,7 +309,7 @@ theorem pick_word_eq (ctx : server.select.Context) (pk : server.select.Pick)
       simp
     · simp only [server.select.pick_word]
       rw [hi, bind_ok, hs, bind_ok]
-  | Default ln b =>
+  | Inline ln b =>
     have hok' : ln.val ≤ 4 := hok
     obtain ⟨s, hs, hsv⟩ := Library.ok_of_spec
       (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := ln } b.to_slice
@@ -361,7 +361,7 @@ theorem picked (ctx : server.select.Context) (pk : server.select.Pick) (hok : Pi
     | Nothing => exact absurd rfl hn
     | Configured sp => exact ⟨_, rfl⟩
     | Stored st ln => exact ⟨_, rfl⟩
-    | Default ln b => exact ⟨_, rfl⟩
+    | Inline ln b => exact ⟨_, rfl⟩
   rw [hv, Option.map_some] at hw
   obtain ⟨s, hsv, hs⟩ := pick_word_eq ctx pk hok v hv
   rw [hs]
@@ -395,7 +395,7 @@ theorem timer_spec {c p k r j prm m net binding} (h : Sel c p k r j prm m net bi
     exact picked _ _ hok _ hpb (by simp) _ computed
   | Stored st ln =>
     exact picked _ _ hok _ hpb (by simp) _ computed
-  | Default ln b =>
+  | Inline ln b =>
     exact picked _ _ hok _ hpb (by simp) _ computed
 
 end DhcpServerTimerPick

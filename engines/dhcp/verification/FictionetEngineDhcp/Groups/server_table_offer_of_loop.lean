@@ -9,7 +9,6 @@ public import FictionetEngineDhcp.Groups.server_request_Octets_value
 public import FictionetEngineDhcp.Groups.server_receive_net_of
 public import FictionetEngineDhcp.Groups.server_config_on_pool
 public import FictionetEngineDhcp.Groups.server_table_same_kind
-public import FictionetEngineDhcp.Groups.server_table_binding_for_loop
 public import FictionetEngineDhcp.Groups.server_acknowledge_Server_live_binding
 public import FictionetEngineDhcp.Groups.server_KEY_BYTES_MAX
 @[expose] public section
@@ -56,9 +55,9 @@ def server.table.offer_of
   := do
   server.table.offer_of_loop rows len address 0#usize
 
-/-- [fictionet_engine_dhcp::server::notice::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Joined>}::owns]:
+/-- [fictionet_engine_dhcp::server::notice::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Joined>}::offered_to]:
     Source: 'engines/dhcp/src/server/notice.rs' -/
-def server.notice.Server.owns
+def server.notice.Server.offered_to
   {M : Type _} {Clause0_Bindings : Type _} {Clause0_Offers : Type _}
   {Clause0_Declined : Type _} {Clause0_Joined : Type _} (MemoryInst :
   server.Memory M Clause0_Bindings Clause0_Offers Clause0_Declined
@@ -80,24 +79,34 @@ def server.notice.Server.owns
         MemoryInst.coreconvertAsRefSelf_JoinedSliceU8Inst.as_ref
           self.arenas.joined
       let key ← server.request.Request.key request s
-      let s1 ←
-        MemoryInst.coreconvertAsRefSelf_BindingsSliceBindingInst.as_ref
-          self.arenas.bindings
-      let row ← server.table.binding_for s1 self.bindings_len p key
-      let o1 ←
-        server.acknowledge.Server.live_binding MemoryInst self row address
+      let offers ←
+        MemoryInst.coreconvertAsRefSelf_OffersSliceOfferInst.as_ref
+          self.arenas.offers
+      let o1 ← server.table.offer_of offers self.offers_len address
       match o1 with
-      | none =>
-        let offers ←
-          MemoryInst.coreconvertAsRefSelf_OffersSliceOfferInst.as_ref
-            self.arenas.offers
-        let o2 ← server.table.offer_of offers self.offers_len address
-        match o2 with
-        | none => ok false
-        | some i1 =>
-          let o3 ← Slice.index_usize offers i1
-          let b ← server.table.same_key o3.key key
-          ok ((o3.pool = p) && b)
-      | some _ => ok true
+      | none => ok false
+      | some i1 =>
+        let o2 ← Slice.index_usize offers i1
+        let b ← server.table.same_key o2.key key
+        ok ((o2.pool = p) && b)
+
+/-- [fictionet_engine_dhcp::server::notice::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Joined>}::owns]:
+    Source: 'engines/dhcp/src/server/notice.rs' -/
+def server.notice.Server.owns
+  {M : Type _} {Clause0_Bindings : Type _} {Clause0_Offers : Type _}
+  {Clause0_Declined : Type _} {Clause0_Joined : Type _} (MemoryInst :
+  server.Memory M Clause0_Bindings Clause0_Offers Clause0_Declined
+  Clause0_Joined)
+  (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined
+  Clause0_Joined) (request : server.request.Request) (interface : Std.U32)
+  (address : Std.U32) :
+  Result Bool
+  := do
+  let row ← server.notice.Server.client_row MemoryInst self request interface
+  let o ← server.acknowledge.Server.live_binding MemoryInst self row address
+  match o with
+  | none =>
+    server.notice.Server.offered_to MemoryInst self request interface address
+  | some _ => ok true
 
 end fictionet_engine_dhcp
