@@ -297,3 +297,5 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentOwed
 -- Phase 1 SYN-SENT arrival (Claude worker tcp-pw-synsent): what a dropped segment leaves unchanged.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentDropSpec
+-- Phase 1 SYN-SENT arrival (Claude worker tcp-pw-synsent): RowMatchesInc after a dropped segment.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentDropRow
