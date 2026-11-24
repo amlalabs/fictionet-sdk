@@ -1573,11 +1573,11 @@ theorem owe_challenge_ack_rfc {B E : Type}
 
 /-- RFC 6191 §2 and RFC 9293 §3.6.1 (MAY-2 / SHLD-4, `TimeWaitReuseOk`):
 `arrive.Conn.can_reopen_time_wait` returns `true` iff the connection is in
-`State.TimeWait`, the arriving segment is a pure `SYN` (`SYN ∧ ¬ACK ∧ ¬RST`),
-and either:
-- Timestamps are `On`, the segment carries `TSval`, and `lt32 ts_recent TSval`
-  or `(TSval = ts_recent ∧ lt32 (wire recv.next) seg.seq)`; or
-- Timestamps are `Off` and `lt32 (wire recv.next) seg.seq`. -/
+`State.TimeWait`, `send.max < LIMIT - 2^33`, the arriving segment is a pure
+`SYN` (`SYN ∧ ¬ACK ∧ ¬RST ∧ ¬FIN`), `lt32 (wire recv.next - 1) seg.seq`
+(RFC 6191 §2 `SEG.SEQ > peerFinSeq`, sound under `timestampsForNew = false`),
+and when timestamps are `On`, the segment carries `TSval` with
+`lt32 ts_recent TSval ∨ TSval = ts_recent`. -/
 theorem can_reopen_time_wait_rfc {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (seg : arrive.Seg) :
@@ -1588,18 +1588,18 @@ theorem can_reopen_time_wait_rfc {B E : Type}
             !(TcpProtoSpec.Flags.ofNat seg.flags.val).ack &&
             !(TcpProtoSpec.Flags.ofNat seg.flags.val).rst &&
             !(TcpProtoSpec.Flags.ofNat seg.flags.val).fin) &&
+          let seqGt := TcpProtoSpec.lt32
+            (UInt32.ofNat (c.recv.next.val % 4294967296) - 1)
+            (UInt32.ofNat seg.seq.val)
           match c.agreed.stamps with
           | .On =>
             match seg.stamps with
             | none => false
             | some (tsval, _) =>
-              TcpProtoSpec.lt32 (UInt32.ofNat c.ts_recent.val) (UInt32.ofNat tsval.val) ||
-              (decide (tsval = c.ts_recent) &&
-                TcpProtoSpec.lt32 (UInt32.ofNat (c.recv.next.val % 4294967296))
-                  (UInt32.ofNat seg.seq.val))
-          | .Off =>
-            TcpProtoSpec.lt32 (UInt32.ofNat (c.recv.next.val % 4294967296))
-              (UInt32.ofNat seg.seq.val)) := by
+              seqGt &&
+                (TcpProtoSpec.lt32 (UInt32.ofNat c.ts_recent.val) (UInt32.ofNat tsval.val) ||
+                  decide (tsval = c.ts_recent))
+          | .Off => seqGt) := by
   unfold arrive.Conn.can_reopen_time_wait
   cases c.state with
   | TimeWait =>
@@ -1638,9 +1638,26 @@ theorem can_reopen_time_wait_rfc {B E : Type}
         not_true_eq_false, not_false_eq_true, decide_true, decide_false, ↓reduceIte]
       -- Only remaining goal: syn = true, ack = false, rst = false, fin = false
       obtain ⟨w, hw, hwv⟩ := wire_eq c.recv.next
+      have hw1 : UInt32.ofNat (core.num.U32.wrapping_sub w 1#u32).val =
+          UInt32.ofNat (c.recv.next.val % 4294967296) - 1 := by
+        have h32 : UScalar.size UScalarTy.U32 = 4294967296 := by
+          rw [UScalar.size_def, UScalarTy.U32_numBits_eq]; rfl
+        have hdv : (core.num.U32.wrapping_sub w 1#u32).val = (w.val + 4294967295) % 4294967296 := by
+          rw [core.num.U32.wrapping_sub_val_eq, h32]
+          have h1 : (1#u32).val = 1 := rfl
+          rw [h1]
+        have hwlt : w.val < 4294967296 := by scalar_tac
+        have hsub : (UInt32.ofNat (core.num.U32.wrapping_sub w 1#u32).val).toNat =
+            (UInt32.ofNat (c.recv.next.val % 4294967296) - 1).toNat := by
+          have hsz : UInt32.size = 4294967296 := rfl
+          rw [UInt32.toNat_ofNat_of_lt' (by rw [hdv, hsz]; omega), hdv,
+            UInt32.toNat_sub, ← hwv, UInt32.toNat_ofNat_of_lt' (by rw [hsz]; exact hwlt)]
+          change (w.val + 4294967295) % 4294967296 = (2 ^ 32 - 1 + w.val) % 2 ^ 32
+          omega
+        exact UInt32.eq_of_toBitVec_eq (BitVec.eq_of_toNat_eq hsub)
+      rw [hw, bind_ok, lift, bind_ok, lt32_eq, hw1, bind_ok]
       cases c.agreed.stamps
       · simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
-        rw [hw, bind_ok, lt32_eq, hwv]
       · simp only [bind_ok, ↓reduceIte]
         cases seg.stamps with
         | none => rfl
@@ -1648,13 +1665,6 @@ theorem can_reopen_time_wait_rfc {B E : Type}
           rcases p with ⟨tsval, _⟩
           simp only [uncurry_apply_pair]
           rw [lt32_eq, bind_ok]
-          cases hlt : TcpProtoSpec.lt32 (UInt32.ofNat c.ts_recent.val) (UInt32.ofNat tsval.val)
-          · simp only [Bool.false_eq_true, ↓reduceIte, Bool.false_or]
-            rw [hw, bind_ok, lt32_eq, bind_ok, hwv]
-            cases (decide (tsval = c.ts_recent) &&
-              TcpProtoSpec.lt32 (UInt32.ofNat (c.recv.next.val % 4294967296))
-                (UInt32.ofNat seg.seq.val)) <;> rfl
-          · simp
   | _ => simp
 
 /-- RFC 9293 §3.6.1 MAY-2 condition (2) (`TcpProtoSpec.ReopenOk`): a `RST` in
@@ -1893,18 +1903,18 @@ theorem challenge_ack_and_tw_reopen_rfc {B E : Type}
             !(TcpProtoSpec.Flags.ofNat seg.flags.val).ack &&
             !(TcpProtoSpec.Flags.ofNat seg.flags.val).rst &&
             !(TcpProtoSpec.Flags.ofNat seg.flags.val).fin) &&
+          let seqGt := TcpProtoSpec.lt32
+            (UInt32.ofNat (c.recv.next.val % 4294967296) - 1)
+            (UInt32.ofNat seg.seq.val)
           match c.agreed.stamps with
           | .On =>
             match seg.stamps with
             | none => false
             | some (tsval, _) =>
-              TcpProtoSpec.lt32 (UInt32.ofNat c.ts_recent.val) (UInt32.ofNat tsval.val) ||
-              (decide (tsval = c.ts_recent) &&
-                TcpProtoSpec.lt32 (UInt32.ofNat (c.recv.next.val % 4294967296))
-                  (UInt32.ofNat seg.seq.val))
-          | .Off =>
-            TcpProtoSpec.lt32 (UInt32.ofNat (c.recv.next.val % 4294967296))
-              (UInt32.ofNat seg.seq.val))) ∧
+              seqGt &&
+                (TcpProtoSpec.lt32 (UInt32.ofNat c.ts_recent.val) (UInt32.ofNat tsval.val) ||
+                  decide (tsval = c.ts_recent))
+          | .Off => seqGt)) ∧
     ((c.state = .SynReceived → c.reopen.from_tw = true → c.reopen.saved.active = true →
       c_res = c_rst ∧
       c_res.state = .TimeWait ∧
