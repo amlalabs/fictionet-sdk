@@ -71,13 +71,17 @@ theorem tick_row_for_take_synSent_quiet_spec {M Bf Rn Rw Ow : Type}
   refine ⟨nw, back (some { row with now := nw }), hnw, ?_, hcnt, hget⟩
   unfold Tcp.tick_row_for_take
   rw [hmut, bind_ok]
+  dsimp only
+  rw [hnw_eq, bind_ok, hwake, bind_ok]
+  simp only [htwf, Bool.and_false, Bool.false_eq_true, ↓reduceIte, bind_ok]
+  rw [hst]
+  dsimp only
+  simp only [bind_ok]
+  rw [hb, bind_ok]
   cases ha : row.retrans.negative_advice_owed with
-  | false =>
-    simp only [hnw_eq, bind_ok, hwake, htwf, Bool.and_false, Bool.false_eq_true, ↓reduceIte, hst,
-      hb, ha]
+  | false => simp only [Bool.false_eq_true, ↓reduceIte]
   | true =>
-    simp only [hnw_eq, bind_ok, hwake, htwf, Bool.and_false, Bool.false_eq_true, ↓reduceIte, hst,
-      hb, ha]
+    simp only [↓reduceIte]
     rw [hadv ha]
 
 /-! ## `Tcp.row_would_owe_reset` on a `SynSent` slot -/
@@ -163,14 +167,130 @@ theorem arrive_row_with_synSent_spec {B E : Type}
         arrive.Conn.arrive_syn_sent bR bM eR eM row2 decoded.options.mss
           decoded.options.window_scale decoded.options.sack_permitted seg bytes
           row2.agreed.receive_shift) := by
-  subst hnow
-  unfold arrive_row_with seatsIss
-  have hng : ¬ (row.now > row.now) := fun h => Nat.lt_irrefl _ h
-  have hid : ({ row with now := row.now } : conn.Conn B E) = row := rfl
-  simp only [hng, ↓reduceIte, bind_ok, hwake, Bool.false_eq_true, hid]
-  rw [hst]
-  dsimp only
-  rw [syn_unsent_synSent_spec bR bM eR eM row hst, bind_ok, has_spec, bind_ok, has_spec, bind_ok,
+  cases row
+  dsimp only at hnow hwake hst
+  subst hnow hst
+  unfold arrive_row_with
+  have hng : ∀ x : U64, ¬ (x > x) := fun x h => Nat.lt_irrefl _ h
+  simp only [hng, ↓reduceIte, bind_ok]
+  rw [hwake, bind_ok]
+  simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
+  rw [syn_unsent_synSent_spec bR bM eR eM _ rfl, bind_ok, has_spec, bind_ok, has_spec, bind_ok,
     has_spec, bind_ok]
+  rfl
+
+/-! ## `arrive.Conn.arrive_syn_sent`: the branches that keep the row (RFC 9293 section 3.10.7.3) -/
+
+/-- First check, unacceptable `ACK` (`SEG.ACK =< ISS` or `SEG.ACK > SND.NXT`): a reset
+`<SEQ=SEG.ACK><CTL=RST>` unless the segment is itself a reset; the row only owes a pull. -/
+theorem arrive_syn_sent_badAck_spec {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (mss : Option U16) (ws : Option U8)
+    (sack_perm : fictionet_proto_tcp.segment.Permitted)
+    (seg : arrive.Seg) (bytes : Slice U8) (shift : U8) (ack : U64)
+    (hackf : ((seg.flags &&& arrive.ACK) != 0#u8) = true)
+    (hlift : seq.lift_seq c.send.una seg.ack = ok ack)
+    (hbad : ((ack <= c.send.iss) || (ack > c.send.max)) = true) :
+    arrive.Conn.arrive_syn_sent bR bM eR eM c mss ws sack_perm seg bytes shift =
+      ok ((if ((seg.flags &&& arrive.RST) != 0#u8) = true then arrive.Reply.None
+           else arrive.Reply.Reset seg.ack), { c with owes := true }) := by
+  unfold arrive.Conn.arrive_syn_sent
+  rw [has_spec, bind_ok]
+  simp only [hackf, ↓reduceIte]
+  rw [hlift, bind_ok]
+  simp only [hbad, ↓reduceIte]
+  unfold arrive.reset_for
+  rw [has_spec, bind_ok]
+  by_cases hr : ((seg.flags &&& arrive.RST) != 0#u8) = true
+  · simp only [hr, ↓reduceIte, bind_ok]
+  · simp only [hr, ↓reduceIte, Bool.false_eq_true, bind_ok]
+    rw [has_spec, bind_ok]
+    simp only [hackf, ↓reduceIte, bind_ok]
+
+/-- Second check with an acceptable `ACK`: a `RST` closes the connection (`reset`). -/
+theorem arrive_syn_sent_rstAck_spec {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (mss : Option U16) (ws : Option U8)
+    (sack_perm : fictionet_proto_tcp.segment.Permitted)
+    (seg : arrive.Seg) (bytes : Slice U8) (shift : U8) (ack : U64)
+    (hackf : ((seg.flags &&& arrive.ACK) != 0#u8) = true)
+    (hlift : seq.lift_seq c.send.una seg.ack = ok ack)
+    (hgood : ((ack <= c.send.iss) || (ack > c.send.max)) = false)
+    (hrst : ((seg.flags &&& arrive.RST) != 0#u8) = true)
+    (hacc : ((c.send.una < ack) && (ack <= c.send.max)) = true) :
+    arrive.Conn.arrive_syn_sent bR bM eR eM c mss ws sack_perm seg bytes shift =
+      (do
+        let c' ← arrive.Conn.reset bR bM eR eM { c with owes := true }
+        ok (arrive.Reply.None, c')) := by
+  unfold arrive.Conn.arrive_syn_sent
+  rw [has_spec, bind_ok]
+  simp only [hackf, ↓reduceIte]
+  rw [hlift, bind_ok]
+  simp only [hgood, Bool.false_eq_true, ↓reduceIte]
+  rw [has_spec, bind_ok]
+  simp only [hrst, hacc, ↓reduceIte]
+
+/-- Second check: a `RST` without an acceptable `ACK` is dropped; the row only owes a pull. -/
+theorem arrive_syn_sent_rstDrop_spec {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (mss : Option U16) (ws : Option U8)
+    (sack_perm : fictionet_proto_tcp.segment.Permitted)
+    (seg : arrive.Seg) (bytes : Slice U8) (shift : U8) (ack : U64)
+    (hlift : seq.lift_seq c.send.una seg.ack = ok ack)
+    (hrst : ((seg.flags &&& arrive.RST) != 0#u8) = true)
+    (hnot : ((seg.flags &&& arrive.ACK) != 0#u8) = false ∨
+      (((ack <= c.send.iss) || (ack > c.send.max)) = false ∧
+        ((c.send.una < ack) && (ack <= c.send.max)) = false)) :
+    arrive.Conn.arrive_syn_sent bR bM eR eM c mss ws sack_perm seg bytes shift =
+      ok (arrive.Reply.None, { c with owes := true }) := by
+  unfold arrive.Conn.arrive_syn_sent
+  rw [has_spec, bind_ok]
+  rcases hnot with hna | ⟨hgood, hnacc⟩
+  · simp only [hna, Bool.false_eq_true, ↓reduceIte]
+    rw [has_spec, bind_ok]
+    simp only [hrst, ↓reduceIte]
+  · by_cases hackf : ((seg.flags &&& arrive.ACK) != 0#u8) = true
+    · simp only [hackf, ↓reduceIte]
+      rw [hlift, bind_ok]
+      simp only [hgood, Bool.false_eq_true, ↓reduceIte]
+      rw [has_spec, bind_ok]
+      simp only [hrst, hnacc, Bool.false_eq_true, ↓reduceIte]
+    · simp only [hackf, Bool.false_eq_true, ↓reduceIte]
+      rw [has_spec, bind_ok]
+      simp only [hrst, ↓reduceIte]
+
+/-- Fourth/fifth check: neither `SYN` nor `RST` (and no unacceptable `ACK`): dropped; the
+row only owes a pull. -/
+theorem arrive_syn_sent_noSyn_spec {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (mss : Option U16) (ws : Option U8)
+    (sack_perm : fictionet_proto_tcp.segment.Permitted)
+    (seg : arrive.Seg) (bytes : Slice U8) (shift : U8) (ack : U64)
+    (hlift : seq.lift_seq c.send.una seg.ack = ok ack)
+    (hnrst : ((seg.flags &&& arrive.RST) != 0#u8) = false)
+    (hnsyn : ((seg.flags &&& arrive.SYN) != 0#u8) = false)
+    (hgood : ((seg.flags &&& arrive.ACK) != 0#u8) = true →
+      ((ack <= c.send.iss) || (ack > c.send.max)) = false) :
+    arrive.Conn.arrive_syn_sent bR bM eR eM c mss ws sack_perm seg bytes shift =
+      ok (arrive.Reply.None, { c with owes := true }) := by
+  unfold arrive.Conn.arrive_syn_sent
+  rw [has_spec, bind_ok]
+  by_cases hackf : ((seg.flags &&& arrive.ACK) != 0#u8) = true
+  · simp only [hackf, ↓reduceIte]
+    rw [hlift, bind_ok]
+    simp only [hgood hackf, Bool.false_eq_true, ↓reduceIte]
+    rw [has_spec, bind_ok]
+    simp only [hnrst, Bool.false_eq_true, ↓reduceIte]
+    rw [has_spec, bind_ok]
+    simp only [hnsyn, Bool.false_eq_true, ↓reduceIte]
+  · simp only [hackf, Bool.false_eq_true, ↓reduceIte]
+    rw [has_spec, bind_ok]
+    simp only [hnrst, Bool.false_eq_true, ↓reduceIte]
+    rw [has_spec, bind_ok]
+    simp only [hnsyn, Bool.false_eq_true, ↓reduceIte]
 
 end TcpLayerTopHandshakeSynSentTake
