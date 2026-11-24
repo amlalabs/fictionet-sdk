@@ -20,6 +20,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::Stamps]
     Source: 'layers/tcp/src/conn.rs'
@@ -41,26 +44,5 @@ structure conn.Agreed where
   scaling : conn.Scaling
   sack : conn.Sack
   ecn : conn.Ecn
-
-/-- [fictionet_layer_tcp::conn::TimeWaitSaved]
-    Source: 'layers/tcp/src/conn.rs'
-    Visibility: public -/
-structure conn.TimeWaitSaved where
-  active : Bool
-  tw_at_far : Bool
-  time_wait_at : Std.U64
-  recv_next : Std.U64
-  send_max : Std.U64
-  ts_recent : Std.U32
-  agreed : conn.Agreed
-
-/-- [fictionet_layer_tcp::conn::ReopenState]
-    Source: 'layers/tcp/src/conn.rs'
-    Visibility: public -/
-structure conn.ReopenState where
-  saved : conn.TimeWaitSaved
-  from_tw : Bool
-  tw_at_far : Bool
-  prev_max : Std.U64
 
 end fictionet_layer_tcp
