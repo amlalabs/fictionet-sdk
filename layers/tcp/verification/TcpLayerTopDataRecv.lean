@@ -147,7 +147,7 @@ theorem call_receive {M Bf Rn Rw Ow : Type}
             exact ⟨inc, by rw [← hrec_id]; exact hgl, by rw [← hrec_id]; exact hm, hgpos⟩
           | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
             have hft : HasFourTuple row.state := by simp [HasFourTuple, hst]
-            obtain ⟨inc, hgl, hm, hgpos⟩ := (hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+            obtain ⟨inc, hgl, hm, hgpos⟩ := (hwf0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
             exact ⟨inc, by rw [← hrec_id]; exact hgl, by rw [← hrec_id]; exact hm, hgpos⟩
         obtain ⟨last, hgl_last, hmatch0, hgen_pos⟩ := hinc_ex
         have hne_cs : cs (tcpNameId nm) ≠ [] := fun h0 => by rw [h0] at hgl_last; cases hgl_last
@@ -204,8 +204,8 @@ theorem call_receive {M Bf Rn Rw Ow : Type}
             refine endpointTraceUntimed_snoc_dataUser hent_du (hlast_tr net hnet)
               hmatch0.no_pending_obl hlast_time trivial trivial trivial ?_
             dsimp only [ent]
-            obtain ⟨_, _, _, hpf⟩ := hmatch0.rcv_sync hft hnot_ss
-            refine ⟨(hmatch0.live_sync hft).1, by show (peerFinSeq last.agreed last.proto).isSome = true; rw [hpf.2, hrf], ?_⟩
+            obtain ⟨_, _, _, _, _, hpf⟩ := hmatch0.rcv_sync hft hnot_ss
+            refine ⟨(hmatch0.live_sync hft).1, by show (peerFinSeq last.agreed last.proto).isSome = true; rw [hpf, hrf], ?_⟩
             rcases hor_cl with hfn | hlen0
             · exact Or.inr ((hmatch0.fin_called_iff hft).mp hfn)
             · left
@@ -299,9 +299,10 @@ theorem call_receive {M Bf Rn Rw Ow : Type}
                   Nat.le_trans hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnow_mono,
                   Nat.le_trans hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnow_mono,
                   Nat.le_trans hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnow_mono,
-                  hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+                  Nat.le_trans hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnow_mono,
                   hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
                   hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+                  hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
                   hgen_pos⟩)
           obtain ⟨hkept', hat'⟩ := kept_snoc_call_refused hrel.kept t q (tcpNameId nm)
             (.receive []) .ConnectionClosing .connectionClosing out trivial hask_recv hallowed
@@ -413,7 +414,7 @@ theorem call_receive {M Bf Rn Rw Ow : Type}
                     cases hst : row.state <;>
                       first | exact absurd hst hcl | exact absurd (Or.inl hst) hpre | exact absurd (Or.inr hst) hpre | exact trivial
                   have hne_ss : row.state ≠ .SynSent := fun h => hpre (Or.inr h)
-                  obtain ⟨_, _, _, hpf⟩ := hmatch0.rcv_sync hft hne_ss
+                  obtain ⟨_, _, _, _, _, hpf⟩ := hmatch0.rcv_sync hft hne_ss
                   refine ⟨(hmatch0.live_sync hft).1, ?_⟩
                   cases hrf : row.recv.fin with
                   | false =>
@@ -422,7 +423,7 @@ theorem call_receive {M Bf Rn Rw Ow : Type}
                     rw [hrf] at hpf
                     cases hp : peerFinSeq last.agreed last.proto with
                     | none => rfl
-                    | some _ => rw [hp] at hpf; cases hpf.2
+                    | some _ => rw [hp] at hpf; cases hpf
                   | true =>
                     right
                     have hfn : row.send.fin = .None := hor_fin.resolve_left (by rw [hrf]; simp)
@@ -710,19 +711,21 @@ theorem call_receive {M Bf Rn Rw Ow : Type}
                     by rw [hr_rto]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
                     by rw [show row1.keep_alive_from = row.keep_alive_from from by rw [hrow'_eq], hr_now]
                        exact Nat.le_trans hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnow_mono,
-                    by rw [show row1.outstanding_since = row.outstanding_since from by rw [hrow'_eq], hr_now]
+                    by rw [show row1.retrans = row.retrans from by rw [hrow'_eq], hr_now]
                        exact Nat.le_trans hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnow_mono,
-                    by rw [show row1.last_heard = row.last_heard from by rw [hrow'_eq], hr_now]
+                    by rw [show row1.outstanding_since = row.outstanding_since from by rw [hrow'_eq], hr_now]
                        exact Nat.le_trans hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnow_mono,
+                    by rw [show row1.last_heard = row.last_heard from by rw [hrow'_eq], hr_now]
+                       exact Nat.le_trans hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnow_mono,
                     by unfold TxChecksumAndMtuOk
                        rw [hr_ends, show row1.tx_base_sum = row.tx_base_sum from by rw [hrow'_eq],
                            show row1.tx_max_len = row.tx_max_len from by rw [hrow'_eq]]
-                       exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+                       exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
                     by rw [show row1.congestion = row.congestion from by rw [hrow'_eq],
                            show row1.cc = row.cc from by rw [hrow'_eq]]
-                       exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-                    by rw [hr_send, show textStart row1 = textStart row from by unfold textStart; rw [hr_send]]
                        exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+                    by rw [hr_send, show textStart row1 = textStart row from by unfold textStart; rw [hr_send]]
+                       exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
                     by rw [hr_gen]; exact hgen_pos⟩)
             obtain ⟨hkept', hat'⟩ := kept_snoc_call_receive hrel.kept t nm data out out' n hallowed
             exact ⟨(.Received n, out'), s2, [ev], hcall_ok,
