@@ -145,15 +145,15 @@ theorem take_owed_queue (s s' : Tcp M Bf Rn Rw Ow) (o : Owed)
   obtain ⟨a, ha, h⟩ := bind_ok_inv h
   obtain ⟨d, hd, h⟩ := bind_ok_inv h
   simp only [lift, bind_ok] at h
-  have e := (Prod.mk.inj (ok_inj h)).2
-  subst e
   have hd' := sub_ok _ _ _ hd
   have hs : s.owed_start.val < (Slice.len (lw.view s.owed)).val := by
     rw [Slice.len_val]; exact hq.1
   have ha' := after_lt ha hs
   rw [Slice.len_val] at ha'
-  show a.val < (lw.view s.owed).length ∧ d.val ≤ (lw.view s.owed).length
-  exact ⟨ha', by rw [hd'.2]; have := hq.2; omega⟩
+  split at h <;> (
+    have e := (Prod.mk.inj (ok_inj h)).2
+    subst e
+    exact ⟨ha', by dsimp only; rw [hd'.2]; have := hq.2; omega⟩)
 
 theorem write_reset_queue (s s' : Tcp M Bf Rn Rw Ow) (out out' : Slice U8)
     (hq : HostOk lw s) (h : Tcp.write_reset mem s out = ok (s', out')) : HostOk lw s' := by

@@ -575,11 +575,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         // <SEQ=SND.NXT><CTL=RST>: SND.NXT is the highest position sent
         // (`send.max`).
         if sends {
-            let tos = if matches!(self.agreed.ecn, Ecn::On) {
-                self.tos & 0xfc
-            } else {
-                self.tos
-            };
+            let tos = self.tos & 0xfc;
             self.reset = Reset::Owed {
                 ends: self.ends,
                 seq: if self.send.max > self.send.iss {

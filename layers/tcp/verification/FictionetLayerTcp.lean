@@ -74,6 +74,7 @@ public import FictionetLayerTcp.Groups.conn_MSS_V4
 public import FictionetLayerTcp.Groups.congestion_initial_window
 public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
 public import FictionetLayerTcp.Groups.arrive_Conn_note_urgent
+public import FictionetLayerTcp.Groups.seq_LIMIT
 public import FictionetLayerTcp.Groups.ring_Ring_capacity
 public import FictionetLayerTcp.Groups.ring_Ring_room
 public import FictionetLayerTcp.Groups.conn_Conn_receive_window
@@ -83,7 +84,6 @@ public import FictionetLayerTcp.Groups.conn_Conn_set_retransmit
 public import FictionetLayerTcp.Groups.arrive_Conn_sample
 public import FictionetLayerTcp.Groups.arrive_Conn_sample_karn
 public import FictionetLayerTcp.Groups.seq_lt32
-public import FictionetLayerTcp.Groups.seq_LIMIT
 public import FictionetLayerTcp.Groups.user_Conn_seat_iss
 public import FictionetLayerTcp.Groups.output_shift_for_loop
 public import FictionetLayerTcp.Groups.conn_EcnState_OFF

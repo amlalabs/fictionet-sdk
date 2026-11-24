@@ -509,6 +509,7 @@ theorem window_field_ok {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     output.Conn.window_field iR iM eR eM c f ⦃ _ => True ⦄ := by
   unfold output.Conn.window_field conn.Conn.window_offered conn.Conn.receive_window
     conn.Conn.update_step ring.Ring.capacity conn.Conn.room ring.Ring.room seq.sub0 seq.min64
+    seq.LIMIT
   simp only [hst, bind_ok, lift]
   step*
   all_goals first
@@ -526,7 +527,11 @@ theorem window_field_ok {B E : Type} (iR : core.convert.AsRef B (Slice U8))
                try split
                all_goals
                  try step*
-                 all_goals (try (split <;> simp)))
+                 all_goals
+                   try split
+                   all_goals
+                     try step*
+                     all_goals (try (split <;> simp)))
 
 theorem options_ok {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) (f : U8) (has_text : Bool)
@@ -2512,7 +2517,9 @@ theorem set_hop_limit_zero_wit :
 
 theorem set_tos_row_wit :
     ∃ c', conn.Conn.set_tos asRef asMut asRefRuns asMutRuns row 0#u8 = ok c' := by
-  obtain ⟨m, hm⟩ := refresh_cold_mask_ok asRef asMut asRefRuns asMutRuns { row with tos := 0#u8 }
+  unfold conn.Conn.set_tos
+  simp only [lift, bind_ok]
+  obtain ⟨m, hm⟩ := refresh_cold_mask_ok asRef asMut asRefRuns asMutRuns { row with tos := 0#u8 &&& 252#u8 }
   exact ⟨_, hm⟩
 
 theorem send_of_with_wit (tos : U8) (hl : Option U8) :
@@ -2535,7 +2542,7 @@ theorem send_of_with_wit (tos : U8) (hl : Option U8) :
     have h := (claim (Message := Unit) asRef asMut asRefRuns asMutRuns row { row with hop_limit := some 0#u8 } c_tos
       true (some 0#u8) 0#u8 v4 20#usize ip rfl htos hip).1 rfl
     exact absurd h.1 (by simp))
-  (pin := 13107927195196001972)
+  (pin := 13198581559679109087)
 
 theorem send_written_urgent_row_wit (rep : conn.Reports) (sc : conn.SendCold) :
     ∃ c_wr, user.Conn.send_written_urgent asRef asMut asRefRuns asMutRuns
