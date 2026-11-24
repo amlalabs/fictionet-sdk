@@ -94,3 +94,8 @@ package protoIp where
 @[default_target] lean_lib Ipv6DecodeField
 
 @[default_target] lean_lib Ipv6FragmentOf
+@[default_target] lean_lib Ipv6EncodeChain
+
+@[default_target] lean_lib Ipv6EncodeWords
+
+@[default_target] lean_lib Ipv6EncodeTail
