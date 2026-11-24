@@ -107,7 +107,7 @@ theorem tsOkNow_noProc (a : Agreed) {p : List Event} (h : NoProc p) : tsOkNow a 
 theorem agreedOk_noProc (v : IpVersion) (r : Nat) (a : Agreed) {p : List Event} (h : NoProc p) :
     AgreedOk v r p a := by
   unfold AgreedOk
-  refine ⟨fun ps hps => by rw [peerSyn_none_of_noProc h] at hps; cases hps, fun hs => ?_⟩
+  refine ⟨fun ps hps => (by rw [peerSyn_none_of_noProc h] at hps; cases hps), fun hs => ?_⟩
   rw [handshakeSeen_false_of_noProc h] at hs; cases hs
 
 end TcpLayerTopHandshakeSynSentAgreedBase
