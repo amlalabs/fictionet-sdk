@@ -44,7 +44,7 @@ theorem eventOk_agreed (net : Network) (cfg : LocalConfig) (a a' : Agreed)
   · rw [timeWait_false a' h]; intro hf; cases hf
   · cases e with
     | sent x => exact sendOk_agreed net cfg a a' hpe hev
-    | received x => exact (recvOk_agreed net cfg a a' hpe) ▸ hev
+    | received x => exact cast (recvOk_agreed net cfg a a' hpe) hev
     | cwndReduced _ => exact hev
     | closeRequested _ => exact hev
     | pathMtuReduced _ _ => exact hev
@@ -52,7 +52,7 @@ theorem eventOk_agreed (net : Network) (cfg : LocalConfig) (a a' : Agreed)
     | pathProbeRequested _ seq n =>
       obtain ⟨h1, h2, h3, h4⟩ := hev
       exact ⟨by rw [← sndState_agreed_noProc a a' p h]; exact h1, h2, h3, h4⟩
-    | closed t c => exact (closeOk_agreed a a' h t c) ▸ hev
+    | closed t c => exact cast (closeOk_agreed a a' h t c) hev
 
 /-- RFC 5681 §4.2's ACK count, read with any `Agreed`, on a log where no
 received segment was processed. -/
