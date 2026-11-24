@@ -10,10 +10,9 @@ public import FictionetEngineDhcp.Groups.server_receive_Server_row
 public import FictionetEngineDhcp.Groups.server_table_active
 public import FictionetEngineDhcp.Groups.server_receive_Server_now_s
 public import FictionetEngineDhcp.Groups.server_receive_authority
-public import FictionetEngineDhcp.Groups.server_receive_deadline_s
 public import FictionetEngineDhcp.Groups.server_receive_remaining
-public import FictionetEngineDhcp.Groups.server_receive_zero_seconds
 public import FictionetEngineDhcp.Groups.server_acknowledge_keeps_expiry
+public import FictionetEngineDhcp.Groups.server_receive_zero_seconds
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -68,39 +67,14 @@ def server.acknowledge.Server.ack_lease
   let b ← server.acknowledge.keeps_expiry request
   if (¬ auth) || b
   then
-    let o ← server.acknowledge.Server.live_binding MemoryInst self row a
-    match o with
+    let kept ← server.acknowledge.Server.live_binding MemoryInst self row a
+    match kept with
     | none =>
-      match offer with
-      | none =>
-        if auth
-        then
-          let d ← server.receive.policy_duration self.config request.lease
-          let i ← server.receive.Server.now_s MemoryInst self
-          let o1 ← server.receive.deadline_s i d
-          ok (some (d, o1))
-        else ok none
-      | some o1 =>
-        let i ← server.receive.Server.now_s MemoryInst self
-        let o2 ← server.receive.deadline_s i o1.lease
-        ok (some (o1.lease, o2))
+      server.acknowledge.Server.new_lease MemoryInst self request offer auth
     | some b1 =>
       let i ← server.receive.Server.now_s MemoryInst self
       let d ← server.receive.remaining i b1.expires_s
       ok (some (d, b1.expires_s))
-  else
-    match offer with
-    | none =>
-      if auth
-      then
-        let d ← server.receive.policy_duration self.config request.lease
-        let i ← server.receive.Server.now_s MemoryInst self
-        let o ← server.receive.deadline_s i d
-        ok (some (d, o))
-      else ok none
-    | some o =>
-      let i ← server.receive.Server.now_s MemoryInst self
-      let o1 ← server.receive.deadline_s i o.lease
-      ok (some (o.lease, o1))
+  else server.acknowledge.Server.new_lease MemoryInst self request offer auth
 
 end fictionet_engine_dhcp

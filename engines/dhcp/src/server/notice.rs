@@ -40,6 +40,16 @@ impl<M: Memory> Server<'_, M> {
     /// lease and are used by both the client and server to identify a lease
     /// referred to in any DHCP messages."
     fn owns(&self, request: &Request, interface: u32, address: u32) -> bool {
+        let row = self.client_row(request, interface);
+        if let Some(_) = self.live_binding(row, address) {
+            return true;
+        }
+        self.offered_to(request, interface, address)
+    }
+
+    /// Whether the first offer on record of `address` (`ServerDb.offered`)
+    /// is to the requesting client.
+    fn offered_to(&self, request: &Request, interface: u32, address: u32) -> bool {
         let pool = match pool_of(self.config.pools, net_of(request, interface)) {
             Some(p) => p,
             None => return false,
@@ -48,10 +58,6 @@ impl<M: Memory> Server<'_, M> {
             return false;
         }
         let key = request.key(self.arenas.joined.as_ref());
-        let row = binding_for(self.arenas.bindings.as_ref(), self.bindings_len, pool, &key);
-        if let Some(_) = self.live_binding(row, address) {
-            return true;
-        }
         let offers = self.arenas.offers.as_ref();
         match table::offer_of(offers, self.offers_len, address) {
             Some(i) => {

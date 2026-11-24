@@ -246,11 +246,26 @@ impl<M: Memory> Server<'_, M> {
         a: u32,
     ) -> Option<(Duration, Option<u64>)> {
         let auth = authority(self.config, a);
-        if !auth | keeps_expiry(request) {
-            if let Some(b) = self.live_binding(row, a) {
-                return Some((remaining(self.now_s(), b.expires_s), b.expires_s));
-            }
+        let kept = if !auth | keeps_expiry(request) {
+            self.live_binding(row, a)
+        } else {
+            None
+        };
+        match kept {
+            Some(b) => Some((remaining(self.now_s(), b.expires_s), b.expires_s)),
+            None => self.new_lease(request, offer, auth),
         }
+    }
+
+    /// A lease from now: the lease of the offer a SELECTING request
+    /// answers, else, with authority (`auth`), the policy's lease; `None`
+    /// without either.
+    fn new_lease(
+        &self,
+        request: &Request,
+        offer: Option<Offer>,
+        auth: bool,
+    ) -> Option<(Duration, Option<u64>)> {
         if let Some(o) = offer {
             return Some((o.lease, deadline_s(self.now_s(), o.lease)));
         }
