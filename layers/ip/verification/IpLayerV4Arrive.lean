@@ -1433,6 +1433,7 @@ theorem v4_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
          ((a = .Done ∧ (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = [] ∧
            ((IpInv mem c e4 e6 g4 g6 s' q' ∧ q'.sent4 = q.sent4 ∧ q'.errors6 = q.errors6) ∨
             (∃ ev2 q2,
+              s'.host.now.val = t ∧
               Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q' ev2 q2 ∧
               (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev2 = [] ∧
               (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above ev2 = [] ∧
@@ -1442,8 +1443,10 @@ theorem v4_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev2 = some t) ∧
               IpInv mem c e4 e6 g4 g6 s' q2 ∧ q2.sent4 = q.sent4 ∧ q2.errors6 = q.errors6))) ∨
           (∃ u u', a = .Up u ∧ (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = [u'] ∧
-            ReadUp4 u u' ∧ IpInv mem c e4 e6 g4 g6 s' q' ∧ q'.sent4 = q.sent4 ∧ q'.errors6 = q.errors6) ∨
-          (a = .Held ∧ (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = [] ∧
+            ReadUp4 u u' ∧
+            (∀ pr d, u = .Upward (.Transport pr d) → 0 < d.packet.length ∧ byteAt (wire d.packet.val) 0 / 16 = 4) ∧
+            IpInv mem c e4 e6 g4 g6 s' q' ∧ q'.sent4 = q.sent4 ∧ q'.errors6 = q.errors6) ∨
+          (a = .Held ∧ s'.host.now.val = t ∧ (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = [] ∧
             Nonempty (V4HeldData mem c e4 e6 g4 g6 s' q') ∧ q'.sent4 = q.sent4 ∧ q'.errors6 = q.errors6)))) := by
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
   obtain ⟨ot, hot, htaken⟩ := ok_of_spec (taken_spec p)
@@ -1497,10 +1500,10 @@ theorem v4_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               Or.inl ⟨rfl, rfl, Or.inl ⟨hinv, rfl, rfl⟩⟩⟩⟩
         · exact ⟨.Done, s', harr_op, trivial, hlim',
             Or.inr ⟨.frag4 t (wire p.val) (castOf link), q1, hst1, rfl, rfl, rfl, Or.inr ⟨rfl, hnow'⟩,
-              Or.inl ⟨rfl, rfl, hrest⟩⟩⟩
+              Or.inl ⟨rfl, rfl, hrest.elim Or.inl (fun ⟨ev2, q2, h⟩ => Or.inr ⟨ev2, q2, hnow', h⟩)⟩⟩⟩
         · exact ⟨.Held, s', harr_op, trivial, hlim',
             Or.inr ⟨.frag4 t (wire p.val) (castOf link), q1, hst1, rfl, rfl, rfl, Or.inr ⟨rfl, hnow'⟩,
-              Or.inr (Or.inr ⟨rfl, rfl, hhd_d, hs4', he6'⟩)⟩⟩
+              Or.inr (Or.inr ⟨rfl, hnow', rfl, hhd_d, hs4', he6'⟩)⟩⟩
       · have hfrag_f : (h.more_fragments || (h.fragment_offset != 0#u16)) = false := Bool.eq_false_iff.mpr hfrag
         have hwh : Whole4 (wire p.val) := by
           simp only [Bool.or_eq_false_iff, bne_eq_false_iff_eq] at hfrag_f
@@ -1531,8 +1534,8 @@ theorem v4_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           · cases a with
             | Done => exact Or.inl ⟨rfl, hup, Or.inl ⟨hinv', hs4', he6'⟩⟩
             | Up u =>
-              obtain ⟨u', hup_eq, hru⟩ := hup
-              exact Or.inr (Or.inl ⟨u, u', rfl, hup_eq, hru, hinv', hs4', he6'⟩)
+              obtain ⟨u', hup_eq, hru, htr⟩ := hup
+              exact Or.inr (Or.inl ⟨u, u', rfl, hup_eq, hru, htr, hinv', hs4', he6'⟩)
             | Held | Refused _ => exact False.elim ha_ok
         · exact ⟨.Done, s, harr_op, trivial, rfl, Or.inl ⟨rfl, rfl, hpos, hp1v⟩⟩
 

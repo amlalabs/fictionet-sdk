@@ -173,7 +173,7 @@ theorem v4_timed_out_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.expireReasm4 t k owe)
         { q with owed := q.owed ++ owe, reasm := q.reasm.filter (fun p => decide (p.1 ≠ k)) } ∧
       IpInv mem c e4 e6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe } ∧
-      h'.limit = s.host.limit ∧ h'.now = s.host.now ∧
+      h'.limit = s.host.limit ∧ h'.now = s.host.now ∧ h'.want_wake = s.host.want_wake ∧
       h'.icmp.count = s.host.icmp.count ∧ h'.icmp.len.val ≤ s.host.icmp.len.val + 1 := by
   let sl := ss.val[atIdx.val]'hvl
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
@@ -217,7 +217,7 @@ theorem v4_timed_out_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       left; right; right; right; right; right; left; simp only [hlg_t, ↓reduceIte]; rfl
     exact ⟨s.host, [], hrun,
       ⟨r, hmem, hk_v4, hexp, Or.inl ⟨rfl, Or.inr (Or.inr ⟨z, hz, Or.inl hsupp⟩)⟩, rfl⟩,
-      hinv_silent, rfl, rfl, rfl, by omega⟩
+      hinv_silent, rfl, rfl, rfl, rfl, by omega⟩
   | Unicast =>
     have hlg_f : z.linkGroup = false := by rw [hlg_eq, hcast]; rfl
     have hhdr4 : v4.HEADER = 20#usize := by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
@@ -481,7 +481,7 @@ theorem v4_timed_out_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                     · exact hnb hbc
       exact ⟨s.host, [], by rw [hto_prefix, hmay]; rfl,
         ⟨r, hmem, hk_v4, hexp, Or.inl ⟨rfl, Or.inr (Or.inr ⟨z, hz, Or.inl hsupp⟩)⟩, rfl⟩,
-        hinv_silent, rfl, rfl, rfl, by omega⟩
+        hinv_silent, rfl, rfl, rfl, rfl, by omega⟩
     · -- `may_report4` returned `true`! So `ac = .Ours`, `srcU / 2^24 ≠ 0`, `IsLocal4 e4 dstU`!
       have hmay_t : (isOurs && (s24 != 0#u32)) = true :=
         Bool.eq_true_of_not_eq_false hmay
@@ -506,7 +506,7 @@ theorem v4_timed_out_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.expireReasm4 t k owe)
               { q with owed := q.owed ++ owe, reasm := q.reasm.filter (fun p => decide (p.1 ≠ k)) } ∧
             IpInv mem c e4 e6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe } ∧
-            h'.limit = s.host.limit ∧ h'.now = s.host.now ∧
+            h'.limit = s.host.limit ∧ h'.now = s.host.now ∧ h'.want_wake = s.host.want_wake ∧
             h'.icmp.count = s.host.icmp.count ∧ h'.icmp.len.val ≤ s.host.icmp.len.val + 1 := by
         intro _ hno_icmp_err
         obtain ⟨from_, hfrom, hloc_f, hnone_all⟩ :=
@@ -526,7 +526,7 @@ theorem v4_timed_out_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           rw [hquote_l, htot_val]
           have hhl_sl : sl.head.val = v4HeaderLen z.invoking := hhl_inv.symm
           unfold v4HeaderLen at hhl_sl; omega
-        obtain ⟨h', hsend, _, _, _, _, _, _, _, hlim', _, hnow', _, _, _, _, _, _, _, _, _, _, _, hcnt', hres⟩ :=
+        obtain ⟨h', hsend, _, _, _, _, _, _, _, hlim', _, hnow', _, _, _, _, _, _, _, _, _, _, hww', hcnt', hres⟩ :=
           v4_send_spec mem c e4 e6 g4 g6 s q hinv from_ srcU (.V4TimeExceeded 1#u8) quote
             (.timeExceeded 1 (wire quote.val)) ⟨rfl, rfl⟩
             ⟨by rw [wire_length]; exact hquote_len.1, hq_v4, hq_ihl, hq_hl⟩ (by omega)
@@ -565,7 +565,7 @@ theorem v4_timed_out_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             ⟨r, hmem, hk_v4, hexp, Or.inl ⟨rfl, Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr hno_fh_all)⟩)⟩, rfl⟩,
             by have : { q with owed := q.owed ++ [] } = q := by cases q; simp
                rw [this]; exact hinv',
-            hlim', hnow', hcnt', by omega⟩
+            hlim', hnow', hww', hcnt', by omega⟩
         · -- Frame `f` queued!
           obtain ⟨hnb_f, hlt14_f, hne0_f, hne127_f⟩ := local4_facts c e4 e6 g4 g6 hinv.cfgOk from_ hloc_f
           obtain ⟨hnb_d, hlt14_d, hne0_d, _⟩ := local4_facts c e4 e6 g4 g6 hinv.cfgOk dstU hloc_d
@@ -641,7 +641,7 @@ theorem v4_timed_out_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           refine ⟨h', [f], htail_run,
             ⟨r, hmem, hk_v4, hexp, Or.inr ⟨by simp, z, out, .timeExceeded 1 (wire quote.val), hz, hr_nab, hcar_rep, herr_resp⟩, rfl⟩,
             by simpa [State.owe] using hinv',
-            hlim', hnow', hcnt', by omega⟩
+            hlim', hnow', hww', hcnt', by omega⟩
       have hicmp_n : v4.ICMP = 1#u8 := by unfold v4.ICMP; rfl
       by_cases hp1 : sl.key.protocol = 1#u8
       · obtain ⟨s6, hs6, hs6v, hs6l⟩ := ok_of_spec
@@ -678,7 +678,7 @@ theorem v4_timed_out_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           exact ⟨s.host, [],
             by rw [hto_prefix, hmay_t]; simp only [core.slice.index.Slice.index, ↓reduceIte, hicmp_n, hp1, hs6, hb2, bind_ok],
             ⟨r, hmem, hk_v4, hexp, Or.inl ⟨rfl, Or.inr (Or.inr ⟨z, hz, Or.inl hsupp⟩)⟩, rfl⟩,
-            hinv_silent, rfl, rfl, rfl, by omega⟩
+            hinv_silent, rfl, rfl, rfl, rfl, by omega⟩
         | false =>
           rw [hb2_eq] at hb2
           have hno_err : v4Protocol z.invoking = 1 → z.invoking.length > v4HeaderLen z.invoking →
@@ -693,17 +693,17 @@ theorem v4_timed_out_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             by_contra he
             have het : icmp4IsErrorType (byteAt (wire s6.val) 0) = true := Bool.eq_true_of_not_eq_false he
             have hbt := hb2_iff.mpr ⟨hs6_pos, het⟩; rw [hb2_eq] at hbt; cases hbt
-          obtain ⟨h', owe, htail, hstep, hinv', hlim', hnow', hcnt', hlen'⟩ := hsend_tail (fun _ => trivial) hno_err
+          obtain ⟨h', owe, htail, hstep, hinv', hlim', hnow', hww', hcnt', hlen'⟩ := hsend_tail (fun _ => trivial) hno_err
           exact ⟨h', owe,
             by rw [hto_prefix, hmay_t]; simp only [core.slice.index.Slice.index, ↓reduceIte, hicmp_n, hp1, hs6, hb2, Bool.false_eq_true, bind_ok, htail],
-            hstep, hinv', hlim', hnow', hcnt', hlen'⟩
+            hstep, hinv', hlim', hnow', hww', hcnt', hlen'⟩
       · have hno_err : v4Protocol z.invoking = 1 → z.invoking.length > v4HeaderLen z.invoking →
             icmp4IsErrorType (byteAt z.invoking (v4HeaderLen z.invoking)) = false := by
           intro hp1v _; exfalso; apply hp1; exact UScalar.eq_of_val_eq (by rw [← hpr_inv, hp1v]; rfl)
-        obtain ⟨h', owe, htail, hstep, hinv', hlim', hnow', hcnt', hlen'⟩ := hsend_tail (fun _ => trivial) hno_err
+        obtain ⟨h', owe, htail, hstep, hinv', hlim', hnow', hww', hcnt', hlen'⟩ := hsend_tail (fun _ => trivial) hno_err
         exact ⟨h', owe,
           by rw [hto_prefix, hmay_t]; simp only [↓reduceIte, hicmp_n, hp1, htail],
-          hstep, hinv', hlim', hnow', hcnt', hlen'⟩
+          hstep, hinv', hlim', hnow', hww', hcnt', hlen'⟩
 
 /-- Specification of `v4.slot_for` under `ReasmInv`. -/
 theorem v4_slot_for_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}

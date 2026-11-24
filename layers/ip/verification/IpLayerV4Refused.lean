@@ -397,6 +397,8 @@ theorem v4_held_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       | some u =>
           WellFormed4 (wire unit.val) ∧ Clean4 (wire unit.val) ∧
           Addressed4 (hostOf c e4 e6 g4 g6) (wire unit.val) (castOf cast) ∧
+          (∀ pr' dg', u = .Upward (.Transport pr' dg') →
+            wire dg'.packet.val = datagram4 (wire unit.val) ∧ dg'.link = cast) ∧
           ((v4Protocol (wire unit.val) ≠ 1 ∧
             ∃ out, Recv4 (hostOf c e4 e6 g4 g6) (wire unit.val) (castOf cast) out ∧
               (∃ pr d, out = .transport pr d ∧ ReadUp4 u (.upward (.transport pr d)))) ∨
@@ -493,7 +495,8 @@ theorem v4_held_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           obtain ⟨spec_c, hspec_c, hown_c, hdst_c⟩ :=
             specDest_choice c e4 e6 g4 g6 hok (wire unit.val) hwf.1 (castOf cast) haddr d_m hdm
           refine ⟨some u, by rw [hstep_icmp, hbad_f']; simp only [Bool.false_eq_true, ↓reduceIte, hkind_op, bind_ok, hcond_f, hou],
-            hwf, hclean, haddr, Or.inr ⟨hp1v, hia, _, hri_err, ⟨pr, _, rfl, hrup⟩, fun t st =>
+            hwf, hclean, haddr, fun _ _ heq => by rw [heq] at hrup; exact False.elim hrup,
+            Or.inr ⟨hp1v, hia, _, hri_err, ⟨pr, _, rfl, hrup⟩, fun t st =>
               answer4_of_error_kind c e4 e6 g4 g6 t st (wire unit.val) (castOf cast)
                 d_m hdm hdm_pay spec_c hspec_c hown_c hdst_c h8 htk⟩⟩
       · have hcond_t : (((kind != 3#u8) && (kind != 11#u8)) && (kind != 12#u8)) = true := by
@@ -512,7 +515,7 @@ theorem v4_held_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         step as ⟨sl, hsl, hsll⟩; exact ⟨hsl, hsll⟩)
       have hpkt_w : wire pkt.val = datagram4 (wire unit.val) := by
         rw [hpkt_eq, htl]; unfold datagram4; simp [List.slice, wire_take]
-      obtain ⟨dg, hdg, spec_d, ifaces, hsp_d, hif_d, hrdg⟩ :=
+      obtain ⟨dg, hdg, hdg_pkt, hdg_link, spec_d, ifaces, hsp_d, hif_d, hrdg⟩ :=
         datagram_spec mem c e4 e6 g4 g6 hok host s4 hs4 hs4le hs4eq h ac cast pkt
           (wire unit.val) hwf hwh hp1v hpkt_w hhl htl hsrc hdst hac_not haddr hours hbc
       have hheld_ok : v4.held mem host cast unit = ok (some (.Upward (.Transport h.protocol dg))) := by
@@ -524,6 +527,7 @@ theorem v4_held_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           rw [hcc] at hdg
           simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, hicmp_n, hp1_ne, hpkt_op, hdg]
       refine ⟨some (.Upward (.Transport h.protocol dg)), hheld_ok, hwf, hclean, haddr,
+        fun _ _ heq => by injection heq with heq; injection heq with _ heq; subst heq; exact ⟨by rw [hdg_pkt]; exact hpkt_w, hdg_link⟩,
         Or.inl ⟨hp1v, .transport (v4Protocol (wire unit.val))
           (received4 (hostOf c e4 e6 g4 g6) (wire unit.val) (castOf cast) spec_d ifaces), ?_, ?_⟩⟩
       · exact ⟨hacc, rfl, hp1v, by simp [hostOf, RfcFormIpReading.ipHostOf, hp1v], spec_d, ifaces, hsp_d, hif_d, rfl⟩

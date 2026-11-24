@@ -48,7 +48,7 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
     | fictionet_core.layer.Sending.Later => ok true
     | fictionet_core.layer.Sending.Never _ => ok false
   if b
-  then ok { self with host := { self.host with want_wake := true } }
+  then ok { self with host := { self.host with want_wake := 0#u64 } }
   else ok self
 
 end fictionet_layer_ip

@@ -179,7 +179,9 @@ def Ip.build
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes))
   := do
-  if (config.hop_limit = 0#u8) || (config.reassembly_timeout_ms = 0#u64)
+  let i ← core.num.U64.MAX / 2#u64
+  if ((config.hop_limit = 0#u8) || (config.reassembly_timeout_ms = 0#u64)) ||
+    (config.reassembly_timeout_ms > i)
   then ok none
   else
     let b ← core.slice.Slice.is_empty addrs6
@@ -189,8 +191,8 @@ def Ip.build
     if (config.mtu < min_mtu) || (config.mtu > LENGTH_MAX)
     then ok none
     else
-      let i ← core.num.Usize.MAX / 2#usize
-      if (limits.messages = 0#usize) || (limits.messages > i)
+      let i1 ← core.num.Usize.MAX / 2#usize
+      if (limits.messages = 0#usize) || (limits.messages > i1)
       then ok none
       else
         if (limits.message_bytes < config.mtu) || (limits.message_bytes >

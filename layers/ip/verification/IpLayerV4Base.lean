@@ -2060,6 +2060,7 @@ theorem datagram_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (hours : cast = .Ours ↔ Addressed4 (hostOf c e4 e6 g4 g6) w (castOf link) ∧ IsLocal4 e4 h.destination ∧ link ≠ .Broadcast)
     (hbc : cast = .Broadcast ↔ Addressed4 (hostOf c e4 e6 g4 g6) w (castOf link) ∧ IsBcast4 e4 h.destination ∧ ¬ IsLocal4 e4 h.destination) :
     ∃ dg, v4.datagram mem host h cast link pkt = ok dg ∧
+      dg.packet = pkt ∧ dg.link = link ∧
       ∃ spec interfaces, SpecDest (hostOf c e4 e6 g4 g6) false (destination4 w) spec ∧
         InterfaceAddresses (hostOf c e4 e6 g4 g6) false interfaces ∧
         ReadDatagram4 dg (received4 (hostOf c e4 e6 g4 g6) w (castOf link) spec interfaces) := by
@@ -2307,7 +2308,7 @@ theorem datagram_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       specific := sp, link := link, reply_allowed := mr,
       directed_broadcast := (isBc && (h.destination != core.num.U32.MAX)),
       source_directed_broadcast := false, from_outside := true, source_anycast := false }
-  refine ⟨dg, ?_, specOf (destination4 w) sp, e4.map (fun e => natBytes 4 e.address.val), hspec_ok, hifaces, ?_⟩
+  refine ⟨dg, ?_, rfl, rfl, specOf (destination4 w) sp, e4.map (fun e => natBytes 4 e.address.val), hspec_ok, hifaces, ?_⟩
   · unfold v4.datagram
     cases cast with
     | Not => exact absurd rfl hcast_ne

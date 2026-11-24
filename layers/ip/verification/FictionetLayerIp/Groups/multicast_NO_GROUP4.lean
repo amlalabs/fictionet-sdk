@@ -102,7 +102,7 @@ def Host.new
       last6_until := core.num.U64.MAX,
       routes4 := rt41,
       routes6 := rt61,
-      want_wake := false,
+      want_wake := core.num.U64.MAX,
       redirect4_src := 0#u32,
       redirect4_dst := 0#u32,
       redirect4_tos := 0#u8,

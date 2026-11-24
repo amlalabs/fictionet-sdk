@@ -1644,7 +1644,11 @@ theorem v6_deliver_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = some t ∧ h'.now.val = t)) ∧
          (match a with
           | .Done => (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = []
-          | .Up u => ∃ u', (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = [u'] ∧ ReadUp6 u u'
+          | .Up u => ∃ u', (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = [u'] ∧ ReadUp6 u u' ∧
+              (∀ pr d, u = .Upward (.Transport pr d) →
+                40 ≤ d.packet.length ∧ byteAt (wire d.packet.val) 0 / 16 = 6 ∧
+                (∃ pos, Accepted6 (hostOf c e4 e6 g4 g6) (wire d.packet.val) pr.val pos) ∧
+                limit6 (wire d.packet.val) ≤ U32.max)
           | .Held | .Refused _ => False) ∧
          IpInv mem c e4 e6 g4 g6 { s with host := h' } q' ∧
          q'.reasm = q.reasm ∧ q'.sent4 = q.sent4 ∧
@@ -1749,11 +1753,17 @@ theorem v6_deliver_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               cases u with
               | Upward ua => cases ua <;> exact False.elim ha_out
               | PathMtu _ _ | ProbeDue _ => exact False.elim ha_out
-            | transport pr' d' => exact ⟨.upward (.transport pr' d'), rfl, by rw [← hout]; exact ha_out⟩
-            | error pr' e' => exact ⟨.upward (.error pr' e'), rfl, by rw [← hout]; exact ha_out⟩
+            | transport pr' d' =>
+              exact False.elim (by
+                obtain ⟨hri, _⟩ := hstep
+                rw [hout] at hri
+                cases act <;> cases hri)
+            | error pr' e' =>
+              exact ⟨.upward (.error pr' e'), rfl, by rw [← hout]; exact ha_out,
+                fun _ _ heq => by rw [heq, hout] at ha_out; exact False.elim ha_out⟩
           | Held | Refused _ => exact False.elim ha_out
       · have hne58 : pr.val ≠ 58 := fun e => h58 (UScalar.eq_of_val_eq (by unfold v6.ICMP6 fictionet_proto_ip.ipv6.ICMPV6; exact e))
-        obtain ⟨u, rec6, htr_ok, hrecv6, hru6⟩ :=
+        obtain ⟨u, rec6, htr_ok, hrecv6, hru6, htr_info⟩ :=
           v6_transport_spec c e4 e6 g4 g6 hinv.cfgOk h pr at_ link p h40 hv6 h40_at hle_at hend_le hend32
             hlim_eq hsrc hdst hno_mj hcw_ok haddr hacc hne58
         have hnot58 : ¬ ∃ pos', Accepted6 (hostOf c e4 e6 g4 g6) (wire p.val) 58 pos' := by
@@ -1763,7 +1773,10 @@ theorem v6_deliver_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         exact ⟨.Up u, s.host, by
           unfold v6.deliver; rw [htl]; simp only [lift, bind_ok, hgt32, ↓reduceIte, h58, htr_ok], trivial,
           Or.inr ⟨.recv6 (wire p.val) (link != .Unicast) (.transport pr.val rec6), q, hstep,
-            rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩, ⟨.upward (.transport pr.val rec6), rfl, hru6⟩, hinv, rfl, rfl, rfl⟩⟩
+            rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩,
+            ⟨.upward (.transport pr.val rec6), rfl, hru6, fun pr' d heq => by
+              obtain ⟨_, _, h40d, hv6d, haccd, hlimd⟩ := htr_info pr' d heq
+              exact ⟨h40d, hv6d, ⟨at_.val, haccd⟩, hlimd⟩⟩, hinv, rfl, rfl, rfl⟩⟩
 
 /-! ## `v6.arrive` -/
 
@@ -1958,6 +1971,7 @@ theorem v6_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
          ((a = .Done ∧ (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = [] ∧
            ((IpInv mem c e4 e6 g4 g6 s' q' ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q'.reasm ∧ q'.sent4 = q.sent4) ∨
             (∃ ev2 q2,
+              s'.host.now.val = t ∧
               Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q' ev2 q2 ∧
               (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev2 = [] ∧
               (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above ev2 = [] ∧
@@ -1967,8 +1981,13 @@ theorem v6_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev2 = some t) ∧
               IpInv mem c e4 e6 g4 g6 s' q2 ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q2.reasm ∧ q2.sent4 = q.sent4))) ∨
           (∃ u u', a = .Up u ∧ (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = [u'] ∧
-            ReadUp6 u u' ∧ IpInv mem c e4 e6 g4 g6 s' q' ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q'.reasm ∧ q'.sent4 = q.sent4) ∨
-          (a = .Held ∧ (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = [] ∧
+            ReadUp6 u u' ∧
+            (∀ pr d, u = .Upward (.Transport pr d) →
+              40 ≤ d.packet.length ∧ byteAt (wire d.packet.val) 0 / 16 = 6 ∧
+              (∃ pos, Accepted6 (hostOf c e4 e6 g4 g6) (wire d.packet.val) pr.val pos) ∧
+              limit6 (wire d.packet.val) ≤ U32.max) ∧
+            IpInv mem c e4 e6 g4 g6 s' q' ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q'.reasm ∧ q'.sent4 = q.sent4) ∨
+          (a = .Held ∧ s'.host.now.val = t ∧ (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = [] ∧
             Nonempty (V6HeldData mem c e4 e6 g4 g6 s' q') ∧ q'.sent4 = q.sent4)))) := by
   have hquiet_done :
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.recv6 (wire p.val) (link != .Unicast) .none) q →
@@ -1986,6 +2005,7 @@ theorem v6_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
            ((a = .Done ∧ (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = [] ∧
              ((IpInv mem c e4 e6 g4 g6 s' q' ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q'.reasm ∧ q'.sent4 = q.sent4) ∨
               (∃ ev2 q2,
+                s'.host.now.val = t ∧
                 Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q' ev2 q2 ∧
                 (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev2 = [] ∧
                 (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above ev2 = [] ∧
@@ -1995,8 +2015,13 @@ theorem v6_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                  (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev2 = some t) ∧
                 IpInv mem c e4 e6 g4 g6 s' q2 ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q2.reasm ∧ q2.sent4 = q.sent4))) ∨
             (∃ u u', a = .Up u ∧ (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = [u'] ∧
-              ReadUp6 u u' ∧ IpInv mem c e4 e6 g4 g6 s' q' ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q'.reasm ∧ q'.sent4 = q.sent4) ∨
-            (a = .Held ∧ (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = [] ∧
+              ReadUp6 u u' ∧
+              (∀ pr d, u = .Upward (.Transport pr d) →
+                40 ≤ d.packet.length ∧ byteAt (wire d.packet.val) 0 / 16 = 6 ∧
+                (∃ pos, Accepted6 (hostOf c e4 e6 g4 g6) (wire d.packet.val) pr.val pos) ∧
+                limit6 (wire d.packet.val) ≤ U32.max) ∧
+              IpInv mem c e4 e6 g4 g6 s' q' ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q'.reasm ∧ q'.sent4 = q.sent4) ∨
+            (a = .Held ∧ s'.host.now.val = t ∧ (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = [] ∧
               Nonempty (V6HeldData mem c e4 e6 g4 g6 s' q') ∧ q'.sent4 = q.sent4)))) := fun hstep harr =>
     ⟨.Done, s, harr, trivial, Or.inr ⟨.recv6 (wire p.val) (link != .Unicast) .none, q, hstep, rfl, rfl, rfl,
       Or.inl ⟨rfl, rfl⟩, Or.inl ⟨rfl, rfl, Or.inl ⟨hinv, hinv6, rfl⟩⟩⟩⟩
@@ -2322,10 +2347,11 @@ theorem v6_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             exact hquiet_done hst harr_ok
           · exact ⟨.Done, s', harr_ok, trivial,
               Or.inr ⟨.frag6 t (wire p.val) (link != .Unicast) at_f.val h.field.val, q1, hst1,
-                rfl, rfl, rfl, Or.inr ⟨rfl, hnow'⟩, Or.inl ⟨rfl, rfl, hrest⟩⟩⟩
+                rfl, rfl, rfl, Or.inr ⟨rfl, hnow'⟩,
+                Or.inl ⟨rfl, rfl, hrest.elim Or.inl (fun ⟨ev2, q2, h⟩ => Or.inr ⟨ev2, q2, hnow', h⟩)⟩⟩⟩
           · exact ⟨.Held, s', harr_ok, trivial,
               Or.inr ⟨.frag6 t (wire p.val) (link != .Unicast) at_f.val h.field.val, q1, hst1,
-                rfl, rfl, rfl, Or.inr ⟨rfl, hnow'⟩, Or.inr (Or.inr ⟨rfl, rfl, hhd_d, hs4'⟩)⟩⟩
+                rfl, rfl, rfl, Or.inr ⟨rfl, hnow'⟩, Or.inr (Or.inr ⟨rfl, hnow', rfl, hhd_d, hs4'⟩)⟩⟩
         | Upper _ _ | Ipsec _ _ | NoNext _ =>
           obtain ⟨a, h', hdel_ok, ha_ok, hres⟩ :=
             v6_deliver_spec mem c e4 e6 g4 g6 s q hinv hcnt_pos now t ht link p h hdec_ok h40p hcond.2.2
@@ -2341,8 +2367,8 @@ theorem v6_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             cases a with
             | Done => exact Or.inl ⟨rfl, hup, Or.inl ⟨hinv', by rw [hqr']; exact hinv6, hs4'⟩⟩
             | Up u =>
-              obtain ⟨u', hup_eq, hru⟩ := hup
-              exact Or.inr (Or.inl ⟨u, u', rfl, hup_eq, hru, hinv', by rw [hqr']; exact hinv6, hs4'⟩)
+              obtain ⟨u', hup_eq, hru, htr⟩ := hup
+              exact Or.inr (Or.inl ⟨u, u', rfl, hup_eq, hru, htr, hinv', by rw [hqr']; exact hinv6, hs4'⟩)
             | Held | Refused _ => exact False.elim ha_ok
       · have hna : ¬ Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val) := by
           intro ha; rw [addressed6_iff c e4 e6 g4 g6 hinv.cfgOk (wire p.val) hcond.1] at ha

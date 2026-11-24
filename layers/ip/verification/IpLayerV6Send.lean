@@ -37,11 +37,18 @@ def HostSameCore {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   h2.redirect4_gw = h1.redirect4_gw ∧
   h2.identification = h1.identification ∧
   h2.routes4_len = h1.routes4_len ∧ h2.routes6_len = h1.routes6_len ∧
-  h2.payload_max = h1.payload_max ∧ h2.now = h1.now ∧ h2.limit4 = h1.limit4
+  h2.payload_max = h1.payload_max ∧ h2.now = h1.now ∧ h2.limit4 = h1.limit4 ∧
+  h2.want_wake = h1.want_wake ∧ h2.icmp.count = h1.icmp.count
 
 theorem hostSameCore_refl {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) : HostSameCore h h :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+theorem hostSameCore_with_icmp {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (icmp' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb)
+    (hcnt : icmp'.count = h.icmp.count) :
+    HostSameCore h { h with icmp := icmp' } :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt⟩
 
 theorem hostSameCore_redirOf {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     {h1 h2 : Host M A4 A6 R4 R6 Sl Re Ms Mb} (hs : HostSameCore h1 h2) :
@@ -66,7 +73,7 @@ theorem ipInv_of_hostSameCore {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (hlimNow : h'.limit.last.val ≤ h'.now.val) :
     IpInv mem c e4 e6 g4 g6 { s with host := h' } q' := by
   have hredir := hostSameCore_redirOf hcore
-  rcases hcore with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20, h21, h22⟩
+  rcases hcore with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20, h21, h22, _, _⟩
   exact
     { memLaws := hinv.memLaws
       cfgEq := h1.trans hinv.cfgEq
@@ -738,7 +745,7 @@ theorem v6_send_spec_3 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         have hmeq : ipv6Meaning cfg6 f.bytes = ipv6Meaning Ipv6Walk.C f.bytes := by unfold ipv6Meaning; rw [hwalk_eq]
         have hpk_eq : pk' = pk := Option.some.inj (henc'.2.2.1.symm.trans (hmeq.trans henc_c.2.2.1))
         subst hpk_eq; exact henc'
-      refine ⟨{ host with icmp := icmp' }, some f, hsend_eq, hostSameCore_refl host, rfl,
+      refine ⟨{ host with icmp := icmp' }, some f, hsend_eq, hostSameCore_with_icmp host icmp' hcnt', rfl,
         by simpa using howes', hcnt', hsz',
         hf_len, by omega, rfl, hsrc_f, hdst_f, htc6_f, howed_f,
         pk, henc_all_cfg, h1, h2, h3, h4, h5, h6, h7, by rw [hbody]; exact hx_enc⟩

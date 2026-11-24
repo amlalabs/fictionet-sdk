@@ -44,14 +44,29 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
     Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
     Clause0_Reassembly Clause0_Messages Clause0_MessageBytes))
   := do
-  let b ← if self.host.want_wake
-            then ok false
-            else ok self.host.want_wake
-  let i ← lift (self.host.routes4_len ||| self.host.routes6_len)
+  let i ←
+    if self.host.want_wake != core.num.U64.MAX
+    then
+      do
+      let eff ← if now > self.host.now
+                  then ok now
+                  else ok self.host.now
+      if self.host.want_wake = 0#u64
+      then
+        let i1 ← core.num.U64.MAX - 1#u64
+        if eff < i1
+        then eff + 1#u64
+        else ok i1
+      else
+        if self.host.want_wake <= eff
+        then ok core.num.U64.MAX
+        else ok self.host.want_wake
+    else ok self.host.want_wake
+  let i1 ← lift (self.host.routes4_len ||| self.host.routes6_len)
   let h ←
-    if i != 0#usize
-    then Host.set_now memoryMemoryInst { self.host with want_wake := b } now
-    else ok { self.host with want_wake := b }
+    if i1 != 0#usize
+    then Host.set_now memoryMemoryInst { self.host with want_wake := i } now
+    else ok { self.host with want_wake := i }
   let self1 ←
     if self.reasm.earliest != core.num.U64.MAX
     then
@@ -61,8 +76,8 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
         let eff ← if now > h.now
                     then ok now
                     else ok h.now
-        let i1 ← reasm.Reassembly.wake memoryMemoryInst self.reasm
-        if i1 <= eff
+        let i2 ← reasm.Reassembly.wake memoryMemoryInst self.reasm
+        if i2 <= eff
         then Ip.expire memoryMemoryInst { self with host := h } eff
         else ok { self with host := h }
       else ok { self with host := h }

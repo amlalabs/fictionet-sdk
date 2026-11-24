@@ -134,7 +134,10 @@ theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List
         (∃ pr rec6,
           Recv6 (hostOf c e4 e6 g4 g6) (wire unit.val) (cast != .Unicast) (.transport pr rec6) ∧
           (¬ ∃ pos, Accepted6 (hostOf c e4 e6 g4 g6) (wire unit.val) 58 pos) ∧
-          ReadUp6 u (.upward (.transport pr rec6))) ∨
+          ReadUp6 u (.upward (.transport pr rec6)) ∧
+          (∀ pr' dg', u = .Upward (.Transport pr' dg') →
+            wire dg'.packet.val = (wire unit.val).take (limit6 (wire unit.val)) ∧
+            dg'.link = cast ∧ limit6 (wire unit.val) ≤ U32.max)) ∨
         (∃ pos out pr x,
           Accepted6 (hostOf c e4 e6 g4 g6) (wire unit.val) 58 pos ∧
           RecvIcmp6 (hostOf c e4 e6 g4 g6) (wire unit.val) out true ∧
@@ -251,7 +254,10 @@ theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List
                   | none => True
                   | some u =>
                     (∃ pr rec6, Recv6 (hostOf c e4 e6 g4 g6) (wire unit.val) (cast != .Unicast) (.transport pr rec6) ∧
-                      (¬ ∃ pos, Accepted6 (hostOf c e4 e6 g4 g6) (wire unit.val) 58 pos) ∧ ReadUp6 u (.upward (.transport pr rec6))) ∨
+                      (¬ ∃ pos, Accepted6 (hostOf c e4 e6 g4 g6) (wire unit.val) 58 pos) ∧ ReadUp6 u (.upward (.transport pr rec6)) ∧
+                      (∀ pr' dg', u = .Upward (.Transport pr' dg') →
+                        wire dg'.packet.val = (wire unit.val).take (limit6 (wire unit.val)) ∧
+                        dg'.link = cast ∧ limit6 (wire unit.val) ≤ U32.max)) ∨
                     (∃ pos out pr x, Accepted6 (hostOf c e4 e6 g4 g6) (wire unit.val) 58 pos ∧
                       RecvIcmp6 (hostOf c e4 e6 g4 g6) (wire unit.val) out true ∧ ReadUp6 u (.upward out) ∧
                       ∀ now st sent6 sent6Frag,
@@ -393,17 +399,19 @@ theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List
               · exact ⟨none, by rw [hdisp, v6_if_f hk], trivial⟩
             | _ => exact ⟨none, hdisp, trivial⟩
         · have hne58 : pr.val ≠ 58 := fun e => h58 (UScalar.eq_of_val_eq (by rw [hv6icmp]; exact e))
-          obtain ⟨u, rec6, htr_ok, hrecv6, hread⟩ :=
+          obtain ⟨u, rec6, htr_ok, hrecv6, hread, htr_info⟩ :=
             v6_transport_spec c e4 e6 g4 g6 hok h pr at_ cast unit h40 hcond.2.2 h40_at hle_end hend_le hend32
               hlim hsrc_eq hdst_eq hno_mj hcw_ok haddr hacc hne58
           have hnot58 : ¬ ∃ pos', Accepted6 (hostOf c e4 e6 g4 g6) (wire unit.val) 58 pos' := by
             rintro ⟨pos', hacc'⟩; have := hacc'.2.2; rw [hwf_eq] at this; injection this with hp _; exact hne58 hp
-          refine ⟨some u, ?_, Or.inl ⟨pr.val, rec6, hrecv6, hnot58, hread⟩⟩
-          unfold v6.held
-          rw [hdec_ok, bind_ok]; dsimp only; rw [htl]
-          refine v6_step_bind (show lift (UScalar.cast .Usize core.num.U32.MAX) = ok _ from rfl) ?_
-          rw [v6_if_f hgt32, v6_if_t (by simp [h58] : (pr != v6.ICMP6) = true)]
-          exact v6_step_bind htr_ok rfl
+          refine ⟨some u, ?_, Or.inl ⟨pr.val, rec6, hrecv6, hnot58, hread, fun pr' dg' heq => ?_⟩⟩
+          · unfold v6.held
+            rw [hdec_ok, bind_ok]; dsimp only; rw [htl]
+            refine v6_step_bind (show lift (UScalar.cast .Usize core.num.U32.MAX) = ok _ from rfl) ?_
+            rw [v6_if_f hgt32, v6_if_t (by simp [h58] : (pr != v6.ICMP6) = true)]
+            exact v6_step_bind htr_ok rfl
+          · obtain ⟨hpw, hlk, _, _, _, _⟩ := htr_info pr' dg' heq
+            exact ⟨hpw, hlk, by rw [← hlim]; exact hend32⟩
 
 /-! ## `v6.timed_out` (100% unconditional IPv6 reassembly timeout) -/
 
@@ -802,7 +810,8 @@ theorem ipv6_rejoin_eq_rebuildEcn6 (cfg : HostConfig) (unit : Slice U8) (field :
     ∃ unit1, fictionet_proto_ip.ipv6.rejoin unit field next ecn = ok (true, unit1) ∧
       unit1.length = unit.length ∧
       wire unit1.val = rebuildEcn6 z body ecn.val ∧
-      Addressed6 cfg (wire unit1.val) := by
+      Addressed6 cfg (wire unit1.val) ∧
+      v6PayloadLength (wire unit1.val) = unit1.length - 40 := by
   have hhdr_len : hdrRaw.length = z.header.length := by
     have := congrArg List.length hzh; rw [List.length_set] at this; exact this
   have hlen_u : unit.length = z.header.length + body.length := by
@@ -863,7 +872,22 @@ theorem ipv6_rejoin_eq_rebuildEcn6 (cfg : HostConfig) (unit : Slice U8) (field :
           List.getElem_set_ne (show (4 : Nat) ≠ 24 + i by omega),
           List.getElem_append_left (show 24 + i < z.header.length by have := hzok.head40; omega)]
     have ha := hzok.headerAddr; unfold Addressed6 at ha ⊢; rw [hsrc_eq, hdst_eq]; exact ha
-  exact ⟨unit1, hrej, hlen1, hfull_eq, haddr1⟩
+  have hpl1 : v6PayloadLength (wire unit1.val) = unit1.length - 40 := by
+    have hb4 : byteAt (wire unit1.val) 4 = (unit.length - 40) / 256 := by
+      rw [hfull_eq]; unfold rebuildEcn6 rebuild byteAt
+      rw [List.getElem?_set_ne (by decide : 1 ≠ 4), List.getElem?_set_ne (by decide : 5 ≠ 4),
+        List.getElem?_set_self (by rw [List.length_append]; have := hzok.head40; omega)]
+      simp [hlen_u]; omega
+    have hb5 : byteAt (wire unit1.val) 5 = (unit.length - 40) % 256 := by
+      rw [hfull_eq]; unfold rebuildEcn6 rebuild byteAt
+      rw [List.getElem?_set_ne (by decide : 1 ≠ 5),
+        List.getElem?_set_self (by rw [List.length_set, List.length_append]; have := hzok.head40; omega)]
+      simp [hlen_u]
+    have hbe : v6PayloadLength (wire unit1.val) = byteAt (wire unit1.val) 4 * 256 + byteAt (wire unit1.val) 5 := by
+      unfold v6PayloadLength be16 beNat; rw [show List.range 2 = [0, 1] from rfl]; simp
+    rw [hbe, hb4, hb5, hlen1, Nat.mul_comm]
+    exact Nat.div_add_mod (unit.length - 40) 256
+  exact ⟨unit1, hrej, hlen1, hfull_eq, haddr1, hpl1⟩
 
 /-! ## `V6HeldData` and `v6_reassembled_spec` -/
 
@@ -906,7 +930,9 @@ structure V6HeldData {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (∃ pr rec6,
       Recv6 (hostOf c e4 e6 g4 g6) (wire unit.val) (cast != .Unicast) (.transport pr rec6) ∧
       (¬ ∃ pos, Accepted6 (hostOf c e4 e6 g4 g6) (wire unit.val) 58 pos) ∧
-      ReadUp6 u (.upward (.transport pr rec6))) ∨
+      ReadUp6 u (.upward (.transport pr rec6)) ∧
+      (∀ pr' dg', u = .Upward (.Transport pr' dg') →
+        wire dg'.packet.val = wire unit.val ∧ dg'.link = cast ∧ limit6 (wire unit.val) ≤ U32.max)) ∨
     (∃ pos out pr x,
       Accepted6 (hostOf c e4 e6 g4 g6) (wire unit.val) 58 pos ∧
       RecvIcmp6 (hostOf c e4 e6 g4 g6) (wire unit.val) out true ∧
@@ -1116,7 +1142,7 @@ theorem v6_reassembled_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     exact hecn_nmix h9
   obtain ⟨code, hcode_ok, hcode_rfc⟩ := ecn_rfc (r.fragments.map Fragment.ecn) sl.ecn ecn0 hecn_fold hecn0_in hnomix_in
   by_cases hfit65 : unit.length - 40 ≤ 65535
-  · obtain ⟨unit1, hrej_ok, hlen1, hfull_eq, haddr1⟩ :=
+  · obtain ⟨unit1, hrej_ok, hlen1, hfull_eq, haddr1, hpl1⟩ :=
       ipv6_rejoin_eq_rebuildEcn6 (hostOf c e4 e6 g4 g6) unit sl.field sl.next code hdrRaw body z hunit_app hzh_eq hfield_eq hzok hcode_rfc.1 hfit65
     have hnot_tl : ¬ r.TooLong := by
       rintro ⟨z', hz', hgt⟩
@@ -1216,6 +1242,46 @@ theorem v6_reassembled_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         have hvl_r1 : atIdx.val < ss1.val.length := by simp only [Slice.length] at hcnt1_le; rw [hcnt1, hcnt_m] at hcnt1_le; omega
         obtain ⟨hk_eq, hc_eq⟩ := hkc1 ss ss1 (by rw [hslots_m]; exact hss) hss1 hvl hvl_r1
         exact ⟨hvl_r1, by rw [hk_eq]; exact hv6_sl, hc_eq⟩
+      have hheld_post' :
+          (∃ pr rec6,
+            Recv6 (hostOf c e4 e6 g4 g6) (wire unit1.val) (sl.cast != .Unicast) (.transport pr rec6) ∧
+            (¬ ∃ pos, Accepted6 (hostOf c e4 e6 g4 g6) (wire unit1.val) 58 pos) ∧
+            ReadUp6 u (.upward (.transport pr rec6)) ∧
+            (∀ pr' dg', u = .Upward (.Transport pr' dg') →
+              wire dg'.packet.val = wire unit1.val ∧ dg'.link = sl.cast ∧ limit6 (wire unit1.val) ≤ U32.max)) ∨
+          (∃ pos out pr x,
+            Accepted6 (hostOf c e4 e6 g4 g6) (wire unit1.val) 58 pos ∧
+            RecvIcmp6 (hostOf c e4 e6 g4 g6) (wire unit1.val) out true ∧
+            ReadUp6 u (.upward out) ∧
+            ∀ now st sent6 sent6Frag,
+              Answer6 (hostOf c e4 e6 g4 g6) ipChoices now st sent6 sent6Frag (wire unit1.val) pos
+                (.toUpperLayer pr x) [] sent6Frag st true) := by
+        rcases hheld_post with ⟨pr, rec6, hrv, hn58, hru, htr_u⟩ | hright
+        · refine Or.inl ⟨pr, rec6, hrv, hn58, hru, fun pr' dg' heq => ?_⟩
+          obtain ⟨hpw, hlk, hlim32⟩ := htr_u pr' dg' heq
+          have hlim_eq_len : limit6 (wire unit1.val) = (wire unit1.val).length := by
+            have h40_u : 40 ≤ (wire unit1.val).length := by
+              rw [wire_length]; show 40 ≤ unit1.length; rw [hlen1]
+              have := congrArg List.length hunit_app
+              rw [wire_length, List.length_append] at this
+              have hzh_l : hdrRaw.length = z.header.length := by
+                have := congrArg List.length hzh_eq; rw [List.length_set] at this; exact this
+              have := hzok.head40; show 40 ≤ unit.val.length; omega
+            have hpl_u : v6PayloadLength (wire unit1.val) = (wire unit1.val).length - 40 := by
+              rw [hpl1, wire_length]
+            have hpl_pos_or_0 : v6PacketPayloadLength (wire unit1.val) = (wire unit1.val).length - 40 := by
+              unfold v6PacketPayloadLength
+              by_cases h0 : v6PayloadLength (wire unit1.val) = 0
+              · rw [v6_if_t h0]
+                have hlen40 : (wire unit1.val).length = 40 := by omega
+                have hj_none : v6ValidJumboField (wire unit1.val) = none := by
+                  unfold v6ValidJumboField v6JumboField
+                  rw [v6_if_f (fun h => by have := h.2; omega)]; rfl
+                rw [hj_none]; simp [hlen40]
+              · rw [v6_if_f h0, hpl_u]
+            unfold limit6 payloadLength6; rw [hpl_pos_or_0]; omega
+          exact ⟨by rw [hpw, hlim_eq_len, List.take_length], hlk, hlim32⟩
+        · exact Or.inr hright
       refine ⟨.Held, { s with reasm := r1 }, hrun, hostSameCore_refl s.host, Or.inl ⟨rfl, ⟨?_⟩⟩⟩
       exact
         { idx := atIdx, k := k, r := r, n := sl.total.val, z := z, body := body, code := code.val,
@@ -1224,7 +1290,7 @@ theorem v6_reassembled_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           holdingEq := hheldInv1.holdingEq, slotV6 := hslot_v6, unitOk := hunit1_r1, heldOk := hheld_op,
           memQ := hmem, kV6 := hk_v6, notAbandoned := hr_nab, notTooLong := hnot_tl,
           finished := hfin, reasmBody := hreasm, reasmEcn := hcode_rfc, fullEq := hfull_eq,
-          linkEq := hlg_cast, outcome := hheld_post,
+          linkEq := hlg_cast, outcome := hheld_post',
           hostInv := hinv_drop r1 hheldInv1.toReasmInv, reasm6Inv := hinv6_rest }
     | none =>
       obtain ⟨r2, hfree, hr2⟩ := hfree_after unit1 hlen1

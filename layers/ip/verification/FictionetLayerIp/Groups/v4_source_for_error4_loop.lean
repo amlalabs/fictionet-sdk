@@ -43,15 +43,15 @@ def v4.source_for_error4_loop
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes) (p1 : (Std.U32 × Std.U32)) (i4 : Std.Usize)
   (i5 : Std.Usize) (i6 : Std.U64) (i7 : Std.U64) (i8 : Std.U64)
-  (t3 : Clause0_Routes4) (t4 : Clause0_Routes6) (b : Bool) (i9 : Std.U32)
-  (i10 : Std.U32) (i11 : Std.U8) (b1 : Bool) (i12 : Std.U32) (i13 : Std.Usize)
-  (i14 : Std.Usize) (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
-  (dst : Std.U32) (src : Std.U32) (addresses : Slice Cidr4) (i15 : Std.Usize) :
+  (t3 : Clause0_Routes4) (t4 : Clause0_Routes6) (i9 : Std.U64) (i10 : Std.U32)
+  (i11 : Std.U32) (i12 : Std.U8) (b : Bool) (i13 : Std.U32) (i14 : Std.Usize)
+  (i15 : Std.Usize) (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
+  (dst : Std.U32) (src : Std.U32) (addresses : Slice Cidr4) (i16 : Std.Usize) :
   Result Std.U32
   := do
-  if i15 < i
+  if i16 < i
   then
-    let c1 ← Slice.index_usize addresses i15
+    let c1 ← Slice.index_usize addresses i16
     let o ←
       Host.next_hop4_for memoryMemoryInst
         {
@@ -74,25 +74,25 @@ def v4.source_for_error4_loop
           last6_until := i8,
           routes4 := t3,
           routes6 := t4,
-          want_wake := b,
-          redirect4_src := i9,
-          redirect4_dst := i10,
-          redirect4_tos := i11,
-          redirect4_set := b1,
-          redirect4_gw := i12,
-          groups4_len := i13,
-          groups6_len := i14,
+          want_wake := i9,
+          redirect4_src := i10,
+          redirect4_dst := i11,
+          redirect4_tos := i12,
+          redirect4_set := b,
+          redirect4_gw := i13,
+          groups4_len := i14,
+          groups6_len := i15,
           groups4 := a,
           groups6 := a1
         } c1.address src 0#u8
-    let b2 := core.option.Option.is_some o
-    if b2
+    let b1 := core.option.Option.is_some o
+    if b1
     then ok c1.address
     else
-      let i16 ← i15 + 1#usize
+      let i17 ← i16 + 1#usize
       v4.source_for_error4_loop memoryMemoryInst c t i t1 i1 p t2 i2 l l1 i3 p1
-        i4 i5 i6 i7 i8 t3 t4 b i9 i10 i11 b1 i12 i13 i14 a a1 dst src addresses
-        i16
+        i4 i5 i6 i7 i8 t3 t4 i9 i10 i11 i12 b i13 i14 i15 a a1 dst src
+        addresses i17
   else ok dst
 partial_fixpoint
 
