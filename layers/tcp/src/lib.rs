@@ -23,12 +23,13 @@ mod memory;
 mod output;
 mod ring;
 mod seq;
+mod stream;
 mod user;
 
 pub use arrive::{ACK, CWR, ECE, FIN, PSH, RST, Reply, SYN, Seg, URG, acceptable, has, seg_of};
-pub use assemble::{Early, RUNS};
+pub use assemble::{Run, Runs};
 pub use congestion::{
-    Algorithm, CUBIC_DELTA_MAX_MS, Congestion, Cubic, Recovery, cubic_duplicate_ack,
+    Algorithm, CUBIC_DELTA_MAX_MS, Congestion, Cubic, Recovery, Repair, cubic_duplicate_ack,
     cubic_hystart_exit, cubic_idle_restart, cubic_k_ms, cubic_new_ack, cubic_on_ece, cubic_on_loss,
     cubic_ssthresh, cubic_target, cubic_timeout, cubic_w, cubic_w_max_update, icbrt,
 };
@@ -40,10 +41,11 @@ pub use conn::{
     Stamps, State, TimeWaitSaved, Timers,
 };
 pub use icmp::{Effect, MTU_MIN_V4, MTU_MIN_V6};
-pub use memory::{Arenas, Config, Layout, Memory, layout};
+pub use memory::{Arenas, Config, Layout, MAX_HALF, Memory, layout, runs_for};
 pub use output::{Built, Plan, Planned, shift_for};
 pub use ring::Ring;
 pub use seq::{CYCLE, FAR, lift_seq, lt32, reached, sub0, wire};
+pub use stream::Status;
 pub use user::{
     CallError, EPHEMERAL_FIRST, Receive, ephemeral_port, invalid_remote, unspecified_remote,
 };
@@ -57,6 +59,10 @@ use fictionet_core::layer::{Arrival, Header, Holds, Layer, NoUnit, Pulled, Sendi
 use fictionet_interface_datagrams::{
     Datagram, Errored, IpSend, LinkCast, PortUnreachable, SendRefusal, Up, Upward, length,
 };
+use fictionet_interface_streams::tcp::{
+    TcpBound, TcpError, TcpHostAnswer, TcpHostCall, TcpName, TcpReport, TcpRowReport, TcpSetting,
+    TcpState,
+};
 use fictionet_interface_streams::{Call, Called, Notice};
 
 /// What IP hands TCP: a datagram, or an ICMP error, in the packet it came
@@ -69,13 +75,7 @@ pub type ToIp = IpSend<u32, ()>;
 
 /// A report handed up asynchronously by `Tcp::pull`, tagged with the
 /// connection's local name (RFC 9293 sections 3.6, 3.8.3, 3.8.5, 3.9.1.8).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct RowReport {
-    /// The connection's local name.
-    pub name: Name,
-    /// The asynchronous report.
-    pub report: Report,
-}
+pub type RowReport = TcpRowReport;
 
 /// Additional parameters for `Call::Send` (RFC 9293 section 3.9.1.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -91,7 +91,7 @@ impl SendParams {
 
 /// What TCP tells the layer above of a stream (`interfaces/streams`): its
 /// asynchronous reports (`Notice::Report`) and refused calls.
-pub type ToUser = Notice<RowReport, CallError>;
+pub type ToUser = Notice<TcpRowReport, TcpError>;
 
 /// A call on a stream from the layer above (`interfaces/streams`).
 ///
@@ -173,7 +173,7 @@ pub struct Name {
 }
 
 /// A reset the host owes for a segment no connection took.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 pub struct Owed {
     /// The ends, as a segment this host sends reads them.
     pub ends: Ends,
@@ -183,7 +183,24 @@ pub struct Owed {
     pub ack: u32,
     /// Its control bits: RST, or RST and ACK.
     pub flags: u8,
+    /// Per-connection Diffserv / TOS octet (RFC 9293 MUST-48).
+    pub tos: u8,
+    /// Per-connection IP TTL / Hop Limit (RFC 9293 MUST-49).
+    pub hop_limit: Option<u8>,
 }
+
+impl PartialEq for Owed {
+    fn eq(&self, other: &Self) -> bool {
+        (self.ends == other.ends)
+            & (self.seq == other.seq)
+            & (self.ack == other.ack)
+            & (self.flags == other.flags)
+            & (self.tos == other.tos)
+            & conn::opt_u8_eq(self.hop_limit, other.hop_limit)
+    }
+}
+
+impl Eq for Owed {}
 
 /// The resets a host holds for sending at once by default
 /// ([`Config::resets`]).
@@ -252,6 +269,9 @@ pub struct Tcp<M: Memory> {
     pub deferred_mask: u8,
     /// Timestamp `now` at which outputs were deferred by the layer below.
     pub deferred_at: u64,
+    /// Host-wide monotonic clock (maximum `now` seen across all host entries),
+    /// matching `Rfc.clock l now = max (latest l) now`.
+    pub clock: u64,
 }
 
 /// The ends of a segment that arrived over `network` (remote source),
@@ -447,6 +467,8 @@ pub const NO_RESET: Owed = Owed {
     seq: 0,
     ack: 0,
     flags: 0,
+    tos: 0,
+    hop_limit: None,
 };
 
 /// TCP's protocol number.
@@ -469,18 +491,22 @@ impl<M: Memory> Tcp<M> {
     /// or the owed arena has no place (a host that can hold no reset could
     /// take no segment).
     #[must_use]
-    pub fn new(config: &Config, arenas: Arenas<M>, key: [u8; 32]) -> Option<Self> {
+    pub fn new(config: &Config, mut arenas: Arenas<M>, key: [u8; 32]) -> Option<Self> {
+        if (config.receive_bytes > MAX_HALF) | (config.send_bytes > MAX_HALF) {
+            return None;
+        }
         let need = layout(config);
         if arenas.rows.count() < need.rows {
             return None;
         }
         let owed = arenas.owed.as_ref().len();
-        if owed < need.owed || owed == 0 {
+        if (owed < need.owed) | (owed == 0) | (owed > MAX_HALF) {
             return None;
         }
         if !memory::buffers_fit(&arenas.rows, &need) {
             return None;
         }
+        memory::reset_rows(&mut arenas.rows);
         Some(Self {
             rows: arenas.rows,
             owed: arenas.owed,
@@ -493,7 +519,20 @@ impl<M: Memory> Tcp<M> {
             reports_owed: false,
             deferred_mask: 0,
             deferred_at: FAR,
+            clock: 0,
         })
+    }
+
+    /// Advances the host's monotonic clock to at least `now` and returns it.
+    #[inline]
+    pub(crate) const fn step_clock(&mut self, now: u64) -> u64 {
+        let clock = self.clock;
+        if now > clock {
+            self.clock = now;
+            now
+        } else {
+            clock
+        }
     }
 
     /// The row whose connection the segment with `ends` belongs to: a
@@ -595,6 +634,9 @@ impl<M: Memory> Tcp<M> {
     #[cold]
     #[inline(never)]
     pub fn report(&mut self, e: Errored<&[u8]>) {
+        if e.protocol != 6 || e.bytes().len() < 2 {
+            return;
+        }
         let quoted = e.quoted();
         if quoted.len() < 8 {
             return;
@@ -605,6 +647,10 @@ impl<M: Memory> Tcp<M> {
         let Some(network) = network_of(source, destination) else {
             return;
         };
+        let v6 = e.ipv6();
+        if v6 != matches!(network, Network::V6 { .. }) {
+            return;
+        }
         let ends = Ends {
             network,
             local_port: (u16::from(quoted[0]) << 8) | u16::from(quoted[1]),
@@ -618,7 +664,6 @@ impl<M: Memory> Tcp<M> {
             return;
         };
         let message = e.message();
-        let v6 = e.ipv6();
         let reported = if let Some(row) = self.rows.row_mut(at) {
             if matches!(row.icmp_error(message, v6, quoted_seq), Effect::Abort) {
                 // A hard error in SYN-SENT: the connection is aborted (RFC 1122
@@ -634,10 +679,18 @@ impl<M: Memory> Tcp<M> {
         }
     }
 
-    /// Queues a reset for `ends`, unless the queue is full.
+    /// Queues a reset for `ends` with default IP fields, unless the queue is full.
     #[cold]
     #[inline(never)]
     fn owe(&mut self, ends: Ends, reply: Reply) {
+        self.owe_with(ends, reply, 0, None);
+    }
+
+    /// Queues a reset for `ends` with per-connection `tos` and `hop_limit`,
+    /// unless the queue is full.
+    #[cold]
+    #[inline(never)]
+    fn owe_with(&mut self, ends: Ends, reply: Reply, tos: u8, hop_limit: Option<u8>) {
         let places = self.owed.as_mut();
         let size = places.len();
         if self.owed_len >= size {
@@ -650,12 +703,16 @@ impl<M: Memory> Tcp<M> {
                 seq,
                 ack: 0,
                 flags: RST,
+                tos,
+                hop_limit,
             },
             Reply::ResetAck(ack) => Owed {
                 ends,
                 seq: 0,
                 ack,
                 flags: RST | ACK,
+                tos,
+                hop_limit,
             },
         };
         let mut at = self.owed_start + self.owed_len;
@@ -684,6 +741,7 @@ impl<M: Memory> Tcp<M> {
         reason = "speculative fused RX fast path keeps header words in registers without spilling Seg or Decoded"
     )]
     pub fn take(&mut self, network: &Network, bytes: &[u8], syns: Syns, now: u64) -> Arrived {
+        let now = self.step_clock(now);
         if bytes.len() >= 20 {
             let w0 = be32(bytes, 0);
             let source_port = (w0 >> 16) as u16;
@@ -743,6 +801,7 @@ impl<M: Memory> Tcp<M> {
                             & (row.send.una <= row.send.max)
                             & (text64 <= row.receive_window())
                             & (text64 <= row.room())
+                            & ((row.recv.next >> 61) == 0)
                         {
                             let mut sum = Internet::of_total(hdr_total);
                             row.recv
@@ -768,14 +827,11 @@ impl<M: Memory> Tcp<M> {
                             row.recv.next += text64;
                             row.changed = true;
                             row.text_taken();
-                            if row.recv.next >= seq::LIMIT {
-                                row.reset();
-                            }
                             if row.ack_owed
-                                | (row.unsent() > 0)
-                                | !matches!(row.resend, congestion::Resend::No)
-                                | matches!(row.keep_alive_owed, KeepAlive::Owed)
-                                | (row.send.next == row.send.iss)
+                                || ((row.unsent() > 0)
+                                    | !matches!(row.resend, congestion::Resend::No)
+                                    | matches!(row.keep_alive_owed, KeepAlive::Owed)
+                                    | (row.send.next == row.send.iss))
                             {
                                 row.owes = true;
                             }
@@ -800,9 +856,6 @@ impl<M: Memory> Tcp<M> {
                                 && row.recv.next <= row.last_ack_sent
                             {
                                 row.ts_recent = value;
-                            }
-                            if row.recv.next >= seq::LIMIT {
-                                row.reset();
                             }
                             if row.ack_owed
                                 | (row.unsent() > 0)
@@ -849,6 +902,7 @@ impl<M: Memory> Tcp<M> {
         ce: bool,
         now: u64,
     ) -> Arrived {
+        let now = self.step_clock(now);
         let Ok(decoded) = segment::decode(network, bytes) else {
             return Arrived::Dropped;
         };
@@ -866,10 +920,10 @@ impl<M: Memory> Tcp<M> {
             self.owe(ends, arrive::reset_for(seg));
             return Arrived::Closed;
         };
-        if (self.owed_len == self.owed.as_ref().len()) && self.row_would_owe_reset(at, &seg) {
+        if (self.owed_len == self.owed.as_ref().len()) && self.row_would_owe_reset(at, &seg, now) {
             return Arrived::Untaken;
         }
-        let (reply, reported) = match self.rows.row_mut(at) {
+        let (reply, reported, rst_tos, rst_hop) = match self.rows.row_mut(at) {
             Some(row) => {
                 let r = arrive_row_with(
                     row,
@@ -882,33 +936,48 @@ impl<M: Memory> Tcp<M> {
                     ce,
                     now,
                 );
-                (r, row.reports.pending)
+                let st = row.state;
+                let (tos, hop) = if matches!(st, State::Closed | State::Listen) {
+                    (0, None)
+                } else {
+                    (row.tx_tos(0, 0, RST), row.hop_limit)
+                };
+                (r, row.reports.pending, tos, hop)
             }
-            None => (Reply::None, false),
+            None => (Reply::None, false, 0, None),
         };
         if reported {
             self.reports_owed = true;
         }
         if !matches!(reply, Reply::None) {
             let ends = ends_of(network, source_port, destination_port);
-            self.owe(ends, reply);
+            self.owe_with(ends, reply, rst_tos, rst_hop);
         }
         Arrived::Row(at)
     }
 
-    /// Whether processing `seg` on row `at` would push a reset onto `self.owed`
-    /// (RFC 9293 §3.10.7.2 LISTEN+ACK, §3.10.7.3 SYN-SENT bad ACK, §3.10.7.4
-    /// SYN-RECEIVED bad ACK, or CLOSED non-RST). Checked only when `self.owed`
+    /// Whether processing `seg` on row `at` at `now` could push a reset onto
+    /// `self.owed`.
+    ///
+    /// Covers RFC 9293 §3.10.7.2 LISTEN+ACK, §3.10.7.3 SYN-SENT bad ACK,
+    /// §3.10.7.4 SYN-RECEIVED bad ACK, CLOSED non-RST, or an expired timer
+    /// that closes the row before processing. Checked only when `self.owed`
     /// is full so no owed reset is silently dropped while open connections
     /// continue taking segments.
     #[cold]
     #[inline(never)]
-    fn row_would_owe_reset(&self, at: usize, seg: &Seg) -> bool {
+    fn row_would_owe_reset(&self, at: usize, seg: &Seg, now: u64) -> bool {
         let Some(row) = self.rows.row(at) else {
             return false;
         };
         if has(seg.flags, RST) {
             return false;
+        }
+        let may_close_on_tick = row.time_wait_due(now)
+            | (reached(row.timers.retransmit, now) & (row.send.max > row.send.una))
+            | reached(row.user_timeout_at, now);
+        if may_close_on_tick {
+            return true;
         }
         match row.state {
             State::Closed => true,
@@ -961,12 +1030,13 @@ impl<M: Memory> Tcp<M> {
     #[inline(always)]
     fn choose_len(&mut self, now: u64) -> Option<usize> {
         if (self.owed_len > 0) | (self.deferred_mask != 0) {
+            let eff = self.step_clock(now);
             if self.deferred_mask != 0 {
-                self.maybe_clear_deferred(now);
+                self.maybe_clear_deferred(eff);
             }
             if self.owed_len > 0 {
                 if (self.deferred_mask & DEFERRED_OWED) != 0
-                    && let Some((at, len)) = self.choose_rows_cold(now)
+                    && let Some((at, len)) = self.choose_rows_cold(eff)
                 {
                     self.prepared = Prepared::Row(at);
                     return Some(len);
@@ -1040,16 +1110,33 @@ impl<M: Memory> Tcp<M> {
         let Some(row) = self.rows.row_mut(at) else {
             return None;
         };
-        if reached(row.timers.wake, now) && tick_if_not_deferred(row, now) {
-            self.reports_owed = true;
+        if row.timers.wake < FAR {
+            let eff = if now < self.clock { self.clock } else { now };
+            if row.timers.wake <= eff {
+                let reported = tick_if_not_deferred(row, eff);
+                self.clock = eff;
+                if reported {
+                    self.reports_owed = true;
+                }
+            }
         }
         if !row.owes {
             return None;
         }
         if !matches!(row.reset, Reset::None) {
-            return self.offer_reset(at);
+            return self.offer_reset(at, now);
         }
-        if !plan_row(row, &self.key, &mut self.built, now) {
+        let clock = self.clock;
+        let eff = if now > clock {
+            self.clock = now;
+            now
+        } else {
+            clock
+        };
+        if !matches!(row.resend, conn::Resend::No) && row.check_fast_retrans_r1_r2(eff) {
+            self.reports_owed = true;
+        }
+        if !plan_row(row, &self.key, &mut self.built, eff) {
             return None;
         }
         self.prepared = Prepared::Row(at);
@@ -1061,15 +1148,28 @@ impl<M: Memory> Tcp<M> {
     /// over rows stays a few instructions where it is made.
     #[cold]
     #[inline(never)]
-    fn offer_reset(&mut self, at: usize) -> Option<usize> {
+    fn offer_reset(&mut self, at: usize, now: u64) -> Option<usize> {
+        if self.owed_len >= self.owed.as_ref().len() {
+            return None;
+        }
+        let _ = self.step_clock(now);
         let Some(row) = self.rows.row_mut(at) else {
             return None;
         };
-        let Reset::Owed { ends, seq } = row.reset else {
+        let Reset::Owed {
+            ends,
+            seq,
+            tos,
+            hop_limit,
+        } = row.reset
+        else {
             return None;
         };
         row.reset = Reset::None;
-        self.owe(ends, Reply::Reset(seq));
+        if matches!(row.state, State::Closed) {
+            row.owes = false;
+        }
+        self.owe_with(ends, Reply::Reset(seq), tos, hop_limit);
         self.prepared = Prepared::Reset;
         Some(segment::FIXED_LEN)
     }
@@ -1092,6 +1192,7 @@ impl<M: Memory> Tcp<M> {
     /// Writes the segment `choose` chose into `out`, as long as it said,
     /// and records that it went.
     pub fn write_chosen(&mut self, now: u64, out: &mut [u8]) {
+        let now = self.step_clock(now);
         match self.prepared {
             Prepared::Reset => self.write_reset(out),
             Prepared::Row(row) => {
@@ -1119,6 +1220,7 @@ impl<M: Memory> Tcp<M> {
     #[cold]
     #[inline(never)]
     pub fn unsent_chosen(&mut self, now: u64) {
+        let now = self.step_clock(now);
         match self.prepared {
             Prepared::Reset => {
                 let _ = self.take_owed();
@@ -1167,6 +1269,7 @@ impl<M: Memory> Tcp<M> {
     #[cold]
     #[inline(never)]
     pub fn deferred_chosen(&mut self, now: u64) {
+        let now = self.step_clock(now);
         match self.prepared {
             Prepared::Row(row) => {
                 if let Some(c) = self.rows.row_mut(row) {
@@ -1194,6 +1297,9 @@ impl<M: Memory> Tcp<M> {
         self.owed_start = after(self.owed_start, places.len());
         self.owed_len -= 1;
         self.deferred_mask &= !DEFERRED_OWED;
+        if self.deferred_mask == 0 {
+            self.deferred_at = FAR;
+        }
         owed
     }
 
@@ -1245,7 +1351,36 @@ impl<M: Memory> Tcp<M> {
             }
             at += 1;
         }
+        if (wake == FAR) & (self.clock >= FAR / 2) {
+            return self.earliest_near_max();
+        }
         wake
+    }
+
+    /// Cold check used only when `self.clock >= FAR / 2` and all row deadlines
+    /// saturated to `FAR`: returns `FAR - 1` whenever any row holds unfinished
+    /// timer-governed state (`TimeWait`, unacked data, held text, queued FIN,
+    /// or active idle timer) so `wake` never falsely reports `u64::MAX`.
+    #[cold]
+    #[inline(never)]
+    fn earliest_near_max(&self) -> u64 {
+        let count = self.rows.count();
+        let mut at = 0;
+        while at < count {
+            if let Some(row) = self.rows.row(at) {
+                let st = row.state;
+                let has_work = matches!(st, State::TimeWait)
+                    | (row.send.una < row.send.max)
+                    | (row.send.buffer.len > 0)
+                    | !matches!(row.send.fin, Fin::None)
+                    | row.idle_on();
+                if !matches!(st, State::Closed | State::Listen) & has_work {
+                    return FAR - 1;
+                }
+            }
+            at += 1;
+        }
+        FAR
     }
 
     /// Cold path of [`earliest`](Self::earliest) when at least one row or owed
@@ -1257,6 +1392,9 @@ impl<M: Memory> Tcp<M> {
     #[cold]
     #[inline(never)]
     fn earliest_deferred(&self) -> u64 {
+        if self.clock != self.deferred_at {
+            return 0;
+        }
         let has_deferred_rows = (self.deferred_mask & DEFERRED_ROWS) != 0;
         let floor = if self.deferred_at < FAR - 1 {
             self.deferred_at + 1
@@ -1300,6 +1438,9 @@ impl<M: Memory> Tcp<M> {
         }
         if (self.owed_len > 0) & (wake == FAR) {
             return FAR - 1;
+        }
+        if (wake == FAR) & (self.clock >= FAR / 2) {
+            return self.earliest_near_max();
         }
         wake
     }
@@ -1345,6 +1486,78 @@ impl<M: Memory> Tcp<M> {
         false
     }
 
+    /// Whether `self.owed` currently holds a pending reset for `ends`.
+    #[cold]
+    #[inline(never)]
+    fn owed_matches_ends(&self, ends: &Ends) -> bool {
+        let places = self.owed.as_ref();
+        let size = places.len();
+        if size == 0 {
+            return false;
+        }
+        let mut at = if self.owed_start < size {
+            self.owed_start
+        } else {
+            0
+        };
+        let mut seen = 0;
+        let limit = if self.owed_len < size {
+            self.owed_len
+        } else {
+            size
+        };
+        while seen < limit {
+            if same_ends(&places[at].ends, ends) {
+                return true;
+            }
+            at = after(at, size);
+            seen += 1;
+        }
+        false
+    }
+
+    /// Checks whether row `at` can be reused for a new OPEN (no generation
+    /// wrap, no unread upward report, and any pending abort reset can be
+    /// flushed into `self.owed`).
+    #[cold]
+    #[inline(never)]
+    fn row_reusable(&self, at: usize) -> bool {
+        let Some(row) = self.rows.row(at) else {
+            return false;
+        };
+        if (row.generation == u64::MAX) | row.reports.pending {
+            return false;
+        }
+        let reset = row.reset;
+        if !matches!(reset, Reset::None) & (self.owed_len >= self.owed.as_ref().len()) {
+            return false;
+        }
+        true
+    }
+
+    /// Flushes any pending abort reset on row `at` into `self.owed`.
+    #[cold]
+    #[inline(never)]
+    fn flush_row_reset(&mut self, at: usize) {
+        let Some(row) = self.rows.row_mut(at) else {
+            return;
+        };
+        let Reset::Owed {
+            ends,
+            seq,
+            tos,
+            hop_limit,
+        } = row.reset
+        else {
+            return;
+        };
+        row.reset = Reset::None;
+        if matches!(row.state, State::Closed) {
+            row.owes = false;
+        }
+        self.owe_with(ends, Reply::Reset(seq), tos, hop_limit);
+    }
+
     /// Opens the row at `at` actively to `ends` at `now`.
     ///
     /// # Errors
@@ -1359,6 +1572,7 @@ impl<M: Memory> Tcp<M> {
         if self.connect_conflicts(at, &ends) {
             return Err(CallError::ConnectionAlreadyExists);
         }
+        let now = self.step_clock(now);
         let Some(row) = self.rows.row_mut(at) else {
             return Err(CallError::InsufficientResources);
         };
@@ -1398,6 +1612,264 @@ impl<M: Memory> Tcp<M> {
         }
     }
 
+    /// Unified host-level application call entry point (RFC 9293 sections
+    /// 3.9.1.1 to 3.9.1.6 and per-connection settings). Out of line so
+    /// steady-state packet paths pay zero instructions.
+    #[cold]
+    #[inline(never)]
+    pub fn host_call(
+        &mut self,
+        now: u64,
+        call: TcpHostCall,
+        data: &[u8],
+        out: &mut [u8],
+    ) -> TcpHostAnswer {
+        let now = self.step_clock(now);
+        match call {
+            TcpHostCall::OpenActive {
+                row,
+                local_address,
+                local_port,
+                remote_address,
+                remote_port,
+            } => self.host_open_active(
+                now,
+                row,
+                local_address,
+                local_port,
+                remote_address,
+                remote_port,
+            ),
+            TcpHostCall::OpenPassive {
+                row,
+                local_port,
+                bound,
+            } => self.host_open_passive(row, local_port, bound),
+            TcpHostCall::Send { name, urgent } => self.host_send(now, name, data, urgent),
+            TcpHostCall::Receive { name } => self.host_receive(now, name, out),
+            TcpHostCall::Close { name } => self.host_close(now, name),
+            TcpHostCall::Abort { name } => self.host_abort(now, name),
+            TcpHostCall::Status { name } => self.host_status(name),
+            TcpHostCall::Set { name, setting } => self.host_set(now, name, setting),
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn host_open_active(
+        &mut self,
+        now: u64,
+        row: usize,
+        local_address: Address,
+        local_port: u16,
+        remote_address: Address,
+        remote_port: u16,
+    ) -> TcpHostAnswer {
+        let Some(network) = network_of(local_address, remote_address) else {
+            return TcpHostAnswer::Refused(TcpError::InvalidRemote);
+        };
+        let ends = Ends {
+            network,
+            local_port,
+            remote_port,
+        };
+        if self.rows.row(row).is_none() {
+            return TcpHostAnswer::Refused(TcpError::InsufficientResources);
+        }
+        if self.connect_conflicts(row, &ends) {
+            return TcpHostAnswer::Refused(TcpError::ConnectionAlreadyExists);
+        }
+        if let Some(c) = self.rows.row(row) {
+            if matches!(c.state, State::Listen) {
+                return TcpHostAnswer::Refused(TcpError::InsufficientResources);
+            }
+            if let Some(e) = c.open_active_refusal(&ends) {
+                return TcpHostAnswer::Refused(tcp_error_of(e));
+            }
+        }
+        if !self.row_reusable(row) || self.owed_matches_ends(&ends) {
+            return TcpHostAnswer::Refused(TcpError::InsufficientResources);
+        }
+        self.flush_row_reset(row);
+        let Some(c) = self.rows.row_mut(row) else {
+            return TcpHostAnswer::Refused(TcpError::InsufficientResources);
+        };
+        match c.open_active(ends, now) {
+            Ok(()) => TcpHostAnswer::Named(TcpName {
+                row,
+                generation: c.generation,
+            }),
+            Err(e) => TcpHostAnswer::Refused(tcp_error_of(e)),
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn host_open_passive(&mut self, row: usize, local_port: u16, bound: TcpBound) -> TcpHostAnswer {
+        let b = bound_of(bound);
+        if self.rows.row(row).is_none() {
+            return TcpHostAnswer::Refused(TcpError::InsufficientResources);
+        }
+        if self.listen_conflicts(row, local_port, b) {
+            return TcpHostAnswer::Refused(TcpError::PortInUse);
+        }
+        if let Some(conn) = self.rows.row(row)
+            && let Some(e) = conn.open_passive_refusal()
+        {
+            return TcpHostAnswer::Refused(tcp_error_of(e));
+        }
+        if !self.row_reusable(row) {
+            return TcpHostAnswer::Refused(TcpError::InsufficientResources);
+        }
+        self.flush_row_reset(row);
+        let Some(conn) = self.rows.row_mut(row) else {
+            return TcpHostAnswer::Refused(TcpError::InsufficientResources);
+        };
+        match conn.open_passive(local_port, b) {
+            Ok(()) => TcpHostAnswer::Named(TcpName {
+                row,
+                generation: conn.generation,
+            }),
+            Err(e) => TcpHostAnswer::Refused(tcp_error_of(e)),
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn host_send(&mut self, now: u64, name: TcpName, data: &[u8], urgent: bool) -> TcpHostAnswer {
+        let Some(row) = self.rows.row_mut(name.row) else {
+            return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
+        };
+        if row.generation != name.generation {
+            return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
+        }
+        if now > row.now {
+            row.now = now;
+        }
+        match row.send_data(data, urgent) {
+            Ok(()) => TcpHostAnswer::Taken,
+            Err(e) => TcpHostAnswer::Refused(tcp_error_of(e)),
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn host_receive(&mut self, now: u64, name: TcpName, out: &mut [u8]) -> TcpHostAnswer {
+        let Some(row) = self.rows.row_mut(name.row) else {
+            return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
+        };
+        if row.generation != name.generation {
+            return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
+        }
+        if now > row.now {
+            row.now = now;
+        }
+        let st = row.state;
+        if matches!(st, State::Closed) {
+            return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
+        }
+        // RFC 9293 §3.10.3: in CLOSING, LAST-ACK, TIME-WAIT (or CLOSE-WAIT
+        // after local CLOSE), RECEIVE returns "error: connection closing".
+        // Enforced only here so Conn::receive() keeps smoltcp/StreamOver
+        // half-close semantics intact.
+        let send_fin = row.send.fin;
+        if row.recv.fin & !matches!(send_fin, Fin::None) {
+            return TcpHostAnswer::Refused(TcpError::ConnectionClosing);
+        }
+        match row.receive() {
+            Receive::Ready => {
+                let avail = row.recv.buffer.len;
+                let n = if out.len() < avail { out.len() } else { avail };
+                row.recv.buffer.read_at(0, &mut out[..n]);
+                row.consume(n);
+                TcpHostAnswer::Received(n)
+            }
+            Receive::Closing => TcpHostAnswer::Refused(TcpError::ConnectionClosing),
+            Receive::DoesNotExist => TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist),
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn host_close(&mut self, now: u64, name: TcpName) -> TcpHostAnswer {
+        let Some(row) = self.rows.row_mut(name.row) else {
+            return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
+        };
+        if row.generation != name.generation {
+            return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
+        }
+        if now > row.now {
+            row.now = now;
+        }
+        let res = row.close();
+        let reported = row.reports.pending;
+        if reported {
+            self.reports_owed = true;
+        }
+        match res {
+            Ok(()) => TcpHostAnswer::Taken,
+            Err(e) => TcpHostAnswer::Refused(tcp_error_of(e)),
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn host_abort(&mut self, now: u64, name: TcpName) -> TcpHostAnswer {
+        let Some(row) = self.rows.row_mut(name.row) else {
+            return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
+        };
+        if row.generation != name.generation {
+            return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
+        }
+        if now > row.now {
+            row.now = now;
+        }
+        if row.time_wait_due(now) {
+            row.tick(now);
+        }
+        let res = row.abort();
+        let reported = row.reports.pending;
+        if reported {
+            self.reports_owed = true;
+        }
+        match res {
+            Ok(()) => TcpHostAnswer::Taken,
+            Err(e) => TcpHostAnswer::Refused(tcp_error_of(e)),
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn host_status(&self, name: TcpName) -> TcpHostAnswer {
+        let Some(row) = self.rows.row(name.row) else {
+            return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
+        };
+        if row.generation != name.generation {
+            return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
+        }
+        match tcp_state_of(row.state) {
+            Some(st) => TcpHostAnswer::Status(st),
+            None => TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist),
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn host_set(&mut self, now: u64, name: TcpName, setting: TcpSetting) -> TcpHostAnswer {
+        let Some(row) = self.rows.row_mut(name.row) else {
+            return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
+        };
+        let st = row.state;
+        if matches!(st, State::Closed) | (row.generation != name.generation) {
+            return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
+        }
+        if now > row.now {
+            row.now = now;
+        }
+        row.apply_setting(setting);
+        TcpHostAnswer::Taken
+    }
+
     /// A call of the application on the connection `name` at `now` (RFC
     /// 9293 sections 3.9.1.2 to 3.9.1.4 and 3.9.1.6, `interfaces/streams`'
     /// `Call`): SEND of the octets written in place (with optional URGENT
@@ -1410,6 +1882,7 @@ impl<M: Memory> Tcp<M> {
         name: &Name,
         call: &Call<SendParams>,
     ) -> Called<Call<SendParams>, CallError> {
+        let now = self.step_clock(now);
         let Some(row) = self.rows.row_mut(name.row) else {
             return Called::Gone(CallError::ConnectionDoesNotExist);
         };
@@ -1449,12 +1922,12 @@ impl<M: Memory> Tcp<M> {
             {
                 let generation = row.generation;
                 if let Some(report) = row.take_report() {
-                    return Pulled::Up(Notice::Report(RowReport {
-                        name: Name {
+                    return Pulled::Up(Notice::Report(TcpRowReport {
+                        name: TcpName {
                             row: at,
                             generation,
                         },
-                        report,
+                        report: tcp_report_of(report),
                     }));
                 }
             }
@@ -1464,13 +1937,21 @@ impl<M: Memory> Tcp<M> {
         Pulled::Nothing
     }
 
+    #[cold]
+    #[inline(never)]
+    fn pull_report_at(&mut self, now: u64) -> Pulled<ToUser> {
+        let _ = self.step_clock(now);
+        self.pull_report()
+    }
+
     /// Runs every row's timers due at `now`.
     pub fn tick(&mut self, now: u64) {
+        let now = self.step_clock(now);
         let count = self.rows.count();
         let mut at = 0;
         while at < count {
             let reported = if let Some(row) = self.rows.row_mut(at)
-                && reached(row.timers.wake, now)
+                && (reached(row.timers.wake, now) || row.time_wait_due(now))
             {
                 row.tick(now);
                 row.reports.pending
@@ -1482,6 +1963,59 @@ impl<M: Memory> Tcp<M> {
             }
             at += 1;
         }
+    }
+}
+
+/// Converts an internal [`Report`] into the shared boundary [`TcpReport`].
+const fn tcp_report_of(r: Report) -> TcpReport {
+    match r {
+        Report::ClosedNormally => TcpReport::ClosedNormally,
+        Report::Aborted => TcpReport::Aborted,
+        Report::UserTimeout => TcpReport::UserTimeout,
+        Report::Closing => TcpReport::Closing,
+        Report::Icmp { ipv6, kind, code } => TcpReport::Icmp { ipv6, kind, code },
+        Report::ExcessiveRetransmission => TcpReport::ExcessiveRetransmission,
+        Report::Urgent { remaining } => TcpReport::Urgent { remaining },
+    }
+}
+
+/// Converts an internal [`CallError`] into the shared boundary [`TcpError`].
+const fn tcp_error_of(e: CallError) -> TcpError {
+    match e {
+        CallError::ConnectionDoesNotExist => TcpError::ConnectionDoesNotExist,
+        CallError::ConnectionClosing => TcpError::ConnectionClosing,
+        CallError::ConnectionAlreadyExists => TcpError::ConnectionAlreadyExists,
+        CallError::RemoteSocketUnspecified => TcpError::RemoteSocketUnspecified,
+        CallError::InvalidRemote => TcpError::InvalidRemote,
+        CallError::InsufficientResources => TcpError::InsufficientResources,
+        CallError::PortInUse => TcpError::PortInUse,
+    }
+}
+
+/// Converts a live internal [`State`] into the shared boundary [`TcpState`],
+/// or `None` for `State::Closed`.
+const fn tcp_state_of(state: State) -> Option<TcpState> {
+    match state {
+        State::Closed => None,
+        State::Listen => Some(TcpState::Listen),
+        State::SynSent => Some(TcpState::SynSent),
+        State::SynReceived => Some(TcpState::SynReceived),
+        State::Established => Some(TcpState::Established),
+        State::FinWait1 => Some(TcpState::FinWait1),
+        State::FinWait2 => Some(TcpState::FinWait2),
+        State::CloseWait => Some(TcpState::CloseWait),
+        State::Closing => Some(TcpState::Closing),
+        State::LastAck => Some(TcpState::LastAck),
+        State::TimeWait => Some(TcpState::TimeWait),
+    }
+}
+
+/// Converts a shared boundary [`TcpBound`] into the internal [`Bound`].
+const fn bound_of(bound: TcpBound) -> Bound {
+    match bound {
+        TcpBound::Any => Bound::Any,
+        TcpBound::V4(addr) => Bound::V4(addr),
+        TcpBound::V6(addr) => Bound::V6(addr),
     }
 }
 
@@ -1500,7 +2034,7 @@ pub const fn bounds_overlap(a: Bound, b: Bound) -> bool {
 /// RFC 9293 section 3.9.1.1 MUST-42 (rows in CLOSED, SYN-SENT, or
 /// SYN-RECEIVED never conflict).
 #[must_use]
-pub const fn row_listen_conflicts<B>(row: &Conn<B>, port: u16, bound: Bound) -> bool {
+pub const fn row_listen_conflicts<B, E>(row: &Conn<B, E>, port: u16, bound: Bound) -> bool {
     if row.ends.local_port != port {
         return false;
     }
@@ -1521,16 +2055,15 @@ enum Match {
     No,
 }
 
-/// How `row` stands to an arriving segment over `network` (peer as source)
-/// with `source_port` and `destination_port`.
-#[inline]
-const fn matches_peer<B>(
-    row: &Conn<B>,
+/// Cold path of [`matches_peer`] for `Closed`, `Listen`, and `SynSent` rows.
+#[cold]
+const fn matches_peer_early<B, E>(
+    row: &Conn<B, E>,
     network: &Network,
     source_port: u16,
     destination_port: u16,
+    state: State,
 ) -> Match {
-    let state = row.state;
     if matches!(state, State::Listen) {
         if (row.ends.local_port == destination_port) & bound_to_peer(row.bound, network) {
             return Match::Listener;
@@ -1539,6 +2072,62 @@ const fn matches_peer<B>(
     }
     if matches!(state, State::Closed) {
         return Match::No;
+    }
+    if row.send.max == row.send.iss {
+        return Match::No;
+    }
+    if (row.ends.local_port != destination_port) | (row.ends.remote_port != source_port) {
+        return Match::No;
+    }
+    match (row.ends.network, *network) {
+        (
+            Network::V4 {
+                source: local,
+                destination: remote,
+            },
+            Network::V4 {
+                source: peer,
+                destination: us,
+            },
+        ) => {
+            if (local == us) & (remote == peer) {
+                Match::Connection
+            } else {
+                Match::No
+            }
+        }
+        (
+            Network::V6 {
+                source: local,
+                destination: remote,
+            },
+            Network::V6 {
+                source: peer,
+                destination: us,
+            },
+        ) => {
+            if (local == us) & (remote == peer) {
+                Match::Connection
+            } else {
+                Match::No
+            }
+        }
+        _ => Match::No,
+    }
+}
+
+/// How `row` stands to an arriving segment over `network` (peer as source)
+/// with `source_port` and `destination_port`.
+#[inline]
+const fn matches_peer<B, E>(
+    row: &Conn<B, E>,
+    network: &Network,
+    source_port: u16,
+    destination_port: u16,
+) -> Match {
+    let state = row.state;
+    if matches!(state, State::Closed | State::Listen | State::SynSent) {
+        return matches_peer_early(row, network, source_port, destination_port, state);
     }
     if (row.ends.local_port != destination_port) | (row.ends.remote_port != source_port) {
         return Match::No;
@@ -1592,7 +2181,7 @@ const fn bound_to_peer(bound: Bound, network: &Network) -> bool {
 }
 
 /// How `row` stands to a segment with `ends`.
-const fn matches_row<B>(row: &Conn<B>, ends: &Ends) -> Match {
+const fn matches_row<B, E>(row: &Conn<B, E>, ends: &Ends) -> Match {
     let state = row.state;
     if matches!(state, State::Listen) {
         if (row.ends.local_port == ends.local_port) & bound_to(row.bound, &ends.network) {
@@ -1601,6 +2190,9 @@ const fn matches_row<B>(row: &Conn<B>, ends: &Ends) -> Match {
         return Match::No;
     }
     if matches!(state, State::Closed) {
+        return Match::No;
+    }
+    if matches!(state, State::SynSent) && (row.send.max == row.send.iss) {
         return Match::No;
     }
     if same_ends(&row.ends, ends) {
@@ -1626,7 +2218,10 @@ const fn bound_to(bound: Bound, network: &Network) -> bool {
 /// `offer` stays compact.
 #[cold]
 #[inline(never)]
-fn tick_if_not_deferred<B: AsRef<[u8]> + AsMut<[u8]>>(row: &mut Conn<B>, now: u64) -> bool {
+fn tick_if_not_deferred<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
+    row: &mut Conn<B, E>,
+    now: u64,
+) -> bool {
     if (row.cold_mask & COLD_DEFERRED) != 0 {
         return false;
     }
@@ -1638,7 +2233,11 @@ fn tick_if_not_deferred<B: AsRef<[u8]> + AsMut<[u8]>>(row: &mut Conn<B>, now: u6
 /// RFC 6191 TIME-WAIT reuse), outlined off the steady-state `plan_row` path.
 #[cold]
 #[inline(never)]
-fn seat_syn_iss<B: AsRef<[u8]> + AsMut<[u8]>>(row: &mut Conn<B>, key: &[u8; 32], now: u64) {
+fn seat_syn_iss<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
+    row: &mut Conn<B, E>,
+    key: &[u8; 32],
+    now: u64,
+) {
     let mut iss = isn(key, &row.ends, now);
     if row.reopen.from_tw {
         let prev_last = wire(sub0(row.reopen.prev_max, 1));
@@ -1655,8 +2254,8 @@ fn seat_syn_iss<B: AsRef<[u8]> + AsMut<[u8]>>(row: &mut Conn<B>, key: &[u8; 32],
 /// first, from the ISN key `key`. Out of line, so a pull that finds every
 /// row clear is a few instructions where it is made.
 #[inline(never)]
-fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>>(
-    row: &mut Conn<B>,
+fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
+    row: &mut Conn<B, E>,
     key: &[u8; 32],
     built: &mut Built,
     now: u64,
@@ -1695,8 +2294,8 @@ fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>>(
     clippy::too_many_arguments,
     reason = "cold general arrival path avoids constructing Ends until needed"
 )]
-fn arrive_row_with<B: AsRef<[u8]> + AsMut<[u8]>>(
-    row: &mut Conn<B>,
+fn arrive_row_with<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
+    row: &mut Conn<B, E>,
     decoded: &segment::Decoded,
     seg: Seg,
     bytes: &[u8],
@@ -1739,6 +2338,14 @@ fn arrive_row_with<B: AsRef<[u8]> + AsMut<[u8]>>(
             )
         }
         State::Closed => arrive::reset_for(seg),
+        State::TimeWait => {
+            if (now == FAR) & row.reopen.tw_at_far {
+                row.tick(now);
+                return arrive::reset_for(seg);
+            }
+            let ends = ends_of(network, source_port, destination_port);
+            row.arrive_open_with(decoded, seg, bytes, ends, ce, now)
+        }
         _ => {
             let ends = ends_of(network, source_port, destination_port);
             row.arrive_open_with(decoded, seg, bytes, ends, ce, now)
@@ -1750,8 +2357,8 @@ fn arrive_row_with<B: AsRef<[u8]> + AsMut<[u8]>>(
 /// ACK answered with a reset, a SYN taken.
 #[cold]
 #[inline(never)]
-fn listen<B: AsRef<[u8]> + AsMut<[u8]>>(
-    row: &mut Conn<B>,
+fn listen<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
+    row: &mut Conn<B, E>,
     mss: Option<u16>,
     window_scale: Option<u8>,
     sack_permitted: segment::Permitted,
@@ -1786,12 +2393,20 @@ const fn ce_of(network: &Network, d: &Datagram<&[u8]>) -> bool {
     (tos & 3) == 3
 }
 
+/// Builds the `ToIp` request for an owed reset. Marked `#[cold]` (without
+/// `#[inline(never)]`) so LLVM places the reset arm out of line without
+/// introducing a call boundary or `sret` spill in `Layer::prepare`.
+#[cold]
+const fn send_of_owed(item: &Owed, len: usize) -> ToIp {
+    send_of_with(&item.ends.network, len, item.tos, item.hop_limit)
+}
+
 /// Computes per-connection IP TOS and Hop Limit for a row with `COLD_TX` set,
 /// outlined off the steady-state TX path and returning scalars in registers.
 #[cold]
 #[inline(never)]
-const fn tx_ip_fields<B: AsRef<[u8]> + AsMut<[u8]>>(
-    row: &Conn<B>,
+const fn tx_ip_fields<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
+    row: &Conn<B, E>,
     plan: &Plan,
 ) -> (u8, Option<u8>) {
     (row.tx_tos(plan.seq, plan.text, plan.flags), row.hop_limit)
@@ -1805,7 +2420,7 @@ impl<'a, M: Memory> Takes<'a> for Tcp<M> {
     type Below = FromIp<'a>;
     type Above = ToUser;
     type Refusal = PortUnreachable<Datagram<&'a [u8]>>;
-    type UpperRefusal = CallError;
+    type UpperRefusal = TcpError;
 
     /// A datagram from IP: the segment it carries, read where it lies in
     /// the packet, over the addresses of its header; or an ICMP error, for
@@ -1830,21 +2445,28 @@ impl<'a, M: Memory> Takes<'a> for Tcp<M> {
                     } else {
                         let _ = self.take(&network, d.datagram(), syns, now);
                     }
+                } else {
+                    let _ = self.step_clock(now);
                 }
             }
-            Up::Upward(Upward::Error { e, .. }) => self.report(e),
-            _ => {}
+            Up::Upward(Upward::Error { e, .. }) => {
+                let _ = self.step_clock(now);
+                self.report(e);
+            }
+            _ => {
+                let _ = self.step_clock(now);
+            }
         }
         Arrival::Done
     }
 
-    fn refused(&mut self, _now: u64, _why: CallError) {}
+    fn refused(&mut self, _now: u64, _why: TcpError) {}
 
     fn held(&'a self) -> Option<ToUser> {
         None
     }
 
-    fn held_refused(&self, _why: CallError) {}
+    fn held_refused(&self, _why: TcpError) {}
 
     /// Asynchronous upward reports (MUST-12 close cause, MUST-32 urgent,
     /// MUST-47 soft ICMP and R1 excessive retransmission). Fast-path check
@@ -1854,11 +2476,11 @@ impl<'a, M: Memory> Takes<'a> for Tcp<M> {
         reason = "asked before every prepare: fast-path check on reports_owed stays one instruction"
     )]
     #[inline(always)]
-    fn pull(&mut self, _now: u64) -> Pulled<ToUser> {
+    fn pull(&mut self, now: u64) -> Pulled<ToUser> {
         if !self.reports_owed {
             return Pulled::Nothing;
         }
-        self.pull_report()
+        self.pull_report_at(now)
     }
 }
 
@@ -1897,7 +2519,7 @@ impl<M: Memory> Layer for Tcp<M> {
                 }
                 None => return None,
             },
-            Prepared::Reset => send_of(&self.owed.as_ref()[self.owed_start].ends.network, len),
+            Prepared::Reset => send_of_owed(&self.owed.as_ref()[self.owed_start], len),
             Prepared::Nothing => return None,
         };
         Some(Header {

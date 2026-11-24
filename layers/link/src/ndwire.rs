@@ -8,7 +8,7 @@ use fictionet_codec::{Emit, Parse};
 use fictionet_core::{Piece, Time};
 use fictionet_proto_link::ndp;
 
-use crate::nd::{Own, OwnState, own_in};
+use crate::nd::{Dest6, Neighbour6, Own, OwnState, Router6, first_hop_router_in, own_in};
 
 /// The IPv6 fixed header.
 pub const IPV6_HEADER: usize = 40;
@@ -22,7 +22,8 @@ const ROUTING: u8 = 43;
 const DESTINATION: u8 = 60;
 
 /// Big-endian 128 bits at `at`.
-const fn be128(b: &[u8], at: usize) -> u128 {
+#[must_use]
+pub const fn be128(b: &[u8], at: usize) -> u128 {
     let mut value = 0u128;
     let mut i = 0;
     while i < 16 {
@@ -123,12 +124,20 @@ pub const fn envelope(p: &[u8]) -> Option<Envelope> {
     })
 }
 
-/// The interface as the codec's checks ask about it: a host, its assigned
-/// and tentative addresses, no proxied ones, no first hops (so no
-/// Redirect is taken) and no configured MTU.
+/// The interface as the codec's checks ask about it (RFC 4861 section 8.1).
+///
+/// Reports a host with its assigned and tentative addresses, no proxied ones,
+/// first-hop routers verified against the Default Router List and Neighbor
+/// Cache, and no configured MTU.
 pub struct View<'a> {
     /// The interface's addresses held.
     pub own: &'a [Own],
+    /// The Destination Cache.
+    pub dests: &'a [Dest6],
+    /// The Neighbor Cache.
+    pub cache: &'a [Neighbour6],
+    /// The Default Router List.
+    pub routers: &'a [Router6],
 }
 
 impl ndp::ReceiverView for View<'_> {
@@ -144,8 +153,8 @@ impl ndp::ReceiverView for View<'_> {
     fn tentative(&self, target: u128) -> bool {
         own_in(self.own, target, OwnState::Tentative)
     }
-    fn first_hop(&self, _: u128) -> Option<u128> {
-        None
+    fn first_hop(&self, destination: u128) -> Option<u128> {
+        first_hop_router_in(self.dests, self.cache, self.routers, destination)
     }
     fn configured_mtu(&self) -> Option<u32> {
         None
@@ -208,18 +217,30 @@ const fn gather(got: &mut Gathered, event: ndp::Event) {
                     got.tlla = Some(link);
                 }
             }
-            ndp::NdOption::Mtu(mtu) => got.mtu = mtu,
+            ndp::NdOption::Mtu(mtu)
+                if (mtu >= crate::nd::MIN_LINK_MTU) & (mtu <= crate::nd::MAX_ETHERNET_MTU) =>
+            {
+                got.mtu = mtu;
+            }
             _ => {}
         },
         ndp::Event::End => {}
     }
 }
 
-/// The message `envelope` locates in `p`, checked by the codec as the
-/// interface holding the addresses `own` receives it; `None` when it is to
-/// be silently discarded.
+/// Decodes the ND message that `envelope` locates in `p`.
+///
+/// Checks the message against `own`, Destination Cache `dests`, Neighbor Cache
+/// `cache`, and Default Router List `routers`; returns `None` on discard.
 #[must_use]
-pub fn read(p: &[u8], envelope: &Envelope, own: &[Own]) -> Option<Read> {
+pub fn read(
+    p: &[u8],
+    envelope: &Envelope,
+    own: &[Own],
+    dests: &[Dest6],
+    cache: &[Neighbour6],
+    routers: &[Router6],
+) -> Option<Read> {
     let codec = ndp::Envelope {
         source: envelope.source,
         destination: envelope.destination,
@@ -228,7 +249,15 @@ pub fn read(p: &[u8], envelope: &Envelope, own: &[Own]) -> Option<Read> {
         security_overhead: 0,
         checksum_destination: None,
     };
-    let Ok(mut parser) = ndp::Message::receiving(codec, View { own }) else {
+    let Ok(mut parser) = ndp::Message::receiving(
+        codec,
+        View {
+            own,
+            dests,
+            cache,
+            routers,
+        },
+    ) else {
         return None;
     };
     let mut input = Piece::new(Borrowed(&p[envelope.start..envelope.end]));
@@ -273,6 +302,17 @@ pub enum LinkOption {
     Target,
 }
 
+/// Whether an owed ND message's destination link-layer address is already
+/// known (multicast or resolved) or awaits Neighbor Discovery resolution
+/// (RFC 4861 section 7.2.4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TargetLink {
+    /// Destination link-layer address is known (`to`).
+    Known,
+    /// Unicast destination awaits Neighbor Cache resolution.
+    Resolve,
+}
+
 /// A message this host owes: its fixed fields, its IPv6 addresses, the
 /// link address its frame goes to, and its option.
 #[derive(Clone, Copy, Debug)]
@@ -287,6 +327,10 @@ pub struct NdOut {
     pub to: [u8; 6],
     /// The link-layer address option.
     pub option: LinkOption,
+    /// When an anycast solicitation this NA answers arrived (`Never` for non-anycast).
+    pub anycast_at: crate::When,
+    /// Whether `to` is known or awaiting address resolution.
+    pub target_link: TargetLink,
 }
 
 /// The octets of a message's fixed part (RFC 4861 sections 4.1 to 4.4).

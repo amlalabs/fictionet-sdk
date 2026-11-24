@@ -2,8 +2,12 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Rows
-public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.ring_Ring_capacity
+public import FictionetLayerTcp.Groups.output_shift_for_loop
+public import FictionetLayerTcp.Groups.assemble_Runs_capacity
+public import FictionetLayerTcp.Groups.memory_MAX_HALF
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -20,6 +24,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::memory::Layout]
     Source: 'layers/tcp/src/memory.rs'
@@ -29,6 +36,8 @@ structure memory.Layout where
   receive_bytes : Std.Usize
   send_bytes : Std.Usize
   buffer_bytes : Std.Usize
+  runs : Std.Usize
+  run_places : Std.Usize
   owed : Std.Usize
 
 /-- [fictionet_layer_tcp::memory::buffers_fit]: loop 0:
@@ -36,11 +45,13 @@ structure memory.Layout where
     Visibility: public -/
 @[rust_loop]
 def memory.buffers_fit_loop
-  {B : Type _} {R : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
-  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
-  Std.U8)) (fictionet_corelayerRowsRConnInst : fictionet_core.layer.Rows R
-  (conn.Conn B)) (rows : R) (layout : memory.Layout) (count : Std.Usize)
-  («at» : Std.Usize) :
+  {B : Type _} {E : Type _} {R : Type _} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
+  core.convert.AsMut B (Slice Std.U8)) (coreconvertAsRefESliceRunInst :
+  core.convert.AsRef E (Slice assemble.Run)) (coreconvertAsMutESliceRunInst :
+  core.convert.AsMut E (Slice assemble.Run)) (fictionet_corelayerRowsRConnInst
+  : fictionet_core.layer.Rows R (conn.Conn B E)) (rows : R)
+  (layout : memory.Layout) (count : Std.Usize) («at» : Std.Usize) :
   Result Bool
   := do
   if «at» < count
@@ -50,25 +61,43 @@ def memory.buffers_fit_loop
     | none =>
       let at1 ← «at» + 1#usize
       memory.buffers_fit_loop coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst fictionet_corelayerRowsRConnInst rows
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows
         layout count at1
     | some row =>
-      let i ←
+      let rx_cap ←
         ring.Ring.capacity coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst row.recv.buffer
-      if i < layout.receive_bytes
+      let tx_cap ←
+        ring.Ring.capacity coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst row.send.buffer
+      let i ← memory.MAX_HALF
+      if (((rx_cap < layout.receive_bytes) || (rx_cap > i)) || (tx_cap <
+        layout.send_bytes)) || (tx_cap > i)
       then ok false
       else
-        let i1 ←
-          ring.Ring.capacity coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst row.send.buffer
-        if i1 < layout.send_bytes
+        let i1 ← output.shift_for rx_cap
+        let i2 ← output.shift_for layout.receive_bytes
+        if i1 != i2
         then ok false
         else
-          let at1 ← «at» + 1#usize
-          memory.buffers_fit_loop coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst fictionet_corelayerRowsRConnInst rows
-            layout count at1
+          let i3 ←
+            assemble.Runs.capacity coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst row.recv.early
+          if i3 < layout.runs
+          then ok false
+          else
+            let i4 ←
+              assemble.Runs.capacity coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst row.sacked
+            if i4 < layout.runs
+            then ok false
+            else
+              let at1 ← «at» + 1#usize
+              memory.buffers_fit_loop coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst
+                rows layout count at1
   else ok true
 partial_fixpoint
 
@@ -76,15 +105,19 @@ partial_fixpoint
     Source: 'layers/tcp/src/memory.rs'
     Visibility: public -/
 def memory.buffers_fit
-  {B : Type _} {R : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
-  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
-  Std.U8)) (fictionet_corelayerRowsRConnInst : fictionet_core.layer.Rows R
-  (conn.Conn B)) (rows : R) (layout : memory.Layout) :
+  {B : Type _} {E : Type _} {R : Type _} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
+  core.convert.AsMut B (Slice Std.U8)) (coreconvertAsRefESliceRunInst :
+  core.convert.AsRef E (Slice assemble.Run)) (coreconvertAsMutESliceRunInst :
+  core.convert.AsMut E (Slice assemble.Run)) (fictionet_corelayerRowsRConnInst
+  : fictionet_core.layer.Rows R (conn.Conn B E)) (rows : R)
+  (layout : memory.Layout) :
   Result Bool
   := do
   let count ← fictionet_corelayerRowsRConnInst.count rows
   memory.buffers_fit_loop coreconvertAsRefBSliceU8Inst
-    coreconvertAsMutBSliceU8Inst fictionet_corelayerRowsRConnInst rows layout
+    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+    coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows layout
     count 0#usize
 
 end fictionet_layer_tcp

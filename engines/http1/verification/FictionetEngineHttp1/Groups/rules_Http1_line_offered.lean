@@ -6,9 +6,13 @@ public import FictionetCore.Groups.queue_Queue
 public import FictionetCore.Groups.table_Table
 public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_field
 public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_impl_fields
+public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_response_head
 public import FictionetProtoHttp1.Groups.http1_decoder_TrailerCheck
+public import FictionetProtoHttp1.Groups.http1_head_After
+public import FictionetProtoHttp1.Groups.http1_head_BodyKind
+public import FictionetProtoHttp1.Groups.http1_send_Kept
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
-public import FictionetProtoHttp1.Groups.http1_send_Options
+public import FictionetProtoHttp1.Groups.http1_start_Version_at_least_11
 public import FictionetEngineHttp1.Groups.connection_Rules
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.fields_part
@@ -28,6 +32,10 @@ public import FictionetEngineHttp1.Groups.RecoveryHistory
 public import FictionetEngineHttp1.Groups.ReadActivity
 public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.Http1_octets
+public import FictionetEngineHttp1.Groups.rules_Http1_hand_over
+public import FictionetEngineHttp1.Groups.rules_Http1_client_invalid_upgrade
+public import FictionetEngineHttp1.Groups.rules_Http1_client_upgrade
+public import FictionetEngineHttp1.Groups.rules_effective_status
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -188,5 +196,92 @@ def rules.Http1.selects_offered
     self.user self.user_octets self.parked self.abandoned self.segment
     self.carry self.head_at self.field_rows self.visible_fields self.below
     self.overrun self.connection self.reading self.history count true 0#usize
+
+/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::response_head]:
+    Source: 'engines/http1/src/rules.rs' -/
+def rules.Http1.response_head
+  {B : Type _} {H : Type _} {K : Type _} {C : Type _} {HEAD : Std.Usize} {LINES
+  : Std.Usize} {PENDING : Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
+  (fictionet_proto_http1http1sendKnowledgeInst :
+  fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C)
+  (self : Http1 B H K C HEAD LINES PENDING USER WIRE) :
+  Result (Http1 B H K C HEAD LINES PENDING USER WIRE)
+  := do
+  let head ←
+    fictionet_proto_http1.http1.decoder.Decoder.response_head self.decoder
+  let o ← connection.Rules.oldest self.rules
+  match o with
+  | none => ok self
+  | some exchange =>
+    let modern ←
+      fictionet_proto_http1.http1.start.Version.at_least_11 head.version
+    let faulty ←
+      if head.transfer_encoding
+      then ok (head.version.minor = 0#u8)
+      else ok false
+    if head.status = 101#u16
+    then
+      let b ←
+        rules.Http1.selects_offered coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+          fictionet_proto_http1http1sendKnowledgeInst ClockInst self
+      if ((exchange.upgrade && head.connection_upgrade) && head.upgrade) && b
+      then
+        rules.Http1.client_upgrade coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+          fictionet_proto_http1http1sendKnowledgeInst ClockInst self
+      else
+        rules.Http1.client_invalid_upgrade coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+          fictionet_proto_http1http1sendKnowledgeInst ClockInst self
+    else
+      let b ←
+        if 100#u16 <= head.status
+        then if head.status <= 199#u16
+             then ok true
+             else ok false
+        else ok false
+      if b
+      then
+        rules.Http1.client_interim coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+          fictionet_proto_http1http1sendKnowledgeInst ClockInst self
+          head.status modern head.connection_close faulty head.after
+      else
+        let (bk, b1) ←
+          match head.kind with
+          | fictionet_proto_http1.http1.head.BodyKind.None =>
+            ok (fictionet_proto_http1.http1.head.BodyKind.None, false)
+          | fictionet_proto_http1.http1.head.BodyKind.Tunnel =>
+            ok (fictionet_proto_http1.http1.head.BodyKind.Tunnel, true)
+          | fictionet_proto_http1.http1.head.BodyKind.Switched =>
+            ok (fictionet_proto_http1.http1.head.BodyKind.Switched, false)
+          | fictionet_proto_http1.http1.head.BodyKind.Chunked =>
+            ok (fictionet_proto_http1.http1.head.BodyKind.Chunked, false)
+          | fictionet_proto_http1.http1.head.BodyKind.UntilClose =>
+            ok (fictionet_proto_http1.http1.head.BodyKind.UntilClose, false)
+          | fictionet_proto_http1.http1.head.BodyKind.Length _ =>
+            ok (head.kind, false)
+        if b1
+        then
+          rules.Http1.client_tunnel coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+            fictionet_proto_http1http1sendKnowledgeInst ClockInst self
+            head.status
+        else
+          let b2 ←
+            match head.after with
+            | fictionet_proto_http1.http1.head.After.Next => ok false
+            | fictionet_proto_http1.http1.head.After.Tunnel => ok false
+            | fictionet_proto_http1.http1.head.After.Switched => ok false
+            | fictionet_proto_http1.http1.head.After.Close => ok true
+          rules.Http1.client_final coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+            fictionet_proto_http1http1sendKnowledgeInst ClockInst self exchange
+            head.status bk modern ((b2 || head.connection_close) || faulty)
+            head.connection_close
 
 end fictionet_engine_http1

@@ -6,7 +6,7 @@ public import FictionetProtoHttp1.Groups.http1_head_BodyKind
 public import FictionetProtoHttp1.Groups.http1_head_Asked
 public import FictionetProtoHttp1.Groups.http1_encoder_HeadFacts
 public import FictionetProtoHttp1.Groups.http1_send_Names
-public import FictionetProtoHttp1.Groups.http1_send_Options
+public import FictionetProtoHttp1.Groups.http1_send_Kept
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetProtoHttp1.Groups.http1_encoder_Encoder_lists
 public import FictionetProtoHttp1.Groups.http1_send_Headers

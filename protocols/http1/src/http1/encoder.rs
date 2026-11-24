@@ -357,7 +357,8 @@ impl<K: Knowledge, const LINES: usize> Encoder<K, LINES> {
     /// 5.5). The name "Close" is reserved (RFC 9112 9.6), and a trailer
     /// section takes no field that is only a header (RFC 9110 6.5.1), no
     /// line longer than this side's `max_field_line` and no line that would
-    /// make the section longer than its `max_trailer` (RFC 9110 2.3).
+    /// make the section longer than its `max_trailer` (RFC 9110 2.3); a
+    /// head line no longer than `max_field_line`.
     pub fn field(&mut self, out: &mut [u8], name: &[u8], value: &[u8]) -> Result<(), Refused> {
         let trailer = matches!(self.state, Sending::Trailers);
         if !(trailer | matches!(self.state, Sending::Head)) {
@@ -395,7 +396,11 @@ impl<K: Knowledge, const LINES: usize> Encoder<K, LINES> {
                 if (next as u64) > 0xFFFF_FFFF {
                     return Err(self.refuse(Refused::Room));
                 }
-                if trailer & !self.within(start, end, next) {
+                // RFC 9110 2.3: a line no longer than this side's own reader
+                // takes, and a trailer section within its limit.
+                let fits =
+                    self.line_within(start, end) & (!trailer | self.within(start, end, next));
+                if !fits {
                     return Err(self.refuse(Refused::Invalid));
                 }
                 // The row the decoder's `field_line` reads from this line:
@@ -416,6 +421,12 @@ impl<K: Knowledge, const LINES: usize> Encoder<K, LINES> {
             }
             None => Err(self.refuse(Refused::Room)),
         }
+    }
+
+    /// Whether a line written from `start` to `end` is no longer than this
+    /// side's own `max_field_line` (RFC 9110 2.3).
+    fn line_within(&self, start: usize, end: usize) -> bool {
+        end.wrapping_sub(start) <= self.limits.max_field_line
     }
 
     /// Whether a trailer line written from `start` to `end`, its CRLF
@@ -518,7 +529,10 @@ impl<K: Knowledge, const LINES: usize> Encoder<K, LINES> {
             }
             facts
         };
-        if !facts.valid {
+        // RFC 9110 2.3: the header section, with the empty line that ends
+        // it, no longer than this side's own reader takes.
+        let section = self.filled.wrapping_sub(self.start_end);
+        if !facts.valid | (section > self.limits.max_header) {
             return Err(self.refuse(Refused::Invalid));
         }
         let end = match write(out, self.filled, b"\r\n") {

@@ -102,6 +102,7 @@ const LIMITS: Limits = Limits {
     max_method: 32,
     max_trailer: 8192,
     max_field_line: 8192,
+    max_status_line: 8234,
 };
 
 type Sender = Encoder<Known, 32>;

@@ -1,0 +1,96 @@
+import DhcpEngineServerCheck
+import DhcpEngineServerShouldRfc
+
+/-! # The refutation for the server's SHOULDs
+
+The memory, configuration and restored binding of `DhcpEngineServerCheck`,
+with an offers arena of one row in the state a caller sets up an arena in,
+`Offer::EMPTY`: held until 0 ms, a hold long over. `Server::new` holds no
+offer (`offers_len` 0, `new_ok1`).
+
+The mutant `keepTick` is a `tick` that keeps the arena's offer row, whose
+hold has ended, as held. `refutes_keep`: the RFC statement fails for it,
+since after the tick the address of that row is on record as offered
+although no offer held for it was held past the clock
+(`Dhcp.OfferReclaimShould`). -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_engine_dhcp fictionet_proto_dhcp
+open DhcpEngineRfc DhcpServerCheck
+
+namespace DhcpServerShouldCheck
+
+/-- `Offer::EMPTY`: a row not yet written, held until 0 ms. -/
+def offerEmpty : server.Offer where
+  pool := 0#usize
+  key := { kind := .Hardware, htype := 0#u8, length := 0#usize,
+           octets := Array.repeat 255#usize 0#u8 }
+  address := 0#u32
+  held_until_ms := 0#u64
+
+def offers1 : Slice server.Offer := Slice.from [offerEmpty] (by scalar_tac)
+
+def arenas1 : server.Arenas Unit (Slice server.Binding) (Slice server.Offer) (Slice server.Declined) :=
+  { arenas0 with offers := offers1 }
+
+/-- The server `Server::new` makes from `arenas1` at one second. -/
+def s1 : server.Server Unit (Slice server.Binding) (Slice server.Offer) (Slice server.Declined) :=
+  { s0 with arenas := arenas1 }
+
+/-- `Server::new` accepts `arenas1` as it accepts `arenas0`: it reads no
+offer row. -/
+theorem new_ok1 : server.Server.new mem cfg arenas1 1000#u64 restored0 = ok (some s1) := by
+  unfold server.Server.new
+  simp +decide only [DhcpEngineClient.limit_eq, bind_ok, ↓reduceIte, sound_ok,
+    u64_div 1000#u64 1000#u64 1#u64 (by decide) rfl, mem, arenas1, arenas0, restored0, bindings_ok,
+    declined_ok]
+  rfl
+
+/-- The mutant: a `tick` that keeps the arena's offer row as held. -/
+def keepTick {M B O D : Type} (_inst : server.Memory M B O D) (s : server.Server M B O D)
+    (_ms : U64) : Result (Bool × server.Server M B O D) :=
+  ok (true, { s with offers_len := 1#usize })
+
+/-- RFC 2131 section 3.1 step 2: a server whose tick keeps an offer whose
+hold has ended breaks the statement on the one-tick run from `s1`. -/
+theorem refutes_keep : ¬ (srvShouldsRfc @keepTick) := by
+  intro h
+  have hrun := h mem (lawful _) (lawful _) (lawful _) cfg arenas1 1000#u64 restored0 s1 new_ok1 1
+    (fun i => if i = 0 then s1 else { s1 with offers_len := 1#usize }) (fun _ => true)
+    (fun _ => 0#u64) (fun _ => true) (fun _ => Slice.new U8) (fun _ => 0#u32)
+    (fun _ => Slice.new U8) (fun _ => .Silent) (fun _ => Slice.new U8) rfl
+    (by intro i hi; obtain rfl : i = 0 := (by omega); rfl) 0 (by omega)
+  have hkeep := hrun.1 rfl rfl (srvIp offerEmpty.address)
+    (by simp [mem, s1, s0, arenas1, arenas0])
+  simp [mem, s1, s0, arenas1, offers1, Slice.from_val] at hkeep
+
+/-! ## The witness -/
+
+/-- The witness of `server_meets_rfc_rfc` (`DhcpServerCheck.witness`), the
+one-call run of a real `tick`, with its first call. -/
+theorem witness :
+    ∃ (M B O D : Type) (inst : server.Memory M B O D)
+      (_ : Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_BindingsSliceBindingInst
+        inst.coreconvertAsMutSelf_BindingsSliceBindingInst)
+      (_ : Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_OffersSliceOfferInst
+        inst.coreconvertAsMutSelf_OffersSliceOfferInst)
+      (_ : Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst
+        inst.coreconvertAsMutSelf_DeclinedSliceDeclinedInst)
+      (config : server.config.Config) (arenas : server.Arenas M B O D) (now : U64)
+      (restored : server.Restored) (s0 : server.Server M B O D)
+      (_ : server.Server.new inst config arenas now restored = ok (some s0))
+      (n : Nat) (st : Nat → server.Server M B O D) (ticks : Nat → Bool) (ms : Nat → U64)
+      (done : Nat → Bool) (payload : Nat → Slice U8) (iface : Nat → U32)
+      (out : Nat → Slice U8) (outcome : Nat → server.Outcome) (out' : Nat → Slice U8)
+      (_ : st 0 = s0)
+      (_ : ∀ i < n, if ticks i then server.Server.tick inst (st i) (ms i) = ok (done i, st (i + 1))
+          else server.Server.receive inst (st i) (payload i) (iface i) (out i) =
+            ok (outcome i, st (i + 1), out' i))
+      (i : Nat) (_ : i < n), True :=
+  ⟨Unit, Slice server.Binding, Slice server.Offer, Slice server.Declined, mem, lawful _, lawful _,
+    lawful _, cfg, arenas0, 1000#u64, restored0, s0, new_ok, 1, fun _ => s0, fun _ => true,
+    fun _ => 18446744073709551615#u64, fun _ => false, fun _ => Slice.new U8, fun _ => 0#u32,
+    fun _ => Slice.new U8, fun _ => .Silent, fun _ => Slice.new U8, rfl,
+    (fun i hi => by obtain rfl : i = 0 := (by omega); exact tick_ok), 0, by omega, trivial⟩
+
+end DhcpServerShouldCheck

@@ -2,7 +2,8 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Isn
-public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_CYCLE
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -20,15 +21,20 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B>}::seat_iss]:
+/-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B, E>}::seat_iss]:
     Source: 'layers/tcp/src/user.rs'
     Visibility: public -/
 def user.Conn.seat_iss
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (iss : Std.U32) :
-  Result (conn.Conn B)
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (iss : Std.U32) :
+  Result (conn.Conn B E)
   := do
   let i ← lift (core.convert.num.FromU64U32.from iss)
   let start ← seq.CYCLE + i

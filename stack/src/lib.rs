@@ -404,16 +404,18 @@ impl Stack {
         let host = &mut self.ip.host;
         host.v4_len = 0;
         let link = &mut self.link;
-        link.addresses_len = 0;
+        while link.addresses_len > 0 {
+            let held = link.addresses[0];
+            link.address4(fictionet_interface_packets::Address4Request::Withdraw(held));
+        }
 
         let mut i = 0;
         while i < len4 {
             let cidr = addrs4[i];
             let _ = host.add4(cidr);
-            if link.addresses_len < link.addresses.len() {
-                link.addresses[link.addresses_len] = cidr.address;
-                link.addresses_len += 1;
-            }
+            link.address4(fictionet_interface_packets::Address4Request::Install(
+                cidr.address,
+            ));
             i += 1;
         }
 
@@ -674,7 +676,7 @@ fn deliver_ip_packet<U: Upper>(
     ip: &mut Ip<IpArena>,
     upper: &mut U,
     now: u64,
-    packet: fictionet_interface_packets::IpInput<&[u8]>,
+    packet: fictionet_interface_packets::ToIp<&[u8]>,
 ) -> Option<fictionet_interface_packets::Taken> {
     match ip.arrive(now, packet) {
         Arrival::Up(handed) => {
@@ -700,7 +702,7 @@ fn take_link_held<U: Upper>(
     upper: &mut U,
     now: u64,
 ) -> Option<()> {
-    match link.held() {
+    match Takes::held(link) {
         Some(packet) => match deliver_ip_packet(ip, upper, now, packet) {
             Some(why) => {
                 link.held_refused(why);
@@ -770,10 +772,12 @@ impl Stack {
         if !frame.is_empty() {
             let ver = frame[0] >> 4;
             if ver == 4 {
-                let packet = fictionet_interface_packets::IpInput::Ipv4 {
-                    bytes: frame,
-                    link: fictionet_interface_packets::LinkCast::Unicast,
-                };
+                let packet = fictionet_interface_packets::ToIp::Packet(
+                    fictionet_interface_packets::IpInput::Ipv4 {
+                        bytes: frame,
+                        link: fictionet_interface_packets::LinkCast::Unicast,
+                    },
+                );
                 if let Some(why) = deliver_ip_packet(&mut self.ip, upper, now, packet) {
                     self.link.refused(now, why);
                 }
@@ -806,10 +810,12 @@ impl Stack {
                 & (frame[4] == addr[4])
                 & (frame[5] == addr[5]))
         {
-            let packet = fictionet_interface_packets::IpInput::Ipv4 {
-                bytes: &frame[fictionet_layer_link::HEADER..],
-                link: fictionet_interface_packets::LinkCast::Unicast,
-            };
+            let packet = fictionet_interface_packets::ToIp::Packet(
+                fictionet_interface_packets::IpInput::Ipv4 {
+                    bytes: &frame[fictionet_layer_link::HEADER..],
+                    link: fictionet_interface_packets::LinkCast::Unicast,
+                },
+            );
             if let Some(why) = deliver_ip_packet(&mut self.ip, upper, now, packet) {
                 self.link.refused(now, why);
             }

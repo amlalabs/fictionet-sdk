@@ -426,7 +426,7 @@ theorem server_head_spec (s : Http1 B H K C HEAD LINES PENDING USER WIRE) :
   unfold rules.Http1.server_head
   intro s' h
   ok_simp h
-  obtain ⟨head, hhead, facts, -, oc, -, s1, -, asked, safe, idem, -, modern, -, empty, hempty,
+  obtain ⟨head, hhead, oc, -, s1, -, asked, safe, idem, -, modern, -, empty, hempty,
     connect, -, b, -, o, rr, hrr, h⟩ := h
   have hk : head = s.decoder.request := by
     unfold fictionet_proto_http1.http1.decoder.Decoder.request_head at hhead

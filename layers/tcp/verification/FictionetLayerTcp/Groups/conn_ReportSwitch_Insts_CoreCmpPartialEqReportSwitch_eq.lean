@@ -18,6 +18,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::ReportSwitch> for fictionet_layer_tcp::conn::ReportSwitch}::eq]:
     Source: 'layers/tcp/src/conn.rs'
@@ -27,22 +30,5 @@ def conn.ReportSwitch.Insts.CoreCmpPartialEqReportSwitch.eq
   let self1 := read_discriminant self
   let other1 := read_discriminant other
   ok (self1 = other1)
-
-/-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::ReportSwitch> for fictionet_layer_tcp::conn::ReportSwitch}]
-    Source: 'layers/tcp/src/conn.rs' -/
-@[reducible]
-def conn.ReportSwitch.Insts.CoreCmpPartialEqReportSwitch : core.cmp.PartialEq
-  conn.ReportSwitch conn.ReportSwitch := {
-  eq := conn.ReportSwitch.Insts.CoreCmpPartialEqReportSwitch.eq
-}
-
-/-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::Eq for fictionet_layer_tcp::conn::ReportSwitch}]
-    Source: 'layers/tcp/src/conn.rs' -/
-@[reducible]
-impl_def conn.ReportSwitch.Insts.CoreCmpEq : core.cmp.Eq conn.ReportSwitch := {
-  partialEqInst := conn.ReportSwitch.Insts.CoreCmpPartialEqReportSwitch
-  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
-    conn.ReportSwitch.Insts.CoreCmpEq
-}
 
 end fictionet_layer_tcp

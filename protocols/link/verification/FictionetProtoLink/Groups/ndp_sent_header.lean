@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoLink.Groups.ndp_Error
 public import FictionetProtoLink.Groups.ndp_Header
+public import FictionetProtoLink.Groups.ndp_Envelope
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -23,18 +24,32 @@ namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::sent_header]:
     Source: 'protocols/link/src/ndp.rs' -/
 def ndp.sent_header
-  (header : ndp.Header) : Result (core.result.Result Unit ndp.Error) := do
-  match header with
-  | ndp.Header.RouterSolicitation => ok (core.result.Result.Ok ())
-  | ndp.Header.RouterAdvertisement _ _ _ router_lifetime reachable_time _ =>
-    if reachable_time > 3600000#u32
-    then ok (core.result.Result.Err ndp.Error.ReachableTime)
+  (header : ndp.Header) (envelope : ndp.Envelope) :
+  Result (core.result.Result Unit ndp.Error)
+  := do
+  if (envelope.destination = 0#u128) || (envelope.destination = 1#u128)
+  then ok (core.result.Result.Err ndp.Error.Destination)
+  else
+    if envelope.source = 1#u128
+    then ok (core.result.Result.Err ndp.Error.Source)
     else
-      if (router_lifetime >= 1#u16) && (router_lifetime <= 3#u16)
-      then ok (core.result.Result.Err ndp.Error.RouterLifetime)
-      else ok (core.result.Result.Ok ())
-  | ndp.Header.NeighborSolicitation _ => ok (core.result.Result.Ok ())
-  | ndp.Header.NeighborAdvertisement _ _ _ _ => ok (core.result.Result.Ok ())
-  | ndp.Header.Redirect _ _ => ok (core.result.Result.Ok ())
+      match header with
+      | ndp.Header.RouterSolicitation => ok (core.result.Result.Ok ())
+      | ndp.Header.RouterAdvertisement _ _ _ router_lifetime reachable_time _
+        =>
+        if reachable_time > 3600000#u32
+        then ok (core.result.Result.Err ndp.Error.ReachableTime)
+        else
+          if (router_lifetime >= 1#u16) && (router_lifetime <= 3#u16)
+          then ok (core.result.Result.Err ndp.Error.RouterLifetime)
+          else ok (core.result.Result.Ok ())
+      | ndp.Header.NeighborSolicitation i =>
+        match i with
+        | 0#uscalar => ok (core.result.Result.Err ndp.Error.Target)
+        | 1#uscalar => ok (core.result.Result.Err ndp.Error.Target)
+        | _ => ok (core.result.Result.Ok ())
+      | ndp.Header.NeighborAdvertisement _ _ _ _ =>
+        ok (core.result.Result.Ok ())
+      | ndp.Header.Redirect _ _ => ok (core.result.Result.Ok ())
 
 end fictionet_proto_link

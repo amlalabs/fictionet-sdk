@@ -46,6 +46,7 @@ fictionet-proto-udp = { path = "../protocols/udp" }
 fictionet-stack = { path = "../stack" }
 
 [dev-dependencies]
+hickory-proto = { version = "=0.26.3", default-features = false, features = ["std"] }
 divan = "0.1"
 fictionet-bench-support = { path = "../bench-support" }
 smoltcp = { version = "=0.14.0", default-features = false, features = ["std", "medium-ip", "medium-ethernet", "proto-ipv4", "socket-tcp", "socket-udp"] }

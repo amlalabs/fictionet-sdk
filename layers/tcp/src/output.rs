@@ -12,11 +12,12 @@ use fictionet_core::rtt::Tcp as Estimator;
 use fictionet_proto_tcp::segment::{self, Outgoing, Permitted, SackBlock, Summary, Timestamps};
 
 use crate::arrive::{ACK, CWR, ECE, FIN, PSH, SYN, URG};
-use crate::congestion::{self, Algorithm, Resend};
+use crate::assemble::Run;
+use crate::congestion::{self, Algorithm, Repair, Resend};
 use crate::conn::{
     Answered, COLD_TX, CloseReport, Conn, Ecn, Fin, Nagle, Sack, Scaling, Stamps, State,
 };
-use crate::seq::{FAR, LIMIT, min64, reached, sub0, wire};
+use crate::seq::{FAR, max64, min64, reached, sub0, wire};
 
 /// The window scale this end offers: the receive buffer's capacity over
 /// 65535, rounded up to a power of two (RFC 7323 section 2.2).
@@ -93,7 +94,7 @@ pub struct Plan {
     pub flags: u8,
 }
 
-impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
+impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// The text a segment may carry now from SND.NXT, by the sender's SWS
     /// avoidance (RFC 9293 section 3.8.6.2.1) with Nagle's bracket
     /// (section 3.7.4): with U the usable window SND.UNA + SND.WND -
@@ -105,37 +106,106 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// one segment take.
     #[must_use]
     pub const fn sendable(&self) -> u64 {
-        self.sendable_unsent(self.unsent())
+        self.sendable_unsent(self.unsent(), self.data_mss())
     }
 
-    /// As [`sendable`](Self::sendable), with `unsent` already computed.
+    /// As [`sendable`](Self::sendable), with `unsent` and effective `mss`
+    /// already computed.
     #[inline]
-    const fn sendable_unsent(&self, unsent: u64) -> u64 {
+    const fn sendable_unsent(&self, unsent: u64, mss: u64) -> u64 {
         let s = &self.send;
         if (s.next == s.una) & (unsent <= s.window) {
-            return min64(min64(self.congestion.cwnd, unsent), self.agreed.send_mss);
+            return min64(min64(self.congestion.cwnd, unsent), mss);
         }
-        let usable = sub0(s.una + s.window, s.next);
+        let window = min64(s.window, self.congestion.cwnd);
+        let usable = sub0(s.una + window, s.next);
         let both = min64(unsent, usable);
         let bracket = matches!(self.nagle, Nagle::Off) | (s.next == s.una);
-        let full = both >= self.agreed.send_mss;
+        let full = both >= mss;
         let all = bracket & (unsent <= usable);
         let half = bracket & (2 * both >= s.max_window);
         if full | all | half {
-            self.fits(unsent)
+            min64(both, mss)
         } else {
             0
         }
     }
 
+    /// Effective per-segment data cap (RFC 9293 section 3.7.1 MUST-16): equals
+    /// `agreed.send_mss` on the steady-state fast path (`cold_mask & COLD_TX == 0`),
+    /// and subtracts any SACK option bytes that will be attached to a data
+    /// segment so `header_len + text <= IP payload max`.
+    #[inline]
+    const fn data_mss(&self) -> u64 {
+        if (self.cold_mask & COLD_TX) == 0 {
+            return self.agreed.send_mss;
+        }
+        self.data_mss_cold()
+    }
+
+    /// Number of SACK blocks to include on an established ACK segment
+    /// (`has_text = true` for data segments, `false` for pure ACKs).
+    /// When `has_text` is true and `agreed.send_mss` is very small, caps SACK
+    /// blocks so at least 1 data octet still fits within `agreed.send_mss`.
+    #[cold]
+    #[inline(never)]
+    const fn sack_blocks_cap(&self, has_text: bool) -> usize {
+        if !matches!(self.agreed.sack, Sack::On) | (self.recv.early.len == 0) {
+            return 0;
+        }
+        let stamps_on = matches!(self.agreed.stamps, Stamps::On);
+        let max_blocks = if stamps_on { 3usize } else { 4usize };
+        let raw = if self.recv.early.len < max_blocks {
+            self.recv.early.len
+        } else {
+            max_blocks
+        };
+        if !has_text {
+            return raw;
+        }
+        let mss = self.agreed.send_mss;
+        if mss == 0 {
+            return 0;
+        }
+        let avail = mss - 1;
+        let fit: u64 = if stamps_on {
+            avail / 8
+        } else if avail >= 12 {
+            (avail - 4) / 8
+        } else {
+            0
+        };
+        if (raw as u64) < fit {
+            raw
+        } else {
+            fit as usize
+        }
+    }
+
+    /// Cold path of [`data_mss`](Self::data_mss) when `COLD_TX` is set.
+    #[cold]
+    #[inline(never)]
+    const fn data_mss_cold(&self) -> u64 {
+        let blocks = self.sack_blocks_cap(true) as u64;
+        if blocks == 0 {
+            return self.agreed.send_mss;
+        }
+        let extra = if matches!(self.agreed.stamps, Stamps::On) {
+            8 * blocks
+        } else {
+            4 + 8 * blocks
+        };
+        sub0(self.agreed.send_mss, extra)
+    }
+
     /// As much of the `unsent` octets as the send window, cwnd and one
     /// segment take from SND.NXT.
     #[inline]
-    const fn fits(&self, unsent: u64) -> u64 {
+    const fn fits(&self, unsent: u64, mss: u64) -> u64 {
         let s = &self.send;
         let window = min64(s.window, self.congestion.cwnd);
         let room = sub0(s.una + window, s.next);
-        min64(min64(room, unsent), self.agreed.send_mss)
+        min64(min64(room, unsent), mss)
     }
 
     /// Whether the FIN goes on a segment at SND.NXT carrying `text`
@@ -153,13 +223,35 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
 
     /// What a pull sends now, if anything.
     #[must_use]
-    pub const fn plan(&self) -> Planned {
+    pub fn plan(&self) -> Planned {
         match self.state {
             State::Closed | State::Listen | State::TimeWait => segment_or_nothing(self.plan_ack()),
             State::SynSent => segment_or_nothing(self.plan_syn(SYN)),
-            State::SynReceived => segment_or_nothing(self.plan_syn(SYN | ACK)),
+            State::SynReceived => self.plan_syn_received(),
             _ => self.plan_open(),
         }
+    }
+
+    /// Cold-path planner for `SYN-RECEIVED`: emits the `SYN,ACK` while unsent,
+    /// or sends the queued FIN when no data is pending (RFC 9293 §3.10.4),
+    /// else any owed ACK.
+    #[cold]
+    #[inline(never)]
+    const fn plan_syn_received(&self) -> Planned {
+        if self.send.next == self.send.iss {
+            return segment_or_nothing(self.plan_syn(SYN | ACK));
+        }
+        if matches!(self.send.fin, Fin::Queued) && (self.send.buffer.len == 0) {
+            if self.ecn.timer_hold {
+                return Planned::Held;
+            }
+            return Planned::Segment(Plan {
+                flags: FIN | ACK,
+                seq: self.send.next,
+                text: 0,
+            });
+        }
+        segment_or_nothing(self.plan_ack())
     }
 
     /// The SYN or SYN,ACK while it is not yet sent or is due again.
@@ -194,17 +286,35 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// a zero window (sections 3.8.6.1 and 3.8.6.2.1, the override
     /// timeout).
     #[inline]
-    #[allow(
-        clippy::too_many_lines,
-        reason = "fast-path unsent and cold_mask guards stay inline in plan_open"
-    )]
-    const fn plan_open(&self) -> Planned {
+    fn plan_open(&self) -> Planned {
         if self.send.next == self.send.iss {
             return segment_or_nothing(self.plan_syn(SYN | ACK));
         }
-        if matches!(self.resend, Resend::First) {
-            return Planned::Segment(self.plan_resend());
+        if !matches!(self.resend, Resend::No) {
+            return self.plan_owed();
         }
+        self.plan_new()
+    }
+
+    /// A segment owed again, ahead of new text; when the scoreboard has
+    /// none to give now, what a pull sends otherwise.
+    #[cold]
+    #[inline(never)]
+    fn plan_owed(&self) -> Planned {
+        match self.plan_resend() {
+            Some(p) => Planned::Segment(p),
+            None => self.plan_new(),
+        }
+    }
+
+    /// New text, the FIN, a probe, a keep-alive or an owed acknowledgment.
+    #[allow(
+        clippy::inline_always,
+        clippy::too_many_lines,
+        reason = "the body of plan_open: fast-path unsent and cold_mask guards stay inline"
+    )]
+    #[inline(always)]
+    const fn plan_new(&self) -> Planned {
         let unsent = self.unsent();
         #[allow(
             clippy::collapsible_if,
@@ -219,15 +329,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         }
         #[allow(
             clippy::collapsible_if,
-            reason = "nested if keeps single cold_mask test on fast path without redundant branch"
+            reason = "nested if keeps single cold_mask test on fast path with tail-call outline"
         )]
         if (self.cold_mask & COLD_TX) != 0 {
-            if self.ecn.timer_hold {
-                return self.plan_ecn_hold(unsent);
-            }
+            return self.plan_new_cold(unsent);
         }
         let text = if unsent > 0 {
-            self.sendable_unsent(unsent)
+            self.sendable_unsent(unsent, self.agreed.send_mss)
         } else {
             0
         };
@@ -247,7 +355,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             });
         }
         if reached(self.timers.persist, self.now) & (unsent > 0) {
-            let fits = self.fits(unsent);
+            let fits = self.fits(unsent, self.agreed.send_mss);
             return Planned::Segment(Plan {
                 flags: ACK | PSH,
                 seq: self.send.next,
@@ -275,13 +383,37 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         }
     }
 
-    /// Plans output while `ecn.timer_hold` suppresses new data/FIN until RTO
-    /// expires (RFC 3168 section 6.1.2, `EceTimerOk`), outlined off the fast path.
+    /// Cold path of [`plan_new`](Self::plan_new) when `COLD_TX` is set
+    /// (ECN timer hold, SACK blocks reducing effective segment MSS, URG, etc.).
     #[cold]
     #[inline(never)]
-    const fn plan_ecn_hold(&self, unsent: u64) -> Planned {
+    const fn plan_new_cold(&self, unsent: u64) -> Planned {
+        if self.ecn.timer_hold {
+            return self.plan_ecn_hold(unsent);
+        }
+        let mss = self.data_mss_cold();
+        let text = if unsent > 0 {
+            self.sendable_unsent(unsent, mss)
+        } else {
+            0
+        };
+        let fin = self.fin_goes(text, unsent);
+        if (text > 0) | fin {
+            let mut flags = ACK;
+            if text > 0 {
+                flags |= PSH;
+            }
+            if fin {
+                flags |= FIN;
+            }
+            return Planned::Segment(Plan {
+                flags,
+                seq: self.send.next,
+                text,
+            });
+        }
         if reached(self.timers.persist, self.now) & (unsent > 0) {
-            let fits = self.fits(unsent);
+            let fits = self.fits(unsent, mss);
             return Planned::Segment(Plan {
                 flags: ACK | PSH,
                 seq: self.send.next,
@@ -308,29 +440,93 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         }
     }
 
-    /// Fast retransmit (RFC 5681 section 3.2, step 3; RFC 6675 selective
-    /// retransmission when SACK was agreed and SACK blocks are held):
-    /// retransmits the first unsacked hole (or from SND.UNA without SACK),
-    /// at most one SMSS; the FIN with it when it is the last outstanding.
+    /// Plans output while `ecn.timer_hold` suppresses new data/FIN until RTO
+    /// expires (RFC 3168 section 6.1.2, `EceTimerOk`), outlined off the fast path.
     #[cold]
     #[inline(never)]
-    const fn plan_resend(&self) -> Plan {
-        let s = &self.send;
-        let sack_on = matches!(self.agreed.sack, Sack::On);
-        let (start, avail) = if sack_on & (self.send_cold.sacked.len > 0) {
-            let (h_start, h_end) = self.send_cold.sacked.first_hole(s.una, s.max);
-            if h_start < h_end {
-                let off = sub0(h_start, s.una);
-                let buf_rem = sub0(s.buffer.len as u64, off);
-                (h_start, min64(h_end - h_start, buf_rem))
-            } else {
-                (s.una, min64(sub0(s.max, s.una), s.buffer.len as u64))
+    const fn plan_ecn_hold(&self, unsent: u64) -> Planned {
+        if reached(self.timers.persist, self.now) & (unsent > 0) {
+            let fits = self.fits(unsent, self.data_mss());
+            return Planned::Segment(Plan {
+                flags: ACK | PSH,
+                seq: self.send.next,
+                text: if fits > 0 { fits } else { 1 },
+            });
+        }
+        let owed = self.keep_alive_owed;
+        if matches!(owed, crate::conn::KeepAlive::Owed) & (self.send.max == self.send.una) {
+            return Planned::Segment(Plan {
+                flags: ACK,
+                seq: self.send.next - 1,
+                text: 0,
+            });
+        }
+        match self.plan_ack() {
+            Some(p) => Planned::Segment(p),
+            None => {
+                if unsent > 0 {
+                    Planned::Held
+                } else {
+                    Planned::Nothing
+                }
             }
+        }
+    }
+
+    /// The segment owed again, if the scoreboard has one to give now.
+    #[cold]
+    #[inline(never)]
+    fn plan_resend(&self) -> Option<Plan> {
+        if matches!(self.resend, Resend::Lost) {
+            self.plan_lost()
+        } else {
+            Some(self.plan_first())
+        }
+    }
+
+    /// A fast retransmit, or a partial acknowledgment's (RFC 5681 section
+    /// 3.2, step 3; RFC 6582 section 3.2, step 3): the first unacknowledged
+    /// segment, at most one SMSS; with a scoreboard, from the first
+    /// position past `HighRxt` that is not `SACKed`.
+    fn plan_first(&self) -> Plan {
+        let s = &self.send;
+        let from = max64(s.una, min64(self.send_cold.rxt, s.max));
+        let (h_start, h_end) = self.sacked.first_hole(from, s.max);
+        let (start, avail) = if (self.sacked.len > 0) & (h_start < h_end) {
+            let held = sub0(s.buffer.len as u64, sub0(h_start, s.una));
+            (h_start, min64(h_end - h_start, held))
         } else {
             (s.una, min64(sub0(s.max, s.una), s.buffer.len as u64))
         };
-        let text = min64(avail, self.agreed.send_mss);
-        let fin = match s.fin {
+        self.plan_again(start, min64(avail, self.data_mss()))
+    }
+
+    /// A lost segment (RFC 6675 section 4, `NextSeg` rule 1): from the
+    /// first position past `HighRxt` that is not `SACKed` and is lost, at
+    /// most one SMSS, when it lies in cwnd (RFC 5681 section 2: no data
+    /// "with a sequence number higher than the sum of the highest
+    /// acknowledged sequence number and the minimum of cwnd and rwnd").
+    fn plan_lost(&self) -> Option<Plan> {
+        let s = &self.send;
+        let from = max64(s.una, self.send_cold.rxt);
+        let edge = self.sacked.lost_edge(self.congestion.mss);
+        let (h_start, h_end) = self.sacked.first_hole(from, edge);
+        if h_start >= h_end {
+            return None;
+        }
+        let held = sub0(s.buffer.len as u64, sub0(h_start, s.una));
+        let text = min64(min64(h_end - h_start, held), self.data_mss());
+        if (text == 0) | (h_start.saturating_add(text) > s.una.saturating_add(self.congestion.cwnd))
+        {
+            return None;
+        }
+        Some(self.plan_again(h_start, text))
+    }
+
+    /// The segment of `text` octets from `start`, sent before; the FIN
+    /// with it when it is the last outstanding.
+    const fn plan_again(&self, start: u64, text: u64) -> Plan {
+        let fin = match self.send.fin {
             Fin::Sent(at) => start + text == at,
             _ => false,
         };
@@ -348,11 +544,44 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         }
     }
 
-    /// Populates up to 3 (with Timestamps) or 4 (without Timestamps) SACK
-    /// blocks from `recv.early`, placing the block containing the triggering
-    /// segment (`early_last`) first (RFC 2018 section 4).
-    const fn fill_sack(&self, options: &mut Summary, stamps_on: bool) {
-        let max_blocks = if stamps_on { 3usize } else { 4usize };
+    /// A segment went at `start` with `text` octets while one was owed
+    /// again, SND.MAX at `prev_max` before it. When it was sent before,
+    /// `HighRxt` follows it (RFC 6675 section 5, step C.2), and with SACK
+    /// cwnd falls by its octets, which are in the pipe now (step C.4). The
+    /// first unacknowledged segment is owed once; lost segments while the
+    /// pipe has a segment of room (step C.5).
+    #[allow(
+        clippy::inline_always,
+        reason = "stores only, inside the branch sent already takes: a call there costs every segment sent"
+    )]
+    #[inline(always)]
+    const fn resent(&mut self, start: u64, text: u64, prev_max: u64) {
+        if (start >= prev_max) | (text == 0) {
+            self.resend = Resend::No;
+            return;
+        }
+        self.send_cold.rxt = start + text;
+        if matches!(self.congestion.repair, Repair::Sack) {
+            self.congestion.cwnd = sub0(self.congestion.cwnd, text);
+        }
+        if matches!(self.resend, Resend::First) {
+            self.resend = Resend::No;
+            return;
+        }
+        self.send_cold.room = sub0(self.send_cold.room, text);
+        if self.send_cold.room < self.congestion.mss {
+            self.resend = Resend::No;
+        }
+    }
+
+    /// Populates up to `max_blocks` SACK blocks from `recv.early`, placing the
+    /// block containing the triggering segment (`early_last`) first (RFC 2018
+    /// section 4).
+    fn fill_sack(&self, options: &mut Summary, max_blocks: usize) {
+        if max_blocks == 0 {
+            return;
+        }
+        let rows = self.recv.early.rows.as_ref();
         let len = self.recv.early.len;
         let first = if self.recv_cold.early_last < len {
             self.recv_cold.early_last
@@ -361,8 +590,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         };
         let mut out = if first < len {
             options.sack[0] = SackBlock {
-                left: wire(self.recv.early.starts[first]),
-                right: wire(self.recv.early.ends[first]),
+                left: wire(rows[first].start),
+                right: wire(rows[first].end),
             };
             1usize
         } else {
@@ -372,8 +601,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         while (i < len) & (out < max_blocks) {
             if i != first {
                 options.sack[out] = SackBlock {
-                    left: wire(self.recv.early.starts[i]),
-                    right: wire(self.recv.early.ends[i]),
+                    left: wire(rows[i].start),
+                    right: wire(rows[i].end),
                 };
                 out += 1;
             }
@@ -387,7 +616,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// (on a SYN,ACK only those the peer's SYN offered); else timestamps
     /// when agreed and SACK blocks when agreed and early runs are held.
     #[inline]
-    const fn options(&self, flags: u8) -> Summary {
+    fn options(&self, flags: u8, has_text: bool) -> Summary {
         let mut options = Summary::absent();
         let stamps_on = matches!(self.agreed.stamps, Stamps::On);
         let syn = flags & SYN != 0;
@@ -414,9 +643,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             };
             return options;
         }
-        let sack_on = matches!(self.agreed.sack, Sack::On);
-        if sack_on & (flags & ACK != 0) & (self.recv.early.len > 0) {
-            self.fill_sack(&mut options, stamps_on);
+        if (flags & ACK != 0) & (self.recv.early.len > 0) {
+            let cap = self.sack_blocks_cap(has_text);
+            if cap > 0 {
+                self.fill_sack(&mut options, cap);
+            }
         }
         options
     }
@@ -444,7 +675,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// including ECN flags (RFC 3168) and the URG pointer (RFC 9293
     /// sections 3.8.5 and 3.10.2).
     #[inline]
-    const fn outgoing(&self, plan: &Plan, window: u16) -> Outgoing {
+    fn outgoing(&self, plan: &Plan, window: u16) -> Outgoing {
         let ack = if plan.flags & ACK != 0 {
             wire(self.recv.next)
         } else {
@@ -490,7 +721,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             flags,
             window,
             urgent,
-            options: self.options(plan.flags),
+            options: self.options(plan.flags, plan.text > 0),
         }
     }
 
@@ -528,7 +759,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// Sizes a full-option header (SYN, SACK, ECN, or URG), out of line.
     #[cold]
     #[inline(never)]
-    const fn full_header_len(&self, plan: &Plan, window: u16, text: usize) -> Option<usize> {
+    fn full_header_len(&self, plan: &Plan, window: u16, text: usize) -> Option<usize> {
         let outgoing = self.outgoing(plan, window);
         segment::header_len(&self.ends.network, &outgoing, 0, text)
     }
@@ -664,8 +895,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     pub fn sent(&mut self, built: &Built, now: u64) {
         let plan = &built.plan;
         let prev_max = self.send.max;
-        if matches!(self.resend, Resend::First) {
-            self.resend = Resend::No;
+        if !matches!(self.resend, Resend::No) {
+            self.resent(plan.seq, plan.text, prev_max);
         }
         let syn_fin = plan.flags & (SYN | FIN);
         let idle = self.idle_on();
@@ -764,9 +995,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         {
             self.owes = false;
         }
-        if self.send.next >= LIMIT {
-            self.close_row();
-        }
     }
 
     /// The state a FIN's going moves to (section 3.10.4).
@@ -813,11 +1041,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         if now > self.now {
             self.now = now;
         }
-        if !reached(self.timers.wake, now) {
+        let tw_due = self.time_wait_due(now);
+        if !reached(self.timers.wake, now) && !tw_due {
             return;
         }
         self.owes = true;
-        if reached(self.timers.time_wait, now) {
+        if tw_due {
             self.reports.close = CloseReport::Normal;
             self.reports.pending = true;
             self.close_row();
@@ -827,11 +1056,24 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             return;
         }
         if reached(self.timers.retransmit, now) {
-            self.retransmit_timeout(now);
+            if self.send.max > self.send.una {
+                self.retransmit_timeout(now);
+            } else {
+                self.ecn.timer_hold = false;
+                self.timers.retransmit = FAR;
+                self.refresh_cold_mask();
+            }
         }
         if reached(self.timers.ack, now) {
             self.ack_owed = true;
             self.timers.ack = FAR;
+        }
+        if reached(self.timers.persist, now)
+            & ((self.unsent() == 0)
+                | (self.send.next != self.send.una)
+                | matches!(self.state, State::SynSent | State::SynReceived))
+        {
+            self.timers.persist = FAR;
         }
         self.timers.settle();
     }
@@ -859,7 +1101,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             self.send.buffer.clear();
             self.recv.buffer.clear();
             self.recv.early.clear();
-            self.send_cold.sacked.clear();
+            self.sacked.clear();
             self.close_row();
             return;
         }
@@ -872,7 +1114,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
                 self.reports.pending = true;
             }
         }
-        self.send_cold.sacked.clear();
+        self.sacked.clear();
         self.karn.active = false;
         self.ecn.timer_hold = false;
         if matches!(self.agreed.ecn, Ecn::On) {
@@ -884,10 +1126,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         let algo = self.cc.algorithm;
         match algo {
             Algorithm::Reno => {
-                self.congestion = congestion::timeout(self.congestion, flight);
+                self.congestion = congestion::timeout(self.congestion, flight, self.send.max);
             }
             Algorithm::Cubic => {
-                let (c, cb) = congestion::cubic_timeout(self.congestion, self.cc.cubic, flight);
+                let (c, cb) = congestion::cubic_timeout(
+                    self.congestion,
+                    self.cc.cubic,
+                    flight,
+                    self.send.max,
+                );
                 self.congestion = c;
                 self.cc.cubic = cb;
             }
@@ -895,7 +1142,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         self.rtt = Estimator::expire(&self.rtt_config, self.rtt, syn);
         self.send.next = if syn { self.send.iss } else { self.send.una };
         self.resend = Resend::No;
-        if self.send.window == 0 {
+        if (self.send.window == 0) & (self.unsent() > 0) & !syn {
             // Nothing fits a zero window: the octet at SND.UNA goes again as
             // a zero-window probe (section 3.8.6.1), at the backed-off RTO.
             self.timers.persist = now;

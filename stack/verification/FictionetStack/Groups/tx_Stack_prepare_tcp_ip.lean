@@ -33,13 +33,14 @@ namespace fictionet_stack
     Source: 'stack/src/tx.rs'
     Visibility: public -/
 def tx.Stack.prepare_tcp_ip
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Rows : Type _} {Clause0_Owed
-  : Type _} (fictionet_layer_tcpmemoryMemoryInst :
-  fictionet_layer_tcp.memory.Memory M Clause0_Buffer Clause0_Rows Clause0_Owed)
-  (self : Stack)
-  (tcp : fictionet_layer_tcp.Tcp M Clause0_Buffer Clause0_Rows Clause0_Owed) :
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (fictionet_layer_tcpmemoryMemoryInst :
+  fictionet_layer_tcp.memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows
+  Clause0_Owed) (self : Stack)
+  (tcp : fictionet_layer_tcp.Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
+  Clause0_Owed) :
   Result (tx.TcpIpStep × Stack × (fictionet_layer_tcp.Tcp M Clause0_Buffer
-    Clause0_Rows Clause0_Owed))
+    Clause0_Runs Clause0_Rows Clause0_Owed))
   := do
   let (o, tcp1) ←
     fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare

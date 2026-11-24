@@ -196,7 +196,7 @@ open Http1Spec Http1Rfc
 #rfc_acceptance chunked_send_encode
   (witness := by
     obtain ⟨e0, e', o, w, hst, hl, hf, hidle⟩ := Witness.chunked_finish
-    exact ⟨http1.send.Known, 4#usize, Witness.KnownInst, ⟨64, 64, 16, 64, 64, 0⟩, e0, hst,
+    exact ⟨http1.send.Known, 4#usize, Witness.KnownInst, ⟨64, 64, 16, 64, 64, 0, 0⟩, e0, hst,
       by rw [hl]; exact ⟨rfl, rfl⟩, [(e', Witness.room64, o, o.val.take w.val, [], none)],
       fun x hx => by
         simp only [List.map_cons, List.map_nil, List.zip_cons_cons, List.zip_nil_right,
@@ -208,7 +208,7 @@ open Http1Spec Http1Rfc
     ok (.Ok 0#usize, { e with state := .Idle }, out))
   (refutes := fun claim => by
     obtain ⟨e0, hst, -, hl⟩ := Witness.chunked_encoder
-    obtain ⟨cb, hcs, -⟩ := claim Witness.KnownInst ⟨64, 64, 16, 64, 64, 0⟩ e0 hst
+    obtain ⟨cb, hcs, -⟩ := claim Witness.KnownInst ⟨64, 64, 16, 64, 64, 0, 0⟩ e0 hst
       (by rw [hl]; exact ⟨rfl, rfl⟩)
       [({ e0 with state := .Idle }, Witness.room64, Witness.room64, [], [], none)]
       (fun x hx => by
@@ -220,12 +220,12 @@ open Http1Spec Http1Rfc
     obtain ⟨parts, last, tlines, hs, -⟩ := hcs
     have := congrArg List.length hs
     simp [CRLF] at this)
-  (pin := 9702207252574435611)
+  (pin := 7323023755608590291)
 
 #rfc_acceptance send_body_encode
   (witness := by
     obtain ⟨e0, e1, o1, hl, hs, -, w, eb, ob, hh⟩ := Witness.head_200
-    exact ⟨http1.send.Known, 4#usize, Witness.KnownInst, ⟨64, 64, 16, 64, 64, 0⟩, e0, e1,
+    exact ⟨http1.send.Known, 4#usize, Witness.KnownInst, ⟨64, 64, 16, 64, 64, 0, 0⟩, e0, e1,
       Witness.room64, o1, by rw [hl]; exact ⟨rfl, rfl⟩,
       Or.inr ⟨Witness.v11, 200#u16, Witness.reasonOK, hs⟩, [], (fun x hx => by simp at hx),
       .Response Witness.ctxGET, .UntilClose, w, eb, ob, hh, Or.inr (Or.inr (Or.inl rfl)), [],
@@ -235,7 +235,7 @@ open Http1Spec Http1Rfc
   (refutes := fun claim => by
     obtain ⟨e0, e1, o1, hl, hs, hn, -⟩ := Witness.head_200
     obtain ⟨w, o, hf, ht⟩ := Witness.finish_chunked { e1 with state := .Chunked } rfl hn
-    obtain ⟨codings, hsb⟩ := claim Witness.KnownInst ⟨64, 64, 16, 64, 64, 0⟩ e0 e1 Witness.room64
+    obtain ⟨codings, hsb⟩ := claim Witness.KnownInst ⟨64, 64, 16, 64, 64, 0, 0⟩ e0 e1 Witness.room64
       o1 (by rw [hl]; exact ⟨rfl, rfl⟩) (Or.inr ⟨Witness.v11, 200#u16, Witness.reasonOK, hs⟩) []
       (fun x hx => by simp at hx) (.Response Witness.ctxGET) .UntilClose 0#usize
       { e1 with state := .Chunked } o1 rfl (Or.inr (Or.inr (Or.inl rfl)))
@@ -251,7 +251,7 @@ open Http1Spec Http1Rfc
     simp only [List.map_nil, List.map_cons, List.flatten_cons, List.flatten_nil, List.append_nil,
       ht, show combinedValue [] (str "Transfer-Encoding") = none from rfl] at hsb
     simp at hsb)
-  (pin := 16591781510429746900)
+  (pin := 13219280448357508060)
 
 /-! ## Field lines and field sections (RFC 9112 5, 5.2, 2.2; RFC 9110 5.5) -/
 
@@ -560,7 +560,7 @@ open Http1Spec Http1Rfc
       Http1DecoderResponse.Witness.getM, _,
       Http1DecoderResponse.Witness.asked_ok, hd, by scalar_tac, Http1DecoderRequest.Witness.lim,
       Http1Spec.Ref.clientChoices, Http1Spec.Ref.clientChoices_strict, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, [Http1DecoderResponse.Witness.r204], by simp [Http1DecoderResponse.Witness.r204]; scalar_tac,
+      rfl, [Http1DecoderResponse.Witness.r204], by simp [Http1DecoderResponse.Witness.r204]; scalar_tac,
       .open, trivial⟩)
   (mutant http1.decoder.Decoder.step := fun d _ => ok (⟨0#usize, none, some .Close⟩, d))
   (refutes := fun claim => by
@@ -568,7 +568,7 @@ open Http1Spec Http1Rfc
     obtain ⟨d, hd⟩ := Http1DecoderResponse.Witness.response_ok d0
     have h := (claim Http1DecoderRequest.Witness.config d0 d hd0 Http1DecoderResponse.Witness.getM _
       Http1DecoderResponse.Witness.asked_ok hd (by scalar_tac) Http1DecoderRequest.Witness.lim
-      Http1Spec.Ref.clientChoices Http1Spec.Ref.clientChoices_strict rfl rfl rfl rfl rfl rfl rfl
+      Http1Spec.Ref.clientChoices Http1Spec.Ref.clientChoices_strict rfl rfl rfl rfl rfl rfl
       [Http1DecoderResponse.Witness.r204]
       (by simp [Http1DecoderResponse.Witness.r204]; scalar_tac) .open).2 _ d
       (Http1DecoderResponse.Witness.stop_run d)
@@ -586,7 +586,7 @@ open Http1Spec Http1Rfc
       obtain ⟨-, rfl, -⟩ := hi
       cases hev
     · simp at hi)
-  (pin := 7652617091541819751)
+  (pin := 3818752863872786477)
 
 /-! ## Coverage of `Http1ProtoSpec`
 
@@ -720,7 +720,7 @@ covered either, for these reasons, group by group:
       obtain ⟨-, rfl, -⟩ := hi
       simp at hev
     · simp at hi)
-  (pin := 5625095325647195483)
+  (pin := 9651041109652249931)
 
 #rfc_coverage (spec := Http1ProtoSpec)
   Http1Spec.ChunkSizeLine => chunk_line_bytes_decode

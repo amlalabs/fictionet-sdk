@@ -54,11 +54,8 @@ def table.PortTaken.Insts.Fictionet_engine_dnsTableTestPending.test
   :
   Result Bool
   := do
-  if row.request.handle = self.handle
-  then ok false
-  else
-    table.any table.FromPort.Insts.Fictionet_engine_dnsTableTestAttempt
-      row.attempts row.attempt_count self.port
+  table.any table.FromPort.Insts.Fictionet_engine_dnsTableTestAttempt
+    row.attempts row.attempt_count self.port
 
 /-- Trait implementation: [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Pending<S, A>> for fictionet_engine_dns::table::PortTaken}]
     Source: 'engines/dns/src/table.rs' -/

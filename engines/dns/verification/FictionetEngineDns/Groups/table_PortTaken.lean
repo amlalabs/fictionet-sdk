@@ -22,7 +22,6 @@ namespace fictionet_engine_dns
     Source: 'engines/dns/src/table.rs'
     Visibility: public -/
 structure table.PortTaken where
-  handle : Std.U64
   port : Std.U16
 
 end fictionet_engine_dns

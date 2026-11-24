@@ -5,7 +5,7 @@ use fictionet_core::rtt::{Tcp as Estimator, TcpConfig};
 use fictionet_interface_datagrams::IcmpMessage;
 use fictionet_proto_tcp::segment::Network;
 
-use crate::assemble::Early;
+use crate::assemble::{Run, Runs};
 use crate::congestion::{Algorithm, Congestion, Cubic};
 use crate::ring::Ring;
 use crate::seq::{CYCLE, FAR, min64, sub0};
@@ -113,10 +113,21 @@ pub enum Bound {
     V6(u128),
 }
 
+/// Equality on `Option<u8>` without `Option::eq`, so Aeneas translates with
+/// zero axioms.
+#[must_use]
+pub const fn opt_u8_eq(a: Option<u8>, b: Option<u8>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(x), Some(y)) => x == y,
+        _ => false,
+    }
+}
+
 /// The reset an ABORT owes (RFC 9293 section 3.10.5,
 /// `<SEQ=SND.NXT><CTL=RST>`), held by the row until the host sends it, so
 /// a row opened again before then still sends it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 pub enum Reset {
     /// None owed.
     None,
@@ -126,8 +137,37 @@ pub enum Reset {
         ends: Ends,
         /// Its SND.NXT.
         seq: u32,
+        /// Per-connection Diffserv / TOS octet (RFC 9293 MUST-48).
+        tos: u8,
+        /// Per-connection IP TTL / Hop Limit (RFC 9293 MUST-49).
+        hop_limit: Option<u8>,
     },
 }
+
+impl PartialEq for Reset {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::None, Self::None) => true,
+            (
+                Self::Owed {
+                    ends: e1,
+                    seq: s1,
+                    tos: t1,
+                    hop_limit: h1,
+                },
+                Self::Owed {
+                    ends: e2,
+                    seq: s2,
+                    tos: t2,
+                    hop_limit: h2,
+                },
+            ) => (*e1 == *e2) & (*s1 == *s2) & (*t1 == *t2) & opt_u8_eq(*h1, *h2),
+            _ => false,
+        }
+    }
+}
+
+impl Eq for Reset {}
 
 /// Whether a keep-alive is owed now (section 3.8.4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -148,14 +188,19 @@ pub enum Answered {
     Yes,
 }
 
-/// Whether to send the first unacknowledged segment again now (RFC 5681
-/// section 3.2).
+/// Whether a segment sent before is owed again now, ahead of new text
+/// (RFC 5681 section 3.2, RFC 6582 section 3.2, RFC 6675 section 5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Resend {
     /// No.
     No,
-    /// Yes: fast retransmit (RFC 5681 section 3.2, step 2).
+    /// The first unacknowledged segment: fast retransmit (RFC 5681 section
+    /// 3.2, step 3), or a partial acknowledgment without SACK (RFC 6582
+    /// section 3.2, step 3).
     First,
+    /// The segments the SACK scoreboard shows lost, while the pipe has
+    /// room (RFC 6675 section 5, step C).
+    Lost,
 }
 
 /// Whether a row keeps its idle timer: keep-alives or the user timeout are
@@ -231,8 +276,10 @@ pub enum CloseReport {
     None,
     /// Closed normally via FIN handshake or TIME-WAIT completion.
     Normal,
-    /// Aborted via peer RST or timeout.
+    /// Aborted via peer RST or R2 timeout.
     Aborted,
+    /// Aborted via user timeout (RFC 9293 §3.10.8).
+    UserTimeout,
     /// Queued SENDs answered with "error: closing" on CLOSE in SYN-SENT.
     Closing,
 }
@@ -270,6 +317,8 @@ impl IcmpReport {
 pub struct TimeWaitSaved {
     /// Whether a TIME-WAIT incarnation is saved.
     pub active: bool,
+    /// Whether the saved TIME-WAIT incarnation expires at exact `FAR` (`u64::MAX`).
+    pub tw_at_far: bool,
     /// Original 2 MSL expiry deadline.
     pub time_wait_at: u64,
     /// Original RCV.NXT.
@@ -280,12 +329,31 @@ pub struct TimeWaitSaved {
     pub ts_recent: u32,
     /// Original agreed options.
     pub agreed: Agreed,
+    /// Original per-connection Diffserv / TOS octet.
+    pub tos: u8,
+    /// Original per-connection IP TTL / Hop Limit.
+    pub hop_limit: Option<u8>,
+    /// Original Nagle setting.
+    pub nagle: Nagle,
+    /// Original error-report switch.
+    pub reports_enabled: ReportSwitch,
+    /// Original data R2 threshold.
+    pub r2_ms: u64,
+    /// Original user timeout.
+    pub user_timeout_ms: u64,
+    /// Original keep-alive interval.
+    pub keep_alive_ms: u64,
+    /// Original congestion control algorithm.
+    pub algorithm: Algorithm,
+    /// Original open mode.
+    pub opened: Opened,
 }
 
 impl TimeWaitSaved {
     /// No saved TIME-WAIT incarnation.
     pub const NONE: Self = Self {
         active: false,
+        tw_at_far: false,
         time_wait_at: FAR,
         recv_next: CYCLE,
         send_max: CYCLE,
@@ -300,17 +368,28 @@ impl TimeWaitSaved {
             sack: Sack::Off,
             ecn: Ecn::Off,
         },
+        tos: 0,
+        hop_limit: None,
+        nagle: Nagle::On,
+        reports_enabled: ReportSwitch::On,
+        r2_ms: DEFAULT_R2_MS,
+        user_timeout_ms: FAR,
+        keep_alive_ms: FAR,
+        algorithm: Algorithm::Reno,
+        opened: Opened::Active,
     };
 }
 
 /// What TCP tells the application asynchronously via `pull` (RFC 9293
-/// sections 3.6, 3.8.3, 3.8.5, 3.9.1.8, 3.10.4; `TcpProtoSpec.Report`).
+/// sections 3.6, 3.8.3, 3.8.5, 3.9.1.8, 3.10.4, 3.10.8; `TcpProtoSpec.Report`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Report {
     /// Normal close (FIN handshake or TIME-WAIT completion; MUST-12).
     ClosedNormally,
-    /// Aborted (peer RST or timeout; MUST-12).
+    /// Aborted (peer RST or R2 timeout; MUST-12).
     Aborted,
+    /// Aborted due to user timeout (RFC 9293 §3.10.8).
+    UserTimeout,
     /// "error: closing" for queued SENDs on CLOSE in SYN-SENT (§3.10.4).
     Closing,
     /// Soft ICMP error arrived (MUST-47).
@@ -368,9 +447,14 @@ pub struct SendCold {
     pub urgent: u64,
     /// Whether urgent data is outstanding (`SND.UP` active).
     pub urgent_active: bool,
-    /// Ranges selectively acknowledged by the peer (RFC 2018 / RFC 6675),
-    /// cleared on retransmission timeout (RFC 2018 section 5.1).
-    pub sacked: Early,
+    /// One past `HighRxt`, "the highest sequence number which has been
+    /// retransmitted during the current loss recovery phase" (RFC 6675
+    /// section 2).
+    pub rxt: u64,
+    /// The octets the pipe leaves for lost segments to go again: ssthresh
+    /// less the pipe at the last ACK, less what went again since (RFC 6675
+    /// section 5, steps C and C.4).
+    pub room: u64,
 }
 
 impl SendCold {
@@ -378,7 +462,8 @@ impl SendCold {
     pub const EMPTY: Self = Self {
         urgent: CYCLE,
         urgent_active: false,
-        sacked: Early::EMPTY,
+        rxt: 0,
+        room: 0,
     };
 }
 
@@ -387,7 +472,7 @@ impl SendCold {
 /// those up to RCV.NXT not yet read.
 #[repr(C)]
 #[derive(Debug)]
-pub struct Receiving<B> {
+pub struct Receiving<B, E> {
     /// RCV.NXT, lifted.
     pub next: u64,
     /// RCV.NXT + RCV.WND as last offered: the window never shrinks
@@ -405,7 +490,7 @@ pub struct Receiving<B> {
     /// The peer's FIN came: RCV.NXT is past it.
     pub fin: bool,
     /// The runs of early text held in the buffer's room.
-    pub early: Early,
+    pub early: Runs<E>,
 }
 
 /// Cold receiving-side state (urgent signaling and SACK trigger block index),
@@ -609,6 +694,9 @@ pub struct ReopenState {
     pub saved: TimeWaitSaved,
     /// Whether the current SYN-RECEIVED came from reopening a TIME-WAIT row.
     pub from_tw: bool,
+    /// Whether the current TIME-WAIT incarnation's `twAnchor + 2 * MSL_MS`
+    /// equals `FAR` (`u64::MAX`) exactly (so it expires at `now == FAR`).
+    pub tw_at_far: bool,
     /// Highest `send.max` of the previous TIME-WAIT incarnation (`ReopenIsnOk`).
     pub prev_max: u64,
 }
@@ -618,6 +706,7 @@ impl ReopenState {
     pub const NONE: Self = Self {
         saved: TimeWaitSaved::NONE,
         from_tw: false,
+        tw_at_far: false,
         prev_max: CYCLE,
     };
 }
@@ -628,7 +717,7 @@ impl ReopenState {
 /// Hot established-connection fields sit together in the opening cache
 /// lines; cold handshake, idle-timer and error fields sit at the tail.
 #[repr(C)]
-pub struct Conn<B> {
+pub struct Conn<B, E> {
     /// The state.
     pub state: State,
     /// The row may owe a segment: set by every call that can make one owed
@@ -677,7 +766,7 @@ pub struct Conn<B> {
     /// The sending side.
     pub send: Sending<B>,
     /// The receiving side.
-    pub recv: Receiving<B>,
+    pub recv: Receiving<B, E>,
     /// RFC 5681's state.
     pub congestion: Congestion,
     /// RTT (RFC 6298).
@@ -744,6 +833,9 @@ pub struct Conn<B> {
     pub ecn: EcnState,
     /// Cold send-side urgent and SACK state.
     pub send_cold: SendCold,
+    /// Ranges selectively acknowledged by the peer (RFC 2018 / RFC 6675),
+    /// cleared on retransmission timeout (RFC 2018 section 5.1).
+    pub sacked: Runs<E>,
     /// Cold receive-side urgent and SACK state.
     pub recv_cold: RecvCold,
     /// Congestion control algorithm selection and RFC 9438 CUBIC state.
@@ -830,10 +922,23 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Sending<B> {
             fin: Fin::None,
         }
     }
+
+    const fn reset_empty(&mut self) {
+        self.iss = CYCLE;
+        self.una = CYCLE;
+        self.next = CYCLE;
+        self.max = CYCLE;
+        self.window = 0;
+        self.wl1 = CYCLE;
+        self.wl2 = CYCLE;
+        self.max_window = 0;
+        self.buffer.clear();
+        self.fin = Fin::None;
+    }
 }
 
-impl<B: AsRef<[u8]> + AsMut<[u8]>> Receiving<B> {
-    const fn empty(rx: B) -> Self {
+impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Receiving<B, E> {
+    const fn empty(rx: B, early: E) -> Self {
         Self {
             irs: CYCLE,
             next: CYCLE,
@@ -841,16 +946,28 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Receiving<B> {
             urgent: CYCLE,
             fin: false,
             buffer: Ring::new(rx),
-            early: Early::EMPTY,
+            early: Runs::new(early),
             unacknowledged: 0,
         }
     }
+
+    const fn reset_empty(&mut self) {
+        self.irs = CYCLE;
+        self.next = CYCLE;
+        self.edge = CYCLE;
+        self.urgent = CYCLE;
+        self.fin = false;
+        self.buffer.clear();
+        self.early.clear();
+        self.unacknowledged = 0;
+    }
 }
 
-impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
-    /// A closed row on the buffers `rx` and `tx`.
+impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
+    /// A closed row on the buffers `rx` and `tx` and the run tables
+    /// `early` (the early text held) and `sacked` (the scoreboard).
     #[must_use]
-    pub fn closed(rx: B, tx: B) -> Self {
+    pub fn closed(rx: B, tx: B, early: E, sacked: E) -> Self {
         let rtt_config = TcpConfig::default();
         Self {
             state: State::Closed,
@@ -862,7 +979,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             bound: Bound::Any,
             reset: Reset::None,
             send: Sending::empty(tx),
-            recv: Receiving::empty(rx),
+            recv: Receiving::empty(rx, early),
             agreed: Agreed {
                 send_mss: DEFAULT_MSS_V4,
                 receive_mss: MSS_V4,
@@ -910,9 +1027,117 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             reopen: ReopenState::NONE,
             ecn: EcnState::OFF,
             send_cold: SendCold::EMPTY,
+            sacked: Runs::new(sacked),
             recv_cold: RecvCold::EMPTY,
             cc: Cc::DEFAULT,
             offer_timestamps: false,
+        }
+    }
+
+    /// Resets every non-buffer field of `self` to clean `Conn::closed`
+    /// defaults in place while keeping `recv.buffer.storage` and
+    /// `send.buffer.storage` intact.
+    #[cold]
+    #[inline(never)]
+    pub fn reset_closed_in_place(&mut self) {
+        let rtt_config = TcpConfig::default();
+        self.state = State::Closed;
+        self.opened = Opened::Active;
+        self.isn = Isn::Seated;
+        self.ends = NO_ENDS;
+        self.tx_base_sum = 0;
+        self.tx_max_len = 0;
+        self.bound = Bound::Any;
+        self.reset = Reset::None;
+        self.send.reset_empty();
+        self.recv.reset_empty();
+        self.agreed = Agreed {
+            send_mss: DEFAULT_MSS_V4,
+            receive_mss: MSS_V4,
+            send_shift: 0,
+            receive_shift: 0,
+            stamps: Stamps::Off,
+            scaling: Scaling::Off,
+            sack: Sack::Off,
+            ecn: Ecn::Off,
+        };
+        self.ts_recent = 0;
+        self.cold_mask = 0;
+        self.last_ack_sent = CYCLE;
+        self.timers = Timers::NONE;
+        self.rtt = Estimator::new(&rtt_config);
+        self.rtt_config = rtt_config;
+        self.congestion = Congestion::new(DEFAULT_MSS_V4);
+        self.ack_owed = false;
+        self.ack_delay_ms = 0;
+        self.nagle = Nagle::On;
+        self.last_send = 0;
+        self.now = 0;
+        self.changed = false;
+        self.owes = false;
+        self.keep_alive_ms = FAR;
+        self.user_timeout_ms = FAR;
+        self.last_heard = 0;
+        self.keep_alive_from = 0;
+        self.probes_unanswered = 0;
+        self.keep_alive_owed = KeepAlive::No;
+        self.outstanding_since = 0;
+        self.probe_answered = Answered::No;
+        self.idle = Idle::Off;
+        self.resend = Resend::No;
+        self.keep_alive_at = FAR;
+        self.user_timeout_at = FAR;
+        self.soft_error = None;
+        self.generation = 0;
+        self.retrans = RetransLimits::DEFAULT;
+        self.karn = KarnRtt::OFF;
+        self.tos = 0;
+        self.hop_limit = None;
+        self.reports = Reports::EMPTY;
+        self.challenge = ChallengeLimit::DEFAULT;
+        self.reopen = ReopenState::NONE;
+        self.ecn = EcnState::OFF;
+        self.send_cold = SendCold::EMPTY;
+        self.sacked.clear();
+        self.recv_cold = RecvCold::EMPTY;
+        self.cc = Cc::DEFAULT;
+        self.offer_timestamps = false;
+    }
+
+    /// Applies one per-connection [`TcpSetting`](fictionet_interface_streams::tcp::TcpSetting).
+    #[cold]
+    #[inline(never)]
+    pub const fn apply_setting(&mut self, setting: fictionet_interface_streams::tcp::TcpSetting) {
+        use fictionet_interface_streams::tcp::{TcpHopLimit, TcpSetting};
+        match setting {
+            TcpSetting::Nagle(on) => self.set_nagle(on),
+            TcpSetting::R2Ms(ms) => self.set_r2(ms),
+            TcpSetting::R1Ms(ms) => self.set_r1(ms),
+            TcpSetting::UserTimeoutMs(ms) => self.set_user_timeout(ms),
+            TcpSetting::KeepAliveMs(ms) => self.set_keep_alive(ms),
+            TcpSetting::Reports(on) => self.set_reports(on),
+            TcpSetting::Tos(tos) => self.set_tos(tos),
+            TcpSetting::HopLimit(hl) => match hl {
+                TcpHopLimit::Default => {
+                    let _ = self.set_hop_limit(None);
+                }
+                TcpHopLimit::Set(v) => {
+                    let _ = self.set_hop_limit(Some(v));
+                }
+            },
+            TcpSetting::Timestamps(on) => self.set_timestamps(on),
+            TcpSetting::Ecn(on) => self.set_ecn(on),
+            TcpSetting::AckDelayMs(ms) => {
+                self.ack_delay_ms = if ms > 200 { 200 } else { ms };
+            }
+            TcpSetting::Cubic(on) => {
+                self.set_congestion_control(if on {
+                    Algorithm::Cubic
+                } else {
+                    Algorithm::Reno
+                });
+            }
+            TcpSetting::ChallengeAckLimit(limit) => self.set_challenge_ack_limit(limit),
         }
     }
 
@@ -933,7 +1158,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             | (self.recv.early.len > 0)
             | !matches!(self.cc.algorithm, Algorithm::Reno);
         let rx = self.send_cold.urgent_active
-            | (self.send_cold.sacked.len > 0)
+            | (self.sacked.len > 0)
             | self.reopen.from_tw
             | self.retrans.r1_advised
             | matches!(self.agreed.ecn, Ecn::On)
@@ -968,9 +1193,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     }
 
     /// Sets the per-connection Diffserv / TOS octet (RFC 9293 section
-    /// 3.9.1.9, MUST-48).
+    /// 3.9.1.9, MUST-48), masking the low two ECN bits (RFC 3168).
     pub const fn set_tos(&mut self, tos: u8) {
-        self.tos = tos;
+        self.tos = tos & 0xfc;
         self.refresh_cold_mask();
     }
 
@@ -999,6 +1224,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     /// Sets the RFC 5961 section 7 challenge-ACK rate limit per second.
     pub const fn set_challenge_ack_limit(&mut self, limit: u32) {
         self.challenge.limit = limit;
+        if self.challenge.count > limit {
+            self.challenge.count = limit;
+        }
     }
 
     /// Enables or disables ECN negotiation (RFC 3168).
@@ -1029,7 +1257,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     pub const fn tx_tos(&self, seq: u64, text: u64, flags: u8) -> u8 {
         let ecn = self.agreed.ecn;
         if !matches!(ecn, Ecn::On) {
-            return self.tos;
+            return self.tos & 0xfc;
         }
         let syn_or_rst = (flags & (crate::arrive::SYN | crate::arrive::RST)) != 0;
         let fresh_data = (text > 0) & !syn_or_rst & (seq >= self.send.max);
@@ -1060,6 +1288,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
             return match cl {
                 CloseReport::Normal => Some(Report::ClosedNormally),
                 CloseReport::Aborted => Some(Report::Aborted),
+                CloseReport::UserTimeout => Some(Report::UserTimeout),
                 CloseReport::Closing => Some(Report::Closing),
                 CloseReport::None => None,
             };
@@ -1154,7 +1383,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
         if room == kept {
             return kept;
         }
-        if room >= kept + self.update_step() {
+        if (room >= kept + self.update_step())
+            & (self
+                .recv
+                .next
+                .saturating_add(min64(room, 65535u64 << self.agreed.receive_shift))
+                < crate::seq::LIMIT - 1)
+        {
             room
         } else {
             kept
@@ -1186,8 +1421,21 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Conn<B> {
     pub const fn enter_time_wait(&mut self, now: u64) {
         self.state = State::TimeWait;
         self.timers = Timers::NONE;
+        self.keep_alive_at = FAR;
+        self.user_timeout_at = FAR;
         self.timers.time_wait = now.saturating_add(2 * MSL_MS);
+        self.reopen.tw_at_far = now == FAR - 2 * MSL_MS;
         self.timers.settle();
         self.changed = true;
+    }
+
+    /// Whether a `TIME-WAIT` row has reached its 2 MSL expiry at `now`,
+    /// including the exact `twAnchor + 2 * MSL_MS == FAR` (`u64::MAX`) corner.
+    #[must_use]
+    pub const fn time_wait_due(&self, now: u64) -> bool {
+        if !matches!(self.state, State::TimeWait) {
+            return false;
+        }
+        crate::seq::reached(self.timers.time_wait, now) || ((now == FAR) & self.reopen.tw_at_far)
     }
 }

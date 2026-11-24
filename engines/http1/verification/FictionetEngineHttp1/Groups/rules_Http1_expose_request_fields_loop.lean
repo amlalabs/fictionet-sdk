@@ -12,8 +12,8 @@ public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_request_head
 public import FictionetProtoHttp1.Groups.http1_decoder_TrailerCheck
 public import FictionetProtoHttp1.Groups.http1_head_Asked
 public import FictionetProtoHttp1.Groups.http1_head_FramingError
+public import FictionetProtoHttp1.Groups.http1_send_Kept
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
-public import FictionetProtoHttp1.Groups.http1_send_Options
 public import FictionetProtoHttp1.Groups.http1_start_Form
 public import FictionetProtoHttp1.Groups.http1_start_Version_at_least_11
 public import FictionetEngineHttp1.Groups.connection_Work
@@ -48,7 +48,7 @@ public import FictionetEngineHttp1.Groups.rules_Http1_body_eof
 public import FictionetEngineHttp1.Groups.rules_Http1_server_eof
 public import FictionetEngineHttp1.Groups.rules_response_error
 public import FictionetEngineHttp1.Groups.rules_after_request
-public import FictionetEngineHttp1.Groups.rules_Http1_head_facts_loop
+public import FictionetEngineHttp1.Groups.rules_Http1_line_offered
 public import FictionetEngineHttp1.Groups.rules_error_for
 public import FictionetEngineHttp1.Groups.rules_Http1_receive_end
 public import FictionetEngineHttp1.Groups.rules_append_offer_loop
@@ -219,10 +219,6 @@ def rules.Http1.server_head
   := do
   let head ←
     fictionet_proto_http1.http1.decoder.Decoder.request_head self.decoder
-  let facts ←
-    rules.Http1.head_facts coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-      fictionet_proto_http1http1sendKnowledgeInst ClockInst self
   let s ←
     Http1.octets coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       corecloneCloneInst fieldsHeadInst
@@ -250,7 +246,7 @@ def rules.Http1.server_head
         close := head.close,
         received := empty,
         work := connection.Work.Waiting,
-        upgrade := facts.connection.upgrade,
+        upgrade := head.connection_upgrade,
         error := none,
         traits := { modern, safe, idempotent },
         expect :=

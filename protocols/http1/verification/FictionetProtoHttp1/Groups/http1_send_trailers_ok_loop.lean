@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_lines_Row
 public import FictionetProtoHttp1.Groups.http1_head_Section
 public import FictionetProtoHttp1.Groups.http1_send_Names
-public import FictionetProtoHttp1.Groups.http1_send_Options
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetProtoHttp1.Groups.http1_send_header_only
 public import FictionetProtoHttp1.Groups.http1_send_Headers
@@ -37,42 +36,27 @@ namespace fictionet_proto_http1
 def http1.send.trailers_ok_loop
   {K : Type _} (KnowledgeInst : http1.send.Knowledge K) (k : K)
   (s : Slice Std.U8) (s1 : Slice http1.lines.Row) (i : Std.Usize)
-  (s2 : http1.head.Section) (b : Bool) (o : http1.send.Options)
-  (request : Bool) (trace : Bool) (has_clock : Bool) (valid : Bool)
-  (i1 : Std.Usize) :
+  (s2 : http1.head.Section) (request : Bool) (trace : Bool) (has_clock : Bool)
+  (valid : Bool) (i1 : Std.Usize) :
   Result Bool
   := do
   if (i1 < i) && valid
   then
     let «name» ←
       http1.send.Headers.name
-        {
-          bytes := s,
-          rows := s1,
-          count := i,
-          «section» := s2,
-          options_valid := b,
-          options := o
-        } i1
-    let b1 ← http1.send.header_only «name»
-    let b2 ← KnowledgeInst.trailer_allowed k «name»
+        { bytes := s, rows := s1, count := i, «section» := s2 } i1
+    let b ← http1.send.header_only «name»
+    let b1 ← KnowledgeInst.trailer_allowed k «name»
     let valid1 ←
       if request && trace
       then
         do
         let s3 ←
           http1.send.Headers.value
-            {
-              bytes := s,
-              rows := s1,
-              count := i,
-              «section» := s2,
-              options_valid := b,
-              options := o
-            } i1
-        let b3 ← http1.send.trace_field KnowledgeInst k «name» s3
-        ok (((¬ b1) && b2) && b3)
-      else ok ((¬ b1) && b2)
+            { bytes := s, rows := s1, count := i, «section» := s2 } i1
+        let b2 ← http1.send.trace_field KnowledgeInst k «name» s3
+        ok (((¬ b) && b1) && b2)
+      else ok ((¬ b) && b1)
     let valid2 ←
       if (¬ request) && (¬ has_clock)
       then
@@ -80,11 +64,11 @@ def http1.send.trailers_ok_loop
         let s3 ←
           lift (Array.to_slice
             (Array.make 4#usize [ 68#u8, 97#u8, 116#u8, 101#u8 ]))
-        let b3 ← http1.send.same «name» s3
-        ok (valid1 && (¬ b3))
+        let b2 ← http1.send.same «name» s3
+        ok (valid1 && (¬ b2))
       else ok valid1
     let i2 ← i1 + 1#usize
-    http1.send.trailers_ok_loop KnowledgeInst k s s1 i s2 b o request trace
+    http1.send.trailers_ok_loop KnowledgeInst k s s1 i s2 request trace
       has_clock valid2 i2
   else ok valid
 partial_fixpoint
@@ -108,7 +92,6 @@ def http1.send.trailers_ok
   then ok false
   else
     http1.send.trailers_ok_loop KnowledgeInst k trailers.bytes trailers.rows
-      trailers.count trailers.section trailers.options_valid trailers.options
-      request trace has_clock true 0#usize
+      trailers.count trailers.section request trace has_clock true 0#usize
 
 end fictionet_proto_http1

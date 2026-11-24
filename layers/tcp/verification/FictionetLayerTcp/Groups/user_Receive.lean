@@ -2,9 +2,8 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_State
-public import FictionetLayerTcp.Groups.congestion_Recovery
-public import FictionetLayerTcp.Groups.user_CallError
-public import FictionetLayerTcp.Groups.user_Conn_consume_cold
+public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.assemble_Run
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -21,6 +20,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::user::Receive]
     Source: 'layers/tcp/src/user.rs'
@@ -31,13 +33,15 @@ inductive user.Receive where
 | Closing : user.Receive
 | DoesNotExist : user.Receive
 
-/-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B>}::receive]:
+/-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B, E>}::receive]:
     Source: 'layers/tcp/src/user.rs'
     Visibility: public -/
 def user.Conn.receive
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) :
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) :
   Result user.Receive
   := do
   if self.recv.buffer.len > 0#usize
@@ -58,28 +62,5 @@ def user.Conn.receive
       | conn.State.Closing => ok user.Receive.Ready
       | conn.State.LastAck => ok user.Receive.Ready
       | conn.State.TimeWait => ok user.Receive.Ready
-
-/-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B>}::receive_read]:
-    Source: 'layers/tcp/src/user.rs'
-    Visibility: public -/
-def user.Conn.receive_read
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (count : Std.Usize) :
-  Result ((core.result.Result Unit user.CallError) × (conn.Conn B))
-  := do
-  let r ←
-    user.Conn.receive coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      self
-  match r with
-  | user.Receive.Ready =>
-    let self1 ←
-      user.Conn.consume coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst self count
-    ok (core.result.Result.Ok (), self1)
-  | user.Receive.Closing =>
-    ok (core.result.Result.Err user.CallError.ConnectionClosing, self)
-  | user.Receive.DoesNotExist =>
-    ok (core.result.Result.Err user.CallError.ConnectionDoesNotExist, self)
 
 end fictionet_layer_tcp

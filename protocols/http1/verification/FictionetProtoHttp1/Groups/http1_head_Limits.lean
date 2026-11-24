@@ -27,6 +27,7 @@ structure http1.head.Limits where
   max_method : Std.Usize
   max_trailer : Std.Usize
   max_field_line : Std.Usize
+  max_status_line : Std.Usize
 
 /-- [fictionet_proto_http1::http1::head::Config]
     Source: 'protocols/http1/src/http1/head.rs'

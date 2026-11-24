@@ -18,6 +18,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::congestion::{impl core::cmp::PartialEq<fictionet_layer_tcp::congestion::Recovery> for fictionet_layer_tcp::congestion::Recovery}::eq]:
     Source: 'layers/tcp/src/congestion.rs'
@@ -29,38 +32,5 @@ def congestion.Recovery.Insts.CoreCmpPartialEqRecovery.eq
   let self1 := read_discriminant self
   let other1 := read_discriminant other
   ok (self1 = other1)
-
-/-- [fictionet_layer_tcp::congestion::{impl core::cmp::PartialEq<fictionet_layer_tcp::congestion::Congestion> for fictionet_layer_tcp::congestion::Congestion}::eq]:
-    Source: 'layers/tcp/src/congestion.rs'
-    Visibility: public -/
-def congestion.Congestion.Insts.CoreCmpPartialEqCongestion.eq
-  (self : congestion.Congestion) (other : congestion.Congestion) :
-  Result Bool
-  := do
-  if self.cwnd = other.cwnd
-  then
-    if self.ssthresh = other.ssthresh
-    then
-      if self.mss = other.mss
-      then
-        if self.duplicate_acks = other.duplicate_acks
-        then
-          if self.round_end = other.round_end
-          then
-            congestion.Recovery.Insts.CoreCmpPartialEqRecovery.eq self.recovery
-              other.recovery
-          else ok false
-        else ok false
-      else ok false
-    else ok false
-  else ok false
-
-/-- Trait implementation: [fictionet_layer_tcp::congestion::{impl core::cmp::PartialEq<fictionet_layer_tcp::congestion::Congestion> for fictionet_layer_tcp::congestion::Congestion}]
-    Source: 'layers/tcp/src/congestion.rs' -/
-@[reducible]
-def congestion.Congestion.Insts.CoreCmpPartialEqCongestion : core.cmp.PartialEq
-  congestion.Congestion congestion.Congestion := {
-  eq := congestion.Congestion.Insts.CoreCmpPartialEqCongestion.eq
-}
 
 end fictionet_layer_tcp

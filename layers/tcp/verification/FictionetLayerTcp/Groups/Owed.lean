@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.conn_Ends_Insts_CoreCmpPartialEqEnds_eq
+public import FictionetLayerTcp.Groups.conn_opt_u8_eq
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -19,6 +20,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::Owed]
     Source: 'layers/tcp/src/lib.rs'
@@ -28,6 +32,8 @@ structure Owed where
   seq : Std.U32
   ack : Std.U32
   flags : Std.U8
+  tos : Std.U8
+  hop_limit : Option Std.U8
 
 /-- [fictionet_layer_tcp::{impl core::clone::Clone for fictionet_layer_tcp::Owed}::clone]:
     Source: 'layers/tcp/src/lib.rs'
@@ -49,27 +55,15 @@ def Owed.Insts.CoreMarkerCopy : core.marker.Copy Owed := {
   cloneInst := Owed.Insts.CoreCloneClone
 }
 
-/-- Trait implementation: [fictionet_layer_tcp::{impl core::marker::StructuralPartialEq for fictionet_layer_tcp::Owed}]
-    Source: 'layers/tcp/src/lib.rs' -/
-@[reducible]
-def Owed.Insts.CoreMarkerStructuralPartialEq : core.marker.StructuralPartialEq
-  Owed := {
-}
-
 /-- [fictionet_layer_tcp::{impl core::cmp::PartialEq<fictionet_layer_tcp::Owed> for fictionet_layer_tcp::Owed}::eq]:
     Source: 'layers/tcp/src/lib.rs'
     Visibility: public -/
 def Owed.Insts.CoreCmpPartialEqOwed.eq
   (self : Owed) (other : Owed) : Result Bool := do
-  if self.seq = other.seq
-  then
-    if self.ack = other.ack
-    then
-      if self.flags = other.flags
-      then conn.Ends.Insts.CoreCmpPartialEqEnds.eq self.ends other.ends
-      else ok false
-    else ok false
-  else ok false
+  let b ← conn.Ends.Insts.CoreCmpPartialEqEnds.eq self.ends other.ends
+  let b1 ← conn.opt_u8_eq self.hop_limit other.hop_limit
+  ok (((((b && (self.seq = other.seq)) && (self.ack = other.ack)) &&
+    (self.flags = other.flags)) && (self.tos = other.tos)) && b1)
 
 /-- Trait implementation: [fictionet_layer_tcp::{impl core::cmp::PartialEq<fictionet_layer_tcp::Owed> for fictionet_layer_tcp::Owed}]
     Source: 'layers/tcp/src/lib.rs' -/
@@ -78,18 +72,13 @@ def Owed.Insts.CoreCmpPartialEqOwed : core.cmp.PartialEq Owed Owed := {
   eq := Owed.Insts.CoreCmpPartialEqOwed.eq
 }
 
-/-- [fictionet_layer_tcp::{impl core::cmp::Eq for fictionet_layer_tcp::Owed}::assert_fields_are_eq]:
-    Source: 'layers/tcp/src/lib.rs'
-    Visibility: public -/
-def Owed.Insts.CoreCmpEq.assert_fields_are_eq (self : Owed) : Result Unit := do
-  ok ()
-
 /-- Trait implementation: [fictionet_layer_tcp::{impl core::cmp::Eq for fictionet_layer_tcp::Owed}]
     Source: 'layers/tcp/src/lib.rs' -/
 @[reducible]
-def Owed.Insts.CoreCmpEq : core.cmp.Eq Owed := {
+impl_def Owed.Insts.CoreCmpEq : core.cmp.Eq Owed := {
   partialEqInst := Owed.Insts.CoreCmpPartialEqOwed
-  assert_fields_are_eq := Owed.Insts.CoreCmpEq.assert_fields_are_eq
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    Owed.Insts.CoreCmpEq
 }
 
 end fictionet_layer_tcp

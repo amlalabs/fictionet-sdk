@@ -17,6 +17,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::Report]
     Source: 'layers/tcp/src/conn.rs'
@@ -25,6 +28,7 @@ namespace fictionet_layer_tcp
 inductive conn.Report where
 | ClosedNormally : conn.Report
 | Aborted : conn.Report
+| UserTimeout : conn.Report
 | Closing : conn.Report
 | Icmp : Bool → Std.U8 → Std.U8 → conn.Report
 | ExcessiveRetransmission : conn.Report
@@ -70,11 +74,13 @@ def conn.Report.Insts.CoreCmpPartialEqReport.eq
     match self with
     | conn.Report.ClosedNormally => ok true
     | conn.Report.Aborted => ok true
+    | conn.Report.UserTimeout => ok true
     | conn.Report.Closing => ok true
     | conn.Report.Icmp __self_0 __self_1 __self_2 =>
       match other with
       | conn.Report.ClosedNormally => ok true
       | conn.Report.Aborted => ok true
+      | conn.Report.UserTimeout => ok true
       | conn.Report.Closing => ok true
       | conn.Report.Icmp __arg1_0 __arg1_1 __arg1_2 =>
         let b ← core.cmp.impls.PartialEqBool.eq __self_0 __arg1_0
@@ -92,6 +98,7 @@ def conn.Report.Insts.CoreCmpPartialEqReport.eq
       match other with
       | conn.Report.ClosedNormally => ok true
       | conn.Report.Aborted => ok true
+      | conn.Report.UserTimeout => ok true
       | conn.Report.Closing => ok true
       | conn.Report.Icmp _ _ _ => ok true
       | conn.Report.ExcessiveRetransmission => ok true

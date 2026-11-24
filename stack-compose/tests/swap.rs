@@ -15,7 +15,7 @@ use fictionet_interface_datagrams::{
 };
 use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRequest};
 use fictionet_interface_frames::{Device, Wire};
-use fictionet_interface_packets::{Frame, IpInput, Taken};
+use fictionet_interface_packets::{Frame, IpInput, Taken, ToIp};
 use fictionet_layer_ip::{
     ADDRESSES as IP_ADDRESSES, Arenas as IpArenas, Cidr4, Cidr6, Config as IpConfig, FREE, Ip,
     Limits as IpLimits, MESSAGE_MAX, Memory as IpMemory, Message, NO_CIDR4, NO_CIDR6, NO_MESSAGE,
@@ -26,7 +26,7 @@ use fictionet_layer_link::{
 };
 use fictionet_layer_tcp::{
     Arenas as TcpArenas, Bound, Config as TcpConfig, Conn, Ends, Memory as TcpMemory, NO_RESET,
-    Owed as TcpOwed, RESETS, State as TcpState, Tcp,
+    Owed as TcpOwed, RESETS, Run, State as TcpState, Tcp, runs_for,
 };
 use fictionet_layer_udp::{
     Arenas as UdpArenas, Config as UdpConfig, Entry, HostConfig as UdpHostConfig,
@@ -61,7 +61,8 @@ impl IpMemory for IpArena {
 struct Streams;
 impl TcpMemory for Streams {
     type Buffer = Vec<u8>;
-    type Rows = Vec<Conn<Vec<u8>>>;
+    type Runs = Vec<Run>;
+    type Rows = Vec<Conn<Vec<u8>, Vec<Run>>>;
     type Owed = [TcpOwed; RESETS];
 }
 
@@ -121,12 +122,18 @@ fn ip(last: u8) -> Ip<IpArena> {
 }
 
 fn tcp(last: u8) -> Tcp<Streams> {
-    let mut conn = Conn::closed(vec![0; TCP_BUF], vec![0; TCP_BUF]);
+    let mut conn = Conn::closed(
+        vec![0; TCP_BUF],
+        vec![0; TCP_BUF],
+        vec![Run::EMPTY; runs_for(TCP_BUF)],
+        vec![Run::EMPTY; runs_for(TCP_BUF)],
+    );
     conn.ack_delay_ms = 0;
     let config = TcpConfig {
         connections: 1,
         receive_bytes: TCP_BUF,
         send_bytes: TCP_BUF,
+        runs: runs_for(TCP_BUF),
         resets: RESETS,
     };
     let mut key = [0u8; 32];
@@ -249,7 +256,7 @@ where
 
 // ------------------------------------------------------------ the exchanges
 
-fn read_all(conn: &mut Conn<Vec<u8>>) -> Vec<u8> {
+fn read_all(conn: &mut Conn<Vec<u8>, Vec<Run>>) -> Vec<u8> {
     let n = conn.recv.buffer.len;
     let mut out = vec![0; n];
     if n > 0 {
@@ -262,8 +269,8 @@ fn read_all(conn: &mut Conn<Vec<u8>>) -> Vec<u8> {
 /// A TCP connection from A to B, data each way, then both close.
 fn tcp_exchange<A, B>(
     world: &mut World<A, B>,
-    row_a: fn(&mut A) -> &mut Conn<Vec<u8>>,
-    row_b: fn(&mut B) -> &mut Conn<Vec<u8>>,
+    row_a: fn(&mut A) -> &mut Conn<Vec<u8>, Vec<Run>>,
+    row_b: fn(&mut B) -> &mut Conn<Vec<u8>, Vec<Run>>,
 ) where
     A: for<'a> Takes<'a, Below = Wire<&'a [u8]>>,
     B: for<'a> Takes<'a, Below = Wire<&'a [u8]>>,
@@ -347,7 +354,7 @@ fn real(last: u8) -> Real {
     Chain::new(Chain::new(ethernet_link(last), ip(last)), transports(last))
 }
 
-fn real_tcp(s: &mut Real) -> &mut Conn<Vec<u8>> {
+fn real_tcp(s: &mut Real) -> &mut Conn<Vec<u8>, Vec<Run>> {
     &mut s.upper.first.rows[0]
 }
 
@@ -486,7 +493,7 @@ fn with_discard(last: u8) -> WithDiscard {
     )
 }
 
-fn discard_tcp(s: &mut WithDiscard) -> &mut Conn<Vec<u8>> {
+fn discard_tcp(s: &mut WithDiscard) -> &mut Conn<Vec<u8>, Vec<Run>> {
     &mut s.upper.first.rows[0]
 }
 
@@ -578,37 +585,37 @@ impl Holds for RawIp {
 
 impl<'a> Takes<'a> for RawIp {
     type Below = Wire<&'a [u8]>;
-    type Above = IpInput<&'a [u8]>;
+    type Above = ToIp<&'a [u8]>;
     type Refusal = Device;
     type UpperRefusal = Taken;
 
-    fn arrive(&mut self, _now: u64, below: Wire<&'a [u8]>) -> Arrival<IpInput<&'a [u8]>, Device> {
+    fn arrive(&mut self, _now: u64, below: Wire<&'a [u8]>) -> Arrival<ToIp<&'a [u8]>, Device> {
         let Some(first) = below.bytes.first() else {
             return Arrival::Done;
         };
         self.up += 1;
         match first >> 4 {
-            4 => Arrival::Up(IpInput::Ipv4 {
+            4 => Arrival::Up(ToIp::Packet(IpInput::Ipv4 {
                 bytes: below.bytes,
                 link: LinkCast::Unicast,
-            }),
-            6 => Arrival::Up(IpInput::Ipv6 {
+            })),
+            6 => Arrival::Up(ToIp::Packet(IpInput::Ipv6 {
                 bytes: below.bytes,
                 multicast: false,
-            }),
+            })),
             _ => Arrival::Done,
         }
     }
 
     fn refused(&mut self, _now: u64, _why: Taken) {}
 
-    fn held(&'a self) -> Option<IpInput<&'a [u8]>> {
+    fn held(&'a self) -> Option<ToIp<&'a [u8]>> {
         None
     }
 
     fn held_refused(&self, _why: Taken) {}
 
-    fn pull(&mut self, _now: u64) -> Pulled<IpInput<&'a [u8]>> {
+    fn pull(&mut self, _now: u64) -> Pulled<ToIp<&'a [u8]>> {
         Pulled::Nothing
     }
 }
@@ -619,7 +626,7 @@ fn over_raw(last: u8) -> OverRaw {
     Chain::new(Chain::new(RawIp::default(), ip(last)), transports(last))
 }
 
-fn raw_tcp(s: &mut OverRaw) -> &mut Conn<Vec<u8>> {
+fn raw_tcp(s: &mut OverRaw) -> &mut Conn<Vec<u8>, Vec<Run>> {
     &mut s.upper.first.rows[0]
 }
 

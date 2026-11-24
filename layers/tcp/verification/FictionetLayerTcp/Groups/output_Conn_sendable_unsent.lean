@@ -2,10 +2,20 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Nagle
-public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.conn_KeepAlive
+public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_min64
+public import FictionetLayerTcp.Groups.arrive_FIN
+public import FictionetLayerTcp.Groups.seq_reached
+public import FictionetLayerTcp.Groups.arrive_PSH
+public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.seq_sub0
+public import FictionetLayerTcp.Groups.output_Conn_plan_ack
 public import FictionetLayerTcp.Groups.output_Conn_fits
+public import FictionetLayerTcp.Groups.output_Conn_data_mss_cold
+public import FictionetLayerTcp.Groups.output_Planned
+public import FictionetLayerTcp.Groups.output_Conn_fin_goes
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -22,34 +32,118 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B>}::sendable_unsent]:
+/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::sendable_unsent]:
     Source: 'layers/tcp/src/output.rs' -/
 def output.Conn.sendable_unsent
-  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (self : conn.Conn B) (unsent : Std.U64) :
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (unsent : Std.U64) (mss : Std.U64) :
   Result Std.U64
   := do
   if (self.send.next = self.send.una) && (unsent <= self.send.window)
-  then
-    let i ← seq.min64 self.congestion.cwnd unsent
-    seq.min64 i self.agreed.send_mss
+  then let i ← seq.min64 self.congestion.cwnd unsent
+       seq.min64 i mss
   else
-    let i ← self.send.una + self.send.window
+    let window ← seq.min64 self.send.window self.congestion.cwnd
+    let i ← self.send.una + window
     let usable ← seq.sub0 i self.send.next
     let both ← seq.min64 unsent usable
-    let (n, b) ←
+    let b ←
       match self.nagle with
-      | conn.Nagle.On => ok (conn.Nagle.On, false)
-      | conn.Nagle.Off => ok (conn.Nagle.Off, true)
+      | conn.Nagle.On => ok false
+      | conn.Nagle.Off => ok true
     let i1 ← 2#u64 * both
-    if ((both >= self.agreed.send_mss) || ((b || (self.send.next =
-      self.send.una)) && (unsent <= usable))) || ((b || (self.send.next =
-      self.send.una)) && (i1 >= self.send.max_window))
-    then
-      output.Conn.fits coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst { self with nagle := n } unsent
+    if ((both >= mss) || ((b || (self.send.next = self.send.una)) && (unsent <=
+      usable))) || ((b || (self.send.next = self.send.una)) && (i1 >=
+      self.send.max_window))
+    then seq.min64 both mss
     else ok 0#u64
+
+/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::plan_new_cold]:
+    Source: 'layers/tcp/src/output.rs' -/
+def output.Conn.plan_new_cold
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (unsent : Std.U64) :
+  Result output.Planned
+  := do
+  if self.ecn.timer_hold
+  then
+    output.Conn.plan_ecn_hold coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self unsent
+  else
+    let mss ←
+      output.Conn.data_mss_cold coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self
+    let text ←
+      if unsent > 0#u64
+      then
+        output.Conn.sendable_unsent coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self unsent mss
+      else ok 0#u64
+    let fin ←
+      output.Conn.fin_goes coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self text unsent
+    if (text > 0#u64) || fin
+    then
+      let flags ←
+        if text > 0#u64
+        then ok (arrive.ACK ||| arrive.PSH)
+        else ok arrive.ACK
+      if fin
+      then
+        let flags1 ← lift (flags ||| arrive.FIN)
+        ok (output.Planned.Segment
+          { seq := self.send.next, text, flags := flags1 })
+      else ok (output.Planned.Segment { seq := self.send.next, text, flags })
+    else
+      let b ← seq.reached self.timers.persist self.now
+      if b && (unsent > 0#u64)
+      then
+        let fits ←
+          output.Conn.fits coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst self unsent mss
+        let i ← lift (arrive.ACK ||| arrive.PSH)
+        if fits > 0#u64
+        then
+          ok (output.Planned.Segment
+            { seq := self.send.next, text := fits, flags := i })
+        else
+          ok (output.Planned.Segment
+            { seq := self.send.next, text := 1#u64, flags := i })
+      else
+        let b1 ←
+          match self.keep_alive_owed with
+          | conn.KeepAlive.No => ok false
+          | conn.KeepAlive.Owed => ok true
+        if b1 && (self.send.max = self.send.una)
+        then
+          let i ← self.send.next - 1#u64
+          ok (output.Planned.Segment
+            { seq := i, text := 0#u64, flags := arrive.ACK })
+        else
+          let o ←
+            output.Conn.plan_ack coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst self
+          match o with
+          | none =>
+            if unsent > 0#u64
+            then ok output.Planned.Held
+            else ok output.Planned.Nothing
+          | some p => ok (output.Planned.Segment p)
 
 end fictionet_layer_tcp

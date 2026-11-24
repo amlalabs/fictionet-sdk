@@ -3,7 +3,8 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.error_Flaw
 public import FictionetCodec.Groups.parse_Span
-public import FictionetProtoDns.Groups.dns_message_OptFault
+public import FictionetProtoDns.Groups.dns_message_SenderFault
+public import FictionetProtoDns.Groups.dns_message_Error_Insts_CoreConvertFromFlaw_from
 public import FictionetProtoDns.Groups.dns_message_Name
 public import FictionetProtoDns.Groups.dns_message_Compressed
 public import FictionetProtoDns.Groups.dns_message_ReadName_Insts_Fictionet_codecParseBytewise_full
