@@ -18,11 +18,11 @@ open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerStep DhcpServerTable D
 
 namespace DhcpServerTotalNotice
 
-variable {M B O D : Type} (inst : server.Memory M B O D)
+variable {M B O D J : Type} (inst : server.Memory M B O D J)
 
 /-- The row `client_row` finds is below the binding table's length. -/
 theorem client_row_lt (laws : Laws inst) {config : server.config.Config}
-    {s : server.Server M B O D} (hinv : Inv inst config s) {r : server.request.Request}
+    {s : server.Server M B O D J} (hinv : Inv inst config s) {r : server.request.Request}
     {m : Dhcp.Message} (req : ReqOf r m) (iface : U32) {k : server.Key}
     (hk : server.request.Request.key r = ok k) (hkm : keyOf k = m.key) (hkl : k.length.val ≤ 255) :
     ∃ row, server.notice.Server.client_row inst s r iface = ok row ∧
@@ -36,7 +36,7 @@ theorem client_row_lt (laws : Laws inst) {config : server.config.Config}
   omega
 
 theorem decline_total (laws : Laws inst) (config : server.config.Config)
-    (s : server.Server M B O D) (hinv : Inv inst config s) (r : server.request.Request)
+    (s : server.Server M B O D J) (hinv : Inv inst config s) (r : server.request.Request)
     (m : Dhcp.Message) (iface : U32) (hreq : ReqOf r m)
     (hkey : ∃ k, server.request.Request.key r = ok k ∧ keyOf k = m.key ∧ k.length.val ≤ 255) :
     ∃ x, server.notice.Server.decline inst s r iface = ok x := by
@@ -85,7 +85,7 @@ theorem decline_total (laws : Laws inst) (config : server.config.Config)
   · exact ⟨_, rfl⟩
 
 theorem release_total (laws : Laws inst) (config : server.config.Config)
-    (s : server.Server M B O D) (hinv : Inv inst config s) (r : server.request.Request)
+    (s : server.Server M B O D J) (hinv : Inv inst config s) (r : server.request.Request)
     (m : Dhcp.Message) (iface : U32) (hreq : ReqOf r m)
     (hkey : ∃ k, server.request.Request.key r = ok k ∧ keyOf k = m.key ∧ k.length.val ≤ 255) :
     ∃ x, server.notice.Server.release inst s r iface = ok x := by
@@ -115,7 +115,7 @@ theorem release_total (laws : Laws inst) (config : server.config.Config)
         exact ⟨_, rfl⟩
   · exact ⟨_, rfl⟩
 
-theorem inform_total (config : server.config.Config) (s : server.Server M B O D)
+theorem inform_total (config : server.config.Config) (s : server.Server M B O D J)
     (hinv : Inv inst config s) (r : server.request.Request) (m : Dhcp.Message) (out : Slice U8)
     (hreq : ReqOf r m) (hroom : 548 ≤ out.val.length)
     (hkey : ∃ k, server.request.Request.key r = ok k ∧ keyOf k = m.key ∧ k.length.val ≤ 255)

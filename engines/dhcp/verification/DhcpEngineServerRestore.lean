@@ -2,6 +2,7 @@ import DhcpEngineServerKey
 import DhcpEngineServerRun
 import DhcpEngineServerGrantDest
 import DhcpEngineServerVendor
+import DhcpEngineServerCount
 
 /-! # `Server::new` establishes the invariant
 
@@ -456,7 +457,7 @@ theorem declined_sound_ok (rows : Slice server.Declined) (len : Usize) (now : U6
 
 /-! ## The constructor -/
 
-theorem new_contract {M B O D : Type} (inst : server.Memory M B O D) : NewContract inst := by
+theorem new_contract {M B O D J : Type} (inst : server.Memory M B O D J) : NewContract inst := by
   intro _laws config arenas now restored s0 h
   unfold server.Server.new at h
   rw [DhcpEngineClient.limit_eq, bind_ok] at h
@@ -469,6 +470,44 @@ theorem new_contract {M B O D : Type} (inst : server.Memory M B O D) : NewContra
   | false => simp at h
   | true =>
   simp only [↓reduceIte] at h
+  -- the joined-value arena
+  obtain ⟨sj, hsj, h⟩ := bind_ok_inv h
+  have hjb : server.request.JOINED_BYTES.val = 196521 := by
+    unfold server.request.JOINED_BYTES; rfl
+  dsimp only at h
+  split_ifs at h with hjl
+  · simp at h
+  have hjlen : 196521 ≤ sj.val.length := by
+    have := val_le_of_not_lt hjl
+    rw [hjb] at this
+    simpa using this
+  -- the declined arena: a row per pool address and the rows outside
+  obtain ⟨sd, hsd, h⟩ := bind_ok_inv h
+  dsimp only at h
+  simp only [lift, bind_ok] at h
+  have hrowsv : (UScalar.cast .U64 (Slice.len sd) : U64).val = sd.val.length := by
+    rw [UScalar.cast_val_eq]
+    apply Nat.mod_eq_of_lt
+    have := sd.property
+    have := DhcpEngineValues.usize_big32
+    simp [UScalarTy.numBits, Slice.len] at *
+    scalar_tac
+  obtain ⟨inside, hin, hinv⟩ := DhcpServerCount.pool_addresses_spec config.pools
+  rw [hin, bind_ok] at h
+  split_ifs at h with hlt
+  · simp at h
+  have hle : inside.val ≤ sd.val.length := by
+    have := val_le_of_not_lt hlt; rw [hrowsv] at this; exact this
+  obtain ⟨i3, hi3, hi3v⟩ := Library.ok_of_spec
+    (U64.sub_spec (x := UScalar.cast .U64 (Slice.len sd)) (y := inside) (by rw [hrowsv]; exact hle))
+  rw [hi3, bind_ok] at h
+  have hi3v' : i3.val = sd.val.length - inside.val := by rw [hi3v.1, hrowsv]
+  have hmaxv : (UScalar.cast .Usize i3 : Usize).val = sd.val.length - poolCount config.pools.val := by
+    rw [UScalar.cast_val_eq, hi3v', hinv]
+    apply Nat.mod_eq_of_lt
+    have := sd.property
+    simp [UScalarTy.numBits] at *
+    scalar_tac
   obtain ⟨ns, hns, h⟩ := bind_ok_inv h
   obtain ⟨z, hz, hzv⟩ := Library.ok_of_spec (U64.div_spec now (y := 1000#u64) (by simp))
   rw [hz, Result.ok.injEq] at hns
@@ -479,13 +518,20 @@ theorem new_contract {M B O D : Type} (inst : server.Memory M B O D) : NewContra
   | false => simp at h
   | true =>
   simp only [↓reduceIte] at h
-  obtain ⟨sd, hsd, h⟩ := bind_ok_inv h
   obtain ⟨b2, hb2, h⟩ := bind_ok_inv h
   cases b2 with
   | false => simp at h
   | true =>
-  simp only [↓reduceIte, Result.ok.injEq, Option.some.injEq] at h
+  simp only [↓reduceIte] at h
+  have hdlen0 := declined_sound_len sd restored.declined z hb2
+  obtain ⟨outside, hout, houtv⟩ :=
+    DhcpServerCount.outside_rows_spec sd restored.declined config.pools hdlen0
+  rw [hout, bind_ok] at h
+  split_ifs at h with hgt2
+  · simp at h
+  simp only [Result.ok.injEq, Option.some.injEq] at h
   subst h
+  have houtle : outside.val ≤ (UScalar.cast .Usize i3 : Usize).val := val_le_of_not_lt hgt2
   have hvb := viewOf_of _ _ _ hsb
   have hvd := viewOf_of _ _ _ hsd
   have hblen := bindings_sound_len config sb restored.bindings z hb1
@@ -506,7 +552,13 @@ theorem new_contract {M B O D : Type} (inst : server.Memory M B O D) : NewContra
       keys := ?_
       offerAddrs := ?_
       declAddrs := ?_
-      declTimes := ?_ }
+      declTimes := ?_
+      joined := by rw [viewOf_of _ _ _ hsj]; exact hjlen
+      outsideMax := by rw [hvd, hmaxv]; omega
+      outsideRows := by
+        simp only [declinedOf, hvd]
+        rw [← houtv]
+        exact houtle }
   · simp only [hvb]; exact hblen
   · simp
   · simp only [hvd]; exact hdlen

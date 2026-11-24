@@ -17,7 +17,7 @@ open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerStep DhcpServerPoolsD 
 
 namespace DhcpServerTotalDiscover
 
-variable {M B O D : Type} (inst : server.Memory M B O D)
+variable {M B O D J : Type} (inst : server.Memory M B O D J)
 
 theorem held_for_other_total (o : server.Offer) (now : U64) (p : Usize) (key : server.Key)
     (a : U32) (ho : o.key.length.val ≤ 255) (hk : key.length.val ≤ 255) :
@@ -69,7 +69,7 @@ structure TablesOk (t : server.receive.Tables) : Prop where
   offers : ∀ o ∈ t.offers.val, o.key.length.val ≤ 255
 
 theorem tables_ok (laws : Laws inst) (config : server.config.Config)
-    (s : server.Server M B O D) (inv : Inv inst config s) :
+    (s : server.Server M B O D J) (inv : Inv inst config s) :
     ∃ t, server.receive.Server.tables inst s = ok t ∧ TablesOk t := by
   obtain ⟨t, ht, htb, hto, -, -⟩ := tables_spec inst config s laws inv
   refine ⟨t, ht, ⟨fun b hb => (inv.rows b (by rw [← htb]; exact hb)).key,
@@ -89,7 +89,7 @@ theorem available_tables_total (t : server.receive.Tables) (ht : TablesOk t) (p 
   · exact ⟨_, rfl⟩
 
 theorem available_total (laws : Laws inst) (config : server.config.Config)
-    (s : server.Server M B O D) (inv : Inv inst config s) (p : Usize) (key : server.Key)
+    (s : server.Server M B O D J) (inv : Inv inst config s) (p : Usize) (key : server.Key)
     (hk : key.length.val ≤ 255) (a : U32) :
     ∃ b, server.receive.Server.available inst s p key a = ok b := by
   obtain ⟨t, ht, hto⟩ := tables_ok inst laws config s inv
@@ -126,7 +126,7 @@ theorem free_address_loop_total (t : server.receive.Tables) (ht : TablesOk t) (l
       exact ih a1 (by simp at ha1v; omega)
 
 theorem free_address_total (laws : Laws inst) (config : server.config.Config)
-    (s : server.Server M B O D) (inv : Inv inst config s) (p : Usize)
+    (s : server.Server M B O D J) (inv : Inv inst config s) (p : Usize)
     (hp : p.val < s.config.pools.val.length) (key : server.Key) (hk : key.length.val ≤ 255) :
     ∃ r, server.receive.Server.free_address inst s p key = ok r := by
   obtain ⟨t, ht, hto⟩ := tables_ok inst laws config s inv
@@ -137,7 +137,7 @@ theorem free_address_total (laws : Laws inst) (config : server.config.Config)
   exact hr
 
 theorem offer_address_total (laws : Laws inst) (config : server.config.Config)
-    (s : server.Server M B O D) (inv : Inv inst config s) (p : Usize)
+    (s : server.Server M B O D J) (inv : Inv inst config s) (p : Usize)
     (hp : p.val < s.config.pools.val.length) (key : server.Key) (hk : key.length.val ≤ 255)
     (row : Option Usize) (hrowl : ∀ j, row = some j → j.val < s.bindings_len.val)
     (asked : Option U32) :
@@ -188,7 +188,7 @@ theorem offer_address_total (laws : Laws inst) (config : server.config.Config)
           · exact ⟨_, hfa⟩)
 
 theorem hold_total (laws : Laws inst) (config : server.config.Config)
-    (s : server.Server M B O D) (inv : Inv inst config s) (p : Usize) (key : server.Key)
+    (s : server.Server M B O D J) (inv : Inv inst config s) (p : Usize) (key : server.Key)
     (hk : key.length.val ≤ 255) (a : U32) :
     ∃ s', server.receive.Server.hold inst s p key a = ok s' := by
   unfold server.receive.Server.hold
@@ -215,7 +215,7 @@ theorem hold_total (laws : Laws inst) (config : server.config.Config)
 
 /-- DHCPDISCOVER returns from every invariant state. -/
 theorem discover_total (laws : Laws inst) (config : server.config.Config)
-    (s : server.Server M B O D) (inv : Inv inst config s) (r : server.request.Request)
+    (s : server.Server M B O D J) (inv : Inv inst config s) (r : server.request.Request)
     (m : Dhcp.Message) (iface : U32) (out : Slice U8) (hreq : ReqOf r m)
     (hroom : 548 ≤ out.val.length)
     (hkey : ∃ k, server.request.Request.key r = ok k ∧ keyOf k = m.key ∧ k.length.val ≤ 255)

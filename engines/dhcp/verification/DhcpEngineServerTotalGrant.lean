@@ -283,7 +283,7 @@ theorem grant_total {c p k r m out} (h : Prem c p k r m out) (prm : server.Param
     simp only [hdst, bind_ok]
     exact ⟨_, rfl⟩
 
-theorem nak_total {M B O D : Type} (inst : server.Memory M B O D) (s : server.Server M B O D)
+theorem nak_total {M B O D J : Type} (inst : server.Memory M B O D J) (s : server.Server M B O D J)
     {p k r m out} (h : Prem s.config p k r m out) :
     ∃ x, server.acknowledge.Server.nak inst s r p out = ok x := by
   unfold server.acknowledge.Server.nak
