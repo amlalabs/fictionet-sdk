@@ -8,6 +8,8 @@ import DnsData
 import DnsMessage
 import DnsRows
 import DnsSatisfiable
+import DnsEncoder
+import DnsEncRows
 
 /-! # DNS: the RFC acceptance test
 
@@ -712,6 +714,111 @@ FORMERR, is accepted with no error, which the rule forbids. -/
     simp at hdis)
   (pin := 9086547469548222437)
 
+/-! ## The encoder: the empty message (RFC 1035 4.1.1, RFC 6891 6.1.1) -/
+
+/-- The empty message: ID and flags zero, no entry in any section. -/
+def emptyMsg : dns_message.Message :=
+  { id := 0#u16, flags := 0#u16, questions := Slice.new dns_message.Question,
+    answers := Slice.new dns_message.Record, authorities := Slice.new dns_message.Record,
+    additionals := Slice.new dns_message.Record }
+
+/-- Empty pointer-chain tables, as `Scratch::new` makes them. -/
+def emptyScratch : dns_message.Scratch :=
+  { chains := { last := Std.Array.repeat 16384#usize 0#u16, stop := 0#usize } }
+
+/-- The empty message as the spec reads it: a zero header and no entries. -/
+def emptyDns : Dns.Message :=
+  { header := Dns.decodeHeader (Dns.beBytes 2 0 ++ Dns.beBytes 2 0), question := [],
+    answer := [], authority := [], additional := [] }
+
+theorem none0_bound : none0.length + 65600 ≤ Usize.max := by
+  simp only [none0, sl_val, Slice.length, List.length_nil]
+  scalar_tac
+
+theorem emptyDns_fits : Dns.Wire.MessageFits emptyDns := by
+  simp [Dns.Wire.MessageFits, emptyDns, Dns.optCount, Dns.CountsFit]
+
+theorem emptyDns_sender : Dns.SenderRules emptyDns := by
+  simp [Dns.SenderRules, emptyDns, Dns.Message.records, Dns.Message.additionalRRs,
+    Dns.Message.opt?, Dns.Message.rcode, Dns.Header.zBit, Dns.Rcode.baseLimit,
+    Dns.decodeHeader]
+  decide
+
+/- RFC 1035 4.1.1, RFC 6891 6.1.1: the encoder writes a message it accepts
+within the field limits and the sender rules, and refuses the rest. The mutant
+refuses every message (as if Z were set), so the empty message, which is
+within the limits and meets the rules, is refused. -/
+
+#rfc_acceptance DnsEncoder.emitter_rfc
+  (witness := ⟨emptyMsg, none0, emptyScratch, emptyDns, none0_bound, rfl,
+    List.Forall₂.nil, List.Forall₂.nil, List.Forall₂.nil, List.Forall₂.nil, trivial⟩)
+  (mutant dns_message.Message.emitter := fun _ _ sc => ok (.Err .Flags, sc))
+  (refutes := by
+    intro h
+    obtain ⟨res, sc', he, hres⟩ := h emptyMsg none0 emptyScratch emptyDns none0_bound rfl
+      List.Forall₂.nil List.Forall₂.nil List.Forall₂.nil List.Forall₂.nil
+    dsimp only at he
+    simp only [Result.ok.injEq, Prod.mk.injEq] at he
+    obtain ⟨rfl, -⟩ := he
+    exact hres ⟨emptyDns_fits, emptyDns_sender⟩)
+  (pin := 17461945394011148746)
+
+#rfc_acceptance DnsEncRows.emitter_fullEncoding
+  (witness := ⟨emptyMsg, none0, emptyScratch, emptyDns, none0_bound, rfl,
+    List.Forall₂.nil, List.Forall₂.nil, List.Forall₂.nil, List.Forall₂.nil, trivial⟩)
+  (mutant dns_message.Message.emitter := fun _ _ sc => ok (.Err .Flags, sc))
+  (refutes := by
+    intro h
+    obtain ⟨res, sc', he, hres⟩ := h emptyMsg none0 emptyScratch emptyDns none0_bound rfl
+      List.Forall₂.nil List.Forall₂.nil List.Forall₂.nil List.Forall₂.nil
+    dsimp only at he
+    simp only [Result.ok.injEq, Prod.mk.injEq] at he
+    obtain ⟨rfl, -⟩ := he
+    exact hres ⟨emptyDns_fits, emptyDns_sender⟩)
+  (pin := 13039677513699973501)
+
+#rfc_acceptance DnsEncRows.emitter_wireValid
+  (witness := ⟨emptyMsg, none0, emptyScratch, emptyDns, none0_bound, rfl,
+    List.Forall₂.nil, List.Forall₂.nil, List.Forall₂.nil, List.Forall₂.nil, trivial⟩)
+  (mutant dns_message.Message.emitter := fun _ _ sc => ok (.Err .Flags, sc))
+  (refutes := by
+    intro h
+    obtain ⟨res, sc', he, hres⟩ := h emptyMsg none0 emptyScratch emptyDns none0_bound rfl
+      List.Forall₂.nil List.Forall₂.nil List.Forall₂.nil List.Forall₂.nil
+    dsimp only at he
+    simp only [Result.ok.injEq, Prod.mk.injEq] at he
+    obtain ⟨rfl, -⟩ := he
+    exact hres ⟨emptyDns_fits, emptyDns_sender⟩)
+  (pin := 16175717949711325627)
+
+#rfc_acceptance DnsEncRows.emitter_transparent
+  (witness := ⟨emptyMsg, none0, emptyScratch, emptyDns, none0_bound, rfl,
+    List.Forall₂.nil, List.Forall₂.nil, List.Forall₂.nil, List.Forall₂.nil, trivial⟩)
+  (mutant dns_message.Message.emitter := fun _ _ sc => ok (.Err .Flags, sc))
+  (refutes := by
+    intro h
+    obtain ⟨res, sc', he, hres⟩ := h emptyMsg none0 emptyScratch emptyDns none0_bound rfl
+      List.Forall₂.nil List.Forall₂.nil List.Forall₂.nil List.Forall₂.nil
+    dsimp only at he
+    simp only [Result.ok.injEq, Prod.mk.injEq] at he
+    obtain ⟨rfl, -⟩ := he
+    exact hres ⟨emptyDns_fits, emptyDns_sender⟩)
+  (pin := 14195739352261769743)
+
+#rfc_acceptance DnsEncRows.emitter_tcpEncodes
+  (witness := ⟨emptyMsg, none0, emptyScratch, emptyDns, none0_bound, rfl,
+    List.Forall₂.nil, List.Forall₂.nil, List.Forall₂.nil, List.Forall₂.nil, trivial⟩)
+  (mutant dns_message.Message.emitter := fun _ _ sc => ok (.Err .Flags, sc))
+  (refutes := by
+    intro h
+    obtain ⟨res, sc', he, hres⟩ := h emptyMsg none0 emptyScratch emptyDns none0_bound rfl
+      List.Forall₂.nil List.Forall₂.nil List.Forall₂.nil List.Forall₂.nil
+    dsimp only at he
+    simp only [Result.ok.injEq, Prod.mk.injEq] at he
+    obtain ⟨rfl, -⟩ := he
+    exact hres ⟨emptyDns_fits, emptyDns_sender⟩)
+  (pin := 12989783303870211202)
+
 /-! ## Coverage -/
 
 #rfc_coverage (spec := DnsProtoSpec)
@@ -739,7 +846,7 @@ FORMERR, is accepted with no error, which the rule forbids. -/
   -- The codec: the whole-message decoder (`Message::parser` and `ReadMessage`
   -- through header, questions, records, all RDATA layouts, and EDNS OPT),
   -- against `Dns.decodeLenient`, `Dns.decode`, `Dns.optScan`, `Dns.receivedQuestions`,
-  -- and `Dns.recoveredOpt` (`DnsMessage`). The encoder is not yet covered.
+  -- and `Dns.recoveredOpt` (`DnsMessage`). The encoder's rows are below.
   Dns.decodeWith => DnsMessage.read_message_rfc
   Dns.decode => DnsMessage.read_message_rfc
   Dns.decodeLenient => DnsMessage.read_message_rfc
@@ -777,25 +884,25 @@ FORMERR, is accepted with no error, which the rule forbids. -/
   Dns.PipelinedQueriesHandled => DnsRows.parse_pipelined
   Dns.TcpWritesRecommended => DnsRows.write_tcpWrites
   -- The codec's encoder, `Message::emitter` and `WriteMessage` (protocols/dns/src/dns/message.rs),
-  -- with `StreamMessage::write_to_prefix` for TCP. Not covered: no whole-message theorem of
-  -- the encoder against `Dns.Encodes` exists yet (the decoder's is `read_message_rfc`); each
-  -- row here is that theorem's, or a row on it.
-  Dns.Message.literalSpelling => not covered
-  Dns.Name.literalSpelling => not covered
-  Dns.RData.literalSpelling => not covered
-  Dns.Encodes => not covered
-  Dns.TcpEncodes => not covered
-  Dns.FullEncoding => not covered
-  Dns.CountsFit => not covered
-  Dns.RR.WireValid => not covered
+  -- with `StreamMessage::write_to_prefix` for TCP. `emitter_rfc`: the emitter accepts exactly the
+  -- messages within the field limits that meet the sender rules, and what it writes is the
+  -- spec's uncompressed encoding, which decodes back to the message and keeps each literal
+  -- spelling. `emitter_fullEncoding`, `emitter_wireValid`, `emitter_transparent` and
+  -- `emitter_tcpEncodes` state the full encoding, the record validity, the RDATA transparency
+  -- and the TCP frame of the same output.
+  Dns.Message.literalSpelling => DnsEncoder.emitter_rfc
+  Dns.Name.literalSpelling => DnsEncoder.emitter_rfc
+  Dns.RData.literalSpelling => DnsEncoder.emitter_rfc
+  Dns.Encodes => DnsEncoder.emitter_rfc
+  Dns.TcpEncodes => DnsEncRows.emitter_tcpEncodes
+  Dns.FullEncoding => DnsEncRows.emitter_fullEncoding
+  Dns.CountsFit => DnsEncoder.emitter_rfc
+  Dns.RR.WireValid => DnsEncRows.emitter_wireValid
+  -- Queries the stack originates are built by net/src/socket/dns.rs encode_query (QR 0, OPCODE 0,
+  -- OPT version 0, no TSIG); the codec checks SenderRules, the query-only parts are the caller's.
   Dns.QuerySenderRules => not covered
-    -- queries are built by net/src/socket/dns.rs (FLAGS_RD, OPT TTL 0) through Message::emitter,
-    -- which checks only Z
-  Dns.RDataTransparent => not covered
-    -- WriteMessage copies RDATA spans as stored (Piece::copy); needs the encoder theorem
-  Dns.SenderRules => not covered
-    -- Message::emitter checks only Z (flags & 0x40); it does not check the TTL sign bit, the
-    -- query-only TYPEs 251-255 or the RCODE bounds
+  Dns.RDataTransparent => DnsEncRows.emitter_transparent
+  Dns.SenderRules => DnsEncoder.emitter_rfc
   -- Engine rules covered in the engine's package, engines/dns/verification/Acceptance.lean
   -- (they need the engine's state across messages; no codec function decides them).
   Dns.AxfrQueryTransportOk => not covered

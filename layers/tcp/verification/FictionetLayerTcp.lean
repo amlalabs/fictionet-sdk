@@ -91,7 +91,7 @@ public import FictionetLayerTcp.Groups.ring_wrap
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.seq_arm
 public import FictionetLayerTcp.Groups.conn_Conn_set_ack
-public import FictionetLayerTcp.Groups.arrive_Conn_update_window_scaled
+public import FictionetLayerTcp.Groups.seq_le32
 public import FictionetLayerTcp.Groups.ring_Ring_consume
 public import FictionetLayerTcp.Groups.conn_COLD_RX
 public import FictionetLayerTcp.Groups.congestion_open_ack
@@ -384,6 +384,7 @@ public import FictionetLayerTcp.Groups.bounds_overlap
 public import FictionetLayerTcp.Groups.Tcp_owed_matches_ends_loop
 public import FictionetLayerTcp.Groups.Tcp_row_reusable
 public import FictionetLayerTcp.Groups.Tcp_flush_row_reset
+public import FictionetLayerTcp.Groups.user_Conn_reset_settings
 public import FictionetLayerTcp.Groups.user_Conn_mss_for
 public import FictionetLayerTcp.Groups.user_unspecified_remote
 public import FictionetLayerTcp.Groups.user_invalid_remote

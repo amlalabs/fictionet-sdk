@@ -11,7 +11,7 @@ use crate::conn::{
     COLD_RX, CloseReport, Conn, DEFAULT_MSS_V4, DEFAULT_MSS_V6, Ecn, Fin, MSS_V4, MSS_V6, Opened,
     Sack, Scaling, Stamps, State, TimeWaitSaved,
 };
-use crate::seq::{CYCLE, FAR, LIMIT, in_window, lift_seq, lt32, max64, min64, sub0, wire};
+use crate::seq::{CYCLE, FAR, LIMIT, in_window, le32, lift_seq, lt32, max64, min64, sub0, wire};
 
 /// FIN.
 pub const FIN: u8 = 0x01;
@@ -1207,7 +1207,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[inline]
     pub(crate) const fn update_window_scaled(&mut self, position: u64, ack: u64, window: u64) {
         let s = &mut self.send;
-        let newer = (s.wl1 < position) | ((s.wl1 == position) & (s.wl2 <= ack));
+        let d = wire(position).wrapping_sub(wire(s.wl1));
+        let newer = if d == 0 {
+            le32(wire(s.wl2), wire(ack))
+        } else {
+            le32(0, d)
+        };
         if newer {
             s.window = window;
             s.wl1 = position;
