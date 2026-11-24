@@ -130,7 +130,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if matches!(st, State::Closed | State::Listen) {
             return FAR;
         }
-        let synchronized = !matches!(st, State::SynSent | State::SynReceived);
+        let synchronized = self.send.una > self.send.iss;
         let answered = self.probe_answered;
         if (self.send.window == 0) & matches!(answered, Answered::Yes) & synchronized {
             return FAR;
@@ -160,11 +160,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.retrans.una_since
         } else {
             now
-        };
-        self.probe_answered = if self.send.window == 0 {
-            Answered::Yes
-        } else {
-            Answered::No
         };
     }
 
@@ -225,21 +220,23 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if occupies & (self.send.max == self.send.una) {
             self.outstanding_since = now;
         }
-        if (plan.text > 0) & (self.send.window == 0) {
-            // A zero-window probe: not answered yet.
-            self.probe_answered = Answered::No;
-        }
     }
 
-    /// An acknowledgment was taken, with keep-alives or the user timeout
-    /// on: a zero-window probe sent before it is answered. (When it moved
-    /// SND.UNA, what is still outstanding was first sent no later than
-    /// now: `advance_una` sets `outstanding_since`.)
+    /// A processed acknowledgment arrived while the peer's window was or
+    /// became zero (RFC 9293 section 3.8.6.1, MUST-37): resets the zero-window
+    /// probe stall clock (`probe_since`) and, once a probe has been sent, marks
+    /// probes answered unconditionally regardless of `idle_on()`.
     #[cold]
     #[inline(never)]
-    pub(crate) const fn idle_acked(&mut self) {
-        self.probe_answered = Answered::Yes;
-        self.arm_idle();
+    pub(crate) const fn zwp_acked(&mut self) {
+        if self.retrans.probe_seen {
+            self.probe_answered = Answered::Yes;
+        }
+        if self.retrans.probe_since != FAR {
+            self.retrans.probe_since = FAR;
+            self.retrans.r1_advised = false;
+        }
+        self.refresh_cold_mask();
     }
 
     /// Whether the idle timer expired by `now` and deleted the connection
@@ -249,7 +246,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return false;
         }
         if reached(self.user_timeout_at, now) {
-            let synchronized = !matches!(self.state, State::SynSent | State::SynReceived);
+            let synchronized = self.send.una > self.send.iss;
             let answered = self.probe_answered;
             if (self.send.window == 0) & matches!(answered, Answered::Yes) & synchronized {
                 self.outstanding_since = now;

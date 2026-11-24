@@ -2604,3 +2604,934 @@ fn reg_micro_bundle_2f_ece_dup_ack_r1_and_successive_loss() {
         "Bug #25: successive-window loss must lower ssthresh < prev_ssthresh"
     );
 }
+
+fn make_large_host(rows: usize, buf_bytes: usize, seed: u32) -> Host {
+    let config = Config {
+        connections: rows,
+        receive_bytes: buf_bytes,
+        send_bytes: buf_bytes,
+        runs: 16,
+        resets: RESETS,
+    };
+    let need = layout(&config);
+    let rows_vec = (0..need.rows)
+        .map(|_| {
+            Conn::closed(
+                vec![0; need.receive_bytes],
+                vec![0; need.send_bytes],
+                vec![Run::EMPTY; need.runs],
+                vec![Run::EMPTY; need.runs],
+            )
+        })
+        .collect();
+    let mut key = [0u8; 32];
+    key[..4].copy_from_slice(&seed.to_le_bytes());
+    Tcp::new(
+        &config,
+        Arenas {
+            rows: rows_vec,
+            owed: vec![NO_RESET; need.owed],
+        },
+        key,
+    )
+    .expect("arenas fit layout")
+}
+
+/// 2G M1: Zero-window probing with default settings (keep-alive and user
+/// timeout off) keeps the connection open as long as the peer answers probes
+/// (RFC 9293 §3.8.6.1 MUST-37).
+#[test]
+fn reg_2g_m1_zwp_answered_default_settings_stays_open() {
+    use fictionet_layer_tcp::Answered;
+    let mut a = make_host(1, RESETS, 70);
+    let mut b = make_host(1, RESETS, 71);
+    establish_pair(&mut a, &mut b, 0, 19017, 80, 100);
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let _ = a.rows[0].send(b"data").expect("send");
+    let mut buf = [0u8; 256];
+    let _ = a.pull(&mut buf, 110).expect("data");
+    let zw = build_seg(
+        &peer_net,
+        80,
+        19017,
+        wire(a.rows[0].recv.next),
+        wire(a.rows[0].send.max),
+        ACK,
+        0,
+        &[],
+    );
+    let _ = a.take(&peer_net, &zw, Syns::Taken, 120);
+    assert_eq!(a.rows[0].send.window, 0);
+    let _ = a.rows[0].send(b"more").expect("send");
+    let mut probes = 0u32;
+    let mut t = 121u64;
+    while t < 600_000 {
+        while a.pull(&mut buf, t).is_some() {
+            probes += 1;
+            let ack = build_seg(
+                &peer_net,
+                80,
+                19017,
+                wire(a.rows[0].recv.next),
+                wire(a.rows[0].send.una),
+                ACK,
+                0,
+                &[],
+            );
+            let _ = a.take(&peer_net, &ack, Syns::Taken, t + 1);
+            assert_eq!(a.rows[0].probe_answered, Answered::Yes);
+        }
+        assert_ne!(
+            a.rows[0].state,
+            State::Closed,
+            "M1: closed at t={t} after {probes} answered probes"
+        );
+        t += 50;
+    }
+    assert!(probes >= 8, "expected multiple probes over 600s");
+}
+
+/// 2G M10: Under a zero window, R1/R2 count from `probe_since` (the first
+/// unanswered probe after the last zero-window ACK), NOT from `una_since`.
+#[test]
+fn reg_2g_m10_zwp_probe_since_counts_from_first_unanswered_probe() {
+    let mut a = make_host(1, RESETS, 72);
+    let mut b = make_host(1, RESETS, 73);
+    establish_pair(&mut a, &mut b, 0, 19018, 80, 100);
+    a.rows[0].set_r2(20_000);
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let _ = a.rows[0].send(b"data").expect("send");
+    let mut buf = [0u8; 256];
+    let _ = a.pull(&mut buf, 110).expect("data");
+    let zw = build_seg(
+        &peer_net,
+        80,
+        19018,
+        wire(a.rows[0].recv.next),
+        wire(a.rows[0].send.max),
+        ACK,
+        0,
+        &[],
+    );
+    let _ = a.take(&peer_net, &zw, Syns::Taken, 120);
+    let _ = a.rows[0].send(b"more").expect("send");
+
+    // Answer probes for 30s (> R2 = 20s).
+    let mut t = 121u64;
+    while t < 30_000 {
+        while a.pull(&mut buf, t).is_some() {
+            let ack = build_seg(
+                &peer_net,
+                80,
+                19018,
+                wire(a.rows[0].recv.next),
+                wire(a.rows[0].send.una),
+                ACK,
+                0,
+                &[],
+            );
+            let _ = a.take(&peer_net, &ack, Syns::Taken, t + 1);
+            assert_eq!(a.rows[0].retrans.probe_since, FAR);
+        }
+        assert_ne!(a.rows[0].state, State::Closed);
+        t += 50;
+    }
+
+    // Now peer goes silent. First unanswered probe sets `probe_since`; the
+    // connection must stay open until at least `first_unanswered + 20_000`
+    // (not abort on the first expiry after silence).
+    let mut first_unanswered = None;
+    while t < 300_000 && a.rows[0].state != State::Closed {
+        if a.pull(&mut buf, t).is_some() && first_unanswered.is_none() {
+            first_unanswered = Some(t);
+            assert_eq!(a.rows[0].retrans.probe_since, t);
+        }
+        t += 50;
+    }
+    let start = first_unanswered.expect("expected an unanswered probe");
+    assert_eq!(a.rows[0].state, State::Closed, "should close after R2");
+    assert!(
+        t >= start + 20_000,
+        "M10: closed too early at t={t} < first_unanswered({start}) + R2(20_000)"
+    );
+}
+
+/// 2G M2: A deferred RTO retransmission sent after R1 (before R2) queues
+/// negative advice and R1 report; once past R2 it is suppressed until timer
+/// expiry closes the connection.
+#[test]
+fn reg_2g_m2_deferred_retransmission_enforces_r1_r2() {
+    let mut a = make_host(1, RESETS, 90);
+    let mut b = make_host(1, RESETS, 91);
+    b.listen(0, 80, Bound::Any).expect("listen");
+    a.connect(
+        0,
+        Ends {
+            network: Network::V4 {
+                source: A_IP,
+                destination: B_IP,
+            },
+            local_port: 19017,
+            remote_port: 80,
+        },
+        100,
+    )
+    .expect("connect");
+    let mut buf = [0u8; 256];
+    let w = a.pull(&mut buf, 100).expect("syn");
+    let _ = b.take(&w.1, &buf[..w.0], Syns::Taken, 100);
+    let w = b.pull(&mut buf, 100).expect("syn-ack");
+    let _ = a.take(&w.1, &buf[..w.0], Syns::Taken, 500);
+    while let Some(w) = a.pull(&mut buf, 500) {
+        let _ = b.take(&w.1, &buf[..w.0], Syns::Taken, 500);
+    }
+    assert_eq!(a.rows[0].state, State::Established);
+    let rto = a.rows[0].rto_ms();
+    a.rows[0].set_r2(3_500);
+    let _ = a.rows[0].send(b"data").expect("send");
+    let _ = a.pull(&mut buf, 600).expect("data at 600");
+    let una_since = a.rows[0].retrans.una_since;
+    let expiry = 600 + rto;
+
+    // RTO expires before R1 (3000); lower layer defers.
+    let _ = a.prepare(expiry).expect("retransmission prepared");
+    a.deferred(expiry);
+    assert!(!a.rows[0].retrans.r1_advised);
+    let next_expiry = a.rows[0].timers.retransmit;
+
+    // Case 1: unblocked at una_since + 3100 (between R1 and R2): must advise R1
+    // and report before preparing, then defer again.
+    let r1_at = una_since + 3_100;
+    assert!(r1_at < next_expiry);
+    a.unblocked();
+    assert!(a.prepare(r1_at).is_some(), "retrans allowed before R2");
+    assert!(a.rows[0].retrans.r1_advised);
+    assert!(a.rows[0].reports.r1);
+    assert!(a.reports_owed);
+    assert!(a.advice_owed);
+    assert!(a.take_negative_advice().is_some());
+    a.deferred(r1_at);
+
+    // Case 2: unblocked at una_since + 3550 (past R2 = 3500, before next_expiry):
+    // must be suppressed (None) until next_expiry closes the row.
+    let send_at = una_since + 3_550;
+    assert!(send_at < next_expiry);
+    a.unblocked();
+    assert!(
+        a.pull(&mut buf, send_at).is_none(),
+        "M2: deferred retransmission past R2 must be suppressed"
+    );
+    assert_eq!(a.rows[0].state, State::Established);
+    let _ = a.pull(&mut buf, next_expiry);
+    assert_eq!(
+        a.rows[0].state,
+        State::Closed,
+        "timer expiry at/past R2 closes the row"
+    );
+}
+
+/// 2G M3: Every retransmission at or past R1 queues fresh negative advice
+/// (consumable via `Tcp::take_negative_advice`), while `reports.r1` fires once
+/// per stall (RFC 9293 §3.8.3 (b)/(e)).
+#[test]
+fn reg_2g_m3_r1_advice_per_retrans_report_once_and_take_advice() {
+    let mut a = make_host(1, RESETS, 130);
+    let mut b = make_host(1, RESETS, 131);
+    establish_pair(&mut a, &mut b, 0, 19017, 80, 100);
+    let _ = a.rows[0].send(b"data").expect("send");
+    let mut buf = [0u8; 256];
+    let _ = a.pull(&mut buf, 110).expect("data");
+    let una_since = a.rows[0].retrans.una_since;
+    let mut past_r1_retrans = 0u32;
+    let mut past_r1_advices = 0u32;
+    let mut r1_reports = 0u32;
+    let mut t = 111u64;
+    while t < 200_000 && a.rows[0].state != State::Closed {
+        while a.pull(&mut buf, t).is_some() {
+            let elapsed = t - una_since;
+            let got_advice = a.take_negative_advice().is_some();
+            if elapsed >= 3_000 {
+                past_r1_retrans += 1;
+                assert!(
+                    got_advice,
+                    "M3: missing negative advice on retransmission at elapsed={elapsed}"
+                );
+                past_r1_advices += 1;
+            }
+            if let fictionet_core::layer::Pulled::Up(_) = a.pull_report() {
+                r1_reports += 1;
+            }
+        }
+        t += 10;
+    }
+    assert!(
+        past_r1_retrans >= 4,
+        "expected >=4 retransmissions past R1, got {past_r1_retrans}"
+    );
+    assert_eq!(past_r1_advices, past_r1_retrans);
+    assert_eq!(
+        r1_reports, 1,
+        "M3: R1 report must fire once per stall, got {r1_reports}"
+    );
+}
+
+/// 2G M4: With Nagle off and 10 full segments outstanding (`e.segments = 10`),
+/// small writes during loss recovery are capped at `e.segments / 2 = 5`
+/// segments per RTT (RFC 5681 §4.3 `LossRecoveryOk` clause 2).
+#[test]
+fn reg_2g_m4_loss_recovery_segment_budget_nagle_off() {
+    use fictionet_layer_tcp::{Recovery, Repair};
+    let mut a = make_large_host(1, 32_768, 150);
+    let mut b = make_large_host(1, 32_768, 151);
+    establish_pair(&mut a, &mut b, 0, 19020, 80, 100);
+    let _ = a.rows[0].send(b"w").expect("warmup");
+    settle(&mut a, &mut b, 105);
+    a.rows[0].set_nagle(false);
+    a.rows[0].congestion.repair = Repair::Partial;
+    let mss = a.rows[0].agreed.send_mss as usize;
+    assert!(mss >= 1000);
+    // Open cwnd to >= 12 * mss.
+    a.rows[0].congestion.cwnd = (12 * mss) as u64;
+    // Send 10 full segments.
+    let mut buf = [0u8; 1600];
+    let _ = a.rows[0].send(&vec![b'x'; 10 * mss]).expect("send 10 mss");
+    let mut sent_init = 0usize;
+    while a.pull(&mut buf, 110).is_some() {
+        sent_init += 1;
+    }
+    assert_eq!(sent_init, 10);
+
+    // 9 duplicate ACKs -> fast recovery with budget = 10 / 2 = 5 segments/RTT.
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let wnd_raw = a.rows[0].last_rx_ack_window;
+    let dup = build_seg(
+        &peer_net,
+        80,
+        19020,
+        wire(a.rows[0].recv.next),
+        wire(a.rows[0].send.una),
+        ACK,
+        wnd_raw,
+        &[],
+    );
+    for i in 0..9u64 {
+        let _ = a.take(&peer_net, &dup, Syns::Taken, 120 + i);
+    }
+    assert_eq!(a.rows[0].congestion.recovery, Recovery::Fast);
+    assert_eq!(a.rows[0].send_cold.ep_seg_budget, 5);
+
+    // Pull fast retransmit (1st segment), then write 20 small 100-byte chunks.
+    let mut rec_segs = 0u64;
+    if a.pull(&mut buf, 130).is_some() {
+        rec_segs += 1;
+    }
+    for i in 0..20u64 {
+        let _ = a.rows[0].send(&[b's'; 100]).expect("small send");
+        while a.pull(&mut buf, 131 + i).is_some() {
+            rec_segs += 1;
+        }
+    }
+    assert_eq!(
+        rec_segs, 5,
+        "M4: recovery RTT must send at most e.segments / 2 = 5 segments, got {rec_segs}"
+    );
+}
+
+/// 2G M5: SACK retransmissions track pipe in `send_cold.sack_resent` without
+/// mutating `congestion.cwnd` (so ECN does not falsely require a CWR).
+#[test]
+fn reg_2g_m5_sack_resent_keeps_cwnd_separate_for_ecn() {
+    use fictionet_layer_tcp::{Ecn, Recovery, Sack};
+    use fictionet_proto_tcp::segment::SackBlock;
+    let mut a = make_large_host(1, 32_768, 160);
+    let mut b = make_large_host(1, 32_768, 161);
+    b.listen(0, 80, Bound::Any).expect("listen");
+    b.rows[0].set_ecn(true);
+    a.connect(
+        0,
+        Ends {
+            network: Network::V4 {
+                source: A_IP,
+                destination: B_IP,
+            },
+            local_port: 19021,
+            remote_port: 80,
+        },
+        100,
+    )
+    .expect("connect");
+    a.rows[0].set_ecn(true);
+    settle(&mut a, &mut b, 100);
+    assert_eq!(a.rows[0].agreed.ecn, Ecn::On);
+    assert_eq!(a.rows[0].agreed.sack, Sack::On);
+    let _ = a.rows[0].send(b"w").expect("warmup");
+    settle(&mut a, &mut b, 105);
+
+    let mss = a.rows[0].agreed.send_mss as usize;
+    a.rows[0].congestion.cwnd = (10 * mss) as u64;
+    let mut buf = [0u8; 1600];
+    let _ = a.rows[0].send(&vec![b'z'; 8 * mss]).expect("send 8 mss");
+    while a.pull(&mut buf, 110).is_some() {}
+
+    // 3 dupACKs with SACK for segs 3..8.
+    let una = a.rows[0].send.una;
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let wnd_raw = a.rows[0].last_rx_ack_window;
+    let mut opts = Summary::absent();
+    opts.sack[0] = SackBlock {
+        left: wire(una + 3 * mss as u64),
+        right: wire(una + 8 * mss as u64),
+    };
+    opts.sack_len = 1;
+    let out = Outgoing {
+        source_port: 80,
+        destination_port: 19021,
+        sequence: wire(a.rows[0].recv.next),
+        acknowledgment: wire(una),
+        flags: ACK,
+        window: wnd_raw,
+        urgent: 0,
+        options: opts,
+    };
+    let hlen = segment::header_len(&peer_net, &out, 0, 0).expect("hdr");
+    let mut dup = vec![0u8; hlen];
+    assert!(segment::write(&peer_net, &out, &[], hlen, &mut dup));
+    for i in 0..3u64 {
+        let _ = a.take(&peer_net, &dup, Syns::Taken, 120 + i);
+    }
+    assert_eq!(a.rows[0].congestion.recovery, Recovery::Fast);
+    let cwnd_after_dup = a.rows[0].congestion.cwnd;
+    // Fast retransmit (Resend::First) goes out: must NOT lower congestion.cwnd!
+    let _ = a.pull(&mut buf, 125).expect("fast retransmit");
+    assert_eq!(
+        a.rows[0].congestion.cwnd, cwnd_after_dup,
+        "M5: SACK retransmission must not lower congestion.cwnd"
+    );
+    assert!(
+        a.rows[0].send_cold.sack_resent > 0,
+        "M5: SACK retransmission must be tracked in send_cold.sack_resent"
+    );
+}
+
+/// 2G M6: After an RTO, a straddling segment carrying both old and new octets
+/// carries CWR and clears `cwr_owed`, while leaving IP ECT=0 (RFC 3168 §6.1.5).
+#[test]
+fn reg_2g_m6_cwr_on_straddling_segment_after_rto() {
+    use fictionet_layer_tcp::{CWR, Ecn};
+    let mut a = make_host(1, RESETS, 120);
+    let mut b = make_host(1, RESETS, 121);
+    b.listen(0, 80, Bound::Any).expect("listen");
+    b.rows[0].set_ecn(true);
+    a.connect(
+        0,
+        Ends {
+            network: Network::V4 {
+                source: A_IP,
+                destination: B_IP,
+            },
+            local_port: 19017,
+            remote_port: 80,
+        },
+        100,
+    )
+    .expect("connect");
+    a.rows[0].set_ecn(true);
+    settle(&mut a, &mut b, 100);
+    assert_eq!(a.rows[0].agreed.ecn, Ecn::On);
+
+    let _ = a.rows[0].send(&[1u8; 100]).expect("send");
+    let mut buf = [0u8; 1600];
+    let _ = a.pull(&mut buf, 110).expect("first");
+    let _ = a.rows[0].send(&[2u8; 500]).expect("send more");
+    assert!(a.pull(&mut buf, 111).is_none(), "held by Nagle");
+
+    let expiry = a.rows[0].timers.retransmit;
+    let _ = a.prepare(expiry).expect("rto prepared");
+    let plan = a.built.plan;
+    let tos = a.rows[0].tx_tos(plan.seq, plan.text, plan.flags);
+    assert_eq!(
+        tos & 3,
+        0,
+        "straddling retransmission must NOT set IP ECT (RFC 3168 §6.1.5)"
+    );
+    let len = a.built.length();
+    a.write_chosen(expiry, &mut buf[..len]);
+    let flags = buf[13];
+    assert_ne!(flags & CWR, 0, "M6: straddling RTO segment must carry CWR");
+    assert!(
+        !a.rows[0].ecn.cwr_owed,
+        "M6: cwr_owed must be cleared after straddling segment"
+    );
+}
+
+/// 2G M7: Zero-window probes must NOT carry an IP ECT codepoint (RFC 3168 MUST).
+#[test]
+fn reg_2g_m7_no_ect_on_zero_window_probe() {
+    let mut a = make_host(1, RESETS, 140);
+    let mut b = make_host(1, RESETS, 141);
+    b.listen(0, 80, Bound::Any).expect("listen");
+    b.rows[0].set_ecn(true);
+    a.connect(
+        0,
+        Ends {
+            network: Network::V4 {
+                source: A_IP,
+                destination: B_IP,
+            },
+            local_port: 19017,
+            remote_port: 80,
+        },
+        100,
+    )
+    .expect("connect");
+    a.rows[0].set_ecn(true);
+    settle(&mut a, &mut b, 100);
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let _ = a.rows[0].send(&[1u8; 100]).expect("send");
+    let mut buf = [0u8; 1600];
+    let _ = a.pull(&mut buf, 110).expect("first");
+    let zw = build_seg(
+        &peer_net,
+        80,
+        19017,
+        wire(a.rows[0].recv.next),
+        wire(a.rows[0].send.max),
+        ACK,
+        0,
+        &[],
+    );
+    let _ = a.take(&peer_net, &zw, Syns::Taken, 120);
+    let _ = a.rows[0].send(&[2u8; 100]).expect("send more");
+    assert!(a.pull(&mut buf, 121).is_none());
+    let persist = a.rows[0].timers.persist;
+    let _ = a.prepare(persist).expect("probe prepared");
+    let p = a.built.plan;
+    let tos = a.rows[0].tx_tos(p.seq, p.text, p.flags);
+    assert_eq!(tos & 3, 0, "M7: zero-window probe must have ECN bits = 00");
+}
+
+/// 2G M8: SEND with URGENT before the SYN is acknowledged sets `urgent = ISS + 1 + len`
+/// (RFC 9293 §3.8.5 MUST-62).
+#[test]
+fn reg_2g_m8_urgent_send_before_syn_acked() {
+    use fictionet_layer_tcp::URG;
+    let mut a = make_host(1, RESETS, 100);
+    let mut b = make_host(1, RESETS, 101);
+    b.listen(0, 80, Bound::Any).expect("listen");
+    a.connect(
+        0,
+        Ends {
+            network: Network::V4 {
+                source: A_IP,
+                destination: B_IP,
+            },
+            local_port: 19017,
+            remote_port: 80,
+        },
+        100,
+    )
+    .expect("connect");
+    let mut buf = [0u8; 256];
+    let w = a.pull(&mut buf, 100).expect("syn");
+    let _ = b.take(&w.1, &buf[..w.0], Syns::Taken, 100);
+    assert_eq!(a.rows[0].state, State::SynSent);
+    a.rows[0].send_data(b"abc", true).expect("send urgent");
+    let iss = a.rows[0].send.iss;
+    assert_eq!(a.rows[0].send_cold.urgent, iss + 1 + 3);
+    let w = b.pull(&mut buf, 100).expect("syn-ack");
+    let _ = a.take(&w.1, &buf[..w.0], Syns::Taken, 100);
+    let w = a.pull(&mut buf, 100).expect("data");
+    let seg = &buf[..w.0];
+    let flags = seg[13];
+    let ptr = u16::from_be_bytes([seg[18], seg[19]]);
+    assert_ne!(flags & URG, 0, "M8: URG bit must be set");
+    assert_eq!(ptr, 3, "M8: urgent pointer must be 3 (octet after 'abc')");
+}
+
+/// 2G M9: FIN-WAIT-1 entered from SYN-RECEIVED with SYN,ACK unacknowledged
+/// uses SYN R2 (180s) rather than the user's data R2 (RFC 9293 §3.8.3 MUST-23).
+#[test]
+fn reg_2g_m9_fin_wait1_syn_unacked_uses_syn_r2() {
+    let mut a = make_host(1, RESETS, 80);
+    let mut b = make_host(1, RESETS, 81);
+    b.listen(0, 80, Bound::Any).expect("listen");
+    a.connect(
+        0,
+        Ends {
+            network: Network::V4 {
+                source: A_IP,
+                destination: B_IP,
+            },
+            local_port: 19017,
+            remote_port: 80,
+        },
+        100,
+    )
+    .expect("connect");
+    let mut buf = [0u8; 256];
+    let w = a.pull(&mut buf, 100).expect("syn");
+    let _ = b.take(&w.1, &buf[..w.0], Syns::Taken, 100);
+    assert_eq!(b.rows[0].state, State::SynReceived);
+    let _ = b.pull(&mut buf, 100).expect("syn-ack");
+    b.rows[0].close().expect("close");
+    b.rows[0].set_r2(5_000);
+    let _ = b.pull(&mut buf, 100).expect("fin");
+    assert_eq!(b.rows[0].state, State::FinWait1);
+    assert_eq!(b.rows[0].send.una, b.rows[0].send.iss);
+    let mut t = 100u64;
+    while t < 180_000 {
+        while b.pull(&mut buf, t).is_some() {}
+        assert_ne!(
+            b.rows[0].state,
+            State::Closed,
+            "M9: FIN-WAIT-1 with unacked SYN closed early at t={t}"
+        );
+        t += 100;
+    }
+}
+
+/// 2G M12: RTO retransmission is exempt from sender SWS avoidance (RFC 6298 (5.4)).
+#[test]
+fn reg_2g_m12_rto_retransmission_exempt_from_sws() {
+    let mut a = make_host(1, RESETS, 110);
+    let mut b = make_host(1, RESETS, 111);
+    establish_pair(&mut a, &mut b, 0, 19017, 80, 100);
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let _ = a.rows[0].send(&[7u8; 1000]).expect("send");
+    let mut buf = [0u8; 1600];
+    let w = a.pull(&mut buf, 110).expect("data");
+    assert_eq!(w.0, 1020);
+    let wu = build_seg(
+        &peer_net,
+        80,
+        19017,
+        wire(a.rows[0].recv.next),
+        wire(a.rows[0].send.una),
+        ACK,
+        300,
+        &[],
+    );
+    let _ = a.take(&peer_net, &wu, Syns::Taken, 120);
+    let expiry = a.rows[0].timers.retransmit;
+    let got = a.pull(&mut buf, expiry);
+    assert_eq!(
+        got.map(|w| w.0),
+        Some(320),
+        "M12: RTO retransmission must go immediately at expiry despite shrunken window"
+    );
+}
+
+/// 2G R4: After SYN times out twice without timestamps (`rto = 4000`,
+/// `short_syn_timeout = true`), entering ESTABLISHED re-initializes RTO to
+/// exactly 3000 ms (RFC 6298 §5.7).
+#[test]
+fn reg_2g_r4_begin_data_reinitializes_rto_to_3000() {
+    let mut a = make_host(1, RESETS, 170);
+    let mut b = make_host(1, RESETS, 171);
+    b.listen(0, 80, Bound::Any).expect("listen");
+    a.connect(
+        0,
+        Ends {
+            network: Network::V4 {
+                source: A_IP,
+                destination: B_IP,
+            },
+            local_port: 19022,
+            remote_port: 80,
+        },
+        100,
+    )
+    .expect("connect");
+    a.rows[0].offer_timestamps = false;
+    let mut buf = [0u8; 256];
+    let _ = a.pull(&mut buf, 100).expect("syn 1");
+    let rto1 = a.rows[0].timers.retransmit;
+    let _ = a.pull(&mut buf, rto1).expect("syn 2");
+    let rto2 = a.rows[0].timers.retransmit;
+    let w = a.pull(&mut buf, rto2).expect("syn 3");
+    assert_eq!(a.rows[0].rto_ms(), 4_000);
+    let _ = b.take(&w.1, &buf[..w.0], Syns::Taken, rto2);
+    let syn_ack = b.pull(&mut buf, rto2).expect("syn-ack");
+    let _ = a.take(&syn_ack.1, &buf[..syn_ack.0], Syns::Taken, rto2 + 50);
+    assert_eq!(a.rows[0].state, State::Established);
+    assert_eq!(
+        a.rows[0].rto_ms(),
+        3_000,
+        "R4: RFC 6298 §5.7 must re-initialize RTO to 3000 ms on establishment"
+    );
+}
+
+/// 2G Bug #26: `close_row` and `listen_again` must clear `self.reopen` to
+/// `ReopenState::NONE`.
+#[test]
+fn reg_2g_bug26_reopen_cleared_on_close_and_listen_again() {
+    use fictionet_layer_tcp::ReopenState;
+    let mut a = make_host(1, RESETS, 180);
+    let mut b = make_host(1, RESETS, 181);
+    establish_pair(&mut a, &mut b, 0, 19023, 80, 100);
+    a.rows[0].reopen.from_tw = true;
+    a.rows[0].reopen.prev_max = 12345;
+    a.rows[0].close_row();
+    assert_eq!(a.rows[0].reopen.from_tw, ReopenState::NONE.from_tw);
+    assert_eq!(a.rows[0].reopen.prev_max, ReopenState::NONE.prev_max);
+    assert_eq!(
+        a.rows[0].reopen.saved.active,
+        ReopenState::NONE.saved.active
+    );
+
+    b.rows[0].reopen.from_tw = true;
+    b.rows[0].reopen.prev_max = 67890;
+    b.rows[0].listen_again();
+    assert_eq!(b.rows[0].reopen.from_tw, ReopenState::NONE.from_tw);
+    assert_eq!(b.rows[0].reopen.prev_max, ReopenState::NONE.prev_max);
+    assert_eq!(
+        b.rows[0].reopen.saved.active,
+        ReopenState::NONE.saved.active
+    );
+}
+
+/// 2G Bug #27: A deferred row with unsent data that receives a `window == 0`
+/// ACK before retry must never return `earliest() == FAR` (permanent hang).
+#[test]
+fn reg_2g_bug27_deferred_then_zero_window_ack_never_hangs() {
+    let mut a = make_host(1, RESETS, 190);
+    let mut b = make_host(1, RESETS, 191);
+    establish_pair(&mut a, &mut b, 0, 19024, 80, 100);
+    let _ = a.rows[0].send(b"hello").expect("send");
+    assert_eq!(a.rows[0].timers.wake, FAR);
+    assert!(a.prepare(200).is_some());
+    a.deferred(200);
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let zw = build_seg(
+        &peer_net,
+        80,
+        19024,
+        wire(a.rows[0].recv.next),
+        wire(a.rows[0].send.una),
+        ACK,
+        0,
+        &[],
+    );
+    let _ = a.take(&peer_net, &zw, Syns::Taken, 200);
+    assert_eq!(a.rows[0].send.window, 0);
+    let w = a.earliest();
+    assert!(
+        w > 200 && w < FAR,
+        "Bug #27: earliest() must be strictly in (200, FAR), got {w}"
+    );
+}
+
+/// 2G Item 16 (Bugs #28 & #29): `set_timestamps` and `set_ecn` must be ignored
+/// once `<SYN>` has been emitted (`SynSent` with `send.max > send.iss`) or in
+/// later states.
+#[test]
+fn reg_2g_item16_bug28_29_ts_ecn_locked_after_syn_sent() {
+    use fictionet_layer_tcp::Ecn;
+    let mut a = make_host(1, RESETS, 192);
+    a.rows[0].set_timestamps(true);
+    a.rows[0].set_ecn(true);
+    assert!(a.rows[0].offer_timestamps);
+    assert_eq!(a.rows[0].ecn.enabled, Ecn::On);
+    a.connect(
+        0,
+        Ends {
+            network: Network::V4 {
+                source: A_IP,
+                destination: B_IP,
+            },
+            local_port: 19025,
+            remote_port: 80,
+        },
+        100,
+    )
+    .expect("connect");
+    // Before SYN is emitted (`send.max == send.iss`), toggles are still allowed.
+    a.rows[0].set_timestamps(false);
+    a.rows[0].set_ecn(false);
+    assert!(!a.rows[0].offer_timestamps);
+    assert_eq!(a.rows[0].ecn.enabled, Ecn::Off);
+    // Emit SYN (`send.max > send.iss`).
+    let mut buf = [0u8; 256];
+    let _ = a.pull(&mut buf, 100).expect("syn");
+    assert!(a.rows[0].send.max > a.rows[0].send.iss);
+    // After SYN is emitted, toggling TS or ECN must be ignored.
+    a.rows[0].set_timestamps(true);
+    a.rows[0].set_ecn(true);
+    assert!(
+        !a.rows[0].offer_timestamps,
+        "Bug #28: set_timestamps must be ignored after <SYN> emitted"
+    );
+    assert_eq!(
+        a.rows[0].ecn.enabled,
+        Ecn::Off,
+        "Bug #29: set_ecn must be ignored after <SYN> emitted"
+    );
+}
+
+/// 2G Item 16 (Bugs #30 & #31): Simultaneous open in `arrive_syn_sent` must
+/// leave `send.window` and `send.max_window` unscaled, set `send.wl2`, set
+/// `recv.edge = recv.next`; `accept_syn` must initialize `send.max_window = 0`;
+/// `arrive_ack` in `SynReceived` must update `send.max_window` monotonically.
+#[test]
+fn reg_2g_item16_bug30_31_handshake_windows_and_edge() {
+    // 1. Simultaneous open (`SynSent` + peer `<SYN>` with WindowScale option):
+    let mut a = make_host(1, RESETS, 193);
+    a.connect(
+        0,
+        Ends {
+            network: Network::V4 {
+                source: A_IP,
+                destination: B_IP,
+            },
+            local_port: 19026,
+            remote_port: 80,
+        },
+        100,
+    )
+    .expect("connect");
+    let mut buf = [0u8; 256];
+    let _ = a.pull(&mut buf, 100).expect("syn");
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let peer_syn_out = Outgoing {
+        source_port: 80,
+        destination_port: 19026,
+        sequence: 7000,
+        acknowledgment: 42,
+        flags: SYN,
+        window: 4096,
+        urgent: 0,
+        options: Summary {
+            window_scale: Some(4),
+            ..Summary::absent()
+        },
+    };
+    let hlen = segment::header_len(&peer_net, &peer_syn_out, 0, 0).expect("header fits");
+    let mut peer_syn = vec![0u8; hlen];
+    assert!(segment::write(
+        &peer_net,
+        &peer_syn_out,
+        &[],
+        hlen,
+        &mut peer_syn
+    ));
+    let _ = a.take(&peer_net, &peer_syn, Syns::Taken, 110);
+    assert_eq!(a.rows[0].state, State::SynReceived);
+    assert_eq!(
+        a.rows[0].send.window, 4096,
+        "Bug #30: simultaneous-open send.window must be unscaled"
+    );
+    assert_eq!(
+        a.rows[0].send.max_window, 4096,
+        "Bug #30: simultaneous-open send.max_window must be unscaled"
+    );
+    assert_eq!(
+        a.rows[0].send.wl2,
+        CYCLE + 42,
+        "Bug #30: simultaneous-open must set send.wl2"
+    );
+    assert_eq!(
+        a.rows[0].recv.edge, a.rows[0].recv.next,
+        "Bug #31: simultaneous-open must set recv.edge = recv.next"
+    );
+    // Completing handshake with smaller scaled ACK window (e.g. 100 << 4 = 1600 < 4096)
+    // must keep max_window = 4096 (monotonic).
+    let ack = build_seg(
+        &peer_net,
+        80,
+        19026,
+        7001,
+        wire(a.rows[0].send.max),
+        ACK,
+        100,
+        &[],
+    );
+    let _ = a.take(&peer_net, &ack, Syns::Taken, 120);
+    assert_eq!(a.rows[0].state, State::Established);
+    assert_eq!(
+        a.rows[0].send.max_window, 4096,
+        "Bug #30: SynReceived ACK must not shrink send.max_window"
+    );
+
+    // 2. Passive `accept_syn`: `send.max_window` starts at 0.
+    let mut b = make_host(1, RESETS, 194);
+    b.listen(0, 80, Bound::Any).expect("listen");
+    let client_net = Network::V4 {
+        source: A_IP,
+        destination: B_IP,
+    };
+    let client_syn = build_seg(&client_net, 19027, 80, 9000, 0, SYN, 8192, &[]);
+    let _ = b.take(&client_net, &client_syn, Syns::Taken, 110);
+    assert_eq!(b.rows[0].state, State::SynReceived);
+    assert_eq!(
+        b.rows[0].send.max_window, 0,
+        "Bug #30: accept_syn must initialize send.max_window = 0"
+    );
+}
+
+/// 2G Item 16 (Bug #32): In-window `<SYN>` in a TIME-WAIT-reopened
+/// `SynReceived` row (`reopen.from_tw && reopen.saved.active`, `Opened::Active`)
+/// must restore TIME-WAIT instead of sending a challenge ACK.
+#[test]
+fn reg_2g_item16_bug32_tw_reopen_in_window_syn_restores_time_wait() {
+    let mut a = make_host(1, RESETS, 195);
+    let mut b = make_host(1, RESETS, 196);
+    establish_pair(&mut a, &mut b, 0, 19028, 80, 100);
+    // Drive `a` into TimeWait (active close).
+    a.rows[0].close().expect("a close");
+    b.rows[0].close().expect("b close");
+    settle(&mut a, &mut b, 150);
+    assert_eq!(a.rows[0].state, State::TimeWait);
+    let saved_tw_at = a.rows[0].timers.time_wait;
+    // Reopen `a` from TimeWait with a valid peer SYN (seq > rcv.nxt).
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let reopen_seq = wire(a.rows[0].recv.next).wrapping_add(100);
+    let syn1 = build_seg(&peer_net, 80, 19028, reopen_seq, 0, SYN, 4096, &[]);
+    let _ = a.take(&peer_net, &syn1, Syns::Taken, 200);
+    assert_eq!(a.rows[0].state, State::SynReceived);
+    assert!(a.rows[0].reopen.from_tw && a.rows[0].reopen.saved.active);
+    // Now deliver an in-window `<SYN>` (seq == recv.next).
+    let in_win_syn = build_seg(
+        &peer_net,
+        80,
+        19028,
+        wire(a.rows[0].recv.next),
+        0,
+        SYN,
+        4096,
+        &[],
+    );
+    let _ = a.take(&peer_net, &in_win_syn, Syns::Taken, 210);
+    assert_eq!(
+        a.rows[0].state,
+        State::TimeWait,
+        "Bug #32: in-window SYN in TW-reopened SynReceived must restore TimeWait"
+    );
+    assert_eq!(a.rows[0].timers.time_wait, saved_tw_at);
+}

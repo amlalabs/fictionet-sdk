@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Nagle
 public import FictionetLayerTcp.Groups.conn_KeepAlive
+public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_min64
@@ -60,7 +61,10 @@ def output.Conn.sendable_unsent
       usable))) || ((b || (self.send.next = self.send.una)) && (i1 >=
       self.send.max_window))
     then seq.min64 both mss
-    else ok 0#u64
+    else
+      if self.send.next < self.send.max
+      then seq.min64 both mss
+      else ok 0#u64
 
 /-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::plan_new_cold]:
     Source: 'layers/tcp/src/output.rs' -/
@@ -82,37 +86,23 @@ def output.Conn.plan_new_cold
       output.Conn.data_mss_cold coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst self
-    let text ←
-      if unsent > 0#u64
-      then
-        output.Conn.sendable_unsent coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst self unsent mss
-      else ok 0#u64
-    let fin ←
-      output.Conn.fin_goes coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst self text unsent
-    if (text > 0#u64) || fin
+    let (r, in_fast) ←
+      match self.congestion.recovery with
+      | congestion.Recovery.None => ok (congestion.Recovery.None, false)
+      | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, true)
+      | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, false)
+    if in_fast && (self.send_cold.ep_seg_sent >= self.send_cold.ep_seg_budget)
     then
-      let flags ←
-        if text > 0#u64
-        then ok (arrive.ACK ||| arrive.PSH)
-        else ok arrive.ACK
-      if fin
-      then
-        let flags1 ← lift (flags ||| arrive.FIN)
-        ok (output.Planned.Segment
-          { seq := self.send.next, text, flags := flags1 })
-      else ok (output.Planned.Segment { seq := self.send.next, text, flags })
-    else
       let b ← seq.reached self.timers.persist self.now
-      if b && (unsent > 0#u64)
+      if ((¬ (in_fast && (self.send_cold.ep_seg_sent >=
+        self.send_cold.ep_seg_budget))) && b) && (unsent > 0#u64)
       then
         let fits ←
           output.Conn.fits coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst self unsent mss
+            coreconvertAsMutESliceRunInst
+            { self with congestion := { self.congestion with recovery := r } }
+            unsent mss
         let i ← lift (arrive.ACK ||| arrive.PSH)
         if fits > 0#u64
         then
@@ -135,12 +125,119 @@ def output.Conn.plan_new_cold
           let o ←
             output.Conn.plan_ack coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst self
+              coreconvertAsMutESliceRunInst
+              { self with congestion := { self.congestion with recovery := r }
+              }
           match o with
           | none =>
             if unsent > 0#u64
             then ok output.Planned.Held
             else ok output.Planned.Nothing
           | some p => ok (output.Planned.Segment p)
+    else
+      let (s, r1, text) ←
+        if unsent > 0#u64
+        then
+          do
+          let raw ←
+            output.Conn.sendable_unsent coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst
+              { self with congestion := { self.congestion with recovery := r }
+              } unsent mss
+          let (r2, b) ←
+            match self.congestion.repair with
+            | congestion.Repair.Partial =>
+              ok (congestion.Repair.Partial, false)
+            | congestion.Repair.Sack => ok (congestion.Repair.Sack, true)
+          let (s1, i) ←
+            if in_fast && b
+            then
+              do
+              let pipe_cwnd ←
+                seq.sub0 self.congestion.cwnd self.send_cold.sack_resent
+              let pipe_win ← seq.min64 self.send.window pipe_cwnd
+              let i1 ←
+                lift (core.num.U64.saturating_add self.send.una pipe_win)
+              let pipe_room ← seq.sub0 i1 self.send.next
+              let text1 ← seq.min64 raw pipe_room
+              ok (self.send, text1)
+            else ok (self.send, raw)
+          ok (s1, r2, i)
+        else ok (self.send, self.congestion.repair, 0#u64)
+      let fin ←
+        output.Conn.fin_goes coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
+          {
+            self
+              with
+              send := s,
+              congestion :=
+                { self.congestion with recovery := r, repair := r1 }
+          } text unsent
+      if (text > 0#u64) || fin
+      then
+        let flags ←
+          if text > 0#u64
+          then ok (arrive.ACK ||| arrive.PSH)
+          else ok arrive.ACK
+        if fin
+        then
+          let flags1 ← lift (flags ||| arrive.FIN)
+          ok (output.Planned.Segment { seq := s.next, text, flags := flags1 })
+        else ok (output.Planned.Segment { seq := s.next, text, flags })
+      else
+        let b ← seq.reached self.timers.persist self.now
+        if ((¬ (in_fast && (self.send_cold.ep_seg_sent >=
+          self.send_cold.ep_seg_budget))) && b) && (unsent > 0#u64)
+        then
+          let fits ←
+            output.Conn.fits coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst
+              {
+                self
+                  with
+                  send := s,
+                  congestion :=
+                    { self.congestion with recovery := r, repair := r1 }
+              } unsent mss
+          let i ← lift (arrive.ACK ||| arrive.PSH)
+          if fits > 0#u64
+          then
+            ok (output.Planned.Segment
+              { seq := s.next, text := fits, flags := i })
+          else
+            ok (output.Planned.Segment
+              { seq := s.next, text := 1#u64, flags := i })
+        else
+          let b1 ←
+            match self.keep_alive_owed with
+            | conn.KeepAlive.No => ok false
+            | conn.KeepAlive.Owed => ok true
+          if b1 && (s.max = s.una)
+          then
+            let i ← s.next - 1#u64
+            ok (output.Planned.Segment
+              { seq := i, text := 0#u64, flags := arrive.ACK })
+          else
+            let o ←
+              output.Conn.plan_ack coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst
+                {
+                  self
+                    with
+                    send := s,
+                    congestion :=
+                      { self.congestion with recovery := r, repair := r1 }
+                }
+            match o with
+            | none =>
+              if unsent > 0#u64
+              then ok output.Planned.Held
+              else ok output.Planned.Nothing
+            | some p => ok (output.Planned.Segment p)
 
 end fictionet_layer_tcp

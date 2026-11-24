@@ -272,14 +272,16 @@ theorem offer_queue (s : Tcp M Bf Rn Rw Ow) (at' : Usize) (now : U64) o s'
         simp only [uncurry] at h
         obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
         simp only [uncurry] at h
-        obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-        simp only [uncurry] at h
-        obtain ⟨⟨_, _, _⟩, _, h⟩ := bind_ok_inv h
-        simp only [uncurry] at h
         split at h
-        · obtain ⟨_, _, h⟩ := bind_ok_inv h
-          finp
         · finp
+        · split at h
+          · simp only [lift, bind_ok] at h
+            split at h
+            · finp
+            · obtain ⟨_, _, h⟩ := bind_ok_inv h
+              finp
+          · obtain ⟨_, _, h⟩ := bind_ok_inv h
+            finp
       · have q1 := offer_reset_queue lw _ _ _ _ _ h
         exact q1 hq
     · finp
@@ -473,6 +475,7 @@ theorem tick_row_for_take_queue (s : Tcp M Bf Rn Rw Ow) (at' : Usize) (now : U64
   simp only [uncurry] at h
   obtain ⟨⟨_, _, _⟩, _, h⟩ := bind_ok_inv h
   simp only [uncurry] at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
   apply ite_ok h <;> (intro h; rw [← (Prod.mk.inj (ok_inj h)).2]; exact hq)
 
 theorem take_general_queue (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segment.Network)

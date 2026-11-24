@@ -127,7 +127,8 @@ def baseStack : Stack :=
     addrs6_len := 0#usize
     gateway6 := 0#u128
     link := baseLink
-    ip := baseIp }
+    ip := baseIp
+    negative_advice_count := 0#u64 }
 
 /-- Stack with 1 pending `OwedUp` notice (e.g. DAD completion report). -/
 def stackWithOwedUp : Stack :=

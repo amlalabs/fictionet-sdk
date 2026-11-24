@@ -32,7 +32,11 @@ def conn.SendCold.EMPTY : conn.SendCold :=
     room := 0#u64,
     prev_loss_start := 0#u64,
     prev_loss_end := 0#u64,
-    loss_flight := 0#u64
+    loss_flight := 0#u64,
+    sack_resent := 0#u64,
+    ep_seg_budget := 0#u64,
+    ep_seg_sent := 0#u64,
+    ep_round_end := 0#u64
   }
 
 end fictionet_layer_tcp

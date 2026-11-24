@@ -226,6 +226,9 @@ pub struct Stack {
     gateway6: u128,
     link: Link<LinkArrays>,
     ip: Ip<IpArena>,
+    /// Count of RFC 9293 §3.8.3 (b) / RFC 1122 §3.4 `ADVISE_DELIVPROB` negative
+    /// delivery-problem notices consumed from TCP.
+    negative_advice_count: u64,
 }
 
 /// Delivers one upward link notice to `ip` and returns whether IP handled it
@@ -266,6 +269,7 @@ impl Stack {
             link_due: u64::MAX,
             config_gen: 1,
             generation: 0,
+            negative_advice_count: 0,
             sources: (0, 0),
             sizes: (0, 0),
             addrs6: [NO_CIDR6; IFACE_MAX_ADDR_COUNT],
@@ -291,6 +295,14 @@ impl Stack {
     #[inline]
     pub const fn last_now(&self) -> u64 {
         self.last_now
+    }
+
+    /// Number of negative delivery-problem notices (`ADVISE_DELIVPROB`, RFC
+    /// 9293 §3.8.3 (b)) consumed from TCP.
+    #[must_use]
+    #[inline]
+    pub const fn negative_advice_count(&self) -> u64 {
+        self.negative_advice_count
     }
 
     /// Returns `max(raw_now_ms, self.last_now)` without mutating the clock.

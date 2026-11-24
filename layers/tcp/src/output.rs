@@ -126,6 +126,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         let half = bracket & (2 * both >= s.max_window);
         if full | all | half {
             min64(both, mss)
+        } else if s.next < s.max {
+            min64(both, mss)
         } else {
             0
         }
@@ -392,27 +394,39 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return self.plan_ecn_hold(unsent);
         }
         let mss = self.data_mss_cold();
-        let text = if unsent > 0 {
-            self.sendable_unsent(unsent, mss)
-        } else {
-            0
-        };
-        let fin = self.fin_goes(text, unsent);
-        if (text > 0) | fin {
-            let mut flags = ACK;
-            if text > 0 {
-                flags |= PSH;
+        let in_fast = matches!(self.congestion.recovery, congestion::Recovery::Fast);
+        let ep_capped = in_fast & (self.send_cold.ep_seg_sent >= self.send_cold.ep_seg_budget);
+        if !ep_capped {
+            let text = if unsent > 0 {
+                let raw = self.sendable_unsent(unsent, mss);
+                if in_fast & matches!(self.congestion.repair, Repair::Sack) {
+                    let pipe_cwnd = sub0(self.congestion.cwnd, self.send_cold.sack_resent);
+                    let pipe_win = min64(self.send.window, pipe_cwnd);
+                    let pipe_room = sub0(self.send.una.saturating_add(pipe_win), self.send.next);
+                    min64(raw, pipe_room)
+                } else {
+                    raw
+                }
+            } else {
+                0
+            };
+            let fin = self.fin_goes(text, unsent);
+            if (text > 0) | fin {
+                let mut flags = ACK;
+                if text > 0 {
+                    flags |= PSH;
+                }
+                if fin {
+                    flags |= FIN;
+                }
+                return Planned::Segment(Plan {
+                    flags,
+                    seq: self.send.next,
+                    text,
+                });
             }
-            if fin {
-                flags |= FIN;
-            }
-            return Planned::Segment(Plan {
-                flags,
-                seq: self.send.next,
-                text,
-            });
         }
-        if reached(self.timers.persist, self.now) & (unsent > 0) {
+        if !ep_capped & reached(self.timers.persist, self.now) & (unsent > 0) {
             let fits = self.fits(unsent, mss);
             return Planned::Segment(Plan {
                 flags: ACK | PSH,
@@ -562,14 +576,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         self.send_cold.rxt = start + text;
         if matches!(self.congestion.repair, Repair::Sack) {
-            self.congestion.cwnd = sub0(self.congestion.cwnd, text);
+            self.send_cold.sack_resent = self.send_cold.sack_resent.saturating_add(text);
         }
         if matches!(self.resend, Resend::First) {
             self.resend = Resend::No;
             return;
         }
         self.send_cold.room = sub0(self.send_cold.room, text);
-        if self.send_cold.room < self.congestion.mss {
+        if (self.send_cold.room < self.congestion.mss)
+            | (self.send_cold.ep_seg_sent.saturating_add(1) >= self.send_cold.ep_seg_budget)
+        {
             self.resend = Resend::No;
         }
     }
@@ -697,7 +713,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             }
             if self.ecn.cwr_owed
                 & (plan.text > 0)
-                & (plan.seq >= self.send.max)
+                & (plan.seq.saturating_add(plan.text) > self.send.max)
                 & (self.send.window > 0)
             {
                 flags |= CWR;
@@ -860,20 +876,29 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
     }
 
-    /// Cold post-send housekeeping (ECN CWR clear), outlined off the bulk fast
-    /// path.
+    /// Cold post-send housekeeping (ECN CWR clear, recovery episode segment
+    /// accounting, prev-loss window tracking), outlined off the bulk fast path.
     #[cold]
     #[inline(never)]
-    const fn sent_cold(&mut self, plan: &Plan, prev_max: u64) {
+    const fn sent_cold(&mut self, plan: &Plan, prev_max: u64, end: u64, now: u64) {
+        if self.send.window == 0 {
+            self.sent_zwp(plan, end, now);
+        }
         if self.ecn.cwr_owed
             & matches!(self.agreed.ecn, Ecn::On)
             & (plan.flags & SYN == 0)
             & (plan.text > 0)
-            & (plan.seq >= prev_max)
+            & (plan.seq.saturating_add(plan.text) > prev_max)
             & (self.send.window > 0)
         {
             self.ecn.cwr_owed = false;
             self.refresh_cold_mask();
+        }
+        if matches!(self.congestion.recovery, congestion::Recovery::Fast) & (end > plan.seq) {
+            self.send_cold.ep_seg_sent = self.send_cold.ep_seg_sent.saturating_add(1);
+            if end > self.send_cold.ep_round_end {
+                self.send_cold.ep_round_end = end;
+            }
         }
         if (self.send_cold.prev_loss_end != 0)
             & !matches!(self.congestion.recovery, congestion::Recovery::Fast)
@@ -881,6 +906,29 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             & (self.send.max > self.send_cold.prev_loss_end)
         {
             self.send_cold.prev_loss_end = self.send.max;
+        }
+    }
+
+    /// Cold post-send zero-window probe accounting (RFC 9293 §3.8.6.1 MUST-37):
+    /// tracks `probe_since` (first unanswered transmission covering SND.UNA
+    /// after the last zero-window ACK) and `probe_answered`/`probe_seen`
+    /// unconditionally regardless of `idle_on()`.
+    #[cold]
+    #[inline(never)]
+    const fn sent_zwp(&mut self, plan: &Plan, end: u64, now: u64) {
+        if (plan.flags & SYN) != 0 {
+            return;
+        }
+        if (end > plan.seq)
+            & (plan.seq <= self.send.una)
+            & (end > self.send.una)
+            & (self.retrans.probe_since == FAR)
+        {
+            self.retrans.probe_since = now;
+        }
+        if plan.text > 0 {
+            self.probe_answered = Answered::No;
+            self.retrans.probe_seen = true;
         }
     }
 
@@ -955,7 +1003,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             let rto = self.rto_ms();
             if plan.text > 0 {
                 if (self.cold_mask & COLD_TX) != 0 {
-                    self.sent_cold(plan, prev_max);
+                    self.sent_cold(plan, prev_max, end, now);
                 }
                 if sub0(now, self.last_send) > rto {
                     self.sent_idle_restart(now - self.last_send, rto);
@@ -972,6 +1020,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 self.timers.retransmit = now.saturating_add(rto);
                 timer_changed = true;
             }
+        }
+        if (syn_fin != 0) && (plan.text == 0) && ((self.cold_mask & COLD_TX) != 0) {
+            self.sent_cold(plan, prev_max, end, now);
         }
         let unsent = self.unsent();
         if (unsent == 0) | (self.send.next != self.send.una) {
@@ -1097,17 +1148,28 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// timer hold, backs off the RTO, and lowers cwnd to 1 SMSS.
     #[cold]
     #[inline(never)]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "single cold RTO handler keeping R1/R2, ECN, SACK, CC, and backoff together"
+    )]
     fn retransmit_timeout(&mut self, now: u64) {
-        let syn = matches!(self.state, State::SynSent | State::SynReceived);
-        let elapsed = sub0(now, self.retrans.una_since);
+        let syn = self.send.una == self.send.iss;
+        let zwp = !syn & (self.send.window == 0);
+        let since = if zwp {
+            self.retrans.probe_since
+        } else {
+            self.retrans.una_since
+        };
+        let has_since = since < FAR;
+        let elapsed = sub0(now, since);
         let r2 = if syn {
             self.retrans.r2_syn_ms
         } else {
             self.retrans.r2_ms
         };
         let answered = self.probe_answered;
-        let zwp_answered = (self.send.window == 0) & matches!(answered, Answered::Yes) & !syn;
-        if (r2 < FAR) & (elapsed >= r2) & !zwp_answered {
+        let zwp_answered = zwp & matches!(answered, Answered::Yes);
+        if has_since & (r2 < FAR) & (elapsed >= r2) & !zwp_answered {
             self.reports.close = CloseReport::Aborted;
             self.reports.pending = true;
             self.send.buffer.clear();
@@ -1117,13 +1179,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.close_row();
             return;
         }
-        if !self.retrans.r1_advised & (elapsed >= self.retrans.r1_ms) & !zwp_answered {
-            self.retrans.r1_advised = true;
+        if has_since & (elapsed >= self.retrans.r1_ms) & !zwp_answered {
             self.retrans.negative_advice_owed = true;
-            let enabled = self.reports.enabled;
-            if matches!(enabled, crate::conn::ReportSwitch::On) {
-                self.reports.r1 = true;
-                self.reports.pending = true;
+            if !self.retrans.r1_advised {
+                self.retrans.r1_advised = true;
+                let enabled = self.reports.enabled;
+                if matches!(enabled, crate::conn::ReportSwitch::On) {
+                    self.reports.r1 = true;
+                    self.reports.pending = true;
+                }
             }
         }
         self.sacked.clear();
@@ -1138,7 +1202,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             let span = max64(self.send_cold.loss_flight, 1);
             self.send_cold.prev_loss_end = self.send.max.saturating_add(span);
         }
-        self.refresh_cold_mask();
+        self.send_cold.sack_resent = 0;
+        self.send_cold.ep_seg_budget = 0;
+        self.send_cold.ep_seg_sent = 0;
+        self.send_cold.ep_round_end = 0;
         let flight = congestion::flight(self.send.una, self.send.max);
         let algo = self.cc.algorithm;
         match algo {
@@ -1156,6 +1223,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 self.cc.cubic = cb;
             }
         }
+        self.refresh_cold_mask();
         self.rtt = Estimator::expire(&self.rtt_config, self.rtt, syn);
         self.send.next = if syn { self.send.iss } else { self.send.una };
         self.resend = Resend::No;

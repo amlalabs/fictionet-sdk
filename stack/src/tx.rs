@@ -8,7 +8,7 @@
 //! into the facade's device-token loop with zero overhead.
 
 use fictionet_core::Address;
-use fictionet_core::layer::{Layer, Sending, Takes};
+use fictionet_core::layer::{Layer, Rows, Sending, Takes};
 use fictionet_interface_datagrams::{IpSend, SendRefusal};
 use fictionet_interface_packets::Frame;
 use fictionet_layer_link::Medium as LinkMedium;
@@ -321,6 +321,22 @@ impl Stack {
         }
     }
 
+    /// Drains any pending negative delivery-problem advice (`ADVISE_DELIVPROB`,
+    /// RFC 9293 §3.8.3 (b)) queued by TCP into the stack's IP/link layer hook.
+    #[cold]
+    #[inline(never)]
+    pub fn drain_tcp_advice<M: TcpMemory>(&mut self, tcp: &mut Tcp<M>) {
+        let mut limit = tcp.rows.count().saturating_add(1);
+        while limit > 0 {
+            if tcp.take_negative_advice().is_some() {
+                self.negative_advice_count = self.negative_advice_count.saturating_add(1);
+                limit -= 1;
+            } else {
+                limit = 0;
+            }
+        }
+    }
+
     /// Prepares one TCP segment on a bare IP medium (single straight-line step).
     #[allow(
         clippy::inline_always,
@@ -364,6 +380,9 @@ impl Stack {
         if plan.hdr_len <= plan.total && plan.total <= out.len() {
             tcp.emit(now, &mut out[plan.hdr_len..plan.total]);
             self.ip.wrap(now, &plan.request, &mut out[..plan.total]);
+        }
+        if tcp.advice_owed {
+            self.drain_tcp_advice(tcp);
         }
     }
 
@@ -470,6 +489,9 @@ impl Stack {
             if total < out.len() {
                 out[total..].fill(0);
             }
+        }
+        if tcp.advice_owed {
+            self.drain_tcp_advice(tcp);
         }
     }
 

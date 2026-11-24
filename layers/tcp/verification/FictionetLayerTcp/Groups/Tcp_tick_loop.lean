@@ -32,22 +32,23 @@ def Tcp.tick_loop
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (t : Clause0_Rows)
-  (b : Bool) (now : Std.U64) (count : Std.Usize) («at» : Std.Usize) :
-  Result (Clause0_Rows × Bool)
+  (b : Bool) (b1 : Bool) (now : Std.U64) (count : Std.Usize)
+  («at» : Std.Usize) :
+  Result (Clause0_Rows × Bool × Bool)
   := do
   if «at» < count
   then
     let (o, row_mut_back) ←
       memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut t
         «at»
-    let (t1, reported) ←
+    let (t1, reported, advised) ←
       match o with
       | none => let t2 := row_mut_back none
-                ok (t2, false)
+                ok (t2, false, false)
       | some row =>
         do
-        let b1 ← seq.reached row.timers.wake now
-        if b1
+        let b2 ← seq.reached row.timers.wake now
+        if b2
         then
           let row1 ←
             output.Conn.tick
@@ -56,15 +57,15 @@ def Tcp.tick_loop
               memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
               memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row now
           let t2 := row_mut_back (some row1)
-          ok (t2, row1.reports.pending)
+          ok (t2, row1.reports.pending, row1.retrans.negative_advice_owed)
         else
-          let b2 ←
+          let b3 ←
             conn.Conn.time_wait_due
               memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
               memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
               memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
               memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row now
-          if b2
+          if b3
           then
             let row1 ←
               output.Conn.tick
@@ -73,15 +74,18 @@ def Tcp.tick_loop
                 memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
                 memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row now
             let t2 := row_mut_back (some row1)
-            ok (t2, row1.reports.pending)
+            ok (t2, row1.reports.pending, row1.retrans.negative_advice_owed)
           else let t2 := row_mut_back o
-               ok (t2, false)
-    let b1 ← if reported
+               ok (t2, false, false)
+    let b2 ← if reported
                then ok true
                else ok b
+    let b3 ← if advised
+               then ok true
+               else ok b1
     let at1 ← «at» + 1#usize
-    Tcp.tick_loop memoryMemoryInst t1 b1 now count at1
-  else ok (t, b)
+    Tcp.tick_loop memoryMemoryInst t1 b2 b3 now count at1
+  else ok (t, b, b1)
 partial_fixpoint
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::tick]:
@@ -98,9 +102,9 @@ def Tcp.tick
   let (now1, self1) ← Tcp.step_clock memoryMemoryInst self now
   let count ←
     memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count self1.rows
-  let (t, b) ←
-    Tcp.tick_loop memoryMemoryInst self1.rows self1.reports_owed now1 count
-      0#usize
-  ok { self1 with rows := t, reports_owed := b }
+  let (t, b, b1) ←
+    Tcp.tick_loop memoryMemoryInst self1.rows self1.reports_owed
+      self1.advice_owed now1 count 0#usize
+  ok { self1 with rows := t, reports_owed := b, advice_owed := b1 }
 
 end fictionet_layer_tcp

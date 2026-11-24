@@ -1431,8 +1431,161 @@ theorem stalled_since_partial_ack_neg :
   rcases (show k = 4 by omega) with rfl
   cases hneg
 
+/-! ## 2G R2: `rtoStep` ECN-Pacing No-Backoff Witnesses (RFC 6298 §5.5 / RFC 3168 §6.1.2) -/
+
+def r2PacingPosTr : List (Entry Unit) :=
+  [.sent openSyn (sMore),
+   .received peerSynAck (rMore),
+   .sent synAckAck (sMore),
+   .timerExpired 5000]
+
+def r2Data : Tx := mkTx 100 1001 5001 fAck [0x41]
+
+def r2OutstandingTr : List (Entry Unit) :=
+  [.sent openSyn (sMore),
+   .received peerSynAck (rMore),
+   .sent synAckAck (sMore),
+   .sent r2Data (sMore),
+   .timerExpired 5000]
+
+/-- **2G R2 Positive:** When nothing is outstanding (`earliestOutstanding = none`),
+an RFC 3168 §6.1.2 pacing `.timerExpired` leaves RTO and `backoffs` unchanged. -/
+theorem r2_rto_step_ecn_pacing_pos :
+    earliestOutstanding agreed (proj (r2PacingPosTr.take 3)) = none ∧
+    (rtoAfter rtoStd agreed r2PacingPosTr).rto = 1000 ∧
+    (rtoAfter rtoStd agreed r2PacingPosTr).backoffs = 0 := by
+  refine ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
+
+/-- **2G R2 Negative (contrast):** When data is outstanding (`earliestOutstanding = some 1001`),
+`.timerExpired` still backs off RTO (`1000 → 2000`) and increments `backoffs` (`0 → 1`). -/
+theorem r2_rto_step_outstanding_neg :
+    earliestOutstanding agreed (proj (r2OutstandingTr.take 4)) = some 1001 ∧
+    (rtoAfter rtoStd agreed r2OutstandingTr).rto = 2000 ∧
+    (rtoAfter rtoStd agreed r2OutstandingTr).backoffs = 1 ∧
+    (rtoAfter rtoStd agreed r2OutstandingTr).rto ≠ 1000 := by
+  refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
+
+/-! ## 2G M3: `R1Ok` Split Witnesses (RFC 9293 §3.8.3 (b)/(e)) -/
+
+def ecfgM3 : EndpointConfig :=
+  { ecfg with r1 := .elapsed 3000, r2 := some (.elapsed 20000) }
+
+def m3Data : Tx := mkTx 100 1001 5001 fAck [0x41]
+def m3Retx1 : Tx := mkTx 3100 1001 5001 fAck [0x41]
+def m3Retx2 : Tx := mkTx 7100 1001 5001 fAck [0x41]
+
+def m3PosTr : List (Entry Unit) :=
+  [.sent openSyn (sMore),                   -- 0
+   .received peerSynAck (rMore),            -- 1
+   .sent synAckAck (sMore),                 -- 2
+   .sent m3Data (sMore),                    -- 3
+   .negativeAdvice 3100,                    -- 4
+   .report 3100 .excessiveRetransmission,   -- 5
+   .sent m3Retx1 (sMore),                   -- 6
+   .negativeAdvice 7100,                    -- 7
+   .sent m3Retx2 (sMore)]                   -- 8
+
+def m3NegNoAdviceTr : List (Entry Unit) :=
+  [.sent openSyn (sMore),                   -- 0
+   .received peerSynAck (rMore),            -- 1
+   .sent synAckAck (sMore),                 -- 2
+   .sent m3Data (sMore),                    -- 3
+   .negativeAdvice 3100,                    -- 4
+   .report 3100 .excessiveRetransmission,   -- 5
+   .sent m3Retx1 (sMore),                   -- 6
+   .sent m3Retx2 (sMore)]                   -- 7 (missing second negativeAdvice)
+
+def m3NegNoReportTr : List (Entry Unit) :=
+  [.sent openSyn (sMore),                   -- 0
+   .received peerSynAck (rMore),            -- 1
+   .sent synAckAck (sMore),                 -- 2
+   .sent m3Data (sMore),                    -- 3
+   .negativeAdvice 3100,                    -- 4
+   .sent m3Retx1 (sMore)]                   -- 5 (missing report)
+
+/-- **2G M3 Positive:** Two consecutive retransmissions past R1 in the same stall,
+each preceded by fresh `.negativeAdvice` and sharing a single `.report _ .excessiveRetransmission`
+from the start of the stall, satisfy the split `R1Ok`. -/
+theorem m3_r1_split_pos : R1Ok ecfgM3 agreed m3PosTr := by
+  intro i j x m z n y hij hx hz hsx hox hsz hoz hreach _ hmid
+  have hltj : j < 9 := (List.getElem?_eq_some_iff.1 hz).1
+  rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 by omega) with
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    (try (exfalso; omega)) <;>
+    (dsimp only [m3PosTr, List.getElem?_cons_zero, List.getElem?_cons_succ] at hz; cases hz)
+  · obtain ⟨k, hk, _⟩ := inRange32_some hoz
+    have : synAckAck.seg.segLen = 0 := rfl; omega
+  · obtain ⟨k, hk, rfl⟩ := inRange32_some hoz
+    have hlen : m3Data.seg.segLen = 1 := rfl
+    obtain rfl : k = 0 := by omega
+    exact absurd hreach (by decide +kernel)
+  · obtain ⟨k, hk, rfl⟩ := inRange32_some hoz
+    have hlen : m3Retx1.seg.segLen = 1 := rfl
+    obtain rfl : k = 0 := by omega
+    have hi3 : i = 3 := by
+      rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 by omega) with
+        rfl | rfl | rfl | rfl | rfl | rfl <;>
+        (dsimp only [m3PosTr, List.getElem?_cons_zero, List.getElem?_cons_succ] at hx; try cases hx)
+      · exact absurd hox (by decide +kernel)
+      · exact absurd hox (by decide +kernel)
+      · rfl
+    subst hi3
+    refine ⟨⟨4, 3100, by omega, by omega, rfl⟩, fun _ => ⟨5, 3100, ?_, rfl⟩⟩
+    refine ⟨by omega, fun l hl1 hl2 => ?_, fun l r mr hl1 hl2 hr => ?_⟩
+    · rcases (show l = 5 ∨ l = 6 by omega) with rfl | rfl <;> decide +kernel
+    · rcases (show l = 5 by omega) with rfl; cases hr
+  · obtain ⟨k, hk, rfl⟩ := inRange32_some hoz
+    have hlen : m3Retx2.seg.segLen = 1 := rfl
+    obtain rfl : k = 0 := by omega
+    have hi6 : i = 6 := by
+      rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 by omega) with
+        rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+        (dsimp only [m3PosTr, List.getElem?_cons_zero, List.getElem?_cons_succ] at hx; try cases hx)
+      · exact absurd hox (by decide +kernel)
+      · exact absurd hox (by decide +kernel)
+      · exfalso
+        have h6 := hmid 6 (by omega) (by omega) m3Retx1 sMore rfl (by decide +kernel)
+        exact absurd h6 (by decide +kernel)
+      · rfl
+    subst hi6
+    refine ⟨⟨7, 7100, by omega, by omega, rfl⟩, fun _ => ⟨5, 3100, ?_, rfl⟩⟩
+    refine ⟨by omega, fun l hl1 hl2 => ?_, fun l r mr hl1 hl2 hr => ?_⟩
+    · rcases (show l = 5 ∨ l = 6 ∨ l = 7 ∨ l = 8 by omega) with rfl | rfl | rfl | rfl <;>
+        decide +kernel
+    · rcases (show l = 5 ∨ l = 6 ∨ l = 7 by omega) with rfl | rfl | rfl <;> cases hr
+
+/-- **2G M3 Negative (a):** Omitting the second `.negativeAdvice` before `m3Retx2`
+violates `R1Ok` (RFC 9293 §3.8.3 (b) still requires per-retransmission advice). -/
+theorem m3_r1_split_neg_no_second_advice : ¬ R1Ok ecfgM3 agreed m3NegNoAdviceTr := by
+  intro h
+  obtain ⟨k, t, hki, hkj, hneg⟩ :=
+    (h 6 7 m3Retx1 sMore m3Retx2 sMore 1001 (by omega) rfl rfl
+      (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+      (by decide +kernel) (by decide +kernel)
+      (fun k hk1 hk2 => by omega)).1
+  omega
+
+/-- **2G M3 Negative (b):** Omitting `.report _ .excessiveRetransmission` entirely
+when `reportsOn = true` violates `R1Ok`. -/
+theorem m3_r1_split_neg_no_report : ¬ R1Ok ecfgM3 agreed m3NegNoReportTr := by
+  intro h
+  obtain ⟨k, t, hstall, hrep⟩ :=
+    (h 3 5 m3Data sMore m3Retx1 sMore 1001 (by omega) rfl rfl
+      (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+      (by decide +kernel) (by decide +kernel)
+      (fun k hk1 hk2 w o hk => by
+        rcases (show k = 4 by omega) with rfl; cases hk)).2 (by decide +kernel)
+  have hlt : k < 5 := hstall.1
+  rcases (show k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 by omega) with
+    rfl | rfl | rfl | rfl | rfl <;> cases hrep
+
 /-! ## Axiom Verification -/
 
+#print axioms r2_rto_step_ecn_pacing_pos
+#print axioms r2_rto_step_outstanding_neg
+#print axioms m3_r1_split_pos
+#print axioms m3_r1_split_neg_no_second_advice
+#print axioms m3_r1_split_neg_no_report
 #print axioms stalled_since_partial_ack_pos
 #print axioms stalled_since_partial_ack_neg
 

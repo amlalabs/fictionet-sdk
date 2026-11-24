@@ -21,7 +21,7 @@ public import FictionetLayerTcp.Groups.arrive_ECE
 public import FictionetLayerTcp.Groups.arrive_CWR
 public import FictionetLayerTcp.Groups.arrive_Reply
 public import FictionetLayerTcp.Groups.arrive_seg_of
-public import FictionetLayerTcp.Groups.seq_CYCLE
+public import FictionetLayerTcp.Groups.seq_HALF
 public import FictionetLayerTcp.Groups.seq_wire
 public import FictionetLayerTcp.Groups.ring_Ring_room
 public import FictionetLayerTcp.Groups.conn_Conn_receive_window
@@ -76,10 +76,10 @@ def Tcp.tick_row_for_take
   let (o, row_mut_back) ←
     memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut 
       self.rows «at»
-  let (t, expired_closed, expired_reported) ←
+  let (t, expired_closed, expired_reported, expired_advised) ←
     match o with
     | none => let t1 := row_mut_back none
-              ok (t1, false, false)
+              ok (t1, false, false, false)
     | some row =>
       do
       let i ← if now > row.now
@@ -139,10 +139,15 @@ def Tcp.tick_row_for_take
         | conn.State.TimeWait =>
           let t2 := row_mut_back (some row1)
           ok (t2, false)
-      ok (t1, b1, row1.reports.pending)
-  if expired_reported
-  then ok (expired_closed, { self with rows := t, reports_owed := true })
-  else ok (expired_closed, { self with rows := t })
+      ok (t1, b1, row1.reports.pending, row1.retrans.negative_advice_owed)
+  let b ← if expired_reported
+            then ok true
+            else ok self.reports_owed
+  if expired_advised
+  then
+    ok (expired_closed,
+      { self with rows := t, reports_owed := b, advice_owed := true })
+  else ok (expired_closed, { self with rows := t, reports_owed := b })
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::take_general]:
     Source: 'layers/tcp/src/lib.rs' -/
@@ -593,8 +598,9 @@ def Tcp.take
             | conn.Idle.Off => ok (conn.Idle.Off, true)
             | conn.Idle.On => ok (conn.Idle.On, false)
           let b3 ← seq.reached row.timers.wake now1
-          if ((((((i15 <= row.tx_max_len) && b) && (seq_wire = i16)) &&
-            (row.recv.early.len = 0#usize)) && b1) && b2) && (¬ b3)
+          if ((((((((i15 <= row.tx_max_len) && b) && (seq_wire = i16)) &&
+            (row.recv.early.len = 0#usize)) && b1) && b2) && (row.send.window >
+            0#u64)) && (window > 0#u16)) && (¬ b3)
           then
             let (opt_ok, opt_sum, stamps) ←
               if data_offset = 8#usize

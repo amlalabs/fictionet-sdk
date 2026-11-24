@@ -1385,6 +1385,9 @@ def awaitingSynAck (a : Agreed) (p : List Event) : Bool :=
   implementation is using an RTO less than 3 seconds, the RTO MUST be
   re-initialized to 3 seconds when data transmission begins (i.e., after
   the three-way handshake completes)." -/
+-- REVIEW(claude): NEEDS FURTHER REVIEW — RFC 6298 §5.5 backoff applies only when
+-- data is outstanding (`earliestOutstanding.isSome`); RFC 3168 §6.1.2 ECN pacing
+-- timer expiry with nothing outstanding releases the hold without doubling RTO.
 def rtoStep (p : RtoProfile) (a : Agreed) (st : RtoState) (pe : List (Entry Message) × Entry Message) : RtoState :=
   let st1 : RtoState := match pe.2 with
     | .rtt _ r =>
@@ -1395,10 +1398,12 @@ def rtoStep (p : RtoProfile) (a : Agreed) (st : RtoState) (pe : List (Entry Mess
       { st with estimate := some (s, var), rto := p.bound (s + max p.granularity (4 * var)), backoffs := 0 }
     | .rttCleared _ => { st with estimate := none }
     | .timerExpired _ =>
-      { st with
-        rto := (match p.cap with | none => 2 * st.rto | some c => min c (2 * st.rto))
-        backoffs := st.backoffs + 1
-        shortSyn := st.shortSyn || (awaitingSynAck a (proj pe.1) && decide (st.rto < 3000)) }
+      if (earliestOutstanding a (proj pe.1)).isSome then
+        { st with
+          rto := (match p.cap with | none => 2 * st.rto | some c => min c (2 * st.rto))
+          backoffs := st.backoffs + 1
+          shortSyn := st.shortSyn || (awaitingSynAck a (proj pe.1) && decide (st.rto < 3000)) }
+      else st
     | _ => st
   if st1.shortSyn && established a (proj (pe.1 ++ [pe.2])) && !established a (proj pe.1) then
     { st1 with rto := 3000, shortSyn := false }
@@ -2541,20 +2546,44 @@ def probesAnswered (a : Agreed) (p : List Event) : Bool :=
       | .received r => r.seg.header.flags.ack && r.d.action == .process
       | _ => false
 
+-- REVIEW(claude): NEEDS FURTHER REVIEW — Souvik-approved split of R1Ok:
+-- RFC 9293 §3.8.3 (b) requires negative advice on every retransmission at or past R1,
+-- while §3.8.3 (e) ("inform the application of the delivery problem ... when R1 is
+-- reached and before R2 (SHLD-9)") requires one excessive-retransmission report per
+-- stall (matching `DeliveryReportOk`).
+/-- Index `k < j` belongs to the same uninterrupted retransmission stall of
+position `y` as index `j`: `y` remained continuously outstanding with unchanged
+`SND.UNA` from `k` through `j`, and no processed zero-window ACK reset the
+probe stall between `k` and `j`. -/
+def sameStall (a : Agreed) (tr : List (Entry Message)) (y : UInt32) (k j : Nat) : Prop :=
+  k < j ∧
+  (∀ l, k ≤ l → l ≤ j →
+    outstanding (sndState a (proj (tr.take l))) y = true ∧
+    (sndState a (proj (tr.take l))).una = (sndState a (proj (tr.take j))).una) ∧
+  (∀ l r m, k ≤ l → l < j → tr[l]? = some (.received r m) →
+    r.seg.header.flags.ack = true → r.d.action = .process →
+    (match peerAckWindow a (proj (tr.take l)) with | some (_, 0) => False | _ => True) ∧
+    (match peerAckWindow a (proj (tr.take (l + 1))) with | some (_, 0) => False | _ => True))
+
 /-- RFC 9293 §3.8.3: "The following procedure MUST be used to handle
 excessive retransmissions of data segments (MUST-20): ... (b) When the
 number of transmissions of the same segment reaches or exceeds threshold
 R1, pass negative advice (see Section 3.3.1.4 of [19]) to the IP layer, to
-trigger dead-gateway diagnosis." "SYN retransmissions MUST be handled in
-the general way just described for data retransmissions, including
-notification of the application layer" (RFC 9293 §3.8.3). RFC 9293 §3.9.1.8: "the conditions that are
-reported asynchronously to the application MUST include: ... Excessive
-retransmissions (see Section 3.8.3)" (MUST-47). RFC 9293 §3.8.6.1 (MUST-37):
-answered zero-window probes do not represent delivery failure.
+trigger dead-gateway diagnosis." "(e) TCP implementations SHOULD inform the
+application of the delivery problem (unless such information has been disabled
+by the application; see the "Asynchronous Reports" section (Section 3.9.1.8)),
+when R1 is reached and before R2 (SHLD-9)." "SYN retransmissions MUST be
+handled in the general way just described for data retransmissions, including
+notification of the application layer" (RFC 9293 §3.8.3). RFC 9293 §3.9.1.8:
+"the conditions that are reported asynchronously to the application MUST
+include: ... Excessive retransmissions (see Section 3.8.3)" (MUST-47). RFC
+9293 §3.8.6.1 (MUST-37): answered zero-window probes do not represent delivery
+failure.
 
-Once R1 is reached for a segment (not answered zero-window probes), before it
-is transmitted again, negative advice has gone to IP and, unless the
-application disabled reports, the application was told. -/
+Once R1 is reached for a segment (not answered zero-window probes), before each
+subsequent transmission negative advice has gone to IP, and (unless the
+application disabled reports) the application has been informed at least once
+during the current stall. -/
 def R1Ok (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Prop :=
   ∀ i j x m z n y, i < j → tr[i]? = some (.sent x m) → tr[j]? = some (.sent z n) →
     streamSend a (proj (tr.take i)) x.seg = true → occupies x.seg y = true →
@@ -2565,7 +2594,7 @@ def R1Ok (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Prop 
       streamSend a (proj (tr.take k)) w.seg = true → occupies w.seg y = false) →
     (∃ k t, i < k ∧ k < j ∧ tr[k]? = some (.negativeAdvice t)) ∧
     (reportsOn cfg (tr.take j) = true →
-      ∃ k t, i < k ∧ k < j ∧ tr[k]? = some (.report t .excessiveRetransmission))
+      ∃ k t, sameStall a tr y k j ∧ tr[k]? = some (.report t .excessiveRetransmission))
 
 /- RFC 9293 §3.8.6.1, verbatim:
 

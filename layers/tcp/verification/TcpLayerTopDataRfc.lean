@@ -477,8 +477,18 @@ theorem endpointTraceUntimed_snoc_dataUser {Secret : Type}
         (by rw [take_snoc_of_le (by omega)]; exact hssk)
     obtain ⟨⟨k1, t1, hk1a, hk1b, hk1⟩, hrep⟩ := hR1 i j x m z n y hij hi hj' hss1 hocc1 hss2 hocc2 hreach hpa hmid'
     refine ⟨⟨k1, t1, hk1a, hk1b, by rw [getElem?_snoc_lt (by omega)]; exact hk1⟩, fun hron => ?_⟩
-    obtain ⟨k2, t2, hk2a, hk2b, hk2⟩ := hrep hron
-    exact ⟨k2, t2, hk2a, hk2b, by rw [getElem?_snoc_lt (by omega)]; exact hk2⟩
+    obtain ⟨k2, t2, h2s, hk2⟩ := hrep hron
+    have hk2lt : k2 < tr.length := by have := h2s.1; omega
+    refine ⟨k2, t2, ⟨h2s.1, ?_, ?_⟩, by rw [getElem?_snoc_lt hk2lt]; exact hk2⟩
+    · intro l hkl hlj
+      rw [take_snoc_of_le (by omega : l ≤ tr.length),
+        take_snoc_of_le (by omega : j ≤ tr.length)]
+      exact h2s.2.1 l hkl hlj
+    · intro l r m hkl hlj hl ha hp
+      rw [getElem?_snoc_lt (by omega)] at hl
+      rw [take_snoc_of_le (by omega : l ≤ tr.length),
+        take_snoc_of_le (by omega : l + 1 ≤ tr.length)]
+      exact h2s.2.2 l r m hkl hlj hl ha hp
   -- 12. R2Ok
   · refine ⟨?_, ?_⟩
     · intro j z n hj hss y hocc hout r2 hr2

@@ -219,12 +219,13 @@ def output.Conn.outgoing
           if self1.ecn.ece_owed && (i2 != 0#u8)
           then ok (plan.flags ||| arrive.ECE)
           else ok plan.flags
-        let i3 ←
-          if ((self1.ecn.cwr_owed && (plan.text > 0#u64)) && (plan.seq >=
+        let i3 ← lift (core.num.U64.saturating_add plan.seq plan.text)
+        let i4 ←
+          if ((self1.ecn.cwr_owed && (plan.text > 0#u64)) && (i3 >
             self1.send.max)) && (self1.send.window > 0#u64)
           then ok (flags1 ||| arrive.CWR)
           else ok flags1
-        ok (self1.send, i3)
+        ok (self1.send, i4)
       else ok (self1.send, plan.flags)
   let (flags1, urgent) ←
     if ((self1.send_cold.urgent_active && (¬ (i1 != 0#u8))) && (plan.seq >=

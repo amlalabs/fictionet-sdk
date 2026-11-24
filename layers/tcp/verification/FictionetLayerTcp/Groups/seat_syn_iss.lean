@@ -3,10 +3,13 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.arrive_SYN
+public import FictionetLayerTcp.Groups.arrive_FIN
 public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.seq_wire
 public import FictionetLayerTcp.Groups.seq_lt32
 public import FictionetLayerTcp.Groups.user_Conn_seat_iss
+public import FictionetLayerTcp.Groups.arrive_Conn_check_retrans_r1_r2
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.ISS_PER_MS
 public import FictionetLayerTcp.Groups.user_Conn_syn_unsent
@@ -68,7 +71,7 @@ def plan_row
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (row : conn.Conn B E) (key : Array Std.U8 32#usize)
   (built : output.Built) (now : Std.U64) :
-  Result (Bool × (conn.Conn B E) × output.Built)
+  Result (Std.U8 × (conn.Conn B E) × output.Built)
   := do
   let b ←
     user.Conn.syn_unsent coreconvertAsRefBSliceU8Inst
@@ -85,22 +88,71 @@ def plan_row
       coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row1
   match p with
   | output.Planned.Segment plan =>
-    let i ← if now > row1.now
-              then ok now
-              else ok row1.now
-    let o ←
-      output.Conn.build coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst { row1 with now := i } plan
-    match o with
-    | none => ok (false, { row1 with now := i }, built)
-    | some b1 => ok (true, { row1 with now := i }, b1)
+    if plan.seq < row1.send.max
+    then
+      let i ← lift (arrive.SYN ||| arrive.FIN)
+      let i1 ← lift (plan.flags &&& i)
+      if (plan.text > 0#u64) || (i1 != 0#u8)
+      then
+        let (allow, row2) ←
+          arrive.Conn.check_retrans_r1_r2 coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst row1 now
+        let flags ←
+          if row2.reports.pending
+          then ok (0#u8 ||| 2#u8)
+          else ok 0#u8
+        let flags1 ←
+          if row2.retrans.negative_advice_owed
+          then ok (flags ||| 4#u8)
+          else ok flags
+        if allow
+        then
+          let i2 ← if now > row2.now
+                     then ok now
+                     else ok row2.now
+          let o ←
+            output.Conn.build coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst { row2 with now := i2 } plan
+          match o with
+          | none => ok (flags1, { row2 with now := i2 }, built)
+          | some b1 =>
+            let flags2 ← lift (flags1 ||| 1#u8)
+            ok (flags2, { row2 with now := i2 }, b1)
+        else ok (flags1, { row2 with owes := false }, built)
+      else
+        let i2 ← if now > row1.now
+                   then ok now
+                   else ok row1.now
+        let o ←
+          output.Conn.build coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst { row1 with now := i2 } plan
+        match o with
+        | none => ok (0#u8, { row1 with now := i2 }, built)
+        | some b1 =>
+          let flags ← lift (0#u8 ||| 1#u8)
+          ok (flags, { row1 with now := i2 }, b1)
+    else
+      let i ← if now > row1.now
+                then ok now
+                else ok row1.now
+      let o ←
+        output.Conn.build coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst { row1 with now := i } plan
+      match o with
+      | none => ok (0#u8, { row1 with now := i }, built)
+      | some b1 =>
+        let flags ← lift (0#u8 ||| 1#u8)
+        ok (flags, { row1 with now := i }, b1)
   | output.Planned.Held =>
     let row2 ←
       output.Conn.hold coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst { row1 with owes := false } now
-    ok (false, row2, built)
-  | output.Planned.Nothing => ok (false, { row1 with owes := false }, built)
+    ok (0#u8, row2, built)
+  | output.Planned.Nothing => ok (0#u8, { row1 with owes := false }, built)
 
 end fictionet_layer_tcp
