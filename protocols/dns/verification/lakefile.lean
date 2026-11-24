@@ -123,3 +123,12 @@ package protoDns where
 
 -- Message::emitter on fields that stand for a message.
 @[default_target] lean_lib DnsEncCheck
+
+-- WriteMessage: Loop.
+@[default_target] lean_lib DnsEncEmitLoop
+
+-- WriteMessage: copying a piece whole into the output.
+@[default_target] lean_lib DnsEncEmitCopy
+
+-- WriteMessage: Pieces::next from the moves of advance.
+@[default_target] lean_lib DnsEncEmitNext
