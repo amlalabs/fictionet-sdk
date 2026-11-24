@@ -13,8 +13,8 @@ for the host functions a segment for a `SynSent` row runs through:
 * `syn_unsent_synSent_spec`: `user.Conn.syn_unsent` in `SynSent`.
 * `arrive_row_with_synSent_spec`: `arrive_row_with` on a `SynSent` row whose
   clock is already `now` and whose timers are not due: the ISS is seated
-  first when the segment is a bare SYN and the row's ISS is still due, then
-  `arrive.Conn.arrive_syn_sent` runs.
+  first when the segment is a bare SYN and the row's SYN is still unsent,
+  then `arrive.Conn.arrive_syn_sent` runs.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -26,9 +26,6 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentTake
-
-private theorem ok_inj' {α : Type} {a b : α} (h : (ok a : Result α) = ok b) : a = b := by
-  cases h; rfl
 
 theorem has_spec (flags bit : U8) :
     arrive.has flags bit = ok ((flags &&& bit) != 0#u8) := by
@@ -56,7 +53,7 @@ theorem tick_row_for_take_synSent_quiet_spec {M Bf Rn Rw Ow : Type}
         else mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := by
   obtain ⟨o, back, ho, hmut⟩ := laws.rows.1 s.rows i
   rw [hrow] at ho
-  obtain rfl := ok_inj' ho
+  obtain rfl := TcpLayerArrive.ok_inj ho
   let nw : U64 := if now > row.now then now else row.now
   have hnw_eq : (if now > row.now then ok now else ok row.now : Result U64) = ok nw := by
     dsimp only [nw]; split <;> rfl
@@ -65,16 +62,23 @@ theorem tick_row_for_take_synSent_quiet_spec {M Bf Rn Rw Ow : Type}
     split
     · rename_i h; have : row.now.val < now.val := h; omega
     · rename_i h; have : ¬ row.now.val < now.val := h; omega
+  have hb : (if row.reports.pending = true then ok true else ok s.reports_owed : Result Bool) =
+      ok s.reports_owed := by
+    cases hp : row.reports.pending with
+    | false => simp
+    | true => simp [hrep hp]
   obtain ⟨hcnt, hget⟩ := laws.rows.2.1 s.rows i row back hmut { row with now := nw }
   refine ⟨nw, back (some { row with now := nw }), hnw, ?_, hcnt, hget⟩
   unfold Tcp.tick_row_for_take
   rw [hmut, bind_ok]
-  simp only [hnw_eq, bind_ok, hwake, htwf, Bool.and_false, Bool.false_eq_true, ↓reduceIte, hst]
-  cases hp : row.reports.pending <;> cases ha : row.retrans.negative_advice_owed <;>
-    simp only [↓reduceIte, bind_ok, Bool.false_eq_true]
-  · rw [hadv ha]
-  · rw [hrep hp]
-  · rw [hrep hp, hadv ha]
+  cases ha : row.retrans.negative_advice_owed with
+  | false =>
+    simp only [hnw_eq, bind_ok, hwake, htwf, Bool.and_false, Bool.false_eq_true, ↓reduceIte, hst,
+      hb, ha]
+  | true =>
+    simp only [hnw_eq, bind_ok, hwake, htwf, Bool.and_false, Bool.false_eq_true, ↓reduceIte, hst,
+      hb, ha]
+    rw [hadv ha]
 
 /-! ## `Tcp.row_would_owe_reset` on a `SynSent` slot -/
 
@@ -97,13 +101,12 @@ theorem row_would_owe_reset_synSent_spec {M Bf Rn Rw Ow : Type}
   dsimp only
   rw [has_spec, bind_ok]
   by_cases hr : ((seg.flags &&& arrive.RST) != 0#u8) = true
-  · rw [if_pos hr, if_pos hr]
-  · rw [if_neg hr, if_neg hr, hst]
-    dsimp only
+  · simp only [hr, ↓reduceIte]
+  · simp only [hr, ↓reduceIte, hst, Bool.false_eq_true]
     rw [has_spec, bind_ok]
     by_cases ha : ((seg.flags &&& arrive.ACK) != 0#u8) = true
-    · rw [if_pos ha, if_pos ha, hack, bind_ok]
-    · rw [if_neg ha, if_neg ha]
+    · simp only [ha, ↓reduceIte, hack, bind_ok]
+    · simp only [ha, ↓reduceIte, Bool.false_eq_true]
 
 /-! ## `user.Conn.syn_unsent` in `SynSent` -/
 
@@ -112,7 +115,9 @@ theorem syn_unsent_synSent_spec {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (hst : c.state = .SynSent) :
     user.Conn.syn_unsent bR bM eR eM c =
-      ok (match c.isn with | .Due => true | .Seated => false) := by
+      ok (match c.isn with
+        | .Due => decide (c.send.max = c.send.iss)
+        | .Seated => false) := by
   unfold user.Conn.syn_unsent
   cases hi : c.isn with
   | Due => simp only [bind_ok, ↓reduceIte, hst]
@@ -120,20 +125,28 @@ theorem syn_unsent_synSent_spec {B E : Type}
 
 /-! ## `arrive_row_with` on a quiet `SynSent` row -/
 
-/-- The segment a `SynSent` row with a still-due ISS seats its ISS for: a bare
-`<SYN>` (no `ACK`, no `RST`). Written as `arrive_row_with` tests it. -/
+/-- The segment a `SynSent` row whose SYN is still unsent seats its ISS for:
+a bare `<SYN>` (no `ACK`, no `RST`). Written as `arrive_row_with` tests it. -/
 def seatsIss {B E : Type} (row : conn.Conn B E) (seg : arrive.Seg) : Bool :=
-  (((match row.isn with | .Due => true | .Seated => false) &&
+  (((match row.isn with
+      | .Due => decide (row.send.max = row.send.iss)
+      | .Seated => false) &&
       (¬ ((seg.flags &&& arrive.ACK) != 0#u8))) &&
       (¬ ((seg.flags &&& arrive.RST) != 0#u8))) &&
     ((seg.flags &&& arrive.SYN) != 0#u8)
 
 theorem seatsIss_iff {B E : Type} (row : conn.Conn B E) (seg : arrive.Seg) :
     seatsIss row seg = true ↔
-      row.isn = .Due ∧ (seg.flags &&& arrive.ACK) = 0#u8 ∧
-        (seg.flags &&& arrive.RST) = 0#u8 ∧ (seg.flags &&& arrive.SYN) ≠ 0#u8 := by
+      row.isn = .Due ∧ row.send.max = row.send.iss ∧
+        ((seg.flags &&& arrive.ACK) != 0#u8) = false ∧
+        ((seg.flags &&& arrive.RST) != 0#u8) = false ∧
+        ((seg.flags &&& arrive.SYN) != 0#u8) = true := by
   unfold seatsIss
-  cases row.isn <;> simp [bne_iff_ne]
+  cases row.isn <;>
+    cases ((seg.flags &&& arrive.ACK) != 0#u8) <;>
+    cases ((seg.flags &&& arrive.RST) != 0#u8) <;>
+    cases ((seg.flags &&& arrive.SYN) != 0#u8) <;>
+    simp
 
 theorem arrive_row_with_synSent_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -154,7 +167,9 @@ theorem arrive_row_with_synSent_spec {B E : Type}
   unfold arrive_row_with seatsIss
   have hng : ¬ (row.now > row.now) := fun h => Nat.lt_irrefl _ h
   have hid : ({ row with now := row.now } : conn.Conn B E) = row := rfl
-  simp only [hng, ↓reduceIte, bind_ok, hwake, Bool.false_eq_true, hid, hst]
+  simp only [hng, ↓reduceIte, bind_ok, hwake, Bool.false_eq_true, hid]
+  rw [hst]
+  dsimp only
   rw [syn_unsent_synSent_spec bR bM eR eM row hst, bind_ok, has_spec, bind_ok, has_spec, bind_ok,
     has_spec, bind_ok]
 
