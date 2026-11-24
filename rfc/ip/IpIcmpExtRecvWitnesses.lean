@@ -28,20 +28,24 @@ whole message, the structure included.
 namespace FictionetSpec.Ip
 namespace IcmpExtRecv
 
-/-- The UDP header of the invoking datagram: port 1234 to port 53, Length 8,
-no checksum. -/
-def udpHeader : Bytes := [4, 210, 0, 53, 0, 8, 0, 0]
+/-- The UDP header of the invoking IPv4 datagram: port 1234 to port 53,
+Length 8, its checksum over the IPv4 pseudo-header. -/
+def udpHeader4 : Bytes := [4, 210, 0, 53, 0, 8, 14, 160]
+
+/-- The UDP header of the invoking IPv6 packet: port 1234 to port 53, Length 8,
+its checksum over the IPv6 pseudo-header (RFC 8200 8.1: never zero). -/
+def udpHeader6 : Bytes := [4, 210, 0, 53, 0, 8, 159, 98]
 
 /-- The invoking IPv4 datagram: 192.0.2.1 to 198.51.100.2, TTL 1, UDP, with
 its header checksum. -/
 def original4 : Bytes :=
-  [69, 0, 0, 28, 0, 1, 0, 0, 1, 17, 205, 153, 192, 0, 2, 1, 198, 51, 100, 2] ++ udpHeader
+  [69, 0, 0, 28, 0, 1, 0, 0, 1, 17, 205, 153, 192, 0, 2, 1, 198, 51, 100, 2] ++ udpHeader4
 
 /-- The invoking IPv6 packet: 2001:db8::1 to 2001:db8::2, Hop Limit 1, UDP. -/
 def original6 : Bytes :=
   [96, 0, 0, 0, 0, 8, 17, 1,
    32, 1, 13, 184, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1,
-   32, 1, 13, 184, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2] ++ udpHeader
+   32, 1, 13, 184, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2] ++ udpHeader6
 
 /-- An extension structure (RFC 4884 7, 8): version 2, Reserved zero, its
 checksum, and one object of Length 8, Class-Num 1, C-Type 1, four octets of
@@ -51,7 +55,7 @@ def extensionStructure : Bytes := [32, 0, 65, 89, 0, 8, 1, 1, 222, 173, 190, 239
 /-- ICMPv4 Time Exceeded, code 0, length attribute 32, the original datagram
 padded to 128 octets, then the extension structure. -/
 def timeExceeded4 : Bytes :=
-  [11, 0, 239, 208, 0, 32, 0, 0] ++ original4 ++ List.replicate 100 0 ++ extensionStructure
+  [11, 0, 225, 48, 0, 32, 0, 0] ++ original4 ++ List.replicate 100 0 ++ extensionStructure
 
 /-- The error router 2001:db8::ff and the error's destination 2001:db8::1. -/
 def router6 : BitVec 128 := 0x20010db80000000000000000000000ff
@@ -61,7 +65,7 @@ def host6 : BitVec 128 := 0x20010db8000000000000000000000001
 padded to 128 octets, then the extension structure; checksum over the
 pseudo-header from `router6` to `host6`. -/
 def timeExceeded6 : Bytes :=
-  [3, 0, 190, 49, 16, 0, 0, 0] ++ original6 ++ List.replicate 80 0 ++ extensionStructure
+  [3, 0, 30, 207, 16, 0, 0, 0] ++ original6 ++ List.replicate 80 0 ++ extensionStructure
 
 /-- The structure the extension octets carry. -/
 def extension : IcmpExtension := ⟨[⟨1, 1, [222, 173, 190, 239]⟩]⟩
@@ -97,7 +101,7 @@ theorem timeExceeded4_multipart :
 140 after the header) the length is improperly specified and the message
 has no reading as original datagram plus extension. -/
 theorem timeExceeded4_length_past_end :
-    icmpMultipart false ([11, 0, 239, 208, 0, 38, 0, 0] ++ original4 ++ List.replicate 100 0 ++
+    icmpMultipart false ([11, 0, 225, 48, 0, 38, 0, 0] ++ original4 ++ List.replicate 100 0 ++
       extensionStructure) = none := by
   decide +kernel
 
@@ -105,7 +109,7 @@ theorem timeExceeded4_length_past_end :
 structure too, so changing one of its octets makes the message one a
 receiver must reject. -/
 theorem timeExceeded4_extension_corrupt :
-    Icmp4HasError ([11, 0, 239, 208, 0, 32, 0, 0] ++ original4 ++ List.replicate 100 0 ++
+    Icmp4HasError ([11, 0, 225, 48, 0, 32, 0, 0] ++ original4 ++ List.replicate 100 0 ++
       [32, 0, 65, 89, 0, 8, 1, 1, 222, 173, 190, 238]) .badChecksum := by
   simp only [Icmp4HasError, ChecksumVerifies]
   decide +kernel
@@ -137,14 +141,14 @@ theorem timeExceeded6_multipart :
 /-- RFC 4884 9, negative: length attribute 18 (144 octets, more than the 140
 after the header) is improperly specified. -/
 theorem timeExceeded6_length_past_end :
-    icmpMultipart true ([3, 0, 190, 49, 18, 0, 0, 0] ++ original6 ++ List.replicate 80 0 ++
+    icmpMultipart true ([3, 0, 30, 207, 18, 0, 0, 0] ++ original6 ++ List.replicate 80 0 ++
       extensionStructure) = none := by
   decide +kernel
 
 /-- RFC 4443 2.3 negative: a changed extension octet breaks the checksum over
 the pseudo-header and the whole message. -/
 theorem timeExceeded6_extension_corrupt :
-    Icmp6HasError router6 host6 ([3, 0, 190, 49, 16, 0, 0, 0] ++ original6 ++
+    Icmp6HasError router6 host6 ([3, 0, 30, 207, 16, 0, 0, 0] ++ original6 ++
       List.replicate 80 0 ++ [32, 0, 65, 89, 0, 8, 1, 1, 222, 173, 190, 238]) .badChecksum := by
   simp only [Icmp6HasError, Icmp6ChecksumVerifies, ChecksumVerifies]
   decide +kernel
