@@ -160,3 +160,6 @@ package layerTcp where
 
 -- Phase 4: pure-RFC EndpointTraceUntimed + NoPendingEndpointObligations snoc for .sent x m.
 @[default_target] lean_lib TcpLayerTopTimersSendEndpoint
+
+-- Phase 4: pure-RFC single-step snoc for timerExpired / negativeAdvice / reportR1 / congestion / cwndReduced.
+@[default_target] lean_lib TcpLayerTopTimersAuxRfc
