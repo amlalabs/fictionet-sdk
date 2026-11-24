@@ -135,6 +135,7 @@ private theorem mem_received_of_synced_shape {a : Agreed} {tr : List (Entry Mess
       | wire w =>
         simp [Entry.event?] at hev'; subst hev'
         have := hShape (.wire (.received x)) hent; cases this
+      | user _ c => cases c <;> simp [Entry.event?] at hev'
       | _ => simp [Entry.event?] at hev'
     | _ => simp [Event.rx?] at hrx
 
@@ -553,7 +554,15 @@ private theorem abortRst_drain_owed {Secret : Type}
       have hmem := List.mem_of_getLast? hl
       obtain ⟨ent, hent, hev⟩ := List.mem_filterMap.mp hmem
       have hle := htime ent hent
-      cases ent <;> simp [Entry.event?] at hev <;> subst hev <;> simpa [Entry.time, Event.time] using hle
+      cases ent with
+      | wire _ => simp [Entry.event?] at hev; subst hev; simpa [Entry.time, Event.time] using hle
+      | sent _ _ => simp [Entry.event?] at hev; subst hev; simpa [Entry.time, Event.time] using hle
+      | received _ _ => simp [Entry.event?] at hev; subst hev; simpa [Entry.time, Event.time] using hle
+      | user _ c =>
+        cases c with
+        | close => simp [Entry.event?] at hev; subst hev; exact hle
+        | _ => simp [Entry.event?] at hev
+      | _ => simp [Entry.event?] at hev
     have hvalid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj (tr ++ [.sent tx more])) := by
       rw [hproj1]
       exact validTraceUntimed_snoc_abortRst htr.2.2.2.2.1 hend haw hpa hab hports htime_p
@@ -626,7 +635,15 @@ private theorem abortRst_drain_owed {Secret : Type}
       have hmem := List.mem_of_getLast? hl
       obtain ⟨ent, hent, hev⟩ := List.mem_filterMap.mp hmem
       have hle := htime ent hent
-      cases ent <;> simp [Entry.event?] at hev <;> subst hev <;> simpa [Entry.time, Event.time] using hle
+      cases ent with
+      | wire _ => simp [Entry.event?] at hev; subst hev; simpa [Entry.time, Event.time] using hle
+      | sent _ _ => simp [Entry.event?] at hev; subst hev; simpa [Entry.time, Event.time] using hle
+      | received _ _ => simp [Entry.event?] at hev; subst hev; simpa [Entry.time, Event.time] using hle
+      | user _ c =>
+        cases c with
+        | close => simp [Entry.event?] at hev; subst hev; exact hle
+        | _ => simp [Entry.event?] at hev
+      | _ => simp [Entry.event?] at hev
     have hvalid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj (tr ++ [.sent tx more])) := by
       rw [hproj1]
       exact validTraceUntimed_snoc_abortRst htr.2.2.2.2.1 hend haw hpa hab hports htime_p
@@ -791,7 +808,15 @@ private theorem finish_closed_normal {Secret : Type}
     intro last hl
     obtain ⟨ent, hent, hev⟩ := List.mem_filterMap.mp (List.mem_of_getLast? hl)
     have hle := htime ent hent
-    cases ent <;> simp [Entry.event?] at hev <;> subst hev <;> simpa [Entry.time, Event.time] using hle
+    cases ent with
+    | wire _ => simp [Entry.event?] at hev; subst hev; simpa [Entry.time, Event.time] using hle
+    | sent _ _ => simp [Entry.event?] at hev; subst hev; simpa [Entry.time, Event.time] using hle
+    | received _ _ => simp [Entry.event?] at hev; subst hev; simpa [Entry.time, Event.time] using hle
+    | user _ c =>
+      cases c with
+      | close => simp [Entry.event?] at hev; subst hev; exact hle
+      | _ => simp [Entry.event?] at hev
+    | _ => simp [Entry.event?] at hev
   have hvalid1 : ValidTraceUntimed cfgOf secret net tolPpm a (proj (tr ++ [.wire (.closed t c)])) := by
     rw [hproj1]
     exact validTraceUntimed_snoc_closed htr.2.2.2.2.1 hend haw
@@ -947,7 +972,15 @@ theorem endpoint_reclaim_finish_with {Secret : Type}
           intro last hl
           obtain ⟨ent, hent, hev⟩ := List.mem_filterMap.mp (List.mem_of_getLast? hl)
           have hle := htime ent hent
-          cases ent <;> simp [Entry.event?] at hev <;> subst hev <;> simpa [Entry.time, Event.time] using hle
+          cases ent with
+      | wire _ => simp [Entry.event?] at hev; subst hev; simpa [Entry.time, Event.time] using hle
+      | sent _ _ => simp [Entry.event?] at hev; subst hev; simpa [Entry.time, Event.time] using hle
+      | received _ _ => simp [Entry.event?] at hev; subst hev; simpa [Entry.time, Event.time] using hle
+      | user _ c =>
+        cases c with
+        | close => simp [Entry.event?] at hev; subst hev; exact hle
+        | _ => simp [Entry.event?] at hev
+      | _ => simp [Entry.event?] at hev
         have hvalid_cl : ValidTraceUntimed cfgOf secret net tolPpm a (proj (tr1 ++ [.wire (.closed t .abort)])) := by
           rw [hproj_cl]
           exact validTraceUntimed_snoc_closed htr.2.2.2.2.1 hend haw
@@ -999,7 +1032,15 @@ theorem endpoint_reclaim_finish_with {Secret : Type}
           intro last hl
           obtain ⟨ent, hent, hev⟩ := List.mem_filterMap.mp (List.mem_of_getLast? hl)
           have hle := htime_r ent hent
-          cases ent <;> simp [Entry.event?] at hev <;> subst hev <;> simpa [Entry.time, Event.time] using hle
+          cases ent with
+      | wire _ => simp [Entry.event?] at hev; subst hev; simpa [Entry.time, Event.time] using hle
+      | sent _ _ => simp [Entry.event?] at hev; subst hev; simpa [Entry.time, Event.time] using hle
+      | received _ _ => simp [Entry.event?] at hev; subst hev; simpa [Entry.time, Event.time] using hle
+      | user _ c =>
+        cases c with
+        | close => simp [Entry.event?] at hev; subst hev; exact hle
+        | _ => simp [Entry.event?] at hev
+      | _ => simp [Entry.event?] at hev
         have hvalid_cl : ValidTraceUntimed cfgOf secret net tolPpm a (proj (tr2 ++ [.wire (.closed t .abort)])) := by
           rw [hproj_cl]
           exact validTraceUntimed_snoc_closed htr_r.2.2.2.2.1 hend_r haw_r

@@ -146,7 +146,7 @@ private theorem sendWindow_of_eventOk {net : Network} {cfg : LocalConfig} {a : A
     (hev : EventOk net cfg a (pre, .sent t))
     (hnsyn : t.seg.header.flags.syn = false) :
     t.seg.header.window.toNat = t.loc.rcvWnd / 2 ^ rcvShiftNow a pre := by
-  have hsr : SendRules cfg a pre t := hev.2.2.2.2.2.2.2.1
+  have hsr : SendRules net cfg a pre t := hev.2.2.2.2.2.2.2.1
   have hw := hsr.2.2.2.2.2.2.2.2.2.1
   simp only [hnsyn, Bool.false_eq_true, ↓reduceIte] at hw
   exact hw.1
