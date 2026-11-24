@@ -614,6 +614,9 @@ structure RowMatchesInc {Bf Rn : Type}
       row.reports.r1 = true ∨
       ∃ k t, sameStall inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) k
         (entries inc.log).length ∧
+        reached inc.agreed ((entries inc.log).take k) (UInt32.ofNat row.send.una.val) t
+          (thresholds tcpEndpointConfig inc.agreed ((entries inc.log).take k)
+            (UInt32.ofNat row.send.una.val)).1 = true ∧
         (entries inc.log)[k]? = some (.report t .excessiveRetransmission))
   rto_sync          : HasFourTuple row.state →
     let rt := rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)

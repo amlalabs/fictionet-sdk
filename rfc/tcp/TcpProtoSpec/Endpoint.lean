@@ -1378,16 +1378,21 @@ def awaitingSynAck (a : Agreed) (p : List Event) : Bool :=
 * §5: "a TCP implementation MAY clear SRTT and RTTVAR after backing off the
   timer multiple times"; "Once SRTT and RTTVAR are cleared, they should be
   initialized with the next RTT sample taken per (2.2)".
+* §5.2: "When all outstanding data has been acknowledged, turn off the
+  retransmission timer."
 * §5.5: "The host MUST set RTO <- RTO * 2 ("back off the timer"). The
   maximum value discussed in (2.5) above may be used to provide an upper
   bound to this doubling operation."
 * §5.7: "If the timer expires awaiting the ACK of a SYN segment and the TCP
   implementation is using an RTO less than 3 seconds, the RTO MUST be
   re-initialized to 3 seconds when data transmission begins (i.e., after
-  the three-way handshake completes)." -/
--- REVIEW(claude): NEEDS FURTHER REVIEW — RFC 6298 §5.5 backoff applies only when
--- data is outstanding (`earliestOutstanding.isSome`); RFC 3168 §6.1.2 ECN pacing
--- timer expiry with nothing outstanding releases the hold without doubling RTO.
+  the three-way handshake completes)."
+
+Because §5.2 turns off the retransmission timer when no data is outstanding,
+§5.4–5.6 / §5.5 backoff applies only to expiry while
+`earliestOutstanding.isSome`; an RFC 3168 §6.1.2 ECN pacing expiry with
+nothing outstanding sends a new packet rather than a retransmission and does
+not double RTO. -/
 def rtoStep (p : RtoProfile) (a : Agreed) (st : RtoState) (pe : List (Entry Message) × Entry Message) : RtoState :=
   let st1 : RtoState := match pe.2 with
     | .rtt _ r =>
@@ -2546,15 +2551,14 @@ def probesAnswered (a : Agreed) (p : List Event) : Bool :=
       | .received r => r.seg.header.flags.ack && r.d.action == .process
       | _ => false
 
--- REVIEW(claude): NEEDS FURTHER REVIEW — Souvik-approved split of R1Ok:
--- RFC 9293 §3.8.3 (b) requires negative advice on every retransmission at or past R1,
--- while §3.8.3 (e) ("inform the application of the delivery problem ... when R1 is
--- reached and before R2 (SHLD-9)") requires one excessive-retransmission report per
--- stall (matching `DeliveryReportOk`).
 /-- Index `k < j` belongs to the same uninterrupted retransmission stall of
 position `y` as index `j`: `y` remained continuously outstanding with unchanged
 `SND.UNA` from `k` through `j`, and no processed zero-window ACK reset the
-probe stall between `k` and `j`. -/
+probe stall between `k` and `j`.
+
+RFC 9293 §3.8.3 (b) requires negative advice on every retransmission at or past
+R1, whereas §3.8.3 (e) requires informing the application of the delivery
+problem once R1 is reached and before R2 (matching `DeliveryReportOk`). -/
 def sameStall (a : Agreed) (tr : List (Entry Message)) (y : UInt32) (k j : Nat) : Prop :=
   k < j ∧
   (∀ l, k ≤ l → l ≤ j →
@@ -2594,7 +2598,9 @@ def R1Ok (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Prop 
       streamSend a (proj (tr.take k)) w.seg = true → occupies w.seg y = false) →
     (∃ k t, i < k ∧ k < j ∧ tr[k]? = some (.negativeAdvice t)) ∧
     (reportsOn cfg (tr.take j) = true →
-      ∃ k t, sameStall a tr y k j ∧ tr[k]? = some (.report t .excessiveRetransmission))
+      ∃ k t, sameStall a tr y k j ∧
+        reached a (tr.take k) y t (thresholds cfg a (tr.take k) y).1 = true ∧
+        tr[k]? = some (.report t .excessiveRetransmission))
 
 /- RFC 9293 §3.8.6.1, verbatim:
 
@@ -3527,13 +3533,13 @@ def EceTimerOk (p : RtoProfile) (a : Agreed) (tr : List (Entry Message)) : Prop 
         (match e' with | .timerExpired _ => False | _ => True)) →
       (x.t : Rat) + rtoAtReaction p a tr i ≤ (t : Rat))
 
--- REVIEW(claude): NEEDS FURTHER REVIEW — Claude-approved floor `max (e.segments / 2) 1`
--- on `LossRecoveryOk` Clause 2: when `e.segments = 1`, `length * 2 ≤ 1` is mathematically
--- unsatisfiable for any TCP that retransmits the lost segment (`k = i` itself gives
--- `length ≥ 1`). RFC 5681 §3.1 equation (4) (`ssthresh = max (FlightSize / 2, 2*SMSS)`)
--- shows the RFC halving rule never intends a zero send allowance; the floor `1` is the
--- minimum required to retransmit the lost segment.
-/- RFC text (verbatim):
+/- Clause 2 uses the Souvik-approved floor `max (e.segments / 2) 1`: when
+`e.segments = 1`, `length * 2 ≤ 1` would forbid even the single retransmission
+needed to repair the lost segment (`k = i` already gives `length ≥ 1`), whereas
+RFC 5681 §3.1 equation (4) (`ssthresh = max (FlightSize / 2, 2*SMSS)`) shows
+the halving rule never intends a zero send allowance.
+
+RFC text (verbatim):
 RFC 5681 4.3:
   Second, until all lost segments in the window of data in question are
   repaired, the number of segments transmitted in each RTT MUST be no

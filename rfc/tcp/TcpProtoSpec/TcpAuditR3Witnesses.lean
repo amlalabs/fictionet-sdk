@@ -1503,9 +1503,18 @@ def m3NegNoReportTr : List (Entry Unit) :=
    .negativeAdvice 3100,                    -- 4
    .sent m3Retx1 (sMore)]                   -- 5 (missing report)
 
+def m3NegReportBeforeR1Tr : List (Entry Unit) :=
+  [.sent openSyn (sMore),                   -- 0
+   .received peerSynAck (rMore),            -- 1
+   .sent synAckAck (sMore),                 -- 2
+   .sent m3Data (sMore),                    -- 3 (t = 100)
+   .report 500 .excessiveRetransmission,    -- 4 (t = 500: 400 ms < R1 = 3000 ms!)
+   .negativeAdvice 3100,                    -- 5
+   .sent m3Retx1 (sMore)]                   -- 6 (t = 3100: R1 reached, no post-R1 report)
+
 /-- **2G M3 Positive:** Two consecutive retransmissions past R1 in the same stall,
 each preceded by fresh `.negativeAdvice` and sharing a single `.report _ .excessiveRetransmission`
-from the start of the stall, satisfy the split `R1Ok`. -/
+from the start of the stall (once R1 is reached), satisfy the split `R1Ok`. -/
 theorem m3_r1_split_pos : R1Ok ecfgM3 agreed m3PosTr := by
   intro i j x m z n y hij hx hz hsx hox hsz hoz hreach _ hmid
   have hltj : j < 9 := (List.getElem?_eq_some_iff.1 hz).1
@@ -1530,7 +1539,7 @@ theorem m3_r1_split_pos : R1Ok ecfgM3 agreed m3PosTr := by
       · exact absurd hox (by decide +kernel)
       · rfl
     subst hi3
-    refine ⟨⟨4, 3100, by omega, by omega, rfl⟩, fun _ => ⟨5, 3100, ?_, rfl⟩⟩
+    refine ⟨⟨4, 3100, by omega, by omega, rfl⟩, fun _ => ⟨5, 3100, ?_, by decide +kernel, rfl⟩⟩
     refine ⟨by omega, fun l hl1 hl2 => ?_, fun l r mr hl1 hl2 hr => ?_⟩
     · rcases (show l = 5 ∨ l = 6 by omega) with rfl | rfl <;> decide +kernel
     · rcases (show l = 5 by omega) with rfl; cases hr
@@ -1548,7 +1557,7 @@ theorem m3_r1_split_pos : R1Ok ecfgM3 agreed m3PosTr := by
         exact absurd h6 (by decide +kernel)
       · rfl
     subst hi6
-    refine ⟨⟨7, 7100, by omega, by omega, rfl⟩, fun _ => ⟨5, 3100, ?_, rfl⟩⟩
+    refine ⟨⟨7, 7100, by omega, by omega, rfl⟩, fun _ => ⟨5, 3100, ?_, by decide +kernel, rfl⟩⟩
     refine ⟨by omega, fun l hl1 hl2 => ?_, fun l r mr hl1 hl2 hr => ?_⟩
     · rcases (show l = 5 ∨ l = 6 ∨ l = 7 ∨ l = 8 by omega) with rfl | rfl | rfl | rfl <;>
         decide +kernel
@@ -1569,7 +1578,7 @@ theorem m3_r1_split_neg_no_second_advice : ¬ R1Ok ecfgM3 agreed m3NegNoAdviceTr
 when `reportsOn = true` violates `R1Ok`. -/
 theorem m3_r1_split_neg_no_report : ¬ R1Ok ecfgM3 agreed m3NegNoReportTr := by
   intro h
-  obtain ⟨k, t, hstall, hrep⟩ :=
+  obtain ⟨k, t, hstall, _, hrep⟩ :=
     (h 3 5 m3Data sMore m3Retx1 sMore 1001 (by omega) rfl rfl
       (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
       (by decide +kernel) (by decide +kernel)
@@ -1578,6 +1587,23 @@ theorem m3_r1_split_neg_no_report : ¬ R1Ok ecfgM3 agreed m3NegNoReportTr := by
   have hlt : k < 5 := hstall.1
   rcases (show k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 by omega) with
     rfl | rfl | rfl | rfl | rfl <;> cases hrep
+
+/-- **2G M3 Negative (c):** Emitting `.report _ .excessiveRetransmission` before R1
+is reached (`t = 500`, only 400 ms after `t = 100` vs `R1 = 3000 ms`) and none after
+violates `R1Ok` (RFC 9293 §3.8.3 (e): "when R1 is reached and before R2"). -/
+theorem m3_r1_split_neg_report_before_r1 : ¬ R1Ok ecfgM3 agreed m3NegReportBeforeR1Tr := by
+  intro h
+  obtain ⟨k, t, hstall, hreachk, hrep⟩ :=
+    (h 3 6 m3Data sMore m3Retx1 sMore 1001 (by omega) rfl rfl
+      (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+      (by decide +kernel) (by decide +kernel)
+      (fun k hk1 hk2 w o hk => by
+        rcases (show k = 4 ∨ k = 5 by omega) with rfl | rfl <;> cases hk)).2 (by decide +kernel)
+  have hlt : k < 6 := hstall.1
+  rcases (show k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 by omega) with
+    rfl | rfl | rfl | rfl | rfl | rfl <;>
+    (dsimp only [m3NegReportBeforeR1Tr, List.getElem?_cons_zero, List.getElem?_cons_succ] at hrep; try cases hrep)
+  exact absurd hreachk (by decide +kernel)
 
 /-! ## 2G Item 29: `LossRecoveryOk` Clause 2 `max (e.segments / 2) 1` floor -/
 
@@ -1735,6 +1761,7 @@ theorem item29_loss_recovery_floor_neg_seg4 : ¬ LossRecoveryOk agreed i29Neg4Tr
 #print axioms m3_r1_split_pos
 #print axioms m3_r1_split_neg_no_second_advice
 #print axioms m3_r1_split_neg_no_report
+#print axioms m3_r1_split_neg_report_before_r1
 #print axioms stalled_since_partial_ack_pos
 #print axioms stalled_since_partial_ack_neg
 
