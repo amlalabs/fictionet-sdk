@@ -651,10 +651,45 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
             exact Or.inr (Or.inr (Or.inl ⟨a1, by omega, a3, Or.inr (by omega)⟩))
           · obtain ⟨a1, a2, a3, a4⟩ := plan_first_ok iR iM eR eM _ _ hp
             exact Or.inr (Or.inr (Or.inl ⟨a1, a2, a3, a4⟩))
+  have syn_rcvd : output.Conn.plan_syn_received iR iM eR eM c = ok (.Segment pl) → PlanOk c pl := by
+    intro hs
+    unfold output.Conn.plan_syn_received at hs
+    apply ite_ok hs
+    · intro hs
+      obtain ⟨i, -, hs⟩ := bind_ok_inv hs
+      obtain ⟨o, ho, hs⟩ := bind_ok_inv hs
+      have := son o hs; subst this
+      exact syn _ ho
+    · intro hs
+      obtain ⟨⟨f, b⟩, hfb, hs⟩ := bind_ok_inv hs
+      have hf : f = c.send.fin := by
+        cases hc : c.send.fin <;> rw [hc] at hfb <;> exact (Prod.mk.inj (ok_inj hfb)).1.symm
+      subst hf
+      simp only [uncurry_apply_pair] at hs
+      apply ite_ok hs
+      · intro hs
+        apply ite_ok hs
+        · intro hs
+          apply ite_ok hs
+          · intro hs; cases ok_inj hs
+          · intro hs
+            obtain ⟨i, -, hs⟩ := bind_ok_inv hs
+            have hpl := output.Planned.Segment.inj (ok_inj hs)
+            subst hpl
+            exact Or.inl ⟨rfl, Or.inl rfl⟩
+        · intro hs
+          obtain ⟨o, ho, hs⟩ := bind_ok_inv hs
+          have := son o hs; subst this
+          exact plan_ack_ok iR iM eR eM c pl ho
+      · intro hs
+        obtain ⟨o, ho, hs⟩ := bind_ok_inv hs
+        have := son o hs; subst this
+        exact plan_ack_ok iR iM eR eM c pl ho
   unfold output.Conn.plan at h
   split at h
   all_goals first
     | exact opn h
+    | exact syn_rcvd h
     | (obtain ⟨o, ho, h⟩ := bind_ok_inv h
        have := son o h; subst this
        first | exact plan_ack_ok iR iM eR eM c pl ho | exact syn _ ho)

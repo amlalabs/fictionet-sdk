@@ -6,6 +6,7 @@ public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.arrive_SYN
+public import FictionetLayerTcp.Groups.arrive_FIN
 public import FictionetLayerTcp.Groups.arrive_RST
 public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.arrive_Seg
@@ -64,26 +65,27 @@ def arrive.Conn.can_reopen_time_wait
     let b1 ← arrive.has seg.flags arrive.SYN
     let b2 ← arrive.has seg.flags arrive.ACK
     let b3 ← arrive.has seg.flags arrive.RST
-    if ((¬ b1) || b2) || b3
+    let b4 ← arrive.has seg.flags arrive.FIN
+    if (((¬ b1) || b2) || b3) || b4
     then ok false
     else
-      let b4 ←
+      let b5 ←
         match self.agreed.stamps with
         | conn.Stamps.Off => ok false
         | conn.Stamps.On => ok true
-      if b4
+      if b5
       then
         match seg.stamps with
         | none => ok false
         | some p =>
           let (tsval, _) := p
-          let b5 ← seq.lt32 self.ts_recent tsval
-          if b5
+          let b6 ← seq.lt32 self.ts_recent tsval
+          if b6
           then ok true
           else
             let i ← seq.wire self.recv.next
-            let b6 ← seq.lt32 i seg.seq
-            if (tsval = self.ts_recent) && b6
+            let b7 ← seq.lt32 i seg.seq
+            if (tsval = self.ts_recent) && b7
             then ok true
             else ok false
       else let i ← seq.wire self.recv.next

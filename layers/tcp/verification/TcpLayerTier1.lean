@@ -164,6 +164,9 @@ private theorem has_rst (f : U8) : arrive.has f arrive.RST = ok (TcpProtoSpec.Fl
 private theorem has_syn (f : U8) : arrive.has f arrive.SYN = ok (TcpProtoSpec.Flags.ofNat f.val).syn :=
   has_bit f _ 1 (by simp [arrive.SYN])
 
+private theorem has_fin (f : U8) : arrive.has f arrive.FIN = ok (TcpProtoSpec.Flags.ofNat f.val).fin :=
+  has_bit f _ 0 (by simp [arrive.FIN])
+
 private theorem has_ack (f : U8) : arrive.has f arrive.ACK = ok (TcpProtoSpec.Flags.ofNat f.val).ack :=
   has_bit f _ 4 (by simp [arrive.ACK])
 
@@ -1572,7 +1575,8 @@ theorem can_reopen_time_wait_rfc {B E : Type}
       ok ((match c.state with | .TimeWait => true | _ => false) &&
           ((TcpProtoSpec.Flags.ofNat seg.flags.val).syn &&
             !(TcpProtoSpec.Flags.ofNat seg.flags.val).ack &&
-            !(TcpProtoSpec.Flags.ofNat seg.flags.val).rst) &&
+            !(TcpProtoSpec.Flags.ofNat seg.flags.val).rst &&
+            !(TcpProtoSpec.Flags.ofNat seg.flags.val).fin) &&
           match c.agreed.stamps with
           | .On =>
             match seg.stamps with
@@ -1589,14 +1593,15 @@ theorem can_reopen_time_wait_rfc {B E : Type}
   cases c.state with
   | TimeWait =>
     simp only [bind_ok, ↓reduceIte, Bool.true_and]
-    rw [has_syn, bind_ok, has_ack, bind_ok, has_rst, bind_ok]
+    rw [has_syn, bind_ok, has_ack, bind_ok, has_rst, bind_ok, has_fin, bind_ok]
     cases hsyn : (TcpProtoSpec.Flags.ofNat seg.flags.val).syn <;>
       cases hack : (TcpProtoSpec.Flags.ofNat seg.flags.val).ack <;>
-      cases hrst : (TcpProtoSpec.Flags.ofNat seg.flags.val).rst
+      cases hrst : (TcpProtoSpec.Flags.ofNat seg.flags.val).rst <;>
+      cases hfin : (TcpProtoSpec.Flags.ofNat seg.flags.val).fin
     all_goals simp only [Bool.not_true, Bool.not_false, Bool.or_true, Bool.or_false,
       Bool.true_and, Bool.false_and, Bool.and_false, Bool.false_eq_true,
       not_true_eq_false, not_false_eq_true, decide_true, decide_false, ↓reduceIte]
-    -- Only remaining goal: syn = true, ack = false, rst = false
+    -- Only remaining goal: syn = true, ack = false, rst = false, fin = false
     obtain ⟨w, hw, hwv⟩ := wire_eq c.recv.next
     cases c.agreed.stamps
     · simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
@@ -1848,7 +1853,8 @@ theorem challenge_ack_and_tw_reopen_rfc {B E : Type}
       ok ((match c.state with | .TimeWait => true | _ => false) &&
           ((TcpProtoSpec.Flags.ofNat seg.flags.val).syn &&
             !(TcpProtoSpec.Flags.ofNat seg.flags.val).ack &&
-            !(TcpProtoSpec.Flags.ofNat seg.flags.val).rst) &&
+            !(TcpProtoSpec.Flags.ofNat seg.flags.val).rst &&
+            !(TcpProtoSpec.Flags.ofNat seg.flags.val).fin) &&
           match c.agreed.stamps with
           | .On =>
             match seg.stamps with

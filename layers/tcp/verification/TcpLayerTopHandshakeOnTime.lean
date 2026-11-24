@@ -48,6 +48,7 @@ def swapCallsEv {M : Type} (a b : Nat) : CallsEv M → CallsEv M
   | .pullReport t nm r => .pullReport t (swapId a b nm) r
   | .localSetting t nm => .localSetting t (swapId a b nm)
   | .clockTick t => .clockTick t
+  | .upperRefusal t => .upperRefusal t
   | e => e
 
 def swapOwedState (a b : Nat) (st : OwedState) : OwedState :=
@@ -300,6 +301,7 @@ theorem swapCallsEv_own {Secret M : Type}
   | hostRefused _ _ _ => cases ha
   | localSetting _ _ => cases ha
   | clockTick _ => exact ⟨rfl, rfl⟩
+  | upperRefusal _ => cases ha
 
 theorem swapCallsEv_from {Secret M : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
@@ -386,6 +388,7 @@ theorem own_hostEv_of_own_tail {Secret M : Type}
     | abortOwe _ _ _ _ _ => cases he_own.2
     | hostRefused _ _ _ => cases he_own.2
     | localSetting _ _ => cases he_own.2
+    | upperRefusal _ => cases he_own.2
 
 theorem evOk_of_own_hostEv {M : Type} (cs : Nat → List (Inc M)) (pre : List (HostEv M))
     {e : HostEv M} (hb : e.below = []) (ha : e.above = []) :
