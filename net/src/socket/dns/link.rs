@@ -306,10 +306,11 @@ impl DnsRuntime {
         }
     }
 
-    /// The connection `key` of the socket at slot `at` is up: the octets
-    /// received are read, each whole reply frame is taken, and when the
-    /// server has closed its end or the connection is gone the engine is
-    /// told (`Input::Closed`) and the connection is freed.
+    /// The connection `key` of the socket at slot `at` is up: every octet
+    /// received is read and each whole reply frame in it is taken, and
+    /// when the server has closed its end (after its last octet was read)
+    /// or a frame does not fit the framing buffer, the engine is told
+    /// (`Input::Closed`) and the connection is freed.
     fn read_link(
         &mut self,
         sockets: &mut [SocketStorage<'_>],
@@ -322,35 +323,38 @@ impl DnsRuntime {
         };
         let mut frames = core::mem::replace(&mut tcp.frames, ManagedSlice::Borrowed(&mut []));
         let mut held = tcp.held;
-        let ended = if let Some(sock) = tcp_at(sockets, handle) {
-            if sock.can_recv() {
-                let room = &mut frames[held..];
-                if let Ok(n) = sock.recv(|ready| {
+        let mut changed = false;
+        // Each read copies the first run of the receive ring (the second
+        // run is first after it) into the framing buffer after the octets
+        // held, and the whole frames read are taken before the next read.
+        // Reading stops when nothing more was read, or when the frame at
+        // the front fills the buffer and so can never fit it.
+        let full = loop {
+            let room = &mut frames[held..];
+            let read = if let Some(sock) = tcp_at(sockets, handle)
+                && let Ok(n) = sock.recv(|ready| {
                     let n = ready.len().min(room.len());
                     room[..n].copy_from_slice(&ready[..n]);
                     (n, n)
                 }) {
-                    held += n;
-                }
+                n
+            } else {
+                0
+            };
+            held += read;
+            let (taken, settled) = self.take_frames(sockets, key, &frames[..held]);
+            changed |= settled;
+            frames.copy_within(taken..held, 0);
+            held -= taken;
+            let full = held == frames.len();
+            if (read == 0) | full {
+                break full;
             }
-            !matches!(sock.state(), tcp::State::Established)
-        } else {
-            false
         };
-        let mut changed = false;
-        let mut taken = 0;
-        while held - taken >= 2 {
-            let size = usize::from(u16::from_be_bytes([frames[taken], frames[taken + 1]]));
-            if held - taken < 2 + size {
-                break;
-            }
-            let payload = &frames[taken + 2..taken + 2 + size];
-            changed |= matches!(self.take_frame(sockets, key, payload), DnsArrival::Settled);
-            taken += 2 + size;
-        }
-        frames.copy_within(taken..held, 0);
-        held -= taken;
-        let full = held == frames.len();
+        let ended = match tcp_at(sockets, handle) {
+            Some(sock) => !matches!(sock.state(), tcp::State::Established),
+            None => false,
+        };
         if let Some(tcp) = tcp_of(sockets, at) {
             tcp.frames = frames;
             tcp.held = held;
@@ -367,6 +371,29 @@ impl DnsRuntime {
             }
         }
         changed
+    }
+
+    /// Each whole reply frame at the front of `held`, in order, from the
+    /// connection `key`. Answers the octets taken and whether a lookup
+    /// settled.
+    fn take_frames(
+        &mut self,
+        sockets: &mut [SocketStorage<'_>],
+        key: u64,
+        held: &[u8],
+    ) -> (usize, bool) {
+        let mut settled = false;
+        let mut taken = 0;
+        while held.len() - taken >= 2 {
+            let size = usize::from(u16::from_be_bytes([held[taken], held[taken + 1]]));
+            if held.len() - taken < 2 + size {
+                break;
+            }
+            let payload = &held[taken + 2..taken + 2 + size];
+            settled |= matches!(self.take_frame(sockets, key, payload), DnsArrival::Settled);
+            taken += 2 + size;
+        }
+        (taken, settled)
     }
 
     /// One whole reply frame on the connection `key`, through the same
