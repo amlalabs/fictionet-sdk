@@ -264,7 +264,7 @@ theorem fold_bitmaps (bytes : Slice U8) (p e : Nat) (T : dns_message.TailRule)
   subst hT
   have hfin' : List.foldlM DnsTail.tstep (.Ok t0) (octs bytes p (e - p)) = ok fin := by
     rw [DnsTail.tstep_eq]; exact hfin
-  rw [octs_length bytes p (e - p) (by omega), show p + (e - p) = e by omega] at hiff
+  rw [octs_length_tails bytes p (e - p) (by omega), show p + (e - p) = e by omega] at hiff
   obtain ⟨tr', rfl, hfin2⟩ := hiff.mpr ⟨hpe, hbm⟩
   exact ⟨tr', hfin', hfin2⟩
 
@@ -282,7 +282,7 @@ theorem fold_svcb (bytes : Slice U8) (p e : Nat) (T : dns_message.TailRule)
   subst hT
   have hfin' : List.foldlM DnsTail.tstep (.Ok t0) (octs bytes p (e - p)) = ok fin := by
     rw [DnsTail.tstep_eq]; exact hfin
-  rw [octs_length bytes p (e - p) (by omega), show p + (e - p) = e by omega] at hiff
+  rw [octs_length_tails bytes p (e - p) (by omega), show p + (e - p) = e by omega] at hiff
   obtain ⟨tr', rfl, hfin2⟩ := hiff.mpr hacc
   exact ⟨tr', hfin', hfin2⟩
 
@@ -295,7 +295,7 @@ theorem fold_tsig (bytes : Slice U8) (p e : Nat) (hp : p ≤ e) (hE : e ≤ byte
     ∃ tr', List.foldlM DnsTail.tstep (.Ok (.Tsig ⟨.Head, 0#u8, 0#u16⟩))
         (octs bytes p (e - p)) = ok (.Ok tr') ∧
       dns_message.TailRule.finish tr' = ok (.Ok ()) := by
-  have hlen : (octs bytes p (e - p)).length = e - p := octs_length bytes p (e - p) (by omega)
+  have hlen : (octs bytes p (e - p)).length = e - p := octs_length_tails bytes p (e - p) (by omega)
   have hat := at_octs bytes p e hp
   obtain ⟨fin, hfin, hiff⟩ := DnsRData.tsig_fold_spec (octs bytes p (e - p))
   have hacc2 : DnsTail.Accepts fin := by
@@ -354,7 +354,7 @@ theorem fold_nxt (bytes : Slice U8) (p e : Nat) (hlt : p < e) (hE : e ≤ bytes.
     ∃ tr', List.foldlM DnsTail.tstep (.Ok (.Nxt ⟨0#u16, 0#u8, 0#u8, 0#u8⟩))
         (octs bytes p (e - p)) = ok (.Ok tr') ∧
       dns_message.TailRule.finish tr' = ok (.Ok ()) := by
-  have hlen : (octs bytes p (e - p)).length = e - p := octs_length bytes p (e - p) (by omega)
+  have hlen : (octs bytes p (e - p)).length = e - p := octs_length_tails bytes p (e - p) (by omega)
   have hat := at_octs bytes p e (by omega)
   obtain ⟨fin, hfin, hiff⟩ := DnsRData.nxt_fold_spec (octs bytes p (e - p))
   have key := (nxt_iff (spec bytes) p e _ hat hlen hlt).mpr hacc
@@ -372,7 +372,7 @@ theorem fold_caa (bytes : Slice U8) (p e : Nat) (hp : p ≤ e) (hE : e ≤ bytes
     ∃ tr', List.foldlM DnsTail.tstep (.Ok (.Caa ⟨0#u8, 0#u8⟩)) (octs bytes p (e - p)) =
         ok (.Ok tr') ∧
       dns_message.TailRule.finish tr' = ok (.Ok ()) := by
-  have hlen : (octs bytes p (e - p)).length = e - p := octs_length bytes p (e - p) (by omega)
+  have hlen : (octs bytes p (e - p)).length = e - p := octs_length_tails bytes p (e - p) (by omega)
   have hat := at_octs bytes p e hp
   obtain ⟨h2, hnz, hfit, hall⟩ := hacc
   obtain ⟨fin, hfin, hiff⟩ := DnsRData.caa_fold_spec (octs bytes p (e - p))
