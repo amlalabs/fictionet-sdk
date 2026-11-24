@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_lines_Row
 public import FictionetProtoHttp1.Groups.http1_head_Section
 public import FictionetProtoHttp1.Groups.http1_send_Names
-public import FictionetProtoHttp1.Groups.http1_send_Options
 public import FictionetProtoHttp1.Groups.http1_send_set_entry
 public import FictionetProtoHttp1.Groups.http1_send_entry
 public import FictionetProtoHttp1.Groups.http1_send_name_hash
@@ -53,8 +52,8 @@ partial_fixpoint
 def http1.send.Names.build_loop1_loop0
   {LINES : Std.Usize} (a : Array Std.U32 LINES) (a1 : Array Bool LINES)
   (s : Slice Std.U8) (s1 : Slice http1.lines.Row) (i : Std.Usize)
-  (s2 : http1.head.Section) (b : Bool) (o : http1.send.Options)
-  («name» : Slice Std.U8) (repeated : Bool) (next : Std.Usize) :
+  (s2 : http1.head.Section) («name» : Slice Std.U8) (repeated : Bool)
+  (next : Std.Usize) :
   Result ((Array Bool LINES) × Bool)
   := do
   if next != 0#usize
@@ -62,25 +61,18 @@ def http1.send.Names.build_loop1_loop0
     let j ← lift (core.num.Usize.wrapping_sub next 1#usize)
     let s3 ←
       http1.send.Headers.name
-        {
-          bytes := s,
-          rows := s1,
-          count := i,
-          «section» := s2,
-          options_valid := b,
-          options := o
-        } j
-    let b1 ← http1.send.same s3 «name»
+        { bytes := s, rows := s1, count := i, «section» := s2 } j
+    let b ← http1.send.same s3 «name»
     let (a2, repeated1) ←
-      if b1
+      if b
       then
         do
         let (s4, to_slice_mut_back) ← lift (Array.to_slice_mut a1)
-        let (o1, get_mut_back) ←
+        let (o, get_mut_back) ←
           core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice Bool)
             s4 j
         let a3 ←
-          match o1 with
+          match o with
           | none => let s5 := get_mut_back none
                     ok (to_slice_mut_back s5)
           | some _ =>
@@ -90,8 +82,7 @@ def http1.send.Names.build_loop1_loop0
       else ok (a1, repeated)
     let s4 ← lift (Array.to_slice a)
     let next1 ← http1.send.entry s4 j
-    http1.send.Names.build_loop1_loop0 a a2 s s1 i s2 b o «name» repeated1
-      next1
+    http1.send.Names.build_loop1_loop0 a a2 s s1 i s2 «name» repeated1 next1
   else ok (a1, repeated)
 partial_fixpoint
 
@@ -102,34 +93,25 @@ partial_fixpoint
 def http1.send.Names.build_loop1
   {LINES : Std.Usize} (a : Array Std.U32 LINES) (a1 : Array Std.U32 LINES)
   (a2 : Array Bool LINES) (s : Slice Std.U8) (s1 : Slice http1.lines.Row)
-  (i : Std.Usize) (s2 : http1.head.Section) (b : Bool) (o : http1.send.Options)
-  (i1 : Std.Usize) :
+  (i : Std.Usize) (s2 : http1.head.Section) (i1 : Std.Usize) :
   Result ((Array Std.U32 LINES) × (Array Std.U32 LINES) × (Array Bool LINES))
   := do
   if i1 < i
   then
     let «name» ←
       http1.send.Headers.name
-        {
-          bytes := s,
-          rows := s1,
-          count := i,
-          «section» := s2,
-          options_valid := b,
-          options := o
-        } i1
+        { bytes := s, rows := s1, count := i, «section» := s2 } i1
     let bucket ← http1.send.bucket_of «name» i
     let s3 ← lift (Array.to_slice a)
     let head ← http1.send.entry s3 bucket
     let (a3, repeated) ←
-      http1.send.Names.build_loop1_loop0 a1 a2 s s1 i s2 b o «name» false
-        head
+      http1.send.Names.build_loop1_loop0 a1 a2 s s1 i s2 «name» false head
     let (s4, to_slice_mut_back) ← lift (Array.to_slice_mut a3)
-    let (o1, get_mut_back) ←
+    let (o, get_mut_back) ←
       core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice Bool) s4
         i1
     let a4 ←
-      match o1 with
+      match o with
       | none => let s5 := get_mut_back none
                 ok (to_slice_mut_back s5)
       | some _ =>
@@ -143,7 +125,7 @@ def http1.send.Names.build_loop1
     let i3 ← i1 + 1#usize
     let a5 := to_slice_mut_back2 s8
     let a6 := to_slice_mut_back1 s6
-    http1.send.Names.build_loop1 a5 a6 a4 s s1 i s2 b o i3
+    http1.send.Names.build_loop1 a5 a6 a4 s s1 i s2 i3
   else ok (a, a1, a2)
 partial_fixpoint
 
@@ -160,7 +142,7 @@ def http1.send.Names.build
     let a ← http1.send.Names.build_loop0 self.buckets h.count 0#usize
     let (a1, a2, a3) ←
       http1.send.Names.build_loop1 a self.chain self.repeated h.bytes 
-        h.rows h.count h.section h.options_valid h.options 0#usize
+        h.rows h.count h.section 0#usize
     ok
       {
         buckets := a1,

@@ -4,10 +4,13 @@ public import Aeneas
 public import FictionetCodec.Groups.ascii_Token
 public import FictionetCodec.Groups.ascii_leading_short_loop
 public import FictionetProtoHttp1.Groups.http1_class_at
+public import FictionetProtoHttp1.Groups.http1_class_is_ws
 public import FictionetProtoHttp1.Groups.http1_class_part
 public import FictionetProtoHttp1.Groups.http1_lines_Row
 public import FictionetProtoHttp1.Groups.http1_field_Cursor
 public import FictionetProtoHttp1.Groups.http1_field_Member
+public import FictionetProtoHttp1.Groups.http1_field_list_loop
+public import FictionetProtoHttp1.Groups.http1_send_single_row
 public import FictionetProtoHttp1.Groups.http1_send_Range
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -45,47 +48,181 @@ def http1.send.Cursor.token
   let i2 ← lift (core.num.Usize.wrapping_add self.at i1)
   ok ({ start := self.at, «end» := i2 }, { «at» := i2 })
 
-/-- [fictionet_proto_http1::http1::send::{impl fictionet_proto_http1::http1::field::Member for fictionet_proto_http1::http1::send::TokenMembers}::member]:
+/-- [fictionet_proto_http1::http1::send::{fictionet_proto_http1::http1::send::Cursor}::value]: loop 0:
     Source: 'protocols/http1/src/http1/send.rs' -/
-def http1.send.TokenMembers.Insts.Fictionet_proto_http1Http1FieldMember.member
-  (self : http1.send.TokenMembers) (bytes : Slice Std.U8)
+@[rust_loop]
+def http1.send.Cursor.value_loop
+  (i : Std.Usize) (bytes : Slice Std.U8) (closed : Bool) (going : Bool) :
+  Result (Std.Usize × Bool)
+  := do
+  let i1 := Slice.len bytes
+  if (i < i1) && going
+  then
+    let c ← http1.class.at bytes i
+    let i2 ← lift (core.num.Usize.wrapping_add i 1#usize)
+    let i3 ← lift (UScalar.cast .U16 34#u8)
+    if c = i3
+    then http1.send.Cursor.value_loop i2 bytes true false
+    else
+      let i4 ← lift (UScalar.cast .U16 92#u8)
+      if c = i4
+      then
+        let p ← http1.class.at bytes i2
+        let i5 ← lift (core.num.Usize.wrapping_add i2 1#usize)
+        http1.send.Cursor.value_loop i5 bytes closed ((p < 256#u16) && ((p =
+          9#u16) || ((p >= 32#u16) && (p != 127#u16))))
+      else
+        let i5 ← lift (UScalar.cast .U16 92#u8)
+        if (c = 9#u16) || (((c >= 32#u16) && (c != 127#u16)) && (c != i5))
+        then http1.send.Cursor.value_loop i2 bytes closed going
+        else http1.send.Cursor.value_loop i2 bytes closed false
+  else ok (i, closed)
+partial_fixpoint
+
+/-- [fictionet_proto_http1::http1::send::{fictionet_proto_http1::http1::send::Cursor}::value]:
+    Source: 'protocols/http1/src/http1/send.rs' -/
+def http1.send.Cursor.value
+  (self : http1.send.Cursor) (bytes : Slice Std.U8) :
+  Result (Bool × http1.send.Cursor)
+  := do
+  let i ← http1.class.at bytes self.at
+  let i1 ← lift (UScalar.cast .U16 34#u8)
+  if i != i1
+  then
+    let (t, self1) ← http1.send.Cursor.token self bytes
+    ok (t.end != t.start, self1)
+  else
+    let i2 ← lift (core.num.Usize.wrapping_add self.at 1#usize)
+    let (i3, closed) ← http1.send.Cursor.value_loop i2 bytes false true
+    ok (closed, { «at» := i3 })
+
+/-- [fictionet_proto_http1::http1::send::{fictionet_proto_http1::http1::send::Cursor}::ws]: loop 0:
+    Source: 'protocols/http1/src/http1/send.rs' -/
+@[rust_loop]
+def http1.send.Cursor.ws_loop
+  (self : http1.send.Cursor) (bytes : Slice Std.U8) : Result Std.Usize := do
+  let i := Slice.len bytes
+  if self.at < i
+  then
+    let i1 ← http1.class.at bytes self.at
+    let i2 ← lift (UScalar.cast .U8 i1)
+    let b ← http1.class.is_ws i2
+    if b
+    then
+      let i3 ← lift (core.num.Usize.wrapping_add self.at 1#usize)
+      http1.send.Cursor.ws_loop { «at» := i3 } bytes
+    else ok self.at
+  else ok self.at
+partial_fixpoint
+
+/-- [fictionet_proto_http1::http1::send::{fictionet_proto_http1::http1::send::Cursor}::ws]:
+    Source: 'protocols/http1/src/http1/send.rs' -/
+def http1.send.Cursor.ws
+  (self : http1.send.Cursor) (bytes : Slice Std.U8) :
+  Result http1.send.Cursor
+  := do
+  let i ← http1.send.Cursor.ws_loop self bytes
+  ok { «at» := i }
+
+/-- [fictionet_proto_http1::http1::send::{fictionet_proto_http1::http1::send::Cursor}::parameter]:
+    Source: 'protocols/http1/src/http1/send.rs' -/
+def http1.send.Cursor.parameter
+  (self : http1.send.Cursor) (bytes : Slice Std.U8) (recipient : Bool) :
+  Result (Bool × http1.send.Cursor)
+  := do
+  let (n, self1) ← http1.send.Cursor.token self bytes
+  if n.start = n.end
+  then ok (false, self1)
+  else
+    let self2 ←
+      if recipient
+      then http1.send.Cursor.ws self1 bytes
+      else ok self1
+    let i ← http1.class.at bytes self2.at
+    let i1 ← lift (UScalar.cast .U16 61#u8)
+    if i != i1
+    then ok (false, self2)
+    else
+      let i2 ← lift (core.num.Usize.wrapping_add self2.at 1#usize)
+      let self3 ←
+        if recipient
+        then http1.send.Cursor.ws { «at» := i2 } bytes
+        else ok ({ «at» := i2 } : http1.send.Cursor)
+      http1.send.Cursor.value self3 bytes
+
+/-- [fictionet_proto_http1::http1::send::{fictionet_proto_http1::http1::send::Cursor}::semi]:
+    Source: 'protocols/http1/src/http1/send.rs' -/
+def http1.send.Cursor.semi
+  (self : http1.send.Cursor) (bytes : Slice Std.U8) :
+  Result (Bool × http1.send.Cursor)
+  := do
+  let self1 ← http1.send.Cursor.ws self bytes
+  let i ← http1.class.at bytes self1.at
+  let i1 ← lift (UScalar.cast .U16 59#u8)
+  if i != i1
+  then ok (false, self)
+  else
+    let i2 ← lift (core.num.Usize.wrapping_add self1.at 1#usize)
+    let ahead ← http1.send.Cursor.ws { «at» := i2 } bytes
+    ok (true, ahead)
+
+/-- [fictionet_proto_http1::http1::send::{impl fictionet_proto_http1::http1::field::Member for fictionet_proto_http1::http1::send::CodingMembers}::member]: loop 0:
+    Source: 'protocols/http1/src/http1/send.rs' -/
+@[rust_loop]
+def
+  http1.send.CodingMembers.Insts.Fictionet_proto_http1Http1FieldMember.member_loop
+  (bytes : Slice Std.U8) (c : http1.send.Cursor) (valid : Bool) :
+  Result (http1.send.Cursor × Bool)
+  := do
+  let (b, c1) ← http1.send.Cursor.semi c bytes
+  if valid && b
+  then
+    let (valid1, c2) ← http1.send.Cursor.parameter c1 bytes false
+    http1.send.CodingMembers.Insts.Fictionet_proto_http1Http1FieldMember.member_loop
+      bytes c2 valid1
+  else ok (c1, valid)
+partial_fixpoint
+
+/-- [fictionet_proto_http1::http1::send::{impl fictionet_proto_http1::http1::field::Member for fictionet_proto_http1::http1::send::CodingMembers}::member]:
+    Source: 'protocols/http1/src/http1/send.rs' -/
+def http1.send.CodingMembers.Insts.Fictionet_proto_http1Http1FieldMember.member
+  (self : http1.send.CodingMembers) (bytes : Slice Std.U8)
   (s : Slice http1.lines.Row) (cursor : http1.field.Cursor) :
-  Result (Bool × http1.send.TokenMembers × http1.field.Cursor)
+  Result (Bool × http1.send.CodingMembers × http1.field.Cursor)
   := do
   let («name», c) ← http1.send.Cursor.token { «at» := cursor.at } bytes
-  if «name».end = «name».start
+  if «name».start = «name».end
   then ok (false, self, cursor)
   else
-    let i ← http1.class.at bytes c.at
-    let i1 ← lift (UScalar.cast .U16 47#u8)
-    if self.protocol && (i = i1)
-    then
-      let i2 ← lift (core.num.Usize.wrapping_add c.at 1#usize)
-      let (version, c1) ← http1.send.Cursor.token { «at» := i2 } bytes
-      if version.end = version.start
-      then ok (false, self, cursor)
-      else
-        if self.record
-        then
-          let v ←
-            alloc.vec.Vec.push self.ranges { «name» with «end» := c1.at }
-          ok (true, { self with ranges := v }, { cursor with «at» := c1.at })
-        else ok (true, self, { cursor with «at» := c1.at })
-    else
-      if self.record
-      then
-        let v ←
-          alloc.vec.Vec.push self.ranges { «name» with «end» := c.at }
-        ok (true, { self with ranges := v }, { cursor with «at» := c.at })
-      else ok (true, self, { cursor with «at» := c.at })
+    let (c1, valid) ←
+      http1.send.CodingMembers.Insts.Fictionet_proto_http1Http1FieldMember.member_loop
+        bytes c true
+    let v ← alloc.vec.Vec.push self.ranges «name»
+    ok (valid, { ranges := v }, { cursor with «at» := c1.at })
 
-/-- Trait implementation: [fictionet_proto_http1::http1::send::{impl fictionet_proto_http1::http1::field::Member for fictionet_proto_http1::http1::send::TokenMembers}]
+/-- Trait implementation: [fictionet_proto_http1::http1::send::{impl fictionet_proto_http1::http1::field::Member for fictionet_proto_http1::http1::send::CodingMembers}]
     Source: 'protocols/http1/src/http1/send.rs' -/
 @[reducible]
-def http1.send.TokenMembers.Insts.Fictionet_proto_http1Http1FieldMember :
-  http1.field.Member http1.send.TokenMembers := {
+def http1.send.CodingMembers.Insts.Fictionet_proto_http1Http1FieldMember :
+  http1.field.Member http1.send.CodingMembers := {
   member :=
-    http1.send.TokenMembers.Insts.Fictionet_proto_http1Http1FieldMember.member
+    http1.send.CodingMembers.Insts.Fictionet_proto_http1Http1FieldMember.member
 }
+
+/-- [fictionet_proto_http1::http1::send::coding_names]:
+    Source: 'protocols/http1/src/http1/send.rs' -/
+def http1.send.coding_names
+  (bytes : Slice Std.U8) :
+  Result (Option (alloc.vec.Vec http1.send.Range))
+  := do
+  let a ← http1.send.single_row bytes
+  let s ← lift (Array.to_slice a)
+  let (b, members) ←
+    http1.field.list
+      http1.send.CodingMembers.Insts.Fictionet_proto_http1Http1FieldMember
+      bytes s 1#usize { ranges := (alloc.vec.Vec.new http1.send.Range) } true
+  if b
+  then ok (some members.ranges)
+  else ok none
 
 end fictionet_proto_http1

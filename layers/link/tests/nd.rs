@@ -5,9 +5,10 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::Address;
-use fictionet_core::layer::{Arrival, Layer, Sending, Takes};
+use fictionet_core::layer::{Arrival, Layer, Pulled, Sending, Takes};
+use fictionet_interface_datagrams::SendRefusal;
 use fictionet_interface_frames::Wire;
-use fictionet_interface_packets::{AddressReport, AddressRequest, Frame, IpInput};
+use fictionet_interface_packets::{AddressReport, AddressRequest, Frame, IpInput, ToIp};
 use fictionet_layer_link::nd::{
     ALL_NODES, ALL_ROUTERS, DELAY_FIRST_PROBE_TIME_MS, IsRouter, Reach, solicited_node,
 };
@@ -384,7 +385,10 @@ fn other_ipv6_packets_go_up() {
     let mut f = icmp6(OURS, PEER, YOU, ME, 64, &[128, 0, 0, 0, 0, 1, 0, 1]);
     match l.arrive(3000, Wire { bytes: &f }) {
         Arrival::Up(r) => {
-            assert!(matches!(r, IpInput::Ipv6 { bytes, .. } if bytes == &f[HEADER..]))
+            assert!(matches!(
+                r,
+                ToIp::Packet(IpInput::Ipv6 { bytes, .. }) if bytes == &f[HEADER..]
+            ))
         }
         _ => panic!("an echo request goes up to IP"),
     }
@@ -731,4 +735,349 @@ fn an_anycast_address_is_not_tested() {
         not_rs(drain(&mut l, 0)).is_empty(),
         "RFC 4862 5.4: no test of an anycast address"
     );
+}
+
+fn redirect(target: u128, destination: u128, tlla: Option<[u8; 6]>) -> Vec<u8> {
+    let mut m = vec![137, 0, 0, 0, 0, 0, 0, 0];
+    m.extend_from_slice(&target.to_be_bytes());
+    m.extend_from_slice(&destination.to_be_bytes());
+    if let Some(l) = tlla {
+        m.extend(link_option(2, l));
+    }
+    m
+}
+
+/// A packet from `ME` to `destination` through the router: wrapped by the
+/// link, which keeps the destination's first hop.
+fn send_through_router(l: &mut Link<Arrays>, destination: u128) {
+    let ra = icmp6(
+        OURS,
+        PEER,
+        ROUTER,
+        ALL_NODES,
+        255,
+        &ra(64, 1800, 0, 0, Some(PEER), None),
+    );
+    l.arrive(2100, Wire { bytes: &ra });
+    let mut out = vec![0u8; HEADER + 40];
+    out[HEADER] = 0x60;
+    out[HEADER + 8..HEADER + 24].copy_from_slice(&ME.to_be_bytes());
+    out[HEADER + 24..HEADER + 40].copy_from_slice(&destination.to_be_bytes());
+    assert!(
+        matches!(l.header(&hop(ROUTER)), Sending::Now(_)),
+        "the router's address is known"
+    );
+    l.wrap(2100, &hop(ROUTER), &mut out);
+}
+
+#[test]
+fn a_redirect_from_the_first_hop_is_followed() {
+    let mut l = assigned();
+    let far: u128 = 0x2001_0db8_0000_0000_0000_0000_0000_0009;
+    send_through_router(&mut l, far);
+    assert_eq!(l.nd.first_hop(far), Some(ROUTER));
+    let m = redirect(YOU, far, Some(OTHER));
+    let f = icmp6(OURS, PEER, ROUTER, ME, 255, &m);
+    assert!(matches!(l.arrive(2200, Wire { bytes: &f }), Arrival::Done));
+    assert_eq!(
+        l.nd.first_hop(far),
+        Some(YOU),
+        "RFC 4861 8.3: subsequent traffic goes to the target"
+    );
+    let en = l.nd.entry(YOU).expect("RFC 4861 8.3: an entry is created");
+    assert!(matches!(en.reach, Reach::Stale));
+    assert_eq!(en.link, OTHER);
+    assert!(
+        matches!(en.router, IsRouter::Yes),
+        "target differs from destination: a router"
+    );
+}
+
+#[test]
+fn a_redirect_from_another_router_is_discarded() {
+    let mut l = assigned();
+    let far: u128 = 0x2001_0db8_0000_0000_0000_0000_0000_0009;
+    send_through_router(&mut l, far);
+    let m = redirect(YOU, far, Some(OTHER));
+    let f = icmp6(OURS, OTHER, YOU, ME, 255, &m);
+    l.arrive(2200, Wire { bytes: &f });
+    assert_eq!(
+        l.nd.first_hop(far),
+        Some(ROUTER),
+        "RFC 4861 8.1: not from the first hop"
+    );
+    assert_eq!(l.nd.entry(YOU), None);
+}
+
+#[test]
+fn an_address_installed_again_is_tested_again() {
+    let mut l = assigned();
+    install(&mut l, ME);
+    assert!(
+        l.nd.own_in(ME, OwnState::Tentative),
+        "rfc/link: installed again, it replaces the one held and is tested"
+    );
+    let solicitations = l.nd.solicitations;
+    drain(&mut l, 3000);
+    drain(&mut l, 4000);
+    assert!(l.nd.own_in(ME, OwnState::Assigned));
+    assert!(
+        l.nd.solicitations >= solicitations,
+        "Router Solicitations do not start over"
+    );
+}
+
+fn pull_all(l: &mut Link<Arrays>, now: u64) -> Vec<String> {
+    let mut got = Vec::new();
+    while let Pulled::Up(item) = l.pull(now) {
+        got.push(match item {
+            ToIp::Address(AddressReport::Assigned(a)) => format!("assigned:{a:x}"),
+            ToIp::Address(AddressReport::Duplicate {
+                address,
+                ipv6_disabled,
+            }) => format!("dup:{address:x}:{ipv6_disabled}"),
+            ToIp::Address(other) => format!("other:{other:?}"),
+            ToIp::Parameters(p) => format!("params:{}:{}", p.cur_hop_limit, p.link_mtu),
+            ToIp::Unreachable(u) => format!("unreach:{:?}", u.next_hop),
+            ToIp::Packet(_) => "packet".to_string(),
+        });
+    }
+    got
+}
+
+#[test]
+fn upward_reports_are_pulled_for_dad_parameters_and_unreachability() {
+    let mut l = made(Medium::Ethernet, OURS, 7);
+    assert!(matches!(l.pull(0), Pulled::Nothing));
+    install(&mut l, ME);
+    drain(&mut l, 0);
+    assert!(pull_all(&mut l, 999).is_empty());
+    let up = pull_all(&mut l, 1000);
+    assert_eq!(up, vec![format!("assigned:{ME:x}")]);
+    assert!(matches!(l.pull(1000), Pulled::Nothing));
+    // Duplicate address pushes Duplicate on pull.
+    install(&mut l, YOU);
+    drain(&mut l, 1000);
+    let dup = icmp6(
+        group_mac(ALL_NODES),
+        PEER,
+        YOU,
+        ALL_NODES,
+        255,
+        &na(false, false, true, YOU, Some(PEER)),
+    );
+    l.arrive(1010, Wire { bytes: &dup });
+    assert_eq!(pull_all(&mut l, 1010), vec![format!("dup:{YOU:x}:false")]);
+    // RA changing hop limit and MTU pushes Parameters on pull.
+    let adv = icmp6(
+        group_mac(ALL_NODES),
+        PEER,
+        ROUTER,
+        ALL_NODES,
+        255,
+        &ra(128, 1800, 0, 0, Some(PEER), Some(1400)),
+    );
+    l.arrive(2000, Wire { bytes: &adv });
+    assert_eq!(pull_all(&mut l, 2000), vec!["params:128:1400".to_string()]);
+    // Unreachable neighbor after 3 multicast NSs pushes Unreachable on pull.
+    let missing: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0099;
+    l.want(3000, &hop(missing));
+    drain(&mut l, 3000);
+    drain(&mut l, 4000);
+    drain(&mut l, 5000);
+    let up = pull_all(&mut l, 6000);
+    assert_eq!(
+        up,
+        vec![format!("unreach:{:?}", Address::V6(missing.to_be_bytes()))]
+    );
+    assert!(matches!(l.pull(6000), Pulled::Nothing));
+}
+
+#[test]
+fn removing_a_router_clears_its_destination_cache_entries() {
+    let mut l = assigned();
+    let far: u128 = 0x2001_0db8_0000_0000_0000_0000_0000_0009;
+    send_through_router(&mut l, far);
+    assert_eq!(l.nd.first_hop(far), Some(ROUTER));
+    // RA with lifetime 0 removes the router and its Destination Cache entries.
+    let zero = icmp6(
+        group_mac(ALL_NODES),
+        PEER,
+        ROUTER,
+        ALL_NODES,
+        255,
+        &ra(0, 0, 0, 0, None, None),
+    );
+    l.arrive(2200, Wire { bytes: &zero });
+    assert!(!l.nd.is_router(ROUTER));
+    assert_eq!(
+        l.nd.first_hop(far),
+        None,
+        "RFC 4861 6.3.5: entries through the removed router are cleared"
+    );
+}
+
+#[test]
+fn an_anycast_target_solicitation_is_answered_without_override() {
+    let mut l = made(Medium::Ethernet, OURS, 7);
+    l.request(
+        0,
+        AddressRequest::Install {
+            address: ME,
+            anycast: true,
+            preferred_lifetime: None,
+            valid_lifetime: None,
+        },
+    );
+    assert_eq!(pull_all(&mut l, 0), vec![format!("assigned:{ME:x}")]);
+    let g = solicited_node(ME);
+    let f = icmp6(group_mac(g), PEER, YOU, g, 255, &ns(ME, Some(PEER)));
+    l.arrive(100, Wire { bytes: &f });
+    let sent = not_rs(drain(&mut l, 100));
+    assert_eq!(sent.len(), 1);
+    assert_eq!(
+        sent[0].flags, 0x40,
+        "RFC 4861 7.2.4: Override MUST be 0 for an anycast target"
+    );
+}
+
+#[test]
+fn a_trailing_invalid_mtu_option_does_not_overwrite_a_valid_one() {
+    let mut l = assigned();
+    let mut msg = ra(64, 1800, 0, 0, Some(PEER), Some(1400));
+    // Append an invalid MTU option (1000 < 1280).
+    msg.extend_from_slice(&[5, 1, 0, 0]);
+    msg.extend_from_slice(&1000u32.to_be_bytes());
+    let f = icmp6(group_mac(ALL_NODES), PEER, ROUTER, ALL_NODES, 255, &msg);
+    l.arrive(2200, Wire { bytes: &f });
+    assert_eq!(l.nd.link_mtu, 1400);
+}
+
+#[test]
+fn ipv6_header_refuses_above_link_mtu_and_unspecified_next_hop() {
+    let mut l = assigned();
+    let adv = icmp6(
+        group_mac(ALL_NODES),
+        PEER,
+        ROUTER,
+        ALL_NODES,
+        255,
+        &ra(64, 1800, 0, 0, Some(PEER), Some(1400)),
+    );
+    l.arrive(2100, Wire { bytes: &adv });
+    let mut big = hop(ROUTER);
+    big.bytes = 1401;
+    assert!(matches!(
+        l.header(&big),
+        Sending::Never(SendRefusal::TooLarge)
+    ));
+    big.bytes = 1400;
+    assert!(matches!(l.header(&big), Sending::Now(_)));
+    assert!(matches!(
+        l.header(&hop(0)),
+        Sending::Never(SendRefusal::LocalNetwork)
+    ));
+    let bare = made(Medium::Ethernet, OURS, 7);
+    assert!(matches!(
+        bare.header(&hop(YOU)),
+        Sending::Never(SendRefusal::LocalNetwork)
+    ));
+}
+
+#[test]
+fn conflicting_na_without_override_does_not_demote_router() {
+    // Audit C4: RFC 4861 7.2.5 — an ignored conflicting NA (O=0, different
+    // TLLA) MUST NOT clear IsRouter or remove the router from the Default
+    // Router List.
+    let mut l = assigned();
+    let adv = icmp6(
+        group_mac(ALL_NODES),
+        PEER,
+        ROUTER,
+        ALL_NODES,
+        255,
+        &ra(64, 1800, 0, 0, Some(PEER), None),
+    );
+    l.arrive(2100, Wire { bytes: &adv });
+    assert!(l.nd.is_router(ROUTER));
+    let conflicting = icmp6(
+        OURS,
+        OTHER,
+        ROUTER,
+        ME,
+        255,
+        &na(false, true, false, ROUTER, Some(OTHER)),
+    );
+    l.arrive(
+        2200,
+        Wire {
+            bytes: &conflicting,
+        },
+    );
+    assert!(
+        l.nd.is_router(ROUTER),
+        "RFC 4861 7.2.5: ignored NA must not demote router"
+    );
+    let en = l.nd.entry(ROUTER).unwrap();
+    assert_eq!(en.router, IsRouter::Yes);
+    assert_eq!(en.link, PEER);
+}
+
+#[test]
+fn redirect_from_non_router_neighbor_is_discarded() {
+    // Audit C5: RFC 4861 8.1 — a Redirect MUST be from the current first-hop
+    // router for the destination; a direct on-link host neighbor is not a
+    // router even if it is cached as next hop for itself.
+    let mut l = assigned();
+    let adv = icmp6(OURS, PEER, YOU, ME, 255, &ns(ME, Some(PEER)));
+    l.arrive(2100, Wire { bytes: &adv });
+    assert!(!l.nd.is_router(YOU));
+    let mut out = vec![0u8; HEADER + 40];
+    out[HEADER] = 0x60;
+    out[HEADER + 8..HEADER + 24].copy_from_slice(&ME.to_be_bytes());
+    out[HEADER + 24..HEADER + 40].copy_from_slice(&YOU.to_be_bytes());
+    l.wrap(2100, &hop(YOU), &mut out);
+    let m = redirect(ROUTER, YOU, Some(OTHER));
+    let f = icmp6(OURS, PEER, YOU, ME, 255, &m);
+    l.arrive(2200, Wire { bytes: &f });
+    assert_eq!(
+        l.nd.entry(ROUTER),
+        None,
+        "RFC 4861 8.1: Redirect from non-router host must be discarded"
+    );
+}
+
+#[test]
+fn install_rejects_unspecified_loopback_and_multicast() {
+    // Audit m4: unspecified, loopback, and multicast addresses are not valid
+    // unicast/anycast interface addresses.
+    let mut l = made(Medium::Ethernet, OURS, 7);
+    install(&mut l, 0);
+    install(&mut l, 1);
+    install(&mut l, ALL_NODES);
+    assert_eq!(l.report(0), None);
+    assert_eq!(l.report(1), None);
+    assert_eq!(l.report(ALL_NODES), None);
+    assert!(l.prepare(0).is_none());
+}
+
+#[test]
+fn stale_to_delay_preserves_evictable_cache_slot() {
+    // Audit C3: keep at least one evictable slot so active entries cannot
+    // exhaust the 8-slot neighbor cache and deadlock resolution.
+    let mut l = assigned();
+    // Fill 7 INCOMPLETE slots.
+    for i in 10u128..17 {
+        let addr = 0xfe80_0000_0000_0000_0000_0000_0000_0000 | i;
+        l.want(3000, &hop(addr));
+    }
+    // Learn an 8th neighbor via NS -> STALE.
+    let eighth = 0xfe80_0000_0000_0000_0000_0000_0000_0020;
+    let f = icmp6(OURS, PEER, eighth, ME, 255, &ns(ME, Some(PEER)));
+    l.arrive(3000, Wire { bytes: &f });
+    assert_eq!(l.nd.entry(eighth).map(|e| e.reach), Some(Reach::Stale));
+    // `header` must return `Sending::Later` so wrapping to `eighth` does not
+    // promote it to DELAY (which would make 8/8 cache slots active).
+    assert!(matches!(l.header(&hop(eighth)), Sending::Later));
+    assert_eq!(l.nd.entry(eighth).map(|e| e.reach), Some(Reach::Stale));
 }

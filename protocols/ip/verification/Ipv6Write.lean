@@ -521,6 +521,105 @@ theorem first_word_val (tc : U8) (fl : U32) (hfl : fl.val < 2 ^ 20) :
   rw [this, ← Nat.shiftLeft_add_eq_or_of_lt hfl, Nat.shiftLeft_eq]
   ring
 
+/-- `ipv6::put_fixed` writes the forty octets of the fixed header, with the
+Payload Length it is given, in front of the octets of `out` after them. -/
+theorem put_fixed_spec (out : Slice U8) (h : ipv6.Outgoing) (payload : U16) (h40 : 40 ≤ out.length)
+    (hfl : h.flow_label.val < 2 ^ 20) :
+    ipv6.put_fixed out h payload ⦃ r =>
+      r.length = out.length ∧
+      r.val = Wire.beBytes 4 (1610612736 + h.traffic_class.val * 2 ^ 20 + h.flow_label.val) ++
+        Wire.beBytes 2 payload.val ++ [h.next_header, h.hop_limit] ++
+        Wire.beBytes 16 h.source.val ++ Wire.beBytes 16 h.destination.val ++ out.val.drop 40 ⦄ := by
+  have hav : out.val.length = out.length := rfl
+  unfold ipv6.put_fixed
+  simp only [lift, bind_ok]
+  step as ⟨i6, hi6, _⟩
+  have htc := bits_lt h.traffic_class
+  have hi6v : i6.val = h.traffic_class.val * 2 ^ 20 := by
+    rw [hi6, U8.cast_U32_val_eq, Nat.shiftLeft_eq]
+    have : U32.size = 2 ^ 32 := by simp [U32.size, U32.numBits]
+    rw [this]; exact Nat.mod_eq_of_lt (by omega)
+  have hfv := first_word_val h.traffic_class h.flow_label hfl i6 hi6v
+  step as ⟨s, back0, hs0, hsl0, hback0⟩
+  step with core.slice.Slice.copy_from_slice.step_spec _ s
+    (Array.to_slice (core.num.U32.to_be_bytes ((1610612736#u32 ||| i6) ||| h.flow_label)))
+    (by simp [hsl0, Array.to_slice, Slice.length]) as ⟨s2, hs2⟩
+  have v1 : (back0 s2).val = wr out.val 0 (Wire.beBytes 4
+      (1610612736 + h.traffic_class.val * 2 ^ 20 + h.flow_label.val)) := by
+    rw [hback0, hs2, Slice.setSlice!_val]
+    simp only [Array.to_slice, Slice.from_val]
+    rw [u32_to_be_bytes, hfv, setSlice_wr _ _ _ (by simp [Wire.beBytes]; omega)]
+  have l1 : (back0 s2).length = out.length := by
+    show (back0 s2).val.length = out.val.length
+    rw [v1, wr_length _ _ _ (by simp [Wire.beBytes]; omega)]
+  step as ⟨s3, back1, hs3, hsl3, hback1⟩
+  step with core.slice.Slice.copy_from_slice.step_spec _ s3
+    (Array.to_slice (core.num.U16.to_be_bytes payload))
+    (by simp [hsl3, Array.to_slice, Slice.length]) as ⟨s5, hs5⟩
+  have v2 : (back1 s5).val = wr out.val 0 (Wire.beBytes 4
+      (1610612736 + h.traffic_class.val * 2 ^ 20 + h.flow_label.val) ++
+      Wire.beBytes 2 payload.val) := by
+    rw [hback1, hs5, Slice.setSlice!_val]
+    simp only [Array.to_slice, Slice.from_val]
+    rw [u16_to_be_bytes, setSlice_wr _ _ _ (by simp [Wire.beBytes, l1]; omega), v1]
+    exact wr_wr' _ _ _ _ _ (by simp [Wire.beBytes]) (by simp [Wire.beBytes]; omega)
+  have l2 : (back1 s5).length = out.length := by
+    show (back1 s5).val.length = out.val.length
+    rw [v2, wr_length _ _ _ (by simp [Wire.beBytes]; omega)]
+  step as ⟨o3, ho3⟩
+  have v3 : o3.val = wr out.val 0 (Wire.beBytes 4
+      (1610612736 + h.traffic_class.val * 2 ^ 20 + h.flow_label.val) ++
+      Wire.beBytes 2 payload.val ++ [h.next_header]) := by
+    rw [ho3, Slice.set_val_eq, v2]
+    exact set_wr' _ _ _ _ _ (by simp [Wire.beBytes]) (by simp [Wire.beBytes]; omega)
+  have l3 : o3.length = out.length := by
+    show o3.val.length = out.val.length
+    rw [v3, wr_length _ _ _ (by simp [Wire.beBytes]; omega)]
+  step as ⟨o4, ho4⟩
+  have v4 : o4.val = wr out.val 0 (Wire.beBytes 4
+      (1610612736 + h.traffic_class.val * 2 ^ 20 + h.flow_label.val) ++
+      Wire.beBytes 2 payload.val ++ [h.next_header] ++ [h.hop_limit]) := by
+    rw [ho4, Slice.set_val_eq, v3]
+    exact set_wr' _ _ _ _ _ (by simp [Wire.beBytes]) (by simp [Wire.beBytes]; omega)
+  have l4 : o4.length = out.length := by
+    show o4.val.length = out.val.length
+    rw [v4, wr_length _ _ _ (by simp [Wire.beBytes]; omega)]
+  step as ⟨s6, back2, hs6, hsl6, hback2⟩
+  step with core.slice.Slice.copy_from_slice.step_spec _ s6
+    (Array.to_slice (core.num.U128.to_be_bytes h.source))
+    (by simp [hsl6, Array.to_slice, Slice.length]) as ⟨s8, hs8⟩
+  have v5 : (back2 s8).val = wr out.val 0 (Wire.beBytes 4
+      (1610612736 + h.traffic_class.val * 2 ^ 20 + h.flow_label.val) ++
+      Wire.beBytes 2 payload.val ++ [h.next_header] ++ [h.hop_limit] ++
+      Wire.beBytes 16 h.source.val) := by
+    rw [hback2, hs8, Slice.setSlice!_val]
+    simp only [Array.to_slice, Slice.from_val]
+    rw [u128_to_be_bytes, setSlice_wr _ _ _ (by simp [Wire.beBytes, l4]; omega), v4]
+    exact wr_wr' _ _ _ _ _ (by simp [Wire.beBytes]) (by simp [Wire.beBytes]; omega)
+  have l5 : (back2 s8).length = out.length := by
+    show (back2 s8).val.length = out.val.length
+    rw [v5, wr_length _ _ _ (by simp [Wire.beBytes]; omega)]
+  step as ⟨s9, back3, hs9, hsl9, hback3⟩
+  step with core.slice.Slice.copy_from_slice.step_spec _ s9
+    (Array.to_slice (core.num.U128.to_be_bytes h.destination))
+    (by simp [hsl9, Array.to_slice, Slice.length]) as ⟨s11, hs11⟩
+  have v6 : (back3 s11).val = wr out.val 0 (Wire.beBytes 4
+      (1610612736 + h.traffic_class.val * 2 ^ 20 + h.flow_label.val) ++
+      Wire.beBytes 2 payload.val ++ [h.next_header] ++ [h.hop_limit] ++
+      Wire.beBytes 16 h.source.val ++ Wire.beBytes 16 h.destination.val) := by
+    rw [hback3, hs11, Slice.setSlice!_val]
+    simp only [Array.to_slice, Slice.from_val]
+    rw [u128_to_be_bytes, setSlice_wr _ _ _ (by simp [Wire.beBytes, l5]; omega), v5]
+    exact wr_wr' _ _ _ _ _ (by simp [Wire.beBytes]) (by simp [Wire.beBytes]; omega)
+  have l6 : (back3 s11).length = out.length := by
+    show (back3 s11).val.length = out.val.length
+    rw [v6, wr_length _ _ _ (by simp [Wire.beBytes]; omega)]
+  refine ⟨l6, ?_⟩
+  rw [v6, wr_zero]
+  simp only [List.length_append, Wire.length_beBytes, List.length_cons, List.length_nil]
+  simp [List.append_assoc]
+
+
 theorem ipv6_write_ok (out : Slice U8) (h : ipv6.Outgoing) (h40 : 40 ≤ out.length)
     (hmax : out.length - 40 ≤ 65535) (hfl : h.flow_label.val < 2 ^ 20) :
     ipv6.write out h ⦃ r =>
@@ -542,93 +641,13 @@ theorem ipv6_write_ok (out : Slice U8) (h : ipv6.Outgoing) (h40 : 40 ≤ out.len
   simp only [c3, ↓reduceIte]
   step as ⟨i4, hi4⟩
   simp only [lift, bind_ok]
-  step as ⟨i6, hi6, _⟩
-  have htc := bits_lt h.traffic_class
-  have hi6v : i6.val = h.traffic_class.val * 2 ^ 20 := by
-    rw [hi6, U8.cast_U32_val_eq, Nat.shiftLeft_eq]
-    have : U32.size = 2 ^ 32 := by simp [U32.size, U32.numBits]
-    rw [this]; exact Nat.mod_eq_of_lt (by omega)
-  have hfv := first_word_val h.traffic_class h.flow_label hfl i6 hi6v
   have hpayv : (UScalar.cast .U16 i4 : U16).val = out.length - 40 := by
     rw [UScalar.cast_val_eq, hi4]; simp; omega
-  step as ⟨s, back0, hs0, hsl0, hback0⟩
-  step with core.slice.Slice.copy_from_slice.step_spec _ s
-    (Array.to_slice (core.num.U32.to_be_bytes ((1610612736#u32 ||| i6) ||| h.flow_label)))
-    (by simp [hsl0, Array.to_slice, Slice.length]) as ⟨s2, hs2⟩
-  have v1 : (back0 s2).val = wr out.val 0 (Wire.beBytes 4
-      (1610612736 + h.traffic_class.val * 2 ^ 20 + h.flow_label.val)) := by
-    rw [hback0, hs2, Slice.setSlice!_val]
-    simp only [Array.to_slice, Slice.from_val]
-    rw [u32_to_be_bytes, hfv, setSlice_wr _ _ _ (by simp [Wire.beBytes]; omega)]
-  have l1 : (back0 s2).length = out.length := by
-    show (back0 s2).val.length = out.val.length
-    rw [v1, wr_length _ _ _ (by simp [Wire.beBytes]; omega)]
-  step as ⟨s3, back1, hs3, hsl3, hback1⟩
-  step with core.slice.Slice.copy_from_slice.step_spec _ s3
-    (Array.to_slice (core.num.U16.to_be_bytes (UScalar.cast .U16 i4)))
-    (by simp [hsl3, Array.to_slice, Slice.length]) as ⟨s5, hs5⟩
-  have v2 : (back1 s5).val = wr out.val 0 (Wire.beBytes 4
-      (1610612736 + h.traffic_class.val * 2 ^ 20 + h.flow_label.val) ++
-      Wire.beBytes 2 (out.length - 40)) := by
-    rw [hback1, hs5, Slice.setSlice!_val]
-    simp only [Array.to_slice, Slice.from_val]
-    rw [u16_to_be_bytes, hpayv, setSlice_wr _ _ _ (by simp [Wire.beBytes, l1]; omega), v1]
-    exact wr_wr' _ _ _ _ _ (by simp [Wire.beBytes]) (by simp [Wire.beBytes]; omega)
-  have l2 : (back1 s5).length = out.length := by
-    show (back1 s5).val.length = out.val.length
-    rw [v2, wr_length _ _ _ (by simp [Wire.beBytes]; omega)]
-  step as ⟨o3, ho3⟩
-  have v3 : o3.val = wr out.val 0 (Wire.beBytes 4
-      (1610612736 + h.traffic_class.val * 2 ^ 20 + h.flow_label.val) ++
-      Wire.beBytes 2 (out.length - 40) ++ [h.next_header]) := by
-    rw [ho3, Slice.set_val_eq, v2]
-    exact set_wr' _ _ _ _ _ (by simp [Wire.beBytes]) (by simp [Wire.beBytes]; omega)
-  have l3 : o3.length = out.length := by
-    show o3.val.length = out.val.length
-    rw [v3, wr_length _ _ _ (by simp [Wire.beBytes]; omega)]
-  step as ⟨o4, ho4⟩
-  have v4 : o4.val = wr out.val 0 (Wire.beBytes 4
-      (1610612736 + h.traffic_class.val * 2 ^ 20 + h.flow_label.val) ++
-      Wire.beBytes 2 (out.length - 40) ++ [h.next_header] ++ [h.hop_limit]) := by
-    rw [ho4, Slice.set_val_eq, v3]
-    exact set_wr' _ _ _ _ _ (by simp [Wire.beBytes]) (by simp [Wire.beBytes]; omega)
-  have l4 : o4.length = out.length := by
-    show o4.val.length = out.val.length
-    rw [v4, wr_length _ _ _ (by simp [Wire.beBytes]; omega)]
-  step as ⟨s6, back2, hs6, hsl6, hback2⟩
-  step with core.slice.Slice.copy_from_slice.step_spec _ s6
-    (Array.to_slice (core.num.U128.to_be_bytes h.source))
-    (by simp [hsl6, Array.to_slice, Slice.length]) as ⟨s8, hs8⟩
-  have v5 : (back2 s8).val = wr out.val 0 (Wire.beBytes 4
-      (1610612736 + h.traffic_class.val * 2 ^ 20 + h.flow_label.val) ++
-      Wire.beBytes 2 (out.length - 40) ++ [h.next_header] ++ [h.hop_limit] ++
-      Wire.beBytes 16 h.source.val) := by
-    rw [hback2, hs8, Slice.setSlice!_val]
-    simp only [Array.to_slice, Slice.from_val]
-    rw [u128_to_be_bytes, setSlice_wr _ _ _ (by simp [Wire.beBytes, l4]; omega), v4]
-    exact wr_wr' _ _ _ _ _ (by simp [Wire.beBytes]) (by simp [Wire.beBytes]; omega)
-  have l5 : (back2 s8).length = out.length := by
-    show (back2 s8).val.length = out.val.length
-    rw [v5, wr_length _ _ _ (by simp [Wire.beBytes]; omega)]
-  step as ⟨s9, back3, hs9, hsl9, hback3⟩
-  step with core.slice.Slice.copy_from_slice.step_spec _ s9
-    (Array.to_slice (core.num.U128.to_be_bytes h.destination))
-    (by simp [hsl9, Array.to_slice, Slice.length]) as ⟨s11, hs11⟩
-  have v6 : (back3 s11).val = wr out.val 0 (Wire.beBytes 4
-      (1610612736 + h.traffic_class.val * 2 ^ 20 + h.flow_label.val) ++
-      Wire.beBytes 2 (out.length - 40) ++ [h.next_header] ++ [h.hop_limit] ++
-      Wire.beBytes 16 h.source.val ++ Wire.beBytes 16 h.destination.val) := by
-    rw [hback3, hs11, Slice.setSlice!_val]
-    simp only [Array.to_slice, Slice.from_val]
-    rw [u128_to_be_bytes, setSlice_wr _ _ _ (by simp [Wire.beBytes, l5]; omega), v5]
-    exact wr_wr' _ _ _ _ _ (by simp [Wire.beBytes]) (by simp [Wire.beBytes]; omega)
-  have l6 : (back3 s11).length = out.length := by
-    show (back3 s11).val.length = out.val.length
-    rw [v6, wr_length _ _ _ (by simp [Wire.beBytes]; omega)]
-  refine ⟨l6, ?_⟩
-  rw [v6, wr_zero]
-  simp only [List.length_append, Wire.length_beBytes, List.length_cons, List.length_nil]
-  simp [List.append_assoc]
+  apply WP.spec_bind (put_fixed_spec out h (UScalar.cast .U16 i4) h40 hfl)
+  intro r ⟨hl, hv⟩
+  rw [hpayv] at hv
+  rw [WP.spec_ok]
+  exact ⟨rfl, hl, hv⟩
 
 theorem ipv6_write_false (out : Slice U8) (h : ipv6.Outgoing)
     (hbad : ¬ (40 ≤ out.length ∧ out.length - 40 ≤ 65535 ∧ h.flow_label.val < 2 ^ 20)) :

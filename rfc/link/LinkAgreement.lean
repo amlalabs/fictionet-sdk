@@ -107,19 +107,26 @@ reserved field depends on the direction, and only the sender must zero it
 (RFC 4302 section 2.3). -/
 theorem Nd.ExtensionChain.toReceive {layer : Nd.Ipv6Layer} {packet icmp : Bytes} {first : Bool}
     {next : Nat} {wire headers : Bytes} {extra : Nat} {route : Option Nd.Ip6}
-    (h : Nd.ExtensionChain layer packet icmp true first next wire headers extra route) :
-    Nd.ExtensionChain layer packet icmp false first next wire headers extra route := by
+    (h : Nd.ExtensionChain layer packet icmp true first next wire headers extra route)
+    (hr : route = none) :
+    Nd.ExtensionChain layer packet icmp false first next wire headers extra none := by
   induction h with
   | upper first => exact .upper first
   | options first kind h rest headers extra route kindOk hopFirst size _ ih =>
-    exact .options first kind h rest headers extra route kindOk hopFirst size ih
-  | routing first h rest headers extra route here size destination _ ih =>
-    exact .routing first h rest headers extra route here size destination ih
+    exact .options first kind h rest headers extra none kindOk hopFirst size (ih hr)
+  | routing first h rest headers extra route here size _ destination _ ih =>
+    have ⟨hhere, hroute⟩ : here = none ∧ route = none := by
+      cases here <;> cases route <;> simp at hr; exact ⟨rfl, rfl⟩
+    subst hhere; subst hroute
+    have hzero : byteAt h 3 = 0 := by
+      by_contra hne
+      simp [hne] at destination
+    exact .routing first h rest headers extra none none size (fun _ => hzero) destination (ih rfl)
   | authentication first h rest headers extra route size minimum alignment _ authenticated _ ih =>
-    exact .authentication first h rest headers extra route size minimum alignment
-      (fun e => by cases e) authenticated ih
+    exact .authentication first h rest headers extra none size minimum alignment
+      (fun e => by cases e) authenticated (ih hr)
   | esp first wire plain headers next extra route authenticated nextByte size _ ih =>
-    exact .esp first wire plain headers next extra route authenticated nextByte size ih
+    exact .esp first wire plain headers next extra none authenticated nextByte size (ih hr)
 
 /-- RFC 4861 sections 4 and 9, RFC 2464 sections 3 and 7, RFC 8200 sections 3,
 4 and 8.1: an ND message a sender emits in an Ethernet frame
@@ -150,8 +157,9 @@ theorem Nd.EncodesInEthernet.receives {s : Nd.Sender} {cause : Nd.Cause} {body :
   have take : (packet ++ pad).take (40 + be16At (packet ++ pad) 4) = packet := by
     rw [b4, hp, show 40 + payload.length = (hdr ++ payload).length by simp [hl], List.take_left' rfl]
   simp only [take]
-  refine Or.inl ⟨ip, icmp, ⟨hdr, payload, route, hp, hl, ver, plen, hop, src, dst, chain.toReceive, len,
-    by simp [oneLink]⟩, enc.receives hrx adm⟩
+  have hroute : route = none := by simpa [oneLink] using cd.symm
+  refine Or.inl ⟨ip, icmp, ⟨hdr, payload, none, hp, hl, ver, plen, hop, src, dst,
+    chain.toReceive hroute, len, by simp [oneLink]⟩, enc.receives hrx adm⟩
 
 /-- The premise of `Nd.EncodesInEthernet.receives` holds: the Router
 Solicitation of `Examples` in an IPv6 packet with no extension header, in an

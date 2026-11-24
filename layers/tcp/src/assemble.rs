@@ -135,19 +135,24 @@ const fn add_at(rows: &mut [Run], len: usize, start: u64, end: u64) -> (Option<u
     (Some(i), left)
 }
 
-/// RCV.NXT moved to `next`: the end of the held text it now reaches, the
-/// first of the `len` runs of `rows` removed when it starts at or before
-/// `next`, and the new count.
+/// RCV.NXT moved to `next`: the end of the held text it now reaches, every
+/// run of the `len` runs of `rows` starting at or before the advancing cursor
+/// removed, and the new count.
 const fn reached(rows: &mut [Run], len: usize, next: u64) -> (u64, usize) {
-    if len == 0 {
-        return (next, len);
+    let mut cur = next;
+    let mut gone = 0;
+    while gone < len {
+        let run = rows[gone];
+        if run.start > cur {
+            break;
+        }
+        if run.end > cur {
+            cur = run.end;
+        }
+        gone += 1;
     }
-    let first = rows[0];
-    if first.start > next {
-        return (next, len);
-    }
-    let left = remove(rows, len, 0, 1);
-    (max64(first.end, next), left)
+    let left = remove(rows, len, 0, gone);
+    (cur, left)
 }
 
 /// Drops every one of the `len` runs of `rows` at or below `ack` and trims
