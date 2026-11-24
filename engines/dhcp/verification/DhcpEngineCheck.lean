@@ -40,7 +40,7 @@ def sampleHwBytes : Dhcp.Bytes := [2, 0, 0, 0, 0, 1]
 
 /-- The 16 octets of 'chaddr': `sampleHw` padded with zeros. -/
 def sampleChaddr : Std.Array U8 16#usize :=
-  ⟨sampleHw ++ List.replicate 10 0#u8, by simp [sampleHw]⟩
+  Array.make 16#usize (sampleHw ++ List.replicate 10 0#u8) (by simp [sampleHw])
 
 /-- An empty span of the values arena. -/
 def emptySpan : server.config.Span := { start := 0#usize, length := 0#usize }
