@@ -303,9 +303,5 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentAgreedBase
 -- Phase 1 SYN-SENT (Claude worker tcp-pw-synsent, A1): derived log state before any processed segment.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentAgreedEventCommon
--- Phase 1 SYN-SENT (Claude worker tcp-pw-synsent, A1): RecvOk before any processed segment.
-@[default_target] lean_lib TcpLayerTopHandshakeSynSentAgreedEventRecv
--- Phase 1 SYN-SENT (Claude worker tcp-pw-synsent, A1): SendOk before any processed segment.
-@[default_target] lean_lib TcpLayerTopHandshakeSynSentAgreedEventSend
 -- Phase 1 SYN-SENT (Claude worker tcp-pw-synsent, A1): EventOk / ValidTraceUntimed under any Agreed.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentAgreedEventTrace

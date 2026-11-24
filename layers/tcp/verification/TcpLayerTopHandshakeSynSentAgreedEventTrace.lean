@@ -1,6 +1,4 @@
-import TcpLayerTopHandshakeSynSentAgreedEventRecv
-import TcpLayerTopHandshakeSynSentAgreedEventSend
-import RfcFormTcp
+import TcpLayerTopHandshakeSynSentAgreedEventCommon
 
 /-! # Phase 1 (`Handshake`), SYN-SENT: `EventOk` and `ValidTraceUntimed` before a segment is processed
 
@@ -12,15 +10,145 @@ values: every per-entry rule (`EventOk`), the ACK count (`AckCountOk`,
 RFC 5681 §4.2) and so the untimed log rules (`ValidTraceUntimed`) hold for
 any `Agreed` once they hold for one, as long as no received segment of the
 log was processed (`NoProc`).
+
+Before the peer's SYN is processed the timestamp state is unset, nothing is
+synchronized, the send MSS is the default (RFC 9293 §3.7.1, MUST-15), the
+window shifts are zero (RFC 7323 §2.2) and Snd.TS.OK is off (RFC 7323 §3.2),
+so no rule reads a negotiated value; the path MTU rule, which applies only
+once timestamps are in use (RFC 7323 §5.7), holds for every `Agreed`.
+
+* Received segments: `rxEffect`, `InvalidateOk`, `ReceiveQueueOk`, `RttmOk`,
+  `SyncedActionOk`, `rstEchoAccepted`, `rfc6191Honor`, `ActionOk`, `RecvOk`.
+* Sent segments: `ReplyOk`, `DataWindowOk`, `SendSequenceOk`, `SendRules`,
+  `PathMtuSendOk`, `SendOk`.
+* The log: `CloseOk`, `EventOk`, `AckCountOk`, `ValidTraceUntimed`.
 -/
 
 open TcpProtoSpec TcpLayerTopHandshakeSynSentAgreedBase TcpLayerTopHandshakeSynSentAgreedEventCommon
-open TcpLayerTopHandshakeSynSentAgreedEventRecv TcpLayerTopHandshakeSynSentAgreedEventSend
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentAgreedEventTrace
+
+/-! ## Received segments -/
+
+theorem rxEffect_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) (c : Option TsConn)
+    (x : Rx) : rxEffect a c p x = rxEffect a' c p x := by
+  unfold rxEffect; simp [peerSyn_none_of_noProc h]
+
+theorem invalidateOk_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) (x : Rx) :
+    InvalidateOk a p x = InvalidateOk a' p x := by
+  unfold InvalidateOk; rw [tsState_none a p h, tsState_none a' p h]
+
+theorem receiveQueueOk_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) {x : Rx}
+    (hx : x.d.action ≠ .process) : ReceiveQueueOk a p x = ReceiveQueueOk a' p x := by
+  unfold ReceiveQueueOk
+  rw [receiveArrival_of_ne a p _ hx, receiveArrival_of_ne a' p _ hx,
+    receiveState_none_of_noProc a p h, receiveState_none_of_noProc a' p h]
+
+theorem rttmOk_agreed (net : Network) (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
+    {x : Rx} (hx : NoProc (p ++ [.received x])) :
+    RttmOk net cfg a p x = RttmOk net cfg a' p x := by
+  have h := noProc_append_left hx
+  unfold RttmOk
+  simp only [tsOkNow_agreed a a' hx, sndState_agreed_noProc a a' p h,
+    sndState_agreed_noProc a a' _ hx]
+
+theorem syncedActionOk_agreed (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
+    (h : NoProc p) (x : Rx) (act : RxAction) :
+    SyncedActionOk cfg a p x act = SyncedActionOk cfg a' p x act := by
+  unfold SyncedActionOk
+  simp only [sndState_agreed_noProc a a' p h, phase_agreed a a' h,
+    effectiveRcvWnd_agreed a a' h, synInWindow_agreed a a' h]
+
+theorem rstEchoAccepted_agreed (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
+    (h : NoProc p) (x : Rx) : rstEchoAccepted cfg a p x = rstEchoAccepted cfg a' p x := by
+  unfold rstEchoAccepted
+  simp only [phase_agreed a a' h, tsOkNow_agreed a a' h]
+
+theorem rfc6191Honor_agreed (tsForNew : Bool) (a a' : Agreed) {p : List Event}
+    (h : NoProc p) (s : Segment) : rfc6191Honor tsForNew a p s = rfc6191Honor tsForNew a' p s := by
+  unfold rfc6191Honor
+  simp only [peerFinSeq_none a h, peerFinSeq_none a' h, tsOkNow_agreed a a' h,
+    lastTsVal_none a h, lastTsVal_none a' h]
+
+theorem actionOk_agreed (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
+    (h : NoProc p) (x : Rx) : ActionOk cfg a p x = ActionOk cfg a' p x := by
+  unfold ActionOk
+  simp only [sndState_agreed_noProc a a' p h, phase_agreed a a' h,
+    rstEchoAccepted_agreed cfg a a' h, timeWait_false a h, timeWait_false a' h,
+    peerFinSeq_none a h, peerFinSeq_none a' h, rfc6191Honor_agreed _ a a' h,
+    syncedActionOk_agreed cfg a a' h]
+
+/-- `RecvOk` of a segment that is not processed, after a log where no
+received segment was processed, does not depend on `Agreed`. -/
+theorem recvOk_agreed (net : Network) (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
+    {x : Rx} (hx : NoProc (p ++ [.received x])) :
+    RecvOk net cfg a p x = RecvOk net cfg a' p x := by
+  have h := noProc_append_left hx
+  have hne := noProc_snoc_received hx
+  unfold RecvOk
+  simp only [synced_false a h, synced_false a' h, tsOkNow_agreed a a' h,
+    tsState_none a p h, tsState_none a' p h, rxEffect_agreed a a' h,
+    missingTs_false a h, missingTs_false a' h, invalidateOk_agreed a a' h,
+    receiveQueueOk_agreed a a' h hne, rttmOk_agreed net cfg a a' hx,
+    actionOk_agreed cfg a a' h, sentAcks_agreed a a' h, rcvShiftNow_agreed a a' h,
+    rcvNxtOk_true a h, rcvNxtOk_true a' h]
+
+/-! ## Sent segments -/
+
+theorem replyOk_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) (s : Segment)
+    (r : Reply) : ReplyOk a p s r = ReplyOk a' p s r := by
+  cases r <;> simp only [ReplyOk, sndState_agreed_noProc a a' p h, rcvNxtOk_true a h,
+    rcvNxtOk_true a' h]
+
+theorem dataWindowOk_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) (s : Segment) :
+    DataWindowOk a p s = DataWindowOk a' p s := by
+  unfold DataWindowOk
+  simp only [sndState_agreed_noProc a a' p h, peerAckWindow_agreed a a' h,
+    sentBefore_agreed a a' h, origInWindow_agreed a a' h, sendCount_agreed a a' h,
+    sndShiftNow_agreed a a' h]
+
+theorem sendSequenceOk_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) (s : Segment) :
+    SendSequenceOk a p s = SendSequenceOk a' p s := by
+  unfold SendSequenceOk
+  simp only [sndState_agreed_noProc a a' p h, sentOctets_agreed a a' h]
+
+theorem sendRules_agreed (net : Network) (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
+    (h : NoProc p) (x : Tx) : SendRules net cfg a p x = SendRules net cfg a' p x := by
+  unfold SendRules
+  simp only [sndState_agreed_noProc a a' p h, isProbe_agreed a a' h,
+    sendSequenceOk_agreed a a' h, owedReplies_agreed a a' h, replyOk_agreed a a' h,
+    abortMayRst_false a h, abortMayRst_false a' h, phase_agreed a a' h,
+    synced_false a h, synced_false a' h, rcvNxtOk_true a h, rcvNxtOk_true a' h,
+    rcvShiftNow_agreed a a' h, tsOkNow_agreed a a' h, tsState_none a p h, tsState_none a' p h,
+    established_false a h, established_false a' h, sackTrigger_agreed a a' h,
+    sackPriorQueued_agreed_fun a a' h, receiveState_none_of_noProc a p h,
+    receiveState_none_of_noProc a' p h, dataWindowOk_agreed a a' h, sentBefore_agreed a a' h,
+    cwrPending_agreed a a' h, newData_agreed a a' h]
+
+/-- The path MTU rule (RFC 7323 §5.7) applies once timestamps are in use,
+which they are not before the peer's SYN is processed. -/
+theorem pathMtuSendOk_noProc (cfg : LocalConfig) (a : Agreed) {p : List Event} {x : Tx}
+    (hx : NoProc (p ++ [.sent x])) : PathMtuSendOk cfg a p x := by
+  intro _ hts
+  rw [tsOkNow_noProc a hx] at hts
+  cases hts
+
+/-- `SendOk` after a log where no received segment was processed does not
+depend on `Agreed`. -/
+theorem sendOk_agreed (net : Network) (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
+    {x : Tx} (hx : NoProc (p ++ [.sent x])) (hs : SendOk net cfg a p x) :
+    SendOk net cfg a' p x := by
+  have h := noProc_append_left hx
+  obtain ⟨henc, hrules, _, h1, h2, h3, h4, hsize⟩ := hs
+  refine ⟨henc, (sendRules_agreed net cfg a a' h x) ▸ hrules, pathMtuSendOk_noProc cfg a' hx,
+    h1, h2, h3, h4, ?_⟩
+  rw [← sendMssNow_noProc net.version a a' h]
+  exact hsize
+
+/-! ## The log -/
 
 theorem closeOk_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) (t : Nat)
     (c : CloseCause) : CloseOk a p t c = CloseOk a' p t c := by
