@@ -315,6 +315,8 @@ impl IcmpReport {
 pub struct TimeWaitSaved {
     /// Whether a TIME-WAIT incarnation is saved.
     pub active: bool,
+    /// Whether the saved TIME-WAIT incarnation expires at exact `FAR` (`u64::MAX`).
+    pub tw_at_far: bool,
     /// Original 2 MSL expiry deadline.
     pub time_wait_at: u64,
     /// Original RCV.NXT.
@@ -331,6 +333,7 @@ impl TimeWaitSaved {
     /// No saved TIME-WAIT incarnation.
     pub const NONE: Self = Self {
         active: false,
+        tw_at_far: false,
         time_wait_at: FAR,
         recv_next: CYCLE,
         send_max: CYCLE,
@@ -660,6 +663,9 @@ pub struct ReopenState {
     pub saved: TimeWaitSaved,
     /// Whether the current SYN-RECEIVED came from reopening a TIME-WAIT row.
     pub from_tw: bool,
+    /// Whether the current TIME-WAIT incarnation's `twAnchor + 2 * MSL_MS`
+    /// equals `FAR` (`u64::MAX`) exactly (so it expires at `now == FAR`).
+    pub tw_at_far: bool,
     /// Highest `send.max` of the previous TIME-WAIT incarnation (`ReopenIsnOk`).
     pub prev_max: u64,
 }
@@ -669,6 +675,7 @@ impl ReopenState {
     pub const NONE: Self = Self {
         saved: TimeWaitSaved::NONE,
         from_tw: false,
+        tw_at_far: false,
         prev_max: CYCLE,
     };
 }
@@ -1377,7 +1384,18 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.state = State::TimeWait;
         self.timers = Timers::NONE;
         self.timers.time_wait = now.saturating_add(2 * MSL_MS);
+        self.reopen.tw_at_far = now == FAR - 2 * MSL_MS;
         self.timers.settle();
         self.changed = true;
+    }
+
+    /// Whether a `TIME-WAIT` row has reached its 2 MSL expiry at `now`,
+    /// including the exact `twAnchor + 2 * MSL_MS == FAR` (`u64::MAX`) corner.
+    #[must_use]
+    pub const fn time_wait_due(&self, now: u64) -> bool {
+        if !matches!(self.state, State::TimeWait) {
+            return false;
+        }
+        crate::seq::reached(self.timers.time_wait, now) || ((now == FAR) & self.reopen.tw_at_far)
     }
 }

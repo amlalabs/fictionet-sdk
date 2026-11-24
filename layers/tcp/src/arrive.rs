@@ -395,6 +395,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     pub const fn restore_time_wait(&mut self) {
         let saved = self.reopen.saved;
         self.reopen.from_tw = false;
+        self.reopen.tw_at_far = saved.tw_at_far;
         self.reopen.saved = TimeWaitSaved::NONE;
         self.state = State::TimeWait;
         self.recv.next = saved.recv_next;
@@ -456,6 +457,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     ) {
         let saved = TimeWaitSaved {
             active: true,
+            tw_at_far: self.reopen.tw_at_far,
             time_wait_at: self.timers.time_wait,
             recv_next: self.recv.next,
             send_max: self.send.max,
@@ -463,6 +465,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             agreed: self.agreed,
         };
         let prev_max = self.send.max;
+        self.reopen.tw_at_far = false;
         self.accept_syn(
             decoded.options.mss,
             decoded.options.window_scale,
@@ -583,6 +586,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     pub const fn close_row(&mut self) {
         self.state = State::Closed;
         self.timers = crate::conn::Timers::NONE;
+        self.reopen.tw_at_far = false;
         self.ack_owed = false;
         self.send.fin = Fin::None;
         self.cold_mask &= !crate::conn::COLD_DEFERRED;
@@ -1446,21 +1450,25 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                     self.arm_idle();
                 }
             }
-            State::FinWait1 => {
-                let acked = match self.send.fin {
-                    Fin::Sent(at) => self.send.una > at,
-                    _ => false,
-                };
-                if acked {
-                    let now = self.now;
-                    self.enter_time_wait(now);
-                } else {
-                    self.state = State::Closing;
+            State::FinWait1 => match self.send.fin {
+                Fin::Sent(at) => {
+                    if self.send.una > at {
+                        let now = self.now;
+                        self.enter_time_wait(now);
+                    } else {
+                        self.state = State::Closing;
+                        if self.idle_on() {
+                            self.arm_idle();
+                        }
+                    }
+                }
+                Fin::None | Fin::Queued => {
+                    self.state = State::CloseWait;
                     if self.idle_on() {
                         self.arm_idle();
                     }
                 }
-            }
+            },
             State::FinWait2 => {
                 let now = self.now;
                 self.enter_time_wait(now);

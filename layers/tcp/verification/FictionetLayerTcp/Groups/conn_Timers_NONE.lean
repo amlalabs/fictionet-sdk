@@ -68,7 +68,8 @@ def arrive.Conn.close_row
         cold_mask := i1,
         timers := conn.Timers.NONE,
         send := { self.send with fin := conn.Fin.None },
-        reset := r
+        reset := r,
+        reopen := { self.reopen with tw_at_far := false }
     }
 
 end fictionet_layer_tcp
