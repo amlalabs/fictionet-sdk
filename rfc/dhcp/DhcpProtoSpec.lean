@@ -4547,107 +4547,6 @@ def ServerParamsMust (self : IPv4 → Prop) (want : UInt8 → Option Bytes) (s :
         carried want m' allCodes ≤ carried want m allCodes))
 
 /- RFC text (verbatim):
-  None: this definition states no RFC rule (a reply with its timer options replaced, for `TimersReturned`).
--/
-/-- Reply `m` with option 58 (T1) set to `x58` and option 59 (T2) to `x59`,
-every other field as in `m`. -/
-def Message.withTimers (m : Message) (x58 x59 : Option Bytes) : Message :=
-  { m with opts := fun c => if c = 58 then x58 else if c = 59 then x59 else m.opts c }
-
-/- RFC text (verbatim):
-RFC 2131 4.4.5:
-  The client maintains two times, T1 and T2, that specify the times at
-  which the client tries to extend its lease on its network address.
-  T1 is the time at which the client enters the RENEWING state and
-  attempts to contact the server that originally issued the client's
-  network address.  T2 is the time at which the client enters the
-  REBINDING state and attempts to contact any server. T1 MUST be
-  earlier than T2, which, in turn, MUST be earlier than the time at
-  which the client's lease will expire.
-
-  A client MAY choose to renew or extend its lease prior to T1.  The
-  server MAY choose to extend the client's lease according to policy
-  set by the network administrator.  The server SHOULD return T1 and
-  T2, and their values SHOULD be adjusted from their original values to
-  take account of the time remaining on the lease.
-
-RFC 2131 4.3.1:
-     -- The server MUST NOT return a value for that parameter,
-  The server MUST supply as many of the requested parameters as
-  possible and MUST omit any parameters it cannot provide.  The
-  server MUST include each requested parameter only once unless
-  explicitly allowed in the DHCP Options and BOOTP Vendor
-  Extensions document.
--/
-/-- RFC 2131 §4.4.5 "The server SHOULD return T1 and T2" in a reply `m` to
-`req`, once the MUSTs are applied. A timer the client requested is governed
-by the §4.3.1 MUSTs alone (`ServerParamsMust`: returned when a rule selects a
-value that fits, never otherwise). Of the timers the client did not request,
-the reply carries as many as it can: no reply that differs from `m` only in
-its unrequested timers, carries each of them as a duration (the value the
-§4.3.1 rules select, `want`, when one is selected), meets `ServerTimesMust`
-(§4.4.5: "T1 MUST be earlier than T2, which, in turn, MUST be earlier than
-the time at which the client's lease will expire") and carries every
-unrequested timer `m` carries, carries one more. So a timer is left out only
-when no value of it meets `ServerTimesMust` with the rest of such a reply:
-for a 1-second lease T1 alone, of 0 seconds, before the client's default T2
-of 0.875 seconds. -/
-def TimersReturned (want : UInt8 → Option Bytes) (req m : Message) : Prop :=
-  ∀ x58 x59 : Option Bytes,
-    (∀ c, (c = 58 ∨ c = 59) →
-      (req.requests c = true → (m.withTimers x58 x59).opts c = m.opts c) ∧
-      (req.requests c = false → (m.withTimers x58 x59).has c = true →
-        ((m.withTimers x58 x59).durationOpt c).isSome = true ∧
-        ∀ w, want c = some w → (m.withTimers x58 x59).opts c = some w)) →
-    ServerTimesMust (m.withTimers x58 x59) →
-    (∀ c, (c = 58 ∨ c = 59) → req.requests c = false → m.has c = true →
-      (m.withTimers x58 x59).has c = true) →
-    ∀ c, (c = 58 ∨ c = 59) → req.requests c = false → (m.withTimers x58 x59).has c = true →
-      m.has c = true
-
-/- RFC text (verbatim):
-RFC 2131 3.1:
-  4. The servers receive the DHCPREQUEST broadcast from the client.
-     Those servers not selected by the DHCPREQUEST message use the
-     message as notification that the client has declined that server's
-     offer.  The server selected in the DHCPREQUEST message commits the
-     binding for the client to persistent storage and responds with a
-     DHCPACK message containing the configuration parameters for the
-     requesting client.  The combination of 'client identifier' or
-     'chaddr' and assigned network address constitute a unique
-     identifier for the client's lease and are used by both the client
-     and server to identify a lease referred to in any DHCP messages.
-     Any configuration parameters in the DHCPACK message SHOULD NOT
-     conflict with those in the earlier DHCPOFFER message to which the
-     client is responding.  The server SHOULD NOT check the offered
-     network address at this point. The 'yiaddr' field in the DHCPACK
-     messages is filled in with the selected network address.
-
-RFC 2131 4.4.5:
-  A client MAY choose to renew or extend its lease prior to T1.  The
-  server MAY choose to extend the client's lease according to policy
-  set by the network administrator.  The server SHOULD return T1 and
-  T2, and their values SHOULD be adjusted from their original values to
-  take account of the time remaining on the lease.
--/
-/-- RFC 2131 SHOULDs on server replies: 'message' option (Table 3); no
-'yiaddr' in DHCPACK to DHCPINFORM (§4.3.5); a DHCPACK's parameters do not
-conflict with the DHCPOFFER it follows (§3.1 step 4, §4.3.2); §4.4.5 "The
-server SHOULD return T1 and T2" in a DHCPOFFER and a DHCPACK to a
-DHCPREQUEST, as `TimersReturned` states it under the MUSTs, `want` being the
-§4.3.1 selection (their values are in `ServerStepShould`). -/
-def ServerSendShould (want : UInt8 → Option Bytes) (s : ServerSend) (priorOffer : Option Message)
-    (m : Message) : Prop :=
-  (∀ c, (serverOptionRule s c).shouldHold (m.has c)) ∧
-  (match s with | .ackInform _ => m.yiaddr = 0 | _ => True) ∧
-  (match s, priorOffer with
-   | .ackRequest _, some o => ∀ c, isConfigParam c → o.has c → m.has c → m.opts c = o.opts c
-   | _, _ => True) ∧
-  (match s with
-   | .offer _ | .ackRequest _ => TimersReturned want s.req m
-   | _ => True)
-
-/- RFC text (verbatim):
 RFC 2132 3.5:
   The router option specifies a list of IP addresses for routers on the
   client's subnet.  Routers SHOULD be listed in order of preference.
@@ -4922,6 +4821,111 @@ still meets the byte MUSTs (`ServerBytesMust`). -/
 def ServerOrderMust (s : ServerSend) (m : Message) (b : Bytes) : Prop :=
   ∀ l, s.req.prl = some l → ¬ InRequestedOrder (normalizePrl l) b →
     ¬ ∃ b', Conforms b' m ∧ ServerBytesMust s b' ∧ InRequestedOrder (normalizePrl l) b'
+
+/- RFC text (verbatim):
+RFC 2131 4.4.5:
+  A client MAY choose to renew or extend its lease prior to T1.  The
+  server MAY choose to extend the client's lease according to policy
+  set by the network administrator.  The server SHOULD return T1 and
+  T2, and their values SHOULD be adjusted from their original values to
+  take account of the time remaining on the lease.
+
+RFC 2131 4.4.5:
+  The client maintains two times, T1 and T2, that specify the times at
+  which the client tries to extend its lease on its network address.
+  T1 is the time at which the client enters the RENEWING state and
+  attempts to contact the server that originally issued the client's
+  network address.  T2 is the time at which the client enters the
+  REBINDING state and attempts to contact any server. T1 MUST be
+  earlier than T2, which, in turn, MUST be earlier than the time at
+  which the client's lease will expire.
+
+RFC 2131 4.3.1:
+     -- The server MUST NOT return a value for that parameter,
+  The server MUST supply as many of the requested parameters as
+  possible and MUST omit any parameters it cannot provide.  The
+  server MUST include each requested parameter only once unless
+  explicitly allowed in the DHCP Options and BOOTP Vendor
+  Extensions document.
+-/
+/-- RFC 2131 §4.4.5 "The server SHOULD return T1 and T2" in a reply `m`
+of kind `s`, under every MUST on the reply. A timer the client requested
+is governed by the §4.3.1 MUSTs (`ServerParamsMust`: returned when a rule
+selects a value and it fits, never when no rule selects one). A timer the
+client did not request is left out only when the MUSTs leave no room for
+it: no reply `m'` that differs from `m` only in its unrequested timers and
+in content the server MAY leave out (an option whose Table 3 rule is MAY
+and that no §4.3.1 rule selected, and 'sname' and 'file' as
+`FieldContent.altOf` allows), that carries each of its unrequested timers
+as a duration, carries every unrequested timer `m` carries, and meets
+every MUST of `ServerReplyOk` on the reply (the format, Table 3,
+`ServerTimesMust`, `ServerParamsMust` under the same selection `want`, the
+size, the option order and the address; `self` is the server's own
+addresses), carries an unrequested timer `m` does not. So, with the MUSTs
+on the timers' values alone, a 1-second lease gets T1 (of 0 seconds,
+before the default T2 of 0.875 seconds) and no T2; with the size MUST,
+a reply whose requested and selected parameters fill the message leaves
+out the timers that do not fit. -/
+def TimersReturned (self : IPv4 → Prop) (want : UInt8 → Option Bytes) (s : ServerSend)
+    (m : Message) : Prop :=
+  ∀ (m' : Message) (b' : Bytes),
+    { m' with opts := m.opts, sname := m.sname, file := m.file } = m →
+    FieldContent.altOf m.sname m'.sname → FieldContent.altOf m.file m'.file →
+    (∀ c, (c = 58 ∨ c = 59) → s.req.requests c = true → m'.opts c = m.opts c) →
+    (∀ c, c ≠ 58 → c ≠ 59 →
+      m'.opts c = m.opts c ∨
+        (m'.opts c = none ∧ serverOptionRule s c = .may ∧
+          (isConfigParam c = true → want c = none))) →
+    (∀ c, (c = 58 ∨ c = 59) → s.req.requests c = false → m'.has c = true →
+      (m'.durationOpt c).isSome = true) →
+    Conforms b' m' → ServerSendMust self s m' → ServerTimesMust m' →
+    ServerParamsMust self want s m' → ServerBytesMust s b' → ServerOrderMust s m' b' →
+    ServerAddressMust s m' →
+    (∀ c, (c = 58 ∨ c = 59) → s.req.requests c = false → m.has c = true → m'.has c = true) →
+    ∀ c, (c = 58 ∨ c = 59) → s.req.requests c = false → m'.has c = true → m.has c = true
+
+/- RFC text (verbatim):
+RFC 2131 3.1:
+  4. The servers receive the DHCPREQUEST broadcast from the client.
+     Those servers not selected by the DHCPREQUEST message use the
+     message as notification that the client has declined that server's
+     offer.  The server selected in the DHCPREQUEST message commits the
+     binding for the client to persistent storage and responds with a
+     DHCPACK message containing the configuration parameters for the
+     requesting client.  The combination of 'client identifier' or
+     'chaddr' and assigned network address constitute a unique
+     identifier for the client's lease and are used by both the client
+     and server to identify a lease referred to in any DHCP messages.
+     Any configuration parameters in the DHCPACK message SHOULD NOT
+     conflict with those in the earlier DHCPOFFER message to which the
+     client is responding.  The server SHOULD NOT check the offered
+     network address at this point. The 'yiaddr' field in the DHCPACK
+     messages is filled in with the selected network address.
+
+RFC 2131 4.4.5:
+  A client MAY choose to renew or extend its lease prior to T1.  The
+  server MAY choose to extend the client's lease according to policy
+  set by the network administrator.  The server SHOULD return T1 and
+  T2, and their values SHOULD be adjusted from their original values to
+  take account of the time remaining on the lease.
+-/
+/-- RFC 2131 SHOULDs on server replies: 'message' option (Table 3); no
+'yiaddr' in DHCPACK to DHCPINFORM (§4.3.5); a DHCPACK's parameters do not
+conflict with the DHCPOFFER it follows (§3.1 step 4, §4.3.2); §4.4.5 "The
+server SHOULD return T1 and T2" in a DHCPOFFER and a DHCPACK to a
+DHCPREQUEST, as `TimersReturned` states it under the MUSTs, `want` being the
+§4.3.1 selection and `self` the server's own addresses (their values are in
+`ServerStepShould`). -/
+def ServerSendShould (self : IPv4 → Prop) (want : UInt8 → Option Bytes) (s : ServerSend)
+    (priorOffer : Option Message) (m : Message) : Prop :=
+  (∀ c, (serverOptionRule s c).shouldHold (m.has c)) ∧
+  (match s with | .ackInform _ => m.yiaddr = 0 | _ => True) ∧
+  (match s, priorOffer with
+   | .ackRequest _, some o => ∀ c, isConfigParam c → o.has c → m.has c → m.opts c = o.opts c
+   | _, _ => True) ∧
+  (match s with
+   | .offer _ | .ackRequest _ => TimersReturned self want s m
+   | _ => True)
 
 /-! ## Part 3: where messages go -/
 
