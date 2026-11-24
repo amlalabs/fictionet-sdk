@@ -306,7 +306,6 @@ theorem call_rfc {M Bf Rn Rw Ow Msg : Type} {mem : memory.Memory M Bf Rn Rw Ow}
                obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
                obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
                have he' := (Prod.mk.inj (ok_inj hcl)).1; rw [hdone] at he'; cases he')
-            | (split at hcl <;> (have he' := (Prod.mk.inj (ok_inj hcl)).1; rw [hdone] at he'; cases he'))
         | some e0 =>
           have he' := (Prod.mk.inj (ok_inj hcl)).1
           rw [hdone] at he'
