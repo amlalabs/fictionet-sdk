@@ -425,7 +425,16 @@ mutant refuses every option, which the theorem rules out for an option
 
 /-! The Redirected Header quote rule (`LinkRowRedirect`). -/
 
--- ROW-REDIRECT: the #rfc_acceptance entry of LinkRows.nd_option_redirect_quote_rfc goes here.
+#rfc_acceptance LinkRows.nd_option_redirect_quote_rfc
+  (witness := ⟨.Mtu 1280#u32, sl [], trivial⟩)
+  (mutant ndp.PutOption.new := fun _ _ => ok (.Err .Type))
+  (refutes := by
+    intro h
+    obtain ⟨r, hr, hm⟩ := h (.Mtu 1280#u32) (sl [])
+    rw [ok.injEq] at hr
+    subst hr
+    exact hm)
+  (pin := 4055138253783538845)
 
 /-! ## The rules no codec theorem covers, and why
 
