@@ -8,6 +8,7 @@ public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetInterfacePackets.Groups.Taken
 public import FictionetProtoIp.Groups.icmp_NextHopMtu
+public import FictionetProtoIp.Groups.ipv6_Receiver
 public import FictionetProtoIp.Groups.ipv6_Tail
 public import FictionetProtoIp.Groups.ipv6_extension
 public import FictionetLayerIp.Groups.Cidr4
@@ -56,7 +57,9 @@ def v6.icmp
     Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
     Clause0_Reassembly Clause0_Messages Clause0_MessageBytes))
   := do
-  let r ← fictionet_proto_ip.ipv6.decode d
+  let r ←
+    fictionet_proto_ip.ipv6.decode
+      fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes d
   match r with
   | core.result.Result.Ok h =>
     match h.tail with

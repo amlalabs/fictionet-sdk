@@ -7,6 +7,7 @@ public import FictionetProtoIp.Groups.ipv6_JUMBO
 public import FictionetProtoIp.Groups.ipv6_PAYLOAD_MAX
 public import FictionetProtoIp.Groups.ipv6_Error
 public import FictionetProtoIp.Groups.ipv6_octet
+public import FictionetProtoIp.Groups.ipv6_Recognizes
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -52,8 +53,9 @@ def ipv6.jumbo_option
 /-- [fictionet_proto_ip::ipv6::option]:
     Source: 'protocols/ip/src/ipv6.rs' -/
 def ipv6.option
-  (p : Slice Std.U8) («at» : Std.Usize) (data : Std.Usize)
-  (hop_by_hop : Bool) (base : Std.Usize) :
+  {R : Type _} (RecognizesInst : ipv6.Recognizes R) (p : Slice Std.U8)
+  («at» : Std.Usize) (data : Std.Usize) (hop_by_hop : Bool)
+  (base : Std.Usize) :
   Result (core.result.Result Unit ipv6.Error)
   := do
   let kind ← Slice.index_usize p «at»
@@ -71,8 +73,9 @@ def ipv6.option
       if kind = ipv6.JUMBO
       then ipv6.jumbo_option p «at» data hop_by_hop base
       else
+        let b ← RecognizesInst.option kind
         let i ← kind >>> 6#i32
-        if i = 0#u8
+        if b || (i = 0#u8)
         then ok (core.result.Result.Ok ())
         else
           ok (core.result.Result.Err (ipv6.Error.OptionUnrecognized «at» i))

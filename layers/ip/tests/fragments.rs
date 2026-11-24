@@ -519,7 +519,7 @@ fn errors_are_rate_limited() {
 fn the_walk_names_the_next_header_field() {
     let mut hbh = vec![99, 0, 1, 4, 0, 0, 0, 0];
     hbh.extend_from_slice(&[0; 8]);
-    let h = ipv6::decode(&v6(0, YOU6, ME6, &hbh)).expect("a packet");
+    let h = ipv6::decode::<ipv6::Receiver>(&v6(0, YOU6, ME6, &hbh)).expect("a packet");
     assert_eq!(
         (h.tail, h.field),
         (
