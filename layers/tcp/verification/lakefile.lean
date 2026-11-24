@@ -134,6 +134,9 @@ package layerTcp where
 -- Phase 3 (close): full HostQ.Abort (stale + live, with and without ABORT RST).
 @[default_target] lean_lib TcpLayerTopCloseAbort
 
+-- Phase 3 (close): per-function *_spec lemmas for Phase 3 arrival (TIME-WAIT reopen, dup FIN, after_ack, arrive_fin).
+@[default_target] lean_lib TcpLayerTopCloseArriveSpec
+
 -- Phase 3 (close): pure TcpProtoSpec state-transition & twAnchor lemmas for Phase 3 arrival.
 @[default_target] lean_lib TcpLayerTopCloseArriveRfc
 
