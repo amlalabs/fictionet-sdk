@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetProtoIp.Groups.icmp_NextHopMtu
-public import FictionetProtoIp.Groups.ipv6_Fragment
 public import FictionetProtoIp.Groups.ipv6_fragment_offset
 public import FictionetLayerIp.Groups.reasm_Phase
 public import FictionetLayerIp.Groups.Cidr4
@@ -68,14 +67,6 @@ def v6.timed_out
   := do
   let slot ← reasm.Reassembly.slot memoryMemoryInst gathered «at»
   let unit ← reasm.Reassembly.unit memoryMemoryInst gathered «at»
-  let fragment ←
-    fictionet_proto_ip.ipv6.fragment_octets
-      {
-        next_header := slot.next,
-        offset := 0#u16,
-        more := true,
-        identification := slot.key.id
-      }
   let invoking ←
     core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice
       Std.U8) unit { «end» := slot.head }
@@ -86,7 +77,7 @@ def v6.timed_out
   let o ← fictionet_proto_ip.ipv6.upper tail slot.next 0#usize
   match o with
   | none =>
-    let s ← lift (Array.to_slice fragment)
+    let s ← lift (Array.to_slice slot.zero_quote)
     v6.report memoryMemoryInst host now slot.cast
       (Array.make 3#usize [ invoking, s, tail ])
       {
@@ -104,7 +95,7 @@ def v6.timed_out
         if (i3 < 128#u8) || (i3 = 137#u8)
         then ok host
         else
-          let s ← lift (Array.to_slice fragment)
+          let s ← lift (Array.to_slice slot.zero_quote)
           v6.report memoryMemoryInst host now slot.cast
             (Array.make 3#usize [ invoking, s, tail ])
             {
@@ -112,7 +103,7 @@ def v6.timed_out
               group := false
             }
       else
-        let s ← lift (Array.to_slice fragment)
+        let s ← lift (Array.to_slice slot.zero_quote)
         v6.report memoryMemoryInst host now slot.cast
           (Array.make 3#usize [ invoking, s, tail ])
           {
@@ -120,7 +111,7 @@ def v6.timed_out
             group := false
           }
     | _ =>
-      let s ← lift (Array.to_slice fragment)
+      let s ← lift (Array.to_slice slot.zero_quote)
       v6.report memoryMemoryInst host now slot.cast
         (Array.make 3#usize [ invoking, s, tail ])
         {

@@ -473,8 +473,7 @@ theorem unsent_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64)
     (why : fictionet_interface_datagrams.SendRefusal)
     (f : StackBoundary.Frame) (rest : List StackBoundary.Frame)
-    (hinv : IpInv mem c e4 e6 g4 g6 s q) (howed : q.owed = f :: rest)
-    (hwhy : why = .LocalNetwork) :
+    (hinv : IpInv mem c e4 e6 g4 g6 s q) (howed : q.owed = f :: rest) :
     ∃ s' q',
       Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent mem s now why = ok s' ∧
       s'.host.now = s.host.now ∧
@@ -491,7 +490,7 @@ theorem unsent_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   have howed_mem : f ∈ q.owed := by rw [howed]; exact List.mem_cons_self
   have hfh := ((hinv.owedOk f howed_mem).2.2.2 q.paths hinv.paths).1
   have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.outUnsent f (sendRefusalOf why)) q' :=
-    ⟨by rw [hwhy]; rfl, rest, howed, hfh, rfl⟩
+    ⟨rest, howed, hfh, rfl⟩
   have hinv' : IpInv mem c e4 e6 g4 g6 s' q' :=
     { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
       pmax := hinv.pmax, addr4 := hinv.addr4, addr6 := hinv.addr6,
@@ -1554,11 +1553,12 @@ def HeaderSpecProp {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           s'.host.now.val = max now.val s.host.now.val ∧
           s'.host.icmp.count = s.host.icmp.count ∧
           IpInv mem c e4 e6 g4 g6 s' q') ∧
-      (∀ t : Nat, ∃ e, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q e q ∧
-        (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below e = [.unsent .localNetwork] ∧
+      (∀ (t : Nat) (why : fictionet_interface_datagrams.SendRefusal),
+        ∃ e, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q e q ∧
+        (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below e = [.unsent (sendRefusalOf why)] ∧
         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above e =
           [.send (sendOf rq (List.replicate rq.payload.val 0))] ∧
-        (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up e = [.refused .localNetwork] ∧
+        (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up e = [.refused (sendRefusalOf why)] ∧
         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down e =
           [.request (addrOf hd.requested.next_hop) hd.requested.bytes.val hd.requested.tos.val] ∧
         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = none)) ∧
@@ -1864,10 +1864,11 @@ private theorem header_spec_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                   s'.host.now.val = max now.val s.host.now.val ∧
                   s'.host.icmp.count = s.host.icmp.count ∧
                   IpInv mem c e4 e6 g4 g6 s' q') ∧
-              (∀ t : Nat, ∃ e, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q e q ∧
-                (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below e = [.unsent .localNetwork] ∧
+              (∀ (t : Nat) (why : fictionet_interface_datagrams.SendRefusal),
+                ∃ e, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q e q ∧
+                (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below e = [.unsent (sendRefusalOf why)] ∧
                 (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above e = [.send (sendOf rq (List.replicate rq.payload.val 0))] ∧
-                (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up e = [.refused .localNetwork] ∧
+                (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up e = [.refused (sendRefusalOf why)] ∧
                 (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down e =
                   [.request (addrOf hd.requested.next_hop) hd.requested.bytes.val hd.requested.tos.val] ∧
                 (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = none)) ∧
@@ -2183,10 +2184,10 @@ private theorem header_spec_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                 have hby_eq : hd.requested.bytes.val = dg.header.totalLength.toNat := by
                   rw [htot, mkBuf_length, List.length_replicate]
                   simp [hd, bytes4]
-                intro t
+                intro t why
                 refine ⟨.send4Unsent t 0 (sendOf rq (List.replicate rq.payload.val 0))
-                    .localNetwork (addrOf hd.requested.next_hop) hd.requested.bytes.val hd.requested.tos.val,
-                  ⟨rfl, rfl, rfl, by rw [hnh_eq, hkey_eq]; exact hfh_nh,
+                    (sendRefusalOf why) (addrOf hd.requested.next_hop) hd.requested.bytes.val hd.requested.tos.val,
+                  ⟨rfl, rfl, by rw [hnh_eq, hkey_eq]; exact hfh_nh,
                     ⟨dg, hbuilt_buf, hby_eq, rfl⟩, rfl⟩,
                   rfl, rfl, rfl, rfl, rfl⟩
       -- Dispatch on `src32 / 2^24 = 0` vs `≠ 0`:
@@ -2432,10 +2433,10 @@ private theorem header_spec_v6_now {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       rw [wire_length, show out'.val.length = out'.length from rfl, hlen', mkBuf_length,
         List.length_replicate]
       simp [hd, hbytes6_val]
-    intro t
+    intro t why
     refine ⟨.send6Unsent t (sendOf rq (List.replicate rq.payload.val 0))
-        .localNetwork (addrOf hd.requested.next_hop) hd.requested.bytes.val hd.requested.tos.val,
-      ⟨hv6_send, rfl, Or.inr ⟨rfl, Or.inr (Or.inr (Or.inr rfl))⟩,
+        (sendRefusalOf why) (addrOf hd.requested.next_hop) hd.requested.bytes.val hd.requested.tos.val,
+      ⟨hv6_send, Or.inr ⟨rfl, Or.inr (Or.inr (Or.inr rfl))⟩,
         fun _ _ => Or.inr (Or.inr (Or.inr (Or.inr ⟨rfl, rfl⟩))),
         by rw [hnh_eq, hkey_eq]; exact hfh_nh,
         ⟨⟨natBytes 16 nh.val, wire out'.val, rq.tos.val⟩, hbuilt_buf, hby_eq, rfl⟩, rfl⟩,

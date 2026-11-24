@@ -174,7 +174,17 @@ def v6.gather
                         let (slot, index_mut_back) ←
                           Slice.index_mut_usize s3 «at»
                         let i7 := Slice.len data
-                        let s4 :=
+                        let (s4, to_slice_mut_back) ←
+                          lift (Array.to_slice_mut slot.zero_quote)
+                        let s5 ←
+                          core.slice.index.Slice.index
+                            (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)
+                            p { start := at_f, «end» := i1 }
+                        let s6 ←
+                          core.slice.Slice.copy_from_slice core.marker.CopyU8
+                            s4 s5
+                        let a := to_slice_mut_back s6
+                        let s7 :=
                           index_mut_back
                             {
                               slot
@@ -182,9 +192,10 @@ def v6.gather
                                 zero := i7,
                                 cast,
                                 next := f.next_header,
-                                field := h.field
+                                field := h.field,
+                                zero_quote := a
                             }
-                        let t := as_mut_back s4
+                        let t := as_mut_back s7
                         let b4 ←
                           reasm.Reassembly.complete memoryMemoryInst
                             { r4 with slots := t } «at»

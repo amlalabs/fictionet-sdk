@@ -58,14 +58,42 @@ def v6.parameter
   | none => ok host
   | some fixed =>
     let pl ← v6.packet_payload_len p fixed.next_header fixed.payload_length
-    let «end» ← lift (core.num.Usize.saturating_add v6.HEADER pl)
-    let i := Slice.len p
     let invoking ←
-      if «end» < i
+      if fixed.payload_length = 0#u16
       then
-        core.slice.index.Slice.index
-          (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) p { «end» }
-      else ok p
+        if fixed.next_header = 0#u8
+        then
+          if pl = 0#usize
+          then ok p
+          else
+            do
+            let «end» ← lift (core.num.Usize.saturating_add v6.HEADER pl)
+            let i := Slice.len p
+            if «end» < i
+            then
+              core.slice.index.Slice.index
+                (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) p
+                { «end» }
+            else ok p
+        else
+          do
+          let «end» ← lift (core.num.Usize.saturating_add v6.HEADER pl)
+          let i := Slice.len p
+          if «end» < i
+          then
+            core.slice.index.Slice.index
+              (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) p
+              { «end» }
+          else ok p
+      else
+        do
+        let «end» ← lift (core.num.Usize.saturating_add v6.HEADER pl)
+        let i := Slice.len p
+        if «end» < i
+        then
+          core.slice.index.Slice.index
+            (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) p { «end» }
+        else ok p
     let o1 ←
       fictionet_proto_ip.ipv6.upper invoking fixed.next_header v6.HEADER
     match o1 with
@@ -82,14 +110,14 @@ def v6.parameter
           group := problem.group
         }
     | some p1 =>
-      let (i1, upper) := p1
-      match i1 with
+      let (i, upper) := p1
+      match i with
       | 58#uscalar =>
-        let i2 := Slice.len invoking
-        if upper < i2
+        let i1 := Slice.len invoking
+        if upper < i1
         then
-          let i3 ← Slice.index_usize invoking upper
-          if (i3 < 128#u8) || (i3 = 137#u8)
+          let i2 ← Slice.index_usize invoking upper
+          if (i2 < 128#u8) || (i2 = 137#u8)
           then ok host
           else
             let s ← lift (Array.to_slice (Std.Array.empty Std.U8))

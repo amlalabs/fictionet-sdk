@@ -1168,9 +1168,10 @@ structure SlotMatches (cfg : HostConfig) (dataMax : Nat) (bs : Slice U8) (i : Na
          (wire (slotHeadBytes bs dataMax i sl.head.val)).set sl.field.val
            (UInt8.ofNat sl.next.val) = z.header ∧
          z.invoking = wire (slotHeadBytes bs dataMax i sl.head.val) ++
-           ([UInt8.ofNat sl.next.val, 0, 0, 1] ++ natBytes 4 sl.key.id.val) ++
+           wire sl.zero_quote.val ++
            wire (slotDataBytes bs dataMax i sl.zero.val) ∧
-         byteAt z.header 1 / 16 % 4 ∈ q.fragments.map Fragment.ecn))
+         byteAt z.header 1 / 16 % 4 ∈ q.fragments.map Fragment.ecn ∧
+         (∃ f0 ∈ q.fragments, f0.start = 0 ∧ f0.finish = sl.zero.val ∧ f0.more = true)))
 
 /-- Structural invariant of `reasm.Reassembly`, preserved by every primitive method
 including intermediate steps of `v4::fragment`, `v6::gather`, and `unit_mut`. -/

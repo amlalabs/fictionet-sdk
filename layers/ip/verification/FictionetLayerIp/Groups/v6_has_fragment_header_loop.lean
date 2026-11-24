@@ -183,13 +183,14 @@ def v6.quoted
     (fictionet_interface_datagrams.Datagram (Slice Std.U8))
     (fictionet_interface_datagrams.Errored (Slice Std.U8))))
   := do
-  let i ← «at» + 8#usize
-  if h.end < i
+  let i ← h.end - «at»
+  if i < 8#usize
   then ok none
   else
+    let i1 ← «at» + 8#usize
     let q ←
       core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
-        Std.U8) d { start := i, «end» := h.end }
+        Std.U8) d { start := i1, «end» := h.end }
     let o ← fictionet_proto_ip.ipv6.fixed q
     match o with
     | none => ok none
@@ -202,16 +203,16 @@ def v6.quoted
         if ((protocol = v6.ICMP6) || (protocol = 50#u8)) || (protocol = 51#u8)
         then ok none
         else
-          let i1 := Slice.len q
-          if upper > i1
+          let i2 := Slice.len q
+          if upper > i2
           then ok none
           else
             let o2 ← fictionet_proto_ip.ipv6.fixed d
             match o2 with
             | none => ok none
             | some fixed =>
-              let i2 ← lift (UScalar.cast .Usize core.num.U32.MAX)
-              if h.end > i2
+              let i3 ← lift (UScalar.cast .Usize core.num.U32.MAX)
+              if h.end > i3
               then ok none
               else
                 let (fixed1, frag_hdr) ←
@@ -230,17 +231,17 @@ def v6.quoted
                   core.slice.index.Slice.index
                     (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) d
                     { «end» := h.end }
-                let i3 ← lift (UScalar.cast .U32 «at»)
-                let i4 ← i + upper
-                let i5 ← lift (UScalar.cast .U32 i4)
-                let i6 ← lift (UScalar.cast .U32 h.end)
+                let i4 ← lift (UScalar.cast .U32 «at»)
+                let i5 ← i1 + upper
+                let i6 ← lift (UScalar.cast .U32 i5)
+                let i7 ← lift (UScalar.cast .U32 h.end)
                 ok (some (fictionet_interface_datagrams.Up.Upward
                   (fictionet_interface_datagrams.Upward.Error protocol
                   {
                     packet := s,
-                    start := i3,
-                    upper := i5,
-                    «end» := i6,
+                    start := i4,
+                    upper := i6,
+                    «end» := i7,
                     protocol,
                     hop_limit := fixed1.hop_limit,
                     fragment_header := frag_hdr,
