@@ -146,6 +146,12 @@ def V6ReleasedKeeps (unit : Slice U8) : Prop :=
   ∀ {M A4 A6 R4 R6 Sl Re Ms Mb : Type} (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb), v6.released mem host unit = ok host
 
+/-- The `ICMPv6` message at `pos` of the packet `p` has no error and reads as
+`x` (RFC 4443 2.3, 2.4). -/
+def Icmp6Reads (p : Bytes) (pos : Nat) (x : Icmp6Message) : Prop :=
+  icmp6Meaning (slice p pos (limit6 p - pos)) = some x ∧
+  ∀ e, ¬ Icmp6HasError (addr6 (source6 p)) (addr6 (destination6 p)) (slice p pos (limit6 p - pos)) e
+
 /-- `v6.released` on a unit whose `ICMPv6` message at `at_` reads as `om`: a
 Packet Too Big goes to `v6.too_big` with the host's clock, anything else
 leaves the host as it is. -/
@@ -478,7 +484,7 @@ theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List
              | _ => st' = st) →
             Answer6 (hostOf c e4 e6 g4 g6) ipChoices now st sent6 sent6Frag (wire unit.val) pos
               (.toUpperLayer pr x) [] sent6Frag st' true) ∧
-          V6Released c e4 e6 g4 g6 unit x) := by
+          V6Released c e4 e6 g4 g6 unit x ∧ Icmp6Reads (wire unit.val) pos x) := by
   obtain ⟨dec, hdec_ok, hdec_spec⟩ := ok_of_spec (Ipv6Walk.ipv6_packet_decode unit)
   cases dec with
   | Err refusal =>
@@ -676,7 +682,7 @@ theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List
                          | _ => st' = st) →
                         Answer6 (hostOf c e4 e6 g4 g6) ipChoices now st sent6 sent6Frag (wire unit.val) pos
                           (.toUpperLayer pr x) [] sent6Frag st' true) ∧
-                      V6Released c e4 e6 g4 g6 unit x) := by
+                      V6Released c e4 e6 g4 g6 unit x ∧ Icmp6Reads (wire unit.val) pos x) := by
               intro x hx hxq hact hrel hheq
               obtain ⟨ou, hou_ok, hou_spec⟩ := v6_quoted_spec h at_ true unit h40 hcond.2.2 h40_at hle_end hend_le hend32 hsrc_eq hdst_eq hlim
               rw [← hheq] at hou_ok
@@ -737,7 +743,7 @@ theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List
                   ⟨at_.val, hacc58, hvalid_icmp, hup6, mm.drop 8, up_q, by rw [icmp6Message_eq_of_meaning mm x hx]; exact hxq,
                     hq40, hqv6, hcu0, some (destination6 (wire unit.val)), rfl, rfl⟩
                 refine ⟨some u, hou_ok, Or.inr ⟨at_.val, _, pr_q, x, hacc58, hrec, hread,
-                  fun now st st' sent6 sent6Frag hst => ?_, hrel ⟨pr_q, hinv_s⟩⟩⟩
+                  fun now st st' sent6 sent6Frag hst => ?_, hrel ⟨pr_q, hinv_s⟩, hx, hno_err⟩⟩
                 refine ⟨fun _ => ⟨x, false, hx, (fun h => by cases h), hact pr_q hinv_s, ?_⟩,
                   fun ⟨e, he⟩ => absurd he (hno_err e)⟩
                 cases x with
@@ -1428,7 +1434,7 @@ structure V6HeldData {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
          | _ => st' = st) →
         Answer6 (hostOf c e4 e6 g4 g6) ipChoices now st sent6 sent6Frag (wire unit.val) pos
           (.toUpperLayer pr x) [] sent6Frag st' true) ∧
-      V6Released c e4 e6 g4 g6 unit x)
+      V6Released c e4 e6 g4 g6 unit x ∧ Icmp6Reads (wire unit.val) pos x)
   hostInv : IpInv mem c e4 e6 g4 g6 s { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)), held := none }
   reasm6Inv : ReasmV6Inv (hostOf c e4 e6 g4 g6) (q.reasm.filter (fun e => decide (e.1 ≠ k)))
 
@@ -1748,7 +1754,7 @@ theorem v6_reassembled_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                | _ => st' = st) →
               Answer6 (hostOf c e4 e6 g4 g6) ipChoices now st sent6 sent6Frag (wire unit1.val) pos
                 (.toUpperLayer pr x) [] sent6Frag st' true) ∧
-            V6Released c e4 e6 g4 g6 unit1 x) := by
+            V6Released c e4 e6 g4 g6 unit1 x ∧ Icmp6Reads (wire unit1.val) pos x) := by
         rcases hheld_post with ⟨pr, rec6, hrv, hn58, hru, htr_u, hkeep_r⟩ | hright
         · refine Or.inl ⟨pr, rec6, hrv, hn58, hru, fun pr' dg' heq => ?_, hkeep_r⟩
           obtain ⟨hpw, hlk, hlim32⟩ := htr_u pr' dg' heq
