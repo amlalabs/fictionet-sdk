@@ -156,6 +156,72 @@ private theorem nagleOn_snoc_close {M : Type} (cfg : EndpointConfig) (tr : List 
     nagleOn cfg (tr ++ [Entry.user t .close]) = nagleOn cfg tr := by
   unfold nagleOn; rw [lastCall_snoc_close _ _ _ rfl]
 
+private theorem cubicOn_snoc_close {M : Type} (tr : List (Entry M)) (t : Nat) :
+    cubicOn (tr ++ [Entry.user t .close]) = cubicOn tr := by
+  unfold cubicOn; rw [lastCall_snoc_close _ _ _ rfl]
+
+private theorem r2Now_snoc_close {M : Type} (cfg : EndpointConfig) (tr : List (Entry M)) (t : Nat) :
+    r2Now cfg (tr ++ [Entry.user t .close]) = r2Now cfg tr := by
+  unfold r2Now; rw [lastCall_snoc_close _ _ _ rfl]
+
+private theorem userTimeoutNow_snoc_close {M : Type} (tr : List (Entry M)) (t : Nat) :
+    userTimeoutNow (tr ++ [Entry.user t .close]) = userTimeoutNow tr := by
+  unfold userTimeoutNow; rw [lastCall_snoc_close _ _ _ rfl]
+
+private theorem keepAliveNow_snoc_close {M : Type} (cfg : EndpointConfig) (tr : List (Entry M)) (t : Nat) :
+    keepAliveNow cfg (tr ++ [Entry.user t .close]) = keepAliveNow cfg tr := by
+  unfold keepAliveNow; rw [lastCall_snoc_close _ _ _ rfl]
+
+private theorem congestionNow_snoc_close {M : Type} (tr : List (Entry M)) (t : Nat) :
+    congestionNow (tr ++ [Entry.user t .close]) = congestionNow tr := by
+  unfold congestionNow; rw [List.reverse_append, List.filterMap_append]; rfl
+
+private theorem dupAcks_snoc_close {M : Type} (a : Agreed) (tr : List (Entry M)) (t : Nat) :
+    dupAcks a (tr ++ [Entry.user t .close]) = dupAcks a tr := by
+  unfold dupAcks prefixes; rw [prefixesAux_snoc, List.foldl_append]; rfl
+
+private theorem inRecovery_snoc_close {M : Type} (a : Agreed) (tr : List (Entry M)) (t : Nat) :
+    inRecovery a (tr ++ [Entry.user t .close]) = inRecovery a tr := by
+  unfold inRecovery prefixes; rw [prefixesAux_snoc, List.foldl_append]; rfl
+
+private theorem lossEpisode_snoc_close {M : Type} (a : Agreed) (tr : List (Entry M)) (t : Nat) :
+    lossEpisode a (tr ++ [Entry.user t .close]) = lossEpisode a tr := by
+  unfold lossEpisode prefixes; rw [prefixesAux_snoc, List.foldl_append]; rfl
+
+private theorem lastReductionOffset_snoc_close {M : Type} (a : Agreed) (tr : List (Entry M)) (t : Nat) :
+    lastReductionOffset a (tr ++ [Entry.user t .close]) = lastReductionOffset a tr := by
+  unfold lastReductionOffset prefixes; rw [prefixesAux_snoc, List.foldl_append]; rfl
+
+private theorem reducedThisWindow_snoc_close {M : Type} (a : Agreed) (tr : List (Entry M)) (t : Nat) :
+    reducedThisWindow a (tr ++ [Entry.user t .close]) = reducedThisWindow a tr := by
+  unfold reducedThisWindow
+  rw [lastReductionOffset_snoc_close, TcpLayerTopCloseUserRfc.proj_snoc_user, sentNew_snoc_close]
+
+private theorem sentOnce_snoc_close_iff {M : Type} (a : Agreed) (tr : List (Entry M)) (t i : Nat)
+    (hi : i < tr.length) (s : Tx) :
+    sentOnce a (tr ++ [Entry.user t .close]) i s ↔ sentOnce a tr i s := by
+  constructor
+  · intro h j hj hji z m hzj hss y hocc hout
+    apply h j (by simp; omega) hji z m (by rwa [List.getElem?_append_left hj])
+      (by rwa [List.take_append_of_le_length (Nat.le_of_lt hj)]) y hocc
+    intro l hl1 hl2
+    have hle : l ≤ tr.length := by omega
+    rw [List.take_append_of_le_length hle]
+    exact hout l hl1 hl2
+  · intro h j hj hji z m hzj hss y hocc hout
+    have hjlt : j < tr.length := by
+      simp only [List.length_append, List.length_singleton] at hj
+      by_contra hge
+      have hjeq : j = tr.length := by omega
+      subst hjeq; simp at hzj
+    rw [List.getElem?_append_left hjlt] at hzj
+    rw [List.take_append_of_le_length (Nat.le_of_lt hjlt)] at hss
+    apply h j hjlt hji z m hzj hss y hocc
+    intro l hl1 hl2
+    have hle : l ≤ tr.length := by omega
+    have h0 := hout l hl1 hl2
+    rwa [List.take_append_of_le_length hle] at h0
+
 private theorem reportsOn_snoc_close {M : Type} (cfg : EndpointConfig) (tr : List (Entry M)) (t : Nat) :
     reportsOn cfg (tr ++ [Entry.user t .close]) = reportsOn cfg tr := by
   unfold reportsOn; rw [lastCall_snoc_close _ _ _ rfl]
@@ -485,10 +551,10 @@ private theorem call_close_sync
         by rw [listens_extendLast_close]; exact (hm.live_sync hft_r).2⟩
       state_sync := fun _ => by
         rw [hinc1_proto]
-        obtain ⟨htw, hcl0, hla⟩ := hm.state_sync hft_r
+        obtain ⟨htw, hcl0, hla, hofa⟩ := hm.state_sync hft_r
         rcases hsync_st with hst | hst | hst <;>
-          simp [hr1_eq', TcpLayerTopCloseSpec.finQueuedState, hst] at htw hcl0 hla ⊢ <;>
-          exact ⟨htw, hcl0, hla⟩
+          simp [hr1_eq', TcpLayerTopCloseSpec.finQueuedState, hst] at htw hcl0 hla hofa ⊢ <;>
+          exact ⟨htw, hcl0, hla, hofa⟩
       fin_called_iff := fun _ => by
         rw [hinc1_ent, List.any_append, hr1_eq']; simp [Entry.closeCall]
       fin_in_closing := fun _ => by rw [hr1_eq']; simp
@@ -506,9 +572,127 @@ private theorem call_close_sync
       ts_sync := fun _ hts0 => by
         rw [hinc1_proto]; rw [hr1_eq'] at hts0 ⊢; exact hm.ts_sync hft_r hts0
       settings_sync := by
-        rw [hinc1_ent, nagleOn_snoc_close, reportsOn_snoc_close, diffservNow_snoc_close,
-          ttlNow_snoc_close, openedPassively_snoc_close, hr1_eq']
+        rw [hinc1_ent, nagleOn_snoc_close, cubicOn_snoc_close, r2Now_snoc_close,
+          userTimeoutNow_snoc_close, keepAliveNow_snoc_close, reportsOn_snoc_close,
+          diffservNow_snoc_close, ttlNow_snoc_close, openedPassively_snoc_close, hr1_eq']
         exact hm.settings_sync
+      cong_sync := fun _ hest => by
+        rw [hinc1_proto] at hest
+        obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := hm.cong_sync hft_r hest
+        refine ⟨by rw [hinc1_ent, congestionNow_snoc_close, hr1_eq']; exact h1,
+          by rw [hr1_eq']; exact h2, by rw [hr1_eq']; exact h3,
+          by rw [hinc1_ent, dupAcks_snoc_close, hr1_eq']; exact h4,
+          by rw [hinc1_ent, dupAcks_snoc_close, hr1_eq']; exact h5,
+          by rw [hinc1_ent, inRecovery_snoc_close, lossEpisode_snoc_close, hr1_eq']; exact h6,
+          by rw [hinc1_ent, lossEpisode_snoc_close, hr1_eq']; exact h7,
+          fun hreno hnf i s0 n hi hget hss y hy1 hy2 hocc => ?_⟩
+        rw [hr1_eq'] at hreno hnf hy1 hy2
+        rw [hinc1_ent] at hi hget hss ⊢
+        have hilt : i < (entries inc.log).length := by
+          simp only [List.length_append, List.length_singleton] at hi
+          by_contra hge
+          have hieq : i = (entries inc.log).length := by omega
+          subst hieq; simp at hget
+        rw [List.getElem?_append_left hilt] at hget
+        rw [List.take_append_of_le_length (Nat.le_of_lt hilt)] at hss
+        have hbase := h8 hreno hnf i s0 n hilt hget hss y hy1 hy2 hocc
+        have hlen_sub : (entries inc.log ++ [Entry.user t .close]).length - 1 = (entries inc.log).length := by simp
+        have hlen_succ : (entries inc.log ++ [Entry.user t .close]).length = (entries inc.log).length + 1 := by simp
+        have hsum_gen : ∀ (n : Nat) (f g : Nat → Nat) (p1 p2 : Nat → Bool),
+            f n = 0 → (∀ k < n, f k = g k) → (∀ k < n, p1 k = p2 k) →
+            (((List.range (n + 1)).filter p1).map f).sum = (((List.range n).filter p2).map g).sum := by
+          intro n f g p1 p2 hlast hfg hp
+          rw [List.range_succ, List.filter_append, List.map_append, List.sum_append]
+          have htail : (([n].filter p1).map f).sum = 0 := by
+            cases hp1 : p1 n <;> simp [hp1, hlast]
+          rw [htail, Nat.add_zero]
+          congr 1
+          have hfil : (List.range n).filter p1 = (List.range n).filter p2 :=
+            List.filter_congr fun k hk => hp k (List.mem_range.mp hk)
+          rw [hfil]
+          exact List.map_congr_left fun k hk => hfg k (List.mem_range.mp (List.mem_filter.mp hk).1)
+        have hfm_gen : ∀ (n : Nat) (f g : Nat → Option Nat) (p1 p2 : Nat → Bool),
+            f n = none → (∀ k < n, f k = g k) → (∀ k < n, p1 k = p2 k) →
+            ((List.range (n + 1)).filter p1).filterMap f = ((List.range n).filter p2).filterMap g := by
+          intro n f g p1 p2 hlast hfg hp
+          rw [List.range_succ, List.filter_append, List.filterMap_append]
+          have htail : ([n].filter p1).filterMap f = [] := by
+            cases hp1 : p1 n <;> simp [hp1, hlast]
+          rw [htail, List.append_nil]
+          have hfil : (List.range n).filter p1 = (List.range n).filter p2 :=
+            List.filter_congr fun k hk => hp k (List.mem_range.mp hk)
+          rw [hfil]
+          have hcongr : ∀ (xs : List Nat), (∀ k ∈ xs, f k = g k) → xs.filterMap f = xs.filterMap g := by
+            intro xs; induction xs with
+            | nil => intro _; rfl
+            | cons a rest ih =>
+              intro h; simp only [List.filterMap_cons, h a (List.mem_cons_self ..)]
+              cases g a <;> simp [ih fun k hk => h k (List.mem_cons_of_mem _ hk)]
+          exact hcongr _ fun k hk => hfg k (List.mem_range.mp (List.mem_filter.mp hk).1)
+        have hmax_eq : maxSmssInRange (entries inc.log ++ [Entry.user t .close]) i
+              ((entries inc.log ++ [Entry.user t .close]).length - 1) =
+            maxSmssInRange (entries inc.log) i ((entries inc.log).length - 1) := by
+          unfold maxSmssInRange
+          rw [hlen_sub, hlen_succ]
+          congr 1
+          exact hfm_gen (entries inc.log).length _ _ _ _
+            (by simp)
+            (fun k hk => by rw [List.getElem?_append_left hk])
+            (fun k hk => by simp only [decide_eq_decide]; omega)
+        dsimp only
+        rw [hmax_eq, hlen_sub, hlen_succ, hr1_eq']
+        have hca_eq := hsum_gen (entries inc.log).length
+          (fun k => match (entries inc.log ++ [Entry.user t .close])[k]?,
+              congestionNow ((entries inc.log ++ [Entry.user t .close]).take k) with
+            | some (Entry.congestion _ c), some pc =>
+              if cubicOn ((entries inc.log ++ [Entry.user t .close]).take k) = false ∧
+                 pc.ssthresh < pc.cwnd ∧
+                 inRecovery inc1.agreed ((entries inc.log ++ [Entry.user t .close]).take k) = false
+              then c.cwnd - pc.cwnd else 0
+            | _, _ => 0)
+          (fun k => match (entries inc.log)[k]?, congestionNow ((entries inc.log).take k) with
+            | some (Entry.congestion _ c), some pc =>
+              if cubicOn ((entries inc.log).take k) = false ∧ pc.ssthresh < pc.cwnd ∧
+                 inRecovery inc.agreed ((entries inc.log).take k) = false
+              then c.cwnd - pc.cwnd else 0
+            | _, _ => 0)
+          (fun k => decide (i < k ∧ k ≤ (entries inc.log).length))
+          (fun k => decide (i < k ∧ k ≤ (entries inc.log).length - 1))
+          (by simp)
+          (fun k hk => by
+            rw [List.getElem?_append_left hk, List.take_append_of_le_length (Nat.le_of_lt hk)]; rfl)
+          (fun k hk => by simp only [decide_eq_decide]; omega)
+        exact ⟨fun hy => hca_eq.trans (hbase.1 hy), fun hy => hca_eq.symm ▸ hbase.2 hy⟩
+      ecn_sync := fun _ => by
+        obtain ⟨e1, e2, e3, e4, e5, e6⟩ := hm.ecn_sync hft_r
+        refine ⟨by rw [hinc1_proto, hr1_eq']; exact e1,
+          by rw [hinc1_proto, hr1_eq']; exact e2,
+          by rw [hinc1_proto, hr1_eq']; exact e3,
+          by rw [hinc1_proto, hr1_eq']; exact e4,
+          fun hlt0 => by rw [hinc1_ent, reducedThisWindow_snoc_close]; rw [hr1_eq'] at hlt0; exact e5 hlt0,
+          fun hth => by rw [hr1_eq', htm_rto]; rw [hr1_eq'] at hth; exact e6 hth⟩
+      karn_sync := fun _ => by
+        obtain ⟨k1, k2⟩ := hm.karn_sync hft_r
+        refine ⟨fun hact => ?_, fun hst0 hact i s0 n hi hget hss honce y hy1 hy2 hocc => ?_⟩
+        · rw [hr1_eq'] at hact ⊢
+          obtain ⟨ha, hb0, i, s0, n, hi, hget, hst_at, hss, honce, hocc⟩ := k1 hact
+          refine ⟨ha, hb0, i, s0, n, by rw [hinc1_ent]; simp; omega,
+            by rw [hinc1_ent, List.getElem?_append_left hi]; exact hget, hst_at,
+            by rw [hinc1_ent, List.take_append_of_le_length (Nat.le_of_lt hi)]; exact hss,
+            by rw [hinc1_ent]; exact (sentOnce_snoc_close_iff inc.agreed (entries inc.log) t i hi s0).mpr honce,
+            hocc⟩
+        · rw [hr1_eq'] at hst0 hact hy1 hy2
+          rw [hinc1_ent] at hi hget hss honce ⊢
+          have hilt : i < (entries inc.log).length := by
+            simp only [List.length_append, List.length_singleton] at hi
+            by_contra hge
+            have hieq : i = (entries inc.log).length := by omega
+            subst hieq; simp at hget
+          rw [List.getElem?_append_left hilt] at hget
+          rw [List.take_append_of_le_length (Nat.le_of_lt hilt)] at hss
+          have honce0 := (sentOnce_snoc_close_iff inc.agreed (entries inc.log) t i hilt s0).mp honce
+          obtain ⟨k, tk, rtt, hik, hklt, hgetk⟩ := k2 hst0 hact i s0 n hilt hget hss honce0 y hy1 hy2 hocc
+          exact ⟨k, tk, rtt, hik, by simp; omega, by rw [List.getElem?_append_left hklt]; exact hgetk⟩
       sent_before := fun _ => by rw [hinc1_proto, hr1_eq']; exact hm.sent_before hft_r
       written_eq := fun _ => by
         rw [hinc1_ent, show written (entries inc.log ++ [.user t .close]) = written (entries inc.log) from
@@ -605,6 +789,7 @@ private theorem call_close_sync
         unsent_syn_no_syns := hrmi'.unsent_syn_no_syns, rcv_sync := hrmi'.rcv_sync,
         agreed_sync := hrmi'.agreed_sync, our_syns_ws := hrmi'.our_syns_ws,
         ts_sync := hrmi'.ts_sync, settings_sync := hrmi'.settings_sync,
+        cong_sync := hrmi'.cong_sync, ecn_sync := hrmi'.ecn_sync, karn_sync := hrmi'.karn_sync,
         sent_before := hrmi'.sent_before, written_eq := hrmi'.written_eq,
         send_buf_bytes := hrmi'.send_buf_bytes, recv_buf_bytes := hrmi'.recv_buf_bytes,
         recv_early_bytes := hrmi'.recv_early_bytes }⟩
@@ -650,6 +835,13 @@ private theorem call_close_sync
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
       · rw [hr1_eq'] at hcd'; exact hq.deferred_rows_sync ⟨nm.row, r, hslI, hne_cl, hcd'⟩
       · exact hq.deferred_rows_sync ⟨j, r', hsl0, hst', hcd'⟩
+    deferred_row_logged := fun j r' hsl hst' hcd' => by
+      rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+      · rw [hr1_eq'] at hcd'
+        show CallsEv.deferred s.deferred_at.val (slotRecordId nm.row r') ∈ l ++ es
+        rw [show slotRecordId nm.row r' = slotRecordId nm.row r from by unfold slotRecordId; rw [hgen1]]
+        exact List.mem_append_left _ (hq.deferred_row_logged nm.row r hslI hne_cl hcd')
+      · exact List.mem_append_left _ (hq.deferred_row_logged j r' hsl0 hst' hcd')
     deferred_owed_imp := hq.deferred_owed_imp
     deferred_mask_bits := hq.deferred_mask_bits
     deferred_at_far := hq.deferred_at_far
@@ -701,13 +893,18 @@ private theorem call_close_sync
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
       · rw [hr1_eq']; exact hlive_nr
       · exact hrows.live_no_reset j r' hsl0 hst
+    live_no_close_report := fun j r' hsl hst => by
+      rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+      · rw [hrep_eq]; exact hrows.live_no_close_report nm.row r hslI hne_cl
+      · exact hrows.live_no_close_report j r' hsl0 hst
     rx_shift_eq := fun j r' hsl => by
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
       · rw [hr1_eq']; exact hrows.rx_shift_eq nm.row r hslI
       · exact hrows.rx_shift_eq j r' hsl0
     pre_sync_clean := fun j r' hsl => by
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
-      · exact ⟨(fun h0 => by rcases hst1_cases with h1 | h1 | h1 <;> (rw [h1] at h0; cases h0)),
+      · exact ⟨(fun h0 => absurd h0 hst1_ne_cl),
+          (fun h0 => by rcases hst1_cases with h1 | h1 | h1 <;> (rw [h1] at h0; cases h0)),
           (fun h0 => by rcases hst1_cases with h1 | h1 | h1 <;> (rw [h1] at h0; cases h0))⟩
       · exact hrows.pre_sync_clean j r' hsl0
     send_max_le_buf := fun j r' hsl hft => by
@@ -773,7 +970,25 @@ private theorem call_close_sync
       · rcases hst1_cases with h0 | h0 | h0 <;> (rw [h0] at hl1; cases hl1)
       · rcases hslotBack j2 r2' hs2 with ⟨rfl, rfl⟩ | ⟨_, hs20⟩
         · rcases hst1_cases with h0 | h0 | h0 <;> (rw [h0] at hl2; cases hl2)
-        · exact hrows.unique_listen j1 j2 r1' r2' hj12 hs10 hs20 hl1 hl2 }
+        · exact hrows.unique_listen j1 j2 r1' r2' hj12 hs10 hs20 hl1 hl2
+    reopen_saved_sync := fun j r' c hact hftw => by
+      rcases hactBack j r' c hact with ⟨rfl, rfl, rfl, ha0⟩ | ⟨hji, ha0⟩
+      · rw [hr1_eq'] at hftw
+        obtain ⟨hst_sr, hact_sv, hst_re, pre0, prev, hcs_prev, hrest⟩ :=
+          hrows.reopen_saved_sync nm.row r inc ha0 hftw
+        have hpre_eq : pre = pre0 ++ [prev] := by
+          have h1 : pre ++ [inc] = (pre0 ++ [prev]) ++ [inc] := by
+            rw [← hcs_eq, hcs_prev]; simp [List.append_assoc]
+          exact List.append_inj_left' h1 rfl
+        have hrid1 : slotRecordId nm.row r' = nmId := by
+          show slotRecordId nm.row r' = slotRecordId nm.row r; unfold slotRecordId; rw [hgen1]
+        refine ⟨by simp [hr1_eq', TcpLayerTopCloseSpec.finQueuedState, hst_sr],
+          by rw [hr1_eq']; exact hact_sv, hst_re, pre0, prev, ?_, ?_⟩
+        · rw [hrid1, hcs'_nm, hpre_eq]; simp [List.append_assoc]
+        · rw [hr1_eq']; exact hrest
+      · have hnid := hne_nmId j r' hji
+        obtain ⟨h1, h2, h3, pre0, prev, hcs_prev, hrest⟩ := hrows.reopen_saved_sync j r' c ha0 hftw
+        exact ⟨h1, h2, h3, pre0, prev, by rw [hcs'_ne _ hnid]; exact hcs_prev, hrest⟩ }
   have hrel' : TcpTopRel mem laws config key s' (l ++ es)
       (h ++ [.above (.call (.Close nm, data, out)), .up (.answer (.Taken, out))]) := by
     refine { kept := hkept', clock_inv := hclk', host_queue := hq', witness := ⟨cs', hR1, hrows', ?_, ?_⟩ }
@@ -794,6 +1009,48 @@ private theorem call_close_sync
           rcases hactBack j r' c hact with ⟨rfl, rfl, rfl, _⟩ | ⟨_, ha0⟩
           · rcases hst1_cases with h0 | h0 | h0 <;> (rw [h0] at htw; cases htw)
           · exact hnb.time_wait_exact j r' c ha0 htw
+        time_wait_only := fun j r' hsl hntw => by
+          rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+          · have hr_ntw : r.state ≠ .TimeWait := by
+              rcases hsync_st with h0 | h0 | h0 <;> simp [h0]
+            obtain ⟨htw_far, htw_fl⟩ := hnb.time_wait_only nm.row r hslI hr_ntw
+            exact ⟨by rw [hr1_eq', htm_tw]; exact htw_far, by rw [hr1_eq']; exact htw_fl⟩
+          · exact hnb.time_wait_only j r' hsl0 hntw
+        user_timeout_valid := fun j r' hsl hut_ne => by
+          rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+          · have hft1 : HasFourTuple r'.state := by
+              rcases hst1_cases with h0 | h0 | h0 <;> simp [HasFourTuple, h0]
+            rcases hsync_st with hst | hst | hst
+            · have hut_eq : r'.user_timeout_at = r.user_timeout_at := by
+                have h0 := (hsr_cw_sp hfin_none (Or.inl hst)).2; rw [h0]
+              rw [hut_eq] at hut_ne
+              obtain ⟨h1, _, h3⟩ := hnb.user_timeout_valid nm.row r hslI hut_ne
+              exact ⟨by rw [hr1_eq']; exact h1, hft1, by rw [hr1_eq']; exact h3⟩
+            · cases hi : r.idle with
+              | Off =>
+                have hut_eq : r'.user_timeout_at = r.user_timeout_at := by
+                  have h0 := (hest_sp hfin_none hst).2.1 hi; rw [h0]
+                rw [hut_eq] at hut_ne
+                obtain ⟨h1, _, h3⟩ := hnb.user_timeout_valid nm.row r hslI hut_ne
+                exact ⟨by rw [hr1_eq']; exact h1, hft1, by rw [hr1_eq']; exact h3⟩
+              | On =>
+                obtain ⟨_, _, hr1_on⟩ := (hest_sp hfin_none hst).2.2 hi
+                have hut_eq : r'.user_timeout_at = TcpLayerTopCloseSpec.finWait1UserTimeout r := by
+                  rw [hr1_on]; rfl
+                have hne_fut : TcpLayerTopCloseSpec.finWait1UserTimeout r ≠ seq.FAR := by rwa [← hut_eq]
+                have hwf4 := hwfI.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft_r
+                have hnb_fw := arm_idle_finWait1_notBefore hi hwfI.2.2.2.2.2.2.2.2.2.2.2.1
+                  (Nat.le_trans hwf4.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hX.1)
+                  (Nat.le_trans hwf4.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hX.1) hne_fut
+                rcases hnb_fw.1.2 with ⟨hka_ne, _⟩ | ⟨_, hms_ne, _, _, hdisj⟩
+                · exact absurd rfl hka_ne
+                · exact ⟨by rw [hr1_eq']; exact hms_ne, hft1, by rw [hr1_eq']; exact hdisj⟩
+            · have hut_eq : r'.user_timeout_at = r.user_timeout_at := by
+                have h0 := (hsr_cw_sp hfin_none (Or.inr hst)).2; rw [h0]
+              rw [hut_eq] at hut_ne
+              obtain ⟨h1, _, h3⟩ := hnb.user_timeout_valid nm.row r hslI hut_ne
+              exact ⟨by rw [hr1_eq']; exact h1, hft1, by rw [hr1_eq']; exact h3⟩
+          · exact hnb.user_timeout_valid j r' hsl0 hut_ne
         idle_positive_and_eligible := fun j r' hsl hne0 => by
           rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
           · rw [hr1_eq'] at hne0
@@ -827,7 +1084,7 @@ private theorem call_close_sync
             refine ⟨h1, h2, h3, ?_⟩
             rcases hdisj with h | ⟨a, b0, hd⟩ | h
             · exact Or.inl h
-            · exact Or.inr (Or.inl ⟨a, b0, ackDeferredBelow_mono (fun _ _ hx => List.mem_append_left _ hx) hd⟩)
+            · exact Or.inr (Or.inl ⟨a, b0, hd.imp (ackDeferredBelow_mono (fun _ _ hx => List.mem_append_left _ hx)) (fun h0 => Nat.le_trans h0 hle)⟩)
             · exact Or.inr (Or.inr h)
         unacked_rto_armed := fun j r' c t0 hact heo => by
           rcases hactBack j r' c hact with ⟨rfl, rfl, rfl, ha0⟩ | ⟨_, ha0⟩
@@ -894,11 +1151,7 @@ configs, arenas, memory, and keys. -/
 theorem call_close
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data out : Slice U8)
-    (hrel : TcpTopRel mem laws config key s l h)
-    (hno_cl_rep : ∀ i row, SlotSome mem s i row → row.state ≠ .Closed →
-      row.reports.close = conn.CloseReport.None)
-    (hsyn_max : ∀ i row, SlotSome mem s i row → row.state = .SynSent →
-      row.send.max.val ≤ row.send.iss.val + 1) :
+    (hrel : TcpTopRel mem laws config key s l h) :
     CallObl mem laws config key s l h now (.Close nm, data, out) := by
   by_cases hlive : ∃ r, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some r) ∧
       r.generation = nm.generation ∧ r.state ≠ conn.State.Closed
@@ -1136,7 +1389,7 @@ theorem call_close
                 | _ => simp [Entry.event?] at hen_ev
             exact ⟨by unfold lastAck; simp [hof], by unfold timeWait ourFinAcked; simp [hof]⟩
           · have hft : HasFourTuple r.state := by simp [HasFourTuple, hst]
-            obtain ⟨htw, -, hla⟩ := hm.state_sync hft
+            obtain ⟨htw, -, hla, -⟩ := hm.state_sync hft
             simp [hst] at htw hla; exact ⟨hla, htw⟩
         have hlive_inc : connectionLive inc.agreed (entries inc.log) (inc.start == .reopened) = true := by
           rcases hearly with hst | hst
@@ -1213,7 +1466,7 @@ theorem call_close
           have hft_ss : HasFourTuple r.state := by simp [HasFourTuple, hst_ss]
           have hq_pos : 0 < queued inc.agreed (entries inc.log) := by
             have hw := hm.written_eq hft_ss
-            have hsm := hsyn_max nm.row r hslI hst_ss
+            have hsm := ((hrows.pre_sync_clean nm.row r hslI).2.2 hst_ss).2.2.1
             have hts : r.send.iss.val + 1 ≤ textStart r := Nat.le_max_right _ _
             have hmax_eq : max r.send.max.val (textStart r) = textStart r :=
               Nat.max_eq_right (Nat.le_trans hsm hts)
@@ -1284,6 +1537,9 @@ theorem call_close
               changed := true,
               cold_mask := r.cold_mask &&& ~~~conn.COLD_DEFERRED,
               timers := conn.Timers.NONE,
+              keep_alive_at := seq.FAR,
+              user_timeout_at := seq.FAR,
+              reopen := { r.reopen with tw_at_far := false },
               reports := { r.reports with close := conn.CloseReport.Closing, pending := true },
               send := { r.send with
                 fin := conn.Fin.None,
@@ -1302,7 +1558,7 @@ theorem call_close
           have hprs' : pendingReports (l ++ es) = some (prs ++ [(nmId, .closing)]) := by
             unfold pendingReports at hprs ⊢; rw [pendingReportsFrom_append, hprs]
             simp [es, pendingReportsFrom, reportsStep, upsertReport_closing]
-          have hcl_none : r.reports.close = conn.CloseReport.None := hno_cl_rep nm.row r hslI hne_cl
+          have hcl_none : r.reports.close = conn.CloseReport.None := hrows.live_no_close_report nm.row r hslI hne_cl
           have hrpr1 : rowPendingReports r1 = .closing :: rowPendingReports r := by
             unfold rowPendingReports; rw [hr1_eq']; simp [hcl_none]
           have hnot_mem_r : Report.closing ∉ rowPendingReports r := by
@@ -1478,6 +1734,7 @@ theorem call_close
                 unsent_syn_no_syns := hrmi'.unsent_syn_no_syns, rcv_sync := hrmi'.rcv_sync,
                 agreed_sync := hrmi'.agreed_sync, our_syns_ws := hrmi'.our_syns_ws,
                 ts_sync := hrmi'.ts_sync, settings_sync := hrmi'.settings_sync,
+                cong_sync := hrmi'.cong_sync, ecn_sync := hrmi'.ecn_sync, karn_sync := hrmi'.karn_sync,
                 sent_before := hrmi'.sent_before, written_eq := hrmi'.written_eq,
                 send_buf_bytes := hrmi'.send_buf_bytes, recv_buf_bytes := hrmi'.recv_buf_bytes,
                 recv_early_bytes := hrmi'.recv_early_bytes }⟩
@@ -1523,6 +1780,10 @@ theorem call_close
               rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
               · exact absurd hst1 hst'
               · exact hq.deferred_rows_sync ⟨j, r', hsl0, hst', hcd'⟩
+            deferred_row_logged := fun j r' hsl hst' hcd' => by
+              rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+              · exact absurd hst1 hst'
+              · exact List.mem_append_left _ (hq.deferred_row_logged j r' hsl0 hst' hcd')
             deferred_owed_imp := hq.deferred_owed_imp
             deferred_mask_bits := hq.deferred_mask_bits
             deferred_at_far := hq.deferred_at_far
@@ -1573,13 +1834,21 @@ theorem call_close
               rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
               · exact absurd hst1 hst
               · exact hrows.live_no_reset j r' hsl0 hst
+            live_no_close_report := fun j r' hsl hst => by
+              rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+              · exact absurd hst1 hst
+              · exact hrows.live_no_close_report j r' hsl0 hst
             rx_shift_eq := fun j r' hsl => by
               rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
               · rw [hr1_eq']; exact hrows.rx_shift_eq nm.row r hslI
               · exact hrows.rx_shift_eq j r' hsl0
             pre_sync_clean := fun j r' hsl => by
               rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
-              · exact ⟨(fun h0 => by rw [hst1] at h0; cases h0), (fun h0 => by rw [hst1] at h0; cases h0)⟩
+              · refine ⟨fun _ => ?_, (fun h0 => by rw [hst1] at h0; cases h0), (fun h0 => by rw [hst1] at h0; cases h0)⟩
+                rw [hr1_eq']
+                rcases hearly with hst | hst
+                · exact ((hrows.pre_sync_clean nm.row r hslI).2.1 hst).2.2.2
+                · exact (hwfI.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 (by simp [HasFourTuple, hst])).2.2.2.2.2.2.2.2.2.2.2.2.2.1
               · exact hrows.pre_sync_clean j r' hsl0
             send_max_le_buf := fun j r' hsl hft => by
               rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
@@ -1643,7 +1912,12 @@ theorem call_close
               · rw [hst1] at hl1; cases hl1
               · rcases hslotBack j2 r2' hs2 with ⟨rfl, rfl⟩ | ⟨_, hs20⟩
                 · rw [hst1] at hl2; cases hl2
-                · exact hrows.unique_listen j1 j2 r1' r2' hj12 hs10 hs20 hl1 hl2 }
+                · exact hrows.unique_listen j1 j2 r1' r2' hj12 hs10 hs20 hl1 hl2
+            reopen_saved_sync := fun j r' c hact hftw => by
+              obtain ⟨hji, ha0⟩ := hactBack j r' c hact
+              have hnid := hne_nmId j r' hji
+              obtain ⟨h1, h2, h3, pre0, prev, hcs_prev, hrest⟩ := hrows.reopen_saved_sync j r' c ha0 hftw
+              exact ⟨h1, h2, h3, pre0, prev, by rw [hcs'_ne _ hnid]; exact hcs_prev, hrest⟩ }
           have hrel' : TcpTopRel mem laws config key s' (l ++ es)
               (h ++ [.above (.call (.Close nm, data, out)), .up (.answer (.Taken, out))]) := by
             refine { kept := hkept', clock_inv := hclk', host_queue := hq', witness := ⟨cs', hR3, hrows', ?_, ?_⟩ }
@@ -1651,6 +1925,14 @@ theorem call_close
                 rto_floor := fun j r' c hact hne0 => hnb.rto_floor j r' c (hactBack j r' c hact).2 hne0
                 persist_floor := fun j r' c hact hne0 => hnb.persist_floor j r' c (hactBack j r' c hact).2 hne0
                 time_wait_exact := fun j r' c hact htw => hnb.time_wait_exact j r' c (hactBack j r' c hact).2 htw
+                time_wait_only := fun j r' hsl hntw => by
+                  rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+                  · exact ⟨by rw [htim1]; simp [conn.Timers.NONE], by rw [hr1_eq']⟩
+                  · exact hnb.time_wait_only j r' hsl0 hntw
+                user_timeout_valid := fun j r' hsl hut_ne => by
+                  rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+                  · rw [hr1_eq'] at hut_ne; exact absurd rfl hut_ne
+                  · exact hnb.user_timeout_valid j r' hsl0 hut_ne
                 idle_positive_and_eligible := fun j r' hsl hne0 => by
                   rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
                   · rw [htim1] at hne0; exact absurd (by simp [conn.Timers.NONE]) hne0
@@ -1667,7 +1949,7 @@ theorem call_close
                   refine ⟨h1, h2, h3, ?_⟩
                   rcases hdisj with h | ⟨a, b0, hd⟩ | h
                   · exact Or.inl h
-                  · exact Or.inr (Or.inl ⟨a, b0, ackDeferredBelow_mono (fun _ _ hx => List.mem_append_left _ hx) hd⟩)
+                  · exact Or.inr (Or.inl ⟨a, b0, hd.imp (ackDeferredBelow_mono (fun _ _ hx => List.mem_append_left _ hx)) (fun h0 => Nat.le_trans h0 hle)⟩)
                   · exact Or.inr (Or.inr h)
                 unacked_rto_armed := fun j r' c t0 hact heo => by
                   obtain ⟨h1, hdisj⟩ := hdue.unacked_rto_armed j r' c t0 (hactBack j r' c hact).2 heo
@@ -1734,6 +2016,9 @@ theorem call_close
                 changed := true,
                 cold_mask := r.cold_mask &&& ~~~conn.COLD_DEFERRED,
                 timers := conn.Timers.NONE,
+                keep_alive_at := seq.FAR,
+                user_timeout_at := seq.FAR,
+                reopen := { r.reopen with tw_at_far := false },
                 send := { r.send with
                   fin := conn.Fin.None,
                   buffer := match r.state with
@@ -1911,6 +2196,7 @@ theorem call_close
                 unsent_syn_no_syns := hrmi'.unsent_syn_no_syns, rcv_sync := hrmi'.rcv_sync,
                 agreed_sync := hrmi'.agreed_sync, our_syns_ws := hrmi'.our_syns_ws,
                 ts_sync := hrmi'.ts_sync, settings_sync := hrmi'.settings_sync,
+                cong_sync := hrmi'.cong_sync, ecn_sync := hrmi'.ecn_sync, karn_sync := hrmi'.karn_sync,
                 sent_before := hrmi'.sent_before, written_eq := hrmi'.written_eq,
                 send_buf_bytes := hrmi'.send_buf_bytes, recv_buf_bytes := hrmi'.recv_buf_bytes,
                 recv_early_bytes := hrmi'.recv_early_bytes }⟩
@@ -1956,6 +2242,10 @@ theorem call_close
               rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
               · exact absurd hst1 hst'
               · exact hq.deferred_rows_sync ⟨j, r', hsl0, hst', hcd'⟩
+            deferred_row_logged := fun j r' hsl hst' hcd' => by
+              rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+              · exact absurd hst1 hst'
+              · exact List.mem_append_left _ (hq.deferred_row_logged j r' hsl0 hst' hcd')
             deferred_owed_imp := hq.deferred_owed_imp
             deferred_mask_bits := hq.deferred_mask_bits
             deferred_at_far := hq.deferred_at_far
@@ -2003,13 +2293,21 @@ theorem call_close
               rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
               · exact absurd hst1 hst
               · exact hrows.live_no_reset j r' hsl0 hst
+            live_no_close_report := fun j r' hsl hst => by
+              rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+              · exact absurd hst1 hst
+              · exact hrows.live_no_close_report j r' hsl0 hst
             rx_shift_eq := fun j r' hsl => by
               rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
               · rw [hr1_eq']; exact hrows.rx_shift_eq nm.row r hslI
               · exact hrows.rx_shift_eq j r' hsl0
             pre_sync_clean := fun j r' hsl => by
               rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
-              · exact ⟨(fun h0 => by rw [hst1] at h0; cases h0), (fun h0 => by rw [hst1] at h0; cases h0)⟩
+              · refine ⟨fun _ => ?_, (fun h0 => by rw [hst1] at h0; cases h0), (fun h0 => by rw [hst1] at h0; cases h0)⟩
+                rw [hr1_eq']
+                rcases hearly with hst | hst
+                · exact ((hrows.pre_sync_clean nm.row r hslI).2.1 hst).2.2.2
+                · exact (hwfI.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 (by simp [HasFourTuple, hst])).2.2.2.2.2.2.2.2.2.2.2.2.2.1
               · exact hrows.pre_sync_clean j r' hsl0
             send_max_le_buf := fun j r' hsl hft => by
               rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
@@ -2073,7 +2371,12 @@ theorem call_close
               · rw [hst1] at hl1; cases hl1
               · rcases hslotBack j2 r2' hs2 with ⟨rfl, rfl⟩ | ⟨_, hs20⟩
                 · rw [hst1] at hl2; cases hl2
-                · exact hrows.unique_listen j1 j2 r1' r2' hj12 hs10 hs20 hl1 hl2 }
+                · exact hrows.unique_listen j1 j2 r1' r2' hj12 hs10 hs20 hl1 hl2
+            reopen_saved_sync := fun j r' c hact hftw => by
+              obtain ⟨hji, ha0⟩ := hactBack j r' c hact
+              have hnid := hne_nmId j r' hji
+              obtain ⟨h1, h2, h3, pre0, prev, hcs_prev, hrest⟩ := hrows.reopen_saved_sync j r' c ha0 hftw
+              exact ⟨h1, h2, h3, pre0, prev, by rw [hcs'_ne _ hnid]; exact hcs_prev, hrest⟩ }
           have hrel' : TcpTopRel mem laws config key s' (l ++ es)
               (h ++ [.above (.call (.Close nm, data, out)), .up (.answer (.Taken, out))]) := by
             refine { kept := hkept', clock_inv := hclk', host_queue := hq', witness := ⟨cs', hR2', hrows', ?_, ?_⟩ }
@@ -2081,6 +2384,14 @@ theorem call_close
                 rto_floor := fun j r' c hact hne0 => hnb.rto_floor j r' c (hactBack j r' c hact).2 hne0
                 persist_floor := fun j r' c hact hne0 => hnb.persist_floor j r' c (hactBack j r' c hact).2 hne0
                 time_wait_exact := fun j r' c hact htw => hnb.time_wait_exact j r' c (hactBack j r' c hact).2 htw
+                time_wait_only := fun j r' hsl hntw => by
+                  rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+                  · exact ⟨by rw [htim1]; simp [conn.Timers.NONE], by rw [hr1_eq']⟩
+                  · exact hnb.time_wait_only j r' hsl0 hntw
+                user_timeout_valid := fun j r' hsl hut_ne => by
+                  rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+                  · rw [hr1_eq'] at hut_ne; exact absurd rfl hut_ne
+                  · exact hnb.user_timeout_valid j r' hsl0 hut_ne
                 idle_positive_and_eligible := fun j r' hsl hne0 => by
                   rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
                   · rw [htim1] at hne0; exact absurd (by simp [conn.Timers.NONE]) hne0
@@ -2097,7 +2408,7 @@ theorem call_close
                   refine ⟨h1, h2, h3, ?_⟩
                   rcases hdisj with h | ⟨a, b0, hd⟩ | h
                   · exact Or.inl h
-                  · exact Or.inr (Or.inl ⟨a, b0, ackDeferredBelow_mono (fun _ _ hx => List.mem_append_left _ hx) hd⟩)
+                  · exact Or.inr (Or.inl ⟨a, b0, hd.imp (ackDeferredBelow_mono (fun _ _ hx => List.mem_append_left _ hx)) (fun h0 => Nat.le_trans h0 hle)⟩)
                   · exact Or.inr (Or.inr h)
                 unacked_rto_armed := fun j r' c t0 hact heo => by
                   obtain ⟨h1, hdisj⟩ := hdue.unacked_rto_armed j r' c t0 (hactBack j r' c hact).2 heo

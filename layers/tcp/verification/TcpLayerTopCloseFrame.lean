@@ -115,6 +115,9 @@ theorem rmi_now {l l' : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {in
   our_syns_ws := h.our_syns_ws
   ts_sync := h.ts_sync
   settings_sync := h.settings_sync
+  cong_sync := h.cong_sync
+  ecn_sync := h.ecn_sync
+  karn_sync := h.karn_sync
   sent_before := h.sent_before
   written_eq := h.written_eq
   send_buf_bytes := h.send_buf_bytes
@@ -180,7 +183,7 @@ def SlotWf (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (i : Usize)
       row.recv.irs.val ≤ row.recv.next.val ∧
       row.recv.next.val ≤ row.recv.edge.val ∧
       row.recv.edge.val - row.recv.next.val ≤ 1073741824 ∧
-      row.recv.edge.val < seq.LIMIT.val + 1073741824 ∧
+      row.recv.edge.val < seq.LIMIT.val - 1 ∧
       (RttProofs.config row.rtt_config).Valid ∧
       (RttProofs.tcp row.rtt).Bounded ∧
       1000 ≤ row.rtt.rto.val ∧ row.rtt.rto.val ≤ 60000 ∧
@@ -269,6 +272,7 @@ theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
       { owed_match := ⟨ost, by rw [hl.owed]; exact ho, by rw [hs.owed_len]; exact hlen,
           by rw [hs.owed_len, hs.owed_start, hs.owed]; exact hk1, hnd, ?_, ?_⟩
         deferred_rows_sync := ?_
+        deferred_row_logged := ?_
         deferred_owed_imp := by rw [hs.deferred_mask, hs.owed_len]; exact hq.deferred_owed_imp
         deferred_mask_bits := by rw [hs.deferred_mask]; exact hq.deferred_mask_bits
         deferred_at_far := by rw [hs.deferred_mask, hs.deferred_at]; exact hq.deferred_at_far
@@ -288,6 +292,11 @@ theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
       obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
       obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
       exact hq.deferred_rows_sync ⟨i, r, hsl0, hst, hcold⟩
+    · intro i r' hsl hst hcold
+      obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
+      obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
+      rw [hs.deferred_at]
+      exact hl.sub _ _ (hq.deferred_row_logged i r hsl0 hst hcold)
     · intro hro i r' hsl
       rw [hs.reports_owed] at hro
       obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
@@ -315,6 +324,7 @@ theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
         gen_mono := ?_
         cold_mask_sound := ?_
         live_no_reset := ?_
+        live_no_close_report := ?_
         rx_shift_eq := ?_
         pre_sync_clean := ?_
         send_max_le_buf := ?_
@@ -323,7 +333,8 @@ theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
         slot_wf := ?_
         closed_inc_ended := ?_
         unique_tcb := ?_
-        unique_listen := ?_ }
+        unique_listen := ?_
+        reopen_saved_sync := ?_ }
     · obtain ⟨n, hn, hle⟩ := hrows.count_ok
       exact ⟨n, by rw [hs.count]; exact hn, hle⟩
     · intro i r' g hsl hnm
@@ -339,6 +350,10 @@ theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
       obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
       obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
       exact hrows.live_no_reset i r hsl0 hst
+    · intro i r' hsl hst
+      obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
+      obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
+      exact hrows.live_no_close_report i r hsl0 hst
     · intro i r' hsl
       obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
       obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
@@ -379,11 +394,16 @@ theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
       obtain ⟨r2, hs20, hb2⟩ := slot_back hs hs2
       obtain ⟨x2, rfl, -, -⟩ := bumped_cases hb2
       exact hrows.unique_listen i j r1 r2 hij hs10 hs20 hl1 hl2 hp
+    · intro i r' inc ha hftw
+      obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws hs hl.host ha
+      exact hrows.reopen_saved_sync i r inc ha0 hftw
   · -- NotBeforeInv
     refine
       { rto_floor := ?_
         persist_floor := ?_
         time_wait_exact := ?_
+        time_wait_only := ?_
+        user_timeout_valid := ?_
         idle_positive_and_eligible := ?_
         timers_wake_eq := ?_ }
     · intro i r' inc ha hre
@@ -397,6 +417,14 @@ theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
     · intro i r' inc ha hst
       obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws hs hl.host ha
       exact hnb.time_wait_exact i r inc ha0 hst
+    · intro i r' hsl hst
+      obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
+      obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
+      exact hnb.time_wait_only i r hsl0 hst
+    · intro i r' hsl hst
+      obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
+      obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
+      exact hnb.user_timeout_valid i r hsl0 hst
     · intro i r' hsl hid
       obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
       obtain ⟨x, rfl, hx, -⟩ := bumped_cases hb
@@ -429,7 +457,7 @@ theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
       refine ⟨h1, h2, h3, ?_⟩
       rcases h4 with h4 | ⟨h4a, h4b, h4c⟩ | h4
       · exact Or.inl h4
-      · exact Or.inr (Or.inl ⟨h4a, h4b, ackDeferredBelow_mono hl.sub h4c⟩)
+      · exact Or.inr (Or.inl ⟨h4a, h4b, h4c.imp (ackDeferredBelow_mono hl.sub) (fun h => Nat.le_trans h hcl)⟩)
       · exact Or.inr (Or.inr h4)
     · intro i r' inc t0 ha ht0
       obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws hs hl.host ha

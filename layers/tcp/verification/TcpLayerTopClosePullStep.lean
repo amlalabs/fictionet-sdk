@@ -118,8 +118,11 @@ theorem rmi_reports {Bf Rn : Type}
   our_syns_ws := h.our_syns_ws
   ts_sync := h.ts_sync
   settings_sync := by
-    obtain ⟨s1, s2, s3, s4, s5⟩ := h.settings_sync
-    exact ⟨s1, by simpa [hen] using s2, s3, s4, s5⟩
+    obtain ⟨s1, s2, s3, s4, s5, s6, s7, s8, s9, s10⟩ := h.settings_sync
+    exact ⟨s1, s2, s3, s4, s5, s6, by simpa [hen] using s7, s8, s9, s10⟩
+  cong_sync := h.cong_sync
+  ecn_sync := h.ecn_sync
+  karn_sync := h.karn_sync
   sent_before := h.sent_before
   written_eq := h.written_eq
   send_buf_bytes := h.send_buf_bytes
@@ -294,6 +297,8 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
             hab2 i r ends seqNo tos hop ((hslotIff i r).mp hsl) hre⟩
         deferred_rows_sync := fun ⟨i, r, hsl, hst, hcold⟩ =>
           hq.deferred_rows_sync ⟨i, r, (hslotIff i r).mp hsl, hst, hcold⟩
+        deferred_row_logged := fun i r hsl hst hcold =>
+          hsub _ _ (hq.deferred_row_logged i r ((hslotIff i r).mp hsl) hst hcold)
         deferred_owed_imp := hq.deferred_owed_imp
         deferred_mask_bits := hq.deferred_mask_bits
         deferred_at_far := hq.deferred_at_far
@@ -318,6 +323,8 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
           hrows.cold_mask_sound i r ((hslotIff i r).mp hsl)
         live_no_reset := fun i r hsl hst =>
           hrows.live_no_reset i r ((hslotIff i r).mp hsl) hst
+        live_no_close_report := fun i r hsl hst =>
+          hrows.live_no_close_report i r ((hslotIff i r).mp hsl) hst
         rx_shift_eq := fun i r hsl =>
           hrows.rx_shift_eq i r ((hslotIff i r).mp hsl)
         pre_sync_clean := fun i r hsl =>
@@ -340,11 +347,14 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         unique_tcb := fun i j r1 r2 hij hs1 hs2 =>
           hrows.unique_tcb i j r1 r2 hij ((hslotIff i r1).mp hs1) ((hslotIff j r2).mp hs2)
         unique_listen := fun i j r1 r2 hij hs1 hs2 =>
-          hrows.unique_listen i j r1 r2 hij ((hslotIff i r1).mp hs1) ((hslotIff j r2).mp hs2) }
+          hrows.unique_listen i j r1 r2 hij ((hslotIff i r1).mp hs1) ((hslotIff j r2).mp hs2)
+        reopen_saved_sync := fun i r inc ha => hrows.reopen_saved_sync i r inc ((hactIff i r inc).mp ha) }
   · refine
       { rto_floor := fun i r inc ha => hnb.rto_floor i r inc ((hactIff i r inc).mp ha)
         persist_floor := fun i r inc ha => hnb.persist_floor i r inc ((hactIff i r inc).mp ha)
         time_wait_exact := fun i r inc ha => hnb.time_wait_exact i r inc ((hactIff i r inc).mp ha)
+        time_wait_only := fun i r hsl => hnb.time_wait_only i r ((hslotIff i r).mp hsl)
+        user_timeout_valid := fun i r hsl => hnb.user_timeout_valid i r ((hslotIff i r).mp hsl)
         idle_positive_and_eligible := fun i r hsl =>
           hnb.idle_positive_and_eligible i r ((hslotIff i r).mp hsl)
         timers_wake_eq := fun i r hsl => hnb.timers_wake_eq i r ((hslotIff i r).mp hsl) }
@@ -359,7 +369,7 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
           refine ⟨h1, h2, h3, ?_⟩
           rcases h4 with h4 | ⟨h4a, h4b, h4c⟩ | h4
           · exact Or.inl h4
-          · exact Or.inr (Or.inl ⟨h4a, h4b, ackDeferredBelow_mono hsub h4c⟩)
+          · exact Or.inr (Or.inl ⟨h4a, h4b, h4c.imp (ackDeferredBelow_mono hsub) (fun h => Nat.le_trans h hnow)⟩)
           · exact Or.inr (Or.inr h4)
         unacked_rto_armed := fun i r inc t0 ha ht0 => by
           obtain ⟨h1, h2⟩ := hdue.unacked_rto_armed i r inc t0 ((hactIff i r inc).mp ha) ht0
@@ -536,6 +546,10 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
           rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
           · subst j; subst r'; exact hq.deferred_rows_sync ⟨i, r, hslI, hst, hcold⟩
           · exact hq.deferred_rows_sync ⟨j, r', hsl0, hst, hcold⟩
+        deferred_row_logged := fun j r' hsl hst hcold => by
+          rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
+          · subst j; subst r'; exact hsub _ _ (hq.deferred_row_logged i r hslI hst hcold)
+          · exact hsub _ _ (hq.deferred_row_logged j r' hsl0 hst hcold)
         deferred_owed_imp := hq.deferred_owed_imp
         deferred_mask_bits := hq.deferred_mask_bits
         deferred_at_far := hq.deferred_at_far
@@ -589,6 +603,16 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
           rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
           · subst j; subst r'; exact hrows.live_no_reset i r hslI hst
           · exact hrows.live_no_reset j r' hsl0 hst
+        live_no_close_report := fun j r' hsl hst => by
+          rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
+          · subst j; subst r'
+            have hcl0 := hrows.live_no_close_report i r hslI hst
+            unfold conn.Conn.take_report conn.Conn.refresh_has_report at htake
+            cases hu : r.reports.urgent <;> cases hi : r.reports.icmp.active <;>
+              cases hr : r.reports.r1 <;>
+              simp [hpend, hcl0, hu, hi, hr] at htake
+            all_goals (obtain ⟨-, hceq⟩ := htake; exact (congrArg (fun x => x.close) hceq).symm)
+          · exact hrows.live_no_close_report j r' hsl0 hst
         rx_shift_eq := fun j r' hsl => by
           rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
           · subst j; subst r'; exact hrows.rx_shift_eq i r hslI
@@ -633,7 +657,11 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
           · subst j; subst k; exact absurd rfl hjk
           · subst j; subst r1; exact hrows.unique_listen i k r r2 hjk hslI hs20 hl1 hl2 hp'
           · subst k; subst r2; exact hrows.unique_listen j i r1 r hjk hs10 hslI hl1 hl2 hp'
-          · exact hrows.unique_listen j k r1 r2 hjk hs10 hs20 hl1 hl2 hp' }
+          · exact hrows.unique_listen j k r1 r2 hjk hs10 hs20 hl1 hl2 hp'
+        reopen_saved_sync := fun j r' inc ha => by
+          rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨-, ha0⟩
+          · subst j; subst r'; exact hrows.reopen_saved_sync i r inc ha0
+          · exact hrows.reopen_saved_sync j r' inc ha0 }
   · refine
       { rto_floor := fun j r' inc ha => by
           rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨-, ha0⟩
@@ -647,6 +675,14 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
           rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨-, ha0⟩
           · subst j; subst r'; exact hnb.time_wait_exact i r inc ha0
           · exact hnb.time_wait_exact j r' inc ha0
+        time_wait_only := fun j r' hsl => by
+          rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
+          · subst j; subst r'; exact hnb.time_wait_only i r hslI
+          · exact hnb.time_wait_only j r' hsl0
+        user_timeout_valid := fun j r' hsl => by
+          rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
+          · subst j; subst r'; exact hnb.user_timeout_valid i r hslI
+          · exact hnb.user_timeout_valid j r' hsl0
         idle_positive_and_eligible := fun j r' hsl => by
           rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
           · subst j; subst r'; exact hnb.idle_positive_and_eligible i r hslI
@@ -668,7 +704,7 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
           have h4' : r'.state ≠ .Closed ∧ r'.state ≠ .Listen ∧ r'.state ≠ .SynSent ∧
               ((r'.ack_owed = true ∧ r'.owes = true) ∨
                (r'.ack_owed = true ∧ (r'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∧
-                 AckDeferredBelow l (slotRecordId j r') rx) ∨
+                 (AckDeferredBelow l (slotRecordId j r') rx ∨ rx.t + TcpProtoSpec.ackDelayMs ≤ s.clock.val)) ∨
                (r'.timers.ack ≠ seq.FAR ∧ r'.timers.ack.val < rx.t + TcpProtoSpec.ackDelayMs)) := by
             rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨-, ha0⟩
             · subst j; subst r'; exact hdue.ack_deadline_armed i r inc idx rx ha0 hrx hneed hnot
@@ -677,7 +713,7 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
           refine ⟨h1, h2, h3, ?_⟩
           rcases h4 with h4 | ⟨h4a, h4b, h4c⟩ | h4
           · exact Or.inl h4
-          · exact Or.inr (Or.inl ⟨h4a, h4b, ackDeferredBelow_mono hsub h4c⟩)
+          · exact Or.inr (Or.inl ⟨h4a, h4b, h4c.imp (ackDeferredBelow_mono hsub) (fun h => Nat.le_trans h hnow)⟩)
           · exact Or.inr (Or.inr h4)
         unacked_rto_armed := fun j r' inc t0 ha ht0 => by
           have h0 : r'.send.una.val < r'.send.max.val ∧

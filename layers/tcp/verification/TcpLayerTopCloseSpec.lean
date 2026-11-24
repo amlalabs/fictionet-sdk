@@ -43,7 +43,10 @@ theorem close_row_spec (c : conn.Conn B E) :
         changed := true,
         cold_mask := c.cold_mask &&& ~~~conn.COLD_DEFERRED,
         timers := conn.Timers.NONE,
-        send := { c.send with fin := conn.Fin.None } } := by
+        send := { c.send with fin := conn.Fin.None },
+        keep_alive_at := seq.FAR,
+        user_timeout_at := seq.FAR,
+        reopen := { c.reopen with tw_at_far := false } } := by
   unfold arrive.Conn.close_row
   cases h : c.reset <;> simp [lift, h, resetOwes]
 
@@ -62,6 +65,14 @@ def finQueuedState (st : conn.State) : conn.State :=
   | .Established => .FinWait1
   | s => s
 
+/-- Pure `U64` value returned by `conn.Conn.rto_ms`. -/
+def connRtoU64 {B E : Type} (c : conn.Conn B E) : U64 :=
+  if c.rtt.rto > UScalar.cast .U128 seq.FAR then seq.FAR else UScalar.cast .U64 c.rtt.rto
+
+/-- Pure `U64` maximum matching `seq.max64`. -/
+def max64Val (a b : U64) : U64 :=
+  if a < b then b else a
+
 /-- The `user_timeout_deadline` value computed by `alive.Conn.arm_idle` when
 `Conn::close` transitions `Established → FinWait1` with `idle = On`. -/
 def finWait1UserTimeout {B E : Type} (c : conn.Conn B E) : U64 :=
@@ -69,7 +80,8 @@ def finWait1UserTimeout {B E : Type} (c : conn.Conn B E) : U64 :=
   else if (c.send.window = 0#u64) && (match c.probe_answered with | .Yes => true | .No => false) then seq.FAR
   else if c.send.max > c.send.una then core.num.U64.saturating_add c.outstanding_since c.user_timeout_ms
   else if (c.keep_alive_ms != seq.FAR) && (c.probes_unanswered >= 2#u8) then
-    core.num.U64.saturating_add c.last_heard c.user_timeout_ms
+    max64Val (core.num.U64.saturating_add c.last_heard c.user_timeout_ms)
+      (core.num.U64.saturating_add c.keep_alive_from (connRtoU64 c))
   else seq.FAR
 
 /-- `seq.min64` computes the minimum of two `U64` values. -/
@@ -79,6 +91,18 @@ theorem min64_spec (a b : U64) :
   by_cases h : a < b
   · exact ⟨a, by simp [h], by have : a.val < b.val := h; omega⟩
   · exact ⟨b, by simp [h], by have : ¬ (a.val < b.val) := h; omega⟩
+
+/-- `seq.max64` equals `ok (max64Val a b)`. -/
+theorem max64_spec (a b : U64) : seq.max64 a b = ok (max64Val a b) := by
+  unfold seq.max64 max64Val
+  by_cases h : a < b <;> simp [h]
+
+/-- `conn.Conn.rto_ms` equals `ok (connRtoU64 c)`. -/
+theorem rto_ms_spec (c : conn.Conn B E) :
+    conn.Conn.rto_ms iR iM eR eM c = ok (connRtoU64 c) := by
+  unfold conn.Conn.rto_ms connRtoU64 fictionet_core.rtt.Tcp.impl.rto
+  simp only [bind_ok, lift]
+  split_ifs <;> rfl
 
 /-- `conn.Timers.settle` sets `wake` to the minimum of the five timer deadlines. -/
 theorem timers_settle_spec (tm : conn.Timers) :
@@ -96,7 +120,7 @@ theorem timers_settle_spec (tm : conn.Timers) :
 theorem user_timeout_deadline_eq (c : conn.Conn B E) (hst : c.state = conn.State.FinWait1) :
     alive.Conn.user_timeout_deadline iR iM eR eM c = ok (finWait1UserTimeout c) := by
   unfold alive.Conn.user_timeout_deadline finWait1UserTimeout
-  cases hp : c.probe_answered <;> simp [hst, hp] <;> split_ifs <;> rfl
+  cases hp : c.probe_answered <;> simp [hst, hp, lift, rto_ms_spec, max64_spec] <;> split_ifs <;> rfl
 
 /-- `alive.Conn.arm_idle` on a `FinWait1` row disarms `keep_alive_at` to `FAR`,
 computes `user_timeout_at := finWait1UserTimeout c`, and settles `timers.idle`. -/
@@ -130,7 +154,7 @@ theorem arm_idle_finWait1_spec (c : conn.Conn B E) (hst : c.state = conn.State.F
         { c with state := conn.State.FinWait1, keep_alive_owed := ka, keep_alive_at := seq.FAR } =
         ok (finWait1UserTimeout c) := fun ka => by
     rw [user_timeout_deadline_eq iR iM eR eM _ rfl]
-    simp [finWait1UserTimeout]
+    simp [finWait1UserTimeout, connRtoU64]
   have hst_eta : ∀ ka : conn.KeepAlive, c.keep_alive_owed = ka →
       { c with
         state := conn.State.FinWait1,
@@ -173,7 +197,10 @@ theorem close_spec (c : conn.Conn B E) :
           changed := true,
           cold_mask := c.cold_mask &&& ~~~conn.COLD_DEFERRED,
           timers := conn.Timers.NONE,
-          send := { c.send with fin := conn.Fin.None } }) ∧
+          send := { c.send with fin := conn.Fin.None },
+          keep_alive_at := seq.FAR,
+          user_timeout_at := seq.FAR,
+          reopen := { c.reopen with tw_at_far := false } }) ∧
       (c.send.fin = conn.Fin.None → c.state = conn.State.SynSent →
         res = .Ok () ∧
         c' = { c with
@@ -183,6 +210,9 @@ theorem close_spec (c : conn.Conn B E) :
           changed := true,
           cold_mask := c.cold_mask &&& ~~~conn.COLD_DEFERRED,
           timers := conn.Timers.NONE,
+          keep_alive_at := seq.FAR,
+          user_timeout_at := seq.FAR,
+          reopen := { c.reopen with tw_at_far := false },
           reports := if c.send.buffer.len.val > 0
             then { c.reports with close := conn.CloseReport.Closing, pending := true }
             else c.reports,
@@ -253,7 +283,7 @@ theorem close_spec (c : conn.Conn B E) :
             send := { c.send with fin := conn.Fin.Queued } }
         obtain ⟨w, harm, hwv⟩ := arm_idle_finWait1_spec iR iM eR eM c0 rfl
         have hfut : finWait1UserTimeout c0 = finWait1UserTimeout c := by
-          simp [finWait1UserTimeout, c0]
+          simp [finWait1UserTimeout, connRtoU64, c0]
         rw [hfut] at harm hwv
         refine ⟨.Ok (), { c with
             owes := true, changed := true, state := conn.State.FinWait1,
@@ -305,6 +335,9 @@ theorem abort_spec (c : conn.Conn B E) :
           changed := true,
           cold_mask := c.cold_mask &&& ~~~conn.COLD_DEFERRED,
           timers := conn.Timers.NONE,
+          keep_alive_at := seq.FAR,
+          user_timeout_at := seq.FAR,
+          reopen := { c.reopen with tw_at_far := false },
           reset := c'.reset,
           send := { c.send with
             fin := conn.Fin.None,
@@ -314,24 +347,19 @@ theorem abort_spec (c : conn.Conn B E) :
             early := { c.recv.early with len := 0#usize } } } ∧
         (AbortSends c.state → ∃ w : U32,
           w.val = (if c.send.iss.val < c.send.max.val then c.send.max.val % 4294967296 else 0) ∧
-          c'.reset = conn.Reset.Owed c.ends w
-            (match c.agreed.ecn with
-             | conn.Ecn.On => c.tos &&& 252#u8
-             | conn.Ecn.Off => c.tos) c.hop_limit) ∧
+          c'.reset = conn.Reset.Owed c.ends w (c.tos &&& 252#u8) c.hop_limit) ∧
         (¬ AbortSends c.state → c'.reset = c.reset)) := by
   obtain ⟨w, hw, hwv⟩ := TcpLayerArrive.wire_val c.send.max
   unfold user.Conn.abort user.Conn.abort_refusal
   by_cases hgt : c.send.iss.val < c.send.max.val
   · have hgt' : c.send.max > c.send.iss := hgt
-    cases hs : c.state <;> cases he : c.agreed.ecn <;>
-      cases hr : c.reset <;>
-      simp [hs, he, hgt, hgt', hw, hwv, hr, AbortSends, resetOwes, close_row_spec,
-        ring.Ring.clear, assemble.Runs.clear, agreed_ecn_eta _ _ he]
+    cases hs : c.state <;> cases hr : c.reset <;>
+      simp [hs, hgt, hgt', hw, hwv, hr, AbortSends, resetOwes, close_row_spec,
+        ring.Ring.clear, assemble.Runs.clear, lift]
   · have hgt' : ¬ (c.send.max > c.send.iss) := hgt
-    cases hs : c.state <;> cases he : c.agreed.ecn <;>
-      cases hr : c.reset <;>
-      simp [hs, he, hgt, hgt', hr, AbortSends, resetOwes, close_row_spec,
-        ring.Ring.clear, assemble.Runs.clear, agreed_ecn_eta _ _ he]
+    cases hs : c.state <;> cases hr : c.reset <;>
+      simp [hs, hgt, hgt', hr, AbortSends, resetOwes, close_row_spec,
+        ring.Ring.clear, assemble.Runs.clear, lift]
 
 /-- How many reports a row holds: the close report, the urgent report, the
 ICMP report and the R1 report. -/
@@ -345,12 +373,77 @@ def firstReport (r : conn.Reports) : Option conn.Report :=
   match r.close with
   | .Normal => some .ClosedNormally
   | .Aborted => some .Aborted
+  | .UserTimeout => some .UserTimeout
   | .Closing => some .Closing
   | .None =>
     if r.urgent then some (.Urgent r.urgent_remaining)
     else if r.icmp.active then some (.Icmp r.icmp.ipv6 r.icmp.kind r.icmp.code)
     else if r.r1 then some .ExcessiveRetransmission
     else none
+
+/-- Pure Boolean mirror of `conn.Conn.time_wait_due`. -/
+def isTimeWaitDue {B E : Type} (c : conn.Conn B E) (now : U64) : Bool :=
+  (match c.state with | .TimeWait => true | _ => false) &&
+    ((decide (c.timers.time_wait.val < seq.FAR.val) && decide (c.timers.time_wait.val ≤ now.val)) ||
+     (decide (now = seq.FAR) && c.reopen.tw_at_far))
+
+theorem isTimeWaitDue_eq_true_iff {B E : Type} (c : conn.Conn B E) (now : U64) :
+    isTimeWaitDue c now = true ↔
+      c.state = conn.State.TimeWait ∧
+      ((c.timers.time_wait.val < seq.FAR.val ∧ c.timers.time_wait.val ≤ now.val) ∨
+       (now = seq.FAR ∧ c.reopen.tw_at_far = true)) := by
+  unfold isTimeWaitDue
+  cases hst : c.state <;> simp [hst]
+
+/-- `Conn::time_wait_due` equals `ok (isTimeWaitDue c now)`. -/
+theorem time_wait_due_spec (c : conn.Conn B E) (now : U64) :
+    conn.Conn.time_wait_due iR iM eR eM c now = ok (isTimeWaitDue c now) := by
+  unfold conn.Conn.time_wait_due seq.reached isTimeWaitDue
+  cases hst : c.state <;> simp [hst]
+  by_cases hlt : c.timers.time_wait < seq.FAR
+  · by_cases hle : now ≥ c.timers.time_wait
+    · have h1 : c.timers.time_wait.val < seq.FAR.val := hlt
+      have h2 : c.timers.time_wait.val ≤ now.val := hle
+      simp [hlt, hle, h1, h2]
+    · have h2 : ¬ (c.timers.time_wait.val ≤ now.val) := hle
+      by_cases hf : now = seq.FAR
+      · exfalso; have h1 : c.timers.time_wait.val < seq.FAR.val := hlt; subst hf; omega
+      · cases htw : c.reopen.tw_at_far <;> simp [hlt, hle, h2, hf, htw]
+  · have h1 : ¬ (c.timers.time_wait.val < seq.FAR.val) := hlt
+    by_cases hf : now = seq.FAR <;> cases htw : c.reopen.tw_at_far <;> simp [hlt, h1, hf, htw]
+
+/-- `output.Conn.tick` when `time_wait_due` holds at `now`: sets `CloseReport.Normal`
+with `pending := true`, runs `close_row`, and updates `now` to `max c.now now`. -/
+theorem tick_time_wait_due_spec (c : conn.Conn B E) (now : U64)
+    (hdue : conn.Conn.time_wait_due iR iM eR eM
+      { c with now := if c.now.val < now.val then now else c.now } now = ok true) :
+    output.Conn.tick iR iM eR eM c now =
+      ok { c with
+        now := if c.now.val < now.val then now else c.now,
+        state := conn.State.Closed,
+        owes := resetOwes c.reset,
+        ack_owed := false,
+        changed := true,
+        cold_mask := c.cold_mask &&& ~~~conn.COLD_DEFERRED,
+        timers := conn.Timers.NONE,
+        send := { c.send with fin := conn.Fin.None },
+        keep_alive_at := seq.FAR,
+        user_timeout_at := seq.FAR,
+        reopen := { c.reopen with tw_at_far := false },
+        reports := { c.reports with close := conn.CloseReport.Normal, pending := true } } := by
+  unfold output.Conn.tick
+  have hnow : (if now > c.now then ok now else ok c.now) =
+      ok (if c.now.val < now.val then now else c.now) := by
+    by_cases h : c.now.val < now.val
+    · have h' : now > c.now := h; simp [h, h']
+    · have h' : ¬ (now > c.now) := h; simp [h, h']
+  rw [hnow]
+  simp only [bind_ok, hdue]
+  obtain ⟨b, hb⟩ : ∃ b, seq.reached c.timers.wake now = ok b := by
+    unfold seq.reached
+    by_cases h1 : c.timers.wake < seq.FAR <;> by_cases h2 : now ≥ c.timers.wake <;> simp [h1, h2]
+  rw [hb]
+  cases b <;> simp [close_row_spec]
 
 /-- `Conn::take_report`: only the row's reports change. With no report
 pending nothing changes. With one pending, the first report (`firstReport`)
@@ -474,10 +567,11 @@ theorem host_close_spec (hR : Machines.Storage.RowsLawful mem.fictionet_corelaye
 /-- `Tcp::host_abort` (RFC 9293 section 3.10.5 at the host): a name whose
 slot holds no row, or a row of another generation, is refused with
 "connection does not exist" and the rows read as before; otherwise the row's
-clock moves to `now` if later, `Conn::abort` runs on it (`abort_spec`), the
-row is written back, `reports_owed` is set when the row then holds a report,
-and the answer is `Taken` or the refusal `abort` gave. Only `rows` and
-`reports_owed` change. -/
+clock moves to `now` if later; if `time_wait_due` holds at `now`, `tick` first
+closes the expired `TIME-WAIT` row with `CloseReport.Normal` so `abort` refuses
+with `ConnectionDoesNotExist` and sets `reports_owed = true`; otherwise
+`Conn::abort` runs directly on the clock-bumped row (`abort_spec`). Only `rows`
+and `reports_owed` change. -/
 theorem host_abort_spec (hR : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (s : Tcp M Bf Rn Rw Ow) (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) :
     ∃ ans t b, Tcp.host_abort mem s now nm = ok (ans, { s with rows := t, reports_owed := b }) ∧
@@ -486,15 +580,32 @@ theorem host_abort_spec (hR : Machines.Storage.RowsLawful mem.fictionet_corelaye
       (∀ r, o = some r → r.generation ≠ nm.generation →
         ans = .Refused .ConnectionDoesNotExist ∧ b = s.reports_owed ∧ RowSet mem s.rows t nm.row r) ∧
       (∀ r, o = some r → r.generation = nm.generation →
-        ∃ res r1, user.Conn.abort mem.coreconvertAsRefSelf_BufferSliceU8Inst
-            mem.coreconvertAsMutSelf_BufferSliceU8Inst
-            mem.coreconvertAsRefSelf_RunsSliceRunInst
-            mem.coreconvertAsMutSelf_RunsSliceRunInst
-            { r with now := if r.now.val < now.val then now else r.now } = ok (res, r1) ∧
+        let r0 := { r with now := if r.now.val < now.val then now else r.now }
+        (isTimeWaitDue r now = true →
+          let r1 := { r0 with
+            state := conn.State.Closed,
+            owes := resetOwes r.reset,
+            ack_owed := false,
+            changed := true,
+            cold_mask := r.cold_mask &&& ~~~conn.COLD_DEFERRED,
+            timers := conn.Timers.NONE,
+            send := { r.send with fin := conn.Fin.None },
+            keep_alive_at := seq.FAR,
+            user_timeout_at := seq.FAR,
+            reopen := { r.reopen with tw_at_far := false },
+            reports := { r.reports with close := conn.CloseReport.Normal, pending := true } }
+          ans = .Refused .ConnectionDoesNotExist ∧
           RowSet mem s.rows t nm.row r1 ∧
-          b = (r1.reports.pending || s.reports_owed) ∧
-          (res = .Ok () → ans = .Taken) ∧
-          (∀ e, res = .Err e → ∃ te, tcp_error_of e = ok te ∧ ans = .Refused te)) := by
+          b = true) ∧
+        (isTimeWaitDue r now = false →
+          ∃ res r1, user.Conn.abort mem.coreconvertAsRefSelf_BufferSliceU8Inst
+              mem.coreconvertAsMutSelf_BufferSliceU8Inst
+              mem.coreconvertAsRefSelf_RunsSliceRunInst
+              mem.coreconvertAsMutSelf_RunsSliceRunInst r0 = ok (res, r1) ∧
+            RowSet mem s.rows t nm.row r1 ∧
+            b = (r1.reports.pending || s.reports_owed) ∧
+            (res = .Ok () → ans = .Taken) ∧
+            (∀ e, res = .Err e → ∃ te, tcp_error_of e = ok te ∧ ans = .Refused te))) := by
   obtain ⟨o, back, hrow, hmut⟩ := hR.1 s.rows nm.row
   unfold Tcp.host_abort
   rw [hmut]
@@ -507,43 +618,118 @@ theorem host_abort_spec (hR : Machines.Storage.RowsLawful mem.fictionet_corelaye
     · intro r h; cases h
   | some r =>
     by_cases hg : r.generation = nm.generation
-    · obtain ⟨res, r1, hc, -⟩ := abort_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst
-        { r with now := if r.now.val < now.val then now else r.now }
-      have hset := hR.2.1 s.rows nm.row r back hmut r1
+    · let r0 := { r with now := if r.now.val < now.val then now else r.now }
       have hgv : r.generation.val = nm.generation.val := by rw [hg]
-      cases res with
-      | Ok u =>
-        refine ⟨.Taken, back (some r1), r1.reports.pending || s.reports_owed, ?_, some r, hrow,
-          ?_, ?_, ?_⟩
-        · by_cases hn : r.now.val < now.val <;> simp only [hn, ↓reduceIte] at hc <;>
-            simp [hgv, hn, hc] <;> cases r1.reports.pending <;> simp
-        · intro h; cases h
-        · intro r' h hne
-          cases h
-          exact absurd hg hne
-        · intro r' h _
-          cases h
-          exact ⟨.Ok u, r1, hc, hset, rfl, fun _ => rfl, fun _ h => by cases h⟩
-      | Err e =>
-        obtain ⟨te, hte⟩ : ∃ te, tcp_error_of e = ok te := by cases e <;> simp [tcp_error_of]
-        refine ⟨.Refused te, back (some r1), r1.reports.pending || s.reports_owed, ?_, some r, hrow,
-          ?_, ?_, ?_⟩
-        · by_cases hn : r.now.val < now.val <;> simp only [hn, ↓reduceIte] at hc <;>
-            simp [hgv, hn, hc, hte] <;> cases r1.reports.pending <;> simp
-        · intro h; cases h
-        · intro r' h hne
-          cases h
-          exact absurd hg hne
-        · intro r' h _
-          cases h
-          refine ⟨.Err e, r1, hc, hset, rfl, ?_, ?_⟩
-          · intro h
+      have htw := time_wait_due_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst r0 now
+      cases hdue : isTimeWaitDue r now
+      · -- twDue = false
+        have htw' : conn.Conn.time_wait_due mem.coreconvertAsRefSelf_BufferSliceU8Inst
+            mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+            mem.coreconvertAsMutSelf_RunsSliceRunInst r0 now = ok false := by
+          have hr0_tw : isTimeWaitDue r0 now = isTimeWaitDue r now := rfl
+          rw [hr0_tw, hdue] at htw; exact htw
+        obtain ⟨res, r1, hc, -⟩ := abort_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst r0
+        have hset := hR.2.1 s.rows nm.row r back hmut r1
+        cases res with
+        | Ok u =>
+          refine ⟨.Taken, back (some r1), r1.reports.pending || s.reports_owed, ?_, some r, hrow,
+            ?_, ?_, ?_⟩
+          · by_cases hn : r.now.val < now.val
+            · have hr0_eq : { r with now := now } = r0 := by simp [r0, hn]
+              rw [← hr0_eq] at htw' hc
+              simp [hgv, hn, htw', hc]
+              cases r1.reports.pending <;> simp
+            · have hr0_eq : r = r0 := by simp [r0, hn]
+              rw [← hr0_eq] at htw' hc
+              simp [hgv, hn, htw', hc]
+              cases r1.reports.pending <;> simp
+          · intro h; cases h
+          · intro r' h hne; cases h; exact absurd hg hne
+          · intro r' h _
             cases h
-          intro e' h
+            refine ⟨(fun h => by rw [hdue] at h; cases h), fun _ =>
+              ⟨.Ok u, r1, hc, hset, rfl, fun _ => rfl, fun _ h => by cases h⟩⟩
+        | Err e =>
+          obtain ⟨te, hte⟩ : ∃ te, tcp_error_of e = ok te := by cases e <;> simp [tcp_error_of]
+          refine ⟨.Refused te, back (some r1), r1.reports.pending || s.reports_owed, ?_, some r, hrow,
+            ?_, ?_, ?_⟩
+          · by_cases hn : r.now.val < now.val
+            · have hr0_eq : { r with now := now } = r0 := by simp [r0, hn]
+              rw [← hr0_eq] at htw' hc
+              simp [hgv, hn, htw', hc, hte]
+              cases r1.reports.pending <;> simp
+            · have hr0_eq : r = r0 := by simp [r0, hn]
+              rw [← hr0_eq] at htw' hc
+              simp [hgv, hn, htw', hc, hte]
+              cases r1.reports.pending <;> simp
+          · intro h; cases h
+          · intro r' h hne; cases h; exact absurd hg hne
+          · intro r' h _
+            cases h
+            refine ⟨(fun h => by rw [hdue] at h; cases h), fun _ =>
+              ⟨.Err e, r1, hc, hset, rfl, (fun h => by cases h), fun e' h => by cases h; exact ⟨te, hte, rfl⟩⟩⟩
+      · -- twDue = true
+        have htw' : conn.Conn.time_wait_due mem.coreconvertAsRefSelf_BufferSliceU8Inst
+            mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+            mem.coreconvertAsMutSelf_RunsSliceRunInst r0 now = ok true := by
+          have hr0_tw : isTimeWaitDue r0 now = isTimeWaitDue r now := rfl
+          rw [hr0_tw, hdue] at htw; exact htw
+        have htw_r0 : conn.Conn.time_wait_due mem.coreconvertAsRefSelf_BufferSliceU8Inst
+            mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+            mem.coreconvertAsMutSelf_RunsSliceRunInst
+            { r0 with now := if r0.now.val < now.val then now else r0.now } now = ok true := by
+          have hr0_now : (if r0.now.val < now.val then now else r0.now) = r0.now := by
+            dsimp only [r0]; by_cases h : r.now.val < now.val <;> simp [h]
+          simpa [hr0_now] using htw'
+        have htick := tick_time_wait_due_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst r0 now htw_r0
+        have hr0_now : (if r0.now.val < now.val then now else r0.now) = r0.now := by
+          dsimp only [r0]; by_cases h : r.now.val < now.val <;> simp [h]
+        rw [hr0_now] at htick
+        let r1 := { r0 with
+          state := conn.State.Closed,
+          owes := resetOwes r.reset,
+          ack_owed := false,
+          changed := true,
+          cold_mask := r.cold_mask &&& ~~~conn.COLD_DEFERRED,
+          timers := conn.Timers.NONE,
+          send := { r.send with fin := conn.Fin.None },
+          keep_alive_at := seq.FAR,
+          user_timeout_at := seq.FAR,
+          reopen := { r.reopen with tw_at_far := false },
+          reports := { r.reports with close := conn.CloseReport.Normal, pending := true } }
+        have hab1 : user.Conn.abort mem.coreconvertAsRefSelf_BufferSliceU8Inst
+            mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+            mem.coreconvertAsMutSelf_RunsSliceRunInst r1 =
+            ok (.Err user.CallError.ConnectionDoesNotExist, r1) := by
+          obtain ⟨res, c', hc', hcl, -⟩ := abort_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
+            mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+            mem.coreconvertAsMutSelf_RunsSliceRunInst r1
+          obtain ⟨rfl, rfl⟩ := hcl rfl
+          exact hc'
+        have hset := hR.2.1 s.rows nm.row r back hmut r1
+        refine ⟨.Refused .ConnectionDoesNotExist, back (some r1), true, ?_, some r, hrow,
+          ?_, ?_, ?_⟩
+        · have htick_eq : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
+              mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+              mem.coreconvertAsMutSelf_RunsSliceRunInst r0 now = ok r1 := htick
+          by_cases hn : r.now.val < now.val
+          · have hr0_eq : { r with now := now } = r0 := by simp [r0, hn]
+            rw [← hr0_eq] at htw' htick_eq
+            simp [hgv, hn, htw', htick_eq, hab1, r1, tcp_error_of]
+          · have hr0_eq : r = r0 := by simp [r0, hn]
+            rw [← hr0_eq] at htw' htick_eq
+            simp [hgv, hn, htw', htick_eq, hab1, r1, tcp_error_of]
+        · intro h; cases h
+        · intro r' h hne; cases h; exact absurd hg hne
+        · intro r' h _
           cases h
-          exact ⟨te, hte, rfl⟩
+          refine ⟨fun _ => ⟨rfl, hset, rfl⟩, (fun h => by rw [hdue] at h; cases h)⟩
     · have hset := hR.2.1 s.rows nm.row r back hmut r
       have hgv : r.generation.val ≠ nm.generation.val := fun h => hg (UScalar.eq_of_val_eq h)
       refine ⟨.Refused .ConnectionDoesNotExist, back (some r), s.reports_owed, ?_, some r, hrow,
