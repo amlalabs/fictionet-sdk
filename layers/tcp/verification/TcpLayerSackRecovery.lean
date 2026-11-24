@@ -362,13 +362,16 @@ theorem plan_lost_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl : o
     obtain ⟨text, htext, h⟩ := bind_ok_inv h
     have htextv := min64_val htext
     obtain ⟨i4, hi4, h⟩ := bind_ok_inv h
-    have hi4v := add_ok hs text i4 hi4
+    have hi4v : i4.val = min (UScalar.max .U64) (hs.val + text.val) := by
+      rw [← ok_inj hi4, core.num.U64.saturating_add_val_eq]
     obtain ⟨i5, hi5, h⟩ := bind_ok_inv h
-    have hi5v := add_ok c.send.una c.congestion.cwnd i5 hi5
+    have hi5v : i5.val = min (UScalar.max .U64) (c.send.una.val + c.congestion.cwnd.val) := by
+      rw [← ok_inj hi5, core.num.U64.saturating_add_val_eq]
     split at h
     · cases ok_inj h
     · rename_i hcw
-      have hcwv : ¬ (i5.val < i4.val) := hcw
+      simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hcw
+      have hcwv : ¬ (i5.val < i4.val) := hcw.2
       obtain ⟨p, hp, h⟩ := bind_ok_inv h
       have hpl : p = pl := Option.some.inj (ok_inj h)
       subst hpl
@@ -378,6 +381,8 @@ theorem plan_lost_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl : o
       unfold Rule1 at hR'
       obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hR'
       have hhi := highest_le (fun r hr => (hin r hr).2)
+      have hheb : he.val ≤ UScalar.max .U64 := by scalar_tac
+      have hleb : hs.val + text.val ≤ UScalar.max .U64 := by omega
       refine ⟨⟨hR, hmin, by omega, by omega⟩, ?_, by omega⟩
       intro s hs1 hs2
       exact hun s hs1 (by omega)
@@ -390,7 +395,9 @@ theorem plan_lost_none_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E)
     (h : output.Conn.plan_lost rB mB rE mE c = ok none)
     (hap : Apart board⟦lw.view c.sacked.rows, c.sacked.len⟧)
     (hin : ∀ r ∈ board⟦lw.view c.sacked.rows, c.sacked.len⟧,
-      c.send.una.val ≤ r.1 ∧ r.2 ≤ c.send.max.val) :
+      c.send.una.val ≤ r.1 ∧ r.2 ≤ c.send.max.val)
+    (hbuf : c.send.max.val - c.send.una.val ≤ c.send.buffer.len.val + 1)
+    (hmss0 : 0 < c.agreed.send_mss.val) :
     (∀ s, ¬ Rule1 board⟦lw.view c.sacked.rows, c.sacked.len⟧ c.congestion.mss.val
       c.send.una.val c.send.max.val c.send_cold.rxt.val s) ∨
     (∃ start text : Nat,
@@ -421,26 +428,41 @@ theorem plan_lost_none_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E)
       omega
     obtain ⟨hR, hmin, hun⟩ := hN.1 hltv
     obtain ⟨i, hi, h⟩ := bind_ok_inv h
+    have hiv : i.val = c.send.buffer.len.val := by
+      rw [← ok_inj hi]; exact cast_usize_u64 _
     obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
+    have hi1v := sub0_val hi1
     obtain ⟨held, hheld, h⟩ := bind_ok_inv h
+    have hheldv := sub0_val hheld
     obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
     have hi2v := sub_ok he hs i2 hi2
     obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
     have hi3v := min64_val hi3
     obtain ⟨dm, hdm, h⟩ := bind_ok_inv h
-    obtain ⟨hdm_le, _⟩ := data_mss_bounds rB mB rE mE c dm hdm
+    obtain ⟨hdm_le, hdm_pos⟩ := data_mss_bounds rB mB rE mE c dm hdm
+    have hdm0 := hdm_pos hmss0
     obtain ⟨text, htext, h⟩ := bind_ok_inv h
     have htextv := min64_val htext
     obtain ⟨i4, hi4, h⟩ := bind_ok_inv h
-    have hi4v := add_ok hs text i4 hi4
+    have hi4v : i4.val = min (UScalar.max .U64) (hs.val + text.val) := by
+      rw [← ok_inj hi4, core.num.U64.saturating_add_val_eq]
     obtain ⟨i5, hi5, h⟩ := bind_ok_inv h
-    have hi5v := add_ok c.send.una c.congestion.cwnd i5 hi5
+    have hi5v : i5.val = min (UScalar.max .U64) (c.send.una.val + c.congestion.cwnd.val) := by
+      rw [← ok_inj hi5, core.num.U64.saturating_add_val_eq]
     split at h
     · rename_i hcw
-      have hcwv : i5.val < i4.val := hcw
-      refine Or.inr ⟨hs.val, text.val, hR, hmin, by omega, ?_, by omega⟩
-      intro s hs1 hs2
-      exact hun s hs1 (by omega)
+      have hR' := hR
+      unfold Rule1 at hR'
+      obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hR'
+      have hhi := highest_le (fun r hr => (hin r hr).2)
+      have htxt_pos : 0 < text.val := by omega
+      simp only [Bool.or_eq_true, decide_eq_true_eq] at hcw
+      rcases hcw with hz | hgt
+      · exfalso; have : text.val = 0 := congrArg UScalar.val hz; omega
+      · have hcwv : i5.val < i4.val := hgt
+        refine Or.inr ⟨hs.val, text.val, hR, hmin, by omega, ?_, by omega⟩
+        intro s hs1 hs2
+        exact hun s hs1 (by omega)
     · obtain ⟨p, hp, h⟩ := bind_ok_inv h
       cases ok_inj h
 
@@ -640,8 +662,8 @@ holds a segment ("If cwnd - pipe >= 1 SMSS, return to (C.1)"). No other
 field changes. -/
 theorem resent_rfc (c c' : conn.Conn B E) (start text prev_max : U64)
     (h : output.Conn.resent rB mB rE mE c start text prev_max = ok c') :
-    (prev_max.val ≤ start.val → c' = { c with resend := conn.Resend.No }) ∧
-    (start.val < prev_max.val →
+    ((prev_max.val ≤ start.val ∨ text.val = 0) → c' = { c with resend := conn.Resend.No }) ∧
+    (start.val < prev_max.val → 0 < text.val →
       RetransmittedOk start.val text.val c'.send_cold.rxt.val ∧
       c' = { c with
           resend := c'.resend,
@@ -663,13 +685,21 @@ theorem resent_rfc (c c' : conn.Conn B E) (start text prev_max : U64)
   unfold output.Conn.resent at h
   split at h
   · rename_i hge
-    have hgev : prev_max.val ≤ start.val := hge
+    simp only [Bool.or_eq_true, decide_eq_true_eq] at hge
     have hc := ok_inj h
     subst hc
-    exact ⟨fun _ => rfl, fun hlt => absurd hgev (by omega)⟩
+    refine ⟨fun _ => rfl, fun hlt hpos => ?_⟩
+    rcases hge with h1 | h2
+    · have : prev_max.val ≤ start.val := h1; omega
+    · have : text.val = 0 := congrArg UScalar.val h2; omega
   · rename_i hlt
-    have hltv : ¬ (prev_max.val ≤ start.val) := hlt
-    refine ⟨fun hh => absurd hh hltv, fun _ => ?_⟩
+    simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hlt
+    have hltv : ¬ (prev_max.val ≤ start.val) := hlt.1
+    have hnz : text ≠ 0#u64 := hlt.2
+    refine ⟨fun hh => ?_, fun _ _ => ?_⟩
+    · rcases hh with h1 | h2
+      · exact absurd h1 hltv
+      · exact absurd (UScalar.eq_of_val_eq h2) hnz
     obtain ⟨i, hi, h⟩ := bind_ok_inv h
     have hiv : i.val = start.val + text.val := add_ok start text i hi
     rcases repair_cases c.congestion.repair with hrep | hrep <;>
@@ -934,6 +964,13 @@ theorem ex_mss_pos : 0 < (exConn c0 r w).congestion.mss.val := by
 theorem ex_una_le_max : (exConn c0 r w).send.una.val ≤ (exConn c0 r w).send.max.val := by
   simp [exConn]
 
+private theorem sat_add_lit {x y z : U64} (h : x.val + y.val = z.val) :
+    core.num.U64.saturating_add x y = z := by
+  apply UScalar.eq_of_val_eq
+  rw [core.num.U64.saturating_add_val_eq]
+  have hz : z.val ≤ UScalar.max .U64 := by scalar_tac
+  omega
+
 /-- `plan_lost` on the example with cwnd 8: it answers a segment. -/
 theorem witness_plan_lost :
     ∃ pl, output.Conn.plan_lost bufRef bufMut runsRef runsMut
@@ -945,8 +982,8 @@ theorem witness_plan_lost :
     sat_lit (x := 10#u64) (y := 10#u64) (z := 0#u64) (by simp),
     sat_lit (x := 14#u64) (y := 0#u64) (z := 14#u64) (by simp),
     sub_lit (x := 12#u64) (y := 10#u64) (z := 2#u64) (by simp),
-    add_lit (x := 10#u64) (y := 2#u64) (z := 12#u64) (by simp),
-    add_lit (x := 10#u64) (y := 8#u64) (z := 18#u64) (by simp)]
+    sat_add_lit (x := 10#u64) (y := 2#u64) (z := 12#u64) (by simp),
+    sat_add_lit (x := 10#u64) (y := 8#u64) (z := 18#u64) (by simp)]
 
 /-- `plan_lost_rfc` on the example: its hypotheses hold together. -/
 example (pl : output.Plan)
@@ -967,13 +1004,13 @@ theorem witness_plan_lost_none :
     sat_lit (x := 10#u64) (y := 10#u64) (z := 0#u64) (by simp),
     sat_lit (x := 14#u64) (y := 0#u64) (z := 14#u64) (by simp),
     sub_lit (x := 12#u64) (y := 10#u64) (z := 2#u64) (by simp),
-    add_lit (x := 10#u64) (y := 2#u64) (z := 12#u64) (by simp),
-    add_lit (x := 10#u64) (y := 0#u64) (z := 10#u64) (by simp)]
+    sat_add_lit (x := 10#u64) (y := 2#u64) (z := 12#u64) (by simp),
+    sat_add_lit (x := 10#u64) (y := 0#u64) (z := 10#u64) (by simp)]
 
 /-- `plan_lost_none_rfc` on the example: its hypotheses hold together. -/
 example :=
   plan_lost_none_rfc bufRef bufMut runsRef runsMut runsLawful _ (witness_plan_lost_none c0)
-    (ex_apart c0 _ _) (ex_within c0 _ _)
+    (ex_apart c0 _ _) (ex_within c0 _ _) (ex_buffer c0 _ _) (ex_send_mss_pos c0 _ _)
 
 /-- `sack_recovery` on the example with nothing owed: pipe 4 leaves one
 segment of room under ssthresh 6, and the lost segments are owed. -/

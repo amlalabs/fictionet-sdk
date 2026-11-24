@@ -7,6 +7,7 @@ public import FictionetProtoTcp.Groups.segment_Permitted
 public import FictionetProtoTcp.Groups.segment_max_segment_len
 public import FictionetProtoTcp.Groups.segment_quads
 public import FictionetLayerTcp.Groups.congestion_Cubic
+public import FictionetLayerTcp.Groups.congestion_Algorithm
 public import FictionetLayerTcp.Groups.conn_Scaling
 public import FictionetLayerTcp.Groups.conn_Ecn
 public import FictionetLayerTcp.Groups.conn_Sack
@@ -14,11 +15,12 @@ public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.conn_Isn
-public import FictionetLayerTcp.Groups.conn_Opened
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
+public import FictionetLayerTcp.Groups.ring_Ring_clear
+public import FictionetLayerTcp.Groups.assemble_Runs_clear
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
 public import FictionetLayerTcp.Groups.arrive_ECE
@@ -31,8 +33,6 @@ public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V4
 public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
 public import FictionetLayerTcp.Groups.ring_Ring_capacity
 public import FictionetLayerTcp.Groups.conn_Conn_receive_window
-public import FictionetLayerTcp.Groups.ring_Ring_clear
-public import FictionetLayerTcp.Groups.assemble_Runs_clear
 public import FictionetLayerTcp.Groups.user_Conn_seat_iss
 public import FictionetLayerTcp.Groups.output_shift_for_loop
 public import FictionetLayerTcp.Groups.conn_EcnState_OFF
@@ -53,6 +53,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::congestion::{fictionet_layer_tcp::congestion::Cubic}::INITIAL]
@@ -242,45 +245,11 @@ def user.Conn.accept_syn
       }
   ok { self4 with changed := true }
 
-/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::reopen_from_time_wait]:
-    Source: 'layers/tcp/src/arrive.rs'
+/-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Cc}::DEFAULT]
+    Source: 'layers/tcp/src/conn.rs'
     Visibility: public -/
-def arrive.Conn.reopen_from_time_wait
-  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
-  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
-  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
-  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E)
-  (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
-  (ends : conn.Ends) (now : Std.U64) :
-  Result (conn.Conn B E)
-  := do
-  let self1 ←
-    user.Conn.accept_syn coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self decoded.options.mss
-      decoded.options.window_scale decoded.options.sack_permitted seg ends now
-  conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
-    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-    coreconvertAsMutESliceRunInst
-    {
-      self1
-        with
-        opened := conn.Opened.Passive,
-        reopen :=
-          {
-            saved :=
-              {
-                active := true,
-                time_wait_at := self.timers.time_wait,
-                recv_next := self.recv.next,
-                send_max := self.send.max,
-                ts_recent := self.ts_recent,
-                agreed := self.agreed
-              },
-            from_tw := true,
-            prev_max := self.send.max
-          }
-    }
+@[global_simps, irreducible]
+def conn.Cc.DEFAULT : conn.Cc :=
+  { algorithm := congestion.Algorithm.Reno, cubic := congestion.Cubic.INITIAL }
 
 end fictionet_layer_tcp

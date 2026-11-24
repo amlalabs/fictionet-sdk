@@ -219,8 +219,6 @@ theorem plan_lost_fin (c : conn.Conn B E) (pl : output.Plan)
     obtain ⟨_, -, h⟩ := bind_ok_inv h
     obtain ⟨t, ht, h⟩ := bind_ok_inv h
     have htv := min64_val _ _ _ ht
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
     split at h
     · simp at h
     · obtain ⟨p, hp, h⟩ := bind_ok_inv h
@@ -560,20 +558,56 @@ theorem plan_fin (c : conn.Conn B E) (pl : output.Plan)
           have e := ok_inj hs; simp only [output.Planned.Segment.injEq] at e; subst e
           have hf := plan_resend_fin iR iM eR eM _ p (by simpa using finAt) ho
           simpa using hf
+  have syn_rcvd : output.Conn.plan_syn_received iR iM eR eM c = ok (.Segment pl) → FinOk c pl := by
+    intro hs
+    unfold output.Conn.plan_syn_received at hs
+    split at hs
+    · obtain ⟨i, hi, hs⟩ := bind_ok_inv hs
+      obtain ⟨o, ho, hs⟩ := bind_ok_inv hs
+      have := son o hs; subst this
+      exact plan_syn_fin iR iM eR eM c i pl
+        (bit0_syn_ack i (by simp only [lift] at hi; exact (ok_inj hi).symm)) ho
+    · obtain ⟨⟨f, b⟩, hfb, hs⟩ := bind_ok_inv hs
+      have hfb_eq : f = c.send.fin ∧ (b = true → c.send.fin = conn.Fin.Queued) := by
+        cases hc : c.send.fin <;> rw [hc] at hfb <;>
+          obtain ⟨h1, h2⟩ := Prod.mk.inj (ok_inj hfb) <;>
+          exact ⟨h1.symm, fun hb => by subst h2; first | rfl | cases hb⟩
+      rcases hfb_eq with ⟨hf, hbq⟩
+      subst hf
+      simp only [uncurry_apply_pair] at hs
+      split at hs
+      · rename_i hb
+        have hfinq : c.send.fin = conn.Fin.Queued := hbq hb
+        split at hs
+        · rename_i hlen0
+          split at hs
+          · cases ok_inj hs
+          · obtain ⟨i, hi, hs⟩ := bind_ok_inv hs
+            have hpl := output.Planned.Segment.inj (ok_inj hs)
+            subst hpl
+            have hi_eq : i = arrive.FIN ||| arrive.ACK := by
+              simp only [lift] at hi; exact (ok_inj hi).symm
+            intro _
+            refine ⟨by rw [hfinq]; simp, ?_, hN, ?_, by simp⟩
+            · rw [hi_eq]; simp [arrive.FIN, arrive.ACK]; decide
+            · have hlenv : c.send.buffer.len.val = 0 := by rw [hlen0]; rfl
+              simp [hlenv]; omega
+        · obtain ⟨o, ho, hs⟩ := bind_ok_inv hs
+          have := son o hs; subst this
+          exact plan_ack_fin iR iM eR eM c pl ho
+      · obtain ⟨o, ho, hs⟩ := bind_ok_inv hs
+        have := son o hs; subst this
+        exact plan_ack_fin iR iM eR eM c pl ho
   unfold output.Conn.plan at h
   split at h
   all_goals first
     | exact opn h
+    | exact syn_rcvd h
     | (obtain ⟨o, ho, h⟩ := bind_ok_inv h
        have := son o h; subst this
        first
          | exact plan_ack_fin iR iM eR eM c pl ho
          | exact plan_syn_fin iR iM eR eM c _ pl bit0_syn ho)
-    | (obtain ⟨i, hi, h⟩ := bind_ok_inv h
-       obtain ⟨o, ho, h⟩ := bind_ok_inv h
-       have := son o h; subst this
-       exact plan_syn_fin iR iM eR eM c i pl
-         (bit0_syn_ack i (by simp only [lift] at hi; exact (ok_inj hi).symm)) ho)
 
 /-- Octets of the translation as the spec's octets. -/
 local notation "⟪" l "⟫" => List.map (fun b : U8 => UInt8.ofNat (UScalar.val b)) l
@@ -723,7 +757,8 @@ theorem fin_after_close_rfc {M : Type} (c : conn.Conn B E) (pl : output.Plan)
     (hx : TcpProtoSpec.decode net⟦c.ends.network⟧ ⟪out'.val⟫ = .ok x.seg)
     (prior : TcpProtoSpec.FinAfterCloseOk a tr)
     (finR : c.send.fin ≠ conn.Fin.None → List.any tr TcpProtoSpec.Entry.closeCall = true)
-    (sentR : ∀ y : Nat, c.send.una.val ≤ y → y < c.send.una.val + c.send.buffer.len.val →
+    (sentR : ∀ y : Nat, c.send.una.val ≤ y →
+      y < min (c.send.una.val + c.send.buffer.len.val) (c.send.una.val + 2147483648) →
       TcpProtoSpec.sentBefore a (TcpProtoSpec.proj tr) (UInt32.ofNat y) = decide (y < c.send.max.val))
     (writtenR : TcpProtoSpec.written tr =
       TcpProtoSpec.sentNew a tr + (c.send.una.val + c.send.buffer.len.val - c.send.max.val)) :
@@ -764,6 +799,14 @@ theorem fin_after_close_rfc {M : Type} (c : conn.Conn B E) (pl : output.Plan)
         apply List.filter_congr
         intro i hi
         rw [List.mem_range] at hi
+        have hpl_end : pl.seq.val + pl.text.val ≤ c.send.una.val + 1073741827 := by
+          rcases hpo with ⟨h1, h0 | ⟨h2, -⟩ | ⟨h2, -⟩⟩ | ⟨h1, h0⟩ | ⟨-, h2, -, -⟩ | ⟨h1, h0, -⟩
+          · rw [h1]; omega
+          · rw [h1]; omega
+          · rw [h1]; omega
+          · rw [h1]; omega
+          · omega
+          · omega
         rw [ofNat32_add, sentR _ (by omega) (by have := htext (by omega); omega)]
       rw [hfilter, count_past _ _ _ hsq]
   rw [hnew, writtenR]

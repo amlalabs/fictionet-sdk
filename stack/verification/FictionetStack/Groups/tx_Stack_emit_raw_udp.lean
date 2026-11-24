@@ -11,6 +11,7 @@ public import FictionetProtoUdp.Groups.datagram_Checksum
 public import FictionetProtoUdp.Groups.datagram_write
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.Stack
+public import FictionetStack.Groups.Stack_sync_link_due
 public import FictionetStack.Groups.tx_RawUdpPlan
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -85,19 +86,20 @@ def tx.Stack.emit_raw_udp
             fictionet_layer_link.Link.wrap_resolved
               fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
               self.link self.last_now plan.link_request plan.mac s6
-          if plan.total < plan.frame_len
-          then
-            let out4 := index_mut_back3 s7
-            let (s8, index_mut_back4) ←
-              core.slice.index.Slice.index_mut
-                (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out4
-                { start := plan.total, «end» := plan.frame_len }
-            let s9 ← core.slice.Slice.fill core.clone.CloneU8 s8 0#u8
-            let out5 := index_mut_back4 s9
-            ok ({ self with link := l, ip := i3 }, out5)
-          else
-            let out4 := index_mut_back3 s7
-            ok ({ self with link := l, ip := i3 }, out4)
+          let out4 ←
+            if plan.total < plan.frame_len
+            then
+              do
+              let out5 := index_mut_back3 s7
+              let (s8, index_mut_back4) ←
+                core.slice.index.Slice.index_mut
+                  (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out5
+                  { start := plan.total, «end» := plan.frame_len }
+              let s9 ← core.slice.Slice.fill core.clone.CloneU8 s8 0#u8
+              ok (index_mut_back4 s9)
+            else ok (index_mut_back3 s7)
+          let self1 ← Stack.sync_link_due { self with link := l, ip := i3 }
+          ok (self1, out4)
         else let out3 := index_mut_back2 s5
              ok ({ self with ip := i3 }, out3)
       else ok (self, out)
@@ -150,19 +152,20 @@ def tx.Stack.emit_raw_udp
             fictionet_layer_link.Link.wrap_resolved
               fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
               self.link self.last_now plan.link_request plan.mac s6
-          if plan.total < plan.frame_len
-          then
-            let out4 := index_mut_back3 s7
-            let (s8, index_mut_back4) ←
-              core.slice.index.Slice.index_mut
-                (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out4
-                { start := plan.total, «end» := plan.frame_len }
-            let s9 ← core.slice.Slice.fill core.clone.CloneU8 s8 0#u8
-            let out5 := index_mut_back4 s9
-            ok ({ self with link := l, ip := i3 }, out5)
-          else
-            let out4 := index_mut_back3 s7
-            ok ({ self with link := l, ip := i3 }, out4)
+          let out4 ←
+            if plan.total < plan.frame_len
+            then
+              do
+              let out5 := index_mut_back3 s7
+              let (s8, index_mut_back4) ←
+                core.slice.index.Slice.index_mut
+                  (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out5
+                  { start := plan.total, «end» := plan.frame_len }
+              let s9 ← core.slice.Slice.fill core.clone.CloneU8 s8 0#u8
+              ok (index_mut_back4 s9)
+            else ok (index_mut_back3 s7)
+          let self1 ← Stack.sync_link_due { self with link := l, ip := i3 }
+          ok (self1, out4)
         else let out3 := index_mut_back2 s5
              ok ({ self with ip := i3 }, out3)
       else ok (self, out)

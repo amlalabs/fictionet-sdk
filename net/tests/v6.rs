@@ -299,3 +299,312 @@ fn nothing_leaves_from_a_tentative_address() {
         }
     }
 }
+
+#[test]
+fn dad_completion_drains_link_owed_up_without_busy_poll() {
+    let mut w = World::new(Medium::Ethernet);
+    let mut client = tcp_socket();
+    client.connect(w.a.context(), (v6(B), 80), 10000).unwrap();
+    w.sa.add(client);
+
+    // Poll strictly when poll_at asks, up to 1000 ms (DAD RetransTimer).
+    let mut now_us: i64 = 0;
+    let mut steps = 0usize;
+    loop {
+        let ts = Instant::from_micros(now_us);
+        w.a.poll(ts, &mut w.da, &mut w.sa);
+        let wake = w.a.poll_at(ts, &w.sa);
+        if now_us >= 1_000_000 {
+            assert!(
+                wake.is_none_or(|t| t.total_micros() > now_us),
+                "poll_at must not busy-poll after DAD completes (got {wake:?} at {now_us} us)"
+            );
+            break;
+        }
+        let next = wake.expect("DAD deadline must be scheduled by poll_at");
+        assert!(
+            next.total_micros() <= 1_000_000,
+            "DAD deadline must wake at or before 1000 ms (got {next:?})"
+        );
+        assert!(
+            next.total_micros() > now_us,
+            "poll_at must advance past {now_us} us (got {next:?})"
+        );
+        now_us = next.total_micros();
+        steps += 1;
+        assert!(steps < 32, "too many polls before DAD completion");
+    }
+
+    // At 1000 ms, DAD finished and the deferred TCP connect immediately
+    // triggered a Neighbor Solicitation from the assigned address A.
+    let sent_ns_from_a = w.log.borrow().iter().any(|f| {
+        f.len() >= 60
+            && u16::from_be_bytes([f[12], f[13]]) == 0x86dd
+            && u128::from_be_bytes(f[22..38].try_into().unwrap()) == A
+            && f[20] == 58
+            && f[54] == 135
+    });
+    assert!(
+        sent_ns_from_a,
+        "deferred IPv6 connect should solicit peer right at 1000 ms DAD completion"
+    );
+}
+
+#[test]
+fn medium_ip_ipv6_install_does_not_busy_poll() {
+    let mut w = World::new(Medium::Ip);
+    let ts = Instant::from_millis(0);
+    assert_eq!(
+        w.a.poll_at(ts, &w.sa),
+        None,
+        "immediate IPv6 assignment on Medium::Ip must drain owed_up without busy-polling"
+    );
+}
+
+/// Computes an ICMPv6 checksum over IPv6 `src`, `dst`, next-header 58, and `icmp`.
+fn icmpv6_checksum(src: u128, dst: u128, icmp: &[u8]) -> u16 {
+    let mut sum: u32 = 0;
+    let mut add = |bytes: &[u8]| {
+        for pair in bytes.chunks(2) {
+            let w = (u32::from(pair[0]) << 8) | u32::from(*pair.get(1).unwrap_or(&0));
+            sum += w;
+        }
+    };
+    add(&src.to_be_bytes());
+    add(&dst.to_be_bytes());
+    add(&(icmp.len() as u32).to_be_bytes());
+    add(&[0, 0, 0, 58]);
+    add(icmp);
+    while sum > 0xffff {
+        sum = (sum & 0xffff) + (sum >> 16);
+    }
+    !(sum as u16)
+}
+
+/// Builds a 60+-byte Ethernet frame carrying an ICMPv6 packet.
+fn eth_icmpv6(
+    dst_mac: [u8; 6],
+    src_mac: [u8; 6],
+    src: u128,
+    dst: u128,
+    mut icmp: Vec<u8>,
+) -> Vec<u8> {
+    icmp[2] = 0;
+    icmp[3] = 0;
+    let csum = icmpv6_checksum(src, dst, &icmp);
+    icmp[2..4].copy_from_slice(&csum.to_be_bytes());
+    let mut f = Vec::with_capacity(14 + 40 + icmp.len());
+    f.extend_from_slice(&dst_mac);
+    f.extend_from_slice(&src_mac);
+    f.extend_from_slice(&0x86ddu16.to_be_bytes());
+    f.extend_from_slice(&[0x60, 0, 0, 0]);
+    f.extend_from_slice(&(icmp.len() as u16).to_be_bytes());
+    f.push(58); // ICMPv6
+    f.push(255); // ND requires hop limit 255
+    f.extend_from_slice(&src.to_be_bytes());
+    f.extend_from_slice(&dst.to_be_bytes());
+    f.extend_from_slice(&icmp);
+    if f.len() < 60 {
+        f.resize(60, 0);
+    }
+    f
+}
+
+fn is_ns_from_a_for(frame: &[u8], target: u128) -> bool {
+    frame.len() >= 78
+        && u16::from_be_bytes([frame[12], frame[13]]) == 0x86dd
+        && u128::from_be_bytes(frame[22..38].try_into().unwrap()) == A
+        && frame[20] == 58
+        && frame[54] == 135
+        && u128::from_be_bytes(frame[62..78].try_into().unwrap()) == target
+}
+
+#[test]
+fn same_ms_sync6_unblocks_deferred_tcp_and_udp_sockets() {
+    // 1. TCP deferred at t=0 during DAD: at t=1000 ms, drain_link completes DAD,
+    //    sync6() -> sync_sockets_slow() -> link_resolved_cold() updates ip.host.v6
+    //    and unblocks TCP immediately inside the same poll(1000 ms).
+    let mut w_tcp = World::new(Medium::Ethernet);
+    let mut client = tcp_socket();
+    client
+        .connect(w_tcp.a.context(), (v6(B), 80), 10000)
+        .unwrap();
+    w_tcp.sa.add(client);
+    w_tcp
+        .a
+        .poll(Instant::from_millis(0), &mut w_tcp.da, &mut w_tcp.sa);
+    w_tcp.log.borrow_mut().clear();
+    w_tcp
+        .a
+        .poll(Instant::from_millis(1000), &mut w_tcp.da, &mut w_tcp.sa);
+    assert!(
+        w_tcp.log.borrow().iter().any(|f| is_ns_from_a_for(f, B)),
+        "TCP deferred during DAD must wake at t=1000 ms when sync6() succeeds"
+    );
+
+    // 2. UDP queued right before DAD completes at t=1000 ms: drain_link finishes
+    //    DAD and sync6() -> sync_sockets_slow() must update sockets.udp.source6
+    //    BEFORE UDP TX runs in the same poll(1000 ms) so the datagram is not
+    //    refused with source6 == 0, and immediately emits an NS for B.
+    let mut w_udp = World::new(Medium::Ethernet);
+    let meta = || vec![udp::PacketMetadata::EMPTY; 4];
+    let mut u = udp::Socket::new(
+        udp::PacketBuffer::new(meta(), vec![0; 1024]),
+        udp::PacketBuffer::new(meta(), vec![0; 1024]),
+    );
+    u.bind(5000).unwrap();
+    let uh = w_udp.sa.add(u);
+    w_udp
+        .a
+        .poll(Instant::from_millis(0), &mut w_udp.da, &mut w_udp.sa);
+    w_udp.log.borrow_mut().clear();
+    w_udp
+        .sa
+        .get_mut::<udp::Socket<'_>>(uh)
+        .send_slice(b"hi", (v6(B), 5001))
+        .unwrap();
+    w_udp
+        .a
+        .poll(Instant::from_millis(1000), &mut w_udp.da, &mut w_udp.sa);
+    assert!(
+        w_udp.log.borrow().iter().any(|f| is_ns_from_a_for(f, B)),
+        "UDP queued at t=1000 ms must see updated source6 from sync6() in the same poll"
+    );
+}
+
+#[test]
+fn split_poll_ingress_ra_and_maintenance_dad_wake_deferred_v6_socket() {
+    // Part 1: poll_maintenance(1000 ms) finishes DAD and runs sync6() (bumping
+    // config_gen); poll_egress(1000 ms) at the exact same timestamp must wake
+    // the deferred socket via sync_sockets_slow -> link_resolved_cold.
+    let mut w = World::new(Medium::Ethernet);
+    let mut client = tcp_socket();
+    client.connect(w.a.context(), (v6(B), 80), 10001).unwrap();
+    w.sa.add(client);
+    w.a.poll(Instant::from_millis(0), &mut w.da, &mut w.sa);
+    w.log.borrow_mut().clear();
+    w.a.poll_maintenance(Instant::from_millis(1000));
+    w.a.poll_egress(Instant::from_millis(1000), &mut w.da, &mut w.sa);
+    assert!(
+        w.log.borrow().iter().any(|f| is_ns_from_a_for(f, B)),
+        "poll_maintenance(1000) + poll_egress(1000) must wake deferred IPv6 socket"
+    );
+
+    // Part 2: at t=1500 ms, a UDP datagram to on-link router fe80::ff is
+    // deferred at deferred_at=1500 (unresolved MAC). A Router Advertisement
+    // from fe80::ff with SLLA arrives in poll_ingress_single at the EXACT SAME
+    // timestamp (1500 ms), invoking sync6() -> link_resolved_cold() and setting
+    // default router gateway6 (bumping config_gen). poll_egress at the exact
+    // same timestamp must immediately transmit BOTH the previously deferred
+    // datagram to fe80::ff AND a new off-link datagram to 2001:db8::99!
+    let mut w2 = World::new(Medium::Ethernet);
+    w2.a.poll(Instant::from_millis(0), &mut w2.da, &mut w2.sa);
+    w2.a.poll(Instant::from_millis(1000), &mut w2.da, &mut w2.sa);
+    let meta = || vec![udp::PacketMetadata::EMPTY; 4];
+    let mut u = udp::Socket::new(
+        udp::PacketBuffer::new(meta(), vec![0; 1024]),
+        udp::PacketBuffer::new(meta(), vec![0; 1024]),
+    );
+    u.bind(5000).unwrap();
+    let router_ip: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_00ff;
+    let router_mac = [2, 0, 0, 0, 0, 0xff];
+    let off_link = v6(0x2001_0db8_0000_0000_0000_0000_0000_0099);
+    u.send_slice(b"onlink", (v6(router_ip), 5001)).unwrap();
+    let uh = w2.sa.add(u);
+    let t = Instant::from_millis(1500);
+    w2.a.poll_egress(t, &mut w2.da, &mut w2.sa);
+    w2.log.borrow_mut().clear();
+
+    // Deliver a valid Router Advertisement from fe80::ff with SLLA 02:00:00:00:00:ff
+    // at the exact same timestamp t = 1500 ms.
+    let mut ra = vec![
+        134, 0, 0, 0, // Type=134 (RA), Code=0, Checksum=0
+        64, 0, 0, 60, // CurHopLimit=64, Flags=0, RouterLifetime=60s
+        0, 0, 0, 0, // ReachableTime=0
+        0, 0, 0, 0, // RetransTimer=0
+        1, 1, // Option: Source Link-Layer Address (type=1, len=1*8)
+    ];
+    ra.extend_from_slice(&router_mac);
+    let all_nodes: u128 = 0xff02_0000_0000_0000_0000_0000_0000_0001;
+    let ra_frame = eth_icmpv6(
+        [0x33, 0x33, 0, 0, 0, 1],
+        router_mac,
+        router_ip,
+        all_nodes,
+        ra,
+    );
+    w2.da.rx.borrow_mut().push_back(ra_frame);
+    w2.a.poll_ingress_single(t, &mut w2.da, &mut w2.sa);
+    // Also enqueue an off-link datagram that depends on the RA's default router.
+    w2.sa
+        .get_mut::<udp::Socket<'_>>(uh)
+        .send_slice(b"ra!", (off_link, 5001))
+        .unwrap();
+    w2.a.poll_egress(t, &mut w2.da, &mut w2.sa);
+    let udp_to_router = w2
+        .log
+        .borrow()
+        .iter()
+        .filter(|f| {
+            f.len() >= 60
+                && f[0..6] == router_mac
+                && u16::from_be_bytes([f[12], f[13]]) == 0x86dd
+                && f[20] == 17
+        })
+        .count();
+    assert_eq!(
+        udp_to_router, 2,
+        "poll_ingress_single(RA) + poll_egress at same ms must emit both deferred and off-link UDP"
+    );
+}
+
+#[test]
+fn unresolved_unicast_na_in_owed_does_not_block_egress() {
+    let mut w = World::new(Medium::Ethernet);
+    // Complete DAD on both A and B and resolve B's MAC on A via NA.
+    w.a.poll(Instant::from_millis(0), &mut w.da, &mut w.sa);
+    w.a.poll(Instant::from_millis(1000), &mut w.da, &mut w.sa);
+    let meta = || vec![udp::PacketMetadata::EMPTY; 4];
+    let mut u = udp::Socket::new(
+        udp::PacketBuffer::new(meta(), vec![0; 1024]),
+        udp::PacketBuffer::new(meta(), vec![0; 1024]),
+    );
+    u.bind(5000).unwrap();
+    let uh = w.sa.add(u);
+
+    // Pre-populate A's Neighbor Cache for B (02:00:00:00:00:02) via an NS with SLLA.
+    let mut ns_b = vec![135, 0, 0, 0, 0, 0, 0, 0];
+    ns_b.extend_from_slice(&A.to_be_bytes());
+    ns_b.extend_from_slice(&[1, 1, 2, 0, 0, 0, 0, 2]); // SLLA = B's MAC
+    let ns_b_frame = eth_icmpv6([2, 0, 0, 0, 0, 1], [2, 0, 0, 0, 0, 2], B, A, ns_b);
+    w.da.rx.borrow_mut().push_back(ns_b_frame);
+    w.a.poll(Instant::from_millis(1100), &mut w.da, &mut w.sa);
+
+    // Now inject a unicast NS from unknown peer C (fe80::99) with NO SLLA option.
+    // Link queues a unicast NA to C with target_link=Resolve (owed_len=1,
+    // ready_owed_offset()=1) and sends an NS for C.
+    let c_ip: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0099;
+    let mut ns_c = vec![135, 0, 0, 0, 0, 0, 0, 0];
+    ns_c.extend_from_slice(&A.to_be_bytes());
+    let ns_c_frame = eth_icmpv6([2, 0, 0, 0, 0, 1], [2, 0, 0, 0, 0, 0x99], c_ip, A, ns_c);
+    w.da.rx.borrow_mut().push_back(ns_c_frame);
+    w.a.poll(Instant::from_millis(1200), &mut w.da, &mut w.sa);
+    w.log.borrow_mut().clear();
+
+    // While the unresolved NA to C sits in link.owed, send a UDP datagram to
+    // resolved peer B: egress must NOT break early on has_link_owed().
+    w.sa.get_mut::<udp::Socket<'_>>(uh)
+        .send_slice(b"live", (v6(B), 5001))
+        .unwrap();
+    w.a.poll(Instant::from_millis(1200), &mut w.da, &mut w.sa);
+    let sent_udp_to_b = w.log.borrow().iter().any(|f| {
+        f.len() >= 60
+            && f[0..6] == [2, 0, 0, 0, 0, 2]
+            && u16::from_be_bytes([f[12], f[13]]) == 0x86dd
+            && f[20] == 17
+    });
+    assert!(
+        sent_udp_to_b,
+        "an unresolved unicast NA in link.owed must not block UDP/TCP egress to resolved peers"
+    );
+}
