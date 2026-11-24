@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.routes_earliest_expiry6_loop
 public import FictionetLayerLink.Groups.HEADER
-public import FictionetLayerLink.Groups.ether_type
+public import FictionetLayerLink.Groups.Link_wrapping6_loop
 public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_emit

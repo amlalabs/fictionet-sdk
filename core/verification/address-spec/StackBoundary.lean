@@ -125,6 +125,16 @@ inductive AddressRequest where
   | withdraw (address : List UInt8)
   deriving DecidableEq, Repr
 
+/-- An IPv4 address IP gives the link to answer for, or takes back. "A
+multihomed host has multiple IP addresses, which we may think of as "logical
+interfaces"" (RFC 1122 3.3.4.1). ARP answers for each: "?Am I the target
+protocol address?", and a request the link makes carries "ar$spa with the
+protocol address of itself" (RFC 826). -/
+inductive Address4Request where
+  | install (address : List UInt8)
+  | withdraw (address : List UInt8)
+  deriving DecidableEq, Repr
+
 /-- What the link reports about an address IP installed. RFC 4862 5.4: "An
 address on which the Duplicate Address Detection procedure is applied is said
 to be tentative until the procedure has completed successfully. A tentative

@@ -15,7 +15,7 @@ use fictionet_interface_datagrams::{
 };
 use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRequest};
 use fictionet_interface_frames::{Device, Wire};
-use fictionet_interface_packets::{Frame, IpInput, Taken};
+use fictionet_interface_packets::{Frame, IpInput, Taken, ToIp};
 use fictionet_layer_ip::{
     ADDRESSES as IP_ADDRESSES, Arenas as IpArenas, Cidr4, Cidr6, Config as IpConfig, FREE, Ip,
     Limits as IpLimits, MESSAGE_MAX, Memory as IpMemory, Message, NO_CIDR4, NO_CIDR6, NO_MESSAGE,
@@ -585,37 +585,37 @@ impl Holds for RawIp {
 
 impl<'a> Takes<'a> for RawIp {
     type Below = Wire<&'a [u8]>;
-    type Above = IpInput<&'a [u8]>;
+    type Above = ToIp<&'a [u8]>;
     type Refusal = Device;
     type UpperRefusal = Taken;
 
-    fn arrive(&mut self, _now: u64, below: Wire<&'a [u8]>) -> Arrival<IpInput<&'a [u8]>, Device> {
+    fn arrive(&mut self, _now: u64, below: Wire<&'a [u8]>) -> Arrival<ToIp<&'a [u8]>, Device> {
         let Some(first) = below.bytes.first() else {
             return Arrival::Done;
         };
         self.up += 1;
         match first >> 4 {
-            4 => Arrival::Up(IpInput::Ipv4 {
+            4 => Arrival::Up(ToIp::Packet(IpInput::Ipv4 {
                 bytes: below.bytes,
                 link: LinkCast::Unicast,
-            }),
-            6 => Arrival::Up(IpInput::Ipv6 {
+            })),
+            6 => Arrival::Up(ToIp::Packet(IpInput::Ipv6 {
                 bytes: below.bytes,
                 multicast: false,
-            }),
+            })),
             _ => Arrival::Done,
         }
     }
 
     fn refused(&mut self, _now: u64, _why: Taken) {}
 
-    fn held(&'a self) -> Option<IpInput<&'a [u8]>> {
+    fn held(&'a self) -> Option<ToIp<&'a [u8]>> {
         None
     }
 
     fn held_refused(&self, _why: Taken) {}
 
-    fn pull(&mut self, _now: u64) -> Pulled<IpInput<&'a [u8]>> {
+    fn pull(&mut self, _now: u64) -> Pulled<ToIp<&'a [u8]>> {
         Pulled::Nothing
     }
 }

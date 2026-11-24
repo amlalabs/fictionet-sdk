@@ -1,0 +1,556 @@
+//! Running every scenario on every pairing and printing the table.
+
+use std::fmt::Write as _;
+use std::fs;
+use std::io::BufWriter;
+use std::path::{Path, PathBuf};
+use std::thread;
+use std::time::Instant;
+
+use crate::link::Direction;
+use crate::monitor::Violation;
+use crate::run::{self, LinuxPeer, Outcome, SimPeer};
+use crate::scenarios::{self, Peers, Scenario, peer_host, subject_host};
+use crate::stack::Stack;
+use crate::vm::{Vm, VmConfig};
+use crate::wire::{self, Pcap};
+use crate::{ours, smol};
+
+/// Which stacks a column pairs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pairing {
+    /// Fictionet against Linux.
+    OursLinux,
+    /// smoltcp against Linux.
+    SmolLinux,
+    /// Fictionet against smoltcp, in-process.
+    OursSmol,
+    /// smoltcp against Fictionet, in-process.
+    SmolOurs,
+    /// Fictionet against Fictionet, in-process.
+    OursOurs,
+    /// Linux alone (the probes' reference answers).
+    Linux,
+}
+
+impl Pairing {
+    /// A short folder name for the pairing's guest.
+    #[must_use]
+    pub const fn short(self) -> &'static str {
+        match self {
+            Self::OursLinux => "o",
+            Self::SmolLinux => "s",
+            _ => "x",
+        }
+    }
+
+    /// The column's heading.
+    #[must_use]
+    pub const fn heading(self) -> &'static str {
+        match self {
+            Self::OursLinux => "ours>linux",
+            Self::SmolLinux => "smol>linux",
+            Self::OursSmol => "ours>smol",
+            Self::SmolOurs => "smol>ours",
+            Self::OursOurs => "ours>ours",
+            Self::Linux => "linux",
+        }
+    }
+
+    const fn linux(self) -> bool {
+        matches!(self, Self::OursLinux | Self::SmolLinux)
+    }
+
+    /// Whether the stack under test is Fictionet's.
+    #[must_use]
+    pub const fn subject_is_ours(self) -> bool {
+        matches!(self, Self::OursLinux | Self::OursSmol | Self::OursOurs)
+    }
+}
+
+/// One scenario on one pairing.
+#[derive(Debug)]
+pub struct Cell {
+    /// The scenario's name.
+    pub scenario: String,
+    /// The pairing.
+    pub pairing: Pairing,
+    /// What failed; empty when it passed.
+    pub problems: Vec<String>,
+    /// Rules broken by the stack under test.
+    pub violations: Vec<Violation>,
+    /// Rules broken by the peer.
+    pub peer_violations: Vec<Violation>,
+    /// Scenario time taken.
+    pub elapsed_ms: i64,
+    /// The trace of the run, one line per frame, kept when it failed.
+    pub trace: Vec<String>,
+    /// The stack under test's states and when it entered them.
+    pub states: String,
+}
+
+impl Cell {
+    /// Whether the stack under test passed.
+    #[must_use]
+    pub fn passed(&self) -> bool {
+        self.problems.is_empty() && self.violations.iter().all(|v| !v.must())
+    }
+}
+
+/// How the suite runs.
+#[derive(Debug, Clone)]
+pub struct Options {
+    /// Run the Linux pairings (needs QEMU, KVM and the guest).
+    pub linux: Option<VmConfig>,
+    /// Run the in-process pairings.
+    pub sim: bool,
+    /// Only scenarios whose name contains this.
+    pub only: Option<String>,
+    /// Where pcaps of failed runs go.
+    pub out: PathBuf,
+    /// The link's seed.
+    pub seed: u64,
+    /// How many link seeds each in-process run is tried with.
+    pub seeds: u64,
+    /// Poll in-process stacks at least this often (diagnosis: a failure
+    /// that goes away with it is a wrong `poll_at`).
+    pub tick_us: Option<i64>,
+    /// Poll after every frame received (diagnosis: a failure that goes
+    /// away with it needs a burst of frames in one poll).
+    pub one_frame_per_poll: bool,
+    /// Which parts run: `tcp`, `probes`, `net`.
+    pub parts: Vec<String>,
+}
+
+fn make(ours_side: bool, config: &crate::stack::HostConfig) -> Box<dyn Stack> {
+    if ours_side {
+        Box::new(ours::Host::new(config, 0))
+    } else {
+        Box::new(smol::Host::new(config, 0))
+    }
+}
+
+/// One line per frame sent in `outcome`.
+#[must_use]
+pub fn trace(outcome: &Outcome) -> Vec<String> {
+    outcome
+        .events
+        .iter()
+        .filter(|e| e.sent)
+        .map(|e| {
+            let who = if e.direction == Direction::Out {
+                "S>"
+            } else {
+                "P>"
+            };
+            let line = wire::parse(&e.frame)
+                .map(|f| wire::summary(&f))
+                .unwrap_or_default();
+            let lost = if e.dropped {
+                "  [dropped by the link]"
+            } else {
+                ""
+            };
+            format!("{:>10.6} {who} {line}{lost}", e.time_us as f64 / 1e6)
+        })
+        .collect()
+}
+
+/// Writes the frames sent in `outcome` to `dir/name.pcap`.
+pub fn write_pcap(dir: &Path, name: &str, outcome: &Outcome) {
+    let _ = fs::create_dir_all(dir);
+    let Ok(file) = fs::File::create(dir.join(format!("{name}.pcap"))) else {
+        return;
+    };
+    let Ok(mut pcap) = Pcap::new(BufWriter::new(file)) else {
+        return;
+    };
+    for event in outcome.events.iter().filter(|e| e.sent) {
+        let _ = pcap.frame(event.time_us, &event.frame);
+    }
+}
+
+fn cell(scenario: &Scenario, pairing: Pairing, outcome: &Outcome, options: &Options) -> Cell {
+    let problems = scenarios::verdict(scenario, outcome);
+    let mut violations: Vec<Violation> = outcome
+        .violations
+        .iter()
+        .filter(|v| v.sender == Direction::Out)
+        .cloned()
+        .collect();
+    if outcome.timed_out && outcome.still_moving {
+        violations.push(Violation {
+            rule: "slow",
+            sender: Direction::Out,
+            time_us: outcome.elapsed_us,
+            detail: format!("the limit of {} s came while data still moved: slow, not hung (read and sent {:?})", outcome.elapsed_us / 1_000_000, outcome.last_progress),
+        });
+    }
+    for (seq, times) in &outcome.flat_backoff {
+        violations.push(Violation {
+            rule: "backoff",
+            sender: Direction::Out,
+            time_us: times[0],
+            detail: format!(
+                "retransmissions of {seq} at {times:?} us: the gaps did not double (RFC 6298 5.5)"
+            ),
+        });
+    }
+    let peer_violations = outcome
+        .violations
+        .iter()
+        .filter(|v| v.sender == Direction::In)
+        .cloned()
+        .collect();
+    let mut cell = Cell {
+        scenario: scenario.name.clone(),
+        pairing,
+        problems,
+        violations,
+        peer_violations,
+        elapsed_ms: outcome.elapsed_us / 1000,
+        states: format!(
+            "{} (at the end: poll_at {:?} us, send queue {}, read and sent {:?})",
+            outcome
+                .states
+                .iter()
+                .map(|(t, s)| format!("{:.3}:{s:?}", *t as f64 / 1e6))
+                .collect::<Vec<_>>()
+                .join(" "),
+            outcome.last_poll_at,
+            outcome.last_send_queue,
+            outcome.last_progress
+        ),
+        trace: Vec::new(),
+    };
+    if !cell.passed() {
+        cell.trace = trace(outcome);
+        write_pcap(
+            &options.out,
+            &format!("{}-{}", scenario.name, pairing.heading().replace('>', "-")),
+            outcome,
+        );
+    }
+    cell
+}
+
+fn wanted<'a>(options: &Options, all: &'a [Scenario]) -> Vec<(usize, &'a Scenario)> {
+    all.iter()
+        .enumerate()
+        .filter(|(_, s)| {
+            options
+                .only
+                .as_ref()
+                .is_none_or(|o| s.name.contains(o.as_str()))
+        })
+        .collect()
+}
+
+/// Runs a scenario's rounds on one stack under test (one round unless it
+/// repeats); gives the first failing round's cell, or the last one.
+fn rounds(
+    scenario: &Scenario,
+    (index, seed): (usize, u64),
+    pairing: Pairing,
+    options: &Options,
+    subject: &mut dyn Stack,
+    go: &mut dyn FnMut(&run::Plan, &mut dyn Stack) -> Outcome,
+) -> Cell {
+    let total = scenario.repeat.max(1);
+    let mut last = None;
+    for round in 0..total {
+        let mut plan = scenario.plan_round(index, seed, round);
+        plan.tick_us = options.tick_us;
+        plan.one_frame_per_poll = options.one_frame_per_poll;
+        let outcome = go(&plan, subject);
+        let mut c = cell(scenario, pairing, &outcome, options);
+        if !c.passed() {
+            if total > 1 {
+                c.problems.insert(
+                    0,
+                    format!("connection {} of {total} on one stack", round + 1),
+                );
+            }
+            return c;
+        }
+        last = Some(c);
+    }
+    last.unwrap_or_else(|| boot_failure(pairing, "no round ran"))
+}
+
+/// Runs `all` on an in-process pairing, each over `options.seeds` link seeds.
+#[must_use]
+pub fn run_sim(pairing: Pairing, options: &Options, all: &[Scenario]) -> Vec<Cell> {
+    let (subject_ours, peer_ours) = match pairing {
+        Pairing::OursSmol => (true, false),
+        Pairing::SmolOurs => (false, true),
+        _ => (true, true),
+    };
+    let mut cells = Vec::new();
+    for (index, scenario) in wanted(options, all) {
+        if scenario.peers == Peers::Linux {
+            continue;
+        }
+        // The first seed that fails is the one reported, with how many did.
+        let mut first: Option<Cell> = None;
+        let mut failed = 0;
+        for seed in options.seed..options.seed + options.seeds.max(1) {
+            let mut subject = make(subject_ours, &subject_host(seed + index as u64));
+            let mut go = |plan: &run::Plan, subject: &mut dyn Stack| {
+                let mut peer =
+                    SimPeer::new(make(peer_ours, &peer_host(seed + 1000 + index as u64)));
+                run::run(plan, subject, &mut peer)
+            };
+            let mut c = rounds(
+                scenario,
+                (index, seed),
+                pairing,
+                options,
+                subject.as_mut(),
+                &mut go,
+            );
+            if !c.passed() {
+                failed += 1;
+                c.problems.insert(0, format!("link seed {seed}"));
+            }
+            if first.as_ref().is_none_or(|f| {
+                f.passed() && (!c.passed() || f.violations.is_empty() && !c.violations.is_empty())
+            }) {
+                first = Some(c);
+            }
+        }
+        if let Some(mut c) = first {
+            if failed > 0 {
+                c.problems.insert(
+                    0,
+                    format!(
+                        "failed with {failed} of {} link seeds",
+                        options.seeds.max(1)
+                    ),
+                );
+            }
+            cells.push(c);
+        }
+    }
+    cells
+}
+
+/// The cell for a guest that did not boot.
+#[must_use]
+pub fn boot_failure(pairing: Pairing, error: &str) -> Cell {
+    Cell {
+        scenario: "boot".into(),
+        pairing,
+        problems: vec![format!("the guest did not boot: {error}")],
+        violations: Vec::new(),
+        peer_violations: Vec::new(),
+        elapsed_ms: 0,
+        trace: Vec::new(),
+        states: String::new(),
+    }
+}
+
+/// Runs `all` against Linux in a guest of its own.
+#[must_use]
+pub fn run_linux(
+    pairing: Pairing,
+    options: &Options,
+    config: &VmConfig,
+    all: &[Scenario],
+) -> Vec<Cell> {
+    let mut config = config.clone();
+    config.dir = config.dir.join(pairing.short());
+    let mut vm = match Vm::boot(&config) {
+        Ok(vm) => vm,
+        Err(e) => return vec![boot_failure(pairing, &e.to_string())],
+    };
+    let mut cells = Vec::new();
+    for (index, scenario) in wanted(options, all) {
+        let mut subject = make(
+            pairing == Pairing::OursLinux,
+            &subject_host(options.seed + index as u64),
+        );
+        let mut go = |plan: &run::Plan, subject: &mut dyn Stack| {
+            let mut peer = LinuxPeer::new(&mut vm);
+            run::run(plan, subject, &mut peer)
+        };
+        cells.push(rounds(
+            scenario,
+            (index, options.seed),
+            pairing,
+            options,
+            subject.as_mut(),
+            &mut go,
+        ));
+    }
+    cells
+}
+
+/// Runs the suite; gives every cell.
+#[must_use]
+pub fn run_all(options: &Options) -> Vec<Cell> {
+    let mut pairings: Vec<Pairing> = Vec::new();
+    if options.linux.is_some() {
+        pairings.extend([Pairing::OursLinux, Pairing::SmolLinux]);
+    }
+    if options.sim {
+        pairings.extend([Pairing::OursSmol, Pairing::SmolOurs, Pairing::OursOurs]);
+    }
+    thread::scope(|scope| {
+        // Collected first, so every pairing runs at once before any is joined.
+        #[allow(clippy::needless_collect, reason = "spawn all, then join")]
+        let handles: Vec<_> = pairings
+            .iter()
+            .map(|pairing| {
+                let pairing = *pairing;
+                scope.spawn(move || {
+                    if pairing.linux() {
+                        options.linux.as_ref().map_or_else(Vec::new, |c| {
+                            run_linux(pairing, options, c, &scenarios::all())
+                        })
+                    } else {
+                        run_sim(pairing, options, &scenarios::all())
+                    }
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .flat_map(|h| h.join().unwrap_or_default())
+            .collect()
+    })
+}
+
+const COLUMNS: [Pairing; 6] = [
+    Pairing::OursLinux,
+    Pairing::SmolLinux,
+    Pairing::OursSmol,
+    Pairing::SmolOurs,
+    Pairing::OursOurs,
+    Pairing::Linux,
+];
+
+fn mark(cell: Option<&Cell>) -> &'static str {
+    cell.map_or("-", |c| match (c.passed(), c.violations.is_empty()) {
+        (true, true) => "pass",
+        (true, false) => "note",
+        _ => "FAIL",
+    })
+}
+
+fn render_table(out: &mut String, cells: &[Cell]) {
+    let mut names: Vec<&str> = Vec::new();
+    for c in cells {
+        if !names.contains(&c.scenario.as_str()) {
+            names.push(&c.scenario);
+        }
+    }
+    let _ = write!(out, "{:<30}", "scenario");
+    for p in COLUMNS {
+        let _ = write!(out, " {:>11}", p.heading());
+    }
+    out.push('\n');
+    for name in &names {
+        let row: Vec<&Cell> = cells.iter().filter(|c| c.scenario == *name).collect();
+        // Settings runs are many: only the ones that did not pass get a row.
+        if name.starts_with("cfg:") && row.iter().all(|c| c.passed() && c.violations.is_empty()) {
+            continue;
+        }
+        let _ = write!(out, "{name:<30}");
+        for p in COLUMNS {
+            let found = row.iter().find(|c| c.pairing == p).copied();
+            let _ = write!(out, " {:>11}", mark(found));
+        }
+        out.push('\n');
+    }
+}
+
+fn render_cell(out: &mut String, c: &Cell, verbose: bool) {
+    let _ = writeln!(
+        out,
+        "\n== {} [{}] ({} ms)",
+        c.scenario,
+        c.pairing.heading(),
+        c.elapsed_ms
+    );
+    let _ = writeln!(out, "  states: {}", c.states);
+    for p in &c.problems {
+        let _ = writeln!(out, "  outcome: {p}");
+    }
+    for v in &c.violations {
+        let kind = if v.must() { "rule" } else { "note" };
+        let _ = writeln!(
+            out,
+            "  {kind} {} at {:.3} s: {}",
+            v.rule,
+            v.time_us as f64 / 1e6,
+            v.detail
+        );
+    }
+    if c.passed() {
+        return;
+    }
+    let shown = if verbose { c.trace.len() } else { 40 };
+    for line in c.trace.iter().take(shown) {
+        let _ = writeln!(out, "    {line}");
+    }
+    if c.trace.len() > shown {
+        let _ = writeln!(
+            out,
+            "    ... {} more frames (pcap written)",
+            c.trace.len() - shown
+        );
+    }
+}
+
+fn render_summary(out: &mut String, cells: &[Cell], started: Instant) {
+    for c in cells {
+        for v in &c.peer_violations {
+            let _ = writeln!(
+                out,
+                "peer rule {} in {} [{}]: {}",
+                v.rule,
+                c.scenario,
+                c.pairing.heading(),
+                v.detail
+            );
+        }
+    }
+    for p in COLUMNS {
+        let runs: Vec<&Cell> = cells
+            .iter()
+            .filter(|c| c.pairing == p && c.scenario.starts_with("cfg:"))
+            .collect();
+        if !runs.is_empty() {
+            let bad = runs.iter().filter(|c| !c.passed()).count();
+            let _ = writeln!(
+                out,
+                "settings [{}]: {} runs, {bad} failed",
+                p.heading(),
+                runs.len()
+            );
+        }
+    }
+    let failed = cells.iter().filter(|c| !c.passed()).count();
+    let _ = writeln!(
+        out,
+        "\n{} runs, {failed} failed, {:.1} s",
+        cells.len(),
+        started.elapsed().as_secs_f64()
+    );
+}
+
+/// The table, then every failure and note with its details.
+#[must_use]
+pub fn render(cells: &[Cell], started: Instant, verbose: bool) -> String {
+    let mut out = String::new();
+    render_table(&mut out, cells);
+    for c in cells
+        .iter()
+        .filter(|c| !c.passed() || !c.violations.is_empty())
+    {
+        render_cell(&mut out, c, verbose);
+    }
+    render_summary(&mut out, cells, started);
+    out
+}

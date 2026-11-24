@@ -1,0 +1,65 @@
+//! Differential tests of Fictionet's link, IP, TCP and UDP layers (through
+//! `fictionet-net`, the smoltcp-shaped interface) and its DHCP and DNS
+//! clients.
+//!
+//! Each scenario runs the stack under test against a peer over an emulated
+//! link that can lose, duplicate, delay and reorder frames:
+//!
+//! - the Linux kernel's own TCP/IP, in a QEMU guest ([`vm`]), in real time;
+//! - smoltcp, or Fictionet itself, in-process, on a simulated clock.
+//!
+//! The same scenarios run with smoltcp as the stack under test, so a failure
+//! only Fictionet shows is Fictionet's. Every run is judged three ways: the
+//! applications' outcome (every octet delivered once and in order, the
+//! right ends and errors, no hang), the rules [`monitor`] checks on every
+//! frame either side sent, and, in [`probe`], segment-by-segment answers to
+//! crafted segments, compared with Linux's answers to the same segments.
+
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    reason = "frame fields and clocks: the widths are the wire's; times are printed in seconds"
+)]
+
+pub mod app;
+pub mod configs;
+pub mod dnswire;
+pub mod link;
+pub mod monitor;
+pub mod netcases;
+pub mod probe;
+pub mod run;
+pub mod scenarios;
+pub mod stack;
+pub mod suite;
+pub mod vm;
+pub mod wire;
+
+/// Fictionet's stack (`fictionet-net`) as a [`stack::Stack`].
+pub mod ours {
+    use fictionet_net as net;
+
+    /// Sets the socket's congestion controller (RFC 5681 Reno, RFC 9438 CUBIC).
+    const fn set_congestion(socket: &mut tcp::Socket<'_>, congestion: crate::stack::Congestion) {
+        socket.set_congestion_control(match congestion {
+            crate::stack::Congestion::Reno => fictionet_layer_tcp::Algorithm::Reno,
+            crate::stack::Congestion::Cubic => fictionet_layer_tcp::Algorithm::Cubic,
+        });
+    }
+
+    const NAME: &str = "fictionet";
+    include!("host.rs");
+}
+
+/// smoltcp 0.14 as a [`stack::Stack`].
+pub mod smol {
+    use smoltcp as net;
+
+    /// smoltcp here is built with no congestion controller to choose.
+    const fn set_congestion(_: &mut tcp::Socket<'_>, _: crate::stack::Congestion) {}
+
+    const NAME: &str = "smoltcp";
+    include!("host.rs");
+}

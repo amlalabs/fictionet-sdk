@@ -68,3 +68,35 @@ package protoIp where
 @[default_target] lean_lib Ipv6Carries
 
 @[default_target] lean_lib IpAcceptanceFacts
+
+@[default_target] lean_lib Ipv6EncodeDefs
+
+@[default_target] lean_lib Ipv6EncodeWalk
+
+@[default_target] lean_lib Ipv6EncodeSend
+
+@[default_target] lean_lib Ipv6EncodeInvert
+@[default_target] lean_lib Ipv6EncodeBytes
+
+@[default_target] lean_lib Ipv6EncodeWrite
+
+@[default_target] lean_lib Ipv6EncodePut
+
+@[default_target] lean_lib Ipv6EncodeRun
+@[default_target] lean_lib Ipv6EncodeOptionsWalk
+
+@[default_target] lean_lib Ipv6EncodeOptions
+@[default_target] lean_lib Ipv6EncodeFacts
+
+@[default_target] lean_lib Ipv6EncodeSound
+@[default_target] lean_lib Ipv6FragmentCfg
+@[default_target] lean_lib Ipv6DecodeStep
+@[default_target] lean_lib Ipv6DecodeField
+
+@[default_target] lean_lib Ipv6FragmentOf
+@[default_target] lean_lib Ipv6EncodeChain
+
+@[default_target] lean_lib Ipv6EncodeWords
+
+@[default_target] lean_lib Ipv6EncodeTail
+@[default_target] lean_lib Ipv6EncodeSpans
