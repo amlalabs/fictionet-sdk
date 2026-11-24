@@ -7,6 +7,11 @@
 //! the engine when the connection is up (`Input::Established`), failed
 //! (`Input::ConnectFailed`) or closed (`Input::Closed`), and gives each
 //! whole reply frame to the same reply step as a UDP reply.
+//!
+//! Every query frame the engine sends goes into its connection's queue
+//! ([`Sends`]) and from there into the TCP socket's send buffer, as much
+//! as the buffer takes on each poll, so a frame longer than the room the
+//! buffer has, or than the whole buffer, still goes out whole and once.
 
 use fictionet_engine_dns::query::query_wire;
 use fictionet_engine_dns::{
@@ -16,8 +21,8 @@ use fictionet_engine_dns::{
 use fictionet_proto_dns::dns_message::Scratch;
 
 use super::{
-    DnsArrival, DnsEngine, DnsRuntime, MAX_DNS_QUERY_WIRE, Socket, decode_reply, ip_from_engine,
-    take_reply,
+    DNS_MAX_NAME_SIZE, DnsArrival, DnsEngine, DnsRuntime, MAX_ATTEMPTS, MAX_DNS_QUERY_WIRE,
+    MAX_LOOKUPS, Socket, decode_reply, ip_from_engine, take_reply,
 };
 use crate::iface::{Context, SocketHandle, SocketStorage};
 use crate::socket::{Socket as SetSocket, tcp};
@@ -27,6 +32,127 @@ use crate::wire::{IpEndpoint, IpListenEndpoint};
 /// The largest DNS message a TCP frame carries: its length field is 16
 /// bits (RFC 1035 section 4.2.2).
 const TCP_MESSAGE_MAX: usize = 65_535;
+
+/// The octets in front of each frame in a connection's queue: the engine
+/// handle of the lookup that sent it.
+const OWNER: usize = 8;
+
+/// The longest query frame: two octets of length, the 12-octet header, a
+/// name of at most 255 octets, QTYPE and QCLASS, and an 11-octet OPT
+/// with no options (RFC 1035 sections 4.1 and 4.2.2, RFC 6891 section
+/// 6.1.2).
+const QUERY_FRAME_MAX: usize = 2 + 12 + DNS_MAX_NAME_SIZE + 4 + 11;
+
+/// The fewest octets [`Socket::set_tcp`] takes for a connection's queue.
+///
+/// That is room for every query frame the engine can have waiting on one
+/// connection (each of its lookups sends at most one per server) and the
+/// one frame a cancelled lookup left partly written. With this room no
+/// query the engine sends over TCP is ever left out.
+pub const TCP_SENDS_MIN: usize = (MAX_LOOKUPS * MAX_ATTEMPTS + 1) * (OWNER + QUERY_FRAME_MAX);
+
+/// The query frames on a connection not yet all in its TCP socket's send
+/// buffer, in the order the engine sent them. Each entry is the handle of
+/// the lookup that sent it (eight octets, big-endian) and the frame; the
+/// first `written` octets of the first frame are in the send buffer.
+pub struct Sends<'a> {
+    octets: ManagedSlice<'a, u8>,
+    queued: usize,
+    written: usize,
+}
+
+impl<'a> Sends<'a> {
+    /// An empty queue in `octets`.
+    pub const fn new(octets: ManagedSlice<'a, u8>) -> Self {
+        Self {
+            octets,
+            queued: 0,
+            written: 0,
+        }
+    }
+
+    /// The queue, leaving an empty one with no room in its place.
+    const fn take(&mut self) -> Self {
+        core::mem::replace(self, Self::new(ManagedSlice::Borrowed(&mut [])))
+    }
+
+    /// Drops every frame.
+    const fn clear(&mut self) {
+        self.queued = 0;
+        self.written = 0;
+    }
+
+    /// The octets of the entry at `at`: the owner and the frame.
+    fn entry_len(&self, at: usize) -> usize {
+        let size = u16::from_be_bytes([self.octets[at + OWNER], self.octets[at + OWNER + 1]]);
+        OWNER + 2 + usize::from(size)
+    }
+
+    /// The lookup that sent the frame of the entry at `at`.
+    fn owner(&self, at: usize) -> u64 {
+        let mut owner = [0u8; OWNER];
+        owner.copy_from_slice(&self.octets[at..at + OWNER]);
+        u64::from_be_bytes(owner)
+    }
+
+    /// Removes the entry at `at`; the entries after it move up.
+    fn remove(&mut self, at: usize) {
+        let end = at + self.entry_len(at);
+        self.octets.copy_within(end..self.queued, at);
+        self.queued -= end - at;
+    }
+
+    /// Queues `frame`, sent by lookup `owner`, unless the room left is too
+    /// short for it. True if it was queued.
+    fn push(&mut self, owner: u64, frame: &[u8]) -> bool {
+        let start = self.queued + OWNER;
+        let end = start + frame.len();
+        if end > self.octets.len() {
+            return false;
+        }
+        self.octets[self.queued..start].copy_from_slice(&owner.to_be_bytes());
+        self.octets[start..end].copy_from_slice(frame);
+        self.queued = end;
+        true
+    }
+
+    /// Writes the queued frames, in order, into `sock`'s send buffer as
+    /// far as it has room (SEND, RFC 9293 section 3.10.2, which takes what
+    /// the buffer has room for and refuses in a state that takes no data);
+    /// a frame written whole leaves the queue.
+    fn write(&mut self, sock: &mut tcp::Socket<'_>) {
+        while self.queued > 0 {
+            let end = self.entry_len(0);
+            let Ok(n) = sock.send_slice(&self.octets[OWNER + self.written..end]) else {
+                return;
+            };
+            self.written += n;
+            if OWNER + self.written < end {
+                return;
+            }
+            self.remove(0);
+            self.written = 0;
+        }
+    }
+
+    /// Keeps the frames whose lookup `keep` accepts and drops the others,
+    /// except a frame partly written: the rest of it must follow, or the
+    /// frames after it would be read out of step.
+    fn retain(&mut self, mut keep: impl FnMut(u64) -> bool) {
+        let mut at = if self.written > 0 {
+            self.entry_len(0)
+        } else {
+            0
+        };
+        while at < self.queued {
+            if keep(self.owner(at)) {
+                at += self.entry_len(at);
+            } else {
+                self.remove(at);
+            }
+        }
+    }
+}
 
 /// Where a DNS socket's TCP connection is.
 #[derive(Clone, Copy)]
@@ -43,18 +169,22 @@ pub enum Link {
 }
 
 /// A DNS socket's TCP connection: the TCP socket, the octets received on
-/// it not yet taken as whole frames, and where it is.
+/// it not yet taken as whole frames, the query frames not yet all in its
+/// send buffer, and where it is.
 pub struct Tcp<'a> {
     pub handle: SocketHandle,
     pub frames: ManagedSlice<'a, u8>,
     pub held: usize,
+    pub sends: Sends<'a>,
     pub link: Link,
 }
 
 impl Tcp<'_> {
-    /// The connection is no longer the engine's: nothing held.
+    /// The connection is no longer the engine's: nothing held, nothing
+    /// queued.
     const fn free(&mut self) {
         self.held = 0;
+        self.sends.clear();
         self.link = Link::Free;
     }
 }
@@ -162,13 +292,15 @@ pub(super) fn connect(
     }
 }
 
-/// `Output::Query` on `Route::Tcp`: the query framed with its two-octet
-/// length (RFC 1035 section 4.2.2) on the connection `key`, when its send
-/// buffer has room for the whole frame. Otherwise it is not sent, and the
-/// engine asks again after its wait. True if it was sent.
+/// `Output::Query` on `Route::Tcp` of lookup `owner`: the query framed
+/// with its two-octet length (RFC 1035 section 4.2.2) goes into the queue
+/// of the connection `key`, and the queue into its send buffer as far as
+/// it has room; what does not fit follows on later polls. True if it was
+/// queued.
 pub(super) fn send(
     sockets: &mut [SocketStorage<'_>],
     scratch: &mut Scratch,
+    owner: u64,
     key: u64,
     id: u16,
     question: &EngineQuestion,
@@ -184,22 +316,48 @@ pub(super) fn send(
     let size = (len as u16).to_be_bytes();
     frame[0] = size[0];
     frame[1] = size[1];
-    let Some(handle) = tcp_of(sockets, at).map(|tcp| tcp.handle) else {
-        return false;
+    let queued = match tcp_of(sockets, at) {
+        Some(tcp) => tcp.sends.push(owner, &frame[..len + 2]),
+        None => false,
     };
-    let Some(sock) = tcp_at(sockets, handle) else {
-        return false;
+    write(sockets, at);
+    queued
+}
+
+/// The queue of the DNS socket's connection at slot `at` goes into its TCP
+/// socket's send buffer as far as the buffer has room.
+fn write(sockets: &mut [SocketStorage<'_>], at: usize) {
+    let Some(tcp) = tcp_of(sockets, at) else {
+        return;
     };
-    // The frame goes whole or not at all: written in place into the send
-    // buffer's free room, then held for sending (SEND, RFC 9293 section
-    // 3.10.2), which refuses it in a state that takes no data.
-    let whole = len + 2;
-    let room = sock.conn.send.buffer.free_mut();
-    if room.len() < whole {
-        return false;
+    let handle = tcp.handle;
+    let mut sends = tcp.sends.take();
+    if let Some(sock) = tcp_at(sockets, handle) {
+        sends.write(sock);
     }
-    room[..whole].copy_from_slice(&frame[..whole]);
-    sock.conn.send_written(whole).is_ok()
+    if let Some(tcp) = tcp_of(sockets, at) {
+        tcp.sends = sends;
+    }
+}
+
+/// Drops from every connection's queue the frames not yet written whose
+/// lookup `keep` refuses, given the sockets, so nothing more is sent for
+/// it.
+pub(super) fn retract(
+    sockets: &mut [SocketStorage<'_>],
+    keep: impl Fn(&[SocketStorage<'_>], u64) -> bool,
+) {
+    let mut at = 0;
+    while at < sockets.len() {
+        if let Some(tcp) = tcp_of(sockets, at) {
+            let mut sends = tcp.sends.take();
+            sends.retain(|owner| keep(sockets, owner));
+            if let Some(tcp) = tcp_of(sockets, at) {
+                tcp.sends = sends;
+            }
+        }
+        at += 1;
+    }
 }
 
 /// `Output::Close`: the engine closed its connection `key`; the TCP socket
@@ -252,9 +410,10 @@ impl DnsRuntime {
     }
 
     /// Each DNS connection, for this poll: an open that came up or failed
-    /// is told to the engine, and on a connection that is up the whole
-    /// reply frames received are taken (`take_reply`), and its end is told
-    /// to the engine. True if a query changed.
+    /// is told to the engine, and on a connection that is up the queued
+    /// query frames go on into its send buffer, the whole reply frames
+    /// received are taken (`take_reply`), and its end is told to the
+    /// engine. True if a query changed.
     pub(super) fn poll_links(&mut self, sockets: &mut [SocketStorage<'_>]) -> bool {
         let mut changed = false;
         let mut at = 0;
@@ -302,7 +461,10 @@ impl DnsRuntime {
                 }
                 false
             }
-            Link::Open { key } => self.read_link(sockets, at, handle, key),
+            Link::Open { key } => {
+                write(sockets, at);
+                self.read_link(sockets, at, handle, key)
+            }
         }
     }
 

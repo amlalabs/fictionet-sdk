@@ -48,6 +48,13 @@ use crate::wire::{DnsQueryType, IpAddress, IpEndpoint, Ipv4Address, Ipv6Address}
 
 mod link;
 
+pub use link::TCP_SENDS_MIN;
+
+/// Error returned by [`Socket::set_tcp`]: the room given for query frames
+/// waiting to be sent is shorter than [`TCP_SENDS_MIN`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SendsTooShort;
+
 /// Maximum DNS wire name length in octets (RFC 1035 section 2.3.4).
 pub const DNS_MAX_NAME_SIZE: usize = 255;
 
@@ -347,7 +354,7 @@ impl DnsRuntime {
 
     /// Cancels the engine lookups no pending query owns any more and drops
     /// their queued sends, so nothing more is sent for them.
-    fn retract_unowned(&mut self, sockets: &[SocketStorage<'_>]) {
+    fn retract_unowned(&mut self, sockets: &mut [SocketStorage<'_>]) {
         if let Some(engine) = self.engine.as_mut() {
             let mut at = 0;
             while let Some(handle) = engine.handle_at(at) {
@@ -360,6 +367,7 @@ impl DnsRuntime {
         }
         self.tx_queue
             .retain(|owner| owner_of(sockets, owner).is_some());
+        link::retract(sockets, |sockets, owner| owner_of(sockets, owner).is_some());
     }
 
     /// Builds the engine when there is none or the interface addresses
@@ -524,6 +532,7 @@ fn take_reply(
     sock.settle(slot, msg, payload);
     let _ = engine.step(EngineInput::Cancel { handle });
     tx_queue.retain(|owner| owner != handle);
+    link::retract(sockets, |_, owner| owner != handle);
     DnsArrival::Settled
 }
 
@@ -606,12 +615,12 @@ fn drain(
             }
             EngineOutput::Close { key } => link::close(sockets, key),
             EngineOutput::Query {
+                handle,
                 route: EngineRoute::Tcp { key },
                 id,
                 question,
                 opt,
-                ..
-            } => changed |= link::send(sockets, scratch, key, id, &question, opt),
+            } => changed |= link::send(sockets, scratch, handle, key, id, &question, opt),
             other => changed |= dispatch(sockets, scratch, tx_queue, &other),
         }
     }
@@ -1055,16 +1064,38 @@ impl<'a> Socket<'a> {
     /// of length and the message, at most 65,537 octets) cannot be read,
     /// and its connection is closed. Without it, a truncated reply ends
     /// the lookup.
-    pub fn set_tcp<F>(&mut self, handle: SocketHandle, frames: F)
+    ///
+    /// `sends` holds the query frames waiting for room in the TCP socket's
+    /// send buffer: a query goes out whole and once however small that
+    /// buffer is, written as the server acknowledges what is ahead of it.
+    ///
+    /// # Errors
+    ///
+    /// [`SendsTooShort`] when `sends` is shorter than [`TCP_SENDS_MIN`];
+    /// the socket then has no TCP connection.
+    pub fn set_tcp<F, G>(
+        &mut self,
+        handle: SocketHandle,
+        frames: F,
+        sends: G,
+    ) -> Result<(), SendsTooShort>
     where
         F: Into<ManagedSlice<'a, u8>>,
+        G: Into<ManagedSlice<'a, u8>>,
     {
+        let sends = sends.into();
+        if sends.len() < TCP_SENDS_MIN {
+            self.tcp = None;
+            return Err(SendsTooShort);
+        }
         self.tcp = Some(link::Tcp {
             handle,
             frames: frames.into(),
             held: 0,
+            sends: link::Sends::new(sends),
             link: link::Link::Free,
         });
+        Ok(())
     }
 
     /// Replaces the list of recursive DNS servers.
