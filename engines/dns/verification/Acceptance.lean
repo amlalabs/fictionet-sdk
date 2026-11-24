@@ -1581,7 +1581,7 @@ theorem multiQdMsg_overflow : Dns.StandardQuestionOverflow multiQdMsg := by
       1232#u16
     rw [ok.injEq] at hl; subst hl
     exact absurd hv (by decide))
-  (pin := 2830493093424415584)
+  (pin := 1017390600143765887)
 
 /-! ## Section 7: Where the responder sends a UDP reply (`DnsResponderUdp`) -/
 
