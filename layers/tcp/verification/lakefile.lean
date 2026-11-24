@@ -113,6 +113,12 @@ package layerTcp where
 -- Phase 3 (close): the row's reports as take_report and the invariant read them.
 @[default_target] lean_lib TcpLayerTopCloseReports
 
+-- Phase 3 (close): Takes.pull draining pending upward reports (pull_core).
+@[default_target] lean_lib TcpLayerTopClosePullStep
+
+-- Phase 3 (close): pure TcpProtoSpec snoc lemmas for live CLOSE and ABORT.
+@[default_target] lean_lib TcpLayerTopCloseUserRfc
+
 -- Phase 4: clearing Form 2 deferrals (Layer.unblocked keeps TcpTopRel).
 @[default_target] lean_lib TcpLayerTopTimersDeferred
 
