@@ -295,7 +295,7 @@ def sampleEngIdleConn : Dns 1#usize 1#usize 1#usize 1#usize 1#usize 1#usize 1#us
     (emptyQueue Queued 1#usize) 5000#u64 0#u64
 
 /-- A query queued to go out on connection 7. -/
-def sampleQueuedOn7 : Queued := .Query (.Tcp 7#u64) 1#u16 ⟨rootNm, 1#u16, 1#u16⟩ none
+def sampleQueuedOn7 : Queued := .Query 1#u64 (.Tcp 7#u64) 1#u16 ⟨rootNm, 1#u16, 1#u16⟩ none
 
 def sampleEngBusyConn : Dns 1#usize 1#usize 1#usize 1#usize 1#usize 1#usize 1#usize :=
   mkDns sampleCfg
@@ -1536,7 +1536,7 @@ theorem multiQdMsg_overflow : Dns.StandardQuestionOverflow multiQdMsg := by
       simp [sampleEngBusyConn, mkDns, sampleConn, Array.make_val]
     rw [hkey] at hOutNil
     exact absurd hOutNil (by decide))
-  (pin := 10661424422512775751)
+  (pin := 15867017339030091086)
 
 /-! ## Section 6: The responder's names, QTYPE selection and reply limit (`DnsResponderNames`) -/
 

@@ -25,6 +25,7 @@ package layerIp where
 
 -- Foundation for IP's whole-host refinement against rfc/ip.
 @[default_target] lean_lib IpLayerWire
+@[default_target] lean_lib IpLayerPmtu
 @[default_target] lean_lib IpLayerHost
 @[default_target] lean_lib IpLayerQueue
 @[default_target] lean_lib IpLayerSend
@@ -39,8 +40,10 @@ package layerIp where
 @[default_target] lean_lib IpLayerV4Arrive
 @[default_target] lean_lib IpLayerV4
 @[default_target] lean_lib IpLayerV6Base
+@[default_target] lean_lib IpLayerFrontFitting
 @[default_target] lean_lib IpLayerV6Field
 @[default_target] lean_lib IpLayerV6Send
+@[default_target] lean_lib IpLayerV6TooBig
 @[default_target] lean_lib IpLayerV6Icmp
 @[default_target] lean_lib IpLayerV6Reasm
 @[default_target] lean_lib IpLayerV6
@@ -48,6 +51,7 @@ package layerIp where
 @[default_target] lean_lib IpLayerTxFrag
 @[default_target] lean_lib IpLayerMulticast
 @[default_target] lean_lib IpLayerExpire
+@[default_target] lean_lib IpLayerPrepare
 @[default_target] lean_lib IpLayerBuild
 @[default_target] lean_lib IpLayerTop
 @[default_target] lean_lib IpLayerIcmpExt

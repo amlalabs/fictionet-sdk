@@ -481,6 +481,48 @@ fn a_due_udp_lookup_waits_for_a_draw_and_sends_with_it() {
 }
 
 #[test]
+fn queries_name_their_lookup_and_a_cancel_takes_back_only_its_own() {
+    let mut engine = Engine::new(config()).expect("valid config");
+    engine.step(Input::Lookup(request(1, 100_000)));
+    engine.step(Input::Lookup(request(2, 100_000)));
+    for (id, port) in [(70, 40000), (71, 40001)] {
+        engine.step(Input::Entropy { id, port });
+        engine.step(Input::Tick { elapsed_ms: 0 });
+    }
+    // Two queued queries and two lookups with one credit each left.
+    assert_eq!(engine.queued(), 2);
+    assert_eq!(engine.retained(), 4);
+    // Lookup 1 is cancelled while both its query and lookup 2's are queued:
+    // its query and its credit go, lookup 2's stay.
+    assert!(engine.step(Input::Cancel { handle: 1 }).is_none());
+    assert_eq!(engine.lookups(), 1);
+    assert_eq!(engine.handle_at(0), Some(2));
+    assert_eq!(engine.handle_at(1), None);
+    assert_eq!(engine.retained(), 2);
+    match drain(&mut engine).as_slice() {
+        [
+            Output::Query {
+                handle: 2, id: 71, ..
+            },
+        ] => {}
+        _ => panic!("only lookup 2's query"),
+    }
+    // Lookup 2 runs out of work and its result is queued; nothing is ever
+    // queued for lookup 1.
+    for (id, port) in [(72, 40002), (73, 40003)] {
+        engine.step(Input::Entropy { id, port });
+        engine.step(Input::Tick { elapsed_ms: 7500 });
+    }
+    assert_eq!(engine.lookups(), 0);
+    assert_eq!(engine.queued(), 1);
+    // A cancel takes back a queued result too.
+    engine.step(Input::Cancel { handle: 2 });
+    assert_eq!(engine.queued(), 0);
+    assert_eq!(engine.retained(), 0);
+    assert!(drain(&mut engine).is_empty());
+}
+
+#[test]
 fn an_unusable_or_taken_draw_is_used_up_unsent() {
     let mut engine = two_sends();
     engine.step(Input::Lookup(request(1, 100_000)));

@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.length
 public import FictionetProtoIp.Groups.ipv4_HEADER_MIN
 public import FictionetLayerIp.Groups.LENGTH_MAX
-public import FictionetLayerIp.Groups.v6_MTU_MIN
 public import FictionetLayerIp.Groups.v6_HEADER
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -34,10 +33,7 @@ def v4.HEADER : Std.Usize := fictionet_proto_ip.ipv4.HEADER_MIN
     Visibility: public -/
 def payload_limits (mtu : Std.Usize) : Result (Std.U32 × Std.U32) := do
   let four ← lift (core.num.Usize.saturating_sub mtu v4.HEADER)
-  let six_mtu ← if mtu < v6.MTU_MIN
-                  then ok mtu
-                  else ok v6.MTU_MIN
-  let six ← lift (core.num.Usize.saturating_sub six_mtu v6.HEADER)
+  let six ← lift (core.num.Usize.saturating_sub mtu v6.HEADER)
   let i ← LENGTH_MAX - v4.HEADER
   let four1 ← if four < i
                 then ok four

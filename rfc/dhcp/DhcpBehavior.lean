@@ -1351,6 +1351,57 @@ def ServerRunSendShould (self : IPv4 → Prop) (cfg : ServerConfig) (run : List 
     | _ => True
 
 /- RFC text (verbatim):
+RFC 2131 4.4.5:
+  A client MAY choose to renew or extend its lease prior to T1.  The
+  server MAY choose to extend the client's lease according to policy
+  set by the network administrator.  The server SHOULD return T1 and
+  T2, and their values SHOULD be adjusted from their original values to
+  take account of the time remaining on the lease.
+-/
+/-- §4.4.5 "The server SHOULD return T1 and T2" as `ServerSendShould` first
+stated it, on every reply of a server run where it can hold: every DHCPOFFER
+and every DHCPACK to a DHCPREQUEST carries T1 and T2 (`TimersBoth`) whenever
+a reply that differs from it only in its unrequested timers and in content
+the server MAY leave out meets every MUST and carries both
+(`TimersBothPossible`), under the §4.3.1 selection `want` of `ServerReplyOk`.
+`run_send_should_timers_both` derives it from `ServerRunSendShould`. -/
+def ServerRunTimersBoth (self : IPv4 → Prop) (cfg : ServerConfig) (run : List ServerRunStep) :
+    Prop :=
+  ∀ i (h : i < run.length), match run[i].ev with
+    | .recv rxIface req (some x) =>
+      ∀ want, cfg.SelectOk
+          (match x.1 with
+           | .ackInform _ => none
+           | _ => run[i].db.binding (cfg.key req rxIface))
+          (netOf req rxIface) req want →
+        TimersBothPossible self want x.1 x.2.1 →
+        match x.1 with
+        | .offer _ | .ackRequest _ => TimersBoth x.2.1
+        | _ => True
+    | _ => True
+
+/-- A run that meets `ServerRunSendShould` returns both timers wherever a
+reply can carry them. -/
+theorem run_send_should_timers_both {self : IPv4 → Prop} {cfg : ServerConfig}
+    {run : List ServerRunStep} (h : ServerRunSendShould self cfg run) :
+    ServerRunTimersBoth self cfg run := by
+  intro i hi
+  have hs := h i hi
+  revert hs
+  split
+  next rxIface req x _ =>
+    intro hs want hsel hp
+    have h' := hs want hsel
+    rcases x with ⟨s, m, rest⟩
+    cases s with
+    | offer _ => exact send_should_timers_both h' (Or.inl rfl) hp
+    | ackRequest _ => exact send_should_timers_both h' (Or.inr rfl) hp
+    | ackInform _ => trivial
+    | nak _ => trivial
+  · intro _
+    trivial
+
+/- RFC text (verbatim):
 RFC 2131 4.2:
   A DHCP server needs to use some unique identifier to associate a
   client with its lease.  The client MAY choose to explicitly provide

@@ -41,7 +41,7 @@ use fictionet_stack::{
 };
 
 use crate::phy::{Device, Medium, RxToken, TxToken};
-use crate::socket::dns::DnsRuntime;
+use crate::socket::dns::{DnsArrival, DnsRuntime};
 use crate::socket::tcp::RunTable;
 use crate::socket::{AnySocket, Socket};
 use crate::storage::ManagedSlice;
@@ -1560,20 +1560,22 @@ impl<'a> SocketSet<'a> {
     }
 
     /// Removes the socket at `handle` and gives it back, as it is. A reset
-    /// its ABORT still owes is not sent.
+    /// its ABORT still owes is not sent. A DNS socket's pending queries
+    /// leave this set's resolver, which sends nothing more for them; they
+    /// start over when the socket is added to a set again.
     ///
     /// # Panics
     ///
     /// When `handle` names no socket.
     pub fn remove(&mut self, handle: SocketHandle) -> Socket<'a> {
-        let removed = self
+        let mut removed = self
             .tcp
             .rows
             .storage
             .get_mut(handle.0)
             .and_then(|s| s.socket.take())
             .expect("handle does not refer to a valid socket");
-        match removed {
+        match &mut removed {
             Socket::Tcp(_) => self.bounds.tcp_count -= 1,
             Socket::Udp(_) => self.bounds.udp_count -= 1,
             #[cfg(feature = "socket-dhcpv4")]
@@ -1581,7 +1583,8 @@ impl<'a> SocketSet<'a> {
                 self.dhcp_count -= 1;
                 self.update_has_aux();
             }
-            Socket::Dns(_) => {
+            Socket::Dns(sock) => {
+                sock.leave_set();
                 self.dns_count -= 1;
                 self.update_has_aux();
             }
@@ -1643,13 +1646,7 @@ impl<'a> SocketSet<'a> {
         let Some(runtime) = self.dns_runtime.as_mut() else {
             return false;
         };
-        let mut changed = false;
-        for slot in self.tcp.rows.storage.iter_mut() {
-            if let Some(Socket::Dns(sock)) = &mut slot.socket {
-                changed |= sock.drive(runtime, cx, now_ms);
-            }
-        }
-        changed
+        runtime.drive(&mut self.tcp.rows.storage, cx, now_ms)
     }
 
     /// Delivers a validated UDP datagram whose destination port was unclaimed
@@ -1673,39 +1670,37 @@ impl<'a> SocketSet<'a> {
         let Some(runtime) = self.dns_runtime.as_mut() else {
             return false;
         };
-        let mut claimed = false;
-        for slot in self.tcp.rows.storage.iter_mut() {
-            if let Some(Socket::Dns(sock)) = &mut slot.socket
-                && sock.uses_port(local_port)
-            {
-                claimed = true;
-                if sock.process_reply(runtime, now_ms, local, remote, u.data) {
-                    self.arrived_changed = true;
-                    break;
-                }
+        match runtime.arrive(&mut self.tcp.rows.storage, now_ms, local, remote, u.data) {
+            DnsArrival::Unclaimed => false,
+            DnsArrival::Claimed => true,
+            DnsArrival::Settled => {
+                self.arrived_changed = true;
+                true
             }
         }
-        claimed
     }
 
     /// Incorporates earliest `DHCPv4` and DNS poll deadlines into `wake`.
     #[cold]
     #[inline(never)]
     fn aux_poll_at(&self, timestamp: Instant, mut wake: Option<Instant>) -> Option<Instant> {
-        for slot in self.tcp.rows.storage.iter() {
-            let candidate = match &slot.socket {
-                #[cfg(feature = "socket-dhcpv4")]
-                Some(Socket::Dhcpv4(s)) => s.poll_at(),
-                Some(Socket::Dns(s)) => s.poll_at_ms().map(ms_to_instant),
-                _ => None,
-            };
-            if let Some(dw) = candidate {
-                let clamped = if dw < timestamp { timestamp } else { dw };
-                wake = Some(match wake {
-                    Some(cur) if cur < clamped => cur,
-                    _ => clamped,
-                });
-            }
+        #[cfg(feature = "alloc")]
+        let dns_wake = self.dns_runtime.as_deref().and_then(DnsRuntime::poll_at_ms);
+        #[cfg(not(feature = "alloc"))]
+        let dns_wake = self.dns_runtime.as_ref().and_then(DnsRuntime::poll_at_ms);
+        let runtime = dns_wake.map(ms_to_instant);
+        let sockets = self.tcp.rows.storage.iter().map(|slot| match &slot.socket {
+            #[cfg(feature = "socket-dhcpv4")]
+            Some(Socket::Dhcpv4(s)) => s.poll_at(),
+            Some(Socket::Dns(s)) => s.poll_at_ms().map(ms_to_instant),
+            _ => None,
+        });
+        for dw in core::iter::once(runtime).chain(sockets).flatten() {
+            let clamped = if dw < timestamp { timestamp } else { dw };
+            wake = Some(match wake {
+                Some(cur) if cur < clamped => cur,
+                _ => clamped,
+            });
         }
         wake
     }

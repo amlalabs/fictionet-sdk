@@ -74,6 +74,32 @@ impl Device for LoopWire {
     }
 }
 
+struct GatedWire {
+    wire: LoopWire,
+    transmit_enabled: bool,
+}
+
+impl Device for GatedWire {
+    type RxToken<'a> = Rx;
+    type TxToken<'a> = Tx;
+
+    fn receive(&mut self, timestamp: Instant) -> Option<(Rx, Tx)> {
+        self.wire.receive(timestamp)
+    }
+
+    fn transmit(&mut self, timestamp: Instant) -> Option<Tx> {
+        if self.transmit_enabled {
+            self.wire.transmit(timestamp)
+        } else {
+            None
+        }
+    }
+
+    fn capabilities(&self) -> DeviceCapabilities {
+        self.wire.capabilities()
+    }
+}
+
 struct CountWaker(AtomicUsize);
 
 impl CountWaker {
@@ -730,6 +756,353 @@ fn retry_failover_to_second_server_and_timeout() {
         host.dns_mut(sock_h).get_query_result(q_to),
         Err(GetQueryResultError::Failed)
     );
+}
+
+#[test]
+fn canceled_dns_query_is_not_emitted_after_device_backpressure() {
+    let Host {
+        mut iface,
+        wire,
+        mut set,
+        outbound,
+        ..
+    } = Host::new_v4(CLIENT_V4, 0x1234_5678);
+    let mut device = GatedWire {
+        wire,
+        transmit_enabled: false,
+    };
+    let active = set.add(DnsSocket::new(
+        &[IpAddress::Ipv4(SERVER1_V4)],
+        make_slots(1),
+    ));
+    let query = set
+        .get_mut::<DnsSocket<'_>>(active)
+        .start_query(iface.context(), "canceled.example", DnsQueryType::A)
+        .unwrap();
+    iface.poll(Instant::from_millis(0), &mut device, &mut set);
+    assert!(outbound.borrow().is_empty());
+    set.get_mut::<DnsSocket<'_>>(active).cancel_query(query);
+    device.transmit_enabled = true;
+    iface.poll(Instant::from_millis(0), &mut device, &mut set);
+    assert!(
+        outbound.borrow().is_empty(),
+        "a canceled query was transmitted"
+    );
+}
+
+#[test]
+fn queued_dns_query_is_emitted_when_device_backpressure_ends() {
+    let Host {
+        mut iface,
+        wire,
+        mut set,
+        outbound,
+        ..
+    } = Host::new_v4(CLIENT_V4, 0x1234_5678);
+    let mut device = GatedWire {
+        wire,
+        transmit_enabled: false,
+    };
+    let active = set.add(DnsSocket::new(
+        &[IpAddress::Ipv4(SERVER1_V4)],
+        make_slots(1),
+    ));
+    set.get_mut::<DnsSocket<'_>>(active)
+        .start_query(iface.context(), "queued.example", DnsQueryType::A)
+        .unwrap();
+    iface.poll(Instant::from_millis(0), &mut device, &mut set);
+    assert!(outbound.borrow().is_empty());
+    device.transmit_enabled = true;
+    iface.poll(Instant::from_millis(0), &mut device, &mut set);
+    assert_eq!(outbound.borrow().len(), 1);
+}
+
+#[test]
+fn single_dns_socket_preserves_retry_deadline() {
+    let mut host = Host::new_v4(CLIENT_V4, 0x1234_5678);
+    let active = host.set.add(DnsSocket::new(
+        &[IpAddress::Ipv4(SERVER1_V4)],
+        make_slots(1),
+    ));
+    host.set
+        .get_mut::<DnsSocket<'_>>(active)
+        .start_query(host.iface.context(), "pending.example", DnsQueryType::A)
+        .unwrap();
+    host.poll_at_ms(0);
+    assert_eq!(host.take_sent().len(), 1);
+    host.poll_at_ms(0);
+    assert!(host.take_sent().is_empty());
+    host.poll_at_ms(7500);
+    assert_eq!(host.take_sent().len(), 1);
+}
+
+#[test]
+fn idle_dns_socket_before_active_preserves_retry_deadline() {
+    let mut host = Host::new_v4(CLIENT_V4, 0x1234_5678);
+    host.set.add(DnsSocket::new(
+        &[IpAddress::Ipv4(SERVER1_V4)],
+        make_slots(1),
+    ));
+    let active = host.set.add(DnsSocket::new(
+        &[IpAddress::Ipv4(SERVER1_V4)],
+        make_slots(1),
+    ));
+    host.set
+        .get_mut::<DnsSocket<'_>>(active)
+        .start_query(host.iface.context(), "pending.example", DnsQueryType::A)
+        .unwrap();
+    host.poll_at_ms(0);
+    assert_eq!(host.take_sent().len(), 1);
+    host.poll_at_ms(0);
+    assert!(
+        host.take_sent().is_empty(),
+        "idle socket reset caused an immediate duplicate query"
+    );
+}
+
+#[test]
+fn active_dns_sockets_preserve_distinct_queries_and_retries() {
+    let mut host = Host::new_v4(CLIENT_V4, 0x1234_5678);
+    for name in ["first.example", "second.example"] {
+        let active = host.set.add(DnsSocket::new(
+            &[IpAddress::Ipv4(SERVER1_V4)],
+            make_slots(1),
+        ));
+        host.set
+            .get_mut::<DnsSocket<'_>>(active)
+            .start_query(host.iface.context(), name, DnsQueryType::A)
+            .unwrap();
+    }
+    host.poll_at_ms(0);
+    let sent = host.take_sent();
+    assert_eq!(host.poll_at_ms(0), PollResult::None);
+    assert!(
+        host.take_sent().is_empty(),
+        "same-time drain must be quiescent"
+    );
+    assert_eq!(
+        sent.len(),
+        2,
+        "both sockets must send their pending question"
+    );
+    let (_, _, first_port, _, first) = parse_v4_udp(&sent[0]);
+    let (_, _, second_port, _, second) = parse_v4_udp(&sent[1]);
+    assert_ne!((first_port, &first[..2]), (second_port, &second[..2]));
+    host.poll_at_ms(0);
+    assert!(host.take_sent().is_empty());
+    host.poll_at_ms(7500);
+    assert_eq!(host.take_sent().len(), 2);
+}
+
+#[test]
+fn idle_dns_socket_preserves_other_sockets_valid_reply() {
+    let mut host = Host::new_v4(CLIENT_V4, 0x1234_5678);
+    let active = host.set.add(DnsSocket::new(
+        &[IpAddress::Ipv4(SERVER1_V4)],
+        make_slots(1),
+    ));
+    host.set.add(DnsSocket::new(
+        &[IpAddress::Ipv4(SERVER1_V4)],
+        make_slots(1),
+    ));
+    let query = host
+        .set
+        .get_mut::<DnsSocket<'_>>(active)
+        .start_query(host.iface.context(), "reply.example", DnsQueryType::A)
+        .unwrap();
+    host.poll_at_ms(0);
+    let sent = host.take_sent();
+    assert_eq!(sent.len(), 1);
+    let (_, _, port, _, payload) = parse_v4_udp(&sent[0]);
+    let reply = build_dns_reply(
+        u16::from_be_bytes([payload[0], payload[1]]),
+        0x8180,
+        &wire_name("reply.example"),
+        1,
+        &[(&[0xc0, 0x0c], 1, 60, &[198, 51, 100, 7])],
+    );
+    host.deliver_v4(100, SERVER1_V4, CLIENT_V4, 53, port, &reply);
+    assert_eq!(
+        host.dns_mut(active)
+            .get_query_result(query)
+            .unwrap()
+            .as_slice(),
+        &[IpAddress::v4(198, 51, 100, 7)]
+    );
+}
+
+#[test]
+fn idle_dns_socket_preserves_other_sockets_retry_deadline() {
+    let mut host = Host::new_v4(CLIENT_V4, 0x1234_5678);
+    let active = host.set.add(DnsSocket::new(
+        &[IpAddress::Ipv4(SERVER1_V4)],
+        make_slots(1),
+    ));
+    host.set.add(DnsSocket::new(
+        &[IpAddress::Ipv4(SERVER1_V4)],
+        make_slots(1),
+    ));
+    host.set
+        .get_mut::<DnsSocket<'_>>(active)
+        .start_query(host.iface.context(), "pending.example", DnsQueryType::A)
+        .unwrap();
+    host.poll_at_ms(0);
+    assert_eq!(host.take_sent().len(), 1);
+    host.poll_at_ms(0);
+    assert!(
+        host.take_sent().is_empty(),
+        "idle socket reset caused an immediate duplicate query"
+    );
+}
+
+#[test]
+fn idle_dns_socket_preserves_other_sockets_lookup_timeout() {
+    let mut host = Host::new_v4(CLIENT_V4, 0x1234_5678);
+    let active = host.set.add(DnsSocket::new(
+        &[IpAddress::Ipv4(SERVER1_V4)],
+        make_slots(1),
+    ));
+    host.set.add(DnsSocket::new(
+        &[IpAddress::Ipv4(SERVER1_V4)],
+        make_slots(1),
+    ));
+    let query = host
+        .set
+        .get_mut::<DnsSocket<'_>>(active)
+        .start_query(host.iface.context(), "silent.example", DnsQueryType::A)
+        .unwrap();
+    host.poll_at_ms(0);
+    host.take_sent();
+    host.poll_at_ms(10_001);
+    assert_eq!(
+        host.dns_mut(active).get_query_result(query),
+        Err(GetQueryResultError::Failed)
+    );
+}
+
+#[test]
+fn removed_dns_socket_query_is_not_emitted_after_device_backpressure() {
+    let Host {
+        mut iface,
+        wire,
+        mut set,
+        outbound,
+        ..
+    } = Host::new_v4(CLIENT_V4, 0x1234_5678);
+    let mut device = GatedWire {
+        wire,
+        transmit_enabled: false,
+    };
+    // An idle socket stays in the set, so the set keeps polling DNS.
+    set.add(DnsSocket::new(
+        &[IpAddress::Ipv4(SERVER1_V4)],
+        make_slots(1),
+    ));
+    let active = set.add(DnsSocket::new(
+        &[IpAddress::Ipv4(SERVER1_V4)],
+        make_slots(1),
+    ));
+    set.get_mut::<DnsSocket<'_>>(active)
+        .start_query(iface.context(), "removed.example", DnsQueryType::A)
+        .unwrap();
+    iface.poll(Instant::from_millis(0), &mut device, &mut set);
+    assert!(outbound.borrow().is_empty());
+    let _removed = set.remove(active);
+    device.transmit_enabled = true;
+    iface.poll(Instant::from_millis(0), &mut device, &mut set);
+    iface.poll(Instant::from_millis(7500), &mut device, &mut set);
+    assert!(
+        outbound.borrow().is_empty(),
+        "a removed socket's query was transmitted"
+    );
+}
+
+#[test]
+fn a_dns_query_waiting_for_engine_room_is_sent_when_a_lookup_settles() {
+    let mut host = Host::new_v4(CLIENT_V4, 0x1234_5678);
+    let handle = host.set.add(DnsSocket::new(
+        &[IpAddress::Ipv4(SERVER1_V4)],
+        make_slots(5),
+    ));
+    let names = [
+        "a.example",
+        "b.example",
+        "c.example",
+        "d.example",
+        "e.example",
+    ];
+    for name in names {
+        host.set
+            .get_mut::<DnsSocket<'_>>(handle)
+            .start_query(host.iface.context(), name, DnsQueryType::A)
+            .unwrap();
+    }
+    // The engine holds four lookups: the fifth query waits.
+    host.poll_at_ms(0);
+    let sent = host.take_sent();
+    assert_eq!(sent.len(), 4);
+    let (_, _, port, _, payload) = parse_v4_udp(&sent[0]);
+    let reply = build_dns_reply(
+        u16::from_be_bytes([payload[0], payload[1]]),
+        0x8180,
+        &payload[12..payload.len() - 4 - 11],
+        1,
+        &[(&[0xc0, 0x0c], 1, 60, &[198, 51, 100, 1])],
+    );
+    // Settling the first lookup makes room: the fifth query goes out.
+    host.deliver_v4(100, SERVER1_V4, CLIENT_V4, 53, port, &reply);
+    host.poll_at_ms(100);
+    let sent = host.take_sent();
+    assert_eq!(sent.len(), 1);
+    let (_, _, _, _, fifth) = parse_v4_udp(&sent[0]);
+    assert_eq!(&fifth[12..12 + 11], &wire_name("e.example")[..]);
+}
+
+#[test]
+fn identical_questions_in_two_dns_sockets_settle_separately() {
+    let mut host = Host::new_v4(CLIENT_V4, 0x1234_5678);
+    let mut sockets = Vec::new();
+    for _ in 0..2 {
+        let handle = host.set.add(DnsSocket::new(
+            &[IpAddress::Ipv4(SERVER1_V4)],
+            make_slots(1),
+        ));
+        let query = host
+            .set
+            .get_mut::<DnsSocket<'_>>(handle)
+            .start_query(host.iface.context(), "same.example", DnsQueryType::A)
+            .unwrap();
+        sockets.push((handle, query));
+    }
+    host.poll_at_ms(0);
+    let sent = host.take_sent();
+    assert_eq!(sent.len(), 2, "each socket sends its own query");
+    // Answer the second query sent only: exactly one socket completes.
+    let (_, _, port, _, payload) = parse_v4_udp(&sent[1]);
+    let reply = build_dns_reply(
+        u16::from_be_bytes([payload[0], payload[1]]),
+        0x8180,
+        &wire_name("same.example"),
+        1,
+        &[(&[0xc0, 0x0c], 1, 60, &[198, 51, 100, 9])],
+    );
+    host.deliver_v4(100, SERVER1_V4, CLIENT_V4, 53, port, &reply);
+    let mut done = 0;
+    let mut pending = 0;
+    for (handle, query) in sockets {
+        match host.dns_mut(handle).get_query_result(query) {
+            Ok(result) => {
+                assert_eq!(result.as_slice(), &[IpAddress::v4(198, 51, 100, 9)]);
+                done += 1;
+            }
+            Err(GetQueryResultError::Pending) => pending += 1,
+            Err(GetQueryResultError::Failed) => panic!("no query failed"),
+        }
+    }
+    assert_eq!((done, pending), (1, 1));
+    // Only the unanswered query is sent again.
+    host.poll_at_ms(7500);
+    assert_eq!(host.take_sent().len(), 1);
 }
 
 #[test]

@@ -910,7 +910,8 @@ theorem needs_ip_drain_complete_rfc (s : Stack) :
         show (core.num.U64.MAX != core.num.U64.MAX) = false by decide,
         Bool.false_eq_true, ↓reduceIte]
       unfold fictionet_layer_ip.icmp.Icmp.front
-      simp only [hicmp, ↓reduceIte, Std.bind_tc_ok, Std.bind_ok, ip1]
+      simp only [hicmp, show (0#usize != 0#usize) = false by decide, Bool.false_eq_true,
+        ↓reduceIte, Std.bind_tc_ok, Std.bind_ok, ip1]
     have hloop_done : tx.Stack.prepare_ip_loop s.last_now s.link ip1 none true =
         ok (s.link, ip1, none) := by
       rw [tx.Stack.prepare_ip_loop]; simp
@@ -1024,17 +1025,16 @@ private theorem payload_limits_bounds (mtu : Usize)
     (hmax : mtu.val ≤ 65535) :
     ∃ p4 p6, fictionet_layer_ip.payload_limits mtu = ok (p4, p6) ∧
       p4.val = mtu.val - 20 ∧
-      p6.val = 1240 := by
+      p6.val = mtu.val - 40 := by
   have hmin' : 1280 ≤ mtu.val := hmin
   unfold fictionet_layer_ip.payload_limits
     fictionet_layer_ip.v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN
-    fictionet_layer_ip.v6.MTU_MIN fictionet_layer_ip.v6.HEADER fictionet_proto_ip.ipv6.HEADER
+    fictionet_layer_ip.v6.HEADER fictionet_proto_ip.ipv6.HEADER
     fictionet_layer_ip.LENGTH_MAX
-  have hnotlt : ¬ (mtu < 1280#usize) := by scalar_tac
   have hsub4 : (core.num.Usize.saturating_sub mtu 20#usize).val = mtu.val - 20 := by
     rw [usize_sat_sub_val]; rfl
-  have hsub6 : core.num.Usize.saturating_sub 1280#usize 40#usize = 1240#usize := by
-    apply UScalar.eq_of_val_eq; rw [usize_sat_sub_val]; rfl
+  have hsub6 : (core.num.Usize.saturating_sub mtu 40#usize).val = mtu.val - 40 := by
+    rw [usize_sat_sub_val]; rfl
   have hlim4 : (65535#usize - 20#usize : Result Usize) = ok 65515#usize := by
     obtain ⟨d, hd, hdv⟩ := ok_of_spec (Usize.sub_spec (x := 65535#usize) (y := 20#usize) (by scalar_tac))
     rw [hd]; congr 1; scalar_tac
@@ -1047,6 +1047,10 @@ private theorem payload_limits_bounds (mtu : Usize)
       rw [h65515]; omega
   set four1 := if core.num.Usize.saturating_sub mtu 20#usize < 65515#usize
       then core.num.Usize.saturating_sub mtu 20#usize else 65515#usize
+  set six := core.num.Usize.saturating_sub mtu 40#usize
+  have hsix_lt : six < 65535#usize := by
+    show six.val < (65535#usize : Usize).val
+    rw [hsub6]; have : (65535#usize : Usize).val = 65535 := rfl; omega
   have hmax32 : (UScalar.cast UScalarTy.Usize core.num.U32.MAX : Usize).val = 4294967295 := by
     rw [UScalar.cast_val_eq]
     have h1 : core.num.U32.MAX.val = 4294967295 := rfl
@@ -1056,26 +1060,29 @@ private theorem payload_limits_bounds (mtu : Usize)
     have hnotgt : ¬ (four1 > UScalar.cast .Usize core.num.U32.MAX) := by
       show ¬ (four1.val > (UScalar.cast UScalarTy.Usize core.num.U32.MAX : Usize).val); omega
     simp only [lift, Std.bind_tc_ok, Std.bind_ok, hnotgt, ↓reduceIte]
-  have hlen6 : fictionet_interface_datagrams.length 1240#usize = ok 1240#u32 := by
+  have hlen6 : fictionet_interface_datagrams.length six = ok (UScalar.cast .U32 six) := by
     unfold fictionet_interface_datagrams.length
-    have hnotgt : ¬ (1240#usize > UScalar.cast .Usize core.num.U32.MAX) := by
-      show ¬ ((1240#usize : Usize).val > (UScalar.cast UScalarTy.Usize core.num.U32.MAX : Usize).val)
-      rw [hmax32]; decide
-    have hc6 : UScalar.cast .U32 1240#usize = 1240#u32 := by
-      apply UScalar.eq_of_val_eq; rw [UScalar.cast_val_eq]; rfl
-    simp only [lift, Std.bind_tc_ok, Std.bind_ok, hnotgt, ↓reduceIte, hc6]
+    have hnotgt : ¬ (six > UScalar.cast .Usize core.num.U32.MAX) := by
+      show ¬ (six.val > (UScalar.cast UScalarTy.Usize core.num.U32.MAX : Usize).val)
+      rw [hmax32, hsub6]; omega
+    simp only [lift, Std.bind_tc_ok, Std.bind_ok, hnotgt, ↓reduceIte]
   have hfour_if : (if core.num.Usize.saturating_sub mtu 20#usize < 65515#usize
       then ok (core.num.Usize.saturating_sub mtu 20#usize) else ok 65515#usize) = ok four1 := by
     dsimp only [four1]; split_ifs <;> rfl
-  refine ⟨UScalar.cast .U32 four1, 1240#u32, ?_, ?_, rfl⟩
-  · simp only [lift, Std.bind_tc_ok, Std.bind_ok, hnotlt, ↓reduceIte, hsub6, hlim4,
-      hfour_if, hlen4, show (1240#usize < 65535#usize) by decide, hlen6]
+  have h32 : 2 ^ UScalarTy.U32.numBits = 4294967296 := rfl
+  refine ⟨UScalar.cast .U32 four1, UScalar.cast .U32 six, ?_, ?_, ?_⟩
+  · simp only [lift, Std.bind_tc_ok, Std.bind_ok, hlim4, hfour_if, hlen4, hsix_lt, ↓reduceIte,
+      hlen6]
   · rw [UScalar.cast_val_eq, hfour_val]
-    exact Nat.mod_eq_of_lt (by have : 2 ^ UScalarTy.U32.numBits = 4294967296 := rfl; omega)
+    exact Nat.mod_eq_of_lt (by omega)
+  · rw [UScalar.cast_val_eq, hsub6]
+    exact Nat.mod_eq_of_lt (by omega)
 
 /-- For every link MTU `mtu ∈ [FictionetSpec.Ip.ipv6MinMtu, 65535]`,
     `fictionet_stack.ip_layer mtu` succeeds with an `Ip` layer whose IPv6
-    `payload_max.2` satisfies RFC 8201 §1 (`payload_max.2 + 40 = ipv6MinMtu`)
+    `payload_max.2` is the first-hop link MTU less the fixed header
+    (`payload_max.2 + 40 = mtu`; RFC 8201 5.2: "Initially, the PMTU value for
+    a path is assumed to be the (known) MTU of the first-hop link")
     and fits `conn.MSS_V6 + TcpProtoSpec.fixedHeaderLen`, and for
     `1500 ≤ mtu`, `payload_max.1` fits `conn.MSS_V4 + TcpProtoSpec.fixedHeaderLen`. -/
 theorem tcp_mss_fits_ip_payload_max_rfc (mtu : Usize)
@@ -1083,7 +1090,7 @@ theorem tcp_mss_fits_ip_payload_max_rfc (mtu : Usize)
     (hmax : mtu.val ≤ 65535) :
     ∃ ip, fictionet_stack.ip_layer mtu = ok (some ip) ∧
       fictionet_layer_tcp.conn.MSS_V6.val + TcpProtoSpec.fixedHeaderLen ≤ ip.host.payload_max.2.val ∧
-      ip.host.payload_max.2.val + 40 = FictionetSpec.Ip.ipv6MinMtu ∧
+      ip.host.payload_max.2.val + 40 = mtu.val ∧
       (1500 ≤ mtu.val →
         fictionet_layer_tcp.conn.MSS_V4.val + TcpProtoSpec.fixedHeaderLen ≤ ip.host.payload_max.1.val) := by
   obtain ⟨p4, p6, hp, hp4, hp6⟩ := payload_limits_bounds mtu hmin hmax
@@ -1217,7 +1224,8 @@ theorem tcp_mss_fits_ip_payload_max_rfc (mtu : Usize)
       redirect4_set := false, redirect4_gw := 0#u32
       groups4_len := 0#usize, groups6_len := 0#usize
       groups4 := Std.Array.repeat 8#usize fictionet_layer_ip.multicast.NO_GROUP4
-      groups6 := Std.Array.repeat 8#usize fictionet_layer_ip.multicast.NO_GROUP6 }
+      groups6 := Std.Array.repeat 8#usize fictionet_layer_ip.multicast.NO_GROUP6
+      pmtu6 := Std.Array.repeat 61#usize fictionet_layer_ip.NO_PMTU6 }
   have hhost_eq : fictionet_layer_ip.Host.new
       IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
       cfg arenas.addresses4 arenas.addresses6 arenas.routes4 arenas.routes6 owed = ok h0 := by
@@ -1284,11 +1292,12 @@ theorem tcp_mss_fits_ip_payload_max_rfc (mtu : Usize)
   · change fictionet_layer_tcp.conn.MSS_V6.val + TcpProtoSpec.fixedHeaderLen ≤ p6.val
     rw [hp6]
     unfold fictionet_layer_tcp.conn.MSS_V6 TcpProtoSpec.fixedHeaderLen
-    decide
-  · change p6.val + 40 = FictionetSpec.Ip.ipv6MinMtu
-    rw [hp6]
-    unfold FictionetSpec.Ip.ipv6MinMtu
-    decide
+    have hmin' : 1280 ≤ mtu.val := hmin
+    have h1220 : (1220#u64 : U64).val = 1220 := rfl
+    omega
+  · change p6.val + 40 = mtu.val
+    have hmin' : 1280 ≤ mtu.val := hmin
+    omega
   · intro h1500
     change fictionet_layer_tcp.conn.MSS_V4.val + TcpProtoSpec.fixedHeaderLen ≤ p4.val
     rw [hp4]
