@@ -1682,7 +1682,7 @@ theorem v4_send_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             icmpSize := by simpa [h', hback_eq] using hinv.icmpSize,
             owedOk := hinv.owedOk, limit := hinv.limit, limit4 := hinv.limit4, limitNow := hinv.limitNow,
             paths := hinv.paths, sent4Atomic := hinv.sent4Atomic,
-            heldNone := hinv.heldNone, defaults := hinv.defaults,
+            heldNone := hinv.heldNone, holdNone := hinv.holdNone, defaults := hinv.defaults,
             frozen := hinv.frozen_of rfl rfl rfl (by simp [h', hback_eq]) rfl, sound := hinv.sound, v4Live := hinv.v4Live }
         refine ⟨h', ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           by simp [h', hback_eq],
@@ -2001,7 +2001,7 @@ theorem v4_send_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               · exact hinv.owedOk fr hm
               · exact howed_f
             limit := hinv.limit, limit4 := hinv.limit4, limitNow := hinv.limitNow, paths := hinv.paths,
-            sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, defaults := hinv.defaults,
+            sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, holdNone := hinv.holdNone, defaults := hinv.defaults,
             frozen := hinv.frozen_of rfl rfl rfl (by simp [h', hcnt_eq']) rfl, sound := hinv.sound, v4Live := hinv.v4Live }
         have hcar4 : Carries4 dg f := ⟨henc4, by dsimp only [f]; rw [htos4]; rfl⟩
         have hwhole_dg : Ipv4Whole dg := ⟨hfo4, hmf4⟩

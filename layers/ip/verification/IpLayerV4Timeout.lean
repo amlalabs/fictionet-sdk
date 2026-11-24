@@ -731,7 +731,7 @@ theorem v4_slot_for_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     ∃ (idx : Usize) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
       v4.slot_for mem r key now timeout_ms = ok (idx, r') ∧
       idx.val ≤ r.count.val ∧
-      r'.count = r.count ∧ r'.data_max = r.data_max ∧
+      r'.count = r.count ∧ r'.data_max = r.data_max ∧ r'.holding = r.holding ∧
       (idx = r.count → r' = r ∧
         ((∃ q, (keyOf key, q) ∈ qr ∧ q.abandoned = true) ∨
          ((∀ q, (keyOf key, q) ∉ qr) ∧ r.count.val ≤ qr.length))) ∧
@@ -766,7 +766,7 @@ theorem v4_slot_for_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         rcases hm.phaseMatch with ⟨hg, _⟩ | ⟨_, hab⟩
         · rw [← hsl_eq, hph] at hg; cases hg
         · exact hab
-      refine ⟨r.count, r, ?_, le_refl _, rfl, rfl, fun _ => ⟨rfl, Or.inl ⟨q0, hmem, hab⟩⟩, fun h => by omega⟩
+      refine ⟨r.count, r, ?_, le_refl _, rfl, rfl, rfl, fun _ => ⟨rfl, Or.inl ⟨q0, hmem, hab⟩⟩, fun h => by omega⟩
       unfold v4.slot_for; rw [hfind, bind_ok]
       simp only [hlt, ↓reduceIte, hss, hsl, bind_ok, hph]
     | Gathering =>
@@ -774,7 +774,7 @@ theorem v4_slot_for_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         rcases hm.phaseMatch with ⟨_, hab⟩ | ⟨hab, _⟩
         · exact hab
         · rw [← hsl_eq, hph] at hab; cases hab
-      refine ⟨found, r, ?_, hle, rfl, rfl, fun heq => absurd (heq ▸ hltv) (Nat.lt_irrefl _), fun _ => ?_⟩
+      refine ⟨found, r, ?_, hle, rfl, rfl, rfl, fun heq => absurd (heq ▸ hltv) (Nat.lt_irrefl _), fun _ => ?_⟩
       · unfold v4.slot_for; rw [hfind, bind_ok]
         simp only [hlt, ↓reduceIte, hss, hsl, bind_ok, hph, Bool.false_eq_true]
       · refine ⟨qr, hinv, Or.inl ⟨rfl, q0, hmem, hnab⟩, ?_⟩
@@ -786,9 +786,9 @@ theorem v4_slot_for_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     have heq_cnt : found = r.count := UScalar.eq_of_val_eq (by omega)
     have hfresh := hmiss heq_cnt
     let dl := core.num.U64.saturating_add now timeout_ms
-    obtain ⟨idx, r', hopen, hle', hcnt', hdm', hfull, hopen_inv⟩ :=
+    obtain ⟨idx, r', hopen, hle', hcnt', hdm', hhold', hfull, hopen_inv⟩ :=
       reasm_open_spec mem cfg r qr key now timeout_ms hinv hcanon hfresh hto.symm
-    refine ⟨idx, r', ?_, hle', hcnt', hdm', fun heq => ⟨(hfull heq).1,
+    refine ⟨idx, r', ?_, hle', hcnt', hdm', hhold', fun heq => ⟨(hfull heq).1,
       Or.inr ⟨hfresh, reasm_all_used_le mem cfg r qr hinv hhold ((hfull heq).2 hdm_pos)⟩⟩, fun hlt' => ?_⟩
     · unfold v4.slot_for; rw [hfind, bind_ok]
       simp only [hlt, ↓reduceIte, lift, bind_ok]; exact hopen
