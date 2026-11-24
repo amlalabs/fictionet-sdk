@@ -5,7 +5,7 @@ public import FictionetEngineDns.Groups.EdnsMode
 public import FictionetEngineDns.Groups.Attempt
 public import FictionetEngineDns.Groups.message_Octets
 public import FictionetEngineDns.Groups.message_Message
-public import FictionetEngineDns.Groups.message_Message_truncated
+public import FictionetEngineDns.Groups.message_octet
 public import FictionetEngineDns.Groups.message_Message_has_opt
 public import FictionetEngineDns.Groups.message_Message_full_rcode
 public import FictionetEngineDns.Groups.reply_HeaderAction

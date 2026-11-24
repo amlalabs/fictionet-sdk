@@ -908,7 +908,7 @@ within the limits and meets the rules, is refused. -/
   Dns.AxfrQueryTransportOk => not covered
     -- engines/dns/verification/Acceptance.lean: DnsEngineRetry.lookup_valid_rfc
   Dns.ClientSessionIdle => not covered
-    -- engines/dns/verification/Acceptance.lean: DnsEngineServer.close_if_idle_rfc
+    -- engines/dns/verification/Acceptance.lean: DnsEngineIdle.close_if_idle_rfc
   Dns.EdnsFallbackRecommended => not covered
     -- engines/dns/verification/Acceptance.lean: DnsEngineReply.edns_fallback_rfc
   Dns.Pairwise₂ => not covered
@@ -924,15 +924,19 @@ within the limits and meets the rules, is refused. -/
   Dns.ResponseMatches => not covered
     -- engines/dns/verification/Acceptance.lean: DnsEngineReply.reply_matches_udp_rfc
   Dns.StandardQuestionError => not covered
-    -- engines/dns/verification/Acceptance.lean: DnsEngineServer.serve_query_overflow_rfc
+    -- engines/dns/src/responder/resolve.rs:answer: QDCOUNT other than 1 gets FORMERR. The theorem
+    -- that stood here belonged to the held-question server path, deleted 2026-11-24; none yet.
   Dns.StandardQuestionOverflow => not covered
-    -- engines/dns/verification/Acceptance.lean: DnsEngineServer.serve_query_overflow_rfc
+    -- engines/dns/src/responder/resolve.rs:answer, as above.
   Dns.TcReplyHandling => not covered
     -- engines/dns/verification/Acceptance.lean: DnsEngineReply.classify_header_tc_rfc
   Dns.UdpReplyAddressing => not covered
-    -- engines/dns/verification/Acceptance.lean: DnsEngineServer.reply_route_udp_rfc
+    -- net/src/socket/dns_server.rs: each datagram's reply goes to the endpoint it came from,
+    -- from the address it came to. The theorem that stood here belonged to the held-question
+    -- server path, deleted 2026-11-24; none yet.
   Dns.UdpRequestFits => not covered
-    -- engines/dns/verification/Acceptance.lean: DnsEngineServer.server_size_ok_rfc
+    -- A requestor rule. The theorem that stood here was the deleted server path's size test; no
+    -- theorem covers the queries the stack sends.
   Dns.Endpoint.SameFamily => not covered
     -- engines/dns/verification/Acceptance.lean: DnsEngineConfig.endpoint_same_addr_rfc
   Dns.Endpoint.Valid => not covered
@@ -944,8 +948,7 @@ within the limits and meets the rules, is refused. -/
   -- Engine rules the DNS engine implements (engines/dns/src), not covered yet; owner
   -- named per row. They need a resolver's or server's state across messages.
   Dns.AxfrTransportOk => not covered
-    -- engines/dns/src/message.rs:immediate_error: qtype 251/252 => REFUSED (5); reached only
-    -- through server.rs serve_query (dead_code, not from Dns::step).
+    -- engines/dns/src/responder/resolve.rs:answer: AXFR and IXFR queries over UDP are dropped.
   Dns.ClientIdleCloseRecommended => not covered
     -- engines/dns/src/tick.rs:close_if_idle: idle client connections closed next tick; negotiated
     -- idle timeout not read.
@@ -955,8 +958,8 @@ within the limits and meets the rules, is refused. -/
   Dns.ConnectionReuseRecommended => not covered
     -- engines/dns/src/tick.rs:service_tcp: sends on an existing connection before open_choice.
   Dns.FormErrReply => not covered
-    -- engines/dns/src/server.rs:malformed: queues Origin::Malformed { octets, opt_present }; no
-    -- FORMERR message is built or sent (net drops Respond; net never reads opt_present).
+    -- engines/dns/src/responder/resolve.rs:malformed: FORMERR with ID, OPCODE and RD copied, the
+    -- question echoed when read whole, and OPT when the query had one; no theorem yet.
   Dns.MatchOnConnection => not covered
     -- engines/dns/src/reply.rs:reply_lookup: Answers::test checks id and route, question_fits;
     -- TCP reply path not wired (no Input::Message).
@@ -964,8 +967,8 @@ within the limits and meets the rules, is refused. -/
     -- engines/dns/src/tick.rs:fresh: !lookups.any(Transmission{route,id}); tcp_connection picks a
     -- connection where the ID is fresh.
   Dns.NotImpResponse => not covered
-    -- engines/dns/src/message.rs:immediate_error: opcode != 0 => 4, other_version => 16; the copy
-    -- of ID/OPCODE/RD is written nowhere; server_action reached only from tests.
+    -- engines/dns/src/responder/resolve.rs:answer: OPCODE other than 0 gets NOTIMP with ID,
+    -- OPCODE and RD copied; no theorem yet.
   Dns.OptNotForwarded => not covered
     -- engines/dns/src/tick.rs:send: OPT built from the lookup's udp_size, version 0 (net encodes
     -- it).
@@ -978,8 +981,8 @@ within the limits and meets the rules, is refused. -/
   Dns.PayloadAdvertisementRecommended => not covered
     -- engines/dns/src/lookup.rs:begin: row.udp_size = udp_receive.
   Dns.PipelinedQueriesAnsweredRecommended => not covered
-    -- engines/dns/src/server.rs:server_action: Keep while room, SERVFAIL over TCP when full;
-    -- serve_query test-only.
+    -- engines/dns/src/responder/stream.rs:serve answers every whole frame of a stream in order;
+    -- no theorem yet.
   Dns.PipeliningRecommended => not covered
     -- engines/dns/src/tick.rs:service_tcp: sends on a connection with a fresh ID without waiting;
     -- TCP not wired in net.
@@ -987,7 +990,8 @@ within the limits and meets the rules, is refused. -/
     -- engines/dns/src/reply.rs:reply_lookup: QR, OPCODE 0, route, ID, size, deadline, question;
     -- TSIG/SIG(0) waiver absent.
   Dns.ResponseTransportOk => not covered
-    -- engines/dns/src/server.rs:reply_route: same route for TCP, datagram endpoints for UDP.
+    -- net/src/socket/dns_server.rs: a TCP reply goes back on its connection, a UDP reply to the
+    -- datagram's endpoints; no theorem yet.
   Dns.RetryAfterCloseRecommended => not covered
     -- engines/dns/src/lookup.rs:lose: removes attempts on the closed connection, next = now.
   Dns.SupportsBothTransports => not covered
@@ -1010,8 +1014,8 @@ within the limits and meets the rules, is refused. -/
     -- engines/dns/src/tick.rs:udp_route: takes the driver's (id, port) draw when usable and free;
     -- net supplies it from cx.rand_u32().
   Dns.UnsupportedQuestionError => not covered
-    -- engines/dns/src/message.rs:immediate_error: opcode != 0 => NOTIMP (4); reached through
-    -- server_action from tests only.
+    -- engines/dns/src/responder/resolve.rs:answer: OPCODE other than 0 gets NOTIMP; no theorem
+    -- yet.
   -- Rules no Rust in the SDK implements (finding): no zone loading or answering, no RR,
   -- negative or failure cache, no forwarder, no responder that writes records, AA, AD,
   -- CD or TC. What is absent, per row.
@@ -1019,14 +1023,15 @@ within the limits and meets the rules, is refused. -/
     -- no zone loader (Input::ReplaceZones unlanded, engines/dns/src/zones.rs:9); codec a6_byte
     -- only checks byte > 128, not pad bits.
   Dns.AaOnlyForServedZones => not covered
-    -- no code sets AA; net/src/socket/dns.rs drops EngineOutput::Respond.
+    -- engines/dns/src/responder: AA is set for the question's zone; no theorem yet.
   Dns.AdCdDisregarded => not covered
     -- no code reads AD or CD (engines/dns/src/message.rs flag readers cover QR, AA, TC, opcode,
     -- RCODE).
   Dns.AdResponseRule => not covered
     -- no code sets AD.
   Dns.AdditionalAddresses => not covered
-    -- Origin::Query carries only an RCODE; no glue added.
+    -- engines/dns/src/responder/resolve.rs:additional adds A and AAAA of NS, MX and SRV targets;
+    -- no theorem yet.
   Dns.AnswerRRSetsComplete => not covered
     -- no server builds an answer section.
   Dns.BinaryLabelLoadPolicy => not covered
@@ -1109,8 +1114,7 @@ within the limits and meets the rules, is refused. -/
   Dns.ServerFailureCacheUpdate => not covered
     -- no FailureEntry table in engines/dns/src.
   Dns.ServerResponseRules => not covered
-    -- nothing sets AD; the server answers held questions with REFUSED and no data (server.rs
-    -- answer_row); net discards EngineOutput::Respond.
+    -- engines/dns/src/responder: AD and RA stay clear, CD is copied; no theorem yet.
   Dns.SoaMnameRule => not covered
     -- zones.rs zone_fields_ok only checks primary != origin, never reads the origin SOA MNAME;
     -- test-only.
@@ -1123,9 +1127,10 @@ within the limits and meets the rules, is refused. -/
   Dns.TargetsNotAliases => not covered
     -- no NS/PTR/MX-not-CNAME check.
   Dns.TcpTruncation => not covered
-    -- no truncation decision; server emits REFUSED with no records.
+    -- engines/dns/src/responder/write.rs:finish truncates to the TCP message limit; no theorem
+    -- yet.
   Dns.TerminalAnswer => not covered
-    -- no answer section is built (server.rs answer_row REFUSED).
+    -- engines/dns/src/responder/resolve.rs builds answer sections; no theorem yet.
   Dns.Truncates => not covered
     -- no code builds a sent message from a full one; TC only read.
   Dns.Truncation => not covered

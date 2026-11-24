@@ -46,7 +46,6 @@ fn sole_send<const S: usize, const A: usize>(p: &Pending<S, A>, route: &Route) -
 }
 
 impl<
-    B,
     const L: usize,
     const S: usize,
     const A: usize,
@@ -54,7 +53,7 @@ impl<
     const Q: usize,
     const P: usize,
     const X: usize,
-> Dns<B, L, S, A, C, Q, P, X>
+> Dns<L, S, A, C, Q, P, X>
 {
     /// The newest remembered RTT for `local`'s address and `remote`.
     fn remembered(&self, local: &Endpoint, remote: &Endpoint) -> Option<u64> {

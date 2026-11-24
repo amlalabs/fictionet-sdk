@@ -5,15 +5,15 @@ public import FictionetCore.Groups.queue_Queue
 public import FictionetEngineDns.Groups.Connection
 public import FictionetEngineDns.Groups.Open
 public import FictionetEngineDns.Groups.Config
-public import FictionetEngineDns.Groups.Asked
 public import FictionetEngineDns.Groups.Queued
 public import FictionetEngineDns.Groups.Attempt
 public import FictionetEngineDns.Groups.Rtt
 public import FictionetEngineDns.Groups.slots_Slots
 public import FictionetEngineDns.Groups.table_remove_loop
+public import FictionetEngineDns.Groups.Dns_enqueue
+public import FictionetEngineDns.Groups.lookup_first_next_loop
 public import FictionetEngineDns.Groups.tick_Dns_expire
 public import FictionetEngineDns.Groups.table_Expired
-public import FictionetEngineDns.Groups.Dns_has_connection
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,18 +31,17 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
-/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::advance]: loop 0:
+/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::advance]: loop 0:
     Source: 'engines/dns/src/tick.rs' -/
 @[rust_loop]
 def tick.Dns.advance_loop
-  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
-  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
+  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
+  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
   («at» : Std.Usize) :
   Result (Std.U64 × Std.Usize × Std.Usize × Std.U64 × (Option (Std.U16 ×
-    Std.U16)) × (Option Std.U64) × (fictionet_core.queue.Queue (Queued B) Q)
-    × (fictionet_core.queue.Queue (Asked B) Q) × Std.U64 × (Config P X) ×
-    (Array (Pending S A) L) × (Array Std.U16 L) × Std.Usize × (slots.Slots
-    Rtt 1024#usize) × (Array Connection C) × (Array Open C))
+    Std.U16)) × (Option Std.U64) × (fictionet_core.queue.Queue Queued Q) ×
+    (Config P X) × (Array (Pending S A) L) × (Array Std.U16 L) × Std.Usize
+    × (slots.Slots Rtt 1024#usize) × (Array Connection C) × (Array Open C))
   := do
   if «at» < self.lookups.count
   then
@@ -54,41 +53,50 @@ def tick.Dns.advance_loop
   else
     ok (self.now, self.connection_count, self.opening_count,
       self.client_credits, self.draw, self.server_idle, self.output,
-      self.asked, self.next_handle, self.config, self.lookups.rows,
-      self.lookups.order, self.lookups.count, self.rtts, self.connections,
-      self.opening)
+      self.config, self.lookups.rows, self.lookups.order, self.lookups.count,
+      self.rtts, self.connections, self.opening)
 partial_fixpoint
 
-/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::advance]:
+/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::advance]:
     Source: 'engines/dns/src/tick.rs' -/
 def tick.Dns.advance
-  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
-  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
+  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
+  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
   (elapsed : Std.U64) :
-  Result (Dns B L S A C Q P X)
+  Result (Dns L S A C Q P X)
   := do
   let i ← self.now + elapsed
-  let (i1, i2, i3, i4, o, o1, q, q1, i5, c, a, a1, i6, s, a2, a3) ←
+  let (i1, i2, i3, i4, o, o1, q, c, a, a1, i5, s, a2, a3) ←
     tick.Dns.advance_loop { self with now := i } 0#usize
-  let (i7, a4) ←
+  let (i6, a4) ←
     table.remove Open.Insts.CoreMarkerCopy
       table.Expired.Insts.Fictionet_engine_dnsTableTestOpen a3 i3 i1
-  server.Dns.expire_asked
+  ok
     {
       now := i1,
       connection_count := i2,
-      opening_count := i7,
+      opening_count := i6,
       client_credits := i4,
       draw := o,
       server_idle := o1,
       output := q,
-      asked := q1,
-      next_handle := i5,
       config := c,
-      lookups := { rows := a, order := a1, count := i6 },
+      lookups := { rows := a, order := a1, count := i5 },
       rtts := s,
       connections := a2,
       opening := a4
     }
+
+/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::tick]:
+    Source: 'engines/dns/src/tick.rs' -/
+def tick.Dns.tick
+  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
+  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
+  (elapsed : Std.U64) :
+  Result (Dns L S A C Q P X)
+  := do
+  let self1 ← tick.Dns.advance self elapsed
+  let self2 ← tick.Dns.service self1
+  tick.Dns.close_idle self2
 
 end fictionet_engine_dns

@@ -1,6 +1,6 @@
 //! `Transition.tick`: time moves on, expired work finishes, every due
-//! lookup is serviced once (`Service`), every held question is answered
-//! (`AnswerAll`), and idle connections close (`closeIdle`).
+//! lookup is serviced once (`Service`), and idle connections close
+//! (`closeIdle`).
 //!
 //! Lookups are visited by list position `at`; their rows live in slot
 //! `self.lookups.slot(at)`.
@@ -9,7 +9,6 @@ use crate::table::{self, ClientTo, Expired, KeyIs, OpeningTo, PortTaken};
 use crate::{Attempt, Config, Dns, Endpoint, Failure, Open, Pending, Queued, Route, lookup};
 
 impl<
-    B,
     const L: usize,
     const S: usize,
     const A: usize,
@@ -17,20 +16,18 @@ impl<
     const Q: usize,
     const P: usize,
     const X: usize,
-> Dns<B, L, S, A, C, Q, P, X>
+> Dns<L, S, A, C, Q, P, X>
 {
     /// `Transition.tick`, for an elapsed time that keeps the clock below
     /// `CLOCK_LIMIT` (`Input::Tick` checks it).
     pub(crate) fn tick(&mut self, elapsed: u64) {
         self.advance(elapsed);
         self.service();
-        self.answer_all();
         self.close_idle();
     }
 
     /// `advance`: move the clock, finish every lookup past its deadline or
-    /// out of work, in order, drop the opens past their deadline, and
-    /// expire the held questions past theirs (`expireAsked`).
+    /// out of work, in order, drop the opens past their deadline.
     fn advance(&mut self, elapsed: u64) {
         self.now += elapsed;
         let mut at = 0;
@@ -42,7 +39,6 @@ impl<
         }
         self.opening_count =
             table::remove(&mut self.opening, self.opening_count, &Expired(self.now));
-        self.expire_asked();
     }
 
     /// Finish the lookup at position `at` when its deadline has passed

@@ -5,7 +5,6 @@ public import FictionetEngineDns.Groups.Endpoint
 public import FictionetEngineDns.Groups.Route
 public import FictionetEngineDns.Groups.names_Name
 public import FictionetEngineDns.Groups.Failure
-public import FictionetEngineDns.Groups.Origin
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,11 +26,10 @@ namespace fictionet_engine_dns
     Source: 'engines/dns/src/lib.rs'
     Visibility: public -/
 @[discriminant isize]
-inductive Output (B : Type _) where
-| Query : Route → Std.U16 → Question → Option Std.U16 → Output B
-| Connect : Endpoint → Endpoint → Output B
-| Close : Std.U64 → Output B
-| Failed : Std.U64 → Failure → Output B
-| Respond : Route → Origin B → Output B
+inductive Output where
+| Query : Route → Std.U16 → Question → Option Std.U16 → Output
+| Connect : Endpoint → Endpoint → Output
+| Close : Std.U64 → Output
+| Failed : Std.U64 → Failure → Output
 
 end fictionet_engine_dns

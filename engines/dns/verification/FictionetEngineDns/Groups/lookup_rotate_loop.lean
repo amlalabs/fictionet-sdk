@@ -133,14 +133,14 @@ def lookup.record
         next := i2, remaining := i3, middle_size_tried := b, preferred := none
     }
 
-/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::send]:
+/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::send]:
     Source: 'engines/dns/src/tick.rs' -/
 def tick.Dns.send
-  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
-  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
+  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
+  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
   (slot : Std.Usize) (server : Std.Usize) (route : Route) (id : Std.U16)
   (delay : Std.U64) (all_in : Bool) :
-  Result (Dns B L S A C Q P X)
+  Result (Dns L S A C Q P X)
   := do
   if slot < L
   then

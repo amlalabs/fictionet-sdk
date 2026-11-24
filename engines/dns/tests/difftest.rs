@@ -1,23 +1,15 @@
 //! Reference vectors exercised through the public endpoint interface.
 
 use fictionet_engine_dns::{
-    Address, Config, Connection, Dns, EdnsMode, Endpoint, Failure, Input, Lookup, Name, Origin,
-    Output, Question, Route, message::Octets,
+    Address, Config, Connection, Dns, EdnsMode, Endpoint, Failure, Input, Lookup, Name, Output,
+    Question, Route,
 };
 use hickory_proto::{
     rr::{Name as ReferenceName, domain::Label},
     serialize::binary::{BinDecodable, BinDecoder},
 };
 
-struct Received(Vec<u8>);
-
-impl Octets for Received {
-    fn octets(&self) -> &[u8] {
-        &self.0
-    }
-}
-
-type Engine = Dns<Received, 8, 2, 8, 64, 64, 1, 2>;
+type Engine = Dns<8, 2, 8, 64, 64, 1, 2>;
 
 fn endpoint(last: u8, port: u16) -> Endpoint {
     let mut addr = [0; 16];
@@ -44,15 +36,11 @@ fn engine() -> Engine {
         source_count: 1,
         excluded: [40000, 40001],
         excluded_count: 2,
-        listeners: [endpoint(1, 53)],
-        listener_count: 1,
         unicast: [Address {
             addr: endpoint(1, 53).addr,
             wide: false,
         }],
         unicast_count: 1,
-        server_hold_ms: 5000,
-        held_max: 8,
     })
     .expect("configuration fits the tables")
 }
@@ -432,121 +420,4 @@ fn connection_loss_never_sends_on_closed_connection() {
         engine.step(Input::Drain),
         Some(Output::Connect { .. })
     ));
-}
-
-fn malformed(engine: &mut Engine, route: Route, qr: bool, opt_present: bool) {
-    let mut bytes = vec![0; 12];
-    bytes[2] = if qr { 0x80 } else { 0 };
-    bytes[5] = 1; // One question is declared but missing.
-    engine.step(Input::Malformed {
-        route,
-        octets: Received(bytes),
-        opt_present,
-    });
-}
-
-fn listener_route() -> Route {
-    Route::Udp {
-        local: endpoint(1, 53),
-        remote: endpoint(100, 42000),
-    }
-}
-
-#[test]
-fn malformed_query_on_listener_requests_formerr() {
-    // RFC 1035 section 4.1.1 and RFC 6891 section 7: FORMERR plan, retaining OPT presence.
-    for opt in [false, true] {
-        let mut engine = engine();
-        malformed(&mut engine, listener_route(), false, opt);
-        match engine.step(Input::Drain) {
-            Some(Output::Respond {
-                route,
-                origin: Origin::Malformed { opt_present, .. },
-            }) => {
-                assert!(route.same(&listener_route()));
-                assert_eq!(opt_present, opt);
-            }
-            _ => panic!("expected malformed response plan"),
-        }
-    }
-}
-
-#[test]
-fn malformed_response_on_listener_is_ignored() {
-    // RFC 1035 section 4.1.1: QR distinguishes responses from queries.
-    let mut engine = engine();
-    malformed(&mut engine, listener_route(), true, false);
-    assert!(engine.step(Input::Drain).is_none());
-}
-
-#[test]
-fn malformed_query_outside_listener_is_ignored() {
-    // RFC 1035 section 4.2: only bound server routes receive queries.
-    let mut engine = engine();
-    malformed(
-        &mut engine,
-        Route::Udp {
-            local: endpoint(1, 5300),
-            remote: endpoint(100, 42000),
-        },
-        false,
-        false,
-    );
-    assert!(engine.step(Input::Drain).is_none());
-}
-
-#[test]
-fn malformed_query_without_header_is_ignored() {
-    // RFC 1035 section 4.1.1: a response needs a recoverable query header.
-    let mut engine = engine();
-    engine.step(Input::Malformed {
-        route: listener_route(),
-        octets: Received(vec![0; 11]),
-        opt_present: false,
-    });
-    assert!(engine.step(Input::Drain).is_none());
-}
-
-#[test]
-fn malformed_query_on_server_tcp_connection_requests_formerr() {
-    // RFC 7766 section 5 and RFC 1035 section 4.1.1: DNS errors work over TCP as over UDP.
-    let mut engine = engine();
-    engine.step(Input::Established(Connection {
-        key: 7,
-        local: endpoint(1, 53),
-        remote: endpoint(100, 42000),
-        client: false,
-        activity: 0,
-    }));
-    malformed(&mut engine, Route::Tcp { key: 7 }, false, false);
-    assert!(matches!(
-        engine.step(Input::Drain),
-        Some(Output::Respond {
-            route: Route::Tcp { key: 7 },
-            origin: Origin::Malformed { .. }
-        })
-    ));
-}
-
-#[test]
-fn malformed_query_on_closed_tcp_connection_is_ignored() {
-    // RFC 7766 section 6.2.1: a closed connection cannot carry a response.
-    let mut engine = engine();
-    malformed(&mut engine, Route::Tcp { key: 7 }, false, false);
-    assert!(engine.step(Input::Drain).is_none());
-}
-
-#[test]
-fn unknown_answer_handle_preserves_pending_lookup() {
-    // RFC 1034 section 4.3.2; public Answer handles name held server questions only.
-    let mut engine = engine();
-    engine.step(Input::Lookup(lookup(1, ordinary_name())));
-    let retained = engine.retained();
-    engine.step(Input::Answer { handle: 1 });
-    engine.step(Input::Answer { handle: u64::MAX });
-    assert_eq!(engine.lookups(), 1);
-    assert_eq!(engine.retained(), retained);
-    assert!(engine.step(Input::Drain).is_none());
-    draw(&mut engine, 1, 41000, 0);
-    query(&mut engine);
 }

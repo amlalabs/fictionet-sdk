@@ -9,7 +9,6 @@ public import FictionetEngineDns.Groups.Connection
 public import FictionetEngineDns.Groups.Open
 public import FictionetEngineDns.Groups.table_Test
 public import FictionetEngineDns.Groups.table_any_loop
-public import FictionetEngineDns.Groups.Asked
 public import FictionetEngineDns.Groups.Queued
 public import FictionetEngineDns.Groups.Attempt
 public import FictionetEngineDns.Groups.Rtt
@@ -49,12 +48,12 @@ def table.ClientTo.Insts.Fictionet_engine_dnsTableTestConnection.test
   then Endpoint.same row.remote self
   else ok false
 
-/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::tcp_connection]: loop 0:
+/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::tcp_connection]: loop 0:
     Source: 'engines/dns/src/tick.rs' -/
 @[rust_loop]
 def tick.Dns.tcp_connection_loop
-  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
-  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
+  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
+  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
   (id : Std.U16) (remote : Endpoint) («at» : Std.Usize) :
   Result (Option Std.U64)
   := do
@@ -83,35 +82,32 @@ def tick.Dns.tcp_connection_loop
   else ok none
 partial_fixpoint
 
-/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::tcp_connection]:
+/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::tcp_connection]:
     Source: 'engines/dns/src/tick.rs' -/
 @[reducible]
 def tick.Dns.tcp_connection
-  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
-  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
+  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
+  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
   (remote : Endpoint) (id : Std.U16) :
   Result (Option Std.U64)
   := do
   tick.Dns.tcp_connection_loop self id remote 0#usize
 
-/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::tcp_route]: loop 0:
+/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::tcp_route]: loop 0:
     Source: 'engines/dns/src/tick.rs' -/
 @[rust_loop]
 def tick.Dns.tcp_route_loop
-  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
-  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (i : Std.U64)
-  (i1 : Std.Usize) (i2 : Std.Usize) (i3 : Std.U64)
-  (o : Option (Std.U16 × Std.U16)) (o1 : Option Std.U64)
-  (q : fictionet_core.queue.Queue (Queued B) Q)
-  (q1 : fictionet_core.queue.Queue (Asked B) Q) (i4 : Std.U64) (i5 : Std.U32)
-  (i6 : Std.U64) (i7 : Std.U32) (i8 : Std.U16) (i9 : Std.U32) (i10 : Std.U32)
-  (retry : Std.U32) (i11 : Std.U64) (i12 : Std.U64) (a : Array Endpoint P)
-  (i13 : Std.Usize) (a1 : Array Std.U16 X) (i14 : Std.Usize)
-  (a2 : Array Endpoint P) (i15 : Std.Usize) (a3 : Array Address P)
-  (i16 : Std.Usize) (i17 : Std.U64) (i18 : Std.U32)
-  (a4 : Array (Pending S A) L) (a5 : Array Std.U16 L) (i19 : Std.Usize)
-  (s : slots.Slots Rtt 1024#usize) (a6 : Array Connection C)
-  (a7 : Array Open C) (slot : Std.Usize) (all_in : Bool) (id : Std.U16)
+  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
+  Std.Usize} {P : Std.Usize} {X : Std.Usize} (i : Std.U64) (i1 : Std.Usize)
+  (i2 : Std.Usize) (i3 : Std.U64) (o : Option (Std.U16 × Std.U16))
+  (o1 : Option Std.U64) (q : fictionet_core.queue.Queue Queued Q)
+  (i4 : Std.U32) (i5 : Std.U64) (i6 : Std.U32) (i7 : Std.U16) (i8 : Std.U32)
+  (i9 : Std.U32) (retry : Std.U32) (i10 : Std.U64) (i11 : Std.U64)
+  (a : Array Endpoint P) (i12 : Std.Usize) (a1 : Array Std.U16 X)
+  (i13 : Std.Usize) (a2 : Array Address P) (i14 : Std.Usize)
+  (a3 : Array (Pending S A) L) (a4 : Array Std.U16 L) (i15 : Std.Usize)
+  (s : slots.Slots Rtt 1024#usize) (a5 : Array Connection C)
+  (a6 : Array Open C) (slot : Std.Usize) (all_in : Bool) (id : Std.U16)
   (retry1 : Std.U32) (count : Std.Usize) (server : Std.Usize) :
   Result (Option (Std.Usize × Std.U64))
   := do
@@ -119,7 +115,7 @@ def tick.Dns.tcp_route_loop
   then
     if server < S
     then
-      let p ← Array.index_usize a4 slot
+      let p ← Array.index_usize a3 slot
       let b ← lookup.is_next p server retry1 all_in
       if b
       then
@@ -134,76 +130,69 @@ def tick.Dns.tcp_route_loop
               draw := o,
               server_idle := o1,
               output := q,
-              asked := q1,
-              next_handle := i4,
               config :=
                 {
-                  work_limit := i5,
-                  max_retained := i6,
-                  max_lookups := i7,
-                  udp_receive := i8,
-                  udp_minimum := i9,
-                  no_history := i10,
+                  work_limit := i4,
+                  max_retained := i5,
+                  max_lookups := i6,
+                  udp_receive := i7,
+                  udp_minimum := i8,
+                  no_history := i9,
                   retry_limit := retry,
-                  tcp_wait := i11,
-                  server_idle := i12,
+                  tcp_wait := i10,
+                  server_idle := i11,
                   sources := a,
-                  source_count := i13,
+                  source_count := i12,
                   excluded := a1,
-                  excluded_count := i14,
-                  listeners := a2,
-                  listener_count := i15,
-                  unicast := a3,
-                  unicast_count := i16,
-                  server_hold_ms := i17,
-                  held_max := i18
+                  excluded_count := i13,
+                  unicast := a2,
+                  unicast_count := i14
                 },
-              lookups := { rows := a4, order := a5, count := i19 },
+              lookups := { rows := a3, order := a4, count := i15 },
               rtts := s,
-              connections := a6,
-              opening := a7
+              connections := a5,
+              opening := a6
             } e id
         match o2 with
         | none =>
           let server1 ← server + 1#usize
-          tick.Dns.tcp_route_loop i i1 i2 i3 o o1 q q1 i4 i5 i6 i7 i8 i9 i10
-            retry i11 i12 a i13 a1 i14 a2 i15 a3 i16 i17 i18 a4 a5 i19 s a6 a7
-            slot all_in id retry1 count server1
+          tick.Dns.tcp_route_loop i i1 i2 i3 o o1 q i4 i5 i6 i7 i8 i9 retry i10
+            i11 a i12 a1 i13 a2 i14 a3 a4 i15 s a5 a6 slot all_in id retry1
+            count server1
         | some key => ok (some (server, key))
       else
         let server1 ← server + 1#usize
-        tick.Dns.tcp_route_loop i i1 i2 i3 o o1 q q1 i4 i5 i6 i7 i8 i9 i10
-          retry i11 i12 a i13 a1 i14 a2 i15 a3 i16 i17 i18 a4 a5 i19 s a6 a7
-          slot all_in id retry1 count server1
+        tick.Dns.tcp_route_loop i i1 i2 i3 o o1 q i4 i5 i6 i7 i8 i9 retry i10
+          i11 a i12 a1 i13 a2 i14 a3 a4 i15 s a5 a6 slot all_in id retry1 count
+          server1
     else
       let server1 ← server + 1#usize
-      tick.Dns.tcp_route_loop i i1 i2 i3 o o1 q q1 i4 i5 i6 i7 i8 i9 i10 retry
-        i11 i12 a i13 a1 i14 a2 i15 a3 i16 i17 i18 a4 a5 i19 s a6 a7 slot
-        all_in id retry1 count server1
+      tick.Dns.tcp_route_loop i i1 i2 i3 o o1 q i4 i5 i6 i7 i8 i9 retry i10 i11
+        a i12 a1 i13 a2 i14 a3 a4 i15 s a5 a6 slot all_in id retry1 count
+        server1
   else ok none
 partial_fixpoint
 
-/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::tcp_route]:
+/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::tcp_route]:
     Source: 'engines/dns/src/tick.rs' -/
 def tick.Dns.tcp_route
-  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
-  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
+  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
+  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
   (slot : Std.Usize) (all_in : Bool) (id : Std.U16) :
   Result (Option (Std.Usize × Std.U64))
   := do
   let p ← Array.index_usize self.lookups.rows slot
   let count ← lookup.server_count p.request
   tick.Dns.tcp_route_loop self.now self.connection_count self.opening_count
-    self.client_credits self.draw self.server_idle self.output self.asked
-    self.next_handle self.config.work_limit self.config.max_retained
-    self.config.max_lookups self.config.udp_receive self.config.udp_minimum
-    self.config.no_history self.config.retry_limit self.config.tcp_wait
-    self.config.server_idle self.config.sources self.config.source_count
-    self.config.excluded self.config.excluded_count self.config.listeners
-    self.config.listener_count self.config.unicast self.config.unicast_count
-    self.config.server_hold_ms self.config.held_max self.lookups.rows
-    self.lookups.order self.lookups.count self.rtts self.connections
-    self.opening slot all_in id self.config.retry_limit count 0#usize
+    self.client_credits self.draw self.server_idle self.output
+    self.config.work_limit self.config.max_retained self.config.max_lookups
+    self.config.udp_receive self.config.udp_minimum self.config.no_history
+    self.config.retry_limit self.config.tcp_wait self.config.server_idle
+    self.config.sources self.config.source_count self.config.excluded
+    self.config.excluded_count self.config.unicast self.config.unicast_count
+    self.lookups.rows self.lookups.order self.lookups.count self.rtts
+    self.connections self.opening slot all_in id self.config.retry_limit count
+    0#usize
 
 /-- Trait implementation: [fictionet_engine_dns::table::{impl fictionet_engine_dns::table::Test<fictionet_engine_dns::Connection> for fictionet_engine_dns::table::ClientTo}]
     Source: 'engines/dns/src/table.rs' -/
@@ -213,7 +202,7 @@ def table.ClientTo.Insts.Fictionet_engine_dnsTableTestConnection : table.Test
   test := table.ClientTo.Insts.Fictionet_engine_dnsTableTestConnection.test
 }
 
-/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::tcp_server]: loop 0:
+/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::tcp_server]: loop 0:
     Source: 'engines/dns/src/tick.rs' -/
 @[rust_loop]
 def tick.Dns.tcp_server_loop
@@ -250,11 +239,11 @@ def tick.Dns.tcp_server_loop
   else ok false
 partial_fixpoint
 
-/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::tcp_server]:
+/-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::tcp_server]:
     Source: 'engines/dns/src/tick.rs' -/
 def tick.Dns.tcp_server
-  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
-  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
+  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
+  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
   (slot : Std.Usize) (all_in : Bool) :
   Result Bool
   := do

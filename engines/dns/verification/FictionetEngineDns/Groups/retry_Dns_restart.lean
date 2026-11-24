@@ -21,13 +21,13 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
-/-- [fictionet_engine_dns::retry::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::restart]:
+/-- [fictionet_engine_dns::retry::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::restart]:
     Source: 'engines/dns/src/retry.rs' -/
 def retry.Dns.restart
-  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
-  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
+  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
+  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
   (slot : Std.Usize) :
-  Result (Dns B L S A C Q P X)
+  Result (Dns L S A C Q P X)
   := do
   let self1 ← tick.Dns.clear_queries self slot
   let (row, index_mut_back) ← Array.index_mut_usize self1.lookups.rows slot
@@ -35,13 +35,13 @@ def retry.Dns.restart
     index_mut_back { row with attempt_count := 0#usize, next := self1.now }
   ok { self1 with lookups := { self1.lookups with rows := a } }
 
-/-- [fictionet_engine_dns::retry::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::retry_classic]:
+/-- [fictionet_engine_dns::retry::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::retry_classic]:
     Source: 'engines/dns/src/retry.rs' -/
 def retry.Dns.retry_classic
-  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
-  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
+  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
+  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
   (slot : Std.Usize) :
-  Result (Dns B L S A C Q P X)
+  Result (Dns L S A C Q P X)
   := do
   let self1 ← retry.Dns.restart self slot
   let (row, index_mut_back) ← Array.index_mut_usize self1.lookups.rows slot
@@ -51,13 +51,13 @@ def retry.Dns.retry_classic
   retry.Dns.spend { self1 with lookups := { self1.lookups with rows := a } }
     slot
 
-/-- [fictionet_engine_dns::retry::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::retry_tcp]:
+/-- [fictionet_engine_dns::retry::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::retry_tcp]:
     Source: 'engines/dns/src/retry.rs' -/
 def retry.Dns.retry_tcp
-  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
-  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
+  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
+  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
   (slot : Std.Usize) (server : Std.Usize) :
-  Result (Dns B L S A C Q P X)
+  Result (Dns L S A C Q P X)
   := do
   let self1 ← retry.Dns.restart self slot
   let (row, index_mut_back) ← Array.index_mut_usize self1.lookups.rows slot
