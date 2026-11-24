@@ -38,6 +38,6 @@ def Client.octets
   := do
   let s ←
     MemoryInst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref self.arenas.values
-  octets s span
+  span_octets s span
 
 end fictionet_engine_dhcp

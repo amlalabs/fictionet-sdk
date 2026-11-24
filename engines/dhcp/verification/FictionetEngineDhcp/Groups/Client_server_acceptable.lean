@@ -41,7 +41,7 @@ def Client.server_acceptable
     let s ←
       MemoryInst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref
         self.arenas.values
-    let s1 ← octets s servers
+    let s1 ← span_octets s servers
     contains s1 server
 
 end fictionet_engine_dhcp

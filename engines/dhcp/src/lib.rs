@@ -773,7 +773,7 @@ fn inside(values: &[u8], span: Span) -> bool {
 
 /// The octets of `span` in `values`, none when it does not lie there
 /// ([`Client::new`] refuses a configuration with such a span).
-fn octets(values: &[u8], span: Span) -> &[u8] {
+fn span_octets(values: &[u8], span: Span) -> &[u8] {
     if inside(values, span) {
         &values[span.start..span.start + span.length]
     } else {
@@ -800,7 +800,7 @@ fn listed(values: &[u8], list: &[Span], x: &[u8]) -> bool {
     let mut found = false;
     let mut i = 0;
     while i < list.len() {
-        found |= same(octets(values, list[i]), x);
+        found |= same(span_octets(values, list[i]), x);
         i += 1;
     }
     found
@@ -820,7 +820,7 @@ fn hardware(config: &ClientConfig) -> &[u8] {
 fn identifier_is(config: &ClientConfig, values: &[u8], x: &[u8]) -> bool {
     match config.client_id {
         ClientId::Absent => false,
-        ClientId::Octets(id) => same(octets(values, id), x),
+        ClientId::Octets(id) => same(span_octets(values, id), x),
         ClientId::Hardware => {
             if x.len() == 0 {
                 return false;
@@ -932,7 +932,7 @@ fn client_default(host: &HostContext, code: u8) -> Option<Value> {
 
 /// The host rows of `ClientConfig.fallback`: each code of the catalog
 /// whose Host Requirements default `host` has, when `defaults` lacks it.
-fn host_rows(defaults: &[Parameter], host: &HostContext) -> Codes {
+fn catalog_rows(defaults: &[Parameter], host: &HostContext) -> Codes {
     let mut rows = Codes::NONE;
     let mut i = 0;
     while i < CATALOG.len() {
@@ -1120,7 +1120,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
         if arenas.scratch.as_ref().len() < need.scratch_bytes {
             return None;
         }
-        let host_rows = host_rows(defaults, &config.host);
+        let host_rows = catalog_rows(defaults, &config.host);
         // Codes 28 and 1 are not in the catalog: only an explicit default
         // has them.
         let fallback_broadcast = fallback_row(defaults, 28) < defaults.len();
@@ -1278,7 +1278,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
 
     /// The octets of `span` of the values arena (none past its end).
     pub fn octets(&self, span: Span) -> &[u8] {
-        octets(self.arenas.values.as_ref(), span)
+        span_octets(self.arenas.values.as_ref(), span)
     }
 
     /// The count of fallback parameters ([`Client::fallback`]).
@@ -2075,7 +2075,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
                 listed(values, vendors, &self.arenas.scratch.as_ref()[..n])
             }
             _ => match self.config.vendor_class {
-                Some(v) => listed(values, vendors, octets(values, v)),
+                Some(v) => listed(values, vendors, span_octets(values, v)),
                 None => false,
             },
         }
@@ -2110,7 +2110,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
     fn server_acceptable(&self, server: u32) -> bool {
         match self.config.acceptable_servers {
             None => true,
-            Some(servers) => contains(octets(self.arenas.values.as_ref(), servers), server),
+            Some(servers) => contains(span_octets(self.arenas.values.as_ref(), servers), server),
         }
     }
 
@@ -2132,11 +2132,11 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
             return false;
         }
         let required = self.config.required_offer_parameters;
-        let count = octets(self.arenas.values.as_ref(), required).len();
+        let count = span_octets(self.arenas.values.as_ref(), required).len();
         let mut all = true;
         let mut i = 0;
         while i < count {
-            let code = octets(self.arenas.values.as_ref(), required)[i];
+            let code = span_octets(self.arenas.values.as_ref(), required)[i];
             if self.parameter(message, code) {
                 i += 1;
             } else {
@@ -3024,7 +3024,7 @@ fn write_client_id(
 ) -> bool {
     match cfg.client_id {
         ClientId::Absent => true,
-        ClientId::Octets(id) => match w.option(61, octets(values, id), out) {
+        ClientId::Octets(id) => match w.option(61, span_octets(values, id), out) {
             Ok(()) => true,
             Err(_) => false,
         },
@@ -3052,12 +3052,12 @@ fn write_send_tail(
     match cfg.prl {
         Some(span) => match send.prl {
             Prl::Omitted => {}
-            Prl::Configured => match w.option(55, octets(values, span), out) {
+            Prl::Configured => match w.option(55, span_octets(values, span), out) {
                 Ok(()) => {}
                 Err(_) => return false,
             },
             Prl::Filtered => {
-                if !write_filtered_prl(w, octets(values, span), out) {
+                if !write_filtered_prl(w, span_octets(values, span), out) {
                     return false;
                 }
             }
@@ -3071,7 +3071,7 @@ fn write_send_tail(
             Err(_) => return false,
         }
         match cfg.vendor_class {
-            Some(v) => match w.option(60, octets(values, v), out) {
+            Some(v) => match w.option(60, span_octets(values, v), out) {
                 Ok(()) => {}
                 Err(_) => return false,
             },

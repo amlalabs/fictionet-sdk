@@ -34,7 +34,7 @@ def listed_loop
   if i < i1
   then
     let s ← Slice.index_usize list i
-    let s1 ← octets values s
+    let s1 ← span_octets values s
     let b ← same U8.Insts.Fictionet_engine_dhcpSame s1 x
     let i2 ← i + 1#usize
     listed_loop values list x (found || b) i2

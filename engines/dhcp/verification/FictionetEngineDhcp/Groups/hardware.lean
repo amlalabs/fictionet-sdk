@@ -55,7 +55,7 @@ def identifier_is
       let b ← same U8.Insts.Fictionet_engine_dhcpSame s s1
       ok ((i1 = config.htype) && b)
   | ClientId.Octets id =>
-    let s ← octets values id
+    let s ← span_octets values id
     same U8.Insts.Fictionet_engine_dhcpSame s x
 
 end fictionet_engine_dhcp

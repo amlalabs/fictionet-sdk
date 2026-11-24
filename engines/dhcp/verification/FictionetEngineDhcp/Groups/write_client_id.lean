@@ -55,7 +55,7 @@ def write_client_id
     | core.result.Result.Ok _ => ok (true, w1, out1)
     | core.result.Result.Err _ => ok (false, w1, out1)
   | ClientId.Octets id =>
-    let s ← octets values id
+    let s ← span_octets values id
     let (r, w1, out1) ← fictionet_proto_dhcp.dhcp.Writer.option w 61#u8 s out
     match r with
     | core.result.Result.Ok _ => ok (true, w1, out1)

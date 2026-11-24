@@ -157,7 +157,7 @@ def Client.new
           if i < need.scratch_bytes
           then ok none
           else
-            let host_rows1 ← host_rows defaults config.host
+            let host_rows ← catalog_rows defaults config.host
             let i1 ← fallback_row defaults 28#u8
             let i2 := Slice.len defaults
             let fallback_mask ← first_mask defaults
@@ -197,7 +197,7 @@ def Client.new
                 offers := a,
                 outputs := q,
                 config,
-                host_rows := host_rows1,
+                host_rows,
                 fallback_broadcast := (i1 < i2),
                 fallback_mask,
                 index := i3,

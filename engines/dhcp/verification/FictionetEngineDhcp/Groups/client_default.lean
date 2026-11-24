@@ -53,10 +53,10 @@ def client_default
     else ok none
   | _ => host_requirement host code
 
-/-- [fictionet_engine_dhcp::host_rows]: loop 0:
+/-- [fictionet_engine_dhcp::catalog_rows]: loop 0:
     Source: 'engines/dhcp/src/lib.rs' -/
 @[rust_loop]
-def host_rows_loop
+def catalog_rows_loop
   (defaults : Slice Parameter) (host : HostContext) (rows : Codes)
   (i : Std.Usize) :
   Result Codes
@@ -78,15 +78,15 @@ def host_rows_loop
         | some _ => Codes.add rows code
       else ok rows
     let i4 ← i + 1#usize
-    host_rows_loop defaults host rows1 i4
+    catalog_rows_loop defaults host rows1 i4
   else ok rows
 partial_fixpoint
 
-/-- [fictionet_engine_dhcp::host_rows]:
+/-- [fictionet_engine_dhcp::catalog_rows]:
     Source: 'engines/dhcp/src/lib.rs' -/
 @[reducible]
-def host_rows
+def catalog_rows
   (defaults : Slice Parameter) (host : HostContext) : Result Codes := do
-  host_rows_loop defaults host Codes.NONE 0#usize
+  catalog_rows_loop defaults host Codes.NONE 0#usize
 
 end fictionet_engine_dhcp

@@ -53,7 +53,7 @@ def Client.vendor_recognized
     match self1.config.vendor_class with
     | none => ok (false, self1)
     | some v =>
-      let s ← octets values v
+      let s ← span_octets values v
       let b ← listed values vendors s
       ok (b, self1)
   | fictionet_proto_dhcp.dhcp.Located.At «at» n =>
@@ -78,7 +78,7 @@ def Client.vendor_recognized
     match self1.config.vendor_class with
     | none => ok (false, self1)
     | some v =>
-      let s ← octets values v
+      let s ← span_octets values v
       let b ← listed values vendors s
       ok (b, self1)
 

@@ -49,7 +49,7 @@ def Client.acceptable_loop
     let s ←
       MemoryInst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref
         self.arenas.values
-    let s1 ← octets s required
+    let s1 ← span_octets s required
     let code ← Slice.index_usize s1 i
     let (b, self1) ←
       Client.parameter coreconvertAsRefBSliceU8Inst corecloneCloneInst
@@ -93,7 +93,7 @@ def Client.acceptable
       let s ←
         MemoryInst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref
           self.arenas.values
-      let s1 ← octets s self.config.required_offer_parameters
+      let s1 ← span_octets s self.config.required_offer_parameters
       let count := Slice.len s1
       Client.acceptable_loop coreconvertAsRefBSliceU8Inst corecloneCloneInst
         MemoryInst self message self.config.required_offer_parameters count
