@@ -51,5 +51,6 @@ package layerIp where
 @[default_target] lean_lib IpLayerTxFrag
 @[default_target] lean_lib IpLayerMulticast
 @[default_target] lean_lib IpLayerExpire
+@[default_target] lean_lib IpLayerPrepare
 @[default_target] lean_lib IpLayerBuild
 @[default_target] lean_lib IpLayerTop
