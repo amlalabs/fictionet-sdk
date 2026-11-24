@@ -105,17 +105,23 @@ private theorem reasm_step_bind {α β : Type} {x : Result α} {a : α} {f : α 
     (hx : x = ok a) (hf : f a = ok y) : (x >>= f) = ok y := by
   rw [hx, bind_tc_ok, hf]
 
-/-- From `q` to `q'` the records only gained owed messages at the back, the
-paths unchanged (what reassembly expiry does to them). -/
+/-- From `q` to `q'` the records only gained owed messages at the back, each
+of at most 1280 octets, the paths unchanged (what reassembly expiry does to
+them: its Time Exceeded messages keep within the IPv6 minimum MTU, RFC 4443
+2.4 (c), and the IPv4 ones quote a header and 64 bits, RFC 792). -/
 def Grows (q q' : Whole.State) : Prop :=
-  (∃ x, q'.owed = q.owed ++ x) ∧ q'.paths = q.paths
+  (∃ x, q'.owed = q.owed ++ x ∧ ∀ f ∈ x, f.bytes.length ≤ 1280) ∧ q'.paths = q.paths
 
-theorem grows_refl (q : Whole.State) : Grows q q := ⟨⟨[], (List.append_nil _).symm⟩, rfl⟩
+theorem grows_refl (q : Whole.State) : Grows q q :=
+  ⟨⟨[], (List.append_nil _).symm, fun _ h => by cases h⟩, rfl⟩
 
 theorem grows_trans {q0 q1 q2 : Whole.State} (h1 : Grows q0 q1) (h2 : Grows q1 q2) : Grows q0 q2 := by
-  obtain ⟨⟨x1, hx1⟩, hp1⟩ := h1
-  obtain ⟨⟨x2, hx2⟩, hp2⟩ := h2
-  exact ⟨⟨x1 ++ x2, by rw [hx2, hx1, List.append_assoc]⟩, hp2.trans hp1⟩
+  obtain ⟨⟨x1, hx1, hs1⟩, hp1⟩ := h1
+  obtain ⟨⟨x2, hx2, hs2⟩, hp2⟩ := h2
+  refine ⟨⟨x1 ++ x2, by rw [hx2, hx1, List.append_assoc], fun f hf => ?_⟩, hp2.trans hp1⟩
+  rcases List.mem_append.mp hf with h | h
+  · exact hs1 f h
+  · exact hs2 f h
 
 /-! ## Single step of `Ip.expire_loop` -/
 
@@ -284,7 +290,7 @@ private theorem ip_expire_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       have hhd_pos_n : 0 < sl.head.val := by scalar_tac
       cases hv : sl.key.version with
       | V4 =>
-        obtain ⟨h1, owe, hto_ok, hstep, hinv_m, _, hnow1, hww1, hcnt_h1, hlen_h1⟩ :=
+        obtain ⟨h1, owe, hto_ok, hstep, hinv_m, _, hnow1, hww1, hcnt_h1, hlen_h1, hsz_owe⟩ :=
           v4_timed_out_spec mem c e4 e6 g4 g6 { s with host := { s.host with now := eff } } q
             hinv_eff hroom atIdx eff eff.val hat ss bs hss hbs hvl hgath hhd_pos_n hv k r_ent hmem hmatch hexp_rfc
         let q1 : Whole.State := { q with owed := q.owed ++ owe, reasm := qr' }
@@ -293,14 +299,14 @@ private theorem ip_expire_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           hww1, hcnt_h1, (by simp [hnow1]), (fun h => by cases h), (fun _ => by simp [hnow1]),
           hact_dec, hlen_h1, (fun kr hkr => (List.mem_filter.mp hkr).1),
           hscan1, Machines.Rfc.Runs.snoc (Machines.Rfc.Runs.nil (init := (· = q)) rfl) hstep,
-          (fun e he => by simp only [List.mem_singleton] at he; subst he; exact ⟨rfl, rfl, rfl, rfl, rfl⟩), ⟨⟨owe, rfl⟩, rfl⟩⟩
+          (fun e he => by simp only [List.mem_singleton] at he; subst he; exact ⟨rfl, rfl, rfl, rfl, rfl⟩), ⟨⟨owe, rfl, hsz_owe⟩, rfl⟩⟩
         refine reasm_step_bind hexp_ok ?_; simp only [↓reduceIte]
         refine reasm_step_bind hslot_ok ?_; refine reasm_step_bind hb1_ok ?_
         have hcond_t : (b1 && (sl.head > 0#usize)) = true := by simp [hb1_t, hhd_pos]
         simp only [hcond_t, ↓reduceIte, hv]
         exact reasm_step_bind hto_ok (reasm_step_bind hfree_ok rfl)
       | V6 =>
-        obtain ⟨h1, owe, hto_ok, hstep, hinv_m, hcore1, hlen_h1⟩ :=
+        obtain ⟨h1, owe, hto_ok, hstep, hinv_m, hcore1, hlen_h1, hsz_owe⟩ :=
           v6_timed_out_spec mem c e4 e6 g4 g6 { s with host := { s.host with now := eff } } q
             hinv_eff hinv6 atIdx eff rfl hat ss bs hss hbs hvl hgath hhd_pos_n hv k r_ent hmem hmatch hexp_rfc
         let q1 : Whole.State :=
@@ -311,7 +317,7 @@ private theorem ip_expire_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           hww1, hcnt_h1, (by simp [hnow1]), (fun h => by cases h), (fun _ => by simp [hnow1]),
           hact_dec, hlen_h1, (fun kr hkr => (List.mem_filter.mp hkr).1),
           hscan1, Machines.Rfc.Runs.snoc (Machines.Rfc.Runs.nil (init := (· = q)) rfl) hstep,
-          (fun e he => by simp only [List.mem_singleton] at he; subst he; exact ⟨rfl, rfl, rfl, rfl, rfl⟩), ⟨⟨owe.toList, rfl⟩, rfl⟩⟩
+          (fun e he => by simp only [List.mem_singleton] at he; subst he; exact ⟨rfl, rfl, rfl, rfl, rfl⟩), ⟨⟨owe.toList, rfl, fun f hf => hsz_owe f (by cases owe <;> simp_all)⟩, rfl⟩⟩
         refine reasm_step_bind hexp_ok ?_; simp only [↓reduceIte]
         refine reasm_step_bind hslot_ok ?_; refine reasm_step_bind hb1_ok ?_
         have hcond_t : (b1 && (sl.head > 0#usize)) = true := by simp [hb1_t, hhd_pos]
@@ -365,7 +371,7 @@ private theorem ip_expire_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           hact_dec, (by show s.host.icmp.len.val ≤ s.host.icmp.len.val + 1; omega),
           (fun kr hkr => (List.mem_filter.mp hkr).1), hscan1,
           Machines.Rfc.Runs.snoc (Machines.Rfc.Runs.nil (init := (· = q)) rfl) hstep,
-          (fun e he => by simp only [List.mem_singleton] at he; subst he; exact ⟨rfl, rfl, rfl, rfl, rfl⟩), ⟨⟨[], (List.append_nil _).symm⟩, rfl⟩⟩
+          (fun e he => by simp only [List.mem_singleton] at he; subst he; exact ⟨rfl, rfl, rfl, rfl, rfl⟩), ⟨⟨[], (List.append_nil _).symm, fun _ h => by cases h⟩, rfl⟩⟩
       | V6 =>
         have hk6 : ∃ sv dv iv, k = .v6 sv dv iv := by
           dsimp only [k]; unfold keyOf; rw [hv]; exact ⟨_, _, _, rfl⟩
@@ -376,11 +382,12 @@ private theorem ip_expire_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           hact_dec, (by show s.host.icmp.len.val ≤ s.host.icmp.len.val + 1; omega),
           (fun kr hkr => (List.mem_filter.mp hkr).1), hscan1,
           Machines.Rfc.Runs.snoc (Machines.Rfc.Runs.nil (init := (· = q)) rfl) hstep,
-          (fun e he => by simp only [List.mem_singleton] at he; subst he; exact ⟨rfl, rfl, rfl, rfl, rfl⟩), ⟨⟨[], (List.append_nil _).symm⟩, rfl⟩⟩
+          (fun e he => by simp only [List.mem_singleton] at he; subst he; exact ⟨rfl, rfl, rfl, rfl, rfl⟩), ⟨⟨[], (List.append_nil _).symm, fun _ h => by cases h⟩, rfl⟩⟩
 
 /-! ## `Ip.expire_loop`, `Ip.expire`, and `Ip.prepare` -/
 
-private theorem runs_append {α β : Type} {S : α → β → α → Prop} {q0 q1 q2 : α} {es1 es2 : List β}
+/-- A run from `q0` to `q1` followed by a run from `q1` is a run from `q0`. -/
+theorem runs_append {α β : Type} {S : α → β → α → Prop} {q0 q1 q2 : α} {es1 es2 : List β}
     (h1 : Machines.Rfc.Runs (· = q0) S es1 q1) (h2 : Machines.Rfc.Runs (· = q1) S es2 q2) :
     Machines.Rfc.Runs (· = q0) S (es1 ++ es2) q2 := by
   induction h2 with
