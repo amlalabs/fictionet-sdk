@@ -1515,7 +1515,8 @@ theorem reasm_new_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       ∃ r, reasm.Reassembly.new mem octets slots layout = ok r ∧
         ReasmInv mem cfg r [] ∧
         r.count = layout.slots ∧
-        r.data_max = layout.data_max := by
+        r.data_max = layout.data_max ∧
+        r.holding = layout.slots := by
   intro cfg
   obtain ⟨ss0, hss0, hss0_len⟩ := hs_cap
   obtain ⟨bs0, hbs0, hbs0_len⟩ := hb_cap
@@ -1573,7 +1574,7 @@ theorem reasm_new_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       have hfi : s1.val[i]'(by show i < s1.length; omega) = reasm.FREE := hfree_at i _
       rw [hfi, hfree_phase] at hact
       cases hact
-  refine ⟨r, ?_, ?_, rfl, rfl⟩
+  refine ⟨r, ?_, ?_, rfl, rfl, rfl⟩
   · unfold reasm.Reassembly.new
     rw [hloop, hmutS, bind_ok]
     show (Std.bind (core.slice.Slice.fill reasm.Slot.Insts.CoreCloneClone ss0 reasm.FREE) _) = _

@@ -282,8 +282,10 @@ pub struct Host<M: Memory> {
     pub routes4: M::Routes4,
     /// Static IPv6 CIDR routes, first `routes6_len` (cold tail).
     pub routes6: M::Routes6,
-    /// Whether `Ip::want` was called after `Sending::Later` (cold tail).
-    pub want_wake: bool,
+    /// Deadline scheduled after `Ip::want` on `Sending::Later` (`u64::MAX` when
+    /// idle, `0` when freshly armed by `want`, `1..u64::MAX` while pending)
+    /// (cold tail).
+    pub want_wake: u64,
     /// Active RFC 1122 section 3.2.2.2 IPv4 Redirect cache entry (cold tail;
     /// `redirect4_set == false` means empty).
     pub redirect4_src: u32,
@@ -338,7 +340,7 @@ impl<M: Memory> Host<M> {
             last6_until: u64::MAX,
             routes4: rt4,
             routes6: rt6,
-            want_wake: false,
+            want_wake: u64::MAX,
             limit4: Limit::new(),
             redirect4_src: 0,
             redirect4_dst: 0,
@@ -1214,7 +1216,10 @@ impl<M: Memory> Ip<M> {
         groups4: &[u32],
         groups6: &[u128],
     ) -> Option<Self> {
-        if (config.hop_limit == 0) | (config.reassembly_timeout_ms == 0) {
+        if (config.hop_limit == 0)
+            | (config.reassembly_timeout_ms == 0)
+            | (config.reassembly_timeout_ms > u64::MAX / 2)
+        {
             return None;
         }
         let min_mtu = if addrs6.is_empty() { 576 } else { v6::MTU_MIN };
@@ -1413,14 +1418,27 @@ impl<M: Memory> Layer for Ip<M> {
 
     fn want(&mut self, _now: u64, request: &Send) {
         if matches!(self.host.header_for(request), Sending::Later) {
-            self.host.want_wake = true;
+            self.host.want_wake = 0;
         }
     }
 
     #[inline]
     fn prepare(&mut self, now: u64) -> Option<Header<Frame<u32>>> {
-        if self.host.want_wake {
-            self.host.want_wake = false;
+        if self.host.want_wake != u64::MAX {
+            let eff = if now > self.host.now {
+                now
+            } else {
+                self.host.now
+            };
+            if self.host.want_wake == 0 {
+                self.host.want_wake = if eff < u64::MAX - 1 {
+                    eff + 1
+                } else {
+                    u64::MAX - 1
+                };
+            } else if self.host.want_wake <= eff {
+                self.host.want_wake = u64::MAX;
+            }
         }
         if (self.host.routes4_len | self.host.routes6_len) != 0 {
             self.host.set_now(now);
@@ -1495,10 +1513,15 @@ impl<M: Memory> Layer for Ip<M> {
 
     #[inline]
     fn wake(&self) -> u64 {
-        if (self.host.icmp.len > 0) | self.host.want_wake {
+        if self.host.icmp.len > 0 {
             return 0;
         }
-        self.reasm.wake()
+        let rw = self.reasm.wake();
+        if self.host.want_wake < rw {
+            self.host.want_wake
+        } else {
+            rw
+        }
     }
 }
 

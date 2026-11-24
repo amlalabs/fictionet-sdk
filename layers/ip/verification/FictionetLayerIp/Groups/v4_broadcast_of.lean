@@ -94,9 +94,9 @@ def v4.Host.addressed4_loop
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes) (p1 : (Std.U32 × Std.U32)) (i4 : Std.Usize)
   (i5 : Std.Usize) (i6 : Std.U64) (i7 : Std.U64) (i8 : Std.U64)
-  (t3 : Clause0_Routes4) (t4 : Clause0_Routes6) (b : Bool) (i9 : Std.U32)
-  (i10 : Std.U32) (i11 : Std.U8) (b1 : Bool) (i12 : Std.U32) (i13 : Std.Usize)
-  (i14 : Std.Usize) (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
+  (t3 : Clause0_Routes4) (t4 : Clause0_Routes6) (i9 : Std.U64) (i10 : Std.U32)
+  (i11 : Std.U32) (i12 : Std.U8) (b : Bool) (i13 : Std.U32) (i14 : Std.Usize)
+  (i15 : Std.Usize) (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
   (source : Std.U32) (destination : Std.U32)
   (link : fictionet_interface_packets.LinkCast) (cast : v4.Cast4)
   (addresses : Slice Cidr4) («at» : Std.Usize) :
@@ -111,47 +111,47 @@ def v4.Host.addressed4_loop
       let cast1 ← v4.classify4 cast cidr destination
       let at1 ← «at» + 1#usize
       v4.Host.addressed4_loop memoryMemoryInst c t i t1 i1 p t2 i2 l l1 i3 p1
-        i4 i5 i6 i7 i8 t3 t4 b i9 i10 i11 b1 i12 i13 i14 a a1 source
+        i4 i5 i6 i7 i8 t3 t4 i9 i10 i11 i12 b i13 i14 i15 a a1 source
         destination link cast1 addresses at1
-    | some b2 =>
-      if b2 = source
+    | some b1 =>
+      if b1 = source
       then ok v4.Cast4.Not
       else
         let cast1 ← v4.classify4 cast cidr destination
         let at1 ← «at» + 1#usize
         v4.Host.addressed4_loop memoryMemoryInst c t i t1 i1 p t2 i2 l l1 i3 p1
-          i4 i5 i6 i7 i8 t3 t4 b i9 i10 i11 b1 i12 i13 i14 a a1 source
+          i4 i5 i6 i7 i8 t3 t4 i9 i10 i11 i12 b i13 i14 i15 a a1 source
           destination link cast1 addresses at1
   else
-    let b2 ←
+    let b1 ←
       match cast with
       | v4.Cast4.Ours => ok true
       | v4.Cast4.Broadcast => ok false
       | v4.Cast4.Multicast => ok false
       | v4.Cast4.Not => ok false
-    if b2
+    if b1
     then
-      let b3 ←
+      let b2 ←
         match link with
         | fictionet_interface_packets.LinkCast.Unicast => ok false
         | fictionet_interface_packets.LinkCast.Multicast => ok false
         | fictionet_interface_packets.LinkCast.Broadcast => ok true
-      if b3
+      if b2
       then ok v4.Cast4.Not
       else ok v4.Cast4.Ours
     else
-      let b3 ←
+      let b2 ←
         match cast with
         | v4.Cast4.Ours => ok false
         | v4.Cast4.Broadcast => ok false
         | v4.Cast4.Multicast => ok false
         | v4.Cast4.Not => ok true
-      if b3
+      if b2
       then
-        let i15 ← destination >>> 28#i32
-        if i15 = 14#u32
+        let i16 ← destination >>> 28#i32
+        if i16 = 14#u32
         then
-          let b4 ←
+          let b3 ←
             Host.has_group4 memoryMemoryInst
               {
                 config := c,
@@ -173,39 +173,39 @@ def v4.Host.addressed4_loop
                 last6_until := i8,
                 routes4 := t3,
                 routes6 := t4,
-                want_wake := b,
-                redirect4_src := i9,
-                redirect4_dst := i10,
-                redirect4_tos := i11,
-                redirect4_set := b1,
-                redirect4_gw := i12,
-                groups4_len := i13,
-                groups6_len := i14,
+                want_wake := i9,
+                redirect4_src := i10,
+                redirect4_dst := i11,
+                redirect4_tos := i12,
+                redirect4_set := b,
+                redirect4_gw := i13,
+                groups4_len := i14,
+                groups6_len := i15,
                 groups4 := a,
                 groups6 := a1
               } destination
-          if b4
+          if b3
           then ok v4.Cast4.Multicast
           else
-            let b5 ←
+            let b4 ←
               match cast with
               | v4.Cast4.Ours => ok false
               | v4.Cast4.Broadcast => ok false
               | v4.Cast4.Multicast => ok false
               | v4.Cast4.Not => ok true
-            if b5
+            if b4
             then
               if c.any_ip
               then
-                let b6 ←
+                let b5 ←
                   match link with
                   | fictionet_interface_packets.LinkCast.Unicast => ok false
                   | fictionet_interface_packets.LinkCast.Multicast => ok false
                   | fictionet_interface_packets.LinkCast.Broadcast => ok true
-                if b6
+                if b5
                 then ok cast
                 else
-                  let b7 ←
+                  let b6 ←
                     v4.Host.any_ip_ours4 memoryMemoryInst
                       {
                         config := c,
@@ -227,42 +227,42 @@ def v4.Host.addressed4_loop
                         last6_until := i8,
                         routes4 := t3,
                         routes6 := t4,
-                        want_wake := b,
-                        redirect4_src := i9,
-                        redirect4_dst := i10,
-                        redirect4_tos := i11,
-                        redirect4_set := b1,
-                        redirect4_gw := i12,
-                        groups4_len := i13,
-                        groups6_len := i14,
+                        want_wake := i9,
+                        redirect4_src := i10,
+                        redirect4_dst := i11,
+                        redirect4_tos := i12,
+                        redirect4_set := b,
+                        redirect4_gw := i13,
+                        groups4_len := i14,
+                        groups6_len := i15,
                         groups4 := a,
                         groups6 := a1
                       } destination
-                  if b7
+                  if b6
                   then ok v4.Cast4.Ours
                   else ok cast
               else ok cast
             else ok cast
         else
-          let b4 ←
+          let b3 ←
             match cast with
             | v4.Cast4.Ours => ok false
             | v4.Cast4.Broadcast => ok false
             | v4.Cast4.Multicast => ok false
             | v4.Cast4.Not => ok true
-          if b4
+          if b3
           then
             if c.any_ip
             then
-              let b5 ←
+              let b4 ←
                 match link with
                 | fictionet_interface_packets.LinkCast.Unicast => ok false
                 | fictionet_interface_packets.LinkCast.Multicast => ok false
                 | fictionet_interface_packets.LinkCast.Broadcast => ok true
-              if b5
+              if b4
               then ok cast
               else
-                let b6 ←
+                let b5 ←
                   v4.Host.any_ip_ours4 memoryMemoryInst
                     {
                       config := c,
@@ -284,42 +284,42 @@ def v4.Host.addressed4_loop
                       last6_until := i8,
                       routes4 := t3,
                       routes6 := t4,
-                      want_wake := b,
-                      redirect4_src := i9,
-                      redirect4_dst := i10,
-                      redirect4_tos := i11,
-                      redirect4_set := b1,
-                      redirect4_gw := i12,
-                      groups4_len := i13,
-                      groups6_len := i14,
+                      want_wake := i9,
+                      redirect4_src := i10,
+                      redirect4_dst := i11,
+                      redirect4_tos := i12,
+                      redirect4_set := b,
+                      redirect4_gw := i13,
+                      groups4_len := i14,
+                      groups6_len := i15,
                       groups4 := a,
                       groups6 := a1
                     } destination
-                if b6
+                if b5
                 then ok v4.Cast4.Ours
                 else ok cast
             else ok cast
           else ok cast
       else
-        let b4 ←
+        let b3 ←
           match cast with
           | v4.Cast4.Ours => ok false
           | v4.Cast4.Broadcast => ok false
           | v4.Cast4.Multicast => ok false
           | v4.Cast4.Not => ok true
-        if b4
+        if b3
         then
           if c.any_ip
           then
-            let b5 ←
+            let b4 ←
               match link with
               | fictionet_interface_packets.LinkCast.Unicast => ok false
               | fictionet_interface_packets.LinkCast.Multicast => ok false
               | fictionet_interface_packets.LinkCast.Broadcast => ok true
-            if b5
+            if b4
             then ok cast
             else
-              let b6 ←
+              let b5 ←
                 v4.Host.any_ip_ours4 memoryMemoryInst
                   {
                     config := c,
@@ -341,18 +341,18 @@ def v4.Host.addressed4_loop
                     last6_until := i8,
                     routes4 := t3,
                     routes6 := t4,
-                    want_wake := b,
-                    redirect4_src := i9,
-                    redirect4_dst := i10,
-                    redirect4_tos := i11,
-                    redirect4_set := b1,
-                    redirect4_gw := i12,
-                    groups4_len := i13,
-                    groups6_len := i14,
+                    want_wake := i9,
+                    redirect4_src := i10,
+                    redirect4_dst := i11,
+                    redirect4_tos := i12,
+                    redirect4_set := b,
+                    redirect4_gw := i13,
+                    groups4_len := i14,
+                    groups6_len := i15,
                     groups4 := a,
                     groups6 := a1
                   } destination
-              if b6
+              if b5
               then ok v4.Cast4.Ours
               else ok cast
           else ok cast

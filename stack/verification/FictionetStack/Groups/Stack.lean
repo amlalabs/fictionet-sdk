@@ -8,10 +8,18 @@ public import FictionetLayerIp.Groups.Cidr6
 public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.Host_add4
 public import FictionetLayerIp.Groups.Host_add6
+public import FictionetLayerIp.Groups.Host_has_group4
+public import FictionetLayerIp.Groups.Host_has_group6
 public import FictionetLayerIp.Groups.Ip_configured
 public import FictionetLayerIp.Groups.NO_CIDR4
 public import FictionetLayerIp.Groups.NO_CIDR6
 public import FictionetLayerIp.Groups.icmp_Message
+public import FictionetLayerIp.Groups.mld_ALL_MLDV2_ROUTERS
+public import FictionetLayerIp.Groups.mld_ALL_NODES
+public import FictionetLayerIp.Groups.multicast_IGMP_PACKET_LEN
+public import FictionetLayerIp.Groups.multicast_is_reportable_group4
+public import FictionetLayerIp.Groups.multicast_leave_group4_loop
+public import FictionetLayerIp.Groups.multicast_leave_group6_loop
 public import FictionetLayerIp.Groups.reasm_Phase
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_Reassembly_recount_loop
@@ -556,6 +564,94 @@ def Stack.sync6 (self : Stack) : Result (Bool × Stack) := do
   then ok (false, self)
   else let self1 ← Stack.configure6 self
        ok (true, self1)
+
+/-- [fictionet_stack::{fictionet_stack::Stack}::join_group4]:
+    Source: 'stack/src/lib.rs'
+    Visibility: public -/
+def Stack.join_group4
+  (self : Stack) (group : Std.U32) : Result (Bool × Stack) := do
+  let (b, h) ←
+    fictionet_layer_ip.Host.join_group4
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+      self.ip.host group
+  if b
+  then
+    let (_, h1) ←
+      fictionet_layer_ip.Host.emit_igmp_report
+        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+        h group
+    ok (true, { self with ip := { self.ip with host := h1 } })
+  else ok (false, { self with ip := { self.ip with host := h } })
+
+/-- [fictionet_stack::{fictionet_stack::Stack}::join_group6]:
+    Source: 'stack/src/lib.rs'
+    Visibility: public -/
+def Stack.join_group6
+  (self : Stack) (group : Std.U128) : Result (Bool × Stack) := do
+  let (b, h) ←
+    fictionet_layer_ip.Host.join_group6
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+      self.ip.host group
+  if b
+  then
+    let (_, h1) ←
+      fictionet_layer_ip.Host.emit_mld_report
+        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+        h group true
+    ok (true, { self with ip := { self.ip with host := h1 } })
+  else ok (false, { self with ip := { self.ip with host := h } })
+
+/-- [fictionet_stack::{fictionet_stack::Stack}::leave_group4]:
+    Source: 'stack/src/lib.rs'
+    Visibility: public -/
+def Stack.leave_group4
+  (self : Stack) (group : Std.U32) : Result (Bool × Stack) := do
+  let (b, h) ←
+    fictionet_layer_ip.Host.leave_group4
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+      self.ip.host group
+  if b
+  then
+    let (_, h1) ←
+      fictionet_layer_ip.Host.emit_igmp_leave
+        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+        h group
+    ok (true, { self with ip := { self.ip with host := h1 } })
+  else ok (false, { self with ip := { self.ip with host := h } })
+
+/-- [fictionet_stack::{fictionet_stack::Stack}::leave_group6]:
+    Source: 'stack/src/lib.rs'
+    Visibility: public -/
+def Stack.leave_group6
+  (self : Stack) (group : Std.U128) : Result (Bool × Stack) := do
+  let (b, h) ←
+    fictionet_layer_ip.Host.leave_group6
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+      self.ip.host group
+  if b
+  then
+    let (_, h1) ←
+      fictionet_layer_ip.Host.emit_mld_report
+        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+        h group false
+    ok (true, { self with ip := { self.ip with host := h1 } })
+  else ok (false, { self with ip := { self.ip with host := h } })
+
+/-- [fictionet_stack::{fictionet_stack::Stack}::has_group4]:
+    Source: 'stack/src/lib.rs'
+    Visibility: public -/
+def Stack.has_group4 (self : Stack) (group : Std.U32) : Result Bool := do
+  fictionet_layer_ip.Host.has_group4
+    IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+    self.ip.host group
+
+/-- [fictionet_stack::{fictionet_stack::Stack}::has_group6]:
+    Source: 'stack/src/lib.rs'
+    Visibility: public -/
+def Stack.has_group6 (self : Stack) (group : Std.U128) : Result Bool := do
+  fictionet_layer_ip.Host.has_group6
+    IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+    self.ip.host group
 
 /-- [fictionet_stack::{fictionet_stack::Stack}::poll_maintenance_now]:
     Source: 'stack/src/lib.rs'

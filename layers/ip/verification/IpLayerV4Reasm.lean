@@ -67,7 +67,8 @@ theorem ipv4_rejoin_eq_reassembledEcn4 (unit : Slice U8) (hl : Usize) (ecn : U8)
     ∃ unit1, fictionet_proto_ip.ipv4.rejoin unit hl ecn = ok (true, unit1) ∧
       unit1.length = unit.length ∧
       wire unit1.val = reassembledEcn4 hdr body.length ecn.val ++ body ∧
-      Whole4 (wire unit1.val) := by
+      Whole4 (wire unit1.val) ∧
+      v4TotalLength (wire unit1.val) = unit1.length := by
   have hun_len : unit.length = hl.val + body.length := by
     have := congrArg List.length hunit
     rw [wire_length, List.length_append, hhl_len] at this; exact this
@@ -200,7 +201,16 @@ theorem ipv4_rejoin_eq_reassembledEcn4 (unit : Slice U8) (hl : Usize) (ecn : U8)
     have hfo : v4FragmentOffset (wire unit1.val) = 0 := by
       unfold v4FragmentOffset be16 beNat; simp [List.range_succ, hb6, hb7, hF1, hF0]; omega
     exact ⟨hmf, hfo⟩
-  exact ⟨unit1, hrej, hlen1, hfull_eq, hwhole⟩
+  have htl1 : v4TotalLength (wire unit1.val) = unit1.length := by
+    have hb2 : byteAt (wire unit1.val) 2 = T1.val := by rw [hu1]; simp [byteAt, wire]
+    have hb3 : byteAt (wire unit1.val) 3 = T0.val := by rw [hu1]; simp [byteAt, wire]
+    have hbe : v4TotalLength (wire unit1.val) = byteAt (wire unit1.val) 2 * 256 + byteAt (wire unit1.val) 3 := by
+      unfold v4TotalLength be16 beNat
+      rw [show List.range 2 = [0, 1] from rfl]
+      simp
+    rw [hbe, hb2, hb3, hT1, hT0, hlen1, Nat.mul_comm]
+    exact Nat.div_add_mod unit.length 256
+  exact ⟨unit1, hrej, hlen1, hfull_eq, hwhole, htl1⟩
 
 /-! ## `V4HeldData` and `v4_reassembled_spec` -/
 
@@ -249,6 +259,8 @@ structure V4HeldData {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       ∃ out, RecvIcmp4 (hostOf c e4 e6 g4 g6) (wire unit.val) (castOf cast) out ∧
         (∃ pr e, out = .error pr e ∧ ReadUp4 u (.upward (.error pr e))) ∧
         ∀ t st, ∃ act, Answer4 (hostOf c e4 e6 g4 g6) ipChoices t st (wire unit.val) (castOf cast) act [] st)
+  transportEq : ∀ pr dg, u = .Upward (.Transport pr dg) →
+    wire dg.packet.val = wire unit.val ∧ dg.link = cast
   hostInv : IpInv mem c e4 e6 g4 g6 s { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) }
 
 /-- Unconditional specification of `v4.reassembled` on a completed IPv4 reassembly slot. -/
@@ -513,7 +525,7 @@ theorem v4_reassembled_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               simp [h9k]
           exact hecn_nmix h9)
       have hecn_lt4 : ecn.val < 4 := hecn_rfc.1
-      obtain ⟨unit1, hrej, hlen1, hfull_eq, hwhole1⟩ :=
+      obtain ⟨unit1, hrej, hlen1, hfull_eq, hwhole1, htl1⟩ :=
         ipv4_rejoin_eq_reassembledEcn4 unit sl.head ecn z.header body hunit_app hzh_len h20 h60
           (by omega) hba6_z hecn_lt4
       rw [hbody_len] at hfull_eq
@@ -574,7 +586,11 @@ theorem v4_reassembled_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         refine step_bind hunit_m ?_; refine step_bind hheld_op ?_; rfl
       cases ou with
       | some u =>
-        obtain ⟨_, _, _, hout_u⟩ := hheld_post
+        obtain ⟨_, _, _, htr_u, hout_u⟩ := hheld_post
+        have hdat4_u1 : datagram4 (wire unit1.val) = wire unit1.val := by
+          unfold datagram4
+          have hwl : (wire unit1.val).length = unit1.length := by simp [Slice.length]
+          rw [htl1, ← hwl, List.take_length]
         have hother_hold : ∀ ss1 bs1,
             mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r_mut.slots = ok ss1 →
             mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r_mut.memory = ok bs1 →
@@ -649,6 +665,9 @@ theorem v4_reassembled_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             memQ := hmem, kV4 := hk_v4, finished := hfin, fitLimit := hfit_lim,
             reasmBody := hreasm, reasmEcn := hecn_rfc, fullEq := hfull_eq, linkEq := hlg_eq.symm,
             whole := hwhole1, outcome := hout_u,
+            transportEq := fun pr dg heq => by
+              obtain ⟨hp, hl⟩ := htr_u pr dg heq
+              exact ⟨hp.trans hdat4_u1, hl⟩,
             hostInv := hinv_drop r1 hheldInv1.toReasmInv }
       | none =>
         obtain ⟨r1, hfree, hr1⟩ := hfree_after unit1 hlen1

@@ -1639,7 +1639,14 @@ theorem v6_transport_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 :
     (hne58 : pr.val ≠ 58) :
     ∃ u rec6, v6.transport h pr at_ link p = ok u ∧
       Recv6 (hostOf c e4 e6 g4 g6) (wire p.val) (link != .Unicast) (.transport pr.val rec6) ∧
-      ReadUp6 u (.upward (.transport pr.val rec6)) := by
+      ReadUp6 u (.upward (.transport pr.val rec6)) ∧
+      (∀ pr' d, u = .Upward (.Transport pr' d) →
+        wire d.packet.val = (wire p.val).take (limit6 (wire p.val)) ∧
+        d.link = link ∧
+        40 ≤ d.packet.length ∧
+        byteAt (wire d.packet.val) 0 / 16 = 6 ∧
+        Accepted6 (hostOf c e4 e6 g4 g6) (wire d.packet.val) pr'.val at_.val ∧
+        limit6 (wire d.packet.val) ≤ U32.max) := by
   have hfitp : limit6 (wire p.val) ≤ (wire p.val).length := by rw [← hlim, wire_length]; exact hend_le
   have hcu_at := chainUpperAt_of_walkChain_upper (v6PacketPayloadLength (wire p.val))
     (v6PayloadLength (wire p.val)) (v6Payload (wire p.val)) (v6NextHeader (wire p.val)) 6 40 true
@@ -1781,7 +1788,91 @@ theorem v6_transport_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 :
       simp only [hostOf, RfcFormIpReading.ipHostOf, hns0, hns_lb, hns_mc, hdst_sc0, hbv0,
         Bool.false_eq_true, Bool.or_false, Bool.false_or, Bool.not_false, Bool.and_true, Bool.true_and]
     · rfl
-  exact ⟨u, rec6, htr_ok, hrecv6, hread⟩
+  refine ⟨u, rec6, htr_ok, hrecv6, hread, ?_⟩
+  intro pr' d heq
+  simp only [u, fictionet_interface_datagrams.Up.Upward.injEq,
+    fictionet_interface_datagrams.Upward.Transport.injEq] at heq
+  obtain ⟨rfl, rfl⟩ := heq
+  dsimp only
+  set w := wire p.val
+  set w' := w.take (limit6 w)
+  have hw'_len : w'.length = limit6 w := by rw [List.length_take, Nat.min_eq_left hfitp]
+  have hw'_b : ∀ i < limit6 w, byteAt w' i = byteAt w i := fun i hi => by
+    unfold w' byteAt; rw [List.getElem?_take_of_lt hi]
+  have hw'_v6 : v6Version w' = 6 := by unfold v6Version; rw [hw'_b 0 (by omega)]; exact hv6
+  have hw'_pl : v6PayloadLength w' = v6PayloadLength w := by
+    unfold v6PayloadLength be16 beNat
+    simp [List.range_succ, hw'_b 4 (by omega), hw'_b 5 (by omega)]
+  have hw'_nh : v6NextHeader w' = v6NextHeader w := hw'_b 6 (by omega)
+  have hw'_src : source6 w' = source6 w := by
+    unfold w' source6 slice; rw [List.drop_take, List.take_take]
+    simp [show min 16 (limit6 w - 8) = 16 by omega]
+  have hw'_dst : destination6 w' = destination6 w := by
+    unfold w' destination6 slice; rw [List.drop_take, List.take_take]
+    simp [show min 16 (limit6 w - 24) = 16 by omega]
+  have hw'_no_mj_ppl :
+      ¬ (v6PayloadLength w' = 0 ∧ v6NextHeader w' = nhHopByHop ∧ v6ValidJumboField w' = none) ∧
+      v6PacketPayloadLength w' = v6PacketPayloadLength w := by
+    by_cases hpl0 : v6PayloadLength w = 0
+    · by_cases hnh0 : v6NextHeader w = nhHopByHop
+      · cases hvj : v6ValidJumboField w with
+        | none => exact False.elim (hno_mj ⟨hpl0, hnh0, hvj⟩)
+        | some j =>
+          have hj_gt : 65535 < j.2 := by
+            unfold v6ValidJumboField at hvj
+            cases h1 : v6JumboField w with
+            | none => rw [h1] at hvj; simp at hvj
+            | some j0 =>
+              rw [h1] at hvj; simp only [Option.filter, Option.bind_some] at hvj
+              split at hvj
+              · rename_i hg; simp only [Option.some.injEq] at hvj; subst hvj; exact of_decide_eq_true hg
+              · simp at hvj
+          have hlim_big : 65576 ≤ limit6 w := by
+            unfold limit6 payloadLength6 v6PacketPayloadLength; rw [hpl0, hvj]; simp; omega
+          have hb41_lt : byteAt w 41 < 256 := by
+            unfold byteAt; cases w[41]? with | none => decide | some b => exact b.toNat_lt
+          have hb41_eq : byteAt w' 41 = byteAt w 41 := hw'_b 41 (by omega)
+          have hsl_eq : slice w' 42 (6 + 8 * byteAt w 41) = slice w 42 (6 + 8 * byteAt w 41) := by
+            unfold w' slice; rw [List.drop_take, List.take_take]
+            rw [Nat.min_eq_left (by omega)]
+          have hjf_eq : v6JumboField w' = v6JumboField w := by
+            unfold v6JumboField
+            rw [hw'_nh, hnh0, hw'_len, hb41_eq, hsl_eq]
+            have h1 : 48 + 8 * byteAt w 41 ≤ limit6 w := by omega
+            have h2 : 48 + 8 * byteAt w 41 ≤ w.length := by omega
+            simp only [h1, h2, true_and, ↓reduceIte]
+          have hvj' : v6ValidJumboField w' = some j := by
+            unfold v6ValidJumboField; rw [hjf_eq]; exact hvj
+          refine ⟨(by rw [hvj']; intro ⟨_, _, hc⟩; cases hc), ?_⟩
+          unfold v6PacketPayloadLength; rw [hw'_pl, hpl0, hvj', hvj]
+      · have hvj_n : v6ValidJumboField w = none := by
+          unfold v6ValidJumboField v6JumboField; rw [v6_if_f (fun h => hnh0 h.1)]; rfl
+        have hvj'_n : v6ValidJumboField w' = none := by
+          unfold v6ValidJumboField v6JumboField; rw [hw'_nh, v6_if_f (fun h => hnh0 h.1)]; rfl
+        refine ⟨(by rw [hw'_nh]; intro ⟨_, h, _⟩; exact hnh0 h), ?_⟩
+        unfold v6PacketPayloadLength; rw [hw'_pl, hpl0, hvj_n, hvj'_n]
+    · refine ⟨(by rw [hw'_pl]; intro ⟨h, _, _⟩; exact hpl0 h), ?_⟩
+      unfold v6PacketPayloadLength; rw [hw'_pl, v6_if_f hpl0, v6_if_f hpl0]
+  have hlim_w' : limit6 w' = limit6 w := by
+    unfold limit6 payloadLength6; rw [hw'_no_mj_ppl.2]
+  have hfit_w' : limit6 w' ≤ w'.length := by rw [hlim_w', hw'_len]
+  have hpay_w' : v6Payload w' = v6Payload w := by
+    unfold v6Payload slice; rw [hw'_no_mj_ppl.2]
+    change ((w.take (limit6 w)).drop 40).take (v6PacketPayloadLength w) = (w.drop 40).take (v6PacketPayloadLength w)
+    rw [List.drop_take, List.take_take]
+    unfold limit6 payloadLength6; simp
+  have hcw_w' : (ipv6Walk Ipv6Walk.C w').result = .ok (.upper pr.val at_.val) := by
+    unfold ipv6Walk at hcw_ok ⊢
+    rw [v6_if_f hw'_no_mj_ppl.1, hw'_no_mj_ppl.2, hw'_nh, hpay_w', hw'_pl]
+    rw [v6_if_f hno_mj] at hcw_ok
+    exact hcw_ok
+  have hacc_w' : Accepted6 (hostOf c e4 e6 g4 g6) w' pr.val at_.val := by
+    refine ⟨⟨by omega, hw'_v6, hfit_w'⟩, ?_, ?_⟩
+    · unfold Addressed6 at haddr ⊢; rw [hw'_src, hw'_dst]; exact haddr
+    · exact (walkChain_to_walkFrom c e4 e6 g4 g6 w' (by omega) hfit_w' hw'_no_mj_ppl.1).1 pr.val at_.val hcw_w'
+  refine ⟨hpkt_w, rfl, (by show 40 ≤ pkt.val.length; rw [← wire_length, hpkt_w, hw'_len]; exact h40_lim),
+    (by rw [hpkt_w]; exact hw'_v6), (by rw [hpkt_w]; exact hacc_w'),
+    (by rw [hpkt_w, hlim_w', ← hlim]; exact hend32)⟩
 
 /-! ## `v6.refused` (100% unconditional transport refusal) -/
 

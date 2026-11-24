@@ -55,7 +55,7 @@ guarded by a length check). -/
 def byteAt (b : List UInt8) (i : Nat) : Nat := ((b[i]?).map UInt8.toNat).getD 0
 
 /- RFC text (verbatim):
-RFC 791 Appendix B:
+RFC 791 APPENDIX B:
   APPENDIX B:  Data Transmission Order
 
   The order of transmission of the header and data described in this
@@ -70,7 +70,7 @@ def beNat (b : List UInt8) (i n : Nat) : Nat :=
   (List.range n).foldl (fun acc k => acc * 256 + byteAt b (i + k)) 0
 
 /- RFC text (verbatim):
-RFC 791 Appendix B:
+RFC 791 APPENDIX B:
   The order of transmission of the header and data described in this
   document is resolved to the octet level.
 -/
@@ -78,7 +78,7 @@ RFC 791 Appendix B:
 def be16 (b : List UInt8) (i : Nat) : Nat := beNat b i 2
 
 /- RFC text (verbatim):
-RFC 791 Appendix B:
+RFC 791 APPENDIX B:
   The order of transmission of the header and data described in this
   document is resolved to the octet level.
 -/
@@ -86,7 +86,7 @@ RFC 791 Appendix B:
 def be32 (b : List UInt8) (i : Nat) : Nat := beNat b i 4
 
 /- RFC text (verbatim):
-RFC 791 Appendix B:
+RFC 791 APPENDIX B:
   The order of transmission of the header and data described in this
   document is resolved to the octet level.
 -/
@@ -306,7 +306,7 @@ end MulticastWire
 /-! ## Helper for 128-bit big-endian IPv6 addresses -/
 
 /- RFC text (verbatim):
-RFC 791 Appendix B:
+RFC 791 APPENDIX B:
   APPENDIX B:  Data Transmission Order
 
   The order of transmission of the header and data described in this
@@ -399,8 +399,23 @@ inductive Igmp2Kind where
 /- RFC text (verbatim):
 RFC 2236 2.1:
   0x11 = Membership Query
+       There are two sub-types of Membership Query messages:
+       - General Query, used to learn which groups have members on an
+         attached network.
+       - Group-Specific Query, used to learn if a particular group
+         has any members on an attached network.
+
+       These two messages are differentiated by the Group Address, as
+       described in section 1.4 .  Membership Query messages are
+       referred to simply as "Query" messages.
+
   0x16 = Version 2 Membership Report
+
   0x17 = Leave Group
+
+  There is an additional type of message, for backwards-compatibility
+  with IGMPv1:
+
   0x12 = Version 1 Membership Report
 -/
 /-- Wire Type octet for each `Igmp2Kind` (RFC 2236 section 2.1). -/
@@ -715,7 +730,7 @@ RFC 3810 5:
 def mldV2ReportType : Nat := 143
 
 /- RFC text (verbatim):
-RFC 3810 5.1.15:
+RFC 3810 5.1:
   In MLDv2, General Queries are sent to the link-scope all-nodes
   multicast address (FF02::1).
 -/
@@ -733,7 +748,7 @@ RFC 3810 5.2.14:
 def mldAllMldv2Routers : BitVec 128 := BitVec.ofNat 128 (0xff02 * 2 ^ 112 + 0x16)
 
 /- RFC text (verbatim):
-RFC 3810 5.1.10:
+RFC 3810 5.1:
   For example, on an Ethernet link with an MTU of 1500 octets, the
   IPv6 header (40 octets) together with the Hop-By-Hop Extension Header
   (8 octets) that includes the Router Alert option consume 48 octets;
@@ -791,23 +806,45 @@ RFC 3810 5.2.12:
   Value  Name and Meaning
   -----  ----------------
     1    MODE_IS_INCLUDE - indicates that the interface has a filter
-         mode of INCLUDE for the specified multicast address.
+         mode of INCLUDE for the specified multicast address.  The
+         Source Address [i] fields in this Multicast Address Record
+         contain the interface's source list for the specified
+         multicast address.  A MODE_IS_INCLUDE Record is never sent
+         with an empty source list.
+
     2    MODE_IS_EXCLUDE - indicates that the interface has a filter
-         mode of EXCLUDE for the specified multicast address.
-    3    CHANGE_TO_INCLUDE_MODE - indicates that the interface has
-         changed to INCLUDE filter mode for the specified multicast
-         address.
-    4    CHANGE_TO_EXCLUDE_MODE - indicates that the interface has
-         changed to EXCLUDE filter mode for the specified multicast
-         address.
-    5    ALLOW_NEW_SOURCES - indicates that the Source Address [i]
-         fields in this Multicast Address Record contain a list of
-         the additional sources that the node wishes to listen to,
-         for packets sent to the specified multicast address.
-    6    BLOCK_OLD_SOURCES - indicates that the Source Address [i]
-         fields in this Multicast Address Record contain a list of
-         the sources that the node no longer wishes to listen to,
-         for packets sent to the specified multicast address.
+         mode of EXCLUDE for the specified multicast address.  The
+         Source Address [i] fields in this Multicast Address Record
+         contain the interface's source list for the specified
+         multicast address, if it is non-empty.
+
+RFC 3810 5.2.12:
+  3    CHANGE_TO_INCLUDE_MODE - indicates that the interface has
+       changed to INCLUDE filter mode for the specified multicast
+       address.  The Source Address [i] fields in this Multicast
+       Address Record contain the interface's new source list for
+       the specified multicast address, if it is non-empty.
+
+  4    CHANGE_TO_EXCLUDE_MODE - indicates that the interface has
+       changed to EXCLUDE filter mode for the specified multicast
+       address.  The Source Address [i] fields in this Multicast
+       Address Record contain the interface's new source list for
+       the specified multicast address, if it is non-empty.
+
+RFC 3810 5.2.12:
+  5    ALLOW_NEW_SOURCES - indicates that the Source Address [i]
+       fields in this Multicast Address Record contain a list of
+       the additional sources that the node wishes to listen to,
+       for packets sent to the specified multicast address.  If
+       the change was to an INCLUDE source list, these are the
+       addresses that were added to the list; if the change was to
+       an EXCLUDE source list, these are the addresses that were
+       deleted from the list.
+
+  6    BLOCK_OLD_SOURCES - indicates that the Source Address [i]
+       fields in this Multicast Address Record contain a list of
+       the sources that the node no longer wishes to listen to,
+       for packets sent to the specified multicast address.
 -/
 /-- Multicast Address Record types in a Version 2 Multicast Listener Report
 (RFC 3810 section 5.2.12). -/
@@ -822,14 +859,39 @@ inductive Mld2RecordType where
 
 /- RFC text (verbatim):
 RFC 3810 5.2.12:
+  The Record Type of a Current State Record may be one of the
+  following two values:
+
   Value  Name and Meaning
   -----  ----------------
-    1    MODE_IS_INCLUDE
-    2    MODE_IS_EXCLUDE
-    3    CHANGE_TO_INCLUDE_MODE
-    4    CHANGE_TO_EXCLUDE_MODE
-    5    ALLOW_NEW_SOURCES
-    6    BLOCK_OLD_SOURCES
+    1    MODE_IS_INCLUDE - indicates that the interface has a filter
+         mode of INCLUDE for the specified multicast address.
+
+RFC 3810 5.2.12:
+  2    MODE_IS_EXCLUDE - indicates that the interface has a filter
+       mode of EXCLUDE for the specified multicast address.
+
+RFC 3810 5.2.12:
+  3    CHANGE_TO_INCLUDE_MODE - indicates that the interface has
+       changed to INCLUDE filter mode for the specified multicast
+       address.
+
+RFC 3810 5.2.12:
+  4    CHANGE_TO_EXCLUDE_MODE - indicates that the interface has
+       changed to EXCLUDE filter mode for the specified multicast
+       address.
+
+RFC 3810 5.2.12:
+  5    ALLOW_NEW_SOURCES - indicates that the Source Address [i]
+       fields in this Multicast Address Record contain a list of
+       the additional sources that the node wishes to listen to,
+       for packets sent to the specified multicast address.
+
+RFC 3810 5.2.12:
+  6    BLOCK_OLD_SOURCES - indicates that the Source Address [i]
+       fields in this Multicast Address Record contain a list of
+       the sources that the node no longer wishes to listen to,
+       for packets sent to the specified multicast address.
 -/
 /-- Wire Record Type octet for each `Mld2RecordType` (RFC 3810 section 5.2.12). -/
 def Mld2RecordType.wireType : Mld2RecordType → Nat
@@ -892,7 +954,7 @@ RFC 3810 5.1.5:
   Specific Query, it is set to the multicast address being queried (see
   section 5.1.10, below).
 
-RFC 3810 5.1.10:
+RFC 3810 5.1:
   The Number of Sources (N) field specifies how many source addresses
   are present in the Query.
 -/
@@ -928,7 +990,7 @@ RFC 3810 5.1.2:
   packet is received, the checksum MUST be verified before processing
   it.
 
-RFC 3810 5.1.12:
+RFC 3810 5.1:
   If the Payload Length field in the IPv6 header of a received Query
   indicates that there are additional octets of data present, beyond
   the fields described here, MLDv2 implementations MUST include those
@@ -953,7 +1015,13 @@ RFC 3810 5.1:
   +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
   |    Maximum Response Code      |           Reserved            |
   +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
-  |                       Multicast Address                       |
+  |                                                               |
+  *                                                               *
+  |                                                               |
+  *                       Multicast Address                       *
+  |                                                               |
+  *                                                               *
+  |                                                               |
   +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
   | Resv  |S| QRV |     QQIC      |     Number of Sources (N)     |
   +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
@@ -1207,7 +1275,13 @@ RFC 3810 5.2.14:
 RFC 3810 6.1:
   Old State         New State         State Change Record Sent
   ---------         ---------         ------------------------
+  INCLUDE (A)       INCLUDE (B)       ALLOW (B-A), BLOCK (A-B)
+
+  EXCLUDE (A)       EXCLUDE (B)       ALLOW (A-B), BLOCK (B-A)
+
   INCLUDE (A)       EXCLUDE (B)       TO_EX (B)
+
+  EXCLUDE (A)       INCLUDE (B)       TO_IN (B)
 -/
 /-- State Change Report sent when joining an ASM multicast group (`INCLUDE {}`
 to `EXCLUDE {}`): `CHANGE_TO_EXCLUDE_MODE` record for `group`, sent to
@@ -1234,6 +1308,12 @@ RFC 3810 3:
 RFC 3810 6.1:
   Old State         New State         State Change Record Sent
   ---------         ---------         ------------------------
+  INCLUDE (A)       INCLUDE (B)       ALLOW (B-A), BLOCK (A-B)
+
+  EXCLUDE (A)       EXCLUDE (B)       ALLOW (A-B), BLOCK (B-A)
+
+  INCLUDE (A)       EXCLUDE (B)       TO_EX (B)
+
   EXCLUDE (A)       INCLUDE (B)       TO_IN (B)
 -/
 /-- State Change Report sent when leaving an ASM multicast group (`EXCLUDE {}`
@@ -1252,7 +1332,7 @@ def Mld2LeaveReport
     { recordType := .changeToInclude, multicastAddress := group } m
 
 /- RFC text (verbatim):
-RFC 3810 5.1.13:
+RFC 3810 5.1:
   o  A "General Query" is sent by the Querier to learn which multicast
      addresses have listeners on an attached link.  In a General Query,
      both the Multicast Address field and the Number of Sources (N)
@@ -1263,7 +1343,7 @@ RFC 3810 5.1.13:
      Multicast Address field contains the multicast address of
      interest, while the Number of Sources (N) field is set to zero.
 
-RFC 3810 5.1.14:
+RFC 3810 5.1:
   All MLDv2 Queries MUST be sent with a valid IPv6 link-local source
   address.  If a node (router or host) receives a Query message with
   the IPv6 Source Address set to the unspecified address (::), or any

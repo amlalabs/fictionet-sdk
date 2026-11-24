@@ -494,7 +494,7 @@ impl Stack {
         true
     }
 
-    /// Joins an IPv4 multicast group and queues an IGMPv2 Membership Report.
+    /// Joins an IPv4 multicast group and queues an `IGMPv2` Membership Report.
     #[cold]
     #[inline(never)]
     pub fn join_group4(&mut self, group: u32) -> bool {
@@ -506,7 +506,7 @@ impl Stack {
         }
     }
 
-    /// Joins an IPv6 multicast group and queues an MLDv2 Report.
+    /// Joins an IPv6 multicast group and queues an `MLDv2` Report.
     #[cold]
     #[inline(never)]
     pub fn join_group6(&mut self, group: u128) -> bool {
@@ -518,7 +518,7 @@ impl Stack {
         }
     }
 
-    /// Leaves an IPv4 multicast group and queues an IGMPv2 Leave Group.
+    /// Leaves an IPv4 multicast group and queues an `IGMPv2` Leave Group.
     #[cold]
     #[inline(never)]
     pub fn leave_group4(&mut self, group: u32) -> bool {
@@ -530,7 +530,7 @@ impl Stack {
         }
     }
 
-    /// Leaves an IPv6 multicast group and queues an MLDv2 Leave Report.
+    /// Leaves an IPv6 multicast group and queues an `MLDv2` Leave Report.
     #[cold]
     #[inline(never)]
     pub fn leave_group6(&mut self, group: u128) -> bool {
@@ -546,7 +546,7 @@ impl Stack {
     #[cold]
     #[inline(never)]
     #[must_use]
-    pub fn has_group4(&self, group: u32) -> bool {
+    pub const fn has_group4(&self, group: u32) -> bool {
         self.ip.host.has_group4(group)
     }
 
@@ -554,7 +554,7 @@ impl Stack {
     #[cold]
     #[inline(never)]
     #[must_use]
-    pub fn has_group6(&self, group: u128) -> bool {
+    pub const fn has_group6(&self, group: u128) -> bool {
         self.ip.host.has_group6(group)
     }
 

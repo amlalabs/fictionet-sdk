@@ -681,7 +681,8 @@ theorem v4_deliver_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above e = [] ∧
           (match a with
            | .Done => (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up e = []
-           | .Up u => ∃ u', (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up e = [u'] ∧ ReadUp4 u u'
+           | .Up u => ∃ u', (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up e = [u'] ∧ ReadUp4 u u' ∧
+               (∀ pr d, u = .Upward (.Transport pr d) → 0 < d.packet.length ∧ byteAt (wire d.packet.val) 0 / 16 = 4)
            | _ => False) ∧
           (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down e = [] ∧
           (((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = none ∧ h'.now = s.host.now) ∨
@@ -1043,7 +1044,7 @@ theorem v4_deliver_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               refine ⟨.icmp4 t (wire p.val) (castOf link)
                   (.error pr (error4 (wire p.val) spec_e ((payload4 (wire p.val)).drop 8))) act [], q,
                 ⟨hp1v, hacc, hri_err, q.paths, hans, by cases q; simp⟩,
-                rfl, rfl, ⟨_, rfl, hrup⟩, rfl, Or.inr ⟨rfl, hnow1_max⟩, hinv1, hlim1_eq, rfl, rfl⟩
+                rfl, rfl, ⟨_, rfl, hrup, fun _ _ heq => by rw [heq] at hrup; exact False.elim hrup⟩, rfl, Or.inr ⟨rfl, hnow1_max⟩, hinv1, hlim1_eq, rfl, rfl⟩
           · -- All other ICMPv4 kinds (`∉ {8, 5, 3, 11, 12}`): quiet!
             have hne3 : kind ≠ 3#u8 := fun e => hkerr (Or.inl e)
             have hne11 : kind ≠ 11#u8 := fun e => hkerr (Or.inr (Or.inl e))
@@ -1135,7 +1136,7 @@ theorem v4_deliver_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       step as ⟨sl, hsl, hsll⟩; exact ⟨hsl, hsll⟩)
     have hpkt_w : wire pkt.val = datagram4 (wire p.val) := by
       rw [hpkt_eq, htl]; unfold datagram4; simp [List.slice, wire_take]
-    obtain ⟨dg, hdg, spec_d, ifaces, hsp_d, hif_d, hrdg⟩ :=
+    obtain ⟨dg, hdg, hdg_pkt, _, spec_d, ifaces, hsp_d, hif_d, hrdg⟩ :=
       datagram_spec mem c e4 e6 g4 g6 hinv.cfgOk s.host s4 hs4 hs4le hs4eq h cast link pkt
         (wire p.val) hwf hwh hp1v hpkt_w hhl htl hsrc hdst hcast_ne haddr hours hbc
     have hdeliv_ok : v4.deliver mem s.host now h { cast := cast, link := link } p =
@@ -1146,7 +1147,15 @@ theorem v4_deliver_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         (received4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) spec_d ifaces)), q,
       ⟨⟨hacc, rfl, hp1v, by simp [hostOf, RfcFormIpReading.ipHostOf, hp1v], spec_d, ifaces, hsp_d, hif_d, rfl⟩,
         fun h => hp1v h.1, fun h => h.1 hinv.noIpsec, rfl⟩,
-      rfl, rfl, ⟨_, rfl, hpr, hrdg⟩, rfl, Or.inl ⟨rfl, rfl⟩, hinv, rfl, rfl, rfl⟩
+      rfl, rfl, ⟨_, rfl, ⟨hpr, hrdg⟩, fun _ _ heq => by
+        injection heq with heq; injection heq with _ heq; subst heq
+        have htl20 : 20 ≤ v4TotalLength (wire p.val) := by have := hwf.2.2.1; have := hwf.2.2.2.1; omega
+        have hlen_dg : dg.packet.length = v4TotalLength (wire p.val) := by
+          rw [hdg_pkt]; omega
+        have hv4_dg : byteAt (wire dg.packet.val) 0 / 16 = 4 := by
+          rw [hdg_pkt, hpkt_w]; unfold datagram4 byteAt; rw [List.getElem?_take_of_lt (by omega)]
+          exact hwf.2.1
+        exact ⟨by omega, hv4_dg⟩⟩, rfl, Or.inl ⟨rfl, rfl⟩, hinv, rfl, rfl, rfl⟩
 
 
 end IpLayerV4

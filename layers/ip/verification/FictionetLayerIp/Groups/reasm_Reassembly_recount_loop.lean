@@ -148,8 +148,8 @@ def Ip.expire_loop
     (Option Std.U128)) × Std.U16 × icmp.Limit × icmp.Limit ×
     Clause0_Messages × Clause0_MessageBytes × Std.Usize × Std.Usize ×
     Std.Usize × Std.Usize × (Std.U32 × Std.U32) × Std.Usize × Std.Usize ×
-    Std.U64 × Std.U64 × Std.U64 × Clause0_Routes4 × Clause0_Routes6 × Bool
-    × Std.U32 × Std.U32 × Std.U8 × Bool × Std.U32 × Std.Usize ×
+    Std.U64 × Std.U64 × Std.U64 × Clause0_Routes4 × Clause0_Routes6 ×
+    Std.U64 × Std.U32 × Std.U32 × Std.U8 × Bool × Std.U32 × Std.Usize ×
     Std.Usize × (Array Std.U32 8#usize) × (Array Std.U128 8#usize) ×
     Clause0_Reassembly × Clause0_Slots × Std.Usize × Std.Usize × Std.Usize
     × Std.U64)
@@ -218,8 +218,8 @@ def Ip.expire
     Clause0_MessageBytes)
   := do
   let (c, t, i, t1, i1, p, t2, i2, l, l1, t3, t4, i3, i4, i5, i6, p1, i7, i8,
-    i9, i10, i11, t5, t6, b, i12, i13, i14, b1, i15, i16, i17, a, a1, t7, t8,
-    i18, i19, i20, i21) ←
+    i9, i10, i11, t5, t6, i12, i13, i14, i15, b, i16, i17, i18, a, a1, t7, t8,
+    i19, i20, i21, i22) ←
     Ip.expire_loop memoryMemoryInst self now 0#usize
   ok
     {
@@ -252,14 +252,14 @@ def Ip.expire
           last6_until := i11,
           routes4 := t5,
           routes6 := t6,
-          want_wake := b,
-          redirect4_src := i12,
-          redirect4_dst := i13,
-          redirect4_tos := i14,
-          redirect4_set := b1,
-          redirect4_gw := i15,
-          groups4_len := i16,
-          groups6_len := i17,
+          want_wake := i12,
+          redirect4_src := i13,
+          redirect4_dst := i14,
+          redirect4_tos := i15,
+          redirect4_set := b,
+          redirect4_gw := i16,
+          groups4_len := i17,
+          groups6_len := i18,
           groups4 := a,
           groups6 := a1
         },
@@ -267,10 +267,10 @@ def Ip.expire
         {
           memory := t7,
           slots := t8,
-          count := i18,
-          data_max := i19,
-          holding := i20,
-          earliest := i21
+          count := i19,
+          data_max := i20,
+          holding := i21,
+          earliest := i22
         }
     }
 

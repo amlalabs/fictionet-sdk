@@ -49,7 +49,7 @@ structure Host (M : Type _) (Clause0_Addresses4 : Type _) (Clause0_Addresses6 :
   last6_until : Std.U64
   routes4 : Clause0_Routes4
   routes6 : Clause0_Routes6
-  want_wake : Bool
+  want_wake : Std.U64
   redirect4_src : Std.U32
   redirect4_dst : Std.U32
   redirect4_tos : Std.U8

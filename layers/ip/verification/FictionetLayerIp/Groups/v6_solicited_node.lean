@@ -71,28 +71,28 @@ def v6.Host.for_us6_loop
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes) (p1 : (Std.U32 × Std.U32)) (i4 : Std.Usize)
   (i5 : Std.Usize) (i6 : Std.U64) (i7 : Std.U64) (i8 : Std.U64)
-  (t3 : Clause0_Routes4) (t4 : Clause0_Routes6) (b : Bool) (i9 : Std.U32)
-  (i10 : Std.U32) (i11 : Std.U8) (b1 : Bool) (i12 : Std.U32) (i13 : Std.Usize)
-  (i14 : Std.Usize) (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
+  (t3 : Clause0_Routes4) (t4 : Clause0_Routes6) (i9 : Std.U64) (i10 : Std.U32)
+  (i11 : Std.U32) (i12 : Std.U8) (b : Bool) (i13 : Std.U32) (i14 : Std.Usize)
+  (i15 : Std.Usize) (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
   (destination : Std.U128) (addresses : Slice Cidr6) («at» : Std.Usize) :
   Result Bool
   := do
   if «at» < i1
   then
     let c1 ← Slice.index_usize addresses «at»
-    let i15 ← v6.solicited_node c1.address
-    if (c1.address = destination) || (i15 = destination)
+    let i16 ← v6.solicited_node c1.address
+    if (c1.address = destination) || (i16 = destination)
     then ok true
     else
       let at1 ← «at» + 1#usize
       v6.Host.for_us6_loop memoryMemoryInst c t i t1 i1 p t2 i2 l l1 i3 p1 i4
-        i5 i6 i7 i8 t3 t4 b i9 i10 i11 b1 i12 i13 i14 a a1 destination
+        i5 i6 i7 i8 t3 t4 i9 i10 i11 i12 b i13 i14 i15 a a1 destination
         addresses at1
   else
-    let i15 ← destination >>> 120#i32
-    if i15 = 255#u128
+    let i16 ← destination >>> 120#i32
+    if i16 = 255#u128
     then
-      let b2 ←
+      let b1 ←
         Host.has_group6 memoryMemoryInst
           {
             config := c,
@@ -114,18 +114,18 @@ def v6.Host.for_us6_loop
             last6_until := i8,
             routes4 := t3,
             routes6 := t4,
-            want_wake := b,
-            redirect4_src := i9,
-            redirect4_dst := i10,
-            redirect4_tos := i11,
-            redirect4_set := b1,
-            redirect4_gw := i12,
-            groups4_len := i13,
-            groups6_len := i14,
+            want_wake := i9,
+            redirect4_src := i10,
+            redirect4_dst := i11,
+            redirect4_tos := i12,
+            redirect4_set := b,
+            redirect4_gw := i13,
+            groups4_len := i14,
+            groups6_len := i15,
             groups4 := a,
             groups6 := a1
           } destination
-      if b2
+      if b1
       then ok true
       else
         if c.any_ip
@@ -151,14 +151,14 @@ def v6.Host.for_us6_loop
               last6_until := i8,
               routes4 := t3,
               routes6 := t4,
-              want_wake := b,
-              redirect4_src := i9,
-              redirect4_dst := i10,
-              redirect4_tos := i11,
-              redirect4_set := b1,
-              redirect4_gw := i12,
-              groups4_len := i13,
-              groups6_len := i14,
+              want_wake := i9,
+              redirect4_src := i10,
+              redirect4_dst := i11,
+              redirect4_tos := i12,
+              redirect4_set := b,
+              redirect4_gw := i13,
+              groups4_len := i14,
+              groups6_len := i15,
               groups4 := a,
               groups6 := a1
             } destination
@@ -187,14 +187,14 @@ def v6.Host.for_us6_loop
             last6_until := i8,
             routes4 := t3,
             routes6 := t4,
-            want_wake := b,
-            redirect4_src := i9,
-            redirect4_dst := i10,
-            redirect4_tos := i11,
-            redirect4_set := b1,
-            redirect4_gw := i12,
-            groups4_len := i13,
-            groups6_len := i14,
+            want_wake := i9,
+            redirect4_src := i10,
+            redirect4_dst := i11,
+            redirect4_tos := i12,
+            redirect4_set := b,
+            redirect4_gw := i13,
+            groups4_len := i14,
+            groups6_len := i15,
             groups4 := a,
             groups6 := a1
           } destination
