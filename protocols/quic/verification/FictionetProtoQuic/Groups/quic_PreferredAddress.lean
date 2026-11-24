@@ -6,7 +6,7 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
 public import FictionetCodec.Groups.parse_Span_is_empty
 public import FictionetCodec.Groups.parse_Span_len
-public import FictionetPz.Groups.byteorder_U16_get
+public import FictionetPz.Groups.byteorder_U16
 public import FictionetPz.Groups.byteorder_U16_new
 public import FictionetProtoQuic.Groups.quic_Error
 public import FictionetProtoQuic.Groups.quic_wire_Reader

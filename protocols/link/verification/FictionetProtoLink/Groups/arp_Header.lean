@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetPz.Groups.FromBytes
 public import FictionetPz.Groups.FromWire
 public import FictionetPz.Groups.Immutable
 public import FictionetPz.Groups.IntoBytes
@@ -14,7 +13,6 @@ public import FictionetPz.Groups.SizeError
 public import FictionetPz.Groups.Unaligned
 public import FictionetPz.Groups.byteorder_U16
 public import FictionetPz.Groups.byteorder_U16_Insts_CoreCmpPartialEqU16_eq
-public import FictionetPz.Groups.byteorder_U16_Insts_Fictionet_pzFromWire2_from_wire
 public import FictionetPz.Groups.byteorder_U16_Insts_Fictionet_pzIntoWire2_to_wire
 public import FictionetPz.Groups.split
 @[expose] public section
