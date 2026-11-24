@@ -121,9 +121,8 @@ theorem owedReplies_rst_of_peerSyn_none (net : Network) (cfg : LocalConfig) (a :
         simp only [hact, hd] at hr
         exact ih' r (by simpa using hr)
       · have hd : demandedReply a tr x = some (.rst x.seg) := by unfold demandedReply; rw [hact]
-        simp only [hact, hd] at hr
-        simp only [List.mem_append, List.mem_singleton] at hr
-        rcases hr with hr | rfl
+        have hr' : r ∈ owedReplies a tr ∨ r = .rst x.seg := by simpa [hact, hd] using hr
+        rcases hr' with hr | rfl
         · exact ih' r hr
         · exact ⟨x.seg, rfl⟩
       · simp [hact] at hr
