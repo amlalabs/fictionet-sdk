@@ -390,7 +390,7 @@ private theorem endpointTrace_openActive_syn (tOpen : Nat) (tx : Tx)
       match i with
       | 0 | 1 | i + 2 => simp [tr] at hi
   · -- TimeoutCloseOk
-    intro i _ hi
+    intro i _ _ _ hi
     match i with
     | 0 | 1 | i + 2 => simp [tr] at hi
   · -- KeepAliveOk
@@ -604,7 +604,7 @@ private theorem endpointTrace_passive_closed (t : Nat) :
   · intro i _ _ _ _ _ _ _ hi; match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi
   · refine ⟨fun j _ _ hj => by match j with | 0 | 1 | 2 | j + 3 => simp [tr] at hj,
             fun i _ hi => by match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi⟩
-  · intro i _ hi; match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi
+  · intro i _ c hc hi; rcases hc with rfl | rfl <;> (match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi)
   · intro pe hp; rw [hpref] at hp
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
     rcases hp with rfl | rfl | rfl <;> trivial
@@ -755,7 +755,7 @@ private theorem endpointTrace_passive_only (t : Nat) :
   · intro i _ _ _ _ _ _ _ hi; match i with | 0 | i + 1 => simp [tr] at hi
   · refine ⟨fun j _ _ hj => by match j with | 0 | j + 1 => simp [tr] at hj,
             fun i _ hi => by match i with | 0 | i + 1 => simp [tr] at hi⟩
-  · intro i _ hi; match i with | 0 | i + 1 => simp [tr] at hi
+  · intro i _ _ _ hi; match i with | 0 | i + 1 => simp [tr] at hi
   · intro pe hp; rw [hpref] at hp; simp only [List.mem_singleton] at hp; subst hp; trivial
   · refine ⟨fun pe hp => by rw [hpref] at hp; simp only [List.mem_singleton] at hp; subst hp; trivial,
             fun i _ hi => by match i with | 0 | i + 1 => simp [tr] at hi,

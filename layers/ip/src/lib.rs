@@ -111,16 +111,17 @@ pub const LENGTH_MAX: usize = 65_535;
 
 /// The longest payload of an IPv4 and an IPv6 datagram on a link of `mtu`.
 ///
-/// Bounded by the length field's limit and `mtu` less the header (for IPv6
-/// without Path MTU Discovery, capped at RFC 8201 section 1's 1280-octet
-/// minimum MTU).
+/// Bounded by the length field's limit and `mtu` less the header. IPv6
+/// does Path MTU Discovery (RFC 8201): a path starts at the MTU of the
+/// first-hop link (RFC 8201 section 5.2: "Initially, the PMTU value for a
+/// path is assumed to be the (known) MTU of the first-hop link"), and a
+/// Packet Too Big lowers it for its path ([`Host::payload_max6`]).
 #[must_use]
 pub const fn payload_limits(mtu: usize) -> (u32, u32) {
     // Not named `v4` and `v6`: in the Lean translation a local named like
     // a module hides the module.
     let four = mtu.saturating_sub(v4::HEADER);
-    let six_mtu = if mtu < v6::MTU_MIN { mtu } else { v6::MTU_MIN };
-    let six = six_mtu.saturating_sub(v6::HEADER);
+    let six = mtu.saturating_sub(v6::HEADER);
     (
         length(if four < LENGTH_MAX - v4::HEADER {
             four
@@ -146,6 +147,62 @@ pub const NO_CIDR6: Cidr6 = Cidr6 {
     address: 0,
     prefix: 0,
 };
+
+/// How many IPv6 Path MTU entries a host keeps.
+///
+/// RFC 8201 section 5.2: "a node must associate a PMTU value with some
+/// local representation of a path. It is left to the implementation to
+/// select the local representation of a path." Here the path to a
+/// destination is the entry its address picks, `destination % PMTU6_SLOTS`
+/// ([`pmtu6_slot`]): one entry serves every destination that picks it,
+/// holding the least PMTU learned for them ("the minimum PMTU learned
+/// across the set of all paths in use", as RFC 8201 section 5.2 says of a
+/// node that keeps one value for all its paths). A prime count, so every
+/// bit of the address picks.
+pub const PMTU6_SLOTS: usize = 61;
+
+/// One IPv6 Path MTU entry.
+///
+/// The PMTU a Packet Too Big set for the paths it represents and when that
+/// message came, in milliseconds (RFC 8201 sections 4, 5.2). `mtu` is zero
+/// while no Packet Too Big has come: the paths are then at the first-hop
+/// link's MTU.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Pmtu6 {
+    /// The PMTU estimate, in octets, or zero for none learned.
+    pub mtu: u32,
+    /// When the Packet Too Big that set it came, in milliseconds.
+    pub too_big_at: u64,
+}
+
+/// An IPv6 Path MTU entry holding nothing learned.
+pub const NO_PMTU6: Pmtu6 = Pmtu6 {
+    mtu: 0,
+    too_big_at: 0,
+};
+
+/// The Path MTU entry of an IPv6 destination ([`PMTU6_SLOTS`]).
+#[must_use]
+pub const fn pmtu6_slot(destination: u128) -> usize {
+    (destination % 61) as usize
+}
+
+/// The longest payload of an IPv6 packet to `destination`.
+///
+/// On a link whose longest is `link`, with the Path MTU entries `pmtu6`:
+/// the link's, or less when a Packet Too Big lowered the PMTU of its path (RFC 8201
+/// section 5.4: a packetization layer "must use the PMTU for the path(s)
+/// in use"; RFC 1122 section 3.3.3: "`MMS_S` = `EMTU_S` - <IP header
+/// size>").
+#[must_use]
+pub const fn path_payload6(pmtu6: &[Pmtu6; PMTU6_SLOTS], link: u32, destination: u128) -> u32 {
+    let entry = pmtu6[pmtu6_slot(destination)];
+    if entry.mtu == 0 {
+        return link;
+    }
+    let path = entry.mtu.saturating_sub(40);
+    if path < link { path } else { link }
+}
 
 /// One IPv4 address of the interface, with its prefix length.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -305,6 +362,9 @@ pub struct Host<M: Memory> {
     pub groups4: [u32; GROUPS],
     /// Dynamically joined IPv6 multicast groups, first `groups6_len` (cold tail).
     pub groups6: [u128; GROUPS],
+    /// The IPv6 Path MTU entries, one per [`pmtu6_slot`] (RFC 8201 section
+    /// 5.2) (cold tail).
+    pub pmtu6: [Pmtu6; PMTU6_SLOTS],
 }
 
 impl<M: Memory> Host<M> {
@@ -351,12 +411,64 @@ impl<M: Memory> Host<M> {
             groups6_len: 0,
             groups4: [NO_GROUP4; GROUPS],
             groups6: [NO_GROUP6; GROUPS],
+            pmtu6: [NO_PMTU6; PMTU6_SLOTS],
         };
         host.v4.as_mut().fill(NO_CIDR4);
         host.v6.as_mut().fill(NO_CIDR6);
         host.routes4.as_mut().fill(NO_ROUTE4);
         host.routes6.as_mut().fill(NO_ROUTE6);
         host
+    }
+
+    /// The longest payload of an IPv6 packet to `destination`: the link's
+    /// (`payload_max.1`), or less when a Packet Too Big lowered the PMTU of
+    /// its path ([`path_payload6`]).
+    #[cold]
+    #[inline(never)]
+    #[must_use]
+    pub const fn payload_max6(&self, destination: u128) -> u32 {
+        path_payload6(&self.pmtu6, self.payload_max.1, destination)
+    }
+
+    /// A Packet Too Big reporting `mtu`, at least the IPv6 minimum link MTU,
+    /// came at `now` about a packet this node sent to `destination`: the
+    /// PMTU of its path becomes the reported MTU when that is less, and the
+    /// time is kept (RFC 8201 section 4: "When a node receives a Packet Too
+    /// Big message, it must reduce its estimate of the PMTU for the
+    /// relevant path, based on the value of the MTU field in the message";
+    /// section 5.2: "If the tentative PMTU is less than the existing PMTU
+    /// estimate, the tentative PMTU replaces the existing PMTU as the PMTU
+    /// value for the path").
+    #[cold]
+    #[inline(never)]
+    pub const fn too_big6(&mut self, now: u64, destination: u128, mtu: u32) {
+        let link = self.config.mtu as u32;
+        let slot = pmtu6_slot(destination);
+        let entry = self.pmtu6[slot];
+        let estimate = if entry.mtu == 0 { link } else { entry.mtu };
+        let after = if mtu < estimate { mtu } else { estimate };
+        self.pmtu6[slot] = Pmtu6 {
+            mtu: after,
+            too_big_at: now,
+        };
+    }
+
+    /// Drops the owed messages at the head of the queue that outgrew their
+    /// path since they were owed ([`Icmp::front_fitting`]), so the head
+    /// fits. `prepare` settles before it expires reassembly (the drops make
+    /// room for Time Exceeded messages, which always fit: at most 1280
+    /// octets); an arrival left for later because messages are owed settles
+    /// first, so what is left at the head goes when `prepare` is next asked.
+    /// A drop happens at `now`, so the clock moves to `now` only when
+    /// something was dropped.
+    #[cold]
+    #[inline(never)]
+    pub fn settle_owed(&mut self, now: u64) {
+        let owed = self.icmp.len;
+        let _ = self.icmp.front_fitting(&self.pmtu6, self.payload_max.1);
+        if self.icmp.len != owed {
+            let _ = self.tick(now);
+        }
     }
 
     /// Advances the host's monotonic clock to at least `now` and returns it.
@@ -939,15 +1051,35 @@ impl<M: Memory> Host<M> {
     }
 
     /// The IPv6 next hop for `send` to `destination`, or what `header_for`
+    /// answers instead: what [`Host::route6_for`] answers, and never a
+    /// payload longer than the PMTU of its path allows when it has a next
+    /// hop ([`Host::payload_max6`]; RFC 8201 section 5.4: a packetization
+    /// layer "must use the PMTU for the path(s) in use"). Out of line, so
+    /// the IPv4 header stays a few instructions where it is asked.
+    #[cold]
+    #[inline(never)]
+    fn hop6_for(
+        &self,
+        send: &Send,
+        destination: u128,
+    ) -> Result<Option<Address>, Sending<Frame<u32>, SendRefusal>> {
+        let hop = match self.route6_for(send, destination) {
+            Ok(hop) => hop,
+            Err(answer) => return Err(answer),
+        };
+        if hop.is_some() && send.payload > self.payload_max6(destination) {
+            return Err(Sending::Never(SendRefusal::TooLarge));
+        }
+        Ok(hop)
+    }
+
+    /// The IPv6 next hop for `send` to `destination`, or what `header_for`
     /// answers instead: never for a source of the other family, an
     /// extension-header or `IPsec` next-header value, the unspecified source
     /// outside address initialization, or a source the interface does not
     /// hold (RFC 4862 5.4: a tentative address is not assigned to an
-    /// interface). Out of line, so the IPv4 header stays a few instructions
-    /// where it is asked.
-    #[cold]
-    #[inline(never)]
-    fn hop6_for(
+    /// interface).
+    fn route6_for(
         &self,
         send: &Send,
         destination: u128,
@@ -1451,6 +1583,9 @@ impl<M: Memory> Layer for Ip<M> {
         if (self.host.routes4_len | self.host.routes6_len) != 0 {
             self.host.set_now(now);
         }
+        if self.host.icmp.len != 0 {
+            self.host.settle_owed(now);
+        }
         if self.reasm.earliest != u64::MAX && self.host.icmp.len < self.host.icmp.count {
             let eff = if now > self.host.now {
                 now
@@ -1543,15 +1678,17 @@ impl<M: Memory> Holds for Ip<M> {
     #[inline(never)]
     fn release(&mut self, now: u64, refused: Option<Option<Refused>>) {
         let at = self.reasm.holding;
-        if at < self.reasm.count
-            && let Some(Some(which)) = refused
-        {
-            let now = self.host.tick(now);
+        if at < self.reasm.count {
             let slot = self.reasm.slot(at);
             let unit = self.reasm.unit(at);
-            match slot.key.version {
-                Version::V4 => v4::refused(&mut self.host, now, slot.cast, unit, which),
-                Version::V6 => v6::refused(&mut self.host, now, slot.cast, unit, which),
+            if let Some(Some(which)) = refused {
+                let now = self.host.tick(now);
+                match slot.key.version {
+                    Version::V4 => v4::refused(&mut self.host, now, slot.cast, unit, which),
+                    Version::V6 => v6::refused(&mut self.host, now, slot.cast, unit, which),
+                }
+            } else if matches!(slot.key.version, Version::V6) {
+                v6::released(&mut self.host, unit);
             }
         }
         self.reasm.release();

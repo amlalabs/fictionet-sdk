@@ -251,15 +251,13 @@ theorem client_loop_spec (vals : Slice U8) (s : Slice server.config.ClientParam)
       simp only [hf, hf', Bool.false_and, Bool.false_eq_true, ↓reduceIte]
       rw [hi2, bind_ok, hrest]
 
-theorem class_loop_spec (vals : Slice U8) (s : Slice server.config.ClassParam) (b : Bool)
-    (len : Usize) (a : Array U8 255#usize) (code : U8) (hl : len.val ≤ 255)
-    (hin : ∀ r ∈ s.val, SpanIn vals r.class) :
+theorem class_loop_spec (vals : Slice U8) (s : Slice server.config.ClassParam) (code : U8)
+    (cv : Slice U8) (hin : ∀ r ∈ s.val, SpanIn vals r.class) :
     ∀ n (i : Usize), s.val.length - i.val = n → i.val ≤ s.val.length →
-      server.select.class_pick_loop vals s b len a code i =
+      server.select.class_pick_loop vals s code cv i =
         ok (firstPick (s.val.drop i.val)
-          (fun r => r.code == code && decide (spanList vals.val r.class = a.val.take len.val))
+          (fun r => r.code == code && decide (spanList vals.val r.class = cv.val))
           (·.value)) := by
-  obtain ⟨cv, hcv, hcvv⟩ := value_spec { present := b, length := len, bytes := a } hl
   intro n
   induction n with
   | zero =>
@@ -274,16 +272,16 @@ theorem class_loop_spec (vals : Slice U8) (s : Slice server.config.ClassParam) (
     simp only [lt_len i s hi, ↓reduceIte, DhcpEncode.slice_idx s i hi, bind_ok]
     rw [List.drop_eq_getElem_cons hi, firstPick_cons]
     obtain ⟨i3, hi3, hi3v⟩ := succ_ok i s.val.length hi (slice_max s)
-    have hrest : server.select.class_pick_loop vals s b len a code i3 =
+    have hrest : server.select.class_pick_loop vals s code cv i3 =
         ok (firstPick (s.val.drop (i.val + 1))
-          (fun r => r.code == code && decide (spanList vals.val r.class = a.val.take len.val))
+          (fun r => r.code == code && decide (spanList vals.val r.class = cv.val))
           (·.value)) := by
       rw [ih i3 (by omega) (by omega), hi3v]
     by_cases hc : s.val[i.val].code = code
     · obtain ⟨cs, hcs, hcsv⟩ := octets_spec vals s.val[i.val].class (hin _ (List.getElem_mem hi))
-      simp only [hc, ↓reduceIte, hcs, bind_ok, hcv, same_octets_spec, hcsv, hcvv, beq_self_eq_true,
+      simp only [hc, ↓reduceIte, hcs, bind_ok, same_octets_spec, hcsv, beq_self_eq_true,
         Bool.true_and]
-      by_cases he : spanList vals.val s.val[i.val].class = a.val.take len.val
+      by_cases he : spanList vals.val s.val[i.val].class = cv.val
       · simp [he]
       · simp only [he, decide_false, Bool.false_eq_true, ↓reduceIte]
         rw [hi3, bind_ok, hrest]

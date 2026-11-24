@@ -176,7 +176,7 @@ theorem has_iff (mm : Dhcp.Message) (l : List (U8 × List U8)) (h : mm.opts = op
 /-- The header of a reply `fixed` made, against the request it answers. -/
 theorem header_facts (c : server.config.Config) (r : server.request.Request)
     (answer : server.reply.Answer) (y : U32) (fx : dhcp.Fixed) (m : Dhcp.Message)
-    (hreq : ReqOf r m) (sn fl : Slice U8) (l : List (U8 × List U8))
+    {j : List U8} (hreq : ReqOf r m j) (sn fl : Slice U8) (l : List (U8 × List U8))
     (hfx : fx.overload = .None ∧ fx.chaddr = r.chaddr ∧
       fx.header.op = 2#u8 ∧ fx.header.htype = r.header.htype ∧ fx.header.hlen = r.header.hlen ∧
       fx.header.hops = 0#u8 ∧ fx.header.xid = r.header.xid ∧ fx.header.secs = 0#u16 ∧
@@ -253,8 +253,8 @@ theorem common_facts (c : server.config.Config) (pl : server.config.Pool)
   · simp [specCfg, subnetOf, hpoolOf]
 
 /-- The request's parameter request list is the one `encode` orders by. -/
-theorem prl_of {r : server.request.Request} {m : Dhcp.Message} (hreq : ReqOf r m) :
-    m.prl = prlOf r := by
+theorem prl_of {r : server.request.Request} {m : Dhcp.Message} {j : List U8} (hreq : ReqOf r m j) :
+    m.prl = prlOf r j := by
   simp only [Dhcp.Message.prl, hreq.prl, octetsOf, prlOf]
 
 /-! ## Reading the encoding -/

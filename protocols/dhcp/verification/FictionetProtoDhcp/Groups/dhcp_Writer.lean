@@ -261,9 +261,7 @@ def dhcp.Writer.option
           ok (i6, out4, at3)
         else ok (self.sname_pos, out2, at1)
       if at2 < target
-      then
-        ok (core.result.Result.Err dhcp.EncodeError.NoRoom,
-          { self with opt_pos := i2, file_pos := i3, sname_pos := i4 }, out3)
+      then ok (core.result.Result.Err dhcp.EncodeError.NoRoom, self, out3)
       else
         ok (core.result.Result.Ok (),
           { self with opt_pos := i2, file_pos := i3, sname_pos := i4 }, out3)

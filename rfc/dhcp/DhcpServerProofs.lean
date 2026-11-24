@@ -25,15 +25,15 @@ Properties of the server step of `DhcpBehavior` (RFC 2131 §3.1, §3.2, §3.4,
 namespace Dhcp
 
 /-- The database after a DHCPDECLINE: if the message names this server
-(option 54), mark the declined address not available (§4.3.3) with timestamp
-`now` and mark any matching binding released; otherwise leave the database
-unchanged. -/
+(option 54) and an address that is the client's (`ServerDb.holds`), mark
+the declined address not available (§4.3.3) with timestamp `now` and mark
+any matching binding released; otherwise leave the database unchanged. -/
 noncomputable def declined (self : IPv4 → Prop) (now : Nat) (db : ServerDb) (k : ClientKey)
     (req : Message) : ServerDb :=
   open Classical in
   match req.serverId with
   | some sid =>
-    if self sid then
+    if self sid ∧ (∃ a, req.requestedIp = some a ∧ db.holds now k a) then
       { db with
         unavailable := fun a => db.unavailable a ∨ req.requestedIp = some a
         declinedAt := fun a => if req.requestedIp = some a then some now else db.declinedAt a
@@ -63,6 +63,31 @@ noncomputable def released (self : IPv4 → Prop) (db : ServerDb) (k : ClientKey
           else db.binding k' }
     else db
   | none => db
+
+/-- `declined` is a step the rules allow on a DHCPDECLINE. -/
+theorem declined_step (self : IPv4 → Prop) (cfg : ServerConfig) (now : Nat) (iface : IPv4)
+    (db : ServerDb) (req : Message) (hop : req.op = .bootRequest)
+    (hmt : req.msgType = some .decline) :
+    ServerStep self cfg now iface db req none (declined self now db (cfg.key req iface) req) := by
+  classical
+  have same : db.sameLeases db := ⟨rfl, rfl, rfl⟩
+  unfold ServerStep; rw [hop, hmt]
+  refine ⟨rfl, ?_⟩
+  cases hs : req.serverId with
+  | none => simp only [declined, hs]; exact same
+  | some sid =>
+    refine ⟨fun hself => ⟨fun hown => ?_, fun hn => ?_⟩,
+      fun hn => by simp only [declined, hs]; rw [ite_eq_right (fun h => hn h.1)]; exact same⟩
+    · simp only [declined, hs]; rw [ite_eq_left ⟨hself, hown⟩]
+      refine ⟨fun _ => Iff.rfl, fun _ => rfl, ?_, fun k' hk => by simp [hk]⟩
+      cases hb : db.binding (cfg.key req iface) with
+      | none => simp
+      | some b =>
+        dsimp only
+        split
+        · right; simp
+        · simp
+    · simp only [declined, hs]; rw [ite_eq_right (fun h => hn h.2)]; exact same
 
 /-- On every request, from every database, some reply and new database meet
 every server rule. -/
@@ -101,23 +126,7 @@ theorem server_step_total (self : IPv4 → Prop) (cfg : ServerConfig) (now : Nat
         · simp [same]
         · cases hs : req.serverId <;> simp [same]
       | decline =>
-        apply silent (declined self now db (cfg.key req iface) req)
-        unfold ServerStep; rw [hop, hmt]
-        refine ⟨rfl, ?_⟩
-        cases hs : req.serverId with
-        | none => unfold declined; rw [hs]; exact same
-        | some sid =>
-          refine ⟨fun hself => ?_, fun hn => by unfold declined; rw [hs]; simp [hn, same]⟩
-          unfold declined; rw [hs]
-          simp only [hself, ↓reduceIte]
-          refine ⟨fun _ => trivial, fun _ => trivial, ?_, fun k' hk => by simp [hk]⟩
-          cases hb : db.binding (cfg.key req iface) with
-          | none => simp
-          | some b =>
-            dsimp only
-            split
-            · right; simp
-            · simp
+        exact silent _ (declined_step self cfg now iface db req hop hmt)
       | release =>
         apply silent (released self db (cfg.key req iface) req)
         unfold ServerStep; rw [hop, hmt]
@@ -154,28 +163,47 @@ theorem server_step_total (self : IPv4 → Prop) (cfg : ServerConfig) (now : Nat
 
 /-! ## Doing nothing does not meet the rules -/
 
-/-- A DHCPDECLINE naming this server marks the address it names not available
-(§4.3.3: "The server MUST mark the network address as not available"). -/
+/-- A DHCPDECLINE naming this server and an address that is the client's
+marks that address not available (§4.3.3: "The server MUST mark the network
+address as not available"). -/
 theorem decline_marks {self : IPv4 → Prop} {cfg : ServerConfig} {now : Nat} {iface : IPv4}
     {db db' : ServerDb} {req : Message} {reply : Option (ServerSend × Message)} {a sid : IPv4}
     (hop : req.op = .bootRequest) (ht : req.msgType = some .decline)
     (hs : req.serverId = some sid) (hself : self sid)
-    (ha : req.requestedIp = some a) (h : ServerStep self cfg now iface db req reply db') :
+    (ha : req.requestedIp = some a) (hown : db.holds now (cfg.key req iface) a)
+    (h : ServerStep self cfg now iface db req reply db') :
     db'.unavailable a := by
   unfold ServerStep at h
   rw [hop, ht] at h
   dsimp only at h
   rw [hs] at h
-  exact ((h.2.1 hself).1 a).2 (Or.inr ha)
+  exact (((h.2.1 hself).1 ⟨a, ha, hown⟩).1 a).2 (Or.inr ha)
+
+/-- A DHCPDECLINE naming this server and an address that is not the
+client's leaves the leases as they were (§3.1 step 4: such a message refers
+to no lease of the client's). -/
+theorem decline_of_another_keeps {self : IPv4 → Prop} {cfg : ServerConfig} {now : Nat}
+    {iface : IPv4} {db db' : ServerDb} {req : Message} {reply : Option (ServerSend × Message)}
+    {sid : IPv4} (hop : req.op = .bootRequest) (ht : req.msgType = some .decline)
+    (hs : req.serverId = some sid) (hself : self sid)
+    (hn : ¬ ∃ a, req.requestedIp = some a ∧ db.holds now (cfg.key req iface) a)
+    (h : ServerStep self cfg now iface db req reply db') : db.sameLeases db' := by
+  unfold ServerStep at h
+  rw [hop, ht] at h
+  dsimp only at h
+  rw [hs] at h
+  exact (h.2.1 hself).2 hn
 
 /-- A server that leaves its database as it was fails the rules on a
-DHCPDECLINE addressed to it of an address it had not marked. -/
+DHCPDECLINE addressed to it of an address of the client's it had not
+marked. -/
 theorem idle_fails_decline (self : IPv4 → Prop) (cfg : ServerConfig) (now : Nat) (iface : IPv4)
     (db : ServerDb) (req : Message) (a sid : IPv4) (hop : req.op = .bootRequest)
     (ht : req.msgType = some .decline) (hs : req.serverId = some sid) (hself : self sid)
-    (ha : req.requestedIp = some a) (hn : ¬ db.unavailable a)
+    (ha : req.requestedIp = some a) (hown : db.holds now (cfg.key req iface) a)
+    (hn : ¬ db.unavailable a)
     (reply : Option (ServerSend × Message)) : ¬ ServerStep self cfg now iface db req reply db :=
-  fun h => hn (decline_marks hop ht hs hself ha h)
+  fun h => hn (decline_marks hop ht hs hself ha hown h)
 
 /-- A DHCPDECLINE of 192.0.2.10, as RFC 2131 Table 5 has a client send it
 ('requested IP address' MUST, 'server identifier' MUST). -/
@@ -183,14 +211,35 @@ def exDecline : Message :=
   { Examples.discoverMessage with
     opts := collect [(53, [4]), (50, [192, 0, 2, 10]), (54, [192, 0, 2, 1])] }
 
-/-- The premises of `idle_fails_decline` hold: an empty database and the
-worked DHCPDECLINE. -/
-theorem idle_fails_decline_premise :
+/-- A database whose only record is 192.0.2.10 offered to client `k`. -/
+def offeredTo (k : ClientKey) : ServerDb :=
+  { binding := fun _ => none, unavailable := fun _ => False,
+    offered := fun a => if a = 0xC000020A then some k else none }
+
+/-- The premises of `idle_fails_decline` hold: the worked DHCPDECLINE, from
+the client 192.0.2.10 is offered to. -/
+theorem idle_fails_decline_premise (cfg : ServerConfig) (now : Nat) (iface : IPv4) :
     exDecline.op = .bootRequest ∧ exDecline.msgType = some .decline ∧
       exDecline.serverId = some 0xC0000201 ∧ exDecline.requestedIp = some 0xC000020A ∧
-      ¬ ({ binding := fun _ => none, unavailable := fun _ => False, offered := fun _ => none } :
-        ServerDb).unavailable 0xC000020A :=
-  ⟨rfl, by decide +kernel, by decide +kernel, by decide +kernel, id⟩
+      (offeredTo (cfg.key exDecline iface)).holds now (cfg.key exDecline iface) 0xC000020A ∧
+      ¬ (offeredTo (cfg.key exDecline iface)).unavailable 0xC000020A :=
+  ⟨rfl, by decide +kernel, by decide +kernel, by decide +kernel,
+    Or.inr (by simp [offeredTo]), id⟩
+
+/-- The premises of `decline_of_another_keeps` hold: the worked
+DHCPDECLINE, from a client other than the one 192.0.2.10 is offered to,
+names nothing of its own. -/
+theorem decline_of_another_premise (cfg : ServerConfig) (now : Nat) (iface : IPv4)
+    (other : ClientKey) (hk : other ≠ cfg.key exDecline iface) :
+    ¬ ∃ a, exDecline.requestedIp = some a ∧
+      (offeredTo other).holds now (cfg.key exDecline iface) a := by
+  rintro ⟨a, ha, hb | hb⟩
+  · obtain ⟨b, hb, -⟩ := hb
+    simp [ServerDb.active, offeredTo] at hb
+  · simp only [offeredTo] at hb
+    split at hb
+    · exact hk (Option.some.inj hb)
+    · cases hb
 
 /-- A server that can answer a DHCPINFORM with a reply that meets every rule
 answers it: silence is not allowed (§4.3.5: "The server responds to a

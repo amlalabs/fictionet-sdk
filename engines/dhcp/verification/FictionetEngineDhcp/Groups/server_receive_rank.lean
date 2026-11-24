@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.Duration
 public import FictionetEngineDhcp.Groups.server_select_Timer
+public import FictionetEngineDhcp.Groups.server_receive_Timers
 public import FictionetEngineDhcp.Groups.server_receive_eighths
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -55,35 +56,35 @@ def server.receive.rank
     Source: 'engines/dhcp/src/server/receive.rs' -/
 def server.receive.choose_timers
   (lease : Duration) (a : server.select.Timer) (b : server.select.Timer) :
-  Result (Bool × Bool)
+  Result server.receive.Timers
   := do
-  let b1 ← server.receive.timers_fit lease a b false true
-  let (b2, score) ←
-    if b1
-    then
+  let o ← server.receive.timers_fit lease a b false true
+  let (best, score) ←
+    match o with
+    | none => ok (({ t1 := none, t2 := none } : server.receive.Timers), 0#u32)
+    | some t =>
       do
       let r ← server.receive.rank a b false true
       if r > 0#u32
-      then ok (true, r)
-      else ok (false, 0#u32)
-    else ok (false, 0#u32)
-  let b3 ← server.receive.timers_fit lease a b true false
-  let (b4, b5, score1) ←
-    if b3
-    then
+      then ok (t, r)
+      else ok (({ t1 := none, t2 := none } : server.receive.Timers), 0#u32)
+  let o1 ← server.receive.timers_fit lease a b true false
+  let (best1, score1) ←
+    match o1 with
+    | none => ok (best, score)
+    | some t =>
       do
       let r ← server.receive.rank a b true false
       if r > score
-      then ok (true, false, r)
-      else ok (false, b2, score)
-    else ok (false, b2, score)
-  let b6 ← server.receive.timers_fit lease a b true true
-  if b6
-  then
+      then ok (t, r)
+      else ok (best, score)
+  let o2 ← server.receive.timers_fit lease a b true true
+  match o2 with
+  | none => ok best1
+  | some t =>
     let r ← server.receive.rank a b true true
     if r > score1
-    then ok (true, true)
-    else ok (b4, b5)
-  else ok (b4, b5)
+    then ok t
+    else ok best1
 
 end fictionet_engine_dhcp

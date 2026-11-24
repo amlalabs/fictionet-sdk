@@ -12,6 +12,7 @@ public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.v6_HEADER
 public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.Host
+public import FictionetLayerIp.Groups.Host_payload_max6
 public import FictionetLayerIp.Groups.Host_is_direct4_loop
 public import FictionetLayerIp.Groups.routes_lookup6_loop
 public import FictionetLayerIp.Groups.Host_holds4_loop
@@ -137,9 +138,9 @@ def Host.hop6
         then Host.next_hop6 memoryMemoryInst self destination
         else ok none
 
-/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::hop6_for]:
+/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::route6_for]:
     Source: 'layers/ip/src/lib.rs' -/
-def Host.hop6_for
+def Host.route6_for
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
@@ -227,6 +228,39 @@ def Host.hop6_for
                 else
                   ok (core.result.Result.Err
                     fictionet_core.layer.Sending.Later)
+
+/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::hop6_for]:
+    Source: 'layers/ip/src/lib.rs' -/
+def Host.hop6_for
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes)
+  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit)
+  (destination : Std.U128) :
+  Result (core.result.Result (Option fictionet_core.addresses.Address)
+    (fictionet_core.layer.Sending (fictionet_interface_packets.Frame Std.U32)
+    fictionet_interface_datagrams.SendRefusal))
+  := do
+  let r ← Host.route6_for memoryMemoryInst self send destination
+  match r with
+  | core.result.Result.Ok hop =>
+    let b := core.option.Option.is_some hop
+    if b
+    then
+      let i ← Host.payload_max6 memoryMemoryInst self destination
+      if send.payload > i
+      then
+        ok (core.result.Result.Err (fictionet_core.layer.Sending.Never
+          fictionet_interface_datagrams.SendRefusal.TooLarge))
+      else ok r
+    else ok r
+  | core.result.Result.Err _ => ok r
 
 /-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::header_for]:
     Source: 'layers/ip/src/lib.rs'

@@ -12,14 +12,15 @@ public import FictionetProtoIp.Groups.ipv6_Receiver
 public import FictionetProtoIp.Groups.ipv6_Tail
 public import FictionetProtoIp.Groups.ipv6_extension
 public import FictionetLayerIp.Groups.Cidr4
-public import FictionetLayerIp.Groups.v6_MTU_MIN
 public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.Host_tick
+public import FictionetLayerIp.Groups.v6_MTU_MIN
 public import FictionetLayerIp.Groups.v6_ICMP6
 public import FictionetLayerIp.Groups.v6_multicast
+public import FictionetLayerIp.Groups.v6_too_big
+public import FictionetLayerIp.Groups.v6_message_of
 public import FictionetLayerIp.Groups.v6_has_fragment_header_loop
 public import FictionetLayerIp.Groups.v6_error_kind
-public import FictionetLayerIp.Groups.v6_message_of
 public import FictionetLayerIp.Groups.v6_transport
 public import FictionetLayerIp.Groups.v6_echo
 @[expose] public section
@@ -74,8 +75,8 @@ def v6.icmp
           let b ← v6.error_kind message
           if b
           then
-            let o1 ← v6.quoted h «at» fragments d
-            match o1 with
+            let quote ← v6.quoted h «at» fragments d
+            match quote with
             | none => ok (fictionet_core.layer.Arrival.Done, host)
             | some e => ok (fictionet_core.layer.Arrival.Up e, host)
           else ok (fictionet_core.layer.Arrival.Done, host)
@@ -83,8 +84,8 @@ def v6.icmp
           let b ← v6.error_kind message
           if b
           then
-            let o1 ← v6.quoted h «at» fragments d
-            match o1 with
+            let quote ← v6.quoted h «at» fragments d
+            match quote with
             | none => ok (fictionet_core.layer.Arrival.Done, host)
             | some e => ok (fictionet_core.layer.Arrival.Up e, host)
           else ok (fictionet_core.layer.Arrival.Done, host)
@@ -93,8 +94,8 @@ def v6.icmp
             v6.error_kind fictionet_proto_ip.icmp.Message.V4SourceQuench
           if b
           then
-            let o1 ← v6.quoted h «at» fragments d
-            match o1 with
+            let quote ← v6.quoted h «at» fragments d
+            match quote with
             | none => ok (fictionet_core.layer.Arrival.Done, host)
             | some e => ok (fictionet_core.layer.Arrival.Up e, host)
           else ok (fictionet_core.layer.Arrival.Done, host)
@@ -102,8 +103,8 @@ def v6.icmp
           let b ← v6.error_kind message
           if b
           then
-            let o1 ← v6.quoted h «at» fragments d
-            match o1 with
+            let quote ← v6.quoted h «at» fragments d
+            match quote with
             | none => ok (fictionet_core.layer.Arrival.Done, host)
             | some e => ok (fictionet_core.layer.Arrival.Up e, host)
           else ok (fictionet_core.layer.Arrival.Done, host)
@@ -111,8 +112,8 @@ def v6.icmp
           let b ← v6.error_kind message
           if b
           then
-            let o1 ← v6.quoted h «at» fragments d
-            match o1 with
+            let quote ← v6.quoted h «at» fragments d
+            match quote with
             | none => ok (fictionet_core.layer.Arrival.Done, host)
             | some e => ok (fictionet_core.layer.Arrival.Up e, host)
           else ok (fictionet_core.layer.Arrival.Done, host)
@@ -120,8 +121,8 @@ def v6.icmp
           let b ← v6.error_kind message
           if b
           then
-            let o1 ← v6.quoted h «at» fragments d
-            match o1 with
+            let quote ← v6.quoted h «at» fragments d
+            match quote with
             | none => ok (fictionet_core.layer.Arrival.Done, host)
             | some e => ok (fictionet_core.layer.Arrival.Up e, host)
           else ok (fictionet_core.layer.Arrival.Done, host)
@@ -129,8 +130,8 @@ def v6.icmp
           let b ← v6.error_kind message
           if b
           then
-            let o1 ← v6.quoted h «at» fragments d
-            match o1 with
+            let quote ← v6.quoted h «at» fragments d
+            match quote with
             | none => ok (fictionet_core.layer.Arrival.Done, host)
             | some e => ok (fictionet_core.layer.Arrival.Up e, host)
           else ok (fictionet_core.layer.Arrival.Done, host)
@@ -138,8 +139,8 @@ def v6.icmp
           let b ← v6.error_kind message
           if b
           then
-            let o1 ← v6.quoted h «at» fragments d
-            match o1 with
+            let quote ← v6.quoted h «at» fragments d
+            match quote with
             | none => ok (fictionet_core.layer.Arrival.Done, host)
             | some e => ok (fictionet_core.layer.Arrival.Up e, host)
           else ok (fictionet_core.layer.Arrival.Done, host)
@@ -147,8 +148,8 @@ def v6.icmp
           let b ← v6.error_kind message
           if b
           then
-            let o1 ← v6.quoted h «at» fragments d
-            match o1 with
+            let quote ← v6.quoted h «at» fragments d
+            match quote with
             | none => ok (fictionet_core.layer.Arrival.Done, host)
             | some e => ok (fictionet_core.layer.Arrival.Up e, host)
           else ok (fictionet_core.layer.Arrival.Done, host)
@@ -156,8 +157,8 @@ def v6.icmp
           let b ← v6.error_kind message
           if b
           then
-            let o1 ← v6.quoted h «at» fragments d
-            match o1 with
+            let quote ← v6.quoted h «at» fragments d
+            match quote with
             | none => ok (fictionet_core.layer.Arrival.Done, host)
             | some e => ok (fictionet_core.layer.Arrival.Up e, host)
           else ok (fictionet_core.layer.Arrival.Done, host)
@@ -165,8 +166,8 @@ def v6.icmp
           let b ← v6.error_kind message
           if b
           then
-            let o1 ← v6.quoted h «at» fragments d
-            match o1 with
+            let quote ← v6.quoted h «at» fragments d
+            match quote with
             | none => ok (fictionet_core.layer.Arrival.Done, host)
             | some e => ok (fictionet_core.layer.Arrival.Up e, host)
           else ok (fictionet_core.layer.Arrival.Done, host)
@@ -174,8 +175,8 @@ def v6.icmp
           let b ← v6.error_kind message
           if b
           then
-            let o1 ← v6.quoted h «at» fragments d
-            match o1 with
+            let quote ← v6.quoted h «at» fragments d
+            match quote with
             | none => ok (fictionet_core.layer.Arrival.Done, host)
             | some e => ok (fictionet_core.layer.Arrival.Up e, host)
           else ok (fictionet_core.layer.Arrival.Done, host)
@@ -187,17 +188,19 @@ def v6.icmp
             if i < v6.MTU_MIN
             then ok (fictionet_core.layer.Arrival.Done, host)
             else
-              let o1 ← v6.quoted h «at» fragments d
-              match o1 with
-              | none => ok (fictionet_core.layer.Arrival.Done, host)
-              | some e => ok (fictionet_core.layer.Arrival.Up e, host)
+              let quote ← v6.quoted h «at» fragments d
+              let host1 ←
+                v6.too_big memoryMemoryInst host now mtu d «at» h.end
+              match quote with
+              | none => ok (fictionet_core.layer.Arrival.Done, host1)
+              | some e => ok (fictionet_core.layer.Arrival.Up e, host1)
           else ok (fictionet_core.layer.Arrival.Done, host)
         | fictionet_proto_ip.icmp.Message.V6TimeExceeded _ =>
           let b ← v6.error_kind message
           if b
           then
-            let o1 ← v6.quoted h «at» fragments d
-            match o1 with
+            let quote ← v6.quoted h «at» fragments d
+            match quote with
             | none => ok (fictionet_core.layer.Arrival.Done, host)
             | some e => ok (fictionet_core.layer.Arrival.Up e, host)
           else ok (fictionet_core.layer.Arrival.Done, host)
@@ -205,8 +208,8 @@ def v6.icmp
           let b ← v6.error_kind message
           if b
           then
-            let o1 ← v6.quoted h «at» fragments d
-            match o1 with
+            let quote ← v6.quoted h «at» fragments d
+            match quote with
             | none => ok (fictionet_core.layer.Arrival.Done, host)
             | some e => ok (fictionet_core.layer.Arrival.Up e, host)
           else ok (fictionet_core.layer.Arrival.Done, host)
@@ -221,8 +224,8 @@ def v6.icmp
           let b ← v6.error_kind message
           if b
           then
-            let o1 ← v6.quoted h «at» fragments d
-            match o1 with
+            let quote ← v6.quoted h «at» fragments d
+            match quote with
             | none => ok (fictionet_core.layer.Arrival.Done, host)
             | some e => ok (fictionet_core.layer.Arrival.Up e, host)
           else ok (fictionet_core.layer.Arrival.Done, host)
@@ -230,8 +233,8 @@ def v6.icmp
           let b ← v6.error_kind message
           if b
           then
-            let o1 ← v6.quoted h «at» fragments d
-            match o1 with
+            let quote ← v6.quoted h «at» fragments d
+            match quote with
             | none => ok (fictionet_core.layer.Arrival.Done, host)
             | some e => ok (fictionet_core.layer.Arrival.Up e, host)
           else ok (fictionet_core.layer.Arrival.Done, host)
@@ -239,8 +242,8 @@ def v6.icmp
           let b ← v6.error_kind message
           if b
           then
-            let o1 ← v6.quoted h «at» fragments d
-            match o1 with
+            let quote ← v6.quoted h «at» fragments d
+            match quote with
             | none => ok (fictionet_core.layer.Arrival.Done, host)
             | some e => ok (fictionet_core.layer.Arrival.Up e, host)
           else ok (fictionet_core.layer.Arrival.Done, host)
@@ -282,7 +285,13 @@ def v6.deliver
       if protocol = v6.ICMP6
       then
         if host.icmp.len >= host.icmp.count
-        then ok (fictionet_core.layer.Arrival.Done, host)
+        then
+          let host1 ← Host.settle_owed memoryMemoryInst host now
+          if host1.icmp.len >= host1.icmp.count
+          then ok (fictionet_core.layer.Arrival.Done, host1)
+          else
+            let (now1, host2) ← Host.tick memoryMemoryInst host1 now
+            v6.icmp memoryMemoryInst host2 now1 fragments d
         else
           let (now1, host1) ← Host.tick memoryMemoryInst host now
           v6.icmp memoryMemoryInst host1 now1 fragments d

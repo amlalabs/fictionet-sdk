@@ -24,6 +24,7 @@ mod resolve;
 mod store;
 pub use store::Data;
 pub mod stream;
+pub mod udp;
 mod write;
 
 use fictionet_proto_dns::dns_message::{Record, Scratch};

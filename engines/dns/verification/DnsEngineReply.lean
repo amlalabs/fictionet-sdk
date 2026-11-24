@@ -169,20 +169,21 @@ theorem answers_udp_rfc (qLocal qRemote rLocal rRemote : Endpoint)
       · rintro ⟨h, -⟩; exact absurd h hid
 
 /-- RFC 2181 9 (and RFC 2181 3): on a truncated reply (`TC = 1`),
-`reply::classify_header` never uses the reply as an answer; over UDP it returns
-`HeaderAction.Tcp` (requerying over TCP, whose limit 65535 exceeds every UDP
-limit < 65535), and over TCP it returns `HeaderAction.Truncated`, satisfying
-`Dns.TcReplyHandling`. -/
+`reply::classify_header` never uses the reply as an answer; on a reply that came
+over UDP it returns `HeaderAction.Tcp` (requerying over TCP, whose limit 65535
+exceeds every UDP limit < 65535), and on one that came over TCP it returns
+`HeaderAction.Truncated`, satisfying `Dns.TcReplyHandling` for the limit of the
+channel the reply came on. -/
 theorem classify_header_tc_rfc {B : Type} {R S A : Std.Usize}
-    (octInst : message.Octets B) (p : Pending S A) (msg : message.Message B R)
+    (octInst : message.Octets B) (p : Pending S A) (route : Route) (msg : message.Message B R)
     (bytes : Slice Std.U8) (r : Dns.Message) (replyLimit : Nat)
     (hoct : octInst.octets msg.octets = ok bytes)
     (hlen : 12 ≤ bytes.length)
     (hdec : r.header = Dns.decodeHeader (bytes.val.map (fun b : Std.U8 => UInt8.ofBitVec b.bv)))
     (htc : r.header.tc = true)
     (hlim : replyLimit ≤ Dns.tcpMessageLimit)
-    (htcp : p.tcp = true → replyLimit = Dns.tcpMessageLimit) :
-    ∃ act, reply.classify_header octInst p msg = ok act ∧
+    (htcp : ∀ key, route = .Tcp key → replyLimit = Dns.tcpMessageLimit) :
+    ∃ act, reply.classify_header octInst p route msg = ok act ∧
       Dns.TcReplyHandling r replyLimit
         (match act with | .Answer => true | _ => false)
         (match act with | .Tcp => some Dns.tcpMessageLimit | _ => none) := by
@@ -208,22 +209,22 @@ theorem classify_header_tc_rfc {B : Type} {R S A : Std.Usize}
   have htrunc_ok : message.Message.truncated octInst msg = ok true := by
     unfold message.Message.truncated
     simp [hoct, hoct2, b2, hshr, hand1, lift, bind_ok]
-  cases hptcp : p.tcp with
-  | true =>
+  cases route with
+  | Tcp key =>
     refine ⟨.Truncated, ?_, ?_⟩
     · unfold reply.classify_header reply.truncation
-      simp [htrunc_ok, hptcp]
+      simp [htrunc_ok]
     · refine ⟨hlim, ?_, ?_⟩
       · intro _ h; cases h
       · intro _
         refine ⟨rfl, fun hlt => ?_⟩
-        have heq := htcp hptcp
+        have heq := htcp key rfl
         unfold Dns.tcpMessageLimit at heq
         omega
-  | false =>
+  | Udp loc rem =>
     refine ⟨.Tcp, ?_, ?_⟩
     · unfold reply.classify_header reply.truncation
-      simp [htrunc_ok, hptcp]
+      simp [htrunc_ok]
     · refine ⟨hlim, ?_, ?_⟩
       · intro n hn; cases hn; exact le_refl _
       · intro _
@@ -322,9 +323,9 @@ theorem question_fits_empty_rfc {B : Type} {R S A : Std.Usize}
     | nil => simp [hqq] at hq1
     | cons _ _ => rw [hqq] at hp; exact hp
 
-private def u8ToByte (b : Std.U8) : UInt8 := UInt8.ofBitVec b.bv
+def u8ToByte (b : Std.U8) : UInt8 := UInt8.ofBitVec b.bv
 
-private theorem u8ToByte_toNat (b : Std.U8) : (u8ToByte b).toNat = b.val := rfl
+theorem u8ToByte_toNat (b : Std.U8) : (u8ToByte b).toNat = b.val := rfl
 
 private theorem u8_add_ok (a b : Std.U8) (h : a.val + b.val ≤ 255) :
     ∃ z : Std.U8, a + b = ok z ∧ z.val = a.val + b.val := by
@@ -369,7 +370,7 @@ private theorem fold_case_eq (b : Std.U8) :
       intro ⟨hge, _⟩; rw [u8ToByte_toNat] at hge; omega
     simp [hnot]
 
-private theorem message_be16_eq (bytes : Slice Std.U8) (at_ : Std.Usize)
+theorem message_be16_eq (bytes : Slice Std.U8) (at_ : Std.Usize)
     (hfit : at_.val + 1 < bytes.length) :
     ∃ v, message.be16 bytes at_ = ok v ∧
       v.val = Dns.be16 (bytes.val.map u8ToByte) at_.val := by
@@ -892,77 +893,5 @@ theorem question_fits_one_rfc {B : Type} {R S A : Std.Usize}
       · intro h; cases h
       · intro h; exact False.elim (ht (UScalar.eq_of_val_eq (by have := congrArg Fin.val h.2.1; omega)))
     exact ⟨false, hres, hiff, hPair false hiff⟩
-
-/-- RFC 5452 9.1 and RFC 1035 4.1.1: combining `reply::Answers::test` and
-`reply::question_fits` on a 1-question UDP query/reply pair establishes full
-`Dns.ResolverResponseMatches` (endpoints, ID, QR, and `Pairwise₂ QuestionMatches`
-on the non-empty question section) and `Dns.ResponseMatches`. -/
-theorem reply_matches_udp_rfc {B : Type} {R S A : Std.Usize}
-    (octInst : message.Octets B) (msg : message.Message B R) (p : Pending S A)
-    (qLocal qRemote rLocal rRemote : Endpoint)
-    (qid rid : Std.U16) (opt : Option Std.U16) (sent : Std.U64) (size : Std.Usize)
-    (bytes : Slice Std.U8) (q r : Dns.Message) (qq rq : Dns.Question)
-    (hoct : octInst.octets msg.octets = ok bytes)
-    (hlen : 12 ≤ bytes.length)
-    (hqd1 : Dns.be16 (bytes.val.map (fun b : Std.U8 => UInt8.ofBitVec b.bv)) 4 = 1)
-    (hAtEnd : msg.question_at.val + (Dns.Name.flat rq.qname).length + 4 = msg.question_end.val)
-    (hEndLen : msg.question_end.val ≤ bytes.length)
-    (hValidQ : Dns.Name.Valid qq.qname)
-    (hValidR : Dns.Name.Valid rq.qname)
-    (hNmLen : p.current.len.val ≤ 255)
-    (hQName : (p.current.wire.val.take p.current.len.val).map (fun b : Std.U8 => UInt8.ofBitVec b.bv) = Dns.Name.flat qq.qname)
-    (hRName : ((bytes.val.drop msg.question_at.val).take (Dns.Name.flat rq.qname).length).map (fun b : Std.U8 => UInt8.ofBitVec b.bv) =
-      Dns.Name.flat rq.qname)
-    (hRType : Dns.be16 (bytes.val.map (fun b : Std.U8 => UInt8.ofBitVec b.bv)) (msg.question_end.val - 4) = rq.qtype.val)
-    (hRClass : Dns.be16 (bytes.val.map (fun b : Std.U8 => UInt8.ofBitVec b.bv)) (msg.question_end.val - 2) = rq.qclass.val)
-    (hQType : p.request.question.qtype.val = qq.qtype.val)
-    (hQClass : p.request.question.qclass.val = qq.qclass.val)
-    (hqQ : q.question = [qq]) (hrQ : r.question = [rq])
-    (hqqr : q.header.qr = false) (hrqr : r.header.qr = true)
-    (hqid : q.header.id.val = qid.val) (hrid : r.header.id.val = rid.val) :
-    ∃ b1 b2,
-      reply.Answers.Insts.Fictionet_engine_dnsTableTestAttempt.test
-        { route := .Udp rLocal rRemote, id := rid, size }
-        { route := .Udp qLocal qRemote, id := qid, opt, sent } = ok b1 ∧
-      reply.question_fits octInst msg (.Udp rLocal rRemote) p = ok b2 ∧
-      ((b1 && b2) = true →
-        Dns.ResolverResponseMatches epOf(qLocal) epOf(qRemote) epOf(rRemote) epOf(rLocal) q r ∧
-        Dns.ResponseMatches q r) ∧
-      (rRemote.port = qRemote.port →
-        (match opt with
-          | some s => ∀ o : Dns.Opt, o.udpPayloadSize.val = s.val → size.val ≤ Dns.Opt.payloadSize o
-          | none => size.val ≤ 512) →
-        Dns.ResolverResponseMatches epOf(qLocal) epOf(qRemote) epOf(rRemote) epOf(rLocal) q r →
-        (b1 && b2) = true) := by
-  obtain ⟨b1, hb1, hb1_iff⟩ := answers_udp_rfc qLocal qRemote rLocal rRemote qid rid opt sent size
-  obtain ⟨b2, hb2, hb2_qm, hb2_pw⟩ := question_fits_one_rfc octInst msg (.Udp rLocal rRemote) p
-    bytes qq rq hoct hlen hqd1 hAtEnd hEndLen hValidQ hValidR hNmLen hQName hRName hRType hRClass hQType hQClass
-  refine ⟨b1, b2, hb1, hb2, ?_, ?_⟩
-  · intro hand
-    rw [Bool.and_eq_true] at hand
-    obtain ⟨hid, hl, hr, -⟩ := hb1_iff.mp hand.1
-    have hpw := hb2_pw.mp hand.2
-    have hIdEq : r.header.id = q.header.id := Fin.ext (by have := congrArg UScalar.val hid; omega)
-    have hrAddr : (epOf(rRemote)).addr = (epOf(qRemote)).addr := congrArg Dns.Endpoint.addr hr.symm
-    have hlAddr : (epOf(rLocal)).addr = (epOf(qLocal)).addr := congrArg Dns.Endpoint.addr hl.symm
-    have hlPort : (epOf(rLocal)).port = (epOf(qLocal)).port := congrArg Dns.Endpoint.port hl.symm
-    refine ⟨⟨hqqr, hrqr, hrAddr, hlAddr, hlPort, hIdEq, by rw [hqQ, hrQ]; exact hpw⟩,
-      ⟨hrqr, hIdEq, fun _ => by rw [hqQ, hrQ]; exact hpw⟩⟩
-  · intro hport hsz hrm
-    rw [Bool.and_eq_true]
-    obtain ⟨-, -, hrAddr, hlAddr, hlPort, hid, hpw⟩ := hrm
-    have hidU : qid = rid := UScalar.eq_of_val_eq (by have := congrArg Fin.val hid; omega)
-    have hlEq : epOf(qLocal) = epOf(rLocal) := by
-      cases h1 : epOf(qLocal); cases h2 : epOf(rLocal)
-      rw [h1, h2] at hlAddr hlPort
-      exact congrArg₂ Dns.Endpoint.mk hlAddr.symm hlPort.symm
-    have hrEq : epOf(qRemote) = epOf(rRemote) := by
-      have hrPort : (epOf(qRemote)).port = (epOf(rRemote)).port := by
-        apply Fin.ext; exact congrArg UScalar.val hport.symm
-      cases h1 : epOf(qRemote); cases h2 : epOf(rRemote)
-      rw [h1, h2] at hrAddr hrPort
-      exact congrArg₂ Dns.Endpoint.mk hrAddr.symm hrPort
-    rw [hqQ, hrQ] at hpw
-    exact ⟨hb1_iff.mpr ⟨hidU, hlEq, hrEq, hsz⟩, hb2_pw.mpr hpw⟩
 
 end DnsEngineReply

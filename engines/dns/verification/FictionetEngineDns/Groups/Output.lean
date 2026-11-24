@@ -27,7 +27,13 @@ namespace fictionet_engine_dns
     Visibility: public -/
 @[discriminant isize]
 inductive Output where
-| Query : Route → Std.U16 → Question → Option Std.U16 → Output
+| Query :
+  Std.U64 →
+  Route →
+  Std.U16 →
+  Question →
+  Option Std.U16 →
+  Output
 | Connect : Endpoint → Endpoint → Output
 | Close : Std.U64 → Output
 | Failed : Std.U64 → Failure → Output

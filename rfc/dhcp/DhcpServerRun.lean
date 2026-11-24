@@ -310,7 +310,8 @@ theorem server_acks : ServerStepOk self cfg 0 iface db0 request
   refine ⟨by unfold ServerConfig.onSubnet; decide +kernel, Or.inl trivial, ⟨id, fun k' _ b hb => ?_⟩,
     ⟨binding, by simp [db1], rfl, rfl, rfl, ⟨.seconds 3600,
     by decide +kernel, by simp [relTo, durLe, binding]⟩, fun c v _ h => (by simp [binding, h]),
-    fun h => absurd (show request.ciaddr = 0 from rfl) h⟩, rfl, rfl, fun k' hk => ?_⟩
+    fun h => absurd (show request.ciaddr = 0 from rfl) h, fun h => absurd trivial h,
+    fun _ h => absurd trivial h⟩, rfl, rfl, fun k' hk => ?_⟩
   · simp [ServerDb.active, db0] at hb
   · left; simp [db1, db0, hk]
 
