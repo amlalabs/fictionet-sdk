@@ -301,3 +301,8 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentDropRow
 -- Phase 1 SYN-SENT (Claude worker tcp-pw-synsent): Agreed independence before any processed segment.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentAgreedBase
+-- Phase 1 SYN-SENT (Claude worker tcp-pw-agreed-a4): values of the log read the same for any Agreed before any processed segment.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentAgreedUserCommon
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentAgreedUserTimers
+-- Phase 1 SYN-SENT (Claude worker tcp-pw-agreed-a4): user-call, data and report rules and NoPendingEndpointObligations read the same for any Agreed before any processed segment.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentAgreedUserRules
