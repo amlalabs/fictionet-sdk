@@ -923,7 +923,8 @@ theorem v6_timed_out_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       IpInv mem c e4 e6 g4 g6 { s with host := h' }
         { q.owe q.paths owe with errors6 := q.errors6 ++ (owe.map (fun _ => now.val)).toList } ∧
       HostSameCore s.host h' ∧
-      h'.icmp.len.val ≤ s.host.icmp.len.val + 1 := by
+      h'.icmp.len.val ≤ s.host.icmp.len.val + 1 ∧
+      (∀ f, owe = some f → f.bytes.length ≤ 1280) := by
   let sl := ss.val[atIdx.val]'hvl
   obtain ⟨hvl', hslot⟩ := reasm_slot_spec mem s.reasm atIdx hinv.reasm.wf hat ss hss
   have hsl_eq : ss.val[atIdx.val]'hvl' = sl := rfl; rw [hsl_eq] at hslot
@@ -1048,14 +1049,15 @@ theorem v6_timed_out_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             errors6 := q.errors6 ++ (owe.map (fun _ => now.val)).toList } ∧
         IpInv mem c e4 e6 g4 g6 { s with host := h'_ }
           { q.owe q.paths owe with errors6 := q.errors6 ++ (owe.map (fun _ => now.val)).toList } ∧
-        HostSameCore s.host h'_ ∧ h'_.icmp.len.val ≤ s.host.icmp.len.val + 1 := by
+        HostSameCore s.host h'_ ∧ h'_.icmp.len.val ≤ s.host.icmp.len.val + 1 ∧
+        (∀ f, owe = some f → f.bytes.length ≤ 1280) := by
     intro h' hrun hcore' hlast howes' hcnt' hsz' hlim'
     have hlimNow' : h'.limit.last.val ≤ h'.now.val := by rw [hcore'.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; omega
     have hinv' := ipInv_of_hostSameCore hinv h' hcore' rfl rfl rfl rfl howes' hcnt' hsz'
       (by rw [hostSameCore_redirOf hcore']; exact hinv.owedOk) hlim' hlimNow'
     have hlen' : h'.icmp.len.val = s.host.icmp.len.val := by
       have h1 := howes'.2.2.2.2.2.1; have h2 := hinv.owed.2.2.2.2.2.1; omega
-    refine ⟨h', none, hrun, ⟨r, hmem, hk_v6, hexp, trivial, by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [Whole.State.owe, hhn]⟩, by simpa [Whole.State.owe] using hinv', hcore', by omega⟩
+    refine ⟨h', none, hrun, ⟨r, hmem, hk_v6, hexp, trivial, by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [Whole.State.owe, hhn]⟩, by simpa [Whole.State.owe] using hinv', hcore', by omega, fun _ h => by cases h⟩
   -- Helper when `v6.timed_out` falls through to `v6.report` with `¬ carriesIcmp6ErrorOrRedirect`:
   let rep : v6.Report6 := { error := .V6TimeExceeded 1#u8, group := false }
   have hcall_report : ¬ carriesIcmp6ErrorOrRedirect ⟨z.invoking, z.linkGroup, (hostOf c e4 e6 g4 g6).anycast6 (source6 z.header), false⟩ →
@@ -1068,7 +1070,8 @@ theorem v6_timed_out_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             errors6 := q.errors6 ++ (owe.map (fun _ => now.val)).toList } ∧
         IpInv mem c e4 e6 g4 g6 { s with host := h' }
           { q.owe q.paths owe with errors6 := q.errors6 ++ (owe.map (fun _ => now.val)).toList } ∧
-        HostSameCore s.host h' ∧ h'.icmp.len.val ≤ s.host.icmp.len.val + 1 := by
+        HostSameCore s.host h' ∧ h'.icmp.len.val ≤ s.host.icmp.len.val + 1 ∧
+        (∀ f, owe = some f → f.bytes.length ≤ 1280) := by
     intro hncar hto_eq
     obtain ⟨h', owe, hrep_ok, hcore', hlast, howes', hcnt', hsz', hlim', hpost⟩ :=
       v6_report_spec_3 mem c e4 e6 g4 g6 s.host q now sl.cast hinv.memLaws hinv.cfgEq hinv.cfgOk hinv.addr6 hinv.defaults.2.2
@@ -1133,7 +1136,7 @@ theorem v6_timed_out_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         have h1 := howes'.2.2.2.2.2.1; have h2 := hinv.owed.2.2.2.2.2.1; simp at h1; omega
       exact ⟨h', some f, hrep_ok,
         ⟨r, hmem, hk_v6, hexp, ⟨z, some (f.bytes, x), f.bytes, x, hz, hr_nab, hrep_for, rfl, rfl, by rw [hftos, hftc]⟩, by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [Whole.State.owe, hhn]⟩,
-        hinv', hcore', by omega⟩
+        hinv', hcore', by omega, fun f' h => by cases h; exact hflen⟩
   have hto_eval : v6.timed_out mem s.host s.reasm atIdx now =
       match ou with
       | none => v6.report mem s.host now sl.cast (Array.make 3#usize [inv, Array.to_slice sl.zero_quote, tail]) rep
