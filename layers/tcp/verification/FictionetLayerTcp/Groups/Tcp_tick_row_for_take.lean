@@ -61,9 +61,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::tick_row_for_take]:
     Source: 'layers/tcp/src/lib.rs' -/
@@ -739,6 +736,8 @@ def Tcp.take
                             with
                             state := s,
                             idle := i17,
+                            has_rx_ack_window := true,
+                            last_rx_ack_window := window,
                             now := i35,
                             send :=
                               { row.send with max_window := i37, fin := f },
@@ -869,6 +868,8 @@ def Tcp.take
                             with
                             state := s,
                             idle := i17,
+                            has_rx_ack_window := true,
+                            last_rx_ack_window := window,
                             now := i32,
                             send :=
                               { row.send with max_window := i34, fin := f }

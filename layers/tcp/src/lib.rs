@@ -813,6 +813,8 @@ impl<M: Memory> Tcp<M> {
                             if now > row.now {
                                 row.now = now;
                             }
+                            row.has_rx_ack_window = true;
+                            row.last_rx_ack_window = window;
                             let offered = u64::from(window) << row.agreed.send_shift;
                             if offered > row.send.max_window {
                                 row.send.max_window = offered;
@@ -847,6 +849,8 @@ impl<M: Memory> Tcp<M> {
                             if now > row.now {
                                 row.now = now;
                             }
+                            row.has_rx_ack_window = true;
+                            row.last_rx_ack_window = window;
                             let offered = u64::from(window) << row.agreed.send_shift;
                             if offered > row.send.max_window {
                                 row.send.max_window = offered;

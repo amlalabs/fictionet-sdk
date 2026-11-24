@@ -403,6 +403,7 @@ structure RowMatchesInc {Bf Rn : Type}
     ∃ rs, receiveState inc.agreed inc.proto = some rs ∧
       rs.next = UInt32.ofNat row.recv.next.val ∧
       rs.finDone = row.recv.fin ∧
+      (row.recv.fin = false → rs.fin = none) ∧
       (peerFinSeq inc.agreed inc.proto).isSome = row.recv.fin
   agreed_sync       : HasFourTuple row.state → row.state ≠ .SynSent →
     row.agreed.send_mss.val ≤
@@ -460,7 +461,7 @@ structure RowMatchesInc {Bf Rn : Type}
        (lossEpisode inc.agreed (entries inc.log)).1.isSome = true)) ∧
     (∀ ep, (lossEpisode inc.agreed (entries inc.log)).1 = some ep →
       ep.recover = UInt32.ofNat (row.congestion.recover.val + 1)) ∧
-    (row.cc.algorithm = .Reno → row.congestion.recovery ≠ .Fast →
+    (row.congestion.recovery ≠ .Fast →
       let tr := entries inc.log
       ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
         streamSend inc.agreed (proj (tr.take i)) s.seg = true →
@@ -683,6 +684,7 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       (RttProofs.tcp row.rtt).Bounded ∧
       1000 ≤ row.rtt.rto.val ∧ row.rtt.rto.val ≤ 60000 ∧
       row.keep_alive_from.val ≤ row.now.val ∧
+      row.retrans.una_since.val ≤ row.now.val ∧
       row.outstanding_since.val ≤ row.now.val ∧
       row.last_heard.val ≤ row.now.val ∧
       TxChecksumAndMtuOk row ∧
@@ -1017,7 +1019,7 @@ theorem finAt_of_rowsInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       row.send.una.val + row.send.buffer.len.val ≤ at'.val := by
   intro at' hfin hle
   have hwf := (hrows.slot_wf i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
-  have heq := (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 at' hfin).1 hle
+  have heq := (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 at' hfin).1 hle
   unfold textStart at heq
   omega
 
