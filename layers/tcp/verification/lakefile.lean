@@ -262,3 +262,6 @@ package layerTcp where
 
 -- Phase 2 Data: arrive_open_general_with branch spec (general path).
 @[default_target] lean_lib TcpLayerTopDataGeneralOpenBranch
+
+-- Phase 2 Data: ProcRowOk, the per-slot invariant clauses of a processed row.
+@[default_target] lean_lib TcpLayerTopDataGeneralProcRow
