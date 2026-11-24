@@ -3,11 +3,11 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Ecn
 public import FictionetLayerTcp.Groups.conn_Stamps
+public import FictionetLayerTcp.Groups.conn_Opened
 public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_Idle
 public import FictionetLayerTcp.Groups.conn_Resend
 public import FictionetLayerTcp.Groups.conn_KeepAlive
-public import FictionetLayerTcp.Groups.conn_Opened
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
@@ -18,17 +18,19 @@ public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.arrive_URG
 public import FictionetLayerTcp.Groups.arrive_ECE
 public import FictionetLayerTcp.Groups.arrive_CWR
+public import FictionetLayerTcp.Groups.arrive_TS_IDLE_LIMIT_MS
 public import FictionetLayerTcp.Groups.arrive_Reply
 public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.arrive_has
+public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.seq_CYCLE
 public import FictionetLayerTcp.Groups.seq_wire
+public import FictionetLayerTcp.Groups.seq_LIMIT
 public import FictionetLayerTcp.Groups.ring_Ring_room
 public import FictionetLayerTcp.Groups.conn_Conn_receive_window
-public import FictionetLayerTcp.Groups.assemble_Runs_clear
-public import FictionetLayerTcp.Groups.conn_TimeWaitSaved_NONE
+public import FictionetLayerTcp.Groups.arrive_Conn_listen_again
+public import FictionetLayerTcp.Groups.conn_DEFAULT_R2_MS
 public import FictionetLayerTcp.Groups.seq_lt32
-public import FictionetLayerTcp.Groups.seq_LIMIT
 public import FictionetLayerTcp.Groups.ring_wrap
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.conn_Conn_set_ack
@@ -56,6 +58,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::paws_rejects_fields]:
     Source: 'layers/tcp/src/arrive.rs' -/
@@ -80,8 +85,15 @@ def arrive.Conn.paws_rejects_fields
     then
       match stamps with
       | none => ok false
-      | some p => let (value, _) := p
-                  seq.lt32 value self.ts_recent
+      | some p =>
+        let (value, _) := p
+        let b2 ← seq.lt32 value self.ts_recent
+        if b2
+        then
+          let i ← seq.sub0 self.now self.recv_cold.ts_recent_at
+          let i1 ← arrive.TS_IDLE_LIMIT_MS
+          ok (i <= i1)
+        else ok false
     else ok false
 
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::paws_rejects]:
@@ -147,11 +159,23 @@ def arrive.Conn.arrive_open_general
       then ok (arrive.Reply.None, { self1 with owes := true })
       else ok (arrive.Reply.None, self1)
     else
-      let b2 ← arrive.has seg.flags arrive.SYN
-      if b2
+      let (s, b2) ←
+        match self.agreed.stamps with
+        | conn.Stamps.Off => ok (conn.Stamps.Off, false)
+        | conn.Stamps.On => ok (conn.Stamps.On, true)
+      let self1 ←
+        if b2
+        then
+          arrive.Conn.note_timestamp coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
+            { self with agreed := { self.agreed with stamps := s } } seg
+        else ok { self with agreed := { self.agreed with stamps := s } }
+      let b3 ← arrive.has seg.flags arrive.SYN
+      if b3
       then
-        let (s, b3) ←
-          match self.state with
+        let (s1, b4) ←
+          match self1.state with
           | conn.State.Closed => ok (conn.State.Closed, false)
           | conn.State.Listen => ok (conn.State.Listen, false)
           | conn.State.SynSent => ok (conn.State.SynSent, false)
@@ -163,62 +187,61 @@ def arrive.Conn.arrive_open_general
           | conn.State.Closing => ok (conn.State.Closing, false)
           | conn.State.LastAck => ok (conn.State.LastAck, false)
           | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-        let (o, b4) ←
-          match self.opened with
+        let (o, b5) ←
+          match self1.opened with
           | conn.Opened.Active => ok (conn.Opened.Active, false)
           | conn.Opened.Passive => ok (conn.Opened.Passive, true)
-        if b3 && b4
+        if b4 && b5
         then
-          let self1 ←
+          let self2 ←
             arrive.Conn.listen_again coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst
-              { self with state := s, opened := o }
-          ok (arrive.Reply.None, self1)
+              { self1 with state := s1, opened := o }
+          ok (arrive.Reply.None, self2)
         else
-          let self1 ←
+          let self2 ←
             conn.Conn.owe_challenge_ack coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst
-              { self with state := s, opened := o }
-          if self1.ack_owed
-          then ok (arrive.Reply.None, { self1 with owes := true })
-          else ok (arrive.Reply.None, self1)
+              { self1 with state := s1, opened := o }
+          if self2.ack_owed
+          then ok (arrive.Reply.None, { self2 with owes := true })
+          else ok (arrive.Reply.None, self2)
       else
-        let b3 ← arrive.has seg.flags arrive.ACK
-        if b3
+        let b4 ← arrive.has seg.flags arrive.ACK
+        if b4
         then
-          let (e, b4) ←
-            match self.agreed.ecn with
-            | conn.Ecn.Off => ok (conn.Ecn.Off, false)
-            | conn.Ecn.On => ok (conn.Ecn.On, true)
-          let b5 ← arrive.has seg.flags arrive.CWR
-          let es ←
-            if b4 && b5
-            then ok { self.ecn with ece_owed := false }
-            else ok self.ecn
-          let (reply, self1) ←
+          let (reply, self2) ←
             arrive.Conn.arrive_ack coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst
-              { self with agreed := { self.agreed with ecn := e }, ecn := es }
-              seg
-          let b6 ←
+              coreconvertAsMutESliceRunInst self1 seg
+          let b5 ←
             match reply with
             | arrive.Step.Go => ok true
             | arrive.Step.Drop => ok false
             | arrive.Step.Reset _ => ok false
-          if b6
+          if b5
           then
-            let self2 ←
-              arrive.Conn.note_timestamp coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                coreconvertAsMutESliceRunInst self1 seg
+            let (e, b6) ←
+              match self2.agreed.ecn with
+              | conn.Ecn.Off => ok (conn.Ecn.Off, false)
+              | conn.Ecn.On => ok (conn.Ecn.On, true)
+            let b7 ← arrive.has seg.flags arrive.CWR
+            let es ←
+              if b6 && b7
+              then ok { self2.ecn with ece_owed := false }
+              else ok self2.ecn
             let self3 ←
               arrive.Conn.arrive_text coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                coreconvertAsMutESliceRunInst self2 seg bytes
-            let (s, b7) ←
+                coreconvertAsMutESliceRunInst
+                {
+                  self2
+                    with
+                    agreed := { self2.agreed with ecn := e }, ecn := es
+                } seg bytes
+            let (s1, b8) ←
               match self3.state with
               | conn.State.Closed => ok (conn.State.Closed, true)
               | conn.State.Listen => ok (conn.State.Listen, false)
@@ -231,35 +254,35 @@ def arrive.Conn.arrive_open_general
               | conn.State.Closing => ok (conn.State.Closing, false)
               | conn.State.LastAck => ok (conn.State.LastAck, false)
               | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-            if b7
-            then ok (arrive.Reply.None, { self3 with state := s })
+            if b8
+            then ok (arrive.Reply.None, { self3 with state := s1 })
             else
               let i1 ←
                 conn.Conn.unsent coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                  coreconvertAsMutESliceRunInst { self3 with state := s }
-              let (f, b8) ←
+                  coreconvertAsMutESliceRunInst { self3 with state := s1 }
+              let (f, b9) ←
                 match self3.send.fin with
                 | conn.Fin.None => ok (conn.Fin.None, true)
                 | conn.Fin.Queued => ok (conn.Fin.Queued, false)
                 | conn.Fin.Sent _ => ok (self3.send.fin, false)
-              let (r, b9) ←
+              let (r, b10) ←
                 match self3.resend with
                 | conn.Resend.No => ok (conn.Resend.No, true)
                 | conn.Resend.First => ok (conn.Resend.First, false)
                 | conn.Resend.Lost => ok (conn.Resend.Lost, false)
-              let (ka, b10) ←
+              let (ka, b11) ←
                 match self3.keep_alive_owed with
                 | conn.KeepAlive.No => ok (conn.KeepAlive.No, false)
                 | conn.KeepAlive.Owed => ok (conn.KeepAlive.Owed, true)
-              if ((((self3.ack_owed || (i1 > 0#u64)) || (¬ b8)) || (¬ b9)) ||
-                b10) || (self3.send.next = self3.send.iss)
+              if ((((self3.ack_owed || (i1 > 0#u64)) || (¬ b9)) || (¬ b10))
+                || b11) || (self3.send.next = self3.send.iss)
               then
                 ok (arrive.Reply.None,
                   {
                     self3
                       with
-                      state := s,
+                      state := s1,
                       owes := true,
                       resend := r,
                       keep_alive_owed := ka,
@@ -270,22 +293,22 @@ def arrive.Conn.arrive_open_general
                   {
                     self3
                       with
-                      state := s,
+                      state := s1,
                       resend := r,
                       keep_alive_owed := ka,
                       send := { self3.send with fin := f }
                   })
           else
-            let b7 ← if self1.ack_owed
+            let b6 ← if self2.ack_owed
                        then ok true
-                       else ok self1.owes
+                       else ok self2.owes
             match reply with
             | arrive.Step.Go =>
-              ok (arrive.Reply.None, { self1 with owes := b7 })
+              ok (arrive.Reply.None, { self2 with owes := b6 })
             | arrive.Step.Drop =>
-              ok (arrive.Reply.None, { self1 with owes := b7 })
-            | arrive.Step.Reset r => ok (r, { self1 with owes := b7 })
-        else ok (arrive.Reply.None, self)
+              ok (arrive.Reply.None, { self2 with owes := b6 })
+            | arrive.Step.Reset r => ok (r, { self2 with owes := b6 })
+        else ok (arrive.Reply.None, self1)
 
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::arrive_open]:
     Source: 'layers/tcp/src/arrive.rs'
@@ -386,11 +409,12 @@ def arrive.Conn.arrive_open
           | some p =>
             do
             let (value, _) := p
-            let i14 ←
+            let (i14, rc) ←
               if self1.recv.next <= self1.last_ack_sent
-              then ok value
-              else ok self1.ts_recent
-            ok { self1 with ts_recent := i14 }
+              then
+                ok (value, { self1.recv_cold with ts_recent_at := self1.now })
+              else ok (self1.ts_recent, self1.recv_cold)
+            ok { self1 with ts_recent := i14, recv_cold := rc }
         let i14 ← seg.at + seg.text
         let s1 ←
           core.slice.index.Slice.index
@@ -480,11 +504,12 @@ def arrive.Conn.arrive_open
           | some p =>
             do
             let (value, _) := p
-            let i11 ←
+            let (i11, rc) ←
               if self2.recv.next <= self2.last_ack_sent
-              then ok value
-              else ok self2.ts_recent
-            ok { self2 with ts_recent := i11 }
+              then
+                ok (value, { self2.recv_cold with ts_recent_at := self2.now })
+              else ok (self2.ts_recent, self2.recv_cold)
+            ok { self2 with ts_recent := i11, recv_cold := rc }
         if self3.recv.next >= seq.LIMIT
         then
           let self4 ←

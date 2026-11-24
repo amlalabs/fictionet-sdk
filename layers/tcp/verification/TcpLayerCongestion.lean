@@ -245,8 +245,9 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
             have hadd := sat_add_le hi
             refine ⟨Or.inl (Nat.le_refl _), ?_⟩
             simp only [hrp', Bool.false_eq_true, ↓reduceIte]
-            show i.val ≤ c.cwnd.val + c.mss.val
-            omega
+            split
+            · intro _; omega
+            · omega
           · -- without SACK (RFC 6582): deflated by the octets acknowledged
             obtain ⟨back, hback, h⟩ := bind_ok_inv h
             obtain ⟨i, hi, h⟩ := bind_ok_inv h
@@ -261,8 +262,9 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
             have hadd := sat_add_le hi1
             refine ⟨Or.inl (Nat.le_refl _), ?_⟩
             simp only [hrp', Bool.false_eq_true, ↓reduceIte]
-            show i1.val ≤ c.cwnd.val + c.mss.val
-            omega
+            split
+            · intro _; omega
+            · omega
       · -- fast recovery with no loss episode: the full acknowledgment
         have hnone : (TcpProtoSpec.lossEpisode a pre).1 = none := by
           simpa using hsome
@@ -290,7 +292,10 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
       split at h
       · have e := ok_inj h
         subst e
-        exact ⟨Or.inl (Nat.le_refl _), Nat.le_add_right _ _⟩
+        refine ⟨Or.inl (Nat.le_refl _), ?_⟩
+        split
+        · intro _; exact Nat.le_add_right _ _
+        · exact Nat.le_add_right _ _
       · split at h
         · obtain ⟨i, hi, h⟩ := bind_ok_inv h
           obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
@@ -299,12 +304,18 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
           have hmin := min64_val hi
           have hadd := sat_add_le hi1
           refine ⟨Or.inl (Nat.le_refl _), ?_⟩
-          show i1.val ≤ c.cwnd.val + c.mss.val
-          omega
+          dsimp only
+          split
+          · intro _; omega
+          · omega
         · split at h
           · have e := ok_inj h
             subst e
-            exact ⟨Or.inl (Nat.le_refl _), Nat.le_add_right _ _⟩
+            refine ⟨Or.inl (Nat.le_refl _), ?_⟩
+            dsimp only
+            split
+            · intro _; exact Nat.le_add_right _ _
+            · exact Nat.le_add_right _ _
           · obtain ⟨i, hi, h⟩ := bind_ok_inv h
             obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
             have e := ok_inj h
@@ -312,8 +323,10 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
             have hmin := min64_val hi
             have hadd := sat_add_le hi1
             refine ⟨Or.inl (Nat.le_refl _), ?_⟩
-            show i1.val ≤ c.cwnd.val + c.mss.val
-            omega
+            dsimp only
+            split
+            · intro _; omega
+            · omega
   · -- duplicate_ack
     intro flight una next c' res tr x m hlast hacks hdup hloss hcnt hfl h
     unfold congestion.duplicate_ack at h
@@ -393,14 +406,8 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
           refine ⟨Or.inl (by show j1.val ≤ c.ssthresh.val; omega), ?_⟩
           simp only [h3, Nat.reduceLeDiff, false_and, true_and, and_self, ↓reduceIte]
           constructor
-          · show j1.val ≤ TcpProtoSpec.lossThreshold
-                (TcpProtoSpec.flightSize a (TcpProtoSpec.proj pre) -
-                  TcpProtoSpec.limitedSent a pre) c.mss.val
-            have hdiv : flight.val / 2 ≤
-                (TcpProtoSpec.flightSize a (TcpProtoSpec.proj pre) -
-                  TcpProtoSpec.limitedSent a pre) / 2 := Nat.div_le_div_right hfl
-            unfold TcpProtoSpec.lossThreshold at hthv ⊢
-            omega
+          · unfold TcpProtoSpec.lossThresholdFor TcpProtoSpec.lossThreshold at hthv ⊢
+            split <;> omega
           · show j4.val ≤ j1.val + 3 * c.mss.val
             omega
         · -- covers recover: fast retransmit
@@ -417,15 +424,8 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
           refine ⟨Or.inr ⟨rfl, trivial, h3⟩, ?_⟩
           simp only [h3, Nat.reduceLeDiff, false_and, true_and, and_self, ↓reduceIte]
           constructor
-          · show th.val ≤ TcpProtoSpec.lossThreshold
-                (TcpProtoSpec.flightSize a (TcpProtoSpec.proj pre) -
-                  TcpProtoSpec.limitedSent a pre) c.mss.val
-            rw [hthv]
-            unfold TcpProtoSpec.lossThreshold
-            have hdiv : flight.val / 2 ≤
-                (TcpProtoSpec.flightSize a (TcpProtoSpec.proj pre) -
-                  TcpProtoSpec.limitedSent a pre) / 2 := Nat.div_le_div_right hfl
-            omega
+          · unfold TcpProtoSpec.lossThresholdFor TcpProtoSpec.lossThreshold at hthv ⊢
+            split <;> omega
           · show i2.val ≤ th.val + 3 * c.mss.val
             have h3v : (3#u64 : U64).val = 3 := rfl
             rw [h3v] at hmul
@@ -469,7 +469,7 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
       subst e
       exact ⟨Or.inr ⟨rfl, hout⟩, Nat.le_refl _, rfl⟩
     | None | Fast =>
-      simp only [hr, bind_ok, Bool.false_eq_true, ↓reduceIte] at h
+      simp only [hr, bind_ok, Bool.false_eq_true, ↓reduceIte] at h ⊢
       obtain ⟨o, ho, h⟩ := bind_ok_inv h
       obtain ⟨th, hth, ho⟩ := bind_ok_inv ho
       have eo := ok_inj ho
@@ -479,13 +479,9 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
       subst e
       have hthv := loss_threshold_rfc flight c.mss th hth
       refine ⟨Or.inr ⟨rfl, hout⟩, Nat.le_refl _, ?_⟩
-      show th.val ≤ TcpProtoSpec.lossThreshold
-          (TcpProtoSpec.flightSize a (TcpProtoSpec.proj pre)) c.mss.val
-      rw [hthv]
-      unfold TcpProtoSpec.lossThreshold
-      have hdiv : flight.val / 2 ≤
-          TcpProtoSpec.flightSize a (TcpProtoSpec.proj pre) / 2 := Nat.div_le_div_right hfl
-      omega
+      dsimp only
+      unfold TcpProtoSpec.lossThresholdFor TcpProtoSpec.lossThreshold at hthv ⊢
+      split <;> omega
   · -- idle_restart
     intro idle_ms rto_ms c' h
     unfold congestion.idle_restart at h
