@@ -568,7 +568,7 @@ theorem ip_fields_rfc {B E : Type} {Message : Type}
     (hop_limit = some 0#u8 → accepted = false ∧ c_hl = c) ∧
     ((hop_limit = none ∨ ∃ v, hop_limit = some v ∧ v ≠ 0#u8) →
       accepted = true ∧ c_hl.hop_limit = hop_limit) ∧
-    (c_tos.tos = tos) ∧
+    (c_tos.tos = (tos &&& 252#u8)) ∧
     (ip.tos = tos ∧ ip.hop_limit = hop_limit ∧
       ip.protocol = 6#u8 ∧ ip.protocol.val = TcpProtoSpec.protocolTcp.toNat ∧
       ip.dont_fragment = true) ∧
@@ -598,7 +598,8 @@ theorem ip_fields_rfc {B E : Type} {Message : Type}
       have hp := Prod.mk.inj (ok_inj h_hl)
       exact ⟨hp.1.symm, by rw [← hp.2]⟩
   · unfold conn.Conn.set_tos at h_tos
-    obtain ⟨mask, hmask⟩ := refresh_cold_mask_eq iR iM eR eM { c with tos := tos }
+    simp only [lift, bind_ok] at h_tos
+    obtain ⟨mask, hmask⟩ := refresh_cold_mask_eq iR iM eR eM { c with tos := tos &&& 252#u8 }
     rw [hmask] at h_tos
     rw [← ok_inj h_tos]
   · unfold send_of_with at h_send

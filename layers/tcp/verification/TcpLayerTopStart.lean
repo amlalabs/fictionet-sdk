@@ -666,10 +666,9 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
                   have htim := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.1
                   have htwf := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
                   exact ⟨by rw [htim]; simp [conn.Timers.NONE], htwf⟩
-                user_timeout_valid := fun i row hslot _ => by
-                  have hkaa := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+                user_timeout_valid := fun i row hslot hne => by
                   have huta := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-                  exact ⟨huta, hkaa⟩
+                  exact absurd huta hne
                 idle_positive_and_eligible := fun i row hslot hne => by
                   have htim := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.1
                   rw [htim] at hne; simp [conn.Timers.NONE] at hne
