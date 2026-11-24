@@ -144,7 +144,7 @@ theorem push_pick_spec (d : server.select.Draft) (ctx : server.select.Context) (
     simp only [pickBytes, List.slice, Option.some.injEq]
     congr 1
     rw [hiv]; simp
-  | Inline ln b =>
+  | Default ln b =>
     have hok' : ln.val ≤ 4 := hok
     dsimp only
     simp only [Array.index_SliceIndexRangeToUsizeSlice]

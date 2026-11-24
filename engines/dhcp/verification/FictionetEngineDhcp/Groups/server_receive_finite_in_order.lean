@@ -6,8 +6,8 @@ public import FictionetEngineDhcp.Groups.server_config_Authority
 public import FictionetEngineDhcp.Groups.server_select_Draft
 public import FictionetEngineDhcp.Groups.server_select_ENTRIES_MAX
 public import FictionetEngineDhcp.Groups.server_select_Context
-public import FictionetEngineDhcp.Groups.server_reply_duration_octets
 public import FictionetEngineDhcp.Groups.server_select_Timer
+public import FictionetEngineDhcp.Groups.server_reply_duration_octets
 public import FictionetEngineDhcp.Groups.server_receive_rank
 public import FictionetEngineDhcp.Groups.server_receive_key_word_loop
 public import FictionetEngineDhcp.Groups.server_receive_timers_ordered

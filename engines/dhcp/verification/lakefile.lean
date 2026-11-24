@@ -63,6 +63,10 @@ package engineDhcp where
 
 @[default_target] lean_lib DhcpEngineServerTable
 
+@[default_target] lean_lib DhcpEngineServerClientRow
+
+@[default_target] lean_lib DhcpEngineServerOwns
+
 @[default_target] lean_lib DhcpEngineServerNotice
 
 @[default_target] lean_lib DhcpEngineServerTableR

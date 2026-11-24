@@ -29,6 +29,6 @@ def server.select.or
   | server.select.Pick.Nothing => ok next
   | server.select.Pick.Configured _ => ok pick
   | server.select.Pick.Stored _ _ => ok pick
-  | server.select.Pick.Inline _ _ => ok pick
+  | server.select.Pick.Default _ _ => ok pick
 
 end fictionet_engine_dhcp

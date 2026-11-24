@@ -41,7 +41,7 @@ def server.select.pick_is
         (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) ctx.binding.octets
         { start, «end» := i }
     server.table.same_octets s value
-  | server.select.Pick.Inline length bytes =>
+  | server.select.Pick.Default length bytes =>
     let s ←
       core.array.Array.index (core.ops.index.IndexSlice
         (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) bytes
@@ -59,7 +59,7 @@ def server.select.is_default
   | server.select.Pick.Nothing => ok false
   | server.select.Pick.Configured _ => ok false
   | server.select.Pick.Stored _ _ => ok false
-  | server.select.Pick.Inline length bytes =>
+  | server.select.Pick.Default length bytes =>
     let s ←
       core.array.Array.index (core.ops.index.IndexSlice
         (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) bytes

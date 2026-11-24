@@ -543,27 +543,6 @@ fn a_live_binding_outside_the_pool_is_acknowledged() {
 }
 
 #[test]
-fn configured_timers_go_to_clients_that_request_them() {
-    // RFC 2131 section 4.3.1: "IF the server has been explicitly configured
-    // with a default value for the parameter, the server MUST include that
-    // value in an appropriate option in the 'option' field"; section
-    // 4.4.5: "Times T1 and T2 are configurable by the server through
-    // options."
-    let mut pools = [pool(FIRST, LAST, Authority::Extends)];
-    pools[0].renewal_time = Some(Duration::Seconds(600));
-    pools[0].rebinding_time = Some(Duration::Seconds(1800));
-    let mut s = server(config(&pools), 8);
-    for (n, prl) in [(1u8, vec![1u8, 3, 6]), (2, vec![1, 3, 6, 51, 58, 59])] {
-        let mut d = msg(1, n, u32::from(n));
-        d.prl = Some(prl);
-        let offer = send_on(&mut s, &d, SERVER);
-        assert!(matches!(offer.got, Got::Offer(_)));
-        assert_eq!(offer.word(58), Some(600));
-        assert_eq!(offer.word(59), Some(1800));
-    }
-}
-
-#[test]
 fn clients_with_no_identity_are_not_answered() {
     // RFC 2131 section 4.2: "If the client does not provide a 'client
     // identifier' option, the server MUST use the contents of the 'chaddr'

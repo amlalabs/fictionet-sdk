@@ -13,8 +13,7 @@
 use fictionet_proto_dhcp::dhcp;
 
 use super::budget::REPLY_BYTES_MAX;
-use super::config::{Config, Pool, Span, octets};
-use super::reply::duration_octets;
+use super::config::{Config, Span, octets};
 use super::request::Request;
 use super::table::{param_of, same_octets, span_is_key};
 use super::{Key, Params};
@@ -101,10 +100,8 @@ pub(super) enum Pick {
     Configured(Span),
     /// A value of the existing binding: start and length in its octets.
     Stored(usize, usize),
-    /// A value of at most four octets the server writes itself, its length
-    /// and octets: a Host Requirements default, or a pool's configured T1
-    /// or T2.
-    Inline(usize, [u8; 4]),
+    /// A Host Requirements default: its length and octets.
+    Default(usize, [u8; 4]),
 }
 
 /// What a choice is made for: the configuration, the client's pool and
@@ -169,8 +166,7 @@ fn class_pick(config: Config<'_>, request: &Request, joined: &[u8], code: u8) ->
     Pick::Nothing
 }
 
-/// `perSubnet`: the first parameter of `code` for `pool`'s subnet, else
-/// the pool's configured T1 or T2.
+/// `perSubnet`: the first parameter of `code` for `pool`'s subnet.
 fn subnet_pick(config: Config<'_>, pool: usize, code: u8) -> Pick {
     let mut i = 0;
     while i < config.subnets.len() {
@@ -180,26 +176,7 @@ fn subnet_pick(config: Config<'_>, pool: usize, code: u8) -> Pick {
         }
         i += 1;
     }
-    pool_timer(&config.pools[pool], code)
-}
-
-/// The renewal (58) or rebinding (59) time pool `p` is configured with.
-/// RFC 2131 section 4.4.5: "Times T1 and T2 are configurable by the server
-/// through options"; section 4.3.1: "IF the server has been explicitly
-/// configured with a default value for the parameter, the server MUST
-/// include that value in an appropriate option in the 'option' field".
-fn pool_timer(p: &Pool, code: u8) -> Pick {
-    let configured = if code == 58 {
-        p.renewal_time
-    } else if code == 59 {
-        p.rebinding_time
-    } else {
-        None
-    };
-    match configured {
-        Some(d) => Pick::Inline(4, duration_octets(d)),
-        None => Pick::Nothing,
-    }
+    Pick::Nothing
 }
 
 /// `binding.params c`.
@@ -224,13 +201,13 @@ fn default_pick(config: Config<'_>, pool: usize, code: u8) -> Pick {
     }
     if code == 28 {
         let p = config.pools[pool];
-        return Pick::Inline(4, address_octets(p.network | !p.mask));
+        return Pick::Default(4, address_octets(p.network | !p.mask));
     }
     let (length, bytes) = host_requirement_bytes(&config.host, code);
     if length == 0 {
         Pick::Nothing
     } else {
-        Pick::Inline(length, bytes)
+        Pick::Default(length, bytes)
     }
 }
 
@@ -242,14 +219,14 @@ pub(super) fn pick_is(ctx: Context<'_>, pick: Pick, value: &[u8]) -> bool {
         Pick::Stored(start, length) => {
             same_octets(&ctx.binding.octets[start..start + length], value)
         }
-        Pick::Inline(length, bytes) => same_octets(&bytes[..length], value),
+        Pick::Default(length, bytes) => same_octets(&bytes[..length], value),
     }
 }
 
 /// The value `pick` holds is `default`'s, a Host Requirements default.
 fn is_default(ctx: Context<'_>, pick: Pick, default: Pick) -> bool {
     match default {
-        Pick::Inline(length, bytes) => pick_is(ctx, pick, &bytes[..length]),
+        Pick::Default(length, bytes) => pick_is(ctx, pick, &bytes[..length]),
         _ => false,
     }
 }
@@ -314,7 +291,7 @@ pub(super) fn push_pick(draft: &mut Draft, ctx: Context<'_>, code: u8, pick: Pic
         Pick::Nothing => true,
         Pick::Configured(span) => draft.push(code, octets(ctx.config.values, span)),
         Pick::Stored(start, length) => draft.push(code, &ctx.binding.octets[start..start + length]),
-        Pick::Inline(length, bytes) => draft.push(code, &bytes[..length]),
+        Pick::Default(length, bytes) => draft.push(code, &bytes[..length]),
     }
 }
 
@@ -353,7 +330,7 @@ fn pick_word(ctx: Context<'_>, pick: Pick) -> Option<u32> {
         Pick::Nothing => None,
         Pick::Configured(span) => word_of(octets(ctx.config.values, span)),
         Pick::Stored(start, length) => word_of(&ctx.binding.octets[start..start + length]),
-        Pick::Inline(length, bytes) => word_of(&bytes[..length]),
+        Pick::Default(length, bytes) => word_of(&bytes[..length]),
     }
 }
 

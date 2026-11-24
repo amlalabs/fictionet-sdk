@@ -2,10 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.Duration
-public import FictionetEngineDhcp.Groups.server_config_SubnetParam
-public import FictionetEngineDhcp.Groups.server_config_Authority
 public import FictionetEngineDhcp.Groups.server_reply_word_octets
-public import FictionetEngineDhcp.Groups.server_select_Pick
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -30,51 +27,5 @@ def server.reply.duration_octets
   match d with
   | Duration.Seconds n => server.reply.word_octets n
   | Duration.Infinity => ok (Array.repeat 4#usize 255#u8)
-
-/-- [fictionet_engine_dhcp::server::select::pool_timer]:
-    Source: 'engines/dhcp/src/server/select.rs' -/
-def server.select.pool_timer
-  (p : server.config.Pool) (code : Std.U8) : Result server.select.Pick := do
-  let configured ←
-    if code = 58#u8
-    then ok p.renewal_time
-    else if code = 59#u8
-         then ok p.rebinding_time
-         else ok none
-  match configured with
-  | none => ok server.select.Pick.Nothing
-  | some d =>
-    let a ← server.reply.duration_octets d
-    ok (server.select.Pick.Inline 4#usize a)
-
-/-- [fictionet_engine_dhcp::server::select::subnet_pick]: loop 0:
-    Source: 'engines/dhcp/src/server/select.rs' -/
-@[rust_loop]
-def server.select.subnet_pick_loop
-  (s : Slice server.config.Pool) (s1 : Slice server.config.SubnetParam)
-  (pool : Std.Usize) (code : Std.U8) (i : Std.Usize) :
-  Result server.select.Pick
-  := do
-  let i1 := Slice.len s1
-  if i < i1
-  then
-    let p ← Slice.index_usize s1 i
-    if (p.pool = pool) && (p.code = code)
-    then ok (server.select.Pick.Configured p.value)
-    else
-      let i2 ← i + 1#usize
-      server.select.subnet_pick_loop s s1 pool code i2
-  else let p ← Slice.index_usize s pool
-       server.select.pool_timer p code
-partial_fixpoint
-
-/-- [fictionet_engine_dhcp::server::select::subnet_pick]:
-    Source: 'engines/dhcp/src/server/select.rs' -/
-@[reducible]
-def server.select.subnet_pick
-  (config : server.config.Config) (pool : Std.Usize) (code : Std.U8) :
-  Result server.select.Pick
-  := do
-  server.select.subnet_pick_loop config.pools config.subnets pool code 0#usize
 
 end fictionet_engine_dhcp

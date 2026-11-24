@@ -1040,11 +1040,11 @@ fn malformed_requests_are_refused_or_ignored() {
 
 #[test]
 fn timers_sent_always_come_in_order() {
-    // RFC 2131 section 4.4.5: "T1 MUST be earlier than T2, which, in turn,
-    // MUST be earlier than the time at which the client's lease will
-    // expire". With T1 = 90 s and T2 = 95 s configured on a 100 s lease, a
-    // client that requests T2 gets the configured value (section 4.3.1:
-    // the server "MUST include that value"), and T1 with it.
+    // RFC 2131 section 4.4.5: "T1 MUST be earlier than T2". With T1 = 90 s
+    // and T2 = 95 s configured on a 100 s lease and a client that requests
+    // T2 only (so no value may go out for it, section 4.3.1), T1 = 90 s
+    // alone would come after the client's default T2 of 87.5 s. The server
+    // "SHOULD return T1": half the lease goes out instead.
     let mut pools = pools();
     pools[0].renewal_time = Some(Duration::Seconds(90));
     pools[0].rebinding_time = Some(Duration::Seconds(95));
@@ -1056,22 +1056,10 @@ fn timers_sent_always_come_in_order() {
     let mut run = Run::new(cc, Draw::Middle);
     let discover = run.discover();
     let offer = wire.exchange(&run, &discover, SERVER, 0);
-    assert_eq!(reply_option(&offer, 58), Some(90u32.to_be_bytes().to_vec()));
-    assert_eq!(reply_option(&offer, 59), Some(95u32.to_be_bytes().to_vec()));
-    // A 60 s lease leaves no room for either configured value before it
-    // ends, and no other value may go out for them: neither goes out.
-    let mut cc = config_for(HW2);
-    cc.prl = Some(vec![1, 3, 59]);
-    cc.requested_lease = Some(Duration::Seconds(60));
-    let mut run = Run::new(cc, Draw::Middle);
-    let discover = run.discover();
-    let offer = wire.exchange(&run, &discover, SERVER, 0);
-    assert_eq!(reply_option(&offer, 51), Some(60u32.to_be_bytes().to_vec()));
-    assert_eq!(reply_option(&offer, 58), None);
+    assert_eq!(reply_option(&offer, 58), Some(50u32.to_be_bytes().to_vec()));
     assert_eq!(reply_option(&offer, 59), None);
     // Not requested: both go out, in order.
-    let hw3 = [2, 0, 0, 0, 0, 9];
-    let mut run = Run::new(config_for(hw3), Draw::Middle);
+    let mut run = Run::new(config_for(HW2), Draw::Middle);
     let discover = run.discover();
     let offer = wire.exchange(&run, &discover, SERVER, 0);
     assert_eq!(reply_option(&offer, 58), Some(90u32.to_be_bytes().to_vec()));

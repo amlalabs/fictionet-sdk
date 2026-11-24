@@ -1,5 +1,4 @@
 import DhcpEngineServerReplyCfg
-import DhcpEngineServerTimes
 
 /-! # The table lookups of the selection (`engines/dhcp/src/server/select.rs`)
 
@@ -26,7 +25,7 @@ def pickBytes (c : server.config.Config) (binding : server.Params) :
   | .Nothing => none
   | .Configured sp => some (spanList c.values.val sp)
   | .Stored start len => some ((binding.octets.val.drop start.val).take len.val)
-  | .Inline len bytes => some (bytes.val.take len.val)
+  | .Default len bytes => some (bytes.val.take len.val)
 
 theorem oct_beq (a b : U8) : (oct a == oct b) = (a == b) := by
   rw [Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq]
@@ -184,26 +183,17 @@ theorem explicit_loop_spec (s : Slice server.config.Param) (code : U8) :
       obtain ⟨i2, hi2, hi2v⟩ := succ_ok i s.val.length hi (slice_max s)
       rw [hi2, bind_ok, ih i2 (by omega) (by omega), hi2v]
 
-/-- `pk` when it holds a value, else what `t` answers. -/
-def orElse (pk : server.select.Pick) (t : Result server.select.Pick) : Result server.select.Pick :=
-  match pk with
-  | .Nothing => t
-  | _ => ok pk
-
-theorem subnet_loop_spec (ps : Slice server.config.Pool) (s : Slice server.config.SubnetParam)
-    (pool : Usize) (code : U8) (hp : pool.val < ps.val.length) :
+theorem subnet_loop_spec (s : Slice server.config.SubnetParam) (pool : Usize) (code : U8) :
     ∀ n (i : Usize), s.val.length - i.val = n → i.val ≤ s.val.length →
-      server.select.subnet_pick_loop ps s pool code i =
-        orElse (firstPick (s.val.drop i.val) (fun r => r.pool == pool && r.code == code) (·.value))
-          (server.select.pool_timer ps.val[pool.val] code) := by
+      server.select.subnet_pick_loop s pool code i =
+        ok (firstPick (s.val.drop i.val) (fun r => r.pool == pool && r.code == code) (·.value)) := by
   intro n
   induction n with
   | zero =>
     intro i hn hle
     rw [server.select.subnet_pick_loop]
     simp only [not_lt_len i s (by omega), ↓reduceIte]
-    rw [List.drop_eq_nil_of_le (by omega), firstPick_nil, DhcpEncode.slice_idx ps pool hp, bind_ok]
-    rfl
+    rw [List.drop_eq_nil_of_le (by omega), firstPick_nil]
   | succ n ih =>
     intro i hn hle
     have hi : i.val < s.val.length := by omega
@@ -212,57 +202,13 @@ theorem subnet_loop_spec (ps : Slice server.config.Pool) (s : Slice server.confi
     rw [List.drop_eq_getElem_cons hi, firstPick_cons]
     by_cases hc : (s.val[i.val].pool == pool && s.val[i.val].code == code) = true
     · simp only [Bool.and_eq_true, beq_iff_eq] at hc
-      simp [hc, orElse]
+      simp [hc]
     · have hc' : ¬ (s.val[i.val].pool = pool ∧ s.val[i.val].code = code) := by
         simpa using hc
       simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hc ⊢
       simp only [hc, ↓reduceIte]
       obtain ⟨i2, hi2, hi2v⟩ := succ_ok i s.val.length hi (slice_max s)
       rw [hi2, bind_ok, ih i2 (by omega) (by omega), hi2v]
-
-/-- The pick of a configured timer `d`: its four octets. -/
-theorem timer_some (c : server.config.Config) (prm : server.Params) (d : Duration) :
-    ∃ pk, (do
-        let a ← server.reply.duration_octets d
-        ok (server.select.Pick.Inline 4#usize a)) = ok pk ∧
-      (pk = .Nothing ∨ ∃ b, pk = .Inline 4#usize b) ∧
-      (pickBytes c prm pk).map octs = some (durBytes d) := by
-  obtain ⟨a, ha, hav⟩ := DhcpServerTimes.duration_octets_spec d
-  refine ⟨.Inline 4#usize a, by rw [ha, bind_ok], Or.inr ⟨a, rfl⟩, ?_⟩
-  have hl : a.val.length = 4 := a.property
-  simp only [pickBytes, Option.map_some, Option.some.injEq]
-  rw [List.take_of_length_le (by rw [hl]; rfl), hav]
-
-/-- `pool_timer`: pool `p`'s T1 for 58 and T2 for 59 (`poolTimerOf`), as a
-four-octet value it writes itself. -/
-theorem pool_timer_spec (c : server.config.Config) (prm : server.Params) (p : server.config.Pool)
-    (code : U8) :
-    ∃ pk, server.select.pool_timer p code = ok pk ∧
-      (pk = .Nothing ∨ ∃ b, pk = .Inline 4#usize b) ∧
-      (pickBytes c prm pk).map octs =
-        (if oct code = 58 then p.renewal_time.map durBytes
-         else if oct code = 59 then p.rebinding_time.map durBytes else none) := by
-  unfold server.select.pool_timer
-  by_cases c58 : code = 58#u8
-  · subst c58
-    have h58 : oct 58#u8 = 58 := rfl
-    simp only [↓reduceIte, bind_ok, h58]
-    generalize p.renewal_time = t
-    cases t with
-    | none => exact ⟨_, rfl, Or.inl rfl, rfl⟩
-    | some d => exact timer_some c prm d
-  · have n58 : ¬ (oct code = 58) := fun h => c58 (DhcpServerReplyMsg.oct_inj (by rw [h]; rfl))
-    by_cases c59 : code = 59#u8
-    · subst c59
-      have h59 : oct 59#u8 = 59 := rfl
-      simp only [↓reduceIte, h59]
-      generalize p.rebinding_time = t
-      cases t with
-      | none => exact ⟨_, rfl, Or.inl rfl, rfl⟩
-      | some d => exact timer_some c prm d
-    · have n59 : ¬ (oct code = 59) := fun h => c59 (DhcpServerReplyMsg.oct_inj (by rw [h]; rfl))
-      simp only [c58, c59, ↓reduceIte, n58, n59]
-      exact ⟨_, rfl, Or.inl rfl, rfl⟩
 
 theorem client_loop_spec (vals : Slice U8) (s : Slice server.config.ClientParam) (pool : Usize)
     (k : server.Key) (code : U8) (hk : k.length.val ≤ 255)
