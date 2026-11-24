@@ -274,6 +274,7 @@ def ipReading :
     | .request rd, .request nh bytes tos =>
         nh = ipAddrOf rd.next_hop ∧ bytes = rd.bytes.val ∧ tos = rd.tos.val
     | _, _ => False
+  released := some .releaseHeld
 
 /-- Lower refusal relation: `Ip::arrive` never returns `Arrival::Refused`. -/
 def ipBack (_ : fictionet_interface_packets.Taken)

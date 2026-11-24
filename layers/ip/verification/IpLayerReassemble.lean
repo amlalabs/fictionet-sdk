@@ -5014,6 +5014,7 @@ private theorem drain_reasm_aux (cfg : HostConfig) (ch : Whole.Choices)
     (P : StackBoundary.Frame → Prop) (t' : Nat) :
     ∀ (n : Nat) (l : List Whole.Ev) (q : Whole.State),
       q.reasm.length ≤ n →
+      q.held = none →
       Machines.Rfc.Runs Whole.State.Initial (Whole.Step cfg ch) l q →
       (∀ e ∈ q.reasm, e.2.first + timeout cfg e.1 ≤ t') →
       (∀ k r, (k, r) ∈ q.reasm → (∃ s d p i, k = .v4 s d p i) → V4ExpirableWith cfg q.paths P r) →
@@ -5030,20 +5031,21 @@ private theorem drain_reasm_aux (cfg : HostConfig) (ch : Whole.Choices)
         q'.sent4 = q.sent4 ∧
         q'.sent6 = q.sent6 ∧
         q'.sent6Frag = q.sent6Frag ∧
-        q'.ipsec = q.ipsec := by
+        q'.ipsec = q.ipsec ∧
+        q'.held = none := by
   intro n
   induction n with
   | zero =>
-    intro l q hlen hrun _ _
+    intro l q hlen hheld hrun _ _
     have hnil : q.reasm = [] := List.eq_nil_of_length_eq_zero (Nat.eq_zero_of_le_zero hlen)
     exact ⟨[], [], q, (by rw [List.append_nil]; exact hrun), (fun _ h => nomatch h), (fun _ h => nomatch h),
-      hnil, by simp, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      hnil, by simp, rfl, rfl, rfl, rfl, rfl, rfl, hheld⟩
   | succ n ih =>
-    intro l q hlen hrun hdl hv4
+    intro l q hlen hheld hrun hdl hv4
     cases hqr : q.reasm with
     | nil =>
       exact ⟨[], [], q, (by rw [List.append_nil]; exact hrun), (fun _ h => nomatch h), (fun _ h => nomatch h),
-        hqr, by simp, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        hqr, by simp, rfl, rfl, rfl, rfl, rfl, rfl, hheld⟩
     | cons hd rest =>
       obtain ⟨k, r⟩ := hd
       have hmem_hd : (k, r) ∈ q.reasm := by rw [hqr]; exact List.mem_cons_self
@@ -5068,12 +5070,12 @@ private theorem drain_reasm_aux (cfg : HostConfig) (ch : Whole.Choices)
               { q with owed := q.owed ++ [], reasm := q.reasm.filter (fun e => decide (e.1 ≠ .v4 s d p i)) }
             refine ⟨.expireReasm4 t' (.v4 s d p i) [], [], q1, ?_, rfl, rfl, rfl, rfl, rfl,
               (fun _ h => nomatch h), rfl⟩
-            exact ⟨r, hmem_hd, ⟨s, d, p, i, rfl⟩, hdl_hd, Or.inl ⟨rfl, by exact hsil⟩, rfl⟩
+            exact ⟨r, hmem_hd, ⟨s, d, p, i, rfl⟩, hdl_hd, Or.inl ⟨rfl, by exact hsil⟩, by cases q; simp_all [q1]⟩
           · let q1 : Whole.State :=
               { q with owed := q.owed ++ owe, reasm := q.reasm.filter (fun e => decide (e.1 ≠ .v4 s d p i)) }
             refine ⟨.expireReasm4 t' (.v4 s d p i) owe, owe, q1, ?_, rfl, rfl, rfl, rfl, rfl, hP, rfl⟩
             exact ⟨r, hmem_hd, ⟨s, d, p, i, rfl⟩, hdl_hd,
-              Or.inr ⟨hne, z, out, x, hz, hab, hcar, herr⟩, rfl⟩
+              Or.inr ⟨hne, z, out, x, hz, hab, hcar, herr⟩, by cases q; simp_all [q1]⟩
         | v6 s d i =>
           subst hk
           let q1 : Whole.State :=
@@ -5081,7 +5083,7 @@ private theorem drain_reasm_aux (cfg : HostConfig) (ch : Whole.Choices)
           refine ⟨.expireReasm6 t' (.v6 s d i) none, [], q1, ?_, rfl, rfl, rfl, rfl, rfl,
             (fun _ h => nomatch h), rfl⟩
           refine ⟨r, hmem_hd, ⟨s, d, i, rfl⟩, hdl_hd, trivial, ?_⟩
-          simp only [Whole.State.owe, Option.toList, Option.map, List.append_nil, q1]
+          cases q; simp_all [Whole.State.owe, q1]
       obtain ⟨ev, owe, q1, hstep, hbel, habv, hup, hdn, htm, hPowe, hq1⟩ := hstep_ex
       have hrun1 : Machines.Rfc.Runs Whole.State.Initial (Whole.Step cfg ch) (l ++ [ev]) q1 :=
         Machines.Rfc.Runs.snoc hrun hstep
@@ -5093,11 +5095,11 @@ private theorem drain_reasm_aux (cfg : HostConfig) (ch : Whole.Choices)
         intro k' r' hmem' hk'
         rw [hq1] at hmem' ⊢
         exact hv4 k' r' (List.mem_of_mem_filter hmem') hk'
-      obtain ⟨ext, added, q', hrun', hio', hPadd, hreasm', howed', hpaths', herr6', hs4', hs6', hs6f', hipsec'⟩ :=
-        ih (l ++ [ev]) q1 (by rw [hq1]; exact hfilt_len) hrun1 hdl1 hv4_1
+      obtain ⟨ext, added, q', hrun', hio', hPadd, hreasm', howed', hpaths', herr6', hs4', hs6', hs6f', hipsec', hheld'⟩ :=
+        ih (l ++ [ev]) q1 (by rw [hq1]; exact hfilt_len) (by rw [hq1]; exact hheld) hrun1 hdl1 hv4_1
       refine ⟨ev :: ext, owe ++ added, q', ?_, ?_, ?_, hreasm', ?_,
         by rw [hpaths', hq1], by rw [herr6', hq1], by rw [hs4', hq1],
-        by rw [hs6', hq1], by rw [hs6f', hq1], by rw [hipsec', hq1]⟩
+        by rw [hs6', hq1], by rw [hs6f', hq1], by rw [hipsec', hq1], hheld'⟩
       · simpa only [List.append_assoc, List.cons_append, List.nil_append] using hrun'
       · intro e he
         rcases List.mem_cons.mp he with rfl | hmem
@@ -5110,12 +5112,13 @@ private theorem drain_reasm_aux (cfg : HostConfig) (ch : Whole.Choices)
       · rw [howed', hq1, List.append_assoc]
 
 /-- General reassembly drain: given any `Whole.State` `q` whose IPv4 reassembly entries
-satisfy `V4ExpirableWith cfg q.paths P` (and arbitrary IPv6 entries), there exists a
-sequence of `expireReasm4`/`expireReasm6` steps at a timestamp `t' ≥ t` producing no
-below/above/up/down I/O that empties `q.reasm` and appends only `P`-satisfying frames
-to `q.owed`. -/
+satisfy `V4ExpirableWith cfg q.paths P` (and arbitrary IPv6 entries) with `q.held = none`,
+there exists a sequence of `expireReasm4`/`expireReasm6` steps at a timestamp `t' ≥ t`
+producing no below/above/up/down I/O that empties `q.reasm` and appends only `P`-satisfying
+frames to `q.owed`. -/
 theorem reasm_drain_recoverable_with_owe (cfg : HostConfig) (ch : Whole.Choices)
     (P : StackBoundary.Frame → Prop) (l : List Whole.Ev) (q : Whole.State) (t : Nat)
+    (hheld : q.held = none)
     (hrun : Machines.Rfc.Runs Whole.State.Initial (Whole.Step cfg ch) l q)
     (hv4 : ∀ k r, (k, r) ∈ q.reasm → (∃ s d p i, k = .v4 s d p i) → V4ExpirableWith cfg q.paths P r) :
     ∃ (t' : Nat) (ext : List Whole.Ev) (added : List StackBoundary.Frame) (q' : Whole.State),
@@ -5132,20 +5135,21 @@ theorem reasm_drain_recoverable_with_owe (cfg : HostConfig) (ch : Whole.Choices)
       q'.sent4 = q.sent4 ∧
       q'.sent6 = q.sent6 ∧
       q'.sent6Frag = q.sent6Frag ∧
-      q'.ipsec = q.ipsec := by
+      q'.ipsec = q.ipsec ∧
+      q'.held = none := by
   let t' := q.reasm.foldl (fun acc e => max acc (e.2.first + timeout cfg e.1)) t
   obtain ⟨ht_le, hdl⟩ := max_deadline_ge cfg q.reasm t
-  obtain ⟨ext, added, q', hrun', hio', hP, hreasm', howed', hpaths', herr6', hs4', hs6', hs6f', hipsec'⟩ :=
-    drain_reasm_aux cfg ch P t' q.reasm.length l q (le_refl _) hrun hdl hv4
-  exact ⟨t', ext, added, q', ht_le, hrun', hio', hP, hreasm', howed', hpaths', herr6', hs4', hs6', hs6f', hipsec'⟩
+  obtain ⟨ext, added, q', hrun', hio', hP, hreasm', howed', hpaths', herr6', hs4', hs6', hs6f', hipsec', hheld'⟩ :=
+    drain_reasm_aux cfg ch P t' q.reasm.length l q (le_refl _) hheld hrun hdl hv4
+  exact ⟨t', ext, added, q', ht_le, hrun', hio', hP, hreasm', howed', hpaths', herr6', hs4', hs6', hs6f', hipsec', hheld'⟩
 
 /-- Silent reassembly drain: given any `Whole.State` `q` whose IPv4 reassembly entries
-are silently expirable (and arbitrary IPv6 entries), there exists a sequence of
-`expireReasm4 _ _ []` / `expireReasm6 _ _ none` steps at a timestamp `t' ≥ t` that
-empties `q.reasm` while preserving `q.owed` and all other state fields, and producing
-no below/above/up/down I/O. -/
+are silently expirable (and arbitrary IPv6 entries) with `q.held = none`, there exists
+a sequence of `expireReasm4 _ _ []` / `expireReasm6 _ _ none` steps at a timestamp
+`t' ≥ t` that empties `q.reasm` while preserving `q.owed` and all other state fields,
+and producing no below/above/up/down I/O. -/
 theorem reasm_drain_recoverable (cfg : HostConfig) (ch : Whole.Choices)
-    (l : List Whole.Ev) (q : Whole.State) (t : Nat)
+    (l : List Whole.Ev) (q : Whole.State) (t : Nat) (hheld : q.held = none)
     (hrun : Machines.Rfc.Runs Whole.State.Initial (Whole.Step cfg ch) l q)
     (hv4 : ∀ k r, (k, r) ∈ q.reasm → (∃ s d p i, k = .v4 s d p i) → V4SilentExpire cfg q.paths r) :
     ∃ (t' : Nat) (ext : List Whole.Ev) (q' : Whole.State),
@@ -5161,17 +5165,18 @@ theorem reasm_drain_recoverable (cfg : HostConfig) (ch : Whole.Choices)
       q'.sent4 = q.sent4 ∧
       q'.sent6 = q.sent6 ∧
       q'.sent6Frag = q.sent6Frag ∧
-      q'.ipsec = q.ipsec := by
+      q'.ipsec = q.ipsec ∧
+      q'.held = none := by
   obtain ⟨t', ext, added, q', ht_le, hrun', hio', hfalse, hreasm', howed',
-    hpaths', herr6', hs4', hs6', hs6f', hipsec'⟩ :=
-    reasm_drain_recoverable_with_owe cfg ch (fun _ => False) l q t hrun
+    hpaths', herr6', hs4', hs6', hs6f', hipsec', hheld'⟩ :=
+    reasm_drain_recoverable_with_owe cfg ch (fun _ => False) l q t hheld hrun
       (fun k r hm hk => Or.inl (hv4 k r hm hk))
   have hnil : added = [] := by
     cases added with
     | nil => rfl
     | cons f _ => exact False.elim (hfalse f List.mem_cons_self)
   rw [hnil, List.append_nil] at howed'
-  exact ⟨t', ext, q', ht_le, hrun', hio', hreasm', howed', hpaths', herr6', hs4', hs6', hs6f', hipsec'⟩
+  exact ⟨t', ext, q', ht_le, hrun', hio', hreasm', howed', hpaths', herr6', hs4', hs6', hs6f', hipsec', hheld'⟩
 
 end Engine
 

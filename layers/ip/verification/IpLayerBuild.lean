@@ -36,14 +36,14 @@ def initialWholeState : Whole.State where
   ipsec := []
 
 theorem initialWholeState_initial : initialWholeState.Initial :=
-  ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- The empty log is recoverable from time `0` under `Whole.whole` for any host
 configuration and choices. -/
 theorem ip_recoverable_empty (cfg : HostConfig) (ch : Whole.Choices) :
     (Whole.whole cfg ch).Recoverable [] 0 :=
   ⟨[], (fun _ h => by cases h), (fun _ h => by cases h),
-    ⟨initialWholeState, Machines.Rfc.Runs.nil initialWholeState_initial, rfl, rfl⟩⟩
+    ⟨initialWholeState, Machines.Rfc.Runs.nil initialWholeState_initial, rfl, rfl, rfl⟩⟩
 
 /-! ## Helper lemmas for `Ip.build` -/
 
@@ -849,6 +849,7 @@ theorem ip_build_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       paths := pathsInv_initial config initialWholeState.paths initialWholeState_initial.1
       sent4Atomic := fun _ h => nomatch h
       noIpsec := rfl
+      heldNone := rfl
       defaults := ⟨hany, hr4l_eq, hr6l_eq⟩ }
 
 end IpLayerBuild

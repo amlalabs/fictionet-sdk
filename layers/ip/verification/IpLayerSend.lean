@@ -85,6 +85,7 @@ structure IpInv {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   paths : PathsInv c (redirOf s.host) q.paths
   sent4Atomic : ∀ p ∈ q.sent4, Ipv4Atomic p.2
   noIpsec : q.ipsec = []
+  heldNone : q.held = none
   defaults : c.any_ip = false ∧ s.host.routes4_len = 0#usize ∧ s.host.routes6_len = 0#usize
 
 theorem sendLimit_hostOf (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
@@ -280,7 +281,7 @@ theorem emit_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         owedOk := fun x hx => hinv.owedOk x (by rw [howed]; exact List.mem_cons_of_mem _ hx),
         limit := hinv.limit, limit4 := hinv.limit4, limitNow := Nat.le_trans hinv.limitNow heff_ge,
         paths := hpaths', sent4Atomic := hinv.sent4Atomic,
-        noIpsec := hinv.noIpsec, defaults := hinv.defaults }
+        noIpsec := hinv.noIpsec, heldNone := hinv.heldNone, defaults := hinv.defaults }
     exact ⟨s', out', q', hemit, hout_len, hout_wire, heff_val, hcnt, rfl, rfl, rfl, hstep, hinv'⟩
   · have his6_f : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = false :=
       Bool.eq_false_iff.mpr his6
@@ -313,7 +314,7 @@ theorem emit_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           rcases hp with hm | rfl
           · exact hinv.sent4Atomic p hm
           · exact hdg_at,
-        noIpsec := hinv.noIpsec, defaults := hinv.defaults }
+        noIpsec := hinv.noIpsec, heldNone := hinv.heldNone, defaults := hinv.defaults }
     exact ⟨s', out', q', hemit, hout_len, hout_wire, heff_val, hcnt, rfl, rfl, rfl, hstep, hinv'⟩
 
 theorem unsent_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
@@ -352,7 +353,7 @@ theorem unsent_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       icmpSize := by rw [hsz]; exact hinv.icmpSize,
       owedOk := fun x hx => hinv.owedOk x (by rw [howed]; exact List.mem_cons_of_mem _ hx),
       limit := hinv.limit, limit4 := hinv.limit4, limitNow := hinv.limitNow, paths := hinv.paths,
-      sent4Atomic := hinv.sent4Atomic, noIpsec := hinv.noIpsec, defaults := hinv.defaults }
+      sent4Atomic := hinv.sent4Atomic, noIpsec := hinv.noIpsec, heldNone := hinv.heldNone, defaults := hinv.defaults }
   exact ⟨s', q', hunsent, rfl, hcnt, rfl, rfl, rfl, hstep, hinv'⟩
 
 /-- RFC 1122 3.4 `GET_MAXSIZES` API call (`Ip.max_sizes4`) refines `Whole.Step.maxSizes`. -/
@@ -414,25 +415,25 @@ private theorem drain_owed (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128) (redir : Option (U32 × U32 × U8 × U32)) :
     ∀ (fs : List StackBoundary.Frame) (t : Nat) (l : List Whole.Ev) (q : Whole.State),
       Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q →
-      q.owed = fs → q.reasm = [] → PathsInv c redir q.paths →
+      q.owed = fs → q.reasm = [] → q.held = none → PathsInv c redir q.paths →
       (∀ p ∈ q.sent4, Ipv4Atomic p.2) →
       (∀ f ∈ fs, OwedFrameOk c e4 e6 g4 g6 redir f) →
       ∃ ext q',
         Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) (l ++ ext) q' ∧
         (∀ e ∈ ext, (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).Own e) ∧
         (∀ e ∈ ext, ∀ t', (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = some t' → t ≤ t') ∧
-        q'.owed = [] ∧ q'.reasm = [] := by
+        q'.owed = [] ∧ q'.reasm = [] ∧ q'.held = none := by
   intro fs
   induction fs with
   | nil =>
-    intro t l q hrun hnil hreasm _ _ _
-    exact ⟨[], q, by simpa using hrun, (fun _ h => by cases h), (fun _ h => by cases h), hnil, hreasm⟩
+    intro t l q hrun hnil hreasm hheld _ _ _
+    exact ⟨[], q, by simpa using hrun, (fun _ h => by cases h), (fun _ h => by cases h), hnil, hreasm, hheld⟩
   | cons f rest ih =>
-    intro t l q hrun hcons hreasm hpaths hat hokfs
+    intro t l q hrun hcons hreasm hheld hpaths hat hokfs
     obtain ⟨hflen, _, hfv4, hfhop⟩ := hokfs f List.mem_cons_self
     obtain ⟨hfh, paths', hcache, hpaths'⟩ := hfhop q.paths hpaths
     have hstep_ex : ∃ q1, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.out t f) q1 ∧
-        q1.owed = rest ∧ q1.reasm = [] ∧ PathsInv c redir q1.paths ∧
+        q1.owed = rest ∧ q1.reasm = [] ∧ q1.held = none ∧ PathsInv c redir q1.paths ∧
         (∀ p ∈ q1.sent4, Ipv4Atomic p.2) := by
       by_cases his6 : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = true
       · have hflen6 : f.bytes.length ≤ min c.mtu.val 1280 := by simpa [his6] using hflen
@@ -440,7 +441,7 @@ private theorem drain_owed (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
           { q with owed := rest, paths := paths',
                    sent6 := q.sent6 ++ [(source6 f.bytes, destination6 f.bytes)] }
         refine ⟨q1, ⟨rest, paths', hcons, ?_, ?_, hfh, hcache, by simp [his6, q1]⟩,
-          rfl, hreasm, hpaths', hat⟩
+          rfl, hreasm, hheld, hpaths', hat⟩
         · simp [his6, hostOf, RfcFormIpReading.ipHostOf, ipv6MinMtu, hflen6]
         · rw [sendLimit_hostOf]; simp [his6, Whole.key6]; omega
       · have his6_f : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = false :=
@@ -452,7 +453,7 @@ private theorem drain_owed (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
           id_unique_append_atomic _ t (hostOf_mdl_pos c e4 e6 g4 g6) q.sent4 dg hat hdg_at
         let q1 : Whole.State := { q with owed := rest, paths := paths', sent4 := q.sent4 ++ [(t, dg)] }
         refine ⟨q1, ⟨rest, paths', hcons, ?_, ?_, hfh, hcache, ?_⟩,
-          rfl, hreasm, hpaths', ?_⟩
+          rfl, hreasm, hheld, hpaths', ?_⟩
         · simp [his6_f, hostOf, RfcFormIpReading.ipHostOf, hflen4]
         · rw [sendLimit_hostOf]; simp [his6_f, Whole.key4, hflen4]
         · simp only [his6_f, Bool.false_eq_true, ↓reduceIte]
@@ -462,13 +463,13 @@ private theorem drain_owed (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
           rcases hp with hm | rfl
           · exact hat p hm
           · exact hdg_at
-    obtain ⟨q1, hstep, ho1, hr1, hp1, hat1⟩ := hstep_ex
+    obtain ⟨q1, hstep, ho1, hr1, hh1, hp1, hat1⟩ := hstep_ex
     have hrun1 : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
         (l ++ [.out t f]) q1 := Machines.Rfc.Runs.snoc hrun hstep
-    obtain ⟨ext, q', hrun', hown, htime, ho', hr'⟩ :=
-      ih t (l ++ [.out t f]) q1 hrun1 ho1 hr1 hp1 hat1
+    obtain ⟨ext, q', hrun', hown, htime, ho', hr', hh'⟩ :=
+      ih t (l ++ [.out t f]) q1 hrun1 ho1 hr1 hh1 hp1 hat1
         (fun x hx => hokfs x (List.mem_cons_of_mem _ hx))
-    refine ⟨.out t f :: ext, q', ?_, ?_, ?_, ho', hr'⟩
+    refine ⟨.out t f :: ext, q', ?_, ?_, ?_, ho', hr', hh'⟩
     · simpa [List.append_assoc] using hrun'
     · intro e he
       simp only [List.mem_cons] at he
@@ -495,9 +496,9 @@ theorem recoverable_always {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (t : Nat) :
     (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).Recoverable l t := by
   obtain ⟨t', ext1, added, q1, ht_le, hrun1, hio1, hadded_ok, hreasm1, howed1,
-    hpaths1, _, hs4_1, _, _, _⟩ :=
+    hpaths1, _, hs4_1, _, _, _, hheld1⟩ :=
     reasm_drain_recoverable_with_owe (hostOf c e4 e6 g4 g6) ipChoices
-      (OwedFrameOk c e4 e6 g4 g6 (redirOf s.host)) l q t hrun
+      (OwedFrameOk c e4 e6 g4 g6 (redirOf s.host)) l q t hinv.heldNone hrun
       (fun k r hm hk => hinv.reasmV4Ok k r hm hk (redirOf s.host) q.paths hinv.paths)
   have hok_all : ∀ f ∈ q1.owed, OwedFrameOk c e4 e6 g4 g6 (redirOf s.host) f := by
     intro f hf
@@ -505,10 +506,10 @@ theorem recoverable_always {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     rcases hf with h1 | h2
     · exact hinv.owedOk f h1
     · exact hadded_ok f h2
-  obtain ⟨ext2, q2, hrun2, hown2, htime2, ho2, hr2⟩ :=
-    drain_owed c e4 e6 g4 g6 (redirOf s.host) q1.owed t' (l ++ ext1) q1 hrun1 rfl hreasm1
+  obtain ⟨ext2, q2, hrun2, hown2, htime2, ho2, hr2, hh2⟩ :=
+    drain_owed c e4 e6 g4 g6 (redirOf s.host) q1.owed t' (l ++ ext1) q1 hrun1 rfl hreasm1 hheld1
       (by rw [hpaths1]; exact hinv.paths) (by rw [hs4_1]; exact hinv.sent4Atomic) hok_all
-  refine ⟨ext1 ++ ext2, ?_, ?_, ⟨q2, by simpa [List.append_assoc] using hrun2, ho2, hr2⟩⟩
+  refine ⟨ext1 ++ ext2, ?_, ?_, ⟨q2, by simpa [List.append_assoc] using hrun2, ho2, hr2, hh2⟩⟩
   · intro e he
     rcases List.mem_append.mp he with h1 | h2
     · obtain ⟨hb, ha, _, _, _⟩ := hio1 e h1
@@ -527,9 +528,9 @@ theorem finished_of_nil {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (g4 : List U32) (g6 : List U128)
     (_s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (l : List Whole.Ev) (q : Whole.State)
     (hrun : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q)
-    (hnil : q.owed = []) (hreasm : q.reasm = []) :
+    (hnil : q.owed = []) (hreasm : q.reasm = []) (hheld : q.held = none) :
     (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).Finished l :=
-  ⟨q, hrun, hnil, hreasm⟩
+  ⟨q, hrun, hnil, hreasm, hheld⟩
 
 /-! ## Building IPv4 & IPv6 packets for `Ipv4Built`, `Ipv6Built`, and `SendResultUp` -/
 
@@ -2016,6 +2017,7 @@ private theorem header_spec_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                       · exact hinv.sent4Atomic p hm
                       · exact hdg_at,
                     noIpsec := hinv.noIpsec,
+                    heldNone := hinv.heldNone,
                     defaults := ⟨hinv.defaults.1, by simp only [s', hhost_r4]; exact hinv.defaults.2.1,
                       by simp only [s', hhost_r6]; exact hinv.defaults.2.2⟩ }
                 exact ⟨s', out', .send4 t 0 (sendOf rq (wire (out.val.drop 20))) (.sent (natBytes 4 nh.val) [dg]) [fr] .sent,
@@ -2265,7 +2267,7 @@ private theorem header_spec_v6_now {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         owedOk := hinv.owedOk, limit := hinv.limit, limit4 := hinv.limit4,
         limitNow := by show s.host.limit.last.val ≤ eff.val; have := hinv.limitNow; omega,
         paths := hpaths', sent4Atomic := hinv.sent4Atomic,
-        noIpsec := hinv.noIpsec, defaults := hinv.defaults }
+        noIpsec := hinv.noIpsec, heldNone := hinv.heldNone, defaults := hinv.defaults }
     exact ⟨s', out', .send6 t (sendOf rq (wire (out.val.drop 40))) [fr] .sent, q',
       hwrap, hlen', hdrop', hstep, rfl, rfl, rfl, rfl, rfl, heff_ge, rfl, rfl, rfl, hinv'⟩
   · have hbuf_max : 40 + (List.replicate rq.payload.val (0 : UInt8)).length ≤ Usize.max := by
@@ -2896,7 +2898,7 @@ theorem want_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok, owed := hinv.owed,
         icmpCountHalf := hinv.icmpCountHalf, icmpSize := hinv.icmpSize, owedOk := hinv.owedOk,
         limit := hinv.limit, limit4 := hinv.limit4, limitNow := hinv.limitNow, paths := hinv.paths,
-        sent4Atomic := hinv.sent4Atomic, noIpsec := hinv.noIpsec, defaults := hinv.defaults }
+        sent4Atomic := hinv.sent4Atomic, noIpsec := hinv.noIpsec, heldNone := hinv.heldNone, defaults := hinv.defaults }
     simp only [bind_ok, ↓reduceIte]
     let eff : U64 := if now > s.host.now then now else s.host.now
     have heff_ok : (if now > s.host.now then ok now else ok s.host.now) = ok eff := by

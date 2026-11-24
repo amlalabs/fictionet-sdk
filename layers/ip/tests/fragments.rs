@@ -205,6 +205,31 @@ fn ipv4_fragments_are_reassembled_and_handed_up_from_the_layer() {
 }
 
 #[test]
+fn ipv4_fragments_with_reserved_flag_reassemble_and_deliver() {
+    let mut l = ip();
+    let data = counting(24);
+    let mut first = frag4(17, 77, 0, true, 0, &data[..16]);
+    first[6] |= 0x80;
+    first[10] = 0;
+    first[11] = 0;
+    let sum = internet(&first[..20]);
+    first[10..12].copy_from_slice(&sum.to_be_bytes());
+    assert!(done(l.arrive(0, v4in(&first))));
+    held(l.arrive(5, v4in(&frag4(17, 77, 2, false, 0, &data[16..]))));
+    let (protocol, d) = transport(l.held());
+    assert_eq!((d.packet.len(), protocol, d.start, d.end), (44, 17, 20, 44));
+    assert_eq!(d.packet[6] & 0x80, 0x80, "reserved flag bit preserved");
+    let h = header4(d.packet).expect("valid reassembled IPv4 header");
+    assert_eq!(
+        (h.reserved, h.more_fragments, h.fragment_offset, h.protocol),
+        (true, false, 0, 17)
+    );
+    assert_eq!(&d.packet[20..], &data[..]);
+    l.release(5, None);
+    assert!(l.held().is_none());
+}
+
+#[test]
 fn ipv4_fragments_in_any_order_with_overlaps_keep_the_later_copy() {
     let mut l = ip();
     let data = counting(32);

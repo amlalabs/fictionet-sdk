@@ -212,6 +212,10 @@ structure Reading (B U W D B' U' W' D' : Type) where
   up : U' → U → Prop
   /-- An output handed down stands for this RFC output. -/
   down : D' → D → Prop
+  /-- Optional RFC upper-side input recorded when the caller releases a held
+  reassembled unit without taking it (`Calls.Ev.released`, `HeldThen.drop`).
+  Defaults to `none` for layers that never hold units. -/
+  released : Option W := none
 
 namespace Reading
 
@@ -232,6 +236,7 @@ def after (rd : Reading B U W D B' U' W' D') (b : B'' → B') (u : U'' → U') (
   above gu x := rd.above (gu.map u) (w x)
   up x o := rd.up (u x) o
   down x o := rd.down (d x) o
+  released := rd.released
 
 end Reading
 

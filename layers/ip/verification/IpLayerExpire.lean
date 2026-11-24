@@ -258,7 +258,7 @@ private theorem ip_expire_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             hm.reasmV4Ok k0 r0 (by rw [hqm]; exact (List.mem_filter.mp hm0).1) hv40,
           owed := hm.owed, icmpCountHalf := hm.icmpCountHalf, icmpSize := hm.icmpSize,
           owedOk := hm.owedOk, limit := hm.limit, limit4 := hm.limit4, limitNow := hm.limitNow,
-          paths := hm.paths, sent4Atomic := hm.sent4Atomic, noIpsec := hm.noIpsec, defaults := hm.defaults }
+          paths := hm.paths, sent4Atomic := hm.sent4Atomic, noIpsec := hm.noIpsec, heldNone := hm.heldNone, defaults := hm.defaults }
     by_cases hsend : (b1 && (sl.head > 0#usize)) = true
     · simp only [Bool.and_eq_true, decide_eq_true_eq] at hsend
       obtain ⟨hb1_t, hhd_pos⟩ := hsend
@@ -346,7 +346,7 @@ private theorem ip_expire_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         have hk4 : ∃ sv dv pv iv, k = .v4 sv dv pv iv := by
           dsimp only [k]; unfold keyOf; rw [hv]; exact ⟨_, _, _, _, rfl⟩
         have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.expireReasm4 eff.val k []) q1 :=
-          ⟨r_ent, hmem, hk4, hexp_rfc, Or.inl ⟨rfl, hab_or_z0.imp id Or.inl⟩, by simp [q1, qr']⟩
+          ⟨r_ent, hmem, hk4, hexp_rfc, Or.inl ⟨rfl, hab_or_z0.imp id Or.inl⟩, by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [q1, qr', hhn]⟩
         exact ⟨h1, r1, q1, [.expireReasm4 eff.val k []], hrun_step, hinv1, hinv6', hcnt1,
           rfl, rfl, le_refl _, (fun h => by cases h), (fun _ => rfl),
           hact_dec, (by show s.host.icmp.len.val ≤ s.host.icmp.len.val + 1; omega),
@@ -357,7 +357,7 @@ private theorem ip_expire_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         have hk6 : ∃ sv dv iv, k = .v6 sv dv iv := by
           dsimp only [k]; unfold keyOf; rw [hv]; exact ⟨_, _, _, rfl⟩
         have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.expireReasm6 eff.val k none) q1 :=
-          ⟨r_ent, hmem, hk6, hexp_rfc, trivial, by simp [q1, qr', Whole.State.owe]⟩
+          ⟨r_ent, hmem, hk6, hexp_rfc, trivial, by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [q1, qr', Whole.State.owe, hhn]⟩
         exact ⟨h1, r1, q1, [.expireReasm6 eff.val k none], hrun_step, hinv1, hinv6', hcnt1,
           rfl, rfl, le_refl _, (fun h => by cases h), (fun _ => rfl),
           hact_dec, (by show s.host.icmp.len.val ≤ s.host.icmp.len.val + 1; omega),
@@ -754,7 +754,7 @@ theorem ip_prepare_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok, owed := hinv.owed,
       icmpCountHalf := hinv.icmpCountHalf, icmpSize := hinv.icmpSize, owedOk := hinv.owedOk,
       limit := hinv.limit, limit4 := hinv.limit4, limitNow := hinv.limitNow, paths := hinv.paths,
-      sent4Atomic := hinv.sent4Atomic, noIpsec := hinv.noIpsec, defaults := hinv.defaults }
+      sent4Atomic := hinv.sent4Atomic, noIpsec := hinv.noIpsec, heldNone := hinv.heldNone, defaults := hinv.defaults }
   have hr46z : (s.host.routes4_len ||| s.host.routes6_len) = 0#usize := by
     rw [hinv.defaults.2.1, hinv.defaults.2.2]; decide
   have hprep_body :

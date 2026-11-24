@@ -70,7 +70,8 @@ theorem ipInv_of_hostSameCore {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (hsz : h'.icmp.size = s.host.icmp.size)
     (howedOk : ∀ f ∈ q'.owed, OwedFrameOk c e4 e6 g4 g6 (redirOf h') f)
     (hlim : LimitInv h'.limit q'.errors6)
-    (hlimNow : h'.limit.last.val ≤ h'.now.val) :
+    (hlimNow : h'.limit.last.val ≤ h'.now.val)
+    (hq_held : q'.held = q.held := by rfl) :
     IpInv mem c e4 e6 g4 g6 { s with host := h' } q' := by
   have hredir := hostSameCore_redirOf hcore
   rcases hcore with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20, h21, h22, _, _⟩
@@ -98,6 +99,7 @@ theorem ipInv_of_hostSameCore {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       paths := by rw [hq_paths, hredir]; exact hinv.paths
       sent4Atomic := by rw [hq_sent4]; exact hinv.sent4Atomic
       noIpsec := by rw [hq_ipsec]; exact hinv.noIpsec
+      heldNone := by rw [hq_held]; exact hinv.heldNone
       defaults := ⟨hinv.defaults.1, by rw [h18]; exact hinv.defaults.2.1, by rw [h19]; exact hinv.defaults.2.2⟩ }
 
 /-- `icmp.Limit.take` sets `last'` to either `now` or `lim.last`, so `last'.val ≤ max lim.last.val now.val`. -/

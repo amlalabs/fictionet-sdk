@@ -130,16 +130,45 @@ theorem tos_bits (a e : Nat) (ha : a < 256) :
   rw [k]
   exact Ipv4Decode.lor_eq_add _ _ 2 (by omega) (Nat.mod_lt _ (by norm_num))
 
-/-- Don't Fragment alone of the flags word. -/
+/-- Reserved and Don't Fragment flags of the flags word (`& 0xc000`). -/
 theorem df_bits (f : U16) (x6 x7 : Nat) (h6 : x6 < 256) (h7 : x7 < 256) (hf : f.val = x6 * 256 + x7) :
-    (f &&& 16384#u16).val = if x6 / 64 % 2 = 1 then 16384 else 0 := by
-  rw [UScalar.val_and, show (16384#u16 : U16).val = 2 ^ 14 by rfl, hf, Nat.and_two_pow,
-    Nat.testBit_eq_decide_div_mod_eq]
-  by_cases h : x6 / 64 % 2 = 1
-  · have e : (x6 * 256 + x7) / 2 ^ 14 % 2 = 1 := by norm_num; omega
-    simp [h]; omega
-  · have e : ¬ (x6 * 256 + x7) / 2 ^ 14 % 2 = 1 := by norm_num; omega
-    simp [h]; omega
+    (f &&& 49152#u16).val = x6 / 64 * 64 * 256 := by
+  rw [UScalar.val_and, show (49152#u16 : U16).val = 49152 by rfl, hf]
+  apply Nat.eq_of_testBit_eq
+  intro k
+  rw [Nat.testBit_and]
+  by_cases h14 : k < 14
+  · have h0 : (49152 : Nat).testBit k = false := by interval_cases k <;> decide
+    have h1 : (x6 / 64 * 64 * 256).testBit k = false := by
+      rw [Nat.testBit_eq_decide_div_mod_eq, show x6 / 64 * 64 * 256 = (x6 / 64) * 2 ^ 14 by rw [Nat.mul_assoc]; rfl]
+      have hdiv : 2 ^ 14 = 2 ^ k * (2 * 2 ^ (13 - k)) := by
+        rw [← Nat.pow_succ', ← Nat.pow_add]; congr 1; omega
+      have hmod : (x6 / 64) * 2 ^ 14 / 2 ^ k % 2 = 0 := by
+        rw [hdiv, Nat.mul_comm (x6 / 64), Nat.mul_assoc, Nat.mul_div_cancel_left _ (Nat.two_pow_pos k),
+          Nat.mul_assoc, Nat.mul_mod_right]
+      rw [hmod]; rfl
+    simp [h0, h1]
+  · by_cases h16 : k < 16
+    · interval_cases k
+      · simp only [show (49152 : Nat).testBit 14 = true by decide, Bool.and_true]
+        rw [Nat.testBit_eq_decide_div_mod_eq, Nat.testBit_eq_decide_div_mod_eq]
+        have h14e : (x6 * 256 + x7) / 2 ^ 14 % 2 = x6 / 64 * 64 * 256 / 2 ^ 14 % 2 := by omega
+        rw [h14e]
+      · simp only [show (49152 : Nat).testBit 15 = true by decide, Bool.and_true]
+        rw [Nat.testBit_eq_decide_div_mod_eq, Nat.testBit_eq_decide_div_mod_eq]
+        have h15e : (x6 * 256 + x7) / 2 ^ 15 % 2 = x6 / 64 * 64 * 256 / 2 ^ 15 % 2 := by omega
+        rw [h15e]
+    · have h0 : (49152 : Nat).testBit k = false := by
+        rw [Nat.testBit_eq_decide_div_mod_eq]
+        have : 49152 < 2 ^ k :=
+          Nat.lt_of_lt_of_le (by decide : 49152 < 2 ^ 16) (Nat.pow_le_pow_right (by omega) (by omega))
+        rw [Nat.div_eq_of_lt this]; rfl
+      have h1 : (x6 / 64 * 64 * 256).testBit k = false := by
+        rw [Nat.testBit_eq_decide_div_mod_eq]
+        have : x6 / 64 * 64 * 256 < 2 ^ k :=
+          Nat.lt_of_lt_of_le (by omega : x6 / 64 * 64 * 256 < 2 ^ 16) (Nat.pow_le_pow_right (by omega) (by omega))
+        rw [Nat.div_eq_of_lt this]; rfl
+      simp [h0, h1]
 
 /-- `ipv4::rejoin` on a header it takes: the octets it leaves. -/
 theorem rejoin_true (unit : Slice U8) (hl : Usize) (ecn : U8) (h20 : 20 ≤ hl.val)
@@ -150,7 +179,7 @@ theorem rejoin_true (unit : Slice U8) (hl : Usize) (ecn : U8) (h20 : 20 ≤ hl.v
       ∃ (t T1 T0 F1 F0 S1 S0 : U8),
         r.2.val = [a0, t, T1, T0, a4, a5, F1, F0, a8, a9, S1, S0] ++ rest ∧
         t.val = a1.val / 4 * 4 + ecn.val % 4 ∧ T1.val * 256 + T0.val = unit.length ∧
-        F1.val * 256 + F0.val = (if a6.val / 64 % 2 = 1 then 16384 else 0) ∧
+        F1.val * 256 + F0.val = a6.val / 64 * 64 * 256 ∧
         S1.val * 256 + S0.val = Wire.internetChecksum
           (([a0, t, T1, T0, a4, a5, F1, F0, a8, a9, 0#u8, 0#u8] ++ rest).take hl.val) ⦄ := by
   have hav : unit.val.length = unit.length := rfl
@@ -169,7 +198,7 @@ theorem rejoin_true (unit : Slice U8) (hl : Usize) (ecn : U8) (h20 : 20 ≤ hl.v
   step as ⟨flags, hflags⟩
   have hb6 : byteAt (wire unit.val) 6 = a6.val := by rw [hu]; simp [byteAt]
   have hb7 : byteAt (wire unit.val) 7 = a7.val := by rw [hu]; simp [byteAt]
-  have fv : flags.val = if a6.val / 64 % 2 = 1 then 16384 else 0 := by
+  have fv : flags.val = a6.val / 64 * 64 * 256 := by
     rw [hflags]
     apply df_bits _ _ _ (Ipv4Decode.bits_lt a6) (Ipv4Decode.bits_lt a7)
     rw [hi3, Ipv4Decode.be16_eq, hb6, hb7]
@@ -249,11 +278,11 @@ theorem byteAt_pre (P rest : List U8) (k : Nat) (hk : k < P.length) :
 
 /-- RFC 791 3.2's reassembled header, as `ipv4::rejoin` writes it in front of
 the whole data: it takes a header of 20 to 60 octets within octets that Total
-Length can count, and then Total Length is the octets, Don't Fragment is kept,
-the reserved flag, More Fragments and Fragment Offset are zero, the ECN field
-(RFC 3168 5) is `ecn`'s two low bits under the DSCP kept, the header checksum
-verifies (RFC 1122 3.2.1.2), and every other octet is as it was. Otherwise it
-writes nothing. -/
+Length can count, and then Total Length is the octets, the reserved flag and
+Don't Fragment are kept, More Fragments and Fragment Offset are zero, the ECN
+field (RFC 3168 5) is `ecn`'s two low bits under the DSCP kept, the header
+checksum verifies (RFC 1122 3.2.1.2), and every other octet is as it was.
+Otherwise it writes nothing. -/
 theorem ipv4_rejoin (unit : Slice U8) (hl : Usize) (ecn : U8) :
     ipv4.rejoin unit hl ecn ⦃ r =>
       (r.1 = true ↔
@@ -264,7 +293,7 @@ theorem ipv4_rejoin (unit : Slice U8) (hl : Usize) (ecn : U8) :
         v4TotalLength (wire r.2.val) = (wire unit.val).length ∧
         v4Tos (wire r.2.val) = v4Tos (wire unit.val) / 4 * 4 + ecn.val % 4 ∧
         v4DF (wire r.2.val) = v4DF (wire unit.val) ∧
-        v4ReservedFlag (wire r.2.val) = false ∧ v4MF (wire r.2.val) = false ∧
+        v4ReservedFlag (wire r.2.val) = v4ReservedFlag (wire unit.val) ∧ v4MF (wire r.2.val) = false ∧
         v4FragmentOffset (wire r.2.val) = 0 ∧
         ChecksumVerifies ((wire r.2.val).take hl.val) ∧
         ∀ i, i ≠ 1 → i ≠ 2 → i ≠ 3 → i ≠ 6 → i ≠ 7 → i ≠ 10 → i ≠ 11 →
@@ -280,9 +309,8 @@ theorem ipv4_rejoin (unit : Slice U8) (hl : Usize) (ecn : U8) :
     simp only at hb hlen hv ⊢
     subst hb
     have hrl : rest.length + 12 = unit.length := by rw [← hav, hu]; simp
-    have f6 : F0.val = 0 ∧ F1.val = (if a6.val / 64 % 2 = 1 then 64 else 0) := by
-      have := u8_lt F0; have := u8_lt F1
-      split at hF <;> split <;> omega
+    have f6 : F0.val = 0 ∧ F1.val = a6.val / 64 * 64 := by
+      have := u8_lt F0; have := u8_lt F1; have := u8_lt a6; omega
     refine ⟨by simp; exact ⟨h20, h60, hin, hmax⟩, by simp, fun _ => ?_⟩
     rw [hv, hu]
     have pre : ∀ (P : List U8) (k : Nat) (hk : k < P.length), byteAt (wire (P ++ rest)) k =
@@ -297,16 +325,16 @@ theorem ipv4_rejoin (unit : Slice U8) (hl : Usize) (ecn : U8) :
     · rw [v4Tos, v4Tos, pre _ 1 (by simp), pre _ 1 (by simp)]; exact ht
     · rw [v4DF, v4DF, pre _ 6 (by simp), pre _ 6 (by simp)]
       show decide ((F1.val / 64) % 2 = 1) = decide ((a6.val / 64) % 2 = 1)
-      rw [f6.2]; split <;> rename_i h <;> simp [h]
-    · rw [v4ReservedFlag, pre _ 6 (by simp)]
-      show decide ((F1.val / 128) % 2 = 1) = false
-      rw [f6.2]; split <;> simp
+      rw [f6.2, show a6.val / 64 * 64 / 64 = a6.val / 64 by omega]
+    · rw [v4ReservedFlag, v4ReservedFlag, pre _ 6 (by simp), pre _ 6 (by simp)]
+      show decide ((F1.val / 128) % 2 = 1) = decide ((a6.val / 128) % 2 = 1)
+      rw [f6.2, show a6.val / 64 * 64 / 128 = a6.val / 128 by omega]
     · rw [v4MF, pre _ 6 (by simp)]
       show decide ((F1.val / 32) % 2 = 1) = false
-      rw [f6.2]; split <;> simp
+      rw [f6.2]; simp; omega
     · rw [v4FragmentOffset, Ipv4Decode.be16_eq, pre _ 6 (by simp), pre _ 7 (by simp)]
       show (F1.val * 256 + F0.val) % 8192 = 0
-      rw [f6.1, f6.2]; split <;> simp
+      rw [f6.1, f6.2]; omega
     · rw [ChecksumVerifies, ← List.map_take, Ipv4Encode.toWire_wire]
       have e : ([a0, t, T1, T0, a4, a5, F1, F0, a8, a9, S1, S0] ++ rest).take hl.val =
           [a0, t, T1, T0, a4, a5, F1, F0, a8, a9] ++ [S1, S0] ++ rest.take (hl.val - 12) := by
