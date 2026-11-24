@@ -129,6 +129,20 @@ impl<const S: usize, const A: usize> Test<Pending<S, A>> for HandleIs {
     }
 }
 
+/// An output of the lookup with this handle: its queries and its result.
+pub struct OwnedBy(pub u64);
+
+impl Test<Queued> for OwnedBy {
+    fn test(&self, row: &Queued) -> bool {
+        match row {
+            Queued::Query { handle, .. } => *handle == self.0,
+            Queued::Failed { handle, .. } => *handle == self.0,
+            Queued::Connect { .. } => false,
+            Queued::Close { .. } => false,
+        }
+    }
+}
+
 /// An output that writes on connection `key` (`Output.uses`).
 pub struct Uses(pub u64);
 

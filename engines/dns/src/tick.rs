@@ -376,7 +376,9 @@ impl<
             self.touch(route);
             self.draw = None;
             let question = self.question(slot as u16);
+            let handle = self.lookups.rows[slot].request.handle;
             self.enqueue(Queued::Query {
+                handle,
                 route,
                 id,
                 question,
