@@ -26,19 +26,26 @@ section conn
 variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
+/-- Whether a row's pending reset is owed to the host (`Reset::Owed`). -/
+def resetOwes : conn.Reset → Bool
+  | .None => false
+  | .Owed .. => true
+
 /-- `Conn::close_row`: the row is CLOSED, its timers stopped, no ACK owed,
-no FIN, and no longer deferred; everything else is kept. -/
+no FIN, and no longer deferred; it owes output exactly when it still holds a
+pending reset; everything else is kept. -/
 theorem close_row_spec (c : conn.Conn B E) :
     arrive.Conn.close_row iR iM eR eM c =
       ok { c with
         state := conn.State.Closed,
+        owes := resetOwes c.reset,
         ack_owed := false,
         changed := true,
         cold_mask := c.cold_mask &&& ~~~conn.COLD_DEFERRED,
         timers := conn.Timers.NONE,
         send := { c.send with fin := conn.Fin.None } } := by
   unfold arrive.Conn.close_row
-  simp [lift]
+  cases h : c.reset <;> simp [lift, h, resetOwes]
 
 /-- The states CLOSE refuses with "connection closing" when no FIN is
 queued yet (`close_refusal`): FIN-WAIT-1, FIN-WAIT-2, CLOSING, LAST-ACK
@@ -55,8 +62,8 @@ def finQueuedState (st : conn.State) (empty : Bool) : conn.State :=
   | .SynReceived => if empty then .FinWait1 else .SynReceived
   | s => s
 
-/-- `Conn::close` (RFC 9293 section 3.10.4), in every state. The call always
-sets `owes`. Refusals change nothing else: "connection closing" once a FIN is
+/-- `Conn::close` (RFC 9293 section 3.10.4), in every state. Refusals change
+nothing: "connection closing" once a FIN is
 queued or sent, or in FIN-WAIT-1, FIN-WAIT-2, CLOSING, LAST-ACK and
 TIME-WAIT; "connection does not exist" in CLOSED. LISTEN closes the row;
 SYN-SENT closes it, flushes the queued text and owes a `Closing` report when
@@ -66,15 +73,15 @@ queued. -/
 theorem close_spec (c : conn.Conn B E) :
     ∃ res c', user.Conn.close iR iM eR eM c = ok (res, c') ∧
       (c.send.fin ≠ conn.Fin.None →
-        res = .Err user.CallError.ConnectionClosing ∧ c' = { c with owes := true }) ∧
+        res = .Err user.CallError.ConnectionClosing ∧ c' = c) ∧
       (c.send.fin = conn.Fin.None → c.state = conn.State.Closed →
-        res = .Err user.CallError.ConnectionDoesNotExist ∧ c' = { c with owes := true }) ∧
+        res = .Err user.CallError.ConnectionDoesNotExist ∧ c' = c) ∧
       (c.send.fin = conn.Fin.None → ClosingState c.state →
-        res = .Err user.CallError.ConnectionClosing ∧ c' = { c with owes := true }) ∧
+        res = .Err user.CallError.ConnectionClosing ∧ c' = c) ∧
       (c.send.fin = conn.Fin.None → c.state = conn.State.Listen →
         res = .Ok () ∧
         c' = { c with
-          owes := true,
+          owes := resetOwes c.reset,
           state := conn.State.Closed,
           ack_owed := false,
           changed := true,
@@ -84,7 +91,7 @@ theorem close_spec (c : conn.Conn B E) :
       (c.send.fin = conn.Fin.None → c.state = conn.State.SynSent →
         res = .Ok () ∧
         c' = { c with
-          owes := true,
+          owes := resetOwes c.reset,
           state := conn.State.Closed,
           ack_owed := false,
           changed := true,
@@ -108,12 +115,12 @@ theorem close_spec (c : conn.Conn B E) :
   unfold user.Conn.close user.Conn.close_refusal
   cases hf : c.send.fin with
   | Queued =>
-    refine ⟨.Err .ConnectionClosing, { c with owes := true }, ?_, fun _ => ⟨rfl, rfl⟩,
+    refine ⟨.Err .ConnectionClosing, c, ?_, fun _ => ⟨rfl, rfl⟩,
       ?_, ?_, ?_, ?_, ?_⟩
     · simp
     all_goals (intro h; simp at h)
   | Sent at' =>
-    refine ⟨.Err .ConnectionClosing, { c with owes := true }, ?_, fun _ => ⟨rfl, rfl⟩,
+    refine ⟨.Err .ConnectionClosing, c, ?_, fun _ => ⟨rfl, rfl⟩,
       ?_, ?_, ?_, ?_, ?_⟩
     · simp
     all_goals (intro h; simp at h)
@@ -133,9 +140,8 @@ def AbortSends : conn.State → Prop
   | .SynReceived | .Established | .FinWait1 | .FinWait2 | .CloseWait => True
   | _ => False
 
-/-- `Conn::abort` (RFC 9293 section 3.10.5), in every state. The call always
-sets `owes`. In CLOSED it is refused with "connection does not exist" and
-changes nothing else. Elsewhere the row is CLOSED (`close_row`), its send and
+/-- `Conn::abort` (RFC 9293 section 3.10.5), in every state. In CLOSED it is
+refused with "connection does not exist" and changes nothing. Elsewhere the row is CLOSED (`close_row`), its send and
 receive buffers and early runs flushed, and in the states of `AbortSends` the
 reset `<SEQ=SND.NXT><CTL=RST>` is owed (SND.NXT is `send.max`, on the wire
 modulo 2^32, with the ECN bits cleared from the TOS when ECN was agreed);
@@ -143,10 +149,10 @@ in the other states the pending reset is kept. -/
 theorem abort_spec (c : conn.Conn B E) :
     ∃ res c', user.Conn.abort iR iM eR eM c = ok (res, c') ∧
       (c.state = conn.State.Closed →
-        res = .Err user.CallError.ConnectionDoesNotExist ∧ c' = { c with owes := true }) ∧
+        res = .Err user.CallError.ConnectionDoesNotExist ∧ c' = c) ∧
       (c.state ≠ conn.State.Closed →
         res = .Ok () ∧
-        c'.state = conn.State.Closed ∧ c'.owes = true ∧ c'.ack_owed = false ∧
+        c'.state = conn.State.Closed ∧ c'.owes = resetOwes c'.reset ∧ c'.ack_owed = false ∧
         c'.changed = true ∧ c'.timers = conn.Timers.NONE ∧
         c'.cold_mask = c.cold_mask &&& ~~~conn.COLD_DEFERRED ∧
         c'.send.fin = conn.Fin.None ∧
@@ -167,7 +173,9 @@ theorem abort_spec (c : conn.Conn B E) :
   obtain ⟨w, hw, hwv⟩ := TcpLayerArrive.wire_val c.send.max
   unfold user.Conn.abort user.Conn.abort_refusal
   cases hs : c.state <;> cases he : c.agreed.ecn <;>
-    simp [hs, he, hw, hwv, AbortSends, close_row_spec, ring.Ring.clear, assemble.Runs.clear] <;>
+    cases hr : c.reset <;>
+    simp [hs, he, hw, hwv, hr, AbortSends, resetOwes, close_row_spec, ring.Ring.clear,
+      assemble.Runs.clear] <;>
     exact agreed_ecn_eta _ _ he
 
 /-- How many reports a row holds: the close report, the urgent report, the
