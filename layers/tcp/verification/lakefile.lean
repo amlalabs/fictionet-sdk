@@ -253,3 +253,6 @@ package layerTcp where
 
 -- Phase 2 Data: pure algebraic header/flags/TSopt lemmas for the speculative fused RX fast path.
 @[default_target] lean_lib TcpLayerTopDataFastAlg
+
+-- Phase 2 Data: closed-port arrival helpers (HostReads, Owed encoding/RstFormOk, HostQueueInv, find_for = none).
+@[default_target] lean_lib TcpLayerTopDataArriveClosedPort
