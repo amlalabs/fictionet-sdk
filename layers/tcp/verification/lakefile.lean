@@ -157,3 +157,6 @@ package layerTcp where
 
 -- Phase 4: pure-RFC .sent step equations, AckCountOk credit invariant, TsClockOk, ValidTraceUntimed snoc.
 @[default_target] lean_lib TcpLayerTopTimersSendRfc
+
+-- Phase 4: pure-RFC EndpointTraceUntimed + NoPendingEndpointObligations snoc for .sent x m.
+@[default_target] lean_lib TcpLayerTopTimersSendEndpoint
