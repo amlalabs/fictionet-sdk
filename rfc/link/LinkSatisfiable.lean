@@ -268,7 +268,7 @@ theorem arp_reply_sent :
     Arp.EthReplyEncodes station ⟨true, true⟩ [] tableAfter yAsks xAnswers replyFrame
       (Model.frame replyFrame) :=
   ⟨rfl, by unfold Arp.WellFormed; decide, arp_answers, by unfold Arp.WellFormed; decide,
-    ⟨rfl, rfl, rfl⟩, (Model.encodes_frame (by decide +kernel)).1⟩
+    ⟨rfl, rfl, rfl, rfl⟩, (Model.encodes_frame (by decide +kernel)).1⟩
 
 /-- X resolving Z, which its table does not hold, broadcasts a request. -/
 def zIp : Bytes := [192, 0, 2, 3]
@@ -278,11 +278,41 @@ def requestFrame : Eth.Request := ⟨Eth.broadcast, xMac, none, .typed Eth.ether
 theorem arp_request_sent :
     Arp.EthRequestEncodes station tableAfter Eth.etherTypeIPv4 zIp xAsksZ requestFrame
       (Model.frame requestFrame) := by
-  refine ⟨rfl, ⟨?_, ?_, by unfold Arp.WellFormed; decide⟩, ⟨rfl, rfl, rfl⟩,
+  refine ⟨rfl, ⟨?_, ?_, by unfold Arp.WellFormed; decide⟩, ⟨rfl, rfl, rfl, rfl⟩,
     (Model.encodes_frame (by decide +kernel)).1⟩
   · rintro ⟨e, he, -, hs⟩
     simp [tableAfter] at he; subst he; simp [zIp, Examples.yIp] at hs
   · exact ⟨Examples.xIp, by simp [station], rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+/-- X polls Y, whose pair its table holds: the request goes point to point
+to Y's hardware address (RFC 1122 section 2.3.2.1, Unicast Poll). -/
+def xPollsY : Arp.Packet := ⟨1, 0x0800, 1, xMac.toList, Examples.xIp, List.replicate 6 0, Examples.yIp⟩
+def pollFrame : Eth.Request := ⟨yMac, xMac, none, .typed Eth.etherTypeArp (Arp.bytes xPollsY)⟩
+
+/-- Positive: the unicast poll of Y is a request X may send. -/
+theorem arp_poll_sent :
+    Arp.EthPollEncodes station tableAfter Eth.etherTypeIPv4 Examples.yIp xPollsY pollFrame
+      (Model.frame pollFrame) :=
+  ⟨rfl, ⟨Examples.xIp, by simp [station], rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+    by unfold Arp.WellFormed; decide,
+    ⟨_, List.mem_singleton_self _, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+    (Model.encodes_frame (by decide +kernel)).1⟩
+
+/-- Negative: a poll goes only to the hardware address the table holds for
+the target; to Z's address it is no poll. -/
+theorem arp_poll_elsewhere_refused (w : Bytes) :
+    ¬ Arp.EthPollEncodes station tableAfter Eth.etherTypeIPv4 Examples.yIp xPollsY
+      { pollFrame with dst := zMac } w := by
+  rintro ⟨-, -, -, ⟨e, he, -, -, -, -, hdst, -⟩, -⟩
+  simp [tableAfter] at he; subst he
+  exact absurd hdst (by decide)
+
+/-- Negative: nor is a request for Z, whose pair the table does not hold, a
+poll. -/
+theorem arp_poll_unknown_refused (r : Eth.Request) (w : Bytes) :
+    ¬ Arp.EthPollEncodes station tableAfter Eth.etherTypeIPv4 zIp xAsksZ r w := by
+  rintro ⟨-, -, -, ⟨e, he, -, hs, -⟩, -⟩
+  simp [tableAfter] at he; subst he; simp [zIp, Examples.yIp] at hs
 
 /-! ### Neighbor Discovery (RFC 4861, RFC 4862) -/
 
@@ -612,7 +642,11 @@ theorem must_hand_up (data : Bytes) :
     ¬ Eth.HandsUp xRecognition ⟨xMac, yMac, none, .typed Eth.etherTypeIPv4 data⟩ none := by
   intro h
   have own : xRecognition.Recognizes xMac := xRecognition.recognizes_station
-  simp only [Eth.HandsUp, own, ↓reduceIte, Eth.HandsUpClient] at h
+  have sent : ¬ Eth.OwnMulticast xRecognition ⟨xMac, yMac, none, .typed Eth.etherTypeIPv4 data⟩ := by
+    rintro ⟨hs, -, -⟩
+    exact absurd hs (show yMac ≠ xMac by decide)
+  simp only [Eth.HandsUp, own, sent, not_false_eq_true, and_self, ↓reduceIte,
+    Eth.HandsUpClient] at h
   cases h
 
 /-- IEEE 802.3 clause 4.2.4.1.1: a frame to Y is not X's, and goes nowhere. -/

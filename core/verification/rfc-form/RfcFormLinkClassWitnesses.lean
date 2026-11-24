@@ -1,0 +1,431 @@
+import RfcFormLinkCalls
+import RfcTags
+
+/-! # Witnesses for the link reading's spec-hole class fixes (2026-11-24)
+
+Each rule of `RfcFormLinkCalls.lean` that the class sweep
+(`crm/ideas/spec-hole-classes-sweep-20261124.md`, section 2.3) changed gets a
+positive witness (the rule holds on a concrete input that exercises its real
+branch) and a negative witness (the reading refuses a concrete input aimed at
+exactly that rule's requirement).
+
+* Class A, bare IP (`c.bareIp = false` on every Ethernet event): on a bare IP
+  medium no station frame event, no `ipv6DisabledDrop` and no `nd` event can
+  take a packet; the packet goes to IP whole (`bareIpIn`).
+* Class B, R4-L2: `retransTimeout` restarts only an INCOMPLETE or PROBE
+  entry's timer, so a DELAY entry cannot be kept from PROBE.
+* Class B, R4-L5: an RA that repeats RetransTimer leaves the deadline anchor
+  `retransChangedAt` where it was. -/
+
+open Machines Aeneas.Std
+
+namespace Link
+namespace Calls
+namespace ClassWitnesses
+
+open Link.Eth Link.Nd Link.Nd.Host Link.HostModel
+
+/-- Station X of `Checks` on a bare IP medium. -/
+def xBare : Config := { Checks.x with bareIp := true }
+
+/-! ## Class A: the bare IP guard -/
+
+/-- A 40-octet IPv4 TCP ACK (`45 00 00 28 ...`), the sweep's trace. -/
+def tcpAck : Bytes := [0x45, 0, 0, 0x28] ++ List.replicate 36 0
+
+/-- Positive: on a bare IP medium the ACK goes to IP whole. -/
+theorem bare_ack_up :
+    Step xBare (State.initial xBare) (.bareIpIn tcpAck (some (.ipv4 tcpAck .unicast)))
+      (State.initial xBare) := by
+  refine ⟨rfl, rfl, ?_⟩
+  simp [tcpAck]
+
+/-- Negative: no station event but IP's `taken` happens on a bare IP medium. -/
+theorem bare_station_refused (q q' : State) (e : Station.Ev) (he : e ≠ .taken) :
+    ¬ Step xBare q (.station e) q' := by
+  rintro ⟨-, -, -, -, -, -, h⟩
+  rcases h with h | h
+  · exact he h
+  · exact Bool.noConfusion h
+
+/-- Negative, the sweep's trace: the ACK cannot be discarded as a short
+Ethernet frame. -/
+theorem bare_ack_not_bad (q q' : State) :
+    ¬ Step xBare q (.station (.bad tcpAck .tooShort)) q' :=
+  bare_station_refused q q' _ (by intro h; cases h)
+
+/-- Negative: nor can it be read as an Ethernet frame for IP (an IPv4 packet
+from 192.168.x.x reads as a group destination with type C0A8). -/
+theorem bare_ack_not_ethernet_ip (q q' : State) (f : Frame) (out : Option (StackBoundary.IpInput Bytes)) :
+    ¬ Step xBare q (.station (.ip tcpAck f out)) q' :=
+  bare_station_refused q q' _ (by intro h; cases h)
+
+/-- Negative: no Neighbor Discovery event takes a bare IP packet. -/
+theorem bare_nd_refused (q q' : State) (b : Bytes) (f : Frame) (t : Nat) (ip : IpFields)
+    (icmp : Bytes) (out : Outcome) (d : Bool) :
+    ¬ Step xBare q (.nd b f t ip icmp out d) q' := by
+  rintro ⟨-, h, -⟩
+  exact Bool.noConfusion h
+
+/-- Negative: nor is an IPv6 packet discarded as if IPv6 were disabled. -/
+theorem bare_ipv6DisabledDrop_refused (q q' : State) (b : Bytes) (f : Frame) :
+    ¬ Step xBare q (.ipv6DisabledDrop b f) q' := by
+  rintro ⟨h, -⟩
+  exact Bool.noConfusion h
+
+/-- Positive: IP's answer to a packet handed up is still taken on a bare IP
+medium. -/
+theorem bare_taken_allowed :
+    Step xBare (State.initial xBare) (.station .taken) (State.initial xBare) :=
+  ⟨_, false, rfl, rfl, rfl, (fun _ _ _ h => by cases h), Or.inl rfl⟩
+
+/-! ## Class B, R4-L2: DELAY becomes PROBE -/
+
+/-- X with neighbor `yLl` in reachability state `r`, its timer set at 0. -/
+def withEntry (r : Reach) : State :=
+  { State.initial Checks.x with nd := { (State.initial Checks.x).nd with
+      cache := fun a => if a = yLl then some ⟨r, some Link.HostModel.yMac, false⟩ else none } }
+
+/-- Positive: an INCOMPLETE entry's RetransTimer runs out at 1000 (the first
+retransmission is owed). -/
+theorem incomplete_retrans_allowed :
+    ∃ q', Step Checks.x (withEntry .incomplete) (.nud 1000 yLl (.retransTimeout 0)) q' := by
+  obtain ⟨m, hm⟩ := exists_missedAt Checks.x (withEntry .incomplete).nd 1000
+  exact ⟨_, Nat.zero_le _, Or.inr (Or.inr ⟨rfl, by simp [withEntry], by simp [withEntry, State.initial],
+    by simp [withEntry, State.initial]⟩), by simp [TimerAfter, withEntry, State.initial, Checks.x],
+    m, hm, rfl⟩
+
+/-- Negative, R4-L2's trace: a DELAY entry's timer cannot be restarted by a
+`retransTimeout` at any time, so `since` stays and the DELAY deadline holds.
+A Neighbor Cache timer is a timer's event: it needs the entry whose timer it
+is. -/
+@[rfc_trigger timer Link.Calls.Ev.nud]
+theorem delay_retrans_refused (t : Nat) (q' : State) :
+    ¬ Step Checks.x (withEntry .delay) (.nud t yLl (.retransTimeout 0)) q' := by
+  rintro ⟨-, h, -⟩
+  rcases h with h | h | ⟨-, hany, -⟩
+  · cases h
+  · cases h
+  · simp [withEntry] at hany
+
+/-- Negative: nor a REACHABLE entry's. -/
+theorem reachable_retrans_refused (t : Nat) (q' : State) :
+    ¬ Step Checks.x (withEntry .reachable) (.nud t yLl (.retransTimeout 0)) q' := by
+  rintro ⟨-, h, -⟩
+  rcases h with h | h | ⟨-, hany, -⟩
+  · cases h
+  · cases h
+  · simp [withEntry] at hany
+
+/-! ## RFC 4861 7.3.3: a send never finds an aged REACHABLE entry -/
+
+/-- Neighbor `yLl`'s REACHABLE entry as `withEntry .reachable` holds it. -/
+def reachableEntry : Entry := ⟨.reachable, some Link.HostModel.yMac, false⟩
+
+/-- Negative: with the entry REACHABLE since 0 and ReachableTime 30000, no
+`send6` step exists at 30000 or later: the send must find the entry STALE, so
+its timer runs first. -/
+theorem send6_aged_reachable_refused (t : Nat) (f : StackBoundary.Frame) (r : Request)
+    (w : Bytes) (q' : State) (ht : 30000 ≤ t) :
+    ¬ Step Checks.x (withEntry .reachable) (.send6 t f yLl r w) q' := by
+  rintro ⟨-, -, -, -, hfresh, -⟩
+  have h := hfresh reachableEntry (by simp [withEntry, State.initial, reachableEntry]) rfl
+  simp [withEntry, State.initial, Checks.x] at h
+  omega
+
+/-- Positive: at 30000 the entry's timer is a step, and it makes the entry
+STALE. -/
+theorem aged_reachable_timer_stales :
+    ∃ q', Step Checks.x (withEntry .reachable) (.nud 30000 yLl .reachableTimeout) q' ∧
+      q'.nd.cache yLl = some ⟨.stale, some Link.HostModel.yMac, false⟩ := by
+  obtain ⟨m, hm⟩ := exists_missedAt Checks.x (withEntry .reachable).nd 30000
+  refine ⟨_, ⟨Nat.zero_le _, Or.inl rfl, ?_, m, hm, rfl⟩, ?_⟩
+  · simp [TimerAfter, withEntry, State.initial, Checks.x]
+  · simp [NdState.setEntry, NdState.act, nudStep, withEntry, State.initial, Checks.x]
+
+/-- Positive: from the STALE entry the timer left, a send moves the entry to
+DELAY. -/
+theorem send6_from_stale_delays (q q' : State) (t : Nat) (f : StackBoundary.Frame)
+    (r : Request) (w : Bytes)
+    (hq : q.nd.cache yLl = some ⟨.stale, some Link.HostModel.yMac, false⟩)
+    (h : Step Checks.x q (.send6 t f yLl r w) q') :
+    q'.nd.cache yLl = some ⟨.delay, some Link.HostModel.yMac, false⟩ := by
+  obtain ⟨-, -, -, -, -, -, -, -, m, -, hrest⟩ := h
+  have hmc : isMulticast yLl = false := by decide
+  simp only [hmc, Bool.false_or, Bool.false_eq_true, ↓reduceIte] at hrest
+  obtain ⟨en, m', hen, -, -, -, hq'⟩ := hrest
+  rw [hq] at hen
+  cases hen
+  split at hq' <;> subst hq' <;>
+    simp [NdState.setEntry, NdState.act, nudStep]
+
+/-- Positive: at 29999 the entry is still REACHABLE for a send. -/
+theorem young_reachable_send_allowed :
+    ∀ en, (withEntry .reachable).nd.cache yLl = some en → en.reach = .reachable →
+      29999 < (withEntry .reachable).nd.since yLl + (withEntry .reachable).nd.vars.reachableTime := by
+  intro en _ _
+  simp [withEntry, State.initial, Checks.x]
+
+/-! ## Class B, R4-L5: an unchanged RetransTimer postpones nothing -/
+
+/-- Any accepted RA leaves `retransChangedAt` unless it changed RetransTimer. -/
+theorem ra_anchor {c : Config} {n n' : NdState} {t : Nat} {ip : IpFields} {icmp : Bytes}
+    {hop : Option Nat} {m o : Bool} {lifetime : Nat} {reachable retrans : Option Nat}
+    {os : List Option'}
+    (h : Accepts c n t ip icmp (.ra hop m o lifetime reachable retrans) os n') :
+    n'.retransChangedAt =
+      if (if retrans.getD 0 = 0 then n.vars.retransTimer else retrans.getD 0) ≠ n.vars.retransTimer
+      then t else n.retransChangedAt := by
+  obtain ⟨sample, vars', -, hv, rfl⟩ := h
+  subst hv
+  rfl
+
+/-- Positive: an RA that changes RetransTimer from 1000 to 500 moves the
+anchor to its arrival. -/
+theorem ra_new_retrans_moves_anchor {c : Config} {n n' : NdState} {ip : IpFields} {icmp : Bytes}
+    {os : List Option'} (hn : n.vars.retransTimer = 1000)
+    (h : Accepts c n 900 ip icmp (.ra none false false 1800 none (some 500)) os n') :
+    n'.retransChangedAt = 900 := by
+  rw [ra_anchor h, hn]
+  simp
+
+/-- Negative, R4-L5's trace: an RA at 900 repeating RetransTimer 1000 cannot
+move the anchor to 900 (which would postpone every DAD and NS deadline). -/
+theorem ra_same_retrans_keeps_anchor {c : Config} {n n' : NdState} {ip : IpFields} {icmp : Bytes}
+    {os : List Option'} (hn : n.vars.retransTimer = 1000) (h0 : n.retransChangedAt = 0)
+    (h : Accepts c n 900 ip icmp (.ra none false false 1800 none (some 1000)) os n') :
+    n'.retransChangedAt ≠ 900 := by
+  rw [ra_anchor h, hn, h0]
+  decide
+
+/-! ## Class A: a refused Duplicate Address Detection solicitation is not
+counted -/
+
+/-- X testing `xLl`, installed at 0, no solicitation sent. -/
+def tentativeX : State :=
+  { State.initial Checks.x with nd := { (State.initial Checks.x).nd with
+      own := [⟨xLl, false, .tentative ⟨0, 0⟩, none, none⟩] } }
+
+/-- X after the layer below refused the test's solicitation at 0. -/
+def refusedX : State :=
+  { tentativeX with nd := { tentativeX.nd with
+      dadRefused := fun a => if a = xLl then some 0 else none } }
+
+theorem tentativeX_test : tentativeX.nd.test xLl = some ⟨0, 0⟩ := by
+  simp [tentativeX, NdState.test]
+
+theorem refusedX_test : refusedX.nd.test xLl = some ⟨0, 0⟩ := by
+  simp [refusedX, tentativeX, NdState.test]
+
+theorem tentativeX_not_overdue : ¬ tentativeX.nd.Overdue Checks.x 0 := by
+  rintro ⟨-, ⟨a, d, h, hor⟩ | ⟨a, en, h, -⟩ | ⟨a, act, h, -⟩ | ⟨s, h, -⟩ | ⟨a, d, h, -⟩⟩
+  · by_cases ha : a = xLl
+    · rw [ha] at h hor
+      rw [tentativeX_test] at h; cases h
+      rcases hor with ⟨-, hlt⟩ | ⟨hs, -⟩
+      · simp [tentativeX, State.initial, NdState.dadRetryAt] at hlt
+      · simp [Checks.x] at hs
+    · simp [tentativeX, NdState.test, Ne.symm ha] at h
+  · simp [tentativeX, State.initial] at h
+  · simp [tentativeX, State.initial] at h
+  · simp [tentativeX, State.initial] at h
+  · simp [tentativeX, State.initial] at h
+
+/-- Positive: the refusal at 0 is taken, the test's count stays 0, and the
+next solicitation may go RetransTimer (1000) later. -/
+theorem dad_refused_not_counted :
+    StepOwn Checks.x tentativeX (.dadNs 0 xLl) refusedX ∧
+      refusedX.nd.test xLl = some ⟨0, 0⟩ ∧ refusedX.nd.dadRetryAt xLl = 1000 := by
+  refine ⟨⟨Nat.le_refl _, rfl, rfl, ⟨0, 0⟩, tentativeX_test, by decide, ?_, false, ?_, ?_⟩,
+    refusedX_test, ?_⟩
+  · simp [tentativeX, State.initial, NdState.dadRetryAt]
+  · simp only [missedAt, tentativeX_not_overdue, or_false]
+    simp [tentativeX, State.initial]
+  · simp only [refusedX, tentativeX, State.at, State.initial]
+  · simp [refusedX, tentativeX, State.initial, NdState.dadRetryAt, Checks.x]
+
+/-- Negative: after the refusal, the test cannot end with the address
+unique: no solicitation went, so `xLl` is not assigned. -/
+theorem dad_refused_not_assigned (t : Nat) (q' : State) :
+    ¬ Step Checks.x refusedX (.dadEnd t xLl) q' := by
+  rintro ⟨-, d, hd, hdone, -⟩
+  rw [refusedX_test] at hd; cases hd
+  simp [dadDone, Checks.x] at hdone
+
+/-- Negative: nor can a solicitation go before RetransTimer passed after the
+refusal. A Duplicate Address Detection solicitation is a timer's: it goes
+only once RetransTimer passed after the last one sent or refused. -/
+@[rfc_trigger timer Link.Calls.Ev.dadNs]
+theorem dad_refused_spaced (opts : List RawOption) (ip : IpFields) (icmp : Bytes) (r : Request)
+    (w : Bytes) (q' : State) : ¬ Step Checks.x refusedX (.dadNs 500 xLl opts ip icmp r w) q' := by
+  rintro ⟨-, -, -, d, hd, -, hdue, -⟩
+  rw [refusedX_test] at hd; cases hd
+  simp [refusedX, tentativeX, State.initial, NdState.dadRetryAt, Checks.x] at hdue
+
+/-! ## Class B (routers): an expired default router is overdue -/
+
+/-- X's Neighbor Discovery state with router `yLl` on the Default Router
+List, its lifetime ending at 5000. -/
+def withRouter : NdState :=
+  { (State.initial Checks.x).nd with routers := fun a => if a = yLl then some 5000 else none }
+
+/-- Positive: within the slack after its lifetime ends (at 5500), the router
+not yet discarded is not overdue. -/
+theorem router_within_slack_not_overdue : ¬ withRouter.Overdue Checks.x 5500 := by
+  rintro ⟨-, ⟨a, d, h, -⟩ | ⟨a, en, h, -⟩ | ⟨a, act, h, -⟩ | ⟨s, h, -⟩ | ⟨a, d, h, hlt⟩⟩
+  · simp [withRouter, State.initial, NdState.test] at h
+  · simp [withRouter, State.initial] at h
+  · simp [withRouter, State.initial] at h
+  · simp [withRouter, State.initial] at h
+  · simp only [withRouter] at h
+    split at h
+    · cases h; simp [Checks.x] at hlt
+    · cases h
+
+/-- Negative: still listed at `10^9`, the router is overdue, so every timed
+event latches `missedDeadline` and `Done` is refused. -/
+theorem router_expired_overdue : withRouter.Overdue Checks.x (10 ^ 9) :=
+  ⟨rfl, Or.inr (Or.inr (Or.inr (Or.inr ⟨yLl, 5000, by simp [withRouter], by simp [Checks.x]⟩)))⟩
+
+theorem router_expired_latches (m : Bool) (h : missedAt Checks.x withRouter (10 ^ 9) m) :
+    m = true :=
+  h.mpr (Or.inr router_expired_overdue)
+
+theorem router_expired_not_done (arp : Station.State) (addrs4 : List (Nat × Bytes))
+    (dups : List (Ip6 × Bool)) (m : Bool) (h : missedAt Checks.x withRouter (10 ^ 9) m) :
+    ¬ Done Checks.x ⟨arp, addrs4, dups, { withRouter with missedDeadline := m }⟩ := by
+  rintro ⟨-, -, hm, -⟩
+  rw [router_expired_latches m h] at hm
+  cases hm
+
+/-- Negative: a listed router, even one alive, is a timer still running, so
+the host is not done. -/
+theorem router_listed_not_done (arp : Station.State) (addrs4 : List (Nat × Bytes))
+    (dups : List (Ip6 × Bool)) :
+    ¬ Done Checks.x ⟨arp, addrs4, dups, withRouter⟩ := by
+  rintro ⟨-, -, -, hnd⟩
+  have := (hnd rfl).2.2.2.2.1 yLl
+  simp [withRouter] at this
+
+/-- Negative: the router's expiry is a timer's: it cannot happen before its
+lifetime ends. -/
+@[rfc_trigger timer Link.Calls.Ev.routerExpires]
+theorem router_expires_not_early (t : Nat) (ht : t < 5000) (q' : State) :
+    ¬ Step Checks.x { State.initial Checks.x with nd := withRouter } (.routerExpires t yLl) q' := by
+  rintro ⟨-, d, hd, hle, -⟩
+  simp [withRouter] at hd
+  omega
+
+end ClassWitnesses
+end Calls
+
+/-! ## Class B, R4-L18 (ARP): a send never uses an out-of-date entry -/
+
+namespace Station
+namespace ClassWitnesses
+
+open Link.Eth Link.Examples
+
+/-- Positive: right after Y learned X (at 0), X's entry is fresh under the
+one-minute timeout, so a send to X may map through it. -/
+theorem fresh_after_took :
+    Checks.afterTook.fresh 60000 = [⟨etherTypeIPv4, xIp, xMac.toList⟩] := by
+  simp [State.fresh, Checks.afterTook, stamp, Merges]
+
+/-- Y's state once the clock reached `10^9` with X's entry still in the
+table (no flush logged). -/
+def stale : State := { Checks.afterTook with owed := [], clock := 10 ^ 9 }
+
+/-- Negative, R4-L18's trace: at `10^9` the entry stamped 0 is out of date,
+so no send to X (192.0.2.1, neither broadcast nor multicast) is allowed. -/
+theorem stale_send_refused (f : StackBoundary.Frame) (hf : f.nextHop = xIp) (w : Bytes)
+    (q' : State) : ¬ Step Checks.y stale (.send f w) q' := by
+  rintro ⟨⟨-, dst, -, -, hres, -⟩, -⟩
+  have hfresh : stale.fresh Checks.y.timeout = [] := by
+    simp [State.fresh, stale, Checks.afterTook, stamp, Merges, Checks.y]
+  rw [hfresh, hf] at hres
+  rcases hres with ⟨e, he, -⟩ | ⟨hb, -⟩ | ⟨a, b, c, d, hab, ha, -⟩
+  · cases he
+  · exact absurd hb (by decide)
+  · simp only [xIp, List.cons.injEq] at hab
+    obtain ⟨rfl, -⟩ := hab
+    exact absurd ha (by decide)
+
+/-! ## A multicast IPv4 packet the station sent is not delivered up (RFC 1112 7.3) -/
+
+/-- X's MAC, accepting every group address. -/
+def xGroups : Recognition where
+  station := xMac
+  station_individual := by decide
+  active := isGroup
+  active_group _ g := g
+  promiscuous := false
+
+/-- The IPv4 group 224.0.0.1's MAC (RFC 1112 6.4). -/
+def groupMac : Mac := #v[0x01, 0x00, 0x5e, 0, 0, 1]
+
+/-- A multicast IPv4 packet in a frame from `src` to that group. -/
+def groupFrame (src : Mac) : Frame := ⟨groupMac, src, none, .typed etherTypeIPv4 [0x45, 0, 0, 20]⟩
+
+/-- Positive: X's own multicast IPv4 packet goes nowhere. -/
+theorem own_multicast_not_up : HandsUp xGroups (groupFrame xMac) none := by
+  have : OwnMulticast xGroups (groupFrame xMac) := ⟨rfl, by decide, by decide⟩
+  unfold HandsUp
+  simp [this]
+
+/-- Positive: Y's multicast IPv4 packet to the same group goes to IP. -/
+theorem peer_multicast_up :
+    HandsUp xGroups (groupFrame yMac) (some (.ipv4 [0x45, 0, 0, 20] .multicast)) := by
+  have hr : xGroups.Recognizes (groupFrame yMac).dst := Or.inr (Or.inr (Or.inr (by decide)))
+  have ho : ¬ OwnMulticast xGroups (groupFrame yMac) := fun ⟨h, _, _⟩ => absurd h (by decide)
+  have hc : cast groupMac = .multicast := by decide
+  unfold HandsUp
+  rw [ite_eq_left (show xGroups.Recognizes (groupFrame yMac).dst ∧ ¬ OwnMulticast xGroups (groupFrame yMac) from ⟨hr, ho⟩)]
+  simp [HandsUpClient, groupFrame, hc]
+
+/-- Negative: X's own multicast IPv4 packet cannot be handed up. -/
+theorem own_multicast_up_refused (out : StackBoundary.IpInput Bytes) :
+    ¬ HandsUp xGroups (groupFrame xMac) (some out) := by
+  intro h
+  have := h.own ⟨rfl, by decide, by decide⟩
+  cases this
+
+/-- Negative: the flush is a timer's event. X's entry, stamped at 0, cannot
+be flushed before the one-minute timeout runs out. -/
+@[rfc_trigger timer Link.Station.Ev.flush]
+theorem flush_not_early (e : Arp.Entry) (q' : State) :
+    ¬ Step Checks.y Checks.afterTook (.flush 59999 e 0) q' := by
+  rintro ⟨-, -, hle, -⟩
+  simp [Checks.y] at hle
+
+end ClassWitnesses
+end Station
+end Link
+
+#print axioms Link.Calls.ClassWitnesses.bare_ack_up
+#print axioms Link.Calls.ClassWitnesses.bare_station_refused
+#print axioms Link.Calls.ClassWitnesses.bare_ack_not_bad
+#print axioms Link.Calls.ClassWitnesses.bare_nd_refused
+#print axioms Link.Calls.ClassWitnesses.bare_taken_allowed
+#print axioms Link.Calls.ClassWitnesses.incomplete_retrans_allowed
+#print axioms Link.Calls.ClassWitnesses.delay_retrans_refused
+#print axioms Link.Calls.ClassWitnesses.send6_aged_reachable_refused
+#print axioms Link.Calls.ClassWitnesses.aged_reachable_timer_stales
+#print axioms Link.Calls.ClassWitnesses.send6_from_stale_delays
+#print axioms Link.Calls.ClassWitnesses.young_reachable_send_allowed
+#print axioms Link.Calls.ClassWitnesses.ra_new_retrans_moves_anchor
+#print axioms Link.Calls.ClassWitnesses.ra_same_retrans_keeps_anchor
+#print axioms Link.Station.ClassWitnesses.fresh_after_took
+#print axioms Link.Station.ClassWitnesses.stale_send_refused
+#print axioms Link.Calls.ClassWitnesses.dad_refused_not_counted
+#print axioms Link.Calls.ClassWitnesses.dad_refused_not_assigned
+#print axioms Link.Calls.ClassWitnesses.dad_refused_spaced
+#print axioms Link.Calls.ClassWitnesses.router_within_slack_not_overdue
+#print axioms Link.Calls.ClassWitnesses.router_expired_overdue
+#print axioms Link.Calls.ClassWitnesses.router_expired_not_done
+#print axioms Link.Calls.ClassWitnesses.router_listed_not_done
+#print axioms Link.Calls.ClassWitnesses.router_expires_not_early
+#print axioms Link.Station.ClassWitnesses.flush_not_early
+#print axioms Link.Station.ClassWitnesses.own_multicast_not_up
+#print axioms Link.Station.ClassWitnesses.peer_multicast_up
+#print axioms Link.Station.ClassWitnesses.own_multicast_up_refused
