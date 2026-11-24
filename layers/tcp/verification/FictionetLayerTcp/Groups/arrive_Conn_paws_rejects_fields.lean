@@ -35,7 +35,7 @@ public import FictionetLayerTcp.Groups.conn_Conn_set_ack
 public import FictionetLayerTcp.Groups.arrive_Conn_update_window_scaled
 public import FictionetLayerTcp.Groups.congestion_icbrt_loop
 public import FictionetLayerTcp.Groups.conn_Conn_owe_challenge_ack
-public import FictionetLayerTcp.Groups.assemble_first_from_loop
+public import FictionetLayerTcp.Groups.arrive_Conn_write_uncovered_loop
 public import FictionetLayerTcp.Groups.arrive_Step
 public import FictionetLayerTcp.Groups.arrive_Conn_note_timestamp
 public import FictionetLayerTcp.Groups.arrive_Conn_arrive_reset
@@ -218,45 +218,63 @@ def arrive.Conn.arrive_open_general
               arrive.Conn.arrive_text coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
                 coreconvertAsMutESliceRunInst self2 seg bytes
-            let i1 ←
-              conn.Conn.unsent coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                coreconvertAsMutESliceRunInst self3
-            let (f, b7) ←
-              match self3.send.fin with
-              | conn.Fin.None => ok (conn.Fin.None, true)
-              | conn.Fin.Queued => ok (conn.Fin.Queued, false)
-              | conn.Fin.Sent _ => ok (self3.send.fin, false)
-            let (r, b8) ←
-              match self3.resend with
-              | conn.Resend.No => ok (conn.Resend.No, true)
-              | conn.Resend.First => ok (conn.Resend.First, false)
-              | conn.Resend.Lost => ok (conn.Resend.Lost, false)
-            let (ka, b9) ←
-              match self3.keep_alive_owed with
-              | conn.KeepAlive.No => ok (conn.KeepAlive.No, false)
-              | conn.KeepAlive.Owed => ok (conn.KeepAlive.Owed, true)
-            if ((((self3.ack_owed || (i1 > 0#u64)) || (¬ b7)) || (¬ b8)) ||
-              b9) || (self3.send.next = self3.send.iss)
-            then
-              ok (arrive.Reply.None,
-                {
-                  self3
-                    with
-                    owes := true,
-                    resend := r,
-                    keep_alive_owed := ka,
-                    send := { self3.send with fin := f }
-                })
+            let (s, b7) ←
+              match self3.state with
+              | conn.State.Closed => ok (conn.State.Closed, true)
+              | conn.State.Listen => ok (conn.State.Listen, false)
+              | conn.State.SynSent => ok (conn.State.SynSent, false)
+              | conn.State.SynReceived => ok (conn.State.SynReceived, false)
+              | conn.State.Established => ok (conn.State.Established, false)
+              | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
+              | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
+              | conn.State.CloseWait => ok (conn.State.CloseWait, false)
+              | conn.State.Closing => ok (conn.State.Closing, false)
+              | conn.State.LastAck => ok (conn.State.LastAck, false)
+              | conn.State.TimeWait => ok (conn.State.TimeWait, false)
+            if b7
+            then ok (arrive.Reply.None, { self3 with state := s })
             else
-              ok (arrive.Reply.None,
-                {
-                  self3
-                    with
-                    resend := r,
-                    keep_alive_owed := ka,
-                    send := { self3.send with fin := f }
-                })
+              let i1 ←
+                conn.Conn.unsent coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                  coreconvertAsMutESliceRunInst { self3 with state := s }
+              let (f, b8) ←
+                match self3.send.fin with
+                | conn.Fin.None => ok (conn.Fin.None, true)
+                | conn.Fin.Queued => ok (conn.Fin.Queued, false)
+                | conn.Fin.Sent _ => ok (self3.send.fin, false)
+              let (r, b9) ←
+                match self3.resend with
+                | conn.Resend.No => ok (conn.Resend.No, true)
+                | conn.Resend.First => ok (conn.Resend.First, false)
+                | conn.Resend.Lost => ok (conn.Resend.Lost, false)
+              let (ka, b10) ←
+                match self3.keep_alive_owed with
+                | conn.KeepAlive.No => ok (conn.KeepAlive.No, false)
+                | conn.KeepAlive.Owed => ok (conn.KeepAlive.Owed, true)
+              if ((((self3.ack_owed || (i1 > 0#u64)) || (¬ b8)) || (¬ b9)) ||
+                b10) || (self3.send.next = self3.send.iss)
+              then
+                ok (arrive.Reply.None,
+                  {
+                    self3
+                      with
+                      state := s,
+                      owes := true,
+                      resend := r,
+                      keep_alive_owed := ka,
+                      send := { self3.send with fin := f }
+                  })
+              else
+                ok (arrive.Reply.None,
+                  {
+                    self3
+                      with
+                      state := s,
+                      resend := r,
+                      keep_alive_owed := ka,
+                      send := { self3.send with fin := f }
+                  })
           else
             let b7 ← if self1.ack_owed
                        then ok true
@@ -393,34 +411,35 @@ def arrive.Conn.arrive_open
                 changed := true,
                 recv := { self2.recv with next := i16, buffer := r }
             }
-        let self4 ←
-          if self3.recv.next >= seq.LIMIT
-          then
+        if self3.recv.next >= seq.LIMIT
+        then
+          let self4 ←
             arrive.Conn.reset coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst self3
-          else ok self3
-        let i17 ←
-          conn.Conn.unsent coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst self4
-        let (r1, b4) ←
-          match self4.resend with
-          | conn.Resend.No => ok (conn.Resend.No, true)
-          | conn.Resend.First => ok (conn.Resend.First, false)
-          | conn.Resend.Lost => ok (conn.Resend.Lost, false)
-        let (ka, b5) ←
-          match self4.keep_alive_owed with
-          | conn.KeepAlive.No => ok (conn.KeepAlive.No, false)
-          | conn.KeepAlive.Owed => ok (conn.KeepAlive.Owed, true)
-        if (((self4.ack_owed || (i17 > 0#u64)) || (¬ b4)) || b5) ||
-          (self4.send.next = self4.send.iss)
-        then
-          ok (arrive.Reply.None,
-            { self4 with owes := true, resend := r1, keep_alive_owed := ka })
+          ok (arrive.Reply.None, self4)
         else
-          ok (arrive.Reply.None,
-            { self4 with resend := r1, keep_alive_owed := ka })
+          let i17 ←
+            conn.Conn.unsent coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst self3
+          let (r1, b4) ←
+            match self3.resend with
+            | conn.Resend.No => ok (conn.Resend.No, true)
+            | conn.Resend.First => ok (conn.Resend.First, false)
+            | conn.Resend.Lost => ok (conn.Resend.Lost, false)
+          let (ka, b5) ←
+            match self3.keep_alive_owed with
+            | conn.KeepAlive.No => ok (conn.KeepAlive.No, false)
+            | conn.KeepAlive.Owed => ok (conn.KeepAlive.Owed, true)
+          if (((self3.ack_owed || (i17 > 0#u64)) || (¬ b4)) || b5) ||
+            (self3.send.next = self3.send.iss)
+          then
+            ok (arrive.Reply.None,
+              { self3 with owes := true, resend := r1, keep_alive_owed := ka })
+          else
+            ok (arrive.Reply.None,
+              { self3 with resend := r1, keep_alive_owed := ka })
       else
         arrive.Conn.arrive_open_general coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -466,34 +485,35 @@ def arrive.Conn.arrive_open
               then ok value
               else ok self2.ts_recent
             ok { self2 with ts_recent := i11 }
-        let self4 ←
-          if self3.recv.next >= seq.LIMIT
-          then
+        if self3.recv.next >= seq.LIMIT
+        then
+          let self4 ←
             arrive.Conn.reset coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst self3
-          else ok self3
-        let i11 ←
-          conn.Conn.unsent coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst self4
-        let (r, b4) ←
-          match self4.resend with
-          | conn.Resend.No => ok (conn.Resend.No, true)
-          | conn.Resend.First => ok (conn.Resend.First, false)
-          | conn.Resend.Lost => ok (conn.Resend.Lost, false)
-        let (ka, b5) ←
-          match self4.keep_alive_owed with
-          | conn.KeepAlive.No => ok (conn.KeepAlive.No, false)
-          | conn.KeepAlive.Owed => ok (conn.KeepAlive.Owed, true)
-        if (((self4.ack_owed || (i11 > 0#u64)) || (¬ b4)) || b5) ||
-          (self4.send.next = self4.send.iss)
-        then
-          ok (arrive.Reply.None,
-            { self4 with owes := true, resend := r, keep_alive_owed := ka })
+          ok (arrive.Reply.None, self4)
         else
-          ok (arrive.Reply.None,
-            { self4 with resend := r, keep_alive_owed := ka })
+          let i11 ←
+            conn.Conn.unsent coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst self3
+          let (r, b4) ←
+            match self3.resend with
+            | conn.Resend.No => ok (conn.Resend.No, true)
+            | conn.Resend.First => ok (conn.Resend.First, false)
+            | conn.Resend.Lost => ok (conn.Resend.Lost, false)
+          let (ka, b5) ←
+            match self3.keep_alive_owed with
+            | conn.KeepAlive.No => ok (conn.KeepAlive.No, false)
+            | conn.KeepAlive.Owed => ok (conn.KeepAlive.Owed, true)
+          if (((self3.ack_owed || (i11 > 0#u64)) || (¬ b4)) || b5) ||
+            (self3.send.next = self3.send.iss)
+          then
+            ok (arrive.Reply.None,
+              { self3 with owes := true, resend := r, keep_alive_owed := ka })
+          else
+            ok (arrive.Reply.None,
+              { self3 with resend := r, keep_alive_owed := ka })
       else
         arrive.Conn.arrive_open_general coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
