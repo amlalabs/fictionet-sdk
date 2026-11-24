@@ -25,7 +25,7 @@ use core::ops::{Deref, Index};
 use core::task::Waker;
 
 use fictionet_codec::parse::Span;
-use fictionet_codec::{Emit, Parse, SM, Source};
+use fictionet_codec::{Parse, SM, Source};
 use fictionet_core::Time;
 use fictionet_engine_dns::message::{Message as EngineMessage, Octets, Record as EngineRecord};
 use fictionet_engine_dns::query::query_wire;
