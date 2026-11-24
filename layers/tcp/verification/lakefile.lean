@@ -164,6 +164,15 @@ package layerTcp where
 -- Phase 3 (close): non-reopen TIME-WAIT arrival (arrive_phase3_timeWait).
 @[default_target] lean_lib TcpLayerTopCloseArriveTimeWait
 
+-- Phase 3 (close): host-log and endpoint steps of the LAST-ACK -> CLOSED arrival.
+@[default_target] lean_lib TcpLayerTopCloseArriveLastAckLog
+
+-- Phase 3 (close): the closed row and call-layer burst of the LAST-ACK -> CLOSED arrival.
+@[default_target] lean_lib TcpLayerTopCloseArriveLastAckBurst
+
+-- Phase 3 (close): LAST-ACK -> CLOSED on the ACK of our FIN (finish_lastAck_close).
+@[default_target] lean_lib TcpLayerTopCloseArriveLastAckFinish
+
 -- Phase 4: clearing Form 2 deferrals (Layer.unblocked keeps TcpTopRel).
 @[default_target] lean_lib TcpLayerTopTimersDeferred
 
