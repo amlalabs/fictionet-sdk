@@ -341,6 +341,7 @@ structure RowMatchesInc {Bf Rn : Type}
   not_ended         : ended inc.proto = false
   not_awaiting_rst  : awaitingRstClose inc.proto = false
   not_pending_abort : pendingAbort inc.agreed inc.proto = false
+  no_abort_call     : (entries inc.log).any TcpProtoSpec.Entry.abortCall = false
   no_owed_rst       : ∀ o rest, TcpProtoSpec.owedReplies inc.agreed inc.proto ≠ .rst o :: rest
   no_pending_obl    : TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig inc.agreed
     (entries inc.log) (inc.start == .reopened)
@@ -381,6 +382,8 @@ structure RowMatchesInc {Bf Rn : Type}
       wl1 = UInt32.ofNat row.send.wl1.val ∧
       wl2 = UInt32.ofNat row.send.wl2.val ∧
       wnd = row.send.window.val)
+  unsent_syn_no_syns : HasFourTuple row.state → row.send.max.val = row.send.iss.val →
+    TcpProtoSpec.ourSyns inc.proto = []
   rcv_sync          : HasFourTuple row.state → row.state ≠ .SynSent →
     ∃ rs, receiveState inc.agreed inc.proto = some rs ∧
       rs.next = UInt32.ofNat row.recv.next.val ∧
