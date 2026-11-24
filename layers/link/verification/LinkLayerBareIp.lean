@@ -320,7 +320,7 @@ private theorem bare_step_clock {c : _root_.Link.Calls.Config}
   | nud t _ _ => obtain ⟨hle, -, -, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
   | resolve t _ => obtain ⟨hle, -, -, -, -, -, -, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
   | send6 t f hop _ _ =>
-    obtain ⟨hle, -, -, -, -, -, -, _, -, hrest⟩ := hs
+    obtain ⟨hle, -, -, -, -, -, -, -, _, -, hrest⟩ := hs
     change q.arp.clock ≤ t ∧ q'.arp.clock = t
     by_cases hmc : _root_.Link.Nd.isMulticast hop = true
     · simp only [hmc, ↓reduceIte] at hrest; subst hrest

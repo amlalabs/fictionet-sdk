@@ -9,7 +9,10 @@ public import FictionetEngineDhcp.Groups.server_config_on_pool
 public import FictionetEngineDhcp.Groups.server_receive_Server_row
 public import FictionetEngineDhcp.Groups.server_table_active
 public import FictionetEngineDhcp.Groups.server_receive_Server_now_s
+public import FictionetEngineDhcp.Groups.server_receive_in_range
 public import FictionetEngineDhcp.Groups.server_table_binding_for_loop
+public import FictionetEngineDhcp.Groups.server_receive_authority
+public import FictionetEngineDhcp.Groups.server_table_held_for_other
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,6 +30,47 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
+/-- [fictionet_engine_dhcp::server::acknowledge::owned_elsewhere]:
+    Source: 'engines/dhcp/src/server/acknowledge.rs' -/
+def server.acknowledge.owned_elsewhere
+  (config : server.config.Config) (b : server.Binding) (now_s : Std.U64) :
+  Result Bool
+  := do
+  let kept ←
+    match b.state with
+    | server.LeaseState.Live => ok true
+    | server.LeaseState.Released => ok false
+  let b1 ← server.table.active b now_s
+  let b2 ← server.receive.authority config b.address
+  ok ((kept && (¬ b1)) && (¬ b2))
+
+/-- [fictionet_engine_dhcp::server::acknowledge::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Joined>}::notion_wrong]:
+    Source: 'engines/dhcp/src/server/acknowledge.rs' -/
+def server.acknowledge.Server.notion_wrong
+  {M : Type _} {Clause0_Bindings : Type _} {Clause0_Offers : Type _}
+  {Clause0_Declined : Type _} {Clause0_Joined : Type _} (MemoryInst :
+  server.Memory M Clause0_Bindings Clause0_Offers Clause0_Declined
+  Clause0_Joined)
+  (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined
+  Clause0_Joined) (pool : Std.Usize) (key : server.Key) (row : Std.Usize)
+  (a : Std.U32) :
+  Result Bool
+  := do
+  let b ← server.receive.Server.row MemoryInst self row
+  let i ← server.receive.Server.now_s MemoryInst self
+  let b1 ← server.acknowledge.owned_elsewhere self.config b i
+  if b1
+  then ok false
+  else
+    if b.address != a
+    then ok true
+    else
+      let p ← Slice.index_usize self.config.pools pool
+      let held ← server.table.active b i
+      let b2 ← server.receive.in_range p a
+      let b3 ← server.receive.Server.available MemoryInst self pool key a
+      ok (¬ ((b2 || held) && b3))
+
 /-- [fictionet_engine_dhcp::server::acknowledge::{fictionet_engine_dhcp::server::Server<'_0, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Joined>}::should_nak]:
     Source: 'engines/dhcp/src/server/acknowledge.rs' -/
 def server.acknowledge.Server.should_nak
@@ -50,14 +94,7 @@ def server.acknowledge.Server.should_nak
       match o with
       | none => ok false
       | some j =>
-        let b1 ← server.receive.Server.row MemoryInst self j
-        let i ← server.receive.Server.now_s MemoryInst self
-        let b2 ← server.table.active b1 i
-        match p.authority with
-        | server.config.Authority.Extends =>
-          ok ((b2 || true) && (b1.address != a))
-        | server.config.Authority.Defers =>
-          ok ((b2 || false) && (b1.address != a))
+        server.acknowledge.Server.notion_wrong MemoryInst self pool key j a
     else ok true
   | server.receive.RequestKind.Extending a =>
     match p.authority with

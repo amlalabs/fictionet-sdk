@@ -192,6 +192,10 @@ theorem pools_sound_loop_ok (pools : Slice server.config.Pool) :
       | true => simp at h
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte] at h
+        obtain ⟨b2, -, h⟩ := DhcpEncode.bind_eq_ok h
+        cases b2
+        case true => simp at h
+        simp only [Bool.false_eq_true, ↓reduceIte] at h
         obtain ⟨i2, hi2, h⟩ := DhcpEncode.bind_eq_ok h
         obtain ⟨i3, hi3, hi3v⟩ := Library.ok_of_spec
           (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))

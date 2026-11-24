@@ -128,9 +128,9 @@ def specCfg (c : server.config.Config) : Dhcp.ServerConfig where
   reachable := fun net a => ∃ p ∈ c.pools.val, ip p.network = net ∧ ip p.server_address = a
   understandsClass := fun cls => c.classes.val.any (fun r => spanOf c.values.val r.class == cls)
   understandsVendor := fun _ => false
-  canUnicast := fun _ _ =>
+  canUnicast := fun _ hw =>
     match c.unicast with
-    | .Possible => true
+    | .Possible => hw.length == 6
     | .Impossible => false
   defaultLease := durOf c.default_lease
   authority := fun a => ∃ p, poolAt c.pools.val a = some p ∧ p.authority = .Extends
