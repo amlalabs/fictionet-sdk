@@ -112,7 +112,7 @@ theorem step_missedDeadline_mono {c : _root_.Link.Calls.Config}
     obtain ⟨-, -, -, -, -, -, -, m, hmiss, rfl⟩ := hstep
     exact hmiss.mpr (Or.inl hm)
   | send6 t f hop r w =>
-    obtain ⟨-, -, -, -, -, -, -, m, hmiss, hrest⟩ := hstep
+    obtain ⟨-, -, -, -, -, -, -, -, m, hmiss, hrest⟩ := hstep
     have hm' : m = true := hmiss.mpr (Or.inl hm)
     by_cases hmc : isMulticast hop = true
     · simp only [hmc, ↓reduceIte] at hrest
@@ -371,7 +371,7 @@ theorem timed_step_sets_missed {c : _root_.Link.Calls.Config}
   | send6 t f hop r w =>
     have ht : t = t' := by simpa [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] using htime
     subst ht
-    obtain ⟨-, -, -, -, -, -, -, m, hmiss, hrest⟩ := hstep
+    obtain ⟨-, -, -, -, -, -, -, -, m, hmiss, hrest⟩ := hstep
     have hm' : m = true := hmiss.mpr (Or.inr hod)
     by_cases hmc : isMulticast hop = true
     · simp only [hmc, ↓reduceIte] at hrest
@@ -881,8 +881,8 @@ theorem step_agree_send6 {c : _root_.Link.Calls.Config}
     (h1 : _root_.Link.Calls.Step c q₁ (.send6 t f hop r w) q₁')
     (h2 : _root_.Link.Calls.Step c q₂ (.send6 t f hop r w) q₂') :
     StateAgree q₁' q₂' := by
-  obtain ⟨-, -, -, -, -, -, -, m₁, hm1, hrest1⟩ := h1
-  obtain ⟨-, -, -, -, -, -, -, m₂, hm2, hrest2⟩ := h2
+  obtain ⟨-, -, -, -, -, -, -, -, m₁, hm1, hrest1⟩ := h1
+  obtain ⟨-, -, -, -, -, -, -, -, m₂, hm2, hrest2⟩ := h2
   have hm := h.missedAt_eq t hm1 hm2
   let dst := ip6At f.bytes 24
   let qt₁ : _root_.Link.Calls.State := { q₁.at t with nd := { q₁.nd with missedDeadline := m₁ } }
@@ -1287,7 +1287,7 @@ theorem step_clock_eq {c : _root_.Link.Calls.Config}
   | nud t _ _ => obtain ⟨-, -, -, _, -, rfl⟩ := h; rfl
   | resolve t _ => obtain ⟨-, -, -, -, -, -, -, _, -, rfl⟩ := h; rfl
   | send6 t _ hop _ _ =>
-    obtain ⟨-, -, -, -, -, -, -, _, -, hrest⟩ := h
+    obtain ⟨-, -, -, -, -, -, -, -, _, -, hrest⟩ := h
     dsimp only at hrest
     by_cases hmc : isMulticast hop = true
     · simp only [hmc, ↓reduceIte] at hrest; subst hrest; split <;> rfl
