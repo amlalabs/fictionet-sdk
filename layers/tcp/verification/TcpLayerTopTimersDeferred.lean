@@ -435,7 +435,7 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     exact
       { key_eq := hci.key_eq
         non_decreasing := hci.non_decreasing
-        latest_le_clock := hci.latest_le_clock
+        clock_eq := hci.clock_eq
         host_time_le := hci.host_time_le
         owed_cap_pos := hci.owed_cap_pos
         owed_cap_ok := hci.owed_cap_ok
@@ -449,7 +449,7 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           exact hci.row_now_le i row hrow }
   · -- HostQueueInv
     obtain ⟨ost, ho1, ho2, ho3, ho4, ho5, ho6⟩ := hq.owed_match
-    obtain ⟨prs, hp1, hp2, hp3⟩ := hq.pending_reports_match
+    obtain ⟨prs, hp1, hnd, hp2, hp3⟩ := hq.pending_reports_match
     exact
       { owed_match := ⟨ost, ho1, ho2, ho3, ho4,
           fun nm entry hmem => by
@@ -485,7 +485,7 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
           rw [walkRow_reports]
           exact hq.reports_owed_sound hr i row hrow
-        pending_reports_match := ⟨prs, hp1,
+        pending_reports_match := ⟨prs, hp1, hnd,
           fun i row' hs => by
             obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
             unfold rowPendingReports
@@ -521,16 +521,16 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           by_cases hclr : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0
           · rw [walkRow_of_clear b row hclr]
             exact hw
-          · obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13⟩ := hw
-            have hncl : row.state ≠ .Closed := fun hc => hclr (h11 hc).2.2
+          · obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, hcl, hli, hft⟩ := hw
+            have hncl : row.state ≠ .Closed := fun hc => hclr (hcl hc).2.2
             obtain ⟨o, c, heq⟩ := walkRow_eq b row
             rw [heq]
-            refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10,
+            refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13,
               fun hc => absurd hc hncl, fun hl => ?_, fun hf => ?_⟩
-            · obtain ⟨hw', inc, hl1, hm, hg⟩ := h12 hl
+            · obtain ⟨hw', inc, hl1, hm, hg⟩ := hli hl
               exact ⟨hw', inc, hl1, (rmi_with _ _ _ _ row o c inc).2 hm, hg⟩
-            · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, inc, hl1, hm, hg⟩ := h13 hf
-              exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28,
+            · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, inc, hl1, hm, hg⟩ := hft hf
+              exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24, a25,
                 inc, hl1, (rmi_with _ _ _ _ row o c inc).2 hm, hg⟩
         closed_inc_ended := fun nm hnm inc hinc hno =>
           hrows.closed_inc_ended nm hnm inc hinc (fun ho => hno (owns_fwd (b := b) hiff ho))
