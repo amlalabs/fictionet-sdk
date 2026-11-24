@@ -379,13 +379,7 @@ def referralResponder : Responder :=
 def sR : Served := ⟨.udp, client 40400, server4, b qR, some (server4, client 40400, b rR), false⟩
 
 theorem served_sR : ServedOk referralResponder sR := by
-  refine ⟨fun _ h => ?_, fun _ q hq _ ⟨o, ho, _⟩ => ?_, fun _ _ _ _ _ => rfl, ?_⟩
-  · exfalso
-    obtain ⟨-, -, h⟩ := h
-    have hc : (optScan true (b qR)).count = 0 := by decide +kernel
-    have hp : (optScan true (b qR)).problem = false := by decide +kernel
-    simp only [referralResponder, sR, hc, hp] at h
-    exact absurd h (by decide)
+  refine ⟨fun _ _ => rfl, fun _ q hq _ ⟨o, ho, _⟩ => ?_, fun _ _ _ _ _ => rfl, ?_⟩
   · exfalso
     simp only [referralResponder, sR, decT_qR, Except.ok.injEq] at hq
     subst hq
@@ -502,13 +496,7 @@ def f2 : Served := ⟨.udp, fwdOut, server, b qf', some (server, fwdOut, b rf'),
 
 theorem served_f1 : ServedOk fwdResponder f1 := by
   have hd : decodeWith false (b qf) = .ok qf := dec_qf
-  refine ⟨fun _ h => ?_, fun _ q hq _ ⟨o, ho, hv⟩ => ?_, fun _ _ _ _ _ => rfl, ?_⟩
-  · exfalso
-    obtain ⟨-, -, h⟩ := h
-    have hc : (optScan false (b qf)).count = 1 := by decide +kernel
-    have hp : (optScan false (b qf)).problem = false := by decide +kernel
-    simp only [fwdResponder, f1, hc, hp] at h
-    simp at h
+  refine ⟨fun _ _ => rfl, fun _ q hq _ ⟨o, ho, hv⟩ => ?_, fun _ _ _ _ _ => rfl, ?_⟩
   · exfalso
     simp only [fwdResponder, f1, hd, Except.ok.injEq] at hq
     subst hq
