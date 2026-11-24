@@ -13,7 +13,6 @@ public import FictionetProtoIp.Groups.ipv6_Tail
 public import FictionetProtoIp.Groups.ipv6_extension
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Host
-public import FictionetLayerIp.Groups.Host_settle_owed
 public import FictionetLayerIp.Groups.Host_tick
 public import FictionetLayerIp.Groups.v6_MTU_MIN
 public import FictionetLayerIp.Groups.v6_ICMP6
@@ -287,7 +286,7 @@ def v6.deliver
       then
         if host.icmp.len >= host.icmp.count
         then
-          let host1 ← Host.settle_owed memoryMemoryInst host
+          let host1 ← Host.settle_owed memoryMemoryInst host now
           if host1.icmp.len >= host1.icmp.count
           then ok (fictionet_core.layer.Arrival.Done, host1)
           else

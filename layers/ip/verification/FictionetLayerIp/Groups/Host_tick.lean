@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.Cidr4
+public import FictionetLayerIp.Groups.icmp_Icmp_pop
 public import FictionetLayerIp.Groups.Host
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -40,5 +41,31 @@ def Host.tick
   if now > self.now
   then ok (now, { self with now })
   else ok (self.now, self)
+
+/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::settle_owed]:
+    Source: 'layers/ip/src/lib.rs'
+    Visibility: public -/
+def Host.settle_owed
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
+  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
+  (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes) (now : Std.U64) :
+  Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+    Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+    Clause0_MessageBytes)
+  := do
+  let (_, i) := self.payload_max
+  let (_, i1) ←
+    icmp.Icmp.front_fitting memoryMemoryInst self.icmp self.pmtu6 i
+  if i1.len != self.icmp.len
+  then
+    let (_, self1) ← Host.tick memoryMemoryInst { self with icmp := i1 } now
+    ok self1
+  else ok { self with icmp := i1 }
 
 end fictionet_layer_ip
