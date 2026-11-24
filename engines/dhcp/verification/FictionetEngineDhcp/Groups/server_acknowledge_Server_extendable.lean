@@ -90,7 +90,7 @@ def server.acknowledge.Server.may_acknowledge
       match o1 with
       | none =>
         let b1 ← server.receive.in_range p a
-        if b1
+        if b1 || false
         then
           let o2 ←
             server.acknowledge.Server.answered MemoryInst self pool key kind
@@ -99,7 +99,17 @@ def server.acknowledge.Server.may_acknowledge
           | none => ok false
           | some _ => ok true
         else ok false
-      | some _ => ok true
+      | some _ =>
+        let b1 ← server.receive.in_range p a
+        if b1 || true
+        then
+          let o2 ←
+            server.acknowledge.Server.answered MemoryInst self pool key kind
+              xid
+          match o2 with
+          | none => ok false
+          | some _ => ok true
+        else ok false
     else ok false
   | server.receive.RequestKind.Rebooting a =>
     let b ← server.config.on_pool p a

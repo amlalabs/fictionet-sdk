@@ -76,10 +76,10 @@ impl<M: Memory> Server<'_, M> {
     }
 
     /// The form's test (RFC 2131 sections 3.1, 3.2 and 4.3.2). SELECTING:
-    /// an available address that the client's live lease holds (the
-    /// binding the server committed, whose DHCPACK the client may not have
-    /// received), or an available address of the pool which the server
-    /// holds offered to the client for the request's 'xid' `xid`.
+    /// an available address of the pool, or one the client's live lease
+    /// holds (the address `offer_address` offers it), which the server
+    /// holds offered to the client for the request's 'xid' `xid`: the
+    /// DHCPACK answers that offer (section 3.1 step 4).
     /// INIT-REBOOT: the client's binding on this subnet holds the address,
     /// and it is available. RENEWING or REBINDING: an available address on
     /// the subnet that the server may lease on its own authority, or that
@@ -91,10 +91,11 @@ impl<M: Memory> Server<'_, M> {
                 if !self.available(pool, key, a) {
                     return false;
                 }
-                if let Some(_) = self.live_binding(self.binding_of(pool, key), a) {
-                    return true;
-                }
-                if !in_range(&p, a) {
+                let held = match self.live_binding(self.binding_of(pool, key), a) {
+                    Some(_) => true,
+                    None => false,
+                };
+                if !(in_range(&p, a) | held) {
                     return false;
                 }
                 match self.answered(pool, key, kind, xid) {
