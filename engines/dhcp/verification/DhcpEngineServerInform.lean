@@ -1,4 +1,4 @@
-import DhcpEngineServerStep
+import DhcpEngineServerShouldR
 import DhcpEngineValues
 
 /-! # DHCPINFORM (RFC 2131 sections 3.4 and 4.3.5)
@@ -386,12 +386,15 @@ theorem inform_contract {M B O D : Type} (inst : server.Memory M B O D)
     simpa [DhcpDecode.typeOf, Dhcp.MessageType.fromClient] using hd
   have hci : m.ciaddr = ip r.header.ciaddr := hreq.ciaddr
   have hcfg : s.config = config := hinv.cfg
-  refine ⟨hinv, rfl, fun _ => rfl, fun _ => ?_⟩
+  have hnone : ∀ out1, Holds inst config s m iface .Silent s out1 := fun out1 =>
+    DhcpServerShouldR.holds_none inst config s m iface _ s out1 rfl (fun _ h => h)
   rcases inform_cases inst s r out o out' h with ⟨hz, rfl⟩ | ⟨hz, hpool, rfl⟩ |
     ⟨hz, p, k, res, hp, hpa, hk, hq, rfl⟩
-  · exact silent_step_ok _ _ _ _ _ _ hop hty
+  · refine ⟨⟨hinv, rfl, fun _ => rfl, fun _ => ?_⟩, hnone _⟩
+    exact silent_step_ok _ _ _ _ _ _ hop hty
       (no_ack_inform_ciaddr_zero _ _ _ _ _ (by rw [hci, hz]; rfl))
-  · rw [hcfg, ← hci] at hpool
+  · refine ⟨⟨hinv, rfl, fun _ => rfl, fun _ => ?_⟩, hnone _⟩
+    rw [hcfg, ← hci] at hpool
     have hne : m.ciaddr ≠ 0 := by rw [hci]; exact fun e => hz (ip_eq_zero.mp e)
     exact silent_step_ok _ _ _ _ _ _ hop hty
       (no_ack_inform_no_pool config (sound_masked config hinv.sound) _ _ _ hty hne hpool)
@@ -418,17 +421,32 @@ theorem inform_contract {M B O D : Type} (inst : server.Memory M B O D)
     cases res with
     | none =>
       obtain ⟨id, h61, hbad⟩ := hr
+      refine ⟨⟨hinv, rfl, fun _ => rfl, fun _ => ?_⟩, hnone _⟩
       exact silent_step_ok _ _ _ _ _ _ hop hty
         (no_ack_inform_bad_client_id _ _ _ _ _ id h61 hbad)
     | some ld =>
       obtain ⟨len, dest⟩ := ld
-      obtain ⟨-, -, hok⟩ := hr
+      obtain ⟨hfacts, h56, h58, h59, hyi⟩ := hr
+      obtain ⟨hmust, -⟩ := DhcpServerShouldR.must_of_facts hfacts
+      obtain ⟨-, -, hok⟩ := hfacts
       have hsend : sendOf m (msgOf (octs (out'.val.take len.val))) = .ackInform m := by
         simp [sendOf, hty]
-      show Dhcp.ServerStepOk _ _ _ _ _ _
-        (some (sendOf m (msgOf (octs (out'.val.take len.val))),
-          msgOf (octs (out'.val.take len.val)), octs (out'.val.take len.val), destOf dest)) _
-      rw [hsend]
-      exact reply_step_ok _ _ _ _ _ _ hop hty _ _ _ hok
+      refine ⟨⟨hinv, rfl, fun _ => rfl, fun _ => ?_⟩, ?_, ?_, fun _ _ h => h⟩
+      · show Dhcp.ServerStepOk _ _ _ _ _ _
+          (some (sendOf m (msgOf (octs (out'.val.take len.val))),
+            msgOf (octs (out'.val.take len.val)), octs (out'.val.take len.val), destOf dest)) _
+        rw [hsend]
+        exact reply_step_ok _ _ _ _ _ _ hop hty _ _ _ hok
+      -- `Holds`: the DHCPACK meets `ServerSendShould` (no 'yiaddr', no timers)
+      · intro x hx
+        simp only [replyOf, hsend, Option.some.injEq] at hx
+        subst hx
+        refine ⟨fun want _ => DhcpServerShouldR.send_should _ want _ _ hmust h56
+          (fun q _ => ⟨h58, h59, hyi⟩) (fun q hq => ?_), fun hq => by cases hq⟩
+        rcases hq with hq | hq <;> cases hq
+      · intro x hx hx1
+        simp only [replyOf, hsend, Option.some.injEq] at hx
+        subst hx
+        cases hx1
 
 end DhcpServerInform
