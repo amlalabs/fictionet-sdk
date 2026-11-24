@@ -1657,6 +1657,8 @@ theorem multiQdMsg_overflow : Dns.StandardQuestionOverflow multiQdMsg := by
   Dns.Resolver.TemporaryFailureNotAbsence => DnsEngineRetry.expire_exhausted_rfc
   -- Remaining `DnsResolver` rules:
   Dns.Resolver.AncestorRestartRecommended => not covered
+  Dns.Resolver.ResolverCnameLoopSignalledRecommended => not covered
+  Dns.Resolver.QuerySourceSelected => not covered
   Dns.Resolver.AnyTransmissionUsableRecommended => not covered
   Dns.Resolver.BackoffOk => not covered
   Dns.Resolver.DefaultIntervalOk => not covered
