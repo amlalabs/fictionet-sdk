@@ -4,6 +4,9 @@ open Lake DSL
 -- The Aeneas translation (`cargo xtask aeneas engine-dns`).
 require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
 require coreProofs from "../../../core/verification"
+require codecProofs from "../../../codec/verification"
+require pzProofs from "../../../pz/verification"
+require protoDns from "../../../protocols/dns/verification"
 require protoDomainNames from "../../../protocols/domain-names/verification"
 require dnsSpec from "../../../rfc/dns"
 
@@ -34,3 +37,7 @@ package engineDns where
 -- connection closing against DnsProtoSpec (RFC 1035 4.1.1, 4.2.1; RFC 2181 4.1, 4.2;
 -- RFC 6891 6.1.3, 6.2.4, 7; RFC 7766 6.2.1.1, 6.2.3, 8; RFC 9619 4).
 @[default_target] lean_lib DnsEngineServer
+
+-- The responder's name tests and QTYPE selection against DnsProtoSpec
+-- (RFC 1035 3.2.3; RFC 6672 3.2).
+@[default_target] lean_lib DnsResponderNames

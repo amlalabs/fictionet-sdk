@@ -6,8 +6,8 @@ public import FictionetProtoHttp1.Groups.http1_field_UPGRADE
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetProtoHttp1.Groups.http1_send_Headers
 public import FictionetProtoHttp1.Groups.http1_send_ServerSendCtx
-public import FictionetProtoHttp1.Groups.http1_send_Headers_option_at
-public import FictionetProtoHttp1.Groups.http1_send_end_to_end
+public import FictionetProtoHttp1.Groups.http1_send_Find
+public import FictionetProtoHttp1.Groups.http1_send_EndToEnd
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -56,23 +56,15 @@ def http1.send.response_connection
       let s1 ←
         lift (Array.to_slice
           (Array.make 5#usize [ 99#u8, 108#u8, 111#u8, 115#u8, 101#u8 ]))
-      let b2 ← http1.send.Headers.option h s1
-      if ((¬ ctx.persistent) && (¬ (status < 200#u16))) && (¬ b2)
+      let close ← http1.send.Headers.option h s1
+      if ((¬ ctx.persistent) && (¬ (status < 200#u16))) && (¬ close)
       then ok false
       else
-        let s2 ←
-          lift (Array.to_slice
-            (Array.make 5#usize [ 99#u8, 108#u8, 111#u8, 115#u8, 101#u8 ]))
-        let b3 ← http1.send.Headers.option h s2
-        if b3 && (¬ ctx.closes)
+        if close && (¬ ctx.closes)
         then ok false
         else
-          let s3 ←
-            lift (Array.to_slice
-              (Array.make 5#usize [ 99#u8, 108#u8, 111#u8, 115#u8, 101#u8 ]))
-          let b4 ← http1.send.Headers.option h s3
           ok ((((¬ ctx.before_content_read) || (status < 200#u16)) || (¬
-            ctx.closes)) || b4)
+            ctx.closes)) || close)
     else ok false
 
 end fictionet_proto_http1

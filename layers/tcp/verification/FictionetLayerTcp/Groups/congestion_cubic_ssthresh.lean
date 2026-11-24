@@ -2,10 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.congestion_Cubic
-public import FictionetLayerTcp.Groups.conn_Resend
-public import FictionetLayerTcp.Groups.congestion_Recovery
-public import FictionetLayerTcp.Groups.seq_min64
-public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
+public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.congestion_cubic_w_max_update
 @[expose] public section
@@ -56,37 +53,5 @@ def congestion.cubic_on_loss
         cwnd_cnt := 0#u64,
         est_rem := 0#u64
     })
-
-/-- [fictionet_layer_tcp::congestion::cubic_duplicate_ack]:
-    Source: 'layers/tcp/src/congestion.rs'
-    Visibility: public -/
-def congestion.cubic_duplicate_ack
-  (c : congestion.Congestion) (cb : congestion.Cubic) (flight : Std.U64) :
-  Result (congestion.Congestion × congestion.Cubic × conn.Resend)
-  := do
-  let i ← c.duplicate_acks + 1#u64
-  let b ←
-    match c.recovery with
-    | congestion.Recovery.None => ok false
-    | congestion.Recovery.Fast => ok true
-    | congestion.Recovery.Timeout => ok false
-  if b
-  then
-    let i1 ← lift (core.num.U64.saturating_add c.cwnd c.mss)
-    let i2 ← congestion.LARGEST_WINDOW
-    let i3 ← seq.min64 i1 i2
-    ok ({ c with cwnd := i3, duplicate_acks := i }, cb, conn.Resend.No)
-  else
-    if i = 3#u64
-    then
-      let (reduced, cb_out) ←
-        congestion.cubic_on_loss { c with duplicate_acks := i } cb flight
-      let i1 ← 3#u64 * c.mss
-      let i2 ← lift (core.num.U64.saturating_add reduced.ssthresh i1)
-      let i3 ← congestion.LARGEST_WINDOW
-      let i4 ← seq.min64 i2 i3
-      ok ({ reduced with cwnd := i4, recovery := congestion.Recovery.Fast },
-        cb_out, conn.Resend.First)
-    else ok ({ c with duplicate_acks := i }, cb, conn.Resend.No)
 
 end fictionet_layer_tcp

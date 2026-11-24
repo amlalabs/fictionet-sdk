@@ -32,3 +32,8 @@ package engineHttp1 where
 -- HTTP/1 over the in-memory pipe: two engines, each driven by `Over::poll`.
 @[default_target] lean_lib Http1EngineOverPipe where
   globs := #[.andSubmodules `Http1EngineOverPipe]
+
+-- Every run of the translated engine against rfc/http1's trace rules: the
+-- head report, the per-function postconditions, the run induction.
+@[default_target] lean_lib Http1EngineRuns where
+  globs := #[.andSubmodules `Http1EngineRuns]

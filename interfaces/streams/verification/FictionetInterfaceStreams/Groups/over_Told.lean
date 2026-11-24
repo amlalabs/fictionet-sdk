@@ -27,4 +27,25 @@ inductive over.Told where
 | Ended : over.Told
 | Gone : over.Told
 
+/-- [fictionet_interface_streams::over::{impl core::clone::Clone for fictionet_interface_streams::over::Told}::clone]:
+    Source: 'interfaces/streams/src/over.rs'
+    Visibility: public -/
+def over.Told.Insts.CoreCloneClone.clone
+  (self : over.Told) : Result over.Told := do
+  ok self
+
+/-- Trait implementation: [fictionet_interface_streams::over::{impl core::clone::Clone for fictionet_interface_streams::over::Told}]
+    Source: 'interfaces/streams/src/over.rs' -/
+@[reducible]
+def over.Told.Insts.CoreCloneClone : core.clone.Clone over.Told := {
+  clone := over.Told.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_interface_streams::over::{impl core::marker::Copy for fictionet_interface_streams::over::Told}]
+    Source: 'interfaces/streams/src/over.rs' -/
+@[reducible]
+def over.Told.Insts.CoreMarkerCopy : core.marker.Copy over.Told := {
+  cloneInst := over.Told.Insts.CoreCloneClone
+}
+
 end fictionet_interface_streams

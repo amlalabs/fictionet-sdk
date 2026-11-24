@@ -73,7 +73,7 @@ theorem after_lt {a size r : Usize} (h : after a size = ok r) (hs : a.val < size
     omega
 
 section host
-variable {M Bf Rw Ow : Type} {mem : memory.Memory M Bf Rw Ow}
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
     mem.coreconvertAsMutSelf_OwedSliceOwedInst)
 
@@ -83,10 +83,11 @@ abbrev QueueOk (owed : Ow) (start len : Usize) : Prop :=
   start.val < (lw.view owed).length ∧ len.val ≤ (lw.view owed).length
 
 /-- The queue of the host `s`. -/
-abbrev HostOk (s : Tcp M Bf Rw Ow) : Prop := QueueOk lw s.owed s.owed_start s.owed_len
+abbrev HostOk (s : Tcp M Bf Rn Rw Ow) : Prop := QueueOk lw s.owed s.owed_start s.owed_len
 
-theorem owe_queue (s s' : Tcp M Bf Rw Ow) (ends : conn.Ends) (reply : arrive.Reply)
-    (h : Tcp.owe mem s ends reply = ok s') (hq : HostOk lw s) : HostOk lw s' := by
+theorem owe_with_queue (s s' : Tcp M Bf Rn Rw Ow) (ends : conn.Ends) (reply : arrive.Reply)
+    (tos : U8) (hop : Option U8)
+    (h : Tcp.owe_with mem s ends reply tos hop = ok s') (hq : HostOk lw s) : HostOk lw s' := by
   obtain ⟨back, hm, hback⟩ := lw.as_mut s.owed
   have keep : ∀ x : Slice Owed, x.length = (lw.view s.owed).length → ∀ n : Usize,
       n.val ≤ (lw.view s.owed).length →
@@ -95,7 +96,7 @@ theorem owe_queue (s s' : Tcp M Bf Rw Ow) (ends : conn.Ends) (reply : arrive.Rep
     unfold QueueOk
     rw [hback x hx, hx]
     exact ⟨hq.1, hn⟩
-  unfold Tcp.owe at h
+  unfold Tcp.owe_with at h
   obtain ⟨⟨places, bk⟩, hm', h⟩ := bind_ok_inv h
   simp only [uncurry] at h
   rw [hm] at hm'
@@ -128,7 +129,12 @@ theorem owe_queue (s s' : Tcp M Bf Rw Ow) (ends : conn.Ends) (reply : arrive.Rep
       have := add_ok _ _ _ hn
       exact keep _ (update_len hp1) _ (by simp only [this]; simp; omega)
 
-theorem take_owed_queue (s s' : Tcp M Bf Rw Ow) (o : Owed)
+theorem owe_queue (s s' : Tcp M Bf Rn Rw Ow) (ends : conn.Ends) (reply : arrive.Reply)
+    (h : Tcp.owe mem s ends reply = ok s') (hq : HostOk lw s) : HostOk lw s' := by
+  unfold Tcp.owe at h
+  exact owe_with_queue lw s s' ends reply 0#u8 none h hq
+
+theorem take_owed_queue (s s' : Tcp M Bf Rn Rw Ow) (o : Owed)
     (hq : HostOk lw s) (h : Tcp.take_owed mem s = ok (o, s')) : HostOk lw s' := by
   unfold Tcp.take_owed at h
   obtain ⟨places, hp, h⟩ := bind_ok_inv h
@@ -149,7 +155,7 @@ theorem take_owed_queue (s s' : Tcp M Bf Rw Ow) (o : Owed)
   show a.val < (lw.view s.owed).length ∧ d.val ≤ (lw.view s.owed).length
   exact ⟨ha', by rw [hd'.2]; have := hq.2; omega⟩
 
-theorem write_reset_queue (s s' : Tcp M Bf Rw Ow) (out out' : Slice U8)
+theorem write_reset_queue (s s' : Tcp M Bf Rn Rw Ow) (out out' : Slice U8)
     (hq : HostOk lw s) (h : Tcp.write_reset mem s out = ok (s', out')) : HostOk lw s' := by
   unfold Tcp.write_reset at h
   obtain ⟨⟨o, s1⟩, h1, h⟩ := bind_ok_inv h
@@ -162,7 +168,7 @@ theorem write_reset_queue (s s' : Tcp M Bf Rw Ow) (out out' : Slice U8)
   subst e
   exact take_owed_queue lw s s1 o hq h1
 
-theorem write_chosen_queue (s s' : Tcp M Bf Rw Ow) (now : U64) (out out' : Slice U8)
+theorem write_chosen_queue (s s' : Tcp M Bf Rn Rw Ow) (now : U64) (out out' : Slice U8)
     (hq : HostOk lw s) (h : Tcp.write_chosen mem s now out = ok (s', out')) : HostOk lw s' := by
   unfold Tcp.write_chosen at h
   split at h
@@ -180,7 +186,7 @@ theorem write_chosen_queue (s s' : Tcp M Bf Rw Ow) (now : U64) (out out' : Slice
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     split at h <;> finq
 
-theorem unsent_chosen_queue (s s' : Tcp M Bf Rw Ow) (now : U64)
+theorem unsent_chosen_queue (s s' : Tcp M Bf Rn Rw Ow) (now : U64)
     (hq : HostOk lw s) (h : Tcp.unsent_chosen mem s now = ok s') : HostOk lw s' := by
   unfold Tcp.unsent_chosen at h
   split at h
@@ -196,7 +202,7 @@ theorem unsent_chosen_queue (s s' : Tcp M Bf Rw Ow) (now : U64)
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     split at h <;> fins
 
-theorem deferred_chosen_queue (s s' : Tcp M Bf Rw Ow) (now : U64)
+theorem deferred_chosen_queue (s s' : Tcp M Bf Rn Rw Ow) (now : U64)
     (hq : HostOk lw s) (h : Tcp.deferred_chosen mem s now = ok s') : HostOk lw s' := by
   unfold Tcp.deferred_chosen at h
   split at h
@@ -210,7 +216,7 @@ theorem deferred_chosen_queue (s s' : Tcp M Bf Rw Ow) (now : U64)
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     split at h <;> fins
 
-theorem offer_reset_queue (s : Tcp M Bf Rw Ow) (at' : Usize) o s'
+theorem offer_reset_queue (s : Tcp M Bf Rn Rw Ow) (at' : Usize) o s'
     (h : Tcp.offer_reset mem s at' = ok (o, s')) (hq : HostOk lw s) : HostOk lw s' := by
   unfold Tcp.offer_reset at h
   obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
@@ -222,10 +228,10 @@ theorem offer_reset_queue (s : Tcp M Bf Rw Ow) (at' : Usize) o s'
     · obtain ⟨s1, h1, h⟩ := bind_ok_inv h
       have e := (Prod.mk.inj (ok_inj h)).2
       subst e
-      have q1 := owe_queue lw _ s1 _ _ h1
+      have q1 := owe_with_queue lw _ s1 _ _ _ _ h1
       exact q1 hq
 
-theorem offer_queue (s : Tcp M Bf Rw Ow) (at' : Usize) (now : U64) o s'
+theorem offer_queue (s : Tcp M Bf Rn Rw Ow) (at' : Usize) (now : U64) o s'
     (hq : HostOk lw s) (h : Tcp.offer mem s at' now = ok (o, s')) : HostOk lw s' := by
   unfold Tcp.offer at h
   obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
@@ -249,7 +255,7 @@ theorem offer_queue (s : Tcp M Bf Rw Ow) (at' : Usize) (now : U64) o s'
         exact q1 hq
     · finp
 
-theorem clear_deferred_queue (s s' : Tcp M Bf Rw Ow)
+theorem clear_deferred_queue (s s' : Tcp M Bf Rn Rw Ow)
     (hq : HostOk lw s) (h : Tcp.clear_deferred mem s = ok s') : HostOk lw s' := by
   unfold Tcp.clear_deferred at h
   simp only [lift, bind_ok] at h
@@ -259,7 +265,7 @@ theorem clear_deferred_queue (s s' : Tcp M Bf Rw Ow)
     fins
   · fins
 
-theorem maybe_clear_deferred_queue (s s' : Tcp M Bf Rw Ow) (now : U64)
+theorem maybe_clear_deferred_queue (s s' : Tcp M Bf Rn Rw Ow) (now : U64)
     (hq : HostOk lw s) (h : Tcp.maybe_clear_deferred mem s now = ok s') : HostOk lw s' := by
   unfold Tcp.maybe_clear_deferred at h
   split at h
@@ -267,7 +273,7 @@ theorem maybe_clear_deferred_queue (s s' : Tcp M Bf Rw Ow) (now : U64)
   · rw [← ok_inj h]; exact hq
 
 theorem choose_rows_cold_loop_queue (now : U64) (count : Usize) (k : Nat) :
-    ∀ (s : Tcp M Bf Rw Ow) (at' seen : Usize) o s', count.val - seen.val ≤ k →
+    ∀ (s : Tcp M Bf Rn Rw Ow) (at' seen : Usize) o s', count.val - seen.val ≤ k →
       HostOk lw s → Tcp.choose_rows_cold_loop mem s now count at' seen = ok (o, s') → HostOk lw s' := by
   induction k with
   | zero =>
@@ -296,7 +302,7 @@ theorem choose_rows_cold_loop_queue (now : U64) (count : Usize) (k : Nat) :
       · split at h <;> (have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact q1)
     · finp
 
-theorem choose_rows_cold_queue (s : Tcp M Bf Rw Ow) (now : U64) o s'
+theorem choose_rows_cold_queue (s : Tcp M Bf Rn Rw Ow) (now : U64) o s'
     (hq : HostOk lw s) (h : Tcp.choose_rows_cold mem s now = ok (o, s')) : HostOk lw s' := by
   unfold Tcp.choose_rows_cold at h
   obtain ⟨count, _, h⟩ := bind_ok_inv h
@@ -304,7 +310,7 @@ theorem choose_rows_cold_queue (s : Tcp M Bf Rw Ow) (now : U64) o s'
   exact choose_rows_cold_loop_queue lw _ _ _ s a 0#usize o s' (le_refl _) hq h
 
 theorem choose_len_loop0_queue (now : U64) (count : Usize) (k : Nat) :
-    ∀ (s : Tcp M Bf Rw Ow) (at' seen : Usize) o s', count.val - seen.val ≤ k →
+    ∀ (s : Tcp M Bf Rn Rw Ow) (at' seen : Usize) o s', count.val - seen.val ≤ k →
       HostOk lw s → Tcp.choose_len_loop0 mem s now count at' seen = ok (o, s') → HostOk lw s' := by
   induction k with
   | zero =>
@@ -338,7 +344,7 @@ theorem choose_len_loop0_queue (now : U64) (count : Usize) (k : Nat) :
     · finp
 
 theorem choose_len_loop1_queue (now : U64) (count : Usize) (k : Nat) :
-    ∀ (s : Tcp M Bf Rw Ow) (at' seen : Usize) o s', count.val - seen.val ≤ k →
+    ∀ (s : Tcp M Bf Rn Rw Ow) (at' seen : Usize) o s', count.val - seen.val ≤ k →
       HostOk lw s → Tcp.choose_len_loop1 mem s now count at' seen = ok (o, s') → HostOk lw s' := by
   induction k with
   | zero =>
@@ -371,7 +377,7 @@ theorem choose_len_loop1_queue (now : U64) (count : Usize) (k : Nat) :
         exact q1
     · finp
 
-theorem choose_len_queue (s : Tcp M Bf Rw Ow) (now : U64) o s'
+theorem choose_len_queue (s : Tcp M Bf Rn Rw Ow) (now : U64) o s'
     (hq : HostOk lw s) (h : Tcp.choose_len mem s now = ok (o, s')) : HostOk lw s' := by
   unfold Tcp.choose_len at h
   split at h
@@ -397,7 +403,7 @@ theorem choose_len_queue (s : Tcp M Bf Rw Ow) (now : U64) o s'
     obtain ⟨a, _, h⟩ := bind_ok_inv h
     exact choose_len_loop1_queue lw _ _ _ s a 0#usize o s' (le_refl _) hq h
 
-theorem choose_queue (s : Tcp M Bf Rw Ow) (now : U64) o s'
+theorem choose_queue (s : Tcp M Bf Rn Rw Ow) (now : U64) o s'
     (hq : HostOk lw s) (h : Tcp.choose mem s now = ok (o, s')) : HostOk lw s' := by
   unfold Tcp.choose at h
   obtain ⟨⟨o1, s1⟩, h1, h⟩ := bind_ok_inv h
@@ -428,7 +434,7 @@ theorem ite_ok {α : Type} {P : Prop} {p : Prop} [Decidable p] {a b : Result α}
   · exact ha h
   · exact hb h
 
-theorem take_general_queue (s : Tcp M Bf Rw Ow) (n : fictionet_proto_tcp.segment.Network)
+theorem take_general_queue (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (syns : Syns) (ce : Bool) (now : U64) a s'
     (hq : HostOk lw s) (h : Tcp.take_general mem s n bytes syns ce now = ok (a, s')) : HostOk lw s' := by
   unfold Tcp.take_general at h
@@ -463,7 +469,7 @@ theorem take_general_queue (s : Tcp M Bf Rw Ow) (n : fictionet_proto_tcp.segment
           · intro h
             obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
             simp only [uncurry] at h
-            obtain ⟨⟨_, _, _⟩, _, h⟩ := bind_ok_inv h
+            obtain ⟨⟨_, _, _, _, _⟩, _, h⟩ := bind_ok_inv h
             simp only [uncurry] at h
             obtain ⟨_, _, h⟩ := bind_ok_inv h
             obtain ⟨b2, _, h⟩ := bind_ok_inv h
@@ -477,11 +483,11 @@ theorem take_general_queue (s : Tcp M Bf Rw Ow) (n : fictionet_proto_tcp.segment
               obtain ⟨s1, h1, h⟩ := bind_ok_inv h
               have e := (Prod.mk.inj (ok_inj h)).2
               subst e
-              exact owe_queue lw _ s1 _ _ h1 hq
+              exact owe_with_queue lw _ s1 _ _ _ _ h1 hq
         · intro h
           obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
           simp only [uncurry] at h
-          obtain ⟨⟨_, _, _⟩, _, h⟩ := bind_ok_inv h
+          obtain ⟨⟨_, _, _, _, _⟩, _, h⟩ := bind_ok_inv h
           simp only [uncurry] at h
           obtain ⟨_, _, h⟩ := bind_ok_inv h
           obtain ⟨b2, _, h⟩ := bind_ok_inv h
@@ -495,9 +501,9 @@ theorem take_general_queue (s : Tcp M Bf Rw Ow) (n : fictionet_proto_tcp.segment
             obtain ⟨s1, h1, h⟩ := bind_ok_inv h
             have e := (Prod.mk.inj (ok_inj h)).2
             subst e
-            exact owe_queue lw _ s1 _ _ h1 hq
+            exact owe_with_queue lw _ s1 _ _ _ _ h1 hq
 
-theorem take_queue (s : Tcp M Bf Rw Ow) (n : fictionet_proto_tcp.segment.Network)
+theorem take_queue (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (syns : Syns) (now : U64) a s'
     (hq : HostOk lw s) (h : Tcp.take mem s n bytes syns now = ok (a, s')) : HostOk lw s' := by
   have hqr : ∀ t, HostOk lw { s with rows := t } := fun _ => hq
@@ -572,7 +578,7 @@ theorem take_queue (s : Tcp M Bf Rw Ow) (n : fictionet_proto_tcp.segment.Network
     · intro h; exact take_general_queue lw _ _ _ _ _ _ _ _ hq h
   · intro h; exact take_general_queue lw _ _ _ _ _ _ _ _ hq h
 
-theorem take_with_ce_queue (s : Tcp M Bf Rw Ow) (n : fictionet_proto_tcp.segment.Network)
+theorem take_with_ce_queue (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (syns : Syns) (ce : Bool) (now : U64) a s'
     (hq : HostOk lw s) (h : Tcp.take_with_ce mem s n bytes syns ce now = ok (a, s')) : HostOk lw s' := by
   unfold Tcp.take_with_ce at h
@@ -580,7 +586,7 @@ theorem take_with_ce_queue (s : Tcp M Bf Rw Ow) (n : fictionet_proto_tcp.segment
   · intro h; exact take_general_queue lw _ _ _ _ _ _ _ _ hq h
   · intro h; exact take_queue lw _ _ _ _ _ _ _ hq h
 
-theorem report_queue (s s' : Tcp M Bf Rw Ow)
+theorem report_queue (s s' : Tcp M Bf Rn Rw Ow)
     (e : fictionet_interface_datagrams.Errored (Slice U8))
     (hq : HostOk lw s) (h : Tcp.report mem s e = ok s') : HostOk lw s' := by
   unfold Tcp.report at h
@@ -614,13 +620,13 @@ theorem report_queue (s s' : Tcp M Bf Rw Ow)
           split at h <;> fins
 
 /-- The trait's `arrive` keeps the queue. -/
-theorem arrive_queue (s : Tcp M Bf Rw Ow) (now : U64)
+theorem arrive_queue (s : Tcp M Bf Rn Rw Ow) (now : U64)
     (b : fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
       (fictionet_interface_datagrams.Errored (Slice U8))) a s'
     (hq : HostOk lw s)
-    (h : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeRowReportCallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
+    (h : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
       mem s now b = ok (a, s')) : HostOk lw s' := by
-  unfold Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeRowReportCallErrorPortUnreachableDatagramSharedASliceU8CallErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive at h
+  unfold Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive at h
   split at h
   · split at h
     · obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
@@ -651,7 +657,7 @@ theorem arrive_queue (s : Tcp M Bf Rw Ow) (now : U64)
       exact report_queue lw _ _ _ hq h1
   all_goals finp
 
-theorem call_queue (s : Tcp M Bf Rw Ow) (now : U64) (nm : Name)
+theorem call_queue (s : Tcp M Bf Rn Rw Ow) (now : U64) (nm : Name)
     (c : fictionet_interface_streams.Call SendParams) x s'
     (hq : HostOk lw s) (h : Tcp.call mem s now nm c = ok (x, s')) : HostOk lw s' := by
   unfold Tcp.call at h
@@ -667,7 +673,18 @@ theorem call_queue (s : Tcp M Bf Rw Ow) (now : U64) (nm : Name)
       obtain ⟨_, _, h⟩ := bind_ok_inv h
       split at h <;> finp
 
-theorem connect_queue (s : Tcp M Bf Rw Ow) (at' : Usize) (ends : conn.Ends) (now : U64) x s'
+theorem flush_row_reset_queue (s s' : Tcp M Bf Rn Rw Ow) (at' : Usize)
+    (hq : HostOk lw s) (h : Tcp.flush_row_reset mem s at' = ok s') : HostOk lw s' := by
+  unfold Tcp.flush_row_reset at h
+  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+  simp only [uncurry] at h
+  split at h
+  · fins
+  · split at h
+    · fins
+    · exact owe_with_queue lw _ s' _ _ _ _ h hq
+
+theorem connect_queue (s : Tcp M Bf Rn Rw Ow) (at' : Usize) (ends : conn.Ends) (now : U64) x s'
     (hq : HostOk lw s) (h : Tcp.connect mem s at' ends now = ok (x, s')) : HostOk lw s' := by
   unfold Tcp.connect at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -685,7 +702,7 @@ theorem connect_queue (s : Tcp M Bf Rw Ow) (at' : Usize) (ends : conn.Ends) (now
         simp only [uncurry] at h
         split at h <;> finp
 
-theorem listen_queue (s : Tcp M Bf Rw Ow) (at' : Usize) (port : U16) (bound : conn.Bound) x s'
+theorem listen_queue (s : Tcp M Bf Rn Rw Ow) (at' : Usize) (port : U16) (bound : conn.Bound) x s'
     (hq : HostOk lw s) (h : Tcp.listen mem s at' port bound = ok (x, s')) : HostOk lw s' := by
   unfold Tcp.listen at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -703,31 +720,35 @@ theorem listen_queue (s : Tcp M Bf Rw Ow) (at' : Usize) (port : U16) (bound : co
         simp only [uncurry] at h
         split at h <;> finp
 
-theorem new_queue (config : memory.Config) (arenas : memory.Arenas M Bf Rw Ow)
-    (key : Std.Array U8 32#usize) (s : Tcp M Bf Rw Ow)
+theorem new_queue (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
+    (key : Std.Array U8 32#usize) (s : Tcp M Bf Rn Rw Ow)
     (h : Tcp.new mem config arenas key = ok (some s)) : HostOk lw s := by
   unfold Tcp.new at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
   split at h
   · exact absurd (ok_inj h) (by simp)
-  · rw [lw.as_ref, bind_ok] at h
-    simp only at h
+  · obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
     split at h
     · exact absurd (ok_inj h) (by simp)
-    · split at h
+    · rw [lw.as_ref, bind_ok] at h
+      simp only at h
+      split at h
       · exact absurd (ok_inj h) (by simp)
-      · rename_i hz
+      · rename_i hcond
         obtain ⟨_, _, h⟩ := bind_ok_inv h
         split at h
-        · have e := Option.some.inj (ok_inj h)
+        · obtain ⟨_, _, h⟩ := bind_ok_inv h
+          have e := Option.some.inj (ok_inj h)
           subst e
           have hpos : (lw.view arenas.owed).length ≠ 0 := by
             intro z
-            apply hz
-            apply UScalar.eq_of_val_eq
-            rw [Slice.len_val, z]
-            simp
+            apply hcond
+            have hz : Slice.len (lw.view arenas.owed) = 0#usize := by
+              apply UScalar.eq_of_val_eq
+              rw [Slice.len_val, z]
+              simp
+            simp [hz]
           have h0 : (0#usize).val = 0 := by simp
           show (0#usize).val < (lw.view arenas.owed).length ∧
             (0#usize).val ≤ (lw.view arenas.owed).length

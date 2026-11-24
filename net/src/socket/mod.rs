@@ -3,6 +3,7 @@
 #[cfg(feature = "socket-dhcpv4")]
 pub mod dhcpv4;
 pub mod dns;
+pub mod dns_server;
 pub mod tcp;
 pub mod udp;
 #[cfg(feature = "async")]

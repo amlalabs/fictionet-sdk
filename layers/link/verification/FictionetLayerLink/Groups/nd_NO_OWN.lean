@@ -27,6 +27,7 @@ namespace fictionet_layer_link
 def nd.NO_OWN : nd.Own :=
   {
     address := 0#u128,
+    anycast := false,
     state := nd.OwnState.Duplicate,
     dad := { sent := 0#u32, received := 0#u32 },
     deadline := core.num.U64.MAX,

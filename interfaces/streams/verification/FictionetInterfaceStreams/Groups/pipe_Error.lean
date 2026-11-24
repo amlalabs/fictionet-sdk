@@ -28,4 +28,25 @@ inductive pipe.Error where
 | Room : pipe.Error
 | Ready : pipe.Error
 
+/-- [fictionet_interface_streams::pipe::{impl core::clone::Clone for fictionet_interface_streams::pipe::Error}::clone]:
+    Source: 'interfaces/streams/src/pipe.rs'
+    Visibility: public -/
+def pipe.Error.Insts.CoreCloneClone.clone
+  (self : pipe.Error) : Result pipe.Error := do
+  ok self
+
+/-- Trait implementation: [fictionet_interface_streams::pipe::{impl core::clone::Clone for fictionet_interface_streams::pipe::Error}]
+    Source: 'interfaces/streams/src/pipe.rs' -/
+@[reducible]
+def pipe.Error.Insts.CoreCloneClone : core.clone.Clone pipe.Error := {
+  clone := pipe.Error.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_interface_streams::pipe::{impl core::marker::Copy for fictionet_interface_streams::pipe::Error}]
+    Source: 'interfaces/streams/src/pipe.rs' -/
+@[reducible]
+def pipe.Error.Insts.CoreMarkerCopy : core.marker.Copy pipe.Error := {
+  cloneInst := pipe.Error.Insts.CoreCloneClone
+}
+
 end fictionet_interface_streams

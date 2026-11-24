@@ -26,26 +26,4 @@ inductive nd.Loopback where
 | No : nd.Loopback
 | Yes : nd.Loopback
 
-/-- [fictionet_layer_link::nd::Nd]
-    Source: 'layers/link/src/nd.rs'
-    Visibility: public -/
-structure nd.Nd (M : Type _) (Clause0_Addresses : Type _) (Clause0_Neighbours :
-  Type _) (Clause0_Own : Type _) (Clause0_Neighbours6 : Type _)
-  (Clause0_Routers6 : Type _) (Clause0_Owed : Type _) where
-  own : Clause0_Own
-  own_len : Std.Usize
-  cache : Clause0_Neighbours6
-  routers : Clause0_Routers6
-  base_reachable_ms : Std.U64
-  reachable_ms : Std.U64
-  retrans_ms : Std.U64
-  cur_hop_limit : Std.U8
-  link_mtu : Std.U32
-  dad_transmits : Std.U8
-  loopback : nd.Loopback
-  solicitations : Std.U8
-  solicit_at : Std.U64
-  seed : Std.U64
-  generation : Std.U64
-
 end fictionet_layer_link

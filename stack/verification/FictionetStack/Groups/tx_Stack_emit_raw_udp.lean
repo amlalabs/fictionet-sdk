@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetLayerIp.Groups.routes_earliest_expiry6_loop
-public import FictionetLayerLink.Groups.ether_type
+public import FictionetLayerLink.Groups.Link_wrapping6_loop
 public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetLayerUdp.Groups.HEADER
 public import FictionetProtoUdp.Groups.datagram_Addresses

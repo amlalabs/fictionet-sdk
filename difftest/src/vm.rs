@@ -1,0 +1,416 @@
+//! The Linux guest.
+//!
+//! The Linux guest: a QEMU virtual machine booted from the host's kernel
+//! and an initramfs holding only the guest program and the virtio network
+//! driver. Its network card is joined to this process by a pair of Unix
+//! datagram sockets, one Ethernet frame per datagram, so every frame the
+//! guest's kernel sends comes here and nothing else touches the host's
+//! network. Optionally a second link reaches QEMU's user-mode network
+//! (its DHCP server and DNS forwarder) the same way.
+
+use std::fs;
+use std::io::{self, BufRead, BufReader, Write};
+use std::os::unix::net::{UnixDatagram, UnixStream};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc::{Receiver, channel};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use fictionet_difftest_guest::GUEST_MAC;
+
+/// Where the guest's parts come from.
+#[derive(Debug, Clone)]
+pub struct VmConfig {
+    /// The kernel image (bzImage).
+    pub kernel: PathBuf,
+    /// The guest program, built for x86_64-unknown-linux-musl.
+    pub guest: PathBuf,
+    /// A folder for the run's sockets, initramfs and console log.
+    pub dir: PathBuf,
+    /// Whether to add the user-mode network link.
+    pub user_net: bool,
+}
+
+/// A running guest.
+pub struct Vm {
+    child: Child,
+    dir: PathBuf,
+    frames: UnixDatagram,
+    guest_frames: PathBuf,
+    user: Option<(UnixDatagram, PathBuf)>,
+    commands: UnixStream,
+    replies: Receiver<String>,
+    pending: Vec<String>,
+    next_id: u64,
+}
+
+/// The release string in a bzImage's header (Linux boot protocol 2.00+).
+fn kernel_release(kernel: &Path) -> io::Result<String> {
+    let image = fs::read(kernel)?;
+    let at = image
+        .get(0x20e..0x210)
+        .map(|b| usize::from(u16::from_le_bytes([b[0], b[1]])) + 0x200)
+        .ok_or_else(|| io::Error::other("not a bzImage"))?;
+    let text = image
+        .get(at..at + 128)
+        .ok_or_else(|| io::Error::other("no version"))?;
+    let end = text.iter().position(|b| *b == b' ' || *b == 0).unwrap_or(0);
+    Ok(String::from_utf8_lossy(&text[..end]).into_owned())
+}
+
+fn decompress(path: &Path) -> io::Result<Vec<u8>> {
+    let name = path.to_string_lossy();
+    let tool = if name.ends_with(".zst") {
+        Some("zstd")
+    } else if name.ends_with(".xz") {
+        Some("xz")
+    } else if name.ends_with(".gz") {
+        Some("gzip")
+    } else {
+        None
+    };
+    let Some(tool) = tool else {
+        return fs::read(path);
+    };
+    let output = Command::new(tool).arg("-dc").arg(path).output()?;
+    if !output.status.success() {
+        return Err(io::Error::other(format!("{tool} -dc {name} failed")));
+    }
+    Ok(output.stdout)
+}
+
+/// The modules to load for `wanted`, dependencies first, from modules.dep.
+fn module_files(release: &str, wanted: &[&str]) -> io::Result<Vec<PathBuf>> {
+    let root = PathBuf::from(format!("/lib/modules/{release}"));
+    let deps = fs::read_to_string(root.join("modules.dep"))?;
+    let mut out: Vec<PathBuf> = Vec::new();
+    for want in wanted {
+        let line = deps.lines().find(|l| {
+            l.split(':')
+                .next()
+                .and_then(|p| p.rsplit('/').next())
+                .is_some_and(|f| f.split('.').next() == Some(want))
+        });
+        // A driver built into the kernel has no line: nothing to load.
+        let Some(line) = line else { continue };
+        let (path, rest) = line.split_once(':').unwrap_or((line, ""));
+        for dep in rest.split_whitespace().rev().chain([path]) {
+            let full = root.join(dep);
+            if !out.contains(&full) {
+                out.push(full);
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// A newc cpio archive, as the kernel unpacks into its initramfs.
+struct Cpio {
+    out: Vec<u8>,
+    inode: u32,
+}
+
+impl Cpio {
+    fn entry(&mut self, name: &str, mode: u32, rdev: (u32, u32), data: &[u8]) {
+        self.inode += 1;
+        let fields = [
+            self.inode,
+            mode,
+            0,
+            0,
+            1,
+            0,
+            data.len() as u32,
+            0,
+            0,
+            rdev.0,
+            rdev.1,
+            name.len() as u32 + 1,
+            0,
+        ];
+        self.out.extend_from_slice(b"070701");
+        for field in fields {
+            self.out
+                .extend_from_slice(format!("{field:08x}").as_bytes());
+        }
+        self.out.extend_from_slice(name.as_bytes());
+        self.out.push(0);
+        self.pad();
+        self.out.extend_from_slice(data);
+        self.pad();
+    }
+
+    fn pad(&mut self) {
+        while !self.out.len().is_multiple_of(4) {
+            self.out.push(0);
+        }
+    }
+}
+
+fn initramfs(config: &VmConfig, release: &str) -> io::Result<Vec<u8>> {
+    let mut cpio = Cpio {
+        out: Vec::new(),
+        inode: 0,
+    };
+    for dir in ["dev", "proc", "sys", "lib", "lib/modules"] {
+        cpio.entry(dir, 0o040_755, (0, 0), &[]);
+    }
+    cpio.entry("dev/console", 0o020_600, (5, 1), &[]);
+    cpio.entry("init", 0o100_755, (0, 0), &fs::read(&config.guest)?);
+    let mut order = String::new();
+    for path in module_files(release, &["failover", "net_failover", "virtio_net"])? {
+        let file = path
+            .file_name()
+            .map(|f| f.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let name = format!("{}.ko", file.split('.').next().unwrap_or("module"));
+        cpio.entry(
+            &format!("lib/modules/{name}"),
+            0o100_644,
+            (0, 0),
+            &decompress(&path)?,
+        );
+        order.push_str(&name);
+        order.push('\n');
+    }
+    cpio.entry("lib/modules/order", 0o100_644, (0, 0), order.as_bytes());
+    cpio.entry("TRAILER!!!", 0, (0, 0), &[]);
+    Ok(cpio.out)
+}
+
+fn qemu_args(config: &VmConfig, dir: &Path) -> Vec<String> {
+    let p = |name: &str| dir.join(name).to_string_lossy().into_owned();
+    let mac = GUEST_MAC.map(|b| format!("{b:02x}")).join(":");
+    let mut args: Vec<String> = [
+        "-machine",
+        "q35,accel=kvm",
+        "-cpu",
+        "host",
+        "-m",
+        "512",
+        "-smp",
+        "2",
+        "-nodefaults",
+        "-no-user-config",
+        "-display",
+        "none",
+        "-no-reboot",
+    ]
+    .iter()
+    .map(|s| (*s).to_owned())
+    .collect();
+    args.extend([
+        "-kernel".into(),
+        config.kernel.to_string_lossy().into_owned(),
+        "-initrd".into(),
+        p("initramfs"),
+        "-append".into(),
+        "console=ttyS0 quiet panic=-1 rdinit=/init".into(),
+        "-serial".into(),
+        format!("file:{}", p("console.log")),
+        "-netdev".into(),
+        format!(
+            "dgram,id=n0,local.type=unix,local.path={},remote.type=unix,remote.path={}",
+            p("g0"),
+            p("h0")
+        ),
+        "-device".into(),
+        format!("virtio-net-pci,netdev=n0,mac={mac},romfile="),
+        "-device".into(),
+        "virtio-serial-pci".into(),
+        "-chardev".into(),
+        format!("socket,id=c0,path={},server=on,wait=off", p("c")),
+        "-device".into(),
+        "virtserialport,chardev=c0,name=ctl".into(),
+    ]);
+    if config.user_net {
+        args.extend([
+            "-netdev".into(),
+            "user,id=u0,net=10.0.2.0/24".into(),
+            "-netdev".into(),
+            format!(
+                "dgram,id=n1,local.type=unix,local.path={},remote.type=unix,remote.path={}",
+                p("g1"),
+                p("h1")
+            ),
+            "-netdev".into(),
+            "hubport,id=p0,hubid=1,netdev=u0".into(),
+            "-netdev".into(),
+            "hubport,id=p1,hubid=1,netdev=n1".into(),
+        ]);
+    }
+    args
+}
+
+fn connect_retry(path: &Path, limit: Duration) -> io::Result<UnixStream> {
+    let start = Instant::now();
+    loop {
+        match UnixStream::connect(path) {
+            Ok(stream) => return Ok(stream),
+            Err(e) if start.elapsed() > limit => return Err(e),
+            Err(_) => thread::sleep(Duration::from_millis(5)),
+        }
+    }
+}
+
+impl Vm {
+    /// Boots the guest and waits until it answers.
+    ///
+    /// # Errors
+    ///
+    /// When QEMU or the guest fails to start.
+    pub fn boot(config: &VmConfig) -> io::Result<Self> {
+        let dir = config.dir.clone();
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir)?;
+        let release = kernel_release(&config.kernel)?;
+        fs::write(dir.join("initramfs"), initramfs(config, &release)?)?;
+        let frames = UnixDatagram::bind(dir.join("h0"))?;
+        let user = if config.user_net {
+            Some((UnixDatagram::bind(dir.join("h1"))?, dir.join("g1")))
+        } else {
+            None
+        };
+        let child = Command::new("qemu-system-x86_64")
+            .args(qemu_args(config, &dir))
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(fs::File::create(dir.join("qemu.log"))?)
+            .spawn()?;
+        let commands = connect_retry(&dir.join("c"), Duration::from_secs(10))?;
+        let reader = BufReader::new(commands.try_clone()?);
+        let (tx, replies) = channel();
+        thread::spawn(move || {
+            for line in reader.lines().map_while(Result::ok) {
+                if tx.send(line).is_err() {
+                    return;
+                }
+            }
+        });
+        let mut vm = Self {
+            child,
+            guest_frames: dir.join("g0"),
+            dir,
+            frames,
+            user,
+            commands,
+            replies,
+            pending: Vec::new(),
+            next_id: 0,
+        };
+        vm.wait_alive()?;
+        Ok(vm)
+    }
+
+    fn wait_alive(&mut self) -> io::Result<()> {
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(30) {
+            let id = self.command("ping");
+            let tick = Instant::now();
+            while tick.elapsed() < Duration::from_millis(200) {
+                if self.done(id).is_some() {
+                    return Ok(());
+                }
+                thread::sleep(Duration::from_millis(2));
+            }
+        }
+        let console = fs::read_to_string(self.dir.join("console.log")).unwrap_or_default();
+        Err(io::Error::other(format!(
+            "the guest never answered; console:\n{console}"
+        )))
+    }
+
+    /// Sends a command; gives its id.
+    pub fn command(&mut self, text: &str) -> u64 {
+        self.next_id += 1;
+        let line = format!("{} {text}\n", self.next_id);
+        let _ = self.commands.write_all(line.as_bytes());
+        self.next_id
+    }
+
+    fn drain(&mut self) {
+        while let Ok(line) = self.replies.try_recv() {
+            self.pending.push(line);
+        }
+    }
+
+    fn take(&mut self, id: u64, word: &str) -> Option<String> {
+        self.drain();
+        let head = format!("{id} {word}");
+        let at = self.pending.iter().position(|l| l.starts_with(&head))?;
+        Some(self.pending.remove(at)[head.len()..].trim().to_owned())
+    }
+
+    /// The command's `done` answer (its fields), once given.
+    pub fn done(&mut self, id: u64) -> Option<String> {
+        self.take(id, "done")
+    }
+
+    /// Whether the command answered `ready`.
+    pub fn ready(&mut self, id: u64) -> bool {
+        self.take(id, "ready").is_some()
+    }
+
+    /// Runs a command to its `done`, waiting up to `limit`.
+    pub fn run(&mut self, text: &str, limit: Duration) -> Option<String> {
+        let id = self.command(text);
+        let start = Instant::now();
+        while start.elapsed() < limit {
+            if let Some(answer) = self.done(id) {
+                return Some(answer);
+            }
+            thread::sleep(Duration::from_millis(1));
+        }
+        None
+    }
+
+    /// Sends a frame to the guest's network card.
+    pub fn send_frame(&self, frame: &[u8]) {
+        let _ = self.frames.send_to(frame, &self.guest_frames);
+    }
+
+    /// A frame from the guest, waiting up to `wait` (at least 1 µs).
+    #[must_use]
+    pub fn recv_frame(&self, wait: Duration) -> Option<Vec<u8>> {
+        let mut buffer = vec![0u8; 65536];
+        let _ = self
+            .frames
+            .set_read_timeout(Some(wait.max(Duration::from_micros(1))));
+        let n = self.frames.recv(&mut buffer).ok()?;
+        buffer.truncate(n);
+        Some(buffer)
+    }
+
+    /// Sends a frame to the user-mode network.
+    pub fn send_user_frame(&self, frame: &[u8]) {
+        if let Some((socket, peer)) = &self.user {
+            let _ = socket.send_to(frame, peer);
+        }
+    }
+
+    /// A frame from the user-mode network, if one is waiting.
+    #[must_use]
+    pub fn recv_user_frame(&self, wait: Duration) -> Option<Vec<u8>> {
+        let (socket, _) = self.user.as_ref()?;
+        let mut buffer = vec![0u8; 65536];
+        let _ = socket.set_read_timeout(Some(wait.max(Duration::from_micros(1))));
+        let n = socket.recv(&mut buffer).ok()?;
+        buffer.truncate(n);
+        Some(buffer)
+    }
+
+    /// Drops every frame the guest sent that nobody read.
+    pub fn flush_frames(&self) {
+        while self.recv_frame(Duration::from_micros(1)).is_some() {}
+    }
+}
+
+impl Drop for Vm {
+    fn drop(&mut self) {
+        // Our own child, by its handle: never a name match.
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        let _ = fs::remove_dir_all(&self.dir);
+    }
+}

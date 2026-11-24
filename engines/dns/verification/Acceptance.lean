@@ -5,6 +5,7 @@ import DnsEngineNames
 import DnsEngineReply
 import DnsEngineRetry
 import DnsEngineServer
+import DnsResponderNames
 
 /-! # DNS engine: the RFC acceptance test
 
@@ -813,7 +814,7 @@ private theorem sampleEng_udp_route :
     array_make1_idx0 samplePending1 (by decide)
   have hpt : slots.Slots.any (Pending.Insts.CoreMarkerCopy 1#usize 1#usize)
       (table.PortTaken.Insts.Fictionet_engine_dnsTableTestPending 1#usize 1#usize)
-      sampleEngWithLookup.lookups { handle := 1#u64, port := 5300#u16 } = ok false := by
+      sampleEngWithLookup.lookups { port := 5300#u16 } = ok false := by
     unfold slots.Slots.any slots.Slots.find
     apply bind_step (x := 1#usize)
     · unfold slots.Slots.find_from_loop
@@ -826,7 +827,8 @@ private theorem sampleEng_udp_route :
       apply bind_step (x := false)
       · unfold table.PortTaken.Insts.Fictionet_engine_dnsTableTestPending
           table.PortTaken.Insts.Fictionet_engine_dnsTableTestPending.test
-        simp [samplePending1, sampleLookup]
+          table.any table.any_loop
+        simp [samplePending1]
       · apply ite_step_f (by decide)
         apply bind_step h01
         unfold slots.Slots.find_from_loop
@@ -871,9 +873,9 @@ private theorem sampleEng_udp_route :
   unfold tick.Dns.udp_route
   apply bind_step hbu
   apply ite_step_t rfl
-  apply bind_step hrow0
   apply bind_step hpt
   apply ite_step_f (by decide)
+  apply bind_step hrow0
   apply bind_step (x := 1#usize)
   · unfold lookup.server_count; simp [samplePending1, sampleLookup]
   · unfold tick.Dns.udp_route_loop
@@ -1568,6 +1570,40 @@ private theorem sampleEngWithLookupSl_reply_route_udp :
     exact absurd hAskedNil (by decide))
   (pin := 8133600309435452484)
 
+/-! ## Section 6: The responder's names, QTYPE selection and reply limit (`DnsResponderNames`) -/
+
+#rfc_acceptance DnsResponderNames.strictly_below_rfc
+  (witness := ⟨wwwExSl, exLowerSl, 0#usize, 0#usize, wwwExN, exLowerN, [], [],
+    wwwExN_valid, exLowerN_valid, by decide, by decide, trivial⟩)
+  (mutant responder.names.strictly_below := fun _ _ _ _ => ok true)
+  (refutes := by
+    intro h
+    obtain ⟨r, hr, hiff⟩ := h exLowerSl exLowerSl 0#usize 0#usize exLowerN exLowerN [] []
+      exLowerN_valid exLowerN_valid (by decide) (by decide)
+    rw [ok.injEq] at hr; subst hr
+    exact (hiff.mp rfl).2 (by unfold Dns.Name.Equiv; decide))
+  (pin := 6912989826278966681)
+
+#rfc_acceptance DnsResponderNames.selects_rfc
+  (witness := ⟨1#u16, 1#u16, trivial⟩)
+  (mutant responder.resolve.selects := fun _ _ => ok true)
+  (refutes := by
+    intro h
+    obtain ⟨r, hr, hiff⟩ := h 1#u16 28#u16
+    rw [ok.injEq] at hr; subst hr
+    exact absurd (hiff.mp rfl) (by decide))
+  (pin := 9725743938885012502)
+
+#rfc_acceptance DnsResponderNames.limit_rfc
+  (witness := ⟨.Tcp, ⟨false, 0#u16, 0#u16, 0#u16, 0#usize, none, 0#usize, none, false⟩, trivial⟩)
+  (mutant responder.write.limit := fun _ _ => ok 512#usize)
+  (refutes := by
+    intro h
+    obtain ⟨l, hl, hv⟩ := h .Tcp ⟨false, 0#u16, 0#u16, 0#u16, 0#usize, none, 0#usize, none, false⟩
+    rw [ok.injEq] at hl; subst hl
+    exact absurd hv (by decide))
+  (pin := 2830493093424415584)
+
 /-! ## Coverage (`DnsProtoSpec` and `DnsResolver`) -/
 
 #rfc_coverage (spec := DnsProtoSpec, DnsResolver)
@@ -1682,7 +1718,7 @@ private theorem sampleEngWithLookupSl_reply_route_udp :
   Dns.PureForwarder => not covered
   Dns.QueryAddressing => not covered
   Dns.QuerySenderRules => not covered
-  Dns.QuestionSelectsType => not covered
+  Dns.QuestionSelectsType => DnsResponderNames.selects_rfc
   Dns.RDataOnLoad => not covered
   Dns.RDataTransparent => not covered
   Dns.RRSetTtl => not covered

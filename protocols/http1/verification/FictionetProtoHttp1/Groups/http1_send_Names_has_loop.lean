@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_lines_Row
 public import FictionetProtoHttp1.Groups.http1_head_Section
 public import FictionetProtoHttp1.Groups.http1_send_Names
-public import FictionetProtoHttp1.Groups.http1_send_Options
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetProtoHttp1.Groups.http1_send_entry
 public import FictionetProtoHttp1.Groups.http1_send_name_hash
@@ -37,8 +36,7 @@ namespace fictionet_proto_http1
 def http1.send.Names.has_loop
   {LINES : Std.Usize} (a : Array Std.U32 LINES) (s : Slice Std.U8)
   (s1 : Slice http1.lines.Row) (i : Std.Usize) (s2 : http1.head.Section)
-  (b : Bool) (o : http1.send.Options) («name» : Slice Std.U8)
-  (next : Std.Usize) (found : Bool) :
+  («name» : Slice Std.U8) (next : Std.Usize) (found : Bool) :
   Result Bool
   := do
   if (next != 0#usize) && (¬ found)
@@ -46,18 +44,11 @@ def http1.send.Names.has_loop
     let i1 ← lift (core.num.Usize.wrapping_sub next 1#usize)
     let s3 ←
       http1.send.Headers.name
-        {
-          bytes := s,
-          rows := s1,
-          count := i,
-          «section» := s2,
-          options_valid := b,
-          options := o
-        } i1
+        { bytes := s, rows := s1, count := i, «section» := s2 } i1
     let found1 ← http1.send.same s3 «name»
     let s4 ← lift (Array.to_slice a)
     let next1 ← http1.send.entry s4 i1
-    http1.send.Names.has_loop a s s1 i s2 b o «name» next1 found1
+    http1.send.Names.has_loop a s s1 i s2 «name» next1 found1
   else ok found
 partial_fixpoint
 
@@ -78,7 +69,7 @@ def http1.send.Names.has
       let s ← lift (Array.to_slice self.buckets)
       let next ← http1.send.entry s bucket
       http1.send.Names.has_loop self.chain h.bytes h.rows h.count h.section
-        h.options_valid h.options «name» next false
+        «name» next false
   else let i ← http1.send.Headers.count_of h «name»
        ok (i != 0#usize)
 
@@ -88,10 +79,9 @@ def http1.send.Names.has
 def http1.send.repeats_across_loop
   {K : Type _} {L : Std.Usize} (KnowledgeInst : http1.send.Knowledge K) 
   (k : K) (s : Slice Std.U8) (s1 : Slice http1.lines.Row) (i : Std.Usize)
-  (s2 : http1.head.Section) (b : Bool) (o : http1.send.Options)
-  (head_names : http1.send.Names L) (s3 : Slice Std.U8)
-  (s4 : Slice http1.lines.Row) (i1 : Std.Usize) (s5 : http1.head.Section)
-  (b1 : Bool) (o1 : http1.send.Options) (trailer_names : http1.send.Names L)
+  (s2 : http1.head.Section) (head_names : http1.send.Names L)
+  (s3 : Slice Std.U8) (s4 : Slice http1.lines.Row) (i1 : Std.Usize)
+  (s5 : http1.head.Section) (trailer_names : http1.send.Names L)
   (i2 : Std.Usize) (valid : Bool) :
   Result Bool
   := do
@@ -99,64 +89,43 @@ def http1.send.repeats_across_loop
   then
     let n ←
       http1.send.Headers.name
-        {
-          bytes := s3,
-          rows := s4,
-          count := i1,
-          «section» := s5,
-          options_valid := b1,
-          options := o1
-        } i2
-    let b2 ←
+        { bytes := s3, rows := s4, count := i1, «section» := s5 } i2
+    let b ←
       http1.send.Names.impl.repeated trailer_names
-        {
-          bytes := s3,
-          rows := s4,
-          count := i1,
-          «section» := s5,
-          options_valid := b1,
-          options := o1
-        } i2
+        { bytes := s3, rows := s4, count := i1, «section» := s5 } i2
     let valid1 ←
-      if b2
+      if b
       then
         do
-        let b3 ← http1.send.list_based KnowledgeInst k n
+        let b1 ← http1.send.list_based KnowledgeInst k n
         let s6 ←
           lift (Array.to_slice
             (Array.make 10#usize [
               83#u8, 101#u8, 116#u8, 45#u8, 67#u8, 111#u8, 111#u8, 107#u8,
               105#u8, 101#u8
               ]))
-        let b4 ← http1.send.same n s6
-        ok (b3 || b4)
+        let b2 ← http1.send.same n s6
+        ok (b1 || b2)
       else
         do
-        let b3 ←
+        let b1 ←
           http1.send.Names.has head_names
-            {
-              bytes := s,
-              rows := s1,
-              count := i,
-              «section» := s2,
-              options_valid := b,
-              options := o
-            } n
-        if b3
+            { bytes := s, rows := s1, count := i, «section» := s2 } n
+        if b1
         then
-          let b4 ← http1.send.list_based KnowledgeInst k n
+          let b2 ← http1.send.list_based KnowledgeInst k n
           let s6 ←
             lift (Array.to_slice
               (Array.make 10#usize [
                 83#u8, 101#u8, 116#u8, 45#u8, 67#u8, 111#u8, 111#u8, 107#u8,
                 105#u8, 101#u8
                 ]))
-          let b5 ← http1.send.same n s6
-          ok (b4 || b5)
+          let b3 ← http1.send.same n s6
+          ok (b2 || b3)
         else ok valid
     let i3 ← i2 + 1#usize
-    http1.send.repeats_across_loop KnowledgeInst k s s1 i s2 b o head_names s3
-      s4 i1 s5 b1 o1 trailer_names i3 valid1
+    http1.send.repeats_across_loop KnowledgeInst k s s1 i s2 head_names s3 s4
+      i1 s5 trailer_names i3 valid1
   else ok valid
 partial_fixpoint
 
@@ -170,8 +139,7 @@ def http1.send.repeats_across
   Result Bool
   := do
   http1.send.repeats_across_loop KnowledgeInst k head.bytes head.rows
-    head.count head.section head.options_valid head.options head_names
-    trailers.bytes trailers.rows trailers.count trailers.section
-    trailers.options_valid trailers.options trailer_names 0#usize true
+    head.count head.section head_names trailers.bytes trailers.rows
+    trailers.count trailers.section trailer_names 0#usize true
 
 end fictionet_proto_http1

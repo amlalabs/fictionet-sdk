@@ -70,7 +70,7 @@ are refused, with "error: connection closing", exactly when `afterCommand`
 answers `none` (a SEND or CLOSE after CLOSE), and ABORT never. The row's
 side of writing is its FIN: none queued is `Writing.open`, queued or sent
 is `Writing.finished` (CLOSE was called). -/
-theorem calls_sockets {B : Type} (c : conn.Conn B) (n : Nat)
+theorem calls_sockets {B E : Type} (c : conn.Conn B E) (n : Nat)
     (held : c.state ≠ conn.State.Closed ∧ c.state ≠ conn.State.Listen)
     (afterFin : c.state = conn.State.FinWait1 ∨ c.state = conn.State.FinWait2 ∨
       c.state = conn.State.Closing ∨ c.state = conn.State.LastAck ∨
@@ -119,7 +119,7 @@ local notation "RFCERR " e:max =>
 
 /-- The refusals of SEND: closing on a live connection, does-not-exist with
 none, remote-socket-unspecified while listening. -/
-theorem send_refusals {B : Type} (c : conn.Conn B) (e : user.CallError)
+theorem send_refusals {B E : Type} (c : conn.Conn B E) (e : user.CallError)
     (h : user.Conn.send_refusal c = ok (some e))
     (afterFin : c.state = conn.State.FinWait1 ∨ c.state = conn.State.FinWait2 ∨
       c.state = conn.State.Closing ∨ c.state = conn.State.LastAck ∨
@@ -132,7 +132,7 @@ theorem send_refusals {B : Type} (c : conn.Conn B) (e : user.CallError)
   · simp_all [user.Conn.send_refusal]
   · simp_all [user.Conn.send_refusal]
 
-theorem close_refusals {B : Type} (c : conn.Conn B) (e : user.CallError)
+theorem close_refusals {B E : Type} (c : conn.Conn B E) (e : user.CallError)
     (h : user.Conn.close_refusal c = ok (some e))
     (afterFin : c.state = conn.State.FinWait1 ∨ c.state = conn.State.FinWait2 ∨
       c.state = conn.State.Closing ∨ c.state = conn.State.LastAck ∨
@@ -144,12 +144,12 @@ theorem close_refusals {B : Type} (c : conn.Conn B) (e : user.CallError)
   · simp_all [user.Conn.close_refusal]
   · simp_all [user.Conn.close_refusal]
 
-theorem abort_refusals {B : Type} (c : conn.Conn B) (e : user.CallError)
+theorem abort_refusals {B E : Type} (c : conn.Conn B E) (e : user.CallError)
     (h : user.Conn.abort_refusal c = ok (some e)) :
     e = .ConnectionDoesNotExist ∧ c.state = conn.State.Closed := by
   cases hs : c.state <;> simp_all [user.Conn.abort_refusal]
 
-theorem open_passive_refusals {B : Type} (c : conn.Conn B) (e : user.CallError)
+theorem open_passive_refusals {B E : Type} (c : conn.Conn B E) (e : user.CallError)
     (h : user.Conn.open_passive_refusal c = ok (some e)) :
     (e = .RemoteSocketUnspecified ∧ c.state = conn.State.Listen) ∨
     (e = .ConnectionAlreadyExists ∧ c.state ≠ conn.State.Closed ∧ c.state ≠ conn.State.Listen) := by
@@ -158,7 +158,7 @@ theorem open_passive_refusals {B : Type} (c : conn.Conn B) (e : user.CallError)
 /-- RFC 9293 section 3.10 as `rfc/tcp` states it (`RefusedOk`): every
 refusal of SEND, CLOSE, ABORT and a passive OPEN is one the RFC allows,
 given an endpoint log the row reads as (see the module's notes). -/
-theorem calls_rfc {B M : Type} (c : conn.Conn B) (net : TcpProtoSpec.Network)
+theorem calls_rfc {B E M : Type} (c : conn.Conn B E) (net : TcpProtoSpec.Network)
     (a : TcpProtoSpec.Agreed) (tr : List (TcpProtoSpec.Entry M)) (t : Nat)
     (prior : TcpProtoSpec.RefusedOk net a tr)
     (closedR : c.state = conn.State.Closed → ¬ LIVE a tr)
@@ -214,7 +214,7 @@ theorem calls_rfc {B M : Type} (c : conn.Conn B) (net : TcpProtoSpec.Network)
 
 /-- RFC 9293 section 3.9.1.4 and 3.10.2 as `rfc/tcp` states them
 (`SendAfterCloseOk`): a SEND the row takes comes after no CLOSE. -/
-theorem send_after_close_rfc {B M : Type} (c : conn.Conn B)
+theorem send_after_close_rfc {B E M : Type} (c : conn.Conn B E)
     (tr : List (TcpProtoSpec.Entry M)) (t : Nat) (data : TcpProtoSpec.Bytes)
     (prior : TcpProtoSpec.SendAfterCloseOk tr)
     (closeR : List.any tr TcpProtoSpec.Entry.closeCall = true → c.send.fin ≠ conn.Fin.None) :
@@ -268,7 +268,7 @@ theorem invalid_remote_eq (n : fictionet_proto_tcp.segment.Network) :
 
 /-- The refusals of an active OPEN to a specified remote whose MUST-46 test
 answers `g`. -/
-theorem open_active_refusals {B : Type} (c : conn.Conn B) (ends : conn.Ends) (e : user.CallError)
+theorem open_active_refusals {B E : Type} (c : conn.Conn B E) (ends : conn.Ends) (e : user.CallError)
     (g : Bool) (hu : user.unspecified_remote ends.network = ok false)
     (hg : user.invalid_remote ends.network = ok g) (port : ends.remote_port ≠ 0#u16)
     (h : user.Conn.open_active_refusal c ends = ok (some e)) :
@@ -276,7 +276,7 @@ theorem open_active_refusals {B : Type} (c : conn.Conn B) (ends : conn.Ends) (e 
     (e = .InvalidRemote ∧ g = true) := by
   cases g <;> cases hs : c.state <;> simp_all [user.Conn.open_active_refusal]
 
-theorem open_active_rejects {B : Type} (c : conn.Conn B) (ends : conn.Ends)
+theorem open_active_rejects {B E : Type} (c : conn.Conn B E) (ends : conn.Ends)
     (hu : user.unspecified_remote ends.network = ok false)
     (hg : user.invalid_remote ends.network = ok true) (port : ends.remote_port ≠ 0#u16)
     (hs : c.state = conn.State.Closed ∨ c.state = conn.State.Listen) :
@@ -290,7 +290,7 @@ live connection not listening, and MUST-46's rejection where the remote is
 a multicast or limited broadcast address (`Network.remoteGroup`); and it
 is refused so wherever the remote is one ("MUST reject"). The log's
 network is the OPEN's addresses. -/
-theorem open_active_rfc {B M : Type} (c : conn.Conn B) (net : TcpProtoSpec.Network)
+theorem open_active_rfc {B E M : Type} (c : conn.Conn B E) (net : TcpProtoSpec.Network)
     (a : TcpProtoSpec.Agreed) (tr : List (TcpProtoSpec.Entry M)) (t : Nat)
     (localAddress : Option AddressesRoutes.Address)
     (ends : conn.Ends)

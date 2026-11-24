@@ -1,0 +1,239 @@
+//! TCP host boundary types shared between `layers/tcp` and the framework
+//! (`core/verification/rfc-form`).
+//!
+//! Pure data definitions with no protocol rules: local connection names,
+//! RFC 9293 section 3.10 call errors, asynchronous upward reports, RFC 9293
+//! section 3.3.2 connection states, passive listener address bindings,
+//! per-connection settings, and the unified host call/answer boundary
+//! (`TcpHostCall` / `TcpHostAnswer`).
+
+use fictionet_core::Address;
+
+/// A local connection name (RFC 9293 section 3.9.1.1): the table slot and
+/// monotonic OPEN generation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TcpName {
+    /// The row's index in the connection table.
+    pub row: usize,
+    /// The row's OPEN generation when the connection was named.
+    pub generation: u64,
+}
+
+/// Why a TCP host call was refused and not serviced (RFC 9293 section 3.10).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TcpError {
+    /// "error: connection does not exist" (sections 3.10.2 to 3.10.6).
+    ConnectionDoesNotExist,
+    /// "error: connection closing" (sections 3.10.2, 3.10.3, 3.10.4).
+    ConnectionClosing,
+    /// "error: connection already exists" (section 3.10.1).
+    ConnectionAlreadyExists,
+    /// "error: remote socket unspecified" (sections 3.10.1, 3.10.2).
+    RemoteSocketUnspecified,
+    /// Active OPEN to an invalid remote IP address (section 3.9.1.1, MUST-46).
+    InvalidRemote,
+    /// "error: insufficient resources" (sections 3.10.1, 3.10.2, 3.10.3).
+    InsufficientResources,
+    /// Passive OPEN conflicted with an existing listener (section 3.9.1.1, MUST-42).
+    PortInUse,
+}
+
+/// What TCP tells the application asynchronously (RFC 9293 sections 3.6,
+/// 3.8.3, 3.8.5, 3.9.1.8, 3.10.4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TcpReport {
+    /// Normal close (FIN handshake or TIME-WAIT completion; MUST-12).
+    ClosedNormally,
+    /// Aborted (peer RST or timeout; MUST-12).
+    Aborted,
+    /// "error: closing" for queued SENDs on CLOSE in SYN-SENT (§3.10.4).
+    Closing,
+    /// Soft ICMP error arrived (MUST-47).
+    Icmp {
+        /// `ICMPv6` when true, IPv4 ICMP when false.
+        ipv6: bool,
+        /// ICMP Type.
+        kind: u8,
+        /// ICMP Code.
+        code: u8,
+    },
+    /// Excessive retransmissions reached R1 (MUST-20, MUST-47).
+    ExcessiveRetransmission,
+    /// Urgent pointer arrived or advanced (MUST-32, MUST-33).
+    Urgent {
+        /// Octets of urgent data remaining to be read.
+        remaining: u64,
+    },
+}
+
+/// An asynchronous report tagged with the connection's local name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TcpRowReport {
+    /// The connection's local name.
+    pub name: TcpName,
+    /// The asynchronous report.
+    pub report: TcpReport,
+}
+
+/// The non-CLOSED connection states of RFC 9293 section 3.3.2, answered by
+/// STATUS (section 3.10.6; CLOSED answers `TcpError::ConnectionDoesNotExist`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TcpState {
+    /// Waiting for a connection request.
+    Listen,
+    /// Active connection request sent.
+    SynSent,
+    /// Connection request received and answered.
+    SynReceived,
+    /// Open connection.
+    Established,
+    /// Closed locally; FIN not yet acknowledged.
+    FinWait1,
+    /// Closed locally; FIN acknowledged.
+    FinWait2,
+    /// Closed by the peer.
+    CloseWait,
+    /// Closed by both ends at once.
+    Closing,
+    /// Closed by the peer, then locally.
+    LastAck,
+    /// Waiting out old segments (2 MSL).
+    TimeWait,
+}
+
+/// The local address a passive OPEN listens on (RFC 9293 section 3.9.1.1,
+/// MUST-43).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TcpBound {
+    /// Every local address.
+    Any,
+    /// This IPv4 address alone.
+    V4(u32),
+    /// This IPv6 address alone.
+    V6(u128),
+}
+
+/// Per-connection IP TTL / Hop Limit setting (RFC 9293 section 3.9.2, MUST-49).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TcpHopLimit {
+    /// Use the IP layer's default hop limit.
+    Default,
+    /// Use this explicit hop limit (zero is ignored per RFC 1122 section 3.2.1.7).
+    Set(u8),
+}
+
+/// A per-connection setting applied through [`TcpHostCall::Set`] or
+/// [`crate::Calls::set`].
+///
+/// Covers RFC 9293 MUST-17, MUST-20, MUST-21, MUST-24, MUST-27, MUST-48,
+/// MUST-49, SHLD-20, RFC 7323, RFC 3168, RFC 5961, and RFC 9438.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TcpSetting {
+    /// Enable or disable Nagle's algorithm (MUST-17).
+    Nagle(bool),
+    /// Set the data retransmission threshold R2 in milliseconds (`u64::MAX` for infinity; MUST-21).
+    R2Ms(u64),
+    /// Set the R1 retransmission threshold in milliseconds (MUST-20).
+    R1Ms(u64),
+    /// Set the user timeout in milliseconds (`u64::MAX` for none; section 3.9.1.1).
+    UserTimeoutMs(u64),
+    /// Set the keep-alive interval in milliseconds (`u64::MAX` for off; MUST-24, MUST-27).
+    KeepAliveMs(u64),
+    /// Enable or disable asynchronous `ERROR_REPORT` upcalls (SHLD-20).
+    Reports(bool),
+    /// Set the per-connection Diffserv / TOS octet (MUST-48).
+    Tos(u8),
+    /// Set the per-connection IP TTL / Hop Limit (MUST-49).
+    HopLimit(TcpHopLimit),
+    /// Enable or disable offering RFC 7323 Timestamps in the handshake.
+    Timestamps(bool),
+    /// Enable or disable RFC 3168 ECN negotiation.
+    Ecn(bool),
+    /// Set the delayed-ACK interval in milliseconds (clamped to at most 200 ms).
+    AckDelayMs(u64),
+    /// Select RFC 9438 CUBIC (`true`) or RFC 5681 Reno (`false`).
+    Cubic(bool),
+    /// Set the RFC 5961 section 7 per-second challenge-ACK rate limit.
+    ChallengeAckLimit(u32),
+}
+
+/// A call of the application on a TCP host (RFC 9293 sections 3.9.1.1 to
+/// 3.9.1.6 and per-connection settings).
+///
+/// Octets for [`TcpHostCall::Send`] are passed alongside in the caller's input
+/// slice; octets for [`TcpHostCall::Receive`] are written into the caller's
+/// output slice.
+#[derive(Clone, Copy, Debug)]
+pub enum TcpHostCall {
+    /// Active OPEN on slot `row` (RFC 9293 section 3.10.1).
+    OpenActive {
+        /// Connection table row index.
+        row: usize,
+        /// Local IP address.
+        local_address: Address,
+        /// Local port.
+        local_port: u16,
+        /// Remote IP address.
+        remote_address: Address,
+        /// Remote port.
+        remote_port: u16,
+    },
+    /// Passive OPEN on slot `row` (RFC 9293 section 3.10.1).
+    OpenPassive {
+        /// Connection table row index.
+        row: usize,
+        /// Local port.
+        local_port: u16,
+        /// Local address binding.
+        bound: TcpBound,
+    },
+    /// SEND the caller's input slice on `name` (RFC 9293 section 3.10.2).
+    Send {
+        /// Local connection name.
+        name: TcpName,
+        /// URGENT flag (RFC 9293 section 3.8.5).
+        urgent: bool,
+    },
+    /// RECEIVE into the caller's output slice on `name` (RFC 9293 section 3.10.3).
+    Receive {
+        /// Local connection name.
+        name: TcpName,
+    },
+    /// CLOSE on `name` (RFC 9293 section 3.10.4).
+    Close {
+        /// Local connection name.
+        name: TcpName,
+    },
+    /// ABORT on `name` (RFC 9293 section 3.10.5).
+    Abort {
+        /// Local connection name.
+        name: TcpName,
+    },
+    /// STATUS on `name` (RFC 9293 section 3.10.6).
+    Status {
+        /// Local connection name.
+        name: TcpName,
+    },
+    /// Apply a per-connection setting on `name`.
+    Set {
+        /// Local connection name.
+        name: TcpName,
+        /// Setting to apply.
+        setting: TcpSetting,
+    },
+}
+
+/// What a TCP host answers a [`TcpHostCall`] with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TcpHostAnswer {
+    /// OPEN succeeded and returned the local connection name.
+    Named(TcpName),
+    /// SEND, CLOSE, ABORT, or SET was taken.
+    Taken,
+    /// RECEIVE copied this many octets into the start of the caller's slice.
+    Received(usize),
+    /// STATUS of a live connection.
+    Status(TcpState),
+    /// Call was refused and not serviced (RFC 9293 section 3.10).
+    Refused(TcpError),
+}
