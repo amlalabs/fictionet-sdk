@@ -4,7 +4,8 @@ public import Aeneas
 public import FictionetEngineDhcp.Groups.Phase
 public import FictionetEngineDhcp.Groups.Entropy
 public import FictionetEngineDhcp.Groups.Kind
-public import FictionetEngineDhcp.Groups.Client
+public import FictionetEngineDhcp.Groups.Memory
+public import FictionetEngineDhcp.Groups.Arenas
 public import FictionetEngineDhcp.Groups.Client_elapsed
 public import FictionetEngineDhcp.Groups.Client_schedule_retry
 public import FictionetEngineDhcp.Groups.Client_clear_offers_loop
@@ -27,12 +28,17 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::reboot_address]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::reboot_address]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.reboot_address
-  {B : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (self : Client B OFFERS OUT) :
+  {B : Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults :
+  Type _} {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} {OFFERS :
+  Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) :
   Result (Option Std.U32)
   := do
   match self.phase with
@@ -51,30 +57,36 @@ def Client.reboot_address
   | Phase.Informed => ok none
   | Phase.Stopped => ok none
 
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::start]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::start]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.start
-  {B : Type _} {E : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (EntropyInst : Entropy E)
-  (self : Client B OFFERS OUT) (entropy : E) :
-  Result (Client B OFFERS OUT)
+  {B : Type _} {M : Type _} {E : Type _} {Clause2_Values : Type _}
+  {Clause2_Defaults : Type _} {Clause2_Vendors : Type _} {Clause2_Scratch :
+  Type _} {OFFERS : Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst
+  : core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch) (EntropyInst : Entropy E)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) (entropy : E) :
+  Result (Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+    Clause2_Scratch OFFERS OUT)
   := do
   let self1 ←
     Client.clear_offers coreconvertAsRefBSliceU8Inst corecloneCloneInst
-      { self with started_at := self.now }
+      MemoryInst { self with started_at := self.now }
   let self2 ←
     Client.new_transaction coreconvertAsRefBSliceU8Inst corecloneCloneInst
-      EntropyInst { self1 with choose_at := none } entropy
+      MemoryInst EntropyInst { self1 with choose_at := none } entropy
   let o ←
-    Client.reboot_address coreconvertAsRefBSliceU8Inst corecloneCloneInst self2
+    Client.reboot_address coreconvertAsRefBSliceU8Inst corecloneCloneInst
+      MemoryInst self2
   let self3 ←
     match o with
     | none =>
       do
       let i ←
         Client.known_or_broadcast coreconvertAsRefBSliceU8Inst
-          corecloneCloneInst
+          corecloneCloneInst MemoryInst
           {
             self2
               with
@@ -82,7 +94,7 @@ def Client.start
               discover_secs := 0#u16,
               remembered := none
           }
-      Client.emit coreconvertAsRefBSliceU8Inst corecloneCloneInst
+      Client.emit coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
         {
           self2
             with
@@ -92,9 +104,9 @@ def Client.start
             remembered := none
         } Kind.Discover
     | some address =>
-      Client.emit coreconvertAsRefBSliceU8Inst corecloneCloneInst
+      Client.emit coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
         { self2 with phase := Phase.Rebooting } (Kind.Reboot address)
   Client.schedule_retry coreconvertAsRefBSliceU8Inst corecloneCloneInst
-    EntropyInst self3 entropy
+    MemoryInst EntropyInst self3 entropy
 
 end fictionet_engine_dhcp

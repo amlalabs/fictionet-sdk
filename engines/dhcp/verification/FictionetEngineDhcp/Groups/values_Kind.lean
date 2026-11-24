@@ -4,9 +4,12 @@ public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_Index
 public import FictionetProtoDhcp.Groups.dhcp_Located
 public import FictionetEngineDhcp.Groups.Received
-public import FictionetEngineDhcp.Groups.Client
-public import FictionetEngineDhcp.Groups.values_configuration_code
+public import FictionetEngineDhcp.Groups.Memory
+public import FictionetEngineDhcp.Groups.Arenas
 public import FictionetEngineDhcp.Groups.values_be16
+public import FictionetEngineDhcp.Groups.values_configuration_code
+public import FictionetEngineDhcp.Groups.values_plateau_loop
+public import FictionetEngineDhcp.Groups.values_routes_loop
 public import FictionetEngineDhcp.Groups.values_host_char
 public import FictionetEngineDhcp.Groups.values_netbios_loop
 public import FictionetEngineDhcp.Groups.values_ascii_loop
@@ -301,19 +304,26 @@ def parameter_in
     else ok (false, scratch)
   else ok (false, scratch)
 
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::parameter]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::parameter]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.parameter
-  {B : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (self : Client B OFFERS OUT)
-  (message : Received B) (code : Std.U8) :
-  Result (Bool × (Client B OFFERS OUT))
+  {B : Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults :
+  Type _} {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} {OFFERS :
+  Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) (message : Received B) (code : Std.U8) :
+  Result (Bool × (Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+    Clause2_Scratch OFFERS OUT))
   := do
-  let (s, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut self.scratch)
+  let (s, as_mut_back) ←
+    MemoryInst.coreconvertAsMutSelf_ScratchSliceU8Inst.as_mut
+      self.arenas.scratch
   let (b, s1) ←
     parameter_in coreconvertAsRefBSliceU8Inst self.index s message code
-  let v := deref_mut_back s1
-  ok (b, { self with scratch := v })
+  let t := as_mut_back s1
+  ok (b, { self with arenas := { self.arenas with scratch := t } })
 
 end fictionet_engine_dhcp
