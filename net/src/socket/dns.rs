@@ -61,12 +61,14 @@ pub const DNS_PORT: u16 = 53;
 /// Maximum concurrent lookups tracked inside the DNS engine.
 const MAX_LOOKUPS: usize = 4;
 
-/// Maximum work units / in-flight transmissions per lookup.
-const MAX_ATTEMPTS: usize = 3;
+/// Maximum work units / in-flight transmissions per lookup: one per
+/// configured server, so every server is asked once before any is asked
+/// again (RFC 1035 section 7.2).
+const MAX_ATTEMPTS: usize = DNS_MAX_SERVER_COUNT;
 
 /// Engine table size for connections and queued outputs:
-/// `MAX_LOOKUPS * (2 * MAX_ATTEMPTS + 1) = 28 <= 30`.
-const MAX_RETAINED: usize = 30;
+/// `MAX_LOOKUPS * (2 * MAX_ATTEMPTS + 1) = 36`.
+const MAX_RETAINED: usize = MAX_LOOKUPS * (2 * MAX_ATTEMPTS + 1);
 
 /// Maximum local source addresses passed to the DNS engine.
 const MAX_SOURCES: usize = IFACE_MAX_ADDR_COUNT;
@@ -425,10 +427,9 @@ impl DnsRuntime {
             if !matches!(engine.wake(), Some(w) if w <= engine.now()) {
                 break;
             }
-            let draw = cx.rand_u32();
-            let id = (draw & 0xffff) as u16;
-            // RFC 5452 section 9.2: ephemeral ports in 1024..=65535.
-            let port = 1024u16.wrapping_add(((draw >> 16) as u16) % 64512u16);
+            let Some((id, port)) = free_draw(sockets, cx) else {
+                break;
+            };
             let _ = engine.step(EngineInput::Entropy { id, port });
             let _ = engine.step(EngineInput::Tick { elapsed_ms: 0 });
             if !drained_any
@@ -526,6 +527,35 @@ fn dns_sockets<'s, 'a>(
             Some(SetSocket::Dns(sock)) => Some(sock),
             _ => None,
         })
+}
+
+/// The most draws [`free_draw`] makes before it gives up.
+const DRAWS_MAX: usize = 64;
+
+/// A query ID and a source port from the interface's DNS keystream, the
+/// port one no UDP socket of the set is bound to: a reply to a port a UDP
+/// socket holds goes to that socket, never to the DNS query (RFC 5452
+/// section 9.2: ports "from the range of available ports"). Ports a socket
+/// holds are drawn again, which keeps the free ports equally likely. None
+/// when no free port came up.
+fn free_draw(sockets: &[SocketStorage<'_>], cx: &mut Context) -> Option<(u16, u16)> {
+    let mut tries = 0;
+    while tries < DRAWS_MAX {
+        tries += 1;
+        let (id, port) = cx.dns_draw()?;
+        if !udp_bound(sockets, port) {
+            return Some((id, port));
+        }
+    }
+    None
+}
+
+/// Whether a UDP socket of the set is bound to `port`.
+fn udp_bound(sockets: &[SocketStorage<'_>], port: u16) -> bool {
+    sockets.iter().any(|slot| match &slot.socket {
+        Some(SetSocket::Udp(sock)) => sock.endpoint().port == port,
+        _ => false,
+    })
 }
 
 /// The socket slot and query slot of the pending query whose lookup has
@@ -862,7 +892,12 @@ struct PendingQuery {
     engine_handle: Option<u64>,
     name: EngineName,
     qtype: DnsQueryType,
-    deadline_ms: u64,
+    /// How long the query may take, from the first poll that sees it.
+    budget_ms: u64,
+    /// When it fails: set by the first poll that sees it, from that poll's
+    /// time, so a query started while the stack was idle has its whole
+    /// budget.
+    deadline_ms: Option<u64>,
     servers: [EngineEndpoint; DNS_MAX_SERVER_COUNT],
     server_count: usize,
     ports: [u16; MAX_ATTEMPTS],
@@ -881,6 +916,21 @@ impl fmt::Debug for PendingQuery {
 }
 
 impl PendingQuery {
+    /// Starts the query's clock at `now_ms` unless it runs already.
+    const fn start_clock(&mut self, now_ms: u64) {
+        if self.deadline_ms.is_none() {
+            self.deadline_ms = Some(now_ms.saturating_add(self.budget_ms));
+        }
+    }
+
+    /// When the query fails; never before its clock starts.
+    const fn deadline(&self) -> u64 {
+        match self.deadline_ms {
+            Some(at) => at,
+            None => u64::MAX,
+        }
+    }
+
     const fn record_attempt(&mut self, port: u16) {
         if self.sent_count < MAX_ATTEMPTS {
             self.ports[self.sent_count] = port;
@@ -1022,7 +1072,7 @@ impl<'a> Socket<'a> {
     /// - [`StartQueryError::NoFreeSlot`] when all query slots are occupied.
     pub fn start_query_raw(
         &mut self,
-        cx: &mut Context,
+        _cx: &mut Context,
         raw_name: &[u8],
         query_type: DnsQueryType,
     ) -> Result<QueryHandle, StartQueryError> {
@@ -1040,19 +1090,7 @@ impl<'a> Socket<'a> {
             return Err(StartQueryError::NoFreeSlot);
         };
 
-        let mut servers = [EngineEndpoint::ZERO; DNS_MAX_SERVER_COUNT];
-        let mut server_count = 0;
-        let mut i = 0;
-        while i < self.server_count {
-            let addr = self.servers[i];
-            if !addr.is_unspecified() {
-                servers[server_count] = engine_endpoint(addr, DNS_PORT);
-                server_count += 1;
-            }
-            i += 1;
-        }
-
-        let now_ms = cx.now_ms();
+        let (servers, server_count) = self.query_servers();
         let budget = if server_count == 0 {
             TIMEOUT_PER_SERVER_MS
         } else {
@@ -1069,7 +1107,8 @@ impl<'a> Socket<'a> {
                 engine_handle: None,
                 name,
                 qtype: query_type,
-                deadline_ms: now_ms.saturating_add(budget),
+                budget_ms: budget,
+                deadline_ms: None,
                 servers,
                 server_count,
                 ports: [0; MAX_ATTEMPTS],
@@ -1198,6 +1237,25 @@ impl<'a> Socket<'a> {
         self.started = self.has_pending_queries();
     }
 
+    /// The configured servers a query asks, each once and in order: the
+    /// unspecified address and a repeat of an earlier server are left out.
+    fn query_servers(&self) -> ([EngineEndpoint; DNS_MAX_SERVER_COUNT], usize) {
+        let mut servers = [EngineEndpoint::ZERO; DNS_MAX_SERVER_COUNT];
+        let mut count = 0;
+        let mut i = 0;
+        while i < self.server_count {
+            let addr = self.servers[i];
+            let server = engine_endpoint(addr, DNS_PORT);
+            let repeated = servers[..count].iter().any(|s| s.same(&server));
+            if !addr.is_unspecified() && !repeated {
+                servers[count] = server;
+                count += 1;
+            }
+            i += 1;
+        }
+        (servers, count)
+    }
+
     fn find_free_slot(&self) -> Option<usize> {
         let mut i = 0;
         while i < self.queries.len() {
@@ -1258,6 +1316,13 @@ impl<'a> Socket<'a> {
         let mut changed = false;
         let mut i = 0;
         while i < self.queries.len() {
+            if let Some(DnsQuery {
+                state: QueryState::Pending(pq),
+                ..
+            }) = &mut self.queries[i]
+            {
+                pq.start_clock(now_ms);
+            }
             let to_submit = match &self.queries[i] {
                 Some(DnsQuery {
                     state: QueryState::Pending(pq),
@@ -1276,7 +1341,7 @@ impl<'a> Socket<'a> {
                     },
                     servers: pq.servers,
                     server_count: pq.server_count,
-                    deadline: pq.deadline_ms.saturating_sub(epoch_ms),
+                    deadline: pq.deadline().saturating_sub(epoch_ms),
                     tcp_first: false,
                     edns: EdnsMode::Optional,
                 };
@@ -1291,7 +1356,7 @@ impl<'a> Socket<'a> {
                     {
                         slot_pq.engine_handle = Some(handle);
                     }
-                } else if pq.deadline_ms <= now_ms {
+                } else if pq.deadline() <= now_ms {
                     changed |= self.fail(i);
                 }
             }
@@ -1311,9 +1376,9 @@ impl<'a> Socket<'a> {
                 ..
             }) = &self.queries[i]
                 && pq.engine_handle.is_none()
-                && earliest.is_none_or(|e| pq.deadline_ms < e)
+                && earliest.is_none_or(|e| pq.deadline() < e)
             {
-                earliest = Some(pq.deadline_ms);
+                earliest = Some(pq.deadline());
             }
             i += 1;
         }

@@ -1563,7 +1563,7 @@ mod tests {
     fn interface_poll_end_to_end_ethernet_dora() {
         let mut device = LoopbackDevice::new(Medium::Ethernet);
         let mut iface = Interface::new(
-            IfaceConfig::new(HardwareAddress::Ethernet(MAC)),
+            IfaceConfig::with_seed(HardwareAddress::Ethernet(MAC), 0),
             &mut device,
             Instant::ZERO,
         );

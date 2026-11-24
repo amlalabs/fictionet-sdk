@@ -23,7 +23,7 @@ use fictionet_engine_dns::responder::{
 use fictionet_net::iface::{Config, Interface, SocketHandle, SocketSet};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
 use fictionet_net::socket::dns::{DnsQuery, GetQueryResultError, Socket as DnsSocket};
-use fictionet_net::socket::dns_server::{Buffers, Connection, DnsServer, Polled};
+use fictionet_net::socket::dns_server::{Buffers, Connection, DnsServer, FRAME_MAX, Polled};
 use fictionet_net::socket::{tcp, udp};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{DnsQueryType, HardwareAddress, IpAddress, IpCidr};
@@ -228,22 +228,17 @@ impl World {
         t.set_ack_delay(None);
         t.listen(53).unwrap();
         let tcp_h = sh.add(t);
-        let conns: &'static mut [Connection<'static>] = Box::leak(Box::new([Connection {
-            handle: tcp_h,
-            stream: leak(65537),
-            held: 0,
-        }]));
+        let conns: &'static mut [Connection<'static>] = Box::leak(Box::new([Connection::new(
+            tcp_h,
+            leak(FRAME_MAX),
+            leak(FRAME_MAX),
+        )
+        .unwrap()]));
         let (responder, z) = responder();
-        let server = DnsServer {
-            responder,
-            port: 53,
-            udp: udp_h,
-            tcp: conns,
-        };
+        let server = DnsServer::new(responder, 53, udp_h, conns);
         let buffers = Buffers {
             datagram: leak(65535),
             reply: leak(65535),
-            frames: leak(65537),
         };
         let w = World {
             client,
@@ -269,6 +264,7 @@ impl World {
             self.client.poll(now, &mut self.dc, &mut self.sc);
             self.host.poll(now, &mut self.dh, &mut self.sh);
             if let Polled::Missing { length } = self.server.poll(
+                now,
                 self.host.ip_addrs(),
                 &mut self.sh,
                 &mut self.buffers,

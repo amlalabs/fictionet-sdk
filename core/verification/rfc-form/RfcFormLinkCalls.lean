@@ -79,6 +79,17 @@ intervals the sending rules read (`Nd.Sender`; a host sends none). -/
 structure Config where
   station : Station.Config
   vars₀ : Variables
+  /-- `DupAddrDetectTransmits`: how many solicitations a test sends, zero
+  for no test.
+
+  RFC text (verbatim):
+  RFC 4862 5.1:
+     DupAddrDetectTransmits  The number of consecutive Neighbor
+        Solicitation messages sent while performing Duplicate Address
+        Detection on a tentative address.  A value of zero indicates that
+        Duplicate Address Detection is not performed on tentative
+        addresses.
+  -/
   transmits : Nat
   loopback : Bool
   maxRtrAdvInterval : Nat
@@ -433,10 +444,12 @@ def Accepts (c : Config) (n : NdState) (t : Nat) (ip : IpFields) (icmp : Bytes) 
       n' = ((n.setEntry t target r.1
         (solicited && r.1.any (·.reach == .reachable))).act target r.2)
   /-
-  RFC deadline: `retransChangedAt` (the slack anchor of every RetransTimer
-  deadline in `Overdue`) moves only when the advertisement changes
-  RetransTimer. An advertisement repeating the value changes no deadline, so a
-  stream of them cannot put off a solicitation forever.
+  `retransChangedAt` (the slack anchor of every RetransTimer deadline in
+  `Overdue`) moves only when the advertisement changes RetransTimer. An
+  advertisement repeating the value changes no deadline, so a stream of them
+  cannot put off a solicitation forever. The timers it anchors are tagged
+  `rfc_trigger timer` (`Ev.dadNs`, `Ev.nud`) in
+  `RfcFormLinkClassWitnesses.lean`, with `ra_same_retrans_keeps_anchor`.
   -/
   /-
 
@@ -797,14 +810,18 @@ def StepOwn (c : Config) (q : State) : OwnRefused → State → Prop
       q' = { q.at t with nd := { q.nd with rs := q.nd.rs ++ [t], missedDeadline := m } }
 
 /-
-RFC trigger: medium. Every event that reads octets from below as an Ethernet
+The medium. Every event that reads octets from below as an Ethernet
 frame (the station's frame events, `ipv6DisabledDrop`, `nd`) or writes an
 Ethernet, ARP or Neighbor Discovery frame (the station's `reply`, `request`,
 `send`, and `na`, `ns`, `dadNs`, `rs`, `resolve`, `send6`) needs
 `c.bareIp = false`: on a bare IP medium the octets are an IP datagram, which
 goes to IP whole (`bareIpIn`), and IP's datagrams go out as they are
 (`bareIpOut`). Without the guard a bare IP datagram could be read as a short
-or foreign Ethernet frame and discarded.
+or foreign Ethernet frame and discarded. The negative witnesses are
+`bare_station_refused`, `bare_ack_not_bad`, `bare_ack_not_ethernet_ip`,
+`bare_nd_refused` and `bare_ipv6DisabledDrop_refused` in
+`RfcFormLinkClassWitnesses.lean`; the medium is not a timer or a drain, so
+it has no `rfc_trigger` kind.
 -/
 /-
 
@@ -949,10 +966,12 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       ∃ m, missedAt c q.nd t m ∧
       q' = { q.at t with nd := { q.nd with rs := q.nd.rs ++ [t], missedDeadline := m } }
   /-
-  RFC trigger: timer. `retransTimeout` is the timer of an entry that sends
-  solicitations (INCOMPLETE, section 7.2.2; PROBE, section 7.3.3); a DELAY or
-  REACHABLE entry has no RetransTimer, so it cannot restart that entry's timer
-  (a DELAY entry must become PROBE after DELAY_FIRST_PROBE_TIME).
+  A timer's event (tagged `rfc_trigger timer Ev.nud` on
+  `delay_retrans_refused`). `retransTimeout` is the timer of an entry that
+  sends solicitations (INCOMPLETE, section 7.2.2; PROBE, section 7.3.3); a
+  DELAY or REACHABLE entry has no RetransTimer, so it cannot restart that
+  entry's timer (a DELAY entry must become PROBE after
+  DELAY_FIRST_PROBE_TIME).
   -/
   /-
 

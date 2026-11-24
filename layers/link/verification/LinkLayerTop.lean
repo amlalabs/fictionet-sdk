@@ -5026,6 +5026,9 @@ private theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
         rw [hpay] at h
         obtain ⟨_, -, h⟩ := bind_ok_elim h
         unfold Link.client at h
+        obtain ⟨own, -, h⟩ := bind_ok_elim h
+        split at h
+        · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hso1
         obtain ⟨o, -, h⟩ := bind_ok_elim h
         cases o with
         | none =>
