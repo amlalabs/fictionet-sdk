@@ -30,9 +30,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::congestion::loss_threshold]:
     Source: 'layers/tcp/src/congestion.rs'
@@ -42,20 +39,6 @@ def congestion.loss_threshold
   let i ← flight / 2#u64
   let i1 ← 2#u64 * mss
   seq.max64 i i1
-
-/-- [fictionet_layer_tcp::congestion::held]:
-    Source: 'layers/tcp/src/congestion.rs'
-    Visibility: public -/
-def congestion.held
-  (c : congestion.Congestion) (flight : Std.U64) :
-  Result congestion.Congestion
-  := do
-  let i ← congestion.loss_threshold flight c.mss
-  let i1 ← seq.min64 c.ssthresh i
-  let i2 ← 3#u64 * c.mss
-  let i3 ← lift (core.num.U64.saturating_add i1 i2)
-  let i4 ← seq.min64 c.cwnd i3
-  ok { c with cwnd := i4, ssthresh := i1 }
 
 /-- [fictionet_layer_tcp::congestion::duplicate_ack]:
     Source: 'layers/tcp/src/congestion.rs'
@@ -95,9 +78,7 @@ def congestion.duplicate_ack
                recovery := congestion.Recovery.Fast,
                recover := i3
            }, conn.Resend.First)
-      else
-        let c1 ← congestion.held { c with duplicate_acks := i } flight
-        ok (c1, conn.Resend.No)
+      else ok ({ c with duplicate_acks := i }, conn.Resend.No)
     else ok ({ c with duplicate_acks := i }, conn.Resend.No)
 
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::duplicate]:
@@ -110,23 +91,29 @@ def arrive.Conn.duplicate
   assemble.Run)) (self : conn.Conn B E) (window : Std.U16) :
   Result (conn.Conn B E)
   := do
-  let i ← lift (core.convert.num.FromU64U16.from window)
-  let advertised ← i <<< self.agreed.send_shift
-  if advertised != self.send.window
+  if (¬ self.has_rx_ack_window) || (self.last_rx_ack_window != window)
   then ok self
   else
     let flight ← congestion.flight self.send.una self.send.max
-    let (c, c1, resend) ←
+    let (r, was_fast) ←
+      match self.congestion.recovery with
+      | congestion.Recovery.None => ok (congestion.Recovery.None, false)
+      | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, true)
+      | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, false)
+    let (c, c1, algo, resend) ←
       match self.cc.algorithm with
       | congestion.Algorithm.Reno =>
         do
-        let (c2, r) ←
-          congestion.duplicate_ack self.congestion flight self.send.una
-            self.send.max
-        ok (c2, self.cc.cubic, r)
+        let (c2, r1) ←
+          congestion.duplicate_ack { self.congestion with recovery := r }
+            flight self.send.una self.send.max
+        ok (c2, self.cc.cubic, congestion.Algorithm.Reno, r1)
       | congestion.Algorithm.Cubic =>
-        congestion.cubic_duplicate_ack self.congestion self.cc.cubic flight
-          self.send.una self.send.max
+        do
+        let (c2, cb, r1) ←
+          congestion.cubic_duplicate_ack { self.congestion with recovery := r }
+            self.cc.cubic flight self.send.una self.send.max
+        ok (c2, cb, congestion.Algorithm.Cubic, r1)
     let b ←
       match resend with
       | conn.Resend.No => ok false
@@ -136,6 +123,29 @@ def arrive.Conn.duplicate
       if b
       then
         do
+        let c2 ←
+          if (((¬ was_fast) && (self.send_cold.prev_loss_end != 0#u64)) &&
+            (self.send.una >= self.send_cold.prev_loss_start)) &&
+            (self.send.una < self.send_cold.prev_loss_end)
+          then
+            do
+            let i ← seq.sub0 self.congestion.ssthresh 1#u64
+            let i1 ← 2#u64 * c.mss
+            let ssthresh_cap ← seq.max64 i i1
+            let ssthresh ← seq.min64 c.ssthresh ssthresh_cap
+            let cwnd_cap ←
+              match algo with
+              | congestion.Algorithm.Reno =>
+                do
+                let i2 ← self.congestion.cwnd / 2#u64
+                seq.max64 i2 c.mss
+              | congestion.Algorithm.Cubic =>
+                if self.congestion.cwnd > c.mss
+                then self.congestion.cwnd - 1#u64
+                else ok self.congestion.cwnd
+            let i2 ← seq.min64 ssthresh cwnd_cap
+            ok { c with cwnd := i2, ssthresh }
+          else ok c
         let (e, b1) ←
           match self.agreed.ecn with
           | conn.Ecn.Off => ok (conn.Ecn.Off, false)
@@ -155,19 +165,24 @@ def arrive.Conn.duplicate
               with
               resend := conn.Resend.First,
               agreed := { self.agreed with ecn := e },
-              congestion := c,
+              congestion := c2,
               karn := { self.karn with active := false },
               ecn := es,
-              send_cold := { self.send_cold with rxt := self.send.una },
+              send_cold :=
+                {
+                  self.send_cold
+                    with
+                    rxt := self.send.una, loss_flight := flight
+                },
               cc := { self.cc with cubic := c1 }
           }
       else ok { self with congestion := c, cc := { self.cc with cubic := c1 } }
-    let (r, b1) ←
+    let (r1, b1) ←
       match self1.congestion.recovery with
       | congestion.Recovery.None => ok (congestion.Recovery.None, false)
       | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, true)
       | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, false)
-    let (r1, b2) ←
+    let (r2, b2) ←
       match self1.congestion.repair with
       | congestion.Repair.Partial => ok (congestion.Repair.Partial, false)
       | congestion.Repair.Sack => ok (congestion.Repair.Sack, true)
@@ -179,14 +194,16 @@ def arrive.Conn.duplicate
         {
           self1
             with
-            congestion := { self1.congestion with recovery := r, repair := r1 }
+            congestion :=
+              { self1.congestion with recovery := r1, repair := r2 }
         }
     else
       ok
         {
           self1
             with
-            congestion := { self1.congestion with recovery := r, repair := r1 }
+            congestion :=
+              { self1.congestion with recovery := r1, repair := r2 }
         }
 
 end fictionet_layer_tcp

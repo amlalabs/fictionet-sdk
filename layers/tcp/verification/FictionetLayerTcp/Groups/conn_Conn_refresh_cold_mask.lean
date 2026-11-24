@@ -22,9 +22,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Conn<B, E>}::refresh_cold_mask]:
     Source: 'layers/tcp/src/conn.rs'
@@ -61,14 +58,16 @@ def conn.Conn.refresh_cold_mask
     | congestion.Algorithm.Reno => ok true
     | congestion.Algorithm.Cubic => ok false
   let i ←
-    lift (UScalar.cast_fromBool .U8 ((((((((((self.tos != 0#u8) || b) || b1) ||
-      b2) || self.ecn.timer_hold) || self.ecn.ece_owed) || self.ecn.cwr_owed)
-      || self.send_cold.urgent_active) || (self.recv.early.len > 0#usize)) ||
-      (¬ b3)))
+    lift (UScalar.cast_fromBool .U8 (((((((((((self.tos != 0#u8) || b) || b1)
+      || b2) || self.ecn.timer_hold) || self.ecn.ece_owed) ||
+      self.ecn.cwr_owed) || self.send_cold.urgent_active) ||
+      (self.send_cold.prev_loss_end != 0#u64)) || (self.recv.early.len >
+      0#usize)) || (¬ b3)))
   let i1 ←
-    lift (UScalar.cast_fromBool .U8 ((((((self.send_cold.urgent_active ||
-      (self.sacked.len > 0#usize)) || self.reopen.from_tw) ||
-      self.retrans.r1_advised) || b4) || (¬ b5)) ||
+    lift (UScalar.cast_fromBool .U8 ((((((((self.send_cold.urgent_active ||
+      (self.send_cold.prev_loss_end != 0#u64)) || (self.sacked.len > 0#usize))
+      || self.reopen.from_tw) || self.retrans.r1_advised) ||
+      self.ecn.timer_hold) || b4) || (¬ b5)) ||
       self.recv_cold.urgent_signaled))
   let i2 ← i1 <<< 1#i32
   let i3 ← lift (i ||| i2)
