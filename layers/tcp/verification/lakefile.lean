@@ -196,3 +196,6 @@ package layerTcp where
 
 -- Phase 2 Data: per-function arrive_ack, arrive_open*, arrive_row_with, and Tcp.take* specs (Phase 2).
 @[default_target] lean_lib TcpLayerTopDataTake
+
+-- Phase 2 Data: arrival preparation (datagram/reading bridge, dispatch, fast checksum, clock step, controlOnly).
+@[default_target] lean_lib TcpLayerTopDataArrivePrep
