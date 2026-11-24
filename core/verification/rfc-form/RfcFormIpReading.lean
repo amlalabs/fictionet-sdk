@@ -244,7 +244,8 @@ def ipReading :
           destination := ipAddrOf f.destination
           tos := f.tos.val
           nextHop := ipAddrOf f.next_hop })
-    | .record (.Address _) | .record (.Unreachable _) | .record (.Parameters _) => .input (.failure
+    | .record (.Unreachable u) => .unreachable (ipAddrOf u.next_hop)
+    | .record (.Address _) | .record (.Parameters _) => .input (.failure
         { ipv6 := false, source := [], destination := [], tos := 0, nextHop := [] })
     | .never f => .unsent (ipSendRefusalOf f)
   above := fun _ w =>

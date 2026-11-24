@@ -110,11 +110,13 @@ inductive HandBack where
   | noPort
   deriving DecidableEq
 
-/-- What IP takes from below: a link-layer arrival/failure, or a SEND refusal
-from the link below. -/
+/-- What IP takes from below: a link-layer arrival/failure, a SEND refusal
+from the link below, or the link's notice that it could not resolve a next
+hop (`StackBoundary.AddressUnreachable`, RFC 4861 7.2.2). -/
 inductive Below where
   | input (i : StackBoundary.IpInput (List UInt8))
   | unsent (why : StackBoundary.SendRefusal)
+  | unreachable (nextHop : List UInt8)
 
 /-- What IP hands up: a received datagram or ICMP error for a transport, a
 SEND refusal (RFC 791 3.3, RFC 1122 3.4), or the sizes `GET_MAXSIZES` answers. -/
@@ -487,6 +489,9 @@ inductive Ev where
   | expireReasm6 (now : Nat) (k : Key) (owe : Option StackBoundary.Frame)
   | advice (sense : Advice) (k : PathKey)
   | linkFailure (f : StackBoundary.LinkFailure)
+  /-- The link could not resolve `nextHop` (RFC 4861 7.2.2): the ICMP
+  messages owed to it can never leave and are dropped. -/
+  | linkUnreachable (nextHop : List UInt8)
   | raise (now : Nat) (k : PathKey) (pmtu : Nat)
   | forget (now : Nat) (k : PathKey)
   | maxSizes (k : PathKey) (mmsR mmsS : Nat)
@@ -567,8 +572,23 @@ RFC 8201 4:
   that is less than the IPv6 minimum link MTU, it must discard it.  A
   node must not reduce its estimate of the Path MTU below the IPv6
   minimum link MTU on receipt of a Packet Too Big message.
+
+RFC 4861 7.2.2:
+  If no Neighbor Advertisement is received after MAX_MULTICAST_SOLICIT
+  solicitations, address resolution has failed.  The sender MUST return
+  ICMP destination unreachable indications with code 3 (Address
+  Unreachable) for each packet queued awaiting address resolution.
+
+RFC 1122 3.2.2:
+  An ICMP error message MUST NOT be sent as the result of
+  receiving:
+
+  *    an ICMP error message, or
 -/
-/-- One event, over the state, by the rules of `rfc/ip`. -/
+/-- One event, over the state, by the rules of `rfc/ip`. A next hop the link
+could not resolve (`linkUnreachable`) takes with it the ICMP messages owed to
+it: they are this host's own replies and errors, so the indication RFC 4861
+7.2.2 asks for has no one to go to. -/
 def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
   | .recv4 p link out, q' =>
       Recv4 cfg p link out ch.timestampOption ∧
@@ -841,6 +861,8 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
           held := if q.held = some k then none else q.held }
   | .advice sense k, q' => ∃ paths, AdviceReceived cfg q.paths sense k paths ∧ q' = { q with paths := paths }
   | .linkFailure f, q' => ∃ paths, LinkFailureReceived q.paths f paths ∧ q' = { q with paths := paths }
+  | .linkUnreachable nh, q' =>
+      q' = { q with owed := q.owed.filter (fun f => decide (f.nextHop ≠ nh)) }
   | .raise now k pmtu, q' => ∃ paths, PmtuRaised cfg q.paths now k pmtu paths ∧ q' = { q with paths := paths }
   | .forget now k, q' => ∃ paths, PathForgotten q.paths now k paths ∧ q' = { q with paths := paths }
   | .maxSizes k mmsR mmsS, q' => MaxSizes4 cfg q.paths k false mmsR mmsS ∧ q' = q
@@ -903,6 +925,7 @@ def whole (cfg : HostConfig) (ch : Choices) : Rfc Ev Below Up FromTransport Down
         | .recv6 p group _ | .reject6 _ p group .. | .icmp6 _ p group .. | .frag6 _ p group .. =>
             [.input (.ipv6 p group)]
         | .linkFailure f => [.input (.failure f)]
+        | .linkUnreachable nh => [.unreachable nh]
         | .send4Unsent _ _ _ why .. | .send6Unsent _ _ why .. | .outUnsent _ why => [.unsent why]
         | _ => [])
       (fun
