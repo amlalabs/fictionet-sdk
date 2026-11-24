@@ -190,9 +190,10 @@ theorem encode_spec (c : server.config.Config) (r : server.request.Request)
     let b := octs (out'.val.take n.val)
     let m := replyMsg fx (snameOf c answer) (fileOf c answer) (itemsOf d)
     n.val ≤ 548 ∧ n.val ≤ out'.val.length ∧ Dhcp.Conforms b m ∧
-    ∀ s : Dhcp.ServerSend, s.req.prl = prlOf r →
+    (∀ s : Dhcp.ServerSend, s.req.prl = prlOf r →
       (∀ k, s.req.u16Opt 57 = some k → 576 ≤ k.toNat) →
-      Dhcp.ServerBytesMust s b ∧ Dhcp.ServerOrderMust s m b := by
+      Dhcp.ServerBytesMust s b ∧ Dhcp.ServerOrderMust s m b) ∧
+    out'.val.length = out.val.length := by
   have hR : server.budget.REPLY_BYTES_MAX.val = 548 := by simp [server.budget.REPLY_BYTES_MAX]
   have hcnt := hd.count
   have hroom := hd.room
@@ -251,10 +252,11 @@ theorem encode_spec (c : server.config.Config) (r : server.request.Request)
       out' = back1 w2 →
       n.val ≤ 548 ∧ n.val ≤ out'.val.length ∧
         Dhcp.Conforms (octs (out'.val.take n.val)) (replyMsg fx sn fl (itemsOf d)) ∧
-        ∀ s : Dhcp.ServerSend, s.req.prl = prlOf r →
+        (∀ s : Dhcp.ServerSend, s.req.prl = prlOf r →
           (∀ k, s.req.u16Opt 57 = some k → 576 ≤ k.toNat) →
           Dhcp.ServerBytesMust s (octs (out'.val.take n.val)) ∧
-          Dhcp.ServerOrderMust s (replyMsg fx sn fl (itemsOf d)) (octs (out'.val.take n.val)) := by
+          Dhcp.ServerOrderMust s (replyMsg fx sn fl (itemsOf d)) (octs (out'.val.take n.val))) ∧
+        out'.val.length = out.val.length := by
     intro sn fl w2 henc hout'
     obtain ⟨hl2, -⟩ := DhcpEncode.encode_message_sound fx sn fl e' v' w w2 n henc
     have h548 : w2.val.length = 548 := by rw [hl2, hwl]
@@ -262,11 +264,15 @@ theorem encode_spec (c : server.config.Config) (r : server.request.Request)
     have happ : out'.val = w2.val ++ out.val.drop 548 := by
       rw [hset, DhcpEncode.setSlice_eq_append _ _ _ (by rw [h548]; omega)]
       simp [h548]
-    exact encode_facts r fx sn fl d hd ps hpsv s1 e' hs1t hord v' hv't w w2 out' hwl n hov henc
+    have hf := encode_facts r fx sn fl d hd ps hpsv s1 e' hs1t hord v' hv't w w2 out' hwl n hov
+      henc
       (by rw [happ, List.take_append_of_le_length (by
             obtain ⟨-, -, hlim, -⟩ := DhcpEncode.encode_message_sound fx sn fl e' v' w w2 n henc
             rw [h548]; rw [hwl] at hlim; omega)])
       (by rw [happ]; simp)
+    refine ⟨hf.1, hf.2.1, hf.2.2.1, hf.2.2.2, ?_⟩
+    rw [happ, List.length_append, h548, List.length_drop]
+    omega
   cases answer <;>
   · simp only [snameOf, fileOf, lift, bind_ok, ↓reduceIte, Bool.false_eq_true] at h ⊢
     obtain ⟨⟨w1, e1⟩, hin, h⟩ := DhcpEncode.bind_eq_ok h

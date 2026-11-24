@@ -133,6 +133,8 @@ package engineDhcp where
 
 @[default_target] lean_lib DhcpEngineServerTimersR
 
+@[default_target] lean_lib DhcpEngineServerAnswered
+
 @[default_target] lean_lib DhcpEngineServerGrantDest
 
 @[default_target] lean_lib DhcpEngineServerGrantReply

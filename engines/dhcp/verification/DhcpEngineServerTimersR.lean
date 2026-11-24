@@ -101,10 +101,14 @@ theorem rank_more (a b : server.select.Timer) (p1 p2 q1 q2 : Bool)
     (hmore : (a.requested = false ∧ p1 = true ∧ q1 = false) ∨
       (b.requested = false ∧ p2 = true ∧ q2 = false)) :
     rankN a b q1 q2 < rankN a b p1 p2 := by
+  revert h1 h2 h1' h2' hmore
   unfold rankN
-  cases ha : a.requested <;> cases hb : b.requested <;> cases hsa : a.selected <;>
-    cases hsb : b.selected <;> cases p1 <;> cases p2 <;> cases q1 <;> cases q2 <;>
-    simp_all
+  generalize a.requested = ra
+  generalize b.requested = rb
+  generalize a.selected = sa
+  generalize b.selected = sb
+  cases ra <;> cases rb <;> cases sa <;> cases sb <;> cases p1 <;> cases p2 <;> cases q1 <;>
+    cases q2 <;> decide
 
 /-- `TimersReturned` of an offer or acknowledgement whose timers
 `choose_timers` picked. -/
@@ -155,7 +159,7 @@ theorem timers_returned (self : Dhcp.IPv4 → Prop) (want : UInt8 → Option Dhc
     | false =>
       rw [hq] at hx
       obtain ⟨v, hv, hvd, hvh⟩ := alt_timer want m' code hk x t hx htx
-        (DhcpServerGrantMax.conf_timer b' m' hconf code hc)
+        (conf_timer b' m' hconf code hc)
         (fun w hw => hcl2 code w (by rcases hc with rfl | rfl <;> decide) hw)
       exact ⟨v, hv, hvd, hvh, fun h => by cases h⟩
   obtain ⟨v1, hv1, hvd1, hvh1, hvr1⟩ := alt 58 a t1 u1 (Or.inl rfl) rfl hta ht1 hu1 h58 hd58
