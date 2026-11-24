@@ -61,6 +61,9 @@ const fn problem_of(refusal: Refusal) -> Option<Problem> {
         | Refusal::OptionOverrun(_)
         | Refusal::IpsecMalformed(_) => return None,
     };
+    if pointer > u32::MAX as usize {
+        return None;
+    }
     Some(Problem {
         code,
         pointer: pointer as u32,
@@ -378,7 +381,7 @@ const fn has_fragment_header(first_next: u8, payload: &[u8]) -> bool {
 /// not possible to retrieve the upper-layer protocol type from the `ICMPv6`
 /// message, the `ICMPv6` message is silently dropped").
 fn quoted<'a>(h: &V6, at: usize, fragments: bool, d: &'a [u8]) -> Option<Above<'a>> {
-    if h.end < at + 8 {
+    if h.end - at < 8 {
         return None;
     }
     let q = &d[at + 8..h.end];
@@ -432,10 +435,14 @@ fn send<M: Memory>(
     data: [&[u8]; 3],
 ) {
     let (to, from) = ends;
-    let length = HEADER + 8 + data[0].len() + data[1].len() + data[2].len();
-    if length > MTU_MIN {
+    let room = MTU_MIN - HEADER - 8;
+    if (data[0].len() > room)
+        || (data[1].len() > room - data[0].len())
+        || (data[2].len() > room - data[0].len() - data[1].len())
+    {
         return;
     }
+    let length = HEADER + 8 + data[0].len() + data[1].len() + data[2].len();
     let Some(hop) = host.next_hop6(to) else {
         return;
     };
@@ -555,6 +562,7 @@ fn gather<'a, M: Memory>(
         slot.field = h.field;
         slot.zero = data.len();
         slot.cast = cast;
+        slot.zero_quote.copy_from_slice(&p[at_f..at_f + 8]);
     }
     if !ip.reasm.complete(at) {
         return Arrival::Done;
@@ -658,12 +666,6 @@ pub fn held(cast: LinkCast, unit: &[u8]) -> Option<Above<'_>> {
 pub fn timed_out<M: Memory>(host: &mut Host<M>, gathered: &Reasm<M>, at: usize, now: u64) {
     let slot = gathered.slot(at);
     let unit = gathered.unit(at);
-    let fragment = ipv6::fragment_octets(&ipv6::Fragment {
-        next_header: slot.next,
-        offset: 0,
-        more: true,
-        identification: slot.key.id,
-    });
     let invoking = &unit[..slot.head];
     let tail = &unit[slot.head..slot.head + slot.zero];
     if let Some((ICMP6, upper)) = ipv6::upper(tail, slot.next, 0)
@@ -676,7 +678,13 @@ pub fn timed_out<M: Memory>(host: &mut Host<M>, gathered: &Reasm<M>, at: usize, 
         error: icmp::Message::V6TimeExceeded { code: 1 },
         group: false,
     };
-    report(host, now, slot.cast, [invoking, &fragment, tail], quiet);
+    report(
+        host,
+        now,
+        slot.cast,
+        [invoking, &slot.zero_quote, tail],
+        quiet,
+    );
 }
 
 /// A transport refused the packet `p`, which came as `cast`: Destination
@@ -758,8 +766,12 @@ fn parameter<M: Memory>(host: &mut Host<M>, now: u64, cast: LinkCast, p: &[u8], 
         return;
     };
     let pl = packet_payload_len(p, fixed.next_header, fixed.payload_length);
-    let end = HEADER.saturating_add(pl);
-    let invoking = if end < p.len() { &p[..end] } else { p };
+    let invoking = if (fixed.payload_length == 0) && (fixed.next_header == 0) && (pl == 0) {
+        p
+    } else {
+        let end = HEADER.saturating_add(pl);
+        if end < p.len() { &p[..end] } else { p }
+    };
     if let Some((ICMP6, upper)) = ipv6::upper(invoking, fixed.next_header, HEADER)
         && upper < invoking.len()
         && ((invoking[upper] < 128) | (invoking[upper] == 137))

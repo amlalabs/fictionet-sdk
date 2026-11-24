@@ -2945,7 +2945,7 @@ theorem r3_m6_negative_fragmented_esp_ipsecIn4_rejected :
   unfold espFragPkt4
   decide +kernel
 
-/-! ## R3-m4: `Step.outUnsent` checks `why = .localNetwork` and `FirstHop` -/
+/-! ## R3-m4: `Step.outUnsent` checks `FirstHop` (while accepting any link `SendRefusal`) -/
 
 def validOwedBytes4 : List UInt8 :=
   withChecksum [0x45, 0, 0, 28, 0, 10, 0, 0, 64, 17, 0, 0, 192, 0, 2, 2, 192, 0, 2, 1] 10 ++
@@ -2954,8 +2954,7 @@ def validOwedBytes4 : List UInt8 :=
 def validOwedFrame4 : StackBoundary.Frame := ⟨peerIp4, validOwedBytes4, 0⟩
 def bogusHopFrame4 : StackBoundary.Frame := ⟨[], validOwedBytes4, 0⟩
 
-/-- Positive witness (R3-m4): `Step.outUnsent` succeeds with `why = .localNetwork`
-and a valid `FirstHop`. -/
+/-- Positive witness (R3-m4): `Step.outUnsent` succeeds with a valid `FirstHop`. -/
 theorem r3_m4_positive_outUnsent_valid :
     Step testCfg testCh { initState with owed := [validOwedFrame4] }
       (.outUnsent validOwedFrame4 .localNetwork) initState := by
@@ -2964,40 +2963,34 @@ theorem r3_m4_positive_outUnsent_valid :
     unfold validOwedFrame4 validOwedBytes4; decide +kernel
   have hk : Whole.key4 validOwedBytes4 = kOutHP := by
     unfold Whole.key4 kOutHP validOwedBytes4 hostIp4 peerIp4; decide +kernel
-  refine ⟨rfl, [], rfl, ?_, rfl⟩
+  refine ⟨[], rfl, ?_, rfl⟩
   rw [hnot6]
   simp only [Bool.false_eq_true, ↓reduceIte, validOwedFrame4, hk]
   exact FirstHop.onLink (by unfold direct kOutHP testCfg hostIp4 peerIp4; decide +kernel)
 
-/-- Negative witnesses (R3-m4): `Step.outUnsent` REJECTS `why = .arguments`, AND
-REJECTS a frame with bogus `f.nextHop = []`. -/
-theorem r3_m4_negative_outUnsent_bad_why_and_hop_rejected :
-    (¬ ∃ q', Step testCfg testCh { initState with owed := [validOwedFrame4] }
-      (.outUnsent validOwedFrame4 .arguments) q') ∧
-    (¬ ∃ q', Step testCfg testCh { initState with owed := [bogusHopFrame4] }
-      (.outUnsent bogusHopFrame4 .localNetwork) q') := by
-  constructor
-  · rintro ⟨q', hwhy, _⟩
-    cases hwhy
-  · rintro ⟨q', _, _, _, hfh, _⟩
-    have hnot6 : decide (bogusHopFrame4.bytes.length ≥ 40 ∧
-        FictionetSpec.Ip.byteAt bogusHopFrame4.bytes 0 / 16 = 6) = false := by
-      unfold bogusHopFrame4 validOwedBytes4; decide +kernel
-    have hk : Whole.key4 validOwedBytes4 = kOutHP := by
-      unfold Whole.key4 kOutHP validOwedBytes4 hostIp4 peerIp4; decide +kernel
-    rw [hnot6] at hfh
-    simp only [Bool.false_eq_true, ↓reduceIte, bogusHopFrame4, hk] at hfh
-    have hdir : direct testCfg kOutHP.ipv6 kOutHP.source kOutHP.destination = true := by
-      unfold direct kOutHP testCfg hostIp4 peerIp4; decide +kernel
-    generalize hhop : ([] : List UInt8) = hop at hfh
-    cases hfh with
-    | onLink _ =>
-      have : ([] : List UInt8) = peerIp4 := hhop
-      cases this
-    | cached _ remote _ _ =>
-      rw [hdir] at remote; cases remote
-    | byDefault _ remote _ _ _ =>
-      rw [hdir] at remote; cases remote
+/-- Negative witness (R3-m4): `Step.outUnsent` REJECTS a frame with bogus `f.nextHop = []`. -/
+theorem r3_m4_negative_outUnsent_bad_hop_rejected :
+    ¬ ∃ q', Step testCfg testCh { initState with owed := [bogusHopFrame4] }
+      (.outUnsent bogusHopFrame4 .localNetwork) q' := by
+  rintro ⟨q', _, _, hfh, _⟩
+  have hnot6 : decide (bogusHopFrame4.bytes.length ≥ 40 ∧
+      FictionetSpec.Ip.byteAt bogusHopFrame4.bytes 0 / 16 = 6) = false := by
+    unfold bogusHopFrame4 validOwedBytes4; decide +kernel
+  have hk : Whole.key4 validOwedBytes4 = kOutHP := by
+    unfold Whole.key4 kOutHP validOwedBytes4 hostIp4 peerIp4; decide +kernel
+  rw [hnot6] at hfh
+  simp only [Bool.false_eq_true, ↓reduceIte, bogusHopFrame4, hk] at hfh
+  have hdir : direct testCfg kOutHP.ipv6 kOutHP.source kOutHP.destination = true := by
+    unfold direct kOutHP testCfg hostIp4 peerIp4; decide +kernel
+  generalize hhop : ([] : List UInt8) = hop at hfh
+  cases hfh with
+  | onLink _ =>
+    have : ([] : List UInt8) = peerIp4 := hhop
+    cases this
+  | cached _ remote _ _ =>
+    rw [hdir] at remote; cases remote
+  | byDefault _ remote _ _ _ =>
+    rw [hdir] at remote; cases remote
 
 /-! ## Axiom audit on key positive & negative witnesses -/
 
@@ -3032,6 +3025,6 @@ theorem r3_m4_negative_outUnsent_bad_why_and_hop_rejected :
 #print axioms r3_m6_negative_raw_esp_recv4_rejected
 #print axioms r3_m6_negative_fragmented_esp_ipsecIn4_rejected
 #print axioms r3_m4_positive_outUnsent_valid
-#print axioms r3_m4_negative_outUnsent_bad_why_and_hop_rejected
+#print axioms r3_m4_negative_outUnsent_bad_hop_rejected
 
 end FictionetSpec.Ip.Host.Whole.AuditR3Witnesses

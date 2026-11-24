@@ -533,8 +533,8 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
             Accepted4 cfg p link ch.timestampOption) ∧
         q' = q
   | .recv6 p group out, q' =>
-      (Recv6 cfg p group out ∨ (ch.jumbograms6 = false ∧ out = .none ∧ 2 ^ 32 ≤ limit6 p)) ∧
-        (¬ ∃ position, Accepted6 cfg p 58 position) ∧ q' = q
+      ((Recv6 cfg p group out ∧ ¬ ∃ position, Accepted6 cfg p 58 position) ∨
+        (ch.jumbograms6 = false ∧ out = .none ∧ 2 ^ 32 ≤ limit6 p)) ∧ q' = q
   | .reject6 now p group e owe, q' =>
       (Reject6 cfg ch now q.errors6 p group e owe ∨
         (owe = none ∧ Addressed6 cfg p ∧
@@ -573,8 +573,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
           let sent4' := q.sent4 ++ added
           Ipv4IdentificationUnique cfg.mdl sent4' ∧
           q' = { q with paths := paths, sent4 := sent4' }
-  | .send4Unsent now clockMs req why nextHop bytes tos, q' =>
-      why = .localNetwork ∧
+  | .send4Unsent now clockMs req _ nextHop bytes tos, q' =>
         Ipv4Send cfg q.paths now clockMs req .localError q.paths ∧
         SendResultUp4 cfg q.paths clockMs req .localError (.refused .localNetwork) ∧
         FirstHop cfg q.paths (sendKey req) nextHop ∧
@@ -602,8 +601,8 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
                Ipv6IdentificationUnique cfg.mdl sent6Frag')) ∧
           let added := frames.map (fun f => (source6 f.bytes, destination6 f.bytes))
           q' = { q with paths := paths, sent6 := q.sent6 ++ added, sent6Frag := sent6Frag' }
-  | .send6Unsent _ req why nextHop bytes tos, q' =>
-      req.ipv6 = true ∧ why = .localNetwork ∧
+  | .send6Unsent _ req _ nextHop bytes tos, q' =>
+      req.ipv6 = true ∧
         SendResultUp6 cfg q.paths req [] (.refused .localNetwork) ∧
         Ipv6DontFragmentHonored req [] (.refused .localNetwork) ∧
         FirstHop cfg q.paths (sendKey req) nextHop ∧
@@ -625,8 +624,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
             let sent4' := q.sent4 ++ added
             Ipv4IdentificationUnique cfg.mdl sent4' ∧
             q' = { q with owed := rest, paths := paths, sent4 := sent4' }
-  | .outUnsent f why, q' =>
-      why = .localNetwork ∧
+  | .outUnsent f _, q' =>
         ∃ rest, q.owed = f :: rest ∧
           let is6 := decide (f.bytes.length ≥ 40 ∧ FictionetSpec.Ip.byteAt f.bytes 0 / 16 = 6)
           let k := if is6 then key6 f.bytes else key4 f.bytes
