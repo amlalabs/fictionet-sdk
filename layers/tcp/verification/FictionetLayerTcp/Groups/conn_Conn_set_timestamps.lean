@@ -13,7 +13,6 @@ public import FictionetLayerTcp.Groups.conn_Conn_set_challenge_ack_limit
 public import FictionetLayerTcp.Groups.conn_Conn_set_reports
 public import FictionetLayerTcp.Groups.conn_Conn_set_hop_limit
 public import FictionetLayerTcp.Groups.conn_Conn_set_tos
-public import FictionetLayerTcp.Groups.conn_Conn_set_r1
 public import FictionetLayerTcp.Groups.conn_Conn_set_r2
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -30,9 +29,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Conn<B, E>}::set_timestamps]:
@@ -68,9 +64,7 @@ def conn.Conn.apply_setting
   | fictionet_interface_streams.tcp.TcpSetting.R2Ms ms =>
     conn.Conn.set_r2 coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self ms
-  | fictionet_interface_streams.tcp.TcpSetting.R1Ms ms =>
-    conn.Conn.set_r1 coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self ms
+  | fictionet_interface_streams.tcp.TcpSetting.R1Ms _ => ok self
   | fictionet_interface_streams.tcp.TcpSetting.UserTimeoutMs ms =>
     alive.Conn.set_user_timeout coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst

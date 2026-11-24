@@ -2427,3 +2427,180 @@ fn reg_idle_restart_sets_cwr_and_keep_alive_at_does_not_block_take() {
         "#224: keep_alive_at due must not cause Untaken when user_timeout_at is FAR"
     );
 }
+
+/// `#222` Bugs #19-#23, `#225` `TcpSetting::R1Ms`, and `#227` Bug #25:
+/// - Bug #19: advancing ECE=1 ACK must clear `duplicate_acks` and exit/deflate
+///   `Recovery::Fast` when `ack > recover`.
+/// - Bug #20: `handle_ece` must never increase `ssthresh` or `cwnd` (Reno & CUBIC).
+/// - Bug #21: `ecn.timer_hold` must survive `ack >= send.max` and arm even when
+///   `una < reduced_until` if `cwnd <= mss`.
+/// - Bug #22: FIN-ACKs are never duplicate ACKs, and `duplicate` matches the raw
+///   16-bit window of the last incoming ACK segment.
+/// - Bug #23: Reno `duplicate_ack` leaves `ssthresh`/`cwnd` unchanged when
+///   `!covers(una, recover)`.
+/// - `#225`: `Call::Set(TcpSetting::R1Ms(..))` preserves `DEFAULT_R1_MS` (3000 ms).
+/// - Bug #25: 3rd dup ACK in a successive loss window caps `cwnd`/`ssthresh`
+///   below prior values per RFC 5681 §4.3.
+#[test]
+fn reg_micro_bundle_2f_ece_dup_ack_r1_and_successive_loss() {
+    use fictionet_interface_streams::tcp::TcpSetting;
+    use fictionet_layer_tcp::{Algorithm, Ecn, Recovery};
+    const ECE: u8 = 0x40;
+
+    // 1. #225: TcpSetting::R1Ms via apply_setting keeps DEFAULT_R1_MS = 3000.
+    let mut a = make_host(1, RESETS, 86);
+    let mut b = make_host(1, RESETS, 87);
+    establish_pair(&mut a, &mut b, 0, 19030, 80, 100);
+    let orig_r1 = a.rows[0].retrans.r1_ms;
+    a.rows[0].apply_setting(TcpSetting::R1Ms(123));
+    assert_eq!(a.rows[0].retrans.r1_ms, orig_r1);
+
+    // 2. Bug #23: Reno duplicate_ack when !covers(una, recover) leaves cwnd/ssthresh intact.
+    let _ = a.rows[0].send(b"hello world").expect("send");
+    let mut out = [0u8; 1500];
+    let _ = a.pull(&mut out, 110).expect("data");
+    // Right after handshake una == iss + 1, recover == iss, so !covers(una, recover).
+    let prev_ssthresh = a.rows[0].congestion.ssthresh;
+    let prev_cwnd = a.rows[0].congestion.cwnd;
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let wnd = a.rows[0].last_rx_ack_window;
+    let dup = build_seg(
+        &peer_net,
+        80,
+        19030,
+        wire(a.rows[0].recv.next),
+        wire(a.rows[0].send.una),
+        ACK,
+        wnd,
+        &[],
+    );
+    for t in [120, 121, 122] {
+        let _ = a.take(&peer_net, &dup, Syns::Taken, t);
+    }
+    assert_eq!(a.rows[0].congestion.recovery, Recovery::None);
+    assert_eq!(a.rows[0].congestion.ssthresh, prev_ssthresh);
+    assert_eq!(a.rows[0].congestion.cwnd, prev_cwnd);
+
+    // 3. Bug #22: FIN-ACK must NOT increment duplicate_acks.
+    a.rows[0].congestion.duplicate_acks = 0;
+    let fin_ack = build_seg(
+        &peer_net,
+        80,
+        19030,
+        wire(a.rows[0].recv.next),
+        wire(a.rows[0].send.una),
+        ACK | FIN,
+        wnd,
+        &[],
+    );
+    let _ = a.take(&peer_net, &fin_ack, Syns::Taken, 125);
+    assert_eq!(
+        a.rows[0].congestion.duplicate_acks, 0,
+        "Bug #22: FIN-ACK must not count as duplicate ACK"
+    );
+
+    // 4. Bugs #19, #20, #21: ECN ECE handling on advancing ACK, monotonicity, and timer_hold.
+    let mut c = make_host(1, RESETS, 88);
+    let mut d = make_host(1, RESETS, 89);
+    establish_pair(&mut c, &mut d, 0, 19031, 80, 100);
+    c.rows[0].agreed.ecn = Ecn::On;
+    c.rows[0].cc.algorithm = Algorithm::Reno;
+    c.rows[0].refresh_cold_mask();
+    let _ = c.rows[0].send(b"ecn payload").expect("send");
+    let _ = c.pull(&mut out, 110).expect("data");
+    // Put c in Fast recovery with small ssthresh and cwnd > ssthresh, then send advancing ECE=1 ACK.
+    let mss = c.rows[0].congestion.mss;
+    c.rows[0].congestion.recovery = Recovery::Fast;
+    c.rows[0].congestion.duplicate_acks = 3;
+    c.rows[0].congestion.recover = c.rows[0].send.una;
+    c.rows[0].congestion.ssthresh = 2 * mss;
+    c.rows[0].congestion.cwnd = 5 * mss;
+    c.rows[0].ecn.reduced_until = c.rows[0].send.max; // already reduced this window
+    let ece_adv = build_seg(
+        &peer_net,
+        80,
+        19031,
+        wire(c.rows[0].recv.next),
+        wire(c.rows[0].send.max),
+        ACK | ECE,
+        c.rows[0].last_rx_ack_window,
+        &[],
+    );
+    let _ = c.take(&peer_net, &ece_adv, Syns::Taken, 130);
+    assert_eq!(c.rows[0].congestion.duplicate_acks, 0, "Bug #19");
+    assert_eq!(c.rows[0].congestion.recovery, Recovery::None, "Bug #19");
+    assert!(
+        c.rows[0].congestion.cwnd <= c.rows[0].congestion.ssthresh,
+        "Bug #19: cwnd must deflate <= ssthresh on recovery exit with ECE=1"
+    );
+
+    // Bug #21: cwnd <= mss with ECE=1 arms timer_hold even if una < reduced_until,
+    // and timer_hold is NOT cleared by ack >= send.max.
+    let _ = c.rows[0].send(b"more").expect("send");
+    let _ = c.pull(&mut out, 140).expect("data");
+    c.rows[0].congestion.cwnd = mss;
+    c.rows[0].ecn.reduced_until = c.rows[0].send.max + 10;
+    let ece_hold = build_seg(
+        &peer_net,
+        80,
+        19031,
+        wire(c.rows[0].recv.next),
+        wire(c.rows[0].send.max),
+        ACK | ECE,
+        c.rows[0].last_rx_ack_window,
+        &[],
+    );
+    let _ = c.take(&peer_net, &ece_hold, Syns::Taken, 150);
+    assert!(c.rows[0].ecn.timer_hold, "Bug #21b: timer_hold must arm");
+    assert_ne!(
+        c.rows[0].timers.retransmit, FAR,
+        "Bug #21a: ack >= send.max must not cancel retransmit timer while timer_hold is true"
+    );
+
+    // 5. Bug #25: successive loss window caps cwnd < prev_cwnd and ssthresh < prev_ssthresh.
+    let mut e = make_host(1, RESETS, 90);
+    let mut f = make_host(1, RESETS, 91);
+    establish_pair(&mut e, &mut f, 0, 19032, 80, 100);
+    let _ = e.rows[0].send(b"warmup").expect("warmup");
+    settle(&mut e, &mut f, 105);
+    let _ = e.rows[0].send(&[b'A'; 4000]).expect("send");
+    let _ = e.pull(&mut out, 110);
+    let _ = e.pull(&mut out, 110);
+    let emss = e.rows[0].congestion.mss;
+    e.rows[0].congestion.cwnd = 4 * emss;
+    e.rows[0].congestion.ssthresh = 6 * emss;
+    e.rows[0].send_cold.prev_loss_start = e.rows[0].send.una;
+    e.rows[0].send_cold.prev_loss_end = e.rows[0].send.max + 1000;
+    e.rows[0].refresh_cold_mask();
+    let e_wnd = e.rows[0].last_rx_ack_window;
+    let dup_e = build_seg(
+        &peer_net,
+        80,
+        19032,
+        wire(e.rows[0].recv.next),
+        wire(e.rows[0].send.una),
+        ACK,
+        e_wnd,
+        &[],
+    );
+    for t in [120, 121, 122] {
+        let _ = e.take(&peer_net, &dup_e, Syns::Taken, t);
+    }
+    assert_eq!(e.rows[0].congestion.recovery, Recovery::Fast);
+    assert!(
+        e.rows[0].owes,
+        "Bug #25: 3rd dup ACK should trigger fast retransmit"
+    );
+    assert!(
+        e.rows[0].congestion.cwnd < 4 * emss
+            && e.rows[0].congestion.cwnd <= e.rows[0].congestion.ssthresh,
+        "Bug #25: successive-window loss must lower cwnd <= ssthresh and < prev_cwnd"
+    );
+    assert!(
+        e.rows[0].congestion.ssthresh < 6 * emss,
+        "Bug #25: successive-window loss must lower ssthresh < prev_ssthresh"
+    );
+}

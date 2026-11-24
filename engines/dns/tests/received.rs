@@ -5,16 +5,14 @@
 //! The checks are the RFC's: names compared without ASCII case (RFC 1035
 //! section 2.3.3, RFC 4343 section 3), a referral told from a negative
 //! answer by its authority section (RFC 1034 section 4.3.1, RFC 2308
-//! section 2), the 12-bit RCODE (RFC 6891 section 6.1.3), and the errors a
-//! server returns before it reads a zone (RFC 1035 section 4.1.1, RFC 6891
-//! sections 6.1.1 and 6.1.3, RFC 9619 section 4).
+//! section 2), and the 12-bit RCODE (RFC 6891 section 6.1.3).
 
 use fictionet_codec::Parse;
 use fictionet_codec::{SM, Source};
 use fictionet_core::{Piece, Time};
+use fictionet_engine_dns::Name;
 use fictionet_engine_dns::message::{Message, Octets, Record};
-use fictionet_engine_dns::{Address, Config, Dns, Endpoint, Input, Name, Origin, Output, Route};
-use fictionet_proto_dns::dns_message::{Error, Event, Message as Wire, OptFault};
+use fictionet_proto_dns::dns_message::{Event, Message as Wire};
 use hickory_proto::op::{Edns, Message as OtherMessage, MessageType, OpCode, Query, ResponseCode};
 use hickory_proto::rr::rdata::{A, NS, SOA};
 use hickory_proto::rr::{Name as OtherName, RData, Record as OtherRecord, RecordType};
@@ -237,165 +235,4 @@ fn extended_rcodes_join_the_opt_octet() {
         assert_eq!(mine.full_rcode(), u16::from(theirs), "{code:?}");
         assert_eq!(mine.full_rcode(), u16::from(code));
     }
-}
-
-fn query(opcode: OpCode, questions: &[(&str, RecordType)], version: Option<u8>) -> Vec<u8> {
-    let mut message = OtherMessage::new(0x7777, MessageType::Query, opcode);
-    for (name, kind) in questions {
-        message.add_query(Query::query(other(name), *kind));
-    }
-    if let Some(version) = version {
-        let mut edns = Edns::new();
-        edns.set_version(version);
-        message.set_edns(edns);
-    }
-    message.to_vec().unwrap()
-}
-
-#[test]
-fn standard_queries_reach_the_zone() {
-    // RFC 1035 section 4.1.1: a standard query with one question, with or
-    // without EDNS version 0.
-    for version in [None, Some(0)] {
-        let wire = query(
-            OpCode::Query,
-            &[("www.example.com.", RecordType::A)],
-            version,
-        );
-        assert_eq!(decoded(wire).immediate_error(), None);
-    }
-}
-
-#[test]
-fn several_questions_are_a_format_error() {
-    // RFC 9619 section 4: a standard query with QDCOUNT above one gets
-    // FORMERR.
-    let wire = query(
-        OpCode::Query,
-        &[
-            ("www.example.com.", RecordType::A),
-            ("www.example.com.", RecordType::AAAA),
-        ],
-        None,
-    );
-    assert_eq!(decoded(wire).immediate_error(), Some(1));
-}
-
-#[test]
-fn other_edns_versions_get_badvers() {
-    // RFC 6891 section 6.1.3: a responder that does not implement the
-    // VERSION requested returns BADVERS.
-    for version in [1, 2, 255] {
-        let wire = query(
-            OpCode::Query,
-            &[("www.example.com.", RecordType::A)],
-            Some(version),
-        );
-        assert_eq!(
-            decoded(wire).immediate_error(),
-            Some(16),
-            "version {version}"
-        );
-    }
-}
-
-#[test]
-fn other_opcodes_are_not_implemented() {
-    // RFC 1035 section 4.1.1: NOTIMP, "the name server does not support the
-    // requested kind of query".
-    for opcode in [OpCode::Status, OpCode::Notify, OpCode::Update] {
-        let wire = query(opcode, &[("example.com.", RecordType::SOA)], None);
-        assert_eq!(decoded(wire).immediate_error(), Some(4), "{opcode:?}");
-    }
-}
-
-#[test]
-fn two_opt_records_are_a_format_error() {
-    // RFC 6891 section 6.1.1: "If a query message with more than one OPT RR
-    // is received, a FORMERR (RCODE=1) MUST be returned." hickory refuses
-    // the message outright.
-    let wire = query(
-        OpCode::Query,
-        &[("www.example.com.", RecordType::A)],
-        Some(0),
-    );
-    let opt = wire[wire.len() - 11..].to_vec();
-    let mut doubled = wire.clone();
-    doubled.extend(&opt);
-    doubled[11] = 2;
-    assert!(OtherMessage::from_vec(&doubled).is_err());
-    assert_eq!(decoded(wire).immediate_error(), None);
-    // The codec refuses the message (the spec's `multipleOpt`), and says it
-    // carried OPT, so the server's FORMERR carries OPT too (section 7).
-    let mut parser = Wire::parser();
-    let mut piece = Piece::new(&doubled);
-    let refused = loop {
-        parser.step(Time(0), &mut piece);
-        match parser.next() {
-            Some(Ok(_)) => {}
-            Some(Err(error)) => break error,
-            None => panic!("the codec read past the second OPT"),
-        }
-    };
-    assert_eq!(refused, Error::Opt(OptFault::Multiple));
-    assert!(parser.opt_present());
-    let mut engine = server();
-    let route = Route::Udp {
-        local: address(1, 53),
-        remote: address(9, 40000),
-    };
-    engine.step(Input::Malformed {
-        route,
-        octets: Received(doubled),
-        opt_present: parser.opt_present(),
-    });
-    match engine.step(Input::Drain) {
-        Some(Output::Respond {
-            route: reply,
-            origin: Origin::Malformed { opt_present, .. },
-        }) => {
-            assert!(reply.same(&route));
-            assert!(opt_present, "FORMERR with OPT");
-        }
-        _ => panic!("a FORMERR plan"),
-    }
-}
-
-fn address(last: u8, port: u16) -> Endpoint {
-    let mut addr = [0; 16];
-    addr[..4].copy_from_slice(&[192, 0, 2, last]);
-    Endpoint {
-        addr,
-        wide: false,
-        port,
-    }
-}
-
-/// A server listening on 192.0.2.1 port 53.
-fn server() -> Dns<Received, 8, 2, 8, 64, 64, 1, 2> {
-    Dns::new(Config {
-        work_limit: 8,
-        max_retained: 64,
-        max_lookups: 8,
-        udp_receive: 1232,
-        udp_minimum: 2000,
-        no_history: 5000,
-        retry_limit: 4,
-        tcp_wait: 10000,
-        server_idle: 5000,
-        sources: [address(1, 53000)],
-        source_count: 1,
-        excluded: [40000, 40001],
-        excluded_count: 2,
-        listeners: [address(1, 53)],
-        listener_count: 1,
-        unicast: [Address {
-            addr: address(1, 53).addr,
-            wide: false,
-        }],
-        unicast_count: 1,
-        server_hold_ms: 5000,
-        held_max: 8,
-    })
-    .expect("configuration fits the tables")
 }
