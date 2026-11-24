@@ -96,7 +96,10 @@ theorem incomplete_retrans_allowed :
     m, hm, rfl⟩
 
 /-- Negative, R4-L2's trace: a DELAY entry's timer cannot be restarted by a
-`retransTimeout` at any time, so `since` stays and the DELAY deadline holds. -/
+`retransTimeout` at any time, so `since` stays and the DELAY deadline holds.
+A Neighbor Cache timer is a timer's event: it needs the entry whose timer it
+is. -/
+@[rfc_trigger timer Link.Calls.Ev.nud]
 theorem delay_retrans_refused (t : Nat) (q' : State) :
     ¬ Step Checks.x (withEntry .delay) (.nud t yLl (.retransTimeout 0)) q' := by
   rintro ⟨-, h, -⟩
@@ -299,6 +302,53 @@ theorem stale_send_refused (f : StackBoundary.Frame) (hf : f.nextHop = xIp) (w :
     obtain ⟨rfl, -⟩ := hab
     exact absurd ha (by decide)
 
+/-! ## A multicast IPv4 packet the station sent is not delivered up (RFC 1112 7.3) -/
+
+/-- X's MAC, accepting every group address. -/
+def xGroups : Recognition where
+  station := xMac
+  station_individual := by decide
+  active := isGroup
+  active_group _ g := g
+  promiscuous := false
+
+/-- The IPv4 group 224.0.0.1's MAC (RFC 1112 6.4). -/
+def groupMac : Mac := #v[0x01, 0x00, 0x5e, 0, 0, 1]
+
+/-- A multicast IPv4 packet in a frame from `src` to that group. -/
+def groupFrame (src : Mac) : Frame := ⟨groupMac, src, none, .typed etherTypeIPv4 [0x45, 0, 0, 20]⟩
+
+/-- Positive: X's own multicast IPv4 packet goes nowhere. -/
+theorem own_multicast_not_up : HandsUp xGroups (groupFrame xMac) none := by
+  have : OwnMulticast xGroups (groupFrame xMac) := ⟨rfl, by decide, by decide⟩
+  unfold HandsUp
+  simp [this]
+
+/-- Positive: Y's multicast IPv4 packet to the same group goes to IP. -/
+theorem peer_multicast_up :
+    HandsUp xGroups (groupFrame yMac) (some (.ipv4 [0x45, 0, 0, 20] .multicast)) := by
+  have hr : xGroups.Recognizes (groupFrame yMac).dst := Or.inr (Or.inr (Or.inr (by decide)))
+  have ho : ¬ OwnMulticast xGroups (groupFrame yMac) := fun ⟨h, _, _⟩ => absurd h (by decide)
+  have hc : cast groupMac = .multicast := by decide
+  unfold HandsUp
+  rw [ite_eq_left (show xGroups.Recognizes (groupFrame yMac).dst ∧ ¬ OwnMulticast xGroups (groupFrame yMac) from ⟨hr, ho⟩)]
+  simp [HandsUpClient, groupFrame, hc]
+
+/-- Negative: X's own multicast IPv4 packet cannot be handed up. -/
+theorem own_multicast_up_refused (out : StackBoundary.IpInput Bytes) :
+    ¬ HandsUp xGroups (groupFrame xMac) (some out) := by
+  intro h
+  have := h.own ⟨rfl, by decide, by decide⟩
+  cases this
+
+/-- Negative: the flush is a timer's event. X's entry, stamped at 0, cannot
+be flushed before the one-minute timeout runs out. -/
+@[rfc_trigger timer Link.Station.Ev.flush]
+theorem flush_not_early (e : Arp.Entry) (q' : State) :
+    ¬ Step Checks.y Checks.afterTook (.flush 59999 e 0) q' := by
+  rintro ⟨-, -, hle, -⟩
+  simp [Checks.y] at hle
+
 end ClassWitnesses
 end Station
 end Link
@@ -322,3 +372,7 @@ end Link
 #print axioms Link.Calls.ClassWitnesses.router_expired_not_done
 #print axioms Link.Calls.ClassWitnesses.router_listed_not_done
 #print axioms Link.Calls.ClassWitnesses.router_expires_not_early
+#print axioms Link.Station.ClassWitnesses.flush_not_early
+#print axioms Link.Station.ClassWitnesses.own_multicast_not_up
+#print axioms Link.Station.ClassWitnesses.peer_multicast_up
+#print axioms Link.Station.ClassWitnesses.own_multicast_up_refused
