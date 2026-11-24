@@ -3,6 +3,7 @@ import Queue
 import DnsEngineConfig
 import DnsEngineNames
 import DnsEngineReply
+import DnsEngineReplyLookup
 import DnsEngineRetry
 import DnsEngineIdle
 import DnsResponderNames
@@ -341,6 +342,18 @@ def exUpperTxtQ : Dns.Question := ⟨exUpperN, ⟨16, by decide⟩, ⟨1, by dec
 def exLowerDnsQ : Dns.Message := { sampleDnsQ with question := [exLowerQ] }
 def exUpperDnsR : Dns.Message := { emptyQdDnsR with question := [exUpperQ] }
 def exUpperTxtDnsR : Dns.Message := { emptyQdDnsR with question := [exUpperTxtQ] }
+
+/-- The 20 octets of `oneQdUpperBytes` with QR clear: a query for "EX." with ID 1. -/
+def oneQdQueryBytes : List U8 :=
+  [0#u8, 1#u8, 0#u8, 0#u8, 0#u8, 1#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8,
+   2#u8, 69#u8, 88#u8, 0#u8, 0#u8, 1#u8, 0#u8, 1#u8]
+
+def oneQdQuerySl : Slice U8 := sl oneQdQueryBytes (by simp [oneQdQueryBytes]; scalar_tac)
+
+def oneQdQueryMsg : message.Message (Slice U8) 1#usize :=
+  { emptyQdMsg with octets := oneQdQuerySl, question_at := 12#u16, question_end := 20#u16 }
+
+def exUpperQueryDns : Dns.Message := { exLowerDnsQ with question := [exUpperQ] }
 
 def samplePending0RemWait : Pending 1#usize 1#usize :=
   { samplePending1 with remaining := 0#u32, next := 5000#u64 }
@@ -1294,17 +1307,19 @@ theorem multiQdMsg_overflow : Dns.StandardQuestionOverflow multiQdMsg := by
   (pin := 1919995595546142673)
 
 #rfc_acceptance DnsEngineReply.classify_header_tc_rfc
-  (witness := ⟨Slice U8, 1#usize, 1#usize, 1#usize, sliceOctets, samplePending1, tcMsg,
-    tcBytesSl, tcDnsMsg, 512, rfl, by decide, rfl, by decide, by decide,
-    (fun h => by cases h), trivial⟩)
-  (mutant reply.classify_header := fun _ p _ => ok (if p.tcp then .Truncated else .Answer))
+  (witness := ⟨Slice U8, 1#usize, 1#usize, 1#usize, sliceOctets, samplePending1, .Udp ep53 epSrv,
+    tcMsg, tcBytesSl, tcDnsMsg, 512, rfl, by decide, rfl, by decide, by decide,
+    (fun _ h => by cases h), trivial⟩)
+  (mutant reply.classify_header := fun _ _ route _ => ok (match route with
+    | .Tcp _ => .Truncated
+    | .Udp _ _ => .Answer))
   (refutes := by
     intro h
-    obtain ⟨act, hact, htc⟩ := h sliceOctets samplePending1 tcMsg tcBytesSl tcDnsMsg 512
-      rfl (by decide) rfl (by decide) (by decide) (fun hf => by cases hf)
+    obtain ⟨act, hact, htc⟩ := h sliceOctets samplePending1 (.Udp ep53 epSrv) tcMsg tcBytesSl
+      tcDnsMsg 512 rfl (by decide) rfl (by decide) (by decide) (fun _ hf => by cases hf)
     rw [ok.injEq] at hact; subst hact
     exact absurd (htc.2.2 (by decide)).1 (by decide))
-  (pin := 866199258777502842)
+  (pin := 4457433133352487816)
 
 #rfc_acceptance DnsEngineReply.edns_fallback_rfc
   (witness := ⟨Slice U8, 1#usize, 1#usize, 1#usize, sliceOctets, samplePending1, emptyQdMsg,
@@ -1346,29 +1361,39 @@ theorem multiQdMsg_overflow : Dns.StandardQuestionOverflow multiQdMsg := by
     exact absurd (hqm.mpr hm) (by decide))
   (pin := 13023459540879993259)
 
-#rfc_acceptance DnsEngineReply.reply_matches_udp_rfc
-  (witness := ⟨Slice U8, 1#usize, 1#usize, 1#usize, sliceOctets, oneQdUpperMsg, samplePendingEx,
-    ep53, epSrv, ep53, epSrv, 1#u16, 1#u16, none, 0#u64, 20#usize, oneQdUpperSl,
-    exLowerDnsQ, exUpperDnsR, exLowerQ, exUpperQ, rfl, by decide, by decide, by decide, by decide,
-    exLowerN_valid, exUpperN_valid, by decide, exLowerNm_take, by decide, by decide, by decide,
-    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, trivial⟩)
-  (mutant reply.question_fits := fun _ _ _ _ => ok true)
+/-! ## Section 3a: Which lookup a reply answers (`DnsEngineReplyLookup`) -/
+
+-- The mutant takes every message as the first lookup's reply, the query with
+-- QR clear included.
+#rfc_acceptance DnsEngineReplyLookup.reply_lookup_rfc
+  (witness := ⟨Slice U8, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize,
+    sliceOctets, sampleEngWithLookup, .Udp ep53 epSrv, emptyQdMsg, emptyQdSl, emptyQdDnsR,
+    rfl, by decide, by decide, trivial⟩)
+  (mutant reply.Dns.reply_lookup := fun _ _ _ _ => ok 0#usize)
   (refutes := by
     intro h
-    obtain ⟨b1, b2, hb1, hb2, hfwd, -⟩ := h sliceOctets oneQdTxtMsg samplePendingEx
-      ep53 epSrv ep53 epSrv 1#u16 1#u16 none 0#u64 20#usize oneQdTxtSl
-      exLowerDnsQ exUpperTxtDnsR exLowerQ exUpperTxtQ rfl (by decide) (by decide) (by decide) (by decide)
-      exLowerN_valid exUpperN_valid (by decide) exLowerNm_take (by decide) (by decide) (by decide)
-      rfl rfl rfl rfl rfl rfl rfl rfl
-    rw [ok.injEq] at hb2; subst hb2
-    obtain ⟨b1', hb1', hb1_iff⟩ := DnsEngineReply.answers_udp_rfc ep53 epSrv ep53 epSrv 1#u16 1#u16 none 0#u64 20#usize
-    rw [hb1', ok.injEq] at hb1; subst hb1
-    have hb1t : b1' = true := hb1_iff.mpr ⟨rfl, rfl, rfl, by decide⟩
-    subst hb1t
-    obtain ⟨hrm, -⟩ := hfwd rfl
-    have hqt := hrm.2.2.2.2.2.2.1.2.1
-    exact absurd hqt (by decide))
-  (pin := 4920223843619720494)
+    obtain ⟨hq0, -, -⟩ := h sliceOctets sampleEngWithLookup (.Udp ep53 epSrv) oneQdQueryMsg
+      oneQdQuerySl exUpperQueryDns rfl (by decide) (by decide)
+    have h1 := hq0 (by decide)
+    rw [ok.injEq] at h1
+    exact absurd h1 (by decide))
+  (pin := 13324339887637720971)
+
+#rfc_acceptance DnsEngineReplyLookup.reply_lookup_udp_rfc
+  (witness := ⟨Slice U8, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize,
+    sliceOctets, sampleEngWithLookup, ep53, epSrv, oneQdUpperMsg, oneQdUpperSl, exUpperDnsR,
+    exUpperQ, rfl, by decide, by decide, by decide, by decide, by decide, exUpperN_valid,
+    by decide, by decide, by decide, rfl, trivial⟩)
+  (mutant reply.Dns.reply_lookup := fun _ _ _ _ => ok 0#usize)
+  (refutes := by
+    intro h
+    obtain ⟨hq0, -⟩ := h sliceOctets sampleEngWithLookup ep53 epSrv oneQdQueryMsg oneQdQuerySl
+      exUpperQueryDns exUpperQ rfl (by decide) (by decide) (by decide) (by decide) (by decide)
+      exUpperN_valid (by decide) (by decide) (by decide) rfl
+    have h1 := hq0 (by decide)
+    rw [ok.injEq] at h1
+    exact absurd h1 (by decide))
+  (pin := 10373722987293475067)
 
 /-! ## Section 4: Server selection, RTT sampling, port/ID freshness and work bounds (`DnsEngineRetry`) -/
 
@@ -1651,8 +1676,8 @@ theorem multiQdMsg_overflow : Dns.StandardQuestionOverflow multiQdMsg := by
   Dns.Name.AtOrBelow => DnsEngineNames.zones_below_rfc
   Dns.TcReplyHandling => DnsEngineReply.classify_header_tc_rfc
   Dns.EdnsFallbackRecommended => DnsEngineReply.edns_fallback_rfc
-  Dns.ResponseMatches => DnsEngineReply.reply_matches_udp_rfc
-  Dns.ResolverResponseMatches => DnsEngineReply.reply_matches_udp_rfc
+  Dns.ResponseMatches => DnsEngineReplyLookup.reply_lookup_udp_rfc
+  Dns.ResolverResponseMatches => DnsEngineReplyLookup.reply_lookup_udp_rfc
   Dns.Pairwise₂ => DnsEngineReply.question_fits_one_rfc
   Dns.QuestionMatches => DnsEngineReply.question_fits_one_rfc
   Dns.AxfrQueryTransportOk => DnsEngineRetry.lookup_valid_rfc

@@ -28,6 +28,10 @@ package engineDns where
 -- (RFC 1035 4.1.1, 7.3; RFC 2181 9; RFC 5452 9.1; RFC 6891 6.1.3, 6.2.2, 6.2.3; RFC 7766 7).
 @[default_target] lean_lib DnsEngineReply
 
+-- Which lookup a reply answers: QR, OPCODE, ID, route, size, deadline and
+-- question (RFC 1035 4.1.1, 7.3; RFC 5452 9.1; RFC 7766 7).
+@[default_target] lean_lib DnsEngineReplyLookup
+
 -- Server selection, pruning, RTT sampling, port/ID freshness and work bounds
 -- against DnsProtoSpec and DnsResolver (RFC 1034 5.2.3; RFC 1035 7.1-7.3;
 -- RFC 1123 6.1.3.3; RFC 5452 9.2; RFC 6891 6.2.5; RFC 7766 6.2.1).
