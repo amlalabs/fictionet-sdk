@@ -174,37 +174,62 @@ theorem refresh_cold_mask_eq {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) :
     ∃ mask : U8, conn.Conn.refresh_cold_mask iR iM eR eM c = ok { c with cold_mask := mask } := by
-  have h1 : ∀ (o : Option U8) (b : Bool) (e : conn.Ecn) (b1 : Bool) (e1 : conn.Ecn) (b2 : Bool)
-      (a : congestion.Algorithm) (b3 b4 b5 : Bool),
-      e = c.ecn.enabled → e1 = c.agreed.ecn → a = c.cc.algorithm →
-      ∃ mask : U8,
-        (do
-          let i ← lift (UScalar.cast_fromBool .U8 ((((((((((c.tos != 0#u8) || b) || b1)
-            || b2) || c.ecn.timer_hold) || c.ecn.ece_owed) || c.ecn.cwr_owed) ||
-            c.send_cold.urgent_active) || (c.recv.early.len > 0#usize)) || (¬ b3)))
-          let i1 ← lift (UScalar.cast_fromBool .U8 ((((((c.send_cold.urgent_active ||
-            (c.sacked.len > 0#usize)) || c.reopen.from_tw) ||
-            c.retrans.r1_advised) || b4) || (¬ b5)) ||
-            c.recv_cold.urgent_signaled))
-          let i2 ← i1 <<< 1#i32
-          let i3 ← lift (i ||| i2)
-          let i4 ← lift (c.cold_mask &&& conn.COLD_DEFERRED)
-          let i5 ← lift (i3 ||| i4)
-          ok { c with cold_mask := i5, agreed := { c.agreed with ecn := e1 },
-                      hop_limit := o, ecn := { c.ecn with enabled := e },
-                      cc := { c.cc with algorithm := a } }) =
-          ok { c with cold_mask := mask, hop_limit := o } := by
-    rintro o b _ b1 _ b2 _ b3 b4 b5 rfl rfl rfl
-    simp only [lift, bind_ok]
-    obtain ⟨y, hy, _⟩ := ok_of_spec
-      (UScalar.ShiftLeft_IScalar_spec _ 1#i32 (UScalar.size .U8) (by decide) (by decide) rfl)
-    rw [hy, bind_ok]
-    exact ⟨_, rfl⟩
-  unfold conn.Conn.refresh_cold_mask
-  cases hhl : c.hop_limit <;> cases hee : c.ecn.enabled <;> cases hea : c.agreed.ecn <;>
-    cases hcc : c.cc.algorithm <;>
-    simp only [bind_ok, uncurry_apply_pair] <;>
-    exact h1 _ _ _ _ _ _ _ _ _ _ hee.symm hea.symm hcc.symm
+  have hex : ∃ d, conn.Conn.refresh_cold_mask iR iM eR eM c = ok d := by
+    unfold conn.Conn.refresh_cold_mask
+    have mkMatch : ∀ {α β : Type} (r : Result α) (f : α → Result β),
+        (∃ a, r = ok a ∧ ∃ d, f a = ok d) → ∃ d, (r >>= f) = ok d := by
+      rintro α β r f ⟨a, ha, d, hd⟩
+      refine ⟨d, ?_⟩
+      rw [ha]
+      simpa [Bind.bind, bind_ok] using hd
+    apply mkMatch
+    · refine ⟨(c.hop_limit, c.hop_limit.isSome), by cases c.hop_limit <;> rfl, ?_⟩
+      apply mkMatch
+      · refine ⟨(c.ecn.enabled, match c.ecn.enabled with | .Off => false | .On => true),
+          by cases c.ecn.enabled <;> rfl, ?_⟩
+        apply mkMatch
+        · refine ⟨(c.agreed.ecn, match c.agreed.ecn with | .Off => false | .On => true),
+            by cases c.agreed.ecn <;> rfl, ?_⟩
+          apply mkMatch
+          · refine ⟨(c.cc.algorithm, match c.cc.algorithm with | .Reno => true | .Cubic => false),
+              by cases c.cc.algorithm <;> rfl, ?_⟩
+            apply mkMatch
+            · refine ⟨match c.agreed.ecn with | .Off => false | .On => true,
+                by cases c.agreed.ecn <;> rfl, ?_⟩
+              apply mkMatch
+              · refine ⟨match c.cc.algorithm with | .Reno => true | .Cubic => false,
+                  by cases c.cc.algorithm <;> rfl, ?_⟩
+                simp only [lift, bind_ok]
+                obtain ⟨y, hy, _⟩ := ok_of_spec
+                  (UScalar.ShiftLeft_IScalar_spec _ 1#i32 (UScalar.size .U8) (by decide) (by decide) rfl)
+                rw [hy, bind_ok]
+                exact ⟨_, rfl⟩
+  obtain ⟨d, hd⟩ := hex
+  have hmask : ∃ mask : U8, d = { c with cold_mask := mask } := by
+    unfold conn.Conn.refresh_cold_mask at hd
+    obtain ⟨⟨o, b⟩, ho, hd⟩ := bind_ok_inv hd
+    have ho_eq : o = c.hop_limit := by
+      cases hx : c.hop_limit <;> rw [hx] at ho <;> exact (Prod.mk.inj (ok_inj ho)).1.symm
+    subst ho_eq
+    obtain ⟨⟨e, b1⟩, he, hd⟩ := bind_ok_inv hd
+    have he_eq : e = c.ecn.enabled := by
+      cases hx : c.ecn.enabled <;> rw [hx] at he <;> exact (Prod.mk.inj (ok_inj he)).1.symm
+    subst he_eq
+    obtain ⟨⟨e1, b2⟩, he1, hd⟩ := bind_ok_inv hd
+    have he1_eq : e1 = c.agreed.ecn := by
+      cases hx : c.agreed.ecn <;> rw [hx] at he1 <;> exact (Prod.mk.inj (ok_inj he1)).1.symm
+    subst he1_eq
+    obtain ⟨⟨a, b3⟩, ha, hd⟩ := bind_ok_inv hd
+    have ha_eq : a = c.cc.algorithm := by
+      cases hx : c.cc.algorithm <;> rw [hx] at ha <;> exact (Prod.mk.inj (ok_inj ha)).1.symm
+    subst ha_eq
+    obtain ⟨b4, -, hd⟩ := bind_ok_inv hd
+    obtain ⟨b5, -, hd⟩ := bind_ok_inv hd
+    simp only [lift, bind_ok] at hd
+    obtain ⟨i2, -, hd⟩ := bind_ok_inv hd
+    exact ⟨_, (ok_inj hd).symm⟩
+  obtain ⟨mask, rfl⟩ := hmask
+  exact ⟨mask, hd⟩
 
 private theorem refresh_has_report_eq {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -399,6 +424,8 @@ theorem r1_r2_thresholds_rfc {B E : Type}
     obtain ⟨e, _, h⟩ := bind_ok_inv h
     obtain ⟨⟨e1, b3⟩, _, h⟩ := bind_ok_inv h
     obtain ⟨⟨b4, i⟩, _, h⟩ := bind_ok_inv h
+    obtain ⟨⟨r3, b5⟩, _, h⟩ := bind_ok_inv h
+    obtain ⟨sc, _, h⟩ := bind_ok_inv h
     obtain ⟨self1, hself1_eq, h⟩ := bind_ok_inv h
     obtain ⟨mask, hmask⟩ := refresh_cold_mask_eq iR iM eR eM _
     rw [hmask] at hself1_eq
@@ -523,7 +550,7 @@ theorem karn_rtt_rfc {B E : Type} {Message : Type}
     simp only [hge', decide_true, ↓reduceIte] at h_ack
     have hc_eq : { c with agreed := { c.agreed with stamps := conn.Stamps.Off } } = c := by
       cases c with
-      | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ agreed _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
+      | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ agreed _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
         cases agreed; simp only at hoff; subst hoff; rfl
     rw [hc_eq, h_karn] at h_ack
     have heq := ok_inj h_ack
@@ -548,7 +575,7 @@ theorem karn_rtt_rfc {B E : Type} {Message : Type}
     rw [ite_eq_right hcond] at h_ack
     have hc_eq : { c with agreed := { c.agreed with stamps := conn.Stamps.Off } } = c := by
       cases c with
-      | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ agreed _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
+      | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ agreed _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
         cases agreed; simp only at hoff; subst hoff; rfl
     rw [hc_eq] at h_ack
     exact (ok_inj h_ack).symm

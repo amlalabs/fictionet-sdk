@@ -244,10 +244,12 @@ theorem arrive_syn_sent_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (hlt : sg.text.val < 4294967296)
     (h : arrive.Conn.arrive_syn_sent iR iM eR eM c d.options.mss d.options.window_scale
       d.options.sack_permitted sg shift = ok (rep, c')) :
+    let cAck := if x.seg.header.flags.ack
+      then { c with has_rx_ack_window := true, last_rx_ack_window := sg.window } else c
     ∃ act : TcpProtoSpec.RxAction,
       TcpProtoSpec.ActionOk cfg a p { x with d := { x.d with action := act } } ∧
-      (act = .dropSilent → rep = .None ∧ c' = { c with owes := true }) ∧
-      (act = .replyRst → rep = .Reset sg.ack ∧ c' = { c with owes := true }) ∧
+      (act = .dropSilent → rep = .None ∧ c' = { cAck with owes := true }) ∧
+      (act = .replyRst → rep = .Reset sg.ack ∧ c' = { cAck with owes := true }) ∧
       (act = .reset → rep = .None ∧ c'.state = .Closed) ∧
       (act = .process →
         rep = .None ∧
@@ -259,6 +261,7 @@ theorem arrive_syn_sent_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
           c'.send.next = c.send.iss ∧
           TcpProtoSpec.demandedReply a p { x with d := { x.d with action := act } } =
             some .synAck)) := by
+  intro cAck
   have hecho_eq : ∀ act, TcpProtoSpec.rstEchoAccepted cfg a p
       { x with d := { x.d with action := act } } = TcpProtoSpec.rstEchoAccepted cfg a p x := by
     intro act
@@ -268,8 +271,11 @@ theorem arrive_syn_sent_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
   rw [has_ack, bind_ok, ← hf] at h
   cases hackf : x.seg.header.flags.ack with
   | true =>
+    have hcAck : cAck = { c with has_rx_ack_window := true, last_rx_ack_window := sg.window } := by
+      simp [cAck, hackf]
+    rw [hcAck]
     rw [hackf] at h
-    simp only [↓reduceIte] at h
+    simp only [↓reduceIte, bind_ok, uncurry_apply_pair] at h
     obtain ⟨ack, hack_lift, hlift_v⟩ := ok_of_spec (lift_seq_spec c.send.una sg.ack (by rw [huna]; exact hiss_lt))
     rw [hack_lift, bind_ok] at h
     rw [huna] at hlift_v
@@ -338,7 +344,8 @@ theorem arrive_syn_sent_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
         obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
         obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj h)
         subst e1 e2
-        have hcl := reset_closes iR iM eR eM { c with owes := true } s1 hst hs1
+        have hcl := reset_closes iR iM eR eM
+          { c with owes := true, has_rx_ack_window := true, last_rx_ack_window := sg.window } s1 hst hs1
         refine ⟨.reset, ?_, by simp, by simp, fun _ => ⟨rfl, hcl⟩, by simp⟩
         unfold TcpProtoSpec.ActionOk
         rw [hecho_eq, hecho]
@@ -408,8 +415,10 @@ theorem arrive_syn_sent_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
           rw [ite_eq_right hspec_good]
           simp
   | false =>
+    have hcAck : cAck = c := by simp [cAck, hackf]
+    rw [hcAck]
     rw [hackf] at h
-    simp only [Bool.false_eq_true, ↓reduceIte] at h
+    simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair] at h
     rw [has_rst, bind_ok, ← hf] at h
     cases hrst : x.seg.header.flags.rst with
     | true =>

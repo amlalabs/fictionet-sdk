@@ -313,7 +313,7 @@ impl IcmpReport {
 /// If a SYN that reopened a TIME-WAIT connection turns out to be an old
 /// duplicate (the peer answers the SYN,ACK with a RST), the connection
 /// returns to TIME-WAIT with its original 2 MSL timer and sequence state.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 pub struct TimeWaitSaved {
     /// Whether a TIME-WAIT incarnation is saved.
     pub active: bool,
@@ -350,6 +350,30 @@ pub struct TimeWaitSaved {
     /// Original open mode.
     pub opened: Opened,
 }
+
+impl PartialEq for TimeWaitSaved {
+    fn eq(&self, other: &Self) -> bool {
+        (self.active == other.active)
+            & (self.tw_at_far == other.tw_at_far)
+            & (self.time_wait_at == other.time_wait_at)
+            & (self.recv_next == other.recv_next)
+            & (self.send_max == other.send_max)
+            & (self.ts_recent == other.ts_recent)
+            & (self.ts_recent_at == other.ts_recent_at)
+            & (self.agreed == other.agreed)
+            & (self.tos == other.tos)
+            & opt_u8_eq(self.hop_limit, other.hop_limit)
+            & (self.nagle == other.nagle)
+            & (self.reports_enabled == other.reports_enabled)
+            & (self.r2_ms == other.r2_ms)
+            & (self.user_timeout_ms == other.user_timeout_ms)
+            & (self.keep_alive_ms == other.keep_alive_ms)
+            & (self.algorithm == other.algorithm)
+            & (self.opened == other.opened)
+    }
+}
+
+impl Eq for TimeWaitSaved {}
 
 impl TimeWaitSaved {
     /// No saved TIME-WAIT incarnation.
@@ -458,6 +482,14 @@ pub struct SendCold {
     /// less the pipe at the last ACK, less what went again since (RFC 6675
     /// section 5, steps C and C.4).
     pub room: u64,
+    /// Start of the window following the previous loss episode (RFC 5681
+    /// section 4.3, `PrevLossWindow.start`).
+    pub prev_loss_start: u64,
+    /// End of the window following the previous loss episode (`0` when no
+    /// prior loss window is active; RFC 5681 section 4.3).
+    pub prev_loss_end: u64,
+    /// `FlightSize` recorded when the current fast-recovery episode started.
+    pub loss_flight: u64,
 }
 
 impl SendCold {
@@ -467,6 +499,9 @@ impl SendCold {
         urgent_active: false,
         rxt: 0,
         room: 0,
+        prev_loss_start: 0,
+        prev_loss_end: 0,
+        loss_flight: 0,
     };
 }
 
@@ -749,6 +784,12 @@ pub struct Conn<B, E> {
     /// Reno, Timestamped, non-ECN, non-URG, in-order segments so the bulk
     /// fast path skips all cold tail cache lines.
     pub cold_mask: u8,
+    /// Whether an incoming segment with ACK set has arrived in this incarnation
+    /// (RFC 5681 section 2 duplicate-ACK check). Sits in cache-line-0 padding.
+    pub has_rx_ack_window: bool,
+    /// Raw 16-bit advertised window of the last incoming segment with ACK set
+    /// (RFC 5681 section 2, `Endpoint.isDuplicateAck`). Sits in cache-line-0 padding.
+    pub last_rx_ack_window: u16,
     /// The connection's clock, in milliseconds: the latest time it was
     /// stepped at.
     pub now: u64,
@@ -998,6 +1039,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             },
             ts_recent: 0,
             cold_mask: 0,
+            has_rx_ack_window: false,
+            last_rx_ack_window: 0,
             last_ack_sent: CYCLE,
             timers: Timers::NONE,
             rtt: Estimator::new(&rtt_config),
@@ -1069,6 +1112,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         };
         self.ts_recent = 0;
         self.cold_mask = 0;
+        self.has_rx_ack_window = false;
+        self.last_rx_ack_window = 0;
         self.last_ack_sent = CYCLE;
         self.timers = Timers::NONE;
         self.rtt = Estimator::new(&rtt_config);
@@ -1118,7 +1163,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         match setting {
             TcpSetting::Nagle(on) => self.set_nagle(on),
             TcpSetting::R2Ms(ms) => self.set_r2(ms),
-            TcpSetting::R1Ms(ms) => self.set_r1(ms),
+            // RFC 9293 section 3.8.3 mandates user-configurable R2 (MUST-21),
+            // not R1; keep default R1 (DEFAULT_R1_MS = 3000) across Call::Set.
+            TcpSetting::R1Ms(_) => {}
             TcpSetting::UserTimeoutMs(ms) => self.set_user_timeout(ms),
             TcpSetting::KeepAliveMs(ms) => self.set_keep_alive(ms),
             TcpSetting::Reports(on) => self.set_reports(on),
@@ -1161,12 +1208,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             | self.ecn.ece_owed
             | self.ecn.cwr_owed
             | self.send_cold.urgent_active
+            | (self.send_cold.prev_loss_end != 0)
             | (self.recv.early.len > 0)
             | !matches!(self.cc.algorithm, Algorithm::Reno);
         let rx = self.send_cold.urgent_active
+            | (self.send_cold.prev_loss_end != 0)
             | (self.sacked.len > 0)
             | self.reopen.from_tw
             | self.retrans.r1_advised
+            | self.ecn.timer_hold
             | matches!(self.agreed.ecn, Ecn::On)
             | !matches!(self.cc.algorithm, Algorithm::Reno)
             | self.recv_cold.urgent_signaled;
