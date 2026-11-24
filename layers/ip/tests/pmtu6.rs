@@ -235,3 +235,20 @@ fn packet_too_big_quoting_no_transport_lowers_its_path() {
     assert!(!arrive(&mut ip, 10, &too_big_quoting(PEER6, 1400, 58)));
     assert_eq!(ip.host.payload_max6(PEER6), 1360);
 }
+
+#[test]
+fn an_arrival_left_for_a_full_queue_first_drops_what_outgrew_its_path() {
+    let mut ip = build();
+    let _ = arrive(&mut ip, 10, &echo_request(1400));
+    assert!(arrive(&mut ip, 20, &too_big(PEER6, 1300)));
+    let _ = arrive(&mut ip, 30, &echo_request(1200));
+    assert_eq!(ip.host.icmp.len, ip.host.icmp.count);
+    // The queue is full, but its head outgrew its path: it is dropped, and
+    // the new request is answered.
+    let _ = arrive(&mut ip, 40, &echo_request(1000));
+    assert_eq!(ip.host.icmp.len, 2);
+    assert_eq!(
+        ip.prepare(50).expect("the 1200-octet echo's reply").len,
+        1248
+    );
+}

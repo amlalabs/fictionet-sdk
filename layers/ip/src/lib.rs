@@ -453,6 +453,16 @@ impl<M: Memory> Host<M> {
         };
     }
 
+    /// Drops the owed messages at the head of the queue that outgrew their
+    /// path since they were owed ([`Icmp::front_fitting`]), before an
+    /// arrival is left for later because messages are owed: what is left at
+    /// the head then goes when `prepare` is next asked.
+    #[cold]
+    #[inline(never)]
+    pub fn settle_owed(&mut self) {
+        let _ = self.icmp.front_fitting(&self.pmtu6, self.payload_max.1);
+    }
+
     /// Advances the host's monotonic clock to at least `now` and returns it.
     pub const fn tick(&mut self, now: u64) -> u64 {
         if now > self.now {
