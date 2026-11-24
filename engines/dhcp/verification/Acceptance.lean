@@ -464,39 +464,19 @@ open DhcpEngineCheck
 
 `DhcpEngineRfc.server_meets_rfc_rfc` states that every run of the
 translated server from `Server::new`, on every configuration and every
-lawful memory, is a trace `Dhcp.ServerRunOk` allows. It still takes `hg`,
-the contract of `grant` (`DhcpServerStep.GrantContract`), which another
-unit is proving; a definition of this package in the statement fails check 2,
-so the test below is not run yet. Its witness and its refutation are proved
-(`DhcpEngineServerCheck`): `DhcpServerCheck.witness` is a server
-`Server::new` makes from one pool and one restored binding, run through one
-real `tick` (past `LIMIT`, so it reports no change), and `DhcpServerCheck.refutes_forget` shows that a `tick` that
-forgets every binding breaks the statement (RFC 2131: a tick keeps every
-active binding, `Dhcp.ServerTickStep`). Checks 1 to 4 pass on the statement
-without `hg`; the pin is that statement's.
+lawful memory, is a trace `Dhcp.ServerRunOk` allows. Its witness and its
+refutation are proved in `DhcpEngineServerCheck`: `DhcpServerCheck.witness`
+is a server `Server::new` makes from one pool and one restored binding, run
+through one real `tick` (past `LIMIT`, so it reports no change), and
+`DhcpServerCheck.refutes_forget` shows that a `tick` that forgets every
+binding breaks the statement (RFC 2131: a tick keeps every active binding,
+`Dhcp.ServerTickStep`). -/
 
-When `GrantContract` is proved, drop `hg` from `server_meets_rfc_rfc`,
-uncomment the test, and point these coverage rows at it (each one the
-statement reaches): `Dhcp.ReplyDestOk`, `Dhcp.ServerSendMust`,
-`Dhcp.ServerTimesMust`, `Dhcp.ServerConfig.onSubnet`, `Dhcp.ServerTickStep`,
-`Dhcp.ServerDb.mayGive`, `Dhcp.OfferLeaseMust`, `Dhcp.Conforms`,
-`Dhcp.InRequestedOrder`, `Dhcp.ServerOrderMust`, `Dhcp.ServerBytesMust`,
-`Dhcp.DatagramSizeOk`, `Dhcp.ServerStep`, `Dhcp.ServerStepOk`,
-`Dhcp.ServerReplyOk`, `Dhcp.ServerRunStepOk`, `Dhcp.ServerRunOk`,
-`Dhcp.AckCommits`, `Dhcp.ServerParamsMust`, `Dhcp.ServerAddressMust`,
-`Dhcp.FieldContent.altOf`, `Dhcp.Req.mustHold`, `Dhcp.ServerEncodeMust`,
-`Dhcp.ServerConfig.SelectOk`, `Dhcp.ServerConfig.authority`,
-`Dhcp.ServerConfig.pool`, `Dhcp.ServerConfig.reachable`,
-`Dhcp.ServerDb.sameLeases`, `Dhcp.ServerDb.unavailable`.
-
-```
 #rfc_acceptance DhcpEngineRfc.server_meets_rfc_rfc
   (witness := DhcpServerCheck.witness)
   (mutant server.Server.tick := @DhcpServerCheck.mutTick)
   (refutes := DhcpServerCheck.refutes_forget)
   (pin := 15219614223280641802)
-```
--/
 
 /-! ## RFC coverage across `DhcpProtoSpec` and `DhcpBehavior`
 
@@ -514,9 +494,9 @@ runs are explicitly marked `not covered`. -/
   Dhcp.ClientDestOk => DhcpEngineRfc.client_message_dest_rfc
   Dhcp.ClientSendShould => DhcpEngineRfc.client_message_should_rfc
   Dhcp.VendorClassShould => DhcpEngineRfc.client_message_should_rfc
-  Dhcp.ReplyDestOk => not covered
-  Dhcp.ServerSendMust => not covered
-  Dhcp.ServerTimesMust => not covered
+  Dhcp.ReplyDestOk => DhcpEngineRfc.server_meets_rfc_rfc
+  Dhcp.ServerSendMust => DhcpEngineRfc.server_meets_rfc_rfc
+  Dhcp.ServerTimesMust => DhcpEngineRfc.server_meets_rfc_rfc
   Dhcp.LeaseFrom => DhcpEngineRfc.client_times_rfc
   Dhcp.LeaseTimesOk => DhcpEngineRfc.client_times_rfc
   Dhcp.LeaseTimesShould => DhcpEngineRfc.client_fuzz_rfc
@@ -531,34 +511,34 @@ runs are explicitly marked `not covered`. -/
   Dhcp.ClientExpiryMust => DhcpEngineRfc.client_expiry_must_rfc
   Dhcp.ClientTimersMust => DhcpEngineRfc.client_fire_renew_rfc
   Dhcp.ClientAnnounceShould => DhcpEngineRfc.client_probe_clear_rfc
-  Dhcp.ServerConfig.onSubnet => not covered
+  Dhcp.ServerConfig.onSubnet => DhcpEngineRfc.server_meets_rfc_rfc
   Dhcp.OfferReclaimShould => not covered
-  Dhcp.ServerTickStep => not covered
-  Dhcp.ServerDb.mayGive => not covered
-  Dhcp.OfferLeaseMust => not covered
+  Dhcp.ServerTickStep => DhcpEngineRfc.server_meets_rfc_rfc
+  Dhcp.ServerDb.mayGive => DhcpEngineRfc.server_meets_rfc_rfc
+  Dhcp.OfferLeaseMust => DhcpEngineRfc.server_meets_rfc_rfc
   Dhcp.DecoderCorrect => not covered
   Dhcp.EncoderCorrect => not covered
   Dhcp.EncodingShould => not covered
   Dhcp.EncodeOk => not covered
   Dhcp.ReplyOk => not covered
-  Dhcp.Conforms => not covered
+  Dhcp.Conforms => DhcpEngineRfc.server_meets_rfc_rfc
   Dhcp.PadsAfterEnd => not covered
   Dhcp.TextNulFree => not covered
   Dhcp.Whole => not covered
   Dhcp.SplitsOnlyForced => not covered
-  Dhcp.InRequestedOrder => not covered
-  Dhcp.ServerOrderMust => not covered
-  Dhcp.ServerBytesMust => not covered
-  Dhcp.DatagramSizeOk => not covered
-  Dhcp.ServerStep => not covered
-  Dhcp.ServerStepOk => not covered
-  Dhcp.ServerReplyOk => not covered
+  Dhcp.InRequestedOrder => DhcpEngineRfc.server_meets_rfc_rfc
+  Dhcp.ServerOrderMust => DhcpEngineRfc.server_meets_rfc_rfc
+  Dhcp.ServerBytesMust => DhcpEngineRfc.server_meets_rfc_rfc
+  Dhcp.DatagramSizeOk => DhcpEngineRfc.server_meets_rfc_rfc
+  Dhcp.ServerStep => DhcpEngineRfc.server_meets_rfc_rfc
+  Dhcp.ServerStepOk => DhcpEngineRfc.server_meets_rfc_rfc
+  Dhcp.ServerReplyOk => DhcpEngineRfc.server_meets_rfc_rfc
   Dhcp.ServerImplOk => not covered
-  Dhcp.ServerRunStepOk => not covered
-  Dhcp.ServerRunOk => not covered
-  Dhcp.AckCommits => not covered
-  Dhcp.ServerParamsMust => not covered
-  Dhcp.ServerAddressMust => not covered
+  Dhcp.ServerRunStepOk => DhcpEngineRfc.server_meets_rfc_rfc
+  Dhcp.ServerRunOk => DhcpEngineRfc.server_meets_rfc_rfc
+  Dhcp.AckCommits => DhcpEngineRfc.server_meets_rfc_rfc
+  Dhcp.ServerParamsMust => DhcpEngineRfc.server_meets_rfc_rfc
+  Dhcp.ServerAddressMust => DhcpEngineRfc.server_meets_rfc_rfc
   Dhcp.ServerSendShould => not covered
   Dhcp.PreferenceOrderShould => not covered
   Dhcp.StaticRouteOrderShould => not covered
@@ -591,21 +571,21 @@ runs are explicitly marked `not covered`. -/
   Dhcp.ExtraInsts => not covered
   Dhcp.Violates => not covered
   Dhcp.lenOk => not covered
-  Dhcp.FieldContent.altOf => not covered
-  Dhcp.Req.mustHold => not covered
+  Dhcp.FieldContent.altOf => DhcpEngineRfc.server_meets_rfc_rfc
+  Dhcp.Req.mustHold => DhcpEngineRfc.server_meets_rfc_rfc
   Dhcp.Req.shouldHold => not covered
   Dhcp.InformGiveUpDue => not covered
   Dhcp.OfferAddrShould => not covered
-  Dhcp.ServerEncodeMust => not covered
+  Dhcp.ServerEncodeMust => DhcpEngineRfc.server_meets_rfc_rfc
   Dhcp.ServerRequestOk => not covered
   Dhcp.ServerStepShould => not covered
   Dhcp.selectableOffer => not covered
   Dhcp.ClientState.LeaseOf => not covered
   Dhcp.ClientState.fallbackDestOk => not covered
   Dhcp.ClientState.matches => not covered
-  Dhcp.ServerConfig.SelectOk => not covered
-  Dhcp.ServerConfig.authority => not covered
-  Dhcp.ServerConfig.pool => not covered
-  Dhcp.ServerConfig.reachable => not covered
-  Dhcp.ServerDb.sameLeases => not covered
-  Dhcp.ServerDb.unavailable => not covered
+  Dhcp.ServerConfig.SelectOk => DhcpEngineRfc.server_meets_rfc_rfc
+  Dhcp.ServerConfig.authority => DhcpEngineRfc.server_meets_rfc_rfc
+  Dhcp.ServerConfig.pool => DhcpEngineRfc.server_meets_rfc_rfc
+  Dhcp.ServerConfig.reachable => DhcpEngineRfc.server_meets_rfc_rfc
+  Dhcp.ServerDb.sameLeases => DhcpEngineRfc.server_meets_rfc_rfc
+  Dhcp.ServerDb.unavailable => DhcpEngineRfc.server_meets_rfc_rfc

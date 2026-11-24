@@ -197,9 +197,10 @@ section
 
 /-! # `grant` meets `ServerReplyOk`
 
-`grant_spec`: `GrantContract`'s conclusion, from its premises and two more:
-the binding's parameters hold configuration codes only (`hcodes`), and the
-lease is not `Seconds 0xffffffff` (`hwire`). -/
+`grant_spec`: `GrantContract`'s conclusion, from its premises, among them
+that the binding's parameters hold configuration codes only (`hcodes`) and
+that the lease is not `Seconds 0xffffffff` (`hwire`). `grant_contract`:
+`GrantContract`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
@@ -308,7 +309,8 @@ theorem grant_spec (c : server.config.Config) (p : Usize) (k : server.Key)
     (∀ code v, Dhcp.isConfigParam code = true → (msgOf b).opts code = some v →
       paramsOf params code = some v) ∧
     params.count.val ≤ 154 ∧
-    (∀ e ∈ params.entries.val.take params.count.val, e.start.val + e.length.val ≤ 308) := by
+    (∀ e ∈ params.entries.val.take params.count.val, e.start.val + e.length.val ≤ 308) ∧
+    (∀ e ∈ params.entries.val.take params.count.val, Dhcp.isConfigParam (oct e.code) = true) := by
   intro b
   generalize hsd : sendOf answer m = s
   have hfacts : (answer = .Offer ∧ s = .offer m ∧ m.msgType = some .discover) ∨
@@ -593,7 +595,7 @@ theorem grant_spec (c : server.config.Config) (p : Usize) (k : server.Key)
       cases m.broadcast <;> simp
   -- the reply
   refine ⟨⟨hnle, by rw [hmsg, hmt], ?_⟩, by rw [hmsg]; exact hyi, by rw [hmsg]; exact hd51, ?_,
-    hPc, hPe⟩
+    hPc, hPe, stored_codes P (itemsOf d4) hPi⟩
   · unfold Dhcp.ServerReplyOk
     rw [hmsg]
     have hbt := hbo s (by rw [hsreq]; exact prl_of hreq) (by rw [hsreq]; exact hreq.maxSize)
@@ -606,33 +608,8 @@ theorem grant_spec (c : server.config.Config) (p : Usize) (k : server.Key)
     rw [hmsg] at hv
     rw [recorded_params P (itemsOf d4) hPi code hc, hopt, hv]
 
-/-- `GrantContract` with two more premises: the binding's parameters hold
-configuration codes only, and the lease is not `Seconds 0xffffffff`. -/
-theorem grant_contract_amended :
-    ∀ (c : server.config.Config) (p : Usize) (k : server.Key) (r : server.request.Request)
-      (prm : server.Params) (m : Dhcp.Message) (rx : Dhcp.IPv4) (db : Dhcp.ServerDb)
-      (answer : server.reply.Answer) (address : U32) (lease : Duration) (out : Slice U8)
-      (len : Usize) (dest : server.Dest) (params : server.Params) (out' : Slice U8),
-      ReplyPremises c p k r m rx out →
-      (∀ code, ((db.binding ((specCfg c).key m rx)).bind fun b => b.params code) =
-        paramsOf prm code) →
-      prm.count.val ≤ 154 →
-      (∀ e ∈ prm.entries.val.take prm.count.val, e.start.val + e.length.val ≤ 308) →
-      (∀ e ∈ prm.entries.val.take prm.count.val, Dhcp.isConfigParam (oct e.code) = true) →
-      lease ≠ .Seconds 0#u32 →
-      lease ≠ .Seconds 4294967295#u32 →
-      ((answer = .Offer ∧ m.msgType = some .discover) ∨
-        (answer = .Ack ∧ m.msgType = some .request ∧ m.requestAddr = some (ip address))) →
-      server.receive.grant ⟨c, p, k, r, prm⟩ answer address lease out =
-        ok (some (len, dest, params), out') →
-      let b := octs (out'.val.take len.val)
-      ReplyFacts c rx db m (match answer with | .Offer => .offer m | _ => .ackRequest m)
-        len dest out' ∧
-      (msgOf b).yiaddr = ip address ∧ (msgOf b).durationOpt 51 = some (durOf lease) ∧
-      (∀ code v, Dhcp.isConfigParam code = true → (msgOf b).opts code = some v →
-        paramsOf params code = some v) ∧
-      params.count.val ≤ 154 ∧
-      (∀ e ∈ params.entries.val.take params.count.val, e.start.val + e.length.val ≤ 308) := by
+/-- `grant` meets its contract. -/
+theorem grant_contract : GrantContract := by
   intro c p k r prm m rx db answer address lease out len dest params out' hp hbind hcount hstored
     hcodes hl0 hwire hans h
   have := grant_spec c p k r prm m rx db answer address lease out len dest params out' hp hbind

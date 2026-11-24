@@ -1,4 +1,5 @@
 import DhcpEngineServerOfferD
+import DhcpEngineServerRequestA
 import DhcpEngineValues
 
 /-! # DHCPDISCOVER (RFC 2131 section 4.3.1)
@@ -10,7 +11,8 @@ It locates the client's pool (`net_of`, `pool_of`: the spec's `netOf` and
 `db.binding` of the scoped key), picks an address (`offer_address`) and
 offers it only when `grantable` passes: on the client's subnet, in the pool
 or the client's current lease, and `mayGive`. The lease (`offer_duration`)
-is what `OfferLeaseMust` allows and never zero seconds. Holding the offer
+is what `OfferLeaseMust` allows, at least a second and below the 0xffffffff
+that means infinity (`LeaseOk`). Holding the offer
 (`hold`) keeps the invariant and every lease (`sameLeases`). -/
 
 open Aeneas Aeneas.Std Result
@@ -90,21 +92,24 @@ theorem params_of_spec {M B O D : Type} (inst : server.Memory M B O D)
       (∀ code, (((row.bind fun j => (rowsOf inst s)[j.val]?).map bindingOf).bind
         fun b => b.params code) = paramsOf prm code) ∧
       prm.count.val ≤ 154 ∧
-      ∀ e ∈ prm.entries.val.take prm.count.val, e.start.val + e.length.val ≤ 308 := by
+      (∀ e ∈ prm.entries.val.take prm.count.val, e.start.val + e.length.val ≤ 308) ∧
+      ∀ e ∈ prm.entries.val.take prm.count.val, Dhcp.isConfigParam (oct e.code) = true := by
   cases row with
   | none =>
     have hc : server.Params.EMPTY.count.val = 0 := by
       unfold server.Params.EMPTY
       rfl
-    refine ⟨server.Params.EMPTY, rfl, fun code => ?_, by omega, fun e he => ?_⟩
+    refine ⟨server.Params.EMPTY, rfl, fun code => ?_, by omega, fun e he => ?_, fun e he => ?_⟩
     · simp [paramsOf, hc]
+    · rw [hc] at he
+      simp at he
     · rw [hc] at he
       simp at he
   | some j =>
     obtain ⟨b, hb, hbv⟩ := row_spec inst config s laws inv j (hrowl j rfl)
     have hok := inv.rows b (List.mem_of_getElem? hbv)
     refine ⟨b.params, by simp [server.receive.Server.params_of, hb], fun code => ?_, hok.count,
-      hok.entries⟩
+      hok.entries, hok.codes⟩
     simp [hbv, bindingOf]
 
 /-- `in_range`: the address is one pool `p` leases. -/
@@ -174,10 +179,10 @@ theorem grantable_spec {M B O D : Type} (inst : server.Memory M B O D)
 theorem remaining_spec (q : U64) (e : Option U64)
     (hlt : ∀ t, e = some t → q.val < t.val ∧ t.val < q.val + 4294967295) :
     ∃ d, server.receive.remaining q e = ok d ∧
-      durOf d = Dhcp.relTo q.val (e.map (·.val)) ∧ d ≠ .Seconds 0#u32 := by
+      durOf d = Dhcp.relTo q.val (e.map (·.val)) ∧ DhcpServerConfigR.LeaseOk d := by
   unfold server.receive.remaining
   cases e with
-  | none => exact ⟨.Infinity, rfl, rfl, by simp⟩
+  | none => exact ⟨.Infinity, rfl, rfl, trivial⟩
   | some t =>
     obtain ⟨h1, h2⟩ := hlt t rfl
     have hgt : t > q := h1
@@ -187,10 +192,8 @@ theorem remaining_spec (q : U64) (e : Option U64)
       exact Nat.mod_eq_of_lt (by simp [UScalarTy.numBits]; omega)
     refine ⟨.Seconds (UScalar.cast .U32 l), by simp [hgt, hl, lift], ?_, ?_⟩
     · simp [durOf, Dhcp.relTo, hc]
-    · intro he
-      have := congrArg (fun d => match d with | Duration.Seconds n => n.val | _ => 0) he
-      simp only [hc] at this
-      simp at this
+    · show 1 ≤ (UScalar.cast .U32 l).val ∧ (UScalar.cast .U32 l).val < 4294967295
+      rw [hc]
       omega
 
 /-- `policy_duration` never gives zero seconds on a sound configuration. -/
@@ -230,13 +233,16 @@ theorem activeB_lt {b : server.Binding} {n : Nat} (h : activeB b n = true) (t : 
   rw [ht] at h
   cases hs : b.state <;> simp_all
 
-/-- `Server::offer_duration`: never zero seconds; with no lease asked for,
-what is left of the client's current lease, else the default lease. -/
+/-- `Server::offer_duration`: a lease `LeaseOk` allows, from a request whose
+lease is below 0xffffffff seconds; with no lease asked for, what is left of
+the client's current lease, else the default lease. -/
 theorem offer_duration_spec {M B O D : Type} (inst : server.Memory M B O D)
     (config : server.config.Config) (s : server.Server M B O D) (laws : Laws inst)
     (inv : Inv inst config s) (r : server.request.Request) (row : Option Usize)
-    (hrowl : ∀ j, row = some j → j.val < s.bindings_len.val) :
-    ∃ d, server.receive.Server.offer_duration inst s r row = ok d ∧ d ≠ .Seconds 0#u32 ∧
+    (hrowl : ∀ j, row = some j → j.val < s.bindings_len.val)
+    (hw : ∀ n, r.lease = some (.Seconds n) → n.val < 4294967295) :
+    ∃ d, server.receive.Server.offer_duration inst s r row = ok d ∧
+      DhcpServerConfigR.LeaseOk d ∧
       (r.lease = none →
         match (row.bind fun j => (rowsOf inst s)[j.val]?).filter
             (fun b => activeB b (nowOf s)) with
@@ -244,12 +250,14 @@ theorem offer_duration_spec {M B O D : Type} (inst : server.Memory M B O D)
         | none => d = s.config.default_lease) := by
   have hcfg := inv.cfg
   subst hcfg
-  obtain ⟨hdef, hmax⟩ := sound_leases inv.sound
+  have hsf := DhcpServerConfigR.sound_facts s.config inv.sound
+  have hdef := hsf.default
   unfold server.receive.Server.offer_duration
   cases hl : r.lease with
   | some w =>
-    obtain ⟨d, hd, hd0⟩ := policy_duration_spec s.config (some w) hdef hmax
-    exact ⟨d, hd, hd0, fun h => by cases h⟩
+    obtain ⟨d, hd, -⟩ := policy_duration_spec s.config (some w) hdef.ne_zero hsf.maximum.ne_zero
+    exact ⟨d, hd, DhcpServerRequestA.policy_duration_spec s.config (some w) hdef hsf.maximum
+      (by rw [← hl]; exact hw) d hd, fun h => by cases h⟩
   | none =>
     cases row with
     | none => exact ⟨_, rfl, hdef, fun _ => rfl⟩
@@ -358,9 +366,10 @@ theorem discover_contract (hg : GrantContract) {M B O D : Type} (inst : server.M
       | true =>
         obtain ⟨hon, hrange, hdecl, hbound⟩ := hvv rfl
         simp only [↓reduceIte] at h
-        obtain ⟨lease, hlease, hlease0, hleasev⟩ :=
+        obtain ⟨lease, hlease, hleaseok, hleasev⟩ :=
           offer_duration_spec inst s.config s laws inv r row hrowl
-        obtain ⟨prm, hprm, hprmv, hprmc, hprme⟩ :=
+            (DhcpServerRequestA.req_lease_lt r m hreq)
+        obtain ⟨prm, hprm, hprmv, hprmc, hprme, hprmk⟩ :=
           params_of_spec inst s.config s laws inv row hrowl
         rw [hlease, bind_ok, hprm, bind_ok] at h
         obtain ⟨res, hgr, h⟩ := bind_eq_ok h
@@ -385,7 +394,7 @@ theorem discover_contract (hg : GrantContract) {M B O D : Type} (inst : server.M
             (dbOf inst s) .Offer a lease out len dest params out1
             ⟨inv.sound, hp, hpoolOf, hreq, hid, hkeyOf, hklen, hreqs, hroom⟩
             (fun code => by rw [hK, hbind]; exact hprmv code)
-            hprmc hprme hlease0 (Or.inl ⟨rfl, hty⟩) hgr
+            hprmc hprme hprmk hleaseok.ne_zero hleaseok.ne_max (Or.inl ⟨rfl, hty⟩) hgr
           obtain ⟨_, _, hreply⟩ := hfacts
           have hsend : sendOf m (msgOf (octs (out1.val.take len.val))) = .offer m := by simp [sendOf, hty]
           refine ⟨inv1, hnow1, (fun h => by cases h), fun _ => ⟨?_, ?_⟩⟩
