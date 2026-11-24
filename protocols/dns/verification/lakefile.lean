@@ -111,5 +111,3 @@ package protoDns where
 -- WriteMessage: Entries.
 @[default_target] lean_lib DnsEncEmitEntries
 
--- The encoder's name functions on names written in full (Pieces::name).
-@[default_target] lean_lib DnsEncName

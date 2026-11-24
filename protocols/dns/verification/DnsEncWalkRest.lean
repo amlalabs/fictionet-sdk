@@ -686,7 +686,7 @@ theorem dec_key4 (M : Dns.Bytes) (s e : Nat) {fmt : Dns.RDataFormat} {rd : Dns.R
 
 /-- The translated `DataRule::new` for a kind with one name field after 18 (or
 4) fixed octets and a `Rest` tail. -/
-theorem new_names (kind cls : U16) (len off : Usize) (sk lf : U8) (c : dns_message.Compressed)
+theorem new_names_rest (kind cls : U16) (len off : Usize) (sk lf : U8) (c : dns_message.Compressed)
     (hk1 : kind ≠ 1#u16) (hk28 : kind ≠ 28#u16) (hk11 : kind ≠ 11#u16) (hk38 : kind ≠ 38#u16)
     (hk35 : kind ≠ 35#u16) (h41 : kind ≠ 41#u16) (h13 : kind ≠ 13#u16) (h16 : kind ≠ 16#u16)
     (hlay : dns_message.rdata_layout kind cls = ok (some ⟨sk, lf, .Rest, c⟩))
@@ -731,7 +731,7 @@ theorem walk_names18 (kind cls : U16) (bytes : Slice U8) (s e : Nat) (c : dns_me
   have hbd := name_end_le (spec bytes) e (s + 18) hn
   have hoff : (⟨BitVec.ofNat _ s⟩ : Usize).val = s := mkUsize_val s (by omega)
   have hoff1 : (⟨BitVec.ofNat _ p1⟩ : Usize).val = p1 := mkUsize_val p1 (by omega)
-  obtain ⟨sc, hnew⟩ := new_names kind cls ⟨BitVec.ofNat _ (e - s)⟩ ⟨BitVec.ofNat _ s⟩ 18#u8 1#u8 c
+  obtain ⟨sc, hnew⟩ := new_names_rest kind cls ⟨BitVec.ofNat _ (e - s)⟩ ⟨BitVec.ofNat _ s⟩ 18#u8 1#u8 c
     hk1 hk28 hk11 hk38 hk35 h41 h13 h16 hlay (by
       have h18v : (18#u8 : U8).val = 18 := rfl
       rw [hoff, h18v]
@@ -776,7 +776,7 @@ theorem walk_key4 (kind cls : U16) (bytes : Slice U8) (s e : Nat) (c : dns_messa
       ok (.Ok r0) ∧ WalkPath bytes s e r0 := by
   have hoff : (⟨BitVec.ofNat _ s⟩ : Usize).val = s := mkUsize_val s (by omega)
   have hoff2 : (⟨BitVec.ofNat _ (s + 4)⟩ : Usize).val = s + 4 := mkUsize_val (s + 4) (by omega)
-  obtain ⟨sc, hnew⟩ := new_names kind cls ⟨BitVec.ofNat _ (e - s)⟩ ⟨BitVec.ofNat _ s⟩ 4#u8 0#u8 c
+  obtain ⟨sc, hnew⟩ := new_names_rest kind cls ⟨BitVec.ofNat _ (e - s)⟩ ⟨BitVec.ofNat _ s⟩ 4#u8 0#u8 c
     hk1 hk28 hk11 hk38 hk35 h41 h13 h16 hlay (by
       have h4v : (4#u8 : U8).val = 4 := rfl
       rw [hoff, h4v]
