@@ -625,6 +625,35 @@ impl<'a> Socket<'a> {
         }
     }
 
+    /// Re-applies this socket's persisted options after `Conn::open_passive`
+    /// or `Conn::open_active` resets per-connection defaults.
+    const fn restore_socket_settings(&mut self, nagle: Nagle, tos: u8, algorithm: Algorithm) {
+        if !matches!(nagle, Nagle::On) {
+            self.conn.nagle = nagle;
+        }
+        if tos != 0 {
+            self.conn.set_tos(tos);
+        }
+        if !matches!(algorithm, Algorithm::Reno) {
+            self.conn.set_congestion_control(algorithm);
+        }
+        if self.timeout.is_some() {
+            self.conn.set_user_timeout(millis_or_far(self.timeout));
+        }
+        if self.keep_alive.is_some() {
+            self.conn.set_keep_alive(millis_or_far(self.keep_alive));
+        }
+        if let Some(d) = self.ack_delay {
+            self.conn.ack_delay_ms = d.total_millis();
+        }
+        if self.hop_limit.is_some() {
+            let _ = self.conn.set_hop_limit(self.hop_limit);
+        }
+        if self.tsval_generator.is_some() {
+            self.conn.set_timestamps(true);
+        }
+    }
+
     /// Listens on `local_endpoint` (a passive OPEN).
     ///
     /// # Errors
@@ -644,8 +673,14 @@ impl<'a> Socket<'a> {
             Some(IpAddress::Ipv6(a)) => Bound::V6(a.to_bits()),
         };
         self.leave_time_wait();
+        let nagle = self.conn.nagle;
+        let tos = self.conn.tos;
+        let algorithm = self.conn.cc.algorithm;
         match self.conn.open_passive(endpoint.port, bound) {
-            Ok(()) => Ok(()),
+            Ok(()) => {
+                self.restore_socket_settings(nagle, tos, algorithm);
+                Ok(())
+            }
             Err(_) => Err(ListenError::InvalidState),
         }
     }
@@ -693,8 +728,14 @@ impl<'a> Socket<'a> {
             return Err(ConnectError::Unaddressable);
         };
         self.leave_time_wait();
+        let nagle = self.conn.nagle;
+        let tos = self.conn.tos;
+        let algorithm = self.conn.cc.algorithm;
         match self.conn.open_active(ends, cx.now_ms()) {
-            Ok(()) => Ok(()),
+            Ok(()) => {
+                self.restore_socket_settings(nagle, tos, algorithm);
+                Ok(())
+            }
             Err(CallError::ConnectionAlreadyExists) => Err(ConnectError::InvalidState),
             Err(_) => Err(ConnectError::Unaddressable),
         }

@@ -127,13 +127,7 @@ theorem server_never_panics {M B O D : Type} (inst : server.Memory M B O D) :
     NeverPanics inst := by
   intro hb ho hd config arenas now restored s0 hs0 n st call ans hst hcalls
   have laws : Laws inst := ⟨hb, ho, hd⟩
-  have hcall := DhcpServerCall.call_contract DhcpServerRead.read_contract
-    (DhcpServerDiscover.discover_contract DhcpServerGrantReply.grant_contract inst)
-    (DhcpServerRequest.request_contract inst DhcpServerGrantReply.grant_contract
-      (DhcpServerNak.nak_contract inst))
-    (DhcpServerNotice.decline_contract inst) (DhcpServerNotice.release_contract inst)
-    (DhcpServerInform.inform_contract inst DhcpServerInformNone.inform_reply_contract)
-    (DhcpServerTick.tick_contract inst) (DhcpServerTick.tick_false inst)
+  have hcall := DhcpServerTop.server_call_contract inst
   have h0 : Inv inst config (st 0) :=
     hst ▸ DhcpServerRestore.new_contract inst laws config arenas now restored s0 hs0
   have hn := (prefix_ok inst config (fun s c a s' hi hc => hcall laws config s c a s' hi hc)
