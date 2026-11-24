@@ -111,7 +111,8 @@ def output.Conn.retransmit_timeout
       }
   else
     let (b1, b2, r) ←
-      if (¬ self.retrans.r1_advised) && (elapsed >= self.retrans.r1_ms)
+      if ((¬ self.retrans.r1_advised) && (elapsed >= self.retrans.r1_ms)) &&
+        (¬ (((self.send.window = 0#u64) && b) && (¬ syn)))
       then
         do
         let b3 ←

@@ -178,7 +178,7 @@ def defAgreed : conn.Agreed :=
     stamps := .Off, scaling := .Off, sack := .Off, ecn := .Off }
 def defReopen : conn.ReopenState :=
   { saved := { active := false, tw_at_far := false, time_wait_at := 0#u64, recv_next := 0#u64,
-               send_max := 0#u64, ts_recent := 0#u32, agreed := defAgreed,
+               send_max := 0#u64, ts_recent := 0#u32, ts_recent_at := 0#u64, agreed := defAgreed,
                tos := 0#u8, hop_limit := none, nagle := .On, reports_enabled := .On,
                r2_ms := 0#u64, user_timeout_ms := 0#u64, keep_alive_ms := 0#u64,
                algorithm := .Reno, opened := .Active },
@@ -208,7 +208,7 @@ def noRuns : assemble.Runs (Slice assemble.Run) :=
   { rows := runRows (List.replicate 4 { start := 0#u64, «end» := 0#u64 }), len := 0#usize }
 def defSendCold : conn.SendCold :=
   { urgent := 0#u64, urgent_active := false, rxt := 0#u64, room := 0#u64 }
-def defRecvCold : conn.RecvCold := { consumed := 0#u64, urgent_signaled := false, early_last := 0#usize }
+def defRecvCold : conn.RecvCold := { consumed := 0#u64, urgent_signaled := false, early_last := 0#usize, ts_recent_at := 0#u64 }
 def defCubic : congestion.Cubic :=
   { w_max := 0#u64, cwnd_prior := 0#u64, cwnd_epoch := 0#u64, w_est := 0#u64,
     k_ms := 0#u64, t_epoch := 0#u64, epoch_active := false, fast_convergence := false,
@@ -416,7 +416,7 @@ theorem witness_arrive : ∃ (d : fictionet_proto_tcp.segment.Decoded) (sg : arr
     have h2 := (h.2.2 hr).2 (fun x => by have := x.1; simp [row] at this)
     have := congrArg conn.Conn.owes h2
     simp [row] at this)
-  (pin := 13515663323250643982)
+  (pin := 381883200668079433)
 
 /-! ## The segment out -/
 
@@ -501,13 +501,23 @@ theorem sat_sub_val (a b : U64) : (core.num.U64.saturating_sub a b).val = a.val 
   rw [← TcpLayerArrive.ok_inj hr] at hv
   exact hv
 
+theorem window_offered_near_limit_ok {B E : Type} (iR : core.convert.AsRef B (Slice U8))
+    (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
+    (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) (kept room : U64)
+    (hsh : c.agreed.receive_shift.val < 64) :
+    conn.Conn.window_offered_near_limit iR iM eR eM c kept room ⦃ _ => True ⦄ := by
+  unfold conn.Conn.window_offered_near_limit seq.min64 seq.LIMIT
+  step*
+  split <;> (simp only [lift, bind_ok]; step*)
+
 theorem window_field_ok {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) (f : U8) (st : Slice U8)
     (hst : iR.as_ref c.recv.buffer.storage = ok st) (hl : c.recv.buffer.len.val ≤ st.length)
     (hsh : c.agreed.receive_shift.val < 64)
     (hk : c.recv.edge.val - c.recv.next.val + c.agreed.send_mss.val ≤ U64.max) :
     output.Conn.window_field iR iM eR eM c f ⦃ _ => True ⦄ := by
-  unfold output.Conn.window_field conn.Conn.window_offered conn.Conn.receive_window
+  unfold output.Conn.window_field conn.Conn.window_offered
+    conn.Conn.receive_window
     conn.Conn.update_step ring.Ring.capacity conn.Conn.room ring.Ring.room seq.sub0 seq.min64
     seq.LIMIT
   simp only [hst, bind_ok, lift]
@@ -516,6 +526,8 @@ theorem window_field_ok {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     | (split <;> simp <;> done)
     | (have e1 := sat_sub_val c.recv.edge c.recv.next
        have e2 := TcpLayerArrive.cast_usize_u64 x
+       have hnl := fun k r => TcpLayerAcceptable.ok_of_spec
+         (window_offered_near_limit_ok iR iM eR eM c k r hsh)
        split
        all_goals
          try step*
@@ -530,8 +542,10 @@ theorem window_field_ok {B E : Type} (iR : core.convert.AsRef B (Slice U8))
                  all_goals
                    try split
                    all_goals
-                     try step*
-                     all_goals (try (split <;> simp)))
+                     try (obtain ⟨w, hw, -⟩ := hnl _ _; rw [hw, bind_ok])
+                     all_goals
+                       try step*
+                       all_goals (try (split <;> simp)))
 
 theorem options_ok {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) (f : U8) (has_text : Bool)
@@ -1301,7 +1315,7 @@ theorem row_cache : ∀ r, some r ∈ [some row] → r.state = .Established →
       (fun _ _ => ⟨fun _ => testHost.rows, by simp [testMem, sliceRows, testHost, sl1], rfl⟩)
       row_cache plain_syns_of rfl
     simp [TcpProtoSpec.decode, TcpProtoSpec.fixedHeaderLen, sl] at h)
-  (pin := 874367220164820926)
+  (pin := 13765413035180114932)
 
 #rfc_acceptance TcpLayerCalls.prepare_emit_reset_rfc
   (witness := ⟨Unit, Slice U8, Slice assemble.Run, Slice (Option (conn.Conn (Slice U8) (Slice assemble.Run))), Slice Owed, testMem,
@@ -2471,7 +2485,7 @@ theorem retransmit_timeout_abort_wit :
       { zwpRow with state := .Closed, reports := { zwpRow.reports with close := .Aborted, pending := true } }
       6000#u64 rfl).2.1 ⟨rfl, rfl, rfl⟩
     simp [zwpRow, r1r2AbortRow] at h)
-  (pin := 12059705565180477070)
+  (pin := 5294649805048772432)
 
 def karnRow : conn.Conn (Slice U8) (Slice assemble.Run) :=
   { row with
@@ -2756,7 +2770,7 @@ theorem owe_challenge_throttled_wit :
     simp [rowT, rowA, ackSegR, seq.LIMIT] at h
     revert h
     decide +kernel)
-  (pin := 18231188059807132447)
+  (pin := 1051985497998980563)
 
 /-! ### Reopen ISN guard and combined Gap 6 witness (`plan_row`) -/
 
@@ -3343,7 +3357,7 @@ def twSavedRow : conn.Conn (Slice U8) (Slice assemble.Run) :=
   { row with
     state := .SynReceived,
     reopen := { saved := { active := true, tw_at_far := false, time_wait_at := 5000#u64, recv_next := 100#u64,
-                           send_max := 200#u64, ts_recent := 7#u32, agreed := defAgreed,
+                           send_max := 200#u64, ts_recent := 7#u32, ts_recent_at := 0#u64, agreed := defAgreed,
                            tos := 0#u8, hop_limit := none, nagle := .On, reports_enabled := .On,
                            r2_ms := 0#u64, user_timeout_ms := 0#u64, keep_alive_ms := 0#u64,
                            algorithm := .Reno, opened := .Active },
@@ -3411,7 +3425,7 @@ theorem owe_chal_tw_ok :
       hchal hrst rfl syn_unsent_reopen_wit rfl hplan).2.2.1 rfl rfl rfl
     have hst := h.2.1
     cases hst)
-  (pin := 15709466360961279193)
+  (pin := 1225119116067526542)
 
 /-! ## Whole-layer TCP top theorem (`TcpLayerTop.tcp_meets_rfc`) -/
 

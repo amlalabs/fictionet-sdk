@@ -34,6 +34,9 @@ pub const CWR: u8 = 0x80;
 /// (RFC 7323 section 3.2).
 pub const TIMESTAMPS_LEN: u64 = 12;
 
+/// RFC 7323 section 5.5: TS.Recent idle invalidation threshold (24 days in ms).
+pub const TS_IDLE_LIMIT_MS: u64 = 24 * 24 * 60 * 60 * 1000;
+
 /// A reset the host sends in answer to a segment (section 3.10.7.1 and the
 /// ACK checks of 3.10.7.2 to 3.10.7.4): its sequence number and, when it
 /// carries one, its acknowledgment.
@@ -186,6 +189,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             if let Some((value, _)) = stamps {
                 self.agreed.stamps = Stamps::On;
                 self.ts_recent = value;
+                self.recv_cold.ts_recent_at = self.now;
                 self.karn.active = false;
                 TIMESTAMPS_LEN
             } else {
@@ -405,6 +409,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.send.una = saved.send_max;
         self.send.next = saved.send_max;
         self.ts_recent = saved.ts_recent;
+        self.recv_cold.ts_recent_at = saved.ts_recent_at;
         self.agreed = saved.agreed;
         self.tos = saved.tos;
         self.hop_limit = saved.hop_limit;
@@ -446,19 +451,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if !has(seg.flags, SYN) | has(seg.flags, ACK) | has(seg.flags, RST) | has(seg.flags, FIN) {
             return false;
         }
+        let seq_gt = lt32(wire(self.recv.next).wrapping_sub(1), seg.seq);
         if matches!(self.agreed.stamps, Stamps::On) {
             if let Some((tsval, _)) = seg.stamps {
-                if lt32(self.ts_recent, tsval) {
-                    return true;
-                }
-                if (tsval == self.ts_recent) & lt32(wire(self.recv.next), seg.seq) {
-                    return true;
-                }
-                return false;
+                return seq_gt & (lt32(self.ts_recent, tsval) | (tsval == self.ts_recent));
             }
             return false;
         }
-        lt32(wire(self.recv.next), seg.seq)
+        seq_gt
     }
 
     /// Reopens a TIME-WAIT row on a fresh SYN (RFC 6191 section 2, RFC 9293
@@ -481,6 +481,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             recv_next: self.recv.next,
             send_max: self.send.max,
             ts_recent: self.ts_recent,
+            ts_recent_at: self.recv_cold.ts_recent_at,
             agreed: self.agreed,
             tos: self.tos,
             hop_limit: self.hop_limit,
@@ -607,6 +608,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.timers = crate::conn::Timers::NONE;
         self.keep_alive_at = FAR;
         self.user_timeout_at = FAR;
+        self.keep_alive_owed = crate::conn::KeepAlive::No;
         self.ack_owed = false;
         self.cold_mask &= !crate::conn::COLD_DEFERRED;
     }
@@ -619,6 +621,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.timers = crate::conn::Timers::NONE;
         self.keep_alive_at = FAR;
         self.user_timeout_at = FAR;
+        self.keep_alive_owed = crate::conn::KeepAlive::No;
         self.reopen.tw_at_far = false;
         self.ack_owed = false;
         self.send.fin = Fin::None;
@@ -656,7 +659,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return false;
         }
         match stamps {
-            Some((value, _)) => lt32(value, self.ts_recent),
+            Some((value, _)) => {
+                lt32(value, self.ts_recent)
+                    && (sub0(self.now, self.recv_cold.ts_recent_at) <= TS_IDLE_LIMIT_MS)
+            }
             None => false,
         }
     }
@@ -706,6 +712,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                         && self.recv.next <= self.last_ack_sent
                     {
                         self.ts_recent = value;
+                        self.recv_cold.ts_recent_at = self.now;
                     }
                     let taken = self.recv.buffer.write(&bytes[seg.at..seg.at + seg.text]);
                     self.recv.next += taken as u64;
@@ -738,6 +745,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                         && self.recv.next <= self.last_ack_sent
                     {
                         self.ts_recent = value;
+                        self.recv_cold.ts_recent_at = self.now;
                     }
                     if self.recv.next >= LIMIT {
                         self.reset();
@@ -783,6 +791,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             }
             return Reply::None;
         }
+        if matches!(self.agreed.stamps, Stamps::On) {
+            self.note_timestamp(seg);
+        }
         if has(seg.flags, SYN) {
             if matches!(self.state, State::SynReceived) & matches!(self.opened, Opened::Passive) {
                 self.listen_again();
@@ -798,9 +809,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if !has(seg.flags, ACK) {
             return Reply::None;
         }
-        if matches!(self.agreed.ecn, Ecn::On) & has(seg.flags, CWR) {
-            self.ecn.ece_owed = false;
-        }
         let reply = self.arrive_ack(seg);
         if !matches!(reply, Step::Go) {
             if self.ack_owed {
@@ -811,7 +819,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 _ => Reply::None,
             };
         }
-        self.note_timestamp(seg);
+        if matches!(self.agreed.ecn, Ecn::On) & has(seg.flags, CWR) {
+            self.ecn.ece_owed = false;
+        }
         self.arrive_text(seg, bytes);
         if !matches!(self.state, State::Closed)
             && (self.ack_owed
@@ -868,6 +878,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             let position = lift_seq(self.recv.next, seg.seq);
             if position <= self.last_ack_sent {
                 self.ts_recent = value;
+                self.recv_cold.ts_recent_at = self.now;
             }
         }
     }
@@ -912,11 +923,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 return Step::Reset(Reply::Reset(seg.ack));
             }
         }
-        // RFC 5961 sections 5.2 and 7: SEG.ACK below SND.UNA - MAX.SND.WND or
-        // past SND.NXT is answered with a rate-limited challenge ACK and dropped.
+        // RFC 9293 section 3.10.7.4 fifth check / RFC 5961 section 5.2:
+        // SEG.ACK below SND.UNA - MAX.SND.WND or past SND.NXT is answered
+        // with an ACK and dropped.
         let low = sub0(self.send.una, self.send.max_window);
         if (ack < low) | (ack > self.send.max) {
-            self.owe_challenge_ack();
+            self.ack_owed = true;
             return Step::Drop;
         }
         // MAX.SND.WND: "the largest window that the local sender has ever
@@ -1198,6 +1210,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 self.reports.r1 = true;
                 self.reports.pending = true;
             }
+            self.refresh_cold_mask();
         }
         self.reports.pending
     }

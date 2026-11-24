@@ -28,5 +28,6 @@ structure conn.RecvCold where
   consumed : Std.U64
   urgent_signaled : Bool
   early_last : Std.Usize
+  ts_recent_at : Std.U64
 
 end fictionet_layer_tcp

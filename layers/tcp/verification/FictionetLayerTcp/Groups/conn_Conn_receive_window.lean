@@ -68,12 +68,16 @@ def conn.Conn.window_offered
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst self
     let i1 ← kept + i
-    let i2 ← 65535#u64 <<< self.agreed.receive_shift
-    let i3 ← seq.min64 room i2
-    let i4 ← lift (core.num.U64.saturating_add self.recv.next i3)
-    let i5 ← seq.LIMIT - 1#u64
-    if (room >= i1) && (i4 < i5)
-    then ok room
+    if room >= i1
+    then
+      let i2 ← 1#u64 <<< 31#i32
+      let i3 ← seq.LIMIT - i2
+      if self.recv.next >= i3
+      then
+        conn.Conn.window_offered_near_limit coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self kept room
+      else ok room
     else ok kept
 
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::offer_window]:
