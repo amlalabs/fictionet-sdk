@@ -246,9 +246,10 @@ def GrantContract : Prop :=
     (∀ e ∈ params.entries.val.take params.count.val, e.start.val + e.length.val ≤ 308) ∧
     (∀ e ∈ params.entries.val.take params.count.val, Dhcp.isConfigParam (oct e.code) = true) ∧
     (msgOf b).has 56 = true ∧
-    ∀ want, (specCfg c).SelectOk (db.binding ((specCfg c).key m rx)) (Dhcp.netOf m rx) m want →
+    (∀ want, (specCfg c).SelectOk (db.binding ((specCfg c).key m rx)) (Dhcp.netOf m rx) m want →
       Dhcp.TimersReturned (selfOf c) want (match answer with | .Offer => .offer m | _ => .ackRequest m)
-        (msgOf b)
+        (msgOf b)) ∧
+    out'.val.length = out.val.length
 
 /-- `nak`: a DHCPNAK to a DHCPREQUEST meets `ServerReplyOk`, from any
 state (a DHCPNAK carries no parameters). -/

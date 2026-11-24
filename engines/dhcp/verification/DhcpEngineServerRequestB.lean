@@ -44,16 +44,79 @@ structure LeaseFacts (s : server.Server M B O D) (r : server.request.Request)
     ∃ j b, row = some j ∧ (viewB inst s)[j.val]? = some b ∧ live b (nowOf s) = true ∧
       b.address = r.header.ciaddr ∧ exp = b.expires_s
 
+/-- A lease taken from now (`deadline_s`): what the acknowledgement's lease
+and expiry meet, given that the renewal clause does not apply. -/
+theorem fresh_facts (s : server.Server M B O D) (r : server.request.Request)
+    (row : Option Usize) (lease : Duration) (t : U64)
+    (htv : t.val = nowOf s) (exp : Option U64)
+    (hev : exp.map (·.val) = match lease with
+      | .Seconds n => some (t.val + n.val)
+      | .Infinity => none)
+    (hlo : LeaseOk lease)
+    (hkeep : r.header.ciaddr ≠ 0#u32 → ¬ (specCfg s.config).authority (ip r.header.ciaddr) →
+      False) :
+    LeaseFacts inst s r row lease exp := by
+  cases lease with
+  | Infinity =>
+    simp only [Option.map_eq_none_iff] at hev
+    subst hev
+    exact ⟨hlo, rfl, rfl, fun _ h => (by cases h), fun hc ha => (hkeep hc ha).elim⟩
+  | Seconds n =>
+    have hn1 : 1 ≤ n.val := hlo.1
+    have hn2 : n.val < 4294967295 := hlo.2
+    rw [htv] at hev
+    refine ⟨hlo, ?_, ?_, ?_, fun hc ha => (hkeep hc ha).elim⟩
+    · rw [hev]
+      simp only [Dhcp.ltT, decide_eq_true_eq]
+      omega
+    · rw [hev]
+      simp only [durOf, Dhcp.relTo, Dhcp.durLe, decide_eq_true_eq]
+      omega
+    · intro t' ht'
+      rw [ht'] at hev
+      simp only [Option.map_some, Option.some.injEq] at hev
+      omega
+
+/-- A lease of at least a second that the wire carries as itself is one
+the configuration may hold. -/
+theorem leaseOk_of (d : Duration) (h0 : d ≠ .Seconds 0#u32)
+    (hmax : d ≠ .Seconds 4294967295#u32) : LeaseOk d := by
+  cases d with
+  | Infinity => trivial
+  | Seconds n =>
+    have hb : n.val < 4294967296 := by have := n.hBounds; simpa using this
+    have h0' : n.val ≠ 0 := fun he => h0 (by congr 1; exact UScalar.eq_of_val_eq (by rw [he]; rfl))
+    have hm' : n.val ≠ 4294967295 := fun he => hmax (by
+      congr 1; exact UScalar.eq_of_val_eq (by rw [he]; rfl))
+    exact ⟨by omega, by omega⟩
+
 theorem ack_lease_spec (laws : Laws inst) (s : server.Server M B O D) (hI : Inv inst s.config s)
     (r : server.request.Request) (m : Dhcp.Message) (hr : ReqOf r m)
     (row : Option Usize) (hrow : ∀ j, row = some j → j.val < s.bindings_len.val)
+    (offer : Option server.Offer)
+    (hoff : ∀ o, offer = some o → OfferOk s.config o ∧ r.header.ciaddr = 0#u32)
     (lease : Duration) (exp : Option U64)
-    (h : server.acknowledge.Server.ack_lease inst s r row = ok (some (lease, exp))) :
+    (h : server.acknowledge.Server.ack_lease inst s r row offer = ok (some (lease, exp))) :
     LeaseFacts inst s r row lease exp := by
   have hsf := sound_of inst s hI
-  obtain ⟨ab, hab, habiff⟩ := authority_spec s.config r.header.ciaddr
   obtain ⟨t, ht, htv⟩ := now_s_spec inst s
+  cases offer with
+  | some o =>
+    obtain ⟨hok, hc0⟩ := hoff o rfl
+    unfold server.acknowledge.Server.ack_lease at h
+    simp only at h
+    rw [ht, bind_ok] at h
+    obtain ⟨e, he, hev⟩ := deadline_s_spec t o.lease (by rw [htv]; exact now_bound inst s hI)
+    rw [he, bind_ok] at h
+    simp only [ok.injEq, Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨h1, h2⟩ := h
+    subst h1 h2
+    exact fresh_facts inst s r row _ t htv _ hev (leaseOk_of _ hok.leaseZero hok.leaseMax)
+      (fun hc _ => hc hc0)
+  | none =>
+  obtain ⟨ab, hab, habiff⟩ := authority_spec s.config r.header.ciaddr
   unfold server.acknowledge.Server.ack_lease at h
+  simp only at h
   rw [hab, bind_ok] at h
   by_cases hpol : r.header.ciaddr = 0#u32 ∨ ab = true
   · rw [ite_eq_right (by rcases hpol with hc | hc <;> simp [hc])] at h
@@ -66,32 +129,11 @@ theorem ack_lease_spec (laws : Laws inst) (s : server.Server M B O D) (hI : Inv 
     subst h1 h2
     have hlo := policy_duration_spec s.config r.lease hsf.default hsf.maximum
       (req_lease_lt r m hr) _ hd
-    have hkeep : r.header.ciaddr ≠ 0#u32 → ¬ (specCfg s.config).authority (ip r.header.ciaddr) →
-        False := by
-      intro hc ha
-      rcases hpol with hp | hp
-      · exact hc hp
-      · exact ha (habiff.1 hp)
-    cases d with
-    | Infinity =>
-      simp only [Option.map_eq_none_iff] at hev
-      subst hev
-      exact ⟨hlo, rfl, rfl, fun _ h => (by cases h), fun hc ha => (hkeep hc ha).elim⟩
-    | Seconds n =>
-      have hn1 : 1 ≤ n.val := hlo.1
-      have hn2 : n.val < 4294967295 := hlo.2
-      rw [htv] at hev
-      refine ⟨hlo, ?_, ?_, ?_, fun hc ha => (hkeep hc ha).elim⟩
-      · rw [hev]
-        simp only [Dhcp.ltT, decide_eq_true_eq]
-        omega
-      · rw [hev]
-        simp only [durOf, Dhcp.relTo, Dhcp.durLe, decide_eq_true_eq]
-        omega
-      · intro t' ht'
-        rw [ht'] at hev
-        simp only [Option.map_some, Option.some.injEq] at hev
-        omega
+    refine fresh_facts inst s r row _ t htv _ hev hlo ?_
+    intro hc ha
+    rcases hpol with hp | hp
+    · exact hc hp
+    · exact ha (habiff.1 hp)
   · have hc0 : r.header.ciaddr ≠ 0#u32 := fun h => hpol (Or.inl h)
     have hab0 : ab = false := by
       cases ab with
@@ -351,7 +393,8 @@ theorem request_kind_spec (r : server.request.Request) (k : server.receive.Reque
 
 theorem may_ack_reboot (s : server.Server M B O D) (pool : Usize) (key : server.Key)
     (a : U32) (hp : pool.val < s.config.pools.val.length)
-    (h : server.acknowledge.Server.may_acknowledge inst s pool key (.Rebooting a) = ok true) :
+    (xid : U32)
+    (h : server.acknowledge.Server.may_acknowledge inst s pool key (.Rebooting a) xid = ok true) :
     ∃ j, server.receive.Server.binding_of inst s pool key = ok (some j) := by
   unfold server.acknowledge.Server.may_acknowledge at h
   rw [index_of s.config.pools pool _ (List.getElem?_eq_getElem hp), bind_ok] at h

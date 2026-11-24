@@ -386,7 +386,7 @@ theorem discover_contract (hg : GrantContract) {M B O D : Type} (inst : server.M
           exact silent out1 rfl rfl rfl
         | some res3 =>
           obtain ⟨len, dest, params⟩ := res3
-          obtain ⟨hfacts, hyi, hdur, hpar, -, hcount, hent, hcodes, h56, htimes⟩ :=
+          obtain ⟨hfacts, hyi, hdur, hpar, -, hcount, hent, hcodes, h56, htimes, -⟩ :=
             hg s.config p key r prm m (ip iface)
             (dbOf inst s) .Offer a lease out len dest params out1
             ⟨inv.sound, hp, by rw [hpoolAt, List.getElem?_eq_getElem hp], hreq, hid, hkeyOf, hklen,

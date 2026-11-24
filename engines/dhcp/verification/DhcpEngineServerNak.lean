@@ -100,7 +100,7 @@ theorem nak_contract {M B O D : Type} (inst : server.Memory M B O D) :
   refine ⟨len, dst, rfl, ?_⟩
   -- the encoding
   have hnd : ((itemsOf d2).map Prod.fst).Nodup := by rw [hitems]; exact nakItems_nodup r w
-  obtain ⟨hn548, hnle, hconf, hbo⟩ :=
+  obtain ⟨hn548, hnle, hconf, hbo, -⟩ :=
     encode_spec s.config r .Nak fx d2 out len d3 out1 hok2 hnd hp.room hreq.prlLen hfxs.1 henc
   set b := octs (out1.val.take len.val) with hb
   set mm := replyMsg fx (snameOf s.config .Nak) (fileOf s.config .Nak) (itemsOf d2) with hmm

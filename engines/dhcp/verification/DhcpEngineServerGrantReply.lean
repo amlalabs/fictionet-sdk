@@ -1,4 +1,4 @@
-import DhcpEngineServerGrantMax
+import DhcpEngineServerTimersR
 import DhcpEngineServerGrantDest
 import DhcpEngineServerInformReply
 
@@ -312,7 +312,11 @@ theorem grant_spec (c : server.config.Config) (p : Usize) (k : server.Key)
       (msgOf b).opts code = some v) ∧
     params.count.val ≤ 154 ∧
     (∀ e ∈ params.entries.val.take params.count.val, e.start.val + e.length.val ≤ 308) ∧
-    (∀ e ∈ params.entries.val.take params.count.val, Dhcp.isConfigParam (oct e.code) = true) := by
+    (∀ e ∈ params.entries.val.take params.count.val, Dhcp.isConfigParam (oct e.code) = true) ∧
+    (msgOf b).has 56 = true ∧
+    (∀ want, (specCfg c).SelectOk (db.binding ((specCfg c).key m rx)) (Dhcp.netOf m rx) m want →
+      Dhcp.TimersReturned (selfOf c) want (sendOf answer m) (msgOf b)) ∧
+    out'.val.length = out.val.length := by
   intro b
   generalize hsd : sendOf answer m = s
   have hfacts : (answer = .Offer ∧ s = .offer m ∧ m.msgType = some .discover) ∨
@@ -430,7 +434,7 @@ theorem grant_spec (c : server.config.Config) (p : Usize) (k : server.Key)
       (server.reply.destination c r answer address p1.server_address)
       (fun d => ok (some (n, d, P), out1))) = ok (some (len, dest, params), out') at h
   rw [DhcpEncode.slice_idx _ _ hpool, bind_ok] at h
-  obtain ⟨hn548, hnle, hconf, hbo⟩ :=
+  obtain ⟨hn548, hnle, hconf, hbo, hlen548⟩ :=
     encode_spec c r answer fx d4 out n d5 out1 hd4 hnd hp.room hreq.prlLen hfxs.1 henc
   obtain ⟨hop, hht, hhl, hho, hxid, hse, hgi, hch, hres, hyi, hci', -, hbr⟩ :=
     header_facts c r answer address fx m hreq (snameOf c answer) (fileOf c answer) (itemsOf d4) hfxs
@@ -589,7 +593,24 @@ theorem grant_spec (c : server.config.Config) (p : Usize) (k : server.Key)
       cases m.broadcast <;> simp
   -- the reply
   refine ⟨⟨hnle, by rw [hmsg, hmt], ?_⟩, by rw [hmsg]; exact hyi, by rw [hmsg]; exact hd51, ?_,
-    ?_, hPc, hPe, stored_codes P (itemsOf d4) hPi⟩
+    ?_, hPc, hPe, stored_codes P (itemsOf d4) hPi, ?h56, ?htr, hlen548⟩
+  case h56 =>
+    have h56 : mm.opts 56 = some (octs (msgText answer)) := by
+      rw [hG 56 (by decide) (by decide), ← oct56]
+      exact optsOf_unique _ 56#u8 _ (by simp [gItems, closingItems])
+        (gitems_nodup answer w lease T1 T2 r)
+    rw [hmsg]
+    simp [Dhcp.Message.has, h56]
+  case htr =>
+    intro want hw
+    have hweq := DhcpServerTimersR.want_eq c B _ m want hw
+    subst hweq
+    rw [hmsg]
+    have hsx : (∃ q, s = .offer q) ∨ (∃ q, s = .ackRequest q) :=
+      hs.imp (fun h => ⟨m, h⟩) (fun h => ⟨m, h⟩)
+    exact DhcpServerTimersR.timers_returned (selfOf c) _ s hsx mm lease a1 b1 T1 T2 t1 t2 h58 h59
+      (by rw [hsreq]; exact hta) (by rw [hsreq]; exact htb) ht1s ht2s hu1 hu2 hd51
+      (by rw [← hT1, ← hT2]; exact hco.best)
   · unfold Dhcp.ServerReplyOk
     rw [hmsg]
     have hbt := hbo s (by rw [hsreq]; exact prl_of hreq) (by rw [hsreq]; exact hreq.maxSize)
