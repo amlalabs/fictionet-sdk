@@ -292,15 +292,29 @@ theorem remove_server_spec {L S A C Q P X : Std.Usize} (self : Dns L S A C Q P X
       simp only [row3, row2]; split <;> rfl
     refine ⟨p.removed ||| sh, round, (if tried then 0#usize else rc), rem, cred, ?_,
       by rw [UScalar.val_or, hshval], by rw [← hrem3]; exact h1, by rw [← hrem3]; exact h2⟩
+    have hmut : Array.index_mut_usize self.lookups.rows slot =
+        ok (p, Aeneas.Std.Array.set self.lookups.rows slot) := by
+      simp [Array.index_mut_usize, hidx]
     unfold retry.Dns.remove_server
-    simp only [hidx, bind_ok, bind_tc_ok, hb, hbt, ↓reduceIte, htried, Array.index_mut_usize,
-      hsh, lift]
-    simp only [hlr, bind_ok, bind_tc_ok]
-    refine (congrArg (fun s => retry.Dns.spend s slot) ?_).trans (hsp.trans ?_)
-    · simp only [self3, row3, row2]
-      split <;> rfl
-    · simp only [self3, row3, row2, DnsEngineTakeReplyRetry.set_set]
-      split <;> rfl
+    simp only [hidx, bind_ok, bind_tc_ok, hb, hbt, ↓reduceIte, htried]
+    rw [hmut]
+    simp only [bind_tc_ok, bind_ok]
+    split
+    simp only [hsh, lift, bind_ok, bind_tc_ok, hlr]
+    by_cases ht : tried = true
+    · simp only [ht, ↓reduceIte, bind_ok, bind_tc_ok]
+      refine (congrArg (fun s => retry.Dns.spend s slot) ?_).trans (hsp.trans ?_)
+      · simp only [self3, row3, row2, ht, ↓reduceIte]
+        try rfl
+      · simp only [self3, row3, row2, ht, ↓reduceIte, DnsEngineTakeReplyRetry.set_set]
+        try rfl
+    · simp only [ht, Bool.false_eq_true, ↓reduceIte, bind_ok, bind_tc_ok]
+      refine (congrArg (fun s => retry.Dns.spend s slot) ?_).trans (hsp.trans ?_)
+      · simp only [self3, row3, row2, ht, Bool.false_eq_true, ↓reduceIte]
+        try rfl
+      · simp only [self3, row3, row2, ht, Bool.false_eq_true, ↓reduceIte,
+          DnsEngineTakeReplyRetry.set_set]
+        try rfl
   · have hbf : b = false := by
       cases hb' : b with
       | false => rfl
@@ -366,9 +380,19 @@ theorem consume_attempt_spec {L S A C Q P X : Std.Usize} (self : Dns L S A C Q P
     table.Transmission.Insts.Fictionet_engine_dnsTableTestAttempt { route := route, id := id }
     htot p.attempt_count _ p.attempts 0#usize 0#usize (by simp) rfl
   refine ⟨cnt, arr, ?_⟩
+  have hmut : Array.index_mut_usize self.lookups.rows slot =
+      ok (p, Aeneas.Std.Array.set self.lookups.rows slot) := by
+    simp [Array.index_mut_usize, hidx]
   unfold retry.Dns.consume_attempt table.remove
-  simp only [Array.index_mut_usize, hidx, bind_ok, bind_tc_ok]
-  simp only [hr, bind_ok, bind_tc_ok]
-  try rfl
+  rw [hmut]
+  simp only [bind_tc_ok, bind_ok]
+  show (do
+      let (i, a) ← table.remove_loop table.Transmission.Insts.Fictionet_engine_dnsTableTestAttempt
+        p.attempts p.attempt_count { route := route, id := id } 0#usize 0#usize
+      let a1 := Aeneas.Std.Array.set self.lookups.rows slot
+        { p with attempts := a, attempt_count := i }
+      ok { self with lookups := { self.lookups with rows := a1 } }) = _
+  rw [hr]
+  simp only [bind_tc_ok, bind_ok]
 
 end DnsEngineTakeReplyFault
