@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetLayerLink.Groups.Neighbour
+public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.nd_Nd_resolved
+public import FictionetLayerLink.Groups.nd_Nd_place_loop
 public import FictionetLayerLink.Groups.BROADCAST
 public import FictionetLayerLink.Groups.Link_lookup
 @[expose] public section

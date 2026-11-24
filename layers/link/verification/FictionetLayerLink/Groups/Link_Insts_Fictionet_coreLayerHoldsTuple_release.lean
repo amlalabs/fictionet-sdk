@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Holds
-public import FictionetLayerLink.Groups.Neighbour
+public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

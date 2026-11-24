@@ -1,0 +1,66 @@
+//! DNS over TCP (RFC 1035 section 4.2.2, RFC 7766): every whole frame a
+//! connection has delivered, read with the codec's framing
+//! (`StreamMessage::parse`), answered in order (RFC 7766 section 6.2.1.1:
+//! a server "MUST expect to receive pipelined queries"), each reply framed
+//! with its two-octet length (`StreamMessage::write_to_prefix`) on the same
+//! connection (RFC 7766 section 5).
+
+use super::{Ask, Memory, Outcome, Server, Transport};
+use fictionet_proto_dns::dns_framing::StreamMessage;
+
+/// What one call took and wrote.
+#[derive(Clone, Copy, Debug)]
+pub struct Served {
+    /// Octets of the stream taken: whole frames only, each answered or
+    /// dropped. The rest is an incomplete frame, or frames left for a later
+    /// call when `out` had no room or a name was missing.
+    pub consumed: usize,
+    /// Octets of reply frames written to the front of `out`.
+    pub written: usize,
+    /// The frame at `consumed` asks about a missing name, which is in the
+    /// first `missing` octets of `buffer` ([`Ask::Missing`]).
+    pub missing: Option<usize>,
+}
+
+/// Answers the whole frames at the front of `stream`. `buffer` holds one
+/// reply before it is framed: 65,535 octets hold any.
+pub fn serve<M: Memory>(
+    server: &mut Server<M>,
+    stream: &[u8],
+    out: &mut [u8],
+    buffer: &mut [u8],
+    ask: Ask,
+) -> Served {
+    let mut served = Served {
+        consumed: 0,
+        written: 0,
+        missing: None,
+    };
+    let mut turn = 0;
+    while turn <= stream.len() {
+        let rest = &stream[served.consumed..];
+        let Some((frame, _)) = StreamMessage::parse(rest) else {
+            return served;
+        };
+        let taken = frame.message.len() + 2;
+        match server.answer(Transport::Tcp, frame.message, buffer, ask) {
+            Outcome::Dropped => {}
+            Outcome::Missing { length } => {
+                served.missing = Some(length);
+                return served;
+            }
+            Outcome::Reply { length } => {
+                let reply = StreamMessage {
+                    message: &buffer[..length],
+                };
+                match reply.write_to_prefix(&mut out[served.written..]) {
+                    Ok(n) => served.written += n,
+                    Err(_) => return served,
+                }
+            }
+        }
+        served.consumed += taken;
+        turn += 1;
+    }
+    served
+}
