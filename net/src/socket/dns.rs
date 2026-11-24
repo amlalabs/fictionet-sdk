@@ -1606,7 +1606,7 @@ fn encode_human_name(
     Ok(pos)
 }
 
-const fn engine_endpoint(addr: IpAddress, port: u16) -> EngineEndpoint {
+pub(crate) const fn engine_endpoint(addr: IpAddress, port: u16) -> EngineEndpoint {
     match addr {
         IpAddress::Ipv4(v4) => {
             let o = v4.octets();
@@ -1624,7 +1624,7 @@ const fn engine_endpoint(addr: IpAddress, port: u16) -> EngineEndpoint {
     }
 }
 
-const fn engine_address(addr: IpAddress) -> EngineAddress {
+pub(crate) const fn engine_address(addr: IpAddress) -> EngineAddress {
     match addr {
         IpAddress::Ipv4(v4) => {
             let o = v4.octets();
@@ -1640,7 +1640,7 @@ const fn engine_address(addr: IpAddress) -> EngineAddress {
     }
 }
 
-const fn ip_from_engine(ep: &EngineEndpoint) -> IpAddress {
+pub(crate) const fn ip_from_engine(ep: &EngineEndpoint) -> IpAddress {
     if ep.wide {
         IpAddress::Ipv6(Ipv6Address::from_octets(ep.addr))
     } else {
