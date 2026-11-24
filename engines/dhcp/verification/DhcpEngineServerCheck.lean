@@ -357,8 +357,8 @@ theorem tick_ok : server.Server.tick mem s0 18446744073709551615#u64 = ok (false
 
 /-! ## The mutant: a tick that forgets every binding -/
 
-def mutTick {M B O D : Type} (_inst : server.Memory M B O D) (s : server.Server M B O D)
-    (_ms : U64) : Result (Bool × server.Server M B O D) :=
+def mutTick {M B O D J : Type} (_inst : server.Memory M B O D J) (s : server.Server M B O D J)
+    (_ms : U64) : Result (Bool × server.Server M B O D J) :=
   ok (true, { s with bindings_len := 0#usize })
 
 /-- RFC 2131 keeps an active binding across a tick: a server whose tick
@@ -377,17 +377,17 @@ theorem refutes_forget : ¬ (srvRunsRfc @mutTick) := by
 /-! ## The witness -/
 
 theorem witness :
-    ∃ (M B O D : Type) (inst : server.Memory M B O D)
+    ∃ (M B O D J : Type) (inst : server.Memory M B O D J)
       (_ : Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_BindingsSliceBindingInst
         inst.coreconvertAsMutSelf_BindingsSliceBindingInst)
       (_ : Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_OffersSliceOfferInst
         inst.coreconvertAsMutSelf_OffersSliceOfferInst)
       (_ : Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst
         inst.coreconvertAsMutSelf_DeclinedSliceDeclinedInst)
-      (config : server.config.Config) (arenas : server.Arenas M B O D) (now : U64)
-      (restored : server.Restored) (s0 : server.Server M B O D)
+      (config : server.config.Config) (arenas : server.Arenas M B O D J) (now : U64)
+      (restored : server.Restored) (s0 : server.Server M B O D J)
       (_ : server.Server.new inst config arenas now restored = ok (some s0))
-      (n : Nat) (st : Nat → server.Server M B O D) (ticks : Nat → Bool) (ms : Nat → U64)
+      (n : Nat) (st : Nat → server.Server M B O D J) (ticks : Nat → Bool) (ms : Nat → U64)
       (done : Nat → Bool) (payload : Nat → Slice U8) (iface : Nat → U32)
       (out : Nat → Slice U8) (outcome : Nat → server.Outcome) (out' : Nat → Slice U8)
       (_ : st 0 = s0)

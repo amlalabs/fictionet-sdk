@@ -68,8 +68,8 @@ theorem read_total (payload : Slice U8) (idmax : Usize) :
   exact ⟨_, rfl⟩
 
 /-- `receive` returns from every invariant state. -/
-theorem receive_total {M B O D : Type} (inst : server.Memory M B O D) (laws : Laws inst)
-    (config : server.config.Config) (s : server.Server M B O D) (hinv : Inv inst config s)
+theorem receive_total {M B O D J : Type} (inst : server.Memory M B O D J) (laws : Laws inst)
+    (config : server.config.Config) (s : server.Server M B O D J) (hinv : Inv inst config s)
     (payload : Slice U8) (iface : U32) (out : Slice U8) :
     ∃ x, server.Server.receive inst s payload iface out = ok x := by
   unfold server.Server.receive
@@ -113,8 +113,8 @@ theorem receive_total {M B O D : Type} (inst : server.Memory M B O D) (laws : La
     | Nak => exact ⟨_, rfl⟩
 
 /-- Every call from every invariant state returns. -/
-theorem call_total {M B O D : Type} (inst : server.Memory M B O D) (laws : Laws inst)
-    (config : server.config.Config) (s : server.Server M B O D) (hinv : Inv inst config s) :
+theorem call_total {M B O D J : Type} (inst : server.Memory M B O D J) (laws : Laws inst)
+    (config : server.config.Config) (s : server.Server M B O D J) (hinv : Inv inst config s) :
     (∀ ms, ∃ r, server.Server.tick inst s ms = ok r) ∧
     (∀ payload iface out, ∃ r, server.Server.receive inst s payload iface out = ok r) :=
   ⟨DhcpServerTotalTick.tick_total inst laws config s hinv,
@@ -123,7 +123,7 @@ theorem call_total {M B O D : Type} (inst : server.Memory M B O D) (laws : Laws 
 /-- The server never panics: from every state a run from `Server::new`
 reaches, on every configuration it accepts and every lawful memory, every
 `tick` and every `receive` returns. -/
-theorem server_never_panics {M B O D : Type} (inst : server.Memory M B O D) :
+theorem server_never_panics {M B O D J : Type} (inst : server.Memory M B O D J) :
     NeverPanics inst := by
   intro hb ho hd config arenas now restored s0 hs0 n st call ans hst hcalls
   have laws : Laws inst := ⟨hb, ho, hd⟩

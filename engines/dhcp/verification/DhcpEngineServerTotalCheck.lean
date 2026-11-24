@@ -19,8 +19,8 @@ open DhcpEngineRfc DhcpServerCheck
 namespace DhcpServerTotalCheck
 
 /-- `Server::tick` without the test `elapsed_ms > LIMIT - now_ms`. -/
-def mutTick {M B O D : Type} (inst : server.Memory M B O D) (s : server.Server M B O D)
-    (elapsed_ms : U64) : Result (Bool × server.Server M B O D) := do
+def mutTick {M B O D J : Type} (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+    (elapsed_ms : U64) : Result (Bool × server.Server M B O D J) := do
   let now ← s.now_ms + elapsed_ms
   let (so, back) ← inst.coreconvertAsMutSelf_OffersSliceOfferInst.as_mut s.arenas.offers
   let (i2, s1) ← server.table.drop_offers so s.offers_len now
