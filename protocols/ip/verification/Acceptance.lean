@@ -208,7 +208,7 @@ def v6Example : Slice U8 :=
 
 #rfc_acceptance Ipv6Walk.ipv6_packet_decode
   (witness := ⟨v6Example, trivial⟩)
-  (mutant ipv6.decode := fun _ => ok (.Err .Truncated))
+  (mutant ipv6.decode := fun {R} _ _ => ok (.Err .Truncated))
   (refutes := fun claim => by
     have h := claim v6Example
     rw [WP.spec_ok] at h
@@ -216,7 +216,7 @@ def v6Example : Slice U8 :=
     simp [v6Example, Ipv6HasError, v6PacketPayloadLength, v6PayloadLength, be16, beNat, byteAt,
       List.range_succ]
     decide)
-  (pin := 3923961574100288230)
+  (pin := 6747463977985042297)
 
 #rfc_acceptance Ipv6Upper.ipv6_upper
   (witness := ⟨v6Example, 58#u8, 40#usize, 50, by simp [v6Example, Slice.length]⟩)
@@ -552,13 +552,13 @@ def k0 : ipv6.Packet :=
 
 #rfc_acceptance Ipv6Valid.ipv6_datagram_decode
   (witness := ⟨sl [], trivial⟩)
-  (mutant ipv6.decode := fun _ => ok (.Ok k0))
+  (mutant ipv6.decode := fun {R} _ _ => ok (.Ok k0))
   (refutes := fun claim => by
     have h := claim (sl [])
     rw [WP.spec_ok] at h
     obtain ⟨e, he⟩ := h.1 ⟨.truncated, Or.inl (by simp), rfl⟩
     cases he)
-  (pin := 14062700522600266451)
+  (pin := 1147501712487932819)
 
 #rfc_acceptance Ipv4Deliver.ipv4_deliver_decode
   (witness := ⟨sl [], trivial⟩)
@@ -590,7 +590,7 @@ def k6Frag (p : Slice U8) : ipv6.Packet :=
 
 #rfc_acceptance Ipv6Fragment.same_ipv6_packet
   (witness := ⟨sl [], sl [], trivial⟩)
-  (mutant ipv6.decode := fun p => ok (.Ok (k6Frag p)))
+  (mutant ipv6.decode := fun {R} _ p => ok (.Ok (k6Frag p)))
   (refutes := fun claim => by
     have h := claim IpAcceptanceFacts.frag6aS IpAcceptanceFacts.frag6bS
     simp only [WP.spec_ok] at h
@@ -629,7 +629,7 @@ def k6Frag (p : Slice U8) : ipv6.Packet :=
       (if IpAcceptanceFacts.frag6bS.length = 56 then (1#u128) else 0#u128) at hs
     rw [e1, e2] at hs
     exact absurd hs (by decide))
-  (pin := 11116698706970206969)
+  (pin := 14307731620708862773)
 
 /-- Forty-four octets: an IPv6 header (Payload Length 4, Next Header 58, Hop
 Limit 64, both addresses zero) and the first four octets of an ICMPv6
@@ -864,7 +864,7 @@ ff02::1. -/
     rw [WP.spec_ok] at h2
     obtain ⟨fr, hfr, -⟩ := h2
     cases hfr)
-  (pin := 18239984080255023601)
+  (pin := 11245115756889445332)
 
 /-- An Authentication Header as a sender writes it (RFC 4302 2.2 to 2.4): Next
 Header 17, Payload Len 4 (24 octets), reserved zero, SPI 256, sequence 1, and

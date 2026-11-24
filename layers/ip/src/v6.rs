@@ -179,7 +179,7 @@ pub fn arrive<'a, M: Memory>(
     link: LinkCast,
     p: &'a [u8],
 ) -> Arrival<Above<'a>, Taken> {
-    let decoded = ipv6::decode(p);
+    let decoded = ipv6::decode::<ipv6::Receiver>(p);
     let Some((source, destination)) = ends(&decoded, p) else {
         return Arrival::Done;
     };
@@ -301,7 +301,7 @@ fn icmp<'a, M: Memory>(
 ) -> Arrival<Above<'a>, Taken> {
     // Walked again here rather than handed over: the datagram path keeps
     // its walk in registers.
-    let Ok(h) = ipv6::decode(d) else {
+    let Ok(h) = ipv6::decode::<ipv6::Receiver>(d) else {
         return Arrival::Done;
     };
     let Tail::Upper { at, .. } = h.tail else {
@@ -525,7 +525,7 @@ fn reassembled<'a, M: Memory>(ip: &mut Ip<M>, now: u64, at: usize) -> Arrival<Ab
     // Not for a transport: an option problem is answered, an Echo Request
     // answered as `deliver` answers one that came whole, anything else
     // dropped.
-    match ipv6::decode(ip.reasm.unit(at)) {
+    match ipv6::decode::<ipv6::Receiver>(ip.reasm.unit(at)) {
         Ok(h) => {
             if let Tail::Upper {
                 protocol: ICMP6,
@@ -564,7 +564,7 @@ fn echo_whole<M: Memory>(host: &mut Host<M>, h: &V6, at: usize, d: &[u8]) {
 #[cold]
 #[inline(never)]
 pub fn held(cast: LinkCast, unit: &[u8]) -> Option<Above<'_>> {
-    let Ok(h) = ipv6::decode(unit) else {
+    let Ok(h) = ipv6::decode::<ipv6::Receiver>(unit) else {
         return None;
     };
     let Tail::Upper { protocol, at } = h.tail else {
@@ -618,7 +618,7 @@ pub fn timed_out<M: Memory>(host: &mut Host<M>, gathered: &Reasm<M>, at: usize, 
 #[cold]
 #[inline(never)]
 pub fn refused<M: Memory>(host: &mut Host<M>, now: u64, cast: LinkCast, p: &[u8], why: Refused) {
-    let Ok(h) = ipv6::decode(p) else {
+    let Ok(h) = ipv6::decode::<ipv6::Receiver>(p) else {
         return;
     };
     let Tail::Upper { protocol, .. } = h.tail else {
