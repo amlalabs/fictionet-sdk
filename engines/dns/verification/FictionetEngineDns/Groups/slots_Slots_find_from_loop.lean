@@ -92,30 +92,24 @@ def slots.Slots.any
   let i ← slots.Slots.find coremarkerCopyInst tableTestInst self test
   ok (i < self.count)
 
-/-- [fictionet_engine_dns::wake::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::outstanding]:
+/-- [fictionet_engine_dns::wake::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::outstanding]:
     Source: 'engines/dns/src/wake.rs' -/
 def wake.Dns.outstanding
-  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
-  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
+  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
+  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
   (key : Std.U64) :
-  Result (Bool × (Dns B L S A C Q P X))
+  Result (Bool × (Dns L S A C Q P X))
   := do
-  let (b, q) ←
-    table.queue_any (table.Uses.Insts.Fictionet_engine_dnsTableTestAsked B)
-      self.asked key
+  let b ←
+    slots.Slots.any (Pending.Insts.CoreMarkerCopy S A)
+      (table.OnTcp.Insts.Fictionet_engine_dnsTableTestPending S A) self.lookups
+      key
   if b
-  then ok (true, { self with asked := q })
+  then ok (true, self)
   else
-    let b1 ←
-      slots.Slots.any (Pending.Insts.CoreMarkerCopy S A)
-        (table.OnTcp.Insts.Fictionet_engine_dnsTableTestPending S A)
-        self.lookups key
-    if b1
-    then ok (true, { self with asked := q })
-    else
-      let (b2, q1) ←
-        table.queue_any (table.Uses.Insts.Fictionet_engine_dnsTableTestQueued
-          B) self.output key
-      ok (b2, { self with output := q1, asked := q })
+    let (b1, q) ←
+      table.queue_any table.Uses.Insts.Fictionet_engine_dnsTableTestQueued
+        self.output key
+    ok (b1, { self with output := q })
 
 end fictionet_engine_dns

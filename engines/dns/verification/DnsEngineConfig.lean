@@ -16,7 +16,7 @@ RFC 5452 9.2, RFC 6891 6.2.3, RFC 8200 3).
 * `udp_delay_rfc`: `Config::udp_delay` meets `Dns.Resolver.TimeoutOk` (RFC 1035 4.2.1, 7.2).
 * `new_config_rfc`: `Dns::new` returns `some` only when `MinIntervalOk`, `NoHistoryRttOk`,
   UDP receive payload >= 512, positive work and retry limits, and `Dns.Endpoint.Valid`
-  for every configured source and listener hold. -/
+  for every configured source hold. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
@@ -377,19 +377,17 @@ theorem udp_delay_rfc {P X : Std.Usize} (cfg : Config P X) (predicted : Std.U64)
 whenever `Dns::new` accepts a configuration, its retransmission minimum meets
 `MinIntervalOk`, its no-history RTT meets `NoHistoryRttOk`, its UDP payload
 offer is at least 512 octets, its work and retry limits are positive, and
-every configured source and listener endpoint meets `Dns.Endpoint.Valid`. -/
-theorem new_config_rfc {B : Type} {L S A C Q P X : Std.Usize}
-    (cfg : Config P X) (eng : Dns B L S A C Q P X)
-    (hnew : Dns.new B L S A C Q cfg = ok (some eng)) :
+every configured source endpoint meets `Dns.Endpoint.Valid`. -/
+theorem new_config_rfc {L S A C Q P X : Std.Usize}
+    (cfg : Config P X) (eng : Dns L S A C Q P X)
+    (hnew : Dns.new L S A C Q cfg = ok (some eng)) :
     Dns.Resolver.MinIntervalOk .millisecond cfg.udp_minimum.val ∧
     Dns.Resolver.NoHistoryRttOk .millisecond cfg.no_history.val ∧
     512 ≤ cfg.udp_receive.val ∧
     0 < cfg.work_limit.val ∧
     0 < cfg.retry_limit.val ∧
     (∀ i (hi : i < P.val), i < cfg.source_count.val →
-      Dns.Endpoint.Valid epOf(cfg.sources.val[i]'(by rw [cfg.sources.property]; exact hi))) ∧
-    (∀ i (hi : i < P.val), i < cfg.listener_count.val →
-      Dns.Endpoint.Valid epOf(cfg.listeners.val[i]'(by rw [cfg.listeners.property]; exact hi))) := by
+      Dns.Endpoint.Valid epOf(cfg.sources.val[i]'(by rw [cfg.sources.property]; exact hi))) := by
   have hnone : ∀ {α : Type _} {x : α}, ok (none : Option α) ≠ ok (some x) := fun h => by
     rw [ok.injEq] at h; cases h
   have hfalse : ok false ≠ ok true := fun h => by rw [ok.injEq] at h; cases h
@@ -459,15 +457,9 @@ theorem new_config_rfc {B : Type} {L S A C Q P X : Std.Usize}
   by_cases hhp2 : tot >= HIGH_PORTS
   · simp only [hhp2, ↓reduceIte] at hnew; exact absurd hnew hnone
   simp only [hhp2, ↓reduceIte] at hnew
-  by_cases hlc : (decide (cfg.listener_count > P) || decide (cfg.unicast_count > P)) = true
+  by_cases hlc : cfg.unicast_count > P
   · simp only [hlc, ↓reduceIte] at hnew; exact absurd hnew hnone
-  simp only [hlc, Bool.false_eq_true, ↓reduceIte] at hnew
-  simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hlc
-  have hlc_le : cfg.listener_count.val ≤ P.val := by scalar_tac
-  by_cases hsh : ((decide (cfg.server_hold_ms = 0#u64) || decide (cfg.server_hold_ms >= CLOCK_LIMIT)) ||
-      decide (cfg.held_max = 0#u32)) = true
-  · simp only [hsh, ↓reduceIte] at hnew; exact absurd hnew hnone
-  simp only [hsh, Bool.false_eq_true, ↓reduceIte] at hnew
+  simp only [hlc, ↓reduceIte] at hnew
   obtain ⟨tv, htv, hnew⟩ := bind_eq_ok hnew
   cases tv with
   | false => exact absurd hnew hnone
@@ -481,10 +473,6 @@ theorem new_config_rfc {B : Type} {L S A C Q P X : Std.Usize}
     obtain ⟨bs, hbs, hbsiff⟩ := table_any_loop_spec
       table.OnPort.Insts.Fictionet_engine_dnsTableTestEndpoint cfg.sources cfg.source_count
       0#u16 (fun x => x.port = 0#u16) hinst0 hsc_le cfg.source_count.val 0#usize (by simp)
-    obtain ⟨bl, hbl, hbliff⟩ := table_any_loop_spec
-      table.OnPort.Insts.Fictionet_engine_dnsTableTestEndpoint cfg.listeners
-      cfg.listener_count 0#u16 (fun x => x.port = 0#u16) hinst0 hlc_le
-      cfg.listener_count.val 0#usize (by simp)
     unfold Config.tables_valid at htv
     simp only [table.any, hbs, bind_ok] at htv
     cases bs with
@@ -495,32 +483,17 @@ theorem new_config_rfc {B : Type} {L S A C Q P X : Std.Usize}
       cases bf with
       | true => exact absurd htv hfalse
       | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, hbl, bind_ok] at htv
-        cases bl with
-        | true => exact absurd htv hfalse
-        | false =>
-          refine ⟨hmin_ok, hnh_ok, hudp_ge, hwl_pos, hret_pos, ?_, ?_⟩
-          · intro i hiP hi
-            set e := cfg.sources.val[i]'(by rw [cfg.sources.property]; exact hiP)
-            have hne : e.port ≠ 0#u16 := fun hz =>
-              absurd (hbsiff.mpr ⟨i, hiP, Nat.zero_le _, hi, hz⟩) (by decide)
-            have hpos : 0 < e.port.val := by
-              have : e.port.val ≠ 0 := fun h => hne (UScalar.eq_of_val_eq h)
-              omega
-            refine ⟨?_, hpos⟩
-            cases e.wide with
-            | false => left; simp [List.length_map, List.length_take, e.addr.property]
-            | true => right; simp [List.length_map, List.length_take, e.addr.property]
-          · intro i hiP hi
-            set e := cfg.listeners.val[i]'(by rw [cfg.listeners.property]; exact hiP)
-            have hne : e.port ≠ 0#u16 := fun hz =>
-              absurd (hbliff.mpr ⟨i, hiP, Nat.zero_le _, hi, hz⟩) (by decide)
-            have hpos : 0 < e.port.val := by
-              have : e.port.val ≠ 0 := fun h => hne (UScalar.eq_of_val_eq h)
-              omega
-            refine ⟨?_, hpos⟩
-            cases e.wide with
-            | false => left; simp [List.length_map, List.length_take, e.addr.property]
-            | true => right; simp [List.length_map, List.length_take, e.addr.property]
+        refine ⟨hmin_ok, hnh_ok, hudp_ge, hwl_pos, hret_pos, ?_⟩
+        intro i hiP hi
+        set e := cfg.sources.val[i]'(by rw [cfg.sources.property]; exact hiP)
+        have hne : e.port ≠ 0#u16 := fun hz =>
+          absurd (hbsiff.mpr ⟨i, hiP, Nat.zero_le _, hi, hz⟩) (by decide)
+        have hpos : 0 < e.port.val := by
+          have : e.port.val ≠ 0 := fun h => hne (UScalar.eq_of_val_eq h)
+          omega
+        refine ⟨?_, hpos⟩
+        cases e.wide with
+        | false => left; simp [List.length_map, List.length_take, e.addr.property]
+        | true => right; simp [List.length_map, List.length_take, e.addr.property]
 
 end DnsEngineConfig

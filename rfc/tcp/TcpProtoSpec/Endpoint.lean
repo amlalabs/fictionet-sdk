@@ -2118,13 +2118,15 @@ def transmissions (a : Agreed) (tr : List (Entry Message)) (y : UInt32) : Nat ×
 Time when the sender's unacknowledged window last stalled with position `y`
 outstanding (RFC 9293 §3.8.3, §3.9.1.1 / §3.10.8): set on the first stream
 transmission when `y` becomes outstanding, reset to the ACK's arrival time
-whenever a processed ACK advances `SND.UNA` while `y` remains outstanding
-(forward progress resets the stall clock, matching RFC 9293's single-timer
-retransmission / user-timeout model without per-byte send timestamps), and
-cleared when `y` stops being outstanding.
-Whenever `SND.UNA` does not advance while `y` is outstanding, `stalledSince`
-coincides with `(transmissions a tr y).2`; in all cases
-`(transmissions a tr y).2 ≤ stalledSince a tr y`. -/
+whenever a processed ACK advances `SND.UNA` while `y` remains outstanding, and
+cleared when `y` stops being outstanding. For R1/R2, RFC 9293 §3.8.3 (b)/(c)
+counts "transmissions of the same segment": once `SND.UNA` advances, the
+retransmission covering `y` starts at the new `SND.UNA` (a new segment) and
+restarts the stall clock. (The user-timeout uses in `TimeoutCloseOk` and
+`userTimeoutExpiredAt` remain tracked under `REVIEW(claude)` for post-top-theorem
+revisit against §3.9.1.1.)
+See `stalledSince_eq_transmissions_of_no_una_advance` and
+`transmissions_le_stalledSince`. -/
 def stalledSince (a : Agreed) (tr : List (Entry Message)) (y : UInt32) : Option Nat :=
   (prefixes tr).foldl (fun acc pe =>
     let q := proj pe.1
@@ -2138,6 +2140,255 @@ def stalledSince (a : Agreed) (tr : List (Entry Message)) (y : UInt32) : Option 
       else if stBefore.una != stAfter.una then some r.t
       else acc
     | _ => if outstanding stAfter y then acc else none) none
+
+private theorem prefixesAux_append_singleton {α : Type} (pre init : List α) (e : α) :
+    prefixesAux pre (init ++ [e]) = prefixesAux pre init ++ [(pre ++ init, e)] := by
+  induction init generalizing pre with
+  | nil => simp [prefixesAux]
+  | cons x xs ih =>
+    simp only [List.cons_append, prefixesAux]
+    rw [ih (pre ++ [x]), List.append_assoc, List.singleton_append]
+
+private theorem prefixes_append_singleton {α : Type} (init : List α) (e : α) :
+    prefixes (init ++ [e]) = prefixes init ++ [(init, e)] := by
+  simpa [prefixes] using prefixesAux_append_singleton [] init e
+
+private theorem transmissions_time_mem (a : Agreed) (tr : List (Entry Message)) (y : UInt32)
+    (t : Nat) (h : (transmissions a tr y).2 = some t) :
+    ∃ i < tr.length, (tr[i]?).map Entry.time = some t := by
+  induction tr using List.reverseRecOn with
+  | nil => simp [transmissions, prefixes, prefixesAux] at h
+  | append_singleton init e ih =>
+    unfold transmissions at h
+    rw [prefixes_append_singleton, List.foldl_append, List.foldl_cons, List.foldl_nil] at h
+    change (match e with
+      | .sent x _ =>
+        if streamSend a (proj init) x.seg && occupies x.seg y
+        then ((transmissions a init y).1 + 1, (transmissions a init y).2.or (some x.t))
+        else transmissions a init y
+      | _ => if outstanding (sndState a (proj (init ++ [e]))) y then transmissions a init y else (0, none)).2 = some t at h
+    cases e with
+    | sent x m =>
+      dsimp only at h
+      split at h
+      · cases hcur : (transmissions a init y).2 with
+        | none =>
+          rw [hcur] at h
+          simp only [Option.or_some] at h
+          cases h
+          refine ⟨init.length, by simp, ?_⟩
+          simp [Entry.time]
+        | some t0 =>
+          rw [hcur] at h
+          simp only [Option.some_or] at h
+          cases h
+          obtain ⟨i, hi, him⟩ := ih hcur
+          refine ⟨i, by simp; omega, ?_⟩
+          rw [List.getElem?_append_left hi]
+          exact him
+      · obtain ⟨i, hi, him⟩ := ih h
+        refine ⟨i, by simp; omega, ?_⟩
+        rw [List.getElem?_append_left hi]
+        exact him
+    | _ =>
+      dsimp only at h
+      split at h
+      · obtain ⟨i, hi, him⟩ := ih h
+        refine ⟨i, by simp; omega, ?_⟩
+        rw [List.getElem?_append_left hi]
+        exact him
+      · cases h
+
+/-- Whenever `SND.UNA` does not advance on any received segment while `y`
+remains outstanding, `stalledSince` coincides with `(transmissions a tr y).2`. -/
+theorem stalledSince_eq_transmissions_of_no_una_advance (a : Agreed)
+    (tr : List (Entry Message)) (y : UInt32)
+    (hno : ∀ i r m, tr[i]? = some (.received r m) →
+      outstanding (sndState a (proj (tr.take (i + 1)))) y = true →
+      (sndState a (proj (tr.take i))).una = (sndState a (proj (tr.take (i + 1)))).una) :
+    stalledSince a tr y = (transmissions a tr y).2 := by
+  induction tr using List.reverseRecOn with
+  | nil => rfl
+  | append_singleton init e ih =>
+    have hno_init : ∀ i r m, init[i]? = some (.received r m) →
+        outstanding (sndState a (proj (init.take (i + 1)))) y = true →
+        (sndState a (proj (init.take i))).una = (sndState a (proj (init.take (i + 1)))).una := by
+      intro i r m hi hout
+      have hlt : i < init.length := (List.getElem?_eq_some_iff.1 hi).1
+      have hti : (init ++ [e]).take i = init.take i := by
+        rw [List.take_append_of_le_length (by omega)]
+      have hti1 : (init ++ [e]).take (i + 1) = init.take (i + 1) := by
+        rw [List.take_append_of_le_length (by omega)]
+      have hget : (init ++ [e])[i]? = some (.received r m) := by
+        rw [List.getElem?_append_left hlt]; exact hi
+      have h := hno i r m hget (by rw [hti1]; exact hout)
+      rwa [hti, hti1] at h
+    have hprev := ih hno_init
+    unfold stalledSince transmissions
+    rw [prefixes_append_singleton, List.foldl_append, List.foldl_cons, List.foldl_nil,
+        List.foldl_append, List.foldl_cons, List.foldl_nil]
+    change (match e with
+      | .sent x _ =>
+        if streamSend a (proj init) x.seg && occupies x.seg y
+        then (stalledSince a init y).or (some x.t) else stalledSince a init y
+      | .received r _ =>
+        if !outstanding (sndState a (proj (init ++ [e]))) y then none
+        else if (sndState a (proj init)).una != (sndState a (proj (init ++ [e]))).una then some r.t
+        else stalledSince a init y
+      | _ => if outstanding (sndState a (proj (init ++ [e]))) y then stalledSince a init y else none) =
+      (match e with
+      | .sent x _ =>
+        if streamSend a (proj init) x.seg && occupies x.seg y
+        then ((transmissions a init y).1 + 1, (transmissions a init y).2.or (some x.t))
+        else transmissions a init y
+      | _ => if outstanding (sndState a (proj (init ++ [e]))) y then transmissions a init y else (0, none)).2
+    cases e with
+    | sent x m =>
+      dsimp only
+      split <;> simp [hprev]
+    | received r m =>
+      dsimp only
+      cases hout : outstanding (sndState a (proj (init ++ [.received r m]))) y
+      · simp
+      · have hget : (init ++ [Entry.received r m])[init.length]? = some (Entry.received r m) := by simp
+        have ht1 : (init ++ [Entry.received r m]).take init.length = init := by
+          rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length]
+        have ht2 : (init ++ [Entry.received r m]).take (init.length + 1) = init ++ [Entry.received r m] := by
+          have : (init ++ [Entry.received r m]).length = init.length + 1 := by simp
+          rw [← this, List.take_length]
+        have heq := hno init.length r m hget (by rw [ht2]; exact hout)
+        rw [ht1, ht2] at heq
+        simp [heq, hprev]
+    | _ =>
+      dsimp only
+      split <;> simp [hprev]
+
+/-- Under monotonic entry times (`EntryTimesOk tr`), whenever every received
+segment that leaves `y` outstanding follows a transmission of `y`,
+`stalledSince` is never earlier than the first transmission time
+`(transmissions a tr y).2`. -/
+theorem transmissions_le_stalledSince (a : Agreed) (tr : List (Entry Message)) (y : UInt32)
+    (htimes : EntryTimesOk tr)
+    (hsent : ∀ i r m, tr[i]? = some (.received r m) →
+      outstanding (sndState a (proj (tr.take (i + 1)))) y = true →
+      (transmissions a (tr.take i) y).2.isSome = true) :
+    ((stalledSince a tr y).isSome = true → (transmissions a tr y).2.isSome = true) ∧
+    ∀ t1 t2, (transmissions a tr y).2 = some t1 → stalledSince a tr y = some t2 → t1 ≤ t2 := by
+  induction tr using List.reverseRecOn with
+  | nil => simp [transmissions, stalledSince, prefixes, prefixesAux]
+  | append_singleton init e ih =>
+    have htimes_init : EntryTimesOk init := by
+      intro i j hij x1 x2 hx1 hx2
+      have hi : i < init.length := (List.getElem?_eq_some_iff.1 hx1).1
+      have hj : j < init.length := (List.getElem?_eq_some_iff.1 hx2).1
+      exact htimes i j hij x1 x2 (by rw [List.getElem?_append_left hi]; exact hx1)
+        (by rw [List.getElem?_append_left hj]; exact hx2)
+    have hsent_init : ∀ i r m, init[i]? = some (.received r m) →
+        outstanding (sndState a (proj (init.take (i + 1)))) y = true →
+        (transmissions a (init.take i) y).2.isSome = true := by
+      intro i r m hi hout
+      have hlt : i < init.length := (List.getElem?_eq_some_iff.1 hi).1
+      have hti : (init ++ [e]).take i = init.take i := by
+        rw [List.take_append_of_le_length (by omega)]
+      have hti1 : (init ++ [e]).take (i + 1) = init.take (i + 1) := by
+        rw [List.take_append_of_le_length (by omega)]
+      have hget : (init ++ [e])[i]? = some (.received r m) := by
+        rw [List.getElem?_append_left hlt]; exact hi
+      have h := hsent i r m hget (by rw [hti1]; exact hout)
+      rwa [hti] at h
+    obtain ⟨hdom, hle⟩ := ih htimes_init hsent_init
+    have hstep_s : stalledSince a (init ++ [e]) y =
+        match e with
+        | .sent x _ =>
+          if streamSend a (proj init) x.seg && occupies x.seg y
+          then (stalledSince a init y).or (some x.t) else stalledSince a init y
+        | .received r _ =>
+          if !outstanding (sndState a (proj (init ++ [e]))) y then none
+          else if (sndState a (proj init)).una != (sndState a (proj (init ++ [e]))).una then some r.t
+          else stalledSince a init y
+        | _ => if outstanding (sndState a (proj (init ++ [e]))) y then stalledSince a init y else none := by
+      unfold stalledSince
+      rw [prefixes_append_singleton, List.foldl_append, List.foldl_cons, List.foldl_nil]
+      cases e <;> rfl
+    have hstep_t : (transmissions a (init ++ [e]) y).2 =
+        (match e with
+        | .sent x _ =>
+          if streamSend a (proj init) x.seg && occupies x.seg y
+          then ((transmissions a init y).1 + 1, (transmissions a init y).2.or (some x.t))
+          else transmissions a init y
+        | _ => if outstanding (sndState a (proj (init ++ [e]))) y then transmissions a init y else (0, none)).2 := by
+      unfold transmissions
+      rw [prefixes_append_singleton, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    rw [hstep_s, hstep_t]
+    cases e with
+    | sent x m =>
+      dsimp only
+      split
+      · constructor
+        · intro _; cases (transmissions a init y).2 <;> simp
+        · intro t1 t2 ht1 ht2
+          cases hct : (transmissions a init y).2 with
+          | none =>
+            have hcs : stalledSince a init y = none := by
+              cases hcs' : stalledSince a init y with
+              | none => rfl
+              | some _ =>
+                have := hdom (by simp [hcs'])
+                simp [hct] at this
+            rw [hct] at ht1; rw [hcs] at ht2
+            simp only [Option.or_some] at ht1 ht2
+            cases ht1; cases ht2; exact Nat.le_refl _
+          | some t0 =>
+            rw [hct] at ht1; simp only [Option.some_or] at ht1; cases ht1
+            cases hcs : stalledSince a init y with
+            | none =>
+              rw [hcs] at ht2; simp only [Option.or_some] at ht2; cases ht2
+              obtain ⟨i, hi, him⟩ := transmissions_time_mem a init y t1 hct
+              obtain ⟨ei, hei, hte⟩ : ∃ ei, init[i]? = some ei ∧ ei.time = t1 := by
+                cases hgi : init[i]? with
+                | none => rw [hgi] at him; cases him
+                | some ei => rw [hgi] at him; simp at him; exact ⟨ei, rfl, him⟩
+              have hle_e := htimes i init.length hi ei (Entry.sent x m)
+                (by rw [List.getElem?_append_left hi]; exact hei) (by simp)
+              rw [← hte]
+              exact hle_e
+            | some ts =>
+              rw [hcs] at ht2; simp only [Option.some_or] at ht2; cases ht2
+              exact hle t1 t2 hct hcs
+      · exact ⟨hdom, hle⟩
+    | received r m =>
+      dsimp only
+      cases hout : outstanding (sndState a (proj (init ++ [.received r m]))) y
+      · simp
+      · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+        split
+        · constructor
+          · intro _
+            have hget : (init ++ [Entry.received r m])[init.length]? = some (Entry.received r m) := by simp
+            have ht1 : (init ++ [Entry.received r m]).take init.length = init := by
+              rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length]
+            have ht2 : (init ++ [Entry.received r m]).take (init.length + 1) = init ++ [Entry.received r m] := by
+              have : (init ++ [Entry.received r m]).length = init.length + 1 := by simp
+              rw [← this, List.take_length]
+            have h := hsent init.length r m hget (by rw [ht2]; exact hout)
+            rwa [ht1] at h
+          · intro t1 t2 ht1 ht2
+            cases ht2
+            obtain ⟨i, hi, him⟩ := transmissions_time_mem a init y t1 ht1
+            obtain ⟨ei, hei, hte⟩ : ∃ ei, init[i]? = some ei ∧ ei.time = t1 := by
+              cases hgi : init[i]? with
+              | none => rw [hgi] at him; cases him
+              | some ei => rw [hgi] at him; simp at him; exact ⟨ei, rfl, him⟩
+            have hle_e := htimes i init.length hi ei (Entry.received r m)
+              (by rw [List.getElem?_append_left hi]; exact hei) (by simp)
+            rw [← hte]
+            exact hle_e
+        · exact ⟨hdom, hle⟩
+    | _ =>
+      dsimp only
+      split
+      · exact ⟨hdom, hle⟩
+      · simp
 
 /- RFC 9293 §3.8.6.1, verbatim:
 

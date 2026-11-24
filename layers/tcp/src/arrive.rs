@@ -228,6 +228,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         shift: u8,
     ) -> Reply {
         self.owes = true;
+        if has(seg.flags, ACK) {
+            self.has_rx_ack_window = true;
+            self.last_rx_ack_window = seg.window;
+        }
         let acceptable_ack = if has(seg.flags, ACK) {
             let ack = lift_seq(self.send.una, seg.ack);
             if (ack <= self.send.iss) | (ack > self.send.max) {
@@ -703,6 +707,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                     & (text <= self.receive_window())
                     & (text <= self.room())
                 {
+                    self.has_rx_ack_window = true;
+                    self.last_rx_ack_window = seg.window;
                     let offered = u64::from(seg.window) << self.agreed.send_shift;
                     if offered > self.send.max_window {
                         self.send.max_window = offered;
@@ -735,6 +741,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             } else {
                 let ack = lift_seq(self.send.una, seg.ack);
                 if (self.send.una < ack) & (ack <= self.send.max) {
+                    self.has_rx_ack_window = true;
+                    self.last_rx_ack_window = seg.window;
                     let offered = u64::from(seg.window) << self.agreed.send_shift;
                     if offered > self.send.max_window {
                         self.send.max_window = offered;
@@ -766,6 +774,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.arrive_open_general(seg, bytes)
     }
 
+    /// Records the raw 16-bit window of an incoming ACK segment for RFC 5681
+    /// section 2 duplicate-ACK matching.
+    #[inline]
+    const fn note_rx_ack_window(&mut self, seg: &Seg) {
+        if has(seg.flags, ACK) {
+            self.has_rx_ack_window = true;
+            self.last_rx_ack_window = seg.window;
+        }
+    }
+
     /// General RFC 9293 section 3.10.7.4 arrival path for every segment
     /// outside the header-predicted cases.
     #[cold]
@@ -775,6 +793,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         let length = segment_length(seg);
         let paws = self.paws_rejects(seg);
         if paws | !acceptable(self.recv.next, self.receive_window(), seg.seq, length) {
+            self.note_rx_ack_window(seg);
             if !has(seg.flags, RST) {
                 self.ack_owed = true;
                 self.owes = true;
@@ -785,6 +804,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return Reply::None;
         }
         if has(seg.flags, RST) {
+            self.note_rx_ack_window(seg);
             self.arrive_reset(seg.seq);
             if self.ack_owed {
                 self.owes = true;
@@ -795,6 +815,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.note_timestamp(seg);
         }
         if has(seg.flags, SYN) {
+            self.note_rx_ack_window(seg);
             if matches!(self.state, State::SynReceived) & matches!(self.opened, Opened::Passive) {
                 self.listen_again();
                 return Reply::None;
@@ -920,6 +941,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 self.send.wl1 = lift_seq(self.recv.next, seg.seq);
                 self.send.wl2 = ack;
             } else {
+                self.has_rx_ack_window = true;
+                self.last_rx_ack_window = seg.window;
                 return Step::Reset(Reply::Reset(seg.ack));
             }
         }
@@ -928,6 +951,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         // with an ACK and dropped.
         let low = sub0(self.send.una, self.send.max_window);
         if (ack < low) | (ack > self.send.max) {
+            self.has_rx_ack_window = true;
+            self.last_rx_ack_window = seg.window;
             self.ack_owed = true;
             return Step::Drop;
         }
@@ -939,6 +964,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.send.max_window = offered;
         }
         if matches!(self.state, State::TimeWait) {
+            self.has_rx_ack_window = true;
+            self.last_rx_ack_window = seg.window;
             return Step::Go;
         }
         if matches!(self.agreed.ecn, Ecn::On) & has(seg.flags, ECE) {
@@ -948,9 +975,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if (una < ack) & (ack <= self.send.max) {
             let ece_block = matches!(self.agreed.ecn, Ecn::On) & has(seg.flags, ECE);
             self.advance_una_inner(ack, seg.stamps, ece_block);
-        } else if (ack == una) & (seg.text == 0) & (self.send.max > una) {
+        } else if (ack == una) & (seg.text == 0) & !has(seg.flags, FIN) & (self.send.max > una) {
             self.duplicate(seg.window);
         }
+        self.has_rx_ack_window = true;
+        self.last_rx_ack_window = seg.window;
         if (una <= ack) & (ack <= self.send.max) {
             self.update_window(lift_seq(self.recv.next, seg.seq), ack, seg.window);
         }
@@ -1007,28 +1036,38 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cold]
     #[inline(never)]
     const fn handle_ece(&mut self) {
+        if self.congestion.cwnd <= self.congestion.mss {
+            self.ecn.timer_hold = true;
+            let at = self.now.saturating_add(self.rto_ms());
+            if (self.timers.retransmit == FAR) | (at > self.timers.retransmit) {
+                self.set_retransmit(at);
+            }
+            if self.send.una >= self.ecn.reduced_until {
+                self.ecn.cwr_owed = true;
+                self.ecn.reduced_until = self.send.max;
+            }
+            self.refresh_cold_mask();
+            return;
+        }
         if self.send.una < self.ecn.reduced_until {
             return;
         }
         self.ecn.cwr_owed = true;
         self.ecn.reduced_until = self.send.max;
-        if self.congestion.cwnd <= self.congestion.mss {
-            self.ecn.timer_hold = true;
-            let at = self.now.saturating_add(self.rto_ms());
-            self.set_retransmit(at);
-            self.refresh_cold_mask();
-            return;
-        }
         let flight = congestion::flight(self.send.una, self.send.max);
+        let prev_cwnd = self.congestion.cwnd;
+        let prev_ssthresh = self.congestion.ssthresh;
         let algo = self.cc.algorithm;
         match algo {
             Algorithm::Reno => {
                 let threshold = congestion::loss_threshold(flight, self.congestion.mss);
-                self.congestion.ssthresh = threshold;
-                self.congestion.cwnd = max64(self.congestion.cwnd / 2, self.congestion.mss);
+                self.congestion.ssthresh = min64(prev_ssthresh, threshold);
+                self.congestion.cwnd = max64(prev_cwnd / 2, self.congestion.mss);
             }
             Algorithm::Cubic => {
-                let (c, cb) = congestion::cubic_on_ece(self.congestion, self.cc.cubic, flight);
+                let (mut c, cb) = congestion::cubic_on_ece(self.congestion, self.cc.cubic, flight);
+                c.cwnd = min64(prev_cwnd, c.cwnd);
+                c.ssthresh = min64(prev_ssthresh, c.ssthresh);
                 self.congestion = c;
                 self.cc.cubic = cb;
             }
@@ -1061,19 +1100,44 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         self.retrans.r1_advised = false;
         self.sample_from_ack(stamps, ack);
-        if !ece_block {
+        let was_fast = matches!(self.congestion.recovery, Recovery::Fast);
+        let prev_recover = self.congestion.recover;
+        if ece_block {
+            self.congestion.duplicate_acks = 0;
+            if was_fast {
+                if ack > prev_recover {
+                    self.congestion.recovery = Recovery::None;
+                    self.congestion.cwnd = min64(self.congestion.cwnd, self.congestion.ssthresh);
+                    self.cc.cubic.epoch_active = false;
+                    self.resend = Resend::No;
+                } else {
+                    self.recovery_acked();
+                }
+            } else {
+                self.congestion.recovery = Recovery::None;
+            }
+        } else {
             let next = self.send.max;
             let algo = self.cc.algorithm;
-            let fast = matches!(self.congestion.recovery, Recovery::Fast);
             match algo {
                 Algorithm::Reno => {
                     self.congestion = congestion::new_ack(self.congestion, acked, una, ack, next);
                 }
                 Algorithm::Cubic => self.advance_una_cubic(ack, acked, next),
             }
-            if fast {
+            if was_fast {
                 self.recovery_acked();
             }
+        }
+        if was_fast & (ack > prev_recover) {
+            self.send_cold.prev_loss_start = ack;
+            let end_est = ack.saturating_add(max64(self.send_cold.loss_flight, 1));
+            self.send_cold.prev_loss_end = max64(end_est, self.send.max);
+        } else if !was_fast
+            & (self.send_cold.prev_loss_end != 0)
+            & (ack >= self.send_cold.prev_loss_end)
+        {
+            self.send_cold.prev_loss_end = 0;
         }
         self.refresh_cold_mask();
     }
@@ -1153,12 +1217,25 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             }
         }
         if ack >= self.send.max {
-            self.set_retransmit(FAR);
+            if ((self.cold_mask & COLD_RX) == 0) || !self.ecn.timer_hold {
+                self.set_retransmit(FAR);
+            } else if ece_block {
+                let at = self.now.saturating_add(self.rto_ms());
+                if (self.timers.retransmit == FAR) | (at > self.timers.retransmit) {
+                    self.set_retransmit(at);
+                }
+            }
         } else {
             self.retrans.una_since = self.now;
             self.retrans.r1_advised = false;
             let at = self.now.saturating_add(self.rto_ms());
-            self.set_retransmit(at);
+            if ((self.cold_mask & COLD_RX) == 0)
+                || !self.ecn.timer_hold
+                || (self.timers.retransmit == FAR)
+                || (at > self.timers.retransmit)
+            {
+                self.set_retransmit(at);
+            }
             if self.idle_on() {
                 self.outstanding_since = self.now;
             }
@@ -1172,8 +1249,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cold]
     #[inline(never)]
     fn recovery_ack(&mut self, acked: u64, ack: u64) {
+        let prev_recover = self.congestion.recover;
         self.congestion = congestion::recovery_ack(self.congestion, acked, ack);
         self.recovery_acked();
+        if ack > prev_recover {
+            self.send_cold.prev_loss_start = ack;
+            let end_est = ack.saturating_add(max64(self.send_cold.loss_flight, 1));
+            self.send_cold.prev_loss_end = max64(end_est, self.send.max);
+            self.refresh_cold_mask();
+        }
     }
 
     /// Enforces R1/R2 thresholds (RFC 9293 §3.8.3) before a fast retransmit
@@ -1240,13 +1324,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cold]
     #[inline(never)]
     fn duplicate(&mut self, window: u16) {
-        let advertised = u64::from(window) << self.agreed.send_shift;
-        if advertised != self.send.window {
+        if !self.has_rx_ack_window | (self.last_rx_ack_window != window) {
             return;
         }
         let una = self.send.una;
         let next = self.send.max;
         let flight = congestion::flight(una, next);
+        let prev_cwnd = self.congestion.cwnd;
+        let prev_ssthresh = self.congestion.ssthresh;
+        let was_fast = matches!(self.congestion.recovery, Recovery::Fast);
         let algo = self.cc.algorithm;
         let resend = match algo {
             Algorithm::Reno => {
@@ -1268,6 +1354,28 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             }
         };
         if matches!(resend, Resend::First) {
+            self.send_cold.loss_flight = flight;
+            if !was_fast
+                & (self.send_cold.prev_loss_end != 0)
+                & (una >= self.send_cold.prev_loss_start)
+                & (una < self.send_cold.prev_loss_end)
+            {
+                let mss = self.congestion.mss;
+                let ssthresh_cap = max64(sub0(prev_ssthresh, 1), 2 * mss);
+                let ssthresh = min64(self.congestion.ssthresh, ssthresh_cap);
+                let cwnd_cap = match algo {
+                    Algorithm::Reno => max64(prev_cwnd / 2, mss),
+                    Algorithm::Cubic => {
+                        if prev_cwnd > mss {
+                            prev_cwnd - 1
+                        } else {
+                            prev_cwnd
+                        }
+                    }
+                };
+                self.congestion.ssthresh = ssthresh;
+                self.congestion.cwnd = min64(ssthresh, cwnd_cap);
+            }
             self.resend = Resend::First;
             self.send_cold.rxt = una;
             self.karn.active = false;

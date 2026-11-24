@@ -567,12 +567,12 @@ theorem sole_send_rtt_rfc {S A : Std.Usize} (p : Pending S A) (route : Route)
 
 /-! ## `tick.Dns.udp_route` and `tick.Dns.expire` -/
 
-private theorem udp_source_loop_sound {B : Type _} {L S A C Q P X : Std.Usize}
-    (self : Dns B L S A C Q P X) (id port : Std.U16) (remote : Endpoint) :
+private theorem udp_source_loop_sound {L S A C Q P X : Std.Usize}
+    (self : Dns L S A C Q P X) (id port : Std.U16) (remote : Endpoint) :
     ∀ (k : Nat) (src : Std.Usize), src.val + k = self.config.source_count.val →
       ∀ r, tick.Dns.udp_source_loop self.now self.connection_count self.opening_count
-        self.client_credits self.draw self.server_idle self.output self.asked
-        self.next_handle self.config self.lookups.rows self.lookups.order
+        self.client_credits self.draw self.server_idle self.output
+        self.config self.lookups.rows self.lookups.order
         self.lookups.count self.rtts self.connections self.opening id port remote src = ok (some r) →
       ∃ loc, r = .Udp loc remote ∧ loc.port = port ∧
         Dns.Endpoint.SameFamily epOf(loc) epOf(remote) ∧
@@ -616,19 +616,18 @@ private theorem udp_source_loop_sound {B : Type _} {L S A C Q P X : Std.Usize}
     · simp only [hP, ↓reduceIte, hsrc1, bind_ok] at hok
       exact ih src1 (by simp at hsrc1v; omega) r hok
 
-private theorem udp_route_loop_sound {B : Type _} {L S A C Q P X : Std.Usize}
-    (self : Dns B L S A C Q P X) (slot : Std.Usize) (all_in : Bool) (id port : Std.U16)
+private theorem udp_route_loop_sound {L S A C Q P X : Std.Usize}
+    (self : Dns L S A C Q P X) (slot : Std.Usize) (all_in : Bool) (id port : Std.U16)
     (count : Std.Usize) (hslot : slot.val < L.val) :
     ∀ (k : Nat) (srv : Std.Usize), srv.val + k = count.val →
       ∀ res, tick.Dns.udp_route_loop self.now self.connection_count self.opening_count
-        self.client_credits self.draw self.server_idle self.output self.asked
-        self.next_handle self.config.work_limit self.config.max_retained
+        self.client_credits self.draw self.server_idle self.output
+        self.config.work_limit self.config.max_retained
         self.config.max_lookups self.config.udp_receive self.config.udp_minimum
         self.config.no_history self.config.retry_limit self.config.tcp_wait
         self.config.server_idle self.config.sources self.config.source_count
-        self.config.excluded self.config.excluded_count self.config.listeners
-        self.config.listener_count self.config.unicast self.config.unicast_count
-        self.config.server_hold_ms self.config.held_max self.lookups.rows
+        self.config.excluded self.config.excluded_count
+        self.config.unicast self.config.unicast_count self.lookups.rows
         self.lookups.order self.lookups.count self.rtts self.connections self.opening
         slot all_in id port self.config.retry_limit count srv = ok (some res) →
       ∃ loc rem, res.2 = .Udp loc rem ∧ loc.port = port ∧
@@ -683,8 +682,8 @@ private theorem udp_route_loop_sound {B : Type _} {L S A C Q P X : Std.Usize}
 a UDP route, its source port lies in `Dns.QueryPortRange`, is not in the
 configured exclusions, has `Dns.Endpoint.SameFamily` with the server, and is
 fresh (`tick::Dns::fresh`) for `id`. -/
-theorem udp_route_rfc {B : Type} {L S A C Q P X : Std.Usize}
-    (self : Dns B L S A C Q P X) (slot : Std.Usize) (all_in : Bool)
+theorem udp_route_rfc {L S A C Q P X : Std.Usize}
+    (self : Dns L S A C Q P X) (slot : Std.Usize) (all_in : Bool)
     (id port : Std.U16) (srv : Std.Usize) (route : Route)
     (hslot : slot.val < L.val)
     (hx : self.config.excluded_count.val ≤ X.val)
@@ -727,8 +726,8 @@ transmission, while `self.now < row.next` (the reply to its last send is still i
 flight) and `self.now < row.request.deadline`, `tick::Dns::expire` returns
 `(false, self)` and waits for the in-flight reply instead of exhausting the
 lookup prematurely. -/
-theorem expire_waits_in_flight_rfc {B : Type} {L S A C Q P X : Std.Usize}
-    (self : Dns B L S A C Q P X) (at_ : Std.Usize) (slot : Std.Usize)
+theorem expire_waits_in_flight_rfc {L S A C Q P X : Std.Usize}
+    (self : Dns L S A C Q P X) (at_ : Std.Usize) (slot : Std.Usize)
     (lim : Dns.Resolver.RequestLimits)
     (hlim : lim.work = self.config.work_limit.val)
     (hslot_eq : slots.Slots.slot (Pending.Insts.CoreMarkerCopy S A) self.lookups at_ = ok slot)
@@ -762,8 +761,8 @@ and finishes it with `Failure.Timeout` or `Failure.Exhausted` (the actual failur
 `why` passed to `tick::Dns::finish`), whose `Dns.Resolver.Result` meets
 `Dns.Resolver.RetryExhaustionOk` (for the engine's configured `work_limit` and
 `retry_limit`) and `Dns.Resolver.TemporaryFailureNotAbsence`. -/
-theorem expire_exhausted_rfc {B : Type} {L S A C Q P X : Std.Usize}
-    (self : Dns B L S A C Q P X) (at_ : Std.Usize) (slot : Std.Usize)
+theorem expire_exhausted_rfc {L S A C Q P X : Std.Usize}
+    (self : Dns L S A C Q P X) (at_ : Std.Usize) (slot : Std.Usize)
     (retries : Nat)
     (hwork_pos : 0 < self.config.work_limit.val)
     (hret_two : 2 ≤ self.config.retry_limit.val)
@@ -813,9 +812,9 @@ theorem expire_exhausted_rfc {B : Type} {L S A C Q P X : Std.Usize}
 `slot` to TCP (`row.tcp = true`), clearing in-flight UDP attempts and scheduling an
 immediate retry (`next = self.now`) on a TCP channel whose limit (`Dns.tcpMessageLimit`)
 satisfies `Dns.TcReplyHandling`. -/
-theorem retry_tcp_rfc {B : Type} {L S A C Q P X : Std.Usize}
-    (self : Dns B L S A C Q P X) (slot server : Std.Usize)
-    (self1 : Dns B L S A C Q P X)
+theorem retry_tcp_rfc {L S A C Q P X : Std.Usize}
+    (self : Dns L S A C Q P X) (slot server : Std.Usize)
+    (self1 : Dns L S A C Q P X)
     (r : Dns.Message) (replyLimit : Nat)
     (hslot_lt : slot.val < L.val)
     (hclear : tick.Dns.clear_queries self slot = ok self1)

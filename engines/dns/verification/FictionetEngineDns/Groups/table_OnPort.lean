@@ -59,20 +59,6 @@ def Config.tables_valid
         { unicast := self.unicast, count := self.unicast_count }
     if b1
     then ok false
-    else
-      let b2 ←
-        table.any table.OnPort.Insts.Fictionet_engine_dnsTableTestEndpoint
-          self.listeners self.listener_count 0#u16
-      if b2
-      then ok false
-      else
-        if self.listener_count = 0#usize
-        then ok true
-        else
-          if self.unicast_count = 0#usize
-          then ok false
-          else
-            table.any table.OnPort.Insts.Fictionet_engine_dnsTableTestEndpoint
-              self.listeners self.listener_count 53#u16
+    else ok true
 
 end fictionet_engine_dns
