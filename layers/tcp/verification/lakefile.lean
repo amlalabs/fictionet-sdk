@@ -148,3 +148,6 @@ package layerTcp where
 
 -- Phase 4: prepare_none_finished (wake = U64.max -> Finished).
 @[default_target] lean_lib TcpLayerTopTimersFinished
+
+-- Phase 4: isolated user-timeout RFC lemmas (userTimeoutExpiredAt, UserTimeoutOk, TimeoutCloseOk).
+@[default_target] lean_lib TcpLayerTopTimersUserTimeout
