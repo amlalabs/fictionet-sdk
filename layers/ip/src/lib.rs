@@ -454,20 +454,21 @@ impl<M: Memory> Host<M> {
     }
 
     /// Drops the owed messages at the head of the queue that outgrew their
-    /// path since they were owed ([`Icmp::front_fitting`]) and returns the
-    /// first one that fits. `prepare` sends it; an arrival left for later
-    /// because messages are owed settles first, so what is left at the head
-    /// goes when `prepare` is next asked. A drop happens at `now`, so the
-    /// clock moves to `now` only when something was dropped.
+    /// path since they were owed ([`Icmp::front_fitting`]), so the head
+    /// fits. `prepare` settles before it expires reassembly (the drops make
+    /// room for Time Exceeded messages, which always fit: at most 1280
+    /// octets); an arrival left for later because messages are owed settles
+    /// first, so what is left at the head goes when `prepare` is next asked.
+    /// A drop happens at `now`, so the clock moves to `now` only when
+    /// something was dropped.
     #[cold]
     #[inline(never)]
-    pub fn settle_owed(&mut self, now: u64) -> Option<Header<Frame<u32>>> {
+    pub fn settle_owed(&mut self, now: u64) {
         let owed = self.icmp.len;
-        let head = self.icmp.front_fitting(&self.pmtu6, self.payload_max.1);
+        let _ = self.icmp.front_fitting(&self.pmtu6, self.payload_max.1);
         if self.icmp.len != owed {
             let _ = self.tick(now);
         }
-        head
     }
 
     /// Advances the host's monotonic clock to at least `now` and returns it.
@@ -1582,6 +1583,9 @@ impl<M: Memory> Layer for Ip<M> {
         if (self.host.routes4_len | self.host.routes6_len) != 0 {
             self.host.set_now(now);
         }
+        if self.host.icmp.len != 0 {
+            self.host.settle_owed(now);
+        }
         if self.reasm.earliest != u64::MAX && self.host.icmp.len < self.host.icmp.count {
             let eff = if now > self.host.now {
                 now
@@ -1592,10 +1596,7 @@ impl<M: Memory> Layer for Ip<M> {
                 self.expire(eff);
             }
         }
-        if self.host.icmp.len == 0 {
-            return None;
-        }
-        self.host.settle_owed(now)
+        self.host.icmp.front()
     }
 
     #[cold]

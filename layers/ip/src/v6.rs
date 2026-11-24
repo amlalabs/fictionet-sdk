@@ -200,7 +200,7 @@ pub fn arrive<'a, M: Memory>(
         Err(refusal) => {
             if let Some(problem) = problem_of(refusal) {
                 if ip.host.icmp.len >= ip.host.icmp.count {
-                    let _ = ip.host.settle_owed(now);
+                    ip.host.settle_owed(now);
                     if ip.host.icmp.len >= ip.host.icmp.count {
                         return Arrival::Done;
                     }
@@ -243,7 +243,7 @@ fn deliver<'a, M: Memory>(
     }
     if protocol == ICMP6 {
         if host.icmp.len >= host.icmp.count {
-            let _ = host.settle_owed(now);
+            host.settle_owed(now);
             if host.icmp.len >= host.icmp.count {
                 return Arrival::Done;
             }
