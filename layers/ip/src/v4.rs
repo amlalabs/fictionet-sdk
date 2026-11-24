@@ -464,7 +464,7 @@ fn icmp<'a, M: Memory>(
     if kind == 8 {
         if (code == 0) & matches!(arrived.cast, Cast4::Ours) {
             if host.icmp.len > 0 {
-                let _ = host.settle_owed(now);
+                host.settle_owed(now);
                 if host.icmp.len > 0 {
                     return Arrival::Done;
                 }
@@ -488,7 +488,7 @@ fn icmp<'a, M: Memory>(
     }
     if kind == 5 {
         if host.icmp.len > 0 {
-            let _ = host.settle_owed(now);
+            host.settle_owed(now);
             if host.icmp.len > 0 {
                 return Arrival::Done;
             }
