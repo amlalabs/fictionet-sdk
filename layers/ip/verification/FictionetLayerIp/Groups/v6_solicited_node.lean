@@ -285,9 +285,12 @@ def v6.arrive
           match o1 with
           | none => ok (fictionet_core.layer.Arrival.Done, ip)
           | some problem =>
-            let (now1, h) ← Host.tick memoryMemoryInst ip.host now
-            let h1 ← v6.parameter memoryMemoryInst h now1 link p problem
-            ok (fictionet_core.layer.Arrival.Done, { ip with host := h1 })
+            if ip.host.icmp.len >= ip.host.icmp.count
+            then ok (fictionet_core.layer.Arrival.Done, ip)
+            else
+              let (now1, h) ← Host.tick memoryMemoryInst ip.host now
+              let h1 ← v6.parameter memoryMemoryInst h now1 link p problem
+              ok (fictionet_core.layer.Arrival.Done, { ip with host := h1 })
       else ok (fictionet_core.layer.Arrival.Done, ip)
     else ok (fictionet_core.layer.Arrival.Done, ip)
 

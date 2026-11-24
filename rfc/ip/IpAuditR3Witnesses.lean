@@ -653,6 +653,44 @@ theorem r3_m3_withLinkParameters_guards :
     (testCfg.withLinkParameters ⟨500, 0⟩).defaultHopLimit = testCfg.defaultHopLimit := by
   simp [HostConfig.withLinkParameters, testCfg]
 
+/-- RFC 6946 §4 / RFC 8200 §4.5 concrete atomic IPv6 fragment (`nh = 44`,
+Fragment Header with `next = 17`, `offset = 0`, `M = 0`, 8-byte UDP payload). -/
+def atomicFrag6Pkt : List UInt8 :=
+  [0x60, 0, 0, 0, 0, 16, 44, 64] ++ peerIp6 ++ hostIp6 ++
+  [17, 0, 0, 0, 0, 0, 0, 1] ++ List.replicate 8 0
+
+/-- Concrete non-atomic IPv6 fragment (`offset = 0`, `M = 1`, 8-byte payload). -/
+def nonAtomicFrag6Pkt : List UInt8 :=
+  [0x60, 0, 0, 0, 0, 16, 44, 64] ++ peerIp6 ++ hostIp6 ++
+  [17, 0, 0, 1, 0, 0, 0, 1] ++ List.replicate 8 0
+
+/-- Positive witness (RFC 6946 §4): an atomic IPv6 fragment (`offset = 0, M = 0`)
+continues past the Fragment header in `walkFrom` to `.upper 17 48` and satisfies
+`Accepted6` (while `hasFragmentHeader6` remains `true` for RFC 6980 §5). -/
+theorem rfc6946_pos_atomic_fragment_accepted :
+    walkFrom testCfg atomicFrag6Pkt (limit6 atomicFrag6Pkt) (byteAt atomicFrag6Pkt 6) 40 6 true =
+      .upper 17 48 ∧
+    Accepted6 testCfg atomicFrag6Pkt 17 48 ∧
+    hasFragmentHeader6 atomicFrag6Pkt = true := by
+  refine ⟨by unfold atomicFrag6Pkt testCfg peerIp6 hostIp6; decide +kernel,
+    ⟨by unfold atomicFrag6Pkt WellFormed6 peerIp6 hostIp6; decide +kernel,
+     by unfold atomicFrag6Pkt Addressed6 testCfg peerIp6 hostIp6 allNodes1 allNodes2
+          solicitedHost6 source6 destination6; decide +kernel,
+     by unfold atomicFrag6Pkt testCfg peerIp6 hostIp6; decide +kernel⟩,
+    by unfold atomicFrag6Pkt hasFragmentHeader6 peerIp6 hostIp6; decide +kernel⟩
+
+/-- Negative witness (RFC 6946 §4 / RFC 8200 §4.5): a non-atomic IPv6 fragment
+(`M = 1`) stops at `.fragment 40 6` and is NOT accepted directly as an upper-layer
+packet. -/
+theorem rfc6946_neg_non_atomic_fragment_not_upper :
+    walkFrom testCfg nonAtomicFrag6Pkt (limit6 nonAtomicFrag6Pkt) (byteAt nonAtomicFrag6Pkt 6) 40 6 true =
+      .fragment 40 6 ∧
+    ∀ pr pos, ¬ Accepted6 testCfg nonAtomicFrag6Pkt pr pos := by
+  have hwalk : walkFrom testCfg nonAtomicFrag6Pkt (limit6 nonAtomicFrag6Pkt)
+      (byteAt nonAtomicFrag6Pkt 6) 40 6 true = .fragment 40 6 := by
+    unfold nonAtomicFrag6Pkt testCfg peerIp6 hostIp6; decide +kernel
+  exact ⟨hwalk, fun pr pos h => by have h2 := h.2.2; rw [hwalk] at h2; cases h2⟩
+
 #print axioms r3_c3_positive_reassembled4_checksum
 #print axioms r3_c3_negative_stale_checksum_rejected
 #print axioms r3_c5_positive_df_bad_args
@@ -667,5 +705,7 @@ theorem r3_m3_withLinkParameters_guards :
 #print axioms r3_m4_negative_stripped_ext_rejected
 #print axioms r3_m5_positive_directed_broadcast_none
 #print axioms r3_m5_negative_directed_broadcast_some_rejected
+#print axioms rfc6946_pos_atomic_fragment_accepted
+#print axioms rfc6946_neg_non_atomic_fragment_not_upper
 
 end FictionetSpec.Ip.AuditR3Witnesses

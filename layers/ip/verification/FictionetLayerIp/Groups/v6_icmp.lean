@@ -278,8 +278,11 @@ def v6.deliver
     else
       if protocol = v6.ICMP6
       then
-        let (now1, host1) ← Host.tick memoryMemoryInst host now
-        v6.icmp memoryMemoryInst host1 now1 fragments d
+        if host.icmp.len >= host.icmp.count
+        then ok (fictionet_core.layer.Arrival.Done, host)
+        else
+          let (now1, host1) ← Host.tick memoryMemoryInst host now
+          v6.icmp memoryMemoryInst host1 now1 fragments d
       else
         let u ← v6.transport h protocol «at» link d
         ok (fictionet_core.layer.Arrival.Up u, host)

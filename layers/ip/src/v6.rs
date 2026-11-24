@@ -196,6 +196,9 @@ pub fn arrive<'a, M: Memory>(
         Ok(h) => h,
         Err(refusal) => {
             if let Some(problem) = problem_of(refusal) {
+                if ip.host.icmp.len >= ip.host.icmp.count {
+                    return Arrival::Done;
+                }
                 let now = ip.host.tick(now);
                 parameter(&mut ip.host, now, link, p, problem);
             }
@@ -233,6 +236,9 @@ fn deliver<'a, M: Memory>(
         return Arrival::Done;
     }
     if protocol == ICMP6 {
+        if host.icmp.len >= host.icmp.count {
+            return Arrival::Done;
+        }
         let now = host.tick(now);
         return icmp(host, now, fragments, d);
     }
@@ -502,7 +508,10 @@ fn gather<'a, M: Memory>(
     let start = (f.offset as usize) * 8;
     let more = f.more;
     let data = &p[at_f + 8..h.end];
-    if (at_f > HEAD) || (data.len() > ip.reasm.data_max) || (start > ip.reasm.data_max - data.len())
+    if data.is_empty()
+        || (at_f > HEAD)
+        || (data.len() > ip.reasm.data_max)
+        || (start > ip.reasm.data_max - data.len())
     {
         return Arrival::Done;
     }

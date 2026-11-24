@@ -1535,6 +1535,7 @@ theorem v4_send_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       h'.redirect4_gw = s.host.redirect4_gw ∧ h'.groups4_len = s.host.groups4_len ∧
       h'.groups6_len = s.host.groups6_len ∧ h'.groups4 = s.host.groups4 ∧
       h'.groups6 = s.host.groups6 ∧ h'.want_wake = s.host.want_wake ∧
+      h'.icmp.count = s.host.icmp.count ∧
       (((c.mtu.val < 28 + data.length ∨
           hop4For c e4 (redirOf s.host) from_ to_ 0#u8 = none ∨
           s.host.icmp.len.val = s.host.icmp.count.val) ∧
@@ -1648,7 +1649,7 @@ theorem v4_send_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                 ok { s.host with icmp := i3 }) := rfl
   by_cases hgt_mtu : lenU > s.host.config.mtu
   · have hbig : c.mtu.val < 28 + data.length := by rw [hcfg] at hgt_mtu; scalar_tac
-    refine ⟨s.host, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    refine ⟨s.host, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       Or.inl ⟨Or.inl hbig, hinv⟩⟩
     rw [hv4_send_let, hstep_len, bind_ok]; dsimp only
     rw [hadd_len, bind_ok]; simp only [hgt_mtu, ↓reduceIte]
@@ -1660,7 +1661,7 @@ theorem v4_send_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     cases hcase : hop4For c e4 (redirOf s.host) from_ to_ 0#u8 with
     | none =>
       rw [hcase] at hhop_eq; simp only [Option.map_none] at hhop_eq; subst hhop_eq
-      refine ⟨s.host, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      refine ⟨s.host, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         Or.inl ⟨Or.inr (Or.inl rfl), hinv⟩⟩
       rw [hv4_send_let, hstep_len, bind_ok]; dsimp only
       rw [hadd_len, bind_ok]; simp only [hgt_mtu, ↓reduceIte, hhop, bind_ok]
@@ -1683,6 +1684,7 @@ theorem v4_send_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             paths := hinv.paths, sent4Atomic := hinv.sent4Atomic,
             noIpsec := hinv.noIpsec, defaults := hinv.defaults }
         refine ⟨h', ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+          by simp [h', hback_eq],
           Or.inl ⟨Or.inr (Or.inr hfull), hinv'⟩⟩
         rw [hv4_send_let, hstep_len, bind_ok]; dsimp only
         rw [hadd_len, bind_ok]; simp only [hgt_mtu, ↓reduceIte, hhop, bind_ok, hslot]; rfl
@@ -2029,6 +2031,7 @@ theorem v4_send_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           refine step_bind hpush ?_
           rfl
         refine ⟨h', hsend_eq, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+          by simpa [h'] using hcnt_eq',
           Or.inr ⟨nh, f, dg, hle_mtu, rfl, hlt_c, hcar4, hwhole_dg,
             hihl4, htos4,
             by rw [htot4, hout3_len], hid4, hdf4, hmf4, hfo4,

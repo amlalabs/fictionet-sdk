@@ -63,9 +63,7 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
                     else ok h.now
         let i1 ← reasm.Reassembly.wake memoryMemoryInst self.reasm
         if i1 <= eff
-        then
-          Ip.expire memoryMemoryInst
-            { self with host := { h with now := eff } } eff
+        then Ip.expire memoryMemoryInst { self with host := h } eff
         else ok { self with host := h }
       else ok { self with host := h }
     else ok { self with host := h }

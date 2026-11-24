@@ -1017,7 +1017,7 @@ theorem v4_echo_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             have : ¬ (roomU.val < (Slice.len data).val) := hgt
             change ¬ roomU.val < data.length at this; omega
           exact ⟨data, by simp only [hgt, ↓reduceIte], hle', by simp only [hle', ↓reduceIte]⟩
-      obtain ⟨h', hv4s, _, _, _, _, _, _, _, hlim', _, hnow', _, _, _, _, _, _, _, _, _, _, _, hsend_res⟩ :=
+      obtain ⟨h', hv4s, _, _, _, _, _, _, _, hlim', _, hnow', _, _, _, _, _, _, _, _, _, _, _, _, hsend_res⟩ :=
         v4_send_spec mem c e4 e6 g4 g6 s q hinv h.destination h.source (.V4EchoReply req) data1
           (.echoReply 0 req.identifier.bv req.sequence.bv (wire data1.val)) rfl trivial
           (by have : data1.length ≤ 65535 := by omega
