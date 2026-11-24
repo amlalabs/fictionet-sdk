@@ -293,3 +293,5 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 
 -- Phase 2 Data: closed-port arrival helpers (HostReads, Owed encoding/RstFormOk, HostQueueInv, find_for = none).
 @[default_target] lean_lib TcpLayerTopDataArriveClosedPort
+-- Phase 1 SYN-SENT arrival (Claude worker tcp-pw-synsent): before the peer SYN only resets are owed.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentOwed
