@@ -7,6 +7,8 @@ import DnsEngineRetry
 import DnsEngineIdle
 import DnsResponderNames
 import DnsResponderUdp
+import DnsQueryWire
+import DnsResponderOverflow
 
 /-! # DNS engine: the RFC acceptance test
 
@@ -349,6 +351,44 @@ def sampleEngWaitInFlight : Dns 1#usize 1#usize 1#usize 1#usize 1#usize 1#usize 
     (emptyQueue Queued 1#usize) 1000#u64 5#u64
 
 /-! ## Helper lemmas for witnesses and refutations -/
+
+
+
+/-- A scratch table with no chains. -/
+def emptyScratch : fictionet_proto_dns.dns_message.Scratch :=
+  ⟨⟨Array.repeat 16384#usize 0#u16, 0#usize⟩⟩
+
+def rootNameBytes : Array U8 255#usize := Array.repeat 255#usize 0#u8
+
+/-- The question for the root, A, IN. -/
+def rootQuestion : Question := ⟨⟨1#u8, rootNameBytes⟩, 1#u16, 1#u16⟩
+
+/-- 600 zero octets. -/
+def zeros600 : Slice U8 := sl (List.replicate 600 0#u8) (by rw [List.length_replicate]; scalar_tac)
+
+theorem zeros600_val : zeros600.val = List.replicate 600 0#u8 := sl_val _ _
+
+theorem zeros600_len : zeros600.length = 600 := by
+  show zeros600.val.length = 600
+  rw [zeros600_val, List.length_replicate]
+
+theorem zeros600_max : zeros600.length + 65600 ≤ Usize.max := by
+  rw [zeros600_len]; scalar_tac
+
+/-- 600 octets are more than a UDP request without a learned payload size may carry. -/
+theorem zeros600_not_fits :
+    ¬ Dns.UdpRequestFits none
+      ((zeros600.val.map (fun b : Std.U8 => UInt8.ofBitVec b.bv)).take (600#usize).val) := by
+  have hl : ((List.replicate 600 0#u8).map (fun b : Std.U8 => UInt8.ofBitVec b.bv)).take
+      (600#usize).val = ((List.replicate 600 0#u8).map (fun b : Std.U8 => UInt8.ofBitVec b.bv)).take
+      600 := rfl
+  rw [zeros600_val, hl]
+  unfold Dns.UdpRequestFits
+  rintro (h | ⟨n, hn, -⟩)
+  · rw [List.length_take, List.length_map, List.length_replicate] at h
+    omega
+  · cases hn
+
 
 /-- A standard query (OPCODE 0, RD) with two questions for the root, A, IN. -/
 def multiQdBytes : List U8 :=
@@ -1021,6 +1061,48 @@ private theorem sampleEngWithLookup_clear0 :
     show (samplePending1.attempt_count != 0#usize) = false by decide,
     Bool.false_eq_true, ↓reduceIte]
 
+/-- A responder with every arena a slice: no zones, a stage of 512 octets and
+two section rows, offering 512 octets over UDP. -/
+def sliceServer : responder.Server Unit (Slice responder.ZoneRow) (Slice responder.RecordRow)
+    (Slice responder.BlockedRow) (Slice U8) (Slice U8) (Slice fictionet_proto_dns.dns_message.Record) :=
+  { zones_len := 0#usize, records_len := 0#usize, blocked_len := 0#usize, octets_len := 0#usize,
+    config := ⟨512#u16⟩
+    arenas := { zones := sl [], records := sl [], blocked := sl [], octets := sl []
+                stage := sl (List.replicate 512 0#u8) (by rw [List.length_replicate]; scalar_tac)
+                sections := sl [responder.write.EMPTY, responder.write.EMPTY] (by simp; scalar_tac) }
+    scratch := emptyScratch }
+
+theorem sliceServer_stage_len : sliceServer.arenas.stage.val.length = 512 := by
+  show (sl (List.replicate 512 0#u8) _).val.length = 512
+  rw [sl_val, List.length_replicate]
+
+theorem sliceServer_sections_len : sliceServer.arenas.sections.val.length = 2 := by
+  show (sl [responder.write.EMPTY, responder.write.EMPTY] _).val.length = 2
+  rw [sl_val]; rfl
+
+theorem sliceServer_stage : ∃ s, DnsResponderArena.sliceRef.as_ref sliceServer.arenas.stage = ok s ∧
+    1 ≤ s.length ∧ s.length + 65600 ≤ Usize.max := by
+  refine ⟨sliceServer.arenas.stage, rfl, ?_, ?_⟩
+  · show 1 ≤ sliceServer.arenas.stage.val.length
+    rw [sliceServer_stage_len]; omega
+  · show sliceServer.arenas.stage.val.length + 65600 ≤ Usize.max
+    rw [sliceServer_stage_len]; scalar_tac
+
+theorem sliceServer_sections : ∃ s, DnsResponderArena.sliceRef.as_ref sliceServer.arenas.sections =
+    ok s ∧ 1 ≤ s.length := by
+  refine ⟨sliceServer.arenas.sections, rfl, ?_⟩
+  show 1 ≤ sliceServer.arenas.sections.val.length
+  rw [sliceServer_sections_len]; omega
+
+theorem multiQdSl_max : multiQdSl.val.length + 65600 ≤ Usize.max := by
+  rw [show multiQdSl.val = multiQdBytes from sl_val _ _]; simp [multiQdBytes]; scalar_tac
+
+theorem multiQdMsg_qr : multiQdMsg.header.qr = false := by decide +kernel
+
+theorem multiQdMsg_overflow : Dns.StandardQuestionOverflow multiQdMsg := by
+  unfold Dns.StandardQuestionOverflow
+  decide +kernel
+
 /-! ## Section 1: Configuration, endpoints, ports and retry timing (`DnsEngineConfig`) -/
 
 #rfc_acceptance DnsEngineConfig.endpoint_valid_rfc
@@ -1506,6 +1588,44 @@ private theorem sampleEngWithLookup_clear0 :
     decide)
   (pin := 3500709066833715650)
 
+/-! ## Section 8: The client's query octets (`DnsQueryWire`) -/
+
+-- The mutant claims 600 octets of a 600-octet buffer: more than a UDP request
+-- without a learned payload size may carry.
+#rfc_acceptance DnsQueryWire.query_wire_fits_rfc
+  (witness := ⟨0#u16, rootQuestion, none, emptyScratch, zeros600, by rw [zeros600_len]; omega,
+    zeros600_max, trivial⟩)
+  (mutant query.query_wire := fun _ _ _ sc out => ok (some 600#usize, sc, out))
+  (refutes := by
+    intro h
+    obtain ⟨res, sc', out', hq, hsome, -⟩ := h 0#u16 rootQuestion none emptyScratch zeros600
+      (by rw [zeros600_len]; omega) zeros600_max
+    simp only [ok.injEq, Prod.mk.injEq] at hq
+    obtain ⟨rfl, -, rfl⟩ := hq
+    exact zeros600_not_fits (hsome 600#usize rfl).1)
+  (pin := 16361227463785961260)
+
+/-! ## Section 9: A standard query with several questions (`DnsResponderOverflow`) -/
+
+-- The mutant drops such a query instead of answering FORMERR.
+#rfc_acceptance DnsResponderOverflow.answer_overflow_rfc
+  (witness := ⟨Unit, Slice responder.ZoneRow, Slice responder.RecordRow, Slice responder.BlockedRow,
+    Slice U8, Slice U8, Slice fictionet_proto_dns.dns_message.Record,
+    DnsResponderArena.sliceMemory, sliceServer, .Udp, multiQdSl, zeros600, .Never, multiQdMsg,
+    DnsResponderArena.sliceMemory_lawful, sliceServer_stage, sliceServer_sections,
+    by rw [zeros600_len]; omega, zeros600_max, multiQdSl_max, multiQd_decode, multiQdMsg_qr,
+    multiQdMsg_overflow, trivial⟩)
+  (mutant responder.resolve.Server.answer := fun _ self _ _ out _ => ok (.Dropped, self, out))
+  (refutes := by
+    intro h
+    obtain ⟨length, self', out', hans, -⟩ := h DnsResponderArena.sliceMemory sliceServer .Udp
+      multiQdSl zeros600 .Never multiQdMsg DnsResponderArena.sliceMemory_lawful sliceServer_stage
+      sliceServer_sections (by rw [zeros600_len]; omega) zeros600_max multiQdSl_max multiQd_decode
+      multiQdMsg_qr multiQdMsg_overflow
+    simp only [ok.injEq, Prod.mk.injEq] at hans
+    cases hans.1)
+  (pin := 3516245383672301239)
+
 /-! ## Coverage (`DnsProtoSpec` and `DnsResolver`) -/
 
 #rfc_coverage (spec := DnsProtoSpec, DnsResolver)
@@ -1644,11 +1764,8 @@ private theorem sampleEngWithLookup_clear0 :
   Dns.SoaMnameRule => not covered
   Dns.SourceAddressUnpredictableRecommended => not covered
   Dns.SrvTargetsValid => not covered
-  Dns.StandardQuestionError => not covered
-    -- Implemented by engines/dns/src/responder/resolve.rs:answer (QDCOUNT other than 1 gets
-    -- FORMERR); the theorem that stood here belonged to the deleted held-question server path.
-  Dns.StandardQuestionOverflow => not covered
-    -- The same: responder/resolve.rs:answer, no theorem yet.
+  Dns.StandardQuestionError => DnsResponderOverflow.answer_overflow_rfc
+  Dns.StandardQuestionOverflow => DnsResponderOverflow.answer_overflow_rfc
   Dns.SupportsBothTransports => not covered
   Dns.TargetRules => not covered
   Dns.TargetsNotAliases => not covered
@@ -1663,9 +1780,7 @@ private theorem sampleEngWithLookup_clear0 :
   Dns.Truncates => not covered
   Dns.Truncation => not covered
   Dns.UdpReplyAddressing => DnsResponderUdp.udp_reply_rfc
-  Dns.UdpRequestFits => not covered
-    -- A requestor rule (a query the stack sends fits what it learned of the peer's payload); the
-    -- theorem that stood here was about the deleted server path's size test, so no theorem covers it.
+  Dns.UdpRequestFits => DnsQueryWire.query_wire_fits_rfc
   Dns.UdpResponseFits => not covered
   Dns.UdpTruncation => not covered
   Dns.UnpredictableQueryIdentity => not covered
