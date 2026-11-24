@@ -119,6 +119,12 @@ package layerTcp where
 -- Phase 3 (close): pure TcpProtoSpec snoc lemmas for live CLOSE and ABORT.
 @[default_target] lean_lib TcpLayerTopCloseUserRfc
 
+-- Phase 3 (close): pure TcpProtoSpec snoc lemmas for ABORT RST and early CLOSE.
+@[default_target] lean_lib TcpLayerTopCloseUserRfc2
+
+-- Phase 3 (close): RecReads pair/address consistency and IncReopens preservation across close/abort.
+@[default_target] lean_lib TcpLayerTopCloseReopen
+
 -- Phase 4: clearing Form 2 deferrals (Layer.unblocked keeps TcpTopRel).
 @[default_target] lean_lib TcpLayerTopTimersDeferred
 

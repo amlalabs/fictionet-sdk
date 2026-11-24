@@ -99,6 +99,8 @@ theorem rmi_reports {Bf Rn : Type}
   not_ended := h.not_ended
   not_awaiting_rst := h.not_awaiting_rst
   not_pending_abort := h.not_pending_abort
+  no_owed_rst := h.no_owed_rst
+  no_abort_call := h.no_abort_call
   no_pending_obl := h.no_pending_obl
   pair_eq := h.pair_eq
   phase_eq := h.phase_eq
@@ -110,6 +112,7 @@ theorem rmi_reports {Bf Rn : Type}
   fin_in_closing := h.fin_in_closing
   fin_sent_iff := h.fin_sent_iff
   snd_sync := h.snd_sync
+  unsent_syn_no_syns := h.unsent_syn_no_syns
   rcv_sync := h.rcv_sync
   agreed_sync := h.agreed_sync
   our_syns_ws := h.our_syns_ws
@@ -311,17 +314,23 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
           exact ⟨n, hsk.1.trans hn, hle⟩
         gen_mono := fun i r g hsl hnm => by
           rw [hh] at hnm; exact hrows.gen_mono i r g ((hslotIff i r).mp hsl) hnm
+        cold_mask_sound := fun i r hsl =>
+          hrows.cold_mask_sound i r ((hslotIff i r).mp hsl)
+        live_no_reset := fun i r hsl hst =>
+          hrows.live_no_reset i r ((hslotIff i r).mp hsl) hst
+        reopen_no_syn_data := by rw [hh]; exact hrows.reopen_no_syn_data
+        all_syns_ws := by rw [hh]; exact hrows.all_syns_ws
         slot_wf := fun i r hsl =>
           slotWf_now laws config (hrows.slot_wf i r ((hslotIff i r).mp hsl)) hh (Nat.le_refl _)
         closed_inc_ended := fun nm hnm inc hinc hnot => by
           rw [hh] at hnm
-          obtain ⟨hend, ⟨net, hnet, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10⟩, hack⟩ :=
+          obtain ⟨hend, ⟨net, hnet, h1, h2, h3, h5, h6, h7, h8, h9, h10⟩, hack⟩ :=
             hrows.closed_inc_ended nm hnm inc hinc (by
               rintro ⟨i, r, hsl, hst, hid, hm⟩
               exact hnot ⟨i, r, (hslotIff i r).mpr hsl, hst, hid, rmi_now hm hh r.now⟩)
-          exact ⟨hend, ⟨net, hnet, h1, h2, h3, finishedAckOkCalls_mono hsub h4,
-            h5, h6, h7, h8, h9, h10⟩,
-            fun hrec => ackDeadlinesOkCalls_mono hsub (hack (hrecBack hrec))⟩
+          refine ⟨hend, ⟨net, hnet, h1, h2, h3, h5, h6, h7, h8, h9, h10⟩, fun hrec => ?_⟩
+          obtain ⟨ha, hf⟩ := hack (hrecBack hrec)
+          exact ⟨ackDeadlinesOkCalls_mono hsub ha, finishedAckOkCalls_mono hsub hf⟩
         unique_tcb := fun i j r1 r2 hij hs1 hs2 =>
           hrows.unique_tcb i j r1 r2 hij ((hslotIff i r1).mp hs1) ((hslotIff j r2).mp hs2)
         unique_listen := fun i j r1 r2 hij hs1 hs2 =>
@@ -566,13 +575,23 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
           rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
           · subst j; subst r'; exact hrows.gen_mono i r g hslI hnm
           · exact hrows.gen_mono j r' g hsl0 hnm
+        cold_mask_sound := fun j r' hsl => by
+          rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
+          · subst j; subst r'; exact hrows.cold_mask_sound i r hslI
+          · exact hrows.cold_mask_sound j r' hsl0
+        live_no_reset := fun j r' hsl hst => by
+          rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
+          · subst j; subst r'; exact hrows.live_no_reset i r hslI hst
+          · exact hrows.live_no_reset j r' hsl0 hst
+        reopen_no_syn_data := by rw [hhost]; exact hrows.reopen_no_syn_data
+        all_syns_ws := by rw [hhost]; exact hrows.all_syns_ws
         slot_wf := fun j r' hsl => by
           rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
           · subst j; subst r'; exact slotWf_reports hen (hrows.slot_wf i r hslI) hhost
           · exact slotWf_now laws config (hrows.slot_wf j r' hsl0) hhost (Nat.le_refl _)
         closed_inc_ended := fun nm hnm inc hinc hnot => by
           rw [hhost] at hnm
-          obtain ⟨hend, ⟨net, hnet, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10⟩, hack⟩ :=
+          obtain ⟨hend, ⟨net, hnet, h1, h2, h3, h5, h6, h7, h8, h9, h10⟩, hack⟩ :=
             hrows.closed_inc_ended nm hnm inc hinc (by
               rintro ⟨j, r0, hsl, hst, hid, hm⟩
               rcases hslotFwd j r0 hsl with ⟨hji, hr0, hsl'⟩ | ⟨-, hsl'⟩
@@ -580,9 +599,9 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
                 exact hnot ⟨i, { r with reports := rs }, hsl', hst, hid,
                   rmi_reports hen hm hhost⟩
               · exact hnot ⟨j, r0, hsl', hst, hid, rmi_now hm hhost r0.now⟩)
-          exact ⟨hend, ⟨net, hnet, h1, h2, h3, finishedAckOkCalls_mono hsub h4,
-            h5, h6, h7, h8, h9, h10⟩,
-            fun hrec => ackDeadlinesOkCalls_mono hsub (hack (hrecBack hrec))⟩
+          refine ⟨hend, ⟨net, hnet, h1, h2, h3, h5, h6, h7, h8, h9, h10⟩, fun hrec => ?_⟩
+          obtain ⟨ha, hf⟩ := hack (hrecBack hrec)
+          exact ⟨ackDeadlinesOkCalls_mono hsub ha, finishedAckOkCalls_mono hsub hf⟩
         unique_tcb := fun j k r1 r2 hjk hs1 hs2 hf1 hf2 => by
           rcases hslotBack j r1 hs1 with ⟨hji, hr1⟩ | ⟨-, hs10⟩ <;>
           rcases hslotBack k r2 hs2 with ⟨hki, hr2⟩ | ⟨-, hs20⟩
@@ -751,6 +770,151 @@ theorem pull_core {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List Lay
         rw [List.mem_singleton] at he; subst he; cases ht'; rfl
       · exact onTime_pullReport config.receive_bytes key hprs hndSlot hrem (hnow1Clk ▸ hlt)
 
+/-! ## Complete `Phase3Close.pull_step` (including `Takes.refused` via `CallsEv.upperRefusal`) -/
+
+private theorem neutral_upperRefusal (t : Nat) : Neutral (.upperRefusal t) :=
+  ⟨rfl, fun _ => rfl, fun _ => rfl⟩
+
+private theorem kept_upperRefusal (rb : Usize) (key : Std.Array U8 32#usize)
+    {l : List (CallsEv Msg)} {h : List LayerEv} {t : Nat}
+    (why : Ur) (hlt : (tcpHostForm rb key).latest l ≤ t)
+    (hk : Kept (tcpHostForm rb key) tcpReading l h) :
+    Kept (tcpHostForm rb key) tcpReading (l ++ [.upperRefusal t]) (h ++ [.above (.refusal why)]) := by
+  obtain ⟨hal, hbe, hab, hu, hd⟩ := hk
+  refine ⟨allowed_neutral rb key (neutral_upperRefusal t) rfl hlt hal, ?_, ?_, ?_, ?_⟩
+  · rw [List.flatMap_append, hbe, tookBelow_append]
+    simp [tcpHostForm, HostCalls.form, CallsEv.below, tookBelow]
+  · rw [List.flatMap_append, hab, tookAbove_append]
+    simp [tcpHostForm, HostCalls.form, CallsEv.above, tookAbove, tcpReading]
+  · have hups : ups (h ++ [.above (.refusal why)]) = ups h := by
+      simp [ups, List.filterMap_append, Ev.asUp]
+    have hmade : (tcpHostForm rb key).madeUp (l ++ [.upperRefusal t]) =
+        (tcpHostForm rb key).madeUp l := by
+      unfold Machines.Rfc.madeUp; rw [List.flatMap_append]
+      simp [tcpHostForm, HostCalls.form, CallsEv.up]
+    rw [hups, hmade]; exact hu
+  · have hdowns : downs (h ++ [.above (.refusal why)]) = downs h := by
+      simp [downs, List.filterMap_append, Ev.asDown]
+    have hmade : (tcpHostForm rb key).madeDown (l ++ [.upperRefusal t]) =
+        (tcpHostForm rb key).madeDown l := by
+      unfold Machines.Rfc.madeDown; rw [List.flatMap_append]
+      simp [tcpHostForm, HostCalls.form, CallsEv.down]
+    rw [hdowns, hmade]; exact hd
+
+private theorem step_refl {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (hrel : TcpTopRel mem laws config key s l h) :
+    Step mem s s where
+  key := rfl
+  owed := rfl
+  owed_len := rfl
+  owed_start := rfl
+  turn := rfl
+  deferred_mask := rfl
+  deferred_at := rfl
+  reports_owed := rfl
+  clock_le := Nat.le_refl _
+  count := rfl
+  back := fun j r hr => ⟨r, hr, rfl, Nat.le_refl _,
+    hrel.clock_inv.row_now_le j r (by
+      obtain ⟨cs, -, hrows, -, -⟩ := hrel.witness
+      obtain ⟨n, hn, -⟩ := hrows.count_ok
+      refine ⟨n, hn, ?_, hr⟩
+      by_contra hlt
+      have h0 := laws.rows.2.2.1 s.rows n j hn (by omega)
+      rw [hr] at h0
+      exact absurd (Result.ok_injective h0) (by simp))⟩
+  fwd := fun j r hr => ⟨r, hr, rfl, Nat.le_refl _,
+    hrel.clock_inv.row_now_le j r (by
+      obtain ⟨cs, -, hrows, -, -⟩ := hrel.witness
+      obtain ⟨n, hn, -⟩ := hrows.count_ok
+      refine ⟨n, hn, ?_, hr⟩
+      by_contra hlt
+      have h0 := laws.rows.2.2.1 s.rows n j hn (by omega)
+      rw [hr] at h0
+      exact absurd (Result.ok_injective h0) (by simp))⟩
+
+/-- **Phase 3, Field 1 (`pull_step`)**: complete `Takes.pull` + `Takes.refused`
+proof for `TcpLayerTopAssembly.Phase3Close.pull_step`, over all valid configs,
+arenas, memory, and keys. -/
+theorem pull_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (hrel : TcpTopRel mem laws config key s l h) :
+    let m := tcpTakes mem
+    let r := tcpHostForm config.receive_bytes key
+    let Rel := TcpTopRel mem laws config key
+    ∃ p s' es, m.pull s now = ok (p, s') ∧ Rel s' (l ++ es) (h ++ pulled p) ∧
+      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
+      ∀ x, p = .Up x → ∀ why, (fun _ _ => True) why x → ∃ s'' es', m.refused s' now why = ok s'' ∧
+        Rel s'' (l ++ es ++ es') (h ++ [.up (.record x), .above (.refusal why)]) ∧
+        r.At (r.clock (l ++ es) now) es' ∧
+        OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) := by
+  obtain ⟨p, s', es, hpull, hrel', hat, hot⟩ := pull_core now hrel
+  refine ⟨p, s', es, hpull, hrel', hat, hot, ?_⟩
+  intro x hp why _
+  subst hp
+  let t' := (tcpHostForm config.receive_bytes key).clock (l ++ es) now
+  have hlt : (tcpHostForm config.receive_bytes key).latest (l ++ es) ≤ t' := Nat.le_max_right _ _
+  have hne := neutral_upperRefusal t'
+  have hh := toHostLog_neutral hne (l ++ es) []
+  have ho := owedState_neutral hne (l ++ es) []
+  have hp' := pendingReports_neutral hne (l ++ es) []
+  simp only [List.append_nil] at hh ho hp'
+  have hlatle : (tcpHostForm config.receive_bytes key).latest (l ++ es) ≤
+      (tcpHostForm config.receive_bytes key).latest (l ++ es ++ [.upperRefusal t']) := by
+    rw [TcpLayerTopCloseLog.latest_append _ _ (l ++ es) [.upperRefusal t']]
+    exact Nat.le_max_left _ _
+  have hclk_eq : s'.clock.val =
+      (tcpHostForm config.receive_bytes key).latest (l ++ es ++ [.upperRefusal t']) := by
+    have hnow_le : now.val ≤ (tcpHostForm config.receive_bytes key).latest (l ++ es) := by
+      have hes_ne : es ≠ [] := by
+        intro hnil
+        have hku := hrel'.kept.up
+        have hku0 := hrel.kept.up
+        rw [hnil, List.append_nil] at hku
+        have hlen1 := hku.length_eq
+        have hlen0 := hku0.length_eq
+        simp [pulled, ups, List.filterMap_append, Ev.asUp] at hlen0 hlen1
+        omega
+      cases hes : es with
+      | nil => exact absurd hes hes_ne
+      | cons e0 rest =>
+        have hmem : e0 ∈ es := by rw [hes]; exact List.mem_cons_self ..
+        have hsome : ∃ t0, e0.time = some t0 := by
+          cases e0 with
+          | host hev =>
+            cases hev with
+            | conn _ tx =>
+              cases hx : tx.ev with
+              | entry e => exact ⟨e.time, by simp [CallsEv.time, HostEv.time, Ev.time, hx]⟩
+              | dropped t _ _ => exact ⟨t, by simp [CallsEv.time, HostEv.time, Ev.time, hx]⟩
+              | reset t _ _ => exact ⟨t, by simp [CallsEv.time, HostEv.time, Ev.time, hx]⟩
+            | _ => exact ⟨_, rfl⟩
+          | _ => exact ⟨_, rfl⟩
+        obtain ⟨t0, ht0⟩ := hsome
+        have ht0eq : t0 = (tcpHostForm config.receive_bytes key).clock l now := hat e0 hmem t0 ht0
+        have hle0 := time_le_latest config.receive_bytes key (l ++ es) e0
+          (List.mem_append_right _ hmem) t0 ht0
+        rw [ht0eq, hes] at hle0
+        exact Nat.le_trans (Nat.le_max_left now.val _) hle0
+    have ht'_eq : t' = (tcpHostForm config.receive_bytes key).latest (l ++ es) := by
+      dsimp only [t', Machines.Rfc.clock]; omega
+    rw [TcpLayerTopCloseLog.latest_append _ _ (l ++ es) [.upperRefusal t'], latest_single]
+    change s'.clock.val = max ((tcpHostForm config.receive_bytes key).latest (l ++ es)) t'
+    rw [hrel'.clock_inv.clock_eq, ht'_eq, Nat.max_self]
+  have hk' : Kept (tcpHostForm config.receive_bytes key) tcpReading
+      (l ++ es ++ [.upperRefusal t']) (h ++ [.up (.record x), .above (.refusal why)]) := by
+    have h1 := kept_upperRefusal config.receive_bytes key why hlt hrel'.kept
+    simpa [pulled, List.append_assoc] using h1
+  refine ⟨s', [.upperRefusal t'], rfl, ?_, ?_, ?_⟩
+  · exact frame laws config hrel' (step_refl hrel')
+      ⟨hh, ho, hp', fun _ _ hx => List.mem_append_left _ hx, hk'.allowed.2.2.2,
+        fun hrec => recoverable_drop_neutral config.receive_bytes key hne
+          (fun _ _ h => nomatch h) hlatle hrec⟩
+      hclk_eq hk'
+  · intro e he t0 ht0
+    rw [List.mem_singleton] at he; subst he; cases ht0; rfl
+  · exact onTime_neutral config.receive_bytes key hne rfl hlt
+
 end TcpLayerTopClosePullStep
 
 #print axioms TcpLayerTopClosePullStep.pull_core
+#print axioms TcpLayerTopClosePullStep.pull_step
