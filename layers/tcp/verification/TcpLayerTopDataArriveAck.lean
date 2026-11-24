@@ -135,7 +135,9 @@ theorem conn_enter_time_wait_spec {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (now : U64) :
     ∃ t, conn.Conn.enter_time_wait bR bM eR eM c now =
-        ok { c with state := .TimeWait, changed := true, timers := t } ∧
+        ok { c with
+          state := .TimeWait, changed := true, timers := t,
+          reopen := { c.reopen with tw_at_far := decide (now.val + 240000 = seq.FAR.val) } } ∧
       t.retransmit = seq.FAR ∧
       t.ack = seq.FAR ∧
       t.persist = seq.FAR ∧
@@ -146,10 +148,15 @@ theorem conn_enter_time_wait_spec {B E : Type}
   have hmsl : conn.MSL_MS.val = 120000 := by unfold conn.MSL_MS; decide
   have h2 : (2#u64).val = 2 := rfl
   have hmax64 : U64.max = 2 ^ 64 - 1 := by simp only [U64.max_def, U64.numBits, UScalarTy.numBits]
+  have hfar_max : seq.FAR.val = U64.max := by
+    unfold seq.FAR; simp only [U64.max_def, U64.numBits, UScalarTy.numBits]; decide
   obtain ⟨m2, hm2, hm2v⟩ := ok_of_spec (UScalar.mul_spec (x := 2#u64) (y := conn.MSL_MS) (by
     rw [h2, hmsl, u64_max_eq]; omega))
+  obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (UScalar.sub_spec (x := seq.FAR) (y := m2) (by
+    rw [hfar_max, hmax64, hm2v, h2, hmsl]; omega))
   rw [hm2, bind_ok]
   simp only [lift, bind_ok]
+  rw [hi2, bind_ok]
   set tw := core.num.U64.saturating_add now m2
   obtain ⟨t, ht, hteq, hwake⟩ := timers_settle_spec { conn.Timers.NONE with time_wait := tw }
   dsimp only at hwake
@@ -158,8 +165,6 @@ theorem conn_enter_time_wait_spec {B E : Type}
   have hnone_ack : conn.Timers.NONE.ack = seq.FAR := by unfold conn.Timers.NONE; rfl
   have hnone_pers : conn.Timers.NONE.persist = seq.FAR := by unfold conn.Timers.NONE; rfl
   have hnone_idle : conn.Timers.NONE.idle = seq.FAR := by unfold conn.Timers.NONE; rfl
-  have hfar_max : seq.FAR.val = U64.max := by
-    unfold seq.FAR; simp only [U64.max_def, U64.numBits, UScalarTy.numBits]; decide
   have htw_le : tw.val ≤ U64.max := by
     have hlt : tw.val < 2 ^ 64 := tw.bv.isLt
     rw [hmax64]; omega
@@ -168,8 +173,16 @@ theorem conn_enter_time_wait_spec {B E : Type}
     rw [core.num.U64.saturating_add_val_eq]
     have hm : UScalar.max .U64 = U64.max := by rw [u64_max_eq, hmax64]
     rw [hm, hm2v, h2, hmsl]; omega
+  have htw_far : (decide (now = i2)) = decide (now.val + 240000 = seq.FAR.val) := by
+    apply Bool.eq_iff_iff.mpr
+    simp only [decide_eq_true_eq]
+    have hi2_eq : i2.val = seq.FAR.val - 240000 := by rw [hi2v.1, hm2v, h2, hmsl]
+    have hfar_ge : 240000 ≤ seq.FAR.val := by rw [hfar_max, hmax64]; omega
+    constructor
+    · intro heq; subst heq; omega
+    · intro hval; exact UScalar.eq_of_val_eq (by omega)
   have ht_tw : t.time_wait = tw := by rw [hteq]
-  refine ⟨t, rfl, by rw [hteq]; exact hnone_ret, by rw [hteq]; exact hnone_ack,
+  refine ⟨t, by simp [htw_far], by rw [hteq]; exact hnone_ret, by rw [hteq]; exact hnone_ack,
     by rw [hteq]; exact hnone_pers, by rw [hteq]; exact hnone_idle,
     by rw [ht_tw]; exact htw_val, ?_⟩
   apply UScalar.eq_of_val_eq

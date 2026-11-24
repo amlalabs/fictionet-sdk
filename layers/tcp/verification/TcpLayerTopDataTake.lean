@@ -1315,21 +1315,14 @@ theorem output_tick_open_spec {B E : Type}
     by_cases h : now > c.now
     · have : c.now.val < now.val := h; simp only [h, ↓reduceIte]; omega
     · have : ¬ c.now.val < now.val := h; simp only [h, ↓reduceIte]; omega
-  rw [hnow', bind_ok, seq_reached_spec, bind_ok]
+  have htw_due : conn.Conn.time_wait_due bR bM eR eM { c with now := now' } now = ok false := by
+    unfold conn.Conn.time_wait_due
+    have hos := hwf.open_state
+    cases hst : c.state <;> simp [IsOpenDataState, hst] at hos ⊢
+  rw [hnow', bind_ok, htw_due, bind_ok, seq_reached_spec, bind_ok]
   by_cases hw : ((c.timers.wake <= now) && (c.timers.wake < seq.FAR)) = true
-  · simp only [hw, ↓reduceIte, seq_reached_spec, bind_ok]
-    by_cases htw : ((c.timers.time_wait <= now) && (c.timers.time_wait < seq.FAR)) = true
-    · simp only [htw, ↓reduceIte]
-      obtain ⟨c', hc', hc'eq, -, -⟩ := arrive_close_row_spec bR bM eR eM
-        { c with owes := true, now := now', reports := { c.reports with close := .Normal, pending := true } }
-      have hsync' := close_row_sack_sync hc' hwf.sack_sync
-      exact ⟨c', hc', ⟨by rw [hc'eq]; exact hwf.wf_tx, by rw [hc'eq]; exact hwf.wf_rx,
-        by rw [hc'eq], by rw [hc'eq], by rw [hc'eq], by rw [hc'eq], hsync',
-        by rw [hc'eq]; exact hwf.rtt_cfg, by rw [hc'eq]; exact hwf.rtt_b,
-        by rw [hc'eq], by rw [hc'eq], fun _ => by rw [hc'eq], Or.inl (by rw [hc'eq])⟩,
-        by rw [hc'eq]; exact hnow'v⟩
-    · simp only [htw, Bool.false_eq_true, ↓reduceIte]
-      obtain ⟨closed, c1, hidle, hcl_t, hcl_f⟩ :=
+  · simp only [hw, Bool.false_eq_true, ↓reduceIte]
+    · obtain ⟨closed, c1, hidle, hcl_t, hcl_f⟩ :=
         alive_idle_due_spec bR bM eR eM { c with owes := true, now := now' } now
       simp only [hidle, bind_ok, uncurry_apply_pair]
       cases closed with
