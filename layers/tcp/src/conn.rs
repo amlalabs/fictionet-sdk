@@ -1193,9 +1193,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// Sets the per-connection Diffserv / TOS octet (RFC 9293 section
-    /// 3.9.1.9, MUST-48).
+    /// 3.9.1.9, MUST-48), masking the low two ECN bits (RFC 3168).
     pub const fn set_tos(&mut self, tos: u8) {
-        self.tos = tos;
+        self.tos = tos & 0xfc;
         self.refresh_cold_mask();
     }
 
@@ -1257,7 +1257,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     pub const fn tx_tos(&self, seq: u64, text: u64, flags: u8) -> u8 {
         let ecn = self.agreed.ecn;
         if !matches!(ecn, Ecn::On) {
-            return self.tos;
+            return self.tos & 0xfc;
         }
         let syn_or_rst = (flags & (crate::arrive::SYN | crate::arrive::RST)) != 0;
         let fresh_data = (text > 0) & !syn_or_rst & (seq >= self.send.max);
@@ -1383,7 +1383,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if room == kept {
             return kept;
         }
-        if room >= kept + self.update_step() {
+        if (room >= kept + self.update_step())
+            & (self
+                .recv
+                .next
+                .saturating_add(min64(room, 65535u64 << self.agreed.receive_shift))
+                < crate::seq::LIMIT - 1)
+        {
             room
         } else {
             kept
@@ -1415,6 +1421,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     pub const fn enter_time_wait(&mut self, now: u64) {
         self.state = State::TimeWait;
         self.timers = Timers::NONE;
+        self.keep_alive_at = FAR;
+        self.user_timeout_at = FAR;
         self.timers.time_wait = now.saturating_add(2 * MSL_MS);
         self.reopen.tw_at_far = now == FAR - 2 * MSL_MS;
         self.timers.settle();
