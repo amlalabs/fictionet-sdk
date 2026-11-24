@@ -9,6 +9,9 @@ RFC acceptance test, check 2). The files that add one theorem per rule of
 `open LinkRfc` brings them in. They expand to exactly what `LinkRfc`'s
 do. -/
 
+open Aeneas Aeneas.Std Result
+open fictionet_proto_link fictionet_codec
+
 namespace LinkRfc
 
 /-- `writes⟦I, e, W⟧`: the emitter state `e` of `I` writes `W`, whatever

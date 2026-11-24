@@ -49,7 +49,7 @@ theorem nd_option_link_addr_rfc (option : ndp.NdOption) (bytes : Slice U8) :
   obtain ⟨r, hr, hm⟩ := LinkRfc.nd_put_option_rfc option bytes
   refine ⟨r, hr, ?_⟩
   cases r with
-  | Err _ => cases option <;> first | trivial | exact hm
+  | Err _ => cases option <;> first | exact hm | trivial
   | Ok e =>
     obtain ⟨o, hw, hmeet⟩ := hm
     refine ⟨o, hw, fun s cause k => ?_⟩
@@ -64,7 +64,9 @@ theorem nd_option_link_addr_rfc (option : ndp.NdOption) (bytes : Slice U8) :
     | TargetLinkLayer mac =>
       obtain ⟨-, hi⟩ := hmeet
       obtain ⟨ht, hb⟩ := LinkNdOptionInverse.target_inverse o _ hi
-      simp [Link.Nd.linkAddrOk, ht, hb, Link.Nd.optSourceLinkAddr, Link.Nd.optTargetLinkAddr]
+      simp only [Link.Nd.linkAddrOk, ht, hb, Link.Nd.optSourceLinkAddr, Link.Nd.optTargetLinkAddr,
+        show ¬ (2 : Nat) = 1 by decide, false_implies, true_and, forall_const]
+      cases k <;> (try rcases cause with _ | _ | _ | ⟨_, _, _ | _⟩) <;> exact Iff.rfl
     | PrefixInformation p =>
       obtain ⟨-, hi⟩ := hmeet
       have ht := LinkNdOptionInverse.prefix_type o _ hi
