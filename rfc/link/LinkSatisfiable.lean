@@ -612,7 +612,11 @@ theorem must_hand_up (data : Bytes) :
     ¬ Eth.HandsUp xRecognition ⟨xMac, yMac, none, .typed Eth.etherTypeIPv4 data⟩ none := by
   intro h
   have own : xRecognition.Recognizes xMac := xRecognition.recognizes_station
-  simp only [Eth.HandsUp, own, ↓reduceIte, Eth.HandsUpClient] at h
+  have sent : ¬ Eth.OwnMulticast xRecognition ⟨xMac, yMac, none, .typed Eth.etherTypeIPv4 data⟩ := by
+    rintro ⟨hs, -, -⟩
+    exact absurd hs (show yMac ≠ xMac by decide)
+  simp only [Eth.HandsUp, own, sent, not_false_eq_true, and_self, ↓reduceIte,
+    Eth.HandsUpClient] at h
   cases h
 
 /-- IEEE 802.3 clause 4.2.4.1.1: a frame to Y is not X's, and goes nowhere. -/
