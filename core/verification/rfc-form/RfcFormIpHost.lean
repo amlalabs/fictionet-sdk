@@ -46,6 +46,8 @@ takes or gives is an input or output of an event the RFC allows:
   `completeReasm6`, `expireReasm6`; RFC 1122 3.3.2, RFC 8200 4.5, RFC 5722 4)
   and IPsec SA management and processing (`ipsecInstall`, `ipsecIn`,
   `ipsecOut`; RFC 4302 3.4, RFC 4303 3.4);
+* a held reassembled packet let go without being handed up (`releaseHeld`):
+  a Packet Too Big in it still lowers its path (`HeldReleased`, RFC 8201 4);
 * advice, a link failure and the host's own path changes as in `RfcFormIp`.
 
 The clock (`Rfc.time`) is in **milliseconds** everywhere (`IncreaseAllowed`,
@@ -85,7 +87,7 @@ structure State where
   (`Arrival::Held`), if any. Set when `frag4`/`frag6` finishes a slot put into
   `Held`, and cleared when the slot is delivered (`completeReasm*`), dropped
   (`dropReasm*`), expired (`expireReasm*`), or released by the caller
-  (`.releaseHeld k`). -/
+  (`.releaseHeld now k`). -/
   held : Option Key := none
 
 /-- A host starts with its paths' initial state, nothing owed, no error or
@@ -432,6 +434,46 @@ and `Ipv6NodeMaySend`, RFC 8200 3, RFC 4291 2.5.2, 2.5.3, 2.7). -/
 abbrev Sends6 (cfg : HostConfig) (req : Send) (f : StackBoundary.Frame) : Prop :=
   Ipv6Built cfg req f
 
+/-- The IPv6 packet `full` rebuilt from the reassembly `r` is an accepted
+ICMPv6 Packet Too Big reporting `mtu` about the invoking packet `q0`: the
+reassembly was not abandoned and is not too long, the packet is addressed to
+this node with an ICMPv6 upper layer, and the message has no error (the
+conditions under which `completeReasmIcmp6` reads it and its `Answer6`
+applies `TooBigReceived6`). -/
+def HeldTooBig6 (cfg : HostConfig) (r : Reassembly) (full : List UInt8) (mtu : BitVec 32)
+    (q0 : List UInt8) : Prop :=
+  r.abandoned = false ∧ ¬ r.TooLong ∧
+  ∃ position, Accepted6 cfg full 58 position ∧
+    (∀ e, ¬ FictionetSpec.Ip.Icmp6HasError (addr6 (source6 full)) (addr6 (destination6 full))
+      (slice full position (limit6 full - position)) e) ∧
+    FictionetSpec.Ip.icmp6Meaning (slice full position (limit6 full - position)) =
+      some (.packetTooBig mtu q0)
+
+/- RFC text (verbatim):
+RFC 8201 4:
+  When a node receives a Packet Too Big message, it must reduce its
+  estimate of the PMTU for the relevant path, based on the value of the
+  MTU field in the message.
+-/
+/-- The paths after the held finished reassembly `k` (fragments `r`, `n`
+octets after its first fragment `z`) is let go at millisecond time `now`
+without being handed up (`releaseHeld`). The node received the packet whether
+or not a transport takes it, so an IPv6 packet rebuilt from the reassembly
+that is an accepted Packet Too Big changes the paths as `TooBigReceived6`
+says, as when it is handed up (`completeReasmIcmp6`, RFC 8201 4: "When a node
+receives a Packet Too Big message, it must reduce its estimate of the PMTU for
+the relevant path"); any other packet leaves them. -/
+def HeldReleased (cfg : HostConfig) (q : State) (now : Nat) (k : Key) (r : Reassembly) (n : Nat)
+    (z : Zero) (paths : HostPaths) : Prop :=
+  match k with
+  | .v6 .. =>
+      ∃ body code, Reassembles r.fragments n body ∧ ReassemblyEcn r.fragments code ∧
+        ((∃ mtu q0, HeldTooBig6 cfg r (rebuildEcn6 z body code) mtu q0 ∧
+            TooBigReceived6 cfg q.paths now (key6 q0) mtu.toNat
+              (decide ((source6 q0, destination6 q0) ∈ q.sent6)) paths) ∨
+         ((¬ ∃ mtu q0, HeldTooBig6 cfg r (rebuildEcn6 z body code) mtu q0) ∧ paths = q.paths))
+  | .v4 .. => paths = q.paths
+
 /-- What happens at IP's sides. -/
 inductive Ev where
   | recv4 (p : List UInt8) (link : StackBoundary.LinkCast) (out : Upward)
@@ -481,8 +523,10 @@ inductive Ev where
   In a composed stack, `LayerJoin.chain_arrive` immediately invokes
   `LayerJoin.chain_held` (`layer.held_through`) on `Arrival::Held`, and
   `LayerRfc.Reach.release` / `LayerRfc.Reach.heldRefused` ensure no reachable
-  state remains in an unreleased `Held` state. -/
-  | releaseHeld (k : Key)
+  state remains in an unreleased `Held` state. At millisecond time `now`, the
+  paths change as `HeldReleased` says (a Packet Too Big received lowers its
+  path's PMTU, RFC 8201 4). -/
+  | releaseHeld (now : Nat) (k : Key)
   | expireReasm6 (now : Nat) (k : Key) (owe : Option StackBoundary.Frame)
   | ipsecInstall (sa : IpsecSa)
   | ipsecIn4 (crypto : IpsecTransforms) (p : List UInt8) (link : StackBoundary.LinkCast)
@@ -820,10 +864,11 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
          (∃ f ∈ r.fragments, f.more = false ∧ ∃ g ∈ r.fragments, f.finish < g.finish)) ∧
         q' = { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)),
                       held := if q.held = some k then none else q.held }
-  | .releaseHeld k, q' =>
+  | .releaseHeld now k, q' =>
       q.held = some k ∧
-      ∃ r n z, (k, r) ∈ q.reasm ∧ Finished r n z ∧
-        q' = { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)), held := none }
+      ∃ r n z paths, (k, r) ∈ q.reasm ∧ Finished r n z ∧ HeldReleased cfg q now k r n z paths ∧
+        q' = { q with paths := paths, reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)),
+                      held := none }
   | .expireReasm6 now k owe, q' =>
       ∃ r, (k, r) ∈ q.reasm ∧ (∃ s d i, k = .v6 s d i) ∧
         r.first + timeout cfg k ≤ now ∧
@@ -939,7 +984,7 @@ def whole (cfg : HostConfig) (ch : Choices) : Rfc Ev Below Up FromTransport Down
         | .advice sense k => [.advice sense k]
         | .handBack4 _ p link why _ | .handBack6 _ p link why _ => [.handBack p link why]
         | .maxSizes k _ _ => [.maxSizes k]
-        | .releaseHeld _ => [.releaseHeld]
+        | .releaseHeld .. => [.releaseHeld]
         | _ => [])
       (fun
         | .recv4 _ _ out | .recv6 _ _ out | .icmp4 _ _ _ out .. | .icmp6 _ _ _ out ..
@@ -970,7 +1015,8 @@ def whole (cfg : HostConfig) (ch : Choices) : Rfc Ev Below Up FromTransport Down
         | .out now .. | .outTooBig now .. | .frag4 now .. | .completeReasmIcmp4 now ..
         | .expireReasm4 now ..
         | .frag6 now .. | .completeReasmIcmp6 now .. | .completeReasmReject6 now ..
-        | .expireReasm6 now .. | .ipsecOut now .. | .raise now .. | .forget now .. => some now
+        | .expireReasm6 now .. | .releaseHeld now .. | .ipsecOut now .. | .raise now ..
+        | .forget now .. => some now
         | _ => none) with
     controlOnly := controlOnly cfg }
 
