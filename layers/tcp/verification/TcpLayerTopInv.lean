@@ -381,6 +381,8 @@ structure RowMatchesInc {Bf Rn : Type}
       wl1 = UInt32.ofNat row.send.wl1.val ∧
       wl2 = UInt32.ofNat row.send.wl2.val ∧
       wnd = row.send.window.val)
+  unsent_syn_no_syns : HasFourTuple row.state → row.send.max.val = row.send.iss.val →
+    TcpProtoSpec.ourSyns inc.proto = []
   rcv_sync          : HasFourTuple row.state → row.state ≠ .SynSent →
     ∃ rs, receiveState inc.agreed inc.proto = some rs ∧
       rs.next = UInt32.ofNat row.recv.next.val ∧
@@ -515,6 +517,7 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     tcpNameId { row := i, generation := g } ∈ names (toHostLog l) →
     g.val ≤ row.generation.val
   cold_mask_sound : ∀ i row, SlotSome mem s i row → ColdMaskSound row
+  live_no_reset : ∀ i row, SlotSome mem s i row → row.state ≠ .Closed → row.reset = conn.Reset.None
   reopen_no_syn_data : ∀ nm ∈ names (toHostLog l), ∀ inc ∈ cs nm,
     ∀ y m, inc.carried = [.entry (.received y m)] →
       y.d.queued = [] ∧ y.seg.header.flags.fin = false
