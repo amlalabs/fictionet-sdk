@@ -2342,6 +2342,8 @@ theorem tcpTopRel_snoc_hostRefused {M Bf Rn Rw Ow : Type}
       fun i row' hs' hne => ?_,
       fun i row' hs' hcl => ?_,
       fun i row' hs' hidle => ?_,
+      fun i row' hs' => ?_,
+      fun i row' hs' => ?_,
       fun i row' hs' => ?_⟩
     · rcases hslot_rel i row' hs' with hs | ⟨row0, hs0, _, rfl⟩
       · exact hnb.time_wait_only i row' hs hne
@@ -2356,6 +2358,12 @@ theorem tcpTopRel_snoc_hostRefused {M Bf Rn Rw Ow : Type}
         dsimp only; by_cases hgt : now1 > row0.now
         · have : row0.now.val < now1.val := hgt; simp [hgt]; omega
         · simp [hgt]; exact hta
+    · rcases hslot_rel i row' hs' with hs | ⟨row0, hs0, _, rfl⟩
+      · exact hnb.idle_deadlines_exact i row' hs
+      · exact hnb.idle_deadlines_exact i row0 hs0
+    · rcases hslot_rel i row' hs' with hs | ⟨row0, hs0, _, rfl⟩
+      · exact hnb.rtt_min_floor i row' hs
+      · exact hnb.rtt_min_floor i row0 hs0
     · rcases hslot_rel i row' hs' with hs | ⟨row0, hs0, _, rfl⟩
       · exact hnb.timers_wake_eq i row' hs
       · exact hnb.timers_wake_eq i row0 hs0
@@ -2457,6 +2465,16 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
     (hr_max : row'.send.max = row.send.max)
     (hr_fin : row'.send.fin = row.send.fin)
     (hr_rto : row'.rtt.rto = row.rtt.rto)
+    (hr_idle_exact :
+      row'.timers.idle.val = min row'.keep_alive_at.val row'.user_timeout_at.val ∧
+      (row'.idle = conn.Idle.Off →
+        row'.keep_alive_at = seq.FAR ∧
+        row'.user_timeout_at = seq.FAR ∧
+        row'.keep_alive_owed = conn.KeepAlive.No) ∧
+      (row'.idle = conn.Idle.On →
+        row'.keep_alive_at.val = keepAliveDeadline row' ∧
+        row'.user_timeout_at.val = userTimeoutDeadline row'))
+    (hr_rtt_min : 1000 ≤ row'.rtt_config.minimum.val)
     (hr_sbuf_le : row.send.buffer.len.val ≤ row'.send.buffer.len.val)
     (hr_zwp : 0 < row'.send.buffer.len.val → 0 < row.send.buffer.len.val ∨ row'.owes = true)
     (hr_cold : ColdMaskSound row')
@@ -2518,7 +2536,7 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
         row'.send.max.val < seq.LIMIT.val ∧
         row'.send.max.val - row'.send.una.val ≤ 1073741826 ∧
         row'.send.window.val ≤ 1073741824 ∧
-        row'.send.max_window.val < 1073741824 ∧
+        row'.send.max_window.val ≤ 1073725440 ∧
         row'.agreed.send_shift.val ≤ 14 ∧
         row'.agreed.receive_shift.val ≤ 14 ∧
         seq.CYCLE.val ≤ row'.recv.irs.val ∧
@@ -2939,7 +2957,7 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
           rw [hgl0] at hgl; obtain rfl := Option.some.inj hgl; exact hm0
       exact ⟨hne, hs, hne0, hgl, hm⟩
   have hnb' : NotBeforeInv mem laws s' cs' (l ++ [ev]) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i r0 inc' hact hne_far
       rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩
       · obtain ⟨t_arm, hta, hle⟩ := hnb.rto_floor nm.row row last hact0 (hr_timers ▸ hne_far)
@@ -2969,6 +2987,14 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
       · obtain ⟨hel, t_arm, hta, hlt⟩ := hnb.idle_positive_and_eligible nm.row row hslot (hr_timers ▸ hne_far)
         exact ⟨hr_idle_eq hel, t_arm, Nat.le_trans hta hnow_mono, by rw [hr_timers]; exact hlt⟩
       · exact hnb.idle_positive_and_eligible i r0 hs hne_far
+    · intro i r0 hs'
+      rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
+      · exact hr_idle_exact
+      · exact hnb.idle_deadlines_exact i r0 hs
+    · intro i r0 hs'
+      rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
+      · exact hr_rtt_min
+      · exact hnb.rtt_min_floor i r0 hs
     · intro i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
       · rw [hr_timers]; exact hnb.timers_wake_eq nm.row row hslot
