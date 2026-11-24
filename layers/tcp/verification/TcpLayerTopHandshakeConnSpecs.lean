@@ -123,13 +123,14 @@ private theorem refresh_cold_mask_full {B E : Type}
       b4 = b2 → b5 = b3 →
       ∃ mask : U8,
         (do
-          let i ← lift (UScalar.cast_fromBool .U8 ((((((((((c.tos != 0#u8) || b) || b1)
+          let i ← lift (UScalar.cast_fromBool .U8 (((((((((((c.tos != 0#u8) || b) || b1)
             || b2) || c.ecn.timer_hold) || c.ecn.ece_owed) || c.ecn.cwr_owed) ||
-            c.send_cold.urgent_active) || (c.recv.early.len > 0#usize)) || (¬ b3)))
-          let i1 ← lift (UScalar.cast_fromBool .U8 ((((((c.send_cold.urgent_active ||
-            (c.sacked.len > 0#usize)) || c.reopen.from_tw) ||
-            c.retrans.r1_advised) || b4) || (¬ b5)) ||
-            c.recv_cold.urgent_signaled))
+            c.send_cold.urgent_active) || (c.send_cold.prev_loss_end != 0#u64)) ||
+            (c.recv.early.len > 0#usize)) || (¬ b3)))
+          let i1 ← lift (UScalar.cast_fromBool .U8 ((((((((c.send_cold.urgent_active ||
+            (c.send_cold.prev_loss_end != 0#u64)) || (c.sacked.len > 0#usize)) ||
+            c.reopen.from_tw) || c.retrans.r1_advised) || c.ecn.timer_hold) || b4) ||
+            (¬ b5)) || c.recv_cold.urgent_signaled))
           let i2 ← i1 <<< 1#i32
           let i3 ← lift (i ||| i2)
           let i4 ← lift (c.cold_mask &&& conn.COLD_DEFERRED)
@@ -147,32 +148,68 @@ private theorem refresh_cold_mask_full {B E : Type}
     rw [hy, bind_ok]
     refine ⟨_, rfl, bit_or_deferred_and_deferred _ _ c.cold_mask y (by simpa using hyv), ?_⟩
     obtain ⟨htx, hrx⟩ := hbits
-      ((((((((((c.tos != 0#u8) || b) || b1) || b2) || c.ecn.timer_hold) || c.ecn.ece_owed) ||
-        c.ecn.cwr_owed) || c.send_cold.urgent_active) || decide (c.recv.early.len > 0#usize)) ||
-        decide (¬ (b3 = true)))
+      (((((((((((c.tos != 0#u8) || b) || b1) || b2) || c.ecn.timer_hold) || c.ecn.ece_owed) ||
+        c.ecn.cwr_owed) || c.send_cold.urgent_active) || (c.send_cold.prev_loss_end != 0#u64)) ||
+        decide (c.recv.early.len > 0#usize)) || decide (¬ (b3 = true)))
       _ c.cold_mask y (by simpa using hyv)
     have hnot_b3 : decide (¬ (b3 = true)) = (match c.cc.algorithm with | .Reno => false | .Cubic => true) := by
       cases ha : c.cc.algorithm <;> rw [ha] at hb3 <;> simp [hb3]
-    have hnot_b3' : (!b3) = (match c.cc.algorithm with | .Reno => false | .Cubic => true) := by
-      cases ha : c.cc.algorithm <;> rw [ha] at hb3 <;> simp [hb3]
+    have hnot_b5 : decide (¬ (b5 = true)) = (match c.cc.algorithm with | .Reno => false | .Cubic => true) := by
+      rw [hb5]; exact hnot_b3
     have hlt_early : decide (c.recv.early.len > 0#usize) = decide (0 < c.recv.early.len.val) :=
       decide_eq_decide.mpr (by scalar_tac)
-    have htx_eq : ((((((((((c.tos != 0#u8) || b) || b1) || b2) || c.ecn.timer_hold) || c.ecn.ece_owed) ||
-        c.ecn.cwr_owed) || c.send_cold.urgent_active) || decide (c.recv.early.len > 0#usize)) ||
-        decide (¬ (b3 = true))) = coldTx c := by
-      simp only [coldTx, hb, hb1, hb2, hlt_early, hnot_b3, Bool.or_assoc]; rfl
-    have hrx_eq : ((((((c.send_cold.urgent_active || decide (0 < c.sacked.len.val)) || c.reopen.from_tw) ||
-        c.retrans.r1_advised) || b4) || (!b5)) || c.recv_cold.urgent_signaled) = coldRx c := by
-      simp only [coldRx, hb4, hb5, hb2, hnot_b3', Bool.or_assoc]; rfl
+    have hlt_sack : decide (c.sacked.len > 0#usize) = decide (0 < c.sacked.len.val) :=
+      decide_eq_decide.mpr (by scalar_tac)
     refine ⟨fun h => htx ?_, fun h => hrx ?_⟩
-    · rw [htx_eq]; exact h
-    · rw [hrx_eq]; exact h
+    · simp only [coldTx, hb, hb1, hb2, hlt_early, hnot_b3, Bool.or_eq_true, or_assoc] at h ⊢
+      rcases h with h | h | h | h | h | h | h | h | h | h
+      · exact Or.inl (by simpa using h)
+      · exact Or.inr (Or.inl h)
+      · exact Or.inr (Or.inr (Or.inl (by cases h1 : c.ecn.enabled <;> simp [h1] at h ⊢)))
+      · exact Or.inr (Or.inr (Or.inr (Or.inl (by cases h1 : c.agreed.ecn <;> simp [h1] at h ⊢))))
+      · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h))))
+      · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h)))))
+      · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h))))))
+      · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h)))))))
+      · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h)))))))))
+      · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr
+          (by cases h1 : c.cc.algorithm <;> simp [h1] at h ⊢))))))))))
+    · simp only [coldRx, hb4, hb2, hlt_sack, hnot_b5, Bool.or_eq_true, or_assoc] at h ⊢
+      rcases h with h | h | h | h | h | h | h
+      · exact Or.inl h
+      · exact Or.inr (Or.inr (Or.inl h))
+      · exact Or.inr (Or.inr (Or.inr (Or.inl h)))
+      · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h))))
+      · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl
+          (by cases h1 : c.agreed.ecn <;> simp [h1] at h ⊢)))))))
+      · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl
+          (by cases h1 : c.cc.algorithm <;> simp [h1, hb5, hb3] at h ⊢))))))))
+      · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr h)))))))
+  have bind_ok_val : ∀ {α β : Type} {x : Result α} {v : α} {k : α → Result β},
+      x = ok v → Std.bind x k = k v := fun h => by rw [h, bind_ok]
   unfold conn.Conn.refresh_cold_mask
-  cases hhl : c.hop_limit <;> cases hee : c.ecn.enabled <;> cases hea : c.agreed.ecn <;>
-    cases hcc : c.cc.algorithm <;>
-    simp only [bind_ok, uncurry_apply_pair] <;>
-    (refine h1 _ _ _ _ _ _ _ _ _ _ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;>
-     first | exact hhl.symm | exact hee.symm | exact hea.symm | exact hcc.symm | simp [hhl, hee, hea, hcc])
+  rw [bind_ok_val (v := (c.hop_limit, c.hop_limit.isSome)) (by cases h : c.hop_limit <;> simp [h])]
+  simp only [uncurry_apply_pair]
+  rw [bind_ok_val (v := (c.ecn.enabled, match c.ecn.enabled with | .On => true | .Off => false))
+    (by cases h : c.ecn.enabled <;> simp [h])]
+  simp only [uncurry_apply_pair]
+  rw [bind_ok_val (v := (c.agreed.ecn, match c.agreed.ecn with | .On => true | .Off => false))
+    (by cases h : c.agreed.ecn <;> simp [h])]
+  simp only [uncurry_apply_pair]
+  rw [bind_ok_val (v := (c.cc.algorithm, match c.cc.algorithm with | .Reno => true | .Cubic => false))
+    (by cases h : c.cc.algorithm <;> simp [h])]
+  simp only [uncurry_apply_pair]
+  rw [bind_ok_val (v := (match c.agreed.ecn with | .On => true | .Off => false))
+    (by cases h : c.agreed.ecn <;> simp [h])]
+  rw [bind_ok_val (v := (match c.cc.algorithm with | .Reno => true | .Cubic => false))
+    (by cases h : c.cc.algorithm <;> simp [h])]
+  exact h1 c.hop_limit c.hop_limit.isSome
+    c.ecn.enabled (match c.ecn.enabled with | .On => true | .Off => false)
+    c.agreed.ecn (match c.agreed.ecn with | .On => true | .Off => false)
+    c.cc.algorithm (match c.cc.algorithm with | .Reno => true | .Cubic => false)
+    (match c.agreed.ecn with | .On => true | .Off => false)
+    (match c.cc.algorithm with | .Reno => true | .Cubic => false)
+    rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
 
 theorem refresh_cold_mask_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

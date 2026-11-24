@@ -133,10 +133,13 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentSpecs
 @[default_target] lean_lib TcpLayerTopHandshakeHostLog
 @[default_target] lean_lib TcpLayerTopHandshakeOnTime
-@[default_target] lean_lib TcpLayerTopHandshakeStatusSet
-@[default_target] lean_lib TcpLayerTopHandshakeOpen
+-- TEMP(2G): waiting for Micro-Bundle 2G (Bug #26 + idle_deadlines_exact) before re-syncing StatusSet & Open
+-- @[default_target] lean_lib TcpLayerTopHandshakeStatusSet
+-- @[default_target] lean_lib TcpLayerTopHandshakeOpen
 @[default_target] lean_lib TcpLayerTopHandshakeArriveDispatch
 @[default_target] lean_lib TcpLayerTopHandshakeDiscardedHelpers
 @[default_target] lean_lib TcpLayerTopHandshakeArriveDiscarded
 @[default_target] lean_lib TcpLayerTopHandshakeIcmpTrace
 @[default_target] lean_lib TcpLayerTopHandshakeIcmpSpecs
+@[default_target] lean_lib TcpLayerTopHandshakeArriveIcmp
+@[default_target] lean_lib TcpLayerTopHandshakeArriveIcmpEnd

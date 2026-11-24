@@ -565,6 +565,150 @@ private theorem reset_for_ok (sg : arrive.Seg) (ht : sg.text.val < 4294967296) :
       exact ⟨.ResetAck (UScalar.cast .U32 (sum &&& 4294967295#u64)), rfl,
         fun h => False.elim (h hr0), fun _ h => False.elim (h ha0)⟩
 
+private theorem arrive_syn_sent_setup {B E α : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (mss : Option U16) (ws : Option U8)
+    (sack_perm : fictionet_proto_tcp.segment.Permitted)
+    (seg : arrive.Seg) (shift : U8) (hshift : shift.val ≤ 14)
+    (hrx : Bool) (lrx : U16) (ecnCond : Bool → Bool → Bool)
+    (k : conn.Conn B E → U64 → Result α) :
+    ∃ (self2 : conn.Conn B E) (i4 : U64),
+      (do
+        let i ← lift (core.convert.num.FromU64U32.from seg.seq)
+        let i1 ← seq.CYCLE + i
+        let i2 ← i1 + 1#u64
+        let self1 ← arrive.Conn.agree bR bM eR eM
+          { c with
+            owes := true, has_rx_ack_window := hrx, last_rx_ack_window := lrx,
+            last_ack_sent := i2,
+            recv := { c.recv with next := i2, irs := i1, urgent := i2 },
+            recv_cold := { c.recv_cold with consumed := i2 } }
+          mss ws seg.stamps sack_perm shift
+        let (e, ecn_enabled) ← match self1.ecn.enabled with
+          | conn.Ecn.Off => ok (conn.Ecn.Off, false)
+          | conn.Ecn.On => ok (conn.Ecn.On, true)
+        let b3 ← arrive.has seg.flags arrive.ECE
+        let b4 ← arrive.has seg.flags arrive.CWR
+        let a ← if ecn_enabled && ecnCond b3 b4
+          then ok { self1.agreed with ecn := conn.Ecn.On }
+          else ok self1.agreed
+        let self2 ← conn.Conn.refresh_cold_mask bR bM eR eM
+          { self1 with agreed := a, ecn := { self1.ecn with enabled := e } }
+        let i3 ← lift (core.convert.num.FromU64U16.from seg.window)
+        let i4 ← i3 <<< self2.agreed.send_shift
+        k self2 i4) = k self2 i4 ∧
+      self2.generation = c.generation ∧ self2.ends = c.ends ∧ self2.bound = c.bound ∧
+      self2.opened = c.opened ∧ self2.reopen = c.reopen ∧ self2.now = c.now ∧
+      self2.owes = true ∧ self2.tx_base_sum = c.tx_base_sum ∧ self2.tx_max_len = c.tx_max_len ∧
+      self2.send = c.send ∧ self2.rtt = c.rtt ∧ self2.rtt_config = c.rtt_config ∧
+      self2.sacked = c.sacked ∧ self2.timers = c.timers ∧ self2.reports = c.reports ∧
+      self2.recv.irs.val = seq.CYCLE.val + seg.seq.val ∧
+      self2.recv.next.val = seq.CYCLE.val + seg.seq.val + 1 ∧
+      self2.recv.edge = c.recv.edge ∧ self2.recv.buffer = c.recv.buffer ∧
+      self2.recv.early = c.recv.early ∧ self2.recv.fin = c.recv.fin ∧
+      self2.agreed.send_mss.val ≤ 1460 ∧
+      self2.agreed.send_shift.val ≤ 14 ∧ self2.agreed.receive_shift.val ≤ 14 ∧
+      self2.congestion.mss = self2.agreed.send_mss ∧ self2.congestion.recover = c.send.iss ∧
+      self2.congestion.recovery = .None ∧
+      (self2.cold_mask.val &&& conn.COLD_DEFERRED.val) =
+        (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+  have hcyc : seq.CYCLE.val = 4294967296 := by simp [seq.CYCLE]
+  have h1u64 : (1#u64).val = 1 := rfl
+  have hsq : (core.convert.num.FromU64U32.from seg.seq).val = seg.seq.val := fromU64U32_val seg.seq
+  simp only [lift, bind_ok]
+  obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec
+    (UScalar.add_spec (x := seq.CYCLE) (y := core.convert.num.FromU64U32.from seg.seq) (by scalar_tac))
+  rw [hi1, bind_ok]
+  obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (UScalar.add_spec (x := i1) (y := 1#u64) (by scalar_tac))
+  rw [hi2, bind_ok]
+  obtain ⟨s1, hs1, -, h1_gen, h1_ends, h1_bnd, h1_op, h1_reop, h1_now, h1_owes, h1_txb, h1_txm,
+      -, -, -, h1_snd, h1_rcv, h1_sck, h1_tm, h1_rep, -, h1_smss, -, h1_ss, h1_rs,
+      h1_cgm, h1_cgr, h1_cgry, h1_cd⟩ :=
+    agree_spec bR bM eR eM
+      { c with
+        owes := true, has_rx_ack_window := hrx, last_rx_ack_window := lrx,
+        last_ack_sent := i2,
+        recv := { c.recv with next := i2, irs := i1, urgent := i2 },
+        recv_cold := { c.recv_cold with consumed := i2 } }
+      mss ws seg.stamps sack_perm shift hshift
+  rw [hs1, bind_ok]
+  have h1_rtt : s1.rtt = c.rtt ∧ s1.rtt_config = c.rtt_config := by
+    unfold arrive.Conn.agree at hs1
+    obtain ⟨⟨_, _⟩, _, hs1⟩ := TcpLayerScoreboard.bind_ok_inv hs1
+    obtain ⟨⟨_, _⟩, _, hs1⟩ := TcpLayerScoreboard.bind_ok_inv hs1
+    obtain ⟨_, _, hs1⟩ := TcpLayerScoreboard.bind_ok_inv hs1
+    obtain ⟨⟨_, _, _⟩, _, hs1⟩ := TcpLayerScoreboard.bind_ok_inv hs1
+    obtain ⟨⟨_, _, _, _⟩, _, hs1⟩ := TcpLayerScoreboard.bind_ok_inv hs1
+    obtain ⟨_, _, hs1⟩ := TcpLayerScoreboard.bind_ok_inv hs1
+    obtain ⟨_, _, hs1⟩ := TcpLayerScoreboard.bind_ok_inv hs1
+    obtain ⟨_, _, hs1⟩ := TcpLayerScoreboard.bind_ok_inv hs1
+    obtain ⟨_, _, hs1⟩ := TcpLayerScoreboard.bind_ok_inv hs1
+    obtain ⟨_, _, hs1⟩ := TcpLayerScoreboard.bind_ok_inv hs1
+    obtain ⟨_, _, hs1⟩ := TcpLayerScoreboard.bind_ok_inv hs1
+    obtain ⟨_, _, hs1⟩ := TcpLayerScoreboard.bind_ok_inv hs1
+    obtain ⟨m, hm, -⟩ := refresh_cold_mask_spec bR bM eR eM _
+    rw [hm] at hs1
+    obtain rfl := TcpLayerScoreboard.ok_inj hs1
+    exact ⟨rfl, rfl⟩
+  let eb : conn.Ecn × Bool := match s1.ecn.enabled with | .Off => (.Off, false) | .On => (.On, true)
+  rw [bind_eq_ok (v := (eb.1, eb.2)) (by dsimp only [eb]; cases s1.ecn.enabled <;> rfl)]
+  simp only [uncurry_apply_pair]
+  obtain ⟨b3, hb3, -, -⟩ := has_ok seg.flags arrive.ECE
+  obtain ⟨b4, hb4, -, -⟩ := has_ok seg.flags arrive.CWR
+  rw [hb3, bind_ok, hb4, bind_ok]
+  let a : conn.Agreed :=
+    if eb.2 && ecnCond b3 b4
+    then { s1.agreed with ecn := conn.Ecn.On } else s1.agreed
+  have ha_mss : a.send_mss = s1.agreed.send_mss := by dsimp only [a]; split <;> rfl
+  have ha_ss : a.send_shift = s1.agreed.send_shift := by dsimp only [a]; split <;> rfl
+  have ha_rs : a.receive_shift = s1.agreed.receive_shift := by dsimp only [a]; split <;> rfl
+  rw [bind_eq_ok (v := a) (by dsimp only [a]; split <;> rfl)]
+  obtain ⟨m, hm, hcd2⟩ := refresh_cold_mask_spec bR bM eR eM
+    { s1 with agreed := a, ecn := { s1.ecn with enabled := eb.1 } }
+  rw [hm, bind_ok]
+  have hss_lt : a.send_shift.val < UScalarTy.U64.numBits := by
+    simp [UScalarTy.numBits]; rw [ha_ss]; omega
+  obtain ⟨i4, hi4, -, -⟩ := ok_of_spec
+    (UScalar.ShiftLeft_spec (core.convert.num.FromU64U16.from seg.window) a.send_shift
+      (UScalar.size .U64) hss_lt rfl)
+  rw [hi4, bind_ok]
+  refine ⟨_, i4, rfl, h1_gen, h1_ends, h1_bnd, h1_op, h1_reop, h1_now, h1_owes, h1_txb, h1_txm,
+    h1_snd, h1_rtt.1, h1_rtt.2, h1_sck, h1_tm, h1_rep,
+    by rw [h1_rcv]; dsimp only; omega, by rw [h1_rcv]; dsimp only; omega,
+    by rw [h1_rcv], by rw [h1_rcv], by rw [h1_rcv], by rw [h1_rcv],
+    by rw [ha_mss]; exact h1_smss, by rw [ha_ss]; exact h1_ss, by rw [ha_rs]; exact h1_rs,
+    by rw [ha_mss]; exact h1_cgm, h1_cgr, h1_cgry, (cold_mask_val_and_eq hcd2).trans h1_cd⟩
+
+private theorem arrive_syn_sent_reset_extra {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c s1 : conn.Conn B E) (hrx : Bool) (lrx : U16) (hst : c.state = .SynSent)
+    (hs1 : arrive.Conn.reset bR bM eR eM
+      { c with owes := true, has_rx_ack_window := hrx, last_rx_ack_window := lrx } = ok s1) :
+    s1.opened = c.opened ∧ s1.tx_base_sum = c.tx_base_sum ∧ s1.tx_max_len = c.tx_max_len ∧
+    s1.rtt_config = c.rtt_config ∧ s1.rtt = c.rtt := by
+  unfold arrive.Conn.reset at hs1
+  obtain ⟨⟨s0, b0⟩, hb0, hs1⟩ := TcpLayerScoreboard.bind_ok_inv hs1
+  have hb0' : s0 = c.state ∧ b0 = false := by cases h : c.state <;> simp_all [hst]
+  rcases hb0' with ⟨rfl, rfl⟩
+  simp only [uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hs1
+  obtain ⟨b1, hb1, hs1⟩ := TcpLayerScoreboard.bind_ok_inv hs1
+  have hb1' : b1 = false := by cases h : c.state <;> simp_all [hst]
+  subst hb1'
+  obtain ⟨⟨o0, b2⟩, ho0, hs1⟩ := TcpLayerScoreboard.bind_ok_inv hs1
+  have ho0' : o0 = c.opened := by cases h : c.opened <;> simp_all
+  subst ho0'
+  simp only [uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hs1
+  obtain ⟨m0, hcr, -⟩ := close_row_spec bR bM eR eM _
+  rw [hcr, bind_ok] at hs1
+  unfold ring.Ring.clear assemble.Runs.clear at hs1
+  simp only [bind_ok] at hs1
+  obtain ⟨m2, hm2, -⟩ := refresh_cold_mask_spec bR bM eR eM _
+  rw [hm2, bind_ok] at hs1
+  obtain rfl := TcpLayerScoreboard.ok_inj hs1
+  exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+
 /-- Total, named-projection specification for `arrive.Conn.arrive_syn_sent` covering all branches. -/
 theorem arrive_syn_sent_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -599,7 +743,7 @@ theorem arrive_syn_sent_spec {B E : Type}
       c'.recv.buffer.storage = c.recv.buffer.storage ∧
       c'.recv.early.rows = c.recv.early.rows ∧
       c'.sacked.rows = c.sacked.rows ∧
-      (c' = { c with owes := true } ∨
+      ((∃ hrx lrx, c' = { c with owes := true, has_rx_ack_window := hrx, last_rx_ack_window := lrx }) ∨
        (rep = .None ∧ c'.state = .Closed ∧
         c'.owes = (match c.reset with | .None => false | .Owed _ _ _ _ => true) ∧
         c'.ack_owed = false ∧
@@ -647,128 +791,23 @@ theorem arrive_syn_sent_spec {B E : Type}
         (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
           (c.cold_mask.val &&& conn.COLD_DEFERRED.val))) := by
   have hcyc : seq.CYCLE.val = 4294967296 := by simp [seq.CYCLE]
-  have h1u64 : (1#u64).val = 1 := rfl
-  have hsq : (core.convert.num.FromU64U32.from seg.seq).val = seg.seq.val := fromU64U32_val seg.seq
   have hwn : (core.convert.num.FromU64U16.from seg.window).val = seg.window.val :=
     fromU64U16_val seg.window
-  -- Helper for the common SYN agree + ECN + refresh_cold_mask + shifted window block
-  have hsyn_setup : ∀ (ecnCond : Bool → Bool → Bool) {α : Type} (k : conn.Conn B E → U64 → Result α),
-      ∃ (self2 : conn.Conn B E) (i4 : U64),
-        (do
-          let i ← lift (core.convert.num.FromU64U32.from seg.seq)
-          let i1 ← seq.CYCLE + i
-          let i2 ← i1 + 1#u64
-          let self1 ← arrive.Conn.agree bR bM eR eM
-            { c with
-              owes := true, last_ack_sent := i2,
-              recv := { c.recv with next := i2, irs := i1, urgent := i2 },
-              recv_cold := { c.recv_cold with consumed := i2 } }
-            mss ws seg.stamps sack_perm shift
-          let (e, ecn_enabled) ← match self1.ecn.enabled with
-            | conn.Ecn.Off => ok (conn.Ecn.Off, false)
-            | conn.Ecn.On => ok (conn.Ecn.On, true)
-          let b3 ← arrive.has seg.flags arrive.ECE
-          let b4 ← arrive.has seg.flags arrive.CWR
-          let a ← if ecn_enabled && ecnCond b3 b4
-            then ok { self1.agreed with ecn := conn.Ecn.On }
-            else ok self1.agreed
-          let self2 ← conn.Conn.refresh_cold_mask bR bM eR eM
-            { self1 with agreed := a, ecn := { self1.ecn with enabled := e } }
-          let i3 ← lift (core.convert.num.FromU64U16.from seg.window)
-          let i4 ← i3 <<< self2.agreed.send_shift
-          k self2 i4) = k self2 i4 ∧
-        self2.generation = c.generation ∧ self2.ends = c.ends ∧ self2.bound = c.bound ∧
-        self2.opened = c.opened ∧ self2.reopen = c.reopen ∧ self2.now = c.now ∧
-        self2.owes = true ∧ self2.tx_base_sum = c.tx_base_sum ∧ self2.tx_max_len = c.tx_max_len ∧
-        self2.send = c.send ∧ self2.rtt = c.rtt ∧ self2.rtt_config = c.rtt_config ∧
-        self2.sacked = c.sacked ∧ self2.timers = c.timers ∧ self2.reports = c.reports ∧
-        self2.recv.irs.val = seq.CYCLE.val + seg.seq.val ∧
-        self2.recv.next.val = seq.CYCLE.val + seg.seq.val + 1 ∧
-        self2.recv.edge = c.recv.edge ∧ self2.recv.buffer = c.recv.buffer ∧
-        self2.recv.early = c.recv.early ∧ self2.recv.fin = c.recv.fin ∧
-        self2.agreed.send_mss.val ≤ 1460 ∧
-        self2.agreed.send_shift.val ≤ 14 ∧ self2.agreed.receive_shift.val ≤ 14 ∧
-        self2.congestion.mss = self2.agreed.send_mss ∧ self2.congestion.recover = c.send.iss ∧
-        self2.congestion.recovery = .None ∧
-        (self2.cold_mask.val &&& conn.COLD_DEFERRED.val) =
-          (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
-    intro ecnCond α k
-    simp only [lift, bind_ok]
-    obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec
-      (UScalar.add_spec (x := seq.CYCLE) (y := core.convert.num.FromU64U32.from seg.seq) (by scalar_tac))
-    rw [hi1, bind_ok]
-    obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (UScalar.add_spec (x := i1) (y := 1#u64) (by scalar_tac))
-    rw [hi2, bind_ok]
-    obtain ⟨s1, hs1, -, h1_gen, h1_ends, h1_bnd, h1_op, h1_reop, h1_now, h1_owes, h1_txb, h1_txm,
-        -, -, -, h1_snd, h1_rcv, h1_sck, h1_tm, h1_rep, -, h1_smss, -, h1_ss, h1_rs,
-        h1_cgm, h1_cgr, h1_cgry, h1_cd⟩ :=
-      agree_spec bR bM eR eM
-        { c with
-          owes := true, last_ack_sent := i2,
-          recv := { c.recv with next := i2, irs := i1, urgent := i2 },
-          recv_cold := { c.recv_cold with consumed := i2 } }
-        mss ws seg.stamps sack_perm shift hshift
-    rw [hs1, bind_ok]
-    have h1_rtt : s1.rtt = c.rtt ∧ s1.rtt_config = c.rtt_config := by
-      unfold arrive.Conn.agree at hs1
-      obtain ⟨⟨_, _⟩, _, hs1⟩ := TcpLayerScoreboard.bind_ok_inv hs1
-      obtain ⟨⟨_, _⟩, _, hs1⟩ := TcpLayerScoreboard.bind_ok_inv hs1
-      obtain ⟨_, _, hs1⟩ := TcpLayerScoreboard.bind_ok_inv hs1
-      obtain ⟨⟨_, _, _⟩, _, hs1⟩ := TcpLayerScoreboard.bind_ok_inv hs1
-      obtain ⟨⟨_, _, _, _⟩, _, hs1⟩ := TcpLayerScoreboard.bind_ok_inv hs1
-      obtain ⟨_, _, hs1⟩ := TcpLayerScoreboard.bind_ok_inv hs1
-      obtain ⟨_, _, hs1⟩ := TcpLayerScoreboard.bind_ok_inv hs1
-      obtain ⟨_, _, hs1⟩ := TcpLayerScoreboard.bind_ok_inv hs1
-      obtain ⟨_, _, hs1⟩ := TcpLayerScoreboard.bind_ok_inv hs1
-      obtain ⟨_, _, hs1⟩ := TcpLayerScoreboard.bind_ok_inv hs1
-      obtain ⟨_, _, hs1⟩ := TcpLayerScoreboard.bind_ok_inv hs1
-      obtain ⟨_, _, hs1⟩ := TcpLayerScoreboard.bind_ok_inv hs1
-      obtain ⟨m, hm, -⟩ := refresh_cold_mask_spec bR bM eR eM _
-      rw [hm] at hs1
-      obtain rfl := TcpLayerScoreboard.ok_inj hs1
-      exact ⟨rfl, rfl⟩
-    let eb : conn.Ecn × Bool := match s1.ecn.enabled with | .Off => (.Off, false) | .On => (.On, true)
-    rw [bind_eq_ok (v := (eb.1, eb.2)) (by dsimp only [eb]; cases s1.ecn.enabled <;> rfl)]
-    simp only [uncurry_apply_pair]
-    obtain ⟨b3, hb3, -, -⟩ := has_ok seg.flags arrive.ECE
-    obtain ⟨b4, hb4, -, -⟩ := has_ok seg.flags arrive.CWR
-    rw [hb3, bind_ok, hb4, bind_ok]
-    let a : conn.Agreed :=
-      if eb.2 && ecnCond b3 b4
-      then { s1.agreed with ecn := conn.Ecn.On } else s1.agreed
-    have ha_mss : a.send_mss = s1.agreed.send_mss := by dsimp only [a]; split <;> rfl
-    have ha_ss : a.send_shift = s1.agreed.send_shift := by dsimp only [a]; split <;> rfl
-    have ha_rs : a.receive_shift = s1.agreed.receive_shift := by dsimp only [a]; split <;> rfl
-    rw [bind_eq_ok (v := a) (by dsimp only [a]; split <;> rfl)]
-    obtain ⟨m, hm, hcd2⟩ := refresh_cold_mask_spec bR bM eR eM
-      { s1 with agreed := a, ecn := { s1.ecn with enabled := eb.1 } }
-    rw [hm, bind_ok]
-    have hss_lt : a.send_shift.val < UScalarTy.U64.numBits := by
-      simp [UScalarTy.numBits]; rw [ha_ss]; omega
-    obtain ⟨i4, hi4, -, -⟩ := ok_of_spec
-      (UScalar.ShiftLeft_spec (core.convert.num.FromU64U16.from seg.window) a.send_shift
-        (UScalar.size .U64) hss_lt rfl)
-    rw [hi4, bind_ok]
-    refine ⟨_, i4, rfl, h1_gen, h1_ends, h1_bnd, h1_op, h1_reop, h1_now, h1_owes, h1_txb, h1_txm,
-      h1_snd, h1_rtt.1, h1_rtt.2, h1_sck, h1_tm, h1_rep,
-      by rw [h1_rcv]; dsimp only; omega, by rw [h1_rcv]; dsimp only; omega,
-      by rw [h1_rcv], by rw [h1_rcv], by rw [h1_rcv], by rw [h1_rcv],
-      by rw [ha_mss]; exact h1_smss, by rw [ha_ss]; exact h1_ss, by rw [ha_rs]; exact h1_rs,
-      by rw [ha_mss]; exact h1_cgm, h1_cgr, h1_cgry, (cold_mask_val_and_eq hcd2).trans h1_cd⟩
   unfold arrive.Conn.arrive_syn_sent
   obtain ⟨ba, hba, -, -⟩ := has_ok seg.flags arrive.ACK
   rw [hba, bind_ok]
   cases ba with
   | true =>
-    simp only [↓reduceIte]
+    simp only [↓reduceIte, bind_ok, uncurry_apply_pair]
     obtain ⟨ack, hack, -⟩ := ok_of_spec (lift_seq_spec c.send.una seg.ack huna_lt)
     rw [hack, bind_ok]
     by_cases hbad : ((ack <= c.send.iss) || (ack > c.send.max)) = true
     · simp only [hbad, ↓reduceIte]
       obtain ⟨r, hr, -, -⟩ := reset_for_ok seg htext_lt
       rw [hr, bind_ok]
-      exact ⟨r, { c with owes := true }, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, rfl, fun _ => rfl, rfl, rfl, rfl,
-        hbnd, rfl, rfl, rfl, rfl, Or.inl rfl⟩
+      exact ⟨r, { c with owes := true, has_rx_ack_window := true, last_rx_ack_window := seg.window },
+        rfl, rfl, rfl, rfl, rfl, fun _ => rfl, rfl, fun _ => rfl, rfl, rfl, rfl,
+        hbnd, rfl, rfl, rfl, rfl, Or.inl ⟨true, seg.window, rfl⟩⟩
     · simp only [hbad, Bool.false_eq_true, ↓reduceIte]
       obtain ⟨br, hbr, -, -⟩ := has_ok seg.flags arrive.RST
       rw [hbr, bind_ok]
@@ -780,32 +819,10 @@ theorem arrive_syn_sent_spec {B E : Type}
           obtain ⟨s1, hs1, h1_st, h1_gen, h1_ends, h1_bnd, h1_now, h1_owes, h1_ack, -, h1_rp,
               h1_rc, h1_tm, h1_sbs, h1_sbst, h1_sbl, h1_fin, h1_rbs, h1_rbst, h1_rbl,
               h1_er, h1_el, h1_sr, h1_sl, h1_cd⟩ :=
-            reset_non_syn_recv_spec bR bM eR eM { c with owes := true } (by simp [hst])
+            reset_non_syn_recv_spec bR bM eR eM
+              { c with owes := true, has_rx_ack_window := true, last_rx_ack_window := seg.window } (by simp [hst])
           rw [hs1, bind_ok]
-          have h1_extra : s1.opened = c.opened ∧
-              s1.tx_base_sum = c.tx_base_sum ∧ s1.tx_max_len = c.tx_max_len ∧
-              s1.rtt_config = c.rtt_config ∧ s1.rtt = c.rtt := by
-            unfold arrive.Conn.reset at hs1
-            obtain ⟨⟨s0, b0⟩, hb0, hs1⟩ := TcpLayerScoreboard.bind_ok_inv hs1
-            have hb0' : s0 = c.state ∧ b0 = false := by
-              cases h : c.state <;> simp_all [hst]
-            rcases hb0' with ⟨rfl, rfl⟩
-            simp only [uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hs1
-            obtain ⟨b1, hb1, hs1⟩ := TcpLayerScoreboard.bind_ok_inv hs1
-            have hb1' : b1 = false := by cases h : c.state <;> simp_all [hst]
-            subst hb1'
-            obtain ⟨⟨o0, b2⟩, ho0, hs1⟩ := TcpLayerScoreboard.bind_ok_inv hs1
-            have ho0' : o0 = c.opened := by cases h : c.opened <;> simp_all
-            subst ho0'
-            simp only [uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hs1
-            obtain ⟨m0, hcr, -⟩ := close_row_spec bR bM eR eM _
-            rw [hcr, bind_ok] at hs1
-            unfold ring.Ring.clear assemble.Runs.clear at hs1
-            simp only [bind_ok] at hs1
-            obtain ⟨m2, hm2, -⟩ := refresh_cold_mask_spec bR bM eR eM _
-            rw [hm2, bind_ok] at hs1
-            obtain rfl := TcpLayerScoreboard.ok_inj hs1
-            exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+          have h1_extra := arrive_syn_sent_reset_extra bR bM eR eM c s1 true seg.window hst hs1
           exact ⟨.None, s1, rfl, h1_gen, h1_ends, h1_bnd, h1_extra.1, fun hne => absurd h1_st hne, h1_now,
             fun hne => absurd h1_st hne, h1_extra.2.1, h1_extra.2.2.1, h1_extra.2.2.2.1,
             by rw [h1_extra.2.2.2.2]; exact hbnd,
@@ -813,8 +830,9 @@ theorem arrive_syn_sent_spec {B E : Type}
             Or.inr (Or.inl ⟨rfl, h1_st, h1_owes, h1_ack, h1_rp, h1_rc, h1_tm, h1_sbst, h1_sbl, h1_fin,
               h1_rbst, h1_rbl, h1_el, h1_sl, h1_cd⟩)⟩
         · simp only [hrg, Bool.false_eq_true, ↓reduceIte]
-          exact ⟨.None, { c with owes := true }, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, rfl, fun _ => rfl, rfl, rfl,
-            rfl, hbnd, rfl, rfl, rfl, rfl, Or.inl rfl⟩
+          exact ⟨.None, { c with owes := true, has_rx_ack_window := true, last_rx_ack_window := seg.window },
+            rfl, rfl, rfl, rfl, rfl, fun _ => rfl, rfl, fun _ => rfl, rfl, rfl,
+            rfl, hbnd, rfl, rfl, rfl, rfl, Or.inl ⟨true, seg.window, rfl⟩⟩
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte]
         obtain ⟨bs, hbs, -, -⟩ := has_ok seg.flags arrive.SYN
@@ -822,8 +840,9 @@ theorem arrive_syn_sent_spec {B E : Type}
         cases bs with
         | false =>
           simp only [Bool.false_eq_true, ↓reduceIte]
-          exact ⟨.None, { c with owes := true }, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, rfl, fun _ => rfl, rfl, rfl,
-            rfl, hbnd, rfl, rfl, rfl, rfl, Or.inl rfl⟩
+          exact ⟨.None, { c with owes := true, has_rx_ack_window := true, last_rx_ack_window := seg.window },
+            rfl, rfl, rfl, rfl, rfl, fun _ => rfl, rfl, fun _ => rfl, rfl, rfl,
+            rfl, hbnd, rfl, rfl, rfl, rfl, Or.inl ⟨true, seg.window, rfl⟩⟩
         | true =>
           simp only [↓reduceIte]
           let k : conn.Conn B E → U64 → Result (arrive.Reply × conn.Conn B E) := fun self2 i4 =>
@@ -852,7 +871,7 @@ theorem arrive_syn_sent_spec {B E : Type}
           obtain ⟨s2, i4, hs2, h2_gen, h2_ends, h2_bnd, h2_op, h2_reop, h2_now, h2_owes,
               h2_txb, h2_txm, h2_snd, h2_rtt, h2_rc, h2_sck, h2_tm, h2_rep, h2_irs, h2_nxt,
               h2_ed, h2_rb, h2_re, h2_rf, h2_smss, h2_ss, h2_rs, h2_cgm, h2_cgr, h2_cgry, h2_cd⟩ :=
-            hsyn_setup (fun b3 b4 =>
+            arrive_syn_sent_setup bR bM eR eM c mss ws sack_perm seg shift hshift true seg.window (fun b3 b4 =>
               ((b3 && (¬ b4)) && ((c.send.una < ack) && (ack <= c.send.max))) ||
               ((b3 && b4) && (¬ ((c.send.una < ack) && (ack <= c.send.max))))) k
           by_cases hrg : ((c.send.una < ack) && (ack <= c.send.max)) = true
@@ -980,14 +999,15 @@ theorem arrive_syn_sent_spec {B E : Type}
                 h2_irs, h2_nxt, h2_ed, h2_rb, h2_re, h2_rf, h2_sck,
                 h2_smss, h2_ss, h2_rs, h2_cgm, h2_cgr, h2_cgry, h2_tm, h2_rep, h2_cd⟩))⟩
   | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte]
+    simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair]
     obtain ⟨br, hbr, -, -⟩ := has_ok seg.flags arrive.RST
     rw [hbr, bind_ok]
     cases br with
     | true =>
       simp only [↓reduceIte]
-      exact ⟨.None, { c with owes := true }, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, rfl, fun _ => rfl, rfl, rfl,
-        rfl, hbnd, rfl, rfl, rfl, rfl, Or.inl rfl⟩
+      exact ⟨.None, { c with owes := true, has_rx_ack_window := c.has_rx_ack_window, last_rx_ack_window := c.last_rx_ack_window },
+        rfl, rfl, rfl, rfl, rfl, fun _ => rfl, rfl, fun _ => rfl, rfl, rfl,
+        rfl, hbnd, rfl, rfl, rfl, rfl, Or.inl ⟨c.has_rx_ack_window, c.last_rx_ack_window, rfl⟩⟩
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte]
       obtain ⟨bs, hbs, -, -⟩ := has_ok seg.flags arrive.SYN
@@ -995,8 +1015,9 @@ theorem arrive_syn_sent_spec {B E : Type}
       cases bs with
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte]
-        exact ⟨.None, { c with owes := true }, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, rfl, fun _ => rfl, rfl, rfl,
-          rfl, hbnd, rfl, rfl, rfl, rfl, Or.inl rfl⟩
+        exact ⟨.None, { c with owes := true, has_rx_ack_window := c.has_rx_ack_window, last_rx_ack_window := c.last_rx_ack_window },
+          rfl, rfl, rfl, rfl, rfl, fun _ => rfl, rfl, fun _ => rfl, rfl, rfl,
+          rfl, hbnd, rfl, rfl, rfl, rfl, Or.inl ⟨c.has_rx_ack_window, c.last_rx_ack_window, rfl⟩⟩
       | true =>
         simp only [↓reduceIte]
         let k : conn.Conn B E → U64 → Result (arrive.Reply × conn.Conn B E) := fun self2 i4 => do
@@ -1010,7 +1031,7 @@ theorem arrive_syn_sent_spec {B E : Type}
         obtain ⟨s2, i4, hs2, h2_gen, h2_ends, h2_bnd, h2_op, h2_reop, h2_now, h2_owes,
             h2_txb, h2_txm, h2_snd, h2_rtt, h2_rc, h2_sck, h2_tm, h2_rep, h2_irs, h2_nxt,
             h2_ed, h2_rb, h2_re, h2_rf, h2_smss, h2_ss, h2_rs, h2_cgm, h2_cgr, h2_cgry, h2_cd⟩ :=
-          hsyn_setup (fun b3 b4 =>
+          arrive_syn_sent_setup bR bM eR eM c mss ws sack_perm seg shift hshift c.has_rx_ack_window c.last_rx_ack_window (fun b3 b4 =>
             ((b3 && (¬ b4)) && false) || ((b3 && b4) && decide (¬ False))) k
         have hk_eq : k s2 i4 = ok (.None,
             { s2 with
