@@ -123,7 +123,7 @@ private theorem v6_gather_finish_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       owed := hinv_eff.owed, icmpCountHalf := hinv_eff.icmpCountHalf, icmpSize := hinv_eff.icmpSize,
       owedOk := hinv_eff.owedOk, limit := hinv_eff.limit, limit4 := hinv_eff.limit4,
       limitNow := hinv_eff.limitNow, paths := hinv_eff.paths,
-      sent4Atomic := hinv_eff.sent4Atomic, noIpsec := hinv_eff.noIpsec, heldNone := hinv_eff.heldNone, defaults := hinv_eff.defaults }
+      sent4Atomic := hinv_eff.sent4Atomic, noIpsec := hinv_eff.noIpsec, heldNone := hinv_eff.heldNone, defaults := hinv_eff.defaults, pmtu := hinv_eff.pmtu }
   have hinv6_q1 : ReasmV6Inv (hostOf c e4 e6 g4 g6) (q.reasm.filter (fun e => decide (e.1 ≠ k)) ++ [(k, r_new)]) :=
     reasmV6Inv_append_v6 (reasmV6Inv_filter hinv6 _) hzok_new hpos_new
   have hnf_c : ∀ ssx, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r_cur.slots = ok ssx →
@@ -1025,7 +1025,7 @@ theorem v6_gather_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             owed := hinv_eff.owed, icmpCountHalf := hinv_eff.icmpCountHalf, icmpSize := hinv_eff.icmpSize,
             owedOk := hinv_eff.owedOk, limit := hinv_eff.limit, limit4 := hinv_eff.limit4,
             limitNow := hinv_eff.limitNow, paths := hinv_eff.paths,
-            sent4Atomic := hinv_eff.sent4Atomic, noIpsec := hinv_eff.noIpsec, heldNone := hinv_eff.heldNone, defaults := hinv_eff.defaults }⟩
+            sent4Atomic := hinv_eff.sent4Atomic, noIpsec := hinv_eff.noIpsec, heldNone := hinv_eff.heldNone, defaults := hinv_eff.defaults, pmtu := hinv_eff.pmtu }⟩
       -- Helper: build `ReasmInv` for `q1.reasm` when `r_cur` updates slot `atIdx` (keeping phase active + same deadline)
       -- and leaves other slots' memory untouched:
       have hmk_rinv : ∀ (r_cur : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
@@ -1386,7 +1386,7 @@ theorem v6_gather_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                 owed := hinv_eff.owed, icmpCountHalf := hinv_eff.icmpCountHalf, icmpSize := hinv_eff.icmpSize,
                 owedOk := hinv_eff.owedOk, limit := hinv_eff.limit, limit4 := hinv_eff.limit4,
                 limitNow := hinv_eff.limitNow, paths := hinv_eff.paths,
-                sent4Atomic := hinv_eff.sent4Atomic, noIpsec := hinv_eff.noIpsec, heldNone := hinv_eff.heldNone, defaults := hinv_eff.defaults }
+                sent4Atomic := hinv_eff.sent4Atomic, noIpsec := hinv_eff.noIpsec, heldNone := hinv_eff.heldNone, defaults := hinv_eff.defaults, pmtu := hinv_eff.pmtu }
             have hinv6_4 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q1.reasm :=
               reasmV6Inv_append_v6 hinv6_rest
                 (fun z hz => by simp only [r_next, hov, ↓reduceIte] at hz; exact hqbase_zok z hz)

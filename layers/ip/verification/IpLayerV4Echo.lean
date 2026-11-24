@@ -759,7 +759,7 @@ theorem send_echo_with_route_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       have howed_f : OwedFrameOk c e4 e6 g4 g6 (redirOf s.host) f := by
         unfold OwedFrameOk
         have hdec : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = false := decide_eq_false hnot6
-        refine ⟨by rw [hdec]; simp only [Bool.false_eq_true, ↓reduceIte]; exact hf_len.le.trans htot_le_mtu, rfl,
+        refine ⟨hf_len.le.trans htot_le_mtu, rfl,
           fun _ => ⟨dg, hmean_f, hdf4, hmf4, hfo4⟩, fun st hst => ?_⟩
         rw [hdec]; simp only [Bool.false_eq_true, ↓reduceIte, hkey4_f]
         have hfh := firstHop4_of_hop4For c e4 e6 g4 g6 (redirOf s.host) st hst from_ route.dst 0#u8
