@@ -575,7 +575,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             };
             self.reset = Reset::Owed {
                 ends: self.ends,
-                seq: crate::seq::wire(self.send.max),
+                seq: if self.send.max > self.send.iss {
+                    crate::seq::wire(self.send.max)
+                } else {
+                    0
+                },
                 tos,
                 hop_limit: self.hop_limit,
             };
