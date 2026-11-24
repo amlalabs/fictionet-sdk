@@ -109,3 +109,6 @@ package layerTcp where
 
 -- Phase 3 (close): CLOSE and ABORT on a name that holds no connection (call_close_stale, call_abort_stale).
 @[default_target] lean_lib TcpLayerTopCloseStale
+
+-- Phase 3 (close): the row's reports as take_report and the invariant read them.
+@[default_target] lean_lib TcpLayerTopCloseReports
