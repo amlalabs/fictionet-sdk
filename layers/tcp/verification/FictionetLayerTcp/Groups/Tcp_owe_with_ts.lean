@@ -25,15 +25,16 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::owe_with]:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::owe_with_ts]:
     Source: 'layers/tcp/src/lib.rs' -/
-def Tcp.owe_with
+def Tcp.owe_with_ts
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (ends : conn.Ends) (reply : arrive.Reply) (tos : Std.U8)
-  (hop_limit : Option Std.U8) :
+  (hop_limit : Option Std.U8) (ts_present : Bool) (ts_val : Std.U32)
+  (ts_ecr : Std.U32) :
   Result (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   := do
   let (places, as_mut_back) ←
@@ -54,8 +55,17 @@ def Tcp.owe_with
                   else ok «at»
       let places1 ←
         Slice.update places at1
-          ({ ends, seq, ack := 0#u32, flags := arrive.RST, tos, hop_limit } :
-          Owed)
+          ({
+             ends,
+             seq,
+             ack := 0#u32,
+             flags := arrive.RST,
+             tos,
+             hop_limit,
+             ts_present,
+             ts_val,
+             ts_ecr
+           } : Owed)
       let i ← self.owed_len + 1#usize
       let t := as_mut_back places1
       ok { self with owed := t, owed_len := i }
@@ -67,21 +77,19 @@ def Tcp.owe_with
                   else ok «at»
       let places1 ←
         Slice.update places at1
-          ({ ends, seq := 0#u32, ack, flags := i, tos, hop_limit } : Owed)
+          ({
+             ends,
+             seq := 0#u32,
+             ack,
+             flags := i,
+             tos,
+             hop_limit,
+             ts_present,
+             ts_val,
+             ts_ecr
+           } : Owed)
       let i1 ← self.owed_len + 1#usize
       let t := as_mut_back places1
       ok { self with owed := t, owed_len := i1 }
-
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::owe]:
-    Source: 'layers/tcp/src/lib.rs' -/
-def Tcp.owe
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
-  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (ends : conn.Ends) (reply : arrive.Reply) :
-  Result (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  := do
-  Tcp.owe_with memoryMemoryInst self ends reply 0#u8 none
 
 end fictionet_layer_tcp

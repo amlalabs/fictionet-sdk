@@ -187,6 +187,12 @@ pub struct Owed {
     pub tos: u8,
     /// Per-connection IP TTL / Hop Limit (RFC 9293 MUST-49).
     pub hop_limit: Option<u8>,
+    /// Whether the reset carries an RFC 7323 Timestamps option.
+    pub ts_present: bool,
+    /// `TSval` carried when `ts_present` is true.
+    pub ts_val: u32,
+    /// `TSecr` carried when `ts_present` is true.
+    pub ts_ecr: u32,
 }
 
 impl PartialEq for Owed {
@@ -197,6 +203,9 @@ impl PartialEq for Owed {
             & (self.flags == other.flags)
             & (self.tos == other.tos)
             & conn::opt_u8_eq(self.hop_limit, other.hop_limit)
+            & (self.ts_present == other.ts_present)
+            & (self.ts_val == other.ts_val)
+            & (self.ts_ecr == other.ts_ecr)
     }
 }
 
@@ -378,6 +387,29 @@ pub fn isn(key: &[u8; 32], ends: &Ends, now: u64) -> u32 {
     offset.wrapping_add((now as u32).wrapping_mul(ISS_PER_MS))
 }
 
+/// Per-connection timestamp clock offset (RFC 7323 section 7.1, RECOMMENDED).
+///
+/// Derived from `key` and the connection 4-tuple via a domain-separated key
+/// so it is independent of the ISN offset while preserving RFC 6191
+/// timestamp monotonicity across incarnations of the same 4-tuple.
+#[must_use]
+#[cold]
+#[inline(never)]
+pub fn ts_offset(key: &[u8; 32], ends: &Ends) -> u32 {
+    let mut ts_key = *key;
+    ts_key[0] ^= 0x54;
+    ts_key[1] ^= 0x53;
+    let (local, remote) = addresses_of(&ends.network);
+    isn_hash(
+        &ChaCha20,
+        &ts_key,
+        &local,
+        ends.local_port,
+        &remote,
+        ends.remote_port,
+    )
+}
+
 /// The source and destination of a quoted packet, read from its IP
 /// header `original` (RFC 792: the "Internet Header" quoted; RFC 4443 2.4
 /// (c): the invoking packet); `None` when it is too short.
@@ -472,6 +504,9 @@ pub const NO_RESET: Owed = Owed {
     flags: 0,
     tos: 0,
     hop_limit: None,
+    ts_present: false,
+    ts_val: 0,
+    ts_ecr: 0,
 };
 
 /// TCP's protocol number.
@@ -645,7 +680,8 @@ impl<M: Memory> Tcp<M> {
         if quoted.len() < 8 {
             return;
         }
-        let Some((source, destination)) = quoted_ends(e.original_header()) else {
+        let orig = e.original_header();
+        let Some((source, destination)) = quoted_ends(orig) else {
             return;
         };
         let Some(network) = network_of(source, destination) else {
@@ -655,6 +691,14 @@ impl<M: Memory> Tcp<M> {
         if v6 != matches!(network, Network::V6 { .. }) {
             return;
         }
+        let (quoted_total_len, quoted_ihl_bytes) = if !v6 && orig.len() >= 4 {
+            (
+                (u16::from(orig[2]) << 8) | u16::from(orig[3]),
+                u16::from(orig[0] & 0x0f) * 4,
+            )
+        } else {
+            (0, 0)
+        };
         let ends = Ends {
             network,
             local_port: (u16::from(quoted[0]) << 8) | u16::from(quoted[1]),
@@ -669,10 +713,29 @@ impl<M: Memory> Tcp<M> {
         };
         let message = e.message();
         let reported = if let Some(row) = self.rows.row_mut(at) {
-            if matches!(row.icmp_error(message, v6, quoted_seq), Effect::Abort) {
-                // A hard error in SYN-SENT: the connection is aborted (RFC 1122
-                // section 4.2.3.9); in SYN-SENT ABORT sends nothing.
-                let _ = row.abort();
+            if matches!(
+                row.icmp_error_with_quote(
+                    message,
+                    v6,
+                    quoted_seq,
+                    quoted_total_len,
+                    quoted_ihl_bytes,
+                ),
+                Effect::Abort
+            ) {
+                // A hard error in SYN-SENT or SYN-RECEIVED (RFC 9293 SHLD-26):
+                // a passive SYN-RECEIVED returns to LISTEN (or restores TIME-WAIT
+                // if reopened from TIME-WAIT); an active opening row closes.
+                if matches!(row.state, State::SynReceived) && matches!(row.opened, Opened::Passive)
+                {
+                    if row.reopen.from_tw && row.reopen.saved.active {
+                        row.restore_time_wait();
+                    } else {
+                        row.listen_again();
+                    }
+                } else {
+                    let _ = row.abort();
+                }
             }
             row.reports.pending
         } else {
@@ -683,18 +746,21 @@ impl<M: Memory> Tcp<M> {
         }
     }
 
-    /// Queues a reset for `ends` with default IP fields, unless the queue is full.
+    /// Queues a reset for `ends` with per-connection `tos`, `hop_limit`, and
+    /// optional RFC 7323 Timestamps option, unless the queue is full.
     #[cold]
     #[inline(never)]
-    fn owe(&mut self, ends: Ends, reply: Reply) {
-        self.owe_with(ends, reply, 0, None);
-    }
-
-    /// Queues a reset for `ends` with per-connection `tos` and `hop_limit`,
-    /// unless the queue is full.
-    #[cold]
-    #[inline(never)]
-    fn owe_with(&mut self, ends: Ends, reply: Reply, tos: u8, hop_limit: Option<u8>) {
+    #[allow(clippy::too_many_arguments)]
+    fn owe_with_ts(
+        &mut self,
+        ends: Ends,
+        reply: Reply,
+        tos: u8,
+        hop_limit: Option<u8>,
+        ts_present: bool,
+        ts_val: u32,
+        ts_ecr: u32,
+    ) {
         let places = self.owed.as_mut();
         let size = places.len();
         if self.owed_len >= size {
@@ -709,6 +775,9 @@ impl<M: Memory> Tcp<M> {
                 flags: RST,
                 tos,
                 hop_limit,
+                ts_present,
+                ts_val,
+                ts_ecr,
             },
             Reply::ResetAck(ack) => Owed {
                 ends,
@@ -717,6 +786,9 @@ impl<M: Memory> Tcp<M> {
                 flags: RST | ACK,
                 tos,
                 hop_limit,
+                ts_present,
+                ts_val,
+                ts_ecr,
             },
         };
         let mut at = self.owed_start + self.owed_len;
@@ -788,9 +860,11 @@ impl<M: Memory> Tcp<M> {
                     } else {
                         (false, None)
                     };
-                    (ok_ts & !row.paws_rejects_fields(flags, ts), sum, ts)
+                    let opt_ok =
+                        matches!((ok_ts, row.paws_rejects_fields(flags, ts)), (true, false));
+                    (opt_ok, sum, ts)
                 } else {
-                    (true, 0, None)
+                    (matches!(row.agreed.stamps, Stamps::Off), 0, None)
                 };
                 if opt_ok {
                     let hdr_total = row.tx_base_sum
@@ -826,7 +900,8 @@ impl<M: Memory> Tcp<M> {
                                 row.send.max_window = offered;
                             }
                             row.update_window_scaled(row.recv.next, row.send.una, offered);
-                            if let Some((value, _)) = stamps
+                            if matches!(row.agreed.stamps, Stamps::On)
+                                && let Some((value, _)) = stamps
                                 && row.recv.next <= row.last_ack_sent
                                 && (seq::le32(row.ts_recent, value)
                                     || sub0(row.now, row.recv_cold.ts_recent_at)
@@ -866,7 +941,8 @@ impl<M: Memory> Tcp<M> {
                             }
                             row.advance_una(ack, stamps);
                             row.update_window_scaled(row.recv.next, ack, offered);
-                            if let Some((value, _)) = stamps
+                            if matches!(row.agreed.stamps, Stamps::On)
+                                && let Some((value, _)) = stamps
                                 && row.recv.next <= row.last_ack_sent
                                 && (seq::le32(row.ts_recent, value)
                                     || sub0(row.now, row.recv_cold.ts_recent_at)
@@ -912,6 +988,7 @@ impl<M: Memory> Tcp<M> {
     /// out-of-order, non-standard option, and unmatched segments.
     #[cold]
     #[inline(never)]
+    #[allow(clippy::too_many_lines)]
     fn take_general(
         &mut self,
         network: &Network,
@@ -921,13 +998,17 @@ impl<M: Memory> Tcp<M> {
         now: u64,
     ) -> Arrived {
         let now = self.step_clock(now);
-        let Ok(decoded) = segment::decode(network, bytes) else {
+        let Ok(decoded) = segment::decode_received(network, bytes) else {
             return Arrived::Dropped;
         };
         let seg = seg_of(&decoded, bytes.len());
         if syn_ignored(seg.flags, syns, network) {
             return Arrived::Ignored;
         }
+        let (seg_ts_present, seg_ts_ecr) = match seg.stamps {
+            Some((v, _)) => (true, v),
+            None => (false, 0),
+        };
         let source_port = decoded.fields.source_port;
         let destination_port = decoded.fields.destination_port;
         let Some(at) = self.find_for(network, source_port, destination_port) else {
@@ -935,26 +1016,46 @@ impl<M: Memory> Tcp<M> {
                 return Arrived::Untaken;
             }
             let ends = ends_of(network, source_port, destination_port);
-            self.owe(ends, arrive::reset_for(seg));
+            self.owe_with_ts(
+                ends,
+                arrive::reset_for(seg),
+                0,
+                None,
+                seg_ts_present,
+                0,
+                seg_ts_ecr,
+            );
             return Arrived::Closed;
         };
-        if (self.owed_len == self.owed.as_ref().len()) && self.row_would_owe_reset(at, &seg, now) {
-            return Arrived::Untaken;
-        }
         let at = if self.tick_row_for_take(at, now) {
             let Some(at2) = self.find_for(network, source_port, destination_port) else {
+                if self.owed_len == self.owed.as_ref().len() {
+                    return Arrived::Untaken;
+                }
                 let ends = ends_of(network, source_port, destination_port);
-                self.owe(ends, arrive::reset_for(seg));
+                self.owe_with_ts(
+                    ends,
+                    arrive::reset_for(seg),
+                    0,
+                    None,
+                    seg_ts_present,
+                    0,
+                    seg_ts_ecr,
+                );
                 return Arrived::Closed;
             };
             at2
         } else {
             at
         };
+        if (self.owed_len == self.owed.as_ref().len()) && self.row_would_owe_reset(at, &seg) {
+            return Arrived::Untaken;
+        }
         let (reply, reported, rst_tos, rst_hop) = match self.rows.row_mut(at) {
             Some(row) => {
                 let r = arrive_row_with(
                     row,
+                    &self.key,
                     &decoded,
                     seg,
                     bytes,
@@ -979,7 +1080,7 @@ impl<M: Memory> Tcp<M> {
         }
         if !matches!(reply, Reply::None) {
             let ends = ends_of(network, source_port, destination_port);
-            self.owe_with(ends, reply, rst_tos, rst_hop);
+            self.owe_with_ts(ends, reply, rst_tos, rst_hop, seg_ts_present, 0, seg_ts_ecr);
         }
         Arrived::Row(at)
     }
@@ -1025,18 +1126,12 @@ impl<M: Memory> Tcp<M> {
     /// continue taking segments.
     #[cold]
     #[inline(never)]
-    fn row_would_owe_reset(&self, at: usize, seg: &Seg, now: u64) -> bool {
+    fn row_would_owe_reset(&self, at: usize, seg: &Seg) -> bool {
         let Some(row) = self.rows.row(at) else {
             return false;
         };
         if has(seg.flags, RST) {
             return false;
-        }
-        let may_close_on_tick = row.time_wait_due(now)
-            | (reached(row.timers.retransmit, now) & (row.send.max > row.send.una))
-            | reached(row.user_timeout_at, now);
-        if may_close_on_tick {
-            return true;
         }
         match row.state {
             State::Closed => true,
@@ -1050,7 +1145,8 @@ impl<M: Memory> Tcp<M> {
             State::SynReceived => {
                 has(seg.flags, ACK) && {
                     let ack = lift_seq(row.send.una, seg.ack);
-                    !((row.send.una < ack) & (ack <= row.send.max))
+                    let low = sub0(row.send.una, row.send.max_window);
+                    (low <= ack) & (ack <= row.send.una)
                 }
             }
             _ => false,
@@ -1101,7 +1197,12 @@ impl<M: Memory> Tcp<M> {
                     return Some(len);
                 }
                 self.prepared = Prepared::Reset;
-                return Some(segment::FIXED_LEN);
+                let head_ts = self.owed.as_ref()[self.owed_start].ts_present;
+                return Some(if head_ts {
+                    segment::FIXED_LEN + 12
+                } else {
+                    segment::FIXED_LEN
+                });
             }
         }
         let count = self.rows.count();
@@ -1228,6 +1329,9 @@ impl<M: Memory> Tcp<M> {
             seq,
             tos,
             hop_limit,
+            ts_present,
+            ts_val,
+            ts_ecr,
         } = row.reset
         else {
             return None;
@@ -1236,9 +1340,22 @@ impl<M: Memory> Tcp<M> {
         if matches!(row.state, State::Closed) {
             row.owes = false;
         }
-        self.owe_with(ends, Reply::Reset(seq), tos, hop_limit);
+        self.owe_with_ts(
+            ends,
+            Reply::Reset(seq),
+            tos,
+            hop_limit,
+            ts_present,
+            ts_val,
+            ts_ecr,
+        );
         self.prepared = Prepared::Reset;
-        Some(segment::FIXED_LEN)
+        let head_ts = self.owed.as_ref()[self.owed_start].ts_present;
+        Some(if head_ts {
+            segment::FIXED_LEN + 12
+        } else {
+            segment::FIXED_LEN
+        })
     }
 
     /// Chooses the next segment and writes it into the start of `out`.
@@ -1370,11 +1487,21 @@ impl<M: Memory> Tcp<M> {
         owed
     }
 
-    /// Writes the first reset owed into `out`, twenty octets.
+    /// Writes the first reset owed into `out`, 20 octets (or 32 with `TSopt`).
     #[cold]
     #[inline(never)]
     fn write_reset(&mut self, out: &mut [u8]) {
         let owed = self.take_owed();
+        let mut options = Summary::absent();
+        let header_len = if owed.ts_present {
+            options.timestamps = Some(segment::Timestamps {
+                value: owed.ts_val,
+                echo: owed.ts_ecr,
+            });
+            segment::FIXED_LEN + 12
+        } else {
+            segment::FIXED_LEN
+        };
         let outgoing = Outgoing {
             source_port: owed.ends.local_port,
             destination_port: owed.ends.remote_port,
@@ -1383,9 +1510,9 @@ impl<M: Memory> Tcp<M> {
             flags: owed.flags,
             window: 0,
             urgent: 0,
-            options: Summary::absent(),
+            options,
         };
-        let _ = segment::write(&owed.ends.network, &outgoing, &[], segment::FIXED_LEN, out);
+        let _ = segment::write(&owed.ends.network, &outgoing, &[], header_len, out);
     }
 
     /// The earliest moment the host has work with no new input: now, when
@@ -1611,6 +1738,9 @@ impl<M: Memory> Tcp<M> {
             seq,
             tos,
             hop_limit,
+            ts_present,
+            ts_val,
+            ts_ecr,
         } = row.reset
         else {
             return;
@@ -1619,7 +1749,15 @@ impl<M: Memory> Tcp<M> {
         if matches!(row.state, State::Closed) {
             row.owes = false;
         }
-        self.owe_with(ends, Reply::Reset(seq), tos, hop_limit);
+        self.owe_with_ts(
+            ends,
+            Reply::Reset(seq),
+            tos,
+            hop_limit,
+            ts_present,
+            ts_val,
+            ts_ecr,
+        );
     }
 
     /// Opens the row at `at` actively to `ends` at `now`.
@@ -1637,14 +1775,18 @@ impl<M: Memory> Tcp<M> {
             return Err(CallError::ConnectionAlreadyExists);
         }
         let now = self.step_clock(now);
+        let ts_off = ts_offset(&self.key, &ends);
         let Some(row) = self.rows.row_mut(at) else {
             return Err(CallError::InsufficientResources);
         };
         match row.open_active(ends, now) {
-            Ok(()) => Ok(Name {
-                row: at,
-                generation: row.generation,
-            }),
+            Ok(()) => {
+                row.send_cold.ts_offset = ts_off;
+                Ok(Name {
+                    row: at,
+                    generation: row.generation,
+                })
+            }
             Err(e) => Err(e),
         }
     }
@@ -1755,14 +1897,18 @@ impl<M: Memory> Tcp<M> {
             return TcpHostAnswer::Refused(TcpError::InsufficientResources);
         }
         self.flush_row_reset(row);
+        let ts_off = ts_offset(&self.key, &ends);
         let Some(c) = self.rows.row_mut(row) else {
             return TcpHostAnswer::Refused(TcpError::InsufficientResources);
         };
         match c.open_active(ends, now) {
-            Ok(()) => TcpHostAnswer::Named(TcpName {
-                row,
-                generation: c.generation,
-            }),
+            Ok(()) => {
+                c.send_cold.ts_offset = ts_off;
+                TcpHostAnswer::Named(TcpName {
+                    row,
+                    generation: c.generation,
+                })
+            }
             Err(e) => TcpHostAnswer::Refused(tcp_error_of(e)),
         }
     }
@@ -1827,18 +1973,6 @@ impl<M: Memory> Tcp<M> {
         }
         if now > row.now {
             row.now = now;
-        }
-        let st = row.state;
-        if matches!(st, State::Closed) {
-            return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
-        }
-        // RFC 9293 §3.10.3: in CLOSING, LAST-ACK, TIME-WAIT (or CLOSE-WAIT
-        // after local CLOSE), RECEIVE returns "error: connection closing".
-        // Enforced only here so Conn::receive() keeps smoltcp/StreamOver
-        // half-close semantics intact.
-        let send_fin = row.send.fin;
-        if row.recv.fin & !matches!(send_fin, Fin::None) {
-            return TcpHostAnswer::Refused(TcpError::ConnectionClosing);
         }
         match row.receive() {
             Receive::Ready => {
@@ -2167,9 +2301,6 @@ const fn matches_peer_early<B, E>(
     if matches!(state, State::Closed) {
         return Match::No;
     }
-    if row.send.max == row.send.iss {
-        return Match::No;
-    }
     if (row.ends.local_port != destination_port) | (row.ends.remote_port != source_port) {
         return Match::No;
     }
@@ -2286,9 +2417,6 @@ const fn matches_row<B, E>(row: &Conn<B, E>, ends: &Ends) -> Match {
     if matches!(state, State::Closed) {
         return Match::No;
     }
-    if matches!(state, State::SynSent) && (row.send.max == row.send.iss) {
-        return Match::No;
-    }
     if same_ends(&row.ends, ends) {
         Match::Connection
     } else {
@@ -2340,6 +2468,7 @@ fn seat_syn_iss<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
         }
     }
     row.seat_iss(iss);
+    row.send_cold.ts_offset = ts_offset(key, &row.ends);
 }
 
 /// Plans the segment `row`, marked as owing one, owes at `now`, and builds
@@ -2380,6 +2509,10 @@ fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
         }
         if !allow {
             row.owes = false;
+            if reached(row.timers.persist, now) {
+                row.timers.persist = FAR;
+                row.timers.settle();
+            }
             return flags;
         }
     }
@@ -2404,6 +2537,7 @@ fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
 )]
 fn arrive_row_with<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
     row: &mut Conn<B, E>,
+    key: &[u8; 32],
     decoded: &segment::Decoded,
     seg: Seg,
     bytes: &[u8],
@@ -2421,12 +2555,12 @@ fn arrive_row_with<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>
     if reached(row.timers.wake, now) {
         row.tick(now);
     }
-    row.heard(now);
     match row.state {
         State::Listen => {
             let ends = ends_of(network, source_port, destination_port);
             listen(
                 row,
+                key,
                 decoded.options.mss,
                 decoded.options.window_scale,
                 decoded.options.sack_permitted,
@@ -2436,12 +2570,17 @@ fn arrive_row_with<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>
             )
         }
         State::SynSent => {
+            if row.syn_unsent() & !has(seg.flags, ACK) & !has(seg.flags, RST) & has(seg.flags, SYN)
+            {
+                seat_syn_iss(row, key, now);
+            }
             let shift = row.agreed.receive_shift;
             row.arrive_syn_sent(
                 decoded.options.mss,
                 decoded.options.window_scale,
                 decoded.options.sack_permitted,
                 seg,
+                bytes,
                 shift,
             )
         }
@@ -2465,8 +2604,10 @@ fn arrive_row_with<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>
 /// ACK answered with a reset, a SYN taken.
 #[cold]
 #[inline(never)]
+#[allow(clippy::too_many_arguments)]
 fn listen<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
     row: &mut Conn<B, E>,
+    key: &[u8; 32],
     mss: Option<u16>,
     window_scale: Option<u8>,
     sack_permitted: segment::Permitted,
@@ -2481,7 +2622,9 @@ fn listen<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
         return Reply::Reset(seg.ack);
     }
     if has(seg.flags, SYN) {
+        let ts_off = ts_offset(key, &ends);
         row.accept_syn(mss, window_scale, sack_permitted, seg, ends, now);
+        row.send_cold.ts_offset = ts_off;
     }
     Reply::None
 }

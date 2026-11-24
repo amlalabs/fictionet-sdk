@@ -388,13 +388,41 @@ noncomputable def tcpIsnOffset (key : Std.Array U8 32#usize)
     (Classical.choose h).val
   else 0
 
+/-- Domain-separated key for RFC 7323 §7.1 per-connection timestamp offsets,
+matching `layers/tcp/src/lib.rs::ts_offset` (`key[0] ^= 0x54; key[1] ^= 0x53`). -/
+noncomputable def tcpTsKey (key : Std.Array U8 32#usize) : Std.Array U8 32#usize := by
+  classical
+  exact if h0 : ∃ b0, key.index_usize 0#usize = ok b0 then
+    let b0 := Classical.choose h0
+    if h1 : ∃ k1, key.update 0#usize (b0 ^^^ 84#u8) = ok k1 then
+      let k1 := Classical.choose h1
+      if h2 : ∃ b1, k1.index_usize 1#usize = ok b1 then
+        let b1 := Classical.choose h2
+        if h3 : ∃ k2, k1.update 1#usize (b1 ^^^ 83#u8) = ok k2 then
+          Classical.choose h3
+        else key
+      else key
+    else key
+  else key
+
+/-- RFC 7323 §7.1 per-connection timestamp clock offset read directly from
+core's translated `endpoints.isn_hash` over `ChaCha20` with domain-separated
+key `tcpTsKey key`. -/
+noncomputable def tcpTsOffset (key : Std.Array U8 32#usize)
+    (net : Network) (lp rp : UInt16) : Nat :=
+  tcpIsnOffset (tcpTsKey key) net lp rp
+
 /-- `TcpProtoSpec.LocalConfig` determined purely from the TCP constructor's
-configuration (`receive_bytes`) and secret key (`key`). -/
+configuration (`receive_bytes`) and secret key (`key`).
+`mmsR := 1480` matches the 1500-byte IPv4 MTU minus 20-byte fixed IPv4 header
+(`1480 = 1460 + 20`, so IPv4 SYN MSS `1460` satisfies `v + 20 ≤ mmsR` and IPv6
+SYN MSS `1220` satisfies `v + 20 ≤ mmsR`, RFC 9293 §3.7.1). -/
 noncomputable def tcpLocalConfigOf (receiveBytes : Usize)
     (key : Std.Array U8 32#usize) : LocalConfig where
-  mmsR := 1460
+  mmsR := 1480
   rcvShiftWanted := tcpShiftFor receiveBytes.val
   clock := { ticks := id, offset := 0 }
+  tsOffset := tcpTsOffset key
   isnClock := fun t => 250 * t
   isnOffset := tcpIsnOffset key
   rfc5961Rst := true
@@ -404,6 +432,13 @@ noncomputable def tcpLocalConfigOf (receiveBytes : Usize)
   ackThrottle := true
   rfc6191 := true
   timestampsForNew := false
+
+/-- Named cryptographic assumption (RFC 6528 §3 / RFC 9293 §3.4.1 MUST-9):
+20-round ChaCha20 keyed ISN hash (`tcpIsnOffset`) is a PRF whose output on
+one connection 4-tuple does not determine its output on another. Stated as an
+explicit `Prop` alias (never an axiom). -/
+def ChaChaIsPrf (receiveBytes : Usize) : Prop :=
+  IsnPrfOk (tcpLocalConfigOf receiveBytes)
 
 /-- `TcpProtoSpec.EndpointConfig` matching RFC 9293 / RFC 6298 defaults of
 `layers/tcp`. -/

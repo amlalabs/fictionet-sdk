@@ -29,10 +29,10 @@ def IsStatusOrSetting : UserCall → Prop
 
 /-! ## Snoc helper lemmas on `List (Entry M)` -/
 
-theorem proj_snoc_user {M : Type} (tr : List (Entry M)) (t : Nat) (c : UserCall) :
+theorem proj_snoc_user {M : Type} (tr : List (Entry M)) (t : Nat) (c : UserCall) (hnc : c ≠ .close) :
     proj (tr ++ [Entry.user t c]) = proj tr := by
   unfold proj
-  simp [List.filterMap_append, Entry.event?]
+  cases c <;> first | exact absurd rfl hnc | simp [List.filterMap_append, Entry.event?]
 
 theorem getElem?_snoc_lt {α : Type} {xs : List α} {e : α} {i : Nat} (hi : i < xs.length) :
     (xs ++ [e])[i]? = xs[i]? :=
@@ -165,11 +165,11 @@ theorem endpointTraceUntimed_and_noPending_snoc_status_or_setting
     NoPendingEndpointObligations cfg a (tr ++ [Entry.user t c]) reopened := by
   let e : Entry M := .user t c
   let tr' : List (Entry M) := tr ++ [e]
-  have hproj' : proj tr' = proj tr := proj_snoc_user tr t c
   have hnot_open : (∀ l b r, c ≠ .openActive l b r) ∧ (∀ l, c ≠ .openPassive l) := by
     cases c <;> simp [IsStatusOrSetting] at hc <;> exact ⟨(fun _ _ _ h => nomatch h), (fun _ h => nomatch h)⟩
   have hnot_close : c ≠ .close := by cases c <;> simp [IsStatusOrSetting] at hc <;> exact fun h => nomatch h
   have hnot_abort : c ≠ .abort := by cases c <;> simp [IsStatusOrSetting] at hc <;> exact fun h => nomatch h
+  have hproj' : proj tr' = proj tr := proj_snoc_user tr t c hnot_close
   rcases htr with
     ⟨hShape, hTimes, hCfgV, hTsEq, hValidU,
      hRttClear, hRetxTim, hTimResend, hRttSamp, hRttPerRtt,
@@ -233,16 +233,19 @@ theorem endpointTraceUntimed_and_noPending_snoc_status_or_setting
     · intro k tk r hk
       have hklt := lt_of_getElem?_snoc_ne hk (by simp [e])
       rw [getElem?_snoc_lt hklt] at hk
-      obtain ⟨j, x, m, hjk, htrig, hnrtt, hacks, i, s, n, hij, hi, hss, hout, hr, honce⟩ := hRttSamp k tk r hk
+      obtain ⟨j, x, m, hjk, htrig, hnrtt, hacks, hdisj⟩ := hRttSamp k tk r hk
       refine ⟨j, x, m, hjk, by rwa [take_snoc_le tr e (by omega)],
         by rwa [take_snoc_le tr e (by omega)],
-        by rwa [take_snoc_le tr e (by omega)],
-        i, s, n, hij, by rwa [getElem?_snoc_lt (by omega)],
-        by rwa [take_snoc_le tr e (by omega)],
-        by rwa [take_snoc_le tr e (by omega)], hr, ?_⟩
-      rwa [take_snoc_le tr e (by omega)]
+        by rwa [take_snoc_le tr e (by omega)], ?_⟩
+      rcases hdisj with ⟨i, s, n, hij, hi, hss, hout, hr, honce⟩ | ⟨hts, i, s, n, hij, hi, hr, htsm⟩
+      · refine Or.inl ⟨i, s, n, hij, by rwa [getElem?_snoc_lt (by omega)],
+          by rwa [take_snoc_le tr e (by omega)],
+          by rwa [take_snoc_le tr e (by omega)], hr, ?_⟩
+        rwa [take_snoc_le tr e (by omega)]
+      · exact Or.inr ⟨by rwa [take_snoc_le tr e (by omega)], i, s, n, hij,
+          by rwa [getElem?_snoc_lt (by omega)], hr, htsm⟩
     -- RttPerRttOk
-    · intro i j s n x m hij _ hi hj hss honce hout
+    · intro i j s n x m hij _ hi hj hss honce hout _
       have hjlt := lt_of_getElem?_snoc_ne hj (by simp [e])
       have hilt : i < tr.length := by omega
       rw [getElem?_snoc_lt hilt] at hi
@@ -359,28 +362,28 @@ theorem endpointTraceUntimed_and_noPending_snoc_status_or_setting
     -- CwndBoundOk
     · exact forall_prefixes_snoc hCwndBnd trivial
     -- EceTimerOk
-    · refine ⟨fun i x m hi hact hece hmay cv hcv hcwnd j s n hij hj hnew => ?_,
-        fun i x m hi hact hece hmay cv hcv hcwnd k tk hik hk hmid => ?_⟩
+    · refine ⟨fun i x m hi hact hece hmay hred cv hcv hcwnd j s n hij hj hnew => ?_,
+        fun i x m hi hact hece hmay hred cv hcv hcwnd k tk hik hk hmid => ?_⟩
       · have hjlt := lt_of_getElem?_snoc_ne hj (by simp [e])
         have hilt : i < tr.length := by omega
         rw [getElem?_snoc_lt hilt] at hi
         rw [getElem?_snoc_lt hjlt] at hj
-        rw [take_snoc_le tr e (by omega)] at hmay hcv
+        rw [take_snoc_le tr e (by omega)] at hmay hred hcv
         rw [take_snoc_le tr e (by omega)] at hnew
         obtain ⟨k, tk, hik, hkj, hk, hle⟩ :=
-          hEceTim.1 i x m hi hact hece hmay cv hcv hcwnd j s n hij hj hnew
+          hEceTim.1 i x m hi hact hece hmay hred cv hcv hcwnd j s n hij hj hnew
         exact ⟨k, tk, hik, hkj, by rwa [getElem?_snoc_lt (by omega)],
           by rwa [rtoAtReaction_snoc_user cfg.rto a tr t c hilt]⟩
       · have hklt := lt_of_getElem?_snoc_ne hk (by simp [e])
         have hilt : i < tr.length := by omega
         rw [getElem?_snoc_lt hilt] at hi
         rw [getElem?_snoc_lt hklt] at hk
-        rw [take_snoc_le tr e (by omega)] at hmay hcv
+        rw [take_snoc_le tr e (by omega)] at hmay hred hcv
         have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
             (match e' with | .timerExpired _ => False | _ => True) :=
           fun j hij hjk e' hj => hmid j hij hjk e' (by rwa [getElem?_snoc_lt (by omega)])
         rw [rtoAtReaction_snoc_user cfg.rto a tr t c hilt]
-        exact hEceTim.2 i x m hi hact hece hmay cv hcv hcwnd k tk hik hk hmid'
+        exact hEceTim.2 i x m hi hact hece hmay hred cv hcv hcwnd k tk hik hk hmid'
     -- EcnResponseOk
     · intro i x m pc hi hact hece hest hmay hcv hred j s n hij hj hss hdata
       have hjlt := lt_of_getElem?_snoc_ne hj (by simp [e])
@@ -556,7 +559,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_status_or_setting
     · refine ⟨fun i ti y hi _ hep => ?_, fun i j s n x m ep hij hi hj hss hep hout => ?_,
         fun i x m hi hrep _ => ?_, fun i x m hi hrep k tk cv hrek hk hcub hmid pc hpc => ?_,
         fun i j s n x m hi hrep i' hii' hi'j hi' hss x' m' hj hout hmid => ?_,
-        fun i ti y hi _ => ?_⟩
+        fun i ti y hi _ => ?_, fun i s n ep r hi hss hep hr => ?_⟩
       · have hilt := lt_of_getElem?_snoc_ne hi (by simp [e])
         rw [getElem?_snoc_lt hilt] at hi
         rw [take_snoc_le tr e (by omega)] at hep ⊢
@@ -591,8 +594,19 @@ theorem endpointTraceUntimed_and_noPending_snoc_status_or_setting
         rw [take_snoc_le tr e (by omega)] at hcub hpc
         rw [reactionEnd_snoc_user tr t c hilt] at hrek
         have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
-            (match e' with | .lossDetected _ _ | .timerExpired _ => False | _ => True) :=
-          fun j hij hjk e' hj => hmid j hij hjk e' (by rwa [getElem?_snoc_lt (by omega)])
+            (match e' with
+             | .lossDetected _ _ | .timerExpired _ => False
+             | .congestion _ c' =>
+                 reactionEnd tr i ≤ j →
+                 ∀ pc', congestionNow (tr.take j) = some pc' → pc'.cwnd ≤ c'.cwnd
+             | _ => True) := by
+          intro j hij hjk e' hj
+          have hm := hmid j hij hjk e' (by rwa [getElem?_snoc_lt (by omega)])
+          cases e' with
+          | congestion _ c' =>
+            intro hrej pc' hpc'
+            exact hm (by rwa [reactionEnd_snoc_user tr t c hilt]) pc' (by rwa [take_snoc_le tr e (by omega)])
+          | _ => exact hm
         exact hLossRec.2.2.2.1 i x m hi hrep k tk cv hrek hk hcub hmid' pc hpc
       · have hjlt := lt_of_getElem?_snoc_ne hj (by simp [e])
         have hilt := lt_of_getElem?_snoc_ne hi (by simp [e])
@@ -611,8 +625,19 @@ theorem endpointTraceUntimed_and_noPending_snoc_status_or_setting
         simp only [tr', List.length_append, List.length_singleton]
         rw [range_filter_snoc (by simp; omega)]
         have hmid' : ∀ k, i < k → k ≤ reactionEnd tr j - 1 → ∀ e', tr[k]? = some e' →
-            (match e' with | .lossDetected _ _ | .timerExpired _ => False | _ => True) :=
-          fun k hik hkh e' hk => hmid k hik hkh e' (by rwa [getElem?_snoc_lt (by omega)])
+            (match e' with
+             | .lossDetected _ _ | .timerExpired _ => False
+             | .congestion _ c' =>
+                 reactionEnd tr i ≤ k →
+                 ∀ pc', congestionNow (tr.take k) = some pc' → pc'.cwnd ≤ c'.cwnd
+             | _ => True) := by
+          intro k hik hkh e' hk
+          have hm := hmid k hik hkh e' (by rwa [getElem?_snoc_lt (by omega)])
+          cases e' with
+          | congestion _ c' =>
+            intro hrek pc' hpc'
+            exact hm (by rwa [reactionEnd_snoc_user tr t c hilt]) pc' (by rwa [take_snoc_le tr e (by omega)])
+          | _ => exact hm
         refine le_trans (le_of_eq (congrArg List.sum ?_))
           (hLossRec.2.2.2.2.1 i j s n x m hi hrep i' hii' hi'j hi' hss x' m' hj hout hmid')
         apply List.map_congr_left
@@ -628,6 +653,17 @@ theorem endpointTraceUntimed_and_noPending_snoc_status_or_setting
         have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
         exact ⟨k, tk, cv, pc, hik, by rwa [reactionEnd_snoc_user tr t c hilt],
           by rwa [getElem?_snoc_lt hklt], hpc, h1, h2, h3, h4⟩
+      · have hilt := lt_of_getElem?_snoc_ne hi (by simp [e])
+        rw [getElem?_snoc_lt hilt] at hi
+        rw [take_snoc_le tr e (by omega)] at hss hep hr
+        simp only [tr', List.length_append, List.length_singleton]
+        rw [range_filter_snoc (by simp [e])]
+        refine le_trans (le_of_eq (congrArg List.length ?_))
+          (hLossRec.2.2.2.2.2.2 i s n ep r hi hss hep hr)
+        apply List.filter_congr
+        intro k hk
+        have hklt : k < tr.length := List.mem_range.mp hk
+        rw [getElem?_snoc_lt hklt, take_snoc_le tr (Entry.user t c) (by omega)]
     -- LocalAddressOk
     · intro i j x m hij hj
       have hjlt := lt_of_getElem?_snoc_ne hj (by simp [e])

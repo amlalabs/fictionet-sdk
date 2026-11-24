@@ -78,8 +78,20 @@ def Tcp.write_reset
     (Slice Std.U8))
   := do
   let (owed, self1) ← Tcp.take_owed memoryMemoryInst self
-  let s ← fictionet_proto_tcp.segment.Summary.absent
-  let s1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
+  let options ← fictionet_proto_tcp.segment.Summary.absent
+  let (options1, header_len) ←
+    if owed.ts_present
+    then
+      do
+      let header_len1 ← fictionet_proto_tcp.segment.FIXED_LEN + 12#usize
+      ok
+        ({
+           options
+             with
+             timestamps := (some { value := owed.ts_val, echo := owed.ts_ecr })
+         }, header_len1)
+    else ok (options, fictionet_proto_tcp.segment.FIXED_LEN)
+  let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
   let (_, out1) ←
     fictionet_proto_tcp.segment.write owed.ends.network
       {
@@ -90,8 +102,8 @@ def Tcp.write_reset
         flags := owed.flags,
         window := 0#u16,
         urgent := 0#u16,
-        options := s
-      } s1 fictionet_proto_tcp.segment.FIXED_LEN out
+        options := options1
+      } s header_len out
   ok (self1, out1)
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::write_chosen]:

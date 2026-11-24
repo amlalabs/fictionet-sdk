@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.Time
 public import FictionetInterfaceStreams.Groups.Called
 public import FictionetInterfaceStreams.Groups.tcp_TcpHopLimit
+public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.conn_Conn_set_timestamps
 public import FictionetLayerTcp.Groups.Name
 public import FictionetLayerTcp.Groups.output_Built
@@ -51,17 +52,36 @@ def
     ok (fictionet_interface_streams.Called.Gone
       user.CallError.ConnectionDoesNotExist, self2)
   | some row =>
-    let i ← if now1 > row.now
-              then ok now1
-              else ok row.now
-    let row1 ←
-      conn.Conn.apply_setting
-        memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-        memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-        memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-        memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-        { row with now := i } settings
-    let self2 := named_mut_back (some row1)
-    ok (fictionet_interface_streams.Called.Taken, self2)
+    let (s, b) ←
+      match row.state with
+      | conn.State.Closed => ok (conn.State.Closed, true)
+      | conn.State.Listen => ok (conn.State.Listen, false)
+      | conn.State.SynSent => ok (conn.State.SynSent, false)
+      | conn.State.SynReceived => ok (conn.State.SynReceived, false)
+      | conn.State.Established => ok (conn.State.Established, false)
+      | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
+      | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
+      | conn.State.CloseWait => ok (conn.State.CloseWait, false)
+      | conn.State.Closing => ok (conn.State.Closing, false)
+      | conn.State.LastAck => ok (conn.State.LastAck, false)
+      | conn.State.TimeWait => ok (conn.State.TimeWait, false)
+    if b
+    then
+      let self2 := named_mut_back (some { row with state := s })
+      ok (fictionet_interface_streams.Called.Refused
+        user.CallError.ConnectionDoesNotExist, self2)
+    else
+      let i ← if now1 > row.now
+                then ok now1
+                else ok row.now
+      let row1 ←
+        conn.Conn.apply_setting
+          memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+          memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+          memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+          memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+          { row with state := s, now := i } settings
+      let self2 := named_mut_back (some row1)
+      ok (fictionet_interface_streams.Called.Taken, self2)
 
 end fictionet_layer_tcp
