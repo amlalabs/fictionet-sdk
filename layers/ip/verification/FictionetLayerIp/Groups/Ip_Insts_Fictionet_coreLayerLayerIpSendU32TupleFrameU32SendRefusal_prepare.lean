@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.layer_Header
 public import FictionetInterfacePackets.Groups.Frame
 public import FictionetLayerIp.Groups.Cidr4
-public import FictionetLayerIp.Groups.icmp_Icmp_first
+public import FictionetLayerIp.Groups.icmp_Icmp_pop
 public import FictionetLayerIp.Groups.Host_set_now
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_Reassembly_recount_loop
@@ -82,7 +82,9 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
         else ok { self with host := h }
       else ok { self with host := h }
     else ok { self with host := h }
-  let o ← icmp.Icmp.front memoryMemoryInst self1.host.icmp
-  ok (o, self1)
+  let (_, i2) := self1.host.payload_max
+  let (o, i3) ←
+    icmp.Icmp.front_owed memoryMemoryInst self1.host.icmp self1.host.pmtu6 i2
+  ok (o, { self1 with host := { self1.host with icmp := i3 } })
 
 end fictionet_layer_ip

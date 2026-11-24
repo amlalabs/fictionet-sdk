@@ -340,9 +340,54 @@ fn icmp<'a, M: Memory>(
         return Arrival::Done;
     }
     match quoted(&h, at, fragments, d) {
-        Some(e) => Arrival::Up(e),
+        Some(e) => {
+            too_big(host, now, message, &d[at + 8..h.end]);
+            Arrival::Up(e)
+        }
         None => Arrival::Done,
     }
+}
+
+/// A Packet Too Big handed to the transport whose packet `invoking` it
+/// quotes lowers the PMTU of that packet's path (RFC 8201 section 4); the
+/// node's rule for a report below the minimum link MTU was applied before.
+const fn too_big<M: Memory>(host: &mut Host<M>, now: u64, message: icmp::Message, invoking: &[u8]) {
+    if let icmp::Message::V6PacketTooBig { mtu } = message
+        && let Some(f) = ipv6::fixed(invoking)
+    {
+        host.too_big6(now, f.destination, mtu);
+    }
+}
+
+/// The transports are done with the packet reassembly completed, `unit`:
+/// a Packet Too Big in it, handed up by [`held`], lowers the PMTU of the
+/// path of the packet it quotes, as one that came whole does.
+#[cold]
+#[inline(never)]
+pub fn released<M: Memory>(host: &mut Host<M>, unit: &[u8]) {
+    let Ok(h) = ipv6::decode::<ipv6::Receiver>(unit) else {
+        return;
+    };
+    let Tail::Upper { protocol, at } = h.tail else {
+        return;
+    };
+    if (protocol != ICMP6) | (h.end > u32::MAX as usize) {
+        return;
+    }
+    let Some(message) = message_of(&h, at, unit) else {
+        return;
+    };
+    let icmp::Message::V6PacketTooBig { mtu } = message else {
+        return;
+    };
+    if (mtu as usize) < MTU_MIN {
+        return;
+    }
+    let Some(_) = quoted(&h, at, true, unit) else {
+        return;
+    };
+    let now = host.now;
+    too_big(host, now, message, &unit[at + 8..h.end]);
 }
 
 /// Whether the IPv6 extension-header chain of `payload` (starting with
@@ -427,15 +472,17 @@ fn quoted<'a>(h: &V6, at: usize, fragments: bool, d: &'a [u8]) -> Option<Above<'
 /// the packet written into the next place of the ICMP queue and queued for
 /// the next hop to `ends.0`: the octets after the `ICMPv6` header, the runs
 /// of `data` one after another, then the `ICMPv6` header and its checksum,
-/// then the fixed header (RFC 4443 section 2.3; RFC 8200 section 3).
+/// then the fixed header (RFC 4443 section 2.3; RFC 8200 section 3). The
+/// runs fill at most `room` octets: an error fits the minimum link MTU
+/// (RFC 4443 section 2.4 (c)), an echo reply the PMTU of its path.
 fn send<M: Memory>(
     host: &mut Host<M>,
     ends: (u128, u128),
     message: icmp::Message,
     data: [&[u8]; 3],
+    room: usize,
 ) {
     let (to, from) = ends;
-    let room = MTU_MIN - HEADER - 8;
     if (data[0].len() > room)
         || (data[1].len() > room - data[0].len())
         || (data[2].len() > room - data[0].len() - data[1].len())
@@ -493,7 +540,17 @@ fn echo<M: Memory>(host: &mut Host<M>, h: &V6, at: usize, request: Echo, p: &[u8
     }
     let data = &p[at + 8..h.end];
     let reply = icmp::Message::V6EchoReply(request);
-    send(host, (h.source, h.destination), reply, [data, &[], &[]]);
+    // The whole reply on the reply's path (RFC 4443 section 4.2: "The data
+    // received in the ICMPv6 Echo Request message MUST be returned entirely
+    // and unmodified"; RFC 8201 section 5.4).
+    let room = (host.payload_max6(h.source) as usize).saturating_sub(8);
+    send(
+        host,
+        (h.source, h.destination),
+        reply,
+        [data, &[], &[]],
+        room,
+    );
 }
 
 /// A fragment `p` the codec read (RFC 8200 section 4.5), its Fragment
@@ -844,7 +901,13 @@ fn report<M: Memory>(
     let first = cut(invoking[0], room);
     let second = cut(invoking[1], room - first.len());
     let third = cut(invoking[2], room - first.len() - second.len());
-    send(host, (source, from), report.error, [first, second, third]);
+    send(
+        host,
+        (source, from),
+        report.error,
+        [first, second, third],
+        room,
+    );
 }
 
 /// As much of `run` as fits `room` octets.

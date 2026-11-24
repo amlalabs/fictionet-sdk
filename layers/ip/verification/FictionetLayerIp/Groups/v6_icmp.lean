@@ -12,14 +12,15 @@ public import FictionetProtoIp.Groups.ipv6_Receiver
 public import FictionetProtoIp.Groups.ipv6_Tail
 public import FictionetProtoIp.Groups.ipv6_extension
 public import FictionetLayerIp.Groups.Cidr4
-public import FictionetLayerIp.Groups.v6_MTU_MIN
 public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.Host_tick
+public import FictionetLayerIp.Groups.v6_MTU_MIN
 public import FictionetLayerIp.Groups.v6_ICMP6
 public import FictionetLayerIp.Groups.v6_multicast
 public import FictionetLayerIp.Groups.v6_has_fragment_header_loop
-public import FictionetLayerIp.Groups.v6_error_kind
+public import FictionetLayerIp.Groups.v6_too_big
 public import FictionetLayerIp.Groups.v6_message_of
+public import FictionetLayerIp.Groups.v6_error_kind
 public import FictionetLayerIp.Groups.v6_transport
 public import FictionetLayerIp.Groups.v6_echo
 @[expose] public section
@@ -77,7 +78,14 @@ def v6.icmp
             let o1 ← v6.quoted h «at» fragments d
             match o1 with
             | none => ok (fictionet_core.layer.Arrival.Done, host)
-            | some e => ok (fictionet_core.layer.Arrival.Up e, host)
+            | some e =>
+              let i ← «at» + 8#usize
+              let s ←
+                core.slice.index.Slice.index
+                  (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) d
+                  { start := i, «end» := h.end }
+              let host1 ← v6.too_big memoryMemoryInst host now message s
+              ok (fictionet_core.layer.Arrival.Up e, host1)
           else ok (fictionet_core.layer.Arrival.Done, host)
         | fictionet_proto_ip.icmp.Message.V4DestinationUnreachable _ _ =>
           let b ← v6.error_kind message
@@ -86,7 +94,14 @@ def v6.icmp
             let o1 ← v6.quoted h «at» fragments d
             match o1 with
             | none => ok (fictionet_core.layer.Arrival.Done, host)
-            | some e => ok (fictionet_core.layer.Arrival.Up e, host)
+            | some e =>
+              let i ← «at» + 8#usize
+              let s ←
+                core.slice.index.Slice.index
+                  (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) d
+                  { start := i, «end» := h.end }
+              let host1 ← v6.too_big memoryMemoryInst host now message s
+              ok (fictionet_core.layer.Arrival.Up e, host1)
           else ok (fictionet_core.layer.Arrival.Done, host)
         | fictionet_proto_ip.icmp.Message.V4SourceQuench =>
           let b ←
@@ -96,7 +111,16 @@ def v6.icmp
             let o1 ← v6.quoted h «at» fragments d
             match o1 with
             | none => ok (fictionet_core.layer.Arrival.Done, host)
-            | some e => ok (fictionet_core.layer.Arrival.Up e, host)
+            | some e =>
+              let i ← «at» + 8#usize
+              let s ←
+                core.slice.index.Slice.index
+                  (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) d
+                  { start := i, «end» := h.end }
+              let host1 ←
+                v6.too_big memoryMemoryInst host now
+                  fictionet_proto_ip.icmp.Message.V4SourceQuench s
+              ok (fictionet_core.layer.Arrival.Up e, host1)
           else ok (fictionet_core.layer.Arrival.Done, host)
         | fictionet_proto_ip.icmp.Message.V4Redirect _ _ =>
           let b ← v6.error_kind message
@@ -105,7 +129,14 @@ def v6.icmp
             let o1 ← v6.quoted h «at» fragments d
             match o1 with
             | none => ok (fictionet_core.layer.Arrival.Done, host)
-            | some e => ok (fictionet_core.layer.Arrival.Up e, host)
+            | some e =>
+              let i ← «at» + 8#usize
+              let s ←
+                core.slice.index.Slice.index
+                  (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) d
+                  { start := i, «end» := h.end }
+              let host1 ← v6.too_big memoryMemoryInst host now message s
+              ok (fictionet_core.layer.Arrival.Up e, host1)
           else ok (fictionet_core.layer.Arrival.Done, host)
         | fictionet_proto_ip.icmp.Message.V4EchoRequest _ =>
           let b ← v6.error_kind message
@@ -114,7 +145,14 @@ def v6.icmp
             let o1 ← v6.quoted h «at» fragments d
             match o1 with
             | none => ok (fictionet_core.layer.Arrival.Done, host)
-            | some e => ok (fictionet_core.layer.Arrival.Up e, host)
+            | some e =>
+              let i ← «at» + 8#usize
+              let s ←
+                core.slice.index.Slice.index
+                  (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) d
+                  { start := i, «end» := h.end }
+              let host1 ← v6.too_big memoryMemoryInst host now message s
+              ok (fictionet_core.layer.Arrival.Up e, host1)
           else ok (fictionet_core.layer.Arrival.Done, host)
         | fictionet_proto_ip.icmp.Message.V4TimeExceeded _ =>
           let b ← v6.error_kind message
@@ -123,7 +161,14 @@ def v6.icmp
             let o1 ← v6.quoted h «at» fragments d
             match o1 with
             | none => ok (fictionet_core.layer.Arrival.Done, host)
-            | some e => ok (fictionet_core.layer.Arrival.Up e, host)
+            | some e =>
+              let i ← «at» + 8#usize
+              let s ←
+                core.slice.index.Slice.index
+                  (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) d
+                  { start := i, «end» := h.end }
+              let host1 ← v6.too_big memoryMemoryInst host now message s
+              ok (fictionet_core.layer.Arrival.Up e, host1)
           else ok (fictionet_core.layer.Arrival.Done, host)
         | fictionet_proto_ip.icmp.Message.V4ParameterProblem _ _ =>
           let b ← v6.error_kind message
@@ -132,7 +177,14 @@ def v6.icmp
             let o1 ← v6.quoted h «at» fragments d
             match o1 with
             | none => ok (fictionet_core.layer.Arrival.Done, host)
-            | some e => ok (fictionet_core.layer.Arrival.Up e, host)
+            | some e =>
+              let i ← «at» + 8#usize
+              let s ←
+                core.slice.index.Slice.index
+                  (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) d
+                  { start := i, «end» := h.end }
+              let host1 ← v6.too_big memoryMemoryInst host now message s
+              ok (fictionet_core.layer.Arrival.Up e, host1)
           else ok (fictionet_core.layer.Arrival.Done, host)
         | fictionet_proto_ip.icmp.Message.V4TimestampRequest _ =>
           let b ← v6.error_kind message
@@ -141,7 +193,14 @@ def v6.icmp
             let o1 ← v6.quoted h «at» fragments d
             match o1 with
             | none => ok (fictionet_core.layer.Arrival.Done, host)
-            | some e => ok (fictionet_core.layer.Arrival.Up e, host)
+            | some e =>
+              let i ← «at» + 8#usize
+              let s ←
+                core.slice.index.Slice.index
+                  (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) d
+                  { start := i, «end» := h.end }
+              let host1 ← v6.too_big memoryMemoryInst host now message s
+              ok (fictionet_core.layer.Arrival.Up e, host1)
           else ok (fictionet_core.layer.Arrival.Done, host)
         | fictionet_proto_ip.icmp.Message.V4TimestampReply _ =>
           let b ← v6.error_kind message
@@ -150,7 +209,14 @@ def v6.icmp
             let o1 ← v6.quoted h «at» fragments d
             match o1 with
             | none => ok (fictionet_core.layer.Arrival.Done, host)
-            | some e => ok (fictionet_core.layer.Arrival.Up e, host)
+            | some e =>
+              let i ← «at» + 8#usize
+              let s ←
+                core.slice.index.Slice.index
+                  (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) d
+                  { start := i, «end» := h.end }
+              let host1 ← v6.too_big memoryMemoryInst host now message s
+              ok (fictionet_core.layer.Arrival.Up e, host1)
           else ok (fictionet_core.layer.Arrival.Done, host)
         | fictionet_proto_ip.icmp.Message.V4InformationRequest _ =>
           let b ← v6.error_kind message
@@ -159,7 +225,14 @@ def v6.icmp
             let o1 ← v6.quoted h «at» fragments d
             match o1 with
             | none => ok (fictionet_core.layer.Arrival.Done, host)
-            | some e => ok (fictionet_core.layer.Arrival.Up e, host)
+            | some e =>
+              let i ← «at» + 8#usize
+              let s ←
+                core.slice.index.Slice.index
+                  (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) d
+                  { start := i, «end» := h.end }
+              let host1 ← v6.too_big memoryMemoryInst host now message s
+              ok (fictionet_core.layer.Arrival.Up e, host1)
           else ok (fictionet_core.layer.Arrival.Done, host)
         | fictionet_proto_ip.icmp.Message.V4InformationReply _ =>
           let b ← v6.error_kind message
@@ -168,7 +241,14 @@ def v6.icmp
             let o1 ← v6.quoted h «at» fragments d
             match o1 with
             | none => ok (fictionet_core.layer.Arrival.Done, host)
-            | some e => ok (fictionet_core.layer.Arrival.Up e, host)
+            | some e =>
+              let i ← «at» + 8#usize
+              let s ←
+                core.slice.index.Slice.index
+                  (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) d
+                  { start := i, «end» := h.end }
+              let host1 ← v6.too_big memoryMemoryInst host now message s
+              ok (fictionet_core.layer.Arrival.Up e, host1)
           else ok (fictionet_core.layer.Arrival.Done, host)
         | fictionet_proto_ip.icmp.Message.V6DestinationUnreachable _ =>
           let b ← v6.error_kind message
@@ -177,7 +257,14 @@ def v6.icmp
             let o1 ← v6.quoted h «at» fragments d
             match o1 with
             | none => ok (fictionet_core.layer.Arrival.Done, host)
-            | some e => ok (fictionet_core.layer.Arrival.Up e, host)
+            | some e =>
+              let i ← «at» + 8#usize
+              let s ←
+                core.slice.index.Slice.index
+                  (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) d
+                  { start := i, «end» := h.end }
+              let host1 ← v6.too_big memoryMemoryInst host now message s
+              ok (fictionet_core.layer.Arrival.Up e, host1)
           else ok (fictionet_core.layer.Arrival.Done, host)
         | fictionet_proto_ip.icmp.Message.V6PacketTooBig mtu =>
           let b ← v6.error_kind message
@@ -190,7 +277,14 @@ def v6.icmp
               let o1 ← v6.quoted h «at» fragments d
               match o1 with
               | none => ok (fictionet_core.layer.Arrival.Done, host)
-              | some e => ok (fictionet_core.layer.Arrival.Up e, host)
+              | some e =>
+                let i1 ← «at» + 8#usize
+                let s ←
+                  core.slice.index.Slice.index
+                    (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) d
+                    { start := i1, «end» := h.end }
+                let host1 ← v6.too_big memoryMemoryInst host now message s
+                ok (fictionet_core.layer.Arrival.Up e, host1)
           else ok (fictionet_core.layer.Arrival.Done, host)
         | fictionet_proto_ip.icmp.Message.V6TimeExceeded _ =>
           let b ← v6.error_kind message
@@ -199,7 +293,14 @@ def v6.icmp
             let o1 ← v6.quoted h «at» fragments d
             match o1 with
             | none => ok (fictionet_core.layer.Arrival.Done, host)
-            | some e => ok (fictionet_core.layer.Arrival.Up e, host)
+            | some e =>
+              let i ← «at» + 8#usize
+              let s ←
+                core.slice.index.Slice.index
+                  (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) d
+                  { start := i, «end» := h.end }
+              let host1 ← v6.too_big memoryMemoryInst host now message s
+              ok (fictionet_core.layer.Arrival.Up e, host1)
           else ok (fictionet_core.layer.Arrival.Done, host)
         | fictionet_proto_ip.icmp.Message.V6ParameterProblem _ _ =>
           let b ← v6.error_kind message
@@ -208,7 +309,14 @@ def v6.icmp
             let o1 ← v6.quoted h «at» fragments d
             match o1 with
             | none => ok (fictionet_core.layer.Arrival.Done, host)
-            | some e => ok (fictionet_core.layer.Arrival.Up e, host)
+            | some e =>
+              let i ← «at» + 8#usize
+              let s ←
+                core.slice.index.Slice.index
+                  (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) d
+                  { start := i, «end» := h.end }
+              let host1 ← v6.too_big memoryMemoryInst host now message s
+              ok (fictionet_core.layer.Arrival.Up e, host1)
           else ok (fictionet_core.layer.Arrival.Done, host)
         | fictionet_proto_ip.icmp.Message.V6EchoRequest request =>
           let b ← v6.multicast h.destination
@@ -224,7 +332,14 @@ def v6.icmp
             let o1 ← v6.quoted h «at» fragments d
             match o1 with
             | none => ok (fictionet_core.layer.Arrival.Done, host)
-            | some e => ok (fictionet_core.layer.Arrival.Up e, host)
+            | some e =>
+              let i ← «at» + 8#usize
+              let s ←
+                core.slice.index.Slice.index
+                  (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) d
+                  { start := i, «end» := h.end }
+              let host1 ← v6.too_big memoryMemoryInst host now message s
+              ok (fictionet_core.layer.Arrival.Up e, host1)
           else ok (fictionet_core.layer.Arrival.Done, host)
         | fictionet_proto_ip.icmp.Message.V4Unknown _ _ =>
           let b ← v6.error_kind message
@@ -233,7 +348,14 @@ def v6.icmp
             let o1 ← v6.quoted h «at» fragments d
             match o1 with
             | none => ok (fictionet_core.layer.Arrival.Done, host)
-            | some e => ok (fictionet_core.layer.Arrival.Up e, host)
+            | some e =>
+              let i ← «at» + 8#usize
+              let s ←
+                core.slice.index.Slice.index
+                  (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) d
+                  { start := i, «end» := h.end }
+              let host1 ← v6.too_big memoryMemoryInst host now message s
+              ok (fictionet_core.layer.Arrival.Up e, host1)
           else ok (fictionet_core.layer.Arrival.Done, host)
         | fictionet_proto_ip.icmp.Message.V6Unknown _ _ =>
           let b ← v6.error_kind message
@@ -242,7 +364,14 @@ def v6.icmp
             let o1 ← v6.quoted h «at» fragments d
             match o1 with
             | none => ok (fictionet_core.layer.Arrival.Done, host)
-            | some e => ok (fictionet_core.layer.Arrival.Up e, host)
+            | some e =>
+              let i ← «at» + 8#usize
+              let s ←
+                core.slice.index.Slice.index
+                  (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) d
+                  { start := i, «end» := h.end }
+              let host1 ← v6.too_big memoryMemoryInst host now message s
+              ok (fictionet_core.layer.Arrival.Up e, host1)
           else ok (fictionet_core.layer.Arrival.Done, host)
     | fictionet_proto_ip.ipv6.Tail.Ipsec _ _ =>
       ok (fictionet_core.layer.Arrival.Done, host)
