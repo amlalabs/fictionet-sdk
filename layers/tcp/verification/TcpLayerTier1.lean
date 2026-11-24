@@ -164,6 +164,9 @@ private theorem has_rst (f : U8) : arrive.has f arrive.RST = ok (TcpProtoSpec.Fl
 private theorem has_syn (f : U8) : arrive.has f arrive.SYN = ok (TcpProtoSpec.Flags.ofNat f.val).syn :=
   has_bit f _ 1 (by simp [arrive.SYN])
 
+private theorem has_fin (f : U8) : arrive.has f arrive.FIN = ok (TcpProtoSpec.Flags.ofNat f.val).fin :=
+  has_bit f _ 0 (by simp [arrive.FIN])
+
 private theorem has_ack (f : U8) : arrive.has f arrive.ACK = ok (TcpProtoSpec.Flags.ofNat f.val).ack :=
   has_bit f _ 4 (by simp [arrive.ACK])
 
@@ -328,7 +331,7 @@ theorem r1_r2_thresholds_rfc {B E : Type}
       c'.sacked.len = 0#usize) ∧
     (zwpAnswered → c'.state = c.state) ∧
     ((¬ (r2.val < seq.FAR.val ∧ r2.val ≤ elapsed ∧ ¬ zwpAnswered) ∧
-      c.retrans.r1_advised = false ∧ c.retrans.r1_ms.val ≤ elapsed) →
+      c.retrans.r1_advised = false ∧ c.retrans.r1_ms.val ≤ elapsed ∧ ¬ zwpAnswered) →
       c'.retrans.r1_advised = true ∧
       c'.retrans.negative_advice_owed = true ∧
       (c.reports.enabled = .On → c'.reports.r1 = true ∧ c'.reports.pending = true)) ∧
@@ -407,12 +410,13 @@ theorem r1_r2_thresholds_rfc {B E : Type}
     obtain ⟨i1, _, h⟩ := bind_ok_inv h
     obtain ⟨t1, _, h⟩ := bind_ok_inv h
     obtain ⟨i2, _, h⟩ := bind_ok_inv h
+    obtain ⟨i3, _, h⟩ := bind_ok_inv h
     simp only [lift, bind_ok] at h
     have hc' := ok_inj h
     subst hc'
     refine ⟨fun hp => False.elim (hnot_p (by rw [hr2_def, hsyn_def]; exact hp)),
       fun _ => rfl, ?_, ⟨hdef.1, hdef.2.2⟩⟩
-    rintro ⟨_, hnot_adv, hel_r1⟩
+    rintro ⟨_, hnot_adv, hel_r1, hnot_zwp⟩
     have hge_r1 : el ≥ c.retrans.r1_ms := by
       show c.retrans.r1_ms.val ≤ el.val
       omega
@@ -434,7 +438,15 @@ theorem r1_r2_thresholds_rfc {B E : Type}
         exact ⟨hb1, hb2, fun _ => by simp [hrep]⟩
     · rename_i hno_r1
       exfalso; apply hno_r1
-      simp [hnot_adv, hge_r1]
+      rw [Bool.and_eq_true, Bool.and_eq_true, hnot_adv, decide_eq_true (by decide),
+        decide_eq_true hge_r1, decide_eq_true_eq]
+      refine ⟨⟨rfl, rfl⟩, fun hz => hnot_zwp ?_⟩
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hz
+      refine ⟨hz.1.1, hb_iff.mp hz.1.2, ?_⟩
+      rw [← hsyn_def]
+      cases syn
+      · rfl
+      · exact False.elim (hz.2 rfl)
 
 /-! ## Gap 2: Karn's algorithm for non-Timestamp RTT sampling -/
 
@@ -564,7 +576,7 @@ theorem ip_fields_rfc {B E : Type} {Message : Type}
     (hop_limit = some 0#u8 → accepted = false ∧ c_hl = c) ∧
     ((hop_limit = none ∨ ∃ v, hop_limit = some v ∧ v ≠ 0#u8) →
       accepted = true ∧ c_hl.hop_limit = hop_limit) ∧
-    (c_tos.tos = tos) ∧
+    (c_tos.tos = (tos &&& 252#u8)) ∧
     (ip.tos = tos ∧ ip.hop_limit = hop_limit ∧
       ip.protocol = 6#u8 ∧ ip.protocol.val = TcpProtoSpec.protocolTcp.toNat ∧
       ip.dont_fragment = true) ∧
@@ -594,7 +606,8 @@ theorem ip_fields_rfc {B E : Type} {Message : Type}
       have hp := Prod.mk.inj (ok_inj h_hl)
       exact ⟨hp.1.symm, by rw [← hp.2]⟩
   · unfold conn.Conn.set_tos at h_tos
-    obtain ⟨mask, hmask⟩ := refresh_cold_mask_eq iR iM eR eM { c with tos := tos }
+    simp only [lift, bind_ok] at h_tos
+    obtain ⟨mask, hmask⟩ := refresh_cold_mask_eq iR iM eR eM { c with tos := tos &&& 252#u8 }
     rw [hmask] at h_tos
     rw [← ok_inj h_tos]
   · unfold send_of_with at h_send
@@ -1560,61 +1573,98 @@ theorem owe_challenge_ack_rfc {B E : Type}
 
 /-- RFC 6191 §2 and RFC 9293 §3.6.1 (MAY-2 / SHLD-4, `TimeWaitReuseOk`):
 `arrive.Conn.can_reopen_time_wait` returns `true` iff the connection is in
-`State.TimeWait`, the arriving segment is a pure `SYN` (`SYN ∧ ¬ACK ∧ ¬RST`),
-and either:
-- Timestamps are `On`, the segment carries `TSval`, and `lt32 ts_recent TSval`
-  or `(TSval = ts_recent ∧ lt32 (wire recv.next) seg.seq)`; or
-- Timestamps are `Off` and `lt32 (wire recv.next) seg.seq`. -/
+`State.TimeWait`, `send.max < LIMIT - 2^33`, the arriving segment is a pure
+`SYN` (`SYN ∧ ¬ACK ∧ ¬RST ∧ ¬FIN`), `lt32 (wire recv.next - 1) seg.seq`
+(RFC 6191 §2 `SEG.SEQ > peerFinSeq`, sound under `timestampsForNew = false`),
+and when timestamps are `On`, the segment carries `TSval` with
+`lt32 ts_recent TSval ∨ TSval = ts_recent`. -/
 theorem can_reopen_time_wait_rfc {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (seg : arrive.Seg) :
     arrive.Conn.can_reopen_time_wait iR iM eR eM c seg =
       ok ((match c.state with | .TimeWait => true | _ => false) &&
+          decide (c.send.max.val < seq.LIMIT.val - 8589934592) &&
           ((TcpProtoSpec.Flags.ofNat seg.flags.val).syn &&
             !(TcpProtoSpec.Flags.ofNat seg.flags.val).ack &&
-            !(TcpProtoSpec.Flags.ofNat seg.flags.val).rst) &&
+            !(TcpProtoSpec.Flags.ofNat seg.flags.val).rst &&
+            !(TcpProtoSpec.Flags.ofNat seg.flags.val).fin) &&
+          let seqGt := TcpProtoSpec.lt32
+            (UInt32.ofNat (c.recv.next.val % 4294967296) - 1)
+            (UInt32.ofNat seg.seq.val)
           match c.agreed.stamps with
           | .On =>
             match seg.stamps with
             | none => false
             | some (tsval, _) =>
-              TcpProtoSpec.lt32 (UInt32.ofNat c.ts_recent.val) (UInt32.ofNat tsval.val) ||
-              (decide (tsval = c.ts_recent) &&
-                TcpProtoSpec.lt32 (UInt32.ofNat (c.recv.next.val % 4294967296))
-                  (UInt32.ofNat seg.seq.val))
-          | .Off =>
-            TcpProtoSpec.lt32 (UInt32.ofNat (c.recv.next.val % 4294967296))
-              (UInt32.ofNat seg.seq.val)) := by
+              seqGt &&
+                (TcpProtoSpec.lt32 (UInt32.ofNat c.ts_recent.val) (UInt32.ofNat tsval.val) ||
+                  decide (tsval = c.ts_recent))
+          | .Off => seqGt) := by
   unfold arrive.Conn.can_reopen_time_wait
   cases c.state with
   | TimeWait =>
-    simp only [bind_ok, ↓reduceIte, Bool.true_and]
-    rw [has_syn, bind_ok, has_ack, bind_ok, has_rst, bind_ok]
-    cases hsyn : (TcpProtoSpec.Flags.ofNat seg.flags.val).syn <;>
-      cases hack : (TcpProtoSpec.Flags.ofNat seg.flags.val).ack <;>
-      cases hrst : (TcpProtoSpec.Flags.ofNat seg.flags.val).rst
-    all_goals simp only [Bool.not_true, Bool.not_false, Bool.or_true, Bool.or_false,
-      Bool.true_and, Bool.false_and, Bool.and_false, Bool.false_eq_true,
-      not_true_eq_false, not_false_eq_true, decide_true, decide_false, ↓reduceIte]
-    -- Only remaining goal: syn = true, ack = false, rst = false
-    obtain ⟨w, hw, hwv⟩ := wire_eq c.recv.next
-    cases c.agreed.stamps
-    · simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
-      rw [hw, bind_ok, lt32_eq, hwv]
-    · simp only [bind_ok, ↓reduceIte]
-      cases seg.stamps with
-      | none => rfl
-      | some p =>
-        rcases p with ⟨tsval, _⟩
-        simp only [uncurry_apply_pair]
-        rw [lt32_eq, bind_ok]
-        cases hlt : TcpProtoSpec.lt32 (UInt32.ofNat c.ts_recent.val) (UInt32.ofNat tsval.val)
-        · simp only [Bool.false_eq_true, ↓reduceIte, Bool.false_or]
-          rw [hw, bind_ok, lt32_eq, bind_ok, hwv]
-          cases (decide (tsval = c.ts_recent) &&
-            TcpProtoSpec.lt32 (UInt32.ofNat (c.recv.next.val % 4294967296))
-              (UInt32.ofNat seg.seq.val)) <;> rfl
-        · simp
+    have hsh : (1#u64 <<< 33#i32 : Result U64) = ok 8589934592#u64 := by
+      have e64 : UScalar.size UScalarTy.U64 = 18446744073709551616 := by
+        rw [UScalar.size_def]; decide
+      obtain ⟨z, hz, hzv, -⟩ :=
+        ok_of_spec (UScalar.ShiftLeft_IScalar_spec 1#u64 33#i32 (UScalar.size .U64) (by decide) (by decide) rfl)
+      have hzval : z.val = 8589934592 := by
+        rw [hzv, e64]; decide
+      rw [hz]; exact congrArg ok (UScalar.eq_of_val_eq hzval)
+    have hlim : (seq.LIMIT - 8589934592#u64 : Result U64) = ok 4611686009837453312#u64 := by
+      obtain ⟨z, hz, hzv⟩ := ok_of_spec (UScalar.sub_spec (x := seq.LIMIT) (y := 8589934592#u64) (by unfold seq.LIMIT; decide))
+      have hzval : z.val = 4611686009837453312 := by
+        rw [hzv.1]; unfold seq.LIMIT; decide
+      rw [hz]; exact congrArg ok (UScalar.eq_of_val_eq hzval)
+    simp only [bind_ok, ↓reduceIte, Bool.true_and, hsh, hlim]
+    by_cases hge : c.send.max ≥ 4611686009837453312#u64
+    · have hltf : decide (c.send.max.val < seq.LIMIT.val - 8589934592) = false := by
+        have hgev : 4611686009837453312 ≤ c.send.max.val := hge
+        have : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+        simp; omega
+      simp [hge, hltf]
+    · have hltt : decide (c.send.max.val < seq.LIMIT.val - 8589934592) = true := by
+        have hltv : ¬ (4611686009837453312 ≤ c.send.max.val) := hge
+        have : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+        simp; omega
+      simp only [hge, hltt, Bool.true_and, ↓reduceIte]
+      rw [has_syn, bind_ok, has_ack, bind_ok, has_rst, bind_ok, has_fin, bind_ok]
+      cases hsyn : (TcpProtoSpec.Flags.ofNat seg.flags.val).syn <;>
+        cases hack : (TcpProtoSpec.Flags.ofNat seg.flags.val).ack <;>
+        cases hrst : (TcpProtoSpec.Flags.ofNat seg.flags.val).rst <;>
+        cases hfin : (TcpProtoSpec.Flags.ofNat seg.flags.val).fin
+      all_goals simp only [Bool.not_true, Bool.not_false, Bool.or_true, Bool.or_false,
+        Bool.true_and, Bool.false_and, Bool.and_false, Bool.false_eq_true,
+        not_true_eq_false, not_false_eq_true, decide_true, decide_false, ↓reduceIte]
+      -- Only remaining goal: syn = true, ack = false, rst = false, fin = false
+      obtain ⟨w, hw, hwv⟩ := wire_eq c.recv.next
+      have hw1 : UInt32.ofNat (core.num.U32.wrapping_sub w 1#u32).val =
+          UInt32.ofNat (c.recv.next.val % 4294967296) - 1 := by
+        have h32 : UScalar.size UScalarTy.U32 = 4294967296 := by
+          rw [UScalar.size_def, UScalarTy.U32_numBits_eq]; rfl
+        have hdv : (core.num.U32.wrapping_sub w 1#u32).val = (w.val + 4294967295) % 4294967296 := by
+          rw [core.num.U32.wrapping_sub_val_eq, h32]
+          have h1 : (1#u32).val = 1 := rfl
+          rw [h1]
+        have hwlt : w.val < 4294967296 := by scalar_tac
+        have hsub : (UInt32.ofNat (core.num.U32.wrapping_sub w 1#u32).val).toNat =
+            (UInt32.ofNat (c.recv.next.val % 4294967296) - 1).toNat := by
+          have hsz : UInt32.size = 4294967296 := rfl
+          rw [UInt32.toNat_ofNat_of_lt' (by rw [hdv, hsz]; omega), hdv,
+            UInt32.toNat_sub, ← hwv, UInt32.toNat_ofNat_of_lt' (by rw [hsz]; exact hwlt)]
+          change (w.val + 4294967295) % 4294967296 = (2 ^ 32 - 1 + w.val) % 2 ^ 32
+          omega
+        exact UInt32.eq_of_toBitVec_eq (BitVec.eq_of_toNat_eq hsub)
+      rw [hw, bind_ok, lift, bind_ok, lt32_eq, hw1, bind_ok]
+      cases c.agreed.stamps
+      · simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
+      · simp only [bind_ok, ↓reduceIte]
+        cases seg.stamps with
+        | none => rfl
+        | some p =>
+          rcases p with ⟨tsval, _⟩
+          simp only [uncurry_apply_pair]
+          rw [lt32_eq, bind_ok]
   | _ => simp
 
 /-- RFC 9293 §3.6.1 MAY-2 condition (2) (`TcpProtoSpec.ReopenOk`): a `RST` in
@@ -1654,6 +1704,8 @@ theorem restore_time_wait_reset_rfc {B E : Type}
       c_rst.reopen.from_tw = false ∧
       c_rst.reopen.saved = conn.TimeWaitSaved.NONE := by
     unfold arrive.Conn.restore_time_wait at h_rst
+    obtain ⟨_, _, h_rst⟩ := bind_ok_inv h_rst
+    obtain ⟨_, _, h_rst⟩ := bind_ok_inv h_rst
     obtain ⟨w, hw⟩ := timers_settle_eq { conn.Timers.NONE with time_wait := c.reopen.saved.time_wait_at }
     rw [hw, bind_ok] at h_rst
     simp only [ring.Ring.clear, assemble.Runs.clear, bind_ok] at h_rst
@@ -1846,21 +1898,23 @@ theorem challenge_ack_and_tw_reopen_rfc {B E : Type}
         c_chal.ack_owed = c.ack_owed ∧ c_chal.challenge.count.val = effCount)) ∧
     (arrive.Conn.can_reopen_time_wait iR iM eR eM c seg =
       ok ((match c.state with | .TimeWait => true | _ => false) &&
+          decide (c.send.max.val < seq.LIMIT.val - 8589934592) &&
           ((TcpProtoSpec.Flags.ofNat seg.flags.val).syn &&
             !(TcpProtoSpec.Flags.ofNat seg.flags.val).ack &&
-            !(TcpProtoSpec.Flags.ofNat seg.flags.val).rst) &&
+            !(TcpProtoSpec.Flags.ofNat seg.flags.val).rst &&
+            !(TcpProtoSpec.Flags.ofNat seg.flags.val).fin) &&
+          let seqGt := TcpProtoSpec.lt32
+            (UInt32.ofNat (c.recv.next.val % 4294967296) - 1)
+            (UInt32.ofNat seg.seq.val)
           match c.agreed.stamps with
           | .On =>
             match seg.stamps with
             | none => false
             | some (tsval, _) =>
-              TcpProtoSpec.lt32 (UInt32.ofNat c.ts_recent.val) (UInt32.ofNat tsval.val) ||
-              (decide (tsval = c.ts_recent) &&
-                TcpProtoSpec.lt32 (UInt32.ofNat (c.recv.next.val % 4294967296))
-                  (UInt32.ofNat seg.seq.val))
-          | .Off =>
-            TcpProtoSpec.lt32 (UInt32.ofNat (c.recv.next.val % 4294967296))
-              (UInt32.ofNat seg.seq.val))) ∧
+              seqGt &&
+                (TcpProtoSpec.lt32 (UInt32.ofNat c.ts_recent.val) (UInt32.ofNat tsval.val) ||
+                  decide (tsval = c.ts_recent))
+          | .Off => seqGt)) ∧
     ((c.state = .SynReceived → c.reopen.from_tw = true → c.reopen.saved.active = true →
       c_res = c_rst ∧
       c_res.state = .TimeWait ∧
@@ -1956,7 +2010,7 @@ theorem timestamps_toggle_and_negotiation_rfc {B E : Type}
     obtain ⟨peer, hpeer, hagree⟩ := bind_ok_inv hagree
     obtain ⟨⟨i, i1, s⟩, -, hagree⟩ := bind_ok_inv hagree
     simp only [uncurry_apply_pair] at hagree
-    obtain ⟨⟨i2, s1, kr, opts⟩, hst_res, hagree⟩ := bind_ok_inv hagree
+    obtain ⟨⟨i2, s1, kr, rc, opts⟩, hst_res, hagree⟩ := bind_ok_inv hagree
     simp only [uncurry_apply_pair] at hagree
     obtain ⟨b, -, hagree⟩ := bind_ok_inv hagree
     obtain ⟨s2, -, hagree⟩ := bind_ok_inv hagree
@@ -2002,7 +2056,7 @@ theorem timestamps_toggle_and_negotiation_rfc {B E : Type}
     · intro hoff
       rw [hoff] at hst_res
       simp only [Bool.false_eq_true, ↓reduceIte] at hst_res
-      obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (ok_inj hst_res)
+      obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (ok_inj hst_res)
       refine ⟨rfl, rfl, ?_⟩
       simp only [hi4v, hi3v, hpeer_val, hnet_vals.1, hnet_vals.2]
       cases mss <;> simp
@@ -2011,10 +2065,10 @@ theorem timestamps_toggle_and_negotiation_rfc {B E : Type}
       simp only [↓reduceIte] at hst_res
       refine ⟨fun hst => ?_, fun tv te hst => ?_⟩
       · rw [hst] at hst_res
-        obtain ⟨-, rfl, -, -⟩ := Prod.mk.inj (ok_inj hst_res)
+        obtain ⟨-, rfl, -, -, -⟩ := Prod.mk.inj (ok_inj hst_res)
         rfl
       · rw [hst] at hst_res
-        obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (ok_inj hst_res)
+        obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (ok_inj hst_res)
         have h12 : arrive.TIMESTAMPS_LEN.val = 12 := by simp [arrive.TIMESTAMPS_LEN]
         refine ⟨rfl, rfl, rfl, ?_⟩
         simp only [hi4v, hi3v, hpeer_val, hnet_vals.1, hnet_vals.2, h12]

@@ -13,10 +13,10 @@ public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.seq_CYCLE
 public import FictionetLayerTcp.Groups.conn_Conn_refresh_cold_mask
 public import FictionetLayerTcp.Groups.arrive_Conn_note_urgent
+public import FictionetLayerTcp.Groups.seq_LIMIT
 public import FictionetLayerTcp.Groups.ring_Ring_room
 public import FictionetLayerTcp.Groups.conn_Conn_receive_window
-public import FictionetLayerTcp.Groups.conn_TimeWaitSaved_NONE
-public import FictionetLayerTcp.Groups.seq_LIMIT
+public import FictionetLayerTcp.Groups.conn_DEFAULT_R2_MS
 public import FictionetLayerTcp.Groups.ring_wrap
 public import FictionetLayerTcp.Groups.conn_Conn_set_ack
 public import FictionetLayerTcp.Groups.conn_MSL_MS
@@ -39,6 +39,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::write_uncovered]: loop 0:
@@ -285,13 +288,26 @@ def arrive.Conn.take_text
               coreconvertAsMutBSliceU8Inst self2.recv.buffer count
           let i6 ← lift (UScalar.cast .U64 count)
           let i7 ← self2.recv.next + i6
-          let self3 ←
-            arrive.Conn.join_early_held coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst
-              { self2 with recv := { self2.recv with next := i7, buffer := r }
-              }
-          ok (self3, count)
+          let b ← arrive.has seg.flags arrive.FIN
+          let c ←
+            if (b && (count = offered)) && (i7 < self2.recv.edge)
+            then
+              ok
+                {
+                  self2
+                    with
+                    recv := { self2.recv with next := i7, buffer := r }
+                }
+            else
+              arrive.Conn.join_early_held coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst
+                {
+                  self2
+                    with
+                    recv := { self2.recv with next := i7, buffer := r }
+                }
+          ok (c, count)
       let self2 ←
         arrive.Conn.text_taken coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -341,14 +357,33 @@ def arrive.Conn.arrive_text
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst self1 seg bytes position
       ok (self3, whole1)
-    else ok (self1, true)
+    else
+      if takes_text
+      then
+        do
+        let (b1, b2) ←
+          if position = self1.recv.next
+          then ok (self1.ack_owed, true)
+          else
+            do
+            let b3 ← arrive.has seg.flags arrive.FIN
+            let b4 ←
+              if b3 && (position > self1.recv.next)
+              then ok true
+              else ok self1.ack_owed
+            ok (b4, false)
+        ok ({ self1 with ack_owed := b1 }, b2)
+      else ok (self1, true)
   let b1 ← arrive.has seg.flags arrive.FIN
   let self3 ←
     if b1 && whole
     then
-      arrive.Conn.arrive_fin coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst self2
+      if self2.recv.fin || (self2.recv.next < self2.recv.edge)
+      then
+        arrive.Conn.arrive_fin coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self2
+      else ok { self2 with ack_owed := true }
     else ok self2
   if self3.recv.next >= seq.LIMIT
   then

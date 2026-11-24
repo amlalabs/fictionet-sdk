@@ -19,6 +19,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::CloseReport]
     Source: 'layers/tcp/src/conn.rs'
@@ -28,6 +31,7 @@ inductive conn.CloseReport where
 | None : conn.CloseReport
 | Normal : conn.CloseReport
 | Aborted : conn.CloseReport
+| UserTimeout : conn.CloseReport
 | Closing : conn.CloseReport
 
 /-- [fictionet_layer_tcp::conn::Reports]

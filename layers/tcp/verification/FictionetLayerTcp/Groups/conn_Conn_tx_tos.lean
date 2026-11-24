@@ -22,6 +22,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Conn<B, E>}::tx_tos]:
     Source: 'layers/tcp/src/conn.rs'
@@ -47,6 +50,6 @@ def conn.Conn.tx_tos
     then let i2 ← lift (self.tos &&& 252#u8)
          ok (i2 ||| 2#u8)
     else ok (self.tos &&& 252#u8)
-  else ok self.tos
+  else ok (self.tos &&& 252#u8)
 
 end fictionet_layer_tcp
