@@ -109,6 +109,7 @@ theorem rmi_now {l l' : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {in
   snd_sync := h.snd_sync
   rcv_sync := h.rcv_sync
   agreed_sync := h.agreed_sync
+  our_syns_ws := h.our_syns_ws
   ts_sync := h.ts_sync
   settings_sync := h.settings_sync
   sent_before := h.sent_before
