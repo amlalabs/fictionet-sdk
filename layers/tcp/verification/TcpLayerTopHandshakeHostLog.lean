@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeUserTrace
+import RfcFormTcpHost
 
 /-! # Pure `RfcFormTcpHost` host-log stepping & alpha-renaming lemmas
 

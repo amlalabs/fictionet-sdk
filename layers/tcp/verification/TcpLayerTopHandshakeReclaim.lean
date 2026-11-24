@@ -242,16 +242,9 @@ theorem validFinishedTrace_snoc_closed_abort {Secret : Type}
   have hvt : ValidTrace cfgOf secret net tolPpm a (p ++ [.closed t .abort]) := by
     refine ⟨?_, hMms1, hMms2, ?_, hPl1, hPl2, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · unfold ConnectionPortsOk at hPorts ⊢
-      have hfm : (p ++ [Event.closed t .abort]).filterMap (fun e => match e with
-          | Event.sent t => some (t.seg.header.srcPort, t.seg.header.dstPort)
-          | Event.received r => some (r.seg.header.dstPort, r.seg.header.srcPort)
-          | _ => none) =
-        p.filterMap (fun e => match e with
-          | Event.sent t => some (t.seg.header.srcPort, t.seg.header.dstPort)
-          | Event.received r => some (r.seg.header.dstPort, r.seg.header.srcPort)
-          | _ => none) := by
-        rw [List.filterMap_append]; simp
-      rw [hfm]; exact hPorts
+      dsimp only at hPorts ⊢
+      rw [List.filterMap_append]
+      simpa using hPorts
     · intro cap hc; rw [sndState_snoc_closed]; exact hCap cap hc
     · exact timesOk_snoc p (.closed t .abort) hTimes ht
     · intro hany

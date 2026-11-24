@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeHostLog
+import TcpLayerTopHandshakeTrace
 import RfcFormTcpCalls
 
 /-! # Pure `HostCalls.form` `OnTime` & `Agreed`-independence lemmas
@@ -40,8 +41,25 @@ def swapCallsEv {M : Type} (a b : Nat) : CallsEv M → CallsEv M
   | .listenOwe t nm arr r bs => .listenOwe t (swapId a b nm) arr r bs
   | .connRstOwe t nm p x m tx more => .connRstOwe t (swapId a b nm) p x m tx more
   | .abortOwe t nm p tx more => .abortOwe t (swapId a b nm) p tx more
+  | .flushAbort t nm => .flushAbort t (swapId a b nm)
+  | .unsentSeg nm p tx more why => .unsentSeg (swapId a b nm) p tx more why
+  | .deferred t nm => .deferred t (swapId a b nm)
+  | .queueReport nm t r => .queueReport (swapId a b nm) t r
+  | .pullReport t nm r => .pullReport t (swapId a b nm) r
   | .localSetting t nm => .localSetting t (swapId a b nm)
   | e => e
+
+def swapOwedState (a b : Nat) (st : OwedState) : OwedState :=
+  { replies := st.replies, aborts := st.aborts.map (fun p => (swapId a b p.1, p.2)) }
+
+def swapReports (a b : Nat) (prs : List (Nat × Report)) : List (Nat × Report) :=
+  prs.map (fun p => (swapId a b p.1, p.2))
+
+theorem swapId_beq_iff (a b x y : Nat) : (swapId a b x == swapId a b y) = (x == y) := by
+  by_cases hxy : x = y
+  · subst hxy; simp
+  · have hne : swapId a b x ≠ swapId a b y := fun h => hxy (swapId_inj a b h)
+    simp [hxy, hne]
 
 theorem toHostLog_map_swapCallsEv {M : Type} (a b : Nat) (l : List (CallsEv M)) :
     toHostLog (l.map (swapCallsEv a b)) = (toHostLog l).map (swapHostEv a b) := by
@@ -57,20 +75,161 @@ theorem noDeferredReply_swapHostEv {M : Type} (a b : Nat) (e : HostEv M) :
   | listen _ _ _ r => cases r <;> rfl
   | _ => rfl
 
-theorem owedStep_swapCallsEv {M : Type} (a b : Nat) (q : List QueuedReply) (e : CallsEv M) :
-    HostCalls.owedStep q (swapCallsEv a b e) = HostCalls.owedStep q e := by
-  cases e <;> simp [swapCallsEv, HostCalls.owedStep, noDeferredReply_swapHostEv]
+private theorem find_map_swapId (a b nm : Nat) (ab : List (Nat × QueuedReply)) :
+    (ab.map (fun p => (swapId a b p.1, p.2))).find? (fun p => p.1 == swapId a b nm) =
+      (ab.find? (fun p => p.1 == nm)).map (fun p => (swapId a b p.1, p.2)) := by
+  induction ab with
+  | nil => rfl
+  | cons p rest ih =>
+    simp only [List.map_cons, List.find?_cons, swapId_beq_iff]
+    cases p.1 == nm <;> simp [ih]
 
-theorem owedFrom_map_swapCallsEv {M : Type} (a b : Nat) (q : List QueuedReply)
+private theorem eraseFirstAbort_map_swapId (a b nm : Nat) (ab : List (Nat × QueuedReply)) :
+    eraseFirstAbort (swapId a b nm) (ab.map (fun p => (swapId a b p.1, p.2))) =
+      (eraseFirstAbort nm ab).map (fun p => (swapId a b p.1, p.2)) := by
+  induction ab with
+  | nil => rfl
+  | cons p rest ih =>
+    simp only [List.map_cons, eraseFirstAbort, swapId_beq_iff]
+    cases p.1 == nm <;> simp [ih]
+
+theorem owedStep_swapCallsEv {M : Type} (a b : Nat) (st : OwedState) (e : CallsEv M) :
+    HostCalls.owedStep (swapOwedState a b st) (swapCallsEv a b e) =
+      (HostCalls.owedStep st e).map (swapOwedState a b) := by
+  cases e with
+  | host he =>
+    simp only [swapCallsEv, HostCalls.owedStep, noDeferredReply_swapHostEv]
+    cases noDeferredReply he <;> rfl
+  | flushAbort t nm =>
+    simp only [swapCallsEv, swapOwedState, HostCalls.owedStep, find_map_swapId, eraseFirstAbort_map_swapId]
+    cases h : st.aborts.find? (fun p => p.1 == nm) with
+    | none => rfl
+    | some p => simp [swapOwedState]
+  | sendReply t arr r bs =>
+    simp only [swapCallsEv, swapOwedState, HostCalls.owedStep]
+    cases st.replies with
+    | nil => rfl
+    | cons x rest =>
+      cases x with
+      | reply a' r' bs' => split <;> simp [swapOwedState]
+      | conn _ _ _ _ => rfl
+  | unsentReply t arr r bs why =>
+    simp only [swapCallsEv, swapOwedState, HostCalls.owedStep]
+    cases st.replies with
+    | nil => rfl
+    | cons x rest =>
+      cases x with
+      | reply a' r' bs' => split <;> simp [swapOwedState]
+      | conn _ _ _ _ => rfl
+  | sendConnReply t src dst tx more =>
+    simp only [swapCallsEv, swapOwedState, HostCalls.owedStep]
+    cases st.replies with
+    | nil => rfl
+    | cons x rest =>
+      cases x with
+      | reply _ _ _ => rfl
+      | conn _ _ _ _ => split <;> simp [swapOwedState]
+  | unsentConnReply t src dst tx more why =>
+    simp only [swapCallsEv, swapOwedState, HostCalls.owedStep]
+    cases st.replies with
+    | nil => rfl
+    | cons x rest =>
+      cases x with
+      | reply _ _ _ => rfl
+      | conn _ _ _ _ => split <;> simp [swapOwedState]
+  | _ => simp [swapCallsEv, swapOwedState, HostCalls.owedStep]
+
+theorem owedFrom_map_swapCallsEv {M : Type} (a b : Nat) (st : OwedState)
     (l : List (CallsEv M)) :
-    owedFrom q (l.map (swapCallsEv a b)) = owedFrom q l := by
-  induction l generalizing q with
+    owedFrom (swapOwedState a b st) (l.map (swapCallsEv a b)) =
+      (owedFrom st l).map (swapOwedState a b) := by
+  induction l generalizing st with
   | nil => rfl
   | cons e rest ih =>
     simp only [List.map_cons, owedFrom, owedStep_swapCallsEv]
-    cases HostCalls.owedStep q e with
+    cases HostCalls.owedStep st e with
     | none => rfl
-    | some q' => exact ih q'
+    | some st' => exact ih st'
+
+private theorem upsertReport_go_swap (a b nm : Nat) (r : Report) (prs : List (Nat × Report)) :
+    upsertReport.go (swapId a b nm) r (swapReports a b prs) =
+      let res := upsertReport.go nm r prs
+      (res.1, swapReports a b res.2) := by
+  induction prs with
+  | nil => rfl
+  | cons p rest ih =>
+    rcases p with ⟨n, r'⟩
+    simp only [swapReports, List.map_cons, upsertReport.go, swapId_beq_iff]
+    cases h : ((n == nm) && sameReportSlot r' r) with
+    | true => simp [swapReports]
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      have ih' := ih
+      simp only [swapReports] at ih'
+      rw [ih']; rfl
+
+theorem upsertReport_swap (a b nm : Nat) (r : Report) (prs : List (Nat × Report)) :
+    upsertReport (swapReports a b prs) (swapId a b nm) r =
+      swapReports a b (upsertReport prs nm r) := by
+  unfold upsertReport
+  rw [upsertReport_go_swap]
+  dsimp only
+  cases (upsertReport.go nm r prs).1 with
+  | true => rfl
+  | false => simp [swapReports]
+
+theorem removeReport_swap (a b nm : Nat) (r : Report) (prs : List (Nat × Report)) :
+    removeReport (swapId a b nm) r (swapReports a b prs) =
+      (removeReport nm r prs).map (swapReports a b) := by
+  induction prs with
+  | nil => rfl
+  | cons p rest ih =>
+    rcases p with ⟨n, r'⟩
+    simp only [swapReports, List.map_cons, removeReport, swapId_beq_iff]
+    cases h : ((n == nm) && (r' == r)) with
+    | true => simp [swapReports]
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      have ih' := ih
+      simp only [swapReports] at ih'
+      rw [ih']
+      cases removeReport nm r rest <;> simp [swapReports]
+
+theorem reportsStep_swapCallsEv {M : Type} (a b : Nat) (prs : List (Nat × Report)) (e : CallsEv M) :
+    HostCalls.reportsStep (swapReports a b prs) (swapCallsEv a b e) =
+      (HostCalls.reportsStep prs e).map (swapReports a b) := by
+  cases e with
+  | queueReport nm t r => simp [swapCallsEv, HostCalls.reportsStep, upsertReport_swap]
+  | pullReport t nm r => simp [swapCallsEv, HostCalls.reportsStep, removeReport_swap]
+  | _ => rfl
+
+theorem pendingReportsFrom_map_swapCallsEv {M : Type} (a b : Nat) (prs : List (Nat × Report))
+    (l : List (CallsEv M)) :
+    pendingReportsFrom (swapReports a b prs) (l.map (swapCallsEv a b)) =
+      (pendingReportsFrom prs l).map (swapReports a b) := by
+  induction l generalizing prs with
+  | nil => rfl
+  | cons e rest ih =>
+    simp only [List.map_cons, pendingReportsFrom, reportsStep_swapCallsEv]
+    cases HostCalls.reportsStep prs e with
+    | none => rfl
+    | some prs' => exact ih prs'
+
+theorem ackDeferredBelow_map_swapCallsEv {M : Type} (a b : Nat) (l : List (CallsEv M))
+    (nm : Nat) (rx : Rx) :
+    AckDeferredBelow (l.map (swapCallsEv a b)) (swapId a b nm) rx ↔ AckDeferredBelow l nm rx := by
+  constructor
+  · rintro ⟨t_def, hmem, h1, h2⟩
+    obtain ⟨e, he, heq⟩ := List.mem_map.mp hmem
+    cases e with
+    | deferred td n =>
+      simp only [swapCallsEv, CallsEv.deferred.injEq] at heq
+      obtain ⟨rfl, hn⟩ := heq
+      obtain rfl := swapId_inj a b hn
+      exact ⟨td, he, h1, h2⟩
+    | _ => simp [swapCallsEv] at heq
+  · rintro ⟨t_def, hmem, h1, h2⟩
+    exact ⟨t_def, List.mem_map.mpr ⟨.deferred t_def nm, hmem, rfl⟩, h1, h2⟩
 
 theorem swapCallsEv_time {M : Type} (a b : Nat) (e : CallsEv M) :
     (swapCallsEv a b e).time = e.time := by
@@ -126,13 +285,14 @@ theorem swapCallsEv_own {Secret M : Type}
     simp only [HostCalls.form, CallsEv.below, CallsEv.above, List.map_eq_nil_iff] at hb ha
     exact ⟨by simp [HostCalls.form, swapCallsEv, CallsEv.below, swapHostEv_below_nil a b hb],
            by simp [HostCalls.form, swapCallsEv, CallsEv.above, swapHostEv_above_nil a b ha]⟩
-  | sendReply _ _ _ _ => exact ⟨rfl, rfl⟩
-  | sendConnReply _ _ _ _ _ => exact ⟨rfl, rfl⟩
+  | flushAbort _ _ | sendReply _ _ _ _ | sendConnReply _ _ _ _ _
+  | deferred _ _ | queueReport _ _ _ | pullReport _ _ _ => exact ⟨rfl, rfl⟩
   | closedOwe _ _ _ _ => cases hb
   | listenOwe _ _ _ _ _ => cases hb
   | connRstOwe _ _ _ _ _ _ _ => cases hb
   | unsentReply _ _ _ _ _ => cases hb
   | unsentConnReply _ _ _ _ _ _ => cases hb
+  | unsentSeg _ _ _ _ _ => cases hb
   | unmatchedIcmp _ _ => cases hb
   | unmatchedPath _ _ _ _ _ => cases hb
   | abortOwe _ _ _ _ _ => cases ha
@@ -186,12 +346,12 @@ theorem fresh_name_of_list (a : Nat) (xs : List Nat) : ∃ b : Nat, b ≠ a ∧ 
 
 /-! ## Properties of `Own` call-layer tails -/
 
-theorem mem_toHostLog_of_own_form {Secret M : Type}
+theorem own_hostEv_of_own_tail {Secret M : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {tail : List (CallsEv M)}
     (hown : ∀ e ∈ tail, (HostCalls.form M cfgOf secret tolPpm cfg).Own e)
     {b : HostEv M} (hb : b ∈ toHostLog tail) :
-    CallsEv.host b ∈ tail := by
+    b.below = [] ∧ b.above = [] := by
   induction tail with
   | nil => simp [toHostLog] at hb
   | cons e rest ih =>
@@ -202,31 +362,28 @@ theorem mem_toHostLog_of_own_form {Secret M : Type}
     | host he' =>
       simp only [toHostLog, List.mem_cons] at hb
       rcases hb with rfl | hr
-      · exact List.mem_cons_self
-      · exact List.mem_cons_of_mem _ (ih hrest_own hr)
-    | sendReply _ _ _ _ => exact List.mem_cons_of_mem _ (ih hrest_own hb)
-    | sendConnReply _ _ _ _ _ => exact List.mem_cons_of_mem _ (ih hrest_own hb)
+      · obtain ⟨h1, h2⟩ := he_own
+        exact ⟨by simpa [HostCalls.form, CallsEv.below] using h1,
+               by simpa [HostCalls.form, CallsEv.above] using h2⟩
+      · exact ih hrest_own hr
+    | queueReport nm tr r =>
+      simp only [toHostLog, List.mem_cons] at hb
+      rcases hb with rfl | hr
+      · exact ⟨rfl, rfl⟩
+      · exact ih hrest_own hr
+    | flushAbort _ _ | sendReply _ _ _ _ | sendConnReply _ _ _ _ _
+    | deferred _ _ | pullReport _ _ _ => exact ih hrest_own hb
     | closedOwe _ _ _ _ => cases he_own.1
     | listenOwe _ _ _ _ _ => cases he_own.1
     | connRstOwe _ _ _ _ _ _ _ => cases he_own.1
     | unsentReply _ _ _ _ _ => cases he_own.1
     | unsentConnReply _ _ _ _ _ _ => cases he_own.1
+    | unsentSeg _ _ _ _ _ => cases he_own.1
     | unmatchedIcmp _ _ => cases he_own.1
     | unmatchedPath _ _ _ _ _ => cases he_own.1
     | abortOwe _ _ _ _ _ => cases he_own.2
     | hostRefused _ _ _ => cases he_own.2
     | localSetting _ _ => cases he_own.2
-
-theorem own_hostEv_of_own_tail {Secret M : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
-    {tail : List (CallsEv M)}
-    (hown : ∀ e ∈ tail, (HostCalls.form M cfgOf secret tolPpm cfg).Own e)
-    {b : HostEv M} (hb : b ∈ toHostLog tail) :
-    b.below = [] ∧ b.above = [] := by
-  have hm := mem_toHostLog_of_own_form hown hb
-  obtain ⟨h1, h2⟩ := hown (.host b) hm
-  exact ⟨by simpa [HostCalls.form, CallsEv.below] using h1,
-         by simpa [HostCalls.form, CallsEv.above] using h2⟩
 
 theorem evOk_of_own_hostEv {M : Type} (cs : Nat → List (Inc M)) (pre : List (HostEv M))
     {e : HostEv M} (hb : e.below = []) (ha : e.above = []) :
@@ -606,7 +763,7 @@ theorem hostReads_insert_closed_fresh_conn {Secret M : Type}
         Bool.false_eq_true, ↓reduceIte, beq_self_eq_true]
       cases aw with
       | none => rfl
-      | some w => dsimp only; split <;> rfl
+      | some w => by_cases hl : listens ([] : List (Ev M)) = true <;> simp [hl]
     | succ m1 =>
       cases m1 with
       | zero =>
@@ -615,7 +772,7 @@ theorem hostReads_insert_closed_fresh_conn {Secret M : Type}
           Bool.false_eq_true, ↓reduceIte, beq_self_eq_true]
         cases aw with
         | none => rfl
-        | some w => dsimp only; split <;> rfl
+        | some w => by_cases hl : listens [x.ev] = true <;> simp [hl]
       | succ m2 =>
         cases m2 with
         | zero =>
@@ -629,7 +786,7 @@ theorem hostReads_insert_closed_fresh_conn {Secret M : Type}
             Bool.false_eq_true, ↓reduceIte, beq_self_eq_true]
           cases aw with
           | none => rfl
-          | some w => dsimp only; split <;> rfl
+          | some w => by_cases hl : listens [x.ev, .entry (.reclaimed t)] = true <;> simp [hl]
         | succ m3 =>
           have hend : ended (proj (entries [x.ev, .entry (.reclaimed t), .entry (.wire (.closed t .abort))])) = true := by
             have h1 : entries [x.ev, .entry (.reclaimed t), .entry (.wire (.closed t .abort))] =

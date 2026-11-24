@@ -87,27 +87,30 @@ theorem errored_original_header_spec (e : fictionet_interface_datagrams.Errored 
     (UScalar.cast .Usize e.upper)
   exact ⟨orig, horig⟩
 
-/-- `ArriveObl` for any `Up.Upward (.Error _ e)` where `Tcp.report` leaves `s`
-unchanged (short quote, invalid quoted IP header, or no matching connection). -/
+/-- `ArriveObl` for any `Up.Upward (.Error _ e)` where `Tcp.report` leaves
+`{ s with clock := eff }` unchanged (short quote, invalid quoted IP header, or no matching connection). -/
 theorem arrive_icmp_unmatched {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
     (hRel : TcpTopRel mem laws config key s l h)
-    (hrep : Tcp.report mem s e = ok s) :
+    (hrep : ∀ eff : U64, Tcp.report mem { s with clock := eff } e = ok { s with clock := eff }) :
     ArriveObl mem laws config key s l h now (.Upward (.Error p e)) := by
+  obtain ⟨eff, hclk, heff, -, -⟩ := step_clock_spec mem s now
+  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   let t := (tcpHostForm config.receive_bytes key).clock l now
   let ev : CallsEv Msg := .unmatchedIcmp t (tcpErroredOf e)
-  have harr : (tcpTakes mem).arrive s now (.Upward (.Error p e)) = ok (.Done, s) := by
+  have harr : (tcpTakes mem).arrive s now (.Upward (.Error p e)) = ok (.Done, s1) := by
     simp only [tcpTakes,
       Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive,
-      hrep, bind_ok]
-  obtain ⟨hRel', hAt, hOT⟩ := step_noop_event (xs := [.below (.Upward (.Error p e))]) now ev hRel rfl rfl (fun _ => rfl)
+      hclk, bind_ok, uncurry_apply_pair]
+    rw [hrep eff, bind_ok]
+  obtain ⟨hRel', hAt, hOT⟩ := step_noop_event (xs := [.below (.Upward (.Error p e))]) now eff ev hRel heff rfl rfl (fun _ => rfl) (fun _ => rfl)
     (by simp [ev, CallsEv.below, tookBelow, tcpReading])
     (by simp [ev, CallsEv.above, tookAbove])
     (by simp [ev, CallsEv.up, ups])
     (by simp [ev, CallsEv.down, downs])
-  exact ⟨.Done, s, harr, trivial, Or.inl ⟨[ev], hRel', hAt, hOT, (fun h => by cases h), (fun _ h => by cases h)⟩⟩
+  exact ⟨.Done, s1, harr, trivial, Or.inl ⟨[ev], hRel', hAt, hOT, (fun h => by cases h), (fun _ h => by cases h)⟩⟩
 
 /-! ## `CallObl` discharges for all refusal branches of `OpenActive` -/
 
@@ -119,11 +122,17 @@ theorem call_open_active_refused_invalid_remote {M Bf Rn Rw Ow : Type} {mem : me
     (hRel : TcpTopRel mem laws config key s l h)
     (hnet : network_of la ra = ok none) :
     CallObl mem laws config key s l h now (.OpenActive row la lp ra rp, data, out) := by
+  obtain ⟨eff, hclk, heff, -, -⟩ := step_clock_spec mem s now
+  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data, out) =
-      ok ((.Refused .InvalidRemote, out), s) :=
-    tcpHostApi_call_eq (by simp only [Tcp.host_call, Tcp.host_open_active, hnet, bind_ok, uncurry_apply_pair])
-  exact call_refused_of_rowsEquiv now (.OpenActive row la lp ra rp) data out .InvalidRemote
-    .invalidRemote hRel hcall (tcpRowsEquiv_refl mem s) trivial
+      ok ((.Refused .InvalidRemote, out), s1) :=
+    tcpHostApi_call_eq (by
+      unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+      have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
+      rw [hs1]
+      simp only [Tcp.host_open_active, hnet, bind_ok, uncurry_apply_pair])
+  exact call_refused_of_rowsEquiv now eff (.OpenActive row la lp ra rp) data out .InvalidRemote
+    .invalidRemote hRel heff hcall (tcpRowsEquiv_refl mem s1) trivial
 
 theorem call_open_active_refused_no_slot {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -135,13 +144,19 @@ theorem call_open_active_refused_no_slot {M Bf Rn Rw Ow : Type} {mem : memory.Me
     (hnet : network_of la ra = ok (some net))
     (hnone : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows row = ok none) :
     CallObl mem laws config key s l h now (.OpenActive row la lp ra rp, data, out) := by
+  obtain ⟨eff, hclk, heff, -, -⟩ := step_clock_spec mem s now
+  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+  have hrows : s1.rows = s.rows := rfl
   have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data, out) =
-      ok ((.Refused .InsufficientResources, out), s) :=
+      ok ((.Refused .InsufficientResources, out), s1) :=
     tcpHostApi_call_eq (by
-      simp only [Tcp.host_call, Tcp.host_open_active, hnet, hnone, bind_ok, uncurry_apply_pair,
+      unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+      have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
+      rw [hs1]
+      simp only [Tcp.host_open_active, hrows, hnet, hnone, bind_ok, uncurry_apply_pair,
         core.option.Option.is_none, Option.isNone, ↓reduceIte])
-  exact call_refused_of_rowsEquiv now (.OpenActive row la lp ra rp) data out .InsufficientResources
-    .insufficientResources hRel hcall (tcpRowsEquiv_refl mem s) trivial
+  exact call_refused_of_rowsEquiv now eff (.OpenActive row la lp ra rp) data out .InsufficientResources
+    .insufficientResources hRel heff hcall (tcpRowsEquiv_refl mem s1) trivial
 
 theorem call_open_active_refused_conflicts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -154,13 +169,49 @@ theorem call_open_active_refused_conflicts {M Bf Rn Rw Ow : Type} {mem : memory.
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows row = ok (some c))
     (hconf : Tcp.connect_conflicts mem s row { network := net, local_port := lp, remote_port := rp } = ok true) :
     CallObl mem laws config key s l h now (.OpenActive row la lp ra rp, data, out) := by
+  obtain ⟨eff, hclk, heff, -, -⟩ := step_clock_spec mem s now
+  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+  have hrows : s1.rows = s.rows := rfl
+  have hconf1 : Tcp.connect_conflicts mem s1 row { network := net, local_port := lp, remote_port := rp } = ok true := by
+    simpa [Tcp.connect_conflicts, s1] using hconf
   have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data, out) =
-      ok ((.Refused .ConnectionAlreadyExists, out), s) :=
+      ok ((.Refused .ConnectionAlreadyExists, out), s1) :=
     tcpHostApi_call_eq (by
-      simp only [Tcp.host_call, Tcp.host_open_active, hnet, hrow, hconf, bind_ok, uncurry_apply_pair,
+      unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+      have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
+      rw [hs1]
+      simp only [Tcp.host_open_active, hrows, hnet, hrow, hconf1, bind_ok, uncurry_apply_pair,
         core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte])
-  exact call_refused_of_rowsEquiv now (.OpenActive row la lp ra rp) data out .ConnectionAlreadyExists
-    .connectionAlreadyExists hRel hcall (tcpRowsEquiv_refl mem s) trivial
+  exact call_refused_of_rowsEquiv now eff (.OpenActive row la lp ra rp) data out .ConnectionAlreadyExists
+    .connectionAlreadyExists hRel heff hcall (tcpRowsEquiv_refl mem s1) trivial
+
+theorem call_open_active_refused_listen {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (row : Usize) (la : fictionet_core.addresses.Address) (lp : U16)
+    (ra : fictionet_core.addresses.Address) (rp : U16) (data out : Slice U8)
+    (net : fictionet_proto_tcp.segment.Network) (c : conn.Conn Bf Rn)
+    (hRel : TcpTopRel mem laws config key s l h)
+    (hnet : network_of la ra = ok (some net))
+    (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows row = ok (some c))
+    (hconf : Tcp.connect_conflicts mem s row { network := net, local_port := lp, remote_port := rp } = ok false)
+    (hlis : c.state = .Listen) :
+    CallObl mem laws config key s l h now (.OpenActive row la lp ra rp, data, out) := by
+  obtain ⟨eff, hclk, heff, -, -⟩ := step_clock_spec mem s now
+  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+  have hrows : s1.rows = s.rows := rfl
+  have hconf1 : Tcp.connect_conflicts mem s1 row { network := net, local_port := lp, remote_port := rp } = ok false := by
+    simpa [Tcp.connect_conflicts, s1] using hconf
+  have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data, out) =
+      ok ((.Refused .InsufficientResources, out), s1) :=
+    tcpHostApi_call_eq (by
+      unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+      have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
+      rw [hs1]
+      simp only [Tcp.host_open_active, hrows, hnet, hrow, hconf1, hlis, bind_ok, uncurry_apply_pair,
+        core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte])
+  exact call_refused_of_rowsEquiv now eff (.OpenActive row la lp ra rp) data out .InsufficientResources
+    .insufficientResources hRel heff hcall (tcpRowsEquiv_refl mem s1) trivial
 
 theorem call_open_active_refused_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -172,18 +223,32 @@ theorem call_open_active_refused_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memor
     (hnet : network_of la ra = ok (some net))
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows row = ok (some c))
     (hconf : Tcp.connect_conflicts mem s row { network := net, local_port := lp, remote_port := rp } = ok false)
+    (hnlis : c.state ≠ .Listen)
     (href : user.Conn.open_active_refusal c { network := net, local_port := lp, remote_port := rp } = ok (some e))
     (hne : e ≠ .PortInUse) :
     CallObl mem laws config key s l h now (.OpenActive row la lp ra rp, data, out) := by
+  obtain ⟨eff, hclk, heff, -, -⟩ := step_clock_spec mem s now
+  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+  have hrows : s1.rows = s.rows := rfl
+  have hconf1 : Tcp.connect_conflicts mem s1 row { network := net, local_port := lp, remote_port := rp } = ok false := by
+    simpa [Tcp.connect_conflicts, s1] using hconf
   obtain ⟨te, hte, hmatch_fn, -⟩ := tcp_error_of_spec e
   obtain ⟨err, herr⟩ := hmatch_fn hne
   have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data, out) =
-      ok ((.Refused te, out), s) :=
+      ok ((.Refused te, out), s1) :=
     tcpHostApi_call_eq (by
-      simp only [Tcp.host_call, Tcp.host_open_active, hnet, hrow, hconf, href, hte, bind_ok, uncurry_apply_pair,
-        core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte])
-  exact call_refused_of_rowsEquiv now (.OpenActive row la lp ra rp) data out te err
-    hRel hcall (tcpRowsEquiv_refl mem s) herr
+      unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+      have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
+      rw [hs1]
+      cases hst : c.state with
+      | Listen => exact absurd hst hnlis
+      | Closed | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
+        simp only [Tcp.host_open_active, hrows, hnet, hrow, hconf1, hst,
+          bind_ok, uncurry_apply_pair, core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte]
+        rw [← hst]
+        simp only [href, hte, bind_ok, uncurry_apply_pair])
+  exact call_refused_of_rowsEquiv now eff (.OpenActive row la lp ra rp) data out te err
+    hRel heff hcall (tcpRowsEquiv_refl mem s1) herr
 
 theorem call_open_active_refused_not_reusable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -195,16 +260,31 @@ theorem call_open_active_refused_not_reusable {M Bf Rn Rw Ow : Type} {mem : memo
     (hnet : network_of la ra = ok (some net))
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows row = ok (some c))
     (hconf : Tcp.connect_conflicts mem s row { network := net, local_port := lp, remote_port := rp } = ok false)
+    (hnlis : c.state ≠ .Listen)
     (href : user.Conn.open_active_refusal c { network := net, local_port := lp, remote_port := rp } = ok none)
     (hreus : Tcp.row_reusable mem s row = ok false) :
     CallObl mem laws config key s l h now (.OpenActive row la lp ra rp, data, out) := by
+  obtain ⟨eff, hclk, heff, -, -⟩ := step_clock_spec mem s now
+  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+  have hrows : s1.rows = s.rows := rfl
+  have hconf1 : Tcp.connect_conflicts mem s1 row { network := net, local_port := lp, remote_port := rp } = ok false := by
+    simpa [Tcp.connect_conflicts, s1] using hconf
+  have hreus1 : Tcp.row_reusable mem s1 row = ok false := by simpa [Tcp.row_reusable, s1] using hreus
   have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data, out) =
-      ok ((.Refused .InsufficientResources, out), s) :=
+      ok ((.Refused .InsufficientResources, out), s1) :=
     tcpHostApi_call_eq (by
-      simp only [Tcp.host_call, Tcp.host_open_active, hnet, hrow, hconf, href, hreus, bind_ok, uncurry_apply_pair,
-        core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte])
-  exact call_refused_of_rowsEquiv now (.OpenActive row la lp ra rp) data out .InsufficientResources
-    .insufficientResources hRel hcall (tcpRowsEquiv_refl mem s) trivial
+      unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+      have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
+      rw [hs1]
+      cases hst : c.state with
+      | Listen => exact absurd hst hnlis
+      | Closed | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
+        simp only [Tcp.host_open_active, hrows, hnet, hrow, hconf1, hst,
+          bind_ok, uncurry_apply_pair, core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte]
+        rw [← hst]
+        simp only [href, hreus1, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte])
+  exact call_refused_of_rowsEquiv now eff (.OpenActive row la lp ra rp) data out .InsufficientResources
+    .insufficientResources hRel heff hcall (tcpRowsEquiv_refl mem s1) trivial
 
 theorem call_open_active_refused_owed_matches {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -216,17 +296,34 @@ theorem call_open_active_refused_owed_matches {M Bf Rn Rw Ow : Type} {mem : memo
     (hnet : network_of la ra = ok (some net))
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows row = ok (some c))
     (hconf : Tcp.connect_conflicts mem s row { network := net, local_port := lp, remote_port := rp } = ok false)
+    (hnlis : c.state ≠ .Listen)
     (href : user.Conn.open_active_refusal c { network := net, local_port := lp, remote_port := rp } = ok none)
     (hreus : Tcp.row_reusable mem s row = ok true)
     (howed : Tcp.owed_matches_ends mem s { network := net, local_port := lp, remote_port := rp } = ok true) :
     CallObl mem laws config key s l h now (.OpenActive row la lp ra rp, data, out) := by
+  obtain ⟨eff, hclk, heff, -, -⟩ := step_clock_spec mem s now
+  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+  have hrows : s1.rows = s.rows := rfl
+  have hconf1 : Tcp.connect_conflicts mem s1 row { network := net, local_port := lp, remote_port := rp } = ok false := by
+    simpa [Tcp.connect_conflicts, s1] using hconf
+  have hreus1 : Tcp.row_reusable mem s1 row = ok true := by simpa [Tcp.row_reusable, s1] using hreus
+  have howed1 : Tcp.owed_matches_ends mem s1 { network := net, local_port := lp, remote_port := rp } = ok true := by
+    simpa [Tcp.owed_matches_ends, s1] using howed
   have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data, out) =
-      ok ((.Refused .InsufficientResources, out), s) :=
+      ok ((.Refused .InsufficientResources, out), s1) :=
     tcpHostApi_call_eq (by
-      simp only [Tcp.host_call, Tcp.host_open_active, hnet, hrow, hconf, href, hreus, howed, bind_ok, uncurry_apply_pair,
-        core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte])
-  exact call_refused_of_rowsEquiv now (.OpenActive row la lp ra rp) data out .InsufficientResources
-    .insufficientResources hRel hcall (tcpRowsEquiv_refl mem s) trivial
+      unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+      have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
+      rw [hs1]
+      cases hst : c.state with
+      | Listen => exact absurd hst hnlis
+      | Closed | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
+        simp only [Tcp.host_open_active, hrows, hnet, hrow, hconf1, hst,
+          bind_ok, uncurry_apply_pair, core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte]
+        rw [← hst]
+        simp only [href, hreus1, howed1, bind_ok, uncurry_apply_pair, ↓reduceIte])
+  exact call_refused_of_rowsEquiv now eff (.OpenActive row la lp ra rp) data out .InsufficientResources
+    .insufficientResources hRel heff hcall (tcpRowsEquiv_refl mem s1) trivial
 
 /-! ## `CallObl` discharges for all non-`PortInUse` refusal branches of `OpenPassive` -/
 
@@ -238,14 +335,20 @@ theorem call_open_passive_refused_no_slot {M Bf Rn Rw Ow : Type} {mem : memory.M
     (hRel : TcpTopRel mem laws config key s l h)
     (hnone : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows row = ok none) :
     CallObl mem laws config key s l h now (.OpenPassive row lp bound, data, out) := by
+  obtain ⟨eff, hclk, heff, -, -⟩ := step_clock_spec mem s now
+  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+  have hrows : s1.rows = s.rows := rfl
   obtain ⟨cb, hcb, -⟩ := bound_of_spec bound
   have hcall : (tcpHostApi mem).call s now (.OpenPassive row lp bound, data, out) =
-      ok ((.Refused .InsufficientResources, out), s) :=
+      ok ((.Refused .InsufficientResources, out), s1) :=
     tcpHostApi_call_eq (by
-      simp only [Tcp.host_call, Tcp.host_open_passive, hcb, hnone, bind_ok, uncurry_apply_pair,
+      unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+      have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
+      rw [hs1]
+      simp only [Tcp.host_open_passive, hrows, hcb, hnone, bind_ok, uncurry_apply_pair,
         core.option.Option.is_none, Option.isNone, ↓reduceIte])
-  exact call_refused_of_rowsEquiv now (.OpenPassive row lp bound) data out .InsufficientResources
-    .insufficientResources hRel hcall (tcpRowsEquiv_refl mem s) trivial
+  exact call_refused_of_rowsEquiv now eff (.OpenPassive row lp bound) data out .InsufficientResources
+    .insufficientResources hRel heff hcall (tcpRowsEquiv_refl mem s1) trivial
 
 theorem call_open_passive_refused_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -260,15 +363,22 @@ theorem call_open_passive_refused_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memo
     (href : user.Conn.open_passive_refusal c = ok (some e))
     (hne : e ≠ .PortInUse) :
     CallObl mem laws config key s l h now (.OpenPassive row lp bound, data, out) := by
+  obtain ⟨eff, hclk, heff, -, -⟩ := step_clock_spec mem s now
+  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+  have hrows : s1.rows = s.rows := rfl
+  have hconf1 : Tcp.listen_conflicts mem s1 row lp cb = ok false := by simpa [Tcp.listen_conflicts, s1] using hconf
   obtain ⟨te, hte, hmatch_fn, -⟩ := tcp_error_of_spec e
   obtain ⟨err, herr⟩ := hmatch_fn hne
   have hcall : (tcpHostApi mem).call s now (.OpenPassive row lp bound, data, out) =
-      ok ((.Refused te, out), s) :=
+      ok ((.Refused te, out), s1) :=
     tcpHostApi_call_eq (by
-      simp only [Tcp.host_call, Tcp.host_open_passive, hcb, hrow, hconf, href, hte, bind_ok, uncurry_apply_pair,
+      unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+      have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
+      rw [hs1]
+      simp only [Tcp.host_open_passive, hrows, hcb, hrow, hconf1, href, hte, bind_ok, uncurry_apply_pair,
         core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte])
-  exact call_refused_of_rowsEquiv now (.OpenPassive row lp bound) data out te err
-    hRel hcall (tcpRowsEquiv_refl mem s) herr
+  exact call_refused_of_rowsEquiv now eff (.OpenPassive row lp bound) data out te err
+    hRel heff hcall (tcpRowsEquiv_refl mem s1) herr
 
 theorem call_open_passive_refused_not_reusable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -283,13 +393,21 @@ theorem call_open_passive_refused_not_reusable {M Bf Rn Rw Ow : Type} {mem : mem
     (href : user.Conn.open_passive_refusal c = ok none)
     (hreus : Tcp.row_reusable mem s row = ok false) :
     CallObl mem laws config key s l h now (.OpenPassive row lp bound, data, out) := by
+  obtain ⟨eff, hclk, heff, -, -⟩ := step_clock_spec mem s now
+  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+  have hrows : s1.rows = s.rows := rfl
+  have hconf1 : Tcp.listen_conflicts mem s1 row lp cb = ok false := by simpa [Tcp.listen_conflicts, s1] using hconf
+  have hreus1 : Tcp.row_reusable mem s1 row = ok false := by simpa [Tcp.row_reusable, s1] using hreus
   have hcall : (tcpHostApi mem).call s now (.OpenPassive row lp bound, data, out) =
-      ok ((.Refused .InsufficientResources, out), s) :=
+      ok ((.Refused .InsufficientResources, out), s1) :=
     tcpHostApi_call_eq (by
-      simp only [Tcp.host_call, Tcp.host_open_passive, hcb, hrow, hconf, href, hreus, bind_ok, uncurry_apply_pair,
+      unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+      have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
+      rw [hs1]
+      simp only [Tcp.host_open_passive, hrows, hcb, hrow, hconf1, href, hreus1, bind_ok, uncurry_apply_pair,
         core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte])
-  exact call_refused_of_rowsEquiv now (.OpenPassive row lp bound) data out .InsufficientResources
-    .insufficientResources hRel hcall (tcpRowsEquiv_refl mem s) trivial
+  exact call_refused_of_rowsEquiv now eff (.OpenPassive row lp bound) data out .InsufficientResources
+    .insufficientResources hRel heff hcall (tcpRowsEquiv_refl mem s1) trivial
 
 /-! ## General stepper for non-`.conn`, non-reply `HostEv` (`.discarded`, `.ignored`, `.refused`) -/
 
@@ -407,11 +525,11 @@ theorem evOk_insert_non_conn (cs : Nat → List (Inc Msg)) (pre post : List (Hos
   | discarded _ _ _ _ _ => rfl
   | refused _ _ _ _ => rfl
 
-theorem mem_toHostLog_of_own {recvCap : Usize} {key : Std.Array U8 32#usize}
+theorem mem_toHostLog_of_own_time {recvCap : Usize} {key : Std.Array U8 32#usize}
     {tail : List (CallsEv Msg)}
     (hown : ∀ e ∈ tail, (tcpHostForm recvCap key).Own e)
-    {b : HostEv Msg} (hb : b ∈ toHostLog tail) :
-    CallsEv.host b ∈ tail := by
+    {b : HostEv Msg} (hb : b ∈ toHostLog tail) {tb : Nat} (htb : b.time = some tb) :
+    ∃ ce ∈ tail, ce.time = some tb := by
   induction tail with
   | nil => simp [toHostLog] at hb
   | cons e rest ih =>
@@ -422,19 +540,25 @@ theorem mem_toHostLog_of_own {recvCap : Usize} {key : Std.Array U8 32#usize}
     | host he' =>
       simp only [toHostLog, List.mem_cons] at hb
       rcases hb with rfl | hmem
-      · exact List.mem_cons_self
-      · exact List.mem_cons_of_mem _ (ih hrest_own hmem)
-    | sendReply _ _ _ _ =>
+      · exact ⟨.host b, List.mem_cons_self, htb⟩
+      · obtain ⟨ce, hce, htce⟩ := ih hrest_own hmem
+        exact ⟨ce, List.mem_cons_of_mem _ hce, htce⟩
+    | queueReport nm tr r =>
+      simp only [toHostLog, List.mem_cons] at hb
+      rcases hb with rfl | hmem
+      · exact ⟨.queueReport nm tr r, List.mem_cons_self, by exact htb⟩
+      · obtain ⟨ce, hce, htce⟩ := ih hrest_own hmem
+        exact ⟨ce, List.mem_cons_of_mem _ hce, htce⟩
+    | flushAbort _ _ | sendReply _ _ _ _ | sendConnReply _ _ _ _ _ | deferred _ _ | pullReport _ _ _ =>
       simp only [toHostLog] at hb
-      exact List.mem_cons_of_mem _ (ih hrest_own hb)
-    | sendConnReply _ _ _ _ _ =>
-      simp only [toHostLog] at hb
-      exact List.mem_cons_of_mem _ (ih hrest_own hb)
+      obtain ⟨ce, hce, htce⟩ := ih hrest_own hb
+      exact ⟨ce, List.mem_cons_of_mem _ hce, htce⟩
     | closedOwe _ _ _ _ => exact False.elim (by cases he_own.1)
     | listenOwe _ _ _ _ _ => exact False.elim (by cases he_own.1)
     | connRstOwe _ _ _ _ _ _ _ => exact False.elim (by cases he_own.1)
     | unsentReply _ _ _ _ _ => exact False.elim (by cases he_own.1)
     | unsentConnReply _ _ _ _ _ _ => exact False.elim (by cases he_own.1)
+    | unsentSeg _ _ _ _ _ => exact False.elim (by cases he_own.1)
     | unmatchedIcmp _ _ => exact False.elim (by cases he_own.1)
     | unmatchedPath _ _ _ _ _ => exact False.elim (by cases he_own.1)
     | abortOwe _ _ _ _ _ => exact False.elim (by cases he_own.2)
@@ -443,14 +567,14 @@ theorem mem_toHostLog_of_own {recvCap : Usize} {key : Std.Array U8 32#usize}
 
 /-- Step `TcpTopRel`, `At`, and `OnTime` across any single `.host he` event
 where `he` is NOT `.conn` and carries no deferred reply (`.discarded`,
-`.ignored`, `.refused`, or reply-free `.closed`/`.listen`). Preserves `cs`
-and every `RowMatchesInc` / `ActiveRowInc` / `RowsInv` / `NotBeforeInv` / `DueInv`
-fact verbatim! -/
+`.ignored`, `.refused`, or reply-free `.closed`/`.listen`), while advancing
+`s.clock` to `eff` (`eff.val = max s.clock.val now.val`). -/
 theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h xs : List LayerEv}
-    (now : U64) (he : HostEv Msg)
+    (now eff : U64) (he : HostEv Msg)
     (hRel : TcpTopRel mem laws config key s l h)
+    (heff : eff.val = max s.clock.val now.val)
     (hhost_le : ∀ a ∈ toHostLog l, ∀ ta, a.time = some ta →
       ta ≤ (tcpHostForm config.receive_bytes key).clock l now)
     (hnc : ∀ nm x, he ≠ .conn nm x)
@@ -475,7 +599,7 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     (habove : (CallsEv.host he).above = tookAbove tcpReading h xs)
     (hup : List.Forall₂ tcpReading.up (ups xs) (CallsEv.host he).up)
     (hdown : List.Forall₂ tcpReading.down (downs xs) (CallsEv.host he).down) :
-    TcpTopRel mem laws config key s (l ++ [.host he]) (h ++ xs) ∧
+    TcpTopRel mem laws config key { s with clock := eff } (l ++ [.host he]) (h ++ xs) ∧
     (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).clock l now) [.host he] ∧
     OnTime (tcpHostForm config.receive_bytes key) l [.host he]
       ((tcpHostForm config.receive_bytes key).clock l now)
@@ -683,16 +807,40 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     rw [hthl]
     have h1 := hostReads_insert [] cs (by simpa using hreads) (fun _ h => by cases h)
     simpa using h1
-  have howed_eq : owedQueue (l ++ [.host he]) = owedQueue l := by
-    unfold owedQueue
+  have howed_eq : owedState (l ++ [.host he]) = owedState l := by
+    unfold owedState
     rw [owedFrom_append]
-    cases hq : owedFrom [] l with
+    cases hq : owedFrom OwedState.empty l with
     | none => rfl
-    | some q => simp [owedFrom, HostCalls.owedStep, hnorep]
+    | some st => simp [owedFrom, HostCalls.owedStep, hnorep]
+  have hrep_eq : pendingReports (l ++ [.host he]) = pendingReports l := by
+    unfold pendingReports
+    rw [pendingReportsFrom_append]
+    cases hpr : pendingReportsFrom [] l with
+    | none => rfl
+    | some prs => simp [pendingReportsFrom, HostCalls.reportsStep]
+  have hclk_le : s.clock.val ≤ eff.val := by rw [heff]; exact Nat.le_max_left _ _
+  have hlat_eq : r.latest (l ++ [.host he]) = t := by
+    have hlat_app : ∀ (a b : List (CallsEv Msg)), r.latest (a ++ b) = max (r.latest a) (r.latest b) := by
+      intro a b
+      induction a with
+      | nil => simp [Rfc.latest]
+      | cons x rest ih => simp only [List.cons_append, Rfc.latest, ih, Nat.max_assoc]
+    rw [hlat_app]
+    have hsing : r.latest [.host he] = t := by
+      have ht_ev : r.time (.host he) = some t := htime
+      simp only [Rfc.latest, ht_ev, Option.getD_some, Nat.max_zero]
+    rw [hsing, Nat.max_eq_right hle_lat]
+  have hlat_le_eff : r.latest (l ++ [.host he]) ≤ eff.val := by
+    rw [hlat_eq, heff]
+    have h1 : r.latest l ≤ s.clock.val := hRel.clock_inv.latest_le_clock
+    show max now.val (r.latest l) ≤ max s.clock.val now.val
+    omega
   have hAllow' : r.Allowed (l ++ [.host he]) := by
-    obtain ⟨_, hq_some, _⟩ := hRel.kept.allowed
-    refine ⟨⟨cs, hreads'⟩, ?_, hnd'⟩
-    rw [howed_eq]; exact hq_some
+    obtain ⟨_, hq_some, hpr_some, _⟩ := hRel.kept.allowed
+    refine ⟨⟨cs, hreads'⟩, ?_, ?_, hnd'⟩
+    · rw [howed_eq]; exact hq_some
+    · rw [hrep_eq]; exact hpr_some
   have hKept' : Kept r tcpReading (l ++ [.host he]) (h ++ xs) := by
     have kb : l.flatMap CallsEv.below = tookBelow tcpReading [] h := hRel.kept.below
     have ka : l.flatMap CallsEv.above = tookAbove tcpReading [] h := hRel.kept.above
@@ -709,33 +857,173 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     · show List.Forall₂ tcpReading.down (downs (h ++ xs)) ((l ++ [CallsEv.host he]).flatMap CallsEv.down)
       rw [downs_append, List.flatMap_append]
       exact forall₂_append hRel.kept.down (by simpa using hdown)
-  have hRel' : TcpTopRel mem laws config key s (l ++ [.host he]) (h ++ xs) := by
+  let s' : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+  have hrow_match_mp : ∀ nm row inc,
+      RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc →
+      RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [.host he]) nm row inc := fun nm row inc hrm =>
+    { in_names := by rw [hnames]; exact hrm.in_names
+      not_ended := hrm.not_ended
+      not_awaiting_rst := hrm.not_awaiting_rst
+      not_pending_abort := hrm.not_pending_abort
+      pair_eq := hrm.pair_eq
+      phase_eq := hrm.phase_eq
+      listening_eq := hrm.listening_eq
+      listen_sync := fun hs => by
+        obtain ⟨h1, h2, h3⟩ := hrm.listen_sync hs
+        refine ⟨h1, h2, ?_⟩
+        rw [hthl, awaitsAt_snoc_non_conn nm (toHostLog l) he hnc]
+        exact h3
+      live_sync := hrm.live_sync
+      state_sync := hrm.state_sync
+      fin_called_iff := hrm.fin_called_iff
+      fin_in_closing := hrm.fin_in_closing
+      fin_sent_iff := hrm.fin_sent_iff
+      snd_sync := hrm.snd_sync
+      rcv_sync := hrm.rcv_sync
+      agreed_sync := hrm.agreed_sync
+      ts_sync := hrm.ts_sync
+      settings_sync := hrm.settings_sync
+      sent_before := hrm.sent_before
+      written_eq := hrm.written_eq
+      send_buf_bytes := hrm.send_buf_bytes
+      recv_buf_bytes := hrm.recv_buf_bytes
+      recv_early_bytes := hrm.recv_early_bytes }
+  have hrow_match_mpr : ∀ nm row inc,
+      RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [.host he]) nm row inc →
+      RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc := fun nm row inc hrm =>
+    { in_names := by rw [← hnames]; exact hrm.in_names
+      not_ended := hrm.not_ended
+      not_awaiting_rst := hrm.not_awaiting_rst
+      not_pending_abort := hrm.not_pending_abort
+      pair_eq := hrm.pair_eq
+      phase_eq := hrm.phase_eq
+      listening_eq := hrm.listening_eq
+      listen_sync := fun hs => by
+        obtain ⟨h1, h2, h3⟩ := hrm.listen_sync hs
+        refine ⟨h1, h2, ?_⟩
+        rw [hthl, awaitsAt_snoc_non_conn nm (toHostLog l) he hnc] at h3
+        exact h3
+      live_sync := hrm.live_sync
+      state_sync := hrm.state_sync
+      fin_called_iff := hrm.fin_called_iff
+      fin_in_closing := hrm.fin_in_closing
+      fin_sent_iff := hrm.fin_sent_iff
+      snd_sync := hrm.snd_sync
+      rcv_sync := hrm.rcv_sync
+      agreed_sync := hrm.agreed_sync
+      ts_sync := hrm.ts_sync
+      settings_sync := hrm.settings_sync
+      sent_before := hrm.sent_before
+      written_eq := hrm.written_eq
+      send_buf_bytes := hrm.send_buf_bytes
+      recv_buf_bytes := hrm.recv_buf_bytes
+      recv_early_bytes := hrm.recv_early_bytes }
+  have hact_mp : ∀ i row inc, ActiveRowInc mem laws s' cs (l ++ [.host he]) i row inc →
+      ActiveRowInc mem laws s cs l i row inc := by
+    rintro i row inc ⟨h1, h2, h3, h4⟩
+    exact ⟨h1, h2, h3, hrow_match_mpr _ _ _ h4⟩
+  have hown_mpr : ∀ nm inc, ActiveRowOwns mem laws s l nm inc →
+      ActiveRowOwns mem laws s' (l ++ [.host he]) nm inc := by
+    rintro nm inc ⟨i, row, h1, h2, h3, h4⟩
+    exact ⟨i, row, h1, h2, h3, hrow_match_mp _ _ _ h4⟩
+  have hRel' : TcpTopRel mem laws config key s' (l ++ [.host he]) (h ++ xs) := by
     refine
       { kept := hKept'
         clock_inv :=
           { key_eq := hRel.clock_inv.key_eq
             non_decreasing := hnd'
+            latest_le_clock := hlat_le_eff
+            host_time_le := fun e he' ta hta => by
+              rw [hthl, List.mem_append, List.mem_singleton] at he'
+              rcases he' with hmem | rfl
+              · exact Nat.le_trans (hRel.clock_inv.host_time_le e hmem ta hta) hclk_le
+              · rw [htime] at hta; cases hta
+                have ht_le_eff : t ≤ eff.val := by rw [← hlat_eq]; exact hlat_le_eff
+                exact ht_le_eff
             owed_cap_pos := hRel.clock_inv.owed_cap_pos
             owed_cap_ok := hRel.clock_inv.owed_cap_ok
             owed_len_le := hRel.clock_inv.owed_len_le
             owed_start_lt := hRel.clock_inv.owed_start_lt
             turn_bound := hRel.clock_inv.turn_bound
-            deferred_clock := fun hne => Nat.le_trans (hRel.clock_inv.deferred_clock hne) hlat_le
-            row_now_le := fun i row hslot => Nat.le_trans (hRel.clock_inv.row_now_le i row hslot) hlat_le }
+            deferred_clock := fun hne => Nat.le_trans (hRel.clock_inv.deferred_clock hne) hclk_le
+            row_now_le := fun i row hslot => Nat.le_trans (hRel.clock_inv.row_now_le i row hslot) hclk_le }
         host_queue :=
           { owed_match := by rw [howed_eq]; exact hRel.host_queue.owed_match
             deferred_rows_sync := hRel.host_queue.deferred_rows_sync
             deferred_owed_imp := hRel.host_queue.deferred_owed_imp
             deferred_mask_bits := hRel.host_queue.deferred_mask_bits
             deferred_at_far := hRel.host_queue.deferred_at_far
-            reports_owed_sound := hRel.host_queue.reports_owed_sound }
-        witness := ⟨cs, hreads', ?_, hnb, hdue⟩ }
-    exact
-      { count_ge := hrows.count_ge
-        slot_wf := hrows.slot_wf
-        closed_inc_ended := fun nm hnm => hrows.closed_inc_ended nm (by rwa [← hnames])
-        unique_tcb := hrows.unique_tcb
-        unique_listen := hrows.unique_listen }
+            reports_owed_sound := hRel.host_queue.reports_owed_sound
+            pending_reports_match := by rw [hrep_eq]; exact hRel.host_queue.pending_reports_match }
+        witness := ⟨cs, hreads', ?_, ?_, ?_⟩ }
+    · exact
+        { count_ok := hrows.count_ok
+          gen_mono := fun i row g hslot hmem => hrows.gen_mono i row g hslot (by rwa [hnames] at hmem)
+          slot_wf := fun i row hslot => by
+            have hwf := hrows.slot_wf i row hslot
+            refine ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
+              hwf.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.1, hwf.2.2.2.2.2.2.2.2.2.1,
+              hwf.2.2.2.2.2.2.2.2.2.2.1, ?_, ?_⟩
+            · intro hlis
+              obtain ⟨hwk, inc, hlast, hrm, hpos⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.1 hlis
+              exact ⟨hwk, inc, hlast, hrow_match_mp _ _ _ hrm, hpos⟩
+            · intro hft
+              have hf := hwf.2.2.2.2.2.2.2.2.2.2.2.2 hft
+              obtain ⟨inc, hlast, hrm, hpos⟩ := hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+              exact ⟨hf.1, hf.2.1, hf.2.2.1, hf.2.2.2.1, hf.2.2.2.2.1, hf.2.2.2.2.2.1,
+                hf.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.2.2.1,
+                hf.2.2.2.2.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.2.2.2.2.2.1,
+                hf.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+                hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+                hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+                hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+                hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+                hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+                hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+                hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+                hf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+                inc, hlast, hrow_match_mp _ _ _ hrm, hpos⟩
+          closed_inc_ended := fun nm hnm inc hinc hna =>
+            hrows.closed_inc_ended nm (by rwa [← hnames]) inc hinc (fun h => hna (hown_mpr nm inc h))
+          unique_tcb := hrows.unique_tcb
+          unique_listen := hrows.unique_listen }
+    · exact
+        { rto_floor := fun i row inc ha => hnb.rto_floor i row inc (hact_mp i row inc ha)
+          persist_floor := fun i row inc ha => hnb.persist_floor i row inc (hact_mp i row inc ha)
+          time_wait_exact := fun i row inc ha => hnb.time_wait_exact i row inc (hact_mp i row inc ha)
+          idle_positive_and_eligible := hnb.idle_positive_and_eligible
+          timers_wake_eq := hnb.timers_wake_eq }
+    · exact
+        { owed_conn_replies := fun i row inc ha => hdue.owed_conn_replies i row inc (hact_mp i row inc ha)
+          active_open_syn_due := fun i row inc ha => hdue.active_open_syn_due i row inc (hact_mp i row inc ha)
+          ack_deadline_armed := fun i row inc idx rx ha hidx hna hno => by
+            obtain ⟨h1, h2, h3, hdisj⟩ := hdue.ack_deadline_armed i row inc idx rx (hact_mp i row inc ha) hidx hna hno
+            refine ⟨h1, h2, h3, ?_⟩
+            rcases hdisj with ha1 | ⟨ha2a, ha2b, hdef⟩ | ha3
+            · exact Or.inl ha1
+            · exact Or.inr (Or.inl ⟨ha2a, ha2b, ackDeferredBelow_mono (fun e he' => List.mem_append_left _ he') hdef⟩)
+            · exact Or.inr (Or.inr ha3)
+          unacked_rto_armed := fun i row inc t0 ha heo => by
+            obtain ⟨hlt, hdisj⟩ := hdue.unacked_rto_armed i row inc t0 (hact_mp i row inc ha) heo
+            refine ⟨hlt, ?_⟩
+            rcases hdisj with h1 | h2 | h3
+            · exact Or.inl h1
+            · exact Or.inr (Or.inl h2)
+            · exact Or.inr (Or.inr (by dsimp only [s']; omega))
+          zwp_armed := fun i row inc b ha hpw hlen => by
+            obtain ⟨h1, h2⟩ := hdue.zwp_armed i row inc b (hact_mp i row inc ha) hpw hlen
+            refine ⟨fun heq => ?_, fun hlt => ?_⟩
+            · rcases h1 heq with a1 | a2 | a3
+              · exact Or.inl a1
+              · exact Or.inr (Or.inl a2)
+              · exact Or.inr (Or.inr (by dsimp only [s']; omega))
+            · rcases h2 hlt with a1 | a2 | a3
+              · exact Or.inl a1
+              · exact Or.inr (Or.inl a2)
+              · exact Or.inr (Or.inr (by dsimp only [s']; omega))
+          fin_queued_progress := fun i row inc ha => hdue.fin_queued_progress i row inc (hact_mp i row inc ha)
+          pending_reset_tracked := hdue.pending_reset_tracked
+          pending_report_pullable := fun i row inc ha => hdue.pending_report_pullable i row inc (hact_mp i row inc ha) }
   have hAt : r.At t [.host he] := by
     intro e he' t' ht'
     rw [List.mem_singleton] at he'; subst he'
@@ -744,39 +1032,53 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     rw [htime] at ht'
     exact (Option.some.inj ht').symm
   have hOT : OnTime r l [.host he] t t := by
-    intro ⟨tail, hown, hfrom, hf1, hf2, hf3⟩
-    refine ⟨tail, hown, hfrom, ?_, ?_, ?_⟩
+    intro ⟨tail, hown, hfrom, hf1, hf2, hf3, hf4⟩
+    refine ⟨tail, hown, hfrom, ?_, ?_, ?_, ?_⟩
     · obtain ⟨cs_t, hreads_t, hack_t, hfin_t⟩ := hf1
       rw [toHostLog_append] at hreads_t hack_t hfin_t
       have hpost_ge : ∀ b ∈ toHostLog tail, ∀ tb, b.time = some tb → t ≤ tb := by
         intro b hb tb htb
-        have hmem : CallsEv.host b ∈ tail := mem_toHostLog_of_own hown hb
-        exact hfrom (.host b) hmem tb (by simpa [r, tcpHostForm, HostCalls.form, CallsEv.time] using htb)
+        obtain ⟨ce, hce, htce⟩ := mem_toHostLog_of_own_time hown hb htb
+        exact hfrom ce hce tb htce
       have hreads_ins := hostReads_insert (toHostLog tail) cs_t hreads_t hpost_ge
+      have hsub : ∀ e, e ∈ l ++ tail → e ∈ (l ++ [.host he]) ++ tail := fun e he' => by
+        rcases List.mem_append.mp he' with h1 | h2
+        · exact List.mem_append_left _ (List.mem_append_left _ h1)
+        · exact List.mem_append_right _ h2
       rw [toHostLog_append, hthl]
       refine ⟨cs_t, hreads_ins, ?_, ?_⟩
+      · intro nm hnm c hc
+        rw [names_insert_non_conn _ _ he hnc] at hnm
+        exact ackDeadlinesOkCalls_mono hsub (hack_t nm hnm c hc)
       · intro nm hnm
         rw [names_insert_non_conn _ _ he hnc] at hnm
-        exact hack_t nm hnm
-      · intro nm hnm
-        rw [names_insert_non_conn _ _ he hnc] at hnm
-        exact hfin_t nm hnm
-    · unfold owedQueue at hf2 ⊢
+        exact incLive_mono (fun c => incFinishedCalls_mono hsub) _ (hfin_t nm hnm)
+    · unfold owedState at hf2 ⊢
       rw [List.append_assoc, owedFrom_append]
       rw [owedFrom_append] at hf2
-      cases hoq : owedFrom [] l with
+      cases hoq : owedFrom OwedState.empty l with
       | none => rw [hoq] at hf2; cases hf2
-      | some q =>
+      | some st =>
         rw [hoq] at hf2
         simp only [Option.bind_some] at hf2 ⊢
         rw [List.singleton_append, owedFrom, HostCalls.owedStep, hnorep]
         exact hf2
-    · unfold NonDecreasing at hf3 ⊢
-      rw [List.pairwise_append] at hf3
+    · unfold pendingReports at hf3 ⊢
+      rw [List.append_assoc, pendingReportsFrom_append]
+      rw [pendingReportsFrom_append] at hf3
+      cases hpr : pendingReportsFrom [] l with
+      | none => rw [hpr] at hf3; cases hf3
+      | some prs =>
+        rw [hpr] at hf3
+        simp only [Option.bind_some] at hf3 ⊢
+        simp only [List.singleton_append, pendingReportsFrom, HostCalls.reportsStep, Option.bind_some]
+        exact hf3
+    · unfold NonDecreasing at hf4 ⊢
+      rw [List.pairwise_append] at hf4
       rw [List.pairwise_append]
-      refine ⟨hnd', hf3.2.1, fun a ha b hb ta tb hta htb => ?_⟩
+      refine ⟨hnd', hf4.2.1, fun a ha b hb ta tb hta htb => ?_⟩
       rcases List.mem_append.mp ha with ha' | ha'
-      · exact hf3.2.2 a ha' b hb ta tb hta htb
+      · exact hf4.2.2 a ha' b hb ta tb hta htb
       · rw [List.mem_singleton] at ha'; subst ha'
         simp only [CallsEv.time] at hta
         rw [htime] at hta; cases hta
