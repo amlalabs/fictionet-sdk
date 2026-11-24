@@ -12,6 +12,7 @@ public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.seq_wire
+public import FictionetLayerTcp.Groups.seq_LIMIT
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,6 +28,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::seq::lt32]:
@@ -62,34 +66,34 @@ def arrive.Conn.can_reopen_time_wait
     | conn.State.TimeWait => ok true
   if b
   then
-    let b1 ← arrive.has seg.flags arrive.SYN
-    let b2 ← arrive.has seg.flags arrive.ACK
-    let b3 ← arrive.has seg.flags arrive.RST
-    let b4 ← arrive.has seg.flags arrive.FIN
-    if (((¬ b1) || b2) || b3) || b4
+    let i ← 1#u64 <<< 33#i32
+    let i1 ← seq.LIMIT - i
+    if self.send.max >= i1
     then ok false
     else
-      let b5 ←
-        match self.agreed.stamps with
-        | conn.Stamps.Off => ok false
-        | conn.Stamps.On => ok true
-      if b5
-      then
-        match seg.stamps with
-        | none => ok false
-        | some p =>
-          let (tsval, _) := p
-          let b6 ← seq.lt32 self.ts_recent tsval
-          if b6
-          then ok true
-          else
-            let i ← seq.wire self.recv.next
-            let b7 ← seq.lt32 i seg.seq
-            if (tsval = self.ts_recent) && b7
-            then ok true
-            else ok false
-      else let i ← seq.wire self.recv.next
-           seq.lt32 i seg.seq
+      let b1 ← arrive.has seg.flags arrive.SYN
+      let b2 ← arrive.has seg.flags arrive.ACK
+      let b3 ← arrive.has seg.flags arrive.RST
+      let b4 ← arrive.has seg.flags arrive.FIN
+      if (((¬ b1) || b2) || b3) || b4
+      then ok false
+      else
+        let i2 ← seq.wire self.recv.next
+        let i3 ← lift (core.num.U32.wrapping_sub i2 1#u32)
+        let seq_gt ← seq.lt32 i3 seg.seq
+        let b5 ←
+          match self.agreed.stamps with
+          | conn.Stamps.Off => ok false
+          | conn.Stamps.On => ok true
+        if b5
+        then
+          match seg.stamps with
+          | none => ok false
+          | some p =>
+            let (tsval, _) := p
+            let b6 ← seq.lt32 self.ts_recent tsval
+            ok (seq_gt && (b6 || (tsval = self.ts_recent)))
+        else ok seq_gt
   else ok false
 
 end fictionet_layer_tcp

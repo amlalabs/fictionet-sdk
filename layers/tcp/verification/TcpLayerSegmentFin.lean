@@ -219,8 +219,6 @@ theorem plan_lost_fin (c : conn.Conn B E) (pl : output.Plan)
     obtain ⟨_, -, h⟩ := bind_ok_inv h
     obtain ⟨t, ht, h⟩ := bind_ok_inv h
     have htv := min64_val _ _ _ ht
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
     split at h
     · simp at h
     · obtain ⟨p, hp, h⟩ := bind_ok_inv h
@@ -759,7 +757,8 @@ theorem fin_after_close_rfc {M : Type} (c : conn.Conn B E) (pl : output.Plan)
     (hx : TcpProtoSpec.decode net⟦c.ends.network⟧ ⟪out'.val⟫ = .ok x.seg)
     (prior : TcpProtoSpec.FinAfterCloseOk a tr)
     (finR : c.send.fin ≠ conn.Fin.None → List.any tr TcpProtoSpec.Entry.closeCall = true)
-    (sentR : ∀ y : Nat, c.send.una.val ≤ y → y < c.send.una.val + c.send.buffer.len.val →
+    (sentR : ∀ y : Nat, c.send.una.val ≤ y →
+      y < min (c.send.una.val + c.send.buffer.len.val) (c.send.una.val + 2147483648) →
       TcpProtoSpec.sentBefore a (TcpProtoSpec.proj tr) (UInt32.ofNat y) = decide (y < c.send.max.val))
     (writtenR : TcpProtoSpec.written tr =
       TcpProtoSpec.sentNew a tr + (c.send.una.val + c.send.buffer.len.val - c.send.max.val)) :
@@ -800,6 +799,14 @@ theorem fin_after_close_rfc {M : Type} (c : conn.Conn B E) (pl : output.Plan)
         apply List.filter_congr
         intro i hi
         rw [List.mem_range] at hi
+        have hpl_end : pl.seq.val + pl.text.val ≤ c.send.una.val + 1073741827 := by
+          rcases hpo with ⟨h1, h0 | ⟨h2, -⟩ | ⟨h2, -⟩⟩ | ⟨h1, h0⟩ | ⟨-, h2, -, -⟩ | ⟨h1, h0, -⟩
+          · rw [h1]; omega
+          · rw [h1]; omega
+          · rw [h1]; omega
+          · rw [h1]; omega
+          · omega
+          · omega
         rw [ofNat32_add, sentR _ (by omega) (by have := htext (by omega); omega)]
       rw [hfilter, count_past _ _ _ hsq]
   rw [hnew, writtenR]

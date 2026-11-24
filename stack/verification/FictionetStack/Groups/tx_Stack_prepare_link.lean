@@ -4,6 +4,8 @@ public import Aeneas
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_prepare
 public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetStack.Groups.Stack
+public import FictionetStack.Groups.Stack_sync_link_due
+public import FictionetStack.Groups.Stack_drain_link_up_loop
 public import FictionetStack.Groups.tx_LinkPlan
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -27,19 +29,20 @@ namespace fictionet_stack
     Visibility: public -/
 def tx.Stack.prepare_link
   (self : Stack) : Result ((Option tx.LinkPlan) × Stack) := do
-  let (o, l) ←
+  let (next, l) ←
     fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
       fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
       self.link self.last_now
-  match o with
-  | none => ok (none, { self with link := l })
-  | some next =>
-    if next.len < next.least
-    then
-      ok (some { len := next.len, frame_len := next.least },
-        { self with link := l })
-    else
-      ok (some { len := next.len, frame_len := next.len },
-        { self with link := l })
+  let self1 ←
+    if l.owed_up_len > 0#usize
+    then Stack.drain_link_up { self with link := l }
+    else ok { self with link := l }
+  let self2 ← Stack.sync_link_due self1
+  match next with
+  | none => ok (none, self2)
+  | some next1 =>
+    if next1.len < next1.least
+    then ok (some { len := next1.len, frame_len := next1.least }, self2)
+    else ok (some { len := next1.len, frame_len := next1.len }, self2)
 
 end fictionet_stack

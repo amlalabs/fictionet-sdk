@@ -134,9 +134,30 @@ theorem close_rfc {M : Type} (c c' : conn.Conn B E) (a : TcpProtoSpec.Agreed)
       fun _ => rfl⟩
   · rw [h] at hclose
     simp only at hclose
-    obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hclose)
-    refine ⟨hcall, rfl, by simp [hany], rfl, rfl, rfl, rfl, fun _ => rfl, by simp [h],
-      by simp [h]⟩
+    obtain ⟨b, _, hclose⟩ := bind_ok_inv hclose
+    cases b with
+    | true =>
+      obtain ⟨self1, hself1, hclose⟩ := bind_ok_inv hclose
+      obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hclose)
+      unfold alive.Conn.arm_idle at hself1
+      simp only at hself1
+      obtain ⟨⟨s, _⟩, hs1, hself1⟩ := bind_ok_inv hself1
+      have hs1' : s = conn.State.FinWait1 := (Prod.mk.inj (ok_inj hs1)).1.symm
+      subst hs1'
+      obtain ⟨_, _, hself1⟩ := bind_ok_inv hself1
+      obtain ⟨_, _, hself1⟩ := bind_ok_inv hself1
+      obtain ⟨_, _, hself1⟩ := bind_ok_inv hself1
+      obtain ⟨_, _, hself1⟩ := bind_ok_inv hself1
+      obtain ⟨_, _, hself1⟩ := bind_ok_inv hself1
+      obtain ⟨_, _, hself1⟩ := bind_ok_inv hself1
+      have hself1' := ok_inj hself1
+      subst hself1'
+      refine ⟨hcall, rfl, by simp [hany], rfl, rfl, rfl, rfl, fun _ => rfl, by simp [h],
+        by simp [h]⟩
+    | false =>
+      obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hclose)
+      refine ⟨hcall, rfl, by simp [hany], rfl, rfl, rfl, rfl, fun _ => rfl, by simp [h],
+        by simp [h]⟩
   · rw [h] at hclose
     simp only at hclose
     obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hclose)

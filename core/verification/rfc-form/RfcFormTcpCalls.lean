@@ -130,6 +130,10 @@ inductive CallsEv (Message : Type) where
   event (recorded in `toHostLog` immediately for `rfc/tcp`'s `inResponse`,
   and tracked in `pendingReports` until `pullReport` delivers it upward). -/
   | queueReport (nm : Nat) (t : Nat) (r : Report)
+  /-- Passing negative advice to the IP layer when a segment reaches R1
+  (RFC 9293 §3.8.3 (b), RFC 1122 §3.3.1.4; recorded in `toHostLog` without
+  emitting a wire datagram). -/
+  | negativeAdvice (nm : Nat) (pair : Lookup.Pair Address) (t : Nat)
   /-- Delivering a previously queued upward report for record `nm` to the
   application via `Takes::pull`. -/
   | pullReport (t : Nat) (nm : Nat) (r : Report)
@@ -177,6 +181,8 @@ def toHostLog : List (CallsEv Message) → List (HostEv Message)
   | .deferred .. :: rest => toHostLog rest
   | .queueReport nm t r :: rest =>
       .conn nm ⟨none, none, .entry (.report t r)⟩ :: toHostLog rest
+  | .negativeAdvice nm pair t :: rest =>
+      .conn nm ⟨some pair, none, .entry (.negativeAdvice t)⟩ :: toHostLog rest
   | .pullReport .. :: rest => toHostLog rest
   | .unmatchedIcmp .. :: rest => toHostLog rest
   | .unmatchedPath .. :: rest => toHostLog rest
@@ -273,6 +279,7 @@ def owedStep (st : OwedState) : CallsEv Message → Option OwedState
   | .unsentSeg .. => some st
   | .deferred .. => some st
   | .queueReport .. => some st
+  | .negativeAdvice .. => some st
   | .pullReport .. => some st
   | .unmatchedIcmp .. => some st
   | .unmatchedPath .. => some st
@@ -454,6 +461,7 @@ def CallsEv.below : CallsEv Message → List (CallsBelow Message)
   | .unsentSeg _ _ _ _ reason => [.sendError reason]
   | .deferred .. => []
   | .queueReport .. => []
+  | .negativeAdvice .. => []
   | .pullReport .. => []
   | .unmatchedIcmp _ e => [.icmp e]
   | .unmatchedPath _ src dst tos mtu => [.pathNotice src dst tos mtu]
@@ -498,7 +506,7 @@ def CallsEv.time : CallsEv Message → Option Nat
   | .closedOwe t .. | .listenOwe t .. | .connRstOwe t .. | .abortOwe t ..
   | .flushAbort t .. | .sendReply t .. | .unsentReply t ..
   | .sendConnReply t .. | .unsentConnReply t .. | .deferred t ..
-  | .queueReport _ t _ | .pullReport t ..
+  | .queueReport _ t _ | .negativeAdvice _ _ t | .pullReport t ..
   | .unmatchedIcmp t .. | .unmatchedPath t .. | .hostRefused t .. | .localSetting t ..
   | .clockTick t | .upperRefusal t => some t
 
