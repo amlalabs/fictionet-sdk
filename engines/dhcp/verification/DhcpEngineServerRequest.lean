@@ -108,14 +108,11 @@ theorem init_reboot_of (r : server.request.Request) (m : Dhcp.Message) {j : List
     exact (ip_eq_zero _).1 hc
 
 /-- `may_acknowledge` passes a SELECTING request only when `answered` finds
-the offer it answers, or the client's live lease holds the address. -/
-theorem may_ack_selecting (laws : Laws inst) (s : server.Server M B O D J)
-    (hI : Inv inst s.config s) (pool : Usize) (key : server.Key)
-    (q a xid : U32) (hp : pool.val < s.config.pools.val.length) (hk : key.length.val ≤ 255)
+the offer it answers. -/
+theorem may_ack_selecting (s : server.Server M B O D J) (pool : Usize) (key : server.Key)
+    (q a xid : U32) (hp : pool.val < s.config.pools.val.length)
     (h : server.acknowledge.Server.may_acknowledge inst s pool key (.Selecting q a) xid = ok true) :
-    (∃ o, server.acknowledge.Server.answered inst s pool key (.Selecting q a) xid = ok (some o)) ∨
-      ∃ j b0, server.receive.Server.binding_of inst s pool key = ok (some j) ∧
-        (viewB inst s)[j.val]? = some b0 ∧ live b0 (nowOf s) = true ∧ b0.address = a := by
+    ∃ o, server.acknowledge.Server.answered inst s pool key (.Selecting q a) xid = ok (some o) := by
   unfold server.acknowledge.Server.may_acknowledge at h
   rw [index_of s.config.pools pool _ (List.getElem?_eq_getElem hp), bind_ok] at h
   simp only at h
@@ -124,30 +121,29 @@ theorem may_ack_selecting (laws : Laws inst) (s : server.Server M B O D J)
   | false => simp at h
   | true =>
   simp only [↓reduceIte] at h
-  obtain ⟨row, hrow, h⟩ := bind_eq_ok.1 h
-  obtain ⟨r0, hr0, h⟩ := bind_eq_ok.1 h
-  obtain ⟨row', hrow', hfound⟩ := binding_of_spec inst laws s hI pool key hp hk
-  rw [hrow] at hrow'
-  simp only [ok.injEq] at hrow'
-  subst hrow'
-  obtain ⟨kv, hkv, hkv1, -⟩ := live_binding_spec inst laws s hI row
-    (fun j hj => (hfound.hit j hj).2.1) a
-  rw [hkv] at hr0
-  simp only [ok.injEq] at hr0
-  subst hr0
-  cases kv with
-  | some b1 =>
-    obtain ⟨j, hj, hb, hl, ha⟩ := hkv1 b1 rfl
-    exact Or.inr ⟨j, b1, by rw [hrow, hj], hb, hl, ha⟩
-  | none =>
-    simp only at h
-    rw [in_range_spec, bind_ok] at h
-    split at h
-    · obtain ⟨o, ho, h⟩ := bind_eq_ok.1 h
+  obtain ⟨row, -, h⟩ := bind_eq_ok.1 h
+  obtain ⟨kv, -, h⟩ := bind_eq_ok.1 h
+  have hans : ∀ c : Bool, (if c then (do
+        let o2 ← server.acknowledge.Server.answered inst s pool key (.Selecting q a) xid
+        match o2 with
+        | none => ok false
+        | some _ => ok true) else ok false) = ok true →
+      ∃ o, server.acknowledge.Server.answered inst s pool key (.Selecting q a) xid =
+        ok (some o) := by
+    intro c hc
+    split at hc
+    · obtain ⟨o, ho, hc⟩ := bind_eq_ok.1 hc
       cases o with
-      | none => simp at h
-      | some o => exact Or.inl ⟨o, ho⟩
-    · simp at h
+      | none => simp at hc
+      | some o => exact ⟨o, ho⟩
+    · simp at hc
+  cases kv with
+  | none =>
+    obtain ⟨b1, -, h⟩ := bind_eq_ok.1 h
+    exact hans _ h
+  | some _ =>
+    obtain ⟨b1, -, h⟩ := bind_eq_ok.1 h
+    exact hans _ h
 
 theorem tail_spec (hg : GrantContract) (hn : NakContract inst) (laws : Laws inst)
     (s : server.Server M B O D J) (hI : Inv inst s.config s) (r : server.request.Request)

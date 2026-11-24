@@ -152,9 +152,7 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
     (hkind : server.receive.request_kind r = ok (some kind))
     (hk54 : m.has 54 = true → ∃ q a, kind = .Selecting q a)
     (hans : ∀ q a, kind = .Selecting q a →
-      (∃ o, server.acknowledge.Server.answered inst s pool key kind r.header.xid = ok (some o)) ∨
-        ∃ j b0, server.receive.Server.binding_of inst s pool key = ok (some j) ∧
-          (viewB inst s)[j.val]? = some b0 ∧ live b0 (nowOf s) = true ∧ b0.address = a)
+      ∃ o, server.acknowledge.Server.answered inst s pool key kind r.header.xid = ok (some o))
     (o : Option server.Outcome) (s' : server.Server M B O D J) (out' : Slice U8)
     (h : server.acknowledge.Server.acknowledge inst s r pool key kind out = ok (o, s', out')) :
     (o = none ∧ s' = s ∧ out'.val.length = out.val.length) ∨ (∃ oc, o = some oc ∧ AckDone inst s m rx oc s' out') ∨
@@ -310,14 +308,12 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
                 s2.declined_outside_max = s1.declined_outside_max →
                 s2.offers_len.val ≤ (viewO inst s2).length →
                 offersOf inst s2 = (offersOf inst s1).filter q →
-                (m.has 54 = true → (∃ h ∈ offersOf inst s,
+                (m.has 54 = true → ∃ h ∈ offersOf inst s,
                   scopedOf s.config.pools.val h.pool h.key = (specCfg s.config).key m rx ∧
                   UInt32.ofNat h.xid.val = m.xid ∧
                   ∀ c v w, Dhcp.isConfigParam c = true →
                     (msgOf (octs (out1.val.take len.val))).opts c = some v →
-                    paramsOf h.params c = some w → v = w) ∨
-                  ∃ j b0, row = some j ∧ (viewB inst s)[j.val]? = some b0 ∧
-                    live b0 (nowOf s) = true ∧ b0.address = a) →
+                    paramsOf h.params c = some w → v = w) →
                 AckDone inst s m rx (.Commit sl len dest) s2 out1 := by
               intro q s1 s2 hcommit f2now f2cfg f2blen f2dlen f2b f2decl f2j f2m f2olen f2off
                 hheld54
@@ -403,9 +399,7 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
                 rw [f2off]
                 unfold offersOf
                 rw [c1off, c1olen]
-              refine ⟨⟨sl, len, dest, rfl, hfacts, ?_, h56, fun want hw => htimes want hw,
-                fun h54 => (hheld54 h54).imp_right (fun ⟨j, b0, hj, hb0, hl0, ha0⟩ =>
-                  ⟨_, by rw [hkey]; exact hactive j b0 hj hb0 hl0, by rw [hy]; simp [bindingOf, ha0]⟩)⟩,
+              refine ⟨⟨sl, len, dest, rfl, hfacts, ?_, h56, fun want hw => htimes want hw, hheld54⟩,
                 ?_, f2now.trans c1now, fun x hx => ?_⟩
               · unfold Dhcp.AckCommits
                 dsimp only
@@ -505,16 +499,9 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
               refine finish (keepOffer key) s1 s2 hcommit f2now f2cfg f2blen f2dlen f2b f2decl
                 f2j f2m f2olen f2off (fun h54 => ?_)
               obtain ⟨q, a', hq⟩ := hk54 h54
-              rcases hans q a' hq with ⟨o', ho'⟩ | ⟨j, b0, hbj, hb0, hl0, ha0⟩
-              · rw [hoffer] at ho'
-                simp at ho'
-              · right
-                rw [hrow] at hbj
-                simp only [ok.injEq] at hbj
-                subst hbj
-                subst hq
-                have haa := request_addr_requested r m hr a a' hra (hks.2.2) hks.2.1
-                exact ⟨_, b0, rfl, hb0, hl0, by rw [ha0, haa]⟩
+              obtain ⟨o', ho'⟩ := hans q a' hq
+              rw [hoffer] at ho'
+              simp at ho'
             | some ofr =>
               obtain ⟨hmem, hopool, hokey, hoxid, -⟩ := hofferv ofr rfl
               have hok := hI.offers ofr hmem
@@ -565,7 +552,7 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
                   commit_spec inst laws s sl _ s1 hcommit
                 refine finish (fun _ => true) s1 s1 hcommit rfl rfl rfl rfl rfl rfl rfl rfl
                   (by simp only [viewO, c1off, c1olen]; exact hI.olen) (by rw [List.filter_true])
-                  (fun _ => Or.inl ⟨ofr, hmem, ?_, ?_, ?_⟩)
+                  (fun _ => ⟨ofr, hmem, ?_, ?_, ?_⟩)
                 · rw [hkey]
                   simp [scopedOf, hopool, hokey]
                 · rw [hoxid, hr.xid]
