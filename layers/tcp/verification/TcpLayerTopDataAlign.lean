@@ -1840,6 +1840,16 @@ theorem ackDeadlines_and_fresh_of_recoverable {Secret : Type}
               exact he_from t0 rfl
             · exact ih hr hown_r hfrom_r
           · simp only [hn, ↓reduceIte] at h; exact ih h hown_r hfrom_r
+        | negativeAdvice n _ t0 =>
+          simp only [toHostLog, subLog] at h
+          by_cases hn : n = nm
+          · subst hn; simp only [↓reduceIte, List.mem_cons] at h
+            rcases h with rfl | hr
+            · refine ⟨rfl, fun te hte => ?_⟩
+              simp only [Ev.time, Entry.time, Option.some.injEq] at hte; subst hte
+              exact he_from t0 rfl
+            · exact ih hr hown_r hfrom_r
+          · simp only [hn, ↓reduceIte] at h; exact ih h hown_r hfrom_r
         | closedOwe _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below] at h1
         | listenOwe _ _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below] at h1
         | connRstOwe _ _ _ _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below] at h1
@@ -2378,6 +2388,16 @@ theorem closed_inc_ackDeadlines_and_finished_of_recoverable {Secret : Type}
           | discarded _ _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below, HostEv.below] at h1
           | refused _ _ _ _ => have h1 := he_own.2; simp [HostCalls.form, CallsEv.above, HostEv.above] at h1
         | queueReport n t0 rep =>
+          simp only [toHostLog, subLog] at h
+          by_cases hn : n = nm
+          · subst hn; simp only [↓reduceIte, List.mem_cons] at h
+            rcases h with rfl | hr
+            · refine ⟨rfl, fun te hte => ?_⟩
+              simp only [Ev.time, Entry.time, Option.some.injEq] at hte; subst hte
+              exact he_from t0 rfl
+            · exact ih hr hown_r hfrom_r
+          · simp only [hn, ↓reduceIte] at h; exact ih h hown_r hfrom_r
+        | negativeAdvice n _ t0 =>
           simp only [toHostLog, subLog] at h
           by_cases hn : n = nm
           · subst hn; simp only [↓reduceIte, List.mem_cons] at h

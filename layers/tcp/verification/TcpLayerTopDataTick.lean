@@ -392,6 +392,16 @@ theorem alive_idle_due_spec {B E : Type}
 
 /-! ## `output.Conn.retransmit_timeout` and `output.Conn.tick` -/
 
+private theorem conn_unsent_ok {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) :
+    ∃ u : U64, conn.Conn.unsent bR bM eR eM c = ok u := by
+  unfold conn.Conn.unsent
+  obtain ⟨s, hs, -⟩ := ok_of_spec (sub0_spec c.send.next c.send.una)
+  obtain ⟨u, hu, -⟩ := ok_of_spec (sub0_spec (UScalar.cast .U64 c.send.buffer.len) s)
+  exact ⟨u, by simp only [hs, lift, hu, bind_ok]⟩
+
 theorem output_retransmit_timeout_spec {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
@@ -485,12 +495,17 @@ theorem output_retransmit_timeout_spec {B E : Type}
             | .Cubic => congestion.cubic_timeout self1.congestion self1.cc.cubic flight self1.send.max
           let t ← fictionet_core.rtt.Tcp.expire self1.rtt_config self1.rtt syn
           let i1 ← if syn then ok self1.send.iss else ok self1.send.una
-          let t1 ← if self1.send.window = 0#u64 then ok { self1.timers with persist := now } else ok self1.timers
-          let i2 ← conn.Conn.rto_ms bR bM eR eM
+          let i2 ← conn.Conn.unsent bR bM eR eM
+            { self1 with resend := .No, send := { self1.send with next := i1 },
+                         congestion := cg, rtt := t, cc := { self1.cc with cubic := cb1 } }
+          let t1 ← if ((self1.send.window = 0#u64) && (i2 > 0#u64)) && (¬ syn)
+                   then ok { self1.timers with persist := now }
+                   else ok self1.timers
+          let i3 ← conn.Conn.rto_ms bR bM eR eM
             { self1 with resend := .No, timers := t1, send := { self1.send with next := i1 },
                          congestion := cg, rtt := t, cc := { self1.cc with cubic := cb1 } }
-          let i3 ← lift (core.num.U64.saturating_add now i2)
-          ok { self1 with resend := .No, timers := { t1 with retransmit := i3 },
+          let i4 ← lift (core.num.U64.saturating_add now i3)
+          ok { self1 with resend := .No, timers := { t1 with retransmit := i4 },
                           send := { self1.send with next := i1 },
                           congestion := cg, rtt := t, cc := { self1.cc with cubic := cb1 } }) = ok c' ∧
         RingWf lwB c'.send.buffer ∧ RingWf lwB c'.recv.buffer ∧
@@ -620,9 +635,16 @@ theorem output_retransmit_timeout_spec {B E : Type}
           (RttProofs.tcp self1.rtt) syn (by rw [hs1_rtt]; exact hrtt_b)
       set i1 := if syn then self1.send.iss else self1.send.una
       have hi1 : (if syn then ok self1.send.iss else ok self1.send.una) = ok i1 := by cases syn <;> rfl
-      set t1 := if self1.send.window = 0#u64 then { self1.timers with persist := now } else self1.timers
-      have ht1 : (if self1.send.window = 0#u64 then ok { self1.timers with persist := now } else ok self1.timers) = ok t1 := by
-        by_cases h : self1.send.window = 0#u64 <;> simp only [h, ↓reduceIte, t1]
+      set c_uns : conn.Conn B E := { self1 with
+        resend := .No, send := { self1.send with next := i1 },
+        congestion := cg, rtt := t_rtt, cc := { self1.cc with cubic := cb1 } }
+      obtain ⟨uns_v, huns⟩ := conn_unsent_ok bR bM eR eM c_uns
+      set t1 := if ((self1.send.window = 0#u64) && (uns_v > 0#u64)) && (¬ syn)
+                then { self1.timers with persist := now } else self1.timers
+      have ht1 : (if ((self1.send.window = 0#u64) && (uns_v > 0#u64)) && (¬ syn)
+                  then ok { self1.timers with persist := now } else ok self1.timers) = ok t1 := by
+        by_cases h : (((self1.send.window = 0#u64) && (uns_v > 0#u64)) && (¬ syn)) = true <;>
+          simp only [h, Bool.false_eq_true, ↓reduceIte, t1]
       set c_pre : conn.Conn B E := { self1 with
         resend := .No, timers := t1, send := { self1.send with next := i1 },
         congestion := cg, rtt := t_rtt, cc := { self1.cc with cubic := cb1 } }
@@ -646,7 +668,9 @@ theorem output_retransmit_timeout_spec {B E : Type}
       all_goals
         obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (ok_inj hecn_eq)
         simp only [hrec_id2, hself1, hfl, hcc_eq, bind_ok, uncurry_apply_pair]
-        rw [ht_rtt, bind_ok, hi1, bind_ok, ht1, bind_ok]
+        rw [ht_rtt, bind_ok, hi1, bind_ok]
+        dsimp only [c_uns] at huns
+        rw [huns, bind_ok, ht1, bind_ok]
         dsimp only [c_pre] at hrto
         rw [hrto, bind_ok]
         simp only [lift, bind_ok]
@@ -854,19 +878,49 @@ theorem output_tick_spec {B E : Type}
         set i1 := if ack_due = true then seq.FAR else c2.timers.ack
         have hack_step : (if ack_due = true then ok (true, seq.FAR) else ok (c2.ack_owed, c2.timers.ack)) = ok (b5, i1) := by
           by_cases ha : ack_due = true <;> simp only [ha, Bool.false_eq_true, ↓reduceIte, b5, i1]
-        obtain ⟨t', ht', ht'eq, -⟩ := timers_settle_spec { c2.timers with ack := i1 }
+        obtain ⟨uns2, huns2⟩ := conn_unsent_ok bR bM eR eM { c2 with ack_owed := b5, timers := { c2.timers with ack := i1 } }
         simp only [hack_step, bind_ok, uncurry_apply_pair]
-        rw [ht', bind_ok]
-        refine ⟨{ c2 with ack_owed := b5, timers := t' }, rfl, htx2, hrx2, htxst, hrxst, hest, hsst,
-          hrtt_c2, hrtt_b2, hgen2, hends2, hnow2, ?_⟩
-        rcases hdisj with hcl2 | ⟨hst2, hiss2, huna2, hmax2, hwin2, hbuf2, hfin2, hrecv2,
-          hag2, hrst2, howes2, hack2, hdef2, hrep2, hm2, htw2⟩
-        · exact Or.inl hcl2
-        · refine Or.inr ⟨hst2, hiss2, huna2, hmax2, hwin2, hbuf2, hfin2, hrecv2, hag2, hrst2,
-            fun _ => howes2, fun h => ?_, hdef2, hrep2, hm2, by rw [ht'eq]; exact htw2⟩
-          dsimp only [b5]; split
-          · rfl
-          · exact hack2 h
+        rw [huns2, bind_ok]
+        have hfin_st : ∀ (s : conn.State) (b6 : Bool), s = c2.state →
+            ∃ c', (do
+              let i3 ←
+                if ((c2.timers.persist <= now) && (c2.timers.persist < seq.FAR)) &&
+                    (((uns2 = 0#u64) || (c2.send.next != c2.send.una)) || b6)
+                then ok seq.FAR else ok c2.timers.persist
+              let t ← conn.Timers.settle { c2.timers with persist := i3, ack := i1 }
+              ok { c2 with state := s, ack_owed := b5, timers := t }) = ok c' ∧
+            RingWf lwB c'.send.buffer ∧ RingWf lwB c'.recv.buffer ∧
+            c'.send.buffer.storage = c.send.buffer.storage ∧ c'.recv.buffer.storage = c.recv.buffer.storage ∧
+            c'.recv.early.rows = c.recv.early.rows ∧ c'.sacked.rows = c.sacked.rows ∧
+            (RttProofs.config c'.rtt_config).Valid ∧ (RttProofs.tcp c'.rtt).Bounded ∧
+            c'.generation = c.generation ∧ c'.ends = c.ends ∧ c'.now.val = max now.val c.now.val ∧
+            (c'.state = .Closed ∨
+              (c'.state = c.state ∧ c'.send.iss = c.send.iss ∧ c'.send.una = c.send.una ∧
+               c'.send.max = c.send.max ∧ c'.send.window = c.send.window ∧ c'.send.buffer = c.send.buffer ∧
+               c'.send.fin = c.send.fin ∧ c'.recv = c.recv ∧ c'.agreed = c.agreed ∧ c'.reset = c.reset ∧
+               (c.owes = true → c'.owes = true) ∧ (c.ack_owed = true → c'.ack_owed = true) ∧
+               (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+               (c.reports.pending = true → c'.reports.pending = true) ∧
+               c'.congestion.mss = c.congestion.mss ∧ c'.timers.time_wait = c.timers.time_wait)) := by
+          intro s b6 hs; subst hs
+          set pers_due := ((c2.timers.persist <= now) && (c2.timers.persist < seq.FAR)) &&
+            (((uns2 = 0#u64) || (c2.send.next != c2.send.una)) || b6)
+          set i3 := if pers_due = true then seq.FAR else c2.timers.persist
+          have hpers_step : (if pers_due = true then ok seq.FAR else ok c2.timers.persist) = ok i3 := by
+            by_cases hp : pers_due = true <;> simp only [hp, Bool.false_eq_true, ↓reduceIte, i3]
+          obtain ⟨t', ht', ht'eq, -⟩ := timers_settle_spec { c2.timers with persist := i3, ack := i1 }
+          rw [hpers_step, bind_ok, ht', bind_ok]
+          refine ⟨{ c2 with ack_owed := b5, timers := t' }, rfl, htx2, hrx2, htxst, hrxst, hest, hsst,
+            hrtt_c2, hrtt_b2, hgen2, hends2, hnow2, ?_⟩
+          rcases hdisj with hcl2 | ⟨hst2, hiss2, huna2, hmax2, hwin2, hbuf2, hfin2, hrecv2,
+            hag2, hrst2, howes2, hack2, hdef2, hrep2, hm2, htw2⟩
+          · exact Or.inl hcl2
+          · refine Or.inr ⟨hst2, hiss2, huna2, hmax2, hwin2, hbuf2, hfin2, hrecv2, hag2, hrst2,
+              fun _ => howes2, fun h => ?_, hdef2, hrep2, hm2, by rw [ht'eq]; exact htw2⟩
+            dsimp only [b5]; split
+            · rfl
+            · exact hack2 h
+        cases hst2 : c2.state <;> simp only [bind_ok, uncurry_apply_pair] <;> exact hfin_st _ _ hst2.symm
       · simp only [↓reduceIte]
         obtain ⟨hst1, -, -, -, -, -, htx1, hrx1, htxst1, hrxst1, he1, hs1, -, hrtt_c1, hrtt_b1, -, hgen1, hends1, hnow1⟩ := hcl_t rfl
         exact ⟨c1, rfl, htx1, hrx1, htxst1, hrxst1, he1, hs1,
@@ -892,12 +946,16 @@ theorem row_would_owe_reset_open_data_spec {M Bf Rn Rw Ow : Type}
     (hopen : TcpLayerTopAssembly.IsOpenDataState row.state) :
     Tcp.row_would_owe_reset mem s at_ seg now =
       ok (((seg.flags &&& arrive.RST) = 0#u8) &&
-          (((row.timers.time_wait <= now) && (row.timers.time_wait < seq.FAR)) ||
-           (((row.timers.retransmit <= now) && (row.timers.retransmit < seq.FAR)) &&
+          ((((row.timers.retransmit <= now) && (row.timers.retransmit < seq.FAR)) &&
             (row.send.max > row.send.una)) ||
            ((row.user_timeout_at <= now) && (row.user_timeout_at < seq.FAR)))) := by
   unfold Tcp.row_would_owe_reset
   obtain ⟨_, _, _, hrow⟩ := hslot
+  have htw_f : conn.Conn.time_wait_due
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row now = ok false := by
+    unfold conn.Conn.time_wait_due
+    cases hst : row.state <;> simp [TcpLayerTopAssembly.IsOpenDataState, hst] at hopen ⊢
   simp only [hrow, bind_ok, arrive_has_spec]
   by_cases hrst : ((seg.flags &&& arrive.RST) != 0#u8) = true
   · have hne : decide (seg.flags &&& arrive.RST = 0#u8) = false := by
@@ -907,10 +965,10 @@ theorem row_would_owe_reset_open_data_spec {M Bf Rn Rw Ow : Type}
   · have heq : decide (seg.flags &&& arrive.RST = 0#u8) = true := by
       simp only [bne_iff_ne, ne_eq, decide_eq_true_eq, not_not] at hrst
       exact decide_eq_true hrst
-    simp only [hrst, Bool.false_eq_true, ↓reduceIte, heq, Bool.true_and, seq_reached_spec, lift, bind_ok]
-    by_cases hmay : ((((row.timers.time_wait <= now) && (row.timers.time_wait < seq.FAR)) ||
-        (((row.timers.retransmit <= now) && (row.timers.retransmit < seq.FAR)) &&
-         (row.send.max > row.send.una))) ||
+    simp only [hrst, Bool.false_eq_true, ↓reduceIte, heq, Bool.true_and, htw_f,
+      seq_reached_spec, lift, bind_ok, Bool.false_or]
+    by_cases hmay : ((((row.timers.retransmit <= now) && (row.timers.retransmit < seq.FAR)) &&
+         (row.send.max > row.send.una)) ||
         ((row.user_timeout_at <= now) && (row.user_timeout_at < seq.FAR))) = true
     · simp only [hmay, ↓reduceIte]
     · simp only [hmay, Bool.false_eq_true, ↓reduceIte]
