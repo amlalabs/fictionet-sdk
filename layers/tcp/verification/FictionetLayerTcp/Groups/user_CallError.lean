@@ -112,7 +112,10 @@ def user.Conn.abort
         let tos ← if b
                     then ok (self.tos &&& 252#u8)
                     else ok self.tos
-        let i ← seq.wire self.send.max
+        let i ←
+          if self.send.max > self.send.iss
+          then seq.wire self.send.max
+          else ok 0#u32
         ok ({ self.agreed with ecn := e }, self.send, conn.Reset.Owed 
           self.ends i tos self.hop_limit)
       else ok (self.agreed, self.send, self.reset)
