@@ -24,4 +24,77 @@ namespace fictionet_pz
 @[reducible]
 def byteorder.U64 := Array Std.U8 8#usize
 
+/-- [fictionet_pz::byteorder::{impl core::clone::Clone for fictionet_pz::byteorder::U64}::clone]:
+    Source: 'pz/src/lib.rs'
+    Visibility: public -/
+def byteorder.U64.Insts.CoreCloneClone.clone
+  (self : byteorder.U64) : Result byteorder.U64 := do
+  ok self
+
+/-- Trait implementation: [fictionet_pz::byteorder::{impl core::clone::Clone for fictionet_pz::byteorder::U64}]
+    Source: 'pz/src/lib.rs' -/
+@[reducible]
+def byteorder.U64.Insts.CoreCloneClone : core.clone.Clone byteorder.U64 := {
+  clone := byteorder.U64.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_pz::byteorder::{impl core::marker::Copy for fictionet_pz::byteorder::U64}]
+    Source: 'pz/src/lib.rs' -/
+@[reducible]
+def byteorder.U64.Insts.CoreMarkerCopy : core.marker.Copy byteorder.U64 := {
+  cloneInst := byteorder.U64.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_pz::byteorder::{impl core::marker::StructuralPartialEq for fictionet_pz::byteorder::U64}]
+    Source: 'pz/src/lib.rs' -/
+@[reducible]
+def byteorder.U64.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq byteorder.U64 := {
+}
+
+/-- [fictionet_pz::byteorder::{impl core::cmp::PartialEq<fictionet_pz::byteorder::U64> for fictionet_pz::byteorder::U64}::eq]:
+    Source: 'pz/src/lib.rs'
+    Visibility: public -/
+def byteorder.U64.Insts.CoreCmpPartialEqU64.eq
+  (self : byteorder.U64) (other : byteorder.U64) : Result Bool := do
+  core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 self other
+
+/-- Trait implementation: [fictionet_pz::byteorder::{impl core::cmp::PartialEq<fictionet_pz::byteorder::U64> for fictionet_pz::byteorder::U64}]
+    Source: 'pz/src/lib.rs' -/
+@[reducible]
+def byteorder.U64.Insts.CoreCmpPartialEqU64 : core.cmp.PartialEq byteorder.U64
+  byteorder.U64 := {
+  eq := byteorder.U64.Insts.CoreCmpPartialEqU64.eq
+}
+
+/-- [fictionet_pz::byteorder::{impl core::cmp::Eq for fictionet_pz::byteorder::U64}::assert_fields_are_eq]:
+    Source: 'pz/src/lib.rs'
+    Visibility: public -/
+def byteorder.U64.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : byteorder.U64) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_pz::byteorder::{impl core::cmp::Eq for fictionet_pz::byteorder::U64}]
+    Source: 'pz/src/lib.rs' -/
+@[reducible]
+def byteorder.U64.Insts.CoreCmpEq : core.cmp.Eq byteorder.U64 := {
+  partialEqInst := byteorder.U64.Insts.CoreCmpPartialEqU64
+  assert_fields_are_eq := byteorder.U64.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [fictionet_pz::byteorder::{impl core::default::Default for fictionet_pz::byteorder::U64}::default]:
+    Source: 'pz/src/lib.rs'
+    Visibility: public -/
+def byteorder.U64.Insts.CoreDefaultDefault.default : Result byteorder.U64 := do
+  let a ← core.default.DefaultArray.default 8#usize core.default.DefaultU8
+  ok a
+
+/-- Trait implementation: [fictionet_pz::byteorder::{impl core::default::Default for fictionet_pz::byteorder::U64}]
+    Source: 'pz/src/lib.rs' -/
+@[reducible]
+def byteorder.U64.Insts.CoreDefaultDefault : core.default.Default byteorder.U64
+  := {
+  default := byteorder.U64.Insts.CoreDefaultDefault.default
+}
+
 end fictionet_pz

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.error_Flaw
-public import FictionetPz.Groups.byteorder_U16_get
+public import FictionetPz.Groups.byteorder_U16
 public import FictionetPz.Groups.byteorder_U16_new
 public import FictionetPz.Groups.take
 public import FictionetProtoDns.Groups.dns_framing_StreamLength

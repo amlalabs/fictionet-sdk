@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoLink.Groups.arp_Error
-public import FictionetPz.Groups.byteorder_U16_get
+public import FictionetPz.Groups.byteorder_U16
 public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
