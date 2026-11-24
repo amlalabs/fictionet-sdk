@@ -54,9 +54,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::congestion::{fictionet_layer_tcp::congestion::Cubic}::INITIAL]
     Source: 'layers/tcp/src/congestion.rs'
@@ -122,6 +119,8 @@ def user.Conn.start_sending
           with
           ack_owed := false,
           cold_mask := i3,
+          has_rx_ack_window := false,
+          last_rx_ack_window := 0#u16,
           agreed :=
             {
               self1.agreed
