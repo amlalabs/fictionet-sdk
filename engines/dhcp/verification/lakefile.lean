@@ -121,6 +121,8 @@ package engineDhcp where
 
 @[default_target] lean_lib DhcpEngineServerShould
 
+@[default_target] lean_lib DhcpEngineServerSendRun
+
 @[default_target] lean_lib DhcpEngineServerShouldRfc
 
 @[default_target] lean_lib DhcpEngineServerShouldCheck
