@@ -231,6 +231,29 @@ def EthRequestEncodes (st : Station) (tbl : Table) (pro : Nat) (target : Bytes)
   st.hrd = hrdEthernet ∧ Resolves st tbl pro target (.inr p)
   ∧ EthFrameFor st.hw p none r ∧ Link.Eth.Encodes r wire
 
+/-
+RFC 1122, verbatim:
+
+            2.3.2.1  ARP Cache Validation
+
+                 (2)  Unicast Poll -- Actively poll the remote host by
+                      periodically sending a point-to-point ARP Request
+                      to it, and delete the entry if no ARP Reply is
+                      received from N successive polls.  Again, the
+                      timeout should be on the order of a minute, and
+                      typically N is 2.
+-/
+/-- A unicast poll (RFC 1122 section 2.3.2.1, mechanism (2)): a request for
+`target`, whose pair the table holds, sent point to point to the hardware
+address the table holds for it. The request's fields are those of Packet
+Generation (`IsRequest`), and the frame is the station's untagged ARP frame
+(`EthFrameFor`). -/
+def EthPollEncodes (st : Station) (tbl : Table) (pro : Nat) (target : Bytes)
+    (p : Packet) (r : Link.Eth.Request) (wire : Bytes) : Prop :=
+  st.hrd = hrdEthernet ∧ IsRequest st pro target p ∧ WellFormed p
+  ∧ (∃ e ∈ tbl, e.pro = pro ∧ e.spa = target ∧ EthFrameFor st.hw p (some e.sha) r)
+  ∧ Link.Eth.Encodes r wire
+
 /-- Complete Ethernet reply emission, tied to the received packet and
 the actual reception step (RFC 826, Packet Reception). A skipped optional
 length check cannot make an unencodable reply count as a wire reply. -/
