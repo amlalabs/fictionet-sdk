@@ -132,3 +132,12 @@ package protoDns where
 
 -- WriteMessage: Pieces::next from the moves of advance.
 @[default_target] lean_lib DnsEncEmitNext
+
+-- What WriteMessage writes for fields that stand for a message.
+@[default_target] lean_lib DnsEncWrite
+
+-- The whole-message encoder against Dns.Encodes.
+@[default_target] lean_lib DnsEncoder
+
+-- Per-rule rows of the encoder.
+@[default_target] lean_lib DnsEncRows
