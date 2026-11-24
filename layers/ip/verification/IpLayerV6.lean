@@ -1819,7 +1819,7 @@ theorem v6_deliver_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                 fun _ _ heq => by rw [heq, hout] at ha_out; exact False.elim ha_out⟩
           | Held | Refused _ => exact False.elim ha_out
         by_cases hfull : s.host.icmp.len >= s.host.icmp.count
-        · obtain ⟨o, i', n', q0, ds, hsettle, hft, hnnil, hncons, hinv0⟩ :=
+        · obtain ⟨i', n', q0, ds, hsettle, hft, hnnil, hncons, hinv0⟩ :=
             IpLayerFrontFitting.settle_owed_spec mem c e4 e6 g4 g6 s q now t hinv
           have hdel_settle : v6.deliver mem s.host now h link false p =
               (if i'.len >= i'.count then ok (fictionet_core.layer.Arrival.Done, { s.host with icmp := i', now := n' })
@@ -1827,7 +1827,6 @@ theorem v6_deliver_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                  let (now1, host2) ← Host.tick mem { s.host with icmp := i', now := n' } now
                  v6.icmp mem host2 now1 false p) := by
             unfold v6.deliver; rw [htl]; simp only [lift, bind_ok, hgt32, ↓reduceIte, h58, hfull, hsettle]
-            rfl
           have hcnt_eq : i'.count = s.host.icmp.count := hft.count
           by_cases hfull1 : i'.len >= i'.count
           · -- Nothing was dropped: the queue is still full, and its head fits.
@@ -2404,7 +2403,7 @@ theorem v6_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                     (fictionet_interface_datagrams.Errored (Slice U8)))
                   fictionet_interface_packets.Taken × Ip M A4 A6 R4 R6 Sl Re Ms Mb)),
                 (if s.host.icmp.len >= s.host.icmp.count then do
-                   let (_, h) ← Host.settle_owed mem s.host now
+                   let h ← Host.settle_owed mem s.host now
                    if h.icmp.len >= h.icmp.count then ok (fictionet_core.layer.Arrival.Done, { host := h, reasm := s.reasm })
                    else do
                      let (now1, h1) ← Host.tick mem h now
@@ -2422,7 +2421,7 @@ theorem v6_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               refine v6_step_bind hus_ok ?_; rw [v6_if_t hus]
               refine v6_step_bind hop_ok ?_; rfl
             by_cases hfull : s.host.icmp.len >= s.host.icmp.count
-            · obtain ⟨o, i', n', q0, ds, hsettle, hft, hnnil, hncons, hinv0⟩ :=
+            · obtain ⟨i', n', q0, ds, hsettle, hft, hnnil, hncons, hinv0⟩ :=
                 IpLayerFrontFitting.settle_owed_spec mem c e4 e6 g4 g6 s q now t hinv
               have hcnt_eq : i'.count = s.host.icmp.count := hft.count
               by_cases hfull1 : i'.len >= i'.count
