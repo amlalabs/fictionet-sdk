@@ -691,11 +691,17 @@ private theorem sent_idle_restart_fields {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c' : conn.Conn B E) (idle rto : U64)
     (h : output.Conn.sent_idle_restart iR iM eR eM c idle rto = ok c') :
-    c' = { c with congestion := c'.congestion, cc := c'.cc } := by
+    c' = { c with congestion := c'.congestion, cc := c'.cc, ecn := c'.ecn, cold_mask := c'.cold_mask } ∧
+    (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
   unfold output.Conn.sent_idle_restart at h
-  cases ha : c.cc.algorithm <;> rw [ha] at h
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h; obtain rfl := ok_inj h; rfl
-  · obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h; obtain rfl := ok_inj h; rfl
+  obtain ⟨⟨c_cg, c1_cb⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+  obtain ⟨⟨e, b⟩, heb, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+  have he_eq : e = c.agreed.ecn := by
+    cases he : c.agreed.ecn <;> rw [he] at heb <;> exact (Prod.mk.inj (ok_inj heb)).1.symm
+  split at h
+  · obtain ⟨hm, hcm⟩ := refresh_cold_mask_spec iR iM eR eM _ c' h
+    exact ⟨by rw [hm, he_eq], hcm⟩
+  · obtain rfl := ok_inj h; exact ⟨by rw [he_eq], rfl⟩
 
 private theorem offer_window_fields {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -901,22 +907,23 @@ private theorem sent_tup_facts {B E : Type}
           · obtain rfl := ok_inj hs6_t; exact ⟨rfl, rfl⟩
         obtain ⟨_, _, htup2⟩ := bind_ok_inv htup2
         obtain ⟨self7_t, hs7_t, htup2⟩ := bind_ok_inv htup2
-        have hs7_f : self7_t = { self6_t with congestion := self7_t.congestion, cc := self7_t.cc } := by
+        have hs7_f : self7_t = { self6_t with congestion := self7_t.congestion, cc := self7_t.cc, ecn := self7_t.ecn, cold_mask := self7_t.cold_mask } ∧
+            (self7_t.cold_mask.val &&& conn.COLD_DEFERRED.val) = (self6_t.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
           split at hs7_t
           · obtain ⟨_, _, hs7_t⟩ := bind_ok_inv hs7_t
             exact sent_idle_restart_fields iR iM eR eM self6_t self7_t _ _ hs7_t
-          · obtain rfl := ok_inj hs7_t; rfl
+          · obtain rfl := ok_inj hs7_t; exact ⟨rfl, rfl⟩
         obtain ⟨⟨_, _⟩, _, htup2⟩ := bind_ok_inv htup2; simp only [uncurry_apply_pair] at htup2
         obtain rfl := ok_inj htup2
         dsimp only [tupToConn]
-        refine ⟨by rw [hs7_f, hs6_f.1], by rw [hs7_f, hs6_f.1], by rw [hs7_f, hs6_f.1],
-          by rw [hs7_f, hs6_f.1], by rw [hs7_f, hs6_f.1], by rw [hs7_f, hs6_f.1],
-          by rw [hs7_f, hs6_f.1], by rw [hs7_f, hs6_f.1], by rw [hs7_f, hs6_f.1],
-          by rw [hs7_f, hs6_f.1], by rw [hs7_f, hs6_f.1], by rw [hs7_f, hs6_f.1],
-          by rw [hs7_f, hs6_f.1], by rw [hs7_f, hs6_f.1], by rw [hs7_f, hs6_f.1],
-          by rw [hs7_f, hs6_f.1], by rw [hs7_f, hs6_f.1], by rw [hs7_f, hs6_f.1],
-          by rw [hs7_f, hs6_f.1], by rw [hs7_f, hs6_f.1], by rw [hs7_f, hs6_f.1],
-          by rw [hs7_f]; exact hs6_f.2⟩
+        refine ⟨by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1],
+          by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1],
+          by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1],
+          by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1],
+          by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1],
+          by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1],
+          by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1],
+          by rw [hs7_f.2, hs6_f.2]⟩
       · obtain rfl := ok_inj htup2
         exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           rfl, rfl, rfl, rfl, rfl⟩

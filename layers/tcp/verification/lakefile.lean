@@ -139,3 +139,6 @@ package layerTcp where
 
 -- Phase 4: BurstHost — choose_len / prepare_emit / prepare_unsent strict burst decrease.
 @[default_target] lean_lib TcpLayerTopTimersBurstHost
+
+-- Phase 4: Quietness after prepare = ok (none, s'), Clause 4 advance, and o = none OnTime / not Due.
+@[default_target] lean_lib TcpLayerTopTimersQuiet
