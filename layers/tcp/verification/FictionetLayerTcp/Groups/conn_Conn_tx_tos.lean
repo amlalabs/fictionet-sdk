@@ -50,6 +50,6 @@ def conn.Conn.tx_tos
     then let i2 ← lift (self.tos &&& 252#u8)
          ok (i2 ||| 2#u8)
     else ok (self.tos &&& 252#u8)
-  else ok self.tos
+  else ok (self.tos &&& 252#u8)
 
 end fictionet_layer_tcp

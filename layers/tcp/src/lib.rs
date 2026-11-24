@@ -1297,6 +1297,9 @@ impl<M: Memory> Tcp<M> {
         self.owed_start = after(self.owed_start, places.len());
         self.owed_len -= 1;
         self.deferred_mask &= !DEFERRED_OWED;
+        if self.deferred_mask == 0 {
+            self.deferred_at = FAR;
+        }
         owed
     }
 
