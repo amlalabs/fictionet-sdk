@@ -120,14 +120,12 @@ structure AckDone (s : server.Server M B O D J) (m : Dhcp.Message) (rx : Dhcp.IP
         (Dhcp.netOf m rx) m want →
       Dhcp.TimersReturned (selfOf s.config) want (.ackRequest m)
         (msgOf (octs (out'.val.take len.val)))) ∧
-    (m.has 54 = true → (∃ h ∈ offersOf inst s,
+    (m.has 54 = true → ∃ h ∈ offersOf inst s,
       scopedOf s.config.pools.val h.pool h.key = (specCfg s.config).key m rx ∧
       UInt32.ofNat h.xid.val = m.xid ∧
       ∀ c v w, Dhcp.isConfigParam c = true →
         (msgOf (octs (out'.val.take len.val))).opts c = some v →
-        paramsOf h.params c = some w → v = w) ∨
-      ∃ b, (dbOf inst s).active (nowOf s) ((specCfg s.config).key m rx) = some b ∧
-        b.addr = (msgOf (octs (out'.val.take len.val))).yiaddr)
+        paramsOf h.params c = some w → v = w)
   inv : Inv inst s.config s'
   now : s'.now_ms = s.now_ms
   sub : ∀ h ∈ offersOf inst s', h ∈ offersOf inst s

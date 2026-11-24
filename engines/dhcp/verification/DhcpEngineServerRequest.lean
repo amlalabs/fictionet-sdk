@@ -282,12 +282,10 @@ theorem tail_spec (hg : GrantContract) (hn : NakContract inst) (laws : Laws inst
             unfold AddrRel at hsv
             simp [Dhcp.Message.has, hsv.1] at h54
         have hans : ∀ q a, k = .Selecting q a →
-            (∃ o, server.acknowledge.Server.answered inst s pool key k r.header.xid = ok (some o)) ∨
-              ∃ j b0, server.receive.Server.binding_of inst s pool key = ok (some j) ∧
-                (viewB inst s)[j.val]? = some b0 ∧ live b0 (nowOf s) = true ∧ b0.address = a := by
+            ∃ o, server.acknowledge.Server.answered inst s pool key k r.header.xid = ok (some o) := by
           intro q a hq
           subst hq
-          exact may_ack_selecting inst laws s hI pool key q a r.header.xid hp hklen hb
+          exact may_ack_selecting inst s pool key q a r.header.xid hp hb
         rcases acknowledge_spec inst hg hn laws s hI r m (ip iface) pool p hpp hnet key out jsl hjsl
           hRP htype k hko hk54 hans o2 s1 out1 hack with ⟨ho2, hs1, hlen1⟩ | ⟨oc, hoc, hdone⟩ |
             ⟨oc, hoc, hs1, h54, hnak⟩
