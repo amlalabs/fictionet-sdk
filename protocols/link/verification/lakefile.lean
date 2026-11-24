@@ -108,3 +108,13 @@ package protoLink where
 @[default_target] lean_lib LinkArpFrame
 
 @[default_target] lean_lib LinkRfc
+
+@[default_target] lean_lib LinkRfcNotation
+
+@[default_target] lean_lib LinkNdOptionInverse
+
+@[default_target] lean_lib LinkRowLinkAddr
+
+@[default_target] lean_lib LinkRowPrefix
+
+@[default_target] lean_lib LinkRowRedirect
