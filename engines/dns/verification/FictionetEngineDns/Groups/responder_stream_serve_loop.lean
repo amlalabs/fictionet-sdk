@@ -7,7 +7,7 @@ public import FictionetEngineDns.Groups.responder_Outcome
 public import FictionetEngineDns.Groups.responder_Ask
 public import FictionetEngineDns.Groups.responder_Transport
 public import FictionetEngineDns.Groups.responder_ZoneRow
-public import FictionetEngineDns.Groups.responder_resolve_Server_malformed
+public import FictionetEngineDns.Groups.responder_write_NOTIMP
 public import FictionetEngineDns.Groups.responder_stream_Served
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

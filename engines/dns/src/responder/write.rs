@@ -102,25 +102,45 @@ const fn record_size(r: &Record) -> usize {
     r.name.wire.len() + 10 + r.data.len()
 }
 
-/// The channel limit (`channelLimit`): over UDP, 512, or the payload size
-/// the query's OPT offers, at least 512 and at most a datagram's (RFC 1035
-/// section 4.2.1, RFC 6891 section 6.2.3); over TCP, a frame's.
-pub(crate) fn limit(on: Transport, query: &Query) -> usize {
+/// The size the requestor can take over UDP (`udpResponseLimit`): 512, or
+/// the payload size the query's OPT offers, at least 512 and at most a
+/// datagram's (RFC 1035 section 4.2.1, RFC 6891 section 6.2.3).
+pub(crate) fn asked(query: &Query) -> usize {
+    match query.opt {
+        None => 512,
+        Some(opt) => {
+            let offered = opt.payload as usize;
+            if offered < 512 {
+                512
+            } else if offered > UDP_MAX {
+                UDP_MAX
+            } else {
+                offered
+            }
+        }
+    }
+}
+
+/// The channel limit (`responderLimit`): over TCP, a frame's; over UDP,
+/// the size the requestor can take, and no more than the server's own
+/// largest payload `own` (at least 512): the requestor's size may be more
+/// than the path carries (RFC 6891 section 6.2.3: "Note that path MTU,
+/// with or without fragmentation, could be smaller than this"), and a
+/// longer reply is truncated (RFC 1035 section 4.1.1: TC "specifies that
+/// this message was truncated due to length greater than that permitted
+/// on the transmission channel").
+pub(crate) fn limit(on: Transport, query: &Query, own: u16) -> usize {
     match on {
         Transport::Tcp => TCP_LIMIT,
-        Transport::Udp => match query.opt {
-            None => 512,
-            Some(opt) => {
-                let offered = opt.payload as usize;
-                if offered < 512 {
-                    512
-                } else if offered > UDP_MAX {
-                    UDP_MAX
-                } else {
-                    offered
-                }
+        Transport::Udp => {
+            let requestor = asked(query);
+            let server = if own < 512 { 512 } else { own as usize };
+            if server < requestor {
+                server
+            } else {
+                requestor
             }
-        },
+        }
     }
 }
 
@@ -276,7 +296,7 @@ impl<M: Memory> Server<M> {
                 return Outcome::Dropped;
             }
         }
-        let room = limit(on, query);
+        let room = limit(on, query, self.config.udp_payload);
         let head = self.head_size(&reply);
         let full = head + self.section_size(&reply, 0, reply.records());
         if full <= room {
