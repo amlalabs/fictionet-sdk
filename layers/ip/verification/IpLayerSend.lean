@@ -94,6 +94,9 @@ structure IpInv {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   /-- No reassembly in the table can leave without a timed event: none is finished or defective
   (`IpLayerRuns.Sound`). -/
   sound : ∀ k r, (k, r) ∈ q.reasm → IpLayerRuns.Sound r
+  /-- Only IPv6 reassemblies are abandoned: `Reasm::abandon` is called only by `v6::gather`, so an IPv4 slot
+  found by key is always gathering. -/
+  v4Live : ∀ s d p i r, (Key.v4 s d p i, r) ∈ q.reasm → r.abandoned = false
 
 /-- The frozen facts survive a step that changes neither the counts nor the data room. -/
 theorem IpInv.frozen_of {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
@@ -303,7 +306,7 @@ theorem emit_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         limit := hinv.limit, limit4 := hinv.limit4, limitNow := Nat.le_trans hinv.limitNow heff_ge,
         paths := hpaths', sent4Atomic := hinv.sent4Atomic,
         heldNone := hinv.heldNone, defaults := hinv.defaults,
-        frozen := hinv.frozen_of rfl rfl rfl hcnt rfl, sound := hinv.sound }
+        frozen := hinv.frozen_of rfl rfl rfl hcnt rfl, sound := hinv.sound, v4Live := hinv.v4Live }
     exact ⟨s', out', q', hemit, hout_len, hout_wire, heff_val, hcnt, rfl, rfl, rfl, hstep, hinv'⟩
   · have his6_f : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = false :=
       Bool.eq_false_iff.mpr his6
@@ -337,7 +340,7 @@ theorem emit_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           · exact hinv.sent4Atomic p hm
           · exact hdg_at,
         heldNone := hinv.heldNone, defaults := hinv.defaults,
-        frozen := hinv.frozen_of rfl rfl rfl hcnt rfl, sound := hinv.sound }
+        frozen := hinv.frozen_of rfl rfl rfl hcnt rfl, sound := hinv.sound, v4Live := hinv.v4Live }
     exact ⟨s', out', q', hemit, hout_len, hout_wire, heff_val, hcnt, rfl, rfl, rfl, hstep, hinv'⟩
 
 theorem unsent_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
@@ -376,7 +379,7 @@ theorem unsent_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       icmpSize := by rw [hsz]; exact hinv.icmpSize,
       owedOk := fun x hx => hinv.owedOk x (by rw [howed]; exact List.mem_cons_of_mem _ hx),
       limit := hinv.limit, limit4 := hinv.limit4, limitNow := hinv.limitNow, paths := hinv.paths,
-      sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, defaults := hinv.defaults, frozen := hinv.frozen_of rfl rfl rfl hcnt rfl, sound := hinv.sound }
+      sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, defaults := hinv.defaults, frozen := hinv.frozen_of rfl rfl rfl hcnt rfl, sound := hinv.sound, v4Live := hinv.v4Live }
   exact ⟨s', q', hunsent, rfl, hcnt, rfl, rfl, rfl, hstep, hinv'⟩
 
 /-- RFC 1122 3.4 `GET_MAXSIZES` API call (`Ip.max_sizes4`) refines `Whole.Step.maxSizes`. -/
@@ -2138,7 +2141,7 @@ private theorem header_spec_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                     defaults := ⟨hinv.defaults.1, by simp only [s', hhost_r4]; exact hinv.defaults.2.1,
                       by simp only [s', hhost_r6]; exact hinv.defaults.2.2⟩,
                     frozen := hinv.frozen_of rfl rfl rfl (by simp only [s', hicmp']) rfl,
-                    sound := hinv.sound }
+                    sound := hinv.sound, v4Live := hinv.v4Live }
                 exact ⟨s', out', .send4 t 0 (sendOf rq (wire (out.val.drop 20))) (.sent (natBytes 4 nh.val) [dg]) [fr] .sent,
                   q', hwrap, hlen', hdrop', hstep, rfl, rfl, rfl, rfl, rfl, hnow_ge, by simp [s', hicmp'], rfl, rfl, hinv'⟩
               · have hbuf_max : 20 + (List.replicate rq.payload.val (0 : UInt8)).length ≤ Usize.max := by
@@ -2387,7 +2390,7 @@ private theorem header_spec_v6_now {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         limitNow := by show s.host.limit.last.val ≤ eff.val; have := hinv.limitNow; omega,
         paths := hpaths', sent4Atomic := hinv.sent4Atomic,
         heldNone := hinv.heldNone, defaults := hinv.defaults,
-        frozen := hinv.frozen_of rfl rfl rfl rfl rfl, sound := hinv.sound }
+        frozen := hinv.frozen_of rfl rfl rfl rfl rfl, sound := hinv.sound, v4Live := hinv.v4Live }
     exact ⟨s', out', .send6 t (sendOf rq (wire (out.val.drop 40))) [fr] .sent, q',
       hwrap, hlen', hdrop', hstep, rfl, rfl, rfl, rfl, rfl, heff_ge, rfl, rfl, rfl, hinv'⟩
   · have hbuf_max : 40 + (List.replicate rq.payload.val (0 : UInt8)).length ≤ Usize.max := by
@@ -3019,7 +3022,7 @@ theorem want_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         icmpCountHalf := hinv.icmpCountHalf, icmpSize := hinv.icmpSize, owedOk := hinv.owedOk,
         limit := hinv.limit, limit4 := hinv.limit4, limitNow := hinv.limitNow, paths := hinv.paths,
         sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, defaults := hinv.defaults,
-        frozen := hinv.frozen_of rfl rfl rfl rfl rfl, sound := hinv.sound }
+        frozen := hinv.frozen_of rfl rfl rfl rfl rfl, sound := hinv.sound, v4Live := hinv.v4Live }
     simp only [bind_ok, ↓reduceIte]
     let eff : U64 := if now > s.host.now then now else s.host.now
     have heff_ok : (if now > s.host.now then ok now else ok s.host.now) = ok eff := by

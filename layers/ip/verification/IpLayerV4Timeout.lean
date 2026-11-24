@@ -726,12 +726,15 @@ theorem v4_slot_for_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (key : reasm.Key) (now : U64) (timeout_ms : U64)
     (hinv : ReasmInv mem cfg r qr) (hcanon : KeyCanonical key)
+    (hhold : r.holding = r.count) (hdm_pos : 0 < r.data_max.val)
     (hto : timeout cfg (keyOf key) = timeout_ms.val) :
     ∃ (idx : Usize) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
       v4.slot_for mem r key now timeout_ms = ok (idx, r') ∧
       idx.val ≤ r.count.val ∧
       r'.count = r.count ∧ r'.data_max = r.data_max ∧
-      (idx = r.count → r' = r) ∧
+      (idx = r.count → r' = r ∧
+        ((∃ q, (keyOf key, q) ∈ qr ∧ q.abandoned = true) ∨
+         ((∀ q, (keyOf key, q) ∉ qr) ∧ r.count.val ≤ qr.length))) ∧
       (idx.val < r.count.val →
         ∃ qr', ReasmInv mem cfg r' qr' ∧
           ((qr' = qr ∧ ∃ q, (keyOf key, q) ∈ qr ∧ q.abandoned = false) ∨
@@ -759,7 +762,11 @@ theorem v4_slot_for_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     | Held =>
       rw [← hsl_eq, hph] at hact; cases hact
     | Abandoned =>
-      refine ⟨r.count, r, ?_, le_refl _, rfl, rfl, fun _ => rfl, fun h => by omega⟩
+      have hab : q0.abandoned = true := by
+        rcases hm.phaseMatch with ⟨hg, _⟩ | ⟨_, hab⟩
+        · rw [← hsl_eq, hph] at hg; cases hg
+        · exact hab
+      refine ⟨r.count, r, ?_, le_refl _, rfl, rfl, fun _ => ⟨rfl, Or.inl ⟨q0, hmem, hab⟩⟩, fun h => by omega⟩
       unfold v4.slot_for; rw [hfind, bind_ok]
       simp only [hlt, ↓reduceIte, hss, hsl, bind_ok, hph]
     | Gathering =>
@@ -783,7 +790,8 @@ theorem v4_slot_for_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       dsimp only [dl]; rw [hto, core.num.U64.saturating_add_val_eq]; simp [UScalar.max_U64_eq]
     obtain ⟨idx, r', hopen, hle', hcnt', hdm', hfull, hopen_inv⟩ :=
       reasm_open_spec mem cfg r qr key now.val dl hinv hcanon hfresh hdl_val
-    refine ⟨idx, r', ?_, hle', hcnt', hdm', hfull, fun hlt' => ?_⟩
+    refine ⟨idx, r', ?_, hle', hcnt', hdm', fun heq => ⟨(hfull heq).1,
+      Or.inr ⟨hfresh, reasm_all_used_le mem cfg r qr hinv hhold ((hfull heq).2 hdm_pos)⟩⟩, fun hlt' => ?_⟩
     · unfold v4.slot_for; rw [hfind, bind_ok]
       simp only [hlt, ↓reduceIte, lift, bind_ok]; exact hopen
     · obtain ⟨_, hinv'⟩ := hopen_inv hlt'
