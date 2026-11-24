@@ -531,7 +531,7 @@ statement on the one-call run from the server `Server::new` makes. -/
   (witness := DhcpServerCheck.witness)
   (mutant server.Server.receive := @DhcpServerSendCheck.mutReceive)
   (refutes := DhcpServerSendCheck.refutes_nomsg)
-  (pin := 0)
+  (pin := 13876734865735384549)
 
 /-! ## 6. The vendor SHOULDs on the server's replies
 
