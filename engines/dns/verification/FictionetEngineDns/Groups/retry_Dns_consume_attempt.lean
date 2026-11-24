@@ -24,13 +24,13 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
-/-- [fictionet_engine_dns::retry::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::consume_attempt]:
+/-- [fictionet_engine_dns::retry::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::consume_attempt]:
     Source: 'engines/dns/src/retry.rs' -/
 def retry.Dns.consume_attempt
-  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
-  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
+  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
+  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
   (slot : Std.Usize) (route : Route) (id : Std.U16) :
-  Result (Dns B L S A C Q P X)
+  Result (Dns L S A C Q P X)
   := do
   let (row, index_mut_back) ← Array.index_mut_usize self.lookups.rows slot
   let (i, a) ←
@@ -40,14 +40,14 @@ def retry.Dns.consume_attempt
   let a1 := index_mut_back { row with attempts := a, attempt_count := i }
   ok { self with lookups := { self.lookups with rows := a1 } }
 
-/-- [fictionet_engine_dns::retry::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::server_fault]:
+/-- [fictionet_engine_dns::retry::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::server_fault]:
     Source: 'engines/dns/src/retry.rs' -/
 def retry.Dns.server_fault
-  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
-  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
+  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
+  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
   («at» : Std.Usize) (slot : Std.Usize) (server : Std.Usize) (route : Route)
   (id : Std.U16) :
-  Result (Dns B L S A C Q P X)
+  Result (Dns L S A C Q P X)
   := do
   let self1 ← retry.Dns.remove_server self «at» slot server
   if self1.lookups.count = self.lookups.count

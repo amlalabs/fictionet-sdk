@@ -95,7 +95,12 @@ def reasm.Reassembly.open
         memoryMemoryInst.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut
           self.slots
       let (_, index_mut_back) ← Slice.index_mut_usize s «at»
-      if deadline < self.earliest
+      let a := Array.repeat 8#usize 0#u8
+      let wake ←
+        if deadline = core.num.U64.MAX
+        then core.num.U64.MAX - 1#u64
+        else ok deadline
+      if wake < self.earliest
       then
         let s1 :=
           index_mut_back
@@ -110,10 +115,11 @@ def reasm.Reassembly.open
               ecn := 0#u8,
               cast := fictionet_interface_packets.LinkCast.Unicast,
               next := 0#u8,
-              field := 0#usize
+              field := 0#usize,
+              zero_quote := a
             }
         let t := as_mut_back s1
-        ok («at», { self with slots := t, earliest := deadline })
+        ok («at», { self with slots := t, earliest := wake })
       else
         let s1 :=
           index_mut_back
@@ -128,7 +134,8 @@ def reasm.Reassembly.open
               ecn := 0#u8,
               cast := fictionet_interface_packets.LinkCast.Unicast,
               next := 0#u8,
-              field := 0#usize
+              field := 0#usize,
+              zero_quote := a
             }
         let t := as_mut_back s1
         ok («at», { self with slots := t })

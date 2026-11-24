@@ -5,14 +5,15 @@ public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.congestion_Cubic
 public import FictionetLayerTcp.Groups.congestion_Algorithm
 public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
-public import FictionetLayerTcp.Groups.conn_Conn_refresh_cold_mask
+public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.conn_Conn_set_retransmit
-public import FictionetLayerTcp.Groups.congestion_flight
 public import FictionetLayerTcp.Groups.congestion_cubic_w_max_update
+public import FictionetLayerTcp.Groups.congestion_flight
 public import FictionetLayerTcp.Groups.congestion_loss_threshold
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -67,49 +68,107 @@ def arrive.Conn.handle_ece
   assemble.Run)) (self : conn.Conn B E) :
   Result (conn.Conn B E)
   := do
-  if self.congestion.cwnd <= self.congestion.mss
-  then
-    let i ←
-      conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst
-        { self with ecn := { self.ecn with timer_hold := true } }
-    let «at» ← lift (core.num.U64.saturating_add self.now i)
-    let self1 ←
-      if (self.timers.retransmit = seq.FAR) || («at» >
-        self.timers.retransmit)
-      then
-        conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
+  if (self.send.una < self.ecn.reduced_until) || (self.send.max <=
+    self.ecn.reduced_until)
+  then ok self
+  else
+    let flight ← congestion.flight self.send.una self.send.max
+    if self.congestion.cwnd <= self.congestion.mss
+    then
+      let i ←
+        conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst
-          { self with ecn := { self.ecn with timer_hold := true } } «at»
-      else ok { self with ecn := { self.ecn with timer_hold := true } }
-    let (b, i1) ←
-      if self1.send.una >= self1.ecn.reduced_until
-      then ok (true, self1.send.max)
-      else ok (self1.ecn.cwr_owed, self1.ecn.reduced_until)
-    conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst
-      { self1 with ecn := { self1.ecn with cwr_owed := b, reduced_until := i1 }
-      }
-  else
-    if self.send.una < self.ecn.reduced_until
-    then ok self
-    else
-      let flight ← congestion.flight self.send.una self.send.max
-      let (i, i1, i2, i3, r, i4, i5, r1, c) ←
+          {
+            self
+              with
+              ecn :=
+                {
+                  self.ecn
+                    with
+                    cwr_owed := true,
+                    reduced_until := self.send.max,
+                    timer_hold := true
+                }
+          }
+      let «at» ← lift (core.num.U64.saturating_add self.now i)
+      let self1 ←
+        if (self.timers.retransmit = seq.FAR) || («at» >
+          self.timers.retransmit)
+        then
+          conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
+            {
+              self
+                with
+                ecn :=
+                  {
+                    self.ecn
+                      with
+                      cwr_owed := true,
+                      reduced_until := self.send.max,
+                      timer_hold := true
+                  }
+            } «at»
+        else
+          ok
+            {
+              self
+                with
+                ecn :=
+                  {
+                    self.ecn
+                      with
+                      cwr_owed := true,
+                      reduced_until := self.send.max,
+                      timer_hold := true
+                  }
+            }
+      let (i1, c) ←
         match self.cc.algorithm with
         | congestion.Algorithm.Reno =>
           do
           let threshold ←
+            congestion.loss_threshold flight self1.congestion.mss
+          let i2 ← seq.min64 self.congestion.ssthresh threshold
+          let i3 ← seq.min64 i2 self1.congestion.cwnd
+          ok (i3, self1.cc)
+        | congestion.Algorithm.Cubic =>
+          do
+          let (c1, _) ←
+            congestion.cubic_on_ece self1.congestion self1.cc.cubic flight
+          let i2 ← seq.min64 self.congestion.ssthresh c1.ssthresh
+          ok (i2, self1.cc)
+      conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
+        {
+          self1
+            with
+            congestion :=
+              {
+                self1.congestion
+                  with
+                  ssthresh := i1, round_end := self1.send.max
+              },
+            cc := c
+        }
+    else
+      let (i, i1, i2, i3, r, i4, i5, r1, c) ←
+        match self.cc.algorithm with
+        | congestion.Algorithm.Reno =>
+          do
+          let i6 ← self.congestion.cwnd / 2#u64
+          let new_cwnd ← seq.max64 i6 self.congestion.mss
+          let threshold ←
             congestion.loss_threshold flight self.congestion.mss
-          let i6 ← seq.min64 self.congestion.ssthresh threshold
-          let i7 ← self.congestion.cwnd / 2#u64
-          let i8 ← seq.max64 i7 self.congestion.mss
-          ok (i8, i6, self.congestion.mss, self.congestion.duplicate_acks,
-            self.congestion.recovery, self.congestion.round_end,
-            self.congestion.recover, self.congestion.repair, self.cc.cubic)
+          let i7 ← seq.min64 self.congestion.ssthresh threshold
+          let i8 ← seq.min64 i7 new_cwnd
+          ok (new_cwnd, i8, self.congestion.mss,
+            self.congestion.duplicate_acks, self.congestion.recovery,
+            self.send.max, self.congestion.recover, self.congestion.repair,
+            self.cc.cubic)
         | congestion.Algorithm.Cubic =>
           do
           let (c1, cb) ←

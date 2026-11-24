@@ -523,11 +523,20 @@ fn open_close_probes() -> Vec<Probe> {
                     judge: syn_ack,
                     after: learn_syn,
                 },
-                // RFC 9293 3.10.7.4 fifth, SYN-RECEIVED: "If the segment acknowledgment is not acceptable, form a reset segment <SEQ=SEG.ACK><CTL=RST>".
+                // RFC 9293 3.10.7.4 fifth + RFC 5961 5.2: an ACK outside
+                // [SND.UNA - MAX.SND.WND, SND.NXT] gets a bare challenge ACK;
+                // an ACK inside that range that does not advance SND.UNA
+                // (SEG.ACK = ISS) gets <SEQ=SEG.ACK><CTL=RST>.
                 Step {
-                    label: "ACK = ISS+1000",
+                    label: "ACK = ISS+1000 (RFC 5961 challenge ACK)",
                     make: Some(|c| c.seg(flag::ACK, c.snd_nxt, c.rcv_nxt.wrapping_add(999), 0)),
-                    judge: |c, a| rst_at(a, c.rcv_nxt.wrapping_add(999), None),
+                    judge: |c, a| acks(a, c.snd_nxt),
+                    after: keep,
+                },
+                Step {
+                    label: "ACK = ISS (in-range bad ACK -> RST)",
+                    make: Some(|c| c.seg(flag::ACK, c.snd_nxt, c.rcv_nxt.wrapping_sub(1), 0)),
+                    judge: |c, a| rst_at(a, c.rcv_nxt.wrapping_sub(1), None),
                     after: keep,
                 },
             ],

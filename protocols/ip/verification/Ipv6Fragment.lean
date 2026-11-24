@@ -193,12 +193,12 @@ packet (`Ipv6FragmentOf`) has the Source and Destination Address the decoder
 read and the Identification `ipv6::fragment_at` reads at that Fragment
 header. -/
 theorem ipv6_fragment_key (p : Slice U8) :
-    ipv6.decode p ⦃ r => ∀ k a, r = .Ok k → k.tail = .Fragment a →
+    ipv6.decode ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p ⦃ r => ∀ k a, r = .Ok k → k.tail = .Fragment a →
       ipv6.fragment_at p a ⦃ o => ∀ fr f, o = some fr →
         Ipv6FragmentOf ⟨fun _ => false, fun _ => true, fun _ => 0⟩ (wire p.val) f →
         f.src.toNat = k.source.val ∧ f.dst.toNat = k.destination.val ∧
         f.ident.toNat = fr.identification.val ⦄ ⦄ := by
-  apply WP.spec_mono (Ipv6Walk.decode_spec p)
+  apply WP.spec_mono (Ipv6Walk.decode_spec Ipv6Walk.receiver_represents Ipv6Walk.receiver_upper p)
   intro r hr k a hk ht
   subst hk
   obtain ⟨hres, h40, hfit, v6, -, hs, hd, -⟩ := hr
@@ -235,7 +235,7 @@ bound to them are of the same original packet (`SameIpv6Packet`) exactly
 when the addresses the decoder read and the Identifications
 `ipv6::fragment_at` reads agree. -/
 theorem same_ipv6_packet (p q : Slice U8) :
-    ipv6.decode p ⦃ r => ipv6.decode q ⦃ r' => ∀ k k' a a', r = .Ok k → r' = .Ok k' →
+    ipv6.decode ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p ⦃ r => ipv6.decode ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes q ⦃ r' => ∀ k k' a a', r = .Ok k → r' = .Ok k' →
       k.tail = .Fragment a → k'.tail = .Fragment a' →
       ipv6.fragment_at p a ⦃ o => ipv6.fragment_at q a' ⦃ o' => ∀ fr fr' f g,
         o = some fr → o' = some fr' →

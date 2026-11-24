@@ -6,6 +6,7 @@ public import FictionetInterfaceDatagrams.Groups.Errored
 public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfacePackets.Groups.Taken
+public import FictionetProtoIp.Groups.ipv6_Receiver
 public import FictionetProtoIp.Groups.ipv6_Tail
 public import FictionetProtoIp.Groups.ipv6_ecn
 public import FictionetProtoIp.Groups.ipv6_extension
@@ -119,7 +120,10 @@ def v6.reassembled
       let r1 ← reasm.Reassembly.hold memoryMemoryInst r «at»
       ok (fictionet_core.layer.Arrival.Held, { ip with reasm := r1 })
     else
-      let r1 ← fictionet_proto_ip.ipv6.decode s
+      let r1 ←
+        fictionet_proto_ip.ipv6.decode
+          fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes
+          s
       let h ←
         match r1 with
         | core.result.Result.Ok h1 =>

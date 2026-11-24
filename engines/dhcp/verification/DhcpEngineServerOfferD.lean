@@ -184,7 +184,7 @@ theorem hold_spec {M B O D : Type} (inst : server.Memory M B O D)
     simp only [offersOf, hview] at this
     exact this.sublist hsub
   refine ⟨⟨inv.cfg, inv.sound, inv.now, inv.blen, ?_, inv.dlen, inv.rows, ?_, inv.keys,
-    ?_, inv.declAddrs⟩, rfl, rfl, rfl, rfl⟩
+    ?_, inv.declAddrs, inv.declTimes⟩, rfl, rfl, rfl, rfl⟩
   · show n.val ≤ (viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst (back rows')).length
     rw [hview']; exact hn
   · show ∀ o ∈ (viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst (back rows')).take n.val,

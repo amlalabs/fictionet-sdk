@@ -2,10 +2,9 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Stamps
-public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_sub0
-public import FictionetLayerTcp.Groups.conn_COLD_TX
 public import FictionetLayerTcp.Groups.output_Conn_sack_blocks_cap
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -53,23 +52,5 @@ def output.Conn.data_mss_cold
            let i1 ← 8#u64 * blocks
            4#u64 + i1
     seq.sub0 self.agreed.send_mss extra
-
-/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::data_mss]:
-    Source: 'layers/tcp/src/output.rs' -/
-def output.Conn.data_mss
-  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
-  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
-  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
-  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) :
-  Result Std.U64
-  := do
-  let i ← lift (self.cold_mask &&& conn.COLD_TX)
-  if i = 0#u8
-  then ok self.agreed.send_mss
-  else
-    output.Conn.data_mss_cold coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self
 
 end fictionet_layer_tcp

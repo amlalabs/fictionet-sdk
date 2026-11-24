@@ -28,4 +28,21 @@ def conn.ReportSwitch.Insts.CoreCmpPartialEqReportSwitch.eq
   let other1 := read_discriminant other
   ok (self1 = other1)
 
+/-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::ReportSwitch> for fictionet_layer_tcp::conn::ReportSwitch}]
+    Source: 'layers/tcp/src/conn.rs' -/
+@[reducible]
+def conn.ReportSwitch.Insts.CoreCmpPartialEqReportSwitch : core.cmp.PartialEq
+  conn.ReportSwitch conn.ReportSwitch := {
+  eq := conn.ReportSwitch.Insts.CoreCmpPartialEqReportSwitch.eq
+}
+
+/-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::Eq for fictionet_layer_tcp::conn::ReportSwitch}]
+    Source: 'layers/tcp/src/conn.rs' -/
+@[reducible]
+impl_def conn.ReportSwitch.Insts.CoreCmpEq : core.cmp.Eq conn.ReportSwitch := {
+  partialEqInst := conn.ReportSwitch.Insts.CoreCmpPartialEqReportSwitch
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    conn.ReportSwitch.Insts.CoreCmpEq
+}
+
 end fictionet_layer_tcp

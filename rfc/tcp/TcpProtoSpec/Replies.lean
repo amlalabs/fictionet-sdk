@@ -131,6 +131,7 @@ theorem owed_grow (n : Nat) : ∀ d, (∀ j, n ≤ j → j < n + d → ∀ x, r 
     | pathMtuReduced t m => exact ⟨extra, rfl⟩
     | pathMtuConfirmed t m => exact ⟨extra, rfl⟩
     | pathProbeRequested t y m => exact ⟨extra, rfl⟩
+    | closeRequested t => exact ⟨extra, rfl⟩
 
 /-- A segment sent while a reply is owed is that reply: `SendRules` allows
 otherwise only this side's own reset, which no endless run sends. -/

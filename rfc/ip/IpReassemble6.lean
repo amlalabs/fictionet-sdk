@@ -193,5 +193,30 @@ theorem ipv6_noDelivery_not_contract (dropDuplicates : Bool) :
     (example6_reassembles dropDuplicates) size
   cases hr
 
+/-! ## RFC 5722 §4 / RFC 8200 §4.5 `Ipv6ReassemblyReport` positive and negative witnesses -/
+
+/-- Positive witness (RFC 5722 §4): abandoning reassembly on overlapping IPv6
+fragments with no ICMPv6 error (`none`) satisfies `Ipv6ReassemblyReport`. -/
+theorem ipv6_reasm_report_overlap_none_pos :
+    Ipv6ReassemblyReport [fragA, fragB] .overlap none := trivial
+
+/-- Negative witness (RFC 5722 §4): sending an ICMPv6 error quoting even the
+offset-zero fragment on an overlap is forbidden by `Ipv6ReassemblyReport`. -/
+theorem ipv6_reasm_report_overlap_some_neg :
+    ¬ Ipv6ReassemblyReport [fragA, fragB] .overlap (some fragA) := id
+
+/-- Positive witness (RFC 8200 §4.5): sending ICMPv6 Time Exceeded quoting the
+received offset-zero fragment `fragA` on a reassembly timeout is allowed. -/
+theorem ipv6_reasm_report_timeout_first_pos :
+    Ipv6ReassemblyReport [fragA, fragB] .timeout (some fragA) :=
+  ⟨List.mem_cons_self, rfl⟩
+
+/-- Negative witness (RFC 8200 §4.5): sending ICMPv6 Time Exceeded quoting a
+non-initial fragment (`fragB`, offset 1) on timeout is forbidden. -/
+theorem ipv6_reasm_report_timeout_nonfirst_neg :
+    ¬ Ipv6ReassemblyReport [fragA, fragB] .timeout (some fragB) := by
+  intro ⟨_, hoff⟩
+  cases hoff
+
 end Witness
 end FictionetSpec.Ip

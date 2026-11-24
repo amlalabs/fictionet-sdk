@@ -51,7 +51,9 @@ def Ip.configured
               last6 := (0#u128, 0#u128, none),
               payload_max := p,
               last4_until := core.num.U64.MAX,
-              last6_until := core.num.U64.MAX
+              last6_until := core.num.U64.MAX,
+              redirect4_set := false,
+              redirect4_gw := 0#u32
           }
     }
 

@@ -7,7 +7,8 @@ public import FictionetEngineDhcp.Groups.Prl
 public import FictionetEngineDhcp.Groups.Diagnostic
 public import FictionetEngineDhcp.Groups.Notice
 public import FictionetEngineDhcp.Groups.Kind
-public import FictionetEngineDhcp.Groups.Client
+public import FictionetEngineDhcp.Groups.Memory
+public import FictionetEngineDhcp.Groups.Arenas
 public import FictionetEngineDhcp.Groups.Client_push
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -26,12 +27,17 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::elapsed]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::elapsed]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.elapsed
-  {B : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (self : Client B OFFERS OUT) :
+  {B : Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults :
+  Type _} {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} {OFFERS :
+  Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) :
   Result Std.U16
   := do
   let since ←
@@ -43,16 +49,19 @@ def Client.elapsed
   then ok (UScalar.cast .U16 seconds)
   else ok 0#u16
 
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::message]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::message]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.message
-  {B : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (self : Client B OFFERS OUT)
-  (kind : Kind) :
+  {B : Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults :
+  Type _} {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} {OFFERS :
+  Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) (kind : Kind) :
   Result Send
   := do
-  let i := alloc.vec.Vec.len self.config.hw_addr
   let (o, known) ←
     if self.known_tried
     then ok (self.config.known_server, BROADCAST)
@@ -60,40 +69,41 @@ def Client.message
       match self.config.known_server with
       | none => ok (none, BROADCAST)
       | some s => ok (self.config.known_server, s)
-  let i1 ←
-    Client.elapsed coreconvertAsRefBSliceU8Inst corecloneCloneInst
+  let i ←
+    Client.elapsed coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
       { self with config := { self.config with known_server := o } }
-  let (st, i2, i3, b, i4, o1, o2, o3, p, b1, d, i5, i6) ←
+  let (st, i1, i2, b, i3, o1, o2, o3, p, b1, d, i4, i5) ←
     match kind with
     | Kind.Discover =>
-      ok (SendType.Discover, self.xid, i1, (¬
-        self.config.can_receive_unconfigured_unicast) || (i = 0#usize), 0#u32,
-        none, self.config.requested_ip, self.config.requested_lease,
-        Prl.Configured, true, Diagnostic.None, 0#u32, known)
+      ok (SendType.Discover, self.xid, i, (¬
+        self.config.can_receive_unconfigured_unicast) || (self.config.hlen =
+        0#u8), 0#u32, none, self.config.requested_ip,
+        self.config.requested_lease, Prl.Configured, true, Diagnostic.None,
+        0#u32, known)
     | Kind.Select xid server address =>
       do
-      let i7 ← if self.tries = 1#u64
+      let i6 ← if self.tries = 1#u64
                  then ok xid
                  else ok self.xid
-      let i8 ←
+      let i7 ←
         if (self.tries > 1#u64) && self.known_tried
         then ok BROADCAST
         else ok self.discover_destination
-      ok (SendType.Request, i7, self.discover_secs, (¬
-        self.config.can_receive_unconfigured_unicast) || (i = 0#usize), 0#u32,
-        some server, some address, self.config.requested_lease, Prl.Configured,
-        true, Diagnostic.None, 0#u32, i8)
+      ok (SendType.Request, i6, self.discover_secs, (¬
+        self.config.can_receive_unconfigured_unicast) || (self.config.hlen =
+        0#u8), 0#u32, some server, some address, self.config.requested_lease,
+        Prl.Configured, true, Diagnostic.None, 0#u32, i7)
     | Kind.Reboot address =>
-      ok (SendType.Request, self.xid, i1, (¬
-        self.config.can_receive_unconfigured_unicast) || (i = 0#usize), 0#u32,
-        none, some address, self.config.requested_lease, Prl.Configured, true,
-        Diagnostic.None, 0#u32, known)
+      ok (SendType.Request, self.xid, i, (¬
+        self.config.can_receive_unconfigured_unicast) || (self.config.hlen =
+        0#u8), 0#u32, none, some address, self.config.requested_lease,
+        Prl.Configured, true, Diagnostic.None, 0#u32, known)
     | Kind.Renew address server =>
-      ok (SendType.Request, self.xid, i1, false, address, none, none,
+      ok (SendType.Request, self.xid, i, false, address, none, none,
         self.config.requested_lease, Prl.Configured, true, Diagnostic.None,
         address, server)
     | Kind.Rebind address =>
-      ok (SendType.Request, self.xid, i1, false, address, none, none,
+      ok (SendType.Request, self.xid, i, false, address, none, none,
         self.config.requested_lease, Prl.Configured, true, Diagnostic.None,
         address, BROADCAST)
     | Kind.Inform address =>
@@ -102,7 +112,7 @@ def Client.message
         if self.discover_sent
         then ok Prl.Configured
         else ok Prl.Filtered
-      ok (SendType.Inform, self.xid, i1, false, address, none, none, none, p1,
+      ok (SendType.Inform, self.xid, i, false, address, none, none, none, p1,
         true, Diagnostic.None, address, known)
     | Kind.Decline address server =>
       ok (SendType.Decline, self.xid, 0#u16, false, 0#u32, some server, some
@@ -113,32 +123,38 @@ def Client.message
   ok
     {
       kind := st,
-      xid := i2,
-      secs := i3,
+      xid := i1,
+      secs := i2,
       broadcast := b,
-      ciaddr := i4,
+      ciaddr := i3,
       server_id := o1,
       requested_ip := o2,
       lease_time := o3,
       prl := p,
       extras := b1,
       diagnostic := d,
-      source := i5,
-      destination := i6,
-      link_broadcast := (i6 = BROADCAST)
+      source := i4,
+      destination := i5,
+      link_broadcast := (i5 = BROADCAST)
     }
 
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::emit]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::emit]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.emit
-  {B : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (self : Client B OFFERS OUT)
-  (kind : Kind) :
-  Result (Client B OFFERS OUT)
+  {B : Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults :
+  Type _} {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} {OFFERS :
+  Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) (kind : Kind) :
+  Result (Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+    Clause2_Scratch OFFERS OUT)
   := do
   let send ←
-    Client.message coreconvertAsRefBSliceU8Inst corecloneCloneInst self kind
+    Client.message coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+      self kind
   let self1 ←
     match kind with
     | Kind.Discover => ok { self with discover_sent := true }
@@ -149,7 +165,7 @@ def Client.emit
     | Kind.Inform _ => ok self
     | Kind.Decline _ _ => ok self
     | Kind.Release _ _ => ok self
-  Client.push coreconvertAsRefBSliceU8Inst corecloneCloneInst self1
+  Client.push coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst self1
     (Output.Send send)
 
 end fictionet_engine_dhcp

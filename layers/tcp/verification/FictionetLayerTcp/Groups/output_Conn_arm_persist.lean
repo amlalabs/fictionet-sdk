@@ -2,10 +2,9 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
-public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
-public import FictionetLayerTcp.Groups.conn_Timers_settle
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -53,23 +52,5 @@ def output.Conn.arm_persist
         let i2 ← lift (core.num.U64.saturating_add now i1)
         ok { self with timers := { self.timers with persist := i2 } }
       else ok self
-
-/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::hold]:
-    Source: 'layers/tcp/src/output.rs'
-    Visibility: public -/
-def output.Conn.hold
-  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
-  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
-  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
-  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) (now : Std.U64) :
-  Result (conn.Conn B E)
-  := do
-  let self1 ←
-    output.Conn.arm_persist coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self now
-  let t ← conn.Timers.settle self1.timers
-  ok { self1 with timers := t }
 
 end fictionet_layer_tcp

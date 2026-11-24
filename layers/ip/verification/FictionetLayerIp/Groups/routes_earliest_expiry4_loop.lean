@@ -2,9 +2,6 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.routes_Route4
-public import FictionetLayerIp.Groups.Cidr4
-public import FictionetLayerIp.Groups.Host
-public import FictionetLayerIp.Groups.routes_lookup4_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -55,32 +52,5 @@ def routes.earliest_expiry4
                 then ok len
                 else ok (Slice.len table)
   routes.earliest_expiry4_loop table now limit core.num.U64.MAX 0#usize
-
-/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::cache_hop4]:
-    Source: 'layers/ip/src/lib.rs' -/
-def Host.cache_hop4
-  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
-  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
-  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
-  (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
-  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes) (destination : Std.U32) :
-  Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
-    Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-    Clause0_MessageBytes)
-  := do
-  let o ← Host.next_hop4_v4_at memoryMemoryInst self destination self.now
-  if self.routes4_len > 0#usize
-  then
-    let s ←
-      memoryMemoryInst.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref
-        self.routes4
-    let i ← routes.earliest_expiry4 s self.routes4_len self.now
-    ok { self with last4 := (destination, o), last4_until := i }
-  else
-    ok { self with last4 := (destination, o), last4_until := core.num.U64.MAX }
 
 end fictionet_layer_ip

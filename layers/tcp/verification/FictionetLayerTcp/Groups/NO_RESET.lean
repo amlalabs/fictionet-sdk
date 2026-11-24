@@ -36,7 +36,10 @@ def NO_RESET : Owed :=
     ack := 0#u32,
     flags := 0#u8,
     tos := 0#u8,
-    hop_limit := none
+    hop_limit := none,
+    ts_present := false,
+    ts_val := 0#u32,
+    ts_ecr := 0#u32
   }
 
 end fictionet_layer_tcp
