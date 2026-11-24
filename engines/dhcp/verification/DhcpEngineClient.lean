@@ -443,10 +443,10 @@ theorem inside_spec (values : Slice U8) (span : server.config.Span) :
     rw [UScalar.le_equiv, hdv, hl]
     omega
 
-/-- `octets`: the octets of a span, none when it does not lie in the arena. -/
-theorem octets_spec (values : Slice U8) (span : server.config.Span) :
-    ∃ s, octets values span = ok s ∧ s.val = DhcpEngineSend.spanOctets values.val span := by
-  unfold octets
+/-- `span_octets`: the octets of a span, none when it does not lie in the arena. -/
+theorem span_octets_spec (values : Slice U8) (span : server.config.Span) :
+    ∃ s, span_octets values span = ok s ∧ s.val = DhcpEngineSend.spanOctets values.val span := by
+  unfold span_octets
   rw [inside_spec, bind_ok]
   by_cases h : span.start.val + span.length.val ≤ values.val.length
   · simp only [h, decide_true, ↓reduceIte]
@@ -477,7 +477,7 @@ theorem identifier_is_spec (cfg : ClientConfig) (values x : Slice U8) :
   cases hc : cfg.client_id with
   | Absent => simp
   | Octets id =>
-    obtain ⟨s, hs, hsv⟩ := octets_spec values id
+    obtain ⟨s, hs, hsv⟩ := span_octets_spec values id
     simp only [hs, bind_ok, same_u8_spec, hsv, Option.some.injEq]
   | Hardware =>
     obtain ⟨hw, hhw, hhwv⟩ := hardware_spec cfg

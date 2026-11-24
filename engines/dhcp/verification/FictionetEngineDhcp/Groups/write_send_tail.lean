@@ -76,7 +76,7 @@ def write_send_tail
             | core.result.Result.Ok _ => ok (true, w2, out2)
             | core.result.Result.Err _ => ok (false, w2, out2)
         | some v =>
-          let s1 ← octets values v
+          let s1 ← span_octets values v
           let (r1, w2, out2) ←
             fictionet_proto_dhcp.dhcp.Writer.option w1 60#u8 s1 out1
           match r1 with
@@ -175,7 +175,7 @@ def write_send_tail
               | core.result.Result.Ok _ => ok (true, w2, out2)
               | core.result.Result.Err _ => ok (false, w2, out2)
           | some v =>
-            let s1 ← octets values v
+            let s1 ← span_octets values v
             let (r1, w2, out2) ←
               fictionet_proto_dhcp.dhcp.Writer.option w1 60#u8 s1 out1
             match r1 with
@@ -235,7 +235,7 @@ def write_send_tail
           | core.result.Result.Ok _ => ok (true, w1, out1)
           | core.result.Result.Err _ => ok (false, w1, out1)
     | Prl.Configured =>
-      let s ← octets values span
+      let s ← span_octets values span
       let (r, w1, out1) ←
         fictionet_proto_dhcp.dhcp.Writer.option w 55#u8 s out
       match r with
@@ -277,7 +277,7 @@ def write_send_tail
                 | core.result.Result.Ok _ => ok (true, w3, out3)
                 | core.result.Result.Err _ => ok (false, w3, out3)
             | some v =>
-              let s2 ← octets values v
+              let s2 ← span_octets values v
               let (r2, w3, out3) ←
                 fictionet_proto_dhcp.dhcp.Writer.option w2 60#u8 s2 out2
               match r2 with
@@ -338,7 +338,7 @@ def write_send_tail
             | core.result.Result.Err _ => ok (false, w2, out2)
       | core.result.Result.Err _ => ok (false, w1, out1)
     | Prl.Filtered =>
-      let s ← octets values span
+      let s ← span_octets values span
       let (b, w1, out1) ← write_filtered_prl w s out
       if b
       then
@@ -379,7 +379,7 @@ def write_send_tail
                 | core.result.Result.Ok _ => ok (true, w3, out3)
                 | core.result.Result.Err _ => ok (false, w3, out3)
             | some v =>
-              let s2 ← octets values v
+              let s2 ← span_octets values v
               let (r1, w3, out3) ←
                 fictionet_proto_dhcp.dhcp.Writer.option w2 60#u8 s2 out2
               match r1 with

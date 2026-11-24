@@ -437,16 +437,19 @@ theorem identity_sound_spec (config : ClientConfig) :
       simpa [hnv] using this
   cases hcid : config.client_id with
   | Absent =>
+    simp only [bind_ok]
     refine ⟨_, rfl, ?_⟩
     simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, hle16, hne0,
       Bool.not_eq_true, and_assoc]
   | Hardware =>
+    simp only [bind_ok]
     refine ⟨_, rfl, ?_⟩
     simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, hle16, hne0,
       Bool.not_eq_true, and_assoc]
   | Octets id =>
     have hge2 : id.length ≥ 2#usize ↔ 2 ≤ id.length.val := by
       simp [ge_iff_le, UScalar.le_equiv]
+    simp only [bind_ok]
     refine ⟨_, rfl, ?_⟩
     simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, hle16, hne0, hge2,
       Bool.not_eq_true, and_assoc]
@@ -580,7 +583,7 @@ theorem message_spec
   dsimp only
   have hel : ∀ (s' : Client B M V D W S OFFERS OUT), s'.now = self.now → s'.started_at = self.started_at →
       Client.elapsed coreconvertAsRefBSliceU8Inst corecloneCloneInst inst s' = ok secs :=
-    fun s' h1 h2 => (elapsed_irrel _ _ self s' h1 h2).trans hsecs
+    fun s' h1 h2 => (elapsed_irrel _ _ _ self s' h1 h2).trans hsecs
   cases hkt : self.known_tried with
   | true =>
     simp only [↓reduceIte, bind_ok, hel]

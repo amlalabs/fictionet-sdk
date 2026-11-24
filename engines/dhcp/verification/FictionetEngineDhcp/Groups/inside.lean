@@ -31,9 +31,9 @@ def inside
     let i2 ← i1 - span.start
     ok (span.length <= i2)
 
-/-- [fictionet_engine_dhcp::octets]:
+/-- [fictionet_engine_dhcp::span_octets]:
     Source: 'engines/dhcp/src/lib.rs' -/
-def octets
+def span_octets
   (values : Slice Std.U8) (span : server.config.Span) :
   Result (Slice Std.U8)
   := do
