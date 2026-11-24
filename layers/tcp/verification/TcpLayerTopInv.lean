@@ -192,6 +192,7 @@ def rowPendingReports {Bf Rn : Type} (row : conn.Conn Bf Rn) : List Report :=
    | .None => []
    | .Normal => [.closedNormally]
    | .Aborted => [.aborted]
+   | .UserTimeout => [.userTimeout]
    | .Closing => [.closing]) ++
   (if row.reports.urgent then [.urgent row.reports.urgent_remaining.val] else []) ++
   (if row.reports.icmp.active then
@@ -750,6 +751,12 @@ structure NotBeforeInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow
       min (TcpProtoSpec.twAnchor inc.agreed inc.proto + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
     row.reopen.tw_at_far =
       decide (TcpProtoSpec.twAnchor inc.agreed inc.proto + 2 * TcpProtoSpec.mslMs = seq.FAR.val)
+  time_wait_only : ∀ i row, SlotSome mem s i row →
+    row.state ≠ .TimeWait →
+    row.timers.time_wait = seq.FAR ∧ row.reopen.tw_at_far = false
+  user_timeout_valid : ∀ i row, SlotSome mem s i row →
+    (row.state = .Closed ∨ row.state = .Listen) →
+    row.user_timeout_at = seq.FAR ∧ row.keep_alive_at = seq.FAR
   idle_positive_and_eligible : ∀ i row, SlotSome mem s i row →
     row.timers.idle ≠ seq.FAR →
     IdleEligibleOrUserTimeoutActive row ∧

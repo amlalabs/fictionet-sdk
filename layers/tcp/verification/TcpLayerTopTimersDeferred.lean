@@ -649,6 +649,16 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           obtain ⟨o, c, heq⟩ := walkRow_eq b row
           rw [heq] at htw ⊢
           exact hnb.time_wait_exact i row inc hrow htw
+        time_wait_only := fun i row' hs hne => by
+          obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
+          obtain ⟨o, c, heq⟩ := walkRow_eq b row
+          rw [heq] at hne ⊢
+          exact hnb.time_wait_only i row hrow hne
+        user_timeout_valid := fun i row' hs hcl => by
+          obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
+          obtain ⟨o, c, heq⟩ := walkRow_eq b row
+          rw [heq] at hcl ⊢
+          exact hnb.user_timeout_valid i row hrow hcl
         idle_positive_and_eligible := fun i row' hs hne => by
           obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
           obtain ⟨o, c, heq⟩ := walkRow_eq b row

@@ -280,7 +280,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// incarnation.
     #[cold]
     #[inline(never)]
-    const fn reset_settings(&mut self) {
+    pub(crate) const fn reset_settings(&mut self) {
         self.nagle = Nagle::On;
         self.reports.enabled = ReportSwitch::On;
         self.tos = 0;
@@ -424,6 +424,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     pub fn send(&mut self, data: &[u8]) -> Result<usize, CallError> {
         if let Some(e) = self.send_refusal() {
             return Err(e);
+        }
+        let cap = self.send.buffer.capacity() as u64;
+        if self.send.una.saturating_add(cap).saturating_add(4) >= crate::seq::LIMIT {
+            return Err(CallError::InsufficientResources);
         }
         self.owes = true;
         Ok(self.send.buffer.write(data))

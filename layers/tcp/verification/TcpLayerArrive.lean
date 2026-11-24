@@ -1524,6 +1524,8 @@ theorem restore_time_wait_state (y d : conn.Conn B E)
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨d1, hd1, h⟩ := bind_ok_inv h
   obtain ⟨-, r2, -⟩ := refresh_cold_mask_frame iR iM eR eM _ _ hd1
   rw [← ok_inj h]; exact r2
