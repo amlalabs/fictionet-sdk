@@ -199,6 +199,8 @@ def GrantContract : Prop :=
     (msgOf b).yiaddr = ip address ∧ (msgOf b).durationOpt 51 = some (durOf lease) ∧
     (∀ code v, Dhcp.isConfigParam code = true → (msgOf b).opts code = some v →
       paramsOf params code = some v) ∧
+    (∀ code v, Dhcp.isConfigParam code = true → paramsOf params code = some v →
+      (msgOf b).opts code = some v) ∧
     params.count.val ≤ 154 ∧
     (∀ e ∈ params.entries.val.take params.count.val, e.start.val + e.length.val ≤ 308) ∧
     (∀ e ∈ params.entries.val.take params.count.val, Dhcp.isConfigParam (oct e.code) = true)

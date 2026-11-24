@@ -38,7 +38,7 @@ mod table;
 pub use budget::REPLY_BYTES_MAX;
 pub use config::{
     Authority, ClassParam, ClientParam, Config, KeyKind, KeySpan, LeaseRequests, Param, Pool, Span,
-    SubnetParam, Unicast,
+    SubnetParam, Unicast, VendorItems,
 };
 pub use request::REQUEST_BYTES_MAX;
 

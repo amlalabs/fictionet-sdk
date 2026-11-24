@@ -14,7 +14,7 @@ mod wire_encode;
 use fictionet_engine_dhcp::server::{
     Arenas, Authority, Binding, ClassParam, ClientParam, Config, Declined, KeyKind, KeySpan,
     LeaseRequests, LeaseState, Limits, Link, Memory, Offer, Outcome, Param, Pool, REPLY_BYTES_MAX,
-    Restored, Server, Span, SubnetParam, Unicast, layout,
+    Restored, Server, Span, SubnetParam, Unicast, VendorItems, layout,
 };
 use fictionet_engine_dhcp::{
     Codes, Command, Duration, HostContext, Lease, Output, Phase, ProbeResult, Send, SendType,
@@ -151,6 +151,7 @@ fn config<'c>(pools: &'c [Pool]) -> Config<'c> {
         server_name: b"",
         boot_file: b"",
         client_id_bytes_max: 64,
+        vendor_items: VendorItems::One,
     }
 }
 
@@ -739,6 +740,107 @@ fn class_and_client_parameters() {
     let o2 = wire.exchange(&other, &d2, SERVER, 0);
     assert_eq!(reply_option(&o2, 3), Some(vec![192, 0, 2, 1]));
     assert_eq!(reply_option(&o2, 43), None);
+}
+
+#[test]
+fn vendor_information_rules() {
+    // RFC 2132 section 9.13: "Servers that respond SHOULD only use option
+    // 43 to return the vendor-specific information to the client", so a
+    // class row in a code RFC 2132 gives no meaning is refused. Section
+    // 8.4: with several items in option 43, every option 43 value is
+    // encapsulated vendor-specific options, with no magic cookie.
+    let pools = pools();
+    let fresh = Restored {
+        bindings: 0,
+        declined: 0,
+    };
+    let accepts = |cfg: Config<'_>| Server::<Mem>::new(cfg, arenas(LIMITS), 0, fresh).is_some();
+    let mut values = VALUES.to_vec();
+    let items_at = values.len();
+    // Option 1 of one octet, then 'end': encapsulated.
+    values.extend_from_slice(&[1, 1, 7, 255]);
+    let cookie_at = values.len();
+    values.extend_from_slice(&[99, 130, 83, 99, 1, 1, 7]);
+    let row = |code: u8, value: Span| ClassParam {
+        class: span(18, 2),
+        code,
+        value,
+    };
+    let with_classes = |classes: &[ClassParam], items: VendorItems| -> bool {
+        let mut cfg = config(&pools);
+        cfg.values = &values;
+        cfg.classes = classes;
+        cfg.vendor_items = items;
+        accepts(cfg)
+    };
+    // The test configuration's option 43 value [1]: option 1 with no length
+    // octet runs past the value.
+    assert!(with_classes(&CLASSES, VendorItems::One));
+    assert!(!with_classes(&CLASSES, VendorItems::Several));
+    let items = [row(43, span(items_at, 4))];
+    assert!(with_classes(&items, VendorItems::Several));
+    assert!(!with_classes(
+        &[row(43, span(cookie_at, 7))],
+        VendorItems::Several
+    ));
+    assert!(with_classes(
+        &[row(43, span(cookie_at, 7))],
+        VendorItems::One
+    ));
+    // Codes RFC 2132 does not define (62, 100) are refused in class rows; a
+    // site-specific code (section 2: 128 to 254) is defined.
+    assert!(!with_classes(&[row(100, span(20, 1))], VendorItems::One));
+    assert!(!with_classes(&[row(62, span(20, 1))], VendorItems::One));
+    assert!(with_classes(&[row(200, span(20, 1))], VendorItems::One));
+    // An explicit option 43 value is held to section 8.4 too.
+    let mut cfg = config(&pools);
+    cfg.values = &values;
+    cfg.classes = &[];
+    let explicit = [Param {
+        code: 43,
+        value: span(20, 1),
+    }];
+    cfg.explicit = &explicit;
+    assert!(accepts(cfg));
+    cfg.vendor_items = VendorItems::Several;
+    assert!(!accepts(cfg));
+    // A client of the class gets the encapsulated value.
+    let mut cfg = config(&pools);
+    cfg.values = &values;
+    cfg.classes = &items;
+    cfg.vendor_items = VendorItems::Several;
+    let mut wire = Wire::new(&cfg);
+    let mut cc = config_for(HW);
+    cc.vendor_class = Some(b"v1".to_vec());
+    let mut run = Run::new(cc, Draw::Middle);
+    let discover = run.discover();
+    let offer = wire.exchange(&run, &discover, SERVER, 0);
+    assert_eq!(reply_option(&offer, 43), Some(vec![1, 1, 7, 255]));
+    // A stored binding whose option 43 value is not encapsulated is not
+    // restored under several items.
+    let one = config(&pools);
+    let mut wire = Wire::new(&one);
+    let mut cc = config_for(HW);
+    cc.vendor_class = Some(b"v1".to_vec());
+    let mut run = Run::new(cc, Draw::Middle);
+    dora(&mut wire, &mut run);
+    let stored = wire.server.bindings().to_vec();
+    let restart = |cfg: Config<'_>| {
+        let mut a = arenas(LIMITS);
+        a.bindings[..stored.len()].copy_from_slice(&stored);
+        Server::<Mem>::new(
+            cfg,
+            a,
+            0,
+            Restored {
+                bindings: stored.len(),
+                declined: 0,
+            },
+        )
+        .is_some()
+    };
+    assert!(restart(one));
+    assert!(!restart(cfg));
 }
 
 #[test]

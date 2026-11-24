@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetEngineDhcp.Groups.Duration
 public import FictionetEngineDhcp.Groups.Codes
 public import FictionetEngineDhcp.Groups.HostContext
+public import FictionetEngineDhcp.Groups.server_config_VendorItems
 public import FictionetEngineDhcp.Groups.server_config_Unicast
 public import FictionetEngineDhcp.Groups.server_config_LeaseRequests
 public import FictionetEngineDhcp.Groups.server_config_Span
@@ -12,7 +13,7 @@ public import FictionetEngineDhcp.Groups.server_config_Param
 public import FictionetEngineDhcp.Groups.server_config_Authority
 public import FictionetEngineDhcp.Groups.server_LeaseState
 public import FictionetEngineDhcp.Groups.server_table_binding_for_loop
-public import FictionetEngineDhcp.Groups.server_KEY_BYTES_MAX
+public import FictionetEngineDhcp.Groups.server_table_params_vendor_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -50,8 +51,9 @@ def server.table.bindings_sound_loop
   (c : Codes) (hc : HostContext) (d : Duration) (d1 : Duration)
   (lr : server.config.LeaseRequests) (i : Std.U64) (o : Option Std.U64)
   (u : server.config.Unicast) (i1 : Std.U32) (s6 : Slice Std.U8)
-  (s7 : Slice Std.U8) (i2 : Std.Usize) (rows : Slice server.Binding)
-  (len : Std.Usize) (now_s : Std.U64) (i3 : Std.Usize) :
+  (s7 : Slice Std.U8) (i2 : Std.Usize) (vi : server.config.VendorItems)
+  (rows : Slice server.Binding) (len : Std.Usize) (now_s : Std.U64)
+  (i3 : Std.Usize) :
   Result Bool
   := do
   if i3 < len
@@ -77,7 +79,8 @@ def server.table.bindings_sound_loop
           boot_server := i1,
           server_name := s6,
           boot_file := s7,
-          client_id_bytes_max := i2
+          client_id_bytes_max := i2,
+          vendor_items := vi
         } b now_s
     if b1
     then
@@ -86,7 +89,7 @@ def server.table.bindings_sound_loop
       then
         let i4 ← i3 + 1#usize
         server.table.bindings_sound_loop s s1 s2 s3 s4 s5 c hc d d1 lr i o u i1
-          s6 s7 i2 rows len now_s i4
+          s6 s7 i2 vi rows len now_s i4
       else ok false
     else ok false
   else ok true
@@ -108,6 +111,6 @@ def server.table.bindings_sound
       config.host config.default_lease config.maximum_lease
       config.lease_requests config.offer_hold_ms config.decline_probation_s
       config.unicast config.boot_server config.server_name config.boot_file
-      config.client_id_bytes_max rows len now_s 0#usize
+      config.client_id_bytes_max config.vendor_items rows len now_s 0#usize
 
 end fictionet_engine_dhcp
