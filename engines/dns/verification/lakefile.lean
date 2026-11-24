@@ -40,6 +40,9 @@ package engineDns where
 @[default_target] lean_lib DnsEngineTakeReplyFault
 @[default_target] lean_lib DnsEngineTakeReplyRtt
 @[default_target] lean_lib DnsEngineTakeReplyServer
+@[default_target] lean_lib DnsEngineTakeReplyStep
+@[default_target] lean_lib DnsEngineTakeReplyPrune
+@[default_target] lean_lib DnsEngineTakeReply
 
 -- Server selection, pruning, RTT sampling, port/ID freshness and work bounds
 -- against DnsProtoSpec and DnsResolver (RFC 1034 5.2.3; RFC 1035 7.1-7.3;
