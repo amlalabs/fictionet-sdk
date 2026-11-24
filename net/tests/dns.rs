@@ -1591,3 +1591,126 @@ fn a_truncated_reply_without_tcp_ends_the_lookup() {
         Err(GetQueryResultError::Failed)
     );
 }
+
+/// RFC 6724 section 5, rule 2: a host with a link-local and a global IPv6
+/// address (link-local listed first) sends a query to an off-link server
+/// from the address the interface picks, the global one.
+#[test]
+fn a_query_to_an_off_link_v6_server_leaves_from_the_global_address() {
+    let ll = Ipv6Address::new(0xfe80, 0, 0, 0, 0, 0, 0, 1);
+    let mut host = Host::new_v6(ll, 0x4444_0006);
+    host.iface.update_ip_addrs(|a| {
+        a.push(IpCidr::new(IpAddress::Ipv6(CLIENT_V6), 64)).unwrap();
+    });
+    let _ = host
+        .iface
+        .routes_mut()
+        .add_default_ipv6_route(Ipv6Address::new(0xfe80, 0, 0, 0, 0, 0, 0, 0xffff));
+    let server = Ipv6Address::new(0x2001, 0x4860, 0x4860, 0, 0, 0, 0, 0x8888);
+    let expected = host.iface.context().get_source_address_ipv6(&server);
+    let h = host
+        .set
+        .add(DnsSocket::new(&[IpAddress::Ipv6(server)], make_slots(1)));
+    let _ = start(&mut host, h, "example.com", DnsQueryType::Aaaa);
+    let _ = host.poll_at_ms(0);
+    let sent = host.take_sent();
+    assert_eq!(sent.len(), 1);
+    let (src, dst, _, _, _) = parse_v6_udp(&sent[0]);
+    assert_eq!(src, expected, "query to {dst}");
+}
+
+/// RFC 1122 section 3.3.4.3: with two IPv4 subnets and no gateway, a query
+/// to a server on the second leaves from the address on that subnet, as
+/// the interface (and UDP sockets) pick.
+#[test]
+fn a_query_leaves_from_the_address_on_the_servers_subnet() {
+    let other = Ipv4Address::new(10, 0, 0, 5);
+    let mut host = Host::new_v4(other, 0x4444_0007);
+    host.iface.update_ip_addrs(|a| {
+        a.push(IpCidr::new(IpAddress::Ipv4(CLIENT_V4), 24)).unwrap();
+    });
+    let expected = host
+        .iface
+        .context()
+        .get_source_address_ipv4(&SERVER1_V4)
+        .unwrap();
+    let h = host.set.add(DnsSocket::new(
+        &[IpAddress::Ipv4(SERVER1_V4)],
+        make_slots(1),
+    ));
+    let q = start(&mut host, h, "example.com", DnsQueryType::A);
+    let sent = run_v4(&mut host, 0, 11_000);
+    let _ = host.dns_mut(h).get_query_result(q);
+    let srcs: Vec<(i64, Ipv4Address, Ipv4Address)> = sent
+        .iter()
+        .map(|(t, pkt)| {
+            let (s, d, _, _, _) = parse_v4_udp(pkt);
+            (*t, s, d)
+        })
+        .collect();
+    assert!(
+        !srcs.is_empty() && srcs.iter().all(|(_, s, _)| *s == expected),
+        "the query to an on-link server never leaves from the address on its subnet"
+    );
+}
+
+/// RFC 1034 5.2.3: a temporary failure is not reported as a name error.
+#[test]
+fn a_timeout_and_a_name_error_are_told_apart() {
+    let mut host = Host::new_v4(CLIENT_V4, 0x4444_0009);
+    let h = host.set.add(DnsSocket::new(
+        &[IpAddress::Ipv4(SERVER1_V4)],
+        make_slots(2),
+    ));
+    let silent = start(&mut host, h, "silent.example", DnsQueryType::A);
+    let gone = start(&mut host, h, "gone.example", DnsQueryType::A);
+    let _ = host.poll_at_ms(0);
+    let sent = host.take_sent();
+    assert_eq!(sent.len(), 2);
+    for pkt in &sent {
+        let (_, _, port, _, p) = parse_v4_udp(pkt);
+        // Question name starts at 12; "gone" has a 4-octet first label.
+        if &p[13..17] == b"gone" {
+            let nx = build_dns_reply(txid_of(p), 0x8183, &wire_name("gone.example"), 1, &[]);
+            host.deliver_v4(10, SERVER1_V4, CLIENT_V4, 53, port, &nx);
+        }
+    }
+    let _ = run_v4(&mut host, 250, 11_000);
+    let a = host.dns_mut(h).get_query_result(silent);
+    let b = host.dns_mut(h).get_query_result(gone);
+    assert_eq!(a, Err(GetQueryResultError::Failed));
+    assert_eq!(b, Err(GetQueryResultError::NoSuchName));
+}
+
+/// RFC 1034 3.6.2: "CNAME loops signalled as an error". A three-name
+/// loop with an A record at one of its names gives no address.
+#[test]
+fn a_cname_loop_is_an_error() {
+    let mut host = Host::new_v4(CLIENT_V4, 0x4444_000a);
+    let h = host.set.add(DnsSocket::new(
+        &[IpAddress::Ipv4(SERVER1_V4)],
+        make_slots(1),
+    ));
+    let q = start(&mut host, h, "q.example", DnsQueryType::A);
+    let _ = host.poll_at_ms(0);
+    let sent = host.take_sent();
+    let (_, _, port, _, p) = parse_v4_udp(&sent[0]);
+    let qn = wire_name("q.example");
+    let b = wire_name("b.example");
+    let c = wire_name("c.example");
+    let reply = build_dns_reply(
+        txid_of(p),
+        0x8180,
+        &qn,
+        1,
+        &[
+            (&qn, 5, 60, &b),
+            (&b, 5, 60, &c),
+            (&c, 5, 60, &qn),
+            (&b, 1, 60, &[5, 6, 7, 8]),
+        ],
+    );
+    host.deliver_v4(10, SERVER1_V4, CLIENT_V4, 53, port, &reply);
+    let result = host.dns_mut(h).get_query_result(q);
+    assert_eq!(result, Err(GetQueryResultError::Failed));
+}

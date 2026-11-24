@@ -30,7 +30,7 @@ const TCP_MESSAGE_MAX: usize = 65_535;
 
 /// Where a DNS socket's TCP connection is.
 #[derive(Clone, Copy)]
-pub(crate) enum Link {
+pub enum Link {
     /// Not in use by the engine.
     Free,
     /// Opening, for the engine's open from `local` to `remote`.
@@ -44,11 +44,11 @@ pub(crate) enum Link {
 
 /// A DNS socket's TCP connection: the TCP socket, the octets received on
 /// it not yet taken as whole frames, and where it is.
-pub(crate) struct Tcp<'a> {
-    pub(crate) handle: SocketHandle,
-    pub(crate) frames: ManagedSlice<'a, u8>,
-    pub(crate) held: usize,
-    pub(crate) link: Link,
+pub struct Tcp<'a> {
+    pub handle: SocketHandle,
+    pub frames: ManagedSlice<'a, u8>,
+    pub held: usize,
+    pub link: Link,
 }
 
 impl Tcp<'_> {
@@ -75,7 +75,7 @@ fn tcp_at<'s, 'a>(
 
 /// The socket slot of the DNS socket whose connection is the engine's
 /// connection `key`.
-fn link_of(sockets: &[SocketStorage<'_>], key: u64) -> Option<usize> {
+const fn link_of(sockets: &[SocketStorage<'_>], key: u64) -> Option<usize> {
     let mut at = 0;
     while at < sockets.len() {
         if let Some(SetSocket::Dns(sock)) = &sockets[at].socket
@@ -118,7 +118,7 @@ fn free_link(sockets: &mut [SocketStorage<'_>]) -> Option<(usize, SocketHandle)>
 }
 
 /// The DNS socket's connection at socket slot `at`.
-fn tcp_of<'s, 'a>(sockets: &'s mut [SocketStorage<'a>], at: usize) -> Option<&'s mut Tcp<'a>> {
+const fn tcp_of<'s, 'a>(sockets: &'s mut [SocketStorage<'a>], at: usize) -> Option<&'s mut Tcp<'a>> {
     match &mut sockets[at].socket {
         Some(SetSocket::Dns(sock)) => sock.tcp.as_mut(),
         _ => None,
@@ -314,15 +314,16 @@ impl DnsRuntime {
         };
         let mut frames = core::mem::replace(&mut tcp.frames, ManagedSlice::Borrowed(&mut []));
         let mut held = tcp.held;
-        let mut ended = false;
-        if let Some(sock) = tcp_at(sockets, handle) {
+        let ended = if let Some(sock) = tcp_at(sockets, handle) {
             if sock.can_recv()
                 && let Ok(n) = sock.recv_slice(&mut frames[held..])
             {
                 held += n;
             }
-            ended = !matches!(sock.state(), tcp::State::Established);
-        }
+            !matches!(sock.state(), tcp::State::Established)
+        } else {
+            false
+        };
         let mut changed = false;
         let mut taken = 0;
         while held - taken >= 2 {
