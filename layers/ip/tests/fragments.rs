@@ -687,3 +687,75 @@ fn tx_ipv4_fragmentation_roundtrips_through_rx_reassembly() {
         Err(SendRefusal::TooLarge)
     );
 }
+
+#[test]
+fn a_fragment_after_the_deadline_never_completes_the_old_datagram() {
+    // RFC 1122 3.3.2: the timeout ends the partial datagram; a fragment that
+    // comes later starts a new one.
+    let mut l = ip();
+    let data = counting(24);
+    assert!(done(
+        l.arrive(0, v4in(&frag4(17, 21, 0, true, 0, &data[..16])))
+    ));
+    // Nobody polled at the deadline: the late last fragment ends the old
+    // slot (Time Exceeded owed, fragment zero came) and opens its own.
+    assert!(done(
+        l.arrive(120_000, v4in(&frag4(17, 21, 2, false, 0, &data[16..])))
+    ));
+    assert!(l.held().is_none());
+    let out = drain(&mut l, 120_000);
+    assert_eq!(out.len(), 1, "Time Exceeded for the datagram that timed out");
+    assert_eq!((out[0][20], out[0][21]), (11, 1));
+    assert_eq!(l.wake(), 180_000, "the new slot's own deadline");
+}
+
+#[test]
+fn a_full_reply_queue_never_holds_up_reassembly_timeouts() {
+    // RFC 1122 3.3.2: the timeout ends the slot even when no Time Exceeded
+    // can be queued.
+    let mut l = ip();
+    let mut echo = vec![8, 0, 0, 0, 0x12, 0x34, 0, 1];
+    echo.extend_from_slice(&counting(8));
+    let sum = internet(&echo);
+    echo[2..4].copy_from_slice(&sum.to_be_bytes());
+    for id in 0..2u16 {
+        assert!(done(l.arrive(0, v4in(&frag4(1, 100 + id, 0, true, 0, &echo[..8])))));
+        assert!(done(l.arrive(0, v4in(&frag4(1, 100 + id, 1, false, 0, &echo[8..])))));
+    }
+    assert_eq!(l.host.icmp.len, l.host.icmp.count, "two replies owed, the queue full");
+    assert!(done(
+        l.arrive(0, v4in(&frag4(17, 31, 0, true, 0, &counting(16))))
+    ));
+    assert!(l.prepare(60_000).is_some(), "the replies are still owed");
+    assert!(
+        l.reasm.slots.iter().all(|s| s.phase == Phase::Free),
+        "the slot ended at its deadline"
+    );
+}
+
+#[test]
+fn a_fragment_with_no_data_is_reassembled() {
+    // RFC 791 3.2: a fragment's data is a multiple of eight octets; none is
+    // a multiple too.
+    let mut l = ip();
+    let data = counting(16);
+    assert!(done(l.arrive(0, v4in(&frag4(17, 41, 0, true, 0, &data)))));
+    held(l.arrive(0, v4in(&frag4(17, 41, 2, false, 0, &[]))));
+    let (protocol, d) = transport(l.held());
+    assert_eq!((protocol, d.end - d.start), (17, 16));
+    l.release(0, None);
+}
+
+#[test]
+fn a_layout_that_cannot_reassemble_emtu_r_is_refused() {
+    // RFC 1122 3.3.2: reassembly MUST be implemented, EMTU_R at least 576.
+    let none = Limits {
+        slots: 0,
+        ..Limits::new(1500, 1504)
+    };
+    assert!(Ip::build(Config::new(1500), &none, heap(&none), &[], &[], &[], &[]).is_none());
+    let small = Limits::new(1500, 1024);
+    assert!(Ip::build(Config::new(1500), &small, heap(&small), &[], &[], &[], &[]).is_none());
+    let enough = Limits::new(1500, 1480);
+    assert!(Ip::build(Config::new(1500), &enough, heap(&enough), &[], &[], &[], &[]).is_some());
+}
