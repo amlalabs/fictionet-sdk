@@ -94,3 +94,23 @@ package layerTcp where
 
 -- RFC 9293 section 3.10.4: a CLOSE the row takes queues the FIN, and the FIN goes once the queued text is out.
 @[default_target] lean_lib TcpLayerCloseFin
+
+-- Phase 1 (Handshake) per-function *_spec lemmas and no-op steppers.
+@[default_target] lean_lib TcpLayerTopHandshakeSpecs
+
+-- Phase 1 (Handshake) datagram/segment/row *_spec lemmas and PathMtu/ProbeDue arrivals.
+@[default_target] lean_lib TcpLayerTopHandshakeRowSpecs
+
+-- Phase 1 (Handshake) connection-level *_spec lemmas and refusal CallObl helpers.
+@[default_target] lean_lib TcpLayerTopHandshakeConnSpecs
+
+-- Phase 1 (Handshake) host-call refusal CallObl, unmatched ICMP ArriveObl, and non-conn HostEv stepper.
+@[default_target] lean_lib TcpLayerTopHandshakeHostSpecs
+@[default_target] lean_lib TcpLayerTopHandshakeConnOps
+@[default_target] lean_lib TcpLayerTopHandshakeArriveBase
+@[default_target] lean_lib TcpLayerTopHandshakeTrace
+@[default_target] lean_lib TcpLayerTopHandshakeUserTrace
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentSpecs
+@[default_target] lean_lib TcpLayerTopHandshakeHostLog
+@[default_target] lean_lib TcpLayerTopHandshakeOnTime
+@[default_target] lean_lib TcpLayerTopHandshakeReclaim
