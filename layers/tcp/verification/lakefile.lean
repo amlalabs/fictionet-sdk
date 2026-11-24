@@ -115,3 +115,18 @@ package layerTcp where
 
 -- Pure TcpProtoSpec reclaim-close & finishing lemmas (shared by Phases 1-4).
 @[default_target] lean_lib TcpLayerTopHandshakeReclaim
+
+-- Phase 4: row planning totality, ACK non-emptiness, and Takes.pull facts.
+@[default_target] lean_lib TcpLayerTopTimersPlan
+
+-- Phase 4: Tcp::earliest_deferred walk and wake_step.
+@[default_target] lean_lib TcpLayerTopTimersWakeStep
+
+-- Phase 4: progress rank and Clauses 1–4 of Phase4Timers.progress_step.
+@[default_target] lean_lib TcpLayerTopTimersProgress
+
+-- Phase 4: 6-level burst metric and Clauses 5–6 foundations.
+@[default_target] lean_lib TcpLayerTopTimersBurst
+
+-- Phase 4: step_clock, deferred, offer_reset, and Prepared.Reset emit/unsent.
+@[default_target] lean_lib TcpLayerTopTimersReset
