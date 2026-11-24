@@ -417,6 +417,17 @@ fn handle_redirect<M: Memory>(host: &mut Host<M>, sender: u32, message: &[u8]) {
     if hop != sender {
         return;
     }
+    // The cache holds one redirect: messages owed on the path it held go
+    // by that path's own first hop again once it is replaced.
+    let replaced = host.redirect4_set
+        & ((host.redirect4_src != q_src)
+            | (host.redirect4_dst != q_dst)
+            | (host.redirect4_tos != q_tos));
+    let (old_src, old_dst, old_tos) = (host.redirect4_src, host.redirect4_dst, host.redirect4_tos);
+    host.redirect4_set = false;
+    if replaced && let Some(back) = host.next_hop4_for_at(old_src, old_dst, old_tos, host.now) {
+        host.icmp.reroute4(old_src, old_dst, old_tos, back);
+    }
     host.redirect4_src = q_src;
     host.redirect4_dst = q_dst;
     host.redirect4_tos = q_tos;
@@ -814,7 +825,7 @@ pub fn slot_for<M: Memory>(gathered: &mut Reasm<M>, key: &Key, now: u64, timeout
         }
         return found;
     }
-    gathered.open(*key, now.saturating_add(timeout_ms))
+    gathered.open(*key, now, timeout_ms)
 }
 
 /// The datagram slot `at` completed: its header made the whole

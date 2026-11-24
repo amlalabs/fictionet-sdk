@@ -177,14 +177,31 @@ def v4.handle_redirect
               then ok host
               else
                 let i21 ←
-                  icmp.Icmp.reroute4 memoryMemoryInst host.icmp q_src q_dst
-                    q_tos gateway
+                  if host.redirect4_set && (((host.redirect4_src != q_src) ||
+                    (host.redirect4_dst != q_dst)) || (host.redirect4_tos !=
+                    q_tos))
+                  then
+                    do
+                    let o1 ←
+                      Host.next_hop4_for_at memoryMemoryInst
+                        { host with redirect4_set := false } host.redirect4_src
+                        host.redirect4_dst host.redirect4_tos host.now
+                    match o1 with
+                    | none => ok host.icmp
+                    | some back =>
+                      icmp.Icmp.reroute4 memoryMemoryInst host.icmp
+                        host.redirect4_src host.redirect4_dst
+                        host.redirect4_tos back
+                  else ok host.icmp
+                let i22 ←
+                  icmp.Icmp.reroute4 memoryMemoryInst i21 q_src q_dst q_tos
+                    gateway
                 ok
                   {
                     host
                       with
                       last4 := (0#u32, none),
-                      icmp := i21,
+                      icmp := i22,
                       last4_until := core.num.U64.MAX,
                       redirect4_src := q_src,
                       redirect4_dst := q_dst,

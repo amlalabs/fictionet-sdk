@@ -491,6 +491,25 @@ inductive Ev where
   | forget (now : Nat) (k : PathKey)
   | maxSizes (k : PathKey) (mmsR mmsS : Nat)
 
+/-- The path an owed ICMP message's octets name: IPv6 or IPv4 by its version. -/
+def frameKey (f : StackBoundary.Frame) : PathKey :=
+  if decide (f.bytes.length ≥ 40 ∧ FictionetSpec.Ip.byteAt f.bytes 0 / 16 = 6) then key6 f.bytes
+  else key4 f.bytes
+
+/- RFC text (verbatim):
+RFC 1122 3.2.2.2:
+  A host receiving a Redirect message MUST update its routing
+  information accordingly.
+-/
+/-- The messages owed after the host's routes changed to `st`: the same
+messages in the same order, each going to its old next hop or to a first hop
+of its path in `st`. A Redirect moves the messages already owed on its path to
+the new gateway (RFC 1122 3.2.2.2); `out` checks the hop again when one
+leaves. -/
+def Rerouted (cfg : HostConfig) (st : HostPaths) (owed owed' : List StackBoundary.Frame) : Prop :=
+  List.Forall₂ (fun f f' => f'.bytes = f.bytes ∧ f'.tos = f.tos ∧
+    (f'.nextHop = f.nextHop ∨ FirstHop cfg st (frameKey f) f'.nextHop)) owed owed'
+
 /-- The owed messages after one more decided: `owe` at the back. -/
 def State.owe (q : State) (paths : HostPaths) (owe : Option StackBoundary.Frame) : State :=
   { q with paths := paths, owed := q.owed ++ owe.toList }
@@ -588,8 +607,9 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
   | .icmp4 now p link out act owe, q' =>
       FictionetSpec.Ip.v4Protocol p = 1 ∧ Accepted4 cfg p link ch.timestampOption ∧
         RecvIcmp4 cfg p link out ch.timestampOption ∧
-        ∃ paths, Answer4 cfg ch now q.paths p link act owe paths ∧
-          q' = { q with paths := paths, owed := q.owed ++ owe }
+        ∃ paths owed', Answer4 cfg ch now q.paths p link act owe paths ∧
+          Rerouted cfg paths q.owed owed' ∧
+          q' = { q with paths := paths, owed := owed' ++ owe }
   | .icmp6 now p _ out act owe, q' =>
       (match act with
        | .toUpperLayer _ _ => RecvIcmp6 cfg p out
@@ -710,8 +730,9 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
         (link != .unicast) = z.linkGroup ∧
         FictionetSpec.Ip.v4Protocol full = 1 ∧ Accepted4 cfg full link ch.timestampOption ∧
         RecvIcmp4 cfg full link out ch.timestampOption ∧
-        ∃ paths, Answer4 cfg ch now q.paths full link act owe paths ∧
-          q' = { q with paths := paths, owed := q.owed ++ owe,
+        ∃ paths owed', Answer4 cfg ch now q.paths full link act owe paths ∧
+          Rerouted cfg paths q.owed owed' ∧
+          q' = { q with paths := paths, owed := owed' ++ owe,
                         reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)),
                         held := if q.held = some k then none else q.held }
   | .dropReasm4 k, q' =>
