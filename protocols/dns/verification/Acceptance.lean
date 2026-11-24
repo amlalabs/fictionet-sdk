@@ -931,9 +931,7 @@ within the limits and meets the rules, is refused. -/
   Dns.TcReplyHandling => not covered
     -- engines/dns/verification/Acceptance.lean: DnsEngineReply.classify_header_tc_rfc
   Dns.UdpReplyAddressing => not covered
-    -- net/src/socket/dns_server.rs: each datagram's reply goes to the endpoint it came from,
-    -- from the address it came to. The theorem that stood here belonged to the held-question
-    -- server path, deleted 2026-11-24; none yet.
+    -- engines/dns/verification/Acceptance.lean: DnsResponderUdp.udp_reply_rfc
   Dns.UdpRequestFits => not covered
     -- A requestor rule. The theorem that stood here was the deleted server path's size test; no
     -- theorem covers the queries the stack sends.
