@@ -233,23 +233,27 @@ theorem deferred_chosen_queue (s s' : Tcp M Bf Rn Rw Ow) (now : U64)
 theorem offer_reset_queue (s : Tcp M Bf Rn Rw Ow) (at' : Usize) (now : U64) o s'
     (h : Tcp.offer_reset mem s at' now = ok (o, s')) (hq : HostOk lw s) : HostOk lw s' := by
   unfold Tcp.offer_reset at h
-  obtain ⟨⟨_, s0⟩, hsc, h⟩ := bind_ok_inv h
-  simp only [uncurry] at h
-  have hq := step_clock_queue lw s s0 _ _ hq hsc
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  simp only [uncurry] at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  dsimp only at h
   split at h
   · finp
-  · split at h
+  · obtain ⟨⟨_, s0⟩, hsc, h⟩ := bind_ok_inv h
+    simp only [uncurry] at h
+    have hq := step_clock_queue lw s s0 _ _ hq hsc
+    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+    simp only [uncurry] at h
+    split at h
     · finp
-    · obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-      simp only [uncurry] at h
-      obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain ⟨s1, h1, h⟩ := bind_ok_inv h
-      have e := (Prod.mk.inj (ok_inj h)).2
-      subst e
-      have q1 := owe_with_queue lw _ s1 _ _ _ _ h1
-      exact q1 hq
+    · split at h
+      · finp
+      · obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+        simp only [uncurry] at h
+        obtain ⟨_, _, h⟩ := bind_ok_inv h
+        obtain ⟨s1, h1, h⟩ := bind_ok_inv h
+        have e := (Prod.mk.inj (ok_inj h)).2
+        subst e
+        have q1 := owe_with_queue lw _ s1 _ _ _ _ h1
+        exact q1 hq
 
 theorem offer_queue (s : Tcp M Bf Rn Rw Ow) (at' : Usize) (now : U64) o s'
     (hq : HostOk lw s) (h : Tcp.offer mem s at' now = ok (o, s')) : HostOk lw s' := by
@@ -265,6 +269,10 @@ theorem offer_queue (s : Tcp M Bf Rn Rw Ow) (at' : Usize) (now : U64) o s'
       simp only [uncurry] at h
       split at h
       · obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+        simp only [uncurry] at h
+        obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+        simp only [uncurry] at h
+        obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
         simp only [uncurry] at h
         obtain ⟨⟨_, _, _⟩, _, h⟩ := bind_ok_inv h
         simp only [uncurry] at h
