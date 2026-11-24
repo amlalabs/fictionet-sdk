@@ -147,14 +147,12 @@ theorem may_acknowledge_total (laws : Laws inst) (config : server.config.Config)
     simp only [hv, bind_ok]
     split
     · rw [hrow, bind_ok, hkv, bind_ok]
-      cases kv with
-      | some _ => exact ⟨_, rfl⟩
-      | none =>
-        simp only [in_range_spec, bind_ok]
+      obtain ⟨res, hres, -⟩ := DhcpServerAnswered.answered_spec inst config laws s inv p key hk
+        (.Selecting c a) xid
+      cases kv <;>
+      · simp only [in_range_spec, bind_ok]
         split
-        · obtain ⟨res, hres, -⟩ := DhcpServerAnswered.answered_spec inst config laws s inv p key hk
-            (.Selecting c a) xid
-          rw [hres, bind_ok]
+        · rw [hres, bind_ok]
           cases res <;> exact ⟨_, rfl⟩
         · exact ⟨_, rfl⟩
     · exact ⟨_, rfl⟩
@@ -301,24 +299,6 @@ theorem ack_lease_total (laws : Laws inst) (config : server.config.Config)
       exact ⟨_, rfl⟩
   · exact new_lease_total inst s inv' r offer b
 
-theorem slot_total (laws : Laws inst) (config : server.config.Config)
-    (s : server.Server M B O D J) (inv : Inv inst config s) (row : Option Usize) :
-    ∃ x, server.acknowledge.Server.slot inst s row = ok x := by
-  unfold server.acknowledge.Server.slot
-  cases row with
-  | some j => exact ⟨_, rfl⟩
-  | none =>
-    obtain ⟨sb, back, href, -, -⟩ := laws.bindings s.arenas.bindings
-    simp only [href, bind_ok]
-    split
-    · exact ⟨_, rfl⟩
-    · rename_i hge
-      obtain ⟨t, htt, -⟩ := DhcpServerRequestA.now_s_spec inst s
-      rw [htt, bind_ok]
-      obtain ⟨r, hr, -⟩ := DhcpServerTableR.inactive_row_spec sb s.bindings_len t (by
-        have := inv.blen; simpa [viewOf, href] using this)
-      exact ⟨_, hr⟩
-
 theorem commit_total (laws : Laws inst) (s : server.Server M B O D J) (sl : Usize)
     (hsl : sl.val < (viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst
       s.arenas.bindings).length)
@@ -392,7 +372,7 @@ theorem acknowledge_total (laws : Laws inst) (s : server.Server M B O D J)
           (fun j hj => by have := hrowl j hj; simpa using this) offer (fun o ho => (hoffok o ho).1) a
           lease exp hal
         simp only [uncurry_apply_pair]
-        obtain ⟨sl, hsl⟩ := slot_total inst laws s.config s inv row
+        obtain ⟨sl, hsl⟩ := DhcpServerTotalDiscover.slot_total inst laws s.config s inv row
         rw [hsl, bind_ok]
         cases sl with
         | none => ack_done
