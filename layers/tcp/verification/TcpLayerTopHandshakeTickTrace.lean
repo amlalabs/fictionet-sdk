@@ -676,8 +676,14 @@ private theorem endpointTraceUntimed_and_noPending_tick
           rw [take_append_le tr suf (by omega)] at heo hr2 hreach hpa
           have hi1 : i + 1 < tr.length := hNoR2 i ti hi y heo r2 hr2 hreach hpa
           obtain ⟨k, tk, hir, hk⟩ := hR2.2 i ti hi hi1 y heo r2 hr2 hreach hpa
-          have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-          exact ⟨k, tk, by rwa [inResponse_append_le tr suf (by omega)], by rwa [getElem?_append_lt hklt]⟩
+          rcases hk with hk | ⟨hph, hpo, hk⟩
+          · have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
+            exact ⟨k, tk, by rwa [inResponse_append_le tr suf (by omega)], Or.inl (by rwa [getElem?_append_lt hklt])⟩
+          · have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
+            exact ⟨k, tk, by rwa [inResponse_append_le tr suf (by omega)],
+              Or.inr ⟨by rwa [take_append_le tr suf (by omega)],
+                by rwa [take_append_le tr suf (by omega)],
+                by rwa [getElem?_append_lt hklt]⟩⟩
         · rw [List.getElem?_append_right (by omega)] at hi
           cases kind with
           | userTimeoutClose =>
@@ -694,7 +700,7 @@ private theorem endpointTraceUntimed_and_noPending_tick
                   rw [h2] at hi; simp [suf, TickKind.suffix] at hi
             subst hidx
             exact ⟨tr.length + 1, t, inResponse_next tr' tr.length,
-              by simp [tr', suf, TickKind.suffix, List.getElem?_append_right]⟩
+              Or.inl (by simp [tr', suf, TickKind.suffix, List.getElem?_append_right])⟩
           | rtoOnly | rtoR1Off | rtoR1On =>
             have hidx : i = tr.length := by
               have hlen := (List.getElem?_eq_some_iff.mp hi).1
@@ -713,11 +719,11 @@ private theorem endpointTraceUntimed_and_noPending_tick
             have hpa_t := (hrto_live (by simp)).2 y heo r2 hr2 hreach
             rw [hpa_t] at hpa; cases hpa
     -- TimeoutCloseOk
-    · intro i ti hi
+    · intro i ti c hc hi
       by_cases hilt : i < tr.length
       · rw [getElem?_append_lt hilt] at hi
         rw [take_append_le tr suf (by omega)]
-        rcases hTimClose i ti hi with
+        rcases hTimClose i ti c hc hi with
           ⟨j, te, y, r2, hir, hj, hpa, heo, hr2, hreach, hsyn⟩ | h2 | h3
         · have hjlt : j < i := lt_of_inResponse hir
           left
@@ -740,9 +746,9 @@ private theorem endpointTraceUntimed_and_noPending_tick
           subst hidx
           simp only [Nat.sub_self, suf, TickKind.suffix, List.getElem?_cons_zero, Option.some.injEq,
             Entry.wire.injEq, Event.closed.injEq] at hi
-          obtain ⟨rfl, -⟩ := hi
+          obtain ⟨rfl, rfl⟩ := hi
           rw [take_append_le tr suf (Nat.le_refl _), List.take_length]
-          exact Or.inr (Or.inl (hut_close rfl))
+          exact Or.inr (Or.inl ⟨rfl, hut_close rfl⟩)
         | r2Close =>
           have hidx : i = tr.length + 1 := by
             have hlen := (List.getElem?_eq_some_iff.mp hi).1

@@ -133,12 +133,12 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentSpecs
 @[default_target] lean_lib TcpLayerTopHandshakeHostLog
 @[default_target] lean_lib TcpLayerTopHandshakeOnTime
--- Wave 2 (syncing next): StatusSet, Open, ArriveDispatch, DiscardedHelpers, ArriveDiscarded, IcmpSpecs, ArriveIcmp, ArriveIcmpEnd, ArriveListenSyn
-@[default_target] lean_lib TcpLayerTopHandshakeStatusSet
-@[default_target] lean_lib TcpLayerTopHandshakeOpen
-lean_lib TcpLayerTopHandshakeArriveDispatch
-lean_lib TcpLayerTopHandshakeDiscardedHelpers
-lean_lib TcpLayerTopHandshakeArriveDiscarded
+-- Wave 2 (syncing next): StatusSet, Open, IcmpSpecs, ArriveIcmp, ArriveIcmpEnd, ListenSynTrace, ArriveListenSyn
+lean_lib TcpLayerTopHandshakeStatusSet
+lean_lib TcpLayerTopHandshakeOpen
+@[default_target] lean_lib TcpLayerTopHandshakeArriveDispatch
+@[default_target] lean_lib TcpLayerTopHandshakeDiscardedHelpers
+@[default_target] lean_lib TcpLayerTopHandshakeArriveDiscarded
 @[default_target] lean_lib TcpLayerTopHandshakeIcmpTrace
 lean_lib TcpLayerTopHandshakeIcmpSpecs
 lean_lib TcpLayerTopHandshakeArriveIcmp
