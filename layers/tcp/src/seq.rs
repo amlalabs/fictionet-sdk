@@ -68,6 +68,13 @@ pub const fn lt32(s: u32, t: u32) -> bool {
     (0 < d) & (d < 0x8000_0000)
 }
 
+/// `rfc/tcp`'s `le32`: `s` is at or before `t` in sequence space.
+#[inline]
+#[must_use]
+pub const fn le32(s: u32, t: u32) -> bool {
+    t.wrapping_sub(s) < 0x8000_0000
+}
+
 /// RFC 9293 section 3.10.7.4 (`TcpSpec.inWindow`): `position` lies in the
 /// window of `window` octets from `next`.
 #[inline]

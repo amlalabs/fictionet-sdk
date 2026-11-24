@@ -3,6 +3,7 @@ import DhcpEngineRfc
 import DhcpEngineCheck
 import DhcpEngineServerCheck
 import DhcpEngineServerTotalCheck
+import DhcpEngineServerShouldCheck
 
 /-! # RFC acceptance: the DHCPv4 engine
 
@@ -495,6 +496,23 @@ returns, which breaks the statement. -/
   (refutes := DhcpServerTotalCheck.refutes_overflow)
   (pin := 318248248022023839)
 
+/-! `DhcpEngineRfc.server_shoulds_rfc` states, for every run of the same
+kind, that every `tick` reporting `true` lets go of each offer whose hold
+has ended (`Dhcp.OfferReclaimShould`, RFC 2131 sections 3.1 and 4.3.2), and
+that every reply keeps the administrator's order of the address lists and
+static routes the RFC 2131 section 4.3.1 rules select for the client
+(`Dhcp.PreferenceOrderShould`, `Dhcp.StaticRouteOrderShould`, RFC 2132
+sections 3.5 to 3.13, 5.8 and 8). Its witness, `DhcpServerShouldCheck.witness`,
+is the one-call run of `DhcpServerCheck.witness`; `DhcpServerShouldCheck.refutes_keep`
+shows that a `tick` keeping an offer row whose hold has ended (an arena row
+`Offer::EMPTY`, held until 0 ms) breaks the statement. -/
+
+#rfc_acceptance DhcpEngineRfc.server_shoulds_rfc
+  (witness := DhcpServerShouldCheck.witness)
+  (mutant server.Server.tick := @DhcpServerShouldCheck.keepTick)
+  (refutes := DhcpServerShouldCheck.refutes_keep)
+  (pin := 8397857950519570960)
+
 /-! ## RFC coverage across `DhcpProtoSpec` and `DhcpBehavior`
 
 Every covered entry below points to an `#rfc_acceptance`-verified theorem that
@@ -529,7 +547,7 @@ runs are explicitly marked `not covered`. -/
   Dhcp.ClientTimersMust => DhcpEngineRfc.client_fire_renew_rfc
   Dhcp.ClientAnnounceShould => DhcpEngineRfc.client_probe_clear_rfc
   Dhcp.ServerConfig.onSubnet => DhcpEngineRfc.server_meets_rfc_rfc
-  Dhcp.OfferReclaimShould => not covered
+  Dhcp.OfferReclaimShould => DhcpEngineRfc.server_shoulds_rfc
   Dhcp.ServerTickStep => DhcpEngineRfc.server_meets_rfc_rfc
   Dhcp.ServerDb.mayGive => DhcpEngineRfc.server_meets_rfc_rfc
   Dhcp.OfferLeaseMust => DhcpEngineRfc.server_meets_rfc_rfc
@@ -557,8 +575,8 @@ runs are explicitly marked `not covered`. -/
   Dhcp.ServerParamsMust => DhcpEngineRfc.server_meets_rfc_rfc
   Dhcp.ServerAddressMust => DhcpEngineRfc.server_meets_rfc_rfc
   Dhcp.ServerSendShould => not covered
-  Dhcp.PreferenceOrderShould => not covered
-  Dhcp.StaticRouteOrderShould => not covered
+  Dhcp.PreferenceOrderShould => DhcpEngineRfc.server_shoulds_rfc
+  Dhcp.StaticRouteOrderShould => DhcpEngineRfc.server_shoulds_rfc
   Dhcp.VendorReplyShould => not covered
   Dhcp.VendorEncapsulationShould => not covered
   Dhcp.OfferProbeShould => not covered

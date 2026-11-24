@@ -269,7 +269,7 @@ structure ClockInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) : Prop where
   key_eq          : s.key = key
   non_decreasing  : NonDecreasing l
-  latest_le_clock : (tcpHostForm receiveBytes key).latest l ≤ s.clock.val
+  clock_eq        : s.clock.val = (tcpHostForm receiveBytes key).latest l
   host_time_le    : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ s.clock.val
   owed_cap_pos    : 0 < ((owedLaw laws).view s.owed).length
   owed_cap_ok     : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2
@@ -321,6 +321,7 @@ structure HostQueueInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow
     s.reports_owed = false →
       ∀ i row, SlotSome mem s i row → row.reports.pending = false
   pending_reports_match : ∃ prs, pendingReports l = some prs ∧
+    prs.Nodup ∧
     (∀ i row, SlotSome mem s i row →
       (row.reports.pending = true ↔ rowPendingReports row ≠ [])) ∧
     (∀ nm r, (nm, r) ∈ prs ↔
@@ -340,6 +341,8 @@ structure RowMatchesInc {Bf Rn : Type}
   not_ended         : ended inc.proto = false
   not_awaiting_rst  : awaitingRstClose inc.proto = false
   not_pending_abort : pendingAbort inc.agreed inc.proto = false
+  no_pending_obl    : TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig inc.agreed
+    (entries inc.log) (inc.start == .reopened)
   pair_eq           : HasFourTuple row.state → endsToPair row.ends = inc.pair
   phase_eq          : phase inc.agreed inc.proto = rowPhase row
   listening_eq      : listening (entries inc.log) =
@@ -373,7 +376,10 @@ structure RowMatchesInc {Bf Rn : Type}
     st.una = UInt32.ofNat row.send.una.val ∧
     st.nxt = UInt32.ofNat row.send.max.val ∧
     st.maxWnd = row.send.max_window.val ∧
-    (∀ wl1 wl2 wnd, st.wnd = some (wl1, wl2, wnd) → wnd = row.send.window.val)
+    (∀ wl1 wl2 wnd, st.wnd = some (wl1, wl2, wnd) →
+      wl1 = UInt32.ofNat row.send.wl1.val ∧
+      wl2 = UInt32.ofNat row.send.wl2.val ∧
+      wnd = row.send.window.val)
   rcv_sync          : HasFourTuple row.state → row.state ≠ .SynSent →
     ∃ rs, receiveState inc.agreed inc.proto = some rs ∧
       rs.next = UInt32.ofNat row.recv.next.val ∧
@@ -387,7 +393,10 @@ structure RowMatchesInc {Bf Rn : Type}
   ts_sync           : HasFourTuple row.state → row.agreed.stamps = conn.Stamps.On →
     ∀ tc, tsState inc.agreed inc.proto = some tc →
       tc.st.tsRecent = UInt32.ofNat row.ts_recent.val ∧
-      tc.st.lastAckSent = UInt32.ofNat row.last_ack_sent.val
+      tc.st.lastAckSent = UInt32.ofNat row.last_ack_sent.val ∧
+      tc.st.tsRecentValid = true ∧
+      row.last_ack_sent.val ≤ row.recv.next.val ∧
+      row.recv.edge.val - row.last_ack_sent.val ≤ 1073741824
   settings_sync     :
     nagleOn tcpEndpointConfig (entries inc.log) =
       (match row.nagle with | .On => true | .Off => false) ∧
@@ -421,7 +430,8 @@ structure RowMatchesInc {Bf Rn : Type}
     rcvdData inc.agreed inc.proto = delivered + row.recv.buffer.len.val ∧
     row.recv.next.val - (if row.recv.fin then 1 else 0) =
       row.recv.irs.val + 1 + rcvdData inc.agreed inc.proto ∧
-    (row.recv.fin = false → row.recv_cold.consumed.val = row.recv.irs.val + 1 + delivered) ∧
+    (row.recv_cold.urgent_signaled = true → row.recv.fin = false →
+      row.recv_cold.consumed.val = row.recv.irs.val + 1 + delivered) ∧
     ∀ k, k < row.recv.buffer.len.val →
       let b := ringByteAt lwB row.recv.buffer k
       (peerOctets inc.agreed inc.proto)[delivered + k]? = some (some b) ∧
@@ -459,6 +469,7 @@ offset, RTT / idle / shift / window bounds, generation monotonicity, 1-to-1 link
 to `HostReads` (`cs`), and 4-tuple / listener uniqueness (`MUST-41`/`MUST-42`). -/
 structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config)
+    (key : Std.Array U8 32#usize)
     (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg))
     (l : List (CallsEv Msg)) : Prop where
   count_ok : ∃ n, mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n ∧
@@ -480,6 +491,12 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
           (((bufLaw laws).view row.recv.buffer.storage).length - row.recv.buffer.len.val))) ∧
     row.ack_delay_ms.val ≤ 200 ∧
     row.challenge.count.val ≤ row.challenge.limit.val ∧
+    (row.keep_alive_ms = seq.FAR ∨
+      (1 ≤ row.keep_alive_ms.val ∧ row.keep_alive_ms.val ≤ seq.FAR.val / 4)) ∧
+    (row.user_timeout_ms = seq.FAR ∨
+      (1 ≤ row.user_timeout_ms.val ∧ row.user_timeout_ms.val ≤ seq.FAR.val / 4)) ∧
+    (row.idle = conn.Idle.Off ↔
+      (row.keep_alive_ms = seq.FAR ∧ row.user_timeout_ms = seq.FAR)) ∧
     (row.state = .Closed →
       row.owes = (match row.reset with | conn.Reset.None => false | conn.Reset.Owed .. => true) ∧
       row.timers.wake = seq.FAR ∧
@@ -508,12 +525,6 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       (RttProofs.config row.rtt_config).Valid ∧
       (RttProofs.tcp row.rtt).Bounded ∧
       1000 ≤ row.rtt.rto.val ∧ row.rtt.rto.val ≤ 60000 ∧
-      (row.keep_alive_ms = seq.FAR ∨
-        (1 ≤ row.keep_alive_ms.val ∧ row.keep_alive_ms.val ≤ seq.FAR.val / 4)) ∧
-      (row.user_timeout_ms = seq.FAR ∨
-        (1 ≤ row.user_timeout_ms.val ∧ row.user_timeout_ms.val ≤ seq.FAR.val / 4)) ∧
-      (row.idle = conn.Idle.Off ↔
-        (row.keep_alive_ms = seq.FAR ∧ row.user_timeout_ms = seq.FAR)) ∧
       row.keep_alive_from.val ≤ row.now.val ∧
       row.outstanding_since.val ≤ row.now.val ∧
       row.last_heard.val ≤ row.now.val ∧
@@ -526,7 +537,26 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
         RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc ∧
         row.generation.val > 0)
   closed_inc_ended : ∀ nm ∈ names (toHostLog l), ∀ inc ∈ cs nm,
-    ¬ ActiveRowOwns mem laws s l nm inc → ended inc.proto = true
+    ¬ ActiveRowOwns mem laws s l nm inc →
+      ended inc.proto = true ∧
+      (∃ net, network inc.pair = some net ∧
+        EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
+          inc.agreed (entries inc.log) (inc.start == .reopened) ∧
+        owedReplies inc.agreed inc.proto = [] ∧
+        pendingAbort inc.agreed inc.proto = false ∧
+        FinishedAckOkCalls l nm inc.agreed inc.proto ∧
+        (((lastAck inc.agreed inc.proto && ourFinAcked inc.agreed inc.proto) ||
+          timeWait inc.agreed inc.proto) = true → ended inc.proto = true) ∧
+        NoPendingEndpointObligations tcpEndpointConfig inc.agreed
+          (entries inc.log) (inc.start == .reopened) ∧
+        ((entries inc.log).any Entry.closeCall = true →
+          (ourFinSeq inc.proto).isSome = true ∨ ended inc.proto = true) ∧
+        ((entries inc.log).any Entry.abortCall = true → ended inc.proto = true) ∧
+        RetransmittedOnExpiry inc.agreed (entries inc.log) ∧
+        ActiveOpenSentOk net inc.agreed (entries inc.log)) ∧
+      ((tcpHostForm config.receive_bytes key).Recoverable l
+          ((tcpHostForm config.receive_bytes key).latest l) →
+        AckDeadlinesOkCalls l nm inc.agreed inc.proto)
   unique_tcb : ∀ i j r1 r2, i ≠ j →
     SlotSome mem s i r1 → SlotSome mem s j r2 →
     HasFourTuple r1.state → HasFourTuple r2.state → r1.ends ≠ r2.ends
@@ -679,7 +709,7 @@ structure TcpTopInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   host_queue : HostQueueInv mem laws s l
   witness    : ∃ cs,
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs ∧
-    RowsInv mem laws config s cs l ∧
+    RowsInv mem laws config key s cs l ∧
     NotBeforeInv mem laws s cs l ∧
     DueInv mem laws s cs l
 
@@ -694,9 +724,9 @@ abbrev TcpTopRel {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-- Extract `hlost` directly from `RowsInv` for any present slot `i`. -/
 theorem hlost_of_rowsInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (hrows : RowsInv mem laws config s cs l) {i : Usize} {row : conn.Conn Bf Rn}
+    (hrows : RowsInv mem laws config key s cs l) {i : Usize} {row : conn.Conn Bf Rn}
     (hslot : SlotSome mem s i row) :
     row.resend = conn.Resend.Lost →
       ∃ lw : PoolProofs.Lawful
@@ -709,16 +739,16 @@ theorem hlost_of_rowsInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
 
 /-- Extract `finAt` directly from `RowsInv` for any non-Closed, non-Listen slot `i`. -/
 theorem finAt_of_rowsInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (hrows : RowsInv mem laws config s cs l) {i : Usize} {row : conn.Conn Bf Rn}
+    (hrows : RowsInv mem laws config key s cs l) {i : Usize} {row : conn.Conn Bf Rn}
     (hslot : SlotSome mem s i row) (hft : HasFourTuple row.state) :
     ∀ at' : U64, row.send.fin = conn.Fin.Sent at' →
       row.send.una.val ≤ at'.val →
       row.send.una.val + row.send.buffer.len.val ≤ at'.val := by
   intro at' hfin hle
-  have hwf := (hrows.slot_wf i row hslot).2.2.2.2.2.2.2.2.2.2.2.2 hft
-  have heq := (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 at' hfin).1 hle
+  have hwf := (hrows.slot_wf i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+  have heq := (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 at' hfin).1 hle
   unfold textStart at heq
   omega
 
