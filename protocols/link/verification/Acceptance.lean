@@ -7,7 +7,7 @@ import LinkRowRedirect
 /-! # RFC acceptance: the link codecs
 
 The top theorems of `protocols/link` (`LinkRfc`), each checked against
-the link spec (`rfc/link`, `LinkProtoSpec`). Each mutant gives a wrong
+the link wire spec (`rfc/link`, `LinkWireSpec`). Each mutant gives a wrong
 answer that the spec rules out on one input: an empty ARP packet, a
 60-octet frame of zeros, a request for an empty IPv4 frame, a prefix with
 a bit after its length, an end of input that skips the checks of a
@@ -447,47 +447,50 @@ mutant refuses every option, which the theorem rules out for an option
 
 /-! ## The rules no codec theorem covers, and why
 
-Each rule below was read against its text in `rfc/link/LinkProtoSpec.lean`.
+Each rule below was read against its text in `rfc/link/LinkWireSpec.lean`.
 
-Layer rules: they relate a message to the frame, the IPv6 packet or the
-interface state around it, which `layers/link` builds, not this crate.
-`LinkLayerNdBridge.link_meets_rfc` (`layers/link/verification`, through
-`core/verification/rfc-form/RfcFormLinkCalls.lean`) covers them:
-- `Link.Nd.EncodesInEthernet`: every NA, NS and RS the layer sends
+On 2026-11-24 the link spec was split. The codec is responsible for the
+rules of `LinkWireSpec`: each format alone (the Ethernet frame, the ARP
+packet, the ND message with its options, given the IPv6 fields as input).
+Eight rules that bound an ND message to the packet and frame around it, or
+named the sender's choices, moved unchanged to `LinkWireSpec`, because the
+link layer, not this crate, builds that envelope and makes those choices.
+They are listed with the link layer's coverage
+(`layers/link/verification/Acceptance.lean`), with the reasons this file gave
+for them:
+* `Link.Nd.EncodesInEthernet`, `Link.Nd.EthFrameOk`,
+  `Link.Nd.Ipv6PacketMatches`: every NA, NS and RS the layer sends
   (`RfcFormLinkCalls` steps for answers, NUD and resolution NS, DAD NS and
   RS; `LinkLayerProgress.build_na_encodes`, `build_dadNs_encodes`,
-  `build_ns_multicast_encodes`, `build_ns_unicast_encodes`). Its parts
-  `Link.Nd.EthFrameOk`, `Link.Nd.Ipv6PacketMatches` and
-  `Link.Nd.Sender.WellFormed` (`LinkLayerNdWire.sender_wellFormed`) are
-  covered with it. The layer writes its own options (`ndwire`), so the
-  address it puts in them is `LinkLayerNdWire.optRawList_linkAddrOk`;
-  `linkAddrOk` is covered here too, for `PutOption::new`.
-- `Link.Nd.Ipv6Encodes`: IP's IPv6 sends (`RfcFormLinkCalls` `send6`;
+  `build_ns_multicast_encodes`, `build_ns_unicast_encodes`).
+* `Link.Nd.Ipv6Encodes`: IP's IPv6 sends (`RfcFormLinkCalls` `send6`;
   `LinkLayerTop.lean` and `LinkLayerNdWire.lean`).
-- `Link.Nd.ReceivesInEthernet`: the form does not name it. It reads the
+* `Link.Nd.ReceivesInEthernet`: the form does not name it. It reads the
   same composition as `CarriesNd` (`Eth.Receives`, IPv6 type,
   `Ipv6PacketMatches`) with `Nd.Receives` over the host's view
   (`LinkLayerReceive.lean`), which `link_meets_rfc` covers.
-- `Link.Nd.Receiver.WellFormed`: a condition on the receiving interface,
-  a hypothesis of `nd_receive_rfc` and `nd_rejects_rfc`; the layer proves
-  its view meets it (`LinkLayerReceive.view_receiver_calls`).
-- `Link.Nd.Recommended`: the SHOULDs on which options and flags a message
+* `Link.Nd.Recommended`: the SHOULDs on which options and flags a message
   carries. They are the sender's choices (the codec takes the options it
-  is given) and are not part of `Encodes`. No theorem proves them yet; they
-  belong beside the `build_*_encodes` lemmas of
-  `layers/link/verification/LinkLayerProgress.lean`, for the RS, NS and NA
-  the layer sends.
+  is given) and are not part of `Encodes`.
+* `Link.Nd.ProtectedRedirectMaximal` and `Link.Nd.SameEnvelope` (a Redirect
+  under ESP): no code sends what they are about. The layer is a host: it
+  sends no Redirect (RFC 4861 section 8.3) and no RA, and nothing implements
+  ESP.
 
-No code sends what these rules are about: `Link.Nd.ProtectedRedirectMaximal`
-and `Link.Nd.SameEnvelope` (a Redirect under ESP). The layer is a host: it
-sends no Redirect (RFC 4861 section 8.3) and no RA, and nothing implements
-ESP.
+Left here, not covered:
+* `Link.Nd.Sender.WellFormed` and `Link.Nd.Receiver.WellFormed`: conditions
+  on the sending or receiving interface (its MTU, its MAC, the addresses it
+  has assigned, proxies or is checking), part of `Nd.Encodes` and
+  `Nd.Valid`, so they stay in the wire spec. The codec takes the interface
+  as given: they are hypotheses of `nd_put_message_rfc`, `nd_receive_rfc`
+  and `nd_rejects_rfc`, and the layer proves its interface meets them
+  (`LinkLayerNdWire.sender_wellFormed`,
+  `LinkLayerReceive.view_receiver_calls`).
+* Not rules: `Link.Nd.Sender.assigned`, `Link.Nd.Sender.dadInProgress` and
+  `Link.Nd.Sender.proxied` are fields of the sender's record (its address
+  state), listed because they are propositions. -/
 
-Not rules: `Link.Nd.Sender.assigned`, `Link.Nd.Sender.dadInProgress` and
-`Link.Nd.Sender.proxied` are fields of the sender's record (its address
-state), listed because they are propositions. -/
-
-#rfc_coverage (spec := LinkProtoSpec)
+#rfc_coverage (spec := LinkWireSpec)
   Link.Arp.decode => LinkRfc.arp_decode_rfc
   Link.Arp.bytes => LinkRfc.arp_encode_rfc
   Link.Arp.WellFormed => LinkRfc.arp_encode_rfc
@@ -515,18 +518,10 @@ state), listed because they are propositions. -/
   Link.Eth.crcBits => LinkRfc.eth_decode_with_fcs_rfc
   Link.Eth.fcsOctets => LinkRfc.eth_fcs_rfc
   Link.Nd.Encodes => LinkRfc.nd_put_message_rfc
-  Link.Nd.EncodesInEthernet => not covered
-  Link.Nd.EthFrameOk => not covered
-  Link.Nd.Ipv6Encodes => not covered
-  Link.Nd.Ipv6PacketMatches => not covered
   Link.Nd.NoLinkLocalPrefix => LinkRows.nd_option_no_link_local_prefix_rfc
-  Link.Nd.ProtectedRedirectMaximal => not covered
   Link.Nd.Receives => LinkRfc.nd_receive_rfc
-  Link.Nd.ReceivesInEthernet => not covered
-  Link.Nd.Recommended => not covered
   Link.Nd.RedirectQuote => LinkRows.nd_option_redirect_quote_rfc
   Link.Nd.Rejects => LinkRfc.nd_rejects_rfc
-  Link.Nd.SameEnvelope => not covered
   Link.Nd.Valid => LinkRfc.nd_rejects_rfc
   Link.Nd.fixedReservedZero => LinkRfc.nd_fixed_emit_rfc
   Link.Nd.linkAddrOk => LinkRows.nd_option_link_addr_rfc
