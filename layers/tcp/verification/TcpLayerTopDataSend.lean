@@ -404,7 +404,7 @@ theorem call_send {M Bf Rn Rw Ow : Type}
               h2_cnt' h2_other' hrow'_at
               (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
               (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
-              (by rw [hrow'_eq]) (by rw [hrow'_eq])
+              (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
               (by rw [hrow'_eq]) (fun x => by rw [hrow'_eq]; exact x) (fun x => by rw [hrow'_eq]; exact x)
               (fun x => by rw [hrow'_eq]; exact x)
               (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
@@ -671,7 +671,7 @@ theorem call_send {M Bf Rn Rw Ow : Type}
               now now1 nm row row0' init last ent hent_du hnow1_val rfl hslot hg hcl hsplit_c hmatch0
               h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_dm' h2_da'
               h2_cnt' h2_other' hrow'_at
-              hr_state hr_gen hr_ends hr_bound hr_timers hr_reset hr_reports (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) hr_now hdef'
+              hr_state hr_gen hr_ends hr_bound hr_timers hr_reset hr_reports (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) hr_now hdef'
               (fun _ => hr_owes) (fun x => by rw [hr_ack]; exact x)
               (fun hel => by
                 unfold IdleEligibleOrUserTimeoutActive at hel ⊢

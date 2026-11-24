@@ -137,6 +137,7 @@ theorem conn_enter_time_wait_spec {B E : Type}
     ∃ t, conn.Conn.enter_time_wait bR bM eR eM c now =
         ok { c with
           state := .TimeWait, changed := true, timers := t,
+          keep_alive_at := seq.FAR, user_timeout_at := seq.FAR,
           reopen := { c.reopen with tw_at_far := decide (now.val + 240000 = seq.FAR.val) } } ∧
       t.retransmit = seq.FAR ∧
       t.ack = seq.FAR ∧
