@@ -128,12 +128,17 @@ theorem sndState_snoc_replyRst (a : Agreed) (p : List Event) :
   rw [withPrefix_snoc, List.foldl_append]
   simp only [List.foldl_cons, List.foldl_nil, sndStep, hrst, Bool.true_or, ↓reduceIte]
 
+theorem owedStep_sent_rst (a : Agreed) (p : List Event) (tx : Tx) (o : Segment)
+    (rest : List Reply) :
+    owedStep a (.rst o :: rest) (p, .sent tx) = rest := by
+  simp [owedStep, Reply.isAck]
+
 theorem owedReplies_snoc_replyRst (a : Agreed) (p : List Event) (rest : List Reply)
     (howed : owedReplies a p = .rst sIn :: rest) :
     owedReplies a (p ++ [.sent (replyRstTx net sIn t held)]) = rest := by
   unfold owedReplies at howed ⊢
   rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil, howed]
-  simp [owedStep, Reply.isAck]
+  exact owedStep_sent_rst a p _ sIn rest
 
 theorem pendingAbort_snoc_replyRst (a : Agreed) (p : List Event) (rest : List Reply)
     (howed : owedReplies a p = .rst sIn :: rest) (hack : sIn.header.flags.ack = true) :
