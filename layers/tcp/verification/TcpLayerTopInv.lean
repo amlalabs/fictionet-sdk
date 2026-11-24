@@ -341,6 +341,7 @@ structure RowMatchesInc {Bf Rn : Type}
   not_ended         : ended inc.proto = false
   not_awaiting_rst  : awaitingRstClose inc.proto = false
   not_pending_abort : pendingAbort inc.agreed inc.proto = false
+  no_owed_rst       : ∀ o rest, TcpProtoSpec.owedReplies inc.agreed inc.proto ≠ .rst o :: rest
   no_pending_obl    : TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig inc.agreed
     (entries inc.log) (inc.start == .reopened)
   pair_eq           : HasFourTuple row.state → endsToPair row.ends = inc.pair
@@ -515,7 +516,14 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     g.val ≤ row.generation.val
   cold_mask_sound : ∀ i row, SlotSome mem s i row → ColdMaskSound row
   reopen_no_syn_data : ∀ nm ∈ names (toHostLog l), ∀ inc ∈ cs nm,
-    ∀ y m, inc.carried = [.entry (.received y m)] → y.d.queued = []
+    ∀ y m, inc.carried = [.entry (.received y m)] →
+      y.d.queued = [] ∧ y.seg.header.flags.fin = false
+  all_syns_ws : ∀ nm ∈ names (toHostLog l), ∀ inc ∈ cs nm,
+    TcpProtoSpec.crossingSyns inc.proto = false →
+    (∀ s1 ∈ TcpProtoSpec.ourSyns inc.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns inc.proto,
+      s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
+    (∀ s1 ∈ TcpProtoSpec.peerSyns inc.proto, ∀ s2 ∈ TcpProtoSpec.peerSyns inc.proto,
+      s1.wsValues.isEmpty = s2.wsValues.isEmpty)
   slot_wf : ∀ i row, SlotSome mem s i row →
     RingWf (bufLaw laws) row.recv.buffer ∧
     RingWf (bufLaw laws) row.send.buffer ∧
@@ -583,7 +591,6 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
           inc.agreed (entries inc.log) (inc.start == .reopened) ∧
         owedReplies inc.agreed inc.proto = [] ∧
         pendingAbort inc.agreed inc.proto = false ∧
-        FinishedAckOkCalls l nm inc.agreed inc.proto ∧
         (((lastAck inc.agreed inc.proto && ourFinAcked inc.agreed inc.proto) ||
           timeWait inc.agreed inc.proto) = true → ended inc.proto = true) ∧
         NoPendingEndpointObligations tcpEndpointConfig inc.agreed
@@ -595,7 +602,8 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
         ActiveOpenSentOk net inc.agreed (entries inc.log)) ∧
       ((tcpHostForm config.receive_bytes key).Recoverable l
           ((tcpHostForm config.receive_bytes key).latest l) →
-        AckDeadlinesOkCalls l nm inc.agreed inc.proto)
+        AckDeadlinesOkCalls l nm inc.agreed inc.proto ∧
+        FinishedAckOkCalls l nm inc.agreed inc.proto)
   unique_tcb : ∀ i j r1 r2, i ≠ j →
     SlotSome mem s i r1 → SlotSome mem s j r2 →
     HasFourTuple r1.state → HasFourTuple r2.state → r1.ends ≠ r2.ends

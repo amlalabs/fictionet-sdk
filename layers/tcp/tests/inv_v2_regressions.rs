@@ -1161,3 +1161,106 @@ fn reg_update_window_scaled_32bit_wrap_matches_rfc() {
         "update_window_scaled used 64-bit <= instead of 32-bit le32 on wl2 tie-break"
     );
 }
+
+/// RFC 9293 §3.10.4 + §3.10.7.4 Fifth Check (SYN-RECEIVED):
+/// Calling `CLOSE` in `SynReceived` with no pending text queues the FIN,
+/// stays in `SynReceived` until the FIN is actually emitted on the wire
+/// (so an unacceptable ACK arriving before emission still triggers `<RST>`),
+/// and then emits `<FIN,ACK>` and transitions atomically to `FinWait1`.
+#[test]
+fn reg_syn_received_close_stays_until_fin_sent_and_rsts_bad_ack() {
+    let mut a = make_host(2, 4, 1);
+    let local_net = Network::V4 {
+        source: A_IP,
+        destination: B_IP,
+    };
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+
+    // 1. Passive OPEN -> accept SYN -> emit SYN,ACK.
+    a.listen(0, 8080, Bound::Any).unwrap();
+    let syn = build_seg(&peer_net, 22222, 8080, 5000, 0, SYN, 4096, &[]);
+    assert_eq!(
+        a.take(&peer_net, &syn, Syns::Taken, 110),
+        fictionet_layer_tcp::Arrived::Row(0)
+    );
+    let mut buf = [0u8; 256];
+    let (_n, out_net) = a.pull(&mut buf, 110).expect("must emit SYN,ACK");
+    assert_eq!(out_net, local_net);
+    assert_eq!(a.rows[0].state, State::SynReceived);
+    let iss = wire(a.rows[0].send.iss);
+
+    // 2. Application calls CLOSE in SynReceived with no pending text.
+    a.rows[0]
+        .close()
+        .expect("close in SynReceived must succeed");
+    assert_eq!(
+        a.rows[0].state,
+        State::SynReceived,
+        "must stay in SynReceived until FIN is emitted on the wire"
+    );
+
+    // 3. Before FIN is emitted, an unacceptable ACK (ACK = ISS, not advancing SND.UNA)
+    //    MUST trigger <RST> per RFC 9293 §3.10.7.4 Fifth Check SYN-RECEIVED.
+    let bad_ack = build_seg(&peer_net, 22222, 8080, 5001, iss, ACK, 4096, &[]);
+    assert_eq!(
+        a.take(&peer_net, &bad_ack, Syns::Taken, 125),
+        fictionet_layer_tcp::Arrived::Row(0)
+    );
+    assert!(
+        a.owed_len > 0,
+        "bad ACK in SynReceived after queued CLOSE must queue a <RST>"
+    );
+    let (rst_len, _) = a.pull(&mut buf, 125).expect("must emit owed <RST>");
+    let rst_dec = segment::decode(&local_net, &buf[..rst_len]).expect("malformed RST");
+    assert_ne!(
+        rst_dec.fields.flags & fictionet_layer_tcp::RST,
+        0,
+        "expected <RST> reply"
+    );
+    assert_eq!(rst_dec.fields.sequence, iss, "RST seq must equal SEG.ACK");
+
+    // 4. Next pull emits <FIN,ACK> and transitions atomically to FinWait1.
+    let (fin_len, _) = a.pull(&mut buf, 130).expect("must emit queued <FIN,ACK>");
+    let fin_dec = segment::decode(&local_net, &buf[..fin_len]).expect("malformed FIN");
+    assert_ne!(fin_dec.fields.flags & FIN, 0, "expected <FIN> bit set");
+    assert_eq!(
+        a.rows[0].state,
+        State::FinWait1,
+        "must transition to FinWait1 once FIN is emitted"
+    );
+}
+
+/// RFC 9293 §3.6.1 MAY-2: TIME-WAIT reopen MUST reject `SYN|FIN` segments
+/// (accepting only pure initial `<SYN>` without `ACK`, `RST`, or `FIN`).
+#[test]
+fn reg_time_wait_reopen_rejects_syn_fin() {
+    let mut a = make_host(2, 4, 1);
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+
+    a.listen(0, 8080, Bound::Any).unwrap();
+    let syn = build_seg(&peer_net, 22223, 8080, 5000, 0, SYN, 4096, &[]);
+    assert_eq!(
+        a.take(&peer_net, &syn, Syns::Taken, 100),
+        fictionet_layer_tcp::Arrived::Row(0)
+    );
+    let mut buf = [0u8; 256];
+    let _ = a.pull(&mut buf, 100).unwrap();
+    a.rows[0].state = State::TimeWait;
+    a.rows[0].timers.time_wait = 100 + 2 * MSL_MS;
+    a.rows[0].timers.settle();
+
+    // A SYN|FIN with strictly greater seq MUST NOT reopen TIME-WAIT.
+    let syn_fin = build_seg(&peer_net, 22223, 8080, 6000, 0, SYN | FIN, 4096, &[]);
+    let _ = a.take(&peer_net, &syn_fin, Syns::Taken, 110);
+    assert_eq!(
+        a.rows[0].state,
+        State::TimeWait,
+        "SYN|FIN must not reopen a TIME-WAIT connection"
+    );
+}
