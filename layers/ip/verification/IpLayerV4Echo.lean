@@ -447,6 +447,9 @@ private theorem writeRoutedEchoHdr_spec (out3 : Slice U8) (hl_u i_c4 totU : Usiz
     BitVec.eq_of_toNat_eq (by rw [hdst4, hbe_dst]; rfl),
     hpay4, hopt_mem, hb0, hsrc_w, hdst_w, htos_w⟩
 
+private theorem echo_nibble4 (hl c : Nat) (h : hl = 20 + (4 + c * 4)) (hc : c ≤ 9) :
+    (64 + hl / 4) / 16 = 4 := by omega
+
 theorem send_echo_with_route_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
@@ -760,7 +763,7 @@ theorem send_echo_with_route_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         unfold OwedFrameOk
         have hdec : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = false := decide_eq_false hnot6
         refine ⟨by rw [hdec]; simp only [Bool.false_eq_true, ↓reduceIte]; exact hf_len.le.trans htot_le_mtu, rfl,
-          fun _ => ⟨dg, hmean_f, hdf4, hmf4, hfo4⟩, fun st hst => ?_⟩
+          fun _ => ⟨⟨dg, hmean_f, hdf4, hmf4, hfo4⟩, by rw [show byteAt f.bytes 0 = 64 + hl_u.val / 4 from hb0_18]; exact echo_nibble4 _ _ (by rw [hhl_eq]) hcnt_le9⟩, fun st hst => ?_⟩
         rw [hdec]; simp only [Bool.false_eq_true, ↓reduceIte, hkey4_f]
         have hfh := firstHop4_of_hop4For c e4 e6 g4 g6 (redirOf s.host) st hst from_ route.dst 0#u8
         rw [hhop_case] at hfh; exact hfh

@@ -200,7 +200,7 @@ theorem expire_key4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (hunf : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
     (key : reasm.Key) (hcanon : KeyCanonical key) (hv4 : key.version = .V4)
-    (eff : U64) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max) :
+    (eff : U64) (heff_ge : s.host.now.val ≤ eff.val) :
     ∃ s1 q0 pre, Ip.expire_key mem s key eff = ok s1 ∧
       ArrivalPre mem c e4 e6 g4 g6 eff.val s s1 q q0 pre ∧
       IpInv mem c e4 e6 g4 g6 s1 q0 ∧
@@ -220,8 +220,7 @@ theorem expire_key4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     cases b with
     | false =>
       have hnot : ¬ ((ss.val[idx.val]'hvl').phase.isActive = true ∧
-          (ss.val[idx.val]'hvl').deadline.val < U64.max ∧
-          (ss.val[idx.val]'hvl').deadline.val ≤ eff.val) := by
+          (ss.val[idx.val]'hvl').first.val + (ss.val[idx.val]'hvl').timeout_ms.val ≤ eff.val) := by
         intro h; have := hb_iff.mpr h; cases this
       refine ⟨s, q, [], ?_, Or.inl ⟨rfl, rfl, rfl⟩, hinv, rfl, rfl, rfl, rfl, heff_ge, rfl, rfl, rfl, ?_⟩
       · unfold Ip.expire_key
@@ -233,12 +232,13 @@ theorem expire_key4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         have hpw := hinv.reasm.pairwise
         have hq_eq : r = r_ent := pairwise_unique_val hpw hr hmemq
         subst hq_eq
-        have hdl := hmatch.deadlineEq
-        have hn2 : ¬ ((ss.val[idx.val]'hvl').deadline.val ≤ eff.val ∧
-            (ss.val[idx.val]'hvl').deadline.val < U64.max) := fun h => hnot ⟨hact, h.2, h.1⟩
+        have h1 := hmatch.firstEq
+        have h2 := hmatch.timeoutEq
+        have hn2 : ¬ ((ss.val[idx.val]'hvl').first.val + (ss.val[idx.val]'hvl').timeout_ms.val ≤ eff.val) :=
+          fun h => hnot ⟨hact, h⟩
         omega
     | true =>
-      obtain ⟨hsl_act, _, _⟩ := hb_iff.mp rfl
+      obtain ⟨hsl_act, _⟩ := hb_iff.mp rfl
       obtain ⟨r_e2, hmem2, hmatch2, hexp2, _⟩ := hb_true rfl
       have hkey_eq : (ss.val[idx.val]'hvl').key = key := hkey
       have hmem3 : (keyOf (ss.val[idx.val]'hvl').key, r_ent) ∈ q.reasm := by rw [hkey_eq]; exact hmemq
