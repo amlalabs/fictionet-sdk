@@ -29,17 +29,23 @@ open DhcpServerView DhcpServerStep
 
 namespace DhcpServerTop
 
-/-- The top theorem: every run of the translated server is one the RFC
-spec allows. -/
-theorem server_meets_rfc {M B O D : Type} (inst : server.Memory M B O D) : MeetsRfc inst :=
-  DhcpServerCall.meets_rfc_of_contracts DhcpServerRead.read_contract
+/-- Every call of the translated server from a state the invariant holds
+in keeps it and makes a step the RFC spec allows (`CallContract`), from the
+method contracts. -/
+theorem server_call_contract {M B O D : Type} (inst : server.Memory M B O D) :
+    DhcpServerRun.CallContract inst :=
+  DhcpServerCall.call_contract DhcpServerRead.read_contract
     (DhcpServerDiscover.discover_contract DhcpServerGrantReply.grant_contract inst)
     (DhcpServerRequest.request_contract inst DhcpServerGrantReply.grant_contract
       (DhcpServerNak.nak_contract inst))
     (DhcpServerNotice.decline_contract inst) (DhcpServerNotice.release_contract inst)
     (DhcpServerInform.inform_contract inst DhcpServerInformNone.inform_reply_contract)
     (DhcpServerTick.tick_contract inst) (DhcpServerTick.tick_false inst)
-    (DhcpServerRestore.new_contract inst)
+
+/-- The top theorem: every run of the translated server is one the RFC
+spec allows. -/
+theorem server_meets_rfc {M B O D : Type} (inst : server.Memory M B O D) : MeetsRfc inst :=
+  DhcpServerRun.meets_rfc_of inst (server_call_contract inst) (DhcpServerRestore.new_contract inst)
 
 #print axioms server_meets_rfc
 

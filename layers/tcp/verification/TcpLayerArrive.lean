@@ -676,6 +676,7 @@ theorem update_window_frame (x d : conn.Conn B E) (p a : U64) (w : U16)
   simp only [lift, bind_ok] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   unfold arrive.Conn.update_window_scaled at h
+  iterate 4 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
   split at h <;> (rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩)
 
 theorem note_timestamp_frame (x d : conn.Conn B E) (sg : arrive.Seg)
