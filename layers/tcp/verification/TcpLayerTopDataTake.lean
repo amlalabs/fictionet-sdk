@@ -1323,39 +1323,16 @@ theorem output_tick_open_spec {B E : Type}
   by_cases hw : ((c.timers.wake <= now) && (c.timers.wake < seq.FAR)) = true
   · simp only [hw, Bool.false_eq_true, ↓reduceIte]
     · obtain ⟨closed, c1, hidle, hcl_t, hcl_f⟩ :=
-        alive_idle_due_spec bR bM eR eM { c with owes := true, now := now' } now
+        alive_idle_due_spec lwB lwE { c with owes := true, now := now' } now hwf.wf_tx hwf.wf_rx
       simp only [hidle, bind_ok, uncurry_apply_pair]
       cases closed with
       | true =>
         simp only [↓reduceIte]
-        obtain ⟨hst1, -, -, -, -, -, htx1, hrx1, hsack1, hrtt_c1, hrtt_b1, hrep1, hgen1, hends1, hnow1⟩ :=
+        obtain ⟨hst1, -, -, -, -, -, htx1, hrx1, htxst1, hrxst1, he1, hs1, hslen1, hrtt_c1, hrtt_b1, hrep1, hgen1, hends1, hnow1⟩ :=
           hcl_t rfl
-        have hsync1 : SackColdSync c1 := by
-          unfold alive.Conn.idle_due at hidle
-          rw [seq_reached_spec, bind_ok] at hidle
-          split at hidle
-          · rw [seq_reached_spec, bind_ok] at hidle
-            split at hidle
-            · obtain ⟨⟨s, b2⟩, -, hidle⟩ := bind_ok_inv hidle
-              obtain ⟨b3, -, hidle⟩ := bind_ok_inv hidle
-              split at hidle
-              · obtain ⟨_, _, hidle⟩ := bind_ok_inv hidle
-                obtain ⟨_, _, hidle⟩ := bind_ok_inv hidle
-                obtain ⟨_, _, hidle⟩ := bind_ok_inv hidle
-                exact Bool.noConfusion (Prod.mk.inj (ok_inj hidle)).1
-              · obtain ⟨x, hx, hidle⟩ := bind_ok_inv hidle
-                obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hidle)
-                have hss : SackColdSync { c with owes := true, now := now', state := s } := hwf.sack_sync
-                exact close_row_sack_sync hx hss
-            · obtain ⟨_, _, hidle⟩ := bind_ok_inv hidle
-              obtain ⟨_, _, hidle⟩ := bind_ok_inv hidle
-              obtain ⟨_, _, hidle⟩ := bind_ok_inv hidle
-              exact Bool.noConfusion (Prod.mk.inj (ok_inj hidle)).1
-          · exact Bool.noConfusion (Prod.mk.inj (ok_inj hidle)).1
-        exact ⟨c1, rfl, ⟨by rw [htx1]; exact hwf.wf_tx, by rw [hrx1]; exact hwf.wf_rx,
-          by rw [htx1], by rw [hrx1], by rw [hrx1], by rw [hsack1], hsync1,
-          by rw [hrtt_c1]; exact hwf.rtt_cfg, by rw [hrtt_b1]; exact hwf.rtt_b,
-          hgen1, hends1, fun h => by rw [hrep1]; exact h, Or.inl hst1⟩,
+        exact ⟨c1, rfl, ⟨htx1, hrx1, by rw [htxst1], by rw [hrxst1], by rw [he1], by rw [hs1],
+          fun _ => hslen1, by rw [hrtt_c1]; exact hwf.rtt_cfg, by rw [hrtt_b1]; exact hwf.rtt_b,
+          hgen1, hends1, fun _ => hrep1, Or.inl hst1⟩,
           by rw [hnow1]; exact hnow'v⟩
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte, seq_reached_spec, bind_ok]

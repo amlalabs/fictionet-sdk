@@ -200,6 +200,9 @@ theorem alive_idle_on_spec {B E : Type}
   unfold alive.Conn.idle_on
   cases c.idle <;> rfl
 
+private theorem max64_ok (a b : U64) : ∃ m : U64, seq.max64 a b = ok m := by
+  unfold seq.max64; split <;> exact ⟨_, rfl⟩
+
 theorem alive_user_timeout_deadline_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -221,7 +224,11 @@ theorem alive_user_timeout_deadline_spec {B E : Type}
         · split
           · exact ⟨_, rfl, False.elim⟩
           · split
-            · exact ⟨_, rfl, False.elim⟩
+            · simp only [lift, bind_ok]
+              obtain ⟨r, hr, -⟩ := conn_rto_ms_spec bR bM eR eM { c with state := c.state }
+              rw [hr, bind_ok]
+              obtain ⟨m, hm⟩ := max64_ok _ _
+              exact ⟨m, hm, False.elim⟩
             · exact ⟨seq.FAR, rfl, False.elim⟩
 
 theorem alive_arm_idle_spec {B E : Type}
@@ -246,7 +253,13 @@ theorem alive_arm_idle_spec {B E : Type}
         let keep_alive ←
           if ((c.keep_alive_ms = seq.FAR) || (¬ elig)) || (c.send.max != c.send.una)
           then ok seq.FAR
-          else ok (core.num.U64.saturating_add c.keep_alive_from c.keep_alive_ms)
+          else do
+            let by_idle ← lift (core.num.U64.saturating_add c.keep_alive_from c.keep_alive_ms)
+            if c.probes_unanswered > 0#u8 then
+              let i ← conn.Conn.rto_ms bR bM eR eM { c with state := s }
+              let i1 ← lift (core.num.U64.saturating_add c.keep_alive_from i)
+              seq.max64 by_idle i1
+            else ok by_idle
         let b ← match c.keep_alive_owed with | .No => ok false | .Owed => ok true
         let keep_alive1 ← if b then ok seq.FAR else ok keep_alive
         let i ← alive.Conn.user_timeout_deadline bR bM eR eM
@@ -269,14 +282,27 @@ theorem alive_arm_idle_spec {B E : Type}
     have hka0 : ∃ ka0 : U64,
         (if ((c.keep_alive_ms = seq.FAR) || (¬ elig)) || (c.send.max != c.send.una)
          then ok seq.FAR
-         else ok (core.num.U64.saturating_add c.keep_alive_from c.keep_alive_ms)) = ok ka0 ∧
+         else do
+           let by_idle ← lift (core.num.U64.saturating_add c.keep_alive_from c.keep_alive_ms)
+           if c.probes_unanswered > 0#u8 then
+             let i ← conn.Conn.rto_ms bR bM eR eM { c with state := s }
+             let i1 ← lift (core.num.U64.saturating_add c.keep_alive_from i)
+             seq.max64 by_idle i1
+           else ok by_idle) = ok ka0 ∧
         (c.keep_alive_ms = seq.FAR → ka0 = seq.FAR) := by
       by_cases hc : ((c.keep_alive_ms = seq.FAR) || (¬ elig)) || (c.send.max != c.send.una)
       · simp only [hc, ↓reduceIte]; exact ⟨seq.FAR, rfl, fun _ => rfl⟩
-      · simp only [hc, ↓reduceIte]
-        refine ⟨core.num.U64.saturating_add c.keep_alive_from c.keep_alive_ms, rfl, fun hfar => ?_⟩
-        simp only [hfar, decide_true, Bool.true_or] at hc
-        exact False.elim (hc trivial)
+      · simp only [hc, ↓reduceIte, lift, bind_ok]
+        have hne_far : c.keep_alive_ms ≠ seq.FAR := fun hfar => by
+          simp only [hfar, decide_true, Bool.true_or] at hc; exact hc trivial
+        by_cases hp : c.probes_unanswered > 0#u8
+        · simp only [hp, ↓reduceIte]
+          obtain ⟨r, hr, -⟩ := conn_rto_ms_spec bR bM eR eM { c with state := s }
+          rw [hr, bind_ok]
+          obtain ⟨m, hm⟩ := max64_ok _ _
+          exact ⟨m, hm, fun hfar => absurd hfar hne_far⟩
+        · simp only [hp, ↓reduceIte]
+          exact ⟨_, rfl, fun hfar => absurd hfar hne_far⟩
     obtain ⟨ka0, hka0_eq, hka0_far⟩ := hka0
     have hka1 : ∃ ka1 : U64,
         (do let b ← match c.keep_alive_owed with | .No => ok false | .Owed => ok true

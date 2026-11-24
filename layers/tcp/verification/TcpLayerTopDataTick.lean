@@ -176,9 +176,11 @@ theorem alive_keep_alive_due_spec {B E : Type}
     (split <;> exact ⟨_, rfl, by simp [hst]⟩)
 
 theorem alive_idle_due_spec {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c : conn.Conn B E) (now : U64) :
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwB : PoolProofs.Lawful bR bM) (_lwE : PoolProofs.Lawful eR eM)
+    (c : conn.Conn B E) (now : U64)
+    (hwf_tx : RingWf lwB c.send.buffer) (hwf_rx : RingWf lwB c.recv.buffer) :
     ∃ closed c', alive.Conn.idle_due bR bM eR eM c now = ok (closed, c') ∧
       (closed = true →
         c'.state = .Closed ∧
@@ -187,12 +189,16 @@ theorem alive_idle_due_spec {B E : Type}
         c'.timers = conn.Timers.NONE ∧
         c'.send.fin = .None ∧
         (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
-        c'.send.buffer = c.send.buffer ∧
-        c'.recv = c.recv ∧
-        c'.sacked = c.sacked ∧
+        RingWf lwB c'.send.buffer ∧
+        RingWf lwB c'.recv.buffer ∧
+        c'.send.buffer.storage = c.send.buffer.storage ∧
+        c'.recv.buffer.storage = c.recv.buffer.storage ∧
+        c'.recv.early.rows = c.recv.early.rows ∧
+        c'.sacked.rows = c.sacked.rows ∧
+        c'.sacked.len = 0#usize ∧
         c'.rtt_config = c.rtt_config ∧
         c'.rtt = c.rtt ∧
-        c'.reports = c.reports ∧
+        c'.reports.pending = true ∧
         c'.generation = c.generation ∧
         c'.ends = c.ends ∧
         c'.now = c.now) ∧
@@ -276,9 +282,11 @@ theorem alive_idle_due_spec {B E : Type}
               c'.state = .Closed ∧ c'.ack_owed = false ∧ c'.changed = true ∧
               c'.timers = conn.Timers.NONE ∧ c'.send.fin = .None ∧
               (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
-              c'.send.buffer = c.send.buffer ∧ c'.recv = c.recv ∧ c'.sacked = c.sacked ∧
-              c'.rtt_config = c.rtt_config ∧ c'.rtt = c.rtt ∧ c'.reports = c.reports ∧
-              c'.generation = c.generation ∧ c'.ends = c.ends ∧ c'.now = c.now) ∧
+              RingWf lwB c'.send.buffer ∧ RingWf lwB c'.recv.buffer ∧
+              c'.send.buffer.storage = c.send.buffer.storage ∧ c'.recv.buffer.storage = c.recv.buffer.storage ∧
+              c'.recv.early.rows = c.recv.early.rows ∧ c'.sacked.rows = c.sacked.rows ∧
+              c'.sacked.len = 0#usize ∧ c'.rtt_config = c.rtt_config ∧ c'.rtt = c.rtt ∧
+              c'.reports.pending = true ∧ c'.generation = c.generation ∧ c'.ends = c.ends ∧ c'.now = c.now) ∧
             (closed = false →
               c' = { c with
                 keep_alive_owed := c'.keep_alive_owed
@@ -303,15 +311,26 @@ theorem alive_idle_due_spec {B E : Type}
       have hclose_else : ∀ (s : conn.State), s = c.state →
           ∃ closed c',
             (do
-              let self1 ← arrive.Conn.close_row bR bM eR eM { c with state := s }
+              let r ← ring.Ring.clear bR bM c.send.buffer
+              let r1 ← ring.Ring.clear bR bM c.recv.buffer
+              let r2 ← assemble.Runs.clear eR eM c.recv.early
+              let r3 ← assemble.Runs.clear eR eM c.sacked
+              let self1 ← arrive.Conn.close_row bR bM eR eM
+                { c with state := s,
+                         send := { c.send with buffer := r },
+                         recv := { c.recv with buffer := r1, early := r2 },
+                         reports := { c.reports with close := .UserTimeout, pending := true },
+                         sacked := r3 }
               ok (true, self1)) = ok (closed, c') ∧
             (closed = true →
               c'.state = .Closed ∧ c'.ack_owed = false ∧ c'.changed = true ∧
               c'.timers = conn.Timers.NONE ∧ c'.send.fin = .None ∧
               (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
-              c'.send.buffer = c.send.buffer ∧ c'.recv = c.recv ∧ c'.sacked = c.sacked ∧
-              c'.rtt_config = c.rtt_config ∧ c'.rtt = c.rtt ∧ c'.reports = c.reports ∧
-              c'.generation = c.generation ∧ c'.ends = c.ends ∧ c'.now = c.now) ∧
+              RingWf lwB c'.send.buffer ∧ RingWf lwB c'.recv.buffer ∧
+              c'.send.buffer.storage = c.send.buffer.storage ∧ c'.recv.buffer.storage = c.recv.buffer.storage ∧
+              c'.recv.early.rows = c.recv.early.rows ∧ c'.sacked.rows = c.sacked.rows ∧
+              c'.sacked.len = 0#usize ∧ c'.rtt_config = c.rtt_config ∧ c'.rtt = c.rtt ∧
+              c'.reports.pending = true ∧ c'.generation = c.generation ∧ c'.ends = c.ends ∧ c'.now = c.now) ∧
             (closed = false →
               c' = { c with
                 keep_alive_owed := c'.keep_alive_owed
@@ -329,13 +348,32 @@ theorem alive_idle_due_spec {B E : Type}
                   (min c'.timers.ack.val (min c'.timers.time_wait.val (min c'.timers.persist.val c'.timers.idle.val))) ∨
                c'.timers = c.timers)) := by
         intro s hs; subst hs
-        obtain ⟨c1, hc1, hc1eq, -, hdef1⟩ := arrive_close_row_spec bR bM eR eM c
-        let c_st : conn.Conn B E := { c with state := c.state }
-        have hrec : c_st = c := rfl
-        dsimp only [c_st] at hrec
-        rw [hrec, hc1, bind_ok]
+        obtain ⟨rtx, hrtx, hrtx_st, -, -, hrtx_wf, -⟩ := ring_clear_spec lwB c.send.buffer hwf_tx
+        obtain ⟨rrx, hrrx, hrrx_st, -, -, hrrx_wf, -⟩ := ring_clear_spec lwB c.recv.buffer hwf_rx
+        have hcl_early : assemble.Runs.clear eR eM c.recv.early = ok { c.recv.early with len := 0#usize } := rfl
+        have hcl_sack : assemble.Runs.clear eR eM c.sacked = ok { c.sacked with len := 0#usize } := rfl
+        set c0 : conn.Conn B E :=
+          { c with
+            send := { c.send with buffer := rtx },
+            recv := { c.recv with buffer := rrx, early := { c.recv.early with len := 0#usize } },
+            reports := { c.reports with close := .UserTimeout, pending := true },
+            sacked := { c.sacked with len := 0#usize } }
+        obtain ⟨c1, hc1, hc1eq, -, hdef1⟩ := arrive_close_row_spec bR bM eR eM c0
+        dsimp only [c0] at hc1
+        let c0_dup : conn.Conn B E :=
+          { c with
+            state := c.state,
+            send := { c.send with buffer := rtx },
+            recv := { c.recv with buffer := rrx, early := { c.recv.early with len := 0#usize } },
+            reports := { c.reports with close := .UserTimeout, pending := true },
+            sacked := { c.sacked with len := 0#usize } }
+        have hrec : c0_dup = c0 := rfl
+        dsimp only [c0_dup, c0] at hrec
+        simp only [hrtx, hrrx, hcl_early, hcl_sack, bind_ok, hrec, hc1]
         exact ⟨true, c1, rfl, fun _ =>
           ⟨by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], hdef1,
+           by rw [hc1eq]; exact hrtx_wf, by rw [hc1eq]; exact hrrx_wf,
+           by rw [hc1eq]; exact hrtx_st, by rw [hc1eq]; exact hrrx_st,
            by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq],
            by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq]⟩,
           fun h => absurd h (by decide)⟩
@@ -730,7 +768,7 @@ theorem output_tick_spec {B E : Type}
     cases tw_due
     · simp only [Bool.false_eq_true, ↓reduceIte]
       obtain ⟨closed, c1, hidle, hcl_t, hcl_f⟩ :=
-        alive_idle_due_spec bR bM eR eM { c with owes := true, now := now' } now
+        alive_idle_due_spec lwB lwE { c with owes := true, now := now' } now hwf_tx hwf_rx
       simp only [hidle, bind_ok, uncurry_apply_pair]
       cases closed
       · simp only [Bool.false_eq_true, ↓reduceIte, seq_reached_spec, bind_ok]
@@ -830,9 +868,8 @@ theorem output_tick_spec {B E : Type}
           · rfl
           · exact hack2 h
       · simp only [↓reduceIte]
-        obtain ⟨hst1, -, -, -, -, -, htx1, hrx1, hsack1, hrtt_c1, hrtt_b1, -, hgen1, hends1, hnow1⟩ := hcl_t rfl
-        exact ⟨c1, rfl, by rw [htx1]; exact hwf_tx, by rw [hrx1]; exact hwf_rx,
-          by rw [htx1], by rw [hrx1], by rw [hrx1], by rw [hsack1],
+        obtain ⟨hst1, -, -, -, -, -, htx1, hrx1, htxst1, hrxst1, he1, hs1, -, hrtt_c1, hrtt_b1, -, hgen1, hends1, hnow1⟩ := hcl_t rfl
+        exact ⟨c1, rfl, htx1, hrx1, htxst1, hrxst1, he1, hs1,
           by rw [hrtt_c1]; exact hrtt_cfg, by rw [hrtt_b1]; exact hrtt_b,
           hgen1, hends1, by rw [hnow1]; exact hnow'v, Or.inl hst1⟩
     · simp only [↓reduceIte]; exact hclose_tw
