@@ -892,6 +892,42 @@ theorem deadline_positive_open_slot_recoverable_before_deadline :
         have := timeout_rB 0
         omega
 
+/-! ## Redirect moves the messages owed on its path (`Rerouted`) -/
+
+/-- An ICMP reply owed on path `k0`, next hop the old gateway. -/
+def owedOldGw : StackBoundary.Frame := ⟨Witness.gw2, Witness.wire 40 2, 0⟩
+
+theorem owedOldGw_key : frameKey owedOldGw = Witness.k0 := by
+  unfold frameKey owedOldGw; decide +kernel
+
+/-- After the Redirect (`Witness.st5`: the route of `k0` goes through `gw3`) the
+owed message may go to `gw3`, the new first hop of its path. -/
+theorem rerouted_positive_owed_moves_to_new_gateway :
+    Rerouted Witness.cfg0 Witness.st5 [owedOldGw] [{ owedOldGw with nextHop := Witness.gw3 }] := by
+  refine .cons ⟨rfl, rfl, Or.inr ?_⟩ .nil
+  rw [owedOldGw_key]
+  have route : Witness.st5.route Witness.k0 = some ⟨Witness.k0, Witness.gw3⟩ := by decide +kernel
+  exact .cached ⟨Witness.k0, Witness.gw3⟩ Witness.far_remote route
+    (fun ⟨_, f, _⟩ => by revert f; decide +kernel)
+
+/-- A hop that is not a first hop of the path (`gw1`, while the cache holds
+`gw3`) is refused for a message that was owed to another hop. -/
+theorem rerouted_negative_owed_moved_to_non_first_hop :
+    ¬ Rerouted Witness.cfg0 Witness.st5 [owedOldGw] [{ owedOldGw with nextHop := Witness.gw1 }] := by
+  intro h
+  obtain ⟨_, _, hop | hop⟩ := (List.forall₂_cons.mp h).1
+  · revert hop; decide +kernel
+  · rw [owedOldGw_key] at hop
+    have route : Witness.st5.route Witness.k0 = some ⟨Witness.k0, Witness.gw3⟩ := by decide +kernel
+    have usable : ¬ Replaceable Witness.cfg0 Witness.st5 false Witness.gw3 :=
+      fun ⟨_, f, _⟩ => by revert f; decide +kernel
+    generalize hg : Witness.gw1 = g at hop
+    cases hop with
+    | onLink here => exact absurd (here.symm.trans Witness.far_remote) (by decide)
+    | cached e _ found _ =>
+      rw [route] at found; cases found; revert hg; decide +kernel
+    | byDefault g _ noEntry _ _ => exact usable (noEntry _ route)
+
 /-! ## Axiom audit -/
 
 #print axioms r4_1_negative_valid_first_fragment_not_dropped
@@ -919,5 +955,7 @@ theorem deadline_positive_open_slot_recoverable_before_deadline :
 #print axioms deadline_negative_open_slot_unrecoverable_after_deadline
 #print axioms expire4_nothing_owed_negative_with_ring_room
 #print axioms expire4_nothing_owed_positive_ring_full
+#print axioms rerouted_positive_owed_moves_to_new_gateway
+#print axioms rerouted_negative_owed_moved_to_non_first_hop
 
 end FictionetSpec.Ip.Host.Whole.ClassWitnesses

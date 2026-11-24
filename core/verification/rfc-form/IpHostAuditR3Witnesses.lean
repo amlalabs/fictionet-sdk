@@ -1010,7 +1010,7 @@ theorem r3_c4_positive_frag_icmp4_echo_reply :
         ⟨source4 icmp4Frag0, destination4 icmp4Frag0, v4Protocol icmp4Frag0,
           v4Identification icmp4Frag0, rfl⟩,
         hfin, hlim, hreasm, hecn, rfl, rfl, hproto, hacc, hrecvIcmp,
-        initPaths, hAns, by simp [qIcmp4abHeld, qIcmp4ab, initState]⟩
+        initPaths, [], hAns, List.Forall₂.nil, by simp [qIcmp4abHeld, qIcmp4ab, initState]⟩
 
 /-- 16-byte ICMPv6 Echo Request (type 128, code 0, id 1, seq 1, 8-byte data). -/
 def icmp6EchoReqMsg : List UInt8 :=
@@ -2122,7 +2122,8 @@ theorem r3_c6_positive_reduced_pmtu_echo_reply_and_out :
         intro h; simp only [Icmp4HasError, dReq, h1] at h; exact h.2.2 rfl
       | shortQuote =>
         intro h; simp only [Icmp4HasError, dReq, h0] at h; omega
-    refine ⟨hreqProto, hreqAcc, hrecvIcmp, pmtu576Paths, ⟨fun _ => ?_, fun h => absurd hiacc h⟩,
+    refine ⟨hreqProto, hreqAcc, hrecvIcmp, pmtu576Paths, [], ⟨fun _ => ?_, fun h => absurd hiacc h⟩,
+      List.Forall₂.nil,
       by simp only [pmtu576State, initState, List.nil_append]⟩
     refine ⟨dReq, hreqMean, ⟨fun _ => ?_, fun ⟨e, he⟩ => absurd he (hnoErrReq e)⟩⟩
     refine ⟨.echo 0#8 1#16 1#16 (List.replicate 572 0), some hostIp4,
