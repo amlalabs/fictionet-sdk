@@ -610,11 +610,6 @@ theorem plan_fin (c : conn.Conn B E) (pl : output.Plan)
        first
          | exact plan_ack_fin iR iM eR eM c pl ho
          | exact plan_syn_fin iR iM eR eM c _ pl bit0_syn ho)
-    | (obtain ⟨i, hi, h⟩ := bind_ok_inv h
-       obtain ⟨o, ho, h⟩ := bind_ok_inv h
-       have := son o h; subst this
-       exact plan_syn_fin iR iM eR eM c i pl
-         (bit0_syn_ack i (by simp only [lift] at hi; exact (ok_inj hi).symm)) ho)
 
 /-- Octets of the translation as the spec's octets. -/
 local notation "⟪" l "⟫" => List.map (fun b : U8 => UInt8.ofNat (UScalar.val b)) l
