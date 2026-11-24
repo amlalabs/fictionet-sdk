@@ -341,6 +341,7 @@ structure RowMatchesInc {Bf Rn : Type}
   not_ended         : ended inc.proto = false
   not_awaiting_rst  : awaitingRstClose inc.proto = false
   not_pending_abort : pendingAbort inc.agreed inc.proto = false
+  no_abort_call     : (entries inc.log).any TcpProtoSpec.Entry.abortCall = false
   no_owed_rst       : ∀ o rest, TcpProtoSpec.owedReplies inc.agreed inc.proto ≠ .rst o :: rest
   no_pending_obl    : TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig inc.agreed
     (entries inc.log) (inc.start == .reopened)
