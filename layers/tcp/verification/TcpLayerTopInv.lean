@@ -612,14 +612,17 @@ structure DueInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   unacked_rto_armed : ∀ i row inc t0, ActiveRowInc mem laws s cs l i row inc →
     TcpProtoSpec.earliestOutstanding inc.agreed inc.proto = some t0 →
     row.send.una.val < row.send.max.val ∧
-    (RowReadyOrDeferred row ∨ row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val / 2 ≤ s.clock.val)
+    (RowReadyOrDeferred row ∨ row.timers.retransmit ≠ seq.FAR ∨
+      seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val)
   zwp_armed : ∀ i row inc b, ActiveRowInc mem laws s cs l i row inc →
     TcpProtoSpec.peerAckWindow inc.agreed inc.proto = some (b, 0) →
     0 < row.send.buffer.len.val →
     (row.send.una = row.send.next →
-      RowReadyOrDeferred row ∨ row.timers.persist ≠ seq.FAR ∨ seq.FAR.val / 2 ≤ s.clock.val) ∧
+      RowReadyOrDeferred row ∨ row.timers.persist ≠ seq.FAR ∨
+        seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val) ∧
     (row.send.una.val < row.send.next.val →
-      RowReadyOrDeferred row ∨ row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val / 2 ≤ s.clock.val)
+      RowReadyOrDeferred row ∨ row.timers.retransmit ≠ seq.FAR ∨
+        seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val)
   fin_queued_progress : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
     row.send.fin = conn.Fin.Queued →
     RowReadyOrDeferred row ∨ 0 < row.send.buffer.len.val
