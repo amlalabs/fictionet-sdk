@@ -8,7 +8,8 @@ public import FictionetEngineDhcp.Groups.values_configuration_code
 public import FictionetEngineDhcp.Groups.server_config_VendorItems
 public import FictionetEngineDhcp.Groups.server_config_Unicast
 public import FictionetEngineDhcp.Groups.server_config_LeaseRequests
-public import FictionetEngineDhcp.Groups.server_config_Span
+public import FictionetEngineDhcp.Groups.server_config_SubnetParam
+public import FictionetEngineDhcp.Groups.server_config_ClassParam
 public import FictionetEngineDhcp.Groups.server_config_KeyKind
 public import FictionetEngineDhcp.Groups.server_config_Param
 public import FictionetEngineDhcp.Groups.server_config_Authority
