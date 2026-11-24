@@ -375,14 +375,20 @@ pub enum Input<const S: usize> {
         handle: u64,
         size_bytes: u16,
     },
+    /// The caller no longer wants lookup `handle`: it ends with no result,
+    /// and nothing more is sent or reported for it.
+    Cancel {
+        handle: u64,
+    },
 }
 
 /// One output (`Output`), as `Dns::step` hands it over: complete, with
 /// nothing left to read from the engine.
 pub enum Output {
-    /// A standard query (`queryMessage`): `id`, `question`, and an OPT
-    /// offering `opt` octets when EDNS is on.
+    /// A standard query (`queryMessage`) of lookup `handle`: `id`,
+    /// `question`, and an OPT offering `opt` octets when EDNS is on.
     Query {
+        handle: u64,
         route: Route,
         id: u16,
         question: Question,
@@ -405,9 +411,12 @@ pub enum Output {
 /// queued message does: a reply can answer a transmission while its query
 /// is still queued (`consumeAttempt`), and that query then stays queued
 /// after its lookup finishes or its slot is reused (`clearQueries` drops by
-/// route and ID, `table`'s `Test<Queued>` for `Pending`).
+/// route and ID, `table`'s `Test<Queued>` for `Pending`). It names the
+/// lookup that sent it, `handle`, so the caller can tell whose it is and a
+/// cancelled lookup's queries can be taken back (`OwnedBy`).
 pub(crate) enum Queued {
     Query {
+        handle: u64,
         route: Route,
         id: u16,
         question: Question,
@@ -441,11 +450,13 @@ impl Queued {
     fn emit(self) -> Output {
         match self {
             Queued::Query {
+                handle,
                 route,
                 id,
                 question,
                 opt,
             } => Output::Query {
+                handle,
                 route,
                 id,
                 question,
@@ -719,6 +730,10 @@ impl<
                 self.reduce_udp(handle, size_bytes);
                 None
             }
+            Input::Cancel { handle } => {
+                self.cancel(handle);
+                None
+            }
             Input::Drain => match self.output.pop() {
                 None => None,
                 Some(queued) => Some(queued.emit()),
@@ -744,6 +759,19 @@ impl<
     /// Outstanding lookups.
     pub fn lookups(&self) -> usize {
         self.lookups.count
+    }
+
+    /// The handle of the lookup at list position `at`, the position
+    /// `reply_lookup` gives, or None past the list.
+    pub fn handle_at(&self, at: usize) -> Option<u64> {
+        if at >= self.lookups.count {
+            return None;
+        }
+        let slot = self.lookups.slot(at);
+        if slot >= L {
+            return None;
+        }
+        Some(self.lookups.rows[slot].request.handle)
     }
 
     /// Live connections.
@@ -915,6 +943,17 @@ impl<
     fn reduce_row(&mut self, slot: usize, size: u16) {
         self.lookups.rows[slot].udp_size = size;
         self.spend(slot);
+    }
+
+    /// `Input::Cancel`: every lookup with handle `handle` leaves the list
+    /// with its credits, and every queued output of that handle (its
+    /// queries and its result) leaves the queue, so nothing more is sent
+    /// or reported for it. `lookup` keeps handles distinct, so at most one
+    /// lookup leaves.
+    fn cancel(&mut self, handle: u64) {
+        let credits = lookup::remove_handle(&mut self.lookups, handle);
+        self.client_credits -= credits;
+        table::drop_where(&mut self.output, &table::OwnedBy(handle));
     }
 
     /// Whether an outstanding lookup has handle `handle`.

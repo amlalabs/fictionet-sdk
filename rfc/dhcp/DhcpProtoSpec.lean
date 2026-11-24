@@ -4885,6 +4885,108 @@ def TimersReturned (self : IPv4 → Prop) (want : UInt8 → Option Bytes) (s : S
     ∀ c, (c = 58 ∨ c = 59) → s.req.requests c = false → m'.has c = true → m.has c = true
 
 /- RFC text (verbatim):
+RFC 2131 4.4.5:
+  A client MAY choose to renew or extend its lease prior to T1.  The
+  server MAY choose to extend the client's lease according to policy
+  set by the network administrator.  The server SHOULD return T1 and
+  T2, and their values SHOULD be adjusted from their original values to
+  take account of the time remaining on the lease.
+-/
+/-- RFC 2131 §4.4.5 "The server SHOULD return T1 and T2" read with no MUST
+beside it: the reply `m` carries both T1 (option 58) and T2 (option 59).
+`ServerSendShould` first asked this of every DHCPOFFER and every DHCPACK to
+a DHCPREQUEST. That contradicts the MUSTs on valid replies: a 1-second
+lease has no T2 that meets `ServerTimesMust`, and a requested timer no rule
+selects "MUST NOT" be returned (`ServerParamsMust`). So `ServerSendShould`
+asks `TimersReturned`, and `timers_returned_both` shows it asks for both
+timers wherever a reply can carry them. -/
+def TimersBoth (m : Message) : Prop := m.has 58 = true ∧ m.has 59 = true
+
+/- RFC text (verbatim):
+RFC 2131 4.4.5:
+  A client MAY choose to renew or extend its lease prior to T1.  The
+  server MAY choose to extend the client's lease according to policy
+  set by the network administrator.  The server SHOULD return T1 and
+  T2, and their values SHOULD be adjusted from their original values to
+  take account of the time remaining on the lease.
+
+RFC 2131 4.4.5:
+  The client maintains two times, T1 and T2, that specify the times at
+  which the client tries to extend its lease on its network address.
+  T1 is the time at which the client enters the RENEWING state and
+  attempts to contact the server that originally issued the client's
+  network address.  T2 is the time at which the client enters the
+  REBINDING state and attempts to contact any server. T1 MUST be
+  earlier than T2, which, in turn, MUST be earlier than the time at
+  which the client's lease will expire.
+
+RFC 2131 4.3.1:
+     -- The server MUST NOT return a value for that parameter,
+  The server MUST supply as many of the requested parameters as
+  possible and MUST omit any parameters it cannot provide.  The
+  server MUST include each requested parameter only once unless
+  explicitly allowed in the DHCP Options and BOOTP Vendor
+  Extensions document.
+-/
+/-- `TimersBoth` can hold for the reply `m` of kind `s`: some reply `m'`
+carries T1 and T2, each as a duration, and meets every MUST of
+`ServerReplyOk` on the reply (the format, Table 3, `ServerTimesMust`,
+`ServerParamsMust` under the selection `want`, the size, the option order
+and the address; `self` is the server's own addresses), where `m'` differs
+from `m` only in what the server chooses when it returns the timers: its
+unrequested timers, and content the server MAY leave out (an option whose
+Table 3 rule is MAY and that no §4.3.1 rule selected, and 'sname' and
+'file' as `FieldContent.altOf` allows). A timer the client requested is as
+`m` has it: the §4.3.1 MUSTs decide it (`ServerParamsMust`). These are the
+replies `TimersReturned` compares `m` with. -/
+def TimersBothPossible (self : IPv4 → Prop) (want : UInt8 → Option Bytes) (s : ServerSend)
+    (m : Message) : Prop :=
+  ∃ (m' : Message) (b' : Bytes),
+    { m' with opts := m.opts, sname := m.sname, file := m.file } = m ∧
+    FieldContent.altOf m.sname m'.sname ∧ FieldContent.altOf m.file m'.file ∧
+    (∀ c, (c = 58 ∨ c = 59) → s.req.requests c = true → m'.opts c = m.opts c) ∧
+    (∀ c, c ≠ 58 → c ≠ 59 →
+      m'.opts c = m.opts c ∨
+        (m'.opts c = none ∧ serverOptionRule s c = .may ∧
+          (isConfigParam c = true → want c = none))) ∧
+    (∀ c, (c = 58 ∨ c = 59) → (m'.durationOpt c).isSome = true) ∧
+    Conforms b' m' ∧ ServerSendMust self s m' ∧ ServerTimesMust m' ∧
+    ServerParamsMust self want s m' ∧ ServerBytesMust s b' ∧ ServerOrderMust s m' b' ∧
+    ServerAddressMust s m'
+
+/-- A message carries an option it reads a duration from. -/
+theorem Message.has_of_durationOpt {m : Message} {c : UInt8}
+    (h : (m.durationOpt c).isSome = true) : m.has c = true := by
+  unfold Message.durationOpt Message.value at h
+  unfold Message.has
+  cases ho : m.opts c with
+  | none => simp [ho] at h
+  | some _ => rfl
+
+/-- `TimersReturned` asks for both timers wherever a reply can carry them:
+a reply `m` that meets it, when `TimersBoth` can hold for `m`
+(`TimersBothPossible`), carries T1 and T2. -/
+theorem timers_returned_both {self : IPv4 → Prop} {want : UInt8 → Option Bytes} {s : ServerSend}
+    {m : Message} (h : TimersReturned self want s m) (hp : TimersBothPossible self want s m) :
+    TimersBoth m := by
+  obtain ⟨m', b', hfix, hsn, hfl, hreq, hother, hdur, hconf, hs, ht, hpm, hb, ho, ha⟩ := hp
+  have hhas : ∀ c, (c = 58 ∨ c = 59) → m'.has c = true :=
+    fun c hc => Message.has_of_durationOpt (hdur c hc)
+  have hboth : ∀ c, (c = 58 ∨ c = 59) → m.has c = true := by
+    intro c hc
+    cases hr : s.req.requests c with
+    | true =>
+      have he := hreq c hc hr
+      have h' := hhas c hc
+      unfold Message.has at h' ⊢
+      rw [← he]
+      exact h'
+    | false =>
+      exact h m' b' hfix hsn hfl hreq hother (fun c hc _ _ => hdur c hc) hconf hs ht hpm hb ho ha
+        (fun c hc _ _ => hhas c hc) c hc hr (hhas c hc)
+  exact ⟨hboth 58 (Or.inl rfl), hboth 59 (Or.inr rfl)⟩
+
+/- RFC text (verbatim):
 RFC 2131 3.1:
   4. The servers receive the DHCPREQUEST broadcast from the client.
      Those servers not selected by the DHCPREQUEST message use the
@@ -4926,6 +5028,19 @@ def ServerSendShould (self : IPv4 → Prop) (want : UInt8 → Option Bytes) (s :
   (match s with
    | .offer _ | .ackRequest _ => TimersReturned self want s m
    | _ => True)
+
+/-- `ServerSendShould` asks for both timers in a DHCPOFFER and a DHCPACK to a
+DHCPREQUEST wherever a reply can carry them (`timers_returned_both`). -/
+theorem send_should_timers_both {self : IPv4 → Prop} {want : UInt8 → Option Bytes}
+    {s : ServerSend} {prior : Option Message} {m : Message}
+    (h : ServerSendShould self want s prior m) (hk : s = .offer s.req ∨ s = .ackRequest s.req)
+    (hp : TimersBothPossible self want s m) : TimersBoth m := by
+  obtain ⟨-, -, -, ht⟩ := h
+  cases s with
+  | offer _ => exact timers_returned_both ht hp
+  | ackRequest _ => exact timers_returned_both ht hp
+  | ackInform _ => rcases hk with hk | hk <;> cases hk
+  | nak _ => rcases hk with hk | hk <;> cases hk
 
 /-! ## Part 3: where messages go -/
 

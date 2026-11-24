@@ -760,7 +760,7 @@ private theorem addressed4_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         host.routes4_len host.routes6_len host.now host.last4_until host.last6_until
         host.routes4 host.routes6 host.want_wake host.redirect4_src host.redirect4_dst
         host.redirect4_tos host.redirect4_set host.redirect4_gw host.groups4_len host.groups6_len
-        host.groups4 host.groups6 s d link cast a at' ⦃ r =>
+        host.groups4 host.groups6 host.pmtu6 s d link cast a at' ⦃ r =>
         r =
           if ∃ e ∈ (a.val.take host.v4_len.val).drop at'.val, e.«prefix».val < 31 ∧ directed e = s.bv then .Not
           else final4F g4 d (((a.val.take host.v4_len.val).drop at'.val).foldl (fun c e => classify4F c e d) cast) link ⦄ := by
@@ -837,7 +837,7 @@ private theorem addressed4_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       host.identification host.limit host.limit4 host.icmp host.payload_max host.routes4_len
       host.routes6_len host.now host.last4_until host.last6_until host.routes4 host.routes6
       host.want_wake host.redirect4_src host.redirect4_dst host.redirect4_tos host.redirect4_set
-      host.redirect4_gw host.groups4_len host.groups6_len host.groups4 host.groups6 = host := by
+      host.redirect4_gw host.groups4_len host.groups6_len host.groups4 host.groups6 host.pmtu6 = host := by
     cases host; rfl
   intro n
   induction n with
@@ -1008,7 +1008,7 @@ theorem addressed4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             host.routes4_len host.routes6_len host.now host.last4_until host.last6_until
             host.routes4 host.routes6 host.want_wake host.redirect4_src host.redirect4_dst
             host.redirect4_tos host.redirect4_set host.redirect4_gw host.groups4_len host.groups6_len
-            host.groups4 host.groups6 s d link c0 addresses 0#usize) ⦃ r =>
+            host.groups4 host.groups6 host.pmtu6 s d link c0 addresses 0#usize) ⦃ r =>
           r =
             if ∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = s.val then .Not
             else final4F g4 d (e4.foldl (fun acc e => classify4F acc e d) c0) link ⦄ := by
@@ -1682,7 +1682,7 @@ theorem v4_send_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             icmpSize := by simpa [h', hback_eq] using hinv.icmpSize,
             owedOk := hinv.owedOk, limit := hinv.limit, limit4 := hinv.limit4, limitNow := hinv.limitNow,
             paths := hinv.paths, sent4Atomic := hinv.sent4Atomic,
-            heldNone := hinv.heldNone, defaults := hinv.defaults }
+            heldNone := hinv.heldNone, defaults := hinv.defaults, pmtu := hinv.pmtu }
         refine ⟨h', ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           by simp [h', hback_eq],
           Or.inl ⟨Or.inr (Or.inr hfull), hinv'⟩⟩
@@ -1975,7 +1975,7 @@ theorem v4_send_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           unfold OwedFrameOk
           have hdec : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = false :=
             decide_eq_false hnot6
-          refine ⟨by rw [hdec]; simp only [Bool.false_eq_true, ↓reduceIte]; omega, rfl,
+          refine ⟨by omega, rfl,
             fun _ => ⟨dg, by rw [← ipv4Meaning_sending_eq_recv_no_opts _ hhl_f]; exact henc4.2.2.2.2, hdf4, hmf4, hfo4⟩,
             fun st hst => ?_⟩
           rw [hdec]; simp only [Bool.false_eq_true, ↓reduceIte, hkey4_f]
@@ -1999,7 +1999,7 @@ theorem v4_send_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               · exact hinv.owedOk fr hm
               · exact howed_f
             limit := hinv.limit, limit4 := hinv.limit4, limitNow := hinv.limitNow, paths := hinv.paths,
-            sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, defaults := hinv.defaults }
+            sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, defaults := hinv.defaults, pmtu := hinv.pmtu }
         have hcar4 : Carries4 dg f := ⟨henc4, by dsimp only [f]; rw [htos4]; rfl⟩
         have hwhole_dg : Ipv4Whole dg := ⟨hfo4, hmf4⟩
         have hsend_eq : v4.send mem s.host (from_, to_) msg data = ok h' := by

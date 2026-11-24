@@ -1061,5 +1061,92 @@ theorem run_send_should_conflict :
 #print axioms run_send_should_pos
 #print axioms run_send_should_conflict
 
+/-! ## `TimersBoth`, `TimersBothPossible` and `ServerRunTimersBoth`: the
+§4.4.5 rule as first written, and where it can hold
+
+`timers_returned_both` shows `TimersReturned` asks for both timers wherever a
+reply can carry them. The witnesses below show the first wording could not
+stay: on a 1-second lease no reply carries both timers and meets every MUST,
+and the reply that returns every timer it can (`shortT1`, which meets
+`TimersReturned`) fails `TimersBoth`. -/
+
+/-- The offer of a 2-second lease with T1 of 1 second alone: `twoTimers`
+carries both timers there. -/
+private def blockedT2 : Message := timedOffer [0, 0, 0, 2] [(58, [0, 0, 0, 1])]
+
+/-- Positive witness: the offer with T1 and T2 at the §4.4.5 defaults carries
+both timers. -/
+theorem timers_both_full : TimersBoth fullOffer := by
+  constructor <;> decide +kernel
+
+/-- Negative witness: the 1-second offer with T1 alone does not carry both
+timers, though it meets `TimersReturned` (`timers_returned_short`). -/
+theorem timers_both_short : ¬ TimersBoth shortT1 := by
+  intro h
+  have h59 := h.2
+  revert h59
+  decide +kernel
+
+/-- Positive witness: both timers can be returned for `blockedT2`, by the
+reply `twoTimers` (T1 of 0 and T2 of 1 second), which meets every MUST. -/
+theorem timers_both_possible_blocked :
+    TimersBothPossible self (fun _ => none) (.offer discoverMessage) blockedT2 := by
+  obtain ⟨hs, ht, hp, hb, ho, ha⟩ := twoTimers_musts
+  refine ⟨twoTimers, twoTimersBytes, rfl, Or.inl rfl, Or.inl rfl, ?_, ?_, ?_, twoTimers_conforms,
+    hs, ht, hp, hb, ho, ha⟩
+  · intro c _ hr
+    rw [show (ServerSend.offer discoverMessage).req = discoverMessage from rfl,
+      discover_requests] at hr
+    cases hr
+  · exact fun c h58 h59 => Or.inl (timed_other _ _ _ (by simp) (by simp) c h58 h59)
+  · intro c hc
+    rcases hc with rfl | rfl <;> decide +kernel
+
+/-- Negative witness: on a 1-second lease both timers cannot be returned. No
+reply that keeps `shortT1`'s lease and carries T1 and T2 as durations meets
+`ServerTimesMust`: T2 would have to fall after T1 and before one second. -/
+theorem timers_both_impossible_short :
+    ¬ TimersBothPossible self (fun _ => none) (.offer discoverMessage) shortT1 := by
+  intro h
+  obtain ⟨m', _, _, _, _, _, hother, hdur, _, _, htimes, _⟩ := h
+  obtain ⟨d1, hd1⟩ := Option.isSome_iff_exists.mp (hdur 58 (Or.inl rfl))
+  obtain ⟨d2, hd2⟩ := Option.isSome_iff_exists.mp (hdur 59 (Or.inr rfl))
+  have hl : m'.durationOpt 51 = some (.seconds 1) := by
+    rw [lease_kept shortT1 m' hother]; decide +kernel
+  simp only [ServerTimesMust, hl, hd1, hd2, Option.map_some, Option.getD_some] at htimes
+  rcases htimes with ⟨h1, h2⟩ | ⟨h, _⟩
+  · cases d1 <;> cases d2 <;> simp [durBefore, Duration.scale] at h1 h2
+    omega
+  · cases h
+
+/-- A run of the server of `DhcpServerRun` that answers the DHCPDISCOVER
+with the offer `o`. -/
+private def offerRun (o : Message) : List ServerRunStep :=
+  [⟨0, db0, .recv iface discoverMessage (some (.offer discoverMessage, o, [], replyDest)), db0⟩]
+
+/-- Positive witness: the run whose offer and acknowledgement carry T1 and T2
+at the §4.4.5 defaults returns both timers wherever it can. -/
+theorem run_timers_both_pos : ServerRunTimersBoth self cfg (dora2 goodAck) :=
+  run_send_should_timers_both run_send_should_pos
+
+/-- Negative witness: a run whose offer of a 2-second lease carries T1 alone,
+where `twoTimers` carries both and meets every MUST. -/
+theorem run_timers_both_blocked : ¬ ServerRunTimersBoth self cfg (offerRun blockedT2) := by
+  intro h
+  have h0 := h 0 (by decide)
+  have hb : TimersBoth blockedT2 :=
+    h0 (fun _ => none) (select_none none rfl discoverMessage discover_opts.1 discover_opts.2.1)
+      timers_both_possible_blocked
+  have h59 := hb.2
+  revert h59
+  decide +kernel
+
+#print axioms timers_both_full
+#print axioms timers_both_short
+#print axioms timers_both_possible_blocked
+#print axioms timers_both_impossible_short
+#print axioms run_timers_both_pos
+#print axioms run_timers_both_blocked
+
 end SpecTests
 end Dhcp

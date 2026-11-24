@@ -877,7 +877,7 @@ private theorem runs_step_of_mem {Q E : Type} {init : Q → Prop} {step : Q → 
       | _ =>
         simp only [FictionetSpec.Ip.Host.Whole.whole, Machines.Rfc.ofSteps, List.mem_singleton,
           List.not_mem_nil, reduceCtorEq] at hd0_in)
-  (pin := 12747599149765724737)
+  (pin := 14672797743365821120)
 
 /-! ## Static CIDR routing, `any_ip`, RFC 6724 IPv6 source selection, and IPv4 source selection
 
@@ -934,7 +934,8 @@ private def mkTestHost (anyIp : Bool) (r6 : Slice routes.Route6) :
     redirect4_set := false, redirect4_gw := 0#u32
     groups4_len := 0#usize, groups6_len := 0#usize
     groups4 := Std.Array.repeat 8#usize 0#u32
-    groups6 := Std.Array.repeat 8#usize 0#u128 }
+    groups6 := Std.Array.repeat 8#usize 0#u128
+    pmtu6 := Std.Array.repeat 61#usize NO_PMTU6 }
 
 -- Behavioral mutant 1: returns the FIRST active matching IPv4 route instead of
 -- the longest-prefix match.
@@ -1703,7 +1704,7 @@ private theorem reasmV4_witness :
         hgath hv4 htot htle h20 h60 hmtu hhdr hihl hecn hnmix hval hsame
         hf1 hf0 hfm hl1 hlmf hlend hcov hdel
     dsimp only at hrun; rw [Result.ok.injEq, Prod.mk.injEq] at hrun; cases hrun.1)
-  (pin := 9049334141244460928)
+  (pin := 9468785034317949974)
 
 private def reasmV6PerFragU8 : List U8 :=
   [0x60#u8, 0x00#u8, 0x00#u8, 0x00#u8, 0x00#u8, 0x10#u8, 0x2c#u8, 0x40#u8,
@@ -1935,7 +1936,7 @@ private theorem reasmV6_witness :
         hdm hmod hhold hat hss hbs hcnt hblen hvl hgath hv6 htot hhd htle h40 hhead hhdr hfld hfpos hnxt hpl hecn hnmix
         hf1 hf0 hl1 hlm hls hsame hnoov hle hleq hcov hwin hbm hdel
     dsimp only at hrun; rw [Result.ok.injEq, Prod.mk.injEq] at hrun; cases hrun.1)
-  (pin := 16012467874223725204)
+  (pin := 6095275519616026694)
 
 #rfc_coverage (spec := IpProtoSpec, IpRoutingSpec)
   FictionetSpec.Ip.EcnReassembly => IpLayerReassemble.ecn_rfc
