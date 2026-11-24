@@ -106,3 +106,6 @@ package layerTcp where
 
 -- Phase 3 (close): TcpTopRel across a step that moves only clocks (frame).
 @[default_target] lean_lib TcpLayerTopCloseFrame
+
+-- Phase 3 (close): CLOSE and ABORT on a name that holds no connection (call_close_stale, call_abort_stale).
+@[default_target] lean_lib TcpLayerTopCloseStale
