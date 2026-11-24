@@ -110,3 +110,9 @@ package engineDhcp where
 @[default_target] lean_lib DhcpEngineServerWant
 
 @[default_target] lean_lib DhcpEngineServerInformNone
+
+@[default_target] lean_lib DhcpEngineServerTop
+
+@[default_target] lean_lib DhcpEngineServerRfc
+
+@[default_target] lean_lib DhcpEngineServerCheck
