@@ -2,6 +2,7 @@ import TcpLayerTopCloseSpec
 import TcpLayerAcceptable
 import TcpLayerTopInv
 import TcpLayerTopAssembly
+import TcpLayerTopStart
 
 /-! # Per-function `*_spec` lemmas for Phase 3 arrival (`arrive_close_fin`)
 
@@ -106,6 +107,120 @@ theorem user_timeout_deadline_general_spec (c : conn.Conn B E) :
   unfold alive.Conn.user_timeout_deadline userTimeoutVal
   cases hst : c.state <;> cases hp : c.probe_answered <;>
     simp [hst, hp, lift, rto_ms_spec, max64_spec] <;> split_ifs <;> rfl
+
+private theorem connRtoU64_val_local (c : conn.Conn B E) :
+    (connRtoU64 c).val = min c.rtt.rto.val seq.FAR.val := by
+  unfold connRtoU64
+  have hfar : seq.FAR.val = 18446744073709551615 := by
+    simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+  have hcast_far : (UScalar.cast .U128 seq.FAR).val = seq.FAR.val := by
+    rw [UScalar.cast_val_eq]; simp [UScalarTy.numBits, hfar]
+  by_cases hgt : c.rtt.rto > UScalar.cast .U128 seq.FAR
+  · have hgtv : seq.FAR.val < c.rtt.rto.val := by
+      have : (UScalar.cast .U128 seq.FAR).val < c.rtt.rto.val := hgt; omega
+    simp only [hgt, ↓reduceIte]; omega
+  · have hlev : c.rtt.rto.val ≤ seq.FAR.val := by
+      have : ¬ ((UScalar.cast .U128 seq.FAR).val < c.rtt.rto.val) := hgt; omega
+    simp only [hgt, ↓reduceIte]
+    rw [UScalar.cast_val_eq]
+    have h64 : 2 ^ UScalarTy.U64.numBits = 18446744073709551616 := by simp [UScalarTy.numBits]
+    rw [h64, Nat.mod_eq_of_lt (by omega)]; omega
+
+theorem keepAliveVal_val_eq_keepAliveDeadline (c : conn.Conn B E) :
+    (keepAliveVal c).val = keepAliveDeadline c := by
+  have hfar : seq.FAR.val = 18446744073709551615 := by
+    simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+  have hmax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
+    rw [UScalar.max_def]; simp [UScalarTy.numBits]
+  have hsat : ∀ a b : U64, (core.num.U64.saturating_add a b).val = min (a.val + b.val) seq.FAR.val := fun a b => by
+    rw [core.num.U64.saturating_add_val_eq, hmax, hfar]; omega
+  have hmax64 : ∀ a b : U64, (max64Val a b).val = max a.val b.val := fun a b => by
+    unfold max64Val
+    by_cases h : a < b
+    · have hv : a.val < b.val := h; simp only [h, ↓reduceIte]; omega
+    · have hv : ¬ (a.val < b.val) := h; simp only [h, ↓reduceIte]; omega
+  unfold keepAliveVal keepAliveDeadline
+  have hbranch :
+      (if (c.keep_alive_ms = seq.FAR) || (c.send.max != c.send.una) then seq.FAR
+       else
+         let by_idle := core.num.U64.saturating_add c.keep_alive_from c.keep_alive_ms
+         if c.probes_unanswered > 0#u8 then
+           max64Val by_idle (core.num.U64.saturating_add c.keep_alive_from (connRtoU64 c))
+         else by_idle).val =
+      if c.keep_alive_ms = seq.FAR ∨ c.send.max ≠ c.send.una then seq.FAR.val
+      else
+        let byIdle := min (c.keep_alive_from.val + c.keep_alive_ms.val) seq.FAR.val
+        if 0 < c.probes_unanswered.val then
+          max byIdle (min (c.keep_alive_from.val + min c.rtt.rto.val seq.FAR.val) seq.FAR.val)
+        else byIdle := by
+    by_cases hms : c.keep_alive_ms = seq.FAR
+    · simp [hms]
+    · by_cases hmx : c.send.max = c.send.una
+      · simp only [hms, hmx, decide_false, Bool.false_or, bne_self_eq_false, Bool.false_eq_true,
+          ↓reduceIte, ne_eq, not_true_eq_false, false_or, or_self]
+        by_cases hpr : c.probes_unanswered > 0#u8
+        · have hprv : 0 < c.probes_unanswered.val := hpr
+          simp only [hpr, hprv, ↓reduceIte, hmax64, hsat, connRtoU64_val_local]
+        · have hprv : ¬ (0 < c.probes_unanswered.val) := hpr
+          simp only [hpr, hprv, ↓reduceIte, hsat]
+      · simp [hms, hmx]
+  cases hko : c.keep_alive_owed <;> cases hst : c.state <;>
+    simp only [Bool.not_true, Bool.not_false, Bool.or_true, Bool.or_false,
+      Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte, true_or, or_true, false_or, or_false]
+  all_goals first | rfl | exact hbranch
+
+theorem userTimeoutVal_val_eq_userTimeoutDeadline (c : conn.Conn B E) :
+    (userTimeoutVal c).val = userTimeoutDeadline c := by
+  have hfar : seq.FAR.val = 18446744073709551615 := by
+    simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+  have hmax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
+    rw [UScalar.max_def]; simp [UScalarTy.numBits]
+  have hsat : ∀ a b : U64, (core.num.U64.saturating_add a b).val = min (a.val + b.val) seq.FAR.val := fun a b => by
+    rw [core.num.U64.saturating_add_val_eq, hmax, hfar]; omega
+  have hmax64 : ∀ a b : U64, (max64Val a b).val = max a.val b.val := fun a b => by
+    unfold max64Val
+    by_cases h : a < b
+    · have hv : a.val < b.val := h; simp only [h, ↓reduceIte]; omega
+    · have hv : ¬ (a.val < b.val) := h; simp only [h, ↓reduceIte]; omega
+  unfold userTimeoutVal userTimeoutDeadline
+  by_cases hms : c.user_timeout_ms = seq.FAR
+  · simp [hms]
+  · simp only [hms, ↓reduceIte, false_or]
+    have hbranch :
+        (if c.send.max > c.send.una then core.num.U64.saturating_add c.outstanding_since c.user_timeout_ms
+         else if (c.keep_alive_ms != seq.FAR) && (c.probes_unanswered >= 2#u8) then
+           max64Val (core.num.U64.saturating_add c.last_heard c.user_timeout_ms)
+             (core.num.U64.saturating_add c.keep_alive_from (connRtoU64 c))
+         else seq.FAR).val =
+        if c.send.una.val < c.send.max.val then
+          min (c.outstanding_since.val + c.user_timeout_ms.val) seq.FAR.val
+        else if c.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ c.probes_unanswered.val then
+          max (min (c.last_heard.val + c.user_timeout_ms.val) seq.FAR.val)
+            (min (c.keep_alive_from.val + min c.rtt.rto.val seq.FAR.val) seq.FAR.val)
+        else seq.FAR.val := by
+      by_cases hgt : c.send.max > c.send.una
+      · have hgtv : c.send.una.val < c.send.max.val := hgt
+        simp only [hgt, hgtv, ↓reduceIte, hsat]
+      · have hngtv : ¬ (c.send.una.val < c.send.max.val) := hgt
+        simp only [hgt, hngtv, ↓reduceIte]
+        by_cases hka : c.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ c.probes_unanswered.val
+        · have hkab : ((c.keep_alive_ms != seq.FAR) && (c.probes_unanswered >= 2#u8)) = true := by
+            simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq]
+            exact ⟨hka.1, hka.2⟩
+          simp only [hkab, ↓reduceIte]; split_ifs
+          rw [hmax64, hsat, hsat, connRtoU64_val_local]
+        · have hkab : ((c.keep_alive_ms != seq.FAR) && (c.probes_unanswered >= 2#u8)) = false := by
+            cases hb : ((c.keep_alive_ms != seq.FAR) && (c.probes_unanswered >= 2#u8))
+            · rfl
+            · simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at hb
+              exact absurd ⟨hb.1, hb.2⟩ hka
+          simp only [hkab, Bool.false_eq_true, ↓reduceIte]; split_ifs; rfl
+    cases hst : c.state <;> cases hp : c.probe_answered <;>
+      simp only [Bool.false_eq_true, Bool.and_false, Bool.and_true, Bool.not_true, Bool.not_false,
+        ↓reduceIte, false_and, and_false, and_true]
+    all_goals try exact hbranch
+    all_goals (by_cases hw : c.send.window = 0#u64 <;> simp only [hw, decide_true, decide_false, Bool.false_eq_true, ↓reduceIte])
+    all_goals exact hbranch
 
 theorem arm_idle_general_spec (c : conn.Conn B E) :
     ∃ idl w : U64,
@@ -966,6 +1081,984 @@ theorem reset_settings_spec (c : conn.Conn B E) :
   unfold user.Conn.reset_settings
   exact refresh_cold_mask_spec iR iM eR eM c0
 
+/-! ## `reopen_from_time_wait_spec` -/
+
+private theorem pseudo_const_ok (net : fictionet_proto_tcp.segment.Network) :
+    ∃ pc : U64, fictionet_proto_tcp.segment.pseudo_const net = ok pc ∧ pc.val < 2 ^ 36 := by
+  have hmax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
+    rw [UScalar.max_def]; simp [UScalarTy.numBits]
+  have hcast32 : ∀ x : U32, (UScalar.cast .U64 x).val = x.val ∧ (UScalar.cast .U64 x).val < 2 ^ 32 := fun x => by
+    have hb := x.hBounds; change x.val < 2 ^ 32 at hb
+    rw [UScalar.cast_val_eq]; simp [UScalarTy.numBits]; omega
+  have hproto : (UScalar.cast .U64 fictionet_proto_tcp.segment.PROTOCOL).val = 6 := by
+    unfold fictionet_proto_tcp.segment.PROTOCOL
+    rw [UScalar.cast_val_eq]; simp [UScalarTy.numBits]
+  unfold fictionet_proto_tcp.segment.pseudo_const
+  cases net with
+  | V4 s d =>
+    simp only [lift, bind_ok]
+    obtain ⟨_, hs⟩ := hcast32 s; obtain ⟨_, hd⟩ := hcast32 d
+    obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (UScalar.add_spec (x := UScalar.cast .U64 s) (y := UScalar.cast .U64 d) (by rw [hmax]; omega))
+    obtain ⟨i4, hi4, hi4v⟩ := ok_of_spec (UScalar.add_spec (x := i2) (y := UScalar.cast .U64 fictionet_proto_tcp.segment.PROTOCOL) (by rw [hmax, hi2v, hproto]; omega))
+    exact ⟨i4, by rw [hi2, bind_ok, hi4], by omega⟩
+  | V6 s d =>
+    have hquads : ∀ a : U128, ∃ q : U64, fictionet_proto_tcp.segment.quads a = ok q ∧ q.val < 4 * 2 ^ 32 := fun a => by
+      unfold fictionet_proto_tcp.segment.quads
+      have hsr : ∀ k : I32, 0 ≤ k.val → k.val < 128 → ∃ r : U128, (a >>> k) = ok r := fun k h0 h1 => by
+        obtain ⟨r, hr, -⟩ := ok_of_spec (UScalar.ShiftRight_IScalar_spec a k
+          (by omega) (by simp [UScalarTy.numBits]; omega))
+        exact ⟨r, hr⟩
+      obtain ⟨i0, hi0⟩ := hsr 96#i32 (by decide) (by decide)
+      obtain ⟨i3, hi3⟩ := hsr 64#i32 (by decide) (by decide)
+      obtain ⟨i7, hi7⟩ := hsr 32#i32 (by decide) (by decide)
+      have hc0 := (hcast32 (UScalar.cast .U32 i0)).2
+      have hc3 := (hcast32 (UScalar.cast .U32 i3)).2
+      have hc7 := (hcast32 (UScalar.cast .U32 i7)).2
+      have hca := (hcast32 (UScalar.cast .U32 a)).2
+      obtain ⟨i6, hi6, hi6v⟩ := ok_of_spec (UScalar.add_spec (x := UScalar.cast .U64 (UScalar.cast .U32 i0))
+        (y := UScalar.cast .U64 (UScalar.cast .U32 i3)) (by rw [hmax]; omega))
+      obtain ⟨i10, hi10, hi10v⟩ := ok_of_spec (UScalar.add_spec (x := i6)
+        (y := UScalar.cast .U64 (UScalar.cast .U32 i7)) (by rw [hmax, hi6v]; omega))
+      obtain ⟨i12, hi12, hi12v⟩ := ok_of_spec (UScalar.add_spec (x := i10)
+        (y := UScalar.cast .U64 (UScalar.cast .U32 a)) (by rw [hmax, hi10v]; omega))
+      exact ⟨i12, by simp only [hi0, hi3, hi7, hi6, hi10, hi12, bind_ok, lift], by omega⟩
+    obtain ⟨qs, hqs, hqsv⟩ := hquads s
+    obtain ⟨qd, hqd, hqdv⟩ := hquads d
+    obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (UScalar.add_spec (x := qs) (y := qd) (by rw [hmax]; omega))
+    obtain ⟨i4, hi4, hi4v⟩ := ok_of_spec (UScalar.add_spec (x := i2)
+      (y := UScalar.cast .U64 fictionet_proto_tcp.segment.PROTOCOL) (by rw [hmax, hi2v, hproto]; omega))
+    exact ⟨i4, by simp only [hqs, hqd, hi2, hi4, bind_ok, lift], by omega⟩
+
+private theorem shift_for_loop_ok (capacity : Usize) (shift : U8)
+    (fuel : Nat) (hfuel : 14 - shift.val ≤ fuel) (hsh : shift.val ≤ 14) :
+    ∃ s : U8, output.shift_for_loop capacity shift = ok s ∧ s.val ≤ 14 := by
+  induction fuel generalizing shift with
+  | zero =>
+    have h14 : shift.val = 14 := by omega
+    unfold output.shift_for_loop
+    have hnb : 32 ≤ System.Platform.numBits := by
+      rcases System.Platform.numBits_eq with e | e <;> [rw [e]; (rw [e]; decide)]
+    obtain ⟨i, hi, -⟩ := ok_of_spec (UScalar.ShiftLeft_spec (x := 65535#usize) (y := shift)
+      (UScalar.size .Usize) (by simp [UScalarTy.numBits]; omega) rfl)
+    have hlt : ¬ (shift < 14#u8) := fun h => by have : shift.val < (14#u8).val := h; simp at this; omega
+    exact ⟨shift, by simp [hi, hlt], hsh⟩
+  | succ fuel ih =>
+    unfold output.shift_for_loop
+    have hnb : 32 ≤ System.Platform.numBits := by
+      rcases System.Platform.numBits_eq with e | e <;> [rw [e]; (rw [e]; decide)]
+    obtain ⟨i, hi, -⟩ := ok_of_spec (UScalar.ShiftLeft_spec (x := 65535#usize) (y := shift)
+      (UScalar.size .Usize) (by simp [UScalarTy.numBits]; omega) rfl)
+    rw [hi, bind_ok]
+    by_cases hcond : (shift < 14#u8) && (i < capacity)
+    · simp only [hcond, ↓reduceIte]
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
+      have hlt14 : shift.val < 14 := hcond.1
+      have hmax8 : UScalar.max UScalarTy.U8 = 255 := by rw [UScalar.max_def]; simp [UScalarTy.numBits]
+      obtain ⟨shift1, hsh1, hsh1v⟩ := ok_of_spec
+        (UScalar.add_spec (x := shift) (y := 1#u8) (by rw [hmax8]; change shift.val + 1 ≤ 255; omega))
+      have h1v : (1#u8).val = 1 := rfl
+      rw [hsh1, bind_ok]
+      exact ih shift1 (by omega) (by omega)
+    · simp only [hcond, Bool.false_eq_true, ↓reduceIte]
+      exact ⟨shift, rfl, hsh⟩
+
+private theorem congestion_opened_ok (mss iss : U64) (repair : congestion.Repair)
+    (hmss : mss.val ≤ 65535) (hiss_lo : seq.CYCLE.val ≤ iss.val) (hiss_hi : iss.val < seq.LIMIT.val) :
+    ∃ cg : congestion.Congestion, congestion.Congestion.opened mss iss repair = ok cg ∧
+      CongestionWf cg congestion.Cubic.INITIAL ∧
+      cg.mss = mss ∧ cg.recover = iss ∧ cg.repair = repair ∧
+      cg.recovery = congestion.Recovery.None ∧ cg.duplicate_acks = 0#u64 ∧
+      cg.ssthresh.val = 1073725440 ∧
+      cg.cwnd.val = (if mss.val > 2190 then 2 * mss.val else if mss.val > 1095 then 3 * mss.val else 4 * mss.val) := by
+  have hmax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
+    rw [UScalar.max_def]; simp [UScalarTy.numBits]
+  have hlw : congestion.LARGEST_WINDOW = ok 1073725440#u64 := by
+    unfold congestion.LARGEST_WINDOW; rfl
+  have hiw : ∃ iw : U64, congestion.initial_window mss = ok iw ∧
+      iw.val = (if mss.val > 2190 then 2 * mss.val else if mss.val > 1095 then 3 * mss.val else 4 * mss.val) := by
+    unfold congestion.initial_window
+    by_cases h1 : mss > 2190#u64
+    · have h1v : mss.val > 2190 := h1
+      obtain ⟨iw, hiw, hiwv⟩ := ok_of_spec (UScalar.mul_spec (x := 2#u64) (y := mss) (by rw [hmax]; change 2 * mss.val ≤ _; omega))
+      exact ⟨iw, by simp [h1, hiw], by simp [h1v, hiwv]⟩
+    · have h1v : ¬ (mss.val > 2190) := h1
+      by_cases h2 : mss > 1095#u64
+      · have h2v : mss.val > 1095 := h2
+        obtain ⟨iw, hiw, hiwv⟩ := ok_of_spec (UScalar.mul_spec (x := 3#u64) (y := mss) (by rw [hmax]; change 3 * mss.val ≤ _; omega))
+        exact ⟨iw, by simp [h1, h2, hiw], by simp [h1v, h2v, hiwv]⟩
+      · have h2v : ¬ (mss.val > 1095) := h2
+        obtain ⟨iw, hiw, hiwv⟩ := ok_of_spec (UScalar.mul_spec (x := 4#u64) (y := mss) (by rw [hmax]; change 4 * mss.val ≤ _; omega))
+        exact ⟨iw, by simp [h1, h2, hiw], by simp [h1v, h2v, hiwv]⟩
+  obtain ⟨iw, hiw, hiwv⟩ := hiw
+  unfold congestion.Congestion.opened congestion.Congestion.new
+  rw [hiw, bind_ok, hlw, bind_ok, bind_ok]
+  exact ⟨{
+      cwnd := iw, ssthresh := 1073725440#u64, mss := mss, duplicate_acks := 0#u64,
+      recovery := congestion.Recovery.None, round_end := 0#u64, recover := iss, repair := repair },
+    rfl, ⟨hmss, hiss_lo, hiss_hi⟩, rfl, rfl, rfl, rfl, rfl, rfl, hiwv⟩
+
+private theorem offer_window_fresh_ok (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn B E)
+    (hlen0 : c.recv.buffer.len = 0#usize)
+    (heq : c.recv.edge = c.recv.next)
+    (hnext : c.recv.next.val < 2 ^ 34)
+    (hsh : c.agreed.receive_shift.val ≤ 14) :
+    ∃ edge : U64,
+      arrive.Conn.offer_window iR iM eR eM c = ok { c with recv := { c.recv with edge := edge } } ∧
+      c.recv.next.val ≤ edge.val ∧
+      edge.val - c.recv.next.val ≤ 1073725440 ∧
+      edge.val < seq.LIMIT.val - 1 := by
+  have hmax64 : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
+    rw [UScalar.max_def]; simp [UScalarTy.numBits]
+  have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hwo : ∃ wo : U64, conn.Conn.window_offered iR iM eR eM c = ok wo := by
+    unfold conn.Conn.window_offered conn.Conn.receive_window seq.sub0
+    rw [heq]
+    have hsub0 : core.num.U64.saturating_sub c.recv.next c.recv.next = 0#u64 := by
+      apply UScalar.eq_of_val_eq
+      simp only [core.num.U64.saturating_sub, UScalar.saturating_sub, UScalar.val, BitVec.toNat_ofNat]
+      change (c.recv.next.val - c.recv.next.val) % 2 ^ 64 = 0
+      simp
+    rw [hsub0, bind_ok]
+    unfold conn.Conn.room ring.Ring.room
+    rw [lwB.as_ref, bind_ok, hlen0]
+    set sl := lwB.view c.recv.buffer.storage
+    obtain ⟨rm, hrm, hrmv⟩ := ok_of_spec (UScalar.sub_spec (x := Slice.len sl) (y := 0#usize) (Nat.zero_le _))
+    rw [hrm, bind_ok, bind_ok]
+    by_cases hreq : (UScalar.cast .U64 rm : U64) = 0#u64
+    · exact ⟨0#u64, by simp only [hreq, ↓reduceIte]⟩
+    · simp only [hreq, ↓reduceIte]
+      unfold conn.Conn.update_step ring.Ring.capacity
+      have hsl : lwB.view c.recv.buffer.storage = sl := rfl
+      rw [lwB.as_ref, bind_ok, hsl, bind_ok]
+      obtain ⟨q, hq, -⟩ := UScalar.div_spec (x := Slice.len sl) (y := 2#usize) (by decide)
+      obtain ⟨ustep, hustep, -⟩ := min64_spec (UScalar.cast .U64 q) c.agreed.send_mss
+      rw [hq, bind_ok, lift, bind_ok, hustep, bind_ok]
+      obtain ⟨kadd, hkadd, -⟩ := ok_of_spec (UScalar.add_spec (x := 0#u64) (y := ustep)
+        (by rw [hmax64]; have hb := ustep.hBounds; change ustep.val < 2 ^ 64 at hb; change 0 + ustep.val ≤ _; omega))
+      rw [hkadd, bind_ok]
+      by_cases hge : UScalar.cast .U64 rm ≥ kadd
+      · simp only [hge, ↓reduceIte]
+        have hsh31 : (1#u64 <<< 31#i32) = ok 2147483648#u64 := rfl
+        have hlsub : (seq.LIMIT - 2147483648#u64) = ok 4611686016279904256#u64 := by unfold seq.LIMIT; rfl
+        rw [hsh31, bind_ok, hlsub, bind_ok]
+        have hlt_lim : ¬ (c.recv.next ≥ 4611686016279904256#u64) := fun h => by
+          have : 4611686016279904256 ≤ c.recv.next.val := h; omega
+        exact ⟨UScalar.cast .U64 rm, by simp [hlt_lim]⟩
+      · exact ⟨0#u64, by simp [hge]⟩
+  obtain ⟨wo, hwo⟩ := hwo
+  unfold arrive.Conn.offer_window
+  rw [hwo, bind_ok]
+  obtain ⟨i1, hi1, -⟩ := ok_of_spec (UScalar.ShiftRight_spec (x := wo) (y := c.agreed.receive_shift)
+    (by simp [UScalarTy.numBits]; omega))
+  obtain ⟨fld, hfld, hfldv⟩ := min64_spec i1 65535#u64
+  have hfld_le : fld.val ≤ 65535 := by have : (65535#u64).val = 65535 := rfl; omega
+  obtain ⟨i2, hi2, hi2v, -⟩ := ok_of_spec (UScalar.ShiftLeft_spec (x := fld) (y := c.agreed.receive_shift)
+    (UScalar.size .U64) (by simp [UScalarTy.numBits]; omega) rfl)
+  have hi2_le : i2.val ≤ 1073725440 := by
+    have hpow : 2 ^ c.agreed.receive_shift.val ≤ 2 ^ 14 := Nat.pow_le_pow_right (by omega) hsh
+    have hsz : UScalar.size UScalarTy.U64 = 18446744073709551616 := by
+      rw [UScalar.size_def]; simp [UScalarTy.numBits]
+    rw [hi2v, Nat.shiftLeft_eq, hsz]
+    have hprod : fld.val * 2 ^ c.agreed.receive_shift.val ≤ 65535 * 2 ^ 14 := Nat.mul_le_mul hfld_le hpow
+    rw [Nat.mod_eq_of_lt (by omega)]; omega
+  obtain ⟨edge, hedge, hedgev⟩ := ok_of_spec (UScalar.add_spec (x := c.recv.next) (y := i2)
+    (by rw [hmax64]; omega))
+  rw [hi1, bind_ok, hfld, bind_ok, hi2, bind_ok, hedge, bind_ok, max64_spec, bind_ok]
+  have hmax_eq : max64Val c.recv.edge edge = edge := by
+    unfold max64Val; rw [heq]
+    by_cases hlt : c.recv.next < edge
+    · simp [hlt]
+    · simp only [hlt, ↓reduceIte]
+      have hng : ¬ (c.recv.next.val < edge.val) := hlt
+      exact UScalar.eq_of_val_eq (by omega)
+  rw [hmax_eq]
+  exact ⟨edge, rfl, by omega, by omega, by omega⟩
+
+private theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn B E)
+    (hka : c.keep_alive_ms = seq.FAR) (hut : c.user_timeout_ms = seq.FAR) :
+    let sl := lwB.view c.recv.buffer.storage
+    ∃ shU8 : U8, ∃ cm1 : U8, ∃ cg0 : congestion.Congestion,
+      user.Conn.start_sending iR iM eR eM c =
+        ok { c with
+          ack_owed := false,
+          cold_mask := cm1,
+          keep_alive_owed := conn.KeepAlive.No,
+          probes_unanswered := 0#u8,
+          probe_answered := conn.Answered.No,
+          last_heard := c.now,
+          keep_alive_from := c.now,
+          outstanding_since := c.now,
+          keep_alive_at := seq.FAR,
+          user_timeout_at := seq.FAR,
+          agreed := { c.agreed with
+            send_shift := 0#u8,
+            receive_shift := shU8,
+            stamps := conn.Stamps.Off,
+            scaling := conn.Scaling.Off,
+            sack := conn.Sack.Off,
+            ecn := conn.Ecn.Off },
+          timers := conn.Timers.NONE,
+          send := { c.send with
+            iss := seq.CYCLE, una := seq.CYCLE, next := seq.CYCLE, max := seq.CYCLE, wl2 := seq.CYCLE,
+            window := 0#u64, max_window := 0#u64,
+            buffer := { c.send.buffer with start := 0#usize, len := 0#usize },
+            fin := conn.Fin.None },
+          recv := { c.recv with
+            buffer := { c.recv.buffer with start := 0#usize, len := 0#usize },
+            unacknowledged := 0#u8, fin := false,
+            early := { c.recv.early with len := 0#usize } },
+          congestion := cg0,
+          rtt := { estimate := none, rto := 1000#u128, backoffs := 0#u8, short_syn_timeout := false },
+          rtt_config := { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 },
+          isn := conn.Isn.Due,
+          reset := conn.Reset.None,
+          retrans := { c.retrans with una_since := c.now, r1_advised := false, negative_advice_owed := false },
+          karn := { c.karn with active := false },
+          ecn := { conn.EcnState.OFF with enabled := c.ecn.enabled },
+          send_cold := conn.SendCold.EMPTY,
+          sacked := { c.sacked with len := 0#usize },
+          recv_cold := conn.RecvCold.EMPTY,
+          cc := { c.cc with cubic := congestion.Cubic.INITIAL } } ∧
+      shU8.val = TcpProtoSpec.HostCalls.tcpShiftFor sl.length ∧
+      shU8.val ≤ 14 ∧
+      (cm1.val &&& conn.COLD_DEFERRED.val) = 0 := by
+  intro sl
+  have hmax64 : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
+    rw [UScalar.max_def]; simp [UScalarTy.numBits]
+  have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+  have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hseat0 : seq.CYCLE + core.convert.num.FromU64U32.from 0#u32 = ok seq.CYCLE := by
+    have h0v : (core.convert.num.FromU64U32.from 0#u32).val = 0 := rfl
+    obtain ⟨z, hz, hzv⟩ := ok_of_spec (UScalar.add_spec (x := seq.CYCLE)
+      (y := core.convert.num.FromU64U32.from 0#u32) (by rw [hmax64, hcyc, h0v]; omega))
+    have : z = seq.CYCLE := UScalar.eq_of_val_eq (by omega)
+    rwa [this] at hz
+  obtain ⟨shU8, hsh_ok, hsh_le⟩ := shift_for_loop_ok (Slice.len sl) 0#u8 14 (by simp) (by simp)
+  have hsh_eq : shU8.val = TcpProtoSpec.HostCalls.tcpShiftFor sl.length := by
+    have h1 := TcpLayerTopStart.output_shift_for_spec (Slice.len sl) shU8 hsh_ok
+    rw [Slice.len_val sl] at h1; exact h1
+  have hrtt_def : fictionet_core.rtt.TcpConfig.Insts.CoreDefaultDefault.default =
+      ok { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 } := rfl
+  have hrtt_new : fictionet_core.rtt.Tcp.new
+      { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 } =
+      ok { estimate := none, rto := 1000#u128, backoffs := 0#u8, short_syn_timeout := false } := by
+    unfold fictionet_core.rtt.Tcp.new; simp only [lift, bind_ok]; rfl
+  obtain ⟨cg0, hcg0, -⟩ := congestion_opened_ok conn.DEFAULT_MSS_V4 seq.CYCLE congestion.Repair.Partial
+    (by unfold conn.DEFAULT_MSS_V4; decide) (Nat.le_refl _) (by omega)
+  let c_pre_idle : conn.Conn B E := { c with
+    ack_owed := false,
+    cold_mask := c.cold_mask &&& ~~~conn.COLD_DEFERRED,
+    keep_alive_owed := conn.KeepAlive.No,
+    probes_unanswered := 0#u8,
+    probe_answered := conn.Answered.No,
+    last_heard := c.now,
+    keep_alive_from := c.now,
+    outstanding_since := c.now,
+    keep_alive_at := seq.FAR,
+    user_timeout_at := seq.FAR,
+    agreed := { c.agreed with
+      send_shift := 0#u8,
+      receive_shift := shU8,
+      stamps := conn.Stamps.Off,
+      scaling := conn.Scaling.Off,
+      sack := conn.Sack.Off,
+      ecn := conn.Ecn.Off },
+    timers := conn.Timers.NONE,
+    send := { c.send with
+      iss := seq.CYCLE, una := seq.CYCLE, next := seq.CYCLE, max := seq.CYCLE, wl2 := seq.CYCLE,
+      window := 0#u64, max_window := 0#u64,
+      buffer := { c.send.buffer with start := 0#usize, len := 0#usize },
+      fin := conn.Fin.None },
+    recv := { c.recv with
+      buffer := { c.recv.buffer with start := 0#usize, len := 0#usize },
+      unacknowledged := 0#u8, fin := false,
+      early := { c.recv.early with len := 0#usize } },
+    congestion := cg0,
+    rtt := { estimate := none, rto := 1000#u128, backoffs := 0#u8, short_syn_timeout := false },
+    rtt_config := { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 },
+    isn := conn.Isn.Due,
+    reset := conn.Reset.None,
+    retrans := { c.retrans with una_since := c.now, r1_advised := false, negative_advice_owed := false },
+    karn := { c.karn with active := false },
+    ecn := { conn.EcnState.OFF with enabled := c.ecn.enabled },
+    send_cold := conn.SendCold.EMPTY,
+    sacked := { c.sacked with len := 0#usize },
+    recv_cold := conn.RecvCold.EMPTY,
+    cc := { c.cc with cubic := congestion.Cubic.INITIAL } }
+  obtain ⟨idl0, w0, harm0, hidl0v, hw0v⟩ := arm_idle_general_spec iR iM eR eM c_pre_idle
+  have hka0 : keepAliveVal c_pre_idle = seq.FAR := by unfold keepAliveVal; simp [c_pre_idle, hka]
+  have hut0 : userTimeoutVal c_pre_idle = seq.FAR := by unfold userTimeoutVal; simp [c_pre_idle, hut]
+  rw [hka0, hut0] at harm0 hidl0v
+  have hidl0_eq : idl0 = seq.FAR := UScalar.eq_of_val_eq (by simpa using hidl0v)
+  have hw0_eq : w0 = seq.FAR := UScalar.eq_of_val_eq (by rw [hw0v, hidl0_eq]; simp [c_pre_idle, conn.Timers.NONE])
+  rw [hidl0_eq, hw0_eq] at harm0
+  have htim_none : ({ conn.Timers.NONE with idle := seq.FAR, wake := seq.FAR } : conn.Timers) = conn.Timers.NONE := by
+    simp [conn.Timers.NONE]
+  have harm0' : alive.Conn.arm_idle iR iM eR eM c_pre_idle = ok c_pre_idle := by
+    rw [harm0]; congr 1; simp only [c_pre_idle, htim_none]
+  obtain ⟨cm1, hrcm1, hdef1, _⟩ := refresh_cold_mask_spec iR iM eR eM c_pre_idle
+  have hrun : user.Conn.start_sending iR iM eR eM c = ok { c_pre_idle with cold_mask := cm1 } := by
+    unfold user.Conn.start_sending user.Conn.seat_iss assemble.Runs.clear ring.Ring.clear ring.Ring.capacity
+    have hsl : lwB.view c.recv.buffer.storage = sl := rfl
+    rw [lift, bind_ok, hseat0, bind_ok, bind_ok, bind_ok, bind_ok, bind_ok, lwB.as_ref, bind_ok, hsl, bind_ok, bind_ok]
+    unfold output.shift_for
+    rw [hsh_ok, bind_ok, hrtt_def, bind_ok, hrtt_new, bind_ok, hcg0, bind_ok, lift, bind_ok, lift, bind_ok]
+    unfold alive.Conn.start_idle
+    change Std.bind (alive.Conn.arm_idle iR iM eR eM c_pre_idle)
+      (fun c1 => conn.Conn.refresh_cold_mask iR iM eR eM c1) = _
+    rw [harm0', bind_ok, hrcm1]
+  have hdef_zero : (cm1.val &&& conn.COLD_DEFERRED.val) = 0 := by
+    rw [hdef1]
+    have h1 : (c.cold_mask &&& ~~~conn.COLD_DEFERRED).val = c.cold_mask.val &&& (~~~conn.COLD_DEFERRED).val :=
+      BitVec.toNat_and c.cold_mask.bv (~~~conn.COLD_DEFERRED).bv
+    have h2 : (~~~conn.COLD_DEFERRED).val &&& conn.COLD_DEFERRED.val = 0 := by
+      unfold conn.COLD_DEFERRED; decide
+    rw [h1, Nat.and_assoc, h2, Nat.and_zero]
+  exact ⟨shU8, cm1, cg0, hrun, hsh_eq, hsh_le, hdef_zero⟩
+
+private def optSndShift (ws : Option U8) : U8 :=
+  match ws with | none => 0#u8 | some s => if s > 14#u8 then 14#u8 else s
+
+private def optRcvShift (ws : Option U8) (sh : U8) : U8 :=
+  match ws with | none => 0#u8 | some _ => sh
+
+private def optScaling (ws : Option U8) : conn.Scaling :=
+  match ws with | none => .Off | some _ => .On
+
+private def optSack (sp : fictionet_proto_tcp.segment.Permitted) : conn.Sack :=
+  match sp with | .Yes => .On | .No => .Off
+
+private def netOursMss (net : fictionet_proto_tcp.segment.Network) : U64 :=
+  match net with | .V4 _ _ => conn.MSS_V4 | .V6 _ _ => conn.MSS_V6
+
+private def netDefMss (net : fictionet_proto_tcp.segment.Network) : U64 :=
+  match net with | .V4 _ _ => conn.DEFAULT_MSS_V4 | .V6 _ _ => conn.DEFAULT_MSS_V6
+
+private theorem agree_no_ts_spec (c : conn.Conn B E)
+    (hno_ts : c.offer_timestamps = false)
+    (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_hi : c.send.iss.val < seq.LIMIT.val)
+    (mss : Option U16) (window_scale : Option U8) (stamps : Option (U32 × U32))
+    (sack_permitted : fictionet_proto_tcp.segment.Permitted) (offered_shift : U8) :
+    let ours : U64 := netOursMss c.ends.network
+    let defMss : U64 := netDefMss c.ends.network
+    let peer : Nat := match mss with | none => defMss.val | some m => m.val
+    let sendMss : Nat := min peer ours.val
+    let repair : congestion.Repair := match sack_permitted with | .Yes => .Sack | .No => .Partial
+    ∃ mssU64 : U64, ∃ cg : congestion.Congestion, ∃ cm2 : U8,
+      arrive.Conn.agree iR iM eR eM c mss window_scale stamps sack_permitted offered_shift =
+        ok { c with
+          cold_mask := cm2,
+          agreed := { c.agreed with
+            send_mss := mssU64,
+            receive_mss := ours,
+            send_shift := optSndShift window_scale,
+            receive_shift := optRcvShift window_scale offered_shift,
+            stamps := conn.Stamps.Off,
+            scaling := optScaling window_scale,
+            sack := optSack sack_permitted },
+          congestion := cg } ∧
+      mssU64.val = sendMss ∧
+      CongestionWf cg congestion.Cubic.INITIAL ∧
+      cg.mss = mssU64 ∧ cg.recover = c.send.iss ∧ cg.repair = repair ∧
+      cg.recovery = congestion.Recovery.None ∧ cg.duplicate_acks = 0#u64 ∧
+      cg.ssthresh.val = 1073725440 ∧
+      cg.cwnd.val = (if sendMss > 2190 then 2 * sendMss else if sendMss > 1095 then 3 * sendMss else 4 * sendMss) ∧
+      (cm2.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+  intro ours defMss peer sendMss repair
+  have hours_le : ours.val ≤ 1460 := by
+    dsimp only [ours, netOursMss]; cases c.ends.network <;> simp only [conn.MSS_V4, conn.MSS_V6] <;> decide
+  set peerU64 : U64 := match mss with | none => defMss | some m => UScalar.cast .U64 m
+  have hpeer_v : peerU64.val = peer := by
+    dsimp only [peerU64, peer]
+    cases hm : mss with
+    | none => rfl
+    | some m =>
+      have hb := m.hBounds; change m.val < 2 ^ 16 at hb
+      rw [UScalar.cast_val_eq]; simp only [UScalarTy.numBits]
+      exact Nat.mod_eq_of_lt (by omega)
+  obtain ⟨mssU64, hmss_min, hmss_v⟩ := min64_spec peerU64 ours
+  have hmss_sub0 : seq.sub0 mssU64 0#u64 = ok mssU64 := by
+    unfold seq.sub0; congr 1; apply UScalar.eq_of_val_eq
+    simp only [core.num.U64.saturating_sub, UScalar.saturating_sub, UScalar.val, BitVec.toNat_ofNat]
+    have hb := mssU64.hBounds; change mssU64.val < 2 ^ 64 at hb
+    change (mssU64.val - 0) % 2 ^ 64 = mssU64.val
+    rw [Nat.sub_zero]; exact Nat.mod_eq_of_lt hb
+  have hmss_eq : mssU64.val = sendMss := by rw [hmss_v, hpeer_v]
+  obtain ⟨cg, hcg, hcg_wf, hcg_mss, hcg_rec, hcg_rep, hcg_ry, hcg_da, hcg_ss, hcg_cw⟩ :=
+    congestion_opened_ok mssU64 c.send.iss repair (by omega) hiss_lo hiss_hi
+  let c_pre_cm : conn.Conn B E := { c with
+    agreed := { c.agreed with
+      send_mss := mssU64,
+      receive_mss := ours,
+      send_shift := optSndShift window_scale,
+      receive_shift := optRcvShift window_scale offered_shift,
+      stamps := conn.Stamps.Off,
+      scaling := optScaling window_scale,
+      sack := optSack sack_permitted },
+    congestion := cg }
+  obtain ⟨cm2, hrcm2, hdef2, _⟩ := refresh_cold_mask_spec iR iM eR eM c_pre_cm
+  have hrun : arrive.Conn.agree iR iM eR eM c mss window_scale stamps sack_permitted offered_shift =
+      ok { c_pre_cm with cold_mask := cm2 } := by
+    have hfin : ∀ (p : U64) (sh1 sh2 : U8) (sc : conn.Scaling),
+        p = peerU64 → sh1 = optSndShift window_scale →
+        sh2 = optRcvShift window_scale offered_shift → sc = optScaling window_scale →
+        (do
+          let (i2, s1, kr, rc, options) ←
+            if c.offer_timestamps = true then
+              match stamps with
+              | none => ok (c.ts_recent, conn.Stamps.Off, c.karn, c.recv_cold, 0#u64)
+              | some q =>
+                let (value, _) := q
+                ok (value, conn.Stamps.On, { c.karn with active := false },
+                  { c.recv_cold with ts_recent_at := c.now }, arrive.TIMESTAMPS_LEN)
+            else ok (c.ts_recent, conn.Stamps.Off, c.karn, c.recv_cold, 0#u64)
+          let b ← match sack_permitted with | .No => ok false | .Yes => ok true
+          let s2 ← if b = true then ok conn.Sack.On else ok conn.Sack.Off
+          let i3 ← seq.min64 p ours
+          let i4 ← seq.sub0 i3 options
+          let b1 ← match sack_permitted with | .No => ok false | .Yes => ok true
+          let r ← if b1 = true then ok congestion.Repair.Sack else ok congestion.Repair.Partial
+          let c1 ← congestion.Congestion.opened i4 c.send.iss r
+          conn.Conn.refresh_cold_mask iR iM eR eM
+            { c with
+              ts_recent := i2,
+              agreed := { c.agreed with
+                send_mss := i4, receive_mss := ours, send_shift := sh1, receive_shift := sh2,
+                stamps := s1, scaling := sc, sack := s2 },
+              congestion := c1, karn := kr, recv_cold := rc }) =
+        ok { c_pre_cm with cold_mask := cm2 } := by
+      rintro _ _ _ _ rfl rfl rfl rfl
+      have hnt : (c.offer_timestamps = true) = False := by rw [hno_ts]; decide
+      simp only [hnt, ↓reduceIte, bind_ok, uncurry_apply_pair]
+      cases hs : sack_permitted with
+      | No =>
+        have hr1 : congestion.Repair.Partial = repair := by simp [repair, hs]
+        have hs1 : conn.Sack.Off = optSack sack_permitted := by simp [optSack, hs]
+        simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, hmss_min, hmss_sub0, hr1, hs1]
+        rw [hcg, bind_ok]
+        exact hrcm2
+      | Yes =>
+        have hr1 : congestion.Repair.Sack = repair := by simp [repair, hs]
+        have hs1 : conn.Sack.On = optSack sack_permitted := by simp [optSack, hs]
+        simp only [bind_ok, ↓reduceIte, hmss_min, hmss_sub0, hr1, hs1]
+        rw [hcg, bind_ok]
+        exact hrcm2
+    unfold arrive.Conn.agree
+    cases hnet : c.ends.network with
+    | V4 _ _ =>
+      have hd : conn.DEFAULT_MSS_V4 = defMss := by simp [defMss, netDefMss, hnet]
+      have ho : conn.MSS_V4 = ours := by simp [ours, netOursMss, hnet]
+      simp only [hnet, bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, hd, ho]
+      rw [← hnet]
+      cases hm : mss <;>
+        (simp only [bind_ok];
+         cases hws : window_scale with
+         | none =>
+           simp only [bind_ok, uncurry_apply_pair]
+           exact hfin _ 0#u8 0#u8 conn.Scaling.Off (by simp [peerU64, hm])
+             (by simp [optSndShift, hws]) (by simp [optRcvShift, hws]) (by simp [optScaling, hws])
+         | some s =>
+           by_cases h14 : s > 14#u8
+           · simp only [h14, ↓reduceIte, bind_ok, uncurry_apply_pair]
+             exact hfin _ 14#u8 offered_shift conn.Scaling.On (by simp [peerU64, hm])
+               (by simp [optSndShift, hws, h14]) (by simp [optRcvShift, hws]) (by simp [optScaling, hws])
+           · simp only [h14, ↓reduceIte, bind_ok, uncurry_apply_pair]
+             exact hfin _ s offered_shift conn.Scaling.On (by simp [peerU64, hm])
+               (by simp [optSndShift, hws, h14]) (by simp [optRcvShift, hws]) (by simp [optScaling, hws]))
+    | V6 _ _ =>
+      have hd : conn.DEFAULT_MSS_V6 = defMss := by simp [defMss, netDefMss, hnet]
+      have ho : conn.MSS_V6 = ours := by simp [ours, netOursMss, hnet]
+      simp only [hnet, bind_ok, ↓reduceIte, uncurry_apply_pair, hd, ho]
+      rw [← hnet]
+      cases hm : mss <;>
+        (simp only [bind_ok];
+         cases hws : window_scale with
+         | none =>
+           simp only [bind_ok, uncurry_apply_pair]
+           exact hfin _ 0#u8 0#u8 conn.Scaling.Off (by simp [peerU64, hm])
+             (by simp [optSndShift, hws]) (by simp [optRcvShift, hws]) (by simp [optScaling, hws])
+         | some s =>
+           by_cases h14 : s > 14#u8
+           · simp only [h14, ↓reduceIte, bind_ok, uncurry_apply_pair]
+             exact hfin _ 14#u8 offered_shift conn.Scaling.On (by simp [peerU64, hm])
+               (by simp [optSndShift, hws, h14]) (by simp [optRcvShift, hws]) (by simp [optScaling, hws])
+           · simp only [h14, ↓reduceIte, bind_ok, uncurry_apply_pair]
+             exact hfin _ s offered_shift conn.Scaling.On (by simp [peerU64, hm])
+               (by simp [optSndShift, hws, h14]) (by simp [optRcvShift, hws]) (by simp [optScaling, hws]))
+  exact ⟨mssU64, cg, cm2, hrun, hmss_eq, hcg_wf, hcg_mss, hcg_rec, hcg_rep, hcg_ry, hcg_da, hcg_ss,
+    by rw [hcg_cw, hmss_eq], hdef2⟩
+
+private theorem accept_syn_no_ts_spec (lwB : PoolProofs.Lawful iR iM)
+    (c : conn.Conn B E)
+    (hka : c.keep_alive_ms = seq.FAR) (hut : c.user_timeout_ms = seq.FAR)
+    (hno_ts : c.offer_timestamps = false) (hecn_off : c.ecn = conn.EcnState.OFF)
+    (mss : Option U16) (window_scale : Option U8) (sack_permitted : fictionet_proto_tcp.segment.Permitted)
+    (seg : arrive.Seg) (ends : conn.Ends) (now : U64) :
+    let cap := (lwB.view c.recv.buffer.storage).length
+    let sh := TcpProtoSpec.HostCalls.tcpShiftFor cap
+    let ours : U64 := netOursMss ends.network
+    let defMss : U64 := netDefMss ends.network
+    let peer : Nat := match mss with | none => defMss.val | some m => m.val
+    let sendMss : Nat := min peer ours.val
+    ∃ txSum txMaxLen shU8 mssU64 cg cm3 irsU64 nxtU64 edge,
+      user.Conn.accept_syn iR iM eR eM c mss window_scale sack_permitted seg ends now =
+        ok { c with
+          state := conn.State.SynReceived,
+          owes := true,
+          ack_owed := false,
+          changed := true,
+          keep_alive_owed := conn.KeepAlive.No,
+          cold_mask := cm3,
+          now := now,
+          last_ack_sent := nxtU64,
+          ends := ends,
+          tx_base_sum := txSum,
+          tx_max_len := txMaxLen,
+          agreed := { c.agreed with
+            send_mss := mssU64,
+            receive_mss := ours,
+            send_shift := optSndShift window_scale,
+            receive_shift := optRcvShift window_scale shU8,
+            stamps := conn.Stamps.Off,
+            scaling := optScaling window_scale,
+            sack := optSack sack_permitted,
+            ecn := conn.Ecn.Off },
+          timers := conn.Timers.NONE,
+          send := { c.send with
+            iss := seq.CYCLE, una := seq.CYCLE, next := seq.CYCLE, max := seq.CYCLE, wl2 := seq.CYCLE,
+            window := core.convert.num.FromU64U16.from seg.window,
+            max_window := core.convert.num.FromU64U16.from seg.window,
+            wl1 := irsU64,
+            buffer := { c.send.buffer with start := 0#usize, len := 0#usize },
+            fin := conn.Fin.None },
+          recv := { c.recv with
+            irs := irsU64,
+            next := nxtU64,
+            edge := edge,
+            urgent := nxtU64,
+            buffer := { c.recv.buffer with start := 0#usize, len := 0#usize },
+            unacknowledged := 0#u8,
+            fin := false,
+            early := { c.recv.early with len := 0#usize } },
+          congestion := cg,
+          rtt := { estimate := none, rto := 1000#u128, backoffs := 0#u8, short_syn_timeout := false },
+          rtt_config := { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 },
+          isn := conn.Isn.Due,
+          probes_unanswered := 0#u8,
+          probe_answered := conn.Answered.No,
+          reset := conn.Reset.None,
+          last_heard := now,
+          keep_alive_from := now,
+          outstanding_since := now,
+          keep_alive_at := seq.FAR,
+          user_timeout_at := seq.FAR,
+          retrans := { c.retrans with una_since := now, r1_advised := false, negative_advice_owed := false },
+          karn := { c.karn with active := false },
+          ecn := conn.EcnState.OFF,
+          send_cold := conn.SendCold.EMPTY,
+          sacked := { c.sacked with len := 0#usize },
+          recv_cold := { conn.RecvCold.EMPTY with consumed := nxtU64 },
+          cc := { c.cc with cubic := congestion.Cubic.INITIAL } } ∧
+      (∃ pc, fictionet_proto_tcp.segment.pseudo_const ends.network = ok pc ∧
+        txSum.val = pc.val + ends.local_port.val + ends.remote_port.val) ∧
+      fictionet_proto_tcp.segment.max_segment_len ends.network = ok txMaxLen ∧
+      shU8.val = sh ∧ shU8.val ≤ 14 ∧
+      mssU64.val = sendMss ∧
+      CongestionWf cg congestion.Cubic.INITIAL ∧
+      cg.mss = mssU64 ∧ cg.recover = seq.CYCLE ∧
+      cg.recovery = congestion.Recovery.None ∧ cg.duplicate_acks = 0#u64 ∧
+      cg.ssthresh.val = 1073725440 ∧
+      cg.cwnd.val = (if sendMss > 2190 then 2 * sendMss else if sendMss > 1095 then 3 * sendMss else 4 * sendMss) ∧
+      irsU64.val = seq.CYCLE.val + seg.seq.val ∧
+      nxtU64.val = seq.CYCLE.val + seg.seq.val + 1 ∧
+      nxtU64.val ≤ edge.val ∧
+      edge.val - nxtU64.val ≤ 1073725440 ∧
+      edge.val < seq.LIMIT.val - 1 ∧
+      (cm3.val &&& conn.COLD_DEFERRED.val) = 0 := by
+  intro cap sh ours defMss peer sendMss
+  have hmax64 : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
+    rw [UScalar.max_def]; simp [UScalarTy.numBits]
+  have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+  have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  obtain ⟨pc, hpc, hpcv⟩ := pseudo_const_ok ends.network
+  have hlpv : (core.convert.num.FromU64U16.from ends.local_port).val = ends.local_port.val := by
+    have hb := ends.local_port.hBounds; change ends.local_port.val < 2 ^ 16 at hb
+    change (BitVec.setWidth 64 ends.local_port.bv).toNat = ends.local_port.bv.toNat
+    rw [BitVec.toNat_setWidth]; exact Nat.mod_eq_of_lt (by omega)
+  have hrpv : (core.convert.num.FromU64U16.from ends.remote_port).val = ends.remote_port.val := by
+    have hb := ends.remote_port.hBounds; change ends.remote_port.val < 2 ^ 16 at hb
+    change (BitVec.setWidth 64 ends.remote_port.bv).toNat = ends.remote_port.bv.toNat
+    rw [BitVec.toNat_setWidth]; exact Nat.mod_eq_of_lt (by omega)
+  have hlp_lt : ends.local_port.val < 65536 := ends.local_port.hBounds
+  have hrp_lt : ends.remote_port.val < 65536 := ends.remote_port.hBounds
+  obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (UScalar.add_spec (x := pc)
+    (y := core.convert.num.FromU64U16.from ends.local_port) (by rw [hmax64, hlpv]; omega))
+  obtain ⟨txSum, htxSum, htxSumv⟩ := ok_of_spec (UScalar.add_spec (x := i2)
+    (y := core.convert.num.FromU64U16.from ends.remote_port) (by rw [hmax64, hi2v, hlpv, hrpv]; omega))
+  obtain ⟨txMaxLen, htxMaxLen⟩ : ∃ ml, fictionet_proto_tcp.segment.max_segment_len ends.network = ok ml := by
+    cases ends.network <;> simp [fictionet_proto_tcp.segment.max_segment_len]
+  have hseqv : (core.convert.num.FromU64U32.from seg.seq).val = seg.seq.val := by
+    have hb := seg.seq.hBounds; change seg.seq.val < 2 ^ 32 at hb
+    change (BitVec.setWidth 64 seg.seq.bv).toNat = seg.seq.bv.toNat
+    rw [BitVec.toNat_setWidth]; exact Nat.mod_eq_of_lt (by omega)
+  have hseq_lt : seg.seq.val < 2 ^ 32 := seg.seq.hBounds
+  obtain ⟨irsU64, hirs, hirsv⟩ := ok_of_spec (UScalar.add_spec (x := seq.CYCLE)
+    (y := core.convert.num.FromU64U32.from seg.seq) (by rw [hmax64, hcyc, hseqv]; omega))
+  obtain ⟨nxtU64, hnxt, hnxtv⟩ := ok_of_spec (UScalar.add_spec (x := irsU64) (y := 1#u64)
+    (by rw [hmax64, hirsv, hcyc, hseqv]; change _ + 1 ≤ _; omega))
+  let c1 : conn.Conn B E := { c with owes := true, ends := ends, tx_base_sum := txSum, tx_max_len := txMaxLen, now := now }
+  obtain ⟨shU8, cm1, cg0, hss_ok, hsh_eq, hsh_le, hdef1_zero⟩ :=
+    start_sending_reset_spec iR iM eR eM lwB c1 hka hut
+  have hecn_id : ({ conn.EcnState.OFF with enabled := c.ecn.enabled } : conn.EcnState) = conn.EcnState.OFF := by
+    rw [hecn_off]
+  let c2 : conn.Conn B E := { c with
+    owes := true, ack_owed := false, keep_alive_owed := conn.KeepAlive.No,
+    cold_mask := cm1, now := now, last_ack_sent := nxtU64,
+    ends := ends, tx_base_sum := txSum, tx_max_len := txMaxLen,
+    agreed := { c.agreed with
+      send_shift := 0#u8, receive_shift := shU8,
+      stamps := conn.Stamps.Off, scaling := conn.Scaling.Off, sack := conn.Sack.Off, ecn := conn.Ecn.Off },
+    timers := conn.Timers.NONE,
+    send := { c.send with
+      iss := seq.CYCLE, una := seq.CYCLE, next := seq.CYCLE, max := seq.CYCLE, wl2 := seq.CYCLE,
+      window := 0#u64, max_window := 0#u64,
+      buffer := { c.send.buffer with start := 0#usize, len := 0#usize }, fin := conn.Fin.None },
+    recv := { c.recv with
+      irs := irsU64, next := nxtU64, edge := nxtU64, urgent := nxtU64,
+      buffer := { c.recv.buffer with start := 0#usize, len := 0#usize },
+      unacknowledged := 0#u8, fin := false, early := { c.recv.early with len := 0#usize } },
+    congestion := cg0,
+    rtt := { estimate := none, rto := 1000#u128, backoffs := 0#u8, short_syn_timeout := false },
+    rtt_config := { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 },
+    isn := conn.Isn.Due, probes_unanswered := 0#u8, probe_answered := conn.Answered.No, reset := conn.Reset.None,
+    last_heard := now, keep_alive_from := now, outstanding_since := now,
+    keep_alive_at := seq.FAR, user_timeout_at := seq.FAR,
+    retrans := { c.retrans with una_since := now, r1_advised := false, negative_advice_owed := false },
+    karn := { c.karn with active := false }, ecn := conn.EcnState.OFF,
+    send_cold := conn.SendCold.EMPTY, sacked := { c.sacked with len := 0#usize },
+    recv_cold := { conn.RecvCold.EMPTY with consumed := nxtU64 },
+    cc := { c.cc with cubic := congestion.Cubic.INITIAL } }
+  obtain ⟨mssU64, cg, cm2, hagree_ok, hmss_eq, hcg_wf, hcg_mss, hcg_rec, _, hcg_ry, hcg_da, hcg_ss, hcg_cw, hdef2⟩ :=
+    agree_no_ts_spec iR iM eR eM c2 hno_ts (Nat.le_refl _) (by change seq.CYCLE.val < seq.LIMIT.val; omega)
+      mss window_scale seg.stamps sack_permitted shU8
+  let c3 : conn.Conn B E := { c2 with
+    cold_mask := cm2,
+    agreed := { c.agreed with
+      send_mss := mssU64, receive_mss := ours,
+      send_shift := optSndShift window_scale, receive_shift := optRcvShift window_scale shU8,
+      stamps := conn.Stamps.Off, scaling := optScaling window_scale,
+      sack := optSack sack_permitted, ecn := conn.Ecn.Off },
+    congestion := cg }
+  obtain ⟨cm3, hrcm3, hdef3, _⟩ := refresh_cold_mask_spec iR iM eR eM c3
+  let c4 : conn.Conn B E := { c3 with
+    cold_mask := cm3,
+    state := conn.State.SynReceived,
+    send := { c2.send with
+      window := core.convert.num.FromU64U16.from seg.window,
+      max_window := core.convert.num.FromU64U16.from seg.window,
+      wl1 := irsU64 } }
+  have hrcvSh_le : (optRcvShift window_scale shU8).val ≤ 14 := by
+    unfold optRcvShift; cases window_scale with | none => simp | some _ => exact hsh_le
+  have hnxt_lt34 : nxtU64.val < 2 ^ 34 := by
+    have h1v : (1#u64).val = 1 := rfl; omega
+  obtain ⟨edge, hedge_ok, hedge_ge, hedge_diff, hedge_lim⟩ :=
+    offer_window_fresh_ok iR iM eR eM lwB c4 rfl rfl hnxt_lt34 hrcvSh_le
+  let c_out : conn.Conn B E := { c4 with recv := { c2.recv with edge := edge }, changed := true }
+  have hrun : user.Conn.accept_syn iR iM eR eM c mss window_scale sack_permitted seg ends now = ok c_out := by
+    unfold user.Conn.accept_syn
+    rw [hpc, bind_ok, lift, bind_ok, hi2, bind_ok, lift, bind_ok, htxSum, bind_ok, htxMaxLen, bind_ok]
+    change Std.bind (user.Conn.start_sending iR iM eR eM c1) _ = _
+    rw [hss_ok, bind_ok, lift, bind_ok, hirs, bind_ok, hnxt, bind_ok]
+    have hss_eq : ({ c1 with
+      ack_owed := false, cold_mask := cm1, keep_alive_owed := conn.KeepAlive.No,
+      probes_unanswered := 0#u8, probe_answered := conn.Answered.No,
+      last_heard := now, keep_alive_from := now, outstanding_since := now,
+      keep_alive_at := seq.FAR, user_timeout_at := seq.FAR,
+      agreed := c2.agreed, timers := conn.Timers.NONE, send := c2.send,
+      recv := c2.recv, congestion := cg0, rtt := c2.rtt, rtt_config := c2.rtt_config,
+      isn := conn.Isn.Due, reset := conn.Reset.None, retrans := c2.retrans, karn := c2.karn,
+      ecn := { conn.EcnState.OFF with enabled := c.ecn.enabled },
+      send_cold := conn.SendCold.EMPTY, sacked := c2.sacked,
+      recv_cold := c2.recv_cold, last_ack_sent := nxtU64, cc := c2.cc } : conn.Conn B E) = c2 := by
+      simp only [c1, c2, hecn_id]
+    change Std.bind (arrive.Conn.agree iR iM eR eM _ mss window_scale seg.stamps sack_permitted shU8) _ = _
+    rw [hss_eq, hagree_ok, bind_ok]
+    have hecn_en : c2.ecn.enabled = conn.Ecn.Off := by simp [c2, conn.EcnState.OFF]
+    simp only [hecn_en, bind_ok, arrive_has_spec, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+    change Std.bind (conn.Conn.refresh_cold_mask iR iM eR eM c3) _ = _
+    rw [hrcm3, bind_ok, lift, bind_ok]
+    change Std.bind (arrive.Conn.offer_window iR iM eR eM c4) _ = _
+    rw [hedge_ok, bind_ok]
+  have hdef_zero : (cm3.val &&& conn.COLD_DEFERRED.val) = 0 := by
+    rw [hdef3, hdef2]; exact hdef1_zero
+  exact ⟨txSum, txMaxLen, shU8, mssU64, cg, cm3, irsU64, nxtU64, edge,
+    hrun, ⟨pc, hpc, by omega⟩, htxMaxLen, hsh_eq, hsh_le, hmss_eq, hcg_wf, hcg_mss, hcg_rec,
+    hcg_ry, hcg_da, hcg_ss, hcg_cw, by omega, by have h1v : (1#u64).val = 1 := rfl; omega,
+    hedge_ge, hedge_diff, hedge_lim, hdef_zero⟩
+
+/-- Total, named-projection specification of `arrive.Conn.reopen_from_time_wait`
+(RFC 6191 §2 / RFC 9293 §3.6.1 MAY-2). -/
+theorem reopen_from_time_wait_spec (lwB : PoolProofs.Lawful iR iM)
+    (c : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded)
+    (seg : arrive.Seg) (ends : conn.Ends) (now : U64) :
+    let cap := (lwB.view c.recv.buffer.storage).length
+    let sh := TcpProtoSpec.HostCalls.tcpShiftFor cap
+    let ours : U64 := match ends.network with | .V4 _ _ => conn.MSS_V4 | .V6 _ _ => conn.MSS_V6
+    let defMss : U64 := match ends.network with | .V4 _ _ => conn.DEFAULT_MSS_V4 | .V6 _ _ => conn.DEFAULT_MSS_V6
+    let peer : Nat := match decoded.options.mss with | none => defMss.val | some m => m.val
+    let sendMss : Nat := min peer ours.val
+    let sndShift : Nat := match decoded.options.window_scale with | none => 0 | some s => min s.val 14
+    let rcvShift : Nat := match decoded.options.window_scale with | none => 0 | some _ => sh
+    ∃ c', arrive.Conn.reopen_from_time_wait iR iM eR eM c decoded seg ends now = ok c' ∧
+      c'.state = conn.State.SynReceived ∧
+      c'.owes = true ∧ c'.ack_owed = false ∧ c'.changed = true ∧
+      c'.ends = ends ∧ c'.now = now ∧ c'.generation = c.generation ∧ c'.bound = c.bound ∧
+      c'.opened = conn.Opened.Active ∧ c'.isn = conn.Isn.Due ∧
+      c'.reset = conn.Reset.None ∧ c'.timers = conn.Timers.NONE ∧
+      c'.nagle = conn.Nagle.On ∧ c'.idle = conn.Idle.Off ∧ c'.ack_delay_ms = 0#u64 ∧
+      c'.keep_alive_ms = seq.FAR ∧ c'.user_timeout_ms = seq.FAR ∧
+      c'.keep_alive_at = seq.FAR ∧ c'.user_timeout_at = seq.FAR ∧
+      c'.keep_alive_owed = conn.KeepAlive.No ∧
+      c'.retrans.r2_ms = conn.RetransLimits.DEFAULT.r2_ms ∧
+      c'.retrans.r1_advised = false ∧ c'.retrans.negative_advice_owed = false ∧
+      c'.retrans.una_since = now ∧
+      c'.tos = 0#u8 ∧ c'.hop_limit = none ∧
+      c'.reports = { c.reports with enabled := conn.ReportSwitch.On } ∧
+      c'.challenge = conn.ChallengeLimit.DEFAULT ∧
+      c'.ecn = conn.EcnState.OFF ∧ c'.cc = conn.Cc.DEFAULT ∧
+      c'.offer_timestamps = false ∧
+      c'.send.iss = seq.CYCLE ∧ c'.send.una = seq.CYCLE ∧
+      c'.send.next = seq.CYCLE ∧ c'.send.max = seq.CYCLE ∧ c'.send.wl2 = seq.CYCLE ∧
+      c'.send.window.val = seg.window.val ∧ c'.send.max_window.val = seg.window.val ∧
+      c'.send.wl1.val = seq.CYCLE.val + seg.seq.val ∧
+      c'.send.fin = conn.Fin.None ∧
+      c'.send.buffer = { c.send.buffer with start := 0#usize, len := 0#usize } ∧
+      c'.send_cold = conn.SendCold.EMPTY ∧
+      c'.sacked = { c.sacked with len := 0#usize } ∧
+      c'.recv.irs.val = seq.CYCLE.val + seg.seq.val ∧
+      c'.recv.next.val = seq.CYCLE.val + seg.seq.val + 1 ∧
+      c'.recv.urgent = c'.recv.next ∧
+      c'.recv_cold = { conn.RecvCold.EMPTY with consumed := c'.recv.next } ∧
+      c'.last_ack_sent = c'.recv.next ∧
+      c'.recv.fin = false ∧ c'.recv.unacknowledged = 0#u8 ∧
+      c'.recv.buffer = { c.recv.buffer with start := 0#usize, len := 0#usize } ∧
+      c'.recv.early = { c.recv.early with len := 0#usize } ∧
+      c'.recv.next.val ≤ c'.recv.edge.val ∧
+      c'.recv.edge.val - c'.recv.next.val ≤ 1073725440 ∧
+      c'.recv.edge.val < seq.LIMIT.val - 1 ∧
+      c'.agreed.send_mss.val = sendMss ∧
+      c'.agreed.receive_mss = ours ∧
+      c'.agreed.send_shift.val = sndShift ∧
+      c'.agreed.receive_shift.val = rcvShift ∧
+      c'.agreed.receive_shift.val ≤ 14 ∧
+      c'.agreed.stamps = conn.Stamps.Off ∧
+      c'.agreed.scaling = (match decoded.options.window_scale with | none => conn.Scaling.Off | some _ => conn.Scaling.On) ∧
+      c'.agreed.sack = (match decoded.options.sack_permitted with | .Yes => conn.Sack.On | .No => conn.Sack.Off) ∧
+      c'.agreed.ecn = conn.Ecn.Off ∧
+      c'.karn = { c.karn with active := false } ∧
+      c'.keep_alive_from = now ∧ c'.outstanding_since = now ∧ c'.last_heard = now ∧
+      c'.probes_unanswered = 0#u8 ∧ c'.probe_answered = conn.Answered.No ∧
+      TxChecksumAndMtuOk c' ∧
+      CongestionWf c'.congestion c'.cc.cubic ∧
+      c'.congestion.mss = c'.agreed.send_mss ∧
+      c'.congestion.recover = seq.CYCLE ∧
+      c'.congestion.recovery = congestion.Recovery.None ∧
+      c'.congestion.duplicate_acks = 0#u64 ∧
+      c'.congestion.ssthresh.val = 1073725440 ∧
+      c'.congestion.cwnd.val = (if sendMss > 2190 then 2 * sendMss else if sendMss > 1095 then 3 * sendMss else 4 * sendMss) ∧
+      (RttProofs.config c'.rtt_config).Valid ∧
+      1000 ≤ c'.rtt_config.minimum.val ∧
+      (RttProofs.tcp c'.rtt).Bounded ∧
+      1000 ≤ c'.rtt.rto.val ∧ c'.rtt.rto.val ≤ 60000 ∧
+      (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
+      ColdMaskSound c' ∧
+      c'.reopen = {
+        from_tw := true,
+        tw_at_far := false,
+        prev_max := c.send.max,
+        saved := {
+          active := true,
+          tw_at_far := c.reopen.tw_at_far,
+          time_wait_at := c.timers.time_wait,
+          recv_next := c.recv.next,
+          send_max := c.send.max,
+          ts_recent := c.ts_recent,
+          ts_recent_at := c.recv_cold.ts_recent_at,
+          agreed := c.agreed,
+          tos := c.tos,
+          hop_limit := c.hop_limit,
+          nagle := c.nagle,
+          reports_enabled := c.reports.enabled,
+          r2_ms := c.retrans.r2_ms,
+          user_timeout_ms := c.user_timeout_ms,
+          keep_alive_ms := c.keep_alive_ms,
+          algorithm := c.cc.algorithm,
+          opened := c.opened } } := by
+  intro cap sh ours defMss peer sendMss sndShift rcvShift
+  let reopen0 := { c.reopen with tw_at_far := false }
+  let c0 : conn.Conn B E := { c with reopen := reopen0 }
+  obtain ⟨cm0, hreset, _, _⟩ := reset_settings_spec iR iM eR eM c0
+  let c_rst : conn.Conn B E := { c0 with
+    cold_mask := cm0,
+    keep_alive_owed := conn.KeepAlive.No,
+    nagle := conn.Nagle.On,
+    idle := conn.Idle.Off,
+    ack_delay_ms := 0#u64,
+    keep_alive_ms := seq.FAR,
+    user_timeout_ms := seq.FAR,
+    keep_alive_at := seq.FAR,
+    user_timeout_at := seq.FAR,
+    retrans := conn.RetransLimits.DEFAULT,
+    tos := 0#u8,
+    hop_limit := none,
+    reports := { c.reports with enabled := conn.ReportSwitch.On },
+    challenge := conn.ChallengeLimit.DEFAULT,
+    ecn := conn.EcnState.OFF,
+    cc := conn.Cc.DEFAULT,
+    offer_timestamps := false }
+  obtain ⟨txSum, txMaxLen, shU8, mssU64, cg, cm3, irsU64, nxtU64, edge,
+    hacc, hpc, hml, hsh_eq, hsh_le, hmss_eq, hcg_wf, hcg_mss, hcg_rec,
+    hcg_ry, hcg_da, hcg_ss, hcg_cw, hirsv, hnxtv, hedge_ge, hedge_diff, hedge_lim, hdef3_zero⟩ :=
+    accept_syn_no_ts_spec iR iM eR eM lwB c_rst rfl rfl rfl rfl
+      decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted seg ends now
+  let c_acc : conn.Conn B E := { c_rst with
+    state := conn.State.SynReceived,
+    owes := true,
+    ack_owed := false,
+    changed := true,
+    keep_alive_owed := conn.KeepAlive.No,
+    cold_mask := cm3,
+    now := now,
+    last_ack_sent := nxtU64,
+    ends := ends,
+    tx_base_sum := txSum,
+    tx_max_len := txMaxLen,
+    agreed := { c_rst.agreed with
+      send_mss := mssU64, receive_mss := netOursMss ends.network,
+      send_shift := optSndShift decoded.options.window_scale,
+      receive_shift := optRcvShift decoded.options.window_scale shU8,
+      stamps := conn.Stamps.Off, scaling := optScaling decoded.options.window_scale,
+      sack := optSack decoded.options.sack_permitted, ecn := conn.Ecn.Off },
+    timers := conn.Timers.NONE,
+    send := { c_rst.send with
+      iss := seq.CYCLE, una := seq.CYCLE, next := seq.CYCLE, max := seq.CYCLE, wl2 := seq.CYCLE,
+      window := core.convert.num.FromU64U16.from seg.window,
+      max_window := core.convert.num.FromU64U16.from seg.window,
+      wl1 := irsU64,
+      buffer := { c_rst.send.buffer with start := 0#usize, len := 0#usize },
+      fin := conn.Fin.None },
+    recv := { c_rst.recv with
+      irs := irsU64, next := nxtU64, edge := edge, urgent := nxtU64,
+      buffer := { c_rst.recv.buffer with start := 0#usize, len := 0#usize },
+      unacknowledged := 0#u8, fin := false,
+      early := { c_rst.recv.early with len := 0#usize } },
+    congestion := cg,
+    rtt := { estimate := none, rto := 1000#u128, backoffs := 0#u8, short_syn_timeout := false },
+    rtt_config := { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 },
+    isn := conn.Isn.Due,
+    probes_unanswered := 0#u8,
+    probe_answered := conn.Answered.No,
+    reset := conn.Reset.None,
+    last_heard := now,
+    keep_alive_from := now,
+    outstanding_since := now,
+    keep_alive_at := seq.FAR,
+    user_timeout_at := seq.FAR,
+    retrans := { c_rst.retrans with una_since := now, r1_advised := false, negative_advice_owed := false },
+    karn := { c_rst.karn with active := false },
+    ecn := conn.EcnState.OFF,
+    send_cold := conn.SendCold.EMPTY,
+    sacked := { c_rst.sacked with len := 0#usize },
+    recv_cold := { conn.RecvCold.EMPTY with consumed := nxtU64 },
+    cc := { c_rst.cc with cubic := congestion.Cubic.INITIAL } }
+  let reopen_final := {
+    c.reopen with
+    from_tw := true,
+    tw_at_far := false,
+    prev_max := c.send.max,
+    saved := {
+      active := true,
+      tw_at_far := c.reopen.tw_at_far,
+      time_wait_at := c.timers.time_wait,
+      recv_next := c.recv.next,
+      send_max := c.send.max,
+      ts_recent := c.ts_recent,
+      ts_recent_at := c.recv_cold.ts_recent_at,
+      agreed := c.agreed,
+      tos := c.tos,
+      hop_limit := c.hop_limit,
+      nagle := c.nagle,
+      reports_enabled := c.reports.enabled,
+      r2_ms := c.retrans.r2_ms,
+      user_timeout_ms := c.user_timeout_ms,
+      keep_alive_ms := c.keep_alive_ms,
+      algorithm := c.cc.algorithm,
+      opened := c.opened } }
+  let c_pre_cm4 : conn.Conn B E := { c_acc with
+    opened := conn.Opened.Active,
+    reopen := reopen_final }
+  obtain ⟨cm4, hrcm4, hdef4, hcms4⟩ := refresh_cold_mask_spec iR iM eR eM c_pre_cm4
+  let c_final : conn.Conn B E := { c_pre_cm4 with cold_mask := cm4 }
+  have hrun : arrive.Conn.reopen_from_time_wait iR iM eR eM c decoded seg ends now = ok c_final := by
+    unfold arrive.Conn.reopen_from_time_wait
+    change Std.bind (user.Conn.reset_settings iR iM eR eM c0) _ = _
+    rw [hreset, bind_ok]
+    change Std.bind (user.Conn.accept_syn iR iM eR eM c_rst decoded.options.mss
+      decoded.options.window_scale decoded.options.sack_permitted seg ends now) _ = _
+    rw [hacc, bind_ok]
+    exact hrcm4
+  have hdef_zero : (cm4.val &&& conn.COLD_DEFERRED.val) = 0 := by
+    rw [hdef4]; exact hdef3_zero
+  have hwinv : (core.convert.num.FromU64U16.from seg.window).val = seg.window.val := by
+    have hb := seg.window.hBounds; change seg.window.val < 2 ^ 16 at hb
+    change (BitVec.setWidth 64 seg.window.bv).toNat = seg.window.bv.toNat
+    rw [BitVec.toNat_setWidth]; exact Nat.mod_eq_of_lt (by omega)
+  have hsndSh_v : (optSndShift decoded.options.window_scale).val = sndShift := by
+    dsimp only [optSndShift, sndShift]
+    cases hws : decoded.options.window_scale with
+    | none => simp
+    | some s =>
+      by_cases h14 : s > 14#u8
+      · have h14v : 14 < s.val := h14; simp only [h14, ↓reduceIte]; change 14 = min s.val 14; omega
+      · have h14v : ¬ (14 < s.val) := h14; simp only [h14, ↓reduceIte]; omega
+  have hrcvSh_v : (optRcvShift decoded.options.window_scale shU8).val = rcvShift := by
+    dsimp only [optRcvShift, rcvShift]
+    cases hws : decoded.options.window_scale with
+    | none => simp
+    | some _ => exact hsh_eq
+  have hrcvSh_le : (optRcvShift decoded.options.window_scale shU8).val ≤ 14 := by
+    dsimp only [optRcvShift]; cases decoded.options.window_scale with | none => simp | some _ => exact hsh_le
+  have hscal_eq : optScaling decoded.options.window_scale =
+      (match decoded.options.window_scale with | none => conn.Scaling.Off | some _ => conn.Scaling.On) := by
+    unfold optScaling; cases decoded.options.window_scale <;> rfl
+  have hsack_eq : optSack decoded.options.sack_permitted =
+      (match decoded.options.sack_permitted with | .Yes => conn.Sack.On | .No => conn.Sack.Off) := by
+    unfold optSack; cases decoded.options.sack_permitted <;> rfl
+  have hours_eq : netOursMss ends.network = ours := rfl
+  have hrtt_cfg_valid :
+      (RttProofs.config { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 }).Valid := by
+    refine ⟨by decide, by decide, by decide, ?_⟩
+    intro mx hmx; simp [RttProofs.config] at hmx; subst hmx; decide
+  have hrtt_bounded :
+      (RttProofs.tcp { estimate := none, rto := 1000#u128, backoffs := 0#u8, short_syn_timeout := false }).Bounded := by
+    have hrep : (RttProofs.config { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 }).Representable := by
+      refine ⟨by decide, by decide, by decide, ?_⟩
+      intro mx hmx; simp [RttProofs.config] at hmx; subst hmx; decide
+    exact RttSpec.FiniteTcp.initial_bounded ⟨_, hrtt_cfg_valid⟩ hrep
+  have hcc_def : c_final.cc = conn.Cc.DEFAULT := by
+    simp [c_final, c_pre_cm4, c_acc, c_rst, conn.Cc.DEFAULT]
+  refine ⟨c_final, hrun, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcc_def, rfl,
+    rfl, rfl, rfl, rfl, rfl, hwinv, hwinv, hirsv, rfl, rfl, rfl, rfl,
+    hirsv, hnxtv, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    hedge_ge, hedge_diff, hedge_lim, hmss_eq, hours_eq, hsndSh_v, hrcvSh_v, hrcvSh_le, rfl, hscal_eq, hsack_eq, rfl,
+    rfl, rfl, rfl, rfl, rfl, rfl,
+    ⟨hpc, hml⟩,
+    hcg_wf, hcg_mss, hcg_rec, hcg_ry, hcg_da, hcg_ss,
+    hcg_cw, hrtt_cfg_valid, by change 1000 ≤ (1000#u64).val; decide, hrtt_bounded,
+    by change 1000 ≤ (1000#u128).val; decide, by change (1000#u128).val ≤ 60000; decide,
+    hdef_zero, hcms4, rfl⟩
+
 end conn
 
 section host
@@ -1008,5 +2101,7 @@ theorem row_would_owe_reset_phase3_spec (s : Tcp M Bf Rn Rw Ow) (at_ : Usize)
   · simp
 
 end host
+
+#print axioms TcpLayerTopCloseArriveSpec.reopen_from_time_wait_spec
 
 end TcpLayerTopCloseArriveSpec
