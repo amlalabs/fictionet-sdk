@@ -57,14 +57,11 @@ def output.Conn.sendable_unsent
       | conn.Nagle.On => ok false
       | conn.Nagle.Off => ok true
     let i1 ← 2#u64 * both
-    if ((both >= mss) || ((b || (self.send.next = self.send.una)) && (unsent <=
-      usable))) || ((b || (self.send.next = self.send.una)) && (i1 >=
-      self.send.max_window))
+    if (((both >= mss) || ((b || (self.send.next = self.send.una)) && (unsent
+      <= usable))) || ((b || (self.send.next = self.send.una)) && (i1 >=
+      self.send.max_window))) || (self.send.next < self.send.max)
     then seq.min64 both mss
-    else
-      if self.send.next < self.send.max
-      then seq.min64 both mss
-      else ok 0#u64
+    else ok 0#u64
 
 /-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::plan_new_cold]:
     Source: 'layers/tcp/src/output.rs' -/

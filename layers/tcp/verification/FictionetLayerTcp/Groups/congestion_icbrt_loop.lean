@@ -307,7 +307,8 @@ def arrive.Conn.advance_una_cold
         if ack > self1.congestion.recover
         then
           do
-          let i1 ← seq.min64 self1.congestion.cwnd self1.congestion.ssthresh
+          let capped ←
+            seq.min64 self1.congestion.cwnd self1.congestion.ssthresh
           ok
             {
               self1
@@ -317,9 +318,11 @@ def arrive.Conn.advance_una_cold
                   {
                     self1.congestion
                       with
-                      cwnd := i1,
+                      cwnd := capped,
+                      ssthresh := capped,
                       duplicate_acks := 0#u64,
-                      recovery := congestion.Recovery.None
+                      recovery := congestion.Recovery.None,
+                      round_end := self1.send.max
                   },
                 send_cold := { self1.send_cold with ep_seg_sent := i },
                 cc :=
@@ -390,14 +393,15 @@ def arrive.Conn.advance_una_cold
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst self3
       else ok self3
-  let (s, i1, i2, i3, i4, i5, i6) ←
+  let (s, c, i1, i2, i3, i4, i5, i6) ←
     if was_fast && (ack > self1.congestion.recover)
     then
       do
       let i7 ← seq.max64 self2.send_cold.loss_flight 1#u64
       let end_est ← lift (core.num.U64.saturating_add ack i7)
       let i8 ← seq.max64 end_est self2.send.max
-      ok (self2.send, ack, i8, 0#u64, 0#u64, 0#u64, 0#u64)
+      ok (self2.send, { self2.congestion with round_end := self2.send.max },
+        ack, i8, 0#u64, 0#u64, 0#u64, 0#u64)
     else
       do
       let i7 ←
@@ -405,7 +409,7 @@ def arrive.Conn.advance_una_cold
           >= self2.send_cold.prev_loss_end)
         then ok 0#u64
         else ok self2.send_cold.prev_loss_end
-      ok (self2.send, self2.send_cold.prev_loss_start, i7,
+      ok (self2.send, self2.congestion, self2.send_cold.prev_loss_start, i7,
         self2.send_cold.sack_resent, self2.send_cold.ep_seg_budget,
         self2.send_cold.ep_seg_sent, self2.send_cold.ep_round_end)
   conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
@@ -415,6 +419,7 @@ def arrive.Conn.advance_una_cold
       self2
         with
         send := s,
+        congestion := c,
         send_cold :=
           {
             self2.send_cold

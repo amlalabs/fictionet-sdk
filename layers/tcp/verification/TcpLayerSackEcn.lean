@@ -1273,8 +1273,9 @@ theorem handle_ece_rfc
         (c.cc.algorithm = congestion.Algorithm.Reno →
           c'.congestion.cwnd.val = max (c.congestion.cwnd.val / 2) c.congestion.mss.val ∧
           c'.congestion.ssthresh.val =
-            min c.congestion.ssthresh.val
-              (TcpProtoSpec.lossThreshold (c.send.max.val - c.send.una.val) c.congestion.mss.val)) ∧
+            min (min c.congestion.ssthresh.val
+              (TcpProtoSpec.lossThreshold (c.send.max.val - c.send.una.val) c.congestion.mss.val))
+              (max (c.congestion.cwnd.val / 2) c.congestion.mss.val)) ∧
         (c.cc.algorithm = congestion.Algorithm.Cubic →
           ∃ s_rfc : TcpProtoSpec.Cubic.State,
             TcpProtoSpec.Cubic.EceDecreaseOk cubicState⟦c⟧ ((c.send.max.val - c.send.una.val : Nat) : ℝ) s_rfc ∧
@@ -1290,7 +1291,7 @@ theorem handle_ece_rfc
     obtain ⟨rto, hrto, h⟩ := bind_ok_inv h
     simp only [lift, bind_ok] at h
     obtain ⟨self1, hself1, h⟩ := bind_ok_inv h
-    obtain ⟨⟨b, i1⟩, hbi, h⟩ := bind_ok_inv h
+    obtain ⟨⟨c2, b, i1, c1⟩, hbi, h⟩ := bind_ok_inv h
     obtain ⟨m, hm⟩ := refresh_cold_mask_eq iR iM eR eM _ _ h
     have hrto_c : conn.Conn.rto_ms iR iM eR eM c = ok rto := by
       rw [rto_ms_congr_rtt iR iM eR eM c _ rfl]; exact hrto
@@ -1328,8 +1329,11 @@ theorem handle_ece_rfc
       show self1.ecn.reduced_until.val ≤ self1.send.una.val
       rw [hst.2.1, hst.2.2.1]; exact hge
     simp only [hge1, ↓reduceIte] at hbi
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hbi)
-    exact ⟨rfl, hst.2.1 ▸ rfl⟩
+    obtain ⟨_, -, hbi⟩ := bind_ok_inv hbi
+    obtain ⟨_, -, hbi⟩ := bind_ok_inv hbi
+    have heq := ok_inj hbi
+    exact ⟨(Prod.mk.inj (Prod.mk.inj heq).2).1.symm,
+      (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj heq).2).2).1.symm.trans (hst.2.1 ▸ rfl)⟩
   · rename_i hcwnd_gt
     have hcwnd_gtv : c.congestion.mss.val < c.congestion.cwnd.val := by
       have : ¬ (c.congestion.cwnd.val ≤ c.congestion.mss.val) := hcwnd_gt; omega
@@ -1349,15 +1353,16 @@ theorem handle_ece_rfc
       rw [hm]
       refine ⟨fun hlt => by omega, fun _ => ⟨rfl, rfl, ?_, ?_, ?_, ?_⟩⟩
       · cases hca : c.cc.algorithm <;> rw [hca] at halgo
-        · obtain ⟨th, -, halgo⟩ := bind_ok_inv halgo
-          obtain ⟨i6, -, halgo⟩ := bind_ok_inv halgo
-          obtain ⟨i7, hi7, halgo⟩ := bind_ok_inv halgo
-          obtain ⟨i8, hi8, halgo⟩ := bind_ok_inv halgo
+        · obtain ⟨i6, hi6, halgo⟩ := bind_ok_inv halgo
+          obtain ⟨nc, hnc, halgo⟩ := bind_ok_inv halgo
+          obtain ⟨th, -, halgo⟩ := bind_ok_inv halgo
+          obtain ⟨i7, -, halgo⟩ := bind_ok_inv halgo
+          obtain ⟨i8, -, halgo⟩ := bind_ok_inv halgo
           have heq := ok_inj halgo
-          have hcw : ci = i8 := (Prod.mk.inj heq).1.symm
-          have hi7v := (div_ok c.congestion.cwnd 2#u64 i7 hi7).2
-          have hi8v := max64_val hi8
-          rw [hcw, hi8v, hi7v]
+          have hcw : ci = nc := (Prod.mk.inj heq).1.symm
+          have hi6v := (div_ok c.congestion.cwnd 2#u64 i6 hi6).2
+          have hncv := max64_val hnc
+          rw [hcw, hncv, hi6v]
           exact Nat.max_le.mpr ⟨Nat.div_le_self _ _, by omega⟩
         · obtain ⟨⟨c1, cb⟩, -, halgo⟩ := bind_ok_inv halgo
           obtain ⟨i6, hi6, halgo⟩ := bind_ok_inv halgo
@@ -1367,14 +1372,17 @@ theorem handle_ece_rfc
           have hi6v := min64_val hi6
           rw [hcw, hi6v]; exact Nat.min_le_left _ _
       · cases hca : c.cc.algorithm <;> rw [hca] at halgo
-        · obtain ⟨th, -, halgo⟩ := bind_ok_inv halgo
-          obtain ⟨i6, hi6, halgo⟩ := bind_ok_inv halgo
-          obtain ⟨i7, -, halgo⟩ := bind_ok_inv halgo
-          obtain ⟨i8, -, halgo⟩ := bind_ok_inv halgo
+        · obtain ⟨i6, -, halgo⟩ := bind_ok_inv halgo
+          obtain ⟨nc, -, halgo⟩ := bind_ok_inv halgo
+          obtain ⟨th, -, halgo⟩ := bind_ok_inv halgo
+          obtain ⟨i7, hi7, halgo⟩ := bind_ok_inv halgo
+          obtain ⟨i8, hi8, halgo⟩ := bind_ok_inv halgo
           have heq := ok_inj halgo
-          have hss : ci1 = i6 := (Prod.mk.inj (Prod.mk.inj heq).2).1.symm
-          have hi6v := min64_val hi6
-          rw [hss, hi6v]; exact Nat.min_le_left _ _
+          have hss : ci1 = i8 := (Prod.mk.inj (Prod.mk.inj heq).2).1.symm
+          have hi7v := min64_val hi7
+          have hi8v := min64_val hi8
+          rw [hss, hi8v, hi7v]
+          exact le_trans (Nat.min_le_left _ _) (Nat.min_le_left _ _)
         · obtain ⟨⟨c1, cb⟩, -, halgo⟩ := bind_ok_inv halgo
           obtain ⟨i6, -, halgo⟩ := bind_ok_inv halgo
           obtain ⟨i7, hi7, halgo⟩ := bind_ok_inv halgo
@@ -1384,19 +1392,21 @@ theorem handle_ece_rfc
           rw [hss, hi7v]; exact Nat.min_le_left _ _
       · intro hreno
         rw [hreno] at halgo
+        obtain ⟨i6, hi6, halgo⟩ := bind_ok_inv halgo
+        have hi6v := (div_ok c.congestion.cwnd 2#u64 i6 hi6).2
+        obtain ⟨nc, hnc, halgo⟩ := bind_ok_inv halgo
+        have hncv := max64_val hnc
         obtain ⟨th, hth, halgo⟩ := bind_ok_inv halgo
         have hthv := loss_threshold_val flight c.congestion.mss th hth
-        obtain ⟨i6, hi6, halgo⟩ := bind_ok_inv halgo
-        have hi6v := min64_val hi6
         obtain ⟨i7, hi7, halgo⟩ := bind_ok_inv halgo
-        have hi7v := (div_ok c.congestion.cwnd 2#u64 i7 hi7).2
+        have hi7v := min64_val hi7
         obtain ⟨i8, hi8, halgo⟩ := bind_ok_inv halgo
-        have hi8v := max64_val hi8
+        have hi8v := min64_val hi8
         have heq := ok_inj halgo
-        have hcw : ci = i8 := (Prod.mk.inj heq).1.symm
-        have hss : ci1 = i6 := (Prod.mk.inj (Prod.mk.inj heq).2).1.symm
+        have hcw : ci = nc := (Prod.mk.inj heq).1.symm
+        have hss : ci1 = i8 := (Prod.mk.inj (Prod.mk.inj heq).2).1.symm
         dsimp only
-        rw [hcw, hss, hi8v, hi7v, hi6v, hthv, hfv]
+        rw [hcw, hss, hi8v, hi7v, hncv, hi6v, hthv, hfv]
         exact ⟨rfl, rfl⟩
       · intro hcubic
         rw [hcubic] at halgo

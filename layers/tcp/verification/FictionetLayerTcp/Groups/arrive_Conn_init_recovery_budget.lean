@@ -68,6 +68,7 @@ def arrive.Conn.init_recovery_budget
       i2 / self.congestion.mss
     else ok 0#u64
   let i1 ← est_segs / 2#u64
+  let i2 ← seq.max64 i1 1#u64
   ok
     {
       self
@@ -77,7 +78,7 @@ def arrive.Conn.init_recovery_budget
           {
             self.send_cold
               with
-              ep_seg_budget := i1, ep_seg_sent := 0#u64, ep_round_end := una
+              ep_seg_budget := i2, ep_seg_sent := 0#u64, ep_round_end := una
           }
     }
 
@@ -88,7 +89,7 @@ def arrive.Conn.duplicate
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) (window : Std.U16) :
+  assemble.Run)) (self : conn.Conn B E) (window : Std.U16) (ece_block : Bool) :
   Result (conn.Conn B E)
   := do
   if (¬ self.has_rx_ack_window) || (self.last_rx_ack_window != window)
@@ -114,6 +115,14 @@ def arrive.Conn.duplicate
           congestion.cubic_duplicate_ack { self.congestion with recovery := r }
             self.cc.cubic flight self.send.una self.send.max
         ok (c2, cb, congestion.Algorithm.Cubic, r1)
+    let c2 ←
+      if ece_block
+      then
+        do
+        let i ← seq.min64 c.cwnd self.congestion.cwnd
+        let i1 ← seq.min64 c.ssthresh self.congestion.ssthresh
+        ok { c with cwnd := i, ssthresh := i1 }
+      else ok c
     let b ←
       match resend with
       | conn.Resend.No => ok false
@@ -130,7 +139,7 @@ def arrive.Conn.duplicate
               {
                 self
                   with
-                  congestion := c,
+                  congestion := c2,
                   send_cold :=
                     {
                       self.send_cold
@@ -146,7 +155,7 @@ def arrive.Conn.duplicate
               {
                 self
                   with
-                  congestion := c,
+                  congestion := c2,
                   send_cold :=
                     {
                       self.send_cold
@@ -155,7 +164,7 @@ def arrive.Conn.duplicate
                     },
                   cc := { self.cc with cubic := c1 }
               } flight self.send.una self.send.max
-        let c2 ←
+        let c3 ←
           if (((¬ was_fast) && (self2.send_cold.prev_loss_end != 0#u64)) &&
             (self.send.una >= self2.send_cold.prev_loss_start)) &&
             (self.send.una < self2.send_cold.prev_loss_end)
@@ -201,12 +210,13 @@ def arrive.Conn.duplicate
               resend := conn.Resend.First,
               agreed := { self2.agreed with ecn := e },
               send := s,
-              congestion := c2,
+              congestion := c3,
               karn := { self2.karn with active := false },
               ecn := es,
               send_cold := { self2.send_cold with rxt := self.send.una }
           }
-      else ok { self with congestion := c, cc := { self.cc with cubic := c1 } }
+      else
+        ok { self with congestion := c2, cc := { self.cc with cubic := c1 } }
     let (r1, b1) ←
       match self1.congestion.recovery with
       | congestion.Recovery.None => ok (congestion.Recovery.None, false)

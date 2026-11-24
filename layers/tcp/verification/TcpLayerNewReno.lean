@@ -353,11 +353,12 @@ theorem conn_recovery_ack_rfc (x d : conn.Conn B E) (acked ack : U64) (flight : 
   obtain ⟨hspec, -, -, hrep⟩ :=
     recovery_ack_rfc x.congestion c acked ack flight hfast hrepair hc
   obtain ⟨h1, h2, -⟩ := TcpLayerArrive.recovery_acked_cases iR iM eR eM _ d1 hd1
-  have hfields : d.congestion = d1.congestion ∧ d.resend = d1.resend ∧ d.karn = d1.karn := by
+  have hfields : nr⟦d.congestion⟧ = nr⟦d1.congestion⟧ ∧ d.congestion.recovery = d1.congestion.recovery ∧
+      d.resend = d1.resend ∧ d.karn = d1.karn := by
     by_cases hgt : x.congestion.recover.val < ack.val
-    · obtain ⟨_, _, hd⟩ := hp hgt; rw [hd]; exact ⟨rfl, rfl, rfl⟩
-    · rw [hnp hgt]; exact ⟨rfl, rfl, rfl⟩
-  rw [hfields.1, hfields.2.1, hfields.2.2]
+    · obtain ⟨_, _, hd⟩ := hp hgt; rw [hd]; exact ⟨rfl, rfl, rfl, rfl⟩
+    · rw [hnp hgt]; exact ⟨rfl, rfl, rfl, rfl⟩
+  rw [hfields.1, hfields.2.1, hfields.2.2.1, hfields.2.2.2]
   cases hcr : c.recovery with
   | Fast =>
     have e := h2 hcr (hrep.trans hrepair)
@@ -382,7 +383,7 @@ theorem conn_recovery_ack_full_rfc (x d : conn.Conn B E) (acked ack : U64) (flig
     ∃ c mask endEst, congestion.recovery_ack x.congestion acked ack = ok c ∧
       d = { x with
         resend := .No,
-        congestion := c,
+        congestion := { c with round_end := x.send.max },
         cold_mask := mask,
         send_cold :=
           { x.send_cold with

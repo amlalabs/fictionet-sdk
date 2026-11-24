@@ -724,6 +724,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                     self.update_window(self.recv.next, self.send.una, seg.window);
                     if let Some((value, _)) = seg.stamps
                         && self.recv.next <= self.last_ack_sent
+                        && (le32(self.ts_recent, value)
+                            || sub0(self.now, self.recv_cold.ts_recent_at) > TS_IDLE_LIMIT_MS)
                     {
                         self.ts_recent = value;
                         self.recv_cold.ts_recent_at = self.now;
@@ -759,6 +761,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                     self.update_window(self.recv.next, ack, seg.window);
                     if let Some((value, _)) = seg.stamps
                         && self.recv.next <= self.last_ack_sent
+                        && (le32(self.ts_recent, value)
+                            || sub0(self.now, self.recv_cold.ts_recent_at) > TS_IDLE_LIMIT_MS)
                     {
                         self.ts_recent = value;
                         self.recv_cold.ts_recent_at = self.now;
@@ -799,28 +803,29 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[allow(clippy::too_many_lines)]
     fn arrive_open_general(&mut self, seg: Seg, bytes: &[u8]) -> Reply {
         let seg = &seg;
-        let length = segment_length(seg);
-        let paws = self.paws_rejects(seg);
-        if paws | !acceptable(self.recv.next, self.receive_window(), seg.seq, length) {
-            self.note_rx_ack_window(seg);
-            if !has(seg.flags, RST) {
-                self.ack_owed = true;
-                self.owes = true;
-                if !paws {
-                    self.time_wait_again(seg.flags, seg.seq, seg.text);
-                }
-            }
-            return Reply::None;
-        }
         if has(seg.flags, RST) {
             self.note_rx_ack_window(seg);
             self.arrive_reset(seg.seq);
-            if self.ack_owed {
-                self.owes = true;
+            return Reply::None;
+        }
+        let length = segment_length(seg);
+        let paws = self.paws_rejects(seg);
+        let window = self.receive_window();
+        let is_acc = acceptable(self.recv.next, window, seg.seq, length);
+        let zw_urg = (window == 0)
+            & !has(seg.flags, SYN)
+            & has(seg.flags, URG)
+            & (lift_seq(self.recv.next, seg.seq) == self.recv.next);
+        if paws | (!is_acc & !zw_urg) {
+            self.note_rx_ack_window(seg);
+            self.ack_owed = true;
+            self.owes = true;
+            if !paws {
+                self.time_wait_again(seg.flags, seg.seq, seg.text);
             }
             return Reply::None;
         }
-        if matches!(self.agreed.stamps, Stamps::On) {
+        if is_acc && matches!(self.agreed.stamps, Stamps::On) {
             self.note_timestamp(seg);
         }
         if has(seg.flags, SYN) {
@@ -859,6 +864,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.ecn.ece_owed = false;
         }
         self.arrive_text(seg, bytes);
+        if !is_acc && !matches!(self.state, State::Closed) {
+            self.ack_owed = true;
+        }
         if !matches!(self.state, State::Closed)
             && (self.ack_owed
                 | (self.unsent() > 0)
@@ -894,25 +902,33 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// The second check, a reset (RFC 5961 sections 3.2 and 7): taken when
-    /// SEG.SEQ is exactly RCV.NXT, else answered with a rate-limited challenge
-    /// ACK.
+    /// SEG.SEQ is exactly RCV.NXT (even at zero window, RFC 9293 §3.4 MUST-66),
+    /// answered with a rate-limited challenge ACK when strictly in
+    /// `(RCV.NXT, RCV.NXT + RCV.WND)`, and silently dropped otherwise.
     #[cold]
     #[inline(never)]
     const fn arrive_reset(&mut self, sequence: u32) {
         let position = lift_seq(self.recv.next, sequence);
         if position == self.recv.next {
             self.reset();
-        } else {
+        } else if in_window(self.recv.next, self.receive_window(), position) {
             self.owe_challenge_ack();
+            if self.ack_owed {
+                self.owes = true;
+            }
         }
     }
 
     /// RFC 7323 section 4.3: TS.Recent takes the segment's `TSval` when the
-    /// segment covers Last.ACK.sent.
+    /// segment covers Last.ACK.sent and `SEG.TSval >= TS.Recent` (or TS.Recent
+    /// has expired past the 24-day idle limit).
     const fn note_timestamp(&mut self, seg: &Seg) {
         if let Some((value, _)) = seg.stamps {
             let position = lift_seq(self.recv.next, seg.seq);
-            if position <= self.last_ack_sent {
+            if position <= self.last_ack_sent
+                && (le32(self.ts_recent, value)
+                    || sub0(self.now, self.recv_cold.ts_recent_at) > TS_IDLE_LIMIT_MS)
+            {
                 self.ts_recent = value;
                 self.recv_cold.ts_recent_at = self.now;
             }
@@ -986,15 +1002,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.last_rx_ack_window = seg.window;
             return Step::Go;
         }
-        if matches!(self.agreed.ecn, Ecn::On) & has(seg.flags, ECE) {
+        let ece_block = matches!(self.agreed.ecn, Ecn::On) & has(seg.flags, ECE);
+        if ece_block {
             self.handle_ece();
         }
         let una = self.send.una;
         if (una < ack) & (ack <= self.send.max) {
-            let ece_block = matches!(self.agreed.ecn, Ecn::On) & has(seg.flags, ECE);
             self.advance_una_inner(ack, seg.stamps, ece_block);
         } else if (ack == una) & (seg.text == 0) & !has(seg.flags, FIN) & (self.send.max > una) {
-            self.duplicate(seg.window);
+            self.duplicate(seg.window, ece_block);
         }
         self.has_rx_ack_window = true;
         self.last_rx_ack_window = seg.window;
@@ -1067,6 +1083,22 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             if self.send.una >= self.ecn.reduced_until {
                 self.ecn.cwr_owed = true;
                 self.ecn.reduced_until = self.send.max;
+                let flight = congestion::flight(self.send.una, self.send.max);
+                let prev_ssthresh = self.congestion.ssthresh;
+                let algo = self.cc.algorithm;
+                match algo {
+                    Algorithm::Reno => {
+                        let threshold = congestion::loss_threshold(flight, self.congestion.mss);
+                        self.congestion.ssthresh =
+                            min64(min64(prev_ssthresh, threshold), self.congestion.cwnd);
+                    }
+                    Algorithm::Cubic => {
+                        let (c, _) =
+                            congestion::cubic_on_ece(self.congestion, self.cc.cubic, flight);
+                        self.congestion.ssthresh = min64(prev_ssthresh, c.ssthresh);
+                    }
+                }
+                self.congestion.round_end = self.send.max;
             }
             self.refresh_cold_mask();
             return;
@@ -1082,9 +1114,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         let algo = self.cc.algorithm;
         match algo {
             Algorithm::Reno => {
+                let new_cwnd = max64(prev_cwnd / 2, self.congestion.mss);
                 let threshold = congestion::loss_threshold(flight, self.congestion.mss);
-                self.congestion.ssthresh = min64(prev_ssthresh, threshold);
-                self.congestion.cwnd = max64(prev_cwnd / 2, self.congestion.mss);
+                self.congestion.cwnd = new_cwnd;
+                self.congestion.ssthresh = min64(min64(prev_ssthresh, threshold), new_cwnd);
+                self.congestion.round_end = self.send.max;
             }
             Algorithm::Cubic => {
                 let (mut c, cb) = congestion::cubic_on_ece(self.congestion, self.cc.cubic, flight);
@@ -1132,7 +1166,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             if was_fast {
                 if ack > prev_recover {
                     self.congestion.recovery = Recovery::None;
-                    self.congestion.cwnd = min64(self.congestion.cwnd, self.congestion.ssthresh);
+                    let capped = min64(self.congestion.cwnd, self.congestion.ssthresh);
+                    self.congestion.cwnd = capped;
+                    self.congestion.ssthresh = capped;
+                    self.congestion.round_end = self.send.max;
                     self.cc.cubic.epoch_active = false;
                     self.resend = Resend::No;
                 } else {
@@ -1155,6 +1192,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             }
         }
         if was_fast & (ack > prev_recover) {
+            self.congestion.round_end = self.send.max;
             self.send_cold.sack_resent = 0;
             self.send_cold.ep_seg_budget = 0;
             self.send_cold.ep_seg_sent = 0;
@@ -1286,6 +1324,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.congestion = congestion::recovery_ack(self.congestion, acked, ack);
         self.recovery_acked();
         if ack > prev_recover {
+            self.congestion.round_end = self.send.max;
             self.send_cold.sack_resent = 0;
             self.send_cold.ep_seg_budget = 0;
             self.send_cold.ep_seg_sent = 0;
@@ -1387,16 +1426,20 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         } else {
             0
         };
-        self.send_cold.ep_seg_budget = est_segs / 2;
+        self.send_cold.ep_seg_budget = max64(est_segs / 2, 1);
         self.send_cold.ep_seg_sent = 0;
         self.send_cold.ep_round_end = una;
     }
 
     /// A duplicate ACK (RFC 5681 section 3.2 / RFC 9438 section 4.6): the
     /// third triggers fast retransmit and fast recovery.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "handles Reno/CUBIC dup-ACK, ECN clamp, RFC 5681 §4.3 successive-loss and budget init"
+    )]
     #[cold]
     #[inline(never)]
-    fn duplicate(&mut self, window: u16) {
+    fn duplicate(&mut self, window: u16, ece_block: bool) {
         if !self.has_rx_ack_window | (self.last_rx_ack_window != window) {
             return;
         }
@@ -1426,6 +1469,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 r
             }
         };
+        if ece_block {
+            self.congestion.cwnd = min64(self.congestion.cwnd, prev_cwnd);
+            self.congestion.ssthresh = min64(self.congestion.ssthresh, prev_ssthresh);
+        }
         if matches!(resend, Resend::First) {
             self.send_cold.loss_flight = flight;
             self.send_cold.sack_resent = 0;
@@ -1537,7 +1584,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.note_urgent(seg, self.recv.next);
         }
         let whole = if takes_text & (seg.text > 0) {
-            self.take_text(seg, bytes, position)
+            if self.receive_window() > 0 {
+                self.take_text(seg, bytes, position)
+            } else {
+                false
+            }
         } else if takes_text {
             if position == self.recv.next {
                 true

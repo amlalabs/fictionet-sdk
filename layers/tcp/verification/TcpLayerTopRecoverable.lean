@@ -1975,7 +1975,7 @@ theorem endpointTraceUntimed_snoc_closed_normal
       have hfl : (decide (tr.length < j)) = false := by simp; omega
       simp only [List.filter_cons, List.filter_nil, hfl, Bool.and_false, Bool.false_and,
         Bool.false_eq_true, ↓reduceIte, List.append_nil]
-      refine le_trans (le_of_eq (congrArg (· * 2) (congrArg List.length ?_)))
+      refine le_trans (le_of_eq (congrArg List.length ?_))
         (hLossRec.2.1 i j s n x m ep hij hi hj hss hep hout)
       apply List.filter_congr
       intro k hk
@@ -2573,7 +2573,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_report_closedNormally
         have hfl : (decide (tr1.length < j)) = false := by simp; omega
         simp only [List.filter_cons, List.filter_nil, hfl, Bool.and_false, Bool.false_and,
           Bool.false_eq_true, ↓reduceIte, List.append_nil]
-        refine le_trans (le_of_eq (congrArg (· * 2) (congrArg List.length ?_)))
+        refine le_trans (le_of_eq (congrArg List.length ?_))
           (hLossRec.2.1 i j s n x m ep hij hi hj hss hep hout)
         apply List.filter_congr
         intro k hk
@@ -3824,7 +3824,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_abortRst
         have hfl : (decide (tr.length < j)) = false := by simp; omega
         simp only [List.filter_cons, List.filter_nil, hfl, Bool.and_false, Bool.false_and,
           Bool.false_eq_true, ↓reduceIte, List.append_nil]
-        refine le_trans (le_of_eq (congrArg (· * 2) (congrArg List.length ?_)))
+        refine le_trans (le_of_eq (congrArg List.length ?_))
           (hLossRec.2.1 i j s n x n' ep hij hi hj hss hep hout)
         apply List.filter_congr
         intro k hk
@@ -5205,7 +5205,7 @@ theorem recoverable_of_rel_at
             exact ⟨inc, hgl, hm⟩
           | _ =>
             have h4 : HasFourTuple row.state := by simp [HasFourTuple, hst]
-            obtain ⟨inc, hgl, hm, -⟩ := (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+            obtain ⟨inc, hgl, hm, -⟩ := (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
             exact ⟨inc, hgl, hm⟩
         obtain ⟨inc, hgl, hm⟩ := hex_inc
         exact ⟨i, row, inc, ⟨hslot, hne_cl, hgl, hm⟩, hfm⟩
@@ -5472,7 +5472,7 @@ theorem recoverable_of_rel_at
               exact ⟨inc, hgl, hm'⟩
             | _ =>
               have h4 : HasFourTuple row.state := by simp [HasFourTuple, hst]
-              obtain ⟨inc, hgl, hm', -⟩ := (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+              obtain ⟨inc, hgl, hm', -⟩ := (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
               exact ⟨inc, hgl, hm'⟩
           obtain ⟨inc, hgl, hm'⟩ := hex_inc
           exact ⟨i, row, inc, ⟨hslot, hne, hgl, hm'⟩, hnm_eq⟩

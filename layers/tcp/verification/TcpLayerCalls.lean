@@ -2168,17 +2168,15 @@ theorem take_dispatch_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
             rw [← hsum1, List.append_assoc, hs2v, List.take_append_drop] at h1
             exact h1
           obtain ⟨i32, hi32, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
-          split at htake
-          · rename_i hne0
-            have hne0' : i32 ≠ 0#u16 := by simpa using hne0
+          rcases hite_cases htake with ⟨hne0, htake⟩ | ⟨heq0, htake⟩
+          · have hne0' : i32 ≠ 0#u16 := by simpa using hne0
             obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj htake)
             have hdec_err := finish_bad sum1 i32 hholds_all hi32 hne0'
             rw [hdec_err]
             refine ⟨e1.symm, Or.inr ⟨idx, row, back, st', hidx_lt, hrs_some, hrm_eq, ?_⟩,
               decode_err_received _ _ _ hdec_err⟩
             rw [← e2, hr_buf, hs1_eq.1, hf_eq, hi16_eq]
-          · rename_i heq0
-            have heq0' : i32 = 0#u16 := by by_contra h; exact heq0 (by simp [h])
+          · have heq0' : i32 = 0#u16 := by by_contra h; exact heq0 (by simp [h])
             obtain ⟨_, _, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
             obtain ⟨_, _, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
             obtain ⟨_, _, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
@@ -2206,23 +2204,21 @@ theorem take_dispatch_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
           have htake_all : bytes.val.take header_len.val = bytes.val :=
             List.take_of_length_le (by show bytes.length ≤ header_len.val; omega)
           obtain ⟨ack, hack, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
-          split at htake
+          rcases hite_cases htake with ⟨-, htake⟩ | ⟨-, htake⟩
           swap
           · rw [hrm_back, hsClk_eta] at htake; exact from_general htake
           obtain ⟨i29, hi29, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
           obtain ⟨i30, hi30, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
           have hholds_all : CodecMeaning.Holds i29 (TcpSegmentRfc.pseudoBytes network bytes.length ++ bytes.val) := by
             have := hhdr_holds i29 hi29; rwa [htake_all] at this
-          split at htake
-          · rename_i hne0
-            have hne0' : i30 ≠ 0#u16 := by simpa using hne0
+          rcases hite_cases htake with ⟨hne0, htake⟩ | ⟨heq0, htake⟩
+          · have hne0' : i30 ≠ 0#u16 := by simpa using hne0
             rw [hrm_back, hsClk_eta] at htake
             obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj htake)
             have hdec_err := finish_bad i29 i30 hholds_all hi30 hne0'
             rw [hdec_err]
             exact ⟨e1.symm, Or.inl e2.symm, decode_err_received _ _ _ hdec_err⟩
-          · rename_i heq0
-            have heq0' : i30 = 0#u16 := by by_contra h; exact heq0 (by simp [h])
+          · have heq0' : i30 = 0#u16 := by by_contra h; exact heq0 (by simp [h])
             obtain ⟨_, _, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
             obtain ⟨_, _, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
             obtain ⟨_, _, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake

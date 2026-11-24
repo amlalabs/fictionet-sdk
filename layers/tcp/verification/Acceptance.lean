@@ -307,21 +307,45 @@ theorem arrive_open_refuses {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (hW : conn.Conn.receive_window iR iM eR eM c = ok W)
     (hacc : arrive.acceptable c.recv.next W sg.seq L = ok false)
     (hseq_ne : ∀ w, seq.wire c.recv.next = ok w → sg.seq ≠ w)
+    (hB2 : c.recv.next.val < 2 ^ 62)
+    (hrst : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
+    (hurg : (TcpProtoSpec.Flags.ofNat sg.flags.val).urg = false)
     (hst : c.state = .Established) :
     ∃ r c', arrive.Conn.arrive_open iR iM eR eM c sg bytes = ok (r, c') := by
   have hgen : ∃ r c', arrive.Conn.arrive_open_general iR iM eR eM c sg bytes = ok (r, c') := by
     unfold arrive.Conn.arrive_open_general
-    rw [hL, bind_ok, TcpLayerArrive.paws_rejects_eq, bind_ok, hW, bind_ok, hacc, bind_ok]
-    rw [show ∀ x : Bool, (x || decide (¬ false = true)) = true from fun x => by simp]
-    simp only [↓reduceIte, TcpLayerArrive.note_rx_ack_window_eq, TcpLayerArrive.has_rst, bind_ok]
+    obtain ⟨p, hp, -⟩ := TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.lift_seq_spec c.recv.next sg.seq hB2)
+    rw [TcpLayerArrive.has_rst, bind_ok, hrst]
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    rw [hL, bind_ok, TcpLayerArrive.paws_rejects_eq, bind_ok, hW, bind_ok, hacc, bind_ok,
+      TcpLayerArrive.has_syn, bind_ok, TcpLayerArrive.has_urg, bind_ok, hurg, hp, bind_ok]
+    simp only [hrst, Bool.and_false, Bool.false_and, Bool.false_eq_true, not_false_eq_true, decide_true,
+      Bool.and_true, Bool.or_true, ↓reduceIte, TcpLayerArrive.note_rx_ack_window_eq, bind_ok]
     set c1 := if (TcpProtoSpec.Flags.ofNat sg.flags.val).ack
       then { c with has_rx_ack_window := true, last_rx_ack_window := sg.window } else c
     have hc1_st : c1.state = .Established := by dsimp [c1]; split <;> exact hst
-    repeat' split
-    all_goals first
-      | exact ⟨_, _, rfl⟩
-      | (rw [time_wait_again_est iR iM eR eM { c1 with ack_owed := true, owes := true } sg.flags sg.seq sg.text hc1_st, bind_ok]
-         exact ⟨_, _, rfl⟩)
+    cases c.agreed.stamps
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      rw [time_wait_again_est iR iM eR eM { c1 with ack_owed := true, owes := true } sg.flags sg.seq sg.text hc1_st, bind_ok]
+      exact ⟨_, _, rfl⟩
+    · cases sg.stamps with
+      | none =>
+        simp only [Bool.false_eq_true, ↓reduceIte]
+        rw [time_wait_again_est iR iM eR eM { c1 with ack_owed := true, owes := true } sg.flags sg.seq sg.text hc1_st, bind_ok]
+        exact ⟨_, _, rfl⟩
+      | some p =>
+        by_cases h1 : TcpProtoSpec.lt32 (UInt32.ofNat p.1.val) (UInt32.ofNat c.ts_recent.val) = true
+        · by_cases h2 : c.now.val - c.recv_cold.ts_recent_at.val ≤ TcpProtoSpec.tsIdleLimitMs
+          · simp only [h1, decide_eq_true h2, Bool.and_true, ↓reduceIte]
+            exact ⟨_, _, rfl⟩
+          · simp only [h1, decide_eq_false h2, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+            rw [time_wait_again_est iR iM eR eM { c1 with ack_owed := true, owes := true } sg.flags sg.seq sg.text hc1_st, bind_ok]
+            exact ⟨_, _, rfl⟩
+        · have h1f : TcpProtoSpec.lt32 (UInt32.ofNat p.1.val) (UInt32.ofNat c.ts_recent.val) = false :=
+            Bool.eq_false_iff.mpr h1
+          simp only [h1f, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+          rw [time_wait_again_est iR iM eR eM { c1 with ack_owed := true, owes := true } sg.flags sg.seq sg.text hc1_st, bind_ok]
+          exact ⟨_, _, rfl⟩
   unfold arrive.Conn.arrive_open
   rw [hst]
   simp only [lift, bind_ok, uncurry_apply_pair]
@@ -403,7 +427,8 @@ theorem witness_arrive : ∃ (d : fictionet_proto_tcp.segment.Decoded) (sg : arr
       have h2 := congrArg UScalar.val heq
       rw [hseq0, h1] at h2
       simp [row] at h2
-    obtain ⟨r, c', ho⟩ := arrive_open_refuses asRef asMut asRefRuns asMutRuns row sg (sl ackBytes) L W hL hW hacc hseq_ne rfl
+    obtain ⟨r, c', ho⟩ := arrive_open_refuses asRef asMut asRefRuns asMutRuns row sg (sl ackBytes) L W hL hW hacc hseq_ne
+      (by simp [row]) (by rw [hfl]; decide) (by rw [hfl]; decide) rfl
     exact ⟨d, sg, r, c', hr, hsg, ho⟩
   · exact hm.elim
 
@@ -419,12 +444,11 @@ theorem witness_arrive : ∃ (d : fictionet_proto_tcp.segment.Decoded) (sg : arr
     obtain ⟨d, sg, r, c', h1, h2, -⟩ := witness_arrive
     have h := (claim asRef asMut asRefRuns asMutRuns row v4 (sl ackBytes) ackSeg d sg .None row ack_decodes h1 h2
       (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-      rfl).2.1 (by decide +kernel)
-    have hr : ackSeg.header.flags.rst = false := by decide
-    have h2 := (h.2.2 hr).2 (fun x => by have := x.1; simp [row] at this)
+      rfl).2.1 (by decide +kernel) (by decide) (fun hz => by have := hz.2.2.1; revert this; decide)
+    have h2 := h.2.2 (fun x => by have := x.1; simp [row] at this)
     have := congrArg conn.Conn.owes h2
     simp [row] at this)
-  (pin := 5585604346049941156)
+  (pin := 7328962163310235246)
 
 /-! ## The segment out -/
 
@@ -1327,7 +1351,7 @@ theorem row_cache : ∀ r, some r ∈ [some row] → r.state = .Established →
       (fun _ _ => ⟨fun _ => testHost.rows, by simp [testMem, sliceRows, testHost, sl1], rfl⟩)
       row_cache plain_syns_of rfl
     simp [TcpProtoSpec.decode, TcpProtoSpec.fixedHeaderLen, sl] at h)
-  (pin := 6095336321056302938)
+  (pin := 9558782284889514270)
 
 #rfc_acceptance TcpLayerCalls.prepare_emit_reset_rfc
   (witness := ⟨Unit, Slice U8, Slice assemble.Run, Slice (Option (conn.Conn (Slice U8) (Slice assemble.Run))), Slice Owed, testMem,
@@ -1893,7 +1917,7 @@ theorem conn_recovery_ack_wit :
   simp only [show (201#u64 : U64) < 4294967296#u64 from by decide, ↓reduceIte, bind_ok]
   obtain ⟨m, hm⟩ := TcpLayerTier1.refresh_cold_mask_eq asRef asMut asRefRuns asMutRuns
     { row with
-      congestion := { nrFast with cwnd := 65535#u64, duplicate_acks := 0#u64, recovery := .None },
+      congestion := { nrFast with cwnd := 65535#u64, duplicate_acks := 0#u64, recovery := .None, round_end := 4294967296#u64 },
       send_cold := { defSendCold with prev_loss_start := 200#u64, prev_loss_end := 4294967296#u64 } }
   exact ⟨_, hm⟩
 
@@ -2041,7 +2065,7 @@ theorem cubic_new_ack_full_wit :
   (refutes := fun claim => by
     have h := (claim asRef asMut asRefRuns asMutRuns nrRow nrRow 0#u64 200#u64 0 (by decide) rfl).2.1
     simp [nrRow, nrFast] at h)
-  (pin := 8352729231516363208)
+  (pin := 13743056945760023066)
 
 #rfc_acceptance TcpLayerNewReno.duplicate_ack_newreno_rfc
   (witness := ⟨nrDup, { nrDup with duplicate_acks := 3#u64 }, .No,
@@ -2201,13 +2225,22 @@ theorem witness_arrive_open_with :
     have hgen : arrive.Conn.arrive_open_general asRef asMut asRefRuns asMutRuns ecnAgreedRow ackSegR (sl []) =
         ok (.None, { ecnAgreedRow with ack_owed := true, owes := true, has_rx_ack_window := true, last_rx_ack_window := ackSegR.window }) := by
       unfold arrive.Conn.arrive_open_general
-      rw [hL, bind_ok, TcpLayerArrive.paws_rejects_eq, bind_ok, hW, bind_ok, hacc, bind_ok]
-      simp only [Bool.false_eq_true, not_false_eq_true, decide_true, Bool.or_true, ↓reduceIte,
-        TcpLayerArrive.note_rx_ack_window_eq, TcpLayerArrive.has_rst, bind_ok]
-      have hack0 : (TcpProtoSpec.Flags.ofNat ackSegR.flags.val).ack = true := by decide
+      rw [TcpLayerArrive.has_rst, bind_ok]
       have hr : (TcpProtoSpec.Flags.ofNat ackSegR.flags.val).rst = false := by decide
-      rw [hack0, hr]
-      simp only [↓reduceIte, Bool.false_eq_true]
+      have hsyn0 : (TcpProtoSpec.Flags.ofNat ackSegR.flags.val).syn = false := by decide
+      have hurg0 : (TcpProtoSpec.Flags.ofNat ackSegR.flags.val).urg = false := by decide
+      have hack0 : (TcpProtoSpec.Flags.ofNat ackSegR.flags.val).ack = true := by decide
+      rw [hr]
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      rw [hL, bind_ok, TcpLayerArrive.paws_rejects_eq, bind_ok, hW, bind_ok, hacc, bind_ok,
+        TcpLayerArrive.has_syn, bind_ok, hsyn0, TcpLayerArrive.has_urg, bind_ok, hurg0]
+      obtain ⟨li, hli⟩ : ∃ li, seq.lift_seq ecnAgreedRow.recv.next ackSegR.seq = ok li := by
+        obtain ⟨li, hli, _⟩ := TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.lift_seq_spec ecnAgreedRow.recv.next ackSegR.seq (by decide))
+        exact ⟨li, hli⟩
+      rw [hli, bind_ok]
+      simp only [Bool.false_eq_true, not_false_eq_true, decide_true, Bool.and_false, Bool.false_and,
+        Bool.and_true, Bool.or_true, ↓reduceIte,
+        TcpLayerArrive.note_rx_ack_window_eq, hack0, bind_ok]
       rw [time_wait_again_est asRef asMut asRefRuns asMutRuns
         { ecnAgreedRow with ack_owed := true, owes := true, has_rx_ack_window := true, last_rx_ack_window := ackSegR.window }
         ackSegR.flags ackSegR.seq ackSegR.text rfl, bind_ok]
@@ -2277,7 +2310,7 @@ theorem witness_arrive_open_with :
       rfl).2 (by decide)).1 (by decide)
     have hcw := congrArg (fun c => c.congestion.cwnd) h
     simp [eceGuardedRow, testCubicCong] at hcw)
-  (pin := 8877024065734034143)
+  (pin := 2987626719557029374)
 
 #rfc_acceptance TcpLayerSackEcn.ecn_syn_flags_rfc
   (witness := by
@@ -4405,7 +4438,7 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
               TcpProtoSpec.HostForm.HostEv.below, TcpProtoSpec.HostCalls.hostBelowToCalls,
               TcpProtoSpec.HostForm.Tagged.below, TcpProtoSpec.Ev.below, TcpProtoSpec.HostForm.Holds,
               hrec_empty] at hfe hevok)
-  (pin := 746558893764868401)
+  (pin := 18120337344524407705)
 
 /-! Stage 3A `#stack_shape` verification on `TcpLayerTopAssembly.tcp_meets_rfc_of_phases`
 with Check B2 witness `TcpLayerTopStart.tcp_starts_net_default`:

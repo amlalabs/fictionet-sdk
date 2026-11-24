@@ -84,14 +84,39 @@ def arrive.Conn.handle_ece
           coreconvertAsMutESliceRunInst
           { self with ecn := { self.ecn with timer_hold := true } } «at»
       else ok { self with ecn := { self.ecn with timer_hold := true } }
-    let (b, i1) ←
+    let (c, b, i1, c1) ←
       if self1.send.una >= self1.ecn.reduced_until
-      then ok (true, self1.send.max)
-      else ok (self1.ecn.cwr_owed, self1.ecn.reduced_until)
+      then
+        do
+        let flight ← congestion.flight self1.send.una self1.send.max
+        let i2 ←
+          match self1.cc.algorithm with
+          | congestion.Algorithm.Reno =>
+            do
+            let threshold ←
+              congestion.loss_threshold flight self1.congestion.mss
+            let i3 ← seq.min64 self1.congestion.ssthresh threshold
+            seq.min64 i3 self1.congestion.cwnd
+          | congestion.Algorithm.Cubic =>
+            do
+            let (c2, _) ←
+              congestion.cubic_on_ece self1.congestion self1.cc.cubic flight
+            seq.min64 self1.congestion.ssthresh c2.ssthresh
+        ok
+          ({ self1.congestion with ssthresh := i2, round_end := self1.send.max
+           }, true, self1.send.max, self1.cc)
+      else
+        ok (self1.congestion, self1.ecn.cwr_owed, self1.ecn.reduced_until,
+          self1.cc)
     conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst
-      { self1 with ecn := { self1.ecn with cwr_owed := b, reduced_until := i1 }
+      {
+        self1
+          with
+          congestion := c,
+          ecn := { self1.ecn with cwr_owed := b, reduced_until := i1 },
+          cc := c1
       }
   else
     if self.send.una < self.ecn.reduced_until
@@ -102,14 +127,16 @@ def arrive.Conn.handle_ece
         match self.cc.algorithm with
         | congestion.Algorithm.Reno =>
           do
+          let i6 ← self.congestion.cwnd / 2#u64
+          let new_cwnd ← seq.max64 i6 self.congestion.mss
           let threshold ←
             congestion.loss_threshold flight self.congestion.mss
-          let i6 ← seq.min64 self.congestion.ssthresh threshold
-          let i7 ← self.congestion.cwnd / 2#u64
-          let i8 ← seq.max64 i7 self.congestion.mss
-          ok (i8, i6, self.congestion.mss, self.congestion.duplicate_acks,
-            self.congestion.recovery, self.congestion.round_end,
-            self.congestion.recover, self.congestion.repair, self.cc.cubic)
+          let i7 ← seq.min64 self.congestion.ssthresh threshold
+          let i8 ← seq.min64 i7 new_cwnd
+          ok (new_cwnd, i8, self.congestion.mss,
+            self.congestion.duplicate_acks, self.congestion.recovery,
+            self.send.max, self.congestion.recover, self.congestion.repair,
+            self.cc.cubic)
         | congestion.Algorithm.Cubic =>
           do
           let (c1, cb) ←
