@@ -591,7 +591,7 @@ theorem plan_fin (c : conn.Conn B E) (pl : output.Plan)
               simp only [lift] at hi; exact (ok_inj hi).symm
             intro _
             refine ⟨by rw [hfinq]; simp, ?_, hN, ?_, by simp⟩
-            · rw [hi_eq]; simp [arrive.FIN, arrive.ACK]
+            · rw [hi_eq]; simp [arrive.FIN, arrive.ACK]; decide
             · have hlenv : c.send.buffer.len.val = 0 := by rw [hlen0]; rfl
               simp [hlenv]; omega
         · obtain ⟨o, ho, hs⟩ := bind_ok_inv hs
