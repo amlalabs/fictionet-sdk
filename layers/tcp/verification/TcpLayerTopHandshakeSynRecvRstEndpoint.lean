@@ -154,42 +154,20 @@ theorem lossRec7_snoc_nonStream (a : Agreed) (tr : List (Entry M)) (x : Tx) (m :
     have hold := h7 i s n ep r hi hss hep hmin
     have hlen : (tr ++ [Entry.sent x m]).length = tr.length + 1 := by simp
     rw [hlen, List.range_succ, List.filter_append, List.length_append]
-    have hlast : ([tr.length].filter fun k =>
-        decide (i ≤ k) &&
-        match (tr ++ [Entry.sent x m])[k]? with
-        | some (Entry.sent w _) =>
-            decide (w.t < s.t + r) &&
-            streamSend a (proj ((tr ++ [Entry.sent x m]).take k)) w.seg &&
-              decide (0 < w.seg.segLen) &&
-              (lossEpisode a ((tr ++ [Entry.sent x m]).take k)).1.isSome
-        | _ => false) = [] := by
-      rw [List.filter_singleton]
-      have hget : (tr ++ [Entry.sent x m])[tr.length]? = some (Entry.sent x m) := by simp
-      rw [hget]
-      simp only [take_append_le tr _ (Nat.le_refl _), List.take_length, hns]
-      simp
-    rw [hlast, List.length_nil, Nat.add_zero]
-    have hcongr : ((List.range tr.length).filter fun k =>
-        decide (i ≤ k) &&
-        match (tr ++ [Entry.sent x m])[k]? with
-        | some (Entry.sent w _) =>
-            decide (w.t < s.t + r) &&
-            streamSend a (proj ((tr ++ [Entry.sent x m]).take k)) w.seg &&
-              decide (0 < w.seg.segLen) &&
-              (lossEpisode a ((tr ++ [Entry.sent x m]).take k)).1.isSome
-        | _ => false) =
-        ((List.range tr.length).filter fun k => decide (i ≤ k) &&
-          (match tr[k]? with
-           | some (.sent z _) => decide (z.t < s.t + r) &&
-               streamSend a (proj (tr.take k)) z.seg && decide (0 < z.seg.segLen) &&
-               (lossEpisode a (tr.take k)).1.isSome
-           | _ => false)) := by
-      apply List.filter_congr
-      intro k hk
-      have hklt : k < tr.length := List.mem_range.mp hk
-      rw [getElem?_append_lt hklt, take_append_le tr _ (Nat.le_of_lt hklt)]
-    rw [hcongr]
-    exact hold
+    have hget : (tr ++ [Entry.sent x m])[tr.length]? = some (Entry.sent x m) := by simp
+    have htk : (tr ++ [Entry.sent x m]).take tr.length = tr := by simp
+    simp only [List.filter_cons, List.filter_nil, hget, htk, hns, Bool.and_false, Bool.false_and,
+      Bool.false_eq_true, ↓reduceIte, List.length_nil, Nat.add_zero]
+    refine Nat.le_trans (Nat.le_of_eq ?_) hold
+    congr 1
+    apply List.filter_congr
+    intro k hk
+    have hklt : k < tr.length := List.mem_range.mp hk
+    have h1 : (tr ++ [Entry.sent x m])[k]? = tr[k]? := getElem?_append_lt hklt
+    have h2 : (tr ++ [Entry.sent x m]).take k = tr.take k := take_append_le tr _ (Nat.le_of_lt hklt)
+    simp only [h1, h2]
+    all_goals rfl
+
 
 end snoc
 
