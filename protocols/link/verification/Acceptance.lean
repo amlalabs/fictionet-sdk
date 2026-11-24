@@ -421,7 +421,16 @@ mutant refuses every option, which the theorem rules out for an option
 
 /-! The No Link-Local Prefix rule (`LinkRowPrefix`). -/
 
--- ROW-PREFIX: the #rfc_acceptance entry of LinkRows.nd_option_no_link_local_prefix_rfc goes here.
+#rfc_acceptance LinkRows.nd_option_no_link_local_prefix_rfc
+  (witness := ⟨.Mtu 1280#u32, sl [], trivial⟩)
+  (mutant ndp.PutOption.new := fun _ _ => ok (.Err .Type))
+  (refutes := by
+    intro h
+    obtain ⟨r, hr, hm⟩ := h (.Mtu 1280#u32) (sl [])
+    rw [ok.injEq] at hr
+    subst hr
+    exact hm)
+  (pin := 15766486430337972262)
 
 /-! The Redirected Header quote rule (`LinkRowRedirect`). -/
 
