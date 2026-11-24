@@ -750,7 +750,7 @@ fn fragment<'a, M: Memory>(
     let data = &p[h.header_len..h.total_len];
     // RFC 791 section 3.2: every fragment but the last carries a
     // multiple of eight octets; one that does not is refused.
-    if data.is_empty() || (more & !data.len().is_multiple_of(8)) {
+    if more & !data.len().is_multiple_of(8) {
         return Arrival::Done;
     }
     if (data.len() > ip.reasm.data_max) || (start > ip.reasm.data_max - data.len()) {
@@ -765,6 +765,7 @@ fn fragment<'a, M: Memory>(
         protocol: h.protocol,
         id: u32::from(h.identification),
     };
+    ip.expire_key(&key, eff);
     let at = slot_for(
         &mut ip.reasm,
         &key,
