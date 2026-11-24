@@ -555,4 +555,35 @@ theorem new_contract {M B O D : Type} (inst : server.Memory M B O D) : NewContra
     simp only [List.getElem_take, nowOf, ← hz']
     exact htimes k (by omega)
 
+/-- `Server::new` holds no offer. -/
+theorem new_offers {M B O D : Type} (inst : server.Memory M B O D) (config : server.config.Config)
+    (arenas : server.Arenas M B O D) (now : U64) (restored : server.Restored)
+    (s0 : server.Server M B O D)
+    (h : server.Server.new inst config arenas now restored = ok (some s0)) :
+    offersOf inst s0 = [] := by
+  unfold server.Server.new at h
+  rw [DhcpEngineClient.limit_eq, bind_ok] at h
+  split_ifs at h with hgt
+  · simp at h
+  obtain ⟨b, -, h⟩ := bind_ok_inv h
+  cases b with
+  | false => simp at h
+  | true =>
+  simp only [↓reduceIte] at h
+  obtain ⟨ns, -, h⟩ := bind_ok_inv h
+  obtain ⟨sb, -, h⟩ := bind_ok_inv h
+  obtain ⟨b1, -, h⟩ := bind_ok_inv h
+  cases b1 with
+  | false => simp at h
+  | true =>
+  simp only [↓reduceIte] at h
+  obtain ⟨sd, -, h⟩ := bind_ok_inv h
+  obtain ⟨b2, -, h⟩ := bind_ok_inv h
+  cases b2 with
+  | false => simp at h
+  | true =>
+  simp only [↓reduceIte, Result.ok.injEq, Option.some.injEq] at h
+  subst h
+  simp [offersOf]
+
 end DhcpServerRestore
