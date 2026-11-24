@@ -151,3 +151,6 @@ package layerTcp where
 
 -- Phase 4: isolated user-timeout RFC lemmas (userTimeoutExpiredAt, UserTimeoutOk, TimeoutCloseOk).
 @[default_target] lean_lib TcpLayerTopTimersUserTimeout
+
+-- Phase 4: pure-RFC timer-close burst preservation (time_wait_due, idle_due, R2 timeout).
+@[default_target] lean_lib TcpLayerTopTimersCloseRfc
