@@ -56,6 +56,7 @@ mod wake;
 mod zones;
 
 pub use names::Name;
+pub use reply::Taken;
 use slots::Slots;
 
 use fictionet_core::Queue;

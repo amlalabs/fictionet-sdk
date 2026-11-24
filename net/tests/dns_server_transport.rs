@@ -496,13 +496,15 @@ fn a_udp_reply_larger_than_the_mtu_arrives_truncated() {
     assert!(r.is_some(), "a reply arrives");
 }
 
-
 #[test]
 fn a_udp_reply_larger_than_the_mtu_goes_out_on_the_wire() {
     let mut w = World::new(1, 65535);
     let sock = w.udp_client(5003);
     w.sc.get_mut::<udp::Socket>(sock)
-        .send_slice(&query(1, "big.example.", 1, Some(4096)), (IpAddress::v4(10, 0, 0, 2), 53))
+        .send_slice(
+            &query(1, "big.example.", 1, Some(4096)),
+            (IpAddress::v4(10, 0, 0, 2), 53),
+        )
         .unwrap();
     let mut seen = Vec::new();
     for _ in 0..30 {
@@ -510,7 +512,13 @@ fn a_udp_reply_larger_than_the_mtu_goes_out_on_the_wire() {
         let now = Instant::from_millis(w.now);
         w.client.poll(now, &mut w.dc, &mut w.sc);
         w.host.poll(now, &mut w.dh, &mut w.sh);
-        let _ = w.server.poll(now, w.host.ip_addrs(), &mut w.sh, &mut w.buffers, Ask::Never);
+        let _ = w.server.poll(
+            now,
+            w.host.ip_addrs(),
+            &mut w.sh,
+            &mut w.buffers,
+            Ask::Never,
+        );
         w.host.poll(now, &mut w.dh, &mut w.sh);
         // Take what the host sent before the client reads it.
         seen.extend(w.dc.rx.borrow_mut().drain(..));
@@ -527,7 +535,10 @@ fn a_udp_reply_larger_than_the_mtu_goes_out_on_the_wire() {
     }
     let can = w.sh.get_mut::<udp::Socket>(w.server.udp).can_recv();
     println!("server UDP socket still holds the query: {can}");
-    assert!(!seen.is_empty(), "the host sends the reply, whole or in fragments");
+    assert!(
+        !seen.is_empty(),
+        "the host sends the reply, whole or in fragments"
+    );
 }
 
 // --- TCP --------------------------------------------------------------------
