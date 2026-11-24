@@ -154,3 +154,9 @@ package layerTcp where
 
 -- Phase 2 Data: Agreed-independence of sndState core, sentAcks, receiveState & AckDeadlinesOkCalls.
 @[default_target] lean_lib TcpLayerTopDataAgreedIndep
+
+-- Phase 2 Data: per-function congestion control, handle_ece, advance_una, recovery & duplicate specs.
+@[default_target] lean_lib TcpLayerTopDataCong
+
+-- Phase 2 Data: per-function arrive_ack, arrive_open*, arrive_row_with, and Tcp.take* specs (Phase 2).
+@[default_target] lean_lib TcpLayerTopDataTake
