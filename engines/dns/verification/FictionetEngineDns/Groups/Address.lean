@@ -54,6 +54,32 @@ def Address.ZERO : Address :=
   let a := Array.repeat 16#usize 0#u8
   { addr := a, wide := false }
 
+/-- [fictionet_engine_dns::{fictionet_engine_dns::Address}::unspecified]: loop 0:
+    Source: 'engines/dns/src/lib.rs'
+    Visibility: public -/
+@[rust_loop]
+def Address.unspecified_loop
+  (a : Array Std.U8 16#usize) (count : Std.Usize) (zero : Bool)
+  («at» : Std.Usize) :
+  Result Bool
+  := do
+  if «at» < count
+  then
+    let i ← Array.index_usize a «at»
+    let at1 ← «at» + 1#usize
+    Address.unspecified_loop a count (zero && (i = 0#u8)) at1
+  else ok zero
+partial_fixpoint
+
+/-- [fictionet_engine_dns::{fictionet_engine_dns::Address}::unspecified]:
+    Source: 'engines/dns/src/lib.rs'
+    Visibility: public -/
+def Address.unspecified (self : Address) : Result Bool := do
+  let count ← if self.wide
+                then ok 16#usize
+                else ok 4#usize
+  Address.unspecified_loop self.addr count true 0#usize
+
 /-- [fictionet_engine_dns::{fictionet_engine_dns::Address}::is_of]:
     Source: 'engines/dns/src/lib.rs'
     Visibility: public -/

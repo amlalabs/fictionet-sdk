@@ -10,7 +10,7 @@ public import FictionetEngineDns.Groups.table_any_loop
 public import FictionetEngineDns.Groups.Sent
 public import FictionetEngineDns.Groups.Attempt
 public import FictionetEngineDns.Groups.tick_OpenChoice
-public import FictionetEngineDns.Groups.tick_Config_source_for_loop
+public import FictionetEngineDns.Groups.tick_fits
 public import FictionetEngineDns.Groups.table_OpeningTo
 public import FictionetEngineDns.Groups.lookup_sends
 public import FictionetEngineDns.Groups.lookup_server_count
@@ -84,8 +84,9 @@ def tick.open_choice_loop
         if b4
         then ok tick.OpenChoice.Wait
         else
+          let wanted ← Array.index_usize l.sources server
           let source ←
-            tick.Config.source_for
+            tick.Config.source_to
               {
                 work_limit := i7,
                 max_retained := i8,
@@ -102,7 +103,7 @@ def tick.open_choice_loop
                 excluded_count := i16,
                 unicast := a7,
                 unicast_count := i17
-              } remote
+              } remote wanted
           if source < P
           then
             if source < i15
