@@ -379,9 +379,9 @@ theorem picked (ctx : server.select.Context) (pk : server.select.Pick) (hok : Pi
     exact ⟨_, rfl, tOk_none w q computed v hw.symm (by rw [← hsv]; exact hl)⟩
 
 /-- `select::timer`: the candidate of timer option `code`. -/
-theorem timer_spec {c p k r prm m net binding} (h : Sel c p k r prm m net binding) (code : U8)
+theorem timer_spec {c p k r j prm m net binding} (h : Sel c p k r j prm m net binding) (code : U8)
     (computed : Option Duration) (hc : WireOpt computed) :
-    ∃ a, server.select.timer ⟨c, p, k, r, prm⟩ code computed = ok a ∧
+    ∃ a, server.select.timer ⟨c, p, k, r, j, prm⟩ code computed = ok a ∧
       TimerOk (wantOf c binding net m (oct code)) (m.requests (oct code)) computed a := by
   unfold server.select.timer
   rw [h.requests code, bind_ok]
@@ -483,11 +483,11 @@ structure LeaseOk (c : server.config.Config) (binding : Option Dhcp.Binding) (ne
   best : ∀ x y, fitB lease a b x y = true → rankN a b x y ≤ rankN a b c1 c2
 
 /-- `lease_options`: the lease time and the chosen timers. -/
-theorem lease_options_spec {c p k r prm m net binding} (h : Sel c p k r prm m net binding)
+theorem lease_options_spec {c p k r j prm m net binding} (h : Sel c p k r j prm m net binding)
     (d : server.select.Draft) (hd : DraftOk d) (lease : Duration) (pool : server.config.Pool)
     (hl : lease ≠ .Seconds 0#u32) (hp1 : WireOpt pool.renewal_time)
     (hp2 : WireOpt pool.rebinding_time) :
-    ∃ b d', server.receive.lease_options d ⟨c, p, k, r, prm⟩ lease pool = ok (b, d') ∧
+    ∃ b d', server.receive.lease_options d ⟨c, p, k, r, j, prm⟩ lease pool = ok (b, d') ∧
       DraftOk d' ∧
       (b = true → ∃ c1 c2 a1 b1, LeaseOk c binding net m lease c1 c2 a1 b1 ∧
         itemsOf d' = itemsOf d ++ [(51#u8, durL lease)] ++ tItem 58#u8 (pickT c1 a1.value) ++

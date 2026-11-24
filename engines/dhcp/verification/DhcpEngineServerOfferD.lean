@@ -149,11 +149,11 @@ theorem hold_table_spec (rows : Slice server.Offer) (len : Usize) (offer : serve
 
 /-- `Server::hold` keeps the invariant and the clock, and changes only the
 held offers. -/
-theorem hold_spec {M B O D : Type} (inst : server.Memory M B O D)
-    (config : server.config.Config) (s : server.Server M B O D) (laws : Laws inst)
+theorem hold_spec {M B O D J : Type} (inst : server.Memory M B O D J)
+    (config : server.config.Config) (s : server.Server M B O D J) (laws : Laws inst)
     (inv : Inv inst config s) (p : Usize) (key : server.Key) (a : U32)
     (hp : p.val < config.pools.val.length) (hk : key.length.val ≤ 255)
-    (s' : server.Server M B O D) (h : server.receive.Server.hold inst s p key a = ok s') :
+    (s' : server.Server M B O D J) (h : server.receive.Server.hold inst s p key a = ok s') :
     Inv inst config s' ∧ s'.now_ms = s.now_ms ∧ (dbOf inst s).sameLeases (dbOf inst s') := by
   unfold server.receive.Server.hold at h
   obtain ⟨i, _, h⟩ := bind_eq_ok h
@@ -184,7 +184,8 @@ theorem hold_spec {M B O D : Type} (inst : server.Memory M B O D)
     simp only [offersOf, hview] at this
     exact this.sublist hsub
   refine ⟨⟨inv.cfg, inv.sound, inv.now, inv.blen, ?_, inv.dlen, inv.rows, ?_, inv.keys,
-    ?_, inv.declAddrs, inv.declTimes⟩, rfl, rfl, rfl, rfl⟩
+    ?_, inv.declAddrs, inv.declTimes, inv.joined, inv.outsideMax, inv.outsideRows⟩, rfl, rfl, rfl,
+    rfl⟩
   · show n.val ≤ (viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst (back rows')).length
     rw [hview']; exact hn
   · show ∀ o ∈ (viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst (back rows')).take n.val,

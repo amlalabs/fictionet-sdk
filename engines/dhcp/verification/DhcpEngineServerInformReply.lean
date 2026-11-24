@@ -19,11 +19,11 @@ open DhcpServerView DhcpServerDraft DhcpServerReplyCfg DhcpServerPicks DhcpServe
 namespace DhcpServerInformReply
 
 /-- The control options of a DHCPACK to a DHCPINFORM. -/
-def ctrlItems (r : server.request.Request) (w : List U8) : List (U8 × List U8) :=
-  [(53#u8, [5#u8]), (54#u8, w)] ++ closingItems r .Inform
+def ctrlItems (r : server.request.Request) (j : List U8) (w : List U8) : List (U8 × List U8) :=
+  [(53#u8, [5#u8]), (54#u8, w)] ++ closingItems r j .Inform
 
-theorem ctrl_codes (r : server.request.Request) (w : List U8) (x : U8 × List U8)
-    (hx : x ∈ ctrlItems r w) :
+theorem ctrl_codes (r : server.request.Request) (j : List U8) (w : List U8) (x : U8 × List U8)
+    (hx : x ∈ ctrlItems r j w) :
     x.1 = 53#u8 ∨ x.1 = 54#u8 ∨ (x.1 = 61#u8 ∧ r.client_id.present = true) ∨ x.1 = 56#u8 := by
   unfold ctrlItems closingItems at hx
   cases hp : r.client_id.present
@@ -38,8 +38,8 @@ theorem empty_count : server.Params.EMPTY.count.val = 0 := by
   simp [server.Params.EMPTY]
 
 /-- The selection a DHCPACK to a DHCPINFORM is made from: no binding. -/
-theorem sel_of_premises {c p k r m rx out} (h : ReplyPremises c p k r m rx out) :
-    Sel c p k r server.Params.EMPTY m (Dhcp.netOf m rx) none where
+theorem sel_of_premises {c p k r j m rx out} (h : ReplyPremises c p k r j m rx out) :
+    Sel c p k r j server.Params.EMPTY m (Dhcp.netOf m rx) none where
   cfg := cfg_of_sound c h.sound
   pool := h.pool
   net := by
@@ -92,28 +92,28 @@ theorem carried_le (want : UInt8 → Option Dhcp.Bytes) (mm m' : Dhcp.Message) (
     · simp only [h1, Bool.false_eq_true, ↓reduceIte]
       split <;> (try simp only [List.length_cons]) <;> omega
 
-theorem not_ctrl_none (r : server.request.Request) (w : List U8) (t : UInt8)
+theorem not_ctrl_none (r : server.request.Request) (j : List U8) (w : List U8) (t : UInt8)
     (h53 : t ≠ 53) (h54 : t ≠ 54) (h56 : t ≠ 56) (h61 : t ≠ 61) :
-    optsOf (ctrlItems r w) t = none := by
+    optsOf (ctrlItems r j w) t = none := by
   apply optsOf_none
   intro x hx hxt
-  rcases ctrl_codes r w x hx with h | h | ⟨h, _⟩ | h <;> rw [h] at hxt
+  rcases ctrl_codes r j w x hx with h | h | ⟨h, _⟩ | h <;> rw [h] at hxt
   · exact h53 hxt.symm
   · exact h54 hxt.symm
   · exact h61 hxt.symm
   · exact h56 hxt.symm
 
-theorem ctrl_nodup (r : server.request.Request) (w : List U8) :
-    ((ctrlItems r w).map Prod.fst).Nodup := by
+theorem ctrl_nodup (r : server.request.Request) (j : List U8) (w : List U8) :
+    ((ctrlItems r j w).map Prod.fst).Nodup := by
   unfold ctrlItems closingItems
   split <;> simp only [List.map_cons, List.map_nil, List.cons_append, List.nil_append] <;> decide
 
 /-- A reply `parameters_only` returns meets `ServerReplyOk`. -/
 theorem inform_reply_some (c : server.config.Config) (p : Usize) (k : server.Key)
-    (r : server.request.Request) (m : Dhcp.Message) (rx : Dhcp.IPv4) (db : Dhcp.ServerDb)
-    (out : Slice U8) (len : Usize) (dest : server.Dest) (out' : Slice U8)
-    (hp : ReplyPremises c p k r m rx out) (htype : m.msgType = some .inform) (hci : m.ciaddr ≠ 0)
-    (h : server.receive.parameters_only c r p k server.Params.EMPTY out =
+    (r : server.request.Request) (j : Slice U8) (m : Dhcp.Message) (rx : Dhcp.IPv4)
+    (db : Dhcp.ServerDb) (out : Slice U8) (len : Usize) (dest : server.Dest) (out' : Slice U8)
+    (hp : ReplyPremises c p k r j m rx out) (htype : m.msgType = some .inform) (hci : m.ciaddr ≠ 0)
+    (h : server.receive.parameters_only c r j p k server.Params.EMPTY out =
       ok (some (len, dest), out')) :
     ReplyFacts c rx db m (.ackInform m) len dest out' := by
   have hpool := hp.pool
@@ -131,7 +131,7 @@ theorem inform_reply_some (c : server.config.Config) (p : Usize) (k : server.Key
   · simp at h
   simp only [↓reduceIte] at h
   obtain ⟨w, hw, hi1⟩ := hi1 rfl
-  obtain ⟨b2, d2, hc2, hok2, hi2, -⟩ := closing_spec d1 r .Inform hok1 hreq.clientIdLen
+  obtain ⟨b2, d2, hc2, hok2, hi2, -⟩ := closing_spec d1 r j .Inform hok1 hreq.clientIdIn
   rw [hc2, bind_ok₂] at h
   cases b2
   · simp at h
@@ -144,7 +144,7 @@ theorem inform_reply_some (c : server.config.Config) (p : Usize) (k : server.Key
   simp only [↓reduceIte] at h
   have hi3 := hi3 rfl
   have hitems : itemsOf d3 =
-      ctrlItems r w ++ paramList ⟨c, p, k, r, server.Params.EMPTY⟩ 1 := by
+      ctrlItems r j.val w ++ paramList ⟨c, p, k, r, j, server.Params.EMPTY⟩ 1 := by
     rw [hi3, hi2, hi1, hi0]; rfl
   obtain ⟨fx, hfx, hfxs⟩ := fixed_spec c r .Inform 0#u32
   rw [hfx, bind_ok] at h
@@ -167,26 +167,26 @@ theorem inform_reply_some (c : server.config.Config) (p : Usize) (k : server.Key
   have hmem : pl ∈ c.pools.val := List.getElem_mem hpool
   have hpoolOf : poolAt c.pools.val (Dhcp.netOf m rx) = some pl := by
     rw [hp.poolOf, List.getElem?_eq_getElem hpool]
-  set ctx : server.select.Context := ⟨c, p, k, r, server.Params.EMPTY⟩ with hctx
+  set ctx : server.select.Context := ⟨c, p, k, r, j, server.Params.EMPTY⟩ with hctx
   -- the encoding
   have hnd : ((itemsOf d3).map Prod.fst).Nodup := by
     rw [hitems, List.map_append, List.nodup_append]
-    refine ⟨ctrl_nodup r w, paramList_nodup ctx _ 1 rfl, ?_⟩
+    refine ⟨ctrl_nodup r j.val w, paramList_nodup ctx _ 1 rfl, ?_⟩
     intro a ha b hb hab
     subst hab
     obtain ⟨x, hx, rfl⟩ := List.mem_map.mp ha
     obtain ⟨y, hy, hyx⟩ := List.mem_map.mp hb
     have hr := selected_range _ (paramList_mem ctx _ 1 rfl y hy).2.2.1
     rw [hyx] at hr
-    rcases ctrl_codes r w x hx with h | h | ⟨h, _⟩ | h <;> rw [h] at hr <;>
+    rcases ctrl_codes r j.val w x hx with h | h | ⟨h, _⟩ | h <;> rw [h] at hr <;>
       simp at hr
   obtain ⟨hn548, hnle, hconf, hbo⟩ :=
-    encode_spec c r .Inform fx d3 out n d4 out1 hok3 hnd hp.room hreq.prlLen hfxs.1 henc
+    encode_spec c r j .Inform fx d3 out n d4 out1 hok3 hnd hp.room hreq.prlIn hfxs.1 henc
   set b := octs (out1.val.take n.val) with hb
   set mm := replyMsg fx (snameOf c .Inform) (fileOf c .Inform) (itemsOf d3) with hmm
   have hmsg : msgOf b = mm := msgOf_of_conforms b mm hconf
-  have hopts : mm.opts = optsOf (ctrlItems r w ++ paramList ctx 1) := by rw [hmm, ← hitems]; rfl
-  have hall : ((ctrlItems r w ++ paramList ctx 1).map Prod.fst).Nodup := by rw [← hitems]; exact hnd
+  have hopts : mm.opts = optsOf (ctrlItems r j.val w ++ paramList ctx 1) := by rw [hmm, ← hitems]; rfl
+  have hall : ((ctrlItems r j.val w ++ paramList ctx 1).map Prod.fst).Nodup := by rw [← hitems]; exact hnd
   have hbl : b.length = n.val := by simp [hb, octs]; omega
   set want := wantOf c none (Dhcp.netOf m rx) m with hwant
   have h53 : mm.opts 53 = some [oct 5#u8] := by
@@ -200,7 +200,7 @@ theorem inform_reply_some (c : server.config.Config) (p : Usize) (k : server.Key
   -- every other code carries the chosen value
   have hrest : ∀ t : UInt8, t ≠ 53 → t ≠ 54 → t ≠ 56 → t ≠ 61 → mm.opts t = want t := by
     intro t h1 h2 h3 h4
-    rw [hopts, optsOf_append, not_ctrl_none r w t h1 h2 h3 h4, Option.none_or,
+    rw [hopts, optsOf_append, not_ctrl_none r j.val w t h1 h2 h3 h4, Option.none_or,
       params_opts_all]
     by_cases hs : selected (DhcpRead.toW t) = true
     · rw [ite_t _ _ hs]
@@ -264,11 +264,11 @@ theorem inform_reply_some (c : server.config.Config) (p : Usize) (k : server.Key
         hmt, ?_, ?_, ⟨_, hsid, pl, hmem, rfl⟩, trivial⟩
       · simp only [Dhcp.ServerSend.req, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
         rw [hbr]; simp
-      · apply mustHold_all _ mm ((ctrlItems r w ++ paramList ctx 1).map (fun q => oct q.1))
+      · apply mustHold_all _ mm ((ctrlItems r j.val w ++ paramList ctx 1).map (fun q => oct q.1))
           (has_iff mm _ hopts)
         · intro t ht
-          have hin : ∀ x, x ∈ ctrlItems r w → oct x.1 = t →
-              t ∈ (ctrlItems r w ++ paramList ctx 1).map (fun q => oct q.1) := by
+          have hin : ∀ x, x ∈ ctrlItems r j.val w → oct x.1 = t →
+              t ∈ (ctrlItems r j.val w ++ paramList ctx 1).map (fun q => oct q.1) := by
             intro x hx hxt
             exact List.mem_map.mpr ⟨x, List.mem_append_left _ hx, hxt⟩
           rcases rule_must _ t ht with h | h | h | ⟨h, h61⟩
@@ -281,14 +281,14 @@ theorem inform_reply_some (c : server.config.Config) (p : Usize) (k : server.Key
           · simp only [Dhcp.ServerSend.req, Dhcp.Message.has, hreq.clientId, octetsOf] at h61
             split at h61
             · rename_i hpr
-              exact hin (61#u8, r.client_id.bytes.val.take r.client_id.length.val)
+              exact hin (61#u8, DhcpServerStep.valueOf j.val r.client_id)
                 (by simp [ctrlItems, closingItems, hpr])
                 (by rw [ofNat_toNat t 61 h (by omega)]; rfl)
             · simp at h61
         · intro t ht
           rcases List.mem_map.mp ht with ⟨x, hx, rfl⟩
           rcases List.mem_append.mp hx with hx | hx
-          · rcases ctrl_codes r w x hx with h | h | ⟨h, hpr⟩ | h <;> rw [h]
+          · rcases ctrl_codes r j.val w x hx with h | h | ⟨h, hpr⟩ | h <;> rw [h]
             · rw [oct53]; simp [Dhcp.serverOptionRule]
             · rw [oct54]; simp [Dhcp.serverOptionRule]
             · have h61 : m.has 61 = true := by
