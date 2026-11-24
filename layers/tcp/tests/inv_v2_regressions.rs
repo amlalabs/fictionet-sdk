@@ -2097,3 +2097,192 @@ fn reg_keepalive_timeout_with_nothing_outstanding_reports_aborted() {
     }
     assert!(got_aborted, "Bug #11: expected TcpReport::Aborted");
 }
+
+/// `#197` Bug #13: PAWS must invalidate `TS.Recent` after 24 days idle
+/// (`TS_IDLE_LIMIT_MS = 2_073_600_000` ms, RFC 7323 §5.5).
+#[test]
+fn reg_paws_invalidates_ts_recent_after_24_days() {
+    let mut a = make_host(1, RESETS, 74);
+    let mut b = make_host(1, RESETS, 75);
+    b.listen(0, 80, Bound::Any).expect("listen");
+    a.connect(
+        0,
+        Ends {
+            network: Network::V4 {
+                source: A_IP,
+                destination: B_IP,
+            },
+            local_port: 19019,
+            remote_port: 80,
+        },
+        100,
+    )
+    .expect("connect");
+    a.rows[0].set_timestamps(true);
+    b.rows[0].set_timestamps(true);
+    settle(&mut a, &mut b, 100);
+    assert_eq!(a.rows[0].state, State::Established);
+    assert_eq!(a.rows[0].recv_cold.ts_recent_at, 100);
+
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let old_ts = a.rows[0].ts_recent.wrapping_sub(5);
+    let out = Outgoing {
+        source_port: 80,
+        destination_port: 19019,
+        sequence: wire(a.rows[0].recv.next),
+        acknowledgment: wire(a.rows[0].send.una),
+        flags: ACK,
+        window: 4096,
+        urgent: 0,
+        options: Summary {
+            timestamps: Some(Timestamps {
+                value: old_ts,
+                echo: 100,
+            }),
+            ..Summary::absent()
+        },
+    };
+    let hlen = segment::header_len(&peer_net, &out, 0, 4).expect("header fits");
+    let mut pkt = vec![0u8; hlen + 4];
+    pkt[hlen..].copy_from_slice(b"data");
+    assert!(segment::write(&peer_net, &out, &[], hlen, &mut pkt));
+
+    // Within 24 days: PAWS rejects old TSval, data not buffered.
+    let _ = a.take(&peer_net, &pkt, Syns::Taken, 100 + 1_000);
+    assert_eq!(a.rows[0].recv.buffer.len, 0, "PAWS must reject within 24d");
+
+    // Past 24 days: PAWS invalidates TS.Recent, segment accepted and ts_recent updated.
+    let after_24d = 100 + 2_073_600_000 + 1;
+    let _ = a.take(&peer_net, &pkt, Syns::Taken, after_24d);
+    assert_eq!(
+        a.rows[0].recv.buffer.len, 4,
+        "Bug #13: segment past 24d idle must bypass PAWS"
+    );
+    assert_eq!(a.rows[0].ts_recent, old_ts);
+    assert_eq!(a.rows[0].recv_cold.ts_recent_at, after_24d);
+}
+
+/// `#197` Bug #14 & #15 + `#199` Bug #16:
+/// - Rule R3 updates `ts_recent` on in-window non-RST segment even before SYN/ACK checks;
+/// - CWR on a bad-ACK segment must NOT clear `ecn.ece_owed`;
+/// - Check 5 bad-ACK must owe an unthrottled ACK even when challenge-ACK limit is 0.
+#[test]
+fn reg_arrive_open_ts_rule_r3_cwr_bad_ack_and_unthrottled_check5() {
+    let mut a = make_host(1, RESETS, 76);
+    let mut b = make_host(1, RESETS, 77);
+    b.listen(0, 80, Bound::Any).expect("listen");
+    a.connect(
+        0,
+        Ends {
+            network: Network::V4 {
+                source: A_IP,
+                destination: B_IP,
+            },
+            local_port: 19020,
+            remote_port: 80,
+        },
+        100,
+    )
+    .expect("connect");
+    a.rows[0].set_timestamps(true);
+    b.rows[0].set_timestamps(true);
+    a.rows[0].set_ecn(true);
+    b.rows[0].set_ecn(true);
+    settle(&mut a, &mut b, 100);
+    assert_eq!(a.rows[0].state, State::Established);
+
+    a.rows[0].ecn.ece_owed = true;
+    a.rows[0].set_challenge_ack_limit(0);
+
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let new_ts = a.rows[0].ts_recent.wrapping_add(77);
+    // Bad ACK (past SND.MAX) carrying CWR=1 and a newer TSval at SEG.SEQ <= Last.ACK.sent.
+    let out = Outgoing {
+        source_port: 80,
+        destination_port: 19020,
+        sequence: wire(a.rows[0].recv.next),
+        acknowledgment: wire(a.rows[0].send.max + 500),
+        flags: ACK | 0x80, // ACK | CWR
+        window: 4096,
+        urgent: 0,
+        options: Summary {
+            timestamps: Some(Timestamps {
+                value: new_ts,
+                echo: 100,
+            }),
+            ..Summary::absent()
+        },
+    };
+    let hlen = segment::header_len(&peer_net, &out, 0, 0).expect("header fits");
+    let mut pkt = vec![0u8; hlen];
+    assert!(segment::write(&peer_net, &out, &[], hlen, &mut pkt));
+
+    let _ = a.take(&peer_net, &pkt, Syns::Taken, 200);
+    assert_eq!(
+        a.rows[0].ts_recent, new_ts,
+        "Bug #14: Rule R3 must record TSval even when check 5 drops bad ACK"
+    );
+    assert!(
+        a.rows[0].ecn.ece_owed,
+        "Bug #15: CWR on a dropped bad-ACK must NOT clear ece_owed"
+    );
+    assert!(
+        a.rows[0].ack_owed && a.rows[0].owes,
+        "Bug #16: check 5 bad-ACK must owe an unthrottled ACK even with challenge limit 0"
+    );
+}
+
+/// `#201` Bug #17: when an arriving SYN hits an expired TCB (e.g. 2MSL TIME-WAIT)
+/// and another slot is LISTENing on that port, `take_general` must re-dispatch to
+/// the LISTEN slot instead of answering with a CLOSED-port RST.
+#[test]
+fn reg_expired_tcb_redispatches_to_listen_slot() {
+    let mut a = make_host(2, RESETS, 78);
+    let mut b = make_host(1, RESETS, 79);
+    // Establish on slot 0 (server A on port 80, client B on port 19021),
+    // then put A's slot 0 in TIME-WAIT at t=200.
+    a.listen(0, 80, Bound::Any).expect("listen");
+    b.connect(
+        0,
+        Ends {
+            network: Network::V4 {
+                source: B_IP,
+                destination: A_IP,
+            },
+            local_port: 19021,
+            remote_port: 80,
+        },
+        100,
+    )
+    .expect("connect");
+    settle(&mut a, &mut b, 100);
+    assert_eq!(a.rows[0].state, State::Established);
+    a.rows[0].enter_time_wait(200);
+    // Slot 1 is a listener on port 80.
+    a.rows[1]
+        .open_passive(80, Bound::Any)
+        .expect("open_passive");
+
+    // After 2MSL expires, a fresh SYN from the same peer 4-tuple arrives.
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let syn = build_seg(&peer_net, 19021, 80, 9999, 0, SYN, 4096, &[]);
+    let after_2msl = 200 + 2 * MSL_MS + 10;
+    let _ = a.take(&peer_net, &syn, Syns::Taken, after_2msl);
+
+    assert_eq!(a.rows[0].state, State::Closed, "slot 0 expired to Closed");
+    assert_eq!(
+        a.rows[1].state,
+        State::SynReceived,
+        "Bug #17: SYN must re-dispatch to Listen slot 1 instead of sending RST"
+    );
+    assert_eq!(a.owed_len, 0, "Bug #17: must not queue a CLOSED-port RST");
+}

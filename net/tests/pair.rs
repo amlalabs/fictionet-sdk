@@ -408,3 +408,273 @@ fn icmp_errors_reach_the_tcp_connection_they_quote() {
         None
     );
 }
+
+#[test]
+fn virtual_device_unpadded_short_frames_accepted_and_runts_rejected() {
+    let mut w = World::new(Medium::Ethernet);
+    w.now += 1;
+    let ts = Instant::from_millis(w.now);
+
+    // 1. Complete 42-byte unpadded ARP request (as emitted by Linux virtio-net
+    //    and smoltcp): must be accepted and answered with a 60-byte ARP reply.
+    let peer_mac = [0x02, 0x00, 0x00, 0x00, 0x00, 0x99];
+    let peer_ip = [10, 0, 0, 99];
+    let my_ip = [10, 0, 0, 1];
+    let mut arp42 = Vec::with_capacity(42);
+    arp42.extend_from_slice(&[0xff; 6]);
+    arp42.extend_from_slice(&peer_mac);
+    arp42.extend_from_slice(&0x0806u16.to_be_bytes());
+    arp42.extend_from_slice(&1u16.to_be_bytes()); // Ethernet
+    arp42.extend_from_slice(&0x0800u16.to_be_bytes()); // IPv4
+    arp42.push(6);
+    arp42.push(4);
+    arp42.extend_from_slice(&1u16.to_be_bytes()); // Request
+    arp42.extend_from_slice(&peer_mac);
+    arp42.extend_from_slice(&peer_ip);
+    arp42.extend_from_slice(&[0; 6]);
+    arp42.extend_from_slice(&my_ip);
+    assert_eq!(arp42.len(), 42);
+
+    // 2. Truncated 41-byte ARP request: must be rejected (no reply).
+    w.da.rx.borrow_mut().push_back(arp42[..41].to_vec());
+    w.a.poll(ts, &mut w.da, &mut w.sa);
+    assert!(
+        w.db.rx.borrow_mut().drain(..).next().is_none(),
+        "truncated 41-byte ARP must be rejected"
+    );
+
+    // Now deliver the complete 42-byte ARP request.
+    w.da.rx.borrow_mut().push_back(arp42);
+    w.a.poll(ts, &mut w.da, &mut w.sa);
+    let reply =
+        w.db.rx
+            .borrow_mut()
+            .pop_front()
+            .expect("complete 42-byte ARP request must be answered");
+    assert_eq!(reply.len(), 60, "our own ARP reply is padded to 60 octets");
+    assert_eq!(&reply[0..6], &peer_mac);
+    assert_eq!(u16::from_be_bytes([reply[12], reply[13]]), 0x0806);
+    assert_eq!(u16::from_be_bytes([reply[20], reply[21]]), 2);
+
+    // 3. Complete 46-byte unpadded IPv4 UDP frame delivered through
+    //    poll_ingress_single (the deliver_frame path): accepted; a truncated
+    //    45-byte version claiming total_len=32: rejected.
+    let payload = b"hi!!";
+    let mut udp = vec![0x13, 0x89, 0x13, 0x88]; // 5001 -> 5000
+    udp.extend_from_slice(&((8 + payload.len()) as u16).to_be_bytes());
+    udp.extend_from_slice(&[0, 0]);
+    udp.extend_from_slice(payload);
+    let ulen = (udp.len() as u16).to_be_bytes();
+    let pseudo = [&[10, 0, 0, 2][..], &my_ip[..], &[0, 17], &ulen[..]].concat();
+    let sum = ones(&[&pseudo, &udp]);
+    udp[6..8].copy_from_slice(&sum.to_be_bytes());
+    let mut eth46 = Vec::with_capacity(46);
+    eth46.extend_from_slice(&[0x02, 0x00, 0x00, 0x00, 0x00, 0x01]);
+    eth46.extend_from_slice(&[0x02, 0x00, 0x00, 0x00, 0x00, 0x02]);
+    eth46.extend_from_slice(&0x0800u16.to_be_bytes());
+    eth46.extend_from_slice(&ipv4(17, 1, 0, [10, 0, 0, 2], my_ip, 20 + udp.len()));
+    eth46.extend_from_slice(&udp);
+    assert_eq!(eth46.len(), 46);
+
+    w.da.rx.borrow_mut().push_back(eth46[..45].to_vec());
+    w.a.poll_ingress_single(ts, &mut w.da, &mut w.sa);
+    assert!(
+        w.sa.get_mut::<udp::Socket<'_>>(w.ua).recv().is_err(),
+        "truncated 45-byte IPv4 frame must not be padded or delivered"
+    );
+
+    w.da.rx.borrow_mut().push_back(eth46);
+    w.a.poll_ingress_single(ts, &mut w.da, &mut w.sa);
+    let (got, _) =
+        w.sa.get_mut::<udp::Socket<'_>>(w.ua)
+            .recv()
+            .expect("complete 46-byte unpadded IPv4 UDP frame must be delivered");
+    assert_eq!(got, payload);
+
+    // 4. Blind-pad forgery check: configure 10.0.0.0/23 (valid host address in
+    //    a /23), receive a 41-byte ARP request truncated from target 10.0.0.1
+    //    (missing final octet). Blind zero-padding would synthesize 10.0.0.0
+    //    and emit a forged ARP reply; strict length validation must drop it.
+    w.a.update_ip_addrs(|addrs| {
+        addrs.clear();
+        addrs
+            .push(IpCidr::new(IpAddress::v4(10, 0, 0, 0), 23))
+            .unwrap();
+    });
+    let mut arp41_for_10_0_0_1 = Vec::with_capacity(42);
+    arp41_for_10_0_0_1.extend_from_slice(&[0xff; 6]);
+    arp41_for_10_0_0_1.extend_from_slice(&peer_mac);
+    arp41_for_10_0_0_1.extend_from_slice(&0x0806u16.to_be_bytes());
+    arp41_for_10_0_0_1.extend_from_slice(&1u16.to_be_bytes());
+    arp41_for_10_0_0_1.extend_from_slice(&0x0800u16.to_be_bytes());
+    arp41_for_10_0_0_1.push(6);
+    arp41_for_10_0_0_1.push(4);
+    arp41_for_10_0_0_1.extend_from_slice(&1u16.to_be_bytes());
+    arp41_for_10_0_0_1.extend_from_slice(&peer_mac);
+    arp41_for_10_0_0_1.extend_from_slice(&peer_ip);
+    arp41_for_10_0_0_1.extend_from_slice(&[0; 6]);
+    arp41_for_10_0_0_1.extend_from_slice(&[10, 0, 0]); // truncated 41st byte!
+    assert_eq!(arp41_for_10_0_0_1.len(), 41);
+    w.da.rx.borrow_mut().push_back(arp41_for_10_0_0_1);
+    w.a.poll(ts, &mut w.da, &mut w.sa);
+    assert!(
+        w.db.rx.borrow_mut().drain(..).next().is_none(),
+        "41-byte truncated ARP must NOT be zero-padded into a forged match for 10.0.0.0/23"
+    );
+
+    // Restore 10.0.0.1/24 for remaining checks.
+    w.a.update_ip_addrs(|addrs| {
+        addrs.clear();
+        addrs
+            .push(IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24))
+            .unwrap();
+    });
+
+    // 5. 802.1Q VLAN-tagged 46-byte ARP accepted; 45-byte truncated rejected.
+    let mut vlan_arp46 = Vec::with_capacity(46);
+    vlan_arp46.extend_from_slice(&[0xff; 6]);
+    vlan_arp46.extend_from_slice(&peer_mac);
+    vlan_arp46.extend_from_slice(&0x8100u16.to_be_bytes());
+    vlan_arp46.extend_from_slice(&0x0001u16.to_be_bytes()); // VID = 1
+    vlan_arp46.extend_from_slice(&0x0806u16.to_be_bytes());
+    vlan_arp46.extend_from_slice(&1u16.to_be_bytes());
+    vlan_arp46.extend_from_slice(&0x0800u16.to_be_bytes());
+    vlan_arp46.push(6);
+    vlan_arp46.push(4);
+    vlan_arp46.extend_from_slice(&1u16.to_be_bytes());
+    vlan_arp46.extend_from_slice(&peer_mac);
+    vlan_arp46.extend_from_slice(&peer_ip);
+    vlan_arp46.extend_from_slice(&[0; 6]);
+    vlan_arp46.extend_from_slice(&my_ip);
+    assert_eq!(vlan_arp46.len(), 46);
+    w.da.rx.borrow_mut().push_back(vlan_arp46[..45].to_vec());
+    w.a.poll(ts, &mut w.da, &mut w.sa);
+    assert!(
+        w.db.rx.borrow_mut().drain(..).next().is_none(),
+        "truncated 45-byte 802.1Q ARP must be rejected"
+    );
+    w.da.rx.borrow_mut().push_back(vlan_arp46);
+    w.a.poll(ts, &mut w.da, &mut w.sa);
+    assert!(
+        w.db.rx.borrow_mut().pop_front().is_some(),
+        "complete 46-byte 802.1Q ARP must be answered"
+    );
+
+    // 6. IPv6 short-frame guard (RFC 8200 §4.7 / RFC 2675):
+    //    - 54B IPv6 with NextHeader=59 (NoNextHeader), payload=0: valid complete frame
+    //    - 56B IPv6 with NextHeader=0 (Hop-by-Hop), payload=0: truncated Jumbogram -> rejected
+    //    - 59B IPv6 with NextHeader=58 (ICMPv6), payload=8: truncated -> rejected
+    w.a.update_ip_addrs(|addrs| {
+        addrs
+            .push(IpCidr::new(IpAddress::v6(0xfe80, 0, 0, 0, 0, 0, 0, 1), 64))
+            .unwrap();
+    });
+    w.a.poll(Instant::from_millis(w.now), &mut w.da, &mut w.sa);
+    w.a.poll(Instant::from_millis(w.now + 1000), &mut w.da, &mut w.sa);
+    w.db.rx.borrow_mut().clear();
+    let t6 = Instant::from_millis(w.now + 1100);
+    let make_v6 = |next_hdr: u8, payload_len: u16, extra: &[u8]| {
+        let mut f = Vec::new();
+        f.extend_from_slice(&[0x02, 0x00, 0x00, 0x00, 0x00, 0x01]);
+        f.extend_from_slice(&[0x02, 0x00, 0x00, 0x00, 0x00, 0x02]);
+        f.extend_from_slice(&0x86ddu16.to_be_bytes());
+        f.extend_from_slice(&[0x60, 0, 0, 0]);
+        f.extend_from_slice(&payload_len.to_be_bytes());
+        f.push(next_hdr);
+        f.push(64);
+        f.extend_from_slice(&0xfe80_0000_0000_0000_0000_0000_0000_0002u128.to_be_bytes());
+        f.extend_from_slice(&0xfe80_0000_0000_0000_0000_0000_0000_0001u128.to_be_bytes());
+        f.extend_from_slice(extra);
+        f
+    };
+    // 56B Hop-by-Hop with payload=0 and truncated 2-byte ext header (if padded
+    // with 4 zeros, Hop-by-Hop option type=0 pad1 + next=0 would be parsed!).
+    // Use invalid unrecognized option (0xc0 = discard + send ICMPv6 Param Problem)
+    // in bytes [0..2]: if blindly padded to 60B, IPv6 would process the ext header
+    // and emit an ICMPv6 Parameter Problem; rejected frame emits nothing.
+    let v6_trunc_hbh = make_v6(0, 0, &[59, 0]);
+    assert_eq!(v6_trunc_hbh.len(), 56);
+    w.da.rx.borrow_mut().push_back(v6_trunc_hbh);
+    w.a.poll(t6, &mut w.da, &mut w.sa);
+    assert!(
+        w.db.rx.borrow_mut().drain(..).next().is_none(),
+        "56B truncated IPv6 Hop-by-Hop payload=0 must not be padded"
+    );
+    // 59B truncated ICMPv6 Echo Request (payload=8, only 5 bytes present).
+    let v6_trunc_icmp = make_v6(58, 8, &[128, 0, 0, 0, 0]);
+    assert_eq!(v6_trunc_icmp.len(), 59);
+    w.da.rx.borrow_mut().push_back(v6_trunc_icmp);
+    w.a.poll(t6, &mut w.da, &mut w.sa);
+    assert!(
+        w.db.rx.borrow_mut().drain(..).next().is_none(),
+        "59B truncated ICMPv6 (payload=8) must not be padded"
+    );
+    // 54B valid IPv6 NoNextHeader (59), payload=0: accepted cleanly without error.
+    let v6_no_next = make_v6(59, 0, &[]);
+    assert_eq!(v6_no_next.len(), 54);
+    w.da.rx.borrow_mut().push_back(v6_no_next);
+    let res = w.a.poll_ingress_single(t6, &mut w.da, &mut w.sa);
+    assert_eq!(
+        res,
+        fictionet_net::iface::PollIngressSingleResult::PacketProcessed
+    );
+
+    // 7. Oversized 1997-byte unicast IPv4 frame must be rejected on
+    //    deliver_frame_eth (matching ethernet::decode's 1996-byte envelope max).
+    let mut eth1997 = Vec::with_capacity(1997);
+    eth1997.extend_from_slice(&[0x02, 0x00, 0x00, 0x00, 0x00, 0x01]);
+    eth1997.extend_from_slice(&[0x02, 0x00, 0x00, 0x00, 0x00, 0x02]);
+    eth1997.extend_from_slice(&0x0800u16.to_be_bytes());
+    eth1997.extend_from_slice(&ipv4(17, 2, 0, [10, 0, 0, 2], my_ip, 20 + udp.len()));
+    eth1997.extend_from_slice(&udp);
+    eth1997.resize(1997, 0);
+    assert_eq!(eth1997.len(), 1997);
+    w.da.rx.borrow_mut().push_back(eth1997);
+    w.a.poll(t6, &mut w.da, &mut w.sa);
+    assert!(
+        w.sa.get_mut::<udp::Socket<'_>>(w.ua).recv().is_err(),
+        "1997-byte unicast IPv4 frame past ethernet::decode's 1996-byte envelope must be rejected"
+    );
+}
+
+#[test]
+fn arp_retry_due_drains_without_busy_poll() {
+    let mut w = World::new(Medium::Ethernet);
+    w.now += 1;
+    let t0 = Instant::from_millis(w.now);
+    w.sa.get_mut::<udp::Socket<'_>>(w.ua)
+        .send_slice(b"probe", (IpAddress::v4(10, 0, 0, 99), 5001))
+        .unwrap();
+    w.a.poll(t0, &mut w.da, &mut w.sa);
+    let first =
+        w.db.rx
+            .borrow_mut()
+            .pop_front()
+            .expect("initial ARP request");
+    assert_eq!(u16::from_be_bytes([first[12], first[13]]), 0x0806);
+
+    // Queue another send within the 1 s ARP rate limit so arp_due is armed.
+    let t1 = Instant::from_millis(w.now + 500);
+    w.sa.get_mut::<udp::Socket<'_>>(w.ua)
+        .send_slice(b"again", (IpAddress::v4(10, 0, 0, 99), 5001))
+        .unwrap();
+    w.a.poll(t1, &mut w.da, &mut w.sa);
+    let wake =
+        w.a.poll_at(t1, &w.sa)
+            .expect("arp_due must schedule retry at t0 + 1000 ms");
+    assert_eq!(wake, Instant::from_millis(w.now + 1000));
+
+    // At arp_due, polling must emit the spaced ARP retry and advance poll_at.
+    w.a.poll(wake, &mut w.da, &mut w.sa);
+    let second =
+        w.db.rx
+            .borrow_mut()
+            .pop_front()
+            .expect("ARP retry at arp_due");
+    assert_eq!(u16::from_be_bytes([second[12], second[13]]), 0x0806);
+    let after = w.a.poll_at(wake, &w.sa);
+    assert!(
+        after.is_none_or(|t| t > wake),
+        "poll_at must not busy-poll after arp_due drains (got {after:?})"
+    );
+}

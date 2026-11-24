@@ -42,7 +42,7 @@ open TcpLayerAcceptable (ok_of_spec)
 -- turn, built segment or choice changed: `finp` for `h : ok r = ok (_, s')`,
 -- `finq` for `h : ok r = ok (s', _)`, `fins` for `h : ok r = ok s'`.
 set_option hygiene false in
-macro "finp" : tactic => `(tactic| (have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact hq))
+macro "finp" : tactic => `(tactic| (rw [← (Prod.mk.inj (ok_inj h)).2]; exact hq))
 set_option hygiene false in
 macro "finq" : tactic => `(tactic| (have e := (Prod.mk.inj (ok_inj h)).1; subst e; exact hq))
 set_option hygiene false in
@@ -466,6 +466,15 @@ theorem ite_ok {α : Type} {P : Prop} {p : Prop} [Decidable p] {a b : Result α}
   · exact ha h
   · exact hb h
 
+theorem tick_row_for_take_queue (s : Tcp M Bf Rn Rw Ow) (at' : Usize) (now : U64) b s'
+    (hq : HostOk lw s) (h : Tcp.tick_row_for_take mem s at' now = ok (b, s')) : HostOk lw s' := by
+  unfold Tcp.tick_row_for_take at h
+  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+  simp only [uncurry] at h
+  obtain ⟨⟨_, _, _⟩, _, h⟩ := bind_ok_inv h
+  simp only [uncurry] at h
+  apply ite_ok h <;> (intro h; rw [← (Prod.mk.inj (ok_inj h)).2]; exact hq)
+
 theorem take_general_queue (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (syns : Syns) (ce : Bool) (now : U64) a s'
     (hq : HostOk lw s) (h : Tcp.take_general mem s n bytes syns ce now = ok (a, s')) : HostOk lw s' := by
@@ -491,8 +500,7 @@ theorem take_general_queue (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segm
           obtain ⟨_, _, h⟩ := bind_ok_inv h
           obtain ⟨_, _, h⟩ := bind_ok_inv h
           obtain ⟨s1, h1, h⟩ := bind_ok_inv h
-          have e := (Prod.mk.inj (ok_inj h)).2
-          subst e
+          rw [← (Prod.mk.inj (ok_inj h)).2]
           exact owe_queue lw _ s1 _ _ h1 hq
       | some at' =>
         obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -501,6 +509,85 @@ theorem take_general_queue (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segm
           obtain ⟨_, _, h⟩ := bind_ok_inv h
           apply ite_ok h
           · intro h; finp
+          · intro h
+            obtain ⟨⟨b_exp, s1⟩, htick, h⟩ := bind_ok_inv h
+            simp only [uncurry] at h
+            have hq1 := tick_row_for_take_queue lw _ at' _ _ s1 hq htick
+            apply ite_ok h
+            · intro h
+              obtain ⟨o1, _, h⟩ := bind_ok_inv h
+              cases o1 with
+              | none =>
+                obtain ⟨_, _, h⟩ := bind_ok_inv h
+                obtain ⟨_, _, h⟩ := bind_ok_inv h
+                obtain ⟨s2, h2, h⟩ := bind_ok_inv h
+                rw [← (Prod.mk.inj (ok_inj h)).2]
+                exact owe_queue lw _ s2 _ _ h2 hq1
+              | some _ =>
+                obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+                simp only [uncurry] at h
+                obtain ⟨⟨_, _, _, _, _⟩, _, h⟩ := bind_ok_inv h
+                simp only [uncurry] at h
+                obtain ⟨_, _, h⟩ := bind_ok_inv h
+                obtain ⟨b2, _, h⟩ := bind_ok_inv h
+                cases b2 with
+                | true =>
+                  simp only [↓reduceIte] at h
+                  rw [← (Prod.mk.inj (ok_inj h)).2]; exact hq1
+                | false =>
+                  simp only [Bool.false_eq_true, ↓reduceIte] at h
+                  obtain ⟨_, _, h⟩ := bind_ok_inv h
+                  obtain ⟨s2, h2, h⟩ := bind_ok_inv h
+                  rw [← (Prod.mk.inj (ok_inj h)).2]
+                  exact owe_with_queue lw _ s2 _ _ _ _ h2 hq1
+            · intro h
+              obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+              simp only [uncurry] at h
+              obtain ⟨⟨_, _, _, _, _⟩, _, h⟩ := bind_ok_inv h
+              simp only [uncurry] at h
+              obtain ⟨_, _, h⟩ := bind_ok_inv h
+              obtain ⟨b2, _, h⟩ := bind_ok_inv h
+              cases b2 with
+              | true =>
+                simp only [↓reduceIte] at h
+                rw [← (Prod.mk.inj (ok_inj h)).2]; exact hq1
+              | false =>
+                simp only [Bool.false_eq_true, ↓reduceIte] at h
+                obtain ⟨_, _, h⟩ := bind_ok_inv h
+                obtain ⟨s2, h2, h⟩ := bind_ok_inv h
+                rw [← (Prod.mk.inj (ok_inj h)).2]
+                exact owe_with_queue lw _ s2 _ _ _ _ h2 hq1
+        · intro h
+          obtain ⟨⟨b_exp, s1⟩, htick, h⟩ := bind_ok_inv h
+          simp only [uncurry] at h
+          have hq1 := tick_row_for_take_queue lw _ at' _ _ s1 hq htick
+          apply ite_ok h
+          · intro h
+            obtain ⟨o1, _, h⟩ := bind_ok_inv h
+            cases o1 with
+            | none =>
+              obtain ⟨_, _, h⟩ := bind_ok_inv h
+              obtain ⟨_, _, h⟩ := bind_ok_inv h
+              obtain ⟨s2, h2, h⟩ := bind_ok_inv h
+              rw [← (Prod.mk.inj (ok_inj h)).2]
+              exact owe_queue lw _ s2 _ _ h2 hq1
+            | some _ =>
+              obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+              simp only [uncurry] at h
+              obtain ⟨⟨_, _, _, _, _⟩, _, h⟩ := bind_ok_inv h
+              simp only [uncurry] at h
+              obtain ⟨_, _, h⟩ := bind_ok_inv h
+              obtain ⟨b2, _, h⟩ := bind_ok_inv h
+              cases b2 with
+              | true =>
+                simp only [↓reduceIte] at h
+                rw [← (Prod.mk.inj (ok_inj h)).2]; exact hq1
+              | false =>
+                simp only [Bool.false_eq_true, ↓reduceIte] at h
+                obtain ⟨_, _, h⟩ := bind_ok_inv h
+                obtain ⟨s2, h2, h⟩ := bind_ok_inv h
+                rw [← (Prod.mk.inj (ok_inj h)).2]
+                exact owe_with_queue lw _ s2 _ _ _ _ h2 hq1
           · intro h
             obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
             simp only [uncurry] at h
@@ -511,32 +598,13 @@ theorem take_general_queue (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segm
             cases b2 with
             | true =>
               simp only [↓reduceIte] at h
-              finp
+              rw [← (Prod.mk.inj (ok_inj h)).2]; exact hq1
             | false =>
               simp only [Bool.false_eq_true, ↓reduceIte] at h
               obtain ⟨_, _, h⟩ := bind_ok_inv h
-              obtain ⟨s1, h1, h⟩ := bind_ok_inv h
-              have e := (Prod.mk.inj (ok_inj h)).2
-              subst e
-              exact owe_with_queue lw _ s1 _ _ _ _ h1 hq
-        · intro h
-          obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-          simp only [uncurry] at h
-          obtain ⟨⟨_, _, _, _, _⟩, _, h⟩ := bind_ok_inv h
-          simp only [uncurry] at h
-          obtain ⟨_, _, h⟩ := bind_ok_inv h
-          obtain ⟨b2, _, h⟩ := bind_ok_inv h
-          cases b2 with
-          | true =>
-            simp only [↓reduceIte] at h
-            finp
-          | false =>
-            simp only [Bool.false_eq_true, ↓reduceIte] at h
-            obtain ⟨_, _, h⟩ := bind_ok_inv h
-            obtain ⟨s1, h1, h⟩ := bind_ok_inv h
-            have e := (Prod.mk.inj (ok_inj h)).2
-            subst e
-            exact owe_with_queue lw _ s1 _ _ _ _ h1 hq
+              obtain ⟨s2, h2, h⟩ := bind_ok_inv h
+              rw [← (Prod.mk.inj (ok_inj h)).2]
+              exact owe_with_queue lw _ s2 _ _ _ _ h2 hq1
 
 theorem take_queue (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (syns : Syns) (now : U64) a s'
