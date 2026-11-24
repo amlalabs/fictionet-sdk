@@ -445,6 +445,7 @@ theorem tcpTopRel_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
           exact ⟨n, hcnt.trans h1, h2⟩
         gen_mono := fun i r g hs => hrows.gen_mono i r g ((hslot_iff i r).mp hs)
         cold_mask_sound := fun i r hs => hrows.cold_mask_sound i r ((hslot_iff i r).mp hs)
+        live_no_reset := fun i r hs => hrows.live_no_reset i r ((hslot_iff i r).mp hs)
         reopen_no_syn_data := hrows.reopen_no_syn_data
         all_syns_ws := hrows.all_syns_ws
         slot_wf := fun i r hs => hrows.slot_wf i r ((hslot_iff i r).mp hs)
