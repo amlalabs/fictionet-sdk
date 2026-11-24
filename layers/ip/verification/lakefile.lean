@@ -40,6 +40,7 @@ package layerIp where
 @[default_target] lean_lib IpLayerV4Arrive
 @[default_target] lean_lib IpLayerV4
 @[default_target] lean_lib IpLayerV6Base
+@[default_target] lean_lib IpLayerFrontFitting
 @[default_target] lean_lib IpLayerV6Field
 @[default_target] lean_lib IpLayerV6Send
 @[default_target] lean_lib IpLayerV6TooBig
