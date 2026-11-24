@@ -37,12 +37,8 @@ structure Config (P : Std.Usize) (X : Std.Usize) where
   source_count : Std.Usize
   excluded : Array Std.U16 X
   excluded_count : Std.Usize
-  listeners : Array Endpoint P
-  listener_count : Std.Usize
   unicast : Array Address P
   unicast_count : Std.Usize
-  server_hold_ms : Std.U64
-  held_max : Std.U32
 
 /-- [fictionet_engine_dns::{impl core::clone::Clone for fictionet_engine_dns::Config<P, X>}::clone]:
     Source: 'engines/dns/src/lib.rs'
