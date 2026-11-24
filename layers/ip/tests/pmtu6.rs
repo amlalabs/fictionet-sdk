@@ -1,11 +1,12 @@
 //! IPv6 Path MTU Discovery (RFC 8201): a path starts at the link's MTU, a
 //! Packet Too Big lowers it for its path and never raises it, one below
 //! 1280 octets is discarded, echo replies follow the path's PMTU, and an
-//! owed reply that outgrew its path is dropped.
+//! owed reply that outgrew its path is dropped. A Packet Too Big that came
+//! in fragments lowers its path whether or not a transport takes it.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::Address;
-use fictionet_core::layer::{Arrival, Layer, Sending, Takes};
+use fictionet_core::layer::{Arrival, Holds, Layer, Sending, Takes};
 use fictionet_interface_datagrams::IpSend;
 use fictionet_interface_packets::{IpInput, ToIp};
 use fictionet_layer_ip::{
@@ -253,4 +254,63 @@ fn an_arrival_left_for_a_full_queue_first_drops_what_outgrew_its_path() {
         ip.prepare(50).expect("the 1200-octet echo's reply").len,
         1248
     );
+}
+
+/// `p`, an IPv6 packet with no extension header, sent as two fragments
+/// (RFC 8200 4.5): the first 1000 octets of its payload, then the rest.
+fn fragments(p: &[u8]) -> [Vec<u8>; 2] {
+    let piece = |offset: usize, more: bool, data: &[u8]| {
+        let mut f = p[..40].to_vec();
+        f[4..6].copy_from_slice(&((8 + data.len()) as u16).to_be_bytes());
+        f[6] = 44;
+        f.extend_from_slice(&[p[6], 0]);
+        let word = ((offset / 8) as u16) << 3 | u16::from(more);
+        f.extend_from_slice(&word.to_be_bytes());
+        f.extend_from_slice(&9u32.to_be_bytes());
+        f.extend_from_slice(data);
+        f
+    };
+    [piece(0, true, &p[40..1040]), piece(1000, false, &p[1040..])]
+}
+
+/// A Packet Too Big reporting `mtu` about a UDP packet sent to `PEER6`,
+/// arriving in two fragments at `now`: the layer holds it, reassembled.
+fn hold_too_big(ip: &mut Ip<Heap>, now: u64, mtu: u32) {
+    let [first, last] = fragments(&too_big(PEER6, mtu));
+    for (f, done) in [(first, true), (last, false)] {
+        let a = ip.arrive(
+            now,
+            ToIp::Packet(IpInput::Ipv6 {
+                bytes: &f,
+                multicast: false,
+            }),
+        );
+        if done {
+            assert!(matches!(a, Arrival::Done));
+        } else {
+            assert!(matches!(a, Arrival::Held));
+        }
+    }
+}
+
+#[test]
+fn a_held_packet_too_big_that_is_dropped_lowers_its_path() {
+    let mut ip = build();
+    hold_too_big(&mut ip, 20, 1400);
+    // Let go without being taken: the node still received the message
+    // (RFC 8201 4).
+    ip.release(20, None);
+    assert_eq!(ip.host.payload_max6(PEER6), 1360);
+    assert!(!fits(&ip, PEER6, 1361));
+    assert_eq!(ip.host.pmtu6[pmtu6_slot(PEER6)].too_big_at, 20);
+}
+
+#[test]
+fn a_held_packet_too_big_that_is_taken_lowers_its_path() {
+    let mut ip = build();
+    hold_too_big(&mut ip, 20, 1400);
+    assert!(ip.held().is_some(), "an error for the transport it quotes");
+    ip.release(20, None);
+    assert_eq!(ip.host.payload_max6(PEER6), 1360);
+    assert!(!fits(&ip, PEER6, 1361));
 }

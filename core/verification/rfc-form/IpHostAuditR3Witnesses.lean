@@ -2995,14 +2995,15 @@ theorem r3_m4_negative_outUnsent_bad_hop_rejected :
 /-! ## Held-key binding and upper-release gating on `Ev.releaseHeld` -/
 
 /-- Positive witness (`releaseHeld`): a completing IPv4 fragment may mark its
-key `held := some k`, after which `.releaseHeld k` clears both `reasm` and
-`held` while consuming `FromTransport.releaseHeld` on the upper side. -/
+key `held := some k`, after which `.releaseHeld t k` clears both `reasm` and
+`held` while consuming `FromTransport.releaseHeld` on the upper side (an IPv4
+datagram leaves the paths as they are). -/
 theorem hole_positive_frag4_held_and_releaseHeld :
     Step testCfg testCh q4aInit (.frag4 10 frag4b .unicast)
       { q4abInit with held := some (Host.key4 frag4a) } ∧
     Step testCfg testCh { q4abInit with held := some (Host.key4 frag4a) }
-      (.releaseHeld (Host.key4 frag4a)) initState ∧
-    (whole testCfg testCh).above (.releaseHeld (Host.key4 frag4a)) = [.releaseHeld] := by
+      (.releaseHeld 10 (Host.key4 frag4a)) initState ∧
+    (whole testCfg testCh).above (.releaseHeld 10 (Host.key4 frag4a)) = [.releaseHeld] := by
   have hzero4a : zeroIf4 testCfg frag4a .unicast (piece4 frag4a) =
       some (zero4of testCfg frag4a .unicast) := by
     have hs0 : (piece4 frag4a).start = 0 := by
@@ -3034,18 +3035,19 @@ theorem hole_positive_frag4_held_and_releaseHeld :
   refine ⟨⟨rfl, hwf, hcl, had, hnw, hal, r4ab, Or.inr ⟨r4a, by simp [q4aInit, hkeq],
     by simp [r4ab, r4a, hm, hf, hzero4a]⟩, Or.inr ⟨⟨16, zero4of testCfg frag4a .unicast, hfin⟩,
     by simp [q4abInit, q4aInit, hkeq]⟩⟩,
-    ⟨rfl, r4ab, 16, zero4of testCfg frag4a .unicast, by simp [q4abInit], hfin,
+    ⟨rfl, r4ab, 16, zero4of testCfg frag4a .unicast, initPaths, by simp [q4abInit], hfin,
+      by simp [HeldReleased, Host.key4, q4abInit, initState],
       by simp [q4abInit, initState]⟩, rfl⟩
 
-/-- Negative witness (a) (`releaseHeld` without upper release): `.releaseHeld k`
-is NOT a silent/own event — `whole.above (.releaseHeld k) = [.releaseHeld]`, so
+/-- Negative witness (a) (`releaseHeld` without upper release): `.releaseHeld t k`
+is NOT a silent/own event — `whole.above (.releaseHeld t k) = [.releaseHeld]`, so
 no log with empty upper inputs (`l.flatMap (whole cfg ch).above = []`) can
-contain `.releaseHeld k` (a completed deliverable datagram can never be dropped
+contain `.releaseHeld t k` (a completed deliverable datagram can never be dropped
 silently without an upper `.released` event). -/
 theorem hole_negative_releaseHeld_without_upper_release_rejected
-    (k : Key) (l₁ l₂ : List Ev) :
-    (l₁ ++ [Ev.releaseHeld k] ++ l₂).flatMap (whole testCfg testCh).above ≠ [] ∧
-    ¬ (whole testCfg testCh).Own (Ev.releaseHeld k) := by
+    (t : Nat) (k : Key) (l₁ l₂ : List Ev) :
+    (l₁ ++ [Ev.releaseHeld t k] ++ l₂).flatMap (whole testCfg testCh).above ≠ [] ∧
+    ¬ (whole testCfg testCh).Own (Ev.releaseHeld t k) := by
   refine ⟨?_, ?_⟩
   · simp [whole, Machines.Rfc.ofSteps]
   · intro hown
@@ -3062,8 +3064,8 @@ theorem hole_negative_releaseHeld_wrong_key_rejected :
     let k2 := Host.key4 icmp4Frag0
     let qTwoHeld : State := { initState with reasm := [(k1, r4ab), (k2, rIcmp4ab)], held := some k1 }
     k1 ≠ k2 ∧
-    (¬ ∃ q', Step testCfg testCh qTwoHeld (.releaseHeld k2) q') ∧
-    (¬ ∃ q', Step testCfg testCh q4abInit (.releaseHeld k1) q') := by
+    (¬ ∃ q', Step testCfg testCh qTwoHeld (.releaseHeld 0 k2) q') ∧
+    (¬ ∃ q', Step testCfg testCh q4abInit (.releaseHeld 0 k1) q') := by
   have hne : Host.key4 frag4a ≠ Host.key4 icmp4Frag0 := by
     unfold Host.key4 frag4a frag4aHdr icmp4Frag0 icmp4Frag0Hdr udp16Payload icmp4EchoReqMsg
     decide +kernel
