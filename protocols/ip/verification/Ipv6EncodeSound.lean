@@ -1,4 +1,5 @@
 import Ipv6EncodeFacts
+import Ipv6EncodeFacts2
 import Ipv6Write
 
 /-! # Every packet `ipv6::valid` takes is an RFC 8200 encoding
@@ -17,7 +18,7 @@ set_option autoImplicit false
 
 namespace Ipv6EncodeSound
 
-open Ipv6EncodeDefs Ipv6EncodeWalk Ipv6EncodeSend Ipv6EncodeFacts
+open Ipv6EncodeDefs Ipv6EncodeWalk Ipv6EncodeSend Ipv6EncodeFacts Ipv6EncodeFacts2
 
 /-! ## What the walk of `ipv6::headers_valid` carries -/
 
@@ -261,5 +262,334 @@ theorem jumbo_field_hbh (b : Bytes) (nh' : U8) (sp : fictionet_codec.parse.Span)
     simp only [slice, List.drop_drop]
     congr 1; omega
   rw [this, lc]
+
+/-! ## Every sendable packet is an encoding -/
+
+theorem chainOctets_pos (hs : List (ip.Extension × Bytes)) (hshape : ∀ x ∈ hs, Shaped x.1 x.2)
+    (hne : hs ≠ []) : 8 ≤ (chainOctets hs).length := by
+  match hs, hne with
+  | (h, d) :: rest, _ =>
+    have hsh := hshape (h, d) (by simp)
+    simp only [chainOctets, List.length_append]
+    cases h with
+    | HopByHop _ _ => simp only [Shaped] at hsh; simp [headerOctets]; omega
+    | DestinationOptions _ _ => simp only [Shaped] at hsh; simp [headerOctets]; omega
+    | Routing _ _ _ _ => simp only [Shaped] at hsh; simp [headerOctets]; omega
+    | Fragment _ _ _ _ => simp [headerOctets, FictionetSpec.Ip.Host.Witness.natBytes_length]
+    | Authentication _ _ _ _ => simp [Shaped] at hsh
+
+theorem tailAt_offset (nh pos : Nat) (fd : Bool) : (tailAt nh pos fd).offset = pos := by
+  unfold tailAt
+  split
+  · rfl
+  split
+  · rfl
+  split <;> rfl
+
+/-- The Hop-by-Hop Options area of a packet whose chain starts with Hop-by-Hop
+Options with data `d`. -/
+theorem hbh_area (b : Bytes) (nh' : U8) (sp : fictionet_codec.parse.Span) (d r : Bytes)
+    (hdrop : b.drop 40 = headerOctets (.HopByHop nh' sp) d ++ r) (hsh : Shaped (.HopByHop nh' sp) d)
+    (h40 : 40 ≤ b.length) :
+    48 + 8 * byteAt b 41 ≤ b.length ∧ slice b 42 (6 + 8 * byteAt b 41) = d ∧
+      8 + 8 * byteAt b 41 = 2 + d.length := by
+  obtain ⟨h8, hmax⟩ := hsh
+  have hn := nh'.hBounds
+  obtain ⟨l0, l1, lc, ld, lfit⟩ := options_layout nh'.val d r (by scalar_tac) h8 hmax
+  simp only [headerOctets] at hdrop
+  rw [← hdrop] at l1 lc lfit
+  have hb41 : byteAt b 41 = byteAt (b.drop 40) 1 := byteAt_b b 1
+  have hlen : (b.drop 40).length = b.length - 40 := by simp
+  refine ⟨by rw [hb41]; omega, ?_, by rw [hb41]; exact l1⟩
+  rw [hb41]
+  have : slice b 42 (6 + 8 * byteAt (b.drop 40) 1) =
+      slice (b.drop 40) 2 (8 + 8 * byteAt (b.drop 40) 1 - 2) := by
+    simp only [slice, List.drop_drop]
+    congr 1; omega
+  rw [this, lc]
+
+/-- **Every packet `ipv6::valid` takes is an encoding.** -/
+theorem encodes_of_sendable (cfg : Ipv6Config) (b : Bytes) (payload nh : Nat)
+    (hs : List (ip.Extension × Bytes)) (body : Bytes)
+    (hpay : payload = (chainOctets hs).length + body.length)
+    (hlen : b.length = 40 + payload)
+    (hdrop : b.drop 40 = chainOctets hs ++ body)
+    (hver : v6Version b = 6) (hfield : v6PayloadLength b = if 65535 < payload then 0 else payload)
+    (hnh : v6NextHeader b = nh)
+    (hlink : Linked nh hs) (hshape : ∀ x ∈ hs, Shaped x.1 x.2)
+    (hsend : Sendable cfg (if 65535 < payload then 0 else payload) payload nh hs body) :
+    ∃ q, ipv6Meaning cfg b = some q ∧
+      q.exts = entries cfg (if 65535 < payload then 0 else payload) 40 hs ∧ q.body = body ∧
+      Ipv6Encodes cfg q b := by
+  generalize hfdef : (if 65535 < payload then 0 else payload) = field at hfield hsend ⊢
+  obtain ⟨s, hseen, htail, hjumbo⟩ := hsend
+  obtain ⟨hok, hsoft⟩ := chainOk_of_seen cfg field payload body hs 40 nh true seen0 s hlink hshape
+    hseen rfl htail
+  have hwalk := walk_chain cfg payload field body
+    (tailAt (after nh hs) (40 + (chainOctets hs).length) s.fragment_data) hs 40 nh 6 true hok
+  obtain ⟨⟨fj, fr, ff⟩, fd⟩ := hdrs_flags cfg field payload body hs 40 true seen0 s hseen
+  have h40 : 40 ≤ b.length := by omega
+  -- an empty chain ends at once, and is no Hop-by-Hop header
+  have hempty : hs = [] → nh ≠ 0 := by
+    intro he
+    subst he
+    simp only [hdrsSeen, Option.some.injEq] at hseen
+    subst hseen
+    exact (htail rfl).1
+  -- the first header when the packet names Hop-by-Hop Options
+  have hfirst : nh = 0 → ∃ nh' sp d rest, hs = (.HopByHop nh' sp, d) :: rest := by
+    intro h0
+    cases hs with
+    | nil => exact absurd h0 (hempty rfl)
+    | cons x rest =>
+      obtain ⟨h, d⟩ := x
+      have hk := hlink.1
+      cases h with
+      | HopByHop nh' sp => exact ⟨nh', sp, d, rest, rfl⟩
+      | _ => simp [kindOf] at hk; omega
+  -- the packet's length
+  have hpl : v6PacketPayloadLength b = payload := by
+    unfold v6PacketPayloadLength
+    rw [hfield, ← hfdef]
+    by_cases hbig : 65535 < payload
+    · rw [if_t hbig, if_t rfl]
+      obtain ⟨hj, -, -⟩ := hjumbo hbig
+      rcases fj hj with h0 | ⟨nh', sp, d, rest, hhs, -, L, hL, hLv⟩
+      · simp [seen0] at h0
+      · subst hhs
+        have hk : nh = 0 := by have := hlink.1; simp [kindOf] at this; omega
+        obtain ⟨-, -, ⟨-, hstop⟩, -⟩ := hok
+        have hjf := jumbo_field_hbh b nh' sp d (chainOctets rest ++ body)
+          (by rw [hdrop]; simp [chainOctets, List.append_assoc]) (hshape (.HopByHop nh' sp, d) (by simp))
+          (by rw [hnh, hk]) h40
+        have hfind := find_jumbo_walk cfg 40 field 42 d hstop
+        rw [hL] at hfind
+        obtain ⟨x, hfx⟩ : ∃ x, findJumboPayload 42 d = some x := by
+          cases hfj : findJumboPayload 42 d with
+          | none => rw [hfj] at hfind; simp at hfind
+          | some x => exact ⟨x, rfl⟩
+        rw [hfx] at hfind
+        simp only [Option.map_some, Option.some.injEq] at hfind
+        have hx2 : x.2 = payload := by rw [hfind, hLv]
+        have hv : v6ValidJumboField b = some x := by
+          unfold v6ValidJumboField; rw [hjf, hfx]; simp [hx2, hbig]
+        rw [hv]; simp [hx2]
+    · rw [if_f hbig]
+      by_cases hz : payload = 0
+      · rw [if_t hz]
+        have hnone : v6JumboField b = none := by
+          unfold v6JumboField
+          rw [if_f (by omega)]
+        unfold v6ValidJumboField
+        rw [hnone]; simp [hz]
+      · rw [if_f hz]
+  have hpayload : v6Payload b = chainOctets hs ++ body := by
+    unfold v6Payload slice
+    rw [hpl, hdrop]
+    exact List.take_of_length_le (by simp; omega)
+  -- the walk over the packet
+  have hw : ipv6Walk cfg b =
+      { exts := entries cfg field 40 hs
+        soft := softs cfg field body 40 hs
+        result := .ok (tailAt (after nh hs) (40 + (chainOctets hs).length) s.fragment_data) } := by
+    unfold ipv6Walk
+    rw [if_f ?_, hpl, hnh, hpayload, hfield, ← hfdef]
+    · rw [hfdef]; exact hwalk
+    · rintro ⟨h1, h2, h3⟩
+      have hpl0 : v6PacketPayloadLength b = 0 := by
+        unfold v6PacketPayloadLength
+        rw [if_t h1, h3]; rfl
+      rw [hpl] at hpl0
+      have hne : hs ≠ [] := by
+        intro he; exact hempty he (by rw [← hnh]; exact h2)
+      have := chainOctets_pos hs hshape hne
+      omega
+  -- no early Hop-by-Hop error
+  have hearly : v6EarlyHbhError cfg b = none := by
+    unfold v6EarlyHbhError
+    split
+    · rename_i hc
+      obtain ⟨hz, h0, -⟩ := hc
+      obtain ⟨nh', sp, d, rest, hhs⟩ := hfirst (by rw [← hnh]; exact h0)
+      subst hhs
+      obtain ⟨-, -, ⟨-, hstop⟩, -⟩ := hok
+      obtain ⟨-, hsl, -⟩ := hbh_area b nh' sp d (chainOctets rest ++ body)
+        (by rw [hdrop]; simp [chainOctets, List.append_assoc]) (hshape (.HopByHop nh' sp, d) (by simp)) h40
+      rw [hsl]
+      have : field = 0 := by rw [← hfield]; exact hz
+      rw [← this]
+      exact hstop
+    · rfl
+  have hoff := tailAt_offset (after nh hs) (40 + (chainOctets hs).length) s.fragment_data
+  -- the meaning
+  have hmean : ipv6Meaning cfg b = some
+      { header :=
+          { trafficClass := BitVec.ofNat 8 (v6TrafficClass b)
+            flowLabel := BitVec.ofNat 20 (v6FlowLabel b)
+            payloadLength := BitVec.ofNat 16 (v6PayloadLength b)
+            nextHeader := BitVec.ofNat 8 (v6NextHeader b)
+            hopLimit := BitVec.ofNat 8 (v6HopLimit b)
+            src := BitVec.ofNat 128 (v6Src b)
+            dst := BitVec.ofNat 128 (v6Dst b) }
+        exts := entries cfg field 40 hs
+        tail := tailAt (after nh hs) (40 + (chainOctets hs).length) s.fragment_data
+        body := body } := by
+    unfold ipv6Meaning
+    rw [if_t ⟨h40, by omega, hver⟩, hw]
+    simp only [Option.some.injEq]
+    congr 1
+    rw [hoff, hpl]
+    simp only [slice]
+    have hd2 : b.drop (40 + (chainOctets hs).length) = body := by
+      rw [← List.drop_drop, hdrop]; simp
+    rw [hd2]
+    exact List.take_of_length_le (by omega)
+  refine ⟨_, hmean, rfl, rfl, ?_⟩
+  -- the first header's options when it is Hop-by-Hop Options
+  have hopts : ∀ nh' sp d rest, hs = (.HopByHop nh' sp, d) :: rest →
+      OptsSendable payload seen0 (walkOptions cfg true 40 field 42 d).options := by
+    intro nh' sp d rest hhs
+    subst hhs
+    simp only [hdrsSeen] at hseen
+    cases hh : hdrSeen cfg field payload 40 true rest.isEmpty (.HopByHop nh' sp) d body seen0 with
+    | none => rw [hh] at hseen; cases hseen
+    | some s' =>
+      simp only [hdrSeen] at hh
+      split at hh
+      · rename_i hc; exact hc.2.2.2
+      · cases hh
+  have hfd0 : s.fragment_data = true → s.fragment = true := fd (fun h => by simp [seen0] at h)
+  refine ⟨?_, by rw [hpl]; exact hlen, hmean, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · -- valid: no error at all
+    intro e he
+    unfold Ipv6HasError at he
+    split at he
+    · rcases he with h | ⟨-, -, h⟩ <;> omega
+    · exact he.2 hver
+    · obtain ⟨-, -, h⟩ := he
+      rw [hearly, hw] at h
+      simp [hsoft] at h
+  · -- a jumbogram has no Fragment header
+    intro hj
+    have h0 : nh = 0 := by
+      unfold v6JumboField at hj
+      split at hj
+      · rename_i hc; rw [← hnh]; exact hc.1
+      · exact absurd rfl hj
+    obtain ⟨nh', sp, d, rest, hhs⟩ := hfirst h0
+    have hos := hopts nh' sp d rest hhs
+    have hstop : (walkOptions cfg true 40 field 42 d).stop = none := by
+      have hok' := hok
+      rw [hhs] at hok'
+      exact hok'.2.2.1.2
+    have hjf := jumbo_field_hbh b nh' sp d (chainOctets rest ++ body)
+      (by rw [hdrop, hhs]; simp [chainOctets, List.append_assoc]) (hshape (.HopByHop nh' sp, d) (by rw [hhs]; simp))
+      (by rw [hnh, h0]) h40
+    rw [hjf] at hj
+    have hfind := find_jumbo_walk cfg 40 field 42 d hstop
+    obtain ⟨L, hL⟩ : ∃ L, firstJumbo (walkOptions cfg true 40 field 42 d).options = some L := by
+      cases hc : firstJumbo (walkOptions cfg true 40 field 42 d).options with
+      | some L => exact ⟨L, rfl⟩
+      | none =>
+        rw [hc] at hfind
+        cases hf : findJumboPayload 42 d with
+        | none => exact absurd hf hj
+        | some x => rw [hf] at hfind; simp at hfind
+    have hbig := (firstJumbo_walk cfg 40 field 42 d hstop L hL).1
+    have hLv := optsSendable_jumbo _ _ _ hos L hL
+    obtain ⟨-, hnf, hnah⟩ := hjumbo (by omega)
+    have hnk := (ff hnf).2
+    have hfd : s.fragment_data = false := by
+      cases h : s.fragment_data
+      · rfl
+      · rw [hfd0 h] at hnf; cases hnf
+    obtain ⟨n0, n43, n44, n60, -⟩ := htail hfd
+    rw [hnh, hpayload, chainHasFragment_chain body hs nh hlink hshape hnk]
+    by_cases h51 : after nh hs = 51
+    · have : ¬ chainHasFragment 51 body = true := fun hc => hnah ⟨h51, hc⟩
+      rw [h51]; simpa using this
+    · rw [chainHasFragment.eq_def]
+      simp [nhFragment, nhHopByHop, nhRouting, nhDestination, nhAuth, n0, n43, n44, n60, h51]
+  · -- RSVP carries a Router Alert for RSVP
+    intro off hto
+    simp only at hto
+    unfold tailAt at hto
+    split at hto
+    · cases hto
+    rename_i hfd
+    split at hto
+    · cases hto
+    rename_i h59
+    split at hto
+    · cases hto
+    rename_i h5150
+    simp only [Ipv6Tail.upper.injEq] at hto
+    obtain ⟨h46, -⟩ := hto
+    have hfd' : s.fragment_data = false := by simpa using hfd
+    obtain ⟨-, -, -, -, alt⟩ := htail hfd'
+    have hrsvp : s.rsvp = true := by
+      rcases alt with e | ⟨e, -⟩ | ⟨e, -⟩ | ⟨-, -, -, -, hr⟩
+      · omega
+      · omega
+      · omega
+      · exact hr h46
+    rcases fr hrsvp with h0 | ⟨nh', sp, d, rest, hhs, -, hRA⟩
+    · simp [seen0] at h0
+    · refine ⟨entryOf cfg field 40 (.HopByHop nh' sp) d, ?_, _, rfl, fun _ => hRA⟩
+      simp only
+      rw [hhs]; simp [entries]
+  · -- each header's options
+    intro e he
+    exact hdrs_entries cfg field payload body hs 40 true seen0 s hseen (fun _ => ⟨rfl, rfl⟩) e he
+  · -- an Authentication Header as a sender writes it
+    intro off hto
+    simp only at hto
+    unfold tailAt at hto
+    split at hto
+    · cases hto
+    rename_i hfd
+    split at hto
+    · cases hto
+    split at hto
+    · simp only [Ipv6Tail.ipsec.injEq] at hto
+      obtain ⟨h51, -⟩ := hto
+      have hfd' : s.fragment_data = false := by simpa using hfd
+      obtain ⟨-, -, -, -, alt⟩ := htail hfd'
+      rw [k51] at h51
+      rcases alt with e | ⟨-, a, ha⟩ | ⟨e, -⟩ | ⟨-, e, -⟩
+      · omega
+      · exact ⟨a, ha⟩
+      · omega
+      · omega
+    · cases hto
+  · -- ESP as a sender writes it
+    intro off hto
+    simp only at hto
+    unfold tailAt at hto
+    split at hto
+    · cases hto
+    rename_i hfd
+    split at hto
+    · cases hto
+    split at hto
+    · simp only [Ipv6Tail.ipsec.injEq] at hto
+      obtain ⟨h50, -⟩ := hto
+      have hfd' : s.fragment_data = false := by simpa using hfd
+      obtain ⟨-, -, -, -, alt⟩ := htail hfd'
+      rcases alt with e | ⟨e, -⟩ | ⟨-, x, hx⟩ | ⟨-, -, e, -⟩
+      · omega
+      · omega
+      · exact ⟨x, hx⟩
+      · omega
+    · cases hto
+  · -- each Fragment header's reserved fields are zero
+    intro e he o m i hext
+    obtain ⟨hpos, h1, h2⟩ := entries_fragment_bytes cfg field body hs 40 hshape e he o m i hext
+    rw [← hdrop] at h1 h2
+    rw [show e.pos + 1 = 40 + (e.pos - 40 + 1) by omega, byteAt_b,
+      show e.pos + 2 = 40 + (e.pos - 40 + 2) by omega, ← Ipv6Write.be16_drop]
+    exact ⟨h1, h2⟩
+
+#print axioms encodes_of_sendable
 
 end Ipv6EncodeSound
