@@ -50,25 +50,19 @@ theorem networkOf_eq (c : server.config.Config) (hc : CfgOk c) (p : Usize)
   · rintro rfl
     simp [networkOf, List.getElem?_eq_getElem hp]
 
-/-- The first pool whose subnet number is pool row `p`'s is row `p`: the
-pools' subnets are disjoint. -/
-theorem find_network (c : server.config.Config) (hc : CfgOk c) (p : Usize)
-    (hp : p.val < c.pools.val.length) :
-    c.pools.val.find? (fun q => ip q.network == ip (c.pools.val[p.val]'hp).network) =
-      some (c.pools.val[p.val]'hp) := by
-  rw [List.find?_eq_some_iff_getElem]
-  refine ⟨by simp, p.val, hp, rfl, fun k hk => ?_⟩
-  have hne : ¬ (ip (c.pools.val[k]'(by omega)).network = ip (c.pools.val[p.val]'hp).network) := by
-    intro he
-    have := networks_distinct c hc k p.val (by omega) hp he
-    omega
-  simpa using hne
-
 /-- The mask of pool row `p` is the spec's mask of its subnet. -/
 theorem subnetMask_eq (c : server.config.Config) (hc : CfgOk c) (p : Usize)
     (hp : p.val < c.pools.val.length) :
     (specCfg c).subnetMask (ip (c.pools.val[p.val]'hp).network) = ip (c.pools.val[p.val]'hp).mask := by
-  have hf := find_network c hc p hp
+  have hf : c.pools.val.find? (fun q => ip q.network == ip (c.pools.val[p.val]'hp).network) =
+      some (c.pools.val[p.val]'hp) := by
+    rw [List.find?_eq_some_iff_getElem]
+    refine ⟨by simp, p.val, hp, rfl, fun k hk => ?_⟩
+    have hne : ¬ (ip (c.pools.val[k]'(by omega)).network = ip (c.pools.val[p.val]'hp).network) := by
+      intro he
+      have := networks_distinct c hc k p.val (by omega) hp he
+      omega
+    simpa using hne
   show (match c.pools.val.find? (fun q => ip q.network == ip (c.pools.val[p.val]'hp).network) with
     | some q => ip q.mask
     | none => (0xFFFFFFFF : UInt32)) = _
@@ -196,7 +190,7 @@ theorem ip_or_not (a b : U32) : ip (a ||| ~~~b) = ip a ||| ~~~ ip b := by
 /-- The shape of a default: none, or at most four octets. -/
 def DefaultShape : server.select.Pick → Prop
   | .Nothing => True
-  | .Inline len _ => len.val ≤ 4
+  | .Default len _ => len.val ≤ 4
   | _ => False
 
 /-- `default_pick` is the spec's `hostReq` of the client's subnet. -/

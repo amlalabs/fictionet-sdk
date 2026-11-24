@@ -22,7 +22,7 @@ def PickOk (c : server.config.Config) : server.select.Pick → Prop
   | .Nothing => True
   | .Configured sp => SpanIn c.values sp
   | .Stored st ln => st.val + ln.val ≤ 308
-  | .Inline ln _ => ln.val ≤ 4
+  | .Default ln _ => ln.val ≤ 4
 
 /-- What a choice is made from: a sound configuration, pool row `p` the
 spec's subnet of `net`, the client's key and request the spec's, and the
@@ -109,51 +109,17 @@ theorem subnet_spec {c p k r j prm m net binding} (h : Sel c p k r j prm m net b
     ∃ pk, server.select.subnet_pick c p code = ok pk ∧ PickOk c pk ∧
       (pickBytes c prm pk).map octs = (specCfg c).perSubnet ((specCfg c).subnetOf net) (oct code) := by
   unfold server.select.subnet_pick
-  rw [subnet_loop_spec c.pools c.subnets p code h.pool _ 0#usize rfl (by simp)]
+  rw [subnet_loop_spec c.subnets p code _ 0#usize rfl (by simp)]
   simp only [show (0#usize : Usize).val = 0 from rfl, List.drop_zero]
-  have hrow : (pickBytes c prm (firstPick c.subnets.val (fun r => r.pool == p && r.code == code)
-      (·.value))).map octs =
-      (c.subnets.val.find? (fun r => networkOf c.pools.val r.pool ==
-          some (ip (c.pools.val[p.val]'h.pool).network) && oct r.code == oct code)).map
-        (fun r => spanOf c.values.val r.value) := by
-    rw [pickBytes_firstPick, Option.map_map]
-    rw [find?_congr _ (fun (r : server.config.SubnetParam) =>
-        networkOf c.pools.val r.pool == some (ip (c.pools.val[p.val]'h.pool).network) &&
-          oct r.code == oct code)
-      (fun r => r.pool == p && r.code == code) (fun r _ => by
-      rw [networkOf_eq c h.cfg p h.pool, oct_beq])]
-    rfl
-  have hps : (specCfg c).perSubnet ((specCfg c).subnetOf net) (oct code) =
-      ((c.subnets.val.find? (fun r => networkOf c.pools.val r.pool ==
-          some (ip (c.pools.val[p.val]'h.pool).network) && oct r.code == oct code)).map
-        (fun r => spanOf c.values.val r.value)) <|>
-      poolTimerOf c.pools.val (ip (c.pools.val[p.val]'h.pool).network) (oct code) := by
-    rw [h.net]
-    rfl
-  have htimer : poolTimerOf c.pools.val (ip (c.pools.val[p.val]'h.pool).network) (oct code) =
-      (if oct code = 58 then (c.pools.val[p.val]'h.pool).renewal_time.map durBytes
-       else if oct code = 59 then (c.pools.val[p.val]'h.pool).rebinding_time.map durBytes
-       else none) := by
-    unfold poolTimerOf
-    rw [find_network c h.cfg p h.pool]
-  obtain ⟨tk, htk, hshape, hbytes⟩ := pool_timer_spec c prm (c.pools.val[p.val]'h.pool) code
-  have hok := pickOk_firstPick c c.subnets.val (fun r => r.pool == p && r.code == code)
-    (·.value) (fun r hr => (h.cfg.subnets r hr).2.inside)
-  rw [hps, htimer, ← hrow]
-  unfold firstPick at hok ⊢
-  cases hfd : c.subnets.val.find? (fun r => r.pool == p && r.code == code) with
-  | none =>
-    refine ⟨tk, by simp only [orElse]; exact htk, ?_, ?_⟩
-    · rcases hshape with rfl | ⟨b, rfl⟩
-      · trivial
-      · show (4#usize : Usize).val ≤ 4
-        rfl
-    · rw [hbytes]
-      simp [pickBytes]
-  | some row =>
-    rw [hfd] at hok
-    refine ⟨_, rfl, hok, ?_⟩
-    simp [pickBytes]
+  refine ⟨_, rfl, pickOk_firstPick c _ _ _ (fun r hr => (h.cfg.subnets r hr).2.inside), ?_⟩
+  rw [pickBytes_firstPick, Option.map_map, h.net]
+  simp only [specCfg]
+  rw [find?_congr _ (fun (r : server.config.SubnetParam) =>
+      networkOf c.pools.val r.pool == some (ip (c.pools.val[p.val]'h.pool).network) &&
+        oct r.code == oct code)
+    (fun r => r.pool == p && r.code == code) (fun r _ => by
+    rw [networkOf_eq c h.cfg p h.pool, oct_beq])]
+  rfl
 
 theorem client_spec {c p k r j prm m net binding} (h : Sel c p k r j prm m net binding) (code : U8) :
     ∃ pk, server.select.client_pick c p k code = ok pk ∧ PickOk c pk ∧
@@ -281,7 +247,7 @@ theorem pick_is_spec (ctx : server.select.Context) (pk : server.select.Pick)
     simp only [pickBytes, List.slice, Option.some.injEq]
     congr 2
     rw [hiv]; congr 1; simp
-  | Inline ln b =>
+  | Default ln b =>
     have hok' : ln.val ≤ 4 := hok
     dsimp only
     simp only [Array.index_SliceIndexRangeToUsizeSlice]
@@ -317,7 +283,7 @@ theorem differs_spec {c p k r j prm m net binding} (h : Sel c p k r j prm m net 
     simp only [server.select.is_default, bind_ok, Bool.false_eq_true, ↓reduceIte]
     refine ⟨pk, rfl, hok, ?_⟩
     cases hv : pickBytes c prm pk <;> simp [differsOf, pickBytes]
-  | Inline ln b =>
+  | Default ln b =>
     have hln : ln.val ≤ 4 := hshape
     simp only [server.select.is_default, Array.index_SliceIndexRangeToUsizeSlice]
     obtain ⟨s, hs, hsv⟩ := Library.ok_of_spec

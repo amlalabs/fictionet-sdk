@@ -26,6 +26,6 @@ inductive server.select.Pick where
 | Nothing : server.select.Pick
 | Configured : server.config.Span → server.select.Pick
 | Stored : Std.Usize → Std.Usize → server.select.Pick
-| Inline : Std.Usize → Array Std.U8 4#usize → server.select.Pick
+| Default : Std.Usize → Array Std.U8 4#usize → server.select.Pick
 
 end fictionet_engine_dhcp

@@ -60,24 +60,7 @@ def durOf : Duration → Dhcp.Duration
   | .Seconds n => .seconds n.val
   | .Infinity => .infinity
 
-/-- The octets of a duration, big-endian, 0xffffffff for infinity
-(`server::reply::duration_octets`). -/
-def durBytes : Duration → Dhcp.Bytes
-  | .Seconds n => DhcpHostDefaults.wordBytes (ip n)
-  | .Infinity => [255, 255, 255, 255]
-
 /-! ## Configuration -/
-
-/-- The renewal (58) or rebinding (59) time the pool of subnet `s` is
-configured with (`select::pool_timer`), as the octets of its option. -/
-def poolTimerOf (pools : List server.config.Pool) (s : Dhcp.IPv4) (code : UInt8) :
-    Option Dhcp.Bytes :=
-  match pools.find? (fun p => ip p.network == s) with
-  | some p =>
-    if code = 58 then p.renewal_time.map durBytes
-    else if code = 59 then p.rebinding_time.map durBytes
-    else none
-  | none => none
 
 /-- The first pool whose subnet holds `a` (`config::pool_of`). -/
 def poolAt (pools : List server.config.Pool) (a : Dhcp.IPv4) : Option server.config.Pool :=
@@ -133,8 +116,8 @@ def specCfg (c : server.config.Config) : Dhcp.ServerConfig where
     (c.classes.val.find? (fun r => spanOf c.values.val r.class == cls && oct r.code == code)).map
       (fun r => spanOf c.values.val r.value)
   perSubnet := fun s code =>
-    ((c.subnets.val.find? (fun r => networkOf c.pools.val r.pool == some s && oct r.code == code)).map
-      (fun r => spanOf c.values.val r.value)) <|> poolTimerOf c.pools.val s code
+    (c.subnets.val.find? (fun r => networkOf c.pools.val r.pool == some s && oct r.code == code)).map
+      (fun r => spanOf c.values.val r.value)
   pool := fun net a => ∃ p ∈ c.pools.val, ip p.network = net ∧ p.first.val ≤ a.toNat ∧
     a.toNat ≤ p.last.val
   subnetOf := subnetOf c.pools.val
