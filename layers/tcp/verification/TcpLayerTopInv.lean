@@ -1,4 +1,5 @@
 import RfcFormTcpReading
+import TcpProtoSpec.WireRoundTrip
 import TcpLayerSackInv
 import TcpLayerSegmentFin
 import StorageLaws
@@ -243,7 +244,10 @@ def OwedItemMatches (o : Owed) (entry : QueuedReply) : Prop :=
       seg.header.seq = UInt32.ofNat o.seq.val ∧
       seg.header.ack = UInt32.ofNat o.ack.val ∧
       seg.header.flags = Flags.ofNat o.flags.val ∧
+      seg.header.window = 0 ∧
+      seg.header.urgent = 0 ∧
       seg.data = [] ∧ seg.options = [] ∧
+      bs = TcpProtoSpec.WireRoundTrip.encode net seg ∧
       Encodes net seg bs
   | .conn src' dst' tx more =>
       src' = src ∧ dst' = dst ∧
@@ -254,7 +258,12 @@ def OwedItemMatches (o : Owed) (entry : QueuedReply) : Prop :=
       tx.seg.header.seq = UInt32.ofNat o.seq.val ∧
       tx.seg.header.ack = UInt32.ofNat o.ack.val ∧
       tx.seg.header.flags = Flags.ofNat o.flags.val ∧
+      tx.seg.header.window = 0 ∧
+      tx.seg.header.urgent = 0 ∧
       tx.seg.data = [] ∧ tx.seg.options = [] ∧
+      tx.bytes = TcpProtoSpec.WireRoundTrip.encode net tx.seg ∧
+      tx.dontFragment = true ∧
+      tx.ect = ((o.tos.val % 4 == 2) || (o.tos.val % 4 == 1)) ∧
       Encodes net tx.seg tx.bytes
 
 /-- Convert a per-row `Reset.Owed` payload into its corresponding `Owed` wire
@@ -711,6 +720,56 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     r1.state = .Listen → r2.state = .Listen →
     r1.ends.local_port = r2.ends.local_port →
     bounds_overlap r1.bound r2.bound = ok false
+  reopen_saved_sync : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
+    row.reopen.from_tw = true →
+    row.state = .SynReceived ∧
+    row.reopen.saved.active = true ∧
+    inc.start = .reopened ∧
+    ∃ pre prev, cs (slotRecordId i row) = pre ++ [prev, inc] ∧
+      prev.pair = inc.pair ∧
+      TcpProtoSpec.timeWait prev.agreed prev.proto = true ∧
+      TcpProtoSpec.ended prev.proto = false ∧
+      row.reopen.prev_max = row.reopen.saved.send_max ∧
+      seq.CYCLE.val ≤ row.reopen.saved.send_max.val ∧
+      row.reopen.saved.send_max.val < seq.LIMIT.val ∧
+      seq.CYCLE.val ≤ row.reopen.saved.recv_next.val ∧
+      row.reopen.saved.recv_next.val < seq.LIMIT.val ∧
+      (TcpProtoSpec.sndState prev.agreed prev.proto).nxt = UInt32.ofNat row.reopen.prev_max.val ∧
+      (∃ rs, TcpProtoSpec.receiveState prev.agreed prev.proto = some rs ∧
+        rs.next = UInt32.ofNat row.reopen.saved.recv_next.val ∧
+        rs.finDone = true) ∧
+      row.reopen.saved.time_wait_at.val =
+        min (TcpProtoSpec.twAnchor prev.agreed prev.proto + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
+      row.reopen.saved.tw_at_far =
+        decide (TcpProtoSpec.twAnchor prev.agreed prev.proto + 2 * TcpProtoSpec.mslMs = seq.FAR.val) ∧
+      (row.reopen.saved.agreed.stamps = conn.Stamps.On →
+        ∀ tc, TcpProtoSpec.tsState prev.agreed prev.proto = some tc →
+          tc.st.tsRecent = UInt32.ofNat row.reopen.saved.ts_recent.val) ∧
+      row.reopen.saved.agreed.send_mss.val ≤
+        min prev.agreed.sendMss (match row.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1440) -
+          (match row.reopen.saved.agreed.stamps with | .On => 12 | .Off => 0) ∧
+      prev.agreed.rcvShift = row.reopen.saved.agreed.receive_shift.val ∧
+      prev.agreed.sndShift = row.reopen.saved.agreed.send_shift.val ∧
+      prev.agreed.tsOk = (match row.reopen.saved.agreed.stamps with | .On => true | .Off => false) ∧
+      TcpProtoSpec.nagleOn tcpEndpointConfig (entries prev.log) =
+        (match row.reopen.saved.nagle with | .On => true | .Off => false) ∧
+      TcpProtoSpec.cubicOn (entries prev.log) =
+        (match row.reopen.saved.algorithm with | .Cubic => true | .Reno => false) ∧
+      TcpProtoSpec.r2Now tcpEndpointConfig (entries prev.log) =
+        (if row.reopen.saved.r2_ms = seq.FAR then none else some (.elapsed row.reopen.saved.r2_ms.val)) ∧
+      TcpProtoSpec.userTimeoutNow (entries prev.log) =
+        (if row.reopen.saved.user_timeout_ms = seq.FAR then none else some row.reopen.saved.user_timeout_ms.val) ∧
+      (TcpProtoSpec.keepAliveNow tcpEndpointConfig (entries prev.log)).1 =
+        (row.reopen.saved.keep_alive_ms != seq.FAR) ∧
+      (row.reopen.saved.keep_alive_ms ≠ seq.FAR →
+        (TcpProtoSpec.keepAliveNow tcpEndpointConfig (entries prev.log)).2 = row.reopen.saved.keep_alive_ms.val) ∧
+      TcpProtoSpec.reportsOn tcpEndpointConfig (entries prev.log) =
+        (match row.reopen.saved.reports_enabled with | .On => true | .Off => false) ∧
+      TcpProtoSpec.diffservNow tcpEndpointConfig (entries prev.log) = row.reopen.saved.tos.val / 4 ∧
+      TcpProtoSpec.ttlNow tcpEndpointConfig (entries prev.log) =
+        (match row.reopen.saved.hop_limit with | none => tcpEndpointConfig.ttl | some v => v.val) ∧
+      TcpProtoSpec.openedPassively (entries prev.log) =
+        (match row.reopen.saved.opened with | .Passive => true | .Active => false)
 
 /-! ## Group 2 (`NotBeforeInv`): Timer lower bounds & `timers.wake` exactness -/
 
@@ -791,7 +850,7 @@ structure DueInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     row.state ≠ .Closed ∧ row.state ≠ .Listen ∧ row.state ≠ .SynSent ∧
     ((row.ack_owed = true ∧ row.owes = true) ∨
      (row.ack_owed = true ∧ (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∧
-       AckDeferredBelow l (slotRecordId i row) rx) ∨
+       (AckDeferredBelow l (slotRecordId i row) rx ∨ rx.t + TcpProtoSpec.ackDelayMs ≤ s.clock.val)) ∨
      (row.timers.ack ≠ seq.FAR ∧ row.timers.ack.val < rx.t + TcpProtoSpec.ackDelayMs))
   unacked_rto_armed : ∀ i row inc t0, ActiveRowInc mem laws s cs l i row inc →
     TcpProtoSpec.earliestOutstanding inc.agreed inc.proto = some t0 →

@@ -651,7 +651,9 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
                   rw [hst] at hft1; exact False.elim hft1
                 unique_listen := fun _ _ r1 _ _ hs1 _ hlis1 => by
                   have hst := (hrow_facts _ r1 hs1).2.2.2.2.2.2.2.2.1
-                  rw [hst] at hlis1; cases hlis1 }
+                  rw [hst] at hlis1; cases hlis1
+                reopen_saved_sync := fun i row _ hact =>
+                  absurd (hrow_facts i row hact.1).2.2.2.2.2.2.2.2.1 hact.2.1 }
           · -- NotBeforeInv
             refine
               { rto_floor := fun i row _ hact =>

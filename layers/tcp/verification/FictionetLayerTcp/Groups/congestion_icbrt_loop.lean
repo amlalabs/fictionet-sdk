@@ -417,14 +417,25 @@ def arrive.Conn.advance_una_inner
       conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst
-        { self1 with retrans := { self1.retrans with una_since := self1.now } }
+        {
+          self1
+            with
+            retrans :=
+              { self1.retrans with una_since := self1.now, r1_advised := false
+              }
+        }
     let «at» ← lift (core.num.U64.saturating_add self1.now i4)
     let self2 ←
       conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst
-        { self1 with retrans := { self1.retrans with una_since := self1.now } }
-        «at»
+        {
+          self1
+            with
+            retrans :=
+              { self1.retrans with una_since := self1.now, r1_advised := false
+              }
+        } «at»
     let b ←
       alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
