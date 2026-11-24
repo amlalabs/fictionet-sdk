@@ -2024,6 +2024,13 @@ structure ClientState where
   (non-abbreviated) procedure described in section 3.1." An address leaves
   the list when that procedure gives it to the client again. -/
   noReuse : List IPv4
+  /-- The lease of a DHCPACK whose address the client is checking before it
+  uses it: §3.1 step 5, "The client SHOULD perform a final check on the
+  parameters (e.g., ARP for allocated network address)", and §4.4.1, "The
+  client SHOULD perform a check on the suggested address to ensure that
+  the address is not already in use". The DHCPACK has arrived, so the
+  request is answered while the check runs. -/
+  checking : Option Lease := none
 
 /- RFC text (verbatim):
 RFC 2131 4.4.4:
@@ -2170,7 +2177,12 @@ def LeaseFrom (sentAt : Nat) (ack : Message) (l : Lease) : Prop :=
    | some (.seconds n) => l.expiry = some (sentAt + 1000 * n)
    | some .infinity => l.expiry = none
    | none => False) ∧
-  LeaseTimers sentAt ack l
+  LeaseTimers sentAt ack l ∧
+  -- RFC 2131 §4.1, "DHCP clients MUST use the IP address provided in the
+  -- 'server identifier' option for any unicast requests to the DHCP
+  -- server": the renewals of RENEWING and the DHCPRELEASE go to it, so it
+  -- is an address a host may have (`hostAddress`, RFC 1122 §3.2.1.3).
+  hostAddress l.server = true
 
 /-- A finite lease with no T1 or T2 given whose timers are in order has
 `LeaseTimers`. -/
@@ -2402,6 +2414,25 @@ def ClientState.LeaseOf (s : ClientState) (ack : Message) (l : Lease) : Prop :=
 --                               |          |----------------------------+
 --                                ----------
 --             Figure 5:  State-transition diagram for DHCP clients
+--
+-- RFC 2131 4.4.1:
+--   The client begins in INIT state and forms a DHCPDISCOVER message.
+--   The client SHOULD wait a random time between one and ten seconds to
+--   desynchronize the use of DHCP at startup.
+--
+-- RFC 2131 4.4.2:
+--   The client begins in INIT-REBOOT state and sends a DHCPREQUEST
+--   message.
+--
+-- RFC 2131 3.1:
+--   5. The client receives the DHCPACK message with configuration
+--      parameters.  The client SHOULD perform a final check on the
+--      parameters (e.g., ARP for allocated network address), and notes the
+--      duration of the lease specified in the DHCPACK message.  At this
+--      point, the client is configured.  If the client detects that the
+--      address is already in use (e.g., through the use of ARP), the
+--      client MUST send a DHCPDECLINE message to the server and restarts
+--      the configuration process.
 inductive ClientEvent
   /-- Start, or restart from INIT, with no remembered lease (INIT) or
   with one (INIT-REBOOT). -/
@@ -2420,6 +2451,15 @@ inductive ClientEvent
   /-- Retransmissions gave no answer (§3.1 step 5, §3.2 step 3, §4.4.3). -/
   | giveUp (now : Nat)
   | release (now : Nat)
+  /-- The client's check of the address of a DHCPACK it holds ends: the
+  address is in use or not (§3.1 step 5, §4.4.1). -/
+  | checked (inUse : Bool) (now : Nat)
+  /-- The client begins in INIT, with no remembered lease, or in
+  INIT-REBOOT, with one (§4.4.1 "The client begins in INIT state", §4.4.2
+  "The client begins in INIT-REBOOT state"), and waits before it sends
+  (§4.4.1 "The client SHOULD wait a random time between one and ten
+  seconds"); `boot` is the send. -/
+  | begin (remembered : Option Lease) (now : Nat)
 
 /- RFC text (verbatim):
   None: this definition states no RFC rule (event accessor).
@@ -2427,7 +2467,7 @@ inductive ClientEvent
 /-- The time an event happens, on the client's clock. -/
 def ClientEvent.time : ClientEvent → Nat
   | .boot _ t | .startInform _ t | .recv _ _ t | .select _ t | .timeT1 t | .timeT2 t
-  | .expire t | .retransmit t | .giveUp t | .release t => t
+  | .expire t | .retransmit t | .giveUp t | .release t | .checked _ t | .begin _ t => t
 
 /- RFC text (verbatim):
   None: this definition states no RFC rule (event accessor).
@@ -2700,7 +2740,7 @@ inductive ClientStep : ClientState → ClientEvent → ClientState → List (Cli
         s.phase = .rebinding) →
       s.matches m → m.msgType = some .nak →
       ClientStep s (.recv m u now)
-        { s with phase := .init, lease := none, chosen := none, offers := [],
+        { s with phase := .init, lease := none, chosen := none, offers := [], checking := none,
                  remembered := none,
                  noReuse := (if s.phase = .rebooting then (s.remembered.map (·.addr)).toList
                              else []) ++ s.noReuse } []
@@ -2789,7 +2829,7 @@ inductive ClientStep : ClientState → ClientEvent → ClientState → List (Cli
                  lastDst := dst, broadcastTried := s.broadcastTried || dst == limitedBroadcast }
         [(.discover dst, m)]
   | retransmitRequest (s : ClientState) (o : Message) (now : Nat) (dst : IPv4) (m : Message) :
-      s.phase = .requesting → s.chosen = some o → s.fallbackDestOk dst →
+      s.phase = .requesting → s.chosen = some o → s.fallbackDestOk dst → s.checking = none →
       ClientStep s (.retransmit now)
         { s with xid := m.xid,
                  sentAt := if m.xid = s.xid then s.sentAt else now,
@@ -2797,7 +2837,7 @@ inductive ClientStep : ClientState → ClientEvent → ClientState → List (Cli
                  lastDst := dst, broadcastTried := s.broadcastTried || dst == limitedBroadcast }
         [(.requestSelecting o s.discoverSecs dst true, m)]
   | retransmitReboot (s : ClientState) (l : Lease) (now : Nat) (dst : IPv4) (m : Message) :
-      s.phase = .rebooting → s.remembered = some l → s.fallbackDestOk dst →
+      s.phase = .rebooting → s.remembered = some l → s.fallbackDestOk dst → s.checking = none →
       ClientStep s (.retransmit now)
         { s with xid := m.xid,
                  sentAt := if m.xid = s.xid then s.sentAt else now,
@@ -2824,7 +2864,7 @@ inductive ClientStep : ClientState → ClientEvent → ClientState → List (Cli
   /-- No DHCPACK or DHCPNAK after retransmitting: back to INIT (§3.1 step 5,
   §3.2 step 3). -/
   | giveUp (s : ClientState) (now : Nat) :
-      (s.phase = .requesting ∨ s.phase = .rebooting) → s.broadcastTried = true →
+      (s.phase = .requesting ∨ s.phase = .rebooting) → s.broadcastTried = true → s.checking = none →
       ClientStep s (.giveUp now)
         { s with phase := .init, lease := none, remembered := none, chosen := none, offers := [] } []
   /-- §3.2 step 3: after REBOOTING gets no answer, the client "MAY choose to
@@ -2833,7 +2873,7 @@ inductive ClientStep : ClientState → ClientEvent → ClientState → List (Cli
   remembered lease, before its expiry. -/
   | giveUpKeep (s : ClientState) (l : Lease) (now : Nat) :
       s.phase = .rebooting → s.remembered = some l → ltT (some now) l.expiry = true →
-      s.broadcastTried = true →
+      s.broadcastTried = true → s.checking = none →
       ClientStep s (.giveUp now) { s with phase := .bound, lease := some l } []
   /-- §4.4.3: with no DHCPACK to its DHCPINFORM "within a reasonable period
   of time", the client "SHOULD begin network processing using suitable
@@ -2847,6 +2887,65 @@ inductive ClientStep : ClientState → ClientEvent → ClientState → List (Cli
       ClientStep s (.release now)
         { s with phase := .init, lease := none, remembered := none, chosen := none }
         [(.release l.addr l.server, m)]
+  /-- REQUESTING or REBOOTING: a matching DHCPACK with a lease the client may
+  use, whose address it checks before using it (§3.1 step 5 "The client
+  SHOULD perform a final check on the parameters (e.g., ARP for allocated
+  network address)", §4.4.1). The DHCPACK answers the request, so nothing
+  is retransmitted while the check runs (`retryWaiting`). -/
+  | ackCheck (s : ClientState) (m : Message) (u : Bool) (now : Nat) (l : Lease) :
+      (s.phase = .requesting ∨ s.phase = .rebooting) → s.checking = none →
+      s.matches m → m.msgType = some .ack → s.LeaseOf m l →
+      ltT (some now) l.expiry = true →
+      (s.phase = .rebooting → l.addr ∉ s.noReuse) →
+      ClientStep s (.recv m u now) { s with checking := some l } []
+  /-- The check found the address free: record the lease and go to BOUND,
+  as `ackBound` does (§3.1 step 5 "At this point, the client is
+  configured", §4.4.1). -/
+  | checkClear (s : ClientState) (l : Lease) (now : Nat) :
+      (s.phase = .requesting ∨ s.phase = .rebooting) → s.checking = some l →
+      ltT (some now) l.expiry = true →
+      ClientStep s (.checked false now)
+        { s with phase := .bound, lease := some l, remembered := some l, checking := none,
+                 noReuse := if s.phase = .requesting then s.noReuse.filter (· ≠ l.addr)
+                            else s.noReuse } []
+  /-- The check found the address in use: the client "MUST send a
+  DHCPDECLINE message to the server and restarts the configuration
+  process" (§3.1 step 5, §3.2 step 3, §4.4.1), as `ackDecline` does. -/
+  | checkInUse (s : ClientState) (l : Lease) (now : Nat) (d : Message) :
+      (s.phase = .requesting ∨ s.phase = .rebooting) → s.checking = some l →
+      ClientStep s (.checked true now)
+        { s with phase := .init, lease := none, remembered := none, chosen := none, offers := [],
+                 checking := none }
+        [(.decline l.addr l.server, d)]
+  /-- The lease being checked ends first: it cannot authorize use of the
+  address (§3.7, §4.4.5), as `expiredAck`; restart. -/
+  | checkExpire (s : ClientState) (l : Lease) (now : Nat) :
+      (s.phase = .requesting ∨ s.phase = .rebooting) → s.checking = some l →
+      ltT (some now) l.expiry = false →
+      ClientStep s (.expire now)
+        { s with phase := .init, lease := none, remembered := none, chosen := none, offers := [],
+                 checking := none } []
+  /-- While checking, a matching DHCPACK answers a request the client already
+  has its DHCPACK for (§4.4.1 "Once the DHCPACK message from the server
+  arrives, the client is initialized"): it is discarded. -/
+  | checkDiscard (s : ClientState) (m : Message) (u : Bool) (now : Nat) :
+      (s.phase = .requesting ∨ s.phase = .rebooting) → s.checking.isSome = true →
+      s.matches m → m.msgType = some .ack →
+      ClientStep s (.recv m u now) s []
+  /-- The client begins in INIT, or in INIT-REBOOT with a remembered lease,
+  and sends nothing yet (§4.4.1 "The client begins in INIT state", "The
+  client SHOULD wait a random time between one and ten seconds", §4.4.2
+  "The client begins in INIT-REBOOT state"); any exchange and any use of a
+  lease stop. A remembered lease has its times in order (§4.4.5 "T1 MUST
+  be earlier than T2, which, in turn, MUST be earlier than the time at
+  which the client's lease will expire") and an address no DHCPNAK took
+  (§3.2 step 3). -/
+  | begin (s : ClientState) (r : Option Lease) (now : Nat) :
+      (∀ l, r = some l → LeaseTimesOk l.t1 l.t2 l.expiry ∧ l.addr ∉ s.noReuse) →
+      ClientStep s (.begin r now)
+        { s with phase := (if r.isSome then .initReboot else .init), lease := none,
+                 remembered := r, chosen := none, offers := [], checking := none,
+                 informAddr := none } []
 
 /- RFC text (verbatim):
 RFC 2131 4.4.5:
@@ -3239,7 +3338,7 @@ RFC 2131 4.4.2:
 -/
 /-- A start or restart of the client (INIT, INIT-REBOOT, §4.4.3). -/
 def ClientEvent.isStart : ClientEvent → Bool
-  | .boot .. | .startInform .. => true
+  | .boot .. | .startInform .. | .begin .. => true
   | _ => false
 
 /- RFC text (verbatim):
@@ -3321,10 +3420,11 @@ RFC 2131 4.1:
 /-- §3.1, §3.2 and §4.4.3: phases that can have an outstanding
 initialization request. Whether one is still unanswered is determined by
 `clientRetryContext`; retaining older offers does not answer a new send.
-RENEWING and REBINDING use the separate §4.4.5 timer rules. -/
+RENEWING and REBINDING use the separate §4.4.5 timer rules. A DHCPACK
+whose address the client is checking (`checking`) has answered the request. -/
 def ClientState.retryWaiting (s : ClientState) : Bool :=
-  s.phase == .selecting || s.phase == .requesting ||
-    s.phase == .rebooting || s.phase == .informing
+  (s.phase == .selecting || s.phase == .requesting ||
+    s.phase == .rebooting || s.phase == .informing) && s.checking.isNone
 
 /- RFC text (verbatim):
 RFC 2131 4.1:
