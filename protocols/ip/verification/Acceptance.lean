@@ -22,6 +22,7 @@ import Ipv4Deliver
 import Ipv6Fragment
 import IpAcceptanceFacts
 import Ipv6Carries
+import Ipv6FragmentOf
 
 /-! # RFC acceptance: the IP, IPv6 and ICMP codecs
 
@@ -829,6 +830,39 @@ ff02::1. -/
     exact absurd (h.mpr (by unfold v6IsAllNodes; decide)) (by simp))
   (pin := 1867685288858684544)
 
+#rfc_acceptance Ipv6FragmentOf.ipv6_fragment_of
+  (witness := ⟨plain, sl [], trivial⟩)
+  (mutant ipv6.fragment_at := fun _ _ => ok none)
+  (refutes := fun claim => by
+    have h := claim Ipv6Walk.C IpAcceptanceFacts.frag6aS
+    have hv : Ipv6Valid Ipv6Walk.C
+        (List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv x)) IpAcceptanceFacts.frag6aS.val) := by
+      rw [IpAcceptanceFacts.frag6aS_wire]; exact IpAcceptanceFacts.frag6a_valid_C
+    obtain ⟨r, hr, hok⟩ := Ipv4Decode.ok_of_spec (Ipv6Valid.ipv6_datagram_decode IpAcceptanceFacts.frag6aS)
+    obtain ⟨k, rfl⟩ := hok.2 hv
+    obtain ⟨r', hr', hm⟩ := Ipv4Decode.ok_of_spec (Ipv6Walk.ipv6_packet_decode IpAcceptanceFacts.frag6aS)
+    rw [hr] at hr'
+    simp only [Result.ok.injEq] at hr'
+    subst hr'
+    obtain ⟨m, hmean, htail, -⟩ := hm
+    obtain ⟨-, q, e, hq, -, -, hqt, -⟩ := IpAcceptanceFacts.fragA_of_C
+    rw [hmean, Option.some.injEq] at hq
+    subst hq
+    rw [hqt] at htail
+    have hkt : ∃ a, k.tail = .Fragment a := by
+      cases hk : k.tail with
+      | Fragment a => exact ⟨a, rfl⟩
+      | Upper _ _ => rw [hk] at htail; cases htail
+      | Ipsec _ _ => rw [hk] at htail; cases htail
+      | NoNext _ => rw [hk] at htail; cases htail
+    obtain ⟨a, ha⟩ := hkt
+    rw [hr, WP.spec_ok] at h
+    have h2 := h k a rfl ha
+    rw [WP.spec_ok] at h2
+    obtain ⟨fr, hfr, -⟩ := h2
+    cases hfr)
+  (pin := 18239984080255023601)
+
 #rfc_coverage (spec := IpProtoSpec)
   -- Covered: each rule with the theorem that states it. The theorems also state the layout
   -- the rules are written in (`v4Version` to `v4Dst`, `frameIpv4Options`, `v6Version` to
@@ -926,7 +960,8 @@ ff02::1. -/
   FictionetSpec.Ip.Ipv6AtomicProcessing => not covered
   FictionetSpec.Ip.Ipv6DestinedForNode => not covered -- Layer rule, proved by IpLayerTop.ip_meets_rfc (layers/ip/verification/IpLayerTop.lean) through Host.Whole.whole's Accepted6 -> Addressed6, with the bridge FictionetSpec.Ip.Host.addressed6_iff (rfc/ip/IpHostRules.lean, under cfg.Valid). RFC 4291 2.5.3: "A packet received on an interface with a destination address of loopback must be dropped"; 2.8: "A host is required to recognize the following addresses as identifying itself".
   FictionetSpec.Ip.Ipv6Forward => not covered
-  FictionetSpec.Ip.Ipv6FragmentOf => not covered
+  -- RFC 8200 4.5: a fragment's reassembly record is bound to its packet exactly when its fields are the ones `ipv6::decode` and `ipv6::fragment_at` read, for every node.
+  FictionetSpec.Ip.Ipv6FragmentOf => Ipv6FragmentOf.ipv6_fragment_of
   FictionetSpec.Ip.Ipv6Fragmentation => not covered
   FictionetSpec.Ip.Ipv6FragmenterContract => not covered
   FictionetSpec.Ip.Ipv6HostDelivery => not covered -- Layer rule, proved by IpLayerTop.ip_meets_rfc (layers/ip/verification/IpLayerTop.lean) through Host.Whole.whole's Recv6 -> Accepted6 -> Addressed6, with the bridges FictionetSpec.Ip.Host.addressed6_iff and hostDelivery6 (rfc/ip/IpHostRules.lean). RFC 8200 4: extension headers "are not processed by any node along a packet's delivery path, until the packet reaches the node ... identified in the Destination Address field".
