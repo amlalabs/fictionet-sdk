@@ -136,3 +136,5 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeStatusSet
 @[default_target] lean_lib TcpLayerTopHandshakeOpen
 @[default_target] lean_lib TcpLayerTopHandshakeArriveDispatch
+@[default_target] lean_lib TcpLayerTopHandshakeDiscardedHelpers
+@[default_target] lean_lib TcpLayerTopHandshakeArriveDiscarded
