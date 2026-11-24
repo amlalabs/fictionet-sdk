@@ -1336,12 +1336,12 @@ private theorem incReopens_snoc_last_cwndReduced {Secret : Type}
     (hre : IncReopens cfgOf secret tolPpm (init ++ [last]))
     (hreopen : ∀ prev, init.getLast? = some prev → last.start = .reopened →
       ∀ net, network prev.pair = some net →
-        ReopenOk cfgOf secret net tolPpm prev.agreed prev.proto last.agreed
+        ReopenOkUntimed cfgOf secret net tolPpm prev.agreed prev.proto last.agreed
           (last.proto ++ [.cwndReduced t]) [])
     (hresumed : ∀ pre prev, init.drop (init.length - 2) = [pre, prev] →
       prev.start = .reopened → last.start = .resumed →
       ∀ net, network pre.pair = some net →
-        ReopenOk cfgOf secret net tolPpm pre.agreed pre.proto prev.agreed prev.proto
+        ReopenOkUntimed cfgOf secret net tolPpm pre.agreed pre.proto prev.agreed prev.proto
           (proj (entries last.own) ++ [.cwndReduced t])) :
     IncReopens cfgOf secret tolPpm
       (init ++ [{ last with own := last.own ++ [.entry (.wire (.cwndReduced t))] }]) := by
@@ -1392,12 +1392,12 @@ theorem recReads_snoc_last_cwndReduced {Secret : Type}
     (htime : ∀ x ∈ tl, ∀ tx, x.ev.time = some tx → tx ≤ t)
     (hreopen : ∀ prev, init.getLast? = some prev → last.start = .reopened →
       ∀ net, network prev.pair = some net →
-        ReopenOk cfgOf secret net tolPpm prev.agreed prev.proto last.agreed
+        ReopenOkUntimed cfgOf secret net tolPpm prev.agreed prev.proto last.agreed
           (last.proto ++ [.cwndReduced t]) [])
     (hresumed : ∀ pre prev, init.drop (init.length - 2) = [pre, prev] →
       prev.start = .reopened → last.start = .resumed →
       ∀ net, network pre.pair = some net →
-        ReopenOk cfgOf secret net tolPpm pre.agreed pre.proto prev.agreed prev.proto
+        ReopenOkUntimed cfgOf secret net tolPpm pre.agreed pre.proto prev.agreed prev.proto
           (proj (entries last.own) ++ [.cwndReduced t]))
     (hlast_ok : ∀ net, network last.pair = some net →
       EndpointTraceUntimed cfgOf secret net tolPpm cfg last.agreed
@@ -1497,12 +1497,12 @@ theorem hostReads_snoc_conn_cwndReduced {Secret : Type}
     (htime : ∀ e0 ∈ log, ∀ te, e0.time = some te → te ≤ t)
     (hreopen : ∀ prev, init.getLast? = some prev → last.start = .reopened →
       ∀ net, network prev.pair = some net →
-        ReopenOk cfgOf secret net tolPpm prev.agreed prev.proto last.agreed
+        ReopenOkUntimed cfgOf secret net tolPpm prev.agreed prev.proto last.agreed
           (last.proto ++ [.cwndReduced t]) [])
     (hresumed : ∀ pre prev, init.drop (init.length - 2) = [pre, prev] →
       prev.start = .reopened → last.start = .resumed →
       ∀ net, network pre.pair = some net →
-        ReopenOk cfgOf secret net tolPpm pre.agreed pre.proto prev.agreed prev.proto
+        ReopenOkUntimed cfgOf secret net tolPpm pre.agreed pre.proto prev.agreed prev.proto
           (proj (entries last.own) ++ [.cwndReduced t]))
     (hlast_ok : ∀ net, network last.pair = some net →
       EndpointTraceUntimed cfgOf secret net tolPpm cfg last.agreed

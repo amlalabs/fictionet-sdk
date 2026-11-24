@@ -476,7 +476,9 @@ def ValidFinishEntry (net : Network) (p : Lookup.Pair Address) (t : Nat) (e : En
   (∀ x m, e = .sent x m →
     x.seg.header.srcPort = p.localSocket.port ∧
     x.seg.header.dstPort = p.remoteSocket.port ∧
-    m.localAddress = p.localSocket.address) ∧
+    m.localAddress = p.localSocket.address ∧
+    x.seg.header.flags.rst = true ∧
+    x.seg.isSyn = false) ∧
   ((∃ t0, e = .reclaimed t0) ∨ (∃ tx m, e = .sent tx m) ∨
    (∃ t0 cl, e = .wire (.closed t0 cl)) ∨ (∃ t0 r, e = .report t0 r))
 
@@ -571,7 +573,7 @@ private theorem abortRst_drain_owed {Secret : Type}
       exact ⟨hab.1.2, hab.2⟩
     refine ⟨[.sent tx more], ?_, htr', hnp', hdead', ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro e he; simp only [List.mem_singleton] at he; subst he
-      exact ⟨rfl, rfl, rfl, trivial, (fun x m hx => by cases hx; exact ⟨hsp, hdp, rfl⟩),
+      exact ⟨rfl, rfl, rfl, trivial, (fun x m hx => by cases hx; exact ⟨hsp, hdp, rfl, hrst, hsyn⟩),
         Or.inr (Or.inl ⟨tx, more, rfl⟩)⟩
     · rw [hproj1, ended_snoc_sent haw]; exact hend
     · rw [hproj1]; exact awaitingRstClose_snoc_sent _ _
@@ -695,7 +697,7 @@ private theorem abortRst_drain_owed {Secret : Type}
       · exact Or.inl ⟨k, tx0, hik, by simp; omega, by rw [List.getElem?_append_left hkl]; exact hk, htk, hacks⟩
       · exact Or.inr hd
     have hvfe1 : ValidFinishEntry (Message := Message) net p t (.sent tx more) :=
-      ⟨rfl, rfl, rfl, trivial, (fun x m hx => by cases hx; exact ⟨hsp, hdp, rfl⟩),
+      ⟨rfl, rfl, rfl, trivial, (fun x m hx => by cases hx; exact ⟨hsp, hdp, rfl, hrst, hsyn⟩),
         Or.inr (Or.inl ⟨tx, more, rfl⟩)⟩
     by_cases hpa1 : pendingAbort a (proj (tr ++ [.sent tx more])) = true
     · have hab_parts : lastAck a (proj (tr ++ [.sent tx more])) = false ∧
