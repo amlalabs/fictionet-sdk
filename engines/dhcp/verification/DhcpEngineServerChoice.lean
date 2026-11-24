@@ -124,10 +124,10 @@ theorem subnet_spec {c p k r j prm m net binding} (h : Sel c p k r j prm m net b
       rw [networkOf_eq c h.cfg p h.pool, oct_beq])]
     rfl
   have hps : (specCfg c).perSubnet ((specCfg c).subnetOf net) (oct code) =
-      ((c.subnets.val.find? (fun r => networkOf c.pools.val r.pool ==
+      (((c.subnets.val.find? (fun r => networkOf c.pools.val r.pool ==
           some (ip (c.pools.val[p.val]'h.pool).network) && oct r.code == oct code)).map
         (fun r => spanOf c.values.val r.value)) <|>
-      poolTimerOf c.pools.val (ip (c.pools.val[p.val]'h.pool).network) (oct code) := by
+      poolTimerOf c.pools.val (ip (c.pools.val[p.val]'h.pool).network) (oct code)) := by
     rw [h.net]
     rfl
   have htimer : poolTimerOf c.pools.val (ip (c.pools.val[p.val]'h.pool).network) (oct code) =

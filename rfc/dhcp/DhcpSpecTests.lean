@@ -1174,9 +1174,9 @@ theorem decline_own_pos :
   have hrip : exDecline.requestedIp = some 0xC000020A := by decide +kernel
   refine ⟨fun _ => ⟨fun _ => ?_, fun hn =>
     absurd ⟨0xC000020A, hrip, Or.inr (by simp [offeredTo])⟩ hn⟩, fun h => absurd rfl h⟩
-  refine ⟨fun a => ?_, fun a => ?_, by simp [db0, offeredTo, dbMarked], fun _ _ => rfl⟩
-  · simp [dbMarked, offeredTo, db0, hrip, eq_comm]
-  · simp [dbMarked, offeredTo, db0, hrip, eq_comm]
+  refine ⟨fun a => ?_, fun a => ?_, by simp [offeredTo, dbMarked], fun _ _ => rfl⟩
+  · simp [dbMarked, offeredTo, hrip, eq_comm]
+  · simp [dbMarked, offeredTo, hrip, eq_comm]
 
 /-- Negative witness: a client 192.0.2.10 is not offered to, and that holds
 no lease of it, declines it; marking it breaks the rule. -/
@@ -1188,7 +1188,7 @@ theorem decline_stranger_neg :
     (by decide +kernel) (show exDecline.serverId = some 0xC0000201 by decide +kernel)
     (show self 0xC0000201 from rfl) (decline_of_another_premise cfg 0 iface stranger hk) h
   have hu := congrFun hsame.2.1 0xC000020A
-  simp [dbMarked, offeredTo, db0] at hu
+  simp [dbMarked, offeredTo] at hu
 
 /-! ## Lease extension needs authority (`AckCommits`) -/
 

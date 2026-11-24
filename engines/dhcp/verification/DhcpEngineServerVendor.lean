@@ -417,7 +417,17 @@ theorem cfg_enc (c : server.config.Config) (h : server.config.sound c = ok true)
     have hcode := List.find?_some hr
     simp only [Bool.and_eq_true, beq_iff_eq] at hcode
     exact enc r.code r.value hcode.2 (hok.classes r hmem).2.inside (hv.classes r hmem).2
-  · simp only [specCfg, Option.map_eq_some_iff] at hw
+  · -- no pool timer is option 43
+    have hpt : poolTimerOf c.pools.val sn 43 = none := by
+      unfold poolTimerOf
+      split <;> simp
+    have hor : ∀ a : Option Dhcp.Bytes, (a <|> poolTimerOf c.pools.val sn 43) = a := by
+      intro a
+      rw [hpt]
+      cases a <;> rfl
+    simp only [specCfg] at hw
+    rw [hor] at hw
+    simp only [Option.map_eq_some_iff] at hw
     obtain ⟨r, hr, rfl⟩ := hw
     have hmem := List.mem_of_find?_eq_some hr
     have hcode := List.find?_some hr

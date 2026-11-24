@@ -64,42 +64,58 @@ theorem sel_of_oct (code : U8) (t : UInt8) (h : oct code = t) (hs : selected cod
     selected (DhcpRead.toW t) = true := by
   subst h; exact hs
 
-/-- A value of a configuration table is for a carried code. -/
+theorem isSome_orElse {α : Type} (x y : Option α) (h : (x <|> y).isSome = true) :
+    x.isSome = true ∨ y.isSome = true := by
+  cases x <;> simp_all
+
+/-- A value of a configuration table is for a carried code, or is a pool's
+T1 or T2 (`poolTimerOf`). -/
 theorem tables_some (c : server.config.Config) (hc : CfgOk c) (t : UInt8) :
     ((specCfg c).explicit t).isSome = true ∨
       (∃ key, ((specCfg c).perClient key t).isSome = true) ∨
       (∃ cls, ((specCfg c).perClass cls t).isSome = true) ∨
       (∃ net, ((specCfg c).perSubnet net t).isSome = true) →
-    selected (DhcpRead.toW t) = true := by
+    selected (DhcpRead.toW t) = true ∨ t = 58 ∨ t = 59 := by
   intro h
   rcases h with h | ⟨key, h⟩ | ⟨cls, h⟩ | ⟨net, h⟩
   · simp only [specCfg, Option.isSome_map, Option.isSome_iff_exists] at h
     obtain ⟨x, hx⟩ := h
     have hp := List.find?_some hx
     simp only [beq_iff_eq] at hp
-    exact sel_of_oct x.code t hp (paramOk_selected _ _ _ (hc.explicit x (List.mem_of_find?_eq_some hx)))
+    exact Or.inl (sel_of_oct x.code t hp (paramOk_selected _ _ _ (hc.explicit x (List.mem_of_find?_eq_some hx))))
   · match key with
     | Dhcp.ClientKey.scoped s key =>
       simp only [specCfg, Option.isSome_map, Option.isSome_iff_exists] at h
       obtain ⟨x, hx⟩ := h
       have hp := List.find?_some hx
       simp only [Bool.and_eq_true, beq_iff_eq] at hp
-      exact sel_of_oct x.code t hp.2
-        (paramOk_selected _ _ _ (hc.clients x (List.mem_of_find?_eq_some hx)).2.2)
+      exact Or.inl (sel_of_oct x.code t hp.2
+        (paramOk_selected _ _ _ (hc.clients x (List.mem_of_find?_eq_some hx)).2.2))
     | Dhcp.ClientKey.clientId _ => simp [specCfg] at h
     | Dhcp.ClientKey.hw _ _ => simp [specCfg] at h
   · simp only [specCfg, Option.isSome_map, Option.isSome_iff_exists] at h
     obtain ⟨x, hx⟩ := h
     have hp := List.find?_some hx
     simp only [Bool.and_eq_true, beq_iff_eq] at hp
-    exact sel_of_oct x.code t hp.2
-      (paramOk_selected _ _ _ (hc.classes x (List.mem_of_find?_eq_some hx)).2)
-  · simp only [specCfg, Option.isSome_map, Option.isSome_iff_exists] at h
-    obtain ⟨x, hx⟩ := h
-    have hp := List.find?_some hx
-    simp only [Bool.and_eq_true, beq_iff_eq] at hp
-    exact sel_of_oct x.code t hp.2
-      (paramOk_selected _ _ _ (hc.subnets x (List.mem_of_find?_eq_some hx)).2)
+    exact Or.inl (sel_of_oct x.code t hp.2
+      (paramOk_selected _ _ _ (hc.classes x (List.mem_of_find?_eq_some hx)).2))
+  · simp only [specCfg] at h
+    rcases isSome_orElse _ _ h with h | h
+    · simp only [Option.isSome_map, Option.isSome_iff_exists] at h
+      obtain ⟨x, hx⟩ := h
+      have hp := List.find?_some hx
+      simp only [Bool.and_eq_true, beq_iff_eq] at hp
+      exact Or.inl (sel_of_oct x.code t hp.2
+        (paramOk_selected _ _ _ (hc.subnets x (List.mem_of_find?_eq_some hx)).2))
+    · -- only a pool's T1 and T2 are options 58 and 59
+      unfold poolTimerOf at h
+      split at h
+      · by_cases h58 : t = 58
+        · exact Or.inr (Or.inl h58)
+        · by_cases h59 : t = 59
+          · exact Or.inr (Or.inr h59)
+          · simp [h58, h59] at h
+      · simp at h
 
 /-- A Host Requirements default is for a carried code. -/
 theorem hostReq_some (c : server.config.Config) (net : Dhcp.IPv4) (t : UInt8)
@@ -127,14 +143,10 @@ theorem hostReq_some (c : server.config.Config) (net : Dhcp.IPv4) (t : UInt8)
       rcases ht with h | h | h | h | h | h | h <;> rw [h] at this <;> exact absurd this (by decide)
   · simp at h
 
-theorem isSome_orElse {α : Type} (x y : Option α) (h : (x <|> y).isSome = true) :
-    x.isSome = true ∨ y.isSome = true := by
-  cases x <;> simp_all
-
 /-- With no binding, a value the rules choose is for a carried code. -/
 theorem want_some_selected (c : server.config.Config) (hc : CfgOk c) (net : Dhcp.IPv4)
     (m : Dhcp.Message) (t : UInt8) (h : (wantOf c none net m t).isSome = true) :
-    selected (DhcpRead.toW t) = true := by
+    selected (DhcpRead.toW t) = true ∨ t = 58 ∨ t = 59 := by
   have tab := tables_some c hc t
   unfold wantOf Dhcp.ServerConfig.configured Dhcp.ServerConfig.later at h
   split at h
@@ -156,7 +168,7 @@ theorem want_some_selected (c : server.config.Config) (hc : CfgOk c) (net : Dhcp
           · rcases isSome_orElse _ _ h with h | h
             · simp at h
             · exact tab (Or.inl h)
-    · exact hostReq_some c net t h
+    · exact Or.inl (hostReq_some c net t h)
   · simp only [Option.bind_none] at h
     rcases isSome_orElse _ _ h with h | h
     · simp at h
