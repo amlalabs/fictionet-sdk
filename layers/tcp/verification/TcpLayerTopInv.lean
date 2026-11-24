@@ -390,7 +390,9 @@ structure RowMatchesInc {Bf Rn : Type}
       rs.finDone = row.recv.fin ∧
       (peerFinSeq inc.agreed inc.proto).isSome = row.recv.fin
   agreed_sync       : HasFourTuple row.state → row.state ≠ .SynSent →
-    inc.agreed.sendMss = row.agreed.send_mss.val ∧
+    row.agreed.send_mss.val ≤
+      min inc.agreed.sendMss (match row.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1440) -
+        (match row.agreed.stamps with | .On => 12 | .Off => 0) ∧
     inc.agreed.rcvShift = row.agreed.receive_shift.val ∧
     inc.agreed.sndShift = row.agreed.send_shift.val ∧
     inc.agreed.tsOk = (match row.agreed.stamps with | .On => true | .Off => false)
@@ -415,7 +417,8 @@ structure RowMatchesInc {Bf Rn : Type}
     openedPassively (entries inc.log) =
       (match row.opened with | .Passive => true | .Active => false)
   sent_before       : HasFourTuple row.state →
-    ∀ y : Nat, textStart row ≤ y → y < textStart row + row.send.buffer.len.val →
+    ∀ y : Nat, textStart row ≤ y →
+      y < min (textStart row + row.send.buffer.len.val) (row.send.una.val + 2147483648) →
       TcpProtoSpec.sentBefore inc.agreed inc.proto (UInt32.ofNat y) =
         decide (y < row.send.max.val)
   written_eq        : HasFourTuple row.state →
@@ -519,6 +522,20 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     g.val ≤ row.generation.val
   cold_mask_sound : ∀ i row, SlotSome mem s i row → ColdMaskSound row
   live_no_reset : ∀ i row, SlotSome mem s i row → row.state ≠ .Closed → row.reset = conn.Reset.None
+  rx_shift_eq : ∀ i row, SlotSome mem s i row →
+    tcpShiftFor ((bufLaw laws).view row.recv.buffer.storage).length =
+      tcpShiftFor config.receive_bytes.val
+  pre_sync_clean : ∀ i row, SlotSome mem s i row →
+    (row.state = .Listen →
+      row.send.fin = conn.Fin.None ∧ row.recv.fin = false ∧
+      row.recv.buffer.len = 0#usize ∧
+      row.recv.edge.val - row.recv.next.val ≤ 1073741824) ∧
+    (row.state = .SynSent →
+      row.recv.fin = false ∧ row.recv.buffer.len = 0#usize ∧
+      row.agreed.receive_shift.val = tcpShiftFor config.receive_bytes.val)
+  send_max_le_buf : ∀ i row, SlotSome mem s i row → HasFourTuple row.state →
+    row.send.max.val ≤ textStart row + row.send.buffer.len.val +
+      (match row.send.fin with | .Sent at' => if row.send.una.val ≤ at'.val then 1 else 0 | _ => 0)
   reopen_no_syn_data : ∀ nm ∈ names (toHostLog l), ∀ inc ∈ cs nm,
     ∀ y m, inc.carried = [.entry (.received y m)] →
       y.d.queued = [] ∧ y.seg.header.flags.fin = false

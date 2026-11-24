@@ -1335,3 +1335,37 @@ fn reg_established_close_disarms_keepalive_idle_timer() {
         "timers.idle must be disarmed in FinWait1 when no user timeout is set"
     );
 }
+
+/// `memory::buffers_fit` must reject rows whose receive buffer capacity has a
+/// different RFC 7323 window-scale shift than `layout.receive_bytes` (so every
+/// row agrees on the host-wide `rcvShiftWanted`).
+#[test]
+fn reg_buffers_fit_rejects_mismatched_window_scale_shift() {
+    let cfg = Config {
+        connections: 1,
+        receive_bytes: 4096,
+        send_bytes: 4096,
+        runs: 4,
+        resets: 4,
+    };
+    let lay = layout(&cfg);
+    // 4096 has shift 0; 131072 has shift 1 -> Tcp::new must reject it.
+    let row = Conn::closed(
+        vec![0u8; 131_072],
+        vec![0u8; lay.send_bytes],
+        vec![Run::EMPTY; lay.runs],
+        vec![Run::EMPTY; lay.runs],
+    );
+    let tcp: Option<Host> = Tcp::new(
+        &cfg,
+        Arenas {
+            rows: vec![row],
+            owed: vec![NO_RESET; lay.owed],
+        },
+        [0u8; 32],
+    );
+    assert!(
+        tcp.is_none(),
+        "Tcp::new / buffers_fit must reject rx_cap whose shift_for differs from layout.receive_bytes"
+    );
+}
