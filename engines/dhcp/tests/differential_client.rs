@@ -4,16 +4,20 @@
 //! no Kea or dnsmasq source or implementation policy is copied or asserted.
 //! dhcproto supplies decoder vectors, not a reference client state machine.
 
+#[path = "support/settings.rs"]
+mod settings;
+
 /// Shared with the benchmark so both exercise exactly the same payloads.
 pub mod fixtures {
+    pub use super::settings::{Heap, Settings};
     use fictionet_engine_dhcp::{
-        Action, Client, ClientConfig, Duration, Entropy, HostContext, Observation, Output, Phase,
-        Received, Send, SendType, XidPolicy,
+        Action, Client, Duration, Entropy, HostContext, Observation, Output, Phase, Received, Send,
+        SendType, XidPolicy,
     };
     use std::rc::Rc;
 
     pub type Buf = Rc<[u8]>;
-    pub type C = Client<Buf, 4, 16>;
+    pub type C = Client<Buf, Heap, 4, 16>;
     pub const HW: [u8; 6] = [2, 0, 0, 0, 0, 1];
     pub const SERVER: u32 = 0xc0a8_0001;
     pub const ADDRESS: u32 = 0xc0a8_0003;
@@ -30,8 +34,8 @@ pub mod fixtures {
         }
     }
 
-    pub fn config() -> ClientConfig {
-        ClientConfig {
+    pub fn config() -> Settings {
+        Settings {
             htype: 1,
             hw_addr: HW.to_vec(),
             client_id: None,
@@ -43,6 +47,7 @@ pub mod fixtures {
             maximum_size: 1500,
             can_receive_unconfigured_unicast: false,
             defaults: Vec::new(),
+            values: Vec::new(),
             host: HostContext::STANDARD,
             recognized_vendors: Vec::new(),
             acceptable_servers: None,
@@ -211,7 +216,7 @@ pub mod tests {
     };
 
     pub fn client() -> C {
-        C::new(config()).expect("valid configuration")
+        config().client().expect("valid configuration")
     }
 
     pub fn receive(c: &mut C, bytes: Vec<u8>) {
@@ -287,7 +292,7 @@ pub mod tests {
         // Which acceptable offer wins is explicitly client policy.
         let mut cfg = config();
         cfg.collect_milliseconds = 1000;
-        let mut c = C::new(cfg).unwrap();
+        let mut c: C = cfg.client().unwrap();
         let discover = start(&mut c);
         receive(&mut c, captured_offer(discover.xid, false));
         receive(&mut c, captured_offer(discover.xid, true));
@@ -522,10 +527,14 @@ pub mod tests {
             },
             fictionet_engine_dhcp::Parameter {
                 code: 3,
-                value: fictionet_engine_dhcp::Value::Addrs(vec![0xc0a8_0002]),
+                value: fictionet_engine_dhcp::Value::Addrs(fictionet_engine_dhcp::Span {
+                    start: 0,
+                    length: 4,
+                }),
             },
         ];
-        let mut c = C::new(cfg).unwrap();
+        cfg.values = 0xc0a8_0002u32.to_be_bytes().to_vec();
+        let mut c: C = cfg.client().unwrap();
         let discover = start(&mut c);
         for kind in [2, 5] {
             let mut bytes = server(kind, discover.xid, ADDRESS, &[(52, &[3])]);
@@ -547,7 +556,7 @@ pub mod tests {
         let id = [1, 2, 0, 0, 0, 0, 1];
         let mut cfg = config();
         cfg.client_id = Some(id.to_vec());
-        let mut c = C::new(cfg).unwrap();
+        let mut c: C = cfg.client().unwrap();
         let discover = start(&mut c);
         receive(
             &mut c,
@@ -576,7 +585,7 @@ pub mod tests {
         // RFC 6842 section 3 requires comparison even when chaddr matches.
         let mut cfg = config();
         cfg.client_id = Some(vec![1, 2, 0, 0, 0, 0, 1]);
-        let mut c = C::new(cfg).unwrap();
+        let mut c: C = cfg.client().unwrap();
         let discover = start(&mut c);
         receive(
             &mut c,

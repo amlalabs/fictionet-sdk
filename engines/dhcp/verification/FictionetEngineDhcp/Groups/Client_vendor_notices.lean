@@ -3,7 +3,8 @@ module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.Received
 public import FictionetEngineDhcp.Groups.Notice
-public import FictionetEngineDhcp.Groups.Client
+public import FictionetEngineDhcp.Groups.Memory
+public import FictionetEngineDhcp.Groups.Arenas
 public import FictionetEngineDhcp.Groups.Client_push
 public import FictionetEngineDhcp.Groups.values_Kind
 public import FictionetEngineDhcp.Groups.Client_vendor_recognized
@@ -24,34 +25,39 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::vendor_notices]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::vendor_notices]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.vendor_notices
-  {B : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (self : Client B OFFERS OUT)
-  (message : Received B) :
-  Result (Client B OFFERS OUT)
+  {B : Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults :
+  Type _} {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} {OFFERS :
+  Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) (message : Received B) :
+  Result (Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+    Clause2_Scratch OFFERS OUT)
   := do
   match self.config.vendor_class with
   | none => ok self
   | some _ =>
     let (b, self1) ←
-      Client.parameter coreconvertAsRefBSliceU8Inst corecloneCloneInst self
-        message 43#u8
+      Client.parameter coreconvertAsRefBSliceU8Inst corecloneCloneInst
+        MemoryInst self message 43#u8
     let (self2, ok1) ←
       if b
       then
         do
         let (ok2, self3) ←
           Client.vendor_recognized coreconvertAsRefBSliceU8Inst
-            corecloneCloneInst self1 message
+            corecloneCloneInst MemoryInst self1 message
         ok (self3, ok2)
       else ok (self1, false)
     if ok1
     then ok self2
     else
-      Client.notice coreconvertAsRefBSliceU8Inst corecloneCloneInst self2
-        Notice.VendorUnavailable
+      Client.notice coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+        self2 Notice.VendorUnavailable
 
 end fictionet_engine_dhcp
