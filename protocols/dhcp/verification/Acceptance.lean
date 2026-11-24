@@ -335,22 +335,19 @@ rules on the messages an engine builds, which live in `engines/dhcp`. -/
   -- A rule across every message one client sends (a client run in
   -- `engines/dhcp/src/lib.rs`); not covered in `engines/dhcp` either.
   Dhcp.ClientSessionMust => not covered
-  -- Server replies. `engines/dhcp/src/server/reply.rs` has the pieces
-  -- (`reply_base`, `reply_destination`, `select_parameters`, `agreeing`), but
-  -- `engines/dhcp/src/server.rs` has no `receive`: nothing outside its tests
-  -- calls them, so no server answers a DHCPDISCOVER, DHCPREQUEST or
-  -- DHCPINFORM yet. Engine theorems on the pieces:
-  -- `DhcpEngineRfc.server_reply_dest_rfc`.
+  -- Server replies: what the server engine sends, not the codec. Engine
+  -- theorem `DhcpEngineRfc.server_meets_rfc_rfc` (every run of the server
+  -- from `Server::new`, every configuration, meets `Dhcp.ServerRunOk`, which
+  -- holds every reply to `ServerReplyOk`).
   Dhcp.ReplyDestOk => not covered
-  -- `DhcpEngineRfc.server_reply_base_rfc`.
   Dhcp.ServerSendMust => not covered
-  -- `DhcpEngineRfc.server_timers_rfc`.
   Dhcp.ServerTimesMust => not covered
-  -- The offered address and the selected parameters of a reply; not covered
-  -- in `engines/dhcp` either.
-  Dhcp.ServerSendShould => not covered
   Dhcp.ServerAddressMust => not covered
   Dhcp.ServerParamsMust => not covered
+  -- The SHOULDs on a reply's content (message option, no 'yiaddr' to a
+  -- DHCPINFORM, agreement with the offer, T1 and T2 present); not covered in
+  -- `engines/dhcp` either.
+  Dhcp.ServerSendShould => not covered
   -- The option values a server is configured with and returns (address-list
   -- order, static route order, vendor information in option 43 and its
   -- encapsulation); not covered in `engines/dhcp` either.
@@ -359,7 +356,8 @@ rules on the messages an engine builds, which live in `engines/dhcp`. -/
   Dhcp.VendorReplyShould => not covered
   Dhcp.VendorEncapsulationShould => not covered
   -- Helpers of the engine rules above: `FieldContent.altOf` is used only by
-  -- `ServerParamsMust`; `Req.mustHold` and `Req.shouldHold` only by
+  -- `ServerParamsMust` (covered in `engines/dhcp` through
+  -- `server_meets_rfc_rfc`); `Req.mustHold` and `Req.shouldHold` only by
   -- `ClientSendMust`, `ClientSendShould`, `ServerSendMust` and
   -- `ServerSendShould`.
   Dhcp.FieldContent.altOf => not covered

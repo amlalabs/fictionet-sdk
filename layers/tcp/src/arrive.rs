@@ -586,6 +586,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.ack_owed = false;
         self.send.fin = Fin::None;
         self.cold_mask &= !crate::conn::COLD_DEFERRED;
+        self.owes = !matches!(self.reset, crate::conn::Reset::None);
         self.changed = true;
     }
 
@@ -675,6 +676,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                     self.text_taken();
                     if self.recv.next >= LIMIT {
                         self.reset();
+                        return Reply::None;
                     }
                     if self.ack_owed
                         | (self.unsent() > 0)
@@ -702,6 +704,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                     }
                     if self.recv.next >= LIMIT {
                         self.reset();
+                        return Reply::None;
                     }
                     if self.ack_owed
                         | (self.unsent() > 0)
@@ -773,12 +776,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         self.note_timestamp(seg);
         self.arrive_text(seg, bytes);
-        if self.ack_owed
-            | (self.unsent() > 0)
-            | !matches!(self.send.fin, Fin::None)
-            | !matches!(self.resend, Resend::No)
-            | matches!(self.keep_alive_owed, crate::conn::KeepAlive::Owed)
-            | (self.send.next == self.send.iss)
+        if !matches!(self.state, State::Closed)
+            && (self.ack_owed
+                | (self.unsent() > 0)
+                | !matches!(self.send.fin, Fin::None)
+                | !matches!(self.resend, Resend::No)
+                | matches!(self.keep_alive_owed, crate::conn::KeepAlive::Owed)
+                | (self.send.next == self.send.iss))
         {
             self.owes = true;
         }
@@ -1288,12 +1292,58 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         let offered = seg.text - skip;
         let count = min64(min64(offered as u64, window), self.room()) as usize;
         let from = seg.at + skip;
-        let taken = self.recv.buffer.write(&bytes[from..from + count]);
-        self.recv.next += taken as u64;
-        self.join_early();
+        let taken = if self.recv.early.len == 0 {
+            let n = self.recv.buffer.write(&bytes[from..from + count]);
+            self.recv.next += n as u64;
+            n
+        } else {
+            self.write_uncovered(self.recv.next, &bytes[from..from + count]);
+            self.recv.buffer.extend(count);
+            self.recv.next += count as u64;
+            self.join_early_held();
+            count
+        };
         self.changed = true;
         self.text_taken();
         taken == offered
+    }
+
+    /// Writes only the octets of `data` at `[start_pos, start_pos + data.len())`
+    /// that are not already covered by an existing run in `self.recv.early`
+    /// (RFC 9293 section 3.10: preserve the first octet taken at each sequence
+    /// number).
+    #[cold]
+    #[inline(never)]
+    fn write_uncovered(&mut self, start_pos: u64, data: &[u8]) {
+        let base = self.recv.next;
+        let end_pos = start_pos + data.len() as u64;
+        let mut cur = start_pos;
+        let mut i = 0;
+        let len = self.recv.early.len;
+        while (i < len) & (cur < end_pos) {
+            let run = self.recv.early.rows.as_ref()[i];
+            if run.end <= cur {
+                i += 1;
+            } else if run.start >= end_pos {
+                break;
+            } else {
+                if cur < run.start {
+                    let off = (cur - base) as usize;
+                    let d_from = (cur - start_pos) as usize;
+                    let d_to = (run.start - start_pos) as usize;
+                    self.recv.buffer.write_at(off, &data[d_from..d_to]);
+                }
+                if run.end > cur {
+                    cur = run.end;
+                }
+                i += 1;
+            }
+        }
+        if cur < end_pos {
+            let off = (cur - base) as usize;
+            let d_from = (cur - start_pos) as usize;
+            self.recv.buffer.write_at(off, &data[d_from..]);
+        }
     }
 
     /// Text that came ahead of RCV.NXT: written at its place in the
@@ -1312,23 +1362,22 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return;
         }
         let count = min64(text as u64, limit - offset);
-        if let Some(idx) = self.recv.early.add_at(position, position + count) {
-            self.recv_cold.early_last = idx;
-            let count = count as usize;
-            self.recv
-                .buffer
-                .write_at(offset as usize, &bytes[at..at + count]);
-            self.refresh_cold_mask();
-        }
-    }
-
-    /// RCV.NXT moved: early text it now reaches joins the held text.
-    #[inline]
-    fn join_early(&mut self) {
+        let count_usize = count as usize;
         if self.recv.early.len == 0 {
-            return;
+            if let Some(idx) = self.recv.early.add_at(position, position + count) {
+                self.recv_cold.early_last = idx;
+                self.recv
+                    .buffer
+                    .write_at(offset as usize, &bytes[at..at + count_usize]);
+                self.refresh_cold_mask();
+            }
+        } else {
+            self.write_uncovered(position, &bytes[at..at + count_usize]);
+            if let Some(idx) = self.recv.early.add_at(position, position + count) {
+                self.recv_cold.early_last = idx;
+                self.refresh_cold_mask();
+            }
         }
-        self.join_early_held();
     }
 
     #[cold]
@@ -1354,8 +1403,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.ack_owed = true;
             return;
         }
+        self.text_taken_delayed();
+    }
+
+    #[cold]
+    const fn text_taken_delayed(&mut self) {
+        if self.now >= FAR - 1 {
+            self.ack_owed = true;
+            return;
+        }
         if self.timers.ack == FAR {
-            let at = self.now.saturating_add(self.ack_delay_ms);
+            let at = crate::seq::arm(self.now, self.ack_delay_ms);
             self.set_ack(at);
         }
     }

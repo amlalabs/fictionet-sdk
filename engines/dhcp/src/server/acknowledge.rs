@@ -1,0 +1,283 @@
+//! The answer to a DHCPREQUEST (RFC 2131 sections 3.1, 3.2 and 4.3.2): a
+//! DHCPACK that commits the binding, a DHCPNAK, or silence.
+//!
+//! A DHCPACK is sent when the request's form allows it (`may_acknowledge`)
+//! and what `AckCommits` needs holds: the requested address is on the
+//! client's subnet, in the pool or the client's own live lease, and may be
+//! given to the client; a renewal the server has no authority for keeps
+//! the client's live lease of that address; the binding has a row. A
+//! DHCPNAK is sent when the rules of section 4.3.2 say the client's notion
+//! is wrong (`should_nak`). A client unknown to the server on its correct
+//! subnet gets no reply: "If the DHCP server has no record of this client,
+//! then it MUST remain silent".
+
+use super::config::{Authority, on_pool, own_address, pool_of};
+use super::receive::{
+    RequestKind, authority, deadline_s, in_range, net_of, policy_duration, remaining, request_kind,
+};
+use super::reply::{self, Answer};
+use super::request::{Address, Request};
+use super::select::{Context, Draft};
+use super::table::{self, active, inactive_row};
+use super::{Binding, Key, LeaseState, Memory, Outcome, Params, Server};
+use crate::Duration;
+
+impl<M: Memory> Server<'_, M> {
+    /// RFC 2131 section 4.3.2.
+    pub(super) fn request(&mut self, request: &Request, interface: u32, out: &mut [u8]) -> Outcome {
+        let key = request.key();
+        match request.server_id {
+            Address::Valid(chosen) => {
+                if !own_address(self.config.pools, chosen) {
+                    // Section 3.1 step 4: a server not selected takes the
+                    // request as notice that its offer was declined.
+                    self.forget_offer(&key);
+                    return Outcome::Silent;
+                }
+            }
+            Address::Invalid => return Outcome::Silent,
+            Address::Absent => {}
+        }
+        let pool = match pool_of(self.config.pools, net_of(request, interface)) {
+            Some(p) => p,
+            None => return Outcome::Silent,
+        };
+        let kind = match request_kind(request) {
+            Some(k) => k,
+            None => return Outcome::Silent,
+        };
+        if self.may_acknowledge(pool, &key, kind) {
+            if let Some(outcome) = self.acknowledge(request, pool, &key, out) {
+                return outcome;
+            }
+            return Outcome::Silent;
+        }
+        if self.should_nak(pool, &key, kind) {
+            return self.nak(request, pool, out);
+        }
+        Outcome::Silent
+    }
+
+    /// Lets go of `key`'s held offers on every pool.
+    fn forget_offer(&mut self, key: &Key) {
+        let len = self.offers_len;
+        self.offers_len = table::drop_key_offers(self.arenas.offers.as_mut(), len, key);
+    }
+
+    /// The form's test (RFC 2131 sections 3.1, 3.2 and 4.3.2). SELECTING:
+    /// an available address of the pool. INIT-REBOOT: the client's binding
+    /// on this subnet holds the address, and it is available. RENEWING or
+    /// REBINDING: an available address on the subnet that the server may
+    /// lease on its own authority, or that the client's live lease holds.
+    fn may_acknowledge(&self, pool: usize, key: &Key, kind: RequestKind) -> bool {
+        let p = self.config.pools[pool];
+        match kind {
+            RequestKind::Selecting(_, a) => in_range(&p, a) & self.available(pool, key, a),
+            RequestKind::Rebooting(a) => {
+                if !on_pool(&p, a) {
+                    return false;
+                }
+                match self.binding_of(pool, key) {
+                    Some(j) => (self.row(j).address == a) & self.available(pool, key, a),
+                    None => false,
+                }
+            }
+            RequestKind::Extending(a) => {
+                if !on_pool(&p, a) {
+                    return false;
+                }
+                if !self.extendable(pool, key, a) {
+                    return false;
+                }
+                self.available(pool, key, a)
+            }
+        }
+    }
+
+    /// The server may lease `a` of pool `pool` on its own authority, or
+    /// `key`'s live lease holds it.
+    fn extendable(&self, pool: usize, key: &Key, a: u32) -> bool {
+        let p = self.config.pools[pool];
+        if authority(self.config, a) & in_range(&p, a) {
+            return true;
+        }
+        match self.binding_of(pool, key) {
+            Some(j) => {
+                let b = self.row(j);
+                active(&b, self.now_s()) & (b.address == a)
+            }
+            None => false,
+        }
+    }
+
+    /// Whether the client's notion is wrong (RFC 2131 sections 3.2 and
+    /// 4.3.2). SELECTING this server: an address it cannot give. INIT-REBOOT:
+    /// off the subnet, or a binding the server knows holds another address.
+    /// RENEWING or REBINDING, only with authority for the pool: off the
+    /// subnet, or the client's binding holds another address.
+    fn should_nak(&self, pool: usize, key: &Key, kind: RequestKind) -> bool {
+        let p = self.config.pools[pool];
+        match kind {
+            RequestKind::Selecting(_, _) => true,
+            RequestKind::Rebooting(a) => {
+                if !on_pool(&p, a) {
+                    return true;
+                }
+                match self.binding_of(pool, key) {
+                    Some(j) => {
+                        let b = self.row(j);
+                        let known =
+                            active(&b, self.now_s()) | matches!(p.authority, Authority::Extends);
+                        known & (b.address != a)
+                    }
+                    None => false,
+                }
+            }
+            RequestKind::Extending(a) => {
+                let auth = p.authority;
+                if !matches!(auth, Authority::Extends) {
+                    return false;
+                }
+                if !on_pool(&p, a) {
+                    return true;
+                }
+                match self.binding_of(pool, key) {
+                    Some(j) => self.row(j).address != a,
+                    None => false,
+                }
+            }
+        }
+    }
+
+    /// The lease an acknowledgement gives, and its end (RFC 2131 sections
+    /// 3.3 and 4.3.2): a renewal of 'ciaddr' the server has no authority
+    /// for keeps the client's live lease of it, to the second; `None` when
+    /// there is no such lease. Every other acknowledgement takes the
+    /// policy's lease from now.
+    fn ack_lease(&self, request: &Request, row: Option<usize>) -> Option<(Duration, Option<u64>)> {
+        let ciaddr = request.header.ciaddr;
+        if (ciaddr != 0) & !authority(self.config, ciaddr) {
+            let j = match row {
+                Some(j) => j,
+                None => return None,
+            };
+            let b = self.row(j);
+            if !(active(&b, self.now_s()) & (b.address == ciaddr)) {
+                return None;
+            }
+            return Some((remaining(self.now_s(), b.expires_s), b.expires_s));
+        }
+        let d = policy_duration(self.config, request.lease);
+        Some((d, deadline_s(self.now_s(), d)))
+    }
+
+    /// The row a new binding of a client takes: its own, an unused one, or
+    /// one whose lease is not live.
+    fn slot(&self, row: Option<usize>) -> Option<usize> {
+        if let Some(j) = row {
+            return Some(j);
+        }
+        if self.bindings_len < self.arenas.bindings.as_ref().len() {
+            return Some(self.bindings_len);
+        }
+        inactive_row(
+            self.arenas.bindings.as_ref(),
+            self.bindings_len,
+            self.now_s(),
+        )
+    }
+
+    /// A DHCPACK of the requested address, its binding committed (RFC 2131
+    /// section 3.1 step 4); `None` when `AckCommits` cannot be met.
+    fn acknowledge(
+        &mut self,
+        request: &Request,
+        pool: usize,
+        key: &Key,
+        out: &mut [u8],
+    ) -> Option<Outcome> {
+        let a = match request.request_address() {
+            Some(a) => a,
+            None => return None,
+        };
+        let row = self.binding_of(pool, key);
+        if !self.grantable(pool, key, row, a) {
+            return None;
+        }
+        let (lease, expires_s) = match self.ack_lease(request, row) {
+            Some(l) => l,
+            None => return None,
+        };
+        let slot = match self.slot(row) {
+            Some(s) => s,
+            None => return None,
+        };
+        let params = self.params_of(row);
+        let ctx = Context {
+            config: self.config,
+            pool,
+            key,
+            request,
+            binding: &params,
+        };
+        let (length, dest, recorded) = match acked(ctx, a, lease, out) {
+            Some(r) => r,
+            None => return None,
+        };
+        let binding = Binding {
+            pool,
+            key: *key,
+            address: a,
+            expires_s,
+            state: LeaseState::Live,
+            params: recorded,
+        };
+        self.commit(slot, binding);
+        self.forget_offer(key);
+        Some(Outcome::Commit {
+            row: slot,
+            length,
+            dest,
+        })
+    }
+
+    /// Writes `binding` into row `slot`.
+    fn commit(&mut self, slot: usize, binding: Binding) {
+        self.arenas.bindings.as_mut()[slot] = binding;
+        if slot == self.bindings_len {
+            self.bindings_len += 1;
+        }
+    }
+
+    /// A DHCPNAK (RFC 2131 Table 3): no address, no parameters, the message
+    /// "NAK".
+    fn nak(&self, request: &Request, pool: usize, out: &mut [u8]) -> Outcome {
+        let own = self.config.pools[pool].server_address;
+        let mut draft = Draft::new();
+        if !reply::controls(&mut draft, Answer::Nak, own) {
+            return Outcome::Silent;
+        }
+        if !reply::closing(&mut draft, request, Answer::Nak) {
+            return Outcome::Silent;
+        }
+        let fixed = reply::fixed(self.config, request, Answer::Nak, 0);
+        match reply::encode(self.config, request, Answer::Nak, &fixed, &mut draft, out) {
+            Some(length) => {
+                let dest = reply::destination(self.config, request, Answer::Nak, 0, own);
+                Outcome::Reply { length, dest }
+            }
+            None => Outcome::Silent,
+        }
+    }
+}
+
+/// The DHCPACK granting `a` for `lease`, encoded into `out`: its length,
+/// destination, and the parameters it carries for the binding.
+fn acked(
+    ctx: Context<'_>,
+    a: u32,
+    lease: Duration,
+    out: &mut [u8],
+) -> Option<(usize, super::Dest, Params)> {
+    super::receive::grant(ctx, Answer::Ack, a, lease, out)
+}

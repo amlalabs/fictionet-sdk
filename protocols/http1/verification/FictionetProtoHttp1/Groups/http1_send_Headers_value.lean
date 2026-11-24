@@ -6,7 +6,6 @@ public import FictionetProtoHttp1.Groups.http1_class_exact_loop
 public import FictionetProtoHttp1.Groups.http1_lines_Row
 public import FictionetProtoHttp1.Groups.http1_lines_row
 public import FictionetProtoHttp1.Groups.http1_head_Section
-public import FictionetProtoHttp1.Groups.http1_send_Options
 public import FictionetProtoHttp1.Groups.http1_send_Headers
 public import FictionetProtoHttp1.Groups.http1_send_same_loop
 @[expose] public section
@@ -41,40 +40,25 @@ def http1.send.Headers.value
 @[rust_loop]
 def http1.send.dates_equal_loop
   (s : Slice Std.U8) (s1 : Slice http1.lines.Row) (i : Std.Usize)
-  (s2 : http1.head.Section) (b : Bool) (o : http1.send.Options)
-  (now : Slice Std.U8) (i1 : Std.Usize) (correct : Bool) :
+  (s2 : http1.head.Section) (now : Slice Std.U8) (i1 : Std.Usize)
+  (correct : Bool) :
   Result Bool
   := do
   if i1 < i
   then
     let s3 ←
       http1.send.Headers.name
-        {
-          bytes := s,
-          rows := s1,
-          count := i,
-          «section» := s2,
-          options_valid := b,
-          options := o
-        } i1
+        { bytes := s, rows := s1, count := i, «section» := s2 } i1
     let s4 ←
       lift (Array.to_slice
         (Array.make 4#usize [ 68#u8, 97#u8, 116#u8, 101#u8 ]))
-    let b1 ← http1.send.same s3 s4
+    let b ← http1.send.same s3 s4
     let s5 ←
       http1.send.Headers.value
-        {
-          bytes := s,
-          rows := s1,
-          count := i,
-          «section» := s2,
-          options_valid := b,
-          options := o
-        } i1
-    let b2 ← http1.class.exact s5 now
+        { bytes := s, rows := s1, count := i, «section» := s2 } i1
+    let b1 ← http1.class.exact s5 now
     let i2 ← i1 + 1#usize
-    http1.send.dates_equal_loop s s1 i s2 b o now i2 (correct && ((¬ b1) ||
-      b2))
+    http1.send.dates_equal_loop s s1 i s2 now i2 (correct && ((¬ b) || b1))
   else ok correct
 partial_fixpoint
 
@@ -83,7 +67,6 @@ partial_fixpoint
 @[reducible]
 def http1.send.dates_equal
   (h : http1.send.Headers) (now : Slice Std.U8) : Result Bool := do
-  http1.send.dates_equal_loop h.bytes h.rows h.count h.section h.options_valid
-    h.options now 0#usize true
+  http1.send.dates_equal_loop h.bytes h.rows h.count h.section now 0#usize true
 
 end fictionet_proto_http1

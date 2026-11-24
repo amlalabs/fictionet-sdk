@@ -430,7 +430,7 @@ theorem field_trailer (inst : http1.send.Knowledge K) {e e' : http1.encoder.Enco
       e'.filled.val = e.filled.val + L.length + 2 ∧
       o.val = overwrite out.val e.filled.val (L ++ [13#u8, 10#u8]) ∧
       e'.state = .Trailers ∧ e'.limits = e.limits := by
-  obtain ⟨L, r, e1, o1, hr, -, hL, hinv, hfull, hroom, hbig, hlim, hok⟩ :=
+  obtain ⟨L, r, e1, o1, hr, -, hL, hinv, hfull, hroom, hbig, hlim, -, hok⟩ :=
     Http1Bridge.Encoder.field_spec inst e true (Or.inr ⟨hst, rfl⟩) out nm vl
   rw [h] at hr
   simp only [ok.injEq, Prod.mk.injEq] at hr
@@ -451,6 +451,7 @@ theorem field_trailer (inst : http1.send.Knowledge K) {e e' : http1.encoder.Enco
     | false => exact absurd (hlim hfo hc' hfit hsmall rfl hwo).1 (by simp)
     | true =>
       obtain ⟨we, w, rows, hwe, hw, -, ho, -, he⟩ := hok hfo hc' hfit hsmall (fun _ => hwo)
+        (fun h => by cases h)
       have hsend : Ref.sendFieldB ⟨Http1Bridge.sb nm, Http1Bridge.sb vl⟩ = true := by
         unfold Http1Bridge.Encoder.fieldOk at hfo
         simp only [Bool.and_eq_true] at hfo

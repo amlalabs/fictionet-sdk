@@ -6,16 +6,8 @@ public import FictionetProtoLink.Groups.ndp_PutMessage
 public import FictionetLayerLink.Groups.ndwire_IPV6_HEADER
 public import FictionetLayerLink.Groups.ndwire_ICMP6
 public import FictionetLayerLink.Groups.ndwire_LinkOption
-public import FictionetLayerLink.Groups.ArpOut
-public import FictionetLayerLink.Groups.Neighbour
-public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.ndwire_sent_envelope
 public import FictionetLayerLink.Groups.ndwire_option_octets
-public import FictionetLayerLink.Groups.HEADER
-public import FictionetLayerLink.Groups.IPV6
-public import FictionetLayerLink.Groups.after
-public import FictionetLayerLink.Groups.write_header
-public import FictionetLayerLink.Groups.Link_write_arp
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -95,45 +87,5 @@ def ndwire.write
         s13
     ok (index_mut_back4 s14)
   | core.result.Result.Err _ => core.slice.Slice.fill core.clone.CloneU8 p 0#u8
-
-/-- [fictionet_layer_link::{impl fictionet_core::layer::Layer<fictionet_interface_packets::Frame<u32>, fictionet_interface_frames::Device, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::emit]:
-    Source: 'layers/link/src/lib.rs'
-    Visibility: public -/
-def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
-  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
-  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed)
-  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (_now : Std.U64)
-  (out : Slice Std.U8) :
-  Result ((Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) × (Slice Std.U8))
-  := do
-  if self.owed_len = 0#usize
-  then ok (self, out)
-  else
-    let places ←
-      memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self.owed
-    let owed ← Slice.index_usize places self.owed_start
-    let i := Slice.len places
-    let i1 ← after self.owed_start i
-    let i2 ← self.owed_len - 1#usize
-    match owed with
-    | Owed.Arp arp =>
-      let out1 ←
-        Link.write_arp memoryMemoryInst
-          { self with owed_start := i1, owed_len := i2 } arp out
-      ok ({ self with owed_start := i1, owed_len := i2 }, out1)
-    | Owed.Nd message =>
-      let out1 ← write_header out message.to self.address IPV6
-      let (s, index_mut_back) ←
-        core.slice.index.Slice.index_mut
-          (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out1
-          { start := HEADER }
-      let s1 ← ndwire.write message self.address s
-      let out2 := index_mut_back s1
-      ok ({ self with owed_start := i1, owed_len := i2 }, out2)
 
 end fictionet_layer_link

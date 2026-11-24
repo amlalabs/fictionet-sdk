@@ -181,13 +181,121 @@ theorem fin_queued_goes (c : conn.Conn B E)
     apply UScalar.eq_of_val_eq
     rw [hs2v, TcpLayerArrive.cast_usize_u64, hs1v, hX]; simp; omega
   obtain ⟨h1, h2, h3, h4, h5⟩ := hst
+  have hdm_cold : ∀ X : conn.Conn B E, ∃ dm, output.Conn.data_mss_cold iR iM eR eM X = ok dm := by
+    intro X
+    have hcap : ∃ blk : Usize, output.Conn.sack_blocks_cap iR iM eR eM X true = ok blk ∧ blk.val ≤ 4 := by
+      unfold output.Conn.sack_blocks_cap
+      cases hsk : X.agreed.sack
+      · simp only [bind_ok, not_false_eq_true, Bool.true_or, ↓reduceIte]; exact ⟨0#usize, rfl, by decide⟩
+      · simp only [bind_ok, not_true_eq_false, Bool.false_or]
+        by_cases he0 : X.recv.early.len = 0#usize
+        · simp only [he0, decide_true, ↓reduceIte]; exact ⟨0#usize, rfl, by decide⟩
+        · simp only [he0, decide_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
+          cases hst_x : X.agreed.stamps <;>
+            (simp only [bind_ok, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
+             by_cases hm0 : X.agreed.send_mss = 0#u64
+             · simp only [hm0, ↓reduceIte]
+               split <;> (simp only [bind_ok]; exact ⟨0#usize, rfl, by decide⟩)
+             · simp only [hm0, ↓reduceIte]
+               have hmpos : 1 ≤ X.agreed.send_mss.val := by
+                 by_contra hz; apply hm0; apply UScalar.eq_of_val_eq; show X.agreed.send_mss.val = 0; omega
+               obtain ⟨avail, hav, havv⟩ := TcpLayerAcceptable.ok_of_spec
+                 (UScalar.sub_spec (x := X.agreed.send_mss) (y := 1#u64) (by scalar_tac))
+               have hfit : ∃ fit : U64,
+                   (if (match X.agreed.stamps with | .Off => false | .On => true) = true then avail / 8#u64
+                    else if avail >= 12#u64 then do let a4 ← avail - 4#u64; a4 / 8#u64 else ok 0#u64) = ok fit := by
+                 rw [hst_x]
+                 first
+                 | (simp only [↓reduceIte]; obtain ⟨q, hq, -⟩ := UScalar.div_spec avail (y := 8#u64) (by decide); exact ⟨q, hq⟩)
+                 | (simp only [Bool.false_eq_true, ↓reduceIte]
+                    by_cases h12 : avail >= 12#u64
+                    · simp only [h12, ↓reduceIte]
+                      obtain ⟨a4, ha4, -⟩ := TcpLayerAcceptable.ok_of_spec
+                        (UScalar.sub_spec (x := avail) (y := 4#u64) (by scalar_tac))
+                      rw [ha4, bind_ok]
+                      obtain ⟨q, hq, -⟩ := UScalar.div_spec a4 (y := 8#u64) (by decide); exact ⟨q, hq⟩
+                    · simp only [h12, ↓reduceIte]; exact ⟨0#u64, rfl⟩)
+               rw [hst_x] at hfit
+               obtain ⟨fit, hfit⟩ := hfit
+               simp only [↓reduceIte, Bool.false_eq_true] at hfit
+               split
+               · rename_i hlt
+                 rw [bind_ok, hav, bind_ok, hfit, bind_ok]; simp only [lift, bind_ok]
+                 have hlen4 : X.recv.early.len.val ≤ 4 := by
+                   first
+                   | (have h4 : X.recv.early.len.val < 4 := hlt; omega)
+                   | (have h3 : X.recv.early.len.val < 3 := hlt; omega)
+                 split
+                 · exact ⟨X.recv.early.len, rfl, hlen4⟩
+                 · rename_i hge
+                   have hfl : fit.val ≤ 4 := by
+                     have : ¬ ((UScalar.cast .U64 X.recv.early.len).val < fit.val) := hge
+                     rw [TcpLayerArrive.cast_usize_u64] at this
+                     omega
+                   refine ⟨UScalar.cast .Usize fit, rfl, ?_⟩
+                   rw [UScalar.cast_val_eq]; exact le_trans (Nat.mod_le _ _) hfl
+               · rw [bind_ok, hav, bind_ok, hfit, bind_ok]; simp only [lift, bind_ok]
+                 split
+                 · exact ⟨_, rfl, by decide⟩
+                 · rename_i hge
+                   have hfl : fit.val ≤ 4 := by
+                     have : ¬ ((UScalar.cast .U64 _).val < fit.val) := hge
+                     rw [TcpLayerArrive.cast_usize_u64] at this
+                     have : (4#usize).val = 4 := rfl; have : (3#usize).val = 3 := rfl; omega
+                   refine ⟨UScalar.cast .Usize fit, rfl, ?_⟩
+                   rw [UScalar.cast_val_eq]; exact le_trans (Nat.mod_le _ _) hfl)
+    unfold output.Conn.data_mss_cold
+    obtain ⟨blk, hblk, hblkle⟩ := hcap
+    rw [hblk, bind_ok]; simp only [lift, bind_ok]
+    by_cases hb0 : UScalar.cast .U64 blk = 0#u64
+    · simp only [hb0, ↓reduceIte]; exact ⟨X.agreed.send_mss, rfl⟩
+    · simp only [hb0, ↓reduceIte]
+      have hm_ok : (8#u64).val * (UScalar.cast .U64 blk).val ≤ UScalar.max .U64 := by
+        rw [TcpLayerArrive.cast_usize_u64]
+        have h32 : (32#u64).val ≤ UScalar.max .U64 := by scalar_tac
+        have h32v : (32#u64).val = 32 := rfl; have h8v : (8#u64).val = 8 := rfl
+        rw [h8v]; omega
+      obtain ⟨m, hm, hmv⟩ := TcpLayerAcceptable.ok_of_spec (UScalar.mul_spec (x := 8#u64) (y := UScalar.cast .U64 blk) hm_ok)
+      have hm' : (8#u64 : U64) * UScalar.cast .U64 blk = ok m := hm
+      cases hst_x : X.agreed.stamps
+      · simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, hm']
+        have ha_ok : (4#u64).val + m.val ≤ UScalar.max .U64 := by
+          rw [hmv, TcpLayerArrive.cast_usize_u64]
+          have h36 : (36#u64).val ≤ UScalar.max .U64 := by scalar_tac
+          have h36v : (36#u64).val = 36 := rfl; have h8v : (8#u64).val = 8 := rfl; have h4v : (4#u64).val = 4 := rfl
+          rw [h8v, h4v]; omega
+        obtain ⟨ex, hex, -⟩ := TcpLayerAcceptable.ok_of_spec (UScalar.add_spec (x := 4#u64) (y := m) ha_ok)
+        have hex' : (4#u64 : U64) + m = ok ex := hex
+        simp only [hex', bind_ok]
+        obtain ⟨z, hz, -⟩ := TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.sub0_spec X.agreed.send_mss ex)
+        exact ⟨z, hz⟩
+      · simp only [bind_ok, ↓reduceIte, hm']
+        obtain ⟨z, hz, -⟩ := TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.sub0_spec X.agreed.send_mss m)
+        exact ⟨z, hz⟩
   have hopen : output.Conn.plan_open iR iM eR eM c =
       ok (.Segment { seq := c.send.next, text := 0#u64, flags := arrive.ACK ||| arrive.FIN }) := by
     unfold output.Conn.plan_open output.Conn.plan_new
     simp only [hiss, ↓reduceIte, hres, bind_ok, uncurry_apply_pair, Bool.false_eq_true]
     rw [hu_any { c with resend := conn.Resend.No } rfl]
-    cases hk : c.keep_alive_owed <;> rcases hecn with he | he <;>
-      simp [hk, he, hfin, output.Conn.fin_goes, lift]
+    cases hk : c.keep_alive_owed <;> rcases hecn with he | he
+    · simp [hk, he, hfin, output.Conn.fin_goes, lift]
+    · simp only [hk, hfin, output.Conn.fin_goes, lift, bind_ok, Bool.false_eq_true, Bool.true_and,
+        Bool.not_false, Bool.not_true, Bool.and_false, Bool.or_true, ↓reduceIte, decide_false,
+        bne_iff_ne, ne_eq]
+      split
+      · unfold output.Conn.plan_new_cold
+        obtain ⟨dm, hdm⟩ := hdm_cold { c with resend := conn.Resend.No, keep_alive_owed := conn.KeepAlive.No, send := { c.send with fin := conn.Fin.Queued } }
+        simp [he, hdm, output.Conn.fin_goes, lift]
+      · simp [output.Conn.fin_goes, lift]
+    · simp [hk, he, hfin, output.Conn.fin_goes, lift]
+    · simp only [hk, hfin, output.Conn.fin_goes, lift, bind_ok, Bool.false_eq_true, Bool.true_and,
+        Bool.not_false, Bool.not_true, Bool.and_false, Bool.or_true, ↓reduceIte, decide_false,
+        bne_iff_ne, ne_eq]
+      split
+      · unfold output.Conn.plan_new_cold
+        obtain ⟨dm, hdm⟩ := hdm_cold { c with resend := conn.Resend.No, keep_alive_owed := conn.KeepAlive.Owed, send := { c.send with fin := conn.Fin.Queued } }
+        simp [he, hdm, output.Conn.fin_goes, lift]
+      · simp [output.Conn.fin_goes, lift]
   refine ⟨{ seq := c.send.next, text := 0#u64, flags := arrive.ACK ||| arrive.FIN }, ?_, ?_, rfl, rfl⟩
   · unfold output.Conn.plan
     cases hs : c.state <;> simp_all

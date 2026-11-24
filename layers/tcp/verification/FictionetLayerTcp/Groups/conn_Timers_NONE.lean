@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_Timers
+public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
@@ -52,16 +53,22 @@ def arrive.Conn.close_row
   := do
   let i ← lift (~~~ conn.COLD_DEFERRED)
   let i1 ← lift (self.cold_mask &&& i)
+  let (r, b) ←
+    match self.reset with
+    | conn.Reset.None => ok (conn.Reset.None, true)
+    | conn.Reset.Owed _ _ _ _ => ok (self.reset, false)
   ok
     {
       self
         with
         state := conn.State.Closed,
+        owes := (¬ b),
         ack_owed := false,
         changed := true,
         cold_mask := i1,
         timers := conn.Timers.NONE,
-        send := { self.send with fin := conn.Fin.None }
+        send := { self.send with fin := conn.Fin.None },
+        reset := r
     }
 
 end fictionet_layer_tcp

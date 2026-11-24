@@ -38,12 +38,15 @@ open Link.Eth
 inductive Ev where
   /-- A frame that carries no ARP packet, and what goes to IP. -/
   | ip (f : Frame) (out : Option (StackBoundary.IpInput Bytes))
-  /-- A frame that carries an ARP packet, the optional checks the station
-  used, and the reply it sends with its Ethernet request and octets. -/
+  /-- A recognized frame that carries an ARP packet, the optional checks the
+  station used, and the reply it sends with its Ethernet request and octets. -/
   | arp (f : Frame) (p : Arp.Packet) (chk : Arp.OptionalChecks)
       (reply : Option (Arp.Reply × Request × Bytes))
-  /-- A frame whose ARP packet does not decode. -/
+  /-- A recognized frame whose ARP packet does not decode. -/
   | arpBad (f : Frame) (e : Arp.Error)
+  /-- A frame that carries an ARP packet the station's MAC does not recognize
+  (IEEE 802.3 clauses 4.2.4.1.1 and 4.2.9). -/
+  | arpIgnored (f : Frame)
   /-- IP's send of an IPv4 datagram to a next hop (the shared
   `StackBoundary.Frame` record), and what the link does. -/
   | send (f : StackBoundary.Frame) (out : Ipv4Sent)
@@ -56,10 +59,11 @@ def Eth.Ipv4Sent.wire : Ipv4Sent → Bytes
 /-- One event, over the translation table, by the rules of `rfc/link`. -/
 def Step (st : Arp.Station) (rec : Recognition) (tbl : Arp.Table) : Ev → Arp.Table → Prop
   | .ip f out, tbl' => Arp.ofFrame f = none ∧ HandsUp rec f out ∧ tbl' = tbl
-  | .arp f p chk reply, tbl' => Arp.ofFrame f = some (.ok p) ∧
+  | .arp f p chk reply, tbl' => rec.Recognizes f.dst ∧ Arp.ofFrame f = some (.ok p) ∧
       Arp.receive st chk tbl p = (tbl', reply.map (·.1)) ∧
       ∀ rp r w, reply = some (rp, r, w) → Arp.EthReplyEncodes st chk tbl tbl' p rp r w
-  | .arpBad f e, tbl' => Arp.ofFrame f = some (.error e) ∧ tbl' = tbl
+  | .arpBad f e, tbl' => rec.Recognizes f.dst ∧ Arp.ofFrame f = some (.error e) ∧ tbl' = tbl
+  | .arpIgnored f, tbl' => ¬ rec.Recognizes f.dst ∧ (∃ x, Arp.ofFrame f = some x) ∧ tbl' = tbl
   | .send f out, tbl' => SendsIpv4 st tbl f out ∧ tbl' = tbl
 
 /-- The station rules of `rfc/link` as core reads an RFC spec, for station
@@ -67,7 +71,7 @@ def Step (st : Arp.Station) (rec : Recognition) (tbl : Arp.Table) : Ev → Arp.T
 def form (st : Arp.Station) (rec : Recognition) (tbl₀ : Arp.Table) :
     Rfc Ev Frame (StackBoundary.IpInput Bytes) StackBoundary.Frame Bytes :=
   Rfc.ofSteps (fun tbl => tbl = tbl₀) (Step st rec) (fun _ => True)
-    (fun | .ip f _ | .arp f _ _ _ | .arpBad f _ => [f] | .send .. => [])
+    (fun | .ip f _ | .arp f _ _ _ | .arpBad f _ | .arpIgnored f => [f] | .send .. => [])
     (fun | .send f _ => [f] | _ => [])
     (fun | .ip _ out => out.toList | _ => [])
     (fun | .arp _ _ _ reply => (reply.map (·.2.2)).toList | .send _ out => [out.wire] | _ => [])

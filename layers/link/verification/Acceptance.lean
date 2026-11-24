@@ -1,6 +1,7 @@
 import RfcAcceptance
 import LinkStationSend
 import LinkNdHostRfc
+import LinkLayerNdBridge
 
 /-! # RFC acceptance: the link layer
 
@@ -43,14 +44,26 @@ def x : ArrayLink :=
         dad_transmits := 1#u8
         loopback := .No
         solicitations := 0#u8
-        solicit_at := 0#u64
+        solicit_at := core.num.U64.MAX
         seed := 1#u64
-        generation := 0#u64 }
+        generation := 0#u64
+        dests := Std.Array.repeat 8#usize nd.NO_DEST6
+        enabled := .No
+        enabled_at := 0#u64
+        rs_delay := 0#u64
+        last_rs := .Never
+        ns_unheld := .Never
+        dest_next := 0#usize }
     owed := Std.Array.repeat 8#usize NOTHING_OWED
     owed_start := 0#usize
     owed_len := 0#usize
+    owed_up := Std.Array.repeat 16#usize NOTHING_UP
+    owed_up_start := 0#usize
+    owed_up_len := 0#usize
     now := 0#u64
-    due := 0#u64 }
+    due := core.num.U64.MAX
+    unheld_since := .Never
+    arp_due := core.num.U64.MAX }
 
 /-- The cache station X's neighbour arena holds. -/
 def xCache : Slice Neighbour := Slice.from (Std.Array.repeat 8#usize NO_NEIGHBOUR).val (by scalar_tac)
@@ -73,11 +86,11 @@ def xStation : Link.Arp.Station := ⟨Link.Arp.hrdEthernet, xMac.toList, [(Link.
 
 theorem x_header : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem x toAll =
     ok (.Now ⟨HEADER, (), MIN_FRAME⟩) := by
-  rw [LinkStationSend.header_eth _ _ _ rfl]
-  rw [show toAll.next_hop = .V4 allOnes from rfl, LinkStationSend.destination_broadcast _ _ _ rfl]
+  rw [LinkStationSend.header_eth _ _ _ allOnes rfl rfl]
+  rw [LinkStationSend.destination_broadcast _ _ _ rfl]
   simp [toAll, MTU, core.option.Option.is_some]
 
-theorem x_cache : ∀ n ∈ xCache.val, n.address.val ≠ 0 → x.now.val < n.until.val →
+theorem x_cache : ∀ n ∈ xCache.val, n.kept = .Resolved → x.now.val < n.until.val →
     ∀ b : Std.Array U8 4#usize, core.num.U32.from_be_bytes b = n.address →
       (⟨Link.Eth.etherTypeIPv4, b.val.map Link.ofWire, n.link.val.map Link.ofWire⟩ : Link.Arp.Entry) ∈
         ([] : Link.Arp.Table) := by
@@ -106,7 +119,171 @@ theorem x_cache : ∀ n ∈ xCache.val, n.address.val ≠ 0 → x.now.val < n.un
     · simp only [allOnes, Std.Array.make, Std.Array.from_val, List.map_cons, List.map_nil, List.cons.injEq] at hab
       rw [← hab.1] at h14
       revert h14; decide)
-  (pin := 17177249646554145914)
+  (pin := 9533720637051972586)
+
+/-- Default arenas sized for `memory.Config.DEFAULT` (`4, 8, 4, 8, 2, 8`). -/
+def defaultArenas : LinkLayerState.ArrayArenas where
+  addresses := Std.Array.repeat 4#usize 0#u32
+  neighbours := Std.Array.repeat 8#usize NO_NEIGHBOUR
+  own := Std.Array.repeat 4#usize nd.NO_OWN
+  neighbours6 := Std.Array.repeat 8#usize nd.NO_NEIGHBOUR6
+  routers6 := Std.Array.repeat 2#usize nd.NO_ROUTER6
+  owed := Std.Array.repeat 8#usize NOTHING_OWED
+
+/-- Station X's Ethernet address (`02:00:00:00:00:01`). -/
+def defaultMac : Std.Array U8 6#usize :=
+  Std.Array.make 6#usize [2#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8]
+
+/-- Check B2 witness: `Link.new` accepts `memory.Config.DEFAULT` on Ethernet
+with default arenas and an individual MAC (closed configuration, proved on the
+foundations). -/
+theorem link_starts_net_default :
+    ∃ s₀, Link.new Mem memory.Config.DEFAULT defaultArenas .Ethernet defaultMac 1#u64 =
+      ok (some s₀) := by
+  unfold Link.new
+  have hlay : memory.layout memory.Config.DEFAULT =
+      ok ⟨4#usize, 8#usize, 4#usize, 8#usize, 2#usize, 8#usize⟩ := by
+    unfold memory.layout memory.at_least_one memory.Config.DEFAULT
+    simp only [ADDRESSES, NEIGHBOURS, nd.ADDRESSES6, nd.NEIGHBOURS6, nd.ROUTERS6, OWED,
+      show ¬ (8#usize = 0#usize) by decide, show ¬ (2#usize = 0#usize) by decide,
+      ↓reduceIte, Std.bind_ok]
+  have hfit : memory.Arenas.fit Mem defaultArenas
+      ⟨4#usize, 8#usize, 4#usize, 8#usize, 2#usize, 8#usize⟩ = ok true := by
+    unfold memory.Arenas.fit defaultArenas
+    simp only [LinkLayerState.array_as_ref_eq, Std.bind_ok]
+    have hl : ∀ {α : Type} (n : Usize) (v : α), Slice.len (Std.Array.repeat n v).to_slice = n := by
+      intro α n v
+      apply UScalar.eq_of_val_eq
+      simp [Slice.len, Std.Array.to_slice, Std.Array.repeat]
+    rw [hl, hl, hl, hl, hl, hl]
+    simp only [show ¬ (4#usize < 4#usize) by decide, show ¬ (8#usize < 8#usize) by decide,
+      show ¬ (2#usize < 2#usize) by decide, show (8#usize ≥ 8#usize) by decide,
+      ↓reduceIte, decide_true]
+  rw [hlay, Std.bind_ok, hfit, Std.bind_ok]
+  simp only [↓reduceIte, Std.bind_ok, lift]
+  have hidx : ∀ k (hk : k < 6),
+      Array.index_usize defaultMac (UScalar.ofNatCore k (by scalar_tac)) =
+        ok (defaultMac.val.getD k 0#u8) := by
+    intro k hk
+    obtain ⟨b, hb, hbv⟩ := LinkStationSend.ok_of_spec
+      (Std.Array.index_usize_spec defaultMac (UScalar.ofNatCore k (by scalar_tac))
+        (by simp [defaultMac.property]; exact hk))
+    rw [hb, hbv]
+    have hlt : k < defaultMac.val.length := by rw [defaultMac.property]; exact hk
+    simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt]
+  have h0 : Array.index_usize defaultMac 0#usize = ok 2#u8 := hidx 0 (by omega)
+  have h1 : Array.index_usize defaultMac 1#usize = ok 0#u8 := hidx 1 (by omega)
+  have h2 : Array.index_usize defaultMac 2#usize = ok 0#u8 := hidx 2 (by omega)
+  have h3 : Array.index_usize defaultMac 3#usize = ok 0#u8 := hidx 3 (by omega)
+  have h4 : Array.index_usize defaultMac 4#usize = ok 0#u8 := hidx 4 (by omega)
+  have h5 : Array.index_usize defaultMac 5#usize = ok 1#u8 := hidx 5 (by omega)
+  rw [h0, Std.bind_ok, h1, Std.bind_ok, h2, Std.bind_ok, h3, Std.bind_ok, h4, Std.bind_ok,
+    h5, Std.bind_ok]
+  simp only [show (true && (((2#u8 &&& 1#u8) != 0#u8) ||
+      decide ((((((2#u8 ||| 0#u8) ||| 0#u8) ||| 0#u8) ||| 0#u8) ||| 1#u8) = 0#u8))) = false by decide,
+    Bool.false_eq_true, ↓reduceIte]
+  obtain ⟨rm, st', hsam, -⟩ := LinkLayerState.sample_from_spec (1#u64 ||| 1#u64) nd.REACHABLE_TIME_MS
+    (by simp [nd.REACHABLE_TIME_MS, U32.max, U32.numBits, UScalarTy.numBits])
+  obtain ⟨o1, ho1, -⟩ := LinkStationSend.ok_of_spec
+    (core.slice.Slice.fill.spec nd.Own.Insts.CoreCloneClone defaultArenas.own.to_slice nd.NO_OWN
+      (LinkLayerState.own_clone_eq _))
+  obtain ⟨c1, hc1, -⟩ := LinkStationSend.ok_of_spec
+    (core.slice.Slice.fill.spec nd.Neighbour6.Insts.CoreCloneClone defaultArenas.neighbours6.to_slice
+      nd.NO_NEIGHBOUR6 (LinkLayerState.nb6_clone_eq _))
+  obtain ⟨r1, hr1, -⟩ := LinkStationSend.ok_of_spec
+    (core.slice.Slice.fill.spec nd.Router6.Insts.CoreCloneClone defaultArenas.routers6.to_slice
+      nd.NO_ROUTER6 (LinkLayerState.router6_clone_eq _))
+  obtain ⟨nb1, hnb1, -⟩ := LinkStationSend.ok_of_spec
+    (core.slice.Slice.fill.spec Neighbour.Insts.CoreCloneClone defaultArenas.neighbours.to_slice
+      NO_NEIGHBOUR (LinkLayerState.nb_clone_eq _))
+  let nd₀ : LinkLayerState.ArrayNd :=
+    { own := LinkLayerState.arrayMutBack defaultArenas.own o1
+      own_len := 0#usize
+      cache := LinkLayerState.arrayMutBack defaultArenas.neighbours6 c1
+      routers := LinkLayerState.arrayMutBack defaultArenas.routers6 r1
+      base_reachable_ms := nd.REACHABLE_TIME_MS
+      reachable_ms := rm
+      retrans_ms := nd.RETRANS_TIMER_MS
+      cur_hop_limit := 0#u8
+      link_mtu := nd.MAX_ETHERNET_MTU
+      dad_transmits := nd.DUP_ADDR_DETECT_TRANSMITS
+      loopback := .No
+      solicitations := 0#u8
+      solicit_at := core.num.U64.MAX
+      seed := st'
+      generation := 0#u64
+      dests := Array.repeat 8#usize nd.NO_DEST6
+      enabled := .No
+      enabled_at := 0#u64
+      rs_delay := 0#u64
+      last_rs := .Never
+      ns_unheld := .Never
+      dest_next := 0#usize }
+  have hnd : nd.Nd.new Mem 1#u64 defaultArenas.own defaultArenas.neighbours6 defaultArenas.routers6 =
+      ok nd₀ := by
+    unfold nd.Nd.new
+    simp [lift, hsam, LinkLayerState.array_as_mut_eq, ho1, hc1, hr1, nd₀]
+  apply Exists.intro
+  simp [hnd, LinkLayerState.array_as_mut_eq, hnb1]
+  rfl
+
+#rfc_acceptance LinkLayerNdBridge.link_meets_rfc
+  (witness := ⟨memory.Config.DEFAULT, defaultArenas, .Ethernet, defaultMac, 1#u64,
+    Classical.choose link_starts_net_default, Classical.choose_spec link_starts_net_default, trivial⟩)
+  (mutant Link.call :=
+    fun {M A N O N6 R6 W} _ s _ _ => ok (fictionet_interface_packets.LinkAnswer.Done, s))
+  (refutes := fun claim => by
+    obtain ⟨s₀, hstart⟩ := link_starts_net_default
+    obtain ⟨Rel, hRel0, hMeets⟩ :=
+      claim memory.Config.DEFAULT defaultArenas .Ethernet defaultMac 1#u64 s₀ hstart
+    obtain ⟨ans, s1, es, hcall, hRel1, -, -⟩ :=
+      hMeets.call 0#u64 fictionet_interface_packets.LinkCall.Parameters trivial hRel0
+    change ok (fictionet_interface_packets.LinkAnswer.Done, s₀) = ok (ans, s1) at hcall
+    rw [ok.injEq, Prod.mk.injEq] at hcall
+    obtain ⟨hans, -⟩ := hcall
+    subst hans
+    have hkept := hMeets.kept hRel1
+    have habove := hkept.above
+    have hup := hkept.up
+    simp only [List.nil_append, Machines.Calls.tookAbove, Machines.Calls.ups,
+      List.filterMap, Machines.Calls.Ev.asUp, _root_.Link.Calls.linkReading] at habove hup
+    let c := _root_.Link.Calls.linkLayerConfig defaultMac 1#u64 false
+      nd.sample_from KEEP_MS nd.REACHABLE_TIME_MS
+    have hmem_ab : _root_.Link.Calls.Above.queryParameters ∈
+        es.flatMap (_root_.Link.Calls.rfc c).above := by
+      rw [habove]; simp
+    obtain ⟨e, he_mem, he_ab⟩ := List.mem_flatMap.mp hmem_ab
+    cases e with
+    | queryParameters p =>
+      have hmem_up : _root_.Link.Calls.Up.answerParameters p ∈
+          (_root_.Link.Calls.rfc c).madeUp es :=
+        List.mem_flatMap.mpr ⟨.queryParameters p, he_mem, List.mem_singleton.mpr rfl⟩
+      generalize hm : (_root_.Link.Calls.rfc c).madeUp es = ups at hup hmem_up
+      cases hup with
+      | cons hu hnil =>
+        cases hnil
+        have heq := List.mem_singleton.mp hmem_up
+        dsimp only at hu
+        rw [← heq] at hu
+        cases hu
+    | station se =>
+      cases se <;>
+        first | exact absurd he_ab List.not_mem_nil | (have h := List.mem_singleton.mp he_ab; cases h)
+    | _ =>
+      first | exact absurd he_ab List.not_mem_nil | (have h := List.mem_singleton.mp he_ab; cases h))
+  (pin := 13015687106809613777)
+
+#print axioms link_starts_net_default
+#print axioms LinkLayerNdBridge.link_meets_rfc
+
+/--
+info: #stack_shape LinkLayerNdBridge.link_meets_rfc: accepted
+constructor: start, fictionet_layer_link.Link.new on [config, arenas, medium, address, seed] builds s₀
+form: Machines.Calls.MeetsRfc
+starts: LinkLayerAcceptance.link_starts_net_default
+-/
+#guard_msgs in
+#stack_shape LinkLayerNdBridge.link_meets_rfc (starts := LinkLayerAcceptance.link_starts_net_default)
 
 end LinkLayerAcceptance
 
@@ -158,7 +335,7 @@ def waiting : nd.Entry := ⟨.Incomplete, Array.repeat 6#usize 0#u8, .No⟩
     rw [Std.WP.spec_ok] at h
     revert h
     decide +kernel)
-  (pin := 5927548001368454711)
+  (pin := 13396834932922065222)
 
 #rfc_acceptance LinkNdHostRfc.nud_step_rfc
   (witness := ⟨none, .Send .No, trivial⟩)

@@ -8,6 +8,7 @@ public import FictionetLayerTcp.Groups.SendParams
 public import FictionetLayerTcp.Groups.Name
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
+public import FictionetLayerTcp.Groups.Tcp_step_clock
 public import FictionetLayerTcp.Groups.user_CallError
 public import FictionetLayerTcp.Groups.user_Conn_close_refusal
 public import FictionetLayerTcp.Groups.user_Conn_receive_read
@@ -45,15 +46,16 @@ def
     Unit) user.CallError) × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
     Clause0_Owed))
   := do
-  let (o, named_mut_back) ← stream.Tcp.named_mut memoryMemoryInst self slot
+  let (now1, self1) ← Tcp.step_clock memoryMemoryInst self now
+  let (o, named_mut_back) ← stream.Tcp.named_mut memoryMemoryInst self1 slot
   match o with
   | none =>
-    let self1 := named_mut_back none
+    let self2 := named_mut_back none
     ok (fictionet_interface_streams.Called.Gone
-      user.CallError.ConnectionDoesNotExist, self1)
+      user.CallError.ConnectionDoesNotExist, self2)
   | some row =>
-    let i ← if now > row.now
-              then ok now
+    let i ← if now1 > row.now
+              then ok now1
               else ok row.now
     let (row1, done1) ←
       match call with
@@ -105,16 +107,16 @@ def
             memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
             { row with now := i }
         ok (row2, done2)
-    let self1 ←
+    let self2 ←
       if row1.reports.pending
       then
-        let self2 := named_mut_back (some row1)
-        ok { self2 with reports_owed := true }
+        let self3 := named_mut_back (some row1)
+        ok { self3 with reports_owed := true }
       else ok (named_mut_back (some row1))
     match done1 with
     | core.result.Result.Ok _ =>
-      ok (fictionet_interface_streams.Called.Taken, self1)
+      ok (fictionet_interface_streams.Called.Taken, self2)
     | core.result.Result.Err e =>
-      ok (fictionet_interface_streams.Called.Refused e, self1)
+      ok (fictionet_interface_streams.Called.Refused e, self2)
 
 end fictionet_layer_tcp

@@ -22,15 +22,14 @@ namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::server::receive::remaining]:
     Source: 'engines/dhcp/src/server/receive.rs' -/
 def server.receive.remaining
-  (now : Std.U64) (expires : Option Std.U64) : Result Duration := do
-  match expires with
+  (now_s : Std.U64) (expires_s : Option Std.U64) : Result Duration := do
+  match expires_s with
   | none => ok Duration.Infinity
   | some t =>
-    let left ← if t > now
-                 then t - now
+    let left ← if t > now_s
+                 then t - now_s
                  else ok 0#u64
-    let i ← left / 1000#u64
-    let i1 ← lift (UScalar.cast .U32 i)
-    ok (Duration.Seconds i1)
+    let i ← lift (UScalar.cast .U32 left)
+    ok (Duration.Seconds i)
 
 end fictionet_engine_dhcp
