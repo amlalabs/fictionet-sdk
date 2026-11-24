@@ -244,3 +244,12 @@ package layerTcp where
 
 -- Phase 2 Data: pure TcpProtoSpec multi-event tick-burst theorems (RTO non-close, R2 close, idle close).
 @[default_target] lean_lib TcpLayerTopDataTickBurst
+
+-- Phase 2 Data: pure TcpProtoSpec multi-event .lossDetected and .process reaction-burst theorems.
+@[default_target] lean_lib TcpLayerTopDataProcBurst
+
+-- Phase 2 Data: pure HostForm/HostCalls multi-event burst lifting (HostReads, Kept, queues, reports).
+@[default_target] lean_lib TcpLayerTopDataHostBurst
+
+-- Phase 2 Data: pure algebraic header/flags/TSopt lemmas for the speculative fused RX fast path.
+@[default_target] lean_lib TcpLayerTopDataFastAlg
