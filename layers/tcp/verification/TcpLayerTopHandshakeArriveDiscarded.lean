@@ -324,7 +324,7 @@ theorem arrive_transport_discarded {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
                   have hft : HasFourTuple row.state := by simp [HasFourTuple, hest]
                   have hwf_row := hrows.slot_wf at_ row hslot
                   have hwf_ft := hwf_row.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
-                  have htx_ok := hwf_ft.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+                  have htx_ok := hwf_ft.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
                   have hconn_m : MatchesPeerConn row net sp dp := by
                     rcases hmatch with hc | ⟨hl, -⟩
                     · exact hc

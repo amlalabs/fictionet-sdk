@@ -466,17 +466,8 @@ theorem apply_setting_spec {B E : Type}
         reports_urgent := rfl, reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl,
         retrans_r1_adv := rfl, retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl,
         timer_tw := rfl, timer_ack := rfl, timers_settled := id, owes_mono := id, cold_deferred := rfl }⟩
-  | R1Ms ms =>
-    unfold conn.Conn.set_r1
-    refine ⟨_, rfl,
-      { state := rfl, generation := rfl, ends := rfl, bound := rfl,
-        opened := rfl, reopen := rfl, send := rfl, recv := rfl, agreed := rfl, congestion := rfl,
-        rtt := rfl, rtt_config := rfl, sacked := rfl, isn := rfl, reset := rfl, now := rfl,
-        tx_base_sum := rfl, tx_max_len := rfl, ack_owed := rfl, last_ack_sent := rfl, ts_recent := rfl,
-        resend := rfl, send_cold := rfl, recv_cold := rfl, reports_pending := rfl, reports_close := rfl,
-        reports_urgent := rfl, reports_icmp := rfl, reports_r1 := rfl, retrans_una := rfl,
-        retrans_r1_adv := rfl, retrans_neg := rfl, timer_retx := rfl, timer_persist := rfl,
-        timer_tw := rfl, timer_ack := rfl, timers_settled := id, owes_mono := id, cold_deferred := rfl }⟩
+  | R1Ms _ =>
+    exact ⟨c, rfl, settingPreserves_refl c⟩
   | UserTimeoutMs ms =>
     dsimp only
     unfold alive.Conn.set_user_timeout
