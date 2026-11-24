@@ -5175,7 +5175,7 @@ theorem recoverable_of_rel_at
             exact ⟨inc, hgl, hm⟩
           | _ =>
             have h4 : HasFourTuple row.state := by simp [HasFourTuple, hst]
-            obtain ⟨inc, hgl, hm, -⟩ := (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+            obtain ⟨inc, hgl, hm, -⟩ := (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
             exact ⟨inc, hgl, hm⟩
         obtain ⟨inc, hgl, hm⟩ := hex_inc
         exact ⟨i, row, inc, ⟨hslot, hne_cl, hgl, hm⟩, hfm⟩
@@ -5442,7 +5442,7 @@ theorem recoverable_of_rel_at
               exact ⟨inc, hgl, hm'⟩
             | _ =>
               have h4 : HasFourTuple row.state := by simp [HasFourTuple, hst]
-              obtain ⟨inc, hgl, hm', -⟩ := (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+              obtain ⟨inc, hgl, hm', -⟩ := (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
               exact ⟨inc, hgl, hm'⟩
           obtain ⟨inc, hgl, hm'⟩ := hex_inc
           exact ⟨i, row, inc, ⟨hslot, hne, hgl, hm'⟩, hnm_eq⟩

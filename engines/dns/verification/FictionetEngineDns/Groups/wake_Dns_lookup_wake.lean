@@ -25,11 +25,11 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
-/-- [fictionet_engine_dns::wake::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::lookup_wake]:
+/-- [fictionet_engine_dns::wake::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::lookup_wake]:
     Source: 'engines/dns/src/wake.rs' -/
 def wake.Dns.lookup_wake
-  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
-  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
+  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
+  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
   (slot : Std.Usize) :
   Result Std.U64
   := do
@@ -46,12 +46,12 @@ def wake.Dns.lookup_wake
   then ok due
   else ok p.request.deadline
 
-/-- [fictionet_engine_dns::wake::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::lookups_wake]: loop 0:
+/-- [fictionet_engine_dns::wake::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::lookups_wake]: loop 0:
     Source: 'engines/dns/src/wake.rs' -/
 @[rust_loop]
 def wake.Dns.lookups_wake_loop
-  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
-  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
+  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
+  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
   (best : Option Std.U64) («at» : Std.Usize) :
   Result (Option Std.U64)
   := do
@@ -70,35 +70,29 @@ def wake.Dns.lookups_wake_loop
   else ok best
 partial_fixpoint
 
-/-- [fictionet_engine_dns::wake::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::lookups_wake]:
+/-- [fictionet_engine_dns::wake::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::lookups_wake]:
     Source: 'engines/dns/src/wake.rs' -/
 @[reducible]
 def wake.Dns.lookups_wake
-  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
-  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
-  :
+  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
+  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X) :
   Result (Option Std.U64)
   := do
   wake.Dns.lookups_wake_loop self none 0#usize
 
-/-- [fictionet_engine_dns::wake::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::wake]:
+/-- [fictionet_engine_dns::wake::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::wake]:
     Source: 'engines/dns/src/wake.rs'
     Visibility: public -/
 def wake.Dns.wake
-  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
-  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns B L S A C Q P X)
-  :
-  Result ((Option Std.U64) × (Dns B L S A C Q P X))
+  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
+  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X) :
+  Result ((Option Std.U64) × (Dns L S A C Q P X))
   := do
   let b ← fictionet_core.queue.Queue.is_empty self.output
   if b
   then
     let best ← wake.Dns.lookups_wake self
-    let b1 ← fictionet_core.queue.Queue.is_empty self.asked
-    let best1 ← if b1
-                  then ok best
-                  else wake.earlier best self.now
-    wake.Dns.connections_wake self best1
+    wake.Dns.connections_wake self best
   else ok (some self.now, self)
 
 end fictionet_engine_dns

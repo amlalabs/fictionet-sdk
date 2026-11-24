@@ -9,10 +9,7 @@ public import FictionetEngineDns.Groups.slots_Slots_slot
 public import FictionetEngineDns.Groups.Dns_has_connection
 public import FictionetEngineDns.Groups.message_Octets
 public import FictionetEngineDns.Groups.message_Message
-public import FictionetEngineDns.Groups.message_Message_id
-public import FictionetEngineDns.Groups.message_Message_response
-public import FictionetEngineDns.Groups.message_Message_opcode
-public import FictionetEngineDns.Groups.message_Message_question_count
+public import FictionetEngineDns.Groups.message_octet
 public import FictionetEngineDns.Groups.message_Message_size
 public import FictionetEngineDns.Groups.message_Message_label_is_loop
 public import FictionetEngineDns.Groups.reply_Answers
@@ -117,13 +114,13 @@ def reply.first_answered
   reply.first_answered_loop messageOctetsInst lookups.rows lookups.order
     lookups.count now route msg test lookups.count 0#usize
 
-/-- [fictionet_engine_dns::reply::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::reply_lookup]:
+/-- [fictionet_engine_dns::reply::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::reply_lookup]:
     Source: 'engines/dns/src/reply.rs'
     Visibility: public -/
 def reply.Dns.reply_lookup
   {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
   {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} {R : Std.Usize}
-  (messageOctetsInst : message.Octets B) (self : Dns B L S A C Q P X)
+  (messageOctetsInst : message.Octets B) (self : Dns L S A C Q P X)
   (route : Route) (msg : message.Message B R) :
   Result Std.Usize
   := do

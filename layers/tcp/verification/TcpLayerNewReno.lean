@@ -345,10 +345,15 @@ theorem conn_recovery_ack_rfc (x d : conn.Conn B E) (acked ack : U64) (flight : 
       (match d.congestion.recovery with | .Fast => true | _ => false) nr⟦d.congestion⟧ ∧
     (d.congestion.recovery = .Fast → d.resend = .First ∧ d.karn.active = false) ∧
     (d.congestion.recovery ≠ .Fast → d.resend = .No) := by
-  obtain ⟨c, hc, h⟩ := TcpLayerArrive.recovery_ack_steps iR iM eR eM x d acked ack h
+  obtain ⟨c, d1, hc, hd1, hnp, hp⟩ := TcpLayerArrive.recovery_ack_steps iR iM eR eM x d acked ack h
   obtain ⟨hspec, -, -, hrep⟩ :=
     recovery_ack_rfc x.congestion c acked ack flight hfast hrepair hc
-  obtain ⟨h1, h2, -⟩ := TcpLayerArrive.recovery_acked_cases iR iM eR eM _ d h
+  obtain ⟨h1, h2, -⟩ := TcpLayerArrive.recovery_acked_cases iR iM eR eM _ d1 hd1
+  have hfields : d.congestion = d1.congestion ∧ d.resend = d1.resend ∧ d.karn = d1.karn := by
+    by_cases hgt : x.congestion.recover.val < ack.val
+    · obtain ⟨_, _, hd⟩ := hp hgt; rw [hd]; exact ⟨rfl, rfl, rfl⟩
+    · rw [hnp hgt]; exact ⟨rfl, rfl, rfl⟩
+  rw [hfields.1, hfields.2.1, hfields.2.2]
   cases hcr : c.recovery with
   | Fast =>
     have e := h2 hcr (hrep.trans hrepair)
@@ -363,20 +368,26 @@ theorem conn_recovery_ack_rfc (x d : conn.Conn B E) (acked ack : U64) (flight : 
 /-- RFC 6582 §3.2 step 3 on the connection, full acknowledgments, with or
 without SACK: `Conn::recovery_ack` for an ACK past `recover` changes only
 the congestion state, by `congestion.recovery_ack` (`FullAckOk`, fast
-recovery ends), and `resend`, to `No`. -/
+recovery ends), `resend` to `No`, and cold loss-window tracking (`send_cold` / `cold_mask`). -/
 theorem conn_recovery_ack_full_rfc (x d : conn.Conn B E) (acked ack : U64) (flight : Nat)
     (hfull : x.congestion.recover.val < ack.val)
     (h : arrive.Conn.recovery_ack iR iM eR eM x acked ack = ok d) :
     TcpProtoSpec.NewReno.FullAckOk nr⟦x.congestion⟧ flight nr⟦d.congestion⟧ ∧
     d.congestion.recovery = .None ∧ d.resend = .No ∧
-    ∃ c, congestion.recovery_ack x.congestion acked ack = ok c ∧
-      d = { x with resend := .No, congestion := c } := by
-  obtain ⟨c, hc, h⟩ := TcpLayerArrive.recovery_ack_steps iR iM eR eM x d acked ack h
+    ∃ c mask endEst, congestion.recovery_ack x.congestion acked ack = ok c ∧
+      d = { x with
+        resend := .No,
+        congestion := c,
+        cold_mask := mask,
+        send_cold := { x.send_cold with prev_loss_start := ack, prev_loss_end := endEst } } := by
+  obtain ⟨c, d1, hc, hd1, _, hp⟩ := TcpLayerArrive.recovery_ack_steps iR iM eR eM x d acked ack h
   obtain ⟨hspec, hnone, -⟩ := recovery_ack_full_rfc x.congestion c acked ack flight hfull hc
-  obtain ⟨h1, -, -⟩ := TcpLayerArrive.recovery_acked_cases iR iM eR eM _ d h
+  obtain ⟨h1, -, -⟩ := TcpLayerArrive.recovery_acked_cases iR iM eR eM _ d1 hd1
   have e := h1 (fun hf : c.recovery = .Fast => by rw [hnone] at hf; cases hf)
   subst e
-  exact ⟨hspec, hnone, rfl, c, hc, rfl⟩
+  obtain ⟨mask, endEst, hd⟩ := hp hfull
+  rw [hd]
+  exact ⟨hspec, hnone, rfl, c, mask, endEst, hc, rfl⟩
 
 /-- On the connection with SACK (`Repair::Sack`, RFC 6675): a partial
 acknowledgment in fast recovery is `Conn::sack_recovery` applied to the
@@ -387,10 +398,11 @@ theorem conn_recovery_ack_sack_rfc (x d : conn.Conn B E) (acked ack : U64)
     (h : arrive.Conn.recovery_ack iR iM eR eM x acked ack = ok d) :
     ∃ c, congestion.recovery_ack x.congestion acked ack = ok c ∧
       arrive.Conn.sack_recovery iR iM eR eM { x with congestion := c } = ok d := by
-  obtain ⟨c, hc, h⟩ := TcpLayerArrive.recovery_ack_steps iR iM eR eM x d acked ack h
+  obtain ⟨c, d1, hc, hd1, hnp, _⟩ := TcpLayerArrive.recovery_ack_steps iR iM eR eM x d acked ack h
+  rw [hnp hpartial]
   obtain ⟨-, -, -, -, hrep, hrec, -⟩ :=
     recovery_ack_sack_rfc x.congestion c acked ack hrepair hpartial hc
-  obtain ⟨-, -, h3⟩ := TcpLayerArrive.recovery_acked_cases iR iM eR eM _ d h
+  obtain ⟨-, -, h3⟩ := TcpLayerArrive.recovery_acked_cases iR iM eR eM _ d1 hd1
   exact ⟨c, hc, h3 (hrec.trans hfast) (hrep.trans hrepair)⟩
 
 end Conn
@@ -409,8 +421,7 @@ theorem duplicate_ack_newreno_rfc (c c' : congestion.Congestion) (r : conn.Resen
     TcpProtoSpec.NewReno.ThirdDupAckOk nr⟦c⟧ una.val (next.val - 1)
       (match (generalizing := false) r with | .First => true | _ => false) nr⟦c'⟧ ∧
     (¬ TcpProtoSpec.NewReno.covers una.val c.recover.val →
-      c'.ssthresh.val = min c.ssthresh.val (TcpProtoSpec.lossThreshold flight.val c.mss.val) ∧
-      c'.cwnd.val = min c.cwnd.val (c'.ssthresh.val + 3 * c.mss.val)) ∧
+      c'.ssthresh = c.ssthresh ∧ c'.cwnd = c.cwnd) ∧
     (r = .First ∨ r = .No) := by
   unfold congestion.duplicate_ack at h
   obtain ⟨i, hi, h⟩ := bind_ok_inv h
@@ -433,35 +444,12 @@ theorem duplicate_ack_newreno_rfc (c c' : congestion.Congestion) (r : conn.Resen
     cases s1
     · have hcov' : ¬ una.val - 1 > c.recover.val := fun hl => absurd (hcv.mpr hl) (by simp)
       simp only [Bool.false_eq_true, ↓reduceIte] at h
-      obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
       obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj h)
       subst e1; subst e2
-      unfold congestion.held at hc1
-      obtain ⟨th, hth, hc1⟩ := bind_ok_inv hc1
-      obtain ⟨j1, hj1, hc1⟩ := bind_ok_inv hc1
-      obtain ⟨j2, hj2, hc1⟩ := bind_ok_inv hc1
-      obtain ⟨j3, hj3, hc1⟩ := bind_ok_inv hc1
-      obtain ⟨j4, hj4, hc1⟩ := bind_ok_inv hc1
-      have e3 := ok_inj hc1
-      subst e3
-      have hthv := loss_threshold_rfc flight c.mss th hth
-      have hj1v := min64_val hj1
-      have hj2v := mul_ok_val hj2
-      have hj3v := sat_add_ok_val hj3
-      have hj4v := min64_val hj4
-      have hcwnd_le : c.cwnd.val ≤ UScalar.max .U64 := by scalar_tac
-      have h3v : (3#u64 : U64).val = 3 := rfl
-      rw [h3v] at hj2v
-      dsimp only at hthv hj1v hj2v hj3v hj4v
       have hcovP : ¬ TcpProtoSpec.NewReno.covers una.val c.recover.val := hcov'
-      refine ⟨?_, fun _ => ⟨?_, ?_⟩, Or.inr rfl⟩
-      · rw [ite_eq_right hcovP]
-        exact ⟨rfl, rfl, rfl, by show j1.val ≤ c.ssthresh.val; omega,
-          by show j4.val ≤ c.cwnd.val; omega⟩
-      · show j1.val = min c.ssthresh.val (TcpProtoSpec.lossThreshold flight.val c.mss.val)
-        rw [hj1v, hthv]
-      · show j4.val = min c.cwnd.val (j1.val + 3 * c.mss.val)
-        omega
+      refine ⟨?_, fun _ => ⟨rfl, rfl⟩, Or.inr rfl⟩
+      rw [ite_eq_right hcovP]
+      exact ⟨rfl, rfl, rfl, Nat.le_refl _, Nat.le_refl _⟩
     · have hcov' : una.val - 1 > c.recover.val := hcv.mp rfl
       simp only [↓reduceIte] at h
       obtain ⟨th, _, h⟩ := bind_ok_inv h
