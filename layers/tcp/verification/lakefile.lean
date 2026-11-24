@@ -241,3 +241,6 @@ package layerTcp where
 
 -- Phase 2 Data: pure TcpProtoSpec retransmission, timer, and probe observer snoc lemmas.
 @[default_target] lean_lib TcpLayerTopDataProcRetransObs
+
+-- Phase 2 Data: pure TcpProtoSpec multi-event tick-burst theorems (RTO non-close, R2 close, idle close).
+@[default_target] lean_lib TcpLayerTopDataTickBurst
