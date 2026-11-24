@@ -111,3 +111,5 @@ package protoIp where
 @[default_target] lean_lib Ipv6EncodeValidHeaders
 
 @[default_target] lean_lib Ipv6EncodeValid
+
+@[default_target] lean_lib Ipv6Encoder
