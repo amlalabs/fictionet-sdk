@@ -190,7 +190,12 @@ theorem stateOf_append_last_snoc_nonWireReact_end (init : List (Inc Message)) (l
       listens (last.carried ++ last.own) := by
     rw [← List.append_assoc]
     exact listens_snoc_nonWireReact (last.carried ++ last.own) e he
-  simp only [hproj, hlis]
+  have hact : activeOpen (last.carried ++ (last.own ++ [.entry e])) =
+      activeOpen (last.carried ++ last.own) := by
+    rw [← List.append_assoc]
+    unfold activeOpen; rw [entries_snoc_entry]; unfold lastCall
+    rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> simp
+  simp only [hproj, hlis, hact]
 
 private theorem linked_snoc_last_react {before : Option (Conn Message)} {init : List (Conn Message)}
     {last last' : Conn Message}
