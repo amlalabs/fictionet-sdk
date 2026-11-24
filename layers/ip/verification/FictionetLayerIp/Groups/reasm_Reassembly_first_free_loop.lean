@@ -79,12 +79,13 @@ def reasm.Reassembly.open
   Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
   (self : reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
   Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
-  Clause0_Messages Clause0_MessageBytes) (key : reasm.Key) (deadline : Std.U64)
-  :
+  Clause0_Messages Clause0_MessageBytes) (key : reasm.Key) (now : Std.U64)
+  (timeout_ms : Std.U64) :
   Result (Std.Usize × (reasm.Reassembly M Clause0_Addresses4
     Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
     Clause0_Reassembly Clause0_Messages Clause0_MessageBytes))
   := do
+  let deadline ← lift (core.num.U64.saturating_add now timeout_ms)
   if self.data_max = 0#usize
   then ok (self.count, self)
   else
@@ -109,6 +110,8 @@ def reasm.Reassembly.open
               phase := reasm.Phase.Gathering,
               key,
               deadline,
+              first := now,
+              timeout_ms,
               head := 0#usize,
               zero := 0#usize,
               total := reasm.UNKNOWN,
@@ -128,6 +131,8 @@ def reasm.Reassembly.open
               phase := reasm.Phase.Gathering,
               key,
               deadline,
+              first := now,
+              timeout_ms,
               head := 0#usize,
               zero := 0#usize,
               total := reasm.UNKNOWN,
@@ -175,8 +180,6 @@ def v4.slot_for
     if b
     then ok (gathered.count, gathered)
     else ok (found, gathered)
-  else
-    let i ← lift (core.num.U64.saturating_add now timeout_ms)
-    reasm.Reassembly.open memoryMemoryInst gathered key i
+  else reasm.Reassembly.open memoryMemoryInst gathered key now timeout_ms
 
 end fictionet_layer_ip

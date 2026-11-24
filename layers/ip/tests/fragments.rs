@@ -813,8 +813,12 @@ fn a_reassembled_redirect_moves_the_replies_already_owed_on_its_path() {
     echo.extend_from_slice(&counting(8));
     let sum = internet(&echo);
     echo[2..4].copy_from_slice(&sum.to_be_bytes());
-    assert!(done(l.arrive(0, v4in(&frag4_from(FAR, 300, 0, true, &echo[..8])))));
-    assert!(done(l.arrive(0, v4in(&frag4_from(FAR, 300, 1, false, &echo[8..])))));
+    assert!(done(
+        l.arrive(0, v4in(&frag4_from(FAR, 300, 0, true, &echo[..8])))
+    ));
+    assert!(done(
+        l.arrive(0, v4in(&frag4_from(FAR, 300, 1, false, &echo[8..])))
+    ));
     assert_eq!(l.host.icmp.len, 1, "the reply to the far host is owed");
     // A Redirect (host, code 1) from the gateway naming BETTER for FAR, in
     // two fragments, quoting a datagram from this host to FAR.
@@ -830,8 +834,14 @@ fn a_reassembled_redirect_moves_the_replies_already_owed_on_its_path() {
     redirect.extend_from_slice(&quoted);
     let sum = internet(&redirect);
     redirect[2..4].copy_from_slice(&sum.to_be_bytes());
-    assert!(done(l.arrive(0, v4in(&frag4_from(GATEWAY, 301, 0, true, &redirect[..16])))));
-    assert!(done(l.arrive(0, v4in(&frag4_from(GATEWAY, 301, 2, false, &redirect[16..])))));
+    assert!(done(l.arrive(
+        0,
+        v4in(&frag4_from(GATEWAY, 301, 0, true, &redirect[..16]))
+    )));
+    assert!(done(l.arrive(
+        0,
+        v4in(&frag4_from(GATEWAY, 301, 2, false, &redirect[16..]))
+    )));
     let h = l.prepare(0).expect("the reply is still owed");
     assert_eq!(h.requested.next_hop, Address::V4(BETTER.to_be_bytes()));
 }
