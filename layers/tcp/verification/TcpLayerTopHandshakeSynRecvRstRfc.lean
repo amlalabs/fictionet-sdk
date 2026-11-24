@@ -93,8 +93,15 @@ theorem replyRstTx_flags (net : Network) (sIn : Segment) (t : Nat) (held : UInt3
     f.psh = false ∧ f.cwr = false ∧ f.ece = false := by
   intro f
   have hf : f = Flags.ofNat 4 := (replyRstTx_fields net sIn t held).2.2.2.2.1
-  rw [hf]
-  decide
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [hf]; decide
+  · rw [hf]; decide
+  · rw [hf]; decide
+  · rw [hf]; decide
+  · rw [hf]; decide
+  · rw [hf]; decide
+  · rw [hf]; decide
+  · rw [hf]; decide
 
 /-- The reset has the form `rfc/tcp` gives the reply to a segment with ACK set
 (RFC 9293 §3.10.7.3/§3.10.7.4: `<SEQ=SEG.ACK><CTL=RST>`). -/
@@ -124,10 +131,8 @@ theorem sndState_snoc_replyRst (a : Agreed) (p : List Event) :
 theorem owedReplies_snoc_replyRst (a : Agreed) (p : List Event) (rest : List Reply)
     (howed : owedReplies a p = .rst sIn :: rest) :
     owedReplies a (p ++ [.sent (replyRstTx net sIn t held)]) = rest := by
-  unfold owedReplies
-  rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-  change owedStep a (owedReplies a p) (p, .sent (replyRstTx net sIn t held)) = rest
-  rw [howed]
+  unfold owedReplies at howed ⊢
+  rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil, howed]
   simp [owedStep, Reply.isAck]
 
 theorem pendingAbort_snoc_replyRst (a : Agreed) (p : List Event) (rest : List Reply)
@@ -224,15 +229,32 @@ theorem validTraceUntimed_snoc_replyRst {Secret : Type}
         | .received x => some (x.seg.header.dstPort, x.seg.header.srcPort)
         | _ => none),
       pe = (sIn.header.dstPort, sIn.header.srcPort)) :
-    ValidTraceUntimed cfgOf secret net tolPpm a (p ++ [.sent (replyRstTx net sIn t held)]) := by
-  set tx := replyRstTx net sIn t held with htx_def
+    let tx := replyRstTx net sIn t held
+    ValidTraceUntimed cfgOf secret net tolPpm a (p ++ [.sent tx]) := by
+  intro tx
   rcases hvu with ⟨hPorts, hMms1, hMms2, hCap, hPl1, hPl2, hTimes, hTsClk, hIsn, hAckCnt, hEvs⟩
   have hAg : AgreedOk net.version (cfgOf secret).rcvShiftWanted p a :=
     agreedOk_of_validTraceUntimed
       ⟨hPorts, hMms1, hMms2, hCap, hPl1, hPl2, hTimes, hTsClk, hIsn, hAckCnt, hEvs⟩
-  have htxf := replyRstTx_fields net sIn t held
+  have htxf :
+      tx.seg.header.srcPort = sIn.header.dstPort ∧
+      tx.seg.header.dstPort = sIn.header.srcPort ∧
+      tx.seg.header.seq = sIn.header.ack ∧
+      tx.seg.header.ack = 0 ∧
+      tx.seg.header.flags = Flags.ofNat 4 ∧
+      tx.seg.header.window = 0 ∧
+      tx.seg.header.urgent = 0 ∧
+      tx.seg.options = [] ∧
+      tx.seg.data = [] :=
+    replyRstTx_fields net sIn t held
   have hbl : tx.bytes.length = fixedHeaderLen := replyRstTx_bytes_length net sIn t held
-  obtain ⟨hrst, hsyn, hackf, hfin, hurg, hpsh, hcwr, hece⟩ := replyRstTx_flags net sIn t held
+  have hflags :
+      tx.seg.header.flags.rst = true ∧ tx.seg.header.flags.syn = false ∧
+      tx.seg.header.flags.ack = false ∧ tx.seg.header.flags.fin = false ∧
+      tx.seg.header.flags.urg = false ∧ tx.seg.header.flags.psh = false ∧
+      tx.seg.header.flags.cwr = false ∧ tx.seg.header.flags.ece = false :=
+    replyRstTx_flags net sIn t held
+  obtain ⟨hrst, hsyn, hackf, hfin, hurg, hpsh, hcwr, hece⟩ := hflags
   have hrxs : rxs (p ++ [Event.sent tx]) = rxs p := by
     simp [rxs, List.filterMap_append, Event.rx?]
   have htxs : txs (p ++ [Event.sent tx]) = txs p ++ [tx] := by
