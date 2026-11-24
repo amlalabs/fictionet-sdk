@@ -1452,7 +1452,7 @@ theorem v4_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       (ds ≠ [] → s'.host.now.val = t) ∧
       ((a = .Done ∧ v4Protocol (wire p.val) = 1 ∧
          q.owed.dropWhile (IpLayerFrontFitting.outgrown (hostOf c e4 e6 g4 g6) q.paths) ≠ [] ∧
-         IpInv mem c e4 e6 g4 g6 s' q0 ∧ (ds = [] → s'.host.now = s.host.now)) ∨
+         IpInv mem c e4 e6 g4 g6 s' q0 ∧ (ds = [] → s' = s)) ∨
        (∃ ev q',
          Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q0 ev q' ∧
          (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev = [.input (.ipv4 (wire p.val) (castOf link))] ∧
@@ -1571,6 +1571,6 @@ theorem v4_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               exact Or.inr (Or.inl ⟨u, u', rfl, hup_eq, hru, htr, hinv', hs4', he6'⟩)
             | Held | Refused _ => exact False.elim ha_ok
         · exact ⟨.Done, { s with host := h' }, harr_op, trivial, hlim0, ds, q0, hruns0, hq0,
-            fun h => (hnow0 h).trans ht.symm, Or.inl ⟨rfl, hp1v, hrest, hinv0, hnil0⟩⟩
+            fun h => (hnow0 h).trans ht.symm, Or.inl ⟨rfl, hp1v, hrest, hinv0, fun hd => by rw [hnil0 hd]⟩⟩
 
 end IpLayerV4

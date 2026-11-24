@@ -687,7 +687,7 @@ theorem v4_deliver_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
        (a = .Done ∧ h'.limit.last = s.host.limit.last ∧ v4Protocol (wire p.val) = 1 ∧
          q.owed.dropWhile (IpLayerFrontFitting.outgrown (hostOf c e4 e6 g4 g6) q.paths) ≠ [] ∧
          IpInv mem c e4 e6 g4 g6 { s with host := h' } q0 ∧
-         (ds = [] → h'.now = s.host.now))) := by
+         (ds = [] → h' = s.host))) := by
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
   have hacc : Accepted4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) := ⟨hwf, hwh, haddr, hclean⟩
   have hicmp_n : v4.ICMP = 1#u8 := by unfold v4.ICMP; rfl
@@ -796,14 +796,14 @@ theorem v4_deliver_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
              let b ← match cast with | .Ours => ok true | .Broadcast => ok false | .Multicast => ok false | .Not => ok false
              if (code = 0#u8) && b then
                if s.host.icmp.len > 0#usize then do
-                 let (_, hs) ← Host.settle_owed mem s.host now
+                 let hs ← Host.settle_owed mem s.host now
                  if hs.icmp.len > 0#usize then ok (fictionet_core.layer.Arrival.Done, hs)
                  else echoK hs
                else echoK s.host
              else ok (fictionet_core.layer.Arrival.Done, host1)
            else if kind = 5#u8 then
              if s.host.icmp.len > 0#usize then do
-               let (_, hs) ← Host.settle_owed mem s.host now
+               let hs ← Host.settle_owed mem s.host now
                if hs.icmp.len > 0#usize then ok (fictionet_core.layer.Arrival.Done, hs)
                else redirK hs
              else redirK s.host
@@ -937,7 +937,7 @@ theorem v4_deliver_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               refine (htick_bindx hx effx _ htickx hinvx.defaults.2.1).trans ?_
               simp only [bind_ok, hi2, hi3, hi5, hi6, lift, idU, sqU, hecho]
           by_cases hicmp_pos : s.host.icmp.len > 0#usize
-          · obtain ⟨o, i', n', q0, ds, hsettle, hft, hnnil, hncons, hinv0⟩ :=
+          · obtain ⟨i', n', q0, ds, hsettle, hft, hnnil, hncons, hinv0⟩ :=
               IpLayerFrontFitting.settle_owed_spec mem c e4 e6 g4 g6 s q now t hinv
             have hdeliv_settle : v4.deliver mem s.host now h { cast := cast, link := link } p =
                 (if i'.len > 0#usize then ok (fictionet_core.layer.Arrival.Done, { s.host with icmp := i', now := n' })
@@ -945,7 +945,6 @@ theorem v4_deliver_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               rw [hdeliv_prefix, hbad_f']; simp only [Bool.false_eq_true, ↓reduceIte]
               rw [hkind_op, bind_ok, hcode_op, bind_ok, hcast_ours]
               simp only [hk8, ↓reduceIte, bind_ok, hc0_u, decide_true, Bool.true_and, hicmp_pos, hsettle]
-              rfl
             have hn_ge : s.host.now.val ≤ n'.val := by
               by_cases hd : ds = []
               · rw [hnnil hd]
@@ -957,7 +956,7 @@ theorem v4_deliver_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             have hq0 := hft.stateEq
             by_cases hpos1 : i'.len > 0#usize
             · refine ⟨.Done, { s.host with icmp := i', now := n' }, by rw [hdeliv_settle]; simp only [hpos1, ↓reduceIte], trivial, ds, q0, hft.runs, hq0,
-                hncons, Or.inr ⟨rfl, rfl, hp1v, ?_, hinv0, hnnil⟩⟩
+                hncons, Or.inr ⟨rfl, rfl, hp1v, ?_, hinv0, fun hd => by rw [hft.same hd, hnnil hd]⟩⟩
               rw [← hft.rest]; intro hnil
               have h1 := hinv0.owed.2.2.2.2.2.1
               rw [hnil] at h1
@@ -1069,7 +1068,7 @@ theorem v4_deliver_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               refine (htick_bindx hx effx _ htickx hinvx.defaults.2.1).trans ?_
               simp only [hred_run, bind_ok]
           by_cases hicmp_pos : s.host.icmp.len > 0#usize
-          · obtain ⟨o, i', n', q0, ds, hsettle, hft, hnnil, hncons, hinv0⟩ :=
+          · obtain ⟨i', n', q0, ds, hsettle, hft, hnnil, hncons, hinv0⟩ :=
               IpLayerFrontFitting.settle_owed_spec mem c e4 e6 g4 g6 s q now t hinv
             have hdeliv_settle : v4.deliver mem s.host now h { cast := cast, link := link } p =
                 (if i'.len > 0#usize then ok (fictionet_core.layer.Arrival.Done, { s.host with icmp := i', now := n' })
@@ -1078,7 +1077,6 @@ theorem v4_deliver_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               rw [hkind_op, bind_ok, hcode_op, bind_ok]
               simp only [hk8, ↓reduceIte]
               simp only [hk5, ↓reduceIte, hicmp_pos, hsettle, bind_ok]
-              rfl
             have hn_ge : s.host.now.val ≤ n'.val := by
               by_cases hd : ds = []
               · rw [hnnil hd]
@@ -1090,7 +1088,7 @@ theorem v4_deliver_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             have hq0 := hft.stateEq
             by_cases hpos1 : i'.len > 0#usize
             · refine ⟨.Done, { s.host with icmp := i', now := n' }, by rw [hdeliv_settle]; simp only [hpos1, ↓reduceIte], trivial, ds, q0, hft.runs, hq0,
-                hncons, Or.inr ⟨rfl, rfl, hp1v, ?_, hinv0, hnnil⟩⟩
+                hncons, Or.inr ⟨rfl, rfl, hp1v, ?_, hinv0, fun hd => by rw [hft.same hd, hnnil hd]⟩⟩
               rw [← hft.rest]; intro hnil
               have h1 := hinv0.owed.2.2.2.2.2.1
               rw [hnil] at h1
