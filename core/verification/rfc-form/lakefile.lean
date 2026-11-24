@@ -28,6 +28,7 @@ package rfcForm where
 @[default_target] lean_lib RfcFormUdpAuditR3Witnesses
 @[default_target] lean_lib RfcFormIp
 @[default_target] lean_lib RfcFormIpHost
+@[default_target] lean_lib RfcFormIpReading
 @[default_target] lean_lib IpHostAuditR3Witnesses
 @[default_target] lean_lib RfcFormTcp
 @[default_target] lean_lib RfcFormTcpHost

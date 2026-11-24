@@ -430,7 +430,7 @@ theorem udp_meets_rfc {X M P R : Type}
       have hsim'' : Sim refM refP rowsI c s' q' (ups (h ++ xs)) n := by
         rw [hups_eq]; exact hsim'
       have hhands' : Hands Udp.Host.udpBack b a := hhands
-      refine ⟨a, s', harr, hhands', Or.inl ⟨[ev], ⟨q', hrun', hk', hsim''⟩,
+      refine ⟨a, s', harr, hhands', Or.inl ⟨[ev], fun _ => ⟨q', hrun', hk', hsim''⟩,
         (fun _ _ _ ht => nomatch ht),
         (fun _ => recoverable_udp hRows' facts hf_send hrun' hsim'' _),
         (fun hH => absurd hH hneHeld),

@@ -53,3 +53,5 @@ package protoDhcp where
 @[default_target] lean_lib DhcpRfc
 
 @[default_target] lean_lib DhcpRfcCheck
+
+@[default_target] lean_lib DhcpEncodeTotal

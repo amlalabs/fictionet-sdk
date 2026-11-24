@@ -455,10 +455,7 @@ theorem tcp_expire_spec (cfg : rtt.TcpConfig) (before : rtt.Tcp) (syn : Bool)
 theorem tcp_begin_data_spec (before : rtt.Tcp) :
     rtt.Tcp.begin_data before ⦃ result => tcp result = RttSpec.FiniteTcp.beginData (tcp before) ⦄ := by
   unfold rtt.Tcp.begin_data
-  cases h : before.short_syn_timeout <;> simp only [Bool.false_eq_true, ↓reduceIte]
-  · simp [tcp, RttSpec.FiniteTcp.beginData, h]
-  · step* by scalar_tac
-    all_goals simp_all [tcp, RttSpec.FiniteTcp.beginData]
+  cases h : before.short_syn_timeout <;> simp [tcp, RttSpec.FiniteTcp.beginData, h]
 
 theorem tcp_clear_spec (before : rtt.Tcp) (forget : Bool) :
     rtt.Tcp.clear before forget ⦃ result => tcp result = RttSpec.FiniteTcp.clear (tcp before) forget ⦄ := by

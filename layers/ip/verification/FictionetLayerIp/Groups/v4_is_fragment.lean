@@ -13,7 +13,7 @@ public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.v4_Cast4
 public import FictionetLayerIp.Groups.v4_broadcast_of
 public import FictionetLayerIp.Groups.v4_taken
-public import FictionetLayerIp.Groups.v4_echo
+public import FictionetLayerIp.Groups.v4_on_arrival_net_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -77,8 +77,7 @@ def v4.arrive
       then v4.fragment memoryMemoryInst ip now link p
       else
         let (a, h1) ←
-          v4.deliver memoryMemoryInst ip.host now h
-            { cast, link, fragments := false } p
+          v4.deliver memoryMemoryInst ip.host now h { cast, link } p
         ok (a, { ip with host := h1 })
 
 end fictionet_layer_ip

@@ -3,19 +3,19 @@ module
 public import Aeneas
 public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetProtoIp.Groups.icmp_NextHopMtu
-public import FictionetProtoIp.Groups.ip_Direction
-public import FictionetProtoIp.Groups.ipv4_Header
-public import FictionetProtoIp.Groups.ipv4_options_checked
 public import FictionetLayerIp.Groups.icmp_Icmp
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.icmp_Limit
+public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.Config
 public import FictionetLayerIp.Groups.mask4
 public import FictionetLayerIp.Groups.Host
+public import FictionetLayerIp.Groups.Host_has_group4
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_Reassembly_base
 public import FictionetLayerIp.Groups.reasm_Reassembly_slot
-public import FictionetLayerIp.Groups.v4_is_query
+public import FictionetLayerIp.Groups.v4_is_icmp_error
+public import FictionetLayerIp.Groups.v4_source_for_error4_loop
 public import FictionetLayerIp.Groups.v4_ICMP
 public import FictionetLayerIp.Groups.v4_Cast4
 public import FictionetLayerIp.Groups.v4_Host_any_ip_ours4
@@ -89,14 +89,17 @@ def v4.Host.addressed4_loop
   (t1 : Clause0_Addresses6) (i1 : Std.Usize)
   (p : (Std.U32 × (Option Std.U32)))
   (t2 : (Std.U128 × Std.U128 × (Option Std.U128))) (i2 : Std.U16)
-  (l : icmp.Limit)
+  (l : icmp.Limit) (l1 : icmp.Limit)
   (i3 : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes) (p1 : (Std.U32 × Std.U32)) (i4 : Std.Usize)
   (i5 : Std.Usize) (i6 : Std.U64) (i7 : Std.U64) (i8 : Std.U64)
-  (t3 : Clause0_Routes4) (t4 : Clause0_Routes6) (source : Std.U32)
-  (destination : Std.U32) (link : fictionet_interface_packets.LinkCast)
-  (cast : v4.Cast4) (addresses : Slice Cidr4) («at» : Std.Usize) :
+  (t3 : Clause0_Routes4) (t4 : Clause0_Routes6) (i9 : Std.U64) (i10 : Std.U32)
+  (i11 : Std.U32) (i12 : Std.U8) (b : Bool) (i13 : Std.U32) (i14 : Std.Usize)
+  (i15 : Std.Usize) (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
+  (source : Std.U32) (destination : Std.U32)
+  (link : fictionet_interface_packets.LinkCast) (cast : v4.Cast4)
+  (addresses : Slice Cidr4) («at» : Std.Usize) :
   Result v4.Cast4
   := do
   if «at» < i
@@ -107,79 +110,253 @@ def v4.Host.addressed4_loop
     | none =>
       let cast1 ← v4.classify4 cast cidr destination
       let at1 ← «at» + 1#usize
-      v4.Host.addressed4_loop memoryMemoryInst c t i t1 i1 p t2 i2 l i3 p1 i4
-        i5 i6 i7 i8 t3 t4 source destination link cast1 addresses at1
-    | some b =>
-      if b = source
+      v4.Host.addressed4_loop memoryMemoryInst c t i t1 i1 p t2 i2 l l1 i3 p1
+        i4 i5 i6 i7 i8 t3 t4 i9 i10 i11 i12 b i13 i14 i15 a a1 source
+        destination link cast1 addresses at1
+    | some b1 =>
+      if b1 = source
       then ok v4.Cast4.Not
       else
         let cast1 ← v4.classify4 cast cidr destination
         let at1 ← «at» + 1#usize
-        v4.Host.addressed4_loop memoryMemoryInst c t i t1 i1 p t2 i2 l i3 p1 i4
-          i5 i6 i7 i8 t3 t4 source destination link cast1 addresses at1
+        v4.Host.addressed4_loop memoryMemoryInst c t i t1 i1 p t2 i2 l l1 i3 p1
+          i4 i5 i6 i7 i8 t3 t4 i9 i10 i11 i12 b i13 i14 i15 a a1 source
+          destination link cast1 addresses at1
   else
-    let b ←
+    let b1 ←
       match cast with
       | v4.Cast4.Ours => ok true
       | v4.Cast4.Broadcast => ok false
       | v4.Cast4.Multicast => ok false
       | v4.Cast4.Not => ok false
-    if b
+    if b1
     then
-      let b1 ←
+      let b2 ←
         match link with
         | fictionet_interface_packets.LinkCast.Unicast => ok false
         | fictionet_interface_packets.LinkCast.Multicast => ok false
         | fictionet_interface_packets.LinkCast.Broadcast => ok true
-      if b1
+      if b2
       then ok v4.Cast4.Not
       else ok v4.Cast4.Ours
     else
-      let b1 ←
+      let b2 ←
         match cast with
         | v4.Cast4.Ours => ok false
         | v4.Cast4.Broadcast => ok false
         | v4.Cast4.Multicast => ok false
         | v4.Cast4.Not => ok true
-      if b1
+      if b2
       then
-        if c.any_ip
+        let i16 ← destination >>> 28#i32
+        if i16 = 14#u32
         then
-          let b2 ←
-            match link with
-            | fictionet_interface_packets.LinkCast.Unicast => ok false
-            | fictionet_interface_packets.LinkCast.Multicast => ok false
-            | fictionet_interface_packets.LinkCast.Broadcast => ok true
-          if b2
-          then ok cast
+          let b3 ←
+            Host.has_group4 memoryMemoryInst
+              {
+                config := c,
+                v4 := t,
+                v4_len := i,
+                v6 := t1,
+                v6_len := i1,
+                last4 := p,
+                last6 := t2,
+                identification := i2,
+                limit := l,
+                limit4 := l1,
+                icmp := i3,
+                payload_max := p1,
+                routes4_len := i4,
+                routes6_len := i5,
+                now := i6,
+                last4_until := i7,
+                last6_until := i8,
+                routes4 := t3,
+                routes6 := t4,
+                want_wake := i9,
+                redirect4_src := i10,
+                redirect4_dst := i11,
+                redirect4_tos := i12,
+                redirect4_set := b,
+                redirect4_gw := i13,
+                groups4_len := i14,
+                groups6_len := i15,
+                groups4 := a,
+                groups6 := a1
+              } destination
+          if b3
+          then ok v4.Cast4.Multicast
           else
-            let b3 ←
-              v4.Host.any_ip_ours4 memoryMemoryInst
-                {
-                  config := c,
-                  v4 := t,
-                  v4_len := i,
-                  v6 := t1,
-                  v6_len := i1,
-                  last4 := p,
-                  last6 := t2,
-                  identification := i2,
-                  limit := l,
-                  icmp := i3,
-                  payload_max := p1,
-                  routes4_len := i4,
-                  routes6_len := i5,
-                  now := i6,
-                  last4_until := i7,
-                  last6_until := i8,
-                  routes4 := t3,
-                  routes6 := t4
-                } destination
-            if b3
-            then ok v4.Cast4.Ours
+            let b4 ←
+              match cast with
+              | v4.Cast4.Ours => ok false
+              | v4.Cast4.Broadcast => ok false
+              | v4.Cast4.Multicast => ok false
+              | v4.Cast4.Not => ok true
+            if b4
+            then
+              if c.any_ip
+              then
+                let b5 ←
+                  match link with
+                  | fictionet_interface_packets.LinkCast.Unicast => ok false
+                  | fictionet_interface_packets.LinkCast.Multicast => ok false
+                  | fictionet_interface_packets.LinkCast.Broadcast => ok true
+                if b5
+                then ok cast
+                else
+                  let b6 ←
+                    v4.Host.any_ip_ours4 memoryMemoryInst
+                      {
+                        config := c,
+                        v4 := t,
+                        v4_len := i,
+                        v6 := t1,
+                        v6_len := i1,
+                        last4 := p,
+                        last6 := t2,
+                        identification := i2,
+                        limit := l,
+                        limit4 := l1,
+                        icmp := i3,
+                        payload_max := p1,
+                        routes4_len := i4,
+                        routes6_len := i5,
+                        now := i6,
+                        last4_until := i7,
+                        last6_until := i8,
+                        routes4 := t3,
+                        routes6 := t4,
+                        want_wake := i9,
+                        redirect4_src := i10,
+                        redirect4_dst := i11,
+                        redirect4_tos := i12,
+                        redirect4_set := b,
+                        redirect4_gw := i13,
+                        groups4_len := i14,
+                        groups6_len := i15,
+                        groups4 := a,
+                        groups6 := a1
+                      } destination
+                  if b6
+                  then ok v4.Cast4.Ours
+                  else ok cast
+              else ok cast
             else ok cast
+        else
+          let b3 ←
+            match cast with
+            | v4.Cast4.Ours => ok false
+            | v4.Cast4.Broadcast => ok false
+            | v4.Cast4.Multicast => ok false
+            | v4.Cast4.Not => ok true
+          if b3
+          then
+            if c.any_ip
+            then
+              let b4 ←
+                match link with
+                | fictionet_interface_packets.LinkCast.Unicast => ok false
+                | fictionet_interface_packets.LinkCast.Multicast => ok false
+                | fictionet_interface_packets.LinkCast.Broadcast => ok true
+              if b4
+              then ok cast
+              else
+                let b5 ←
+                  v4.Host.any_ip_ours4 memoryMemoryInst
+                    {
+                      config := c,
+                      v4 := t,
+                      v4_len := i,
+                      v6 := t1,
+                      v6_len := i1,
+                      last4 := p,
+                      last6 := t2,
+                      identification := i2,
+                      limit := l,
+                      limit4 := l1,
+                      icmp := i3,
+                      payload_max := p1,
+                      routes4_len := i4,
+                      routes6_len := i5,
+                      now := i6,
+                      last4_until := i7,
+                      last6_until := i8,
+                      routes4 := t3,
+                      routes6 := t4,
+                      want_wake := i9,
+                      redirect4_src := i10,
+                      redirect4_dst := i11,
+                      redirect4_tos := i12,
+                      redirect4_set := b,
+                      redirect4_gw := i13,
+                      groups4_len := i14,
+                      groups6_len := i15,
+                      groups4 := a,
+                      groups6 := a1
+                    } destination
+                if b5
+                then ok v4.Cast4.Ours
+                else ok cast
+            else ok cast
+          else ok cast
+      else
+        let b3 ←
+          match cast with
+          | v4.Cast4.Ours => ok false
+          | v4.Cast4.Broadcast => ok false
+          | v4.Cast4.Multicast => ok false
+          | v4.Cast4.Not => ok true
+        if b3
+        then
+          if c.any_ip
+          then
+            let b4 ←
+              match link with
+              | fictionet_interface_packets.LinkCast.Unicast => ok false
+              | fictionet_interface_packets.LinkCast.Multicast => ok false
+              | fictionet_interface_packets.LinkCast.Broadcast => ok true
+            if b4
+            then ok cast
+            else
+              let b5 ←
+                v4.Host.any_ip_ours4 memoryMemoryInst
+                  {
+                    config := c,
+                    v4 := t,
+                    v4_len := i,
+                    v6 := t1,
+                    v6_len := i1,
+                    last4 := p,
+                    last6 := t2,
+                    identification := i2,
+                    limit := l,
+                    limit4 := l1,
+                    icmp := i3,
+                    payload_max := p1,
+                    routes4_len := i4,
+                    routes6_len := i5,
+                    now := i6,
+                    last4_until := i7,
+                    last6_until := i8,
+                    routes4 := t3,
+                    routes6 := t4,
+                    want_wake := i9,
+                    redirect4_src := i10,
+                    redirect4_dst := i11,
+                    redirect4_tos := i12,
+                    redirect4_set := b,
+                    redirect4_gw := i13,
+                    groups4_len := i14,
+                    groups6_len := i15,
+                    groups4 := a,
+                    groups6 := a1
+                  } destination
+              if b5
+              then ok v4.Cast4.Ours
+              else ok cast
+          else ok cast
         else ok cast
-      else ok cast
 partial_fixpoint
 
 /-- [fictionet_layer_ip::v4::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::addressed4]:
@@ -216,61 +393,11 @@ def v4.Host.addressed4
         self.v4
     v4.Host.addressed4_loop memoryMemoryInst self.config self.v4 self.v4_len
       self.v6 self.v6_len self.last4 self.last6 self.identification self.limit
-      self.icmp self.payload_max self.routes4_len self.routes6_len self.now
-      self.last4_until self.last6_until self.routes4 self.routes6 source
-      destination link cast addresses 0#usize
-
-/-- [fictionet_layer_ip::v4::report]:
-    Source: 'layers/ip/src/v4.rs' -/
-def v4.report
-  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
-  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
-  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
-  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
-  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes) (now : Std.U64)
-  (cast : fictionet_interface_packets.LinkCast)
-  (h : fictionet_proto_ip.ipv4.Header) (d : Slice Std.U8)
-  (error : fictionet_proto_ip.icmp.Message) :
-  Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
-    Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-    Clause0_MessageBytes)
-  := do
-  let addr_cast ←
-    v4.Host.addressed4 memoryMemoryInst host h.source h.destination cast
-  let b ← v4.may_report4 h.source addr_cast cast
-  if b
-  then
-    if h.fragment_offset != 0#u16
-    then ok host
-    else
-      let s ←
-        core.slice.index.Slice.index
-          (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) d
-          { start := h.header_len }
-      let b1 ← v4.is_query s
-      if (h.protocol = v4.ICMP) && (¬ b1)
-      then ok host
-      else
-        let (b2, l) ← icmp.Limit.take host.limit now
-        if b2
-        then
-          let i := Slice.len d
-          let i1 ← h.header_len + 8#usize
-          let quoted ← if i < i1
-                         then ok (Slice.len d)
-                         else ok i1
-          let s1 ←
-            core.slice.index.Slice.index
-              (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) d
-              { «end» := quoted }
-          v4.send memoryMemoryInst { host with limit := l } (h.destination,
-            h.source) error s1
-        else ok { host with limit := l }
-  else ok host
+      self.limit4 self.icmp self.payload_max self.routes4_len self.routes6_len
+      self.now self.last4_until self.last6_until self.routes4 self.routes6
+      self.want_wake self.redirect4_src self.redirect4_dst self.redirect4_tos
+      self.redirect4_set self.redirect4_gw self.groups4_len self.groups6_len
+      self.groups4 self.groups6 source destination link cast addresses 0#usize
 
 /-- [fictionet_layer_ip::v4::timed_out]:
     Source: 'layers/ip/src/v4.rs'
@@ -287,27 +414,85 @@ def v4.timed_out
   Clause0_MessageBytes)
   (gathered : reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
   Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
-  Clause0_Messages Clause0_MessageBytes) («at» : Std.Usize) (now : Std.U64) :
+  Clause0_Messages Clause0_MessageBytes) («at» : Std.Usize) (_now : Std.U64)
+  :
   Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes)
   := do
   let slot ← reasm.Reassembly.slot memoryMemoryInst gathered «at»
-  let unit ← reasm.Reassembly.unit memoryMemoryInst gathered «at»
-  let i ← slot.head + slot.zero
-  let s ←
-    core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice
-      Std.U8) unit { «end» := i }
-  let r ←
-    fictionet_proto_ip.ipv4.decode s fictionet_proto_ip.ip.Direction.Receive
-  match r with
-  | core.result.Result.Ok h =>
-    let s1 ←
-      core.slice.index.Slice.index
-        (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) unit
-        { «end» := i }
-    v4.report memoryMemoryInst host now slot.cast h s1
-      (fictionet_proto_ip.icmp.Message.V4TimeExceeded 1#u8)
-  | core.result.Result.Err _ => ok host
+  let (lc, b) ←
+    match slot.cast with
+    | fictionet_interface_packets.LinkCast.Unicast =>
+      ok (fictionet_interface_packets.LinkCast.Unicast, true)
+    | fictionet_interface_packets.LinkCast.Multicast =>
+      ok (fictionet_interface_packets.LinkCast.Multicast, false)
+    | fictionet_interface_packets.LinkCast.Broadcast =>
+      ok (fictionet_interface_packets.LinkCast.Broadcast, false)
+  if b
+  then
+    if (slot.head < v4.HEADER) || (slot.head > 60#usize)
+    then ok host
+    else
+      let unit ← reasm.Reassembly.unit memoryMemoryInst gathered «at»
+      let i := Slice.len unit
+      if i < slot.head
+      then ok host
+      else
+        let qlen ← if slot.zero < 8#usize
+                     then ok slot.zero
+                     else ok 8#usize
+        let total ← slot.head + qlen
+        let buf := Array.repeat 68#usize 0#u8
+        let (s, index_mut_back) ←
+          core.array.Array.index_mut (core.ops.index.IndexMutSlice
+            (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) buf
+            { «end» := slot.head }
+        let s1 ←
+          core.slice.index.Slice.index
+            (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) unit
+            { «end» := slot.head }
+        let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+        let buf1 := index_mut_back s2
+        let (s3, index_mut_back1) ←
+          core.array.Array.index_mut (core.ops.index.IndexMutSlice
+            (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) buf1
+            { start := slot.head, «end» := total }
+        let s4 ←
+          core.array.Array.index (core.ops.index.IndexSlice
+            (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8))
+            slot.zero_quote { «end» := qlen }
+        let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
+        let buf2 := index_mut_back1 s5
+        let quote ←
+          core.array.Array.index (core.ops.index.IndexSlice
+            (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) buf2
+            { «end» := total }
+        let src ← lift (UScalar.cast .U32 slot.key.source)
+        let dst ← lift (UScalar.cast .U32 slot.key.destination)
+        let addr_cast ← v4.Host.addressed4 memoryMemoryInst host src dst lc
+        let b1 ← v4.may_report4 src addr_cast lc
+        if b1
+        then
+          if slot.key.protocol = v4.ICMP
+          then
+            let s6 ←
+              core.slice.index.Slice.index
+                (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) quote
+                { start := slot.head }
+            let b2 ← v4.is_icmp_error s6
+            if b2
+            then ok host
+            else
+              let «from» ←
+                v4.source_for_error4 memoryMemoryInst host dst src
+              v4.send memoryMemoryInst host («from», src)
+                (fictionet_proto_ip.icmp.Message.V4TimeExceeded 1#u8) quote
+          else
+            let «from» ← v4.source_for_error4 memoryMemoryInst host dst src
+            v4.send memoryMemoryInst host («from», src)
+              (fictionet_proto_ip.icmp.Message.V4TimeExceeded 1#u8) quote
+        else ok host
+  else ok host
 
 end fictionet_layer_ip

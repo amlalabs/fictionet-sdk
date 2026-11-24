@@ -153,15 +153,7 @@ def HeaderFits (h : ip.Extension) (backing : Bytes) : Prop :=
   (spanOfHeader h).end.val ≤ backing.length ∧
   Shaped h (spanOf (spanOfHeader h) backing)
 
-/-- The translated recognition `inst` is the node `cfg`'s (`rfc/ip`'s
-`Ipv6Config`): the same option types and upper-layer protocols, and its
-header lengths capped at 2^64 - 1 (a length that large never fits a
-packet, whose payload is at most 2^32 - 1 octets). Every `cfg` has such an
-`inst`. -/
-def Represents {R : Type} (inst : ipv6.Recognizes R) (cfg : Ipv6Config) : Prop :=
-  (∀ t : U8, inst.option t = ok (cfg.recognizesOption t.val)) ∧
-  (∀ n : U8, inst.upper n = ok (cfg.recognizesUpper n.val)) ∧
-  (∀ n : U8, ∃ v : U64, inst.upper_length n = ok v ∧ v.val = min (cfg.upperHeaderLen n.val) (2 ^ 64 - 1))
+export Ipv6Walk (Represents)
 
 /-- The options of an options header may be sent, in a packet whose payload
 is `payload` octets, after headers whose options `seen` holds (what

@@ -152,6 +152,7 @@ theorem RowOk.mono {config : server.config.Config} {now now' : Nat} {b : server.
   entries := h.entries
   codes := h.codes
   expiry := fun t ht => by have := h.expiry t ht; omega
+  vendor := h.vendor
 
 /-! ## The contract -/
 
@@ -204,7 +205,7 @@ theorem tick_contract {M B O D : Type} (inst : server.Memory M B O D) : TickCont
   have hopair' : (offersOf inst s').Pairwise (fun a b => a.address ≠ b.address) := by
     rw [hoff]; exact hopair.sublist List.filter_sublist
   refine ⟨⟨hinv.cfg, hinv.sound, by simp only [hs']; omega, hinv.blen, ?olen, ?dlen, ?rows,
-    ?offers, hinv.keys, hopair', hdpair'⟩, hmono, ?step⟩
+    ?offers, hinv.keys, hopair', hdpair', ?dtimes⟩, hmono, ?step⟩
   case olen => simp only [hs', hvo']; rw [hl', ← hvo]; have := hinv.olen; omega
   case dlen => simp only [hs', hvd']; rw [hdl', ← hvd]; have := hinv.dlen; omega
   case rows =>
@@ -214,6 +215,10 @@ theorem tick_contract {M B O D : Type} (inst : server.Memory M B O D) : TickCont
     intro o ho
     rw [hoff] at ho
     exact hinv.offers o (List.mem_of_mem_filter ho)
+  case dtimes =>
+    intro d hd
+    rw [hdec] at hd
+    exact (hinv.declTimes d (List.mem_of_mem_filter hd)).trans hmono
   unfold Dhcp.ServerTickStep
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   -- `ServerTickStep`: live bindings kept

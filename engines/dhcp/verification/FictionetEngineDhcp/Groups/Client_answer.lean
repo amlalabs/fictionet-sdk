@@ -6,8 +6,9 @@ public import FictionetProtoDhcp.Groups.dhcp_MessageType
 public import FictionetEngineDhcp.Groups.Received
 public import FictionetEngineDhcp.Groups.Phase
 public import FictionetEngineDhcp.Groups.Entropy
-public import FictionetEngineDhcp.Groups.Client
-public import FictionetEngineDhcp.Groups.values_be16
+public import FictionetEngineDhcp.Groups.Memory
+public import FictionetEngineDhcp.Groups.Arenas
+public import FictionetEngineDhcp.Groups.Client_locate
 public import FictionetEngineDhcp.Groups.Client_identified
 public import FictionetEngineDhcp.Groups.Client_acceptable_loop
 public import FictionetEngineDhcp.Groups.Client_received_mask
@@ -34,14 +35,19 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::answer]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::answer]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.answer
-  {B : Type _} {E : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (EntropyInst : Entropy E)
-  (self : Client B OFFERS OUT) (entropy : E) (message : Received B) :
-  Result (Client B OFFERS OUT)
+  {B : Type _} {M : Type _} {E : Type _} {Clause2_Values : Type _}
+  {Clause2_Defaults : Type _} {Clause2_Vendors : Type _} {Clause2_Scratch :
+  Type _} {OFFERS : Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst
+  : core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch) (EntropyInst : Entropy E)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) (entropy : E) (message : Received B) :
+  Result (Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+    Clause2_Scratch OFFERS OUT)
   := do
   match message.reading.kind with
   | fictionet_proto_dhcp.dhcp.MessageType.Discover => ok self
@@ -57,36 +63,41 @@ def Client.answer
     then ok { self with candidate := o }
     else
       let (facts, self1) ←
-        Client.facts coreconvertAsRefBSliceU8Inst corecloneCloneInst
+        Client.facts coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
           { self with candidate := o } message
       let b ←
-        Client.ack_for coreconvertAsRefBSliceU8Inst corecloneCloneInst self1
-          message.reading.header.yiaddr
+        Client.ack_for coreconvertAsRefBSliceU8Inst corecloneCloneInst
+          MemoryInst self1 message.reading.header.yiaddr
       if b
       then
         let o1 ←
-          Client.times coreconvertAsRefBSliceU8Inst corecloneCloneInst self1
-            message.reading.header.yiaddr facts
+          Client.times coreconvertAsRefBSliceU8Inst corecloneCloneInst
+            MemoryInst self1 message.reading.header.yiaddr facts
         match o1 with
         | none => ok self1
         | some times =>
           Client.accept_ack coreconvertAsRefBSliceU8Inst corecloneCloneInst
-            EntropyInst self1 entropy message facts times
+            MemoryInst EntropyInst self1 entropy message facts times
       else ok self1
   | fictionet_proto_dhcp.dhcp.MessageType.Nak =>
-    Client.nak coreconvertAsRefBSliceU8Inst corecloneCloneInst EntropyInst self
-      entropy
+    Client.nak coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+      EntropyInst self entropy
   | fictionet_proto_dhcp.dhcp.MessageType.Release => ok self
   | fictionet_proto_dhcp.dhcp.MessageType.Inform => ok self
 
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::input]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::input]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.input
-  {B : Type _} {E : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (EntropyInst : Entropy E)
-  (self : Client B OFFERS OUT) (entropy : E) (message : Received B) :
-  Result (Client B OFFERS OUT)
+  {B : Type _} {M : Type _} {E : Type _} {Clause2_Values : Type _}
+  {Clause2_Defaults : Type _} {Clause2_Vendors : Type _} {Clause2_Scratch :
+  Type _} {OFFERS : Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst
+  : core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch) (EntropyInst : Entropy E)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) (entropy : E) (message : Received B) :
+  Result (Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+    Clause2_Scratch OFFERS OUT)
   := do
   if message.reading.header.xid != self.xid
   then ok self
@@ -97,7 +108,7 @@ def Client.input
         message.reading.overload
     let (b, self1) ←
       Client.identified coreconvertAsRefBSliceU8Inst corecloneCloneInst
-        { self with index := i } message
+        MemoryInst { self with index := i } message
     if b
     then
       match self1.phase with
@@ -111,19 +122,19 @@ def Client.input
           if b1
           then
             let (o, self2) ←
-              Client.word coreconvertAsRefBSliceU8Inst corecloneCloneInst self1
-                message 54#u8
+              Client.word coreconvertAsRefBSliceU8Inst corecloneCloneInst
+                MemoryInst self1 message 54#u8
             match o with
             | none => ok self2
             | some s1 =>
               let (lease, self3) ←
                 Client.duration_option coreconvertAsRefBSliceU8Inst
-                  corecloneCloneInst self2 message 51#u8
+                  corecloneCloneInst MemoryInst self2 message 51#u8
               let (acceptable, self4) ←
                 Client.acceptable coreconvertAsRefBSliceU8Inst
-                  corecloneCloneInst self3 message s1 lease
+                  corecloneCloneInst MemoryInst self3 message s1 lease
               Client.collect coreconvertAsRefBSliceU8Inst corecloneCloneInst
-                self4 message s1 acceptable
+                MemoryInst self4 message s1 acceptable
           else ok self1
         | fictionet_proto_dhcp.dhcp.MessageType.Request => ok self1
         | fictionet_proto_dhcp.dhcp.MessageType.Decline => ok self1
@@ -133,17 +144,17 @@ def Client.input
         | fictionet_proto_dhcp.dhcp.MessageType.Inform => ok self1
       | Phase.Requesting =>
         Client.answer coreconvertAsRefBSliceU8Inst corecloneCloneInst
-          EntropyInst self1 entropy message
+          MemoryInst EntropyInst self1 entropy message
       | Phase.Bound => ok self1
       | Phase.Renewing =>
         Client.answer coreconvertAsRefBSliceU8Inst corecloneCloneInst
-          EntropyInst self1 entropy message
+          MemoryInst EntropyInst self1 entropy message
       | Phase.Rebinding =>
         Client.answer coreconvertAsRefBSliceU8Inst corecloneCloneInst
-          EntropyInst self1 entropy message
+          MemoryInst EntropyInst self1 entropy message
       | Phase.Rebooting =>
         Client.answer coreconvertAsRefBSliceU8Inst corecloneCloneInst
-          EntropyInst self1 entropy message
+          MemoryInst EntropyInst self1 entropy message
       | Phase.Informing =>
         match message.reading.kind with
         | fictionet_proto_dhcp.dhcp.MessageType.Discover => ok self1
@@ -152,7 +163,7 @@ def Client.input
         | fictionet_proto_dhcp.dhcp.MessageType.Decline => ok self1
         | fictionet_proto_dhcp.dhcp.MessageType.Ack =>
           Client.inform_ack coreconvertAsRefBSliceU8Inst corecloneCloneInst
-            self1 message
+            MemoryInst self1 message
         | fictionet_proto_dhcp.dhcp.MessageType.Nak => ok self1
         | fictionet_proto_dhcp.dhcp.MessageType.Release => ok self1
         | fictionet_proto_dhcp.dhcp.MessageType.Inform => ok self1

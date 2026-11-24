@@ -97,6 +97,7 @@ public import FictionetProtoIp.Groups.ipv6_Tail
 public import FictionetProtoIp.Groups.ipv6_octet
 public import FictionetProtoIp.Groups.ipv6_be128_loop
 public import FictionetProtoIp.Groups.ipv6_bounded
+public import FictionetProtoIp.Groups.ipv6_Recognizes
 public import FictionetProtoIp.Groups.ipv6_jumbo_option
 public import FictionetProtoIp.Groups.ipv6_Carrier
 public import FictionetProtoIp.Groups.ipv6_options_loop
@@ -106,14 +107,13 @@ public import FictionetProtoIp.Groups.ipv6_Carrier_Insts_CoreCmpPartialEqCarrier
 public import FictionetProtoIp.Groups.ipv6_extension_size
 public import FictionetProtoIp.Groups.ipv6_chained
 public import FictionetProtoIp.Groups.ipv6_ah_misaligned
-public import FictionetProtoIp.Groups.ipv6_upper_size
 public import FictionetProtoIp.Groups.ipv6_fragment_offset
 public import FictionetProtoIp.Groups.ipv6_inspect_length
 public import FictionetProtoIp.Groups.ipv6_Step
 public import FictionetProtoIp.Groups.ipv6_Bounds
 public import FictionetProtoIp.Groups.ipv6_esp
 public import FictionetProtoIp.Groups.ipv6_ah
-public import FictionetProtoIp.Groups.ipv6_fragment
+public import FictionetProtoIp.Groups.ipv6_at_least
 public import FictionetProtoIp.Groups.ipv6_extension
 public import FictionetProtoIp.Groups.ipv6_Outgoing
 public import FictionetProtoIp.Groups.ipv6_Fixed
@@ -128,9 +128,7 @@ public import FictionetProtoIp.Groups.ipv6_Shape
 public import FictionetProtoIp.Groups.ipv6_kind
 public import FictionetProtoIp.Groups.ipv6_names
 public import FictionetProtoIp.Groups.ipv6_put_fields
-public import FictionetProtoIp.Groups.ipv6_Recognizes
 public import FictionetProtoIp.Groups.ipv6_Receiver
-public import FictionetProtoIp.Groups.ipv6_at_least
 public import FictionetProtoIp.Groups.ipv6_Sizes
 public import FictionetProtoIp.Groups.ipv6_Seen
 public import FictionetProtoIp.Groups.ipv6_zeros_loop

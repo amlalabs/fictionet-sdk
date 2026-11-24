@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_ReportSwitch
-public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Run
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -32,12 +32,21 @@ def conn.Conn.set_reports
   assemble.Run)) (self : conn.Conn B E) (enabled : Bool) :
   Result (conn.Conn B E)
   := do
+  let b ←
+    match self.reports.enabled with
+    | conn.ReportSwitch.Off => ok true
+    | conn.ReportSwitch.On => ok false
+  let rl ←
+    if enabled && b
+    then ok { self.retrans with r1_advised := false }
+    else ok self.retrans
   if enabled
   then
     ok
       {
         self
           with
+          retrans := rl,
           reports := { self.reports with enabled := conn.ReportSwitch.On }
       }
   else
@@ -45,6 +54,7 @@ def conn.Conn.set_reports
       {
         self
           with
+          retrans := rl,
           reports := { self.reports with enabled := conn.ReportSwitch.Off }
       }
 

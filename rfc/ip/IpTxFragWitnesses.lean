@@ -1,5 +1,6 @@
 import IpProtoSpec
 import IpReassemble4
+import IpHostPaths
 
 /-!
 # RFC 791 §3.2 IPv4 TX Fragmentation Positive & Negative Witnesses
@@ -219,5 +220,108 @@ theorem tx_frag_neg_mtu_below_68_rejected (frags : List Ipv4Datagram) :
   intro h
   have := h.2.2.1
   omega
+
+/-! ## RFC 6864 §4.1–4.3 IPv4 Atomic (`DF=1, ID=0`) vs Non-Atomic (`DF=0`) Witnesses -/
+
+/-- Atomic IPv4 datagram (`DF = true, MF = false, FO = 0, ID = 0`). -/
+def atomicZeroId : Ipv4Datagram := mkV4Dg 0 true false 0 pay12
+
+/-- Non-atomic IPv4 datagram (`DF = false, MF = false, FO = 0, ID = 7`). -/
+def nonAtomicId7 : Ipv4Datagram := mkV4Dg 7 false false 0 pay12
+
+/-- Positive witness (RFC 6864 §4.1): `DF = true, MF = false, FO = 0` is atomic. -/
+theorem rfc6864_pos_atomic_df1_id0 : Ipv4Atomic atomicZeroId := by
+  unfold Ipv4Atomic atomicZeroId; decide +kernel
+
+/-- Negative witness (RFC 6864 §4.1): `DF = false` is NOT atomic. -/
+theorem rfc6864_neg_df0_not_atomic : ¬ Ipv4Atomic nonAtomicId7 := by
+  unfold Ipv4Atomic nonAtomicId7; decide +kernel
+
+/-- Positive witness (RFC 6864 §4.2): repeating `ID = 0` on two atomic (`DF = 1`)
+datagrams within the same MDL satisfies `Ipv4IdentificationUnique`. -/
+theorem rfc6864_pos_atomic_repeat_id0_unique :
+    Ipv4IdentificationUnique 120000 [(0, atomicZeroId), (1, atomicZeroId)] := by
+  refine ⟨by decide, ?_⟩
+  intro i j t1 t2 d1 d2 _ hi hj hna1 _ _ _
+  have hmem1 : (t1, d1) ∈ [(0, atomicZeroId), (1, atomicZeroId)] := List.mem_of_getElem? hi
+  simp only [List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at hmem1
+  rcases hmem1 with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> exact absurd rfc6864_pos_atomic_df1_id0 hna1
+
+/-- Negative witness (RFC 6864 §4.3): repeating `ID = 7` on two non-atomic
+(`DF = 0`) datagrams within one MDL is rejected by `Ipv4IdentificationUnique`. -/
+theorem rfc6864_neg_nonatomic_repeat_id_rejected :
+    ¬ Ipv4IdentificationUnique 120000 [(0, nonAtomicId7), (1, nonAtomicId7)] := by
+  intro ⟨_, huniq⟩
+  have h := huniq 0 1 0 1 nonAtomicId7 nonAtomicId7 (by decide) rfl rfl
+    rfc6864_neg_df0_not_atomic rfc6864_neg_df0_not_atomic (by decide) (by decide)
+  apply h
+  unfold SameIpv4Datagram nonAtomicId7
+  decide +kernel
+
+/-- Minimal host configuration for `Ipv4Built` RFC 6864 witnesses. -/
+private def rfc6864Cfg : Host.HostConfig where
+  local4 := fun a => a == [192, 0, 2, 1]
+  broadcast4 := fun a => a == [192, 0, 2, 255]
+  groups4 := fun _ => false
+  own6 := fun _ => false
+  anycast6 := fun _ => false
+  groups6 := fun _ => false
+  upper4 := fun n => n != 1
+  upper6 := fun _ => false
+  upperHeader := fun n => if n = 58 then 4 else if n = 17 then 8 else if n = 6 then 20 else 0
+  knownOption6 := fun _ => false
+  mask4 := fun _ => 0xFFFFFF00#32
+  onLink6 := fun _ => false
+  gateways4 := []
+  gateways6 := []
+  mtu4 := 1500
+  mtu6 := 1280
+  emtu4 := 1500
+  emtu6 := 1500
+  timeout4 := 60000
+  mdl := 120000
+  defaultTtl := 64
+  defaultHopLimit := 64
+  unreachable6 := true
+  discover4 := false
+  discover6 := false
+
+/-- Positive witness (RFC 6864 §4.2): sending an atomic (`DF = 1, ID = 0`)
+datagram when `req.dontFragment = false` satisfies `Ipv4Built`. -/
+theorem rfc6864_pos_built_atomic_when_req_df_false :
+    Host.Ipv4Built rfc6864Cfg 0
+      { ipv6 := false, source := [192, 0, 2, 1], destination := [192, 0, 2, 2],
+        protocol := 17, tos := 0, hopLimit := some 64, dontFragment := false,
+        options := [], payload := pay12, initializing := false, receiverLimit := none }
+      atomicZeroId := by
+  have henc : Ipv4Encodes atomicZeroId (mkV4Wire 0 true false 0 pay12) :=
+    mkV4Wire_encodes 0 true false 0 pay12
+      (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+  refine ⟨rfl, rfl, rfl, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
+    by decide +kernel, (fun h => by cases h), by decide +kernel, by decide +kernel, by decide +kernel,
+    ⟨[], none, by unfold Host.requestOptions4; decide +kernel,
+      ⟨(fun _ h => by cases h), by unfold atomicZeroId mkV4Dg; decide +kernel, (fun _ _ _ h _ => by cases h)⟩⟩,
+    ⟨_, henc⟩, ?_⟩
+  refine ⟨by decide +kernel, Or.inl ⟨by unfold Host.hostAddresses rfc6864Cfg atomicZeroId; decide +kernel,
+      by unfold v4IsThisNetwork atomicZeroId; decide +kernel,
+      by unfold v4IsLimitedBroadcast Host.hostAddresses rfc6864Cfg v4IsMulticast atomicZeroId; decide +kernel⟩,
+    by unfold v4IsThisNetwork atomicZeroId; decide +kernel,
+    fun _ => ⟨by unfold v4IsLoopback atomicZeroId; decide +kernel,
+      by unfold v4IsLoopback atomicZeroId; decide +kernel⟩,
+    fun h => by cases h⟩
+
+/-- Negative witness (RFC 1191 §6.1 / RFC 6864): when `req.dontFragment = true`,
+clearing `DF = false` in the emitted datagram is rejected by `Ipv4Built`. -/
+theorem rfc6864_neg_built_df0_when_req_df_true :
+    ¬ Host.Ipv4Built rfc6864Cfg 0
+      { ipv6 := false, source := [192, 0, 2, 1], destination := [192, 0, 2, 2],
+        protocol := 17, tos := 0, hopLimit := some 64, dontFragment := true,
+        options := [], payload := pay12, initializing := false, receiverLimit := none }
+      nonAtomicId7 := by
+  intro h
+  have hdf := h.2.2.2.2.2.2.2.2.1 rfl
+  have hf : nonAtomicId7.header.df = false := by unfold nonAtomicId7; decide +kernel
+  rw [hf] at hdf
+  cases hdf
 
 end FictionetSpec.Ip.TxFragWitnesses

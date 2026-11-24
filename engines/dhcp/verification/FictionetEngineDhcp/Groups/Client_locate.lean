@@ -3,8 +3,11 @@ module
 public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_Index
 public import FictionetProtoDhcp.Groups.dhcp_Located
+public import FictionetEngineDhcp.Groups.Duration
 public import FictionetEngineDhcp.Groups.Received
-public import FictionetEngineDhcp.Groups.Client
+public import FictionetEngineDhcp.Groups.Memory
+public import FictionetEngineDhcp.Groups.Arenas
+public import FictionetEngineDhcp.Groups.values_be16
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -22,25 +25,91 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::locate]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::locate]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.locate
-  {B : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (self : Client B OFFERS OUT)
-  (message : Received B) (code : Std.U8) :
-  Result (fictionet_proto_dhcp.dhcp.Located × (Client B OFFERS OUT))
+  {B : Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults :
+  Type _} {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} {OFFERS :
+  Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) (message : Received B) (code : Std.U8) :
+  Result (fictionet_proto_dhcp.dhcp.Located × (Client B M Clause2_Values
+    Clause2_Defaults Clause2_Vendors Clause2_Scratch OFFERS OUT))
   := do
   let b ← fictionet_proto_dhcp.dhcp.Index.has self.index code
   if b
   then
     let bytes ← coreconvertAsRefBSliceU8Inst.as_ref message.payload
-    let (s, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut self.scratch)
-    let (l, s1) ←
+    let (scratch, as_mut_back) ←
+      MemoryInst.coreconvertAsMutSelf_ScratchSliceU8Inst.as_mut
+        self.arenas.scratch
+    let (l, scratch1) ←
       fictionet_proto_dhcp.dhcp.locate bytes message.reading.overload
-        self.index code s
-    let v := deref_mut_back s1
-    ok (l, { self with scratch := v })
+        self.index code scratch
+    let t := as_mut_back scratch1
+    ok (l, { self with arenas := { self.arenas with scratch := t } })
   else ok (fictionet_proto_dhcp.dhcp.Located.Absent, self)
+
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::word]:
+    Source: 'engines/dhcp/src/lib.rs' -/
+def Client.word
+  {B : Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults :
+  Type _} {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} {OFFERS :
+  Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) (message : Received B) (code : Std.U8) :
+  Result ((Option Std.U32) × (Client B M Clause2_Values Clause2_Defaults
+    Clause2_Vendors Clause2_Scratch OFFERS OUT))
+  := do
+  let (l, self1) ←
+    Client.locate coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+      self message code
+  match l with
+  | fictionet_proto_dhcp.dhcp.Located.Absent => ok (none, self1)
+  | fictionet_proto_dhcp.dhcp.Located.At «at» i =>
+    match i.val with
+    | 4 =>
+      let s ← coreconvertAsRefBSliceU8Inst.as_ref message.payload
+      let i1 ← values.be32 s «at»
+      ok (some i1, self1)
+    | _ => ok (none, self1)
+  | fictionet_proto_dhcp.dhcp.Located.Held i =>
+    match i.val with
+    | 4 =>
+      let s ←
+        MemoryInst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref
+          self1.arenas.scratch
+      let i1 ← values.be32 s 0#usize
+      ok (some i1, self1)
+    | _ => ok (none, self1)
+  | fictionet_proto_dhcp.dhcp.Located.NoRoom => ok (none, self1)
+
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::duration_option]:
+    Source: 'engines/dhcp/src/lib.rs' -/
+def Client.duration_option
+  {B : Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults :
+  Type _} {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} {OFFERS :
+  Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) (message : Received B) (code : Std.U8) :
+  Result ((Option Duration) × (Client B M Clause2_Values Clause2_Defaults
+    Clause2_Vendors Clause2_Scratch OFFERS OUT))
+  := do
+  let (o, self1) ←
+    Client.word coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst self
+      message code
+  match o with
+  | none => ok (none, self1)
+  | some w => let d ← duration_of w
+              ok (some d, self1)
 
 end fictionet_engine_dhcp

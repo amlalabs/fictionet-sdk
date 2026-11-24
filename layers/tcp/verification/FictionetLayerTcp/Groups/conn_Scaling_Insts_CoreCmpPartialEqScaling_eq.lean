@@ -2,16 +2,6 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Scaling
-public import FictionetLayerTcp.Groups.conn_Stamps
-public import FictionetLayerTcp.Groups.conn_Opened
-public import FictionetLayerTcp.Groups.congestion_Algorithm_Insts_CoreCmpPartialEqAlgorithm_eq
-public import FictionetLayerTcp.Groups.conn_Opened_Insts_CoreCmpPartialEqOpened_eq
-public import FictionetLayerTcp.Groups.conn_Stamps_Insts_CoreCmpPartialEqStamps_eq
-public import FictionetLayerTcp.Groups.conn_Nagle_Insts_CoreCmpPartialEqNagle_eq
-public import FictionetLayerTcp.Groups.conn_opt_u8_eq
-public import FictionetLayerTcp.Groups.conn_Sack_Insts_CoreCmpPartialEqSack_eq
-public import FictionetLayerTcp.Groups.conn_Ecn_Insts_CoreCmpPartialEqEcn_eq
-public import FictionetLayerTcp.Groups.conn_ReportSwitch_Insts_CoreCmpPartialEqReportSwitch_eq
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -38,83 +28,21 @@ def conn.Scaling.Insts.CoreCmpPartialEqScaling.eq
   let other1 := read_discriminant other
   ok (self1 = other1)
 
-/-- [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::Agreed> for fictionet_layer_tcp::conn::Agreed}::eq]:
-    Source: 'layers/tcp/src/conn.rs'
-    Visibility: public -/
-def conn.Agreed.Insts.CoreCmpPartialEqAgreed.eq
-  (self : conn.Agreed) (other : conn.Agreed) : Result Bool := do
-  if self.send_mss = other.send_mss
-  then
-    if self.receive_mss = other.receive_mss
-    then
-      if self.send_shift = other.send_shift
-      then
-        if self.receive_shift = other.receive_shift
-        then
-          let b ←
-            conn.Stamps.Insts.CoreCmpPartialEqStamps.eq self.stamps
-              other.stamps
-          if b
-          then
-            let b1 ←
-              conn.Scaling.Insts.CoreCmpPartialEqScaling.eq self.scaling
-                other.scaling
-            if b1
-            then
-              let b2 ←
-                conn.Sack.Insts.CoreCmpPartialEqSack.eq self.sack other.sack
-              if b2
-              then conn.Ecn.Insts.CoreCmpPartialEqEcn.eq self.ecn other.ecn
-              else ok false
-            else ok false
-          else ok false
-        else ok false
-      else ok false
-    else ok false
-  else ok false
-
-/-- [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::TimeWaitSaved> for fictionet_layer_tcp::conn::TimeWaitSaved}::eq]:
-    Source: 'layers/tcp/src/conn.rs'
-    Visibility: public -/
-def conn.TimeWaitSaved.Insts.CoreCmpPartialEqTimeWaitSaved.eq
-  (self : conn.TimeWaitSaved) (other : conn.TimeWaitSaved) : Result Bool := do
-  let b ←
-    conn.Agreed.Insts.CoreCmpPartialEqAgreed.eq self.agreed other.agreed
-  let b1 ← conn.opt_u8_eq self.hop_limit other.hop_limit
-  let b2 ← conn.Nagle.Insts.CoreCmpPartialEqNagle.eq self.nagle other.nagle
-  let b3 ←
-    conn.ReportSwitch.Insts.CoreCmpPartialEqReportSwitch.eq
-      self.reports_enabled other.reports_enabled
-  let b4 ←
-    congestion.Algorithm.Insts.CoreCmpPartialEqAlgorithm.eq self.algorithm
-      other.algorithm
-  let b5 ←
-    conn.Opened.Insts.CoreCmpPartialEqOpened.eq self.opened other.opened
-  ok (((((((((((((((((self.active = other.active) && (self.tw_at_far =
-    other.tw_at_far)) && (self.time_wait_at = other.time_wait_at)) &&
-    (self.recv_next = other.recv_next)) && (self.send_max = other.send_max)) &&
-    (self.ts_recent = other.ts_recent)) && (self.ts_recent_at =
-    other.ts_recent_at)) && b) && (self.tos = other.tos)) && b1) && b2) && b3)
-    && (self.r2_ms = other.r2_ms)) && (self.user_timeout_ms =
-    other.user_timeout_ms)) && (self.keep_alive_ms = other.keep_alive_ms)) &&
-    b4) && b5)
-
-/-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::TimeWaitSaved> for fictionet_layer_tcp::conn::TimeWaitSaved}]
+/-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::Scaling> for fictionet_layer_tcp::conn::Scaling}]
     Source: 'layers/tcp/src/conn.rs' -/
 @[reducible]
-def conn.TimeWaitSaved.Insts.CoreCmpPartialEqTimeWaitSaved : core.cmp.PartialEq
-  conn.TimeWaitSaved conn.TimeWaitSaved := {
-  eq := conn.TimeWaitSaved.Insts.CoreCmpPartialEqTimeWaitSaved.eq
+def conn.Scaling.Insts.CoreCmpPartialEqScaling : core.cmp.PartialEq
+  conn.Scaling conn.Scaling := {
+  eq := conn.Scaling.Insts.CoreCmpPartialEqScaling.eq
 }
 
-/-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::Eq for fictionet_layer_tcp::conn::TimeWaitSaved}]
+/-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::Eq for fictionet_layer_tcp::conn::Scaling}]
     Source: 'layers/tcp/src/conn.rs' -/
 @[reducible]
-impl_def conn.TimeWaitSaved.Insts.CoreCmpEq : core.cmp.Eq conn.TimeWaitSaved
-  := {
-  partialEqInst := conn.TimeWaitSaved.Insts.CoreCmpPartialEqTimeWaitSaved
+impl_def conn.Scaling.Insts.CoreCmpEq : core.cmp.Eq conn.Scaling := {
+  partialEqInst := conn.Scaling.Insts.CoreCmpPartialEqScaling
   assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
-    conn.TimeWaitSaved.Insts.CoreCmpEq
+    conn.Scaling.Insts.CoreCmpEq
 }
 
 end fictionet_layer_tcp

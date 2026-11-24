@@ -167,16 +167,53 @@ fn section_at(document: &Document, line: usize) -> String {
     {
         return format!("section \"{name}\", line {}", line + 1);
     }
+    format!("section {}, line {}", section_id(document, line), line + 1)
+}
+
+/// The number of the section holding line `line` (`3.10.7.4`), the heading
+/// of an unnumbered one in quotation marks, `(front matter)` before the
+/// first heading, or `(unnumbered section)`.
+pub fn section_id(document: &Document, line: usize) -> String {
+    if document.headings.is_empty()
+        && let Some(name) = named_at(document, line)
+    {
+        return format!("\"{name}\"");
+    }
     let i = document.headings.partition_point(|h| h.line <= line);
     let id = i
         .checked_sub(1)
         .map_or("(front matter)", |i| document.headings[i].id.as_str());
-    let id = if id.is_empty() {
-        "(unnumbered section)"
+    if id.is_empty() {
+        "(unnumbered section)".to_owned()
     } else {
-        id
+        id.to_owned()
+    }
+}
+
+/// The lines of the document (first and last, from 0) where a quote that
+/// checks as exact or normalised is, in its cited section: the first such
+/// place. `None` for any other quote.
+pub fn locate(document: &Document, citation: &Citation, text: &[String]) -> Option<(usize, usize)> {
+    let quote = normalise(text);
+    if quote.is_empty() {
+        return None;
+    }
+    let allowed = allowed_lines(document, &citation.sections);
+    let inside = |line: usize| match &allowed {
+        Allowed::Whole => true,
+        Allowed::Spans(spans) => spans.iter().any(|(s, e)| *s <= line && line < *e),
+        Allowed::Unknown(_) => false,
     };
-    format!("section {id}, line {}", line + 1)
+    occurrences(&document.canonical, &quote, 0, document.canonical.len())
+        .into_iter()
+        .find(|&at| inside(document.line_of(at)))
+        .map(|at| {
+            let end = at + quote.len();
+            (
+                document.line_of(at),
+                document.line_of(end.saturating_sub(1)),
+            )
+        })
 }
 
 /// The report for a quote found only outside the cited sections.

@@ -37,6 +37,7 @@ structure Host (M : Type _) (Clause0_Addresses4 : Type _) (Clause0_Addresses6 :
   last6 : (Std.U128 × Std.U128 × (Option Std.U128))
   identification : Std.U16
   limit : icmp.Limit
+  limit4 : icmp.Limit
   icmp : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes
@@ -48,5 +49,15 @@ structure Host (M : Type _) (Clause0_Addresses4 : Type _) (Clause0_Addresses6 :
   last6_until : Std.U64
   routes4 : Clause0_Routes4
   routes6 : Clause0_Routes6
+  want_wake : Std.U64
+  redirect4_src : Std.U32
+  redirect4_dst : Std.U32
+  redirect4_tos : Std.U8
+  redirect4_set : Bool
+  redirect4_gw : Std.U32
+  groups4_len : Std.Usize
+  groups6_len : Std.Usize
+  groups4 : Array Std.U32 8#usize
+  groups6 : Array Std.U128 8#usize
 
 end fictionet_layer_ip

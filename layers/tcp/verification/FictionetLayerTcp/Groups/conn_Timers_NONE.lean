@@ -7,9 +7,9 @@ public import FictionetLayerTcp.Groups.conn_Timers
 public import FictionetLayerTcp.Groups.conn_KeepAlive
 public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.conn_State
-public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
+public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -52,12 +52,13 @@ def arrive.Conn.close_row
   assemble.Run)) (self : conn.Conn B E) :
   Result (conn.Conn B E)
   := do
+  let rs ← conn.ReopenState.NONE
   let i ← lift (~~~ conn.COLD_DEFERRED)
   let i1 ← lift (self.cold_mask &&& i)
   let (r, b) ←
     match self.reset with
     | conn.Reset.None => ok (conn.Reset.None, true)
-    | conn.Reset.Owed _ _ _ _ => ok (self.reset, false)
+    | conn.Reset.Owed _ _ _ _ _ _ _ => ok (self.reset, false)
   ok
     {
       self
@@ -73,7 +74,7 @@ def arrive.Conn.close_row
         reset := r,
         keep_alive_at := seq.FAR,
         user_timeout_at := seq.FAR,
-        reopen := { self.reopen with tw_at_far := false }
+        reopen := rs
     }
 
 end fictionet_layer_tcp

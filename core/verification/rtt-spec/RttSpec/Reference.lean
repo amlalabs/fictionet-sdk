@@ -216,12 +216,13 @@ def expire (cfg : Config.Checked) (before : State) (syn : Bool) : State :=
   { before with
     rto := timeout cfg (2 * (before.rto : Rat))
     backoffs := before.backoffs + 1
-    shortSynTimeout := before.shortSynTimeout || (syn && decide (before.rto < 3000)) }
+    shortSynTimeout := before.shortSynTimeout || (syn && decide (cfg.val.initialRto < 3000)) }
 
-/-- RFC 6298 section 5.7: the SYN timeout condition survives intervening ACKs. -/
+/-- RFC 6298 section 5.7: re-initialize RTO to 3 seconds when data transmission
+begins after a short SYN timeout. -/
 def beginData (before : State) : State :=
   { before with
-    rto := if before.shortSynTimeout then max 3000 before.rto else before.rto
+    rto := if before.shortSynTimeout then 3000 else before.rto
     shortSynTimeout := false }
 
 /-- RFC 6298 section 5: optional forgetting only after multiple backoffs.

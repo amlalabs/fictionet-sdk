@@ -1825,13 +1825,13 @@ When it returns `some t`, `leaseOf yiaddr t` satisfies `Dhcp.LeaseFrom`, `Dhcp.L
 `Dhcp.LeaseTimesShould 0`, and all timestamps stay below `self.request_at + 1000 * 4294967295`.
 When it returns `none`, the ACK fails at least one mandatory lease precondition
 (lease time present, server identifier present, usable `yiaddr`, or `Dhcp.ServerTimesMust`). -/
-theorem times_spec {B : Type _} {OFFERS OUT : Usize}
-    (asRef : core.convert.AsRef B (Slice U8)) (cloneB : core.clone.Clone B)
-    (self : Client B OFFERS OUT) (yiaddr : U32) (facts : Facts) (ack : Dhcp.Message)
+theorem times_spec {B M V D W S : Type _} {OFFERS OUT : Usize}
+    (asRef : core.convert.AsRef B (Slice U8)) (cloneB : core.clone.Clone B) (inst : Memory M V D W S)
+    (self : Client B M V D W S OFFERS OUT) (yiaddr : U32) (facts : Facts) (ack : Dhcp.Message)
     (hreq : self.request_at.val ≤ 2 ^ 62)
     (hyi : UInt32.ofNat yiaddr.val = ack.yiaddr)
     (hfacts : FactsMatch facts ack) :
-    ∃ r, Client.times asRef cloneB self yiaddr facts = ok r ∧
+    ∃ r, Client.times asRef cloneB inst self yiaddr facts = ok r ∧
       match r with
       | some t =>
         Dhcp.LeaseFrom self.request_at.val ack (leaseOf yiaddr t) ∧
@@ -2220,18 +2220,18 @@ theorem times_spec {B : Type _} {OFFERS OUT : Usize}
 /-- Completeness companion to `times_spec`: when `Client.times` returns `none` and both
 T1/T2 options are explicitly supplied (or any mandatory field is missing / unusable, or
 the lease is non-zero with default timers), no `Dhcp.Lease` can satisfy `Dhcp.LeaseFrom`. -/
-theorem times_none_no_lease {B : Type _} {OFFERS OUT : Usize}
-    (asRef : core.convert.AsRef B (Slice U8)) (cloneB : core.clone.Clone B)
-    (self : Client B OFFERS OUT) (yiaddr : U32) (facts : Facts) (ack : Dhcp.Message)
+theorem times_none_no_lease {B M V D W S : Type _} {OFFERS OUT : Usize}
+    (asRef : core.convert.AsRef B (Slice U8)) (cloneB : core.clone.Clone B) (inst : Memory M V D W S)
+    (self : Client B M V D W S OFFERS OUT) (yiaddr : U32) (facts : Facts) (ack : Dhcp.Message)
     (hreq : self.request_at.val ≤ 2 ^ 62)
     (hyi : UInt32.ofNat yiaddr.val = ack.yiaddr)
     (hfacts : FactsMatch facts ack)
-    (hnone : Client.times asRef cloneB self yiaddr facts = ok none)
+    (hnone : Client.times asRef cloneB inst self yiaddr facts = ok none)
     (hTimers : (ack.durationOpt 58 ≠ none ∧ ack.durationOpt 59 ≠ none) ∨
                (ack.durationOpt 58 = none ∧ ack.durationOpt 59 = none ∧
                 ack.durationOpt 51 ≠ some (.seconds 0))) :
     ¬ ∃ l, Dhcp.LeaseFrom self.request_at.val ack l := by
-  obtain ⟨r, hr, hspec⟩ := times_spec asRef cloneB self yiaddr facts ack hreq hyi hfacts
+  obtain ⟨r, hr, hspec⟩ := times_spec asRef cloneB inst self yiaddr facts ack hreq hyi hfacts
   rw [hnone, Result.ok.injEq] at hr
   subst hr
   rintro ⟨l, hl⟩
@@ -2308,14 +2308,14 @@ private theorem draw_spec {E : Type _} (entInst : Entropy E) (entropy : E)
 `Dhcp.LeaseTimesOk`. It preserves `server`, `expires`, `Dhcp.LeaseTimesOk`, and any
 explicitly supplied T1/T2 timers, while shifting default T1/T2 forward by at most
 `min (t2 - t1) (expires - t2) / 4`. -/
-theorem fuzz_spec {B E : Type _} {OFFERS OUT : Usize}
-    (asRef : core.convert.AsRef B (Slice U8)) (cloneB : core.clone.Clone B)
-    (entInst : Entropy E) (self : Client B OFFERS OUT) (entropy : E)
+theorem fuzz_spec {B E M V D W S : Type _} {OFFERS OUT : Usize}
+    (asRef : core.convert.AsRef B (Slice U8)) (cloneB : core.clone.Clone B) (inst : Memory M V D W S)
+    (entInst : Entropy E) (self : Client B M V D W S OFFERS OUT) (entropy : E)
     (facts : Facts) (times : Times)
     (hbounded : ∀ u, ∃ x, entInst.bounded entropy self.entropy_index u = ok x)
     (hok : Dhcp.LeaseTimesOk (times.t1.map UScalar.val) (times.t2.map UScalar.val)
       (times.expires.map UScalar.val)) :
-    ∃ fuzzed, Client.fuzz asRef cloneB entInst self entropy facts times = ok fuzzed ∧
+    ∃ fuzzed, Client.fuzz asRef cloneB inst entInst self entropy facts times = ok fuzzed ∧
       fuzzed.server = times.server ∧
       fuzzed.expires = times.expires ∧
       Dhcp.LeaseTimesOk (fuzzed.t1.map UScalar.val) (fuzzed.t2.map UScalar.val)
@@ -2466,9 +2466,9 @@ theorem fuzz_spec {B E : Type _} {OFFERS OUT : Usize}
 that satisfies `Dhcp.LeaseFrom` and `Dhcp.LeaseTimesShould 0`, `Client.fuzz` preserves
 `Dhcp.LeaseFrom` and `Dhcp.LeaseTimesOk`, and achieves `Dhcp.LeaseTimesShould` within
 `radius := min (t2 - t1) (expires - t2) / 4`. -/
-theorem fuzz_lease_spec {B E : Type _} {OFFERS OUT : Usize}
-    (asRef : core.convert.AsRef B (Slice U8)) (cloneB : core.clone.Clone B)
-    (entInst : Entropy E) (self : Client B OFFERS OUT) (entropy : E)
+theorem fuzz_lease_spec {B E M V D W S : Type _} {OFFERS OUT : Usize}
+    (asRef : core.convert.AsRef B (Slice U8)) (cloneB : core.clone.Clone B) (inst : Memory M V D W S)
+    (entInst : Entropy E) (self : Client B M V D W S OFFERS OUT) (entropy : E)
     (yiaddr : U32) (facts : Facts) (times : Times) (sentAt : Nat) (ack : Dhcp.Message)
     (hbounded : ∀ u, ∃ x, entInst.bounded entropy self.entropy_index u = ok x)
     (hfacts : FactsMatch facts ack)
@@ -2477,7 +2477,7 @@ theorem fuzz_lease_spec {B E : Type _} {OFFERS OUT : Usize}
     let radius := match times.t1, times.t2, times.expires with
       | some a, some b, some c => min (b.val - a.val) (c.val - b.val) / 4
       | _, _, _ => 0
-    ∃ fuzzed, Client.fuzz asRef cloneB entInst self entropy facts times = ok fuzzed ∧
+    ∃ fuzzed, Client.fuzz asRef cloneB inst entInst self entropy facts times = ok fuzzed ∧
       Dhcp.LeaseFrom sentAt ack (leaseOf yiaddr fuzzed) ∧
       Dhcp.LeaseTimesOk (fuzzed.t1.map UScalar.val) (fuzzed.t2.map UScalar.val)
         (fuzzed.expires.map UScalar.val) ∧
@@ -2485,7 +2485,7 @@ theorem fuzz_lease_spec {B E : Type _} {OFFERS OUT : Usize}
   obtain ⟨_, _, hren58, hreb59, _⟩ := hfacts
   obtain ⟨haddr, hsid, hus, hexp, ht1, ht2, hok⟩ := hfrom
   obtain ⟨fuzzed, hfz, hsrv, hfexp, hfok, hft1, hft2, hbounds⟩ :=
-    fuzz_spec asRef cloneB entInst self entropy facts times hbounded hok
+    fuzz_spec asRef cloneB inst entInst self entropy facts times hbounded hok
   refine ⟨fuzzed, hfz, ?_, hfok, ?_⟩
   · -- LeaseFrom
     refine ⟨haddr, by simpa [leaseOf, hsrv] using hsid, hus, ?_, ?_, ?_, hfok⟩

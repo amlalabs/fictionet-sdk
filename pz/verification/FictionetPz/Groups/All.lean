@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetPz.Groups.core_marker_PhantomData
+public import FictionetPz.Groups.Read
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,5 +26,23 @@ namespace fictionet_pz
 structure All (E : Type _) where
   octets : Slice Std.U8
   error : core.marker.PhantomData E
+
+/-- [fictionet_pz::{impl fictionet_pz::Read<'a, E> for fictionet_pz::All<'a, E>}::read]:
+    Source: 'pz/src/lib.rs'
+    Visibility: public -/
+def All.Insts.Fictionet_pzRead.read
+  (E : Type _) (source : Slice Std.U8) :
+  Result (core.result.Result ((All E) × (Slice Std.U8)) E)
+  := do
+  let i := Slice.len source
+  let (octets, rest) ← core.slice.Slice.split_at source i
+  ok (core.result.Result.Ok ({ octets, error := () }, rest))
+
+/-- Trait implementation: [fictionet_pz::{impl fictionet_pz::Read<'a, E> for fictionet_pz::All<'a, E>}]
+    Source: 'pz/src/lib.rs' -/
+@[reducible]
+def All.Insts.Fictionet_pzRead (E : Type _) : Read (All E) E := {
+  read := All.Insts.Fictionet_pzRead.read E
+}
 
 end fictionet_pz

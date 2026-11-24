@@ -226,6 +226,9 @@ pub struct Stack {
     gateway6: u128,
     link: Link<LinkArrays>,
     ip: Ip<IpArena>,
+    /// Count of RFC 9293 §3.8.3 (b) / RFC 1122 §3.4 `ADVISE_DELIVPROB` negative
+    /// delivery-problem notices consumed from TCP.
+    negative_advice_count: u64,
 }
 
 /// Delivers one upward link notice to `ip` and returns whether IP handled it
@@ -266,6 +269,7 @@ impl Stack {
             link_due: u64::MAX,
             config_gen: 1,
             generation: 0,
+            negative_advice_count: 0,
             sources: (0, 0),
             sizes: (0, 0),
             addrs6: [NO_CIDR6; IFACE_MAX_ADDR_COUNT],
@@ -291,6 +295,14 @@ impl Stack {
     #[inline]
     pub const fn last_now(&self) -> u64 {
         self.last_now
+    }
+
+    /// Number of negative delivery-problem notices (`ADVISE_DELIVPROB`, RFC
+    /// 9293 §3.8.3 (b)) consumed from TCP.
+    #[must_use]
+    #[inline]
+    pub const fn negative_advice_count(&self) -> u64 {
+        self.negative_advice_count
     }
 
     /// Returns `max(raw_now_ms, self.last_now)` without mutating the clock.
@@ -530,6 +542,70 @@ impl Stack {
         }
         self.configure6();
         true
+    }
+
+    /// Joins an IPv4 multicast group and queues an `IGMPv2` Membership Report.
+    #[cold]
+    #[inline(never)]
+    pub fn join_group4(&mut self, group: u32) -> bool {
+        if self.ip.host.join_group4(group) {
+            let _ = self.ip.host.emit_igmp_report(group);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Joins an IPv6 multicast group and queues an `MLDv2` Report.
+    #[cold]
+    #[inline(never)]
+    pub fn join_group6(&mut self, group: u128) -> bool {
+        if self.ip.host.join_group6(group) {
+            let _ = self.ip.host.emit_mld_report(group, true);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Leaves an IPv4 multicast group and queues an `IGMPv2` Leave Group.
+    #[cold]
+    #[inline(never)]
+    pub fn leave_group4(&mut self, group: u32) -> bool {
+        if self.ip.host.leave_group4(group) {
+            let _ = self.ip.host.emit_igmp_leave(group);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Leaves an IPv6 multicast group and queues an `MLDv2` Leave Report.
+    #[cold]
+    #[inline(never)]
+    pub fn leave_group6(&mut self, group: u128) -> bool {
+        if self.ip.host.leave_group6(group) {
+            let _ = self.ip.host.emit_mld_report(group, false);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Whether `group` is in IP's dynamic IPv4 multicast group table.
+    #[cold]
+    #[inline(never)]
+    #[must_use]
+    pub const fn has_group4(&self, group: u32) -> bool {
+        self.ip.host.has_group4(group)
+    }
+
+    /// Whether `group` is in IP's dynamic IPv6 multicast group table.
+    #[cold]
+    #[inline(never)]
+    #[must_use]
+    pub const fn has_group6(&self, group: u128) -> bool {
+        self.ip.host.has_group6(group)
     }
 
     /// The first assigned IPv4 and IPv6 addresses.

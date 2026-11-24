@@ -1312,6 +1312,26 @@ RFC 4443 3.4:
   arrived, as for a Fragment header cut short.
 Every extension header is at least 8 octets, so `limit + 1` steps reach a
 result. -/
+/- RFC text (verbatim):
+RFC 8200 4.5:
+  If the fragment is a whole datagram (that is, both the Fragment
+  Offset field and the M flag are zero), then it does not need
+  any further reassembly and should be processed as a fully
+  reassembled packet (i.e., updating Next Header, adjust Payload
+  Length, removing the Fragment header, etc.).  Any other
+  fragments that match this packet (i.e., the same IPv6 Source
+  Address, IPv6 Destination Address, and Fragment Identification)
+  should be processed independently.
+
+RFC 6946 4:
+  A host that receives an IPv6 packet that includes a Fragment
+  Header with the "Fragment Offset" equal to 0 and the "M" flag
+  equal to 0 MUST process that packet in isolation from any other
+  packets/fragments, even if such packets/fragments contain the same
+  set {IPv6 Source Address, IPv6 Destination Address, Fragment
+  Identification}.  A received atomic fragment should be
+  "reassembled" from the contents of that sole fragment.
+-/
 def walk (cfg : HostConfig) (p : List UInt8) (limit : Nat) (multicastDestination : Bool) :
     Nat → Nat → Nat → Nat → Bool → Walk
   | 0, _, _, _, _ => .discard
@@ -1323,6 +1343,8 @@ def walk (cfg : HostConfig) (p : List UInt8) (limit : Nat) (multicastDestination
         else if limit < position + 8 then .problem 0 field false
         else if be16 p (position + 2) / 8 = 0 ∧ byteAt p position = 0 then
           .problem 1 position false
+        else if be16 p (position + 2) / 8 = 0 ∧ be16 p (position + 2) % 2 = 0 then
+          walk cfg p limit multicastDestination fuel (byteAt p position) (position + 8) position false
         else .fragment position field
       else if nh = 0 ∨ nh = 60 ∨ nh = 43 then
         let length := 8 + 8 * byteAt p (position + 1)

@@ -1106,13 +1106,14 @@ theorem emit_tcp_ip_short_buf_safe
     {M B Rn R O : Type _} (mem : fictionet_layer_tcp.memory.Memory M B Rn R O)
     (s : Stack) (tcp : fictionet_layer_tcp.Tcp M B Rn R O)
     (plan : tx.IpPlan) (out : Slice U8)
+    (hno_adv : tcp.advice_owed = false)
     (hbad : ¬ (plan.hdr_len ≤ plan.total ∧ plan.total ≤ Slice.len out)) :
     tx.Stack.emit_tcp_ip mem s tcp plan out = ok (s, tcp, out) := by
   unfold tx.Stack.emit_tcp_ip
   by_cases h1 : plan.hdr_len ≤ plan.total
   · have h2 : ¬ (plan.total ≤ Slice.len out) := fun h2 => hbad ⟨h1, h2⟩
-    simp [h1, h2]
-  · simp [h1]
+    simp [h1, h2, hno_adv]
+  · simp [h1, hno_adv]
 
 /-- `emit_udp_ip` safely returns `ok (s, udp, out)` when `plan.total > Slice.len out`
     or `plan.hdr_len > plan.total`. -/

@@ -237,7 +237,7 @@ const fn payload_length(p: &[u8], base: usize) -> usize {
 /// whose first extension header is Hop-by-Hop Options with no Jumbo Payload
 /// option of a length greater than 65,535 (RFC 2675 section 3): the error
 /// of its options, or the missing option.
-const fn missing_jumbo(p: &[u8]) -> Error {
+fn missing_jumbo<R: Recognizes>(p: &[u8]) -> Error {
     if p.len() < HEADER + 8 {
         return Error::JumboMalformed(4);
     }
@@ -245,7 +245,7 @@ const fn missing_jumbo(p: &[u8]) -> Error {
     if p.len() < end {
         return Error::JumboMalformed(4);
     }
-    match options(p, HEADER + 2, end, Carrier::HopByHop, 0) {
+    match options::<R>(p, HEADER + 2, end, Carrier::HopByHop, 0) {
         Ok(()) => Error::JumboMalformed(4),
         Err(error) => error,
     }
@@ -265,7 +265,7 @@ enum Carrier {
 /// `walkOptions`): Pad1 and `PadN` skipped, Router Alert (in Hop-by-Hop
 /// Options) and Jumbo Payload checked, an option of another type skipped
 /// when its two high bits are 00 and refused otherwise.
-const fn options(
+fn options<R: Recognizes>(
     p: &[u8],
     at: usize,
     to: usize,
@@ -286,7 +286,7 @@ const fn options(
             if data > to - at - 2 {
                 return Err(Error::OptionOverrun(at + 1));
             }
-            match option(p, at, data, hop_by_hop, base) {
+            match option::<R>(p, at, data, hop_by_hop, base) {
                 Ok(()) => {}
                 Err(error) => return Err(error),
             }
@@ -298,7 +298,7 @@ const fn options(
 
 /// The option of type other than Pad1 at `at` of `p`, its `data` octets of
 /// data within its header: whether the packet goes on past it.
-const fn option(
+fn option<R: Recognizes>(
     p: &[u8],
     at: usize,
     data: usize,
@@ -318,7 +318,7 @@ const fn option(
     if kind == JUMBO {
         return jumbo_option(p, at, data, hop_by_hop, base);
     }
-    if kind >> 6 == 0 {
+    if R::option(kind) | (kind >> 6 == 0) {
         return Ok(());
     }
     Err(Error::OptionUnrecognized(at, kind >> 6))
@@ -379,63 +379,10 @@ const fn ah_misaligned(next: u8, size: usize) -> bool {
     (next == AH) & ((size < 12) | !size.is_multiple_of(8))
 }
 
-/// The size of the upper-layer header of `next` at `at` of `p`, read as
-/// zero past `end` (`rfc/ip`'s `upperHeaderSize` for a node that measures
-/// no other protocol): TCP's Data Offset and at least twenty, eight for UDP
-/// and ESP, eight for an `ICMPv6` message RFC 4443 defines and four for
-/// another, IPv4's IHL and at least twenty, forty for IPv6, else one.
-const fn upper_size(p: &[u8], next: u8, at: usize, end: usize) -> usize {
-    match next {
-        6 => {
-            let offset = 4 * (bounded(p, at, 12, end) / 16) as usize;
-            if offset > 20 { offset } else { 20 }
-        }
-        17 | 50 => 8,
-        58 => match bounded(p, at, 0, end) {
-            1 | 2 | 3 | 4 | 128 | 129 => 8,
-            _ => 4,
-        },
-        4 => {
-            let ihl = 4 * (bounded(p, at, 0, end) % 16) as usize;
-            if ihl > 20 { ihl } else { 20 }
-        }
-        41 => 40,
-        _ => 1,
-    }
-}
-
 /// Octet `offset` from `at` of `p`, at most `end`, read as zero at and
 /// past `end`; `at` is at most `end`, which is at most `p.len()`.
 const fn bounded(p: &[u8], at: usize, offset: usize, end: usize) -> u8 {
     if offset < end - at { p[at + offset] } else { 0 }
-}
-
-/// Whether the headers of `p` from `next` at `at` to `end` hold every
-/// header through the upper-layer header (`rfc/ip`'s `chainComplete`,
-/// RFC 7112 section 5).
-const fn chain_complete(p: &[u8], next: u8, at: usize, end: usize) -> bool {
-    let mut next = next;
-    let mut at = at;
-    loop {
-        if next == NO_NEXT {
-            return true;
-        }
-        if !chained(next) {
-            return upper_size(p, next, at, end) <= end - at;
-        }
-        if end - at < 2 {
-            return false;
-        }
-        let size = extension_size(next, p[at + 1]);
-        if ah_misaligned(next, size) {
-            return false;
-        }
-        if size > end - at {
-            return false;
-        }
-        next = p[at];
-        at += size;
-    }
 }
 
 /// The upper-layer protocol of a quoted packet `q` and where its header
@@ -556,7 +503,14 @@ struct Bounds {
 
 /// The header `next` at `at` of `p`, named by the field at `field`, after
 /// the IPv6 header when `first` (`rfc/ip`'s `walkChain`, one header).
-const fn step(p: &[u8], bounds: Bounds, next: u8, at: usize, field: usize, first: bool) -> Step {
+fn step<R: Recognizes>(
+    p: &[u8],
+    bounds: Bounds,
+    next: u8,
+    at: usize,
+    field: usize,
+    first: bool,
+) -> Step {
     if next == NO_NEXT {
         return Step::End(Tail::NoNext { at });
     }
@@ -564,10 +518,10 @@ const fn step(p: &[u8], bounds: Bounds, next: u8, at: usize, field: usize, first
         return Step::Refused(Error::HopByHopMisplaced(field));
     }
     if (next == HOP_BY_HOP) | (next == DESTINATION) | (next == ROUTING) {
-        return extension(p, bounds, next, at, field);
+        return extension::<R>(p, bounds, next, at, field);
     }
     if next == FRAGMENT {
-        return fragment(p, bounds, at, field);
+        return fragment::<R>(p, bounds, at, field);
     }
     if next == AH {
         return ah(p, bounds.end, at);
@@ -580,7 +534,7 @@ const fn step(p: &[u8], bounds: Bounds, next: u8, at: usize, field: usize, first
 
 /// A Hop-by-Hop Options, Destination Options or Routing header `next` at
 /// `at`: the header after it, or the packet refused.
-const fn extension(p: &[u8], bounds: Bounds, next: u8, at: usize, field: usize) -> Step {
+fn extension<R: Recognizes>(p: &[u8], bounds: Bounds, next: u8, at: usize, field: usize) -> Step {
     let end = bounds.end;
     if end - at < 2 {
         return Step::Refused(Error::ExtOverrun(field));
@@ -599,7 +553,7 @@ const fn extension(p: &[u8], bounds: Bounds, next: u8, at: usize, field: usize) 
         } else {
             Carrier::Destination
         };
-        match options(p, at + 2, at + size, carrier, bounds.base) {
+        match options::<R>(p, at + 2, at + size, carrier, bounds.base) {
             Ok(()) => {}
             Err(error) => return Step::Refused(error),
         }
@@ -613,7 +567,7 @@ const fn extension(p: &[u8], bounds: Bounds, next: u8, at: usize, field: usize) 
 
 /// A Fragment header at `at` (RFC 8200 section 4.5): an atomic fragment
 /// goes on to the header after it (RFC 6946); another ends the walk.
-const fn fragment(p: &[u8], bounds: Bounds, at: usize, field: usize) -> Step {
+fn fragment<R: Recognizes>(p: &[u8], bounds: Bounds, at: usize, field: usize) -> Step {
     let end = bounds.end;
     if bounds.payload > PAYLOAD_MAX {
         return Step::Refused(Error::JumboMalformed(at));
@@ -643,7 +597,7 @@ const fn fragment(p: &[u8], bounds: Bounds, at: usize, field: usize) -> Step {
     if before + 8 * offset + length > PAYLOAD_MAX {
         return Step::Refused(Error::FragmentTooLong(at + 2));
     }
-    if (offset == 0) & !chain_complete(p, next, at + 8, end) {
+    if (offset == 0) & !chain_complete::<R>(p, next, at + 8, end) {
         return Step::Refused(Error::FirstFragmentIncomplete);
     }
     Step::End(Tail::Fragment { at })
@@ -683,12 +637,12 @@ const fn esp(p: &[u8], end: usize, at: usize) -> Step {
 
 /// The walk over the headers of `p` from the first after the fixed header
 /// (`rfc/ip`'s `walkChain` from the IPv6 header).
-const fn walk(p: &[u8], bounds: Bounds) -> Result<(Tail, usize), Error> {
+fn walk<R: Recognizes>(p: &[u8], bounds: Bounds) -> Result<(Tail, usize), Error> {
     let mut next = p[6];
     let mut at = HEADER;
     let mut field = 6;
     let mut first = true;
-    let mut going = step(p, bounds, next, at, field, first);
+    let mut going = step::<R>(p, bounds, next, at, field, first);
     while let Step::Next {
         next: n,
         at: a,
@@ -699,7 +653,7 @@ const fn walk(p: &[u8], bounds: Bounds) -> Result<(Tail, usize), Error> {
         at = a;
         field = f;
         first = false;
-        going = step(p, bounds, next, at, field, first);
+        going = step::<R>(p, bounds, next, at, field, first);
     }
     match going {
         Step::End(tail) => Ok((tail, field)),
@@ -717,7 +671,7 @@ const fn walk(p: &[u8], bounds: Bounds) -> Result<(Tail, usize), Error> {
 /// `Truncated` and `BadVersion` for octets that hold no packet; otherwise
 /// the first rule the walk over the headers finds broken.
 #[inline]
-pub const fn decode(p: &[u8]) -> Result<Packet, Error> {
+pub fn decode<R: Recognizes>(p: &[u8]) -> Result<Packet, Error> {
     if p.len() < HEADER {
         return Err(Error::Truncated);
     }
@@ -728,7 +682,7 @@ pub const fn decode(p: &[u8]) -> Result<Packet, Error> {
     if (base == 0) & (p[6] == HOP_BY_HOP) & (p.len() >= HEADER + 8) {
         let hbh_end = HEADER + 8 + 8 * (p[HEADER + 1] as usize);
         if p.len() >= hbh_end
-            && let Err(error) = options(p, HEADER + 2, hbh_end, Carrier::HopByHop, 0)
+            && let Err(error) = options::<R>(p, HEADER + 2, hbh_end, Carrier::HopByHop, 0)
         {
             return Err(error);
         }
@@ -738,14 +692,14 @@ pub const fn decode(p: &[u8]) -> Result<Packet, Error> {
         return Err(Error::Truncated);
     }
     if (base == 0) & (p[6] == HOP_BY_HOP) & (payload <= PAYLOAD_MAX) {
-        return Err(missing_jumbo(p));
+        return Err(missing_jumbo::<R>(p));
     }
     let bounds = Bounds {
         end: HEADER + payload,
         payload,
         base,
     };
-    match walk(p, bounds) {
+    match walk::<R>(p, bounds) {
         Ok((tail, field)) => Ok(Packet {
             end: bounds.end,
             tail,
@@ -1164,7 +1118,7 @@ const fn at_least(length: u64, least: usize) -> u64 {
 /// `ICMPv6` message RFC 4443 defines and the node's length and at least
 /// four for another, IPv4's IHL and at least twenty, forty for IPv6, else
 /// the node's length and at least one.
-fn upper_size_for<R: Recognizes>(p: &[u8], next: u8, at: usize, end: usize) -> u64 {
+fn upper_size<R: Recognizes>(p: &[u8], next: u8, at: usize, end: usize) -> u64 {
     match next {
         6 => {
             let offset = 4 * (bounded(p, at, 12, end) / 16) as u64;
@@ -1187,7 +1141,7 @@ fn upper_size_for<R: Recognizes>(p: &[u8], next: u8, at: usize, end: usize) -> u
 /// Whether the headers of `p` from `next` at `at` to `end` hold every
 /// header through the upper-layer header, for the node `R` (`rfc/ip`'s
 /// `chainComplete`, RFC 7112 section 5).
-fn chain_complete_for<R: Recognizes>(p: &[u8], next: u8, at: usize, end: usize) -> bool {
+fn chain_complete<R: Recognizes>(p: &[u8], next: u8, at: usize, end: usize) -> bool {
     let mut next = next;
     let mut at = at;
     loop {
@@ -1195,7 +1149,7 @@ fn chain_complete_for<R: Recognizes>(p: &[u8], next: u8, at: usize, end: usize) 
             return true;
         }
         if !chained(next) {
-            return upper_size_for::<R>(p, next, at, end) <= (end - at) as u64;
+            return upper_size::<R>(p, next, at, end) <= (end - at) as u64;
         }
         if end - at < 2 {
             return false;
@@ -1423,7 +1377,7 @@ fn fragment_valid<R: Recognizes>(
     if at - HEADER + 8 * offset + length > PAYLOAD_MAX {
         return None;
     }
-    if (offset == 0) & !chain_complete_for::<R>(p, fragment.next_header, at + 8, p.len()) {
+    if (offset == 0) & !chain_complete::<R>(p, fragment.next_header, at + 8, p.len()) {
         return None;
     }
     Some(true)
@@ -1708,6 +1662,11 @@ pub fn encode<R: Recognizes>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `decode` for the node the tests mean: `Receiver`.
+    fn decode(p: &[u8]) -> Result<Packet, Error> {
+        super::decode::<Receiver>(p)
+    }
 
     const ME: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0001;
     const YOU: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0002;
@@ -2393,5 +2352,34 @@ mod tests {
         assert!(
             encode::<Receiver>(&mut out, &outgoing(FRAGMENT), &[first], &[], &[0; 8]).is_some()
         );
+    }
+
+    #[test]
+    fn the_decoder_reads_for_the_node_the_encoder_sends_to() {
+        let mut out = [0; 128];
+        // An option only `Knows` recognizes: its decoder takes the packet,
+        // the receiver's refuses it (RFC 8200 section 4.2).
+        let known = [destination(17, span(0, 6))];
+        let area = [0x80, 4, 1, 2, 3, 4];
+        let end = encode::<Knows>(&mut out, &outgoing(60), &known, &area, &[0; 8]).unwrap();
+        assert!(super::decode::<Knows>(&out[..end]).is_ok());
+        assert_eq!(decode(&out[..end]), Err(Error::OptionUnrecognized(42, 2)));
+        // A first fragment holds the whole header of protocol 200 only for
+        // the node that measures it at sixteen octets.
+        let first = crate::ip::Extension::Fragment {
+            next_header: 200,
+            offset: 0,
+            more: true,
+            identification: 7,
+        };
+        let end =
+            encode::<Receiver>(&mut out, &outgoing(FRAGMENT), &[first], &[], &[0; 8]).unwrap();
+        assert!(decode(&out[..end]).is_ok());
+        assert_eq!(
+            super::decode::<Knows>(&out[..end]),
+            Err(Error::FirstFragmentIncomplete)
+        );
+        let end = encode::<Knows>(&mut out, &outgoing(FRAGMENT), &[first], &[], &[0; 16]).unwrap();
+        assert!(super::decode::<Knows>(&out[..end]).is_ok());
     }
 }

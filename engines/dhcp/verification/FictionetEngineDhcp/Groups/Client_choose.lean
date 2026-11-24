@@ -5,7 +5,8 @@ public import FictionetEngineDhcp.Groups.Offer
 public import FictionetEngineDhcp.Groups.Phase
 public import FictionetEngineDhcp.Groups.Entropy
 public import FictionetEngineDhcp.Groups.Kind
-public import FictionetEngineDhcp.Groups.Client
+public import FictionetEngineDhcp.Groups.Memory
+public import FictionetEngineDhcp.Groups.Arenas
 public import FictionetEngineDhcp.Groups.Client_elapsed
 public import FictionetEngineDhcp.Groups.Client_schedule_retry
 @[expose] public section
@@ -25,14 +26,19 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::choose]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::choose]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.choose
-  {B : Type _} {E : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (EntropyInst : Entropy E)
-  (self : Client B OFFERS OUT) (entropy : E) (row : Std.Usize) :
-  Result (Client B OFFERS OUT)
+  {B : Type _} {M : Type _} {E : Type _} {Clause2_Values : Type _}
+  {Clause2_Defaults : Type _} {Clause2_Vendors : Type _} {Clause2_Scratch :
+  Type _} {OFFERS : Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst
+  : core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch) (EntropyInst : Entropy E)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) (entropy : E) (row : Std.Usize) :
+  Result (Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+    Clause2_Scratch OFFERS OUT)
   := do
   let o ← Array.index_usize self.offers row
   let offer ←
@@ -49,7 +55,7 @@ def Client.choose
       ok (offer, o1.message.reading.header.xid, o1.server,
         o1.message.reading.header.yiaddr)
   let self1 ←
-    Client.emit coreconvertAsRefBSliceU8Inst corecloneCloneInst
+    Client.emit coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
       {
         self
           with
@@ -61,6 +67,6 @@ def Client.choose
           chosen := offer1
       } (Kind.Select xid server address)
   Client.schedule_retry coreconvertAsRefBSliceU8Inst corecloneCloneInst
-    EntropyInst self1 entropy
+    MemoryInst EntropyInst self1 entropy
 
 end fictionet_engine_dhcp

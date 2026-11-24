@@ -124,7 +124,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         let full = both >= mss;
         let all = bracket & (unsent <= usable);
         let half = bracket & (2 * both >= s.max_window);
-        if full | all | half {
+        if full | all | half | (s.next < s.max) {
             min64(both, mss)
         } else {
             0
@@ -145,8 +145,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// Number of SACK blocks to include on an established ACK segment
     /// (`has_text = true` for data segments, `false` for pure ACKs).
-    /// When `has_text` is true and `agreed.send_mss` is very small, caps SACK
-    /// blocks so at least 1 data octet still fits within `agreed.send_mss`.
+    /// Caps SACK blocks to fit within `agreed.send_mss` (leaving at least 1
+    /// data octet when `has_text` is true) so neither data segments nor pure
+    /// SACK ACKs overflow a reduced path MTU payload budget.
     #[cold]
     #[inline(never)]
     const fn sack_blocks_cap(&self, has_text: bool) -> usize {
@@ -160,14 +161,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         } else {
             max_blocks
         };
-        if !has_text {
-            return raw;
-        }
         let mss = self.agreed.send_mss;
-        if mss == 0 {
+        if has_text & (mss == 0) {
             return 0;
         }
-        let avail = mss - 1;
+        let avail = if has_text { mss - 1 } else { mss };
         let fit: u64 = if stamps_on {
             avail / 8
         } else if avail >= 12 {
@@ -242,9 +240,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return segment_or_nothing(self.plan_syn(SYN | ACK));
         }
         if matches!(self.send.fin, Fin::Queued) && (self.send.buffer.len == 0) {
-            if self.ecn.timer_hold {
-                return Planned::Held;
-            }
             return Planned::Segment(Plan {
                 flags: FIN | ACK,
                 seq: self.send.next,
@@ -266,12 +261,20 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.plan_ack()
     }
 
-    /// An owed acknowledgment alone.
+    /// An owed acknowledgment alone. When the peer's window is zero after a
+    /// probe has advanced `send.max`/`send.next` past `send.una`, uses
+    /// `send.una` (the peer's `RCV.NXT`) so strict RFC 9293 Table 5 receivers
+    /// accept the ACK; otherwise uses `send.next`.
     const fn plan_ack(&self) -> Option<Plan> {
         if self.ack_owed & !matches!(self.state, State::Closed | State::Listen | State::SynSent) {
+            let seq = if (self.send.window == 0) & (self.send.una > self.send.iss) {
+                self.send.una
+            } else {
+                self.send.next
+            };
             return Some(Plan {
                 flags: ACK,
-                seq: self.send.max,
+                seq,
                 text: 0,
             });
         }
@@ -296,13 +299,34 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.plan_new()
     }
 
+    /// Remaining per-millisecond payload byte budget under RFC 7323 §5.4
+    /// (`< 2^31` octets per millisecond when Timestamps are agreed, so
+    /// `TsClockOk` holds unconditionally even at a stationary clock).
+    const fn ts_byte_room(&self) -> u64 {
+        if !matches!(self.agreed.stamps, Stamps::On) {
+            return FAR;
+        }
+        let used = if self.now > self.send_cold.ts_bytes_at {
+            0u64
+        } else {
+            self.send_cold.ts_bytes as u64
+        };
+        sub0(0x7fff_ffff, used)
+    }
+
     /// A segment owed again, ahead of new text; when the scoreboard has
     /// none to give now, what a pull sends otherwise.
     #[cold]
     #[inline(never)]
     fn plan_owed(&self) -> Planned {
         match self.plan_resend() {
-            Some(p) => Planned::Segment(p),
+            Some(p) => {
+                if (p.text > 0) & (p.text > self.ts_byte_room()) {
+                    Planned::Held
+                } else {
+                    Planned::Segment(p)
+                }
+            }
             None => self.plan_new(),
         }
     }
@@ -354,7 +378,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 text,
             });
         }
-        if reached(self.timers.persist, self.now) & (unsent > 0) {
+        if reached(self.timers.persist, self.now) & (unsent > 0) & (self.agreed.send_mss > 0) {
             let fits = self.fits(unsent, self.agreed.send_mss);
             return Planned::Segment(Plan {
                 flags: ACK | PSH,
@@ -392,28 +416,46 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return self.plan_ecn_hold(unsent);
         }
         let mss = self.data_mss_cold();
-        let text = if unsent > 0 {
-            self.sendable_unsent(unsent, mss)
-        } else {
-            0
-        };
-        let fin = self.fin_goes(text, unsent);
-        if (text > 0) | fin {
-            let mut flags = ACK;
-            if text > 0 {
-                flags |= PSH;
+        let ts_room = self.ts_byte_room();
+        let in_fast = matches!(self.congestion.recovery, congestion::Recovery::Fast);
+        let ep_capped = in_fast & (self.send_cold.ep_seg_sent >= self.send_cold.ep_seg_budget);
+        if !ep_capped {
+            let text = if (unsent > 0) & (ts_room > 0) {
+                let raw = min64(self.sendable_unsent(unsent, mss), ts_room);
+                if in_fast & matches!(self.congestion.repair, Repair::Sack) {
+                    let pipe_cwnd = sub0(self.congestion.cwnd, self.send_cold.sack_resent);
+                    let pipe_win = min64(self.send.window, pipe_cwnd);
+                    let pipe_room = sub0(self.send.una.saturating_add(pipe_win), self.send.next);
+                    min64(raw, pipe_room)
+                } else {
+                    raw
+                }
+            } else {
+                0
+            };
+            let fin = self.fin_goes(text, unsent);
+            if (text > 0) | fin {
+                let mut flags = ACK;
+                if text > 0 {
+                    flags |= PSH;
+                }
+                if fin {
+                    flags |= FIN;
+                }
+                return Planned::Segment(Plan {
+                    flags,
+                    seq: self.send.next,
+                    text,
+                });
             }
-            if fin {
-                flags |= FIN;
-            }
-            return Planned::Segment(Plan {
-                flags,
-                seq: self.send.next,
-                text,
-            });
         }
-        if reached(self.timers.persist, self.now) & (unsent > 0) {
-            let fits = self.fits(unsent, mss);
+        if !ep_capped
+            & reached(self.timers.persist, self.now)
+            & (unsent > 0)
+            & (mss > 0)
+            & (ts_room > 0)
+        {
+            let fits = min64(self.fits(unsent, mss), ts_room);
             return Planned::Segment(Plan {
                 flags: ACK | PSH,
                 seq: self.send.next,
@@ -440,13 +482,43 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
     }
 
-    /// Plans output while `ecn.timer_hold` suppresses new data/FIN until RTO
-    /// expires (RFC 3168 section 6.1.2, `EceTimerOk`), outlined off the fast path.
+    /// Plans output while `ecn.timer_hold` suppresses new data until RTO
+    /// expires (RFC 3168 section 6.1.2, `EceTimerOk`), outlined off the fast
+    /// path. Retransmissions in `[SND.UNA, SND.MAX)` and pure FINs carry zero
+    /// new data octets and are never held.
     #[cold]
     #[inline(never)]
     const fn plan_ecn_hold(&self, unsent: u64) -> Planned {
-        if reached(self.timers.persist, self.now) & (unsent > 0) {
-            let fits = self.fits(unsent, self.data_mss());
+        let mss = self.data_mss_cold();
+        let ts_room = self.ts_byte_room();
+        let retransmit_room = sub0(self.send.max, self.send.next);
+        if (retransmit_room > 0) & (unsent > 0) & (mss > 0) & (ts_room > 0) {
+            let text = min64(
+                min64(self.sendable_unsent(unsent, mss), retransmit_room),
+                ts_room,
+            );
+            if text > 0 {
+                let fin = self.fin_goes(text, unsent);
+                let mut flags = ACK | PSH;
+                if fin {
+                    flags |= FIN;
+                }
+                return Planned::Segment(Plan {
+                    flags,
+                    seq: self.send.next,
+                    text,
+                });
+            }
+        }
+        if self.fin_goes(0, unsent) {
+            return Planned::Segment(Plan {
+                flags: ACK | FIN,
+                seq: self.send.next,
+                text: 0,
+            });
+        }
+        if reached(self.timers.persist, self.now) & (unsent > 0) & (mss > 0) & (ts_room > 0) {
+            let fits = min64(self.fits(unsent, mss), ts_room);
             return Planned::Segment(Plan {
                 flags: ACK | PSH,
                 seq: self.send.next,
@@ -562,21 +634,23 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         self.send_cold.rxt = start + text;
         if matches!(self.congestion.repair, Repair::Sack) {
-            self.congestion.cwnd = sub0(self.congestion.cwnd, text);
+            self.send_cold.sack_resent = self.send_cold.sack_resent.saturating_add(text);
         }
         if matches!(self.resend, Resend::First) {
             self.resend = Resend::No;
             return;
         }
         self.send_cold.room = sub0(self.send_cold.room, text);
-        if self.send_cold.room < self.congestion.mss {
+        if (self.send_cold.room < self.congestion.mss)
+            | (self.send_cold.ep_seg_sent.saturating_add(1) >= self.send_cold.ep_seg_budget)
+        {
             self.resend = Resend::No;
         }
     }
 
     /// Populates up to `max_blocks` SACK blocks from `recv.early`, placing the
-    /// block containing the triggering segment (`early_last`) first (RFC 2018
-    /// section 4).
+    /// block containing the triggering segment (`early_last`) first and filling
+    /// the remaining blocks in most-recently-reported order (RFC 2018 section 4).
     fn fill_sack(&self, options: &mut Summary, max_blocks: usize) {
         if max_blocks == 0 {
             return;
@@ -588,22 +662,44 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         } else {
             0
         };
+        let mut used = [len; 4];
         let mut out = if first < len {
             options.sack[0] = SackBlock {
                 left: wire(rows[first].start),
                 right: wire(rows[first].end),
             };
+            used[0] = first;
             1usize
         } else {
             0usize
         };
+        // Fill remaining slots from the most recently reported first-SACK
+        // block starts (`recv_cold.sack_recent`, newest first).
+        let mut r = 0usize;
+        let rlen = self.recv_cold.sack_recent_len;
+        while (r < rlen) & (r < 4) & (out < max_blocks) {
+            let pos = self.recv_cold.sack_recent[r];
+            let j = find_run_covering(rows, len, pos);
+            if (j < len) & !used_contains(&used, out, j) & (out < 4) {
+                let run = rows[j];
+                options.sack[out] = SackBlock {
+                    left: wire(run.start),
+                    right: wire(run.end),
+                };
+                used[out] = j;
+                out += 1;
+            }
+            r += 1;
+        }
+        // Fill any remaining slots with held runs not yet listed.
         let mut i = 0usize;
         while (i < len) & (out < max_blocks) {
-            if i != first {
+            if !used_contains(&used, out, i) & (out < 4) {
                 options.sack[out] = SackBlock {
                     left: wire(rows[i].start),
                     right: wire(rows[i].end),
                 };
+                used[out] = i;
                 out += 1;
             }
             i += 1;
@@ -623,7 +719,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         let active_syn = syn & (flags & ACK == 0);
         if stamps_on | (active_syn & self.offer_timestamps) {
             options.timestamps = Some(Timestamps {
-                value: wire(self.now),
+                value: self.tx_tsval(),
                 echo: if active_syn { 0 } else { self.ts_recent },
             });
         }
@@ -697,7 +793,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             }
             if self.ecn.cwr_owed
                 & (plan.text > 0)
-                & (plan.seq >= self.send.max)
+                & (plan.seq.saturating_add(plan.text) > self.send.max)
                 & (self.send.window > 0)
             {
                 flags |= CWR;
@@ -787,7 +883,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 0
             };
             let timestamps = if matches!(self.agreed.stamps, Stamps::On) {
-                Some((wire(self.now), self.ts_recent))
+                Some((self.tx_tsval(), self.ts_recent))
             } else {
                 None
             };
@@ -860,20 +956,29 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
     }
 
-    /// Cold post-send housekeeping (ECN CWR clear), outlined off the bulk fast
-    /// path.
+    /// Cold post-send housekeeping (ECN CWR clear, recovery episode segment
+    /// accounting, prev-loss window tracking), outlined off the bulk fast path.
     #[cold]
     #[inline(never)]
-    const fn sent_cold(&mut self, plan: &Plan, prev_max: u64) {
+    const fn sent_cold(&mut self, plan: &Plan, prev_max: u64, end: u64, now: u64) {
+        if self.send.window == 0 {
+            self.sent_zwp(plan, end, now);
+        }
         if self.ecn.cwr_owed
             & matches!(self.agreed.ecn, Ecn::On)
             & (plan.flags & SYN == 0)
             & (plan.text > 0)
-            & (plan.seq >= prev_max)
+            & (plan.seq.saturating_add(plan.text) > prev_max)
             & (self.send.window > 0)
         {
             self.ecn.cwr_owed = false;
             self.refresh_cold_mask();
+        }
+        if matches!(self.congestion.recovery, congestion::Recovery::Fast) & (end > plan.seq) {
+            self.send_cold.ep_seg_sent = self.send_cold.ep_seg_sent.saturating_add(1);
+            if end > self.send_cold.ep_round_end {
+                self.send_cold.ep_round_end = end;
+            }
         }
         if (self.send_cold.prev_loss_end != 0)
             & !matches!(self.congestion.recovery, congestion::Recovery::Fast)
@@ -881,6 +986,38 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             & (self.send.max > self.send_cold.prev_loss_end)
         {
             self.send_cold.prev_loss_end = self.send.max;
+        }
+        if matches!(self.agreed.stamps, Stamps::On) & (plan.text > 0) {
+            let delta = plan.text as u32;
+            if now > self.send_cold.ts_bytes_at {
+                self.send_cold.ts_bytes_at = now;
+                self.send_cold.ts_bytes = delta;
+            } else {
+                self.send_cold.ts_bytes = self.send_cold.ts_bytes.saturating_add(delta);
+            }
+        }
+    }
+
+    /// Cold post-send zero-window probe accounting (RFC 9293 §3.8.6.1 MUST-37):
+    /// tracks `probe_since` (first unanswered transmission covering SND.UNA
+    /// after the last zero-window ACK) and `probe_answered`/`probe_seen`
+    /// unconditionally regardless of `idle_on()`.
+    #[cold]
+    #[inline(never)]
+    const fn sent_zwp(&mut self, plan: &Plan, end: u64, now: u64) {
+        if (plan.flags & SYN) != 0 {
+            return;
+        }
+        if (end > plan.seq)
+            & (plan.seq <= self.send.una)
+            & (end > self.send.una)
+            & (self.retrans.probe_since == FAR)
+        {
+            self.retrans.probe_since = now;
+        }
+        if plan.text > 0 {
+            self.probe_answered = Answered::No;
+            self.retrans.probe_seen = true;
         }
     }
 
@@ -955,7 +1092,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             let rto = self.rto_ms();
             if plan.text > 0 {
                 if (self.cold_mask & COLD_TX) != 0 {
-                    self.sent_cold(plan, prev_max);
+                    self.sent_cold(plan, prev_max, end, now);
                 }
                 if sub0(now, self.last_send) > rto {
                     self.sent_idle_restart(now - self.last_send, rto);
@@ -972,6 +1109,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 self.timers.retransmit = now.saturating_add(rto);
                 timer_changed = true;
             }
+        }
+        if (syn_fin != 0) && (plan.text == 0) && ((self.cold_mask & COLD_TX) != 0) {
+            self.sent_cold(plan, prev_max, end, now);
         }
         let unsent = self.unsent();
         if (unsent == 0) | (self.send.next != self.send.una) {
@@ -1040,9 +1180,18 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// A pull found text held at `now` and nothing to send: the persist
-    /// timer starts.
+    /// timer starts. If held by the RFC 7323 §5.4 per-millisecond timestamp
+    /// byte cap, wakes at `now + 1` so sending resumes on the next ms.
     pub const fn hold(&mut self, now: u64) {
         self.arm_persist(now);
+        if matches!(self.agreed.stamps, Stamps::On)
+            & ((self.ts_byte_room() == 0) | (self.ts_byte_room() < self.agreed.send_mss))
+        {
+            let next_ms = now.saturating_add(1);
+            if next_ms < self.timers.persist {
+                self.timers.persist = next_ms;
+            }
+        }
         self.timers.settle();
     }
 
@@ -1097,17 +1246,52 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// timer hold, backs off the RTO, and lowers cwnd to 1 SMSS.
     #[cold]
     #[inline(never)]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "single cold RTO handler keeping R1/R2, ECN, SACK, CC, and backoff together"
+    )]
     fn retransmit_timeout(&mut self, now: u64) {
-        let syn = matches!(self.state, State::SynSent | State::SynReceived);
-        let elapsed = sub0(now, self.retrans.una_since);
+        let syn = self.send.una == self.send.iss;
+        let zwp = !syn & (self.send.window == 0);
+        let since = if zwp {
+            self.retrans.probe_since
+        } else {
+            self.retrans.una_since
+        };
+        let has_since = since < FAR;
+        let elapsed = sub0(now, since);
         let r2 = if syn {
             self.retrans.r2_syn_ms
         } else {
             self.retrans.r2_ms
         };
         let answered = self.probe_answered;
-        let zwp_answered = (self.send.window == 0) & matches!(answered, Answered::Yes) & !syn;
-        if (r2 < FAR) & (elapsed >= r2) & !zwp_answered {
+        let zwp_answered = zwp & matches!(answered, Answered::Yes);
+        if has_since & (elapsed >= self.retrans.r1_ms) & !zwp_answered {
+            self.retrans.negative_advice_owed = true;
+            if !self.retrans.r1_advised {
+                self.retrans.r1_advised = true;
+                let enabled = self.reports.enabled;
+                if matches!(enabled, crate::conn::ReportSwitch::On) {
+                    self.reports.r1 = true;
+                    self.reports.pending = true;
+                }
+            }
+        }
+        if has_since & (r2 < FAR) & (elapsed >= r2) & !zwp_answered {
+            if matches!(self.state, State::SynReceived)
+                & self.reopen.from_tw
+                & self.reopen.saved.active
+            {
+                self.restore_time_wait();
+                return;
+            }
+            if matches!(self.state, State::SynReceived)
+                & matches!(self.opened, crate::conn::Opened::Passive)
+            {
+                self.listen_again();
+                return;
+            }
             self.reports.close = CloseReport::Aborted;
             self.reports.pending = true;
             self.send.buffer.clear();
@@ -1117,45 +1301,45 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.close_row();
             return;
         }
-        if !self.retrans.r1_advised & (elapsed >= self.retrans.r1_ms) & !zwp_answered {
-            self.retrans.r1_advised = true;
-            self.retrans.negative_advice_owed = true;
-            let enabled = self.reports.enabled;
-            if matches!(enabled, crate::conn::ReportSwitch::On) {
-                self.reports.r1 = true;
-                self.reports.pending = true;
-            }
-        }
         self.sacked.clear();
         self.karn.active = false;
         self.ecn.timer_hold = false;
-        if matches!(self.agreed.ecn, Ecn::On) {
-            self.ecn.cwr_owed = true;
-            self.ecn.reduced_until = self.send.max;
-        }
-        if matches!(self.congestion.recovery, congestion::Recovery::Fast) {
-            self.send_cold.prev_loss_start = self.congestion.recover.saturating_add(1);
-            let span = max64(self.send_cold.loss_flight, 1);
-            self.send_cold.prev_loss_end = self.send.max.saturating_add(span);
+        self.send_cold.sack_resent = 0;
+        self.send_cold.ep_seg_budget = 0;
+        self.send_cold.ep_seg_sent = 0;
+        self.send_cold.ep_round_end = 0;
+        if zwp {
+            self.congestion.recovery = congestion::Recovery::None;
+            self.congestion.duplicate_acks = 0;
+        } else {
+            if matches!(self.agreed.ecn, Ecn::On) {
+                self.ecn.cwr_owed = true;
+                self.ecn.reduced_until = self.send.max;
+            }
+            if matches!(self.congestion.recovery, congestion::Recovery::Fast) {
+                self.send_cold.prev_loss_start = self.congestion.recover.saturating_add(1);
+                let span = max64(self.send_cold.loss_flight, 1);
+                self.send_cold.prev_loss_end = self.send.max.saturating_add(span);
+            }
+            let flight = congestion::flight(self.send.una, self.send.max);
+            let algo = self.cc.algorithm;
+            match algo {
+                Algorithm::Reno => {
+                    self.congestion = congestion::timeout(self.congestion, flight, self.send.max);
+                }
+                Algorithm::Cubic => {
+                    let (c, cb) = congestion::cubic_timeout(
+                        self.congestion,
+                        self.cc.cubic,
+                        flight,
+                        self.send.max,
+                    );
+                    self.congestion = c;
+                    self.cc.cubic = cb;
+                }
+            }
         }
         self.refresh_cold_mask();
-        let flight = congestion::flight(self.send.una, self.send.max);
-        let algo = self.cc.algorithm;
-        match algo {
-            Algorithm::Reno => {
-                self.congestion = congestion::timeout(self.congestion, flight, self.send.max);
-            }
-            Algorithm::Cubic => {
-                let (c, cb) = congestion::cubic_timeout(
-                    self.congestion,
-                    self.cc.cubic,
-                    flight,
-                    self.send.max,
-                );
-                self.congestion = c;
-                self.cc.cubic = cb;
-            }
-        }
         self.rtt = Estimator::expire(&self.rtt_config, self.rtt, syn);
         self.send.next = if syn { self.send.iss } else { self.send.una };
         self.resend = Resend::No;
@@ -1166,4 +1350,25 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         self.timers.retransmit = now.saturating_add(self.rto_ms());
     }
+}
+
+/// Whether `idx` is already in `used[..out]` (`out <= 4`).
+const fn used_contains(used: &[usize; 4], out: usize, idx: usize) -> bool {
+    ((out > 0) & (used[0] == idx))
+        | ((out > 1) & (used[1] == idx))
+        | ((out > 2) & (used[2] == idx))
+        | ((out > 3) & (used[3] == idx))
+}
+
+/// First index `< len` in `rows` covering `pos`, or `len` when none covers it.
+const fn find_run_covering(rows: &[Run], len: usize, pos: u64) -> usize {
+    let mut j = 0usize;
+    while j < len {
+        let run = rows[j];
+        if (run.start <= pos) & (pos < run.end) {
+            return j;
+        }
+        j += 1;
+    }
+    len
 }

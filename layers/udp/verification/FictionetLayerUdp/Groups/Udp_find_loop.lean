@@ -10,7 +10,7 @@ public import FictionetInterfaceDatagrams.Groups.PortUnreachable
 public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
 public import FictionetProtoUdp.Groups.udp_HEADER_LEN
-public import FictionetPz.Groups.byteorder_U16_get
+public import FictionetPz.Groups.byteorder_U16
 public import FictionetLayerUdp.Groups.HEADER
 public import FictionetLayerUdp.Groups.Checksummed
 public import FictionetLayerUdp.Groups.Queue_put

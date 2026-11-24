@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_State
-public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Run
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -41,23 +40,43 @@ def user.Conn.receive
   assemble.Run)) (self : conn.Conn B E) :
   Result user.Receive
   := do
-  if self.recv.buffer.len > 0#usize
-  then ok user.Receive.Ready
+  let (s, b) ←
+    match self.state with
+    | conn.State.Closed => ok (conn.State.Closed, true)
+    | conn.State.Listen => ok (conn.State.Listen, false)
+    | conn.State.SynSent => ok (conn.State.SynSent, false)
+    | conn.State.SynReceived => ok (conn.State.SynReceived, false)
+    | conn.State.Established => ok (conn.State.Established, false)
+    | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
+    | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
+    | conn.State.CloseWait => ok (conn.State.CloseWait, false)
+    | conn.State.Closing => ok (conn.State.Closing, false)
+    | conn.State.LastAck => ok (conn.State.LastAck, false)
+    | conn.State.TimeWait => ok (conn.State.TimeWait, false)
+  if b
+  then ok user.Receive.DoesNotExist
   else
-    if self.recv.fin
-    then ok user.Receive.Closing
+    if self.recv.buffer.len > 0#usize
+    then ok user.Receive.Ready
     else
-      match self.state with
-      | conn.State.Closed => ok user.Receive.DoesNotExist
-      | conn.State.Listen => ok user.Receive.Ready
-      | conn.State.SynSent => ok user.Receive.Ready
-      | conn.State.SynReceived => ok user.Receive.Ready
-      | conn.State.Established => ok user.Receive.Ready
-      | conn.State.FinWait1 => ok user.Receive.Ready
-      | conn.State.FinWait2 => ok user.Receive.Ready
-      | conn.State.CloseWait => ok user.Receive.Ready
-      | conn.State.Closing => ok user.Receive.Ready
-      | conn.State.LastAck => ok user.Receive.Ready
-      | conn.State.TimeWait => ok user.Receive.Ready
+      if self.recv.fin
+      then ok user.Receive.Closing
+      else
+        let b1 ←
+          match s with
+          | conn.State.Closed => ok false
+          | conn.State.Listen => ok false
+          | conn.State.SynSent => ok false
+          | conn.State.SynReceived => ok false
+          | conn.State.Established => ok false
+          | conn.State.FinWait1 => ok false
+          | conn.State.FinWait2 => ok false
+          | conn.State.CloseWait => ok false
+          | conn.State.Closing => ok true
+          | conn.State.LastAck => ok true
+          | conn.State.TimeWait => ok true
+        if b1
+        then ok user.Receive.Closing
+        else ok user.Receive.Ready
 
 end fictionet_layer_tcp

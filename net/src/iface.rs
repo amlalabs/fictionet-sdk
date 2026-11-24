@@ -265,6 +265,39 @@ impl Interface {
         self.inner.routes.changed = false;
     }
 
+    /// Joins an IPv4 or IPv6 multicast group (`IGMPv2` RFC 2236 / `MLDv2` RFC
+    /// 3810) and queues the corresponding unsolicited membership report.
+    #[cold]
+    #[inline(never)]
+    pub fn join_multicast_group(&mut self, addr: impl Into<IpAddress>) -> bool {
+        match addr.into() {
+            IpAddress::Ipv4(a) => self.stack.join_group4(a.to_bits()),
+            IpAddress::Ipv6(a) => self.stack.join_group6(a.to_bits()),
+        }
+    }
+
+    /// Leaves a dynamically joined IPv4 or IPv6 multicast group (`IGMPv2`
+    /// Leave / `MLDv2` `CHANGE_TO_INCLUDE_MODE` Report).
+    #[cold]
+    #[inline(never)]
+    pub fn leave_multicast_group(&mut self, addr: impl Into<IpAddress>) -> bool {
+        match addr.into() {
+            IpAddress::Ipv4(a) => self.stack.leave_group4(a.to_bits()),
+            IpAddress::Ipv6(a) => self.stack.leave_group6(a.to_bits()),
+        }
+    }
+
+    /// Whether `addr` is in this interface's dynamic multicast group table.
+    #[cold]
+    #[inline(never)]
+    #[must_use]
+    pub fn has_multicast_group(&self, addr: impl Into<IpAddress>) -> bool {
+        match addr.into() {
+            IpAddress::Ipv4(a) => self.stack.has_group4(a.to_bits()),
+            IpAddress::Ipv6(a) => self.stack.has_group6(a.to_bits()),
+        }
+    }
+
     /// Synchronizes interface-owned parameters into `sockets` on the auxiliary
     /// path (masking out [`AUX_GEN_BIT`]).
     #[inline]
@@ -1308,6 +1341,7 @@ impl<'a> SocketSet<'a> {
                 prepared: Prepared::Nothing,
                 built: Built::NONE,
                 reports_owed: false,
+                advice_owed: false,
                 deferred_mask: 0,
                 deferred_at: u64::MAX,
                 clock: 0,

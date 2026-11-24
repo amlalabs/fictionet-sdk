@@ -19,10 +19,9 @@ enum Reading {
     /// MTU in the low sixteen of the four octets), or Packet Too Big
     /// (`ICMPv6` type 2, all thirty-two): the MTU reported.
     TooBig(u32),
-    /// Protocol or Port Unreachable (ICMP type 3, codes 2 and 3): hard
-    /// errors (RFC 9293 section 3.9.2.2: "For ICMP these include
-    /// Destination Unreachable -- codes 2-4"; code 4 is read as `TooBig`).
-    /// RFC 9293 names no `ICMPv6` hard error, so none is read as one.
+    /// Protocol or Port Unreachable (ICMP type 3, codes 2 and 3; RFC 9293
+    /// section 3.9.2.2) or `ICMPv6` Destination Unreachable codes 1 and 4
+    /// (RFC 5927 section 5.1): hard errors.
     Hard,
     /// Any other error: soft.
     Soft,
@@ -35,6 +34,9 @@ const fn reading(message: IcmpMessage, v6: bool) -> Reading {
         if message.kind == 2 {
             let mtu = ((r[0] as u32) << 24) | ((r[1] as u32) << 16) | ((r[2] as u32) << 8);
             return Reading::TooBig(mtu | r[3] as u32);
+        }
+        if message.kind == 1 && ((message.code == 1) | (message.code == 4)) {
+            return Reading::Hard;
         }
         return Reading::Soft;
     }
@@ -67,10 +69,35 @@ pub enum Effect {
 pub const MTU_MIN_V4: u32 = 68;
 /// The IPv6 minimum link MTU (RFC 8200 section 5).
 ///
-/// A Packet Too Big reporting less lowers the estimate only to it (RFC
-/// 8201 section 4: "A node MUST NOT reduce its estimate of the Path MTU
-/// below the IPv6 minimum link MTU").
+/// A Packet Too Big reporting less than 1280 is discarded (RFC 8201
+/// section 4: "If a node receives a Packet Too Big message reporting a
+/// next-hop MTU that is less than the IPv6 minimum link MTU, it must
+/// discard it").
 pub const MTU_MIN_V6: u32 = 1280;
+
+/// RFC 1191 §7 plateau table step-down for IPv4 Fragmentation Needed with
+/// `Next-Hop MTU == 0` (old router, RFC 1191 §§3, 5).
+const fn plateau_below(mtu: u64) -> u32 {
+    if mtu > 17914 {
+        17914
+    } else if mtu > 8166 {
+        8166
+    } else if mtu > 4352 {
+        4352
+    } else if mtu > 2002 {
+        2002
+    } else if mtu > 1492 {
+        1492
+    } else if mtu > 1006 {
+        1006
+    } else if mtu > 508 {
+        508
+    } else if mtu > 296 {
+        296
+    } else {
+        MTU_MIN_V4
+    }
+}
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// An ICMP error `message` (an `ICMPv6` one when `v6`) about this
@@ -91,6 +118,22 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// connection, and it SHOULD make the information available to the
     /// application").
     pub fn icmp_error(&mut self, message: IcmpMessage, v6: bool, quoted_seq: u32) -> Effect {
+        self.icmp_error_with_quote(message, v6, quoted_seq, 0, 0)
+    }
+
+    /// Like [`Conn::icmp_error`], also carrying the quoted IPv4 header's
+    /// Total Length (`quoted_total_len`) and `4 * IHL` (`quoted_ihl_bytes`)
+    /// so an old-router IPv4 Fragmentation Needed notice with Next-Hop MTU 0
+    /// selects the RFC 1191 section 5 plateau below the quoted datagram's
+    /// size rather than walking down on every notice of a burst.
+    pub fn icmp_error_with_quote(
+        &mut self,
+        message: IcmpMessage,
+        v6: bool,
+        quoted_seq: u32,
+        quoted_total_len: u16,
+        quoted_ihl_bytes: u16,
+    ) -> Effect {
         let said = reading(message, v6);
         if matches!(said, Reading::Quench) {
             return Effect::Kept;
@@ -103,11 +146,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return Effect::Kept;
         }
         if let Reading::TooBig(mtu) = said {
-            self.path_mtu(mtu);
+            self.path_mtu(mtu, quoted_total_len, quoted_ihl_bytes);
             return Effect::Kept;
         }
         let hard = matches!(said, Reading::Hard);
-        let opening = matches!(self.state, State::SynSent);
+        let opening = matches!(self.state, State::SynSent | State::SynReceived);
         if hard & opening {
             return Effect::Abort;
         }
@@ -128,30 +171,68 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// The path's MTU reported as `mtu`: `Eff.snd.MSS = min(SendMSS + 20,
     /// MMS_S) - TCPhdrsize - IPoptionsize` (RFC 9293 section 3.7.1), with
-    /// `MMS_S` the reported MTU less the IP header, lowered only.
-    fn path_mtu(&mut self, mtu: u32) {
+    /// `MMS_S` the reported MTU less the IP header, lowered only. For IPv4
+    /// `mtu == 0` (old router without RFC 1191 Next-Hop MTU), selects the
+    /// greatest RFC 1191 section 7 plateau strictly less than the quoted
+    /// datagram's Total Length (reduced by `4 * IHL` when not below the
+    /// current PMTU estimate per RFC 1191 section 5) and ignores notices
+    /// that do not lower the current PMTU (RFC 1191 section 6.4). For IPv6,
+    /// Packet Too Big reporting less than `MTU_MIN_V6` is discarded (RFC
+    /// 8201 section 4). Also lowers `congestion.mss` to match the reduced
+    /// SMSS (RFC 5681 section 2).
+    fn path_mtu(&mut self, mtu: u32, quoted_total_len: u16, quoted_ihl_bytes: u16) {
         let v6 = matches!(self.ends.network, Network::V6 { .. });
         let (ip, floor) = if v6 {
             (40, MTU_MIN_V6)
         } else {
             (20, MTU_MIN_V4)
         };
-        let reported = if v6 & (mtu < floor) { floor } else { mtu };
-        if reported < floor {
-            return;
-        }
         let options = match self.agreed.stamps {
             Stamps::On => TIMESTAMPS_LEN,
             Stamps::Off => 0,
         };
+        let reported = if v6 {
+            if mtu < floor {
+                return;
+            }
+            mtu
+        } else if mtu == 0 {
+            if quoted_total_len == 0 {
+                return;
+            }
+            let cur_raw = crate::seq::min64(
+                self.send_cold.path_mss,
+                self.agreed.send_mss.saturating_add(options),
+            );
+            let cur_pmtu = cur_raw.saturating_add(ip + 20);
+            let total = u64::from(quoted_total_len);
+            let corrected = if total >= cur_pmtu {
+                total.saturating_sub(u64::from(quoted_ihl_bytes))
+            } else {
+                total
+            };
+            plateau_below(corrected)
+        } else {
+            mtu
+        };
+        if reported < floor {
+            return;
+        }
         let room = u64::from(reported);
         if room <= ip + 20 + options {
             return;
         }
-        let mss = room - ip - 20 - options;
+        let raw_mss = room - ip - 20;
+        if raw_mss < self.send_cold.path_mss {
+            self.send_cold.path_mss = raw_mss;
+        }
+        let mss = raw_mss - options;
         if mss < self.agreed.send_mss {
             self.agreed.send_mss = mss;
             self.owes = true;
+        }
+        if mss < self.congestion.mss {
+            self.congestion.mss = mss;
         }
     }
 }

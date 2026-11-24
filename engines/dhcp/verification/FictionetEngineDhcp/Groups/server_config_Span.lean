@@ -25,20 +25,70 @@ structure server.config.Span where
   start : Std.Usize
   length : Std.Usize
 
-/-- [fictionet_engine_dhcp::server::config::SubnetParam]
-    Source: 'engines/dhcp/src/server/config.rs'
+/-- [fictionet_engine_dhcp::Value]
+    Source: 'engines/dhcp/src/lib.rs'
     Visibility: public -/
-structure server.config.SubnetParam where
-  pool : Std.Usize
-  code : Std.U8
-  value : server.config.Span
+@[discriminant isize]
+inductive Value where
+| Addr : Std.U32 → Value
+| Addrs : server.config.Span → Value
+| AddrPairs : server.config.Span → Value
+| I32 : Std.I32 → Value
+| U32 : Std.U32 → Value
+| U16 : Std.U16 → Value
+| U8 : Std.U8 → Value
+| Flag : Bool → Value
+| Text : server.config.Span → Value
+| Opaque : server.config.Span → Value
+| U16s : server.config.Span → Value
+| NodeType : Std.U8 → Value
 
-/-- [fictionet_engine_dhcp::server::config::ClassParam]
-    Source: 'engines/dhcp/src/server/config.rs'
+/-- [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::Value}::clone]:
+    Source: 'engines/dhcp/src/lib.rs'
     Visibility: public -/
-structure server.config.ClassParam where
-  «class» : server.config.Span
+def Value.Insts.CoreCloneClone.clone (self : Value) : Result Value := do
+  ok self
+
+/-- Trait implementation: [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::Value}]
+    Source: 'engines/dhcp/src/lib.rs' -/
+@[reducible]
+def Value.Insts.CoreCloneClone : core.clone.Clone Value := {
+  clone := Value.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_engine_dhcp::{impl core::marker::Copy for fictionet_engine_dhcp::Value}]
+    Source: 'engines/dhcp/src/lib.rs' -/
+@[reducible]
+def Value.Insts.CoreMarkerCopy : core.marker.Copy Value := {
+  cloneInst := Value.Insts.CoreCloneClone
+}
+
+/-- [fictionet_engine_dhcp::Parameter]
+    Source: 'engines/dhcp/src/lib.rs'
+    Visibility: public -/
+structure Parameter where
   code : Std.U8
-  value : server.config.Span
+  value : Value
+
+/-- [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::Parameter}::clone]:
+    Source: 'engines/dhcp/src/lib.rs'
+    Visibility: public -/
+def Parameter.Insts.CoreCloneClone.clone
+  (self : Parameter) : Result Parameter := do
+  ok self
+
+/-- Trait implementation: [fictionet_engine_dhcp::{impl core::clone::Clone for fictionet_engine_dhcp::Parameter}]
+    Source: 'engines/dhcp/src/lib.rs' -/
+@[reducible]
+def Parameter.Insts.CoreCloneClone : core.clone.Clone Parameter := {
+  clone := Parameter.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_engine_dhcp::{impl core::marker::Copy for fictionet_engine_dhcp::Parameter}]
+    Source: 'engines/dhcp/src/lib.rs' -/
+@[reducible]
+def Parameter.Insts.CoreMarkerCopy : core.marker.Copy Parameter := {
+  cloneInst := Parameter.Insts.CoreCloneClone
+}
 
 end fictionet_engine_dhcp
