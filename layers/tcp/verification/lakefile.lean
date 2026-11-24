@@ -220,3 +220,9 @@ package layerTcp where
 
 -- Phase 2 Data: open-row `.process` RFC send-side, state-flag, ECN, and observer steps.
 @[default_target] lean_lib TcpLayerTopDataProcSnd
+
+-- Phase 2 Data: frozen RFC trace & host-log snoc preservation for `.timerExpired` and `.negativeAdvice`.
+@[default_target] lean_lib TcpLayerTopDataRfcTick
+
+-- Phase 2 Data: frozen RFC trace & host-log snoc preservation for `.wire (.closed t .timeout)` + report.
+@[default_target] lean_lib TcpLayerTopDataRfcTickClose
