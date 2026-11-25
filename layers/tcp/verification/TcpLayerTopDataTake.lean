@@ -1,5 +1,6 @@
 import TcpLayerTopDataCong
 import TcpLayerArrive
+import TcpLayerTopCloseArriveAckSpec
 
 /-! # Per-function `*_spec` lemmas for Phase 2 synchronized arrival (`arrive_ack`, `arrive_open*`, `arrive_row_with`, `Tcp.take*`)
 
@@ -1654,13 +1655,56 @@ private theorem sackColdSync_of_coldMaskSound {B E : Type} {c : conn.Conn B E}
       have := congrArg UScalar.val hz; simpa only [UScalar.val_and, h0u8] using this
     exact hcm.2 hrx hval0
 
+/-- `take_window` on an open row: the result differs from the input only in
+SND.WND, SND.WL1, SND.WL2 and the fields `zwp_acked` sets, keeps SND.WND within
+2^30, and either differs only in the window fields or (the shrink left SND.WND
+zero and `zwp_acked` ran) keeps the deferred cold bits and is `ColdMaskSound`. -/
+private theorem take_window_open_spec {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (pos una ack w : U64) (hua : una.val ≤ ack.val)
+    (hw : w.val ≤ 1073741824) (hcw : c.send.window.val ≤ 1073741824) :
+    ∃ c3, arrive.Conn.take_window bR bM eR eM c pos una ack w = ok c3 ∧
+      c3 = { c with
+        send := { c.send with window := c3.send.window, wl1 := c3.send.wl1, wl2 := c3.send.wl2 }
+        cold_mask := c3.cold_mask, probe_answered := c3.probe_answered,
+        outstanding_since := c3.outstanding_since, retrans := c3.retrans } ∧
+      c3.send.window.val ≤ 1073741824 ∧
+      (c3 = { c with send := { c.send with window := c3.send.window, wl1 := c3.send.wl1, wl2 := c3.send.wl2 } } ∨
+       (c3.send.window = 0#u64 ∧
+        (c3.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+        ColdMaskSound c3)) := by
+  obtain ⟨c1, hc1, hc1eq⟩ := TcpLayerTopCloseArriveAckSpec.update_window_scaled_spec bR bM eR eM c pos ack w
+  obtain ⟨hkept, hshr⟩ := TcpLayerTopCloseArriveAckSpec.take_window_spec bR bM eR eM c c1 pos una ack w hua hc1
+  dsimp only at hc1eq
+  by_cases hnew : (TcpProtoSpec.lt32 (UInt32.ofNat c.send.wl1.val) (UInt32.ofNat pos.val) ||
+      (decide (UInt32.ofNat c.send.wl1.val = UInt32.ofNat pos.val) &&
+        TcpProtoSpec.le32 (UInt32.ofNat c.send.wl2.val) (UInt32.ofNat ack.val))) = true
+  · simp only [hnew, ↓reduceIte] at hc1eq
+    subst c1
+    exact ⟨_, hkept ⟨rfl, rfl⟩, rfl, hw, Or.inl rfl⟩
+  · simp only [hnew, Bool.false_eq_true, ↓reduceIte] at hc1eq
+    subst c1
+    by_cases hk : c.send.wl1 = pos ∧ c.send.wl2 = ack
+    · exact ⟨c, hkept hk, rfl, hcw, Or.inl rfl⟩
+    · obtain ⟨wv, hwv, hnz, hz⟩ := hshr hk
+      by_cases hw0 : wv.val = 0
+      · obtain ⟨c3, hc3, hc3eq, hdef, -, hcms⟩ :=
+          alive_zwp_acked_spec bR bM eR eM { c with send := { c.send with window := wv } }
+        have hs : c3.send = { c.send with window := wv } := by rw [hc3eq]
+        refine ⟨c3, (hz hw0).trans hc3, ?_, by rw [hs]; show wv.val ≤ 1073741824; omega,
+          Or.inr ⟨by rw [hs]; exact UScalar.eq_of_val_eq (by rw [hw0]; rfl), hdef, hcms⟩⟩
+        conv_lhs => rw [hc3eq]
+        rw [hs]
+      · exact ⟨_, hnz hw0, rfl, by show wv.val ≤ 1073741824; omega, Or.inl rfl⟩
+
 private theorem arrive_ack_after_step2_spec {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
-    (c c2 : conn.Conn B E) (seg : arrive.Seg) (ack mw una0 : U64)
+    (c c2 : conn.Conn B E) (seg : arrive.Seg) (ack mw una0 off : U64)
     (hwf : OpenRowWf lwB lwE c)
-    (hmw_lt : mw.val ≤ 1073725440)
+    (hmw_lt : mw.val ≤ 1073725440) (hoff : off.val ≤ 1073741824)
     (hwf_tx2 : RingWf lwB c2.send.buffer)
     (hst_tx2 : (lwB.view c2.send.buffer.storage).length = (lwB.view c.send.buffer.storage).length)
     (hinv2 : SackBoardInv lwE c2)
@@ -1688,8 +1732,8 @@ private theorem arrive_ack_after_step2_spec {B E : Type}
         let self4 ←
           if (una0 <= ack) && (ack <= c2.send.max) then do
             let i2 ← seq.lift_seq c2.recv.next seg.seq
-            arrive.Conn.update_window bR bM eR eM
-              { c2 with has_rx_ack_window := true, last_rx_ack_window := seg.window } i2 ack seg.window
+            arrive.Conn.take_window bR bM eR eM
+              { c2 with has_rx_ack_window := true, last_rx_ack_window := seg.window } i2 una0 ack off
           else ok { c2 with has_rx_ack_window := true, last_rx_ack_window := seg.window }
         let self5 ←
           if (c2.send.window = 0#u64) || (self4.send.window = 0#u64) then
@@ -1705,20 +1749,30 @@ private theorem arrive_ack_after_step2_spec {B E : Type}
   have hstep3 : ∃ c3,
       (if (una0 <= ack) && (ack <= c2.send.max) then do
          let i2 ← seq.lift_seq c2.recv.next seg.seq
-         arrive.Conn.update_window bR bM eR eM c2w i2 ack seg.window
+         arrive.Conn.take_window bR bM eR eM c2w i2 una0 ack off
        else ok c2w) = ok c3 ∧
-      c3 = { c2w with send := { c2w.send with window := c3.send.window, wl1 := c3.send.wl1, wl2 := c3.send.wl2 } } ∧
-      c3.send.window.val ≤ 1073741824 := by
+      c3 = { c2w with
+        send := { c2w.send with window := c3.send.window, wl1 := c3.send.wl1, wl2 := c3.send.wl2 }
+        cold_mask := c3.cold_mask, probe_answered := c3.probe_answered,
+        outstanding_since := c3.outstanding_since, retrans := c3.retrans } ∧
+      c3.send.window.val ≤ 1073741824 ∧
+      (c3 = { c2w with send := { c2w.send with window := c3.send.window, wl1 := c3.send.wl1, wl2 := c3.send.wl2 } } ∨
+       (c3.send.window = 0#u64 ∧
+        (c3.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c2w.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+        ColdMaskSound c3)) := by
     by_cases huw : ((una0 <= ack) && (ack <= c2.send.max)) = true
     · simp only [huw, ↓reduceIte]
+      have hua : una0.val ≤ ack.val := by
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at huw; exact huw.1
       obtain ⟨pos, hpos, -⟩ := ok_of_spec (lift_seq_spec c2.recv.next seg.seq (by rw [hrecv2]; exact hnext_lt))
-      obtain ⟨c3, hc3, hc3eq, -, hwin3⟩ :=
-        arrive_update_window_spec bR bM eR eM c2w pos ack seg.window (by dsimp only [c2w]; rw [hag2]; exact hwf.send_shift)
+      obtain ⟨c3, hc3, hc3eq, hwin3, hcase⟩ :=
+        take_window_open_spec bR bM eR eM c2w pos una0 ack off hua hoff
+          (by dsimp only [c2w]; rw [hwin2]; exact hwf.send_win)
       rw [hpos, bind_ok, hc3]
-      exact ⟨c3, rfl, hc3eq, hwin3 (by dsimp only [c2w]; rw [hwin2]; exact hwf.send_win)⟩
+      exact ⟨c3, rfl, hc3eq, hwin3, hcase⟩
     · simp only [huw, Bool.false_eq_true, ↓reduceIte]
-      exact ⟨c2w, rfl, rfl, by dsimp only [c2w]; rw [hwin2]; exact hwf.send_win⟩
-  obtain ⟨c3, hc3, hc3eq, hwin3⟩ := hstep3
+      exact ⟨c2w, rfl, rfl, by dsimp only [c2w]; rw [hwin2]; exact hwf.send_win, Or.inl rfl⟩
+  obtain ⟨c3, hc3, hc3eq, hwin3, hc3case⟩ := hstep3
   rw [hc3, bind_ok]
   have hstep_zwp : ∃ c3z,
       (if (c2.send.window = 0#u64) || (c3.send.window = 0#u64) then
@@ -1729,12 +1783,21 @@ private theorem arrive_ack_after_step2_spec {B E : Type}
         outstanding_since := c3z.outstanding_since, retrans := c3z.retrans } ∧
       (c3z.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       SackColdSync c3z := by
+    have hdef3 : (c3.cold_mask.val &&& conn.COLD_DEFERRED.val) =
+        (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+      rcases hc3case with h | ⟨-, h, -⟩
+      · rw [h]; exact hdef2
+      · exact h.trans hdef2
     by_cases hz : ((c2.send.window = 0#u64) || (c3.send.window = 0#u64)) = true
     · simp only [hz, ↓reduceIte]
       obtain ⟨c3z, hc3z, hc3zeq, hdefz, -, hcmz⟩ := alive_zwp_acked_spec bR bM eR eM c3
-      exact ⟨c3z, hc3z, hc3zeq, by rw [hdefz, hc3eq]; exact hdef2, sackColdSync_of_coldMaskSound hcmz⟩
+      exact ⟨c3z, hc3z, hc3zeq, by rw [hdefz]; exact hdef3, sackColdSync_of_coldMaskSound hcmz⟩
     · simp only [hz, Bool.false_eq_true, ↓reduceIte]
-      exact ⟨c3, rfl, rfl, by rw [hc3eq]; exact hdef2, fun hz0 => by rw [hc3eq] at hz0 ⊢; exact hsync2 hz0⟩
+      have hw3 : c3.send.window ≠ 0#u64 := by
+        simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hz; exact hz.2
+      rcases hc3case with h | ⟨h0, -⟩
+      · exact ⟨c3, rfl, rfl, hdef3, fun hz0 => by rw [h] at hz0 ⊢; exact hsync2 hz0⟩
+      · exact absurd h0 hw3
   obtain ⟨c3z, hc3z, hc3zeq, hdef3z, hsync3z⟩ := hstep_zwp
   rw [hc3z, bind_ok, alive_idle_on_spec, bind_ok]
   have hafter_c4 : ∀ (c4 : conn.Conn B E),
@@ -2094,8 +2157,8 @@ theorem arrive_ack_with_open_spec {B E : Type}
             let self4 ←
               if (c1.send.una <= ack) && (ack <= self3.send.max) then do
                 let i2 ← seq.lift_seq self3.recv.next seg.seq
-                arrive.Conn.update_window bR bM eR eM
-                  { self3 with has_rx_ack_window := true, last_rx_ack_window := seg.window } i2 ack seg.window
+                arrive.Conn.take_window bR bM eR eM
+                  { self3 with has_rx_ack_window := true, last_rx_ack_window := seg.window } i2 c1.send.una ack offered
               else ok { self3 with has_rx_ack_window := true, last_rx_ack_window := seg.window }
             let self5 ←
               if (self3.send.window = 0#u64) || (self4.send.window = 0#u64) then
@@ -2125,7 +2188,7 @@ theorem arrive_ack_with_open_spec {B E : Type}
         have hmax_le : c1.send.max.val ≤ seq.LIMIT.val := by
           rw [hc1_send]; dsimp only [c_mw]; exact Nat.le_of_lt hwf.send_max_lim
         rw [hc2, bind_ok]
-        exact arrive_ack_after_step2_spec lwB lwE c c2 seg ack mw c1.send.una hwf hmw_lt
+        exact arrive_ack_after_step2_spec lwB lwE c c2 seg ack mw c1.send.una offered hwf hmw_lt (by omega)
           (by rw [hc2eq, hc1_send]; exact hwf.wf_tx) (by rw [hc2eq, hc1_send])
           (by unfold SackBoardInv; rw [hc2eq]; exact hinv1)
           (by rw [hc2eq]; exact hcap1) (hsync2 hsync1)
@@ -2142,7 +2205,7 @@ theorem arrive_ack_with_open_spec {B E : Type}
           (by rw [hdef2, hdef1]) (by rw [hc2eq]; exact hack1) (by rw [hc2eq]; exact htw1)
           (by rw [hc2eq]; exact hper1) (by rw [hc2eq]; exact hidle1) (by rw [hc2eq]; exact hwake1)
       · simp only [hdup, Bool.false_eq_true, ↓reduceIte, bind_ok]
-        exact arrive_ack_after_step2_spec lwB lwE c c1 seg ack mw c1.send.una hwf hmw_lt
+        exact arrive_ack_after_step2_spec lwB lwE c c1 seg ack mw c1.send.una offered hwf hmw_lt (by omega)
           (by rw [hc1_send]; exact hwf.wf_tx) (by rw [hc1_send])
           hinv1 hcap1 hsync1
           (by rw [hc1_send]) (by rw [hc1_send])
@@ -2183,7 +2246,7 @@ theorem arrive_ack_with_open_spec {B E : Type}
                 htsr2, hlas2, hrttcfg2, hrttb2, hcg2, htxc2, hdef2, hacktm2, htwtm2, hpertm2, hidletm2, hwaketm2⟩ :=
                 hrun_adv c1 _ hc1eq' hinv1 hcap1 hcg1 hdef1 hsync1 hack1 htw1 hper1 hidle1 hwake1 (Nat.le_of_lt hadv.1) hadv.2
               rw [hc2, bind_ok]
-              exact arrive_ack_after_step2_spec lwB lwE c c2 seg ack mw c1.send.una hwf hmw_lt
+              exact arrive_ack_after_step2_spec lwB lwE c c2 seg ack mw c1.send.una offered hwf hmw_lt (by omega)
                 hwf_tx2 hst_tx2 hinv2 hcap2 hsync2 hiss2 huna2 hunanxt2 hnxtmax2 hmax2
                 hwin2 hmw2 hfin2 hrecv2 hag2 hst2 hrst2 howes2 hacko2 hgen2 hends2 hnow2 hrep2
                 htsr2 hlas2 hrttcfg2 hrttb2 hcg2 htxc2 hdef2 hacktm2 htwtm2 hpertm2 hidletm2 hwaketm2
@@ -3152,8 +3215,9 @@ theorem arrive_open_nofin_spec {B E : Type}
                      (by rw [hc_mw_eq]; exact Nat.le_of_lt hf2.1) (by rw [hc_mw_eq]; exact hf2.2)
                      (by rw [hc_mw_eq]; exact hwf.cong_wf.1)
                      (by rw [hc_mw_eq]; exact hwf.rtt_cfg) (by rw [hc_mw_eq]; exact hwf.rtt_b)
-                 obtain ⟨c2, hc2, hc2eq, -, hwin2⟩ :=
-                   arrive_update_window_spec bR bM eR eM c1 c1.recv.next ack seg.window (by rw [hc1eq, hc_mw_eq]; exact hwf.send_shift)
+                 obtain ⟨c2, hc2, hc2eq, hwin2, hc2case⟩ :=
+                   take_window_open_spec bR bM eR eM c1 c1.recv.next c.send.una ack offered (Nat.le_of_lt hf2.1)
+                     (by omega) (by rw [hc1eq, hc_mw_eq]; exact hwf.send_win)
                  rw [hoff, bind_ok, hmw, bind_ok]
                  dsimp only [c_mw] at hc1
                  rw [hc1, bind_ok, hc2, bind_ok]
@@ -3211,7 +3275,11 @@ theorem arrive_open_nofin_spec {B E : Type}
                      wf_tx := by dsimp only [c3]; rw [hc2eq]; exact hwf_tx1
                      wf_rx := by rw [hc3_rx]; exact hwf.wf_rx
                      sack_inv := by unfold SackBoardInv; dsimp only [c3]; rw [hc2eq]; exact hinv1
-                     sack_sync := by intro hz; dsimp only [c3] at hz ⊢; rw [hc2eq] at hz ⊢; exact hsync1 hz
+                     sack_sync := by
+                       rcases hc2case with h | ⟨-, -, hcm⟩
+                       · intro hz; dsimp only [c3] at hz ⊢; rw [h] at hz ⊢; exact hsync1 hz
+                       · have h2 := sackColdSync_of_coldMaskSound hcm
+                         intro hz; dsimp only [c3] at hz ⊢; exact h2 hz
                      sack_cap := by dsimp only [c3]; rw [hc2eq, hcap1, hc_mw_eq]; exact hwf.sack_cap
                      early_cap := by rw [hc3_rx]; exact hwf.early_cap
                      early_inv := by rw [hc3_rx]; exact hwf.early_inv
@@ -3221,7 +3289,7 @@ theorem arrive_open_nofin_spec {B E : Type}
                      send_nxt_max := by dsimp only [c3]; rw [hc2eq]; dsimp only; rw [hc1eq]; dsimp only; rw [hnxt1, hc_mw_eq]; dsimp only; have := hwf.send_nxt_max; omega
                      send_max_lim := by dsimp only [c3]; rw [hc2eq, hc1eq, hc_mw_eq]; exact hwf.send_max_lim
                      send_span := by dsimp only [c3]; rw [hc2eq, hc1eq, hc_mw_eq]; dsimp only; have := hwf.send_span; omega
-                     send_win := by dsimp only [c3]; exact hwin2 (by rw [hc1eq, hc_mw_eq]; exact hwf.send_win)
+                     send_win := by dsimp only [c3]; exact hwin2
                      send_max_win := by dsimp only [c3]; rw [hc2eq, hc1eq, hc_mw_eq]; exact hmw_lt
                      send_shift := by dsimp only [c3]; rw [hc2eq, hc1eq, hc_mw_eq]; exact hwf.send_shift
                      recv_shift := by dsimp only [c3]; rw [hc2eq, hc1eq, hc_mw_eq]; exact hwf.recv_shift
@@ -3239,7 +3307,11 @@ theorem arrive_open_nofin_spec {B E : Type}
                     by dsimp only [c3]; rw [hc2eq, hcap1, hc_mw_eq], hwf3.sack_sync, hwf3.rtt_cfg, hwf3.rtt_b,
                     by dsimp only [c3]; rw [hc2eq, hc1eq, hc_mw_eq], by dsimp only [c3]; rw [hc2eq, hc1eq, hc_mw_eq],
                     fun h => by dsimp only [c3]; rw [hc2eq, hc1eq, hc_mw_eq]; exact h,
-                    Or.inr ⟨hwf3, by dsimp only [c3]; rw [hc2eq, hdef1, hc_mw_eq],
+                    Or.inr ⟨hwf3, by
+                        dsimp only [c3]
+                        rcases hc2case with h | ⟨-, hd, -⟩
+                        · rw [h, hdef1, hc_mw_eq]
+                        · rw [hd, hdef1, hc_mw_eq],
                       fun h => by dsimp only [c3]; rw [hc2eq, hc1eq, hc_mw_eq]; exact h,
                       hwake1.elim (fun h => Or.inl (by dsimp only [c3]; rw [hc2eq]; exact h))
                         (fun h => Or.inr (by dsimp only [c3]; rw [hc2eq, h, hc_mw_eq]))⟩⟩
@@ -3885,7 +3957,14 @@ private theorem tcp_take_fast_ack_post_spec {M Bf Rn Rw Ow : Type}
     (hcg1 : CongestionWf row0.congestion row0.cc.cubic → CongestionWf row1.congestion row1.cc.cubic)
     (hdef1 : (row1.cold_mask.val &&& conn.COLD_DEFERRED.val) = (row0.cold_mask.val &&& conn.COLD_DEFERRED.val))
     (hwake1 : row1.timers.wake.val = min row1.timers.retransmit.val (min row1.timers.ack.val (min row1.timers.time_wait.val (min row1.timers.persist.val row1.timers.idle.val))) ∨ row1.timers = row0.timers)
-    (hrow2eq : row2 = { row1 with send := { row1.send with window := row2.send.window, wl1 := row2.send.wl1, wl2 := row2.send.wl2 } })
+    (hrow2eq : row2 = { row1 with
+      send := { row1.send with window := row2.send.window, wl1 := row2.send.wl1, wl2 := row2.send.wl2 }
+      cold_mask := row2.cold_mask, probe_answered := row2.probe_answered,
+      outstanding_since := row2.outstanding_since, retrans := row2.retrans })
+    (hrow2case : row2 = { row1 with send := { row1.send with window := row2.send.window, wl1 := row2.send.wl1, wl2 := row2.send.wl2 } } ∨
+      (row2.send.window = 0#u64 ∧
+        (row2.cold_mask.val &&& conn.COLD_DEFERRED.val) = (row1.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+        ColdMaskSound row2))
     (hwin2_le : row2.send.window.val ≤ 1073741824)
     (hrow3eq : row3 = { row2 with ts_recent := row3.ts_recent, recv_cold := row3.recv_cold }) :
     OpenArrivePost (bufLaw laws) (runsLaw laws) row row3 ∧
@@ -3897,7 +3976,11 @@ private theorem tcp_take_fast_ack_post_spec {M Bf Rn Rw Ow : Type}
       wf_tx := by rw [hrow3eq, hrow2eq]; exact hwf_tx1
       wf_rx := by rw [hr3_rx]; exact hwf.wf_rx
       sack_inv := by unfold SackBoardInv; rw [hrow3eq, hrow2eq]; exact hinv1
-      sack_sync := by intro hz; rw [hrow3eq, hrow2eq] at hz ⊢; exact hsync1 hz
+      sack_sync := by
+        rcases hrow2case with h | ⟨-, -, hcm⟩
+        · intro hz; rw [hrow3eq, h] at hz ⊢; exact hsync1 hz
+        · have h2 := sackColdSync_of_coldMaskSound hcm
+          intro hz; rw [hrow3eq] at hz ⊢; exact h2 hz
       sack_cap := by rw [hrow3eq, hrow2eq, hcap1, hrow0_eq]; exact hwf.sack_cap
       early_cap := by rw [hr3_rx]; exact hwf.early_cap
       early_inv := by rw [hr3_rx]; exact hwf.early_inv
@@ -3924,7 +4007,10 @@ private theorem tcp_take_fast_ack_post_spec {M Bf Rn Rw Ow : Type}
     by rw [hrow3eq, hrow2eq, hcap1, hrow0_eq], hr3_wf.sack_sync, hr3_wf.rtt_cfg, hr3_wf.rtt_b,
     by rw [hrow3eq, hrow2eq, hrow1eq, hrow0_eq], by rw [hrow3eq, hrow2eq, hrow1eq, hrow0_eq],
     fun h => by rw [hrow3eq, hrow2eq, hrow1eq, hrow0_eq]; exact h,
-    Or.inr ⟨hr3_wf, by rw [hrow3eq, hrow2eq, hdef1, hrow0_eq],
+    Or.inr ⟨hr3_wf, by
+        rcases hrow2case with h | ⟨-, hd, -⟩
+        · rw [hrow3eq, h, hdef1, hrow0_eq]
+        · rw [hrow3eq]; dsimp only; rw [hd, hdef1, hrow0_eq],
       fun h => by rw [hrow3eq, hrow2eq, hrow1eq, hrow0_eq]; exact h,
       hwake1.elim (fun h => Or.inl (by rw [hrow3eq, hrow2eq]; exact h))
         (fun h => Or.inr (by rw [hrow3eq, hrow2eq, h, hrow0_eq]))⟩⟩,
@@ -4464,14 +4550,11 @@ theorem tcp_take_phase2_spec {M Bf Rn Rw Ow : Type}
                         (by rw [hrow0_eq]; exact Nat.le_of_lt hf2.1) (by rw [hrow0_eq]; exact hf2.2)
                         (by rw [hrow0_eq]; exact hwf.cong_wf.1)
                         (by rw [hrow0_eq]; exact hwf.rtt_cfg) (by rw [hrow0_eq]; exact hwf.rtt_b)
-                    obtain ⟨row2, hrow2, hrow2eq, hwin2_case⟩ := arrive_update_window_scaled_spec
+                    obtain ⟨row2, hrow2, hrow2eq, hwin2_le, hrow2case⟩ := take_window_open_spec
                       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
                       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-                      row1 row1.recv.next ack offered
-                    have hwin2_le : row2.send.window.val ≤ 1073741824 := by
-                      rcases hwin2_case with hw | hw
-                      · rw [hw]; omega
-                      · rw [hw, hrow1eq, hrow0_eq]; exact hwf.send_win
+                      row1 row1.recv.next row.send.una ack offered (Nat.le_of_lt hf2.1) (by omega)
+                      (by rw [hrow1eq, hrow0_eq]; exact hwf.send_win)
                     dsimp only [row0] at hrow1
                     rw [hrnow, bind_ok, hoff, bind_ok, hmw, bind_ok, hrow1, bind_ok, hrow2, bind_ok]
                     refine hbind_cont2 (P := fun x : conn.Stamps × Bool => x.1 = row2.agreed.stamps) ?_ ?_
@@ -4516,7 +4599,7 @@ theorem tcp_take_phase2_spec {M Bf Rn Rw Ow : Type}
                     obtain ⟨hpost3, hnow3, hrep3⟩ :=
                       tcp_take_fast_ack_post_spec mem laws s now row row0 row1 row2 row3 rnow mw ack hwf hrnowv hmw_lt
                         hf2.1 hf2.2 hrow0_eq hrow1eq hnxt1 hwf_tx1 (by rw [hst_tx1]) hinv1 hcap1 hsync1 hrtt1 hcg1 hdef1 hwake1
-                        hrow2eq hwin2_le rfl
+                        hrow2eq hrow2case hwin2_le rfl
                     obtain ⟨u3, hu3, -⟩ := conn_unsent_spec
                       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
                       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row3
