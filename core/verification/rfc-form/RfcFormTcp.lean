@@ -261,6 +261,8 @@ def nextStart (c : Conn Message) : Start :=
     if x.d.action = .toListen then (if c.start = .reopened then .resumed else .listen)
     else if x.d.action = .reopen then .reopened
     else .fresh
+  | some (.closed _ .toListenTimeout) =>
+    if c.start = .reopened then .resumed else .listen
   | _ => .fresh
 
 /-- `d` follows `c` (and `before`, the log before `c`): `c` ended, and `d`
@@ -406,7 +408,8 @@ def ReopenOkUntimed {Secret : Type} (cfgOf : Secret → LocalConfig)
   (∃ x y tail, old.getLast? = some (.received x) ∧ x.d.action = .reopen ∧
     opened = .received y :: tail ∧ y.t = x.t ∧ y.bytes = x.bytes ∧ y.arrival = x.arrival) ∧
   (∀ iss, (sndState aNew opened).iss = some iss → ReopenIsnOk aOld old iss) ∧
-  ((∃ z, opened.getLast? = some (.received z) ∧ z.d.action = .toListen) →
+  (((∃ z, opened.getLast? = some (.received z) ∧ z.d.action = .toListen) ∨
+    (∃ t, opened.getLast? = some (.closed t .toListenTimeout))) →
     ValidTraceUntimed cfgOf secret net tolPpm aOld (old.dropLast ++ rest) ∧
     ∀ last, opened.getLast? = some last → ∀ e ∈ rest, last.time ≤ e.time)
 
@@ -427,7 +430,8 @@ theorem reopenOk_of_untimed {Secret : Type} {cfgOf : Secret → LocalConfig}
     (hu : ReopenOkUntimed cfgOf secret net tolPpm aOld old aNew opened rest)
     (haOld : AckDeadlinesOk aOld old)
     (haNew : AckDeadlinesOk aNew opened)
-    (haRes : (∃ z, opened.getLast? = some (.received z) ∧ z.d.action = .toListen) →
+    (haRes : ((∃ z, opened.getLast? = some (.received z) ∧ z.d.action = .toListen) ∨
+      (∃ t, opened.getLast? = some (.closed t .toListenTimeout))) →
       AckDeadlinesOk aOld (old.dropLast ++ rest)) :
     ReopenOk cfgOf secret net tolPpm aOld old aNew opened rest := by
   obtain ⟨h1, h2, h3, h4, h5⟩ := hu

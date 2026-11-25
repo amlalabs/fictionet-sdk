@@ -568,12 +568,13 @@ theorem sole_send_rtt_rfc {S A : Std.Usize} (p : Pending S A) (route : Route)
 /-! ## `tick.Dns.udp_route` and `tick.Dns.expire` -/
 
 private theorem udp_source_loop_sound {L S A C Q P X : Std.Usize}
-    (self : Dns L S A C Q P X) (id port : Std.U16) (remote : Endpoint) :
+    (self : Dns L S A C Q P X) (id port : Std.U16) (remote : Endpoint) (wanted : Address) :
     ∀ (k : Nat) (src : Std.Usize), src.val + k = self.config.source_count.val →
       ∀ r, tick.Dns.udp_source_loop self.now self.connection_count self.opening_count
         self.client_credits self.draw self.server_idle self.output
         self.config self.lookups.rows self.lookups.order
-        self.lookups.count self.rtts self.connections self.opening id port remote src = ok (some r) →
+        self.lookups.count self.rtts self.connections self.opening id port remote wanted src =
+          ok (some r) →
       ∃ loc, r = .Udp loc remote ∧ loc.port = port ∧
         Dns.Endpoint.SameFamily epOf(loc) epOf(remote) ∧
         tick.Dns.fresh self r id = ok true := by
@@ -598,8 +599,14 @@ private theorem udp_source_loop_sound {L S A C Q P X : Std.Usize}
           List.getElem?_eq_getElem (by rw [self.config.sources.property]; exact hPv)]
       simp only [hidx, bind_ok] at hok
       set from_ := self.config.sources.val[src.val]'(by rw [self.config.sources.property]; exact hPv)
-      by_cases hw : from_.wide = remote.wide
-      · simp only [hw, ↓reduceIte] at hok
+      obtain ⟨bfit, hfit, hok⟩ := bind_eq_ok hok
+      cases bfit with
+      | true =>
+        have hw : from_.wide = remote.wide := by
+          unfold tick.fits at hfit
+          by_contra hne
+          simp [hne] at hfit
+        simp only [↓reduceIte] at hok
         obtain ⟨bf, hfr, hok⟩ := bind_eq_ok hok
         cases bf with
         | true =>
@@ -611,7 +618,8 @@ private theorem udp_source_loop_sound {L S A C Q P X : Std.Usize}
         | false =>
           simp only [Bool.false_eq_true, ↓reduceIte, hsrc1, bind_ok] at hok
           exact ih src1 (by simp at hsrc1v; omega) r hok
-      · simp only [hw, ↓reduceIte, hsrc1, bind_ok] at hok
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte, hsrc1, bind_ok] at hok
         exact ih src1 (by simp at hsrc1v; omega) r hok
     · simp only [hP, ↓reduceIte, hsrc1, bind_ok] at hok
       exact ih src1 (by simp at hsrc1v; omega) r hok
@@ -674,8 +682,12 @@ private theorem udp_route_loop_sound {L S A C Q P X : Std.Usize}
             ok (prow.request.servers.val[srv.val]'(by rw [prow.request.servers.property]; exact hltS)) := by
           simp [Array.index_usize, Slice.index_usize,
             List.getElem?_eq_getElem (by rw [prow.request.servers.property]; exact hltS)]
-        simp only [hidx, bind_ok, hrem_idx] at hsrc
-        obtain ⟨loc, hloc⟩ := udp_source_loop_sound self id port _ self.config.source_count.val 0#usize (by simp) route hsrc
+        have hwant_idx : Array.index_usize prow.request.sources srv =
+            ok (prow.request.sources.val[srv.val]'(by rw [prow.request.sources.property]; exact hltS)) := by
+          simp [Array.index_usize, Slice.index_usize,
+            List.getElem?_eq_getElem (by rw [prow.request.sources.property]; exact hltS)]
+        simp only [hidx, bind_ok, hrem_idx, hwant_idx] at hsrc
+        obtain ⟨loc, hloc⟩ := udp_source_loop_sound self id port _ _ self.config.source_count.val 0#usize (by simp) route hsrc
         exact ⟨loc, _, hloc⟩
 
 /-- RFC 5452 9.2, RFC 791 3.1, RFC 8200 3: when `tick::Dns::udp_route` selects

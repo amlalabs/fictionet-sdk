@@ -7,7 +7,7 @@ public import FictionetEngineDhcp.Groups.server_Link
 public import FictionetEngineDhcp.Groups.server_LeaseState
 public import FictionetEngineDhcp.Groups.server_budget_REPLY_BYTES_MAX
 public import FictionetEngineDhcp.Groups.server_acknowledge_Server_extendable
-public import FictionetEngineDhcp.Groups.server_table_mark_declined
+public import FictionetEngineDhcp.Groups.server_table_outside_rows_loop
 public import FictionetEngineDhcp.Groups.server_notice_Server_release
 public import FictionetEngineDhcp.Groups.server_receive_parameters_only
 public import FictionetEngineDhcp.Groups.server_table_replaced
@@ -29,48 +29,76 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::server::{fictionet_engine_dhcp::server::Server<'c, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined>}::receive]:
+/-- [fictionet_engine_dhcp::server::{fictionet_engine_dhcp::server::Server<'c, M, Clause0_Bindings, Clause0_Offers, Clause0_Declined, Clause0_Joined>}::receive]:
     Source: 'engines/dhcp/src/server.rs'
     Visibility: public -/
 def server.Server.receive
   {M : Type _} {Clause0_Bindings : Type _} {Clause0_Offers : Type _}
-  {Clause0_Declined : Type _} (MemoryInst : server.Memory M Clause0_Bindings
-  Clause0_Offers Clause0_Declined)
-  (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined)
-  (payload : Slice Std.U8) (interface : Std.U32) (out : Slice Std.U8) :
+  {Clause0_Declined : Type _} {Clause0_Joined : Type _} (MemoryInst :
+  server.Memory M Clause0_Bindings Clause0_Offers Clause0_Declined
+  Clause0_Joined)
+  (self : server.Server M Clause0_Bindings Clause0_Offers Clause0_Declined
+  Clause0_Joined) (payload : Slice Std.U8) (interface : Std.U32)
+  (out : Slice Std.U8) :
   Result (server.Outcome × (server.Server M Clause0_Bindings Clause0_Offers
-    Clause0_Declined) × (Slice Std.U8))
+    Clause0_Declined Clause0_Joined) × (Slice Std.U8))
   := do
   let i := Slice.len out
   if i < server.budget.REPLY_BYTES_MAX
   then ok (server.Outcome.Refused, self, out)
   else
-    let o ←
-      server.request.Request.read payload self.config.client_id_bytes_max
+    let (s, as_mut_back) ←
+      MemoryInst.coreconvertAsMutSelf_JoinedSliceU8Inst.as_mut
+        self.arenas.joined
+    let (o, s1) ← server.request.Request.read payload s
     match o with
-    | none => ok (server.Outcome.Refused, self, out)
+    | none =>
+      let t := as_mut_back s1
+      ok (server.Outcome.Refused,
+        { self with arenas := { self.arenas with joined := t } }, out)
     | some r =>
       match r.kind with
       | fictionet_proto_dhcp.dhcp.MessageType.Discover =>
-        server.receive.Server.discover MemoryInst self r interface out
+        let t := as_mut_back s1
+        server.receive.Server.discover MemoryInst
+          { self with arenas := { self.arenas with joined := t } } r interface
+          out
       | fictionet_proto_dhcp.dhcp.MessageType.Offer =>
-        ok (server.Outcome.Silent, self, out)
+        let t := as_mut_back s1
+        ok (server.Outcome.Silent,
+          { self with arenas := { self.arenas with joined := t } }, out)
       | fictionet_proto_dhcp.dhcp.MessageType.Request =>
-        server.acknowledge.Server.request MemoryInst self r interface out
+        let t := as_mut_back s1
+        server.acknowledge.Server.request MemoryInst
+          { self with arenas := { self.arenas with joined := t } } r interface
+          out
       | fictionet_proto_dhcp.dhcp.MessageType.Decline =>
+        let t := as_mut_back s1
         let (o1, self1) ←
-          server.notice.Server.decline MemoryInst self r interface
+          server.notice.Server.decline MemoryInst
+            { self with arenas := { self.arenas with joined := t } } r
+            interface
         ok (o1, self1, out)
       | fictionet_proto_dhcp.dhcp.MessageType.Ack =>
-        ok (server.Outcome.Silent, self, out)
+        let t := as_mut_back s1
+        ok (server.Outcome.Silent,
+          { self with arenas := { self.arenas with joined := t } }, out)
       | fictionet_proto_dhcp.dhcp.MessageType.Nak =>
-        ok (server.Outcome.Silent, self, out)
+        let t := as_mut_back s1
+        ok (server.Outcome.Silent,
+          { self with arenas := { self.arenas with joined := t } }, out)
       | fictionet_proto_dhcp.dhcp.MessageType.Release =>
+        let t := as_mut_back s1
         let (o1, self1) ←
-          server.notice.Server.release MemoryInst self r interface
+          server.notice.Server.release MemoryInst
+            { self with arenas := { self.arenas with joined := t } } r
+            interface
         ok (o1, self1, out)
       | fictionet_proto_dhcp.dhcp.MessageType.Inform =>
-        let (o1, out1) ← server.notice.Server.inform MemoryInst self r out
-        ok (o1, self, out1)
+        let t := as_mut_back s1
+        let (o1, out1) ←
+          server.notice.Server.inform MemoryInst
+            { self with arenas := { self.arenas with joined := t } } r out
+        ok (o1, { self with arenas := { self.arenas with joined := t } }, out1)
 
 end fictionet_engine_dhcp

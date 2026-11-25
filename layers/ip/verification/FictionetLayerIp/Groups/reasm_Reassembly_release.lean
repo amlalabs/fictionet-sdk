@@ -11,6 +11,7 @@ public import FictionetLayerIp.Groups.reasm_Reassembly_base
 public import FictionetLayerIp.Groups.reasm_Reassembly_slot
 public import FictionetLayerIp.Groups.reasm_Reassembly_recount_loop
 public import FictionetLayerIp.Groups.v6_refused
+public import FictionetLayerIp.Groups.v6_message_of
 public import FictionetLayerIp.Groups.v4_taken
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -72,20 +73,32 @@ def Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release
   let h ←
     if self.reasm.holding < self.reasm.count
     then
+      do
+      let slot ←
+        reasm.Reassembly.slot memoryMemoryInst self.reasm self.reasm.holding
+      let unit ←
+        reasm.Reassembly.unit memoryMemoryInst self.reasm self.reasm.holding
       match refused with
-      | none => ok self.host
+      | none =>
+        let b ←
+          match slot.key.version with
+          | reasm.Version.V4 => ok false
+          | reasm.Version.V6 => ok true
+        if b
+        then v6.released memoryMemoryInst self.host unit
+        else ok self.host
       | some o =>
         match o with
-        | none => ok self.host
+        | none =>
+          let b ←
+            match slot.key.version with
+            | reasm.Version.V4 => ok false
+            | reasm.Version.V6 => ok true
+          if b
+          then v6.released memoryMemoryInst self.host unit
+          else ok self.host
         | some which =>
-          do
           let (now1, h1) ← Host.tick memoryMemoryInst self.host now
-          let slot ←
-            reasm.Reassembly.slot memoryMemoryInst self.reasm
-              self.reasm.holding
-          let unit ←
-            reasm.Reassembly.unit memoryMemoryInst self.reasm
-              self.reasm.holding
           match slot.key.version with
           | reasm.Version.V4 =>
             v4.refused memoryMemoryInst h1 now1 slot.cast unit which

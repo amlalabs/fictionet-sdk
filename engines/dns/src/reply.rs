@@ -9,7 +9,7 @@
 use crate::message::{Message, Octets};
 use crate::slots::Slots;
 use crate::table::{self, Test};
-use crate::{Attempt, Dns, EdnsMode, Pending, Route};
+use crate::{Attempt, Dns, EdnsMode, Failure, Pending, Route};
 
 /// The UDP payload size a transmission offered: its OPT's size, a size
 /// below 512 counting as 512, or 512 without OPT (`Opt.payloadSize`).
@@ -137,15 +137,17 @@ pub enum HeaderAction {
     Answer,
 }
 
-/// A truncated reply (RFC 2181 section 9): over UDP the lookup moves to
-/// TCP, whatever size it offered, since the responder may use a smaller
-/// UDP limit of its own (RFC 6891 sections 6.2.3 to 6.2.5); over TCP
-/// nothing larger is left.
-fn truncation<const S: usize, const A: usize>(p: &Pending<S, A>) -> HeaderAction {
-    if p.tcp {
-        return HeaderAction::Truncated;
+/// A truncated reply (RFC 2181 section 9), by the channel it came on
+/// (`route`): one that came over UDP moves the lookup to TCP, whatever
+/// size it offered, since the responder may use a smaller UDP limit of its
+/// own (RFC 6891 sections 6.2.3 to 6.2.5); over TCP nothing larger is
+/// left.
+fn truncation(route: &Route) -> HeaderAction {
+    let here = *route;
+    match here {
+        Route::Tcp { .. } => HeaderAction::Truncated,
+        Route::Udp { .. } => HeaderAction::Tcp,
     }
-    HeaderAction::Tcp
 }
 
 /// An EDNS query answered without OPT, with FORMERR or NOTIMP or for a
@@ -165,17 +167,15 @@ fn edns_refused<B: Octets, const R: usize, const S: usize, const A: usize>(
     (rcode == 1) | (rcode == 4) | matches!(mode, EdnsMode::Required)
 }
 
-/// `classify` up to the answer section: what the reply's header decides
-/// for lookup `p`.
-// The reply step (`Input::Message`, brief step 4) is its caller; until it
-// lands only the tests call it.
-#[allow(dead_code)]
+/// `classify` up to the answer section: what the header of the reply
+/// `msg`, which came on `route`, decides for lookup `p`.
 pub(crate) fn classify_header<B: Octets, const R: usize, const S: usize, const A: usize>(
     p: &Pending<S, A>,
+    route: &Route,
     msg: &Message<B, R>,
 ) -> HeaderAction {
     if msg.truncated() {
-        return truncation(p);
+        return truncation(route);
     }
     let rcode = msg.full_rcode();
     if rcode == 16 {
@@ -228,4 +228,153 @@ fn first_answered<B: Octets, const R: usize, const S: usize, const A: usize, con
         at += 1;
     }
     count
+}
+
+/// What a matched reply did to its lookup (`Dns::take_reply`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Taken {
+    /// NOERROR or NXDOMAIN: the reply's answer section decides the lookup,
+    /// which the caller then ends.
+    Answer,
+    /// The lookup asks again: over TCP after a truncated UDP reply, without
+    /// OPT after the extension failed, or at another server after a server
+    /// fault.
+    Again,
+    /// The lookup ended without data; its result is queued.
+    Ended,
+}
+
+/// The index among `p`'s servers of the server at `remote`, or the server
+/// count when it is none of them.
+fn server_at<const S: usize, const A: usize>(p: &Pending<S, A>, remote: &crate::Endpoint) -> usize {
+    let count = crate::lookup::server_count(&p.request);
+    let mut found = count;
+    let mut server = 0;
+    while server < count {
+        if (server < S) & (found == count) {
+            if p.request.servers[server].same(remote) {
+                found = server;
+            }
+        }
+        server += 1;
+    }
+    found
+}
+
+/// The remote end of connection `key` among the first `count` of
+/// `connections`, if one is live.
+fn connection_remote<const C: usize>(
+    connections: &[crate::Connection; C],
+    count: usize,
+    key: u64,
+) -> Option<crate::Endpoint> {
+    let mut found = None;
+    let mut at = 0;
+    while at < count {
+        if at < C {
+            if connections[at].key == key {
+                found = Some(connections[at].remote);
+            }
+        }
+        at += 1;
+    }
+    found
+}
+
+impl<
+    const L: usize,
+    const S: usize,
+    const A: usize,
+    const C: usize,
+    const Q: usize,
+    const P: usize,
+    const X: usize,
+> Dns<L, S, A, C, Q, P, X>
+{
+    /// The server a reply on `route` came from: the remote end of the UDP
+    /// route, or of the connection a TCP route names.
+    fn route_server(&self, slot: usize, route: &Route) -> usize {
+        let here = *route;
+        let p = &self.lookups.rows[slot];
+        match here {
+            Route::Udp { remote, .. } => server_at(p, &remote),
+            Route::Tcp { key } => {
+                match connection_remote(&self.connections, self.connection_count, key) {
+                    Some(remote) => server_at(p, &remote),
+                    None => crate::lookup::server_count(&p.request),
+                }
+            }
+        }
+    }
+
+    /// The reply step: the reply `msg` on `route`, which `reply_lookup`
+    /// matched to the lookup at list position `at`. Its header decides
+    /// (`classify_header`): a truncated reply moves the lookup to TCP at
+    /// the server that truncated (`retryTcp`, RFC 2181 section 9, RFC 7766
+    /// section 5), or ends it when it came over TCP; a failed extension
+    /// makes the lookup ask again without OPT where it may (`retryClassic`,
+    /// RFC 6891 section 6.2.2) and ends it where it may not; a server fault
+    /// removes that server and takes the answered transmission
+    /// (`serverFault`, RFC 1035 section 7.2); NOERROR and NXDOMAIN give the
+    /// answer section to the caller, after the RTT cache takes the sample
+    /// (`recordRtt`, RFC 1035 section 7.2).
+    pub fn take_reply<B: Octets, const R: usize>(
+        &mut self,
+        at: usize,
+        route: &Route,
+        msg: &Message<B, R>,
+    ) -> Taken {
+        if at >= self.lookups.count {
+            return Taken::Ended;
+        }
+        let slot = self.lookups.slot(at);
+        if slot >= L {
+            return Taken::Ended;
+        }
+        let server = self.route_server(slot, route);
+        match classify_header(&self.lookups.rows[slot], route, msg) {
+            HeaderAction::Truncated => {
+                self.finish(at, Failure::Truncated);
+                Taken::Ended
+            }
+            HeaderAction::Tcp => self.again_over_tcp(at, slot, server),
+            HeaderAction::EdnsFailure => self.again_classic(at, slot),
+            HeaderAction::ServerFault => {
+                let before = self.lookups.count;
+                self.server_fault(at, slot, server, *route, msg.id());
+                if self.lookups.count == before {
+                    Taken::Again
+                } else {
+                    Taken::Ended
+                }
+            }
+            HeaderAction::Answer => {
+                self.record_rtt(slot, route);
+                Taken::Answer
+            }
+        }
+    }
+
+    /// After a truncated UDP reply from server `server`: `retryTcp` there.
+    fn again_over_tcp(&mut self, at: usize, slot: usize, server: usize) -> Taken {
+        if server >= crate::lookup::server_count(&self.lookups.rows[slot].request) {
+            self.finish(at, Failure::Truncated);
+            return Taken::Ended;
+        }
+        self.retry_tcp(slot, server);
+        Taken::Again
+    }
+
+    /// After a failed extension: `retryClassic` when the lookup may go on
+    /// without EDNS, otherwise the lookup ends (`EdnsUnavailable`).
+    fn again_classic(&mut self, at: usize, slot: usize) -> Taken {
+        let mode = self.lookups.rows[slot].request.edns;
+        let on = self.lookups.rows[slot].edns;
+        if on & matches!(mode, EdnsMode::Optional) {
+            self.retry_classic(slot);
+            return Taken::Again;
+        }
+        self.finish(at, Failure::EdnsUnavailable);
+        Taken::Ended
+    }
 }

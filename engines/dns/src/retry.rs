@@ -7,8 +7,8 @@
 //! (`consumeAttempt`), which takes no work.
 //!
 //! Lookups are named by list position `at` and by their slot `slot`
-//! (`self.lookups.slot(at)`). The reply step (`Input::Message`, brief step
-//! 4) is the caller; until it lands only the tests call these.
+//! (`self.lookups.slot(at)`). The reply step (`Dns::take_reply`) is the
+//! caller.
 
 use crate::table;
 use crate::{Dns, Failure, Route, lookup};
@@ -45,7 +45,6 @@ impl<
 
     /// `retryClassic`: the lookup in slot `slot` asks again without OPT,
     /// in a new round, now.
-    #[allow(dead_code)]
     pub(crate) fn retry_classic(&mut self, slot: usize) {
         self.restart(slot);
         let row = &mut self.lookups.rows[slot];
@@ -57,7 +56,6 @@ impl<
 
     /// `retryTcp`: the lookup in slot `slot` asks again over TCP, now, at
     /// its server `server` (the one that truncated).
-    #[allow(dead_code)]
     pub(crate) fn retry_tcp(&mut self, slot: usize, server: usize) {
         self.restart(slot);
         let row = &mut self.lookups.rows[slot];
@@ -71,7 +69,6 @@ impl<
     /// fails (`noServers`); otherwise the server is removed, leaves the
     /// round (which starts again when every other live server was tried),
     /// and the lookup is due now (the spec's `immediate` choice).
-    #[allow(dead_code)]
     pub(crate) fn remove_server(&mut self, at: usize, slot: usize, server: usize) {
         if !lookup::others_live(&self.lookups.rows[slot], server) {
             self.finish(at, Failure::NoServers);
@@ -96,7 +93,6 @@ impl<
     /// live server), the lookup is gone with its queued queries and there
     /// is nothing left to consume; the slot is then free, so it is not
     /// touched.
-    #[allow(dead_code)]
     pub(crate) fn server_fault(
         &mut self,
         at: usize,
@@ -116,7 +112,6 @@ impl<
     /// ID `id`, leaves the lookup in slot `slot`, the others keep their
     /// order. Its query stays queued if the reply came before the drain: it
     /// holds its own question, and the spec keeps it too.
-    #[allow(dead_code)]
     pub(crate) fn consume_attempt(&mut self, slot: usize, route: Route, id: u16) {
         let row = &mut self.lookups.rows[slot];
         let key = table::Transmission { route, id };

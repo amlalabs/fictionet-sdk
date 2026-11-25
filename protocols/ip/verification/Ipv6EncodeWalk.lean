@@ -1,5 +1,6 @@
 import Ipv6EncodeDefs
-import IpIpsec
+import IpMachines
+import IpPaths
 
 /-! # The walk over the header chain `ipv6::encode` writes
 
