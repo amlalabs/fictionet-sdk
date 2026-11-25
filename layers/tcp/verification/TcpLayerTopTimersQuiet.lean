@@ -2117,130 +2117,6 @@ private theorem tick_quiet_timers {B E : Type}
         simp only [Nat.lt_min] at hwg
         exact ⟨hwg.1, hwg.2.1, hwg.2.2.1, hwg.2.2.2.2, Or.inl hwg.2.2.2.1⟩
 
-/-- When `row` is in an open state (`Established`..`LastAck`) and `unsent > 0`,
-`output.Conn.plan` NEVER returns `Planned.Nothing` (it returns `Segment` or `Held`). -/
-private theorem plan_ne_nothing_of_unsent_pos {B E : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row : conn.Conn B E) (u : U64)
-    (hst : row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 ∨
-      row.state = .CloseWait ∨ row.state = .Closing ∨ row.state = .LastAck)
-    (hu : conn.Conn.unsent iR iM eR eM row = ok u) (hu_pos : 0 < u.val)
-    (hplan : output.Conn.plan iR iM eR eM row = ok output.Planned.Nothing) :
-    False := by
-  have hu_ne : u ≠ 0#u64 := by intro h0; rw [h0] at hu_pos; exact Nat.lt_irrefl 0 hu_pos
-  have hu_gt : u > 0#u64 := hu_pos
-  have hnew_ne : ∀ (c1 : conn.Conn B E),
-      conn.Conn.unsent iR iM eR eM c1 = ok u →
-      output.Conn.plan_new iR iM eR eM c1 = ok output.Planned.Nothing → False := by
-    intro c1 hu1 h
-    unfold output.Conn.plan_new at h
-    rw [hu1, bind_ok] at h
-    simp only [hu_ne, ↓reduceIte, lift, bind_ok] at h
-    split at h
-    · unfold output.Conn.plan_new_cold at h
-      split at h
-      · unfold output.Conn.plan_ecn_hold at h
-        obtain ⟨m, _, h⟩ := bind_ok_inv h
-        obtain ⟨ts_room, _, h⟩ := bind_ok_inv h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        split at h
-        · obtain ⟨_, _, h⟩ := bind_ok_inv h
-          obtain ⟨_, _, h⟩ := bind_ok_inv h
-          obtain ⟨_, _, h⟩ := bind_ok_inv h
-          split at h
-          · obtain ⟨_, _, h⟩ := bind_ok_inv h; simp only [lift, bind_ok] at h
-            split at h <;> cases ok_inj h
-          · obtain ⟨_, _, h⟩ := bind_ok_inv h
-            split at h
-            · simp only [lift, bind_ok] at h; cases ok_inj h
-            · obtain ⟨_, _, h⟩ := bind_ok_inv h
-              split at h
-              · obtain ⟨_, _, h⟩ := bind_ok_inv h; obtain ⟨_, _, h⟩ := bind_ok_inv h
-                simp only [lift, bind_ok] at h; split at h <;> cases ok_inj h
-              · obtain ⟨_, _, h⟩ := bind_ok_inv h
-                split at h
-                · obtain ⟨_, _, h⟩ := bind_ok_inv h; cases ok_inj h
-                · obtain ⟨o, _, h⟩ := bind_ok_inv h
-                  cases o with | some _ => cases ok_inj h | none => simp only [hu_gt, ↓reduceIte] at h; cases ok_inj h
-        · obtain ⟨_, _, h⟩ := bind_ok_inv h
-          split at h
-          · simp only [lift, bind_ok] at h; cases ok_inj h
-          · obtain ⟨_, _, h⟩ := bind_ok_inv h
-            split at h
-            · obtain ⟨_, _, h⟩ := bind_ok_inv h; obtain ⟨_, _, h⟩ := bind_ok_inv h
-              simp only [lift, bind_ok] at h; split at h <;> cases ok_inj h
-            · obtain ⟨_, _, h⟩ := bind_ok_inv h
-              split at h
-              · obtain ⟨_, _, h⟩ := bind_ok_inv h; cases ok_inj h
-              · obtain ⟨o, _, h⟩ := bind_ok_inv h
-                cases o with | some _ => cases ok_inj h | none => simp only [hu_gt, ↓reduceIte] at h; cases ok_inj h
-      · obtain ⟨m, _, h⟩ := bind_ok_inv h
-        obtain ⟨ts_room, _, h⟩ := bind_ok_inv h
-        obtain ⟨⟨r, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-        split at h
-        · obtain ⟨_, _, h⟩ := bind_ok_inv h
-          split at h
-          · obtain ⟨_, _, h⟩ := bind_ok_inv h; obtain ⟨_, _, h⟩ := bind_ok_inv h
-            simp only [lift, bind_ok] at h; split at h <;> cases ok_inj h
-          · obtain ⟨_, _, h⟩ := bind_ok_inv h
-            split at h
-            · obtain ⟨_, _, h⟩ := bind_ok_inv h; cases ok_inj h
-            · obtain ⟨o, _, h⟩ := bind_ok_inv h
-              cases o with | some _ => cases ok_inj h | none => simp only [hu_gt, ↓reduceIte] at h; cases ok_inj h
-        · obtain ⟨⟨s, r1, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-          obtain ⟨_, _, h⟩ := bind_ok_inv h
-          split at h
-          · obtain ⟨_, _, h⟩ := bind_ok_inv h
-            split at h <;> (try simp only [lift, bind_ok] at h) <;> cases ok_inj h
-          · obtain ⟨_, _, h⟩ := bind_ok_inv h
-            split at h
-            · obtain ⟨_, _, h⟩ := bind_ok_inv h; obtain ⟨_, _, h⟩ := bind_ok_inv h
-              simp only [lift, bind_ok] at h; split at h <;> cases ok_inj h
-            · obtain ⟨_, _, h⟩ := bind_ok_inv h
-              split at h
-              · obtain ⟨_, _, h⟩ := bind_ok_inv h; cases ok_inj h
-              · obtain ⟨o, _, h⟩ := bind_ok_inv h
-                cases o with | some _ => cases ok_inj h | none => simp only [hu_gt, ↓reduceIte] at h; cases ok_inj h
-    · obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-      obtain ⟨_, _, h⟩ := bind_ok_inv h
-      split at h
-      · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        split at h <;> cases ok_inj h
-      · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        split at h
-        · obtain ⟨_, _, h⟩ := bind_ok_inv h
-          split at h <;> cases ok_inj h
-        · obtain ⟨_, _, h⟩ := bind_ok_inv h
-          split at h
-          · obtain ⟨_, _, h⟩ := bind_ok_inv h; cases ok_inj h
-          · obtain ⟨o, _, h⟩ := bind_ok_inv h
-            cases o with
-            | some _ => cases ok_inj h
-            | none => simp only [hu_gt, ↓reduceIte] at h; cases ok_inj h
-  have hopen : output.Conn.plan_open iR iM eR eM row = ok output.Planned.Nothing := by
-    unfold output.Conn.plan at hplan
-    rcases hst with h | h | h | h | h | h <;> rw [h] at hplan <;> exact hplan
-  unfold output.Conn.plan_open at hopen
-  split at hopen
-  · rename_i hni
-    simp only [lift, bind_ok] at hopen
-    obtain ⟨o, ho, hopen⟩ := bind_ok_inv hopen
-    unfold output.Conn.plan_syn at ho
-    split at ho
-    · obtain rfl := ok_inj ho; unfold output.segment_or_nothing at hopen; cases ok_inj hopen
-    · rename_i hne; exact absurd hni hne
-  · obtain ⟨⟨r, _⟩, _, hopen⟩ := bind_ok_inv hopen; simp only [uncurry_apply_pair] at hopen
-    split at hopen
-    · exact hnew_ne { row with resend := r } hu hopen
-    · unfold output.Conn.plan_owed at hopen
-      obtain ⟨o, _, hopen⟩ := bind_ok_inv hopen
-      cases o with
-      | none => exact hnew_ne { row with resend := r } hu hopen
-      | some _ =>
-        obtain ⟨_, _, hopen⟩ := bind_ok_inv hopen
-        split at hopen <;> cases ok_inj hopen
-
 /-! ## 3. `offer_none_quiet` and `choose_len_none_quiet` -/
 
 section QuietHost
@@ -2656,7 +2532,7 @@ private theorem offerTail_none_quiet
               (by rcases hopen_st with h | h | h | h | h | h <;> rw [h] <;> intro hc <;> cases hc)
               (by rcases hopen_st with h | h | h | h | h | h <;> rw [h] <;> intro hc <;> cases hc)
             rw [hrp_eq] at hp
-            exact plan_ne_nothing_of_unsent_pos
+            exact TcpLayerTopTimersPlan.plan_ne_nothing_of_unsent_pos
               mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
               mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
               row1 u hopen_st hu hu_pos hp
