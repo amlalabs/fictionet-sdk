@@ -280,6 +280,13 @@ def restoredRow {Bf Rn : Type} (row : conn.Conn Bf Rn) (tws : conn.TimeWaitSaved
     recv_cold := { row.recv_cold with ts_recent_at := sv.ts_recent_at },
     cc := { row.cc with algorithm := sv.algorithm } }
 
+theorem if_getLast_iff {α β : Type} (b : Bool) (v : β) (L : List α) (f : α → β)
+    (h : (if b then some v else none) = L.getLast?.map f) :
+    (b = true ↔ L.isEmpty = false) ∧ (∀ r, L.getLast? = some r → v = f r) := by
+  cases b <;> cases hL : L.getLast? <;> simp_all [List.getLast?_eq_none_iff]
+  · intro hnil; rw [hnil] at hL; simp at hL
+  · intro hnil; rw [hnil] at hL; simp at hL
+
 /-- A log in `Phase.synchronized` has the peer's SYN. -/
 theorem peerSyn_isSome_of_synchronized (a : Agreed) (p : List Event)
     (h : phase a p = .synchronized) : (peerSyn p).isSome = true := by
@@ -340,8 +347,10 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     rw [List.append_nil]
   have hJ : proj (entries prev.log.dropLast) = prev.proto.dropLast :=
     proj_entries_dropLast_rx prev.log y my hlast
+  have hA : (resumedNext prev inc).agreed = prev.agreed := rfl
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   obtain ⟨at', hfin, hfinseq, hat_lt⟩ := s15
+  obtain ⟨hiff38, hval38⟩ := if_getLast_iff _ _ _ _ s38
   set R := restoredRow row tws mask w with hR
   have hRst : R.state = .TimeWait := rfl
   refine
@@ -350,7 +359,7 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       not_awaiting_rst := by rw [hP]; exact s4
       not_pending_abort := by rw [hP]; exact s5
       no_abort_call := by rw [hE]; exact s6
-      no_owed_rst := by rw [hP]; intro o ho; show False; rw [howed] at ho; cases ho
+      no_owed_rst := by rw [hP, hA, howed]; intro o ho; cases ho
       no_pending_obl := by rw [hE]; exact s8
       sent_le_now := by rw [hP]; exact hsent
       pair_eq := fun _ => hm.pair_eq hft
@@ -387,7 +396,7 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       cong_sync := fun _ _ => ?_
       ecn_sync := fun _ => ?_
       last_send_sync := fun _ => by rw [hP, hE]; exact hlastsend
-      owed_sync := fun _ => by rw [hP, howed]; intro r hr; cases hr
+      owed_sync := fun _ => by rw [hP, hA, howed]; intro r hr; cases hr
       receive_mss_ok := hmss
       syn_ack_peer_sync := fun _ h => by rcases h with h | h <;> cases h
       ecn_setup_syn_ack := fun _ _ h => absurd (congrArg UScalar.val h) (Nat.ne_of_gt s18)
@@ -410,9 +419,13 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     show listening (entries (resumedNext prev inc).log) = false
     rw [hE]
     have hps := peerSyn_isSome_of_synchronized _ _ hphase
+    have hps' : peerSyn prev.proto.dropLast ≠ none := by
+      intro h; rw [h] at hps; cases hps
     unfold listening
     rw [hJ]
-    simp [hps]
+    simp only [Bool.and_eq_false_imp, Bool.and_eq_true, beq_iff_eq, Bool.not_eq_eq_eq_not,
+      Bool.not_true, Option.isNone_iff_eq_none, List.isEmpty_iff, and_imp]
+    intro _ _ h; exact absurd h hps'
   · -- fin_sent_iff
     rw [hP]
     refine ⟨fun at'' h => ?_, fun h => ?_⟩
@@ -423,45 +436,29 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
   · -- snd_sync
     rw [hP]
     refine ⟨s22, s23, s24, ?_, s25, fun h => absurd rfl h⟩
-    rw [hsynAcked]; exact (decide_eq_true s18).symm
+    rw [hA, hsynAcked]; exact (decide_eq_true s18).symm
   · -- rcv_sync
     rw [hP]
     obtain ⟨rs, hrs, hnext, hfd, hq, hpf, hw1, hw2⟩ := s37
-    refine ⟨rs, hrs, hnext, hfd, fun h => by cases h, hpf, hw1, hw2, ?_⟩
+    refine ⟨rs, hrs, hnext, hfd, (fun h => by cases h), hpf, hw1, hw2, ?_⟩
     rw [hq]; intro z hz; cases hz
   · -- cong_sync
     rw [hP, hE]
     refine ⟨s49, s51, s52, s53, s54, s55, s56, s57, s58, ?_, ?_, ?_, ?_⟩
-    · show row.reopen.saved.has_rx_ack_window = true ↔ _
-      cases hh : row.reopen.saved.has_rx_ack_window
-      · rw [hh] at s38; simp only [Bool.false_eq_true, ↓reduceIte] at s38
-        constructor
-        · intro h; cases h
-        · intro hne
-          exfalso
-          cases hgl : ((rxs prev.proto.dropLast).filter
-              (fun r => r.d.action == .process && r.seg.header.flags.ack)).getLast? with
-          | none => rw [List.getLast?_eq_none_iff] at hgl; rw [hgl] at hne; simp at hne
-          | some r => rw [hgl] at s38; simp at s38
-      · rw [hh] at s38; simp only [↓reduceIte] at s38
-        constructor
-        · intro _ hemp
-          rw [List.isEmpty_iff] at hemp
-          rw [hemp] at s38; simp at s38
-        · intro _; rfl
+    · exact hiff38
     · intro r hr
       show row.reopen.saved.last_rx_ack_window.val = r.seg.header.window.toNat
-      rw [hr] at s38
-      cases hh : row.reopen.saved.has_rx_ack_window
-      · rw [hh] at s38; simp at s38
-      · rw [hh] at s38
-        simp only [↓reduceIte, Option.map_some, Option.some.injEq] at s38
-        rw [← s38, UInt16.toNat_ofNat]
-        exact Nat.mod_eq_of_lt row.reopen.saved.last_rx_ack_window.hBounds
-    · rcases s59 with ⟨h0, h1⟩ | ⟨w0, h1, h2⟩
+      rw [← hval38 r hr]
+      have hlt : row.reopen.saved.last_rx_ack_window.val < 2 ^ 16 :=
+        row.reopen.saved.last_rx_ack_window.hBounds
+      simp [UInt16.toNat_ofNat, Nat.mod_eq_of_lt hlt]
+    · rw [hA]
+      rcases s59 with ⟨h0, h1⟩ | ⟨w0, h1, h2⟩
       · rw [h1]; exact h0
       · rw [h1]; exact h2
-    · intro _ i s n _ _ _ y hy1 hy2
+    · intro _
+      dsimp only
+      intro i s n _ _ _ y hy1 hy2
       exact absurd (Nat.lt_of_le_of_lt hy1 hy2) (Nat.lt_irrefl _)
   · -- ecn_sync
     rw [hP, hE]
@@ -485,8 +482,8 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       omega
     have h2 : R.send.buffer.len.val = 0 := rfl
     have h3 : R.send.max.val = row.reopen.saved.send_max.val := rfl
-    rw [h1, h2, h3, s36]
-    omega
+    rw [hA, h1, h2, h3, s36, Nat.max_self]
+    simp
   · -- send_buf_bytes
     rw [hE]
     have h1 : textStart R = row.reopen.saved.send_max.val := by
@@ -503,7 +500,7 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
   · -- recv_buf_bytes
     rw [hE, hP]
     have h2 : R.recv.buffer.len.val = 0 := rfl
-    refine ⟨by rw [h2, s34]; rfl, ?_, fun _ h => by cases h, fun k hk => absurd hk (by rw [h2]; omega)⟩
+    refine ⟨by rw [h2, s34]; rfl, ?_, (fun _ h => by cases h), fun k hk => absurd hk (by rw [h2]; omega)⟩
     show row.reopen.saved.recv_next.val - 1 = row.reopen.saved.recv_irs.val + 1 + _
     exact s33
 
