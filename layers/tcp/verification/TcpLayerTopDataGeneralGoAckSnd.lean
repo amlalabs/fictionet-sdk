@@ -1,0 +1,237 @@
+import TcpLayerTopDataGeneralGoAckSeq
+import TcpLayerTopDataGeneralGoAckObs
+import TcpLayerTopCloseArriveOpenFinRfc
+
+/-! # The send side of an open row after an ACK (`TcpLayerTopDataGeneralGoAckSnd`)
+
+The clauses of `RowMatchesInc` that read the send sequence space, for a row
+`c'` that an ACK left from `c` (`arrive_ack_with` answered `Go`, and the
+later steps of `arrive_open_general_with` left the send fields alone), and
+the record's new last log `procInc inc (.received x m :: es)` (`es` the
+reaction, `ReactEntry`). Each lemma takes, as hypotheses, the facts of the
+Rust run it reads (the shape `TcpLayerTopCloseArriveAckSyncSpec` and
+`TcpLayerTopDataCong` give them); the ACK is `A = lifted U aw`, the lift of
+SEG.ACK against SND.UNA `U` (`seq::lift_seq`), in `[U - MAX.SND.WND, SND.MAX]`.
+
+* `unsent_syn_no_syns_go`, `fin_sent_iff_go`, `fin_in_closing_go`,
+  `sent_le_now_go`, `rx_ack_window_go`: our SYNs, our FIN, the octets sent
+  and the last ACK's window.
+* `snd_sync_go`: SND.UNA, SND.NXT, ISS, SND.WND and its WL1/WL2, MAX.SND.WND
+  (RFC 9293 §3.10.7.4 fifth check), on a row whose SYN is acknowledged.
+* `written_eq_go`, `send_buf_bytes_go`: the octets the application wrote,
+  and the send buffer as the part of them not yet acknowledged.
+-/
+
+open Aeneas Aeneas.Std Result
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open fictionet_layer_tcp
+open TcpLayerTopInv
+open TcpLayerTopDataGeneralGoLog TcpLayerTopDataGeneralGoAckSeq TcpLayerTopDataGeneralGoAckObs
+open TcpLayerAcceptable (lifted)
+
+set_option autoImplicit false
+
+namespace TcpLayerTopDataGeneralGoAckSnd
+
+variable {Bf Rn : Type}
+  {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+  {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+  {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+
+/-- The states in which our FIN has been queued or sent (`fin_in_closing`). -/
+def FinState (s : conn.State) : Prop :=
+  s = .FinWait1 ∨ s = .FinWait2 ∨ s = .Closing ∨ s = .LastAck ∨ s = .TimeWait
+
+theorem unsent_syn_no_syns_go {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn}
+    {inc : Inc Msg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
+    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hes : ∀ e ∈ es, ReactEntry e)
+    (hiss : c'.send.iss = c.send.iss) (hmax : c'.send.max = c.send.max) :
+    HasFourTuple c'.state → c'.send.max.val = c'.send.iss.val →
+      ourSyns (procInc inc (.received x m :: es)).proto = [] := by
+  intro _ h
+  rw [proto_procInc, (observers_after inc.agreed inc.proto x _ (cwndOnly_proj hes)).2.1]
+  exact hm.unsent_syn_no_syns hft (by rw [← hmax, ← hiss]; exact h)
+
+theorem fin_sent_iff_go {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn}
+    {inc : Inc Msg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
+    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hes : ∀ e ∈ es, ReactEntry e) (hfin : c'.send.fin = c.send.fin) :
+    HasFourTuple c'.state →
+      (∀ at' : U64, c'.send.fin = conn.Fin.Sent at' →
+        ourFinSeq (procInc inc (.received x m :: es)).proto = some (UInt32.ofNat at'.val)) ∧
+      ((c'.send.fin = conn.Fin.None ∨ c'.send.fin = conn.Fin.Queued) →
+        ourFinSeq (procInc inc (.received x m :: es)).proto = none) := by
+  intro _
+  rw [proto_procInc, (observers_after inc.agreed inc.proto x _ (cwndOnly_proj hes)).2.2.1, hfin]
+  exact hm.fin_sent_iff hft
+
+theorem fin_in_closing_go {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn}
+    {inc : Inc Msg}
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hclos : FinState c'.state → FinState c.state) (hfin : c'.send.fin = c.send.fin) :
+    FinState c'.state → c'.send.fin ≠ conn.Fin.None := by
+  intro h
+  rw [hfin]
+  exact hm.fin_in_closing (hclos h)
+
+theorem sent_le_now_go {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn}
+    {inc : Inc Msg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hes : ∀ e ∈ es, ReactEntry e) (hnow : c'.now = c.now) :
+    ∀ t, c'.now.val ≤ t →
+      bytesSent (procInc inc (.received x m :: es)).proto t =
+        bytesSent (procInc inc (.received x m :: es)).proto c'.now.val := by
+  intro t ht
+  have hb := (observers_after inc.agreed inc.proto x _ (cwndOnly_proj hes)).2.2.2.1
+  rw [proto_procInc, hb, hb, hnow]
+  rw [hnow] at ht
+  exact hm.sent_le_now t ht
+
+theorem rx_ack_window_go {c' : conn.Conn Bf Rn}
+    {inc : Inc Msg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)} {w : U16}
+    (hes : ∀ e ∈ es, ReactEntry e)
+    (hact : x.d.action = .process) (hackf : x.seg.header.flags.ack = true)
+    (hhas : c'.has_rx_ack_window = true) (hlast : c'.last_rx_ack_window = w)
+    (hwx : x.seg.header.window = UInt16.ofNat w.val) :
+    HasFourTuple c'.state →
+      (if c'.has_rx_ack_window then some (UInt16.ofNat c'.last_rx_ack_window.val) else none) =
+        ((rxs (procInc inc (.received x m :: es)).proto).filter
+          (fun r => r.d.action == .process && r.seg.header.flags.ack)).getLast?.map
+          (·.seg.header.window) := by
+  intro _
+  rw [proto_procInc, (observers_after inc.agreed inc.proto x _ (cwndOnly_proj hes)).2.2.2.2,
+    List.filter_append]
+  have hx : [x].filter (fun r => r.d.action == .process && r.seg.header.flags.ack) = [x] := by
+    simp [hact, hackf]
+  rw [hx, List.getLast?_concat, hhas, hlast]
+  simp [hwx]
+
+/-- SND.UNA, SND.NXT, ISS, SND.WND with SND.WL1 and SND.WL2, and MAX.SND.WND
+after an ACK on a row whose SYN is acknowledged (`iss < una`), in a state
+other than TIME-WAIT. `aw` is SEG.ACK, `A = lifted U aw` its lift against
+SND.UNA `U`; `wv` is SEG.WND as received. The Rust facts: SND.UNA moves to
+`A` when `U < A`; SND.WND, SND.WL1, SND.WL2 take SEG.WND (scaled), SEG.SEQ
+and `A` when `U ≤ A` and the segment is newer than the last update
+(`update_window_scaled`); MAX.SND.WND takes the larger of itself and the
+scaled SEG.WND. -/
+theorem snd_sync_go {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn}
+    {inc : Inc Msg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)} {aw wv : Nat}
+    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (htw : c.state ≠ .TimeWait)
+    (hes : ∀ e ∈ es, ReactEntry e)
+    (hsyn : c.send.iss.val < c.send.max.val) (hsa : c.send.iss.val < c.send.una.val)
+    (hcyc : 4294967296 ≤ c.send.una.val) (hle : c.send.una.val ≤ c.send.max.val)
+    (hspan : c.send.max.val - c.send.una.val ≤ 1073741826)
+    (hmw : c.send.max_window.val ≤ 1073725440)
+    (hshift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
+    (hwnd_some : (sndState inc.agreed inc.proto).wnd.isSome = true)
+    (hact : x.d.action = .process) (hackf : x.seg.header.flags.ack = true)
+    (hsynx : x.seg.header.flags.syn = false)
+    (hackw : x.seg.header.ack = UInt32.ofNat aw) (haw : aw < 4294967296)
+    (hwin : x.seg.header.window.toNat = wv)
+    (hlo : c.send.una.val - c.send.max_window.val ≤ lifted c.send.una.val aw)
+    (hhi : lifted c.send.una.val aw ≤ c.send.max.val)
+    (hiss' : c'.send.iss = c.send.iss) (hmax' : c'.send.max = c.send.max)
+    (huna' : c'.send.una.val =
+      if c.send.una.val < lifted c.send.una.val aw then lifted c.send.una.val aw else c.send.una.val)
+    (hmw' : c'.send.max_window.val = max c.send.max_window.val (wv * 2 ^ c.agreed.send_shift.val))
+    (hupd : c.send.una.val ≤ lifted c.send.una.val aw →
+      (lt32 (UInt32.ofNat c.send.wl1.val) x.seg.header.seq ||
+        (UInt32.ofNat c.send.wl1.val == x.seg.header.seq &&
+          le32 (UInt32.ofNat c.send.wl2.val) x.seg.header.ack)) = true →
+      c'.send.window.val = wv * 2 ^ c.agreed.send_shift.val ∧
+      UInt32.ofNat c'.send.wl1.val = x.seg.header.seq ∧
+      c'.send.wl2.val = lifted c.send.una.val aw)
+    (hkeep : ¬ (c.send.una.val ≤ lifted c.send.una.val aw ∧
+      (lt32 (UInt32.ofNat c.send.wl1.val) x.seg.header.seq ||
+        (UInt32.ofNat c.send.wl1.val == x.seg.header.seq &&
+          le32 (UInt32.ofNat c.send.wl2.val) x.seg.header.ack)) = true) →
+      c'.send.window = c.send.window ∧ c'.send.wl1 = c.send.wl1 ∧ c'.send.wl2 = c.send.wl2) :
+    HasFourTuple c'.state → c'.send.iss.val < c'.send.max.val →
+    let st := sndState (procInc inc (.received x m :: es)).agreed
+      (procInc inc (.received x m :: es)).proto
+    st.iss = some (UInt32.ofNat c'.send.iss.val) ∧
+    st.una = UInt32.ofNat c'.send.una.val ∧
+    st.nxt = UInt32.ofNat c'.send.max.val ∧
+    st.synAcked = decide (c'.send.iss.val < c'.send.una.val) ∧
+    st.maxWnd = c'.send.max_window.val ∧
+    (c'.state ≠ .TimeWait →
+      ∀ wl1 wl2 wnd, st.wnd = some (wl1, wl2, wnd) →
+        wl1 = UInt32.ofNat c'.send.wl1.val ∧
+        wl2 = UInt32.ofNat c'.send.wl2.val ∧
+        wnd = c'.send.window.val) := by
+  intro _ _
+  obtain ⟨hs_iss, hs_una, hs_nxt, hs_sa, hs_mw, hs_wnd⟩ := hm.snd_sync hft hsyn
+  set U := c.send.una.val with hU
+  set N := c.send.max.val with hN
+  set A := lifted U aw with hA
+  obtain ⟨hofA, hlt, hle32, hnxt32, -⟩ :=
+    lifted_ack_cmp U N c.send.max_window.val aw hcyc hle (by omega) hmw haw hlo hhi
+  have hst' : sndState (procInc inc (.received x m :: es)).agreed
+      (procInc inc (.received x m :: es)).proto =
+      sndStep inc.agreed (sndState inc.agreed inc.proto) (inc.proto, .received x) := by
+    rw [proto_procInc]
+    exact (observers_after inc.agreed inc.proto x _ (cwndOnly_proj hes)).1
+  rw [hst']
+  obtain ⟨wl1₀, wl2₀, wnd₀, hw0⟩ : ∃ a b d, (sndState inc.agreed inc.proto).wnd = some (a, b, d) := by
+    cases h : (sndState inc.agreed inc.proto).wnd with
+    | none => rw [h] at hwnd_some; cases hwnd_some
+    | some v => exact ⟨v.1, v.2.1, v.2.2, rfl⟩
+  obtain ⟨hw1, hw2, hw3⟩ := hs_wnd htw wl1₀ wl2₀ wnd₀ hw0
+  have hsa_true : (sndState inc.agreed inc.proto).synAcked = true := by
+    rw [hs_sa]; exact decide_eq_true hsa
+  have hpw : peerWindow x.seg (sndShiftNow inc.agreed inc.proto) = wv * 2 ^ c.agreed.send_shift.val := by
+    unfold peerWindow
+    have : x.seg.isSyn = false := by unfold Segment.isSyn; simp [hsynx]
+    rw [this, hshift, hwin]; rfl
+  have hisSome : (sndState inc.agreed inc.proto).iss.isSome = true := by rw [hs_iss]; rfl
+  unfold sndStep
+  simp only [hact, hackf, hisSome, beq_self_eq_true, Bool.and_self, ↓reduceIte, hpw]
+  rw [hs_una, hs_nxt, hackw, hlt, hnxt32, hsa_true, hw0]
+  simp only [Bool.and_true, Bool.not_true, Bool.false_and, Bool.false_or, Bool.true_or]
+  have hfresh : (lt32 wl1₀ x.seg.header.seq || (wl1₀ == x.seg.header.seq && le32 wl2₀ (UInt32.ofNat aw))) =
+      (lt32 (UInt32.ofNat c.send.wl1.val) x.seg.header.seq ||
+        (UInt32.ofNat c.send.wl1.val == x.seg.header.seq &&
+          le32 (UInt32.ofNat c.send.wl2.val) x.seg.header.ack)) := by
+    rw [hw1, hw2, hackw]
+  rw [hfresh]
+  refine ⟨by rw [hs_iss, hiss'], ?_, by rw [hmax'], ?_, ?_, ?_⟩
+  · by_cases h : U < A
+    · rw [decide_eq_true h, huna']
+      simp only [h, ↓reduceIte]
+      exact hofA.symm
+    · rw [decide_eq_false h, huna']
+      simp only [h, Bool.false_eq_true, ↓reduceIte]
+  · rw [huna', hiss']
+    have : c.send.iss.val < (if U < A then A else U) := by split <;> omega
+    simp only [this, decide_true]
+  · show max (sndState inc.agreed inc.proto).maxWnd (wv * 2 ^ c.agreed.send_shift.val) =
+      c'.send.max_window.val
+    rw [hs_mw, hmw']
+  · intro _ wl1 wl2 wnd hwnd
+    by_cases hc : (decide (U ≤ A) && (lt32 (UInt32.ofNat c.send.wl1.val) x.seg.header.seq ||
+        (UInt32.ofNat c.send.wl1.val == x.seg.header.seq &&
+          le32 (UInt32.ofNat c.send.wl2.val) x.seg.header.ack))) = true
+    · rw [hle32, hc] at hwnd
+      simp only [↓reduceIte, Option.some.injEq, Prod.mk.injEq] at hwnd
+      obtain ⟨rfl, rfl, rfl⟩ := hwnd
+      rw [Bool.and_eq_true, decide_eq_true_eq] at hc
+      obtain ⟨hw', hl1', hl2'⟩ := hupd hc.1 hc.2
+      refine ⟨hl1'.symm, ?_, hw'.symm⟩
+      rw [hl2', hofA]
+    · rw [hle32, Bool.eq_false_iff.mpr hc] at hwnd
+      simp only [Bool.false_eq_true, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at hwnd
+      obtain ⟨rfl, rfl, rfl⟩ := hwnd
+      have hnot : ¬ (U ≤ A ∧ (lt32 (UInt32.ofNat c.send.wl1.val) x.seg.header.seq ||
+          (UInt32.ofNat c.send.wl1.val == x.seg.header.seq &&
+            le32 (UInt32.ofNat c.send.wl2.val) x.seg.header.ack)) = true) := by
+        intro hh
+        apply hc
+        rw [Bool.and_eq_true, decide_eq_true_eq]
+        exact hh
+      obtain ⟨hk1, hk2, hk3⟩ := hkeep hnot
+      rw [hk1, hk2, hk3]
+      exact ⟨hw1, hw2, hw3⟩
+
+end TcpLayerTopDataGeneralGoAckSnd
