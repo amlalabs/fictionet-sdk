@@ -1,6 +1,7 @@
 import TcpLayerTopHandshakeDiscardedHelpers
+import TcpLayerCalls
 
-/-! # Phase 1 (`Handshake`) discarded arrivals (`segment.decode = ok (.Err decErr)`) -/
+/-! # Phase 1 (`Handshake`) discarded arrivals (`segment.decode_received = ok (.Err decErr)`) -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -36,7 +37,7 @@ theorem arrive_transport_discarded {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
     (hRel : TcpTopRel mem laws config key s l h)
     (hhost_le : ∀ a ∈ toHostLog l, ∀ ta, a.time = some ta →
       ta ≤ (tcpHostForm config.receive_bytes key).clock l now)
-    (hdec : fictionet_proto_tcp.segment.decode net bytes = ok (.Err decErr))
+    (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Err decErr))
     (hbytes_eq : segIn.bytes = tcpOcts bytes.val)
     (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
     (hnet_pair : ∀ sp dp : UInt16,
@@ -90,21 +91,38 @@ theorem arrive_transport_discarded {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
   | false =>
     -- Establish `TcpProtoSpec.decode (TcpSegmentRfc.netOf net) (TcpSegmentRfc.tb bytes.val)` is `.error _`
     have hspec_err : ∃ e, TcpProtoSpec.decode (TcpSegmentRfc.netOf net) (TcpSegmentRfc.tb bytes.val) = .error e := by
-      obtain ⟨r, hr, hrf⟩ := TcpSegmentRfc.decode_rfc net bytes
+      obtain ⟨r, hr, hrf⟩ := TcpLayerCalls.decode_received_total_rfc net bytes
       rw [hdec] at hr; obtain rfl := ok_inj hr
-      cases net with
-      | V4 s4 d4 =>
-        simp only [TcpSegmentRfc.netOf, TcpSegmentRfc.tb] at hrf ⊢
-        cases hd : TcpProtoSpec.decode (TcpProtoSpec.Network.ipv4 s4.bv d4.bv)
-            (List.map (fun b => UInt8.ofNat b.val) bytes.val) with
-        | error e => exact ⟨e, rfl⟩
-        | ok seg => rw [hd] at hrf; cases hrf
-      | V6 s6 d6 =>
-        simp only [TcpSegmentRfc.netOf, TcpSegmentRfc.tb] at hrf ⊢
-        cases hd : TcpProtoSpec.decode (TcpProtoSpec.Network.ipv6 s6.bv d6.bv)
-            (List.map (fun b => UInt8.ofNat b.val) bytes.val) with
-        | error e => exact ⟨e, rfl⟩
-        | ok seg => rw [hd] at hrf; cases hrf
+      obtain ⟨e, he⟩ := hrf
+      have hnet_eq : TcpSegmentRfc.netOf net = netOf net := by cases net <;> rfl
+      have htb_eq : TcpSegmentRfc.tb bytes.val = tcpOcts bytes.val := rfl
+      rw [hnet_eq, htb_eq]
+      cases hd : TcpProtoSpec.decode (netOf net) (tcpOcts bytes.val) with
+      | error e' => exact ⟨e', rfl⟩
+      | ok seg =>
+        exfalso
+        unfold TcpProtoSpec.decode at hd
+        by_cases h1 : (tcpOcts bytes.val).length < TcpProtoSpec.fixedHeaderLen
+        · simp [h1] at hd
+        by_cases h2 : TcpProtoSpec.maxSegmentLen (netOf net) < (tcpOcts bytes.val).length
+        · simp [h1, h2] at hd
+        by_cases h3 : (TcpProtoSpec.parseHeader (tcpOcts bytes.val)).dataOffset < 5
+        · simp [h1, h2, h3] at hd
+        by_cases h4 : (tcpOcts bytes.val).length < 4 * (TcpProtoSpec.parseHeader (tcpOcts bytes.val)).dataOffset
+        · simp [h1, h2, h3, h4] at hd
+        by_cases h5 : TcpProtoSpec.checksumOk (netOf net) (tcpOcts bytes.val) = true
+        · cases hpo : TcpProtoSpec.parseOptions (TcpProtoSpec.optionArea (tcpOcts bytes.val)) with
+          | error _ => simp [h1, h2, h3, h4, h5, hpo] at hd
+          | ok _ =>
+            have hhe : TcpProtoSpec.HasError (netOf net) (tcpOcts bytes.val) e := he
+            cases e <;> simp only [TcpProtoSpec.HasError] at hhe
+            · exact h1 hhe
+            · exact h2 hhe
+            · exact h3 hhe.2
+            · exact h4 hhe.2
+            · rw [h5] at hhe; cases hhe.2
+            all_goals (rw [hpo] at hhe; cases hhe.2.2.2.2.2)
+        · simp [h1, h2, h3, h4, h5] at hd
     obtain ⟨cs, -, hrows, -, -⟩ := hRel.witness
     obtain ⟨n_cnt, hcnt, -⟩ := hrows.count_ok
     suffices hstep : ∃ s_out : Tcp M Bf Rn Rw Ow,
@@ -132,7 +150,7 @@ theorem arrive_transport_discarded {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
         have hRel_new := tcpTopRel_replace_recv_buf_free
           (s_a := { s1 with rows := back (some row_new) }) (s_b := s1)
           at_ row r_buf hearly0 hblen hbst hbrl hblive
-          rfl rfl rfl rfl rfl rfl rfl rfl rfl hcnt_new
+          rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl hcnt_new
           (fun j hne => by dsimp only; rw [hrow_new j]; simp [hne]; rfl)
           (by dsimp only; rw [hrow_new at_]; simp [row_new]) hrow_at hRel1
         exact ⟨.Done, { s1 with rows := back (some row_new) },
@@ -206,7 +224,7 @@ theorem arrive_transport_discarded {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
             rwa [ho1_eq] at hmut1
           obtain ⟨hcnt_b, hrow_b⟩ := laws.rows.2.1 s.rows at_ row back hmut1_row row
           have heq_row : TcpRowsEquiv mem { s1 with rows := back (some row) } s1 :=
-            ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt_b, fun j => by
+            ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt_b, fun j => by
               rw [hrow_b j]; by_cases hja : j = at_
               · subst hja; simpa [s1] using hrow_at.symm
               · simp [hja, s1]⟩
@@ -222,6 +240,7 @@ theorem arrive_transport_discarded {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
           · cases ho1_eq
           rename_i row'
           obtain rfl := (Option.some.inj ho1_eq).symm
+          let win := UScalar.cast .U16 (w3 &&& 65535#u32)
           -- Helper to close all 10 non-Established branches without duplicating the fast-path `then` body
           have hbind_false_drop :
               ∀ (st_v : conn.State) (m_fin : Result (conn.Fin × Bool)) (m_idl : Result (conn.Idle × Bool))
@@ -233,7 +252,8 @@ theorem arrive_transport_discarded {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
                   let (f, b1) ← m_fin
                   let (i17, b2) ← m_idl
                   let b3 ← seq.reached row.timers.wake eff
-                  if (false && b1 && b2 && decide (¬ b3 = true)) = true then A f b1 i17 b2 b3
+                  if (((((false && b1) && b2) && (row.send.window > 0#u64)) && (win > 0#u16)) && decide (¬ b3 = true)) = true
+                  then A f b1 i17 b2 b3
                   else
                     let t := back (some { row with state := st_v, idle := i17, send := { row.send with fin := f } })
                     Tcp.take_general mem
@@ -246,6 +266,7 @@ theorem arrive_transport_discarded {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
                         prepared := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).prepared,
                         built := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).built,
                         reports_owed := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).reports_owed,
+                        advice_owed := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).advice_owed,
                         deferred_mask := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).deferred_mask,
                         deferred_at := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).deferred_at,
                         clock := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).clock }
@@ -253,8 +274,8 @@ theorem arrive_transport_discarded {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
                 ok (.Dropped, { s1 with rows := back (some row) }) := by
             rintro st_v m_fin m_idl A hst_e ⟨b1, hm_fin⟩ ⟨b2, hm_idl⟩
             rw [hm_fin, bind_ok, uncurry_apply_pair, hm_idl, bind_ok, uncurry_apply_pair, hb_rch, bind_ok,
-              Bool.false_and, Bool.false_and, Bool.false_and, ite_eq_right_of_eq_false _ _ Bool.false_eq_true,
-              ← hst_e]
+              Bool.false_and, Bool.false_and, Bool.false_and, Bool.false_and, Bool.false_and,
+              ite_eq_right_of_eq_false _ _ Bool.false_eq_true, ← hst_e]
             have hrow_id : ({ row with state := row.state, idle := row.idle, send := { row.send with fin := row.send.fin } } : conn.Conn Bf Rn) = row := rfl
             rw [hrow_id]
             exact htg_drop _ rfl
@@ -272,6 +293,7 @@ theorem arrive_transport_discarded {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
                     prepared := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).prepared,
                     built := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).built,
                     reports_owed := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).reports_owed,
+                    advice_owed := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).advice_owed,
                     deferred_mask := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).deferred_mask,
                     deferred_at := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).deferred_at,
                     clock := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).clock }
@@ -309,32 +331,37 @@ theorem arrive_transport_discarded {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
                 have hrow_eta :
                     ({ row with state := .Established, idle := .Off, send := { row.send with fin := .None } } : conn.Conn Bf Rn) = row := by
                   rw [← hest, ← hidle_off, ← hfin_n]
+                have hrow_eta_ag :
+                    ({ row with state := .Established, idle := .Off, agreed := row.agreed, send := { row.send with fin := .None } } : conn.Conn Bf Rn) = row := by
+                  rw [← hest, ← hidle_off, ← hfin_n]
                 have hrow_eta_recv : ∀ r : ring.Ring Bf,
-                    ({ row with state := .Established, idle := .Off, send := { row.send with fin := .None }, recv := { row.recv with buffer := r } } : conn.Conn Bf Rn) =
+                    ({ row with state := .Established, idle := .Off, agreed := row.agreed, send := { row.send with fin := .None }, recv := { row.recv with buffer := r } } : conn.Conn Bf Rn) =
                     { row with recv := { row.recv with buffer := r } } := fun r => by
                   rw [← hest, ← hidle_off, ← hfin_n]
                 rw [hrow_eta, Bool.and_true, Bool.and_true, Bool.and_true]
                 -- Check the fast-path row guard
                 by_cases hrow_ok :
-                    ((((Slice.len bytes <= row.tx_max_len) && (seq_wire = w_rx)) &&
-                      (row.recv.early.len = 0#usize)) && decide (¬ b_rch = true)) = true
+                    ((((((Slice.len bytes <= row.tx_max_len) && (seq_wire = w_rx)) &&
+                      (row.recv.early.len = 0#usize)) && (row.send.window > 0#u64)) &&
+                      (win > 0#u16)) && decide (¬ b_rch = true)) = true
                 · rw [ite_eq_left_of_eq_true _ _ (eq_true hrow_ok)]
                   simp only [Bool.and_eq_true, decide_eq_true_eq] at hrow_ok
-                  obtain ⟨⟨⟨hlen_le_max, hseq_eq⟩, hearly0⟩, hb_rch_f⟩ := hrow_ok
+                  obtain ⟨⟨⟨⟨⟨hlen_le_max, hseq_eq⟩, hearly0⟩, -⟩, -⟩, hb_rch_f⟩ := hrow_ok
                   have hft : HasFourTuple row.state := by simp [HasFourTuple, hest]
                   have hwf_row := hrows.slot_wf at_ row hslot
                   have hwf_ft := hwf_row.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
-                  have htx_ok := hwf_ft.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+                  have hwf_ft' := hwf_ft
+                  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, htx_ok, -⟩ := hwf_ft'
                   have hconn_m : MatchesPeerConn row net sp dp := by
                     rcases hmatch with hc | ⟨hl, -⟩
                     · exact hc
                     · unfold MatchesPeerListen at hl; rw [hest] at hl; cases hl.1
-                  obtain ⟨hpc_flip, hml_flip, pc, hpc, hpc_lt⟩ := pseudo_const_flip_net net row.ends.network hconn_m.2.2.2.2
+                  obtain ⟨hpc_flip, hml_flip, pc, hpc, hpc_lt⟩ := pseudo_const_flip_net net row.ends.network hconn_m.2.2.2
                   obtain ⟨⟨pc', hpc', htxsum'⟩, htxmax'⟩ := htx_ok
                   rw [hpc_flip, hpc] at hpc'; obtain rfl := ok_inj hpc'
                   rw [hml_flip] at htxmax'
                   have htxsum : row.tx_base_sum.val = pc.val + dp.val + sp.val := by
-                    rw [htxsum', hconn_m.2.2.1, hconn_m.2.2.2.1]
+                    rw [htxsum', hconn_m.2.1, hconn_m.2.2.1]
                   have hlen_le_max' : bytes.length ≤ row.tx_max_len.val := by
                     have : (Slice.len bytes).val ≤ row.tx_max_len.val := hlen_le_max; rwa [Slice.len_val] at this
                   have hml_val : row.tx_max_len.val = TcpProtoSpec.maxSegmentLen (TcpSegmentRfc.netOf net) := by
@@ -358,7 +385,13 @@ theorem arrive_transport_discarded {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
                   obtain ⟨opt_ok, opt_sum, stamps, hopt_eq, hopt_lt, hopt_facts⟩ :=
                     fast_path_options_spec mem bytes row i3 flags header_len hdo_cases hhl_val hhl_le_len
                   dsimp only [flags] at hopt_eq
-                  rw [hopt_eq, bind_ok, uncurry_apply_pair, uncurry_apply_pair]
+                  have hbind_ex : ∀ {α : Type} {m : Result α} {a : α}
+                      {f : α → Result (Arrived × Tcp M Bf Rn Rw Ow)} {P : Tcp M Bf Rn Rw Ow → Prop},
+                      m = ok a → (∃ x, f a = ok (.Dropped, x) ∧ P x) →
+                      ∃ x, Aeneas.Std.bind m f = ok (.Dropped, x) ∧ P x :=
+                    fun hm ⟨x, hf, hp⟩ => ⟨x, by rw [hm, bind_ok]; exact hf, hp⟩
+                  apply hbind_ex hopt_eq
+                  simp only [uncurry_apply_pair, hrow_eta_ag]
                   cases opt_ok with
                   | false =>
                     rw [ite_eq_right_of_eq_false _ _ Bool.false_eq_true]
@@ -485,7 +518,8 @@ theorem arrive_transport_discarded {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
                   exact ⟨_, rfl, Or.inl heq_row⟩
               case h_2 hidle_on =>
                 rw [bind_ok, uncurry_apply_pair, hb_rch, bind_ok,
-                  Bool.and_false, Bool.false_and, ite_eq_right_of_eq_false _ _ Bool.false_eq_true]
+                  Bool.and_false, Bool.false_and, Bool.false_and, Bool.false_and,
+                  ite_eq_right_of_eq_false _ _ Bool.false_eq_true]
                 exact hfalse_close _ _ _ hest hfin_n hidle_on
             all_goals (
               rename_i hfin_ne
@@ -493,7 +527,8 @@ theorem arrive_transport_discarded {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
               split <;> (
                 rename_i hidl_e
                 rw [bind_ok, uncurry_apply_pair, hb_rch, bind_ok,
-                  Bool.false_and, Bool.false_and, ite_eq_right_of_eq_false _ _ Bool.false_eq_true]
+                  Bool.false_and, Bool.false_and, Bool.false_and, Bool.false_and,
+                  ite_eq_right_of_eq_false _ _ Bool.false_eq_true]
                 exact hfalse_close _ _ _ hest (by first | exact hfin_ne | rfl) hidl_e))
           all_goals (
             rename_i hst_ne

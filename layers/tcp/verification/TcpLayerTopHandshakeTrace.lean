@@ -208,7 +208,7 @@ theorem endpointFinished_openPassive_singleton {M : Type}
     · intro i j s n x m _ _ hi; cases i <;> simp at hi
     · intro i j x m z n y _ hi; cases i <;> simp at hi
     · refine ⟨fun j z n hj => by cases j <;> simp at hj, fun i t' hi => by cases i <;> simp at hi⟩
-    · intro i t' hi; cases i <;> simp at hi
+    · intro i t' c _ hi; cases i <;> simp at hi
     · intro pe hpe; simp only [prefixes, prefixesAux, List.mem_singleton] at hpe; subst hpe; trivial
     · refine ⟨fun pe hpe => by simp only [prefixes, prefixesAux, List.mem_singleton] at hpe; subst hpe; trivial,
         fun i t' hi => by cases i <;> simp at hi, fun i x m hi => by cases i <;> simp at hi⟩
@@ -328,7 +328,7 @@ theorem endpointTraceUntimed_openActive_singleton {M : Type}
   · intro i j s n x m _ _ hi; cases i <;> simp at hi
   · intro i j x m z n y _ hi; cases i <;> simp at hi
   · refine ⟨fun j z n hj => by cases j <;> simp at hj, fun i t' hi => by cases i <;> simp at hi⟩
-  · intro i t' hi; cases i <;> simp at hi
+  · intro i t' c _ hi; cases i <;> simp at hi
   · intro pe hpe; simp only [prefixes, prefixesAux, List.mem_singleton] at hpe; subst hpe; trivial
   · refine ⟨fun pe hpe => by simp only [prefixes, prefixesAux, List.mem_singleton] at hpe; subst hpe; trivial,
       fun i t' hi => by cases i <;> simp at hi, fun i x m hi => by cases i <;> simp at hi⟩
@@ -428,7 +428,7 @@ theorem endpointFinished_openActive_reclaimed {M : Type}
     · intro i j x m z n y _ hi; match i with | 0 | 1 | 2 | _ + 3 => simp [tr] at hi
     · refine ⟨fun j z n hj => by match j with | 0 | 1 | 2 | _ + 3 => simp [tr] at hj,
         fun i t0 hi => by match i with | 0 | 1 | 2 | _ + 3 => simp [tr] at hi⟩
-    · intro i t0 hi; match i with | 0 | 1 | 2 | _ + 3 => simp [tr] at hi
+    · intro i t0 c hc hi; match i with | 0 | 1 | 2 | _ + 3 => rcases hc with rfl | rfl <;> simp [tr] at hi
     · intro pe hpe; simp only [tr, prefixes, prefixesAux, List.mem_cons, List.not_mem_nil, or_false] at hpe
       rcases hpe with h | h | h <;> (rw [h]; trivial)
     · refine ⟨fun pe hpe => by

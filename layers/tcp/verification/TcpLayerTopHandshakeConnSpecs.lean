@@ -513,7 +513,7 @@ theorem sat_add_u64_val_far (a b : U64) :
   rw [Nat.mod_eq_of_lt hlt, Nat.min_comm]
 
 private theorem ut_body_eq {B E : Type} (c : conn.Conn B E) (hfar : c.user_timeout_ms ≠ seq.FAR)
-    (hcl : c.state ≠ .Closed) (hlis : c.state ≠ .Listen)
+    (hcl : c.state ≠ .Closed) (hlis : c.state ≠ .Listen) (htw : c.state ≠ .TimeWait)
     (b2 : Bool)
     (hb2 : b2 = true ↔ c.probe_answered = .Yes)
     (hiss : c.probe_answered = .Yes → c.send.iss.val ≤ c.send.una.val) :
@@ -532,6 +532,7 @@ private theorem ut_body_eq {B E : Type} (c : conn.Conn B E) (hfar : c.user_timeo
   all_goals first
     | exact absurd hst hcl
     | exact absurd hst hlis
+    | exact absurd hst htw
     | (simp [userTimeoutDeadline, hfar, hst, hpa]
        try (have hle := hiss hpa
             have hiff : c.send.una.val ≠ c.send.iss.val ↔ c.send.iss.val < c.send.una.val := by omega
@@ -546,7 +547,7 @@ theorem user_timeout_deadline_spec {B E : Type}
       (c.state = .Closed ∨ c.state = .Listen → d = seq.FAR) ∧
       ((c.probe_answered = .Yes → c.send.iss.val ≤ c.send.una.val) → d.val = userTimeoutDeadline c) := by
   have hbody : ∀ (hfar : c.user_timeout_ms ≠ seq.FAR) (hcl : c.state ≠ .Closed) (hlis : c.state ≠ .Listen)
-      (b2 : Bool) (hb2 : b2 = true ↔ c.probe_answered = .Yes),
+      (htw : c.state ≠ .TimeWait) (b2 : Bool) (hb2 : b2 = true ↔ c.probe_answered = .Yes),
       ∃ d : U64,
         (if ((c.send.window = 0#u64) && b2) && (c.send.una > c.send.iss)
          then ok seq.FAR
@@ -562,13 +563,13 @@ theorem user_timeout_deadline_spec {B E : Type}
                seq.max64 by_idle by_rto
              else ok seq.FAR) = ok d ∧
         ((c.probe_answered = .Yes → c.send.iss.val ≤ c.send.una.val) → d.val = userTimeoutDeadline c) := by
-    intro hfar hcl hlis b2 hb2
+    intro hfar hcl hlis htw b2 hb2
     by_cases hzw : (((c.send.window = 0#u64) && b2) && (c.send.una > c.send.iss)) = true
     · simp only [hzw, ↓reduceIte]
       simp only [Bool.and_eq_true, decide_eq_true_eq] at hzw
       have hgt : c.send.iss.val < c.send.una.val := hzw.2
       refine ⟨seq.FAR, rfl, fun hiss => ?_⟩
-      rw [ut_body_eq c hfar hcl hlis b2 hb2 hiss]
+      rw [ut_body_eq c hfar hcl hlis htw b2 hb2 hiss]
       simp [hzw.1.1, hzw.1.2, hgt]
     · simp only [hzw, ↓reduceIte]
       have hzw_f : ¬ (c.send.window = 0#u64 ∧ b2 = true ∧ c.send.iss.val < c.send.una.val) := by
@@ -579,7 +580,7 @@ theorem user_timeout_deadline_spec {B E : Type}
       · simp only [hgt, ↓reduceIte]
         have hlt : c.send.una.val < c.send.max.val := hgt
         refine ⟨_, rfl, fun hiss => ?_⟩
-        rw [ut_body_eq c hfar hcl hlis b2 hb2 hiss]
+        rw [ut_body_eq c hfar hcl hlis htw b2 hb2 hiss]
         simp [hzw_f, hlt, sat_add_u64_val_far]
       · simp only [hgt, ↓reduceIte]
         have hle : ¬ (c.send.una.val < c.send.max.val) := hgt
@@ -594,7 +595,7 @@ theorem user_timeout_deadline_spec {B E : Type}
           simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at hka2
           have hp2 : 2 ≤ c.probes_unanswered.val := hka2.2
           refine ⟨m, rfl, fun hiss => ?_⟩
-          rw [ut_body_eq c hfar hcl hlis b2 hb2 hiss, hmv, sat_add_u64_val_far, sat_add_u64_val_far, hrtov]
+          rw [ut_body_eq c hfar hcl hlis htw b2 hb2 hiss, hmv, sat_add_u64_val_far, sat_add_u64_val_far, hrtov]
           simp [hzw_f, hle, hka2.1, hp2]
         · simp only [hka2, ↓reduceIte]
           have hka2_f : ¬ (c.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ c.probes_unanswered.val) := by
@@ -602,29 +603,29 @@ theorem user_timeout_deadline_spec {B E : Type}
             simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq]
             exact ⟨h1, by scalar_tac⟩
           refine ⟨seq.FAR, rfl, fun hiss => ?_⟩
-          rw [ut_body_eq c hfar hcl hlis b2 hb2 hiss]
+          rw [ut_body_eq c hfar hcl hlis htw b2 hb2 hiss]
           simp only [hzw_f, hle, hka2_f, ↓reduceIte]
   unfold alive.Conn.user_timeout_deadline
   by_cases hfar : c.user_timeout_ms = seq.FAR
   · exact ⟨seq.FAR, by simp [hfar], fun _ => rfl, fun _ => rfl, fun _ => by simp [userTimeoutDeadline, hfar]⟩
   · simp only [hfar, ↓reduceIte]
     cases hst : c.state with
-    | Closed | Listen =>
+    | Closed | Listen | TimeWait =>
       exact ⟨seq.FAR, by simp, (fun h => False.elim h), (fun _ => rfl),
         fun _ => by simp [userTimeoutDeadline, hst]⟩
-    | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
+    | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck =>
       simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
       cases hpa : c.probe_answered with
       | No =>
         simp only [bind_ok]
-        obtain ⟨d, hd, hdl⟩ := hbody hfar (by rw [hst]; intro h; cases h) (by rw [hst]; intro h; cases h) false
-          (by simp [hpa])
+        obtain ⟨d, hd, hdl⟩ := hbody hfar (by rw [hst]; intro h; cases h) (by rw [hst]; intro h; cases h)
+          (by rw [hst]; intro h; cases h) false (by simp [hpa])
         exact ⟨d, by simpa using hd, (fun h => False.elim h), (by simp),
           fun _ => hdl (fun h => by rw [hpa] at h; cases h)⟩
       | Yes =>
         simp only [bind_ok]
-        obtain ⟨d, hd, hdl⟩ := hbody hfar (by rw [hst]; intro h; cases h) (by rw [hst]; intro h; cases h) true
-          (by simp [hpa])
+        obtain ⟨d, hd, hdl⟩ := hbody hfar (by rw [hst]; intro h; cases h) (by rw [hst]; intro h; cases h)
+          (by rw [hst]; intro h; cases h) true (by simp [hpa])
         exact ⟨d, by simpa using hd, (fun h => False.elim h), (by simp),
           fun h => hdl (fun _ => h trivial)⟩
 
