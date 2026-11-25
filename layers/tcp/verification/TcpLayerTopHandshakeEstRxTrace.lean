@@ -739,7 +739,7 @@ theorem endpointTraceUntimed_and_noPending_est_rx
         have hsum0 : (((List.range tr'.length).filter (fun k => i < k ∧ k ≤ reactionEnd tr' tr.length - 1)).map
             fun k => match tr'[k]?, congestionNow (tr'.take k) with
               | some (.congestion _ c), some pc =>
-                if cubicOn (tr'.take k) = false ∧ pc.ssthresh < pc.cwnd ∧ inRecovery a (tr'.take k) = false then
+                if cubicOn (tr'.take k) = false ∧ pc.ssthresh < pc.cwnd ∧ caGrowth a (tr'.take k) = true then
                   c.cwnd - pc.cwnd
                 else 0
               | _, _ => 0).sum = 0 := by

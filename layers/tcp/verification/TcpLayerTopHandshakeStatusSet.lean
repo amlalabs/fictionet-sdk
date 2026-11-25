@@ -2318,7 +2318,7 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
                   fun k => match (entries inc.log)[k]?, congestionNow ((entries inc.log).take k) with
                     | some (Entry.congestion _ c), some pc =>
                       if cubicOn ((entries inc.log).take k) = false ∧ pc.ssthresh ≤ pc.cwnd ∧
-                         inRecovery inc.agreed ((entries inc.log).take k) = false
+                         caGrowth inc.agreed ((entries inc.log).take k) = true
                       then c.cwnd - pc.cwnd else 0
                     | _, _ => 0).sum := by
               dsimp only [caSum, tr, inc']
