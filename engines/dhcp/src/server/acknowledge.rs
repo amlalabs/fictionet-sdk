@@ -70,7 +70,7 @@ impl<M: Memory> Server<'_, M> {
     }
 
     /// Lets go of `key`'s held offers on every pool.
-    fn forget_offer(&mut self, key: &Key) {
+    pub(super) fn forget_offer(&mut self, key: &Key) {
         let len = self.offers_len;
         self.offers_len = table::drop_key_offers(self.arenas.offers.as_mut(), len, key);
     }

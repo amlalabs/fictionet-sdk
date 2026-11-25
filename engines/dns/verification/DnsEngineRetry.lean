@@ -408,7 +408,7 @@ theorem first_next_rfc {S A : Std.Usize} (p : Pending S A) (retry : Std.U32)
 
 /-! ## `rtt.sole_send` -> `Dns.Resolver.RttSampleOk` -/
 
-private theorem route_same_total (r1 r2 : Route) : ∃ b, Route.same r1 r2 = ok b := by
+theorem route_same_total (r1 r2 : Route) : ∃ b, Route.same r1 r2 = ok b := by
   cases r1 <;> cases r2
   · rename_i l1 rem1 l2 rem2
     obtain ⟨b1, hb1, -⟩ := DnsEngineConfig.endpoint_same_addr_rfc l1 l2
