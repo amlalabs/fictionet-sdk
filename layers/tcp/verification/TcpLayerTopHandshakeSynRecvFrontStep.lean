@@ -217,7 +217,9 @@ theorem synRecv_front {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   -- The host form's side.
   let arr := arrOf srcA dstA segIn seg
   have hrec_sw := received_swap (netOf net) (tcpOcts bytes.val) (.accept seg) hrec_raw
-  have hacc : arr.Accepted := ⟨netSwap (netOf net), hnet_pair _ _, by rwa [hbytes_eq]⟩
+  have hacc : arr.Accepted := ⟨netSwap (netOf net), hnet_pair _ _, by
+    show Received (netSwap (netOf net)) segIn.bytes (.accept seg)
+    rw [hbytes_eq]; exact hrec_sw⟩
   obtain ⟨syns', hsyns', hign_rfc⟩ := TcpLayerHost.syn_ignored_rfc dg net sg.flags seg (by rw [hseg_hdr, gfl])
   rw [hsyns] at hsyns'; obtain rfl := ok_inj hsyns'
   rw [gfl, hign] at hign_rfc
@@ -246,7 +248,7 @@ theorem synRecv_front {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     { eff_eq := heff'
       clock_eq := ?_
       take_eq := htk_eq
-      step_clock0 := by rw [hs0eta]; exact hclk0
+      step_clock0 := hclk0
       find0 := by rw [hs0eta]; exact hfind0
       tick := htick
       mut2 := hmut2
