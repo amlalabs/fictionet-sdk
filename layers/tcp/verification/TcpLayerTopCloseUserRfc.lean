@@ -235,29 +235,32 @@ theorem validTraceUntimed_snoc_closed {Secret : Type}
 
 /-! ## Canonical ABORT `<SEQ=SND.NXT><CTL=RST>` segment and `ValidTraceUntimed` -/
 
-/-- Base `<SEQ=seqNo><CTL=RST>` segment (empty options, empty data, zero ack/window/urgent). -/
-def abortRstBase (srcPort dstPort : UInt16) (seqNo : UInt32) : Segment where
+/-- Base `<SEQ=seqNo><CTL=RST>` segment (empty data, zero ack/window/urgent,
+optional RFC 7323 Timestamps option). -/
+def abortRstBase (srcPort dstPort : UInt16) (seqNo : UInt32)
+    (ts : Option (UInt32 × UInt32) := none) : Segment where
   header :=
     { srcPort := srcPort
       dstPort := dstPort
       seq := seqNo
       ack := 0
-      dataOffset := 5
+      dataOffset := match ts with | none => 5 | some _ => 8
       reserved := 0
       flags := Flags.ofNat 4
       window := 0
       checksum := 0
       urgent := 0 }
-  options := []
+  options := match ts with | none => [] | some (tv, te) => [.timestamps tv te]
   data := []
 
-/-- Encoded ABORT `<RST>` wire `Tx` at time `t`. -/
-def abortRstTx (net : Network) (srcPort dstPort : UInt16) (seqNo : UInt32) (t : Nat) : Tx where
+/-- Encoded ABORT `<RST>` wire `Tx` at time `t` (with optional RFC 7323 Timestamps). -/
+def abortRstTx (net : Network) (srcPort dstPort : UInt16) (seqNo : UInt32) (t : Nat)
+    (ts : Option (UInt32 × UInt32) := none) : Tx where
   t := t
-  seg := WireRoundTrip.sent net (abortRstBase srcPort dstPort seqNo)
-  bytes := WireRoundTrip.encode net (abortRstBase srcPort dstPort seqNo)
+  seg := WireRoundTrip.sent net (abortRstBase srcPort dstPort seqNo ts)
+  bytes := WireRoundTrip.encode net (abortRstBase srcPort dstPort seqNo ts)
   loc :=
-    { mmsS := fixedHeaderLen
+    { mmsS := match ts with | none => fixedHeaderLen | some _ => 32
       ipOptionSize := 0
       rcvWnd := 0
       held := fun _ => false
@@ -265,53 +268,77 @@ def abortRstTx (net : Network) (srcPort dstPort : UInt16) (seqNo : UInt32) (t : 
   ect := false
   dontFragment := true
 
-theorem abortRstTx_bytes_length (net : Network) (srcPort dstPort : UInt16) (seqNo : UInt32) (t : Nat) :
-    (abortRstTx net srcPort dstPort seqNo t).bytes.length = fixedHeaderLen := by
-  simp [abortRstTx, WireRoundTrip.encode, WireRoundTrip.headerBytes_length,
-    abortRstBase, WireRoundTrip.optionAreaOf, WireRoundTrip.optionBytes, fixedHeaderLen]
+theorem abortRstTx_bytes_length (net : Network) (srcPort dstPort : UInt16) (seqNo : UInt32) (t : Nat)
+    (ts : Option (UInt32 × UInt32) := none) :
+    (abortRstTx net srcPort dstPort seqNo t ts).bytes.length =
+      match ts with | none => fixedHeaderLen | some _ => 32 := by
+  cases ts with
+  | none =>
+    simp [abortRstTx, WireRoundTrip.encode, WireRoundTrip.headerBytes_length,
+      abortRstBase, WireRoundTrip.optionAreaOf, WireRoundTrip.optionBytes, fixedHeaderLen]
+  | some p =>
+    rcases p with ⟨tv, te⟩
+    simp [abortRstTx, WireRoundTrip.encode, WireRoundTrip.headerBytes_length,
+      abortRstBase, WireRoundTrip.optionAreaOf, WireRoundTrip.optionBytes,
+      WireRoundTrip.encodeOption, WireRoundTrip.be4, fixedHeaderLen]
 
-theorem abortRstTx_encodes (net : Network) (srcPort dstPort : UInt16) (seqNo : UInt32) (t : Nat) :
-    Encodes net (abortRstTx net srcPort dstPort seqNo t).seg
-      (abortRstTx net srcPort dstPort seqNo t).bytes := by
+theorem abortRstTx_encodes (net : Network) (srcPort dstPort : UInt16) (seqNo : UInt32) (t : Nat)
+    (ts : Option (UInt32 × UInt32) := none) :
+    Encodes net (abortRstTx net srcPort dstPort seqNo t ts).seg
+      (abortRstTx net srcPort dstPort seqNo t ts).bytes := by
   apply WireRoundTrip.encode_encodes
-  · exact ⟨(fun _ h => by cases h),
-      by simp [abortRstBase, WireRoundTrip.optionAreaOf, WireRoundTrip.optionBytes]⟩
-  · cases net <;> simp [abortRstBase, WireRoundTrip.optionAreaOf, WireRoundTrip.optionBytes, maxSegmentLen]
+  · cases ts with
+    | none =>
+      exact ⟨(fun _ h => by cases h),
+        by simp [abortRstBase, WireRoundTrip.optionAreaOf, WireRoundTrip.optionBytes]⟩
+    | some p =>
+      rcases p with ⟨tv, te⟩
+      refine ⟨fun o ho => ?_, ?_⟩
+      · simp only [abortRstBase, List.mem_singleton] at ho; subst ho; trivial
+      · simp [abortRstBase, WireRoundTrip.optionAreaOf, WireRoundTrip.optionBytes,
+          WireRoundTrip.encodeOption, WireRoundTrip.be4]
+  · cases ts with
+    | none =>
+      cases net <;> simp [abortRstBase, WireRoundTrip.optionAreaOf, WireRoundTrip.optionBytes, maxSegmentLen]
+    | some p =>
+      rcases p with ⟨tv, te⟩
+      cases net <;> simp [abortRstBase, WireRoundTrip.optionAreaOf, WireRoundTrip.optionBytes,
+        WireRoundTrip.encodeOption, WireRoundTrip.be4, maxSegmentLen]
 
-theorem abortRstTx_fields (net : Network) (srcPort dstPort : UInt16) (seqNo : UInt32) (t : Nat) :
-    let s := (abortRstTx net srcPort dstPort seqNo t).seg
-    s.header.srcPort = srcPort ∧
-    s.header.dstPort = dstPort ∧
-    s.header.seq = seqNo ∧
-    s.header.ack = 0 ∧
-    s.header.flags = Flags.ofNat 4 ∧
-    s.header.window = 0 ∧
-    s.header.urgent = 0 ∧
-    s.options = [] ∧
-    s.data = [] := by
+theorem abortRstTx_fields (net : Network) (srcPort dstPort : UInt16) (seqNo : UInt32) (t : Nat)
+    (ts : Option (UInt32 × UInt32) := none) :
+    (abortRstTx net srcPort dstPort seqNo t ts).seg.header.srcPort = srcPort ∧
+    (abortRstTx net srcPort dstPort seqNo t ts).seg.header.dstPort = dstPort ∧
+    (abortRstTx net srcPort dstPort seqNo t ts).seg.header.seq = seqNo ∧
+    (abortRstTx net srcPort dstPort seqNo t ts).seg.header.ack = 0 ∧
+    (abortRstTx net srcPort dstPort seqNo t ts).seg.header.flags = Flags.ofNat 4 ∧
+    (abortRstTx net srcPort dstPort seqNo t ts).seg.header.window = 0 ∧
+    (abortRstTx net srcPort dstPort seqNo t ts).seg.header.urgent = 0 ∧
+    (abortRstTx net srcPort dstPort seqNo t ts).seg.options =
+      (match ts with | none => [] | some (tv, te) => [.timestamps tv te]) ∧
+    (abortRstTx net srcPort dstPort seqNo t ts).seg.data = [] := by
   refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem abortRstTx_pendingAbort (a : Agreed) (p : List Event)
     (net : Network) (srcPort dstPort : UInt16) (seqNo : UInt32) (t : Nat)
-    (hnoRst : ∀ o rest, owedReplies a p ≠ .rst o :: rest) :
-    pendingAbort a (p ++ [Event.sent (abortRstTx net srcPort dstPort seqNo t)]) = true := by
+    (ts : Option (UInt32 × UInt32) := none)
+    (hnoRst : ∀ o, Reply.rst o ∉ owedReplies a p) :
+    pendingAbort a (p ++ [Event.sent (abortRstTx net srcPort dstPort seqNo t ts)]) = true := by
   unfold pendingAbort
-  have hgl : (p ++ [Event.sent (abortRstTx net srcPort dstPort seqNo t)]).getLast? =
-      some (Event.sent (abortRstTx net srcPort dstPort seqNo t)) := by
+  have hgl : (p ++ [Event.sent (abortRstTx net srcPort dstPort seqNo t ts)]).getLast? =
+      some (Event.sent (abortRstTx net srcPort dstPort seqNo t ts)) := by
     simp
-  have hdl : (p ++ [Event.sent (abortRstTx net srcPort dstPort seqNo t)]).dropLast = p := by
+  have hdl : (p ++ [Event.sent (abortRstTx net srcPort dstPort seqNo t ts)]).dropLast = p := by
     simp
   rw [hgl, hdl]
   dsimp only
-  have hrst : (abortRstTx net srcPort dstPort seqNo t).seg.header.flags.rst = true := by
-    rw [(abortRstTx_fields net srcPort dstPort seqNo t).2.2.2.2.1]; decide
-  rw [hrst]
-  cases ho : owedReplies a p with
-  | nil => rfl
-  | cons r rest =>
-    cases r with
-    | rst o => exact absurd ho (hnoRst o rest)
-    | _ => rfl
+  have hrst : (abortRstTx net srcPort dstPort seqNo t ts).seg.header.flags.rst = true := by
+    rw [(abortRstTx_fields net srcPort dstPort seqNo t ts).2.2.2.2.1]; decide
+  rw [hrst, Bool.true_and, Bool.not_eq_true', List.any_eq_false]
+  intro q hq
+  cases q with
+  | rst o => exact absurd hq (hnoRst o)
+  | _ => simp
 
 private theorem mem_withPrefixAux_of_mem (e : Event) :
     ∀ (xs acc : List Event), e ∈ xs → ∃ pre, (pre, e) ∈ withPrefixAux acc xs
@@ -359,6 +386,7 @@ private theorem pathLimit_ge_fixedHeaderLen (net : Network) (cfg : LocalConfig) 
 theorem validTraceUntimed_snoc_abort_rst {Secret : Type}
     (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network) (tolPpm : Nat)
     (a : Agreed) (p : List Event) (srcPort dstPort : UInt16) (t : Nat)
+    (ts : Option (UInt32 × UInt32) := none)
     (hvu : ValidTraceUntimed cfgOf secret net tolPpm a p)
     (ht : ∀ ev ∈ p, ev.time ≤ t)
     (hne : ended p = false)
@@ -371,26 +399,24 @@ theorem validTraceUntimed_snoc_abort_rst {Secret : Type}
         | .sent x => some (x.seg.header.srcPort, x.seg.header.dstPort)
         | .received x => some (x.seg.header.dstPort, x.seg.header.srcPort)
         | _ => none),
-      pe = (srcPort, dstPort)) :
-    let tx := abortRstTx net srcPort dstPort (sndState a p).nxt t
+      pe = (srcPort, dstPort))
+    (hts_val : ∀ tv te, ts = some (tv, te) → tv = (cfgOf secret).tsValue net srcPort dstPort t)
+    (hts_clk : ts.isSome = true → TsClockOk (cfgOf secret).clock tolPpm (bytesSent p) mslMs)
+    (hpl_ts : ts.isSome = true → 32 ≤ pathLimit (cfgOf secret) p) :
+    let tx := abortRstTx net srcPort dstPort (sndState a p).nxt t ts
     ValidTraceUntimed cfgOf secret net tolPpm a (p ++ [.sent tx]) := by
   intro tx
   rcases hvu with ⟨hPorts, hMms1, hMms2, hCap, hPl1, hPl2, hTimes, hTsClk, hIsn, hAckCnt, hEvs⟩
   have hAg : AgreedOk net.version (cfgOf secret).rcvShiftWanted p a :=
     agreedOk_of_validTraceUntimed ⟨hPorts, hMms1, hMms2, hCap, hPl1, hPl2, hTimes, hTsClk, hIsn, hAckCnt, hEvs⟩
-  have htxf :
-      tx.seg.header.srcPort = srcPort ∧
-      tx.seg.header.dstPort = dstPort ∧
-      tx.seg.header.seq = (sndState a p).nxt ∧
-      tx.seg.header.ack = 0 ∧
-      tx.seg.header.flags = Flags.ofNat 4 ∧
-      tx.seg.header.window = 0 ∧
-      tx.seg.header.urgent = 0 ∧
-      tx.seg.options = [] ∧
-      tx.seg.data = [] :=
-    abortRstTx_fields net srcPort dstPort (sndState a p).nxt t
-  have hbl : tx.bytes.length = fixedHeaderLen :=
-    abortRstTx_bytes_length net srcPort dstPort (sndState a p).nxt t
+  have htxf := abortRstTx_fields net srcPort dstPort (sndState a p).nxt t ts
+  have hbl := abortRstTx_bytes_length net srcPort dstPort (sndState a p).nxt t ts
+  have hopts_none : ts = none → tx.seg.options = [] := fun h => by
+    rw [htxf.2.2.2.2.2.2.2.1, h]
+  have hopts_some : ∀ tv te, ts = some (tv, te) → tx.seg.options = [.timestamps tv te] := fun tv te h => by
+    rw [htxf.2.2.2.2.2.2.2.1, h]
+  have hdata : tx.seg.data = [] := htxf.2.2.2.2.2.2.2.2
+  have hwnd : tx.seg.header.window = 0 := htxf.2.2.2.2.2.1
   have hrst : tx.seg.header.flags.rst = true := by rw [htxf.2.2.2.2.1]; decide
   have hsyn : tx.seg.header.flags.syn = false := by rw [htxf.2.2.2.2.1]; decide
   have hack : tx.seg.header.flags.ack = false := by rw [htxf.2.2.2.2.1]; decide
@@ -452,28 +478,48 @@ theorem validTraceUntimed_snoc_abort_rst {Secret : Type}
     · intro _; exact ⟨hfin, hurg, hpsh⟩
     · cases owedReplies a p with
       | nil => intro _; exact ⟨habMay, htxf.2.2.1, hack, hsyn⟩
-      | cons _ _ => exact Or.inr ⟨hrst, habMay, htxf.2.2.1, hack, hsyn⟩
+      | cons _ _ => exact Or.inr (Or.inr ⟨hrst, habMay, htxf.2.2.1, hack, hsyn⟩)
     · intro h; simp [hsyn] at h
     · intro h; simp [hsyn] at h
     · intro h; simp [hsyn] at h
     · intro _ h; simp [hrst] at h
-    · intro v hv; simp [Segment.mssValues, htxf.2.2.2.2.2.2.2.1] at hv
-    · intro c hc; simp [Segment.wsValues, htxf.2.2.2.2.2.2.2.1] at hc
-    · simp only [hsyn, Bool.false_eq_true, ↓reduceIte, htxf.2.2.2.2.2.1]
+    · intro v hv
+      cases hts : ts with
+      | none => simp [Segment.mssValues, hopts_none hts] at hv
+      | some p0 => rcases p0 with ⟨tv, te⟩; simp [Segment.mssValues, hopts_some tv te hts] at hv
+    · intro c hc
+      cases hts : ts with
+      | none => simp [Segment.wsValues, hopts_none hts] at hc
+      | some p0 => rcases p0 with ⟨tv, te⟩; simp [Segment.wsValues, hopts_some tv te hts] at hc
+    · simp only [hsyn, Bool.false_eq_true, ↓reduceIte, hwnd]
       exact ⟨by simp [tx, abortRstTx], by simp [tx, abortRstTx]⟩
-    · intro _ h; simp [Segment.tsValues, htxf.2.2.2.2.2.2.2.1] at h
+    · intro h _; simp [Segment.isSynAck, hsyn] at h
     · intro _ h; simp [hrst] at h
-    · intro q hq; simp [Segment.tsValues, htxf.2.2.2.2.2.2.2.1] at hq
-    · intro h; simp [Segment.hasSackPermitted, htxf.2.2.2.2.2.2.2.1] at h
-    · intro bs hbs; simp [Segment.sackValues, htxf.2.2.2.2.2.2.2.1] at hbs
+    · intro q hq
+      cases hts : ts with
+      | none => simp [Segment.tsValues, hopts_none hts] at hq
+      | some p0 =>
+        rcases p0 with ⟨tv, te⟩
+        simp [Segment.tsValues, hopts_some tv te hts] at hq
+        subst hq
+        exact ⟨Or.inl (by rw [htxf.1, htxf.2.1]; exact hts_val tv te hts),
+          fun h => by rw [hack] at h; cases h⟩
+    · intro h
+      cases hts : ts with
+      | none => simp [Segment.hasSackPermitted, hopts_none hts] at h
+      | some p0 => rcases p0 with ⟨tv, te⟩; simp [Segment.hasSackPermitted, hopts_some tv te hts] at h
+    · intro bs hbs
+      cases hts : ts with
+      | none => simp [Segment.sackValues, hopts_none hts] at hbs
+      | some p0 => rcases p0 with ⟨tv, te⟩; simp [Segment.sackValues, hopts_some tv te hts] at hbs
     · intro y hy; simp [tx, abortRstTx] at hy
     · intro h; simp [hrst] at h
     · intro up hup; simp [tx, abortRstTx] at hup
-    · unfold DataWindowOk; simp [htxf.2.2.2.2.2.2.2.2]
+    · unfold DataWindowOk; simp [hdata]
     · intro h; simp [Segment.isEcnSetupSynAck, Segment.isSynAck, hsyn] at h
     · intro h; simp [tx, abortRstTx] at h
     · intro h; simp [hcwr] at h
-    · intro _ _ _ hnew; simp [newData, htxf.2.2.2.2.2.2.2.2] at hnew
+    · intro _ _ _ hnew; simp [newData, hdata] at hnew
     · intro _ _ _; exact hcwr
     · intro _ _ h; simp [hrst] at h
   refine ⟨?_, hMms1, hMms2, ?_, hPl1, hPl2, ?_, ?_, ?_, ?_, ?_⟩
@@ -493,17 +539,20 @@ theorem validTraceUntimed_snoc_abort_rst {Secret : Type}
   · exact timesOk_snoc p (.sent tx) hTimes ht
   · -- TsClockOk
     intro hany
-    rw [htxs, List.any_append] at hany
-    have hnot : (tx.seg.tsValues.any fun q => !tx.seg.header.flags.rst || q.1 != 0) = false := by
-      simp [Segment.tsValues, htxf.2.2.2.2.2.2.2.1]
-    simp only [List.any_cons, List.any_nil, hnot, Bool.or_false] at hany
-    have h1 := hTsClk hany
     have hfn : bytesSent (p ++ [Event.sent tx]) = bytesSent p := by
       funext t0
       unfold bytesSent
       rw [htxs, List.filter_append, List.map_append, List.sum_append]
-      by_cases hle : tx.t ≤ t0 <;> simp [hle, htxf.2.2.2.2.2.2.2.2]
-    rw [hfn]; exact h1
+      by_cases hle : tx.t ≤ t0 <;> simp [hle, hdata]
+    rw [hfn]
+    cases hts : ts with
+    | none =>
+      rw [htxs, List.any_append] at hany
+      have hnot : (tx.seg.tsValues.any fun q => !tx.seg.header.flags.rst || q.1 != 0) = false := by
+        simp [Segment.tsValues, hopts_none hts]
+      simp only [List.any_cons, List.any_nil, hnot, Bool.or_false] at hany
+      exact hTsClk hany
+    | some _ => exact hts_clk (by simp [hts])
   · intro hne_syn; rw [hoss] at hne_syn; exact hIsn hne_syn
   · -- AckCountOk
     have hba : bareAck a p tx.seg = false := by simp [bareAck, hack]
@@ -531,25 +580,40 @@ theorem validTraceUntimed_snoc_abort_rst {Secret : Type}
     rw [withPrefix_snoc, List.mem_append, List.mem_singleton] at hpe
     rcases hpe with h1 | rfl
     · exact hEvs pe h1
-    · have hmax : fixedHeaderLen ≤ maxSegmentLen net := by
-        cases net <;> simp [fixedHeaderLen, maxSegmentLen]
-      refine ⟨hAg', hne, fun h => absurd h (by simp [hnrst]),
+    · refine ⟨hAg', hne, fun h => absurd h (by simp [hnrst]),
         fun h => absurd h (by simp [hnpab]),
         fun h1 h2 => False.elim (hnla ⟨h1, h2⟩),
         fun h1 h2 => False.elim (hntw ⟨h1, h2⟩),
-        abortRstTx_encodes net srcPort dstPort (sndState a p).nxt t,
-        hSendRules, ?_, ?_, ?_, Nat.le_refl _, hmax, ?_⟩
+        abortRstTx_encodes net srcPort dstPort (sndState a p).nxt t ts,
+        hSendRules, ?_, ?_, ?_, ?_, ?_, ?_⟩
       · intro _ _
         refine ⟨rfl, ?_⟩
-        have hpl := pathLimit_ge_fixedHeaderLen net (cfgOf secret) a p hPl1 hEvs
-        show fixedHeaderLen ≤ pathLimit (cfgOf secret) p ∧
-          tx.bytes.length + 0 ≤ pathLimit (cfgOf secret) p
-        exact ⟨hpl, by omega⟩
+        cases ts with
+        | none =>
+          have hpl := pathLimit_ge_fixedHeaderLen net (cfgOf secret) a p hPl1 hEvs
+          show fixedHeaderLen ≤ pathLimit (cfgOf secret) p ∧
+            tx.bytes.length + 0 ≤ pathLimit (cfgOf secret) p
+          exact ⟨hpl, by rw [hbl]; omega⟩
+        | some _ =>
+          have hpl := hpl_ts rfl
+          show 32 ≤ pathLimit (cfgOf secret) p ∧
+            tx.bytes.length + 0 ≤ pathLimit (cfgOf secret) p
+          exact ⟨hpl, by rw [hbl]; omega⟩
       · show tx.bytes.length + 0 ≤ maxSegmentLen net
-        omega
-      · show tx.bytes.length + 0 ≤ fixedHeaderLen
-        omega
-      · unfold SegmentSizeOk; rw [htxf.2.2.2.2.2.2.2.2]; exact Nat.zero_le _
+        rw [hbl]
+        cases ts with
+        | none => cases net <;> simp [fixedHeaderLen, maxSegmentLen]
+        | some _ => cases net <;> simp [maxSegmentLen]
+      · show tx.bytes.length + 0 ≤ tx.loc.mmsS
+        rw [hbl]
+        cases ts <;> simp [tx, abortRstTx, fixedHeaderLen]
+      · show fixedHeaderLen ≤ tx.loc.mmsS
+        cases ts <;> simp [tx, abortRstTx, fixedHeaderLen]
+      · show tx.loc.mmsS ≤ maxSegmentLen net
+        cases ts with
+        | none => cases net <;> simp [tx, abortRstTx, fixedHeaderLen, maxSegmentLen]
+        | some _ => cases net <;> simp [tx, abortRstTx, maxSegmentLen]
+      · unfold SegmentSizeOk; rw [hdata]; exact Nat.zero_le _
 
 /-! ## Unified snoc for `.user t .close` (sync), `.user t .abort`, and `.wire (.closed t .abort)` -/
 

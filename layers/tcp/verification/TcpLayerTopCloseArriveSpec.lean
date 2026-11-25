@@ -1936,21 +1936,20 @@ private theorem accept_syn_no_ts_spec (lwB : PoolProofs.Lawful iR iM)
       (by change seq.CYCLE.val < seq.LIMIT.val; omega)
       mss window_scale seg.stamps sack_permitted shU8
   let c3 : conn.Conn B E := { c2 with
+    state := conn.State.SynReceived,
     cold_mask := cm2,
     agreed := { c.agreed with
       send_mss := mssU64, receive_mss := ours,
       send_shift := optSndShift window_scale, receive_shift := optRcvShift window_scale shU8,
       stamps := conn.Stamps.Off, scaling := optScaling window_scale,
       sack := optSack sack_permitted, ecn := conn.Ecn.Off },
-    congestion := cg }
-  obtain ⟨cm3, hrcm3, hdef3, _⟩ := refresh_cold_mask_spec iR iM eR eM c3
-  let c4 : conn.Conn B E := { c3 with
-    cold_mask := cm3,
-    state := conn.State.SynReceived,
     send := { c2.send with
       window := core.convert.num.FromU64U16.from seg.window,
       max_window := 0#u64,
-      wl1 := irsU64 } }
+      wl1 := irsU64 },
+    congestion := cg }
+  obtain ⟨cm3, hrcm3, hdef3, _⟩ := refresh_cold_mask_spec iR iM eR eM c3
+  let c4 : conn.Conn B E := { c3 with cold_mask := cm3 }
   have hrcvSh_le : (optRcvShift window_scale shU8).val ≤ 14 := by
     unfold optRcvShift; cases window_scale with | none => simp | some _ => exact hsh_le
   have hnxt_lt34 : nxtU64.val < 2 ^ 34 := by
@@ -1962,7 +1961,18 @@ private theorem accept_syn_no_ts_spec (lwB : PoolProofs.Lawful iR iM)
     unfold user.Conn.accept_syn
     rw [hpc, bind_ok, lift, bind_ok, hi2, bind_ok, lift, bind_ok, htxSum, bind_ok, htxMaxLen, bind_ok]
     change Std.bind (user.Conn.start_sending iR iM eR eM c1) _ = _
-    rw [hss_ok, bind_ok, lift, bind_ok, hirs, bind_ok, hnxt, bind_ok]
+    have hcap_ok : ring.Ring.capacity iR iM { c.recv.buffer with start := 0#usize, len := 0#usize } =
+        ok (Slice.len (lwB.view c.recv.buffer.storage)) := by
+      unfold ring.Ring.capacity; rw [lwB.as_ref, bind_ok]
+    have hsf_ok : output.shift_for (Slice.len (lwB.view c.recv.buffer.storage)) = ok shU8 := by
+      unfold output.shift_for
+      obtain ⟨sh2, hsh2_ok, _⟩ :=
+        shift_for_loop_ok (Slice.len (lwB.view c.recv.buffer.storage)) 0#u8 14 (by simp) (by simp)
+      have hsh2_eq := TcpLayerTopStart.output_shift_for_spec (Slice.len (lwB.view c.recv.buffer.storage)) sh2 hsh2_ok
+      rw [Slice.len_val] at hsh2_eq
+      have hEq : sh2 = shU8 := UScalar.eq_of_val_eq (hsh2_eq.trans hsh_eq.symm)
+      rw [hsh2_ok, hEq]
+    rw [hss_ok, bind_ok, hcap_ok, bind_ok, hsf_ok, bind_ok, lift, bind_ok, hirs, bind_ok, hnxt, bind_ok]
     have hss_eq : ({ c1 with
       ack_owed := false, cold_mask := cm1, keep_alive_owed := conn.KeepAlive.No,
       probes_unanswered := 0#u8, probe_answered := conn.Answered.No,
@@ -1979,9 +1989,9 @@ private theorem accept_syn_no_ts_spec (lwB : PoolProofs.Lawful iR iM)
     change Std.bind (arrive.Conn.agree iR iM eR eM _ mss window_scale seg.stamps sack_permitted shU8) _ = _
     rw [hss_eq, hagree_ok, bind_ok]
     have hecn_en : c2.ecn.enabled = conn.Ecn.Off := by simp [c2, conn.EcnState.OFF]
-    simp only [hecn_en, bind_ok, arrive_has_spec, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+    simp only [hecn_en, bind_ok, arrive_has_spec, Bool.false_and, Bool.false_eq_true, ↓reduceIte, lift]
     change Std.bind (conn.Conn.refresh_cold_mask iR iM eR eM c3) _ = _
-    rw [hrcm3, bind_ok, lift, bind_ok]
+    rw [hrcm3, bind_ok]
     change Std.bind (arrive.Conn.offer_window iR iM eR eM c4) _ = _
     rw [hedge_ok, bind_ok]
   have hdef_zero : (cm3.val &&& conn.COLD_DEFERRED.val) = 0 := by
