@@ -290,7 +290,7 @@ private theorem encode_sent_eq (net : TcpProtoSpec.Network) (s : TcpProtoSpec.Se
   rw [hchk, hframe]; rfl
 
 theorem owedItemMatches_of_closed_reply (o : Owed) (arr : Arriving)
-    (htos : o.tos = 0#u8) (hhop : o.hop_limit = none)
+    (htos : o.tos = 0#u8) (hhop : o.hop_limit = none) (hts : o.ts_present = false)
     (hdest : arr.destination = match o.ends.network with
       | .V4 l _ => AddressesRoutes.Address.v4 l.bv
       | .V6 l _ => AddressesRoutes.Address.v6 l.bv)
@@ -300,7 +300,7 @@ theorem owedItemMatches_of_closed_reply (o : Owed) (arr : Arriving)
     OwedItemMatches o (.reply arr (owedSentSeg o) (owedBytes o)) := by
   unfold OwedItemMatches
   dsimp only
-  refine ⟨hdest, hsrc, htos, hhop, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_⟩
+  refine ⟨hdest, hsrc, htos, hhop, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by rw [hts]; rfl, ?_, ?_⟩
   · cases hnet : o.ends.network with
     | V4 l r =>
       simpa only [owedBytes, owedSentSeg, hnet, TcpSegmentRfc.netOf] using
