@@ -279,7 +279,9 @@ theorem restoredRow_due {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
   · intro idx rx hidx hneeds hno
     rw [hP] at hidx hneeds hno
     obtain ⟨k, tx, hik, hk, hacks⟩ := hnoack idx rx hidx hneeds
-    rw [hno k tx hik hk] at hacks
+    have h2 : TcpProtoSpec.acksRx prev.agreed (prev.proto.dropLast.take idx) rx tx = false :=
+      hno k tx hik hk
+    rw [h2] at hacks
     cases hacks
   · intro t0 h
     rw [hP, hA] at h
@@ -292,6 +294,7 @@ theorem restoredRow_due {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
 
 /-! ## `EndNextStep` for the return to TIME-WAIT -/
 
+count_heartbeats in
 theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
