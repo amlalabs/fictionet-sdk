@@ -3,6 +3,7 @@ import TcpLayerTopTimersDeferred
 import TcpLayerTopTimersTickHost
 import TcpLayerTopTimersTickRto
 import TcpLayerTopHandshakeSynRecvSettle
+import TcpLayerTopFrameHost
 
 /-! # Phase 4: `rank` and Clauses 1–4 of `Phase4Timers.progress_step`
 
@@ -305,6 +306,65 @@ theorem offer_tail_not_owed_records
     simpa only [List.append_nil] using recoverable
 
 #print axioms offer_tail_not_owed_records
+
+/-- A planner that skips initial sequence seating and finds no plan clears only the owes flag. -/
+theorem plan_row_nothing_spec (row : conn.Conn Bf Rn) (key : Std.Array U8 32#usize)
+    (built : output.Built) (now : U64)
+    (seated : user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok false)
+    (nothing : planOf mem row = ok output.Planned.Nothing) :
+    plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      row key built now = ok (0#u8, { row with owes := false }, built) := by
+  change output.Conn.plan _ _ _ _ row = ok output.Planned.Nothing at nothing
+  unfold plan_row
+  simp only [seated, bind_ok, Bool.false_eq_true, ↓reduceIte, nothing]
+
+/-- The actual quiet offer after a Nothing plan preserves the row's incarnation match. -/
+theorem offer_tail_planned_nothing_spec
+    {laws : TcpStorageLaws mem} {s : Tcp M Bf Rn Rw Ow} {at_ : Usize}
+    {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
+    {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg} (now : U64)
+    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
+    (owes : row.owes = true) (noReset : row.reset = conn.Reset.None)
+    (seated : user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok false)
+    (nothing : planOf mem row = ok output.Planned.Nothing) :
+    offerTail mem s at_ now row back =
+      ok (none, { s with rows := back (some { row with owes := false }), clock := effNow s now }) ∧
+    RowMatchesInc (bufLaw laws) (runsLaw laws) l nm { row with owes := false } inc ∧
+    (row.state ≠ .Closed → row.state ≠ .Listen → row.state ≠ .SynSent → row.ack_owed = false) ∧
+    (row.state = .SynSent → row.send.next ≠ row.send.iss) := by
+  have planned := plan_row_nothing_spec mem row s.key s.built (effNow s now) seated nothing
+  refine ⟨?_, TcpLayerTopFrameHost.rowMatchesInc_owes false matched, ?_, ?_⟩
+  · have sameRow : ({ row with owes := true, reset := conn.Reset.None } : conn.Conn Bf Rn) = row := by
+      rw [← owes, ← noReset]
+    unfold offerTail
+    simp only [owes, noReset, ↓reduceIte, bind_ok, uncurry_apply_pair, sameRow]
+    unfold effNow at planned ⊢
+    by_cases advanced : now > s.clock
+    all_goals
+      simp only [advanced, ↓reduceIte, bind_ok, uncurry_apply_pair] at planned ⊢
+      rw [planned]
+      simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, noReset]
+  · intro notClosed notListen notSynSent
+    cases ack : row.ack_owed with
+    | false => rfl
+    | true =>
+      exact False.elim (TcpLayerTopTimersPlan.ack_owed_plan_not_nothing mem row .Nothing
+        nothing ack notClosed notListen notSynSent rfl)
+  · intro state initial
+    change output.Conn.plan _ _ _ _ row = ok output.Planned.Nothing at nothing
+    unfold output.Conn.plan at nothing
+    simp only [state] at nothing
+    unfold output.Conn.plan_syn at nothing
+    simp only [initial, ↓reduceIte, bind_ok, output.segment_or_nothing] at nothing
+    cases ok_inj nothing
+
+#print axioms plan_row_nothing_spec
+#print axioms offer_tail_planned_nothing_spec
 
 /-- `offerTail` returning `none`: the clock moves forward to at most `max s.clock now`,
 host metadata is untouched, and only the row at `at_` may change. -/
