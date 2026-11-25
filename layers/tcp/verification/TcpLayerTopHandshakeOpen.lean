@@ -2886,6 +2886,17 @@ private theorem step_fresh_open_active {M Bf Rn Rw Ow : Type} {mem : memory.Memo
           rw [he0, hp0, hl0, ha0]; rfl
         rw [hst_eq, List.mem_singleton] at hp; subst hp
         exact hno_tcb_ends nm' hne)
+      (fun _ _ _ _ haw _ => by
+        have hl_nil : (stateOf [inc] 1 (awaitsAt nm (toHostLog l ++ [he]))).listening = [] := by
+          unfold stateOf
+          have hc : current [inc] 1 = some (inc, inc.log) := rfl
+          rw [hc]; dsimp only
+          have he0 : ended (proj (entries inc.log)) = false := rfl
+          have hp0 : phase inc.agreed (proj (entries inc.log)) = .start := rfl
+          have hl0 : listens inc.log = false := rfl
+          have ha0 : activeOpen inc.log = true := rfl
+          rw [he0, hp0, hl0, ha0]; rfl
+        rw [hl_nil] at haw; cases haw)
       (fun _ _ _ _ p _ hp nm' hne => by
         rcases hp with hx | rfl
         · cases hx
