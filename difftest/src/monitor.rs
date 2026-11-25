@@ -776,7 +776,10 @@ impl Monitor {
                 side.heard_una = Some(t.ack);
                 side.loss_window = None;
             }
-            if advanced || widened {
+            // A window that opens again (past the edge last given) ends a
+            // series of zero-window probes as much as a new maximum does.
+            let reopened = side.latest_edge.is_some_and(|e| seq_lt(e, edge));
+            if advanced || widened || reopened {
                 side.generation += 1;
             }
             if side

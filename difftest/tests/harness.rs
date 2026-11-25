@@ -474,3 +474,59 @@ fn the_syn_ack_window_is_an_edge() {
     );
     assert!(rules(&log).contains(&"window"), "{:?}", rules(&log));
 }
+
+/// A probe series ends when the window opens again, even below the
+/// largest edge offered before: a full segment sent at once then is not
+/// a resend of the probe timer.
+#[test]
+fn a_window_that_opens_again_ends_the_probe_series() {
+    let mut log = opened(8000);
+    both(
+        &mut log,
+        10,
+        true,
+        &seg(true, 1, 5001, flag::ACK, 65535, 1000, &[]),
+    );
+    // The window shuts at 1001 (the edge moves left from 8001).
+    both(
+        &mut log,
+        20,
+        false,
+        &seg(false, 5001, 1001, flag::ACK, 0, 0, &[]),
+    );
+    both(
+        &mut log,
+        30,
+        true,
+        &seg(true, 1001, 5001, flag::ACK, 65535, 1000, &[]),
+    );
+    both(
+        &mut log,
+        1_000_000,
+        true,
+        &seg(true, 1001, 5001, flag::ACK, 65535, 1, &[]),
+    );
+    both(
+        &mut log,
+        1_000_001,
+        false,
+        &seg(false, 5001, 1001, flag::ACK, 0, 0, &[]),
+    );
+    // It opens to 2000 (edge 3001, below 8001) and the segment goes at once.
+    both(
+        &mut log,
+        2_000_000,
+        false,
+        &seg(false, 5001, 1001, flag::ACK, 2000, 0, &[]),
+    );
+    both(
+        &mut log,
+        2_000_001,
+        true,
+        &seg(true, 1001, 5001, flag::ACK, 65535, 1000, &[]),
+    );
+    let mut monitor = Monitor::default();
+    monitor.check(&log);
+    let flat = monitor.flat_backoff("10.0.0.1".parse().unwrap());
+    assert!(flat.is_empty(), "{flat:?}");
+}
