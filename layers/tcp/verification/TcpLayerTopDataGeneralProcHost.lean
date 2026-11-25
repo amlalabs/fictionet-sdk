@@ -539,7 +539,7 @@ theorem arrive_process_step_rel {M Bf Rn Rw Ow : Type}
       exact ⟨hne_i, hs, hact_i.2.1, hgl, activeRowInc_old hRows hs hact_i.2.1 hgl⟩
   -- 5. `NotBeforeInv`.
   have hNB' : NotBeforeInv mem laws s' cs' (l ++ es) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i r0 inc0 hact_i hne0
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
       · subst i; subst r0; subst inc0; exact hok.rto_floor hne0
@@ -548,6 +548,10 @@ theorem arrive_process_step_rel {M Bf Rn Rw Ow : Type}
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
       · subst i; subst r0; subst inc0; exact hok.persist_floor hne0
       · exact hNB.persist_floor i r0 inc0 hact0 hne0
+    · intro i r0 inc0 hact_i hne0
+      rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
+      · subst i; subst r0; subst inc0; exact hok.persist_at_una hne0
+      · exact hNB.persist_at_una i r0 inc0 hact0 hne0
     · intro i r0 inc0 hact_i htw
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
       · subst i; subst r0; subst inc0; exact hok.time_wait_exact htw
@@ -578,7 +582,7 @@ theorem arrive_process_step_rel {M Bf Rn Rw Ow : Type}
       · exact hNB.timers_wake_eq i r0 hs
   -- 6. `DueInv`.
   have hDue' : DueInv mem laws s' cs' (l ++ es) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i r0 inc0 hact_i how_ne
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
       · subst i; subst r0; subst inc0; exact hok.owed_conn_replies how_ne
@@ -629,6 +633,10 @@ theorem arrive_process_step_rel {M Bf Rn Rw Ow : Type}
         · exact Or.inr (Or.inl hlt)
         · exact Or.inr (Or.inr (Or.inl hp))
         · exact Or.inr (Or.inr (Or.inr (by rw [hs'_clk]; omega)))
+    · intro i r0 inc0 hact_i hfin huna hbuf
+      rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
+      · subst i; subst r0; subst inc0; exact hok.fin_queued_ready hfin huna hbuf
+      · exact hDue.fin_queued_ready i r0 inc0 hact0 hfin huna hbuf
     · intro i r0 inc0 hact_i hft0 hnss hbuf heq
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
       · subst i; subst r0; subst inc0; exact hok.unsent_progress hft0 hnss hbuf heq
