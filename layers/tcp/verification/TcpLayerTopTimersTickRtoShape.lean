@@ -124,6 +124,8 @@ theorem tick_rto_shape
       row1 = { r2 with
         ack_owed := a',
         timers := { r2.timers with ack := at', persist := pt', wake := wt' } } ∧
+      row1.karn.active = false ∧
+      row1.timers.retransmit.val = min (now.val + row1.rtt.rto.val) seq.FAR.val ∧
       ∀ p, p ∉ backoffChangedParts → p.Same row row1 := by
   subst hnow
   obtain ⟨htw, hw, hno, hrt, hlt, noR2⟩ := hbr
@@ -186,18 +188,20 @@ theorem tick_rto_shape
     (by rw [f19]; exact a26.1) (by rw [f21]; exact h.rtt_min_floor.2)
     (by rw [f21]; exact a17) (by rw [f20]; exact a18)
     (by rw [f20]; exact a19) (by rw [f20]; exact a20)
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, afterRto⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hretrans, _, _, _, afterRto⟩ :=
     backoff noR2AfterIdle
   have rtoEq : row2 = rtoRow := ok_inj (hstep'.symm.trans rtoRun)
   refine ⟨hft, rowI, row2, a', at', pt', wt', hk, hstep', hack_s, hpers_s, hwt, hrow1, ?_⟩
-  intro part outside
-  have before : part.Same row rowI := by
+  have before : ∀ part, part ∉ backoffChangedParts → part.Same row rowI := by
+    intro part outside
     rcases hk with rfl | ⟨_, prior, ka, ut, it, wt, alive, rfl, _⟩
     · cases part <;> simp [Part.Same, hle]
     rcases alive with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
       cases part <;> simp [Part.Same, hle]
     exact False.elim (outside (by decide))
-  have after : part.Same rowI row1 := by
+  have after : row1.karn.active = false ∧
+      row1.timers.retransmit.val = min (now.val + row1.rtt.rto.val) seq.FAR.val ∧
+      ∀ part, part ∉ backoffChangedParts → part.Same rowI row1 := by
     dsimp only at afterRto
     by_cases r1Due :
         let syn : Bool := decide (rowI.send.una = rowI.send.iss)
@@ -209,6 +213,8 @@ theorem tick_rto_shape
     · dsimp only at r1Due
       simp only [r1Due] at afterRto
       rw [hrow1, rtoEq, afterRto]
+      refine ⟨rfl, hretrans, ?_⟩
+      intro part outside
       cases part <;> simp [Part.Same] <;>
         first
         | exact False.elim (outside (by decide))
@@ -217,8 +223,11 @@ theorem tick_rto_shape
     · dsimp only at r1Due
       simp only [r1Due, ↓reduceIte] at afterRto
       rw [hrow1, rtoEq, afterRto]
+      refine ⟨rfl, hretrans, ?_⟩
+      intro part outside
       cases part <;> simp [Part.Same] <;> exact False.elim (outside (by decide))
-  exact part.same_trans before after
+  exact ⟨after.1, after.2.1, fun part outside =>
+    part.same_trans (before part outside) (after.2.2 part outside)⟩
 
 end
 
