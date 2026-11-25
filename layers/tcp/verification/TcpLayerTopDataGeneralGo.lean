@@ -14,6 +14,7 @@ import TcpLayerTopDataArrivePrep
 import TcpLayerTopFrameFields
 import TcpLayerTopDataGeneralGoAckObs
 import TcpLayerTopHandshakeSynRecvSpecs
+import TcpLayerTopHandshakeStatusSet
 
 /-! # The processed row of an open-row arrival: statement (`TcpLayerTopDataGeneralGo`)
 
@@ -73,6 +74,10 @@ goes:
   kept, the wake time exact or the timers as they were, through
   `arrive_ack_with_sync_total_persist_spec`, `heard`, `note_timestamp`, the
   ECN steps and `arrive_text`) and the old row's `NotBeforeInv`;
+  `rto_floor`, `user_timeout_valid`, `idle_positive_and_eligible`,
+  `idle_deadlines_exact`, `from_tw_clear` and the RTO, clock and idle-setting
+  parts of `slot_wf` from `go_slice_keep` (`IdleView`, `IdleClauses`,
+  `heard_on_clauses`) and the old row's invariants;
 * ACK arming: `text_taken_arm`, `take_text_arm`, `arrive_text_arm`,
   `go_slice_arm`, `goStep_slice_ack_armed` (`ack_deadline_armed` and
   `ack_timer_unacked`; `arrive_ack_with` leaves the delayed-ACK timer by
@@ -2460,13 +2465,117 @@ theorem go_slice_ts_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     · rw [h4las]; omega
     · rw [h4las, hcedge]; exact h8
 
+/-- The fields of a row that the retransmission, idle and clock clauses of `ProcRowOk`
+read, equal in `c` and `d`: the steps of the slice's run after `heard` keep them. -/
+structure IdleView (c d : conn.Conn B E) : Prop where
+  state : d.state = c.state
+  idle : d.idle = c.idle
+  keep_alive_owed : d.keep_alive_owed = c.keep_alive_owed
+  keep_alive_ms : d.keep_alive_ms = c.keep_alive_ms
+  user_timeout_ms : d.user_timeout_ms = c.user_timeout_ms
+  send : d.send = c.send
+  keep_alive_from : d.keep_alive_from = c.keep_alive_from
+  probes_unanswered : d.probes_unanswered = c.probes_unanswered
+  rtt : d.rtt = c.rtt
+  probe_answered : d.probe_answered = c.probe_answered
+  outstanding_since : d.outstanding_since = c.outstanding_since
+  last_heard : d.last_heard = c.last_heard
+  keep_alive_at : d.keep_alive_at = c.keep_alive_at
+  user_timeout_at : d.user_timeout_at = c.user_timeout_at
+  now : d.now = c.now
+  idle_timer : d.timers.idle = c.timers.idle
+  retransmit : d.timers.retransmit = c.timers.retransmit
+  reopen : d.reopen = c.reopen
+  retrans : d.retrans = c.retrans
+
+theorem IdleView.trans {c d e : conn.Conn B E} (h1 : IdleView c d) (h2 : IdleView d e) :
+    IdleView c e :=
+  ⟨h2.state.trans h1.state, h2.idle.trans h1.idle, h2.keep_alive_owed.trans h1.keep_alive_owed,
+    h2.keep_alive_ms.trans h1.keep_alive_ms, h2.user_timeout_ms.trans h1.user_timeout_ms,
+    h2.send.trans h1.send, h2.keep_alive_from.trans h1.keep_alive_from,
+    h2.probes_unanswered.trans h1.probes_unanswered, h2.rtt.trans h1.rtt,
+    h2.probe_answered.trans h1.probe_answered, h2.outstanding_since.trans h1.outstanding_since,
+    h2.last_heard.trans h1.last_heard, h2.keep_alive_at.trans h1.keep_alive_at,
+    h2.user_timeout_at.trans h1.user_timeout_at, h2.now.trans h1.now,
+    h2.idle_timer.trans h1.idle_timer, h2.retransmit.trans h1.retransmit,
+    h2.reopen.trans h1.reopen, h2.retrans.trans h1.retrans⟩
+
+/-- The idle-timer clauses of `ProcRowOk` (`NotBeforeInv.idle_deadlines_exact` on an
+idle row, `user_timeout_valid`, `idle_positive_and_eligible`) for the row `d`. -/
+structure IdleClauses (d : conn.Conn B E) : Prop where
+  idle_min : d.timers.idle.val = min d.keep_alive_at.val d.user_timeout_at.val
+  ka_exact : d.keep_alive_at.val = keepAliveDeadline d
+  ut_exact : d.user_timeout_at.val = userTimeoutDeadline d
+  ut_valid : d.user_timeout_at ≠ seq.FAR →
+    d.user_timeout_ms ≠ seq.FAR ∧ HasFourTuple d.state ∧
+    (d.send.una.val < d.send.max.val ∨ (d.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ d.probes_unanswered.val))
+  idle_pos : d.timers.idle ≠ seq.FAR →
+    IdleEligibleOrUserTimeoutActive d ∧ ∃ t_arm, t_arm ≤ d.now.val ∧ t_arm < d.timers.idle.val
+
+theorem IdleClauses.congr {c d : conn.Conn B E} (v : IdleView c d) (h : IdleClauses c) :
+    IdleClauses d := by
+  have hka : keepAliveDeadline d = keepAliveDeadline c := by
+    simp only [keepAliveDeadline, v.state, v.keep_alive_owed, v.keep_alive_ms, v.send,
+      v.keep_alive_from, v.probes_unanswered, v.rtt]
+  have hut : userTimeoutDeadline d = userTimeoutDeadline c := by
+    simp only [userTimeoutDeadline, v.state, v.user_timeout_ms, v.send, v.probe_answered,
+      v.outstanding_since, v.keep_alive_ms, v.probes_unanswered, v.last_heard, v.keep_alive_from,
+      v.rtt]
+  have hel : IdleEligibleOrUserTimeoutActive d ↔ IdleEligibleOrUserTimeoutActive c := by
+    simp only [IdleEligibleOrUserTimeoutActive, v.idle, v.keep_alive_at, v.keep_alive_ms,
+      v.keep_alive_owed, v.state, v.send, v.user_timeout_at, v.user_timeout_ms, v.probe_answered,
+      v.probes_unanswered]
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · rw [v.idle_timer, v.keep_alive_at, v.user_timeout_at]; exact h.idle_min
+  · rw [hka, v.keep_alive_at]; exact h.ka_exact
+  · rw [hut, v.user_timeout_at]; exact h.ut_exact
+  · rw [v.user_timeout_at, v.user_timeout_ms, v.state, v.send, v.keep_alive_ms,
+      v.probes_unanswered]
+    exact h.ut_valid
+  · rw [hel, v.idle_timer, v.now]; exact h.idle_pos
+
+/-- `heard` on an idle row (`layers/tcp/src/alive.rs`): it clears the keep-alive debt,
+sets the last-heard and keep-alive times to now and re-arms the idle timer
+(`arm_idle_full_spec`), which then meets the idle-timer clauses. -/
+theorem heard_on_clauses {c2 c3 : conn.Conn B E}
+    (hka_ms : c2.keep_alive_ms = seq.FAR ∨
+      (1 ≤ c2.keep_alive_ms.val ∧ c2.keep_alive_ms.val ≤ seq.FAR.val / 4))
+    (hut_ms : c2.user_timeout_ms = seq.FAR ∨
+      (1 ≤ c2.user_timeout_ms.val ∧ c2.user_timeout_ms.val ≤ seq.FAR.val / 4))
+    (hon : c2.idle = .On) (hnboth : ¬ (c2.keep_alive_ms = seq.FAR ∧ c2.user_timeout_ms = seq.FAR))
+    (hiss : c2.send.iss.val ≤ c2.send.una.val) (hos : c2.outstanding_since.val ≤ c2.now.val)
+    (hrun : alive.Conn.heard iR iM eR eM c2 c2.now = ok c3) :
+    c3.keep_alive_owed = .No ∧ c3.keep_alive_from = c2.now ∧ c3.last_heard = c2.now ∧
+    IdleClauses c3 := by
+  have hheard : alive.Conn.heard iR iM eR eM c2 c2.now = alive.Conn.arm_idle iR iM eR eM
+      { c2 with keep_alive_owed := .No, probes_unanswered := 0#u8, last_heard := c2.now, keep_alive_from := c2.now } := by
+    unfold alive.Conn.heard
+    rw [TcpLayerTopDataArriveAck.alive_idle_on_spec, bind_ok]
+    simp only [hon, ↓reduceIte]
+  rw [hheard] at hrun
+  obtain ⟨ka, ut, idle1, w, harm, hmin, -, -, -, -, hka, hut, hutv, hidle⟩ :=
+    TcpLayerTopHandshakeStatusSet.arm_idle_full_spec iR iM eR eM
+      { c2 with keep_alive_owed := .No, probes_unanswered := 0#u8, last_heard := c2.now, keep_alive_from := c2.now }
+      hka_ms hut_ms ⟨fun h => (nomatch hon.symm.trans h), fun h => absurd h hnboth⟩
+      (fun _ => rfl) (fun _ => hiss) (fun _ => ⟨Nat.le_refl _, hos, Nat.le_refl _⟩)
+  rw [harm] at hrun
+  obtain rfl := TcpLayerArrive.ok_inj hrun
+  exact ⟨rfl, rfl, rfl, ⟨hmin, hka, hut, hutv, hidle⟩⟩
+
 /-- What the slice's run keeps of the row when SEG.ACK = SND.UNA, for the
 timer clauses of `ProcRowOk`: the RTT configuration, SND.UNA and SND.NXT
 (the ACK acknowledges nothing new), the clock and the state, and the
 persist timer as it was or stopped (`arrive_ack_with` may stop it, RFC 9293
 section 3.8.6.1; `heard`, `note_timestamp`, the ECN steps, `arrive_text` and
 the final `owes` keep it), the TIME-WAIT timer and its far flag as they were,
-and the wake time exact or the timers as they were. -/
+and the wake time exact or the timers as they were. Also the send side
+`arrive_ack_with` left (ISS, SND.MAX, the send buffer and the FIN as they
+were), the RTT and reopen state, the retransmission timer kept or armed by
+`handle_ece`, the times `zwp_acked` may set, and the idle settings; with idle
+off the idle timer, its deadlines and the keep-alive state as they were, with
+idle on the idle-timer clauses after `heard` (`heard_on_clauses`). The old
+row's keep-alive and user-timeout bounds, idle setting and outstanding time
+are premises. -/
 theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l : List (CallsEv Msg)} {nm : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
@@ -2490,7 +2599,14 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hak : arv.segment.header.ack = UInt32.ofNat c.send.una.val)
-    (hbytes : sg.at.val + sg.text.val ≤ bytes.length) :
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
+    (hka_ms : c.keep_alive_ms = seq.FAR ∨
+      (1 ≤ c.keep_alive_ms.val ∧ c.keep_alive_ms.val ≤ seq.FAR.val / 4))
+    (hut_ms : c.user_timeout_ms = seq.FAR ∨
+      (1 ≤ c.user_timeout_ms.val ∧ c.user_timeout_ms.val ≤ seq.FAR.val / 4))
+    (hidle_iff : c.idle = conn.Idle.Off ↔
+      (c.keep_alive_ms = seq.FAR ∧ c.user_timeout_ms = seq.FAR))
+    (hos : c.outstanding_since.val ≤ c.now.val) :
     c'.rtt_config = c.rtt_config ∧
     (c'.timers.persist = c.timers.persist ∨ c'.timers.persist = seq.FAR) ∧
     c'.send.una = c.send.una ∧ c'.send.next = c.send.next ∧
@@ -2499,7 +2615,29 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     (c'.timers.wake.val = min c'.timers.retransmit.val
       (min c'.timers.ack.val (min c'.timers.time_wait.val
         (min c'.timers.persist.val c'.timers.idle.val))) ∨
-     c'.timers = c.timers) := by
+     c'.timers = c.timers) ∧
+    -- the send side as `arrive_ack_with` left it, and with SEG.ACK = SND.UNA its
+    -- fields the row bounds read as they were
+    c'.send = c2.send ∧ c'.send.iss = c.send.iss ∧ c'.send.max = c.send.max ∧
+    c'.send.buffer = c.send.buffer ∧ c'.send.fin = c.send.fin ∧
+    -- the RTT state and the reopen state kept; the retransmission timer kept or armed
+    -- at now + RTO by `handle_ece`; SND.UNA's and the outstanding time kept or set to
+    -- now and the probe time kept or cleared by `zwp_acked`
+    c'.rtt = c.rtt ∧ c'.reopen = c.reopen ∧
+    (c'.timers.retransmit = c.timers.retransmit ∨
+      c'.timers.retransmit = core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c)) ∧
+    (c'.retrans.una_since = c.retrans.una_since ∨ c'.retrans.una_since = c.now) ∧
+    (c'.retrans.probe_since = c.retrans.probe_since ∨ c'.retrans.probe_since = seq.FAR) ∧
+    (c'.outstanding_since = c.outstanding_since ∨ c'.outstanding_since = c.now) ∧
+    -- the idle settings kept; idle off: the idle timer, its deadlines and the keep-alive
+    -- state as they were; idle on: `heard` clears the keep-alive debt, sets the
+    -- keep-alive and last-heard times to now and re-arms the idle timer
+    c'.idle = c.idle ∧ c'.keep_alive_ms = c.keep_alive_ms ∧ c'.user_timeout_ms = c.user_timeout_ms ∧
+    (c.idle = .Off → c'.timers.idle = c.timers.idle ∧ c'.keep_alive_at = c.keep_alive_at ∧
+      c'.user_timeout_at = c.user_timeout_at ∧ c'.keep_alive_owed = c.keep_alive_owed ∧
+      c'.keep_alive_from = c.keep_alive_from ∧ c'.last_heard = c.last_heard) ∧
+    (c.idle = .On → c'.keep_alive_owed = .No ∧ c'.keep_alive_from = c.now ∧
+      c'.last_heard = c.now ∧ IdleClauses c') := by
   have hB2 : c.recv.next.val < 2 ^ 62 := by
     have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this
     exact this
@@ -2545,7 +2683,7 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
-  obtain ⟨ack, step', c2', hstep', hlift, hout, hin2, hpersist, -, htwk, -⟩ :=
+  obtain ⟨ack, step', c2', hstep', hlift, hout, hin2, hpersist, -, htwk, hwin2, hsame⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_persist_spec iR iM eR eM lwB lwE
       c sg sack sack_len env.state env.cold env.send_buf env.sacked env.iss_lo
       (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
@@ -2577,24 +2715,39 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     exact (TcpLayerAcceptable.at_next c.send.una.val sg.ack.val hU hw).mpr he
   have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
     rw [hackv]; exact ⟨Nat.sub_le _ _, env.una_le_max⟩
-  obtain ⟨-, -, -, -, h2rtt, -, -, -, -, -, h2una, -, h2next, -, h2recv, h2now, -, -, -⟩ :=
-    hin2 hrange
+  obtain ⟨-, -, -, -, h2rtt, -, -, -, -, h2iss, h2una, h2max, h2next, -, h2recv, h2now, -, -, -,
+    -, -, h2idle, -, -, -, -, -, -, -, -, -, h2kam, h2utm, h2lh, h2kaf, -, -, -, -, -, -, -,
+    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, h2fa⟩ := hin2 hrange
   have hnlt : ¬ c.send.una.val < ack.val := by omega
   have h2una' : c2.send.una = c.send.una := by rw [h2una]; simp [hnlt]
   have h2next' : c2.send.next = c.send.next := by rw [h2next]; simp [hnlt]
+  have hne1 : c.state ≠ .FinWait1 := by rw [hest]; intro hh; cases hh
+  have hne2 : c.state ≠ .Closing := by rw [hest]; intro hh; cases hh
+  have hne3 : c.state ≠ .LastAck := by rw [hest]; intro hh; cases hh
+  have h2fk : c2.send.fin = c.send.fin ∧ c2.keep_alive_owed = c.keep_alive_owed := by
+    obtain ⟨hF, hT⟩ := h2fa
+    exact bool_cases (fun h => ⟨(hF h).2.2.2.2.2.1, (hF h).2.2.2.2.2.2⟩)
+      (fun h => ⟨((hT h).2.2.2 hne1 hne2 hne3).2.2.2.2.2.1,
+        ((hT h).2.2.2 hne1 hne2 hne3).2.2.2.2.2.2⟩)
+  have h2buf : c2.send.buffer = c.send.buffer := (hwin2 hrange).2.2.2 hnlt
+  obtain ⟨s_rtt, s_ro, s_rt, s_us, s_ps, s_os, s_off, -⟩ := hsame hne1 hne2 hne3 hrange hnlt
   -- `heard`.
-  obtain ⟨c3', hc3', hc3eq, -, -, h3tw, h3per, h3wake⟩ :=
+  obtain ⟨c3', hc3', hc3eq, h3rt, -, h3tw, h3per, h3wake⟩ :=
     TcpLayerTopDataArriveAck.alive_heard_wake_spec iR iM eR eM c2 c2.now
   rw [hc3] at hc3'
   obtain rfl := TcpLayerArrive.ok_inj hc3'
   have h3 : c3.rtt_config = c.rtt_config ∧ c3.send = c2.send ∧ c3.now = c.now ∧
       c3.recv = c.recv := by
     rw [hc3eq]; exact ⟨h2rtt, rfl, h2now, h2recv⟩
+  have v3 : c3.rtt = c2.rtt ∧ c3.reopen = c2.reopen ∧ c3.retrans = c2.retrans ∧
+      c3.outstanding_since = c2.outstanding_since ∧ c3.idle = c2.idle ∧
+      c3.keep_alive_ms = c2.keep_alive_ms ∧ c3.user_timeout_ms = c2.user_timeout_ms := by
+    rw [hc3eq]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   -- `note_timestamp`.
   have h43 : c4.rtt_config = c3.rtt_config ∧ c4.timers = c3.timers ∧ c4.send = c3.send ∧
-      c4.now = c3.now ∧ c4.reopen = c3.reopen := by
+      c4.now = c3.now ∧ c4.reopen = c3.reopen ∧ IdleView c3 c4 := by
     cases hs : c3.agreed.stamps
-    · rw [hc4b (fun _ => hs)]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+    · rw [hc4b (fun _ => hs)]; exact ⟨rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
     · obtain ⟨c4', hc4', hform⟩ :=
         TcpLayerTopCloseArriveSyncSpec.note_timestamp_spec (iR := iR) (iM := iM) (eR := eR)
           (eM := eM) c3 sg (by rw [h3.2.2.2]; exact env.next_lim)
@@ -2602,28 +2755,28 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
       obtain rfl := TcpLayerArrive.ok_inj hc4'
       revert hform
       cases sg.stamps with
-      | none => intro hform; rw [hform]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+      | none => intro hform; rw [hform]; exact ⟨rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
       | some q0 =>
         rcases q0 with ⟨v, e⟩
         rintro ⟨pos, -, hform⟩
         rw [hform]
-        split <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+        split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
   -- The ECN steps.
   have h54 : c5.rtt_config = c4.rtt_config ∧ c5.timers = c4.timers ∧ c5.send = c4.send ∧
-      c5.reopen = c4.reopen := by
+      c5.reopen = c4.reopen ∧ IdleView c4 c5 := by
     by_cases hce : ce = true ∧ c4.agreed.ecn = .On
     · obtain ⟨mask, hm5, -⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec iR iM eR eM
         { c4 with ecn := { tailEcn c4 sg with ece_owed := true } }
       rw [hc5a hce.1 hce.2] at hm5
       obtain rfl := TcpLayerArrive.ok_inj hm5
-      exact ⟨rfl, rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
     · have hoff : ce = true → c4.agreed.ecn = .Off := by
         intro hc
         cases he : c4.agreed.ecn
         · rfl
         · exact absurd ⟨hc, he⟩ hce
       rw [hc5b hoff]
-      exact ⟨rfl, rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
   -- The text stage.
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   have hmin : min c.recv.edge.val
@@ -2645,14 +2798,50 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
   dsimp only [ArriveTextOpenPost] at hpost
   obtain ⟨heq, -, -, -, -, -, -, htake⟩ := hpost
   dsimp only [TakeTextBytesPost] at htake
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, h6tw, h6per, -, h6wake, -⟩ := htake
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, h6rt, h6tw, h6per, h6idl, h6wake, -⟩ := htake
   have h6st : c6.state = .Established := by rw [heq]; exact h5st
+  have v56 : IdleView c5 c6 := by
+    rw [heq]
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      h6idl, h6rt, rfl, rfl⟩
   obtain ⟨u, -, rfl⟩ := hncl (by rw [h6st]; intro hh; cases hh)
   have e6 : c6.rtt_config = c5.rtt_config ∧ c6.send = c5.send ∧ c6.now = c5.now := by
     rw [heq]; exact ⟨rfl, rfl, rfl⟩
   obtain ⟨h2tw, h2twf, h2wake⟩ :=
     htwk (by rw [hest]; intro hh; cases hh) (by rw [hest]; intro hh; cases hh)
-  refine ⟨?_, ?_, ?_, ?_, ?_, h6st, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, h6st, ?_, ?_, ?_, ?_⟩
+  rotate_left 8
+  · have v : IdleView c3 { c6 with owes := c6.owes || tailOwes c6 u } :=
+      ((h43.2.2.2.2.2.trans h54.2.2.2.2).trans v56).trans
+        ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    obtain ⟨v3rtt, v3ro, v3ret, v3os, v3id, v3kam, v3utm⟩ := v3
+    have vs : ({ c6 with owes := c6.owes || tailOwes c6 u } : conn.Conn B E).send = c2.send := v.send.trans h3.2.1
+    refine ⟨vs, by rw [vs]; exact h2iss, by rw [vs]; exact h2max, by rw [vs]; exact h2buf,
+      by rw [vs]; exact h2fk.1, v.rtt.trans (v3rtt.trans s_rtt), v.reopen.trans (v3ro.trans s_ro),
+      by rw [v.retransmit, h3rt]; exact s_rt, by rw [v.retrans, v3ret]; exact s_us,
+      by rw [v.retrans, v3ret]; exact s_ps, by rw [v.outstanding_since, v3os]; exact s_os,
+      v.idle.trans (v3id.trans h2idle), v.keep_alive_ms.trans (v3kam.trans h2kam),
+      v.user_timeout_ms.trans (v3utm.trans h2utm), fun hoff => ?_, fun hon => ?_⟩
+    · have hc32 : c3 = c2 := by
+        have h := hc3
+        unfold alive.Conn.heard at h
+        rw [TcpLayerTopDataArriveAck.alive_idle_on_spec, bind_ok] at h
+        simp only [h2idle, hoff, Bool.false_eq_true, ↓reduceIte] at h
+        exact (TcpLayerArrive.ok_inj h).symm
+      rw [hc32] at v
+      obtain ⟨o1, o2, o3⟩ := s_off hoff
+      exact ⟨v.idle_timer.trans o1, v.keep_alive_at.trans o2, v.user_timeout_at.trans o3,
+        v.keep_alive_owed.trans h2fk.2, v.keep_alive_from.trans h2kaf, v.last_heard.trans h2lh⟩
+    · have hon2 : c2.idle = .On := h2idle.trans hon
+      obtain ⟨k1, k2, k3, hcl⟩ := heard_on_clauses (iR := iR) (iM := iM) (eR := eR) (eM := eM)
+        (c2 := c2) (c3 := c3)
+        (by rw [h2kam]; exact hka_ms) (by rw [h2utm]; exact hut_ms) hon2
+        (by rw [h2kam, h2utm]; intro hb; rw [hidle_iff.mpr hb] at hon; cases hon)
+        (by rw [h2iss, h2una']; exact env.iss_le_una)
+        (by rw [h2now]; rcases s_os with h | h <;> rw [h]; exact hos)
+        hc3
+      exact ⟨v.keep_alive_owed.trans k1, v.keep_alive_from.trans (k2.trans h2now),
+        v.last_heard.trans (k3.trans h2now), hcl.congr v⟩
   · show c6.rtt_config = _
     rw [e6.1, h54.1, h43.1, h3.1]
   · show c6.timers.persist = _ ∨ c6.timers.persist = _
@@ -2673,7 +2862,7 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     exact h2tw
   · show c6.reopen.tw_at_far = _
     have e3 : c3.reopen = c2.reopen := by rw [hc3eq]
-    rw [show c6.reopen = c5.reopen by rw [heq], h54.2.2.2, h43.2.2.2.2, e3]
+    rw [show c6.reopen = c5.reopen by rw [heq], h54.2.2.2.1, h43.2.2.2.2.1, e3]
     exact h2twf
   · show (c6.timers.wake.val = min c6.timers.retransmit.val
       (min c6.timers.ack.val (min c6.timers.time_wait.val
@@ -2740,11 +2929,12 @@ theorem goStep_slice_timers {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
           minimum := 1000#u64, maximum := some 60000#u64 }) := by
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   have hwf := hRows.slot_wf at_ c hslot
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -, -, -, -, -,
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -, hos0, -, -, -,
     -, hroom, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
   obtain ⟨hrtt, hper, huna, hnxt, hnow, hst, -⟩ :=
     go_slice_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle
       (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest hrfin hfin hverd hak hbytes
+      hwf.2.2.2.2.2.2.2.2.2.2.1 hwf.2.2.2.2.2.2.2.2.2.2.2.1 hwf.2.2.2.2.2.2.2.2.2.2.2.2.1 hos0
   have hact : ActiveRowInc mem laws s cs l at_ c inc :=
     ⟨hslot, (by rw [hest]; intro hh; cases hh), (by rw [hcs_nm]; simp), hmatch0⟩
   refine ⟨?_, ?_, ?_, ?_⟩
@@ -3562,6 +3752,27 @@ end SliceArmHost
 
 section SliceRow
 
+private theorem connRtoU64_val_far {Bf Rn : Type} (c : conn.Conn Bf Rn) :
+    (TcpLayerTopCloseSpec.connRtoU64 c).val = min c.rtt.rto.val seq.FAR.val := by
+  unfold TcpLayerTopCloseSpec.connRtoU64
+  have hfar : seq.FAR.val = 18446744073709551615 := by
+    simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+  have hcast_far : (UScalar.cast .U128 seq.FAR).val = seq.FAR.val := by
+    rw [UScalar.cast_val_eq]; simp [UScalarTy.numBits, hfar]
+  by_cases hgt : c.rtt.rto > UScalar.cast .U128 seq.FAR
+  · have hgtv : seq.FAR.val < c.rtt.rto.val := by
+      have : (UScalar.cast .U128 seq.FAR).val < c.rtt.rto.val := hgt
+      omega
+    simp only [hgt, ↓reduceIte]; omega
+  · have hlev : c.rtt.rto.val ≤ seq.FAR.val := by
+      have : ¬ ((UScalar.cast .U128 seq.FAR).val < c.rtt.rto.val) := hgt
+      omega
+    simp only [hgt, ↓reduceIte]
+    rw [UScalar.cast_val_eq]
+    have h64 : 2 ^ UScalarTy.U64.numBits = 18446744073709551616 := by simp [UScalarTy.numBits]
+    rw [h64, Nat.mod_eq_of_lt (by omega)]
+    omega
+
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
 open TcpLayerTopDataGeneralGoTextRecv
 open TcpLayerTopDataGeneralGoLog (procInc)
@@ -3579,7 +3790,14 @@ timer clauses `persist_floor`, `persist_at_una`, `time_wait_exact`,
 `rtt_min_floor` (`goStep_slice_timers`); `time_wait_only` and
 `timers_wake_eq` (`go_slice_keep` and the old row's `NotBeforeInv`);
 `active_open_syn_due` (the row stays ESTABLISHED); `ack_deadline_armed`
-(`goStep_slice_ack_armed`).
+(`goStep_slice_ack_armed`); `syn_una_iss_sync` and `send_max_le_buf` (the
+send side kept); `rto_floor` (the retransmission timer kept, or armed by
+`handle_ece` at now + RTO); `user_timeout_valid`, `idle_positive_and_eligible`
+and `idle_deadlines_exact` (idle off: kept; idle on: `heard` re-arms);
+`from_tw_clear` (the reopen state kept, and an ESTABLISHED row is not
+reopened); in `slot_wf` the keep-alive and user-timeout bounds, the idle
+setting, the RTO range, and the keep-alive, SND.UNA, outstanding, last-heard
+and probe times (kept or set to now).
 `hfields` is every other field of the processed row's
 match, and `h_slot_wf` is the rest of `slot_wf` given that match. -/
 theorem goStep_slice_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
@@ -3646,10 +3864,6 @@ theorem goStep_slice_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     (h_retrans_limits_wf : c'.retrans.r1_ms = 3000#u64 ∧
     c'.retrans.r2_syn_ms = 180000#u64 ∧
     (c'.retrans.r2_ms = seq.FAR ∨ 3000 < c'.retrans.r2_ms.val))
-    (h_syn_una_iss_sync : HasFourTuple c'.state →
-    ((c'.state = .SynSent ∨ c'.state = .SynReceived) → c'.send.una = c'.send.iss) ∧
-    (c'.send.una = c'.send.iss →
-      c'.state = .SynSent ∨ c'.state = .SynReceived ∨ c'.state = .FinWait1))
     (h_ts_offset_sync : HasFourTuple c'.state →
     let net := match c'.ends.network with
       | .V4 l r => TcpProtoSpec.Network.ipv4 l.bv r.bv
@@ -3674,9 +3888,6 @@ theorem goStep_slice_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       c'.send.max.val ≤ c'.send.iss.val + 1 ∧
       c'.agreed.receive_shift.val = tcpShiftFor config.receive_bytes.val ∧
       c'.recv.early.len = 0#usize))
-    (h_send_max_le_buf : HasFourTuple c'.state →
-    c'.send.max.val ≤ textStart c' + c'.send.buffer.len.val +
-      (match c'.send.fin with | .Sent at' => if c'.send.una.val ≤ at'.val then 1 else 0 | _ => 0))
     (h_slot_wf : RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' →
       RingWf (bufLaw laws) c'.recv.buffer ∧
       RingWf (bufLaw laws) c'.send.buffer ∧
@@ -3691,12 +3902,6 @@ theorem goStep_slice_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
             (((bufLaw laws).view c'.recv.buffer.storage).length - c'.recv.buffer.len.val))) ∧
       c'.ack_delay_ms.val ≤ 200 ∧
       c'.challenge.count.val ≤ c'.challenge.limit.val ∧
-      (c'.keep_alive_ms = seq.FAR ∨
-        (1 ≤ c'.keep_alive_ms.val ∧ c'.keep_alive_ms.val ≤ seq.FAR.val / 4)) ∧
-      (c'.user_timeout_ms = seq.FAR ∨
-        (1 ≤ c'.user_timeout_ms.val ∧ c'.user_timeout_ms.val ≤ seq.FAR.val / 4)) ∧
-      (c'.idle = conn.Idle.Off ↔
-        (c'.keep_alive_ms = seq.FAR ∧ c'.user_timeout_ms = seq.FAR)) ∧
       (c'.state = .Closed →
         c'.owes = (match c'.reset with | conn.Reset.None => false | conn.Reset.Owed .. => true) ∧
         c'.timers.wake = seq.FAR ∧
@@ -3724,11 +3929,6 @@ theorem goStep_slice_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
         c'.recv.edge.val < seq.LIMIT.val - 1 ∧
         (RttProofs.config c'.rtt_config).Valid ∧
         (RttProofs.tcp c'.rtt).Bounded ∧
-        1000 ≤ c'.rtt.rto.val ∧ c'.rtt.rto.val ≤ 60000 ∧
-        c'.keep_alive_from.val ≤ c'.now.val ∧
-        c'.retrans.una_since.val ≤ c'.now.val ∧
-        c'.outstanding_since.val ≤ c'.now.val ∧
-        c'.last_heard.val ≤ c'.now.val ∧
         TxChecksumAndMtuOk c' ∧
         CongestionWf c'.congestion c'.cc.cubic ∧
         (∀ at' : U64, c'.send.fin = conn.Fin.Sent at' →
@@ -3736,29 +3936,8 @@ theorem goStep_slice_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
           (at'.val < c'.send.una.val → c'.send.buffer.len.val = 0)) ∧
         c'.recv.edge.val - c'.recv.next.val ≤
           ((bufLaw laws).view c'.recv.buffer.storage).length - c'.recv.buffer.len.val ∧
-        (c'.retrans.probe_since = seq.FAR ∨ c'.retrans.probe_since.val ≤ c'.now.val) ∧
         RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' ∧
           c'.generation.val > 0))
-    (h_rto_floor : c'.timers.retransmit ≠ seq.FAR →
-    ∃ t_arm, t_arm ≤ c'.now.val ∧
-      min (t_arm + max 1000 c'.rtt.rto.val) seq.FAR.val ≤ c'.timers.retransmit.val)
-    (h_user_timeout_valid : c'.user_timeout_at ≠ seq.FAR →
-    c'.user_timeout_ms ≠ seq.FAR ∧
-    HasFourTuple c'.state ∧
-    (c'.send.una.val < c'.send.max.val ∨
-     (c'.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ c'.probes_unanswered.val)))
-    (h_idle_positive_and_eligible : c'.timers.idle ≠ seq.FAR →
-    IdleEligibleOrUserTimeoutActive c' ∧
-    ∃ t_arm, t_arm ≤ c'.now.val ∧ t_arm < c'.timers.idle.val)
-    (h_idle_deadlines_exact : c'.timers.idle.val = min c'.keep_alive_at.val c'.user_timeout_at.val ∧
-    (c'.keep_alive_ms = seq.FAR → c'.keep_alive_owed = conn.KeepAlive.No) ∧
-    (c'.idle = conn.Idle.Off →
-      c'.keep_alive_at = seq.FAR ∧
-      c'.user_timeout_at = seq.FAR ∧
-      c'.keep_alive_owed = conn.KeepAlive.No) ∧
-    (c'.idle = conn.Idle.On →
-      c'.keep_alive_at.val = keepAliveDeadline c' ∧
-      c'.user_timeout_at.val = userTimeoutDeadline c'))
     (h_owed_conn_replies : TcpProtoSpec.owedReplies inc'.agreed inc'.proto ≠ [] →
     RowReadyOrDeferred c')
     (h_unacked_rto_armed : ∀ t0, TcpProtoSpec.earliestOutstanding inc'.agreed inc'.proto = some t0 →
@@ -3791,13 +3970,17 @@ theorem goStep_slice_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     (h_pending_reset_tracked : c'.reset ≠ conn.Reset.None → c'.owes = true)
     (h_pending_report_pullable : ¬ TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
         (entries inc'.log) inc'.start.isReopened →
-    c'.reports.pending = true ∧ s'.reports_owed = true)
-    (h_from_tw_clear : c'.reopen.from_tw = false) :
+    c'.reports.pending = true ∧ s'.reports_owed = true) :
     ProcRowOk mem laws config key s' l' at_ c' inc' := by
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   have hwf := hRows.slot_wf at_ c hslot
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -, -, -, -, -,
-    -, hroom, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, o_rlo, o_rhi, o_kaf, o_us,
+    o_os, o_lh, -, -, -, hroom, o_ps, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+  have o_kam := hwf.2.2.2.2.2.2.2.2.2.2.1
+  have o_utm := hwf.2.2.2.2.2.2.2.2.2.2.2.1
+  have o_iff := hwf.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have hact : ActiveRowInc mem laws s cs l at_ c inc :=
+    ⟨hslot, (by rw [hest]; intro hh; cases hh), (by rw [hcs_nm]; simp), hmatch0⟩
   obtain ⟨t1, t2, t3, t4⟩ := goStep_slice_timers (inc' := inc') hRows hNB hslot hcs_nm hmatch0 env
     hseg hrst hsyn hack hgo hrun hest hrfin hfin hverd hak hbytes
   have hts := go_slice_ts_sync (bufLaw laws) (runsLaw laws) (l' := l') (nm' := slotRecordId at_ c')
@@ -3808,9 +3991,66 @@ theorem goStep_slice_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
   obtain ⟨a1, a2⟩ := goStep_slice_ack_armed (s' := s') hRows hDue hslot hcs_nm hmatch0 env hrecv
     hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hce_back hbytes hdata samp hsamp
     m
-  obtain ⟨-, -, -, -, -, h'st, h'tw, h'twf, h'wake⟩ := go_slice_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
-    hwf.2.2.2.2.2.2.2.1 hroom hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest hrfin
-    hfin hverd hak hbytes
+  obtain ⟨-, -, k_una, -, k_now, h'st, h'tw, h'twf, h'wake, -, k_iss, k_max, k_buf, k_fin, k_rtt,
+    k_ro, k_rt, k_us, k_ps, k_os, k_idle, k_kam, k_utm, k_off, k_on⟩ :=
+    go_slice_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
+      hwf.2.2.2.2.2.2.2.1 hroom hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest hrfin
+      hfin hverd hak hbytes o_kam o_utm o_iff o_os
+  -- The clock clauses of `slot_wf`: SND.UNA's, the outstanding, keep-alive, last-heard and
+  -- probe times are at most now; the RTO is in range.
+  have w_kaf : c'.keep_alive_from.val ≤ c'.now.val ∧ c'.last_heard.val ≤ c'.now.val := by
+    rw [k_now]
+    cases hid : c.idle with
+    | Off =>
+      obtain ⟨-, -, -, -, e1, e2⟩ := k_off hid
+      rw [e1, e2]; exact ⟨o_kaf, o_lh⟩
+    | On =>
+      obtain ⟨-, e1, e2, -⟩ := k_on hid
+      rw [e1, e2]; exact ⟨Nat.le_refl _, Nat.le_refl _⟩
+  have w_us : c'.retrans.una_since.val ≤ c'.now.val := by
+    rw [k_now]; rcases k_us with h | h <;> rw [h]; exact o_us
+  have w_os : c'.outstanding_since.val ≤ c'.now.val := by
+    rw [k_now]; rcases k_os with h | h <;> rw [h]; exact o_os
+  have w_ps : c'.retrans.probe_since = seq.FAR ∨ c'.retrans.probe_since.val ≤ c'.now.val := by
+    rw [k_now]
+    rcases k_ps with h | h
+    · rw [h]; exact o_ps
+    · exact Or.inl h
+  -- The idle clauses.
+  have hidl_dl := hNB.idle_deadlines_exact at_ c hslot
+  have hidle_cl : (c'.user_timeout_at ≠ seq.FAR →
+        c'.user_timeout_ms ≠ seq.FAR ∧ HasFourTuple c'.state ∧
+        (c'.send.una.val < c'.send.max.val ∨
+          (c'.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ c'.probes_unanswered.val))) ∧
+      (c'.timers.idle ≠ seq.FAR →
+        IdleEligibleOrUserTimeoutActive c' ∧
+        ∃ t_arm, t_arm ≤ c'.now.val ∧ t_arm < c'.timers.idle.val) ∧
+      (c'.timers.idle.val = min c'.keep_alive_at.val c'.user_timeout_at.val ∧
+        (c'.keep_alive_ms = seq.FAR → c'.keep_alive_owed = conn.KeepAlive.No) ∧
+        (c'.idle = conn.Idle.Off →
+          c'.keep_alive_at = seq.FAR ∧ c'.user_timeout_at = seq.FAR ∧
+          c'.keep_alive_owed = conn.KeepAlive.No) ∧
+        (c'.idle = conn.Idle.On →
+          c'.keep_alive_at.val = keepAliveDeadline c' ∧
+          c'.user_timeout_at.val = userTimeoutDeadline c')) := by
+    cases hid : c.idle with
+    | Off =>
+      obtain ⟨e_idle, e_ka, e_ut, e_kao, -, -⟩ := k_off hid
+      obtain ⟨d_min, d_kao, d_off, -⟩ := hidl_dl
+      obtain ⟨f_ka, f_ut, f_kao⟩ := d_off hid
+      have hfar_idle : c'.timers.idle = seq.FAR := by
+        apply UScalar.eq_of_val_eq
+        rw [e_idle, d_min, f_ka, f_ut, Nat.min_self]
+      refine ⟨fun hne => absurd (e_ut.trans f_ut) hne, fun hne => absurd hfar_idle hne,
+        ⟨by rw [hfar_idle, e_ka, e_ut, f_ka, f_ut, Nat.min_self], fun _ => e_kao.trans f_kao,
+          fun _ => ⟨e_ka.trans f_ka, e_ut.trans f_ut, e_kao.trans f_kao⟩,
+          fun hon => by rw [k_idle, hid] at hon; cases hon⟩⟩
+    | On =>
+      obtain ⟨e_kao, -, -, hcl⟩ := k_on hid
+      exact ⟨hcl.ut_valid, hcl.idle_pos,
+        ⟨hcl.idle_min, fun _ => e_kao, (fun hoff => by rw [k_idle, hid] at hoff; cases hoff),
+          fun _ => ⟨hcl.ka_exact, hcl.ut_exact⟩⟩⟩
+  have hfar60 : 60000 < seq.FAR.val := by unfold seq.FAR; decide
   subst hx hinc' hl'
   have hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws)
       (l ++ [procEv (slotRecordId at_ c) inc.pair
@@ -3834,22 +4074,47 @@ theorem goStep_slice_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     live_no_close_report := h_live_no_close_report
     rx_shift_eq := h_rx_shift_eq
     retrans_limits_wf := h_retrans_limits_wf
-    syn_una_iss_sync := h_syn_una_iss_sync
+    syn_una_iss_sync := fun _ => by
+      refine ⟨(fun h => by rw [h'st] at h; rcases h with h | h <;> cases h), fun h => ?_⟩
+      rw [k_una, k_iss] at h
+      rcases (hRows.syn_una_iss_sync at_ c hslot hft).2 h with h1 | h1 | h1 <;>
+        rw [hest] at h1 <;> cases h1
     ts_offset_sync := h_ts_offset_sync
     receive_shift_sync := h_receive_shift_sync
     pre_sync_clean := h_pre_sync_clean
-    send_max_le_buf := h_send_max_le_buf
-    slot_wf := h_slot_wf hmatch'
-    rto_floor := h_rto_floor
+    send_max_le_buf := fun _ => by
+      have h0 := hRows.send_max_le_buf at_ c hslot hft
+      simp only [textStart] at h0 ⊢
+      rw [k_max, k_una, k_iss, k_buf, k_fin]
+      exact h0
+    slot_wf := by
+      obtain ⟨w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w14, w15, w16⟩ := h_slot_wf hmatch'
+      refine ⟨w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, by rw [k_kam]; exact o_kam,
+        by rw [k_utm]; exact o_utm, by rw [k_idle, k_kam, k_utm]; exact o_iff, w14, w15,
+        fun hft' => ?_⟩
+      obtain ⟨x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18,
+        x25, x26, x27, x28, x30⟩ := w16 hft'
+      exact ⟨x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18,
+        by rw [k_rtt]; exact o_rlo, by rw [k_rtt]; exact o_rhi, w_kaf.1, w_us, w_os, w_kaf.2,
+        x25, x26, x27, x28, w_ps, x30⟩
+    rto_floor := fun hne => by
+      rcases k_rt with h | h
+      · rw [h] at hne ⊢
+        obtain ⟨t, ht, hfl⟩ := hNB.rto_floor at_ c inc hact hne
+        exact ⟨t, by rw [k_now]; exact ht, by rw [k_rtt]; exact hfl⟩
+      · refine ⟨c'.now.val, Nat.le_refl _, ?_⟩
+        rw [h, k_rtt, k_now, TcpLayerTopHandshakeConnSpecs.sat_add_u64_val_far,
+          connRtoU64_val_far]
+        omega
     persist_floor := t1
     persist_at_una := t2
     time_wait_exact := t3
     time_wait_only := fun _ => by
       obtain ⟨a, b⟩ := hNB.time_wait_only at_ c hslot (by rw [hest]; intro hh; cases hh)
       exact ⟨h'tw.trans a, h'twf.trans b⟩
-    user_timeout_valid := h_user_timeout_valid
-    idle_positive_and_eligible := h_idle_positive_and_eligible
-    idle_deadlines_exact := h_idle_deadlines_exact
+    user_timeout_valid := hidle_cl.1
+    idle_positive_and_eligible := hidle_cl.2.1
+    idle_deadlines_exact := hidle_cl.2.2
     rtt_min_floor := t4
     timers_wake_eq := by
       rcases h'wake with h | h
@@ -3865,7 +4130,12 @@ theorem goStep_slice_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     unsent_progress := h_unsent_progress
     pending_reset_tracked := h_pending_reset_tracked
     pending_report_pullable := h_pending_report_pullable
-    from_tw_clear := h_from_tw_clear }
+    from_tw_clear := by
+      rw [k_ro]
+      cases hf : c.reopen.from_tw
+      · rfl
+      · have := (hRows.reopen_saved_sync at_ c inc hact hf).1
+        rw [hest] at this; cases this }
 
 end SliceRow
 

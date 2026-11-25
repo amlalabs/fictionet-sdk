@@ -768,7 +768,8 @@ theorem cubic_on_ece_total_spec (c : congestion.Congestion) (cb : congestion.Cub
   simp only [hw', bind_ok, lift, hi2, hi3, hi4, hi5, hi6]
 
 /-- Total spec for `arrive.Conn.handle_ece`, exposing the exact struct-update shape
-and preserving `CongestionWf`, `COLD_DEFERRED`, `ColdMaskSound`, and timer wake. -/
+and preserving `CongestionWf`, `COLD_DEFERRED`, `ColdMaskSound`, and timer wake. The
+retransmission timer is kept or armed at now + RTO (saturating). -/
 theorem handle_ece_total_spec (c : conn.Conn B E) (hwf : CongestionWf c.congestion c.cc.cubic) :
     ∃ (cm : U8) (tm : conn.Timers) (cg : congestion.Congestion)
       (ecn' : conn.EcnState) (cb : congestion.Cubic),
@@ -782,6 +783,8 @@ theorem handle_ece_total_spec (c : conn.Conn B E) (hwf : CongestionWf c.congesti
       (ColdMaskSound c → ColdMaskSound c') ∧
       tm.ack = c.timers.ack ∧ tm.time_wait = c.timers.time_wait ∧
       tm.persist = c.timers.persist ∧ tm.idle = c.timers.idle ∧
+      (tm.retransmit = c.timers.retransmit ∨
+       tm.retransmit = core.num.U64.saturating_add c.now (connRtoU64 c)) ∧
       (tm.wake.val = min tm.retransmit.val
         (min tm.ack.val (min tm.time_wait.val (min tm.persist.val tm.idle.val))) ∨
        tm = c.timers) ∧
@@ -794,7 +797,7 @@ theorem handle_ece_total_spec (c : conn.Conn B E) (hwf : CongestionWf c.congesti
   unfold arrive.Conn.handle_ece
   by_cases hguard : ((c.send.una < c.ecn.reduced_until) || (c.send.max <= c.ecn.reduced_until)) = true
   · refine ⟨c.cold_mask, c.timers, c.congestion, c.ecn, c.cc.cubic, ?_,
-      hwf, rfl, id, rfl, rfl, rfl, rfl, Or.inr rfl, rfl, rfl⟩
+      hwf, rfl, id, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inr rfl, rfl, rfl⟩
     simp only [hguard, ↓reduceIte, heta_c]
   · simp only [hguard, Bool.false_eq_true, ↓reduceIte]
     obtain ⟨flight, hfl, _⟩ : ∃ fl, congestion.flight c.send.una c.send.max = ok fl ∧
@@ -805,29 +808,30 @@ theorem handle_ece_total_spec (c : conn.Conn B E) (hwf : CongestionWf c.congesti
     · simp only [hle, ↓reduceIte]
       set ecn1 : conn.EcnState := { c.ecn with cwr_owed := true, reduced_until := c.send.max, timer_hold := true }
       set c_ecn : conn.Conn B E := { c with ecn := ecn1 }
-      obtain ⟨rto, hrto⟩ := conn_rto_ms_spec iR iM eR eM c_ecn
+      have hrto := TcpLayerTopCloseSpec.rto_ms_spec iR iM eR eM c_ecn
       simp only [hrto, bind_ok, lift]
-      set at_ := core.num.U64.saturating_add c.now rto
+      set at_ := core.num.U64.saturating_add c.now (connRtoU64 c_ecn)
       have hself1 : ∃ tm : conn.Timers,
           (if (c.timers.retransmit = seq.FAR) || (at_ > c.timers.retransmit)
            then conn.Conn.set_retransmit iR iM eR eM c_ecn at_ else ok c_ecn) =
           ok { c_ecn with timers := tm } ∧
           tm.ack = c.timers.ack ∧ tm.time_wait = c.timers.time_wait ∧
           tm.persist = c.timers.persist ∧ tm.idle = c.timers.idle ∧
+          (tm.retransmit = c.timers.retransmit ∨ tm.retransmit = at_) ∧
           (tm.wake.val = min tm.retransmit.val
             (min tm.ack.val (min tm.time_wait.val (min tm.persist.val tm.idle.val))) ∨ tm = c.timers) := by
         by_cases hrt : ((c.timers.retransmit = seq.FAR) || (at_ > c.timers.retransmit)) = true
         · obtain ⟨w, hw, hwv⟩ := timers_settle_spec { c.timers with retransmit := at_ }
           refine ⟨{ c.timers with retransmit := at_, wake := w }, ?_, rfl, rfl, rfl, rfl,
-            Or.inl hwv⟩
+            Or.inr rfl, Or.inl hwv⟩
           simp only [hrt, ↓reduceIte]
           unfold conn.Conn.set_retransmit
           dsimp only [c_ecn]
           simp only [hw, bind_ok]
-        · refine ⟨c.timers, ?_, rfl, rfl, rfl, rfl, Or.inr rfl⟩
+        · refine ⟨c.timers, ?_, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inr rfl⟩
           simp only [hrt, Bool.false_eq_true, ↓reduceIte]
           rfl
-      obtain ⟨tm, hs1, hta, httw, htp, hti, htwk⟩ := hself1
+      obtain ⟨tm, hs1, hta, httw, htp, hti, htrt, htwk⟩ := hself1
       rw [hs1, bind_ok]
       let s1 : conn.Conn B E := { c_ecn with timers := tm }
       have halg_ex : ∃ (i1 : U64),
@@ -852,7 +856,7 @@ theorem handle_ece_total_spec (c : conn.Conn B E) (hwf : CongestionWf c.congesti
       let s2 : conn.Conn B E := { c with timers := tm, congestion := cg1, ecn := ecn1 }
       obtain ⟨cm, hcm, hdef, hsound⟩ := refresh_cold_mask_spec iR iM eR eM s2
       refine ⟨cm, tm, cg1, ecn1, c.cc.cubic, ?_, hwf, hdef, fun _ => hsound,
-        hta, httw, htp, hti, htwk, rfl, rfl⟩
+        hta, httw, htp, hti, htrt, htwk, rfl, rfl⟩
       refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok (i1, c.cc))).trans ?_
       · cases halg : c.cc.algorithm
         · rw [halg] at halg_w
@@ -909,7 +913,7 @@ theorem handle_ece_total_spec (c : conn.Conn B E) (hwf : CongestionWf c.congesti
         ⟨by dsimp only [cg1]; rw [hi2_eq]; exact hwf.1,
          by dsimp only [cg1]; rw [hi5_eq]; exact hwf.2.1,
          by dsimp only [cg1]; rw [hi5_eq]; exact hwf.2.2⟩,
-        hdef, fun _ => hsound, rfl, rfl, rfl, rfl, Or.inr rfl, rfl, rfl⟩
+        hdef, fun _ => hsound, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inr rfl, rfl, rfl⟩
       refine (congrArg (fun x => Std.bind x _)
         (?_ : _ = ok (i, i1, i2, i3, r, i4, i5, r1, cb))).trans ?_
       · cases halg : c.cc.algorithm
