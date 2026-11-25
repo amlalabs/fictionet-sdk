@@ -38,7 +38,7 @@ structure TxQuiet (a : Agreed) (p : List Event) (x : Tx) : Prop where
 /-- The groups a reset of `TxQuiet` keeps. -/
 def txKept : List Obs :=
   [.live, .bytesSent, .phase, .calls, .syns, .stateFlags, .snd, .streams, .rcv, .sentAcks,
-    .ts, .rxProc, .alive, .rto, .stall, .pfx, .pathRoom, .ackAllowance]
+    .ts, .rxProc, .alive, .rto, .stall, .pfx, .pathRoom, .ackAllowance, .karnF]
 
 /-- A reset of `TxQuiet` keeps every group in `txKept`. -/
 theorem txQuiet_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x : Tx}
@@ -128,6 +128,7 @@ theorem txQuiet_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x :
     rw [TcpLayerTopHandshakeSynRecvRstObsEnd.proj_snoc_sent]
     exact TcpLayerTopHandshakeSynRecvRstObs.sndState_snoc_quiet inc.agreed _ x hq
   case pfx => exact ⟨[.sent x m], rfl⟩
+  case karnF => exact txQuiet_karn hq
   case pathRoom =>
     intro hpr e he t n hpm
     rcases List.mem_append.mp he with he | he
@@ -192,9 +193,7 @@ theorem rxTx_kept {nm : Nat} {l evs : List (CallsEv Msg)} {inc : Inc Msg} {x : R
   · exact hostQuiet_kept hq _ (by simp)
   have h1 := rxQuiet_kept (nm := nm) (l := l) (l' := l) (m := mx) hrx o ho
   have h2 := txQuiet_kept (nm := nm) (l := l) (l' := l ++ evs) (m := mt) htx' o (by
-    simp only [rxKept, List.mem_cons, List.mem_nil_iff, or_false] at ho
-    simp only [txKept, List.mem_cons, List.mem_nil_iff, or_false]
-    rcases ho with h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h <;> subst h <;> simp)
+    revert ho; cases o <;> decide)
   exact Obs.Kept.trans o h1 h2
 
 end TcpLayerTopFrame

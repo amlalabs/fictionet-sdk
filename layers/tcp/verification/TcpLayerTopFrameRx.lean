@@ -1,5 +1,6 @@
-import TcpLayerTopFrameTrans
+import TcpLayerTopFrameKarn
 import TcpLayerTopHandshakeSynRecvRstRx
+import TcpLayerTopCloseArriveOpenFinRfc
 
 /-! # Event class: an arrival TCP does not process (`TcpLayerTopFrameRx`)
 
@@ -50,7 +51,7 @@ structure RxQuiet (a : Agreed) (p : List Event) (x : Rx) : Prop where
 /-- The groups an arrival of `RxQuiet` keeps. -/
 def rxKept : List Obs :=
   [.live, .bytesSent, .phase, .calls, .syns, .stateFlags, .snd, .streams, .rcv, .sentAcks,
-    .rxProc, .alive, .rto, .stall, .pfx, .pathRoom]
+    .rxProc, .alive, .rto, .stall, .pfx, .pathRoom, .karnF]
 
 theorem RxQuiet.ne_process {a : Agreed} {p : List Event} {x : Rx} (hx : RxQuiet a p x) :
     x.d.action ≠ .process := by
@@ -219,6 +220,7 @@ theorem rxQuiet_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x :
     rw [TcpLayerTopCloseArriveOpenFinRfc.proj_snoc_received]
     exact sndState_snoc_nonProcess _ _ _ hne
   case pfx => exact ⟨[.received x m], rfl⟩
+  case karnF => exact rxQuiet_karn
   case pathRoom =>
     intro hpr e he t n hpm
     rcases List.mem_append.mp he with he | he
