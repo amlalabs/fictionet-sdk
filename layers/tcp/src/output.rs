@@ -1334,18 +1334,19 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.send_cold.ep_seg_budget = 0;
         self.send_cold.ep_seg_sent = 0;
         self.send_cold.ep_round_end = 0;
+        if matches!(self.congestion.recovery, congestion::Recovery::Fast) {
+            self.send_cold.prev_loss_start = self.congestion.recover.saturating_add(1);
+            let span = max64(self.send_cold.loss_flight, 1);
+            self.send_cold.prev_loss_end = self.send.max.saturating_add(span);
+        }
         if zwp {
             self.congestion.recovery = congestion::Recovery::None;
             self.congestion.duplicate_acks = 0;
+            self.congestion.recover = sub0(self.send.max, 1);
         } else {
             if matches!(self.agreed.ecn, Ecn::On) {
                 self.ecn.cwr_owed = true;
                 self.ecn.reduced_until = self.send.max;
-            }
-            if matches!(self.congestion.recovery, congestion::Recovery::Fast) {
-                self.send_cold.prev_loss_start = self.congestion.recover.saturating_add(1);
-                let span = max64(self.send_cold.loss_flight, 1);
-                self.send_cold.prev_loss_end = self.send.max.saturating_add(span);
             }
             let flight = congestion::flight(self.send.una, self.send.max);
             let algo = self.cc.algorithm;
