@@ -214,13 +214,13 @@ theorem reached_of_row {Bf Rn : Type}
     | none => rw [hw] at hwnd_some; cases hwnd_some
     | some w =>
       obtain ⟨_, _, hw_eq⟩ := hss.2.2.2.2.2 hnot_tw w.1 w.2.1 w.2.2 hw
-      have hpaw_eq : peerAckWindow inc.agreed inc.proto =
-          some ((sndState inc.agreed inc.proto).una, row.send.window.val) := by
-        unfold peerAckWindow
+      have hadz : adoptedZero inc.agreed inc.proto = (row.send.window.val == 0) := by
+        unfold adoptedZero effectiveWindow
+        dsimp only
         rw [hw]
-        simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq]
-        exact ⟨trivial, hw_eq⟩
-      rw [hpaw_eq]
+        simp only [Option.map_some, Option.any_some]
+        rw [hw_eq]
+      rw [hadz]
       by_cases hwz : row.send.window = 0#u64
       · have hwzv : row.send.window.val = 0 := by rw [hwz]; rfl
         simp only [hsyn, decide_false, Bool.not_false, hwz, beq_self_eq_true, Bool.and_true,
@@ -238,11 +238,9 @@ theorem reached_of_row {Bf Rn : Type}
         have hbz : (row.send.window == 0#u64) = false := by simp [hwz]
         simp only [hsyn, decide_false, Bool.not_false, hbz, Bool.and_false, Bool.false_eq_true,
           ↓reduceIte]
-        cases hval : row.send.window.val with
-        | zero => exact absurd hval hwzn
-        | succ k =>
-          simp only [hrs.1, Option.any_some]
-          exact haux row.retrans.una_since huna_since_le
+        have hb0 : (row.send.window.val == 0) = false := by simp [hwzn]
+        simp only [hb0, Bool.false_eq_true, ↓reduceIte, hrs.1, Option.any_some]
+        exact haux row.retrans.una_since huna_since_le
 
 /-! ## 3. Branch 3 (R2 close) RFC justification -/
 
