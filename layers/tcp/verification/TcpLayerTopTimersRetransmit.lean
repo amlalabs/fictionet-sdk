@@ -427,19 +427,21 @@ private theorem retransmit_timeout_backoff {B E : Type}
         rtt'.short_syn_timeout = (row.rtt.short_syn_timeout || syn) ∧
         next' = (if syn then row.send.iss else row.send.una) ∧
         retrans'.val = min (now.val + rtt'.rto.val) seq.FAR.val ∧
-        (zwp = true →
-          c' = { row.congestion with duplicate_acks := 0#u64, recovery := congestion.Recovery.None } ∧
-          cb' = row.cc.cubic ∧
-          cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.ecn.reduced_until ∧
-          pls' = row.send_cold.prev_loss_start ∧ ple' = row.send_cold.prev_loss_end) ∧
-        (zwp = false →
-          (row.agreed.ecn = .On → cwr_owed' = true ∧ red_until' = row.send.max) ∧
-          (row.agreed.ecn = .Off → cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.ecn.reduced_until) ∧
-          (row.congestion.recovery = .Fast →
+        ((row.congestion.recovery = .Fast →
             pls'.val = min (row.congestion.recover.val + 1) seq.FAR.val ∧
             ple'.val = min (row.send.max.val + max row.send_cold.loss_flight.val 1) seq.FAR.val) ∧
           (row.congestion.recovery ≠ .Fast →
-            pls' = row.send_cold.prev_loss_start ∧ ple' = row.send_cold.prev_loss_end) ∧
+            pls' = row.send_cold.prev_loss_start ∧ ple' = row.send_cold.prev_loss_end)) ∧
+        (zwp = true →
+          c' = { row.congestion with
+            duplicate_acks := 0#u64
+            recovery := .None
+            recover := c'.recover } ∧ c'.recover.val = row.send.max.val - 1 ∧
+          cb' = row.cc.cubic ∧
+          cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.ecn.reduced_until) ∧
+        (zwp = false →
+          (row.agreed.ecn = .On → cwr_owed' = true ∧ red_until' = row.send.max) ∧
+          (row.agreed.ecn = .Off → cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.ecn.reduced_until) ∧
           (row.cc.algorithm = .Reno →
             ∃ fl, congestion.flight row.send.una row.send.max = ok fl ∧
               fl.val = row.send.max.val - row.send.una.val ∧
@@ -541,20 +543,21 @@ private theorem retransmit_timeout_backoff {B E : Type}
         pa) = true)) = true)) := fun ht => h2 (hr2_cond_iff.mp ht)
   rw [ite_eq_right hf2]
   simp only [assemble.Runs.clear, bind_ok]
-  -- Inner CC / ECN / prev_loss update branch (`zwp` vs `!zwp`).
+  -- Record prior Fast loss, then update congestion and ECN for the window.
   have hzwp_eq : (decide (¬ (row.send.una = row.send.iss)) && decide (row.send.window = 0#u64)) = zwp := by
     by_cases h1 : row.send.una = row.send.iss <;> by_cases h2' : row.send.window = 0#u64 <;>
       simp [zwp, syn, h1, h2']
   obtain ⟨fl, hfl, hflv⟩ := congestion_flight_spec row.send.una row.send.max
   have hfl_le : fl.val ≤ 1073741826 := by omega
   obtain ⟨span, hspan, hspanv⟩ := seq_max64_spec row.send_cold.loss_flight 1#u64
+  obtain ⟨recover, hrecover, hrecoverv⟩ := seq_sub0_spec row.send.max 1#u64
   obtain ⟨cReno, hcReno, _, _, _, _, _, _⟩ := congestion_timeout_spec row.congestion fl row.send.max hmss
   obtain ⟨cCubic, cbCubic, hcCubic, _, _, _, _, _, _⟩ :=
     congestion_cubic_timeout_spec row.congestion row.cc.cubic fl row.send.max hfl_le hmss
   set ecnOn : Bool := match row.agreed.ecn with | .On => true | .Off => false
   set recFast : Bool := match row.congestion.recovery with | .Fast => true | _ => false
   set c' : congestion.Congestion :=
-    if zwp then { row.congestion with duplicate_acks := 0#u64, recovery := congestion.Recovery.None }
+    if zwp then { row.congestion with duplicate_acks := 0#u64, recovery := .None, recover := recover }
     else match row.cc.algorithm with | .Reno => cReno | .Cubic => cCubic
   set cb' : congestion.Cubic :=
     if zwp then row.cc.cubic
@@ -564,27 +567,39 @@ private theorem retransmit_timeout_backoff {B E : Type}
   set red_until' : U64 :=
     if zwp then row.ecn.reduced_until else (if ecnOn then row.send.max else row.ecn.reduced_until)
   set pls' : U64 :=
-    if zwp then row.send_cold.prev_loss_start
-    else if recFast then core.num.U64.saturating_add row.congestion.recover 1#u64
+    if recFast then core.num.U64.saturating_add row.congestion.recover 1#u64
     else row.send_cold.prev_loss_start
   set ple' : U64 :=
-    if zwp then row.send_cold.prev_loss_end
-    else if recFast then core.num.U64.saturating_add row.send.max span
+    if recFast then core.num.U64.saturating_add row.send.max span
     else row.send_cold.prev_loss_end
-  have hcc_zwp : zwp = true →
-      c' = { row.congestion with duplicate_acks := 0#u64, recovery := congestion.Recovery.None } ∧
-      cb' = row.cc.cubic ∧
-      cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.ecn.reduced_until ∧
-      pls' = row.send_cold.prev_loss_start ∧ ple' = row.send_cold.prev_loss_end := by
-    intro hz; simp [c', cb', cwr_owed', red_until', pls', ple', hz]
-  have hcc_nzwp : zwp = false →
-      (row.agreed.ecn = .On → cwr_owed' = true ∧ red_until' = row.send.max) ∧
-      (row.agreed.ecn = .Off → cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.ecn.reduced_until) ∧
+  have hprev_loss :
       (row.congestion.recovery = .Fast →
         pls'.val = min (row.congestion.recover.val + 1) seq.FAR.val ∧
         ple'.val = min (row.send.max.val + max row.send_cold.loss_flight.val 1) seq.FAR.val) ∧
       (row.congestion.recovery ≠ .Fast →
-        pls' = row.send_cold.prev_loss_start ∧ ple' = row.send_cold.prev_loss_end) ∧
+        pls' = row.send_cold.prev_loss_start ∧ ple' = row.send_cold.prev_loss_end) := by
+    constructor
+    · intro hr
+      simp [pls', ple', recFast, hr, u64_sat_add_val, hspanv]
+    · intro hr
+      have hrf : recFast = false := by
+        dsimp only [recFast]
+        cases hrec : row.congestion.recovery with
+        | Fast => exact absurd hrec hr
+        | None | Timeout => rfl
+      simp [pls', ple', hrf]
+  have hcc_zwp : zwp = true →
+      c' = { row.congestion with
+        duplicate_acks := 0#u64
+        recovery := .None
+        recover := c'.recover } ∧ c'.recover.val = row.send.max.val - 1 ∧
+      cb' = row.cc.cubic ∧
+      cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.ecn.reduced_until := by
+    intro hz
+    simp [c', cb', cwr_owed', red_until', hz, hrecoverv]
+  have hcc_nzwp : zwp = false →
+      (row.agreed.ecn = .On → cwr_owed' = true ∧ red_until' = row.send.max) ∧
+      (row.agreed.ecn = .Off → cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.ecn.reduced_until) ∧
       (row.cc.algorithm = .Reno →
         ∃ fl, congestion.flight row.send.una row.send.max = ok fl ∧
           fl.val = row.send.max.val - row.send.una.val ∧
@@ -595,26 +610,32 @@ private theorem retransmit_timeout_backoff {B E : Type}
           fl.val = row.send.max.val - row.send.una.val ∧
           congestion.cubic_timeout row.congestion row.cc.cubic fl row.send.max = ok (c', cb')) := by
     intro hz
-    have h1_v : (1#u64).val = 1 := rfl
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_⟩
     · intro he; simp [cwr_owed', red_until', ecnOn, hz, he]
     · intro he; simp [cwr_owed', red_until', ecnOn, hz, he]
-    · intro hr; simp only [pls', ple', recFast, hz, hr, Bool.false_eq_true, ↓reduceIte,
-        u64_sat_add_val, hspanv, h1_v]; exact ⟨trivial, trivial⟩
-    · intro hr
-      have hrf : recFast = false := by
-        dsimp only [recFast]; cases hrec : row.congestion.recovery with
-        | Fast => exact absurd hrec hr
-        | None | Timeout => rfl
-      simp [pls', ple', hz, hrf]
-    · intro ha; exact ⟨fl, hfl, hflv, by simpa [c', hz, ha] using hcReno, by simp [cb', hz, ha]⟩
-    · intro ha; exact ⟨fl, hfl, hflv, by simpa [c', cb', hz, ha] using hcCubic⟩
-  apply bind_exists_of_ok (row.agreed, c', cwr_owed', red_until', pls', ple', { row.cc with cubic := cb' })
+    · intro ha
+      exact ⟨fl, hfl, hflv, by simpa [c', hz, ha] using hcReno, by simp [cb', hz, ha]⟩
+    · intro ha
+      exact ⟨fl, hfl, hflv, by simpa [c', cb', hz, ha] using hcCubic⟩
+  apply bind_exists_of_ok (row.congestion.recovery, recFast)
+    (by dsimp only [recFast]; cases row.congestion.recovery <;> rfl)
+  simp only [uncurry_apply_pair]
+  have hpl_ok : (if recFast = true then do
+        let start ← lift (core.num.U64.saturating_add row.congestion.recover 1#u64)
+        let width ← seq.max64 row.send_cold.loss_flight 1#u64
+        let stop ← lift (core.num.U64.saturating_add row.send.max width)
+        ok (start, stop)
+      else ok (row.send_cold.prev_loss_start, row.send_cold.prev_loss_end)) =
+      ok (pls', ple') := by
+    cases hr : recFast <;> simp [pls', ple', hr, lift, hspan]
+  apply bind_exists_of_ok (pls', ple') hpl_ok
+  simp only [uncurry_apply_pair]
+  apply bind_exists_of_ok (row.agreed, c', cwr_owed', red_until', { row.cc with cubic := cb' })
     (by
       rw [hzwp_eq]
       cases hz : zwp with
       | true =>
-        simp only [↓reduceIte, c', cb', cwr_owed', red_until', pls', ple', hz]
+        simp only [↓reduceIte, c', cb', cwr_owed', red_until', hz, hrecover, bind_ok]
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte]
         refine Eq.trans (bind_eq_of_ok (v := (row.agreed.ecn, ecnOn)) (by dsimp only [ecnOn]; cases row.agreed.ecn <;> rfl)) ?_
@@ -623,18 +644,7 @@ private theorem retransmit_timeout_backoff {B E : Type}
             else ok (row.ecn.cwr_owed, row.ecn.reduced_until)) = ok (cwr_owed', red_until') := by
           cases he : ecnOn <;> simp [cwr_owed', red_until', hz, he]
         rw [hcwr_ok, bind_ok, uncurry_apply_pair]
-        refine Eq.trans (bind_eq_of_ok (v := (row.congestion.recovery, recFast))
-          (by dsimp only [recFast]; cases row.congestion.recovery <;> rfl)) ?_
-        simp only [uncurry_apply_pair]
-        have hpl_ok : (if recFast = true then do
-              let i6 ← lift (core.num.U64.saturating_add row.congestion.recover 1#u64)
-              let sp ← seq.max64 row.send_cold.loss_flight 1#u64
-              let i7 ← lift (core.num.U64.saturating_add row.send.max sp)
-              ok (i6, i7)
-            else ok (row.send_cold.prev_loss_start, row.send_cold.prev_loss_end)) =
-            ok (pls', ple') := by
-          cases hr : recFast <;> simp [pls', ple', hz, hr, lift, hspan]
-        rw [hpl_ok, bind_ok, uncurry_apply_pair, hfl, bind_ok]
+        rw [hfl, bind_ok]
         have hcong_eq : { row.congestion with recovery := row.congestion.recovery } = row.congestion := rfl
         have hag_eq : { row.agreed with ecn := row.agreed.ecn } = row.agreed := rfl
         cases halg : row.cc.algorithm with
@@ -713,7 +723,7 @@ private theorem retransmit_timeout_backoff {B E : Type}
   refine ⟨_, htail_eq,
     ⟨c', cb', rtt', mask, cwr_owed', red_until', pls', ple', next', persist', retrans',
      hcm_orig, hrtt_bd, hrtt_v, hrtt_lo, hrtt_hi, hrtt_ss, rfl, hretrans_v,
-     hcc_zwp, hcc_nzwp, rfl, ?_⟩⟩
+     hprev_loss, hcc_zwp, hcc_nzwp, rfl, ?_⟩⟩
   rw [hpers_m]
   cases hrowM
   rfl
@@ -796,19 +806,21 @@ theorem retransmit_timeout_spec {B E : Type}
           rtt'.short_syn_timeout = (row.rtt.short_syn_timeout || syn) ∧
           next' = (if syn then row.send.iss else row.send.una) ∧
           retrans'.val = min (now.val + rtt'.rto.val) seq.FAR.val ∧
-          (zwp = true →
-            c' = { row.congestion with duplicate_acks := 0#u64, recovery := congestion.Recovery.None } ∧
-            cb' = row.cc.cubic ∧
-            cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.ecn.reduced_until ∧
-            pls' = row.send_cold.prev_loss_start ∧ ple' = row.send_cold.prev_loss_end) ∧
-          (zwp = false →
-            (row.agreed.ecn = .On → cwr_owed' = true ∧ red_until' = row.send.max) ∧
-            (row.agreed.ecn = .Off → cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.ecn.reduced_until) ∧
-            (row.congestion.recovery = .Fast →
+          ((row.congestion.recovery = .Fast →
               pls'.val = min (row.congestion.recover.val + 1) seq.FAR.val ∧
               ple'.val = min (row.send.max.val + max row.send_cold.loss_flight.val 1) seq.FAR.val) ∧
             (row.congestion.recovery ≠ .Fast →
-              pls' = row.send_cold.prev_loss_start ∧ ple' = row.send_cold.prev_loss_end) ∧
+              pls' = row.send_cold.prev_loss_start ∧ ple' = row.send_cold.prev_loss_end)) ∧
+          (zwp = true →
+            c' = { row.congestion with
+              duplicate_acks := 0#u64
+              recovery := .None
+              recover := c'.recover } ∧ c'.recover.val = row.send.max.val - 1 ∧
+            cb' = row.cc.cubic ∧
+            cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.ecn.reduced_until) ∧
+          (zwp = false →
+            (row.agreed.ecn = .On → cwr_owed' = true ∧ red_until' = row.send.max) ∧
+            (row.agreed.ecn = .Off → cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.ecn.reduced_until) ∧
             (row.cc.algorithm = .Reno →
               ∃ fl, congestion.flight row.send.una row.send.max = ok fl ∧
                 fl.val = row.send.max.val - row.send.una.val ∧

@@ -1920,13 +1920,14 @@ private theorem tick_quiet_timers {B E : Type}
                     obtain rfl := ok_inj hself2
                     exact Or.inl ⟨rfl, Or.inl rfl⟩
               · obtain ⟨_, _, hself2⟩ := bind_ok_inv hself2
-                obtain ⟨⟨a_ag, _, _, _, _, _, _⟩, ha_ag, hself2⟩ := bind_ok_inv hself2; simp only [uncurry_apply_pair] at hself2
+                obtain ⟨⟨_, _⟩, _, hself2⟩ := bind_ok_inv hself2
+                obtain ⟨⟨_, _⟩, _, hself2⟩ := bind_ok_inv hself2
+                obtain ⟨⟨a_ag, _, _, _, _⟩, ha_ag, hself2⟩ := bind_ok_inv hself2; simp only [uncurry_apply_pair] at hself2
                 have ha_ag_full : a_ag = self1.agreed := by
                   split at ha_ag
-                  · exact (Prod.mk.inj (ok_inj ha_ag)).1.symm
+                  · obtain ⟨_, _, ha_ag⟩ := bind_ok_inv ha_ag
+                    exact (Prod.mk.inj (ok_inj ha_ag)).1.symm
                   · obtain ⟨⟨e_ag, _⟩, he_ag, ha_ag⟩ := bind_ok_inv ha_ag; simp only [uncurry_apply_pair] at ha_ag
-                    obtain ⟨⟨_, _⟩, _, ha_ag⟩ := bind_ok_inv ha_ag; simp only [uncurry_apply_pair] at ha_ag
-                    obtain ⟨⟨_, _⟩, _, ha_ag⟩ := bind_ok_inv ha_ag; simp only [uncurry_apply_pair] at ha_ag
                     obtain ⟨⟨_, _⟩, _, ha_ag⟩ := bind_ok_inv ha_ag; simp only [uncurry_apply_pair] at ha_ag
                     obtain ⟨_, _, ha_ag⟩ := bind_ok_inv ha_ag
                     obtain ⟨⟨_, _⟩, _, ha_ag⟩ := bind_ok_inv ha_ag; simp only [uncurry_apply_pair] at ha_ag

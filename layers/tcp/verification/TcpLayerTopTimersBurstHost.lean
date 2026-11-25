@@ -906,7 +906,9 @@ private theorem retransmit_timeout_preserves_wf {B E : Type}
           fun hc => by simp [HasFourTuple] at hc, hwf.now_le⟩,
           fun _ => rfl⟩
   · obtain ⟨r1, _, h⟩ := bind_ok_inv h
-    obtain ⟨⟨a_ag, c_cc, _, _, _, _, c1_cc⟩, hac, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+    obtain ⟨⟨a_ag, c_cc, _, _, c1_cc⟩, hac, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
     obtain ⟨self1, href, h⟩ := bind_ok_inv h
     obtain ⟨hm_eq, hcm1⟩ := refresh_cold_mask_coldTx iR iM eR eM _ self1 href
     obtain ⟨t, ht, h⟩ := bind_ok_inv h

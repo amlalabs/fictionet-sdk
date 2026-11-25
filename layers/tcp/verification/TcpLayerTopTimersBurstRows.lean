@@ -1089,7 +1089,9 @@ private theorem retransmit_timeout_burst {B E : Type}
         obtain ⟨c1, c2, _, c4, c5, c6⟩ := close_row_ticking_zero iR iM eR eM now _ row' h
         exact Or.inr (Or.inl ⟨c1, Or.inl ⟨c2, c4, c5, c6⟩⟩)
   · obtain ⟨r1, _, h⟩ := bind_ok_inv h
-    obtain ⟨⟨a, c, b3, i, i1, i2, c1⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+    obtain ⟨⟨i1, i2⟩, _, h⟩ := bind_ok_inv h
+    obtain ⟨⟨a, c, b3, i, c1⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
     obtain ⟨self1, href, h⟩ := bind_ok_inv h
     obtain ⟨hm_eq, hcm_def⟩ := refresh_cold_mask_spec iR iM eR eM _ self1 href
     obtain ⟨t, ht, h⟩ := bind_ok_inv h
