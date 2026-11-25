@@ -106,6 +106,28 @@ theorem ended_snoc_toListen (p : List Event) (x : Rx) (hact : x.d.action = .toLi
   rw [Uniq.withPrefix_snoc, List.any_append]
   simp [hact]
 
+/-- A log whose next log returns to LISTEN has ended (its last event is a
+`toListen` arrival or a `toListenTimeout` close). -/
+theorem ended_of_nextStart_listen {M : Type} (c : Conn M) (before : Option (Conn M))
+    (blocked : Bool) (h : nextStart c before blocked = .listen) : ended c.proto = true := by
+  unfold nextStart at h
+  cases hl : c.proto.getLast? with
+  | none => simp only [hl] at h; simp at h
+  | some e =>
+    rw [← List.dropLast_append_getLast? hl]
+    unfold ended
+    rw [Uniq.withPrefix_snoc, List.any_append]
+    simp only [hl] at h
+    cases e with
+    | received x =>
+      by_cases ha : x.d.action = .toListen
+      · simp [ha]
+      · exfalso
+        simp only [ha, ↓reduceIte] at h
+        split at h <;> cases h
+    | closed t k => simp
+    | _ => simp at h
+
 /-- A `toListen` arrival leaves no reply owed: the connection it ends owes
 none (`owedStep`). -/
 theorem owedReplies_snoc_toListen (a : Agreed) (p : List Event) (x : Rx)

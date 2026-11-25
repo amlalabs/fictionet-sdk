@@ -202,7 +202,8 @@ theorem endNext_rowsInv (H : EndNextStep mem laws config key s s' cs l now at_ r
       live_no_close_report := ?_, rx_shift_eq := ?_, retrans_limits_wf := ?_,
       syn_una_iss_sync := ?_, ts_offset_sync := ?_, receive_shift_sync := ?_,
       pre_sync_clean := ?_, send_max_le_buf := ?_,
-      reopen_no_syn_data := endNext_reopClean H hRows, all_syns_ws := ?_, slot_wf := ?_,
+      reopen_no_syn_data := endNext_reopClean H hRows, listen_start_clean := ?_,
+      all_syns_ws := ?_, slot_wf := ?_,
       closed_inc_ended := ?_, unique_tcb := ?_, unique_listen := ?_, reopen_saved_sync := ?_ }
   · obtain ⟨n, hc, hle⟩ := hRows.count_ok; exact ⟨n, by rw [H.count]; exact hc, hle⟩
   · intro i r0 g hs' hnm
@@ -250,6 +251,14 @@ theorem endNext_rowsInv (H : EndNextStep mem laws config key s s' cs l now at_ r
     rcases endNext_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
     · exact H.send_max_le_buf hft0
     · exact hRows.send_max_le_buf i r0 hs hft0
+  · -- listen_start_clean
+    intro nm0 hnm0 inc0 hinc0 hns
+    have hnm_l := (endNext_names H nm0).mp hnm0
+    rcases endNext_mem_cases H hinc0 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨hold, _⟩
+    · exact H.start_clean hns
+    · exact absurd (TcpLayerTopHandshakeSynRecvToListen.ended_of_nextStart_listen _ _ _ hns)
+        (by rw [H.d_not_ended]; intro h; cases h)
+    · exact hRows.listen_start_clean _ hnm_l inc0 hold hns
   · -- all_syns_ws
     intro nm0 hnm0 inc0 hinc0 hcr
     have hnm_l := (endNext_names H nm0).mp hnm0
@@ -329,8 +338,9 @@ theorem endNext_notBefore (H : EndNextStep mem laws config key s s' cs l now at_
     NotBeforeInv mem laws s' (endCs cs (slotRecordId at_ row) init inc x m d)
       (l ++ [endEv (slotRecordId at_ row) inc.pair x m]) := by
   refine
-    { rto_floor := ?_, persist_floor := ?_, time_wait_exact := ?_, time_wait_only := ?_,
-      user_timeout_valid := ?_, idle_positive_and_eligible := ?_, idle_deadlines_exact := ?_,
+    { rto_floor := ?_, persist_floor := ?_, persist_at_una := ?_, time_wait_exact := ?_,
+      time_wait_only := ?_, user_timeout_valid := ?_, idle_positive_and_eligible := ?_,
+      idle_deadlines_exact := ?_,
       rtt_min_floor := ?_, timers_wake_eq := ?_ }
   · intro i r0 inc0 hact_i hrt
     rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact0⟩
@@ -340,6 +350,10 @@ theorem endNext_notBefore (H : EndNextStep mem laws config key s s' cs l now at_
     rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact0⟩
     · exact H.persist_floor hpe
     · exact hNB.persist_floor i r0 inc0 hact0 hpe
+  · intro i r0 inc0 hact_i hpe
+    rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact0⟩
+    · exact H.persist_at_una hpe
+    · exact hNB.persist_at_una i r0 inc0 hact0 hpe
   · intro i r0 inc0 hact_i htw
     rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact0⟩
     · exact H.time_wait_exact htw
@@ -383,7 +397,7 @@ theorem endNext_due (H : EndNextStep mem laws config key s s' cs l now at_ row r
     fun _ h => List.mem_append_left _ h
   refine
     { owed_conn_replies := ?_, active_open_syn_due := ?_, ack_deadline_armed := ?_,
-      unacked_rto_armed := ?_, zwp_armed := ?_, fin_queued_progress := ?_,
+      unacked_rto_armed := ?_, zwp_armed := ?_, fin_queued_progress := ?_, fin_queued_ready := ?_,
       unsent_progress := ?_, pending_reset_tracked := ?_, pending_report_pullable := ?_ }
   · intro i r0 inc0 hact_i how
     rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact0⟩
@@ -435,6 +449,10 @@ theorem endNext_due (H : EndNextStep mem laws config key s s' cs l now at_ row r
       · exact Or.inr (Or.inl b)
       · exact Or.inr (Or.inr (Or.inl c))
       · exact Or.inr (Or.inr (Or.inr (by omega)))
+  · intro i r0 inc0 hact_i hfin huna hbuf
+    rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact0⟩
+    · exact H.fin_ready hfin huna hbuf
+    · exact hDue.fin_queued_ready i r0 inc0 hact0 hfin huna hbuf
   · intro i r0 inc0 hact_i hft_i hne_ss hpos heq
     rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact0⟩
     · exact H.unsent_progress hft_i hpos heq
