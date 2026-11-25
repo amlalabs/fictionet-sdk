@@ -90,6 +90,8 @@ theorem rmi_ecn_release_tw {Bf Rn : Type}
       alive_sync := hrm.alive_sync
       ack_allowance_sync := hrm.ack_allowance_sync
       ack_timer_unacked := hrm.ack_timer_unacked
+      syn_probe_unanswered := hrm.syn_probe_unanswered
+      tw_una_max := hrm.tw_una_max
       retrans_sync := hrm.retrans_sync
       rto_sync := hrm.rto_sync
       retrans_timer_ge_lastSend := fun _ hne => absurd rfl hne

@@ -631,6 +631,28 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 
 -- Phase 4: an ECN timer-hold release keeps TcpTopRel (tick_row_ecn_release_rel).
 @[default_target] lean_lib TcpLayerTopTimersTickEcnRel
+
+-- Phase 4: what a closing tick logs (close entries as call events, queued reports).
+@[default_target] lean_lib TcpLayerTopTimersTickCloseLog
+
+-- Phase 4: the slot facts of a row closed by a tick.
+@[default_target] lean_lib TcpLayerTopTimersTickCloseSlot
+
+-- Phase 4: the record's last log after a closing tick (host reading, Inc.Ok, ClosedIncOk).
+@[default_target] lean_lib TcpLayerTopTimersTickCloseInc
+
+-- Phase 4: a tick that closes a live row keeps TcpTopRel (tick_close_rel, the shared close step).
+@[default_target] lean_lib TcpLayerTopTimersTickCloseRel
+
+-- Phase 4: row facts shared by the closing ticks (tick premises, cold mask, cleared buffers).
+@[default_target] lean_lib TcpLayerTopTimersTickCloseRow
+
+-- Phase 4: the TIME-WAIT close of a row tick keeps TcpTopRel (tick_row_tw_rel).
+@[default_target] lean_lib TcpLayerTopTimersTickCloseTw
+
+-- Phase 4: the user-timeout close of a row tick keeps TcpTopRel (tick_row_idle_rel).
+@[default_target] lean_lib TcpLayerTopTimersTickCloseIdle
+
 -- Phase 4: Conn::tick when nothing is due only moves the row clock (output_tick_early_spec).
 @[default_target] lean_lib TcpLayerTopTimersTickEarly
 
@@ -639,3 +661,12 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 
 -- Phase 4: a due row tick that logs nothing gives TickRowOut (tick_row_out_calm).
 @[default_target] lean_lib TcpLayerTopTimersTickRelCalm
+
+-- Phase 4: negative advice alone before the R2 close keeps the trace and the close condition.
+@[default_target] lean_lib TcpLayerTopTimersTickCloseR2Rfc
+
+-- Phase 4: row facts of the R2 abort tick (idle kept, R1 cold mask, reached monotone, closed tail).
+@[default_target] lean_lib TcpLayerTopTimersTickCloseR2Row
+
+-- Phase 4: the R2 abort of a row tick keeps TcpTopRel (tick_row_r2_rel).
+@[default_target] lean_lib TcpLayerTopTimersTickCloseR2

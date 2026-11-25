@@ -521,6 +521,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
         pending := if r1On then true else c.reports.pending }
     let c_r1 : conn.Conn B E :=
       { c with
+        cold_mask := if r1New then c.cold_mask ||| conn.COLD_RX else c.cold_mask,
         retrans := { c.retrans with
           r1_advised := if r1Fire then true else c.retrans.r1_advised,
           negative_advice_owed := if r1Fire then true else c.retrans.negative_advice_owed },
@@ -548,7 +549,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
             c' = { c_r1 with
               state := .Closed, owes := false, ack_owed := false, changed := true,
               keep_alive_owed := conn.KeepAlive.No,
-              cold_mask := c.cold_mask &&& ~~~conn.COLD_DEFERRED,
+              cold_mask := c_r1.cold_mask &&& ~~~conn.COLD_DEFERRED,
               timers := conn.Timers.NONE,
               send := { c.send with fin := .None, buffer := { c.send.buffer with start := 0#usize, len := 0#usize } },
               recv := { c.recv with
@@ -621,33 +622,42 @@ theorem retransmit_timeout_syn_spec {B E : Type}
     { c.reports with
       r1 := if r1On then true else c.reports.r1,
       pending := if r1On then true else c.reports.pending }
+  let cm1 : U8 := if r1New then c.cold_mask ||| conn.COLD_RX else c.cold_mask
   let c_r1 : conn.Conn B E :=
     { c with
+      cold_mask := cm1,
       retrans := { c.retrans with r1_advised := b1, negative_advice_owed := b2 },
       reports := rep1 }
+  have hcm1_def : (cm1 &&& conn.COLD_DEFERRED) = (c.cold_mask &&& conn.COLD_DEFERRED) := by
+    dsimp only [cm1]
+    split
+    · exact UScalar.eq_of_val_eq (or_cold_rx_deferred c.cold_mask)
+    · rfl
   have hr1_cond : ((c.retrans.una_since < seq.FAR) && (el >= c.retrans.r1_ms)) = r1Fire := by
     dsimp only [r1Fire]
     congr 1
     exact decide_eq_decide.mpr (by change c.retrans.r1_ms.val ≤ el.val ↔ _; rw [helv])
   have hr1_step :
       (if ((c.retrans.una_since < seq.FAR) && (el >= c.retrans.r1_ms)) = true then do
-        let (b3, r1) ←
-          if c.retrans.r1_advised then ok (c.retrans.r1_advised, c.reports)
+        let (i1, b3, r1) ←
+          if c.retrans.r1_advised then ok (c.cold_mask, c.retrans.r1_advised, c.reports)
           else do
+            let i2 ← lift (c.cold_mask ||| conn.COLD_RX)
             let b4 ← match c.reports.enabled with | .Off => ok false | .On => ok true
             let (b5, b6) ← if b4 then ok (true, true) else ok (c.reports.r1, c.reports.pending)
-            ok (true, { c.reports with r1 := b5, pending := b6 })
-        ok (b3, true, r1)
-       else ok (c.retrans.r1_advised, c.retrans.negative_advice_owed, c.reports)) = ok (b1, b2, rep1) := by
+            ok (i2, true, { c.reports with r1 := b5, pending := b6 })
+        ok (i1, b3, true, r1)
+       else ok (c.cold_mask, c.retrans.r1_advised, c.retrans.negative_advice_owed, c.reports)) =
+        ok (cm1, b1, b2, rep1) := by
     rw [hr1_cond]
     cases hf : r1Fire with
-    | false => simp [b1, b2, rep1, r1On, r1New, hf]
+    | false => simp [cm1, b1, b2, rep1, r1On, r1New, hf]
     | true =>
-      simp only [↓reduceIte, b1, b2, rep1, r1On, r1New, hf, Bool.true_and]
+      simp only [↓reduceIte, cm1, b1, b2, rep1, r1On, r1New, hf, Bool.true_and]
       cases ha : c.retrans.r1_advised with
       | true => simp
       | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.true_and]
+        simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.true_and, lift, bind_ok]
         cases he : c.reports.enabled <;> simp [repOn]
   by_cases hr2 : (((c.retrans.una_since < seq.FAR) && (c.retrans.r2_syn_ms < seq.FAR)) &&
       (el >= c.retrans.r2_syn_ms)) = true
@@ -685,7 +695,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
         not_false_eq_true, decide_true, Bool.and_true, ↓reduceIte, bind_ok, hel]
       apply bind_ok_congr (a := match c.probe_answered with | .No => false | .Yes => true)
       · cases c.probe_answered <;> rfl
-      · apply bind_ok_congr (a := (b1, b2, rep1))
+      · apply bind_ok_congr (a := (cm1, b1, b2, rep1))
         · exact hr1_step
         · simp only [uncurry_apply_pair, hr2, Bool.false_eq_true, ↓reduceIte]
           apply bind_ok_congr (a := (c.state, match c.state with | .SynReceived => true | _ => false))
@@ -697,7 +707,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
               · simp only [uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
                 cases c.opened <;> rfl
             · split
-              · have hce : ({ c with state := conn.State.SynReceived, retrans := { c.retrans with r1_advised := b1, negative_advice_owed := b2 }, reports := rep1 } : conn.Conn B E) = c_r1 := by
+              · have hce : ({ c with state := conn.State.SynReceived, cold_mask := cm1, retrans := { c.retrans with r1_advised := b1, negative_advice_owed := b2 }, reports := rep1 } : conn.Conn B E) = c_r1 := by
                   cases hc_eq : c
                   simp only [hc_eq] at h
                   simp only [c_r1, hc_eq, h]
@@ -714,7 +724,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
         { c_r1 with
           state := .Closed, owes := false, ack_owed := false, changed := true,
           keep_alive_owed := conn.KeepAlive.No,
-          cold_mask := c.cold_mask &&& ~~~conn.COLD_DEFERRED,
+          cold_mask := cm1 &&& ~~~conn.COLD_DEFERRED,
           timers := conn.Timers.NONE,
           send := { c.send with fin := .None, buffer := { c.send.buffer with start := 0#usize, len := 0#usize } },
           recv := { c.recv with
@@ -780,7 +790,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
             { c_r1 with
               state := .Closed, owes := false, ack_owed := false, changed := true,
               keep_alive_owed := conn.KeepAlive.No,
-              cold_mask := c.cold_mask &&& ~~~conn.COLD_DEFERRED,
+              cold_mask := cm1 &&& ~~~conn.COLD_DEFERRED,
               timers := conn.Timers.NONE,
               send := { c.send with fin := .None, buffer := { c.send.buffer with start := 0#usize, len := 0#usize } },
               recv := { c.recv with
@@ -842,6 +852,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
     obtain ⟨cg1, cb1, hcg_eq, hwf1, hmss1, hcwnd1, hrec1⟩ := hcg_ex
     let pre1 : conn.Conn B E :=
       { c with
+        cold_mask := cm1,
         congestion := cg1,
         retrans := { c.retrans with r1_advised := b1, negative_advice_owed := b2 },
         karn := { c.karn with active := false },
@@ -873,7 +884,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
         not_false_eq_true, decide_true, Bool.and_true, ↓reduceIte, bind_ok, hel]
       apply bind_ok_congr (a := match c.probe_answered with | .No => false | .Yes => true)
       · cases c.probe_answered <;> rfl
-      · apply bind_ok_congr (a := (b1, b2, rep1))
+      · apply bind_ok_congr (a := (cm1, b1, b2, rep1))
         · exact hr1_step
         · simp only [uncurry_apply_pair, hr2, Bool.false_eq_true, ↓reduceIte]
           unfold assemble.Runs.clear; simp only [bind_ok]
@@ -896,6 +907,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
           · simp only [uncurry_apply_pair, bind_ok]
             have hpre_eq :
                 ({ c with
+                  cold_mask := cm1,
                   agreed := c.agreed,
                   congestion := cg1,
                   retrans := { c.retrans with r1_advised := b1, negative_advice_owed := b2 },
@@ -924,7 +936,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
         rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       exact ⟨fun h => by rw [htx] at h; exact hcms1.1 h, fun h => by rw [hrx] at h; exact hcms1.2 h⟩
     refine ⟨c_out, hrun, (fun hbad => by rcases hr2_f with h1 | h2 | h3 <;> omega), fun _ => ?_⟩
-    refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hm1_def, hcms_out,
+    refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hm1_def.trans hcm1_def, hcms_out,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, by dsimp only [c_out]; rw [sat_add_val, hrto1_v],
       rfl, rfl, hwf1, hmss1, hcwnd1, hrec1, hrtt1_bnd, hrtt1_eq, rfl,
@@ -1049,7 +1061,8 @@ theorem tick_syn_spec {B E : Type}
        | .r2Expired _ _ _ =>
            (c.state = .SynReceived → c.reopen.from_tw = true → c.reopen.saved.active = true →
              ∃ s1 : conn.Conn B E,
-               s1.now = now ∧ s1.owes = true ∧ s1.reopen = c.reopen ∧ s1.cold_mask = c.cold_mask ∧
+               s1.now = now ∧ s1.owes = true ∧ s1.reopen = c.reopen ∧
+                 s1.cold_mask = (if r1New then c.cold_mask ||| conn.COLD_RX else c.cold_mask) ∧
                s1.send = c.send ∧ s1.recv = c.recv ∧ s1.retrans = { c.retrans with
                  r1_advised := if r1Fire then true else c.retrans.r1_advised,
                  negative_advice_owed := if r1Fire then true else c.retrans.negative_advice_owed } ∧
@@ -1301,6 +1314,8 @@ theorem tick_syn_spec {B E : Type}
           let r1On1 := (r1Fire1 && (!s1.retrans.r1_advised)) && repOn s1.reports.enabled
           let s1_r1 : conn.Conn B E :=
             { s1 with
+              cold_mask := if (r1Fire1 && !s1.retrans.r1_advised) then s1.cold_mask ||| conn.COLD_RX
+                else s1.cold_mask,
               retrans := { s1.retrans with
                 r1_advised := if r1Fire1 then true else s1.retrans.r1_advised,
                 negative_advice_owed := if r1Fire1 then true else s1.retrans.negative_advice_owed },
@@ -1329,7 +1344,8 @@ theorem tick_syn_spec {B E : Type}
               have hs2_timers := post_restore_tw_timers bR bM eR eM s1_r1 c_tw s2 now hrst1 hrtw hpost_tw
               have htail : _ = ok s2 := htail_noop s2 hs2_timers.1 hs2_timers.2.1 hs2_timers.2.2
               refine ⟨s2, .r2Expired ⟨hret_due.1, hret_due.2.1⟩ hret_due.2.2 hr2, htail,
-                (fun _ _ _ => ⟨s1_r1, hs1_now, hs1_owes, hs1_reop, hs1_cm, hs1_send, hs1_recv,
+                (fun _ _ _ => ⟨s1_r1, hs1_now, hs1_owes, hs1_reop,
+                  by simp only [s1_r1, r1Fire1, hs1_rtr, hs1_cm], hs1_send, hs1_recv,
                   by simp only [s1_r1, r1Fire1, hs1_rtr],
                   by simp only [s1_r1, r1On1, r1Fire1, hs1_rtr, hs1_rep], c_tw, hrtw, hpost_tw⟩),
                 (fun _ h _ => absurd htw_re h),

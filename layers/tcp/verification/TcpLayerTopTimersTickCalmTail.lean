@@ -77,6 +77,7 @@ theorem rmi_tick_tail {Bf Rn : Type}
       syn_ack_peer_sync := hrm.syn_ack_peer_sync, ecn_setup_syn_ack := hrm.ecn_setup_syn_ack,
       urgent_sync := hrm.urgent_sync, alive_sync := hrm.alive_sync,
       ack_allowance_sync := ?_, ack_timer_unacked := ?_, retrans_sync := hrm.retrans_sync,
+      syn_probe_unanswered := hrm.syn_probe_unanswered, tw_una_max := hrm.tw_una_max,
       rto_sync := hrm.rto_sync, retrans_timer_ge_lastSend := hrm.retrans_timer_ge_lastSend,
       karn_sync := hrm.karn_sync, sent_before := hrm.sent_before,
       written_eq := hrm.written_eq, send_buf_bytes := hrm.send_buf_bytes,

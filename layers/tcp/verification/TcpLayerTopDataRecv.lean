@@ -802,6 +802,13 @@ theorem call_receive {M Bf Rn Rw Ow : Type}
                 have unack : row1.recv.unacknowledged = row.recv.unacknowledged := by rw [hrow'_eq]
                 rw [unack]
                 exact hmatch0.ack_timer_unacked (hr_state ▸ hft) (hr_state ▸ hne) (by rwa [hr_timers] at hack)
+              syn_probe_unanswered := fun hft hsyn => by
+                rw [show row1.probe_answered = row.probe_answered from by rw [hrow'_eq]]
+                rw [hr_send] at hsyn
+                exact hmatch0.syn_probe_unanswered (hr_state ▸ hft) hsyn
+              tw_una_max := fun htw => by
+                rw [hr_send]
+                exact hmatch0.tw_una_max (by rw [← hr_state]; exact htw)
               retrans_sync := fun hft hlt => by
                 have hft0 : HasFourTuple row.state := hr_state ▸ hft
                 have hlt0 : row.send.una.val < row.send.max.val := by rw [hr_send] at hlt; exact hlt

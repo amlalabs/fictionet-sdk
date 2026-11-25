@@ -1215,6 +1215,14 @@ private theorem call_close_sync
         have hrecv1 : r1.recv = r.recv := by rw [hr1_eq']
         rw [hrecv1]
         exact hm.ack_timer_unacked hft_r hr_ne_ss (by rwa [hack1] at hack)
+      syn_probe_unanswered := fun _ huna => by
+        rw [hr1_eq'] at huna ⊢
+        exact hm.syn_probe_unanswered hft_r huna
+      tw_una_max := fun htw => by
+        exfalso
+        rw [hr1_eq'] at htw
+        rcases hsync_st with hst | hst | hst <;>
+          simp [TcpLayerTopCloseSpec.finQueuedState, hst] at htw
       retrans_sync := fun _ hlt0 => by
         rw [hr1_eq'] at hlt0
         have hiss_lt : r.send.iss.val < r.send.max.val := Nat.lt_of_le_of_lt b2_iss_le hlt0

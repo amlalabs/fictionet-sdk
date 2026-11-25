@@ -22,6 +22,15 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersTickRto
 
+/-- The R1 write of `retransmit_timeout`'s cold mask (`COLD_RX` marked when
+`r1_advised` is first set) keeps the `COLD_DEFERRED` bit. -/
+theorem r1_cold_mask_deferred (adv : Bool) (m : U8) :
+    ((if adv then m else m ||| conn.COLD_RX).val &&& conn.COLD_DEFERRED.val) =
+      (m.val &&& conn.COLD_DEFERRED.val) := by
+  cases adv
+  · simp only [Bool.false_eq_true, ↓reduceIte]; exact or_cold_rx_deferred m
+  · simp only [↓reduceIte]
+
 /-! ## 1. `conn.Conn.unsent`, `listen_again`, and `restore_time_wait` -/
 
 theorem conn_unsent_spec {B E : Type}

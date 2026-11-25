@@ -2414,6 +2414,13 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
           have hrecv : row'.recv = row.recv := hpres.recv
           rw [hrecv]
           exact hrm.ack_timer_unacked (hst_eq ▸ hft) (hst_eq ▸ hns) (by rwa [hack] at hne)
+        syn_probe_unanswered := fun hft huna => by
+          rw [hstep.probe_ans_eq]
+          rw [hpres.send] at huna
+          exact hrm.syn_probe_unanswered (hst_eq ▸ hft) huna
+        tw_una_max := fun htw => by
+          rw [hpres.send]
+          exact hrm.tw_una_max (by rw [← hst_eq]; exact htw)
         retrans_sync := fun hft hlt => by
           obtain ⟨r1, r2, r3, r4⟩ := hrm.retrans_sync (hst_eq ▸ hft) (hpres.send ▸ hlt)
           have hft0 : HasFourTuple row.state := hst_eq ▸ hft
@@ -3264,6 +3271,13 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
           have hrecv : row'.recv = row.recv := hpres.recv
           rw [hrecv]
           exact hm0.ack_timer_unacked (hst_eq ▸ hft) (hst_eq ▸ hns) (by rwa [hack] at hne)
+        syn_probe_unanswered := fun hft huna => by
+          rw [hwf.probe_ans_eq]
+          rw [hpres.send] at huna
+          exact hm0.syn_probe_unanswered (hst_eq ▸ hft) huna
+        tw_una_max := fun htw => by
+          rw [hpres.send]
+          exact hm0.tw_una_max (by rw [← hst_eq]; exact htw)
         retrans_sync := fun hft hlt => by
           simpa only [hpres.send, hpres.retrans_una, hidle_eq, hos_eq, hwf.retrans_probe, hr1_eq] using
             hm0.retrans_sync (hst_eq ▸ hft) (hpres.send ▸ hlt)
