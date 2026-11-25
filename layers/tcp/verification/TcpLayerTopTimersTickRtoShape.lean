@@ -271,8 +271,13 @@ theorem tick_rto_shape
     (hrun : output.Conn.tick bR bM eR eM row now = ok row1) :
     HasFourTuple row.state ∧
     ∃ (rowI r2 : conn.Conn Bf Rn) (a' : Bool) (at' pt' wt' : U64),
-      IdleKept ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn)
+      (IdleKept ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn)
         rowI now ∧
+        row1.keep_alive_from = rowI.keep_alive_from ∧
+        row1.keep_alive_owed = rowI.keep_alive_owed ∧
+        row1.keep_alive_at = rowI.keep_alive_at ∧
+        row1.user_timeout_at = rowI.user_timeout_at ∧
+        row1.timers.idle = rowI.timers.idle) ∧
       output.Conn.retransmit_timeout bR bM eR eM rowI now = ok r2 ∧
       (if r2.timers.ack.val ≤ now.val ∧ r2.timers.ack.val < seq.FAR.val
        then a' = true ∧ at' = seq.FAR
@@ -472,7 +477,17 @@ theorem tick_rto_shape
     · exact ⟨le_rfl, priorBound⟩
     · exact ⟨le_rfl, priorBound⟩
     exact ⟨priorBound, le_rfl⟩
-  refine ⟨hft, rowI, row2, a', at', pt', wt', hk, hstep', hack_s, hpers_s, hwt, hrow1, ?_⟩
+  have idleFields : row1.keep_alive_from = rowI.keep_alive_from ∧
+      row1.keep_alive_owed = rowI.keep_alive_owed ∧ row1.keep_alive_at = rowI.keep_alive_at ∧
+      row1.user_timeout_at = rowI.user_timeout_at ∧ row1.timers.idle = rowI.timers.idle := by
+    dsimp only at afterRto
+    by_cases advice : RtoR1Due rowI now <;>
+      unfold RtoR1Due at advice <;>
+      dsimp only at advice <;>
+      simp only [advice, ↓reduceIte] at afterRto <;>
+      rw [hrow1, rtoEq, afterRto] <;>
+      exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  refine ⟨hft, rowI, row2, a', at', pt', wt', ⟨hk, idleFields⟩, hstep', hack_s, hpers_s, hwt, hrow1, ?_⟩
   have before := idle_preserves_backoff_parts hk hle
   have after : row1.karn.active = false ∧
       row1.timers.retransmit.val = min (now.val + row1.rtt.rto.val) seq.FAR.val ∧
