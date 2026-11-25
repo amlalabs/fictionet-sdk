@@ -18,9 +18,11 @@ The next log's ACK deadlines: none for the LISTEN log (`listenNext_ack`); the
 TIME-WAIT log's own for the resumed one (`resumedNext_ack`), from the closed
 TIME-WAIT log's deadlines and its ACKs.
 
-The hypotheses after `hrecv` are the open items on the board (Worker 2, 18:05,
-18:15 and 18:27): the invariant facts `TcpLayerTopInv` does not keep yet and
-the fields `restore_time_wait` does not set yet.
+Past the arrival, host-state and Rust-spec facts, the LISTEN step takes
+`settle_listen`'s keep branch (no other row listens on an overlapping bound;
+the dispatcher reads it off `settle_listen_keep_spec`), and the TIME-WAIT step
+takes the TIME-WAIT log's path MTU events (an open item: `reopen_saved_sync`
+does not carry `path_room`) and its times before the row's clock.
 -/
 
 open Aeneas Aeneas.Std Result
