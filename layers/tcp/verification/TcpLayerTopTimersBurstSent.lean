@@ -2809,15 +2809,15 @@ theorem sent_cursor_timeout {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (now : U64) (c c1 : conn.Conn B E) (built : output.Built)
-    (sound : ColdMaskSound c) (timeout : c.congestion.recovery = .Timeout)
+    (sound : ColdMaskSound c)
     (h : output.Conn.sent iR iM eR eM c built now = ok c1) :
     ∃ endSeq : U64, SentCursor c built.plan c1 endSeq ∧
-      c1.send_cold.timer_resent_end.val =
+      (c.congestion.recovery = .Timeout → c1.send_cold.timer_resent_end.val =
         TcpLayerTopTimersEmitSent.timerResentEndAfter c.send_cold c.send.una built.plan.seq
-          c.send.max endSeq c.send.window (built.plan.flags &&& arrive.SYN) true := by
+          c.send.max endSeq c.send.window (built.plan.flags &&& arrive.SYN) true) := by
   obtain ⟨endSeq, cur⟩ := sent_cursor iR iM eR eM now c c1 built h
+  refine ⟨endSeq, cur, fun timeout => ?_⟩
   have bit : (c.cold_mask.val &&& conn.COLD_TX.val) ≠ 0 := sound.1 (by simp [coldTx, timeout])
-  refine ⟨endSeq, cur, ?_⟩
   rw [cur.resent_end, ite_eq_left bit]
   simp only [timeout]
 
