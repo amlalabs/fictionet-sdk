@@ -45,11 +45,6 @@ theorem listenCarried_eq {M : Type} (a : Agreed) (l : List (Ev M)) :
   unfold listenCarried
   dsimp only
   congr 2
-  funext e
-  cases e with
-  | entry en => cases en <;> rfl
-  | dropped => rfl
-  | reset => rfl
 
 theorem lastCall_entries_filter {M α : Type} (l : List (Ev M)) (f : UserCall → Option α)
     (hf : ∀ c, isListenerSetting c = false → f c = none) :
@@ -61,8 +56,9 @@ theorem lastCall_entries_filter {M α : Type} (l : List (Ev M)) (f : UserCall �
       intro ys
       rw [show e :: ys = [e] ++ ys from rfl, Uniq.entries_append]
     by_cases hk : keepSetting e = true
-    · rw [List.filter_cons_of_pos hk, hcons, hcons, lastCall_append, lastCall_append, ih]
-    · rw [List.filter_cons_of_neg hk, hcons, lastCall_append, ← ih]
+    · rw [List.filter_cons_of_pos hk, hcons (rest.filter keepSetting), hcons rest,
+        lastCall_append, lastCall_append, ih]
+    · rw [List.filter_cons_of_neg hk, hcons rest, lastCall_append, ← ih]
       have hnone : lastCall (entries [e]) f = none := by
         cases e with
         | entry en =>
