@@ -520,3 +520,12 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 
 -- Phase 2 Data: TcpLayerTopDataGeneralUrgentReport.
 @[default_target] lean_lib TcpLayerTopDataGeneralUrgentReport
+
+-- Phase 2 Data: TcpLayerTopDataGeneralGoReadsAppend.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoReadsAppend
+
+-- Phase 2 Data: TcpLayerTopDataGeneralGoReadsReopens.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoReadsReopens
+
+-- Phase 2 Data: TcpLayerTopDataGeneralGoReads.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoReads
