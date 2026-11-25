@@ -2257,6 +2257,28 @@ theorem reopen_from_time_wait_spec (lwB : PoolProofs.Lawful iR iM)
     hidden2, hidden3, hidden4, hidden5, hidden6, h79, h80, h81, h82, h83, h84, h85, h86, h87, h88⟩
 
 
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls in
+theorem reopen_saved_path_room
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn B E}
+    {inc prev : Inc Msg} {decoded : fictionet_proto_tcp.segment.Decoded}
+    {seg : arrive.Seg} {ends : conn.Ends} {now : U64}
+    (matched : RowMatchesInc lwB lwE l nm c inc)
+    (protoPrefix : prev.proto.dropLast = inc.proto)
+    (run : arrive.Conn.reopen_from_time_wait iR iM eR eM c decoded seg ends now = ok c') :
+    c'.reopen.from_tw = true ∧ c'.reopen.saved.active = true ∧
+      ∀ e ∈ prev.proto.dropLast, ∀ t n,
+        (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) →
+          fixedHeaderLen + 12 ≤ n := by
+  obtain ⟨got, gotRun, facts⟩ := reopen_from_time_wait_spec iR iM eR eM lwB c decoded seg ends now
+  have same : got = c' := TcpLayerScoreboard.ok_inj (gotRun.symm.trans run)
+  subst got
+  repeat (obtain ⟨_, facts⟩ := facts)
+  refine ⟨congrArg conn.ReopenState.from_tw facts, congrArg (fun r => r.saved.active) facts, ?_⟩
+  rw [protoPrefix]
+  exact matched.path_room
+
+
 end conn
 
 section host
@@ -2283,5 +2305,6 @@ end host
 
 #print axioms TcpLayerTopCloseArriveSpec.reopen_from_time_wait_frame_spec
 #print axioms TcpLayerTopCloseArriveSpec.reopen_from_time_wait_spec
+#print axioms TcpLayerTopCloseArriveSpec.reopen_saved_path_room
 
 end TcpLayerTopCloseArriveSpec

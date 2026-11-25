@@ -445,7 +445,7 @@ theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
   unfold SavedTw at hsv'
   dsimp only at hsv'
   obtain ⟨s1, _, s3, _, _, _, howedR, _, _, s10, _, _, _, s14, s15, _, _, s18, _, _, _, _, s23, s24, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, s77, _, _, _, _, _, _, _, s85, s86, hphase, hsynAcked, hnoack, hsent, hmss, hsh1, hsh2,
-    hka, hut, hsyns⟩ := hsv'
+    hka, hut, hsyns, _⟩ := hsv'
   have hnres : inc.start.isResumed = false := hm.syn_recv_not_resumed hst
   -- The saved TIME-WAIT facts after the row's clock step (`reopenBody_now_mono`).
   have hsv1 : SavedTw laws config key { row with now := n' } inc prev := by

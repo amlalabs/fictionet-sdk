@@ -237,7 +237,7 @@ theorem return_tw_keep_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
   obtain ⟨s1, _, s3, _, _, _, _, _, _, s10, _, _, _, s14, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hphase, _,
-    _, _, _, _, _, _, _, hsyns⟩ := hsv'
+    _, _, _, _, _, _, _, hsyns, _⟩ := hsv'
   obtain ⟨netP, hnetP, hetu⟩ := s10
   have hnet_inc : network inc.pair = some netP := by rw [← s1]; exact hnetP
   have hJ : proj (entries prev.log.dropLast) = prev.proto.dropLast :=
