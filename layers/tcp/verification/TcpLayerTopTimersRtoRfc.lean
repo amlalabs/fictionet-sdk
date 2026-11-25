@@ -54,31 +54,16 @@ private theorem sndStep_synAcked_imp_wnd (a : Agreed) (st : SndState) (pe : List
     · simp only [h1, ↓reduceIte]
       intro hsa
       by_cases hold : st.synAcked = true
-      · by_cases hupd : le32 st.una r.seg.header.ack && le32 r.seg.header.ack st.nxt &&
-            ((!st.synAcked && (lt32 st.una r.seg.header.ack && le32 r.seg.header.ack st.nxt)) ||
-              match st.wnd with
-              | none => true
-              | some (wl1, wl2, _) => lt32 wl1 r.seg.header.seq || (wl1 == r.seg.header.seq && le32 wl2 r.seg.header.ack))
-        · simp [hupd]
-        · simp only [hupd, Bool.false_eq_true, ↓reduceIte]; exact h hold
-      · have hold_f : st.synAcked = false := by cases st.synAcked <;> simp_all
+      · split_ifs
+        · rfl
+        · exact h hold
+      · have hold_f : st.synAcked = false := Bool.eq_false_iff.mpr hold
         simp only [hold_f, Bool.false_or, Bool.and_eq_true] at hsa
-        have hadv : (lt32 st.una r.seg.header.ack && le32 r.seg.header.ack st.nxt) = true := hsa.2
-        have hlt : lt32 st.una r.seg.header.ack = true := (Bool.and_eq_true _ _).mp hadv |>.1
-        have hle2 : le32 r.seg.header.ack st.nxt = true := (Bool.and_eq_true _ _).mp hadv |>.2
+        have hlt : lt32 st.una r.seg.header.ack = true := hsa.2.1
+        have hle2 : le32 r.seg.header.ack st.nxt = true := hsa.2.2
         have hle1 : le32 st.una r.seg.header.ack = true := by
-          unfold lt32 le32 at hlt ⊢
-          unfold SerialArithmetic.lt SerialArithmetic.le at hlt ⊢
-          cases hd : SerialArithmetic.distance SerialArithmetic.tcpBits st.una.toNat r.seg.header.ack.toNat with
-          | none => rw [hd] at hlt; simp at hlt
-          | some d => rw [hd] at hlt ⊢; simp at hlt ⊢
-        have hupd : (le32 st.una r.seg.header.ack && le32 r.seg.header.ack st.nxt &&
-            ((!st.synAcked && (lt32 st.una r.seg.header.ack && le32 r.seg.header.ack st.nxt)) ||
-              match st.wnd with
-              | none => true
-              | some (wl1, wl2, _) => lt32 wl1 r.seg.header.seq || (wl1 == r.seg.header.seq && le32 wl2 r.seg.header.ack))) = true := by
-          simp [hle1, hle2, hold_f, hadv]
-        simp [hupd]
+          unfold le32; simp [hlt]
+        simp [hle1, hle2, hold_f, hlt]
     · simp only [h1, Bool.false_eq_true, ↓reduceIte]
       by_cases h2 : r.d.action == .process && r.seg.isInitialSyn && st.iss.isSome && st.wnd.isNone
       · simp [h2]
@@ -123,16 +108,21 @@ theorem thresholds_of_row {Bf Rn : Type}
         if r2 = seq.FAR then none else some (.elapsed r2.val)) := by
   dsimp only
   have hss := hrm.snd_sync hft (by omega)
+  have hproto : proj (entries inc.log) = inc.proto := rfl
   unfold thresholds
   dsimp only
-  rw [hss.1]
+  rw [hproto, hss.1]
   by_cases hsyn : row.send.una = row.send.iss
   · have hsa_f : (sndState inc.agreed inc.proto).synAcked = false := hsyn_acked.mpr hsyn
-    have hr2_ne : row.retrans.r2_syn_ms ≠ seq.FAR := by
-      rw [hr2s]; intro h; have := congrArg UScalar.val h; simp [seq.FAR] at this
-    simp only [hsyn, beq_self_eq_true, hsa_f, Bool.not_false, Bool.and_true, ↓reduceIte,
-      hr2_ne, tcpEndpointConfig, r2AboveR1, hr1, hr2s]
-    decide
+    have hr2_ne : (180000#u64) ≠ seq.FAR := by
+      intro h
+      have hv := congrArg UScalar.val h
+      rw [seq_FAR_nat] at hv
+      have h180 : (180000#u64).val = 180000 := rfl
+      omega
+    simp only [hsyn, decide_true, beq_self_eq_true, hsa_f, Bool.not_false, Bool.and_true, ↓reduceIte,
+      hr1, hr2s, hr2_ne, tcpEndpointConfig, r2AboveR1]
+    rfl
   · have hsa_t : (sndState inc.agreed inc.proto).synAcked = true := by
       cases hs : (sndState inc.agreed inc.proto).synAcked with
       | true => rfl
@@ -177,8 +167,12 @@ theorem reached_of_row {Bf Rn : Type}
   dsimp only
   have hss := hrm.snd_sync hft (by omega)
   have hrs := hrm.retrans_sync hft hmax
+  have hproto : proj (entries inc.log) = inc.proto := rfl
   have hnow_le : now.val ≤ seq.FAR.val := by
-    have := now.hBounds; rw [seq_FAR_val]; omega
+    have hb := now.hBounds
+    rw [seq_FAR_nat]
+    dsimp only [UScalar.max, UScalarTy.numBits] at hb
+    omega
   have haux : ∀ s : U64, s.val ≤ now.val →
       decide (s.val + ms ≤ now.val) = decide (s.val < seq.FAR.val ∧ ms ≤ now.val - s.val) := by
     intro s hsle
@@ -188,29 +182,37 @@ theorem reached_of_row {Bf Rn : Type}
     · rintro ⟨_, h2⟩; omega
   unfold reached
   dsimp only
+  rw [hproto]
   by_cases hsyn : row.send.una = row.send.iss
   · simp only [hsyn, decide_true, Bool.not_true, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
     cases hpaw : peerAckWindow inc.agreed inc.proto with
     | none =>
-      simp only [hrs.1, Option.any_some]
+      rw [← hsyn, hrs.1]
+      simp only [Option.any_some]
       exact haux row.retrans.una_since huna_since_le
     | some pw =>
-      cases hw0 : pw.2 with
-      | zero =>
-        have hpaw0 : peerAckWindow inc.agreed inc.proto = some (UInt32.ofNat row.send.una.val, 0) := by
-          unfold peerAckWindow at hpaw
-          cases hw : (sndState inc.agreed inc.proto).wnd with
-          | none => rw [hw] at hpaw; cases hpaw
-          | some w =>
-            rw [hw] at hpaw; simp only [Option.map_some, Option.some.injEq] at hpaw
-            rw [← hpaw, hss.2.1] at hw0 ⊢
-            simp [hw0]
-        rw [hsyn_zwp_agree hsyn hpaw0]
-        simp only [Option.any_some]
-        exact haux row.retrans.una_since huna_since_le
-      | succ k =>
-        simp only [hrs.1, Option.any_some]
-        exact haux row.retrans.una_since huna_since_le
+      cases pw with
+      | mk fst snd =>
+        cases hw0 : snd with
+        | zero =>
+          have hpaw0 : peerAckWindow inc.agreed inc.proto = some (UInt32.ofNat row.send.una.val, 0) := by
+            rw [hw0] at hpaw
+            rw [hpaw]
+            unfold peerAckWindow at hpaw
+            cases hw : (sndState inc.agreed inc.proto).wnd with
+            | none => rw [hw] at hpaw; cases hpaw
+            | some w =>
+              rw [hw] at hpaw; simp only [Option.map_some, Option.some.injEq] at hpaw
+              have hfst : fst = UInt32.ofNat row.send.una.val :=
+                (congrArg Prod.fst hpaw).symm.trans hss.2.1
+              rw [hfst]
+          rw [← hsyn, hsyn_zwp_agree hsyn hpaw0]
+          simp only [Option.any_some]
+          exact haux row.retrans.una_since huna_since_le
+        | succ k =>
+          rw [← hsyn, hrs.1]
+          simp only [Option.any_some]
+          exact haux row.retrans.una_since huna_since_le
   · have hsa_t : (sndState inc.agreed inc.proto).synAcked = true := by
       cases hs : (sndState inc.agreed inc.proto).synAcked with
       | true => rfl
@@ -222,7 +224,10 @@ theorem reached_of_row {Bf Rn : Type}
       obtain ⟨_, _, hw_eq⟩ := hss.2.2.2.2 hnot_tw w.1 w.2.1 w.2.2 hw
       have hpaw_eq : peerAckWindow inc.agreed inc.proto =
           some ((sndState inc.agreed inc.proto).una, row.send.window.val) := by
-        unfold peerAckWindow; rw [hw, hw_eq]; rfl
+        unfold peerAckWindow
+        rw [hw]
+        simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq]
+        exact ⟨trivial, hw_eq⟩
       rw [hpaw_eq]
       by_cases hwz : row.send.window = 0#u64
       · have hwzv : row.send.window.val = 0 := by rw [hwz]; rfl
@@ -295,8 +300,13 @@ theorem r2_timeout_close_rfc {Bf Rn : Type}
   dsimp only at hr2_hit
   have htw_f : timeWait inc.agreed inc.proto = false := by
     have hst := (hrm.state_sync hft).1
-    cases hs : row.state <;> simp_all
-  refine ⟨htw_f, hut_false, ?_, hece_ok⟩
+    cases hs : row.state with
+    | TimeWait => exact absurd hs hnot_tw
+    | Listen | Closed | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck =>
+      rw [hs] at hst; exact hst
+  refine ⟨htw_f, hut_false, ?_, fun i x m hi ha hece hecn hred c hc hcwnd hno_te =>
+    hece_ok i x m hi ha hece hecn hred c hc hcwnd (fun j h1 h2 e' hj => by
+      have h := hno_te j h1 h2 e' hj; cases e' <;> exact h)⟩
   set syn : Bool := decide (row.send.una = row.send.iss)
   set r2 : U64 := if syn then row.retrans.r2_syn_ms else row.retrans.r2_ms
   have hr2_ne : r2 ≠ seq.FAR := fun h => by rw [h] at hr2_hit; omega
@@ -304,9 +314,10 @@ theorem r2_timeout_close_rfc {Bf Rn : Type}
     dsimp only [r2, syn]
     by_cases hs : row.send.una = row.send.iss
     · simp only [hs, decide_true, ↓reduceIte, hr2s]; decide
-    · simp only [hs, decide_false, Bool.false_eq_true, ↓reduceIte] at hr2_ne ⊢
+    · have hr2m_ne : row.retrans.r2_ms ≠ seq.FAR := by simpa [r2, syn, hs] using hr2_ne
+      simp only [hs, decide_false, Bool.false_eq_true, ↓reduceIte]
       rcases hr2_gt with h | h
-      · exact absurd h hr2_ne
+      · exact absurd h hr2m_ne
       · omega
   have hpa_f : probesAnswered inc.agreed inc.proto = false := by
     by_cases hs : row.send.una = row.send.iss
@@ -322,7 +333,11 @@ theorem r2_timeout_close_rfc {Bf Rn : Type}
   have hreach := reached_of_row now r2.val hr2_pos hrm hft hnot_tw hiss hmax huna_since_le
     hprobe_since_le hsyn_acked hsyn_zwp_agree
   refine ⟨UInt32.ofNat row.send.una.val, .elapsed r2.val, hpa_f, heo, ?_, ?_, ?_⟩
-  · rw [hth]; simp [r2, syn, hr2_ne]
+  · rw [hth]
+    change (Threshold.elapsed row.retrans.r1_ms.val,
+      if r2 = seq.FAR then none else some (Threshold.elapsed r2.val)).2 = some (Threshold.elapsed r2.val)
+    dsimp only
+    rw [ite_eq_right hr2_ne]
   · rw [hreach]; exact decide_eq_true ⟨hr2_hit.1, hr2_hit.2.2.1⟩
   · intro haw f hf
     unfold awaitingSynAck at haw
@@ -347,10 +362,14 @@ theorem r2_timeout_close_rfc {Bf Rn : Type}
 3. `.wire (.cwndReduced t)` (when `emitCwndRed = true`, i.e. `!zwp ∧ established ∧ ectEver`)
 4. `.negativeAdvice t` (when `emitNegAdv = true`, i.e. `r1Hit`)
 5. `.report t .excessiveRetransmission` (when `emitR1Rep = true`, i.e. `r1Hit ∧ !r1_advised ∧ reports.enabled = .On`) -/
+private def optCongEntry {M : Type} (t : Nat) : Option CongestionVars → List (Entry M)
+  | some c => [.congestion t c]
+  | none => []
+
 def rtoBackoffEntries {M : Type} (t : Nat)
     (emitCong : Option CongestionVars) (emitCwndRed emitNegAdv emitR1Rep : Bool) : List (Entry M) :=
   [.timerExpired t] ++
-  (match emitCong with | some c => [.congestion t c] | none => []) ++
+  optCongEntry t emitCong ++
   (if emitCwndRed then [.wire (.cwndReduced t)] else []) ++
   (if emitNegAdv then [.negativeAdvice t] else []) ++
   (if emitR1Rep then [.report t .excessiveRetransmission] else [])
@@ -361,7 +380,19 @@ theorem proj_rtoBackoffEntries {M : Type} (tr : List (Entry M)) (t : Nat)
       if emitCwndRed then proj tr ++ [.cwndReduced t] else proj tr := by
   unfold rtoBackoffEntries
   cases emitCong <;> cases emitCwndRed <;> cases emitNegAdv <;> cases emitR1Rep <;>
-    simp [TcpLayerTopDataRfc.proj_append, proj]
+    simp [optCongEntry, TcpLayerTopDataRfc.proj_append, proj, Entry.event?,
+      List.filterMap_cons, List.filterMap_nil]
+
+private theorem prefixes_snoc_local {α : Type} (xs : List α) (e : α) :
+    prefixes (xs ++ [e]) = prefixes xs ++ [(xs, e)] := by
+  have aux : ∀ acc ys, prefixesAux acc (ys ++ [e]) = prefixesAux acc ys ++ [(acc ++ ys, e)] := by
+    intro acc ys
+    induction ys generalizing acc with
+    | nil => simp [prefixesAux]
+    | cons y ys ih =>
+      simp only [List.cons_append, prefixesAux, List.cons_eq_cons, true_and]
+      simpa [List.append_assoc] using ih (acc ++ [y])
+  simpa [prefixes] using aux [] xs
 
 /-- Master RFC preservation theorem for `retransmit_timeout` Branch 4 (non-closing RTO backoff):
 composes up to 5 sequential `TcpLayerTopTimersAuxRfc.endpointTraceUntimed_and_noPending_snoc_aux`
@@ -390,18 +421,20 @@ theorem rto_backoff_burst_rfc {Secret M : Type}
       (tr ++ rtoBackoffEntries t emitCong emitCwndRed emitNegAdv emitR1Rep) reopened ∧
     NotInRxOrLossReaction
       (tr ++ rtoBackoffEntries t emitCong emitCwndRed emitNegAdv emitR1Rep) := by
-  have hvalid0 : ValidTraceUntimed cfgOf secret net tolPpm a (proj tr) := htr.1
+  have hvalid0 : ValidTraceUntimed cfgOf secret net tolPpm a (proj tr) := htr.2.2.2.2.1
   -- Step 1: append `.timerExpired t`.
   have hproj1 : proj (tr ++ [.timerExpired t]) = proj tr := proj_snoc_timerExpired tr t
   obtain ⟨htr1, hno1, hbar1⟩ :=
     endpointTraceUntimed_and_noPending_snoc_aux cfgOf secret net tolPpm cfg a tr reopened t
-      .timerExpired htr hno ht (fun h => by cases h) (by rw [hproj1]; exact hvalid0) hcond_te
+      .timerExpired htr hno ht (fun h => by cases h)
+      (by dsimp only [TimerAuxEntry.toEntry]; rw [hproj1]; exact hvalid0) hcond_te
+  dsimp only [TimerAuxEntry.toEntry] at htr1 hno1 hbar1
   have ht1 : ∀ y ∈ tr ++ [.timerExpired t], y.time ≤ t := by
     intro y hy; rw [List.mem_append, List.mem_singleton] at hy
     rcases hy with h | rfl; exact ht y h; exact le_refl _
   -- Step 2: optionally append `.congestion t c`.
   set tr1 := tr ++ [.timerExpired t]
-  set tr2 := tr1 ++ (match emitCong with | some c => [.congestion t c] | none => [])
+  set tr2 := tr1 ++ optCongEntry t emitCong
   have hstep2 :
       EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr2 reopened ∧
       NoPendingEndpointObligations cfg a tr2 reopened ∧
@@ -411,31 +444,31 @@ theorem rto_backoff_burst_rfc {Secret M : Type}
       tr2[tr.length]? = some (.timerExpired t) ∧
       tr.length < tr2.length ∧
       (∀ k, tr.length < k → k < tr2.length → ∀ t', tr2[k]? ≠ some (.wire (.cwndReduced t'))) := by
-    cases hc : emitCong with
-    | none =>
-      refine ⟨by simpa [tr2, hc] using htr1, by simpa [tr2, hc] using hno1,
-        by simpa [tr2, hc] using hbar1, by simpa [tr2, hc] using ht1,
-        by simpa [tr2, hc] using hproj1,
-        by simp [tr2, tr1, hc], by simp [tr2, tr1, hc],
-        fun k h1 h2 => by simp [tr2, tr1, hc] at h2; omega⟩
-    | some c =>
+    rcases Option.eq_none_or_eq_some emitCong with hc | ⟨c, hc⟩
+    · have htr2_eq : tr2 = tr1 := by simp only [tr2, hc, optCongEntry, List.append_nil]
+      rw [htr2_eq]
+      refine ⟨htr1, hno1, hbar1, ht1, hproj1,
+        by simp [tr1], by simp [tr1],
+        fun k h1 h2 => by simp [tr1] at h2; omega⟩
+    · have htr2_eq : tr2 = tr1 ++ [.congestion t c] := by simp only [tr2, hc, optCongEntry]
+      rw [htr2_eq]
       have hproj2 : proj (tr1 ++ [.congestion t c]) = proj tr := by
-        rw [TcpLayerTopDataRfc.proj_append, hproj1]; simp [proj]
+        rw [TcpLayerTopDataRfc.proj_append, hproj1]; simp [proj, Entry.event?]
       obtain ⟨htr2, hno2, hbar2⟩ :=
         endpointTraceUntimed_and_noPending_snoc_aux cfgOf secret net tolPpm cfg a tr1 reopened t
-          (.congestion c) htr1 hno1 ht1 (fun _ => hbar1) (by rw [hproj2]; exact hvalid0)
+          (.congestion c) htr1 hno1 ht1 (fun _ => hbar1)
+          (by dsimp only [TimerAuxEntry.toEntry]; rw [hproj2]; exact hvalid0)
           (hcond_cong c hc)
-      refine ⟨by simpa [tr2, hc] using htr2, by simpa [tr2, hc] using hno2,
-        by simpa [tr2, hc] using hbar2, ?_, by simpa [tr2, hc] using hproj2, ?_, ?_, ?_⟩
-      · intro y hy; simp only [tr2, hc, List.mem_append, List.mem_singleton] at hy
+      dsimp only [TimerAuxEntry.toEntry] at htr2 hno2 hbar2
+      refine ⟨htr2, hno2, hbar2, ?_, hproj2, ?_, ?_, ?_⟩
+      · intro y hy; rw [List.mem_append, List.mem_singleton] at hy
         rcases hy with h | rfl; exact ht1 y h; exact le_refl _
-      · simp only [tr2, hc]
-        rw [List.getElem?_append_left (by simp [tr1])]
+      · rw [List.getElem?_append_left (by simp [tr1])]
         simp [tr1]
-      · simp [tr2, tr1, hc]
+      · simp [tr1]
       · intro k h1 h2 t' hk
-        simp only [tr2, hc] at h2 hk
-        have hkeq : k = tr1.length := by simp [tr1] at h1 h2; omega
+        have hl1 : tr1.length = tr.length + 1 := by simp [tr1]
+        have hkeq : k = tr1.length := by simp only [List.length_append, List.length_singleton] at h2; omega
         subst hkeq
         simp at hk
   obtain ⟨htr2, hno2, hbar2, ht2, hproj2, hte_get2, hte_lt2, hno_cr2⟩ := hstep2
@@ -447,25 +480,27 @@ theorem rto_backoff_burst_rfc {Secret M : Type}
       NotInRxOrLossReaction tr3 ∧
       (∀ y ∈ tr3, y.time ≤ t) ∧
       proj tr3 = (if emitCwndRed then proj tr ++ [.cwndReduced t] else proj tr) := by
-    cases hcr : emitCwndRed with
-    | false =>
-      exact ⟨by simpa [tr3, hcr] using htr2, by simpa [tr3, hcr] using hno2,
-        by simpa [tr3, hcr] using hbar2, by simpa [tr3, hcr] using ht2,
-        by simpa [tr3, hcr] using hproj2⟩
-    | true =>
+    by_cases hcr : emitCwndRed = true
+    · have htr3_eq : tr3 = tr2 ++ [.wire (.cwndReduced t)] := by simp only [tr3, hcr, ↓reduceIte]
+      rw [htr3_eq]
       have hproj3 : proj (tr2 ++ [.wire (.cwndReduced t)]) = proj tr ++ [.cwndReduced t] := by
         rw [TcpLayerTopDataRfc.proj_append, hproj2]; rfl
       have hcond_cr : TimerAuxCond net cfg a tr2 t .cwndReduced :=
         ⟨tr.length, hte_lt2, hno_cr2, Or.inr (Or.inl ⟨t, hte_get2⟩)⟩
       obtain ⟨htr3, hno3, hbar3⟩ :=
         endpointTraceUntimed_and_noPending_snoc_aux cfgOf secret net tolPpm cfg a tr2 reopened t
-          .cwndReduced htr2 hno2 ht2 (fun _ => hbar2) (by rw [hproj3]; exact hvalid_cwnd hcr) hcond_cr
-      refine ⟨by simpa [tr3, hcr] using htr3, by simpa [tr3, hcr] using hno3,
-        by simpa [tr3, hcr] using hbar3, ?_, by simpa [tr3, hcr] using hproj3⟩
-      intro y hy; simp only [tr3, hcr, List.mem_append, List.mem_singleton] at hy
+          .cwndReduced htr2 hno2 ht2 (fun _ => hbar2)
+          (by dsimp only [TimerAuxEntry.toEntry]; rw [hproj3]; exact hvalid_cwnd hcr) hcond_cr
+      dsimp only [TimerAuxEntry.toEntry] at htr3 hno3 hbar3
+      refine ⟨htr3, hno3, hbar3, ?_, by simp only [hcr, ↓reduceIte]; exact hproj3⟩
+      intro y hy; rw [List.mem_append, List.mem_singleton] at hy
       rcases hy with h | rfl; exact ht2 y h; exact le_refl _
+    · have hcrf : emitCwndRed = false := Bool.eq_false_iff.mpr hcr
+      have htr3_eq : tr3 = tr2 := by simp only [tr3, hcrf, Bool.false_eq_true, ↓reduceIte, List.append_nil]
+      rw [htr3_eq]
+      exact ⟨htr2, hno2, hbar2, ht2, by simp only [hcrf, Bool.false_eq_true, ↓reduceIte]; exact hproj2⟩
   obtain ⟨htr3, hno3, hbar3, ht3, hproj3⟩ := hstep3
-  have hvalid3 : ValidTraceUntimed cfgOf secret net tolPpm a (proj tr3) := htr3.1
+  have hvalid3 : ValidTraceUntimed cfgOf secret net tolPpm a (proj tr3) := htr3.2.2.2.2.1
   -- Step 4: optionally append `.negativeAdvice t`.
   set tr4 := tr3 ++ (if emitNegAdv then [.negativeAdvice t] else [])
   have hstep4 :
@@ -474,55 +509,69 @@ theorem rto_backoff_burst_rfc {Secret M : Type}
       NotInRxOrLossReaction tr4 ∧
       (∀ y ∈ tr4, y.time ≤ t) ∧
       proj tr4 = proj tr3 := by
-    cases hna : emitNegAdv with
-    | false =>
-      exact ⟨by simpa [tr4, hna] using htr3, by simpa [tr4, hna] using hno3,
-        by simpa [tr4, hna] using hbar3, by simpa [tr4, hna] using ht3,
-        by simp [tr4, hna]⟩
-    | true =>
+    by_cases hna : emitNegAdv = true
+    · have htr4_eq : tr4 = tr3 ++ [.negativeAdvice t] := by simp only [tr4, hna, ↓reduceIte]
+      rw [htr4_eq]
       have hproj4 : proj (tr3 ++ [.negativeAdvice t]) = proj tr3 := by
-        rw [TcpLayerTopDataRfc.proj_append]; simp [proj]
+        rw [TcpLayerTopDataRfc.proj_append]; simp [proj, Entry.event?]
       obtain ⟨htr4, hno4, hbar4⟩ :=
         endpointTraceUntimed_and_noPending_snoc_aux cfgOf secret net tolPpm cfg a tr3 reopened t
-          .negativeAdvice htr3 hno3 ht3 (fun h => by cases h) (by rw [hproj4]; exact hvalid3) trivial
-      refine ⟨by simpa [tr4, hna] using htr4, by simpa [tr4, hna] using hno4,
-        by simpa [tr4, hna] using hbar4, ?_, by simpa [tr4, hna] using hproj4⟩
-      intro y hy; simp only [tr4, hna, List.mem_append, List.mem_singleton] at hy
+          .negativeAdvice htr3 hno3 ht3 (fun h => by cases h)
+          (by dsimp only [TimerAuxEntry.toEntry]; rw [hproj4]; exact hvalid3) trivial
+      dsimp only [TimerAuxEntry.toEntry] at htr4 hno4 hbar4
+      refine ⟨htr4, hno4, hbar4, ?_, hproj4⟩
+      intro y hy; rw [List.mem_append, List.mem_singleton] at hy
       rcases hy with h | rfl; exact ht3 y h; exact le_refl _
+    · have hnaf : emitNegAdv = false := Bool.eq_false_iff.mpr hna
+      have htr4_eq : tr4 = tr3 := by simp only [tr4, hnaf, Bool.false_eq_true, ↓reduceIte, List.append_nil]
+      rw [htr4_eq]
+      exact ⟨htr3, hno3, hbar3, ht3, rfl⟩
   obtain ⟨htr4, hno4, hbar4, ht4, hproj4⟩ := hstep4
-  have hvalid4 : ValidTraceUntimed cfgOf secret net tolPpm a (proj tr4) := htr4.1
+  have hvalid4 : ValidTraceUntimed cfgOf secret net tolPpm a (proj tr4) := htr4.2.2.2.2.1
   -- Step 5: optionally append `.report t .excessiveRetransmission`.
   have hfinal_eq : tr ++ rtoBackoffEntries t emitCong emitCwndRed emitNegAdv emitR1Rep =
       tr4 ++ (if emitR1Rep then [.report t .excessiveRetransmission] else []) := by
-    simp [rtoBackoffEntries, tr4, tr3, tr2, tr1, List.append_assoc]
+    dsimp only [rtoBackoffEntries, tr4, tr3, tr2, tr1]
+    simp only [List.append_assoc]
   rw [hfinal_eq]
-  cases hr1 : emitR1Rep with
-  | false =>
-    simpa using And.intro htr4 (And.intro hno4 hbar4)
-  | true =>
-    simp only [↓reduceIte]
+  by_cases hr1 : emitR1Rep = true
+  · simp only [hr1, ↓reduceIte]
     have hproj5 : proj (tr4 ++ [.report t .excessiveRetransmission]) = proj tr4 := by
-      rw [TcpLayerTopDataRfc.proj_append]; simp [proj]
+      rw [TcpLayerTopDataRfc.proj_append]; simp [proj, Entry.event?]
     -- Transfer `TimerAuxCond .reportR1` from `tr` to `tr4` (all entries between `tr` and `tr4`
     -- are non-TxRx non-setting entries, so `sndState`, `probesAnswered`, `thresholds`, and `reached` are invariant!).
     have htr4_eq : tr4 = tr ++ ([.timerExpired t] ++
-        (match emitCong with | some c => [.congestion t c] | none => []) ++
+        optCongEntry t emitCong ++
         (if emitCwndRed then [.wire (.cwndReduced t)] else []) ++
         (if emitNegAdv then [.negativeAdvice t] else [])) := by
-      simp [tr4, tr3, tr2, tr1, List.append_assoc]
+      dsimp only [tr4, tr3, tr2, tr1]
+      simp only [List.append_assoc]
     have hmid_nonTxRx : ∀ e ∈ ([.timerExpired t] ++
-        (match emitCong with | some c => [.congestion t c] | none => []) ++
+        optCongEntry t emitCong ++
         (if emitCwndRed then [.wire (.cwndReduced t)] else []) ++
         (if emitNegAdv then [.negativeAdvice t] else []) : List (Entry M)),
         TcpLayerTopTimersUserTimeout.IsNonWireTxRx e ∧
         (∀ t' r, e ≠ .user t' (.setR2 r)) := by
       intro e he
-      cases emitCong <;> cases emitCwndRed <;> cases emitNegAdv <;>
-        (simp only [List.append_nil, List.nil_append, List.cons_append, List.mem_cons,
-          List.not_mem_nil, or_false] at he;
-         rcases he with rfl | rfl | rfl | rfl <;>
-           exact ⟨⟨(fun _ _ h => by cases h), (fun _ _ h => by cases h),
-                   (fun _ h => by cases h), (fun _ h => by cases h)⟩, (fun _ _ h => by cases h)⟩)
+      have hne_all : ∀ e' : Entry M,
+          e' = .timerExpired t ∨ (∃ c, e' = .congestion t c) ∨
+          e' = .wire (.cwndReduced t) ∨ e' = .negativeAdvice t →
+          TcpLayerTopTimersUserTimeout.IsNonWireTxRx e' ∧ (∀ t' r, e' ≠ .user t' (.setR2 r)) := by
+        rintro _ (rfl | ⟨c, rfl⟩ | rfl | rfl) <;>
+          exact ⟨⟨(fun _ _ h => by cases h), (fun _ _ h => by cases h),
+                  (fun _ h => by cases h), (fun _ h => by cases h)⟩, (fun _ _ h => by cases h)⟩
+      simp only [List.mem_append] at he
+      rcases he with (((h1 | h2) | h3) | h4)
+      · rw [List.mem_singleton] at h1; exact hne_all e (Or.inl h1)
+      · cases emitCong with
+        | none => simp [optCongEntry] at h2
+        | some c => simp [optCongEntry] at h2; exact hne_all e (Or.inr (Or.inl ⟨c, h2⟩))
+      · cases emitCwndRed with
+        | false => simp at h3
+        | true => simp at h3; exact hne_all e (Or.inr (Or.inr (Or.inl h3)))
+      · cases emitNegAdv with
+        | false => simp at h4
+        | true => simp at h4; exact hne_all e (Or.inr (Or.inr (Or.inr h4)))
     obtain ⟨y, hout, hreach, hpa⟩ := hcond_r1 hr1
     have hinv_step : ∀ (xs : List (Entry M)) (e : Entry M),
         TcpLayerTopTimersUserTimeout.IsNonWireTxRx e →
@@ -553,7 +602,7 @@ theorem rto_backoff_burst_rfc {Secret M : Type}
       have hst_s := TcpLayerTopTimersUserTimeout.stalledSince_snoc_nonTxRx a xs e y hnt hout_x
       have hpt_s : probeTransmissions a (xs ++ [e]) y = probeTransmissions a xs y := by
         unfold probeTransmissions
-        rw [TcpLayerTopTimersUserTimeout.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+        rw [prefixes_snoc_local, List.foldl_append, List.foldl_cons, List.foldl_nil]
         dsimp only; rw [hsnd, hout_x]
         cases e with
         | sent x m => exact absurd rfl (hnt.1 x m)
@@ -561,7 +610,7 @@ theorem rto_backoff_burst_rfc {Secret M : Type}
         | _ => simp
       have htx_s : transmissions a (xs ++ [e]) y = transmissions a xs y := by
         unfold transmissions
-        rw [TcpLayerTopTimersUserTimeout.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+        rw [prefixes_snoc_local, List.foldl_append, List.foldl_cons, List.foldl_nil]
         dsimp only; rw [hsnd, hout_x]
         cases e with
         | sent x m => exact absurd rfl (hnt.1 x m)
@@ -596,8 +645,12 @@ theorem rto_backoff_burst_rfc {Secret M : Type}
     obtain ⟨hout4, hreach4, hpa4⟩ := hinv_list _ tr hmid_nonTxRx hout hreach hpa
     rw [← htr4_eq] at hout4 hreach4 hpa4
     exact endpointTraceUntimed_and_noPending_snoc_aux cfgOf secret net tolPpm cfg a tr4 reopened t
-      .reportR1 htr4 hno4 ht4 (fun _ => hbar4) (by rw [hproj5]; exact hvalid4)
+      .reportR1 htr4 hno4 ht4 (fun _ => hbar4)
+      (by dsimp only [TimerAuxEntry.toEntry]; rw [hproj5]; exact hvalid4)
       ⟨y, hout4, hreach4, hpa4⟩
+  · have hr1f : emitR1Rep = false := Bool.eq_false_iff.mpr hr1
+    simp only [hr1f, Bool.false_eq_true, ↓reduceIte, List.append_nil]
+    exact ⟨htr4, hno4, hbar4⟩
 
 #print axioms sndState_wnd_isSome_of_synAcked
 #print axioms thresholds_of_row
