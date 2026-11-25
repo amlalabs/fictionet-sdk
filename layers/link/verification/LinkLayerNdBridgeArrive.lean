@@ -88,7 +88,7 @@ private theorem finish_apply6_owed_le (s0 : ArrayLink) (p : nd.Neighbour6) (pl0 
   have htail_none : ∀ (e : nd.Entry) (i1 i2 : U64) (i3 : U8),
       (do
         let (s2, as_mut_back) ← Array.Insts.CoreConvertAsMutSlice.as_mut s0.nd.cache
-        let s3 ← s2.update pl0 { address := p.address, entry := e, since := i1, deadline := i2, sent := i3, want_ns := nd.Solicit.Nothing, last_ns := p.last_ns }
+        let s3 ← s2.update pl0 { address := p.address, entry := e, since := i1, deadline := i2, sent := i3, want_ns := nd.Solicit.Nothing, ns_spaced_from := p.ns_spaced_from }
         let self2 ← Link.schedule Mem
           { medium := s0.medium, address := s0.address, addresses := s0.addresses, addresses_len := s0.addresses_len,
             neighbours := s0.neighbours, keep_ms := s0.keep_ms,
@@ -122,7 +122,7 @@ private theorem finish_apply6_owed_le (s0 : ArrayLink) (p : nd.Neighbour6) (pl0 
   have htail_sol : ∀ (s1 : nd.Solicit) (e : nd.Entry) (i1 i2 : U64) (i3 : U8),
       (do
         let (s2, as_mut_back) ← Array.Insts.CoreConvertAsMutSlice.as_mut s0.nd.cache
-        let s3 ← s2.update pl0 { address := p.address, entry := e, since := i1, deadline := i2, sent := i3, want_ns := s1, last_ns := p.last_ns }
+        let s3 ← s2.update pl0 { address := p.address, entry := e, since := i1, deadline := i2, sent := i3, want_ns := s1, ns_spaced_from := p.ns_spaced_from }
         let self1 ← Link.schedule Mem
           { medium := s0.medium, address := s0.address, addresses := s0.addresses, addresses_len := s0.addresses_len,
             neighbours := s0.neighbours, keep_ms := s0.keep_ms,
@@ -139,7 +139,7 @@ private theorem finish_apply6_owed_le (s0 : ArrayLink) (p : nd.Neighbour6) (pl0 
             owed := s0.owed, owed_start := s0.owed_start, owed_len := s0.owed_len,
             owed_up := s0.owed_up, owed_up_start := s0.owed_up_start, owed_up_len := s0.owed_up_len,
             now := s0.now, due := s0.due, unheld_since := s0.unheld_since, arp_due := s0.arp_due } i2
-        let self2 ← do let i4 ← discovery.Link.ns_ready_at Mem self1 p.last_ns; let i5 ← discovery.active_at i4; Link.schedule Mem self1 i5
+        let self2 ← do let i4 ← discovery.Link.ns_ready_at Mem self1 p.ns_spaced_from; let i5 ← discovery.active_at i4; Link.schedule Mem self1 i5
         discovery.Link.resolve_owed_na Mem self2 s0.now p.address e) = ok s_out →
       s_out.owed_up_len = s0.owed_up_len ∧ s_out.owed_len.val ≤ s0.owed_len.val := by
     intro s1 e i1 i2 i3 hch
@@ -259,22 +259,7 @@ private theorem apply6_owed_le (x x1 : ArrayLink) (hcp : CachePure x) (pl : Usiz
         obtain ⟨want_ns1, -, ha_ok⟩ := result_bind_eq_ok ha_ok
         obtain ⟨⟨r, b5⟩, -, ha_ok⟩ := result_bind_eq_ok ha_ok
         obtain ⟨b6, -, ha_ok⟩ := result_bind_eq_ok ha_ok
-        obtain ⟨⟨self4, i1, i2, i3⟩, hself4, ha_ok⟩ := result_bind_eq_ok ha_ok
-        have hself4_eq : self4 = x := by
-          split_ifs at hself4 <;> first
-            | (rw [ok.injEq, Prod.mk.injEq] at hself4; exact hself4.1.symm)
-            | (obtain ⟨i4, -, hself4⟩ := result_bind_eq_ok hself4
-               obtain ⟨⟨l, i5⟩, hl, hself4⟩ := result_bind_eq_ok hself4
-               simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at hself4
-               have hl_eq : l = x := by
-                 cases r with
-                 | Incomplete | Stale | Probe => simp only [ok.injEq, Prod.mk.injEq] at hl; exact hl.1.symm
-                 | Reachable | Delay =>
-                   obtain ⟨i6, -, hl⟩ := result_bind_eq_ok hl
-                   obtain ⟨i7, -, hl⟩ := result_bind_eq_ok hl
-                   simp only [ok.injEq, Prod.mk.injEq] at hl; exact hl.1.symm
-               exact hself4.1.symm.trans hl_eq)
-        subst hself4_eq
+        obtain ⟨⟨_, _, _⟩, -, ha_ok⟩ := result_bind_eq_ok ha_ok
         exact ⟨_, ha_ok⟩
       obtain ⟨p0, hp0⟩ := heval_p
       obtain ⟨hu, ho⟩ := finish_apply6_owed_le x p0 pl hcp.2.2.1 hcp.2.2.2.1 hcp.2.2.2.2.1 hpl8 x1 hp0

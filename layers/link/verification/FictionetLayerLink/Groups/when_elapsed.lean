@@ -5,7 +5,6 @@ public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.elapsed
-public import FictionetLayerLink.Groups.when_latest
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -42,11 +41,10 @@ def discovery.Link.ns_ready
   Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
   Clause0_Routers6 Clause0_Owed)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (last_ns : When)
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (ns_spaced_from : When)
   (now : Std.U64) :
   Result Bool
   := do
-  let base ← when_latest self.nd.ns_unheld last_ns
-  when_elapsed base now self.nd.retrans_ms
+  when_elapsed ns_spaced_from now self.nd.retrans_ms
 
 end fictionet_layer_link
