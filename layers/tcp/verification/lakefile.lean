@@ -355,3 +355,9 @@ package layerTcp where
 
 -- Phase 2 Data: ProcRowOk, the per-slot invariant clauses of a processed row.
 @[default_target] lean_lib TcpLayerTopDataGeneralProcRow
+
+-- Phase 2 Data: the receiver decision on an open row (openRx, rxVerd) against rfc/tcp.
+@[default_target] lean_lib TcpLayerTopDataGeneralRx
+
+-- Phase 2 Data: ActionOk / SyncedActionOk on an open synchronized row, by outcome.
+@[default_target] lean_lib TcpLayerTopDataGeneralRxAction
