@@ -382,8 +382,8 @@ theorem tick_if_not_deferred_spec {B E : Type}
     have hzero_u8 : row.cold_mask &&& conn.COLD_DEFERRED = 0#u8 :=
       UScalar.eq_of_val_eq (by simpa [hval] using hzero)
     simp only [hzero_u8, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
-    rcases hst : row.state <;> simp only [hst, bind_ok] <;> rw [hself row _ hst, htick_eq, bind_ok] <;>
-      rcases hst1 : row1.state <;> simp only [hst1, bind_ok] <;> rw [hself row1 _ hst1] <;> simp [hst, hst1]
+    rcases hst : row.state <;> rcases hst1 : row1.state <;>
+      simp [hst, hst1, htick_eq, hself row _ hst, hself row1 _ hst1]
 
 #print axioms output_tick_spec
 #print axioms tick_if_not_deferred_spec

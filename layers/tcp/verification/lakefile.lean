@@ -192,3 +192,9 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopTimersTickShared
 
 -- Phase 4: pure-RFC bridges for tick_row_rel_step (R1/R2 prefix, idleUtAtFar, ECN hold clear).
+
+-- Phase 4: the invariant facts of one row slot (SlotInv), read off TcpTopInv.
+@[default_target] lean_lib TcpLayerTopTimersTickSlot
+
+-- Phase 4: one row slot changed with nothing logged keeps TcpTopRel.
+@[default_target] lean_lib TcpLayerTopTimersTickFrame
