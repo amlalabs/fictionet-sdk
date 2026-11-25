@@ -3843,6 +3843,22 @@ private theorem connRtoU64_val_far {Bf Rn : Type} (c : conn.Conn Bf Rn) :
     rw [h64, Nat.mod_eq_of_lt (by omega)]
     omega
 
+/-- The retransmission deadline now + RTO, saturating at `seq.FAR`, that
+`handle_ece` arms (RFC 3168 section 6.1.2, cwnd at one segment) is finite,
+or `seq.FAR` lies within now + max(1000, RTO). -/
+theorem rto_deadline_armed {Bf Rn : Type} (c : conn.Conn Bf Rn) :
+    core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c) ≠ seq.FAR ∨
+      seq.FAR.val ≤ c.now.val + max 1000 c.rtt.rto.val := by
+  by_cases hfin : core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c) = seq.FAR
+  · right
+    have hv := congrArg UScalar.val hfin
+    rw [TcpLayerTopHandshakeConnSpecs.sat_add_u64_val_far, connRtoU64_val_far] at hv
+    have := Nat.le_max_right 1000 c.rtt.rto.val
+    omega
+  · exact Or.inl hfin
+
+#print axioms rto_deadline_armed
+
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
 open TcpLayerTopDataGeneralGoTextRecv
 open TcpLayerTopDataGeneralGoLog (procInc)
@@ -3867,7 +3883,10 @@ send side kept); `rto_floor` (the retransmission timer kept, or armed by
 `handle_ece` at now + RTO); `user_timeout_valid`, `idle_positive_and_eligible`
 and `idle_deadlines_exact` (idle off: kept; idle on: `heard` re-arms);
 `from_tw_clear` (the reopen state kept, and an ESTABLISHED row is not
-reopened); in `slot_wf` the keep-alive and user-timeout bounds, the idle
+reopened); `unacked_rto_armed` (the old log's earliest outstanding octet,
+`go_earliestOutstanding`, and the old row's `DueInv` clause with the timer
+kept, or `rto_deadline_armed` with it armed by `handle_ece`, under `hclk`,
+`hnow'` and `hready`); in `slot_wf` the keep-alive and user-timeout bounds, the idle
 setting, the RTO range, and the keep-alive, SND.UNA, outstanding, last-heard
 and probe times (kept or set to now).
 `hfields` is every other field of the processed row's
@@ -4015,10 +4034,10 @@ theorem goStep_slice_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
           c'.generation.val > 0))
     (h_owed_conn_replies : TcpProtoSpec.owedReplies inc'.agreed inc'.proto ≠ [] →
     RowReadyOrDeferred c')
-    (h_unacked_rto_armed : ∀ t0, TcpProtoSpec.earliestOutstanding inc'.agreed inc'.proto = some t0 →
-    c'.send.una.val < c'.send.max.val ∧
-    (RowReadyOrDeferred c' ∨ c'.timers.retransmit ≠ seq.FAR ∨
-      seq.FAR.val ≤ s'.clock.val + max 1000 c'.rtt.rto.val))
+    -- for `unacked_rto_armed`: the host clock does not go back, the row's clock is at
+    -- most the host's, and a row ready to send or deferred stays so
+    (hclk : s.clock.val ≤ s'.clock.val) (hnow' : c.now.val ≤ s'.clock.val)
+    (hready : RowReadyOrDeferred c → RowReadyOrDeferred c')
     (h_zwp_armed : ∀ b, TcpProtoSpec.peerAckWindow inc'.agreed inc'.proto = some (b, 0) →
     0 < c'.send.buffer.len.val →
     (c'.send.una = c'.send.next →
@@ -4137,6 +4156,38 @@ theorem goStep_slice_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
           fun _ => ⟨hcl.ka_exact, hcl.ut_exact⟩⟩⟩
   have hfar60 : 60000 < seq.FAR.val := by unfold seq.FAR; decide
   subst hx hinc' hl'
+  -- `unacked_rto_armed`: the earliest outstanding octet is the old log's
+  -- (`go_earliestOutstanding`), so the old row's `DueInv` clause gives SND.UNA < SND.MAX and,
+  -- with the retransmission timer kept, its arming; `handle_ece` arming it at now + RTO
+  -- gives `rto_deadline_armed`.
+  have h_unacked_rto_armed : ∀ t0, TcpProtoSpec.earliestOutstanding
+      (procInc inc [Entry.received
+        (openRx c c.now.val bts arv .process (ce && ecnOn c)
+          (boardSeqs (boardOf ((runsLaw laws).view c'.recv.early.rows) c'.recv.early.len)) samp) m]).agreed
+      (procInc inc [Entry.received
+        (openRx c c.now.val bts arv .process (ce && ecnOn c)
+          (boardSeqs (boardOf ((runsLaw laws).view c'.recv.early.rows) c'.recv.early.len)) samp) m]).proto =
+        some t0 →
+      c'.send.una.val < c'.send.max.val ∧
+      (RowReadyOrDeferred c' ∨ c'.timers.retransmit ≠ seq.FAR ∨
+        seq.FAR.val ≤ s'.clock.val + max 1000 c'.rtt.rto.val) := by
+    intro t0 ht0
+    obtain ⟨heq, -⟩ := TcpLayerTopDataGeneralGoAckSndRow.go_earliestOutstanding (m := m)
+      (x := openRx c c.now.val bts arv .process (ce && ecnOn c)
+        (boardSeqs (boardOf ((runsLaw laws).view c'.recv.early.rows) c'.recv.early.len)) samp)
+      (bufLaw laws) (runsLaw laws) env hmatch0 hest hsa hshift hseg hsyn hack rfl rfl hgo hsend
+      (by rw [h'st]; trivial) k_iss k_una k_max
+    rw [heq] at ht0
+    obtain ⟨hlt, hdisj⟩ := hDue.unacked_rto_armed at_ c inc t0 hact ht0
+    refine ⟨by rw [k_una, k_max]; exact hlt, ?_⟩
+    rcases k_rt with hk | hk
+    · rcases hdisj with h | h | h
+      · exact Or.inl (hready h)
+      · exact Or.inr (Or.inl (by rw [hk]; exact h))
+      · exact Or.inr (Or.inr (by rw [k_rtt]; omega))
+    · rcases rto_deadline_armed c with h | h
+      · exact Or.inr (Or.inl (by rw [hk]; exact h))
+      · exact Or.inr (Or.inr (by rw [k_rtt]; omega))
   have hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws)
       (l ++ [procEv (slotRecordId at_ c) inc.pair
         (openRx c c.now.val bts arv .process (ce && ecnOn c)
