@@ -1103,7 +1103,6 @@ theorem slot_step_backoff {s s' : Tcp M Bf Rn Rw Ow}
     (slot : SlotInv laws config key cs l clk ro ao i r)
     (present : SlotSome mem s i r)
     (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some r, back))
-    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i r) r inc)
     (last : cs (slotRecordId i r) = init ++ [inc])
     (branch : TickRtoBackoff r clk)
     (run : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -1115,6 +1114,8 @@ theorem slot_step_backoff {s s' : Tcp M Bf Rn Rw Ow}
     let after := Inc.appendOwn inc (es.map Ev.entry)
     let cs' := TcpLayerTopTimersTickReads.csAppend cs nm init inc (es.map Ev.entry)
     closed = false ∧ TcpLayerTopTimersTickRelOut.TickFrame mem s s' i ∧ SlotSome mem s' i row ∧
+      s'.reports_owed = (row.reports.pending || s.reports_owed) ∧
+      s'.advice_owed = (row.retrans.negative_advice_owed || s.advice_owed) ∧
       TcpLayerTopFrameHost.SlotStep mem laws s s' cs cs' l
         (es.map (closeEv nm inc.pair)) clk.val i r row init inc after := by
   dsimp only
@@ -1126,6 +1127,8 @@ theorem slot_step_backoff {s s' : Tcp M Bf Rn Rw Ow}
     intro closedState
     rw [closedState] at four
     exact four
+  have oldLive : r.state ≠ .Closed := fun closedState => live (state.trans closedState)
+  have matched := TcpLayerTopTimersTickNow.rmi_last_of_slot (inc := inc) slot oldLive (by rw [last]; simp)
   have due : (r.timers.wake.val ≤ clk.val ∧ r.timers.wake.val < seq.FAR.val) ∨
       (clk = seq.FAR ∧ r.reopen.tw_at_far = true) := Or.inl branch.2.1
   have actual : TcpLayerTopTimersTickTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -1144,7 +1147,7 @@ theorem slot_step_backoff {s s' : Tcp M Bf Rn Rw Ow}
     · exact (live (state.trans ((TcpLayerTopTimersTickRelOut.stateClosed_iff r.state).mp marked))).elim
   have update := TcpLayerTopTimersTickHost.slotUpdate_raise (laws := laws) (row1 := row) read
   refine ⟨closedResult, TcpLayerTopTimersTickRelOut.tickFrame_of_slotUpdate update rfl rfl,
-    TcpLayerTopTimersTickRelOut.slotSome_of_slotUpdate update present, ?_⟩
+    TcpLayerTopTimersTickRelOut.slotSome_of_slotUpdate update present, rfl, rfl, ?_⟩
   refine {
     slot := present
     at_row := update.at_row
