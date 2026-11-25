@@ -147,7 +147,7 @@ theorem rowMatchesInc_connRst_synRecv {Bf Rn : Type}
       [.entry (.received x m), .entry (.sent tx more)]).proto =
       (inc.proto ++ [.received x]) ++ [.sent tx] := by
     rw [TcpLayerTopFrame.appendOwn_proto, List.append_assoc]; rfl
-  have he2 : entries (TcpLayerTopFrame.Inc.appendOwn inc
+  have hent2 : entries (TcpLayerTopFrame.Inc.appendOwn inc
       [.entry (.received x m), .entry (.sent tx more)]).log =
       (entries inc.log ++ [.received x m]) ++ [.sent tx more] := by
     rw [TcpLayerTopFrame.appendOwn_entries, List.append_assoc]; rfl
@@ -217,7 +217,7 @@ theorem rowMatchesInc_connRst_synRecv {Bf Rn : Type}
     dsimp only [Fld.holds, appendOwn_agreed]
     intro _
     obtain ⟨he1, he2, he3, -, he5, he6, he7, he8, he9⟩ := hm.ecn_sync hft
-    rw [hp2, he2, hecnq.1, hecnq.2.1, hecnq.2.2.1, hecnq.2.2.2.1, hecnq.2.2.2.2,
+    rw [hp2, hent2, hecnq.1, hecnq.2.1, hecnq.2.2.1, hecnq.2.2.2.1, hecnq.2.2.2.2,
       hecn.1, hecn.2.1, hecn.2.2.1, hecn.2.2.2, hcongq.2.2.2.2.2, hcong.2.2.2.2.2]
     refine ⟨he1, he2, he3, hece_sync', he5, he6, he7, he8, ?_⟩
     intro hntw'
