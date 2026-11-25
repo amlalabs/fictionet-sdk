@@ -143,3 +143,334 @@ fn a_frame_to_another_link_address_is_not_delivered() {
         monitor.violations
     );
 }
+
+/// A segment of the connection between the stack under test (`out`,
+/// 10.0.0.1:1000 at [2; 6]) and its peer (10.0.0.2:2000 at [4; 6]), with
+/// a window and raw options.
+fn seg(
+    out: bool,
+    seq: u32,
+    ack: u32,
+    flags: u8,
+    window: u16,
+    len: usize,
+    options: &[u8],
+) -> Vec<u8> {
+    let (macs, src, dst, sport, dport) = if out {
+        (([2; 6], [4; 6]), [10, 0, 0, 1], [10, 0, 0, 2], 1000, 2000)
+    } else {
+        (([4; 6], [2; 6]), [10, 0, 0, 2], [10, 0, 0, 1], 2000, 1000)
+    };
+    let segment = Segment {
+        sport,
+        dport,
+        seq,
+        ack,
+        flags,
+        window,
+        options: options.to_vec(),
+        payload: vec![0; len],
+        ..Segment::default()
+    };
+    wire::build_tcp4(macs, src, dst, &segment)
+}
+
+/// Sent and delivered at once.
+fn both(log: &mut Vec<Event>, time_us: i64, out: bool, frame: Vec<u8>) {
+    let direction = if out { Direction::Out } else { Direction::In };
+    for sent in [true, false] {
+        log.push(Event {
+            time_us,
+            direction,
+            sent,
+            frame: frame.clone(),
+            dropped: false,
+        });
+    }
+}
+
+const MSS_1000: [u8; 4] = [2, 4, 0x03, 0xe8];
+
+/// The stack under test opens (ISS 0) to a peer (ISN 5000) that offers
+/// MSS 1000 and a window of `window`.
+fn opened(window: u16) -> Vec<Event> {
+    let mut log = Vec::new();
+    both(
+        &mut log,
+        0,
+        true,
+        seg(true, 0, 0, flag::SYN, 65535, 0, &MSS_1000),
+    );
+    let syn_ack = seg(false, 5000, 1, flag::SYN | flag::ACK, window, 0, &MSS_1000);
+    both(&mut log, 1, false, syn_ack);
+    both(
+        &mut log,
+        2,
+        true,
+        seg(true, 1, 5001, flag::ACK, 65535, 0, &[]),
+    );
+    log
+}
+
+fn rules(log: &[Event]) -> Vec<&'static str> {
+    let mut monitor = Monitor::default();
+    monitor.check(log);
+    monitor
+        .violations
+        .iter()
+        .filter(|v| v.sender == Direction::Out)
+        .map(|v| v.rule)
+        .collect()
+}
+
+/// RFC 9293 3.8.6, SHLD-15: new data past the edge the peer gave last
+/// (after it moved left) is flagged "window-now"; old data resent is not,
+/// and neither is new data within the edge.
+#[test]
+fn new_data_past_a_shrunk_window_is_flagged() {
+    let mut log = opened(8000);
+    // 1..4001 sent (four segments), then the peer acknowledges 1001 and
+    // offers 2000: the edge moves from 8001 to 3001.
+    for (i, s) in [1u32, 1001, 2001, 3001].iter().enumerate() {
+        both(
+            &mut log,
+            10 + i as i64,
+            true,
+            seg(true, *s, 5001, flag::ACK, 65535, 1000, &[]),
+        );
+    }
+    both(
+        &mut log,
+        20,
+        false,
+        seg(false, 5001, 1001, flag::ACK, 2000, 0, &[]),
+    );
+    // Old data resent past the new edge: allowed (SHLD-16 is about it).
+    both(
+        &mut log,
+        30,
+        true,
+        seg(true, 3001, 5001, flag::ACK, 65535, 1000, &[]),
+    );
+    assert!(rules(&log).is_empty(), "{:?}", rules(&log));
+    // New data past the edge: flagged.
+    both(
+        &mut log,
+        40,
+        true,
+        seg(true, 4001, 5001, flag::ACK, 65535, 1000, &[]),
+    );
+    assert!(rules(&log).contains(&"window-now"), "{:?}", rules(&log));
+}
+
+/// A segment not at RCV.NXT may have been dropped, so it never moves the
+/// edge left: new data within the edge before it is not flagged.
+#[test]
+fn a_segment_off_rcv_nxt_does_not_shrink_the_window() {
+    let mut log = opened(8000);
+    both(
+        &mut log,
+        10,
+        true,
+        seg(true, 1, 5001, flag::ACK, 65535, 1000, &[]),
+    );
+    // SEG.SEQ 9000 is far ahead of the stack's RCV.NXT 5001.
+    both(
+        &mut log,
+        20,
+        false,
+        seg(false, 9000, 1001, flag::ACK, 1000, 0, &[]),
+    );
+    both(
+        &mut log,
+        30,
+        true,
+        seg(true, 1001, 5001, flag::ACK, 65535, 1000, &[]),
+    );
+    both(
+        &mut log,
+        31,
+        true,
+        seg(true, 2001, 5001, flag::ACK, 65535, 1000, &[]),
+    );
+    assert!(!rules(&log).contains(&"window-now"), "{:?}", rules(&log));
+}
+
+/// RFC 5681 3.1: with MSS 1000, IW is min(4000, max(2000, 4380)) = 4000:
+/// four segments before an ACK are fine, five are flagged.
+#[test]
+fn more_than_the_initial_window_is_flagged() {
+    let mut log = opened(65535);
+    for i in 0..4u32 {
+        both(
+            &mut log,
+            10,
+            true,
+            seg(true, 1 + i * 1000, 5001, flag::ACK, 65535, 1000, &[]),
+        );
+    }
+    assert!(rules(&log).is_empty(), "{:?}", rules(&log));
+    both(
+        &mut log,
+        10,
+        true,
+        seg(true, 4001, 5001, flag::ACK, 65535, 1000, &[]),
+    );
+    assert!(rules(&log).contains(&"initial-window"), "{:?}", rules(&log));
+}
+
+/// RFC 5681 3.1: after a resend by the timer (nothing came for a second),
+/// one segment until new data is acknowledged; after duplicate ACKs (fast
+/// retransmit) the loss window does not apply.
+#[test]
+fn more_than_one_segment_after_a_timeout_is_flagged() {
+    let flight = |log: &mut Vec<Event>| {
+        for i in 0..3u32 {
+            both(
+                log,
+                10,
+                true,
+                seg(true, 1 + i * 1000, 5001, flag::ACK, 65535, 1000, &[]),
+            );
+        }
+    };
+    let mut log = opened(65535);
+    flight(&mut log);
+    both(
+        &mut log,
+        1_000_000,
+        true,
+        seg(true, 1, 5001, flag::ACK, 65535, 1000, &[]),
+    );
+    both(
+        &mut log,
+        1_000_000,
+        true,
+        seg(true, 1001, 5001, flag::ACK, 65535, 1000, &[]),
+    );
+    assert!(rules(&log).contains(&"loss-window"), "{:?}", rules(&log));
+
+    let mut log = opened(65535);
+    flight(&mut log);
+    for t in [20, 21, 22] {
+        both(
+            &mut log,
+            t,
+            false,
+            seg(false, 5001, 1, flag::ACK, 65535, 0, &[]),
+        );
+    }
+    both(
+        &mut log,
+        23,
+        true,
+        seg(true, 1, 5001, flag::ACK, 65535, 1000, &[]),
+    );
+    both(
+        &mut log,
+        23,
+        true,
+        seg(true, 3001, 5001, flag::ACK, 65535, 1000, &[]),
+    );
+    assert!(!rules(&log).contains(&"loss-window"), "{:?}", rules(&log));
+}
+
+/// A zero-window probe sent again looks like a keep-alive, but its octet
+/// is not acknowledged: probes at flat intervals are caught by the backoff
+/// check (RFC 9293 3.8.6.1 SHLD-30); keep-alives are not.
+#[test]
+fn zero_window_probes_are_held_to_backoff_and_keep_alives_are_not() {
+    let probes = |acked: bool| {
+        let mut log = opened(1000);
+        both(
+            &mut log,
+            10,
+            true,
+            seg(true, 1, 5001, flag::ACK, 65535, 1000, &[]),
+        );
+        let ack = if acked { 1002 } else { 1001 };
+        both(
+            &mut log,
+            20,
+            false,
+            seg(false, 5001, 1001, flag::ACK, 0, 0, &[]),
+        );
+        // The octet at 1001 goes once a second.
+        for k in 0..4 {
+            let at = 1_000_000 * (k + 1);
+            both(
+                &mut log,
+                at,
+                true,
+                seg(true, 1001, 5001, flag::ACK, 65535, 1, &[]),
+            );
+            both(
+                &mut log,
+                at + 1,
+                false,
+                seg(false, 5001, ack, flag::ACK, 0, 0, &[]),
+            );
+        }
+        let mut monitor = Monitor::default();
+        monitor.check(&log);
+        monitor.flat_backoff("10.0.0.1".parse().unwrap())
+    };
+    assert!(!probes(false).is_empty(), "flat probes not caught");
+    assert!(probes(true).is_empty(), "keep-alives held to backoff");
+}
+
+/// RFC 9293 3.10.7.4: an ACK of something not yet sent is dropped, so its
+/// window moves nothing: data past the real edge is still flagged.
+#[test]
+fn an_ack_of_unsent_data_moves_no_edge() {
+    let mut log = opened(2000);
+    both(
+        &mut log,
+        10,
+        true,
+        seg(true, 1, 5001, flag::ACK, 65535, 1000, &[]),
+    );
+    both(
+        &mut log,
+        20,
+        false,
+        seg(false, 5001, 900_000, flag::ACK, 65535, 0, &[]),
+    );
+    both(
+        &mut log,
+        30,
+        true,
+        seg(true, 1001, 5001, flag::ACK, 65535, 1000, &[]),
+    );
+    assert!(rules(&log).is_empty(), "{:?}", rules(&log));
+    both(
+        &mut log,
+        31,
+        true,
+        seg(true, 2001, 5001, flag::ACK, 65535, 1000, &[]),
+    );
+    assert!(rules(&log).contains(&"window"), "{:?}", rules(&log));
+}
+
+/// The SYN,ACK's window is the first SND.WND (RFC 9293 3.10.7.3: "SND.WND
+/// <- SEG.WND"): data past it is flagged though no later ACK came.
+#[test]
+fn the_syn_ack_window_is_an_edge() {
+    let mut log = opened(3000);
+    for i in 0..3u32 {
+        both(
+            &mut log,
+            10,
+            true,
+            seg(true, 1 + i * 1000, 5001, flag::ACK, 65535, 1000, &[]),
+        );
+    }
+    assert!(rules(&log).is_empty(), "{:?}", rules(&log));
+    both(
+        &mut log,
+        10,
+        true,
+        seg(true, 3001, 5001, flag::ACK, 65535, 1000, &[]),
+    );
+    assert!(rules(&log).contains(&"window"), "{:?}", rules(&log));
+}
