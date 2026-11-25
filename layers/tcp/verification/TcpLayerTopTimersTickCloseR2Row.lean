@@ -8,8 +8,8 @@ Facts about the rows `Conn::tick` passes through on the way to the R2 abort in
 
 * `idle_kept_shape`: when `idle_due` (`layers/tcp/src/alive.rs`) does not close the row,
   it changes only the keep-alive bookkeeping and the idle and wake deadlines;
-* `coldMaskSound_r1`: the R1 write (`r1_advised := true`, with `COLD_RX` marked the
-  first time) keeps the cold mask sound;
+* `coldMaskSound_r2_closed`: the R1 write (`r1_advised := true`, with `COLD_RX` marked the
+  first time) and `close_row` keep the cold mask sound;
 * `reached_elapsed_mono`: an elapsed-time threshold that is reached stays reached for
   any smaller threshold (R1 is reached when R2 is);
 * `tick_tail_closed`: the tail of `Conn::tick` (delayed ACK, persist, wake) leaves a row
@@ -73,40 +73,38 @@ private theorem or_rx_rx (x : Nat) : ((x ||| 2) &&& 2) ≠ 0 := by
   rw [h2] at hb
   simp at hb
 
-/-- The R1 write of `retransmit_timeout` (`r1_advised := true`, `COLD_RX` marked when it
-was not yet set, any reports) keeps the cold mask sound. -/
-theorem coldMaskSound_r1 {Bf Rn : Type} (row : conn.Conn Bf Rn) (rep : conn.Reports)
-    (h : ColdMaskSound row) :
-    ColdMaskSound { row with
-      cold_mask := if row.retrans.r1_advised then row.cold_mask else row.cold_mask ||| conn.COLD_RX,
-      retrans := { row.retrans with r1_advised := true, negative_advice_owed := true },
-      reports := rep } := by
+/-- The cold mask of the row the R2 abort closes: the R1 write marked `COLD_RX` when
+`r1_advised` was not yet set, and `close_row` cleared `COLD_DEFERRED`. Every cold
+condition of the closed row is covered: the transmit ones by the row's own mask, the
+receive ones by `COLD_RX` (marked, or already sound on the row when `r1_advised` was
+set). -/
+theorem coldMaskSound_r2_closed {Bf Rn : Type} {row rowC : conn.Conn Bf Rn}
+    (h : ColdMaskSound row)
+    (hmask : rowC.cold_mask =
+      (if row.retrans.r1_advised then row.cold_mask else row.cold_mask ||| conn.COLD_RX) &&&
+        ~~~ conn.COLD_DEFERRED)
+    (htx : coldTx rowC = true → coldTx row = true)
+    (hrx : row.retrans.r1_advised = true → coldRx rowC = true → coldRx row = true) :
+    ColdMaskSound rowC := by
   have htx1 : conn.COLD_TX.val = 1 := by simp [conn.COLD_TX]
   have hrx2 : conn.COLD_RX.val = 2 := by simp [conn.COLD_RX]
   have hor : ∀ m : U8, (m ||| conn.COLD_RX).val = m.val ||| conn.COLD_RX.val := fun _ => rfl
-  have htx_eq : coldTx { row with
-      cold_mask := if row.retrans.r1_advised then row.cold_mask else row.cold_mask ||| conn.COLD_RX,
-      retrans := { row.retrans with r1_advised := true, negative_advice_owed := true },
-      reports := rep } = coldTx row := rfl
-  cases hadv : row.retrans.r1_advised
-  · simp only [Bool.false_eq_true, ↓reduceIte]
-    refine ⟨fun hc => ?_, fun _ => ?_⟩
-    · have hc' : coldTx row = true := by rw [← htx_eq]; simpa [hadv] using hc
-      dsimp only
+  refine ⟨fun hc => ?_, fun hc => ?_⟩
+  · rw [hmask, TcpLayerTopTimersTickCloseSlot.cold_tx_of_cleared]
+    have hrow := h.1 (htx hc)
+    cases hadv : row.retrans.r1_advised
+    · simp only [Bool.false_eq_true, ↓reduceIte]
       rw [hor, hrx2, htx1, or_rx_tx]
-      have := h.1 hc'
-      rwa [htx1] at this
-    · dsimp only
+      rwa [htx1] at hrow
+    · simp only [↓reduceIte]
+      exact hrow
+  · rw [hmask, TcpLayerTopTimersTickCloseSlot.cold_rx_of_cleared]
+    cases hadv : row.retrans.r1_advised
+    · simp only [Bool.false_eq_true, ↓reduceIte]
       rw [hor, hrx2]
       exact or_rx_rx _
-  · simp only [↓reduceIte]
-    refine ⟨fun hc => ?_, fun hc => ?_⟩
-    · have hc' : coldTx row = true := by rw [← htx_eq]; simpa [hadv] using hc
-      exact h.1 hc'
-    · have hc' : coldRx row = true := by
-        unfold coldRx at hc ⊢
-        simp only [hadv, Bool.or_true, Bool.true_or] at hc ⊢
-      exact h.2 hc'
+    · simp only [↓reduceIte]
+      exact h.2 (hrx hadv hc)
 
 /-- An elapsed-time threshold that is reached stays reached for any smaller one. -/
 theorem reached_elapsed_mono {M : Type} (a : Agreed) (tr : List (Entry M)) (y : UInt32)
