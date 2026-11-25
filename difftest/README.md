@@ -48,8 +48,10 @@ LWIP_SRC=/path/to/lwip-2.1.3 cargo run --release -p fictionet-difftest \
   --features lwip --bin difftest -- --sim-only
 ```
 
-lwIP keeps its state in globals: one lwIP host exists at a time (runs on it
-take a lock), and no run has lwIP on both ends. What lwIP fixes at build time
+lwIP keeps its state in globals, some of which `lwip_init` does not reset,
+so it is built into a shared library that each host loads afresh: one lwIP
+host exists at a time (runs on it take a lock), no run has lwIP on both
+ends, and no run sees the ones before it. What lwIP fixes at build time
 for every connection (`lwip/lwipopts.h`) is not set per socket: the receive
 window, timestamps, delayed ACKs, the congestion controller. lwIP has no
 user timeout.

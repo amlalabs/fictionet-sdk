@@ -28,6 +28,8 @@ pub mod configs;
 pub mod dnswire;
 #[cfg(feature = "freertos")]
 pub mod freertos;
+#[cfg(any(feature = "lwip", feature = "freertos"))]
+pub mod library;
 pub mod link;
 #[cfg(feature = "lwip")]
 pub mod lwip;

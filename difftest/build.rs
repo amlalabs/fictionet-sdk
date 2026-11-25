@@ -1,7 +1,8 @@
 //! With the `lwip` feature: compiles lwIP 2.1.3's core (IPv4, IPv6, TCP,
-//! UDP, ARP, ND, DHCP, DNS, Ethernet) and the shim in `lwip/` into a static
-//! library. `LWIP_SRC` names the lwIP release's top directory (the one with
-//! `src/`). Without the feature it does nothing.
+//! UDP, ARP, ND, DHCP, DNS, Ethernet) and the shim in `lwip/` into a shared
+//! library, which `src/lwip.rs` loads afresh for every host. `LWIP_SRC` names
+//! the lwIP release's top directory (the one with `src/`). Without the
+//! feature it does nothing.
 //!
 //! With the `freertos` feature: compiles release 11.1.0 of the `FreeRTOS` kernel
 //! (`FREERTOS_KERNEL_SRC`), release 4.4.2 of `FreeRTOS-Plus-TCP` (`FREERTOS_TCP_SRC`, IPv4,
@@ -18,6 +19,30 @@ fn main() {
     lwip::build();
     #[cfg(feature = "freertos")]
     freertos::build();
+}
+
+/// Links `build`'s objects into the shared library `lib<name>.so` in
+/// `OUT_DIR`, not into the binary: its globals are one host's whole state,
+/// and loading it again starts a new host. The binary finds it through the
+/// environment variable `variable`.
+#[cfg(any(feature = "lwip", feature = "freertos"))]
+fn shared_library(build: &mut cc::Build, name: &str, variable: &str) {
+    build.pic(true);
+    let objects = build.compile_intermediates();
+    let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").expect("cargo sets OUT_DIR"));
+    let library = out.join(format!("lib{name}.so"));
+    let status = build
+        .get_compiler()
+        .to_command()
+        .arg("-shared")
+        .arg("-Wl,--no-undefined")
+        .arg("-o")
+        .arg(&library)
+        .args(&objects)
+        .status()
+        .expect("the C compiler runs");
+    assert!(status.success(), "linking {} failed", library.display());
+    println!("cargo:rustc-env={variable}={}", library.display());
 }
 
 #[cfg(feature = "lwip")]
@@ -79,7 +104,7 @@ mod lwip {
         for file in FILES {
             build.file(src.join(file));
         }
-        build.compile("lwip_difftest");
+        super::shared_library(&mut build, "lwip_difftest", "LWIP_DIFFTEST_LIBRARY");
     }
 }
 
@@ -170,7 +195,6 @@ mod freertos {
             .include(source.join("portable/Compiler/GCC"))
             .file("freertos/port.c")
             .file("freertos/shim.c")
-            .pic(true)
             .flag("-fvisibility=hidden")
             .opt_level(2)
             .warnings(false);
@@ -180,25 +204,6 @@ mod freertos {
         for file in TCP {
             build.file(source.join(file));
         }
-        // A shared library, not linked into the binary: its globals are one
-        // host's whole state, and loading it again starts a new host.
-        let objects = build.compile_intermediates();
-        let out = PathBuf::from(std::env::var_os("OUT_DIR").expect("cargo sets OUT_DIR"));
-        let library = out.join("libfreertos_difftest.so");
-        let status = build
-            .get_compiler()
-            .to_command()
-            .arg("-shared")
-            .arg("-Wl,--no-undefined")
-            .arg("-o")
-            .arg(&library)
-            .args(&objects)
-            .status()
-            .expect("the C compiler runs");
-        assert!(status.success(), "linking {} failed", library.display());
-        println!(
-            "cargo:rustc-env=FREERTOS_DIFFTEST_LIBRARY={}",
-            library.display()
-        );
+        super::shared_library(&mut build, "freertos_difftest", "FREERTOS_DIFFTEST_LIBRARY");
     }
 }

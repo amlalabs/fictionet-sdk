@@ -24,21 +24,12 @@
 
 use std::cell::Cell;
 use std::collections::VecDeque;
-use std::ffi::{CStr, CString, c_char, c_int, c_void};
+use std::ffi::{CStr, c_char, c_int};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::{Mutex, MutexGuard};
 
+use crate::library::Library;
 use crate::stack::{Answer, HostConfig, Lease, Received, Stack, TcpOptions, TcpState};
-
-unsafe extern "C" {
-    fn dlopen(file: *const c_char, mode: c_int) -> *mut c_void;
-    fn dlsym(handle: *mut c_void, name: *const c_char) -> *mut c_void;
-    fn dlclose(handle: *mut c_void) -> c_int;
-    fn dlerror() -> *const c_char;
-}
-
-const RTLD_NOW: c_int = 2;
-const RTLD_NOLOAD: c_int = 4;
 
 /// The shared library `build.rs` made.
 const LIBRARY: &str = env!("FREERTOS_DIFFTEST_LIBRARY");
@@ -150,65 +141,6 @@ impl Call {
 type Entry = unsafe extern "C" fn(*mut Call) -> c_int;
 type Error = unsafe extern "C" fn() -> *const c_char;
 
-/// The library, loaded for one host.
-struct Library {
-    handle: *mut c_void,
-    entry: Entry,
-    error: Error,
-}
-
-fn loader_error() -> String {
-    // SAFETY: dlerror gives null or a NUL-terminated message.
-    let text = unsafe { dlerror() };
-    if text.is_null() {
-        String::from("unknown")
-    } else {
-        // SAFETY: non-null, NUL-terminated, alive until the next dl call.
-        unsafe { CStr::from_ptr(text) }
-            .to_string_lossy()
-            .into_owned()
-    }
-}
-
-impl Library {
-    fn load() -> Self {
-        let path = CString::new(LIBRARY).expect("the library path has no NUL");
-        // SAFETY: a NUL-terminated path. RTLD_NOLOAD only asks whether the
-        // library is loaded: it must not be, or its globals would carry the
-        // last host's state.
-        let stale = unsafe { dlopen(path.as_ptr(), RTLD_NOW | RTLD_NOLOAD) };
-        assert!(
-            stale.is_null(),
-            "{LIBRARY} is still loaded from the last host"
-        );
-        // SAFETY: as above; the library's initialisers are the C library's.
-        let handle = unsafe { dlopen(path.as_ptr(), RTLD_NOW) };
-        assert!(!handle.is_null(), "loading {LIBRARY}: {}", loader_error());
-        let symbol = |name: &CStr| {
-            // SAFETY: a live handle and a NUL-terminated name.
-            let found = unsafe { dlsym(handle, name.as_ptr()) };
-            assert!(!found.is_null(), "{LIBRARY} has no {name:?}");
-            found
-        };
-        // SAFETY: the shim defines both with these signatures (adapter.h).
-        unsafe {
-            Self {
-                entry: std::mem::transmute::<*mut c_void, Entry>(symbol(c"ft_entry")),
-                error: std::mem::transmute::<*mut c_void, Error>(symbol(c"ft_error")),
-                handle,
-            }
-        }
-    }
-}
-
-impl Drop for Library {
-    fn drop(&mut self) {
-        // SAFETY: the handle dlopen gave; nothing from the library is used
-        // after this.
-        unsafe { dlclose(self.handle) };
-    }
-}
-
 /// Held by the one `FreeRTOS` host alive.
 static LOCK: Mutex<()> = Mutex::new(());
 
@@ -216,7 +148,9 @@ const NAME: &str = "freertos";
 
 /// A `FreeRTOS` host and the frames given to it but not yet run.
 pub struct Host {
-    library: Library,
+    entry: Entry,
+    error: Error,
+    _library: Library,
     rx: VecDeque<Vec<u8>>,
     /// Once a `FreeRTOS` assertion fails, the host does nothing more.
     failed: Cell<bool>,
@@ -268,8 +202,19 @@ impl Host {
             c.router4 = a.octets();
             c.has_router4 = 1;
         }
+        let library = Library::load(LIBRARY);
+        // SAFETY: the shim defines both with these signatures (adapter.h);
+        // the host keeps the library loaded for as long as it has them.
+        let (entry, error) = unsafe {
+            (
+                library.function::<Entry>(c"ft_entry"),
+                library.function::<Error>(c"ft_error"),
+            )
+        };
         let host = Self {
-            library: Library::load(),
+            entry,
+            error,
+            _library: library,
             rx: VecDeque::new(),
             failed: Cell::new(false),
             _one: one,
@@ -287,7 +232,7 @@ impl Host {
     fn error(&self) -> String {
         // SAFETY: the shim's error text is NUL-terminated and lives in the
         // loaded library.
-        unsafe { CStr::from_ptr((self.library.error)()) }
+        unsafe { CStr::from_ptr((self.error)()) }
             .to_string_lossy()
             .into_owned()
     }
@@ -299,7 +244,7 @@ impl Host {
         }
         // SAFETY: `call` and every buffer it points to live through the
         // call, with lengths that match them.
-        if unsafe { (self.library.entry)(call) } == 0 {
+        if unsafe { (self.entry)(call) } == 0 {
             return Some(call.result);
         }
         self.failed.set(true);
