@@ -647,5 +647,4 @@ lean_lib TcpLayerTopCloseArriveTimeWait
 @[default_target] lean_lib TcpLayerTopFrameEvents
 -- The frame of the TCP invariant across a host step that changes one row slot.
 @[default_target] lean_lib TcpLayerTopFrameHost
-@[default_target] lean_lib TcpLayerTopFrameHostRows
 @[default_target] lean_lib TcpLayerTopFrameHostDue

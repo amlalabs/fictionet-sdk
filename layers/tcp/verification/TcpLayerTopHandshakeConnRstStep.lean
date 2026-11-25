@@ -1,6 +1,6 @@
 import TcpLayerTopHandshakeConnRstLog
 import TcpLayerTopHandshakeConnRstHost
-import TcpLayerTopFrameHostRows
+import TcpLayerTopFrameHost
 import TcpLayerTopFrameHostDue
 import TcpLayerTopTimersTickRow
 
