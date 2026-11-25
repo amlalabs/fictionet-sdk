@@ -818,7 +818,10 @@ impl Interface {
             };
             match stack.prepare_raw_udp(to_ip, udp_len) {
                 RawUdpStep::Drop => s.sent(),
-                RawUdpStep::Wait => break,
+                RawUdpStep::Wait => {
+                    s.wait_for_link();
+                    break;
+                }
                 RawUdpStep::DrainLink => {
                     emitted |= Self::drain_link(stack, at.timestamp, device);
                     if stack.has_link_owed() {

@@ -216,6 +216,17 @@ fn arp_reply(request: &[u8], mac: [u8; 6], ip: Ipv4Address) -> Vec<u8> {
 }
 
 fn build_dhcp_reply(msg_type: u8, xid: u32, yiaddr: Ipv4Address, lease_secs: u32) -> Vec<u8> {
+    build_dhcp_reply_from(SERVER_IP, msg_type, xid, yiaddr, lease_secs)
+}
+
+/// As `build_dhcp_reply`, from the server whose identifier is `server`.
+fn build_dhcp_reply_from(
+    server: Ipv4Address,
+    msg_type: u8,
+    xid: u32,
+    yiaddr: Ipv4Address,
+    lease_secs: u32,
+) -> Vec<u8> {
     let mut buf = vec![0u8; 240];
     buf[0] = 2; // BOOTREPLY
     buf[1] = 1; // Ethernet
@@ -232,7 +243,7 @@ fn build_dhcp_reply(msg_type: u8, xid: u32, yiaddr: Ipv4Address, lease_secs: u32
     };
 
     push(&mut buf, 53, &[msg_type]);
-    push(&mut buf, 54, &SERVER_IP.octets());
+    push(&mut buf, 54, &server.octets());
     let mut cid = vec![1];
     cid.extend_from_slice(&CLIENT_MAC.0);
     push(&mut buf, 61, &cid);
@@ -461,4 +472,115 @@ fn socket_set_holds_tcp_udp_dhcpv4_and_dns_together() {
         tcp::State::Closed
     );
     assert!(!set.get::<udp::Socket<'_>>(h_udp).is_open());
+}
+
+/// The second server of the rebinding test.
+const SERVER2_IP: Ipv4Address = Ipv4Address::new(192, 0, 2, 2);
+const SERVER2_MAC: [u8; 6] = [0x02, 0xaa, 0xbb, 0xcc, 0xdd, 0x02];
+
+/// RFC 2131 section 4.4.5: "If no DHCPACK arrives before time T2, the
+/// client moves to REBINDING state and sends (via broadcast) a
+/// DHCPREQUEST message to extend its lease." The renewal goes by unicast
+/// to the server that gave the lease, whose hardware address never
+/// resolves here; the rebinding broadcast still leaves at T2, and a
+/// second server's DHCPACK extends the lease. While the only work waits
+/// for the link, the client asks for no poll before the link's own wake.
+#[test]
+fn rebinding_leaves_while_the_renewal_waits_for_the_server_address() {
+    let mut device = QueueDevice::new(Medium::Ethernet);
+    let mut cfg = Config::new(HardwareAddress::Ethernet(CLIENT_MAC));
+    cfg.random_seed = 0xfeed_cafe;
+    let mut iface = Interface::new(cfg, &mut device, Instant::ZERO);
+    let mut storage = [SocketStorage::EMPTY; 2];
+    let mut sockets = SocketSet::new(&mut storage[..]);
+    let handle = sockets.add(DhcpSocket::new());
+    let _ = sockets.get_mut::<DhcpSocket<'_>>(handle).poll();
+
+    let _ = iface.poll_egress(Instant::ZERO, &mut device, &mut sockets);
+    let t0 = iface
+        .poll_at(Instant::ZERO, &sockets)
+        .expect("startup timer");
+    let _ = iface.poll_egress(t0, &mut device, &mut sockets);
+    let disc = device.tx.pop_front().expect("DHCPDISCOVER frame");
+    let (_, _, _, _, payload) = parse_eth_udp_v4(&disc);
+    let xid = u32::from_be_bytes([payload[4], payload[5], payload[6], payload[7]]);
+    for kind in [2, 5] {
+        device.rx.push_back(build_eth_udp_v4(
+            SERVER_MAC,
+            EthernetAddress::BROADCAST.0,
+            SERVER_IP,
+            Ipv4Address::BROADCAST,
+            DHCP_SERVER_PORT,
+            DHCP_CLIENT_PORT,
+            &build_dhcp_reply(kind, xid, CLIENT_IP, 600),
+        ));
+        let _ = iface.poll(t0, &mut device, &mut sockets);
+        device.tx.clear();
+    }
+    assert!(matches!(
+        sockets.get_mut::<DhcpSocket<'_>>(handle).poll(),
+        Some(DhcpEvent::Configured(_))
+    ));
+    iface.update_ip_addrs(|a| {
+        a.push(Ipv4Cidr::new(CLIENT_IP, 24).into()).unwrap();
+    });
+
+    // From wake to wake, leaving every ARP request unanswered, until a
+    // DHCPREQUEST goes to the broadcast address.
+    let mut t = t0;
+    let mut arp_asked = false;
+    let mut rebind = None;
+    for _ in 0..2000 {
+        let next = iface.poll_at(t, &sockets).expect("a wake");
+        let _ = iface.poll(next, &mut device, &mut sockets);
+        let mut sent = false;
+        while let Some(frame) = device.tx.pop_front() {
+            sent = true;
+            if frame[12..14] == [0x08, 0x06] {
+                assert_eq!(&frame[38..42], &SERVER_IP.octets());
+                arp_asked = true;
+                continue;
+            }
+            let (_, dst, _, _, payload) = parse_eth_udp_v4(&frame);
+            let m = dhcp::decode(payload).expect("a DHCP message");
+            assert_eq!(m.kind, dhcp::MessageType::Request);
+            if dst == Ipv4Address::BROADCAST {
+                rebind = Some(u32::from_be_bytes([
+                    payload[4], payload[5], payload[6], payload[7],
+                ]));
+            }
+        }
+        if rebind.is_some() {
+            t = next;
+            break;
+        }
+        assert!(
+            sent || next > t,
+            "a poll at {next} sent nothing and the next wake is the same instant"
+        );
+        t = next;
+    }
+    assert!(arp_asked, "the renewal asked for the server's address");
+    let rebind_xid = rebind.expect("the rebinding DHCPREQUEST was broadcast");
+    assert!(
+        t >= t0 + fictionet_net::time::Duration::from_secs(525),
+        "at T2 (0.875 of 600 s), not before: {t}"
+    );
+
+    device.rx.push_back(build_eth_udp_v4(
+        SERVER2_MAC,
+        EthernetAddress::BROADCAST.0,
+        SERVER2_IP,
+        Ipv4Address::BROADCAST,
+        DHCP_SERVER_PORT,
+        DHCP_CLIENT_PORT,
+        &build_dhcp_reply_from(SERVER2_IP, 5, rebind_xid, CLIENT_IP, 600),
+    ));
+    let _ = iface.poll(t, &mut device, &mut sockets);
+    match sockets.get_mut::<DhcpSocket<'_>>(handle).poll() {
+        Some(DhcpEvent::Configured(c)) => {
+            assert_eq!(c.server.identifier, SERVER2_IP, "the second server's lease");
+        }
+        other => panic!("the lease extended by the second server, got {other:?}"),
+    }
 }

@@ -15,7 +15,9 @@ exactly that rule's requirement).
 * Class B, R4-L2: `retransTimeout` restarts only an INCOMPLETE or PROBE
   entry's timer, so a DELAY entry cannot be kept from PROBE.
 * Class B, R4-L5: an RA that repeats RetransTimer leaves the deadline anchor
-  `retransChangedAt` where it was. -/
+  `retransChangedAt` where it was.
+* RFC 4861 7.2.2: an owed solicitation is due RetransTimer after its own
+  neighbor's last solicitation, whatever other neighbors' solicitations did. -/
 
 open Machines Aeneas.Std
 
@@ -316,6 +318,73 @@ theorem router_expires_not_early (t : Nat) (ht : t < 5000) (q' : State) :
   simp [withRouter] at hd
   omega
 
+/-! ## RFC 4861 7.2.2: one neighbor's solicitations never put off another's -/
+
+/-- X's Neighbor Discovery state with `yLl` INCOMPLETE, resolved at 0 with
+its first solicitation at 0 and its retransmission owed, beside whatever the
+other neighbors did: `cache`, `owed`, `times` and `sinces` give their entries,
+owed solicitations, solicitation times and timers' starts (for instance a new
+neighbor resolved and solicited every 1500 ms). -/
+def soliciting (cache : Ip6 → Option Entry) (owed : List (Ip6 × Action))
+    (times : Ip6 → List Nat) (sinces : Ip6 → Nat) : NdState :=
+  { (State.initial Checks.x).nd with
+    cache := fun a => if a = yLl then some ⟨.incomplete, none, false⟩ else cache a
+    since := fun a => if a = yLl then 0 else sinces a
+    sent := fun a => if a = yLl then 1 else 0
+    owedNs := (yLl, .multicastNs) :: owed
+    nsTimes := fun a => if a = yLl then [0] else times a }
+
+/-- Negative: whatever the other neighbors did, `yLl`'s owed retransmission
+is overdue at RetransTimer plus the slack plus one (2001), so the reading
+refuses `Done` from there on. -/
+theorem others_never_put_off_retransmission (cache : Ip6 → Option Entry)
+    (owed : List (Ip6 × Action)) (times : Ip6 → List Nat) (sinces : Ip6 → Nat) :
+    (soliciting cache owed times sinces).Overdue Checks.x
+      ((State.initial Checks.x).nd.vars.retransTimer + Checks.x.timerSlack + 1) :=
+  ⟨rfl, Or.inr (Or.inr (Or.inl ⟨yLl, .multicastNs, by simp [soliciting],
+    by simp [soliciting, State.initial, Checks.x]⟩))⟩
+
+/-- `zLl` resolved at 1500 with its solicitation at 1500, beside `yLl`. -/
+def solicitingZ : NdState :=
+  soliciting (fun a => if a = zLl then some ⟨.incomplete, none, false⟩ else none)
+    [(zLl, .multicastNs)] (fun a => if a = zLl then [1500] else [])
+    (fun a => if a = zLl then 1500 else 0)
+
+/-- Positive: at RetransTimer after `yLl`'s timer started (1000) nothing is
+overdue. -/
+theorem retransmission_not_overdue_at_retrans_timer :
+    ¬ solicitingZ.Overdue Checks.x (solicitingZ.since yLl + solicitingZ.vars.retransTimer) := by
+  have hyz : yLl ≠ zLl := by decide
+  rintro ⟨-, ⟨a, d, h, -⟩ | ⟨a, en, h, hor⟩ | ⟨a, act, h, hlt⟩ | ⟨s, h, -⟩ | ⟨a, d, h, -⟩⟩
+  · simp [solicitingZ, soliciting, State.initial, NdState.test] at h
+  · by_cases ha : a = yLl
+    · subst ha
+      rcases hor with ⟨hr, -⟩ | ⟨-, hm, -⟩
+      · simp [solicitingZ, soliciting] at h; subst h; cases hr
+      · simp [solicitingZ, soliciting] at hm
+    · by_cases hz : a = zLl
+      · subst hz
+        rcases hor with ⟨hr, -⟩ | ⟨-, hm, -⟩
+        · simp [solicitingZ, soliciting, Ne.symm hyz] at h; subst h; cases hr
+        · simp [solicitingZ, soliciting] at hm
+      · simp [solicitingZ, soliciting, ha, hz] at h
+  · simp only [solicitingZ, soliciting, List.mem_cons, Prod.mk.injEq, List.not_mem_nil,
+      or_false] at h
+    rcases h with ⟨rfl, -⟩ | ⟨rfl, -⟩
+    · simp [solicitingZ, soliciting, State.initial, Checks.x] at hlt
+    · simp [solicitingZ, soliciting, State.initial, Checks.x, Ne.symm hyz] at hlt
+  · simp [solicitingZ, soliciting, State.initial] at h
+  · simp [solicitingZ, soliciting, State.initial] at h
+
+/-- Negative: RFC 4861 7.3.3's spacing still holds per neighbor: no
+solicitation to `yLl` goes sooner than RetransTimer after its last (at 0). -/
+theorem retransmission_spaced (act : Action) (opts : List RawOption) (ip : IpFields)
+    (icmp : Bytes) (r : Request) (w : Bytes) (q' : State) :
+    ¬ Step Checks.x { State.initial Checks.x with nd := solicitingZ }
+      (.ns 999 yLl act opts ip icmp r w) q' := by
+  rintro ⟨-, -, -, -, -, hsp, -⟩
+  simp [NsSpacing, solicitingZ, soliciting, State.initial, Checks.x] at hsp
+
 end ClassWitnesses
 end Calls
 
@@ -425,6 +494,9 @@ end Link
 #print axioms Link.Calls.ClassWitnesses.router_expired_not_done
 #print axioms Link.Calls.ClassWitnesses.router_listed_not_done
 #print axioms Link.Calls.ClassWitnesses.router_expires_not_early
+#print axioms Link.Calls.ClassWitnesses.others_never_put_off_retransmission
+#print axioms Link.Calls.ClassWitnesses.retransmission_not_overdue_at_retrans_timer
+#print axioms Link.Calls.ClassWitnesses.retransmission_spaced
 #print axioms Link.Station.ClassWitnesses.flush_not_early
 #print axioms Link.Station.ClassWitnesses.own_multicast_not_up
 #print axioms Link.Station.ClassWitnesses.peer_multicast_up

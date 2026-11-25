@@ -21,7 +21,7 @@ public import FictionetLayerLink.Groups.nd_Nd_cache_len
 public import FictionetLayerLink.Groups.nd_Event
 public import FictionetLayerLink.Groups.nd_Nd_first_empty_loop
 public import FictionetLayerLink.Groups.nd_NO_NEIGHBOUR6
-public import FictionetLayerLink.Groups.discovery_Link_note_ns_evicted
+public import FictionetLayerLink.Groups.when_latest
 public import FictionetLayerLink.Groups.discovery_Link_remove_router_loop
 public import FictionetLayerLink.Groups.nd_Verdict
 public import FictionetLayerLink.Groups.discovery_Link_drop_oldest_unresolved_loop
@@ -130,7 +130,8 @@ def discovery.Link.resolve6_now
         0#usize)) && (i2 < i3)
       then
         let self1 ←
-          discovery.Link.note_ns_evicted memoryMemoryInst self entry.last_ns
+          discovery.Link.note_ns_evicted memoryMemoryInst self
+            entry.ns_spaced_from
         let (s1, as_mut_back) ←
           memoryMemoryInst.coreconvertAsMutSelf_Neighbours6SliceNeighbour6Inst.as_mut
             self1.nd.cache

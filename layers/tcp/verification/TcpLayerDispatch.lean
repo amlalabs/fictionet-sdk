@@ -485,9 +485,26 @@ theorem listen_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj h)
     have hst : row1.state = .SynReceived := by
       unfold user.Conn.accept_syn at hacc
-      iterate 17 (obtain ⟨_, _, hacc⟩ := bind_ok_inv hacc)
+      iterate 18 (obtain ⟨_, _, hacc⟩ := bind_ok_inv hacc)
+      obtain ⟨r3, hr3, hacc⟩ := bind_ok_inv hacc
       obtain ⟨r4, hr4, hacc⟩ := bind_ok_inv hacc
       rw [← ok_inj hacc]
+      have hr3_st : r3.state = .SynReceived := by
+        unfold conn.Conn.refresh_cold_mask at hr3
+        obtain ⟨⟨_, _⟩, _, hr3⟩ := bind_ok_inv hr3
+        obtain ⟨⟨_, _⟩, _, hr3⟩ := bind_ok_inv hr3
+        obtain ⟨⟨_, _⟩, _, hr3⟩ := bind_ok_inv hr3
+        obtain ⟨⟨_, _⟩, _, hr3⟩ := bind_ok_inv hr3
+        obtain ⟨⟨st, _⟩, hst', hr3⟩ := bind_ok_inv hr3
+        have hst_eq : st = .SynReceived := (Prod.mk.inj (ok_inj hst')).1.symm
+        subst hst_eq
+        obtain ⟨⟨_, _⟩, _, hr3⟩ := bind_ok_inv hr3
+        obtain ⟨_, _, hr3⟩ := bind_ok_inv hr3
+        obtain ⟨_, _, hr3⟩ := bind_ok_inv hr3
+        simp only [lift, bind_ok] at hr3
+        obtain ⟨_, _, hr3⟩ := bind_ok_inv hr3
+        obtain ⟨_, _, hr3⟩ := bind_ok_inv hr3
+        rw [← ok_inj hr3]
       unfold arrive.Conn.offer_window at hr4
       obtain ⟨_, _, hr4⟩ := bind_ok_inv hr4
       obtain ⟨_, _, hr4⟩ := bind_ok_inv hr4
@@ -496,6 +513,7 @@ theorem listen_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
       obtain ⟨_, _, hr4⟩ := bind_ok_inv hr4
       obtain ⟨_, _, hr4⟩ := bind_ok_inv hr4
       rw [← ok_inj hr4]
+      exact hr3_st
     exact ⟨e1.symm, by rw [← e2]; exact hst, ⟨hdisc, hr, ha, hs⟩⟩
   · intro hr ha hs
     rw [hr] at h

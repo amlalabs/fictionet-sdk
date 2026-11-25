@@ -57,7 +57,6 @@ public import FictionetLayerLink.Groups.nd_Nd_cache_len
 public import FictionetLayerLink.Groups.nd_NO_ROUTER6
 public import FictionetLayerLink.Groups.discovery_active_at
 public import FictionetLayerLink.Groups.when_ready_at
-public import FictionetLayerLink.Groups.when_latest
 public import FictionetLayerLink.Groups.discovery_Link_next_due_loop0
 public import FictionetLayerLink.Groups.nd_Routers
 public import FictionetLayerLink.Groups.nd_Queued
@@ -74,7 +73,7 @@ public import FictionetLayerLink.Groups.nd_NO_NEIGHBOUR6
 public import FictionetLayerLink.Groups.OWED_UP
 public import FictionetLayerLink.Groups.discovery_same_reach
 public import FictionetLayerLink.Groups.discovery_Link_drop_owed_na_to_loop
-public import FictionetLayerLink.Groups.discovery_Link_note_ns_evicted
+public import FictionetLayerLink.Groups.when_latest
 public import FictionetLayerLink.Groups.Link_schedule
 public import FictionetLayerLink.Groups.discovery_Link_resolve_owed_na_loop
 public import FictionetLayerLink.Groups.discovery_Link_remove_router_loop

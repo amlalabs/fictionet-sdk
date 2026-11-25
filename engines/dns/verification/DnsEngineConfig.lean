@@ -122,7 +122,7 @@ private theorem same_addr_loop_spec (a b : Array Std.U8 16#usize) (count : Std.U
         · intro hall
           exact absurd (hall at_.val hlt16 (le_refl _) (by omega)) heq
 
-private theorem table_any_loop_spec {T K : Type _} {N : Std.Usize}
+theorem table_any_loop_spec {T K : Type _} {N : Std.Usize}
     (inst : table.Test K T) (rows : Array T N) (count : Std.Usize) (test : K)
     (P : T → Prop) (hinst : ∀ x, ∃ b, inst.test test x = ok b ∧ (b = true ↔ P x))
     (hc : count.val ≤ N.val) :
