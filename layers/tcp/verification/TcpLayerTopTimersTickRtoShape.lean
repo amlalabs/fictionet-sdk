@@ -191,6 +191,7 @@ structure BackoffHostFields {B E : Type} (row after : conn.Conn B E) (now : U64)
   reopen_eq : after.reopen = row.reopen
   keep_alive_from_le : after.keep_alive_from.val ≤ now.val
   ts_offset_eq : after.send_cold.ts_offset = row.send_cold.ts_offset
+  resend_none : after.resend = .No
 
 /-- The branch of `output.Conn.tick` at `now` that backs off the retransmission timer,
 as conditions on the row before the tick. -/
@@ -533,7 +534,7 @@ theorem tick_rto_shape
           by rw [afterRto] at coldSound; exact coldSound, ?_, fun impossible => (impossible oldAdvice).elim,
           bounded, rtoLower, rtoUpper, congestionWf, sacked,
           tailPersist.imp id (fun eq => persistCases.imp (eq.trans) (eq.trans)), ?_, timeWait, f21,
-          closeKept, congrArg (·.r2_syn_ms) f7, idleDelay, idleChallenge, idleTxBase, idleTxMax, reopenEq, aliveBound, congrArg (·.ts_offset) coldSame⟩
+          closeKept, congrArg (·.r2_syn_ms) f7, idleDelay, idleChallenge, idleTxBase, idleTxMax, reopenEq, aliveBound, congrArg (·.ts_offset) coldSame, rfl⟩
         · intro _
           refine ⟨?_, rfl⟩
           change TcpLayerTopTimersTickReturnRows.r1Reports rowI =
@@ -573,7 +574,7 @@ theorem tick_rto_shape
           tailPersist.imp id (fun eq => persistCases.imp (eq.trans) (eq.trans)),
           by simpa only [hrow1, rtoEq, afterRto] using wakeEq, timeWait, f21,
           congrArg (·.close) idleReports, congrArg (·.r2_syn_ms) f7, idleDelay, idleChallenge,
-          idleTxBase, idleTxMax, reopenEq, aliveBound, congrArg (·.ts_offset) coldSame⟩
+          idleTxBase, idleTxMax, reopenEq, aliveBound, congrArg (·.ts_offset) coldSame, rfl⟩
       · exact ackHandled.imp (fun timer => timer.trans f16) id
       intro part outside
       cases part <;> simp [Part.Same] <;> exact False.elim (outside (by decide))
