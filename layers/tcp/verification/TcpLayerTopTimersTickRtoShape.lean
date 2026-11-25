@@ -189,6 +189,7 @@ structure BackoffHostFields {B E : Type} (row after : conn.Conn B E) (now : U64)
   tx_base_sum_eq : after.tx_base_sum = row.tx_base_sum
   tx_max_len_eq : after.tx_max_len = row.tx_max_len
   reopen_eq : after.reopen = row.reopen
+  keep_alive_from_le : after.keep_alive_from.val ≤ now.val
 
 /-- The branch of `output.Conn.tick` at `now` that backs off the retransmission timer,
 as conditions on the row before the tick. -/
@@ -462,13 +463,15 @@ theorem tick_rto_shape
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
     rw [← idleMask]
     exact maskKept
-  have aliveBefore : row.keep_alive_from.val ≤ rowI.keep_alive_from.val := by
+  obtain ⟨aliveBefore, aliveBound⟩ :
+      row.keep_alive_from.val ≤ rowI.keep_alive_from.val ∧ rowI.keep_alive_from.val ≤ now.val := by
+    have priorBound := a21.trans hle
     rcases hk with rfl | ⟨_, prior, ka, ut, it, wt, alive, rfl, _⟩
-    · exact le_rfl
+    · exact ⟨le_rfl, priorBound⟩
     rcases alive with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩
-    · exact le_rfl
-    · exact le_rfl
-    exact Nat.le_trans a21 hle
+    · exact ⟨le_rfl, priorBound⟩
+    · exact ⟨le_rfl, priorBound⟩
+    exact ⟨priorBound, le_rfl⟩
   refine ⟨hft, rowI, row2, a', at', pt', wt', hk, hstep', hack_s, hpers_s, hwt, hrow1, ?_⟩
   have before := idle_preserves_backoff_parts hk hle
   have after : row1.karn.active = false ∧
@@ -514,7 +517,7 @@ theorem tick_rto_shape
           by rw [afterRto] at coldSound; exact coldSound, ?_, fun impossible => (impossible oldAdvice).elim,
           bounded, rtoLower, rtoUpper, congestionWf, sacked,
           tailPersist.imp id (fun eq => persistCases.imp (eq.trans) (eq.trans)), ?_, timeWait, f21,
-          closeKept, congrArg (·.r2_syn_ms) f7, idleDelay, idleChallenge, idleTxBase, idleTxMax, reopenEq⟩
+          closeKept, congrArg (·.r2_syn_ms) f7, idleDelay, idleChallenge, idleTxBase, idleTxMax, reopenEq, aliveBound⟩
         · intro _
           refine ⟨?_, rfl⟩
           change TcpLayerTopTimersTickReturnRows.r1Reports rowI =
@@ -554,7 +557,7 @@ theorem tick_rto_shape
           tailPersist.imp id (fun eq => persistCases.imp (eq.trans) (eq.trans)),
           by simpa only [hrow1, rtoEq, afterRto] using wakeEq, timeWait, f21,
           congrArg (·.close) idleReports, congrArg (·.r2_syn_ms) f7, idleDelay, idleChallenge,
-          idleTxBase, idleTxMax, reopenEq⟩
+          idleTxBase, idleTxMax, reopenEq, aliveBound⟩
       · exact ackHandled.imp (fun timer => timer.trans f16) id
       intro part outside
       cases part <;> simp [Part.Same] <;> exact False.elim (outside (by decide))
