@@ -578,8 +578,8 @@ theorem rto_backoff_burst_rfc {Secret M : Type}
         | _ => rfl
       have hth_s : thresholds cfg a (xs ++ [e]) y = thresholds cfg a xs y := by
         unfold thresholds; rw [hsnd, hr2_s]
-      have hpaw_s : peerAckWindow a (proj (xs ++ [e])) = peerAckWindow a (proj xs) := by
-        unfold peerAckWindow; rw [hsnd]
+      have hpaw_s : adoptedZero a (proj (xs ++ [e])) = adoptedZero a (proj xs) := by
+        unfold adoptedZero effectiveWindow; rw [hsnd]
       have hst_s := TcpLayerTopTimersUserTimeout.stalledSince_snoc_nonTxRx a xs e y hnt hout_x
       have hpt_s : probeTransmissions a (xs ++ [e]) y = probeTransmissions a xs y := by
         unfold probeTransmissions
