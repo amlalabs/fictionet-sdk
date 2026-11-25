@@ -334,7 +334,7 @@ theorem restoredRow_rows {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
         R.recv.edge.val - R.recv.next.val ≤ 1073741824) ∧
       (R.state = .SynSent →
         R.recv.fin = false ∧ R.recv.buffer.len = 0#usize ∧ R.send.max.val ≤ R.send.iss.val + 1 ∧
-        R.agreed.receive_shift.val = tcpShiftFor config.receive_bytes.val)) ∧
+        R.agreed.receive_shift.val = tcpShiftFor config.receive_bytes.val ∧ R.recv.early.len = 0#usize)) ∧
     (R.send.max.val ≤ textStart R + R.send.buffer.len.val +
       (match R.send.fin with | .Sent at' => if R.send.una.val ≤ at'.val then 1 else 0 | _ => 0)) ∧
     ¬ (0 < R.send.buffer.len.val) := by
