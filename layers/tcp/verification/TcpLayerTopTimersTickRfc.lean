@@ -91,8 +91,7 @@ theorem rmi_owes_true {Bf Rn : Type}
     recv_buf_bytes := hrm.recv_buf_bytes
     recv_early_bytes := hrm.recv_early_bytes }
 
-/-- Bumping `row.now := now'` with `row.now.val ≤ now'.val` preserves `RowMatchesInc`
-(parameterized cleanly on `hts_bytes` until 2H `#356` makes `ts_sync` `row.now`-independent). -/
+/-- Bumping `row.now := now'` with `row.now.val ≤ now'.val` preserves `RowMatchesInc`. -/
 theorem rmi_now_bump {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -100,15 +99,7 @@ theorem rmi_now_bump {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {now' : U64}
     (hrm : RowMatchesInc lwB lwE l nm row inc)
-    (hle : row.now.val ≤ now'.val)
-    (_hts_bytes : HasFourTuple row.state → row.agreed.stamps = conn.Stamps.On →
-      (row.send_cold.ts_bytes_at.val = now'.val →
-        bytesSent inc.proto now'.val -
-          (if now'.val = 0 then 0 else bytesSent inc.proto (now'.val - 1)) ≤
-          row.send_cold.ts_bytes.val) ∧
-      (row.send_cold.ts_bytes_at.val < now'.val →
-        bytesSent inc.proto now'.val =
-          (if now'.val = 0 then 0 else bytesSent inc.proto (now'.val - 1)))) :
+    (hle : row.now.val ≤ now'.val) :
     RowMatchesInc lwB lwE l nm { row with now := now' } inc := by
   refine
     { in_names := hrm.in_names
