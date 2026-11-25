@@ -1374,11 +1374,14 @@ private theorem offer_window_fresh_ok (lwB : PoolProofs.Lawful iR iM) (c : conn.
       arrive.Conn.offer_window iR iM eR eM c = ok { c with recv := { c.recv with edge := edge } } ∧
       c.recv.next.val ≤ edge.val ∧
       edge.val - c.recv.next.val ≤ 1073725440 ∧
-      edge.val < seq.LIMIT.val - 1 := by
+      edge.val < seq.LIMIT.val - 1 ∧
+      edge.val - c.recv.next.val ≤ 65535 * 2 ^ c.agreed.receive_shift.val ∧
+      edge.val - c.recv.next.val ≤ (lwB.view c.recv.buffer.storage).length := by
   have hmax64 : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
     rw [UScalar.max_def]; simp [UScalarTy.numBits]
   have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
-  have hwo : ∃ wo : U64, conn.Conn.window_offered iR iM eR eM c = ok wo := by
+  have hwo : ∃ wo : U64, conn.Conn.window_offered iR iM eR eM c = ok wo ∧
+      wo.val ≤ (lwB.view c.recv.buffer.storage).length := by
     unfold conn.Conn.window_offered conn.Conn.receive_window seq.sub0
     rw [heq]
     have hsub0 : core.num.U64.saturating_sub c.recv.next c.recv.next = 0#u64 := by
@@ -1393,7 +1396,7 @@ private theorem offer_window_fresh_ok (lwB : PoolProofs.Lawful iR iM) (c : conn.
     obtain ⟨rm, hrm, hrmv⟩ := ok_of_spec (UScalar.sub_spec (x := Slice.len sl) (y := 0#usize) (Nat.zero_le _))
     rw [hrm, bind_ok, bind_ok]
     by_cases hreq : (UScalar.cast .U64 rm : U64) = 0#u64
-    · exact ⟨0#u64, by simp only [hreq, ↓reduceIte]⟩
+    · exact ⟨0#u64, by simp only [hreq, ↓reduceIte], Nat.zero_le _⟩
     · simp only [hreq, ↓reduceIte]
       unfold conn.Conn.update_step ring.Ring.capacity
       have hsl : lwB.view c.recv.buffer.storage = sl := rfl
@@ -1411,24 +1414,42 @@ private theorem offer_window_fresh_ok (lwB : PoolProofs.Lawful iR iM) (c : conn.
         rw [hsh31, bind_ok, hlsub, bind_ok]
         have hlt_lim : ¬ (c.recv.next ≥ 4611686016279904256#u64) := fun h => by
           have : 4611686016279904256 ≤ c.recv.next.val := h; omega
-        exact ⟨UScalar.cast .U64 rm, by simp [hlt_lim]⟩
-      · exact ⟨0#u64, by simp [hge]⟩
-  obtain ⟨wo, hwo⟩ := hwo
+        refine ⟨UScalar.cast .U64 rm, by simp [hlt_lim], ?_⟩
+        rw [UScalar.cast_val_eq]
+        have hrm_le : rm.val ≤ sl.length := by have := Slice.len_val sl; omega
+        exact Nat.le_trans (Nat.mod_le _ _) hrm_le
+      · exact ⟨0#u64, by simp [hge], Nat.zero_le _⟩
+  obtain ⟨wo, hwo, hwo_le⟩ := hwo
   unfold arrive.Conn.offer_window
   rw [hwo, bind_ok]
-  obtain ⟨i1, hi1, -⟩ := ok_of_spec (UScalar.ShiftRight_spec (x := wo) (y := c.agreed.receive_shift)
+  obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (UScalar.ShiftRight_spec (x := wo) (y := c.agreed.receive_shift)
     (by simp [UScalarTy.numBits]; omega))
   obtain ⟨fld, hfld, hfldv⟩ := min64_spec i1 65535#u64
   have hfld_le : fld.val ≤ 65535 := by have : (65535#u64).val = 65535 := rfl; omega
   obtain ⟨i2, hi2, hi2v, -⟩ := ok_of_spec (UScalar.ShiftLeft_spec (x := fld) (y := c.agreed.receive_shift)
     (UScalar.size .U64) (by simp [UScalarTy.numBits]; omega) rfl)
-  have hi2_le : i2.val ≤ 1073725440 := by
-    have hpow : 2 ^ c.agreed.receive_shift.val ≤ 2 ^ 14 := Nat.pow_le_pow_right (by omega) hsh
-    have hsz : UScalar.size UScalarTy.U64 = 18446744073709551616 := by
-      rw [UScalar.size_def]; simp [UScalarTy.numBits]
+  have hsz : UScalar.size UScalarTy.U64 = 18446744073709551616 := by
+    rw [UScalar.size_def]; simp [UScalarTy.numBits]
+  have hpow : 2 ^ c.agreed.receive_shift.val ≤ 2 ^ 14 := Nat.pow_le_pow_right (by omega) hsh
+  have hi2_eq : i2.val = fld.val * 2 ^ c.agreed.receive_shift.val := by
     rw [hi2v, Nat.shiftLeft_eq, hsz]
     have hprod : fld.val * 2 ^ c.agreed.receive_shift.val ≤ 65535 * 2 ^ 14 := Nat.mul_le_mul hfld_le hpow
-    rw [Nat.mod_eq_of_lt (by omega)]; omega
+    exact Nat.mod_eq_of_lt (by omega)
+  have hi2_le : i2.val ≤ 1073725440 := by
+    have hprod : fld.val * 2 ^ c.agreed.receive_shift.val ≤ 65535 * 2 ^ 14 := Nat.mul_le_mul hfld_le hpow
+    omega
+  have hi2_shift : i2.val ≤ 65535 * 2 ^ c.agreed.receive_shift.val := by
+    rw [hi2_eq]; exact Nat.mul_le_mul_right _ hfld_le
+  have hi2_cap : i2.val ≤ (lwB.view c.recv.buffer.storage).length := by
+    have hfld_i1 : fld.val ≤ i1.val := by omega
+    have hi1_eq : i1.val = wo.val / 2 ^ c.agreed.receive_shift.val := by
+      rw [hi1v.1, Nat.shiftRight_eq_div_pow]
+    have h1 : fld.val * 2 ^ c.agreed.receive_shift.val ≤
+        (wo.val / 2 ^ c.agreed.receive_shift.val) * 2 ^ c.agreed.receive_shift.val :=
+      Nat.mul_le_mul_right _ (hi1_eq ▸ hfld_i1)
+    have h2 : (wo.val / 2 ^ c.agreed.receive_shift.val) * 2 ^ c.agreed.receive_shift.val ≤ wo.val :=
+      Nat.div_mul_le_self _ _
+    omega
   obtain ⟨edge, hedge, hedgev⟩ := ok_of_spec (UScalar.add_spec (x := c.recv.next) (y := i2)
     (by rw [hmax64]; omega))
   rw [hi1, bind_ok, hfld, bind_ok, hi2, bind_ok, hedge, bind_ok, max64_spec, bind_ok]
@@ -1440,7 +1461,7 @@ private theorem offer_window_fresh_ok (lwB : PoolProofs.Lawful iR iM) (c : conn.
       have hng : ¬ (c.recv.next.val < edge.val) := hlt
       exact UScalar.eq_of_val_eq (by omega)
   rw [hmax_eq]
-  exact ⟨edge, rfl, by omega, by omega, by omega⟩
+  exact ⟨edge, rfl, by omega, by omega, by omega, by omega, by omega⟩
 
 private theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn B E)
     (hka : c.keep_alive_ms = seq.FAR) (hut : c.user_timeout_ms = seq.FAR) :
@@ -1876,6 +1897,8 @@ private theorem accept_syn_no_ts_spec (lwB : PoolProofs.Lawful iR iM)
       nxtU64.val ≤ edge.val ∧
       edge.val - nxtU64.val ≤ 1073725440 ∧
       edge.val < seq.LIMIT.val - 1 ∧
+      edge.val - nxtU64.val ≤ 65535 * 2 ^ (optRcvShift window_scale shU8).val ∧
+      edge.val - nxtU64.val ≤ cap ∧
       (cm3.val &&& conn.COLD_DEFERRED.val) = 0 := by
   intro cap sh ours defMss peer sendMss
   have hmax64 : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
@@ -1966,7 +1989,7 @@ private theorem accept_syn_no_ts_spec (lwB : PoolProofs.Lawful iR iM)
     unfold optRcvShift; cases window_scale with | none => simp | some _ => exact hsh_le
   have hnxt_lt34 : nxtU64.val < 2 ^ 34 := by
     have h1v : (1#u64).val = 1 := rfl; omega
-  obtain ⟨edge, hedge_ok, hedge_ge, hedge_diff, hedge_lim⟩ :=
+  obtain ⟨edge, hedge_ok, hedge_ge, hedge_diff, hedge_lim, hedge_sh, hedge_cap⟩ :=
     offer_window_fresh_ok iR iM eR eM lwB c4 rfl rfl hnxt_lt34 hrcvSh_le
   let c_out : conn.Conn B E := { c4 with recv := { c2.recv with edge := edge }, changed := true }
   have hrun : user.Conn.accept_syn iR iM eR eM c mss window_scale sack_permitted seg ends now = ok c_out := by
@@ -2011,11 +2034,11 @@ private theorem accept_syn_no_ts_spec (lwB : PoolProofs.Lawful iR iM)
   exact ⟨txSum, txMaxLen, shU8, mssU64, cg, cm3, irsU64, nxtU64, edge,
     hrun, ⟨pc, hpc, by omega⟩, htxMaxLen, hsh_eq, hsh_le, hmss_eq, hcg_wf, hcg_mss, hcg_rec,
     hcg_ry, hcg_da, hcg_ss, hcg_cw, by omega, by have h1v : (1#u64).val = 1 := rfl; omega,
-    hedge_ge, hedge_diff, hedge_lim, hdef_zero⟩
+    hedge_ge, hedge_diff, hedge_lim, hedge_sh, hedge_cap, hdef_zero⟩
 
 /-- Total, named-projection specification of `arrive.Conn.reopen_from_time_wait`
 (RFC 6191 §2 / RFC 9293 §3.6.1 MAY-2). -/
-theorem reopen_from_time_wait_spec (lwB : PoolProofs.Lawful iR iM)
+theorem reopen_from_time_wait_frame_spec (lwB : PoolProofs.Lawful iR iM)
     (c : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded)
     (seg : arrive.Seg) (ends : conn.Ends) (now : U64) :
     let cap := (lwB.view c.recv.buffer.storage).length
@@ -2128,7 +2151,14 @@ theorem reopen_from_time_wait_spec (lwB : PoolProofs.Lawful iR iM)
           user_timeout_ms := c.user_timeout_ms,
           keep_alive_ms := c.keep_alive_ms,
           algorithm := c.cc.algorithm,
-          opened := c.opened } } := by
+          opened := c.opened } } ∧
+      c'.retrans.r1_ms = 3000#u64 ∧
+      c'.retrans.r2_syn_ms = 180000#u64 ∧
+      c'.has_rx_ack_window = false ∧
+      c'.rtt = { estimate := none, rto := 1000#u128, backoffs := 0#u8, short_syn_timeout := false } ∧
+      c'.rtt_config = { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 } ∧
+      c'.recv.edge.val - c'.recv.next.val ≤ 65535 * 2 ^ rcvShift ∧
+      c'.recv.edge.val - c'.recv.next.val ≤ cap := by
   intro cap sh ours defMss peer sendMss sndShift rcvShift
   let reopen0 := { c.reopen with tw_at_far := false }
   let c0 : conn.Conn B E := { c with reopen := reopen0 }
@@ -2153,7 +2183,7 @@ theorem reopen_from_time_wait_spec (lwB : PoolProofs.Lawful iR iM)
     offer_timestamps := false }
   obtain ⟨txSum, txMaxLen, shU8, mssU64, cg, cm3, irsU64, nxtU64, edge,
     hacc, hpc, hml, hsh_eq, hsh_le, hmss_eq, hcg_wf, hcg_mss, hcg_rec,
-    hcg_ry, hcg_da, hcg_ss, hcg_cw, hirsv, hnxtv, hedge_ge, hedge_diff, hedge_lim, hdef3_zero⟩ :=
+    hcg_ry, hcg_da, hcg_ss, hcg_cw, hirsv, hnxtv, hedge_ge, hedge_diff, hedge_lim, hedge_sh, hedge_cap, hdef3_zero⟩ :=
     accept_syn_no_ts_spec iR iM eR eM lwB c_rst rfl rfl rfl rfl
       decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted seg ends now
   let c_acc : conn.Conn B E := { c_rst with
@@ -2314,7 +2344,141 @@ theorem reopen_from_time_wait_spec (lwB : PoolProofs.Lawful iR iM)
     hcg_wf, hcg_mss, hcg_rec, hcg_ry, hcg_da, hcg_ss,
     hcg_cw, hrtt_cfg_valid, by change 1000 ≤ (1000#u64).val; decide, hrtt_bounded,
     by change 1000 ≤ (1000#u128).val; decide, by change (1000#u128).val ≤ 60000; decide,
-    hdef_zero, hcms4, rfl⟩
+    hdef_zero, hcms4, rfl,
+    by simp [c_final, c_pre_cm4, c_acc, c_rst, conn.RetransLimits.DEFAULT, conn.DEFAULT_R1_MS],
+    by simp [c_final, c_pre_cm4, c_acc, c_rst, conn.RetransLimits.DEFAULT, conn.MIN_R2_SYN_MS],
+    rfl, rfl, rfl,
+    by rw [← hrcvSh_v]; exact hedge_sh, hedge_cap⟩
+
+theorem reopen_from_time_wait_spec (lwB : PoolProofs.Lawful iR iM)
+    (c : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded)
+    (seg : arrive.Seg) (ends : conn.Ends) (now : U64) :
+    let cap := (lwB.view c.recv.buffer.storage).length
+    let sh := TcpProtoSpec.HostCalls.tcpShiftFor cap
+    let ours : U64 := match ends.network with | .V4 _ _ => conn.MSS_V4 | .V6 _ _ => conn.MSS_V6
+    let defMss : U64 := match ends.network with | .V4 _ _ => conn.DEFAULT_MSS_V4 | .V6 _ _ => conn.DEFAULT_MSS_V6
+    let peer : Nat := match decoded.options.mss with | none => defMss.val | some m => m.val
+    let sendMss : Nat := min peer ours.val
+    let sndShift : Nat := match decoded.options.window_scale with | none => 0 | some s => min s.val 14
+    let rcvShift : Nat := match decoded.options.window_scale with | none => 0 | some _ => sh
+    ∃ c', arrive.Conn.reopen_from_time_wait iR iM eR eM c decoded seg ends now = ok c' ∧
+      c'.state = conn.State.SynReceived ∧
+      c'.owes = true ∧ c'.ack_owed = false ∧ c'.changed = true ∧
+      c'.ends = ends ∧ c'.now = now ∧ c'.generation = c.generation ∧ c'.bound = c.bound ∧
+      c'.opened = conn.Opened.Active ∧ c'.isn = conn.Isn.Due ∧
+      c'.reset = conn.Reset.None ∧ c'.timers = conn.Timers.NONE ∧
+      c'.nagle = conn.Nagle.On ∧ c'.idle = conn.Idle.Off ∧ c'.ack_delay_ms = 0#u64 ∧
+      c'.keep_alive_ms = seq.FAR ∧ c'.user_timeout_ms = seq.FAR ∧
+      c'.keep_alive_at = seq.FAR ∧ c'.user_timeout_at = seq.FAR ∧
+      c'.keep_alive_owed = conn.KeepAlive.No ∧
+      c'.retrans.r2_ms = conn.RetransLimits.DEFAULT.r2_ms ∧
+      c'.retrans.r1_advised = false ∧ c'.retrans.negative_advice_owed = false ∧
+      c'.retrans.una_since = now ∧
+      c'.retrans.probe_since = seq.FAR ∧ c'.retrans.probe_seen = false ∧
+      c'.tos = 0#u8 ∧ c'.hop_limit = none ∧
+      c'.reports = { c.reports with enabled := conn.ReportSwitch.On } ∧
+      c'.challenge = conn.ChallengeLimit.DEFAULT ∧
+      c'.ecn = conn.EcnState.OFF ∧ c'.cc = conn.Cc.DEFAULT ∧
+      c'.offer_timestamps = false ∧
+      c'.send.iss = seq.CYCLE ∧ c'.send.una = seq.CYCLE ∧
+      c'.send.next = seq.CYCLE ∧ c'.send.max = seq.CYCLE ∧ c'.send.wl2 = seq.CYCLE ∧
+      c'.send.window.val = seg.window.val ∧ c'.send.max_window = 0#u64 ∧
+      c'.send.wl1.val = seq.CYCLE.val + seg.seq.val ∧
+      c'.send.fin = conn.Fin.None ∧
+      c'.send.buffer = { c.send.buffer with start := 0#usize, len := 0#usize } ∧
+      c'.send_cold = { conn.SendCold.EMPTY with ts_offset := c.send_cold.ts_offset } ∧
+      c'.sacked = { c.sacked with len := 0#usize } ∧
+      c'.recv.irs.val = seq.CYCLE.val + seg.seq.val ∧
+      c'.recv.next.val = seq.CYCLE.val + seg.seq.val + 1 ∧
+      c'.recv.urgent = c'.recv.next ∧
+      c'.recv_cold = { conn.RecvCold.EMPTY with consumed := c'.recv.next } ∧
+      c'.last_ack_sent = c'.recv.next ∧
+      c'.recv.fin = false ∧ c'.recv.unacknowledged = 0#u8 ∧
+      c'.recv.buffer = { c.recv.buffer with start := 0#usize, len := 0#usize } ∧
+      c'.recv.early = { c.recv.early with len := 0#usize } ∧
+      c'.recv.next.val ≤ c'.recv.edge.val ∧
+      c'.recv.edge.val - c'.recv.next.val ≤ 1073725440 ∧
+      c'.recv.edge.val < seq.LIMIT.val - 1 ∧
+      c'.agreed.send_mss.val = sendMss ∧
+      c'.agreed.receive_mss = ours ∧
+      c'.agreed.send_shift.val = sndShift ∧
+      c'.agreed.receive_shift.val = rcvShift ∧
+      c'.agreed.receive_shift.val ≤ 14 ∧
+      c'.agreed.stamps = conn.Stamps.Off ∧
+      c'.agreed.scaling = (match decoded.options.window_scale with | none => conn.Scaling.Off | some _ => conn.Scaling.On) ∧
+      c'.agreed.sack = (match decoded.options.sack_permitted with | .Yes => conn.Sack.On | .No => conn.Sack.Off) ∧
+      c'.agreed.ecn = conn.Ecn.Off ∧
+      c'.karn = { c.karn with active := false } ∧
+      c'.keep_alive_from = now ∧ c'.outstanding_since = now ∧ c'.last_heard = now ∧
+      c'.probes_unanswered = 0#u8 ∧ c'.probe_answered = conn.Answered.No ∧
+      TxChecksumAndMtuOk c' ∧
+      CongestionWf c'.congestion c'.cc.cubic ∧
+      c'.congestion.mss = c'.agreed.send_mss ∧
+      c'.congestion.recover = seq.CYCLE ∧
+      c'.congestion.recovery = congestion.Recovery.None ∧
+      c'.congestion.duplicate_acks = 0#u64 ∧
+      c'.congestion.ssthresh.val = 1073725440 ∧
+      c'.congestion.cwnd.val = (if sendMss > 2190 then 2 * sendMss else if sendMss > 1095 then 3 * sendMss else 4 * sendMss) ∧
+      (RttProofs.config c'.rtt_config).Valid ∧
+      1000 ≤ c'.rtt_config.minimum.val ∧
+      (RttProofs.tcp c'.rtt).Bounded ∧
+      1000 ≤ c'.rtt.rto.val ∧ c'.rtt.rto.val ≤ 60000 ∧
+      (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
+      ColdMaskSound c' ∧
+      c'.reopen = {
+        from_tw := true,
+        tw_at_far := false,
+        prev_max := c.send.max,
+        saved := {
+          active := true,
+          tw_at_far := c.reopen.tw_at_far,
+          time_wait_at := c.timers.time_wait,
+          recv_next := c.recv.next,
+          recv_irs := c.recv.irs,
+          recv_edge := c.recv.edge,
+          recv_urgent := c.recv.urgent,
+          last_ack_sent := c.last_ack_sent,
+          has_rx_ack_window := c.has_rx_ack_window,
+          last_rx_ack_window := c.last_rx_ack_window,
+          send_fin := c.send.fin,
+          send_iss := c.send.iss,
+          send_max := c.send.max,
+          send_max_window := c.send.max_window,
+          send_window := c.send.window,
+          send_wl1 := c.send.wl1,
+          send_wl2 := c.send.wl2,
+          cc_state := c.congestion,
+          ecn := c.ecn,
+          send_cold := c.send_cold,
+          probe_answered := c.probe_answered,
+          rtt := c.rtt,
+          ts_recent := c.ts_recent,
+          ts_recent_at := c.recv_cold.ts_recent_at,
+          agreed := c.agreed,
+          tos := c.tos,
+          hop_limit := c.hop_limit,
+          nagle := c.nagle,
+          reports_enabled := c.reports.enabled,
+          r2_ms := c.retrans.r2_ms,
+          user_timeout_ms := c.user_timeout_ms,
+          keep_alive_ms := c.keep_alive_ms,
+          algorithm := c.cc.algorithm,
+          opened := c.opened } } := by
+  obtain ⟨c0, hrun0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13,
+    h14, h15, h16, h17, h18, h19, h20, h21, h22, h23, h24, h25, h26, h27, h28,
+    h29, h30, h31, h32, h33, h34, h35, h36, h37, h38, h39, h40, h41, h42, h43,
+    h44, h45, h46, h47, h48, h49, h50, h51, h52, h53, h54, h55, h56, h57, h58,
+    h59, h60, h61, h62, h63, h64, h65, h66, h67, h68, h69, h70, h71, h72, hidden1,
+    hidden2, hidden3, hidden4, hidden5, hidden6, h79, h80, h81, h82, h83, h84, h85, h86, h87, h88,
+    extra1, extra2, extra3, extra4, extra5, extra6, extra7⟩ :=
+    reopen_from_time_wait_frame_spec iR iM eR eM lwB c decoded seg ends now
+  exact ⟨c0, hrun0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13,
+    h14, h15, h16, h17, h18, h19, h20, h21, h22, h23, h24, h25, h26, h27, h28,
+    h29, h30, h31, h32, h33, h34, h35, h36, h37, h38, h39, h40, h41, h42, h43,
+    h44, h45, h46, h47, h48, h49, h50, h51, h52, h53, h54, h55, h56, h57, h58,
+    h59, h60, h61, h62, h63, h64, h65, h66, h67, h68, h69, h70, h71, h72, hidden1,
+    hidden2, hidden3, hidden4, hidden5, hidden6, h79, h80, h81, h82, h83, h84, h85, h86, h87, h88⟩
+
 
 end conn
 
@@ -2340,6 +2504,7 @@ theorem row_would_owe_reset_phase3_spec (s : Tcp M Bf Rn Rw Ow) (at_ : Usize)
 
 end host
 
+#print axioms TcpLayerTopCloseArriveSpec.reopen_from_time_wait_frame_spec
 #print axioms TcpLayerTopCloseArriveSpec.reopen_from_time_wait_spec
 
 end TcpLayerTopCloseArriveSpec
