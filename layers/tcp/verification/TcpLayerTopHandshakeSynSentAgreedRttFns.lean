@@ -325,8 +325,7 @@ theorem sackedBlocksSinceRto_nil :
     cases e with
     | received r m =>
       have hr := received_not_process h (List.mem_append_right q (List.mem_singleton_self _))
-      have hb : (r.d.action == .process) = false := beq_false_of_ne hr
-      simp [hb]
+      simp [hr]
     | _ => simp
 
 theorem sackIsLost_false {q : List (Entry Message)} (h : NoProc (proj q)) (y : UInt32) :
