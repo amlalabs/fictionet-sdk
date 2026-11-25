@@ -190,7 +190,7 @@ theorem close_rowsInv (H : CloseStep mem laws config key s s' cs l now at_ row r
         by rw [H.early_rows]; exact hwf0.2.2.2.2.1,
         by rw [H.sacked_rows]; exact hwf0.2.2.2.2.2.1,
         H.sack,
-        runsInv_len_zero (runsLaw laws) row2.recv.early H.early_len _ _,
+        runsInv_len_zero (runsLaw laws) _ H.early_len _ _,
         by rw [H.ack_delay_ms]; exact hwf0.2.2.2.2.2.2.2.2.1,
         by rw [H.challenge]; exact hwf0.2.2.2.2.2.2.2.2.2.1,
         by rw [H.keep_alive_ms]; exact hwf0.2.2.2.2.2.2.2.2.2.2.1,
