@@ -353,6 +353,35 @@ structure HostQueueInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow
 
 /-! ## Group 1 (`RowsInv`): Per-slot state, SACK scoreboard, FIN, and `HostReads` link -/
 
+/-- The previous loss window and the congestion avoidance budget over outstanding
+segments. The row invariant and the frame read the same history. -/
+def rowCongestionHistory {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
+  (match (lossEpisode inc.agreed (entries inc.log)).2 with
+   | none => row.send_cold.prev_loss_end = 0#u64
+   | some w =>
+       row.send_cold.prev_loss_end ≠ 0#u64 ∧
+       UInt32.ofNat row.send_cold.prev_loss_start.val = w.start ∧
+       UInt32.ofNat row.send_cold.prev_loss_end.val = w.windowEnd ∧
+       row.send_cold.prev_loss_start.val < row.send_cold.prev_loss_end.val ∧
+       row.send.una.val < row.send_cold.prev_loss_end.val ∧
+       row.send_cold.prev_loss_end.val - row.send_cold.prev_loss_start.val < 2147483648 ∧
+       row.send_cold.prev_loss_start.val - row.send.una.val < 2147483648) ∧
+  (row.congestion.recovery ≠ .Fast →
+    let tr := entries inc.log
+    ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
+      streamSend inc.agreed (proj (tr.take i)) s.seg = true →
+      ∀ y : Nat, row.send.una.val ≤ y → y < row.send.max.val →
+        occupies s.seg (UInt32.ofNat y) = true →
+        let caSum := (((List.range tr.length).filter (fun k => i < k ∧ k ≤ tr.length - 1)).map
+          fun k => match tr[k]?, congestionNow (tr.take k) with
+            | some (.congestion _ c), some pc =>
+              if cubicOn (tr.take k) = false ∧ pc.ssthresh ≤ pc.cwnd ∧
+                 inRecovery inc.agreed (tr.take k) = false
+              then c.cwnd - pc.cwnd else 0
+            | _, _ => 0).sum
+        (row.congestion.round_end.val ≤ y → caSum = 0) ∧
+        (y < row.congestion.round_end.val → caSum ≤ maxSmssInRange tr i (tr.length - 1)))
+
 /-- Full row <-> incarnation refinement map between a live row `row` (at record
 ID `nm`) and its current `HostForm.Inc` incarnation `inc` across Phases 1–4. -/
 structure RowMatchesInc {Bf Rn : Type}
@@ -594,31 +623,7 @@ structure RowMatchesInc {Bf Rn : Type}
       ((rxs inc.proto).filter (fun r => r.d.action == .process && r.seg.header.flags.ack)).isEmpty = false) ∧
     (∀ r, ((rxs inc.proto).filter (fun r => r.d.action == .process && r.seg.header.flags.ack)).getLast? = some r →
       row.last_rx_ack_window.val = r.seg.header.window.toNat) ∧
-    (match (lossEpisode inc.agreed (entries inc.log)).2 with
-     | none => row.send_cold.prev_loss_end = 0#u64
-     | some w =>
-         row.send_cold.prev_loss_end ≠ 0#u64 ∧
-         UInt32.ofNat row.send_cold.prev_loss_start.val = w.start ∧
-         UInt32.ofNat row.send_cold.prev_loss_end.val = w.windowEnd ∧
-         row.send_cold.prev_loss_start.val < row.send_cold.prev_loss_end.val ∧
-         row.send.una.val < row.send_cold.prev_loss_end.val ∧
-         row.send_cold.prev_loss_end.val - row.send_cold.prev_loss_start.val < 2147483648 ∧
-         row.send_cold.prev_loss_start.val - row.send.una.val < 2147483648) ∧
-    (row.congestion.recovery ≠ .Fast →
-      let tr := entries inc.log
-      ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
-        streamSend inc.agreed (proj (tr.take i)) s.seg = true →
-        ∀ y : Nat, row.send.una.val ≤ y → y < row.send.max.val →
-          occupies s.seg (UInt32.ofNat y) = true →
-          let caSum := (((List.range tr.length).filter (fun k => i < k ∧ k ≤ tr.length - 1)).map
-            fun k => match tr[k]?, congestionNow (tr.take k) with
-              | some (.congestion _ c), some pc =>
-                if cubicOn (tr.take k) = false ∧ pc.ssthresh ≤ pc.cwnd ∧
-                   inRecovery inc.agreed (tr.take k) = false
-                then c.cwnd - pc.cwnd else 0
-              | _, _ => 0).sum
-          (row.congestion.round_end.val ≤ y → caSum = 0) ∧
-          (y < row.congestion.round_end.val → caSum ≤ maxSmssInRange tr i (tr.length - 1)))
+    rowCongestionHistory row inc
   ecn_sync          : HasFourTuple row.state →
     (ectEver inc.proto = true → row.agreed.ecn = .On) ∧
     (ecnMayMark inc.proto = true → row.agreed.ecn = .On) ∧

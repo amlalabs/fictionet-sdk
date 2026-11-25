@@ -1024,7 +1024,9 @@ private theorem call_close_sync
         exact hm.settings_sync
       cong_sync := fun _ hest => by
         rw [hinc1_proto, established_snoc_closeRequested] at hest
-        obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13⟩ := hm.cong_sync hft_r hest
+        have previous := hm.cong_sync hft_r hest
+        unfold rowCongestionHistory at previous ⊢
+        obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13⟩ := previous
         refine ⟨by rw [hinc1_ent, congestionNow_snoc_close, hr1_eq']; exact h1,
           by rw [hr1_eq']; exact h2, by rw [hr1_eq']; exact h3,
           by rw [hinc1_ent, dupAcks_snoc_close, hr1_eq']; exact h4,
