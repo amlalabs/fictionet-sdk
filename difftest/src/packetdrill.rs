@@ -87,6 +87,7 @@ enum Action {
         nonblocking: bool,
     },
     Nonblocking(i32),
+    Blocking(i32),
     SocketError,
     Bind,
     Listen {
@@ -121,6 +122,33 @@ struct Event {
 pub struct Script {
     events: Vec<Event>,
     options: TcpOptions,
+    layout: OptionLayout,
+}
+
+/// How outgoing TCP options are compared with the script.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OptionLayout {
+    /// Byte for byte, as packetdrill compares them: order and padding count.
+    Exact,
+    /// Every option's kind and value must match; their order and NOP/EOL
+    /// padding are not compared.
+    AnyOrder,
+}
+
+impl Script {
+    /// Compares outgoing options without their order or padding, and gives the
+    /// socket the large receive buffer the audited blocking-connect port uses,
+    /// so a stack can advertise the window scale Linux's defaults give.
+    ///
+    /// RFC 9293 section 3.1 sets no option order; this mode lets a script run
+    /// past a layout difference while every option value is still checked.
+    #[must_use]
+    pub fn with_any_option_order(mut self) -> Self {
+        self.layout = OptionLayout::AnyOrder;
+        self.options.rx_bytes = 15 * 1024 * 1024;
+        self.options.tx_bytes = 256 * 1024;
+        self
+    }
 }
 
 fn integer<T: std::str::FromStr>(text: &str, line: usize) -> Result<T, Diagnostic> {
@@ -189,12 +217,24 @@ fn options(text: &str, line: usize) -> Result<Option<Vec<u8>>, Diagnostic> {
             let (value, echo) = value
                 .split_once(" ecr ")
                 .ok_or_else(|| problem(line, "missing timestamp echo"))?;
-            if integer::<u32>(echo, line)? != 0 {
-                return Err(problem(line, "timestamp echo mapping is unsupported"));
-            }
             bytes.extend([8, 10]);
             bytes.extend(integer::<u32>(value, line)?.to_be_bytes());
-            bytes.extend(0_u32.to_be_bytes());
+            bytes.extend(integer::<u32>(echo, line)?.to_be_bytes());
+        } else if let Some(blocks) = option.strip_prefix("sack ") {
+            // Edges stay relative here; the runner maps them to the sequence
+            // space of the side being acknowledged.
+            let blocks: Vec<&str> = blocks.split_whitespace().collect();
+            if blocks.is_empty() || blocks.len() > 4 {
+                return Err(problem(line, "SACK needs one to four blocks"));
+            }
+            bytes.extend([5, 2 + 8 * blocks.len() as u8]);
+            for block in blocks {
+                let (left, right) = block
+                    .split_once(':')
+                    .ok_or_else(|| problem(line, "SACK block without a colon"))?;
+                bytes.extend(integer::<u32>(left, line)?.to_be_bytes());
+                bytes.extend(integer::<u32>(right, line)?.to_be_bytes());
+            }
         } else if let Some(value) = option.strip_prefix("wscale ") {
             bytes.extend([3, 3, integer::<u8>(value, line)?]);
         } else {
@@ -364,6 +404,7 @@ fn syscall(text: &str, line: usize) -> Result<Action, Diagnostic> {
         ("fcntl", [fd, "F_SETFL", "O_RDWR|O_NONBLOCK"], "0") => {
             Ok(Action::Nonblocking(descriptor(fd, line)?))
         }
+        ("fcntl", [fd, "F_SETFL", "O_RDWR"], "0") => Ok(Action::Blocking(descriptor(fd, line)?)),
         ("write", [fd, "...", length], written) | ("send", [fd, "...", length, "0"], written)
             if written == *length =>
         {
@@ -454,6 +495,7 @@ pub fn parse(source: &str) -> Result<Script, Diagnostic> {
             congestion: crate::stack::Congestion::Cubic,
             ..TcpOptions::default()
         },
+        layout: OptionLayout::Exact,
     })
 }
 
@@ -649,6 +691,56 @@ fn timestamp_offset(options: &[u8]) -> Option<usize> {
     None
 }
 
+/// Kind, start and length of each option before the end-of-list option.
+fn option_spans(options: &[u8]) -> Vec<(u8, usize, usize)> {
+    let mut spans = Vec::new();
+    let mut offset = 0;
+    while offset < options.len() {
+        match options[offset] {
+            0 => break,
+            1 => offset += 1,
+            kind => {
+                let Some(&length) = options.get(offset + 1) else {
+                    break;
+                };
+                let length = usize::from(length);
+                if length < 2 || offset + length > options.len() {
+                    break;
+                }
+                spans.push((kind, offset, length));
+                offset += length;
+            }
+        }
+    }
+    spans
+}
+
+/// Each option's bytes, sorted, without NOP and EOL padding.
+fn option_set(options: &[u8]) -> Vec<&[u8]> {
+    let mut set: Vec<&[u8]> = option_spans(options)
+        .into_iter()
+        .map(|(_, start, length)| &options[start..start + length])
+        .collect();
+    set.sort_unstable();
+    set
+}
+
+/// Adds `delta` to every SACK block edge.
+fn shift_sack(options: &mut [u8], delta: u32) {
+    for (kind, start, length) in option_spans(options) {
+        if kind != 5 {
+            continue;
+        }
+        for edge in (start + 2..start + length)
+            .step_by(4)
+            .filter(|e| e + 4 <= start + length)
+        {
+            let value = read_timestamp(options, edge).wrapping_add(delta);
+            options[edge..edge + 4].copy_from_slice(&value.to_be_bytes());
+        }
+    }
+}
+
 const fn read_timestamp(options: &[u8], offset: usize) -> u32 {
     u32::from_be_bytes([
         options[offset],
@@ -691,6 +783,7 @@ struct Runner<'a> {
     now_us: i64,
     connect_deadline: Option<i64>,
     options: TcpOptions,
+    layout: OptionLayout,
 }
 
 impl Runner<'_> {
@@ -778,10 +871,27 @@ impl Runner<'_> {
                 .wrapping_add(relative),
             None => 0,
         };
-        let options = packet
+        let mut options = packet
             .options
             .clone()
             .ok_or_else(|| problem(line, "incoming wildcard options have no concrete encoding"))?;
+        if option_spans(&options).iter().any(|span| span.0 == 5) {
+            let isn = self
+                .local_isn
+                .ok_or_else(|| problem(line, "SACK precedes observed local ISN"))?;
+            shift_sack(&mut options, isn);
+        }
+        if let Some(offset) = timestamp_offset(&options) {
+            let echo = read_timestamp(&options, offset + 4);
+            if echo != 0 {
+                // The echo names a local timestamp in the script's time base.
+                let (script_base, actual_base) = self.timestamp_origin.ok_or_else(|| {
+                    problem(line, "timestamp echo precedes any observed local timestamp")
+                })?;
+                let actual = actual_base.wrapping_add(echo.wrapping_sub(script_base));
+                options[offset + 4..offset + 8].copy_from_slice(&actual.to_be_bytes());
+            }
+        }
         let segment = Segment {
             sport: PEER_PORT,
             dport: LOCAL_PORT,
@@ -834,7 +944,11 @@ impl Runner<'_> {
         {
             return Err(problem(
                 line,
-                format!("TCP flags/sequence/ports/length mismatch: {actual:?}"),
+                format!(
+                    "TCP flags/sequence/ports/length mismatch: relative seq {} ack {}: {actual:?}",
+                    actual.seq.wrapping_sub(isn),
+                    actual.ack.wrapping_sub(PEER_ISN)
+                ),
             ));
         }
         if expected
@@ -862,6 +976,7 @@ impl Runner<'_> {
         let start = 14 + usize::from(frame[14] & 15) * 4;
         let end = start + usize::from(frame[start + 12] >> 4) * 4;
         let mut actual = frame[start + 20..end].to_vec();
+        shift_sack(&mut actual, PEER_ISN.wrapping_neg());
         if let (Some(script_offset), Some(actual_offset)) =
             (timestamp_offset(options), timestamp_offset(&actual))
         {
@@ -872,7 +987,11 @@ impl Runner<'_> {
             let normalized = script_base.wrapping_add(actual_ts.wrapping_sub(actual_base));
             actual[actual_offset..actual_offset + 4].copy_from_slice(&normalized.to_be_bytes());
         }
-        if actual != options {
+        let differ = match self.layout {
+            OptionLayout::Exact => actual != options,
+            OptionLayout::AnyOrder => option_set(&actual) != option_set(options),
+        };
+        if differ {
             return Err(problem(
                 line,
                 format!("TCP options mismatch: expected {options:?}, actual {actual:?}"),
@@ -912,10 +1031,10 @@ impl Runner<'_> {
                     return Err(problem(line, "F_GETFL flags differ from the socket"));
                 }
             }
-            Action::Nonblocking(fd) => {
+            Action::Nonblocking(fd) | Action::Blocking(fd) => {
                 self.descriptor(*fd, line)?;
                 if let Some(open) = &mut self.fds[slot(*fd)] {
-                    open.nonblocking = true;
+                    open.nonblocking = matches!(event.action, Action::Nonblocking(_));
                 }
             }
             Action::SocketError => self.socket_error(line)?,
@@ -1177,6 +1296,7 @@ pub fn run(script: &Script, subject: &mut dyn Stack) -> Result<(), Diagnostic> {
         now_us: 0,
         connect_deadline: None,
         options: script.options,
+        layout: script.layout,
     };
     for event in &script.events {
         runner.event(event)?;
