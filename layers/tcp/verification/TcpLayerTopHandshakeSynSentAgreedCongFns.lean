@@ -33,21 +33,21 @@ theorem foldl_congr_mem {α β : Type} :
   | x :: t, f, g, h, b => by
     simp only [List.foldl_cons]
     rw [h x (by simp) b]
-    exact foldl_congr_mem (fun y hy c => h y (by simp [hy]) c) _
+    exact foldl_congr_mem (l := t) (f := f) (g := g) (fun y hy c => h y (by simp [hy]) c) _
 
 theorem map_congr_mem {α β : Type} :
     ∀ {l : List α} {f g : α → β}, (∀ x ∈ l, f x = g x) → l.map f = l.map g
   | [], _, _, _ => rfl
   | x :: t, f, g, h => by
     simp only [List.map_cons]
-    rw [h x (by simp), map_congr_mem (fun y hy => h y (by simp [hy]))]
+    rw [h x (by simp), map_congr_mem (l := t) (f := f) (g := g) (fun y hy => h y (by simp [hy]))]
 
 theorem filterMap_congr_mem {α β : Type} :
     ∀ {l : List α} {f g : α → Option β}, (∀ x ∈ l, f x = g x) → l.filterMap f = l.filterMap g
   | [], _, _, _ => rfl
   | x :: t, f, g, h => by
     simp only [List.filterMap_cons]
-    rw [h x (by simp), filterMap_congr_mem (fun y hy => h y (by simp [hy]))]
+    rw [h x (by simp), filterMap_congr_mem (l := t) (f := f) (g := g) (fun y hy => h y (by simp [hy]))]
 
 theorem foldl_fix {α β : Type} (f : β → α → β) (b : β) :
     ∀ (l : List α), (∀ x ∈ l, f b x = b) → l.foldl f b = b
