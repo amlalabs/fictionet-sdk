@@ -26,6 +26,8 @@
 pub mod app;
 pub mod configs;
 pub mod dnswire;
+#[cfg(feature = "freertos")]
+pub mod freertos;
 pub mod link;
 #[cfg(feature = "lwip")]
 pub mod lwip;

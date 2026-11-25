@@ -26,6 +26,9 @@ pub enum Kind {
     /// lwIP 2.1.3.
     #[cfg(feature = "lwip")]
     Lwip,
+    /// `FreeRTOS-Plus-TCP` 4.4.2.
+    #[cfg(feature = "freertos")]
+    Freertos,
 }
 
 impl Kind {
@@ -37,6 +40,8 @@ impl Kind {
             Self::Smol => Box::new(smol::Host::new(config, 0)),
             #[cfg(feature = "lwip")]
             Self::Lwip => Box::new(crate::lwip::Host::new(config, 0)),
+            #[cfg(feature = "freertos")]
+            Self::Freertos => Box::new(crate::freertos::Host::new(config)),
         }
     }
 }
@@ -71,6 +76,21 @@ pub enum Pairing {
     /// smoltcp against lwIP, in-process.
     #[cfg(feature = "lwip")]
     SmolLwip,
+    /// `FreeRTOS` against Fictionet, in-process.
+    #[cfg(feature = "freertos")]
+    FreertosOurs,
+    /// `FreeRTOS` against smoltcp, in-process.
+    #[cfg(feature = "freertos")]
+    FreertosSmol,
+    /// `FreeRTOS` against lwIP, in-process.
+    #[cfg(all(feature = "freertos", feature = "lwip"))]
+    FreertosLwip,
+    /// Fictionet against `FreeRTOS`, in-process.
+    #[cfg(feature = "freertos")]
+    OursFreertos,
+    /// smoltcp against `FreeRTOS`, in-process.
+    #[cfg(feature = "freertos")]
+    SmolFreertos,
 }
 
 impl Pairing {
@@ -106,6 +126,16 @@ impl Pairing {
             Self::OursLwip => "ours>lwip",
             #[cfg(feature = "lwip")]
             Self::SmolLwip => "smol>lwip",
+            #[cfg(feature = "freertos")]
+            Self::FreertosOurs => "freertos>ours",
+            #[cfg(feature = "freertos")]
+            Self::FreertosSmol => "freertos>smol",
+            #[cfg(all(feature = "freertos", feature = "lwip"))]
+            Self::FreertosLwip => "freertos>lwip",
+            #[cfg(feature = "freertos")]
+            Self::OursFreertos => "ours>freertos",
+            #[cfg(feature = "freertos")]
+            Self::SmolFreertos => "smol>freertos",
         }
     }
 
@@ -125,6 +155,8 @@ impl Pairing {
             Self::OursLinux | Self::OursSmol | Self::OursOurs => true,
             #[cfg(feature = "lwip")]
             Self::OursLwip => true,
+            #[cfg(feature = "freertos")]
+            Self::OursFreertos => true,
             _ => false,
         }
     }
@@ -138,6 +170,12 @@ impl Pairing {
             Self::SmolLwip => Kind::Smol,
             #[cfg(feature = "lwip")]
             Self::LwipLinux | Self::LwipOurs | Self::LwipSmol => Kind::Lwip,
+            #[cfg(feature = "freertos")]
+            Self::SmolFreertos => Kind::Smol,
+            #[cfg(feature = "freertos")]
+            Self::FreertosOurs | Self::FreertosSmol => Kind::Freertos,
+            #[cfg(all(feature = "freertos", feature = "lwip"))]
+            Self::FreertosLwip => Kind::Freertos,
             _ => Kind::Ours,
         }
     }
@@ -151,6 +189,12 @@ impl Pairing {
             Self::LwipSmol => Kind::Smol,
             #[cfg(feature = "lwip")]
             Self::OursLwip | Self::SmolLwip => Kind::Lwip,
+            #[cfg(feature = "freertos")]
+            Self::FreertosSmol => Kind::Smol,
+            #[cfg(all(feature = "freertos", feature = "lwip"))]
+            Self::FreertosLwip => Kind::Lwip,
+            #[cfg(feature = "freertos")]
+            Self::OursFreertos | Self::SmolFreertos => Kind::Freertos,
             _ => Kind::Ours,
         }
     }
@@ -167,6 +211,21 @@ impl Pairing {
                 Self::LwipSmol,
                 Self::OursLwip,
                 Self::SmolLwip,
+            ],
+        ]
+        .concat();
+        // FreeRTOS against lwIP, never the other way: the FreeRTOS host's
+        // lock is always taken before lwIP's.
+        #[cfg(all(feature = "freertos", feature = "lwip"))]
+        let all = [all, vec![Self::FreertosLwip]].concat();
+        #[cfg(feature = "freertos")]
+        let all = [
+            all,
+            vec![
+                Self::FreertosOurs,
+                Self::FreertosSmol,
+                Self::OursFreertos,
+                Self::SmolFreertos,
             ],
         ]
         .concat();
@@ -188,6 +247,8 @@ impl Pairing {
         let all = vec![Self::OursSmol, Self::SmolOurs];
         #[cfg(feature = "lwip")]
         let all = [all, vec![Self::LwipOurs, Self::OursLwip]].concat();
+        #[cfg(feature = "freertos")]
+        let all = [all, vec![Self::FreertosOurs, Self::OursFreertos]].concat();
         all
     }
 
@@ -199,6 +260,8 @@ impl Pairing {
         let all = vec![Self::OursSmol, Self::SmolOurs];
         #[cfg(feature = "lwip")]
         let all = [all, vec![Self::LwipOurs]].concat();
+        #[cfg(feature = "freertos")]
+        let all = [all, vec![Self::FreertosOurs]].concat();
         all
     }
 }
@@ -542,30 +605,28 @@ pub fn run_all(options: &Options) -> Vec<Cell> {
     })
 }
 
-#[cfg(not(feature = "lwip"))]
-const COLUMNS: [Pairing; 6] = [
-    Pairing::OursLinux,
-    Pairing::SmolLinux,
-    Pairing::OursSmol,
-    Pairing::SmolOurs,
-    Pairing::OursOurs,
-    Pairing::Linux,
-];
-
-#[cfg(feature = "lwip")]
-const COLUMNS: [Pairing; 11] = [
-    Pairing::OursLinux,
-    Pairing::SmolLinux,
-    Pairing::LwipLinux,
-    Pairing::OursSmol,
-    Pairing::SmolOurs,
-    Pairing::OursOurs,
-    Pairing::LwipOurs,
-    Pairing::LwipSmol,
-    Pairing::OursLwip,
-    Pairing::SmolLwip,
-    Pairing::Linux,
-];
+/// The table's columns, in order.
+fn columns() -> Vec<Pairing> {
+    let mut columns = vec![Pairing::OursLinux, Pairing::SmolLinux];
+    #[cfg(feature = "lwip")]
+    columns.push(Pairing::LwipLinux);
+    columns.extend([Pairing::OursSmol, Pairing::SmolOurs, Pairing::OursOurs]);
+    #[cfg(feature = "lwip")]
+    columns.extend([
+        Pairing::LwipOurs,
+        Pairing::LwipSmol,
+        Pairing::OursLwip,
+        Pairing::SmolLwip,
+    ]);
+    #[cfg(feature = "freertos")]
+    columns.extend([Pairing::FreertosOurs, Pairing::FreertosSmol]);
+    #[cfg(all(feature = "freertos", feature = "lwip"))]
+    columns.push(Pairing::FreertosLwip);
+    #[cfg(feature = "freertos")]
+    columns.extend([Pairing::OursFreertos, Pairing::SmolFreertos]);
+    columns.push(Pairing::Linux);
+    columns
+}
 
 fn mark(cell: Option<&Cell>) -> &'static str {
     cell.map_or("-", |c| match (c.passed(), c.violations.is_empty()) {
@@ -582,9 +643,17 @@ fn render_table(out: &mut String, cells: &[Cell]) {
             names.push(&c.scenario);
         }
     }
+    let columns = columns();
+    // As wide as the widest heading, and at least 11.
+    let width = columns
+        .iter()
+        .map(|p| p.heading().len())
+        .max()
+        .unwrap_or(0)
+        .max(11);
     let _ = write!(out, "{:<30}", "scenario");
-    for p in COLUMNS {
-        let _ = write!(out, " {:>11}", p.heading());
+    for p in &columns {
+        let _ = write!(out, " {:>width$}", p.heading());
     }
     out.push('\n');
     for name in &names {
@@ -594,9 +663,9 @@ fn render_table(out: &mut String, cells: &[Cell]) {
             continue;
         }
         let _ = write!(out, "{name:<30}");
-        for p in COLUMNS {
-            let found = row.iter().find(|c| c.pairing == p).copied();
-            let _ = write!(out, " {:>11}", mark(found));
+        for p in &columns {
+            let found = row.iter().find(|c| c.pairing == *p).copied();
+            let _ = write!(out, " {:>width$}", mark(found));
         }
         out.push('\n');
     }
@@ -653,7 +722,7 @@ fn render_summary(out: &mut String, cells: &[Cell], started: Instant) {
             );
         }
     }
-    for p in COLUMNS {
+    for p in columns() {
         let runs: Vec<&Cell> = cells
             .iter()
             .filter(|c| c.pairing == p && c.scenario.starts_with("cfg:"))
