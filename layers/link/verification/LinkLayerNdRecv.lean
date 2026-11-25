@@ -1059,12 +1059,8 @@ theorem found_duplicate_stateInv {c : _root_.Link.Calls.Config} {s s' : ArrayLin
         rw [hinv_fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
           hinv_fields.2.2.2.2.2.2.2.2.2.2.1]
         exact inv.ns_unheld_le
-      lastAnyNs_le := by rw [hinv_fields.2.2.2.2.2.2.2.2.2.2.1]; exact inv.lastAnyNs_le
-      ns_unheld_le_last := by
-        rw [hinv_fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]
-        exact inv.ns_unheld_le_last
-      cache_last_ns_le_last := by
-        rw [hinv_fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; exact inv.cache_last_ns_le_last
+      cache_spaced_le_since := by
+        rw [hinv_fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; exact inv.cache_spaced_le_since
       retransChangedAt_le := by rw [hinv_fields.2.2.2.2.2.2.2.2.2.2.1]; exact inv.retransChangedAt_le
       routers_nodup := by rw [hinv_fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; exact inv.routers_nodup
       routers_eq := by rw [hinv_fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; exact inv.routers_eq
@@ -1117,8 +1113,7 @@ theorem found_duplicate_stateInv {c : _root_.Link.Calls.Config} {s s' : ArrayLin
             exact inv.due_bound.2.1 i hi o' ho' htent'
         · rw [hinv_fields.2.2.2.2.2.2.2.2.2.2.2.1,
             hinv_fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hinv_fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hinv_fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]
+            hinv_fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]
           exact inv.due_bound.2.2.1
         · rw [hinv_fields.2.2.2.2.2.2.2.2.2.2.2.1,
             hinv_fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]
@@ -1459,7 +1454,6 @@ theorem overdue_after_raLearn_or_na {c : _root_.Link.Calls.Config} {s : ArrayLin
     · subst hxs
       by_cases hmv : decide ((q.nd.cache x).map (·.reach) ≠ (_root_.Link.Nd.Host.raLearn slla (q.nd.cache x)).map (·.reach)) = true
       · simp only [hmv, Bool.true_or, true_and, ↓reduceIte] at hto
-        have : max (max q.nd.lastAnyNs t + q.nd.vars.retransTimer) q.nd.retransChangedAt + c.timerSlack < t := hto
         omega
       · simp only [Bool.not_eq_true] at hmv
         simp only [hmv, Bool.false_or, and_false, ↓reduceIte] at hto
@@ -1635,7 +1629,7 @@ structure NdRecvDeps (c : _root_.Link.Calls.Config) : Prop where
           (∃ i < s.nd.own_len.val, ∃ o, s.nd.own.val[i]? = some o ∧ o.state = .Tentative ∧ d = o.deadline) ∨
           (∃ n ∈ s.nd.cache.val, n.address ≠ 0#u128 ∧
             (d = n.deadline ∨ (n.want_ns ≠ .Nothing ∧
-              d.val = activeAt (whenReady (whenMax s.nd.ns_unheld n.last_ns) s.nd.retrans_ms.val)))) ∨
+              d.val = activeAt (whenReady n.ns_spaced_from s.nd.retrans_ms.val)))) ∨
           (∃ r ∈ s.nd.routers.val, r.address ≠ 0#u128 ∧ d = r.until))
   found_duplicate_spec :
     ∀ (s : ArrayLink) (at' : Usize) (o : nd.Own),
@@ -2724,9 +2718,7 @@ theorem owe_nd_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
       owedNs_perm := by rw [hf.2.2.2.2.2.2.1]; exact inv.owedNs_perm
       nsTimes_bound := by rw [hf.2.2.2.2.2.2.1]; exact inv.nsTimes_bound
       ns_unheld_le := by rw [hf.2.2.2.2.2.2.1, hf.2.2.2.2.2.2.2.2.2.2.2.1]; exact inv.ns_unheld_le
-      lastAnyNs_le := by rw [hf.2.2.2.2.2.2.2.2.2.2.2.1]; exact inv.lastAnyNs_le
-      ns_unheld_le_last := by rw [hf.2.2.2.2.2.2.1]; exact inv.ns_unheld_le_last
-      cache_last_ns_le_last := by rw [hf.2.2.2.2.2.2.1]; exact inv.cache_last_ns_le_last
+      cache_spaced_le_since := by rw [hf.2.2.2.2.2.2.1]; exact inv.cache_spaced_le_since
       retransChangedAt_le := by rw [hf.2.2.2.2.2.2.2.2.2.2.2.1]; exact inv.retransChangedAt_le
       routers_nodup := by rw [hf.2.2.2.2.2.2.1]; exact inv.routers_nodup
       routers_eq := by rw [hf.2.2.2.2.2.2.1]; exact inv.routers_eq
@@ -3395,9 +3387,7 @@ theorem redirected_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
         owedNs_perm := by simp only [s']; rw [hnd_f.2.2.1]; exact inv1.owedNs_perm
         nsTimes_bound := by simp only [s']; rw [hnd_f.2.2.1, hnd_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2]; exact inv1.nsTimes_bound
         ns_unheld_le := by simp only [s']; rw [hnd_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2]; exact inv1.ns_unheld_le
-        lastAnyNs_le := inv1.lastAnyNs_le
-        ns_unheld_le_last := by simp only [s']; rw [hnd_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2]; exact inv1.ns_unheld_le_last
-        cache_last_ns_le_last := by simp only [s']; rw [hnd_f.2.2.1]; exact inv1.cache_last_ns_le_last
+        cache_spaced_le_since := by simp only [s']; rw [hnd_f.2.2.1]; exact inv1.cache_spaced_le_since
         retransChangedAt_le := inv1.retransChangedAt_le
         routers_nodup := by simp only [s']; rw [hnd_f.2.2.2.1]; exact inv1.routers_nodup
         routers_eq := by simp only [s']; rw [hnd_f.2.2.2.1]; exact inv1.routers_eq
@@ -3510,7 +3500,7 @@ theorem redirected_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
         due_bound := by
           simp only [dueBound, s']
           rw [hnd_f.1, hnd_f.2.1, hnd_f.2.2.1, hnd_f.2.2.2.1, hnd_f.2.2.2.2.2.2.1,
-            hnd_f.2.2.2.2.2.2.2.2.2.2.2.2.1, hnd_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2]
+            hnd_f.2.2.2.2.2.2.2.2.2.2.2.2.1]
           exact inv1.due_bound }
   have hsil2 : ∀ e ∈ es2, SilentAt c s.now.val e := by
     intro e he
@@ -4794,22 +4784,23 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
               exact Or.inl ⟨sf.nd.cache.val[j]'hlt', List.getElem_mem hlt',
                 by rw [heq]; exact hnz, by rw [heq]; exact ha, l, by rw [heq]; exact hl, hle⟩
             · rw [hsf_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]
-              exact Or.inr h2
+              refine Or.inr ⟨fun n' hn' hnz' => ?_, h2.2⟩
+              obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn'
+              have hj8 : j < 8 := by rw [sf.nd.cache.property] at hj; exact hj
+              obtain ⟨n, hn, heq, -, -⟩ := hcache_get j hj8 _ (List.getElem?_eq_getElem hj)
+              rw [heq] at hnz' ⊢
+              exact h2.1 n (List.mem_of_getElem? hn) hnz'
           ns_unheld_le := by
             rw [hsf_f.2.2.2.2.2.2.2.2.2.2.2.2.1,
               hsf_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]
             exact inv1_rl.ns_unheld_le
-          lastAnyNs_le := by rw [hsf_f.2.2.2.2.2.2.2.2.2.2.2.2.1]; exact inv1_rl.lastAnyNs_le
-          ns_unheld_le_last := by
-            rw [hsf_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]
-            exact inv1_rl.ns_unheld_le_last
-          cache_last_ns_le_last := by
+          cache_spaced_le_since := by
             intro n' hn' hnz l hl
             obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn'
             have hj8 : j < 8 := by rw [sf.nd.cache.property] at hj; exact hj
             obtain ⟨n, hn, heq, -, -⟩ := hcache_get j hj8 _ (List.getElem?_eq_getElem hj)
-            rw [heq] at hnz hl
-            exact inv1_rl.cache_last_ns_le_last n (List.mem_of_getElem? hn) hnz l hl
+            rw [heq] at hnz hl ⊢
+            exact inv1_rl.cache_spaced_le_since n (List.mem_of_getElem? hn) hnz l hl
           retransChangedAt_le := by
             rw [hnow_eq]
             simp only [q_final, rca_ra]
@@ -4972,7 +4963,6 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
           exact inv1_rl.due_bound.2.1
         · rw [hs4_f.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hs4_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
             hs4_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            hs4_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
             hretrans_eq_old]
           exact inv1_rl.due_bound.2.2.1
         · rw [hs4_f.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hs4_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]

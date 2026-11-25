@@ -17,7 +17,7 @@ public import FictionetLayerLink.Groups.after
 public import FictionetLayerLink.Groups.elapsed
 public import FictionetLayerLink.Groups.nd_Nd_assigned_source_loop
 public import FictionetLayerLink.Groups.discovery_active_at
-public import FictionetLayerLink.Groups.when_latest
+public import FictionetLayerLink.Groups.when_ready_at
 public import FictionetLayerLink.Groups.Link_schedule
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -228,7 +228,7 @@ def discovery.Link.finish_apply6
     else
       do
       let i4 ←
-        discovery.Link.ns_ready_at memoryMemoryInst self1 place.last_ns
+        discovery.Link.ns_ready_at memoryMemoryInst self1 place.ns_spaced_from
       let i5 ← discovery.active_at i4
       Link.schedule memoryMemoryInst self1 i5
   discovery.Link.resolve_owed_na memoryMemoryInst self2 now place.address e

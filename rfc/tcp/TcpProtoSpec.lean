@@ -604,6 +604,10 @@ deriving DecidableEq, Repr
      header.
 -/
 
+/-- The largest IP payload carrying a TCP segment without IPv6 jumbograms
+(RFC 8200 §3 / RFC 791 §3.1: 16-bit Payload Length = 65535). -/
+def maxIpPayload : Nat := 65535
+
 /-- The largest segment the IP layer can carry. IPv4: Total Length is 16 bits
 and counts the IP header, which is at least 20 octets (RFC 791 §3.1), so a
 segment has at most 65515 octets; this also keeps the 16-bit TCP Length of
@@ -6223,7 +6227,12 @@ def ActionOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx) : Prop :
   if phase a p != .start && f.rst && !rstEchoAccepted cfg a p x then x.d.action = .dropSilent
   else
     match phase a p with
-    | .start => s.isInitialSyn = true ∧ f.rst = false ∧ x.d.action = .process
+    | .start =>
+      if f.ack = true then
+        x.d.action = (if f.rst then RxAction.dropSilent else RxAction.replyRst)
+      else if f.rst = true then x.d.action = .dropSilent
+      else if f.syn = true then x.d.action = .process
+      else x.d.action = .dropSilent
     | .synSent =>
       let ak := s.header.ack
       if f.ack = true ∧ (le32 ak (st.iss.getD 0) = true ∨ lt32 st.nxt ak = true) then
@@ -6345,8 +6354,20 @@ def demandedReply (a : Agreed) (p : List Event) (x : Rx) : Option Reply :=
       delete the TCB, and return.
 -/
 
-/-- One entry's effect on the owed replies. A sent segment discharges the
-first one; an ACK also discharges every other owed ACK, since one ACK
+/-- Remove the first queued `.rst orig` reply in `o` that segment `s` answers
+under `RstFormOk` (RFC 9293 §3.10.7.4 fifth check), preserving the order of all
+remaining owed replies. -/
+def removeAnsweredRst (s : Segment) : List Reply → Option (List Reply)
+  | [] => none
+  | .rst orig :: rest =>
+    if RstFormOk orig s then some rest
+    else (removeAnsweredRst s rest).map (.rst orig :: ·)
+  | r :: rest => (removeAnsweredRst s rest).map (r :: ·)
+
+/-- One entry's effect on the owed replies. A sent RST matching any owed
+`.rst orig` via `RstFormOk` answers and removes that `.rst orig` while keeping
+the order of remaining owed replies; otherwise a sent segment discharges the
+first one, and an ACK also discharges every other owed ACK, since one ACK
 answers them all (MUST-58, MUST-59: "it MUST process them all before sending
 any ACK segments"). The reset of `rstClose` flushes the replies owed before
 it: §3.10.7.4 "send a reset, ... all segment queues should be flushed, ...
@@ -6362,10 +6383,18 @@ def owedStep (a : Agreed) (o : List Reply) (pe : List Event × Event) : List Rep
       match demandedReply a pe.1 x with
       | some r => if x.d.action == .rstClose then [r] else o ++ [r]
       | none => o
-  | .sent _ =>
-    match o with
-    | [] => []
-    | r :: rest => if r.isAck then rest.filter (fun q => !q.isAck) else rest
+  | .sent x =>
+    if x.seg.header.flags.rst then
+      match removeAnsweredRst x.seg o with
+      | some o' => o'
+      | none =>
+        match o with
+        | [] => []
+        | r :: rest => if r.isAck then rest.filter (fun q => !q.isAck) else rest
+    else
+      match o with
+      | [] => []
+      | r :: rest => if r.isAck then rest.filter (fun q => !q.isAck) else rest
   | .closed _ _ => []
   | .cwndReduced _ | .pathMtuReduced _ _ | .pathMtuConfirmed _ _ | .pathProbeRequested _ _ _
   | .closeRequested _ => o
@@ -6393,15 +6422,16 @@ def owedReplies (a : Agreed) (tr : List Event) : List Reply :=
 -/
 
 /-- A sent segment is the reply `r` after the log `p`, with every field the
-RFC fixes. For `.ack`, `URG` is governed by `SendRules` and `SendUrgentOk`
+RFC fixes. For `.ack`, piggybacked data/PSH/FIN is permitted (RFC 1122 §4.2.3.2,
+RFC 9293 §3.8.6.3), and `URG` is governed by `SendRules` and `SendUrgentOk`
 so reply ACKs carry the urgent pointer when urgent data is outstanding
 (RFC 9293 §3.8.5) and clear `URG` otherwise. -/
 def ReplyOk (a : Agreed) (p : List Event) (s : Segment) : Reply → Prop
   | .ack rcvNxt =>
     s.header.flags.ack = true ∧ s.header.flags.syn = false ∧ s.header.flags.rst = false ∧
-    s.header.flags.fin = false ∧ s.header.flags.psh = false ∧
-    s.data = [] ∧ s.header.seq = (sndState a p).nxt ∧
-    le32 rcvNxt s.header.ack = true ∧ RcvNxtOk a p s.header.ack
+    s.header.seq = (sndState a p).nxt ∧
+    le32 rcvNxt s.header.ack = true ∧ RcvNxtOk a p s.header.ack ∧
+    ((sndState a p).iss = none → s.header.flags.fin = false ∧ s.data = [])
   | .ackData =>
     s.header.flags.ack = true ∧ s.header.flags.syn = false ∧ s.header.flags.rst = false ∧
     s.header.seq = (sndState a p).nxt ∧ RcvNxtOk a p s.header.ack
@@ -6503,8 +6533,9 @@ def pendingAbort (a : Agreed) (p : List Event) : Bool :=
   match p.getLast? with
   | some (.sent t) =>
     t.seg.header.flags.rst &&
-    !(match owedReplies a p.dropLast with
-      | .rst o :: _ => decide (RstFormOk o t.seg)
+    !((owedReplies a p.dropLast).any fun q =>
+      match q with
+      | .rst o => decide (RstFormOk o t.seg)
       | _ => false)
   | _ => false
 
@@ -6950,7 +6981,11 @@ def SendRules (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List Event) 
   SendSequenceOk a p s ∧
   (f.rst = true → f.fin = false ∧ f.urg = false ∧ f.psh = false) ∧
   (match owedReplies a p with
-   | r :: _ => ReplyOk a p s r ∨
+   | r :: rest => ReplyOk a p s r ∨
+     (f.rst = true ∧
+       (r :: rest).any (fun q => match q with
+         | .rst orig => decide (RstFormOk orig s)
+         | _ => false) = true) ∨
      (f.rst = true ∧ abortMayRst a p = true ∧ s.header.seq = st.nxt ∧ f.ack = false ∧ f.syn = false)
    | [] =>
      f.rst = true →
@@ -7543,7 +7578,11 @@ def RepliesSent (a : Agreed) (r : Nat → Event) : Prop :=
   let pre (n : Nat) : List Event := (List.range n).map r
   (∀ t, ∃ n, t ≤ (r n).time) →
   ∀ n, owedReplies a (pre n) ≠ [] →
-    (∃ k x, n ≤ k ∧ r k = .sent x) ∨ (∃ k, n ≤ k ∧ ended (pre k) = true)
+    (∃ k x, n ≤ k ∧ r k = .sent x ∧
+      match owedReplies a (pre k) with
+      | q :: _ => ReplyOk a (pre k) x.seg q
+      | [] => False) ∨
+    (∃ k, n ≤ k ∧ ended (pre k) = true)
 
 /- RFC 9293 §3.6.1, verbatim:
 

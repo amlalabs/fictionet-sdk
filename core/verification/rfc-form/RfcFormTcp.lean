@@ -209,13 +209,26 @@ each after the first starting where the one before ended (`Follows`):
 `ReopenOk` holds of each reopened log, the log before it, and what the
 resumed log after it adds. No rule of `rfc/tcp` changes. -/
 
-/-- Where a connection log of the part starts. -/
+/-- Where a connection log of the part starts. `resumed r` carries whether the
+resumed TIME-WAIT incarnation itself began from a TIME-WAIT reopen (`r = b.start.isReopened`). -/
 inductive Start where
   | fresh
   | listen
   | reopened
-  | resumed
+  | resumed (reopened : Bool)
 deriving DecidableEq, Repr
+
+/-- Whether a connection log began from TIME-WAIT reopen (directly or resumed
+from a TIME-WAIT incarnation that itself began from TIME-WAIT reopen). -/
+def Start.isReopened : Start → Bool
+  | .reopened => true
+  | .resumed r => r
+  | _ => false
+
+/-- Whether a connection log is a resumed TIME-WAIT incarnation. -/
+def Start.isResumed : Start → Bool
+  | .resumed _ => true
+  | _ => false
 
 /-- One connection log of the part: where it starts, its agreed values,
 what it starts with from the log before (`carried`), and the part's own
@@ -254,27 +267,30 @@ def listenCarried (a : Agreed) (l : List (Ev Message)) : List (Ev Message) :=
     | _ => false
 
 /-- Where the log after `c` starts, read off how `c` ended: its last
-protocol event. -/
-def nextStart (c : Conn Message) : Start :=
+protocol event (carrying `before`'s `isReopened` flag when resuming TIME-WAIT). -/
+def nextStart (c : Conn Message) (before : Option (Conn Message) := none) : Start :=
+  let resumedStart : Start :=
+    .resumed (match before with | some b => b.start.isReopened | none => false)
   match c.proto.getLast? with
   | some (.received x) =>
-    if x.d.action = .toListen then (if c.start = .reopened then .resumed else .listen)
+    if x.d.action = .toListen then (if c.start = .reopened then resumedStart else .listen)
     else if x.d.action = .reopen then .reopened
     else .fresh
   | some (.closed _ .toListenTimeout) =>
-    if c.start = .reopened then .resumed else .listen
+    if c.start = .reopened then resumedStart else .listen
   | _ => .fresh
 
 /-- `d` follows `c` (and `before`, the log before `c`): `c` ended, and `d`
 starts where `c` ended. -/
 def Follows (before : Option (Conn Message)) (c d : Conn Message) : Prop :=
-  ended c.proto = true ∧ d.start = nextStart c ∧
+  ended c.proto = true ∧ d.start = nextStart c before ∧
   match d.start with
   | .fresh => d.carried = []
   | .listen => d.carried = listenCarried c.agreed c.log
   | .reopened => ∃ x y m, c.log.getLast? = some (.entry (.received x m)) ∧
       d.carried = [.entry (.received y m)]
-  | .resumed => ∃ b, before = some b ∧ d.carried = b.log.dropLast ∧ d.agreed = b.agreed
+  | .resumed r => ∃ b, before = some b ∧ d.carried = b.log.dropLast ∧
+      d.agreed = b.agreed ∧ r = b.start.isReopened
 
 /-- Each log after the first follows the one before. -/
 def Linked (before : Option (Conn Message)) : List (Conn Message) → Prop
@@ -283,13 +299,13 @@ def Linked (before : Option (Conn Message)) : List (Conn Message) → Prop
 
 /-- What a resumed log adds, if the next log is one. -/
 def resumedOwn : List (Conn Message) → List (Ev Message)
-  | d :: _ => if d.start = .resumed then d.own else []
+  | d :: _ => if d.start.isResumed then d.own else []
   | [] => []
 
 /-- A log whose duties the resumed log after the next carries: the next is
 reopened and the one after it resumes this one. -/
 def Superseded : List (Conn Message) → Prop
-  | d :: e :: _ => d.start = .reopened ∧ e.start = .resumed
+  | d :: e :: _ => d.start = .reopened ∧ e.start.isResumed = true
   | _ => False
 
 /-- `P` holds of every log not superseded. -/
@@ -459,7 +475,7 @@ def Reads {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) (ne
   List.Pairwise (fun a b => ∀ ta tb, a.time = some ta → b.time = some tb → ta ≤ tb) log ∧
   (∀ e ∈ log, e.Ok net) ∧
   ∀ c ∈ cs, EndpointTraceUntimed cfgOf secret net tolPpm cfg c.agreed (entries c.log)
-    (c.start == .reopened)
+    c.start.isReopened
 
 /-- The endpoint rules of `rfc/tcp`, as core reads an RFC spec, for one TCP
 part: its events read as connection logs (`Reads`, untimed). The log is
@@ -473,7 +489,7 @@ def form {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig) (secr
   Finished log := ∃ cs, Reads cfgOf secret net tolPpm cfg log cs ∧
     (∀ c ∈ cs, AckDeadlinesOk c.agreed c.proto) ∧
     AllLive (fun c => EndpointFinished cfgOf secret net tolPpm cfg c.agreed (entries c.log)
-      (c.start == .reopened)) cs
+      c.start.isReopened) cs
   below := Ev.below
   above := Ev.above
   up := Ev.up
@@ -582,7 +598,7 @@ theorem reads_fresh {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : S
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hd
     rcases hd with rfl | rfl
     · exact traces _ List.mem_cons_self
-    · simpa [Conn.log, show (Start.fresh == Start.reopened) = false from rfl] using
+    · simpa [Conn.log, Start.isReopened] using
         ((endpointTrace_iff_untimed_and_ackDeadlines cfgOf secret net tolPpm cfg b
           (entries more) false).mp trace).1
 

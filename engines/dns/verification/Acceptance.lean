@@ -4,6 +4,7 @@ import DnsEngineConfig
 import DnsEngineNames
 import DnsEngineReply
 import DnsEngineReplyLookup
+import DnsEngineTakeReply
 import DnsEngineRetry
 import DnsEngineIdle
 import DnsResponderNames
@@ -1395,6 +1396,69 @@ theorem multiQdMsg_overflow : Dns.StandardQuestionOverflow multiQdMsg := by
     exact absurd h1 (by decide))
   (pin := 10373722987293475067)
 
+/-! ## Section 3b: The reply step (`DnsEngineTakeReply`) -/
+
+private theorem sampleEngWithLookup_slot0 :
+    slots.Slots.slot (Pending.Insts.CoreMarkerCopy 1#usize 1#usize)
+      sampleEngWithLookup.lookups 0#usize = ok 0#usize := by
+  have hc0 : (UScalar.cast .Usize 0#u16 : Usize) = 0#usize := UScalar.eq_of_val_eq (by scalar_tac)
+  unfold slots.Slots.slot
+  simp only [show (0#usize < 1#usize) by decide, ↓reduceIte,
+    show sampleEngWithLookup.lookups.order.index_usize 0#usize = ok 0#u16 from
+      array_make1_idx0 0#u16 (by decide),
+    lift, hc0, bind_ok]
+
+private theorem emptyRtts_values :
+    ∀ x ∈ sampleEngWithLookup.rtts.rows.val, x.value.val < 2 ^ 63 := by
+  intro x hx
+  have hrows : sampleEngWithLookup.rtts.rows = Array.repeat 1024#usize Rtt.ZERO := rfl
+  rw [hrows, Array.repeat_val, List.mem_replicate] at hx
+  rw [hx.2]
+  unfold Rtt.ZERO
+  simp
+
+private theorem emptyRtts_order :
+    ∀ v ∈ sampleEngWithLookup.rtts.order.val, v.val < 1024 := by
+  intro v hv
+  have horder : sampleEngWithLookup.rtts.order = Array.repeat 1024#usize 0#u16 := rfl
+  rw [horder, Array.repeat_val, List.mem_replicate] at hv
+  rw [hv.2]
+  decide
+
+private theorem tcDnsMsg_rows :
+    ∀ (k : Nat) (row : message.Record), k < tcDnsMsg.additional.length →
+      tcMsg.records.val[tcMsg.answers.val + tcMsg.authorities.val + k]? = some row →
+      (row.kind.val = 41 ↔ ∃ o, tcDnsMsg.additional[k]? = some (.opt o)) ∧
+      (∀ o, tcDnsMsg.additional[k]? = some (.opt o) → row.ttl.val / 2 ^ 24 =
+        o.extendedRcode.val) := by
+  intro k row hk
+  exact absurd hk (by simp [tcDnsMsg])
+
+-- The mutant uses every reply as the answer, a truncated one included.
+#rfc_acceptance DnsEngineTakeReply.take_reply_rfc
+  (witness := ⟨Slice U8, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize,
+    sliceOctets, sampleEngWithLookup, 0#usize, .Udp ep53 epSrv, tcMsg, tcBytesSl, tcDnsMsg,
+    0#usize, samplePending1, epSrv, [], 512,
+    rfl, by decide, rfl, by decide, by decide, tcDnsMsg_rows, by decide, (fun _ h => by cases h),
+    by decide, sampleEngWithLookup_slot0, rfl, rfl, ⟨0, by decide, by decide, rfl⟩,
+    (fun i j hi hj _ _ _ => by have h1 : (1#usize).val = 1 := rfl; omega), by decide, by decide, by decide, by decide,
+    emptyQueue_holds _, by decide, by decide, emptyRtts_values, by decide, emptyRtts_order,
+    trivial⟩)
+  (mutant reply.Dns.take_reply := fun _ self _ _ _ => ok (.Answer, self))
+  (refutes := by
+    intro h
+    obtain ⟨taken, self', hstep, hTC, -⟩ := h sliceOctets sampleEngWithLookup 0#usize
+      (.Udp ep53 epSrv) tcMsg tcBytesSl tcDnsMsg 0#usize samplePending1 epSrv [] 512
+      rfl (by decide) rfl (by decide) (by decide) tcDnsMsg_rows (by decide) (fun _ h => by cases h)
+      (by decide) sampleEngWithLookup_slot0 rfl rfl ⟨0, by decide, by decide, rfl⟩
+      (fun i j hi hj _ _ _ => by have h1 : (1#usize).val = 1 := rfl; omega) (by decide) (by decide) (by decide) (by decide)
+      (emptyQueue_holds _) (by decide) (by decide) emptyRtts_values (by decide) emptyRtts_order
+    rw [ok.injEq, Prod.mk.injEq] at hstep
+    obtain ⟨rfl, rfl⟩ := hstep
+    have hused := ((hTC (by decide)).1.2.2 (by decide)).1
+    cases hused)
+  (pin := 11290492655676401159)
+
 /-! ## Section 4: Server selection, RTT sampling, port/ID freshness and work bounds (`DnsEngineRetry`) -/
 
 #rfc_acceptance DnsEngineRetry.lookup_valid_rfc
@@ -1674,8 +1738,8 @@ theorem multiQdMsg_overflow : Dns.StandardQuestionOverflow multiQdMsg := by
   Dns.Label.Valid => DnsEngineNames.name_valid_rfc
   Dns.Name.Equiv => DnsEngineNames.zones_same_name_rfc
   Dns.Name.AtOrBelow => DnsEngineNames.zones_below_rfc
-  Dns.TcReplyHandling => DnsEngineReply.classify_header_tc_rfc
-  Dns.EdnsFallbackRecommended => DnsEngineReply.edns_fallback_rfc
+  Dns.TcReplyHandling => DnsEngineTakeReply.take_reply_rfc
+  Dns.EdnsFallbackRecommended => DnsEngineTakeReply.take_reply_rfc
   Dns.ResponseMatches => DnsEngineReplyLookup.reply_lookup_udp_rfc
   Dns.ResolverResponseMatches => DnsEngineReplyLookup.reply_lookup_udp_rfc
   Dns.Pairwise₂ => DnsEngineReply.question_fits_one_rfc
@@ -1686,7 +1750,8 @@ theorem multiQdMsg_overflow : Dns.StandardQuestionOverflow multiQdMsg := by
   Dns.Resolver.MinIntervalOk => DnsEngineConfig.new_config_rfc
   Dns.Resolver.NoHistoryRttOk => DnsEngineConfig.new_config_rfc
   Dns.Resolver.NextAddressRecommended => DnsEngineRetry.first_next_rfc
-  Dns.Resolver.RttSampleOk => DnsEngineRetry.sole_send_rtt_rfc
+  Dns.Resolver.RttSampleOk => DnsEngineTakeReply.take_reply_rfc
+  Dns.Resolver.PruneRecommended => DnsEngineTakeReply.take_reply_rfc
   Dns.Resolver.RetryExhaustionOk => DnsEngineRetry.expire_exhausted_rfc
   Dns.Resolver.TemporaryFailureNotAbsence => DnsEngineRetry.expire_exhausted_rfc
   -- Remaining `DnsResolver` rules:
@@ -1698,7 +1763,6 @@ theorem multiQdMsg_overflow : Dns.StandardQuestionOverflow multiQdMsg := by
   Dns.Resolver.DefaultIntervalOk => not covered
   Dns.Resolver.DelegationReinitializesRecommended => not covered
   Dns.Resolver.GeneralLookupResultRecommended => not covered
-  Dns.Resolver.PruneRecommended => not covered
   Dns.Resolver.QuestionMatchesRR => not covered
   Dns.Resolver.SpawnedCounterRecommended => not covered
   Dns.Resolver.UpperBoundOk => not covered

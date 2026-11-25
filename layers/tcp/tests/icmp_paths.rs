@@ -171,18 +171,17 @@ fn make_v4_icmp_bytes(
     buf
 }
 
-/// RFC 9293 section 3.9.2.2 (SHLD-26) and RFC 5927 section 5.2: a hard
-/// error SHOULD abort the connection; the synchronized states RFC 5927
-/// excepts are ESTABLISHED through TIME-WAIT, so SYN-RECEIVED is not one of
-/// them. Passive SYN-RECEIVED returns to LISTEN via `Tcp::report`; active
-/// (simultaneous-open) SYN-RECEIVED closes.
+/// RFC 5461 §4 (blind ICMP reset protection): SYN-RECEIVED is a synchronized
+/// state (RFC 9293 §3.3.2), so a hard ICMP error is treated as a soft error
+/// rather than aborting the connection or destroying TIME-WAIT state.
 #[test]
-fn hard_error_in_syn_received_aborts() {
+fn hard_error_in_syn_received_is_soft() {
     let mut a = made(4096, 1000);
     let mut b = made(4096, 900_000);
     b.rows[0]
         .open_passive(80, fictionet_layer_tcp::Bound::Any)
         .unwrap();
+    b.rows[0].set_reports(true);
     a.connect(0, ends(false), 1).unwrap();
     let mut out = vec![0u8; 1600];
     let (n, _) = a.pull(&mut out, 1).unwrap();
@@ -193,10 +192,14 @@ fn hard_error_in_syn_received_aborts() {
     let effect = b.rows[0].icmp_error(PORT_UNREACHABLE_V4, false, syn_ack_seq);
     assert_eq!(
         effect,
-        Effect::Abort,
-        "an in-flight Port Unreachable about the SYN,ACK leaves SYN-RECEIVED open"
+        Effect::Kept,
+        "RFC 5461 §4: hard ICMP in SYN-RECEIVED must be treated as soft"
     );
-    // Through Tcp::report, a passive SYN-RECEIVED returns to LISTEN.
+    assert!(b.rows[0].reports.pending);
+    assert!(b.rows[0].reports.icmp.active);
+    // Through Tcp::report, passive SYN-RECEIVED stays in SYN-RECEIVED and queues the ICMP report.
+    b.rows[0].reports.pending = false;
+    b.rows[0].reports.icmp.active = false;
     let icmp_bytes = make_v4_icmp_bytes(3, 3, [0; 4], B4, A4, 44, 80, 10000, syn_ack_seq);
     let errored = Errored {
         packet: &icmp_bytes[..],
@@ -211,9 +214,10 @@ fn hard_error_in_syn_received_aborts() {
     b.report(errored);
     assert_eq!(
         b.rows[0].state,
-        State::Listen,
-        "passive SYN-RECEIVED hard error must return to LISTEN"
+        State::SynReceived,
+        "RFC 5461 §4: passive SYN-RECEIVED hard ICMP must remain in SYN-RECEIVED"
     );
+    assert!(b.reports_owed);
 }
 
 /// RFC 5927 section 5.1, as rfc/tcp `IcmpError.hard` reads it: `ICMPv6`
