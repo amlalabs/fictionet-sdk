@@ -154,6 +154,47 @@ theorem update_window_spec (c : conn.Conn B E) (position ack : U64) (field : U16
   unfold arrive.Conn.update_window
   simp only [lift, bind_ok, hwnd, hc']
 
+/-- `take_window` (RFC 9293 §3.10.7.4, §3.8.6), from the step of
+`update_window_scaled` it makes first (`c1`). When that step leaves SND.WL1
+and SND.WL2 at the segment's position and ACK, the result is `c1`. Otherwise
+SND.WND, an offset from SND.UNA, shrinks by the octets acknowledged,
+saturating at zero, so the right edge stays where it was; when that leaves it
+zero, `zwp_acked` runs on the shrunk connection. -/
+theorem take_window_spec (c c1 : conn.Conn B E) (position una ack window : U64)
+    (hua : una.val ≤ ack.val)
+    (hc1 : arrive.Conn.update_window_scaled iR iM eR eM c position ack window = ok c1) :
+    (c1.send.wl1 = position ∧ c1.send.wl2 = ack →
+      arrive.Conn.take_window iR iM eR eM c position una ack window = ok c1) ∧
+    (¬ (c1.send.wl1 = position ∧ c1.send.wl2 = ack) →
+      ∃ w : U64, w.val = c.send.window.val - (ack.val - una.val) ∧
+        (w.val ≠ 0 → arrive.Conn.take_window iR iM eR eM c position una ack window =
+          ok { c1 with send := { c1.send with window := w } }) ∧
+        (w.val = 0 → arrive.Conn.take_window iR iM eR eM c position una ack window =
+          alive.Conn.zwp_acked iR iM eR eM { c1 with send := { c1.send with window := w } })) := by
+  refine ⟨fun ⟨h1, h2⟩ => ?_, fun hk => ?_⟩
+  · unfold arrive.Conn.take_window
+    rw [hc1, bind_ok]
+    simp [h1, h2]
+  · obtain ⟨i, hi, hiv⟩ := ok_of_spec (UScalar.sub_spec (x := ack) (y := una) (by omega))
+    obtain ⟨w, hw, hwv⟩ := ok_of_spec (TcpLayerAcceptable.sub0_spec c.send.window i)
+    have hcond : ((c1.send.wl1 != position) || (c1.send.wl2 != ack)) = true := by
+      by_cases h1 : c1.send.wl1 = position
+      · have h2 : c1.send.wl2 ≠ ack := fun h2 => hk ⟨h1, h2⟩
+        simp [h2]
+      · simp [h1]
+    refine ⟨w, by rw [hwv, hiv.1], fun hz => ?_, fun hz => ?_⟩
+    · have hw0 : (w = 0#u64) = False := by
+        apply propext; constructor
+        · intro h; exact hz (by rw [h]; rfl)
+        · intro h; exact h.elim
+      unfold arrive.Conn.take_window
+      rw [hc1, bind_ok]
+      simp only [hcond, ↓reduceIte, hi, bind_ok, hw, hw0]
+    · have hw0 : w = 0#u64 := UScalar.eq_of_val_eq (by rw [hz]; rfl)
+      unfold arrive.Conn.take_window
+      rw [hc1, bind_ok]
+      simp only [hcond, ↓reduceIte, hi, bind_ok, hw, hw0]
+
 /-! ## 2. Total `assemble.Runs.add` and `arrive.Conn.ingest_sack_blocks` -/
 
 private theorem usize_max_ge_slice_len {α : Type} (s : Slice α) :
