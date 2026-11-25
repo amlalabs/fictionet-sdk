@@ -4,6 +4,11 @@ import TcpLayerTopDataGeneralGoTextOpen
 import TcpLayerTopDataGeneralGoTextRecv
 import TcpLayerTopDataEarlyAbove
 import TcpLayerTopDataArriveAck
+import TcpLayerTopDataProcBurst
+import TcpLayerTopDataGeneralGoReads
+import TcpLayerTopDataUserHelpers
+import TcpLayerTopDataGeneralGoAckSeq
+import TcpLayerTopHandshakeReclaim
 
 /-! # The processed row of an open-row arrival: statement (`TcpLayerTopDataGeneralGo`)
 
@@ -984,5 +989,165 @@ theorem goStep_slice_recv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
   exact ⟨c5, c6, h6, hk, hx, hcl, hncl⟩
 
 end SliceHost
+
+/-! ## The burst of the slice with SEG.ACK = SND.UNA: the endpoint log and the host's reading -/
+
+section SliceTrace
+
+variable {B E : Type}
+  {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+  {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+
+/-- A processed arrival whose SEG.ACK is SND.UNA leaves SND.UNA where it was. -/
+theorem sndState_una_snoc_rx_at_una (a : Agreed) (p : List Event) (x : Rx)
+    (hak : x.seg.header.ack = (sndState a p).una) :
+    (sndState a (p ++ [.received x])).una = (sndState a p).una := by
+  rw [TcpLayerTopDataUserHelpers.sndState_snoc]
+  unfold sndStep
+  simp only
+  split
+  · simp only [hak, TcpProtoSpec.SendStream.lt32_self, Bool.false_and, Bool.false_eq_true,
+      ↓reduceIte]
+  · split <;> rfl
+
+/-- On an open row, no position the log calls outstanding lies below SND.UNA. -/
+theorem not_lt32_una_of_outstanding (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
+    (env : OpenEnv lwB lwE c a p rs) (y : UInt32)
+    (hout : outstanding (sndState a p) y = true) : lt32 y (sndState a p).una = false := by
+  obtain ⟨yN, h1, h2, rfl⟩ := TcpLayerTopDataGeneralGoAckSeq.outstanding_nat (sndState a p)
+    c.send.una.val c.send.max.val y env.snd_una env.snd_nxt env.una_le_max
+    (by have := env.flight_le; omega) hout
+  rw [env.snd_una, TcpLayerArrive.lt32_nat, TcpLayerArrive.ofNat32, TcpLayerArrive.ofNat32]
+  have := env.flight_le
+  simp only [decide_eq_false_iff_not, not_and, Nat.not_lt]
+  intro h0
+  omega
+
+private theorem entry_time_le_proj {tr : List (Entry Msg)} {t : Nat}
+    (ht : ∀ e ∈ tr, e.time ≤ t) : ∀ ev ∈ proj tr, ev.time ≤ t :=
+  TcpLayerTopHandshakeReclaim.entry_time_le_of_proj ht
+
+/-- The endpoint log of the slice's record after the arrival, when SEG.ACK
+is SND.UNA (no octet newly acknowledged, so no RTT sample, congestion step or
+loss reaction is owed) and the segment carries no URG: the record's last log
+with `.received x m` appended meets the untimed endpoint rules and has no
+pending endpoint obligation. The decision's `RecvOk` is `go_slice_recv`'s;
+`hports`, `hlocal` and `hret` are what the take path furnishes about the
+arrival's ports, the local address and IP options. -/
+theorem go_slice_trace (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
+    {rs : ReceiveState} {x : Rx} {m : RecvMore}
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hest : c.state = .Established) (hiu : c.send.iss.val < c.send.una.val)
+    (htr : EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
+      (entries inc.log) inc.start.isReopened)
+    (hrecv : RecvOk net (tcpLocalConfigOf rb key) inc.agreed inc.proto x)
+    (hact : x.d.action = .process) (hsyn : x.seg.header.flags.syn = false)
+    (hurg : x.seg.header.flags.urg = false)
+    (hak : x.seg.header.ack = (sndState inc.agreed inc.proto).una)
+    (hports : ConnectionPortsOk (inc.proto ++ [.received x]))
+    (htime : ∀ y ∈ entries inc.log, y.time ≤ x.t)
+    (hlocal : m.localAddress = net.localAddress)
+    (hret : x.arrival.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood) :
+    EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
+        (entries inc.log ++ [Entry.received x m]) inc.start.isReopened ∧
+      NoPendingEndpointObligations tcpEndpointConfig inc.agreed
+        (entries inc.log ++ [Entry.received x m]) inc.start.isReopened := by
+  have hft : HasFourTuple c.state := by rw [hest]; trivial
+  have hnss : c.state ≠ .SynSent := by rw [hest]; intro hh; cases hh
+  have hsynA : (sndState inc.agreed inc.proto).synAcked = true := by
+    have hss := hm.snd_sync hft (by have := env.una_le_max; omega)
+    rw [hss.2.2.2.1]; exact decide_eq_true hiu
+  have hestL : established inc.agreed inc.proto = true := by
+    unfold established; rw [env.peer_syn, hsynA]; rfl
+  have hsettled : crossingSyns inc.proto = true → crossingOptionsSettled inc.proto = true :=
+    (hm.agreed_sync hft hnss).2.2.2.2.2 hestL
+  have hnla : lastAck inc.agreed inc.proto = false := by
+    have h := (hm.state_sync hft).2.2.1
+    rw [hest] at h; exact h
+  have hV := TcpLayerTopDataProcRecvOk.validTraceUntimed_snoc_process_open htr.2.2.2.2.1
+    hm.not_ended hm.not_awaiting_rst hm.not_pending_abort hnla env.time_wait hports rfl
+    (fun last hl => entry_time_le_proj htime last (List.mem_of_getLast? hl)) hsyn hsettled hrecv
+  have huna := sndState_una_snoc_rx_at_una inc.agreed inc.proto x hak
+  have hnoy : ∀ y, outstanding (sndState inc.agreed inc.proto) y = true →
+      lt32 y (sndState inc.agreed (inc.proto ++ [Event.received x])).una = true → False := by
+    intro y hout hlt
+    rw [huna, not_lt32_una_of_outstanding lwB lwE env y hout] at hlt
+    cases hlt
+  have hburst := TcpLayerTopDataProcBurst.proc_rx_react_burst_ok (optRtt := none) (optUrg := none)
+    (optCong := none) (emitCwndRed := false) htr hm.no_pending_obl hact hm.not_ended htime hV
+    hlocal hret hm.no_abort_call
+    (fun h => by
+      have h2 : phase inc.agreed inc.proto = .start := h
+      rw [env.phase] at h2; cases h2)
+    (fun _ _ _ _ _ _ ⟨y, _, hout, hlt⟩ => (hnoy y hout hlt).elim)
+    (fun _ _ _ _ _ _ _ _ ⟨y, _, hout, hlt⟩ => (hnoy y hout hlt).elim)
+    (fun _ _ _ _ _ _ _ _ _ _ _ _ _ ⟨y, _, hout, hlt⟩ => (hnoy y hout hlt).elim)
+    (fun _ h => by cases h) (fun _ h => by cases h) (fun _ h => by cases h) (fun h => by cases h)
+    ?_ ?_ (fun _ _ _ _ _ _ _ ⟨y, _, hout, hlt⟩ => (hnoy y hout hlt).elim)
+  · simpa [TcpLayerTopDataProcBurst.optEntry, TcpLayerTopDataProcBurst.optCwnd] using hburst
+  · intro _ _ _ uOff hu
+    simp [rxUrgentOffset, rxUrgent, hurg] at hu
+  · intro h
+    unfold repairs at h
+    have han : acksNew inc.agreed inc.proto x = false := by
+      unfold acksNew; rw [huna]; exact TcpProtoSpec.SendStream.lt32_self _
+    split at h
+    · simp only [Bool.and_eq_true] at h
+      exact absurd h.2 (by rw [show proj (entries inc.log) = inc.proto from rfl, han]; decide)
+    · cases h
+
+/-- `ProcOut.reads` for the slice with SEG.ACK = SND.UNA and no URG: the
+host still reads its events after `procEv nm inc.pair x m` with no
+reaction, the record's last log becoming `procInc inc [.received x m]`.
+`hnet` ties the decision's network to the record's pair, `hfits` and
+`hdispatch` are the take path's demultiplexing of the arrival to this TCB,
+and `htimeH` bounds the host log's times by the arrival's. -/
+theorem go_slice_reads (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {init : List (Inc Msg)}
+    {c : conn.Conn B E} {inc : Inc Msg} {rs : ReceiveState} {x : Rx} {m : RecvMore}
+    (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hcs : cs nm = init ++ [inc])
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hest : c.state = .Established) (hiu : c.send.iss.val < c.send.una.val)
+    (hnet : network inc.pair = some net)
+    (hrecv : RecvOk net (tcpLocalConfigOf rb key) inc.agreed inc.proto x)
+    (hact : x.d.action = .process) (hsyn : x.seg.header.flags.syn = false)
+    (hurg : x.seg.header.flags.urg = false)
+    (hak : x.seg.header.ack = (sndState inc.agreed inc.proto).una)
+    (hports : ConnectionPortsOk (inc.proto ++ [.received x]))
+    (htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ x.t)
+    (hlocal : m.localAddress = net.localAddress)
+    (hret : x.arrival.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
+    (hfits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
+      x.seg.header.srcPort = inc.pair.remoteSocket.port ∧
+      m.localAddress = inc.pair.localSocket.address)
+    (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair)) :
+    HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig
+      (toHostLog (l ++ [procEv nm inc.pair x m]))
+      (Function.update cs nm (init ++ [TcpLayerTopDataGeneralGoLog.procInc inc [Entry.received x m]])) := by
+  have hmem : inc ∈ cs nm := by rw [hcs]; exact List.mem_append_right _ (List.mem_singleton_self _)
+  obtain ⟨net', hnet', -, htr⟩ := (hR.1 nm hm.in_names).2.2.2.2.2.2.2.2 inc hmem
+  rw [hnet] at hnet'
+  obtain rfl := Option.some.inj hnet'
+  have htime : ∀ y ∈ entries inc.log, y.time ≤ x.t :=
+    TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hm.in_names inc hmem
+  have htr' := go_slice_trace rb key net lwB lwE env hm hest hiu htr hrecv hact hsyn hurg hak
+    hports htime hlocal hret
+  have hrest : toHostLog ([] : List (CallsEv Msg)) =
+      ([] : List (Entry Msg)).map fun e => HostEv.conn nm (TcpLayerTopDataGeneralGoReads.reactTag e) := by
+    simp [toHostLog]
+  have h := TcpLayerTopDataGeneralGoReads.hostReads_proc_burst (rest := []) (es := []) hR
+    hm.in_names hcs hm.not_ended (by rw [env.phase]; intro hh; cases hh) htimeH hact
+    (fun e he => by cases he) hrest hfits hdispatch
+    (fun n hn => by rw [hnet] at hn; obtain rfl := Option.some.inj hn; exact htr'.1)
+  exact h
+
+end SliceTrace
 
 end TcpLayerTopDataGeneralGo
