@@ -68,6 +68,28 @@ fn wrong_packet_time_and_unconsumed_output_fail() {
 }
 
 #[test]
+fn socket_options_observe_the_descriptor_flags() {
+    let source = CLOSE
+        .replace(
+            "SOCK_STREAM, IPPROTO_TCP) = 3",
+            "SOCK_STREAM|SOCK_NONBLOCK, IPPROTO_TCP) = 3",
+        )
+        .replace(
+            "+0 fcntl(3, F_SETFL, O_RDWR|O_NONBLOCK) = 0",
+            "+0 setsockopt(3, SOL_SOCKET, SO_REUSEADDR, [1], 4) = 0\n+0 fcntl(3, F_GETFL) = 0x802 (flags O_RDWR|O_NONBLOCK)",
+        );
+    let script = packetdrill::parse(&source).expect("nonblocking socket and flags");
+    let mut subject = ours::Host::new(&scenarios::subject_host(1), 0);
+    packetdrill::run(&script, &mut subject).expect("flags match");
+
+    let source = source.replace("0x802 (flags O_RDWR|O_NONBLOCK)", "0x2 (flags O_RDWR)");
+    let script = packetdrill::parse(&source).expect("valid flag assertion syntax");
+    let mut subject = ours::Host::new(&scenarios::subject_host(1), 0);
+    let error = packetdrill::run(&script, &mut subject).expect_err("flags do not match");
+    assert!(error.message.contains("F_GETFL flags differ"));
+}
+
+#[test]
 fn nonblocking_connect_and_descriptor_lifetime_are_checked() {
     for source in [
         CLOSE.replace("+0 fcntl(3, F_SETFL, O_RDWR|O_NONBLOCK) = 0\n", ""),
