@@ -18,7 +18,7 @@ bound's address as its local address whenever the log meets `OpenOk`.
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
-open TcpProtoSpec TcpProtoSpec.HostForm
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 
 set_option autoImplicit false
@@ -51,7 +51,7 @@ theorem entries_sublist {M : Type} {l1 l2 : List (Ev M)} (h : l1.Sublist l2) :
   | cons e _ ih =>
     cases e <;> simp only [entries] <;> first | exact ih.cons _ | exact ih
   | cons_cons e _ ih =>
-    cases e <;> simp only [entries] <;> first | exact ih.cons₂ _ | exact ih
+    cases e <;> simp only [entries] <;> first | exact ih.cons_cons _ | exact ih
 
 theorem listenCarried_sublist {M : Type} (a : Agreed) (l : List (Ev M)) :
     (listenCarried a l).Sublist l := by
