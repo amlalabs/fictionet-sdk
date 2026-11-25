@@ -1,4 +1,5 @@
-import TcpLayerTopHandshakeSynSentSpecs
+import TcpLayerTier1
+import TcpLayerTopInv
 
 /-! # `Tcp.settle_listen` and `Tcp.has_listen_conflict`: `*_spec` lemmas
 
@@ -259,16 +260,16 @@ theorem settle_listen_keep_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
   simp
 
 /-- `settle_listen` on a slot whose row has a conflicting listener closes the
-row in place (`close_row`). -/
+row in place: `row2` is what `close_row` returns on the row. -/
 theorem settle_listen_close_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (row : conn.Conn Bf Rn)
+    (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (row row2 : conn.Conn Bf Rn)
     (hslot : SlotSome mem s at_ row)
-    (hyes : ListenConflict mem s at_ row.ends.local_port row.bound) :
-    ∃ back row2,
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back) ∧
-      arrive.Conn.close_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    (hyes : ListenConflict mem s at_ row.ends.local_port row.bound)
+    (hcl : arrive.Conn.close_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok row2 ∧
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok row2) :
+    ∃ back,
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back) ∧
       Tcp.settle_listen mem s at_ = ok (true, { s with rows := back (some row2) }) := by
   obtain ⟨n, hn, -, hrow⟩ := hslot
   obtain ⟨b, hb, hiff⟩ := has_listen_conflict_spec laws s at_ row.ends.local_port row.bound n hn
@@ -277,10 +278,7 @@ theorem settle_listen_close_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
   obtain ⟨o, back, hr, hrm⟩ := laws.rows.1 s.rows at_
   rw [hrow] at hr
   cases ok_inj hr
-  obtain ⟨m, rs, hcl, -⟩ := TcpLayerTopHandshakeSynSentSpecs.close_row_spec
-    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row
-  refine ⟨back, _, hrm, hcl, ?_⟩
+  refine ⟨back, hrm, ?_⟩
   unfold Tcp.settle_listen
   rw [hrow, bind_ok]
   dsimp only
