@@ -14,6 +14,8 @@ require protoUdpSpec from "../../../rfc/udp"
 require protoIpSpec from "../../../rfc/ip"
 require protoTcpSpec from "../../../rfc/tcp"
 require routerRfcSpec from "../../../rfc/router"
+-- The tags `#stack_shape_report` reads (`RfcTags.lean`).
+require rfcAcceptance from "../rfc-acceptance"
 
 package rfcForm where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
@@ -23,6 +25,7 @@ package rfcForm where
 @[default_target] lean_lib RfcFormLinkStation
 @[default_target] lean_lib RfcFormLinkCalls
 @[default_target] lean_lib RfcFormLinkReading
+@[default_target] lean_lib RfcFormLinkClassWitnesses
 @[default_target] lean_lib RfcFormUdp
 @[default_target] lean_lib RfcFormUdpReading
 @[default_target] lean_lib RfcFormUdpAuditR3Witnesses
@@ -30,6 +33,8 @@ package rfcForm where
 @[default_target] lean_lib RfcFormIpHost
 @[default_target] lean_lib RfcFormIpReading
 @[default_target] lean_lib IpHostAuditR3Witnesses
+@[default_target] lean_lib IpHostPmtuWitnesses
+@[default_target] lean_lib IpHostHeldTooBigWitnesses
 @[default_target] lean_lib RfcFormTcp
 @[default_target] lean_lib RfcFormTcpHost
 @[default_target] lean_lib RfcFormTcpCalls

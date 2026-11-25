@@ -661,6 +661,7 @@ def exampleHost : HostConfig where
 theorem exampleHost_valid : exampleHost.Valid where
   mtu4 := by decide
   mtu6 := by decide
+  pmtuPath6 := fun _ h => h
   emtu4 := by decide
   emtu6 := by decide
   timeout4 := by decide

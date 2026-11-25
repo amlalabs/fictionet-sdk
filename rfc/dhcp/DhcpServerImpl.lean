@@ -440,7 +440,7 @@ theorem ackCommits_sim {r r' : Message} (hs : Sim r r') {db db' : ServerDb} {now
     {iface : IPv4} {m : Message} {f : UInt16} (h : AckCommits cfg db db' now iface r m) :
     AckCommits cfg db db' now iface r' { m with reservedFlags := f } := by
   unfold AckCommits at h ⊢
-  simp only [hs.cfgKey, hs.netOf, hs.ciaddr]
+  simp only [hs.cfgKey, hs.netOf, hs.ciaddr, hs.has (c := 54)]
   exact h
 
 /-- A step that answers `r` with `(s, m)` is allowed for `r'`, answering with
@@ -600,25 +600,8 @@ noncomputable def implServer (_ : Unit) (now : Nat) (iface : IPv4) (db : ServerD
 
 theorem decline_ok {self : IPv4 → Prop} {now : Nat} {iface : IPv4} (db : ServerDb) {req : Message}
     (hop : req.op = .bootRequest) (hmt : req.msgType = some .decline) :
-    ServerStepOk self cfg now iface db req none (declined self now db (cfg.key req iface) req) := by
-  classical
-  refine ⟨?_, fun _ hx => by cases hx⟩
-  unfold ServerStep; rw [hop, hmt]
-  refine ⟨rfl, ?_⟩
-  cases hs : req.serverId with
-  | none => unfold declined; rw [hs]; exact ⟨rfl, rfl, rfl⟩
-  | some sid =>
-    refine ⟨fun hself => ?_, fun hn => by unfold declined; rw [hs]; simp [hn, ServerDb.sameLeases]⟩
-    unfold declined; rw [hs]
-    simp only [hself, ↓reduceIte]
-    refine ⟨fun _ => trivial, fun _ => trivial, ?_, fun k' hk => by simp [hk]⟩
-    cases hb : db.binding (cfg.key req iface) with
-    | none => simp
-    | some b =>
-      dsimp only
-      split
-      · right; simp
-      · simp
+    ServerStepOk self cfg now iface db req none (declined self now db (cfg.key req iface) req) :=
+  ⟨declined_step self cfg now iface db req hop hmt, fun _ hx => by cases hx⟩
 
 theorem release_ok {self : IPv4 → Prop} {now : Nat} {iface : IPv4} (db : ServerDb) {req : Message}
     (hop : req.op = .bootRequest) (hmt : req.msgType = some .release) :

@@ -362,7 +362,8 @@ theorem endpointTraceUntimed_and_noPending_snoc_reclaim_or_abort
   have hne_rep : ∀ t0 r, e ≠ .report t0 r := by rcases he_kind with rfl | rfl <;> (intro _ _; simp)
   have hne_icmp : ∀ t0 ie, e ≠ .icmp t0 ie := by rcases he_kind with rfl | rfl <;> (intro _ _; simp)
   have hne_loss : ∀ t0 y, e ≠ .lossDetected t0 y := by rcases he_kind with rfl | rfl <;> (intro _ _; simp)
-  have hne_cl_to : ∀ t0, e ≠ .wire (.closed t0 .timeout) := by rcases he_kind with rfl | rfl <;> (intro _; simp)
+  have hne_cl_to : ∀ t0 c, (c = .timeout ∨ c = .toListenTimeout) → e ≠ .wire (.closed t0 c) := by
+    rcases he_kind with rfl | rfl <;> (intro _ _ hc; rcases hc with rfl | rfl <;> simp)
   have hne_cl_fin : ∀ t0 c, (c = .finished ∨ c = .timeWaitDone) → e ≠ .wire (.closed t0 c) := by
     rcases he_kind with rfl | rfl <;> (intro _ _ hc; rcases hc with rfl | rfl <;> simp)
   rcases htr with
@@ -485,14 +486,19 @@ theorem endpointTraceUntimed_and_noPending_snoc_reclaim_or_abort
         rw [take_snoc_le tr e (by omega)] at heo hr2 hreach hpa
         have hi1 : i + 1 < tr.length := hNoR2 i ti hi y heo r2 hr2 hreach hpa
         obtain ⟨k, tk, hir, hk⟩ := hR2.2 i ti hi hi1 y heo r2 hr2 hreach hpa
-        have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-        exact ⟨k, tk, by rwa [inResponse_snoc_le tr e (by omega)], by rwa [getElem?_snoc_lt hklt]⟩
+        rcases hk with hk | ⟨hph, hpo, hk⟩
+        · have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
+          exact ⟨k, tk, by rwa [inResponse_snoc_le tr e (by omega)], Or.inl (by rwa [getElem?_snoc_lt hklt])⟩
+        · have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
+          exact ⟨k, tk, by rwa [inResponse_snoc_le tr e (by omega)],
+            Or.inr ⟨by rwa [take_snoc_le tr e (by omega)], by rwa [take_snoc_le tr e (by omega)],
+              by rwa [getElem?_snoc_lt hklt]⟩⟩
     -- TimeoutCloseOk
-    · intro i ti hi
-      have hilt := lt_of_getElem?_snoc_ne hi (hne_cl_to ti).symm
+    · intro i ti c hc hi
+      have hilt := lt_of_getElem?_snoc_ne hi (hne_cl_to ti c hc).symm
       rw [getElem?_snoc_lt hilt] at hi
       rw [take_snoc_le tr e (by omega)]
-      rcases hTimClose i ti hi with
+      rcases hTimClose i ti c hc hi with
         ⟨j, te, y, r2, hir, hj, hpa, heo, hr2, hreach, hsyn⟩ | h2 | h3
       · have hjlt : j < i := lt_of_inResponse hir
         left
@@ -927,7 +933,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_reclaim_or_abort
         · obtain ⟨k, tk, hir, hk⟩ := (hUserTim.1 i ti hi hexp).2 hi2
           have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
           exact ⟨k, tk, by rwa [inResponse_snoc_le tr e (by omega)], by rwa [getElem?_snoc_lt hklt]⟩
-      · have hilt := lt_of_getElem?_snoc_ne hi (hne_cl_to ti).symm
+      · have hilt := lt_of_getElem?_snoc_ne hi (hne_cl_to ti .timeout (Or.inl rfl)).symm
         rw [getElem?_snoc_lt hilt] at hi
         rw [take_snoc_le tr e (by omega)] at hexp
         obtain ⟨k, tk, hk, hdisj⟩ := hNoUtClose i ti hi hexp
@@ -1078,7 +1084,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_reclaim_or_abort
       have := hNoUtExp i ti hi hexp
       simp only [tr', List.length_append, List.length_singleton]; omega
     · intro i ti hi hexp
-      have hilt := lt_of_getElem?_snoc_ne hi (hne_cl_to ti).symm
+      have hilt := lt_of_getElem?_snoc_ne hi (hne_cl_to ti .timeout (Or.inl rfl)).symm
       rw [getElem?_snoc_lt hilt] at hi
       rw [take_snoc_le tr e (by omega)] at hexp
       obtain ⟨k, tk, hk, hdisj⟩ := hNoUtClose i ti hi hexp

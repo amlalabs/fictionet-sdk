@@ -1,5 +1,6 @@
 import TcpProtoSpec.Endpoint
 import TcpProtoSpec.Decide
+import TcpProtoSpec.Lookup
 
 /-!
 # Round-3 TCP Audit Positive and Negative Witnesses
@@ -3005,6 +3006,134 @@ theorem h2_t2_ece_fresh_window_early_expiry_neg :
       subst this; cases he'; trivial)
   revert h2; decide +kernel
 
+/-! ### 2H Lookup.Dispatch MUST-57/63 (`#361`): Discarded SYNs never reach `.tcb` or `.listen` -/
+
+private def dispPair : Lookup.Pair AddressesRoutes.Address :=
+  { localSocket := { address := addr1, port := lp },
+    remoteSocket := { address := addr2, port := rp } }
+
+private def dispListen : Lookup.Awaits AddressesRoutes.Address :=
+  { address := some addr1, port := lp, remote := none }
+
+private def dispRecTcb : Lookup.Records AddressesRoutes.Address :=
+  { tcbs := [dispPair], listening := [] }
+
+private def dispRecListen : Lookup.Records AddressesRoutes.Address :=
+  { tcbs := [], listening := [dispListen] }
+
+private def dispSynSeg : Segment :=
+  { header := { srcPort := rp, dstPort := lp, seq := 1000, ack := 0, dataOffset := 5, reserved := 0,
+                flags := { cwr := false, ece := false, urg := false, ack := false,
+                           psh := false, rst := false, syn := true, fin := false },
+                window := 8192, checksum := 0, urgent := 0 },
+    options := [], data := [] }
+
+private def dispKeptSynArr : Arrival :=
+  { segment := dispSynSeg, broadcastDestination := false, sourceValid := true }
+
+private def dispBcastSynArr : Arrival :=
+  { segment := dispSynSeg, broadcastDestination := true, sourceValid := true }
+
+private def dispBadSrcSynArr : Arrival :=
+  { segment := dispSynSeg, broadcastDestination := false, sourceValid := false }
+
+/-- **2H `#361` Positive:** A valid unicast SYN (`discardsSyn = false`) may be
+dispatched to a matching `.tcb` or `.listen` record. -/
+theorem h2_lookup_dispatch_kept_syn_pos :
+    Lookup.Dispatch dispRecTcb dispPair dispKeptSynArr (.tcb dispPair) ∧
+    Lookup.Dispatch dispRecListen dispPair dispKeptSynArr (.listen dispListen) := by
+  refine ⟨⟨by decide, rfl, by simp [dispRecTcb]⟩,
+    ⟨by decide, by simp [dispRecListen], by simp [dispRecListen], ?_⟩⟩
+  refine ⟨rfl, fun a ha => by cases ha; rfl, fun s hs => by cases hs⟩
+
+/-- **2H `#361` Negative:** A broadcast SYN (MUST-57) or invalid-source SYN
+(MUST-63) CANNOT satisfy `Lookup.Dispatch` to `.tcb` or `.listen`; it must go
+to `.ignored`. -/
+theorem h2_lookup_dispatch_discarded_syn_neg :
+    ¬ Lookup.Dispatch dispRecTcb dispPair dispBcastSynArr (.tcb dispPair) ∧
+    ¬ Lookup.Dispatch dispRecListen dispPair dispBcastSynArr (.listen dispListen) ∧
+    ¬ Lookup.Dispatch dispRecTcb dispPair dispBadSrcSynArr (.tcb dispPair) ∧
+    ¬ Lookup.Dispatch dispRecListen dispPair dispBadSrcSynArr (.listen dispListen) ∧
+    Lookup.Dispatch dispRecTcb dispPair dispBcastSynArr .ignored ∧
+    Lookup.Dispatch dispRecListen dispPair dispBadSrcSynArr .ignored := by
+  refine ⟨fun h => absurd h.1 (by decide), fun h => absurd h.1 (by decide),
+    fun h => absurd h.1 (by decide), fun h => absurd h.1 (by decide),
+    show discardsSyn dispBcastSynArr = true by decide,
+    show discardsSyn dispBadSrcSynArr = true by decide⟩
+
+/-! ### 2H `T5` `CloseCause.toListenTimeout` (`#365`/`#370`): Passive/reopened SYN-RECEIVED R2 return -/
+
+private def t5PassiveSynRx : Rx := mkRx 10 1000 0 fSyn 0
+private def t5SynAckTx : Tx := mkTx 10 5000 1001 fSynAck
+private def t5ActiveSynTx : Tx := mkTx 5 5000 0 fSyn
+
+private def t5SynRecPre : List Event :=
+  [.received t5PassiveSynRx, .sent t5SynAckTx]
+
+private def t5ActiveSynRecPre : List Event :=
+  [.sent t5ActiveSynTx, .received t5PassiveSynRx, .sent t5SynAckTx]
+
+private def t5TrPos : List (Entry Unit) :=
+  [.received t5PassiveSynRx rMore,
+   .sent t5SynAckTx sMore,
+   .timerExpired 200010,
+   .wire (.closed 200010 .toListenTimeout)]
+
+private def t5TrNeg : List (Entry Unit) :=
+  [.user 0 (.setUserTimeout (some 5000)),
+   .received t5PassiveSynRx rMore,
+   .sent t5SynAckTx sMore,
+   .timerExpired 6000,
+   .wire (.closed 6000 .toListenTimeout)]
+
+/-- **2H `T5` Positive:** Passive `SYN-RECEIVED` (`phase = .synReceived`,
+`passiveOpen = true`) satisfies `CloseOk` for `.toListenTimeout`, and an R2
+timer expiry at `t = 200_010` followed by `.closed 200_010 .toListenTimeout`
+satisfies `TimeoutCloseOk`. -/
+theorem h2_t5_toListenTimeout_passive_r2_pos :
+    CloseOk agreed t5SynRecPre 200010 .toListenTimeout ∧
+    TimeoutCloseOk ecfg agreed t5TrPos := by
+  refine ⟨by decide +kernel, ?_⟩
+  intro i t c hc hi
+  have hlti : i < 4 := (List.getElem?_eq_some_iff.1 hi).1
+  rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 by omega) with rfl | rfl | rfl | rfl
+  · cases hi
+  · cases hi
+  · cases hi
+  · cases hi
+    left
+    refine ⟨2, 200010, 5000, .elapsed 180000, by decide +kernel, rfl,
+      by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, ?_⟩
+    intro _ f hf
+    have htr : (transmissions agreed (t5TrPos.take 3) 5000).2 = some 10 := by decide +kernel
+    rw [htr] at hf; cases hf; omega
+
+/-- **2H `T5` Negative:** Active (simultaneous-open) `SYN-RECEIVED` FAILS
+`CloseOk` for `.toListenTimeout`, AND a user-timeout close (without an R2 timer
+expiry) FAILS `TimeoutCloseOk` for `.toListenTimeout`. -/
+theorem h2_t5_toListenTimeout_active_and_ut_neg :
+    ¬ CloseOk agreed t5ActiveSynRecPre 200010 .toListenTimeout ∧
+    ¬ TimeoutCloseOk ecfg agreed t5TrNeg := by
+  refine ⟨by decide +kernel, ?_⟩
+  intro h
+  rcases h 4 6000 .toListenTimeout (Or.inr rfl) rfl with
+    ⟨j, te, y, r2, hir, hj, _, heo, hr2, hreach, _⟩ | ⟨hc, _⟩ | ⟨hc, _⟩
+  · have hjlt : j < 5 := (List.getElem?_eq_some_iff.1 hj).1
+    rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 by omega) with
+      rfl | rfl | rfl | rfl | rfl <;> (try cases hj)
+    have hy : y = 5000 := by
+      have h5 : earliestOutstanding agreed (proj (t5TrNeg.take 4)) = some 5000 := by decide +kernel
+      rw [h5] at heo; exact (Option.some.inj heo).symm
+    subst hy
+    have hr : r2 = .elapsed 180000 := by
+      have h6 : (thresholds ecfg agreed (t5TrNeg.take 4) 5000).2 = some (.elapsed 180000) := by
+        decide +kernel
+      rw [h6] at hr2; exact (Option.some.inj hr2).symm
+    subst hr
+    revert hreach; decide +kernel
+  · cases hc
+  · cases hc
+
 #print axioms h2_u3_r2_clamped_above_r1_pos
 #print axioms h2_u3_r2_below_r1_early_close_neg
 #print axioms h2_r2_zw_ack_next_plus_1_pos
@@ -3031,5 +3160,9 @@ theorem h2_t2_ece_fresh_window_early_expiry_neg :
 #print axioms h2_t1_zwp_unanswered_reaches_r2_neg
 #print axioms h2_t2_ece_repeated_same_window_pos
 #print axioms h2_t2_ece_fresh_window_early_expiry_neg
+#print axioms h2_lookup_dispatch_kept_syn_pos
+#print axioms h2_lookup_dispatch_discarded_syn_neg
+#print axioms h2_t5_toListenTimeout_passive_r2_pos
+#print axioms h2_t5_toListenTimeout_active_and_ut_neg
 
 end TcpProtoSpec.TcpAuditR3Witnesses

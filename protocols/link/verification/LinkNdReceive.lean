@@ -6,7 +6,7 @@ import LinkNdDriveOptions
 message (`LinkNdDrive.received`) is what `LinkNdModel.ndModel` decides:
 the header event, one event for each option it delivers, then `End`, when
 `ndModel` accepts, and a refusal when it refuses. With `LinkNdModel`'s
-theorems about `ndModel`, this gives the parser against `LinkProtoSpec`:
+theorems about `ndModel`, this gives the parser against `LinkWireSpec`:
 every outcome is one `Link.Nd.Receives` allows (`received_receives`), and
 the parser refuses exactly the messages that break a rule of
 `Link.Nd.Rejects`, or that are valid with an option the receiver cannot

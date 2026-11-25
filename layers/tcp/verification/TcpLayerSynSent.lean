@@ -211,7 +211,7 @@ private theorem syn_acked_preserves {B E : Type} (iR : core.convert.AsRef B (Sli
   obtain ⟨s2, hs2, h⟩ := bind_ok_inv h
   obtain ⟨b, _, h⟩ := bind_ok_inv h
   have p1 := sample_from_ack_preserves iR iM eR eM _ s1 sg.stamps c.send.una hs1
-  have p1b := refresh_cold_mask_preserves iR iM eR eM s1 s1b hs1b
+  have p1b := refresh_cold_mask_preserves iR iM eR eM _ s1b hs1b
   have p2 : s2.send = s1b.send ∧ s2.state = s1b.state ∧ s2.ack_owed = s1b.ack_owed ∧ s2.recv = s1b.recv := by
     split at hs2
     · simpa using set_retransmit_preserves iR iM eR eM _ s2 _ hs2
@@ -294,7 +294,7 @@ private theorem arrive_fin_est_preserves {B E : Type} (iR : core.convert.AsRef B
   simp only [hfin, Bool.false_eq_true, ↓reduceIte] at h
   obtain ⟨i, hi, h⟩ := bind_ok_inv h
   have hiv : i.val = c.recv.next.val + 1 := by
-    have ⟨_, _, hadd⟩ := TcpLayerAcceptable.add_ok c.recv.next 1#u64 i hi
+    have hadd := TcpLayerArrive.add_ok c.recv.next 1#u64 i hi
     simpa using hadd
   obtain ⟨r, _, h⟩ := bind_ok_inv h
   obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
@@ -324,7 +324,7 @@ private theorem arrive_text_syn_ack {B E : Type} (iR : core.convert.AsRef B (Sli
     c'.send = c.send ∧ c'.ack_owed = true ∧
     (c'.state = .Established ∨
       ((TcpProtoSpec.Flags.ofNat sg.flags.val).fin = true ∧ c'.state = .CloseWait)) := by
-  have hcyc : seq.CYCLE.val = 4294967296 := rfl
+  have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
   have hseq_lt : sg.seq.val < 4294967296 := by have := sg.seq.hBounds; simpa using this
   have hnext_lt : c.recv.next.val < 2 ^ 62 := by omega
   unfold arrive.Conn.arrive_text at h
@@ -335,12 +335,13 @@ private theorem arrive_text_syn_ack {B E : Type} (iR : core.convert.AsRef B (Sli
   simp only [lift, bind_ok] at h
   obtain ⟨tp, htp, h⟩ := bind_ok_inv h
   have hpos_val : pos.val = seq.CYCLE.val + sg.seq.val := by
-    rw [hposv]; unfold lifted
-    have hdiff : (c.recv.next.val - sg.seq.val) % 4294967296 = 1 := by omega
-    have h1 : ¬ (2147483648 < (c.recv.next.val - sg.seq.val) % 4294967296) := by omega
-    simp only [h1, ↓reduceIte]; omega
+    rw [hposv]; unfold lifted dist
+    have hd : (sg.seq.val + 4294967296 - c.recv.next.val % 4294967296) % 4294967296 = 4294967295 := by omega
+    rw [hd]
+    simp only [show ¬ (4294967295 < 2147483648) by omega, ↓reduceIte]
+    omega
   have htp_eq : tp = c.recv.next := by
-    have ⟨_, _, hadd⟩ := TcpLayerAcceptable.add_ok pos (core.convert.num.FromU64Bool.from true) tp htp
+    have hadd := TcpLayerArrive.add_ok pos (core.convert.num.FromU64Bool.from true) tp htp
     have h1v : (core.convert.num.FromU64Bool.from true).val = 1 := rfl
     exact UScalar.eq_of_val_eq (by omega)
   obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -358,50 +359,56 @@ private theorem arrive_text_syn_ack {B E : Type} (iR : core.convert.AsRef B (Sli
     split at hs2
     · rename_i htx
       simp only [Bool.true_and, decide_eq_true_eq] at htx
+      obtain ⟨_, _, hs2⟩ := bind_ok_inv hs2
       split at hs2
-      · unfold arrive.Conn.take_text at hs2
+      · obtain ⟨⟨whole1, self3⟩, htk, hs2⟩ := bind_ok_inv hs2
+        simp only [uncurry_apply_pair] at hs2
+        obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj hs2)
+        subst e1 e2
+        unfold arrive.Conn.take_text at htk
         have hngt : ¬ (tp > s1.recv.next) := by
           rw [htp_eq, ps1.2.2.2.1]; exact Nat.lt_irrefl _
-        simp only [hngt, ↓reduceIte] at hs2
-        obtain ⟨di, hdi, hs2⟩ := bind_ok_inv hs2
+        simp only [hngt, ↓reduceIte] at htk
+        obtain ⟨di, hdi, htk⟩ := bind_ok_inv htk
         have hdi0 : di = 0#u64 := by
-          have ⟨_, hsub⟩ := TcpLayerAcceptable.sub_ok s1.recv.next tp di hdi
+          have ⟨_, hsub⟩ := TcpLayerArrive.sub_ok s1.recv.next tp di hdi
+          have h0 : (0#u64).val = 0 := rfl
           exact UScalar.eq_of_val_eq (by rw [htp_eq, ps1.2.2.2.1] at hsub; omega)
         subst hdi0
-        simp only [lift, bind_ok] at hs2
+        simp only [lift, bind_ok] at htk
         have hnskip : ¬ (UScalar.cast .Usize 0#u64 >= sg.text) := by
-          have h0 : (UScalar.cast .Usize 0#u64).val = 0 := by simp [UScalar.cast_val_eq]
+          have h0 : (UScalar.cast .Usize 0#u64).val = 0 := by rw [UScalar.cast_val_eq]; rfl
           have hgt0 : 0 < sg.text.val := htx
           show ¬ (sg.text.val ≤ (UScalar.cast .Usize 0#u64).val); omega
-        simp only [hnskip, ↓reduceIte] at hs2
-        obtain ⟨win, _, hs2⟩ := bind_ok_inv hs2
-        obtain ⟨off, hoff, hs2⟩ := bind_ok_inv hs2
+        simp only [hnskip, ↓reduceIte] at htk
+        obtain ⟨win, _, htk⟩ := bind_ok_inv htk
+        obtain ⟨off, hoff, htk⟩ := bind_ok_inv htk
         have hoffv : off.val = sg.text.val := by
-          have ⟨_, hsub⟩ := TcpLayerAcceptable.sub_ok sg.text (UScalar.cast .Usize 0#u64) off hoff
-          have h0 : (UScalar.cast .Usize 0#u64).val = 0 := by simp [UScalar.cast_val_eq]
+          have ⟨_, hsub⟩ := TcpLayerArrive.sub_ok sg.text (UScalar.cast .Usize 0#u64) off hoff
+          have h0 : (UScalar.cast .Usize 0#u64).val = 0 := by rw [UScalar.cast_val_eq]; rfl
           omega
-        simp only [lift, bind_ok] at hs2
-        obtain ⟨i2, hi2, hs2⟩ := bind_ok_inv hs2
+        obtain ⟨i2, hi2, htk⟩ := bind_ok_inv htk
         have hi2le : i2.val ≤ sg.text.val := by
           unfold seq.min64 at hi2
           split at hi2
           · rw [← ok_inj hi2, UScalar.cast_val_eq]; exact le_trans (Nat.mod_le _ _) (by omega)
           · rename_i hge; rw [← ok_inj hi2]
             have h1 : (UScalar.cast .U64 off).val = sg.text.val := by
-              rw [UScalar.cast_val_eq]; exact Nat.mod_eq_of_lt (by omega)
+              rw [UScalar.cast_val_eq, hoffv]
+              have hbits : 2 ^ UScalarTy.U64.numBits = 18446744073709551616 := by decide
+              exact Nat.mod_eq_of_lt (by omega)
             have : ¬ (UScalar.cast .U64 off).val < win.val := hge; omega
-        obtain ⟨rm, _, hs2⟩ := bind_ok_inv hs2
-        obtain ⟨i4, hi4, hs2⟩ := bind_ok_inv hs2
+        obtain ⟨rm, _, htk⟩ := bind_ok_inv htk
+        obtain ⟨i4, hi4, htk⟩ := bind_ok_inv htk
         have hi4le : i4.val ≤ sg.text.val := by
           unfold seq.min64 at hi4
           split at hi4
           · rw [← ok_inj hi4]; exact hi2le
           · rename_i hge; rw [← ok_inj hi4]
             have : ¬ i2.val < rm.val := hge; omega
-        simp only [lift, bind_ok] at hs2
-        obtain ⟨fr, _, hs2⟩ := bind_ok_inv hs2
-        obtain ⟨⟨s1a, taken⟩, hs1a, hs2⟩ := bind_ok_inv hs2
-        simp only [uncurry_apply_pair, ps1.2.2.2.2.1, ↓reduceIte] at hs1a hs2
+        obtain ⟨fr, _, htk⟩ := bind_ok_inv htk
+        obtain ⟨⟨s1a, taken⟩, hs1a, htk⟩ := bind_ok_inv htk
+        simp only [uncurry_apply_pair, ps1.2.2.2.2.1, ↓reduceIte] at hs1a htk
         obtain ⟨i5, hi5, hs1a⟩ := bind_ok_inv hs1a
         obtain ⟨sl, hsl, hs1a⟩ := bind_ok_inv hs1a
         obtain ⟨⟨n, r⟩, hwr, hs1a⟩ := bind_ok_inv hs1a
@@ -409,33 +416,28 @@ private theorem arrive_text_syn_ack {B E : Type} (iR : core.convert.AsRef B (Sli
         obtain ⟨i7, hi7, hs1a⟩ := bind_ok_inv hs1a
         obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj hs1a)
         subst e1 e2
-        obtain ⟨s2', hs2', hs2⟩ := bind_ok_inv hs2
-        obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj hs2)
+        obtain ⟨s2', hs2', htk⟩ := bind_ok_inv htk
+        obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj htk)
         subst e1 e2
         have hcnt_le : (UScalar.cast .Usize i4).val ≤ sg.text.val := by
           rw [UScalar.cast_val_eq]; exact le_trans (Nat.mod_le _ _) hi4le
-        have hadd5 : i5.val = fr.val + (UScalar.cast .Usize i4).val := by
-          have ⟨_, _, hadd⟩ := TcpLayerAcceptable.add_ok fr (UScalar.cast .Usize i4) i5 hi5
-          exact hadd
+        have hadd5 : i5.val = fr.val + (UScalar.cast .Usize i4).val :=
+          TcpLayerArrive.add_ok fr (UScalar.cast .Usize i4) i5 hi5
         have hsl_len : sl.length = (UScalar.cast .Usize i4).val := by
-          have hspec := core.slice.index.Slice.index_spec
-            (core.slice.index.SliceIndexRangeUsizeSlice U8) bytes { start := fr, «end» := i5 }
-          -- Use `SliceIndexRangeUsizeSlice` length directly:
-          unfold core.slice.index.Slice.index core.slice.index.SliceIndexRangeUsizeSlice.index at hsl
-          split at hsl
-          · simp [Slice.length, ← ok_inj hsl]; omega
-          · cases hsl
-        obtain ⟨st, -, hnv⟩ := TcpLayerArrive.ring_write_count iR iM s1.recv.buffer sl n hwr
+          have ⟨hl, _, _⟩ := TcpLayerArrive.index_range_len bytes sl fr i5 hsl
+          omega
+        obtain ⟨st, -, hnv⟩ := TcpLayerArrive.ring_write_count iR iM s1.recv.buffer r sl n hwr
         have hnle : n.val ≤ sg.text.val := by
           rw [hnv]; split
           · omega
           · exact le_trans (Nat.min_le_left _ _) (by omega)
         have hi7v : i7.val ≤ c.recv.next.val + sg.text.val := by
-          have ⟨_, _, hadd⟩ := TcpLayerAcceptable.add_ok s1.recv.next (UScalar.cast .U64 n) i7 hi7
+          have hadd := TcpLayerArrive.add_ok s1.recv.next (UScalar.cast .U64 n) i7 hi7
           have hnc : (UScalar.cast .U64 n).val ≤ sg.text.val := by
             rw [UScalar.cast_val_eq]; exact le_trans (Nat.mod_le _ _) hnle
           rw [ps1.2.2.2.1] at hadd; omega
-        obtain ⟨t1, t2, t3, t4, t5⟩ := text_taken_preserves iR iM eR eM _ s2' ps1.2.2.1 hs2'
+        obtain ⟨t1, t2, t3, t4, t5⟩ :=
+          text_taken_preserves iR iM eR eM _ s2' (by simpa using ps1.2.2.1) hs2'
         exact ⟨t1.trans ps1.1, t2.trans ps1.2.1, t3, by rw [t4]; exact hi7v, t5.trans ps1.2.2.2.2.2⟩
       · obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj hs2)
         subst e1 e2
@@ -444,7 +446,7 @@ private theorem arrive_text_syn_ack {B E : Type} (iR : core.convert.AsRef B (Sli
       obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj hs2)
       subst e1 e2
       exact ⟨ps1.1, ps1.2.1, ps1.2.2.1, by rw [ps1.2.2.2.1]; omega, ps1.2.2.2.2.2⟩
-  rw [has_fin, bind_ok] at h
+  rw [TcpLayerArrive.has_fin, bind_ok] at h
   obtain ⟨s3, hs3, h⟩ := bind_ok_inv h
   have ps3 : s3.send = c.send ∧ s3.ack_owed = true ∧
       (s3.state = .Established ∨
@@ -458,11 +460,11 @@ private theorem arrive_text_syn_ack {B E : Type} (iR : core.convert.AsRef B (Sli
       · obtain ⟨f1, f2, f3, f4⟩ := arrive_fin_est_preserves iR iM eR eM s2 s3 ps2.2.1 ps2.2.2.2.2 hs3
         exact ⟨f1.trans ps2.1, f3, Or.inr ⟨hfin_true, f2⟩, by omega⟩
       · rw [← ok_inj hs3]
-        exact ⟨ps2.1, rfl, Or.inl ps2.2.1, by omega⟩
+        exact ⟨ps2.1, rfl, Or.inl ps2.2.1, by dsimp only; omega⟩
     · rw [← ok_inj hs3]
       exact ⟨ps2.1, ps2.2.2.1, Or.inl ps2.2.1, by omega⟩
   have hlt_lim : ¬ (s3.recv.next >= seq.LIMIT) := by
-    have hlim : seq.LIMIT.val = 9223372036854775808 := rfl
+    have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
     show ¬ (seq.LIMIT.val ≤ s3.recv.next.val); omega
   simp only [hlt_lim, ↓reduceIte] at h
   rw [← ok_inj h]
@@ -497,12 +499,10 @@ theorem arrive_syn_sent_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (hlt : sg.text.val < 4294967296)
     (h : arrive.Conn.arrive_syn_sent iR iM eR eM c d.options.mss d.options.window_scale
       d.options.sack_permitted sg bytes shift = ok (rep, c')) :
-    let cAck := if x.seg.header.flags.ack
-      then { c with has_rx_ack_window := true, last_rx_ack_window := sg.window } else c
     ∃ act : TcpProtoSpec.RxAction,
       TcpProtoSpec.ActionOk cfg a p { x with d := { x.d with action := act } } ∧
-      (act = .dropSilent → rep = .None ∧ c' = { cAck with owes := true }) ∧
-      (act = .replyRst → rep = .Reset sg.ack ∧ c' = { cAck with owes := true }) ∧
+      (act = .dropSilent → rep = .None ∧ c' = { c with owes := true }) ∧
+      (act = .replyRst → rep = .Reset sg.ack ∧ c' = { c with owes := true }) ∧
       (act = .reset → rep = .None ∧ c'.state = .Closed) ∧
       (act = .process →
         rep = .None ∧
@@ -515,7 +515,6 @@ theorem arrive_syn_sent_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
           c'.send.next = c.send.iss ∧
           TcpProtoSpec.demandedReply a p { x with d := { x.d with action := act } } =
             some .synAck)) := by
-  intro cAck
   have hecho_eq : ∀ act, TcpProtoSpec.rstEchoAccepted cfg a p
       { x with d := { x.d with action := act } } = TcpProtoSpec.rstEchoAccepted cfg a p x := by
     intro act
@@ -525,9 +524,6 @@ theorem arrive_syn_sent_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
   rw [has_ack, bind_ok, ← hf] at h
   cases hackf : x.seg.header.flags.ack with
   | true =>
-    have hcAck : cAck = { c with has_rx_ack_window := true, last_rx_ack_window := sg.window } := by
-      simp [cAck, hackf]
-    rw [hcAck]
     rw [hackf] at h
     simp only [↓reduceIte, bind_ok, uncurry_apply_pair] at h
     obtain ⟨ack, hack_lift, hlift_v⟩ := ok_of_spec (lift_seq_spec c.send.una sg.ack (by rw [huna]; exact hiss_lt))
@@ -598,8 +594,7 @@ theorem arrive_syn_sent_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
         obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
         obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj h)
         subst e1 e2
-        have hcl := reset_closes iR iM eR eM
-          { c with owes := true, has_rx_ack_window := true, last_rx_ack_window := sg.window } s1 hst hs1
+        have hcl := reset_closes iR iM eR eM { c with owes := true } s1 hst hs1
         refine ⟨.reset, ?_, by simp, by simp, fun _ => ⟨rfl, hcl⟩, by simp⟩
         unfold TcpProtoSpec.ActionOk
         rw [hecho_eq, hecho]
@@ -639,8 +634,8 @@ theorem arrive_syn_sent_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
           have p3 := syn_acked_preserves iR iM eR eM _ s3 sg hs3
           have p4 := offer_window_preserves iR iM eR eM _ s4 hs4
           have hi2v : i2.val = seq.CYCLE.val + sg.seq.val + 1 := by
-            have ⟨_, _, ha1⟩ := TcpLayerAcceptable.add_ok seq.CYCLE (core.convert.num.FromU64U32.from sg.seq) i1 hi1
-            have ⟨_, _, ha2⟩ := TcpLayerAcceptable.add_ok i1 1#u64 i2 hi2
+            have ha1 := TcpLayerArrive.add_ok seq.CYCLE (core.convert.num.FromU64U32.from sg.seq) i1 hi1
+            have ha2 := TcpLayerArrive.add_ok i1 1#u64 i2 hi2
             have hsc : (core.convert.num.FromU64U32.from sg.seq).val = sg.seq.val := by
               simp only [core.convert.num.FromU64U32.from, UScalar.val, BitVec.toNat_setWidth, UScalarTy.numBits]
               exact Nat.mod_eq_of_lt (by have := sg.seq.hBounds; simp at this; omega)
@@ -694,8 +689,6 @@ theorem arrive_syn_sent_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
           rw [ite_eq_right hspec_good]
           simp
   | false =>
-    have hcAck : cAck = c := by simp [cAck, hackf]
-    rw [hcAck]
     rw [hackf] at h
     simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair] at h
     rw [has_rst, bind_ok, ← hf] at h

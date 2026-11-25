@@ -43,17 +43,19 @@ scoped notation "srvSelValue " want:max c:max =>
 /-- The SHOULDs of every run of the server whose `tick` is `tick`, from
 `Server::new`, on every configuration and every lawful memory. -/
 scoped notation "srvShouldsRfc " tick:max =>
-  ∀ {M B O D : Type} (inst : server.Memory M B O D),
+  ∀ {M B O D J : Type} (inst : server.Memory M B O D J),
     Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_BindingsSliceBindingInst
         inst.coreconvertAsMutSelf_BindingsSliceBindingInst →
     Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_OffersSliceOfferInst
         inst.coreconvertAsMutSelf_OffersSliceOfferInst →
     Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst
         inst.coreconvertAsMutSelf_DeclinedSliceDeclinedInst →
-    ∀ (config : server.config.Config) (arenas : server.Arenas M B O D) (now : U64)
-      (restored : server.Restored) (s0 : server.Server M B O D),
+    Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_JoinedSliceU8Inst
+        inst.coreconvertAsMutSelf_JoinedSliceU8Inst →
+    ∀ (config : server.config.Config) (arenas : server.Arenas M B O D J) (now : U64)
+      (restored : server.Restored) (s0 : server.Server M B O D J),
       server.Server.new inst config arenas now restored = ok (some s0) →
-      ∀ (n : Nat) (st : Nat → server.Server M B O D) (ticks : Nat → Bool) (ms : Nat → U64)
+      ∀ (n : Nat) (st : Nat → server.Server M B O D J) (ticks : Nat → Bool) (ms : Nat → U64)
         (done : Nat → Bool) (payload : Nat → Slice U8) (iface : Nat → U32)
         (out : Nat → Slice U8) (outcome : Nat → server.Outcome) (out' : Nat → Slice U8),
         st 0 = s0 →
@@ -88,9 +90,9 @@ scoped notation "srvShouldsRfc " tick:max =>
                   x.2.1)
 
 /-- `MeetsShoulds` for every memory is the written-out statement. -/
-theorem rfc_of_shoulds (h : ∀ {M B O D : Type} (inst : server.Memory M B O D),
+theorem rfc_of_shoulds (h : ∀ {M B O D J : Type} (inst : server.Memory M B O D J),
     DhcpServerShould.MeetsShoulds inst) : srvShouldsRfc server.Server.tick := by
-  intro M B O D inst hb ho hd config arenas now restored s0 hs0 n st ticks ms done payload iface
+  intro M B O D J inst hb ho hd hj config arenas now restored s0 hs0 n st ticks ms done payload iface
     out outcome out' h0 hcalls i hi
   have hc : ∀ i < n, DhcpServerView.Called inst (st i)
       (if ticks i then .tick (ms i) else .recv (payload i) (iface i) (out i))
@@ -98,7 +100,7 @@ theorem rfc_of_shoulds (h : ∀ {M B O D : Type} (inst : server.Memory M B O D),
     intro i hi
     have hi' := hcalls i hi
     cases hk : ticks i <;> simp only [hk] at hi' <;> exact hi'
-  obtain ⟨htick, hrecv⟩ := h inst hb ho hd config arenas now restored s0 hs0 n st _ _ h0 hc i hi
+  obtain ⟨htick, hrecv⟩ := h inst hb ho hd hj config arenas now restored s0 hs0 n st _ _ h0 hc i hi
   refine ⟨fun hk hdn => ?_, fun hk x hx => ?_⟩
   · exact htick (ms i) (by simp [hk]) (by simp [hk, hdn])
   · exact hrecv (payload i) (iface i) (out i) (outcome i) (out' i) (by simp [hk]) (by simp [hk])
