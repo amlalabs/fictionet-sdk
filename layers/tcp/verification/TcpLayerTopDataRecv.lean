@@ -315,6 +315,10 @@ theorem call_receive {M Bf Rn Rw Ow : Type}
               rx_urgent_sync := fun hft hne hnf => by
                 rw [hproto_eq, hent_eq, receivedStream_snoc_nonReceive _ (fun _ _ h => by dsimp only [ent] at h; cases h)]
                 exact hmatch0.rx_urgent_sync hft hne hnf
+              early_above_next := fun hft => hmatch0.early_above_next hft
+              rx_urgent_floor := fun hft hne hnf => by
+                rw [hproto_eq, hent_eq, receivedStream_snoc_nonReceive _ (fun _ _ h => by dsimp only [ent] at h; cases h)]
+                exact hmatch0.rx_urgent_floor hft hne hnf
               agreed_sync := fun hft hne => by rw [hproto_eq]; exact hmatch0.agreed_sync hft hne
               our_syns_ws := by rw [hproto_eq]; exact hmatch0.our_syns_ws
               ts_sync := fun hft hon => by
@@ -775,6 +779,33 @@ theorem call_receive {M Bf Rn Rw Ow : Type}
                     rw [ite_eq_left reached] at clear
                     exact clear
                   · exact hurg0 (Bool.eq_false_iff.mpr signaled)
+              early_above_next := fun hft => by
+                rw [hr_rnext, hr_rearly]; exact hmatch0.early_above_next (hr_state ▸ hft)
+              rx_urgent_floor := fun hft hne hfin => by
+                have hft0 : HasFourTuple row.state := hr_state ▸ hft
+                have hne0 : row.state ≠ .SynSent := hr_state ▸ hne
+                have fin0 : row.recv.fin = false := hr_rfin ▸ hfin
+                have original := hmatch0.rx_urgent_floor hft0 hne0 fin0
+                have sync := hmatch0.rx_urgent_sync hft0 hne0 fin0
+                have urgent : row1.recv.urgent = row.recv.urgent := by rw [hrow'_eq]
+                rw [hproto_eq, hent_eq, receivedStream_snoc_receive, List.length_append, hd_len]
+                refine ⟨by rw [urgent, hr_rirs]; exact original.1, ?_⟩
+                intro quiet offset hasOffset
+                obtain ⟨position, _⟩ := sync.2 offset hasOffset
+                by_cases signaled : row.recv_cold.urgent_signaled = true
+                · obtain ⟨consumed, clear⟩ := hurg1 signaled
+                  rw [hr_rnext, hlen_rbuf'', hr_rfin, fin0] at consumed
+                  simp only [Bool.false_eq_true, ↓reduceIte, Nat.add_zero] at consumed
+                  obtain ⟨dataCount, next, _, _⟩ := hmatch0.recv_buf_bytes hft0 hne0
+                  rw [fin0] at next
+                  simp only [Bool.false_eq_true, ↓reduceIte, Nat.sub_zero] at next
+                  by_cases reached : row.recv.urgent.val ≤ row1.recv_cold.consumed.val
+                  · omega
+                  · rw [ite_eq_right reached] at clear
+                    rw [clear] at quiet
+                    cases quiet
+                · have := original.2 (Bool.eq_false_iff.mpr signaled) offset hasOffset
+                  omega
               ack_allowance_sync := fun hft hne => by
                 obtain ⟨count, forced, credit⟩ := hmatch0.ack_allowance_sync (hr_state ▸ hft) (hr_state ▸ hne)
                 have unack : row1.recv.unacknowledged = row.recv.unacknowledged := by rw [hrow'_eq]

@@ -408,6 +408,8 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       rcv_sync := fun _ _ => ?_
       rx_ack_window_sync := fun _ => by rw [hP]; exact s38
       rx_urgent_sync := fun _ _ h => by cases h
+      early_above_next := fun _ r hr => by simp [R, restoredRow, TcpLayerSackInv.boardOf] at hr
+      rx_urgent_floor := fun _ _ h => by cases h
       agreed_sync := fun _ _ => by rw [hP]; exact ⟨s42, s43, s44, s45, s46, s48⟩
       our_syns_ws := by rw [hP]; exact hsyns
       ts_sync := fun _ hon => by rw [hP]; have h := s41 hon; exact ⟨fun _ => h.1, h.2⟩

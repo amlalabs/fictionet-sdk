@@ -211,6 +211,8 @@ theorem rowMatchesInc_snoc_synSent_drop {Bf Rn : Type}
       rx_ack_window_sync := fun h => by
         rw [hproto, rxs_process_filter_snoc_np hne]; exact hm.rx_ack_window_sync h
       rx_urgent_sync := fun _ h => hnot h
+      early_above_next := fun h => hm.early_above_next h
+      rx_urgent_floor := fun _ h => hnot h
       agreed_sync := fun _ h => hnot h
       our_syns_ws := fun hcr => by
         rw [hproto, crossingSyns_snoc_np hne] at hcr

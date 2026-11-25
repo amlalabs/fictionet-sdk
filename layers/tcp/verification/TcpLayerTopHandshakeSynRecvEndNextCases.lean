@@ -18,9 +18,11 @@ The next log's ACK deadlines: none for the LISTEN log (`listenNext_ack`); the
 TIME-WAIT log's own for the resumed one (`resumedNext_ack`), from the closed
 TIME-WAIT log's deadlines and its ACKs.
 
-The hypotheses after `hrecv` are the open items on the board (Worker 2, 18:05,
-18:15 and 18:27): the invariant facts `TcpLayerTopInv` does not keep yet and
-the fields `restore_time_wait` does not set yet.
+Past the arrival, host-state and Rust-spec facts, the LISTEN step takes
+`settle_listen`'s keep branch (no other row listens on an overlapping bound;
+the dispatcher reads it off `settle_listen_keep_spec`), and the TIME-WAIT step
+takes the TIME-WAIT log's path MTU events (an open item: `reopen_saved_sync`
+does not carry `path_room`) and its times before the row's clock.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -165,7 +167,9 @@ theorem arrive_toListen_listen_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Mem
       mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
     (hother : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
-    (hat : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some (listenRow row rs)))
+    (n' : U64) (hn : row.now.val ≤ n'.val) (hn' : n'.val ≤ s'.clock.val)
+    (hat : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ =
+      ok (some (listenRow { row with now := n' } rs)))
     (hrs : rs.from_tw = false ∧ rs.tw_at_far = false)
     -- `settle_listen`'s keep branch: no other row listens on an overlapping bound.
     (hlisten : ∀ j r2, j ≠ at_ → SlotSome mem s j r2 →
@@ -179,8 +183,8 @@ theorem arrive_toListen_listen_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Mem
     OnTime r l [ev] t t := by
   obtain ⟨h1, h2, h3⟩ := endNext_inc1 hR hRows hrel.clock_inv hslot hst (Or.inl hop) hcs_nm hm hact
     hxt hfits hretRoute hrecv
-  have H := endNextStep_listen rs hR hRows hrel.clock_inv hslot hst hop htw hcs_nm hm hact hxt hfits
-    hdispatch h1 h2 h3 hclk' howed hstart hlen hkey hturn hrep hadv hdm hda hcnt hother hat hrs
+  have H := endNextStep_listen rs hR hRows hslot hst hop htw hcs_nm hm hact hxt hfits
+    hdispatch h1 h2 h3 hclk' howed hstart hlen hkey hturn hrep hadv hdm hda hcnt hother n' hn hn' hat hrs
     hlisten
   exact endNext_step_rel H hrel hR hRows hNB hDue hb
     (fun _ => listenNext_ack inc x m (listenNext_proto hm hst hop htw x m))
@@ -223,8 +227,9 @@ theorem arrive_toListen_restore_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Me
       mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
     (hother : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
+    (n' : U64) (hn : row.now.val ≤ n'.val) (hn' : n'.val ≤ s'.clock.val)
     (hat : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ =
-      ok (some (restoredRow row tws mask w)))
+      ok (some (restoredRow { row with now := n' } tws mask w)))
     -- `restore_time_wait_spec`.
     (hw : w.val = row.reopen.saved.time_wait_at.val)
     (hmask : (mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val))
@@ -233,10 +238,10 @@ theorem arrive_toListen_restore_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Me
     (hopen : ∀ pre prev, cs (slotRecordId at_ row) = pre ++ [prev, inc] →
       (∀ e ∈ prev.proto.dropLast, ∀ t n,
         (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) → TcpProtoSpec.fixedHeaderLen + 12 ≤ n) ∧
-      (∀ r ∈ rxs prev.proto.dropLast, r.t ≤ row.now.val) ∧
-      (∀ t0, lastKeepAliveTime prev.agreed prev.proto.dropLast = some t0 → t0 ≤ row.now.val))
+      (∀ r ∈ rxs prev.proto.dropLast, r.t ≤ n'.val) ∧
+      (∀ t0, lastKeepAliveTime prev.agreed prev.proto.dropLast = some t0 → t0 ≤ n'.val))
     -- `restore_time_wait_spec`.
-    (hcold : ColdMaskSound (restoredRow row tws mask w)) :
+    (hcold : ColdMaskSound (restoredRow { row with now := n' } tws mask w)) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let ev := endEv (slotRecordId at_ row) inc.pair x m
@@ -262,8 +267,8 @@ theorem arrive_toListen_restore_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Me
     -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hnoack, -, -, -, -, -⟩ := hsv2
   obtain ⟨h1, h2, h3⟩ := endNext_inc1 hR hRows hrel.clock_inv hslot hst (Or.inr hftw) hcs_nm hm hact
     hxt hfits hretRoute hrecv
-  have H := endNextStep_restore tws mask w hR hRows hrel.clock_inv hslot hst hcs_pp hreop hsv hm hact
-    hxt hfits hdispatch h1 h2 h3 hclk' howed hstart hlen hkey hturn hrep hadv hdm hda hcnt hother hat
+  have H := endNextStep_restore tws mask w hR hRows hslot hst hcs_pp hreop hsv hm hact
+    hxt hfits hdispatch h1 h2 h3 hclk' howed hstart hlen hkey hturn hrep hadv hdm hda hcnt hother n' hn hn' hat
     hw hmask hpath hcold hrx_t hka_t
   -- The TIME-WAIT log ended with the SYN that reopened it, and met its ACK deadlines.
   have hlk : Linked none ((pre ++ [prev, inc]).map Inc.toConn) := by

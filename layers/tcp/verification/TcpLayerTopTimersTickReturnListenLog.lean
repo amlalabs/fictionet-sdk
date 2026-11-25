@@ -149,7 +149,7 @@ theorem incOk_listenAfter {Secret : Type} (cfgOf : Secret → LocalConfig) (secr
     (hm : RowMatchesInc lwB lwE l nm row inc) (hst : row.state = .SynReceived)
     (hop : row.opened = conn.Opened.Passive) (htw : row.reopen.from_tw = false)
     (hnet : network inc.pair = some net)
-    (_timestamps : (cfgOf secret).timestampsForNew = tcpEndpointConfig.timestampsForNew)
+    (timestamps : (cfgOf secret).timestampsForNew = tcpEndpointConfig.timestampsForNew)
     (hv0 : ValidTraceUntimed cfgOf secret net 0 inc.agreed [])
     (hloc : ∀ a, boundToAddr row.bound = some a → net.localAddress = a) :
     (listenAfter inc).Ok cfgOf secret 0 tcpEndpointConfig := by
@@ -160,7 +160,7 @@ theorem incOk_listenAfter {Secret : Type} (cfgOf : Secret → LocalConfig) (secr
   show EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed
     (entries (listenCarried inc.agreed inc.log ++ [])) false
   rw [List.append_nil]
-  exact (hetu Secret cfgOf secret net inc.agreed hv0 hloc).1
+  exact (hetu Secret cfgOf secret net inc.agreed timestamps hv0 hloc).1
 
 /-- The per-log facts `RowsInv` asks of the LISTEN log. -/
 theorem incFacts_listenAfter
@@ -195,7 +195,7 @@ theorem listenRow_r1_match {l' : List (CallsEv Msg)} {rowI : conn.Conn Bf Rn}
     (hawait : awaitsAt nm (toHostLog l') =
       some ⟨boundToAddr rowI.bound, UInt16.ofNat rowI.ends.local_port.val, none⟩)
     {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network)
-    (_timestamps : (cfgOf secret).timestampsForNew = tcpEndpointConfig.timestampsForNew)
+    (timestamps : (cfgOf secret).timestampsForNew = tcpEndpointConfig.timestampsForNew)
     (hv0 : ValidTraceUntimed cfgOf secret net 0 inc.agreed [])
     (hloc : ∀ a, boundToAddr rowI.bound = some a → net.localAddress = a) :
     RowMatchesInc lwB lwE l' nm
@@ -204,7 +204,7 @@ theorem listenRow_r1_match {l' : List (CallsEv Msg)} {rowI : conn.Conn Bf Rn}
         reports := TcpLayerTopTimersTickReturnRows.r1Reports rowI,
         cold_mask := cm } rs) (listenAfter inc) := by
   have h0 := listenRow_match_of (d := listenAfter inc) hm hst hop htw rfl rfl rfl rfl rs hnames
-    hawait cfgOf secret net hv0 hloc
+    hawait cfgOf secret net timestamps hv0 hloc
   exact TcpLayerTopTimersTickReturnRows.rmi_r1 h0 (fun h _ => h) true true _
     (TcpLayerTopTimersTickReturnRows.r1Reports_enabled rowI) (cm &&& ~~~conn.COLD_DEFERRED)
 

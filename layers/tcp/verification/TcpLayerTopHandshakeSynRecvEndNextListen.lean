@@ -193,13 +193,14 @@ theorem listenRow_match_of {Bf Rn : Type}
     (hawait : awaitsAt nm (toHostLog l') =
       some ⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩)
     {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network)
+    (timestamps : (cfgOf secret).timestampsForNew = tcpEndpointConfig.timestampsForNew)
     (hv0 : ValidTraceUntimed cfgOf secret net 0 inc.agreed [])
     (hloc : ∀ a, boundToAddr row.bound = some a → net.localAddress = a) :
     RowMatchesInc lwB lwE l' nm (listenRow row rs) d := by
   have hf := hm.syn_recv_listen_carried hst hop htw
   dsimp only at hf
   obtain ⟨hnreop, hlistens, hlistening, hproj, -, hall, hboth⟩ := hf
-  have hnp := (hboth Secret cfgOf secret net inc.agreed hv0 hloc).2
+  have hnp := (hboth Secret cfgOf secret net inc.agreed timestamps hv0 hloc).2
   have hlog : d.log = listenCarried inc.agreed inc.log := by
     show d.carried ++ d.own = listenCarried inc.agreed inc.log
     rw [hd_carried, hd_own, List.append_nil]
@@ -239,6 +240,8 @@ theorem listenRow_match_of {Bf Rn : Type}
       rcv_sync := fun h => absurd h hnft
       rx_ack_window_sync := fun h => absurd h hnft
       rx_urgent_sync := fun h => absurd h hnft
+      early_above_next := fun h => absurd h hnft
+      rx_urgent_floor := fun h => absurd h hnft
       agreed_sync := fun h => absurd h hnft
       our_syns_ws := by rw [hproto]; intro _ s1 hs1; simp [ourSyns, txs] at hs1
       ts_sync := fun h => absurd h hnft
@@ -294,10 +297,11 @@ theorem listenRow_match {Bf Rn : Type}
     (hawait : awaitsAt nm (toHostLog l') =
       some ⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩)
     {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network)
+    (timestamps : (cfgOf secret).timestampsForNew = tcpEndpointConfig.timestampsForNew)
     (hv0 : ValidTraceUntimed cfgOf secret net 0 inc.agreed [])
     (hloc : ∀ a, boundToAddr row.bound = some a → net.localAddress = a) :
     RowMatchesInc lwB lwE l' nm (listenRow row rs) (listenNext inc x m) :=
   listenRow_match_of (d := listenNext inc x m) hm hst hop htw rfl rfl (listenNext_carried hm hst x m) rfl rs hnames hawait
-    cfgOf secret net hv0 hloc
+    cfgOf secret net timestamps hv0 hloc
 
 end TcpLayerTopHandshakeSynRecvEndNextListen

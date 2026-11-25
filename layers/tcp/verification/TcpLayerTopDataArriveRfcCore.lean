@@ -1262,6 +1262,11 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
       rx_urgent_sync := fun _ hne_ss hnf => by
         rw [hproto_eq, hent_eq, rcvUpOffset_snoc_nonProcess _ _ _ hne, hstr_obs.2.2.2, hrecv, hrcold]
         exact hm.rx_urgent_sync hft (hstate ▸ hne_ss) (hrecv ▸ hnf)
+      early_above_next := fun _ => by
+        rw [hrecv]; exact hm.early_above_next hft
+      rx_urgent_floor := fun _ hne_ss hnf => by
+        rw [hproto_eq, hent_eq, rcvUpOffset_snoc_nonProcess _ _ _ hne, hstr_obs.2.2.2, hrecv, hrcold]
+        exact hm.rx_urgent_floor hft (hstate ▸ hne_ss) (hrecv ▸ hnf)
       agreed_sync := fun _ hne_ss => by
         obtain ⟨a1, a2, a3, a4, a5, a6⟩ := hm.agreed_sync hft (hstate ▸ hne_ss)
         rw [hagreed, hends, hproto_eq, established_snoc_nonProcess _ _ _ hne,

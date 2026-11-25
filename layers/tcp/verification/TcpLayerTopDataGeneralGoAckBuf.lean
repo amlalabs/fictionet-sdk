@@ -1,0 +1,230 @@
+import TcpLayerTopDataGeneralGoAckObs
+import TcpLayerTopCloseArriveOpenFinRfc
+
+/-! # The send buffer after an ACK (`TcpLayerTopDataGeneralGoAckBuf`)
+
+An ACK that moves SND.UNA from `U` to `A` drops the acknowledged octets from
+the front of the send buffer (`advance_una_inner`: `acked = min A finAt -
+textStart`, then `consume`/`clear`). The log's send stream and the octets it
+counts as sent are the same after the arrival's burst, so the buffer still
+holds the octets written and not yet acknowledged:
+
+* `stream_after_burst`: the burst adds no SEND call and no sent segment.
+* `written_eq_go`, `send_buf_bytes_go`: `RowMatchesInc.written_eq` and
+  `send_buf_bytes` for the processed row.
+
+The Rust facts each lemma takes are those of `advance_una_inner`
+(`TcpLayerTopDataCong.arrive_advance_una_inner_spec`): the buffer's length
+and its bytes shifted by the octets consumed; without an advance the buffer
+is unchanged.
+-/
+
+open Aeneas Aeneas.Std Result
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open fictionet_layer_tcp
+open TcpLayerTopInv
+open TcpLayerTopDataGeneralGoLog TcpLayerTopDataGeneralGoAckObs
+
+set_option autoImplicit false
+set_option linter.unusedTactic false
+set_option linter.unnecessarySeqFocus false
+
+namespace TcpLayerTopDataGeneralGoAckBuf
+
+variable {Bf Rn : Type}
+  {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+  {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+  {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+
+/-- Where `advance_una_inner` stops counting acknowledged text: our FIN's
+position once sent, else `FAR`. -/
+def finAt (c : conn.Conn Bf Rn) : Nat :=
+  match c.send.fin with
+  | .Sent at' => at'.val
+  | _ => seq.FAR.val
+
+private theorem react_not_sent {e : Entry Msg} (h : ReactEntry e) : ∀ s m, e ≠ .sent s m := by
+  intro s m he
+  rcases h with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> cases he
+
+/-- The burst of a `.process` arrival adds no SEND call and no sent segment. -/
+theorem stream_after_burst (a : Agreed) (tr : List (Entry Msg)) (x : Rx) (m : RecvMore)
+    (es : List (Entry Msg)) (hes : ∀ e ∈ es, ReactEntry e) :
+    sendStream (tr ++ .received x m :: es) = sendStream tr ∧
+    sentNew a (tr ++ .received x m :: es) = sentNew a tr := by
+  constructor
+  · unfold sendStream
+    rw [List.filterMap_append, List.flatten_append]
+    rw [(List.filterMap_eq_nil_iff (l := Entry.received x m :: es)).mpr ?_]
+    · simp
+    intro e he
+    rcases List.mem_cons.mp he with rfl | he
+    · rfl
+    · rcases hes e he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
+  · have key : ∀ (pre : List (Entry Msg)) (ys : List (Entry Msg)),
+        (∀ e ∈ ys, ∀ s m, e ≠ .sent s m) → sentNew a (pre ++ ys) = sentNew a pre := by
+      intro pre ys hys
+      induction ys using List.reverseRecOn with
+      | nil => rw [List.append_nil]
+      | append_singleton w e ih =>
+        rw [← List.append_assoc,
+          TcpLayerTopCloseArriveOpenFinRfc.sentNew_snoc_nonSent a _ e
+            (hys e (List.mem_append_right _ List.mem_cons_self))]
+        exact ih fun e' he' => hys e' (List.mem_append_left _ he')
+    apply key
+    intro e he s m' hsm
+    rcases List.mem_cons.mp he with rfl | he
+    · cases hsm
+    · exact react_not_sent (hes e he) s m' hsm
+
+/-- `written_eq` for the row `c'` an ACK left from `c`. `A` is the lifted
+ACK; SND.UNA moves to it when `U < A`, and `advance_una_inner` then consumes
+`min (min A finAt - textStart) len` octets of the buffer. -/
+theorem written_eq_go {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn}
+    {inc : Inc Msg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)} {A : Nat}
+    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hes : ∀ e ∈ es, ReactEntry e)
+    (hsyn : c.send.iss.val < c.send.max.val)
+    (hiss_una : c.send.iss.val ≤ c.send.una.val) (hle : c.send.una.val ≤ c.send.max.val)
+    (hmax_far : c.send.max.val < seq.FAR.val)
+    (hsmb : c.send.max.val ≤ textStart c + c.send.buffer.len.val +
+      (match c.send.fin with | .Sent at' => if c.send.una.val ≤ at'.val then 1 else 0 | _ => 0))
+    (hfinpos : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' →
+      (c.send.una.val ≤ at'.val → at'.val = textStart c + c.send.buffer.len.val) ∧
+      (at'.val < c.send.una.val → c.send.buffer.len.val = 0))
+    (hA : A ≤ c.send.max.val)
+    (hiss' : c'.send.iss = c.send.iss) (hmax' : c'.send.max = c.send.max)
+    (huna' : c'.send.una.val = if c.send.una.val < A then A else c.send.una.val)
+    (hlen' : c'.send.buffer.len.val =
+      if c.send.una.val < A then
+        c.send.buffer.len.val - min (min A (finAt c) - textStart c) c.send.buffer.len.val
+      else c.send.buffer.len.val) :
+    HasFourTuple c'.state →
+      written (entries (procInc inc (.received x m :: es)).log) =
+        sentNew (procInc inc (.received x m :: es)).agreed
+            (entries (procInc inc (.received x m :: es)).log) +
+          (textStart c' + c'.send.buffer.len.val - max c'.send.max.val (textStart c')) := by
+  intro _
+  obtain ⟨hs, hn⟩ := stream_after_burst inc.agreed (entries inc.log) x m es hes
+  have hw0 := hm.written_eq hft
+  rw [procInc_entries]
+  unfold written at hw0 ⊢
+  rw [hs]
+  change (sendStream (entries inc.log)).length =
+    sentNew inc.agreed (entries inc.log ++ .received x m :: es) + _
+  rw [hn, hw0]
+  congr 1
+  have e1 : textStart c' =
+      max (if c.send.una.val < A then A else c.send.una.val) (c.send.iss.val + 1) := by
+    unfold textStart; rw [huna', hiss']
+  have hAF : A ≤ seq.FAR.val := by omega
+  rw [hmax', e1, hlen']
+  simp only [textStart, finAt] at hsmb hfinpos ⊢
+  cases hf : c.send.fin with
+  | None =>
+    rw [hf] at hsmb
+    by_cases h1 : c.send.una.val < A <;>
+      simp only [h1, Nat.min_eq_left hAF, ↓reduceIte] at hsmb ⊢ <;> omega
+  | Queued =>
+    rw [hf] at hsmb
+    by_cases h1 : c.send.una.val < A <;>
+      simp only [h1, Nat.min_eq_left hAF, ↓reduceIte] at hsmb ⊢ <;> omega
+  | Sent at' =>
+    rw [hf] at hsmb
+    obtain ⟨hp1, hp2⟩ := hfinpos at' hf
+    by_cases h1 : c.send.una.val < A <;> by_cases h4 : c.send.una.val ≤ at'.val <;>
+      simp only [h1, h4, ↓reduceIte] at hsmb ⊢ <;> omega
+
+/-- A stream holding `L` bytes `f` at `off` holds the `L'` bytes `f'` at
+`off'` when the window moved forward by `d` octets. -/
+private theorem buf_core (s : List UInt8) (off off' L L' d : Nat) (f f' : Nat → UInt8)
+    (h1 : s.length = off + L) (h2 : ∀ k, k < L → s[off + k]? = some (f k))
+    (ho : off' = off + d) (hl : L' + d = L) (hb : ∀ k, k < L' → f' k = f (k + d)) :
+    s.length = off' + L' ∧ ∀ k, k < L' → s[off' + k]? = some (f' k) := by
+  refine ⟨by omega, fun k hk => ?_⟩
+  rw [hb k hk, ← h2 (k + d) (by omega)]
+  congr 1
+  omega
+
+/-- `send_buf_bytes` for the row `c'` an ACK left from `c`; besides
+`written_eq_go`'s facts, the bytes the buffer still holds are those after the
+consumed octets (`ring_consume`), and without an advance it is unchanged. -/
+theorem send_buf_bytes_go {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn}
+    {inc : Inc Msg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)} {A : Nat}
+    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hes : ∀ e ∈ es, ReactEntry e)
+    (hsyn : c.send.iss.val < c.send.max.val)
+    (hiss_una : c.send.iss.val ≤ c.send.una.val) (hle : c.send.una.val ≤ c.send.max.val)
+    (hmax_far : c.send.max.val < seq.FAR.val)
+    (hsmb : c.send.max.val ≤ textStart c + c.send.buffer.len.val +
+      (match c.send.fin with | .Sent at' => if c.send.una.val ≤ at'.val then 1 else 0 | _ => 0))
+    (hfinpos : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' →
+      (c.send.una.val ≤ at'.val → at'.val = textStart c + c.send.buffer.len.val) ∧
+      (at'.val < c.send.una.val → c.send.buffer.len.val = 0))
+    (hA : A ≤ c.send.max.val)
+    (hiss' : c'.send.iss = c.send.iss) (hfin' : c'.send.fin = c.send.fin)
+    (huna' : c'.send.una.val = if c.send.una.val < A then A else c.send.una.val)
+    (hlen' : c'.send.buffer.len.val =
+      if c.send.una.val < A then
+        c.send.buffer.len.val - min (min A (finAt c) - textStart c) c.send.buffer.len.val
+      else c.send.buffer.len.val)
+    (hbytes : ∀ k, k < c'.send.buffer.len.val →
+      ringByteAt lwB c'.send.buffer k =
+        ringByteAt lwB c.send.buffer
+          (k + if c.send.una.val < A then
+            min (min A (finAt c) - textStart c) c.send.buffer.len.val else 0)) :
+    HasFourTuple c'.state →
+      let s := sendStream (entries (procInc inc (.received x m :: es)).log)
+      let finAcked : Nat :=
+        match c'.send.fin with
+        | .Sent at' => if at'.val < c'.send.una.val then 1 else 0
+        | _ => 0
+      let off := textStart c' - (c'.send.iss.val + 1) - finAcked
+      s.length = off + c'.send.buffer.len.val ∧
+      ∀ k, k < c'.send.buffer.len.val →
+        s[off + k]? = some (ringByteAt lwB c'.send.buffer k) := by
+  intro _
+  obtain ⟨hs, -⟩ := stream_after_burst inc.agreed (entries inc.log) x m es hes
+  obtain ⟨hlen0, hbyte0⟩ := hm.send_buf_bytes hft
+  simp only [] at hlen0 hbyte0 ⊢
+  rw [procInc_entries, hs]
+  have e1 : textStart c' =
+      max (if c.send.una.val < A then A else c.send.una.val) (c.send.iss.val + 1) := by
+    unfold textStart; rw [huna', hiss']
+  have hAF : A ≤ seq.FAR.val := by omega
+  rw [hfin', e1, hiss', huna']
+  refine buf_core _ _ _ _ _ _ _ _ hlen0 hbyte0 ?_ ?_ hbytes
+  · simp only [textStart, finAt] at hsmb hfinpos ⊢
+    cases hf : c.send.fin with
+    | None =>
+      rw [hf] at hsmb
+      by_cases h1 : c.send.una.val < A <;>
+        simp only [h1, Nat.min_eq_left hAF, ↓reduceIte] at hsmb ⊢ <;> omega
+    | Queued =>
+      rw [hf] at hsmb
+      by_cases h1 : c.send.una.val < A <;>
+        simp only [h1, Nat.min_eq_left hAF, ↓reduceIte] at hsmb ⊢ <;> omega
+    | Sent at' =>
+      rw [hf] at hsmb
+      obtain ⟨hp1, hp2⟩ := hfinpos at' hf
+      by_cases h1 : c.send.una.val < A <;> by_cases h2 : at'.val < A <;>
+        by_cases h3 : at'.val < c.send.una.val <;> by_cases h4 : c.send.una.val ≤ at'.val <;>
+        simp only [h1, h2, h3, h4, ↓reduceIte] at hsmb ⊢ <;> omega
+  · rw [hlen']
+    simp only [textStart, finAt] at hsmb hfinpos ⊢
+    cases hf : c.send.fin with
+    | None =>
+      rw [hf] at hsmb
+      by_cases h1 : c.send.una.val < A <;>
+        simp only [h1, Nat.min_eq_left hAF, ↓reduceIte] at hsmb ⊢ <;> omega
+    | Queued =>
+      rw [hf] at hsmb
+      by_cases h1 : c.send.una.val < A <;>
+        simp only [h1, Nat.min_eq_left hAF, ↓reduceIte] at hsmb ⊢ <;> omega
+    | Sent at' =>
+      rw [hf] at hsmb
+      obtain ⟨hp1, hp2⟩ := hfinpos at' hf
+      by_cases h1 : c.send.una.val < A <;> by_cases h4 : c.send.una.val ≤ at'.val <;>
+        simp only [h1, h4, ↓reduceIte] at hsmb ⊢ <;> omega
+
+end TcpLayerTopDataGeneralGoAckBuf
