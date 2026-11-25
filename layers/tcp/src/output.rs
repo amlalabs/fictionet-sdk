@@ -1075,7 +1075,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if occupies & matches!(self.agreed.stamps, Stamps::Off) {
             self.sent_karn(plan.seq, end, prev_max, now);
         }
-        if end > self.send.next {
+        // An empty ACK carries SND.MAX even when the retransmission cursor
+        // is rewound. Only a segment using sequence space advances that cursor.
+        if occupies & (end > self.send.next) {
             self.send.next = end;
         }
         if end > self.send.max {
