@@ -207,7 +207,7 @@ def discovery.Link.emit_ns
           deadline,
           sent := i,
           want_ns := nd.Solicit.Nothing,
-          last_ns := (When.At now)
+          ns_spaced_from := (When.At now)
       }
   let t := as_mut_back s4
   let i1 ←

@@ -22,7 +22,9 @@ use fictionet_engine_dns::responder::{
 };
 use fictionet_net::iface::{Config, Interface, SocketHandle, SocketSet};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
-use fictionet_net::socket::dns::{DnsQuery, GetQueryResultError, Socket as DnsSocket};
+use fictionet_net::socket::dns::{
+    DnsQuery, GetQueryResultError, Socket as DnsSocket, TCP_SENDS_MIN,
+};
 use fictionet_net::socket::dns_server::{Buffers, Connection, DnsServer, FRAME_MAX, Polled};
 use fictionet_net::socket::{tcp, udp};
 use fictionet_net::time::Instant;
@@ -464,7 +466,8 @@ fn a_truncated_answer_is_fetched_over_tcp() {
         &[IpAddress::v4(10, 0, 0, 2)],
         (0..4).map(|_| None::<DnsQuery>).collect::<Vec<_>>(),
     );
-    dns.set_tcp(link, vec![0; FRAME_MAX]);
+    dns.set_tcp(link, vec![0; FRAME_MAX], vec![0; TCP_SENDS_MIN])
+        .unwrap();
     let dns = w.sc.add(dns);
     let got = resolve(&mut w, dns, "big.example").expect("the answer over TCP");
     assert_eq!(got.len(), 4, "as many addresses as a result holds");

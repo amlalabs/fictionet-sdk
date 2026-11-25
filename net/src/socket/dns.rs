@@ -48,6 +48,13 @@ use crate::wire::{DnsQueryType, IpAddress, IpEndpoint, Ipv4Address, Ipv6Address}
 
 mod link;
 
+pub use link::TCP_SENDS_MIN;
+
+/// Error returned by [`Socket::set_tcp`]: the room given for query frames
+/// waiting to be sent is shorter than [`TCP_SENDS_MIN`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SendsTooShort;
+
 /// Maximum DNS wire name length in octets (RFC 1035 section 2.3.4).
 pub const DNS_MAX_NAME_SIZE: usize = 255;
 
@@ -347,7 +354,7 @@ impl DnsRuntime {
 
     /// Cancels the engine lookups no pending query owns any more and drops
     /// their queued sends, so nothing more is sent for them.
-    fn retract_unowned(&mut self, sockets: &[SocketStorage<'_>]) {
+    fn retract_unowned(&mut self, sockets: &mut [SocketStorage<'_>]) {
         if let Some(engine) = self.engine.as_mut() {
             let mut at = 0;
             while let Some(handle) = engine.handle_at(at) {
@@ -360,6 +367,7 @@ impl DnsRuntime {
         }
         self.tx_queue
             .retain(|owner| owner_of(sockets, owner).is_some());
+        link::retract(sockets, |sockets, owner| owner_of(sockets, owner).is_some());
     }
 
     /// Builds the engine when there is none or the interface addresses
@@ -524,6 +532,7 @@ fn take_reply(
     sock.settle(slot, msg, payload);
     let _ = engine.step(EngineInput::Cancel { handle });
     tx_queue.retain(|owner| owner != handle);
+    link::retract(sockets, |_, owner| owner != handle);
     DnsArrival::Settled
 }
 
@@ -606,12 +615,12 @@ fn drain(
             }
             EngineOutput::Close { key } => link::close(sockets, key),
             EngineOutput::Query {
+                handle,
                 route: EngineRoute::Tcp { key },
                 id,
                 question,
                 opt,
-                ..
-            } => changed |= link::send(sockets, scratch, key, id, &question, opt),
+            } => changed |= link::send(sockets, scratch, handle, key, id, &question, opt),
             other => changed |= dispatch(sockets, scratch, tx_queue, &other),
         }
     }
@@ -1055,16 +1064,38 @@ impl<'a> Socket<'a> {
     /// of length and the message, at most 65,537 octets) cannot be read,
     /// and its connection is closed. Without it, a truncated reply ends
     /// the lookup.
-    pub fn set_tcp<F>(&mut self, handle: SocketHandle, frames: F)
+    ///
+    /// `sends` holds the query frames waiting for room in the TCP socket's
+    /// send buffer: a query goes out whole and once however small that
+    /// buffer is, written as the server acknowledges what is ahead of it.
+    ///
+    /// # Errors
+    ///
+    /// [`SendsTooShort`] when `sends` is shorter than [`TCP_SENDS_MIN`];
+    /// the socket then has no TCP connection.
+    pub fn set_tcp<F, G>(
+        &mut self,
+        handle: SocketHandle,
+        frames: F,
+        sends: G,
+    ) -> Result<(), SendsTooShort>
     where
         F: Into<ManagedSlice<'a, u8>>,
+        G: Into<ManagedSlice<'a, u8>>,
     {
+        let sends = sends.into();
+        if sends.len() < TCP_SENDS_MIN {
+            self.tcp = None;
+            return Err(SendsTooShort);
+        }
         self.tcp = Some(link::Tcp {
             handle,
             frames: frames.into(),
             held: 0,
+            sends: link::Sends::new(sends),
             link: link::Link::Free,
         });
+        Ok(())
     }
 
     /// Replaces the list of recursive DNS servers.
@@ -1660,10 +1691,9 @@ const fn push_decoded_record(
 
 /// Extracts matching A / AAAA addresses from a verified decoded reply,
 /// following in-packet CNAME aliases up to [`MAX_CNAME_HOPS`]. None when
-/// the aliases loop: a chain that goes on past as many CNAME records as
-/// the answer holds meets one of them twice (RFC 1034 section 3.6.2:
-/// "CNAME chains should be followed and CNAME loops signalled as an
-/// error").
+/// the chain needs one more alias than that, as every loop does (RFC 1034
+/// section 3.6.2: "CNAME chains should be followed and CNAME loops
+/// signalled as an error").
 fn extract_addresses(
     msg: &Reply<'_>,
     payload: &[u8],
@@ -1674,11 +1704,12 @@ fn extract_addresses(
     let mut result = QueryResult::new();
     let answer_count = (msg.answers as usize).min(MAX_RECORDS);
 
-    // First resolve any in-packet CNAME chain cleanly (even if out of order).
+    // First resolve any in-packet CNAME chain cleanly (even if out of order):
+    // the chain ends at a name with no alias; a name with an alias after
+    // MAX_CNAME_HOPS of them (a longer chain, or a loop) gives no result.
     let mut hops = 0;
-    let mut chain_ended = false;
-    while (hops < MAX_CNAME_HOPS) & (hops <= answer_count) {
-        let mut followed = false;
+    loop {
+        let mut alias = None;
         let mut i = 0;
         while i < answer_count {
             let rec = msg.records[i];
@@ -1688,20 +1719,19 @@ fn extract_addresses(
                 && let Some(next_name) =
                     expand_wire_name(payload, rec.data_start as usize, rec.data_end as usize)
             {
-                target = next_name;
-                followed = true;
+                alias = Some(next_name);
                 break;
             }
             i += 1;
         }
-        if !followed {
-            chain_ended = true;
+        let Some(next_name) = alias else {
             break;
+        };
+        if hops == MAX_CNAME_HOPS {
+            return None;
         }
+        target = next_name;
         hops += 1;
-    }
-    if !chain_ended {
-        return None;
     }
 
     // Collect matching A or AAAA records for the resolved target name.

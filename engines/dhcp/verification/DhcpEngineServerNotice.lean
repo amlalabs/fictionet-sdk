@@ -2,6 +2,7 @@ import DhcpEngineServerOwns
 import DhcpEngineServerShouldR
 import DhcpEngineServerTable
 import DhcpEngineServerCount
+import DhcpEngineServerCommitR
 
 /-! # DHCPDECLINE and DHCPRELEASE against the RFC
 
@@ -204,6 +205,7 @@ theorem release_contract {M B O D J : Type} (inst : server.Memory M B O D J) :
       simp only [hne, Bool.false_eq_true, ↓reduceIte] at h
       obtain ⟨⟨d, ib⟩, hidx, hd, hib⟩ := ok_of_spec (Slice.index_mut_usize_spec sb j hjs)
       simp only [hmut, hidx, bind_ok, uncurry_apply_pair] at h
+      obtain ⟨s1, hf, h⟩ := bind_eq_ok h
       simp only [Result.ok.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
       subst hd; subst hib
@@ -215,13 +217,30 @@ theorem release_contract {M B O D J : Type} (inst : server.Memory M B O D J) :
         inv_update hinv rfl rfl (Or.inr ⟨j.val, hj, .Released, hr⟩)
           (by rw [hvlen]; exact hinv.blen) rfl hinv.olen (Or.inl rfl) hinv.dlen rfl rfl rfl
           hinv.outsideRows
-      refine ⟨⟨hinv', rfl, (fun h => by cases h), fun _ => step_ok_of_step ?_⟩,
-        DhcpServerShouldR.holds_none inst _ _ m iface _ _ _ rfl (fun _ h => h)⟩
+      -- The client's held offers go (`forget_offer`): no lease changes, the
+      -- invariant holds, and every offer left was held before.
+      have hI : Inv inst s.config { s with arenas :=
+          { s.arenas with bindings := back (sb.set j { sb.val[j.val] with state := .Released }) } } := by
+        have h0 := hinv'
+        rw [← hinv.cfg] at h0
+        exact h0
+      obtain ⟨hinv1, hnow1, hb1, hu1, hd1⟩ :=
+        DhcpServerCommitR.forget_inv inst laws _ s1 hI _ hf
+      have hoff : ∀ x ∈ offersOf inst s1, x ∈ offersOf inst s := by
+        obtain ⟨-, -, -, -, -, -, -, -, -, hoffers⟩ :=
+          DhcpServerRequestB.forget_offer_spec inst laws _ hinv'.olen _ s1 hf
+        intro x hx
+        rw [hoffers] at hx
+        exact List.mem_of_mem_filter hx
+      have hinvs1 : Inv inst config s1 := by rw [← hinv.cfg]; exact hinv1
+      refine ⟨⟨hinvs1, hnow1, (fun h => by cases h), fun _ => step_ok_of_step ?_⟩,
+        DhcpServerShouldR.holds_none inst _ _ m iface _ _ _ rfl hoff⟩
       unfold Dhcp.ServerStep
       rw [hop, ht, hms]
       dsimp only
-      refine ⟨rfl, fun _ => ⟨rfl, rfl, ?_, hother⟩, fun hn => absurd hself hn⟩
-      rw [hdb]
+      refine ⟨rfl, fun _ => ⟨by rw [hu1]; rfl, by rw [hd1]; rfl, ?_,
+        fun k' hk' => by rw [hb1]; exact hother k' hk'⟩, fun hn => absurd hself hn⟩
+      rw [hb1, hdb]
       dsimp only
       have haddr : (bindingOf (rowsOf inst s)[j.val]).addr = m.ciaddr := by
         rw [req.ciaddr, hget]; simp [bindingOf, ha]
