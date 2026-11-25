@@ -49,19 +49,6 @@ def TickCalm {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=
     ((row.timers.retransmit.val ≤ now.val ∧ row.timers.retransmit.val < seq.FAR.val) →
       row.send.una = row.send.max ∧ row.ecn.timer_hold = false))
 
-private theorem ack_pos_transfer {Bf Rn : Type} {r r0 : conn.Conn Bf Rn} {now : U64}
-    (hs : r.state = r0.state) (ha : r.timers.ack = r0.timers.ack) (hr : r.recv = r0.recv)
-    (hft : HasFourTuple r0.state)
-    (hp : HasFourTuple r0.state → r0.state ≠ .SynSent → r0.timers.ack ≠ seq.FAR →
-      0 < r0.recv.unacknowledged.val) :
-    r.timers.ack.val ≤ now.val → r.timers.ack.val < seq.FAR.val → r.ack_owed = false →
-      r.state ≠ .SynSent → 0 < r.recv.unacknowledged.val := by
-  intro _ h2 _ hns
-  rw [hr]
-  rw [hs] at hns
-  rw [ha] at h2
-  exact hp hft hns (fun he => by rw [he] at h2; exact Nat.lt_irrefl _ h2)
-
 section
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
@@ -71,13 +58,8 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 runs at the host clock (`now = clk`) and takes a branch that logs nothing
 (`TickCalm`). Then the ticked row `row1` satisfies `SlotInv`, keeps generation,
 four-tuple, binding, state, reset, reports, advice flag and deferred bit, and matches
-every incarnation `row` matched.
-
-`hack_pos` (a running delayed-ACK timer outside SYN-SENT means a segment is not yet
-acknowledged) is not among the facts of `SlotInv` or `RowsInv` yet. It holds in the Rust:
-the timer is armed only by `text_taken_delayed` after `recv.unacknowledged` was raised
-(saturating, so it stays positive), and every write of `unacknowledged := 0` also
-stops the timer (`timers.ack := FAR` or `Timers::NONE`). -/
+every incarnation `row` matched. When the delayed-ACK timer fires, the newly owed ACK
+is backed by `RowMatchesInc.ack_timer_unacked`. -/
 theorem slotInv_tick_calm
     (bR : core.convert.AsRef Bf (Slice U8)) (bM : core.convert.AsMut Bf (Slice U8))
     (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
@@ -87,8 +69,6 @@ theorem slotInv_tick_calm
     (hft : HasFourTuple row.state)
     (hnow : now = clk)
     (hcalm : TickCalm row now)
-    (hack_pos : HasFourTuple row.state → row.state ≠ .SynSent → row.timers.ack ≠ seq.FAR →
-      0 < row.recv.unacknowledged.val)
     (hrun : output.Conn.tick bR bM eR eM row now = ok row1) :
     SlotInv laws config key cs l clk ro ao i row1 ∧
     row1.state = row.state ∧ row1.generation = row.generation ∧ row1.ends = row.ends ∧
@@ -190,9 +170,8 @@ theorem slotInv_tick_calm
       (congrArg (fun r => r.timers.ack) hr2).trans g16
     have k11 : row2.recv = row.recv := (congrArg conn.Conn.recv hr2).trans g11
     have hftC : HasFourTuple row2.state := by rw [k1]; exact hft
-    have hposC := ack_pos_transfer (now := now) k1 k16 k11 hft hack_pos
     have hT := slotInv_tick_tail hC hftC ((congrArg conn.Conn.owes hr2).trans g9)
-      (tick_ack_cases hack_s) (ite_eq_cases hpers_s) hwt hposC
+      (tick_ack_cases hack_s) (ite_eq_cases hpers_s) hwt
     refine ⟨hT, k1, (congrArg conn.Conn.generation hr2).trans g2,
       (congrArg conn.Conn.ends hr2).trans g3, (congrArg conn.Conn.bound hr2).trans g4,
       (congrArg conn.Conn.reset hr2).trans g5, (congrArg conn.Conn.reports hr2).trans g6,
@@ -203,16 +182,15 @@ theorem slotInv_tick_calm
       rw [hr2]
       exact TcpLayerTopTimersTickRfc.rmi_ecn_hold_clear (hrmiI inc hm) hholdI
     exact rmi_tick_tail_of (row := { row2 with timers := { row2.timers with wake := w } })
-      (rmi_wake_set w hm2) (tick_ack_cases hack_s) hposC
+      (rmi_wake_set w hm2) (tick_ack_cases hack_s)
   · -- retransmission timer not reached
     have hstep' : row2 = rowI := by
       rw [ite_eq_right_of_eq_false _ _ (eq_false hrt)] at hstep
       exact hstep
     subst hstep'
-    have hpos := ack_pos_transfer (now := now) g1 g16 g11 hft hack_pos
-    have hT := slotInv_tick_tail hB hftI g9 (tick_ack_cases hack_s) (ite_eq_cases hpers_s) hwt hpos
+    have hT := slotInv_tick_tail hB hftI g9 (tick_ack_cases hack_s) (ite_eq_cases hpers_s) hwt
     refine ⟨hT, g1, g2, g3, g4, g5, g6, congrArg conn.RetransLimits.negative_advice_owed g7, by rw [g8],
-      fun inc hm => rmi_tick_tail_of (hrmiI inc hm) (tick_ack_cases hack_s) hpos⟩
+      fun inc hm => rmi_tick_tail_of (hrmiI inc hm) (tick_ack_cases hack_s)⟩
 
 end
 
