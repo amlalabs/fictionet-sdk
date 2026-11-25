@@ -1,4 +1,5 @@
 import TcpLayerTopFrameReads
+import TcpLayerTopFrameHostDue
 import TcpLayerTopTimersTickCloseLog
 import TcpLayerTopTimersTickRtoCond
 import TcpLayerTopTimersTickReadsEntries
@@ -762,7 +763,7 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
     RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es.map (closeEv nm inc.pair)) nm row after := by
   dsimp only
   obtain ⟨four, _, _, _, _, _, _, _, _, _, _, _, _, karn, deadline, rto, shortSyn,
-    unaSince, probeSince, advice, ackTimer, ackOwed, ackCause, next, alive, ecn, congestionAfter, loss, unchanged⟩ :=
+    unaSince, probeSince, advice, ackTimer, ackOwed, ackCause, next, alive, ecn, congestionAfter, loss, _, _, unchanged⟩ :=
     tick_rto_shape _ _ _ _ slot rfl branch run
   obtain ⟨_, _, noIdleClose, due, outstanding, noR2⟩ := branch
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, timeoutRange, idleOff, _, _, live⟩ := slot.slot_wf
@@ -957,6 +958,119 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
     exact karn_sync_backoff clk.val (rtoCong inc r row.congestion)
       (!rtoZwp r && ectEver inc.proto) (rtoR1Hit r clk) (rtoR1Report r clk) karn
 
+/-- The host reads the timeout entries in the same incarnation and keeps
+the earlier incarnations in that record. -/
+theorem host_reads_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {pre : List (Inc Msg)}
+    {clk : U64} {r row : conn.Conn Bf Rn} {inc : Inc Msg} {nm : Nat}
+    (reads : HostReads cfgOf secret 0 tcpEndpointConfig (toHostLog l) cs)
+    (named : nm ∈ names (toHostLog l)) (last : cs nm = pre ++ [inc])
+    (before : ∀ e ∈ toHostLog l, ∀ t, e.time = some t → t ≤ clk.val)
+    (live : ended inc.proto = false)
+    (valid : let es := rtoEntries inc r row.congestion clk
+      (Inc.appendOwn inc (es.map Ev.entry)).Ok cfgOf secret 0 tcpEndpointConfig) :
+    let es := rtoEntries inc r row.congestion clk
+    HostReads cfgOf secret 0 tcpEndpointConfig (toHostLog (l ++ es.map (closeEv nm inc.pair)))
+      (TcpLayerTopTimersTickReads.csAppend cs nm pre inc (es.map Ev.entry)) := by
+  dsimp only
+  rw [toHostLog_append, TcpLayerTopTimersTickCloseLog.toHostLog_closeEvs]
+  refine TcpLayerTopTimersTickReads.hostReads_append_tick_reopens reads named last rfl
+    (rtoEntries inc r row.congestion clk) before ?_ ?_ ?_ ?_ valid
+  · intro e member
+    rcases mem_backoff member with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;> rfl
+  · intro e member
+    rcases mem_backoff member with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;> trivial
+  · intro t member
+    rcases mem_backoff member with impossible | ⟨_, impossible⟩ | impossible | impossible | impossible <;>
+      cases impossible
+  · intro endedAfter
+    change ended (proj (entries (extendMany inc
+      ((rtoEntries inc r row.congestion clk).map Ev.entry)).log)) = true at endedAfter
+    rw [extendMany_log, entries_append_map, rtoEntries, proj_backoff, ended_cw] at endedAfter
+    change ended inc.proto = true at endedAfter
+    rw [live] at endedAfter
+    cases endedAfter
+
+/-- The ordinary timeout leaves the row ready. It keeps or takes responsibility
+for each old delayed ACK and adds no received segment to the log. -/
+theorem changed_due_backoff {s s' : Tcp M Bf Rn Rw Ow}
+    {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {init : List (Inc Msg)}
+    {clk : U64} {ro ao : Bool} {i : Usize} {r row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (slot : SlotInv laws config key cs l clk ro ao i r)
+    (branch : TickRtoBackoff r clk)
+    (run : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst r clk = ok row)
+    (before : DueInv mem laws s cs l)
+    (step : let es := rtoEntries inc r row.congestion clk
+      TcpLayerTopFrameHost.SlotStep mem laws s s' cs cs' l
+        (es.map (closeEv (slotRecordId i r) inc.pair)) clk.val i r row init inc
+        (Inc.appendOwn inc (es.map Ev.entry))) :
+    let es := rtoEntries inc r row.congestion clk
+    TcpLayerTopFrameHostDue.ChangedDue mem laws s' cs'
+      (l ++ es.map (closeEv (slotRecordId i r) inc.pair)) i row
+      (Inc.appendOwn inc (es.map Ev.entry)) := by
+  dsimp only at step ⊢
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, keptAck, _, _, _, _, _, _,
+    owes, handled, unchanged⟩ := tick_rto_shape _ _ _ _ slot rfl branch run
+  have ready : RowReadyOrDeferred row := Or.inl owes
+  have state : row.state = r.state := unchanged .state (by decide)
+  have una : row.send.una = r.send.una := unchanged .sendUna (by decide)
+  have maxSent : row.send.max = r.send.max := unchanged .sendMax (by decide)
+  have outstanding : row.send.una.val < row.send.max.val := by rw [una, maxSent]; exact branch.2.2.2.2.1
+  let es := rtoEntries inc r row.congestion clk
+  let after := Inc.appendOwn inc (es.map Ev.entry)
+  have protoAfter : after.proto = cwOpt (!rtoZwp r && ectEver inc.proto) clk.val inc.proto := by
+    change proj (entries (Inc.appendOwn inc (es.map Ev.entry)).log) = _
+    rw [appendOwn_entries, entries_map_entry]
+    exact proj_backoff _ _ _ _ _ _
+  have ackHistory : TcpLayerTopFrameHostDue.NoNewAck inc after := by
+    intro idx rx received needs unanswered
+    change after.proto[idx]? = some (.received rx) at received
+    change needsAck inc.agreed (after.proto.take idx) rx = true at needs
+    change ∀ k tx, idx < k → after.proto[k]? = some (.sent tx) →
+      acksRx inc.agreed (after.proto.take idx) rx tx = false at unanswered
+    rw [protoAfter] at received needs unanswered
+    cases reduced : (!rtoZwp r && ectEver inc.proto) <;>
+      simp only [reduced, cwOpt] at received needs unanswered
+    · exact ⟨received, needs, unanswered⟩
+    · change (inc.proto ++ [Event.cwndReduced clk.val])[idx]? = some (.received rx) at received
+      have earlier : idx < inc.proto.length := by
+        by_contra late
+        rw [List.getElem?_append_right (Nat.le_of_not_lt late)] at received
+        cases offset : idx - inc.proto.length <;> simp [offset] at received
+      rw [List.getElem?_append_left earlier] at received
+      change needsAck inc.agreed ((inc.proto ++ [Event.cwndReduced clk.val]).take idx) rx = true at needs
+      change ∀ k tx, idx < k → (inc.proto ++ [Event.cwndReduced clk.val])[k]? = some (.sent tx) →
+        acksRx inc.agreed ((inc.proto ++ [Event.cwndReduced clk.val]).take idx) rx tx = false at unanswered
+      rw [List.take_append_of_le_length (Nat.le_of_lt earlier)] at needs unanswered
+      refine ⟨received, needs, fun k tx order sent => ?_⟩
+      have oldIndex := (List.getElem?_eq_some_iff.mp sent).1
+      exact unanswered k tx order (by rw [List.getElem?_append_left oldIndex]; exact sent)
+  refine
+    { owed_conn_replies := fun _ _ => ready
+      active_open_syn_due := fun _ _ _ => ready
+      ack_deadline_armed := ?_
+      unacked_rto_armed := fun _ _ _ => ⟨outstanding, Or.inl ready⟩
+      zwp_armed := fun _ _ _ _ => ⟨fun _ => Or.inl ready, fun _ => Or.inl ready⟩
+      fin_queued_progress := fun _ _ => Or.inl ready
+      fin_queued_ready := fun _ _ _ _ => ready
+      unsent_progress := fun _ _ _ _ _ => Or.inl ready
+      pending_reset_tracked := fun _ => owes }
+  intro idx rx active received needs unanswered
+  obtain ⟨previousRx, previousNeed, previousUnanswered⟩ := ackHistory idx rx received needs unanswered
+  have oldLive : r.state ≠ .Closed := by rw [← state]; exact active.2.1
+  obtain ⟨closed, listen, syn, ack⟩ := before.ack_deadline_armed i r inc idx rx
+    (TcpLayerTopFrameHost.active_before step oldLive) previousRx previousNeed previousUnanswered
+  rw [state]
+  refine ⟨closed, listen, syn, ?_⟩
+  rcases ack with ⟨oldOwed, _⟩ | ⟨oldOwed, _, _⟩ | ⟨finite, deadline⟩
+  · exact Or.inl ⟨keptAck oldOwed, owes⟩
+  · exact Or.inl ⟨keptAck oldOwed, owes⟩
+  rcases handled with timer | newlyOwed
+  · exact Or.inr (Or.inr ⟨timer ▸ finite, timer ▸ deadline⟩)
+  · exact Or.inl ⟨newlyOwed, owes⟩
+
 end
 
 #print axioms flightSize_of_row
@@ -976,5 +1090,7 @@ end
 #print axioms ecn_sync_backoff
 #print axioms retrans_sync_backoff
 #print axioms row_matches_backoff
+#print axioms host_reads_backoff
+#print axioms changed_due_backoff
 
 end TcpLayerTopTimersTickRtoOk

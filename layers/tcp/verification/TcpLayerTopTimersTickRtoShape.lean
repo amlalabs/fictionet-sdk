@@ -248,7 +248,8 @@ theorem tick_rto_shape
       row.keep_alive_from.val ≤ row1.keep_alive_from.val ∧
       EcnBackoff row row1 ∧
       CongestionBackoff row row1.congestion ∧
-      LossWindowBackoff row row1 ∧
+      LossWindowBackoff row row1 ∧ row1.owes = true ∧
+      (row1.timers.ack = row.timers.ack ∨ row1.ack_owed = true) ∧
       ∀ p, p ∉ backoffChangedParts → p.Same row row1 := by
   subst hnow
   obtain ⟨htw, hw, hno, hrt, hlt, noR2⟩ := hbr
@@ -364,6 +365,14 @@ theorem tick_rto_shape
         exact (Nat.lt_irrefl _ due.2))⟩
     · exact ⟨Or.inr hack_s.2, fun owed => hack_s.1.trans owed,
         fun owed => Or.inl (hack_s.1.symm.trans owed)⟩
+  have ackHandled : at' = row2.timers.ack ∨ a' = true := by
+    split at hack_s
+    · exact Or.inr hack_s.1
+    · exact Or.inl hack_s.2
+  have idleOwes : rowI.owes = true := by
+    rcases hk with rfl | ⟨_, prior, ka, ut, it, wt, alive, rfl, _⟩
+    · rfl
+    rcases alive with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have aliveBefore : row.keep_alive_from.val ≤ rowI.keep_alive_from.val := by
     rcases hk with rfl | ⟨_, prior, ka, ut, it, wt, alive, rfl, _⟩
     · exact le_rfl
@@ -394,7 +403,8 @@ theorem tick_rto_shape
       rowI.keep_alive_from = row1.keep_alive_from ∧
       EcnBackoff row row1 ∧
       CongestionBackoff row row1.congestion ∧
-      LossWindowBackoff row row1 ∧
+      LossWindowBackoff row row1 ∧ row1.owes = true ∧
+      (row1.timers.ack = row.timers.ack ∨ row1.ack_owed = true) ∧
       ∀ part, part ∉ backoffChangedParts → part.Same rowI row1 := by
     dsimp only at afterRto
     by_cases advice : RtoR1Due rowI now
@@ -402,9 +412,9 @@ theorem tick_rto_shape
       unfold RtoR1Due at advice
       dsimp only at advice
       simp only [advice] at afterRto
-      rw [rtoEq, afterRto] at ackSettled
+      rw [rtoEq, afterRto] at ackSettled ackHandled
       rw [hrow1, rtoEq, afterRto]
-      refine ⟨rfl, hretrans, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl, ?_, cwndAfter, ?_, ?_⟩
+      refine ⟨rfl, hretrans, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl, ?_, cwndAfter, ?_, idleOwes, ?_, ?_⟩
       · simpa only [f20] using hbackoffRto
       · simpa only [f20, f10] using hshort
       · exact congrArg (·.una_since) f7
@@ -417,6 +427,7 @@ theorem tick_rto_shape
       · simpa only [f10, decide_eq_true_eq] using hnext
       · exact ⟨congrArg (·.ece_owed) f12, rfl, cwrAfter⟩
       · exact ⟨congrArg (·.timer_resent_end) coldSame, lossEndpoints⟩
+      · exact ackHandled.imp (fun timer => timer.trans f16) id
       intro part outside
       cases part <;> simp [Part.Same] <;>
         first
@@ -427,9 +438,9 @@ theorem tick_rto_shape
       unfold RtoR1Due at advice
       dsimp only at advice
       simp only [advice, ↓reduceIte] at afterRto
-      rw [rtoEq, afterRto] at ackSettled
+      rw [rtoEq, afterRto] at ackSettled ackHandled
       rw [hrow1, rtoEq, afterRto]
-      refine ⟨rfl, hretrans, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl, ?_, cwndAfter, ?_, ?_⟩
+      refine ⟨rfl, hretrans, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl, ?_, cwndAfter, ?_, idleOwes, ?_, ?_⟩
       · simpa only [f20] using hbackoffRto
       · simpa only [f20, f10] using hshort
       · exact congrArg (·.una_since) f7
@@ -442,12 +453,13 @@ theorem tick_rto_shape
       · simpa only [f10, decide_eq_true_eq] using hnext
       · exact ⟨congrArg (·.ece_owed) f12, rfl, cwrAfter⟩
       · exact ⟨congrArg (·.timer_resent_end) coldSame, lossEndpoints⟩
+      · exact ackHandled.imp (fun timer => timer.trans f16) id
       intro part outside
       cases part <;> simp [Part.Same] <;> exact False.elim (outside (by decide))
   obtain ⟨karn, deadline, rtoValue, shortSyn, unaSince, probeSince, advised, ackTimer, ackOwed,
-    ackCause, next, aliveAfter, ecn, cwnd, loss, frame⟩ := after
+    ackCause, next, aliveAfter, ecn, cwnd, loss, ready, ackHandled, frame⟩ := after
   exact ⟨karn, deadline, rtoValue, shortSyn, unaSince, probeSince, advised, ackTimer, ackOwed, ackCause, next,
-    aliveAfter ▸ aliveBefore, ecn, cwnd, loss, fun part outside =>
+    aliveAfter ▸ aliveBefore, ecn, cwnd, loss, ready, ackHandled, fun part outside =>
     part.same_trans (before part outside) (frame part outside)⟩
 
 end
