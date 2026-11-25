@@ -241,7 +241,6 @@ lean_lib TcpLayerTopCloseArriveTimeWait
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentSpecs
 @[default_target] lean_lib TcpLayerTopHandshakeHostLog
 @[default_target] lean_lib TcpLayerTopHandshakeOnTime
--- Wave 2 (syncing next): IcmpSpecs, ArriveIcmp, ArriveIcmpEnd, ListenSynTrace, ArriveListenSyn
 @[default_target] lean_lib TcpLayerTopHandshakeStatusSet
 @[default_target] lean_lib TcpLayerTopHandshakeOpenListen
 @[default_target] lean_lib TcpLayerTopHandshakeOpen
@@ -249,19 +248,34 @@ lean_lib TcpLayerTopCloseArriveTimeWait
 @[default_target] lean_lib TcpLayerTopHandshakeDiscardedHelpers
 @[default_target] lean_lib TcpLayerTopHandshakeArriveDiscarded
 @[default_target] lean_lib TcpLayerTopHandshakeIcmpTrace
-lean_lib TcpLayerTopHandshakeIcmpSpecs
-lean_lib TcpLayerTopHandshakeArriveIcmp
-lean_lib TcpLayerTopHandshakeArriveIcmpEnd
-lean_lib TcpLayerTopHandshakeListenSynTrace
+@[default_target] lean_lib TcpLayerTopHandshakeIcmpSpecs
+@[default_target] lean_lib TcpLayerTopHandshakeArriveIcmp
+@[default_target] lean_lib TcpLayerTopHandshakeArriveIcmpEnd
+@[default_target] lean_lib TcpLayerTopHandshakeListenSynTrace
 @[default_target] lean_lib TcpLayerTopHandshakeTickSpecs
-lean_lib TcpLayerTopHandshakeArriveListenSyn
+@[default_target] lean_lib TcpLayerTopHandshakeArriveListenSyn
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvSpecs
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvTake
 -- Phase 1: take_general for a LISTEN or SYN-SENT row (no settling).
 @[default_target] lean_lib TcpLayerTopHandshakeTakeRow
+-- Phase 1: the record's logs after a bad ACK and its reset (connRstOwe).
+@[default_target] lean_lib TcpLayerTopHandshakeConnRstLog
+@[default_target] lean_lib TcpLayerTopHandshakeConnRstHost
+@[default_target] lean_lib TcpLayerTopHandshakeConnRstStep
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvRstMatch
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvRstArm
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvSettle
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvListenRules
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvBoundLocal
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvCloseHost
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvCloseBlocked
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvCloseDefs
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvCloseRows
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvCloseStep
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvClose
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvFront
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvFrontStep
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvFrontNow
 @[default_target] lean_lib TcpLayerTopHandshakeTickTrace
 @[default_target] lean_lib TcpLayerTopHandshakePreEstRxTrace
 @[default_target] lean_lib TcpLayerTopHandshakeEstRxTrace
@@ -359,6 +373,7 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 
 -- Phase 2 Data: exact board-membership (`inBoard`) and ring-storage byte specs for RX assembly.
 @[default_target] lean_lib TcpLayerTopDataRunsMem
+@[default_target] lean_lib TcpLayerTopDataEarlyAbove
 
 -- Phase 2 Data: open-row no-FIN `.process` serial arithmetic & position specs.
 @[default_target] lean_lib TcpLayerTopDataProcPos
@@ -542,7 +557,10 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvRstRx
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvRstTrace
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvToListen
-
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvClassifyAck
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvClassifyRfc
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvClassifyEnv
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvClassify
 -- Phase 2 Data: the log-only clauses of a processed row (go_log).
 @[default_target] lean_lib TcpLayerTopDataGeneralGoLog
 
@@ -556,6 +574,32 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 @[default_target] lean_lib TcpLayerTopDataGeneralUrgentReport
 
 
+-- Phase 2 Data: TcpLayerTopDataGeneralGoAckSeq.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoAckSeq
+
+-- Phase 2 Data: TcpLayerTopDataGeneralGoAckCa.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoAckCa
+
+-- Phase 2 Data: TcpLayerTopDataGeneralGoAckObs.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoAckObs
+
+-- Phase 2 Data: TcpLayerTopDataGeneralGoAckSnd.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoAckSnd
+
+-- Phase 2 Data: TcpLayerTopDataGeneralGoAckBuf.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoAckBuf
+
+-- Phase 2 Data: TcpLayerTopDataGeneralGoReadsAppend.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoReadsAppend
+
+-- Phase 2 Data: TcpLayerTopDataGeneralGoReadsReopens.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoReadsReopens
+
+-- Phase 2 Data: TcpLayerTopDataGeneralGoReads.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoReads
+
+-- Phase 2 Data: TcpLayerTopDataGeneralGoSyns.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoSyns
 -- Phase 4: shared infrastructure for tick_row_rel_step (Own lists, upsertReport, HostReads snoc/reincarnate, R2/idle/ECN bridges).
 @[default_target] lean_lib TcpLayerTopTimersTickShared
 
@@ -684,17 +728,11 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 
 @[default_target] lean_lib TcpLayerTopHandshakeConnRstSlots
 
-@[default_target] lean_lib TcpLayerTopHandshakeSynRecvClassifyAck
 
-@[default_target] lean_lib TcpLayerTopHandshakeSynRecvCloseBlocked
 
-@[default_target] lean_lib TcpLayerTopHandshakeSynRecvCloseDefs
 
-@[default_target] lean_lib TcpLayerTopHandshakeSynRecvCloseHost
 
-@[default_target] lean_lib TcpLayerTopHandshakeSynRecvCloseRows
 
-@[default_target] lean_lib TcpLayerTopHandshakeSynRecvCloseStep
 
 @[default_target] lean_lib TcpLayerTopTimersTickReturnEnded
 
@@ -729,3 +767,25 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 @[default_target] lean_lib TcpLayerTopTimersTickReturnTwStep
 
 @[default_target] lean_lib TcpLayerTopTimersTickReturnOut
+
+-- Phase 2 Data: TcpLayerTopDataGeneralEnvTrace.
+@[default_target] lean_lib TcpLayerTopDataGeneralEnvTrace
+-- Phase 2 Data: TcpLayerTopDataGeneralGoAckBounds.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoAckBounds
+-- Phase 2 Data, B2 receive side: the text stage of a processed segment (RFC 9293 3.10.7.4 sixth and seventh checks).
+@[default_target] lean_lib TcpLayerTopDataGeneralGoTextSpec
+@[default_target] lean_lib TcpLayerTopDataGeneralGoTextOpen
+@[default_target] lean_lib TcpLayerTopDataGeneralGoTextStay
+@[default_target] lean_lib TcpLayerTopDataGeneralGoTextUrg
+@[default_target] lean_lib TcpLayerTopDataGeneralGoTextRecv
+@[default_target] lean_lib TcpLayerTopDataGeneralGoTextBounds
+@[default_target] lean_lib TcpLayerTopDataGeneralGoTextZero
+
+-- The frame of the TCP invariant: RowMatchesInc field by field, what each reads.
+@[default_target] lean_lib TcpLayerTopFrameFields
+@[default_target] lean_lib TcpLayerTopFrameReads
+@[default_target] lean_lib TcpLayerTopFrame
+@[default_target] lean_lib TcpLayerTopFrameEvents
+-- The frame of the TCP invariant across a host step that changes one row slot.
+@[default_target] lean_lib TcpLayerTopFrameHost
+@[default_target] lean_lib TcpLayerTopFrameHostDue

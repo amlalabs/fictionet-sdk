@@ -569,6 +569,8 @@ theorem rmi_other_slot {l l' : List (CallsEv Msg)} {nm n : Nat}
   our_syns_ws := h.our_syns_ws
   rx_ack_window_sync := h.rx_ack_window_sync
   rx_urgent_sync := h.rx_urgent_sync
+  early_above_next := h.early_above_next
+  rx_urgent_floor := h.rx_urgent_floor
   urgent_sync := h.urgent_sync
   alive_sync := h.alive_sync
   ack_allowance_sync := h.ack_allowance_sync
@@ -652,6 +654,8 @@ theorem rmi_other_slot_back {l l' : List (CallsEv Msg)} {nm n : Nat}
   our_syns_ws := h.our_syns_ws
   rx_ack_window_sync := h.rx_ack_window_sync
   rx_urgent_sync := h.rx_urgent_sync
+  early_above_next := h.early_above_next
+  rx_urgent_floor := h.rx_urgent_floor
   urgent_sync := h.urgent_sync
   alive_sync := h.alive_sync
   ack_allowance_sync := h.ack_allowance_sync

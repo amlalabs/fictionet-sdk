@@ -120,7 +120,7 @@ structure CloseStep {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   sack : TcpLayerSackInv.SackBoardInv (runsLaw laws) row2
   deferred_zero : (row2.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0
   cold : ColdMaskSound row2
-  now_eq : row2.now = row.now
+  now_le : row2.now.val ≤ s'.clock.val
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -304,8 +304,6 @@ theorem close_clock (H : CloseStep mem laws config key s s' cs l now at_ row row
       (fun e0 he0 te hte => TcpLayerTopDataKept.time_le_clock_of_mem now he0 hte) ?_
     intro te hte
     rw [hev_time] at hte; exact (Option.some.inj hte).symm
-  have hnow2 : row2.now.val ≤ s.clock.val := by
-    rw [H.now_eq]; exact hclk.row_now_le at_ row H.slot
   exact
     { key_eq := by rw [H.key_eq]; exact hclk.key_eq
       non_decreasing := hnd
@@ -328,7 +326,7 @@ theorem close_clock (H : CloseStep mem laws config key s s' cs l now at_ row row
         exact Nat.le_trans (hclk.deferred_clock (by rw [← H.deferred_mask]; exact hdm)) (by omega)
       row_now_le := fun i r0 hs' => by
         rcases close_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-        · exact Nat.le_trans hnow2 (by rw [H.clk]; omega)
+        · exact H.now_le
         · exact Nat.le_trans (hclk.row_now_le i r0 hs) (by rw [H.clk]; omega) }
 
 /-! ## `HostQueueInv` -/

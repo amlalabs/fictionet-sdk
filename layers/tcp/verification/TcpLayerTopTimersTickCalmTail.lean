@@ -1,3 +1,4 @@
+import TcpLayerTopFrame
 import TcpLayerTopTimersTickCalmIdle
 import TcpLayerTopTimersTickCalmMask
 
@@ -48,41 +49,18 @@ theorem rmi_tick_tail {Bf Rn : Type}
       { row with
         ack_owed := ack_owed',
         timers := { row.timers with ack := ack_t', persist := persist_t', wake := wake_t' } } inc := by
-  refine
-    { in_names := hrm.in_names, not_ended := hrm.not_ended,
-      not_awaiting_rst := hrm.not_awaiting_rst, not_pending_abort := hrm.not_pending_abort,
-      no_abort_call := hrm.no_abort_call, no_owed_rst := hrm.no_owed_rst,
-      no_pending_obl := hrm.no_pending_obl, sent_le_now := hrm.sent_le_now, pair_eq := hrm.pair_eq,
-      phase_eq := hrm.phase_eq, listening_eq := hrm.listening_eq,
-      listen_sync := hrm.listen_sync, syn_sent_syns := hrm.syn_sent_syns,
-      syn_recv_passive := hrm.syn_recv_passive, syn_recv_reopened := hrm.syn_recv_reopened,
-      syn_recv_not_resumed := hrm.syn_recv_not_resumed,
-      syn_recv_listen_carried := hrm.syn_recv_listen_carried,
-      agreed_scaling_sync := hrm.agreed_scaling_sync,
-      live_sync := hrm.live_sync, state_sync := hrm.state_sync,
-      fin_called_iff := hrm.fin_called_iff, fin_in_closing := hrm.fin_in_closing,
-      fin_sent_iff := hrm.fin_sent_iff, snd_sync := hrm.snd_sync,
-      unsent_syn_no_syns := hrm.unsent_syn_no_syns, rcv_sync := hrm.rcv_sync,
-      rx_ack_window_sync := hrm.rx_ack_window_sync, rx_urgent_sync := hrm.rx_urgent_sync,
-      agreed_sync := hrm.agreed_sync, our_syns_ws := hrm.our_syns_ws,
-      ts_sync := hrm.ts_sync, settings_sync := hrm.settings_sync,
-      cong_sync := hrm.cong_sync, ecn_sync := hrm.ecn_sync,
-      owed_sync := fun hft r hr => by
-        rcases hrm.owed_sync hft r hr with ⟨n, rfl, hao, hle⟩ | ⟨rfl, hao⟩ | ⟨rfl, hne⟩
-        · exact Or.inl ⟨n, rfl, hack_mono hao, hle⟩
-        · exact Or.inr (Or.inl ⟨rfl, hack_mono hao⟩)
-        · exact Or.inr (Or.inr ⟨rfl, hne⟩),
-      receive_mss_ok := hrm.receive_mss_ok, path_room := hrm.path_room,
-      syn_unacked_no_text := hrm.syn_unacked_no_text,
-      syn_ack_peer_sync := hrm.syn_ack_peer_sync, ecn_setup_syn_ack := hrm.ecn_setup_syn_ack,
-      urgent_sync := hrm.urgent_sync, alive_sync := hrm.alive_sync,
-      ack_allowance_sync := ?_, ack_timer_unacked := ?_, retrans_sync := hrm.retrans_sync,
-      syn_probe_unanswered := hrm.syn_probe_unanswered, tw_una_max := hrm.tw_una_max,
-      rto_sync := hrm.rto_sync, retrans_timer_ge_lastSend := hrm.retrans_timer_ge_lastSend,
-      karn_sync := hrm.karn_sync, sent_before := hrm.sent_before,
-      written_eq := hrm.written_eq, send_buf_bytes := hrm.send_buf_bytes,
-      recv_buf_bytes := hrm.recv_buf_bytes, recv_early_bytes := hrm.recv_early_bytes }
-  · intro hft hns
+  refine TcpLayerTopFrame.rowMatchesInc_row_step hrm [.ackOwed, .timersAck] ?_ ?_
+  · intro part unchanged
+    cases part <;> simp [TcpLayerTopFrame.Part.Same] <;> exact False.elim (unchanged (by decide))
+  frame_rest
+  case owed_sync =>
+    intro hft r hr
+    rcases hrm.owed_sync hft r hr with ⟨n, rfl, hao, hle⟩ | ⟨rfl, hao⟩ | ⟨rfl, hne⟩
+    · exact Or.inl ⟨n, rfl, hack_mono hao, hle⟩
+    · exact Or.inr (Or.inl ⟨rfl, hack_mono hao⟩)
+    · exact Or.inr (Or.inr ⟨rfl, hne⟩)
+  case ack_allowance_sync =>
+    intro hft hns
     obtain ⟨hun, hzero, how⟩ := hrm.ack_allowance_sync hft hns
     refine ⟨hun, hzero, fun hao => ?_⟩
     rcases hack_new hao with hold | hpos
@@ -90,7 +68,8 @@ theorem rmi_tick_tail {Bf Rn : Type}
     · left
       have := hpos hft hns
       omega
-  · intro hft hns hne
+  case ack_timer_unacked =>
+    intro hft hns hne
     rcases hack_t with h | h
     · exact absurd h hne
     · exact hrm.ack_timer_unacked hft hns (h ▸ hne)

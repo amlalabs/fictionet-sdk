@@ -1,4 +1,5 @@
 import TcpLayerTopCloseArriveSpec
+import TcpLayerCalls
 import TcpLayerTopCloseArriveRfc
 import TcpLayerTopCloseHelpers
 import TcpLayerTopTimersDeferred
@@ -466,6 +467,44 @@ theorem decode_ok_hdr_facts {net : fictionet_proto_tcp.segment.Network} {bytes :
     · rw [htb_len] at hmax; omega
     · omega
     · rw [htb_len] at h4do; omega
+
+theorem decode_received_ok_hdr_facts {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
+    {decoded : fictionet_proto_tcp.segment.Decoded}
+    (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded)) :
+    20 ≤ bytes.length ∧
+    bytes.length ≤ 65535 ∧
+    5 ≤ decoded.fields.data_offset.val ∧
+    4 * decoded.fields.data_offset.val ≤ bytes.length ∧
+    TcpSegmentRfc.hdrOf decoded.fields = TcpProtoSpec.parseHeader (tcpOcts bytes.val) := by
+  obtain ⟨r, hr, hpost⟩ := TcpLayerCalls.decode_received_total_rfc net bytes
+  rw [hdec] at hr
+  obtain rfl := ok_inj hr
+  obtain ⟨seg, hrec, hhdr, -⟩ := hpost
+  obtain ⟨h20, hmax, h5, h4do, -, hph, -, -⟩ := hrec
+  change TcpProtoSpec.fixedHeaderLen ≤ (tcpOcts bytes.val).length at h20
+  change (tcpOcts bytes.val).length ≤
+    TcpProtoSpec.maxSegmentLen (TcpSegmentRfc.netOf net) at hmax
+  change 5 ≤ (TcpProtoSpec.parseHeader (tcpOcts bytes.val)).dataOffset at h5
+  change 4 * (TcpProtoSpec.parseHeader (tcpOcts bytes.val)).dataOffset ≤
+    (tcpOcts bytes.val).length at h4do
+  change seg.header = TcpProtoSpec.parseHeader (tcpOcts bytes.val) at hph
+  have hlen : (tcpOcts bytes.val).length = bytes.length := by
+    simp [tcpOcts, Slice.length]
+  have maxBound : ∀ network : fictionet_proto_tcp.segment.Network,
+      TcpProtoSpec.maxSegmentLen (TcpSegmentRfc.netOf network) ≤ 65535 := by
+    intro network
+    cases network <;> simp [TcpSegmentRfc.netOf, TcpProtoSpec.maxSegmentLen]
+  have hmax_le := maxBound net
+  have hhdr_eq : TcpSegmentRfc.hdrOf decoded.fields = TcpProtoSpec.parseHeader (tcpOcts bytes.val) := by
+    rw [← hph, hhdr]; rfl
+  have hdo_eq : decoded.fields.data_offset.val = (TcpProtoSpec.parseHeader (tcpOcts bytes.val)).dataOffset := by
+    have := congrArg TcpProtoSpec.Header.dataOffset hhdr_eq
+    simpa [TcpSegmentRfc.hdrOf] using this
+  refine ⟨?_, ?_, ?_, ?_, hhdr_eq⟩
+  · simp only [TcpProtoSpec.fixedHeaderLen, hlen] at h20; exact h20
+  · rw [hlen] at hmax; omega
+  · omega
+  · rw [hlen] at h4do; omega
 
 theorem seg_of_spec (decoded : fictionet_proto_tcp.segment.Decoded) (bytes : Slice U8)
     (h4do : 4 * decoded.fields.data_offset.val ≤ bytes.length) :
@@ -960,6 +999,114 @@ theorem take_with_ce_phase3_to_general {M Bf Rn Rw Ow : Type}
   · simp only [↓reduceIte]
     exact ⟨s.rows, ⟨rfl, fun _ => rfl⟩, (htg_idem s.rows ⟨rfl, fun _ => rfl⟩).symm⟩
 
+/-- Same Phase-3 fast-path bypass as `take_with_ce_phase3_to_general`, accepting
+`segment.decode_received` directly (matching `TcpLayerTopAssembly.TargetsRow` and
+`Tcp.take_general`). -/
+theorem take_with_ce_phase3_to_general_received {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
+    (bytes : Slice U8) (syns : Syns) (ce : Bool) (now : U64)
+    {decoded : fictionet_proto_tcp.segment.Decoded} {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
+    (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (hfind : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some i))
+    (hslot : SlotSome mem s i row)
+    (hfin : hasFin = ((decoded.fields.flags.val &&& arrive.FIN.val) != 0))
+    (hp3 : IsClosingState row.state ∨ (IsOpenDataState row.state ∧ hasFin = true)) :
+    let now1 : U64 := if now > s.clock then now else s.clock
+    let sClk : Tcp M Bf Rn Rw Ow := { s with clock := now1 }
+    ∃ rows', SameRows mem rows' s.rows ∧
+      Tcp.take_with_ce mem s net bytes syns ce now =
+        Tcp.take_general mem { sClk with rows := rows' } net bytes syns ce now1 := by
+  intro now1 sClk
+  have hsc : Tcp.step_clock mem s now = ok (now1, sClk) := by
+    unfold Tcp.step_clock
+    by_cases hgt : now > s.clock <;> simp [now1, sClk, hgt]
+  have htg_idem : ∀ rows', SameRows mem rows' s.rows →
+      Tcp.take_general mem { sClk with rows := rows' } net bytes syns ce now1 =
+      Tcp.take_general mem { s with rows := rows' } net bytes syns ce now := by
+    intro rows' _
+    unfold Tcp.take_general Tcp.step_clock
+    by_cases hgt : now > s.clock
+    · have hnot : ¬ (now > now) := fun h => Nat.lt_irrefl _ h
+      simp [now1, sClk, hgt, hnot]
+    · simp [now1, sClk, hgt]
+  unfold Tcp.take_with_ce
+  cases ce
+  · simp only [Bool.false_eq_true, ↓reduceIte]
+    unfold Tcp.take
+    rw [hsc, bind_ok]; simp only [uncurry_apply_pair]
+    obtain ⟨h20, -, -, -, hph⟩ := decode_received_ok_hdr_facts hdec
+    have hge20 : Slice.len bytes >= 20#usize := by
+      show (20#usize).val ≤ (Slice.len bytes).val; rw [Slice.len_val]; simpa using h20
+    simp only [hge20, ↓reduceIte]
+    obtain ⟨w0, i1, i2, w3, i3, i4, i5, w1, w2, w4, hlen,
+      hw0, hi1, hsp, hdp, hw1, hw2, hw3, hi3, hi4, hfl, hw4, hhlen, rfl, rfl⟩ :=
+      be32_hdr_ports_flags bytes h20 decoded hph
+    simp only [hw0, hi1, hsp, hdp, hw1, hw2, hw3, hi3, hi4, hfl, hw4, hhlen, lift, bind_ok]
+    set mask : U8 := ((((((arrive.SYN ||| arrive.RST) ||| arrive.FIN) ||| arrive.URG) |||
+      arrive.ECE) ||| arrive.CWR) ||| arrive.ACK)
+    by_cases hfast : ((((UScalar.cast .Usize i3 = 5#usize) || (UScalar.cast .Usize i3 = 8#usize)) &&
+        (hlen <= Slice.len bytes)) && ((decoded.fields.flags &&& mask) = arrive.ACK)) = true
+    · simp only [hfast, ↓reduceIte]
+      rcases hp3 with hcl | ⟨_, hfin_true⟩
+      · have hfind1 : Tcp.find_for mem sClk net decoded.fields.source_port decoded.fields.destination_port = ok (some i) :=
+          find_for_congr_ok mem (s2 := s) ⟨rfl, fun _ => rfl⟩ net _ _ hfind
+        rw [hfind1, bind_ok]
+        dsimp only
+        obtain ⟨o, back, ho, hmut⟩ := (laws.rows).1 sClk.rows i
+        obtain ⟨_, _, _, hrow⟩ := hslot
+        have hrow1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row sClk.rows i = ok (some row) := hrow
+        rw [hrow1] at ho; obtain rfl := ok_inj ho
+        rw [hmut, bind_ok]; simp only [uncurry_apply_pair]
+        have hwire : ∃ w, seq.wire row.recv.next = ok w := by unfold seq.wire; simp [lift]
+        obtain ⟨wr, hwr⟩ := hwire
+        have hreach : ∃ b, seq.reached row.timers.wake now1 = ok b := by
+          unfold seq.reached; by_cases h1 : row.timers.wake < seq.FAR <;> by_cases h2 : now1 ≥ row.timers.wake <;>
+            simp [h1, h2]
+        obtain ⟨br, hbr⟩ := hreach
+        have hsame_t : SameRows mem (back (some row)) s.rows := by
+          obtain ⟨hcnt, hget⟩ := (laws.rows).2.1 sClk.rows i row back hmut row
+          refine ⟨hcnt, fun j => ?_⟩
+          rw [hget j]
+          by_cases hji : j = i
+          · subst hji; simp [hrow]
+          · simp [hji, sClk]
+        refine ⟨back (some row), hsame_t, ?_⟩
+        cases hs : row.state <;> simp only [IsClosingState, hs] at hcl
+        all_goals
+          cases hfn : row.send.fin <;> cases hid : row.idle <;>
+            (simp only [hs, hfn, hid, bind_ok, uncurry_apply_pair, hwr, hbr,
+              Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte];
+             rw [← hs, ← hfn, ← hid])
+      · exfalso
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at hfast
+        have hfl_eq := hfast.2
+        have hfin_bit : (decoded.fields.flags.val &&& arrive.FIN.val) ≠ 0 := by
+          rw [hfin_true] at hfin; simpa [bne_iff_ne] using hfin.symm
+        have h1 : ((decoded.fields.flags &&& mask) &&& arrive.FIN).val = (arrive.ACK &&& arrive.FIN).val := by
+          rw [hfl_eq]
+        have h2 : (arrive.ACK &&& arrive.FIN).val = 0 := by unfold arrive.ACK arrive.FIN; decide
+        have h3 : (mask &&& arrive.FIN).val = arrive.FIN.val := by
+          unfold mask arrive.SYN arrive.RST arrive.FIN arrive.URG arrive.ECE arrive.CWR arrive.ACK; decide
+        have h4 : ((decoded.fields.flags &&& mask) &&& arrive.FIN).val =
+            (decoded.fields.flags.val &&& arrive.FIN.val) := by
+          have ha1 : ((decoded.fields.flags &&& mask) &&& arrive.FIN).val =
+              (decoded.fields.flags &&& mask).val &&& arrive.FIN.val :=
+            BitVec.toNat_and (decoded.fields.flags &&& mask).bv arrive.FIN.bv
+          have ha2 : (decoded.fields.flags &&& mask).val = decoded.fields.flags.val &&& mask.val :=
+            BitVec.toNat_and decoded.fields.flags.bv mask.bv
+          have ha3 : mask.val &&& arrive.FIN.val = arrive.FIN.val :=
+            calc mask.val &&& arrive.FIN.val
+              _ = (mask &&& arrive.FIN).val := (BitVec.toNat_and mask.bv arrive.FIN.bv).symm
+              _ = arrive.FIN.val := h3
+          rw [ha1, ha2, Nat.and_assoc, ha3]
+        omega
+    · simp only [hfast, ↓reduceIte]
+      exact ⟨s.rows, ⟨rfl, fun _ => rfl⟩, rfl⟩
+  · simp only [↓reduceIte]
+    exact ⟨s.rows, ⟨rfl, fun _ => rfl⟩, (htg_idem s.rows ⟨rfl, fun _ => rfl⟩).symm⟩
+
 #print axioms TcpLayerTopCloseArriveUntaken.take_with_ce_phase3_to_general
+#print axioms TcpLayerTopCloseArriveUntaken.take_with_ce_phase3_to_general_received
 
 end TcpLayerTopCloseArriveUntaken
