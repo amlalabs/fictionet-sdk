@@ -577,13 +577,19 @@ theorem r2Closed_late {bA bB : Box} {s : Sched} {n : Nat} {Message : Type}
   obtain ⟨hi, j, te, y, r2, hresp, hj, _, _, hth, hreach, _⟩ := hc
   have hnone : ∀ e ∈ tr.take (j + 1), ∀ t r, e ≠ .user t (.setR2 r) :=
     fun e he => logOfA_no_setR2 hlog e (List.mem_of_mem_take he)
-  have hr2v : r2 = .elapsed 180000 := by
+  have hr2v : ∃ m, r2 = .elapsed m ∧ 180000 ≤ m := by
     unfold TcpProtoSpec.thresholds at hth
     dsimp only at hth
     split at hth
-    · simp only [hr2s, Option.some.injEq] at hth; rw [← hth]; rfl
-    · simp only [r2Now_of_no_setR2 cfg _ hnone, hr2, Option.some.injEq] at hth; rw [← hth]; rfl
-  subst hr2v
+    · rw [hr2s] at hth
+      cases h1 : cfg.r1Syn <;> simp only [h1, TcpProtoSpec.r2AboveR1, Option.some.injEq] at hth
+      · exact ⟨hostA.r2Ms, hth.symm, Nat.le_refl _⟩
+      · exact ⟨_, hth.symm, Nat.le_max_left _ _⟩
+    · rw [r2Now_of_no_setR2 cfg _ hnone, hr2] at hth
+      cases h1 : cfg.r1 <;> simp only [h1, TcpProtoSpec.r2AboveR1, Option.some.injEq] at hth
+      · exact ⟨hostA.r2Ms, hth.symm, Nat.le_refl _⟩
+      · exact ⟨_, hth.symm, Nat.le_max_left _ _⟩
+  obtain ⟨m, rfl, hm⟩ := hr2v
   simp only [TcpProtoSpec.reached] at hreach
   split at hreach <;>
     (simp only [Option.any_eq_true, decide_eq_true_eq] at hreach

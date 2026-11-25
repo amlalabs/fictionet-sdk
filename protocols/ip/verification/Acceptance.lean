@@ -29,8 +29,8 @@ import IpCodec
 
 /-! # RFC acceptance: the IP, IPv6 and ICMP codecs
 
-The top theorems of `protocols/ip`, each checked against the IP spec
-(`rfc/ip`, `IpProtoSpec`). Each mutant gives a wrong answer that the spec
+The top theorems of `protocols/ip`, each checked against the IP wire spec
+(`rfc/ip`, `IpWireSpec`). Each mutant gives a wrong answer that the spec
 rules out on one concrete header. -/
 
 open Aeneas Aeneas.Std Result
@@ -629,7 +629,7 @@ def k6Frag (p : Slice U8) : ipv6.Packet :=
       (if IpAcceptanceFacts.frag6bS.length = 56 then (1#u128) else 0#u128) at hs
     rw [e1, e2] at hs
     exact absurd hs (by decide))
-  (pin := 14307731620708862773)
+  (pin := 11364314472082307240)
 
 /-- Forty-four octets: an IPv6 header (Payload Length 4, Next Header 58, Hop
 Limit 64, both addresses zero) and the first four octets of an ICMPv6
@@ -864,7 +864,7 @@ ff02::1. -/
     rw [WP.spec_ok] at h2
     obtain ⟨fr, hfr, -⟩ := h2
     cases hfr)
-  (pin := 11245115756889445332)
+  (pin := 5673941394125452997)
 
 /-- An Authentication Header as a sender writes it (RFC 4302 2.2 to 2.4): Next
 Header 17, Payload Len 4 (24 octets), reserved zero, SPI 256, sequence 1, and
@@ -908,7 +908,47 @@ def nodeC : Ipv6Config := ⟨fun _ => false, fun _ => true, fun _ => 0⟩
     cases hn)
   (pin := 11973790484927755357)
 
-#rfc_coverage (spec := IpProtoSpec)
+/-- An ESP packet: SPI 256 (the least a sender may use, RFC 4303 2.1), sequence
+number 1, and two sealed octets. -/
+def espHeader : Slice U8 := sl [0#u8, 0#u8, 1#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8, 42#u8, 43#u8]
+
+#rfc_acceptance Ipv6EncodeChain.esp_valid_spec
+  (witness := ⟨sl [], 0#usize, by simp, trivial⟩)
+  (mutant ipv6.esp_valid := fun _ _ => ok false)
+  (refutes := fun claim => by
+    have h := claim espHeader 0#usize (by simp [espHeader])
+    rw [WP.spec_ok] at h
+    have he : ∃ s, EspEncodes s
+        ((List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv x)) espHeader.val).drop (0#usize : Usize).val) :=
+      ⟨⟨BitVec.ofNat 32 256, BitVec.ofNat 32 1, [42, 43]⟩, by
+        simp only [espHeader, sl_val]
+        unfold EspEncodes
+        decide +kernel⟩
+    exact absurd (h.mpr he) (by simp))
+  (pin := 9814717011027704846)
+
+/-! ## Coverage
+
+The codec is responsible for the rules of the wire spec, `IpWireSpec`: how
+octets decode and encode, which octets a receiver must or may reject, the
+fields that identify a fragment's datagram, and the address formats. Each is
+listed below with the theorem that covers it.
+
+Until 2026-11-24 this list ran over the whole IP spec (then one module,
+`IpProtoSpec`) and showed 107 rules as not covered. 102 of them are host,
+router and layer rules: they relate octets to a node's state (addresses it
+owns, groups it joined, held fragments, a rate limiter), its configuration,
+its clock or its choices (what to quote in an error it originates, which
+padding or extension order to send, when to fragment), so no codec can decide
+them. They now live in `IpProtoSpec` and are listed, each with its status,
+with the IP layer's coverage (`layers/ip/verification/Acceptance.lean`),
+whose top theorem `IpLayerTop.ip_meets_rfc` concludes them. `EspEncodes`
+stayed in the wire spec (the IPv6 encoder's chain check decides it) and is
+now covered. The other four are the wire encodings of optional extensions
+the stack does not implement yet, in `IpExtWireSpec`: listed below,
+not covered. -/
+
+#rfc_coverage (spec := IpWireSpec)
   -- Covered: each rule with the theorem that states it. The theorems also state the layout
   -- the rules are written in (`v4Version` to `v4Dst`, `frameIpv4Options`, `v6Version` to
   -- `v6Dst`, `icmpType`, `icmpCode`, `icmp4Meaning`, `icmp6Meaning`, ...): those return numbers,
@@ -948,112 +988,17 @@ def nodeC : Ipv6Config := ⟨fun _ => false, fun _ => true, fun _ => 0⟩
   FictionetSpec.Ip.Icmp6EncoderContract => IcmpEncoder.icmp6_encoder_contract
   -- AH: `ipv6::ah_valid`, the encoder's check of an Authentication Header it sends after the header chain, takes exactly the octets that are an AH encoding (`AhEncodes true`, IPv6 alignment). The emitter `ip::PutExtension` for AH is not proved.
   FictionetSpec.Ip.AhEncodes => Ipv6EncodeChain.ah_valid_spec
-  -- ESP: the crate has no ESP codec (the encoder only checks the SPI and length of ESP it sends after the chain, `ipv6::esp_valid`); left for the owner to decide. RFC 4884 extension objects: no code in the crate.
-  FictionetSpec.Ip.EspEncodes => not covered
-  FictionetSpec.Ip.EspPlaintextEncodes => not covered
-  FictionetSpec.Ip.IcmpExtensionEncodes => not covered
-  FictionetSpec.Ip.Icmp4ExtendedEncodes => not covered
-  FictionetSpec.Ip.Icmp6ExtendedEncodes => not covered
-  -- Host, router and engine rules (addresses, forwarding, fragmentation and reassembly, ICMP
-  -- origination and actions, path MTU, IPsec state): state and behavior beyond the codec, no code
-  -- in this crate.
-  FictionetSpec.Ip.EchoReplyFor => not covered
-  FictionetSpec.Ip.EcnReassembly => not covered
-  FictionetSpec.Ip.Icmp4AllowedAction => not covered
-  FictionetSpec.Ip.Icmp4ErrorFor => not covered
-  FictionetSpec.Ip.Icmp4ErrorForbidden => not covered
-  FictionetSpec.Ip.Icmp4ErrorResponse => not covered
-  FictionetSpec.Ip.Icmp4ErrorSuppressed => not covered
-  FictionetSpec.Ip.Icmp4Quote => not covered
-  FictionetSpec.Ip.Icmp6AllowedAction => not covered
-  FictionetSpec.Ip.Icmp6EchoReplyFor => not covered
-  FictionetSpec.Ip.Icmp6ErrorFor => not covered
-  FictionetSpec.Ip.Icmp6ErrorForbidden => not covered
-  FictionetSpec.Ip.Icmp6ErrorResponse => not covered
-  FictionetSpec.Ip.Icmp6ForwardReport => not covered
-  FictionetSpec.Ip.Icmp6MessageAction => not covered
-  FictionetSpec.Ip.Icmp6NotForCongestion => not covered
-  FictionetSpec.Ip.Icmp6Quote => not covered
-  FictionetSpec.Ip.Icmp6RateLimited => not covered -- Layer rule, proved by IpLayerTop.ip_meets_rfc (layers/ip/verification/IpLayerTop.lean): a premise of its ipArrive6Ok, and reached through Host.Whole.whole's Reject6 -> Icmp6RejectionReport -> Icmp6ReportFor; for burst 10, 10 per second (ipHostChoices). RFC 4443 2.4(f): "an IPv6 node MUST limit the rate of ICMPv6 error messages it originates."
-  FictionetSpec.Ip.Icmp6RejectionReport => not covered
-  FictionetSpec.Ip.Icmp6ReportFor => not covered
-  FictionetSpec.Ip.Icmp6SourceAddress => not covered
+  -- ESP: `ipv6::esp_valid`, the encoder's check of an ESP header it sends after the header chain, takes exactly the octets that are an ESP encoding (`EspEncodes`: an SPI of at least 256, a sequence number, at least two sealed octets).
+  FictionetSpec.Ip.EspEncodes => Ipv6EncodeChain.esp_valid_spec
   FictionetSpec.Ip.Ipv4Atomic => Ipv4Rows.ipv4_atomic
-  FictionetSpec.Ip.Ipv4DeadlineTrace => not covered
-  FictionetSpec.Ip.Ipv4DestinationOptions => not covered
-  FictionetSpec.Ip.Ipv4DestinedForHost => not covered -- Layer rule, proved by IpLayerTop.ip_meets_rfc (layers/ip/verification/IpLayerTop.lean) through Host.Whole.whole's recv4 -> Recv4 -> Accepted4 -> Addressed4, with the bridge FictionetSpec.Ip.Host.addressed4_iff (rfc/ip/IpHostRules.lean). RFC 1122 3.2.1.3: "A host MUST silently discard an incoming datagram that is not destined for the host."
-  FictionetSpec.Ip.Ipv4DfDiscardReport => not covered
-  FictionetSpec.Ip.Ipv4ForwardedOptions => not covered
-  FictionetSpec.Ip.Ipv4Fragmentation => not covered
-  FictionetSpec.Ip.Ipv4FragmentsComplete => not covered
-  FictionetSpec.Ip.Ipv4HostAccepts => not covered
-  FictionetSpec.Ip.Ipv4HostDelivery => not covered
-  FictionetSpec.Ip.Ipv4HostMaySend => not covered -- Layer rule, proved by IpLayerTop.ip_meets_rfc (layers/ip/verification/IpLayerTop.lean) through Host.Whole.whole's send4 -> Ipv4Send -> Ipv4Sendable -> Ipv4Built, on the ipSendOk request domain; the layer never sends to a link-layer broadcast, so the 3.3.6 clause does not bind. RFC 1122 3.2.1.7: "A host MUST NOT send a datagram with a Time-to-Live (TTL) value of zero"; 3.2.1.3: "the IP source address MUST be one of its own IP addresses (but not a broadcast or multicast address)".
-  FictionetSpec.Ip.Ipv4IdentificationUnique => not covered -- Layer rule, proved by IpLayerTop.ip_meets_rfc (layers/ip/verification/IpLayerTop.lean): Host.Whole.whole's send4 and out steps require Ipv4IdentificationUnique cfg.mdl. RFC 6864 4.3: "Sources emitting non-atomic datagrams MUST NOT repeat IPv4 ID values within one MDL for a given source address/destination address/protocol tuple."
-  FictionetSpec.Ip.Ipv4IncompleteRouteAllowed => not covered
   FictionetSpec.Ip.Ipv4IncompleteSourceRoute => Ipv4Deliver.ipv4_deliver_decode
-  FictionetSpec.Ip.Ipv4MustNotFragment => not covered
-  FictionetSpec.Ip.Ipv4OriginatedOptions => not covered
-  FictionetSpec.Ip.Ipv4Reassembly => not covered
-  FictionetSpec.Ip.Ipv4ReassemblyTimeoutRecommended => not covered
-  FictionetSpec.Ip.Ipv4ReassemblyTimeoutReport => not covered
-  FictionetSpec.Ip.Ipv4RouterAlertAction => not covered
-  FictionetSpec.Ip.Ipv4SourceInvalid => not covered
-  FictionetSpec.Ip.Ipv4TtlExpires => not covered
-  FictionetSpec.Ip.Ipv4TtlForward => not covered
   FictionetSpec.Ip.Ipv4Whole => Ipv4Rows.ipv4_whole
-  FictionetSpec.Ip.Ipv4WholeProcessing => not covered
-  FictionetSpec.Ip.Ipv4WithinTimeout => not covered
-  FictionetSpec.Ip.Ipv6AtomicProcessing => not covered
-  FictionetSpec.Ip.Ipv6DestinedForNode => not covered -- Layer rule, proved by IpLayerTop.ip_meets_rfc (layers/ip/verification/IpLayerTop.lean) through Host.Whole.whole's Accepted6 -> Addressed6, with the bridge FictionetSpec.Ip.Host.addressed6_iff (rfc/ip/IpHostRules.lean, under cfg.Valid). RFC 4291 2.5.3: "A packet received on an interface with a destination address of loopback must be dropped"; 2.8: "A host is required to recognize the following addresses as identifying itself".
-  FictionetSpec.Ip.Ipv6Forward => not covered
   -- RFC 8200 4.5: a fragment's reassembly record is bound to its packet exactly when its fields are the ones `ipv6::decode` and `ipv6::fragment_at` read, for every node.
   FictionetSpec.Ip.Ipv6FragmentOf => Ipv6FragmentOf.ipv6_fragment_of
-  FictionetSpec.Ip.Ipv6Fragmentation => not covered
-  FictionetSpec.Ip.Ipv6FragmenterContract => not covered
-  FictionetSpec.Ip.Ipv6HostDelivery => not covered -- Layer rule, proved by IpLayerTop.ip_meets_rfc (layers/ip/verification/IpLayerTop.lean) through Host.Whole.whole's Recv6 -> Accepted6 -> Addressed6, with the bridges FictionetSpec.Ip.Host.addressed6_iff and hostDelivery6 (rfc/ip/IpHostRules.lean). RFC 8200 4: extension headers "are not processed by any node along a packet's delivery path, until the packet reaches the node ... identified in the Destination Address field".
-  FictionetSpec.Ip.Ipv6IdentificationUnique => not covered -- Layer rule, required by Host.Whole.whole's send6 and Answer6 steps, which IpLayerTop.ip_meets_rfc (layers/ip/verification/IpLayerTop.lean) refines; the layer never fragments on send or sets an Identification on a reply, so the proof takes the single-frame branch and never discharges the uniqueness conjunct. RFC 8200 4.5: "The Identification must be different than that of any other fragmented packet sent recently with the same Source Address and Destination Address."
-  FictionetSpec.Ip.Ipv6MustNotForward => not covered
-  FictionetSpec.Ip.Ipv6NodeMaySend => not covered
-  FictionetSpec.Ip.Ipv6Overlap => not covered
-  FictionetSpec.Ip.Ipv6PacketPaddingPreferred => not covered
-  FictionetSpec.Ip.Ipv6PaddingPreferred => not covered
-  FictionetSpec.Ip.Ipv6PointToPointLoop => not covered
-  FictionetSpec.Ip.Ipv6Reassembly => not covered
-  FictionetSpec.Ip.Ipv6ReassemblyReport => not covered
-  FictionetSpec.Ip.Ipv6RecommendedOrder => not covered
-  FictionetSpec.Ip.Ipv6ResponseRouting => not covered
-  FictionetSpec.Ip.Ipv6RouterAlertAction => not covered
   -- RFC 2711 3: `ipv6::encode` writes RSVP (protocol 46) only with a Router Alert for RSVP in Hop-by-Hop Options, as `Ipv6Encodes` asks.
   FictionetSpec.Ip.Ipv6RouterAlertRequired => Ipv6Encoder.ipv6_encoder_contract
-  FictionetSpec.Ip.Ipv6SourceInvalid => not covered
-  FictionetSpec.Ip.Ipv6Split => not covered
-  FictionetSpec.Ip.Ipv6UdpDefaultChecksum => not covered
-  FictionetSpec.Ip.Ipv6UdpDefaultSendChecksum => not covered
-  FictionetSpec.Ip.Ipv6UdpReceiveChecksum => not covered
-  FictionetSpec.Ip.Ipv6UdpSendChecksum => not covered
-  FictionetSpec.Ip.Ipv6UdpZeroChecksumTo => not covered
-  FictionetSpec.Ip.Ipv6UpperPayloadFits => not covered
-  FictionetSpec.Ip.JumboTcpMssReceived => not covered
-  FictionetSpec.Ip.JumboTcpMssSent => not covered
-  FictionetSpec.Ip.JumboTcpUrgentSend => not covered
-  FictionetSpec.Ip.OriginatedRecordRoute => not covered
-  FictionetSpec.Ip.OriginatedSourceRoute => not covered
-  FictionetSpec.Ip.OriginatedTimestamp => not covered
-  FictionetSpec.Ip.RecordRouteStep => not covered
-  FictionetSpec.Ip.ReturnRouteRule => not covered
-  FictionetSpec.Ip.ReturnSourceRoute => not covered
   FictionetSpec.Ip.SameIpv4Datagram => Ipv4Rows.same_ipv4_datagram
   FictionetSpec.Ip.SameIpv6Packet => Ipv6Fragment.same_ipv6_packet
-  FictionetSpec.Ip.SourceRouteStep => not covered
-  FictionetSpec.Ip.StandardTime => not covered
-  FictionetSpec.Ip.StandardTimestamp => not covered
-  FictionetSpec.Ip.StrictNextHopReachable => not covered
-  FictionetSpec.Ip.TimestampReplyFor => not covered
-  FictionetSpec.Ip.TimestampStamped => not covered
-  FictionetSpec.Ip.TimestampStep => not covered
-  FictionetSpec.Ip.TimestampValue => not covered
-  FictionetSpec.Ip.TunnelIngress => not covered
   FictionetSpec.Ip.carriesIcmp6ErrorOrRedirect => Ipv6Carries.carries_icmp6_error_rfc
   FictionetSpec.Ip.v4IsClassE => IpAddress.class_e4_rfc
   FictionetSpec.Ip.v4IsLimitedBroadcast => IpAddress.limited_broadcast4_rfc
@@ -1061,20 +1006,19 @@ def nodeC : Ipv6Config := ⟨fun _ => false, fun _ => true, fun _ => 0⟩
   FictionetSpec.Ip.v4IsMulticast => IpAddress.multicast4_rfc
   FictionetSpec.Ip.v4IsThisNetwork => IpAddress.this_network4_rfc
   FictionetSpec.Ip.v4IsZeroBroadcast => IpAddress.zero_broadcast4_rfc
-  FictionetSpec.Ip.v4ReplyTargetForbidden => not covered
   FictionetSpec.Ip.v6IsAllNodes => IpAddress.all_nodes6_rfc
-  FictionetSpec.Ip.Icmp4ErrorContext.arrivalNetwork => not covered
-  FictionetSpec.Ip.Icmp4ErrorContext.requiredOptionAbsent => not covered
-  FictionetSpec.Ip.Icmp4ErrorContext.srcIsBroadcast => not covered
-  FictionetSpec.Ip.Ipv4Error.AllowedReport => not covered
-  FictionetSpec.Ip.Ipv4HostConfig.directedBroadcast => not covered
-  FictionetSpec.Ip.Ipv4HostConfig.memberOf => not covered
-  FictionetSpec.Ip.Ipv4HostConfig.ownAddress => not covered -- Layer configuration, used through Ipv4DestinedForHost: proved by IpLayerTop.ip_meets_rfc (layers/ip/verification/IpLayerTop.lean), where hostAddresses sets ownAddress to the configured local4 addresses, with the bridge addressed4_iff (rfc/ip/IpHostRules.lean). RFC 1122 3.2.1.3: "An incoming datagram is destined for the host if the datagram's destination address field is: (1) (one of) the host's IP address(es)".
-  FictionetSpec.Ip.Ipv6Error.AllowedReport => not covered
-  FictionetSpec.Ip.Ipv6NodeAddresses.memberOf => not covered -- Layer configuration, used through Ipv6DestinedForNode: proved by IpLayerTop.ip_meets_rfc (layers/ip/verification/IpLayerTop.lean) via Addressed6 and addressed6_iff (rfc/ip/IpHostRules.lean), only for the fixed groups6 of ipHostOf (the all-nodes groups and each address's solicited-node group; the layer cannot join others). RFC 4291 2.8: a host recognizes as itself the "Multicast addresses of all other groups to which the node belongs".
-  FictionetSpec.Ip.Ipv6NodeAddresses.ownAnycast => not covered
-  FictionetSpec.Ip.Ipv6NodeAddresses.ownUnicast => not covered
-  FictionetSpec.Ip.Ipv6NodeAddresses.ownUnicastOnIface => not covered -- Layer configuration, used by Ipv6DestinedForNode and Icmp6EchoReplyFor: reached in IpLayerTop.ip_meets_rfc (layers/ip/verification/IpLayerTop.lean) through Host.Whole.whole's Answer6 -> Icmp6AllowedAction; nodeAddresses sets it to all of own6, so the arrival-interface restriction is not represented. RFC 4443 4.2: the Echo Reply source "MUST be a unicast address belonging to the interface on which the Echo Request message was received".
-  FictionetSpec.Ip.Ipv6NodeAddresses.unicastDst => not covered -- Layer rule, proved by IpLayerTop.ip_meets_rfc (layers/ip/verification/IpLayerTop.lean) through Host.Whole.whole's reject6 -> Reject6 -> Icmp6RejectionReport -> Icmp6ReportFor -> Icmp6ErrorResponse -> Icmp6SourceAddress. RFC 4443 2.2 (a): "If the message is a response to a message sent to one of the node's unicast addresses, the Source Address of the reply MUST be that same address."
+
+/-! The optional extensions (`IpExtWireSpec`), listed as optional, not
+implemented (later, not never): nothing in the stack sends them. RFC 4303
+ESP plaintext: the stack has no ESP transform (`layers/ip` treats ESP as a
+Next Header value). RFC 4884 extension structures: the stack sends ICMP
+errors without them, which RFC 4884 section 5 allows ("Any ICMP
+implementation can send a message that does not include extensions").
+Receiving them is core and stays in `IpWireSpec`. -/
+#rfc_coverage (spec := IpExtWireSpec)
+  FictionetSpec.Ip.EspPlaintextEncodes => not covered
+  FictionetSpec.Ip.IcmpExtensionEncodes => not covered
+  FictionetSpec.Ip.Icmp4ExtendedEncodes => not covered
+  FictionetSpec.Ip.Icmp6ExtendedEncodes => not covered
 
 end IpAcceptance

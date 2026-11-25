@@ -660,3 +660,44 @@ fn child_zone_shares_the_cut() {
         "the cut's NS and the apex NS are one RRSet"
     );
 }
+
+fn v4(a: [u8; 4], port: u16) -> fictionet_engine_dns::Endpoint {
+    let mut addr = [0; 16];
+    addr[..4].copy_from_slice(&a);
+    fictionet_engine_dns::Endpoint {
+        addr,
+        wide: false,
+        port,
+    }
+}
+
+fn own(a: [u8; 4]) -> fictionet_engine_dns::Address {
+    let mut addr = [0; 16];
+    addr[..4].copy_from_slice(&a);
+    fictionet_engine_dns::Address { addr, wide: false }
+}
+
+#[test]
+fn udp_replies_go_back_from_an_own_address() {
+    use fictionet_engine_dns::responder::udp::udp_reply;
+    let held = [own([10, 0, 0, 2]), own([192, 0, 2, 1])];
+    let client = v4([10, 0, 0, 1], 40000);
+    // Sent to one of the server's addresses: the reply comes from it.
+    let to = v4([192, 0, 2, 1], 53);
+    let reply = udp_reply(to, client, &held).unwrap();
+    assert!(reply.local.same(&to));
+    assert!(reply.remote.same(&client));
+    // Sent to the broadcast address: the reply comes from the first own
+    // address, from the port the query came to.
+    let to = v4([10, 0, 0, 255], 5353);
+    let reply = udp_reply(to, client, &held).unwrap();
+    assert!(reply.local.same(&v4([10, 0, 0, 2], 5353)));
+    assert!(reply.remote.same(&client));
+    // An IPv6 destination with no IPv6 address held: no reply.
+    let to = fictionet_engine_dns::Endpoint {
+        addr: [0xff; 16],
+        wide: true,
+        port: 53,
+    };
+    assert!(udp_reply(to, client, &held).is_none());
+}

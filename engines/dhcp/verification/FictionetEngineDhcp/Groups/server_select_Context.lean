@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.server_config_Authority
-public import FictionetEngineDhcp.Groups.server_Key
 public import FictionetEngineDhcp.Groups.server_Stored
+public import FictionetEngineDhcp.Groups.server_Key
 public import FictionetEngineDhcp.Groups.server_request_Octets
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -29,6 +29,7 @@ structure server.select.Context where
   pool : Std.Usize
   key : server.Key
   request : server.request.Request
+  joined : Slice Std.U8
   binding : server.Params
 
 end fictionet_engine_dhcp

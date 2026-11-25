@@ -46,11 +46,7 @@ def output.Conn.plan_ack
     | conn.State.LastAck => ok false
     | conn.State.TimeWait => ok false
   if self.ack_owed && (¬ b)
-  then
-    if (self.send.window = 0#u64) && (self.send.una > self.send.iss)
-    then ok (some { seq := self.send.una, text := 0#u64, flags := arrive.ACK })
-    else
-      ok (some { seq := self.send.next, text := 0#u64, flags := arrive.ACK })
+  then ok (some { seq := self.send.max, text := 0#u64, flags := arrive.ACK })
   else ok none
 
 end fictionet_layer_tcp
