@@ -1109,7 +1109,8 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
     (resent : ResentByTimerSync r inc)
     (episodeSpan : r.congestion.recovery = .Fast →
       r.send.max.val + max r.send_cold.loss_flight.val 1 - (r.congestion.recover.val + 1) < 2147483648)
-    (avoidanceHistory : let es := rtoEntries inc r row.congestion clk
+    (avoidanceHistory : established inc.agreed inc.proto = true →
+      let es := rtoEntries inc r row.congestion clk
       rowAvoidanceHistory row (Inc.appendOwn inc (es.map Ev.entry))) :
     let es := rtoEntries inc r row.congestion clk
     let after := Inc.appendOwn inc (es.map Ev.entry)
@@ -1228,7 +1229,7 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
       una loss episodeSpan
     have receives : rxs (Inc.appendOwn inc (es.map Ev.entry)).proto = rxs inc.proto := by
       rw [protoAfter, rxs_cw]
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ⟨savedLoss, avoidanceHistory⟩⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ⟨savedLoss, avoidanceHistory establishedBefore⟩⟩
     · rw [logAfter]
       change ∃ c, congestionNow (entries inc.log ++
         rtoBackoffEntries clk.val (rtoCong inc r row.congestion) (!rtoZwp r && ectEver inc.proto)
@@ -1901,8 +1902,9 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
     (range : TimerResentRange r inc)
     (episodeSpan : r.congestion.recovery = .Fast →
       r.send.max.val + max r.send_cold.loss_flight.val 1 - (r.congestion.recover.val + 1) < 2147483648)
-    (history : rowAvoidanceHistory row
-      (Inc.appendOwn inc ((rtoEntries inc r row.congestion s.clock).map Ev.entry))) :
+    (history : r.congestion.recovery = .Fast → established inc.agreed inc.proto = true →
+      rowAvoidanceHistory row
+        (Inc.appendOwn inc ((rtoEntries inc r row.congestion s.clock).map Ev.entry))) :
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key s l h i r s.clock closed s' ∧
     TimerResentRange row (Inc.appendOwn inc ((rtoEntries inc r row.congestion s.clock).map Ev.entry)) ∧
     TimerResendCursor row := by
@@ -1915,7 +1917,7 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
   let installed : Tcp M Bf Rn Rw Ow :=
     TcpLayerTopTimersTickTake.raiseFlags row { s with rows := back (some row) }
   have slot := slotInv_of_invs rel.clock_inv rel.host_queue rows notBefore dueBefore present
-  obtain ⟨four, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, loss,
+  obtain ⟨four, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, congestion, loss,
     fields, _, _, kept⟩ := tick_rto_shape _ _ _ _ slot rfl branch run
   have state : row.state = r.state := kept .state (by decide)
   have live := TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four
@@ -1939,8 +1941,16 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
   have timed := TcpLayerTopTimersTickShared.ev_time_le_of_recReads (reads.1 nm named)
     (fun ev found ta eq => oldTimes _ (TcpLayerTopRecoverable.mem_subLog found) ta eq)
     inc member
+  have historyAfter : established inc.agreed inc.proto = true → rowAvoidanceHistory row after := by
+    intro opened
+    by_cases fast : r.congestion.recovery = .Fast
+    · exact history fast opened
+    · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, prior⟩ := matched.cong_sync four opened
+      exact rowAvoidanceHistory_backoff_nonFast r row inc s.clock.val (rtoCong inc r row.congestion)
+        (!rtoZwp r && ectEver inc.proto) (rtoR1Hit r s.clock) (rtoR1Report r s.clock)
+        prior.2 fast (kept .sendUna (by decide)) (kept .sendMax (by decide)) congestion.2.2.2.2.1
   obtain ⟨validAfter, _, matchAfter⟩ :=
-    row_matches_backoff slot matched branch run samples valid timed resent episodeSpan history
+    row_matches_backoff slot matched branch run samples valid timed resent episodeSpan historyAfter
   have hostRead : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ evs)) records := host_reads_backoff reads named last oldTimes matched.not_ended validAfter
   have due : (r.timers.wake.val ≤ s.clock.val ∧ r.timers.wake.val < seq.FAR.val) ∨
