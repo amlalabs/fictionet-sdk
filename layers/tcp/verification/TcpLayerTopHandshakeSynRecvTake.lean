@@ -158,7 +158,7 @@ def SettleStep {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 the row takes the segment (`arrive_row_with`), the host settles a return to
 LISTEN (`SettleStep`), notes the row's report, and a reply the row gives is
 owed with `owe_with_ts`. -/
-theorem take_general_row_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+theorem take_general_synReceived_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (sy : Syns) (ce : Bool) (now now1 : U64)
@@ -175,6 +175,7 @@ theorem take_general_row_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf R
       decoded.fields.destination_port = ok (some at_))
     (htick : Tcp.tick_row_for_take mem { s with clock := now1 } at_ now1 = ok (false, s2))
     (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s2.rows at_ = ok (some row2, back))
+    (hst2 : row2.state = .SynReceived)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr) :
@@ -232,54 +233,48 @@ theorem take_general_row_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf R
       all_goals
         rw [hmut, bind_ok]
         simp only [uncurry_apply_pair]
-        cases hs2 : row2.state
+        simp only [hst2, bind_ok, uncurry_apply_pair]
+        rw [with_state_self row2 _ hst2, harr, bind_ok]
+        simp only [uncurry_apply_pair]
+        by_cases hc : row'.state = .Closed ∨ row'.state = .Listen
+        all_goals first
+          | (obtain ⟨rfl, rfl⟩ := hm1 hc
+             rcases hc with hs | hs <;>
+               simp only [hs, bind_ok, ↓reduceIte, uncurry_apply_pair, Bool.true_and,
+                 Bool.false_and, Bool.and_true, Bool.and_false, Bool.false_eq_true])
+          | (have hc' : row'.state ≠ .Closed ∧ row'.state ≠ .Listen :=
+               ⟨fun h => hc (Or.inl h), fun h => hc (Or.inr h)⟩
+             obtain ⟨htos, rfl⟩ := hm2 hc'
+             cases hs : row'.state <;>
+               first
+               | exact absurd hs hc'.1
+               | exact absurd hs hc'.2
+               | simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, htos,
+                   Bool.true_and, Bool.false_and, Bool.and_true, Bool.and_false])
         all_goals
-          simp only [bind_ok, uncurry_apply_pair]
-          rw [with_state_self row2 _ hs2, harr, bind_ok]
-          simp only [uncurry_apply_pair]
-          by_cases hc : row'.state = .Closed ∨ row'.state = .Listen
-          all_goals first
-            | (obtain ⟨rfl, rfl⟩ := hm1 hc
-               rcases hc with hs | hs <;>
-                 simp only [hs, bind_ok, ↓reduceIte, uncurry_apply_pair, Bool.true_and,
-                   Bool.false_and, Bool.and_true, Bool.and_false, Bool.false_eq_true])
-            | (have hc' : row'.state ≠ .Closed ∧ row'.state ≠ .Listen :=
-                 ⟨fun h => hc (Or.inl h), fun h => hc (Or.inr h)⟩
-               obtain ⟨htos, rfl⟩ := hm2 hc'
-               cases hs : row'.state <;>
-                 first
-                 | exact absurd hs hc'.1
-                 | exact absurd hs hc'.2
-                 | simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, htos,
-                     Bool.true_and, Bool.false_and, Bool.and_true, Bool.and_false])
-          all_goals
-            first
-            | (obtain ⟨c3, hc3⟩ := hs3.1 ⟨hs2, hs⟩
-               rw [hc3, bind_ok]
-               simp only [uncurry_apply_pair])
-            | rw [hs3.2 (fun hh => by
-                obtain ⟨h1, h2⟩ := hh
-                first
-                | (rw [hs2] at h1; exact absurd h1 (by intro h; cases h))
-                | (rw [hs] at h2; exact absurd h2 (by intro h; cases h)))]
-          all_goals
-            cases r1 with
-            | None =>
-              refine ⟨fun _ => ?_, fun s4 hne _ => absurd rfl hne⟩
-              cases hpend : row'.reports.pending <;>
-                simp only [hpend, bind_ok, ↓reduceIte, Bool.false_eq_true, Bool.true_or,
-                  Bool.false_or] <;> rfl
-            | Reset q =>
-              refine ⟨fun h => (by cases h), fun s4 _ howe => ?_⟩
-              cases hpend : row'.reports.pending <;>
-                simp only [hpend, Bool.true_or, Bool.false_or] at howe <;>
-                simp only [hpend, bind_ok, Bool.false_eq_true, ↓reduceIte, hends] <;>
-                erw [howe, bind_ok]
-            | ResetAck q =>
-              refine ⟨fun h => (by cases h), fun s4 _ howe => ?_⟩
-              cases hpend : row'.reports.pending <;>
-                simp only [hpend, Bool.true_or, Bool.false_or] at howe <;>
-                simp only [hpend, bind_ok, Bool.false_eq_true, ↓reduceIte, hends] <;>
-                erw [howe, bind_ok]
+          first
+          | (obtain ⟨c3, hc3⟩ := hs3.1 ⟨hst2, hs⟩
+             rw [hc3, bind_ok]
+             simp only [uncurry_apply_pair])
+          | rw [hs3.2 (fun hh => absurd (hh.2.symm.trans hs) (fun h => conn.State.noConfusion h))]
+        all_goals
+          cases r1 with
+          | None =>
+            refine ⟨fun _ => ?_, fun s4 hne _ => absurd rfl hne⟩
+            cases hpend : row'.reports.pending <;>
+              simp only [hpend, bind_ok, ↓reduceIte, Bool.false_eq_true, Bool.true_or,
+                Bool.false_or] <;> rfl
+          | Reset q =>
+            refine ⟨fun h => (by cases h), fun s4 _ howe => ?_⟩
+            cases hpend : row'.reports.pending <;>
+              simp only [hpend, Bool.true_or, Bool.false_or] at howe <;>
+              simp only [hpend, bind_ok, Bool.false_eq_true, ↓reduceIte, hends] <;>
+              erw [howe, bind_ok]
+          | ResetAck q =>
+            refine ⟨fun h => (by cases h), fun s4 _ howe => ?_⟩
+            cases hpend : row'.reports.pending <;>
+              simp only [hpend, Bool.true_or, Bool.false_or] at howe <;>
+              simp only [hpend, bind_ok, Bool.false_eq_true, ↓reduceIte, hends] <;>
+              erw [howe, bind_ok]
 
 end TcpLayerTopHandshakeSynRecvTake
