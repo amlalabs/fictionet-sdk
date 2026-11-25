@@ -723,19 +723,9 @@ impl<M: Memory> Tcp<M> {
                 ),
                 Effect::Abort
             ) {
-                // A hard error in SYN-SENT or SYN-RECEIVED (RFC 9293 SHLD-26):
-                // a passive SYN-RECEIVED returns to LISTEN (or restores TIME-WAIT
-                // if reopened from TIME-WAIT); an active opening row closes.
-                if matches!(row.state, State::SynReceived) && matches!(row.opened, Opened::Passive)
-                {
-                    if row.reopen.from_tw && row.reopen.saved.active {
-                        row.restore_time_wait();
-                    } else {
-                        row.listen_again();
-                    }
-                } else {
-                    let _ = row.abort();
-                }
+                // Only SYN-SENT returns Effect::Abort (RFC 5461 §4); aborting
+                // SYN-SENT closes without emitting a RST (RFC 9293 §3.10.5).
+                let _ = row.abort();
             }
             row.reports.pending
         } else {

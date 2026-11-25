@@ -72,7 +72,7 @@ theorem plan_ack_fin (c : conn.Conn B E) (pl : output.Plan)
   unfold output.Conn.plan_ack at h
   obtain ⟨b, -, h⟩ := bind_ok_inv h
   split at h
-  · split at h <;> (obtain rfl := Option.some.inj (ok_inj h); exact finOk_of_bit0 c _ bit0_ack)
+  · obtain rfl := Option.some.inj (ok_inj h); exact finOk_of_bit0 c _ bit0_ack
   · simp at h
 
 theorem plan_syn_fin (c : conn.Conn B E) (f : U8) (pl : output.Plan) (hf : f.val.testBit 0 = false)
@@ -441,7 +441,7 @@ theorem plan_new_fin (c : conn.Conn B E) (pl : output.Plan)
               unfold output.Conn.plan_ack at ho
               obtain ⟨_, -, ho⟩ := bind_ok_inv ho
               split at ho
-              · split at ho <;> (obtain rfl := Option.some.inj (ok_inj ho); rw [bit0_ack]; simp)
+              · obtain rfl := Option.some.inj (ok_inj ho); rw [bit0_ack]; simp
               · simp at ho)
   have ite_ok : ∀ {α : Type} {P : Prop} {p : Prop} [Decidable p] {a b : Result α} {r : α},
       (if p then a else b) = ok r → (a = ok r → P) → (b = ok r → P) → P := by
@@ -515,7 +515,7 @@ theorem plan_new_fin (c : conn.Conn B E) (pl : output.Plan)
                 unfold output.Conn.plan_ack at ho
                 obtain ⟨_, -, ho⟩ := bind_ok_inv ho
                 split at ho
-                · split at ho <;> (obtain rfl := Option.some.inj (ok_inj ho); rw [bit0_ack]; simp)
+                · obtain rfl := Option.some.inj (ok_inj ho); rw [bit0_ack]; simp
                 · simp at ho)
       split at hs
       · exact handle_tail { c' with congestion := { c'.congestion with recovery := c'.congestion.recovery } } hs
@@ -678,7 +678,7 @@ theorem plan_new_fin (c : conn.Conn B E) (pl : output.Plan)
               unfold output.Conn.plan_ack at ho
               obtain ⟨_, -, ho⟩ := bind_ok_inv ho
               split at ho
-              · split at ho <;> (obtain rfl := Option.some.inj (ok_inj ho); rw [bit0_ack]; simp)
+              · obtain rfl := Option.some.inj (ok_inj ho); rw [bit0_ack]; simp
               · simp at ho)
   unfold output.Conn.plan_new at h
   obtain ⟨u, hu, h⟩ := bind_ok_inv h

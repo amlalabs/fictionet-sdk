@@ -36,7 +36,7 @@ def nd.NO_NEIGHBOUR6 : nd.Neighbour6 :=
     deadline := core.num.U64.MAX,
     sent := 0#u8,
     want_ns := nd.Solicit.Nothing,
-    last_ns := When.Never
+    ns_spaced_from := When.Never
   }
 
 end fictionet_layer_link
