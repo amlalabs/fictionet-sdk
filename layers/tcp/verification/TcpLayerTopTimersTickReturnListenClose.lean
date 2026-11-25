@@ -71,6 +71,11 @@ theorem return_listen_close_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
     {h : List LayerEv} {at_ : Usize} {row rowI : conn.Conn Bf Rn} {now : U64}
     {back back2 : Option (conn.Conn Bf Rn) → Rw} {rs rs2 : conn.ReopenState} {cm : U8}
     (hRel : TcpTopRel mem laws config key s l h)
+    {cs : Nat → List (Inc Msg)}
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hnb : NotBeforeInv mem laws s cs l)
+    (hdueBefore : DueInv mem laws s cs l)
     (hnow : s.clock = now)
     (hslot : SlotSome mem s at_ row)
     (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
@@ -95,7 +100,13 @@ theorem return_listen_close_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
           { s with rows := back2 (some (closedOf (listenOf rowI rs cm) rs2)) })
         (l ++ retEvs at_ row now (r1Fresh rowI)) h ∧
       (tcpHostForm config.receive_bytes key).At now.val (retEvs at_ row now (r1Fresh rowI)) ∧
-      (∀ e ∈ retEvs at_ row now (r1Fresh rowI), (tcpHostForm config.receive_bytes key).Own e) := by
+      (∀ e ∈ retEvs at_ row now (r1Fresh rowI), (tcpHostForm config.receive_bytes key).Own e) ∧
+      ∃ cs',
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ retEvs at_ row now (r1Fresh rowI))) cs' ∧
+      RowsInv mem laws config key (raiseFlags (listenOf rowI rs cm) { s with rows := back2 (some (closedOf (listenOf rowI rs cm) rs2)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧
+      NotBeforeInv mem laws (raiseFlags (listenOf rowI rs cm) { s with rows := back2 (some (closedOf (listenOf rowI rs cm) rs2)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧
+      DueInv mem laws (raiseFlags (listenOf rowI rs cm) { s with rows := back2 (some (closedOf (listenOf rowI rs cm) rs2)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧
+      ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
   obtain ⟨kao, kaf, ka, ut, it, wt, rfl⟩ := idleKept_eq hk
   set nm := slotRecordId at_ row with hnm_def
   set p := endsToPair row.ends with hp_def
@@ -138,13 +149,13 @@ theorem return_listen_close_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
   have hrpr := TcpLayerTopTimersTickReturnEvents.rowPendingReports_r1 (A := rI) (B := row2) rfl
   have hpend := TcpLayerTopTimersTickReturnEvents.pending_r1 (A := rI) (B := row2) rfl
     (hp2 at_ row hslot)
-  obtain ⟨cs, hR, hRows, oldNotBefore, oldDue⟩ := hRel.witness
-  refine ⟨(TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log hRel hslot hup raiseFlags_ro
+  refine (fun framed => ⟨framed.1,
+    TcpLayerTopTimersTickShared.at_of_time_list _ htime,
+    (fun e he => ⟨(hsilent e he).1, (hsilent e he).2.1⟩), framed.2⟩)
+    (TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log hRel hslot hup raiseFlags_ro
     raiseFlags_ao rfl rfl rfl rfl (by rw [hst]; exact fun h0 => by cases h0) (Or.inr rfl)
     (fun h0 => absurd rfl h0) hhost hxopen (by rw [hnow]; exact hxtime) hsilent
-    (by rw [hnow]; exact htime) howed (TcpLayerTopTimersTickReturnEvents.retEvs_prs hrpr) hpend hR hRows oldNotBefore oldDue ?_).1,
-    TcpLayerTopTimersTickShared.at_of_time_list _ htime,
-    fun e he => ⟨(hsilent e he).1, (hsilent e he).2.1⟩⟩
+    (by rw [hnow]; exact htime) howed (TcpLayerTopTimersTickReturnEvents.retEvs_prs hrpr) hpend hR hRows hnb hdueBefore ?_)
   intro hold
   obtain ⟨pre, inc, net, hcs, hm, hnet, htr0, htw, hnreop, _, _, haw_l, _, hend⟩ :=
     listen_record hR hRows hold hnow hlat hhost_t
@@ -198,6 +209,8 @@ theorem return_listen_close_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
       (TcpLayerTopTimersTickCloseRow.runsInv_cleared _ _ _ _) rfl rfl rfl rfl rfl rfl rfl rfl rfl
       rfl rfl rfl rfl
       (TcpLayerTopHandshakeSynRecvEndNextListenSlot.listenRow_deferred R rs) hrs2.2 rfl rfl rfl
+
+#print axioms return_listen_close_step
 
 end
 
