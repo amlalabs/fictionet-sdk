@@ -347,13 +347,11 @@ theorem finish_lastAck_close {M Bf Rn Rw Ow : Type}
       (tagOk_none incC.pair (.report x.t .closedNormally) rfl rfl rfl)
       rfl rfl (fun _ _ => trivial)
       (fun _ => by
+        show nextStart incF.toConn = .fresh
+        have hp : incF.toConn.proto = (inc.proto ++ [.received x]) ++ [.closed x.t .finished] :=
+          hincF_proto
         unfold nextStart
-        change (match incF.proto.getLast? with
-          | some (.received x) =>
-            if x.d.action = .toListen then (if incF.start = .reopened then Start.resumed else Start.listen)
-            else if x.d.action = .reopen then Start.reopened else Start.fresh
-          | _ => Start.fresh) = Start.fresh
-        rw [hincF_proto, List.getLast?_append_of_ne_nil _ (List.cons_ne_nil _ _)]; rfl)
+        rw [hp, List.getLast?_append_of_ne_nil _ (List.cons_ne_nil _ _)]; rfl)
       (fun p hp => by rw [stateOf_end_tcbs_empty pre incC er _ hendF] at hp; cases hp)
       hokF hreF
   have hhost_eq : toHostLog l' = toHostLog l ++ xs.map (HostEv.conn nmId) := by
