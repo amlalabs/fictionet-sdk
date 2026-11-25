@@ -151,7 +151,8 @@ theorem listenRow_slotWf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     _, _, _, hgen⟩ := hF hft
   refine ⟨ringWf_clear _ _ a1, ringWf_clear _ _ a2, a3, a4, a5, a6, a7,
     runsInv_empty _ _ _ _, a9, a10, a11, a12, a13, (fun h => by cases h),
-    fun _ => ⟨rfl, d, rfl, hm', hgen⟩, fun h => h.elim⟩
+    fun _ => ⟨by simp only [listenRow]; unfold conn.Timers.NONE; rfl, d, rfl, hm', hgen⟩,
+    fun h => h.elim⟩
 
 /-! ## `EndNextStep` for the return to LISTEN -/
 
@@ -268,8 +269,12 @@ theorem endNextStep_listen {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       owed_ready := fun h => absurd (by rw [hproto]; rfl : owedReplies (listenNext inc x m).agreed
         (listenNext inc x m).proto = []) h,
       ack_armed := fun idx rx hidx => by rw [hproto] at hidx; simp at hidx,
-      rto_armed := fun t0 h => by rw [hproto] at h; simp [earliestOutstanding] at h,
-      zwp_armed := fun b h => by rw [hproto] at h; simp [peerAckWindow] at h,
+      rto_armed := fun t0 h => by
+        rw [hproto] at h
+        simp [earliestOutstanding, sndState, withPrefix, withPrefixAux, SndState.init] at h,
+      zwp_armed := fun b h => by
+        rw [hproto] at h
+        simp [peerAckWindow, sndState, withPrefix, withPrefixAux, SndState.init] at h,
       fin_progress := (fun h => by cases h),
       unsent_progress := fun h => absurd h hnft }
   · exact incReopens_end_next inc (endInc inc x m) (listenNext inc x m) init hrec.2.2.2.1 hnres rfl
@@ -281,6 +286,6 @@ theorem endNextStep_listen {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       rw [← hc]; simp [entries]
     exact (hall _ hmem).elim
   · rw [hproto]; intro _; exact ⟨fun s1 hs1 => by simp [ourSyns, txs] at hs1,
-      fun s1 hs1 => by simp [peerSyns, rxs] at hs1⟩
+      fun s1 hs1 => by simp [peerSyns, rxs, withPrefix, withPrefixAux] at hs1⟩
 
 end TcpLayerTopHandshakeSynRecvEndNextListenSlot
