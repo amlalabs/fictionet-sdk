@@ -2014,6 +2014,10 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
     TimerResentRange row (Inc.appendOwn inc ((rtoEntries inc r row.congestion s.clock).map Ev.entry)) ∧
     TimerResendCursor row ∧
     SlotSome mem s' i row ∧
+    TcpTopRel mem laws config key s' (l ++ suffix) h ∧
+    (tcpHostForm config.receive_bytes key).At s.clock.val suffix ∧
+    (∀ e ∈ suffix, (tcpHostForm config.receive_bytes key).Own e) ∧
+    TcpLayerTopTimersTickRelOut.TickFrame mem s s' i ∧
       ∃ cs',
         HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
           (toHostLog (l ++ suffix)) cs' ∧
@@ -2155,12 +2159,19 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
         exact rows.all_syns_ws nm named inc member
   have installedEq : s' = installed :=
     congrArg Prod.snd (TcpLayerScoreboard.ok_inj (tick.symm.trans selectedTick))
-  refine ⟨?_, afterRange, timer_resend_cursor_backoff slot branch run, ?_, ?_⟩
-  · exact TcpLayerTopTimersTickRelOut.tick_row_out_of_due present read due actual (Or.inl state)
-      ⟨evs, framed.1, TcpLayerTopTimersTickShared.at_of_time_list _ (fun x found => (quiet x found).2.2.2.2.1),
-        fun x found => ⟨(quiet x found).1, (quiet x found).2.1⟩⟩ tick
+  have atClock : (tcpHostForm config.receive_bytes key).At s.clock.val evs :=
+    TcpLayerTopTimersTickShared.at_of_time_list _ (fun x found => (quiet x found).2.2.2.2.1)
+  have own : ∀ e ∈ evs, (tcpHostForm config.receive_bytes key).Own e :=
+    fun x found => ⟨(quiet x found).1, (quiet x found).2.1⟩
+  have rowOut := TcpLayerTopTimersTickRelOut.tick_row_out_of_due present read due actual (Or.inl state)
+    ⟨evs, framed.1, atClock, own⟩ tick
+  refine ⟨rowOut, afterRange, timer_resend_cursor_backoff slot branch run, ?_,
+    ?_, atClock, own, ?_, ?_⟩
   · rw [installedEq]
     exact TcpLayerTopFrameHost.slot_at step
+  · simpa only [installedEq] using framed.1
+  · rw [installedEq]
+    exact TcpLayerTopTimersTickRelOut.tickFrame_of_slotUpdate update rfl rfl
   · simpa only [installedEq] using framed.2
 
 /-- The ordinary timeout leaves the row ready. It keeps or takes responsibility
