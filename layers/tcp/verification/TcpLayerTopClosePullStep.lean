@@ -102,12 +102,15 @@ theorem rmi_reports {Bf Rn : Type}
   no_owed_rst := h.no_owed_rst
   no_abort_call := h.no_abort_call
   no_pending_obl := h.no_pending_obl
+  sent_le_now := h.sent_le_now
   pair_eq := h.pair_eq
   phase_eq := h.phase_eq
   listening_eq := h.listening_eq
   listen_sync := by rw [hl]; exact h.listen_sync
   syn_sent_syns := h.syn_sent_syns
   syn_recv_passive := h.syn_recv_passive
+  syn_recv_reopened := h.syn_recv_reopened
+  syn_recv_listen_carried := h.syn_recv_listen_carried
   agreed_scaling_sync := h.agreed_scaling_sync
   live_sync := h.live_sync
   state_sync := h.state_sync
@@ -123,10 +126,14 @@ theorem rmi_reports {Bf Rn : Type}
   our_syns_ws := h.our_syns_ws
   ts_sync := h.ts_sync
   settings_sync := by
-    obtain ⟨s1, s2, s3, s4, s5, s6, s7, s8, s9, s10⟩ := h.settings_sync
-    exact ⟨s1, s2, s3, s4, s5, s6, by simpa [hen] using s7, s8, s9, s10⟩
+    obtain ⟨s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11⟩ := h.settings_sync
+    exact ⟨s1, s2, s3, s4, s5, s6, s7, by simpa [hen] using s8, s9, s10, s11⟩
   cong_sync := h.cong_sync
   ecn_sync := h.ecn_sync
+  owed_sync := h.owed_sync
+  receive_mss_ok := h.receive_mss_ok
+  syn_ack_peer_sync := h.syn_ack_peer_sync
+  ecn_setup_syn_ack := h.ecn_setup_syn_ack
   urgent_sync := h.urgent_sync
   alive_sync := h.alive_sync
   ack_allowance_sync := h.ack_allowance_sync
@@ -278,9 +285,9 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
     intro j r inc
     constructor
     · rintro ⟨hsl, hst, hlast, hm⟩
-      exact ⟨(hslotIff j r).mp hsl, hst, hlast, rmi_now hm hh.symm r.now rfl⟩
+      exact ⟨(hslotIff j r).mp hsl, hst, hlast, rmi_now hm hh.symm r.now (Nat.le_refl _)⟩
     · rintro ⟨hsl, hst, hlast, hm⟩
-      exact ⟨(hslotIff j r).mpr hsl, hst, hlast, rmi_now hm hh r.now rfl⟩
+      exact ⟨(hslotIff j r).mpr hsl, hst, hlast, rmi_now hm hh r.now (Nat.le_refl _)⟩
   refine { kept := hk, clock_inv := ?_, host_queue := ?_, witness := ⟨cs, ?_, ?_, ?_, ?_⟩ }
   · refine
       { key_eq := hc.key_eq
@@ -339,6 +346,14 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
           hrows.live_no_close_report i r ((hslotIff i r).mp hsl) hst
         rx_shift_eq := fun i r hsl =>
           hrows.rx_shift_eq i r ((hslotIff i r).mp hsl)
+        retrans_limits_wf := fun i r hsl =>
+          hrows.retrans_limits_wf i r ((hslotIff i r).mp hsl)
+        syn_una_iss_sync := fun i r hsl hft =>
+          hrows.syn_una_iss_sync i r ((hslotIff i r).mp hsl) hft
+        ts_offset_sync := fun i r hsl hft =>
+          hrows.ts_offset_sync i r ((hslotIff i r).mp hsl) hft
+        receive_shift_sync := fun i r hsl hft =>
+          hrows.receive_shift_sync i r ((hslotIff i r).mp hsl) hft
         pre_sync_clean := fun i r hsl =>
           hrows.pre_sync_clean i r ((hslotIff i r).mp hsl)
         send_max_le_buf := fun i r hsl hft =>
@@ -346,13 +361,13 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         reopen_no_syn_data := by rw [hh]; exact hrows.reopen_no_syn_data
         all_syns_ws := by rw [hh]; exact hrows.all_syns_ws
         slot_wf := fun i r hsl =>
-          slotWf_now laws config (hrows.slot_wf i r ((hslotIff i r).mp hsl)) hh (Nat.le_refl _) (fun _ => rfl)
+          slotWf_now laws config (hrows.slot_wf i r ((hslotIff i r).mp hsl)) hh (Nat.le_refl _)
         closed_inc_ended := fun nm hnm inc hinc hnot => by
           rw [hh] at hnm
           obtain ⟨hend, ⟨net, hnet, h1, h2, h3, h5, h6, h7, h8, h9, h10⟩, hack⟩ :=
             hrows.closed_inc_ended nm hnm inc hinc (by
               rintro ⟨i, r, hsl, hst, hid, hm⟩
-              exact hnot ⟨i, r, (hslotIff i r).mpr hsl, hst, hid, rmi_now hm hh r.now rfl⟩)
+              exact hnot ⟨i, r, (hslotIff i r).mpr hsl, hst, hid, rmi_now hm hh r.now (Nat.le_refl _)⟩)
           refine ⟨hend, ⟨net, hnet, h1, h2, h3, h5, h6, h7, h8, h9, h10⟩, fun hrec => ?_⟩
           obtain ⟨ha, hf⟩ := hack (hrecBack hrec)
           exact ⟨ackDeadlinesOkCalls_mono hsub ha, finishedAckOkCalls_mono hsub hf⟩
@@ -535,7 +550,7 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
       have hm0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i r) r inc :=
         rmi_reports (r := { r with reports := rs }) (rs := r.reports) hen.symm hm hhost.symm
       exact Or.inl ⟨rfl, rfl, hslI, hst, hlast, hm0⟩
-    · exact Or.inr ⟨hne, hsl0, hst, hlast, rmi_now hm hhost.symm r'.now rfl⟩
+    · exact Or.inr ⟨hne, hsl0, hst, hlast, rmi_now hm hhost.symm r'.now (Nat.le_refl _)⟩
   refine { kept := hk, clock_inv := ?_, host_queue := ?_, witness := ⟨cs, ?_, ?_, ?_, ?_⟩ }
   · refine
       { key_eq := hc.key_eq
@@ -646,6 +661,22 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
           rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
           · subst j; subst r'; exact hrows.rx_shift_eq i r hslI
           · exact hrows.rx_shift_eq j r' hsl0
+        retrans_limits_wf := fun j r' hsl => by
+          rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
+          · subst j; subst r'; exact hrows.retrans_limits_wf i r hslI
+          · exact hrows.retrans_limits_wf j r' hsl0
+        syn_una_iss_sync := fun j r' hsl hft => by
+          rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
+          · subst j; subst r'; exact hrows.syn_una_iss_sync i r hslI hft
+          · exact hrows.syn_una_iss_sync j r' hsl0 hft
+        ts_offset_sync := fun j r' hsl hft => by
+          rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
+          · subst j; subst r'; exact hrows.ts_offset_sync i r hslI hft
+          · exact hrows.ts_offset_sync j r' hsl0 hft
+        receive_shift_sync := fun j r' hsl hft => by
+          rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
+          · subst j; subst r'; exact hrows.receive_shift_sync i r hslI hft
+          · exact hrows.receive_shift_sync j r' hsl0 hft
         pre_sync_clean := fun j r' hsl => by
           rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
           · subst j; subst r'; exact hrows.pre_sync_clean i r hslI
@@ -659,7 +690,7 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
         slot_wf := fun j r' hsl => by
           rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
           · subst j; subst r'; exact slotWf_reports hen (hrows.slot_wf i r hslI) hhost
-          · exact slotWf_now laws config (hrows.slot_wf j r' hsl0) hhost (Nat.le_refl _) (fun _ => rfl)
+          · exact slotWf_now laws config (hrows.slot_wf j r' hsl0) hhost (Nat.le_refl _)
         closed_inc_ended := fun nm hnm inc hinc hnot => by
           rw [hhost] at hnm
           obtain ⟨hend, ⟨net, hnet, h1, h2, h3, h5, h6, h7, h8, h9, h10⟩, hack⟩ :=
@@ -669,7 +700,7 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
               · subst j; subst r0
                 exact hnot ⟨i, { r with reports := rs }, hsl', hst, hid,
                   rmi_reports hen hm hhost⟩
-              · exact hnot ⟨j, r0, hsl', hst, hid, rmi_now hm hhost r0.now rfl⟩)
+              · exact hnot ⟨j, r0, hsl', hst, hid, rmi_now hm hhost r0.now (Nat.le_refl _)⟩)
           refine ⟨hend, ⟨net, hnet, h1, h2, h3, h5, h6, h7, h8, h9, h10⟩, fun hrec => ?_⟩
           obtain ⟨ha, hf⟩ := hack (hrecBack hrec)
           exact ⟨ackDeadlinesOkCalls_mono hsub ha, finishedAckOkCalls_mono hsub hf⟩
@@ -932,7 +963,7 @@ private theorem step_refl {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       by_contra hlt
       have h0 := laws.rows.2.2.1 s.rows n j hn (by omega)
       rw [hr] at h0
-      exact absurd (Result.ok_injective h0) (by simp)), fun _ => rfl⟩
+      exact absurd (Result.ok_injective h0) (by simp))⟩
   fwd := fun j r hr => ⟨r, hr, rfl, Nat.le_refl _,
     hrel.clock_inv.row_now_le j r (by
       obtain ⟨cs, -, hrows, -, -⟩ := hrel.witness
@@ -941,7 +972,7 @@ private theorem step_refl {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       by_contra hlt
       have h0 := laws.rows.2.2.1 s.rows n j hn (by omega)
       rw [hr] at h0
-      exact absurd (Result.ok_injective h0) (by simp)), fun _ => rfl⟩
+      exact absurd (Result.ok_injective h0) (by simp))⟩
 
 /-- **Phase 3, Field 1 (`pull_step`)**: complete `Takes.pull` + `Takes.refused`
 proof for `TcpLayerTopAssembly.Phase3Close.pull_step`, over all valid configs,
