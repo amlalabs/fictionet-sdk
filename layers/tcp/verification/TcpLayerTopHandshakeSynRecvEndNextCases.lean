@@ -319,4 +319,7 @@ theorem arrive_toListen_restore_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Me
   have hprevAck := ((hRows.closed_inc_ended nm hm.in_names prev hprev_mem hno_prev).2.2 hrec_l).1
   exact resumedNext_ack prev inc y my hlast hsub hprevAck hnoack
 
+#print axioms arrive_toListen_listen_step_rel
+#print axioms arrive_toListen_restore_step_rel
+
 end TcpLayerTopHandshakeSynRecvEndNextCases
