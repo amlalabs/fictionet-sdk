@@ -257,7 +257,8 @@ private theorem hold_burst_eq {B E : Type}
     · obtain ⟨u, _, h1⟩ := bind_ok_inv h1
       split at h1
       · obtain rfl := ok_inj h1; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-      · split at h1
+      · obtain ⟨_, _, h1⟩ := bind_ok_inv h1
+        split at h1
         · obtain ⟨_, _, h1⟩ := bind_ok_inv h1
           simp only [lift, bind_ok] at h1
           obtain rfl := ok_inj h1; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -1022,11 +1023,17 @@ private theorem retransmit_timeout_burst {B E : Type}
         simp only [Bool.and_eq_true] at hrtw; exact hrtw.1.2
       obtain ⟨tws, mask, wake_t, row1, _, hspec, _, _, hrow1⟩ :=
         TcpLayerTopTimersTickRto.restore_time_wait_spec iR iM eR eM _
-      rw [hspec] at h; obtain rfl := ok_inj h
-      left
-      rw [hrow1]; unfold probeAnsBit
-      simp only [hftw, Bool.false_eq_true, ↓reduceIte]
-      cases row.reopen.saved.probe_answered <;> cases row.probe_answered <;> decide
+      rw [hspec, bind_ok] at h
+      obtain ⟨b4, _, h⟩ := bind_ok_inv h
+      have hpa_lt : probeAnsBit row1 < probeAnsBit row := by
+        rw [hrow1]; unfold probeAnsBit
+        simp only [hftw, Bool.false_eq_true, ↓reduceIte]
+        cases row.reopen.saved.probe_answered <;> cases row.probe_answered <;> decide
+      split at h
+      · obtain ⟨c1, _, _, _, _, _⟩ := close_row_ticking_zero iR iM eR eM now _ row' h
+        exact Or.inl (Nat.lt_of_le_of_lt c1 hpa_lt)
+      · obtain rfl := ok_inj h
+        exact Or.inl hpa_lt
     · obtain ⟨b4, hb4, h⟩ := bind_ok_inv h
       have hb4_eq : b4 = (match row.state with | .SynReceived => true | _ => false) := by
         cases hs : row.state <;> rw [hs] at hb4 <;> exact (ok_inj hb4).symm

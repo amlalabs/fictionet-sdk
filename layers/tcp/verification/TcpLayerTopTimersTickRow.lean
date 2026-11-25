@@ -1312,7 +1312,7 @@ theorem userTimeoutExpiredAt_eq_false_of_not_reached {Bf Rn : Type}
     userTimeoutExpiredAt inc.agreed (entries inc.log) now.val = false := by
   by_cases hms : row.user_timeout_ms = seq.FAR
   · apply userTimeoutExpiredAt_eq_false_of_none_timeout
-    have hset := hrm.settings_sync.2.2.2.1
+    have hset := hrm.settings_sync.2.2.2.2.1
     rw [hms] at hset; simpa using hset
   by_cases hmax : row.send.una.val < row.send.max.val
   · by_cases hpa : probesAnswered inc.agreed inc.proto = true
@@ -1349,7 +1349,7 @@ theorem userTimeoutExpiredAt_eq_false_of_not_reached {Bf Rn : Type}
               have : now.val ≠ seq.FAR.val := fun h => hnow_eq (UScalar.eq_of_val_eq h)
               omega
             omega
-      have hset := hrm.settings_sync.2.2.2.1
+      have hset := hrm.settings_sync.2.2.2.2.1
       simp only [hms, ↓reduceIte] at hset
       have heo := earliestOutstanding_of_row hrm hft hiss huna hdiff
       simp only [hmax, ↓reduceIte] at heo
@@ -1414,7 +1414,7 @@ theorem idle_due_true_rfc {Bf Rn : Type}
           have hsyn_f : (row.send.una == row.send.iss) = false := by
             simp [beq_eq_false_iff_ne, hsyn]
           exact absurd ⟨hw, by rw [hp], hsyn_f⟩ hnz_cond
-    have hset := hrm.settings_sync.2.2.2.1
+    have hset := hrm.settings_sync.2.2.2.2.1
     simp only [hms_ne, ↓reduceIte] at hset
     have heo := earliestOutstanding_of_row hrm hft hiss huna hdiff
     simp only [hmax, ↓reduceIte] at heo
@@ -1436,7 +1436,7 @@ theorem idle_due_true_rfc {Bf Rn : Type}
     have heo := earliestOutstanding_of_row hrm hft hiss huna hdiff
     simp only [hmax, ↓reduceIte] at heo
     have hka_on : (keepAliveNow tcpEndpointConfig (entries inc.log)).1 = true := by
-      have hset := hrm.settings_sync.2.2.2.2.1
+      have hset := hrm.settings_sync.2.2.2.2.2.1
       rw [hset]; simp [hka2.1]
     have hprobes : 2 ≤ keepAlivesUnanswered inc.agreed inc.proto := by
       have := (hrm.alive_sync hft).1

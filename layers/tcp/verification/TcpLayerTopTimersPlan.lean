@@ -105,18 +105,14 @@ theorem plan_ack_total (row : conn.Conn B E) :
   unfold output.Conn.plan_ack
   have hbody : ∀ b : Bool,
       ∃ o : Option output.Plan, (if row.ack_owed && !b then
-        if (row.send.window = 0#u64) && (row.send.una > row.send.iss) then
-          ok (some { seq := row.send.una, text := 0#u64, flags := arrive.ACK })
-        else ok (some { seq := row.send.next, text := 0#u64, flags := arrive.ACK })
+        ok (some { seq := row.send.max, text := 0#u64, flags := arrive.ACK })
       else ok none) = ok o ∧ (row.ack_owed = true → b = false → ∃ p, o = some p) := by
     intro b
     cases ha : row.ack_owed <;> cases b
     · exact ⟨none, rfl, fun h _ => by cases h⟩
     · exact ⟨none, rfl, fun h _ => by cases h⟩
     · simp only [Bool.not_false, Bool.and_true, ↓reduceIte]
-      split
-      · exact ⟨_, rfl, fun _ _ => ⟨_, rfl⟩⟩
-      · exact ⟨_, rfl, fun _ _ => ⟨_, rfl⟩⟩
+      exact ⟨_, rfl, fun _ _ => ⟨_, rfl⟩⟩
     · exact ⟨none, rfl, fun _ h => by cases h⟩
   cases hst : row.state <;> simp only [bind_ok]
   all_goals

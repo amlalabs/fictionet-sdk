@@ -45,12 +45,15 @@ theorem rmi_owes_true {Bf Rn : Type}
     no_abort_call := hrm.no_abort_call
     no_owed_rst := hrm.no_owed_rst
     no_pending_obl := hrm.no_pending_obl
+    sent_le_now := hrm.sent_le_now
     pair_eq := hrm.pair_eq
     phase_eq := hrm.phase_eq
     listening_eq := hrm.listening_eq
     listen_sync := hrm.listen_sync
     syn_sent_syns := hrm.syn_sent_syns
     syn_recv_passive := hrm.syn_recv_passive
+    syn_recv_reopened := hrm.syn_recv_reopened
+    syn_recv_listen_carried := hrm.syn_recv_listen_carried
     agreed_scaling_sync := hrm.agreed_scaling_sync
     live_sync := hrm.live_sync
     state_sync := hrm.state_sync
@@ -68,6 +71,10 @@ theorem rmi_owes_true {Bf Rn : Type}
     settings_sync := hrm.settings_sync
     cong_sync := hrm.cong_sync
     ecn_sync := hrm.ecn_sync
+    owed_sync := hrm.owed_sync
+    receive_mss_ok := hrm.receive_mss_ok
+    syn_ack_peer_sync := hrm.syn_ack_peer_sync
+    ecn_setup_syn_ack := hrm.ecn_setup_syn_ack
     urgent_sync := hrm.urgent_sync
     alive_sync := hrm.alive_sync
     ack_allowance_sync := hrm.ack_allowance_sync
@@ -108,12 +115,16 @@ theorem rmi_now_bump {Bf Rn : Type}
       no_abort_call := hrm.no_abort_call
       no_owed_rst := hrm.no_owed_rst
       no_pending_obl := hrm.no_pending_obl
+      sent_le_now := fun t ht =>
+        (hrm.sent_le_now t (le_trans hle ht)).trans (hrm.sent_le_now now'.val hle).symm
       pair_eq := hrm.pair_eq
       phase_eq := hrm.phase_eq
       listening_eq := hrm.listening_eq
       listen_sync := hrm.listen_sync
       syn_sent_syns := hrm.syn_sent_syns
       syn_recv_passive := hrm.syn_recv_passive
+      syn_recv_reopened := hrm.syn_recv_reopened
+      syn_recv_listen_carried := hrm.syn_recv_listen_carried
       agreed_scaling_sync := hrm.agreed_scaling_sync
       live_sync := hrm.live_sync
       state_sync := hrm.state_sync
@@ -131,6 +142,10 @@ theorem rmi_now_bump {Bf Rn : Type}
       settings_sync := hrm.settings_sync
       cong_sync := hrm.cong_sync
       ecn_sync := hrm.ecn_sync
+      owed_sync := hrm.owed_sync
+      receive_mss_ok := hrm.receive_mss_ok
+      syn_ack_peer_sync := hrm.syn_ack_peer_sync
+      ecn_setup_syn_ack := hrm.ecn_setup_syn_ack
       urgent_sync := hrm.urgent_sync
       alive_sync := hrm.alive_sync
       ack_allowance_sync := hrm.ack_allowance_sync
@@ -188,10 +203,12 @@ theorem rmi_idle_false {Bf Rn : Type}
         { in_names := hrm.in_names, not_ended := hrm.not_ended,
           not_awaiting_rst := hrm.not_awaiting_rst, not_pending_abort := hrm.not_pending_abort,
           no_abort_call := hrm.no_abort_call, no_owed_rst := hrm.no_owed_rst,
-          no_pending_obl := hrm.no_pending_obl, pair_eq := hrm.pair_eq,
+          no_pending_obl := hrm.no_pending_obl, sent_le_now := hrm.sent_le_now, pair_eq := hrm.pair_eq,
           phase_eq := hrm.phase_eq, listening_eq := hrm.listening_eq,
           listen_sync := hrm.listen_sync, syn_sent_syns := hrm.syn_sent_syns,
-          syn_recv_passive := hrm.syn_recv_passive, agreed_scaling_sync := hrm.agreed_scaling_sync,
+          syn_recv_passive := hrm.syn_recv_passive, syn_recv_reopened := hrm.syn_recv_reopened,
+          syn_recv_listen_carried := hrm.syn_recv_listen_carried,
+          agreed_scaling_sync := hrm.agreed_scaling_sync,
           live_sync := hrm.live_sync, state_sync := hrm.state_sync,
           fin_called_iff := hrm.fin_called_iff, fin_in_closing := hrm.fin_in_closing,
           fin_sent_iff := hrm.fin_sent_iff, snd_sync := hrm.snd_sync,
@@ -200,6 +217,8 @@ theorem rmi_idle_false {Bf Rn : Type}
           agreed_sync := hrm.agreed_sync, our_syns_ws := hrm.our_syns_ws,
           ts_sync := hrm.ts_sync, settings_sync := hrm.settings_sync,
           cong_sync := hrm.cong_sync, ecn_sync := hrm.ecn_sync,
+          owed_sync := hrm.owed_sync, receive_mss_ok := hrm.receive_mss_ok,
+          syn_ack_peer_sync := hrm.syn_ack_peer_sync, ecn_setup_syn_ack := hrm.ecn_setup_syn_ack,
           urgent_sync := hrm.urgent_sync, alive_sync := hrm.alive_sync,
           ack_allowance_sync := hrm.ack_allowance_sync, retrans_sync := hrm.retrans_sync,
           rto_sync := hrm.rto_sync, retrans_timer_ge_lastSend := hrm.retrans_timer_ge_lastSend,
@@ -210,10 +229,12 @@ theorem rmi_idle_false {Bf Rn : Type}
         { in_names := hrm.in_names, not_ended := hrm.not_ended,
           not_awaiting_rst := hrm.not_awaiting_rst, not_pending_abort := hrm.not_pending_abort,
           no_abort_call := hrm.no_abort_call, no_owed_rst := hrm.no_owed_rst,
-          no_pending_obl := hrm.no_pending_obl, pair_eq := hrm.pair_eq,
+          no_pending_obl := hrm.no_pending_obl, sent_le_now := hrm.sent_le_now, pair_eq := hrm.pair_eq,
           phase_eq := hrm.phase_eq, listening_eq := hrm.listening_eq,
           listen_sync := hrm.listen_sync, syn_sent_syns := hrm.syn_sent_syns,
-          syn_recv_passive := hrm.syn_recv_passive, agreed_scaling_sync := hrm.agreed_scaling_sync,
+          syn_recv_passive := hrm.syn_recv_passive, syn_recv_reopened := hrm.syn_recv_reopened,
+          syn_recv_listen_carried := hrm.syn_recv_listen_carried,
+          agreed_scaling_sync := hrm.agreed_scaling_sync,
           live_sync := hrm.live_sync, state_sync := hrm.state_sync,
           fin_called_iff := hrm.fin_called_iff, fin_in_closing := hrm.fin_in_closing,
           fin_sent_iff := hrm.fin_sent_iff, snd_sync := hrm.snd_sync,
@@ -222,6 +243,8 @@ theorem rmi_idle_false {Bf Rn : Type}
           agreed_sync := hrm.agreed_sync, our_syns_ws := hrm.our_syns_ws,
           ts_sync := hrm.ts_sync, settings_sync := hrm.settings_sync,
           cong_sync := hrm.cong_sync, ecn_sync := hrm.ecn_sync,
+          owed_sync := hrm.owed_sync, receive_mss_ok := hrm.receive_mss_ok,
+          syn_ack_peer_sync := hrm.syn_ack_peer_sync, ecn_setup_syn_ack := hrm.ecn_setup_syn_ack,
           urgent_sync := hrm.urgent_sync, alive_sync := hrm.alive_sync,
           ack_allowance_sync := hrm.ack_allowance_sync, retrans_sync := hrm.retrans_sync,
           rto_sync := hrm.rto_sync, retrans_timer_ge_lastSend := hrm.retrans_timer_ge_lastSend,
@@ -232,10 +255,12 @@ theorem rmi_idle_false {Bf Rn : Type}
         { in_names := hrm.in_names, not_ended := hrm.not_ended,
           not_awaiting_rst := hrm.not_awaiting_rst, not_pending_abort := hrm.not_pending_abort,
           no_abort_call := hrm.no_abort_call, no_owed_rst := hrm.no_owed_rst,
-          no_pending_obl := hrm.no_pending_obl, pair_eq := hrm.pair_eq,
+          no_pending_obl := hrm.no_pending_obl, sent_le_now := hrm.sent_le_now, pair_eq := hrm.pair_eq,
           phase_eq := hrm.phase_eq, listening_eq := hrm.listening_eq,
           listen_sync := hrm.listen_sync, syn_sent_syns := hrm.syn_sent_syns,
-          syn_recv_passive := hrm.syn_recv_passive, agreed_scaling_sync := hrm.agreed_scaling_sync,
+          syn_recv_passive := hrm.syn_recv_passive, syn_recv_reopened := hrm.syn_recv_reopened,
+          syn_recv_listen_carried := hrm.syn_recv_listen_carried,
+          agreed_scaling_sync := hrm.agreed_scaling_sync,
           live_sync := hrm.live_sync, state_sync := hrm.state_sync,
           fin_called_iff := hrm.fin_called_iff, fin_in_closing := hrm.fin_in_closing,
           fin_sent_iff := hrm.fin_sent_iff, snd_sync := hrm.snd_sync,
@@ -244,6 +269,8 @@ theorem rmi_idle_false {Bf Rn : Type}
           agreed_sync := hrm.agreed_sync, our_syns_ws := hrm.our_syns_ws,
           ts_sync := hrm.ts_sync, settings_sync := hrm.settings_sync,
           cong_sync := hrm.cong_sync, ecn_sync := hrm.ecn_sync,
+          owed_sync := hrm.owed_sync, receive_mss_ok := hrm.receive_mss_ok,
+          syn_ack_peer_sync := hrm.syn_ack_peer_sync, ecn_setup_syn_ack := hrm.ecn_setup_syn_ack,
           urgent_sync := hrm.urgent_sync, alive_sync := ?_,
           ack_allowance_sync := hrm.ack_allowance_sync, retrans_sync := hrm.retrans_sync,
           rto_sync := hrm.rto_sync, retrans_timer_ge_lastSend := hrm.retrans_timer_ge_lastSend,
@@ -266,6 +293,7 @@ theorem rmi_ack_persist_settle {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {ack_owed' : Bool} {ack_t' persist_t' wake_t' : U64}
     (hrm : RowMatchesInc lwB lwE l nm row inc)
+    (hack_mono : row.ack_owed = true → ack_owed' = true)
     (hack_imp : ack_owed' = true → row.ack_owed = true ∨ row.timers.ack ≠ seq.FAR)
     (hack_timer_pos : HasFourTuple row.state → row.state ≠ .SynSent →
       row.timers.ack ≠ seq.FAR → 0 < row.recv.unacknowledged.val) :
@@ -277,10 +305,12 @@ theorem rmi_ack_persist_settle {Bf Rn : Type}
     { in_names := hrm.in_names, not_ended := hrm.not_ended,
       not_awaiting_rst := hrm.not_awaiting_rst, not_pending_abort := hrm.not_pending_abort,
       no_abort_call := hrm.no_abort_call, no_owed_rst := hrm.no_owed_rst,
-      no_pending_obl := hrm.no_pending_obl, pair_eq := hrm.pair_eq,
+      no_pending_obl := hrm.no_pending_obl, sent_le_now := hrm.sent_le_now, pair_eq := hrm.pair_eq,
       phase_eq := hrm.phase_eq, listening_eq := hrm.listening_eq,
       listen_sync := hrm.listen_sync, syn_sent_syns := hrm.syn_sent_syns,
-      syn_recv_passive := hrm.syn_recv_passive, agreed_scaling_sync := hrm.agreed_scaling_sync,
+      syn_recv_passive := hrm.syn_recv_passive, syn_recv_reopened := hrm.syn_recv_reopened,
+      syn_recv_listen_carried := hrm.syn_recv_listen_carried,
+      agreed_scaling_sync := hrm.agreed_scaling_sync,
       live_sync := hrm.live_sync, state_sync := hrm.state_sync,
       fin_called_iff := hrm.fin_called_iff, fin_in_closing := hrm.fin_in_closing,
       fin_sent_iff := hrm.fin_sent_iff, snd_sync := hrm.snd_sync,
@@ -289,6 +319,13 @@ theorem rmi_ack_persist_settle {Bf Rn : Type}
       agreed_sync := hrm.agreed_sync, our_syns_ws := hrm.our_syns_ws,
       ts_sync := hrm.ts_sync, settings_sync := hrm.settings_sync,
       cong_sync := hrm.cong_sync, ecn_sync := hrm.ecn_sync,
+      owed_sync := fun hft r hr => by
+        rcases hrm.owed_sync hft r hr with ⟨n, rfl, hao, hle⟩ | ⟨rfl, hao⟩ | ⟨rfl, hne⟩
+        · exact Or.inl ⟨n, rfl, hack_mono hao, hle⟩
+        · exact Or.inr (Or.inl ⟨rfl, hack_mono hao⟩)
+        · exact Or.inr (Or.inr ⟨rfl, hne⟩),
+      receive_mss_ok := hrm.receive_mss_ok,
+      syn_ack_peer_sync := hrm.syn_ack_peer_sync, ecn_setup_syn_ack := hrm.ecn_setup_syn_ack,
       urgent_sync := hrm.urgent_sync, alive_sync := hrm.alive_sync,
       ack_allowance_sync := ?_, retrans_sync := hrm.retrans_sync,
       rto_sync := hrm.rto_sync, retrans_timer_ge_lastSend := hrm.retrans_timer_ge_lastSend,
@@ -296,8 +333,8 @@ theorem rmi_ack_persist_settle {Bf Rn : Type}
       written_eq := hrm.written_eq, send_buf_bytes := hrm.send_buf_bytes,
       recv_buf_bytes := hrm.recv_buf_bytes, recv_early_bytes := hrm.recv_early_bytes }
   intro hft hns
-  obtain ⟨hun, how⟩ := hrm.ack_allowance_sync hft hns
-  refine ⟨hun, fun hao => ?_⟩
+  obtain ⟨hun, hzero, how⟩ := hrm.ack_allowance_sync hft hns
+  refine ⟨hun, hzero, fun hao => ?_⟩
   rcases hack_imp hao with hold | hne
   · exact how hold
   · left
@@ -327,7 +364,8 @@ theorem rmi_ecn_hold_clear {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {mask : U8}
-    (hrm : RowMatchesInc lwB lwE l nm row inc) :
+    (hrm : RowMatchesInc lwB lwE l nm row inc)
+    (hhold_f : row.ecn.timer_hold = false) :
     RowMatchesInc lwB lwE l nm
       { row with
         cold_mask := mask,
@@ -341,12 +379,15 @@ theorem rmi_ecn_hold_clear {Bf Rn : Type}
       no_abort_call := hrm.no_abort_call
       no_owed_rst := hrm.no_owed_rst
       no_pending_obl := hrm.no_pending_obl
+      sent_le_now := hrm.sent_le_now
       pair_eq := hrm.pair_eq
       phase_eq := hrm.phase_eq
       listening_eq := hrm.listening_eq
       listen_sync := hrm.listen_sync
       syn_sent_syns := hrm.syn_sent_syns
       syn_recv_passive := hrm.syn_recv_passive
+      syn_recv_reopened := hrm.syn_recv_reopened
+      syn_recv_listen_carried := hrm.syn_recv_listen_carried
       agreed_scaling_sync := hrm.agreed_scaling_sync
       live_sync := hrm.live_sync
       state_sync := hrm.state_sync
@@ -364,6 +405,10 @@ theorem rmi_ecn_hold_clear {Bf Rn : Type}
       settings_sync := hrm.settings_sync
       cong_sync := hrm.cong_sync
       ecn_sync := ?_
+      owed_sync := hrm.owed_sync
+      receive_mss_ok := hrm.receive_mss_ok
+      syn_ack_peer_sync := hrm.syn_ack_peer_sync
+      ecn_setup_syn_ack := hrm.ecn_setup_syn_ack
       urgent_sync := hrm.urgent_sync
       alive_sync := hrm.alive_sync
       ack_allowance_sync := hrm.ack_allowance_sync
@@ -377,8 +422,11 @@ theorem rmi_ecn_hold_clear {Bf Rn : Type}
       recv_buf_bytes := hrm.recv_buf_bytes
       recv_early_bytes := hrm.recv_early_bytes }
   intro hft
-  obtain ⟨e1, e2, e3, e4, e5, e6, e7, _⟩ := hrm.ecn_sync hft
-  exact ⟨e1, e2, e3, e4, e5, e6, e7, fun _ hth => by cases hth⟩
+  obtain ⟨e1, e2, e3, e4, e5, e6, e7, _, e9⟩ := hrm.ecn_sync hft
+  exact ⟨e1, e2, e3, e4, e5, e6, e7, (fun _ hth => by cases hth),
+    fun hntw i x m hi ha hece hecn hred c hc hcwnd hno => by
+      have h := (e9 hntw i x m hi ha hece hecn hred c hc hcwnd hno).1
+      rw [hhold_f] at h; cases h⟩
 
 #print axioms rmi_owes_true
 #print axioms rmi_now_bump
