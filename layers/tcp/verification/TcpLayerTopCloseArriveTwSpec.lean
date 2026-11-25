@@ -220,6 +220,7 @@ theorem receiveState_isSome_iff_peerSyn_of_valid {Secret : Type}
         | pathMtuReduced _ _ => simp [receiveStep]
         | pathMtuConfirmed _ _ => simp [receiveStep]
         | pathProbeRequested _ _ _ => simp [receiveStep]
+        | closeRequested _ => simp [receiveStep]
     | none =>
       rw [hps] at hih
       have hrs : receiveState a pre = none := by
@@ -234,6 +235,7 @@ theorem receiveState_isSome_iff_peerSyn_of_valid {Secret : Type}
       | pathMtuReduced _ _ => simp [receiveStep]
       | pathMtuConfirmed _ _ => simp [receiveStep]
       | pathProbeRequested _ _ _ => simp [receiveStep]
+      | closeRequested _ => simp [receiveStep]
       | received r =>
         have hrecv := hev_last.2.2.2.2.2.2
         have hv := hrecv.2.2.2.1
@@ -370,6 +372,7 @@ private theorem receiveState_finInv_of_valid {Secret : Type}
     | pathMtuReduced _ _ => exact hinv_pre
     | pathMtuConfirmed _ _ => exact hinv_pre
     | pathProbeRequested _ _ _ => exact hinv_pre
+    | closeRequested _ => exact hinv_pre
     | received r =>
       dsimp only [receiveStep]
       cases htk : r.taken
@@ -429,7 +432,7 @@ private theorem receiveState_finInv_of_valid {Secret : Type}
           obtain ⟨i, hi, rfl⟩ := hym
           have hilt : i < r.seg.segLen := List.mem_range.mp hi
           have hi0 : i ≠ 0 := by
-            intro h0; subst h0; exact hyf (by simp)
+            intro h0; subst h0; simp at hyf
           rw [le32_iff_sub_lt]
           have hsz : UInt32.size = 4294967296 := rfl
           have h1 : (1 : UInt32).toNat = 1 := rfl
