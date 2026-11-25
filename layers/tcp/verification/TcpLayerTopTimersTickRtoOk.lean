@@ -2252,6 +2252,41 @@ theorem tick_row_out_dispatch {s s' : Tcp M Bf Rn Rw Ow}
           exact ⟨tw, fun _ => ⟨noIdle.1, noIdle.2, fun x => (retransmit x).elim⟩⟩
   · exact TcpLayerTopTimersTickRelOut.tick_row_out_not_due rel rfl present due tick
 
+/-- A due occupied iteration of the public tick loop produces the same
+host events as the actual row tick before continuing at the next index. -/
+theorem tick_loop_due_step {s : Tcp M Bf Rn Rw Ow}
+    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {i count : Usize} {r : conn.Conn Bf Rn}
+    (rel : TcpTopRel mem laws config key s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (rows : RowsInv mem laws config key s cs l)
+    (notBefore : NotBeforeInv mem laws s cs l) (dueBefore : DueInv mem laws s cs l)
+    (present : SlotSome mem s i r)
+    (counted : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (due : TcpLayerTopTimersTickEarly.TickDue r s.clock)
+    (range : TickRtoBackoff r s.clock → ∀ init inc,
+      cs (slotRecordId i r) = init ++ [inc] → TimerResentRange r inc) :
+    ∃ next closed after, i + 1#usize = ok next ∧
+      TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key s l h i r s.clock closed after ∧
+      Tcp.tick_loop mem s s.clock count i = Tcp.tick_loop mem after s.clock count next := by
+  have inside : i < count := by
+    obtain ⟨actualCount, countEq, bound, _⟩ := present
+    rw [counted] at countEq
+    rw [TcpLayerScoreboard.ok_inj countEq]
+    exact bound
+  have room : i.val + (1#usize).val ≤ Usize.max := by scalar_tac
+  obtain ⟨next, advance, _⟩ := TcpLayerScoreboard.ok_of_spec
+    (Usize.add_spec (x := i) (y := 1#usize) room)
+  have inv := slotInv_of_invs rel.clock_inv rel.host_queue rows notBefore dueBefore present
+  obtain ⟨row1, back, closed, after, native, read, tick, _⟩ :=
+    TcpLayerTopTimersTickRelCalm.tick_row_for_take_due_exists s s.clock inv present due
+  exact ⟨next, closed, after, advance,
+    tick_row_out_dispatch rel reads rows notBefore dueBefore present tick range,
+    (TcpLayerTopTimersTickHost.tick_loop_step_slot_spec s s.clock count i next r back
+      inv inside read advance).2 row1 closed after due native tick⟩
+
+#print axioms tick_loop_due_step
+
 #print axioms tick_row_out_dispatch
 
 end
