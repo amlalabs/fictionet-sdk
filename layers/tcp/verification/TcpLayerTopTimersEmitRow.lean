@@ -933,6 +933,64 @@ theorem hold_spec {B E : Type}
       · push Not at hpf
         left; rw [(hp1_on hcond).2 ⟨hpf.1, hpf.2⟩]; exact hpf.1
 
+
+/-- The actual planner suppresses a denied retransmission without building a segment.
+Its flags retain existing report and advice work; an expired persist timer is cleared
+and the remaining timers are settled. Both initial sequence selection outcomes are kept. -/
+theorem plan_row_denied_shape {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (initial row checked : conn.Conn B E) (key : Array U8 32#usize)
+    (built : output.Built) (now : U64) (seats : Bool) (plan : output.Plan)
+    (syn : user.Conn.syn_unsent bR bM eR eM initial = ok seats)
+    (selected : (if seats then seat_syn_iss bR bM eR eM initial key now else ok initial) = ok row)
+    (planned : output.Conn.plan bR bM eR eM row = ok (.Segment plan))
+    (earlier : plan.seq < row.send.max)
+    (occupies : ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = true)
+    (denied : arrive.Conn.check_retrans_r1_r2 bR bM eR eM row now = ok (false, checked)) :
+    let reached : Prop := row.timers.persist.val ≤ now.val ∧ row.timers.persist.val < seq.FAR.val
+    let pending : U8 := if row.reports.pending then 0#u8 ||| 2#u8 else 0#u8
+    let flags : U8 := if row.retrans.negative_advice_owed then pending ||| 4#u8 else pending
+    ∃ wake : U64,
+      (reached → wake.val = min row.timers.retransmit.val
+        (min row.timers.ack.val (min row.timers.time_wait.val (min seq.FAR.val row.timers.idle.val)))) ∧
+      (¬ reached → wake = row.timers.wake) ∧
+      plan_row bR bM eR eM initial key built now = ok (flags,
+        { row with
+          resend := conn.Resend.No,
+          owes := false,
+          timers := { row.timers with
+            persist := if reached then seq.FAR else row.timers.persist,
+            wake := wake } }, built) := by
+  obtain ⟨allow, after, run, whenDenied, _⟩ := check_retrans_r1_r2_spec bR bM eR eM row now
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (run.symm.trans denied))
+  have checkedShape := (whenDenied rfl).2.2.2.2
+  cases checkedShape
+  dsimp only
+  have operational : plan_row bR bM eR eM initial key built now = (do
+      let hit ← seq.reached row.timers.persist now
+      let pending : U8 := if row.reports.pending then 0#u8 ||| 2#u8 else 0#u8
+      let flags : U8 := if row.retrans.negative_advice_owed then pending ||| 4#u8 else pending
+      if hit then do
+        let timers ← conn.Timers.settle { row.timers with persist := seq.FAR }
+        ok (flags, { row with resend := conn.Resend.No, owes := false, timers := timers }, built)
+      else ok (flags, { row with resend := conn.Resend.No, owes := false }, built)) := by
+    unfold plan_row
+    rw [syn, bind_ok, selected, bind_ok, planned, bind_ok]
+    simp only [earlier, ↓reduceIte, lift, bind_ok, occupies, denied, uncurry_apply_pair]
+    cases row.reports.pending <;> cases row.retrans.negative_advice_owed <;>
+      simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
+  by_cases hit : row.timers.persist.val ≤ now.val ∧ row.timers.persist.val < seq.FAR.val
+  · obtain ⟨wake, settled, wakeEq⟩ := timers_settle_spec { row.timers with persist := seq.FAR }
+    refine ⟨wake, fun _ => wakeEq, fun absent => False.elim (absent hit), ?_⟩
+    rw [operational, seq_reached_eq, bind_ok]
+    simp [hit, settled]
+  · refine ⟨row.timers.wake, fun present => False.elim (hit present), fun _ => rfl, ?_⟩
+    rw [operational, seq_reached_eq, bind_ok]
+    simp [hit]
+
+#print axioms plan_row_denied_shape
+
 #print axioms isn_hash_total
 #print axioms isn_spec
 #print axioms ts_offset_spec
