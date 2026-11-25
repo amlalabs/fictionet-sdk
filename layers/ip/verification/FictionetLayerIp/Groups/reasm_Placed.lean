@@ -53,7 +53,20 @@ def reasm.Reassembly.place
   let i := Slice.len data
   let «end» ← start + i
   if «end» = start
-  then ok (reasm.Placed.In, self)
+  then
+    let (s, as_mut_back) ←
+      memoryMemoryInst.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut
+        self.slots
+    let (slot, index_mut_back) ← Slice.index_mut_usize s «at»
+    if «end» > slot.reach
+    then
+      let s1 := index_mut_back { slot with reach := «end» }
+      let t := as_mut_back s1
+      ok (reasm.Placed.In, { self with slots := t })
+    else
+      let s1 := index_mut_back slot
+      let t := as_mut_back s1
+      ok (reasm.Placed.In, { self with slots := t })
   else
     let first ← start / 8#usize
     let last ← core.num.Usize.div_ceil «end» 8#usize
