@@ -374,7 +374,6 @@ theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
     (tws : conn.TimeWaitSaved) (mask : U8) (w : U64)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hRows : RowsInv mem laws config key s cs l)
-    (hclk : ClockInv mem laws config.receive_bytes key s l)
     (hslot : SlotSome mem s at_ row)
     (hst : row.state = .SynReceived)
     (hcs_nm : cs (slotRecordId at_ row) = pre ++ [prev, inc])

@@ -183,7 +183,7 @@ theorem arrive_toListen_listen_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Mem
     OnTime r l [ev] t t := by
   obtain ⟨h1, h2, h3⟩ := endNext_inc1 hR hRows hrel.clock_inv hslot hst (Or.inl hop) hcs_nm hm hact
     hxt hfits hretRoute hrecv
-  have H := endNextStep_listen rs hR hRows hrel.clock_inv hslot hst hop htw hcs_nm hm hact hxt hfits
+  have H := endNextStep_listen rs hR hRows hslot hst hop htw hcs_nm hm hact hxt hfits
     hdispatch h1 h2 h3 hclk' howed hstart hlen hkey hturn hrep hadv hdm hda hcnt hother n' hn hn' hat hrs
     hlisten
   exact endNext_step_rel H hrel hR hRows hNB hDue hb
@@ -267,7 +267,7 @@ theorem arrive_toListen_restore_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Me
     -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hnoack, -, -, -, -, -⟩ := hsv2
   obtain ⟨h1, h2, h3⟩ := endNext_inc1 hR hRows hrel.clock_inv hslot hst (Or.inr hftw) hcs_nm hm hact
     hxt hfits hretRoute hrecv
-  have H := endNextStep_restore tws mask w hR hRows hrel.clock_inv hslot hst hcs_pp hreop hsv hm hact
+  have H := endNextStep_restore tws mask w hR hRows hslot hst hcs_pp hreop hsv hm hact
     hxt hfits hdispatch h1 h2 h3 hclk' howed hstart hlen hkey hturn hrep hadv hdm hda hcnt hother n' hn hn' hat
     hw hmask hpath hcold hrx_t hka_t
   -- The TIME-WAIT log ended with the SYN that reopened it, and met its ACK deadlines.
