@@ -136,6 +136,7 @@ theorem restore_time_wait_spec {B E : Type}
           buffer := { row.recv.buffer with start := 0#usize, len := 0#usize },
           irs := sv.recv_irs,
           urgent := sv.recv_urgent,
+          unacknowledged := 0#u8,
           fin := true,
           early := { row.recv.early with len := 0#usize } },
         congestion := sv.cc_state,
@@ -155,6 +156,11 @@ theorem restore_time_wait_spec {B E : Type}
         ecn := sv.ecn,
         send_cold := sv.send_cold,
         recv_cold := { row.recv_cold with ts_recent_at := sv.ts_recent_at },
+        keep_alive_owed := conn.KeepAlive.No,
+        probes_unanswered := 0#u8,
+        last_heard := row.now,
+        keep_alive_from := row.now,
+        sacked := { row.sacked with len := 0#usize },
         cc := { row.cc with algorithm := sv.algorithm } } := by
   dsimp only
   obtain ⟨tws, htws_eq⟩ := timeWaitSaved_none_total
@@ -194,6 +200,7 @@ theorem restore_time_wait_spec {B E : Type}
           buffer := { row.recv.buffer with start := 0#usize, len := 0#usize },
           irs := row.reopen.saved.recv_irs,
           urgent := row.reopen.saved.recv_urgent,
+          unacknowledged := 0#u8,
           fin := true,
           early := { row.recv.early with len := 0#usize } },
         congestion := row.reopen.saved.cc_state,
@@ -213,6 +220,11 @@ theorem restore_time_wait_spec {B E : Type}
         ecn := row.reopen.saved.ecn,
         send_cold := row.reopen.saved.send_cold,
         recv_cold := { row.recv_cold with ts_recent_at := row.reopen.saved.ts_recent_at },
+        keep_alive_owed := conn.KeepAlive.No,
+        probes_unanswered := 0#u8,
+        last_heard := row.now,
+        keep_alive_from := row.now,
+        sacked := { row.sacked with len := 0#usize },
         cc := { row.cc with algorithm := row.reopen.saved.algorithm } } := by
     unfold arrive.Conn.restore_time_wait
     rw [htws_eq, bind_ok]
@@ -261,6 +273,7 @@ theorem restore_time_wait_spec {B E : Type}
           buffer := { row.recv.buffer with start := 0#usize, len := 0#usize },
           irs := sv.recv_irs,
           urgent := sv.recv_urgent,
+          unacknowledged := 0#u8,
           fin := true,
           early := { row.recv.early with len := 0#usize } },
         congestion := sv.cc_state,
@@ -280,6 +293,11 @@ theorem restore_time_wait_spec {B E : Type}
         ecn := sv.ecn,
         send_cold := sv.send_cold,
         recv_cold := { row.recv_cold with ts_recent_at := sv.ts_recent_at },
+        keep_alive_owed := conn.KeepAlive.No,
+        probes_unanswered := 0#u8,
+        last_heard := row.now,
+        keep_alive_from := row.now,
+        sacked := { row.sacked with len := 0#usize },
         cc := { row.cc with algorithm := sv.algorithm } }
     obtain ⟨mask, hmask, hcm_eq⟩ := refresh_cold_mask_spec bR bM eR eM rowMid
     rw [hmask, bind_ok]
