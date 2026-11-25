@@ -1,5 +1,7 @@
 import TcpLayerTopHandshakeSynSentDropSpec
-import TcpLayerTopHandshakeHostSpecs
+import TcpLayerTopHandshakeHostLog
+import TcpLayerTopHandshakeSynSentOwed
+import TcpLayerTopHandshakeReclaim
 
 /-! # Phase 1 (`Handshake`), SYN-SENT arrival: the row still matches its log after a drop
 
@@ -10,10 +12,10 @@ leaves the row as it was except `owes := true`, after the arrival step moved
 its clock (`row.now`). The log gains `.received x m` with `.dropSilent`.
 
 `rowMatchesInc_snoc_synSent_drop`: `RowMatchesInc` holds for the stepped row
-against the extended incarnation. Two facts come from the caller:
-* `NoPendingEndpointObligations` of the extended log (from
-  `TcpLayerTopHandshakePreEstRxTrace.endpointTraceUntimed_preEst_rx_stayLive`);
-* `TsSyncAt` of the stepped row, the `ts_sync` clause at the new clock.
+against the extended incarnation, given `NoPendingEndpointObligations` of the
+extended log (from
+`TcpLayerTopHandshakePreEstRxTrace.endpointTraceUntimed_preEst_rx_stayLive`)
+and that the clock did not go back.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -28,27 +30,25 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentDropRow
 
-/-- The `ts_sync` clause of `RowMatchesInc` (after its two guards). -/
-def TsSyncAt {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
-  (row.state ≠ .SynSent → (tsState inc.agreed inc.proto).isSome = true) ∧
-  row.send_cold.ts_bytes.val < 2147483648 ∧
-  row.send_cold.ts_bytes_at.val ≤ row.now.val ∧
-  (∀ t, bytesSent inc.proto t - (if t = 0 then 0 else bytesSent inc.proto (t - 1)) < 2147483648) ∧
-  (row.send_cold.ts_bytes_at.val = row.now.val →
-    bytesSent inc.proto row.now.val -
-      (if row.now.val = 0 then 0 else bytesSent inc.proto (row.now.val - 1)) ≤
-      row.send_cold.ts_bytes.val) ∧
-  (row.send_cold.ts_bytes_at.val < row.now.val →
-    bytesSent inc.proto row.now.val =
-      (if row.now.val = 0 then 0 else bytesSent inc.proto (row.now.val - 1))) ∧
-  ∀ tc, tsState inc.agreed inc.proto = some tc →
-    tc.st.tsRecent = UInt32.ofNat row.ts_recent.val ∧
-    tc.st.lastAckSent = UInt32.ofNat row.last_ack_sent.val ∧
-    tc.lastRecordMs = row.recv_cold.ts_recent_at.val ∧
-    (tc.st.tsRecentValid = false →
-      TcpProtoSpec.tsIdleLimitMs < row.now.val - row.recv_cold.ts_recent_at.val) ∧
-    row.last_ack_sent.val ≤ row.recv.next.val ∧
-    row.recv.edge.val - row.last_ack_sent.val ≤ 1073741824
+/-- No timestamp state exists before the peer's SYN is processed: TS.Recent
+starts from the peer's SYN (RFC 7323 section 4.3). -/
+theorem tsState_none_of_peerSyn_none (a : Agreed) :
+    ∀ (p : List Event), peerSyn p = none → tsState a p = none := by
+  intro p
+  induction p using List.reverseRecOn with
+  | nil => intro _; rfl
+  | append_singleton p e ih =>
+    intro hps
+    have hp := TcpLayerTopHandshakeSynSentOwed.peerSyn_none_of_snoc hps
+    have ih' := ih hp
+    unfold tsState at ih' ⊢
+    rw [Progress.withPrefix_append, List.foldl_append, List.foldl_cons, List.foldl_nil, ih']
+    cases e with
+    | received x =>
+      have hx := TcpLayerTopHandshakeSynSentOwed.peerSyn_snoc_received_none hps
+      simp [tsStep, rxEffect, hp, hx]
+    | sent t => simp [tsStep]
+    | _ => simp [tsStep]
 
 theorem peerSyn_none_of_phase {a : Agreed} {p : List Event}
     (h : phase a p = .synSent ∨ phase a p = .start) : peerSyn p = none := by
@@ -127,9 +127,8 @@ theorem rowMatchesInc_snoc_synSent_drop {Bf Rn : Type}
     (hout : row.send.una.val < row.send.max.val →
       outstanding (sndState inc.agreed inc.proto) (UInt32.ofNat row.send.una.val) = true)
     (hno' : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [.received x m]) (inc.start == .reopened))
-    (hts' : TsSyncAt { row with now := n', owes := true }
-      ({ inc with own := inc.own ++ [.entry (.received x m)] } : Inc Msg)) :
+      (entries inc.log ++ [.received x m]) inc.start.isReopened)
+    (hn' : row.now.val ≤ n'.val) :
     RowMatchesInc lwB lwE (l ++ [.host (.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩)]) nm
       { row with now := n', owes := true }
       ({ inc with own := inc.own ++ [.entry (.received x m)] } : Inc Msg) := by
@@ -160,26 +159,51 @@ theorem rowMatchesInc_snoc_synSent_drop {Bf Rn : Type}
   have hprocf : (rxs (inc.proto ++ [.received x])).filter (fun r => r.d.action == .process) =
       (rxs inc.proto).filter (fun r => r.d.action == .process) := by
     rw [rxs_snoc_rx, List.filter_append]; simp [beq_process_false hne]
+  have hd : demandedReply inc.agreed inc.proto x = none := by unfold demandedReply; rw [hact]
+  have howed : owedReplies inc.agreed (inc.proto ++ [.received x]) =
+      owedReplies inc.agreed inc.proto := by
+    rw [owedReplies_snoc_rx]; simp [TcpProtoSpec.owedStep, hact, hd]
+  have hbs : ∀ t, bytesSent (inc.proto ++ [.received x]) t = bytesSent inc.proto t :=
+    fun t => bytesSent_snoc_rx _ _ t
+  have hts_none : tsState inc.agreed (inc.proto ++ [.received x]) = none :=
+    tsState_none_of_peerSyn_none inc.agreed _ (by rw [peerSyn_snoc_np hne]; exact hps)
+  have hdefl : isRecoveryDeflation inc.agreed (entries inc.log ++ [.received x m]) = false := by
+    have hacks : acksNew inc.agreed inc.proto x = false := by
+      unfold acksNew; rw [hsnd]; exact lt32_self_false _
+    unfold isRecoveryDeflation
+    rw [lastTrigger_of_getLast (List.getLast?_concat (entries inc.log) (.received x m)) rfl]
+    have htk : (entries inc.log ++ [.received x m]).take
+        ((entries inc.log ++ [.received x m]).length - 1) = entries inc.log := by
+      simp
+    simp only [htk]
+    show (_ && acksNew inc.agreed inc.proto x && _) = false
+    rw [hacks]; simp
   refine
     { in_names := by
-        rw [toHostLog_append, TcpLayerTopHandshakeHostSpecs.names_append]
+        rw [toHostLog_append, TcpLayerTopHandshakeHostLog.names_append]
         exact List.mem_append_left _ hm.in_names
       not_ended := by rw [hproto, ended_snoc_rx, ends_false_of_drop hact, Bool.or_false]; exact hm.not_ended
       not_awaiting_rst := by rw [hproto, awaitingRstClose_snoc_rx, hact]; rfl
       not_pending_abort := by rw [hproto]; exact pendingAbort_snoc_rx _ _ _
       no_abort_call := by rw [hent, any_abortCall_snoc_rx]; exact hm.no_abort_call
-      no_owed_rst := fun o rest h => by
-        apply hm.no_owed_rst o rest
-        have hd : demandedReply inc.agreed inc.proto x = none := by unfold demandedReply; rw [hact]
-        rw [hproto, owedReplies_snoc_rx] at h
-        simpa [TcpProtoSpec.owedStep, hact, hd] using h
+      no_owed_rst := fun o h => by
+        apply hm.no_owed_rst o
+        rw [hproto, howed] at h
+        exact h
       no_pending_obl := by rw [hent]; exact hno'
+      sent_le_now := fun t ht => by
+        show bytesSent ({ inc with own := inc.own ++ [.entry (.received x m)] } : Inc Msg).proto t =
+          bytesSent ({ inc with own := inc.own ++ [.entry (.received x m)] } : Inc Msg).proto n'.val
+        rw [hproto, hbs, hbs, hm.sent_le_now t (Nat.le_trans hn' ht), hm.sent_le_now n'.val hn']
       pair_eq := fun h => hm.pair_eq h
       phase_eq := by rw [hproto, phase_snoc_np hne]; exact hm.phase_eq
       listening_eq := by rw [hent, listening_snoc_drop hact]; exact hm.listening_eq
       listen_sync := fun h => absurd (show row.state = .Listen from h) (by rw [hss]; intro h0; cases h0)
       syn_sent_syns := fun h s hs => hm.syn_sent_syns h s (by rw [hproto, ourSyns_snoc_rx] at hs; exact hs)
       syn_recv_passive := fun h => absurd (show row.state = .SynReceived from h) (by rw [hss]; intro h0; cases h0)
+      syn_recv_reopened := fun h => absurd (show row.state = .SynReceived from h) (by rw [hss]; intro h0; cases h0)
+      syn_recv_listen_carried := fun h =>
+        absurd (show row.state = .SynReceived from h) (by rw [hss]; intro h0; cases h0)
       agreed_scaling_sync := fun _ h => hnot h
       live_sync := fun h => by
         obtain ⟨h1, h2⟩ := hm.live_sync h
@@ -200,19 +224,56 @@ theorem rowMatchesInc_snoc_synSent_drop {Bf Rn : Type}
       our_syns_ws := fun hcr => by
         rw [hproto, crossingSyns_snoc_np hne] at hcr
         rw [hproto, ourSyns_snoc_rx]; exact hm.our_syns_ws hcr
-      ts_sync := fun _ _ => hts'
+      ts_sync := fun h hon => by
+        obtain ⟨-, t2, t3, t4, t5, t6, -⟩ := hm.ts_sync h hon
+        refine ⟨fun hn => absurd hss hn, t2, Nat.le_trans t3 hn', ?_, ?_, ?_, ?_⟩
+        · intro t; simp only [hproto, hbs]; exact t4 t
+        · simp only [hproto, hbs]; exact t5
+        · intro t ht; simp only [hproto, hbs]; exact t6 t ht
+        · intro tc htc; rw [hproto, hts_none] at htc; cases htc
       settings_sync := by
-        obtain ⟨s1, s2, s3, s4, s5, s6, s7, s8, s9, s10⟩ := hm.settings_sync
         rw [hent, hset.1, hset.2.1, hset.2.2.1, hset.2.2.2.1, hset.2.2.2.2.1, hset.2.2.2.2.2.1,
           hset.2.2.2.2.2.2.1, hset.2.2.2.2.2.2.2.1, hset.2.2.2.2.2.2.2.2]
-        exact ⟨s1, s2, s3, s4, s5, s6, s7, s8, s9, s10⟩
+        exact hm.settings_sync
       cong_sync := fun _ he => by
         rw [hproto, established_snoc_np hne, hest] at he; exact absurd he (by decide)
       ecn_sync := fun h => by
-        obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8⟩ := hm.ecn_sync h
+        obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9⟩ := hm.ecn_sync h
         rw [hproto, hent, hecn.1, hecn.2.1, hecn.2.2.1, hecn.2.2.2, eceOn_snoc_rx hce hne,
           reducedThisWindow_snoc_np hne]
-        exact ⟨e1, e2, e3, e4, e5, e6, e7, e8⟩
+        refine ⟨e1, e2, e3, e4, e5, e6, e7, e8, fun htw i y m' hi hproc hece hmay hred c hc hcw hno => ?_⟩
+        have hil : i < (entries inc.log).length := by
+          rcases Nat.lt_or_ge i (entries inc.log).length with hlt | hge
+          · exact hlt
+          · exfalso
+            have hlen : i < (entries inc.log ++ [.received x m]).length :=
+              (List.getElem?_eq_some_iff.mp hi).1
+            have hieq : i = (entries inc.log).length := by simp at hlen; omega
+            subst hieq
+            simp only [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self,
+              List.getElem?_cons_zero, Option.some.injEq, Entry.received.injEq] at hi
+            obtain ⟨rfl, -⟩ := hi
+            exact hne hproc
+        rw [TcpLayerTopHandshakeUserTrace.getElem?_snoc_lt hil] at hi
+        rw [TcpLayerTopHandshakeUserTrace.take_snoc_le _ _ (Nat.le_of_lt hil)] at hmay hred hc
+        rw [TcpLayerTopHandshakeReclaim.rtoAtReaction_snoc_nonReaction _ _ _ _ rfl hil]
+        refine e9 htw i y m' hi hproc hece hmay hred c hc hcw fun j hij hjl e' he' => ?_
+        exact hno j hij (by simp; omega) e'
+          (by rw [TcpLayerTopHandshakeUserTrace.getElem?_snoc_lt hjl]; exact he')
+      last_send_sync := fun h => by
+        obtain ⟨l1, -⟩ := hm.last_send_sync h
+        refine ⟨fun t0 ht0 => l1 t0 ?_, by rw [hent]; exact hdefl⟩
+        rw [hproto, txs_snoc_rx] at ht0; exact ht0
+      owed_sync := fun h r hr => by
+        rw [hproto, howed] at hr; exact hm.owed_sync h r hr
+      receive_mss_ok := hm.receive_mss_ok
+      syn_ack_peer_sync := fun _ hst => by
+        exfalso
+        have h1 : row.state = .SynReceived ∨ row.state = .FinWait1 := hst
+        rw [hss] at h1
+        rcases h1 with h1 | h1 <;> cases h1
+      ecn_setup_syn_ack := fun h hecn' hu => by
+        rw [hproto, peerSyns_snoc_np hne hnc]; exact hm.ecn_setup_syn_ack h hecn' hu
       urgent_sync := fun h => by
         rw [hent, urgentEndOffset_snoc_rx, hproto, ackedStreamOffset_snoc_np hne]
         exact hm.urgent_sync h
@@ -225,8 +286,8 @@ theorem rowMatchesInc_snoc_synSent_drop {Bf Rn : Type}
         have ho := hout hlt
         have hsl := stalledSince_snoc_drop hact inc.agreed (entries inc.log) m _ ho
         have hpt := probeTransmissions_snoc_drop hact inc.agreed (entries inc.log) m _ ho
-        obtain ⟨r1, r2, r3⟩ := hm.retrans_sync h hlt
-        refine ⟨by rw [hent, hsl]; exact r1, fun hw => by rw [hent, hpt]; exact r2 hw, ?_⟩
+        obtain ⟨r1, r0, r2, r3⟩ := hm.retrans_sync h hlt
+        refine ⟨by rw [hent, hsl]; exact r1, r0, fun hw => by rw [hent, hpt]; exact r2 hw, ?_⟩
         intro hadv hrep
         rw [hent, hset.2.2.2.2.2.1] at hrep
         rcases r3 hadv hrep with hr | ⟨k, t, hst, hre, hk⟩

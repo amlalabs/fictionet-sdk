@@ -74,12 +74,17 @@ theorem action_of_peerSyn_none {net : Network} {cfg : LocalConfig} {a : Agreed}
     · exact Or.inl hact
     · rcases phase_ne_synced_of_peerSyn_none (a := a) hps with hph | hph
       · rw [hph] at hact
-        obtain ⟨hsyn, -, hpr⟩ := hact
-        refine Or.inr (Or.inr (Or.inr ⟨hpr, ?_⟩))
-        unfold Segment.isInitialSyn at hsyn
-        unfold Segment.isSyn
-        simp only [Bool.and_eq_true] at hsyn
-        exact hsyn.1
+        dsimp only at hact
+        split at hact
+        · rw [hact]; cases hr0 : x.seg.header.flags.rst <;> simp
+        · split at hact
+          · exact Or.inl hact
+          · split at hact
+            · rename_i hs
+              refine Or.inr (Or.inr (Or.inr ⟨hact, ?_⟩))
+              unfold Segment.isSyn
+              exact hs
+            · exact Or.inl hact
       · rw [hph] at hact
         dsimp only at hact
         split at hact
@@ -92,6 +97,31 @@ theorem action_of_peerSyn_none {net : Network} {cfg : LocalConfig} {a : Agreed}
               unfold Segment.isSyn
               exact hs
             · exact Or.inl hact
+
+/-- Removing the reset a sent RST answers keeps only replies that were owed. -/
+theorem mem_of_removeAnsweredRst {s : Segment} :
+    ∀ {o o' : List Reply}, removeAnsweredRst s o = some o' → ∀ r ∈ o', r ∈ o := by
+  intro o
+  induction o with
+  | nil => intro o' h; simp [removeAnsweredRst] at h
+  | cons q rest ih =>
+    intro o' h r hr
+    cases q with
+    | rst orig =>
+      unfold removeAnsweredRst at h
+      split at h
+      · obtain rfl := Option.some.inj h
+        exact List.mem_cons_of_mem _ hr
+      · obtain ⟨o'', ho'', rfl⟩ := Option.map_eq_some_iff.mp h
+        rcases List.mem_cons.mp hr with rfl | hr'
+        · exact List.mem_cons_self ..
+        · exact List.mem_cons_of_mem _ (ih ho'' r hr')
+    | _ =>
+      unfold removeAnsweredRst at h
+      obtain ⟨o'', ho'', rfl⟩ := Option.map_eq_some_iff.mp h
+      rcases List.mem_cons.mp hr with rfl | hr'
+      · exact List.mem_cons_self ..
+      · exact List.mem_cons_of_mem _ (ih ho'' r hr')
 
 /-- While no peer SYN has been processed, every owed reply of a correct log is a reset. -/
 theorem owedReplies_rst_of_peerSyn_none (net : Network) (cfg : LocalConfig) (a : Agreed) :
@@ -129,15 +159,24 @@ theorem owedReplies_rst_of_peerSyn_none (net : Network) (cfg : LocalConfig) (a :
       · rw [hact, hsyn] at hnps; simp at hnps
     | sent t =>
       dsimp only at hr
-      cases ho : owedReplies a tr with
-      | nil => rw [ho] at hr; simp at hr
-      | cons q rest =>
-        rw [ho] at hr
-        have hrest : ∀ y ∈ rest, ∃ o, y = .rst o := fun y hy => ih' y (by rw [ho]; simp [hy])
-        dsimp only at hr
-        split at hr
-        · exact hrest r (List.mem_filter.mp hr).1
-        · exact hrest r hr
+      have hdrop : ∀ o : List Reply, r ∈ (match o with
+          | [] => []
+          | q :: rest => if q.isAck then rest.filter (fun q => !q.isAck) else rest) → r ∈ o := by
+        intro o ho
+        cases o with
+        | nil => simp at ho
+        | cons q rest =>
+          dsimp only at ho
+          split at ho
+          · exact List.mem_cons_of_mem _ (List.mem_filter.mp ho).1
+          · exact List.mem_cons_of_mem _ ho
+      refine ih' r ?_
+      split at hr
+      · split at hr
+        · rename_i o' hrm
+          exact mem_of_removeAnsweredRst hrm r hr
+        · exact hdrop _ hr
+      · exact hdrop _ hr
     | closed _ _ => simp at hr
     | cwndReduced _ => exact ih' r hr
     | pathMtuReduced _ _ => exact ih' r hr
