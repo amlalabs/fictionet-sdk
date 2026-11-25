@@ -257,4 +257,70 @@ theorem snd_sync_go {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn}
         rw [hw3]
         omega
 
+/-- The window facts `snd_sync_go` takes (`hupd`, `hkeep`), from the in-range
+ACK conclusions of `arrive_ack_with_sync_total_persist_spec` (`take_window`):
+`pos` is SEG.SEQ lifted against RCV.NXT, `ack` SEG.ACK lifted against SND.UNA.
+On the stale branch the case "SND.WL1 and SND.WL2 already name this segment"
+cannot occur, since that segment would pass the update test; an ACK below
+SND.UNA leaves the window, which is the same as taking `A - U = 0` off. -/
+theorem take_window_go_facts {c c' : conn.Conn Bf Rn} {x : Rx} {pos ack : U64} {wv : Nat}
+    (hpos : UInt32.ofNat pos.val = x.seg.header.seq)
+    (hack : UInt32.ofNat ack.val = x.seg.header.ack)
+    (hin : c.send.una.val ≤ ack.val →
+      ((TcpProtoSpec.lt32 (UInt32.ofNat c.send.wl1.val) (UInt32.ofNat pos.val) ||
+        (decide (UInt32.ofNat c.send.wl1.val = UInt32.ofNat pos.val) &&
+         TcpProtoSpec.le32 (UInt32.ofNat c.send.wl2.val) (UInt32.ofNat ack.val))) = true →
+        c'.send.window.val = wv * 2 ^ c.agreed.send_shift.val ∧
+        c'.send.wl1 = pos ∧ c'.send.wl2 = ack) ∧
+      ((TcpProtoSpec.lt32 (UInt32.ofNat c.send.wl1.val) (UInt32.ofNat pos.val) ||
+        (decide (UInt32.ofNat c.send.wl1.val = UInt32.ofNat pos.val) &&
+         TcpProtoSpec.le32 (UInt32.ofNat c.send.wl2.val) (UInt32.ofNat ack.val))) = false →
+        c'.send.window.val = (if c.send.wl1 = pos ∧ c.send.wl2 = ack then c.send.window.val
+          else c.send.window.val - (ack.val - c.send.una.val)) ∧
+        c'.send.wl1 = c.send.wl1 ∧ c'.send.wl2 = c.send.wl2))
+    (hbelow : ack.val < c.send.una.val →
+      c'.send.window = c.send.window ∧ c'.send.wl1 = c.send.wl1 ∧ c'.send.wl2 = c.send.wl2) :
+    let newer := lt32 (UInt32.ofNat c.send.wl1.val) x.seg.header.seq ||
+      (UInt32.ofNat c.send.wl1.val == x.seg.header.seq &&
+        le32 (UInt32.ofNat c.send.wl2.val) x.seg.header.ack)
+    (c.send.una.val ≤ ack.val → newer = true →
+      c'.send.window.val = wv * 2 ^ c.agreed.send_shift.val ∧
+      UInt32.ofNat c'.send.wl1.val = x.seg.header.seq ∧ c'.send.wl2.val = ack.val) ∧
+    (¬ (c.send.una.val ≤ ack.val ∧ newer = true) →
+      c'.send.window.val = c.send.window.val - (ack.val - c.send.una.val) ∧
+        c'.send.wl1 = c.send.wl1 ∧ c'.send.wl2 = c.send.wl2) := by
+  intro newer
+  have hnew : newer = (TcpProtoSpec.lt32 (UInt32.ofNat c.send.wl1.val) (UInt32.ofNat pos.val) ||
+      (decide (UInt32.ofNat c.send.wl1.val = UInt32.ofNat pos.val) &&
+       TcpProtoSpec.le32 (UInt32.ofNat c.send.wl2.val) (UInt32.ofNat ack.val))) := by
+    simp only [newer, hpos, hack]
+    by_cases h : UInt32.ofNat c.send.wl1.val = x.seg.header.seq <;> simp [h]
+  refine ⟨fun hle hn => ?_, fun hnot => ?_⟩
+  · obtain ⟨h1, h2, h3⟩ := (hin hle).1 (hnew ▸ hn)
+    exact ⟨h1, by rw [h2, hpos], by rw [h3]⟩
+  · by_cases hle : c.send.una.val ≤ ack.val
+    · have hf : newer = false := by
+        cases h : newer
+        · rfl
+        · exact absurd ⟨hle, h⟩ hnot
+      obtain ⟨h1, h2, h3⟩ := (hin hle).2 (hnew ▸ hf)
+      refine ⟨?_, h2, h3⟩
+      rw [h1]
+      split
+      · rename_i heq
+        exfalso
+        obtain ⟨e1, e2⟩ := heq
+        have : newer = true := by
+          rw [hnew, e1, e2]
+          have hle32 : TcpProtoSpec.le32 (UInt32.ofNat ack.val) (UInt32.ofNat ack.val) = true := by
+            simp [TcpProtoSpec.le32]
+          simp [hle32]
+        rw [hf] at this
+        cases this
+      · rfl
+    · obtain ⟨h1, h2, h3⟩ := hbelow (by omega)
+      refine ⟨?_, h2, h3⟩
+      rw [h1]
+      omega
+
 end TcpLayerTopDataGeneralGoAckSnd
