@@ -191,4 +191,7 @@ package layerTcp where
 -- Phase 4: shared infrastructure for tick_row_rel_step (Own lists, upsertReport, HostReads snoc/reincarnate, R2/idle/ECN bridges).
 @[default_target] lean_lib TcpLayerTopTimersTickShared
 
+-- Phase 4: HostReads step for an R2 timeout in SYN-RECEIVED while another record listens (no return to LISTEN).
+@[default_target] lean_lib TcpLayerTopTimersTickListen
+
 -- Phase 4: pure-RFC bridges for tick_row_rel_step (R1/R2 prefix, idleUtAtFar, ECN hold clear).
