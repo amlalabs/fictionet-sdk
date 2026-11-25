@@ -1,0 +1,392 @@
+import TcpLayerTopCloseArriveCommon
+import TcpProtoSpec.SendStream
+import TcpLayerTopDataRfcRx
+
+/-! # Phase 3 (close): our FIN on a LAST-ACK row and the ACK that acknowledges it
+
+RFC 9293 §3.10.7.4, fifth check, LAST-ACK STATE: "The only thing that can
+arrive in this state is an acknowledgment of our FIN. If our FIN is now
+acknowledged, delete the TCB, enter the CLOSED state, and return."
+
+The Rust decides "our FIN is acknowledged" on the row (`after_ack`:
+`Fin::Sent(at)` and SND.UNA past `at`); the RFC log decides it with
+`ourFinAcked` (SND.UNA past the FIN's sequence number). This module links
+the two.
+
+* `una_snoc_process`: a `.process` arrival carrying <ACK> moves SND.UNA of
+  the log to its ACK when the ACK is new and not past SND.NXT, and keeps
+  the ISS and SND.NXT (RFC 9293 §3.10.7.4, fifth check).
+* `fin_unacked_position`: on a CLOSING or LAST-ACK row whose FIN went
+  out at `at'` (`lastAck_fin_position`: on a LAST-ACK row it did),
+  SND.UNA is at or below it, and SND.MAX is right after it
+  (`max = at' + 1`): the FIN is the last octet sent and is not yet
+  acknowledged.
+* `finAcked_snoc_ack`: on such a row, an in-range ACK (lifted to `ack`)
+  leaves SND.UNA of the log at the row's new SND.UNA (`ack` when it is
+  past SND.UNA), and our FIN is acknowledged in the log exactly when the
+  Rust says so (`at' <` the new SND.UNA).
+* `lastAck_log_after`, `lastAck_rfc_after`: the log facts of a LAST-ACK
+  arrival that `lastAck_close_step` takes.
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+
+namespace TcpLayerTopCloseArriveFinAckRfc
+
+open TcpLayerArrive (ofNat32 le32_nat lt32_nat)
+open TcpLayerTopDataRfcRx (withPrefix_snoc)
+
+/-- SND.UNA, the ISS and SND.NXT of the log after a `.process` arrival with
+<ACK> (RFC 9293 §3.10.7.4, fifth check: "If SND.UNA < SEG.ACK =< SND.NXT,
+then set SND.UNA <- SEG.ACK"). -/
+theorem una_snoc_process (a : Agreed) (p : List Event) (x : Rx)
+    (hact : x.d.action = .process) (hack : x.seg.header.flags.ack = true)
+    (hiss : (sndState a p).iss.isSome = true) :
+    (sndState a (p ++ [.received x])).una =
+      (if lt32 (sndState a p).una x.seg.header.ack && le32 x.seg.header.ack (sndState a p).nxt
+       then x.seg.header.ack else (sndState a p).una) ∧
+    (sndState a (p ++ [.received x])).iss = (sndState a p).iss ∧
+    (sndState a (p ++ [.received x])).nxt = (sndState a p).nxt := by
+  have h : sndState a (p ++ [.received x]) = sndStep a (sndState a p) (p, .received x) := by
+    unfold sndState
+    rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  rw [h]
+  unfold sndStep
+  simp only [hact, beq_self_eq_true, hack, hiss, Bool.and_self, ↓reduceIte]
+  refine ⟨?_, ?_, ?_⟩ <;> trivial
+
+/-- `UInt32` positions as `Nat` residues. -/
+private theorem pos_toNat (s : UInt32) (k : Nat) :
+    (s + UInt32.ofNat k).toNat = (s.toNat + k % 4294967296) % 4294967296 :=
+  TcpProtoSpec.SendStream.toNat_pos s k
+
+private theorem toNat_eq_of_eq {u v : UInt32} (h : u = v) : u.toNat = v.toNat := by rw [h]
+
+/-- **Our FIN, sent and not yet acknowledged, on a CLOSING or LAST-ACK row**
+(RFC 9293 §3.10.7.4): SND.UNA is at or below it, and SND.MAX is right after
+it (the FIN is the last octet sent). -/
+theorem fin_unacked_position {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
+    {tolPpm : Nat} {cfg : EndpointConfig} {reopened : Bool}
+    {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hst : c.state = .Closing ∨ c.state = .LastAck)
+    (at' : U64) (hsent : c.send.fin = conn.Fin.Sent at')
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg inc.agreed (entries inc.log) reopened)
+    (hiss_le_una : c.send.iss.val ≤ c.send.una.val)
+    (huna_le_max : c.send.una.val ≤ c.send.max.val)
+    (hfin_wf : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' →
+      (c.send.una.val ≤ at'.val → at'.val = textStart c + c.send.buffer.len.val) ∧
+      (at'.val < c.send.una.val → c.send.buffer.len.val = 0))
+    (hmax_buf : c.send.max.val ≤ textStart c + c.send.buffer.len.val +
+      (match c.send.fin with | .Sent at' => if c.send.una.val ≤ at'.val then 1 else 0 | _ => 0))
+    (huna_iss : c.send.una = c.send.iss →
+      c.state = .SynSent ∨ c.state = .SynReceived ∨ c.state = .FinWait1) :
+    c.send.una.val ≤ at'.val ∧ c.send.max.val = at'.val + 1 ∧
+      ourFinSeq inc.proto = some (UInt32.ofNat at'.val) := by
+  have h4t : HasFourTuple c.state := by rcases hst with h | h <;> rw [h] <;> trivial
+  have hofa : ourFinAcked inc.agreed inc.proto = false := by
+    have hss := (hm.state_sync h4t).2.2.2
+    rcases hst with h | h <;> rw [h] at hss <;> exact hss
+  have hof : ourFinSeq inc.proto = some (UInt32.ofNat at'.val) := (hm.fin_sent_iff h4t).1 at' hsent
+  -- SND.UNA is past the ISS (CLOSING and LAST-ACK are not states where SND.UNA = ISS)
+  have hiss_lt_una : c.send.iss.val < c.send.una.val := by
+    rcases Nat.lt_or_eq_of_le hiss_le_una with h | h
+    · exact h
+    · exfalso
+      rcases huna_iss (UScalar.eq_of_val_eq h.symm) with h1 | h1 | h1 <;>
+        rcases hst with h2 | h2 <;> rw [h2] at h1 <;> cases h1
+  have hsnd := hm.snd_sync h4t (by omega)
+  obtain ⟨hst_iss, hst_una, hst_nxt, -⟩ := hsnd
+  -- the log's send positions from its ISS
+  have hev : ∀ pe ∈ withPrefix (proj (entries inc.log)), EventOk net (cfgOf secret) inc.agreed pe :=
+    htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
+  rcases TcpProtoSpec.SendStream.seqState (fun _ _ => True) (entries inc.log) htr.1 hev
+      (fun pe _ => by split <;> intros <;> trivial) with
+    ⟨hnone, -, -⟩ | ⟨s, U, hs, hI⟩
+  · exfalso
+    have h0 : (sndState inc.agreed inc.proto).iss = none := hnone
+    rw [h0] at hst_iss; cases hst_iss
+  have hs_eq : s = UInt32.ofNat c.send.iss.val := by
+    have h0 : (sndState inc.agreed inc.proto).iss = some s := hs
+    rw [h0] at hst_iss; exact Option.some.inj hst_iss
+  set N := sentNew inc.agreed (entries inc.log) with hN
+  have hfin_pos : UInt32.ofNat at'.val = s + UInt32.ofNat (1 + N) := hI.fin _ hof
+  have hnxt_pos : (sndState inc.agreed inc.proto).nxt = s + UInt32.ofNat (1 + N + 1) := by
+    have h0 := hI.nxt
+    have h1 : (ourFinSeq (proj (entries inc.log))).isSome.toNat = 1 := by
+      show (ourFinSeq inc.proto).isSome.toNat = 1
+      rw [hof]; rfl
+    rw [h1] at h0; exact h0
+  have huna_pos : (sndState inc.agreed inc.proto).una = s + UInt32.ofNat U := hI.una
+  have huLe : U ≤ 1 + N + 1 := by
+    have h0 := hI.uLe
+    have h1 : (ourFinSeq (proj (entries inc.log))).isSome.toNat = 1 := by
+      show (ourFinSeq inc.proto).isSome.toNat = 1
+      rw [hof]; rfl
+    rw [h1] at h0; exact h0
+  have hspan : 1 + N ≤ U + 2 ^ 30 + 2 ^ 16 := hI.span
+  -- the same positions as residues
+  have hsT : s.toNat = c.send.iss.val % 4294967296 := by rw [hs_eq, ofNat32]
+  have eA : at'.val % 4294967296 = (c.send.iss.val % 4294967296 + (1 + N) % 4294967296) % 4294967296 := by
+    have h0 := toNat_eq_of_eq hfin_pos
+    rw [ofNat32, pos_toNat, hsT] at h0; exact h0
+  have eM : c.send.max.val % 4294967296 =
+      (c.send.iss.val % 4294967296 + (1 + N + 1) % 4294967296) % 4294967296 := by
+    have h0 := toNat_eq_of_eq (hst_nxt.symm.trans hnxt_pos)
+    rw [ofNat32, pos_toNat, hsT] at h0; exact h0
+  have eU : c.send.una.val % 4294967296 =
+      (c.send.iss.val % 4294967296 + U % 4294967296) % 4294967296 := by
+    have h0 := toNat_eq_of_eq (hst_una.symm.trans huna_pos)
+    rw [ofNat32, pos_toNat, hsT] at h0; exact h0
+  -- our FIN is not acknowledged in the log
+  have hnot : ¬ (0 < (c.send.una.val % 4294967296 + 4294967296 - at'.val % 4294967296) % 4294967296 ∧
+      (c.send.una.val % 4294967296 + 4294967296 - at'.val % 4294967296) % 4294967296 < 2147483648) := by
+    intro hlt
+    have h0 : ourFinAcked inc.agreed inc.proto = true := by
+      unfold ourFinAcked
+      rw [hof, hst_una]
+      simp only [lt32_nat, ofNat32, decide_eq_true_eq]
+      exact hlt
+    rw [h0] at hofa; cases hofa
+  -- what the row writes: the text so far and our FIN
+  have hwr := hm.written_eq h4t
+  have hwr_le : written (entries inc.log) ≤ N :=
+    TcpLayerTopCloseArriveCommon.written_le_sentNew_of_endpoint htr hof
+  rw [hwr] at hwr_le
+  have hts : textStart c = c.send.una.val := by unfold textStart; omega
+  rw [hsent] at hmax_buf
+  obtain ⟨hfw1, hfw2⟩ := hfin_wf at' hsent
+  by_cases hle : c.send.una.val ≤ at'.val
+  · have hA := hfw1 hle
+    simp only [hle, ↓reduceIte] at hmax_buf
+    rw [hts] at hA hmax_buf hwr_le
+    refine ⟨hle, ?_, hof⟩
+    omega
+  · exfalso
+    have hlen := hfw2 (by omega)
+    simp only [hle, ↓reduceIte] at hmax_buf
+    rw [hts] at hmax_buf
+    omega
+
+/-- **Our FIN on a LAST-ACK row** (RFC 9293 §3.10.7.4): it went out at `at'`,
+SND.UNA is at or below it, and SND.MAX is right after it. -/
+theorem lastAck_fin_position {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
+    {tolPpm : Nat} {cfg : EndpointConfig} {reopened : Bool}
+    {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hst : c.state = .LastAck)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg inc.agreed (entries inc.log) reopened)
+    (hiss_le_una : c.send.iss.val ≤ c.send.una.val)
+    (huna_le_max : c.send.una.val ≤ c.send.max.val)
+    (hfin_wf : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' →
+      (c.send.una.val ≤ at'.val → at'.val = textStart c + c.send.buffer.len.val) ∧
+      (at'.val < c.send.una.val → c.send.buffer.len.val = 0))
+    (hmax_buf : c.send.max.val ≤ textStart c + c.send.buffer.len.val +
+      (match c.send.fin with | .Sent at' => if c.send.una.val ≤ at'.val then 1 else 0 | _ => 0))
+    (huna_iss : c.send.una = c.send.iss →
+      c.state = .SynSent ∨ c.state = .SynReceived ∨ c.state = .FinWait1) :
+    ∃ at' : U64, c.send.fin = conn.Fin.Sent at' ∧ c.send.una.val ≤ at'.val ∧
+      c.send.max.val = at'.val + 1 ∧ ourFinSeq inc.proto = some (UInt32.ofNat at'.val) := by
+  have h4t : HasFourTuple c.state := by rw [hst]; trivial
+  have hla : lastAck inc.agreed inc.proto = true := by
+    have h0 := (hm.state_sync h4t).2.2.1
+    rw [hst] at h0; exact h0
+  have hfs_some : (ourFinSeq inc.proto).isSome = true := by
+    unfold lastAck at hla
+    simp only [Bool.and_eq_true] at hla
+    exact hla.1.2
+  obtain ⟨at', hsent⟩ : ∃ at' : U64, c.send.fin = conn.Fin.Sent at' := by
+    have hne := hm.fin_in_closing (Or.inr (Or.inr (Or.inr (Or.inl hst))))
+    cases hf : c.send.fin with
+    | None => exact absurd hf hne
+    | Queued =>
+      have h0 := (hm.fin_sent_iff h4t).2 (Or.inr hf)
+      rw [h0] at hfs_some; cases hfs_some
+    | Sent at' => exact ⟨at', rfl⟩
+  exact ⟨at', hsent, fin_unacked_position hm (Or.inr hst) at' hsent htr hiss_le_una huna_le_max
+    hfin_wf hmax_buf huna_iss⟩
+
+/-- **The ACK that may acknowledge our FIN** (RFC 9293 §3.10.7.4): an in-range ACK,
+lifted by the Rust to `ack`, leaves SND.UNA of the log at the row's new
+SND.UNA (`ack` when it is past SND.UNA), and our FIN is acknowledged in the
+log exactly when the Rust says so. -/
+theorem finAcked_snoc_ack (a : Agreed) (p : List Event) (x : Rx)
+    (una max mw w ack at' : Nat)
+    (hact : x.d.action = .process) (hack : x.seg.header.flags.ack = true)
+    (hiss : (sndState a p).iss.isSome = true)
+    (hst_una : (sndState a p).una = UInt32.ofNat una)
+    (hst_nxt : (sndState a p).nxt = UInt32.ofNat max)
+    (hof : ourFinSeq p = some (UInt32.ofNat at'))
+    (hx_ack : x.seg.header.ack = UInt32.ofNat w) (hw : w < 4294967296)
+    (hU : 4294967296 ≤ una)
+    (hlift : ack = TcpLayerAcceptable.lifted una w)
+    (hin : una - mw ≤ ack ∧ ack ≤ max) (hmw : mw ≤ 1073725440)
+    (huna_le : una ≤ at') (hmax : max = at' + 1) (hflight : max - una ≤ 1073741826) :
+    (sndState a (p ++ [.received x])).una = UInt32.ofNat (if una < ack then ack else una) ∧
+    ourFinSeq (p ++ [.received x]) = some (UInt32.ofNat at') ∧
+    ourFinAcked a (p ++ [.received x]) = decide (at' < (if una < ack then ack else una)) := by
+  have hackw : ack % 4294967296 = w := by
+    rw [hlift]
+    unfold TcpLayerAcceptable.lifted TcpLayerAcceptable.dist
+    split <;> omega
+  obtain ⟨hu, -, -⟩ := una_snoc_process a p x hact hack hiss
+  rw [hx_ack, hst_una, hst_nxt] at hu
+  have hof' : ourFinSeq (p ++ [.received x]) = some (UInt32.ofNat at') := by
+    rw [TcpLayerTopCloseArriveRfc.ourFinSeq_snoc_received]; exact hof
+  have hfa : ∀ v : Nat, una ≤ v → v ≤ max →
+      (sndState a (p ++ [.received x])).una = UInt32.ofNat v →
+      ourFinAcked a (p ++ [.received x]) = decide (at' < v) := by
+    intro v hv1 hv2 hv
+    unfold ourFinAcked
+    rw [hof', hv]
+    simp only [lt32_nat, ofNat32, decide_eq_decide]
+    constructor
+    · intro h; omega
+    · intro h; omega
+  by_cases hlt : una < ack
+  · have hadv : (lt32 (UInt32.ofNat una) (UInt32.ofNat w) &&
+        le32 (UInt32.ofNat w) (UInt32.ofNat max)) = true := by
+      simp only [lt32_nat, le32_nat, ofNat32, Bool.and_eq_true, decide_eq_true_eq]
+      omega
+    have hwa : UInt32.ofNat w = UInt32.ofNat ack := by
+      apply UInt32.toNat_inj.mp
+      simp only [ofNat32]
+      omega
+    rw [hadv] at hu
+    simp only [↓reduceIte] at hu
+    have hu' : (sndState a (p ++ [.received x])).una = UInt32.ofNat ack := hu.trans hwa
+    simp only [hlt, ↓reduceIte]
+    exact ⟨hu', hof', hfa ack (by omega) hin.2 hu'⟩
+  · have hadv : (lt32 (UInt32.ofNat una) (UInt32.ofNat w) &&
+        le32 (UInt32.ofNat w) (UInt32.ofNat max)) = false := by
+      simp only [lt32_nat, ofNat32, Bool.and_eq_false_iff, decide_eq_false_iff_not]
+      left
+      omega
+    rw [hadv] at hu
+    simp only [Bool.false_eq_true, ↓reduceIte] at hu
+    simp only [hlt, ↓reduceIte]
+    exact ⟨hu, hof', hfa una (le_refl _) (by omega) hu⟩
+
+/-- **The log of a LAST-ACK row after the arrival** (RFC 9293 §3.10.7.4): a
+`.process` arrival keeps the log in LAST-ACK (the peer's FIN taken, ours
+sent, not closed first), not in TIME-WAIT, not ended, with no RST close
+awaited and no abort pending. -/
+theorem lastAck_log_after (a : Agreed) (p : List Event) (x : Rx)
+    (hla : lastAck a p = true) (hend : ended p = false)
+    (hact : x.d.action = .process) :
+    lastAck a (p ++ [.received x]) = true ∧
+    timeWait a (p ++ [.received x]) = false ∧
+    ended (p ++ [.received x]) = false ∧
+    awaitingRstClose (p ++ [.received x]) = false ∧
+    pendingAbort a (p ++ [.received x]) = false := by
+  have hla' := hla
+  unfold lastAck at hla'
+  simp only [Bool.and_eq_true, Bool.not_eq_true'] at hla'
+  obtain ⟨⟨hac, hof⟩, hpf⟩ := hla'
+  obtain ⟨fs, hfs⟩ := Option.isSome_iff_exists.mp hpf
+  have hac' := TcpLayerTopCloseArriveRfc.activeClose_snoc_received a p x
+  have hof' := TcpLayerTopCloseArriveRfc.ourFinSeq_snoc_received p x
+  have hpf' := TcpLayerTopCloseArriveRfc.peerFinSeq_snoc_received_of_some a p x hfs
+  refine ⟨?_, ?_, ?_, ?_, by unfold pendingAbort; simp⟩
+  · unfold lastAck
+    rw [hac', hof', hpf', hac]
+    simpa using hof
+  · unfold timeWait
+    rw [hac', hac]
+    rfl
+  · unfold ended at hend ⊢
+    rw [withPrefix_snoc, List.any_append, List.any_cons, List.any_nil]
+    simp [hend, hact]
+  · unfold awaitingRstClose lastRxTx
+    rw [List.filter_append]
+    simp [hact]
+
+/-- **The RFC facts of a LAST-ACK arrival whose ACK acknowledges our FIN**
+(RFC 9293 §3.10.7.4): on a LAST-ACK row whose log is `inc`, a `.process`
+arrival with an in-range ACK (lifted by the Rust to `ack`) that takes
+SND.UNA past our FIN (`Fin.Sent at'`, `at' <` the new SND.UNA) leaves the
+log in LAST-ACK with our FIN acknowledged, not in TIME-WAIT, not ended,
+with no RST close awaited and no abort pending, and the ISS unchanged. -/
+theorem lastAck_rfc_after {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
+    {tolPpm : Nat} {cfg : EndpointConfig} {reopened : Bool}
+    {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hst : c.state = .LastAck)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg inc.agreed (entries inc.log) reopened)
+    (hiss_le_una : c.send.iss.val ≤ c.send.una.val)
+    (huna_le_max : c.send.una.val ≤ c.send.max.val)
+    (hflight : c.send.max.val - c.send.una.val ≤ 1073741826)
+    (hfin_wf : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' →
+      (c.send.una.val ≤ at'.val → at'.val = textStart c + c.send.buffer.len.val) ∧
+      (at'.val < c.send.una.val → c.send.buffer.len.val = 0))
+    (hmax_buf : c.send.max.val ≤ textStart c + c.send.buffer.len.val +
+      (match c.send.fin with | .Sent at' => if c.send.una.val ≤ at'.val then 1 else 0 | _ => 0))
+    (huna_iss : c.send.una = c.send.iss →
+      c.state = .SynSent ∨ c.state = .SynReceived ∨ c.state = .FinWait1)
+    (x : Rx) (w ack mw : Nat)
+    (hact : x.d.action = .process) (hack : x.seg.header.flags.ack = true)
+    (hx_ack : x.seg.header.ack = UInt32.ofNat w) (hw : w < 4294967296)
+    (hU : 4294967296 ≤ c.send.una.val)
+    (hlift : ack = TcpLayerAcceptable.lifted c.send.una.val w)
+    (hin : c.send.una.val - mw ≤ ack ∧ ack ≤ c.send.max.val) (hmw : mw ≤ 1073725440)
+    (hacked : ∃ at' : U64, c.send.fin = conn.Fin.Sent at' ∧
+      at'.val < (if c.send.una.val < ack then ack else c.send.una.val)) :
+    (sndState inc.agreed (inc.proto ++ [.received x])).iss = (sndState inc.agreed inc.proto).iss ∧
+    ended (inc.proto ++ [.received x]) = false ∧
+    awaitingRstClose (inc.proto ++ [.received x]) = false ∧
+    pendingAbort inc.agreed (inc.proto ++ [.received x]) = false ∧
+    lastAck inc.agreed (inc.proto ++ [.received x]) = true ∧
+    ourFinAcked inc.agreed (inc.proto ++ [.received x]) = true ∧
+    timeWait inc.agreed (inc.proto ++ [.received x]) = false := by
+  obtain ⟨at', hsent, hle, hmax, hof⟩ := lastAck_fin_position hm hst htr hiss_le_una huna_le_max
+    hfin_wf hmax_buf huna_iss
+  obtain ⟨at2, hsent2, hlt⟩ := hacked
+  rw [hsent] at hsent2
+  obtain rfl : at' = at2 := by cases hsent2; rfl
+  have h4t : HasFourTuple c.state := by rw [hst]; trivial
+  have hiss_lt_max : c.send.iss.val < c.send.max.val := by
+    rcases Nat.lt_or_eq_of_le hiss_le_una with h | h
+    · omega
+    · exfalso
+      rcases huna_iss (UScalar.eq_of_val_eq h.symm) with h1 | h1 | h1 <;> rw [hst] at h1 <;> cases h1
+  obtain ⟨hst_iss, hst_una, hst_nxt, -⟩ := hm.snd_sync h4t hiss_lt_max
+  have hiss : (sndState inc.agreed inc.proto).iss.isSome = true := by rw [hst_iss]; rfl
+  have hss := hm.state_sync h4t
+  rw [hst] at hss
+  obtain ⟨-, -, hla, -⟩ := hss
+  obtain ⟨-, -, hfa⟩ := finAcked_snoc_ack inc.agreed inc.proto x c.send.una.val c.send.max.val
+    mw w ack at'.val hact hack hiss hst_una hst_nxt hof hx_ack hw hU hlift hin hmw hle hmax hflight
+  obtain ⟨-, hiss1, -⟩ := una_snoc_process inc.agreed inc.proto x hact hack hiss
+  obtain ⟨hla1, htw1, hend1, hnrst1, hpab1⟩ := lastAck_log_after inc.agreed inc.proto x hla
+    hm.not_ended hact
+  refine ⟨hiss1, hend1, hnrst1, hpab1, hla1, ?_, htw1⟩
+  rw [hfa]
+  exact decide_eq_true hlt
+
+#print axioms TcpLayerTopCloseArriveFinAckRfc.una_snoc_process
+#print axioms TcpLayerTopCloseArriveFinAckRfc.fin_unacked_position
+#print axioms TcpLayerTopCloseArriveFinAckRfc.lastAck_fin_position
+#print axioms TcpLayerTopCloseArriveFinAckRfc.finAcked_snoc_ack
+#print axioms TcpLayerTopCloseArriveFinAckRfc.lastAck_log_after
+#print axioms TcpLayerTopCloseArriveFinAckRfc.lastAck_rfc_after
+
+end TcpLayerTopCloseArriveFinAckRfc
