@@ -1274,14 +1274,14 @@ private def sentTupStep {B E : Type}
            self5.ecn, self5.send_cold, self5.sacked, self5.recv_cold, self5.cc,
            self5.offer_timestamps, tc_in))
 
-private theorem sent_tup_facts {B E : Type}
+private theorem sent_tup_facts_with_timer {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (self5 : conn.Conn B E) (plan : output.Plan) (end1 prev_max now : U64) (tc_in : Bool)
     (hrto : 1000 ≤ self5.rtt.rto.val)
     (tup : SentTup B E)
     (htup : sentTupStep iR iM eR eM self5 plan end1 prev_max now tc_in = ok tup) :
-    let cp := tupToConn tup
+    (let cp := tupToConn tup
     cp.state = self5.state ∧ cp.ack_owed = self5.ack_owed ∧
     cp.resend = self5.resend ∧ cp.keep_alive_owed = self5.keep_alive_owed ∧
     cp.send = self5.send ∧ cp.rtt = self5.rtt ∧ cp.isn = self5.isn ∧
@@ -1295,7 +1295,12 @@ private theorem sent_tup_facts {B E : Type}
     cp.timers.time_wait = self5.timers.time_wait ∧ cp.timers.ack = self5.timers.ack ∧
     cp.timers.idle = self5.timers.idle ∧
     (cp.cold_mask.val &&& conn.COLD_DEFERRED.val) = (self5.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-    timerReached cp.timers.retransmit now ≤ timerReached self5.timers.retransmit now := by
+    timerReached cp.timers.retransmit now ≤ timerReached self5.timers.retransmit now) ∧
+    (let cp := tupToConn tup
+     (cp.timers.retransmit = self5.timers.retransmit ∨
+       cp.timers.retransmit.val = min (now.val + min self5.rtt.rto.val seq.FAR.val) U64.max) ∧
+     (end1 ≠ plan.seq → self5.timers.retransmit = seq.FAR →
+       cp.timers.retransmit.val = min (now.val + min self5.rtt.rto.val seq.FAR.val) U64.max)) := by
   unfold sentTupStep at htup
   split at htup
   · obtain ⟨rto, hrto_eq, htup⟩ := bind_ok_inv htup
@@ -1364,6 +1369,31 @@ private theorem sent_tup_facts {B E : Type}
     obtain ⟨⟨i56, rl2, b12⟩, hi56, htup⟩ := bind_ok_inv htup; simp only [uncurry_apply_pair] at htup
     obtain rfl := ok_inj htup
     dsimp only [tupToConn, tupToConnInner] at htup2_f ⊢
+    have inner_timer : i39_t = self5.timers.retransmit :=
+      htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    have allocated : (core.num.U64.saturating_add now rto).val =
+        min (now.val + min self5.rtt.rto.val seq.FAR.val) U64.max := by
+      rw [sat_add_val, rto_ms_val' iR iM eR eM self5 rto hrto_eq]
+    have timer_info :
+        (i56 = self5.timers.retransmit ∨ i56.val =
+          min (now.val + min self5.rtt.rto.val seq.FAR.val) U64.max) ∧
+        (end1 ≠ plan.seq → self5.timers.retransmit = seq.FAR →
+          i56.val = min (now.val + min self5.rtt.rto.val seq.FAR.val) U64.max) := by
+      split at hi56
+      · obtain ⟨⟨i67, _⟩, hi67, hi56⟩ := bind_ok_inv hi56
+        simp only [uncurry_apply_pair] at hi56
+        obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hi56)
+        split at hi67
+        · obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hi67)
+          exact ⟨Or.inr allocated, fun _ _ => allocated⟩
+        · rename_i no_allocate
+          obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hi67)
+          refine ⟨Or.inl inner_timer, fun _ was_far => ?_⟩
+          simp [inner_timer, was_far] at no_allocate
+      · rename_i no_arm
+        obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hi56)
+        refine ⟨Or.inl inner_timer, fun occupies was_far => ?_⟩
+        simp [bne_iff_ne.mpr occupies, inner_timer, was_far] at no_arm
     have hi56_le : timerReached i56 now ≤ timerReached self5.timers.retransmit now := by
       split at hi56
       · obtain ⟨⟨i67, _⟩, hi67, hi56⟩ := bind_ok_inv hi56; simp only [uncurry_apply_pair] at hi56
@@ -1375,7 +1405,7 @@ private theorem sent_tup_facts {B E : Type}
           rw [htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]
       · obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hi56)
         rw [htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]
-    exact ⟨htup2_f.1, htup2_f.2.1, htup2_f.2.2.1, htup2_f.2.2.2.1,
+    exact ⟨⟨htup2_f.1, htup2_f.2.1, htup2_f.2.2.1, htup2_f.2.2.2.1,
       by cases s4_t; exact htup2_f.2.2.2.2.1,
       htup2_f.2.2.2.2.2.1, htup2_f.2.2.2.2.2.2.1, htup2_f.2.2.2.2.2.2.2.1,
       htup2_f.2.2.2.2.2.2.2.2.1, htup2_f.2.2.2.2.2.2.2.2.2.1, htup2_f.2.2.2.2.2.2.2.2.2.2.1,
@@ -1384,10 +1414,13 @@ private theorem sent_tup_facts {B E : Type}
       htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
       htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
       htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2,
-      hi56_le⟩
+      hi56_le⟩, timer_info⟩
   · obtain rfl := ok_inj htup
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, le_refl _⟩
+    refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      rfl, rfl, rfl, rfl, le_refl _⟩, Or.inl rfl, ?_⟩
+    intro occupies was_far
+    rename_i no_step
+    simp [bne_iff_ne.mpr occupies, was_far] at no_step
 
 /-! ### The sender cursor through the steps of `output.Conn.sent` -/
 
@@ -2698,7 +2731,12 @@ private theorem sent_walk {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (now : U64) (c c1 : conn.Conn B E) (built : output.Built)
     (h : output.Conn.sent iR iM eR eM c built now = ok c1) :
-    (∃ endSeq : U64, SentCursor c built.plan c1 endSeq) ∧
+    (∃ endSeq : U64, SentCursor c built.plan c1 endSeq ∧
+      (1000 ≤ c.rtt.rto.val →
+        (c1.timers.retransmit = c.timers.retransmit ∨
+          c1.timers.retransmit.val = min (now.val + min c.rtt.rto.val seq.FAR.val) U64.max) ∧
+        (endSeq ≠ built.plan.seq → c.timers.retransmit = seq.FAR →
+          c1.timers.retransmit.val = min (now.val + min c.rtt.rto.val seq.FAR.val) U64.max))) ∧
     (c.send.next.val < seq.LIMIT.val →
      c.send.max.val < seq.LIMIT.val →
      c.send.iss.val ≤ c.send.una.val →
@@ -2820,7 +2858,7 @@ private theorem sent_walk {B E : Type}
   obtain ⟨tup, htup, h⟩ := bind_ok_inv h
   have htup_cur := sent_tup_cursor iR iM eR eM self5 built.plan end1 c.send.max now tc1 tup htup
   have htup_all := fun hrto5 =>
-    sent_tup_facts iR iM eR eM self5 built.plan end1 c.send.max now tc1 hrto5 tup htup
+    sent_tup_facts_with_timer iR iM eR eM self5 built.plan end1 c.send.max now tc1 hrto5 tup htup
   rcases tup with ⟨s1_t, b2_t, b3_t, b4_t, n_t, i4_t, r1_t, ka_t, i5_t, i6_t,
     b_hrx_t, i_lrx_t,
     i7_t, i8_t, i9_t, i10_t, e_t, i11_t, i12_t, a_t, i13_t, i14_t,
@@ -2904,12 +2942,41 @@ private theorem sent_walk {B E : Type}
         hs6_cold)
       ⟨rfl, rfl, rfl, rfl⟩ (sent_arm_idle_keep iR iM eR eM idle c_pre6 self6 hs6_op)
       hc1_shape hs7_shape
-  refine ⟨⟨end1, hcur⟩, fun hnext_lt hmax_lt _hiss_una hiss_next hnext_max huna_max hrto hka_ms
+  have final_timer : c1.timers.retransmit = c_tup.timers.retransmit := by
+    obtain ⟨tail_state, _, _, _, tail_timer, _⟩ :=
+      sent_tail_shape self6 self7 self8 c1 tc2 b_mt unsent_v hs7 hs8 h
+    have arm_timer : self6.timers.retransmit = c_pre6.timers.retransmit := by
+      cases idle with
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte] at hs6_op
+        obtain rfl := ok_inj hs6_op
+        rfl
+      | true =>
+        simp only [↓reduceIte] at hs6_op
+        exact (arm_idle_spec iR iM eR eM c_pre6 self6 hs6_op).2.2.2.2.2.2.2.2.2.2.2.2.1
+    rw [tail_state]
+    change self7.timers.retransmit = c_tup.timers.retransmit
+    rw [tail_timer, arm_timer]
+    change self6_cold.timers.retransmit = c_tup.timers.retransmit
+    rw [hs6_cold_f.1]
+  have htimer (hrto : 1000 ≤ c.rtt.rto.val) :
+      (c1.timers.retransmit = c.timers.retransmit ∨
+        c1.timers.retransmit.val = min (now.val + min c.rtt.rto.val seq.FAR.val) U64.max) ∧
+      (end1 ≠ built.plan.seq → c.timers.retransmit = seq.FAR →
+        c1.timers.retransmit.val = min (now.val + min c.rtt.rto.val seq.FAR.val) U64.max) := by
+    have info := (htup_all (by rw [s5_rtt]; exact hrto)).2
+    change (c_tup.timers.retransmit = self5.timers.retransmit ∨
+      c_tup.timers.retransmit.val = min (now.val + min self5.rtt.rto.val seq.FAR.val) U64.max) ∧
+      (end1 ≠ built.plan.seq → self5.timers.retransmit = seq.FAR →
+        c_tup.timers.retransmit.val = min (now.val + min self5.rtt.rto.val seq.FAR.val) U64.max) at info
+    rw [final_timer]
+    simpa only [s5_ret, s5_rtt] using info
+  refine ⟨⟨end1, hcur, htimer⟩, fun hnext_lt hmax_lt _hiss_una hiss_next hnext_max huna_max hrto hka_ms
     hut_ms hidle hpf => ?_⟩
   have htup_all := htup_all (by rw [hs5_eq, hs4_eq, hs3_eq, hs2_eq, hs1_eq]; exact hrto)
   obtain ⟨cp_st, cp_ao, cp_res, cp_kao, cp_snd, cp_rtt, cp_isn, cp_pr, cp_pa, cp_rst,
     cp_kms, cp_ums, cp_lh, cp_kaf, cp_os, cp_reo, cp_rxt, cp_tw, cp_ack, cp_id, cp_cm, cp_ret⟩ :=
-    sent_pre6_bridge now pers1 c_tup self6_cold self5 htup_all hs6_cold_f
+    sent_pre6_bridge now pers1 c_tup self6_cold self5 htup_all.1 hs6_cold_f
   have hpa_disj : c_pre6.probe_answered = c.probe_answered ∨
       (c.probe_answered = conn.Answered.Yes ∧ c_pre6.probe_answered = conn.Answered.No) := by
     rcases cp_pa with h1 | ⟨h1, h2⟩
@@ -2974,8 +3041,25 @@ theorem sent_cursor {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (now : U64) (c c1 : conn.Conn B E) (built : output.Built)
     (h : output.Conn.sent iR iM eR eM c built now = ok c1) :
-    ∃ endSeq : U64, SentCursor c built.plan c1 endSeq :=
-  (sent_walk iR iM eR eM now c c1 built h).1
+    ∃ endSeq : U64, SentCursor c built.plan c1 endSeq := by
+  obtain ⟨endSeq, cursor, _⟩ := (sent_walk iR iM eR eM now c c1 built h).1
+  exact ⟨endSeq, cursor⟩
+
+/-- A successful send retains its retransmission timer or allocates the actual RTO
+at this clock. A sequence-occupying send allocates it whenever the old timer was FAR. -/
+theorem sent_retransmit_timer {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (now : U64) (c c1 : conn.Conn B E) (built : output.Built)
+    (hrto : 1000 ≤ c.rtt.rto.val)
+    (h : output.Conn.sent iR iM eR eM c built now = ok c1) :
+    ∃ endSeq : U64, SentCursor c built.plan c1 endSeq ∧
+      (c1.timers.retransmit = c.timers.retransmit ∨
+        c1.timers.retransmit.val = min (now.val + min c.rtt.rto.val seq.FAR.val) U64.max) ∧
+      (endSeq ≠ built.plan.seq → c.timers.retransmit = seq.FAR →
+        c1.timers.retransmit.val = min (now.val + min c.rtt.rto.val seq.FAR.val) U64.max) := by
+  obtain ⟨endSeq, cursor, timer⟩ := (sent_walk iR iM eR eM now c c1 built h).1
+  exact ⟨endSeq, cursor, timer hrto⟩
 
 /-- In timeout recovery a row whose cold mask is sound has `COLD_TX` set, so `Conn::sent`
 always calls `Conn::sent_cold` for a segment with text or SYN/FIN, and the timer resend end
@@ -3000,6 +3084,7 @@ theorem sent_cursor_timeout {B E : Type}
 #print axioms plan_gives_cursor
 #print axioms sent_burst_lt
 #print axioms sent_cursor
+#print axioms sent_retransmit_timer
 #print axioms sent_cursor_timeout
 
 end TcpLayerTopTimersBurstSent
