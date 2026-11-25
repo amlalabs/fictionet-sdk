@@ -684,9 +684,8 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
     (valid : inc.Ok cfgOf secret 0 tcpEndpointConfig)
     (loggedByNow : ∀ ev ∈ inc.log, ∀ t, ev.time = some t → t ≤ clk.val)
     (resent : ResentByTimerSync r inc)
-    (congestion : let es := rtoEntries inc r row.congestion clk
-      Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) (l ++ es.map (closeEv nm inc.pair))
-        nm row (Inc.appendOwn inc (es.map Ev.entry))) :
+    (congestionHistory : let es := rtoEntries inc r row.congestion clk
+      rowCongestionHistory row (Inc.appendOwn inc (es.map Ev.entry))) :
     let es := rtoEntries inc r row.congestion clk
     let after := Inc.appendOwn inc (es.map Ev.entry)
     after.Ok cfgOf secret 0 tcpEndpointConfig ∧ ResentByTimerSync row after ∧
@@ -768,7 +767,76 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
   frame_rest
   case listen_sync =>
     exact listen_sync_backoff four (unchanged .state (by decide))
-  case cong_sync => exact congestion
+  case cong_sync =>
+    intro _ establishedAfter
+    have logAfter : entries (Inc.appendOwn inc (es.map Ev.entry)).log = entries inc.log ++ es := by
+      rw [appendOwn_entries, entries_map_entry]
+    have protoAfter : (Inc.appendOwn inc (es.map Ev.entry)).proto =
+        cwOpt (!rtoZwp r && ectEver inc.proto) clk.val inc.proto := by
+      change proj (entries (Inc.appendOwn inc (es.map Ev.entry)).log) = _
+      rw [logAfter]
+      exact proj_backoff _ _ _ _ _ _
+    have establishedBefore : established inc.agreed inc.proto = true := by
+      change established inc.agreed (Inc.appendOwn inc (es.map Ev.entry)).proto = true at establishedAfter
+      simpa only [protoAfter, established_cw] using establishedAfter
+    obtain ⟨observed, mssLower, mssUpper, _, _, _, _, _, _, seenAck, lastAck, _⟩ :=
+      hrm.cong_sync four establishedBefore
+    obtain ⟨smss, dupZero, recoverPoint, noFast, _, probeSizes, _⟩ := congestionAfter
+    have agreed : row.agreed = r.agreed := unchanged .agreed (by decide)
+    have ends : row.ends = r.ends := unchanged .ends (by decide)
+    have una : row.send.una = r.send.una := unchanged .sendUna (by decide)
+    have rxWindow : row.has_rx_ack_window = r.has_rx_ack_window ∧
+        row.last_rx_ack_window = r.last_rx_ack_window := unchanged .rxAckWindow (by decide)
+    have newest := congestionNow_backoff (entries inc.log) clk.val (rtoCong inc r row.congestion)
+      (!rtoZwp r && ectEver inc.proto) (rtoR1Hit r clk) (rtoR1Report r clk)
+    have dups := dupAcks_backoff inc.agreed (entries inc.log) clk.val (rtoCong inc r row.congestion)
+      (!rtoZwp r && ectEver inc.proto) (rtoR1Hit r clk) (rtoR1Report r clk)
+    have recovered := inRecovery_backoff inc.agreed (entries inc.log) clk.val (rtoCong inc r row.congestion)
+      (!rtoZwp r && ectEver inc.proto) (rtoR1Hit r clk) (rtoR1Report r clk)
+    have episode := congrArg Prod.fst
+      (lossEpisode_backoff inc.agreed (entries inc.log) clk.val (rtoCong inc r row.congestion)
+        (!rtoZwp r && ectEver inc.proto) (rtoR1Hit r clk) (rtoR1Report r clk))
+    have receives : rxs (Inc.appendOwn inc (es.map Ev.entry)).proto = rxs inc.proto := by
+      rw [protoAfter, rxs_cw]
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, congestionHistory⟩
+    · rw [logAfter]
+      change ∃ c, congestionNow (entries inc.log ++
+        rtoBackoffEntries clk.val (rtoCong inc r row.congestion) (!rtoZwp r && ectEver inc.proto)
+          (rtoR1Hit r clk) (rtoR1Report r clk)) = some c ∧ _
+      rw [newest]
+      cases probe : rtoZwp r with
+      | false =>
+        exact ⟨⟨row.congestion.cwnd.val, row.congestion.ssthresh.val, row.congestion.mss.val⟩,
+          by simp [rtoCong, probe, establishedBefore], rfl, rfl, rfl⟩
+      | true =>
+        obtain ⟨window, threshold⟩ := probeSizes probe
+        rw [window, threshold, smss]
+        simpa [rtoCong, probe] using observed
+    · simpa only [agreed, smss] using mssLower
+    · rw [agreed, ends, smss, appendOwn_agreed]
+      exact mssUpper
+    · rw [logAfter, dupZero]
+      simp [es, rtoEntries, dups]
+    · intro _
+      rw [logAfter, dupZero]
+      simp [es, rtoEntries, dups]
+    · rw [logAfter]
+      simp [es, rtoEntries, noFast, recovered, episode]
+    · rw [logAfter]
+      simp [es, rtoEntries, recovered]
+    · rw [logAfter]
+      intro ep existsEpisode
+      change (lossEpisode inc.agreed (entries inc.log ++ es)).1 = some ep at existsEpisode
+      have absent : (lossEpisode inc.agreed (entries inc.log ++ es)).1 = none := episode
+      rw [absent] at existsEpisode
+      cases existsEpisode
+    · intro _
+      rw [una, recoverPoint]
+      omega
+    · rw [rxWindow.1, receives]
+      exact seenAck
+    · rw [rxWindow.2, receives]
+      exact lastAck
   case ecn_sync =>
     change row.ecn.ece_owed = r.ecn.ece_owed ∧ row.ecn.timer_hold = false ∧
       row.ecn.cwr_owed = (if rtoZwp r then r.ecn.cwr_owed else
