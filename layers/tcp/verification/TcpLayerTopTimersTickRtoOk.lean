@@ -1954,6 +1954,16 @@ theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
     exact matched
   have clockForward : r.now.val ≤ row.now.val := by rw [fields.clock_eq]; exact slot.row_now_le
   have owed : RowReadyOrDeferred row := Or.inl ready
+  have retransmitArmed : row.timers.retransmit ≠ seq.FAR ∨
+      seq.FAR.val ≤ clk.val + max 1000 row.rtt.rto.val := by
+    by_cases saturated : row.timers.retransmit = seq.FAR
+    · right
+      rw [saturated] at deadline
+      have bounded : seq.FAR.val ≤ clk.val + row.rtt.rto.val := by
+        rw [deadline]
+        exact Nat.min_le_left _ _
+      exact bounded.trans (Nat.add_le_add_left (Nat.le_max_right _ _) _)
+    · exact Or.inl saturated
   obtain ⟨rtoFloor, persistFloor, persistNext⟩ :=
     backoff_timer_bounds slot active branch fields deadline next una
   obtain ⟨timeout, eligible, idleDeadlines⟩ := idle_bounds_backoff slot branch run
@@ -1989,7 +1999,8 @@ theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
     owed_conn_replies := fun _ _ _ => owed
     active_open_syn_due := fun _ _ _ _ => owed
     ack_deadline_armed := ?_
-    unacked_rto_armed := fun _ _ _ _ => ⟨by rw [una, maxSent]; exact branch.2.2.2.2.1, Or.inl owed⟩
+    unacked_rto_armed := fun _ _ _ _ =>
+      ⟨by rw [una, maxSent]; exact branch.2.2.2.2.1, Or.inr retransmitArmed⟩
     zwp_armed := fun _ _ _ _ _ => ⟨fun _ => Or.inl owed, fun _ => Or.inl owed⟩
     fin_queued_progress := fun _ _ _ => Or.inl owed
     fin_queued_ready := fun _ _ _ _ _ => owed
