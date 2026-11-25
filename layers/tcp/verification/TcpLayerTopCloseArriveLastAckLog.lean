@@ -99,6 +99,15 @@ theorem proto_reactExtend {M : Type} (c : Inc M) (rs : List (Entry M)) (hrs : �
   rw [entries_reactExtend]
   exact proj_reacts _ rs hrs
 
+/-- Reaction entries leave where the log goes on (`nextStart`): they are no
+protocol events. -/
+theorem nextStart_reactExtend {M : Type} (c : Inc M) (rs : List (Entry M))
+    (hrs : ∀ e ∈ rs, IsAckReact e) :
+    nextStart (reactExtend c rs).toConn = nextStart c.toConn := by
+  unfold nextStart
+  rw [show (reactExtend c rs).toConn.proto = c.toConn.proto from proto_reactExtend c rs hrs]
+  rfl
+
 theorem reactExtend_ok {Secret M : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig} {c : Inc M} {rs : List (Entry M)}
     (hc : c.Ok cfgOf secret tolPpm cfg)
@@ -125,6 +134,7 @@ theorem hostReads_reacts {Secret M : Type} {cfgOf : Secret → LocalConfig} {sec
     {tolPpm : Nat} {cfg : EndpointConfig} {nm : Nat} {pre : List (Inc M)} {t : Nat} :
     ∀ (rs : List (Entry M)) {L : List (HostEv M)} {cs : Nat → List (Inc M)} {c : Inc M},
     HostReads cfgOf secret tolPpm cfg L cs → nm ∈ names L → cs nm = pre ++ [c] →
+    nextStart c.toConn ≠ .listen →
     (∀ ev ∈ L, ∀ te, ev.time = some te → te ≤ t) →
     (∀ e ∈ rs, IsAckReact e ∧ e.time = t) →
     (∀ k, k ≤ rs.length → (reactExtend c (rs.take k)).Ok cfgOf secret tolPpm cfg) →
@@ -133,7 +143,7 @@ theorem hostReads_reacts {Secret M : Type} {cfgOf : Secret → LocalConfig} {sec
   intro rs
   induction rs using List.reverseRecOn with
   | nil =>
-    intro L cs c hR _ hcs _ _ _
+    intro L cs c hR _ hcs _ _ _ _
     have hfun : (fun n => if n = nm then pre ++ [reactExtend c ([] : List (Entry M))] else cs n) = cs := by
       funext n
       by_cases hn : n = nm
@@ -141,13 +151,13 @@ theorem hostReads_reacts {Secret M : Type} {cfgOf : Secret → LocalConfig} {sec
       · simp only [hn, ↓reduceIte]
     rw [hfun]; simpa using hR
   | append_singleton rest e ih =>
-    intro L cs c hR hnm hcs hL hrs hok
+    intro L cs c hR hnm hcs hnl hL hrs hok
     have hrs' : ∀ e' ∈ rest, IsAckReact e' ∧ e'.time = t := fun e' he' => hrs e' (List.mem_append_left _ he')
     have hok' : ∀ k, k ≤ rest.length → (reactExtend c (rest.take k)).Ok cfgOf secret tolPpm cfg := by
       intro k hk
       have := hok k (by simp; omega)
       rwa [List.take_append_of_le_length hk] at this
-    have hR1 := ih hR hnm hcs hL hrs' hok'
+    have hR1 := ih hR hnm hcs hnl hL hrs' hok'
     have he := hrs e (by simp)
     have hnm1 : nm ∈ names (L ++ rest.map (fun e => HostEv.conn nm (reactTag e))) := by
       rw [TcpLayerTopRecoverable.names_append]; exact List.mem_append_left _ hnm
@@ -168,6 +178,7 @@ theorem hostReads_reacts {Secret M : Type} {cfgOf : Secret → LocalConfig} {sec
       have := hok (rest.length + 1) (by simp)
       rwa [List.take_of_length_le (by simp)] at this
     have hstep := hostReads_snoc_conn_nonWireReact (isAckReact_nonWire he.1) hR1 hnm1 hcs1 htime1 hlast
+      (by rw [nextStart_reactExtend c rest (fun e' he' => (hrs' e' he').1)]; exact hnl)
     have hfun : (fun n => if n = nm then pre ++ [{ reactExtend c rest with
           own := (reactExtend c rest).own ++ [.entry e] }] else
           (fun n => if n = nm then pre ++ [reactExtend c rest] else cs n) n) =

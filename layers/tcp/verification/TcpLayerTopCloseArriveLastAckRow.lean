@@ -1,5 +1,6 @@
 import TcpLayerTopCloseArriveLastAckBurst
 import TcpLayerTopDataGeneralClassify
+import TcpLayerTopCloseArriveAckSyncSpec
 
 /-! # Phase 3 (close): the LAST-ACK row the ACK of our FIN closes (`lastAck_close_row`)
 
@@ -23,7 +24,8 @@ with `at'` below the new SND.UNA), answered `Drop`, and the row
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
-open TcpProtoSpec
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopCloseSpec TcpLayerTopCloseFrame
 open TcpLayerTopCloseArriveLastAckBurst TcpLayerTopDataGeneralClassify
 
