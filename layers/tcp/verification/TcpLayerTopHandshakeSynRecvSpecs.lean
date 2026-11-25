@@ -751,4 +751,79 @@ theorem after_ack_syn_recv_spec {B E : Type}
     · rw [hfq]
     · simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, ← hfq]
 
+/-- The advancing SYN-RECEIVED prefix changes only the handshake state and
+window observations before the synchronized ACK continuation. The supplied
+equations are the actual scalar operations performed by that prefix. -/
+theorem arrive_ack_with_syn_recv_advancing_reduce {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (seg : arrive.Seg)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sackLen : U8)
+    (ack position offered : U64)
+    (state : c.state = .SynReceived)
+    (ackRead : seq.lift_seq c.send.una seg.ack = ok ack)
+    (positionRead : seq.lift_seq c.recv.next seg.seq = ok position)
+    (windowRead : (core.convert.num.FromU64U16.from seg.window <<< c.agreed.send_shift) = ok offered)
+    (advancing : c.send.una.val < ack.val) (within : ack.val ≤ c.send.max.val) :
+    let maximum := if offered > c.send.max_window then offered else c.send.max_window
+    let updated : conn.Conn B E :=
+      { c with
+        state := match c.send.fin with | .None => .Established | _ => .FinWait1
+        changed := true
+        send := { c.send with window := offered, max_window := maximum, wl1 := position, wl2 := ack } }
+    arrive.Conn.arrive_ack_with bR bM eR eM c seg sack sackLen =
+      arrive.Conn.arrive_ack_with bR bM eR eM updated seg sack sackLen := by
+  intro maximum updated
+  obtain ⟨oldLow, oldLowRead, oldLowValue⟩ := sub0_spec c.send.una c.send.max_window
+  obtain ⟨newLow, newLowRead, newLowValue⟩ := sub0_spec c.send.una maximum
+  have oldRange : ((ack < oldLow) || (ack > c.send.max)) = false := by
+    simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not]
+    constructor <;> scalar_tac
+  have newRange : ((ack < newLow) || (ack > c.send.max)) = false := by
+    simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not]
+    constructor <;> scalar_tac
+  have maximumRead : (if offered > c.send.max_window then ok offered else ok c.send.max_window) =
+      ok maximum := by
+    dsimp only [maximum]
+    split <;> rfl
+  have bounded : offered.val ≤ maximum.val := by
+    dsimp only [maximum]
+    split <;> scalar_tac
+  have maximumAgain : (if offered > maximum then ok offered else ok maximum) = ok maximum := by
+    have notLarger : ¬ offered > maximum := by scalar_tac
+    simp only [notLarger, ↓reduceIte]
+  have advance : c.send.una < ack := advancing
+  unfold arrive.Conn.arrive_ack_with
+  cases fin : c.send.fin <;>
+    simp only [updated, state, fin, ackRead, oldLowRead, newLowRead, bind_ok,
+      oldRange, newRange, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair,
+      advance, lift, windowRead, maximumRead, positionRead, maximumAgain]
+
+#print axioms arrive_ack_with_syn_recv_advancing_reduce
+
+/-- A successful SYN-RECEIVED ACK must advance UNA: an unacceptable ACK drops,
+and an in-range nonadvancing ACK returns a reset before the continuation. -/
+theorem arrive_ack_with_syn_recv_go_advances {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c final : conn.Conn B E) (seg : arrive.Seg)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sackLen : U8)
+    (ack : U64) (state : c.state = .SynReceived)
+    (ackRead : seq.lift_seq c.send.una seg.ack = ok ack)
+    (called : arrive.Conn.arrive_ack_with bR bM eR eM c seg sack sackLen = ok (.Go, final)) :
+    c.send.una.val < ack.val := by
+  by_contra notAdvancing
+  have stopped : ¬ c.send.una < ack := notAdvancing
+  obtain ⟨low, lowRead, lowValue⟩ := sub0_spec c.send.una c.send.max_window
+  unfold arrive.Conn.arrive_ack_with at called
+  rw [ackRead, bind_ok, lowRead, bind_ok] at called
+  split at called
+  · have impossible := (Prod.mk.inj (ok_inj called)).1
+    cases impossible
+  · simp only [state, bind_ok, uncurry_apply_pair, stopped, ↓reduceIte] at called
+    have impossible := (Prod.mk.inj (ok_inj called)).1
+    cases impossible
+
+#print axioms arrive_ack_with_syn_recv_go_advances
+
 end TcpLayerTopHandshakeSynRecvSpecs
