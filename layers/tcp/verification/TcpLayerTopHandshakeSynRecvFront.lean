@@ -140,4 +140,54 @@ structure SynRecvFront (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
         (arrOf srcA dstA segIn seg).arrival (.tcb (arrOf srcA dstA segIn seg).pair) ∧
       Holds cs (toHostLog l) (slotRecordId at_ row) (.tcb (arrOf srcA dstA segIn seg).pair)
 
+/-- `take_general_synReceived_spec` read on the take: `Untaken` when the reset
+ring is full and the row would owe a reset, else the row's step, the host's
+settling of a return to LISTEN, the row's report flag, and its reply owed. -/
+theorem SynRecvFront.take_spec {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {now : U64}
+    {srcA dstA : fictionet_core.addresses.Address}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
+    {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
+    {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
+    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
+    {sg : arrive.Seg} {ends : conn.Ends}
+    (F : SynRecvFront mem laws config key s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+      eff s0 s2 back2 sg ends)
+    (hsr : row.state = .SynReceived)
+    (wr present : Bool) (ecr : U32)
+    (hmarks : TcpLayerTopHandshakeSynRecvTake.StampMarks sg present ecr)
+    (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
+      Tcp.row_would_owe_reset mem s2 at_ sg = ok wr) :
+    ((s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true) →
+      (if ce then Tcp.take_with_ce mem s net bytes syns true now
+        else Tcp.take mem s net bytes syns now) = ok (.Untaken, s2)) ∧
+    (¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true) →
+      ∀ (r1 : arrive.Reply) (row' : conn.Conn Bf Rn) (tos : U8) (hop : Option U8)
+        (s3 : Tcp M Bf Rn Rw Ow),
+        arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
+            ok (r1, row') →
+        TcpLayerTopHandshakeSynRecvTake.ResetMarks mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst row' tos hop →
+        TcpLayerTopHandshakeSynRecvTake.SettleStep mem { s2 with rows := back2 (some row') } at_
+          { row with now := eff } row' s3 →
+        (r1 = .None →
+          (if ce then Tcp.take_with_ce mem s net bytes syns true now
+            else Tcp.take mem s net bytes syns now) =
+            ok (.Row at_, { s3 with reports_owed := row'.reports.pending || s3.reports_owed })) ∧
+        (∀ s4, r1 ≠ .None →
+          Tcp.owe_with_ts mem { s3 with reports_owed := row'.reports.pending || s3.reports_owed }
+            ends r1 tos hop present 0#u32 ecr = ok s4 →
+          (if ce then Tcp.take_with_ce mem s net bytes syns true now
+            else Tcp.take mem s net bytes syns now) = ok (.Row at_, s4))) := by
+  rw [F.take_eq]
+  have H := TcpLayerTopHandshakeSynRecvTake.take_general_synReceived_spec mem laws s0 net bytes syns ce
+    eff eff decoded sg at_ s2 { row with now := eff } back2 ends wr present ecr F.step_clock0 F.dec
+    F.seg_of F.ign hmarks F.find0 F.tick F.mut2 hsr F.ends_of_eq hrw
+  refine ⟨H.1, fun hn r1 row' tos hop s3 hopen => H.2 hn r1 row' tos hop s3 ?_⟩
+  rw [F.arrive_row]; exact hopen
+
 end TcpLayerTopHandshakeSynRecvFront
