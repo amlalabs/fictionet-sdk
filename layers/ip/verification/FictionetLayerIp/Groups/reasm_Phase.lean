@@ -37,6 +37,8 @@ structure reasm.Slot where
   phase : reasm.Phase
   key : reasm.Key
   deadline : Std.U64
+  first : Std.U64
+  timeout_ms : Std.U64
   head : Std.Usize
   zero : Std.Usize
   total : Std.Usize

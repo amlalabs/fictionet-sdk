@@ -1363,7 +1363,7 @@ theorem v6_echo_whole_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         rw [List.map_take, List.map_drop, List.drop_take, List.drop_drop]
         congr 1
       have hq0len : (m.drop 8).length = h.end.val - at_.val - 8 := by rw [List.length_drop, hm_len]
-      obtain ⟨t, htb, hok, hsame, hrec⟩ := too_big_spec mem c e4 e6 g4 g6 s q hinv now mtu d at_ h.end
+      obtain ⟨t, htb, hok, hsame, hrec⟩ := too_big_spec mem c e4 e6 g4 g6 s q hinv.toIpInv0 now mtu d at_ h.end
         hle hend_le (m.drop 8) hq0 hq0len
       by_cases hlt1280 : mtu.val < 1280
       · have hlt_bv : (BitVec.ofNat 32 mtu.val).toNat < ipv6MinMtu := by
@@ -1828,7 +1828,7 @@ theorem v6_icmp_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             rw [List.map_take, List.map_drop, List.drop_take, List.drop_drop]
             congr 1
           have hq0len : (m.drop 8).length = h.end.val - at_.val - 8 := by rw [List.length_drop, hm_len]
-          obtain ⟨t, htb, hok, hsame, hrec⟩ := too_big_spec mem c e4 e6 g4 g6 s q hinv now mtu p at_ h.end
+          obtain ⟨t, htb, hok, hsame, hrec⟩ := too_big_spec mem c e4 e6 g4 g6 s q hinv.toIpInv0 now mtu p at_ h.end
             hle hend_le (m.drop 8) hq0 hq0len
           refine ⟨_, { q.paths with paths := IpLayerPmtu.pmtuPaths t.val }, htb, hostSameCore_refl s.host, rfl,
             ⟨fun hn => ?_, fun pr hpr sent => ?_⟩, ipInv_with_pmtu hinv t hok⟩
