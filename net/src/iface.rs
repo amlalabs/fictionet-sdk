@@ -712,7 +712,7 @@ impl Interface {
             if sockets.bounds.udp_count > 0 {
                 let udp_at = sockets.first_udp_tx();
                 if udp_at != usize::MAX {
-                    let sent = if sockets.bounds.is_udp_reverse() {
+                    let sent = if udp_reverse(&sockets.bounds) {
                         self.drain_udp_tx_rev::<D, IS_IP>(timestamp, device, sockets, udp_at)
                     } else {
                         self.drain_udp_tx_fwd::<D, IS_IP>(timestamp, device, sockets, udp_at)
@@ -1377,6 +1377,14 @@ const fn ip_address_of(a: Address) -> IpAddress {
     }
 }
 
+/// Whether the UDP sockets sit at the end of the storage and count down.
+/// Without `alloc` the storage is always a borrowed slice, which is laid out
+/// that way, so the other layout's code is never built.
+#[inline]
+const fn udp_reverse(bounds: &SlotBounds) -> bool {
+    !cfg!(feature = "alloc") || bounds.is_udp_reverse()
+}
+
 /// Kind of socket added to a [`SocketSet`].
 #[derive(Clone, Copy)]
 enum AddedKind {
@@ -1890,7 +1898,7 @@ impl<'a> SocketSet<'a> {
     #[inline(never)]
     fn unblock_udp_cold(&mut self) {
         let slice = &mut self.tcp.rows.storage.as_mut()[self.bounds.udp_start..self.bounds.udp_end];
-        if self.bounds.is_udp_reverse() {
+        if udp_reverse(&self.bounds) {
             let mut udp = self.udp.make_full_view::<true>(slice);
             udp.unblocked();
             self.udp.save_full_view(&udp);
@@ -1937,7 +1945,7 @@ impl<'a> SocketSet<'a> {
         while self.udp.send_error.is_some() {
             let slice =
                 &mut self.tcp.rows.storage.as_mut()[self.bounds.udp_start..self.bounds.udp_end];
-            if self.bounds.is_udp_reverse() {
+            if udp_reverse(&self.bounds) {
                 let mut udp = self.udp.make_full_view::<true>(slice);
                 let _ = udp.pull(now);
                 self.udp.save_full_view(&udp);
@@ -1971,7 +1979,7 @@ impl<'a> SocketSet<'a> {
         let slice = self.tcp.rows.storage.as_ref();
         let span = self.bounds.udp_span();
         let sub = &slice[self.bounds.udp_start..self.bounds.udp_end];
-        if self.bounds.is_udp_reverse() {
+        if udp_reverse(&self.bounds) {
             for rel in 0..span {
                 if let Some(Socket::Udp(s)) = &sub[span - 1 - rel].socket
                     && s.row.tx.len > 0
@@ -2068,7 +2076,7 @@ impl<'a> SocketSet<'a> {
         };
         let udp_wake = if self.bounds.udp_count > 0 {
             let slice = &self.tcp.rows.storage.as_ref()[self.bounds.udp_start..self.bounds.udp_end];
-            if self.bounds.is_udp_reverse() {
+            if udp_reverse(&self.bounds) {
                 self.udp.make_ref_view::<true>(slice).wake()
             } else {
                 self.udp.make_ref_view::<false>(slice).wake()
@@ -2189,7 +2197,7 @@ impl<'a> SocketSet<'a> {
             };
         }
         if number == fictionet_layer_udp::PROTOCOL {
-            if self.bounds.is_udp_reverse() {
+            if udp_reverse(&self.bounds) {
                 return self.arrive_udp_rev::<CHECK_DNS>(now, below);
             }
             return self.arrive_udp_fwd::<CHECK_DNS>(now, below);
