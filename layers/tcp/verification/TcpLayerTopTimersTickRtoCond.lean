@@ -1,0 +1,331 @@
+import TcpLayerTopTimersTickRtoShape
+import TcpLayerTopTimersTickRtoRmiLog
+import TcpLayerTopTimersTickEcnRfc
+import TcpLayerTopTimersRtoRfc
+import TcpProtoSpec.Handshake
+
+/-! # Phase 4 (`TcpLayerTopTimersTickRtoCond`): the RFC conditions of an RTO backoff
+
+`retransmit_timeout` (`layers/tcp/src/output.rs`) on a row with something outstanding
+that does not reach R2 backs the timer off. The connection's endpoint log grows by
+`rtoBackoffEntries` (`TcpLayerTopTimersRtoRfc`): the expiry, then, each when the Rust
+does it, the congestion response, the CWR reduction, negative advice and the R1 report.
+`rtoEntries` fixes which optional entries are logged, read off the row before the
+timeout:
+
+* `.congestion`: outside a zero-window probe (the Rust applies `congestion::timeout` or
+  `cubic_timeout`), once the connection is established (before that the protocol log
+  has no congestion state to match, `RowMatchesInc.cong_sync`);
+* `.cwndReduced`: outside a zero-window probe once ECT was sent (the Rust raises
+  `ecn.cwr_owed` with ECN on, RFC 3168 §6.1.2);
+* `.negativeAdvice`: R1 reached (`rtoR1Hit`, RFC 9293 §3.8.3 (b));
+* `.report .excessiveRetransmission`: R1 reached the first time in the stall
+  (`r1_advised = false`) with reports on (RFC 9293 §3.8.3 (e)).
+
+This module proves the conditions `rto_backoff_burst_rfc` takes, from the row:
+* `rto_te_cond`: the expiry (`TimerAuxCond .timerExpired`): R2 is not reached unless the
+  probe was answered, the user timeout is not due, and every unanswered reaction to ECE
+  is one RTO old;
+* `timeout_step_ok`, `rto_cong_cond`: the congestion response (RFC 5681 §3.1 eq. 4,
+  RFC 9438 §4.6);
+* `rto_r1_cond`: the R1 report;
+* `ne_timeWait_of_outstanding`: a TIME-WAIT row has nothing outstanding.
+
+Two facts the invariant does not hold yet are named here and carried as premises:
+`SynZwpAgree` (the stall a SYN timeout reads when the peer's SYN offered a zero window)
+and `SynNoProbeAnswered`.
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv
+open TcpLayerTopTimersRtoRfc (rtoBackoffEntries thresholds_of_row reached_of_row)
+open TcpLayerTopTimersAuxRfc (TimerAuxEntry TimerAuxCond)
+open TcpLayerTopTimersTickRtoShape (RtoR2Hit)
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+
+namespace TcpLayerTopTimersTickRtoCond
+
+section
+variable {B E : Type}
+
+/-- `retransmit_timeout`'s `syn`: the SYN is the oldest unacknowledged octet. -/
+def rtoSyn (r : conn.Conn B E) : Bool := decide (r.send.una = r.send.iss)
+
+/-- `retransmit_timeout`'s `zwp`: a zero-window probe is outstanding. -/
+def rtoZwp (r : conn.Conn B E) : Bool := !rtoSyn r && (r.send.window == 0#u64)
+
+/-- The start of the stall `retransmit_timeout` measures. -/
+def rtoSince (r : conn.Conn B E) : U64 :=
+  if rtoZwp r then r.retrans.probe_since else r.retrans.una_since
+
+/-- `retransmit_timeout`'s `zwp_answered`. -/
+def rtoZwpAnswered (r : conn.Conn B E) : Bool :=
+  decide (r.send.una ≠ r.send.iss) && decide (r.send.window = 0#u64) &&
+    (match r.probe_answered with | .Yes => true | .No => false)
+
+/-- R1 reached in `retransmit_timeout`. -/
+def rtoR1Hit (r : conn.Conn B E) (now : U64) : Bool :=
+  decide ((rtoSince r).val < seq.FAR.val) &&
+    decide (r.retrans.r1_ms.val ≤ now.val - (rtoSince r).val) && !rtoZwpAnswered r
+
+/-- The R1 report is queued: R1 reached the first time in the stall, reports on. -/
+def rtoR1Report (r : conn.Conn B E) (now : U64) : Bool :=
+  rtoR1Hit r now && !r.retrans.r1_advised &&
+    (match r.reports.enabled with | .On => true | .Off => false)
+
+/-- The congestion entry of an RTO backoff: the variables after the timeout `c'`,
+outside a zero-window probe on an established connection. -/
+def rtoCong (inc : Inc Msg) (r : conn.Conn B E) (c' : congestion.Congestion) :
+    Option CongestionVars :=
+  if (!rtoZwp r && established inc.agreed inc.proto) = true
+  then some ⟨c'.cwnd.val, c'.ssthresh.val, c'.mss.val⟩ else none
+
+/-- The entries an RTO backoff of the row `r` (before the timeout) logs at `now` for
+the connection log `inc`, with `c'` the congestion state after the timeout. -/
+def rtoEntries (inc : Inc Msg) (r : conn.Conn B E) (c' : congestion.Congestion) (now : U64) :
+    List (Entry Msg) :=
+  rtoBackoffEntries now.val (rtoCong inc r c') (!rtoZwp r && ectEver inc.proto)
+    (rtoR1Hit r now) (rtoR1Report r now)
+
+theorem rtoZwpAnswered_iff (r : conn.Conn B E) :
+    rtoZwpAnswered r = true ↔
+      (r.send.una ≠ r.send.iss ∧ r.send.window = 0#u64 ∧ r.probe_answered = conn.Answered.Yes) := by
+  unfold rtoZwpAnswered
+  cases r.probe_answered <;> simp
+
+theorem rtoR1Hit_iff (r : conn.Conn B E) (now : U64) :
+    rtoR1Hit r now = true ↔
+      ((rtoSince r).val < seq.FAR.val ∧ r.retrans.r1_ms.val ≤ now.val - (rtoSince r).val ∧
+        ¬ (r.send.una ≠ r.send.iss ∧ r.send.window = 0#u64 ∧
+          r.probe_answered = conn.Answered.Yes)) := by
+  unfold rtoR1Hit
+  rw [← rtoZwpAnswered_iff]
+  simp
+
+end
+
+/-- The stall a SYN timeout reads when the peer's SYN offered a zero window: the probe
+stall of SND.UNA in the protocol log starts where the row's stall of SND.UNA starts.
+Not in `RowMatchesInc` yet; the premise `hsyn_zwp_agree` of
+`TcpLayerTopTimersRtoRfc.r2_timeout_close_rfc`. -/
+def SynZwpAgree {Bf Rn : Type} (r : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
+  r.send.una = r.send.iss →
+    peerAckWindow inc.agreed inc.proto = some (UInt32.ofNat r.send.una.val, 0) →
+    (probeTransmissions inc.agreed (entries inc.log) (UInt32.ofNat r.send.una.val)).2 =
+      some r.retrans.una_since.val
+
+/-- While the SYN is unacknowledged no zero-window probe has been answered. Not in
+`RowMatchesInc` yet; the premise `hsyn_no_pa` of
+`TcpLayerTopTimersRtoRfc.r2_timeout_close_rfc`. -/
+def SynNoProbeAnswered {Bf Rn : Type} (r : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
+  r.send.una = r.send.iss → probesAnswered inc.agreed inc.proto = false
+
+section
+variable {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {inc : Inc Msg}
+
+/-- The SYN is acknowledged in the protocol log exactly when SND.UNA moved past ISS. -/
+theorem synAcked_false_iff (hrm : RowMatchesInc lwB lwE l nm r inc) (hft : HasFourTuple r.state)
+    (hiss : r.send.iss.val ≤ r.send.una.val) (hlt : r.send.una.val < r.send.max.val) :
+    (sndState inc.agreed inc.proto).synAcked = false ↔ r.send.una = r.send.iss := by
+  have h := (hrm.snd_sync hft (by omega)).2.2.2.1
+  rw [h]
+  constructor
+  · intro hd
+    have : ¬ r.send.iss.val < r.send.una.val := by simpa using hd
+    exact UScalar.eq_of_val_eq (by omega)
+  · intro he
+    rw [he]
+    simp
+
+/-- A TIME-WAIT row has nothing outstanding: its FIN is acknowledged
+(`RowMatchesInc.state_sync`), so with no text left (`hbuf0`) SND.MAX is SND.UNA. -/
+theorem ne_timeWait_of_outstanding (hrm : RowMatchesInc lwB lwE l nm r inc)
+    (hft : HasFourTuple r.state)
+    (hiss : r.send.iss.val ≤ r.send.una.val) (hlt : r.send.una.val < r.send.max.val)
+    (hbuf0 : r.state = .TimeWait → r.send.buffer.len = 0#usize)
+    (hsynst : r.send.una = r.send.iss →
+      r.state = .SynSent ∨ r.state = .SynReceived ∨ r.state = .FinWait1)
+    (hmaxbuf : r.send.max.val ≤ textStart r + r.send.buffer.len.val +
+      (match r.send.fin with | .Sent at' => if r.send.una.val ≤ at'.val then 1 else 0 | _ => 0))
+    (hfinwf : ∀ at' : U64, r.send.fin = conn.Fin.Sent at' →
+      (r.send.una.val ≤ at'.val → at'.val = textStart r + r.send.buffer.len.val) ∧
+      (at'.val < r.send.una.val → r.send.buffer.len.val = 0)) :
+    r.state ≠ .TimeWait := by
+  intro htw
+  have hlen : r.send.buffer.len.val = 0 := by rw [hbuf0 htw]; rfl
+  have hne : r.send.una ≠ r.send.iss := by
+    intro he
+    rcases hsynst he with h | h | h <;> rw [htw] at h <;> cases h
+  have hlt_iss : r.send.iss.val < r.send.una.val := by
+    have : r.send.una.val ≠ r.send.iss.val := fun h => hne (UScalar.eq_of_val_eq h)
+    omega
+  have hts : textStart r = r.send.una.val := by unfold textStart; omega
+  rw [hts, hlen] at hmaxbuf
+  have hfa : ourFinAcked inc.agreed inc.proto = true := by
+    have := (hrm.state_sync hft).2.2.2; rw [htw] at this; exact this
+  cases hf : r.send.fin with
+  | None => rw [hf] at hmaxbuf; simp at hmaxbuf; omega
+  | Queued => rw [hf] at hmaxbuf; simp at hmaxbuf; omega
+  | Sent at' =>
+    rw [hf] at hmaxbuf
+    obtain ⟨hw1, _⟩ := hfinwf at' hf
+    by_cases hle : r.send.una.val ≤ at'.val
+    · have hat : at'.val = r.send.una.val := by have := hw1 hle; omega
+      have hfs := (hrm.fin_sent_iff hft).1 at' hf
+      have hsu := (hrm.snd_sync hft (by omega)).2.1
+      unfold ourFinAcked at hfa
+      rw [hfs, hsu, hat] at hfa
+      simp [TcpProtoSpec.Handshake.lt32_iff] at hfa
+    · simp only [hle, ↓reduceIte] at hmaxbuf
+      omega
+
+/-- **The RFC conditions of the expiry** (`TimerAuxCond .timerExpired`) of an RTO
+backoff. R2: when the stall of SND.UNA reached R2 the zero-window probe was answered
+(`¬ RtoR2Hit`, `RowMatchesInc.alive_sync`); ECE: `RowMatchesInc.ecn_sync` puts every
+unanswered reaction one RTO before the timer, which is reached. -/
+theorem rto_te_cond {net : Network} {now : U64}
+    (hrm : RowMatchesInc lwB lwE l nm r inc) (hft : HasFourTuple r.state)
+    (hntw : r.state ≠ .TimeWait)
+    (hiss : r.send.iss.val ≤ r.send.una.val) (hlt : r.send.una.val < r.send.max.val)
+    (hdiff : r.send.max.val - r.send.una.val ≤ 1073741826)
+    (huna_le : r.retrans.una_since.val ≤ now.val)
+    (hprobe_le : r.retrans.probe_since = seq.FAR ∨ r.retrans.probe_since.val ≤ now.val)
+    (hr1 : r.retrans.r1_ms = 3000#u64) (hr2s : r.retrans.r2_syn_ms = 180000#u64)
+    (hr2_gt : r.retrans.r2_ms = seq.FAR ∨ 3000 < r.retrans.r2_ms.val)
+    (hret : r.timers.retransmit.val ≤ now.val)
+    (hut : userTimeoutExpiredAt inc.agreed (entries inc.log) now.val = false)
+    (hzwp_agree : SynZwpAgree r inc)
+    (hnr2 : ¬ RtoR2Hit r now) :
+    TimerAuxCond net tcpEndpointConfig inc.agreed (entries inc.log) now.val .timerExpired := by
+  have hsa := synAcked_false_iff hrm hft hiss hlt
+  refine ⟨hut, ?_, ?_⟩
+  · intro y hy r2 hth hreach
+    have heo := TcpLayerTopTimersTickRow.earliestOutstanding_of_row hrm hft hiss (by omega) hdiff
+    simp only [hlt, ↓reduceIte] at heo
+    have hproj : proj (entries inc.log) = inc.proto := rfl
+    rw [hproj, heo] at hy
+    obtain rfl := Option.some.inj hy
+    have hth' := thresholds_of_row hrm hft hiss hlt hr1 hr2s hr2_gt hsa
+    dsimp only at hth'
+    rw [hth'] at hth
+    set R : U64 := if decide (r.send.una = r.send.iss) = true then r.retrans.r2_syn_ms
+      else r.retrans.r2_ms with hR
+    by_cases hRf : R = seq.FAR
+    · simp only [hRf, ↓reduceIte] at hth
+      cases hth
+    simp only [hRf, ↓reduceIte, Option.some.injEq] at hth
+    subst hth
+    have hRpos : 0 < R.val := by
+      by_cases hs : r.send.una = r.send.iss
+      · simp [hR, hs, hr2s]
+      · have hne : r.retrans.r2_ms ≠ seq.FAR := by simpa [hR, hs] using hRf
+        simp only [hR, hs, decide_false, Bool.false_eq_true, ↓reduceIte]
+        rcases hr2_gt with h | h
+        · exact absurd h hne
+        · omega
+    have hRlt : R.val < seq.FAR.val := by
+      have hb := R.hBounds
+      have hne : R.val ≠ seq.FAR.val := fun h => hRf (UScalar.eq_of_val_eq h)
+      rw [TcpLayerTopTimersTickRow.seq_FAR_nat] at hne ⊢
+      dsimp only [UScalar.max, UScalarTy.numBits] at hb
+      omega
+    have hrc := reached_of_row now R.val hRpos hrm hft hntw hiss hlt huna_le hprobe_le hsa
+      hzwp_agree
+    dsimp only at hrc
+    rw [hrc] at hreach
+    have hgo := of_decide_eq_true hreach
+    by_contra hpa
+    apply hnr2
+    unfold RtoR2Hit
+    dsimp only
+    refine ⟨hgo.1, hRlt, hgo.2, fun hz => hpa ?_⟩
+    exact (hrm.alive_sync hft).2.2.mp ⟨hz.2.1, hz.2.2⟩
+  · intro i x m' _ hget hact hece hmay hred c hc hcwnd hno
+    obtain ⟨_, _, _, _, _, _, _, _, e9⟩ := hrm.ecn_sync hft
+    have h := (e9 hntw i x m' hget hact hece hmay hred c hc hcwnd
+      (fun j h1 h2 e' he => by
+        have hx := hno j h1 h2 e' he
+        cases e' <;> exact hx)).2
+    have hr : ((r.timers.retransmit.val : Nat) : Rat) ≤ ((now.val : Nat) : Rat) := by
+      exact_mod_cast hret
+    exact le_trans h hr
+
+/-- **The R1 report's condition**: R1 reached at SND.UNA with no probe answered. -/
+theorem rto_r1_cond {now : U64}
+    (hrm : RowMatchesInc lwB lwE l nm r inc) (hft : HasFourTuple r.state)
+    (hntw : r.state ≠ .TimeWait)
+    (hiss : r.send.iss.val ≤ r.send.una.val) (hlt : r.send.una.val < r.send.max.val)
+    (hdiff : r.send.max.val - r.send.una.val ≤ 1073741826)
+    (huna_le : r.retrans.una_since.val ≤ now.val)
+    (hprobe_le : r.retrans.probe_since = seq.FAR ∨ r.retrans.probe_since.val ≤ now.val)
+    (hr1 : r.retrans.r1_ms = 3000#u64) (hr2s : r.retrans.r2_syn_ms = 180000#u64)
+    (hr2_gt : r.retrans.r2_ms = seq.FAR ∨ 3000 < r.retrans.r2_ms.val)
+    (hzwp_agree : SynZwpAgree r inc) (hsyn_no_pa : SynNoProbeAnswered r inc)
+    (hhit : rtoR1Hit r now = true) :
+    ∃ y, outstanding (sndState inc.agreed (proj (entries inc.log))) y = true ∧
+      reached inc.agreed (entries inc.log) y now.val
+        (thresholds tcpEndpointConfig inc.agreed (entries inc.log) y).1 = true ∧
+      probesAnswered inc.agreed (proj (entries inc.log)) = false := by
+  have hsa := synAcked_false_iff hrm hft hiss hlt
+  obtain ⟨hs1, hs2, hs3⟩ := (rtoR1Hit_iff r now).mp hhit
+  have heo := TcpLayerTopTimersTickRow.earliestOutstanding_of_row hrm hft hiss (by omega) hdiff
+  simp only [hlt, ↓reduceIte] at heo
+  refine ⟨UInt32.ofNat r.send.una.val,
+    TcpLayerTopTimersUserTimeout.outstanding_of_earliestOutstanding heo, ?_, ?_⟩
+  · have hth' := thresholds_of_row hrm hft hiss hlt hr1 hr2s hr2_gt hsa
+    dsimp only at hth'
+    rw [hth']
+    dsimp only
+    have hrc := reached_of_row now r.retrans.r1_ms.val (by rw [hr1]; simp) hrm hft hntw hiss
+      hlt huna_le hprobe_le hsa hzwp_agree
+    dsimp only at hrc
+    rw [hrc]
+    exact decide_eq_true ⟨hs1, hs2⟩
+  · change probesAnswered inc.agreed inc.proto = false
+    by_cases hs : r.send.una = r.send.iss
+    · exact hsyn_no_pa hs
+    · cases hpa : probesAnswered inc.agreed inc.proto with
+      | false => rfl
+      | true =>
+        obtain ⟨hw, hp⟩ := (hrm.alive_sync hft).2.2.mpr hpa
+        exact absurd ⟨hs, hw, hp⟩ hs3
+
+end
+
+/-- **A timeout's congestion step** (RFC 5681 §3.1): after a `.timerExpired` with
+something outstanding, cwnd at most one SMSS, and ssthresh held when the octet was
+already resent by the timer, else at most the loss threshold. -/
+theorem timeout_step_ok {M : Type} (a : Agreed) (tr : List (Entry M)) (t : Nat)
+    (pc c : CongestionVars)
+    (heo : earliestOutstanding a (proj tr) ≠ none)
+    (hcw : c.cwnd ≤ c.smss)
+    (hss : if resentByTimer a tr then c.ssthresh = pc.ssthresh
+      else c.ssthresh ≤ lossThresholdFor (cubicOn tr) (flightSize a (proj tr)) c.smss) :
+    CongestionStepOk a (tr ++ [.timerExpired t]) (some pc) c := by
+  have hlt : lastTrigger (tr ++ [Entry.timerExpired t]) = some (tr.length, Entry.timerExpired t) := by
+    simpa using lastTrigger_of_getLast (List.getLast?_concat (l := tr) (a := Entry.timerExpired t)) rfl
+  have hdrop : (tr ++ [Entry.timerExpired t]).drop (tr.length + 1) = [] :=
+    List.drop_eq_nil_of_le (by simp)
+  have htake : (tr ++ [Entry.timerExpired t]).take tr.length = tr := List.take_left' rfl
+  unfold CongestionStepOk
+  simp only [hlt, hdrop, htake, List.any_nil, Bool.not_false, Bool.false_eq_true, ↓reduceIte, heo,
+    true_and]
+  refine ⟨Or.inr ⟨by decide, heo⟩, ?_⟩
+  exact ⟨hcw, hss⟩
+
+#print axioms rtoR1Hit_iff
+#print axioms synAcked_false_iff
+#print axioms ne_timeWait_of_outstanding
+#print axioms rto_te_cond
+#print axioms rto_r1_cond
+#print axioms timeout_step_ok
+
+end TcpLayerTopTimersTickRtoCond
