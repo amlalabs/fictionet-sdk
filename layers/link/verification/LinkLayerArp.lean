@@ -2639,7 +2639,7 @@ theorem stamp_false (p : _root_.Link.Arp.Packet) (t : Nat) (old : List (_root_.L
 theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (b : _root_.Link.Bytes) (f : _root_.Link.Eth.Frame) (p : Slice U8)
     (hrec : _root_.Link.Eth.Receives b (.ok f))
-    (hrecog : c.station.recog.Recognizes f.dst)
+    (hrecog : c.station.recog.Recognizes f.dst) (htag : f.tag = none)
     (hpay : f.payload = .typed _root_.Link.Eth.etherTypeArp (p.val.map _root_.Link.ofWire))
     (howed_lt : s.owed_len.val < 8) :
     ∃ s' es q',
@@ -2652,7 +2652,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
       (∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨ (_root_.Link.Calls.rfc c).time e = some s.now.val) ∧
       StateInv c s' q' := by
   have hof : _root_.Link.Arp.ofFrame f = some (_root_.Link.Arp.decode (p.val.map _root_.Link.ofWire)) := by
-    simp [_root_.Link.Arp.ofFrame, _root_.Link.Eth.Frame.client, hpay]
+    simp [_root_.Link.Arp.ofFrame, _root_.Link.Eth.Frame.client, hpay, htag]
   unfold fictionet_layer_link.Link.arp
   obtain ⟨decOut, hdec, hdec_rfc⟩ := LinkRfc.arp_decode_rfc p
   rw [hdec, Std.bind_ok]
@@ -3980,7 +3980,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
 theorem arp_frame_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (b : _root_.Link.Bytes) (f : _root_.Link.Eth.Frame) (p : Slice U8)
     (hrec : _root_.Link.Eth.Receives b (.ok f))
-    (hrecog : c.station.recog.Recognizes f.dst)
+    (hrecog : c.station.recog.Recognizes f.dst) (htag : f.tag = none)
     (hpay : f.payload = .typed _root_.Link.Eth.etherTypeArp (p.val.map _root_.Link.ofWire)) :
     (s.owed_len.val = 8 ∧ fictionet_layer_link.Link.arp_frame Mem s p =
       (do
@@ -4015,7 +4015,7 @@ theorem arp_frame_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
     rw [ite_eq_right_of_eq_false _ _ (eq_false hfull)]
     simp only [Std.bind_ok, mem_owed_ref, array_as_ref_eq, hlen8 s]
     rw [ite_eq_right_of_eq_false _ _ (eq_false hfull)]
-    exact ⟨hlt8, arp_spec inv b f p hrec hrecog hpay hlt8⟩
+    exact ⟨hlt8, arp_spec inv b f p hrec hrecog htag hpay hlt8⟩
 
 /-! ## Part 7: IPv4 `resolve4`, `header`, and `wrap` -/
 

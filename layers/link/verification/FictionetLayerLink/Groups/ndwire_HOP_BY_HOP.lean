@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.ndwire_IPV6_HEADER
+public import FictionetLayerLink.Groups.ndwire_options_skip_loop
 public import FictionetLayerLink.Groups.ndwire_NO_NEXT
 public import FictionetLayerLink.Groups.ndwire_ROUTING
 @[expose] public section
@@ -47,13 +48,23 @@ def ndwire.skip
       if i < length
       then ok (ndwire.NO_NEXT, «at»)
       else
-        let i5 ← «at» + 3#usize
-        let i6 ← Slice.index_usize p i5
-        if (next = ndwire.ROUTING) && (i6 != 0#u8)
-        then ok (ndwire.NO_NEXT, «at»)
+        if next = ndwire.ROUTING
+        then
+          let i5 ← «at» + 3#usize
+          let i6 ← Slice.index_usize p i5
+          if i6 != 0#u8
+          then ok (ndwire.NO_NEXT, «at»)
+          else
+            let i7 ← Slice.index_usize p «at»
+            let i8 ← «at» + length
+            ok (i7, i8)
         else
-          let i7 ← Slice.index_usize p «at»
-          let i8 ← «at» + length
-          ok (i7, i8)
+          let i5 ← «at» + 2#usize
+          let i6 ← «at» + length
+          let b ← ndwire.options_skip p i5 i6
+          if b
+          then let i7 ← Slice.index_usize p «at»
+               ok (i7, i6)
+          else ok (ndwire.NO_NEXT, «at»)
 
 end fictionet_layer_link

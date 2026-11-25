@@ -58,6 +58,37 @@ const fn passed(next: u8) -> bool {
     (next == HOP_BY_HOP) | (next == DESTINATION) | (next == ROUTING)
 }
 
+/// Whether every option in the Options area `p[at..end]` of a Hop-by-Hop or
+/// Destination Options header fits in it and is one to skip over (RFC 8200
+/// section 4.2): Pad1 is one octet of zero; any other option is a type, a
+/// length and that many octets of data, and its type's two highest-order
+/// bits are the action for a node that does not recognize it. This link
+/// recognizes Pad1 and `PadN` alone, both with action 00; under any other
+/// action the packet is discarded, and the Parameter Problem the RFC asks
+/// for is IP's to send.
+const fn options_skip(p: &[u8], at: usize, end: usize) -> bool {
+    let mut at = at;
+    while at < end {
+        let kind = p[at];
+        if kind == 0 {
+            at += 1;
+        } else {
+            if kind >> 6 != 0 {
+                return false;
+            }
+            if end - at < 2 {
+                return false;
+            }
+            let length = p[at + 1] as usize;
+            if end - at - 2 < length {
+                return false;
+            }
+            at += 2 + length;
+        }
+    }
+    true
+}
+
 /// One extension header passed on the way to the message (RFC 8200
 /// section 4): the next header's type and where it starts, or `NO_NEXT`
 /// when the packet carries no Neighbor Discovery message this link takes.
@@ -72,7 +103,11 @@ const fn skip(p: &[u8], end: usize, next: u8, at: usize) -> (u8, usize) {
     if end - at < length {
         return (NO_NEXT, at);
     }
-    if (next == ROUTING) & (p[at + 3] != 0) {
+    if next == ROUTING {
+        if p[at + 3] != 0 {
+            return (NO_NEXT, at);
+        }
+    } else if !options_skip(p, at + 2, at + length) {
         return (NO_NEXT, at);
     }
     (p[at], at + length)

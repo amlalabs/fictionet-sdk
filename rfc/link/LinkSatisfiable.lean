@@ -192,9 +192,8 @@ theorem sends_arp_request :
   obtain ⟨pad, -, dec⟩ := Eth.decode_of_encodes (encodes_frame arpRequestFrame_sendable).1
   refine ⟨Eth.received arpRequestFrame pad, dec, ?_⟩
   have wf : Arp.WellFormed Examples.arpRequest := by unfold Arp.WellFormed; decide
-  show (match (Eth.received arpRequestFrame pad).client with
-    | some (et, d) => if et = Eth.etherTypeArp then some (Arp.decode d) else none
-    | none => none) = _
+  have untagged : (Eth.received arpRequestFrame pad).tag = none := rfl
+  simp only [Arp.ofFrame, untagged, ↓reduceIte]
   rw [Eth.Frame.client_typed (data := Arp.bytes Examples.arpRequest ++ pad) rfl]
   simp only [ite_true, Arp.decode_bytes _ wf]
 

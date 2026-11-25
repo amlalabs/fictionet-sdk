@@ -1502,7 +1502,7 @@ theorem encodes_in_eth_of_encodes {s : Sender} {cause : Cause} {body : Body}
       rw [h6, hext, hsec]
       exact .upper true
     · simp [hext, hsec]
-  exact ⟨r, _root_.Link.Model.frame r, rfl, henc, rfl, ⟨⟨pkt, rfl⟩, hmcast⟩, heth,
+  exact ⟨r, _root_.Link.Model.frame r, rfl, henc, rfl, ⟨⟨pkt, rfl⟩, rfl, hmcast⟩, heth,
     pkt, rfl, hmatch, Or.inl hsec⟩
 
 theorem solicitedNode_not_unspecified (a : Ip6) : isUnspecified (solicitedNode a) = false := by

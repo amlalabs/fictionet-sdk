@@ -27,6 +27,7 @@ package layerLink where
 
 -- Full Link layer refinement against rfc/link (Link.Calls.rfc).
 @[default_target] lean_lib LinkLayerState
+@[default_target] lean_lib LinkLayerOptions
 @[default_target] lean_lib LinkLayerReceive
 @[default_target] lean_lib LinkLayerArp
 @[default_target] lean_lib LinkLayerNdWire

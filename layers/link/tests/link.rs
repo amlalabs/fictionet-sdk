@@ -357,24 +357,28 @@ fn tagged(to: [u8; 6], from: [u8; 6], vid: u16, kind: u16, payload: &[u8]) -> Ve
 }
 
 #[test]
-fn a_tagged_frame_goes_up_by_its_own_type() {
+fn a_tagged_frame_goes_nowhere() {
     let mut l = link();
-    let ours = tagged(OURS, PEER, 5, 0x0800, &[0x45; 30]);
-    match l.arrive(1, Wire { bytes: &ours }) {
-        Arrival::Up(ToIp::Packet(IpInput::Ipv4 { bytes, .. })) => {
-            assert_eq!(bytes, &ours[HEADER + 4..])
-        }
-        _ => panic!("IEEE 802.1Q: the tagged frame's own type is IPv4"),
+    for vid in [0, 5, 0x0fff] {
+        let ours = tagged(OURS, PEER, vid, 0x0800, &[0x45; 30]);
+        assert!(
+            matches!(l.arrive(1, Wire { bytes: &ours }), Arrival::Done),
+            "RFC 894: an IP frame's type field is 0800, a tagged frame's is 8100"
+        );
+        let v6 = tagged(OURS, PEER, vid, 0x86dd, &[0x60; 40]);
+        assert!(
+            matches!(l.arrive(1, Wire { bytes: &v6 }), Arrival::Done),
+            "RFC 2464 section 3: an IPv6 frame's type code is 86DD"
+        );
+        let req = tagged(BROADCAST, PEER, vid, 0x0806, &arp(1, PEER, YOU, [0; 6], ME));
+        assert!(matches!(l.arrive(2, Wire { bytes: &req }), Arrival::Done));
+        assert_eq!(
+            l.lookup(YOU, 2),
+            None,
+            "RFC 826: an ARP frame's type is 0806, so a tagged one is not read"
+        );
+        assert!(drain(&mut l, 2).is_empty(), "and not answered");
     }
-    let reserved = tagged(OURS, PEER, 0x0fff, 0x0800, &[0x45; 30]);
-    assert!(
-        matches!(l.arrive(1, Wire { bytes: &reserved }), Arrival::Done),
-        "IEEE 802.1Q table 9-2: VID 0xFFF is never used"
-    );
-    let req = tagged(BROADCAST, PEER, 5, 0x0806, &arp(1, PEER, YOU, [0; 6], ME));
-    l.arrive(2, Wire { bytes: &req });
-    assert_eq!(l.lookup(YOU, 2), Some(PEER), "a tagged ARP request is read");
-    assert_eq!(drain(&mut l, 2).len(), 1);
 }
 
 #[test]
