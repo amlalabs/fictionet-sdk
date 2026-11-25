@@ -1309,4 +1309,214 @@ theorem goStep_slice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 end SliceOut
 
+/-! ## The ACK deadlines of the slice's record -/
+
+section SliceAcks
+
+/-- The ACK deadlines of a record's log after one arrival `x` at the call's
+clock `t`, in `ProcOut.acks`'s strict form: the log before meets
+`AckDeadlinesOkCalls` (`hack0`) and every owed ACK of it whose deadline has
+passed at `t` was sent before its deadline (`hfresh`); the new arrival's own
+deadline is still ahead (`x.t = t`). -/
+theorem ackDeadlines_snoc_rx_at_t
+    {l es : List (CallsEv Msg)} {nm : Nat} {a : Agreed} {p : List Event} {x : Rx} {t : Nat}
+    (hack0 : AckDeadlinesOkCalls l nm a p)
+    (hfresh : ∀ idx r, p[idx]? = some (.received r) → needsAck a (p.take idx) r = true →
+      r.t + ackDelayMs ≤ t →
+      ∃ k tx, idx < k ∧ k < p.length ∧ p[k]? = some (.sent tx) ∧
+        tx.t < r.t + ackDelayMs ∧ acksRx a (p.take idx) r tx = true)
+    (hxt : x.t = t) :
+    AckDeadlinesOkCalls (l ++ es) nm a (p ++ [Event.received x]) ∧
+    ∀ idx r, (p ++ [Event.received x])[idx]? = some (.received r) →
+      needsAck a ((p ++ [Event.received x]).take idx) r = true → r.t + ackDelayMs ≤ t →
+      ∃ k tx, idx < k ∧ k < (p ++ [Event.received x]).length ∧
+        (p ++ [Event.received x])[k]? = some (.sent tx) ∧
+        tx.t < r.t + ackDelayMs ∧ acksRx a ((p ++ [Event.received x]).take idx) r tx = true := by
+  have htake_lt : ∀ i, i < p.length → (p ++ [Event.received x]).take i = p.take i := fun i hi => by
+    rw [List.take_append_of_le_length (Nat.le_of_lt hi)]
+  have hlast : ∀ i r, (p ++ [Event.received x])[i]? = some (.received r) → p.length ≤ i → r = x := by
+    intro i r hi hle
+    rw [List.getElem?_append_right hle] at hi
+    rcases hk : i - p.length with _ | k
+    · rw [hk] at hi; simp at hi; exact hi.symm
+    · rw [hk] at hi; simp at hi
+  refine ⟨?_, ?_⟩
+  · intro i j r hij hri hna ⟨ej, hej, hge⟩
+    have hjlen : j < p.length + 1 := by
+      have := (List.getElem?_eq_some_iff.mp hej).1; simp at this; omega
+    have hi_lt : i < p.length := by omega
+    rw [List.getElem?_append_left hi_lt] at hri
+    rw [htake_lt i hi_lt] at hna ⊢
+    by_cases hj_lt : j < p.length
+    · rw [List.getElem?_append_left hj_lt] at hej
+      rcases hack0 i j r hij hri hna ⟨ej, hej, hge⟩ with ⟨k, tx, hik, hkj, hkp, hkt, hacks⟩ | hdef
+      · exact Or.inl ⟨k, tx, hik, hkj, by rw [List.getElem?_append_left (by omega)]; exact hkp,
+          hkt, hacks⟩
+      · exact Or.inr (TcpLayerTopRecoverable.ackDeferredBelow_append_right hdef)
+    · have hj_eq : j = p.length := by omega
+      subst hj_eq
+      rw [List.getElem?_append_right (Nat.le_refl _)] at hej
+      simp at hej
+      subst hej
+      have hge' : r.t + ackDelayMs ≤ t := by rw [← hxt]; exact hge
+      obtain ⟨k, tx, hik, hk_lt, hkp, hkt, hacks⟩ := hfresh i r hri hna hge'
+      exact Or.inl ⟨k, tx, hik, hk_lt, by rw [List.getElem?_append_left hk_lt]; exact hkp,
+        hkt, hacks⟩
+  · intro idx r hri hna hle
+    by_cases hi_lt : idx < p.length
+    · rw [List.getElem?_append_left hi_lt] at hri
+      rw [htake_lt idx hi_lt] at hna ⊢
+      obtain ⟨k, tx, hik, hk_lt, hkp, hkt, hacks⟩ := hfresh idx r hri hna hle
+      exact ⟨k, tx, hik, by simp; omega, by rw [List.getElem?_append_left hk_lt]; exact hkp,
+        hkt, hacks⟩
+    · have hrx := hlast idx r hri (by omega)
+      subst hrx
+      have : ackDelayMs > 0 := by decide
+      omega
+
+/-- `ProcOut.acks` for the slice's arrival with no reaction, from
+`Recoverable` before the step (which gives `AckDeadlinesOkCalls` of the
+record's log) and the strict historic timing premise `hfresh` of the record's
+log before the arrival: every owed ACK whose deadline has passed at the
+call's clock was sent before its deadline. The new arrival is at the call's
+clock, so its own deadline is still ahead. -/
+theorem go_slice_acks {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {h : List LayerEv} {now : U64} {at_ : Usize} {c : conn.Conn Bf Rn}
+    {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore}
+    (hrel : TcpTopRel mem laws config key s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
+    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (hxt : x.t = (tcpHostForm config.receive_bytes key).clock l now)
+    (hfresh : (tcpHostForm config.receive_bytes key).Recoverable l
+        ((tcpHostForm config.receive_bytes key).clock l now) →
+      ∀ idx r, inc.proto[idx]? = some (.received r) →
+        needsAck inc.agreed (inc.proto.take idx) r = true →
+        r.t + ackDelayMs ≤ (tcpHostForm config.receive_bytes key).clock l now →
+        ∃ k tx, idx < k ∧ k < inc.proto.length ∧ inc.proto[k]? = some (.sent tx) ∧
+          tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true) :
+    let t := (tcpHostForm config.receive_bytes key).clock l now
+    let inc' := TcpLayerTopDataGeneralGoLog.procInc inc [Entry.received x m]
+    let l' := l ++ [TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ c) inc.pair x m]
+    (tcpHostForm config.receive_bytes key).Recoverable l t →
+      AckDeadlinesOkCalls l' (slotRecordId at_ c) inc'.agreed inc'.proto ∧
+      ∀ idx r, inc'.proto[idx]? = some (.received r) →
+        needsAck inc'.agreed (inc'.proto.take idx) r = true → r.t + ackDelayMs ≤ t →
+        ∃ k tx, idx < k ∧ k < inc'.proto.length ∧ inc'.proto[k]? = some (.sent tx) ∧
+          tx.t < r.t + ackDelayMs ∧ acksRx inc'.agreed (inc'.proto.take idx) r tx = true := by
+  intro t inc' l' hrec
+  have ht : s.clock.val ≤ t := by
+    rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
+  obtain ⟨hdl, -, -⟩ := TcpLayerTopRecoverable.ackDeadlines_and_live_of_rel_recoverable
+    hrel.clock_inv hR hRows ht hrec
+  have hp : inc'.proto = inc.proto ++ [Event.received x] := by
+    rw [show inc' = TcpLayerTopDataGeneralGoLog.procInc inc (Entry.received x m :: []) from rfl,
+      TcpLayerTopDataGeneralGoTextRecv.procInc_proto]
+    simp [proj]
+  have hmem : inc ∈ cs (slotRecordId at_ c) := by
+    rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _)
+  have hres := ackDeadlines_snoc_rx_at_t (es := [TcpLayerTopDataGeneralProcEvs.procEv
+      (slotRecordId at_ c) inc.pair x m]) (hdl _ hmatch0.in_names inc hmem) (hfresh hrec) hxt
+  show AckDeadlinesOkCalls l' (slotRecordId at_ c) inc.agreed inc'.proto ∧ _
+  rw [hp]
+  exact hres
+
+end SliceAcks
+
+section SliceFresh
+
+open TcpLayerTopDataProcText TcpLayerTopDataGeneralGoTextSpec TcpLayerTopDataGeneralGoTextRecv
+open TcpLayerTopDataGeneralGoLog (procInc)
+open TcpLayerSackInv (boardOf)
+open TcpLayerTopDataRunsMem (boardSeqs)
+open TcpLayerTopDataGeneralProcEvs TcpLayerTopDataGeneralProcRow
+open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
+
+/-- `goStep_slice` with the ACK deadlines discharged by `go_slice_acks`
+from the strict historic timing premise `hfresh` of the record's log before
+the arrival: the slice's run meets `ProcOut` given the row's `ProcRowOk`. -/
+theorem goStep_slice_fresh {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
+    {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
+    {net : Network} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    -- `GoStep`'s hypotheses this slice reads
+    (hrel : TcpTopRel mem laws config key s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hslot : SlotSome mem s at_ c)
+    (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
+    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
+    (hnow : c.now.val = (tcpHostForm config.receive_bytes key).clock l now)
+    (hrecv : Received net bts (.accept arv.segment))
+    (hseg : SegRel sg arv.segment)
+    (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
+    (hce : ce = true → arv.ce = true)
+    (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
+    (hack : arv.segment.header.flags.ack = true)
+    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
+        ok (arrive.Reply.None, c'))
+    -- the slice
+    (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
+    (hurg : arv.segment.header.flags.urg = false)
+    (hak : arv.segment.header.ack = UInt32.ofNat c.send.una.val)
+    -- what `Tcp.take` furnishes and `GoStep` does not carry
+    (hce_back : arv.ce = true → c.agreed.ecn = .On → ce = true)
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
+    (hdata : ∀ i, i < sg.text.val →
+      arv.segment.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
+    (hcap : ((runsLaw laws).view c.recv.early.rows).length < Usize.max)
+    (hnet : network inc.pair = some net)
+    (m : RecvMore) (hlocal : m.localAddress = net.localAddress)
+    (hret : arv.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
+    (samp : Option UInt32)
+    (hsamp : ∀ q sample, samp = some sample →
+      tsOkNow inc.agreed inc.proto = true ∧
+      acksNew inc.agreed inc.proto (openRx c c.now.val bts arv .process (ce && ecnOn c) q samp) = true ∧
+      ∃ v ∈ arv.segment.tsValues, rxTsVal c arv.segment = some v.1 ∧
+        sample = (tcpLocalConfigOf config.receive_bytes key).tsValue net arv.segment.header.dstPort
+          arv.segment.header.srcPort c.now.val - v.2)
+    (hports : ∀ q, ConnectionPortsOk
+      (inc.proto ++ [.received (openRx c c.now.val bts arv .process (ce && ecnOn c) q samp)]))
+    (hfits : arv.segment.header.dstPort = inc.pair.localSocket.port ∧
+      arv.segment.header.srcPort = inc.pair.remoteSocket.port ∧
+      m.localAddress = inc.pair.localSocket.address)
+    (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair arv (.tcb inc.pair))
+    (hfresh : (tcpHostForm config.receive_bytes key).Recoverable l
+        ((tcpHostForm config.receive_bytes key).clock l now) →
+      ∀ idx r, inc.proto[idx]? = some (.received r) →
+        needsAck inc.agreed (inc.proto.take idx) r = true →
+        r.t + ackDelayMs ≤ (tcpHostForm config.receive_bytes key).clock l now →
+        ∃ k tx, idx < k ∧ k < inc.proto.length ∧ inc.proto[k]? = some (.sent tx) ∧
+          tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true) :
+    ∃ c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧ StageKeep c c5 ∧
+      let x := openRx c c.now.val bts arv .process (ce && ecnOn c)
+          (boardSeqs (boardOf ((runsLaw laws).view c6.recv.early.rows) c6.recv.early.len)) samp;
+      let inc' := procInc inc [Entry.received x m];
+      let t := (tcpHostForm config.receive_bytes key).clock l now;
+      let l' := l ++ [procEv (slotRecordId at_ c) inc.pair x m];
+      RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x ∧
+      (ProcRowOk mem laws config key s' l' at_ c' inc' →
+      ProcOut mem laws config key s' cs l t at_ c c' init inc x m [] inc' none) := by
+  obtain ⟨c5, c6, h6, hk, hx⟩ := goStep_slice hrel hR hRows hslot hcs_nm hmatch0 env hnow hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hurg hak hce_back hbytes hdata hcap hnet m hlocal hret samp hsamp hports hfits hdispatch
+  refine ⟨c5, c6, h6, hk, ?_⟩
+  intro x inc' t l'
+  exact ⟨hx.1, fun hok => hx.2 (go_slice_acks hrel hR hRows hcs_nm hmatch0 hnow hfresh) hok⟩
+
+end SliceFresh
+
 end TcpLayerTopDataGeneralGo
