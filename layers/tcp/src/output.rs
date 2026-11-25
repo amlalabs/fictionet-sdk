@@ -1088,7 +1088,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 self.offered(built.window);
             }
         }
-        if (plan.text > 0) | (occupies & (self.timers.retransmit == FAR)) {
+        if (plan.text > 0)
+            | (occupies & ((self.timers.retransmit == FAR) | (prev_max == self.send.una)))
+        {
             let rto = self.rto_ms();
             if plan.text > 0 {
                 if (self.cold_mask & COLD_TX) != 0 {
@@ -1103,11 +1105,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                     timer_changed = true;
                 }
             }
-            if occupies & (self.timers.retransmit == FAR) {
+            if occupies & ((self.timers.retransmit == FAR) | (prev_max == self.send.una)) {
                 self.retrans.una_since = now;
                 self.retrans.r1_advised = false;
-                self.timers.retransmit = now.saturating_add(rto);
-                timer_changed = true;
+                let at = now.saturating_add(rto);
+                if (self.timers.retransmit == FAR) | (at > self.timers.retransmit) {
+                    self.timers.retransmit = at;
+                    timer_changed = true;
+                }
             }
         }
         if (syn_fin != 0) && (plan.text == 0) && ((self.cold_mask & COLD_TX) != 0) {

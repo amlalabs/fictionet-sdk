@@ -2,7 +2,13 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.Endpoint
+public import FictionetEngineDns.Groups.Address
+public import FictionetEngineDns.Groups.names_Name
 public import FictionetEngineDns.Groups.Config
+public import FictionetEngineDns.Groups.Sent
+public import FictionetEngineDns.Groups.Attempt
+public import FictionetEngineDns.Groups.lookup_sends
+public import FictionetEngineDns.Groups.lookup_server_count
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -52,5 +58,109 @@ def tick.Config.source_for
   Result Std.Usize
   := do
   tick.Config.source_for_loop self remote 0#usize
+
+/-- [fictionet_engine_dns::tick::has_route]: loop 0:
+    Source: 'engines/dns/src/tick.rs' -/
+@[rust_loop]
+def tick.has_route_loop
+  {S : Std.Usize} {A : Std.Usize} {P : Std.Usize} {X : Std.Usize}
+  (l : Lookup S) (n : names.Name) (a : Array Attempt A) (i : Std.Usize)
+  (i1 : Std.U64) (a1 : Array Std.U8 S) (i2 : Std.Usize) (a2 : Array Sent A)
+  (i3 : Std.Usize) (a3 : Array Std.U32 S) (a4 : Array Std.U32 S) (i4 : Std.U64)
+  (i5 : Std.U32) (b : Bool) (b1 : Bool) (i6 : Std.U16) (b2 : Bool)
+  (o : Option Std.U8) (i7 : Std.U32) (i8 : Std.U64) (i9 : Std.U32)
+  (i10 : Std.U16) (i11 : Std.U32) (i12 : Std.U32) (retry : Std.U32)
+  (i13 : Std.U64) (i14 : Std.U64) (a5 : Array Endpoint P) (i15 : Std.Usize)
+  (a6 : Array Std.U16 X) (i16 : Std.Usize) (a7 : Array Address P)
+  (i17 : Std.Usize) (all_in : Bool) (retry1 : Std.U32) (count : Std.Usize)
+  (server : Std.Usize) :
+  Result Bool
+  := do
+  if server < count
+  then
+    if server < S
+    then
+      let b3 ←
+        lookup.is_next
+          {
+            request := l,
+            current := n,
+            attempts := a,
+            attempt_count := i,
+            removed := i1,
+            round := a1,
+            round_count := i2,
+            sent := a2,
+            sent_count := i3,
+            udp_sends := a3,
+            tcp_sends := a4,
+            next := i4,
+            remaining := i5,
+            tcp := b,
+            edns := b1,
+            udp_size := i6,
+            middle_size_tried := b2,
+            preferred := o
+          } server retry1 all_in
+      if b3
+      then
+        let remote ← Array.index_usize l.servers server
+        let i18 ←
+          tick.Config.source_for
+            {
+              work_limit := i7,
+              max_retained := i8,
+              max_lookups := i9,
+              udp_receive := i10,
+              udp_minimum := i11,
+              no_history := i12,
+              retry_limit := retry,
+              tcp_wait := i13,
+              server_idle := i14,
+              sources := a5,
+              source_count := i15,
+              excluded := a6,
+              excluded_count := i16,
+              unicast := a7,
+              unicast_count := i17
+            } remote
+        if i18 < i15
+        then ok true
+        else
+          let server1 ← server + 1#usize
+          tick.has_route_loop l n a i i1 a1 i2 a2 i3 a3 a4 i4 i5 b b1 i6 b2 o
+            i7 i8 i9 i10 i11 i12 retry i13 i14 a5 i15 a6 i16 a7 i17 all_in
+            retry1 count server1
+      else
+        let server1 ← server + 1#usize
+        tick.has_route_loop l n a i i1 a1 i2 a2 i3 a3 a4 i4 i5 b b1 i6 b2 o i7
+          i8 i9 i10 i11 i12 retry i13 i14 a5 i15 a6 i16 a7 i17 all_in retry1
+          count server1
+    else
+      let server1 ← server + 1#usize
+      tick.has_route_loop l n a i i1 a1 i2 a2 i3 a3 a4 i4 i5 b b1 i6 b2 o i7 i8
+        i9 i10 i11 i12 retry i13 i14 a5 i15 a6 i16 a7 i17 all_in retry1 count
+        server1
+  else ok false
+partial_fixpoint
+
+/-- [fictionet_engine_dns::tick::has_route]:
+    Source: 'engines/dns/src/tick.rs' -/
+def tick.has_route
+  {S : Std.Usize} {A : Std.Usize} {P : Std.Usize} {X : Std.Usize}
+  (pending : Pending S A) (config : Config P X) (all_in : Bool) :
+  Result Bool
+  := do
+  let count ← lookup.server_count pending.request
+  tick.has_route_loop pending.request pending.current pending.attempts
+    pending.attempt_count pending.removed pending.round pending.round_count
+    pending.sent pending.sent_count pending.udp_sends pending.tcp_sends
+    pending.next pending.remaining pending.tcp pending.edns pending.udp_size
+    pending.middle_size_tried pending.preferred config.work_limit
+    config.max_retained config.max_lookups config.udp_receive
+    config.udp_minimum config.no_history config.retry_limit config.tcp_wait
+    config.server_idle config.sources config.source_count config.excluded
+    config.excluded_count config.unicast config.unicast_count all_in
+    config.retry_limit count 0#usize
 
 end fictionet_engine_dns

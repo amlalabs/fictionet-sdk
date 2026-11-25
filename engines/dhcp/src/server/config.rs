@@ -35,10 +35,13 @@ pub struct Pool {
     pub network: u32,
     /// The subnet mask, contiguous ones.
     pub mask: u32,
-    /// The server's own address on this subnet: its 'server identifier'
-    /// and the IP source of every reply for the subnet (RFC 2131 section
-    /// 4.1, "the IP address the server is using for communication on that
-    /// subnet").
+    /// The server's own address for this pool's clients: its 'server
+    /// identifier' and the IP source of every reply for the subnet (RFC
+    /// 2131 section 4.1). On a subnet the server is attached to, "the IP
+    /// address the server is using for communication on that subnet"; on a
+    /// subnet reached through relay agents, the address of the server's
+    /// interface the relayed messages arrive on ("an address from the
+    /// interface on which the message was recieved").
     pub server_address: u32,
     /// The first address the pool leases.
     pub first: u32,
@@ -118,8 +121,9 @@ pub enum LeaseRequests {
     Ignored,
 }
 
-/// Whether the lower layer can send a datagram to an IP and hardware
-/// address without ARP (`canUnicast`, RFC 2131 section 4.1).
+/// Whether the lower layer can send a datagram to an IP address at a
+/// six-octet (Ethernet) hardware address without ARP (`canUnicast`, RFC
+/// 2131 section 4.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unicast {
     Possible,
@@ -210,6 +214,41 @@ pub(super) fn pool_of(pools: &[Pool], address: u32) -> Option<usize> {
     None
 }
 
+/// 2^32: the number of IPv4 addresses.
+pub(super) const ADDRESSES: u64 = 4_294_967_296;
+
+/// How many addresses the pools lease, `first` to `last` of each, or
+/// 2^32 when that is more: no list of distinct addresses is longer.
+pub(super) const fn pool_addresses(pools: &[Pool]) -> u64 {
+    let mut total: u64 = 0;
+    let mut i = 0;
+    while i < pools.len() {
+        let p = pools[i];
+        if p.first <= p.last {
+            total += (p.last - p.first) as u64 + 1;
+        }
+        if total >= ADDRESSES {
+            return ADDRESSES;
+        }
+        i += 1;
+    }
+    total
+}
+
+/// Whether some pool leases `address` (`ServerConfig.pool`: `first` to
+/// `last` of a pool).
+pub(super) fn leased(pools: &[Pool], address: u32) -> bool {
+    let mut i = 0;
+    while i < pools.len() {
+        let p = pools[i];
+        if (p.first <= address) & (address <= p.last) {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
 /// Whether `address` is one of the server's own (`self`).
 pub(super) fn own_address(pools: &[Pool], address: u32) -> bool {
     let mut i = 0;
@@ -229,8 +268,9 @@ const fn contiguous(mask: u32) -> bool {
 }
 
 /// Whether one pool is sound: a subnet number under a contiguous mask,
-/// the server's address and every leased address on the subnet, and every
-/// leased address usable under the mask (RFC 1122 section 3.2.1.3).
+/// the server's address one a host may have, every leased address on the
+/// subnet, and every leased address usable under the mask (RFC 1122
+/// section 3.2.1.3).
 fn pool_sound(pool: &Pool) -> bool {
     if !contiguous(pool.mask) {
         return false;
@@ -238,7 +278,7 @@ fn pool_sound(pool: &Pool) -> bool {
     if (pool.network & pool.mask) != pool.network {
         return false;
     }
-    if !on_pool(pool, pool.server_address) {
+    if !crate::host_address(pool.server_address) {
         return false;
     }
     if pool.first > pool.last {
@@ -279,9 +319,13 @@ fn overlaps_later(pools: &[Pool], i: usize) -> bool {
     false
 }
 
-/// Every pool sound, and no two on overlapping subnets. A pool's leased
-/// addresses are all usable when its first and last are: usability under
-/// one mask excludes only the subnet's first and last addresses.
+/// Every pool sound, no two on overlapping subnets, and no server address
+/// one a pool leases: the server's own address is always in use, and RFC
+/// 2131 section 1.6 asks the server to "Guarantee that any specific network
+/// address will not be in use by more than one DHCP client at a time". A
+/// pool's leased addresses are all usable when its first and last are:
+/// usability under one mask excludes only the subnet's first and last
+/// addresses.
 fn pools_sound(pools: &[Pool]) -> bool {
     let mut i = 0;
     while i < pools.len() {
@@ -289,6 +333,9 @@ fn pools_sound(pools: &[Pool]) -> bool {
             return false;
         }
         if overlaps_later(pools, i) {
+            return false;
+        }
+        if leased(pools, pools[i].server_address) {
             return false;
         }
         i += 1;

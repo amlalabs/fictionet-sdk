@@ -693,6 +693,9 @@ pub struct Own {
     pub deadline: u64,
     /// When its last solicitation went.
     pub last: u64,
+    /// When the layer below last refused one of its solicitations since the
+    /// last one sent: the next goes `RetransTimer` after it.
+    pub refused: When,
 }
 
 /// No address.
@@ -706,6 +709,7 @@ pub const NO_OWN: Own = Own {
     },
     deadline: u64::MAX,
     last: 0,
+    refused: When::Never,
 };
 
 /// One Neighbor Cache place: the neighbour (zero for an empty place), its
