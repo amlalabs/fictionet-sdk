@@ -2012,6 +2012,33 @@ def TickBackoffOut (laws : TcpStorageLaws mem) (config : memory.Config)
       DueInv mem laws s' cs' (l ++ suffix) ∧
       ∀ n, n ≠ slotRecordId i r → cs' n = cs n
 
+/-- Backoff leaves the retransmission evidence available to every later slot. -/
+theorem TickBackoffOut.other_timer_resent_range
+    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l : List (CallsEv Msg)} {h : List LayerEv} {i : Usize}
+    {r row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (tick : TickBackoffOut laws config key s s' cs l h i r row inc)
+    (before : ∀ j later, i < j → SlotSome mem s j later → ∀ init next,
+      cs (slotRecordId j later) = init ++ [next] → TimerResentRange later next) :
+    let suffix := (rtoEntries inc r row.congestion s.clock).map (closeEv (slotRecordId i r) inc.pair)
+    ∃ cs',
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+        (toHostLog (l ++ suffix)) cs' ∧
+      RowsInv mem laws config key s' cs' (l ++ suffix) ∧
+      NotBeforeInv mem laws s' cs' (l ++ suffix) ∧ DueInv mem laws s' cs' (l ++ suffix) ∧
+      ∀ j later, i < j → SlotSome mem s' j later → ∀ init next,
+        cs' (slotRecordId j later) = init ++ [next] → TimerResentRange later next := by
+  obtain ⟨_, _, _, _, _, _, frame, cs', reads, rows, notBefore, due, records⟩ := tick
+  refine ⟨cs', reads, rows, notBefore, due, ?_⟩
+  intro j later laterIndex present init next latest
+  have other : j ≠ i := fun same => (lt_irrefl i) (same ▸ laterIndex)
+  have different : slotRecordId j later ≠ slotRecordId i r :=
+    fun same => other (TcpLayerTopTimersTickFrameLog.slotRecordId_eq_iff same)
+  rw [records _ different] at latest
+  exact before j later laterIndex ((frame.slotSome_iff_of_ne other).mp present) init next latest
+
+#print axioms TickBackoffOut.other_timer_resent_range
+
 /-- The actual arrival tick preserves the host relation on a live timeout.
 The same prefix carries the resend marks, and the expiry rewinds the cursor. -/
 theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}

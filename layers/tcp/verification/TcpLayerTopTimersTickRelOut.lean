@@ -51,6 +51,14 @@ structure TickFrame (mem : memory.Memory M Bf Rn Rw Ow) (s s' : Tcp M Bf Rn Rw O
   other : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
     mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j
 
+/-- An untouched slot has the same row when the public loop reaches it. -/
+theorem TickFrame.slotSome_iff_of_ne {mem : memory.Memory M Bf Rn Rw Ow}
+    {s s' : Tcp M Bf Rn Rw Ow} {at_ j : Usize} {row : conn.Conn Bf Rn}
+    (frame : TickFrame mem s s' at_) (other : j ≠ at_) :
+    SlotSome mem s' j row ↔ SlotSome mem s j row := by
+  unfold SlotSome
+  rw [frame.count, frame.other j other]
+
 /-- The conclusion of `tick_row_rel_step` for the arrival tick of the row `row` in slot
 `at_` at the host clock `now`, which answered `(closed, s')`. -/
 def TickRowOut (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
