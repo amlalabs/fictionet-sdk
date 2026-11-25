@@ -2732,7 +2732,7 @@ private theorem sent_walk {B E : Type}
     (now : U64) (c c1 : conn.Conn B E) (built : output.Built)
     (h : output.Conn.sent iR iM eR eM c built now = ok c1) :
     (∃ endSeq : U64, SentCursor c built.plan c1 endSeq ∧
-      (1000 ≤ c.rtt.rto.val →
+      (1000 ≤ c.rtt.rto.val → c1.rtt = c.rtt ∧
         (c1.timers.retransmit = c.timers.retransmit ∨
           c1.timers.retransmit.val = min (now.val + min c.rtt.rto.val seq.FAR.val) U64.max) ∧
         (endSeq ≠ built.plan.seq → c.timers.retransmit = seq.FAR →
@@ -2960,11 +2960,32 @@ private theorem sent_walk {B E : Type}
     change self6_cold.timers.retransmit = c_tup.timers.retransmit
     rw [hs6_cold_f.1]
   have htimer (hrto : 1000 ≤ c.rtt.rto.val) :
+      c1.rtt = c.rtt ∧
       (c1.timers.retransmit = c.timers.retransmit ∨
         c1.timers.retransmit.val = min (now.val + min c.rtt.rto.val seq.FAR.val) U64.max) ∧
       (end1 ≠ built.plan.seq → c.timers.retransmit = seq.FAR →
         c1.timers.retransmit.val = min (now.val + min c.rtt.rto.val seq.FAR.val) U64.max) := by
-    have info := (htup_all (by rw [s5_rtt]; exact hrto)).2
+    have stage := htup_all (by rw [s5_rtt]; exact hrto)
+    have final_rtt : c1.rtt = c.rtt := by
+      obtain ⟨tail_state, tail_shape, _⟩ :=
+        sent_tail_shape self6 self7 self8 c1 tc2 b_mt unsent_v hs7 hs8 h
+      have arm_rtt : self6.rtt = c_pre6.rtt := by
+        cases idle with
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte] at hs6_op
+          obtain rfl := ok_inj hs6_op
+          rfl
+        | true =>
+          simp only [↓reduceIte] at hs6_op
+          exact (arm_idle_spec iR iM eR eM c_pre6 self6 hs6_op).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+      rw [tail_state, tail_shape]
+      change self6.rtt = c.rtt
+      rw [arm_rtt]
+      change self6_cold.rtt = c.rtt
+      rw [hs6_cold_f.1]
+      exact (stage.1.2.2.2.2.2.1).trans s5_rtt
+    refine ⟨final_rtt, ?_⟩
+    have info := stage.2
     change (c_tup.timers.retransmit = self5.timers.retransmit ∨
       c_tup.timers.retransmit.val = min (now.val + min self5.rtt.rto.val seq.FAR.val) U64.max) ∧
       (end1 ≠ built.plan.seq → self5.timers.retransmit = seq.FAR →
@@ -3059,7 +3080,63 @@ theorem sent_retransmit_timer {B E : Type}
       (endSeq ≠ built.plan.seq → c.timers.retransmit = seq.FAR →
         c1.timers.retransmit.val = min (now.val + min c.rtt.rto.val seq.FAR.val) U64.max) := by
   obtain ⟨endSeq, cursor, timer⟩ := (sent_walk iR iM eR eM now c c1 built h).1
-  exact ⟨endSeq, cursor, timer hrto⟩
+  exact ⟨endSeq, cursor, (timer hrto).2⟩
+
+/-- A prepared successful sequence-occupying write leaves a finite retransmission
+clock, except when the actual effective clock plus its RTO saturates. -/
+theorem write_chosen_row_retransmit_armed {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow)
+    (storage : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    {s s' : Tcp M Bf Rn Rw Ow} {old : conn.Conn Bf Rn}
+    {i : Usize} {now : U64} {out out' : Slice U8}
+    (present : SlotSome mem s i old) (prepared : s.prepared = .Row i)
+    (rto_lower : 1000 ≤ old.rtt.rto.val)
+    (occupied : 0 < s.built.plan.text.val ∨
+      (s.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8)
+    (writes : ∀ b result, output.Conn.write mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst old s.built out = ok (b, result) → b = true)
+    (run : Tcp.write_chosen mem s now out = ok (s', out')) :
+    ∃ row endSeq, SlotSome mem s' i row ∧ SentCursor old s.built.plan row endSeq ∧
+      row.rtt = old.rtt ∧
+      (row.timers.retransmit ≠ seq.FAR ∨
+        seq.FAR.val ≤ s'.clock.val + max 1000 row.rtt.rto.val) := by
+  obtain ⟨count, counted, bound, observed⟩ := present
+  obtain ⟨back, row, read, _, sent, clock, rows, _⟩ :=
+    TcpLayerTopTimersBurst.write_chosen_row_spec mem storage
+      s s' now out out' i old prepared observed writes run
+  obtain ⟨endSeq, cursor, result⟩ := (sent_walk
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+    (effNow s now) old row s.built sent).1
+  obtain ⟨sameRtt, timer, allocates⟩ := result rto_lower
+  obtain ⟨sameCount, readBack⟩ := storage.2.1 s.rows i old back read row
+  refine ⟨row, endSeq, ⟨count, ?_, bound, ?_⟩, cursor, sameRtt, ?_⟩
+  · rw [rows]
+    exact sameCount.trans counted
+  · rw [rows, readBack]
+    simp
+  · by_cases finite : row.timers.retransmit ≠ seq.FAR
+    · exact Or.inl finite
+    · have far : row.timers.retransmit = seq.FAR := Classical.not_not.mp finite
+      have deadline : row.timers.retransmit.val =
+          min ((effNow s now).val + min old.rtt.rto.val seq.FAR.val) U64.max := by
+        rcases timer with retained | allocated
+        · exact allocates (cursor.end_ne.mpr occupied) (retained.symm.trans far)
+        · exact allocated
+      have farMax : seq.FAR.val = U64.max := by
+        rw [far_val]
+        simp [U64.max, UScalar.max, U64.numBits]
+      have clipped : U64.max ≤ (effNow s now).val + min old.rtt.rto.val seq.FAR.val := by
+        have cap := Nat.min_le_left ((effNow s now).val + min old.rtt.rto.val seq.FAR.val) U64.max
+        rw [← deadline, far, farMax] at cap
+        simpa only [farMax] using cap
+      have upper : min old.rtt.rto.val seq.FAR.val ≤ max 1000 row.rtt.rto.val := by
+        rw [sameRtt]
+        exact (Nat.min_le_left _ _).trans (Nat.le_max_right _ _)
+      refine Or.inr ?_
+      rw [clock, farMax]
+      omega
 
 /-- In timeout recovery a row whose cold mask is sound has `COLD_TX` set, so `Conn::sent`
 always calls `Conn::sent_cold` for a segment with text or SYN/FIN, and the timer resend end
@@ -3084,6 +3161,7 @@ theorem sent_cursor_timeout {B E : Type}
 #print axioms plan_gives_cursor
 #print axioms sent_burst_lt
 #print axioms sent_cursor
+#print axioms write_chosen_row_retransmit_armed
 #print axioms sent_retransmit_timer
 #print axioms sent_cursor_timeout
 
