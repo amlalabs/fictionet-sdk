@@ -151,7 +151,7 @@ theorem rto_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
     (hr2_gt : r.retrans.r2_ms = seq.FAR ∨ 3000 < r.retrans.r2_ms.val)
     (hret : r.timers.retransmit.val ≤ now.val)
     (hut : userTimeoutExpiredAt inc.agreed (entries inc.log) now.val = false)
-    (hzwp_agree : SynZwpAgree r inc) (hsyn_no_pa : SynNoProbeAnswered r inc)
+    (hsyn_no_pa : SynNoProbeAnswered r inc)
     (hresent : ResentByTimerSync r inc)
     (hnr2 : ¬ RtoR2Hit r now)
     (hcw : c'.cwnd = r.congestion.mss) (hmss : c'.mss = r.congestion.mss)
@@ -173,7 +173,7 @@ theorem rto_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
     (fun _ => rto_cwnd_valid hrm hft hntw htr.2.2.2.2.1
       (TcpLayerTopTimersTickShared.proto_time_le_of_ev_time_le ht))
     (rto_te_cond hrm hft hntw hiss hlt hdiff huna_le hprobe_le hr1 hr2s hr2_gt hret hut
-      hzwp_agree hnr2)
+      hnr2)
     (fun c hc => by
       unfold rtoCong at hc
       split at hc
@@ -189,7 +189,7 @@ theorem rto_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
         unfold rtoR1Report at hrep
         simp only [Bool.and_eq_true] at hrep
         exact hrep.1.1
-      exact rto_r1_cond hrm hft hntw hiss hlt hdiff huna_le hprobe_le hr1 hr2s hr2_gt hzwp_agree
+      exact rto_r1_cond hrm hft hntw hiss hlt hdiff huna_le hprobe_le hr1 hr2s hr2_gt
         hsyn_no_pa hhit)
   refine ⟨⟨net, hnet, ?_, ?_⟩, h2⟩
   · intro e he

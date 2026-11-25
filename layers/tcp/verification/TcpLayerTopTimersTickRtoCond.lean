@@ -31,9 +31,8 @@ This module proves the conditions `rto_backoff_burst_rfc` takes, from the row:
 * `rto_r1_cond`: the R1 report;
 * `ne_timeWait_of_outstanding`: a TIME-WAIT row has nothing outstanding.
 
-Two facts the invariant does not hold yet are named here and carried as premises:
-`SynZwpAgree` (the stall a SYN timeout reads when the peer's SYN offered a zero window)
-and `SynNoProbeAnswered`.
+`SynNoProbeAnswered` names the absence of answered probes while the local SYN is
+unacknowledged. The SYN stall and its first transmission agree by the send-state fold.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -108,18 +107,8 @@ theorem rtoR1Hit_iff (r : conn.Conn B E) (now : U64) :
 
 end
 
-/-- The stall a SYN timeout reads when the peer's SYN offered a zero window: the probe
-stall of SND.UNA in the protocol log starts where the row's stall of SND.UNA starts.
-Not in `RowMatchesInc` yet; the premise `hsyn_zwp_agree` of
-`TcpLayerTopTimersRtoRfc.r2_timeout_close_rfc`. -/
-def SynZwpAgree {Bf Rn : Type} (r : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
-  r.send.una = r.send.iss →
-    peerAckWindow inc.agreed inc.proto = some (UInt32.ofNat r.send.una.val, 0) →
-    (probeTransmissions inc.agreed (entries inc.log) (UInt32.ofNat r.send.una.val)).2 =
-      some r.retrans.una_since.val
-
-/-- While the SYN is unacknowledged no zero-window probe has been answered. Not in
-`RowMatchesInc` yet; the premise `hsyn_no_pa` of
+/-- While the SYN is unacknowledged no zero-window probe has been answered.
+This names the premise `hsyn_no_pa` of
 `TcpLayerTopTimersRtoRfc.r2_timeout_close_rfc`. -/
 def SynNoProbeAnswered {Bf Rn : Type} (r : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
   r.send.una = r.send.iss → probesAnswered inc.agreed inc.proto = false
@@ -202,7 +191,6 @@ theorem rto_te_cond {net : Network} {now : U64}
     (hr2_gt : r.retrans.r2_ms = seq.FAR ∨ 3000 < r.retrans.r2_ms.val)
     (hret : r.timers.retransmit.val ≤ now.val)
     (hut : userTimeoutExpiredAt inc.agreed (entries inc.log) now.val = false)
-    (hzwp_agree : SynZwpAgree r inc)
     (hnr2 : ¬ RtoR2Hit r now) :
     TimerAuxCond net tcpEndpointConfig inc.agreed (entries inc.log) now.val .timerExpired := by
   have hsa := synAcked_false_iff hrm hft hiss hlt
@@ -238,7 +226,6 @@ theorem rto_te_cond {net : Network} {now : U64}
       dsimp only [UScalar.max, UScalarTy.numBits] at hb
       omega
     have hrc := reached_of_row now R.val hRpos hrm hft hntw hiss hlt huna_le hprobe_le hsa
-      hzwp_agree
     dsimp only at hrc
     rw [hrc] at hreach
     have hgo := of_decide_eq_true hreach
@@ -268,7 +255,7 @@ theorem rto_r1_cond {now : U64}
     (hprobe_le : r.retrans.probe_since = seq.FAR ∨ r.retrans.probe_since.val ≤ now.val)
     (hr1 : r.retrans.r1_ms = 3000#u64) (hr2s : r.retrans.r2_syn_ms = 180000#u64)
     (hr2_gt : r.retrans.r2_ms = seq.FAR ∨ 3000 < r.retrans.r2_ms.val)
-    (hzwp_agree : SynZwpAgree r inc) (hsyn_no_pa : SynNoProbeAnswered r inc)
+    (hsyn_no_pa : SynNoProbeAnswered r inc)
     (hhit : rtoR1Hit r now = true) :
     ∃ y, outstanding (sndState inc.agreed (proj (entries inc.log))) y = true ∧
       reached inc.agreed (entries inc.log) y now.val
@@ -285,7 +272,7 @@ theorem rto_r1_cond {now : U64}
     rw [hth']
     dsimp only
     have hrc := reached_of_row now r.retrans.r1_ms.val (by rw [hr1]; simp) hrm hft hntw hiss
-      hlt huna_le hprobe_le hsa hzwp_agree
+      hlt huna_le hprobe_le hsa
     dsimp only at hrc
     rw [hrc]
     exact decide_eq_true ⟨hs1, hs2⟩
