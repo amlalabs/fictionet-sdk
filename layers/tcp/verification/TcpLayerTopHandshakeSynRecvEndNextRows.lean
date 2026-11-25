@@ -168,6 +168,20 @@ theorem endNext_reopClean (H : EndNextStep mem laws config key s s' cs l now at_
   · exact H.d_clean y m0 hcar
   · exact hRows.reopen_no_syn_data _ hnm_l inc0 hold y m0 hcar
 
+/-- Every log of the records after the step whose next log returns to LISTEN
+began with no protocol event (`RowsInv.listen_start_clean`). -/
+theorem endNext_listenClean (H : EndNextStep mem laws config key s s' cs l now at_ row row' init inc x m d)
+    (hRows : RowsInv mem laws config key s cs l) :
+    ∀ nm0 ∈ names (toHostLog (l ++ [endEv (slotRecordId at_ row) inc.pair x m])),
+      Uniq.AllListenStartClean (endCs cs (slotRecordId at_ row) init inc x m d nm0) := by
+  intro nm0 hnm0 inc0 hinc0 hns
+  have hnm_l := (endNext_names H nm0).mp hnm0
+  rcases endNext_mem_cases H hinc0 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨hold, _⟩
+  · exact H.start_clean hns
+  · exact absurd (TcpLayerTopHandshakeSynRecvToListen.ended_of_nextStart_listen _ _ _ hns)
+      (by rw [H.d_not_ended]; intro h; cases h)
+  · exact hRows.listen_start_clean _ hnm_l inc0 hold hns
+
 theorem endNext_rowsInv (H : EndNextStep mem laws config key s s' cs l now at_ row row' init inc x m d)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hRows : RowsInv mem laws config key s cs l)
@@ -253,12 +267,7 @@ theorem endNext_rowsInv (H : EndNextStep mem laws config key s s' cs l now at_ r
     · exact hRows.send_max_le_buf i r0 hs hft0
   · -- listen_start_clean
     intro nm0 hnm0 inc0 hinc0 hns
-    have hnm_l := (endNext_names H nm0).mp hnm0
-    rcases endNext_mem_cases H hinc0 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨hold, _⟩
-    · exact H.start_clean hns
-    · exact absurd (TcpLayerTopHandshakeSynRecvToListen.ended_of_nextStart_listen _ _ _ hns)
-        (by rw [H.d_not_ended]; intro h; cases h)
-    · exact hRows.listen_start_clean _ hnm_l inc0 hold hns
+    exact endNext_listenClean H hRows nm0 hnm0 inc0 hinc0 hns
   · -- all_syns_ws
     intro nm0 hnm0 inc0 hinc0 hcr
     have hnm_l := (endNext_names H nm0).mp hnm0

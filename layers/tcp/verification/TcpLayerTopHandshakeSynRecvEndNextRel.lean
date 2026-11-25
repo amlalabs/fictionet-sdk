@@ -68,7 +68,8 @@ theorem endNext_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
           ((tcpHostForm config.receive_bytes key).latest (l ++ [ev])) →
         AckDeadlinesOkCalls (l ++ [ev]) nm0 inc0.agreed inc0.proto ∧
         FinishedAckOkCalls (l ++ [ev]) nm0 inc0.agreed inc0.proto) :=
-    fun nm0 hnm0 inc0 hinc0 hend => closed_inc_ended_timed_of_rowsInv hclk' hR' hreop' hnm0 hinc0 hend
+    fun nm0 hnm0 inc0 hinc0 hend => closed_inc_ended_timed_of_rowsInv hclk' hR' hreop'
+      (endNext_listenClean H hRows) hnm0 hinc0 hend
   have hRows' := endNext_rowsInv H hR hRows htimed
   have hNB' := endNext_notBefore H hRows hNB
   have hDue' := endNext_due H hRows hDue
