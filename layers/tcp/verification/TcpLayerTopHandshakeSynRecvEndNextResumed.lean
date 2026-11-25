@@ -285,8 +285,6 @@ theorem if_getLast_iff {α β : Type} (b : Bool) (v : β) (L : List α) (f : α 
     (b = true ↔ L.isEmpty = false) ∧ (∀ r, L.getLast? = some r → v = f r) := by
   cases b <;> cases hL : L.getLast? <;> simp_all [List.getLast?_eq_none_iff]
   · intro hnil; rw [hnil] at hL; simp at hL
-  · intro hnil; rw [hnil] at hL; simp at hL
-
 /-- A log in `Phase.synchronized` has the peer's SYN. -/
 theorem peerSyn_isSome_of_synchronized (a : Agreed) (p : List Event)
     (h : phase a p = .synchronized) : (peerSyn p).isSome = true := by
