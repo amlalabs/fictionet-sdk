@@ -2249,4 +2249,116 @@ end Endpoint
 #print axioms sent_octets
 #print axioms taken_not_rst
 
+theorem sndStep_synAcked_mono (a : Agreed) (st : SndState) (pe : List Event × Event)
+    (h : st.synAcked = true) : (sndStep a st pe).synAcked = true := by
+  unfold sndStep
+  cases pe.2 with
+  | sent t =>
+    dsimp only
+    split
+    · exact h
+    · cases st.iss with
+      | none => by_cases hsyn : t.seg.isSyn <;> simp [hsyn, h]
+      | some _ => exact h
+  | received r =>
+    dsimp only
+    split
+    · simp [h]
+    · split <;> exact h
+  | _ => exact h
+
+theorem sndState_synAcked_append (a : Agreed) (p q : List Event)
+    (h : (sndState a p).synAcked = true) : (sndState a (p ++ q)).synAcked = true := by
+  induction q using List.reverseRecOn with
+  | nil => simpa using h
+  | append_singleton init e ih =>
+    rw [← List.append_assoc]
+    rw [ZeroWindow.sndState_append]
+    exact sndStep_synAcked_mono a (sndState a (p ++ init)) (p ++ init, e) ih
+
+private theorem sndStep_syn_una (a : Agreed) (st : SndState) (pe : List Event × Event)
+    (h : ∀ iss, st.iss = some iss → st.synAcked = false → st.una = iss) :
+    ∀ iss, (sndStep a st pe).iss = some iss →
+      (sndStep a st pe).synAcked = false → (sndStep a st pe).una = iss := by
+  unfold sndStep
+  cases pe.2 with
+  | sent x =>
+    dsimp only
+    split
+    · exact h
+    · cases hi : st.iss with
+      | none =>
+        dsimp only
+        split
+        · intro iss he _
+          cases Option.some.inj he
+          rfl
+        · intro iss he _
+          rw [hi] at he
+          cases he
+      | some old => simpa only [hi] using h
+  | received r =>
+    dsimp only
+    split
+    · intro iss hi hs
+      change st.iss = some iss at hi
+      have hf := Bool.or_eq_false_iff.mp hs
+      have hu := h iss hi hf.1
+      have ha : (lt32 st.una r.seg.header.ack && le32 r.seg.header.ack st.nxt) = false := by
+        simpa only [hi, hu, beq_self_eq_true, Bool.true_and] using hf.2
+      simp only [ha, Bool.false_eq_true, ↓reduceIte]
+      exact hu
+    · split <;> exact h
+  | _ => exact h
+
+/-- Until the local SYN is acknowledged, UNA is still its initial sequence. -/
+theorem sndState_una_of_syn_unacked (a : Agreed) (p : List Event) :
+    ∀ iss, (sndState a p).iss = some iss →
+      (sndState a p).synAcked = false → (sndState a p).una = iss := by
+  induction p using List.reverseRecOn with
+  | nil => intro iss hi _; cases hi
+  | append_singleton init e ih =>
+    rw [ZeroWindow.sndState_append]
+    exact sndStep_syn_una a (sndState a init) (init, e) ih
+
+/-- A prefix cannot have acknowledged the local SYN when the full log has not. -/
+theorem sndState_syn_unacked_take (a : Agreed) (tr : List (Entry Message))
+    (hsyn : (sndState a (proj tr)).synAcked = false) (k : Nat) :
+    (sndState a (proj (tr.take k))).synAcked = false := by
+  cases hp : (sndState a (proj (tr.take k))).synAcked with
+  | false => rfl
+  | true =>
+    have hm := sndState_synAcked_append a (proj (tr.take k)) (proj (tr.drop k)) hp
+    rw [← proj_append, List.take_append_drop, hsyn] at hm
+    cases hm
+
+/-- Before the local SYN is acknowledged, a peer window update cannot
+restart its retransmission clock. Its stall time is exactly its first send. -/
+theorem stalledSince_eq_transmissions_of_syn_unacked (a : Agreed)
+    (tr : List (Entry Message)) (y : UInt32)
+    (hsyn : (sndState a (proj tr)).synAcked = false) :
+    stalledSince a tr y = (transmissions a tr y).2 := by
+  apply stalledSince_eq_transmissions_of_no_una_advance
+  intro i r m hi _
+  have hb := sndState_syn_unacked_take a tr hsyn i
+  have ha := sndState_syn_unacked_take a tr hsyn (i + 1)
+  have he : proj (tr.take (i + 1)) = proj (tr.take i) ++ [.received r] := by
+    rw [List.take_add_one, hi, proj_append]
+    rfl
+  refine ⟨?_, fun _ _ => by simp [zeroWindowRegime, hb, ha]⟩
+  cases hiss : (sndState a (proj (tr.take i))).iss with
+  | none =>
+    rw [he, ZeroWindow.sndState_append]
+    simp [sndStep, hiss]
+  | some iss =>
+    have hi' : (sndState a (proj (tr.take (i + 1)))).iss = some iss := by
+      rw [he]
+      exact iss_stays _ _ hiss
+    rw [sndState_una_of_syn_unacked a _ iss hiss hb,
+      sndState_una_of_syn_unacked a _ iss hi' ha]
+
+#print axioms sndState_synAcked_append
+#print axioms stalledSince_eq_transmissions_of_syn_unacked
+#print axioms sndState_una_of_syn_unacked
+
 end TcpProtoSpec.SendStream

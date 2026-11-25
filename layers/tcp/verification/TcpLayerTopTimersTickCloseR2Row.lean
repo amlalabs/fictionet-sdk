@@ -118,13 +118,11 @@ theorem reached_elapsed_mono {M : Type} (a : Agreed) (tr : List (Entry M)) (y : 
     | none => cases ho
     | some f => simp only [Option.any_some, decide_eq_true_eq] at ho ⊢; omega
   unfold reached at h ⊢
-  cases hw : peerAckWindow a (proj tr) with
-  | none => simp only [hw] at h ⊢; exact hany _ h
-  | some p =>
-    obtain ⟨b, n⟩ := p
-    cases n with
-    | zero => simp only [hw] at h ⊢; exact hany _ h
-    | succ k => simp only [hw] at h ⊢; exact hany _ h
+  by_cases hz : zeroWindowRegime a (proj tr) = true
+  · simp only [hz, ↓reduceIte] at h ⊢
+    exact hany _ h
+  · simp only [hz] at h ⊢
+    exact hany _ h
 
 /-- The tail of `Conn::tick` after a closing `retransmit_timeout` (every timer
 stopped): nothing is due, so the row is unchanged. -/

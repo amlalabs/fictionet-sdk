@@ -115,7 +115,7 @@ theorem stalledSince_noProc (a a' : Agreed) {tr : List (Entry Message)} (h : NoP
   obtain ⟨q, e⟩ := pe
   obtain ⟨h1, h2⟩ := noProc_mem_prefixes h hm
   simp only [streamSend_noProc a a' h1, sndState_agreed_noProc a a' _ h1,
-    sndState_agreed_noProc a a' _ h2, peerAckWindow_noProc a a' h1, peerAckWindow_noProc a a' h2]
+    sndState_agreed_noProc a a' _ h2, zeroWindowRegime_agreed_noProc a a' h1, zeroWindowRegime_agreed_noProc a a' h2]
 
 theorem probeTransmissions_noProc (a a' : Agreed) {tr : List (Entry Message)} (h : NoProc (proj tr))
     (y : UInt32) : probeTransmissions a tr y = probeTransmissions a' tr y := by
@@ -124,13 +124,13 @@ theorem probeTransmissions_noProc (a a' : Agreed) {tr : List (Entry Message)} (h
   obtain ⟨q, e⟩ := pe
   obtain ⟨h1, h2⟩ := noProc_mem_prefixes h hm
   simp only [streamSend_noProc a a' h1, sndState_agreed_noProc a a' _ h2,
-    peerAckWindow_noProc a a' h1, peerAckWindow_noProc a a' h2]
+    zeroWindowRegime_agreed_noProc a a' h1, zeroWindowRegime_agreed_noProc a a' h2]
 
 theorem effectiveTransmissions_noProc (a a' : Agreed) {tr : List (Entry Message)}
     (h : NoProc (proj tr)) (y : UInt32) :
     effectiveTransmissions a tr y = effectiveTransmissions a' tr y := by
   unfold effectiveTransmissions
-  simp only [peerAckWindow_noProc a a' h, probeTransmissions_noProc a a' h,
+  simp only [zeroWindowRegime_agreed_noProc a a' h, probeTransmissions_noProc a a' h,
     transmissions_noProc a a' h]
 
 theorem reached_noProc (a a' : Agreed) {tr : List (Entry Message)} (h : NoProc (proj tr))
@@ -138,7 +138,7 @@ theorem reached_noProc (a a' : Agreed) {tr : List (Entry Message)} (h : NoProc (
   cases th with
   | count _ => simp only [reached, effectiveTransmissions_noProc a a' h]
   | elapsed _ =>
-    simp only [reached, peerAckWindow_noProc a a' h, probeTransmissions_noProc a a' h,
+    simp only [reached, zeroWindowRegime_agreed_noProc a a' h, probeTransmissions_noProc a a' h,
       stalledSince_noProc a a' h]
 
 theorem thresholds_noProc (cfg : EndpointConfig) (a a' : Agreed) {tr : List (Entry Message)}
