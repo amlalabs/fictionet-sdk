@@ -42,7 +42,8 @@ theorem rmi_tick_tail {Bf Rn : Type}
     (hrm : RowMatchesInc lwB lwE l nm row inc)
     (hack_mono : row.ack_owed = true → ack_owed' = true)
     (hack_new : ack_owed' = true → row.ack_owed = true ∨
-      (HasFourTuple row.state → row.state ≠ .SynSent → 0 < row.recv.unacknowledged.val)) :
+      (HasFourTuple row.state → row.state ≠ .SynSent → 0 < row.recv.unacknowledged.val))
+    (hack_t : ack_t' = seq.FAR ∨ ack_t' = row.timers.ack) :
     RowMatchesInc lwB lwE l nm
       { row with
         ack_owed := ack_owed',
@@ -75,19 +76,23 @@ theorem rmi_tick_tail {Bf Rn : Type}
       syn_unacked_no_text := hrm.syn_unacked_no_text,
       syn_ack_peer_sync := hrm.syn_ack_peer_sync, ecn_setup_syn_ack := hrm.ecn_setup_syn_ack,
       urgent_sync := hrm.urgent_sync, alive_sync := hrm.alive_sync,
-      ack_allowance_sync := ?_, retrans_sync := hrm.retrans_sync,
+      ack_allowance_sync := ?_, ack_timer_unacked := ?_, retrans_sync := hrm.retrans_sync,
       rto_sync := hrm.rto_sync, retrans_timer_ge_lastSend := hrm.retrans_timer_ge_lastSend,
       karn_sync := hrm.karn_sync, sent_before := hrm.sent_before,
       written_eq := hrm.written_eq, send_buf_bytes := hrm.send_buf_bytes,
       recv_buf_bytes := hrm.recv_buf_bytes, recv_early_bytes := hrm.recv_early_bytes }
-  intro hft hns
-  obtain ⟨hun, hzero, how⟩ := hrm.ack_allowance_sync hft hns
-  refine ⟨hun, hzero, fun hao => ?_⟩
-  rcases hack_new hao with hold | hpos
-  · exact how hold
-  · left
-    have := hpos hft hns
-    omega
+  · intro hft hns
+    obtain ⟨hun, hzero, how⟩ := hrm.ack_allowance_sync hft hns
+    refine ⟨hun, hzero, fun hao => ?_⟩
+    rcases hack_new hao with hold | hpos
+    · exact how hold
+    · left
+      have := hpos hft hns
+      omega
+  · intro hft hns hne
+    rcases hack_t with h | h
+    · exact absurd h hne
+    · exact hrm.ack_timer_unacked hft hns (h ▸ hne)
 
 /-- `RowMatchesInc` does not read `timers.wake`. -/
 theorem rmi_wake_set {Bf Rn : Type}
@@ -98,7 +103,7 @@ theorem rmi_wake_set {Bf Rn : Type}
     (hrm : RowMatchesInc lwB lwE l nm row inc) :
     RowMatchesInc lwB lwE l nm { row with timers := { row.timers with wake := w } } inc :=
   rmi_tick_tail (ack_owed' := row.ack_owed) (ack_t' := row.timers.ack)
-    (persist_t' := row.timers.persist) (wake_t' := w) hrm id Or.inl
+    (persist_t' := row.timers.persist) (wake_t' := w) hrm id Or.inl (Or.inr rfl)
 
 /-- The delayed-ACK step of the tail as a disjunction. -/
 theorem tick_ack_cases {Bf Rn : Type} {row : conn.Conn Bf Rn} {now : U64}
@@ -124,7 +129,7 @@ theorem ite_eq_cases {c : Prop} {inst : Decidable c} {x y z : U64}
 /-- `RowMatchesInc` across the tick tail, with the delayed-ACK step as in
 `tick_ack_cases`. When the delayed-ACK timer fires on a row that owed no ACK, the row
 (outside SYN-SENT) holds a positive count of segments not yet acknowledged
-(`hack_pos`). -/
+(`RowMatchesInc.ack_timer_unacked`). -/
 theorem rmi_tick_tail_of {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -134,23 +139,23 @@ theorem rmi_tick_tail_of {Bf Rn : Type}
     (hrm : RowMatchesInc lwB lwE l nm row inc)
     (hack : (row.timers.ack.val ≤ now.val ∧ row.timers.ack.val < seq.FAR.val ∧
         ack_owed' = true ∧ ack_t' = seq.FAR) ∨
-      (ack_owed' = row.ack_owed ∧ ack_t' = row.timers.ack))
-    (hack_pos : row.timers.ack.val ≤ now.val → row.timers.ack.val < seq.FAR.val →
-      row.ack_owed = false → row.state ≠ .SynSent → 0 < row.recv.unacknowledged.val) :
+      (ack_owed' = row.ack_owed ∧ ack_t' = row.timers.ack)) :
     RowMatchesInc lwB lwE l nm
       { row with
         ack_owed := ack_owed',
         timers := { row.timers with ack := ack_t', persist := persist_t', wake := wake_t' } } inc := by
-  refine rmi_tick_tail hrm ?_ ?_
+  refine rmi_tick_tail hrm ?_ ?_ ?_
   · rcases hack with ⟨_, _, rfl, _⟩ | ⟨rfl, _⟩
     · exact fun _ => rfl
     · exact id
   · intro hao
-    rcases hack with ⟨h1, h2, _, _⟩ | ⟨rfl, _⟩
-    · cases hro : row.ack_owed
-      · exact Or.inr (fun _ hns => hack_pos h1 h2 hro hns)
-      · exact Or.inl rfl
+    rcases hack with ⟨_, h2, _, _⟩ | ⟨rfl, _⟩
+    · exact Or.inr (fun hft hns => hrm.ack_timer_unacked hft hns
+        (fun he => by rw [he] at h2; exact Nat.lt_irrefl _ h2))
     · exact Or.inl hao
+  · rcases hack with ⟨_, _, _, h⟩ | ⟨_, h⟩
+    · exact Or.inl h
+    · exact Or.inr h
 
 section
 
@@ -281,7 +286,7 @@ theorem slotInv_ecn_hold_clear
 `Conn::tick`), firing the delayed-ACK timer (`ack_owed := true`, `timers.ack := FAR`),
 stopping the persist timer or leaving it, and settling `timers.wake` keep the slot
 facts. When the delayed-ACK timer fires on a row that owed no ACK, the row (outside
-SYN-SENT) holds a positive count of segments not yet acknowledged (`hack_pos`). -/
+SYN-SENT) holds a positive count of segments not yet acknowledged (`RowMatchesInc.ack_timer_unacked`). -/
 theorem slotInv_tick_tail {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn} {now : U64}
     {ack_owed' : Bool} {ack_t' persist_t' wake_t' : U64}
@@ -292,9 +297,7 @@ theorem slotInv_tick_tail {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
       (ack_owed' = row.ack_owed ∧ ack_t' = row.timers.ack))
     (hpers : persist_t' = seq.FAR ∨ persist_t' = row.timers.persist)
     (hwake : wake_t'.val = min row.timers.retransmit.val
-      (min ack_t'.val (min row.timers.time_wait.val (min persist_t'.val row.timers.idle.val))))
-    (hack_pos : row.timers.ack.val ≤ now.val → row.timers.ack.val < seq.FAR.val →
-      row.ack_owed = false → row.state ≠ .SynSent → 0 < row.recv.unacknowledged.val) :
+      (min ack_t'.val (min row.timers.time_wait.val (min persist_t'.val row.timers.idle.val)))) :
     SlotInv laws config key cs l clk ro ao i
       { row with
         ack_owed := ack_owed',
@@ -326,7 +329,7 @@ theorem slotInv_tick_tail {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
             a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, inc, b, hm, c⟩ := hfr hf
           exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17,
             a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, inc, b,
-            rmi_tick_tail_of hm hack hack_pos, c⟩⟩
+            rmi_tick_tail_of hm hack, c⟩⟩
       reopen_saved_sync := fun inc ha => h.reopen_saved_sync inc (activeAt_back' h ha rfl rfl)
       rto_floor := fun inc ha => h.rto_floor inc (activeAt_back' h ha rfl rfl)
       persist_floor := fun inc ha hne => by

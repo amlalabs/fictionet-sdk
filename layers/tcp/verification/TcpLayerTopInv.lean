@@ -686,6 +686,11 @@ structure RowMatchesInc {Bf Rn : Type}
        let offered := row.recv.edge.val - row.recv.next.val
        let newWnd := (min (room >>> row.agreed.receive_shift.val) 65535) <<< row.agreed.receive_shift.val
        offered < newWnd))
+  /-- A running delayed-ACK timer means received text is not yet acknowledged: the
+  timer is armed only after `recv.unacknowledged` was raised (`text_taken_delayed`),
+  and every write of `unacknowledged := 0` also stops it. -/
+  ack_timer_unacked : HasFourTuple row.state → row.state ≠ .SynSent →
+    row.timers.ack ≠ seq.FAR → 0 < row.recv.unacknowledged.val
   retrans_sync      : HasFourTuple row.state → row.send.una.val < row.send.max.val →
     stalledSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) =
       some row.retrans.una_since.val ∧
