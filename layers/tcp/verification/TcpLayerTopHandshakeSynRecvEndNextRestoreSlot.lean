@@ -200,9 +200,12 @@ theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
   have hrec := hR.1 nm hm.in_names
   rw [hcs'] at hrec
   -- The TIME-WAIT log ended with the SYN that reopened it.
+  have hlk : Linked none ((pre ++ [prev, inc]).map Inc.toConn) := by
+    have := (hR.1 nm hm.in_names).2.1
+    rw [hcs_nm] at this
+    exact this
   have hfol : Follows ((pre.getLast?.map Inc.toConn).or none) prev.toConn inc.toConn :=
-    linked_last_follows none pre prev inc (by rw [← List.append_assoc, List.singleton_append]
-      have := hrec.2.1; simpa using this)
+    linked_last_follows none pre prev inc hlk
   obtain ⟨y, _, my, hlast, _⟩ : ∃ y z my, prev.log.getLast? = some (.entry (.received y my)) ∧
       inc.carried = [.entry (.received z my)] := by
     have h3 := hfol.2.2
@@ -304,8 +307,11 @@ theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
     intro b hb _ net' hnet'
     have hb' : b = prev := by simpa using hb.symm
     subst hb'
-    have hold := incReopens_last_pair pre b inc (by have := hcs_nm ▸ (hR.1 nm hm.in_names).2.2.2.1; exact this)
-      hreop net' hnet'
+    have hro : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (pre ++ [b, inc]) := by
+      have := (hR.1 nm hm.in_names).2.2.2.1
+      rw [hcs_nm] at this
+      exact this
+    have hold := incReopens_last_pair pre b inc hro hreop net' hnet'
     have hv' : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net' 0 inc.agreed
         (inc.proto ++ [.received x]) := by
       obtain ⟨net1, hnet1, htr1, _⟩ := hinc1_closed
