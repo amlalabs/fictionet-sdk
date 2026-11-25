@@ -34,6 +34,26 @@ reordering drawn from a seed (`--seed`, `--seeds`: in-process runs repeat over
 that many seeds), plus drops aimed at chosen segments (the first SYN, the
 second data segment, ...).
 
+## lwIP (feature `lwip`, off by default)
+
+With `--features lwip`, lwIP 2.1.3 runs as a third stack: its raw callback
+API (`NO_SYS=1`) behind the shim in `lwip/`, built by `build.rs` from the
+release directory `LWIP_SRC` names (the `STABLE-2_1_3_RELEASE` tag of
+https://git.savannah.nongnu.org/git/lwip.git). It adds the columns
+`lwip>linux`, `lwip>ours`, `lwip>smol` (lwIP under test) and `ours>lwip`,
+`smol>lwip` (lwIP as the peer); the probes and settings run on it too.
+
+```
+LWIP_SRC=/path/to/lwip-2.1.3 cargo run --release -p fictionet-difftest \
+  --features lwip --bin difftest -- --sim-only
+```
+
+lwIP keeps its state in globals: one lwIP host exists at a time (runs on it
+take a lock), and no run has lwIP on both ends. What lwIP fixes at build time
+for every connection (`lwip/lwipopts.h`) is not set per socket: the receive
+window, timestamps, delayed ACKs, the congestion controller. lwIP has no
+user timeout.
+
 ## The parts (`--part`)
 
 - `tcp`: TCP scenarios, each a pair of applications (sink, source, duplex,

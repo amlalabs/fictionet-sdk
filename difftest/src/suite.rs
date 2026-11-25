@@ -11,10 +11,35 @@ use crate::link::Direction;
 use crate::monitor::Violation;
 use crate::run::{self, LinuxPeer, Outcome, SimPeer};
 use crate::scenarios::{self, Peers, Scenario, peer_host, subject_host};
-use crate::stack::Stack;
+use crate::stack::{HostConfig, Stack};
 use crate::vm::{Vm, VmConfig};
 use crate::wire::{self, Pcap};
 use crate::{ours, smol};
+
+/// A stack the harness runs in-process.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// Fictionet's.
+    Ours,
+    /// smoltcp 0.14.
+    Smol,
+    /// lwIP 2.1.3.
+    #[cfg(feature = "lwip")]
+    Lwip,
+}
+
+impl Kind {
+    /// A host of this stack on `config`.
+    #[must_use]
+    pub fn make(self, config: &HostConfig) -> Box<dyn Stack> {
+        match self {
+            Self::Ours => Box::new(ours::Host::new(config, 0)),
+            Self::Smol => Box::new(smol::Host::new(config, 0)),
+            #[cfg(feature = "lwip")]
+            Self::Lwip => Box::new(crate::lwip::Host::new(config, 0)),
+        }
+    }
+}
 
 /// Which stacks a column pairs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,6 +56,21 @@ pub enum Pairing {
     OursOurs,
     /// Linux alone (the probes' reference answers).
     Linux,
+    /// lwIP against Linux.
+    #[cfg(feature = "lwip")]
+    LwipLinux,
+    /// lwIP against Fictionet, in-process.
+    #[cfg(feature = "lwip")]
+    LwipOurs,
+    /// lwIP against smoltcp, in-process.
+    #[cfg(feature = "lwip")]
+    LwipSmol,
+    /// Fictionet against lwIP, in-process.
+    #[cfg(feature = "lwip")]
+    OursLwip,
+    /// smoltcp against lwIP, in-process.
+    #[cfg(feature = "lwip")]
+    SmolLwip,
 }
 
 impl Pairing {
@@ -40,6 +80,8 @@ impl Pairing {
         match self {
             Self::OursLinux => "o",
             Self::SmolLinux => "s",
+            #[cfg(feature = "lwip")]
+            Self::LwipLinux => "l",
             _ => "x",
         }
     }
@@ -54,17 +96,110 @@ impl Pairing {
             Self::SmolOurs => "smol>ours",
             Self::OursOurs => "ours>ours",
             Self::Linux => "linux",
+            #[cfg(feature = "lwip")]
+            Self::LwipLinux => "lwip>linux",
+            #[cfg(feature = "lwip")]
+            Self::LwipOurs => "lwip>ours",
+            #[cfg(feature = "lwip")]
+            Self::LwipSmol => "lwip>smol",
+            #[cfg(feature = "lwip")]
+            Self::OursLwip => "ours>lwip",
+            #[cfg(feature = "lwip")]
+            Self::SmolLwip => "smol>lwip",
         }
     }
 
     const fn linux(self) -> bool {
-        matches!(self, Self::OursLinux | Self::SmolLinux)
+        match self {
+            Self::OursLinux | Self::SmolLinux => true,
+            #[cfg(feature = "lwip")]
+            Self::LwipLinux => true,
+            _ => false,
+        }
     }
 
     /// Whether the stack under test is Fictionet's.
     #[must_use]
     pub const fn subject_is_ours(self) -> bool {
-        matches!(self, Self::OursLinux | Self::OursSmol | Self::OursOurs)
+        match self {
+            Self::OursLinux | Self::OursSmol | Self::OursOurs => true,
+            #[cfg(feature = "lwip")]
+            Self::OursLwip => true,
+            _ => false,
+        }
+    }
+
+    /// The stack under test.
+    #[must_use]
+    pub const fn subject(self) -> Kind {
+        match self {
+            Self::SmolLinux | Self::SmolOurs => Kind::Smol,
+            #[cfg(feature = "lwip")]
+            Self::SmolLwip => Kind::Smol,
+            #[cfg(feature = "lwip")]
+            Self::LwipLinux | Self::LwipOurs | Self::LwipSmol => Kind::Lwip,
+            _ => Kind::Ours,
+        }
+    }
+
+    /// The in-process peer.
+    #[must_use]
+    pub const fn peer(self) -> Kind {
+        match self {
+            Self::OursSmol => Kind::Smol,
+            #[cfg(feature = "lwip")]
+            Self::LwipSmol => Kind::Smol,
+            #[cfg(feature = "lwip")]
+            Self::OursLwip | Self::SmolLwip => Kind::Lwip,
+            _ => Kind::Ours,
+        }
+    }
+
+    /// The in-process pairings of the TCP scenarios.
+    #[must_use]
+    pub fn sim() -> Vec<Self> {
+        let all = vec![Self::OursSmol, Self::SmolOurs, Self::OursOurs];
+        #[cfg(feature = "lwip")]
+        let all = [
+            all,
+            vec![
+                Self::LwipOurs,
+                Self::LwipSmol,
+                Self::OursLwip,
+                Self::SmolLwip,
+            ],
+        ]
+        .concat();
+        all
+    }
+
+    /// The pairings against Linux.
+    #[must_use]
+    pub fn against_linux() -> Vec<Self> {
+        let all = vec![Self::OursLinux, Self::SmolLinux];
+        #[cfg(feature = "lwip")]
+        let all = [all, vec![Self::LwipLinux]].concat();
+        all
+    }
+
+    /// The in-process pairings of the settings sweep.
+    #[must_use]
+    pub fn config_sim() -> Vec<Self> {
+        let all = vec![Self::OursSmol, Self::SmolOurs];
+        #[cfg(feature = "lwip")]
+        let all = [all, vec![Self::LwipOurs, Self::OursLwip]].concat();
+        all
+    }
+
+    /// One in-process pairing per stack under test, each with Fictionet's
+    /// or smoltcp's stack as the other end (the probes and the cases where
+    /// the harness itself plays the peer).
+    #[must_use]
+    pub fn each_subject() -> Vec<Self> {
+        let all = vec![Self::OursSmol, Self::SmolOurs];
+        #[cfg(feature = "lwip")]
+        let all = [all, vec![Self::LwipOurs]].concat();
+        all
     }
 }
 
@@ -120,14 +255,6 @@ pub struct Options {
     pub one_frame_per_poll: bool,
     /// Which parts run: `tcp`, `probes`, `net`.
     pub parts: Vec<String>,
-}
-
-fn make(ours_side: bool, config: &crate::stack::HostConfig) -> Box<dyn Stack> {
-    if ours_side {
-        Box::new(ours::Host::new(config, 0))
-    } else {
-        Box::new(smol::Host::new(config, 0))
-    }
 }
 
 /// One line per frame sent in `outcome`.
@@ -281,11 +408,7 @@ fn rounds(
 /// Runs `all` on an in-process pairing, each over `options.seeds` link seeds.
 #[must_use]
 pub fn run_sim(pairing: Pairing, options: &Options, all: &[Scenario]) -> Vec<Cell> {
-    let (subject_ours, peer_ours) = match pairing {
-        Pairing::OursSmol => (true, false),
-        Pairing::SmolOurs => (false, true),
-        _ => (true, true),
-    };
+    let (subject_kind, peer_kind) = (pairing.subject(), pairing.peer());
     let mut cells = Vec::new();
     for (index, scenario) in wanted(options, all) {
         if scenario.peers == Peers::Linux {
@@ -295,10 +418,9 @@ pub fn run_sim(pairing: Pairing, options: &Options, all: &[Scenario]) -> Vec<Cel
         let mut first: Option<Cell> = None;
         let mut failed = 0;
         for seed in options.seed..options.seed + options.seeds.max(1) {
-            let mut subject = make(subject_ours, &subject_host(seed + index as u64));
+            let mut subject = subject_kind.make(&subject_host(seed + index as u64));
             let mut go = |plan: &run::Plan, subject: &mut dyn Stack| {
-                let mut peer =
-                    SimPeer::new(make(peer_ours, &peer_host(seed + 1000 + index as u64)));
+                let mut peer = SimPeer::new(peer_kind.make(&peer_host(seed + 1000 + index as u64)));
                 run::run(plan, subject, &mut peer)
             };
             let mut c = rounds(
@@ -366,10 +488,9 @@ pub fn run_linux(
     };
     let mut cells = Vec::new();
     for (index, scenario) in wanted(options, all) {
-        let mut subject = make(
-            pairing == Pairing::OursLinux,
-            &subject_host(options.seed + index as u64),
-        );
+        let mut subject = pairing
+            .subject()
+            .make(&subject_host(options.seed + index as u64));
         let mut go = |plan: &run::Plan, subject: &mut dyn Stack| {
             let mut peer = LinuxPeer::new(&mut vm);
             run::run(plan, subject, &mut peer)
@@ -391,10 +512,10 @@ pub fn run_linux(
 pub fn run_all(options: &Options) -> Vec<Cell> {
     let mut pairings: Vec<Pairing> = Vec::new();
     if options.linux.is_some() {
-        pairings.extend([Pairing::OursLinux, Pairing::SmolLinux]);
+        pairings.extend(Pairing::against_linux());
     }
     if options.sim {
-        pairings.extend([Pairing::OursSmol, Pairing::SmolOurs, Pairing::OursOurs]);
+        pairings.extend(Pairing::sim());
     }
     thread::scope(|scope| {
         // Collected first, so every pairing runs at once before any is joined.
@@ -421,12 +542,28 @@ pub fn run_all(options: &Options) -> Vec<Cell> {
     })
 }
 
+#[cfg(not(feature = "lwip"))]
 const COLUMNS: [Pairing; 6] = [
     Pairing::OursLinux,
     Pairing::SmolLinux,
     Pairing::OursSmol,
     Pairing::SmolOurs,
     Pairing::OursOurs,
+    Pairing::Linux,
+];
+
+#[cfg(feature = "lwip")]
+const COLUMNS: [Pairing; 11] = [
+    Pairing::OursLinux,
+    Pairing::SmolLinux,
+    Pairing::LwipLinux,
+    Pairing::OursSmol,
+    Pairing::SmolOurs,
+    Pairing::OursOurs,
+    Pairing::LwipOurs,
+    Pairing::LwipSmol,
+    Pairing::OursLwip,
+    Pairing::SmolLwip,
     Pairing::Linux,
 ];
 
