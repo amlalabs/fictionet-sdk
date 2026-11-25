@@ -114,7 +114,7 @@ theorem ended_of_nextStart_listen {M : Type} (c : Conn M) (before : Option (Conn
   cases hl : c.proto.getLast? with
   | none => simp only [hl] at h; simp at h
   | some e =>
-    rw [← List.dropLast_append_getLast? hl]
+    rw [← List.dropLast_append_getLast? e hl]
     unfold ended
     rw [Uniq.withPrefix_snoc, List.any_append]
     simp only [hl] at h

@@ -290,6 +290,7 @@ def restoredRow {Bf Rn : Type} (row : conn.Conn Bf Rn) (tws : conn.TimeWaitSaved
       irs := sv.recv_irs,
       urgent := sv.recv_urgent,
       fin := true,
+      unacknowledged := 0#u8,
       early := { row.recv.early with len := 0#usize } },
     congestion := sv.cc_state,
     rtt := sv.rtt,
@@ -299,6 +300,11 @@ def restoredRow {Bf Rn : Type} (row : conn.Conn Bf Rn) (tws : conn.TimeWaitSaved
     user_timeout_ms := sv.user_timeout_ms,
     keep_alive_at := seq.FAR,
     user_timeout_at := seq.FAR,
+    keep_alive_owed := conn.KeepAlive.No,
+    probes_unanswered := 0#u8,
+    last_heard := row.now,
+    keep_alive_from := row.now,
+    sacked := { row.sacked with len := 0#usize },
     retrans := { row.retrans with r2_ms := sv.r2_ms },
     karn := conn.KarnRtt.OFF,
     tos := sv.tos,
@@ -339,18 +345,10 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     -- before the reopening SYN; v2.2 `reopen_saved_sync` does not carry it yet).
     (hpath : ∀ e ∈ prev.proto.dropLast, ∀ t n,
       (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) → TcpProtoSpec.fixedHeaderLen + 12 ≤ n)
-    -- Facts of the row `restore_time_wait` does not set yet (board, Worker 2, 18:05 and 18:27).
-    (hunack : row.recv.unacknowledged.val ≤ (ackAllowance prev.agreed prev.proto.dropLast).1 ∧
-      ((ackAllowance prev.agreed prev.proto.dropLast).2 = true → row.recv.unacknowledged = 0#u8))
-    (halive : (restoredRow row tws mask w).probes_unanswered.val ≤
-        keepAlivesUnanswered prev.agreed prev.proto.dropLast ∧
-      ((restoredRow row tws mask w).idle = conn.Idle.On →
-        (∀ r ∈ (rxs prev.proto.dropLast).filter (fun r => r.d.action == .process),
-          r.t ≤ (restoredRow row tws mask w).last_heard.val) ∧
-        (∀ r ∈ (rxs prev.proto.dropLast).filter (fun r => r.d.action == .process),
-          r.t ≤ (restoredRow row tws mask w).keep_alive_from.val) ∧
-        (∀ t0, lastKeepAliveTime prev.agreed prev.proto.dropLast = some t0 →
-          t0 ≤ (restoredRow row tws mask w).keep_alive_from.val))) :
+    -- The TIME-WAIT log's arrivals and keep-alive probes came before the row's clock
+    -- (`restore_time_wait` sets last_heard and keep_alive_from to it).
+    (hrx_t : ∀ r ∈ rxs prev.proto.dropLast, r.t ≤ row.now.val)
+    (hka_t : ∀ t0, lastKeepAliveTime prev.agreed prev.proto.dropLast = some t0 → t0 ≤ row.now.val) :
     RowMatchesInc (bufLaw laws) (runsLaw laws) l' nm (restoredRow row tws mask w)
       (resumedNext prev inc) := by
   unfold SavedTw at hsv
@@ -425,9 +423,12 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       syn_ack_peer_sync := fun _ h => by rcases h with h | h <;> cases h
       ecn_setup_syn_ack := fun _ _ h => absurd (congrArg UScalar.val h) (Nat.ne_of_gt s18)
       urgent_sync := fun _ => by rw [hE, hP]; exact s67
-      alive_sync := fun _ => by rw [hP]; exact ⟨halive.1, halive.2, s68⟩
+      alive_sync := fun _ => by
+        rw [hP]
+        exact ⟨Nat.zero_le _, fun _ => ⟨fun r hr => hrx_t r (List.mem_filter.mp hr).1,
+          fun r hr => hrx_t r (List.mem_filter.mp hr).1, hka_t⟩, s68⟩
       ack_allowance_sync := fun _ _ => by
-        rw [hP]; exact ⟨hunack.1, hunack.2, fun h => by cases h⟩
+        rw [hP]; exact ⟨Nat.zero_le _, fun _ => rfl, fun h => by cases h⟩
       retrans_sync := fun _ h => absurd h (Nat.lt_irrefl _)
       rto_sync := fun _ => by rw [hE]; exact ⟨s72, s73⟩
       retrans_timer_ge_lastSend := fun _ h => by
