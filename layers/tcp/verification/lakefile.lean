@@ -258,6 +258,8 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvTake
 -- Phase 1: take_general for a LISTEN or SYN-SENT row (no settling).
 @[default_target] lean_lib TcpLayerTopHandshakeTakeRow
+-- Phase 1: the record's logs after a bad ACK and its reset (connRstOwe).
+@[default_target] lean_lib TcpLayerTopHandshakeConnRstLog
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvSettle
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvListenRules
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvBoundLocal
