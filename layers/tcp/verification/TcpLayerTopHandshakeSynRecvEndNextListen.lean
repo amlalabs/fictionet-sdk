@@ -34,28 +34,41 @@ theorem lastCall_append {M α : Type} (xs ys : List (Entry M)) (f : UserCall →
   unfold lastCall
   rw [List.reverse_append, List.filterMap_append, List.head?_append]
 
+/-- What a return to LISTEN keeps of the events after the LISTEN log: the
+listener settings. -/
+def keepSetting {M : Type} : Ev M → Bool
+  | .entry (.user _ c) => isListenerSetting c
+  | _ => false
+
+theorem listenCarried_eq {M : Type} (a : Agreed) (l : List (Ev M)) :
+    listenCarried a l = startPrefix a l ++ (l.drop (startPrefix a l).length).filter keepSetting := by
+  unfold listenCarried
+  dsimp only
+  congr 2
+  funext e
+  cases e with
+  | entry en => cases en <;> rfl
+  | dropped => rfl
+  | reset => rfl
+
 theorem lastCall_entries_filter {M α : Type} (l : List (Ev M)) (f : UserCall → Option α)
     (hf : ∀ c, isListenerSetting c = false → f c = none) :
-    lastCall (entries (l.filter fun
-      | .entry (.user _ c) => isListenerSetting c
-      | _ => false)) f = lastCall (entries l) f := by
+    lastCall (entries (l.filter keepSetting)) f = lastCall (entries l) f := by
   induction l with
   | nil => rfl
   | cons e rest ih =>
     have hcons : ∀ (ys : List (Ev M)), entries (e :: ys) = entries [e] ++ entries ys := by
       intro ys
       rw [show e :: ys = [e] ++ ys from rfl, Uniq.entries_append]
-    rw [List.filter_cons]
-    split
-    · rw [hcons, hcons, lastCall_append, lastCall_append, ih]
-    · rename_i hne
-      rw [hcons, lastCall_append, ← ih]
+    by_cases hk : keepSetting e = true
+    · rw [List.filter_cons_of_pos hk, hcons, hcons, lastCall_append, lastCall_append, ih]
+    · rw [List.filter_cons_of_neg hk, hcons, lastCall_append, ← ih]
       have hnone : lastCall (entries [e]) f = none := by
         cases e with
         | entry en =>
           cases en with
           | user t c =>
-            have hc : isListenerSetting c = false := by simpa using hne
+            have hc : isListenerSetting c = false := by simpa [keepSetting] using hk
             simp [entries, lastCall, hf c hc]
           | _ => simp [entries, lastCall]
         | dropped => simp [entries, lastCall]
@@ -68,14 +81,16 @@ LISTEN carries as on the whole log. -/
 theorem lastCall_listenCarried {M α : Type} (a : Agreed) (l : List (Ev M)) (f : UserCall → Option α)
     (hf : ∀ c, isListenerSetting c = false → f c = none) :
     lastCall (entries (listenCarried a l)) f = lastCall (entries l) f := by
-  unfold listenCarried
-  dsimp only
-  have hpre : startPrefix a l = l.take (startPrefix a l).length := by
-    unfold startPrefix; rw [List.length_take, List.take_take, Nat.min_comm]
-  have hsplit : l = startPrefix a l ++ l.drop (startPrefix a l).length := by
-    conv_lhs => rw [← List.take_append_drop (startPrefix a l).length l]
-    rw [← hpre]
-  conv_rhs => rw [hsplit]
+  rw [listenCarried_eq]
+  obtain ⟨k, hk⟩ : ∃ k, startPrefix a l = l.take k := ⟨_, rfl⟩
+  rw [hk]
+  have hdrop : l.drop (l.take k).length = l.drop k := by
+    rw [List.length_take]
+    rcases Nat.le_total k l.length with h | h
+    · rw [Nat.min_eq_left h]
+    · rw [Nat.min_eq_right h, List.drop_of_length_le h, List.drop_of_length_le (Nat.le_refl _)]
+  rw [hdrop]
+  conv_rhs => rw [← List.take_append_drop k l]
   rw [Uniq.entries_append, Uniq.entries_append, lastCall_append, lastCall_append,
     lastCall_entries_filter _ f hf]
 
@@ -161,9 +176,7 @@ private theorem lc_entry {e : Entry Msg} {bnd : Option AddressesRoutes.Address}
       | _ => False) :
     e.abortCall = false := by
   cases e with
-  | user t c =>
-    cases c <;> first | rfl | (simp at h) | skip
-    all_goals simp [Entry.abortCall]
+  | user t c => cases c <;> first | rfl | simp at h
   | _ => first | rfl | simp at h
 
 /-- The LISTEN row matches the next log: its LISTEN log as it was before the
@@ -199,7 +212,7 @@ theorem listenRow_match {Bf Rn : Type}
       no_abort_call := ?_
       no_owed_rst := by rw [hproto]; intro o ho; simp [owedReplies, withPrefix, withPrefixAux] at ho
       no_pending_obl := by rw [hlog]; exact hnp
-      sent_le_now := by intro t _; rw [hproto]
+      sent_le_now := by intro t _; rw [hproto]; rfl
       pair_eq := fun h => absurd h hnft
       phase_eq := by rw [hproto]; rfl
       listening_eq := by rw [hlog]; exact hlistening
