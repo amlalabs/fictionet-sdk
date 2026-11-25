@@ -452,6 +452,38 @@ theorem short_request_taken :
     rfl, Nat.le_refl _, Or.inl rfl, rfl⟩, ?_⟩
   simp [show y.st = yStation from rfl, State.tbl, receive_request]
 
+/-! ### A tagged frame
+
+X's request with a C-tag of VID 42: its type field is 8100, not RFC 826's
+0806, so it carries no ARP packet for Y (`tagged_request_not_arp`) and goes
+nowhere (`tagged_request_dropped`). -/
+
+/-- X's request on VLAN 42, padded to the 64 octets of a tagged frame. -/
+def taggedFrame : Bytes :=
+  broadcast.toList ++ xMac.toList ++ [0x81, 0, 0, 42] ++ [8, 6] ++ requestWire ++ List.replicate 18 0
+
+/-- That frame, decoded. -/
+def taggedDecoded : Frame :=
+  ⟨broadcast, xMac, some (tciOf 0 42), .typed etherTypeArp (requestWire ++ List.replicate 18 0)⟩
+
+set_option maxRecDepth 4096 in
+theorem tagged_decodes : Eth.decodeFor .envelope false taggedFrame = .ok taggedDecoded := by
+  rfl
+
+theorem tagged_no_arp : Arp.ofFrame taggedDecoded = none := by
+  simp [Arp.ofFrame, taggedDecoded]
+
+theorem tagged_request_not_arp (t : Nat) (chk : Arp.OptionalChecks) (p : Arp.Packet) (q' : State) :
+    ¬ Step y ⟨[], [], [], 0⟩ (.arp taggedFrame taggedDecoded t chk p) q' := by
+  rintro ⟨-, -, -, h, -⟩
+  rw [tagged_no_arp] at h
+  cases h
+
+theorem tagged_request_dropped :
+    Step y ⟨[], [], [], 0⟩ (.ip taggedFrame taggedDecoded none) ⟨[], [], [], 0⟩ :=
+  ⟨⟨.envelope, false, Or.inl tagged_decodes⟩, tagged_no_arp,
+    by unfold HandsUp; simp [taggedDecoded], rfl⟩
+
 end Checks
 
 end Station
@@ -464,3 +496,5 @@ end Link
 #print axioms Link.Station.Checks.decline_asked_refused
 #print axioms Link.Station.Checks.short_not_minimum
 #print axioms Link.Station.Checks.short_request_taken
+#print axioms Link.Station.Checks.tagged_request_not_arp
+#print axioms Link.Station.Checks.tagged_request_dropped

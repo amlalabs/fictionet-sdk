@@ -301,13 +301,14 @@ def mtus (os : List Option') : List Nat :=
   os.filterMap fun | .mtu v => some v | _ => none
 
 /-- A frame whose IPv6 packet carries a Neighbor Discovery message: the
-frame decodes, its type is IPv6, and its packet (the data up to the length
+frame decodes untagged (a tagged frame has no reception, `Nd.ReceivesInEthernet`), its
+type is IPv6, and its packet (the data up to the length
 the IPv6 header gives, the rest being the frame's pad, RFC 2464 section 3)
 binds an ICMPv6 message `icmp` with IPv6 fields `ip`
 (`Nd.Ipv6PacketMatches`, as `Nd.ReceivesInEthernet` reads it) whose type
 is a Neighbor Discovery message's (`Nd.kindOf`). -/
 def CarriesNd (b : Bytes) (f : Frame) (ip : IpFields) (icmp : Bytes) : Prop :=
-  Eth.Receives b (.ok f) ∧ ∃ data, f.payload = .typed etherTypeIPv6 data ∧
+  Eth.Receives b (.ok f) ∧ f.tag = none ∧ ∃ data, f.payload = .typed etherTypeIPv6 data ∧
     Ipv6PacketMatches {} false ip icmp (data.take (40 + be16At data 4)) ∧
     (kindOf (byteAt icmp 0)).isSome = true
 
@@ -1490,7 +1491,7 @@ theorem sender_x : n1.sender x = senderX := by
 theorem na_in_ethernet : EncodesInEthernet (n1.sender x) (.answers nsIp nsWire) naBody [xLinkOpt]
     naIp naWire naFrame (Model.frame naFrame) := by
   rw [sender_x]
-  refine ⟨na_encodes, rfl, ⟨⟨_, rfl⟩, fun h => absurd h (by decide)⟩,
+  refine ⟨na_encodes, rfl, ⟨⟨_, rfl⟩, rfl, fun h => absurd h (by decide)⟩,
     (Model.encodes_frame (by decide +kernel)).1, naPacket, rfl,
     ⟨naHeader, naWire, none, rfl, rfl, by decide, by decide +kernel, by decide, by decide,
       by decide, ?_, by decide +kernel, rfl⟩, Or.inl rfl⟩

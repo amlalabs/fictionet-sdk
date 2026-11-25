@@ -4983,6 +4983,8 @@ private theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
   | Err _ => rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hso1
   | Ok frame =>
     dsimp only at h
+    split at h
+    · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hso1
     obtain ⟨_, -, h⟩ := bind_ok_elim h
     obtain ⟨_, -, h⟩ := bind_ok_elim h
     obtain ⟨_, -, h⟩ := bind_ok_elim h

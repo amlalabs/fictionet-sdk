@@ -1236,7 +1236,7 @@ theorem ndwire_write_eth_spec
         (core.slice.index.SliceIndexRangeFromUsizeSlice U8) out1 { start := HEADER } = ok (sl, back) := hidx
     rw [hout1, Std.bind_ok, hidx', bind_pair_ok, hsl1, Std.bind_ok]
   refine ⟨out', W.map _root_.Link.ofWire, r, hrun, hout'_len, rfl, rfl, rfl, ?_⟩
-  refine ⟨henc, rfl, ⟨⟨pkt, rfl⟩, fun hm => hmcast_to hm⟩, ?_, pkt, rfl, hpm, Or.inl rfl⟩
+  refine ⟨henc, rfl, ⟨⟨pkt, rfl⟩, rfl, fun hm => hmcast_to hm⟩, ?_, pkt, rfl, hpm, Or.inl rfl⟩
   -- `Eth.Encodes r (out'.val.map Link.ofWire)` with zero padding (frame length ≥ 62 ≥ 60)
   have hhdr : _root_.Link.Eth.header r =
       (msg.to.val ++ s.address.val ++ (core.num.U16.to_be_bytes IPV6).val).map _root_.Link.ofWire := by
@@ -5117,7 +5117,7 @@ theorem wrap_v6_eth_spec
     cases hsome
     exact hmac
   have hipv6_enc : _root_.Link.Nd.Ipv6Encodes q.nd.vars.linkMtu hop pkt r wire := by
-    refine ⟨?_, ?_, rfl, ⟨⟨pkt, rfl⟩, hmcast_ok⟩, heth_enc⟩
+    refine ⟨?_, ?_, rfl, ⟨⟨pkt, rfl⟩, rfl, hmcast_ok⟩, heth_enc⟩
     · rw [inv.vars_eq]; exact inv.mtu_bounds.2
     · rw [inv.vars_eq, hpkt_len]; exact hrq_mtu
   have ha0_ne_of : _root_.Link.Nd.isMulticast hop = false →
