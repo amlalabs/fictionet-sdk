@@ -1,0 +1,171 @@
+import TcpLayerTopInv
+
+/-! # Phase 2 general path: the route and observational host equality (`TcpLayerTopDataGeneralDefs`)
+
+* `TcpObsEq mem a b`: hosts `a` and `b` agree on every field but `rows`, and
+  their row tables read the same (`count` and every `row`). The row table
+  type is abstract, so two write-backs of the same rows need not give the same
+  table value; every invariant reads rows only through `count` and `row`.
+* `tcpTopRel_of_obsEq`: `TcpTopRel` moves from `b` to `a` when `TcpObsEq a b`.
+* `GeneralTake mem s b now`: the arrival `b` at `now` is a `Transport`
+  datagram over a network, and either its IP header carries CE (then
+  `take_with_ce` runs `take_general`), or, from some host observationally
+  equal to the clock-stepped one, whatever `Tcp.take_general` answers is
+  also what `Tcp.take` answers, ending in a host observationally equal to
+  `take_general`'s end.
+  The fast-path module proves `GeneralTake` for every Phase 2 arrival.
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+
+namespace TcpLayerTopDataGeneralDefs
+
+/-- `a` and `b` agree on every field but `rows`, and their row tables read
+the same. -/
+def TcpObsEq {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+    (a b : Tcp M Bf Rn Rw Ow) : Prop :=
+  { a with rows := b.rows } = b ∧
+  mem.fictionet_corelayerRowsSelf_RowsConnInst.count a.rows =
+    mem.fictionet_corelayerRowsSelf_RowsConnInst.count b.rows ∧
+  ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row a.rows j =
+    mem.fictionet_corelayerRowsSelf_RowsConnInst.row b.rows j
+
+theorem TcpObsEq.refl {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+    (a : Tcp M Bf Rn Rw Ow) : TcpObsEq mem a a :=
+  ⟨rfl, rfl, fun _ => rfl⟩
+
+/-- The arrival `b` at `now` goes through `Tcp::take_general`. -/
+def GeneralTake {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+    (s : Tcp M Bf Rn Rw Ow) (b : Bl) (now : U64) : Prop :=
+  ∃ proto dg src dst net bytes sy,
+    b = .Upward (.Transport proto dg) ∧
+    fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) ∧
+    network_of src dst = ok (some net) ∧
+    fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes ∧
+    syns_of dg = ok sy ∧
+    (ce_of net dg = ok true ∨
+      (ce_of net dg = ok false ∧
+        ∃ s0, TcpObsEq mem s0 (if now > s.clock then { s with clock := now } else s) ∧
+          ∀ arr sg, Tcp.take_general mem s0 net bytes sy false
+              (if now > s.clock then now else s.clock) = ok (arr, sg) →
+            ∃ sf, Tcp.take mem s net bytes sy now = ok (arr, sf) ∧ TcpObsEq mem sf sg))
+
+set_option hygiene false in
+/-- Moves one invariant field across `TcpObsEq` (rewriting `SlotSome`,
+`ActiveRowInc`, `ActiveRowOwns` of the observed host). -/
+local macro "xfer " f:term : tactic =>
+  `(tactic| first
+    | exact $f
+    | (have hx := $f; simp only [hS, hA, hO] at hx; exact hx))
+
+/-- `TcpTopRel` reads the row table only through `count` and `row`: it moves
+across `TcpObsEq`. -/
+theorem tcpTopRel_of_obsEq {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {a b : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (hobs : TcpObsEq mem a b) (hrel : TcpTopRel mem laws config key b l h) :
+    TcpTopRel mem laws config key a l h := by
+  obtain ⟨heq, hcnt, hrow⟩ := hobs
+  generalize hRw : b.rows = R at heq hcnt hrow
+  subst heq
+  have hS : SlotSome mem { a with rows := R } = SlotSome mem a := by
+    funext i row
+    apply propext
+    unfold SlotSome
+    show (∃ n, mem.fictionet_corelayerRowsSelf_RowsConnInst.count R = ok n ∧ i.val < n.val ∧
+        mem.fictionet_corelayerRowsSelf_RowsConnInst.row R i = ok (some row)) ↔ _
+    rw [← hcnt, ← hrow i]
+  have hA : ∀ cs l', ActiveRowInc mem laws { a with rows := R } cs l' =
+      ActiveRowInc mem laws a cs l' := by
+    intro cs l'
+    funext i row inc
+    unfold ActiveRowInc
+    rw [hS]
+  have hO : ∀ l', ActiveRowOwns mem laws { a with rows := R } l' = ActiveRowOwns mem laws a l' := by
+    intro l'
+    funext nm inc
+    unfold ActiveRowOwns
+    rw [hS]
+  rcases hrel with ⟨hkept, hclk, hq, cs, hR, hRows, hNB, hDue⟩
+  refine ⟨hkept, ?_, ?_, cs, hR, ?_, ?_, ?_⟩
+  · exact
+      { key_eq := hclk.key_eq
+        non_decreasing := hclk.non_decreasing
+        clock_eq := hclk.clock_eq
+        host_time_le := hclk.host_time_le
+        owed_cap_pos := hclk.owed_cap_pos
+        owed_cap_ok := hclk.owed_cap_ok
+        owed_len_le := hclk.owed_len_le
+        owed_start_lt := hclk.owed_start_lt
+        turn_bound := fun n hn hpos => hclk.turn_bound n
+          (by show mem.fictionet_corelayerRowsSelf_RowsConnInst.count R = ok n
+              rw [← hcnt]; exact hn) hpos
+        deferred_clock := hclk.deferred_clock
+        row_now_le := by xfer hclk.row_now_le }
+  · exact
+      { owed_match := by xfer hq.owed_match
+        deferred_rows_sync := by xfer hq.deferred_rows_sync
+        deferred_row_logged := by xfer hq.deferred_row_logged
+        deferred_owed_imp := hq.deferred_owed_imp
+        deferred_mask_bits := hq.deferred_mask_bits
+        deferred_at_far := hq.deferred_at_far
+        reports_owed_sound := by xfer hq.reports_owed_sound
+        advice_owed_sound := by xfer hq.advice_owed_sound
+        pending_reports_match := by xfer hq.pending_reports_match }
+  · exact
+      { count_ok := by
+          obtain ⟨n, hn, hle⟩ := hRows.count_ok
+          exact ⟨n, by rw [hcnt]; exact hn, hle⟩
+        gen_mono := by xfer hRows.gen_mono
+        cold_mask_sound := by xfer hRows.cold_mask_sound
+        live_no_reset := by xfer hRows.live_no_reset
+        live_no_close_report := by xfer hRows.live_no_close_report
+        rx_shift_eq := by xfer hRows.rx_shift_eq
+        retrans_limits_wf := by xfer hRows.retrans_limits_wf
+        syn_una_iss_sync := by xfer hRows.syn_una_iss_sync
+        ts_offset_sync := by xfer hRows.ts_offset_sync
+        receive_shift_sync := by xfer hRows.receive_shift_sync
+        pre_sync_clean := by xfer hRows.pre_sync_clean
+        send_max_le_buf := by xfer hRows.send_max_le_buf
+        reopen_no_syn_data := hRows.reopen_no_syn_data
+        listen_start_clean := hRows.listen_start_clean
+        all_syns_ws := hRows.all_syns_ws
+        slot_wf := by xfer hRows.slot_wf
+        closed_inc_ended := by xfer hRows.closed_inc_ended
+        unique_tcb := by xfer hRows.unique_tcb
+        unique_listen := by xfer hRows.unique_listen
+        reopen_saved_sync := by xfer hRows.reopen_saved_sync }
+  · exact
+      { rto_floor := by xfer hNB.rto_floor
+        persist_floor := by xfer hNB.persist_floor
+        persist_at_una := by xfer hNB.persist_at_una
+        time_wait_exact := by xfer hNB.time_wait_exact
+        time_wait_only := by xfer hNB.time_wait_only
+        user_timeout_valid := by xfer hNB.user_timeout_valid
+        idle_positive_and_eligible := by xfer hNB.idle_positive_and_eligible
+        idle_deadlines_exact := by xfer hNB.idle_deadlines_exact
+        rtt_min_floor := by xfer hNB.rtt_min_floor
+        timers_wake_eq := by xfer hNB.timers_wake_eq }
+  · exact
+      { owed_conn_replies := by xfer hDue.owed_conn_replies
+        active_open_syn_due := by xfer hDue.active_open_syn_due
+        ack_deadline_armed := by xfer hDue.ack_deadline_armed
+        unacked_rto_armed := by xfer hDue.unacked_rto_armed
+        zwp_armed := by xfer hDue.zwp_armed
+        fin_queued_progress := by xfer hDue.fin_queued_progress
+        fin_queued_ready := by xfer hDue.fin_queued_ready
+        unsent_progress := by xfer hDue.unsent_progress
+        pending_reset_tracked := by xfer hDue.pending_reset_tracked
+        pending_report_pullable := by xfer hDue.pending_report_pullable }
+
+#print axioms tcpTopRel_of_obsEq
+
+end TcpLayerTopDataGeneralDefs

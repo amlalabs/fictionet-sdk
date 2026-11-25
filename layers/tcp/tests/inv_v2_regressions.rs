@@ -6067,3 +6067,112 @@ fn reg_v22_r6_time_wait_owing_ack_does_not_reopen() {
         "no reopen while an ACK is owed"
     );
 }
+
+/// RFC 9293 section 3.10.7.4, SYN-RECEIVED: the ACK that acknowledges our SYN
+/// sets SND.WND <- SEG.WND, SND.WL1 <- SEG.SEQ, SND.WL2 <- SEG.ACK. A CLOSE in
+/// SYN-RECEIVED moves the row to FIN-WAIT-1 before that ACK (section 3.10.4),
+/// and the window must still be taken from it, even when an earlier ACK of
+/// nothing carried a later sequence number.
+#[test]
+fn reg_fin_wait1_ack_of_syn_takes_window() {
+    let mut b = make_host(2, RESETS, 2);
+    b.listen(0, 80, Bound::Any).expect("listen");
+    let net = Network::V4 {
+        source: A_IP,
+        destination: B_IP,
+    };
+    let irs: u32 = 1000;
+    let syn = build_seg(&net, 10000, 80, irs, 0, SYN, 4000, &[]);
+    let _ = b.take(&net, &syn, Syns::Taken, 10);
+    assert_eq!(b.rows[0].state, State::SynReceived);
+    b.rows[0].close().expect("close");
+    let mut out = vec![0u8; 1600];
+    while b.pull(&mut out, 10).is_some() {}
+    assert_eq!(b.rows[0].state, State::FinWait1);
+    assert_eq!(b.rows[0].send.una, b.rows[0].send.iss);
+    let iss = wire(b.rows[0].send.iss);
+    // An ACK of nothing new (SEG.ACK = SND.UNA = ISS) with SEG.SEQ = IRS + 6.
+    let a1 = build_seg(&net, 10000, 80, irs + 6, iss, ACK, 3000, &[]);
+    let _ = b.take(&net, &a1, Syns::Taken, 11);
+    assert_eq!(b.rows[0].send.window, 3000);
+    // The ACK of our SYN, with the older SEG.SEQ = IRS + 1 and window 500.
+    let a2 = build_seg(&net, 10000, 80, irs + 1, iss.wrapping_add(1), ACK, 500, &[]);
+    let _ = b.take(&net, &a2, Syns::Taken, 12);
+    assert_eq!(b.rows[0].send.una, b.rows[0].send.iss + 1);
+    assert_eq!(b.rows[0].send.wl1, CYCLE + u64::from(irs) + 1);
+    assert_eq!(b.rows[0].send.wl2, b.rows[0].send.iss + 1);
+    assert_eq!(b.rows[0].send.window, 500);
+}
+
+#[test]
+fn peer_fin_before_ack_of_our_syn_can_enter_closing() {
+    let mut host = make_host(2, RESETS, 2);
+    host.listen(0, 80, Bound::Any).expect("listen");
+    let net = Network::V4 {
+        source: A_IP,
+        destination: B_IP,
+    };
+    let peer_seq = 1000;
+    let syn = build_seg(&net, 10000, 80, peer_seq, 0, SYN, 4000, &[]);
+    let _ = host.take(&net, &syn, Syns::Taken, 10);
+    assert_eq!(host.rows[0].state, State::SynReceived);
+    host.rows[0].close().expect("close");
+
+    let mut out = [0; 1600];
+    assert!(host.pull(&mut out, 10).is_some());
+    assert_eq!(out[13] & (SYN | ACK), SYN | ACK);
+    assert!(host.pull(&mut out, 10).is_some());
+    assert_eq!(out[13] & (FIN | ACK), FIN | ACK);
+    assert_eq!(host.rows[0].state, State::FinWait1);
+    let iss = host.rows[0].send.iss;
+    assert_eq!(host.rows[0].send.una, iss);
+
+    let fin = build_seg(
+        &net,
+        10000,
+        80,
+        peer_seq + 1,
+        wire(iss),
+        FIN | ACK,
+        3000,
+        &[],
+    );
+    let _ = host.take(&net, &fin, Syns::Taken, 11);
+    assert_eq!(host.rows[0].state, State::Closing);
+    assert_eq!(host.rows[0].send.una, iss);
+
+    let at = host.rows[0].timers.retransmit;
+    assert!(host.pull(&mut out, at).is_some());
+    assert_eq!(out[13] & (SYN | FIN | ACK), SYN | ACK);
+    assert_eq!(out[4..8], wire(iss).to_be_bytes());
+    assert_eq!(out[8..12], (peer_seq + 2).to_be_bytes());
+
+    let ack = build_seg(&net, 10000, 80, peer_seq + 2, wire(iss + 2), ACK, 3000, &[]);
+    let _ = host.take(&net, &ack, Syns::Taken, at + 1);
+    assert_eq!(host.rows[0].state, State::TimeWait);
+    assert_eq!(host.rows[0].send.una, iss + 2);
+}
+
+#[test]
+fn peer_fin_before_local_close_requires_a_syn_acknowledgment() {
+    let (mut host, net) = syn_received_with_second_listener(289, false);
+    let iss = host.rows[0].send.iss;
+    let seq = wire(host.rows[0].recv.next);
+    let duplicate = build_seg(&net, 19103, 80, seq, wire(iss), FIN | ACK, 3000, &[]);
+    let _ = host.take(&net, &duplicate, Syns::Taken, 11);
+    assert_eq!(host.rows[0].state, State::SynReceived);
+    assert_eq!(host.rows[0].send.una, iss);
+    assert!(!host.rows[0].recv.fin);
+    let mut out = [0; 1600];
+    assert!(host.pull(&mut out, 11).is_some());
+    assert_ne!(out[13] & fictionet_layer_tcp::RST, 0);
+
+    let advancing = build_seg(&net, 19103, 80, seq, wire(iss + 1), FIN | ACK, 3000, &[]);
+    let _ = host.take(&net, &advancing, Syns::Taken, 12);
+    assert_eq!(host.rows[0].state, State::CloseWait);
+    host.rows[0].close().expect("close");
+    assert!(host.pull(&mut out, 12).is_some());
+    assert_ne!(out[13] & FIN, 0);
+    assert_eq!(host.rows[0].state, State::LastAck);
+    assert_eq!(host.rows[0].send.una, iss + 1);
+}

@@ -1,0 +1,290 @@
+import TcpLayerTopInv
+import TcpLayerTopHandshakeSynRecvHostReads
+import RfcFormTcpUniq
+
+/-! # A passive SYN-RECEIVED back to LISTEN: the next connection log
+
+RFC 9293 §3.10.7.4, second check: "If this connection was initiated with a
+passive OPEN (i.e., came from the LISTEN state), then return this connection
+to LISTEN state and return." (and §3.10.7.4 fourth check, RFC 5961 §4.2, for
+an in-window SYN). The record's connection log ends with the arrival
+(`RxAction.toListen`) and the next one starts in LISTEN with the log before
+as it was in LISTEN (`Start.listen`, `listenCarried`).
+
+Pure `rfc-form` / `rfc/tcp` facts, read off `RowMatchesInc` only through its
+named fields:
+
+* `startPrefix_snoc`, `listenCarried_snoc_rx`: the arrival does not change
+  what the next log carries.
+* `ended_snoc_toListen`, `owedReplies_snoc_toListen`, `pendingAbort_snoc_received`:
+  the ended log has ended, owes no reply and has no ABORT reset pending
+  (the `closed_inc_ended` facts that read only its protocol log).
+* `follows_toListen`: the next log follows the ended one (`Follows`).
+* `listenNext`: that next log (own events none, same pair and agreed values).
+* `incOk_listenNext`: it is correct for its pair (`Inc.Ok`), from
+  `RowMatchesInc.syn_recv_listen_carried`.
+* `listenNext_proto`, `listenNext_not_ended`: its protocol log is empty.
+-/
+
+open Aeneas Aeneas.Std
+open fictionet_layer_tcp
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+
+namespace TcpLayerTopHandshakeSynRecvToListen
+
+/-! ## What the next log carries -/
+
+private theorem getLast_getD_le (n : Nat) (p : Nat → Bool) :
+    ((List.range (n + 1)).filter p).getLast?.getD 0 ≤ n := by
+  rcases hgl : ((List.range (n + 1)).filter p).getLast? with _ | k
+  · simp
+  · have hk := List.mem_range.mp (List.mem_filter.mp (List.mem_of_getLast? hgl)).1
+    simp only [Option.getD_some]
+    omega
+
+/-- An event after which the log is no longer in `Phase.start` does not move
+the LISTEN prefix. -/
+theorem startPrefix_snoc {M : Type} (a : Agreed) (l : List (Ev M)) (e : Ev M)
+    (hph : phase a (proj (entries (l ++ [e]))) ≠ .start) :
+    startPrefix a (l ++ [e]) = startPrefix a l := by
+  unfold startPrefix
+  have hlen : (l ++ [e]).length + 1 = (l.length + 1) + 1 := by simp
+  have hfilt : (List.range ((l ++ [e]).length + 1)).filter
+        (fun n => phase a (proj (entries ((l ++ [e]).take n))) == .start) =
+      (List.range (l.length + 1)).filter
+        (fun n => phase a (proj (entries (l.take n))) == .start) := by
+    rw [hlen, List.range_succ, List.filter_append]
+    have htk : (l ++ [e]).take (l.length + 1) = l ++ [e] :=
+      List.take_of_length_le (by simp)
+    have hlast : [l.length + 1].filter
+        (fun n => phase a (proj (entries ((l ++ [e]).take n))) == .start) = [] := by
+      simp [List.filter_cons, htk, beq_iff_eq, hph]
+    rw [hlast, List.append_nil]
+    apply List.filter_congr
+    intro n hn
+    have hle : n ≤ l.length := Nat.lt_succ_iff.mp (List.mem_range.mp hn)
+    rw [List.take_append_of_le_length hle]
+  rw [hfilt]
+  exact List.take_append_of_le_length (getLast_getD_le _ _)
+
+/-- An arrival after which the log is no longer in `Phase.start` does not
+change what a return to LISTEN carries. -/
+theorem listenCarried_snoc_rx {M : Type} (a : Agreed) (l : List (Ev M)) (x : Rx) (m : RecvMore)
+    (hph : phase a (proj (entries (l ++ [.entry (.received x m)]))) ≠ .start) :
+    listenCarried a (l ++ [.entry (.received x m)]) = listenCarried a l := by
+  unfold listenCarried
+  dsimp only
+  rw [startPrefix_snoc a l _ hph]
+  have hle : (startPrefix a l).length ≤ l.length := by
+    unfold startPrefix; rw [List.length_take]; exact Nat.min_le_right _ _
+  rw [List.drop_append_of_le_length hle, List.filter_append]
+  simp [List.filter_cons]
+
+/-- A log in `SYN-RECEIVED` stays out of `Phase.start` whatever follows. -/
+theorem phase_ne_start_of_synReceived (a : Agreed) (p q : List Event)
+    (h : phase a p = .synReceived) : phase a (p ++ q) ≠ .start := by
+  have hps : (peerSyn p).isSome = true := by
+    unfold phase at h
+    cases hps : (peerSyn p).isSome with
+    | true => rfl
+    | false => simp [hps, established] at h; split at h <;> cases h
+  have hps' := Uniq.peerSyn_isSome_mono p q hps
+  unfold phase
+  rw [hps']
+  split <;> simp
+
+/-! ## The ended log and the next one -/
+
+/-- A `toListen` arrival ends the log (`ended`). -/
+theorem ended_snoc_toListen (p : List Event) (x : Rx) (hact : x.d.action = .toListen) :
+    ended (p ++ [.received x]) = true := by
+  unfold ended
+  rw [Uniq.withPrefix_snoc, List.any_append]
+  simp [hact]
+
+/-- A log whose next log returns to LISTEN has ended (its last event is a
+`toListen` arrival or a `toListenTimeout` close). -/
+theorem ended_of_nextStart_listen {M : Type} (c : Conn M) (before : Option (Conn M))
+    (blocked : Bool) (h : nextStart c before blocked = .listen) : ended c.proto = true := by
+  unfold nextStart at h
+  cases hl : c.proto.getLast? with
+  | none => simp only [hl] at h; simp at h
+  | some e =>
+    rw [← List.dropLast_append_getLast? e hl]
+    unfold ended
+    rw [Uniq.withPrefix_snoc, List.any_append]
+    simp only [hl] at h
+    cases e with
+    | received x =>
+      by_cases ha : x.d.action = .toListen
+      · simp [ha]
+      · exfalso
+        simp only [ha, ↓reduceIte] at h
+        split at h <;> cases h
+    | closed t k => simp
+    | _ => simp at h
+
+/-- A `toListen` arrival leaves no reply owed: the connection it ends owes
+none (`owedStep`). -/
+theorem owedReplies_snoc_toListen (a : Agreed) (p : List Event) (x : Rx)
+    (hact : x.d.action = .toListen) :
+    owedReplies a (p ++ [.received x]) = [] := by
+  unfold owedReplies
+  rw [Uniq.withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  simp [TcpProtoSpec.owedStep, hact]
+
+/-- No ABORT reset is pending after an arrival (`pendingAbort` reads the last
+event, a reset sent). -/
+theorem pendingAbort_snoc_received (a : Agreed) (p : List Event) (x : Rx) :
+    pendingAbort a (p ++ [.received x]) = false := by
+  unfold pendingAbort
+  simp
+
+theorem proto_snoc_rx {M : Type} (c : Conn M) (x : Rx) (m : RecvMore) :
+    ({ c with own := c.own ++ [.entry (.received x m)] } : Conn M).proto =
+      c.proto ++ [.received x] := by
+  unfold Conn.proto Conn.log
+  rw [← List.append_assoc, Uniq.entries_append, Uniq.proj_append]
+  simp [entries, proj, Entry.event?]
+
+/-- The log after a `toListen` arrival on a log that was not reopened from
+TIME-WAIT starts in LISTEN with what the log carries back to LISTEN. -/
+theorem follows_toListen {M : Type} (before : Option (Conn M)) (c d : Conn M) (x : Rx)
+    (m : RecvMore) (hact : x.d.action = .toListen) (hstart : c.start ≠ .reopened)
+    (hd_start : d.start = .listen)
+    (hd_car : d.carried = listenCarried c.agreed (c.log ++ [.entry (.received x m)])) :
+    Follows before { c with own := c.own ++ [.entry (.received x m)] } d := by
+  have hp := proto_snoc_rx c x m
+  refine ⟨?_, ?_, ?_⟩
+  · rw [hp]
+    unfold ended
+    rw [Uniq.withPrefix_snoc, List.any_append]
+    simp [hact]
+  · rw [hd_start]
+    unfold nextStart
+    rw [hp]
+    simp [hact, hstart]
+  · rw [hd_start]
+    dsimp only
+    rw [hd_car]
+    simp [Conn.log, List.append_assoc]
+
+/-- The next log after a passive SYN-RECEIVED returns to LISTEN: no own
+events, the same pair and agreed values, and what it carries back to LISTEN. -/
+def listenNext {M : Type} (inc : Inc M) (x : Rx) (m : RecvMore) : Inc M where
+  start := .listen
+  agreed := inc.agreed
+  carried := listenCarried inc.agreed (inc.log ++ [.entry (.received x m)])
+  own := []
+  pair := inc.pair
+
+/-- The arrival does not change what the next log carries, when the record's
+log is in `SYN-RECEIVED`. -/
+theorem listenNext_carried {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hm : RowMatchesInc lwB lwE l nm row inc) (hst : row.state = .SynReceived)
+    (x : Rx) (m : RecvMore) :
+    (listenNext inc x m).carried = listenCarried inc.agreed inc.log := by
+  have hph : phase inc.agreed inc.proto = .synReceived := by
+    rw [hm.phase_eq]; simp [rowPhase, hst]
+  have hph' : phase inc.agreed (proj (entries (inc.log ++ [.entry (.received x m)]))) ≠ .start := by
+    rw [Uniq.entries_append, Uniq.proj_append]
+    exact phase_ne_start_of_synReceived _ _ _ hph
+  exact listenCarried_snoc_rx _ _ x m hph'
+
+/-- The next log's protocol log is empty: the log before was in LISTEN. -/
+theorem listenNext_proto {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hm : RowMatchesInc lwB lwE l nm row inc) (hst : row.state = .SynReceived)
+    (hop : row.opened = conn.Opened.Passive) (htw : row.reopen.from_tw = false)
+    (x : Rx) (m : RecvMore) :
+    (listenNext inc x m).proto = [] := by
+  have hf := hm.syn_recv_listen_carried hst hop htw
+  dsimp only at hf
+  obtain ⟨-, -, -, hproj, -⟩ := hf
+  unfold Conn.proto Conn.log
+  have hc := listenNext_carried hm hst x m
+  simp only [listenNext] at hc ⊢
+  rw [hc, List.append_nil]
+  exact hproj
+
+theorem listenNext_not_ended {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hm : RowMatchesInc lwB lwE l nm row inc) (hst : row.state = .SynReceived)
+    (hop : row.opened = conn.Opened.Passive) (htw : row.reopen.from_tw = false)
+    (x : Rx) (m : RecvMore) :
+    ended (listenNext inc x m).proto = false := by
+  rw [listenNext_proto hm hst hop htw x m]
+  rfl
+
+/-- The empty log meets the untimed rules for the agreed values of any log that does. -/
+theorem validTraceUntimed_nil {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
+    (net : Network) (tolPpm : Nat) (a : Agreed) {tr : List Event}
+    (hv : ValidTraceUntimed cfgOf secret net tolPpm a tr) :
+    ValidTraceUntimed cfgOf secret net tolPpm a [] := by
+  obtain ⟨_, h2, h3, h4, h5, h6, _⟩ := hv
+  refine ⟨by simp [ConnectionPortsOk], h2, h3,
+    fun cap hc => ⟨by simp [sndState, withPrefix, withPrefixAux, SndState.init], (h4 cap hc).2⟩,
+    h5, h6, trivial, by simp [txs], by simp [ourSyns, txs],
+    ⟨fun k => by simp [acksSpent, rxs, withPrefix, withPrefixAux],
+      fun pe hpe => by simp [withPrefix, withPrefixAux] at hpe⟩,
+    fun pe hpe => by simp [withPrefix, withPrefixAux] at hpe⟩
+
+/-- The next log is correct for its pair (`Inc.Ok`): what it carries is the
+LISTEN log `RowMatchesInc.syn_recv_listen_carried` keeps. -/
+theorem incOk_listenNext {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network)
+    (hm : RowMatchesInc lwB lwE l nm row inc) (hst : row.state = .SynReceived)
+    (hop : row.opened = conn.Opened.Passive) (htw : row.reopen.from_tw = false)
+    (hnet : network inc.pair = some net) (x : Rx) (m : RecvMore)
+    (timestamps : (cfgOf secret).timestampsForNew = tcpEndpointConfig.timestampsForNew)
+    (hv0 : ValidTraceUntimed cfgOf secret net 0 inc.agreed [])
+    (hloc : ∀ a, boundToAddr row.bound = some a → net.localAddress = a) :
+    (listenNext inc x m).Ok cfgOf secret 0 tcpEndpointConfig := by
+  have hf := hm.syn_recv_listen_carried hst hop htw
+  dsimp only at hf
+  obtain ⟨-, -, -, -, -, -, hetu⟩ := hf
+  refine ⟨net, hnet, fun e he => by simp [listenNext] at he, ?_⟩
+  have hc := listenNext_carried hm hst x m
+  have hlog : (listenNext inc x m).log = listenCarried inc.agreed inc.log := by
+    show (listenNext inc x m).carried ++ ([] : List (Ev Msg)) = listenCarried inc.agreed inc.log
+    rw [hc, List.append_nil]
+  rw [hlog]
+  exact (hetu Secret cfgOf secret net inc.agreed timestamps hv0 hloc).1
+
+/-- The ended log and its `listenNext` follow each other, for a passive
+SYN-RECEIVED (`syn_recv_listen_carried`: not reopened from TIME-WAIT). -/
+theorem follows_listenNext {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (before : Option (Conn Msg))
+    (hm : RowMatchesInc lwB lwE l nm row inc) (hst : row.state = .SynReceived)
+    (hop : row.opened = conn.Opened.Passive) (htw : row.reopen.from_tw = false)
+    (x : Rx) (m : RecvMore) (hact : x.d.action = .toListen) :
+    Follows before ({ inc with own := inc.own ++ [.entry (.received x m)] } : Inc Msg).toConn
+      (listenNext inc x m).toConn := by
+  have hf := hm.syn_recv_listen_carried hst hop htw
+  dsimp only at hf
+  obtain ⟨hnreop, -⟩ := hf
+  exact follows_toListen before inc.toConn (listenNext inc x m).toConn x m hact hnreop rfl rfl
+
+end TcpLayerTopHandshakeSynRecvToListen

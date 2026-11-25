@@ -1,0 +1,333 @@
+import TcpLayerTopAssembly
+import TcpLayerTopCloseSpec
+import TcpLayerTopClosePull
+import TcpLayerTopCloseFrame
+
+/-! # Phase 3 (close): CLOSE and ABORT on a name that holds no connection
+
+`call_close_stale` and `call_abort_stale` prove the `call_close` and
+`call_abort` fields of `TcpLayerTopAssembly.Phase3Close` for every
+configuration, in every state the invariant allows, for a name whose slot
+holds no row, a row of another generation, or a row in CLOSED: the host
+answers "connection does not exist" (or, for CLOSE on a CLOSED row with a
+FIN still recorded, "connection closing"), logged as `hostRefused`, and
+the invariant holds after (`TcpLayerTopCloseFrame.frame`).
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopCloseLog TcpLayerTopCloseFrame
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+
+namespace TcpLayerTopCloseStale
+
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+
+/-- `Tcp::step_clock` moves the host clock to `max clock now`. -/
+theorem step_clock_ex (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (now : U64) :
+    ∃ now1 : U64, Tcp.step_clock mem s now = ok (now1, { s with clock := now1 }) ∧
+      now1.val = max s.clock.val now.val := by
+  rw [TcpLayerTopClosePull.step_clock_spec]
+  by_cases h : s.clock.val < now.val
+  · refine ⟨now, ?_, ?_⟩
+    · simp only [h, ↓reduceIte]
+    · omega
+  · refine ⟨s.clock, ?_, ?_⟩
+    · simp only [h, ↓reduceIte]
+    · omega
+
+/-- A row the rows store holds at `i` is in a slot below the count. -/
+theorem slot_of_row {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (hrel : TcpTopRel mem laws config key s l h) {i : Usize} {r : conn.Conn Bf Rn}
+    (hr : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some r)) :
+    SlotSome mem s i r := by
+  obtain ⟨cs, -, hrows, -, -⟩ := hrel.witness
+  obtain ⟨n, hn, -⟩ := hrows.count_ok
+  refine ⟨n, hn, ?_, hr⟩
+  by_contra hlt
+  have h0 := laws.rows.2.2.1 s.rows n i hn (by omega)
+  rw [hr] at h0
+  exact absurd (Result.ok_injective h0) (by simp)
+
+/-- A row that holds a report keeps `reports_owed` set: setting it again
+changes nothing. -/
+theorem reports_owed_keep {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (hrel : TcpTopRel mem laws config key s l h) {i : Usize} {r : conn.Conn Bf Rn}
+    (hr : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some r)) :
+    (r.reports.pending || s.reports_owed) = s.reports_owed := by
+  cases hp : r.reports.pending
+  · simp
+  · cases ho : s.reports_owed
+    · have := hrel.host_queue.reports_owed_sound ho i r (slot_of_row hrel hr)
+      rw [hp] at this
+      cases this
+    · rfl
+
+/-- The host step of a call that moves the host clock to `now1` and leaves
+every row as it was. -/
+theorem step_same {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (hrel : TcpTopRel mem laws config key s l h) {now1 : U64} (hnow : s.clock.val ≤ now1.val) :
+    Step mem s { s with clock := now1 } where
+  key := rfl
+  owed := rfl
+  owed_len := rfl
+  owed_start := rfl
+  turn := rfl
+  deferred_mask := rfl
+  deferred_at := rfl
+  reports_owed := rfl
+  advice_owed := rfl
+  clock_le := hnow
+  count := rfl
+  back := by
+    intro j r' hj
+    exact ⟨r', hj, rfl, Nat.le_refl _,
+      Nat.le_trans (hrel.clock_inv.row_now_le j r' (slot_of_row hrel hj)) hnow⟩
+  fwd := by
+    intro j r hj
+    exact ⟨r, hj, rfl, Nat.le_refl _,
+      Nat.le_trans (hrel.clock_inv.row_now_le j r (slot_of_row hrel hj)) hnow⟩
+
+/-- The host step of a call that moves the host clock to `now1` and the
+clock of the row at slot `i` to `X`, writing it back (`RowSet`). -/
+theorem step_rowset {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (hrel : TcpTopRel mem laws config key s l h) {now1 : U64} (hnow : s.clock.val ≤ now1.val)
+    {t : Rw} {i : Usize} {r r1 : conn.Conn Bf Rn} {X : U64} {b : Bool}
+    (hr : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some r))
+    (hset : TcpLayerTopCloseSpec.RowSet mem s.rows t i r1)
+    (hr1 : r1 = { r with now := X }) (hX1 : r.now.val ≤ X.val) (hX2 : X.val ≤ now1.val)
+    (hb : b = s.reports_owed) :
+    Step mem s { s with clock := now1, rows := t, reports_owed := b } where
+  key := rfl
+  owed := rfl
+  owed_len := rfl
+  owed_start := rfl
+  turn := rfl
+  deferred_mask := rfl
+  deferred_at := rfl
+  reports_owed := hb
+  advice_owed := rfl
+  clock_le := hnow
+  count := hset.1
+  back := by
+    intro j r' hj
+    rw [hset.2 j] at hj
+    by_cases hji : j = i
+    · simp only [hji, ↓reduceIte] at hj
+      obtain rfl := Option.some.inj (Result.ok_injective hj)
+      exact ⟨r, hji ▸ hr, by rw [hr1], by rw [hr1]; exact hX1, by rw [hr1]; exact hX2⟩
+    · simp only [hji, ↓reduceIte] at hj
+      exact ⟨r', hj, rfl, Nat.le_refl _,
+        Nat.le_trans (hrel.clock_inv.row_now_le j r' (slot_of_row hrel hj)) hnow⟩
+  fwd := by
+    intro j r0 hj
+    by_cases hji : j = i
+    · subst hji
+      rw [hr] at hj
+      obtain rfl := Option.some.inj (Result.ok_injective hj)
+      refine ⟨r1, by rw [hset.2 j]; simp, by rw [hr1], by rw [hr1]; exact hX1,
+        by rw [hr1]; exact hX2⟩
+    · exact ⟨r0, by rw [hset.2 j]; simp only [hji, ↓reduceIte]; exact hj, rfl, Nat.le_refl _,
+        Nat.le_trans (hrel.clock_inv.row_now_le j r0 (slot_of_row hrel hj)) hnow⟩
+
+/-- A call refused for a name that holds no connection, logged as
+`hostRefused` at the step's time: the `call` obligation, given the host's
+answer and a state step that moves only clocks. -/
+theorem callObl_refused {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {now : U64} {q : HostQ} (hrel : TcpTopRel mem laws config key s l h)
+    {ans : fictionet_interface_streams.tcp.TcpHostAnswer} {out' : Slice U8}
+    {s' : Tcp M Bf Rn Rw Ow}
+    (hcall : (tcpHostApi mem).call s now q = ok ((ans, out'), s'))
+    (hstep : Step mem s s') (hclk : s'.clock.val = max s.clock.val now.val)
+    (nm : Nat) (c : UserAsk) (why : CallError)
+    (habove : ∀ done, tcpReading.above done (.call q) = .call nm c)
+    (hup : tcpReading.up (.answer (ans, out')) (.user nm (.refused why))) :
+    CallObl mem laws config key s l h now q := by
+  have hltT : (tcpHostForm config.receive_bytes key).latest l ≤
+      (tcpHostForm config.receive_bytes key).clock l now := Nat.le_max_right _ _
+  have hk := kept_refused config.receive_bytes key
+    (t := (tcpHostForm config.receive_bytes key).clock l now) q (ans, out') nm c why habove hup
+    hltT hrel.kept
+  have hne := neutral_hostRefused ((tcpHostForm config.receive_bytes key).clock l now)
+    (.call nm c) why
+  refine ⟨(ans, out'), s',
+    [.hostRefused ((tcpHostForm config.receive_bytes key).clock l now) (.call nm c) why],
+    hcall, ?_, ?_, ?_⟩
+  · have hh := toHostLog_neutral hne l []
+    have ho := owedState_neutral hne l []
+    have hp := pendingReports_neutral hne l []
+    simp only [List.append_nil] at hh ho hp
+    have hlatle : (tcpHostForm config.receive_bytes key).latest l ≤
+        (tcpHostForm config.receive_bytes key).latest
+          (l ++ [.hostRefused ((tcpHostForm config.receive_bytes key).clock l now) (.call nm c) why]) := by
+      rw [TcpLayerTopCloseLog.latest_append]; exact Nat.le_max_left _ _
+    refine frame laws config hrel hstep ⟨hh, ho, hp, fun t nm hx => List.mem_append_left _ hx,
+      hk.allowed.2.2.2,
+      fun hrec => recoverable_drop_neutral config.receive_bytes key hne (fun t nm h => nomatch h)
+        hlatle hrec⟩ ?_ hk
+    rw [TcpLayerTopCloseLog.latest_append, latest_single]
+    have h1 := hrel.clock_inv.clock_eq
+    show s'.clock.val = max ((tcpHostForm config.receive_bytes key).latest l)
+      (max now.val ((tcpHostForm config.receive_bytes key).latest l))
+    rw [hclk, h1]
+    omega
+  · intro e he t' ht
+    rw [List.mem_singleton] at he
+    subst he
+    cases ht
+    rfl
+  · exact onTime_neutral config.receive_bytes key hne rfl hltT
+
+/-- `host_call` on CLOSE: the host clock steps, then `host_close`. -/
+theorem api_close (s : Tcp M Bf Rn Rw Ow) (now : U64)
+    (nm : fictionet_interface_streams.tcp.TcpName) (data out : Slice U8) {now1 : U64}
+    (hsc : Tcp.step_clock mem s now = ok (now1, { s with clock := now1 }))
+    {ans : fictionet_interface_streams.tcp.TcpHostAnswer} {s2 : Tcp M Bf Rn Rw Ow}
+    (hcl : Tcp.host_close mem { s with clock := now1 } now1 nm = ok (ans, s2)) :
+    (tcpHostApi mem).call s now (.Close nm, data, out) = ok ((ans, out), s2) := by
+  simp [tcpHostApi, Tcp.host_call, hsc, hcl]
+
+/-- `host_call` on ABORT: the host clock steps, then `host_abort`. -/
+theorem api_abort (s : Tcp M Bf Rn Rw Ow) (now : U64)
+    (nm : fictionet_interface_streams.tcp.TcpName) (data out : Slice U8) {now1 : U64}
+    (hsc : Tcp.step_clock mem s now = ok (now1, { s with clock := now1 }))
+    {ans : fictionet_interface_streams.tcp.TcpHostAnswer} {s2 : Tcp M Bf Rn Rw Ow}
+    (hab : Tcp.host_abort mem { s with clock := now1 } now1 nm = ok (ans, s2)) :
+    (tcpHostApi mem).call s now (.Abort nm, data, out) = ok ((ans, out), s2) := by
+  simp [tcpHostApi, Tcp.host_call, hsc, hab]
+
+/-- The row's clock after a host call at `now1` moved it: `now1` if later. -/
+theorem now_bump (r : conn.Conn Bf Rn) (now1 : U64) :
+    r.now.val ≤ (if r.now.val < now1.val then now1 else r.now).val ∧
+      (r.now.val ≤ now1.val → (if r.now.val < now1.val then now1 else r.now).val ≤ now1.val) := by
+  by_cases h : r.now.val < now1.val
+  · simp only [h, ↓reduceIte]; omega
+  · simp only [h, ↓reduceIte]; omega
+
+/-- **Phase 3, `call_close`, for a name that holds no connection**: no row
+in its slot, a row of another generation, or a row in CLOSED. -/
+theorem call_close_stale {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data out : Slice U8)
+    (hrel : TcpTopRel mem laws config key s l h)
+    (hst : ∀ r, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some r) →
+      r.generation = nm.generation → r.state = conn.State.Closed) :
+    CallObl mem laws config key s l h now (.Close nm, data, out) := by
+  obtain ⟨now1, hsc, hnow1⟩ := step_clock_ex mem s now
+  have hle : s.clock.val ≤ now1.val := by omega
+  have hclk : now.val ≤ now1.val := by omega
+  obtain ⟨ans, t, b, hcl, o, hrow, hnone, hmis, hmat⟩ :=
+    TcpLayerTopCloseSpec.host_close_spec mem laws.rows { s with clock := now1 } now1 nm
+  have hcall := api_close s now nm data out hsc hcl
+  cases o with
+  | none =>
+    obtain ⟨ha, ht, hb⟩ := hnone rfl
+    subst ha ht hb
+    exact callObl_refused hrel hcall (step_same hrel hle) hnow1 (tcpNameId nm) .close
+      .connectionDoesNotExist (fun _ => rfl) (Or.inr ⟨_, .connectionDoesNotExist, trivial, rfl⟩)
+  | some r =>
+    by_cases hg : r.generation = nm.generation
+    · obtain ⟨res, r1, hc, hset, hb, -, herr⟩ := hmat r rfl hg
+      have hsta : r.state = conn.State.Closed := hst r hrow hg
+      obtain ⟨X, hXdef⟩ : ∃ X : U64, X = if r.now.val < now1.val then now1 else r.now := ⟨_, rfl⟩
+      rw [← hXdef] at hc
+      obtain ⟨res', r1', hc', hfin, hnofin, -, -, -, -, -⟩ :=
+        TcpLayerTopCloseSpec.close_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst { r with now := X }
+      rw [hc] at hc'
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective hc')
+      have hX := now_bump r now1
+      rw [← hXdef] at hX
+      have hr1 : r1 = { r with now := X } := by
+        by_cases hf : r.send.fin = conn.Fin.None
+        · exact (hnofin hf hsta).2
+        · exact (hfin hf).2
+      have hb' : b = s.reports_owed := by
+        rw [hb, hr1]
+        show (r.reports.pending || s.reports_owed) = s.reports_owed
+        exact reports_owed_keep hrel hrow
+      have hstep := step_rowset hrel hle hrow hset hr1 hX.1 (hX.2 (Nat.le_trans
+        (hrel.clock_inv.row_now_le _ r (slot_of_row hrel hrow)) hle)) hb'
+      by_cases hf : r.send.fin = conn.Fin.None
+      · have hres := (hnofin hf hsta).1
+        obtain ⟨te, hte, hans⟩ := herr _ hres
+        simp only [tcp_error_of, Result.ok.injEq] at hte
+        subst hte hans
+        exact callObl_refused hrel hcall hstep hnow1 (tcpNameId nm) .close
+          .connectionDoesNotExist (fun _ => rfl) (Or.inr ⟨_, .connectionDoesNotExist, trivial, rfl⟩)
+      · have hres := (hfin hf).1
+        obtain ⟨te, hte, hans⟩ := herr _ hres
+        simp only [tcp_error_of, Result.ok.injEq] at hte
+        subst hte hans
+        exact callObl_refused hrel hcall hstep hnow1 (tcpNameId nm) .close
+          .connectionClosing (fun _ => rfl) (Or.inr ⟨_, .connectionClosing, trivial, rfl⟩)
+    · obtain ⟨ha, hb, hset⟩ := hmis r rfl hg
+      subst ha
+      have hstep := step_rowset hrel hle hrow hset (X := r.now) rfl (Nat.le_refl _)
+        (Nat.le_trans (hrel.clock_inv.row_now_le _ r (slot_of_row hrel hrow)) hle) hb
+      exact callObl_refused hrel hcall hstep hnow1 (tcpNameId nm) .close
+        .connectionDoesNotExist (fun _ => rfl) (Or.inr ⟨_, .connectionDoesNotExist, trivial, rfl⟩)
+
+/-- **Phase 3, `call_abort`, for a name that holds no connection**: no row
+in its slot, a row of another generation, or a row in CLOSED. -/
+theorem call_abort_stale {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data out : Slice U8)
+    (hrel : TcpTopRel mem laws config key s l h)
+    (hst : ∀ r, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some r) →
+      r.generation = nm.generation → r.state = conn.State.Closed) :
+    CallObl mem laws config key s l h now (.Abort nm, data, out) := by
+  obtain ⟨now1, hsc, hnow1⟩ := step_clock_ex mem s now
+  have hle : s.clock.val ≤ now1.val := by omega
+  have hclk : now.val ≤ now1.val := by omega
+  obtain ⟨ans, t, b, hab, o, hrow, hnone, hmis, hmat⟩ :=
+    TcpLayerTopCloseSpec.host_abort_spec mem laws.rows { s with clock := now1 } now1 nm
+  have hcall := api_abort s now nm data out hsc hab
+  cases o with
+  | none =>
+    obtain ⟨ha, ht, hb⟩ := hnone rfl
+    subst ha ht hb
+    exact callObl_refused hrel hcall (step_same hrel hle) hnow1 (tcpNameId nm) .abort
+      .connectionDoesNotExist (fun _ => rfl) (Or.inr ⟨_, .connectionDoesNotExist, trivial, rfl⟩)
+  | some r =>
+    by_cases hg : r.generation = nm.generation
+    · have hsta : r.state = conn.State.Closed := hst r hrow hg
+      obtain ⟨-, htw_false⟩ := hmat r rfl hg
+      obtain ⟨res, r1, hc, hset, hb, -, herr⟩ := htw_false (by simp [TcpLayerTopCloseSpec.isTimeWaitDue, hsta])
+      obtain ⟨X, hXdef⟩ : ∃ X : U64, X = if r.now.val < now1.val then now1 else r.now := ⟨_, rfl⟩
+      rw [← hXdef] at hc
+      obtain ⟨res', r1', hc', hclosed, -⟩ :=
+        TcpLayerTopCloseSpec.abort_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst { r with now := X }
+      rw [hc] at hc'
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective hc')
+      have hX := now_bump r now1
+      rw [← hXdef] at hX
+      obtain ⟨hres, hr1⟩ := hclosed hsta
+      have hb' : b = s.reports_owed := by
+        rw [hb, hr1]
+        show (r.reports.pending || s.reports_owed) = s.reports_owed
+        exact reports_owed_keep hrel hrow
+      have hstep := step_rowset hrel hle hrow hset hr1 hX.1 (hX.2 (Nat.le_trans
+        (hrel.clock_inv.row_now_le _ r (slot_of_row hrel hrow)) hle)) hb'
+      obtain ⟨te, hte, hans⟩ := herr _ hres
+      simp only [tcp_error_of, Result.ok.injEq] at hte
+      subst hte hans
+      exact callObl_refused hrel hcall hstep hnow1 (tcpNameId nm) .abort
+        .connectionDoesNotExist (fun _ => rfl) (Or.inr ⟨_, .connectionDoesNotExist, trivial, rfl⟩)
+    · obtain ⟨ha, hb, hset⟩ := hmis r rfl hg
+      subst ha
+      have hstep := step_rowset hrel hle hrow hset (X := r.now) rfl (Nat.le_refl _)
+        (Nat.le_trans (hrel.clock_inv.row_now_le _ r (slot_of_row hrel hrow)) hle) hb
+      exact callObl_refused hrel hcall hstep hnow1 (tcpNameId nm) .abort
+        .connectionDoesNotExist (fun _ => rfl) (Or.inr ⟨_, .connectionDoesNotExist, trivial, rfl⟩)
+
+end TcpLayerTopCloseStale
+
+#print axioms TcpLayerTopCloseStale.call_close_stale
+#print axioms TcpLayerTopCloseStale.call_abort_stale
