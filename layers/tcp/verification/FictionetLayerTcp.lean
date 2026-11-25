@@ -138,6 +138,7 @@ public import FictionetLayerTcp.Groups.conn_Conn_owe_challenge_ack
 public import FictionetLayerTcp.Groups.arrive_Conn_time_wait_again
 public import FictionetLayerTcp.Groups.arrive_Conn_arrive_open_syn
 public import FictionetLayerTcp.Groups.arrive_Conn_paws_rejects_fields
+public import FictionetLayerTcp.Groups.arrive_Conn_update_window
 public import FictionetLayerTcp.Groups.arrive_Conn_advance_una
 public import FictionetLayerTcp.Groups.arrive_Conn_arrive_open_general
 public import FictionetLayerTcp.Groups.arrive_Conn_offered

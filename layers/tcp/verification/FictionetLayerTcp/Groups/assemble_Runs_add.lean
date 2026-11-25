@@ -279,15 +279,15 @@ def arrive.Conn.arrive_ack_with
             if (self2.send.una <= ack) && (ack <= self3.send.max)
             then
               do
-              let i6 ← seq.lift_seq self3.recv.next seg.seq
-              arrive.Conn.update_window coreconvertAsRefBSliceU8Inst
+              let position ← seq.lift_seq self3.recv.next seg.seq
+              arrive.Conn.take_window coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
                 coreconvertAsMutESliceRunInst
                 {
                   self3
                     with
                     has_rx_ack_window := true, last_rx_ack_window := seg.window
-                } i6 ack seg.window
+                } position self2.send.una ack offered
             else
               ok
                 {
@@ -410,15 +410,15 @@ def arrive.Conn.arrive_ack_with
           if (self2.send.una <= ack) && (ack <= self3.send.max)
           then
             do
-            let i2 ← seq.lift_seq self3.recv.next seg.seq
-            arrive.Conn.update_window coreconvertAsRefBSliceU8Inst
+            let position ← seq.lift_seq self3.recv.next seg.seq
+            arrive.Conn.take_window coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst
               {
                 self3
                   with
                   has_rx_ack_window := true, last_rx_ack_window := seg.window
-              } i2 ack seg.window
+              } position self2.send.una ack offered
           else
             ok
               {
