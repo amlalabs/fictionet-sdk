@@ -190,13 +190,14 @@ theorem listenRow_match {Bf Rn : Type}
     (hawait : awaitsAt nm (toHostLog l') =
       some ⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩)
     {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network)
+    (timestamps : (cfgOf secret).timestampsForNew = tcpEndpointConfig.timestampsForNew)
     (hv0 : ValidTraceUntimed cfgOf secret net 0 inc.agreed [])
     (hloc : ∀ a, boundToAddr row.bound = some a → net.localAddress = a) :
     RowMatchesInc lwB lwE l' nm (listenRow row rs) (listenNext inc x m) := by
   have hf := hm.syn_recv_listen_carried hst hop htw
   dsimp only at hf
   obtain ⟨hnreop, hlistens, hlistening, hproj, -, hall, hboth⟩ := hf
-  have hnp := (hboth Secret cfgOf secret net inc.agreed hv0 hloc).2
+  have hnp := (hboth Secret cfgOf secret net inc.agreed timestamps hv0 hloc).2
   have hproto := listenNext_proto hm hst hop htw x m
   have hlog : (listenNext inc x m).log = listenCarried inc.agreed inc.log := by
     show (listenNext inc x m).carried ++ ([] : List (Ev Msg)) = listenCarried inc.agreed inc.log
