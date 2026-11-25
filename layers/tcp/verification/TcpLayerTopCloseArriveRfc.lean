@@ -1030,7 +1030,7 @@ theorem hostReads_snoc_reopen {Secret : Type}
           List.take_of_length_le (by simp; omega)
         rw [htk] at haw₁ haw₂
         have hli : listens cNew.carried = false := by
-          first | rfl | simp [listens, lastCall, entries, cNew]
+          rfl
         have hlist_nm : (recordAt cs' (L ++ [HostEv.conn nm xTag]) nm).listening = [] := by
           unfold recordAt
           rw [hcs'nm, hsub, TcpLayerTopRecoverable.awaitsAt_snoc nm nm xTag L hnopen]

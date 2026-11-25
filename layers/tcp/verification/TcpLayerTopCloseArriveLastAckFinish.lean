@@ -251,7 +251,12 @@ theorem lastAck_close_step {M Bf Rn Rw Ow : Type}
     rw [hnet_pair] at hn0'; obtain rfl := Option.some.inj hn0'
     have h0 := htrk k hk
     rw [hinc1_ent, List.append_assoc]; exact h0
-  have hR2 := hostReads_reacts (t := x.t) rsE hR1 hnm1 hcs1_nm hhost_le1
+  have hns1 : nextStart inc1.toConn ≠ .listen := by
+    have hp : inc1.toConn.proto = inc.proto ++ [.received x] := hinc1_proto
+    unfold nextStart
+    rw [hp, List.getLast?_append_of_ne_nil _ (List.cons_ne_nil _ _)]
+    simp [hact_proc]
+  have hR2 := hostReads_reacts (t := x.t) rsE hR1 hnm1 hcs1_nm hns1 hhost_le1
     (fun e he => ⟨hrsE' e he, (hrsE e he).2⟩) hokR
   -- `HostReads`, step 3: `.wire (.closed t .finished)`
   let L2 : List (HostEv Msg) :=
