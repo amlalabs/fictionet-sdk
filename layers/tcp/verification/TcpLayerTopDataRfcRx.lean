@@ -222,7 +222,7 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
       (((List.range tr.length).filter (fun k => decide (i < k))).map fun k =>
         match tr[k]?, congestionNow (tr.take k) with
         | some (.congestion _ c), some pc =>
-          if cubicOn (tr.take k) = false ∧ pc.ssthresh < pc.cwnd ∧ inRecovery a (tr.take k) = false then c.cwnd - pc.cwnd else 0
+          if cubicOn (tr.take k) = false ∧ pc.ssthresh < pc.cwnd ∧ caGrowth a (tr.take k) = true then c.cwnd - pc.cwnd else 0
         | _, _ => 0).sum ≤ maxSmssInRange tr i (tr.length - 1))
     (hloss_rec2_new : ∀ i s n ep, i < tr.length → tr[i]? = some (.sent s n) →
       streamSend a (proj (tr.take i)) s.seg = true → (lossEpisode a (tr.take i)).1 = some ep →

@@ -2,6 +2,7 @@ import TcpLayerTopTimersTickRtoRmiQuiet
 import TcpLayerTopTimersTickShared
 import TcpLayerTopDataProcRetransObs
 import TcpProtoSpec.SendStream
+import TcpLayerTopFrameReads
 
 /-! # Phase 4 (`TcpLayerTopTimersTickRtoRmiLog`): the endpoint log after an RTO backoff
 
@@ -605,6 +606,230 @@ theorem report_stall_backoff (cfg : EndpointConfig) (a : Agreed) (tr : List (Ent
     change reached a (tr ++ suffix) y t (thresholds cfg a (tr ++ suffix) y).1 = true
     rw [threshold, reaches]
     exact hit
+
+/-! ## Causal avoidance accounting through the exact timeout suffix -/
+
+/-- The expiry is the actual last trigger before its congestion record. -/
+theorem caGrowth_after_timer (a : Agreed) (tr : List (Entry M)) (t : Nat) :
+    caGrowth a (tr ++ [.timerExpired t]) = false := by
+  unfold caGrowth
+  rw [lastTrigger_of_getLast (show (tr ++ [Entry.timerExpired t]).getLast? =
+    some (.timerExpired t) by simp) (show (Entry.timerExpired t : Entry M).isReaction = false by rfl)]
+
+private theorem sum_range_zero_extension (n extra cutoff : Nat) (f g : Nat → Nat)
+    (prefixEq : ∀ k, k < n → f k = g k)
+    (tail : ∀ k, n ≤ k → k < n + extra → f k = 0) :
+    (((List.range (n + extra)).filter (fun k => cutoff < k ∧ k ≤ n + extra - 1)).map f).sum =
+      (((List.range n).filter (fun k => cutoff < k ∧ k ≤ n - 1)).map g).sum := by
+  have bounded (count : Nat) :
+      (List.range count).filter (fun k => decide (cutoff < k ∧ k ≤ count - 1)) =
+        (List.range count).filter (fun k => decide (cutoff < k)) := by
+    apply List.filter_congr
+    intro k member
+    have bound := List.mem_range.mp member
+    apply decide_eq_decide.mpr
+    omega
+  rw [bounded (n + extra), bounded n]
+  suffices all : ∀ m, (∀ k, n ≤ k → k < n + m → f k = 0) →
+      (((List.range (n + m)).filter (fun k => decide (cutoff < k))).map f).sum =
+        (((List.range n).filter (fun k => decide (cutoff < k))).map g).sum from all extra tail
+  intro m
+  induction m with
+  | zero =>
+    intro _
+    simp only [Nat.add_zero]
+    congr 1
+    apply List.map_congr_left
+    intro k member
+    exact prefixEq k (List.mem_range.mp (List.mem_filter.mp member).1)
+  | succ m ih =>
+    intro zeros
+    rw [show n + (m + 1) = (n + m) + 1 by omega, List.range_succ,
+      List.filter_append, List.map_append, List.sum_append,
+      ih (fun k lower upper => zeros k lower (by omega))]
+    have last := zeros (n + m) (by omega) (by omega)
+    by_cases included : cutoff < n + m <;> simp [included, last]
+
+/-- Appending an entry whose actual causal contribution is zero preserves
+exactly the inclusive avoidance sum used by the row invariant. -/
+theorem avoidance_sum_snoc_zero (a : Agreed) (tr : List (Entry M)) (e : Entry M) (i : Nat)
+    (zero : (match e, congestionNow tr with
+      | .congestion _ c, some pc =>
+        if cubicOn tr = false ∧ pc.ssthresh ≤ pc.cwnd ∧ caGrowth a tr = true
+        then c.cwnd - pc.cwnd else 0
+      | _, _ => 0) = 0) :
+    (let after := tr ++ [e]
+     (((List.range after.length).filter (fun k => i < k ∧ k ≤ after.length - 1)).map fun k =>
+       match after[k]?, congestionNow (after.take k) with
+       | some (.congestion _ c), some pc =>
+         if cubicOn (after.take k) = false ∧ pc.ssthresh ≤ pc.cwnd ∧ caGrowth a (after.take k) = true
+         then c.cwnd - pc.cwnd else 0
+       | _, _ => 0).sum) =
+    (((List.range tr.length).filter (fun k => i < k ∧ k ≤ tr.length - 1)).map fun k =>
+      match tr[k]?, congestionNow (tr.take k) with
+      | some (.congestion _ c), some pc =>
+        if cubicOn (tr.take k) = false ∧ pc.ssthresh ≤ pc.cwnd ∧ caGrowth a (tr.take k) = true
+        then c.cwnd - pc.cwnd else 0
+      | _, _ => 0).sum := by
+  dsimp only
+  simp only [List.length_append, List.length_singleton]
+  apply sum_range_zero_extension
+  · intro k before
+    rw [List.getElem?_append_left before, List.take_append_of_le_length (Nat.le_of_lt before)]
+  · intro k lower upper
+    have same : k = tr.length := by omega
+    subst k
+    simp only [List.getElem?_append_right (le_refl _), Nat.sub_self,
+      List.getElem?_cons_zero, List.take_left' rfl]
+    cases e <;> cases pc : congestionNow tr <;> simp_all only [pc]
+
+/-- The exact runtime timeout suffix contributes no new causal growth,
+including its optional congestion record and all bookkeeping entries. -/
+theorem avoidance_sum_backoff (a : Agreed) (tr : List (Entry M)) (t : Nat)
+    (cong : Option CongestionVars) (cr na rep : Bool) (i : Nat) :
+    (let after : List (Entry M) := tr ++ rtoBackoffEntries t cong cr na rep
+     (((List.range after.length).filter (fun k => i < k ∧ k ≤ after.length - 1)).map fun k =>
+       match after[k]?, congestionNow (after.take k) with
+       | some (.congestion _ c), some pc =>
+         if cubicOn (after.take k) = false ∧ pc.ssthresh ≤ pc.cwnd ∧ caGrowth a (after.take k) = true
+         then c.cwnd - pc.cwnd else 0
+       | _, _ => 0).sum) =
+    (((List.range tr.length).filter (fun k => i < k ∧ k ≤ tr.length - 1)).map fun k =>
+      match tr[k]?, congestionNow (tr.take k) with
+      | some (.congestion _ c), some pc =>
+        if cubicOn (tr.take k) = false ∧ pc.ssthresh ≤ pc.cwnd ∧ caGrowth a (tr.take k) = true
+        then c.cwnd - pc.cwnd else 0
+      | _, _ => 0).sum := by
+  let total (q : List (Entry M)) :=
+    (((List.range q.length).filter (fun k => i < k ∧ k ≤ q.length - 1)).map fun k =>
+      match q[k]?, congestionNow (q.take k) with
+      | some (.congestion _ c), some pc =>
+        if cubicOn (q.take k) = false ∧ pc.ssthresh ≤ pc.cwnd ∧ caGrowth a (q.take k) = true
+        then c.cwnd - pc.cwnd else 0
+      | _, _ => 0).sum
+  let first := tr ++ [Entry.timerExpired t]
+  let second := first ++ (match cong with | some c => [Entry.congestion t c] | none => [])
+  let third := second ++ (if cr then [Entry.wire (.cwndReduced t)] else [])
+  let fourth := third ++ (if na then [Entry.negativeAdvice t] else [])
+  let fifth := fourth ++ (if rep then [Entry.report t .excessiveRetransmission] else [])
+  have timer : total first = total tr := avoidance_sum_snoc_zero a tr _ i rfl
+  have congestion : total second = total first := by
+    cases cong with
+    | none => exact congrArg total (List.append_nil first)
+    | some c =>
+      apply avoidance_sum_snoc_zero
+      cases pc : congestionNow first <;> simp [first, pc, caGrowth_after_timer]
+  have reduced : total third = total second := by
+    cases cr with
+    | false => exact congrArg total (List.append_nil second)
+    | true => exact avoidance_sum_snoc_zero a second _ i rfl
+  have advice : total fourth = total third := by
+    cases na with
+    | false => exact congrArg total (List.append_nil third)
+    | true => exact avoidance_sum_snoc_zero a third _ i rfl
+  have report : total fifth = total fourth := by
+    cases rep with
+    | false => exact congrArg total (List.append_nil fourth)
+    | true => exact avoidance_sum_snoc_zero a fourth _ i rfl
+  have full : tr ++ rtoBackoffEntries t cong cr na rep = fifth := by
+    rw [append_backoff_eq]
+    simp only [fifth, fourth, third, second, first, backoffRest, List.append_assoc]
+  change total (tr ++ rtoBackoffEntries t cong cr na rep) = total tr
+  rw [full, report, advice, reduced, congestion, timer]
+
+/-- Adding records cannot lower the largest SMSS in the extended range. -/
+theorem maxSmssInRange_append_ge (tr suffix : List (Entry M)) (i : Nat) :
+    maxSmssInRange tr i (tr.length - 1) ≤
+      maxSmssInRange (tr ++ suffix) i ((tr ++ suffix).length - 1) := by
+  unfold maxSmssInRange
+  rw [List.length_append, List.range_add, List.filter_append, List.filterMap_append,
+    List.foldl_append]
+  have filterEq :
+      (List.range tr.length).filter (fun k => decide (i < k ∧ k ≤ tr.length + suffix.length - 1)) =
+        (List.range tr.length).filter (fun k => decide (i < k ∧ k ≤ tr.length - 1)) := by
+    apply List.filter_congr
+    intro k member
+    have before := List.mem_range.mp member
+    apply decide_eq_decide.mpr
+    omega
+  rw [filterEq]
+  have grows (xs : List Nat) (initial : Nat) : initial ≤ xs.foldl max initial := by
+    cases xs with
+    | nil => exact Nat.le_refl _
+    | cons x rest =>
+      rw [List.foldl_max_eq_max (by simp)]
+      exact Nat.le_max_left _ _
+  refine Nat.le_trans ?_ (grows _ _)
+  apply Nat.le_of_eq
+  congr 1
+  apply List.filterMap_congr
+  intro k member
+  have before := List.mem_range.mp (List.mem_filter.mp member).1
+  rw [List.getElem?_append_left before]
+
+/-- The actual timeout suffix preserves the existing avoidance budget when
+that budget was present before the timeout. The Fast branch is separate. -/
+theorem rowAvoidanceHistory_backoff_nonFast {B E : Type}
+    (row after : fictionet_layer_tcp.conn.Conn B E) (inc : Inc TcpLayerTopInv.Msg)
+    (t : Nat) (cong : Option CongestionVars) (cr na rep : Bool)
+    (history : TcpLayerTopInv.rowAvoidanceHistory row inc)
+    (notFast : row.congestion.recovery ≠ .Fast)
+    (una : after.send.una = row.send.una)
+    (maximum : after.send.max = row.send.max)
+    (round : after.congestion.round_end = row.congestion.round_end) :
+    TcpLayerTopInv.rowAvoidanceHistory after
+      (TcpLayerTopFrame.Inc.appendOwn inc ((rtoBackoffEntries t cong cr na rep).map Ev.entry)) := by
+  unfold TcpLayerTopInv.rowAvoidanceHistory at history ⊢
+  intro _
+  simp only [TcpLayerTopFrame.appendOwn_agreed, TcpLayerTopFrame.appendOwn_entries, entries_map_entry]
+  intro i tx more within sent stream y lower upper occupied
+  have oldIndex : i < (entries inc.log).length := by
+    by_contra notBefore
+    have inSuffix : (rtoBackoffEntries (M := TcpLayerTopInv.Msg) t cong cr na rep)[i - (entries inc.log).length]? =
+        some (.sent tx more) := by
+      rwa [List.getElem?_append_right (by omega)] at sent
+    exact backoff_noSent _ (List.mem_of_getElem? inSuffix) tx more rfl
+  have oldSent : (entries inc.log)[i]? = some (.sent tx more) := by
+    rwa [List.getElem?_append_left oldIndex] at sent
+  have oldStream : streamSend inc.agreed (proj ((entries inc.log).take i)) tx.seg = true := by
+    simpa only [List.take_append_of_le_length (Nat.le_of_lt oldIndex)] using stream
+  rw [una] at lower
+  rw [maximum] at upper
+  have bound := history notFast i tx more oldIndex oldSent oldStream y lower upper occupied
+  have sums := avoidance_sum_backoff inc.agreed (entries inc.log) t cong cr na rep i
+  dsimp only at sums bound ⊢
+  constructor
+  · intro beyond
+    have oldBeyond : row.congestion.round_end.val ≤ y := by rwa [round] at beyond
+    refine Eq.trans ?_ (bound.1 oldBeyond)
+    -- Compare the actual row matcher pointwise with the generic sum.
+    convert sums using 1 <;>
+      (congr 1
+       apply List.map_congr_left
+       intro k member
+       clear bound sums history stream occupied oldSent oldStream within sent
+       split <;> split <;> simp_all)
+  · intro before
+    have oldBefore : y < row.congestion.round_end.val := by rwa [round] at before
+    refine Nat.le_trans ?_ ((bound.2 oldBefore).trans
+      (maxSmssInRange_append_ge (entries inc.log) (rtoBackoffEntries t cong cr na rep) i))
+    apply Nat.le_of_eq
+    convert sums using 1 <;>
+      (congr 1
+       apply List.map_congr_left
+       intro k member
+       clear bound sums history stream occupied oldSent oldStream within sent
+       split <;> split <;> simp_all)
+
+#print axioms rowAvoidanceHistory_backoff_nonFast
+
+#print axioms maxSmssInRange_append_ge
+
+#print axioms avoidance_sum_snoc_zero
+#print axioms avoidance_sum_backoff
+
+#print axioms caGrowth_after_timer
+#print axioms sum_range_zero_extension
 
 /-! ## 7. LISTEN carried over a passive return (`listenCarried`) -/
 

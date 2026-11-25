@@ -80,7 +80,7 @@ theorem congestionRecordsOk_agreed (net : Network) (a a' : Agreed) {tr : List (E
 theorem caPerRttOk_agreed (a a' : Agreed) {tr : List (Entry Message)} (h : NoProc (proj tr))
     (H : CaPerRttOk a tr) : CaPerRttOk a' tr := by
   unfold CaPerRttOk at H ⊢
-  simpa only [streamSend_take a a' h, sndState_take a a' h, inRecovery_take a a' h] using H
+  simpa only [streamSend_take a a' h, sndState_take a a' h, caGrowth_take a a' h] using H
 
 theorem ecnResponseOk_agreed (a a' : Agreed) {tr : List (Entry Message)} (h : NoProc (proj tr))
     (H : EcnResponseOk a tr) : EcnResponseOk a' tr := by
