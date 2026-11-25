@@ -292,9 +292,57 @@ theorem restoredRow_due {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
     rw [hfin] at h'
     cases h'
 
+/-- Facts of the TIME-WAIT row itself for its slot. -/
+theorem restoredRow_rows {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {row : conn.Conn Bf Rn} {prev inc : Inc Msg} {s' : Tcp M Bf Rn Rw Ow}
+    (tws : conn.TimeWaitSaved) (mask : U8) (w : U64)
+    (hsv : SavedTw laws config key row inc prev)
+    (hmask : (mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val)) :
+    let R := restoredRow row tws mask w
+    R.state ≠ .Closed ∧ R.state ≠ .SynSent ∧ R.state ≠ .Listen ∧ (R.state ≠ .TimeWait → False) ∧
+    ((R.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
+      (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0) ∧
+    (((R.state = .SynSent ∨ R.state = .SynReceived) → R.send.una = R.send.iss) ∧
+      (R.send.una = R.send.iss →
+        R.state = .SynSent ∨ R.state = .SynReceived ∨ R.state = .FinWait1)) ∧
+    ((R.state = .Closed → R.recv.edge.val - R.recv.next.val ≤ 1073741824) ∧
+      (R.state = .Listen →
+        R.send.fin = conn.Fin.None ∧ R.recv.fin = false ∧ R.recv.buffer.len = 0#usize ∧
+        R.recv.edge.val - R.recv.next.val ≤ 1073741824) ∧
+      (R.state = .SynSent →
+        R.recv.fin = false ∧ R.recv.buffer.len = 0#usize ∧ R.send.max.val ≤ R.send.iss.val + 1 ∧
+        R.agreed.receive_shift.val = tcpShiftFor config.receive_bytes.val)) ∧
+    (R.send.max.val ≤ textStart R + R.send.buffer.len.val +
+      (match R.send.fin with | .Sent at' => if R.send.una.val ≤ at'.val then 1 else 0 | _ => 0)) ∧
+    ¬ (0 < R.send.buffer.len.val) := by
+  intro R
+  unfold SavedTw at hsv
+  dsimp only at hsv
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, s18, _⟩ := hsv
+  have hst : R.state = .TimeWait := rfl
+  have hlen : R.send.buffer.len.val = 0 := rfl
+  have hts_R : textStart R = row.reopen.saved.send_max.val := by
+    show max row.reopen.saved.send_max.val (row.reopen.saved.send_iss.val + 1) = _
+    omega
+  have huna : R.send.una = row.reopen.saved.send_max := rfl
+  have hiss : R.send.iss = row.reopen.saved.send_iss := rfl
+  have hmax : R.send.max = row.reopen.saved.send_max := rfl
+  refine ⟨by rw [hst]; intro h; cases h, by rw [hst]; intro h; cases h,
+    by rw [hst]; intro h; cases h, fun h => h hst,
+    fun h => by rw [← hmask]; exact h, ⟨fun h => ?_, fun h => ?_⟩,
+    ⟨fun h => ?_, fun h => ?_, fun h => ?_⟩, ?_, by rw [hlen]; exact Nat.lt_irrefl 0⟩
+  · rw [hst] at h; rcases h with h | h <;> cases h
+  · rw [huna, hiss] at h
+    exact absurd (congrArg UScalar.val h) (Nat.ne_of_gt s18)
+  · rw [hst] at h; cases h
+  · rw [hst] at h; cases h
+  · rw [hst] at h; cases h
+  · rw [hts_R, hlen, hmax]
+    omega
+
 /-! ## `EndNextStep` for the return to TIME-WAIT -/
 
-count_heartbeats in
 theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -447,9 +495,8 @@ theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
       prev.proto.dropLast := by
     have h := hetu.2.2.2.2.1
     rwa [hJ] at h
-  have hts_R : textStart (restoredRow row tws mask w) = row.reopen.saved.send_max.val := by
-    show max row.reopen.saved.send_max.val (row.reopen.saved.send_iss.val + 1) = _
-    omega
+  obtain ⟨rNC, rNS, rNL, rTW, rDef, rSyn, rPre, rSmb, rLen⟩ :=
+    restoredRow_rows (s' := s') tws mask w hsv hmask
   refine
     { slot := hslot, syn_recv := hst, cs_nm := hcs', match0 := hm, act := hact, xt := hxt,
       fits := hfits, dispatch := hdispatch, inc1_ok := hinc1_ok,
@@ -466,36 +513,30 @@ theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
       clk := hclk', owed := howed, owed_start := hstart, owed_len := hlen, key_eq := hkey,
       turn := hturn, reports_owed := hrep, advice_owed := hadv, deferred_mask := hdm,
       deferred_at := hda, count := hcnt, other := hother, at_row := hat,
-      not_closed := (fun h => by cases h), not_syn_sent := (fun h => by cases h),
+      not_closed := rNC, not_syn_sent := rNS,
       generation := rfl, reset := rfl, reports_kept := ⟨rfl, rfl, rfl⟩, negative_advice := rfl,
       cold := hcold,
       now_le := Nat.le_trans (hclk.row_now_le at_ row hslot) (by rw [hclk']; omega),
-      deferred_bit := fun h => by
-        show (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0
-        rw [← hmask]; exact h,
+      deferred_bit := rDef,
       rx_storage := rfl, rtt_config := rfl, from_tw := rfl, ends_eq := fun _ => rfl,
       retrans_wf := ⟨(hRows.retrans_limits_wf at_ row hslot).1,
         (hRows.retrans_limits_wf at_ row hslot).2.1, s77⟩,
-      syn_una_iss := fun _ => ⟨(fun h => by rcases h with h | h <;> cases h),
-        fun h => absurd (congrArg UScalar.val h) (Nat.ne_of_gt s18)⟩,
+      syn_una_iss := fun _ => rSyn,
       ts_offset := fun _ => hts, receive_shift := fun _ => hrsh,
-      pre_sync := ⟨(fun h => by cases h), (fun h => by cases h), (fun h => by cases h)⟩,
-      send_max_le_buf := (fun _ => by
-        rw [hts_R]; show row.reopen.saved.send_max.val ≤ row.reopen.saved.send_max.val + 0 + _
-        omega),
+      pre_sync := rPre, send_max_le_buf := fun _ => rSmb,
       slot_wf := restoredRow_slotWf tws mask w hsv hst (slotWf_of_rowsInv hRows hslot) hm' hshifts
         hka hut hsack,
-      unique_listen := (fun h => by cases h),
+      unique_listen := fun h => absurd h rNL,
       rto_floor := fun h => absurd hrt h, persist_floor := fun h => absurd hpe h,
       time_wait_exact := fun _ => htwe,
-      time_wait_only := fun h => absurd rfl h,
+      time_wait_only := fun h => (rTW h).elim,
       user_timeout_valid := fun h => absurd hutR h, idle_positive := fun h => absurd hid h,
       idle_exact := hidle,
       wake_eq := hwake,
       owed_ready := dOwed, ack_armed := dAck, rto_armed := dRto,
-      zwp_armed := fun _ _ h => absurd h (Nat.lt_irrefl 0),
+      zwp_armed := fun _ _ h => absurd h rLen,
       fin_progress := dFin,
-      unsent_progress := fun _ h => absurd h (Nat.lt_irrefl 0) }
+      unsent_progress := fun _ h => absurd h rLen }
   · -- d_clean
     intro z mz hcar
     exfalso
