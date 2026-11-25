@@ -585,6 +585,7 @@ theorem restore_time_wait_spec {B E : Type}
           hop_limit := sv.hop_limit,
           reports := { c.reports with enabled := sv.reports_enabled },
           reopen := { c.reopen with saved := tws, from_tw := false, tw_at_far := sv.tw_at_far },
+          karn := conn.KarnRtt.OFF,
           ecn := sv.ecn,
           send_cold := sv.send_cold,
           recv_cold := { c.recv_cold with ts_recent_at := sv.ts_recent_at },
@@ -635,6 +636,7 @@ theorem restore_time_wait_spec {B E : Type}
       hop_limit := sv.hop_limit,
       reports := { c.reports with enabled := sv.reports_enabled },
       reopen := { c.reopen with saved := tws, from_tw := false, tw_at_far := sv.tw_at_far },
+      karn := conn.KarnRtt.OFF,
       ecn := sv.ecn,
       send_cold := sv.send_cold,
       recv_cold := { c.recv_cold with ts_recent_at := sv.ts_recent_at },
@@ -1090,14 +1092,17 @@ theorem arrive_syn_sent_spec {B E : Type}
                 ok (arrive.Reply.None, self6)
               else ok (arrive.Reply.None, self5)
             else do
+              let self4 ← conn.Conn.refresh_cold_mask bR bM eR eM
+                { self3 with
+                  state := conn.State.SynReceived,
+                  send := { self3.send with
+                    window := i3, wl1 := self3.recv.irs, max_window := i3 } }
               let i4 ← lift (core.convert.num.FromU64U32.from seg.ack)
               let i5 ← seq.CYCLE + i4
               ok (arrive.Reply.None,
-                { self3 with
-                  state := conn.State.SynReceived, ack_owed := true,
-                  send := { self3.send with
-                    next := self3.send.iss, window := i3,
-                    wl1 := self3.recv.irs, wl2 := i5, max_window := i3 } })
+                { self4 with
+                  ack_owed := true,
+                  send := { self4.send with next := self4.send.iss, wl2 := i5 } })
           obtain ⟨s3, i3, hs3_eq, hi3_eq, h3_gen, h3_ends, h3_bnd, h3_op, h3_reop, h3_now, h3_owes,
               h3_txb, h3_txm, h3_snd, h3_rtt, h3_rc, h3_sck, h3_tr, h3_tp, h3_ttw, h3_ta, h3_rep,
               h3_irs, h3_nxt, h3_ed, h3_rb, h3_re, h3_rf, h3_smss, h3_ss, h3_rs, h3_cgm, h3_cgr,
@@ -1204,16 +1209,24 @@ theorem arrive_syn_sent_spec {B E : Type}
                 rw [hb5_eq, hb6_eq]; simp only [hcond, ↓reduceIte]; rfl
               refine ⟨.None, s5, hs3_eq.trans hk_eq, Or.inr (Or.inr (Or.inl ⟨rfl, s5, ?_, hs5_props⟩))⟩
               simp only [hcond, ↓reduceIte]; rfl
-          · obtain ⟨i5, hi5, -⟩ := ok_of_spec
+          · obtain ⟨m4, hm4, hcd4⟩ := refresh_cold_mask_spec bR bM eR eM
+              { s3 with
+                state := conn.State.SynReceived,
+                send := { s3.send with window := i3, wl1 := s3.recv.irs, max_window := i3 } }
+            obtain ⟨i5, hi5, -⟩ := ok_of_spec
               (UScalar.add_spec (x := seq.CYCLE) (y := core.convert.num.FromU64U32.from seg.ack) (by scalar_tac))
+            have hcd4_v : (m4.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+              have h1 := congrArg UScalar.val hcd4
+              simp only [UScalar.val_and] at h1
+              exact h1.trans h3_cd
             have hk_eq : k s3 i3 = ok (.None,
                 { s3 with
-                  state := conn.State.SynReceived, ack_owed := true,
+                  state := conn.State.SynReceived, ack_owed := true, cold_mask := m4,
                   send := { s3.send with
                     next := s3.send.iss, window := i3,
                     wl1 := s3.recv.irs, wl2 := i5, max_window := i3 } }) := by
               dsimp only [k]
-              simp only [hrg, Bool.false_eq_true, ↓reduceIte, lift, bind_ok, hi5]
+              simp only [hrg, Bool.false_eq_true, ↓reduceIte, hm4, lift, bind_ok, hi5]
             refine ⟨.None, _, hs3_eq.trans hk_eq,
               Or.inr (Or.inr (Or.inr ⟨rfl, rfl, rfl, h3_owes, h3_gen, h3_ends, h3_bnd, h3_op,
                 h3_reop, h3_now, h3_txb, h3_txm, h3_rc, by rw [h3_rtt]; exact hbnd,
@@ -1222,7 +1235,7 @@ theorem arrive_syn_sent_spec {B E : Type}
                 by rw [hi3_eq, hwn], by dsimp only; rw [h3_snd], by dsimp only; rw [h3_snd],
                 h3_irs, h3_nxt, h3_ed, h3_rb, h3_re, h3_rf, h3_sck,
                 h3_smss, h3_ss, h3_rs, h3_cgm, h3_cgr, h3_cgry, h3_tr, h3_tp, h3_ttw, h3_ta,
-                h3_rep, h3_cd⟩))⟩
+                h3_rep, hcd4_v⟩))⟩
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair]
     obtain ⟨br, hbr, -, -⟩ := has_ok seg.flags arrive.RST
@@ -1242,29 +1255,40 @@ theorem arrive_syn_sent_spec {B E : Type}
       | true =>
         simp only [↓reduceIte]
         let k : conn.Conn B E → U64 → Result (arrive.Reply × conn.Conn B E) := fun self3 i3 => do
+          let self4 ← conn.Conn.refresh_cold_mask bR bM eR eM
+            { self3 with
+              state := conn.State.SynReceived,
+              send := { self3.send with
+                window := i3, wl1 := self3.recv.irs, max_window := i3 } }
           let i4 ← lift (core.convert.num.FromU64U32.from seg.ack)
           let i5 ← seq.CYCLE + i4
           ok (arrive.Reply.None,
-            { self3 with
-              state := conn.State.SynReceived, ack_owed := true,
-              send := { self3.send with
-                next := self3.send.iss, window := i3,
-                wl1 := self3.recv.irs, wl2 := i5, max_window := i3 } })
+            { self4 with
+              ack_owed := true,
+              send := { self4.send with next := self4.send.iss, wl2 := i5 } })
         obtain ⟨s3, i3, hs3_eq, hi3_eq, h3_gen, h3_ends, h3_bnd, h3_op, h3_reop, h3_now, h3_owes,
             h3_txb, h3_txm, h3_snd, h3_rtt, h3_rc, h3_sck, h3_tr, h3_tp, h3_ttw, h3_ta, h3_rep,
             h3_irs, h3_nxt, h3_ed, h3_rb, h3_re, h3_rf, h3_smss, h3_ss, h3_rs, h3_cgm, h3_cgr,
             h3_cgry, h3_cd⟩ :=
           arrive_syn_sent_setup bR bM eR eM c mss ws sack_perm seg shift hshift (fun b3 b4 =>
             ((b3 && (¬ b4)) && false) || ((b3 && b4) && decide (¬ False))) k
+        obtain ⟨m4, hm4, hcd4⟩ := refresh_cold_mask_spec bR bM eR eM
+          { s3 with
+            state := conn.State.SynReceived,
+            send := { s3.send with window := i3, wl1 := s3.recv.irs, max_window := i3 } }
         obtain ⟨i5, hi5, -⟩ := ok_of_spec
           (UScalar.add_spec (x := seq.CYCLE) (y := core.convert.num.FromU64U32.from seg.ack) (by scalar_tac))
+        have hcd4_v : (m4.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+          have h1 := congrArg UScalar.val hcd4
+          simp only [UScalar.val_and] at h1
+          exact h1.trans h3_cd
         have hk_eq : k s3 i3 = ok (.None,
             { s3 with
-              state := conn.State.SynReceived, ack_owed := true,
+              state := conn.State.SynReceived, ack_owed := true, cold_mask := m4,
               send := { s3.send with
                 next := s3.send.iss, window := i3,
                 wl1 := s3.recv.irs, wl2 := i5, max_window := i3 } }) := by
-          dsimp only [k]; simp only [lift, bind_ok, hi5]
+          dsimp only [k]; simp only [hm4, lift, bind_ok, hi5]
         refine ⟨.None, _, hs3_eq.trans hk_eq,
           Or.inr (Or.inr (Or.inr ⟨rfl, rfl, rfl, h3_owes, h3_gen, h3_ends, h3_bnd, h3_op,
             h3_reop, h3_now, h3_txb, h3_txm, h3_rc, by rw [h3_rtt]; exact hbnd,
@@ -1273,7 +1297,7 @@ theorem arrive_syn_sent_spec {B E : Type}
             by rw [hi3_eq, hwn], by dsimp only; rw [h3_snd], by dsimp only; rw [h3_snd],
             h3_irs, h3_nxt, h3_ed, h3_rb, h3_re, h3_rf, h3_sck,
             h3_smss, h3_ss, h3_rs, h3_cgm, h3_cgr, h3_cgry, h3_tr, h3_tp, h3_ttw, h3_ta,
-            h3_rep, h3_cd⟩))⟩
+            h3_rep, hcd4_v⟩))⟩
 
 theorem time_wait_due_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

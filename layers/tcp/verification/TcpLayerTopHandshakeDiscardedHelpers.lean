@@ -605,6 +605,22 @@ theorem tcpTopRel_replace_recv_buf_free {M Bf Rn Rw Ow : Type}
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
           · subst j; subst r; dsimp only [row2]; rw [hbuf_len]; exact hrows.rx_shift_eq at_ row hsb
           · exact hrows.rx_shift_eq j r hsb
+        retrans_limits_wf := fun j r hs => by
+          rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
+          · subst j; subst r; exact hrows.retrans_limits_wf at_ row hsb
+          · exact hrows.retrans_limits_wf j r hsb
+        syn_una_iss_sync := fun j r hs => by
+          rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
+          · subst j; subst r; exact hrows.syn_una_iss_sync at_ row hsb
+          · exact hrows.syn_una_iss_sync j r hsb
+        ts_offset_sync := fun j r hs => by
+          rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
+          · subst j; subst r; exact hrows.ts_offset_sync at_ row hsb
+          · exact hrows.ts_offset_sync j r hsb
+        receive_shift_sync := fun j r hs => by
+          rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
+          · subst j; subst r; exact hrows.receive_shift_sync at_ row hsb
+          · exact hrows.receive_shift_sync j r hsb
         pre_sync_clean := fun j r hs => by
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
           · subst j; subst r; dsimp only [row2]; rw [hbuf_rl]; exact hrows.pre_sync_clean at_ row hsb
