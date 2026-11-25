@@ -1064,6 +1064,31 @@ def TimerResendCursor {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
     row.resend = .No ∧ (row.send.next.val < row.send.max.val →
       row.send.next.val ≤ max row.send.una.val row.send_cold.timer_resent_end.val)
 
+/-- Deferring the chosen row retains its send cursor and resend coverage.
+The deferral event leaves the protocol history unchanged. -/
+theorem timer_resend_deferred_row {s : Tcp M Bf Rn Rw Ow} {i : Usize}
+    {row : conn.Conn Bf Rn} {inc : Inc Msg} {l : List (CallsEv Msg)}
+    (storage : TcpStorageLaws mem) (now : U64)
+    (prepared : s.prepared = Prepared.Row i) (slot : SlotSome mem s i row)
+    (cursor : TimerResendCursor row) (range : TimerResentRange row inc) :
+    let es : List (CallsEv Msg) :=
+      [.deferred (TcpLayerTopTimersChosen.effNow s now).val (slotRecordId i row)]
+    ∃ after,
+      (tcpTakes mem).LayerInst.deferred s now = ok after ∧
+      SlotSome mem after i (TcpLayerTopTimersChosen.deferRow row) ∧
+      toHostLog (l ++ es) = toHostLog l ∧
+      TimerResendCursor (TcpLayerTopTimersChosen.deferRow row) ∧
+      TimerResentRange (TcpLayerTopTimersChosen.deferRow row) inc := by
+  obtain ⟨count, counted, bound, observed⟩ := slot
+  obtain ⟨_, _, run, countAfter, _, readsAfter⟩ :=
+    TcpLayerTopTimersChosen.deferred_chosen_row mem storage.rows s now i row count
+      prepared counted bound observed
+  refine ⟨_, run, ⟨count, countAfter, bound, ?_⟩, ?_, cursor, range⟩
+  · simpa using readsAfter i
+  · rw [toHostLog_append]; simp [toHostLog]
+
+#print axioms timer_resend_deferred_row
+
 /-- The real backoff places the resend cursor at the first outstanding position. -/
 theorem timer_resend_cursor_backoff
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
