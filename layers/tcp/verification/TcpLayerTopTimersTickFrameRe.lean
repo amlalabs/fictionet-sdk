@@ -51,6 +51,11 @@ theorem rel_of_slot_reincarnate {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
     {h : List LayerEv} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {es : List (CallsEv Msg)} {xs : List (Tagged Msg)}
     (hRel : TcpTopRel mem laws config key s l h)
+    {cs : Nat → List (Inc Msg)}
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hnb : NotBeforeInv mem laws s cs l)
+    (hdueBefore : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
     (hup : SlotUpdate mem s s' at_ row')
     (hro : s.reports_owed = true → s'.reports_owed = true)
@@ -95,19 +100,24 @@ theorem rel_of_slot_reincarnate {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
         (row'.state ≠ .Closed →
           RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId at_ row) row' cn) ∧
         (row'.state = .Closed → ClosedIncOk config key (l ++ es) (slotRecordId at_ row) cn)) :
-    TcpTopRel mem laws config key s' (l ++ es) h := by
+    TcpTopRel mem laws config key s' (l ++ es) h ∧
+    ∃ cs',
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' ∧
+      RowsInv mem laws config key (s') cs' (l ++ es) ∧
+      NotBeforeInv mem laws (s') cs' (l ++ es) ∧
+      DueInv mem laws (s') cs' (l ++ es) ∧
+      ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
   have hlive : row.state ≠ .Closed := by rw [hst_old]; intro h0; cases h0
   have hdefer' : row'.state ≠ .Closed → (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
       row.state ≠ .Closed ∧ (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 :=
     fun hn hb => ⟨hlive, hdefer hn hb⟩
-  obtain ⟨cs, hR, hRows, hnb, hdue⟩ := hRel.witness
   have hci := hRel.clock_inv
   have hq := hRel.host_queue
   have hid0 : slotRecordId at_ row' = slotRecordId at_ row := by unfold slotRecordId; rw [hgen]
   set nm := slotRecordId at_ row with hnm_def
   have hid : slotRecordId at_ row' = nm := hid0
   have hcases := slot_cases hup hslot
-  have hold := slotInv_of_invs hci hq hRows hnb hdue hslot
+  have hold := slotInv_of_invs hci hq hRows hnb hdueBefore hslot
   obtain ⟨cs', ie, cn, hR', hcs_ne, hcs_nm, hfe, hfn, hnw, hcl_e, hrmi', hcl_n⟩ :=
     hnew cs hR hRows hold
   have hL : toHostLog (l ++ es) = toHostLog l ++ xs.map (HostEv.conn nm) := by
@@ -138,7 +148,7 @@ theorem rel_of_slot_reincarnate {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
     · exact hnw
     · have hne := hother_slot j r hj hs0
       exact slotInv_append_other hhost hxopen hne (hcs_ne _ hne)
-        (slotInv_of_invs hci hq hRows hnb hdue hs0) hup.clock hro hao
+        (slotInv_of_invs hci hq hRows hnb hdueBefore hs0) hup.clock hro hao
   have hold_slot : ∀ j r, SlotSome mem s' j r → j ≠ at_ → SlotSome mem s j r := by
     intro j r hs hj
     rcases (hcases j r).1 hs with ⟨rfl, _⟩ | ⟨_, hs0⟩
@@ -394,7 +404,10 @@ theorem rel_of_slot_reincarnate {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
   have hKept' : Kept (tcpHostForm config.receive_bytes key) tcpReading (l ++ es) h :=
     TcpLayerTopTimersTickShared.kept_append_silent_list hRel.kept hsilent
       ⟨⟨cs', hR'⟩, ⟨ost, host'⟩, ⟨prs', hprs'⟩, hnd'⟩
-  exact ⟨hKept', hClk', hQ', ⟨cs', hR', hRows', hnb', hdue'⟩⟩
+  exact ⟨⟨hKept', hClk', hQ', ⟨cs', hR', hRows', hnb', hdue'⟩⟩,
+    cs', hR', hRows', hnb', hdue', hcs_ne⟩
+
+#print axioms rel_of_slot_reincarnate
 
 end
 

@@ -205,14 +205,15 @@ theorem return_tw_keep_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       (B := { rI with
         retrans := { rI.retrans with r1_advised := true, negative_advice_owed := true },
         reports := r1Reports rI, cold_mask := cm }) rfl (hp2 at_ row hslot)
-  refine ⟨TcpLayerTopTimersTickFrameRe.rel_of_slot_reincarnate hRel hslot hup raiseFlags_ro
+  obtain ⟨cs, hR, hRows, hnb, hdueBefore⟩ := hRel.witness
+  refine ⟨(TcpLayerTopTimersTickFrameRe.rel_of_slot_reincarnate hRel hR hRows hnb hdueBefore hslot hup raiseFlags_ro
     raiseFlags_ao rfl rfl rfl rfl hst (Or.inr (Or.inl rfl)) (fun h0 => by cases h0)
     (fun _ hb => by
       have hb' : (mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 := hb
       rw [hmask] at hb'
       exact hb')
     hhost hxopen (by rw [hnow]; exact hxtime) hsilent (by rw [hnow]; exact htime) howed
-    (TcpLayerTopTimersTickReturnEvents.retEvs_prs hrpr) hpend ?_,
+    (TcpLayerTopTimersTickReturnEvents.retEvs_prs hrpr) hpend ?_).1,
     TcpLayerTopTimersTickShared.at_of_time_list _ htime,
     fun e he => ⟨(hsilent e he).1, (hsilent e he).2.1⟩⟩
   intro cs hR hRows hold
