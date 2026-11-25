@@ -156,7 +156,7 @@ theorem rowMatchesInc_connRst_synRecv {Bf Rn : Type}
   have hecn := ecn_observers_snoc_nonProcess inc.agreed inc.proto x hne hnc
   have hecnq := TcpLayerTopHandshakeSynRecvRstObs.ecn_observers_snoc_quiet (a := inc.agreed)
     (p := inc.proto ++ [Event.received x]) (x := tx) (hq := hqr)
-  refine TcpLayerTopFrame.rowMatchesInc_frame hm ⟨hflt_row.1, hflt_row.2.1, hflt_row.2.2⟩ []
+  refine TcpLayerTopFrame.rowMatchesInc_frame hm (fun _ => ⟨hflt_row.1, hflt_row.2.1, hflt_row.2.2⟩) []
     (fun p _ => Part.same_refl p row) _ hk ?_
   frame_rest
   case no_owed_rst =>

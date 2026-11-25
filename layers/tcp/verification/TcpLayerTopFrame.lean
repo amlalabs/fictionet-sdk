@@ -12,7 +12,8 @@ the step keeps every group of log observers the field reads
 Two fields need more than their own statement: `retrans_sync` reads the
 retransmission observers at SND.UNA only while SND.UNA is outstanding, which
 follows from `snd_sync` of the same match and the row's send bounds
-(`RowBounds`, a conjunct of `RowsInv.slot_wf` for every live row);
+(`RowBounds`, a conjunct of `RowsInv.slot_wf` for every row with a four-tuple:
+`rowBounds_of_rowsInv`);
 `rcv_sync` reads the ACKs sent against RCV.NXT, which its own receive-state
 conjunct ties to the row.
 -/
@@ -33,6 +34,16 @@ and at most 2^30 + 2 octets in flight. -/
 def RowBounds {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
   row.send.iss.val ≤ row.send.una.val ∧ row.send.una.val ≤ row.send.max.val ∧
     row.send.max.val - row.send.una.val ≤ 1073741826
+
+/-- A live row in a slot of a host meeting `RowsInv` has its send bounds. -/
+theorem rowBounds_of_rowsInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    (hrows : RowsInv mem laws config key s cs l) {i : Usize} {row : conn.Conn Bf Rn}
+    (hs : SlotSome mem s i row) : HasFourTuple row.state → RowBounds row := by
+  intro hft
+  obtain ⟨-, h2, h3, h4, -, h6, -⟩ := (hrows.slot_wf i row hs).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+  exact ⟨h2, le_trans h3 h4, h6⟩
 
 /-- SND.UNA is outstanding while SND.UNA < SND.MAX, within the window. -/
 theorem outstanding_una_of (st : SndState) (u m : Nat)
@@ -62,7 +73,7 @@ log observers it reads. -/
 theorem Fld.log_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {sfx : List (Ev Msg)}
-    (hm : RowMatchesInc lwB lwE l nm row inc) (hb : RowBounds row)
+    (hm : RowMatchesInc lwB lwE l nm row inc) (hb : HasFourTuple row.state → RowBounds row)
     (hk : ∀ o ∈ f.logReads, o.Kept nm l inc l' sfx)
     (h : f.holds lwB lwE l nm row inc) :
     f.holds lwB lwE l' nm row (Inc.appendOwn inc sfx) := by
@@ -142,7 +153,7 @@ theorem Fld.log_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
     have hsnd := hm.snd_sync
     dsimp only [Fld.holds, appendOwn_agreed] at h ⊢
     intro hft hlt
-    obtain ⟨hb1, -, hb3⟩ := hb
+    obtain ⟨hb1, -, hb3⟩ := hb hft
     obtain ⟨si, su, sn, -⟩ := hsnd hft (by omega)
     have hout : outstanding (sndState inc.agreed (proj (entries inc.log)))
         (UInt32.ofNat row.send.una.val) = true :=
@@ -302,7 +313,7 @@ match that reads neither; the step proves the touched fields. -/
 theorem rowMatchesInc_frame {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     {sfx : List (Ev Msg)}
-    (hm : RowMatchesInc lwB lwE l nm row inc) (hb : RowBounds row)
+    (hm : RowMatchesInc lwB lwE l nm row inc) (hb : HasFourTuple row.state → RowBounds row)
     (changed : List Part) (hrow : ∀ p, p ∉ changed → p.Same row row')
     (kept : List Obs) (hlog : ∀ o ∈ kept, o.Kept nm l inc l' sfx)
     (hrest : ∀ f : Fld, f.Touched changed kept = true →
