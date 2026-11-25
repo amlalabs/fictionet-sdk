@@ -2,6 +2,7 @@ import TcpLayerTopHandshakeSynRecvEndNextDefs
 import TcpLayerTopHandshakeSynRecvEndNextListen
 import TcpLayerTopHandshakeSynRecvListenRules
 import TcpLayerTopHandshakeSynRecvBoundLocal
+import TcpLayerTopTimersTickRfc
 
 /-! # A passive SYN-RECEIVED back to LISTEN: the step's facts
 
@@ -138,6 +139,24 @@ theorem ringWf_clear {B : Type}
   obtain ⟨h1, _, _, _⟩ := h
   refine ⟨h1, by simp, fun hc => by simpa using hc, fun _ => ⟨by simp, by simp⟩⟩
 
+/-- `SlotWf` holds after the row's clock moves forward (`row.now := n'`), as
+`TcpLayerTopTimersTickNow.slotInv_now_bump` reads it. -/
+theorem slotWf_now_bump {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {last : Option (Inc Msg)}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {n' : U64}
+    (hwf : SlotWf laws config last l nm row) (hle : row.now.val ≤ n'.val) :
+    SlotWf laws config last l nm { row with now := n' } := by
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, hcl, hli, hft⟩ := hwf
+  refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, hcl, fun hl => ?_, fun hf => ?_⟩
+  · obtain ⟨a, inc, b, hm, c⟩ := hli hl
+    exact ⟨a, inc, b, TcpLayerTopTimersTickRfc.rmi_now_bump hm hle, c⟩
+  · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
+      a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, inc, b, hm, c⟩ := hft hf
+    exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
+      a19, a20, le_trans a21 hle, le_trans a22 hle, le_trans a23 hle, le_trans a24 hle, a25,
+      a26, a27, a28, a29.imp_right (fun hp => le_trans hp hle), inc, b,
+      TcpLayerTopTimersTickRfc.rmi_now_bump hm hle, c⟩
+
 /-- `SlotWf` of the LISTEN row against the next log. -/
 theorem listenRow_slotWf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {last : Option (Inc Msg)}
@@ -165,7 +184,6 @@ theorem endNextStep_listen {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore} (rs : conn.ReopenState)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hRows : RowsInv mem laws config key s cs l)
-    (hclk : ClockInv mem laws config.receive_bytes key s l)
     (hslot : SlotSome mem s at_ row)
     (hst : row.state = .SynReceived)
     (hop : row.opened = conn.Opened.Passive)
@@ -200,17 +218,18 @@ theorem endNextStep_listen {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
     (hother : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
-    (hat : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some (listenRow row rs)))
+    (n' : U64) (hn : row.now.val ≤ n'.val) (hn' : n'.val ≤ s'.clock.val)
+    (hat : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some (listenRow { row with now := n' } rs)))
     (hrs : rs.from_tw = false ∧ rs.tw_at_far = false)
     -- `settle_listen`'s keep branch: no other row listens on an overlapping bound.
     (hlisten : ∀ j r2, j ≠ at_ → SlotSome mem s j r2 →
       r2.state = .Listen → row.ends.local_port = r2.ends.local_port →
       bounds_overlap row.bound r2.bound = ok false ∧ bounds_overlap r2.bound row.bound = ok false) :
-    EndNextStep mem laws config key s s' cs l now at_ row (listenRow row rs) init inc x m
+    EndNextStep mem laws config key s s' cs l now at_ row (listenRow { row with now := n' } rs) init inc x m
       (listenNext inc x m) := by
   set nm := slotRecordId at_ row with hnm_def
   have hft : HasFourTuple row.state := by rw [hst]; trivial
-  have hnft : ¬ HasFourTuple (listenRow row rs).state := id
+  have hnft : ¬ HasFourTuple (listenRow { row with now := n' } rs).state := id
   have hproto := listenNext_proto hm hst hop htw x m
   have hnres : inc.start.isResumed = false := hm.syn_recv_not_resumed hst
   have hf := hm.syn_recv_listen_carried hst hop htw
@@ -236,14 +255,14 @@ theorem endNextStep_listen {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     rw [toHostLog_append, TcpLayerTopHandshakeHostLog.names_append]
     exact List.mem_append_left _ hm.in_names
   have hm' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [endEv nm inc.pair x m]) nm
-      (listenRow row rs) (listenNext inc x m) :=
-    listenRow_match hm hst hop htw x m rs hnames hawait (tcpLocalConfigOf config.receive_bytes) key net hv0
+      (listenRow { row with now := n' } rs) (listenNext inc x m) :=
+    listenRow_match (TcpLayerTopTimersTickRfc.rmi_now_bump hm hn) hst hop htw x m rs hnames hawait (tcpLocalConfigOf config.receive_bytes) key net rfl hv0
       hloc
-  have htn : (listenRow row rs).timers.retransmit = seq.FAR ∧
-      (listenRow row rs).timers.persist = seq.FAR ∧
-      (listenRow row rs).timers.time_wait = seq.FAR ∧
-      (listenRow row rs).timers.ack = seq.FAR ∧
-      (listenRow row rs).timers.idle = seq.FAR := by
+  have htn : (listenRow { row with now := n' } rs).timers.retransmit = seq.FAR ∧
+      (listenRow { row with now := n' } rs).timers.persist = seq.FAR ∧
+      (listenRow { row with now := n' } rs).timers.time_wait = seq.FAR ∧
+      (listenRow { row with now := n' } rs).timers.ack = seq.FAR ∧
+      (listenRow { row with now := n' } rs).timers.idle = seq.FAR := by
     simp only [listenRow]; unfold conn.Timers.NONE; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   have hwf := hRows.slot_wf at_ row hslot
   have hwfF := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
@@ -253,7 +272,7 @@ theorem endNextStep_listen {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       inc1_closed := hinc1_closed, inc1_syns_ws := hinc1_syns,
       d_own := rfl, d_pair := rfl, d_not_ended := listenNext_not_ended hm hst hop htw x m,
       follows := follows_listenNext _ hm hst hop htw x m hact,
-      d_ok := incOk_listenNext (tcpLocalConfigOf config.receive_bytes) key net hm hst hop htw hnet x m hv0
+      d_ok := incOk_listenNext (tcpLocalConfigOf config.receive_bytes) key net hm hst hop htw hnet x m rfl hv0
         hloc,
       reopens := ?_, d_clean := ?_, d_syns_ws := ?_, list_end := ?_, to_end := ?_,
       clk := hclk', owed := howed, owed_start := hstart, owed_len := hlen, key_eq := hkey,
@@ -261,9 +280,9 @@ theorem endNextStep_listen {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       deferred_at := hda, count := hcnt, other := hother, at_row := hat,
       not_closed := (fun h => by cases h), not_syn_sent := (fun h => by cases h),
       generation := rfl, reset := rfl, reports_kept := ⟨rfl, rfl, rfl⟩, negative_advice := rfl,
-      cold := listenRow_cold row rs hrs.1 (hRows.cold_mask_sound at_ row hslot),
-      now_le := Nat.le_trans (hclk.row_now_le at_ row hslot) (by rw [hclk']; omega),
-      deferred_bit := fun h => absurd (listenRow_deferred row rs) h,
+      cold := listenRow_cold _ rs hrs.1 (by exact hRows.cold_mask_sound at_ row hslot),
+      now_le := hn',
+      deferred_bit := fun h => absurd (listenRow_deferred _ rs) h,
       rx_storage := rfl, rtt_config := rfl, from_tw := hrs.1,
       ends_eq := fun h => absurd h hnft,
       retrans_wf := hRows.retrans_limits_wf at_ row hslot,
@@ -272,7 +291,7 @@ theorem endNextStep_listen {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       pre_sync := ⟨(fun h => by cases h),
         fun _ => ⟨rfl, rfl, rfl, hwfF.2.2.2.2.2.2.2.2.2.2.2.2.2.1⟩, fun h => by cases h⟩,
       send_max_le_buf := fun h => absurd h hnft,
-      slot_wf := listenRow_slotWf rs hst (slotWf_of_rowsInv hRows hslot) hm',
+      slot_wf := listenRow_slotWf rs hst (slotWf_now_bump (slotWf_of_rowsInv hRows hslot) hn) hm',
       unique_listen := fun _ j r2 hj hs2 hl2 hport => hlisten j r2 hj hs2 hl2 hport,
       rto_floor := fun h => absurd htn.1 h, persist_floor := fun h => absurd htn.2.1 h,
       persist_at_una := fun h => absurd htn.2.1 h,

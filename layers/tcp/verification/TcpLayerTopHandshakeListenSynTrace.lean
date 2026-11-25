@@ -46,6 +46,7 @@ def ListenEntryOk {M : Type} (bound : conn.Bound) : Entry M → Prop
   | .user _ c =>
     match c with
     | .openPassive la => la = boundToAddr bound
+    | .receive [] => True
     | .status | .setNagle _ | .setCubic _ | .setR2 _ | .setUserTimeout _
     | .setKeepAlive _ _ | .setReports _ | .setDiffserv _ | .setTtl _ => True
     | _ => False
@@ -57,10 +58,29 @@ def ListenEntryOk {M : Type} (bound : conn.Bound) : Entry M → Prop
 
 def ListenClean (l : List (CallsEv Msg)) (nm : Nat) (bound : conn.Bound) (inc : Inc Msg) : Prop :=
   inc.proto = [] ∧
-  (∀ e ∈ inc.log, e.addressed = false ∧ e.ends = none) ∧
+  (∀ e ∈ inc.own, e.addressed = false ∧ e.ends = none) ∧
   (∀ e ∈ entries inc.log, ListenEntryOk bound e) ∧
   (∀ x ∈ (subLog nm (toHostLog l)).drop ((subLog nm (toHostLog l)).length - inc.own.length),
     x.pair = none)
+
+/-- Listener reads return no octets, including successful empty reads. -/
+theorem receivedStream_nil_of_listenClean {M : Type} {bound : conn.Bound}
+    {tr : List (Entry M)} (clean : ∀ e ∈ tr, ListenEntryOk bound e) :
+    receivedStream tr = [] := by
+  induction tr with
+  | nil => rfl
+  | cons e rest ih =>
+    have allowed := clean e List.mem_cons_self
+    have tail := ih (fun x hx => clean x (List.mem_cons_of_mem _ hx))
+    cases e with
+    | user t call =>
+      cases call with
+      | receive data =>
+        cases data with
+        | nil => simpa [receivedStream] using tail
+        | cons _ _ => simp [ListenEntryOk] at allowed
+      | _ => simpa only [receivedStream, List.filterMap_cons] using tail
+    | _ => simpa only [receivedStream, List.filterMap_cons] using tail
 
 /-! ## Pure list / prefix / `Follows` / `HostReads` lemmas for `Listen + SYN` -/
 
@@ -79,6 +99,13 @@ theorem proj_entries_take_nil {M : Type} {xs : List (Ev M)} (h : proj (entries x
   have hsp : xs = xs.take k ++ xs.drop k := (List.take_append_drop k xs).symm
   rw [hsp, entries_append_ev, proj_append_entry, List.append_eq_nil_iff] at h
   exact h.1
+
+theorem listenCarried_of_empty_protocol {M : Type} (a : Agreed) (l : List (Ev M))
+    (empty : proj (entries l) = []) : listenCarried a l = l := by
+  have start : phase a (proj (entries l)) = .start := by rw [empty]; rfl
+  unfold listenCarried startPrefix
+  rw [List.range_succ, List.filter_append]
+  simp [start]
 
 theorem proj_take_nil {M : Type} {tr : List (Entry M)} (h : proj tr = []) (k : Nat) :
     proj (tr.take k) = [] := by
@@ -108,56 +135,42 @@ private theorem actionOk_start_ne_reopen (cfg : LocalConfig) (a : Agreed) (x : R
 
 private theorem linked_resumed_proto_ne_nil {Secret M : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
-    {prev b inc : Inc M}
-    (hfol1 : Follows none prev.toConn b.toConn ∨ ∃ p0, Follows (some p0) prev.toConn b.toConn)
+    {prev b inc : Inc M} {before : Option (Conn M)} {resumed : Bool}
+    (hfol1 : Follows before prev.toConn b.toConn)
     (hfol2 : Follows (some prev.toConn) b.toConn inc.toConn)
     (hprev_ok : prev.Ok cfgOf secret tolPpm cfg)
-    (hres : inc.start = .resumed) :
+    (hres : inc.start = .resumed resumed) :
     inc.proto ≠ [] := by
   obtain ⟨-, hns2, hm2⟩ := hfol2
-  rw [show inc.toConn.start = .resumed from hres] at hns2 hm2
+  rw [show inc.toConn.start = .resumed resumed from hres] at hns2 hm2
+  have hnext := hns2.resolve_right (fun ⟨_, hfresh⟩ => by cases hfresh)
   obtain ⟨prev', hprev_eq, hcar_inc, -⟩ := hm2
-  obtain rfl := Option.some.inj hprev_eq
+  have hprev : prev' = prev.toConn := (Option.some.inj hprev_eq).symm
+  subst prev'
   have hb_reop : b.start = .reopened := by
-    unfold nextStart at hns2
+    by_contra hnot
+    have hnot' : b.toConn.start ≠ .reopened := hnot
     cases hgl : b.toConn.proto.getLast? with
-    | none => rw [hgl] at hns2; cases hns2
-    | some e =>
-      rw [hgl] at hns2
-      cases e with
+    | none => simp [nextStart, hgl] at hnext
+    | some event =>
+      cases event with
       | received x =>
-        dsimp only at hns2
-        by_cases htl : x.d.action = .toListen
-        · simp only [htl, ↓reduceIte] at hns2
-          cases hbs : b.start <;> simp [hbs, Inc.toConn] at hns2
-          rfl
-        · simp only [htl, ↓reduceIte] at hns2
-          by_cases hrp : x.d.action = .reopen <;> simp [hrp] at hns2
-      | closed _ cause =>
-        cases cause <;> simp at hns2
-        cases hbs : b.start <;> simp [hbs, Inc.toConn] at hns2
-        rfl
-      | _ => cases hns2
-  have hfol1' : b.toConn.start = nextStart prev.toConn ∧
-      ∃ x y m, prev.toConn.log.getLast? = some (.entry (.received x m)) ∧
-        b.toConn.carried = [.entry (.received y m)] := by
-    rcases hfol1 with h1 | ⟨_, h1⟩
-    · obtain ⟨-, hns1, hm1⟩ := h1
-      have hst1 : b.toConn.start = .reopened := hb_reop
-      rw [hst1] at hm1
-      exact ⟨hns1, hm1⟩
-    · obtain ⟨-, hns1, hm1⟩ := h1
-      have hst1 : b.toConn.start = .reopened := hb_reop
-      rw [hst1] at hm1
-      exact ⟨hns1, hm1⟩
-  obtain ⟨hns1, x, y, m, hgl_prev, -⟩ := hfol1'
+        by_cases toListen : x.d.action = .toListen
+        · simp [nextStart, hgl, toListen, hnot'] at hnext
+        · by_cases reopen : x.d.action = .reopen <;>
+            simp [nextStart, hgl, toListen, reopen] at hnext
+      | closed _ cause => cases cause <;> simp [nextStart, hgl, hnot'] at hnext
+      | _ => simp [nextStart, hgl] at hnext
+  obtain ⟨-, hfol_start, hm1⟩ := hfol1
+  rw [show b.toConn.start = .reopened from hb_reop] at hfol_start hm1
+  have hns1 := hfol_start.resolve_right (fun ⟨_, hfresh⟩ => by cases hfresh)
+  obtain ⟨x, y, m, hgl_prev, -⟩ := hm1
   have hx_reop : x.d.action = .reopen := by
     have hgl_p : prev.toConn.proto.getLast? = some (.received x) := by
       obtain ⟨pre, hpre⟩ := List.getLast?_eq_some_iff.mp hgl_prev
       unfold Conn.proto
       rw [hpre, entries_append_ev, entries, proj_append_entry]
       simp [entries, proj, Entry.event?]
-    rw [show b.toConn.start = .reopened from hb_reop] at hns1
     unfold nextStart at hns1
     rw [hgl_p] at hns1
     dsimp only at hns1
@@ -257,11 +270,7 @@ theorem inc_start_fresh_or_listen {Secret M : Type}
               simp [Entry.event?])
           | resumed =>
             exfalso
-            have hfol1 : Follows none prev.toConn b.toConn ∨ ∃ p0, Follows (some p0) prev.toConn b.toConn := by
-              cases before with
-              | none => exact Or.inl hl.1
-              | some p0 => exact Or.inr ⟨p0, hl.1⟩
-            exact linked_resumed_proto_ne_nil hfol1 hl.2.1 (hok_xs prev List.mem_cons_self) hst hproto
+            exact linked_resumed_proto_ne_nil hl.1 hl.2.1 (hok_xs prev List.mem_cons_self) hst hproto
         | cons c ds'' =>
           simp only [List.cons_append, List.map_cons, Linked] at hl
           exact ih (some prev.toConn) b hl.2
@@ -287,7 +296,9 @@ private theorem linked_congr_last_listen {M : Type} (before : Option (Conn M))
       simp only [List.cons_append, List.nil_append, Linked] at h ⊢
       refine ⟨?_, trivial⟩
       obtain ⟨he, hns, hm⟩ := h.1
-      refine ⟨he, hst.trans hns, ?_⟩
+      refine ⟨he, ?_, ?_⟩
+      · rw [hst]
+        exact hns
       rcases hfl with hs | hs <;> (rw [hst, hs]; rw [hs] at hm; exact hcar.trans hm)
     | cons b ds =>
       simp only [List.cons_append, Linked] at h ⊢
@@ -317,8 +328,8 @@ private theorem incReopens_congr_last_listen {Secret M : Type}
     (h : IncReopens cfgOf secret tolPpm (init ++ [c])) :
     IncReopens cfgOf secret tolPpm (init ++ [c']) := by
   have hnr : c'.start ≠ .reopened := by rw [hst]; rcases hfl with h1 | h1 <;> rw [h1] <;> decide
-  have hns : c.start ≠ .resumed := by rcases hfl with h1 | h1 <;> rw [h1] <;> decide
-  have hns' : c'.start ≠ .resumed := by rw [hst]; exact hns
+  have hns : c.start.isResumed = false := by rcases hfl with h1 | h1 <;> rw [h1] <;> decide
+  have hns' : c'.start.isResumed = false := by rw [hst]; exact hns
   induction init with
   | nil => trivial
   | cons a rest ih =>
@@ -341,17 +352,8 @@ private theorem activeOpen_false_of_listenClean {M : Type} {bound : conn.Bound} 
     (h : ∀ e ∈ entries lg, ListenEntryOk bound e) :
     activeOpen lg = false := by
   unfold activeOpen
-  by_contra hne
-  have htrue : lastCall (entries lg) (fun c => match c with
-      | .openActive .. => some true
-      | .openPassive _ => some false
-      | _ => none) = some true := by
-    cases hlc : lastCall (entries lg) (fun c => match c with
-        | .openActive .. => some true
-        | .openPassive _ => some false
-        | _ => none) with
-    | none => simp [hlc] at hne
-    | some b => cases b <;> simp [hlc] at hne ⊢
+  apply beq_false_of_ne
+  intro htrue
   unfold lastCall at htrue
   have hmem : true ∈ (entries lg).reverse.filterMap (fun e => match e with
       | .user _ c => match c with
@@ -428,7 +430,7 @@ theorem hostReads_snoc_listen_syn {Secret : Type}
     (hmem : nm ∈ names log)
     (hcs_nm : cs nm = init ++ [inc])
     (hproto : inc.proto = [])
-    (hno_addr : ∀ e ∈ inc.log, e.addressed = false ∧ e.ends = none)
+    (hno_addr : ∀ e ∈ inc.own, e.addressed = false ∧ e.ends = none)
     (hent_ok : ∀ e ∈ entries inc.log, ListenEntryOk bound e)
     (hpair_none : ∀ y ∈ (subLog nm log).drop ((subLog nm log).length - inc.own.length), y.pair = none)
     (hnot_ended' : ended (({ inc with
@@ -442,7 +444,7 @@ theorem hostReads_snoc_listen_syn {Secret : Type}
     HostReads cfgOf secret tolPpm cfg (log ++ [.conn nm ⟨some pair', none, .entry (.received rx more)⟩])
       (fun n => if n = nm then init ++ [{ inc with
         pair := pair', agreed := agreed', own := inc.own ++ [.entry (.received rx more)] }] else cs n) := by
-  obtain ⟨hrecs, hev_all, hopen_ok, huniq_all, hact_all, hpw⟩ := hreads
+  obtain ⟨hrecs, hev_all, hopen_ok, huniq_all, hact_all, hlisten_all, hto_listen, hpw⟩ := hreads
   let x : Tagged Msg := ⟨some pair', none, .entry (.received rx more)⟩
   let inc' : Inc Msg := { inc with pair := pair', agreed := agreed', own := inc.own ++ [x.ev] }
   let cs' : Nat → List (Inc Msg) := fun n => if n = nm then init ++ [inc'] else cs n
@@ -463,7 +465,7 @@ theorem hostReads_snoc_listen_syn {Secret : Type}
         rw [← htot]; exact subLog_length_take_le nm log k
       exact stateOf_snoc_listen_le init inc pair' agreed' x.ev hproto hent_ok hle (awaitsAt nm (log.take k))
     · simp [cs', hn]
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   -- 1. RecReads
   · intro n hn
     rw [TcpLayerTopHandshakeHostSpecs.names_append] at hn
@@ -541,7 +543,7 @@ theorem hostReads_snoc_listen_syn {Secret : Type}
               rw [h1, List.getElem?_append_right (by simpa [totalOwn] using hge)] at h2
               exact List.mem_of_getElem? h2
             have hy_log : y.ev ∈ inc.log := List.mem_append_right _ hy_ev_mem
-            obtain ⟨haddr_f, hends_n⟩ := hno_addr y.ev hy_log
+            obtain ⟨haddr_f, hends_n⟩ := hno_addr y.ev hy_ev_mem
             refine ⟨(fun q hq => by rw [hyp] at hq; cases hq),
               (fun ha => by rw [haddr_f] at ha; cases ha),
               (fun lp rp la he => by rw [hends_n] at he; cases he), ?_⟩
@@ -814,7 +816,143 @@ theorem hostReads_snoc_listen_syn {Secret : Type}
       simp only [Nat.sub_self, List.getElem?_cons_zero, Option.some.injEq, HostEv.conn.injEq] at hi
       obtain ⟨rfl, rfl⟩ := hi
       simp [x] at hy
-  -- 6. Pairwise timestamps
+  -- A received segment cannot introduce a new listening bound.
+  · intro i n₁ n₂ aw₁ aw₂ different first second
+    by_cases oldPrefix : i ≤ log.length
+    · rw [List.take_append_of_le_length oldPrefix, hrec_pre i n₁] at first
+      rw [List.take_append_of_le_length oldPrefix, hrec_pre i n₂] at second
+      exact hlisten_all i n₁ n₂ aw₁ aw₂ different first second
+    · have after : (log ++ [HostEv.conn nm x]).length ≤ i := by simp; omega
+      rw [List.take_of_length_le after] at first second
+      have existing : ∀ n aw, aw ∈ (recordAt cs' (log ++ [.conn nm x]) n).listening →
+          aw ∈ (recordAt cs log n).listening := by
+        intro n aw member
+        by_cases sameName : n = nm
+        · subst n
+          have awaits : awaitsAt nm (log ++ [.conn nm x]) = awaitsAt nm log :=
+            awaitsAt_snoc_non_open nm log x rfl
+          have length' : (subLog nm log).length + 1 = totalOwn (init ++ [inc']) := by
+            rw [htot, totalOwn_append, totalOwn_append, totalOwn_cons, totalOwn_cons, totalOwn_nil]
+            simp [inc']; omega
+          have atEnd (last : Inc Msg) :
+              current (init ++ [last]) (totalOwn (init ++ [last])) = some (last, last.log) := by
+            rw [totalOwn_append, current_append_right init [last] (by simp) (Nat.le_add_right _ _)]
+            simp [totalOwn, current, List.take_length, Conn.log]
+          have passive : listens inc'.log = listens inc.log := by
+            have logs : inc'.log = inc.log ++ [x.ev] := by
+              simp [inc', Conn.log, List.append_assoc]
+            rw [logs, listens, listens, entries_append_ev]
+            change (lastCall (entries inc.log ++ [.received rx more]) _ == _) = _
+            unfold lastCall
+            rw [List.reverse_append, List.reverse_singleton, List.singleton_append,
+              List.filterMap_cons]
+          have suffixSize : (subLog nm (log ++ [.conn nm x])).length =
+              totalOwn (init ++ [inc']) := by
+            simpa only [subLog_snoc_eq, List.length_append, List.length_singleton] using length'
+          simp only [recordAt, cs', ite_eq_left rfl] at member
+          change aw ∈ (stateOf (cs nm) (subLog nm log).length (awaitsAt nm log)).listening
+          rw [suffixSize, awaits] at member
+          rw [hcs_nm, htot]
+          unfold stateOf at member ⊢
+          rw [atEnd] at member ⊢
+          have protocol : proj (entries inc.log) = [] := hproto
+          simp only [protocol, show ended [] = false from rfl,
+            show phase inc.agreed [] = .start from rfl, BEq.rfl, ↓reduceIte]
+          have notEnded : ended (proj (entries inc'.log)) = false := hnot_ended'
+          simp only [notEnded, Bool.false_eq_true, ↓reduceIte, passive] at member
+          split at member
+          · by_cases listening : listens inc.log = true
+            · simpa only [listening, Bool.false_eq_true, ↓reduceIte] using member
+            · cases active : activeOpen inc'.log <;> simp [listening, active] at member
+          · cases member
+        · simpa [recordAt, cs', sameName, subLog_snoc_ne (Ne.symm sameName),
+            awaitsAt_snoc_ne (Ne.symm sameName)] using member
+      apply hlisten_all log.length n₁ n₂ aw₁ aw₂ different
+      · simpa using existing n₁ aw₁ first
+      · simpa using existing n₂ aw₂ second
+  -- Deterministic return to listen
+  · have blocked_old : ∀ n k, 1 ≤ k → k ≤ (subLog n log).length →
+        ((∃ aw, awaitsAt n (hostPrefixAt n (log ++ [HostEv.conn nm x]) k) = some aw ∧
+          otherListenerAt cs' (hostPrefixAt n (log ++ [HostEv.conn nm x]) k) n aw) ↔
+         (∃ aw, awaitsAt n (hostPrefixAt n log k) = some aw ∧
+          otherListenerAt cs (hostPrefixAt n log k) n aw)) := by
+      intro n k positive bounded
+      rw [hostPrefixAt_append_left n log [HostEv.conn nm x] k positive bounded]
+      obtain ⟨m, _, historyPrefix⟩ := hostPrefixAt_eq_take n log k
+      rw [historyPrefix]
+      constructor
+      · rintro ⟨aw, awaited, other, named, different, otherAw, member, overlap⟩
+        exact ⟨aw, awaited, other, named, different, otherAw,
+          by rwa [← hrec_pre m other], overlap⟩
+      · rintro ⟨aw, awaited, other, named, different, otherAw, member, overlap⟩
+        exact ⟨aw, awaited, other, named, different, otherAw,
+          by rwa [hrec_pre m other], overlap⟩
+    change ToListenOk (log ++ [HostEv.conn nm x]) cs'
+    intro n named idx current member ended next
+    change (cs' n)[idx]? = some current at member
+    have oldNamed : n ∈ names log := by
+      rw [TcpLayerTopHandshakeHostSpecs.names_append] at named
+      rcases List.mem_append.mp named with original | appended
+      · exact original
+      · have same : n = nm := by simpa [names] using appended
+        exact same.symm ▸ hmem
+    have oldReads := hrecs n oldNamed
+    by_cases same : n = nm
+    · subst n
+      simp only [cs', ↓reduceIte] at member ⊢
+      by_cases previous : idx < init.length
+      · have oldMember : (init ++ [inc])[idx]? = some current := by
+          rw [List.getElem?_append_left previous]
+          rwa [List.getElem?_append_left previous] at member
+        have takeSame : (init ++ [inc']).take (idx + 1) =
+            (init ++ [inc]).take (idx + 1) := by
+          rw [List.take_append_of_le_length (by omega),
+            List.take_append_of_le_length (by omega)]
+        obtain ⟨positive, bounded⟩ := toListen_k_bounds (subLog nm log) (init ++ [inc])
+          idx current hfirst hlink hflat oldMember ended
+        have blocked := blocked_old nm _ positive bounded
+        have original := hto_listen nm hmem idx current
+          (by rw [hcs_nm]; exact oldMember) ended next
+        rw [hcs_nm] at original
+        rw [takeSame]
+        dsimp only at original ⊢
+        by_cases successor : idx + 1 < init.length
+        · rw [List.getElem?_append_left successor] at original ⊢
+          cases following : init[idx + 1]? with
+          | none => rw [following] at original; exact blocked.mpr original
+          | some followingInc =>
+            rw [following] at original
+            exact ⟨original.1.trans blocked.symm, original.2.trans (not_congr blocked.symm)⟩
+        · have boundary : idx + 1 = init.length := by omega
+          have oldLast : (init ++ [inc])[idx + 1]? = some inc := by
+            rw [boundary, List.getElem?_append_right (le_refl _), Nat.sub_self]; rfl
+          have newLast : (init ++ [inc'])[idx + 1]? = some inc' := by
+            rw [boundary, List.getElem?_append_right (le_refl _), Nat.sub_self]; rfl
+          rw [oldLast] at original
+          rw [newLast]
+          exact ⟨original.1.trans blocked.symm, original.2.trans (not_congr blocked.symm)⟩
+      · have boundary : idx = init.length := by
+          have shorter := (List.getElem?_eq_some_iff.mp member).1
+          simp only [List.length_append, List.length_singleton] at shorter
+          omega
+        subst idx
+        rw [List.getElem?_append_right (le_refl _), Nat.sub_self] at member
+        simp only [List.getElem?_cons_zero, Option.some.injEq] at member
+        subst current
+        exact Bool.noConfusion (hnot_ended'.symm.trans ended)
+    · have sameRows : cs' n = cs n := by simp [cs', same]
+      rw [sameRows] at member ⊢
+      obtain ⟨positive, bounded⟩ := toListen_k_bounds (subLog n log) (cs n) idx current
+        oldReads.1 oldReads.2.1 oldReads.2.2.2.2.2.1 member ended
+      have blocked := blocked_old n _ positive bounded
+      have original := hto_listen n oldNamed idx current member ended next
+      dsimp only at original ⊢
+      cases following : (cs n)[idx + 1]? with
+      | none => rw [following] at original; exact blocked.mpr original
+      | some followingInc =>
+        rw [following] at original
+        exact ⟨original.1.trans blocked.symm, original.2.trans (not_congr blocked.symm)⟩
+  -- Pairwise timestamps
   · rw [List.pairwise_append]
     refine ⟨hpw, List.pairwise_singleton _ _, fun a ha b hb ta tb hta htb => ?_⟩
     rw [List.mem_singleton] at hb; subst hb
@@ -1028,6 +1166,260 @@ private theorem prefixes_take_sub {α : Type} {xs : List α} {p : List α} {e : 
   obtain ⟨k, hk, hp, hget⟩ := haux [] xs h
   exact ⟨k, hk, by simpa using hp, hget⟩
 
+/-- A checked listener prefix can be interpreted with a different local
+configuration, network and agreement when its empty protocol trace is
+valid there and the endpoint timestamp policy still matches. -/
+theorem endpointTraceUntimed_and_noPending_of_listen_prefix
+    {OldSecret Secret M : Type}
+    (oldCfgOf : OldSecret → LocalConfig) (oldSecret : OldSecret)
+    (cfgOf : Secret → LocalConfig) (secret : Secret)
+    (oldNet net : TcpProtoSpec.Network) (oldAgreed a : Agreed)
+    (cfg : EndpointConfig) (bound : conn.Bound) (tr : List (Entry M))
+    (checked : EndpointTraceUntimed oldCfgOf oldSecret oldNet 0 cfg oldAgreed tr false)
+    (emptyProto : proj tr = [])
+    (clean : ∀ e ∈ tr, ListenEntryOk bound e)
+    (valid : ValidTraceUntimed cfgOf secret net 0 a [])
+    (timestamps : (cfgOf secret).timestampsForNew = cfg.timestampsForNew)
+    (localBound : ∀ address, boundToAddr bound = some address → net.localAddress = address) :
+    EndpointTraceUntimed cfgOf secret net 0 cfg a tr false ∧
+    NoPendingEndpointObligations cfg a tr false := by
+  have allowedAt : ∀ (i : Nat) (e : Entry M), tr[i]? = some e → ListenEntryOk bound e :=
+    fun _ e present => clean e (List.mem_of_getElem? present)
+  have allowedPrefix : ∀ pe ∈ prefixes tr, ListenEntryOk bound pe.2 := by
+    intro pe member
+    obtain ⟨_, _, _, present⟩ := prefixes_take_sub member
+    exact allowedAt _ _ present
+  have emptyPrefix : ∀ pe ∈ prefixes tr, proj pe.1 = [] := by
+    intro pe member
+    obtain ⟨k, _, prefixEq, _⟩ := prefixes_take_sub member
+    rw [prefixEq]
+    exact proj_take_nil emptyProto k
+  have readPrefix : ∀ pe ∈ prefixes tr, receivedStream pe.1 = [] := by
+    intro pe member
+    obtain ⟨_, _, prefixEq, _⟩ := prefixes_take_sub member
+    apply receivedStream_nil_of_listenClean
+    rw [prefixEq]
+    exact fun e present => clean e (List.mem_of_mem_take present)
+  have noReceived : ∀ (i : Nat) (x : Rx) (m : RecvMore),
+      tr[i]? ≠ some (Entry.received x m : Entry M) := by
+    intro i x m present
+    have bad := allowedAt i _ present
+    simp [ListenEntryOk] at bad
+  have noSent : ∀ (i : Nat) (x : Tx) (m : SendMore),
+      tr[i]? ≠ some (Entry.sent x m : Entry M) := by
+    intro i x m present
+    have bad := allowedAt i _ present
+    simp [ListenEntryOk] at bad
+  have noRtt : ∀ (i : Nat) t r, tr[i]? ≠ some (Entry.rtt t r : Entry M) := by
+    intro i t r present
+    have bad := allowedAt i _ present
+    simp [ListenEntryOk] at bad
+  have noTimer : ∀ (i : Nat) t, tr[i]? ≠ some (Entry.timerExpired t : Entry M) := by
+    intro i t present
+    have bad := allowedAt i _ present
+    simp [ListenEntryOk] at bad
+  have noWire : ∀ (i : Nat) w, tr[i]? ≠ some (Entry.wire w : Entry M) := by
+    intro i w present
+    have bad := allowedAt i _ present
+    simp [ListenEntryOk] at bad
+  have noReport : ∀ (i : Nat) t r, tr[i]? ≠ some (Entry.report t r : Entry M) := by
+    intro i t r present
+    have bad := allowedAt i _ present
+    simp [ListenEntryOk] at bad
+  have noIcmp : ∀ (i : Nat) t problem, tr[i]? ≠ some (Entry.icmp t problem : Entry M) := by
+    intro i t problem present
+    have bad := allowedAt i _ present
+    simp [ListenEntryOk] at bad
+  have noLoss : ∀ (i : Nat) t y, tr[i]? ≠ some (Entry.lossDetected t y : Entry M) := by
+    intro i t y present
+    have bad := allowedAt i _ present
+    simp [ListenEntryOk] at bad
+  have noCongestion : ∀ (i : Nat) t c, tr[i]? ≠ some (Entry.congestion t c : Entry M) := by
+    intro i t c present
+    have bad := allowedAt i _ present
+    simp [ListenEntryOk] at bad
+  have noClose : ∀ (i : Nat) t, tr[i]? ≠ some (Entry.user t .close : Entry M) := by
+    intro i t present
+    have bad := allowedAt i _ present
+    simp [ListenEntryOk] at bad
+  have noRefusedActive : ∀ (i : Nat) t l b r why,
+      tr[i]? ≠ some (Entry.refused t (.openActive l b r) why : Entry M) := by
+    intro i t l b r why present
+    have bad := allowedAt i _ present
+    simp [ListenEntryOk] at bad
+  have oldCalls := checked.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have oldRefusals := checked.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  constructor
+  · refine ⟨checked.1, checked.2.1, checked.2.2.1, timestamps,
+      by rw [emptyProto]; exact valid,
+      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · rintro ⟨p, e⟩ member
+      have allowed := allowedPrefix (p, e) member
+      cases e <;> simp [ListenEntryOk] at allowed ⊢
+    · rintro ⟨p, e⟩ member
+      have allowed := allowedPrefix (p, e) member
+      cases e <;> simp [ListenEntryOk] at allowed ⊢
+    · intro i j t _ present; exact absurd present (noTimer i t)
+    · intro i t r present; exact absurd present (noRtt i t r)
+    · intro i j s n x m _ _ present; exact absurd present (noSent i s n)
+    · intro i j x m z n y _ present; exact absurd present (noSent i x m)
+    · exact ⟨fun i s n present => absurd present (noSent i s n),
+        fun i t present => absurd present (noTimer i t)⟩
+    · intro i t c _ present; exact absurd present (noWire i (.closed t c))
+    · rintro ⟨p, e⟩ member
+      have allowed := allowedPrefix (p, e) member
+      cases e <;> simp [ListenEntryOk] at allowed ⊢
+    · refine ⟨?_, fun i t present => absurd present (noTimer i t),
+        fun i x m _ _ _ _ _ _ j s n _ present => absurd present (noSent j s n)⟩
+      rintro ⟨p, e⟩ member
+      have allowed := allowedPrefix (p, e) member
+      cases e <;> simp [ListenEntryOk] at allowed ⊢
+    · intro i j s n x m _ present; exact absurd present (noSent i s n)
+    · rintro ⟨p, e⟩ member
+      have allowed := allowedPrefix (p, e) member
+      cases e <;> simp [ListenEntryOk] at allowed ⊢
+    · exact ⟨fun i x m present => absurd present (noReceived i x m),
+        fun i x m present => absurd present (noReceived i x m)⟩
+    · intro i x m pc present; exact absurd present (noReceived i x m)
+    · exact ⟨fun i t c pc present => absurd present (noCongestion i t c),
+        fun i t present => absurd present (noTimer i t),
+        fun i x m pc present => absurd present (noReceived i x m),
+        fun i t present => absurd present (noWire i (.cwndReduced t))⟩
+    · intro i _
+      exact ⟨fun x m present => absurd present (noReceived i x m),
+        fun t c present => absurd present (noWire i (.closed t c))⟩
+    · intro i x m present; exact absurd present (noReceived i x m)
+    · rintro ⟨p, e⟩ member
+      have allowed := allowedPrefix (p, e) member
+      cases e <;> simp [ListenEntryOk] at allowed ⊢
+    · intro i x m present; exact absurd present (noSent i x m)
+    · intro pe member
+      have previous := oldCalls pe member
+      have allowed := allowedPrefix pe member
+      have empty := emptyPrefix pe member
+      have live : connectionLive a pe.1 false = connectionLive oldAgreed pe.1 false := by
+        simp [connectionLive, empty]
+      cases entryEq : pe.2 with
+      | user t call =>
+        rw [entryEq] at previous allowed
+        dsimp only at previous ⊢
+        rw [live]
+        simp only [empty, peerFinSeq, receiveState, withPrefix, withPrefixAux] at previous ⊢
+        cases call <;> simp [ListenEntryOk] at allowed <;> exact previous
+      | _ => trivial
+    · refine ⟨?_, fun i t c why present l b r callEq =>
+        absurd (callEq ▸ present) (noRefusedActive i t l b r why)⟩
+      intro i t call present
+      have allowed := allowedAt i _ present
+      refine ⟨?_, ?_, ?_⟩
+      · intro address addressEq
+        rcases addressEq with ⟨_, _, activeEq⟩ | passiveEq
+        · rw [activeEq] at allowed; simp [ListenEntryOk] at allowed
+        · rw [passiveEq] at allowed
+          simp only [ListenEntryOk] at allowed
+          refine ⟨localBound address allowed.symm, ?_, ?_⟩
+          · intro x m member
+            have bad := clean _ member
+            simp [ListenEntryOk] at bad
+          · intro x m member
+            have bad := clean _ member
+            simp [ListenEntryOk] at bad
+      · intro b r activeEq; rw [activeEq] at allowed; simp [ListenEntryOk] at allowed
+      · intro address b r activeEq; rw [activeEq] at allowed; simp [ListenEntryOk] at allowed
+    · rintro _ ⟨p, e⟩ member
+      have allowed := allowedPrefix (p, e) member
+      cases e <;> simp [ListenEntryOk] at allowed ⊢
+    · exact ⟨fun i t c present => absurd present (noReport i t (.icmp false 4 c)),
+        fun i t problem present => absurd present (noIcmp i t problem)⟩
+    · rintro ⟨p, e⟩ member
+      have allowed := allowedPrefix (p, e) member
+      cases e <;> simp [ListenEntryOk] at allowed ⊢
+    · exact ⟨fun i t y present => absurd present (noLoss i t y),
+        fun i j s n x m e _ present => absurd present (noSent i s n),
+        fun i x m present => absurd present (noReceived i x m),
+        fun i x m present => absurd present (noReceived i x m),
+        fun i j s n x m _ _ i' _ _ present => absurd present (noSent i' s n),
+        fun i t y present => absurd present (noLoss i t y),
+        fun i s n e r present => absurd present (noSent i s n)⟩
+    · intro i j x m _ present; exact absurd present (noSent j x m)
+    · intro x m member
+      have bad := clean _ member
+      simp [ListenEntryOk] at bad
+    · rintro ⟨p, e⟩ member
+      have allowed := allowedPrefix (p, e) member
+      cases e <;> simp [ListenEntryOk] at allowed ⊢
+    · rintro ⟨p, e⟩ member
+      have allowed := allowedPrefix (p, e) member
+      cases e with
+      | user _ call => cases call <;> simp [ListenEntryOk] at allowed ⊢
+      | _ => simp [ListenEntryOk] at allowed ⊢
+    · rintro ⟨p, e⟩ member
+      have allowed := allowedPrefix (p, e) member
+      cases e <;> simp [ListenEntryOk] at allowed ⊢
+    · intro pe member abort
+      obtain ⟨e, inPrefix, calledAbort⟩ := List.any_eq_true.mp abort
+      obtain ⟨_, _, prefixEq, _⟩ := prefixes_take_sub member
+      rw [prefixEq] at inPrefix
+      have allowed := clean e (List.mem_of_mem_take inPrefix)
+      cases e with
+      | user _ call => cases call <;> simp [Entry.abortCall, ListenEntryOk] at calledAbort allowed
+      | _ => simp [Entry.abortCall, ListenEntryOk] at calledAbort allowed
+    · rintro ⟨p, e⟩ member
+      have allowed := allowedPrefix (p, e) member
+      have unread := readPrefix (p, e) member
+      cases e with
+      | user _ call =>
+        cases call with
+        | receive data =>
+          cases data with
+          | nil => simp [unread]
+          | cons _ _ => simp [ListenEntryOk] at allowed
+        | _ => trivial
+      | _ => trivial
+    · intro i t present; exact absurd present (noWire i (.closed t .abort))
+    · intro pe member
+      have previous := oldRefusals pe member
+      have allowed := allowedPrefix pe member
+      have empty := emptyPrefix pe member
+      have live : connectionLive a pe.1 false = connectionLive oldAgreed pe.1 false := by
+        simp [connectionLive, empty]
+      cases entryEq : pe.2 with
+      | refused t call reason =>
+        rw [entryEq] at previous allowed
+        dsimp only at previous ⊢
+        rw [live]
+        rw [empty] at previous ⊢
+        cases reason <;> cases call <;> simp [ListenEntryOk] at allowed <;>
+          (simp [peerFinSeq, receiveState, rcvdData, withPrefix, withPrefixAux] at previous ⊢;
+            try exact previous)
+      | _ => trivial
+    · exact ⟨fun i t present => absurd present (noWire i (.closed t .userClose)),
+        fun i t present => absurd present (noClose i t)⟩
+    · rintro ⟨p, e⟩ member
+      have allowed := allowedPrefix (p, e) member
+      cases e <;> simp [ListenEntryOk] at allowed ⊢
+    · rintro ⟨p, e⟩ member
+      have allowed := allowedPrefix (p, e) member
+      cases e <;> simp [ListenEntryOk] at allowed ⊢
+    · exact ⟨fun i t present => absurd present (noTimer i t),
+        fun i t present => absurd present (noWire i (.closed t .timeout))⟩
+    · intro i t r present; exact absurd present (noReport i t r)
+  · exact ⟨fun i x m present => absurd present (noReceived i x m),
+      fun i t c present => absurd present (noWire i (.closed t c)),
+      fun i x m present => absurd present (noReceived i x m),
+      fun i t problem present => absurd present (noIcmp i t problem),
+      fun i t present => absurd present (noClose i t),
+      fun i t present => absurd present (noTimer i t),
+      fun i t y present => absurd present (noLoss i t y),
+      fun i x m present => absurd present (noReceived i x m),
+      fun i t y present => absurd present (noLoss i t y),
+      fun i j s n x m _ present => absurd present (noSent i s n),
+      fun i t present => absurd present (noTimer i t),
+      fun i t present => absurd present (noWire i (.closed t .timeout))⟩
+
+#print axioms endpointTraceUntimed_and_noPending_of_listen_prefix
+
 theorem endpointTraceUntimed_and_noPending_snoc_listen_syn
     (receiveBytes : Usize) (key : Std.Array U8 32#usize)
     (net_old net' : TcpProtoSpec.Network) (a_old a' : Agreed)
@@ -1059,7 +1451,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn
     dsimp only [tr']; rw [proj_append_entry, hproj, List.nil_append]; rfl
   have hvt' := validTraceUntimed_listen_syn receiveBytes key net' a' rx
     hact hq hver hinv hiw hrtt hre hce hsyn hrst hack hrec hdisc hloc_grp hmss hts_opt
-  -- Helpers showing no `.sent`, `.rtt`, `.congestion`, `.report`, `.timerExpired`, `.lossDetected`, `.icmp`, `.wire`, `.user (.close/.abort/.send/.receive/.openActive)` occur in `tr'`!
+  -- Listener entries exclude protocol activity and nonempty user reads.
   have hno_in_tr : ∀ e ∈ tr, ListenEntryOk bound e := hent_ok
   have hget_tr' : ∀ i e, tr'[i]? = some e → (i < tr.length ∧ tr[i]? = some e ∧ ListenEntryOk bound e) ∨ (i = tr.length ∧ e = .received rx more) := by
     intro i e hi
@@ -1231,6 +1623,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn
           rw [hpe2] at h0 hok
           dsimp only at h0 ⊢
           rw [hcl_eq]
+          simp only [hp_nil, peerFinSeq, receiveState, withPrefix, withPrefixAux] at h0 ⊢
           cases uc <;> simp [ListenEntryOk] at hok <;> exact h0
         | _ => trivial
       · rw [h2]; trivial
@@ -1310,9 +1703,22 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn
       | user _ uc => cases uc <;> simp [Entry.abortCall, ListenEntryOk] at he_ab hok
       | _ => simp [Entry.abortCall, ListenEntryOk] at he_ab hok
     -- 32. ReceiveDataOk
-    · rintro ⟨p, e⟩ hpe; rcases hpe_cases (p, e) hpe with ⟨_, h⟩ | h
+    · rintro ⟨p, e⟩ hpe; rcases hpe_cases (p, e) hpe with ⟨oldPrefix, h⟩ | h
       · cases e with
-        | user _ uc => cases uc <;> simp [ListenEntryOk] at h ⊢
+        | user t uc =>
+          cases uc with
+          | receive data =>
+            cases data with
+            | nil =>
+              obtain ⟨k, _, prefixEq, _⟩ := prefixes_take_sub oldPrefix
+              have cleanPrefix : ∀ x ∈ p, ListenEntryOk bound x := by
+                rw [prefixEq]
+                intro x member
+                exact hent_ok x (List.mem_of_mem_take member)
+              have noRead := receivedStream_nil_of_listenClean cleanPrefix
+              simp [noRead]
+            | cons _ _ => simp [ListenEntryOk] at h
+          | _ => trivial
         | _ => simp [ListenEntryOk] at h ⊢
       · cases h; trivial
     -- 33. AbortCloseOk
@@ -1425,7 +1831,11 @@ private theorem agree_full_spec {B E : Type}
     c'.send_cold = c.send_cold ∧
     c'.probe_answered = c.probe_answered ∧
     c'.has_rx_ack_window = c.has_rx_ack_window ∧
-    (c'.agreed.scaling = conn.Scaling.On ↔ ws.isSome = true) := by
+    (c'.agreed.scaling = conn.Scaling.On ↔ ws.isSome = true) ∧
+    c'.agreed.receive_mss.val = netMaxMss c.ends.network ∧
+    c'.agreed.ecn = c.agreed.ecn ∧
+    c'.agreed.receive_shift =
+      conn.Scaling.casesOn (motive := fun _ => U8) c'.agreed.scaling 0#u8 receive_shift := by
   unfold arrive.Conn.agree at h
   obtain ⟨⟨n, v6⟩, hv6, h⟩ := bind_ok_inv h
   have hv6_eq : n = c.ends.network ∧
@@ -1453,20 +1863,24 @@ private theorem agree_full_spec {B E : Type}
       simp only [optPeerMss]
       exact Nat.mod_eq_of_lt (by simp [UScalarTy.numBits]; have := m.hBounds; scalar_tac)
   obtain ⟨⟨ss, rs, sc⟩, hws, h⟩ := bind_ok_inv h
-  have hrs_le : rs.val ≤ 14 ∧ (sc = conn.Scaling.On ↔ ws.isSome = true) := by
-    revert hws
+  have hrs_le : rs.val ≤ 14 ∧ (sc = conn.Scaling.On ↔ ws.isSome = true) ∧
+      rs = conn.Scaling.casesOn (motive := fun _ => U8) sc 0#u8 receive_shift := by
     cases ws with
     | none =>
-      intro hws
-      have h1 := (Prod.mk.inj (Prod.mk.inj (ok_inj hws)).2).1
-      have h2 := (Prod.mk.inj (Prod.mk.inj (ok_inj hws)).2).2
-      rw [← h1, ← h2]; exact ⟨by decide, by simp⟩
+      obtain ⟨firstEq, restEq⟩ := Prod.mk.inj (ok_inj hws)
+      obtain ⟨shiftEq, scalingEq⟩ := Prod.mk.inj restEq
+      cases firstEq
+      cases shiftEq
+      cases scalingEq
+      exact ⟨by decide, by simp, rfl⟩
     | some sh =>
-      intro hws
       obtain ⟨i2', _, hws2⟩ := bind_ok_inv hws
-      have h1 := (Prod.mk.inj (Prod.mk.inj (ok_inj hws2)).2).1
-      have h2 := (Prod.mk.inj (Prod.mk.inj (ok_inj hws2)).2).2
-      rw [← h1, ← h2]; exact ⟨hsh, by simp⟩
+      obtain ⟨firstEq, restEq⟩ := Prod.mk.inj (ok_inj hws2)
+      obtain ⟨shiftEq, scalingEq⟩ := Prod.mk.inj restEq
+      cases firstEq
+      cases shiftEq
+      cases scalingEq
+      exact ⟨hsh, by simp, rfl⟩
   obtain ⟨⟨ts_rec, st, kr, rc, opts⟩, hts, h⟩ := bind_ok_inv h
   have hts_facts : kr.active = false ∧ rc.urgent_signaled = false ∧
       opts.val = stampsOptLen st ∧
@@ -1532,7 +1946,7 @@ private theorem agree_full_spec {B E : Type}
   obtain rfl := ok_inj h
   refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
     rfl, rfl, rfl, rfl, rfl, rfl, rfl, hts_facts.1, hts_facts.2.1, hrs_le.1, ?_, ?_, hts_facts.2.2.2,
-    rfl, rfl, rfl, hrs_le.2⟩
+    rfl, rfl, rfl, hrs_le.2.1, ho_val, rfl, hrs_le.2.2⟩
   · refine ⟨by rw [hcg_mss]; omega, by rw [hcg_rec, hiss], by rw [hcg_rec, hiss]; simp [seq.CYCLE, seq.LIMIT]⟩
   · dsimp only
     rw [TcpLayerScoreboard.sat_val, hi4v, hi3v, hpeer_val, ho_val, hts_facts.2.2.1]
@@ -1703,7 +2117,16 @@ theorem accept_syn_full_spec {B E : Type}
     c'.send_cold.ts_bytes_at = 0#u64 ∧
     c'.send_cold.urgent_active = false ∧
     c'.recv.urgent = c'.recv.next ∧
-    (c'.agreed.scaling = conn.Scaling.On ↔ ws.isSome = true) := by
+    (c'.agreed.scaling = conn.Scaling.On ↔ ws.isSome = true) ∧
+    c'.retrans.r1_ms = c.retrans.r1_ms ∧
+    c'.agreed.receive_mss.val + 20 ≤ 1480 ∧
+    (c'.agreed.ecn = conn.Ecn.On →
+      arrive.has seg.flags arrive.ECE = ok true ∧ arrive.has seg.flags arrive.CWR = ok true) ∧
+    c'.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧
+    c'.agreed.receive_shift.val =
+      (match c'.agreed.scaling with
+       | .On => tcpShiftFor (lw.view c'.recv.buffer.storage).length
+       | .Off => 0) := by
   unfold user.Conn.accept_syn at h
   obtain ⟨pc, hpc, -⟩ := pseudo_const_spec ends.network
   rw [hpc, bind_ok] at h
@@ -1744,7 +2167,9 @@ theorem accept_syn_full_spec {B E : Type}
       s1.rtt.short_syn_timeout = false ∧
       s1.send_cold.ts_bytes = 0#u32 ∧
       s1.send_cold.ts_bytes_at = 0#u64 ∧
-      s1.send_cold.urgent_active = false := by
+      s1.send_cold.urgent_active = false ∧
+      s1.retrans.r1_ms = c.retrans.r1_ms ∧ s1.agreed.ecn = conn.Ecn.Off ∧
+      s1.retrans.r2_syn_ms = c.retrans.r2_syn_ms := by
     unfold user.Conn.start_sending at hs1
     obtain ⟨start, urg, hseat, hstartv, -⟩ := seat_iss_spec bR bM eR eM _ 0#u32
     have hstart_eq : start = seq.CYCLE :=
@@ -1793,12 +2218,19 @@ theorem accept_syn_full_spec {B E : Type}
       rfl, rfl, (by simp [conn.EcnState.OFF]), (by simp [conn.EcnState.OFF]),
       (by simp [conn.EcnState.OFF]), (by simp [conn.EcnState.OFF]), rfl,
       (by simp [conn.RecvCold.EMPTY]), rfl, rfl, rfl, rfl, rfl, htc_eq, hrto_val, hrt_sst,
-      (by simp [conn.SendCold.EMPTY]), (by simp [conn.SendCold.EMPTY]), (by simp [conn.SendCold.EMPTY])⟩
-  obtain ⟨s1_rv, s1_rb, s1_rlo, s1_rhi, s1_rmin, s1_iss, s1_ends, s1_now, s1_rs,
+      (by simp [conn.SendCold.EMPTY]), (by simp [conn.SendCold.EMPTY]), (by simp [conn.SendCold.EMPTY]), rfl, rfl, rfl⟩
+  obtain ⟨s1_rv, s1_rb, s1_rlo, s1_rhi, s1_rmin, s1_iss, s1_ends, s1_now, _,
       s1_rbs, s1_rbl, s1_kaf, s1_unas, s1_outs, s1_lh, s1_idl, s1_kaa, s1_uta, s1_kao, s1_prb,
       s1_op, s1_ro, s1_nag, s1_id, s1_ad, s1_kam, s1_utm, s1_r2m, s1_tos, s1_hl, s1_ch, s1_alg,
       s1_ece, s1_cwr, s1_th, s1_red, s1_karn, s1_urg, s1_ps, s1_nega, s1_pa, s1_hraw, s1_unack,
-      s1_rcfg, s1_rto, s1_sst, s1_tsb, s1_tsba, s1_urga⟩ := hs1_facts
+      s1_rcfg, s1_rto, s1_sst, s1_tsb, s1_tsba, s1_urga, s1_r1m, s1_ecn_off, s1_r2syn⟩ := hs1_facts
+  obtain ⟨capacity, capacityRead, h⟩ := bind_ok_inv h
+  have capacityEq : capacity = Slice.len (lw.view s1.recv.buffer.storage) := by
+    unfold ring.Ring.capacity at capacityRead
+    rw [lw.as_ref, bind_ok] at capacityRead
+    exact (ok_inj capacityRead).symm
+  obtain ⟨shift, shiftOk, shiftBound, shiftValue⟩ := shift_for_spec capacity
+  rw [shiftOk, bind_ok] at h
   have hsq := fromU64U32_val seg.seq
   have hcyc : seq.CYCLE.val = 4294967296 := by simp [seq.CYCLE]
   obtain ⟨i7, hi7, hi7v⟩ := ok_of_spec
@@ -1813,15 +2245,15 @@ theorem accept_syn_full_spec {B E : Type}
       last_ack_sent := i8,
       recv := { s1.recv with next := i8, edge := i8, irs := i7, urgent := i8 },
       recv_cold := { s1.recv_cold with consumed := i8 } }
-  have hs2_facts := agree_full_spec bR bM eR eM s1_pre s2 mss ws seg.stamps sack_perm s1.agreed.receive_shift
-    s1_iss s1_rs s1_karn s1_urg hs2
+  have hs2_facts := agree_full_spec bR bM eR eM s1_pre s2 mss ws seg.stamps sack_perm shift
+    s1_iss shiftBound s1_karn s1_urg hs2
   have hends1 : s1_pre.ends = ends := s1_ends
   have hnow1 : s1_pre.now = now := s1_now
   rw [hends1, hnow1] at hs2_facts
   obtain ⟨s2_rcfg, s2_rtt, s2_snd, s2_rcv, s2_las, s2_kaf, s2_ret, s2_outs, s2_lh,
       s2_tm, s2_kaa, s2_uta, s2_kao, s2_prb, s2_op, s2_ro, s2_nag, s2_id, s2_ad, s2_kam, s2_utm,
       s2_tos, s2_hl, s2_ch, s2_cc, s2_ecn, s2_karn, s2_urg, s2_rs, s2_cgwf, s2_smss, s2_stamps,
-      s2_sc, s2_pa, s2_hraw, s2_scaling⟩ := hs2_facts
+      s2_sc, s2_pa, s2_hraw, s2_scaling, s2_receive_mss, s2_agreed_ecn, s2_receive_shift⟩ := hs2_facts
   -- Unpack ECN + `refresh_cold_mask` + `offer_window`!
   obtain ⟨b, _, h⟩ := bind_ok_inv h
   obtain ⟨b1, hb1⟩ : ∃ b1 : Bool, arrive.has seg.flags arrive.ECE = ok b1 :=
@@ -1837,12 +2269,27 @@ theorem accept_syn_full_spec {B E : Type}
   have ha_rs : a.receive_shift = s2.agreed.receive_shift := by dsimp only [a]; split <;> rfl
   have ha_st : a.stamps = s2.agreed.stamps := by dsimp only [a]; split <;> rfl
   have ha_sc : a.scaling = s2.agreed.scaling := by dsimp only [a]; split <;> rfl
-  obtain ⟨m, hm, -⟩ := refresh_cold_mask_spec bR bM eR eM { s2 with agreed := a }
-  have hcms_m := refresh_cold_mask_sound bR bM eR eM { s2 with agreed := a } m hm
-  rw [hm, bind_ok] at h
-  simp only [lift, bind_ok] at h
+  have receiveMss : a.receive_mss = s2.agreed.receive_mss := by
+    dsimp only [a]
+    split <;> rfl
+  have negotiated (enabled : a.ecn = conn.Ecn.On) : b1 = true ∧ b2 = true := by
+    dsimp only [a] at enabled
+    split at enabled
+    · rename_i flags
+      simp only [Bool.and_eq_true] at flags
+      exact ⟨flags.1.2, flags.2⟩
+    · have ecnOff : s2.agreed.ecn = conn.Ecn.Off := s2_agreed_ecn.trans s1_ecn_off
+      rw [ecnOff] at enabled
+      cases enabled
   let i9 := core.convert.num.FromU64U16.from seg.window
   have hi9 : i9.val = seg.window.val := fromU64U16_val seg.window
+  let accepted : conn.Conn B E :=
+    { s2 with
+      agreed := a, state := .SynReceived,
+      send := { s2.send with window := i9, wl1 := s2.recv.irs, max_window := 0#u64 } }
+  obtain ⟨m, hm, -⟩ := refresh_cold_mask_spec bR bM eR eM accepted
+  have hcms_m := refresh_cold_mask_sound bR bM eR eM accepted m hm
+  rw [hm, bind_ok] at h
   have hbuf0 : s2.recv.buffer.len.val ≤ (lw.view s2.recv.buffer.storage).length := by
     rw [s2_rcv]; dsimp only [s1_pre]; rw [s1_rbl]; exact Nat.zero_le _
   have hkept0 : (s2.recv.edge.val - s2.recv.next.val) + a.send_mss.val ≤ U64.max := by
@@ -1858,10 +2305,7 @@ theorem accept_syn_full_spec {B E : Type}
     have : U64.max = 18446744073709551615 := by rw [U64.max_eq]
     have : seg.seq.val < 2 ^ 32 := by scalar_tac
     omega
-  let s3 : conn.Conn B E :=
-    { s2 with
-      agreed := a, cold_mask := m, state := .SynReceived,
-      send := { s2.send with window := i9, wl1 := s2.recv.irs, max_window := 0#u64 } }
+  let s3 : conn.Conn B E := { accepted with cold_mask := m }
   obtain ⟨edge', hoff, -, hnxt_le_ed, hed_le⟩ :=
     offer_window_spec bR bM eR eM lw s3 hbuf0 (by rw [ha_rs]; exact s2_rs) hkept0 hnxt0
   have hed_room : edge'.val - i8.val ≤ (lw.view s1.recv.buffer.storage).length := by
@@ -1879,7 +2323,7 @@ theorem accept_syn_full_spec {B E : Type}
   have hpow : 2 ^ a.receive_shift.val ≤ 2 ^ 14 :=
     Nat.pow_le_pow_right (by omega) (by rw [ha_rs]; exact s2_rs)
   have hedge_diff_sh : edge'.val - i8.val ≤ 65535 * 2 ^ a.receive_shift.val := by
-    dsimp only [s3] at hed_le; rw [s2_rcv] at hed_le; dsimp only [s1_pre] at hed_le
+    dsimp only [s3, accepted] at hed_le; rw [s2_rcv] at hed_le; dsimp only [s1_pre] at hed_le
     omega
   have hedge_diff : edge'.val - i8.val ≤ 1073741824 := by
     have h2 : 65535 * 2 ^ a.receive_shift.val ≤ 65535 * 2 ^ 14 := Nat.mul_le_mul_left 65535 hpow
@@ -1952,6 +2396,28 @@ theorem accept_syn_full_spec {B E : Type}
     by rw [s2_sc]; exact s1_tsba,
     by rw [s2_sc]; exact s1_urga,
     by show s2.recv.urgent = s2.recv.next; rw [s2_rcv],
-    by show a.scaling = conn.Scaling.On ↔ ws.isSome = true; rw [ha_sc]; exact s2_scaling⟩
+    by show a.scaling = conn.Scaling.On ↔ ws.isSome = true; rw [ha_sc]; exact s2_scaling,
+    by rw [s2_ret]; exact s1_r1m,
+    by
+      change a.receive_mss.val + 20 ≤ 1480
+      rw [receiveMss, s2_receive_mss]
+      have bound (net : fictionet_proto_tcp.segment.Network) : netMaxMss net + 20 ≤ 1480 := by
+        cases net <;> simp [netMaxMss]
+      exact bound ends.network,
+    fun enabled => by
+      obtain ⟨ece, cwr⟩ := negotiated enabled
+      refine ⟨?_, ?_⟩
+      · rwa [ece] at hb1
+      · rwa [cwr] at hb2,
+    by rw [s2_ret]; exact s1_r2syn,
+    by
+      change a.receive_shift.val =
+        (match a.scaling with
+         | .On => tcpShiftFor (lw.view s2.recv.buffer.storage).length
+         | .Off => 0)
+      rw [ha_rs, ha_sc, s2_receive_shift, s2_rcv]
+      dsimp only [s1_pre]
+      cases scaling : s2.agreed.scaling <;>
+        simp [scaling, shiftValue, capacityEq, Slice.len_val]⟩
 
 end TcpLayerTopHandshakeListenSynTrace
