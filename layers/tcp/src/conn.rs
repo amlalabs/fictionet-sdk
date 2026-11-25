@@ -551,6 +551,9 @@ pub struct SendCold {
     /// Highest sequence end transmitted in the current fast-recovery RTT round;
     /// once `SND.UNA >= ep_round_end`, `ep_seg_sent` resets for the next RTT.
     pub ep_round_end: u64,
+    /// End of contiguous timer retransmissions that can still cover SND.UNA.
+    /// The value is zero before any retransmission has been emitted.
+    pub timer_resent_end: u64,
     /// Lowest raw path MSS (IP MTU minus IP+TCP fixed headers, before TCP
     /// options) learned via ICMP Fragmentation Needed / Packet Too Big, or
     /// `FAR` if none has been recorded (RFC 1191 / RFC 7323 §4.2, H5).
@@ -579,6 +582,7 @@ impl SendCold {
         ep_seg_budget: 0,
         ep_seg_sent: 0,
         ep_round_end: 0,
+        timer_resent_end: 0,
         path_mss: FAR,
         ts_bytes_at: 0,
         ts_bytes: 0,
@@ -1311,6 +1315,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     )]
     pub const fn refresh_cold_mask(&mut self) {
         let in_fast = matches!(self.congestion.recovery, crate::congestion::Recovery::Fast);
+        let in_timeout = matches!(
+            self.congestion.recovery,
+            crate::congestion::Recovery::Timeout
+        );
         let tx = (self.tos != 0)
             | matches!(self.hop_limit, Some(_))
             | matches!(self.ecn.enabled, Ecn::On)
@@ -1321,6 +1329,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             | self.send_cold.urgent_active
             | (self.send_cold.prev_loss_end != 0)
             | in_fast
+            | in_timeout
             | (!matches!(self.state, State::Closed | State::Listen | State::SynSent)
                 & (self.send.window == 0))
             | (self.recv.early.len > 0)

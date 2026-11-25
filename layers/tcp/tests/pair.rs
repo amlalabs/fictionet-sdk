@@ -1942,7 +1942,7 @@ fn cubic_rfc9438_fixed_point() {
     assert_eq!(cb2.w_max, 68 * mss);
 
     // Timeout resets cwnd to 1*MSS and ssthresh to 7/10*flight.
-    let (cong_to, _cb_to) = cubic_timeout(cong1, cb1, 60 * mss, 100 * mss);
+    let (cong_to, _cb_to) = cubic_timeout(cong1, cb1, 60 * mss, 100 * mss, false);
     assert_eq!(cong_to.cwnd, mss);
     assert_eq!(cong_to.ssthresh, 42 * mss);
 
@@ -2061,4 +2061,162 @@ fn timestamps_opt_in_and_default_off() {
         b.rows[0].ts_recent,
         10u32.wrapping_add(a.rows[0].send_cold.ts_offset)
     );
+}
+/// A second expiry before emission still uses the current segment size.
+#[test]
+fn ssthresh_recomputed_when_timer_resend_has_not_been_sent() {
+    use fictionet_layer_tcp::Algorithm;
+    check_ssthresh_after_unsent_timer_resend(Algorithm::Reno, 500, false);
+    #[cfg(feature = "cubic")]
+    check_ssthresh_after_unsent_timer_resend(Algorithm::Cubic, 700, false);
+}
+
+#[test]
+fn ssthresh_recomputed_when_the_lower_layer_refuses_the_timer_resend() {
+    use fictionet_layer_tcp::Algorithm;
+    check_ssthresh_after_unsent_timer_resend(Algorithm::Reno, 500, true);
+    #[cfg(feature = "cubic")]
+    check_ssthresh_after_unsent_timer_resend(Algorithm::Cubic, 700, true);
+}
+
+fn check_ssthresh_after_unsent_timer_resend(
+    algorithm: fictionet_layer_tcp::Algorithm,
+    expected: u64,
+    refuse: bool,
+) {
+    use fictionet_interface_datagrams::IcmpMessage;
+    let (mut sender, _) = open_pair();
+    sender.rows[0].set_congestion_control(algorithm);
+    sender.rows[0].send(&[1; 1000]).unwrap();
+    let mut out = [0; 1600];
+    sender.pull(&mut out, 10).unwrap();
+    let una = sender.rows[0].send.una;
+    assert_eq!(sender.rows[0].send.max - una, 1000);
+    let mss = sender.rows[0].congestion.mss;
+    assert!(mss > 500);
+
+    let first_expiry = sender.rows[0].timers.retransmit;
+    sender.tick(first_expiry);
+    assert_eq!(sender.rows[0].congestion.ssthresh, 2 * mss);
+    assert_eq!(sender.rows[0].send.next, una);
+    sender.rows[0].icmp_error(
+        IcmpMessage {
+            kind: 3,
+            code: 4,
+            rest: [0, 0, 0, 100],
+        },
+        false,
+        fictionet_layer_tcp::wire(una),
+    );
+    assert_eq!(sender.rows[0].congestion.mss, 60);
+    assert_eq!(sender.rows[0].send.next, una);
+    if refuse {
+        assert!(sender.choose(first_expiry).is_some());
+        sender.unsent_chosen(first_expiry);
+    }
+    sender.tick(sender.rows[0].timers.retransmit);
+    assert_eq!(sender.rows[0].congestion.ssthresh, expected);
+}
+
+/// RFC 5681 section 3.1: "when a TCP sender detects segment loss using the
+/// retransmission timer and the given segment has already been
+/// retransmitted by way of the retransmission timer at least once, the
+/// value of ssthresh is held constant". Eighty segments of 100 octets are
+/// lost; the timer's retransmission goes again from SND.UNA as one full
+/// segment and is lost too; the first original segment then arrives late,
+/// and its ACK moves SND.UNA to an octet inside that timer retransmission.
+/// At the next expiry the segment at SND.UNA was already retransmitted by
+/// the timer, so ssthresh stays as the first expiry set it.
+#[test]
+fn ssthresh_held_when_the_octet_at_snd_una_was_resent_by_the_timer() {
+    use fictionet_layer_tcp::Bound;
+    let ends = Ends {
+        network: Network::V4 {
+            source: A,
+            destination: B,
+        },
+        local_port: 16101,
+        remote_port: 80,
+    };
+    let up = Network::V4 {
+        source: A,
+        destination: B,
+    };
+    let down = Network::V4 {
+        source: B,
+        destination: A,
+    };
+    let mut a = made(1, 1 << 17, 1 << 17, 61);
+    let mut b = made(1, 1 << 17, 1 << 17, 62);
+    b.listen(0, 80, Bound::Any).unwrap();
+    a.connect(0, ends, 0).unwrap();
+    assert_eq!(settle(&mut a, &mut b, 0), 3);
+    a.rows[0].set_nagle_off();
+    let mss = a.rows[0].congestion.mss;
+
+    // Slow start until cwnd holds more than the eighty small segments.
+    let mut now = 1;
+    while a.rows[0].congestion.cwnd < 16 * mss {
+        a.rows[0].send(&vec![7; 4 * mss as usize]).unwrap();
+        settle(&mut a, &mut b, now);
+        let have = b.rows[0].receive_queue();
+        b.rows[0].consume(have);
+        now += 1;
+    }
+    settle(&mut a, &mut b, now);
+
+    // Eighty segments of 100 octets go and are lost; the first is kept.
+    let mut out = vec![0u8; 1600];
+    let mut first: Option<Vec<u8>> = None;
+    for _ in 0..80 {
+        assert_eq!(a.rows[0].send(&[9; 100]).unwrap(), 100);
+        let (n, net) = a.pull(&mut out, now).expect("a segment of 100 octets goes");
+        assert_eq!(net, up);
+        if first.is_none() {
+            first = Some(out[..n].to_vec());
+        }
+    }
+    let una = a.rows[0].send.una;
+    assert_eq!(a.rows[0].send.max - una, 8000);
+
+    // The first expiry: equation (4) halves the flight, and the timer's
+    // retransmission (one full segment from SND.UNA) is lost.
+    let rto_at = a.rows[0].timers.retransmit;
+    a.tick(rto_at);
+    let held = a.rows[0].congestion.ssthresh;
+    assert_eq!(held, 4000);
+    let (n, _) = a
+        .pull(&mut out, rto_at)
+        .expect("the timer's retransmission");
+    let seq = u64::from(u32::from_be_bytes([out[4], out[5], out[6], out[7]]));
+    assert_eq!(seq, una & 0xffff_ffff, "it goes again from SND.UNA");
+    assert!(n - 20 > 100, "it is longer than the first segment");
+
+    // The first original segment arrives late; its ACK moves SND.UNA to an
+    // octet the timer's retransmission carried.
+    let late = first.unwrap();
+    let _ = b.take(&up, &late, Syns::Taken, rto_at);
+    let mut acked = false;
+    let mut ack = vec![0u8; 1600];
+    for t in [rto_at, rto_at + 500] {
+        b.tick(t);
+        while let Some((m, net)) = b.pull(&mut ack, t) {
+            assert_eq!(net, down);
+            let _ = a.take(&down, &ack[..m], Syns::Taken, t);
+            acked = true;
+        }
+        if acked {
+            break;
+        }
+    }
+    assert!(acked);
+    assert_eq!(a.rows[0].send.una, una + 100);
+    // Whatever a sends now is lost.
+    while a.pull(&mut out, rto_at + 500).is_some() {}
+
+    // The second expiry: the octet at SND.UNA went with the timer's
+    // retransmission, so ssthresh is held.
+    let rto_at = a.rows[0].timers.retransmit;
+    a.tick(rto_at);
+    assert_eq!(a.rows[0].congestion.ssthresh, held);
 }

@@ -336,10 +336,11 @@ theorem congestion_loss_threshold_spec (flight mss : U64) (hmss : mss.val ≤ 65
   exact ⟨m, hm, by omega⟩
 
 theorem congestion_cubic_ssthresh_spec (flight mss : U64)
-    (hfl : flight.val ≤ 1073741826) (hmss : mss.val ≤ 65535) :
+    (hmss : mss.val ≤ 65535) :
     ∃ th : U64, congestion.cubic_ssthresh flight mss = ok th ∧
       th.val = max (flight.val * 7 / 10) (2 * mss.val) := by
   unfold congestion.cubic_ssthresh
+  have hflight : flight.val < 2 ^ 64 := flight.bv.isLt
   simp only [lift, bind_ok]
   have hcast1 : (UScalar.cast .U128 flight).val = flight.val := by
     rw [UScalar.cast_val_eq]
@@ -370,74 +371,76 @@ theorem congestion_cubic_ssthresh_spec (flight mss : U64)
   exact ⟨m, hm, by omega⟩
 
 theorem congestion_timeout_spec (c : congestion.Congestion) (flight next : U64)
-    (hmss : c.mss.val ≤ 65535) :
+    (resent : Bool) (hmss : c.mss.val ≤ 65535) :
     ∃ c' : congestion.Congestion,
-      congestion.timeout c flight next = ok c' ∧
+      congestion.timeout c flight next resent = ok c' ∧
       c'.cwnd = c.mss ∧
       c'.mss = c.mss ∧
       c'.duplicate_acks = 0#u64 ∧
       c'.recovery = congestion.Recovery.Timeout ∧
       c'.recover.val = next.val - 1 ∧
       c'.ssthresh.val =
-        (match c.recovery with
-         | .Timeout => c.ssthresh.val
-         | _ => max (flight.val / 2) (2 * c.mss.val)) := by
+        (if resent then c.ssthresh.val else max (flight.val / 2) (2 * c.mss.val)) ∧
+      (c'.round_end = c.round_end ∧ c'.repair = c.repair) := by
   unfold congestion.timeout
   obtain ⟨rec, hrec, hrecv⟩ := seq_sub0_spec next 1#u64
   have h1 : (1#u64).val = 1 := rfl
   rw [h1] at hrecv
-  cases hr : c.recovery with
-  | Timeout =>
+  cases resent with
+  | true =>
     refine ⟨{ c with
         cwnd := c.mss, duplicate_acks := 0#u64,
         recovery := congestion.Recovery.Timeout, recover := rec },
-      ?_, rfl, rfl, rfl, rfl, hrecv, rfl⟩
-    simp only [bind_ok, ↓reduceIte, hrec]
-  | None | Fast =>
+      ?_, rfl, rfl, rfl, rfl, hrecv, rfl, ⟨rfl, rfl⟩⟩
+    simp only [bind_ok, ↓reduceIte, hrec, uncurry_apply_pair]
+  | false =>
     obtain ⟨th, hth, hthv⟩ := congestion_loss_threshold_spec flight c.mss hmss
     refine ⟨{ c with
         ssthresh := th, cwnd := c.mss, duplicate_acks := 0#u64,
         recovery := congestion.Recovery.Timeout, recover := rec },
-      ?_, rfl, rfl, rfl, rfl, hrecv, hthv⟩
-    simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, hth, hrec]
+      ?_, rfl, rfl, rfl, rfl, hrecv, hthv, ⟨rfl, rfl⟩⟩
+    simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, hth, hrec, uncurry_apply_pair]
 
 theorem congestion_cubic_timeout_spec (c : congestion.Congestion) (cb : congestion.Cubic)
-    (flight next : U64) (hfl : flight.val ≤ 1073741826) (hmss : c.mss.val ≤ 65535) :
+    (flight next : U64) (resent : Bool)
+    (hmss : c.mss.val ≤ 65535) :
     ∃ c' cb',
-      congestion.cubic_timeout c cb flight next = ok (c', cb') ∧
+      congestion.cubic_timeout c cb flight next resent = ok (c', cb') ∧
       c'.cwnd = c.mss ∧
       c'.mss = c.mss ∧
       c'.duplicate_acks = 0#u64 ∧
       c'.recovery = congestion.Recovery.Timeout ∧
       c'.recover.val = next.val - 1 ∧
       c'.ssthresh.val =
-        (match c.recovery with
-         | .Timeout => c.ssthresh.val
-         | _ => max (flight.val * 7 / 10) (2 * c.mss.val)) := by
+        (if resent then c.ssthresh.val else max (flight.val * 7 / 10) (2 * c.mss.val)) ∧
+      (c'.round_end = c.round_end ∧ c'.repair = c.repair) := by
   unfold congestion.cubic_timeout
   obtain ⟨rec, hrec, hrecv⟩ := seq_sub0_spec next 1#u64
   have h1 : (1#u64).val = 1 := rfl
   rw [h1] at hrecv
-  cases hr : c.recovery with
-  | Timeout =>
+  let cbPrior := match c.recovery with
+    | .Timeout => cb
+    | _ => { cb with cwnd_prior := c.cwnd }
+  cases resent with
+  | true =>
     refine ⟨{ c with
         cwnd := c.mss, duplicate_acks := 0#u64,
         recovery := congestion.Recovery.Timeout, recover := rec },
-      { cb with
+      { cbPrior with
         w_max := 0#u64, k_ms := 0#u64, epoch_active := false,
         cwnd_cnt := 0#u64, est_rem := 0#u64 },
-      ?_, rfl, rfl, rfl, rfl, hrecv, rfl⟩
-    simp only [bind_ok, ↓reduceIte, hrec, uncurry_apply_pair]
-  | None | Fast =>
-    obtain ⟨th, hth, hthv⟩ := congestion_cubic_ssthresh_spec flight c.mss hfl hmss
+      ?_, rfl, rfl, rfl, rfl, hrecv, rfl, ⟨rfl, rfl⟩⟩
+    cases hr : c.recovery <;> simp [cbPrior, hr, hrec, uncurry_apply_pair]
+  | false =>
+    obtain ⟨th, hth, hthv⟩ := congestion_cubic_ssthresh_spec flight c.mss hmss
     refine ⟨{ c with
         ssthresh := th, cwnd := c.mss, duplicate_acks := 0#u64,
         recovery := congestion.Recovery.Timeout, recover := rec },
-      { cb with
-        cwnd_prior := c.cwnd, w_max := 0#u64, k_ms := 0#u64, epoch_active := false,
+      { cbPrior with
+        w_max := 0#u64, k_ms := 0#u64, epoch_active := false,
         cwnd_cnt := 0#u64, est_rem := 0#u64 },
-      ?_, rfl, rfl, rfl, rfl, hrecv, hthv⟩
-    simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, hth, hrec, uncurry_apply_pair]
+      ?_, rfl, rfl, rfl, rfl, hrecv, hthv, ⟨rfl, rfl⟩⟩
+    cases hr : c.recovery <;> simp [cbPrior, hr, hth, hrec, uncurry_apply_pair]
 
 /-! ## 3. `fictionet_core.rtt.Tcp.expire` and `rtoAfter` step -/
 

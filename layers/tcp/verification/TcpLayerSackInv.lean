@@ -1055,27 +1055,7 @@ private theorem refresh_cold_mask_preserves {B E : Type}
     (c c' : conn.Conn B E)
     (h : conn.Conn.refresh_cold_mask iR iM eR eM c = ok c') :
     c'.sacked = c.sacked ∧ c'.send = c.send ∧ c'.recv = c.recv ∧ c'.state = c.state := by
-  unfold conn.Conn.refresh_cold_mask at h
-  -- `refresh_cold_mask` only updates `cold_mask` (with `match` arms returning copies of fields).
-  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨s, _⟩, hs, h⟩ := bind_ok_inv h
-  have hs_eq : s = c.state := by
-    cases hx : c.state <;> rw [hx] at hs <;> exact (Prod.mk.inj (ok_inj hs)).1.symm
-  subst hs_eq
-  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain rfl := ok_inj h
+  obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM c c' h
   exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-- `arrive.Conn.ingest_sack_blocks` preserves `SackBoardInv` (`RunsInv lw c.sacked

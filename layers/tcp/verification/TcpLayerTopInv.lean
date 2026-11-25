@@ -817,7 +817,7 @@ def coldTx {Bf Rn : Type} (row : conn.Conn Bf Rn) : Bool :=
   row.ecn.cwr_owed ||
   row.send_cold.urgent_active ||
   (row.send_cold.prev_loss_end != 0#u64) ||
-  (match row.congestion.recovery with | .Fast => true | _ => false) ||
+  (match row.congestion.recovery with | .Fast | .Timeout => true | .None => false) ||
   ((match row.state with | .Closed | .Listen | .SynSent => false | _ => true) &&
     (row.send.window == 0#u64)) ||
   (0 < row.recv.early.len.val) ||

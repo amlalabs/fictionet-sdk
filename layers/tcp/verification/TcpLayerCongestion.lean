@@ -184,14 +184,13 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
         c.recover.val < una.val - 1) →
       congestion.duplicate_ack c flight una next = ok (c', res) →
       TcpProtoSpec.CongestionStepOk a tr (some cv⟦c⟧) cv⟦c'⟧) ∧
-    (∀ (flight next : U64) (c' : congestion.Congestion)
+    (∀ (flight next : U64) (c' : congestion.Congestion) (resent : Bool)
         (tr : List (TcpProtoSpec.Entry Message)) (t : Nat),
       tr.getLast? = some (.timerExpired t) →
       TcpProtoSpec.earliestOutstanding a (TcpProtoSpec.proj tr.dropLast) ≠ none →
-      TcpProtoSpec.resentByTimer a tr.dropLast =
-        (match c.recovery with | .Timeout => true | _ => false) →
+      TcpProtoSpec.resentByTimer a tr.dropLast = resent →
       flight.val ≤ TcpProtoSpec.flightSize a (TcpProtoSpec.proj tr.dropLast) →
-      congestion.timeout c flight next = ok c' →
+      congestion.timeout c flight next resent = ok c' →
       TcpProtoSpec.CongestionStepOk a tr (some cv⟦c⟧) cv⟦c'⟧) ∧
     (∀ (idle_ms rto_ms : U64) (c' : congestion.Congestion),
       congestion.idle_restart c idle_ms rto_ms = ok c' →
@@ -434,7 +433,7 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
         · simp only [hle2, hne3, false_and, Bool.false_eq_true, or_self, ↓reduceIte]
           exact ⟨Nat.le_refl _, Nat.le_refl _⟩
   · -- timeout
-    intro flight next c' tr t hlast hout hres hfl h
+    intro flight next c' resent tr t hlast hout hres hfl h
     unfold congestion.timeout at h
     unfold TcpProtoSpec.CongestionStepOk
     obtain ⟨pre, rfl⟩ := List.getLast?_eq_some_iff.mp hlast
@@ -447,15 +446,15 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
     simp only [List.dropLast_concat] at hout hres hfl
     simp only [hlt, hdrop, List.any_nil, Bool.not_false,
       Bool.false_eq_true, ↓reduceIte, List.take_left', hout, hres]
-    cases hr : c.recovery with
-    | Timeout =>
-      simp only [hr, bind_ok, ↓reduceIte] at h
+    cases resent with
+    | true =>
+      simp only [bind_ok, ↓reduceIte] at h
       obtain ⟨i, _, h⟩ := bind_ok_inv h
       have e := ok_inj h
       subst e
       exact ⟨Or.inr ⟨rfl, hout⟩, Nat.le_refl _, rfl⟩
-    | None | Fast =>
-      simp only [hr, bind_ok, Bool.false_eq_true, ↓reduceIte] at h ⊢
+    | false =>
+      simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at h ⊢
       obtain ⟨o, ho, h⟩ := bind_ok_inv h
       obtain ⟨th, hth, ho⟩ := bind_ok_inv ho
       have eo := ok_inj ho
