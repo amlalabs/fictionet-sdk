@@ -457,3 +457,5 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentAgreedUserRules
 -- SYN-SENT: the Agreed values are free until the peer SYN is processed (all rule groups).
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentAgreed
+-- SYN-SENT: AgreedOk at the processed peer SYN.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentAgreedOk
