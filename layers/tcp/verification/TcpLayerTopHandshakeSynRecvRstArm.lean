@@ -172,7 +172,7 @@ theorem arrive_replyRst_synRecv_step_rel {M Bf Rn Rw Ow : Type}
     have hro := (hrecv.2.2.2.2.2.2.2.2.2.2 hsy).2.1
     unfold RcvNxtOk at hro; rw [hrs] at hro; exact hro
   have hmatch' := TcpLayerTopHandshakeSynRecvRstMatch.rowMatchesInc_connRst_synRecv
-    (bufLaw laws) (runsLaw laws) (net := net) (t := t) (stamp := stamp) (more := more)
+    (bufLaw laws) (runsLaw laws) (row := { row with now := n' }) (net := net) (t := t) (stamp := stamp) (more := more)
     hst (TcpLayerTopTimersTickRfc.rmi_now_bump hmatch0 hn) hact hack hnc hq hrn hflt_row
     (TcpLayerTopHandshakeSynRecvRstMatch.rstHeld_covers _ _) hno' hts_sync' hece_sync'
   exact TcpLayerTopHandshakeConnRstStep.connRst_step_rel (ow := row.ack_owed || row.owes)
