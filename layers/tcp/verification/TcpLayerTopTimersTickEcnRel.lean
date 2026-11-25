@@ -37,18 +37,6 @@ set_option autoImplicit false
 
 namespace TcpLayerTopTimersTickEcnRel
 
-private theorem ack_pos_of {Bf Rn : Type} {r r0 : conn.Conn Bf Rn} {now : U64}
-    (hs : r.state = r0.state) (ha : r.timers.ack = r0.timers.ack) (hr : r.recv = r0.recv)
-    (hft : HasFourTuple r0.state)
-    (hp : HasFourTuple r0.state → r0.state ≠ .SynSent → r0.timers.ack ≠ seq.FAR →
-      0 < r0.recv.unacknowledged.val) :
-    r.timers.ack.val ≤ now.val → r.timers.ack.val < seq.FAR.val → r.ack_owed = false →
-      r.state ≠ .SynSent → 0 < r.recv.unacknowledged.val := by
-  intro _ h2 _ hns
-  rw [hr]
-  rw [hs] at hns
-  rw [ha] at h2
-  exact hp hft hns (fun he => by rw [he] at h2; exact Nat.lt_irrefl _ h2)
 
 section
 
@@ -64,8 +52,7 @@ generation, four-tuple and state.
 
 `hbr_ecn` and `hbr_cong` are CODEX's `rmi_ecn_hold_clear_expired` and
 `una_eq_nxt_cong_clean` (`TcpLayerTopTimersTickBridges`), stated as hypotheses until
-that module is in this branch. `hack_pos` is the delayed-ACK fact A1, as in
-`tick_row_calm_rel`. -/
+that module is in this branch. -/
 theorem tick_row_ecn_release_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw}
@@ -75,8 +62,6 @@ theorem tick_row_ecn_release_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
     (hslot : SlotSome mem s at_ row)
     (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
     (hbr : TickEcnRelease row now)
-    (hack_pos : HasFourTuple row.state → row.state ≠ .SynSent → row.timers.ack ≠ seq.FAR →
-      0 < row.recv.unacknowledged.val)
     (hrun : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -112,7 +97,7 @@ theorem tick_row_ecn_release_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
   have hold0 := slotInv_of_invs hRel.clock_inv hRel.host_queue hRows0 hnb0 hdue0 hslot
   obtain ⟨hft, rowI, r2, a', at', pt', wt', hk, hr2, hack_s, hpers, hwt, hrow1⟩ :=
     tick_ecn_shape bR bM eR eM (slotInv_now_bump hold0 hle hclk) hnow.symm hbr hrun
-  obtain ⟨f1, f2, f3, f4, f5, f6, _, f8, f9, f10, f11, f12, _, _, f15, f16, _, _, _, _, _⟩ :=
+  obtain ⟨f1, f2, f3, f4, f5, f6, _, f8, f9, f10, _, f12, _, _, f15, _, _, _, _, _, _⟩ :=
     idleKept_fields hk
   obtain ⟨mask, hm, hbit⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM
     { rowI with
@@ -130,8 +115,6 @@ theorem tick_row_ecn_release_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
   have k5 : r2.reset = row.reset := by rw [hr2eq]; exact f5
   have k6 : r2.reports = row.reports := by rw [hr2eq]; exact f6
   have k9 : r2.owes = true := by rw [hr2eq]; exact f9
-  have k11 : r2.recv = row.recv := by rw [hr2eq]; exact f11
-  have k16 : r2.timers.ack = row.timers.ack := by rw [hr2eq]; exact f16
   have kbit : (r2.cold_mask.val &&& conn.COLD_DEFERRED.val) =
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
     rw [hr2eq]; exact hbit.trans (by rw [f8])
@@ -143,7 +126,6 @@ theorem tick_row_ecn_release_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
   have g6 : row1.reports = row.reports := by rw [hrow1]; exact k6
   have gbit : (row1.cold_mask.val &&& conn.COLD_DEFERRED.val) =
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) := by rw [hrow1]; exact kbit
-  have hposC := ack_pos_of (now := now) (r := r2) k1 k16 k11 hft hack_pos
   have hftI : HasFourTuple rowI.state := by rw [f1]; exact hft
   have hid : slotRecordId at_ rowI = slotRecordId at_ row := by unfold slotRecordId; rw [f2]
   refine ⟨?_, g2, g3, g1⟩
@@ -192,7 +174,7 @@ theorem tick_row_ecn_release_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
             (TcpLayerTopTimersTickRfc.rmi_now_bump (TcpLayerTopTimersTickRfc.rmi_now_bump hm hle) hle0))
           (Nat.le_refl _) (fun _ => Nat.le_trans a21 (Nat.le_trans hle hle0)) hk
       rw [hrow1]
-      exact rmi_tick_tail_of (hrmi_tw inc hmI) (tick_ack_cases hack_s) hposC
+      exact rmi_tick_tail_of (hrmi_tw inc hmI) (tick_ack_cases hack_s)
     · intro cs _ _ hold
       obtain ⟨hB, pre, inc, hcs, hmI, hissI, hunaI, _⟩ := hrow_of cs hold
       obtain ⟨w, _, hw⟩ := TcpLayerTopTimersTickRow.timers_settle_spec r2.timers
@@ -207,7 +189,6 @@ theorem tick_row_ecn_release_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
       rw [List.append_nil] at hC
       have hT := slotInv_tick_tail hC (show HasFourTuple r2.state by rw [k1]; exact hft) k9
         (tick_ack_cases hack_s) hpers hwt
-        hposC
       have hT1 : SlotInv laws config key cs l s.clock s.reports_owed s.advice_owed at_ row1 := by
         rw [hrow1]; exact hT
       exact slotInv_host hT1 hup.clock raiseFlags_ro raiseFlags_ao
@@ -322,7 +303,6 @@ theorem tick_row_ecn_release_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
         (fun mask' heq => by rw [hid]; exact hrm2 mask' heq w)).1
       have hT := slotInv_tick_tail hC (show HasFourTuple r2.state by rw [k1]; exact hft) k9
         (tick_ack_cases hack_s) hpers hwt
-        hposC
       refine ⟨csSnoc cs nm pre inc (.entry (.timerExpired now.val)), inc', hR',
         fun n hn => by unfold csSnoc; exact ite_eq_right hn, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
       · intro c hc
@@ -348,7 +328,7 @@ theorem tick_row_ecn_release_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
       · intro _
         rw [hrow1]
         exact rmi_tick_tail_of (row := { r2 with timers := { r2.timers with wake := w } })
-          (hrm2 r2.cold_mask (by rw [hr2eq]) w) (tick_ack_cases hack_s) hposC
+          (hrm2 r2.cold_mask (by rw [hr2eq]) w) (tick_ack_cases hack_s)
 end
 
 #print axioms tick_row_ecn_release_rel
