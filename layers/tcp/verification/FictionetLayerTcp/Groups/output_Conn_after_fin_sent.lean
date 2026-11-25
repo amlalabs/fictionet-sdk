@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -34,7 +35,18 @@ def output.Conn.after_fin_sent
   | conn.State.Closed => ok self
   | conn.State.Listen => ok self
   | conn.State.SynSent => ok self
-  | conn.State.SynReceived => ok { self with state := conn.State.FinWait1 }
+  | conn.State.SynReceived =>
+    if self.reopen.from_tw
+    then
+      let tws ← conn.TimeWaitSaved.NONE
+      ok
+        {
+          self
+            with
+            state := conn.State.FinWait1,
+            reopen := { self.reopen with saved := tws, from_tw := false }
+        }
+    else ok { self with state := conn.State.FinWait1 }
   | conn.State.Established => ok { self with state := conn.State.FinWait1 }
   | conn.State.FinWait1 => ok self
   | conn.State.FinWait2 => ok self
