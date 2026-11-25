@@ -341,7 +341,8 @@ theorem validTraceUntimed_snoc_replyRst {Secret : Type}
       rw [hrs]
       refine Or.inr (Or.inl ⟨hrst, ?_⟩)
       rw [← hrs]
-      simp [List.any_append, List.any_cons, hform]
+      simp [List.any_append, List.any_cons]
+      exact Or.inr (Or.inl hform)
     · intro h; simp [hsyn] at h
     · intro h; simp [hsyn] at h
     · intro h; simp [hsyn] at h
