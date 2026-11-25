@@ -4,6 +4,7 @@ import TcpLayerTopTimersTickCloseLog
 import TcpLayerTopTimersTickRtoCond
 import TcpLayerTopTimersTickReadsEntries
 import TcpLayerTopTimersTickReturnEvents
+import TcpLayerTopTimersTickRelOut
 
 /-! # Phase 4 (`TcpLayerTopTimersTickRtoOk`): the connection log with an RTO backoff
 
@@ -985,13 +986,13 @@ theorem backoff_reports {r row : conn.Conn Bf Rn} {inc : Inc Msg} {clk : U64}
         have impossible := hit.mpr due
         rw [reached] at impossible
         cases impossible
-      have reports := (fields.2.2.2.2.2.2 notDue).1
+      have reports := (fields.no_advice notDue).1
       refine ⟨?_, ?_⟩
       · simpa only [rowPendingReports, reports] using pending
       · intro report
         simp [rowPendingReports, reports, rtoR1Report, reached]
     | true =>
-      have reports := (fields.2.2.2.2.2.1 (hit.mp reached)).1
+      have reports := (fields.advice (hit.mp reached)).1
       have fresh : rtoR1Report r clk = TcpLayerTopTimersTickReturnRows.r1Fresh r := by
         cases advised : r.retrans.r1_advised <;> cases enabled : r.reports.enabled <;>
           simp [rtoR1Report, reached, TcpLayerTopTimersTickReturnRows.r1Fresh, advised, enabled]
@@ -1047,6 +1048,84 @@ theorem host_reads_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {sec
     change ended inc.proto = true at endedAfter
     rw [live] at endedAfter
     cases endedAfter
+
+/-- The arrival tick writes the live timeout result in its original slot
+and extends just that slot's incarnation. -/
+theorem slot_step_backoff {s s' : Tcp M Bf Rn Rw Ow}
+    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {init : List (Inc Msg)}
+    {clk : U64} {ro ao closed : Bool} {i : Usize} {r row : conn.Conn Bf Rn} {inc : Inc Msg}
+    {back : Option (conn.Conn Bf Rn) → Rw}
+    (slot : SlotInv laws config key cs l clk ro ao i r)
+    (present : SlotSome mem s i r)
+    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some r, back))
+    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i r) r inc)
+    (last : cs (slotRecordId i r) = init ++ [inc])
+    (branch : TickRtoBackoff r clk)
+    (run : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst r clk = ok row)
+    (tick : Tcp.tick_row_for_take mem s i clk = ok (closed, s')) :
+    let nm := slotRecordId i r
+    let es := rtoEntries inc r row.congestion clk
+    let after := Inc.appendOwn inc (es.map Ev.entry)
+    let cs' := TcpLayerTopTimersTickReads.csAppend cs nm init inc (es.map Ev.entry)
+    closed = false ∧ TcpLayerTopTimersTickRelOut.TickFrame mem s s' i ∧ SlotSome mem s' i row ∧
+      TcpLayerTopFrameHost.SlotStep mem laws s s' cs cs' l
+        (es.map (closeEv nm inc.pair)) clk.val i r row init inc after := by
+  dsimp only
+  obtain ⟨four, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    fields, _, _, unchanged⟩ := tick_rto_shape _ _ _ _ slot rfl branch run
+  have state : row.state = r.state := unchanged .state (by decide)
+  have live : row.state ≠ .Closed := by
+    rw [state]
+    intro closedState
+    rw [closedState] at four
+    exact four
+  have due : (r.timers.wake.val ≤ clk.val ∧ r.timers.wake.val < seq.FAR.val) ∨
+      (clk = seq.FAR ∧ r.reopen.tw_at_far = true) := Or.inl branch.2.1
+  have actual : TcpLayerTopTimersTickTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst r clk row := by
+    simp only [TcpLayerTopTimersTickTake.TickRun, due, ↓reduceIte]
+    rw [TcpLayerTopTimersTickHost.output_tick_bumped]
+    exact run
+  rw [TcpLayerTopTimersTickTake.tick_row_for_take_spec mem s i clk r row back read actual,
+    state, TcpLayerTopTimersTickRelOut.backToListen_same] at tick
+  simp only [Bool.false_eq_true, ↓reduceIte] at tick
+  obtain ⟨returned, rfl⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj tick)
+  have closedResult : closed = false := by
+    cases marked : TcpLayerTopTimersTickTake.stateClosed r.state
+    · exact returned.symm.trans marked
+    · exact (live (state.trans ((TcpLayerTopTimersTickRelOut.stateClosed_iff r.state).mp marked))).elim
+  have update := TcpLayerTopTimersTickHost.slotUpdate_raise (laws := laws) (row1 := row) read
+  refine ⟨closedResult, TcpLayerTopTimersTickRelOut.tickFrame_of_slotUpdate update rfl rfl,
+    TcpLayerTopTimersTickRelOut.slotSome_of_slotUpdate update present, ?_⟩
+  refine {
+    slot := present
+    at_row := update.at_row
+    count := update.count
+    other := update.other
+    generation_eq := fields.generation_eq
+    cs_nm := last
+    cs'_nm := ?_
+    cs'_other := ?_
+    start_eq := rfl
+    pair_eq := rfl
+    carried_eq := rfl
+    agreed_eq := rfl
+    match0 := matched
+    quiet := ?_
+    clk_le := le_rfl
+    reports_owed := TcpLayerTopTimersTickHost.raiseFlags_ro }
+  · simp [TcpLayerTopTimersTickReads.csAppend, extendMany, Inc.appendOwn]
+  · intro n other
+    simp [TcpLayerTopTimersTickReads.csAppend, other]
+  · intro ev member
+    rw [TcpLayerTopTimersTickCloseLog.toHostLog_closeEvs, List.map_map] at member
+    obtain ⟨entry, found, rfl⟩ := List.mem_map.1 member
+    have inBackoff : entry ∈ rtoEntries inc r row.congestion clk := found
+    rcases mem_backoff inBackoff with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;>
+      exact ⟨_, rfl, rfl, rfl⟩
 
 /-- The ordinary timeout leaves the row ready. It keeps or takes responsibility
 for each old delayed ACK and adds no received segment to the log. -/
@@ -1149,6 +1228,7 @@ end
 #print axioms row_matches_backoff
 #print axioms backoff_reports
 #print axioms host_reads_backoff
+#print axioms slot_step_backoff
 #print axioms changed_due_backoff
 
 end TcpLayerTopTimersTickRtoOk

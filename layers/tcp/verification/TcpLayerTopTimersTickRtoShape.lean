@@ -157,16 +157,23 @@ def LossWindowBackoff {B E : Type} (row after : conn.Conn B E) : Prop :=
       after.send_cold.prev_loss_start = row.send_cold.prev_loss_start ∧
       after.send_cold.prev_loss_end = row.send_cold.prev_loss_end)
 
-/-- The clock, slot identity, reset and cold mask of the live timeout result. -/
-def BackoffHostFields {B E : Type} (row after : conn.Conn B E) (now : U64) : Prop :=
-  after.now = now ∧ after.generation = row.generation ∧ after.reset = row.reset ∧
-  (after.cold_mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-  ColdMaskSound after ∧
-  (RtoR1Due row now →
+/-- The facts about the installed live row needed by the slot invariant. -/
+structure BackoffHostFields {B E : Type} (row after : conn.Conn B E) (now : U64) : Prop where
+  clock_eq : after.now = now
+  generation_eq : after.generation = row.generation
+  reset_eq : after.reset = row.reset
+  deferred_eq : (after.cold_mask.val &&& conn.COLD_DEFERRED.val) =
+    (row.cold_mask.val &&& conn.COLD_DEFERRED.val)
+  cold_sound : ColdMaskSound after
+  advice : RtoR1Due row now →
     after.reports = TcpLayerTopTimersTickReturnRows.r1Reports row ∧
-    after.retrans.negative_advice_owed = true) ∧
-  (¬ RtoR1Due row now →
-    after.reports = row.reports ∧ after.retrans.negative_advice_owed = row.retrans.negative_advice_owed)
+    after.retrans.negative_advice_owed = true
+  no_advice : ¬ RtoR1Due row now →
+    after.reports = row.reports ∧ after.retrans.negative_advice_owed = row.retrans.negative_advice_owed
+  rtt_bounded : (RttProofs.tcp after.rtt).Bounded
+  rto_lower : 1000 ≤ after.rtt.rto.val
+  rto_upper : after.rtt.rto.val ≤ 60000
+  congestion_wf : CongestionWf after.congestion after.cc.cubic
 
 /-- The branch of `output.Conn.tick` at `now` that backs off the retransmission timer,
 as conditions on the row before the tick. -/
@@ -273,7 +280,7 @@ theorem tick_rto_shape
     | Closed => exact absurd (hcl hs).2.1 hwf
     | Listen => exact absurd (hli hs).1 hwf
     | _ => trivial
-  obtain ⟨_, a2, a3, a4, _, a6, _, _, _, _, _, _, _, _, _, _, a17, a18, a19, a20, a21, _, _, _,
+  obtain ⟨cycle, a2, a3, a4, maxBound, a6, _, _, _, _, _, _, _, _, _, _, a17, a18, a19, a20, a21, _, _, _,
     _, a26, _⟩ := hfr hft
   have hle : row.now.val ≤ now.val := h.row_now_le
   have hnow' : (if row.now.val < now.val then now else row.now) = now := by
@@ -328,7 +335,7 @@ theorem tick_rto_shape
     (by rw [f19]; exact a26.1) (by rw [f21]; exact h.rtt_min_floor.2)
     (by rw [f21]; exact a17) (by rw [f20]; exact a18)
     (by rw [f20]; exact a19) (by rw [f20]; exact a20)
-  obtain ⟨cg, cb, _, mask, cwr, _, lossStart, lossEnd, _, _, _, maskKept, _, hbackoffRto, _, _, hshort, hnext, hretrans,
+  obtain ⟨cg, cb, _, mask, cwr, _, lossStart, lossEnd, _, _, _, maskKept, bounded, hbackoffRto, rtoLower, rtoUpper, hshort, hnext, hretrans,
     lossWindow, zeroWindow, openWindow, _, afterRto, coldSound⟩ :=
     backoff noR2AfterIdle
   let zwp : Bool := !(decide (row.send.una = row.send.iss)) && (row.send.window == 0#u64)
@@ -345,6 +352,9 @@ theorem tick_rto_shape
           exact ⟨flight, size, run⟩⟩)
     unfold CongestionBackoff at values ⊢
     simpa only [f10, f19, (idleKept_more hk).2.2.1, (idleKept_more hk).2.2.2.1] using values
+  have congestionWf : CongestionWf cg cb := by
+    obtain ⟨mss, _, recover, _⟩ := cwndAfter
+    refine ⟨by rw [mss]; exact a26.1, ?_, ?_⟩ <;> rw [recover] <;> omega
   have coldSame : rowI.send_cold = row.send_cold := (idleKept_more hk).2.2.2.1
   have lossEndpoints :
       (row.congestion.recovery = .Fast →
@@ -450,7 +460,8 @@ theorem tick_rto_shape
       · exact ⟨congrArg (·.ece_owed) f12, rfl, cwrAfter⟩
       · exact ⟨congrArg (·.timer_resent_end) coldSame, lossEndpoints⟩
       · refine ⟨idleClock, idleGeneration, idleReset, deferred,
-          by rw [afterRto] at coldSound; exact coldSound, ?_, fun impossible => (impossible oldAdvice).elim⟩
+          by rw [afterRto] at coldSound; exact coldSound, ?_, fun impossible => (impossible oldAdvice).elim,
+          bounded, rtoLower, rtoUpper, congestionWf⟩
         intro _
         refine ⟨?_, rfl⟩
         change TcpLayerTopTimersTickReturnRows.r1Reports rowI =
@@ -484,7 +495,8 @@ theorem tick_rto_shape
       · exact ⟨congrArg (·.timer_resent_end) coldSame, lossEndpoints⟩
       · exact ⟨idleClock, idleGeneration, idleReset, deferred,
           by rw [afterRto] at coldSound; exact coldSound, fun impossible => (oldAdvice impossible).elim,
-          fun _ => ⟨idleReports, congrArg (·.negative_advice_owed) f7⟩⟩
+          fun _ => ⟨idleReports, congrArg (·.negative_advice_owed) f7⟩,
+          bounded, rtoLower, rtoUpper, congestionWf⟩
       · exact ackHandled.imp (fun timer => timer.trans f16) id
       intro part outside
       cases part <;> simp [Part.Same] <;> exact False.elim (outside (by decide))
