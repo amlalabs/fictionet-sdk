@@ -157,6 +157,48 @@ theorem closed_inc_ack_of_recoverable {receiveBytes : Usize} {key : Std.Array U8
   obtain ⟨net, -, -, htr⟩ := (hR'.1 nm hnm).2.2.2.2.2.2.2.2 c hc
   exact ⟨hack, finishedAckOkCalls_of_ended htr.2.2.2.2.1 hend hack⟩
 
+/-- `AckDeadlinesOkCalls` for a protocol trace `p ++ ext` where `ext` contains no
+`.received` events and every event in `ext` is at time `t` (works for both live
+and closing extensions, including `ext = []` or `[.closeRequested t]`). -/
+theorem ackDeadlines_snoc_nonrx_at_t
+    {l es : List (CallsEv Msg)} {nm : Nat} {a : Agreed} {p ext : List Event} {t : Nat}
+    (hack0 : AckDeadlinesOkCalls l nm a p)
+    (hlive0 : ∀ idx r, p[idx]? = some (.received r) → needsAck a (p.take idx) r = true →
+      (∃ k tx, idx < k ∧ p[k]? = some (.sent tx) ∧
+        (tx.t < r.t + ackDelayMs ∨ AckDeferredBelow l nm r) ∧
+        acksRx a (p.take idx) r tx = true) ∨
+      t < r.t + ackDelayMs ∨ AckDeferredBelow l nm r)
+    (hno_rx : ∀ e ∈ ext, ∀ r, e ≠ Event.received r)
+    (hext_t : ∀ e ∈ ext, e.time = t) :
+    AckDeadlinesOkCalls (l ++ es) nm a (p ++ ext) := by
+  have htake_lt : ∀ i, i < p.length → (p ++ ext).take i = p.take i := fun i hi => by
+    rw [List.take_append_of_le_length (Nat.le_of_lt hi)]
+  have hrx_in_p : ∀ i r, (p ++ ext)[i]? = some (.received r) →
+      i < p.length ∧ p[i]? = some (.received r) := by
+    intro i r hi
+    by_cases hlt : i < p.length
+    · rw [List.getElem?_append_left hlt] at hi; exact ⟨hlt, hi⟩
+    · rw [List.getElem?_append_right (by omega)] at hi
+      exact absurd rfl (hno_rx _ (List.mem_of_getElem? hi) r)
+  intro i j r hij hri hna ⟨ej, hej, hge⟩
+  obtain ⟨hi_lt, hri0⟩ := hrx_in_p i r hri
+  rw [htake_lt i hi_lt] at hna ⊢
+  by_cases hj_lt : j < p.length
+  · rw [List.getElem?_append_left hj_lt] at hej
+    rcases hack0 i j r hij hri0 hna ⟨ej, hej, hge⟩ with ⟨k, tx, hik, hkj, hkp, hkt, hacks⟩ | hdef
+    · exact Or.inl ⟨k, tx, hik, hkj, by rw [List.getElem?_append_left (by omega)]; exact hkp, hkt, hacks⟩
+    · exact Or.inr (TcpLayerTopRecoverable.ackDeferredBelow_append_right hdef)
+  · rw [List.getElem?_append_right (by omega)] at hej
+    have hej_t : ej.time = t := hext_t ej (List.mem_of_getElem? hej)
+    rw [hej_t] at hge
+    rcases hlive0 i r hri0 hna with ⟨k, tx, hik, hkp, htime, hacks⟩ | hlt_t | hdef
+    · have hk_lt : k < p.length := (List.getElem?_eq_some_iff.mp hkp).1
+      rcases htime with hkt | hdef
+      · exact Or.inl ⟨k, tx, hik, by omega, by rw [List.getElem?_append_left hk_lt]; exact hkp, hkt, hacks⟩
+      · exact Or.inr (TcpLayerTopRecoverable.ackDeferredBelow_append_right hdef)
+    · omega
+    · exact Or.inr (TcpLayerTopRecoverable.ackDeferredBelow_append_right hdef)
+
 /-- `AckDeadlinesOkCalls` + `FinishedAckOkCalls` for a protocol trace `p ++ ext`
 that closes an incarnation at time `t` (with `ext` containing no `.received` events
 and every event in `ext` at time `t`, e.g. `[.closed t cause]` or
@@ -184,25 +226,8 @@ theorem ack_and_fin_snoc_close_at_t
     · rw [List.getElem?_append_left hlt] at hi; exact ⟨hlt, hi⟩
     · rw [List.getElem?_append_right (by omega)] at hi
       exact absurd rfl (hno_rx _ (List.mem_of_getElem? hi) r)
-  have hack' : AckDeadlinesOkCalls (l ++ es) nm a (p ++ ext) := by
-    intro i j r hij hri hna ⟨ej, hej, hge⟩
-    obtain ⟨hi_lt, hri0⟩ := hrx_in_p i r hri
-    rw [htake_lt i hi_lt] at hna ⊢
-    by_cases hj_lt : j < p.length
-    · rw [List.getElem?_append_left hj_lt] at hej
-      rcases hack0 i j r hij hri0 hna ⟨ej, hej, hge⟩ with ⟨k, tx, hik, hkj, hkp, hkt, hacks⟩ | hdef
-      · exact Or.inl ⟨k, tx, hik, hkj, by rw [List.getElem?_append_left (by omega)]; exact hkp, hkt, hacks⟩
-      · exact Or.inr (TcpLayerTopRecoverable.ackDeferredBelow_append_right hdef)
-    · rw [List.getElem?_append_right (by omega)] at hej
-      have hej_t : ej.time = t := hext_t ej (List.mem_of_getElem? hej)
-      rw [hej_t] at hge
-      rcases hlive0 i r hri0 hna with ⟨k, tx, hik, hkp, htime, hacks⟩ | hlt_t | hdef
-      · have hk_lt : k < p.length := (List.getElem?_eq_some_iff.mp hkp).1
-        rcases htime with hkt | hdef
-        · exact Or.inl ⟨k, tx, hik, by omega, by rw [List.getElem?_append_left hk_lt]; exact hkp, hkt, hacks⟩
-        · exact Or.inr (TcpLayerTopRecoverable.ackDeferredBelow_append_right hdef)
-      · omega
-      · exact Or.inr (TcpLayerTopRecoverable.ackDeferredBelow_append_right hdef)
+  have hack' : AckDeadlinesOkCalls (l ++ es) nm a (p ++ ext) :=
+    ackDeadlines_snoc_nonrx_at_t hack0 hlive0 hno_rx hext_t
   have hfin' : FinishedAckOkCalls (l ++ es) nm a (p ++ ext) := by
     intro i r hri hna
     obtain ⟨hi_lt, hri0⟩ := hrx_in_p i r hri
@@ -230,8 +255,10 @@ theorem ack_and_fin_snoc_close_at_t
   exact ⟨hack', hfin'⟩
 
 /-- Master `OnTime` discharger for `call_close` and `call_abort`: works both when
-slot `nm.row` stays live (`inc'.proto = inc.proto`) and when slot `nm.row` closes
-(`inc'.proto = inc.proto ++ ext` with all events in `ext` non-received at time `t`). -/
+slot `nm.row` stays live (`inc'.proto = inc.proto ++ ext` with non-received events
+at time `t`, including `ext = []` or `[.closeRequested t]`) and when slot `nm.row`
+closes (`inc'.proto = inc.proto ++ ext` with all events in `ext` non-received at
+time `t` and `ended inc'.proto = true`). -/
 theorem onTime_of_close_abort_step
     {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -253,10 +280,15 @@ theorem onTime_of_close_abort_step
     (hnames_sub : ∀ n, n ∈ names (toHostLog (l ++ es)) → n ∈ names (toHostLog l))
     (hagree_eq : inc'.agreed = inc.agreed)
     (hactBack : ∀ j r' c, ActiveRowInc mem laws s' cs' (l ++ es) j r' c →
-      (j = nmRow ∧ c = inc' ∧ inc'.proto = inc.proto ∧ slotRecordId j r' = slotRecordId nmRow r) ∨
+      (j = nmRow ∧ c = inc' ∧
+        (∃ ext, inc'.proto = inc.proto ++ ext ∧ (∀ e ∈ ext, ∀ rx, e ≠ Event.received rx)) ∧
+        slotRecordId j r' = slotRecordId nmRow r) ∨
       (j ≠ nmRow ∧ slotRecordId j r' ≠ slotRecordId nmRow r ∧ ActiveRowInc mem laws s cs l j r' c))
     (hself_proto :
-      (inc'.proto = inc.proto ∧ ActiveRowOwns mem laws s' (l ++ es) (slotRecordId nmRow r) inc') ∨
+      ((∃ ext, inc'.proto = inc.proto ++ ext ∧
+          (∀ e ∈ ext, ∀ rx, e ≠ Event.received rx) ∧
+          (∀ e ∈ ext, e.time = t)) ∧
+        ActiveRowOwns mem laws s' (l ++ es) (slotRecordId nmRow r) inc') ∨
       (∃ ext, inc'.proto = inc.proto ++ ext ∧
         (∀ e ∈ ext, ∀ rx, e ≠ Event.received rx) ∧
         (∀ e ∈ ext, e.time = t) ∧ ext ≠ [] ∧ ended inc'.proto = true)) :
@@ -270,9 +302,11 @@ theorem onTime_of_close_abort_step
       (¬ ActiveRowOwns mem laws s' (l ++ es) nmId inc' →
         FinishedAckOkCalls (l ++ es) nmId inc'.agreed inc'.proto) := by
     rw [hagree_eq]
-    rcases hself_proto with ⟨hp_eq, hown'⟩ | ⟨ext, hp_eq, hno_rx, hext_t, hext_ne, hend'⟩
+    rcases hself_proto with ⟨⟨ext, hp_eq, hno_rx, hext_t⟩, hown'⟩ | ⟨ext, hp_eq, hno_rx, hext_t, hext_ne, hend'⟩
     · rw [hp_eq]
-      exact ⟨TcpLayerTopRecoverable.ackDeadlinesOkCalls_append_right (hack_l nmId hact0.2.2.2.in_names inc hinc_mem),
+      exact ⟨ackDeadlines_snoc_nonrx_at_t (es := es)
+          (hack_l nmId hact0.2.2.2.in_names inc hinc_mem)
+          (hlive_l nmRow r inc hact0) hno_rx hext_t,
         fun hnot => absurd hown' hnot⟩
     · rw [hp_eq] at hend' ⊢
       have hpair := ack_and_fin_snoc_close_at_t (es := es)
@@ -304,14 +338,22 @@ theorem onTime_of_close_abort_step
       exact TcpLayerTopRecoverable.finishedAckOkCalls_append_right
         (hfin_l n (hnames_sub n hn) c hc0 hna0)
   · intro j r' c hact' idx rx hri hna
-    rcases hactBack j r' c hact' with ⟨_, hc_eq, hp_eq, hid_eq⟩ | ⟨_, _, hact0'⟩
+    rcases hactBack j r' c hact' with ⟨_, hc_eq, ⟨ext, hp_eq, hno_rx⟩, hid_eq⟩ | ⟨_, _, hact0'⟩
     · rw [hc_eq] at hri hna ⊢
       rw [hp_eq] at hri hna ⊢
       rw [hagree_eq] at hna ⊢
       rw [hid_eq]
+      have hidx_lt : idx < inc.proto.length := by
+        by_contra hge
+        rw [List.getElem?_append_right (by omega)] at hri
+        exact hno_rx _ (List.mem_of_getElem? hri) rx rfl
+      rw [List.getElem?_append_left hidx_lt] at hri
+      rw [List.take_append_of_le_length (Nat.le_of_lt hidx_lt)] at hna ⊢
       rcases hlive_l nmRow r inc hact0 idx rx hri hna with
         ⟨k, tx, hik, hk, htime, hacks⟩ | hlt_t | hdef
-      · exact Or.inl ⟨k, tx, hik, hk, htime.imp id TcpLayerTopRecoverable.ackDeferredBelow_append_right, hacks⟩
+      · have hk_lt : k < inc.proto.length := (List.getElem?_eq_some_iff.mp hk).1
+        exact Or.inl ⟨k, tx, hik, by rw [List.getElem?_append_left hk_lt]; exact hk,
+          htime.imp id TcpLayerTopRecoverable.ackDeferredBelow_append_right, hacks⟩
       · exact Or.inr (Or.inl hlt_t)
       · exact Or.inr (Or.inr (TcpLayerTopRecoverable.ackDeferredBelow_append_right hdef))
     · rcases hlive_l j r' c hact0' idx rx hri hna with
@@ -470,6 +512,19 @@ theorem awaitsAt_append_ne (n nm : Nat) (L : List (HostEv Msg)) (xs : List (Tagg
     have hne' : nm ≠ n := hne.symm
     simp [hne']
 
+theorem subLog_append_ne (n nm : Nat) (L : List (HostEv Msg)) (xs : List (Tagged Msg))
+    (hne : n ≠ nm) :
+    subLog n (L ++ xs.map (HostEv.conn nm)) = subLog n L := by
+  induction xs generalizing L with
+  | nil => simp
+  | cons x rest ih =>
+    simp only [List.map_cons]
+    rw [show L ++ HostEv.conn nm x :: rest.map (HostEv.conn nm) =
+      (L ++ [HostEv.conn nm x]) ++ rest.map (HostEv.conn nm) by simp]
+    rw [ih, TcpLayerTopRecoverable.subLog_append, TcpLayerTopRecoverable.subLog_conn]
+    have hne' : nm ≠ n := hne.symm
+    simp [hne']
+
 theorem rmi_other_slot {l l' : List (CallsEv Msg)} {nm n : Nat}
     {r : conn.Conn Bf Rn} {inc : Inc Msg} {xs : List (Tagged Msg)}
     (hne : n ≠ nm) (hhost : toHostLog l' = toHostLog l ++ xs.map (HostEv.conn nm))
@@ -484,13 +539,15 @@ theorem rmi_other_slot {l l' : List (CallsEv Msg)} {nm n : Nat}
   no_owed_rst := h.no_owed_rst
   no_abort_call := h.no_abort_call
   no_pending_obl := h.no_pending_obl
+  sent_le_now := h.sent_le_now
   pair_eq := h.pair_eq
   phase_eq := h.phase_eq
   listening_eq := h.listening_eq
   listen_sync := fun hst => by
     obtain ⟨h1, h2, h3⟩ := h.listen_sync hst
     refine ⟨h1, h2, ?_⟩
-    rw [hhost, awaitsAt_append_ne n nm (toHostLog l) xs hne]
+    rw [hhost, awaitsAt_append_ne n nm (toHostLog l) xs hne,
+      subLog_append_ne n nm (toHostLog l) xs hne]
     exact h3
   live_sync := h.live_sync
   state_sync := h.state_sync
@@ -499,13 +556,105 @@ theorem rmi_other_slot {l l' : List (CallsEv Msg)} {nm n : Nat}
   fin_sent_iff := h.fin_sent_iff
   snd_sync := h.snd_sync
   unsent_syn_no_syns := h.unsent_syn_no_syns
+  syn_sent_syns := h.syn_sent_syns
+  syn_recv_passive := h.syn_recv_passive
+  syn_recv_reopened := h.syn_recv_reopened
+  syn_recv_listen_carried := h.syn_recv_listen_carried
   rcv_sync := h.rcv_sync
   agreed_sync := h.agreed_sync
+  agreed_scaling_sync := h.agreed_scaling_sync
   our_syns_ws := h.our_syns_ws
+  rx_ack_window_sync := h.rx_ack_window_sync
+  rx_urgent_sync := h.rx_urgent_sync
+  urgent_sync := h.urgent_sync
+  alive_sync := h.alive_sync
+  ack_allowance_sync := h.ack_allowance_sync
+  retrans_sync := h.retrans_sync
+  rto_sync := h.rto_sync
+  retrans_timer_ge_lastSend := h.retrans_timer_ge_lastSend
   ts_sync := h.ts_sync
   settings_sync := h.settings_sync
   cong_sync := h.cong_sync
   ecn_sync := h.ecn_sync
+  owed_sync := h.owed_sync
+  receive_mss_ok := h.receive_mss_ok
+  syn_ack_peer_sync := h.syn_ack_peer_sync
+  ecn_setup_syn_ack := h.ecn_setup_syn_ack
+  karn_sync := h.karn_sync
+  sent_before := h.sent_before
+  written_eq := h.written_eq
+  send_buf_bytes := h.send_buf_bytes
+  recv_buf_bytes := h.recv_buf_bytes
+  recv_early_bytes := h.recv_early_bytes
+
+theorem rmi_other_slot_back {l l' : List (CallsEv Msg)} {nm n : Nat}
+    {r : conn.Conn Bf Rn} {inc : Inc Msg} {xs : List (Tagged Msg)}
+    (hne : n ≠ nm) (hhost : toHostLog l' = toHostLog l ++ xs.map (HostEv.conn nm))
+    (h : RowMatchesInc (bufLaw laws) (runsLaw laws) l' n r inc) :
+    RowMatchesInc (bufLaw laws) (runsLaw laws) l n r inc where
+  in_names := by
+    have h0 := h.in_names
+    rw [hhost, TcpLayerTopRecoverable.names_append] at h0
+    rcases List.mem_append.mp h0 with h1 | h1
+    · exact h1
+    · exfalso
+      have hmem : ∀ ys : List (Tagged Msg), n ∈ names (ys.map (HostEv.conn nm)) → n = nm := by
+        intro ys
+        induction ys with
+        | nil => intro hm; simp [names] at hm
+        | cons y rest ih =>
+          intro hm
+          simp only [List.map_cons, names, List.filterMap_cons, List.mem_cons] at hm
+          rcases hm with rfl | hr
+          · rfl
+          · exact ih hr
+      exact hne (hmem xs h1)
+  not_ended := h.not_ended
+  not_awaiting_rst := h.not_awaiting_rst
+  not_pending_abort := h.not_pending_abort
+  no_owed_rst := h.no_owed_rst
+  no_abort_call := h.no_abort_call
+  no_pending_obl := h.no_pending_obl
+  sent_le_now := h.sent_le_now
+  pair_eq := h.pair_eq
+  phase_eq := h.phase_eq
+  listening_eq := h.listening_eq
+  listen_sync := fun hst => by
+    obtain ⟨h1, h2, h3, h4, h5, h6⟩ := h.listen_sync hst
+    rw [hhost, awaitsAt_append_ne n nm (toHostLog l) xs hne] at h4
+    rw [hhost, subLog_append_ne n nm (toHostLog l) xs hne] at h6
+    exact ⟨h1, h2, h3, h4, h5, h6⟩
+  live_sync := h.live_sync
+  state_sync := h.state_sync
+  fin_called_iff := h.fin_called_iff
+  fin_in_closing := h.fin_in_closing
+  fin_sent_iff := h.fin_sent_iff
+  snd_sync := h.snd_sync
+  unsent_syn_no_syns := h.unsent_syn_no_syns
+  syn_sent_syns := h.syn_sent_syns
+  syn_recv_passive := h.syn_recv_passive
+  syn_recv_reopened := h.syn_recv_reopened
+  syn_recv_listen_carried := h.syn_recv_listen_carried
+  rcv_sync := h.rcv_sync
+  agreed_sync := h.agreed_sync
+  agreed_scaling_sync := h.agreed_scaling_sync
+  our_syns_ws := h.our_syns_ws
+  rx_ack_window_sync := h.rx_ack_window_sync
+  rx_urgent_sync := h.rx_urgent_sync
+  urgent_sync := h.urgent_sync
+  alive_sync := h.alive_sync
+  ack_allowance_sync := h.ack_allowance_sync
+  retrans_sync := h.retrans_sync
+  rto_sync := h.rto_sync
+  retrans_timer_ge_lastSend := h.retrans_timer_ge_lastSend
+  ts_sync := h.ts_sync
+  settings_sync := h.settings_sync
+  cong_sync := h.cong_sync
+  ecn_sync := h.ecn_sync
+  owed_sync := h.owed_sync
+  receive_mss_ok := h.receive_mss_ok
+  syn_ack_peer_sync := h.syn_ack_peer_sync
+  ecn_setup_syn_ack := h.ecn_setup_syn_ack
   karn_sync := h.karn_sync
   sent_before := h.sent_before
   written_eq := h.written_eq
@@ -530,9 +679,9 @@ theorem slotWf_other_slot {cs cs' : Nat → List (Inc Msg)}
     exact ⟨w, inc, by rw [hcs_ne _ hn_ne]; exact hlast, rmi_other_slot hn_ne hhost hrmi, hgen⟩
   · intro hft
     obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14, b15, b16, b17, b18,
-      b19, b20, b20b, b21, b22, b23, b24, b25, inc, hlast, hrmi, hgen⟩ := a16 hft
+      b19, b20, b20b, b21, b22, b23, b24, b25, b26, b27, b28, inc, hlast, hrmi, hgen⟩ := a16 hft
     exact ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14, b15, b16, b17, b18,
-      b19, b20, b20b, b21, b22, b23, b24, b25, inc,
+      b19, b20, b20b, b21, b22, b23, b24, b25, b26, b27, b28, inc,
       by rw [hcs_ne _ hn_ne]; exact hlast, rmi_other_slot hn_ne hhost hrmi, hgen⟩
 
 end other_slots
@@ -570,13 +719,25 @@ theorem entries_extendLast_entry {M : Type} (c : Inc M) (en : Entry M) :
 theorem ended_false_snoc_user {M : Type} (c : Inc M) (t : Nat) (u : UserCall)
     (hne : ended c.proto = false) :
     ended (TcpLayerTopRecoverable.extendLast c (.entry (.user t u))).proto = false := by
-  have hp : (TcpLayerTopRecoverable.extendLast c (.entry (.user t u))).proto = c.proto := by
-    show proj (entries (TcpLayerTopRecoverable.extendLast c (.entry (.user t u))).log) = c.proto
-    rw [entries_extendLast_entry, TcpLayerTopCloseUserRfc.proj_snoc_user]
-    rfl
-  rw [hp]; exact hne
+  by_cases hcl : u = .close
+  · subst hcl
+    have hp : (TcpLayerTopRecoverable.extendLast c (.entry (.user t .close))).proto =
+        c.proto ++ [.closeRequested t] := by
+      show proj (entries (TcpLayerTopRecoverable.extendLast c (.entry (.user t .close))).log) = _
+      rw [entries_extendLast_entry, TcpLayerTopCloseUserRfc.proj_snoc_close_user]
+      rfl
+    rw [hp]
+    unfold ended at hne ⊢
+    rw [withPrefix_snoc, List.any_append]
+    simp [hne]
+  · have hp : (TcpLayerTopRecoverable.extendLast c (.entry (.user t u))).proto = c.proto := by
+      show proj (entries (TcpLayerTopRecoverable.extendLast c (.entry (.user t u))).log) = c.proto
+      rw [entries_extendLast_entry, TcpLayerTopCloseUserRfc.proj_snoc_user _ _ _ hcl]
+      rfl
+    rw [hp]; exact hne
 
-theorem nextStart_of_closed {M : Type} (c : Inc M) (t : Nat) (cause : CloseCause) :
+theorem nextStart_of_closed {M : Type} (c : Inc M) (t : Nat) (cause : CloseCause)
+    (hntlt : cause ≠ .toListenTimeout) :
     nextStart (TcpLayerTopRecoverable.extendLast c (.entry (.wire (.closed t cause)))).toConn = Start.fresh := by
   have hp : (TcpLayerTopRecoverable.extendLast c (.entry (.wire (.closed t cause)))).toConn.proto =
       c.proto ++ [.closed t cause] := by
@@ -586,7 +747,7 @@ theorem nextStart_of_closed {M : Type} (c : Inc M) (t : Nat) (cause : CloseCause
     rfl
   unfold nextStart
   rw [hp, List.getLast?_append_of_ne_nil _ (List.cons_ne_nil _ _)]
-  rfl
+  cases cause <;> simp_all
 
 theorem stateOf_end_tcbs_empty {M : Type} (pre : List (Inc M)) (c : Inc M)
     (e : Ev M) (aw : Option (Lookup.Awaits AddressesRoutes.Address))
@@ -609,10 +770,60 @@ theorem stateOf_end_tcbs_empty {M : Type} (pre : List (Inc M)) (c : Inc M)
   simp only [show proj (entries (TcpLayerTopRecoverable.extendLast c e).log) =
     (TcpLayerTopRecoverable.extendLast c e).proto from rfl, hend, ↓reduceIte]
 
-theorem stateOf_same_proto_tcbs {M : Type} (pre : List (Inc M)) (c : Inc M)
+private theorem listens_extendLast_nonOpen {M : Type} (c : Inc M) (e : Ev M)
+    (hno : ∀ t l b r, e ≠ .entry (.user t (.openActive l b r)))
+    (hnp : ∀ t l, e ≠ .entry (.user t (.openPassive l))) :
+    listens (TcpLayerTopRecoverable.extendLast c e).log = listens c.log ∧
+    activeOpen (TcpLayerTopRecoverable.extendLast c e).log = activeOpen c.log := by
+  have hlog : (TcpLayerTopRecoverable.extendLast c e).log = c.log ++ [e] := by
+    show c.carried ++ (c.own ++ [e]) = (c.carried ++ c.own) ++ [e]; rw [List.append_assoc]
+  have hent : entries (c.log ++ [e]) = entries c.log ++ entries [e] := by
+    have : ∀ xs ys : List (Ev M), entries (xs ++ ys) = entries xs ++ entries ys := by
+      intro xs ys; induction xs with
+      | nil => rfl
+      | cons x rest ih => cases x <;> simp [entries, ih]
+    exact this c.log [e]
+  have hlc : ∀ (f : UserCall → Option Bool),
+      (∀ u, (∀ l b r, u ≠ .openActive l b r) → (∀ l, u ≠ .openPassive l) → f u = none) →
+      lastCall (entries (c.log ++ [e])) f = lastCall (entries c.log) f := by
+    intro f hf
+    rw [hent]
+    cases e with
+    | entry en =>
+      have h1 : entries [Ev.entry en] = [en] := rfl
+      rw [h1]
+      unfold lastCall
+      simp only [List.reverse_append, List.reverse_singleton, List.singleton_append, List.filterMap_cons]
+      cases en with
+      | user t u =>
+        have hfu : f u = none := hf u (fun l b r h => hno t l b r (by rw [h]))
+          (fun l h => hnp t l (by rw [h]))
+        simp [hfu]
+      | _ => rfl
+    | dropped _ _ _ => simp [entries]
+    | reset _ _ _ => unfold lastCall; simp [entries]
+  rw [hlog]
+  refine ⟨?_, ?_⟩
+  · unfold listens; rw [hlc]
+    intro u h1 h2
+    cases u with
+    | openActive l b r => exact absurd rfl (h1 l b r)
+    | openPassive l => exact absurd rfl (h2 l)
+    | _ => rfl
+  · unfold activeOpen; rw [hlc]
+    intro u h1 h2
+    cases u with
+    | openActive l b r => exact absurd rfl (h1 l b r)
+    | openPassive l => exact absurd rfl (h2 l)
+    | _ => rfl
+
+theorem stateOf_same_phase_tcbs {M : Type} (pre : List (Inc M)) (c : Inc M)
     (e : Ev M) (aw : Option (Lookup.Awaits AddressesRoutes.Address))
-    (hproto : (TcpLayerTopRecoverable.extendLast c e).proto = c.proto)
-    (hne : ended c.proto = false) :
+    (hph_eq : phase c.agreed (TcpLayerTopRecoverable.extendLast c e).proto = phase c.agreed c.proto)
+    (hne' : ended (TcpLayerTopRecoverable.extendLast c e).proto = false)
+    (hne : ended c.proto = false)
+    (hno : ∀ t l b r, e ≠ .entry (.user t (.openActive l b r)))
+    (hnp : ∀ t l, e ≠ .entry (.user t (.openPassive l))) :
     ∀ p, p ∈ (stateOf (pre ++ [TcpLayerTopRecoverable.extendLast c e])
       (TcpLayerTopRecoverable.total pre + c.own.length + 1) aw).tcbs →
     p ∈ (stateOf (pre ++ [c]) (TcpLayerTopRecoverable.total pre + c.own.length) aw).tcbs := by
@@ -630,6 +841,7 @@ theorem stateOf_same_proto_tcbs {M : Type} (pre : List (Inc M)) (c : Inc M)
   have hcur0 : current (pre ++ [c]) (TcpLayerTopRecoverable.total pre + c.own.length) =
       some (c, c.log) :=
     TcpLayerTopRecoverable.current_last c pre
+  obtain ⟨hl_eq, ha_eq⟩ := listens_extendLast_nonOpen c e hno hnp
   intro p hp
   unfold stateOf at hp ⊢
   rw [hcur1] at hp; rw [hcur0]
@@ -639,18 +851,20 @@ theorem stateOf_same_proto_tcbs {M : Type} (pre : List (Inc M)) (c : Inc M)
     show proj (entries c.log) = c.proto from rfl,
     show (TcpLayerTopRecoverable.extendLast c e).agreed = c.agreed from rfl,
     show (TcpLayerTopRecoverable.extendLast c e).pair = c.pair from rfl] at hp ⊢
-  rw [hproto] at hp
-  rw [hne] at hp ⊢
-  simp only [Bool.false_eq_true, ↓reduceIte] at hp ⊢
-  split at hp
-  · rename_i hph
-    simp only [hph, ↓reduceIte]
-    cases aw with
-    | none => simp at hp
-    | some w => by_cases hl : listens (TcpLayerTopRecoverable.extendLast c e).log <;> simp [hl] at hp
-  · rename_i hph
-    simp only [hph, ↓reduceIte]
-    exact hp
+  rw [hne', hph_eq, hl_eq, ha_eq] at hp
+  rw [hne]
+  exact hp
+
+theorem stateOf_same_proto_tcbs {M : Type} (pre : List (Inc M)) (c : Inc M)
+    (e : Ev M) (aw : Option (Lookup.Awaits AddressesRoutes.Address))
+    (hproto : (TcpLayerTopRecoverable.extendLast c e).proto = c.proto)
+    (hne : ended c.proto = false)
+    (hno : ∀ t l b r, e ≠ .entry (.user t (.openActive l b r)))
+    (hnp : ∀ t l, e ≠ .entry (.user t (.openPassive l))) :
+    ∀ p, p ∈ (stateOf (pre ++ [TcpLayerTopRecoverable.extendLast c e])
+      (TcpLayerTopRecoverable.total pre + c.own.length + 1) aw).tcbs →
+    p ∈ (stateOf (pre ++ [c]) (TcpLayerTopRecoverable.total pre + c.own.length) aw).tcbs :=
+  stateOf_same_phase_tcbs pre c e aw (by rw [hproto]) (by rw [hproto]; exact hne) hne hno hnp
 
 theorem stateOf_snoc_abortRst_tcbs {M : Type} (pre : List (Inc M)) (c : Inc M)
     (tx : Tx) (more : SendMore) (aw : Option (Lookup.Awaits AddressesRoutes.Address))
@@ -696,41 +910,9 @@ theorem stateOf_snoc_abortRst_tcbs {M : Type} (pre : List (Inc M)) (c : Inc M)
     rw [withPrefix_snoc, List.any_append, List.any_cons, List.any_nil]
     have h1 : (withPrefix c.proto).any _ = false := hne
     simp [h1, hnrst]
-  have hcur1 : current (pre ++ [TcpLayerTopRecoverable.extendLast c (.entry (.sent tx more))])
-      (TcpLayerTopRecoverable.total pre + c.own.length + 1) =
-      some (TcpLayerTopRecoverable.extendLast c (.entry (.sent tx more)),
-        (TcpLayerTopRecoverable.extendLast c (.entry (.sent tx more))).log) := by
-    have h1 := TcpLayerTopRecoverable.current_last (TcpLayerTopRecoverable.extendLast c (.entry (.sent tx more))) pre
-    have hlen : (TcpLayerTopRecoverable.extendLast c (.entry (.sent tx more))).own.length = c.own.length + 1 := by
-      simp [TcpLayerTopRecoverable.extendLast]
-    have h2 : TcpLayerTopRecoverable.total pre + c.own.length + 1 =
-        TcpLayerTopRecoverable.total pre + (TcpLayerTopRecoverable.extendLast c (.entry (.sent tx more))).own.length := by
-      omega
-    rw [h2]; exact h1
-  have hcur0 : current (pre ++ [c]) (TcpLayerTopRecoverable.total pre + c.own.length) =
-      some (c, c.log) :=
-    TcpLayerTopRecoverable.current_last c pre
-  intro p hp
-  unfold stateOf at hp ⊢
-  rw [hcur1] at hp; rw [hcur0]
-  dsimp only at hp ⊢
-  simp only [show proj (entries (TcpLayerTopRecoverable.extendLast c (.entry (.sent tx more))).log) =
-      (TcpLayerTopRecoverable.extendLast c (.entry (.sent tx more))).proto from rfl,
-    show proj (entries c.log) = c.proto from rfl,
-    show (TcpLayerTopRecoverable.extendLast c (.entry (.sent tx more))).agreed = c.agreed from rfl,
-    show (TcpLayerTopRecoverable.extendLast c (.entry (.sent tx more))).pair = c.pair from rfl] at hp ⊢
-  rw [hp_eq, hne', hph_eq] at hp
-  rw [hne]
-  simp only [Bool.false_eq_true, ↓reduceIte] at hp ⊢
-  split at hp
-  · rename_i hph
-    simp only [hph, ↓reduceIte]
-    cases aw with
-    | none => simp at hp
-    | some w => by_cases hl : listens (TcpLayerTopRecoverable.extendLast c (.entry (.sent tx more))).log <;> simp [hl] at hp
-  · rename_i hph
-    simp only [hph, ↓reduceIte]
-    exact hp
+  exact stateOf_same_phase_tcbs pre c (.entry (.sent tx more)) aw
+    (by rw [hp_eq]; exact hph_eq) (by rw [hp_eq]; exact hne') hne
+    (fun _ _ _ _ h => by cases h) (fun _ _ h => by cases h)
 
 theorem ended_pre_of_linked {M : Type} (bf : Option (Conn M)) (xs : List (Inc M)) (inc : Inc M)
     (hl : Linked bf ((xs ++ [inc]).map Inc.toConn)) :
@@ -827,8 +1009,11 @@ theorem entries_time_le_of_host {Secret M : Type} {L : List (HostEv M)}
           | listen =>
             simp only [hst] at hcm; rw [hcm] at hcar
             have hsub : ev ∈ p.log := by
-              unfold startPrefix at hcar
-              exact List.mem_of_mem_take hcar
+              unfold listenCarried at hcar
+              rw [List.mem_append] at hcar
+              rcases hcar with h1 | h2
+              · unfold startPrefix at h1; exact List.mem_of_mem_take h1
+              · exact List.mem_of_mem_drop (List.mem_filter.mp h2).1
             exact ih m (by omega) p hpm ev hsub ta hta
           | reopened =>
             simp only [hst] at hcm
@@ -857,7 +1042,7 @@ theorem entries_time_le_of_host {Secret M : Type} {L : List (HostEv M)}
             have hta_eq : ta = y.t := by simpa [Ev.time, Entry.time] using hta.symm
             rw [hta_eq, hy_eq, hyt, ← hx_eq]
             exact ih m (by omega) p hpm (.entry (.received x m0)) (List.mem_of_getLast? hplast) x.t rfl
-          | resumed =>
+          | resumed _ =>
             simp only [hst] at hcm
             obtain ⟨bf0, hbf_eq, hcar_eq, -⟩ := hcm
             rw [hcar_eq] at hcar
@@ -1100,6 +1285,7 @@ theorem arm_idle_finWait1_notBefore {Bf Rn : Type} {c : conn.Conn Bf Rn} {now1 :
       (1 ≤ c.user_timeout_ms.val ∧ c.user_timeout_ms.val ≤ seq.FAR.val / 4))
     (hout_le : c.outstanding_since.val ≤ now1.val)
     (hlh_le : c.last_heard.val ≤ now1.val)
+    (hiss_le : c.send.iss.val ≤ c.send.una.val)
     (hfut_ne : TcpLayerTopCloseSpec.finWait1UserTimeout c ≠ seq.FAR) :
     let c' : conn.Conn Bf Rn :=
       { c with
@@ -1124,7 +1310,7 @@ theorem arm_idle_finWait1_notBefore {Bf Rn : Type} {c : conn.Conn Bf Rn} {now1 :
       · exact h.1
     have hrest :
         ¬ (c.send.window = 0#u64 ∧ c.probe_answered = conn.Answered.Yes ∧
-            conn.State.FinWait1 ≠ .SynSent ∧ conn.State.FinWait1 ≠ .SynReceived) →
+            c.send.una ≠ c.send.iss) →
         ((if c.send.max > c.send.una then core.num.U64.saturating_add c.outstanding_since c.user_timeout_ms
           else if (c.keep_alive_ms != seq.FAR) && (c.probes_unanswered >= 2#u8) then
             TcpLayerTopCloseSpec.max64Val (core.num.U64.saturating_add c.last_heard c.user_timeout_ms)
@@ -1191,14 +1377,22 @@ theorem arm_idle_finWait1_notBefore {Bf Rn : Type} {c : conn.Conn Bf Rn} {now1 :
           exact absurd rfl hne2
     cases hp : c.probe_answered with
     | No =>
-      simp only [hp, Bool.and_false, Bool.false_eq_true, ↓reduceIte] at hfut_ne ⊢
-      exact hrest (by rintro ⟨-, h2, -, -⟩; rw [hp] at h2; cases h2) hfut_ne
+      simp only [hp, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hfut_ne ⊢
+      exact hrest (by rintro ⟨-, h2, -⟩; rw [hp] at h2; cases h2) hfut_ne
     | Yes =>
       by_cases hw0 : c.send.window = 0#u64
-      · simp only [hp, hw0, decide_true, Bool.and_true, ↓reduceIte] at hfut_ne
-        exact absurd rfl hfut_ne
+      · by_cases hgt_iss : c.send.una > c.send.iss
+        · simp only [hp, hw0, hgt_iss, decide_true, Bool.and_true, ↓reduceIte] at hfut_ne
+          exact absurd rfl hfut_ne
+        · have heq_iss : c.send.una = c.send.iss := by
+            apply UScalar.eq_of_val_eq
+            have : ¬ (c.send.iss.val < c.send.una.val) := hgt_iss
+            omega
+          simp only [hp, hw0, hgt_iss, decide_true, decide_false, Bool.and_false,
+            Bool.false_eq_true, ↓reduceIte] at hfut_ne ⊢
+          exact hrest (by rintro ⟨-, -, h3⟩; exact h3 heq_iss) hfut_ne
       · simp only [hp, hw0, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hfut_ne ⊢
-        exact hrest (by rintro ⟨h1, -, -, -⟩; exact hw0 h1) hfut_ne
+        exact hrest (by rintro ⟨h1, -, -⟩; exact hw0 h1) hfut_ne
 
 theorem closed_idle_deadlines_exact {Bf Rn : Type} {row : conn.Conn Bf Rn}
     (hst : row.state = conn.State.Closed)
@@ -1207,6 +1401,7 @@ theorem closed_idle_deadlines_exact {Bf Rn : Type} {row : conn.Conn Bf Rn}
     (hut : row.user_timeout_at = seq.FAR)
     (how : row.keep_alive_owed = conn.KeepAlive.No) :
     row.timers.idle.val = min row.keep_alive_at.val row.user_timeout_at.val ∧
+    (row.keep_alive_ms = seq.FAR → row.keep_alive_owed = conn.KeepAlive.No) ∧
     (row.idle = conn.Idle.Off →
       row.keep_alive_at = seq.FAR ∧
       row.user_timeout_at = seq.FAR ∧
@@ -1215,6 +1410,7 @@ theorem closed_idle_deadlines_exact {Bf Rn : Type} {row : conn.Conn Bf Rn}
       row.keep_alive_at.val = keepAliveDeadline row ∧
       row.user_timeout_at.val = userTimeoutDeadline row) := by
   refine ⟨by rw [htim, hka, hut]; simp [conn.Timers.NONE],
+    fun _ => how,
     fun _ => ⟨hka, hut, how⟩,
     fun _ => ⟨by unfold keepAliveDeadline; simp [hst, hka],
       by unfold userTimeoutDeadline; simp [hst, hut]⟩⟩
@@ -1253,7 +1449,9 @@ theorem finWait1UserTimeout_val_eq_userTimeoutDeadline {Bf Rn : Type}
     (h8 : r'.probes_unanswered = c.probes_unanswered)
     (h9 : r'.last_heard = c.last_heard)
     (h10 : r'.keep_alive_from = c.keep_alive_from)
-    (h11 : r'.rtt.rto = c.rtt.rto) :
+    (h11 : r'.rtt.rto = c.rtt.rto)
+    (h12 : r'.send.iss = c.send.iss)
+    (hiss_le : c.send.iss.val ≤ c.send.una.val) :
     (TcpLayerTopCloseSpec.finWait1UserTimeout c).val = userTimeoutDeadline r' := by
   have hfar : seq.FAR.val = 18446744073709551615 := by
     simp [seq.FAR, core.num.U64.MAX, U64.rMax]
@@ -1267,7 +1465,7 @@ theorem finWait1UserTimeout_val_eq_userTimeoutDeadline {Bf Rn : Type}
     · have hv : a.val < b.val := h; simp only [h, ↓reduceIte]; omega
     · have hv : ¬ (a.val < b.val) := h; simp only [h, ↓reduceIte]; omega
   unfold TcpLayerTopCloseSpec.finWait1UserTimeout userTimeoutDeadline
-  rw [hst, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11]
+  rw [hst, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12]
   by_cases hms : c.user_timeout_ms = seq.FAR
   · simp [hms]
   · simp only [hms, ↓reduceIte, Bool.false_eq_true, or_false]
@@ -1306,7 +1504,18 @@ theorem finWait1UserTimeout_val_eq_userTimeoutDeadline {Bf Rn : Type}
     cases hp : c.probe_answered with
     | Yes =>
       by_cases hw : c.send.window = 0#u64
-      · simp [hw]
+      · by_cases hgt_iss : c.send.una > c.send.iss
+        · have hne_iss : c.send.una.val ≠ c.send.iss.val := by
+            have : c.send.iss.val < c.send.una.val := hgt_iss; omega
+          simp [hw, hgt_iss, hne_iss]
+        · have heq_iss : c.send.una.val = c.send.iss.val := by
+            have : ¬ (c.send.iss.val < c.send.una.val) := hgt_iss; omega
+          have heq_u : c.send.una = c.send.iss := UScalar.eq_of_val_eq heq_iss
+          simp only [hw, hgt_iss, decide_true, decide_false, Bool.and_false,
+            Bool.false_eq_true, ↓reduceIte]
+          rw [show (c.send.una == c.send.iss) = true by rw [heq_u]; exact beq_self_eq_true _]
+          simp only [Bool.true_eq_false, and_false, ↓reduceIte]
+          exact hbranch
       · simp only [hw, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte, false_and]
         exact hbranch
     | No =>

@@ -1004,7 +1004,6 @@ theorem advance_una_inner_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : Pool
     (c : conn.Conn B E) (ack : U64) (stamps : Option (U32 × U32)) (ece_block : Bool)
     (hcms : ColdMaskSound c)
     (hsend_buf : RingWf lwB c.send.buffer)
-    (_hcap_lim : (lwB.view c.send.buffer.storage).length ≤ seq.LIMIT.val)
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
     (_hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_hi : c.send.iss.val < seq.LIMIT.val)
     (huna_ge : c.send.iss.val ≤ c.send.una.val)
