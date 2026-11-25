@@ -210,3 +210,6 @@ package layerTcp where
 
 -- Phase 4: protocol-log functions read by RowMatchesInc are unchanged by an RTO backoff (.cwndReduced).
 @[default_target] lean_lib TcpLayerTopTimersTickRtoRmiQuiet
+
+-- Phase 4: endpoint-log functions read by RowMatchesInc after the entries of an RTO backoff.
+@[default_target] lean_lib TcpLayerTopTimersTickRtoRmiLog
