@@ -8,8 +8,7 @@ public import FictionetEngineDns.Groups.responder_ZoneRow
 public import FictionetEngineDns.Groups.responder_RecordRow_EMPTY
 public import FictionetEngineDns.Groups.responder_store_Server_octets
 public import FictionetEngineDns.Groups.responder_ZoneRow_EMPTY
-public import FictionetEngineDns.Groups.responder_store_Server_best_zone_loop
-public import FictionetEngineDns.Groups.responder_Refusal
+public import FictionetEngineDns.Groups.responder_store_DS
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -75,46 +74,33 @@ def responder.store.Server.delegating
   let z ← responder.store.Server.zone MemoryInst self zone
   responder.store.Server.delegating_loop MemoryInst self zone z 0#usize
 
-/-- [fictionet_engine_dns::responder::store::{fictionet_engine_dns::responder::Server<M, Clause0_Zones, Clause0_Records, Clause0_Blocked, Clause0_Octets, Clause0_Stage, Clause0_Sections>}::cut_partner]:
-    Source: 'engines/dns/src/responder/store.rs' -/
-def responder.store.Server.cut_partner
+/-- [fictionet_engine_dns::responder::resolve::{fictionet_engine_dns::responder::Server<M, Clause0_Zones, Clause0_Records, Clause0_Blocked, Clause0_Octets, Clause0_Stage, Clause0_Sections>}::ds_zone]:
+    Source: 'engines/dns/src/responder/resolve.rs' -/
+def responder.resolve.Server.ds_zone
   {M : Type _} {Clause0_Zones : Type _} {Clause0_Records : Type _}
   {Clause0_Blocked : Type _} {Clause0_Octets : Type _} {Clause0_Stage : Type _}
   {Clause0_Sections : Type _} (MemoryInst : responder.Memory M Clause0_Zones
   Clause0_Records Clause0_Blocked Clause0_Octets Clause0_Stage
   Clause0_Sections)
   (self : responder.Server M Clause0_Zones Clause0_Records Clause0_Blocked
-  Clause0_Octets Clause0_Stage Clause0_Sections) (zone : Std.Usize)
-  (owner : Slice Std.U8) (kind : Std.U16) :
-  Result (core.result.Result (Option Std.Usize) responder.Refusal)
+  Clause0_Octets Clause0_Stage Clause0_Sections) (best : Std.Usize)
+  (qtype : Std.U16) («at» : Std.Usize) :
+  Result Std.Usize
   := do
-  let zr ← responder.store.Server.zone MemoryInst self zone
-  let o ←
-    responder.store.Server.best_zone MemoryInst self owner 0#usize zr.class
-  match o with
-  | none => ok (core.result.Result.Err responder.Refusal.Outside)
-  | some best =>
-    let o1 ← responder.store.Server.octets MemoryInst self
-    if best != zone
+  if qtype != responder.store.DS
+  then ok best
+  else
+    let stage ←
+      MemoryInst.coreconvertAsRefSelf_StageSliceU8Inst.as_ref self.arenas.stage
+    let s ← responder.store.Server.octets MemoryInst self
+    let zr ← responder.store.Server.zone MemoryInst self best
+    let b ← zones.same_name s zr.origin stage «at»
+    if b
     then
-      let zr1 ← responder.store.Server.zone MemoryInst self best
-      let inner_apex ← zones.same_name o1 zr1.origin owner 0#usize
-      if (kind = responder.store.NS) && inner_apex
-      then
-        let o2 ← responder.store.Server.delegating MemoryInst self best
-        match o2 with
-        | none => ok (core.result.Result.Err responder.Refusal.Outside)
-        | some outer =>
-          if outer = zone
-          then ok (core.result.Result.Ok o)
-          else ok (core.result.Result.Err responder.Refusal.Outside)
-      else ok (core.result.Result.Err responder.Refusal.Outside)
-    else
-      let apex ← zones.same_name o1 zr.origin owner 0#usize
-      if (kind = responder.store.NS) && apex
-      then
-        let o2 ← responder.store.Server.delegating MemoryInst self zone
-        ok (core.result.Result.Ok o2)
-      else ok (core.result.Result.Ok none)
+      let o ← responder.store.Server.delegating MemoryInst self best
+      match o with
+      | none => ok best
+      | some outer => ok outer
+    else ok best
 
 end fictionet_engine_dns

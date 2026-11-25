@@ -300,10 +300,30 @@ def rankN (a b : server.select.Timer) (c1 c2 : Bool) : Nat :=
 /-- The timer a choice carries: the candidate's value when chosen. -/
 def pickT (c : Bool) (v : Option Duration) : Option Duration := if c = true then v else none
 
-/-- A choice that carries only timers with a value and meets `ServerTimesMust`. -/
-def fitB (lease : Duration) (a b : server.select.Timer) (c1 c2 : Bool) : Bool :=
-  !(c1 && a.value.isNone) && !(c2 && b.value.isNone) &&
-    timesB lease (pickT c1 a.value) (pickT c2 b.value)
+/-- The server picks the value of timer `t`: no rule selects one, and its
+candidate is the server's computed timer. -/
+def freeB (t : server.select.Timer) : Bool := !t.selected && t.value.isSome
+
+/-- A value a reply may carry for timer `t`: none, the value a rule selects,
+or, when the server picks it, any duration the wire carries as itself. -/
+def Adm (t : server.select.Timer) : Option Duration → Prop
+  | none => True
+  | some d => (t.selected = true ∧ t.value = some d) ∨ (freeB t = true ∧ Wire d)
+
+/-- Some values of the timers `c1` and `c2` a reply may carry meet
+`ServerTimesMust`. -/
+def FitE (lease : Duration) (a b : server.select.Timer) (c1 c2 : Bool) : Prop :=
+  ∃ v1 v2, Adm a v1 ∧ Adm b v2 ∧ v1.isSome = c1 ∧ v2.isSome = c2 ∧ timesB lease v1 v2 = true
+
+/-- What `choose_timers` returns: values a reply may carry, meeting
+`ServerTimesMust`, ranked at least as high as any other such values. -/
+structure ChosenOk (lease : Duration) (a b : server.select.Timer) (tm : server.receive.Timers) :
+    Prop where
+  adm1 : Adm a tm.t1
+  adm2 : Adm b tm.t2
+  fit : timesB lease tm.t1 tm.t2 = true
+  best : ∀ v1 v2, Adm a v1 → Adm b v2 → timesB lease v1 v2 = true →
+    rankN a b v1.isSome v2.isSome ≤ rankN a b tm.t1.isSome tm.t2.isSome
 
 theorem add_ok (x y : U32) (h : x.val + y.val ≤ 4294967295) :
     ∃ z, x + y = ok z ∧ z.val = x.val + y.val :=
@@ -364,63 +384,377 @@ theorem rank_spec (a b : server.select.Timer) (c1 c2 : Bool) :
   rw [hr3v, hr2v, hr1v, hrv]
   simp only [rankN, Nat.zero_add]
 
-/-- `timers_fit` is `fitB`. -/
-theorem timers_fit_spec (lease : Duration) (a b : server.select.Timer) (c1 c2 : Bool) :
-    server.receive.timers_fit lease a b c1 c2 = ok (fitB lease a b c1 c2) := by
+theorem free_spec (t : server.select.Timer) : server.receive.free t = ok (freeB t) := by
+  rcases t with ⟨v, s, q⟩
+  cases s <;> cases v <;> rfl
+
+theorem carried_spec (c : Bool) (t : server.select.Timer) :
+    server.receive.carried c t = ok (pickT c t.value) := by
+  cases c <;> rfl
+
+theorem div2_spec (y : U32) : ∃ z, y / 2#u32 = ok z ∧ z.val = y.val / 2 := by
+  obtain ⟨z, hz, hzv⟩ := Library.ok_of_spec (U32.div_spec y (y := 2#u32) (by simp))
+  exact ⟨z, hz, by rw [hzv]; rfl⟩
+
+theorem sat_sub_one (n : U32) : (core.num.U32.saturating_sub n 1#u32).val = n.val - 1 := by
+  have hn := DhcpEngineValues.u32_lt n
+  show (BitVec.ofNat 32 (max 0 (n.val - (1#u32 : U32).val))).toNat = n.val - 1
+  rw [BitVec.toNat_ofNat]
+  have h1 : (1#u32 : U32).val = 1 := rfl
+  rw [h1, Nat.zero_max]
+  exact Nat.mod_eq_of_lt (by omega)
+
+/-- A U32 below another is a duration the wire carries as itself. -/
+theorem wire_le (n z : U32) (h : z.val < n.val) : Wire (.Seconds z) := by
+  have := DhcpEngineValues.u32_lt n
+  show z.val < 4294967295
+  omega
+
+/-- Half of a U32 is a duration the wire carries as itself. -/
+theorem wire_half (y z : U32) (h : z.val = y.val / 2) : Wire (.Seconds z) := by
+  have := DhcpEngineValues.u32_lt y
+  show z.val < 4294967295
+  omega
+
+theorem lease_pos (lease : Duration) (hl : lease ≠ .Seconds 0#u32) (n : U32)
+    (hn : lease = .Seconds n) : 1 ≤ n.val := by
+  rcases Nat.eq_zero_or_pos n.val with h0 | h0
+  · exact absurd (by rw [hn]; congr 1; exact UScalar.eq_of_val_eq (by rw [h0]; rfl)) hl
+  · exact h0
+
+/-- The fallback T1, alone or with a T2 the server does not pick: it meets
+`ServerTimesMust` whenever some T1 does. -/
+theorem fallback_t1_spec (lease : Duration) (c2 : Bool) (b : server.select.Timer)
+    (hl : lease ≠ .Seconds 0#u32) (hfree : (c2 && freeB b) = false) :
+    ∃ d, server.receive.fallback_t1 lease c2 b = ok d ∧ Wire d ∧
+      ((∃ x, Wire x ∧ timesB lease (some x) (pickT c2 b.value) = true) →
+        timesB lease (some d) (pickT c2 b.value) = true) := by
+  unfold server.receive.fallback_t1 server.receive.fixed_finite
+  rw [free_spec]
+  cases c2 with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
+    unfold server.receive.lease_half
+    cases hlease : lease with
+    | Infinity =>
+      refine ⟨_, rfl, trivial, fun _ => ?_⟩
+      simp [timesB, eighthsOf, beforeN, pickT]
+    | Seconds n =>
+      have h1 := lease_pos lease hl n hlease
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      obtain ⟨z, hz, hzv⟩ := div2_spec n
+      rw [hz, bind_ok]
+      refine ⟨_, rfl, wire_half n z hzv, fun _ => ?_⟩
+      simp [timesB, eighthsOf, beforeN, pickT]
+      omega
+  | true =>
+    have hfb : freeB b = false := by simpa using hfree
+    simp only [↓reduceIte, bind_ok, hfb, Bool.false_eq_true]
+    simp only [pickT, ↓reduceIte]
+    cases hbv : b.value with
+    | none =>
+      simp only [bind_ok]
+      unfold server.receive.lease_half
+      cases hlease : lease with
+      | Infinity => exact ⟨_, rfl, trivial, fun _ => by simp [timesB, eighthsOf, beforeN]⟩
+      | Seconds n =>
+        simp only [↓reduceIte, lift, bind_ok]
+        have hs := sat_sub_one n
+        have h1 := lease_pos lease hl n hlease
+        obtain ⟨z, hz, hzv⟩ := div2_spec (core.num.U32.saturating_sub n 1#u32)
+        rw [hz, bind_ok]
+        refine ⟨_, rfl, wire_half _ z hzv, fun _ => ?_⟩
+        simp [timesB, eighthsOf, beforeN]
+        omega
+    | some y =>
+      cases y with
+      | Seconds y =>
+        simp only [bind_ok]
+        obtain ⟨z, hz, hzv⟩ := div2_spec y
+        rw [hz, bind_ok]
+        refine ⟨_, rfl, wire_half y z hzv, fun ⟨x, _, hx⟩ => ?_⟩
+        cases lease <;> cases x <;> simp [timesB, eighthsOf, beforeN] at hx ⊢
+        all_goals omega
+      | Infinity =>
+        simp only [bind_ok]
+        unfold server.receive.lease_half
+        cases hlease : lease with
+        | Infinity =>
+          refine ⟨_, rfl, trivial, fun _ => ?_⟩
+          simp [timesB, eighthsOf, beforeN]
+        | Seconds n =>
+          simp only [↓reduceIte, lift, bind_ok]
+          obtain ⟨z, hz, hzv⟩ := div2_spec (core.num.U32.saturating_sub n 1#u32)
+          rw [hz, bind_ok]
+          refine ⟨_, rfl, wire_half _ z hzv, fun ⟨x, _, hx⟩ => ?_⟩
+          exfalso
+          cases x <;> simp [timesB, eighthsOf, beforeN] at hx
+
+/-- The fallback T2, after the T1 `u1` the reply carries (or none): it meets
+`ServerTimesMust` whenever some T2 does. -/
+theorem fallback_t2_spec (lease : Duration) (u1 : Option Duration)
+    (hl : lease ≠ .Seconds 0#u32) :
+    ∃ d, server.receive.fallback_t2 lease u1 = ok d ∧ Wire d ∧
+      ((∃ y, Wire y ∧ timesB lease u1 (some y) = true) → timesB lease u1 (some d) = true) := by
+  unfold server.receive.fallback_t2
+  cases hlease : lease with
+  | Seconds n =>
+    simp only [lift, bind_ok]
+    have hs := sat_sub_one n
+    have h1 := lease_pos lease hl n hlease
+    refine ⟨_, rfl, wire_le n _ (by omega), fun ⟨y, _, hy⟩ => ?_⟩
+    rcases u1 with _ | (x | _) <;> cases y <;>
+      simp [timesB, eighthsOf, beforeN, hs] at hy ⊢
+    all_goals omega
+  | Infinity =>
+    rcases u1 with _ | (x | _)
+    · refine ⟨_, rfl, trivial, fun _ => ?_⟩
+      simp [timesB, eighthsOf, beforeN]
+    · refine ⟨_, rfl, (by decide : (4294967294#u32 : U32).val < 4294967295), fun ⟨y, hyw, hy⟩ => ?_⟩
+      cases y with
+      | Infinity => simp [timesB, eighthsOf, beforeN] at hy
+      | Seconds z =>
+        have hz : z.val < 4294967295 := hyw
+        have h4 : (4294967294#u32 : U32).val = 4294967294 := rfl
+        simp [timesB, eighthsOf, beforeN, h4] at hy ⊢
+        omega
+    · refine ⟨_, rfl, trivial, fun _ => ?_⟩
+      simp [timesB, eighthsOf, beforeN]
+
+/-- Both fallbacks, when the server picks both timers: they meet
+`ServerTimesMust` whenever some two timers do. -/
+theorem fallback_both_spec (lease : Duration) (b : server.select.Timer)
+    (hl : lease ≠ .Seconds 0#u32) (hfb : freeB b = true) :
+    ∃ d1, server.receive.fallback_t1 lease true b = ok d1 ∧ Wire d1 ∧
+      ∃ d2, server.receive.fallback_t2 lease (some d1) = ok d2 ∧ Wire d2 ∧
+        ((∃ x y, Wire x ∧ Wire y ∧ timesB lease (some x) (some y) = true) →
+          timesB lease (some d1) (some d2) = true) := by
+  unfold server.receive.fallback_t1 server.receive.fixed_finite
+  rw [free_spec, hfb]
+  simp only [↓reduceIte, bind_ok]
+  unfold server.receive.lease_half server.receive.fallback_t2
+  cases hlease : lease with
+  | Infinity =>
+    refine ⟨_, rfl, trivial, _, rfl, trivial, fun _ => ?_⟩
+    simp [timesB, eighthsOf, beforeN]
+  | Seconds n =>
+    simp only [↓reduceIte, lift, bind_ok]
+    have hs := sat_sub_one n
+    have h1 := lease_pos lease hl n hlease
+    obtain ⟨z, hz, hzv⟩ := div2_spec (core.num.U32.saturating_sub n 1#u32)
+    rw [hz, bind_ok]
+    refine ⟨_, rfl, wire_half _ z hzv, _, rfl, wire_le n _ (by omega), fun ⟨x, y, _, _, hxy⟩ => ?_⟩
+    have hn1 : 2 ≤ n.val := by
+      cases x <;> cases y <;> simp [timesB, eighthsOf, beforeN] at hxy
+      all_goals omega
+    simp [timesB, eighthsOf, beforeN, hs]
+    omega
+
+/-- The value of a timer the server does not pick, carried or not. -/
+theorem adm_fixed (t : server.select.Timer) (c : Bool) (hw : ∀ d, t.value = some d → Wire d)
+    (hn : ¬ (c = true ∧ t.value = none)) : Adm t (pickT c t.value) := by
+  cases c with
+  | false => trivial
+  | true =>
+    cases hv : t.value with
+    | none => exact absurd ⟨rfl, hv⟩ hn
+    | some d =>
+      simp only [pickT, ↓reduceIte]
+      cases hsel : t.selected
+      · exact Or.inr ⟨by simp [freeB, hsel, hv], hw d hv⟩
+      · exact Or.inl ⟨hsel, hv⟩
+
+theorem some_fixed (t : server.select.Timer) (c : Bool) (hn : ¬ (c = true ∧ t.value = none)) :
+    (pickT c t.value).isSome = c := by
+  cases c with
+  | false => rfl
+  | true => cases hv : t.value with
+    | none => exact absurd ⟨rfl, hv⟩ hn
+    | some _ => simp [pickT]
+
+/-- An admissible value of a timer the server does not pick is its candidate. -/
+theorem fixed_of (t : server.select.Timer) (c : Bool) (v : Option Duration)
+    (hf : (c && freeB t) = false) (ha : Adm t v) (hc : v.isSome = c) : v = pickT c t.value := by
+  cases v with
+  | none => cases c <;> simp_all [pickT]
+  | some d =>
+    have hc' : c = true := by simpa using hc.symm
+    subst hc'
+    rcases ha with ⟨-, hv⟩ | ⟨hfr, -⟩
+    · simp [pickT, hv]
+    · simp [hfr] at hf
+
+theorem nonempty_of (t : server.select.Timer) (c : Bool) (v : Option Duration)
+    (ha : Adm t v) (hc : v.isSome = c) : ¬ (c = true ∧ t.value = none) := by
+  intro ⟨hc1, hn⟩
+  subst hc1
+  cases v with
+  | none => cases hc
+  | some d =>
+    rcases ha with ⟨-, hv⟩ | ⟨hfr, -⟩
+    · rw [hn] at hv; cases hv
+    · simp [freeB, hn] at hfr
+
+theorem wire_adm (t : server.select.Timer) (v : Option Duration)
+    (hw : ∀ d, t.value = some d → Wire d) (ha : Adm t v) : ∀ d, v = some d → Wire d := by
+  intro d hd
+  subst hd
+  rcases ha with ⟨-, hv⟩ | ⟨-, hwd⟩
+  · exact hw d hv
+  · exact hwd
+
+/-- `timers_fit`: the values it returns are values a reply may carry that
+meet `ServerTimesMust`, and it returns some whenever there are such values. -/
+theorem timers_fit_spec (lease : Duration) (a b : server.select.Timer) (c1 c2 : Bool)
+    (hl : lease ≠ .Seconds 0#u32) (hwa : ∀ d, a.value = some d → Wire d)
+    (hwb : ∀ d, b.value = some d → Wire d) :
+    ∃ o, server.receive.timers_fit lease a b c1 c2 = ok o ∧
+      (∀ t, o = some t → Adm a t.t1 ∧ Adm b t.t2 ∧ t.t1.isSome = c1 ∧ t.t2.isSome = c2 ∧
+        timesB lease t.t1 t.t2 = true) ∧
+      (FitE lease a b c1 c2 → o.isSome = true) := by
   unfold server.receive.timers_fit
   rw [bind_pair _ a.value a.value.isNone _ (by
     rcases a with ⟨v, s, q⟩
     cases v <;> rfl)]
   by_cases h1 : (c1 && a.value.isNone) = true
-  · simp only [h1, ↓reduceIte, fitB, Bool.not_true, Bool.false_and]
-  · simp only [h1, Bool.false_eq_true, ↓reduceIte]
-    rw [bind_pair _ b.value b.value.isNone _ (by
-      rcases b with ⟨v, s, q⟩
-      cases v <;> rfl)]
-    by_cases h2 : (c2 && b.value.isNone) = true
-    · simp only [h2, ↓reduceIte, fitB, Bool.not_true, Bool.and_false, Bool.false_and]
-    · simp only [h2, Bool.false_eq_true, ↓reduceIte]
-      have e1 : (if c1 = true then ok a.value else ok none : Result (Option Duration)) =
-          ok (pickT c1 a.value) := by cases c1 <;> rfl
-      have e2 : (if c2 = true then ok b.value else ok none : Result (Option Duration)) =
-          ok (pickT c2 b.value) := by cases c2 <;> rfl
-      rw [e1, bind_ok, e2, bind_ok, times_ok_spec]
-      simp only [fitB, Bool.not_eq_true] at h1 h2 ⊢
-      simp [h1, h2]
+  · simp only [h1, ↓reduceIte]
+    refine ⟨none, rfl, (fun t ht => by cases ht), fun hfe => ?_⟩
+    obtain ⟨v1, v2, ha1, -, hc1, -, -⟩ := hfe
+    exfalso
+    apply nonempty_of a c1 v1 ha1 hc1
+    simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at h1
+    exact h1
+  have hn1 : ¬ (c1 = true ∧ a.value = none) := by
+    intro ⟨hc, hv⟩; simp [hc, hv] at h1
+  simp only [h1, Bool.false_eq_true, ↓reduceIte]
+  rw [bind_pair _ b.value b.value.isNone _ (by
+    rcases b with ⟨v, s, q⟩
+    cases v <;> rfl)]
+  by_cases h2 : (c2 && b.value.isNone) = true
+  · simp only [h2, ↓reduceIte]
+    refine ⟨none, rfl, (fun t ht => by cases ht), fun hfe => ?_⟩
+    obtain ⟨v1, v2, -, ha2, -, hc2, -⟩ := hfe
+    exfalso
+    apply nonempty_of b c2 v2 ha2 hc2
+    simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at h2
+    exact h2
+  have hn2 : ¬ (c2 = true ∧ b.value = none) := by
+    intro ⟨hc, hv⟩; simp [hc, hv] at h2
+  simp only [h2, Bool.false_eq_true, ↓reduceIte]
+  have ea : ({ a with value := a.value } : server.select.Timer) = a := rfl
+  have eb : ({ b with value := b.value } : server.select.Timer) = b := rfl
+  rw [ea, eb, carried_spec, bind_ok, carried_spec, bind_ok, times_ok_spec, bind_ok]
+  have hA0 := adm_fixed a c1 hwa hn1
+  have hB0 := adm_fixed b c2 hwb hn2
+  have hs1 := some_fixed a c1 hn1
+  have hs2 := some_fixed b c2 hn2
+  by_cases ht : timesB lease (pickT c1 a.value) (pickT c2 b.value) = true
+  · simp only [ht, ↓reduceIte]
+    exact ⟨_, rfl, fun t he => by cases he; exact ⟨hA0, hB0, hs1, hs2, ht⟩, fun _ => rfl⟩
+  simp only [ht, Bool.false_eq_true, ↓reduceIte]
+  rw [free_spec, bind_ok]
+  cases hF1 : (c1 && freeB a) with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
+    rw [free_spec, bind_ok]
+    cases hF2 : (c2 && freeB b) with
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, times_ok_spec, ht]
+      refine ⟨none, rfl, (fun t he => by cases he), fun hfe => ?_⟩
+      obtain ⟨v1, v2, ha1, ha2, hc1, hc2, hv⟩ := hfe
+      rw [fixed_of a c1 v1 hF1 ha1 hc1, fixed_of b c2 v2 hF2 ha2 hc2] at hv
+      exact absurd hv ht
+    | true =>
+      have hc2t : c2 = true := by simp at hF2; exact hF2.1
+      have hfb : freeB b = true := by simp at hF2; exact hF2.2
+      subst hc2t
+      simp only [↓reduceIte]
+      obtain ⟨d, hd, hdw, hdt⟩ := fallback_t2_spec lease (pickT c1 a.value) hl
+      rw [hd, bind_ok, bind_ok, times_ok_spec, bind_ok]
+      cases hfit : timesB lease (pickT c1 a.value) (some d)
+      · refine ⟨none, rfl, (fun t he => by cases he), fun hfe => ?_⟩
+        obtain ⟨v1, v2, ha1, ha2, hc1, hc2, hv⟩ := hfe
+        rw [fixed_of a c1 v1 hF1 ha1 hc1] at hv
+        cases v2 with
+        | none => cases hc2
+        | some y =>
+          have := hdt ⟨y, wire_adm b _ hwb ha2 y rfl, hv⟩
+          rw [hfit] at this; cases this
+      · exact ⟨_, rfl, fun t he => by
+          cases he; exact ⟨hA0, Or.inr ⟨hfb, hdw⟩, hs1, rfl, hfit⟩, fun _ => rfl⟩
+  | true =>
+    have hc1t : c1 = true := by simp at hF1; exact hF1.1
+    have hfa : freeB a = true := by simp at hF1; exact hF1.2
+    subst hc1t
+    simp only [↓reduceIte]
+    cases hF2 : (c2 && freeB b) with
+    | false =>
+      obtain ⟨d, hd, hdw, hdt⟩ := fallback_t1_spec lease c2 b hl hF2
+      rw [hd, bind_ok, bind_ok, free_spec, bind_ok]
+      simp only [hF2, Bool.false_eq_true, ↓reduceIte, bind_ok, times_ok_spec]
+      cases hfit : timesB lease (some d) (pickT c2 b.value)
+      · refine ⟨none, rfl, (fun t he => by cases he), fun hfe => ?_⟩
+        obtain ⟨v1, v2, ha1, ha2, hc1, hc2, hv⟩ := hfe
+        rw [fixed_of b c2 v2 hF2 ha2 hc2] at hv
+        cases v1 with
+        | none => cases hc1
+        | some x =>
+          have := hdt ⟨x, wire_adm a _ hwa ha1 x rfl, hv⟩
+          rw [hfit] at this; cases this
+      · exact ⟨_, rfl, fun t he => by
+          cases he; exact ⟨Or.inr ⟨hfa, hdw⟩, hB0, rfl, hs2, hfit⟩, fun _ => rfl⟩
+    | true =>
+      have hc2t : c2 = true := by simp at hF2; exact hF2.1
+      have hfb : freeB b = true := by simp at hF2; exact hF2.2
+      subst hc2t
+      obtain ⟨d1, hd1, hw1, d2, hd2, hw2, hdt⟩ := fallback_both_spec lease b hl hfb
+      rw [hd1, bind_ok, bind_ok, free_spec, bind_ok]
+      simp only [hfb, ↓reduceIte, Bool.and_self, bind_ok, hd2, times_ok_spec]
+      cases hfit : timesB lease (some d1) (some d2)
+      · refine ⟨none, rfl, (fun t he => by cases he), fun hfe => ?_⟩
+        obtain ⟨v1, v2, ha1, ha2, hc1, hc2, hv⟩ := hfe
+        cases v1 with
+        | none => cases hc1
+        | some x =>
+          cases v2 with
+          | none => cases hc2
+          | some y =>
+            have := hdt ⟨x, y, wire_adm a _ hwa ha1 x rfl, wire_adm b _ hwb ha2 y rfl, hv⟩
+            rw [hfit] at this; cases this
+      · exact ⟨_, rfl, fun t he => by
+          cases he; exact ⟨Or.inr ⟨hfa, hw1⟩, Or.inr ⟨hfb, hw2⟩, rfl, rfl, hfit⟩, fun _ => rfl⟩
 
-/-- A bound on every choice, from a bound on each of the four. -/
-theorem best4 (f : Bool → Bool → Bool) (r : Bool → Bool → Nat) (R : Nat)
-    (h00 : f false false = true → r false false ≤ R) (h01 : f false true = true → r false true ≤ R)
-    (h10 : f true false = true → r true false ≤ R) (h11 : f true true = true → r true true ≤ R) :
-    ∀ x y, f x y = true → r x y ≤ R := by
-  intro x y
-  cases x <;> cases y
-  · exact h00
-  · exact h01
-  · exact h10
-  · exact h11
+/-- The best of the four, from a bound on each. -/
+theorem best_of (lease : Duration) (a b : server.select.Timer) (R : Nat)
+    (h01 : FitE lease a b false true → rankN a b false true ≤ R)
+    (h10 : FitE lease a b true false → rankN a b true false ≤ R)
+    (h11 : FitE lease a b true true → rankN a b true true ≤ R) :
+    ∀ v1 v2, Adm a v1 → Adm b v2 → timesB lease v1 v2 = true →
+      rankN a b v1.isSome v2.isSome ≤ R := by
+  intro v1 v2 ha hb ht
+  have hf : FitE lease a b v1.isSome v2.isSome := ⟨v1, v2, ha, hb, rfl, rfl, ht⟩
+  cases h1 : v1.isSome <;> cases h2 : v2.isSome <;> rw [h1, h2] at hf
+  · simp [rankN]
+  · exact h01 hf
+  · exact h10 hf
+  · exact h11 hf
 
 theorem lt_u32 (x y : U32) : x < y ↔ x.val < y.val := UScalar.lt_equiv x y
 
-/-- A triple a computation returns, taken apart. -/
-theorem bind_triple {α β γ δ : Type} (x : Result (α × β × γ)) (a : α) (b : β) (c : γ)
-    (f : α → β → γ → Result δ) (hx : x = ok (a, b, c)) :
-    (do let (u, v, w) ← x; f u v w) = f a b c := by
-  rw [hx, bind_ok]
-  rfl
+/-- The empty choice. -/
+def noTimers : server.receive.Timers := { t1 := none, t2 := none }
 
-/-- `choose_timers`: on a lease of at least a second, a choice that fits and
-that no other choice that fits outranks. -/
-theorem choose_spec (lease : Duration) (a b : server.select.Timer) (hl : lease ≠ .Seconds 0#u32) :
-    ∃ c1 c2, server.receive.choose_timers lease a b = ok (c1, c2) ∧
-      fitB lease a b c1 c2 = true ∧
-      ∀ x y, fitB lease a b x y = true → rankN a b x y ≤ rankN a b c1 c2 := by
+/-- `choose_timers`: on a lease of at least a second, values a reply may
+carry that meet `ServerTimesMust`, ranked at least as high as any other. -/
+theorem choose_spec (lease : Duration) (a b : server.select.Timer) (hl : lease ≠ .Seconds 0#u32)
+    (hwa : ∀ d, a.value = some d → Wire d) (hwb : ∀ d, b.value = some d → Wire d) :
+    ∃ tm, server.receive.choose_timers lease a b = ok tm ∧ ChosenOk lease a b tm := by
   obtain ⟨R1, hR1, hR1v⟩ := rank_spec a b false true
   obtain ⟨R2, hR2, hR2v⟩ := rank_spec a b true false
   obtain ⟨R3, hR3, hR3v⟩ := rank_spec a b true true
-  have h00 : fitB lease a b false false = true := by
-    simp [fitB, pickT, neither_ok lease hl]
-  have hr0 : rankN a b false false = 0 := by simp [rankN]
+  obtain ⟨o1, ho1, hs1, hc1⟩ := timers_fit_spec lease a b false true hl hwa hwb
+  obtain ⟨o2, ho2, hs2, hc2⟩ := timers_fit_spec lease a b true false hl hwa hwb
+  obtain ⟨o3, ho3, hs3, hc3⟩ := timers_fit_spec lease a b true true hl hwa hwb
   have hA : (if a.selected = true then (if a.requested = true then 100 else 10) else 0) ≤ 100 := by
     have := part_le true a.selected a.requested
     simpa using this
@@ -443,55 +777,67 @@ theorem choose_spec (lease : Duration) (a b : server.select.Timer) (hl : lease �
   have g3 : R3 > 0#u32 := (lt_u32 _ _).2 (by rw [hz]; omega)
   have g31 : R3 > R1 := (lt_u32 _ _).2 (by omega)
   have g32 : R3 > R2 := (lt_u32 _ _).2 (by omega)
+  have hn : ∀ {o : Option server.receive.Timers}, o = none → o.isSome = true → False := by
+    intro o ho h; rw [ho] at h; cases h
+  -- each choice that may come back
+  have ok_of : ∀ (t : server.receive.Timers) (c1 c2 : Bool),
+      (Adm a t.t1 ∧ Adm b t.t2 ∧ t.t1.isSome = c1 ∧ t.t2.isSome = c2 ∧
+        timesB lease t.t1 t.t2 = true) →
+      (FitE lease a b false true → rankN a b false true ≤ rankN a b c1 c2) →
+      (FitE lease a b true false → rankN a b true false ≤ rankN a b c1 c2) →
+      (FitE lease a b true true → rankN a b true true ≤ rankN a b c1 c2) →
+      ChosenOk lease a b t := by
+    intro t c1 c2 ⟨ha, hb, e1, e2, hf⟩ h01 h10 h11
+    refine ⟨ha, hb, hf, ?_⟩
+    rw [e1, e2]
+    exact best_of lease a b _ h01 h10 h11
+  -- the four choices
   unfold server.receive.choose_timers
-  rw [timers_fit_spec, bind_ok]
-  cases hf1 : fitB lease a b false true
-  · rw [bind_pair _ false 0#u32 _ (by rfl), timers_fit_spec, bind_ok]
-    cases hf2 : fitB lease a b true false
-    · rw [bind_triple _ false false 0#u32 _ (by rfl), timers_fit_spec, bind_ok]
-      cases hf3 : fitB lease a b true true
-      · refine ⟨false, false, rfl, h00, best4 _ _ _ (fun _ => by omega) (fun h => by simp_all)
-          (fun h => by simp_all) (fun h => by simp_all)⟩
-      · simp only [↓reduceIte, hR3, bind_ok, g3]
-        refine ⟨true, true, rfl, hf3, best4 _ _ _ (fun _ => by omega) (fun _ => by omega)
-          (fun _ => by omega) (fun _ => by omega)⟩
-    · rw [bind_triple _ true false R2 _ (by simp only [↓reduceIte, hR2, bind_ok, g2]),
-        timers_fit_spec, bind_ok]
-      cases hf3 : fitB lease a b true true
-      · refine ⟨true, false, rfl, hf2, best4 _ _ _ (fun _ => by omega) (fun h => by simp_all)
-          (fun _ => by omega) (fun h => by simp_all)⟩
-      · simp only [↓reduceIte, hR3, bind_ok, g32]
-        refine ⟨true, true, rfl, hf3, best4 _ _ _ (fun _ => by omega) (fun _ => by omega)
-          (fun _ => by omega) (fun _ => by omega)⟩
-  · rw [bind_pair _ true R1 _ (by simp only [↓reduceIte, hR1, bind_ok, g1]), timers_fit_spec,
-      bind_ok]
-    cases hf2 : fitB lease a b true false
-    · rw [bind_triple _ false true R1 _ (by rfl), timers_fit_spec, bind_ok]
-      cases hf3 : fitB lease a b true true
-      · refine ⟨false, true, rfl, hf1, best4 _ _ _ (fun _ => by omega) (fun _ => by omega)
-          (fun h => by simp_all) (fun h => by simp_all)⟩
-      · simp only [↓reduceIte, hR3, bind_ok, g31]
-        refine ⟨true, true, rfl, hf3, best4 _ _ _ (fun _ => by omega) (fun _ => by omega)
-          (fun _ => by omega) (fun _ => by omega)⟩
+  rw [ho1, bind_ok]
+  rcases o1 with _ | t1
+  · rw [bind_pair _ noTimers 0#u32 _ (by rfl), ho2, bind_ok]
+    rcases o2 with _ | t2
+    · rw [bind_pair _ noTimers 0#u32 _ (by rfl), ho3, bind_ok]
+      rcases o3 with _ | t3
+      · exact ⟨noTimers, rfl, trivial, trivial, neither_ok lease hl, best_of lease a b _
+          (fun h => (hn rfl (hc1 h)).elim) (fun h => (hn rfl (hc2 h)).elim)
+          (fun h => (hn rfl (hc3 h)).elim)⟩
+      · simp only [hR3, bind_ok, g3, ↓reduceIte]
+        exact ⟨t3, rfl, ok_of t3 true true (hs3 t3 rfl) (fun _ => by omega) (fun _ => by omega)
+          (fun _ => by omega)⟩
+    · rw [bind_pair _ t2 R2 _ (by simp only [hR2, bind_ok, g2, ↓reduceIte]), ho3, bind_ok]
+      rcases o3 with _ | t3
+      · exact ⟨t2, rfl, ok_of t2 true false (hs2 t2 rfl) (fun h => (hn rfl (hc1 h)).elim)
+          (fun _ => by omega) (fun h => (hn rfl (hc3 h)).elim)⟩
+      · simp only [hR3, bind_ok, g32, ↓reduceIte]
+        exact ⟨t3, rfl, ok_of t3 true true (hs3 t3 rfl) (fun _ => by omega) (fun _ => by omega)
+          (fun _ => by omega)⟩
+  · rw [bind_pair _ t1 R1 _ (by simp only [hR1, bind_ok, g1, ↓reduceIte]), ho2, bind_ok]
+    rcases o2 with _ | t2
+    · rw [bind_pair _ t1 R1 _ (by rfl), ho3, bind_ok]
+      rcases o3 with _ | t3
+      · exact ⟨t1, rfl, ok_of t1 false true (hs1 t1 rfl) (fun _ => by omega)
+          (fun h => (hn rfl (hc2 h)).elim) (fun h => (hn rfl (hc3 h)).elim)⟩
+      · simp only [hR3, bind_ok, g31, ↓reduceIte]
+        exact ⟨t3, rfl, ok_of t3 true true (hs3 t3 rfl) (fun _ => by omega) (fun _ => by omega)
+          (fun _ => by omega)⟩
     · by_cases hc : R2 > R1
-      · rw [bind_triple _ true false R2 _ (by simp only [↓reduceIte, hR2, bind_ok, hc]),
-          timers_fit_spec, bind_ok]
+      · rw [bind_pair _ t2 R2 _ (by simp only [hR2, bind_ok, hc, ↓reduceIte]), ho3, bind_ok]
         have hc' := (lt_u32 _ _).1 hc
-        cases hf3 : fitB lease a b true true
-        · refine ⟨true, false, rfl, hf2, best4 _ _ _ (fun _ => by omega) (fun _ => by omega)
-            (fun _ => by omega) (fun h => by simp_all)⟩
-        · simp only [↓reduceIte, hR3, bind_ok, g32]
-          refine ⟨true, true, rfl, hf3, best4 _ _ _ (fun _ => by omega) (fun _ => by omega)
-            (fun _ => by omega) (fun _ => by omega)⟩
-      · rw [bind_triple _ false true R1 _ (by simp only [↓reduceIte, hR2, bind_ok, hc]),
-          timers_fit_spec, bind_ok]
+        rcases o3 with _ | t3
+        · exact ⟨t2, rfl, ok_of t2 true false (hs2 t2 rfl) (fun _ => by omega) (fun _ => by omega)
+            (fun h => (hn rfl (hc3 h)).elim)⟩
+        · simp only [hR3, bind_ok, g32, ↓reduceIte]
+          exact ⟨t3, rfl, ok_of t3 true true (hs3 t3 rfl) (fun _ => by omega) (fun _ => by omega)
+            (fun _ => by omega)⟩
+      · rw [bind_pair _ t1 R1 _ (by simp only [hR2, bind_ok, hc, ↓reduceIte]), ho3, bind_ok]
         have hc' : ¬ R1.val < R2.val := fun h => hc ((lt_u32 _ _).2 h)
-        cases hf3 : fitB lease a b true true
-        · refine ⟨false, true, rfl, hf1, best4 _ _ _ (fun _ => by omega) (fun _ => by omega)
-            (fun _ => by omega) (fun h => by simp_all)⟩
-        · simp only [↓reduceIte, hR3, bind_ok, g31]
-          refine ⟨true, true, rfl, hf3, best4 _ _ _ (fun _ => by omega) (fun _ => by omega)
-            (fun _ => by omega) (fun _ => by omega)⟩
+        rcases o3 with _ | t3
+        · exact ⟨t1, rfl, ok_of t1 false true (hs1 t1 rfl) (fun _ => by omega) (fun _ => by omega)
+            (fun h => (hn rfl (hc3 h)).elim)⟩
+        · simp only [hR3, bind_ok, g31, ↓reduceIte]
+          exact ⟨t3, rfl, ok_of t3 true true (hs3 t3 rfl) (fun _ => by omega) (fun _ => by omega)
+            (fun _ => by omega)⟩
 
 end DhcpServerChoose
 

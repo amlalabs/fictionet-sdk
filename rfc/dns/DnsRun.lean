@@ -55,7 +55,9 @@ structure Served where
 it may reply from and its own addresses (`UdpReplyAddressing`), the
 authoritative zones it serves `(zone, class, configured RRs)`, all RRs it
 holds (`held`), whether recursion is available (`recursionAvailable`), and
-which OPCODEs it supports (`supportedOpcode`, default only QUERY = 0). -/
+which OPCODEs it supports (`supportedOpcode`, default only QUERY = 0), and
+the largest UDP payload it sends (`udpPayload`, `responderLimit`; by default
+what one datagram carries). -/
 structure Responder where
   opq : Bool
   authentic : RR → Prop
@@ -65,6 +67,104 @@ structure Responder where
   held : List RR := []
   recursionAvailable : Bool := false
   supportedOpcode : Fin 16 → Bool := fun op => op.val == Opcode.query
+  udpPayload : Nat := udpMaxPayload
+
+/- RFC text (verbatim):
+RFC 1035 4.1.1:
+  TC              TrunCation - specifies that this message was truncated
+                  due to length greater than that permitted on the
+                  transmission channel.
+
+RFC 6891 6.2.3:
+  The requestor's UDP payload size (encoded in the RR CLASS field) is
+  the number of octets of the largest UDP payload that can be
+  reassembled and delivered in the requestor's network stack.  Note
+  that path MTU, with or without fragmentation, could be smaller than
+  this.
+
+RFC 6891 6.2.4:
+  The responder's maximum payload size can change over time but can
+  reasonably be expected to remain constant between two closely spaced
+  sequential transactions
+-/
+/-- The size of the channel a response from responder `p` to the query `q`
+goes out on: over TCP the largest message a frame carries; over UDP the
+query's limit (`udpResponseLimit`), and no more than the responder's own
+maximum payload `p.udpPayload` (RFC 6891 6.2.4: "The responder's maximum
+payload size"), at least 512 (RFC 1035 4.2.1). The requestor's size may be
+more than the path carries (RFC 6891 6.2.3: "Note that path MTU, with or
+without fragmentation, could be smaller than this"); a longer response is
+truncated (RFC 1035 4.1.1: TC "specifies that this message was truncated due
+to length greater than that permitted on the transmission channel"). -/
+def responderLimit (p : Responder) (on : Transport) (q : Message) : Nat :=
+  match on with
+  | .udp => min (udpResponseLimit q) (max 512 p.udpPayload)
+  | .tcp _ => tcpMessageLimit
+
+/- RFC text (verbatim):
+RFC 8906 3.1.4:
+  The use of previously undefined opcodes is to be expected.  Since the
+  DNS was first defined, two new opcodes have been added, UPDATE and
+  NOTIFY.
+
+  NOTIMP is the expected rcode to an unknown or unimplemented opcode.
+
+      |  NOTE: while new opcodes will most probably use the current
+      |  layout structure for the rest of the message, there is no
+      |  requirement that anything other than the DNS header match.
+-/
+/-- The OPCODE of the received octets `b` (RFC 1035 4.1.1: bits 1 to 4 of
+the third octet). -/
+def receivedOpcode (b : Bytes) : Fin 16 := ⟨octet b 2 / 8 % 16, Nat.mod_lt _ (by decide)⟩
+
+/-- The reply to octets `b` that do not decode, whose OPCODE the responder
+does not implement: "NOTIMP is the expected rcode to an unknown or
+unimplemented opcode" (RFC 8906 3.1.4), and only the header need match the
+layout of a query (the note of RFC 8906 3.1.4). The
+header fields are copied and OPT follows the received octets as for
+`FormErrReply`; the question section may be left empty
+(`ResponseQuestions`, `UnsupportedQuestionError`). -/
+def NotImpOctetsReply (opq : Bool) (b : Bytes) (r : Message) : Prop :=
+  12 ≤ b.length ∧ octet b 2 / 128 = 0 ∧
+  (∃ err, decodeWith opq b = .error err) ∧
+  r.header.qr = true ∧ r.header.id.val = be16 b 0 ∧ r.header.opcode.val = octet b 2 / 8 % 16 ∧
+  r.header.rd = (octet b 2 % 2 == 1) ∧
+  r.rcode = Rcode.notImp ∧
+  (∀ qs, receivedQuestions b = some qs →
+    ResponseQuestions r.header.opcode r.rcode qs r.question) ∧
+  (1 ≤ (optScan opq b).count → ∃ o, r.opt? = some o ∧ o.version.val = 0) ∧
+  (∀ qo, recoveredOpt opq b = some qo → ∃ ro, r.opt? = some ro ∧ ro.dnssecOk = qo.dnssecOk) ∧
+  ((optScan opq b).count = 0 → (optScan opq b).complete = true → r.opt? = none) ∧
+  SenderRules r
+
+/-- The reply responder `p` owes to octets `b` that do not decode: FORMERR
+(`FormErrReply`) when it implements their OPCODE, NOTIMP
+(`NotImpOctetsReply`, RFC 8906 3.1.4) when it does not. -/
+def UndecodedReply (p : Responder) (b : Bytes) (r : Message) : Prop :=
+  (p.supportedOpcode (receivedOpcode b) = true → FormErrReply p.opq b r) ∧
+  (p.supportedOpcode (receivedOpcode b) = false → NotImpOctetsReply p.opq b r)
+
+/- RFC text (verbatim):
+RFC 1034 4.3.5:
+  When the poll shows that the zone has changed, then the secondary server
+  must request a zone transfer via an AXFR request for the zone.  The AXFR
+  may cause an error, such as refused, but normally is answered by a
+  sequence of response messages.  The first and last messages must contain
+  the data for the top authoritative node of the zone.
+-/
+/-- RFC 1034 4.3.5: the response to an AXFR query is an error ("The AXFR may
+cause an error, such as refused") or the start of the transfer, whose first
+message holds "the data for the top authoritative node of the zone": an
+SOA first in its answer. NOERROR with no zone data is neither. -/
+def AxfrAnswerOk (q full : Message) : Prop :=
+  (∃ qn ∈ q.question, qn.qtype.val = RRType.axfr) →
+    full.rcode ≠ Rcode.noError ∨ ∃ rr, full.answer.head? = some rr ∧ rr.type.val = RRType.soa
+
+/-- A query that asks for no AXFR meets `AxfrAnswerOk`, whatever the
+response. -/
+theorem axfrAnswerOk_of_not {q full : Message}
+    (h : ∀ qn ∈ q.question, qn.qtype.val ≠ RRType.axfr) : AxfrAnswerOk q full :=
+  fun ⟨qn, hm, hq⟩ => absurd hq (h qn hm)
 
 /- RFC text (verbatim):
 RFC 6891 6.1.1:
@@ -83,6 +183,15 @@ RFC 6891 7:
   MUST include an OPT record.  This is intended to allow the requestor
   to distinguish between servers that do not implement EDNS and format
   errors within EDNS.
+
+RFC 8906 1:
+  The DNS has response codes that cover almost any conceivable query
+  response.  A nameserver should be able to respond to any conceivable
+  query using them.  There should be no need to drop queries because a
+  nameserver does not understand them.
+
+  Unless a nameserver is under attack, it should respond to all DNS
+  requests directed to it.
 
 RFC 6891 6.1.3:
   VERSION
@@ -139,8 +248,9 @@ RFC 7766 5:
 response `full` by responder `p` (RFC 1034, 1035, 2181, 2308, 3596, 4035, 6672):
 * CD copied (`CdCopied`) and RA matches `p.recursionAvailable` (`RecursionResponseRules`);
 * AA only for served zones (`AaOnlyForServedZones`);
-* complete RRSets from `p.held` (`AnswerRRSetsComplete`) and required additional
-  addresses (`AdditionalAddresses`);
+* complete RRSets from `p.held` (`AnswerRRSetsComplete`), and an AXFR
+  answered with an error or the zone's SOA first (`AxfrAnswerOk`, RFC 1034
+  4.3.5), and required additional addresses (`AdditionalAddresses`);
 * unsupported OPCODE answered with `NotImpResponse` (except FORMERR overflow);
 * for normal standard queries (OPCODE 0, no QDCOUNT overflow, EDNS v0 or none),
   every served zone obeys `ZoneAnswerComplete`, `ZoneWildcardRules`, and
@@ -149,7 +259,7 @@ def ResponderFullOk (p : Responder) (q full : Message) : Prop :=
   CdCopied q full ∧
   (∃ pursued, RecursionResponseRules p.recursionAvailable pursued q full) ∧
   AaOnlyForServedZones (p.zones.map fun z => (z.1, z.2.1)) full ∧
-  AnswerRRSetsComplete p.held q full ∧
+  (AnswerRRSetsComplete p.held q full ∧ AxfrAnswerOk q full) ∧
   AdditionalAddresses p.held full ∧
   (p.supportedOpcode q.header.opcode = false → ¬ StandardQuestionOverflow q →
     NotImpResponse q full) ∧
@@ -162,6 +272,11 @@ def ResponderFullOk (p : Responder) (q full : Message) : Prop :=
 
 /-- The obligations on one served query, for a responder that implements
 EDNS version 0 (RFC 6891 6.1.3: version 0 is full conformance).
+* RFC 8906 1: every query (a header's octets at least, QR clear) gets a
+  reply: "it should respond to all DNS requests directed to it", "There
+  should be no need to drop queries because a nameserver does not
+  understand them". So do, in particular, the queries the next three items
+  name.
 * RFC 6891 6.1.1 and 7: when the received octets carry more than one OPT
   record, or an OPT record with a problem in itself (`MustReplyFormErr`), "a
   FORMERR MUST be returned" (RFC 6891 7): a reply is sent.
@@ -173,10 +288,12 @@ EDNS version 0 (RFC 6891 6.1.3: version 0 is full conformance).
   gets a reply ("The value of the RCODE parameter in the response message
   MUST be set to 1 (FORMERR)").
 * Every reply sent is one the per-message rules allow: to octets that do
-  not decode, a `FormErrReply` obeying `ResponseRRSetRules`, `AdResponseRule`,
-  and the channel size limit (UDP bounded by `recoveredOpt` payload size or
-  512; TCP bounded by `tcpMessageLimit`); to a decoded query, a `Truncation`
-  on the channel the query came on (which includes `ResponseTo`, `Encodes`
+  not decode, an `UndecodedReply` (FORMERR, or NOTIMP for an OPCODE the
+  responder does not implement, RFC 8906 3.1.4) obeying `ResponseRRSetRules`,
+  `AdResponseRule`, and the channel size limit (UDP bounded by `recoveredOpt`
+  payload size or 512, and by the responder's `udpPayload`; TCP bounded by
+  `tcpMessageLimit`); to a decoded query, a `Truncation` on the channel the
+  query came on at `responderLimit` (which includes `ResponseTo`, `Encodes`
   and the size limit), `AdResponseRule` (RFC 4035 3.1.6, 3.2.3), and
   `ResponderFullOk`.
 * Addressing: a UDP reply follows `UdpReplyAddressing` (RFC 2181 4.1,
@@ -185,7 +302,8 @@ EDNS version 0 (RFC 6891 6.1.3: version 0 is full conformance).
   carries one transport for the query and its reply). -/
 def ServedOk (p : Responder) (s : Served) : Prop :=
   ((∀ c, s.on = .tcp c → s.sessionUnavailable = false) →
-    MustReplyFormErr p.opq s.query → s.reply.isSome) ∧
+    (MustReplyFormErr p.opq s.query ∨ (12 ≤ s.query.length ∧ octet s.query 2 / 128 = 0)) →
+      s.reply.isSome) ∧
   ((∀ c, s.on = .tcp c → s.sessionUnavailable = false) →
     ∀ q, decodeWith p.opq s.query = .ok q → q.header.qr = false →
       (∃ o, q.opt? = some o ∧ o.version.val ≠ 0) → s.reply.isSome) ∧
@@ -197,15 +315,16 @@ def ServedOk (p : Responder) (s : Served) : Prop :=
     (s.on = .udp → UdpReplyAddressing p.permitted p.addresses s.src s.dst rs rd) ∧
     (∀ c, s.on = .tcp c → rs = s.dst ∧ rd = s.src) ∧
     (∀ err, decodeWith p.opq s.query = .error err →
-      ∃ r, Encodes r rb ∧ FormErrReply p.opq s.query r ∧
+      ∃ r, Encodes r rb ∧ UndecodedReply p s.query r ∧
         ResponseRRSetRules r ∧ AdResponseRule p.authentic r ∧
         (match s.on with
          | .udp => rb.length ≤ match recoveredOpt p.opq s.query with
              | some o => max 512 o.udpPayloadSize.val
              | none => 512
-         | .tcp _ => rb.length ≤ tcpMessageLimit)) ∧
+         | .tcp _ => rb.length ≤ tcpMessageLimit) ∧
+        (s.on = .udp → rb.length ≤ max 512 p.udpPayload)) ∧
     (∀ q, decodeWith p.opq s.query = .ok q →
-      ∃ full fb r, Truncation (channelLimit s.on q) q full fb r rb ∧
+      ∃ full fb r, Truncation (responderLimit p s.on q) q full fb r rb ∧
         AdResponseRule p.authentic r ∧ ResponderFullOk p q full)
 
 /-- A responder's run: the queries it served, in order, and everything it
@@ -284,9 +403,9 @@ implement EDNS (RFC 6891 7: "Responders that choose not to implement the
 protocol extensions defined in this document MUST respond with a return code
 (RCODE) of FORMERR to messages containing an OPT record ... and MUST NOT
 include an OPT record in the response").
-* A query (12 header octets, QR 0) whose octets carry an OPT record
-  (`optScan`, as `MustReplyFormErr` reads them) gets a reply: "MUST
-  respond".
+* Every query (12 header octets, QR 0) gets a reply (RFC 8906 1, as in
+  `ServedOk`), in particular one whose octets carry an OPT record
+  (`optScan`, as `MustReplyFormErr` reads them): "MUST respond".
 * That reply is FORMERR without an OPT record: for a query that decoded, a
   `NonEdnsResponse` to it; for octets that did not, the header fields RFC
   1035 4.1.1 copies (ID, OPCODE, RD), QR set, RCODE FORMERR, no OPT, the
@@ -300,7 +419,7 @@ include an OPT record in the response").
 * Addressing as in `ServedOk` (RFC 2181 4.1, 4.2; RFC 7766 5, 6.2.4). -/
 def NonEdnsServedOk (p : Responder) (s : Served) : Prop :=
   ((∀ c, s.on = .tcp c → s.sessionUnavailable = false) →
-    12 ≤ s.query.length → octet s.query 2 / 128 = 0 → 1 ≤ (optScan p.opq s.query).count →
+    12 ≤ s.query.length → octet s.query 2 / 128 = 0 →
       s.reply.isSome) ∧
   ((∀ c, s.on = .tcp c → s.sessionUnavailable = false) →
     ∀ q, decodeWith p.opq s.query = .ok q → q.header.qr = false →
@@ -322,7 +441,7 @@ def NonEdnsServedOk (p : Responder) (s : Served) : Prop :=
         ∀ qs, receivedQuestions s.query = some qs →
           ResponseQuestions r.header.opcode r.rcode qs r.question)) ∧
     (∀ q, decodeWith p.opq s.query = .ok q → q.opt? = none →
-      ∃ full fb r, Truncation (channelLimit s.on q) q full fb r rb ∧
+      ∃ full fb r, Truncation (responderLimit p s.on q) q full fb r rb ∧
         AdResponseRule p.authentic r ∧ ResponderFullOk p q full)
 
 /-- The run of a responder that does not implement EDNS meets the rules:

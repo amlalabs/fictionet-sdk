@@ -24,6 +24,13 @@ The views the server's top theorem reads the translated server through
 * `replyOf`: the reply a `receive` wrote, with the spec's `ServerSend`
   named by the request and the reply's message types, its octets, its
   reading and its destination.
+* `Refusal`: why a `receive` may refuse a datagram (`Outcome::Refused`,
+  no step of the trace): a reply buffer under 548 octets, a payload the
+  spec does not read as a DHCP message or reads with 'op' against the
+  message type, a DHCPINFORM whose client identifier is longer than the
+  configuration's `client_id_bytes_max`, or a DHCPDECLINE naming this
+  server of an address outside every pool when the declined rows past
+  one per pool address are all held by such addresses.
 
 `Acceptance.lean` restates the top theorem with these written out, so that
 its statement names only the translation and the RFC spec. -/
@@ -121,9 +128,9 @@ def specCfg (c : server.config.Config) : Dhcp.ServerConfig where
   reachable := fun net a => ∃ p ∈ c.pools.val, ip p.network = net ∧ ip p.server_address = a
   understandsClass := fun cls => c.classes.val.any (fun r => spanOf c.values.val r.class == cls)
   understandsVendor := fun _ => false
-  canUnicast := fun _ _ =>
+  canUnicast := fun _ hw =>
     match c.unicast with
-    | .Possible => true
+    | .Possible => hw.length == 6
     | .Impossible => false
   defaultLease := durOf c.default_lease
   authority := fun a => ∃ p, poolAt c.pools.val a = some p ∧ p.authority = .Extends
@@ -171,7 +178,7 @@ def bindingOf (b : server.Binding) : Dhcp.Binding where
     | .Live => false
 
 /-- The server's tables as the spec's `Dhcp.ServerDb`. -/
-def dbOf {M B O D : Type} (inst : server.Memory M B O D) (s : server.Server M B O D) :
+def dbOf {M B O D J : Type} (inst : server.Memory M B O D J) (s : server.Server M B O D J) :
     Dhcp.ServerDb where
   binding := fun k =>
     (((viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst s.arenas.bindings).take
@@ -189,7 +196,7 @@ def dbOf {M B O D : Type} (inst : server.Memory M B O D) (s : server.Server M B 
         s.declined_len.val).find? (fun d => ip d.address == a)).map (fun d => d.at_s.val)
 
 /-- The clock in whole seconds. -/
-def nowOf {M B O D : Type} (s : server.Server M B O D) : Nat := s.now_ms.val / 1000
+def nowOf {M B O D J : Type} (s : server.Server M B O D J) : Nat := s.now_ms.val / 1000
 
 /-! ## Messages -/
 
@@ -233,6 +240,54 @@ def replyOf (req : Dhcp.Message) (o : server.Outcome) (out : Slice U8) :
   | .Commit _ n d => send n d
   | _ => none
 
+/-! ## Refusals -/
+
+/-- Pool `p` leases `a`: `first` to `last` (`config::leased`). -/
+abbrev leasedBy (p : server.config.Pool) (a : Dhcp.IPv4) : Prop :=
+  p.first.val ≤ a.toNat ∧ a.toNat ≤ p.last.val
+
+/-- No pool of `pools` leases `a`. -/
+def outside (pools : List server.config.Pool) (a : Dhcp.IPv4) : Bool :=
+  !pools.any (fun p => decide (leasedBy p a))
+
+/-- How many addresses the pools lease, pool by pool, at most 2^32
+(`config::pool_addresses`). -/
+def poolCount (pools : List server.config.Pool) : Nat :=
+  min (pools.map (fun p => p.last.val + 1 - p.first.val)).sum (2 ^ 32)
+
+/-- Why a method of `receive` may refuse the message `m` in state `s` of a
+server on `config`: a DHCPINFORM whose client identifier is longer than
+`client_id_bytes_max` (the reply budget counts no longer a one); or a
+DHCPDECLINE naming this server of an address no pool leases and not yet
+marked, when the declined arena has no more rows than one per pool
+address and one per declined address outside the pools (RFC 2131 section
+4.3.3: "the client
+has discovered through some other means that the suggested network
+address is already in use"; this server never suggested it). -/
+def MsgRefusal {M B O D J : Type} (inst : server.Memory M B O D J) (config : server.config.Config)
+    (s : server.Server M B O D J) (m : Dhcp.Message) : Prop :=
+  (m.op = .bootRequest ∧ m.msgType = some .inform ∧
+    ∃ id, m.opts 61 = some id ∧ config.client_id_bytes_max.val < id.length) ∨
+  (m.op = .bootRequest ∧ m.msgType = some .decline ∧
+    (∃ sid, m.serverId = some sid ∧ selfOf config sid) ∧
+    ∃ a, m.requestedIp = some a ∧ outside config.pools.val a = true ∧
+      ¬ (dbOf inst s).unavailable a ∧
+      (viewOf inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst s.arenas.declined).length ≤
+        poolCount config.pools.val +
+          ((viewOf inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst s.arenas.declined).take
+            s.declined_len.val).countP (fun d => outside config.pools.val (ip d.address)))
+
+/-- Why `receive` may refuse `payload` with reply buffer `out` in state `s`
+of a server on `config`: the buffer is under 548 octets; the spec reads no
+DHCP message in the payload, or reads one whose 'op' is against its type
+(RFC 2131 section 3); or a method refuses the message (`MsgRefusal`). -/
+def Refusal {M B O D J : Type} (inst : server.Memory M B O D J) (config : server.config.Config)
+    (s : server.Server M B O D J) (payload out : Slice U8) : Prop :=
+  out.val.length < 548 ∨
+  (∃ e, Dhcp.decode (octs payload.val) = .error e) ∨
+  (∃ rd, Dhcp.decode (octs payload.val) = .ok rd ∧ Dhcp.Deviation.opMismatch ∈ rd.deviations) ∨
+  MsgRefusal inst config s (msgOf (octs payload.val))
+
 /-! ## Runs -/
 
 /-- One call of a server run: `tick` with the milliseconds passed, or
@@ -248,8 +303,8 @@ inductive Returned where
   | received (o : server.Outcome) (out : Slice U8)
 
 /-- Call `c` on state `s` returns `a` and state `s'`. -/
-def Called {M B O D : Type} (inst : server.Memory M B O D) (s : server.Server M B O D)
-    (c : Call) (a : Returned) (s' : server.Server M B O D) : Prop :=
+def Called {M B O D J : Type} (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+    (c : Call) (a : Returned) (s' : server.Server M B O D J) : Prop :=
   match c, a with
   | .tick ms, .ticked done => server.Server.tick inst s ms = ok (done, s')
   | .recv payload iface out, .received o out' =>
@@ -258,8 +313,8 @@ def Called {M B O D : Type} (inst : server.Memory M B O D) (s : server.Server M 
 
 /-- The spec step a call makes, none for a call that changed nothing (a
 refused tick or datagram). -/
-def stepOf {M B O D : Type} (inst : server.Memory M B O D) (s : server.Server M B O D)
-    (c : Call) (a : Returned) (s' : server.Server M B O D) : Option Dhcp.ServerRunStep :=
+def stepOf {M B O D J : Type} (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+    (c : Call) (a : Returned) (s' : server.Server M B O D J) : Option Dhcp.ServerRunStep :=
   match c, a with
   | .tick _, .ticked true => some ⟨nowOf s', dbOf inst s, .tick, dbOf inst s'⟩
   | .recv payload iface _, .received o out' =>
@@ -271,42 +326,48 @@ def stepOf {M B O D : Type} (inst : server.Memory M B O D) (s : server.Server M 
   | _, _ => none
 
 /-- The spec trace of the first `n` calls of a run. -/
-def traceOf {M B O D : Type} (inst : server.Memory M B O D) (st : Nat → server.Server M B O D)
+def traceOf {M B O D J : Type} (inst : server.Memory M B O D J) (st : Nat → server.Server M B O D J)
     (call : Nat → Call) (ans : Nat → Returned) (n : Nat) : List Dhcp.ServerRunStep :=
   (List.range n).filterMap (fun i => stepOf inst (st i) (call i) (ans i) (st (i + 1)))
 
 /-- The top theorem's statement: every run of the translated server from
 its constructor, every configuration, makes a trace `Dhcp.ServerRunOk`
-allows. -/
-def MeetsRfc {M B O D : Type} (inst : server.Memory M B O D) : Prop :=
+allows, and refuses a datagram only for a `Refusal`. -/
+def MeetsRfc {M B O D J : Type} (inst : server.Memory M B O D J) : Prop :=
   Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_BindingsSliceBindingInst
       inst.coreconvertAsMutSelf_BindingsSliceBindingInst →
   Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_OffersSliceOfferInst
       inst.coreconvertAsMutSelf_OffersSliceOfferInst →
   Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst
       inst.coreconvertAsMutSelf_DeclinedSliceDeclinedInst →
-  ∀ (config : server.config.Config) (arenas : server.Arenas M B O D) (now : U64)
-    (restored : server.Restored) (s0 : server.Server M B O D),
+  Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_JoinedSliceU8Inst
+      inst.coreconvertAsMutSelf_JoinedSliceU8Inst →
+  ∀ (config : server.config.Config) (arenas : server.Arenas M B O D J) (now : U64)
+    (restored : server.Restored) (s0 : server.Server M B O D J),
     server.Server.new inst config arenas now restored = ok (some s0) →
-    ∀ (n : Nat) (st : Nat → server.Server M B O D) (call : Nat → Call) (ans : Nat → Returned),
+    ∀ (n : Nat) (st : Nat → server.Server M B O D J) (call : Nat → Call) (ans : Nat → Returned),
       st 0 = s0 → (∀ i < n, Called inst (st i) (call i) (ans i) (st (i + 1))) →
-      Dhcp.ServerRunOk (selfOf config) (specCfg config) (traceOf inst st call ans n)
+      Dhcp.ServerRunOk (selfOf config) (specCfg config) (traceOf inst st call ans n) ∧
+      ∀ i < n, ∀ payload iface out out', call i = .recv payload iface out →
+        ans i = .received .Refused out' → Refusal inst config (st i) payload out
 
 /-- Panic freedom: from every state a run of the translated server from its
 constructor reaches, on every configuration and every lawful memory, every
 `tick` and every `receive` returns (`ok`; the translation's `fail` is a Rust
 panic). -/
-def NeverPanics {M B O D : Type} (inst : server.Memory M B O D) : Prop :=
+def NeverPanics {M B O D J : Type} (inst : server.Memory M B O D J) : Prop :=
   Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_BindingsSliceBindingInst
       inst.coreconvertAsMutSelf_BindingsSliceBindingInst →
   Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_OffersSliceOfferInst
       inst.coreconvertAsMutSelf_OffersSliceOfferInst →
   Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_DeclinedSliceDeclinedInst
       inst.coreconvertAsMutSelf_DeclinedSliceDeclinedInst →
-  ∀ (config : server.config.Config) (arenas : server.Arenas M B O D) (now : U64)
-    (restored : server.Restored) (s0 : server.Server M B O D),
+  Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_JoinedSliceU8Inst
+      inst.coreconvertAsMutSelf_JoinedSliceU8Inst →
+  ∀ (config : server.config.Config) (arenas : server.Arenas M B O D J) (now : U64)
+    (restored : server.Restored) (s0 : server.Server M B O D J),
     server.Server.new inst config arenas now restored = ok (some s0) →
-    ∀ (n : Nat) (st : Nat → server.Server M B O D) (call : Nat → Call) (ans : Nat → Returned),
+    ∀ (n : Nat) (st : Nat → server.Server M B O D J) (call : Nat → Call) (ans : Nat → Returned),
       st 0 = s0 → (∀ i < n, Called inst (st i) (call i) (ans i) (st (i + 1))) →
       (∀ ms, ∃ r, server.Server.tick inst (st n) ms = ok r) ∧
       (∀ payload iface out, ∃ r, server.Server.receive inst (st n) payload iface out = ok r)

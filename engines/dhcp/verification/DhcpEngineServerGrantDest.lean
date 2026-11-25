@@ -506,7 +506,7 @@ theorem to_hardware_spec (own : U32) (r : server.request.Request) (y : U32)
 /-- `reply::destination` of a DHCPOFFER or DHCPACK meets `ReplyDestOk`. -/
 theorem destination_spec (c : server.config.Config) (r : server.request.Request)
     (answer : server.reply.Answer) (y own : U32) (m mm : Dhcp.Message) (s : Dhcp.ServerSend)
-    (hreq : DhcpServerStep.ReqOf r m) (hs : s = .offer m ∨ s = .ackRequest m)
+    {j : List U8} (hreq : DhcpServerStep.ReqOf r m j) (hs : s = .offer m ∨ s = .ackRequest m)
     (hans : answer = .Offer ∨ answer = .Ack) (hy : mm.yiaddr = ip y) :
     ∃ dst, server.reply.destination c r answer y own = ok dst ∧ dst.source = own ∧
       Dhcp.ReplyDestOk (specCfg c).canUnicast s mm (destOf dst) := by
@@ -569,6 +569,24 @@ theorem destination_spec (c : server.config.Config) (r : server.request.Request)
           have hbr : ¬ (m.broadcast = true) := by
             rw [hreq.broadcast]
             simpa using fun h => h3 ((UScalar.le_equiv _ _).2 h)
+          by_cases h6 : r.header.hlen != 6#u8
+          · -- 'hlen' other than 6: no hardware address to unicast to
+            simp only [h6, ↓reduceIte]
+            refine ⟨_, rfl, rfl, hdest _ ?_⟩
+            simp only [hg0, hc0, hbr, ↓reduceIte, Bool.false_eq_true]
+            right
+            have hne : r.header.hlen.val ≠ 6 := fun h => by
+              have : r.header.hlen = 6#u8 := UScalar.eq_of_val_eq h
+              simp [this] at h6
+            have hwl : m.hwAddr.length = r.header.hlen.val := by
+              have hl := r.chaddr.property
+              have hle := hreq.hlenLe
+              simp [Dhcp.Message.hwAddr, hreq.chaddr, hreq.hlen, octs, oct]
+              omega
+            refine ⟨?_, by rw [hbc]; decide, rfl, rfl⟩
+            simp only [specCfg]
+            cases c.unicast <;> simp [hwl, hne]
+          simp only [h6, Bool.false_eq_true, ↓reduceIte]
           cases hu : c.unicast with
           | Possible =>
             obtain ⟨a, ha, hav⟩ := to_hardware_spec own r y hreq.hlenLe

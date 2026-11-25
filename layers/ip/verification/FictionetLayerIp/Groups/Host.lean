@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.icmp_Icmp
+public import FictionetLayerIp.Groups.Pmtu6
 public import FictionetLayerIp.Groups.icmp_Limit
 public import FictionetLayerIp.Groups.Config
 @[expose] public section
@@ -59,5 +60,6 @@ structure Host (M : Type _) (Clause0_Addresses4 : Type _) (Clause0_Addresses6 :
   groups6_len : Std.Usize
   groups4 : Array Std.U32 8#usize
   groups6 : Array Std.U128 8#usize
+  pmtu6 : Array Pmtu6 61#usize
 
 end fictionet_layer_ip
