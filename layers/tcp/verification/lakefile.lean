@@ -490,3 +490,6 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 
 -- Phase 2 Data: the processed row of an open-row arrival (ProcOut, GoStep statement).
 @[default_target] lean_lib TcpLayerTopDataGeneralGo
+
+-- Phase 2 Data: the log-only clauses of a processed row (go_log).
+@[default_target] lean_lib TcpLayerTopDataGeneralGoLog
