@@ -112,10 +112,26 @@ private theorem deliver_link_up_notice_unreachable
       (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
       (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 7280#usize)
       (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize))
-    (now : U64) (u : fictionet_interface_packets.AddressUnreachable (Slice U8)) :
+    (now : U64) (u : fictionet_interface_packets.AddressUnreachable (Slice U8))
+    (hicmp : ip.host.icmp.len = 0#usize) :
     deliver_link_up_notice ip now (.Unreachable u) = ok (true, ip) := by
+  -- With no ICMP message owed, dropping those owed to the unresolved hop changes nothing.
+  have hloop : fictionet_layer_ip.icmp.Icmp.drop_to_loop
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+      ip.host.icmp u.next_hop 0#usize 0#usize =
+      ok (ip.host.icmp.queue, ip.host.icmp.bytes, ip.host.icmp.count, ip.host.icmp.size,
+        ip.host.icmp.start, ip.host.icmp.len) := by
+    rw [fictionet_layer_ip.icmp.Icmp.drop_to_loop]
+    simp [hicmp]
+  have hu : fictionet_layer_ip.Ip.unreachable
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+      ip u.next_hop = ok ip := by
+    unfold fictionet_layer_ip.Ip.unreachable fictionet_layer_ip.icmp.Icmp.drop_to
+    rw [hloop]
+    simp only [Std.bind_tc_ok, Std.bind_ok, Std.uncurry_apply_pair]
   simp [deliver_link_up_notice,
-    fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive]
+    fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive,
+    hu]
 
 private theorem empty_packet_slice_ok :
     ∃ s, core.array.Array.index
@@ -200,6 +216,7 @@ private theorem drain_link_up_loop_spec :
         (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 7280#usize)
         (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize))
       (now : U64),
+      ip.host.icmp.len = 0#usize →
       l.owed_up_len.val = n →
       l.owed_up_start.val < 16 →
       l.now.val < l.due.val →
@@ -215,7 +232,7 @@ private theorem drain_link_up_loop_spec :
   intro n
   induction n with
   | zero =>
-    intro l ip now hlen _ _ hnow
+    intro l ip now _ hlen _ _ hnow
     have hzero : l.owed_up_len = 0#usize := by scalar_tac
     have hlt : now < l.due := hnow
     have hpull : fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
@@ -225,7 +242,7 @@ private theorem drain_link_up_loop_spec :
       simp only [hzero, hlt, decide_true, Bool.and_self, ↓reduceIte]
     exact ⟨l, drain_link_up_loop_step_nothing l l ip now hpull, hzero, rfl, rfl, rfl, rfl, rfl, rfl⟩
   | succ m ih =>
-    intro l ip now hlen hstart hlnow hnow
+    intro l ip now hicmp hlen hstart hlnow hnow
     have hne : ¬ (l.owed_up_len = 0#usize) := by
       intro heq; scalar_tac
     have hadv : ∃ l1, fictionet_layer_link.Link.advance
@@ -257,7 +274,7 @@ private theorem drain_link_up_loop_spec :
     have hnew_m : new_len.val = m := by scalar_tac
     let l2 := { l1 with owed_up_start := next_start, owed_up_len := new_len }
     obtain ⟨l', hl', hl'up, hl'olen, hl'o, hl'ost, hl'due, hl'arp, hl'nd⟩ :=
-      ih l2 ip now hnew_m hnext_lt hl1now (by dsimp [l2]; rw [hdue]; exact hnow)
+      ih l2 ip now hicmp hnew_m hnext_lt hl1now (by dsimp [l2]; rw [hdue]; exact hnow)
     have hpull_eq :
         ∃ rec,
           fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
@@ -282,7 +299,7 @@ private theorem drain_link_up_loop_spec :
       | Unreachable hop =>
         obtain ⟨es, hes⟩ := empty_packet_slice_ok
         refine ⟨.Unreachable { next_hop := .V6 (core.num.U128.to_be_bytes hop), packet := es },
-          ?_, deliver_link_up_notice_unreachable ip now _⟩
+          ?_, deliver_link_up_notice_unreachable ip now _ hicmp⟩
         unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
         simp only [hne, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
         unfold fictionet_layer_link.Link.pull_owed
@@ -348,7 +365,7 @@ theorem drain_link_up_quiescent_rfc (s : Stack)
       (∀ w, Stack.next_poll_ms s' s'.last_now core.num.U64.MAX = ok (some w) →
         s'.last_now.val < w.val) := by
   obtain ⟨l', hl', hup0, holen, _, _, hdue, harp_eq, hnd_eq⟩ :=
-    drain_link_up_loop_spec s.link.owed_up_len.val s.link s.ip s.last_now rfl hstart hlnow hnow
+    drain_link_up_loop_spec s.link.owed_up_len.val s.link s.ip s.last_now hicmp rfl hstart hlnow hnow
   let ld := if l'.due < l'.arp_due then l'.due else l'.arp_due
   let s' : Stack := { s with link := l', ip := s.ip, link_due := ld }
   have hsync : Stack.sync_link_due { s with link := l', ip := s.ip } = ok s' := by

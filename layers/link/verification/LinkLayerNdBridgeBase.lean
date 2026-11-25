@@ -855,7 +855,7 @@ private theorem step_clock_const {c : _root_.Link.Calls.Config}
     cases se with
     | arp _ _ t' _ _ =>
       have ht' : t' = t := hte t' rfl
-      obtain ⟨-, -, -, -, -, rfl⟩ := hse; exact ht'
+      obtain ⟨-, -, -, -, -, -, rfl⟩ := hse; exact ht'
     | request t' _ _ _ _ =>
       have ht' : t' = t := hte t' rfl
       obtain ⟨-, -, -, -, -, rfl⟩ := hse; exact ht'

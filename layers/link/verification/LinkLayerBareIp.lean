@@ -276,7 +276,7 @@ private theorem bare_station_step_clock {sc : _root_.Link.Station.Config}
   | bad _ _ => obtain ⟨-, rfl⟩ := hs; rfl
   | ip _ _ _ => obtain ⟨-, -, -, rfl⟩ := hs; rfl
   | arp _ _ t _ _ =>
-    obtain ⟨-, -, -, -, hle, rfl⟩ := hs
+    obtain ⟨-, -, -, -, hle, -, rfl⟩ := hs
     exact ⟨hle, rfl⟩
   | arpBad _ _ _ => obtain ⟨-, -, -, rfl⟩ := hs; rfl
   | arpIgnored _ _ => obtain ⟨-, -, -, rfl⟩ := hs; rfl

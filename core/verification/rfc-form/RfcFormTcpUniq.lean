@@ -58,6 +58,11 @@ def AllReopenClean {Message : Type} (cs : List (Inc Message)) : Prop :=
   ∀ c ∈ cs, ∀ y m, c.carried = [.entry (.received y m)] →
     y.d.queued = [] ∧ y.seg.header.flags.fin = false
 
+/-- Every passive `SYN-RECEIVED` incarnation that ends with `nextStart = .listen`
+had no protocol events before its initial SYN (`proj (entries (startPrefix ...)) = []`). -/
+def AllListenStartClean {Message : Type} (cs : List (Inc Message)) : Prop :=
+  ∀ c ∈ cs, nextStart c.toConn = .listen → proj (entries (startPrefix c.agreed c.log)) = []
+
 /-- Two protocol logs are either identical, or both start with the same reopened
 SYN arrival (identical `t`, `bytes`, `arrival`, `d.action = .process`, with `y₁`
 a clean SYN: `isSyn = true`, `queued = []`, `fin = false`) followed by the exact
@@ -1136,7 +1141,7 @@ theorem startPrefix_proj_protoRel {Message : Type} {a₁ a₂ : Agreed}
 (even across `ProtoRel` when `ended = true`). -/
 theorem nextStart_protoRel {Message : Type} {c₁ c₂ : Inc Message}
     {b₁? b₂? : Option (Conn Message)}
-    (hs : c₁.start = c₂.start) (hrel : ProtoRel c₁.proto c₂.proto)
+    (hs : c₁.start = .reopened ↔ c₂.start = .reopened) (hrel : ProtoRel c₁.proto c₂.proto)
     (hend : ended c₁.proto = true)
     (hb : b₁?.map (·.start.isReopened) = b₂?.map (·.start.isReopened)) :
     nextStart c₁.toConn b₁? = nextStart c₂.toConn b₂? := by
@@ -1152,13 +1157,18 @@ theorem nextStart_protoRel {Message : Type} {c₁ c₂ : Inc Message}
   unfold nextStart
   rw [show c₁.toConn.proto = c₁.proto from rfl, show c₂.toConn.proto = c₂.proto from rfl,
     hrel.getLast?_of_two h2, show c₁.toConn.start = c₁.start from rfl,
-    show c₂.toConn.start = c₂.start from rfl, hs]
-  cases hb1 : b₁? <;> cases hb2 : b₂?
-  · rfl
-  · simp [hb1, hb2] at hb
-  · simp [hb1, hb2] at hb
-  · simp only [hb1, hb2, Option.map_some, Option.some.injEq] at hb ⊢
-    rw [hb]
+    show c₂.toConn.start = c₂.start from rfl]
+  by_cases hre1 : c₁.start = .reopened
+  · have hre2 : c₂.start = .reopened := hs.mp hre1
+    simp only [hre1, hre2, ↓reduceIte]
+    cases hb1 : b₁? <;> cases hb2 : b₂?
+    · rfl
+    · simp [hb1, hb2] at hb
+    · simp [hb1, hb2] at hb
+    · simp only [hb1, hb2, Option.map_some, Option.some.injEq] at hb ⊢
+      rw [hb]
+  · have hre2 : c₂.start ≠ .reopened := fun h => hre1 (hs.mpr h)
+    simp only [hre1, hre2, ↓reduceIte]
 
 private theorem nextStart_eq_reopened_iff {Message : Type} (c : Conn Message)
     (b? : Option (Conn Message)) :
@@ -1253,7 +1263,8 @@ theorem recReads_proto_align_aux {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig} :
     ∀ (b₁? b₂? : Option (Inc Message)) (xs₁ xs₂ : List (Inc Message)) (rem₂ : List Event),
       (∀ b₁ b₂, b₁? = some b₁ → b₂? = some b₂ →
-        b₁.start = b₂.start ∧
+        (b₁.start = .reopened ↔ b₂.start = .reopened) ∧
+        b₁.start.isReopened = b₂.start.isReopened ∧
         ProtoRel b₁.proto b₂.proto ∧
         (∀ c₁ r₁, xs₁ = c₁ :: r₁ → c₁.start = .reopened →
           (∃ x₁ m₁, b₁.log.getLast? = some (.entry (.received x₁ m₁))) ∧
@@ -1264,13 +1275,17 @@ theorem recReads_proto_align_aux {Secret Message : Type}
       Linked (b₂?.map Inc.toConn) (xs₂.map Inc.toConn) →
       IncReopens cfgOf secret tolPpm xs₁ →
       IncReopens cfgOf secret tolPpm xs₂ →
-      (∀ c, xs₂.getLast? = some c → ended c.proto = true → nextStart c.toConn = .fresh) →
+      (∀ c, xs₂.getLast? = some c → ended c.proto = true →
+        nextStart c.toConn = .fresh ∨ nextStart c.toConn = .listen) →
       (∀ c ∈ xs₁, c.Ok cfgOf secret tolPpm cfg) →
       (∀ c ∈ xs₂, c.Ok cfgOf secret tolPpm cfg) →
       AllReopenClean xs₁ →
+      AllListenStartClean xs₁ →
       (xs₁.map pevs).flatten ++ rem₂ = (xs₂.map pevs).flatten →
       (∀ c₁ r₁, xs₁ = c₁ :: r₁ →
-        (∃ c₂ r₂, xs₂ = c₂ :: r₂ ∧ c₁.start = c₂.start ∧
+        (∃ c₂ r₂, xs₂ = c₂ :: r₂ ∧
+          (c₁.start = .reopened ↔ c₂.start = .reopened) ∧
+          c₁.start.isReopened = c₂.start.isReopened ∧
           ProtoRel (proj (entries c₁.carried)) (proj (entries c₂.carried)) ∧
           (ended (proj (entries c₁.carried)) = false)) ∨
         (xs₂ = [] ∧ r₁ = [] ∧ c₁.proto = [])) →
@@ -1286,10 +1301,10 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                   ¬ Superseded (rest₂.map Inc.toConn)))) := by
   intro b₁? b₂? xs₁
   induction xs₁ generalizing b₁? b₂? with
-  | nil => intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hc; cases hc
+  | nil => intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hc; cases hc
   | cons c₁ r₁ ih =>
-    intro xs₂ rem₂ hb hbi hL1 hL2 hRe1 hRe2 hLast2 hOk1 hOk2 hCl1 hflat hhead
-    rcases hhead c₁ r₁ rfl with ⟨c₂, r₂, rfl, hst, hcar, hcar_ne⟩ | ⟨rfl, rfl, hemp⟩
+    intro xs₂ rem₂ hb hbi hL1 hL2 hRe1 hRe2 hLast2 hOk1 hOk2 hCl1 hLs1 hflat hhead
+    rcases hhead c₁ r₁ rfl with ⟨c₂, r₂, rfl, hst, hst_reop, hcar, hcar_ne⟩ | ⟨rfl, rfl, hemp⟩
     · -- Both `xs₁ = c₁ :: r₁` and `xs₂ = c₂ :: r₂` are non-empty.
       obtain ⟨net₁, hnet₁, -, htr1⟩ := hOk1 c₁ List.mem_cons_self
       obtain ⟨net₂, hnet₂, -, htr2⟩ := hOk2 c₂ List.mem_cons_self
@@ -1393,8 +1408,10 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                 simp only [List.map_cons, Superseded] at hsup
                 have hd2_start : d₂.start = .reopened := hsup.1
                 have hfol : Follows (b₂?.map Inc.toConn) c₂.toConn d₂.toConn := hL2.1
-                have hnext2 : nextStart c₂.toConn (b₂?.map Inc.toConn) = .reopened :=
-                  hfol.2.1.symm.trans hd2_start
+                have hnext2 : nextStart c₂.toConn (b₂?.map Inc.toConn) = .reopened := by
+                  rcases hfol.2.1 with h | ⟨_, hf⟩
+                  · exact h.symm.trans hd2_start
+                  · rw [hd2_start] at hf; cases hf
                 have hlast_rx : ∃ x, c₂.proto.getLast? = some (.received x) ∧ x.d.action = .reopen := by
                   unfold nextStart at hnext2
                   cases hg : c₂.toConn.proto.getLast? with
@@ -1460,29 +1477,36 @@ theorem recReads_proto_align_aux {Secret Message : Type}
             · simp [hb1, hb2] at hbi
             · simp [hb1, hb2] at hbi
             · simp only [Option.map_some, Option.some.injEq, Conn.start]
-              rw [(hb _ _ hb1 hb2).1]
+              exact (hb _ _ hb1 hb2).2.1
           have hns : nextStart c₁.toConn (b₁?.map Inc.toConn) =
               nextStart c₂.toConn (b₂?.map Inc.toConn) :=
             nextStart_protoRel hst hrel12 hend1 hb_reop
           have hih_res := ih (some c₁) (some c₂) r₂ rem₂
             (fun x y hx hy => by
               cases hx; cases hy
-              refine ⟨hst, hrel12, fun d₁' r₁'' hdeq hreop => ?_⟩
+              refine ⟨hst, hst_reop, hrel12, fun d₁' r₁'' hdeq hreop => ?_⟩
               cases hdeq
               have hfol1 := hL1.1.2.2
               rw [show d₁.toConn.start = d₁.start from rfl, hreop] at hfol1
               obtain ⟨x₁, y₁, m₁, hx₁, _⟩ := hfol1
               have hend2 : ended c₂.proto = true := by rw [← ended_protoRel hrel12]; exact hend1
+              have hns1_reop : nextStart c₁.toConn (b₁?.map Inc.toConn) = .reopened := by
+                rcases hL1.1.2.1 with h | ⟨_, hf⟩
+                · exact h.symm.trans hreop
+                · rw [hreop] at hf; cases hf
               have hns2 : nextStart c₂.toConn (b₂?.map Inc.toConn) = .reopened :=
-                hns.symm.trans (hL1.1.2.1.symm.trans hreop)
+                hns.symm.trans hns1_reop
               have hr2_ne : r₂ ≠ [] := by
                 intro h0; subst h0
-                have := hLast2 c₂ (by simp) hend2
-                rw [(nextStart_eq_reopened_iff _ _).mp hns2] at this; cases this
+                rcases hLast2 c₂ (by simp) hend2 with h | h <;>
+                  (rw [(nextStart_eq_reopened_iff _ _).mp hns2] at h; cases h)
               cases r₂ with
               | nil => exact absurd rfl hr2_ne
               | cons d₂ r₂' =>
-                have hd2_reop : d₂.start = .reopened := hL2.1.2.1.trans hns2
+                have hd2_reop : d₂.start = .reopened := by
+                  rcases hL2.1.2.1 with h | ⟨hl, _⟩
+                  · exact h.trans hns2
+                  · rw [hns2] at hl; cases hl
                 have hfol2 := hL2.1.2.2
                 rw [show d₂.toConn.start = d₂.start from rfl, hd2_reop] at hfol2
                 obtain ⟨x₂, y₂, m₂, hx₂, _⟩ := hfol2
@@ -1517,27 +1541,121 @@ theorem recReads_proto_align_aux {Secret Message : Type}
             (fun c hc' => hOk1 c (List.mem_cons_of_mem _ hc'))
             (fun c hc' => hOk2 c (List.mem_cons_of_mem _ hc'))
             (fun c hc' => hCl1 c (List.mem_cons_of_mem _ hc'))
+            (fun c hc' => hLs1 c (List.mem_cons_of_mem _ hc'))
             hflat'
             (by
               intro d₁' r₁'' hdeq
               cases hdeq
-              have hd1_start : d₁.start = nextStart c₁.toConn (b₁?.map Inc.toConn) := hL1.1.2.1
+              have hlc_proj : ∀ (a : Agreed) (l : List (Ev Message)),
+                  proj (entries (listenCarried a l)) = proj (entries (startPrefix a l)) := by
+                intro a l
+                unfold listenCarried
+                dsimp only
+                rw [entries_append, proj_append]
+                have hfilt : ∀ (p : Ev Message → Bool) (xs : List (Ev Message)),
+                    (∀ x ∈ xs, p x = true → ∀ en, x = .entry en → en.event? = none) →
+                    proj (entries (xs.filter p)) = [] := by
+                  intro p xs hp
+                  induction xs with
+                  | nil => rfl
+                  | cons x xs ih =>
+                    have ih' := ih (fun y hy => hp y (List.mem_cons_of_mem _ hy))
+                    cases hpx : p x
+                    · simp only [List.filter_cons, hpx, Bool.false_eq_true, ↓reduceIte]; exact ih'
+                    · cases x with
+                      | entry en =>
+                        have he := hp _ List.mem_cons_self hpx en rfl
+                        simp only [List.filter_cons, hpx, ↓reduceIte, entries, proj, List.filterMap_cons, he]
+                        exact ih'
+                      | dropped _ _ _ =>
+                        simp only [List.filter_cons, hpx, ↓reduceIte, entries]
+                        exact ih'
+                      | reset _ _ _ =>
+                        simp only [List.filter_cons, hpx, ↓reduceIte, entries, proj, List.filterMap_cons, Entry.event?]
+                        exact ih'
+                rw [hfilt _ _ (fun x _ hx en hxe => by
+                  subst hxe
+                  cases en with
+                  | user _ uc => cases uc <;> simp [isListenerSetting] at hx <;> rfl
+                  | _ => simp at hx), List.append_nil]
+              have hns_listen_none : nextStart c₁.toConn (b₁?.map Inc.toConn) = .listen →
+                  nextStart c₁.toConn none = .listen := by
+                intro h
+                unfold nextStart at h ⊢
+                cases hg : c₁.toConn.proto.getLast? with
+                | none => rw [hg] at h; cases h
+                | some ev =>
+                  rw [hg] at h
+                  cases ev with
+                  | received x =>
+                    simp only at h ⊢
+                    split at h
+                    · rename_i htl; simp only [htl, ↓reduceIte]
+                      split at h
+                      · cases h
+                      · rename_i hnr; simp only [hnr, ↓reduceIte]; rfl
+                    · split at h <;> cases h
+                  | closed _ c0 =>
+                    cases c0 with
+                    | toListenTimeout =>
+                      simp only at h ⊢
+                      split at h
+                      · cases h
+                      · rename_i hnr; simp only [hnr, ↓reduceIte]; rfl
+                    | _ => simp at h
+                  | _ => simp at h
               cases r₂ with
               | nil =>
                 have hend2 : ended c₂.proto = true := by rw [← ended_protoRel hrel12]; exact hend1
-                have hns2 : nextStart c₂.toConn (b₂?.map Inc.toConn) = .fresh :=
-                  (nextStart_eq_fresh_iff _ _).mpr (hLast2 c₂ (by simp) hend2)
-                have hd1_fresh : d₁.start = .fresh := hd1_start.trans (hns.trans hns2)
-                have hd1_car : d₁.carried = [] := by
+                have hd1_car_proj : proj (entries d₁.carried) = [] := by
                   have hfol1 := hL1.1.2.2
-                  rw [show d₁.toConn.start = d₁.start from rfl, hd1_fresh] at hfol1
-                  exact hfol1
+                  rw [show d₁.toConn.start = d₁.start from rfl] at hfol1
+                  rcases hLast2 c₂ (by simp) hend2 with hfr | hli
+                  · have hns2 : nextStart c₂.toConn (b₂?.map Inc.toConn) = .fresh :=
+                      (nextStart_eq_fresh_iff _ _).mpr hfr
+                    have hns1 : nextStart c₁.toConn (b₁?.map Inc.toConn) = .fresh := hns.trans hns2
+                    have hd1_fresh : d₁.start = .fresh := by
+                      rcases hL1.1.2.1 with h | ⟨hl, _⟩
+                      · exact h.trans hns1
+                      · rw [hns1] at hl; cases hl
+                    rw [hd1_fresh] at hfol1; rw [hfol1]; rfl
+                  · have hns1_li : nextStart c₁.toConn (b₁?.map Inc.toConn) = .listen := by
+                      have hns2 : nextStart c₂.toConn (b₂?.map Inc.toConn) = .listen := by
+                        unfold nextStart at hli ⊢
+                        cases hg : c₂.toConn.proto.getLast? with
+                        | none => rw [hg] at hli; cases hli
+                        | some ev =>
+                          rw [hg] at hli
+                          cases ev with
+                          | received x =>
+                            simp only at hli ⊢
+                            split at hli
+                            · rename_i htl; simp only [htl, ↓reduceIte]
+                              split at hli
+                              · cases hli
+                              · rename_i hnr; simp only [hnr, ↓reduceIte]; rfl
+                            · split at hli <;> cases hli
+                          | closed _ c0 =>
+                            cases c0 with
+                            | toListenTimeout =>
+                              simp only at hli ⊢
+                              split at hli
+                              · cases hli
+                              · rename_i hnr; simp only [hnr, ↓reduceIte]; rfl
+                            | _ => simp at hli
+                          | _ => simp at hli
+                      exact hns.trans hns2
+                    rcases hL1.1.2.1 with h | ⟨_, hd1_fr⟩
+                    · have hd1_li : d₁.start = .listen := h.trans hns1_li
+                      rw [hd1_li] at hfol1; rw [hfol1, hlc_proj]
+                      exact hLs1 c₁ List.mem_cons_self (hns_listen_none hns1_li)
+                    · rw [hd1_fr] at hfol1; rw [hfol1]; rfl
                 have hd1_pevs : pevs d₁ = [] := by
                   simp only [List.map_cons, List.flatten_cons, List.map_nil, List.flatten_nil,
                     List.append_assoc, List.append_eq_nil_iff] at hflat'
                   exact hflat'.1
                 have hd1_proto : d₁.proto = [] := by
-                  rw [proto_eq_carried_append_pevs d₁, hd1_car, hd1_pevs]; rfl
+                  rw [proto_eq_carried_append_pevs d₁, hd1_car_proj, hd1_pevs]; rfl
                 have hr1'_nil : r₁' = [] := by
                   cases r₁' with
                   | nil => rfl
@@ -1548,303 +1666,162 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                 exact Or.inr ⟨rfl, hr1'_nil, hd1_proto⟩
               | cons d₂ r₂' =>
                 left
-                have hd2_start : d₂.start = nextStart c₂.toConn (b₂?.map Inc.toConn) := hL2.1.2.1
-                have hdst : d₁.start = d₂.start := hd1_start.trans (hns.trans hd2_start.symm)
-                refine ⟨d₂, r₂', rfl, hdst, ?_⟩
                 have hfol1 := hL1.1.2.2
                 have hfol2 := hL2.1.2.2
                 rw [show d₁.toConn.start = d₁.start from rfl] at hfol1
-                rw [show d₂.toConn.start = d₂.start from rfl, ← hdst] at hfol2
-                cases hds : d₁.start with
-                | fresh =>
-                  rw [hds] at hfol1 hfol2
-                  rw [hfol1, hfol2]
-                  exact ⟨ProtoRel.refl [], rfl⟩
-                | listen =>
-                  rw [hds] at hfol1 hfol2
-                  rw [hfol1, hfol2]
-                  have hlc_proj : ∀ (a : Agreed) (l : List (Ev Message)),
-                      proj (entries (listenCarried a l)) = proj (entries (startPrefix a l)) := by
-                    intro a l
-                    unfold listenCarried
-                    dsimp only
-                    rw [entries_append, proj_append]
-                    have hfilt : ∀ (p : Ev Message → Bool) (xs : List (Ev Message)),
-                        (∀ x ∈ xs, p x = true → ∀ en, x = .entry en → en.event? = none) →
-                        proj (entries (xs.filter p)) = [] := by
-                      intro p xs hp
-                      induction xs with
-                      | nil => rfl
-                      | cons x xs ih =>
-                        have ih' := ih (fun y hy => hp y (List.mem_cons_of_mem _ hy))
-                        cases hpx : p x
-                        · simp only [List.filter_cons, hpx, Bool.false_eq_true, ↓reduceIte]; exact ih'
-                        · cases x with
-                          | entry en =>
-                            have he := hp _ List.mem_cons_self hpx en rfl
-                            simp only [List.filter_cons, hpx, ↓reduceIte, entries, proj, List.filterMap_cons, he]
-                            exact ih'
-                          | dropped _ _ _ =>
-                            simp only [List.filter_cons, hpx, ↓reduceIte, entries]
-                            exact ih'
-                          | reset _ _ _ =>
-                            simp only [List.filter_cons, hpx, ↓reduceIte, entries, proj, List.filterMap_cons, Entry.event?]
-                            exact ih'
-                    rw [hfilt _ _ (fun x _ hx en hxe => by
-                      subst hxe
-                      cases en with
-                      | user _ uc => cases uc <;> simp [isListenerSetting] at hx <;> rfl
-                      | _ => simp at hx), List.append_nil]
-                  rw [hlc_proj, hlc_proj]
-                  have heq_car : proj (entries (startPrefix c₁.agreed c₁.log)) =
-                      proj (entries (startPrefix c₂.agreed c₂.log)) :=
-                    startPrefix_proj_protoRel hrel12
-                  rw [heq_car]
-                  refine ⟨ProtoRel.refl _, ?_⟩
-                  have hns_l : nextStart c₂.toConn (b₂?.map Inc.toConn) = .listen :=
-                    hd2_start.symm.trans (hdst.symm.trans hds)
-                  have hps_some : (peerSyn c₂.proto).isSome = true := by
-                    unfold nextStart at hns_l
-                    cases hg : c₂.toConn.proto.getLast? with
-                    | none => rw [hg] at hns_l; cases hns_l
-                    | some ev =>
-                      rw [hg] at hns_l
-                      cases ev with
-                      | received x =>
-                        simp only at hns_l
-                        have htl : x.d.action = .toListen := by
-                          by_contra hne
-                          simp only [hne, ↓reduceIte] at hns_l
-                          split at hns_l <;> cases hns_l
-                        have hc2_split : c₂.proto = c₂.proto.dropLast ++ [.received x] := by
-                          have hne : c₂.proto ≠ [] := by intro h0; rw [h0] at hg; cases hg
-                          obtain ⟨init, last, h⟩ := (List.eq_nil_or_concat c₂.proto).resolve_left hne
-                          rw [List.concat_eq_append] at h
-                          have : c₂.proto.getLast? = some last := by rw [h]; simp
-                          rw [hg] at this; cases this
-                          simp [h]
-                        have hmem : (c₂.proto.dropLast, Event.received x) ∈ withPrefix c₂.proto := by
-                          have h1 : (c₂.proto.dropLast, Event.received x) ∈
-                              withPrefix (c₂.proto.dropLast ++ [.received x]) := by
-                            rw [withPrefix_snoc]; simp
-                          rwa [← hc2_split] at h1
-                        have hev := hv2.2.2.2.2.2.2.2.2.2.2 (c₂.proto.dropLast, .received x) hmem
-                        have hact := hev.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-                        have hps_pre : (peerSyn c₂.proto.dropLast).isSome = true := by
-                          cases hph : phase c₂.agreed c₂.proto.dropLast with
-                          | synReceived =>
-                            unfold phase at hph
-                            cases hp' : (peerSyn c₂.proto.dropLast).isSome with
-                            | true => rfl
-                            | false =>
-                              simp [hp', established] at hph
-                              split at hph <;> cases hph
-                          | synchronized =>
-                            unfold phase at hph
-                            cases hp' : (peerSyn c₂.proto.dropLast).isSome with
-                            | true => rfl
-                            | false =>
-                              simp [hp', established] at hph
-                              split at hph <;> cases hph
-                          | start =>
-                            split at hact
-                            · rw [htl] at hact; cases hact
-                            · unfold ActionOk at hact
-                              simp only [hph, bne_self_eq_false, Bool.false_and,
-                                Bool.false_eq_true, ↓reduceIte] at hact
-                              split at hact
-                              · split at hact <;> (rw [htl] at hact; cases hact)
-                              · split at hact
-                                · rw [htl] at hact; cases hact
-                                · split at hact <;> (rw [htl] at hact; cases hact)
-                          | synSent =>
-                            split at hact
-                            · rw [htl] at hact; cases hact
-                            · unfold ActionOk at hact
-                              simp only [hph] at hact
-                              split at hact
-                              · rw [htl] at hact; cases hact
-                              · split at hact
-                                · split at hact <;> (rw [htl] at hact; cases hact)
-                                · split at hact
-                                  · split at hact <;> (rw [htl] at hact; cases hact)
-                                  · split at hact <;> (rw [htl] at hact; cases hact)
-                        rw [hc2_split]
-                        exact peerSyn_isSome_mono _ _ hps_pre
-                      | closed t0 c0 =>
-                        have hc0 : c0 = .toListenTimeout := by
-                          cases c0 <;> simp at hns_l; rfl
-                        subst hc0
-                        have hc2_split : c₂.proto = c₂.proto.dropLast ++ [.closed t0 .toListenTimeout] := by
-                          have hne : c₂.proto ≠ [] := by intro h0; rw [h0] at hg; cases hg
-                          obtain ⟨init, last, h⟩ := (List.eq_nil_or_concat c₂.proto).resolve_left hne
-                          rw [List.concat_eq_append] at h
-                          have : c₂.proto.getLast? = some last := by rw [h]; simp
-                          rw [hg] at this; cases this
-                          simp [h]
-                        have hmem : (c₂.proto.dropLast, Event.closed t0 .toListenTimeout) ∈ withPrefix c₂.proto := by
-                          have h1 : (c₂.proto.dropLast, Event.closed t0 .toListenTimeout) ∈
-                              withPrefix (c₂.proto.dropLast ++ [.closed t0 .toListenTimeout]) := by
-                            rw [withPrefix_snoc]; simp
-                          rwa [← hc2_split] at h1
-                        have hev := hv2.2.2.2.2.2.2.2.2.2.2 (c₂.proto.dropLast, .closed t0 .toListenTimeout) hmem
-                        have hph : phase c₂.agreed c₂.proto.dropLast = .synReceived := hev.2.2.2.2.2.2.1
-                        have hps_pre : (peerSyn c₂.proto.dropLast).isSome = true := by
-                          unfold phase at hph
-                          cases hp' : (peerSyn c₂.proto.dropLast).isSome with
-                          | true => rfl
-                          | false =>
-                            simp [hp', established] at hph
-                            split at hph <;> cases hph
-                        rw [hc2_split]
-                        exact peerSyn_isSome_mono _ _ hps_pre
-                      | _ => simp at hns_l
-                  set sp := proj (entries (startPrefix c₂.agreed c₂.log))
-                  have hsp_pre : ∃ tail_s, c₂.proto = sp ++ tail_s := by
-                    refine ⟨proj (entries (c₂.log.drop (((List.range (c₂.log.length + 1)).filter fun n =>
-                        phase c₂.agreed (proj (entries (c₂.log.take n))) == .start).getLast?.getD 0))), ?_⟩
-                    dsimp only [sp]
-                    unfold Conn.proto startPrefix
-                    conv_lhs => rw [← List.take_append_drop
-                      (((List.range (c₂.log.length + 1)).filter fun n =>
-                        phase c₂.agreed (proj (entries (c₂.log.take n))) == .start).getLast?.getD 0)
-                      c₂.log, entries_append, proj_append]
-                  obtain ⟨tail_s, htail_s⟩ := hsp_pre
-                  have htail_ne : tail_s ≠ [] := by
-                    intro h0; subst h0; rw [List.append_nil] at htail_s
-                    have hsp_st : isStartPhase sp = true := by
-                      have : (phase c₂.agreed sp == .start) = true := by
-                        dsimp only [sp]
-                        unfold startPrefix
-                        set filt := (List.range (c₂.log.length + 1)).filter fun n =>
-                          phase c₂.agreed (proj (entries (c₂.log.take n))) == .start
-                        have h0mem : 0 ∈ filt := by
-                          rw [List.mem_filter]
-                          exact ⟨List.mem_range.mpr (Nat.succ_pos _), by
-                            rw [phase_eq_start_iff]
-                            simp [isStartPhase, peerSyn, rxs, ourSyns, txs, entries, proj]⟩
-                        rcases hl : filt.getLast? with _ | m
-                        · exact absurd (List.getLast?_eq_none_iff.mp hl) (List.ne_nil_of_mem h0mem)
-                        · exact (List.mem_filter.mp (List.mem_of_getLast? hl)).2
-                      rwa [phase_eq_start_iff] at this
-                    rw [htail_s] at hps_some
-                    unfold isStartPhase at hsp_st
-                    simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at hsp_st
-                    rw [hsp_st.1] at hps_some; simp at hps_some
-                  rw [htail_s] at hv2
-                  exact ended_prefix_false hv2 htail_ne
-                | reopened =>
-                  rw [hds] at hfol1 hfol2
-                  obtain ⟨x₁, y₁, m₁, hx₁, hcar1⟩ := hfol1
-                  obtain ⟨x₂, y₂, m₂, hx₂, hcar2⟩ := hfol2
-                  obtain ⟨net_b1, hnet_b1, -, -⟩ := hOk1 c₁ List.mem_cons_self
-                  obtain ⟨net_b2, hnet_b2, -, -⟩ := hOk2 c₂ List.mem_cons_self
-                  have hrop1 := hRe1.1 hds net_b1 hnet_b1
-                  have hrop2 := hRe2.1 (hdst.symm.trans hds) net_b2 hnet_b2
-                  obtain ⟨x₁', y₁', tail₁', hx₁', hx1_reop, hop1, ht1, hbs1, har1⟩ := hrop1.2.2.1
-                  obtain ⟨x₂', y₂', tail₂', hx₂', hx2_reop, hop2, ht2, hbs2, har2⟩ := hrop2.2.2.1
-                  have hy1_eq : y₁ = y₁' := by
-                    have hp1 : d₁.proto = .received y₁ :: pevs d₁ := by
-                      rw [proto_eq_carried_append_pevs d₁, hcar1]; rfl
-                    rw [hp1] at hop1; cases hop1; rfl
-                  have hy2_eq : y₂ = y₂' := by
-                    have hp2 : d₂.proto = .received y₂ :: pevs d₂ := by
-                      rw [proto_eq_carried_append_pevs d₂, hcar2]; rfl
-                    rw [hp2] at hop2; cases hop2; rfl
-                  have hx_eq : x₁' = x₂' := by
-                    have h2 : c₁.proto = c₂.proto ∨ 2 ≤ c₁.proto.length := by
-                      rcases hrel12 with heq | ⟨u₁, u₂, tl, hu1, -, -, -, -, hua1, -, -, -, -⟩
-                      · exact Or.inl heq
-                      · right
-                        cases tl with
-                        | nil => rw [hu1] at hend1; simp [ended, withPrefix, withPrefixAux, hua1] at hend1
-                        | cons _ _ => rw [hu1]; simp
-                    have hgl := hrel12.getLast?_of_two h2
-                    rw [hx₁', hx₂'] at hgl
-                    cases hgl; rfl
-                  subst hy1_eq; subst hy2_eq; subst hx_eq
-                  have hact1_and_syn : y₁.d.action = .process ∧ y₁.seg.isSyn = true := by
-                    have hev := hrop1.2.1.2.2.2.2.2.2.2.2.2.2 ([], .received y₁)
-                      (by rw [hop1]; simp [withPrefix, withPrefixAux])
-                    have ha := hev.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-                    have hno_disc_and_init :
-                        (discardsSyn y₁.arrival || (y₁.seg.header.flags.syn && net_b1.localGroup)) = false ∧
-                        y₁.seg.isInitialSyn = true ∧ y₁.seg.header.flags.rst = false := by
-                      have hne : c₁.proto ≠ [] := by intro h0; rw [h0] at hx₁'; cases hx₁'
-                      obtain ⟨init, last, hsp⟩ := (List.eq_nil_or_concat c₁.proto).resolve_left hne
-                      rw [List.concat_eq_append] at hsp
-                      have : c₁.proto.getLast? = some last := by rw [hsp]; simp
-                      rw [hx₁'] at this; cases this
-                      have hev_x := hrop1.1.2.2.2.2.2.2.2.2.2.2 (init, .received x₁')
-                        (by rw [hsp, withPrefix_snoc]; simp)
-                      have hax := hev_x.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-                      cases hd : (discardsSyn x₁'.arrival || (x₁'.seg.header.flags.syn && net_b1.localGroup)) with
-                      | false =>
-                        simp only [hd, Bool.false_eq_true, ↓reduceIte] at hax
-                        have ⟨hinit_x, hrst_x⟩ := actionOk_reopen_isInitialSyn _ _ _ _ hax hx1_reop
-                        have hseg : y₁.seg = x₁'.seg := by unfold Rx.seg; rw [har1]
-                        exact ⟨by rw [har1, hseg]; exact hd, by rw [hseg]; exact hinit_x,
-                          by rw [hseg]; exact hrst_x⟩
-                      | true =>
-                        simp only [hd, ↓reduceIte] at hax
-                        rw [hx1_reop] at hax; cases hax
-                    have hinit := hno_disc_and_init.2.1
-                    unfold Segment.isInitialSyn at hinit
-                    simp only [Bool.and_eq_true, Bool.not_eq_true'] at hinit
-                    have hsyn_y : y₁.seg.header.flags.syn = true := hinit.1
-                    have hack_y : y₁.seg.header.flags.ack = false := hinit.2
-                    have hrst_y : y₁.seg.header.flags.rst = false := hno_disc_and_init.2.2
-                    rw [hno_disc_and_init.1] at ha
-                    simp only [Bool.false_eq_true, ↓reduceIte, ActionOk, phase,
-                      established, peerSyn, rxs, ourSyns, txs, ourFinSeq, Option.isSome_none,
-                      Bool.false_and, Bool.or_self, List.isEmpty_nil, bne_self_eq_false,
-                      hack_y, hrst_y, hsyn_y] at ha
-                    exact ⟨ha, hinit.1⟩
-                  have hact1 : y₁.d.action = .process := hact1_and_syn.1
-                  have hsyn1 : y₁.seg.isSyn = true := hact1_and_syn.2
-                  have hact2 : y₂.d.action = .process := by
-                    have hev := hrop2.2.1.2.2.2.2.2.2.2.2.2.2 ([], .received y₂)
-                      (by rw [hop2]; simp [withPrefix, withPrefixAux])
-                    have ha := hev.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-                    have hno_disc_and_init :
-                        (discardsSyn y₂.arrival || (y₂.seg.header.flags.syn && net_b2.localGroup)) = false ∧
-                        y₂.seg.isInitialSyn = true ∧ y₂.seg.header.flags.rst = false := by
-                      have hne : c₂.proto ≠ [] := by intro h0; rw [h0] at hx₂'; cases hx₂'
-                      obtain ⟨init, last, hsp⟩ := (List.eq_nil_or_concat c₂.proto).resolve_left hne
-                      rw [List.concat_eq_append] at hsp
-                      have : c₂.proto.getLast? = some last := by rw [hsp]; simp
-                      rw [hx₂'] at this; cases this
-                      have hev_x := hrop2.1.2.2.2.2.2.2.2.2.2.2 (init, .received x₁')
-                        (by rw [hsp, withPrefix_snoc]; simp)
-                      have hax := hev_x.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-                      cases hd : (discardsSyn x₁'.arrival || (x₁'.seg.header.flags.syn && net_b2.localGroup)) with
-                      | false =>
-                        simp only [hd, Bool.false_eq_true, ↓reduceIte] at hax
-                        have ⟨hinit_x, hrst_x⟩ := actionOk_reopen_isInitialSyn _ _ _ _ hax hx2_reop
-                        have hseg : y₂.seg = x₁'.seg := by unfold Rx.seg; rw [har2]
-                        exact ⟨by rw [har2, hseg]; exact hd, by rw [hseg]; exact hinit_x,
-                          by rw [hseg]; exact hrst_x⟩
-                      | true =>
-                        simp only [hd, ↓reduceIte] at hax
-                        rw [hx2_reop] at hax; cases hax
-                    have hinit := hno_disc_and_init.2.1
-                    unfold Segment.isInitialSyn at hinit
-                    simp only [Bool.and_eq_true, Bool.not_eq_true'] at hinit
-                    have hsyn_y : y₂.seg.header.flags.syn = true := hinit.1
-                    have hack_y : y₂.seg.header.flags.ack = false := hinit.2
-                    have hrst_y : y₂.seg.header.flags.rst = false := hno_disc_and_init.2.2
-                    rw [hno_disc_and_init.1] at ha
-                    simp only [Bool.false_eq_true, ↓reduceIte, ActionOk, phase,
-                      established, peerSyn, rxs, ourSyns, txs, ourFinSeq, Option.isSome_none,
-                      Bool.false_and, Bool.or_self, List.isEmpty_nil, bne_self_eq_false,
-                      hack_y, hrst_y, hsyn_y] at ha
-                    exact ha
-                  obtain ⟨hq1, hf1⟩ := hCl1 d₁ (List.mem_cons_of_mem _ List.mem_cons_self) y₁ m₁ hcar1
-                  rw [hcar1, hcar2]
-                  refine ⟨Or.inr ⟨y₁, y₂, [], rfl, rfl, ht1.trans ht2.symm, hbs1.trans hbs2.symm,
-                    har1.trans har2.symm, hact1, hact2, hq1, hf1, hsyn1⟩, ?_⟩
-                  simp [entries, proj, Entry.event?, ended, withPrefix, withPrefixAux, hact1]
-                | resumed r =>
+                rw [show d₂.toConn.start = d₂.start from rfl] at hfol2
+                by_cases hli : nextStart c₁.toConn (b₁?.map Inc.toConn) = .listen
+                · have hli2 : nextStart c₂.toConn (b₂?.map Inc.toConn) = .listen := hns.symm.trans hli
+                  have hd1_fl : d₁.start = .listen ∨ d₁.start = .fresh := by
+                    rcases hL1.1.2.1 with h | ⟨_, hf⟩
+                    · exact Or.inl (h.trans hli)
+                    · exact Or.inr hf
+                  have hd2_fl : d₂.start = .listen ∨ d₂.start = .fresh := by
+                    rcases hL2.1.2.1 with h | ⟨_, hf⟩
+                    · exact Or.inl (h.trans hli2)
+                    · exact Or.inr hf
+                  have hsp1 : proj (entries (startPrefix c₁.agreed c₁.log)) = [] :=
+                    hLs1 c₁ List.mem_cons_self (hns_listen_none hli)
+                  have hsp2 : proj (entries (startPrefix c₂.agreed c₂.log)) = [] := by
+                    rw [← startPrefix_proj_protoRel hrel12]; exact hsp1
+                  have hc1_nil : proj (entries d₁.carried) = [] := by
+                    rcases hd1_fl with h | h <;> rw [h] at hfol1 <;> rw [hfol1]
+                    · rw [hlc_proj]; exact hsp1
+                    · rfl
+                  have hc2_nil : proj (entries d₂.carried) = [] := by
+                    rcases hd2_fl with h | h <;> rw [h] at hfol2 <;> rw [hfol2]
+                    · rw [hlc_proj]; exact hsp2
+                    · rfl
+                  refine ⟨d₂, r₂', rfl, ?_, ?_, ?_, ?_⟩
+                  · rcases hd1_fl with h1 | h1 <;> rcases hd2_fl with h2 | h2 <;> simp [h1, h2]
+                  · rcases hd1_fl with h1 | h1 <;> rcases hd2_fl with h2 | h2 <;> simp [h1, h2, Start.isReopened]
+                  · rw [hc1_nil, hc2_nil]; exact ProtoRel.refl []
+                  · rw [hc1_nil]; rfl
+                · have hd1_start : d₁.start = nextStart c₁.toConn (b₁?.map Inc.toConn) :=
+                    hL1.1.2.1.resolve_right (fun ⟨hl, _⟩ => hli hl)
+                  have hd2_start : d₂.start = nextStart c₂.toConn (b₂?.map Inc.toConn) :=
+                    hL2.1.2.1.resolve_right (fun ⟨hl, _⟩ => hli (hns.trans hl))
+                  have hdst : d₁.start = d₂.start := hd1_start.trans (hns.trans hd2_start.symm)
+                  refine ⟨d₂, r₂', rfl, by rw [hdst], by rw [hdst], ?_⟩
+                  rw [← hdst] at hfol2
+                  cases hds : d₁.start with
+                  | fresh =>
+                    rw [hds] at hfol1 hfol2
+                    rw [hfol1, hfol2]
+                    exact ⟨ProtoRel.refl [], rfl⟩
+                  | listen => exact absurd (hd1_start.symm.trans hds) hli
+                  | reopened =>
+                    rw [hds] at hfol1 hfol2
+                    obtain ⟨x₁, y₁, m₁, hx₁, hcar1⟩ := hfol1
+                    obtain ⟨x₂, y₂, m₂, hx₂, hcar2⟩ := hfol2
+                    obtain ⟨net_b1, hnet_b1, -, -⟩ := hOk1 c₁ List.mem_cons_self
+                    obtain ⟨net_b2, hnet_b2, -, -⟩ := hOk2 c₂ List.mem_cons_self
+                    have hrop1 := hRe1.1 hds net_b1 hnet_b1
+                    have hrop2 := hRe2.1 (hdst.symm.trans hds) net_b2 hnet_b2
+                    obtain ⟨x₁', y₁', tail₁', hx₁', hx1_reop, hop1, ht1, hbs1, har1⟩ := hrop1.2.2.1
+                    obtain ⟨x₂', y₂', tail₂', hx₂', hx2_reop, hop2, ht2, hbs2, har2⟩ := hrop2.2.2.1
+                    have hy1_eq : y₁ = y₁' := by
+                      have hp1 : d₁.proto = .received y₁ :: pevs d₁ := by
+                        rw [proto_eq_carried_append_pevs d₁, hcar1]; rfl
+                      rw [hp1] at hop1; cases hop1; rfl
+                    have hy2_eq : y₂ = y₂' := by
+                      have hp2 : d₂.proto = .received y₂ :: pevs d₂ := by
+                        rw [proto_eq_carried_append_pevs d₂, hcar2]; rfl
+                      rw [hp2] at hop2; cases hop2; rfl
+                    have hx_eq : x₁' = x₂' := by
+                      have h2 : c₁.proto = c₂.proto ∨ 2 ≤ c₁.proto.length := by
+                        rcases hrel12 with heq | ⟨u₁, u₂, tl, hu1, -, -, -, -, hua1, -, -, -, -⟩
+                        · exact Or.inl heq
+                        · right
+                          cases tl with
+                          | nil => rw [hu1] at hend1; simp [ended, withPrefix, withPrefixAux, hua1] at hend1
+                          | cons _ _ => rw [hu1]; simp
+                      have hgl := hrel12.getLast?_of_two h2
+                      rw [hx₁', hx₂'] at hgl
+                      cases hgl; rfl
+                    subst hy1_eq; subst hy2_eq; subst hx_eq
+                    have hact1_and_syn : y₁.d.action = .process ∧ y₁.seg.isSyn = true := by
+                      have hev := hrop1.2.1.2.2.2.2.2.2.2.2.2.2 ([], .received y₁)
+                        (by rw [hop1]; simp [withPrefix, withPrefixAux])
+                      have ha := hev.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+                      have hno_disc_and_init :
+                          (discardsSyn y₁.arrival || (y₁.seg.header.flags.syn && net_b1.localGroup)) = false ∧
+                          y₁.seg.isInitialSyn = true ∧ y₁.seg.header.flags.rst = false := by
+                        have hne : c₁.proto ≠ [] := by intro h0; rw [h0] at hx₁'; cases hx₁'
+                        obtain ⟨init, last, hsp⟩ := (List.eq_nil_or_concat c₁.proto).resolve_left hne
+                        rw [List.concat_eq_append] at hsp
+                        have : c₁.proto.getLast? = some last := by rw [hsp]; simp
+                        rw [hx₁'] at this; cases this
+                        have hev_x := hrop1.1.2.2.2.2.2.2.2.2.2.2 (init, .received x₁')
+                          (by rw [hsp, withPrefix_snoc]; simp)
+                        have hax := hev_x.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+                        cases hd : (discardsSyn x₁'.arrival || (x₁'.seg.header.flags.syn && net_b1.localGroup)) with
+                        | false =>
+                          simp only [hd, Bool.false_eq_true, ↓reduceIte] at hax
+                          have ⟨hinit_x, hrst_x⟩ := actionOk_reopen_isInitialSyn _ _ _ _ hax hx1_reop
+                          have hseg : y₁.seg = x₁'.seg := by unfold Rx.seg; rw [har1]
+                          exact ⟨by rw [har1, hseg]; exact hd, by rw [hseg]; exact hinit_x,
+                            by rw [hseg]; exact hrst_x⟩
+                        | true =>
+                          simp only [hd, ↓reduceIte] at hax
+                          rw [hx1_reop] at hax; cases hax
+                      have hinit := hno_disc_and_init.2.1
+                      unfold Segment.isInitialSyn at hinit
+                      simp only [Bool.and_eq_true, Bool.not_eq_true'] at hinit
+                      have hsyn_y : y₁.seg.header.flags.syn = true := hinit.1
+                      have hack_y : y₁.seg.header.flags.ack = false := hinit.2
+                      have hrst_y : y₁.seg.header.flags.rst = false := hno_disc_and_init.2.2
+                      rw [hno_disc_and_init.1] at ha
+                      simp only [Bool.false_eq_true, ↓reduceIte, ActionOk, phase,
+                        established, peerSyn, rxs, ourSyns, txs, ourFinSeq, Option.isSome_none,
+                        Bool.false_and, Bool.or_self, List.isEmpty_nil, bne_self_eq_false,
+                        hack_y, hrst_y, hsyn_y] at ha
+                      exact ⟨ha, hinit.1⟩
+                    have hact1 : y₁.d.action = .process := hact1_and_syn.1
+                    have hsyn1 : y₁.seg.isSyn = true := hact1_and_syn.2
+                    have hact2 : y₂.d.action = .process := by
+                      have hev := hrop2.2.1.2.2.2.2.2.2.2.2.2.2 ([], .received y₂)
+                        (by rw [hop2]; simp [withPrefix, withPrefixAux])
+                      have ha := hev.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+                      have hno_disc_and_init :
+                          (discardsSyn y₂.arrival || (y₂.seg.header.flags.syn && net_b2.localGroup)) = false ∧
+                          y₂.seg.isInitialSyn = true ∧ y₂.seg.header.flags.rst = false := by
+                        have hne : c₂.proto ≠ [] := by intro h0; rw [h0] at hx₂'; cases hx₂'
+                        obtain ⟨init, last, hsp⟩ := (List.eq_nil_or_concat c₂.proto).resolve_left hne
+                        rw [List.concat_eq_append] at hsp
+                        have : c₂.proto.getLast? = some last := by rw [hsp]; simp
+                        rw [hx₂'] at this; cases this
+                        have hev_x := hrop2.1.2.2.2.2.2.2.2.2.2.2 (init, .received x₁')
+                          (by rw [hsp, withPrefix_snoc]; simp)
+                        have hax := hev_x.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+                        cases hd : (discardsSyn x₁'.arrival || (x₁'.seg.header.flags.syn && net_b2.localGroup)) with
+                        | false =>
+                          simp only [hd, Bool.false_eq_true, ↓reduceIte] at hax
+                          have ⟨hinit_x, hrst_x⟩ := actionOk_reopen_isInitialSyn _ _ _ _ hax hx2_reop
+                          have hseg : y₂.seg = x₁'.seg := by unfold Rx.seg; rw [har2]
+                          exact ⟨by rw [har2, hseg]; exact hd, by rw [hseg]; exact hinit_x,
+                            by rw [hseg]; exact hrst_x⟩
+                        | true =>
+                          simp only [hd, ↓reduceIte] at hax
+                          rw [hx2_reop] at hax; cases hax
+                      have hinit := hno_disc_and_init.2.1
+                      unfold Segment.isInitialSyn at hinit
+                      simp only [Bool.and_eq_true, Bool.not_eq_true'] at hinit
+                      have hsyn_y : y₂.seg.header.flags.syn = true := hinit.1
+                      have hack_y : y₂.seg.header.flags.ack = false := hinit.2
+                      have hrst_y : y₂.seg.header.flags.rst = false := hno_disc_and_init.2.2
+                      rw [hno_disc_and_init.1] at ha
+                      simp only [Bool.false_eq_true, ↓reduceIte, ActionOk, phase,
+                        established, peerSyn, rxs, ourSyns, txs, ourFinSeq, Option.isSome_none,
+                        Bool.false_and, Bool.or_self, List.isEmpty_nil, bne_self_eq_false,
+                        hack_y, hrst_y, hsyn_y] at ha
+                      exact ha
+                    obtain ⟨hq1, hf1⟩ := hCl1 d₁ (List.mem_cons_of_mem _ List.mem_cons_self) y₁ m₁ hcar1
+                    rw [hcar1, hcar2]
+                    refine ⟨Or.inr ⟨y₁, y₂, [], rfl, rfl, ht1.trans ht2.symm, hbs1.trans hbs2.symm,
+                      har1.trans har2.symm, hact1, hact2, hq1, hf1, hsyn1⟩, ?_⟩
+                    simp [entries, proj, Entry.event?, ended, withPrefix, withPrefixAux, hact1]
+                  | resumed r =>
                   rw [hds] at hfol1 hfol2
                   obtain ⟨b₁_c, hb1_eq, hcar1, -, -⟩ := hfol1
                   obtain ⟨b₂_c, hb2_eq, hcar2, -, -⟩ := hfol2
@@ -1883,7 +1860,7 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                               · simp only [hr, ↓reduceIte] at hns_r; cases hns_r
                             | _ => simp at hns_r
                           | _ => simp at hns_r
-                      obtain ⟨-, hb_rel, hb_last⟩ := hb b₁ b₂ rfl rfl
+                      obtain ⟨-, -, hb_rel, hb_last⟩ := hb b₁ b₂ rfl rfl
                       obtain ⟨hb1_l, hb2_l, hb1_nd⟩ := hb_last c₁ (d₁ :: r₁') rfl hc1_reop
                       have hdrop_proj : ∀ (b : Inc Message),
                           (∃ x m, b.log.getLast? = some (.entry (.received x m))) →
@@ -1920,7 +1897,8 @@ theorem recReads_proto_align {Secret Message : Type}
     {tl₁ tl₂ : List (Tagged Message)} {xs₁ xs₂ : List (Inc Message)}
     (h1 : RecReads cfgOf secret tolPpm cfg tl₁ xs₁)
     (h2 : RecReads cfgOf secret tolPpm cfg (tl₁ ++ tl₂) xs₂)
-    (hCl1 : AllReopenClean xs₁) :
+    (hCl1 : AllReopenClean xs₁)
+    (hLs1 : AllListenStartClean xs₁) :
     ∀ c₁ ∈ xs₁,
       c₁.proto = [] ∨
       ∃ c₂ rest₂, c₂ :: rest₂ <:+ xs₂ ∧
@@ -1941,12 +1919,13 @@ theorem recReads_proto_align {Secret Message : Type}
     (proj (entries (tl₂.map Tagged.ev)))
     (fun _ _ h => by cases h)
     Iff.rfl
-    hL1 hL2 hRe1 hRe2 hLast2 hOk1 hOk2 hCl1 hflat
+    hL1 hL2 hRe1 hRe2 hLast2 hOk1 hOk2 hCl1 hLs1 hflat
     (by
       intro a b hab
       cases hab
       left
-      refine ⟨c20, r20, rfl, hst1.trans hst2.symm, ?_, ?_⟩
+      have hst : c10.start = c20.start := hst1.trans hst2.symm
+      refine ⟨c20, r20, rfl, by rw [hst], by rw [hst], ?_, ?_⟩
       · rw [hcar1, hcar2]; exact ProtoRel.refl []
       · rw [hcar1]; rfl)
 
@@ -2384,6 +2363,7 @@ theorem ackDeadlinesOkCalls_of_recoverable {Secret Message : Type}
     (hrec : (HostCalls.form Message cfgOf secret tolPpm cfg).Recoverable l t')
     {nm : Nat} (hnm : nm ∈ names (toHostLog l))
     (hCl1 : AllReopenClean (cs₁ nm))
+    (hLs1 : AllListenStartClean (cs₁ nm))
     {c₁ : Inc Message} (hc₁ : c₁ ∈ cs₁ nm) (hws : SynsWsConsistent c₁.proto) :
     AckDeadlinesOkCalls l nm c₁.agreed c₁.proto := by
   obtain ⟨ext, hown, hfrom, ⟨cs₂, hR2, hack2, _⟩, _, _, _⟩ := hrec
@@ -2393,7 +2373,7 @@ theorem ackDeadlinesOkCalls_of_recoverable {Secret Message : Type}
   have hrec1 := hR1.1 nm hnm
   have hrec2 := hR2.1 nm hnm2
   rw [subLog_append] at hrec2
-  rcases recReads_proto_align hrec1 hrec2 hCl1 c₁ hc₁ with hemp | ⟨c₂, rest₂, hsuf, hEnd, hLive⟩
+  rcases recReads_proto_align hrec1 hrec2 hCl1 hLs1 c₁ hc₁ with hemp | ⟨c₂, rest₂, hsuf, hEnd, hLive⟩
   · intro i j r hij hi; rw [hemp] at hi; simp at hi
   · have hc₂_mem : c₂ ∈ cs₂ nm := hsuf.subset List.mem_cons_self
     obtain ⟨net₁, -, -, htr1⟩ := hrec1.2.2.2.2.2.2.2.2 c₁ hc₁
@@ -2451,6 +2431,7 @@ theorem unacked_needsAck_deadline_of_recoverable {Secret Message : Type}
     (hrec : (HostCalls.form Message cfgOf secret tolPpm cfg).Recoverable l t')
     {nm : Nat} (hnm : nm ∈ names (toHostLog l))
     (hCl1 : AllReopenClean (cs₁ nm))
+    (hLs1 : AllListenStartClean (cs₁ nm))
     {c₁ : Inc Message} (hlast : (cs₁ nm).getLast? = some c₁)
     (hne_end : ended c₁.proto = false) (hws : SynsWsConsistent c₁.proto) :
     ∀ i r, c₁.proto[i]? = some (.received r) → needsAck c₁.agreed (c₁.proto.take i) r = true →
@@ -2466,7 +2447,7 @@ theorem unacked_needsAck_deadline_of_recoverable {Secret Message : Type}
   have hrec2 := hR2.1 nm hnm2
   rw [subLog_append] at hrec2
   have hc₁ : c₁ ∈ cs₁ nm := List.mem_of_getLast? hlast
-  rcases recReads_proto_align hrec1 hrec2 hCl1 c₁ hc₁ with hemp | ⟨c₂, rest₂, hsuf, _, hLive⟩
+  rcases recReads_proto_align hrec1 hrec2 hCl1 hLs1 c₁ hc₁ with hemp | ⟨c₂, rest₂, hsuf, _, hLive⟩
   · intro i r hi; rw [hemp] at hi; simp at hi
   · obtain ⟨p₂, ext_p, hrel, hc2_eq, hlast_info⟩ := hLive hne_end
     have hnorx := own_ext_no_received hR2 hown nm

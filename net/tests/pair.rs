@@ -530,7 +530,8 @@ fn virtual_device_unpadded_short_frames_accepted_and_runts_rejected() {
             .unwrap();
     });
 
-    // 5. 802.1Q VLAN-tagged 46-byte ARP accepted; 45-byte truncated rejected.
+    // 5. 802.1Q VLAN-tagged ARP, truncated or complete, is not this untagged
+    //    station's: RFC 826's frames are type 0806, a tagged frame's is 8100.
     let mut vlan_arp46 = Vec::with_capacity(46);
     vlan_arp46.extend_from_slice(&[0xff; 6]);
     vlan_arp46.extend_from_slice(&peer_mac);
@@ -556,8 +557,8 @@ fn virtual_device_unpadded_short_frames_accepted_and_runts_rejected() {
     w.da.rx.borrow_mut().push_back(vlan_arp46);
     w.a.poll(ts, &mut w.da, &mut w.sa);
     assert!(
-        w.db.rx.borrow_mut().pop_front().is_some(),
-        "complete 46-byte 802.1Q ARP must be answered"
+        w.db.rx.borrow_mut().drain(..).next().is_none(),
+        "a complete 46-byte 802.1Q ARP is not answered: a tagged frame is not the station's"
     );
 
     // 6. IPv6 short-frame guard (RFC 8200 §4.7 / RFC 2675):
