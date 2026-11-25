@@ -1,6 +1,6 @@
 import TcpLayerTopHandshakeSynRecvCloseStep
 import TcpLayerTopHandshakeSynRecvCloseBlocked
-import TcpLayerTopHandshakeSynRecvEndNextListenSlot
+import TcpLayerTopHandshakeSynRecvEndNextListen
 import TcpLayerTopCloseSpec
 
 /-! # A passive SYN-RECEIVED row's `toListen` arrival when another row listens: the `TcpTopRel` step
@@ -62,6 +62,13 @@ private theorem cold_mask_clear_deferred_bits (cm : U8) :
     have h2 : ~~~conn.COLD_DEFERRED.bv &&& conn.COLD_RX.bv = conn.COLD_RX.bv := by
       simp only [conn.COLD_DEFERRED, conn.COLD_RX]; decide
     rw [h2]
+
+private theorem ringWf_clear {B : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    (lw : PoolProofs.Lawful bR bM) (r : ring.Ring B) (h : RingWf lw r) :
+    RingWf lw { r with start := 0#usize, len := 0#usize } := by
+  obtain ⟨h1, _, _, _⟩ := h
+  refine ⟨h1, by simp, fun hc => by simpa using hc, fun _ => ⟨by simp, by simp⟩⟩
 
 /-- The row `close_row` makes of `listenRow row rs` (`TcpLayerTopCloseSpec.close_row_spec`). -/
 def closedRow {Bf Rn : Type} (row : conn.Conn Bf Rn) (rs : conn.ReopenState) : conn.Conn Bf Rn :=
@@ -192,8 +199,8 @@ theorem arrive_toListen_close_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memo
       keep_alive_owed := rfl, rtt_config := rfl, user_timeout_ms := rfl, keep_alive_ms := rfl,
       idle := rfl, ack_delay_ms := rfl, challenge := rfl, tw_at_far := rfl,
       recv_edge := rfl, recv_next := rfl,
-      rx_wf := TcpLayerTopHandshakeSynRecvEndNextListenSlot.ringWf_clear _ _ hwf.1,
-      tx_wf := TcpLayerTopHandshakeSynRecvEndNextListenSlot.ringWf_clear _ _ hwf.2.1,
+      rx_wf := ringWf_clear _ _ hwf.1,
+      tx_wf := ringWf_clear _ _ hwf.2.1,
       rx_storage := rfl, tx_storage := rfl, early_rows := rfl, early_len := rfl, sacked_rows := rfl,
       sack := hwf.2.2.2.2.2.2.1,
       deferred_zero := (cold_mask_clear_deferred_bits _).1,
