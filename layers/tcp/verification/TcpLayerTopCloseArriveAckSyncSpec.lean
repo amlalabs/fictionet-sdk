@@ -113,7 +113,6 @@ theorem arrive_ack_with_sync_total_spec
               c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
     (hcms : ColdMaskSound c)
     (hsend_buf : RingWf lwB c.send.buffer)
-    (hcap_lim : (lwB.view c.send.buffer.storage).length ≤ seq.LIMIT.val)
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
     (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_hi : c.send.iss.val < seq.LIMIT.val)
     (huna_ge : c.send.iss.val ≤ c.send.una.val) (huna_le_max : c.send.una.val ≤ c.send.max.val)
@@ -349,7 +348,7 @@ theorem arrive_ack_with_sync_total_spec
           h_r1m, h_r2m, h_r2sm, h_ps, h_nao, h_tos, h_hl, h_rep, h_ch, h_ecn3, h_rcold,
           h_alg, h_ots, _, _, _, h_sk3, h_skcap3, h_scu, _, h_scpm, h_sctba, h_sctb, h_scto⟩ :=
           advance_una_inner_total_spec iR iM eR eM lwB lwE self2 ack seg.stamps ece_on
-            hcms2 hsend_buf hcap_lim hsk1_inv hiss_lo hiss_hi huna_ge hadv hir.2 hmax_lim
+            hcms2 hsend_buf hsk1_inv hiss_lo hiss_hi huna_ge hadv hir.2 hmax_lim
             hwf2 hvalid hbound hacked_u
         refine ⟨s3, by simp only [hcond, ↓reduceIte, hs3_run], h_cms3, h_def3.trans hdef2,
           h_wf3, h_bd3, h_rcfg, h_bwf, h_bcap,

@@ -635,9 +635,12 @@ theorem incReopens_snoc_reopen {Secret : Type}
           (fun b hb => hsub b (List.mem_cons_of_mem _ hb))
           (by simpa [Linked] using hlk.2) (by simpa [PairsLinked] using hpl.2) hrp.2⟩
         have hro0 := hrp.1 hd_reop net hnet_a
-        by_cases hcr : c.start = .resumed
-        · simp only [List.map_cons, List.map_nil, resumedOwn, show c'.start = .resumed from hcr, ↓reduceIte]
-          simp only [List.map_cons, List.map_nil, resumedOwn, hcr, ↓reduceIte] at hro0
+        cases hcr : c.start with
+        | resumed r0 =>
+          have hcr_is : c.start.isResumed = true := by simp [hcr, Start.isResumed]
+          have hcr'_is : c'.start.isResumed = true := hcr_is
+          simp only [List.map_cons, List.map_nil, resumedOwn, hcr'_is, ↓reduceIte]
+          simp only [List.map_cons, List.map_nil, resumedOwn, hcr_is, ↓reduceIte] at hro0
           obtain ⟨h1, h2, h3, h4, h5⟩ := hro0
           refine ⟨h1, h2, h3, h4, ?_⟩
           intro htl
@@ -650,7 +653,7 @@ theorem incReopens_snoc_reopen {Secret : Type}
             exact hlk.1
           obtain ⟨_, _, hcar_c⟩ := hfol_dc
           simp only [hcr] at hcar_c
-          obtain ⟨bf, hbf, hc_car, hc_ag⟩ := hcar_c
+          obtain ⟨bf, hbf, hc_car, hc_ag, -⟩ := hcar_c
           cases hbf
           obtain ⟨_, _, hcar_d⟩ := hfol_ad
           simp only [hd_reop] at hcar_d
@@ -683,8 +686,10 @@ theorem incReopens_snoc_reopen {Secret : Type}
             · simp [entries, proj, Entry.event?] at h_new
               subst h_new
               exact hpre_time_le d (hsub d (by simp)) last hlast
-        · have hcr' : c'.start ≠ .resumed := hcr
-          simpa [resumedOwn, hcr, hcr'] using hro0
+        | fresh | listen | reopened =>
+          have hcr_is : c.start.isResumed = false := by simp [hcr, Start.isResumed]
+          have hcr'_is : c'.start.isResumed = false := hcr_is
+          simpa [resumedOwn, hcr_is, hcr'_is] using hro0
       | cons e0 es =>
         simp only [List.cons_append, IncReopens] at hrp ⊢
         refine ⟨?_, ih (some a.toConn)
@@ -821,14 +826,7 @@ theorem hostReads_snoc_reopen {Secret : Type}
         refine linked_append_reopen c.toConn c'.toConn cNew.toConn rfl rfl rfl (fun _ => ?_) none _ hR2
         refine ⟨hend_c', ?_, x, y, m, ?_, rfl⟩
         · unfold nextStart
-          show cNew.start = match c'.proto.getLast? with
-            | some (.received rx) =>
-              if rx.d.action = .toListen then (if c'.start = .reopened then .resumed else .listen)
-              else if rx.d.action = .reopen then .reopened else .fresh
-            | some (.closed _ .toListenTimeout) =>
-              if c'.start = .reopened then .resumed else .listen
-            | _ => .fresh
-          rw [hproto_c']; simp [hx_reop, cNew]
+          rw [show c'.toConn.proto = c'.proto from rfl, hproto_c']; simp [hx_reop, cNew]
         · show (c.carried ++ (c.own ++ [Ev.entry (.received x m)])).getLast? = _
           rw [← List.append_assoc]; simp
       · exact pairsLinked_append_reopen c c' cNew rfl rfl (by simp [c', TcpLayerTopRecoverable.extendLast]) rfl pre hR3

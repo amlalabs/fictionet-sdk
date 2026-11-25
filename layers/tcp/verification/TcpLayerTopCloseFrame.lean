@@ -101,12 +101,16 @@ theorem rmi_now {l l' : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {in
   no_owed_rst := h.no_owed_rst
   no_abort_call := h.no_abort_call
   no_pending_obl := h.no_pending_obl
+  sent_le_now := fun t ht => by
+    rw [h.sent_le_now t (Nat.le_trans hx ht), h.sent_le_now x.val hx]
   pair_eq := h.pair_eq
   phase_eq := h.phase_eq
   listening_eq := h.listening_eq
   listen_sync := by rw [hl]; exact h.listen_sync
   syn_sent_syns := h.syn_sent_syns
   syn_recv_passive := h.syn_recv_passive
+  syn_recv_reopened := h.syn_recv_reopened
+  syn_recv_listen_carried := h.syn_recv_listen_carried
   agreed_scaling_sync := h.agreed_scaling_sync
   live_sync := h.live_sync
   state_sync := h.state_sync
@@ -128,6 +132,10 @@ theorem rmi_now {l l' : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {in
   settings_sync := h.settings_sync
   cong_sync := h.cong_sync
   ecn_sync := h.ecn_sync
+  owed_sync := h.owed_sync
+  receive_mss_ok := h.receive_mss_ok
+  syn_ack_peer_sync := h.syn_ack_peer_sync
+  ecn_setup_syn_ack := h.ecn_setup_syn_ack
   urgent_sync := h.urgent_sync
   alive_sync := h.alive_sync
   ack_allowance_sync := h.ack_allowance_sync
@@ -362,6 +370,10 @@ theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
         live_no_reset := ?_
         live_no_close_report := ?_
         rx_shift_eq := ?_
+        retrans_limits_wf := ?_
+        syn_una_iss_sync := ?_
+        ts_offset_sync := ?_
+        receive_shift_sync := ?_
         pre_sync_clean := ?_
         send_max_le_buf := ?_
         reopen_no_syn_data := by rw [hl.host]; exact hrows.reopen_no_syn_data
@@ -394,6 +406,22 @@ theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
       obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
       obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
       exact hrows.rx_shift_eq i r hsl0
+    · intro i r' hsl
+      obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
+      obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
+      exact hrows.retrans_limits_wf i r hsl0
+    · intro i r' hsl hft
+      obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
+      obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
+      exact hrows.syn_una_iss_sync i r hsl0 hft
+    · intro i r' hsl hft
+      obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
+      obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
+      exact hrows.ts_offset_sync i r hsl0 hft
+    · intro i r' hsl hft
+      obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
+      obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
+      exact hrows.receive_shift_sync i r hsl0 hft
     · intro i r' hsl
       obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
       obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
@@ -436,15 +464,15 @@ theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
         f1, f2, f3, f4, f5, f6, f7, f8, f9, f10,
         f11, f12, f13, f14, f15, f16, f17, f18, f19, f20,
         f21, f22, f23, f24, f25, f26, f27, f28, f29, f30,
-        f31, f32, f33, f34, f35, f36, f37, f38, f39, f40, frest⟩ :=
+        f31, f32, f33, f34, f35, f36, f37, f38, f39, f40, f41, frest⟩ :=
         hrows.reopen_saved_sync i r inc ha0 hftw
       refine ⟨hs1, hs2, hs3, pre, prev, hcs,
         f1, f2, f3, f4, f5, f6, f7, f8, f9, f10,
         f11, f12, f13, f14, f15, f16, f17, f18, f19, f20,
         f21, f22, f23, f24, f25, f26, f27, f28, f29, f30,
-        f31, f32, f33, f34, f35, f36, f37, f38, f39, ?_, frest⟩
+        f31, f32, f33, f34, f35, f36, f37, f38, f39, f40, ?_, frest⟩
       intro hst_on
-      obtain ⟨t1, t2, t3, t4, t5, t6, t7⟩ := f40 hst_on
+      obtain ⟨t1, t2, t3, t4, t5, t6, t7⟩ := f41 hst_on
       exact ⟨t1, t2, Nat.le_trans t3 hx, t4, t5, t6, fun tc htc => by
         obtain ⟨c1, c2, c3, c4, c5, c6⟩ := t7 tc htc
         exact ⟨c1, c2, c3, fun hinv => by dsimp only; have := c4 hinv; omega, c5, c6⟩⟩

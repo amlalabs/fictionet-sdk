@@ -190,7 +190,7 @@ private theorem no_sent_of_eventOk_phase_start {Secret : Type}
           have hstep : TcpProtoSpec.owedStep a [] q = [] := by
             cases hq2 : q.2 with
             | received r => exact absurd hq2 (hq r)
-            | sent _ => simp [TcpProtoSpec.owedStep, hq2]
+            | sent _ => simp [TcpProtoSpec.owedStep, TcpProtoSpec.removeAnsweredRst, hq2]
             | cwndReduced _ => simp [TcpProtoSpec.owedStep, hq2]
             | pathMtuReduced _ _ => simp [TcpProtoSpec.owedStep, hq2]
             | pathMtuConfirmed _ _ => simp [TcpProtoSpec.owedStep, hq2]
@@ -472,6 +472,7 @@ private theorem phase_ne_start_of_reopen_last {Secret : Type}
   simp only [hph_pre, bne_self_eq_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hx_act
   rw [hreop] at hx_act
   simp at hx_act
+  cases h0 : x.seg.header.flags.rst <;> simp [h0] at hx_act
 
 /-- In `HostReads`, if a record `nm` has `c ∈ cs nm` and `phase c.agreed c.proto ≠ .start`,
 then every `.sent` or `.received` event in `c.proto` carries `c.pair`'s `(localPort, remotePort)`. -/
@@ -624,9 +625,9 @@ theorem hostReads_proto_ports_match_pair {Secret M : Type}
             unfold Rx.seg; rw [hy_rx_eq, hy'arr]
           rw [hy_eq_yrx, hseg_eq, hpair_eq]
           exact ih m (by omega) b hbm hph_b _ hx_mem
-        | resumed =>
+        | resumed r0 =>
           simp only [hst] at hcar_match
-          obtain ⟨bf, hbf_eq, hcar_eq, _⟩ := hcar_match
+          obtain ⟨bf, hbf_eq, hcar_eq, _, _⟩ := hcar_match
           have hpair_cb : c.pair = b.pair := by
             rcases hplink with h | ⟨h, _⟩
             · exact h
@@ -637,7 +638,7 @@ theorem hostReads_proto_ports_match_pair {Secret M : Type}
             obtain ⟨b0, hb0_at, hbf_b0⟩ := hs k rfl
             rw [hbf_b0] at hbf_eq; cases hbf_eq
             have hb_reop : b.start = .reopened := by
-              have hns : nextStart b.toConn = .resumed := hnext_st.symm.trans hst
+              have hns : nextStart b.toConn before = .resumed r0 := hnext_st.symm.trans hst
               unfold nextStart at hns
               cases hgl : b.proto.getLast? with
               | none => rw [hgl] at hns; cases hns
@@ -851,7 +852,7 @@ theorem incReopens_extendLast_nonToListen {Secret M : Type}
               have hta_eq : ta = y.t := by simpa [Ev.time, Entry.time] using hta.symm
               rw [hta_eq, hy_eq, hyt, ← hx_eq]
               exact ih m (by omega) p hpm (.entry (.received x m0)) (List.mem_of_getLast? hplast) x.t rfl
-            | resumed =>
+            | resumed _ =>
               simp only [hst] at hcm
               obtain ⟨bf0, hbf_eq, hcar_eq, -⟩ := hcm
               rw [hcar_eq] at hcar
@@ -945,9 +946,12 @@ theorem incReopens_extendLast_nonToListen {Secret M : Type}
           (fun b hb => hsub b (List.mem_cons_of_mem _ hb))
           (by simpa [Linked] using hlk.2) (by simpa [PairsLinked] using hpl.2) hrp.2⟩
         have hro0 := hrp.1 hd_reop net hnet_a
-        by_cases hcr : c.start = .resumed
-        · simp only [List.map_cons, List.map_nil, resumedOwn, show c'.start = .resumed from hcr, ↓reduceIte]
-          simp only [List.map_cons, List.map_nil, resumedOwn, hcr, ↓reduceIte] at hro0
+        cases hcr : c.start with
+        | resumed r0 =>
+          have hcr_is : c.start.isResumed = true := by simp [hcr, Start.isResumed]
+          have hcr'_is : c'.start.isResumed = true := hcr_is
+          simp only [List.map_cons, List.map_nil, resumedOwn, hcr'_is, ↓reduceIte]
+          simp only [List.map_cons, List.map_nil, resumedOwn, hcr_is, ↓reduceIte] at hro0
           obtain ⟨h1, h2, h3, h4, h5⟩ := hro0
           refine ⟨h1, h2, h3, h4, ?_⟩
           intro htl
@@ -960,7 +964,7 @@ theorem incReopens_extendLast_nonToListen {Secret M : Type}
             exact hlk.1
           obtain ⟨_, _, hcar_c⟩ := hfol_dc
           simp only [hcr] at hcar_c
-          obtain ⟨bf, hbf, hc_car, hc_ag⟩ := hcar_c
+          obtain ⟨bf, hbf, hc_car, hc_ag, -⟩ := hcar_c
           cases hbf
           obtain ⟨_, _, hcar_d⟩ := hfol_ad
           simp only [hd_reop] at hcar_d
@@ -992,8 +996,10 @@ theorem incReopens_extendLast_nonToListen {Secret M : Type}
             · exact htim0 last hlast ev h_old
             · rw [htime_e_proto ev h_new]
               exact hpre_time_le d (hsub d (by simp)) last hlast
-        · have hcr' : c'.start ≠ .resumed := hcr
-          simpa [resumedOwn, hcr, hcr'] using hro0
+        | fresh | listen | reopened =>
+          have hcr_is : c.start.isResumed = false := by simp [hcr, Start.isResumed]
+          have hcr'_is : c'.start.isResumed = false := hcr_is
+          simpa [resumedOwn, hcr_is, hcr'_is] using hro0
       | cons e0 es =>
         simp only [List.cons_append, IncReopens] at hrp ⊢
         refine ⟨?_, ih (some a.toConn)

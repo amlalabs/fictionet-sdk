@@ -102,12 +102,15 @@ theorem rmi_reports {Bf Rn : Type}
   no_owed_rst := h.no_owed_rst
   no_abort_call := h.no_abort_call
   no_pending_obl := h.no_pending_obl
+  sent_le_now := h.sent_le_now
   pair_eq := h.pair_eq
   phase_eq := h.phase_eq
   listening_eq := h.listening_eq
   listen_sync := by rw [hl]; exact h.listen_sync
   syn_sent_syns := h.syn_sent_syns
   syn_recv_passive := h.syn_recv_passive
+  syn_recv_reopened := h.syn_recv_reopened
+  syn_recv_listen_carried := h.syn_recv_listen_carried
   agreed_scaling_sync := h.agreed_scaling_sync
   live_sync := h.live_sync
   state_sync := h.state_sync
@@ -123,10 +126,14 @@ theorem rmi_reports {Bf Rn : Type}
   our_syns_ws := h.our_syns_ws
   ts_sync := h.ts_sync
   settings_sync := by
-    obtain ⟨s1, s2, s3, s4, s5, s6, s7, s8, s9, s10⟩ := h.settings_sync
-    exact ⟨s1, s2, s3, s4, s5, s6, by simpa [hen] using s7, s8, s9, s10⟩
+    obtain ⟨s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11⟩ := h.settings_sync
+    exact ⟨s1, s2, s3, s4, s5, s6, s7, by simpa [hen] using s8, s9, s10, s11⟩
   cong_sync := h.cong_sync
   ecn_sync := h.ecn_sync
+  owed_sync := h.owed_sync
+  receive_mss_ok := h.receive_mss_ok
+  syn_ack_peer_sync := h.syn_ack_peer_sync
+  ecn_setup_syn_ack := h.ecn_setup_syn_ack
   urgent_sync := h.urgent_sync
   alive_sync := h.alive_sync
   ack_allowance_sync := h.ack_allowance_sync
@@ -339,6 +346,14 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
           hrows.live_no_close_report i r ((hslotIff i r).mp hsl) hst
         rx_shift_eq := fun i r hsl =>
           hrows.rx_shift_eq i r ((hslotIff i r).mp hsl)
+        retrans_limits_wf := fun i r hsl =>
+          hrows.retrans_limits_wf i r ((hslotIff i r).mp hsl)
+        syn_una_iss_sync := fun i r hsl hft =>
+          hrows.syn_una_iss_sync i r ((hslotIff i r).mp hsl) hft
+        ts_offset_sync := fun i r hsl hft =>
+          hrows.ts_offset_sync i r ((hslotIff i r).mp hsl) hft
+        receive_shift_sync := fun i r hsl hft =>
+          hrows.receive_shift_sync i r ((hslotIff i r).mp hsl) hft
         pre_sync_clean := fun i r hsl =>
           hrows.pre_sync_clean i r ((hslotIff i r).mp hsl)
         send_max_le_buf := fun i r hsl hft =>
@@ -646,6 +661,22 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
           rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
           · subst j; subst r'; exact hrows.rx_shift_eq i r hslI
           · exact hrows.rx_shift_eq j r' hsl0
+        retrans_limits_wf := fun j r' hsl => by
+          rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
+          · subst j; subst r'; exact hrows.retrans_limits_wf i r hslI
+          · exact hrows.retrans_limits_wf j r' hsl0
+        syn_una_iss_sync := fun j r' hsl hft => by
+          rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
+          · subst j; subst r'; exact hrows.syn_una_iss_sync i r hslI hft
+          · exact hrows.syn_una_iss_sync j r' hsl0 hft
+        ts_offset_sync := fun j r' hsl hft => by
+          rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
+          · subst j; subst r'; exact hrows.ts_offset_sync i r hslI hft
+          · exact hrows.ts_offset_sync j r' hsl0 hft
+        receive_shift_sync := fun j r' hsl hft => by
+          rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
+          · subst j; subst r'; exact hrows.receive_shift_sync i r hslI hft
+          · exact hrows.receive_shift_sync j r' hsl0 hft
         pre_sync_clean := fun j r' hsl => by
           rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
           · subst j; subst r'; exact hrows.pre_sync_clean i r hslI
