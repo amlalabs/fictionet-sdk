@@ -77,7 +77,6 @@ theorem peerSyns_snoc_syn {p : List Event} {x : Rx} (hp : NoProc p)
     intro pe hpe
     have hnp := noProc_of_mem_withPrefix hp hpe
     have hnp1 := noProc_fst_of_mem_withPrefix hp hpe
-    dsimp only
     cases he : pe.2 with
     | received r =>
       have hr : r.d.action ≠ .process := by
@@ -186,9 +185,7 @@ theorem agreedOk_snoc_peerSyn (v : IpVersion) (r : Nat) (a : Agreed)
           rcases hws with ⟨he, -, -⟩ | ⟨h1, sc, hsc, h2⟩
           · rw [he] at hw; cases hw
           · refine ⟨h1, ?_⟩
-            first
-              | exact ⟨x.seg, List.mem_singleton_self _, sc, hsc, h2⟩
-              | exact ⟨sc, hsc, h2⟩
+            exact ⟨x.seg, List.mem_singleton_self _, sc, hsc, h2⟩
         · trivial
       · split
         · rename_i hb
@@ -199,10 +196,8 @@ theorem agreedOk_snoc_peerSyn (v : IpVersion) (r : Nat) (a : Agreed)
       refine ⟨?_, ?_⟩
       · rcases hws with ⟨he, h1, h2⟩ | ⟨h1, sc, hsc, h2⟩
         · exact Or.inl ⟨⟨h1, h2⟩, Or.inl (by simp [he])⟩
-        · refine Or.inr ⟨h1, ?_, by first | trivial | exact hours_ws⟩
-          first
-            | exact ⟨x.seg, List.mem_singleton_self _, sc, hsc, h2⟩
-            | exact ⟨sc, hsc, h2⟩
+        · refine Or.inr ⟨h1, ?_, trivial⟩
+          exact ⟨x.seg, List.mem_singleton_self _, sc, hsc, h2⟩
       · rw [hours_ts_e]
         cases hT : (ourSyns p).any (fun o => !o.tsValues.isEmpty) <;>
           cases hX : x.seg.tsValues.isEmpty <;> simp_all
