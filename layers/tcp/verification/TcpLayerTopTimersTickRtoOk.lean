@@ -1126,7 +1126,8 @@ theorem timer_resend_cursor_sent {old row : conn.Conn Bf Rn} (seqNo endSeq : U64
     (planBound : seqNo.val ≤ old.send.max.val)
     (endBound : seqNo.val ≤ endSeq.val)
     (sequential : endSeq ≠ seqNo → seqNo = old.send.next)
-    (permitted : endSeq ≠ seqNo → 0 < old.send.window.val ∨ synFlags ≠ 0#u8)
+    (permitted : endSeq ≠ seqNo → endSeq.val < old.send.max.val →
+      0 < old.send.window.val ∨ synFlags ≠ 0#u8)
     (frontier : old.congestion.recovery = .Timeout →
       row.send_cold.timer_resent_end.val =
         TcpLayerTopTimersEmitSent.timerResentEndAfter old.send_cold old.send.una
@@ -1157,14 +1158,15 @@ theorem timer_resend_cursor_sent {old row : conn.Conn Bf Rn} (seqNo endSeq : U64
     have record : true = true ∧ seqNo.val < old.send.max.val ∧ seqNo.val < endSeq.val ∧
         (0 < old.send.window.val ∨ synFlags ≠ 0#u8) ∧
         seqNo.val ≤ max old.send.una.val old.send_cold.timer_resent_end.val :=
-      ⟨rfl, by omega, used, permitted empty, by omega⟩
+      ⟨rfl, by omega, used, permitted empty (by omega), by omega⟩
     rw [ite_eq_left record, Nat.min_eq_left (by omega)]
     exact Nat.le_trans (Nat.le_max_right _ _) (Nat.le_max_right _ _)
 
 #print axioms timer_resend_cursor_sent
 
 /-- The actual successful send preserves the timeout cursor when its
-occupying plan is the next sequential segment and can mark a resend. -/
+occupying plan is sequential and can mark a resend or carries the cursor
+to the end of the flight with a FIN. -/
 theorem timer_resend_cursor_of_sent {old row : conn.Conn Bf Rn}
     {built : output.Built} {now : U64}
     (prior : TimerResendCursor old)
@@ -1172,7 +1174,9 @@ theorem timer_resend_cursor_of_sent {old row : conn.Conn Bf Rn}
     (planned : TcpLayerTopTimersBurstSent.PlanFacts old built.plan)
     (planCursor : TcpLayerTopTimersBurstSent.PlanCursor old built.plan)
     (permitted : 0 < built.plan.text.val ∨ (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8 →
-      0 < old.send.window.val ∨ (built.plan.flags &&& arrive.SYN) ≠ 0#u8)
+      0 < old.send.window.val ∨ (built.plan.flags &&& arrive.SYN) ≠ 0#u8 ∨
+        (((built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) ≠ 0#u8 ∧
+          old.send.max.val ≤ built.plan.seq.val + built.plan.text.val + 1))
     (run : output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst old built now = ok row) :
@@ -1185,10 +1189,16 @@ theorem timer_resend_cursor_of_sent {old row : conn.Conn Bf Rn}
   have endBound : built.plan.seq.val ≤ endSeq.val := by rw [cursor.end_val]; omega
   refine ⟨endSeq, cursor, ?_⟩
   by_cases timeout : old.congestion.recovery = .Timeout
-  · exact timer_resend_cursor_sent built.plan.seq endSeq (built.plan.flags &&& arrive.SYN) prior
+  · refine timer_resend_cursor_sent built.plan.seq endSeq (built.plan.flags &&& arrive.SYN) prior
       cursor.recovery cursor.resend_no cursor.una cursor.next_val cursor.max_val planned.seq_le_max
       endBound (fun occupied => (planCursor (prior timeout).1 (cursor.end_ne.mp occupied)).1)
-      (fun occupied => permitted (cursor.end_ne.mp occupied)) frontier
+      ?_ frontier
+    intro occupied interior
+    rcases permitted (cursor.end_ne.mp occupied) with window | syn | ⟨fin, reachesEnd⟩
+    · exact Or.inl window
+    · exact Or.inr syn
+    · simp only [cursor.end_val, bne_iff_ne.mpr fin, ↓reduceIte] at interior
+      omega
   · intro afterTimeout
     rw [cursor.recovery] at afterTimeout
     exact (timeout afterTimeout).elim
@@ -1206,7 +1216,9 @@ theorem timer_resend_cursor_of_write_chosen
     (planned : TcpLayerTopTimersBurstSent.PlanFacts old s.built.plan)
     (planCursor : TcpLayerTopTimersBurstSent.PlanCursor old s.built.plan)
     (permitted : 0 < s.built.plan.text.val ∨ (s.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8 →
-      0 < old.send.window.val ∨ (s.built.plan.flags &&& arrive.SYN) ≠ 0#u8)
+      0 < old.send.window.val ∨ (s.built.plan.flags &&& arrive.SYN) ≠ 0#u8 ∨
+        (((s.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) ≠ 0#u8 ∧
+          old.send.max.val ≤ s.built.plan.seq.val + s.built.plan.text.val + 1))
     (writes : ∀ b result, output.Conn.write mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst old s.built out = ok (b, result) → b = true)
