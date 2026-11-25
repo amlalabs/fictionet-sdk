@@ -1,5 +1,6 @@
 import TcpLayerTopTimersTickFrameLog
 import TcpLayerTopTimersTickReadsEntries
+import TcpLayerTopCloseHelpers
 
 /-! # Phase 4 (`TcpLayerTopTimersTickCloseLog`): what a closing tick logs
 
@@ -138,5 +139,50 @@ theorem closeEvs_prs {Bf Rn : Type} {row0 row1 : conn.Conn Bf Rn} {nm : Nat}
         · exact Or.inr rfl
         · exact Or.inl (Or.inl ((hmem r).2 h))
         · exact Or.inl (Or.inr ⟨hf, rfl⟩)
+
+/-- Timing for the exact call events of a closing row, using its selected histories and frame. -/
+theorem onTime_of_closeEvs
+    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {E : List (Entry Msg)} {cause : CloseCause}
+    {cs cs' : Nat → List (Inc Msg)} {t : Nat}
+    {nmRow : Usize} {r : conn.Conn Bf Rn} {pre : List (Inc Msg)} {inc inc' : Inc Msg}
+    (hClk : ClockInv mem laws config.receive_bytes key s l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hClk' : ClockInv mem laws config.receive_bytes key s' (l ++ es))
+    (hQ' : HostQueueInv mem laws s' (l ++ es))
+    (hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs')
+    (hRows' : RowsInv mem laws config key s' cs' (l ++ es))
+    (ht : s.clock.val ≤ t) (ht' : s'.clock.val ≤ t)
+    (hact0 : ActiveRowInc mem laws s cs l nmRow r inc)
+    (hcs_eq : cs (slotRecordId nmRow r) = pre ++ [inc])
+    (hcs'_nm : cs' (slotRecordId nmRow r) = pre ++ [inc'])
+    (hcs'_ne : ∀ n, n ≠ slotRecordId nmRow r → cs' n = cs n)
+    (hnames_sub : ∀ n, n ∈ names (toHostLog (l ++ es)) → n ∈ names (toHostLog l))
+    (hagree_eq : inc'.agreed = inc.agreed)
+    (hactBack : ∀ j r' c, ActiveRowInc mem laws s' cs' (l ++ es) j r' c →
+      (j = nmRow ∧ c = inc' ∧
+        (∃ ext, inc'.proto = inc.proto ++ ext ∧ (∀ e ∈ ext, ∀ rx, e ≠ Event.received rx)) ∧
+        slotRecordId j r' = slotRecordId nmRow r) ∨
+      (j ≠ nmRow ∧ slotRecordId j r' ≠ slotRecordId nmRow r ∧ ActiveRowInc mem laws s cs l j r' c))
+    (hes : es = E.map (closeEv (slotRecordId nmRow r) (endsToPair r.ends)))
+    (hE : ∀ e ∈ E, CloseEntry t e)
+    (hproj : proj E = [.closed t cause])
+    (hproto : inc'.proto = inc.proto ++ proj E) :
+    (tcpHostForm config.receive_bytes key).At t es ∧
+    OnTime (tcpHostForm config.receive_bytes key) l es t t := by
+  have hproto' : inc'.proto = inc.proto ++ [.closed t cause] := by rw [hproto, hproj]
+  refine ⟨?_, ?_⟩
+  · rw [hes]
+    exact TcpLayerTopTimersTickShared.at_of_time_list _ (closeEvs_frame hE).2.2.2.2.1
+  · apply TcpLayerTopCloseHelpers.onTime_of_close_abort_step hClk hR hRows hClk' hQ' hR' hRows'
+      ht ht' hact0 hcs_eq hcs'_nm hcs'_ne hnames_sub hagree_eq hactBack
+    exact Or.inr ⟨[.closed t cause], hproto',
+      (by intro e he rx; simp only [List.mem_singleton] at he; subst e; intro h; cases h),
+      (by intro e he; simp only [List.mem_singleton] at he; subst e; rfl),
+      (by simp), (by rw [hproto']; exact TcpLayerTopHandshakeReclaim.ended_snoc_closed _ _ _)⟩
+
+#print axioms onTime_of_closeEvs
 
 end TcpLayerTopTimersTickCloseLog
