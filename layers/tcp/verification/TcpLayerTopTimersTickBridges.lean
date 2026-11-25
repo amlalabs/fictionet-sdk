@@ -85,7 +85,9 @@ private theorem r2_step_inv {M : Type} (cfg : EndpointConfig) (a : Agreed) (t : 
     | received r m => exact absurd rfl (hnt.2.1 r m)
     | _ => simp
   have hregime : zeroWindowRegime a (proj (xs ++ [e])) = zeroWindowRegime a (proj xs) := by
-    simp only [zeroWindowRegime, hsnd, hpaw]
+    have hadz : adoptedZero a (proj (xs ++ [e])) = adoptedZero a (proj xs) := by
+      unfold adoptedZero effectiveWindow; rw [hsnd]
+    simp only [zeroWindowRegime, hsnd, hadz]
   refine ⟨hth, htx, fun th => ?_⟩
   unfold reached
   cases th with
