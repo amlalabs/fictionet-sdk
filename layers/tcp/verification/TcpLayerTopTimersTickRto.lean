@@ -357,11 +357,12 @@ theorem tick_if_not_deferred_spec {B E : Type}
     (htick : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 →
       ∃ row1, output.Conn.tick bR bM eR eM row now = ok row1) :
     ((row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
-      tick_if_not_deferred bR bM eR eM row now = ok ((false, false), row)) ∧
+      tick_if_not_deferred bR bM eR eM row now = ok ((false, false, false), row)) ∧
     ((row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 →
       ∃ row1, output.Conn.tick bR bM eR eM row now = ok row1 ∧
         tick_if_not_deferred bR bM eR eM row now =
-          ok ((row1.reports.pending, row1.retrans.negative_advice_owed), row1)) := by
+          ok ((row1.reports.pending, row1.retrans.negative_advice_owed,
+            decide (row.state = .SynReceived) && decide (row1.state = .Listen)), row1)) := by
   have hval : (row.cold_mask &&& conn.COLD_DEFERRED).val =
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) := rfl
   constructor
@@ -374,11 +375,15 @@ theorem tick_if_not_deferred_spec {B E : Type}
   · intro hzero
     obtain ⟨row1, htick_eq⟩ := htick hzero
     refine ⟨row1, htick_eq, ?_⟩
+    have hself : ∀ (r : conn.Conn B E) (x : conn.State), r.state = x →
+        ({ r with state := x } : conn.Conn B E) = r := fun r x hx => by rw [← hx]
     unfold tick_if_not_deferred
     simp only [lift, bind_ok]
     have hzero_u8 : row.cold_mask &&& conn.COLD_DEFERRED = 0#u8 :=
       UScalar.eq_of_val_eq (by simpa [hval] using hzero)
-    simp [hzero_u8, htick_eq]
+    simp only [hzero_u8, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+    rcases hst : row.state <;> rcases hst1 : row1.state <;>
+      simp [hst, hst1, htick_eq, hself row _ hst, hself row1 _ hst1]
 
 #print axioms output_tick_spec
 #print axioms tick_if_not_deferred_spec

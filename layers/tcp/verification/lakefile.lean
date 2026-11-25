@@ -532,3 +532,28 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 
 -- Phase 2 Data: TcpLayerTopDataGeneralGoSyns.
 @[default_target] lean_lib TcpLayerTopDataGeneralGoSyns
+-- Phase 4: shared infrastructure for tick_row_rel_step (Own lists, upsertReport, HostReads snoc/reincarnate, R2/idle/ECN bridges).
+@[default_target] lean_lib TcpLayerTopTimersTickShared
+
+-- Phase 4: HostReads step for an R2 timeout in SYN-RECEIVED while another record listens (no return to LISTEN).
+@[default_target] lean_lib TcpLayerTopTimersTickListen
+
+-- Phase 4: pure-RFC bridges for tick_row_rel_step (R1/R2 prefix, idleUtAtFar, ECN hold clear).
+
+-- Phase 4: the invariant facts of one row slot (SlotInv), read off TcpTopInv.
+@[default_target] lean_lib TcpLayerTopTimersTickSlot
+
+-- Phase 4: one row slot changed with nothing logged keeps TcpTopRel.
+@[default_target] lean_lib TcpLayerTopTimersTickFrame
+
+-- Phase 4: the row clock moves forward (slot facts across row.now := max row.now now).
+@[default_target] lean_lib TcpLayerTopTimersTickNow
+
+-- Phase 4: Tcp.tick_row_for_take on v2.2 (clock step, tick, settle_listen, flags).
+@[default_target] lean_lib TcpLayerTopTimersTickTake
+
+-- Phase 4: one record's log grows (other rows, ended logs and recoverability carry over).
+@[default_target] lean_lib TcpLayerTopTimersTickLogParts
+
+-- Phase 4: one slot changed and one record's log grown keeps TcpTopRel (Frame B).
+@[default_target] lean_lib TcpLayerTopTimersTickFrameLog
