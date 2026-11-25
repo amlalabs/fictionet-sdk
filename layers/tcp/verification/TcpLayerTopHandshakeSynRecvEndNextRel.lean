@@ -120,6 +120,7 @@ theorem endNext_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
           rw [hclk.clock_eq] at h1'; exact Nat.le_trans h1' hle_l
         obtain ⟨hd0, hfr0⟩ := TcpLayerTopDataAlign.ackDeadlines_and_fresh_of_recoverable hrec hR
           H.match0.in_names hcs_nm H.match0.not_ended (hRows.reopen_no_syn_data nm H.match0.in_names)
+          (hRows.listen_start_clean nm H.match0.in_names)
           hproto_le_l
         rw [endInc_proto]
         refine ⟨?_, ?_⟩
