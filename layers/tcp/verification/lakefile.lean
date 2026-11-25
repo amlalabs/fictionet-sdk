@@ -241,7 +241,6 @@ lean_lib TcpLayerTopCloseArriveTimeWait
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentSpecs
 @[default_target] lean_lib TcpLayerTopHandshakeHostLog
 @[default_target] lean_lib TcpLayerTopHandshakeOnTime
--- Wave 2 (syncing next): IcmpSpecs, ArriveIcmp, ArriveIcmpEnd, ListenSynTrace, ArriveListenSyn
 @[default_target] lean_lib TcpLayerTopHandshakeStatusSet
 @[default_target] lean_lib TcpLayerTopHandshakeOpenListen
 @[default_target] lean_lib TcpLayerTopHandshakeOpen
@@ -249,19 +248,37 @@ lean_lib TcpLayerTopCloseArriveTimeWait
 @[default_target] lean_lib TcpLayerTopHandshakeDiscardedHelpers
 @[default_target] lean_lib TcpLayerTopHandshakeArriveDiscarded
 @[default_target] lean_lib TcpLayerTopHandshakeIcmpTrace
-lean_lib TcpLayerTopHandshakeIcmpSpecs
-lean_lib TcpLayerTopHandshakeArriveIcmp
-lean_lib TcpLayerTopHandshakeArriveIcmpEnd
-lean_lib TcpLayerTopHandshakeListenSynTrace
+@[default_target] lean_lib TcpLayerTopHandshakeIcmpSpecs
+@[default_target] lean_lib TcpLayerTopHandshakeArriveIcmp
+@[default_target] lean_lib TcpLayerTopHandshakeArriveIcmpEnd
+@[default_target] lean_lib TcpLayerTopHandshakeListenSynTrace
 @[default_target] lean_lib TcpLayerTopHandshakeTickSpecs
-lean_lib TcpLayerTopHandshakeArriveListenSyn
+@[default_target] lean_lib TcpLayerTopHandshakeArriveListenSyn
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvSpecs
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvTake
 -- Phase 1: take_general for a LISTEN or SYN-SENT row (no settling).
 @[default_target] lean_lib TcpLayerTopHandshakeTakeRow
+-- Phase 1: the record's logs after a bad ACK and its reset (connRstOwe).
+@[default_target] lean_lib TcpLayerTopHandshakeConnRstLog
+@[default_target] lean_lib TcpLayerTopHandshakeConnRstHost
+@[default_target] lean_lib TcpLayerTopHandshakeConnRstSlots
+@[default_target] lean_lib TcpLayerTopHandshakeConnRstRows
+@[default_target] lean_lib TcpLayerTopHandshakeConnRstDue
+@[default_target] lean_lib TcpLayerTopHandshakeConnRstStep
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvRstMatch
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvRstArm
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvSettle
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvListenRules
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvBoundLocal
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvCloseHost
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvCloseBlocked
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvCloseDefs
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvCloseRows
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvCloseStep
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvClose
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvFront
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvFrontStep
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvFrontNow
 @[default_target] lean_lib TcpLayerTopHandshakeTickTrace
 @[default_target] lean_lib TcpLayerTopHandshakePreEstRxTrace
 @[default_target] lean_lib TcpLayerTopHandshakeEstRxTrace
@@ -543,7 +560,10 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvRstRx
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvRstTrace
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvToListen
-
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvClassifyAck
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvClassifyRfc
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvClassifyEnv
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvClassify
 -- Phase 2 Data: the log-only clauses of a processed row (go_log).
 @[default_target] lean_lib TcpLayerTopDataGeneralGoLog
 
@@ -590,6 +610,7 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 @[default_target] lean_lib TcpLayerTopTimersTickListen
 
 -- Phase 4: pure-RFC bridges for tick_row_rel_step (R1/R2 prefix, idleUtAtFar, ECN hold clear).
+@[default_target] lean_lib TcpLayerTopTimersTickBridges
 
 -- Phase 4: the invariant facts of one row slot (SlotInv), read off TcpTopInv.
 @[default_target] lean_lib TcpLayerTopTimersTickSlot
