@@ -93,10 +93,12 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
           (((n, r) ∈ prs ∧ n ≠ slotRecordId at_ row) ∨
             (n = slotRecordId at_ row ∧ r ∈ rowPendingReports row')))
     (hpend : row'.reports.pending = true ↔ rowPendingReports row' ≠ [])
-    (hnew : ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog l) cs →
-      RowsInv mem laws config key s cs l →
-      SlotInv laws config key cs l s.clock s.reports_owed s.advice_owed at_ row →
+    {cs : Nat → List (Inc Msg)}
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hnb : NotBeforeInv mem laws s cs l)
+    (hdue : DueInv mem laws s cs l)
+    (hnew : SlotInv laws config key cs l s.clock s.reports_owed s.advice_owed at_ row →
       ∃ cs' inc',
         HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
           (toHostLog (l ++ es)) cs' ∧
@@ -117,7 +119,6 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
         (row'.state ≠ .Closed →
           RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId at_ row) row' inc')) :
     TcpTopRel mem laws config key s' (l ++ es) h := by
-  obtain ⟨cs, hR, hRows, hnb, hdue⟩ := hRel.witness
   have hci := hRel.clock_inv
   have hq := hRel.host_queue
   have hid0 : slotRecordId at_ row' = slotRecordId at_ row := by unfold slotRecordId; rw [hgen]
@@ -126,7 +127,7 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
   have hcases := slot_cases hup hslot
   have hold := slotInv_of_invs hci hq hRows hnb hdue hslot
   obtain ⟨cs', inc', hR', hcs_ne, hcs_nm, hnsd, hlsc, hasw, hnw, hclosed', hrmi'⟩ :=
-    hnew cs hR hRows hold
+    hnew hold
   have hL : toHostLog (l ++ es) = toHostLog l ++ xs.map (HostEv.conn nm) := by
     rw [toHostLog_append, hhost]
   have hnames : ∀ n, n ∈ names (toHostLog (l ++ es)) → n ∈ names (toHostLog l) ∨ n = nm := by
