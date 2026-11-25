@@ -311,9 +311,10 @@ private theorem receiveState_finInv {Secret : Type}
                                   rcases hph with hph | hph
                                   · rw [hph] at hact
                                     simp only [bne_self_eq_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hact
-                                    unfold Segment.isInitialSyn at hact
+                                    rw [hrm_proc] at hact
                                     unfold Segment.isSyn
-                                    exact (Bool.and_eq_true _ _ |>.mp hact.1).1
+                                    cases ha : rm.seg.header.flags.ack <;> cases hr : rm.seg.header.flags.rst <;>
+                                      cases hs : rm.seg.header.flags.syn <;> simp [ha, hr, hs] at hact ⊢
                                   · rw [hph] at hact
                                     by_cases hc1 : ((Phase.synSent != Phase.start && rm.seg.header.flags.rst &&
                                         !rstEchoAccepted (cfgOf secret) a (p.take m) rm) = true)
@@ -483,6 +484,11 @@ private theorem receiveState_finInv {Secret : Type}
                               have hps_eq : peerSyn (p.take m ++ [.closed t c]) = peerSyn (p.take m) := by
                                 unfold peerSyn; simp [rxs, List.filterMap_append, Event.rx?]
                               rw [hps_eq, hprev_none] at hps_m; cases hps_m
+                            | closeRequested t =>
+                              exfalso
+                              have hps_eq : peerSyn (p.take m ++ [.closeRequested t]) = peerSyn (p.take m) := by
+                                unfold peerSyn; simp [rxs, List.filterMap_append, Event.rx?]
+                              rw [hps_eq, hprev_none] at hps_m; cases hps_m
                       have hps_s : (peerSyn (p.take n)).isSome = true := by
                         cases h0 : peerSyn (p.take n) <;> simp [h0] at hps_f ⊢
                       have := hsome n (le_refl _) hps_s
@@ -555,7 +561,7 @@ private theorem receiveState_finInv {Secret : Type}
         cases hst0 : st with
         | none => simp [receiveStep, FinInv]
         | some rs0 => rw [hst0] at hih; simpa [receiveStep, FinInv] using hih
-      | cwndReduced _ | pathMtuReduced _ _ | pathMtuConfirmed _ _ | pathProbeRequested _ _ _ | closed _ _ =>
+      | cwndReduced _ | pathMtuReduced _ _ | pathMtuConfirmed _ _ | pathProbeRequested _ _ _ | closed _ _ | closeRequested _ =>
         simpa [receiveStep] using hih
   simpa using haux p.length (le_refl _)
 
@@ -911,6 +917,7 @@ theorem endpoint_snoc_reopen_old {Secret M : Type}
       | sent _ _ => simp [Entry.event?] at hpr; subst hpr; rfl
       | received _ _ => simp [Entry.event?] at hpr; subst hpr; rfl
       | wire w => simp [Entry.event?] at hpr; subst hpr; rfl
+      | user _ uc => cases uc <;> simp [Entry.event?] at hpr; subst hpr; rfl
       | _ => simp [Entry.event?] at hpr
     rw [hteq]; exact ht en hen
   rcases het with
@@ -1000,14 +1007,18 @@ theorem endpoint_snoc_reopen_old {Secret M : Type}
     · intro k tk r hk
       have hklt := lt_of_getElem?_snoc_ne_local hk (hne_rtt tk r).symm
       rw [getElem?_snoc_lt_local hklt] at hk
-      obtain ⟨j, xr, mr, hjk, htrig, hnrtt, hacks, i, s, n, hij, hi, hss, hout, hr, honce⟩ := hRttSamp k tk r hk
+      obtain ⟨j, xr, mr, hjk, htrig, hnrtt, hacks, hsrc⟩ := hRttSamp k tk r hk
       refine ⟨j, xr, mr, hjk, by rwa [take_snoc_le tr e (by omega)],
-        by rwa [take_snoc_le tr e (by omega)], by rwa [take_snoc_le tr e (by omega)],
-        i, s, n, hij, by rwa [getElem?_snoc_lt_local (by omega)],
-        by rwa [take_snoc_le tr e (by omega)], by rwa [take_snoc_le tr e (by omega)], hr, ?_⟩
-      rwa [take_snoc_le tr e (by omega)]
+        by rwa [take_snoc_le tr e (by omega)], by rwa [take_snoc_le tr e (by omega)], ?_⟩
+      rcases hsrc with ⟨i, s, n, hij, hi, hss, hout, hr, honce⟩ |
+        ⟨hts_on, ts_i, ts_s, ts_n, hts_lt, hts_at, hts_r, hts_ts⟩
+      · exact Or.inl ⟨i, s, n, hij, by rwa [getElem?_snoc_lt_local (by omega)],
+          by rwa [take_snoc_le tr e (by omega)], by rwa [take_snoc_le tr e (by omega)], hr,
+          by rwa [take_snoc_le tr e (by omega)]⟩
+      · exact Or.inr ⟨by rwa [take_snoc_le tr e (by omega)], ts_i, ts_s, ts_n, hts_lt,
+          by rwa [getElem?_snoc_lt_local (by omega)], hts_r, hts_ts⟩
     -- RttPerRttOk
-    · intro i j s n xr mr hij _ hi hj hss honce hout
+    · intro i j s n xr mr hij _ hi hj hss honce hout _
       have hj_le : j < tr.length + 1 := by
         have := (List.getElem?_eq_some_iff.mp hj).1; simpa [tr'] using this
       by_cases hjeq : j = tr.length
@@ -1037,7 +1048,16 @@ theorem endpoint_snoc_reopen_old {Secret M : Type}
       refine ⟨⟨k1, t1, h1a, h1b, by rwa [getElem?_snoc_lt_local (by omega)]⟩, fun hron => ?_⟩
       rw [take_snoc_le tr e (by omega)] at hron
       obtain ⟨k2, t2, h2a, h2b, hk2⟩ := hrep hron
-      exact ⟨k2, t2, h2a, h2b, by rwa [getElem?_snoc_lt_local (by omega)]⟩
+      have hk2lt : k2 < tr.length := by have := h2a.1; omega
+      refine ⟨k2, t2, ?_, ?_, by rwa [getElem?_snoc_lt_local hk2lt]⟩
+      · obtain ⟨ha, hb, hc⟩ := h2a
+        refine ⟨ha, fun l hl1 hl2 => ?_, fun l rl ml hl1 hl2 hget => ?_⟩
+        · rw [take_snoc_le tr e (by omega), take_snoc_le tr e (by omega)]
+          exact hb l hl1 hl2
+        · rw [getElem?_snoc_lt_local (by omega)] at hget
+          rw [take_snoc_le tr e (by omega), take_snoc_le tr e (by omega)]
+          exact hc l rl ml hl1 hl2 hget
+      · rwa [take_snoc_le tr e (by omega)]
     -- R2Ok
     · refine ⟨fun j z n hj hss y hocc hout r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩
       · have hjlt := lt_of_getElem?_snoc_ne_local hj (hne_sent z n).symm
@@ -1049,13 +1069,20 @@ theorem endpoint_snoc_reopen_old {Secret M : Type}
         rw [take_snoc_le tr e (by omega)] at heo hr2 hreach hpa
         have hi1 : i + 1 < tr.length := hNoR2 i ti hi y heo r2 hr2 hreach hpa
         obtain ⟨k, tk, hir, hk⟩ := hR2.2 i ti hi hi1 y heo r2 hr2 hreach hpa
-        have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-        exact ⟨k, tk, by rwa [inResponse_snoc_le_local tr e (by omega)], by rwa [getElem?_snoc_lt_local hklt]⟩
+        rcases hk with hk | ⟨hph, hpo, hk⟩
+        · have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
+          exact ⟨k, tk, by rwa [inResponse_snoc_le_local tr e (by omega)],
+            Or.inl (by rwa [getElem?_snoc_lt_local hklt])⟩
+        · have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
+          exact ⟨k, tk, by rwa [inResponse_snoc_le_local tr e (by omega)],
+            Or.inr ⟨by rwa [take_snoc_le tr e (by omega)],
+              by rwa [take_snoc_le tr e (by omega)],
+              by rwa [getElem?_snoc_lt_local hklt]⟩⟩
     -- TimeoutCloseOk
-    · intro i ti hi
-      have hilt := lt_of_getElem?_snoc_ne_local hi (hne_cl ti .timeout).symm
+    · intro i ti c' hc' hi
+      have hilt := lt_of_getElem?_snoc_ne_local hi (hne_cl ti c').symm
       rw [getElem?_snoc_lt_local hilt] at hi
-      exact False.elim (hno_closed_in_tr i ti .timeout hi)
+      exact False.elim (hno_closed_in_tr i ti c' hi)
     -- KeepAliveOk
     · exact forall_prefixes_snoc_local hKeepAlive trivial
     -- CongestionRecordsOk
@@ -1107,26 +1134,26 @@ theorem endpoint_snoc_reopen_old {Secret M : Type}
     -- CwndBoundOk
     · exact forall_prefixes_snoc_local hCwndBnd trivial
     -- EceTimerOk
-    · refine ⟨fun i xr mr hi hact hece hmay cv hcv hcwnd j s n hij hj hnew => ?_,
-        fun i xr mr hi hact hece hmay cv hcv hcwnd k tk hik hk hmid => ?_⟩
+    · refine ⟨fun i xr mr hi hact hece hmay hred cv hcv hcwnd j s n hij hj hnew => ?_,
+        fun i xr mr hi hact hece hmay hred cv hcv hcwnd k tk hik hk hmid => ?_⟩
       · have hjlt := lt_of_getElem?_snoc_ne_local hj (hne_sent s n).symm
         have hilt : i < tr.length := by omega
         rw [getElem?_snoc_lt_local hilt] at hi; rw [getElem?_snoc_lt_local hjlt] at hj
-        rw [take_snoc_le tr e (by omega)] at hmay hcv
+        rw [take_snoc_le tr e (by omega)] at hmay hred hcv
         rw [take_snoc_le tr e (by omega)] at hnew
         obtain ⟨k, tk, hik, hkj, hk, hle⟩ :=
-          hEceTim.1 i xr mr hi hact hece hmay cv hcv hcwnd j s n hij hj hnew
+          hEceTim.1 i xr mr hi hact hece hmay hred cv hcv hcwnd j s n hij hj hnew
         exact ⟨k, tk, hik, hkj, by rwa [getElem?_snoc_lt_local (by omega)],
           by rwa [rtoAtReaction_snoc_nonReaction_local cfg.rto a tr e hnr hilt]⟩
       · have hklt := lt_of_getElem?_snoc_ne_local hk (hne_tim tk).symm
         have hilt : i < tr.length := by omega
         rw [getElem?_snoc_lt_local hilt] at hi; rw [getElem?_snoc_lt_local hklt] at hk
-        rw [take_snoc_le tr e (by omega)] at hmay hcv
+        rw [take_snoc_le tr e (by omega)] at hmay hred hcv
         have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
             (match e' with | .timerExpired _ => False | _ => True) :=
           fun j hij hjk e' hj => hmid j hij hjk e' (by rwa [getElem?_snoc_lt_local (by omega)])
         rw [rtoAtReaction_snoc_nonReaction_local cfg.rto a tr e hnr hilt]
-        exact hEceTim.2 i xr mr hi hact hece hmay cv hcv hcwnd k tk hik hk hmid'
+        exact hEceTim.2 i xr mr hi hact hece hmay hred cv hcv hcwnd k tk hik hk hmid'
     -- EcnResponseOk
     · intro i xr mr pc hi hact hece hest hmay hcv hred j s n hij hj hss hdata
       have hjlt := lt_of_getElem?_snoc_ne_local hj (hne_sent s n).symm
@@ -1284,7 +1311,7 @@ theorem endpoint_snoc_reopen_old {Secret M : Type}
     · refine ⟨fun i ti y hi _ hep => ?_, fun i j s n xr mr ep hij hi hj hss hep hout => ?_,
         fun i xr mr hi hrep _ => ?_, fun i xr mr hi hrep k tk cv hrek hk hcub hmid pc hpc => ?_,
         fun i j s n xr mr hi hrep i' hii' hi'j hi' hss x' m' hj hout hmid => ?_,
-        fun i ti y hi _ => ?_⟩
+        fun i ti y hi _ => ?_, fun i s n ep r hi hss hep hr => ?_⟩
       · have hilt := lt_of_getElem?_snoc_ne_local hi (hne_loss ti y).symm
         rw [getElem?_snoc_lt_local hilt] at hi
         rw [take_snoc_le tr e (by omega)] at hep ⊢
@@ -1303,7 +1330,7 @@ theorem endpoint_snoc_reopen_old {Secret M : Type}
           rw [take_snoc_le tr e (by omega), take_snoc_le tr e (by omega)] at hout
           simp only [tr', List.length_append, List.length_singleton]
           rw [range_filter_snoc_local (by simp [e])]
-          refine le_trans (le_of_eq (congrArg (· * 2) (congrArg List.length ?_)))
+          refine le_trans (le_of_eq (congrArg List.length ?_))
             (hLossRec.2.1 i j s n xr mr ep hij hi hj hss hep hout)
           apply List.filter_congr
           intro k hk
@@ -1333,8 +1360,20 @@ theorem endpoint_snoc_reopen_old {Secret M : Type}
           rw [take_snoc_le tr e (by omega)] at hcub hpc
           rw [reactionEnd_snoc_local tr e hnr hilt] at hrek
           have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
-              (match e' with | .lossDetected _ _ | .timerExpired _ => False | _ => True) :=
-            fun j hij hjk e' hj => hmid j hij hjk e' (by rwa [getElem?_snoc_lt_local (by omega)])
+              (match e' with
+               | .lossDetected _ _ | .timerExpired _ => False
+               | .congestion _ c' =>
+                   reactionEnd tr i ≤ j →
+                   ∀ pc', congestionNow (tr.take j) = some pc' → pc'.cwnd ≤ c'.cwnd
+               | _ => True) := by
+            intro j hij hjk e' hj
+            have hm := hmid j hij hjk e' (by rwa [getElem?_snoc_lt_local (by omega)])
+            cases e' with
+            | congestion _ c' =>
+              intro hre pc' hpc'
+              exact hm (by rw [reactionEnd_snoc_local tr e hnr hilt]; exact hre) pc'
+                (by rwa [take_snoc_le tr e (by omega)])
+            | _ => exact hm
           exact hLossRec.2.2.2.1 i xr mr hi hrep k tk cv hrek hk hcub hmid' pc hpc
       · have hj_le : j < tr.length + 1 := by
           have := (List.getElem?_eq_some_iff.mp hj).1; simpa [tr'] using this
@@ -1358,8 +1397,20 @@ theorem endpoint_snoc_reopen_old {Secret M : Type}
           simp only [tr', List.length_append, List.length_singleton]
           rw [range_filter_snoc_local (by simp; omega)]
           have hmid' : ∀ k, i < k → k ≤ reactionEnd tr j - 1 → ∀ e', tr[k]? = some e' →
-              (match e' with | .lossDetected _ _ | .timerExpired _ => False | _ => True) :=
-            fun k hik hkh e' hk => hmid k hik hkh e' (by rwa [getElem?_snoc_lt_local (by omega)])
+              (match e' with
+               | .lossDetected _ _ | .timerExpired _ => False
+               | .congestion _ c' =>
+                   reactionEnd tr i ≤ k →
+                   ∀ pc', congestionNow (tr.take k) = some pc' → pc'.cwnd ≤ c'.cwnd
+               | _ => True) := by
+            intro k hik hkh e' hk
+            have hm := hmid k hik hkh e' (by rwa [getElem?_snoc_lt_local (by omega)])
+            cases e' with
+            | congestion _ c' =>
+              intro hre pc' hpc'
+              exact hm (by rw [reactionEnd_snoc_local tr e hnr hilt]; exact hre) pc'
+                (by rwa [take_snoc_le tr e (by omega)])
+            | _ => exact hm
           refine le_trans (le_of_eq (congrArg List.sum ?_))
             (hLossRec.2.2.2.2.1 i j s n xr mr hi hrep i' hii' hi'j hi' hss x' m' hj hout hmid')
           apply List.map_congr_left
@@ -1375,6 +1426,16 @@ theorem endpoint_snoc_reopen_old {Secret M : Type}
         have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
         exact ⟨k, tk, cv, pc, hik, by rwa [reactionEnd_snoc_local tr e hnr hilt],
           by rwa [getElem?_snoc_lt_local hklt], hpc, h1, h2, h3, h4⟩
+      · have hilt := lt_of_getElem?_snoc_ne_local hi (hne_sent s n).symm
+        rw [getElem?_snoc_lt_local hilt] at hi
+        rw [take_snoc_le tr e (by omega)] at hss hep hr
+        simp only [tr', List.length_append, List.length_singleton]
+        rw [range_filter_snoc_local (by simp [e])]
+        refine le_trans (le_of_eq (congrArg List.length ?_))
+          (hLossRec.2.2.2.2.2.2 i s n ep r hi hss hep hr)
+        apply List.filter_congr; intro k hk
+        have hklt : k < tr.length := List.mem_range.mp hk
+        rw [getElem?_snoc_lt_local hklt, take_snoc_le tr e (by omega)]
     -- LocalAddressOk
     · intro i j s ms hij hj
       have hjlt := lt_of_getElem?_snoc_ne_local hj (hne_sent s ms).symm
@@ -1718,15 +1779,15 @@ theorem endpoint_singleton_reopen_new {Secret M : Type}
     · intro i _ _ _ _ _ _ _ hi; exact False.elim (hsing_ne i _ hi (by intro h; cases h))
     · exact ⟨fun j _ _ hj => False.elim (hsing_ne j _ hj (by intro h; cases h)),
         fun i _ hi => False.elim (hsing_ne i _ hi (by intro h; cases h))⟩
-    · intro i _ hi; exact False.elim (hsing_ne i _ hi (by intro h; cases h))
+    · intro i _ _ _ hi; exact False.elim (hsing_ne i _ hi (by intro h; cases h))
     · exact hsing_pref _ trivial
     · exact ⟨hsing_pref _ trivial,
         fun i _ hi => False.elim (hsing_ne i _ hi (by intro h; cases h)),
         fun _ _ _ _ _ _ _ _ _ j _ _ _ hj => False.elim (hsing_ne j _ hj (by intro h; cases h))⟩
     · intro i _ _ _ _ _ _ hi; exact False.elim (hsing_ne i _ hi (by intro h; cases h))
     · exact hsing_pref _ trivial
-    · exact ⟨fun _ _ _ _ _ _ _ _ _ _ j _ _ _ hj => False.elim (hsing_ne j _ hj (by intro h; cases h)),
-        fun _ _ _ _ _ _ _ _ _ _ k _ _ hk => False.elim (hsing_ne k _ hk (by intro h; cases h))⟩
+    · exact ⟨fun _ _ _ _ _ _ _ _ _ _ _ j _ _ _ hj => False.elim (hsing_ne j _ hj (by intro h; cases h)),
+        fun _ _ _ _ _ _ _ _ _ _ _ k _ _ hk => False.elim (hsing_ne k _ hk (by intro h; cases h))⟩
     · intro _ _ _ _ _ _ _ _ _ _ _ j _ _ _ hj; exact False.elim (hsing_ne j _ hj (by intro h; cases h))
     · exact ⟨fun i _ _ _ hi => False.elim (hsing_ne i _ hi (by intro h; cases h)),
         fun i _ hi => False.elim (hsing_ne i _ hi (by intro h; cases h)),
@@ -1757,7 +1818,8 @@ theorem endpoint_singleton_reopen_new {Secret M : Type}
         fun i _ _ _ xr mr hi hrep => by
           obtain ⟨rfl, _⟩ := hsing_only i _ hi
           simp [repairs, lossEpisode, prefixes, prefixesAux] at hrep,
-        fun i _ _ hi => False.elim (hsing_ne i _ hi (by intro h; cases h))⟩
+        fun i _ _ hi => False.elim (hsing_ne i _ hi (by intro h; cases h)),
+        fun i _ _ _ _ hi => False.elim (hsing_ne i _ hi (by intro h; cases h))⟩
     · intro _ j _ _ _ hj; exact False.elim (hsing_ne j _ hj (by intro h; cases h))
     · intro xr mr hx
       simp at hx; obtain ⟨rfl, rfl⟩ := hx
