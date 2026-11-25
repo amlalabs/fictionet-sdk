@@ -1714,3 +1714,61 @@ fn a_cname_loop_is_an_error() {
     let result = host.dns_mut(h).get_query_result(q);
     assert_eq!(result, Err(GetQueryResultError::Failed));
 }
+
+/// The result of an A lookup of "q.x" answered, in one packet, by a chain
+/// of `hops` CNAME records from "q.x" through "c1.x", "c2.x", ... and an A
+/// record at the chain's last name.
+fn lookup_through_cname_chain(
+    hops: usize,
+    seed: u64,
+) -> Result<Vec<IpAddress>, GetQueryResultError> {
+    let mut host = Host::new_v4(CLIENT_V4, seed);
+    let h = host.set.add(DnsSocket::new(
+        &[IpAddress::Ipv4(SERVER1_V4)],
+        make_slots(1),
+    ));
+    let q = start(&mut host, h, "q.x", DnsQueryType::A);
+    let _ = host.poll_at_ms(0);
+    let sent = host.take_sent();
+    let (_, _, port, _, p) = parse_v4_udp(&sent[0]);
+    let names: Vec<Vec<u8>> = (0..=hops)
+        .map(|i| {
+            if i == 0 {
+                wire_name("q.x")
+            } else {
+                wire_name(&format!("c{i}.x"))
+            }
+        })
+        .collect();
+    let address = [5u8, 6, 7, 8];
+    let mut answers: Vec<(&[u8], u16, u32, &[u8])> = (0..hops)
+        .map(|i| (&names[i][..], 5u16, 60u32, &names[i + 1][..]))
+        .collect();
+    answers.push((&names[hops][..], 1, 60, &address[..]));
+    let reply = build_dns_reply(txid_of(p), 0x8180, &names[0], 1, &answers);
+    host.deliver_v4(10, SERVER1_V4, CLIENT_V4, 53, port, &reply);
+    host.dns_mut(h)
+        .get_query_result(q)
+        .map(|r| r.iter().copied().collect())
+}
+
+/// RFC 1034 3.6.2: "CNAME loops signalled as an error"; the resolver
+/// follows at most 16 aliases in a packet. A chain of 15 or of exactly 16
+/// CNAMEs whose last name has an address resolves to it; one that needs a
+/// 17th alias does not, and neither does a loop (`a_cname_loop_is_an_error`).
+#[test]
+fn a_cname_chain_of_sixteen_resolves_and_one_of_seventeen_does_not() {
+    let address = IpAddress::Ipv4(Ipv4Address::new(5, 6, 7, 8));
+    assert_eq!(
+        lookup_through_cname_chain(15, 0x4444_0b15),
+        Ok(vec![address])
+    );
+    assert_eq!(
+        lookup_through_cname_chain(16, 0x4444_0b16),
+        Ok(vec![address])
+    );
+    assert_eq!(
+        lookup_through_cname_chain(17, 0x4444_0b17),
+        Err(GetQueryResultError::Failed)
+    );
+}
