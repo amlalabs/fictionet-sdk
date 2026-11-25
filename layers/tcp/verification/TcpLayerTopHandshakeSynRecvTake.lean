@@ -263,7 +263,7 @@ theorem take_general_synReceived_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memor
             refine ⟨fun _ => ?_, fun s4 hne _ => absurd rfl hne⟩
             cases hpend : row'.reports.pending <;>
               simp only [hpend, bind_ok, ↓reduceIte, Bool.false_eq_true, Bool.true_or,
-                Bool.false_or] <;> rfl
+                Bool.false_or]
           | Reset q =>
             refine ⟨fun h => (by cases h), fun s4 _ howe => ?_⟩
             cases hpend : row'.reports.pending <;>
