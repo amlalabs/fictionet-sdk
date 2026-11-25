@@ -1143,8 +1143,7 @@ theorem timer_resend_cursor_of_sent {old row : conn.Conn Bf Rn}
     (prior : TimerResendCursor old)
     (sound : ColdMaskSound old)
     (planned : TcpLayerTopTimersBurstSent.PlanFacts old built.plan)
-    (sequential : 0 < built.plan.text.val ∨ (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8 →
-      built.plan.seq = old.send.next)
+    (planCursor : TcpLayerTopTimersBurstSent.PlanCursor old built.plan)
     (permitted : 0 < built.plan.text.val ∨ (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8 →
       0 < old.send.window.val ∨ (built.plan.flags &&& arrive.SYN) ≠ 0#u8)
     (run : output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -1157,11 +1156,15 @@ theorem timer_resend_cursor_of_sent {old row : conn.Conn Bf Rn}
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     now old row built sound run
   have endBound : built.plan.seq.val ≤ endSeq.val := by rw [cursor.end_val]; omega
-  exact ⟨endSeq, cursor,
-    timer_resend_cursor_sent built.plan.seq endSeq (built.plan.flags &&& arrive.SYN) prior
+  refine ⟨endSeq, cursor, ?_⟩
+  by_cases timeout : old.congestion.recovery = .Timeout
+  · exact timer_resend_cursor_sent built.plan.seq endSeq (built.plan.flags &&& arrive.SYN) prior
       cursor.recovery cursor.resend_no cursor.una cursor.next_val cursor.max_val planned.seq_le_max
-      endBound (fun occupied => sequential (cursor.end_ne.mp occupied))
-      (fun occupied => permitted (cursor.end_ne.mp occupied)) frontier⟩
+      endBound (fun occupied => (planCursor (prior timeout).1 (cursor.end_ne.mp occupied)).1)
+      (fun occupied => permitted (cursor.end_ne.mp occupied)) frontier
+  · intro afterTimeout
+    rw [cursor.recovery] at afterTimeout
+    exact (timeout afterTimeout).elim
 
 #print axioms timer_resend_cursor_of_sent
 
@@ -1174,8 +1177,7 @@ theorem timer_resend_cursor_of_write_chosen
     (present : SlotSome mem s i old) (prepared : s.prepared = .Row i)
     (prior : TimerResendCursor old) (sound : ColdMaskSound old)
     (planned : TcpLayerTopTimersBurstSent.PlanFacts old s.built.plan)
-    (sequential : 0 < s.built.plan.text.val ∨ (s.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8 →
-      s.built.plan.seq = old.send.next)
+    (planCursor : TcpLayerTopTimersBurstSent.PlanCursor old s.built.plan)
     (permitted : 0 < s.built.plan.text.val ∨ (s.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8 →
       0 < old.send.window.val ∨ (s.built.plan.flags &&& arrive.SYN) ≠ 0#u8)
     (writes : ∀ b result, output.Conn.write mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -1189,7 +1191,7 @@ theorem timer_resend_cursor_of_write_chosen
     TcpLayerTopTimersBurst.write_chosen_row_spec mem storage
       s s' now out out' i old prepared observed writes run
   obtain ⟨endSeq, cursor, kept⟩ :=
-    timer_resend_cursor_of_sent prior sound planned sequential permitted sent
+    timer_resend_cursor_of_sent prior sound planned planCursor permitted sent
   obtain ⟨sameCount, readBack⟩ := storage.2.1 s.rows i old back read row
   refine ⟨row, endSeq, ⟨count, ?_, bound, ?_⟩, cursor, kept⟩
   · rw [rows]
