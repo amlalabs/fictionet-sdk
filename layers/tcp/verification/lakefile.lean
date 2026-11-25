@@ -198,3 +198,9 @@ package layerTcp where
 
 -- Phase 4: one row slot changed with nothing logged keeps TcpTopRel.
 @[default_target] lean_lib TcpLayerTopTimersTickFrame
+
+-- Phase 4: the row clock moves forward (slot facts across row.now := max row.now now).
+@[default_target] lean_lib TcpLayerTopTimersTickNow
+
+-- Phase 4: Tcp.tick_row_for_take on v2.2 (clock step, tick, settle_listen, flags).
+@[default_target] lean_lib TcpLayerTopTimersTickTake
