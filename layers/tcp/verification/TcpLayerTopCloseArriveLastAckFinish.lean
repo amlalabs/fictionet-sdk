@@ -28,7 +28,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopAssembly
 open TcpLayerTopCloseLog TcpLayerTopCloseFrame
-open TcpLayerTopCloseArriveCommon TcpLayerTopCloseArriveTwRfc
+open TcpLayerTopCloseArriveCommon TcpLayerTopCloseArriveUntaken
 open TcpLayerTopCloseHelpers TcpLayerTopCloseReopen
 open TcpLayerTopCloseArriveLastAckLog TcpLayerTopCloseArriveLastAckBurst
 
@@ -80,8 +80,8 @@ theorem finish_lastAck_close {M Bf Rn Rw Ow : Type}
     (hxt : x.t = now1.val) (hxb : x.bytes = tcpOcts bytes.val)
     (hxarr : x.arrival = dgArrival dg net segSpec)
     (hact_proc : x.d.action = .process)
+    (hnd : discardsSyn x.arrival = false)
     (hrs : receiveState inc.agreed inc.proto = some rs) (hdone : rs.finDone = true)
-    (hph1 : phase inc.agreed (inc.proto ++ [.received x]) = .synchronized)
     (hiss1 : (sndState inc.agreed (inc.proto ++ [.received x])).iss = (sndState inc.agreed inc.proto).iss)
     (hend1 : ended (inc.proto ++ [.received x]) = false)
     (hnrst1 : awaitingRstClose (inc.proto ++ [.received x]) = false)
@@ -99,10 +99,10 @@ theorem finish_lastAck_close {M Bf Rn Rw Ow : Type}
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key (netSwap (TcpSegmentRfc.netOf net)) 0
         tcpEndpointConfig inc.agreed
         (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [] } :: rsE.take k)
-        (inc.start == .reopened))
+        inc.start.isReopened)
     (hno1 : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [] } :: rsE)
-      (inc.start == .reopened))
+      inc.start.isReopened)
     (hclose : LastAckCloseRel laws config i row c' now1) :
     ArriveObl mem laws config key s l h now b := by
   let s' : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows_final, reports_owed := true }
@@ -177,7 +177,7 @@ theorem finish_lastAck_close {M Bf Rn Rw Ow : Type}
       · exact le_of_eq (hrsE y h1).2
   -- the endpoint log after the reaction entries, then closed
   have htrR : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net' 0 tcpEndpointConfig
-      inc.agreed (entries inc.log ++ .received x m :: rsE) (inc.start == .reopened) := by
+      inc.agreed (entries inc.log ++ .received x m :: rsE) inc.start.isReopened := by
     have h0 := htrk rsE.length (le_refl _)
     rwa [List.take_of_length_le (le_refl _)] at h0
   have hno_abortR : (entries inc.log ++ .received x m :: rsE).any Entry.abortCall = false := by
@@ -199,11 +199,6 @@ theorem finish_lastAck_close {M Bf Rn Rw Ow : Type}
       rw [List.take_zero] at h0
       rw [hinc1_ent]; exact h0
   have hxs : x.seg = segSpec := by unfold Rx.seg; rw [hxarr]; rfl
-  have htag1 : TagOk inc.pair x1 :=
-    tagOk_some_nonopen inc.pair (.received x m)
-      (fun lp rp la h0 => by
-        simp [Ev.ends] at h0; obtain ⟨rfl, rfl, rfl⟩ := h0
-        exact ⟨by rw [hxs]; exact hloc_port, by rw [hxs]; exact hrem_port, hloc_a⟩) rfl
   have hrec_nm := hR.1 nmId hrmi.in_names
   have hlen_sub : (subLog nmId (toHostLog l)).length = TcpLayerTopRecoverable.total pre + inc.own.length := by
     have hflat := hrec_nm.2.2.2.2.2.1; rw [hcs_eq] at hflat
@@ -218,46 +213,21 @@ theorem finish_lastAck_close {M Bf Rn Rw Ow : Type}
   have hrecAt_nm : recordAt cs (toHostLog l) nmId = ⟨[inc.pair], []⟩ := by
     unfold recordAt stateOf; rw [hcs_eq, hlen_sub, hcur_nm]; dsimp only
     rw [show proj (entries inc.log) = inc.proto from rfl, hrmi.not_ended, hph_ne_start]; rfl
-  have hevok1 : EvOk cs (toHostLog l) (HostEv.conn nmId x1) := by
-    unfold EvOk; dsimp only [x1]
-    refine ⟨.tcb inc.pair, ?_, ?_, fun _ h0 => by cases h0⟩
-    · have hp_of : pairOf inc.pair x = inc.pair := by unfold pairOf; rw [hxs, hloc_port, hrem_port]
-      rw [hp_of]; refine ⟨rfl, List.mem_flatMap.mpr ⟨nmId, hrmi.in_names, by rw [hrecAt_nm]; simp⟩⟩
-    · unfold Holds; rw [hrecAt_nm]
+  have hdisp1 : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair) :=
+    ⟨hnd, rfl, List.mem_flatMap.mpr ⟨nmId, hrmi.in_names, by rw [hrecAt_nm]; simp⟩⟩
   have hre1 : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (pre ++ [inc1]) :=
     incReopens_extendLast_nonToListen hR hrmi.in_names hcs_eq hhost_le rfl
       (fun r m0 he => by
         obtain ⟨rfl, rfl⟩ := Entry.received.inj (Ev.entry.inj he)
         rw [hact_proc]; decide)
+      (fun _ h0 => by dsimp only [e1] at h0; cases h0)
       (by rw [hinc1_proto]; exact hiss1) hok1
-  have hend1' : ended inc1.proto = false := by rw [hinc1_proto]; exact hend1
-  have htcb1 : ∀ p, p ∈ (stateOf (pre ++ [inc1])
-      (TcpLayerTopRecoverable.total pre + inc.own.length + 1) (awaitsAt nmId (toHostLog l))).tcbs →
-      p ∈ (stateOf (pre ++ [inc]) (TcpLayerTopRecoverable.total pre + inc.own.length)
-        (awaitsAt nmId (toHostLog l))).tcbs := by
-    intro p hp
-    have h1 : stateOf (pre ++ [inc]) (TcpLayerTopRecoverable.total pre + inc.own.length)
-        (awaitsAt nmId (toHostLog l)) = recordAt cs (toHostLog l) nmId := by
-      unfold recordAt; rw [hcs_eq, hlen_sub]
-    rw [h1, hrecAt_nm]
-    have hcur' : current (pre ++ [inc1]) (TcpLayerTopRecoverable.total pre + inc.own.length + 1) =
-        some (inc1, inc1.log) := by
-      have hlen' : inc1.own.length = inc.own.length + 1 := by
-        simp [inc1, TcpLayerTopRecoverable.extendLast]
-      rw [Nat.add_assoc, ← hlen']; exact TcpLayerTopRecoverable.current_last inc1 pre
-    unfold stateOf at hp; rw [hcur'] at hp; dsimp only at hp
-    have hph' : phase inc1.agreed (proj (entries inc1.log)) = .synchronized := by
-      show phase inc.agreed inc1.proto = .synchronized
-      rw [hinc1_proto]; exact hph1
-    rw [show proj (entries inc1.log) = inc1.proto from rfl, hend1'] at hp
-    rw [show proj (entries inc1.log) = inc1.proto from rfl] at hph'
-    rw [hph'] at hp
-    simpa [inc1, TcpLayerTopRecoverable.extendLast] using hp
   have hR1 : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog l ++ [HostEv.conn nmId x1]) cs1 :=
-    hostReads_snoc_conn_received hR hrmi.in_names hcs_eq x1 hhost_le
-      (by simp [x1, e1, Ev.time, Entry.time]) htag1 rfl rfl hevok1
-      (fun h0 => by rw [hend1'] at h0; cases h0) htcb1 hok1 hre1
+    TcpLayerTopDataRfcHostRx.hostReads_snoc_conn_received hR hrmi.in_names hcs_eq hrmi.not_ended
+      (by rw [hph_sync]; decide) hhost_le hok1
+      ⟨by rw [hxs]; exact hloc_port, by rw [hxs]; exact hrem_port, hloc_a⟩
+      ⟨by rw [hact_proc]; decide, by rw [hact_proc]; decide⟩ hre1 hdisp1
   -- `HostReads`, step 2: the reaction entries
   have hcs1_nm : cs1 nmId = pre ++ [inc1] := by simp [cs1, TcpLayerTopRecoverable.csSnoc, inc1]
   have hnm1 : nmId ∈ names (toHostLog l ++ [HostEv.conn nmId x1]) := by
@@ -309,15 +279,15 @@ theorem finish_lastAck_close {M Bf Rn Rw Ow : Type}
     · trivial
   have hreC : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (pre ++ [incC]) :=
     incReopens_extendLast_closeAbort hR2 hnm2 hcs2_nm hhost_le2 rfl
-      (fun _ _ h0 => by dsimp only [ec] at h0; cases h0)
+      (fun _ _ h0 => by dsimp only [ec] at h0; cases h0) (fun _ h0 => by dsimp only [ec] at h0; cases h0)
       (by rw [hincC_proto, hincR_proto, TcpLayerTopHandshakeReclaim.sndState_snoc_closed]) hokC
   have hR3 : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (L2 ++ [HostEv.conn nmId xc]) cs3 :=
     TcpLayerTopRecoverable.hostReads_snoc hR2 hnm2 hcs2_nm xc hhost_le2 rfl
       (tagOk_none incR.pair (.wire (.closed x.t .finished)) rfl rfl rfl)
       rfl rfl (fun _ _ => trivial)
-      (fun _ => nextStart_of_closed incR x.t .finished)
-      (fun p hp => by rw [stateOf_end_tcbs_empty pre incR ec _ hendC] at hp; cases hp)
+      (fun _ => nextStart_of_closed incR x.t .finished (by decide))
+      (fun p hp => by rw [stateOf_end_tcbs_empty pre incR xc.ev _ hendC] at hp; cases hp)
       hokC hreC
   -- `HostReads`, step 4: `.report t .closedNormally`
   have hcs3_nm : cs3 nmId = pre ++ [incC] := by simp [cs3, TcpLayerTopRecoverable.csSnoc, incC]
@@ -340,7 +310,8 @@ theorem finish_lastAck_close {M Bf Rn Rw Ow : Type}
     · trivial
   have hreF : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (pre ++ [incF]) :=
     incReopens_extendLast_closeAbort hR3 hnm3 hcs3_nm hhost_le3 rfl
-      (fun _ _ h0 => by dsimp only [er] at h0; cases h0) (by rw [hincF_proto, hincC_proto]) hokF
+      (fun _ _ h0 => by dsimp only [er] at h0; cases h0) (fun _ h0 => by dsimp only [er] at h0; cases h0)
+      (by rw [hincF_proto, hincC_proto]) hokF
   have hR4 : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       ((L2 ++ [HostEv.conn nmId xc]) ++ [HostEv.conn nmId xr]) cs' :=
     TcpLayerTopRecoverable.hostReads_snoc hR3 hnm3 hcs3_nm xr hhost_le3 rfl
@@ -352,11 +323,12 @@ theorem finish_lastAck_close {M Bf Rn Rw Ow : Type}
           hincF_proto
         unfold nextStart
         rw [hp, List.getLast?_append_of_ne_nil _ (List.cons_ne_nil _ _)]; rfl)
-      (fun p hp => by rw [stateOf_end_tcbs_empty pre incC er _ hendF] at hp; cases hp)
+      (fun p hp => by rw [stateOf_end_tcbs_empty pre incC xr.ev _ hendF] at hp; cases hp)
       hokF hreF
   have hhost_eq : toHostLog l' = toHostLog l ++ xs.map (HostEv.conn nmId) := by
     show toHostLog (l ++ es) = _
-    rw [toHostLog_append, toHostLog_append, toHostLog_map_host, List.map_append]; rfl
+    rw [toHostLog_append, toHostLog_append, toHostLog_map_host, List.map_append]
+    simp [toHostLog, xs, qs, xr, er]
   have hL4 : (L2 ++ [HostEv.conn nmId xc]) ++ [HostEv.conn nmId xr] =
       toHostLog l ++ xs.map (HostEv.conn nmId) := by
     simp [L2, xs, qs, xc, List.map_append, List.map_map, Function.comp_def, List.append_assoc]
@@ -402,7 +374,7 @@ theorem finish_lastAck_close {M Bf Rn Rw Ow : Type}
         exact ⟨hji, hne_n, hsl0, hne_cl', hlast', hrmi1⟩
       · have hftj : HasFourTuple r'.state := by
           cases h0 : r'.state <;> first | exact absurd h0 hne_cl' | exact absurd h0 hlis | trivial
-        obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
+        obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
           c1, hlast1, hrmi1, -⟩ := hwfj.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hftj
         rw [hlast'] at hlast1; obtain rfl := Option.some.inj hlast1
         exact ⟨hji, hne_n, hsl0, hne_cl', hlast', hrmi1⟩
@@ -453,12 +425,17 @@ theorem finish_lastAck_close {M Bf Rn Rw Ow : Type}
     have howed_l' : owedState l' = some ost := by
       unfold owedState at host ⊢
       rw [show l' = l ++ es from rfl, owedFrom_append, host]
-      simp [es, owedFrom_append, owedFrom_map_host, owedFrom, owedStep]
+      show owedFrom ost (((x1 :: qs.map reactTag).map fun y => CallsEv.host (HostEv.conn nmId y)) ++
+          [CallsEv.queueReport nmId x.t .closedNormally]) = some ost
+      rw [owedFrom_append, owedFrom_map_host]
+      simp [owedFrom, HostCalls.owedStep]
     have hprs' : pendingReports l' = some (prs ++ [(nmId, .closedNormally)]) := by
       unfold pendingReports at hprs ⊢
       rw [show l' = l ++ es from rfl, pendingReportsFrom_append, hprs]
-      simp [es, pendingReportsFrom_append, reportsFrom_map_host, pendingReportsFrom, reportsStep,
-        upsertReport_closedNormally]
+      show pendingReportsFrom prs (((x1 :: qs.map reactTag).map fun y => CallsEv.host (HostEv.conn nmId y)) ++
+          [CallsEv.queueReport nmId x.t .closedNormally]) = some (prs ++ [(nmId, .closedNormally)])
+      rw [pendingReportsFrom_append, reportsFrom_map_host]
+      simp [pendingReportsFrom, reportsStep, upsertReport_closedNormally]
     have hcl_none : row.reports.close = conn.CloseReport.None := hRows.live_no_close_report i row hslot hne_cl
     have hrpr_c' : rowPendingReports c' = .closedNormally :: rowPendingReports row := by
       unfold rowPendingReports; rw [hclose.reports]; simp [hcl_none]
@@ -502,7 +479,7 @@ theorem finish_lastAck_close {M Bf Rn Rw Ow : Type}
       · exact List.mem_append_left _ (hQ.deferred_row_logged j r' hsl0 hst' hdef')
     · intro hadv j r' hsl'
       rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
-      · exact hclose.advice (hQ.advice_owed_sound hadv i row hslot)
+      · exact hclose.advice (hQ.advice_owed_sound hadv j row hslot)
       · exact hQ.advice_owed_sound hadv j r' hsl0
     · intro j r' hsl'
       rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
@@ -576,6 +553,22 @@ theorem finish_lastAck_close {M Bf Rn Rw Ow : Type}
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
         · rw [hclose.recv_storage]; exact hRows.rx_shift_eq j row hslot
         · exact hRows.rx_shift_eq j r' hsl0
+      retrans_limits_wf := fun j r' hsl' => by
+        rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
+        · rw [hclose.r1_ms, hclose.r2_syn_ms, hclose.r2_ms]; exact hRows.retrans_limits_wf j row hslot
+        · exact hRows.retrans_limits_wf j r' hsl0
+      syn_una_iss_sync := fun j r' hsl' hft => by
+        rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
+        · rw [hclose.state] at hft; cases hft
+        · exact hRows.syn_una_iss_sync j r' hsl0 hft
+      ts_offset_sync := fun j r' hsl' hft => by
+        rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
+        · rw [hclose.state] at hft; cases hft
+        · exact hRows.ts_offset_sync j r' hsl0 hft
+      receive_shift_sync := fun j r' hsl' hft => by
+        rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
+        · rw [hclose.state] at hft; cases hft
+        · exact hRows.receive_shift_sync j r' hsl0 hft
       pre_sync_clean := fun j r' hsl' => by
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
         · exact ⟨fun _ => hclose.recv_window, (fun h0 => by rw [hclose.state] at h0; cases h0),
@@ -805,5 +798,7 @@ theorem finish_lastAck_close {M Bf Rn Rw Ow : Type}
   rw [hes_t y hy] at ht''
   obtain rfl := Option.some.inj ht''
   rw [← hnow1_clk]; exact hxt
+
+#print axioms TcpLayerTopCloseArriveLastAckFinish.finish_lastAck_close
 
 end TcpLayerTopCloseArriveLastAckFinish
