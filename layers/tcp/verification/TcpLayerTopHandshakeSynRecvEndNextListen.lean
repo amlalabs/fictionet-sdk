@@ -222,6 +222,7 @@ theorem listenRow_match {Bf Rn : Type}
       syn_sent_syns := fun h => by cases h
       syn_recv_passive := fun h => by cases h
       syn_recv_reopened := fun h => by cases h
+      syn_recv_not_resumed := fun h => by cases h
       syn_recv_listen_carried := fun h => by cases h
       agreed_scaling_sync := fun h => absurd h hnft
       live_sync := fun h => absurd h hnft
@@ -241,7 +242,9 @@ theorem listenRow_match {Bf Rn : Type}
       cong_sync := fun h => absurd h hnft
       ecn_sync := fun h => absurd h hnft
       owed_sync := fun h => absurd h hnft
-      receive_mss_ok := hm.receive_mss_ok
+      receive_mss_ok := fun h => absurd h hnft
+      path_room := fun e he => by rw [hproto] at he; cases he
+      syn_unacked_no_text := fun h => absurd h hnft
       syn_ack_peer_sync := fun h => absurd h hnft
       ecn_setup_syn_ack := fun h => absurd h hnft
       urgent_sync := fun h => absurd h hnft
