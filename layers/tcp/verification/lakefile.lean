@@ -455,3 +455,5 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentAgreedUserTimers
 -- Phase 1 SYN-SENT (Claude worker tcp-pw-agreed-a4): user-call, data and report rules and NoPendingEndpointObligations read the same for any Agreed before any processed segment.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentAgreedUserRules
+-- SYN-SENT: the Agreed values are free until the peer SYN is processed (all rule groups).
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentAgreed
