@@ -1385,7 +1385,9 @@ theorem retransmit_timeout_clears_sack_rfc
   · obtain ⟨e, he, h⟩ := bind_ok_inv h
     unfold assemble.Runs.clear at he
     have he' := ok_inj he
-    obtain ⟨⟨ag, cg, b3, ru, p1, p2, cc'⟩, hcong, h⟩ := bind_ok_inv h
+    obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
+    obtain ⟨⟨p1, p2⟩, -, h⟩ := bind_ok_inv h
+    obtain ⟨⟨ag, cg, b3, ru, cc'⟩, hcong, h⟩ := bind_ok_inv h
     obtain ⟨self1, hself1, h⟩ := bind_ok_inv h
     obtain ⟨m, hm⟩ := refresh_cold_mask_eq iR iM eR eM _ _ hself1
     obtain ⟨rtt', -, h⟩ := bind_ok_inv h
@@ -1412,8 +1414,6 @@ theorem retransmit_timeout_clears_sack_rfc
     obtain ⟨⟨b5, i3⟩, hcw, hcong⟩ := bind_ok_inv hcong
     simp only [↓reduceIte] at hcw
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hcw)
-    obtain ⟨⟨_, _⟩, -, hcong⟩ := bind_ok_inv hcong
-    obtain ⟨⟨_, _⟩, -, hcong⟩ := bind_ok_inv hcong
     obtain ⟨_, -, hcong⟩ := bind_ok_inv hcong
     obtain ⟨⟨_, _⟩, -, hcong⟩ := bind_ok_inv hcong
     have hpair := ok_inj hcong
