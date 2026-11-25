@@ -1,4 +1,6 @@
 import TcpLayerTopDataGeneralClassify
+import TcpLayerTopCloseArriveSyncSpec
+import TcpLayerTopCloseArriveAckSyncSpec
 
 /-! # Classifying a run of `arrive_open_general_with` (`TcpLayerTopDataGeneralClassifyRun`)
 

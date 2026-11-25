@@ -1,7 +1,5 @@
 import TcpLayerTopDataGeneralRxRecv
 import TcpLayerTopDataGeneralRxBridge
-import TcpLayerTopCloseArriveSyncSpec
-import TcpLayerTopCloseArriveAckSyncSpec
 
 /-! # The open-row classifier (`TcpLayerTopDataGeneralClassify`)
 
