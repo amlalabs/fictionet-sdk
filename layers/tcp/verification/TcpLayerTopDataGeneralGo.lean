@@ -3886,7 +3886,8 @@ and `idle_deadlines_exact` (idle off: kept; idle on: `heard` re-arms);
 reopened); `unacked_rto_armed` (the old log's earliest outstanding octet,
 `go_earliestOutstanding`, and the old row's `DueInv` clause with the timer
 kept, or `rto_deadline_armed` with it armed by `handle_ece`, under `hclk`,
-`hnow'` and `hready`); in `slot_wf` the keep-alive and user-timeout bounds, the idle
+`hnow'` and `hready`); the retransmission half of `zwp_armed`
+(SND.UNA < SND.NXT: octets outstanding, so `unacked_rto_armed`); in `slot_wf` the keep-alive and user-timeout bounds, the idle
 setting, the RTO range, and the keep-alive, SND.UNA, outstanding, last-heard
 and probe times (kept or set to now).
 `hfields` is every other field of the processed row's
@@ -4038,14 +4039,12 @@ theorem goStep_slice_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     -- most the host's, and a row ready to send or deferred stays so
     (hclk : s.clock.val ≤ s'.clock.val) (hnow' : c.now.val ≤ s'.clock.val)
     (hready : RowReadyOrDeferred c → RowReadyOrDeferred c')
-    (h_zwp_armed : ∀ b, TcpProtoSpec.peerAckWindow inc'.agreed inc'.proto = some (b, 0) →
+    -- the persist half of `zwp_armed` (SND.UNA = SND.NXT)
+    (h_zwp_persist : ∀ b, TcpProtoSpec.peerAckWindow inc'.agreed inc'.proto = some (b, 0) →
     0 < c'.send.buffer.len.val →
-    (c'.send.una = c'.send.next →
+    c'.send.una = c'.send.next →
       RowReadyOrDeferred c' ∨ c'.timers.persist ≠ seq.FAR ∨
-        seq.FAR.val ≤ s'.clock.val + max 1000 c'.rtt.rto.val) ∧
-    (c'.send.una.val < c'.send.next.val →
-      RowReadyOrDeferred c' ∨ c'.timers.retransmit ≠ seq.FAR ∨
-        seq.FAR.val ≤ s'.clock.val + max 1000 c'.rtt.rto.val))
+        seq.FAR.val ≤ s'.clock.val + max 1000 c'.rtt.rto.val)
     (h_fin_queued_progress : c'.send.fin = conn.Fin.Queued →
     RowReadyOrDeferred c' ∨
     c'.send.una.val < c'.send.max.val ∨
@@ -4086,7 +4085,7 @@ theorem goStep_slice_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
   obtain ⟨a1, a2⟩ := goStep_slice_ack_armed (s' := s') hRows hDue hslot hcs_nm hmatch0 env hrecv
     hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hce_back hbytes hdata samp hsamp
     m
-  obtain ⟨-, -, k_una, -, k_now, h'st, h'tw, h'twf, h'wake, hsend, k_iss, k_max, k_buf, k_fin, k_rtt,
+  obtain ⟨-, -, k_una, k_next, k_now, h'st, h'tw, h'twf, h'wake, hsend, k_iss, k_max, k_buf, k_fin, k_rtt,
     k_ro, k_rt, k_us, k_ps, k_os, k_idle, k_kam, k_utm, k_off, k_on⟩ :=
     go_slice_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
       hwf.2.2.2.2.2.2.2.1 hroom hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest hrfin
@@ -4188,6 +4187,31 @@ theorem goStep_slice_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     · rcases rto_deadline_armed c with h | h
       · exact Or.inr (Or.inl (by rw [hk]; exact h))
       · exact Or.inr (Or.inr (by rw [k_rtt]; omega))
+  -- the retransmission half of `zwp_armed`: with SND.UNA < SND.NXT (≤ SND.MAX, within
+  -- 2^30 + 2) octets are outstanding, so `unacked_rto_armed` applies.
+  have h_zwp_rto : c'.send.una.val < c'.send.next.val →
+      RowReadyOrDeferred c' ∨ c'.timers.retransmit ≠ seq.FAR ∨
+        seq.FAR.val ≤ s'.clock.val + max 1000 c'.rtt.rto.val := by
+    intro hlt
+    obtain ⟨-, -, -, w_nm, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+    obtain ⟨heq, hold⟩ := TcpLayerTopDataGeneralGoAckSndRow.go_earliestOutstanding (m := m)
+      (x := openRx c c.now.val bts arv .process (ce && ecnOn c)
+        (boardSeqs (boardOf ((runsLaw laws).view c'.recv.early.rows) c'.recv.early.len)) samp)
+      (bufLaw laws) (runsLaw laws) env hmatch0 hest hsa hshift hseg hsyn hack rfl rfl hgo hsend
+      (by rw [h'st]; trivial) k_iss k_una k_max
+    rw [k_una, k_next] at hlt
+    have hne : (UInt32.ofNat c.send.una.val != UInt32.ofNat c.send.max.val) = true := by
+      rw [bne_iff_ne, ne_eq]
+      intro h
+      have h2 := congrArg UInt32.toNat h
+      simp only [UInt32.toNat_ofNat'] at h2
+      have h32 : (2 : Nat) ^ 32 = 4294967296 := by decide
+      rw [h32] at h2
+      have := env.flight_le
+      omega
+    rw [hne] at hold
+    simp only [↓reduceIte] at hold
+    exact (h_unacked_rto_armed _ (heq.trans hold)).2
   have hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws)
       (l ++ [procEv (slotRecordId at_ c) inc.pair
         (openRx c c.now.val bts arv .process (ce && ecnOn c)
@@ -4265,7 +4289,7 @@ theorem goStep_slice_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     active_open_syn_due := fun hss => by rw [h'st] at hss; cases hss
     ack_deadline_armed := a1
     unacked_rto_armed := h_unacked_rto_armed
-    zwp_armed := h_zwp_armed
+    zwp_armed := fun b hb hlen => ⟨h_zwp_persist b hb hlen, h_zwp_rto⟩
     fin_queued_progress := h_fin_queued_progress
     fin_queued_ready := h_fin_queued_ready
     unsent_progress := h_unsent_progress
