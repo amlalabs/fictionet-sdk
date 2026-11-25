@@ -2198,20 +2198,22 @@ end HostBurst
 
 /-! ## 4. Clauses 5 & 6 of `Phase4Timers.progress_step` (`prepare_emit_burst_lt`, `prepare_unsent_burst_lt`) -/
 
-theorem prepare_emit_burst_lt {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem prepare_some_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' s'' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
-    (out out' : Slice U8)
     (hRel : TcpTopRel mem laws config key s l h)
-    (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
-    (hlen : out.length = hd.len.val)
-    (hemit : (tcpTakes mem).LayerInst.emit s' now out = ok (s'', out')) :
-    burst mem s'' < burst mem s := by
+    (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s')) :
+    burst mem s' ≤ burst mem s ∧
+      (s'.prepared = .Reset ∨ ∃ at_ row, s'.prepared = .Row at_ ∧
+        SlotSome mem s' at_ row ∧
+        PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst
+          mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built hd.len) := by
   obtain ⟨cs, _, hRows, _, _⟩ := hRel.witness
   obtain ⟨n, hcnt, _⟩ := hRows.count_ok
   change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = ok (some hd, s') at hprep
-  change Tcp.write_chosen mem s' now out = ok (s'', out') at hemit
   unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare at hprep
   obtain ⟨⟨o, s1⟩, hcl, hprep⟩ := bind_ok_inv hprep; simp only [uncurry_apply_pair] at hprep
   obtain ⟨hb1, hcnt1, hsome1⟩ := choose_len_burst_le mem laws.rows (runsLaw laws) s s1 now n o
@@ -2227,7 +2229,7 @@ theorem prepare_emit_burst_lt {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
       obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
       obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
       obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hprep)
-      exact lt_of_lt_of_le (write_chosen_reset_burst_lt mem s1 s'' now out out' hp hemit) hb1
+      exact ⟨hb1, Or.inl hp⟩
     | Row at_ =>
       simp only [hp] at hprep
       rcases hsome1 len rfl with hres | ⟨ridx, c, hpr, hr_lt, hrow_c, hready⟩
@@ -2245,16 +2247,33 @@ theorem prepare_emit_burst_lt {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
         have hd_len : hd.len = len := (congrArg fictionet_core.layer.Header.len (Option.some.inj hhd)).symm
         have hs'_eq : ({ s1 with prepared := Prepared.Row at_, built := b_out } : Tcp M Bf Rn Rw Ow) = s1 := by
           rw [← hp, hb_eq]
-        rw [hs'_eq] at hemit
-        have hlt2 := write_chosen_row_burst_lt mem laws.rows s1 s'' now out out' at_ n c
-          hp hcnt1 hr_lt hrow_c
-          (fun bw out2 hwr => write_ok_of_built _ _ _ _ c s1.built.plan s1.built out out2 bw
-            hready.cold_tx_sound hready.tx_ok hready.built_ok (by rw [hlen, hd_len, hready.len_eq]) hwr)
-          (fun c1 hsent => sent_burst_lt _ _ _ _ (effNow s1 now) c c1 s1.built
-            (lt_of_le_of_lt hready.next_max hready.max_lt) hready.max_lt hready.iss_una hready.iss_next
-            hready.next_max hready.una_max hready.rto_ge hready.ka_ms_ok hready.ut_ms_ok hready.idle_ok hready.plan_facts hsent)
-          hemit
-        exact lt_of_lt_of_le hlt2 hb1
+        rw [hs'_eq]
+        rw [hd_len]
+        exact ⟨hb1, Or.inr ⟨at_, c, hp, ⟨n, hcnt1, hr_lt, hrow_c⟩, hready⟩⟩
+
+theorem prepare_emit_burst_lt {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' s'' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    (out out' : Slice U8)
+    (hRel : TcpTopRel mem laws config key s l h)
+    (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
+    (hlen : out.length = hd.len.val)
+    (hemit : (tcpTakes mem).LayerInst.emit s' now out = ok (s'', out')) :
+    burst mem s'' < burst mem s := by
+  change Tcp.write_chosen mem s' now out = ok (s'', out') at hemit
+  obtain ⟨hb, hp | ⟨at_, row, hp, ⟨n, hcnt, hbound, hrow⟩, hready⟩⟩ :=
+    prepare_some_spec now hd hRel hprep
+  · exact lt_of_lt_of_le (write_chosen_reset_burst_lt mem s' s'' now out out' hp hemit) hb
+  · exact lt_of_lt_of_le (write_chosen_row_burst_lt mem laws.rows s' s'' now out out' at_ n row
+      hp hcnt hbound hrow
+      (fun bw out2 hwr => write_ok_of_built _ _ _ _ row s'.built.plan s'.built out out2 bw
+        hready.cold_tx_sound hready.tx_ok hready.built_ok (by rw [hlen, hready.len_eq]) hwr)
+      (fun row' hsent => sent_burst_lt _ _ _ _ (effNow s' now) row row' s'.built
+        (lt_of_le_of_lt hready.next_max hready.max_lt) hready.max_lt hready.iss_una hready.iss_next
+        hready.next_max hready.una_max hready.rto_ge hready.ka_ms_ok hready.ut_ms_ok hready.idle_ok
+        hready.plan_facts hsent)
+      hemit) hb
 
 theorem prepare_unsent_burst_lt {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -2265,51 +2284,48 @@ theorem prepare_unsent_burst_lt {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (hunsent : (tcpTakes mem).LayerInst.unsent s' now f = ok s'') :
     burst mem s'' < burst mem s := by
-  obtain ⟨cs, _, hRows, _, _⟩ := hRel.witness
-  obtain ⟨n, hcnt, _⟩ := hRows.count_ok
-  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = ok (some hd, s') at hprep
   change Tcp.unsent_chosen mem s' now = ok s'' at hunsent
-  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare at hprep
-  obtain ⟨⟨o, s1⟩, hcl, hprep⟩ := bind_ok_inv hprep; simp only [uncurry_apply_pair] at hprep
-  obtain ⟨hb1, hcnt1, hsome1⟩ := choose_len_burst_le mem laws.rows (runsLaw laws) s s1 now n o
-    hcnt hRel.clock_inv.deferred_clock (fun i row hi hr => burstRowWf_of_rel hRel ⟨n, hcnt, hi, hr⟩) hcl
-  cases o with
-  | none => cases (Prod.mk.inj (ok_inj hprep)).1
-  | some len =>
-    cases hp : s1.prepared with
-    | Nothing => simp only [hp] at hprep; cases (Prod.mk.inj (ok_inj hprep)).1
-    | Reset =>
-      simp only [hp] at hprep
-      obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
-      obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
-      obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
-      obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hprep)
-      exact lt_of_lt_of_le (unsent_chosen_reset_burst_lt mem s1 s'' now hp hunsent) hb1
-    | Row at_ =>
-      simp only [hp] at hprep
-      rcases hsome1 len rfl with hres | ⟨ridx, c, hpr, hr_lt, hrow_c, hready⟩
-      · rw [hp] at hres; cases hres
-      · rw [hp] at hpr; obtain rfl := Prepared.Row.inj hpr
-        rw [hrow_c, bind_ok] at hprep
-        simp only [lift, bind_ok] at hprep
-        obtain ⟨⟨b_out, _, _⟩, hbo, hprep⟩ := bind_ok_inv hprep; simp only [uncurry_apply_pair] at hprep
-        have hb_eq : b_out = s1.built := by
-          split at hbo
-          · obtain ⟨_, _, hbo⟩ := bind_ok_inv hbo; exact (Prod.mk.inj (ok_inj hbo)).1.symm
-          · exact (Prod.mk.inj (ok_inj hbo)).1.symm
-        obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
-        obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hprep)
-        have hs'_eq : ({ s1 with prepared := Prepared.Row at_, built := b_out } : Tcp M Bf Rn Rw Ow) = s1 := by
-          rw [← hp, hb_eq]
-        rw [hs'_eq] at hunsent
-        have hlt2 := unsent_chosen_row_burst_lt mem laws.rows s1 s'' now at_ n c
-          hp hcnt1 hr_lt hrow_c
-          (fun c1 hsent => sent_burst_lt _ _ _ _ (effNow s1 now) c c1 s1.built
-            (lt_of_le_of_lt hready.next_max hready.max_lt) hready.max_lt hready.iss_una hready.iss_next
-            hready.next_max hready.una_max hready.rto_ge hready.ka_ms_ok hready.ut_ms_ok hready.idle_ok hready.plan_facts hsent)
-          hunsent
-        exact lt_of_lt_of_le hlt2 hb1
+  obtain ⟨hb, hp | ⟨at_, row, hp, ⟨n, hcnt, hbound, hrow⟩, hready⟩⟩ :=
+    prepare_some_spec now hd hRel hprep
+  · exact lt_of_lt_of_le (unsent_chosen_reset_burst_lt mem s' s'' now hp hunsent) hb
+  · exact lt_of_lt_of_le (unsent_chosen_row_burst_lt mem laws.rows s' s'' now at_ n row
+      hp hcnt hbound hrow
+      (fun row' hsent => sent_burst_lt _ _ _ _ (effNow s' now) row row' s'.built
+        (lt_of_le_of_lt hready.next_max hready.max_lt) hready.max_lt hready.iss_una hready.iss_next
+        hready.next_max hready.una_max hready.rto_ge hready.ka_ms_ok hready.ut_ms_ok hready.idle_ok
+        hready.plan_facts hsent)
+      hunsent) hb
 
+theorem prepare_emit_retransmit_armed {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' s'' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {now : U64} {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {out out' : Slice U8} {i : Usize}
+    (rel : TcpTopRel mem laws config key s l h)
+    (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
+    (selected : s'.prepared = .Row i)
+    (len : out.length = hd.len.val)
+    (occupied : 0 < s'.built.plan.text.val ∨
+      (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8)
+    (emit : (tcpTakes mem).LayerInst.emit s' now out = ok (s'', out')) :
+    ∃ old row endSeq, SlotSome mem s' i old ∧ SlotSome mem s'' i row ∧
+      SentCursor old s'.built.plan row endSeq ∧ row.rtt = old.rtt ∧
+      (row.timers.retransmit ≠ seq.FAR ∨
+        seq.FAR.val ≤ s''.clock.val + max 1000 row.rtt.rto.val) := by
+  obtain ⟨_, hp | ⟨j, old, hp, present, ready⟩⟩ := prepare_some_spec now hd rel prep
+  · rw [selected] at hp
+    contradiction
+  · obtain rfl := Prepared.Row.inj (hp.symm.trans selected)
+    obtain ⟨row, endSeq, present', cursor, rtt, timer⟩ :=
+      write_chosen_row_retransmit_armed mem laws.rows present hp ready.rto_ge occupied
+        (fun bw result write => write_ok_of_built _ _ _ _ old s'.built.plan s'.built out result bw
+          ready.cold_tx_sound ready.tx_ok ready.built_ok (by rw [len, ready.len_eq]) write)
+        emit
+    exact ⟨old, row, endSeq, present, present', cursor, rtt, timer⟩
+
+#print axioms prepare_some_spec
+#print axioms prepare_emit_retransmit_armed
 #print axioms write_ok_of_built
 #print axioms prepare_emit_burst_lt
 #print axioms prepare_unsent_burst_lt
