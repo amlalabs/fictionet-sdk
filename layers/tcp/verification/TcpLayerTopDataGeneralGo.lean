@@ -524,10 +524,22 @@ private theorem bool_cases {b : Bool} {P : Prop} (h0 : b = false → P) (h1 : b 
   · exact h0 rfl
   · exact h1 rfl
 
+/-- What the steps of the `Go` tail before the text keep of an ESTABLISHED
+row: the receiving side, the urgent bookkeeping the text stage reads, the
+state, the agreement, the generation, the ends, the clock, the reports, the
+deferred bit and the negative advice owed. -/
+def StageKeep (c c' : conn.Conn B E) : Prop :=
+  c'.recv = c.recv ∧
+  c'.recv_cold.urgent_signaled = c.recv_cold.urgent_signaled ∧
+  c'.recv_cold.consumed = c.recv_cold.consumed ∧
+  c'.state = .Established ∧ c'.agreed = c.agreed ∧
+  c'.generation = c.generation ∧ c'.ends = c.ends ∧ c'.now = c.now ∧ c'.reports = c.reports ∧
+  (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+  c'.retrans.negative_advice_owed = c.retrans.negative_advice_owed
+
 /-- On an ESTABLISHED row (`OpenEnv`), the ACK check answering `Go`, `heard`,
-the Timestamps step of an acceptable segment and the ECN steps leave the
-receiving side, the urgent bookkeeping the text stage reads, the state and
-the agreement as they were. -/
+the Timestamps step of an acceptable segment and the ECN steps keep what
+`StageKeep` lists. -/
 theorem go_stage_rx (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 c3 c4 c5 : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
     (env : OpenEnv lwB lwE c a p rs) (hest : c.state = .Established)
@@ -541,10 +553,7 @@ theorem go_stage_rx (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR 
       conn.Conn.refresh_cold_mask iR iM eR eM
         { c4 with ecn := { tailEcn c4 sg with ece_owed := true } } = ok c5)
     (hc5b : (ce = true → c4.agreed.ecn = .Off) → c5 = { c4 with ecn := tailEcn c4 sg }) :
-    c5.recv = c.recv ∧
-    c5.recv_cold.urgent_signaled = c.recv_cold.urgent_signaled ∧
-    c5.recv_cold.consumed = c.recv_cold.consumed ∧
-    c5.state = .Established ∧ c5.agreed = c.agreed := by
+    StageKeep c c5 := by
   -- The ACK check.
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
@@ -564,26 +573,37 @@ theorem go_stage_rx (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR 
     by_contra hn
     have h1 := (hout (by omega)).1
     cases h1
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, hrecv2, -, -, hagr2, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, hrc2, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    hfa⟩ := hin hrange
-  have hst2 : c2.state = c.state :=
-    bool_cases (fun h => (hfa.1 h).2.1) (fun h => ((hfa.2 h).2.2.2
-      (by rw [hest]; intro hh; cases hh) (by rw [hest]; intro hh; cases hh)
-      (by rw [hest]; intro hh; cases hh)).2.1)
+  obtain ⟨-, hdef2, -, -, -, -, -, -, -, -, -, -, -, -, hrecv2, hnow2, hends2, hagr2, -, -, -, -,
+    -, -, -, -, -, -, -, -, -, -, -, -, -, -, hgen2, -, -, -, hrc2, -, -, -, -, -, -, hadv2, -, -,
+    -, -, -, -, -, -, -, hfa⟩ := hin hrange
+  have hfa' : c2.state = c.state ∧ c2.reports = c.reports :=
+    bool_cases (fun h => ⟨(hfa.1 h).2.1, (hfa.1 h).2.2.2.2.1⟩) (fun h =>
+      have hh := (hfa.2 h).2.2.2 (by rw [hest]; intro hh; cases hh)
+        (by rw [hest]; intro hh; cases hh) (by rw [hest]; intro hh; cases hh)
+      ⟨hh.2.1, hh.2.2.2.2.1⟩)
+  have hst2 := hfa'.1
+  have hdef2' : (c2.cold_mask.val &&& conn.COLD_DEFERRED.val) =
+      (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+    rw [hdef2, hst2, hest]
   -- `heard`.
   obtain ⟨c3', hc3', hc3eq, -⟩ := TcpLayerTopDataArriveAck.alive_heard_spec iR iM eR eM c2 c2.now
   rw [hc3] at hc3'
   obtain rfl := TcpLayerArrive.ok_inj hc3'
-  have h3 : c3.recv = c.recv ∧ c3.recv_cold = c.recv_cold ∧ c3.state = c.state ∧
-      c3.agreed = c.agreed := by
-    rw [hc3eq]; exact ⟨hrecv2, hrc2, hst2, hagr2⟩
+  have h3 : c3.recv = c.recv ∧ c3.recv_cold = c.recv_cold ∧ c3.state = .Established ∧
+      c3.agreed = c.agreed ∧ c3.generation = c.generation ∧ c3.ends = c.ends ∧ c3.now = c.now ∧
+      c3.reports = c.reports ∧
+      (c3.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+      c3.retrans.negative_advice_owed = c.retrans.negative_advice_owed := by
+    rw [hc3eq]
+    exact ⟨hrecv2, hrc2, by rw [← hest]; exact hst2, hagr2, hgen2, hends2, hnow2, hfa'.2, hdef2',
+      hadv2⟩
+  have hk3 : StageKeep c c3 := by
+    obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10⟩ := h3
+    exact ⟨a1, by rw [a2], by rw [a2], a3, a4, a5, a6, a7, a8, a9, a10⟩
   -- The Timestamps step.
-  have h4 : c4.recv = c.recv ∧ c4.recv_cold.urgent_signaled = c.recv_cold.urgent_signaled ∧
-      c4.recv_cold.consumed = c.recv_cold.consumed ∧ c4.state = c.state ∧
-      c4.agreed = c.agreed := by
+  have hk4 : StageKeep c c4 := by
     cases hs : c3.agreed.stamps
-    · rw [hc4b hs]; exact ⟨h3.1, by rw [h3.2.1], by rw [h3.2.1], h3.2.2.1, h3.2.2.2⟩
+    · rw [hc4b hs]; exact hk3
     · have hrun := hc4a hs
       obtain ⟨c4', hc4', hform⟩ :=
         TcpLayerTopCloseArriveSyncSpec.note_timestamp_spec (iR := iR) (iM := iM) (eR := eR)
@@ -592,25 +612,29 @@ theorem go_stage_rx (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR 
       obtain rfl := TcpLayerArrive.ok_inj hc4'
       revert hform
       cases sg.stamps with
-      | none => intro hform; rw [hform]; exact ⟨h3.1, by rw [h3.2.1], by rw [h3.2.1], h3.2.2.1, h3.2.2.2⟩
+      | none => intro hform; rw [hform]; exact hk3
       | some q =>
         rcases q with ⟨v, e⟩
         rintro ⟨pos, -, hform⟩
         rw [hform]
         split
-        · exact ⟨h3.1, by rw [h3.2.1], by rw [h3.2.1], h3.2.2.1, h3.2.2.2⟩
-        · exact ⟨h3.1, by rw [h3.2.1], by rw [h3.2.1], h3.2.2.1, h3.2.2.2⟩
+        · exact hk3
+        · exact hk3
   -- The ECN steps.
   by_cases hce : ce = true ∧ c4.agreed.ecn = .On
-  · obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ (hc5a hce.1 hce.2)
-    exact ⟨h4.1, h4.2.1, h4.2.2.1, by rw [← hest]; exact h4.2.2.2.1, h4.2.2.2.2⟩
+  · obtain ⟨mask, hm, hmask⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec iR iM eR eM
+      { c4 with ecn := { tailEcn c4 sg with ece_owed := true } }
+    rw [hc5a hce.1 hce.2] at hm
+    obtain rfl := TcpLayerArrive.ok_inj hm
+    obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11⟩ := hk4
+    exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, by rw [← a10]; exact hmask, a11⟩
   · have hoff : ce = true → c4.agreed.ecn = .Off := by
       intro hc
       cases he : c4.agreed.ecn
       · rfl
       · exact absurd ⟨hc, he⟩ hce
     rw [hc5b hoff]
-    exact ⟨h4.1, h4.2.1, h4.2.2.1, by rw [← hest]; exact h4.2.2.2.1, h4.2.2.2.2⟩
+    exact hk4
 
 /-- An ACK check that answered `Go` on an open row saw SEG.ACK, lifted against
 SND.UNA, in `[SND.UNA - MAX.SND.WND, SND.MAX]`. -/
@@ -703,7 +727,7 @@ theorem go_slice_recv (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
         sample = (tcpLocalConfigOf rb key).tsValue net arv.segment.header.dstPort
           arv.segment.header.srcPort c.now.val - v.2) :
     ∃ c5 c6, arrive.Conn.arrive_text iR iM eR eM c5 sg bytes = ok c6 ∧
-      c5.recv = c.recv ∧ c5.state = .Established ∧ c5.agreed = c.agreed ∧
+      StageKeep c c5 ∧
       (let x := openRx c c.now.val bts arv .process (ce && ecnOn c)
           (boardSeqs (boardOf (lwE.view c6.recv.early.rows) c6.recv.early.len)) samp;
         RecvOk net (tcpLocalConfigOf rb key) inc.agreed inc.proto x ∧
@@ -754,10 +778,11 @@ theorem go_slice_recv (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     aogw_go_tail iR iM eR eM c sg bytes sack sack_len ce reply c' c2 hrun hr' hm' hpass hsyn'
       hack' hgo
   have hA : isAcc = true := hacc_true L W isAcc hL hW hacc
-  obtain ⟨h5recv, h5us, h5cons, h5st, h5agr⟩ := go_stage_rx lwB lwE env hest hgo hc3
+  have hkeep := go_stage_rx lwB lwE env hest hgo hc3
     (hc4a hA) (fun hs => hc4b (fun _ => hs)) hc5a hc5b
+  have ⟨h5recv, h5us, h5cons, h5st, _⟩ := hkeep
   obtain ⟨hrep, hcl, hncl⟩ := htail hA
-  refine ⟨c5, c6, hc6, h5recv, h5st, h5agr, ?_, hrep, hcl, hncl⟩
+  refine ⟨c5, c6, hc6, hkeep, ?_, hrep, hcl, hncl⟩
   -- The text stage.
   intro x
   have hft : HasFourTuple c.state := by rw [hest]; trivial
@@ -826,6 +851,54 @@ theorem go_slice_recv (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
   exact recvOk_go rb key net env c.now.val bts arv hrecv rfl hdisc hv2 hrst hsyn hack ce hce
     hce_back (hm.ecn_sync hft).2.2.1 _ samp hact hrq (hsamp _)
 
+/-- The row clauses of `ProcOut` with no urgent report, for the row `c'` the
+slice's run leaves (`go_slice_recv`): a segment without URG leaves the
+generation, the ends, the state (ESTABLISHED), the clock, the reports, the
+deferred bit and the negative advice owed of `c` as they were. -/
+theorem go_slice_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c c5 c6 c' : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8} {t : Nat}
+    (hk : StageKeep c c5) (hpost : ArriveTextOpenPost lwB lwE c5 c6 sg bytes)
+    (hurg : (Flags.ofNat sg.flags.val).urg = false)
+    (hncl : c6.state ≠ .Closed → ∃ u, conn.Conn.unsent iR iM eR eM c6 = ok u ∧
+      c' = { c6 with owes := c6.owes || tailOwes c6 u })
+    (hnow : c.now.val ≤ t) :
+    c'.generation = c.generation ∧ c'.ends = c.ends ∧ c'.state = .Established ∧
+    c'.state ≠ .Closed ∧ c'.state ≠ .Listen ∧ c'.now.val ≤ t ∧
+    (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
+      (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+    (c'.reports.pending = c.reports.pending ∧ rowPendingReports c' = rowPendingReports c) ∧
+    c'.retrans.negative_advice_owed = c.retrans.negative_advice_owed := by
+  obtain ⟨-, -, -, h5st, -, h5gen, h5ends, h5now, h5rep, h5def, h5adv⟩ := hk
+  have hu0 : (sg.flags &&& arrive.URG) = 0#u8 :=
+    and_zero_of_flag (TcpLayerArrive.has_urg sg.flags) hurg
+  dsimp only [ArriveTextOpenPost] at hpost
+  obtain ⟨heq, -, -, -, -, -, hnot, htake⟩ := hpost
+  have hrep6 : c6.reports = c5.reports := hnot (by rw [hu0]; rfl)
+  have hdef6 : (c6.cold_mask.val &&& conn.COLD_DEFERRED.val) =
+      (c5.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+    dsimp only [TakeTextBytesPost] at htake
+    exact htake.2.2.2.2.2.2.2.2.2.1
+  have hst6 : c6.state = .Established := by rw [heq]; exact h5st
+  have hgen6 : c6.generation = c5.generation := by rw [heq]
+  have hends6 : c6.ends = c5.ends := by rw [heq]
+  have hnow6 : c6.now = c5.now := by rw [heq]
+  have hadv6 : c6.retrans.negative_advice_owed = c5.retrans.negative_advice_owed := by rw [heq]
+  obtain ⟨u, -, rfl⟩ := hncl (by rw [hst6]; intro hh; cases hh)
+  refine ⟨?_, ?_, hst6, ?_, ?_, ?_, ?_, ⟨?_, ?_⟩, ?_⟩
+  · rw [← h5gen]; exact hgen6
+  · rw [← h5ends]; exact hends6
+  · rw [hst6]; intro hh; cases hh
+  · rw [hst6]; intro hh; cases hh
+  · show c6.now.val ≤ t
+    rw [hnow6, h5now]; exact hnow
+  · rw [← h5def]; exact hdef6
+  · show c6.reports.pending = _
+    rw [hrep6, h5rep]
+  · unfold rowPendingReports
+    show _ = _
+    simp only [hrep6, h5rep]
+  · rw [← h5adv]; exact hadv6
+
 end Slice
 
 section SliceHost
@@ -885,7 +958,7 @@ theorem goStep_slice_recv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     ∃ c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧
-      c5.recv = c.recv ∧ c5.state = .Established ∧ c5.agreed = c.agreed ∧
+      StageKeep c c5 ∧
       (let x := openRx c c.now.val bts arv .process (ce && ecnOn c)
           (boardSeqs (boardOf ((runsLaw laws).view c6.recv.early.rows) c6.recv.early.len)) samp;
         RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x ∧
@@ -903,12 +976,12 @@ theorem goStep_slice_recv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
   have hwf := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -, -, -, -, -,
     -, hroom, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
-  obtain ⟨c5, c6, h6, h5r, h5s, h5a, hx, -, hcl, hncl⟩ :=
+  obtain ⟨c5, c6, h6, hk, hx, -, hcl, hncl⟩ :=
     go_slice_recv config.receive_bytes key net (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
       hwf.2.2.2.2.2.2.2.1 hroom hle (by have := hedge; omega) hcap hrecv hseg hdisc hce hce_back
       hrst hsyn hack hgo hrun (hRows.syn_una_iss_sync at_ c hslot hft).2 hest hrfin hfin hverd
       hbytes hdata samp hsamp
-  exact ⟨c5, c6, h6, h5r, h5s, h5a, hx, hcl, hncl⟩
+  exact ⟨c5, c6, h6, hk, hx, hcl, hncl⟩
 
 end SliceHost
 
