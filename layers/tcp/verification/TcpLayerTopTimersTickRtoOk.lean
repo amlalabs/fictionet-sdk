@@ -670,8 +670,9 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- The actual timeout preserves the row match once its congestion history
-and the endpoint obligations of the appended entries have been proved. -/
-theorem row_matches_backoff {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+is preserved. The appended endpoint entries follow from the actual tick. -/
+theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {r row : conn.Conn Bf Rn} {inc : Inc Msg} {nm : Nat}
     (slot : SlotInv laws config key cs l clk ro ao i r)
     (hrm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm r inc)
@@ -680,20 +681,22 @@ theorem row_matches_backoff {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst r clk = ok row)
     (samples : RttSamplesOk inc.agreed (entries inc.log))
-    (obligations : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ rtoEntries inc r row.congestion clk) inc.start.isReopened)
+    (valid : inc.Ok cfgOf secret 0 tcpEndpointConfig)
+    (loggedByNow : ∀ ev ∈ inc.log, ∀ t, ev.time = some t → t ≤ clk.val)
+    (resent : ResentByTimerSync r inc)
     (congestion : let es := rtoEntries inc r row.congestion clk
       Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) (l ++ es.map (closeEv nm inc.pair))
         nm row (Inc.appendOwn inc (es.map Ev.entry))) :
     let es := rtoEntries inc r row.congestion clk
-    RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es.map (closeEv nm inc.pair))
-      nm row (Inc.appendOwn inc (es.map Ev.entry)) := by
+    let after := Inc.appendOwn inc (es.map Ev.entry)
+    after.Ok cfgOf secret 0 tcpEndpointConfig ∧ ResentByTimerSync row after ∧
+    RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es.map (closeEv nm inc.pair)) nm row after := by
   dsimp only
   obtain ⟨four, _, _, _, _, _, _, _, _, _, _, _, _, karn, deadline, rto, shortSyn,
-    unaSince, probeSince, advice, ackTimer, ackOwed, ackCause, next, alive, ecn, unchanged⟩ :=
+    unaSince, probeSince, advice, ackTimer, ackOwed, ackCause, next, alive, ecn, congestionAfter, loss, unchanged⟩ :=
     tick_rto_shape _ _ _ _ slot rfl branch run
-  obtain ⟨_, _, _, due, outstanding, _⟩ := branch
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, live⟩ := slot.slot_wf
+  obtain ⟨_, _, noIdleClose, due, outstanding, noR2⟩ := branch
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, timeoutRange, idleOff, _, _, live⟩ := slot.slot_wf
   obtain ⟨_, issUna, unaNext, nextMax, _, flight, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, unaTime, _, _, _, _, _, _, probeTime, _⟩ := live four
   have bounds : HasFourTuple r.state → RowBounds r := fun _ =>
@@ -703,14 +706,6 @@ theorem row_matches_backoff {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
     rw [hrm.phase_eq]
     cases state : r.state <;> simp [rowPhase, state, hasSent, HasFourTuple] at four ⊢
   let es := rtoEntries inc r row.congestion clk
-  have kept : ∀ o ∈ backoffKept, o.Kept nm l inc
-      (l ++ es.map (closeEv nm inc.pair)) (es.map Ev.entry) :=
-    backoff_log_kept nm l inc clk.val (rtoCong inc r row.congestion)
-      (!rtoZwp r && ectEver inc.proto) (rtoR1Hit r clk) (rtoR1Report r clk) started obligations
-  have oldOnNewLog {f : Fld} (reads : ∀ o ∈ f.logReads, o ∈ backoffKept) :
-      f.holds (bufLaw laws) (runsLaw laws) (l ++ es.map (closeEv nm inc.pair))
-        nm r (Inc.appendOwn inc (es.map Ev.entry)) :=
-    f.log_frame hrm bounds (fun o mem => kept o (reads o mem)) (rowMatchesInc_field hrm f)
   have noTimeWait : r.state ≠ .TimeWait := fun tw => by
     have same := hrm.tw_una_max tw
     rw [same] at outstanding
@@ -722,7 +717,54 @@ theorem row_matches_backoff {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
     · have present := ((hrm.alive_sync four).2.2.mpr answered).2
       rw [hrm.syn_probe_unanswered four syn] at present
       cases present
-  refine rowMatchesInc_frame hrm bounds backoffChangedParts unchanged backoffKept kept ?_
+  have timeoutNotExpired : userTimeoutExpiredAt inc.agreed (entries inc.log) clk.val = false := by
+    by_cases answered : probesAnswered inc.agreed inc.proto = true
+    · exact TcpLayerTopTimersUserTimeout.userTimeoutExpiredAt_eq_false_of_probes_answered _ _ _ answered
+    refine TcpLayerTopTimersTickRow.userTimeoutExpiredAt_eq_false_of_not_reached clk hrm four
+      noTimeWait issUna (unaNext.trans nextMax) flight idleOff
+      (fun on => (slot.idle_deadlines_exact.2.2.2 on).2)
+      (fun on pending => ((hrm.retrans_sync four pending).2.1 on)) noIdleClose.1 ?_
+    intro atFar configured pending sumAtFar
+    apply noIdleClose.2
+    have farPositive : 0 < seq.FAR.val := by
+      rw [TcpLayerTopTimersTickRow.seq_FAR_nat]
+      decide
+    have limit : r.user_timeout_ms.val < seq.FAR.val := by
+      rcases timeoutRange with disabled | ⟨_, bounded⟩
+      · exact absurd disabled configured
+      · omega
+    refine ⟨atFar, limit, four, noTimeWait, ?_, pending, ?_⟩
+    · intro ⟨zero, yes, _⟩
+      exact answered ((hrm.alive_sync four).2.2.mp ⟨zero, yes⟩)
+    · rw [atFar]
+      omega
+  have values : rtoZwp r = false → established inc.agreed inc.proto = true →
+      row.congestion.cwnd = r.congestion.mss ∧ row.congestion.mss = r.congestion.mss ∧
+      row.congestion.ssthresh.val =
+        (if r.send.una < r.send_cold.timer_resent_end then r.congestion.ssthresh.val
+         else lossThresholdFor (cubicOn (entries inc.log)) (r.send.max.val - r.send.una.val)
+           r.congestion.mss.val) := by
+    intro openWindow _
+    obtain ⟨mss, _, _, _, _, _, sizes⟩ := congestionAfter
+    obtain ⟨window, threshold⟩ := sizes openWindow
+    exact ⟨window, mss, hrm.settings_sync.2.1.symm ▸ threshold⟩
+  obtain ⟨r1, r2Syn, r2⟩ := slot.retrans_limits_wf
+  obtain ⟨validAfter, obligations⟩ := rto_backoff_ok row.congestion hrm four noTimeWait issUna
+    outstanding flight (unaTime.trans slot.row_now_le)
+    (probeTime.imp id (fun earlier => earlier.trans slot.row_now_le)) r1 r2Syn r2 due.1
+    timeoutNotExpired noSynProbe resent noR2 values valid loggedByNow
+  have kept : ∀ o ∈ backoffKept, o.Kept nm l inc
+      (l ++ es.map (closeEv nm inc.pair)) (es.map Ev.entry) :=
+    backoff_log_kept nm l inc clk.val (rtoCong inc r row.congestion)
+      (!rtoZwp r && ectEver inc.proto) (rtoR1Hit r clk) (rtoR1Report r clk) started obligations
+  have oldOnNewLog {f : Fld} (reads : ∀ o ∈ f.logReads, o ∈ backoffKept) :
+      f.holds (bufLaw laws) (runsLaw laws) (l ++ es.map (closeEv nm inc.pair))
+        nm r (Inc.appendOwn inc (es.map Ev.entry)) :=
+    f.log_frame hrm bounds (fun o mem => kept o (reads o mem)) (rowMatchesInc_field hrm f)
+  have resentAfter := resentByTimerSync_backoff resent (unchanged .sendUna (by decide)) loss.1
+    clk.val (rtoCong inc r row.congestion) (!rtoZwp r && ectEver inc.proto)
+    (rtoR1Hit r clk) (rtoR1Report r clk)
+  refine ⟨validAfter, resentAfter, rowMatchesInc_frame hrm bounds backoffChangedParts unchanged backoffKept kept ?_⟩
   frame_rest
   case listen_sync =>
     exact listen_sync_backoff four (unchanged .state (by decide))
@@ -761,7 +803,6 @@ theorem row_matches_backoff {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
     exact ack_timer_unacked_backoff hrm (unchanged .state (by decide))
       (unchanged .recvUnack (by decide)) ackTimer
   case retrans_sync =>
-    obtain ⟨r1, r2Syn, r2⟩ := slot.retrans_limits_wf
     exact retrans_sync_backoff hrm bounds unchanged noTimeWait (unaTime.trans slot.row_now_le)
       (probeTime.imp id (fun earlier => earlier.trans slot.row_now_le))
       r1 r2Syn r2 noSynProbe unaSince probeSince advice row.congestion

@@ -65,6 +65,97 @@ def EcnBackoff {B E : Type} (row row' : conn.Conn B E) : Prop :=
       (if zwp then row.ecn.cwr_owed else
         match row.agreed.ecn with | .Off => row.ecn.cwr_owed | .On => true)
 
+/-- The congestion state after the timer expires. A zero-window probe
+keeps the window sizes and an ordinary timeout applies the loss rule. -/
+def CongestionBackoff {B E : Type} (row : conn.Conn B E) (after : congestion.Congestion) : Prop :=
+  let zwp : Bool := !(decide (row.send.una = row.send.iss)) && (row.send.window == 0#u64)
+  let cubic : Bool := match row.cc.algorithm with | .Cubic => true | .Reno => false
+  after.mss = row.congestion.mss ∧ after.duplicate_acks = 0#u64 ∧
+  after.recover.val = row.send.max.val - 1 ∧ after.recovery ≠ .Fast ∧
+  after.round_end = row.congestion.round_end ∧
+  (zwp = true → after.cwnd = row.congestion.cwnd ∧ after.ssthresh = row.congestion.ssthresh) ∧
+  (zwp = false → after.cwnd = row.congestion.mss ∧
+    after.ssthresh.val = (if row.send.una < row.send_cold.timer_resent_end then row.congestion.ssthresh.val
+      else lossThresholdFor cubic (row.send.max.val - row.send.una.val) row.congestion.mss.val))
+
+private theorem congestion_backoff_values {B E : Type} (row : conn.Conn B E)
+    (after : congestion.Congestion) (cubicAfter : congestion.Cubic)
+    (mss : row.congestion.mss.val ≤ 65535)
+    (zero : let zwp : Bool := !(decide (row.send.una = row.send.iss)) && (row.send.window == 0#u64)
+      zwp = true → after = { row.congestion with
+        duplicate_acks := 0#u64
+        recovery := .None
+        recover := after.recover } ∧ after.recover.val = row.send.max.val - 1)
+    (openWindow : let zwp : Bool :=
+      !(decide (row.send.una = row.send.iss)) && (row.send.window == 0#u64)
+      zwp = false →
+      (row.cc.algorithm = .Reno →
+        ∃ flight : U64, flight.val = row.send.max.val - row.send.una.val ∧
+          congestion.timeout row.congestion flight row.send.max
+            (row.send.una < row.send_cold.timer_resent_end) = ok after) ∧
+      (row.cc.algorithm = .Cubic →
+        ∃ flight : U64, flight.val = row.send.max.val - row.send.una.val ∧
+          congestion.cubic_timeout row.congestion row.cc.cubic flight row.send.max
+            (row.send.una < row.send_cold.timer_resent_end) = ok (after, cubicAfter))) :
+    CongestionBackoff row after := by
+  unfold CongestionBackoff
+  dsimp only at zero openWindow ⊢
+  set zwp : Bool := !(decide (row.send.una = row.send.iss)) && (row.send.window == 0#u64)
+  cases window : zwp with
+  | true =>
+    obtain ⟨fields, recover⟩ := zero window
+    refine ⟨?_, ?_, recover, ?_, ?_, ?_, fun impossible => by cases impossible⟩
+    · rw [fields]
+    · rw [fields]
+    · rw [fields]; intro impossible; cases impossible
+    · rw [fields]
+    · intro _
+      rw [fields]
+      exact ⟨rfl, rfl⟩
+  | false =>
+    obtain ⟨reno, cubic⟩ := openWindow window
+    cases algorithm : row.cc.algorithm with
+    | Reno =>
+      obtain ⟨flight, size, run⟩ := reno algorithm
+      obtain ⟨next, actual, cwnd, smss, dup, state, recover, threshold, round, _⟩ :=
+        TcpLayerTopTimersTickRto.congestion_timeout_spec row.congestion flight row.send.max
+          (row.send.una < row.send_cold.timer_resent_end) mss
+      have eq : after = next := ok_inj (run.symm.trans actual)
+      subst after
+      refine ⟨smss, dup, recover, ?_, round, ?_, fun _ => ⟨cwnd, ?_⟩⟩
+      · rw [state]
+        intro impossible
+        cases impossible
+      · intro impossible
+        cases impossible
+      · simpa [size, lossThresholdFor, lossThreshold] using threshold
+    | Cubic =>
+      obtain ⟨flight, size, run⟩ := cubic algorithm
+      obtain ⟨next, nextCubic, actual, cwnd, smss, dup, state, recover, threshold, round, _⟩ :=
+        TcpLayerTopTimersTickRto.congestion_cubic_timeout_spec row.congestion row.cc.cubic flight
+          row.send.max (row.send.una < row.send_cold.timer_resent_end) mss
+      have eq : after = next := (Prod.mk.inj (ok_inj (run.symm.trans actual))).1
+      subst after
+      refine ⟨smss, dup, recover, ?_, round, ?_, fun _ => ⟨cwnd, ?_⟩⟩
+      · rw [state]
+        intro impossible
+        cases impossible
+      · intro impossible
+        cases impossible
+      · simpa [size, lossThresholdFor, Nat.mul_comm 7] using threshold
+
+/-- A timeout saves the previous recovery window if it terminates fast recovery.
+The frontier of already emitted timer retransmissions stays where it was. -/
+def LossWindowBackoff {B E : Type} (row after : conn.Conn B E) : Prop :=
+  after.send_cold.timer_resent_end = row.send_cold.timer_resent_end ∧
+    (row.congestion.recovery = .Fast →
+      after.send_cold.prev_loss_start.val = min (row.congestion.recover.val + 1) seq.FAR.val ∧
+      after.send_cold.prev_loss_end.val =
+        min (row.send.max.val + max row.send_cold.loss_flight.val 1) seq.FAR.val) ∧
+    (row.congestion.recovery ≠ .Fast →
+      after.send_cold.prev_loss_start = row.send_cold.prev_loss_start ∧
+      after.send_cold.prev_loss_end = row.send_cold.prev_loss_end)
+
 /-- The branch of `output.Conn.tick` at `now` that backs off the retransmission timer,
 as conditions on the row before the tick. -/
 def TickRtoBackoff {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=
@@ -156,6 +247,8 @@ theorem tick_rto_shape
       row1.send.next = (if row.send.una = row.send.iss then row.send.iss else row.send.una) ∧
       row.keep_alive_from.val ≤ row1.keep_alive_from.val ∧
       EcnBackoff row row1 ∧
+      CongestionBackoff row row1.congestion ∧
+      LossWindowBackoff row row1 ∧
       ∀ p, p ∉ backoffChangedParts → p.Same row row1 := by
   subst hnow
   obtain ⟨htw, hw, hno, hrt, hlt, noR2⟩ := hbr
@@ -222,11 +315,31 @@ theorem tick_rto_shape
     (by rw [f19]; exact a26.1) (by rw [f21]; exact h.rtt_min_floor.2)
     (by rw [f21]; exact a17) (by rw [f20]; exact a18)
     (by rw [f20]; exact a19) (by rw [f20]; exact a20)
-  obtain ⟨_, _, _, _, cwr, _, _, _, _, _, _, _, _, hbackoffRto, _, _, hshort, hnext, hretrans,
-    _, zeroWindow, openWindow, _, afterRto⟩ :=
+  obtain ⟨cg, cb, _, _, cwr, _, lossStart, lossEnd, _, _, _, _, _, hbackoffRto, _, _, hshort, hnext, hretrans,
+    lossWindow, zeroWindow, openWindow, _, afterRto⟩ :=
     backoff noR2AfterIdle
   let zwp : Bool := !(decide (row.send.una = row.send.iss)) && (row.send.window == 0#u64)
   have ecnSame : rowI.agreed = row.agreed := (idleKept_more hk).2.1
+  have cwndAfter : CongestionBackoff row cg := by
+    have values := congestion_backoff_values rowI cg cb (by rw [f19]; exact a26.1)
+      (fun zwp => ⟨(zeroWindow zwp).1, (zeroWindow zwp).2.1⟩)
+      (fun zwp =>
+        ⟨fun algo => by
+          obtain ⟨flight, _, size, run, _⟩ := (openWindow zwp).2.2.1 algo
+          exact ⟨flight, size, run⟩,
+        fun algo => by
+          obtain ⟨flight, _, size, run⟩ := (openWindow zwp).2.2.2 algo
+          exact ⟨flight, size, run⟩⟩)
+    unfold CongestionBackoff at values ⊢
+    simpa only [f10, f19, (idleKept_more hk).2.2.1, (idleKept_more hk).2.2.2.1] using values
+  have coldSame : rowI.send_cold = row.send_cold := (idleKept_more hk).2.2.2.1
+  have lossEndpoints :
+      (row.congestion.recovery = .Fast →
+        lossStart.val = min (row.congestion.recover.val + 1) seq.FAR.val ∧
+        lossEnd.val = min (row.send.max.val + max row.send_cold.loss_flight.val 1) seq.FAR.val) ∧
+      (row.congestion.recovery ≠ .Fast →
+        lossStart = row.send_cold.prev_loss_start ∧ lossEnd = row.send_cold.prev_loss_end) := by
+    simpa only [f10, f19, coldSame] using lossWindow
   have cwrAfter : cwr = (if zwp then row.ecn.cwr_owed else
       match row.agreed.ecn with | .Off => row.ecn.cwr_owed | .On => true) := by
     cases hzwp : zwp with
@@ -280,6 +393,8 @@ theorem tick_rto_shape
       row1.send.next = (if row.send.una = row.send.iss then row.send.iss else row.send.una) ∧
       rowI.keep_alive_from = row1.keep_alive_from ∧
       EcnBackoff row row1 ∧
+      CongestionBackoff row row1.congestion ∧
+      LossWindowBackoff row row1 ∧
       ∀ part, part ∉ backoffChangedParts → part.Same rowI row1 := by
     dsimp only at afterRto
     by_cases advice : RtoR1Due rowI now
@@ -289,7 +404,7 @@ theorem tick_rto_shape
       simp only [advice] at afterRto
       rw [rtoEq, afterRto] at ackSettled
       rw [hrow1, rtoEq, afterRto]
-      refine ⟨rfl, hretrans, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl, ?_, ?_⟩
+      refine ⟨rfl, hretrans, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl, ?_, cwndAfter, ?_, ?_⟩
       · simpa only [f20] using hbackoffRto
       · simpa only [f20, f10] using hshort
       · exact congrArg (·.una_since) f7
@@ -301,6 +416,7 @@ theorem tick_rto_shape
           (fun finite far => finite (f16.trans far))
       · simpa only [f10, decide_eq_true_eq] using hnext
       · exact ⟨congrArg (·.ece_owed) f12, rfl, cwrAfter⟩
+      · exact ⟨congrArg (·.timer_resent_end) coldSame, lossEndpoints⟩
       intro part outside
       cases part <;> simp [Part.Same] <;>
         first
@@ -313,7 +429,7 @@ theorem tick_rto_shape
       simp only [advice, ↓reduceIte] at afterRto
       rw [rtoEq, afterRto] at ackSettled
       rw [hrow1, rtoEq, afterRto]
-      refine ⟨rfl, hretrans, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl, ?_, ?_⟩
+      refine ⟨rfl, hretrans, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl, ?_, cwndAfter, ?_, ?_⟩
       · simpa only [f20] using hbackoffRto
       · simpa only [f20, f10] using hshort
       · exact congrArg (·.una_since) f7
@@ -325,12 +441,13 @@ theorem tick_rto_shape
           (fun finite far => finite (f16.trans far))
       · simpa only [f10, decide_eq_true_eq] using hnext
       · exact ⟨congrArg (·.ece_owed) f12, rfl, cwrAfter⟩
+      · exact ⟨congrArg (·.timer_resent_end) coldSame, lossEndpoints⟩
       intro part outside
       cases part <;> simp [Part.Same] <;> exact False.elim (outside (by decide))
   obtain ⟨karn, deadline, rtoValue, shortSyn, unaSince, probeSince, advised, ackTimer, ackOwed,
-    ackCause, next, aliveAfter, ecn, frame⟩ := after
+    ackCause, next, aliveAfter, ecn, cwnd, loss, frame⟩ := after
   exact ⟨karn, deadline, rtoValue, shortSyn, unaSince, probeSince, advised, ackTimer, ackOwed, ackCause, next,
-    aliveAfter ▸ aliveBefore, ecn, fun part outside =>
+    aliveAfter ▸ aliveBefore, ecn, cwnd, loss, fun part outside =>
     part.same_trans (before part outside) (frame part outside)⟩
 
 end
