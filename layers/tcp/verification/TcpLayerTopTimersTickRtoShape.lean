@@ -1,5 +1,6 @@
 import TcpLayerTopFrame
 import TcpLayerTopTimersTickCalm
+import TcpLayerTopTimersTickReturnRows
 
 /-! # Phase 4 (`TcpLayerTopTimersTickRtoShape`): the run of an RTO backoff
 
@@ -160,7 +161,12 @@ def LossWindowBackoff {B E : Type} (row after : conn.Conn B E) : Prop :=
 def BackoffHostFields {B E : Type} (row after : conn.Conn B E) (now : U64) : Prop :=
   after.now = now ∧ after.generation = row.generation ∧ after.reset = row.reset ∧
   (after.cold_mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-  ColdMaskSound after
+  ColdMaskSound after ∧
+  (RtoR1Due row now →
+    after.reports = TcpLayerTopTimersTickReturnRows.r1Reports row ∧
+    after.retrans.negative_advice_owed = true) ∧
+  (¬ RtoR1Due row now →
+    after.reports = row.reports ∧ after.retrans.negative_advice_owed = row.retrans.negative_advice_owed)
 
 /-- The branch of `output.Conn.tick` at `now` that backs off the retransmission timer,
 as conditions on the row before the tick. -/
@@ -375,12 +381,16 @@ theorem tick_rto_shape
     split at hack_s
     · exact Or.inr hack_s.1
     · exact Or.inl hack_s.2
-  obtain ⟨idleOwes, idleClock, idleGeneration, idleReset, idleMask⟩ : rowI.owes = true ∧
-      rowI.now = now ∧ rowI.generation = row.generation ∧ rowI.reset = row.reset ∧
-      rowI.cold_mask = row.cold_mask := by
+  obtain ⟨idleOwes, idleClock, idleGeneration, idleReset, idleMask, idleReports⟩ :
+      rowI.owes = true ∧ rowI.now = now ∧ rowI.generation = row.generation ∧
+      rowI.reset = row.reset ∧ rowI.cold_mask = row.cold_mask ∧ rowI.reports = row.reports := by
     rcases hk with rfl | ⟨_, prior, ka, ut, it, wt, alive, rfl, _⟩
-    · exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-    rcases alive with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+    · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+    rcases alive with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  have reportsKept : TcpLayerTopTimersTickReturnRows.r1Reports rowI =
+      TcpLayerTopTimersTickReturnRows.r1Reports row := by
+    unfold TcpLayerTopTimersTickReturnRows.r1Reports
+    rw [idleReports, f7]
   have deferred : (mask.val &&& conn.COLD_DEFERRED.val) =
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
     rw [← idleMask]
@@ -439,8 +449,13 @@ theorem tick_rto_shape
       · simpa only [f10, decide_eq_true_eq] using hnext
       · exact ⟨congrArg (·.ece_owed) f12, rfl, cwrAfter⟩
       · exact ⟨congrArg (·.timer_resent_end) coldSame, lossEndpoints⟩
-      · exact ⟨idleClock, idleGeneration, idleReset, deferred,
-          by rw [afterRto] at coldSound; exact coldSound⟩
+      · refine ⟨idleClock, idleGeneration, idleReset, deferred,
+          by rw [afterRto] at coldSound; exact coldSound, ?_, fun impossible => (impossible oldAdvice).elim⟩
+        intro _
+        refine ⟨?_, rfl⟩
+        change TcpLayerTopTimersTickReturnRows.r1Reports rowI =
+          TcpLayerTopTimersTickReturnRows.r1Reports row
+        exact reportsKept
       · exact ackHandled.imp (fun timer => timer.trans f16) id
       intro part outside
       cases part <;> simp [Part.Same] <;>
@@ -468,7 +483,8 @@ theorem tick_rto_shape
       · exact ⟨congrArg (·.ece_owed) f12, rfl, cwrAfter⟩
       · exact ⟨congrArg (·.timer_resent_end) coldSame, lossEndpoints⟩
       · exact ⟨idleClock, idleGeneration, idleReset, deferred,
-          by rw [afterRto] at coldSound; exact coldSound⟩
+          by rw [afterRto] at coldSound; exact coldSound, fun impossible => (oldAdvice impossible).elim,
+          fun _ => ⟨idleReports, congrArg (·.negative_advice_owed) f7⟩⟩
       · exact ackHandled.imp (fun timer => timer.trans f16) id
       intro part outside
       cases part <;> simp [Part.Same] <;> exact False.elim (outside (by decide))
