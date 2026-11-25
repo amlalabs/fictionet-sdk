@@ -20,7 +20,7 @@ use core::task::Waker;
 use fictionet_engine_dhcp::{
     Arenas, Client, ClientConfig, ClientId, Command, Configuration, Duration as DhcpDuration,
     Entropy, HostContext, Memory, Notice, Output, Parameter, Phase, ProbeResult, Received,
-    Send as DhcpSend, Span, XidPolicy, layout,
+    Send as DhcpSend, SendType, Span, XidPolicy, layout,
 };
 use fictionet_proto_dhcp::dhcp;
 
@@ -269,12 +269,26 @@ pub(crate) struct Outgoing {
     pub length: usize,
 }
 
+/// Whether `send` is a message of an exchange the client is in: a
+/// DHCPDISCOVER, DHCPREQUEST or DHCPINFORM, which the client sends again
+/// until it is answered (RFC 2131 section 4.1). DHCPDECLINE and DHCPRELEASE
+/// are sent once and answered by no one (sections 4.4.1 and 4.4.6).
+const fn is_exchange(send: &DhcpSend) -> bool {
+    matches!(
+        send.kind,
+        SendType::Discover | SendType::Request | SendType::Inform
+    )
+}
+
 /// Fixed-capacity ring of pending outgoing DHCP sends drained from the engine.
 #[derive(Debug)]
 struct PendingSends {
     items: [Option<DhcpSend>; 4],
     head: usize,
     len: usize,
+    /// The first send waits for the link to resolve its next hop; set by
+    /// [`Socket::wait_for_link`], cleared when the first send changes.
+    waiting: bool,
 }
 
 impl PendingSends {
@@ -283,10 +297,22 @@ impl PendingSends {
             items: [None; 4],
             head: 0,
             len: 0,
+            waiting: false,
         }
     }
 
-    const fn push(&mut self, send: DhcpSend) {
+    /// Queues `send`. A message of an exchange retires the exchange
+    /// messages still queued: the engine has moved on, to a new exchange
+    /// or phase (a renewal to the rebinding broadcast at T2, RFC 2131
+    /// section 4.4.5) or to its next transmission of the same one, and
+    /// only its latest message is sent.
+    fn push(&mut self, send: DhcpSend) {
+        if is_exchange(&send) {
+            self.retire(is_exchange);
+        }
+        if self.len == 0 {
+            self.waiting = false;
+        }
         if self.len == self.items.len() {
             // Overwrite oldest unsent message so fresh retransmissions go out.
             self.items[self.head] = Some(send);
@@ -312,7 +338,35 @@ impl PendingSends {
         let item = self.items[self.head].take();
         self.head = (self.head + 1) % self.items.len();
         self.len -= 1;
+        self.waiting = false;
         item
+    }
+
+    /// Drops the queued sends `stale` picks, keeping the others in order.
+    fn retire(&mut self, stale: impl Fn(&DhcpSend) -> bool) {
+        let size = self.items.len();
+        let mut kept = [None; 4];
+        let mut count = 0;
+        let mut first_kept = true;
+        let mut at = 0;
+        while at < self.len {
+            let slot = (self.head + at) % size;
+            if let Some(send) = self.items[slot].take() {
+                if stale(&send) {
+                    first_kept &= at != 0;
+                } else {
+                    kept[count] = Some(send);
+                    count += 1;
+                }
+            }
+            at += 1;
+        }
+        if !first_kept {
+            self.waiting = false;
+        }
+        self.items = kept;
+        self.head = 0;
+        self.len = count;
     }
 
     const fn is_empty(&self) -> bool {
@@ -609,7 +663,7 @@ impl<'a> Socket<'a> {
         let Some(client) = self.client.as_deref() else {
             return Some(Instant::ZERO);
         };
-        if !client.pending_sends.is_empty() {
+        if !client.pending_sends.is_empty() && !client.pending_sends.waiting {
             return Some(Instant::ZERO);
         }
         let base_ms = self.base_ms.unwrap_or(0);
@@ -763,6 +817,16 @@ impl<'a> Socket<'a> {
             remote_port: self.server_port,
             length,
         })
+    }
+
+    /// Notes that the datagram [`Self::next_outgoing`] showed waits for the
+    /// link to resolve its next hop. Until the queue's first datagram
+    /// changes, [`Self::poll_at`] asks for no poll for it: the link's own
+    /// retry wake brings the next one.
+    pub(crate) fn wait_for_link(&mut self) {
+        if let Some(client) = self.client.as_mut() {
+            client.pending_sends.waiting = true;
+        }
     }
 
     /// Takes the datagram [`Self::next_outgoing`] showed off the queue.
@@ -937,7 +1001,16 @@ impl<'a> Socket<'a> {
                         }
                         self.apply_configuration(&cfg);
                     }
-                    Notice::StopAddress(_) => {
+                    Notice::StopAddress(address) => {
+                        // The exchange messages sent from the address the
+                        // client stops using go with it (RFC 2131 section
+                        // 4.4.5: when the lease expires the client "MUST
+                        // immediately stop any other network processing").
+                        if let Some(client) = self.client.as_mut() {
+                            client
+                                .pending_sends
+                                .retire(|send| is_exchange(send) & (send.source == address));
+                        }
                         if self.configured.take().is_some() {
                             self.receive_packet_len = 0;
                             self.mark_config_changed();
@@ -1267,6 +1340,60 @@ mod tests {
     const ROUTER_IP: Ipv4Address = Ipv4Address::new(192, 0, 2, 254);
     const DNS1: Ipv4Address = Ipv4Address::new(1, 1, 1, 1);
     const DNS2: Ipv4Address = Ipv4Address::new(8, 8, 8, 8);
+
+    /// A send of `kind` from `source`.
+    fn send_of(kind: SendType, source: Ipv4Address) -> DhcpSend {
+        DhcpSend {
+            kind,
+            xid: 7,
+            secs: 0,
+            broadcast: false,
+            ciaddr: source.to_bits(),
+            server_id: None,
+            requested_ip: None,
+            lease_time: None,
+            prl: fictionet_engine_dhcp::Prl::Omitted,
+            extras: false,
+            diagnostic: fictionet_engine_dhcp::Diagnostic::None,
+            source: source.to_bits(),
+            destination: SERVER_IP.to_bits(),
+            link_broadcast: false,
+        }
+    }
+
+    /// The kinds queued, first to last.
+    fn kinds(q: &mut PendingSends) -> Vec<SendType> {
+        let mut out = Vec::new();
+        while let Some(send) = q.pop() {
+            out.push(send.kind);
+        }
+        out
+    }
+
+    /// RFC 2131 section 4.4.5: a renewal's DHCPREQUEST waiting for the
+    /// server's hardware address goes when the rebinding DHCPREQUEST is
+    /// queued at T2; a DHCPRELEASE queued between them stays, in order.
+    /// When the client stops using its address, the exchange messages
+    /// sent from it go; a DHCPDISCOVER from no address and the
+    /// DHCPRELEASE stay. A first send that changes ends the wait for the
+    /// link.
+    #[test]
+    fn a_new_exchange_message_retires_the_queued_ones() {
+        let mut q = PendingSends::new();
+        q.push(send_of(SendType::Request, CLIENT_IP));
+        q.waiting = true;
+        q.push(send_of(SendType::Release, CLIENT_IP));
+        assert!(q.waiting, "the first send is the same");
+        q.push(send_of(SendType::Request, CLIENT_IP));
+        assert!(!q.waiting, "the first send changed");
+        assert_eq!(kinds(&mut q), [SendType::Release, SendType::Request]);
+
+        q.push(send_of(SendType::Request, CLIENT_IP));
+        q.push(send_of(SendType::Release, CLIENT_IP));
+        q.retire(|send| is_exchange(send) & (send.source == CLIENT_IP.to_bits()));
+        q.push(send_of(SendType::Decline, Ipv4Address::UNSPECIFIED));
+        assert_eq!(kinds(&mut q), [SendType::Release, SendType::Decline]);
+    }
 
     /// Builds a valid RFC 2131 server reply (OFFER = 2, ACK = 5, NAK = 6).
     fn build_server_reply(msg_type: u8, xid: u32, yiaddr: Ipv4Address, lease_secs: u32) -> Vec<u8> {

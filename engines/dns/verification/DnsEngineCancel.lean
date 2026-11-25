@@ -246,12 +246,13 @@ private theorem shift_up_loop_spec {N : Std.Usize} (order : Array Std.U16 N) (co
 
 /-- `remove_at` of a live position keeps the rows, has one entry less, and
 leaves the live slots without the one at `at_`. -/
-private theorem remove_at_spec {T : Type} {N : Std.Usize} (inst : core.marker.Copy T)
+theorem remove_at_spec {T : Type} {N : Std.Usize} (inst : core.marker.Copy T)
     (s : slots.Slots T N) (at_ : Std.Usize) (hat : at_.val < s.count.val)
     (hcnt : s.count.val ≤ N.val) :
     ∃ s', slots.Slots.remove_at inst s at_ = ok s' ∧ s'.rows = s.rows ∧
       s'.count.val = s.count.val - 1 ∧
-      s'.order.val.take s'.count.val = (s.order.val.take s.count.val).eraseIdx at_.val := by
+      s'.order.val.take s'.count.val = (s.order.val.take s.count.val).eraseIdx at_.val ∧
+      ∀ v ∈ s'.order.val, v ∈ s.order.val := by
   have hge : ¬ (at_ >= s.count) := by scalar_tac
   have hgt : ¬ (s.count > N) := by scalar_tac
   have hol : at_.val < s.order.val.length := by rw [s.order.property]; omega
@@ -266,7 +267,7 @@ private theorem remove_at_spec {T : Type} {N : Std.Usize} (inst : core.marker.Co
   have hc1v' : c1.val = s.count.val - 1 := by simpa using hc1v
   have hshl : c1.val < sh.val.length := by rw [sh.property]; omega
   obtain ⟨fin, hfin, hfinv⟩ := update_ok sh c1 (s.order.val[at_.val]'hol) hshl
-  refine ⟨{ s with order := fin, count := c1 }, ?_, rfl, hc1v', ?_⟩
+  refine ⟨{ s with order := fin, count := c1 }, ?_, rfl, hc1v', ?_, ?_⟩
   · unfold slots.Slots.remove_at
     simp only [hge, hgt, ↓reduceIte, index_ok s.order at_ hol, bind_ok, hfr, slots.shift_up,
       hsh, hc1, hfin]
@@ -285,6 +286,16 @@ private theorem remove_at_spec {T : Type} {N : Std.Usize} (inst : core.marker.Co
     · have hlo : ¬ idx < at_.val := by omega
       have hn : ¬ idx + 1 < s.count.val := by omega
       simp only [hidx, hlo, hn, ↓reduceIte]
+  · intro v hv
+    change v ∈ fin.val at hv
+    rw [hfinv] at hv
+    rcases List.mem_or_eq_of_mem_set hv with hsh' | heq
+    · obtain ⟨idx, hidx⟩ := List.mem_iff_getElem?.mp hsh'
+      rw [hshv idx] at hidx
+      split at hidx
+      · exact List.mem_of_getElem? hidx
+      · exact List.mem_of_getElem? hidx
+    · rw [heq]; exact List.getElem_mem hol
 
 /-- Dropping, from a list, an entry whose row is not kept leaves the kept
 rows as they were. -/
@@ -335,7 +346,7 @@ private theorem remove_handle_loop_spec {S A L : Std.Usize} (handle : Std.U64) :
       obtain ⟨credits1, hcred, hres⟩ := bind_eq_ok hres
       obtain ⟨s1, hrem, hres⟩ := bind_eq_ok hres
       obtain ⟨at1, hfind, hres⟩ := bind_eq_ok hres
-      obtain ⟨s1', hrem', hrows, hcount, htake⟩ :=
+      obtain ⟨s1', hrem', hrows, hcount, htake, -⟩ :=
         remove_at_spec (Pending.Insts.CoreMarkerCopy S A) s at_ hltv hcnt
       rw [hrem', ok.injEq] at hrem
       subst hrem
@@ -376,7 +387,7 @@ private theorem remove_handle_loop_spec {S A L : Std.Usize} (handle : Std.U64) :
 
 /-- `drop_where_loop` visits the unvisited items `xs` in order and keeps,
 after the items it kept, those `pred` does not pick. -/
-private theorem drop_where_loop_spec {T K : Type} {N : Std.Usize}
+theorem drop_where_loop_spec {T K : Type} {N : Std.Usize}
     (TestInst : table.Test K T) (test : K) (pred : T → Bool)
     (htest : ∀ x, TestInst.test test x = ok (pred x)) :
     ∀ (k : Nat) (left : Std.Usize) (q : fictionet_core.queue.Queue T N) (xs kept : List T),

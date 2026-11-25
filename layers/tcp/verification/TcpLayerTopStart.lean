@@ -650,6 +650,19 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
                   absurd (hrow_facts i row hslot).2.2.2.2.2.2.2.2.1 hne
                 rx_shift_eq := fun i row hslot =>
                   (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+                retrans_limits_wf := fun i row hslot => by
+                  rw [(hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2]
+                  unfold conn.RetransLimits.DEFAULT conn.DEFAULT_R1_MS conn.DEFAULT_R2_MS conn.MIN_R2_SYN_MS
+                  refine ⟨rfl, rfl, Or.inr (by decide)⟩
+                syn_una_iss_sync := fun i row hslot hft => by
+                  have hst := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.1
+                  rw [hst] at hft; exact False.elim hft
+                ts_offset_sync := fun i row hslot hft => by
+                  have hst := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.1
+                  rw [hst] at hft; exact False.elim hft
+                receive_shift_sync := fun i row hslot hft => by
+                  have hst := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.1
+                  rw [hst] at hft; exact False.elim hft
                 pre_sync_clean := fun i row hslot => by
                   have hst := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.1
                   have hedge := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
