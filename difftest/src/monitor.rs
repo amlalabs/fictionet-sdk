@@ -91,8 +91,25 @@ struct Side {
 #[derive(Default)]
 pub struct Monitor {
     sides: HashMap<Key, Side>,
+    /// The link address each side sends from: the stack under test's
+    /// (`Out`) and the peer's (`In`), from the first frame each sent.
+    macs: [Option<[u8; 6]>; 2],
     /// What broke, in order.
     pub violations: Vec<Violation>,
+}
+
+const fn side_index(d: Direction) -> usize {
+    match d {
+        Direction::Out => 0,
+        Direction::In => 1,
+    }
+}
+
+const fn other(d: Direction) -> Direction {
+    match d {
+        Direction::Out => Direction::In,
+        Direction::In => Direction::Out,
+    }
 }
 
 const fn key_of(ip: &wire::Ip, t: &Tcp) -> Key {
@@ -185,7 +202,11 @@ impl Monitor {
                 continue;
             };
             if event.sent {
+                self.link_address(event, &frame);
                 self.sent(event, &frame);
+            } else if self.astray(event.direction, &frame) {
+                // The receiver's link takes only frames to its own address
+                // (IEEE 802.3 clause 4.2.4.1.2): this one never reached it.
             } else if let Packet::Ip(ip) = &frame.packet
                 && let Transport::Tcp(t) = &ip.transport
             {
@@ -193,6 +214,37 @@ impl Monitor {
             }
         }
         self.owed_at_end(events.last().map_or(0, |e| e.time_us));
+    }
+
+    /// A unicast frame going the way `toward` names (`In` to the stack
+    /// under test) whose receiver's link address is known, to some other
+    /// address.
+    fn astray(&self, toward: Direction, frame: &wire::Frame) -> bool {
+        let receiver = self.macs[side_index(other(toward))];
+        frame.dst[0] & 1 == 0 && receiver.is_some_and(|mac| mac != frame.dst)
+    }
+
+    /// Learns the sender's link address; flags a unicast frame sent to an
+    /// address that is not the receiver's. A host resolves a neighbour's
+    /// link address before it sends to it, and queues the packet while it
+    /// waits (RFC 4861 section 7.2.2, RFC 826).
+    fn link_address(&mut self, event: &Event, frame: &wire::Frame) {
+        let who = event.direction;
+        if self.macs[side_index(who)].is_none() && frame.src[0] & 1 == 0 {
+            self.macs[side_index(who)] = Some(frame.src);
+        }
+        if self.astray(who, frame) {
+            let to = frame.dst.map(|b| format!("{b:02x}")).join(":");
+            self.flag(
+                "link-address",
+                who,
+                event.time_us,
+                format!(
+                    "frame to link address {to}, not the receiver's: never delivered (RFC 4861 7.2.2, RFC 826: resolve the neighbour's address first) ({})",
+                    wire::summary(frame)
+                ),
+            );
+        }
     }
 
     fn sent(&mut self, event: &Event, frame: &wire::Frame) {
