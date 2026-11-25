@@ -68,7 +68,8 @@ theorem endNext_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
           ((tcpHostForm config.receive_bytes key).latest (l ++ [ev])) →
         AckDeadlinesOkCalls (l ++ [ev]) nm0 inc0.agreed inc0.proto ∧
         FinishedAckOkCalls (l ++ [ev]) nm0 inc0.agreed inc0.proto) :=
-    fun nm0 hnm0 inc0 hinc0 hend => closed_inc_ended_timed_of_rowsInv hclk' hR' hreop' hnm0 hinc0 hend
+    fun nm0 hnm0 inc0 hinc0 hend => closed_inc_ended_timed_of_rowsInv hclk' hR' hreop'
+      (endNext_listenClean H hRows) hnm0 hinc0 hend
   have hRows' := endNext_rowsInv H hR hRows htimed
   have hNB' := endNext_notBefore H hRows hNB
   have hDue' := endNext_due H hRows hDue
@@ -119,6 +120,7 @@ theorem endNext_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
           rw [hclk.clock_eq] at h1'; exact Nat.le_trans h1' hle_l
         obtain ⟨hd0, hfr0⟩ := TcpLayerTopDataAlign.ackDeadlines_and_fresh_of_recoverable hrec hR
           H.match0.in_names hcs_nm H.match0.not_ended (hRows.reopen_no_syn_data nm H.match0.in_names)
+          (hRows.listen_start_clean nm H.match0.in_names)
           hproto_le_l
         rw [endInc_proto]
         refine ⟨?_, ?_⟩

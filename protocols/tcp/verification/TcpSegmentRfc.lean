@@ -787,6 +787,169 @@ theorem options_loop_spec (area : Slice U8) (h40 : area.length ≤ 40) :
     rw [this]
     simp [OptOut, tb, TcpProtoSpec.parseOptions.eq_1, hr]
 
+/-- The runtime receive walk retains exactly the options accepted by the
+RFC tolerant walk, including its stop and wrong-length skip cases. -/
+theorem options_received_loop_spec (area : Slice U8) (h40 : area.length ≤ 40) :
+    ∀ n (s : segment.Summary) (pre : List TcpProtoSpec.TcpOption) (at' : Usize),
+      area.length - at'.val = n → at'.val ≤ area.length → Rep s pre → SackInv s at'.val →
+      segment.options_received_general_loop area s at' ⦃ result =>
+        ∃ options, TcpProtoSpec.OptionsTolerated (tb (area.val.drop at'.val)) options ∧
+          Rep result (pre ++ options) ⦄ := by
+  have hav : area.val.length = area.length := rfl
+  intro n
+  induction n using Nat.strong_induction_on with
+  | _ n ih =>
+    intro s pre at' hn hle hr hi
+    rw [segment.options_received_general_loop]
+    by_cases hlt : at'.val < area.length
+    · have hlt' : at' < Slice.len area := by scalar_tac
+      simp only [hlt', ↓reduceIte]
+      rw [drop_cons_bang _ _ (by omega), tb_cons]
+      step as ⟨kind, hkind⟩
+      have hk' : area.val[at'.val]! = kind := by
+        rw [hkind]
+        simp [List.getElem!_eq_getElem?_getD,
+          List.getElem?_eq_getElem (by omega : at'.val < area.val.length)]
+      rw [hk']
+      by_cases h0 : kind = segment.EOL
+      · have hk0 : UInt8.ofNat kind.val = TcpProtoSpec.kindEol := by
+          rw [h0]
+          simp [segment.EOL, TcpProtoSpec.kindEol]
+        simp only [h0, ↓reduceIte, WP.spec_ok]
+        refine ⟨[], ?_, by simpa using hr⟩
+        rw [← h0, hk0]
+        exact .eol _
+      · simp only [h0, ↓reduceIte]
+        have hn0 : UInt8.ofNat kind.val ≠ TcpProtoSpec.kindEol := by
+          intro e
+          apply h0
+          apply UScalar.eq_of_val_eq
+          rw [ofNat_eq_iff] at e
+          simp [segment.EOL, e, TcpProtoSpec.kindEol]
+        by_cases h1 : kind = segment.NOP
+        · have hk1 : UInt8.ofNat kind.val = TcpProtoSpec.kindNop := by
+            rw [h1]
+            simp [segment.NOP, TcpProtoSpec.kindNop]
+          simp only [h1, ↓reduceIte]
+          step as ⟨at1, next⟩
+          have continued := ih (area.length - at1.val) (by omega) s pre at1 rfl
+            (by omega) hr (by unfold SackInv at *; omega)
+          apply WP.spec_mono continued
+          intro result ⟨options, tolerated, represented⟩
+          refine ⟨options, ?_, represented⟩
+          rw [← h1, hk1]
+          apply TcpProtoSpec.OptionsTolerated.nop
+          simpa only [next] using tolerated
+        · simp only [h1, ↓reduceIte]
+          have hn1 : UInt8.ofNat kind.val ≠ TcpProtoSpec.kindNop := by
+            intro e
+            apply h1
+            apply UScalar.eq_of_val_eq
+            rw [ofNat_eq_iff] at e
+            simp [segment.NOP, e, TcpProtoSpec.kindNop]
+          step as ⟨remaining, remainingEq⟩
+          by_cases short : area.length - at'.val < 2
+          · have taken : remaining < 2#usize := by scalar_tac
+            simp only [taken, ↓reduceIte, WP.spec_ok]
+            have tailEmpty : area.val.drop (at'.val + 1) = [] := by simp; omega
+            rw [tailEmpty]
+            exact ⟨[], .stopIllegal hn0 hn1 trivial, by simpa using hr⟩
+          · have taken : ¬ remaining < 2#usize := by scalar_tac
+            simp only [taken, ↓reduceIte]
+            rw [drop_cons_bang _ _ (by omega), tb_cons]
+            step as ⟨lengthAt, lengthAtEq⟩
+            step as ⟨lb, lbEq⟩
+            have lbValue : area.val[at'.val + 1]! = lb := by
+              have bounded : at'.val + 1 < area.val.length := by omega
+              simp [lbEq, lengthAtEq, List.getElem!_eq_getElem?_getD,
+                List.getElem?_eq_getElem bounded]
+            rw [lbValue]
+            step as ⟨length, lengthEq⟩
+            have lengthValue : length.val = lb.val := by simp [lengthEq]
+            by_cases small : length < 2#usize
+            · have smallByte : lb.val < 2 := by scalar_tac
+              simp only [small, ↓reduceIte, WP.spec_ok]
+              refine ⟨[], .stopIllegal hn0 hn1 ?_, by simpa using hr⟩
+              exact Or.inl (by simpa only [toNat_ofNat_u8] using smallByte)
+            · have minimum : 2 ≤ lb.val := by scalar_tac
+              simp only [small, ↓reduceIte]
+              step as ⟨remaining1, remaining1Eq⟩
+              by_cases shortBody : remaining1 < length
+              · have missing : area.val.length - (at'.val + 2) < lb.val - 2 := by scalar_tac
+                simp only [shortBody, ↓reduceIte, WP.spec_ok]
+                refine ⟨[], .stopIllegal hn0 hn1 ?_, by simpa using hr⟩
+                exact Or.inr (by simpa only [toNat_ofNat_u8, tb_length, List.length_drop] using missing)
+              · have fit : at'.val + lb.val ≤ area.length := by scalar_tac
+                simp only [shortBody, ↓reduceIte]
+                step with wrong_length_spec as ⟨wrong, wrongEq⟩
+                rw [lengthValue] at wrongEq
+                cases wrongLength : TcpProtoSpec.wrongLength (UInt8.ofNat kind.val) lb.val
+                · rw [wrongLength] at wrongEq
+                  simp only [wrongEq, Bool.false_eq_true, ↓reduceIte]
+                  step as ⟨beginBody, beginEq⟩
+                  step as ⟨endBody, endEq⟩
+                  step with record_spec s pre kind area at'.val lb.val beginBody endBody
+                    (by omega) (by omega) fit h40 minimum wrongLength hr hi as
+                      ⟨updated, updatedRep, updatedInv⟩
+                  step as ⟨next, nextEq⟩
+                  have continued := ih (area.length - next.val) (by omega) updated _ next rfl
+                    (by omega) updatedRep (by rw [nextEq, lengthValue]; exact updatedInv)
+                  apply WP.spec_mono continued
+                  intro result ⟨options, tolerated, represented⟩
+                  refine ⟨TcpProtoSpec.decodeOption (UInt8.ofNat kind.val)
+                    ((tb (area.val.drop (at'.val + 2))).take (lb.val - 2)) :: options, ?_, ?_⟩
+                  · have tail : TcpProtoSpec.OptionsTolerated
+                        ((tb (area.val.drop (at'.val + 1 + 1))).drop
+                          ((UInt8.ofNat lb.val).toNat - 2)) options := by
+                      rw [← tb_drop, List.drop_drop]
+                      have consumed : at'.val + 1 + 1 + ((UInt8.ofNat lb.val).toNat - 2) =
+                          next.val := by rw [toNat_ofNat_u8]; omega
+                      simpa only [consumed] using tolerated
+                    have framed := TcpProtoSpec.OptionsTolerated.option
+                      (k := UInt8.ofNat kind.val) (l := UInt8.ofNat lb.val)
+                      (body := tb (area.val.drop (at'.val + 1 + 1))) (os := options)
+                      hn0 hn1 (by simpa only [toNat_ofNat_u8] using minimum)
+                      (by simp only [toNat_ofNat_u8, tb_length, List.length_drop]; omega)
+                      (by simpa only [toNat_ofNat_u8] using wrongLength) tail
+                    simpa only [toNat_ofNat_u8, Nat.add_assoc] using framed
+                  · rw [← tb_take]
+                    simpa [List.append_assoc] using represented
+                · rw [wrongLength] at wrongEq
+                  simp only [wrongEq, ↓reduceIte]
+                  step as ⟨next, nextEq⟩
+                  have continued := ih (area.length - next.val) (by omega) s pre next rfl
+                    (by omega) hr (by unfold SackInv at *; omega)
+                  apply WP.spec_mono continued
+                  intro result ⟨options, tolerated, represented⟩
+                  refine ⟨options, ?_, represented⟩
+                  apply TcpProtoSpec.OptionsTolerated.skipWrongLength hn0 hn1
+                    (by simpa only [toNat_ofNat_u8] using minimum)
+                    (by simp only [toNat_ofNat_u8, tb_length, List.length_drop]; omega)
+                    (by simpa only [toNat_ofNat_u8] using wrongLength)
+                  rw [← tb_drop, List.drop_drop]
+                  have consumed : at'.val + 1 + 1 + ((UInt8.ofNat lb.val).toNat - 2) =
+                      next.val := by rw [toNat_ofNat_u8]; omega
+                  simpa only [consumed] using tolerated
+    · have outside : ¬ at' < Slice.len area := by scalar_tac
+      simp only [outside, ↓reduceIte, WP.spec_ok]
+      have empty : area.val.drop at'.val = [] := by simp; omega
+      rw [empty]
+      exact ⟨[], .nil, by simpa using hr⟩
+
+/-- The tolerant general parser starts with an absent summary and keeps
+its exact first MSS, window scale and timestamp selections. -/
+theorem options_received_general_spec (area : Slice U8) (h40 : area.length ≤ 40) :
+    segment.options_received_general area ⦃ result =>
+      ∃ options, TcpProtoSpec.OptionsTolerated (tb area.val) options ∧ Rep result options ⦄ := by
+  unfold segment.options_received_general
+  step with absent_spec as ⟨summary, represented, invariant⟩
+  have refined := options_received_loop_spec area h40 area.length summary [] 0#usize
+    rfl (by simp) represented invariant
+  simpa using refined
+
+#print axioms options_received_loop_spec
+#print axioms options_received_general_spec
+
 /-! ## The checksum -/
 
 theorem words16_tb : ∀ l : List U8, TcpProtoSpec.words16 (tb l) = Wire.words16 l
@@ -1371,6 +1534,171 @@ theorem options_spec (area : Slice U8) (h40 : area.length ≤ 40) :
     · have hne12 : Slice.len area ≠ 12#usize := by intro h; apply h12; have := congrArg UScalar.val h; simpa using this
       simp only [hne12, ↓reduceIte]
       exact options_general_spec area h40
+
+/-- Both timestamp shortcuts and the general receive parser select the exact
+first values of the tolerated option stream. -/
+theorem options_received_spec (area : Slice U8) (h40 : area.length ≤ 40) :
+    segment.options_received area ⦃ result =>
+      ∃ options, TcpProtoSpec.OptionsTolerated (tb area.val) options ∧ Rep result options ⦄ := by
+  have hav : area.val.length = area.length := rfl
+  unfold segment.options_received
+  step as ⟨empty, hempty⟩
+  by_cases hemp : area.length = 0
+  · have hbt : empty = true := by rw [hempty]; exact hemp
+    simp only [hbt, ↓reduceIte]
+    step with absent_spec as ⟨s, hs, _⟩
+    have hnil : area.val = [] := List.eq_nil_of_length_eq_zero (by omega)
+    rw [hnil]
+    exact ⟨[], .nil, hs⟩
+  · have hbf : empty = false := by
+      cases he : empty
+      · rfl
+      · exfalso; exact hemp (hempty.mp he)
+    simp only [hbf, Bool.false_eq_true, ↓reduceIte]
+    by_cases h12 : area.length = 12
+    · have hlen12 : Slice.len area = 12#usize := UScalar.eq_of_val_eq (by simpa using h12)
+      simp only [hlen12, ↓reduceIte]
+      step with be16_spec area 0#usize (by scalar_tac) as ⟨w0, hw0⟩
+      step as ⟨w10, hw10⟩
+      by_cases hcase1 : w0 = 2058#u16 ∧ w10 = segment.EOL
+      · obtain ⟨hc0, hc10⟩ := hcase1
+        simp only [hc0, hc10, decide_true, Bool.and_self, ↓reduceIte]
+        step with be64_in_spec area 2#usize (by scalar_tac) as ⟨stamps, hstamps⟩
+        step with absent_spec as ⟨s, hs, _⟩
+        step as ⟨sh, hsh, _⟩
+        simp only [lift, bind_ok, WP.spec_ok]
+        have hw0' : w0.val = area.val[0]!.val * 256 + area.val[1]!.val := by simpa using hw0
+        have hb0 : area.val[0]!.val = 8 := by
+          have := u8_lt area.val[0]!; have := u8_lt area.val[1]!; have : w0.val = 2058 := by rw [hc0]; rfl
+          omega
+        have hb1 : area.val[1]!.val = 10 := by
+          have := u8_lt area.val[0]!; have := u8_lt area.val[1]!; have : w0.val = 2058 := by rw [hc0]; rfl
+          omega
+        have hb10 : area.val[10]!.val = 0 := by
+          have same : area.val[10]! = w10 := by
+            simp [hw10, List.getElem!_eq_getElem?_getD,
+              List.getElem?_eq_getElem (by omega : 10 < area.val.length)]
+          rw [same, hc10, segment.EOL]
+          rfl
+        have halist : area.val = [area.val[0]!, area.val[1]!, area.val[2]!, area.val[3]!, area.val[4]!,
+            area.val[5]!, area.val[6]!, area.val[7]!, area.val[8]!, area.val[9]!, area.val[10]!, area.val[11]!] := by
+          rcases h12' : area.val with _ | ⟨a0, _ | ⟨a1, _ | ⟨a2, _ | ⟨a3, _ | ⟨a4, _ | ⟨a5, _ | ⟨a6, _ | ⟨a7, _ | ⟨a8, _ | ⟨a9, _ | ⟨a10, _ | ⟨a11, _ | _⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
+          all_goals simp_all [List.length]
+        obtain ⟨hl, hr⟩ := halves stamps.val _ _ _ _ _ _ _ _ (u8_lt _) (u8_lt _) (u8_lt _) (u8_lt _)
+          (u8_lt _) (u8_lt _) (u8_lt _) (u8_lt _) hstamps
+        have hlv : (UScalar.cast UScalarTy.U32 sh).val = ((area.val[2]!.val * 256 + area.val[3]!.val) * 256 +
+            area.val[4]!.val) * 256 + area.val[5]!.val := by
+          rw [UScalar.cast_val_eq, hsh, div_shift32, pow_u32]; exact hl
+        have hrv : (UScalar.cast UScalarTy.U32 stamps).val = ((area.val[6]!.val * 256 + area.val[7]!.val) * 256 +
+            area.val[8]!.val) * 256 + area.val[9]!.val := by
+          rw [UScalar.cast_val_eq, pow_u32]; exact hr
+        refine ⟨[.timestamps (UInt32.ofNat (UScalar.cast .U32 sh).val)
+          (UInt32.ofNat (UScalar.cast .U32 stamps).val)], ?_, ?_⟩
+        · rw [halist]
+          simp only [tb, List.map_cons, List.map_nil]
+          have hu0 : UInt8.ofNat area.val[0]!.val = 8 := by rw [hb0]; rfl
+          have hu1 : UInt8.ofNat area.val[1]!.val = 10 := by rw [hb1]; rfl
+          have hu10 : UInt8.ofNat area.val[10]!.val = 0 := by rw [hb10]; rfl
+          rw [hu0, hu1, hu10]
+          have decoded : TcpProtoSpec.decodeOption 8
+              [UInt8.ofNat area.val[2]!.val, UInt8.ofNat area.val[3]!.val,
+               UInt8.ofNat area.val[4]!.val, UInt8.ofNat area.val[5]!.val,
+               UInt8.ofNat area.val[6]!.val, UInt8.ofNat area.val[7]!.val,
+               UInt8.ofNat area.val[8]!.val, UInt8.ofNat area.val[9]!.val] =
+              .timestamps (UInt32.ofNat (UScalar.cast .U32 sh).val)
+                (UInt32.ofNat (UScalar.cast .U32 stamps).val) := by
+            simp (config := {decide := true}) only [TcpProtoSpec.decodeOption,
+              TcpProtoSpec.kindTimestamps, TcpProtoSpec.kindMss, TcpProtoSpec.kindWindowScale,
+              TcpProtoSpec.kindSackPermitted, TcpProtoSpec.kindSack, ↓reduceIte,
+              TcpProtoSpec.be32At, TcpProtoSpec.be16At, TcpProtoSpec.byteAt,
+              List.getD_cons_zero, List.getD_cons_succ, toNat_ofNat_u8]
+            rw [hlv, hrv]
+            exact congrArg₂ TcpProtoSpec.TcpOption.timestamps
+              (congrArg UInt32.ofNat (by omega)) (congrArg UInt32.ofNat (by omega))
+          rw [← decoded]
+          exact TcpProtoSpec.OptionsTolerated.option (by decide) (by decide)
+            (by decide) (by change 8 ≤ 10; omega) (by decide) (.eol _)
+        · have hnone : s.timestamps = none := by
+            obtain ⟨_, _, c, _, _, _⟩ := hs; cases ht : s.timestamps <;> simp [tsOf, ht] at c ⊢
+          exact rep_ts_none hs hnone rfl
+      · have hbf1 : (decide (w0 = 2058#u16) && decide (w10 = segment.EOL)) = false := by
+          by_cases h1 : w0 = 2058#u16 <;> by_cases h2 : w10 = segment.EOL
+          · exact False.elim (hcase1 ⟨h1, h2⟩)
+          · simp [h1, h2]
+          · simp [h1, h2]
+          · simp [h1, h2]
+        simp only [hbf1, Bool.false_eq_true, ↓reduceIte]
+        step with be32_spec area 0#usize (by scalar_tac) as ⟨w32, hw32⟩
+        by_cases hcase2 : w32 = 16844810#u32
+        · simp only [hcase2, ↓reduceIte]
+          step with be64_in_spec area 4#usize (by scalar_tac) as ⟨stamps, hstamps⟩
+          step with absent_spec as ⟨s, hs, _⟩
+          step as ⟨sh, hsh, _⟩
+          simp only [lift, bind_ok, WP.spec_ok]
+          have hw32' : w32.val = ((area.val[0]!.val * 256 + area.val[1]!.val) * 256 + area.val[2]!.val) * 256 + area.val[3]!.val := by
+            simpa using hw32
+          have hwv : w32.val = 16844810 := by rw [hcase2]; rfl
+          have hb0 : area.val[0]!.val = 1 := by
+            have := u8_lt area.val[0]!; have := u8_lt area.val[1]!; have := u8_lt area.val[2]!; have := u8_lt area.val[3]!
+            omega
+          have hb1 : area.val[1]!.val = 1 := by
+            have := u8_lt area.val[0]!; have := u8_lt area.val[1]!; have := u8_lt area.val[2]!; have := u8_lt area.val[3]!
+            omega
+          have hb2 : area.val[2]!.val = 8 := by
+            have := u8_lt area.val[0]!; have := u8_lt area.val[1]!; have := u8_lt area.val[2]!; have := u8_lt area.val[3]!
+            omega
+          have hb3 : area.val[3]!.val = 10 := by
+            have := u8_lt area.val[0]!; have := u8_lt area.val[1]!; have := u8_lt area.val[2]!; have := u8_lt area.val[3]!
+            omega
+          have halist : area.val = [area.val[0]!, area.val[1]!, area.val[2]!, area.val[3]!, area.val[4]!,
+              area.val[5]!, area.val[6]!, area.val[7]!, area.val[8]!, area.val[9]!, area.val[10]!, area.val[11]!] := by
+            rcases h12' : area.val with _ | ⟨a0, _ | ⟨a1, _ | ⟨a2, _ | ⟨a3, _ | ⟨a4, _ | ⟨a5, _ | ⟨a6, _ | ⟨a7, _ | ⟨a8, _ | ⟨a9, _ | ⟨a10, _ | ⟨a11, _ | _⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
+            all_goals simp_all [List.length]
+          obtain ⟨hl, hr⟩ := halves stamps.val _ _ _ _ _ _ _ _ (u8_lt _) (u8_lt _) (u8_lt _) (u8_lt _)
+            (u8_lt _) (u8_lt _) (u8_lt _) (u8_lt _) hstamps
+          have hlv : (UScalar.cast UScalarTy.U32 sh).val = ((area.val[4]!.val * 256 + area.val[5]!.val) * 256 +
+              area.val[6]!.val) * 256 + area.val[7]!.val := by
+            rw [UScalar.cast_val_eq, hsh, div_shift32, pow_u32]; exact hl
+          have hrv : (UScalar.cast UScalarTy.U32 stamps).val = ((area.val[8]!.val * 256 + area.val[9]!.val) * 256 +
+              area.val[10]!.val) * 256 + area.val[11]!.val := by
+            rw [UScalar.cast_val_eq, pow_u32]; exact hr
+          refine ⟨[.timestamps (UInt32.ofNat (UScalar.cast .U32 sh).val)
+            (UInt32.ofNat (UScalar.cast .U32 stamps).val)], ?_, ?_⟩
+          · rw [halist]
+            simp only [tb, List.map_cons, List.map_nil]
+            have hu0 : UInt8.ofNat area.val[0]!.val = 1 := by rw [hb0]; rfl
+            have hu1 : UInt8.ofNat area.val[1]!.val = 1 := by rw [hb1]; rfl
+            have hu2 : UInt8.ofNat area.val[2]!.val = 8 := by rw [hb2]; rfl
+            have hu3 : UInt8.ofNat area.val[3]!.val = 10 := by rw [hb3]; rfl
+            rw [hu0, hu1, hu2, hu3]
+            have decoded : TcpProtoSpec.decodeOption 8
+                [UInt8.ofNat area.val[4]!.val, UInt8.ofNat area.val[5]!.val,
+                 UInt8.ofNat area.val[6]!.val, UInt8.ofNat area.val[7]!.val,
+                 UInt8.ofNat area.val[8]!.val, UInt8.ofNat area.val[9]!.val,
+                 UInt8.ofNat area.val[10]!.val, UInt8.ofNat area.val[11]!.val] =
+                .timestamps (UInt32.ofNat (UScalar.cast .U32 sh).val)
+                  (UInt32.ofNat (UScalar.cast .U32 stamps).val) := by
+              simp (config := {decide := true}) only [TcpProtoSpec.decodeOption,
+                TcpProtoSpec.kindTimestamps, TcpProtoSpec.kindMss, TcpProtoSpec.kindWindowScale,
+                TcpProtoSpec.kindSackPermitted, TcpProtoSpec.kindSack, ↓reduceIte,
+                TcpProtoSpec.be32At, TcpProtoSpec.be16At, TcpProtoSpec.byteAt,
+                List.getD_cons_zero, List.getD_cons_succ, toNat_ofNat_u8]
+              rw [hlv, hrv]
+              exact congrArg₂ TcpProtoSpec.TcpOption.timestamps
+                (congrArg UInt32.ofNat (by omega)) (congrArg UInt32.ofNat (by omega))
+            rw [← decoded]
+            exact .nop (.nop (TcpProtoSpec.OptionsTolerated.option (by decide) (by decide)
+              (by decide) (by change 8 ≤ 8; omega) (by decide) .nil))
+          · have hnone : s.timestamps = none := by
+              obtain ⟨_, _, c, _, _, _⟩ := hs; cases ht : s.timestamps <;> simp [tsOf, ht] at c ⊢
+            exact rep_ts_none hs hnone rfl
+        · simp only [hcase2, ↓reduceIte]
+          exact options_received_general_spec area h40
+    · have hne12 : Slice.len area ≠ 12#usize := by intro h; apply h12; have := congrArg UScalar.val h; simpa using this
+      simp only [hne12, ↓reduceIte]
+      exact options_received_general_spec area h40
+
+#print axioms options_received_spec
 
 /-- The header fields of the translation as the spec's header. -/
 def hdrOf (f : segment.Fields) : TcpProtoSpec.Header :=

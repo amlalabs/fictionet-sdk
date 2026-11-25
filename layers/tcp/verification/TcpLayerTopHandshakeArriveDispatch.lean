@@ -1,6 +1,7 @@
 import TcpLayerTopHandshakeArriveBase
 import TcpLayerTopHandshakeSynSentSpecs
 import TcpLayerTopHandshakeHostLog
+import TcpLayerTopHandshakeTakeRow
 import TcpLayerDispatch
 import TcpProtoSpec.WireRoundTrip
 
@@ -2489,28 +2490,34 @@ theorem arrive_transport_listen_non_syn {M Bf Rn Rw Ow : Type} {mem : memory.Mem
         exfalso
         have := hRel.host_queue.reports_owed_sound (by rw [← hrep0, hro]) at_ row hslot
         rw [hp] at this; cases this
-  have htick_take : Tcp.tick_row_for_take mem s0 at_ eff = ok (false, s0_ticked) := by
-    unfold Tcp.tick_row_for_take
-    rw [hmut, bind_ok, uncurry_apply_pair]; dsimp only
-    rw [hi_eq, bind_ok, hwk_rch, bind_ok]
-    simp only [Bool.false_eq_true, ↓reduceIte, htw_at_far, Bool.and_false, bind_ok, hlis, uncurry_apply_pair]
-    have hro_eq : (if row.reports.pending = true then ok true else ok s0.reports_owed) = ok s0.reports_owed := hrep_idem
-    rw [hro_eq, bind_ok]
-    have hrow_eta : ({ row with state := conn.State.Listen, now := eff } : conn.Conn Bf Rn) = row1 := by
-      dsimp only [row1]; rw [← hlis]
-    cases ha_adv : row.retrans.negative_advice_owed with
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte, hrow_eta, s0_ticked]
+  -- The row's report and advice flags are already the host's.
+  have hrep_b : (row.reports.pending || s0.reports_owed) = s0.reports_owed := by
+    cases hp : row.reports.pending with
+    | false => rfl
     | true =>
-      have hao_t : s0.advice_owed = true := by
-        cases hao : s0.advice_owed with
-        | true => rfl
-        | false =>
-          exfalso
-          have := hRel.host_queue.advice_owed_sound (by rw [← hadv0, hao]) at_ row hslot
-          rw [ha_adv] at this; cases this
-      simp only [↓reduceIte, hrow_eta, s0_ticked]
-      congr 2; cases s0; simp at hao_t; simp [hao_t]
+      have h1 := hrep_idem
+      simp only [row1, hp, ↓reduceIte] at h1
+      rw [Bool.true_or]; exact ok_inj h1
+  have hadv_b : (row.retrans.negative_advice_owed || s0.advice_owed) = s0.advice_owed := by
+    cases ha_adv : row.retrans.negative_advice_owed with
+    | false => rfl
+    | true =>
+      cases hao : s0.advice_owed with
+      | true => rfl
+      | false =>
+        exfalso
+        have := hRel.host_queue.advice_owed_sound (by rw [← hadv0, hao]) at_ row hslot
+        rw [ha_adv] at this; cases this
+  have hnow_b : (if eff > row.now then eff else row.now) = eff := by
+    split
+    · rfl
+    · apply UScalar.eq_of_val_eq; rename_i hng; change ¬ (row.now.val < eff.val) at hng; omega
+  have htick_take : Tcp.tick_row_for_take mem s0 at_ eff = ok (false, s0_ticked) := by
+    rw [TcpLayerTopHandshakeSynRecvTake.tick_row_for_take_quiet_spec mem s0 at_ eff row back hmut
+      (by rw [hwk_far]; intro h0; exact Nat.lt_irrefl _ h0.2)
+      (by rw [htw_at_far]; intro h0; cases h0.2)
+      (by rw [hlis]; intro h0; cases h0)]
+    rw [hnow_b, hrep_b, hadv_b]
   have harr_row_listen1 : ∀ rep row',
       listen mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -2534,6 +2541,21 @@ theorem arrive_transport_listen_non_syn {M Bf Rn Rw Ow : Type} {mem : memory.Mem
   let seg_ts_present : Bool := sg.stamps.isSome
   let seg_ts_ecr : U32 := match sg.stamps with | none => 0#u32 | some (v, _) => v
   have hsg_eta : ({ sg with stamps := sg.stamps } : arrive.Seg) = sg := rfl
+  -- What `TcpLayerTopHandshakeTakeRow.take_general_listen_spec` reads.
+  have hs0eta : ({ s0 with clock := eff } : Tcp M Bf Rn Rw Ow) = s0 := by rw [← hclk0_eq]
+  have hclk0' : Tcp.step_clock mem s0 eff = ok (eff, { s0 with clock := eff }) := by
+    rw [hs0eta]; exact hclk0
+  have hfind0' : Tcp.find_for mem { s0 with clock := eff } net decoded.fields.source_port
+      decoded.fields.destination_port = ok (some at_) := by
+    rw [hs0eta]; exact hfind0
+  have htick_take' : Tcp.tick_row_for_take mem { s0 with clock := eff } at_ eff = ok (false, s0_ticked) := by
+    rw [hs0eta]; exact htick_take
+  have hign_sg : syn_ignored sg.flags syns net = ok false := by rw [gfl]; exact hign
+  have hmarks : TcpLayerTopHandshakeSynRecvTake.StampMarks sg seg_ts_present seg_ts_ecr := by
+    cases hs : sg.stamps with
+    | none => exact Or.inl ⟨hs, by simp [seg_ts_present, hs], by simp [seg_ts_ecr, hs]⟩
+    | some p => exact Or.inr ⟨p.2, by simp [seg_ts_ecr, hs], by simp [seg_ts_present, hs]⟩
+  have hrep_row1 : (row1.reports.pending || s0_ticked.reports_owed) = s0.reports_owed := hrep_b
   -- Flag bit bridges
   have hrst_iff : ((sg.flags &&& arrive.RST) != 0#u8) = true ↔ seg.header.flags.rst = true := by
     rw [flag_test_iff sg.flags arrive.RST 2 (by simp [arrive.RST]) (by omega), hseg_hdr, gfl]; rfl
@@ -2586,52 +2608,12 @@ theorem arrive_transport_listen_non_syn {M Bf Rn Rw Ow : Type} {mem : memory.Mem
     have htake_ok : (if ce then Tcp.take_with_ce mem s net bytes syns true now
         else Tcp.take mem s net bytes syns now) = ok (.Row at_, s2) := by
       rw [htk_eq]
-      unfold Tcp.take_general
-      rw [hclk0, bind_ok]; simp only [uncurry_apply_pair]
-      rw [hdec, bind_ok]; dsimp only
-      have hign_sg : syn_ignored sg.flags syns net = ok false := by rw [gfl]; exact hign
-      rw [hsg, bind_ok, hign_sg, bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
-      apply bind_ok_congr (a := (sg.stamps, seg_ts_present, seg_ts_ecr))
-      · cases hs : sg.stamps with
-        | none => simp [seg_ts_present, seg_ts_ecr, hs]
-        | some p => rcases p with ⟨v, e⟩; simp [seg_ts_present, seg_ts_ecr, hs]
-      · simp only [uncurry_apply_pair]
-        rw [hfind0, bind_ok]; dsimp only
-        rw [htick_take, bind_ok]; simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-        rw [(owedLaw laws).as_ref, bind_ok]
-        have hinner :
-            (do
-              let (r1, row1) ←
-                arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-                  mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-                  row1 s0.key decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port ce eff
-              let b2 ← match row1.state with
-                | conn.State.Closed => ok true | conn.State.Listen => ok true
-                | conn.State.SynSent => ok false | conn.State.SynReceived => ok false
-                | conn.State.Established => ok false | conn.State.FinWait1 => ok false
-                | conn.State.FinWait2 => ok false | conn.State.CloseWait => ok false
-                | conn.State.Closing => ok false | conn.State.LastAck => ok false
-                | conn.State.TimeWait => ok false
-              let (t1, i2, o3) ← if b2 then ok (back2 (some row1), 0#u8, none)
-                else do
-                  let tos ← conn.Conn.tx_tos mem.coreconvertAsRefSelf_BufferSliceU8Inst
-                    mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-                    mem.coreconvertAsMutSelf_RunsSliceRunInst row1 0#u64 0#u64 arrive.RST
-                  ok (back2 (some row1), tos, row1.hop_limit)
-              ok (t1, r1, row1.reports.pending, i2, o3)) =
-            ok (back2 (some row1), .None, row1.reports.pending, 0#u8, none) := by
-          rw [harr_row_listen1 .None row1 hl_ok, bind_ok]
-          have hst1 : row1.state = .Listen := hlis
-          simp only [hst1, bind_ok, ↓reduceIte, uncurry_apply_pair]
-        by_cases hfull : s0_ticked.owed_len = Slice.len ((owedLaw laws).view s0_ticked.owed)
-        · simp only [hfull, ↓reduceIte, hrwor_false, bind_ok, Bool.false_eq_true, uncurry_apply_pair, hmut2]
-          apply bind_ok_congr (a := (back2 (some row1), .None, row1.reports.pending, 0#u8, none))
-          · exact hinner
-          · simp only [uncurry_apply_pair]; dsimp only [s0_ticked, s2] at hfull ⊢; rw [hrep_idem, bind_ok]; simp [hfull.symm]
-        · simp only [hfull, ↓reduceIte, bind_ok, Bool.false_eq_true, uncurry_apply_pair, hmut2]
-          apply bind_ok_congr (a := (back2 (some row1), .None, row1.reports.pending, 0#u8, none))
-          · exact hinner
-          · simp only [uncurry_apply_pair]; dsimp only [s0_ticked, s2]; rw [hrep_idem, bind_ok]; simp
+      have hgo := (TcpLayerTopHandshakeTakeRow.take_general_listen_spec mem laws s0 net bytes syns ce
+        eff eff decoded sg at_ s0_ticked row1 back2 ends false seg_ts_present seg_ts_ecr hclk0' hdec
+        hsg hign_sg hmarks hfind0' htick_take' hmut2 hlis hends (fun _ => hrwor_false)).2
+        (fun h0 => by cases h0.2) .None row1 0#u8 none (harr_row_listen1 .None row1 hl_ok)
+        ⟨fun _ => ⟨rfl, rfl⟩, fun h0 => absurd hlis h0.2⟩
+      rw [hgo.1 rfl, hrep_row1]
     have harr := htake_arr (.Row at_) s2 htake_ok
     let he : HostEv Msg := .listen t nm arr none
     have hlis_ok : TcpProtoSpec.ListenOk arr.arrival .ignore := by
@@ -2698,50 +2680,14 @@ theorem arrive_transport_listen_non_syn {M Bf Rn Rw Ow : Type} {mem : memory.Mem
       have htake_ok : (if ce then Tcp.take_with_ce mem s net bytes syns true now
           else Tcp.take mem s net bytes syns now) = ok (.Row at_, s2) := by
         rw [htk_eq]
-        unfold Tcp.take_general
-        rw [hclk0, bind_ok]; simp only [uncurry_apply_pair]
-        rw [hdec, bind_ok]; dsimp only
-        have hign_sg : syn_ignored sg.flags syns net = ok false := by rw [gfl]; exact hign
-        rw [hsg, bind_ok, hign_sg, bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
-        apply bind_ok_congr (a := (sg.stamps, seg_ts_present, seg_ts_ecr))
-        · cases hs : sg.stamps with
-          | none => simp [seg_ts_present, seg_ts_ecr, hs]
-          | some p => rcases p with ⟨v, e⟩; simp [seg_ts_present, seg_ts_ecr, hs]
-        · simp only [uncurry_apply_pair]
-          rw [hfind0, bind_ok]; dsimp only
-          rw [htick_take, bind_ok]; simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-          rw [(owedLaw laws).as_ref, bind_ok]
-          have hinner :
-              (do
-                let (r1, row1) ←
-                  arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-                    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-                    row1 s0.key decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port ce eff
-                let b2 ← match row1.state with
-                  | conn.State.Closed => ok true | conn.State.Listen => ok true
-                  | conn.State.SynSent => ok false | conn.State.SynReceived => ok false
-                  | conn.State.Established => ok false | conn.State.FinWait1 => ok false
-                  | conn.State.FinWait2 => ok false | conn.State.CloseWait => ok false
-                  | conn.State.Closing => ok false | conn.State.LastAck => ok false
-                  | conn.State.TimeWait => ok false
-                let (t1, i2, o3) ← if b2 then ok (back2 (some row1), 0#u8, none)
-                  else do
-                    let tos ← conn.Conn.tx_tos mem.coreconvertAsRefSelf_BufferSliceU8Inst
-                      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-                      mem.coreconvertAsMutSelf_RunsSliceRunInst row1 0#u64 0#u64 arrive.RST
-                    ok (back2 (some row1), tos, row1.hop_limit)
-                ok (t1, r1, row1.reports.pending, i2, o3)) =
-              ok (back2 (some row1), .Reset sg.ack, row1.reports.pending, 0#u8, none) := by
-            rw [harr_row_listen1 (.Reset sg.ack) row1 hl_ok, bind_ok]
-            have hst1 : row1.state = .Listen := hlis
-            simp only [hst1, bind_ok, ↓reduceIte, uncurry_apply_pair]
-          simp only [howed_len_ne, ↓reduceIte, bind_ok, Bool.false_eq_true, uncurry_apply_pair, hmut2]
-          apply bind_ok_congr (a := (back2 (some row1), .Reset sg.ack, row1.reports.pending, 0#u8, none))
-          · exact hinner
-          · simp only [uncurry_apply_pair, hends]
-            dsimp only [s0_row, s0_ticked] at howe ⊢
-            rw [hrep_idem, bind_ok]; simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, hends]
-            rw [howe, bind_ok]
+        have hgo := (TcpLayerTopHandshakeTakeRow.take_general_listen_spec mem laws s0 net bytes syns ce
+          eff eff decoded sg at_ s0_ticked row1 back2 ends false seg_ts_present seg_ts_ecr hclk0' hdec
+          hsg hign_sg hmarks hfind0' htick_take' hmut2 hlis hends
+          (fun h0 => absurd h0 howed_len_ne)).2
+          (fun h0 => howed_len_ne h0.1) (.Reset sg.ack) row1 0#u8 none
+          (harr_row_listen1 (.Reset sg.ack) row1 hl_ok)
+          ⟨fun _ => ⟨rfl, rfl⟩, fun h0 => absurd hlis h0.2⟩
+        exact hgo.2 s2 (fun h0 => by cases h0) (by rw [hrep_row1]; exact howe)
       have harr := htake_arr (.Row at_) s2 htake_ok
       have hitem_pair : endsToPair item.ends = arr.pair := by
         rw [hitem_ends, hpair_eq]

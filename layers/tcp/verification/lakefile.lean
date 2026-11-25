@@ -241,24 +241,34 @@ lean_lib TcpLayerTopCloseArriveTimeWait
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentSpecs
 @[default_target] lean_lib TcpLayerTopHandshakeHostLog
 @[default_target] lean_lib TcpLayerTopHandshakeOnTime
--- Wave 2 (syncing next): IcmpSpecs, ArriveIcmp, ArriveIcmpEnd, ListenSynTrace, ArriveListenSyn
 @[default_target] lean_lib TcpLayerTopHandshakeStatusSet
+@[default_target] lean_lib TcpLayerTopHandshakeOpenListen
 @[default_target] lean_lib TcpLayerTopHandshakeOpen
 @[default_target] lean_lib TcpLayerTopHandshakeArriveDispatch
 @[default_target] lean_lib TcpLayerTopHandshakeDiscardedHelpers
 @[default_target] lean_lib TcpLayerTopHandshakeArriveDiscarded
 @[default_target] lean_lib TcpLayerTopHandshakeIcmpTrace
-lean_lib TcpLayerTopHandshakeIcmpSpecs
-lean_lib TcpLayerTopHandshakeArriveIcmp
-lean_lib TcpLayerTopHandshakeArriveIcmpEnd
-lean_lib TcpLayerTopHandshakeListenSynTrace
+@[default_target] lean_lib TcpLayerTopHandshakeIcmpSpecs
+@[default_target] lean_lib TcpLayerTopHandshakeArriveIcmp
+@[default_target] lean_lib TcpLayerTopHandshakeArriveIcmpEnd
+@[default_target] lean_lib TcpLayerTopHandshakeListenSynTrace
 @[default_target] lean_lib TcpLayerTopHandshakeTickSpecs
-lean_lib TcpLayerTopHandshakeArriveListenSyn
+@[default_target] lean_lib TcpLayerTopHandshakeArriveListenSyn
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvSpecs
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvTake
+-- Phase 1: take_general for a LISTEN or SYN-SENT row (no settling).
+@[default_target] lean_lib TcpLayerTopHandshakeTakeRow
+-- Phase 1: the record's logs after a bad ACK and its reset (connRstOwe).
+@[default_target] lean_lib TcpLayerTopHandshakeConnRstLog
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvSettle
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvListenRules
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvBoundLocal
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvCloseHost
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvCloseBlocked
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvCloseDefs
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvCloseRows
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvCloseStep
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvClose
 @[default_target] lean_lib TcpLayerTopHandshakeTickTrace
 @[default_target] lean_lib TcpLayerTopHandshakePreEstRxTrace
 @[default_target] lean_lib TcpLayerTopHandshakeEstRxTrace
@@ -336,8 +346,8 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 -- Phase 2 Data: Phase2Data.call_send (Tcp.host_call on Send).
 @[default_target] lean_lib TcpLayerTopDataSend
 
--- Phase 2 Data: Phase2Data.call_receive (Tcp.host_call on Receive) — temporarily paused awaiting v2.1 #422/#424.
--- @[default_target] lean_lib TcpLayerTopDataRecv
+-- Phase 2 Data: Phase2Data.call_receive (Tcp.host_call on Receive).
+@[default_target] lean_lib TcpLayerTopDataRecv
 
 -- Phase 2 Data: per-function congestion control, handle_ece, advance_una, recovery & duplicate specs.
 @[default_target] lean_lib TcpLayerTopDataCong
@@ -561,3 +571,24 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 
 -- Phase 2 Data: TcpLayerTopDataGeneralGoReads.
 @[default_target] lean_lib TcpLayerTopDataGeneralGoReads
+
+-- Phase 4: shared infrastructure for tick_row_rel_step (Own lists, upsertReport, HostReads snoc/reincarnate, R2/idle/ECN bridges).
+@[default_target] lean_lib TcpLayerTopTimersTickShared
+
+-- Phase 4: HostReads step for an R2 timeout in SYN-RECEIVED while another record listens (no return to LISTEN).
+@[default_target] lean_lib TcpLayerTopTimersTickListen
+
+-- Phase 4: pure-RFC bridges for tick_row_rel_step (R1/R2 prefix, idleUtAtFar, ECN hold clear).
+@[default_target] lean_lib TcpLayerTopTimersTickBridges
+
+-- Phase 4: the invariant facts of one row slot (SlotInv), read off TcpTopInv.
+@[default_target] lean_lib TcpLayerTopTimersTickSlot
+
+-- Phase 4: one row slot changed with nothing logged keeps TcpTopRel.
+@[default_target] lean_lib TcpLayerTopTimersTickFrame
+
+-- Phase 4: the row clock moves forward (slot facts across row.now := max row.now now).
+@[default_target] lean_lib TcpLayerTopTimersTickNow
+
+-- Phase 4: Tcp.tick_row_for_take on v2.2 (clock step, tick, settle_listen, flags).
+@[default_target] lean_lib TcpLayerTopTimersTickTake

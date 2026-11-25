@@ -956,12 +956,17 @@ theorem plan_first_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn B E)
       exact ⟨row.send.una, i3, by simp [lift, hi1, hi3], by omega⟩
   obtain ⟨st, av, hsa, hsum⟩ := hsa
   rw [hsa, bind_ok]; simp only [uncurry_apply_pair]
+  obtain ⟨room, hroom, _⟩ := sub0_exists (core.num.U64.saturating_add row.send.una row.send.window) st
   obtain ⟨dm, hdm, _⟩ := data_mss_total iR iM eR eM row
   obtain ⟨txt, htxt, htxtv⟩ := min64_exists av dm
-  rw [hdm, bind_ok, htxt, bind_ok]
+  obtain ⟨txt', htxt', htxtv'⟩ := min64_exists txt room
+  simp only [lift, bind_ok]
+  rw [hroom, bind_ok, hdm, bind_ok, htxt, bind_ok, htxt', bind_ok]
   have hlim := limit_val
   have hu64 := u64_max_val
-  exact plan_again_total iR iM eR eM row st txt (by omega)
+  obtain ⟨p, hp⟩ := plan_again_total iR iM eR eM row st txt' (by omega)
+  rw [hp, bind_ok]
+  split <;> exact ⟨_, rfl⟩
 
 theorem plan_lost_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn B E)
     (hsack : TcpLayerSackInv.SackBoardInv lwE row)
@@ -982,15 +987,17 @@ theorem plan_lost_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn B E)
     have ⟨_, hhe_le⟩ := hhb hlt
     obtain ⟨i1, hi1, _⟩ := sub0_exists hs row.send.una
     obtain ⟨held, hheld, _⟩ := sub0_exists (UScalar.cast .U64 row.send.buffer.len) i1
+    obtain ⟨room, hroom, _⟩ := sub0_exists (core.num.U64.saturating_add row.send.una row.send.window) hs
     obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (UScalar.sub_spec (x := he) (y := hs) (by omega))
     have hi2v' : i2.val = he.val - hs.val := by simpa using hi2v.1
     obtain ⟨i3, hi3, hi3v⟩ := min64_exists i2 held
     obtain ⟨dm, hdm, _⟩ := data_mss_total iR iM eR eM row
-    obtain ⟨txt, htxt, htxtv⟩ := min64_exists i3 dm
+    obtain ⟨i6, hi6, hi6v⟩ := min64_exists i3 dm
+    obtain ⟨txt, htxt, htxtv⟩ := min64_exists i6 room
     have hlim := limit_val
     have hm_u64 := uscalar_u64_max
     have hu64 := u64_max_val
-    simp only [hge', ↓reduceIte, lift, bind_ok, hi1, hheld, hi2, hi3, hdm, htxt]
+    simp only [hge', ↓reduceIte, lift, bind_ok, hi1, hheld, hroom, hi2, hi3, hdm, hi6, htxt]
     by_cases hskip : ((txt = 0#u64) ||
         (core.num.U64.saturating_add hs txt >
           core.num.U64.saturating_add row.send.una row.congestion.cwnd)) = true
@@ -1049,13 +1056,16 @@ theorem planOf_total {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
         unfold output.Conn.plan_owed output.Conn.plan_resend
         simp only [hr, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
         rw [hwith]
-        obtain ⟨p, hp⟩ := plan_first_total _ _ _ _ (runsLaw laws) row hsack h4w.2.2.2.2.1
+        obtain ⟨o, ho⟩ := plan_first_total _ _ _ _ (runsLaw laws) row hsack h4w.2.2.2.2.1
           (Nat.le_trans h4w.2.2.1 h4w.2.2.2.1)
-        obtain ⟨tsr, htsr⟩ := ts_byte_room_total _ _ _ _ row
-        rw [hp, bind_ok, bind_ok]
-        dsimp only
-        rw [htsr, bind_ok]
-        split <;> exact ⟨_, rfl⟩
+        rw [ho, bind_ok]
+        cases o with
+        | some p =>
+          obtain ⟨tsr, htsr⟩ := ts_byte_room_total _ _ _ _ row
+          dsimp only
+          rw [htsr, bind_ok]
+          split <;> exact ⟨_, rfl⟩
+        | none => exact plan_new_total _ _ _ _ row hnext hwin hbuf2
       | Lost =>
         simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
         have hwith : ({ row with resend := conn.Resend.Lost } : conn.Conn Bf Rn) = row := by rw [← hr]
