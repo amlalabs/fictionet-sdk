@@ -105,7 +105,7 @@ def arrive.Conn.after_ack
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst
           { self with send := { self.send with fin := f } } self.now
-      ok (arrive.Step.Drop, self1)
+      ok (arrive.Step.Go, self1)
     | conn.State.LastAck =>
       let self1 ←
         arrive.Conn.close_row coreconvertAsRefBSliceU8Inst

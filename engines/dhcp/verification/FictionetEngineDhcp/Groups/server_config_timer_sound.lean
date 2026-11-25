@@ -43,7 +43,7 @@ def server.config.pool_sound (pool : server.config.Pool) : Result Bool := do
     if i != pool.network
     then ok false
     else
-      let b1 ← server.config.on_pool pool pool.server_address
+      let b1 ← host_address pool.server_address
       if b1
       then
         if pool.first > pool.last

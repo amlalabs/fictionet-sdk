@@ -9,7 +9,7 @@ import CodecMeaning.Pull
 /-! # Encoding a whole ND message (`ndp::PutMessage`, RFC 4861 sections 4, 6.2, 7.2, 8.2, 9)
 
 Proves `ndp.PutMessage.new` and `PutMessage`'s `Emit` implementation against
-`Link.Nd.Encodes` in `LinkProtoSpec`:
+`Link.Nd.Encodes` in `LinkWireSpec`:
 
 - `putMessage_writes`: `PutMessage.emit` writes the fixed header followed by the
   option octets, whatever room each call offers.

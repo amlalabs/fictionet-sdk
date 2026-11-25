@@ -451,8 +451,8 @@ theorem wit_r2 : R2Ok ecfg agreed wit := by
     wit_at i h
 
 theorem wit_timeoutClose : TimeoutCloseOk ecfg agreed wit := by
-  intro i t h
-  wit_at i h
+  intro i t c hc h
+  rcases hc with rfl | rfl <;> wit_at i h
 
 theorem wit_keepAlive : KeepAliveOk ecfg agreed wit := by
   unfold KeepAliveOk

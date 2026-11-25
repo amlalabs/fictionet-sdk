@@ -39,6 +39,7 @@ structure nd.Own where
   dad : nd.Dad
   deadline : Std.U64
   last : Std.U64
+  refused : When
 
 /-- [fictionet_layer_link::ndwire::View]
     Source: 'layers/link/src/ndwire.rs'

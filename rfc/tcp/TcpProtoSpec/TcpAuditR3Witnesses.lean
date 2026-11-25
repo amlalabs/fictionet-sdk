@@ -1,5 +1,6 @@
 import TcpProtoSpec.Endpoint
 import TcpProtoSpec.Decide
+import TcpProtoSpec.Lookup
 
 /-!
 # Round-3 TCP Audit Positive and Negative Witnesses
@@ -3005,6 +3006,248 @@ theorem h2_t2_ece_fresh_window_early_expiry_neg :
       subst this; cases he'; trivial)
   revert h2; decide +kernel
 
+/-! ### 2H Lookup.Dispatch MUST-57/63 (`#361`): Discarded SYNs never reach `.tcb` or `.listen` -/
+
+private def dispPair : Lookup.Pair AddressesRoutes.Address :=
+  { localSocket := { address := addr1, port := lp },
+    remoteSocket := { address := addr2, port := rp } }
+
+private def dispListen : Lookup.Awaits AddressesRoutes.Address :=
+  { address := some addr1, port := lp, remote := none }
+
+private def dispRecTcb : Lookup.Records AddressesRoutes.Address :=
+  { tcbs := [dispPair], listening := [] }
+
+private def dispRecListen : Lookup.Records AddressesRoutes.Address :=
+  { tcbs := [], listening := [dispListen] }
+
+private def dispSynSeg : Segment :=
+  { header := { srcPort := rp, dstPort := lp, seq := 1000, ack := 0, dataOffset := 5, reserved := 0,
+                flags := { cwr := false, ece := false, urg := false, ack := false,
+                           psh := false, rst := false, syn := true, fin := false },
+                window := 8192, checksum := 0, urgent := 0 },
+    options := [], data := [] }
+
+private def dispKeptSynArr : Arrival :=
+  { segment := dispSynSeg, broadcastDestination := false, sourceValid := true }
+
+private def dispBcastSynArr : Arrival :=
+  { segment := dispSynSeg, broadcastDestination := true, sourceValid := true }
+
+private def dispBadSrcSynArr : Arrival :=
+  { segment := dispSynSeg, broadcastDestination := false, sourceValid := false }
+
+/-- **2H `#361` Positive:** A valid unicast SYN (`discardsSyn = false`) may be
+dispatched to a matching `.tcb` or `.listen` record. -/
+theorem h2_lookup_dispatch_kept_syn_pos :
+    Lookup.Dispatch dispRecTcb dispPair dispKeptSynArr (.tcb dispPair) ∧
+    Lookup.Dispatch dispRecListen dispPair dispKeptSynArr (.listen dispListen) := by
+  refine ⟨⟨by decide, rfl, by simp [dispRecTcb]⟩,
+    ⟨by decide, by simp [dispRecListen], by simp [dispRecListen], ?_⟩⟩
+  refine ⟨rfl, fun a ha => by cases ha; rfl, fun s hs => by cases hs⟩
+
+/-- **2H `#361` Negative:** A broadcast SYN (MUST-57) or invalid-source SYN
+(MUST-63) CANNOT satisfy `Lookup.Dispatch` to `.tcb` or `.listen`; it must go
+to `.ignored`. -/
+theorem h2_lookup_dispatch_discarded_syn_neg :
+    ¬ Lookup.Dispatch dispRecTcb dispPair dispBcastSynArr (.tcb dispPair) ∧
+    ¬ Lookup.Dispatch dispRecListen dispPair dispBcastSynArr (.listen dispListen) ∧
+    ¬ Lookup.Dispatch dispRecTcb dispPair dispBadSrcSynArr (.tcb dispPair) ∧
+    ¬ Lookup.Dispatch dispRecListen dispPair dispBadSrcSynArr (.listen dispListen) ∧
+    Lookup.Dispatch dispRecTcb dispPair dispBcastSynArr .ignored ∧
+    Lookup.Dispatch dispRecListen dispPair dispBadSrcSynArr .ignored := by
+  refine ⟨fun h => absurd h.1 (by decide), fun h => absurd h.1 (by decide),
+    fun h => absurd h.1 (by decide), fun h => absurd h.1 (by decide),
+    show discardsSyn dispBcastSynArr = true by decide,
+    show discardsSyn dispBadSrcSynArr = true by decide⟩
+
+/-! ### 2H `T5` `CloseCause.toListenTimeout` (`#365`/`#370`): Passive/reopened SYN-RECEIVED R2 return -/
+
+private def t5PassiveSynRx : Rx := mkRx 10 1000 0 fSyn 0
+private def t5SynAckTx : Tx := mkTx 10 5000 1001 fSynAck
+private def t5ActiveSynTx : Tx := mkTx 5 5000 0 fSyn
+
+private def t5SynRecPre : List Event :=
+  [.received t5PassiveSynRx, .sent t5SynAckTx]
+
+private def t5ActiveSynRecPre : List Event :=
+  [.sent t5ActiveSynTx, .received t5PassiveSynRx, .sent t5SynAckTx]
+
+private def t5TrPos : List (Entry Unit) :=
+  [.received t5PassiveSynRx rMore,
+   .sent t5SynAckTx sMore,
+   .timerExpired 200010,
+   .wire (.closed 200010 .toListenTimeout)]
+
+private def t5TrNeg : List (Entry Unit) :=
+  [.user 0 (.setUserTimeout (some 5000)),
+   .received t5PassiveSynRx rMore,
+   .sent t5SynAckTx sMore,
+   .timerExpired 6000,
+   .wire (.closed 6000 .toListenTimeout)]
+
+/-- **2H `T5` Positive:** Passive `SYN-RECEIVED` (`phase = .synReceived`,
+`passiveOpen = true`) satisfies `CloseOk` for `.toListenTimeout`, and an R2
+timer expiry at `t = 200_010` followed by `.closed 200_010 .toListenTimeout`
+satisfies `TimeoutCloseOk`. -/
+theorem h2_t5_toListenTimeout_passive_r2_pos :
+    CloseOk agreed t5SynRecPre 200010 .toListenTimeout ∧
+    TimeoutCloseOk ecfg agreed t5TrPos := by
+  refine ⟨by decide +kernel, ?_⟩
+  intro i t c hc hi
+  have hlti : i < 4 := (List.getElem?_eq_some_iff.1 hi).1
+  rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 by omega) with rfl | rfl | rfl | rfl
+  · cases hi
+  · cases hi
+  · cases hi
+  · cases hi
+    left
+    refine ⟨2, 200010, 5000, .elapsed 180000, by decide +kernel, rfl,
+      by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, ?_⟩
+    intro _ f hf
+    have htr : (transmissions agreed (t5TrPos.take 3) 5000).2 = some 10 := by decide +kernel
+    rw [htr] at hf; cases hf; omega
+
+/-- **2H `T5` Negative:** Active (simultaneous-open) `SYN-RECEIVED` FAILS
+`CloseOk` for `.toListenTimeout`, AND a user-timeout close (without an R2 timer
+expiry) FAILS `TimeoutCloseOk` for `.toListenTimeout`. -/
+theorem h2_t5_toListenTimeout_active_and_ut_neg :
+    ¬ CloseOk agreed t5ActiveSynRecPre 200010 .toListenTimeout ∧
+    ¬ TimeoutCloseOk ecfg agreed t5TrNeg := by
+  refine ⟨by decide +kernel, ?_⟩
+  intro h
+  rcases h 4 6000 .toListenTimeout (Or.inr rfl) rfl with
+    ⟨j, te, y, r2, hir, hj, _, heo, hr2, hreach, _⟩ | ⟨hc, _⟩ | ⟨hc, _⟩
+  · have hjlt : j < 5 := (List.getElem?_eq_some_iff.1 hj).1
+    rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 by omega) with
+      rfl | rfl | rfl | rfl | rfl <;> (try cases hj)
+    have hy : y = 5000 := by
+      have h5 : earliestOutstanding agreed (proj (t5TrNeg.take 4)) = some 5000 := by decide +kernel
+      rw [h5] at heo; exact (Option.some.inj heo).symm
+    subst hy
+    have hr : r2 = .elapsed 180000 := by
+      have h6 : (thresholds ecfg agreed (t5TrNeg.take 4) 5000).2 = some (.elapsed 180000) := by
+        decide +kernel
+      rw [h6] at hr2; exact (Option.some.inj hr2).symm
+    subst hr
+    revert hreach; decide +kernel
+  · cases hc
+  · cases hc
+
+/-! ### v2.1 `#387` Active-TCB `.start` `ActionOk` (RFC 9293 §3.10.1 / §3.10.7.3) -/
+
+private def v21StartAckRx (act : RxAction) : Rx :=
+  mkRx 10 100 50 fAck 0 (action := act)
+
+private def v21StartRstAckRx (act : RxAction) : Rx :=
+  mkRx 10 100 50 (fAck + fRst) 0 (action := act)
+
+private def v21StartRstRx (act : RxAction) : Rx :=
+  mkRx 10 100 50 fRst 0 (action := act)
+
+private def v21StartSynRx (act : RxAction) : Rx :=
+  mkRx 10 100 0 fSyn 0 (action := act)
+
+private def v21StartBareRx (act : RxAction) : Rx :=
+  mkRx 10 100 0 0 0 (action := act)
+
+/-- **v2.1 `#387` Positive:** In `.start` (active OPEN before initial SYN is emitted,
+RFC 9293 §3.10.1/§3.10.7.3), ACK without RST replies with RST, RST (with or without
+ACK) drops silently, SYN without ACK/RST processes, and bare segment drops silently. -/
+theorem v21_start_action_pos :
+    ActionOk exWireConfig agreed [] (v21StartAckRx .replyRst) ∧
+    ActionOk exWireConfig agreed [] (v21StartRstAckRx .dropSilent) ∧
+    ActionOk exWireConfig agreed [] (v21StartRstRx .dropSilent) ∧
+    ActionOk exWireConfig agreed [] (v21StartSynRx .process) ∧
+    ActionOk exWireConfig agreed [] (v21StartBareRx .dropSilent) := by
+  decide +kernel
+
+/-- **v2.1 `#387` Negative:** In `.start`, processing an ACK, replying RST to
+an RST+ACK, or processing a bare segment are all rejected by `ActionOk`. -/
+theorem v21_start_action_neg :
+    ¬ ActionOk exWireConfig agreed [] (v21StartAckRx .process) ∧
+    ¬ ActionOk exWireConfig agreed [] (v21StartRstAckRx .replyRst) ∧
+    ¬ ActionOk exWireConfig agreed [] (v21StartBareRx .process) := by
+  decide +kernel
+
+/-! ### v2.1 `connRstOwe` A10 Option (a) (RFC 9293 §3.10.7.4 fifth check) -/
+
+private def v21OwedAckBad : Rx :=
+  mkRx 20 1001 9999 fAck 0 (action := .replyRst)
+
+private def v21OwedPre : List Event :=
+  [.received t5PassiveSynRx, .received v21OwedAckBad]
+
+private def v21MatchingRstTx : Tx :=
+  mkTx 25 9999 0 fRst (window := 0)
+
+private def v21WrongRstTx : Tx :=
+  mkTx 25 1234 0 fRst (window := 0)
+
+/-- **v2.1 A10 Option (a) Positive:** When `owedReplies = [.synAck, .rst o]`, a
+matching RST (`RstFormOk o s`) is accepted by `SendRules`, removes `.rst o`
+preserving `[.synAck]`, and the subsequent `<SYN,ACK>` drains `owedReplies` to `[]`. -/
+theorem v21_owed_rst_out_of_order_pos :
+    owedReplies agreed v21OwedPre = [.synAck, .rst v21OwedAckBad.seg] ∧
+    SendRules net exWireConfig agreed v21OwedPre v21MatchingRstTx ∧
+    owedReplies agreed (v21OwedPre ++ [.sent v21MatchingRstTx]) = [.synAck] ∧
+    owedReplies agreed (v21OwedPre ++ [.sent v21MatchingRstTx, .sent t5SynAckTx]) = [] := by
+  refine ⟨by decide +kernel, ?_, by decide +kernel, by decide +kernel⟩
+  have h1 : v21MatchingRstTx.loc.held = fun _ => false := rfl
+  have h2 : v21MatchingRstTx.seg.sackValues = [] := rfl
+  have h3 : v21MatchingRstTx.seg.tsValues = [] := rfl
+  have h4 : owedReplies agreed v21OwedPre = [.synAck, .rst v21OwedAckBad.seg] := by decide +kernel
+  simp only [SendRules, h1, h2, h3, h4, Bool.false_eq_true, implies_true,
+    List.not_mem_nil, IsEmpty.forall_iff, true_and]
+  and_intros
+  all_goals decide +kernel
+
+/-- **v2.1 A10 Option (a) Negative:** An RST whose sequence number does not match
+any owed `.rst o` (and with `abortMayRst = false`) is rejected by `SendRules`. -/
+theorem v21_owed_rst_unmatched_neg :
+    ¬ SendRules net exWireConfig agreed v21OwedPre v21WrongRstTx := by
+  intro h
+  have h3 := h.2.2.1
+  have h4 : owedReplies agreed v21OwedPre = [.synAck, .rst v21OwedAckBad.seg] := by decide +kernel
+  rw [h4] at h3
+  revert h3
+  decide +kernel
+
+/-! ### v2.1 D3 `ReplyOk (.ack n)` piggybacked data/PSH/FIN (RFC 1122 §4.2.3.2 / RFC 9293 §3.8.6.3) -/
+
+private def v21EstabPre : List Event :=
+  [.sent (mkTx 0 5000 0 fSyn),
+   .received (mkRx 10 1000 5001 fSynAck 0),
+   .sent (mkTx 10 5001 1001 fAck)]
+
+private def v21PiggyAckSeg : Segment :=
+  mkSeg lp rp 5001 1001 (fAck + 8 + fFin) (window := 4096) (data := [65, 66])
+
+private def v21BadSeqAckSeg : Segment :=
+  mkSeg lp rp 5000 1001 (fAck + 8 + fFin) (window := 4096) (data := [65, 66])
+
+private def v21StaleAckSeg : Segment :=
+  mkSeg lp rp 5001 1000 (fAck + 8 + fFin) (window := 4096) (data := [65, 66])
+
+/-- **v2.1 D3 Positive:** `ReplyOk (.ack 1001)` accepts an ACK segment carrying
+piggybacked data, PSH, and FIN with `seq = SND.NXT` and `ack ≥ 1001`. -/
+theorem v21_reply_ack_piggyback_pos :
+    ReplyOk agreed v21EstabPre v21PiggyAckSeg (.ack 1001) := by
+  decide +kernel
+
+/-- **v2.1 D3 Negative:** `ReplyOk (.ack 1001)` rejects wrong `SEG.SEQ ≠ SND.NXT`
+and rejects stale `SEG.ACK < 1001`. -/
+theorem v21_reply_ack_bad_seq_ack_neg :
+    ¬ ReplyOk agreed v21EstabPre v21BadSeqAckSeg (.ack 1001) ∧
+    ¬ ReplyOk agreed v21EstabPre v21StaleAckSeg (.ack 1001) := by
+  decide +kernel
+
+#print axioms v21_start_action_pos
+#print axioms v21_start_action_neg
+#print axioms v21_owed_rst_out_of_order_pos
+#print axioms v21_owed_rst_unmatched_neg
+#print axioms v21_reply_ack_piggyback_pos
+#print axioms v21_reply_ack_bad_seq_ack_neg
 #print axioms h2_u3_r2_clamped_above_r1_pos
 #print axioms h2_u3_r2_below_r1_early_close_neg
 #print axioms h2_r2_zw_ack_next_plus_1_pos
@@ -3031,5 +3274,9 @@ theorem h2_t2_ece_fresh_window_early_expiry_neg :
 #print axioms h2_t1_zwp_unanswered_reaches_r2_neg
 #print axioms h2_t2_ece_repeated_same_window_pos
 #print axioms h2_t2_ece_fresh_window_early_expiry_neg
+#print axioms h2_lookup_dispatch_kept_syn_pos
+#print axioms h2_lookup_dispatch_discarded_syn_neg
+#print axioms h2_t5_toListenTimeout_passive_r2_pos
+#print axioms h2_t5_toListenTimeout_active_and_ut_neg
 
 end TcpProtoSpec.TcpAuditR3Witnesses

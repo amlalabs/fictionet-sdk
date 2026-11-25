@@ -2747,7 +2747,10 @@ def R2Ok (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Prop 
     ∀ y, earliestOutstanding a (proj (tr.take i)) = some y →
     ∀ r2, (thresholds cfg a (tr.take i) y).2 = some r2 → reached a (tr.take i) y t r2 = true →
     probesAnswered a (proj (tr.take i)) = false →
-    ∃ k t', inResponse tr i k = true ∧ tr[k]? = some (.wire (.closed t' .timeout)))
+    ∃ k t', inResponse tr i k = true ∧
+      (tr[k]? = some (.wire (.closed t' .timeout)) ∨
+        (phase a (proj (tr.take i)) = .synReceived ∧ passiveOpen (proj (tr.take i)) = true ∧
+          tr[k]? = some (.wire (.closed t' .toListenTimeout)))))
 
 /- RFC 9293 §3.8.4, verbatim:
 
@@ -2837,17 +2840,17 @@ one of the reasons the RFC gives.
 The user-timeout disjunct uses `stalledSince`, so partial-ACK progress resets
 the user-timeout stall clock. -/
 def TimeoutCloseOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Prop :=
-  ∀ i t, tr[i]? = some (.wire (.closed t .timeout)) →
+  ∀ i t c, (c = .timeout ∨ c = .toListenTimeout) → tr[i]? = some (.wire (.closed t c)) →
     let p := proj (tr.take i)
     (∃ j te y r2, inResponse tr j i = true ∧ tr[j]? = some (.timerExpired te) ∧
       let q := tr.take (j + 1)
       probesAnswered a (proj q) = false ∧ earliestOutstanding a (proj q) = some y ∧
         (thresholds cfg a q y).2 = some r2 ∧ reached a q y te r2 = true ∧
         (awaitingSynAck a (proj q) = true → ∀ f, (transmissions a q y).2 = some f → f + 180000 ≤ t)) ∨
-    (probesAnswered a p = false ∧
+    (c = .timeout ∧ probesAnswered a p = false ∧
       ∃ ms y f, userTimeoutNow (tr.take i) = some ms ∧ earliestOutstanding a p = some y ∧
         stalledSince a (tr.take i) y = some f ∧ f + ms ≤ t) ∨
-    (earliestOutstanding a p = none ∧ (keepAliveNow cfg (tr.take i)).1 = true ∧
+    (c = .timeout ∧ earliestOutstanding a p = none ∧ (keepAliveNow cfg (tr.take i)).1 = true ∧
       2 ≤ keepAlivesUnanswered a p ∧
       ∀ tk, lastKeepAliveTime a p = some tk →
         (tk : Rat) + (rtoAfter cfg.rto a (tr.take i)).rto ≤ (t : Rat))

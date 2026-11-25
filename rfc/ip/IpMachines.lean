@@ -1,39 +1,48 @@
 import IpHostRules
 
 /-!
-# Never stuck, and Identification that never repeats
+# Identification that never repeats
 
-* `ipsecReceive_total` (never stuck): for every SA database and every protected
-  datagram, `IpsecReceive` has an outcome. It is either accepted under the
-  selected SA or discarded, as RFC 4301 5.2 and RFC 4302 3.4 / RFC 4303 3.4
-  process every inbound protected packet; the receive rules never leave a
-  packet without one.
 * `counter_identification_unique` (satisfiable): a sender that originates one
   non-atomic datagram per tick, the `n`-th with Identification `n mod 2^16`,
   meets `Ipv4IdentificationUnique` (RFC 791 3.2, RFC 6864 4.2, 4.3) whenever
   the maximum datagram lifetime is at most 2^16 ticks, however long it keeps
   sending, every datagram with the same source, destination and protocol.
   `counter_sends` shows it sends.
+* Octet reads over `natBytes` (`be32_at`, `natBytes_length`).
 -/
 
 namespace FictionetSpec.Ip.Host
 namespace Witness
 
-open Classical in
-/-- Every inbound protected datagram has an outcome under every SA database
-(RFC 4302 3.4, RFC 4303 3.4): the receive rules are never stuck. -/
-theorem ipsecReceive_total (crypto : IpsecTransforms) (sas : List IpsecSa) (d : Delivery) :
-    ∃ after result, IpsecReceive crypto sas d after result := by
-  by_cases h : ∃ a sequence nh payload, IpsecUnfragmented d ∧ IpsecSelect sas d a ∧
-      a.Valid ∧ IpsecStructure d ∧
-      IpsecSequenceFits a d sequence ∧ crypto.openPacket a sequence d = some (nh, payload) ∧
-      (d.protocol = 51 → nh = byteAt d.payload 0 ∧
-        payload = d.payload.drop ((byteAt d.payload 1 + 2) * 4))
-  · obtain ⟨a, sequence, nh, payload, whole, selected, valid, structureOk, sequenceOk, verified,
-      ah⟩ := h
-    exact ⟨_, _, .accept a sequence nh payload whole selected valid structureOk sequenceOk
-      verified ah⟩
-  · exact ⟨_, _, .discard h⟩
+/-! ## Octets
+
+Big-endian reads over octets written by `natBytes`, used by the encoders'
+proofs (`protocols/ip`). -/
+
+theorem beNat_append_left (p r : List UInt8) (n : Nat) :
+    beNat (p ++ r) p.length n = beNat r 0 n := by
+  unfold beNat
+  congr 1
+  funext acc k
+  simp [byteAt, List.getElem?_append_right]
+
+theorem be32_natBytes (x : Nat) (r : List UInt8) : be32 (natBytes 4 x ++ r) 0 = x % 2 ^ 32 := by
+  simp only [be32, beNat, natBytes, byteAt, List.range_succ, List.range_zero, List.nil_append,
+    List.map_cons, List.map_nil, List.foldl_cons, List.foldl_nil, List.cons_append,
+    List.getElem?_cons_zero, List.getElem?_cons_succ, Option.map_some, Option.getD_some,
+    UInt8.toNat_ofNat', Nat.zero_add]
+  omega
+
+theorem be32_at (p : List UInt8) (x : Nat) (r : List UInt8) :
+    be32 (p ++ natBytes 4 x ++ r) p.length = x % 2 ^ 32 := by
+  rw [List.append_assoc]
+  unfold be32
+  rw [beNat_append_left]
+  exact be32_natBytes x r
+
+theorem natBytes_length (n x : Nat) : (natBytes n x).length = n := by
+  simp [natBytes]
 
 end Witness
 end FictionetSpec.Ip.Host
