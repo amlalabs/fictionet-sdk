@@ -508,3 +508,6 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 
 -- Phase 2 Data: TcpLayerTopDataGeneralGoAckSnd.
 @[default_target] lean_lib TcpLayerTopDataGeneralGoAckSnd
+
+-- Phase 2 Data: TcpLayerTopDataGeneralGoAckBuf.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoAckBuf
