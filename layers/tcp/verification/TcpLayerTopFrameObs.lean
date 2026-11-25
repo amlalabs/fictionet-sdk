@@ -19,11 +19,13 @@ them; `Obs.Kept o nm l inc l' sfx` says the step keeps group `o`:
   ESTABLISHED), `stateFlags` (TIME-WAIT, CLOSING, LAST-ACK, our FIN acked),
   `snd` (send state, our FIN, the octets sent, the octets acknowledged),
   `streams` (the send and receive streams, urgent end), `rcv` (receive
-  state and the octets received), `ts`, `rxProc` (processed arrivals),
+  state and the octets received), `rxProc` (processed arrivals),
   `alive` (keep-alive), `rto` (RTO and last send), `ackAllowance`: the
   observers are unchanged.
 * `sentAcks`, `stall`: kept with the condition each field uses (the
-  receive state's RCV.NXT; an outstanding position).
+  receive state's RCV.NXT; an outstanding position); `ts`: the timestamp
+  state stays present and keeps TS.Recent, Last.ACK.sent, its record time and
+  its validity (a sent segment moves only its last-segment time).
 * `pfx`: the endpoint log only grows at its end.
 * `pathRoom`, `listenLog`, `listenCarried`: the path MTU floor and the
   LISTEN log facts are kept.
@@ -129,8 +131,8 @@ def FieldKept (f : Fld) (nm : Nat) (l l' : List (CallsEv Msg)) (inc inc' : Inc M
     (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn Bf Rn),
     f.holds lwB lwE l nm row inc → f.holds lwB lwE l' nm row inc'
 
-/-- The step from `l` and `inc` to `l'` and `inc.appendOwn sfx` keeps group `o`. -/
-def Obs.Kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
+/-- The step from `l` and `inc` to `l'` and `inc.appendOwn sfx` keeps group `o` (by cases; `Obs.Kept`). -/
+def keptOf (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     (l' : List (CallsEv Msg)) (sfx : List (Ev Msg)) : Obs → Prop
   | .names => ∀ n, n ∈ names (toHostLog l) → n ∈ names (toHostLog l')
   | .awaits => awaitsAt nm (toHostLog l') = awaitsAt nm (toHostLog l)
@@ -196,7 +198,13 @@ def Obs.Kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     receiveState inc.agreed (Inc.appendOwn inc sfx).proto = receiveState inc.agreed inc.proto ∧
     ∀ n e, (∀ rs, receiveState inc.agreed inc.proto = some rs → rs.next = UInt32.ofNat n) →
       SentAcksOk inc.agreed inc.proto n e → SentAcksOk inc.agreed (Inc.appendOwn inc sfx).proto n e
-  | .ts => tsState inc.agreed (Inc.appendOwn inc sfx).proto = tsState inc.agreed inc.proto
+  | .ts =>
+    ((tsState inc.agreed inc.proto).isSome = true →
+      (tsState inc.agreed (Inc.appendOwn inc sfx).proto).isSome = true) ∧
+    ∀ tc', tsState inc.agreed (Inc.appendOwn inc sfx).proto = some tc' →
+      ∃ tc, tsState inc.agreed inc.proto = some tc ∧ tc'.st.tsRecent = tc.st.tsRecent ∧
+        tc'.st.lastAckSent = tc.st.lastAckSent ∧ tc'.lastRecordMs = tc.lastRecordMs ∧
+        tc'.st.tsRecentValid = tc.st.tsRecentValid
   | .rxProc =>
     (rxs (Inc.appendOwn inc sfx).proto).filter (fun r => r.d.action == .process) =
       (rxs inc.proto).filter (fun r => r.d.action == .process) ∧
@@ -227,6 +235,11 @@ def Obs.Kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
   | .ackAllowance => ackAllowance inc.agreed (Inc.appendOwn inc sfx).proto = ackAllowance inc.agreed inc.proto
   | .listenLog => ∀ b port, ListenLog l nm inc b port → ListenLog l' nm (Inc.appendOwn inc sfx) b port
   | .listenCarried => listenCarried inc.agreed (Inc.appendOwn inc sfx).log = listenCarried inc.agreed inc.log
+
+/-- The step from `l` and `inc` to `l'` and `inc.appendOwn sfx` keeps group `o`. -/
+def Obs.Kept (o : Obs) (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
+    (l' : List (CallsEv Msg)) (sfx : List (Ev Msg)) : Prop :=
+  keptOf nm l inc l' sfx o
 
 /-- The groups of log observers field `f` reads. -/
 def Fld.logReads : Fld → List Obs
