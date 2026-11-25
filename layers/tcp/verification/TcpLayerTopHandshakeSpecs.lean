@@ -1141,7 +1141,9 @@ theorem rowMatchesInc_of_toHostLog_eq {Bf Rn : Type}
     RowMatchesInc lwB lwE l' nm row inc :=
   { h with
     in_names := by rw [heq]; exact h.in_names
-    listen_sync := fun hs => by rw [heq]; exact h.listen_sync hs }
+    listen_sync := fun hs => by rw [heq]; exact h.listen_sync hs
+    syn_recv_listen_carried := fun h1 h2 h3 => by
+      rw [heq]; exact h.syn_recv_listen_carried h1 h2 h3 }
 
 /-- Step `Kept`, `TcpTopRel`, `At`, and `OnTime` across any single event `ev`
 timed at `r.clock l now` that leaves `toHostLog`, `owedState`, and `pendingReports`
@@ -1329,6 +1331,7 @@ theorem step_noop_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
           pre_sync_clean := hrows.pre_sync_clean
           send_max_le_buf := hrows.send_max_le_buf
           reopen_no_syn_data := fun nm hnm => hrows.reopen_no_syn_data nm (by rwa [htohl_eq] at hnm)
+          listen_start_clean := fun nm hnm => hrows.listen_start_clean nm (by rwa [htohl_eq] at hnm)
           all_syns_ws := fun nm hnm => hrows.all_syns_ws nm (by rwa [htohl_eq] at hnm)
           slot_wf := fun i row hslot => by
             have hwf := hrows.slot_wf i row hslot
@@ -1360,6 +1363,7 @@ theorem step_noop_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
     · exact
         { rto_floor := fun i row inc ha => hnb.rto_floor i row inc (hact_mp i row inc ha)
           persist_floor := fun i row inc ha => hnb.persist_floor i row inc (hact_mp i row inc ha)
+          persist_at_una := fun i row inc ha => hnb.persist_at_una i row inc (hact_mp i row inc ha)
           time_wait_exact := fun i row inc ha => hnb.time_wait_exact i row inc (hact_mp i row inc ha)
           time_wait_only := hnb.time_wait_only
           user_timeout_valid := hnb.user_timeout_valid
@@ -1397,6 +1401,7 @@ theorem step_noop_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
               · exact Or.inl a1
               · exact Or.inr (Or.inl a2)
               · exact Or.inr (Or.inr (by dsimp only [s']; omega))
+          fin_queued_ready := fun i row inc ha => hdue.fin_queued_ready i row inc (hact_mp i row inc ha)
           fin_queued_progress := fun i row inc ha hfq =>
             (hdue.fin_queued_progress i row inc (hact_mp i row inc ha) hfq).imp id
               (fun h1 => h1.imp id (fun h2 => h2.imp id (fun hle => by dsimp only [s']; omega)))
