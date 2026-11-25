@@ -10,6 +10,7 @@ import TcpLayerTopDataUserHelpers
 import TcpLayerTopDataGeneralGoAckSeq
 import TcpLayerTopHandshakeReclaim
 import TcpLayerTopDataGeneralGoSyns
+import TcpLayerTopDataArrivePrep
 
 /-! # The processed row of an open-row arrival: statement (`TcpLayerTopDataGeneralGo`)
 
@@ -33,6 +34,28 @@ host step.
 answered `Go`, read from the translated body: `heard`, `note_timestamp` on an
 acceptable segment with Timestamps on, the ECN steps (`tailEcn`), `arrive_text`,
 and on an acceptable segment the final `owes` (`tailOwes`).
+
+The ESTABLISHED, accepted, pre-FIN slice (a segment without RST, SYN or FIN,
+with ACK, verdict `.accept`, on a row with `recv.fin = false`):
+
+* `go_slice_recv`, `goStep_slice_recv`: the processed decision, with the CE
+  mark taken when ECN is on and the out-of-order positions `arrive_text`
+  leaves, meets `RecvOk`; the row `arrive_text` leaves meets the receive-side
+  clauses against the log with the arrival appended.
+* `go_slice_row`: with no URG, the row clauses of `ProcOut` (generation,
+  ends, state, clock, deferred bit, reports, negative advice).
+* `go_slice_trace`, `go_slice_reads`: with no URG and SEG.ACK = SND.UNA, the
+  record's log with the arrival and no reaction meets the endpoint rules, and
+  the host reads it (`ProcOut.reads`).
+* `go_slice_acks`: `ProcOut.acks` from `Recoverable` and the strict historic
+  timing premise of the record's log.
+* `goStep_slice`, `goStep_slice_fresh`: `GoStep`'s conclusion on that
+  same-ACK slice, every clause of `ProcOut` proved except `ProcRowOk` of the
+  processed row, which they take. `goStep_slice_take` proves the ports of the
+  extended log and the dispatch to the row's TCB from the invariant. The inputs `GoStep` does not carry (the CE
+  mark read back, the segment's octets in `bytes`, the run table's capacity,
+  the pair's network, ports and dispatch, the IP layer's `RecvMore`) are named
+  hypotheses.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -1518,5 +1541,151 @@ theorem goStep_slice_fresh {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   exact ⟨hx.1, fun hok => hx.2 (go_slice_acks hrel hR hRows hcs_nm hmatch0 hnow hfresh) hok⟩
 
 end SliceFresh
+
+/-! ## The slice with the ports and the dispatch proved -/
+
+/-- The ports of a record's last log with one more arrival `x` whose ports
+are the pair's (`hfits`): every segment of the log is for the pair
+(`hostReads_entries_ports_localAddr`), so `ConnectionPortsOk` holds. -/
+theorem connectionPortsOk_snoc_rx {rb : Usize} {key : Std.Array U8 32#usize}
+    {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {inc : Inc Msg} {x : Rx}
+    (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hnm : nm ∈ names (toHostLog l)) (hmem : inc ∈ cs nm)
+    (hfits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
+      x.seg.header.srcPort = inc.pair.remoteSocket.port) :
+    ConnectionPortsOk (inc.proto ++ [.received x]) := by
+  have hp_mem := TcpLayerTopRecoverable.hostReads_entries_ports_localAddr hR hnm inc hmem
+  obtain ⟨net', -, -, htr0⟩ := (hR.1 nm hnm).2.2.2.2.2.2.2.2 inc hmem
+  unfold ConnectionPortsOk; dsimp only
+  have hall : ∀ q ∈ (inc.proto ++ [Event.received x]).filterMap (fun (e : Event) => match e with
+      | .sent t => some (t.seg.header.srcPort, t.seg.header.dstPort)
+      | .received r => some (r.seg.header.dstPort, r.seg.header.srcPort)
+      | _ => none), q = (inc.pair.localSocket.port, inc.pair.remoteSocket.port) := by
+    intro q hq
+    obtain ⟨e, he, hfe⟩ := List.mem_filterMap.mp hq
+    rcases List.mem_append.mp he with he | he
+    · obtain ⟨en, hen, hev⟩ := List.mem_filterMap.mp he
+      cases en with
+      | sent s n =>
+        simp [Entry.event?] at hev; subst hev
+        simp only [Option.some.injEq] at hfe
+        have h1 := hp_mem.1 s n hen; rw [← hfe, h1.1, h1.2.1]
+      | received r m0 =>
+        simp [Entry.event?] at hev; subst hev
+        simp only [Option.some.injEq] at hfe
+        have h1 := hp_mem.2 r m0 hen; rw [← hfe, h1.1, h1.2.1]
+      | wire w =>
+        simp [Entry.event?] at hev; subst hev
+        have hsh := htr0.1 (.wire w) hen
+        cases w <;> simp at hsh hfe
+      | user _ uc =>
+        cases uc <;> simp [Entry.event?] at hev
+        subst hev; simp at hfe
+      | _ => simp [Entry.event?] at hev
+    · simp only [List.mem_singleton] at he; subst he
+      simp only [Option.some.injEq] at hfe
+      rw [← hfe, hfits.1, hfits.2]
+  intro a ha b hb; rw [hall a ha, hall b hb]
+
+section SliceTake
+
+open TcpLayerTopDataProcText TcpLayerTopDataGeneralGoTextSpec TcpLayerTopDataGeneralGoTextRecv
+open TcpLayerTopDataGeneralGoLog (procInc)
+open TcpLayerSackInv (boardOf)
+open TcpLayerTopDataRunsMem (boardSeqs)
+open TcpLayerTopDataGeneralProcEvs TcpLayerTopDataGeneralProcRow
+open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
+
+/-- `goStep_slice_fresh` with the ports of the extended log
+(`connectionPortsOk_snoc_rx`, from the arrival's ports `hfits`) and the
+dispatch of the arrival to the row's TCB (`targetsRow_dispatch_tcb`) proved
+from the invariant. -/
+theorem goStep_slice_take {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
+    {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
+    {net : Network} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    -- `GoStep`'s hypotheses this slice reads
+    (hrel : TcpTopRel mem laws config key s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hslot : SlotSome mem s at_ c)
+    (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
+    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
+    (hnow : c.now.val = (tcpHostForm config.receive_bytes key).clock l now)
+    (hrecv : Received net bts (.accept arv.segment))
+    (hseg : SegRel sg arv.segment)
+    (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
+    (hce : ce = true → arv.ce = true)
+    (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
+    (hack : arv.segment.header.flags.ack = true)
+    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
+        ok (arrive.Reply.None, c'))
+    -- the slice
+    (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
+    (hurg : arv.segment.header.flags.urg = false)
+    (hak : arv.segment.header.ack = UInt32.ofNat c.send.una.val)
+    -- what `Tcp.take` furnishes and `GoStep` does not carry
+    (hce_back : arv.ce = true → c.agreed.ecn = .On → ce = true)
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
+    (hdata : ∀ i, i < sg.text.val →
+      arv.segment.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
+    (hcap : ((runsLaw laws).view c.recv.early.rows).length < Usize.max)
+    (hnet : network inc.pair = some net)
+    (m : RecvMore) (hlocal : m.localAddress = net.localAddress)
+    (hret : arv.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
+    (samp : Option UInt32)
+    (hsamp : ∀ q sample, samp = some sample →
+      tsOkNow inc.agreed inc.proto = true ∧
+      acksNew inc.agreed inc.proto (openRx c c.now.val bts arv .process (ce && ecnOn c) q samp) = true ∧
+      ∃ v ∈ arv.segment.tsValues, rxTsVal c arv.segment = some v.1 ∧
+        sample = (tcpLocalConfigOf config.receive_bytes key).tsValue net arv.segment.header.dstPort
+          arv.segment.header.srcPort c.now.val - v.2)
+    (hfits : arv.segment.header.dstPort = inc.pair.localSocket.port ∧
+      arv.segment.header.srcPort = inc.pair.remoteSocket.port ∧
+      m.localAddress = inc.pair.localSocket.address)
+    (hfresh : (tcpHostForm config.receive_bytes key).Recoverable l
+        ((tcpHostForm config.receive_bytes key).clock l now) →
+      ∀ idx r, inc.proto[idx]? = some (.received r) →
+        needsAck inc.agreed (inc.proto.take idx) r = true →
+        r.t + ackDelayMs ≤ (tcpHostForm config.receive_bytes key).clock l now →
+        ∃ k tx, idx < k ∧ k < inc.proto.length ∧ inc.proto[k]? = some (.sent tx) ∧
+          tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true) :
+    ∃ c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧ StageKeep c c5 ∧
+      let x := openRx c c.now.val bts arv .process (ce && ecnOn c)
+          (boardSeqs (boardOf ((runsLaw laws).view c6.recv.early.rows) c6.recv.early.len)) samp;
+      let inc' := procInc inc [Entry.received x m];
+      let t := (tcpHostForm config.receive_bytes key).clock l now;
+      let l' := l ++ [procEv (slotRecordId at_ c) inc.pair x m];
+      RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x ∧
+      (ProcRowOk mem laws config key s' l' at_ c' inc' →
+      ProcOut mem laws config key s' cs l t at_ c c' init inc x m [] inc' none) := by
+  have hmem : inc ∈ cs (slotRecordId at_ c) := by
+    rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _)
+  have hports : ∀ q, ConnectionPortsOk
+      (inc.proto ++ [.received (openRx c c.now.val bts arv .process (ce && ecnOn c) q samp)]) :=
+    fun q => connectionPortsOk_snoc_rx hR hmatch0.in_names hmem ⟨hfits.1, hfits.2.1⟩
+  have hact : ActiveRowInc mem laws s cs l at_ c inc :=
+    ⟨hslot, (by rw [hest]; intro hh; cases hh), (by rw [hcs_nm]; simp), hmatch0⟩
+  have hnd : discardsSyn arv = false := by
+    cases h0 : discardsSyn arv
+    · rfl
+    · rw [h0] at hdisc; cases hdisc
+  have hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair arv (.tcb inc.pair) :=
+    TcpLayerTopDataArrivePrep.targetsRow_dispatch_tcb hR hact (by rw [hest]; trivial) arv hnd
+  exact goStep_slice_fresh hrel hR hRows hslot hcs_nm hmatch0 env hnow hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hurg hak hce_back hbytes hdata hcap hnet m hlocal hret samp hsamp (fun q => hports q) hfits hdispatch hfresh
+
+end SliceTake
 
 end TcpLayerTopDataGeneralGo
