@@ -277,3 +277,6 @@ package layerTcp where
 
 -- Phase 4: row facts of the R2 abort tick (idle kept, R1 cold mask, reached monotone, closed tail).
 @[default_target] lean_lib TcpLayerTopTimersTickCloseR2Row
+
+-- Phase 4: the R2 abort of a row tick keeps TcpTopRel (tick_row_r2_rel).
+@[default_target] lean_lib TcpLayerTopTimersTickCloseR2
