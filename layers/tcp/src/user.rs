@@ -412,11 +412,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         {
             self.agreed.ecn = Ecn::On;
         }
-        self.refresh_cold_mask();
         self.send.window = u64::from(seg.window);
         self.send.max_window = 0;
         self.send.wl1 = self.recv.irs;
         self.state = State::SynReceived;
+        self.refresh_cold_mask();
         self.offer_window();
         self.changed = true;
     }

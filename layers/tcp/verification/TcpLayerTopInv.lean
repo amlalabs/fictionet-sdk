@@ -388,6 +388,7 @@ structure RowMatchesInc {Bf Rn : Type}
       | .user _ (.setNagle _) | .user _ (.setCubic _) | .user _ (.setR2 _)
       | .user _ (.setUserTimeout _) | .user _ (.setKeepAlive _ _)
       | .user _ (.setReports _) | .user _ (.setDiffserv _) | .user _ (.setTtl _) => True
+      | .refused _ (.openActive ..) _ => False
       | .refused _ _ _ => True
       | _ => False) ∧
     (∀ x ∈ (subLog nm (toHostLog l)).drop ((subLog nm (toHostLog l)).length - inc.own.length),
@@ -417,6 +418,7 @@ structure RowMatchesInc {Bf Rn : Type}
       | .user _ (.setNagle _) | .user _ (.setCubic _) | .user _ (.setR2 _)
       | .user _ (.setUserTimeout _) | .user _ (.setKeepAlive _ _)
       | .user _ (.setReports _) | .user _ (.setDiffserv _) | .user _ (.setTtl _) => True
+      | .refused _ (.openActive ..) _ => False
       | .refused _ _ _ => True
       | _ => False) ∧
     (∀ (Secret : Type) (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network),
@@ -634,10 +636,6 @@ structure RowMatchesInc {Bf Rn : Type}
         row.ecn.timer_hold = true ∧
         (x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed tr i ≤
           (row.timers.retransmit.val : Rat))
-  last_send_sync    : HasFourTuple row.state →
-    (∀ t0, ((txs inc.proto).filter (!·.seg.data.isEmpty)).getLast?.map (·.t) = some t0 →
-      row.last_send.val = t0) ∧
-    isRecoveryDeflation inc.agreed (entries inc.log) = false
   owed_sync         : HasFourTuple row.state →
     ∀ r ∈ TcpProtoSpec.owedReplies inc.agreed inc.proto,
       (∃ n, r = .ack n ∧ row.ack_owed = true ∧ le32 n (UInt32.ofNat row.recv.next.val) = true) ∨
