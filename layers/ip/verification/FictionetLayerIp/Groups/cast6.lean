@@ -18,6 +18,7 @@ public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Refused
 public import FictionetLayerIp.Groups.Host_set_now
 public import FictionetLayerIp.Groups.reasm_Reassembly
+public import FictionetLayerIp.Groups.Ip_unreachable
 public import FictionetLayerIp.Groups.reasm_Reassembly_release
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_header
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8Err_1f2c96e7ce1b114b
@@ -89,8 +90,9 @@ def
       ok (fictionet_core.layer.Arrival.Done, self)
   | fictionet_interface_packets.ToIp.Address _ =>
     ok (fictionet_core.layer.Arrival.Done, self)
-  | fictionet_interface_packets.ToIp.Unreachable _ =>
-    ok (fictionet_core.layer.Arrival.Done, self)
+  | fictionet_interface_packets.ToIp.Unreachable au =>
+    let self1 ← Ip.unreachable memoryMemoryInst self au.next_hop
+    ok (fictionet_core.layer.Arrival.Done, self1)
   | fictionet_interface_packets.ToIp.Parameters _ =>
     ok (fictionet_core.layer.Arrival.Done, self)
 

@@ -10,7 +10,7 @@ in the call form (`Machines.Calls.MeetsRfc`):
   which the whole-stack joins require of every layer above the link.
 * `tcp_meets_rfc`: the translated TCP layer (`FictionetLayerTcp`) meets
   `TcpProtoSpec.HostCalls.form` in the call form (`Machines.Calls.MeetsRfc`) with
-  bound `65535`, from any valid initial state `s₀` with empty owed-reset queue
+  bound `TcpProtoSpec.maxIpPayload`, from any valid initial state `s₀` with empty owed-reset queue
   and closed rows, for every lawful owed-reset arena and rows store.
 
 Every map between the translated layer's items and `rfc/tcp`'s is expressed
@@ -2107,7 +2107,7 @@ private theorem hostFinished_of_noConn {Secret : Type}
   refine ⟨fun _ => [], ⟨(fun nm hm => by rw [hnames] at hm; cases hm), ?_⟩,
     ⟨(fun nm hm => by rw [hnames] at hm; cases hm),
      (fun nm hm => by rw [hnames] at hm; cases hm)⟩⟩
-  refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_, pairwise_toHostLog hnc hnd⟩
+  refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, pairwise_toHostLog hnc hnd⟩
   · intro i e hi
     have hmem : e ∈ TcpProtoSpec.HostCalls.toHostLog l := List.mem_of_getElem? hi
     obtain ⟨hne, hok⟩ := hnc e hmem
@@ -2127,6 +2127,11 @@ private theorem hostFinished_of_noConn {Secret : Type}
     have hmem : TcpProtoSpec.HostForm.HostEv.conn nm x ∈ TcpProtoSpec.HostCalls.toHostLog l :=
       List.mem_of_getElem? hi
     exact (hnc _ hmem).1.elim
+  · intro i nm₁ nm₂ aw₁ _ _ haw
+    simp [TcpProtoSpec.HostForm.recordAt, TcpProtoSpec.HostForm.stateOf,
+      TcpProtoSpec.HostForm.current] at haw
+  · intro nm hm
+    rw [hnames] at hm; cases hm
 
 private theorem nonDecreasing_snoc {Secret : Type}
     (cfgOf : Secret → TcpProtoSpec.LocalConfig) (secret : Secret) (tolPpm : Nat)
@@ -2294,7 +2299,7 @@ theorem tcp_meets_rfc {M Bf Rn Rw Ow Secret : Type}
         (Api.none (Tcp M Bf Rn Rw Ow))
         (TcpProtoSpec.HostCalls.form fictionet_interface_datagrams.IcmpMessage cfgOf secret tolPpm cfg)
         tcpReadingN
-        65535
+        TcpProtoSpec.maxIpPayload
         tcpBackN
         (fun _ _ => False)
         Rel := by
@@ -2656,8 +2661,9 @@ theorem tcp_meets_rfc {M Bf Rn Rw Ow Secret : Type}
               rw [gtext, Slice.len_val, hseg_data, List.length_map, List.length_drop]
             have htext_lt : sg.text.val < 4294967296 := by
               have hmx := hrec_raw'.2.1
-              have hle : TcpProtoSpec.maxSegmentLen (netOf net) ≤ 65535 := by
-                cases net <;> simp [netOf, TcpProtoSpec.maxSegmentLen]
+              have hle : TcpProtoSpec.maxSegmentLen (netOf net) ≤ TcpProtoSpec.maxIpPayload := by
+                cases net <;> simp [netOf, TcpProtoSpec.maxSegmentLen, TcpProtoSpec.maxIpPayload]
+              unfold TcpProtoSpec.maxIpPayload at hle
               have hlen_tb : (octsN bytes.val).length = bytes.val.length := List.length_map ..
               rw [hlen_tb] at hmx
               rw [hseg_text, hseg_data, List.length_map, List.length_drop]
@@ -3030,8 +3036,9 @@ theorem tcp_meets_rfc {M Bf Rn Rw Ow Secret : Type}
             hdm'.imp id (fun h => ⟨h, hpos1⟩), hqm1, hoq, hprs, hnd, hnc, hk⟩
         · obtain rfl := Option.some.inj hhd
           have hhd_len : hd.len.val = (owedLen o).val := rfl
-          have hhd_le : hd.len.val ≤ 65535 := by
-            cases hts : o.ts_present <;> simp [hd, owedLen, hts, fictionet_proto_tcp.segment.FIXED_LEN]
+          have hhd_le : hd.len.val ≤ TcpProtoSpec.maxIpPayload := by
+            cases hts : o.ts_present <;>
+              simp [hd, owedLen, hts, fictionet_proto_tcp.segment.FIXED_LEN, TcpProtoSpec.maxIpPayload]
           refine ⟨hhd_le, trivial, (fun _ => by rw [List.append_nil]; exact recov hnc hoq hprs hnd _),
             ?_, ?_, ?_⟩
           · -- emit

@@ -6154,7 +6154,7 @@ theorem discovery_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
     (b : _root_.Link.Bytes) (f : _root_.Link.Eth.Frame)
     (srcMac : Std.Array U8 6#usize) (p : Slice U8)
     (hrec_f : _root_.Link.Eth.Receives b (.ok f))
-    (hrecog : c.station.recog.Recognizes f.dst)
+    (hrecog : c.station.recog.Recognizes f.dst) (htag : f.tag = none)
     (hf_v6 : f.payload = .typed _root_.Link.Eth.etherTypeIPv6 (p.val.map _root_.Link.ofWire)) :
     ∃ handled s',
       discovery.Link.discovery Mem s s.now srcMac p = ok (handled, s') ∧
@@ -6197,7 +6197,7 @@ theorem discovery_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
             securityOverhead := 0, checksumDestination := none }
         let icmp := LinkLayerReceive.wireSlice p env.start.val env.end.val
         _root_.Link.Calls.CarriesNd b f ip icmp :=
-      ⟨hrec_f, p.val.map _root_.Link.ofWire, hf_v6, hpkt, hkind_some⟩
+      ⟨hrec_f, htag, p.val.map _root_.Link.ofWire, hf_v6, hpkt, hkind_some⟩
     simp only [mem_owed_ref, array_as_ref_eq, Std.bind_ok]
     have hlen8 : ∀ a : ArrayLink, Slice.len a.owed.to_slice = 8#usize := fun a =>
       UScalar.eq_of_val_eq (by simp [Slice.len, Slice.length, Array.val_to_slice, a.owed.property])

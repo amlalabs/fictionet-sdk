@@ -1173,7 +1173,7 @@ theorem plan_resend_sack_rfc
     (lw : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (pl : output.Plan)
     (hle : c.send.una.val ≤ c.send.max.val)
-    (h : output.Conn.plan_first iR iM eR eM c = ok pl) :
+    (h : output.Conn.plan_first iR iM eR eM c = ok (some pl)) :
     pl.text.val ≤ c.agreed.send_mss.val ∧
     c.send.una.val ≤ pl.seq.val ∧
     pl.seq.val + pl.text.val ≤ c.send.max.val ∧
@@ -1195,6 +1195,8 @@ theorem plan_resend_sack_rfc
   obtain ⟨h1, h2, h3, -⟩ :=
     early_first_hole_spec _ c.sacked.len frm c.send.max hs he (by omega) hhole
   obtain ⟨⟨start, avail⟩, hpair, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨room, _, h⟩ := bind_ok_inv h
   obtain ⟨dm, hdm, h⟩ := bind_ok_inv h
   have hdm_le : dm.val ≤ c.agreed.send_mss.val := by
     unfold output.Conn.data_mss at hdm
@@ -1209,69 +1211,76 @@ theorem plan_resend_sack_rfc
       · obtain ⟨_, _, hdm⟩ := bind_ok_inv hdm
         obtain ⟨extra, _, hdm⟩ := bind_ok_inv hdm
         have := sub0_val hdm; omega
+  obtain ⟨text0, htext0, h⟩ := bind_ok_inv h
+  have htext0_val := min64_val htext0
   obtain ⟨text, htext, h⟩ := bind_ok_inv h
-  have htext_val := min64_val htext
-  have hpl_fields : pl.seq = start ∧ pl.text = text := by
-    unfold output.Conn.plan_again at h
-    obtain ⟨fin, -, h⟩ := bind_ok_inv h
-    obtain ⟨flags, -, h⟩ := bind_ok_inv h
-    split at h
-    · obtain ⟨flags1, -, h⟩ := bind_ok_inv h
-      have hpl := ok_inj h
-      rw [← hpl]; exact ⟨rfl, rfl⟩
-    · have hpl := ok_inj h
-      rw [← hpl]; exact ⟨rfl, rfl⟩
-  rw [hpl_fields.1, hpl_fields.2]
-  split at hpair
-  · rename_i hcond
-    have hltv : hs.val < he.val := by
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond; exact hcond.2
-    obtain ⟨_, _, hpair⟩ := bind_ok_inv hpair
-    obtain ⟨_, _, hpair⟩ := bind_ok_inv hpair
-    obtain ⟨held, _, hpair⟩ := bind_ok_inv hpair
-    obtain ⟨diff, hdiff, hpair⟩ := bind_ok_inv hpair
-    have hdiffv := (sub_ok he hs diff hdiff).2
-    obtain ⟨av, hav, hpair⟩ := bind_ok_inv hpair
-    have havv := min64_val hav
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hpair)
-    refine ⟨by omega, by omega, by omega, ?_⟩
-    intro _ frm' hs' he' hfrm' hhole' _
-    have hfrm_eq : frm' = frm := UScalar.eq_of_val_eq (by omega)
-    subst hfrm_eq
-    rw [hhole] at hhole'
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hhole')
-    exact ⟨rfl, by omega⟩
-  · rename_i hcond
-    obtain ⟨i, hi, hpair⟩ := bind_ok_inv hpair
-    have hiv := sub0_val hi
-    obtain ⟨_, _, hpair⟩ := bind_ok_inv hpair
-    obtain ⟨av, hav, hpair⟩ := bind_ok_inv hpair
-    have havv := min64_val hav
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hpair)
-    refine ⟨by omega, Nat.le_refl _, by omega, ?_⟩
-    intro hlen_pos frm' hs' he' hfrm' hhole' hlt'
-    have hfrm_eq : frm' = frm := UScalar.eq_of_val_eq (by omega)
-    subst hfrm_eq
-    rw [hhole] at hhole'
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hhole')
-    have hboth : (decide (c.sacked.len > 0#usize) && decide (hs < he)) = true := by
-      simp only [Bool.and_eq_true, decide_eq_true_eq]
-      exact ⟨hlen_pos, hlt'⟩
-    exact absurd hboth hcond
+  have htext_val : text.val ≤ min avail.val dm.val := by
+    have := min64_val htext; omega
+  obtain ⟨p, hp, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  split at h
+  · cases ok_inj h
+  · have hpl_eq : p = pl := Option.some.inj (ok_inj h)
+    subst hpl_eq
+    have hpl_fields : p.seq = start ∧ p.text = text := by
+      unfold output.Conn.plan_again at hp
+      obtain ⟨fin, -, hp⟩ := bind_ok_inv hp
+      obtain ⟨flags, -, hp⟩ := bind_ok_inv hp
+      split at hp
+      · obtain ⟨flags1, -, hp⟩ := bind_ok_inv hp
+        have hpl := ok_inj hp
+        rw [← hpl]; exact ⟨rfl, rfl⟩
+      · have hpl := ok_inj hp
+        rw [← hpl]; exact ⟨rfl, rfl⟩
+    rw [hpl_fields.1, hpl_fields.2]
+    split at hpair
+    · rename_i hcond
+      have hltv : hs.val < he.val := by
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond; exact hcond.2
+      obtain ⟨_, _, hpair⟩ := bind_ok_inv hpair
+      obtain ⟨_, _, hpair⟩ := bind_ok_inv hpair
+      obtain ⟨held, _, hpair⟩ := bind_ok_inv hpair
+      obtain ⟨diff, hdiff, hpair⟩ := bind_ok_inv hpair
+      have hdiffv := (sub_ok he hs diff hdiff).2
+      obtain ⟨av, hav, hpair⟩ := bind_ok_inv hpair
+      have havv := min64_val hav
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hpair)
+      refine ⟨by omega, by omega, by omega, ?_⟩
+      intro _ frm' hs' he' hfrm' hhole' _
+      have hfrm_eq : frm' = frm := UScalar.eq_of_val_eq (by omega)
+      subst hfrm_eq
+      rw [hhole] at hhole'
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hhole')
+      exact ⟨rfl, by omega⟩
+    · rename_i hcond
+      obtain ⟨i, hi, hpair⟩ := bind_ok_inv hpair
+      have hiv := sub0_val hi
+      obtain ⟨_, _, hpair⟩ := bind_ok_inv hpair
+      obtain ⟨av, hav, hpair⟩ := bind_ok_inv hpair
+      have havv := min64_val hav
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hpair)
+      refine ⟨by omega, Nat.le_refl _, by omega, ?_⟩
+      intro hlen_pos frm' hs' he' hfrm' hhole' hlt'
+      have hfrm_eq : frm' = frm := UScalar.eq_of_val_eq (by omega)
+      subst hfrm_eq
+      rw [hhole] at hhole'
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hhole')
+      have hboth : (decide (c.sacked.len > 0#usize) && decide (hs < he)) = true := by
+        simp only [Bool.and_eq_true, decide_eq_true_eq]
+        exact ⟨hlen_pos, hlt'⟩
+      exact absurd hboth hcond
 
 /-- RFC 6675 §5 step C / RFC 5681 §3.2: `output.Conn.plan_resend` is
 `output.Conn.plan_lost` (`NextSeg` rule 1, which may have no segment to give)
-when the lost segments are owed (`Resend.Lost`), and otherwise always the
-segment of `output.Conn.plan_first`. -/
+when the lost segments are owed (`Resend.Lost`), and otherwise
+`output.Conn.plan_first`. -/
 theorem plan_resend_rfc
     {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) :
     output.Conn.plan_resend iR iM eR eM c =
       (match c.resend with
         | conn.Resend.Lost => output.Conn.plan_lost iR iM eR eM c
-        | _ => do
-          let p ← output.Conn.plan_first iR iM eR eM c
-          ok (some p)) := by
+        | _ => output.Conn.plan_first iR iM eR eM c) := by
   have eta : ∀ r, c.resend = r → ({ c with resend := r } : conn.Conn B E) = c := by
     intro r hr; subst hr; rfl
   unfold output.Conn.plan_resend
@@ -1322,6 +1331,7 @@ theorem retransmit_timeout_clears_sack_rfc
       unfold arrive.Conn.restore_time_wait at hrtw_eq
       obtain ⟨_, -, hrtw_eq⟩ := bind_ok_inv hrtw_eq
       simp only [lift, bind_ok] at hrtw_eq
+      obtain ⟨_, -, hrtw_eq⟩ := bind_ok_inv hrtw_eq
       obtain ⟨_, -, hrtw_eq⟩ := bind_ok_inv hrtw_eq
       obtain ⟨_, -, hrtw_eq⟩ := bind_ok_inv hrtw_eq
       obtain ⟨_, -, hrtw_eq⟩ := bind_ok_inv hrtw_eq
