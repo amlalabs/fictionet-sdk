@@ -174,6 +174,12 @@ structure BackoffHostFields {B E : Type} (row after : conn.Conn B E) (now : U64)
   rto_lower : 1000 ≤ after.rtt.rto.val
   rto_upper : after.rtt.rto.val ≤ 60000
   congestion_wf : CongestionWf after.congestion after.cc.cubic
+  sacked_eq : after.sacked = { row.sacked with len := 0#usize }
+  persist_eq : after.timers.persist = seq.FAR ∨
+    after.timers.persist = now ∨ after.timers.persist = row.timers.persist
+  wake_eq : after.timers.wake.val = min after.timers.retransmit.val
+    (min after.timers.ack.val (min after.timers.time_wait.val
+      (min after.timers.persist.val after.timers.idle.val)))
 
 /-- The branch of `output.Conn.tick` at `now` that backs off the retransmission timer,
 as conditions on the row before the tick. -/
@@ -316,7 +322,7 @@ theorem tick_rto_shape
   obtain ⟨hk, _⟩ := idle_due_kept bR bM eR eM
     ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn) rowI now
     (fun _ => a2) hidle hI'
-  obtain ⟨_, _, _, _, _, _, f7, _, _, f10, _, f12, f13, _, f15, f16, _, _, f19, f20, f21⟩ :=
+  obtain ⟨_, _, _, _, _, _, f7, _, _, f10, _, f12, f13, _, f15, f16, f17, _, f19, f20, f21⟩ :=
     idleKept_fields hk
   have sameAdvice : RtoR1Due rowI now ↔ RtoR1Due row now := by
     unfold RtoR1Due
@@ -335,8 +341,8 @@ theorem tick_rto_shape
     (by rw [f19]; exact a26.1) (by rw [f21]; exact h.rtt_min_floor.2)
     (by rw [f21]; exact a17) (by rw [f20]; exact a18)
     (by rw [f20]; exact a19) (by rw [f20]; exact a20)
-  obtain ⟨cg, cb, _, mask, cwr, _, lossStart, lossEnd, _, _, _, maskKept, bounded, hbackoffRto, rtoLower, rtoUpper, hshort, hnext, hretrans,
-    lossWindow, zeroWindow, openWindow, _, afterRto, coldSound⟩ :=
+  obtain ⟨cg, cb, _, mask, cwr, _, lossStart, lossEnd, _, persist, _, maskKept, bounded, hbackoffRto, rtoLower, rtoUpper, hshort, hnext, hretrans,
+    lossWindow, zeroWindow, openWindow, persistValue, afterRto, coldSound⟩ :=
     backoff noR2AfterIdle
   let zwp : Bool := !(decide (row.send.una = row.send.iss)) && (row.send.window == 0#u64)
   have ecnSame : rowI.agreed = row.agreed := (idleKept_more hk).2.1
@@ -387,6 +393,22 @@ theorem tick_rto_shape
         exact (Nat.lt_irrefl _ due.2))⟩
     · exact ⟨Or.inr hack_s.2, fun owed => hack_s.1.trans owed,
         fun owed => Or.inl (hack_s.1.symm.trans owed)⟩
+  have tailPersist : pt' = seq.FAR ∨ pt' = row2.timers.persist := by
+    split at hpers_s
+    · exact Or.inl hpers_s
+    · exact Or.inr hpers_s
+  have persistCases : persist = now ∨ persist = row.timers.persist := by
+    split at persistValue
+    · exact Or.inl persistValue
+    · exact Or.inr (persistValue.trans f17)
+  have sacked : ({ rowI.sacked with len := 0#usize } : assemble.Runs Rn) =
+      { row.sacked with len := 0#usize } := by
+    rw [(idleKept_more hk).2.2.2.2.1]
+  have wakeEq : row1.timers.wake.val = min row1.timers.retransmit.val
+      (min row1.timers.ack.val (min row1.timers.time_wait.val
+        (min row1.timers.persist.val row1.timers.idle.val))) := by
+    rw [hrow1]
+    exact hwt
   have ackHandled : at' = row2.timers.ack ∨ a' = true := by
     split at hack_s
     · exact Or.inr hack_s.1
@@ -444,7 +466,7 @@ theorem tick_rto_shape
       unfold RtoR1Due at advice
       dsimp only at advice
       simp only [advice] at afterRto
-      rw [rtoEq, afterRto] at ackSettled ackHandled
+      rw [rtoEq, afterRto] at ackSettled ackHandled tailPersist
       rw [hrow1, rtoEq, afterRto]
       refine ⟨rfl, hretrans, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl, ?_, cwndAfter, ?_, ?_, idleOwes, ?_, ?_⟩
       · simpa only [f20] using hbackoffRto
@@ -461,12 +483,14 @@ theorem tick_rto_shape
       · exact ⟨congrArg (·.timer_resent_end) coldSame, lossEndpoints⟩
       · refine ⟨idleClock, idleGeneration, idleReset, deferred,
           by rw [afterRto] at coldSound; exact coldSound, ?_, fun impossible => (impossible oldAdvice).elim,
-          bounded, rtoLower, rtoUpper, congestionWf⟩
-        intro _
-        refine ⟨?_, rfl⟩
-        change TcpLayerTopTimersTickReturnRows.r1Reports rowI =
-          TcpLayerTopTimersTickReturnRows.r1Reports row
-        exact reportsKept
+          bounded, rtoLower, rtoUpper, congestionWf, sacked,
+          tailPersist.imp id (fun eq => persistCases.imp (eq.trans) (eq.trans)), ?_⟩
+        · intro _
+          refine ⟨?_, rfl⟩
+          change TcpLayerTopTimersTickReturnRows.r1Reports rowI =
+            TcpLayerTopTimersTickReturnRows.r1Reports row
+          exact reportsKept
+        · simpa only [hrow1, rtoEq, afterRto] using wakeEq
       · exact ackHandled.imp (fun timer => timer.trans f16) id
       intro part outside
       cases part <;> simp [Part.Same] <;>
@@ -478,7 +502,7 @@ theorem tick_rto_shape
       unfold RtoR1Due at advice
       dsimp only at advice
       simp only [advice, ↓reduceIte] at afterRto
-      rw [rtoEq, afterRto] at ackSettled ackHandled
+      rw [rtoEq, afterRto] at ackSettled ackHandled tailPersist
       rw [hrow1, rtoEq, afterRto]
       refine ⟨rfl, hretrans, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl, ?_, cwndAfter, ?_, ?_, idleOwes, ?_, ?_⟩
       · simpa only [f20] using hbackoffRto
@@ -496,7 +520,9 @@ theorem tick_rto_shape
       · exact ⟨idleClock, idleGeneration, idleReset, deferred,
           by rw [afterRto] at coldSound; exact coldSound, fun impossible => (oldAdvice impossible).elim,
           fun _ => ⟨idleReports, congrArg (·.negative_advice_owed) f7⟩,
-          bounded, rtoLower, rtoUpper, congestionWf⟩
+          bounded, rtoLower, rtoUpper, congestionWf, sacked,
+          tailPersist.imp id (fun eq => persistCases.imp (eq.trans) (eq.trans)),
+          by simpa only [hrow1, rtoEq, afterRto] using wakeEq⟩
       · exact ackHandled.imp (fun timer => timer.trans f16) id
       intro part outside
       cases part <;> simp [Part.Same] <;> exact False.elim (outside (by decide))

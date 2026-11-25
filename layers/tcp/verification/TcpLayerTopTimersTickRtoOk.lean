@@ -1049,6 +1049,51 @@ theorem host_reads_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {sec
     rw [live] at endedAfter
     cases endedAfter
 
+/-- Both timers on the live backoff have a valid arming time. A persist
+deadline installed at the current clock is positive because a previously
+armed retransmission timer has just expired. -/
+theorem backoff_timer_bounds {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {clk : U64} {ro ao : Bool} {i : Usize} {r row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (slot : SlotInv laws config key cs l clk ro ao i r)
+    (active : ActiveAt laws cs l i r inc)
+    (branch : TickRtoBackoff r clk) (fields : BackoffHostFields r row clk)
+    (deadline : row.timers.retransmit.val = min (clk.val + row.rtt.rto.val) seq.FAR.val)
+    (next : row.send.next = (if r.send.una = r.send.iss then r.send.iss else r.send.una))
+    (una : row.send.una = r.send.una) :
+    (row.timers.retransmit ≠ seq.FAR → ∃ t, t ≤ row.now.val ∧
+      min (t + max 1000 row.rtt.rto.val) seq.FAR.val ≤ row.timers.retransmit.val) ∧
+    (row.timers.persist ≠ seq.FAR → ∃ t, t ≤ row.now.val ∧
+      min (t + 1) seq.FAR.val ≤ row.timers.persist.val) ∧
+    row.send.next = row.send.una := by
+  refine ⟨fun _ => ⟨clk.val, ?_, ?_⟩, ?_, ?_⟩
+  · rw [fields.clock_eq]
+  · rw [Nat.max_eq_right fields.rto_lower, deadline]
+  · intro finite
+    obtain ⟨due, beforeFar⟩ := branch.2.2.2.1
+    rcases fields.persist_eq with far | current | old
+    · exact (finite far).elim
+    · have oldFinite : r.timers.retransmit ≠ seq.FAR := by
+        intro far
+        rw [far] at beforeFar
+        exact (Nat.lt_irrefl _ beforeFar)
+      obtain ⟨t, _, armed⟩ := slot.rto_floor inc active oldFinite
+      have unclipped : t + max 1000 r.rtt.rto.val ≤ seq.FAR.val := by
+        by_contra outside
+        rw [Nat.min_eq_right (by omega)] at armed
+        omega
+      rw [Nat.min_eq_left unclipped] at armed
+      have rtoFloor := Nat.le_max_left 1000 r.rtt.rto.val
+      refine ⟨clk.val - 1, ?_, ?_⟩
+      · rw [fields.clock_eq]; omega
+      · rw [current]
+        exact (Nat.min_le_left _ _).trans (by omega)
+    · obtain ⟨t, armedAt, armed⟩ := slot.persist_floor inc active (fun far => finite (old.trans far))
+      exact ⟨t, by rw [fields.clock_eq]; exact armedAt.trans slot.row_now_le, old ▸ armed⟩
+  · rw [next, una]
+    split <;> rename_i same
+    · exact same.symm
+    · rfl
+
 /-- The arrival tick writes the live timeout result in its original slot
 and extends just that slot's incarnation. -/
 theorem slot_step_backoff {s s' : Tcp M Bf Rn Rw Ow}
@@ -1228,6 +1273,7 @@ end
 #print axioms row_matches_backoff
 #print axioms backoff_reports
 #print axioms host_reads_backoff
+#print axioms backoff_timer_bounds
 #print axioms slot_step_backoff
 #print axioms changed_due_backoff
 
