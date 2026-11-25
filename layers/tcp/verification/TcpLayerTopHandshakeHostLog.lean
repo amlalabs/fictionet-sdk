@@ -395,27 +395,6 @@ private theorem evOk_congr {M : Type} {cs1 cs2 : Nat → List (Inc M)} {pre : Li
 
 /-! ## Listener rules: `awaitsOverlap`, the listening state of an extended log, `ToListenOk` -/
 
-theorem awaitsOverlap_comm (a b : Lookup.Awaits AddressesRoutes.Address) :
-    awaitsOverlap a b = awaitsOverlap b a := by
-  obtain ⟨aa, ap, ar⟩ := a
-  obtain ⟨ba, bp, br⟩ := b
-  unfold awaitsOverlap
-  dsimp only
-  have hp : (ap == bp) = (bp == ap) := by
-    by_cases h : ap = bp
-    · simp [h]
-    · simp [h, Ne.symm h]
-  rw [hp]
-  cases aa with
-  | none => cases ba <;> rfl
-  | some x =>
-    cases ba with
-    | none => rfl
-    | some y =>
-      by_cases h : x = y
-      · simp [h]
-      · simp [h, Ne.symm h]
-
 private theorem withPrefixAux_append_any (acc l m : List Event) :
     withPrefixAux acc (l ++ m) = withPrefixAux acc l ++ withPrefixAux (acc ++ l) m := by
   induction l generalizing acc with
@@ -443,8 +422,8 @@ theorem peerSyn_none_of_append {p q : List Event} (h : peerSyn (p ++ q) = none) 
 theorem ourSyns_isEmpty_of_append {p q : List Event} (h : (ourSyns (p ++ q)).isEmpty = true) :
     (ourSyns p).isEmpty = true := by
   unfold ourSyns txs at h ⊢
-  rw [List.filterMap_append, List.map_append, List.filter_append, List.isEmpty_append] at h
-  simp only [Bool.and_eq_true] at h
+  rw [List.filterMap_append, List.map_append, List.filter_append] at h
+  simp only [List.isEmpty_iff, List.append_eq_nil_iff] at h ⊢
   exact h.1
 
 theorem phase_start_iff (a : Agreed) (p : List Event) :
@@ -621,7 +600,7 @@ theorem hostReads_snoc_fresh_conn {Secret M : Type}
       p ∉ (recordAt cs log nm').tcbs)
     (huniq_lis : ∀ nm' aw aw', nm' ≠ nm →
       aw ∈ (stateOf [inc] 1 (awaitsAt nm (log ++ [.conn nm x]))).listening →
-      aw' ∈ (recordAt cs log nm').listening → awaitsOverlap aw aw' = false)
+      aw' ∈ (recordAt cs log nm').listening → awaitsOverlap aw aw' = false ∧ awaitsOverlap aw' aw = false)
     (hact : ∀ t l b r p, x.ev = .entry (.user t (.openActive l b r)) →
       (x.pair = some p ∨ p = inc.pair) →
       ∀ nm', nm' ≠ nm → p ∉ (recordAt cs log nm').tcbs) :
@@ -831,12 +810,11 @@ theorem hostReads_snoc_fresh_conn {Secret M : Type}
       · subst n1
         have e2 : n2 ≠ nm := Ne.symm hne
         rw [hr_nm] at h1; rw [hr_o n2 e2] at h2
-        exact huniq_lis n2 aw1 aw2 e2 h1 h2
+        exact (huniq_lis n2 aw1 aw2 e2 h1 h2).1
       · by_cases e2 : n2 = nm
         · subst n2
           rw [hr_o n1 e1] at h1; rw [hr_nm] at h2
-          rw [awaitsOverlap_comm]
-          exact huniq_lis n1 aw2 aw1 e1 h2 h1
+          exact (huniq_lis n1 aw2 aw1 e1 h2 h1).2
         · rw [hr_o n1 e1] at h1; rw [hr_o n2 e2] at h2
           have h1' : aw1 ∈ (recordAt cs (log.take log.length) n1).listening := by
             simpa using h1
@@ -1230,8 +1208,12 @@ theorem hostReads_snoc_existing_conn {Secret M : Type}
             rw [h2] at h0
             exact ⟨h0.1.trans hbe.symm, h0.2.trans (not_congr hbe.symm)⟩
         · have hidx_eq : idx + 1 = init.length := by omega
-          rw [hidx_eq, List.getElem?_append_right (le_refl _), Nat.sub_self] at h0 ⊢
-          simp only [List.getElem?_cons_zero] at h0 ⊢
+          have hg1 : (init ++ [inc'])[idx + 1]? = some inc' := by
+            rw [hidx_eq, List.getElem?_append_right (le_refl _), Nat.sub_self]; rfl
+          have hg0 : (init ++ [inc])[idx + 1]? = some inc := by
+            rw [hidx_eq, List.getElem?_append_right (le_refl _), Nat.sub_self]; rfl
+          rw [hg0] at h0
+          rw [hg1]
           exact ⟨h0.1.trans hbe.symm, h0.2.trans (not_congr hbe.symm)⟩
       · have hidx_eq : idx = init.length := by
           have hlt := (List.getElem?_eq_some_iff.mp hget).1
@@ -1344,10 +1326,10 @@ theorem hostPrefixAt_map_swapHostEv {M : Type} (a b nm : Nat) (l : List (HostEv 
       by_cases h : swapId a b n = nm
       · have h' := hiff.mp h
         by_cases hk : k ≤ 1
-        · simp [h, h', hk]
-        · simp [h, h', hk, ih, swapHostEv]
+        · simp [h, h', hk, swapId_invol]
+        · simp [h, h', hk, ih, swapHostEv, swapId_invol]
       · have h' : n ≠ swapId a b nm := fun hc => h (hiff.mpr hc)
-        simp [h, h', ih, swapHostEv]
+        simp [h, h', ih, swapHostEv, swapId_invol]
     | _ => simp [swapHostEv, hostPrefixAt, ih]
 
 theorem blocked_map_swap_iff {M : Type} (a b n0 : Nat) (cs : Nat → List (Inc M))
