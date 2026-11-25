@@ -40,6 +40,7 @@ pub mod packetdrill;
 pub mod probe;
 pub mod run;
 pub mod scenarios;
+pub mod sendcases;
 pub mod stack;
 pub mod suite;
 pub mod vm;
