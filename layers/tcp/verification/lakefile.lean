@@ -274,3 +274,9 @@ package layerTcp where
 
 -- Phase 4: the run of an RTO backoff (tick_rto_shape).
 @[default_target] lean_lib TcpLayerTopTimersTickRtoShape
+
+-- Phase 4: the RFC conditions of an RTO backoff (rto_te_cond, rto_r1_cond, timeout_step_ok).
+@[default_target] lean_lib TcpLayerTopTimersTickRtoCond
+
+-- Phase 4: the connection log with an RTO backoff is correct (rto_backoff_ok).
+@[default_target] lean_lib TcpLayerTopTimersTickRtoOk
