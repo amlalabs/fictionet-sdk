@@ -50,6 +50,30 @@ theorem stateOf_listening_some {M : Type} (cs : List (Inc M)) (k : Nat)
         · split at h <;> simp at h
       · simp at h
 
+/-- A next log with no own events yet that is past `Phase.start` (a resumed
+TIME-WAIT log) listens on nothing. -/
+theorem stateOf_next_listening_nil {M : Type} (init : List (Inc M)) (inc1 d : Inc M) (k : Nat)
+    (aw : Option (Lookup.Awaits AddressesRoutes.Address))
+    (hk : TcpLayerTopHandshakeHostLog.totalOwn (init ++ [inc1]) = k) (hd : d.own = [])
+    (hph : phase d.agreed d.proto ≠ .start) :
+    (stateOf (init ++ [inc1, d]) k aw).listening = [] := by
+  have hcur : current (init ++ [inc1, d]) k = some (d, d.carried ++ d.own.take 0) := by
+    have heq : init ++ [inc1, d] = (init ++ [inc1]) ++ [d] := by simp
+    rw [heq, ← hk, TcpLayerTopHandshakeHostLog.current_append_right _ [d] (by simp) (Nat.le_refl _),
+      Nat.sub_self]
+    rfl
+  have hlog : d.carried ++ d.own.take 0 = d.carried ++ d.own := by rw [hd]; rfl
+  unfold stateOf
+  rw [hcur]
+  dsimp only
+  rw [hlog]
+  split
+  · rfl
+  · split
+    · rename_i h2
+      exact absurd (beq_iff_eq.mp h2) hph
+    · rfl
+
 /-- Every listening entry of a record is the binding of a LISTEN row. -/
 theorem listening_row {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}

@@ -1,5 +1,6 @@
 import TcpLayerTopHandshakeSynRecvEndNextListenSlot
 import TcpLayerTopHandshakeSynRecvEndNextResumed
+import TcpLayerTopHandshakeSynRecvListenRules
 
 /-! # A SYN-RECEIVED reopened from TIME-WAIT back to TIME-WAIT: the step's facts
 
@@ -521,6 +522,31 @@ theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
       d_ok := incOk_resumedNext (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig net
         prev inc hnet_inc hetu,
       reopens := restore_reopens net hro hreop hnres hact hnet hv' hvold, d_clean := ?_, d_syns_ws := by rw [hP]; exact hsyns,
+      list_end := by
+        intro aw haw
+        have hk : TcpLayerTopHandshakeHostLog.totalOwn ((pre ++ [prev]) ++ [endInc inc x m]) =
+            (subLog nm (toHostLog l)).length + 1 := by
+          have h0 : (subLog nm (toHostLog l)).length =
+              TcpLayerTopHandshakeHostLog.totalOwn ((pre ++ [prev]) ++ [inc]) := by
+            have := congrArg List.length hrec.2.2.2.2.2.1
+            simpa [TcpLayerTopHandshakeHostLog.totalOwn] using this
+          rw [h0]
+          simp only [TcpLayerTopHandshakeHostLog.totalOwn_append,
+            TcpLayerTopHandshakeHostLog.totalOwn_cons, TcpLayerTopHandshakeHostLog.totalOwn_nil,
+            endInc, List.length_append, List.length_singleton]
+          omega
+        rw [TcpLayerTopHandshakeSynRecvListenRules.stateOf_next_listening_nil _ _ _ _ _ hk rfl
+          (by rw [hP, hA, hphase]; intro h; cases h)] at haw
+        cases haw,
+      to_end := by
+        intro h
+        exfalso
+        have hproto : (endInc inc x m).toConn.proto = inc.proto ++ [.received x] :=
+          proto_snoc_rx inc.toConn x m
+        have hs : (endInc inc x m).toConn.start = .reopened := hreop
+        unfold nextStart at h
+        rw [hproto, hs] at h
+        simp [hact] at h,
       clk := hclk', owed := howed, owed_start := hstart, owed_len := hlen, key_eq := hkey,
       turn := hturn, reports_owed := hrep, advice_owed := hadv, deferred_mask := hdm,
       deferred_at := hda, count := hcnt, other := hother, at_row := hat,

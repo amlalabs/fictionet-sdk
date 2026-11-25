@@ -158,8 +158,9 @@ theorem endNext_hostReads (H : EndNextStep mem laws config key s s' cs l now at_
     show ta ≤ max now.val ((tcpHostForm config.receive_bytes key).latest l)
     rw [← hclk.clock_eq]; omega
   refine hostReads_snoc_end_next hR nm ⟨some inc.pair, none, .entry (.received x m)⟩ init inc d
-    hnm H.cs_nm H.d_own H.follows H.d_pair (fun h => by rw [H.d_not_ended] at h; cases h)
+    hnm H.cs_nm H.d_own H.follows H.d_pair H.d_not_ended
     H.reopens ?_ H.inc1_ok H.d_ok ?_ (fun t la h => by cases h) ?_ ?_ (fun t l b r p h => by cases h)
+    H.list_end H.to_end
   · unfold TagOk Fits
     refine ⟨fun q hq => (Option.some.inj hq).symm, fun _ => rfl, ?_, trivial⟩
     intro lp rp la h

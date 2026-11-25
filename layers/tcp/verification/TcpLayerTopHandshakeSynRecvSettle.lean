@@ -315,7 +315,6 @@ theorem awaitsOverlap_rows (b1 b2 : conn.Bound) (p1 p2 : U16)
   refine ⟨(TcpLayerDispatch.u16_ofNat_inj p1 p2).mp hp, ?_⟩
   cases b1 <;> cases b2 <;> simp only [boundToAddr, bounds_overlap, beq_iff_eq] at ha ⊢
   all_goals first
-    | rfl
     | (injection ha with hbv
        rw [(UScalar.eq_equiv_bv_eq _ _).mpr hbv]
        simp)
