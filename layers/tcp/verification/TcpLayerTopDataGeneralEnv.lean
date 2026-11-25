@@ -33,7 +33,6 @@ structure EnvTrace {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {iM : cor
     effectiveRcvWnd a p x = rxRcvWnd row
   rcv_shift : rcvShiftNow a p = row.agreed.receive_shift.val
   iss_lt_max : row.send.iss.val < row.send.max.val
-  cap_lim : (lwB.view row.send.buffer.storage).length ≤ seq.LIMIT.val
 
 private theorem phase_sync_of {Bf Rn : Type} {row : conn.Conn Bf Rn}
     (hst : row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 ∨
@@ -111,7 +110,6 @@ theorem openEnv_of_slot {M Bf Rn Rw Ow : Type}
       wnd_le := hW_le
       cold := hRows.cold_mask_sound i row hslot
       send_buf := hsend_wf
-      cap_lim := htr.cap_lim
       sacked := hsack
       iss_lo := hiss_lo
       iss_le_una := hiss_una

@@ -218,7 +218,7 @@ theorem classify_general_with (rb : Usize) (key : Std.Array U8 32#usize) (net : 
                 rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
               obtain ⟨ack, step', c2', hstep', hack_l, hout, _⟩ :=
                 TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_spec iR iM eR eM lwB lwE
-                  c sg sack sack_len env.state env.cold env.send_buf env.cap_lim env.sacked env.iss_lo
+                  c sg sack sack_len env.state env.cold env.send_buf env.sacked env.iss_lo
                   (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
                   env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
                   (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
