@@ -502,3 +502,4 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 @[default_target] lean_lib TcpLayerTopDataGeneralGoTextOpen
 @[default_target] lean_lib TcpLayerTopDataGeneralGoTextStay
 @[default_target] lean_lib TcpLayerTopDataGeneralGoTextUrg
+@[default_target] lean_lib TcpLayerTopDataGeneralGoTextRecv
