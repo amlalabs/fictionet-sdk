@@ -456,7 +456,7 @@ private theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
           by rw [inRecovery_snoc_tw hiss_some huna_nxt_p hnsyn_i,
                  lossEpisode_snoc_tw hiss_some huna_nxt_p hnsyn_i]; exact hcg0.2.2.2.2.2.1,
           by rw [lossEpisode_snoc_tw hiss_some huna_nxt_p hnsyn_i]; exact hcg0.2.2.2.2.2.2.1,
-          fun _ _ _ _ _ _ _ y hge hlt => by rw [huna_max] at hge; omega⟩
+          fun _ _ _ _ _ _ y hge hlt => by rw [huna_max] at hge; omega⟩
       ecn_sync := fun _ => by
         have he0 := hrmi.ecn_sync h4t
         rw [hag', hproto', hent', hstay.agreed, hstay.ecn_cwr, hstay.ecn_red, hstay.send_una]

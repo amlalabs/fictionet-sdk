@@ -368,7 +368,6 @@ def rowPreviousLoss {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Pro
 
 /-- The congestion avoidance budget over outstanding segments. -/
 def rowAvoidanceHistory {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
-  row.congestion.recovery ≠ .Fast →
     let tr := entries inc.log
     ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
       streamSend inc.agreed (proj (tr.take i)) s.seg = true →
@@ -1256,7 +1255,10 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
         (∀ s1 ∈ TcpProtoSpec.ourSyns pProto, ∀ s2 ∈ TcpProtoSpec.ourSyns pProto,
           s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
         (∀ s1 ∈ TcpProtoSpec.peerSyns pProto, ∀ s2 ∈ TcpProtoSpec.peerSyns pProto,
-          s1.wsValues.isEmpty = s2.wsValues.isEmpty))
+          s1.wsValues.isEmpty = s2.wsValues.isEmpty)) ∧
+      (∀ e ∈ pProto, ∀ t n,
+        (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) →
+          TcpProtoSpec.fixedHeaderLen + 12 ≤ n)
 
 /-! ## Group 2 (`NotBeforeInv`): Timer lower bounds & `timers.wake` exactness -/
 

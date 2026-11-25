@@ -115,7 +115,7 @@ theorem sliceRunsOk_end_mono {l : List assemble.Run} {n lo hi : Nat}
 /-! ## Exact `assemble.remove` and `assemble.Runs.reached` membership -/
 
 private theorem remove_shift_spec (rows : Slice assemble.Run) (len i count : Usize)
-    (hlen : len.val ≤ rows.val.length) (hcap : rows.val.length < Usize.max)
+    (hlen : len.val ≤ rows.val.length)
     (hbound : i.val + count.val ≤ len.val) :
     ∃ left rows', assemble.remove rows len i count = ok (left, rows') ∧
       left.val = len.val - count.val ∧
@@ -124,6 +124,7 @@ private theorem remove_shift_spec (rows : Slice assemble.Run) (len i count : Usi
         rows'.val[j]'hl' = rows.val[j]'hl) ∧
       (∀ j, i.val ≤ j → j < left.val → ∀ (hl' : j < rows'.val.length) (hl : j + count.val < rows.val.length),
         rows'.val[j]'hl' = rows.val[j + count.val]'hl) := by
+  have hcap : rows.val.length ≤ Usize.max := Slice.length_ineq rows
   unfold assemble.remove
   by_cases h0 : count = 0#usize
   · simp only [h0, ↓reduceIte]
@@ -197,7 +198,7 @@ private theorem remove_shift_spec (rows : Slice assemble.Run) (len i count : Usi
     exact ⟨left, rows1, rfl, hleftv, hlen1, hlow, fun j hj1 hj2 hl' hl => hhigh j hj1 (by omega) hl' hl⟩
 
 private theorem reached_loop_mem_spec (rows : Slice assemble.Run) (len : Usize) (lo hi : Nat)
-    (hok : SliceRunsOk rows.val len.val lo hi) (hcap : rows.val.length < Usize.max) (next : U64) :
+    (hok : SliceRunsOk rows.val len.val lo hi) (next : U64) :
     ∀ (fuel : Nat) (cur : U64) (gone : Usize),
       gone.val ≤ len.val → len.val - gone.val ≤ fuel →
       next.val ≤ cur.val → cur.val ≤ hi →
@@ -208,6 +209,7 @@ private theorem reached_loop_mem_spec (rows : Slice assemble.Run) (len : Usize) 
         (∀ p, next.val ≤ p → p < cur'.val → inBoard (boardOf rows len) p) ∧
         (∀ j, j < gone'.val → ∀ (hl : j < rows.val.length), (rows.val[j]'hl).«end».val ≤ cur'.val) ∧
         (∀ j, gone'.val ≤ j → j < len.val → ∀ (hl : j < rows.val.length), cur'.val < (rows.val[j]'hl).start.val) := by
+  have hcap : rows.val.length ≤ Usize.max := Slice.length_ineq rows
   intro fuel
   induction fuel with
   | zero =>
@@ -271,7 +273,6 @@ theorem assemble_runs_reached_mem_spec {E : Type}
     {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lw : PoolProofs.Lawful eR eM) (r : assemble.Runs E) (next : U64) (lo hi : Nat)
     (hinv : RunsInv lw r lo hi)
-    (hcap : (lw.view r.rows).length < Usize.max)
     (hnext_le : next.val ≤ hi) :
     ∃ end_ r', assemble.Runs.reached eR eM r next = ok (end_, r') ∧
       (lw.view r'.rows).length = (lw.view r.rows).length ∧
@@ -285,15 +286,14 @@ theorem assemble_runs_reached_mem_spec {E : Type}
   obtain ⟨back, hmut, hback⟩ := lw.as_mut r.rows
   simp only [hmut, bind_ok, uncurry_apply_pair]
   set s := lw.view r.rows with hs_def
-  have hcap' : s.val.length < Usize.max := hcap
   have hok : SliceRunsOk s.val r.len.val lo hi := runsInv_to_sliceRunsOk hinv
   have h0v : (0#usize).val = 0 := rfl
   obtain ⟨cur, gone, hlp, hge_next, hle_hi, hgone_le, hcov, hdrop, hall⟩ :=
-    reached_loop_mem_spec s r.len lo hi hok hcap' next r.len.val next 0#usize
+    reached_loop_mem_spec s r.len lo hi hok next r.len.val next 0#usize
       (Nat.zero_le _) (by omega) (Nat.le_refl _) hnext_le
       (fun _ hp1 hp2 => by omega) (fun _ hj _ => by omega)
   obtain ⟨left, rows1, hrem, hleftv, hlen1, -, hshift⟩ :=
-    remove_shift_spec s r.len 0#usize gone hok.le_len hcap' (by omega)
+    remove_shift_spec s r.len 0#usize gone hok.le_len (by omega)
   simp only [hlp, hrem, bind_ok, uncurry_apply_pair]
   have hv : lw.view (back rows1) = rows1 := hback rows1 hlen1
   have hleft_le : left.val ≤ rows1.val.length := by have := hok.le_len; omega
@@ -347,7 +347,7 @@ theorem assemble_runs_reached_mem_spec {E : Type}
 /-! ## Exact `assemble.Runs.add_at` membership -/
 
 private theorem insert_mem_spec (rows : Slice assemble.Run) (len i : Usize) (start stop : U64)
-    (hlen : len.val ≤ rows.val.length) (hi : i.val ≤ len.val) (hcap : rows.val.length < Usize.max) :
+    (hlen : len.val ≤ rows.val.length) (hi : i.val ≤ len.val) :
     ∃ at_ left rows', assemble.insert rows len i start stop = ok ((at_, left), rows') ∧
       rows'.val.length = rows.val.length ∧
       (at_ = none → left = len ∧ rows' = rows) ∧
@@ -355,6 +355,7 @@ private theorem insert_mem_spec (rows : Slice assemble.Run) (len i : Usize) (sta
         left.val = len.val + 1 ∧ left.val ≤ rows'.val.length ∧
         ∀ p, inBoard (boardOf rows' left) p ↔
           (inBoard (boardOf rows len) p ∨ (start.val ≤ p ∧ p < stop.val))) := by
+  have hcap : rows.val.length ≤ Usize.max := Slice.length_ineq rows
   unfold assemble.insert
   have hcapv : (Slice.len rows).val = rows.val.length := Slice.len_val _
   by_cases hfull : len >= Slice.len rows
@@ -456,10 +457,11 @@ private theorem insert_mem_spec (rows : Slice assemble.Run) (len i : Usize) (sta
         · exact h2
 
 private theorem first_from_mem_spec (rows : Slice assemble.Run) (len : Usize) (at_ : U64)
-    (hlen : len.val ≤ rows.val.length) (hcap : rows.val.length < Usize.max) :
+    (hlen : len.val ≤ rows.val.length) :
     ∃ i : Usize, assemble.first_from rows len at_ = ok i ∧ i.val ≤ len.val ∧
       (∀ k, k < i.val → ∀ (hl : k < rows.val.length), (rows.val[k]'hl).«end».val < at_.val) ∧
       (∀ (_ : i.val < len.val) (hl : i.val < rows.val.length), at_.val ≤ (rows.val[i.val]'hl).«end».val) := by
+  have hcap : rows.val.length ≤ Usize.max := Slice.length_ineq rows
   unfold assemble.first_from
   have h1v : (1#usize).val = 1 := rfl
   have hloop : ∀ (fuel : Nat) (k : Usize),
@@ -508,7 +510,7 @@ private theorem first_from_mem_spec (rows : Slice assemble.Run) (len : Usize) (a
   exact hloop len.val 0#usize (Nat.zero_le _) (by omega) (fun _ hm _ => by omega)
 
 private theorem merge_from_mem_spec (rows : Slice assemble.Run) (len i : Usize) (stop : U64) (lo hi : Nat)
-    (hok : SliceRunsOk rows.val len.val lo hi) (hi_lt : i.val < len.val) (hcap : rows.val.length < Usize.max) :
+    (hok : SliceRunsOk rows.val len.val lo hi) (hi_lt : i.val < len.val) :
     ∃ hi_out left rows', assemble.merge_from rows len i stop = ok ((hi_out, left), rows') ∧
       i.val < left.val ∧ left.val ≤ len.val ∧ rows'.val.length = rows.val.length ∧
       stop.val ≤ hi_out.val ∧
@@ -522,6 +524,7 @@ private theorem merge_from_mem_spec (rows : Slice assemble.Run) (len i : Usize) 
       (∀ k, i.val < k → k < left.val →
         ∀ (hl' : k < rows'.val.length) (hl : k + (len.val - left.val) < rows.val.length),
           rows'.val[k]'hl' = rows.val[k + (len.val - left.val)]'hl) := by
+  have hcap : rows.val.length ≤ Usize.max := Slice.length_ineq rows
   unfold assemble.merge_from
   have h1v : (1#usize).val = 1 := rfl
   have hil : i.val < rows.val.length := Nat.lt_of_lt_of_le hi_lt hok.le_len
@@ -619,7 +622,7 @@ private theorem merge_from_mem_spec (rows : Slice assemble.Run) (len i : Usize) 
     hloop (len.val - j0.val) hi0 0#usize j0 (by omega) (by omega) (Nat.le_refl _) (by omega) (by omega)
       hcov0 (fun _ h1 h2 _ => by omega) (fun _ h1 h2 _ => by omega)
   obtain ⟨left, rows1, hrem, hleftv, hlen1, hlow, hhigh⟩ :=
-    remove_shift_spec rows len j0 gone hok.le_len hcap (by omega)
+    remove_shift_spec rows len j0 gone hok.le_len (by omega)
   simp only [hr, hhi0, hj0, hlp, hrem, bind_ok, uncurry_apply_pair]
   have hgone_eq : len.val - left.val = gone.val := by omega
   refine ⟨hi1, left, rows1, rfl, by omega, by omega, hlen1, by omega, by rw [hreq]; omega,
@@ -633,7 +636,6 @@ theorem runs_add_at_mem_spec {E : Type}
     {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lw : PoolProofs.Lawful eR eM) (r : assemble.Runs E) (start stop : U64) (lo hi : Nat)
     (hinv : RunsInv lw r lo hi)
-    (hcap : (lw.view r.rows).length < Usize.max)
     (hlo : lo ≤ start.val) (hhi : stop.val ≤ hi) :
     ∃ at_ r', assemble.Runs.add_at eR eM r start stop = ok (at_, r') ∧
       RunsInv lw r' lo hi ∧
@@ -646,7 +648,6 @@ theorem runs_add_at_mem_spec {E : Type}
   obtain ⟨back, hmut, hback⟩ := lw.as_mut r.rows
   simp only [hmut, bind_ok, uncurry_apply_pair]
   set s := lw.view r.rows with hs_def
-  have hcap' : s.val.length < Usize.max := hcap
   have hok : SliceRunsOk s.val r.len.val lo hi := runsInv_to_sliceRunsOk hinv
   have hadd : ∃ at_ left s1, assemble.add_at s r.len start stop = ok ((at_, left), s1) ∧
       s1.val.length = s.val.length ∧
@@ -659,11 +660,11 @@ theorem runs_add_at_mem_spec {E : Type}
       exact ⟨none, r.len, s, rfl, rfl, fun _ => rfl, fun _ h => by cases h⟩
     · have hord : start.val < stop.val := by have : ¬ stop.val ≤ start.val := hge; omega
       simp only [hge, ↓reduceIte]
-      obtain ⟨i, hi_eq, hi_le, hprev, hge_i⟩ := first_from_mem_spec s r.len start hok.le_len hcap'
+      obtain ⟨i, hi_eq, hi_le, hprev, hge_i⟩ := first_from_mem_spec s r.len start hok.le_len
       rw [hi_eq, bind_ok]
       by_cases hieq : i = r.len
       · simp only [hieq, ↓reduceIte]
-        obtain ⟨at_, left, s1, hins, hlen1, hnone, hsome⟩ := insert_mem_spec s r.len r.len start stop hok.le_len (Nat.le_refl _) hcap'
+        obtain ⟨at_, left, s1, hins, hlen1, hnone, hsome⟩ := insert_mem_spec s r.len r.len start stop hok.le_len (Nat.le_refl _)
         exact ⟨at_, left, s1, hins, hlen1,
           fun hn => by obtain ⟨rfl, rfl⟩ := hnone hn; rfl,
           fun idx hidx => (hsome idx hidx).2.2⟩
@@ -676,7 +677,7 @@ theorem runs_add_at_mem_spec {E : Type}
         rw [hrun_i, bind_ok]
         by_cases hlt_s : stop < run_i.start
         · simp only [hlt_s, ↓reduceIte]
-          obtain ⟨at_, left, s1, hins, hlen1, hnone, hsome⟩ := insert_mem_spec s r.len i start stop hok.le_len hi_le hcap'
+          obtain ⟨at_, left, s1, hins, hlen1, hnone, hsome⟩ := insert_mem_spec s r.len i start stop hok.le_len hi_le
           exact ⟨at_, left, s1, hins, hlen1,
             fun hn => by obtain ⟨rfl, rfl⟩ := hnone hn; rfl,
             fun idx hidx => (hsome idx hidx).2.2⟩
@@ -701,7 +702,7 @@ theorem runs_add_at_mem_spec {E : Type}
             intro s_in st_new hlen_in hok_in hst_min hother_in hi_in
             have hs_len : r.len.val ≤ s.val.length := hok.le_len
             obtain ⟨hi1, left, rows1, hm, hilt_l, hle_l, hlen_r1, hstop_hi, hend_hi, hlow1, hcov1, hless1, hhigh1⟩ :=
-              merge_from_mem_spec s_in r.len i stop lo hi hok_in hi_lt (by rw [hlen_in]; exact hcap')
+              merge_from_mem_spec s_in r.len i stop lo hi hok_in hi_lt
             have hil_r1 : i.val < rows1.val.length := by omega
             obtain ⟨r1, hr1, hr1v⟩ := ok_of_spec (Slice.index_usize_spec rows1 i hil_r1)
             have hr1_eq : r1 = { start := st_new, «end» := run_i.«end» } := by
@@ -942,7 +943,6 @@ theorem arrive_write_uncovered_bytes_spec {B E : Type}
     (c : conn.Conn B E) (start_pos : U64) (data : Slice U8) (lo hi : Nat)
     (hwf_buf : RingWf lwB c.recv.buffer)
     (hinv_early : RunsInv lwE c.recv.early lo hi)
-    (hcap_early : (lwE.view c.recv.early.rows).length < Usize.max)
     (hstart_ge : c.recv.next.val ≤ start_pos.val)
     (hfit : (start_pos.val - c.recv.next.val) + data.length ≤
       (lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val)
@@ -1031,7 +1031,8 @@ theorem arrive_write_uncovered_bytes_spec {B E : Type}
         have hrun_eq : (lwE.view c.recv.early.rows).val[i.val]'hilt_cap = run := by simpa using hrunv.symm
         rw [hrun, bind_ok]
         have h1v : (1#usize).val = 1 := rfl
-        have hcap_ev : (lwE.view c.recv.early.rows).val.length < Usize.max := hcap_early
+        have hcap_ev : (lwE.view c.recv.early.rows).val.length ≤ Usize.max :=
+          Slice.length_ineq (lwE.view c.recv.early.rows)
         obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec
           (UScalar.add_spec (x := i) (y := 1#usize) (by rw [usize_max_eq]; omega))
         by_cases hskip : run.«end» <= cur
@@ -1260,7 +1261,6 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
     (c : conn.Conn B E) (at_ text : Usize) (bytes : Slice U8) (position : U64) (lo hi : Nat)
     (hwf_buf : RingWf lwB c.recv.buffer)
     (hinv_early : RunsInv lwE c.recv.early lo hi)
-    (hcap_early : (lwE.view c.recv.early.rows).length < Usize.max)
     (hpos_ge : c.recv.next.val ≤ position.val)
     (hlo_ge : c.recv.next.val ≤ lo)
     (hlo : lo ≤ position.val)
@@ -1339,9 +1339,9 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
     · simp only [hz, ↓reduceIte]
       have hb0_nil : boardOf (lwE.view c.recv.early.rows) c.recv.early.len = [] := by rw [hz]; exact boardOf_zero
       obtain ⟨o, r, hadd, hinv_r, hcap_r, hnone, hsome⟩ :=
-        runs_add_at_mem_spec lwE c.recv.early position i2 lo hi hinv_early hcap_early hlo (by omega)
+        runs_add_at_mem_spec lwE c.recv.early position i2 lo hi hinv_early hlo (by omega)
       obtain ⟨o', r', hadd', -, -, hidx_r, -⟩ :=
-        runs_add_at_idx_spec lwE c.recv.early position i2 lo hi hinv_early hcap_early hlo (by omega)
+        runs_add_at_idx_spec lwE c.recv.early position i2 lo hi hinv_early hlo (by omega)
       rw [hadd'] at hadd; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hadd)
       simp only [hi2, hadd', bind_ok, uncurry_apply_pair]
       cases o' with
@@ -1396,14 +1396,14 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
         by_contra h0; apply hz; apply UScalar.eq_of_val_eq; omega
       obtain ⟨c1, hc1, hc1eq, hwf1, hcap1, hst1, hlen1, hrb1, -, hbytes1⟩ :=
         arrive_write_uncovered_bytes_spec lwB lwE { c with ack_owed := true } position s lo hi
-          hwf_buf hinv_early hcap_early hpos_ge (by dsimp only; omega) (by omega)
+          hwf_buf hinv_early hpos_ge (by dsimp only; omega) (by omega)
       have hc1_early : c1.recv.early = c.recv.early := by rw [hc1eq]
       obtain ⟨o, r, hadd, hinv_r, hcap_r, hnone, hsome⟩ :=
         runs_add_at_mem_spec lwE c1.recv.early position i2 lo hi
-          (by rw [hc1_early]; exact hinv_early) (by rw [hc1_early]; exact hcap_early) hlo (by omega)
+          (by rw [hc1_early]; exact hinv_early) hlo (by omega)
       obtain ⟨o', r', hadd', -, -, hidx_r, hnone_len⟩ :=
         runs_add_at_idx_spec lwE c1.recv.early position i2 lo hi
-          (by rw [hc1_early]; exact hinv_early) (by rw [hc1_early]; exact hcap_early) hlo (by omega)
+          (by rw [hc1_early]; exact hinv_early) hlo (by omega)
       rw [hadd'] at hadd; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hadd)
       have hfin_evict : ∀ (r1 : assemble.Runs E) (added : Option Usize),
           RunsInv lwE r1 lo hi →
@@ -1526,11 +1526,9 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
           simp only [List.getElem_take]
         obtain ⟨added1, r2, hadd2, hinv_r2, hcap_r2, hnone2, hsome2⟩ :=
           runs_add_at_mem_spec lwE { r' with len := i4_sub } position i2 lo hi hinv_drop
-            (by show (lwE.view r'.rows).length < Usize.max; rw [hcap_r, hc1_early]; exact hcap_early)
             hlo (by omega)
         obtain ⟨added1', r2', hadd2', -, -, hidx_r2, -⟩ :=
           runs_add_at_idx_spec lwE { r' with len := i4_sub } position i2 lo hi hinv_drop
-            (by show (lwE.view r'.rows).length < Usize.max; rw [hcap_r, hc1_early]; exact hcap_early)
             hlo (by omega)
         rw [hadd2'] at hadd2; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hadd2)
         simp only [hi4_sub, hadd2', bind_ok, uncurry_apply_pair]
@@ -1554,7 +1552,6 @@ theorem arrive_join_early_held_bytes_spec {B E : Type}
     (c : conn.Conn B E) (lo hi : Nat)
     (hwf_buf : RingWf lwB c.recv.buffer)
     (hinv_early : RunsInv lwE c.recv.early lo hi)
-    (hcap_early : (lwE.view c.recv.early.rows).length < Usize.max)
     (hnext_le : c.recv.next.val ≤ hi)
     (hhi_room : hi - c.recv.next.val ≤ (lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val) :
     ∃ c', arrive.Conn.join_early_held bR bM eR eM c = ok c' ∧
@@ -1576,7 +1573,7 @@ theorem arrive_join_early_held_bytes_spec {B E : Type}
         (inBoard (boardOf (lwE.view c.recv.early.rows) c.recv.early.len) p ∧ c'.recv.next.val ≤ p)) := by
   unfold arrive.Conn.join_early_held
   obtain ⟨end_, r, hreach, hcap_r, hle_next, hle_hi, hinv_r, hcov, hnot_end, hmem_r⟩ :=
-    assemble_runs_reached_mem_spec lwE c.recv.early c.recv.next lo hi hinv_early hcap_early hnext_le
+    assemble_runs_reached_mem_spec lwE c.recv.early c.recv.next lo hi hinv_early hnext_le
   simp only [hreach, bind_ok, uncurry_apply_pair]
   by_cases hgt : end_ > c.recv.next
   · have hgtv : c.recv.next.val < end_.val := hgt
@@ -1707,5 +1704,11 @@ theorem arrive_note_urgent_exact_spec {B E : Type}
 #print axioms arrive_hold_early_bytes_spec
 #print axioms arrive_join_early_held_bytes_spec
 #print axioms arrive_note_urgent_exact_spec
+
+#print axioms remove_shift_spec
+#print axioms reached_loop_mem_spec
+#print axioms insert_mem_spec
+#print axioms first_from_mem_spec
+#print axioms merge_from_mem_spec
 
 end TcpLayerTopDataRunsMem

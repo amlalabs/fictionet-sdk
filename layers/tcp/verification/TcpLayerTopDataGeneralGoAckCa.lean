@@ -7,10 +7,10 @@ entry of an ACK, the RFC 5681 §3.1 bound on congestion-avoidance growth since
 each segment the ACK newly acknowledges (`hca_rx`): the cwnd increments
 recorded after the segment, in congestion avoidance with Reno, sum to at most
 one SMSS. `RowMatchesInc.cong_sync` carries the same sum (counting increments
-at `ssthresh ≤ cwnd`, a larger sum) for every segment still outstanding, while
-the row is out of fast recovery.
+at `ssthresh ≤ cwnd`, a larger sum) for every segment still outstanding
+across recovery states.
 
-`hca_rx_of_cong_sync`: on a synchronized row out of fast recovery, the bound
+`hca_rx_of_cong_sync`: on a synchronized row, the bound
 holds for every segment occupying an outstanding position, whatever the ACK.
 -/
 
@@ -64,7 +64,7 @@ private theorem ca_term_mono (o : Option (Entry Msg)) (q : Option CongestionVars
       | _ => exact Nat.le_refl 0
 
 /-- `hca_rx` of `proc_rx_react_burst_ok` for any arrival `x`, on a row with
-its SYN sent, synchronized (`established`), out of fast recovery. -/
+its SYN sent and synchronized (`established`). -/
 theorem hca_rx_of_cong_sync {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -72,7 +72,6 @@ theorem hca_rx_of_cong_sync {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (hm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hest : established inc.agreed inc.proto = true)
-    (hfast : row.congestion.recovery ≠ .Fast)
     (hsyn : row.send.iss.val < row.send.max.val)
     (hle : row.send.una.val ≤ row.send.max.val)
     (hspan : row.send.max.val - row.send.una.val < 4294967296) (x : Rx) :
@@ -95,7 +94,7 @@ theorem hca_rx_of_cong_sync {Bf Rn : Type}
   obtain ⟨yN, h1, h2, hyN⟩ := outstanding_nat _ _ _ y huna hnxt hle hspan hout'
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hca⟩ := hm.cong_sync hft hest
   have hocc' : occupies s.seg (UInt32.ofNat yN) = true := by rw [hyN]; exact hocc
-  have hcs := hca hfast i s n hi hs hss yN h1 h2 hocc'
+  have hcs := hca i s n hi hs hss yN h1 h2 hocc'
   simp only [] at hcs
   have hfilt : (List.range tr.length).filter (fun k => decide (i < k)) =
       (List.range tr.length).filter (fun k => decide (i < k ∧ k ≤ tr.length - 1)) := by

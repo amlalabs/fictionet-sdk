@@ -60,7 +60,6 @@ theorem text_open_accept {B E : Type}
     (hest : established a (p ++ [.received x]) = true)
     (hwf : RingWf lwB c.recv.buffer)
     (hruns : RunsInv lwE c.recv.early c.recv.next.val c.recv.edge.val)
-    (hcap : (lwE.view c.recv.early.rows).length < Usize.max)
     (hroom : c.recv.edge.val - c.recv.next.val ≤
       (lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val)
     (hnext_lo : 4294967296 ≤ c.recv.next.val)
@@ -83,7 +82,7 @@ theorem text_open_accept {B E : Type}
   have hfin0' : (sg.flags &&& arrive.FIN) = 0#u8 :=
     and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) (by rw [← hseg.flags]; exact hnofin)
   obtain ⟨c', hc', hpost⟩ := arrive_text_nofin_open_bytes_spec lwB lwE c sg bytes hstate hfin0
-    hsyn0 hfin0' hwf hruns hcap hroom hle hedge hnot_at_next hbytes
+    hsyn0 hfin0' hwf hruns hroom hle hedge hnot_at_next hbytes
   rw [hrun] at hc'
   obtain rfl := TcpLayerArrive.ok_inj hc'
   have hpost0 := hpost

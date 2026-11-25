@@ -158,14 +158,7 @@ theorem tick_row_out_return_tw_of_run {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
       mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := if now > row.now then now else row.now } now = ok row1)
     (hdue : ReturnTimeWait row now)
-    (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s'))
-    (hpath : ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog l) cs →
-      RowsInv mem laws config key s cs l →
-      ∀ pre prev inc, cs (slotRecordId at_ row) = pre ++ [prev, inc] →
-      ∀ e ∈ prev.proto.dropLast, ∀ t n,
-        (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) →
-          TcpProtoSpec.fixedHeaderLen + 12 ≤ n) :
+    (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TickRowOut mem laws config key s l h at_ row now closed s' := by
   have hp := fun hft hsyn => syn_probe_not_answered hRel hslot hft hsyn
   have hrun' : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -176,7 +169,7 @@ theorem tick_row_out_return_tw_of_run {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
     exact hrun
   have hframe := tick_frame_of_run (laws := laws) hslot hmut hrun' htick
   obtain ⟨es, hr, ha, ho, _, _, hs, hslot', hc⟩ :=
-    TcpLayerTopTimersTickReturnTwRel.tick_return_tw_rel hRel hnow hslot hmut hrun hdue htick hp hpath
+    TcpLayerTopTimersTickReturnTwRel.tick_return_tw_rel hRel hnow hslot hmut hrun hdue htick hp
   refine ⟨es, hr, ha, ho, hframe, fun hn _ => (hn hdue.1.2.1).elim,
     row1, hslot', hc, ?_⟩
   rcases hs with ht | hc
@@ -207,14 +200,7 @@ theorem tick_row_out_return_tw {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     (hnow : s.clock = now)
     (hslot : SlotSome mem s at_ row)
     (hdue : ReturnTimeWait row now)
-    (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s'))
-    (hpath : ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog l) cs →
-      RowsInv mem laws config key s cs l →
-      ∀ pre prev inc, cs (slotRecordId at_ row) = pre ++ [prev, inc] →
-      ∀ e ∈ prev.proto.dropLast, ∀ t n,
-        (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) →
-          TcpProtoSpec.fixedHeaderLen + 12 ≤ n) :
+    (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TickRowOut mem laws config key s l h at_ row now closed s' := by
   obtain ⟨o, back, hread, hmut⟩ := laws.rows.1 s.rows at_
   have hs := hslot
@@ -222,7 +208,7 @@ theorem tick_row_out_return_tw {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
   rw [hslotread] at hread
   cases ok_inj hread
   obtain ⟨row1, hrun⟩ := syn_received_tick_exists hRel hnow hslot hdue.1.1
-  exact tick_row_out_return_tw_of_run hRel hnow hslot hmut hrun hdue htick hpath
+  exact tick_row_out_return_tw_of_run hRel hnow hslot hmut hrun hdue htick
 
 end TcpLayerTopTimersTickReturnOut
 

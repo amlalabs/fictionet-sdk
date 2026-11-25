@@ -313,6 +313,23 @@ theorem timerResentEndAfter_covers (cold : conn.SendCold)
       · exact old
       · exact False.elim (h ⟨active, sentBefore, occupies, windowOpen, adjacent⟩)
 
+/-- The end reads the earlier cold state only through its timer resend end. -/
+theorem timerResentEndAfter_congr {cold cold' : conn.SendCold}
+    (same : cold.timer_resent_end.val = cold'.timer_resent_end.val)
+    (una seqNo prevMax endSeq window : U64) (synFlags : U8) (inTimeout : Bool) :
+    timerResentEndAfter cold una seqNo prevMax endSeq window synFlags inTimeout =
+      timerResentEndAfter cold' una seqNo prevMax endSeq window synFlags inTimeout := by
+  unfold timerResentEndAfter
+  rw [same]
+
+/-- A segment that uses no sequence space leaves the end where it was. -/
+theorem timerResentEndAfter_empty (cold : conn.SendCold) (una seqNo prevMax window : U64)
+    (synFlags : U8) (inTimeout : Bool) :
+    timerResentEndAfter cold una seqNo prevMax seqNo window synFlags inTimeout =
+      cold.timer_resent_end.val := by
+  unfold timerResentEndAfter
+  rw [ite_eq_right (fun h => Nat.lt_irrefl _ h.2.2.1)]
+
 theorem timer_resent_end_spec (cold : conn.SendCold)
     (una seqNo prevMax endSeq window : U64) (synFlags : U8) (inTimeout : Bool) :
     ∃ cold',

@@ -247,7 +247,10 @@ def ReopenBody (config : memory.Config) (key : Std.Array U8 32#usize)
     (∀ s1 ∈ TcpProtoSpec.ourSyns pProto, ∀ s2 ∈ TcpProtoSpec.ourSyns pProto,
       s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
     (∀ s1 ∈ TcpProtoSpec.peerSyns pProto, ∀ s2 ∈ TcpProtoSpec.peerSyns pProto,
-      s1.wsValues.isEmpty = s2.wsValues.isEmpty))
+      s1.wsValues.isEmpty = s2.wsValues.isEmpty)) ∧
+  (∀ e ∈ pProto, ∀ t n,
+    (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) →
+      TcpProtoSpec.fixedHeaderLen + 12 ≤ n)
 
 /-- Every clause of the invariant about slot `i` holding `row`. -/
 structure SlotInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
