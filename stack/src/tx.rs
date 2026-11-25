@@ -190,7 +190,7 @@ impl Stack {
         clippy::inline_always,
         reason = "hot-path link timer check in egress_loop"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub const fn needs_link_drain(&self) -> bool {
         (self.link.owed_len > 0) | (self.last_now >= self.link_due)
     }
@@ -201,7 +201,7 @@ impl Stack {
         clippy::inline_always,
         reason = "hot-path link timer check in egress_loop"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub const fn advance_link_needs_drain(&mut self) -> bool {
         let now = self.last_now;
         self.link.advance(now);
@@ -215,7 +215,7 @@ impl Stack {
         clippy::inline_always,
         reason = "hot-path ICMP and reassembly check in egress_loop"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub const fn needs_ip_drain(&self) -> bool {
         let now = self.last_now;
         (self.ip.host.icmp.len > 0)
@@ -344,7 +344,7 @@ impl Stack {
         clippy::inline_always,
         reason = "inlining into egress_loop keeps IP-medium TCP TX fused with zero spills"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn prepare_tcp_ip<M: TcpMemory>(&mut self, tcp: &mut Tcp<M>) -> TcpIpStep {
         let now = self.last_now;
         let Some(unit) = tcp.prepare(now) else {
@@ -376,7 +376,7 @@ impl Stack {
         clippy::inline_always,
         reason = "inlining into tx.consume keeps IP-medium TCP emission fused"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn emit_tcp_ip<M: TcpMemory>(&mut self, tcp: &mut Tcp<M>, plan: &IpPlan, out: &mut [u8]) {
         let now = self.last_now;
         if plan.hdr_len <= plan.total && plan.total <= out.len() {
@@ -393,7 +393,7 @@ impl Stack {
         clippy::inline_always,
         reason = "inlining into egress_loop keeps Ethernet TCP TX fused with zero spills"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn prepare_tcp_eth<M: TcpMemory>(&mut self, tcp: &mut Tcp<M>) -> TcpEthStep {
         let now = self.last_now;
         let Some(unit) = tcp.prepare(now) else {
@@ -459,7 +459,7 @@ impl Stack {
         clippy::inline_always,
         reason = "inlining into tx.consume keeps Ethernet TCP emission fused"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn emit_tcp_eth<M: TcpMemory>(&mut self, tcp: &mut Tcp<M>, plan: &EthPlan, out: &mut [u8]) {
         let now = self.last_now;
         let link_len = fictionet_layer_link::HEADER;
@@ -502,7 +502,7 @@ impl Stack {
         clippy::inline_always,
         reason = "inlining into drain_udp_tx keeps IP-medium UDP TX fused"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn prepare_udp_ip<M: UdpMemory>(&mut self, udp: &mut Udp<M>) -> UdpIpStep {
         let now = self.last_now;
         let Some(unit) = udp.prepare(now) else {
@@ -535,7 +535,7 @@ impl Stack {
         clippy::inline_always,
         reason = "inlining into tx.consume keeps IP-medium UDP emission fused"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn emit_udp_ip<M: UdpMemory>(&mut self, udp: &mut Udp<M>, plan: &IpPlan, out: &mut [u8]) {
         let now = self.last_now;
         if plan.hdr_len <= plan.total && plan.total <= out.len() {
@@ -549,7 +549,7 @@ impl Stack {
         clippy::inline_always,
         reason = "inlining into drain_udp_tx keeps Ethernet UDP TX fused"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn prepare_udp_eth<M: UdpMemory>(&mut self, udp: &mut Udp<M>) -> UdpEthStep {
         let now = self.last_now;
         let Some(unit) = udp.prepare(now) else {
@@ -618,7 +618,7 @@ impl Stack {
         clippy::inline_always,
         reason = "inlining into tx.consume keeps Ethernet UDP emission fused"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn emit_udp_eth<M: UdpMemory>(&mut self, udp: &mut Udp<M>, plan: &EthPlan, out: &mut [u8]) {
         let now = self.last_now;
         let link_len = fictionet_layer_link::HEADER;

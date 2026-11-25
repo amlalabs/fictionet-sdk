@@ -10,6 +10,14 @@ publish = false
 [lints]
 workspace = true
 
+[features]
+# CUBIC congestion control (RFC 9438), beside Reno. Off, the code and the 80
+# bytes of state it keeps in every connection are gone.
+cubic = []
+default = ["cubic"]
+# Inline hints stop forcing inlining, for the smallest code.
+small = ["fictionet-codec/small", "fictionet-core/small", "fictionet-interface-datagrams/small", "fictionet-interface-streams/small", "fictionet-proto-tcp/small"]
+
 [dependencies]
 fictionet-codec = { path = "../../codec" }
 fictionet-core = { path = "../../core" }

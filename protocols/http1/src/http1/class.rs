@@ -167,7 +167,7 @@ pub(super) fn scan_listed<C: Class>(bytes: &[u8], from: usize) -> usize {
 /// lanes read the first block, where most runs end, as each lane finds its
 /// end in a few instructions; `leading` reads on from there. Listed lanes
 /// read only what `leading` leaves after its last whole block.
-#[inline(always)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 fn scan_by<C: Class>(bytes: &[u8], from: usize, lanes: Lanes) -> usize {
     let rest = tail(bytes, from);
     if rest.len() >= BLOCK {
@@ -200,7 +200,7 @@ fn scan_by<C: Class>(bytes: &[u8], from: usize, lanes: Lanes) -> usize {
 /// The count of leading bytes of `rest`, at least `LANE` of them, that are
 /// in `C`: lanes read in place, then the last lane of the rest, which
 /// overlaps octets already found in `C`.
-#[inline(always)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 fn in_lanes<C: Class>(rest: &[u8], lanes: Lanes) -> usize {
     let last = rest.len().wrapping_sub(LANE);
     let mut n = 0usize;

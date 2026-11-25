@@ -21,32 +21,43 @@
 
 mod types;
 
+#[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
 use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Layer, PairRefusal, Routed, Rows, Takes};
-use fictionet_interface_datagrams::{Datagram, IpSend, SendRefusal};
+#[cfg(feature = "socket-dns")]
+use fictionet_interface_datagrams::Datagram;
+#[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
+use fictionet_interface_datagrams::IpSend;
+use fictionet_interface_datagrams::SendRefusal;
 use fictionet_interface_datagrams_with_ports::FromUdp;
 use fictionet_layer_link::Medium as LinkMedium;
 use fictionet_layer_tcp::{
     Built, Conn, Memory as TcpMemory, NO_RESET, Owed as TcpOwed, Prepared, RESETS, Tcp,
 };
 use fictionet_layer_udp::{Memory as UdpMemory, Meta, Socket as UdpRow, Udp};
+#[cfg(feature = "socket-dns")]
 use fictionet_proto_udp::datagram as udp_datagram;
+#[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
+use fictionet_stack::RawUdpStep;
 use fictionet_stack::facade::{
     ScanBounds, SlotBounds, UdpLayout, aux_gen_set, clamp_micros, effective_micros, has_aux_flag,
     micros_to_ms, ms_to_micros, needs_config_sync, poll_at_micros, poll_delay_micros,
     select_transport_wake,
 };
 use fictionet_stack::{
-    IpStep, RawUdpStep, Stack, TcpEthStep, TcpIpStep, UdpEthStep, UdpIpStep, Upper, key_of_seed,
+    IpStep, Stack, TcpEthStep, TcpIpStep, UdpEthStep, UdpIpStep, Upper, key_of_seed,
 };
 
 use crate::phy::{Device, Medium, RxToken, TxToken};
+#[cfg(feature = "socket-dns")]
 use crate::socket::dns::{DnsArrival, DnsRuntime};
 use crate::socket::tcp::RunTable;
 use crate::socket::{AnySocket, Socket};
 use crate::storage::ManagedSlice;
 use crate::time::{Duration, Instant};
-use crate::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address, Ipv6Address};
+#[cfg(feature = "socket-dns")]
+use crate::wire::IpEndpoint;
+use crate::wire::{HardwareAddress, IpAddress, IpCidr, Ipv4Address, Ipv6Address};
 
 pub use types::{
     Config, Context, IFACE_MAX_ADDR_COUNT, IpAddrs, PollIngressSingleResult, PollResult,
@@ -111,6 +122,7 @@ impl Interface {
                 routes: Routes::default(),
                 tcp_key: key_of_seed(config.random_seed),
                 draw: config.random_seed | 1,
+                #[cfg(feature = "socket-dns")]
                 dns_stream: fictionet_core::Stream::new(types::dns_key(config.random_seed)),
             },
             hardware: config.hardware_addr,
@@ -227,7 +239,7 @@ impl Interface {
         clippy::inline_always,
         reason = "single-point clock clamp stays inline in poll entry points"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     const fn advance_time(&mut self, timestamp: Instant) -> Instant {
         if timestamp.total_micros() == self.inner.now.total_micros() {
             return timestamp;
@@ -498,7 +510,7 @@ impl Interface {
         clippy::inline_always,
         reason = "eliminates wrapper frame between drain_udp_tx and the medium loop"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn drain_udp_tx_body<D: Device + ?Sized, const IS_IP: bool, const REV: bool>(
         &mut self,
         timestamp: Instant,
@@ -621,7 +633,7 @@ impl Interface {
         clippy::too_many_lines,
         reason = "right-associated TX loop stays in one body so LLVM fuses layers without Pending spills"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn egress_loop<D: Device + ?Sized, const IS_IP: bool, const AUX: bool>(
         &mut self,
         timestamp: Instant,
@@ -710,6 +722,7 @@ impl Interface {
                     }
                 }
             }
+            #[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
             if AUX && sockets.has_aux() {
                 changed |= self.egress_aux(timestamp, self.stack.last_now(), device, sockets);
             }
@@ -722,6 +735,14 @@ impl Interface {
     }
 
     /// Out-of-line auxiliary egress for `DHCPv4` and DNS sockets.
+    #[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
+    #[cfg_attr(
+        not(feature = "socket-dns"),
+        expect(
+            unused_variables,
+            reason = "only the DNS drive reads the clock in milliseconds"
+        )
+    )]
     #[cold]
     #[inline(never)]
     fn egress_aux<D: Device + ?Sized>(
@@ -732,6 +753,7 @@ impl Interface {
         sockets: &mut SocketSet<'_>,
     ) -> bool {
         let mut changed = false;
+        #[cfg(feature = "socket-dns")]
         if sockets.dns_count > 0 {
             changed |= self.drive_and_drain_dns(timestamp, now, device, sockets);
         }
@@ -845,6 +867,7 @@ impl Interface {
 
     /// Drives all DNS sockets and transmits queued outbound UDP DNS queries
     /// through [`Stack`] without heap allocation.
+    #[cfg(feature = "socket-dns")]
     #[cold]
     #[inline(never)]
     fn drive_and_drain_dns<D: Device + ?Sized>(
@@ -1226,7 +1249,7 @@ impl UdpState {
         }
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     #[allow(
         clippy::inline_always,
         reason = "inlining eliminates Udp view copies on hot TX/RX paths"
@@ -1252,7 +1275,7 @@ impl UdpState {
         }
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     #[allow(
         clippy::inline_always,
         reason = "inlining eliminates Udp view copies on hot TX/RX paths"
@@ -1264,7 +1287,7 @@ impl UdpState {
         self.deferred_at = udp.deferred_at;
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     #[allow(
         clippy::inline_always,
         reason = "inlining eliminates Udp view copies on hot RX/pull paths"
@@ -1289,7 +1312,7 @@ impl UdpState {
         }
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     #[allow(
         clippy::inline_always,
         reason = "inlining eliminates Udp view copies on hot RX/pull paths"
@@ -1338,6 +1361,7 @@ struct DhcpAt {
     timestamp: Instant,
 }
 
+#[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
 const fn core_address_of(a: IpAddress) -> Address {
     match a {
         IpAddress::Ipv4(v4) => Address::V4(v4.octets()),
@@ -1345,6 +1369,7 @@ const fn core_address_of(a: IpAddress) -> Address {
     }
 }
 
+#[cfg(feature = "socket-dns")]
 const fn ip_address_of(a: Address) -> IpAddress {
     match a {
         Address::V4(o) => IpAddress::Ipv4(Ipv4Address::from_octets(o)),
@@ -1359,6 +1384,7 @@ enum AddedKind {
     Udp,
     #[cfg(feature = "socket-dhcpv4")]
     Dhcpv4,
+    #[cfg(feature = "socket-dns")]
     Dns,
 }
 
@@ -1373,10 +1399,11 @@ pub struct SocketSet<'a> {
     arrived_changed: bool,
     #[cfg(feature = "socket-dhcpv4")]
     dhcp_count: usize,
+    #[cfg(feature = "socket-dns")]
     dns_count: usize,
-    #[cfg(feature = "alloc")]
+    #[cfg(all(feature = "socket-dns", feature = "alloc"))]
     dns_runtime: Option<alloc::boxed::Box<DnsRuntime>>,
-    #[cfg(not(feature = "alloc"))]
+    #[cfg(all(feature = "socket-dns", not(feature = "alloc")))]
     dns_runtime: Option<DnsRuntime>,
 }
 
@@ -1436,7 +1463,9 @@ impl<'a> SocketSet<'a> {
             arrived_changed: false,
             #[cfg(feature = "socket-dhcpv4")]
             dhcp_count: 0,
+            #[cfg(feature = "socket-dns")]
             dns_count: 0,
+            #[cfg(feature = "socket-dns")]
             dns_runtime: None,
         }
     }
@@ -1444,14 +1473,21 @@ impl<'a> SocketSet<'a> {
     /// Whether any auxiliary (`DHCPv4` or DNS) socket is present in the set.
     #[inline]
     const fn has_aux(&self) -> bool {
-        has_aux_flag(self.config_gen)
+        cfg!(any(feature = "socket-dhcpv4", feature = "socket-dns"))
+            && has_aux_flag(self.config_gen)
     }
 
     /// Recomputes [`AUX_GEN_BIT`] on `config_gen` from the auxiliary socket counts.
+    #[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
     const fn update_has_aux(&mut self) {
         #[cfg(feature = "socket-dhcpv4")]
+        #[cfg(feature = "socket-dns")]
         let any = (self.dhcp_count | self.dns_count) != 0;
+        #[cfg(feature = "socket-dhcpv4")]
+        #[cfg(not(feature = "socket-dns"))]
+        let any = self.dhcp_count != 0;
         #[cfg(not(feature = "socket-dhcpv4"))]
+        #[cfg(feature = "socket-dns")]
         let any = self.dns_count != 0;
         self.config_gen = aux_gen_set(self.config_gen, any);
     }
@@ -1480,6 +1516,7 @@ impl<'a> SocketSet<'a> {
                 self.dhcp_count += 1;
                 self.config_gen = aux_gen_set(self.config_gen, true);
             }
+            #[cfg(feature = "socket-dns")]
             AddedKind::Dns => {
                 self.dns_count += 1;
                 self.config_gen = aux_gen_set(self.config_gen, true);
@@ -1514,7 +1551,9 @@ impl<'a> SocketSet<'a> {
                 }
                 #[cfg(feature = "socket-dhcpv4")]
                 Some(Socket::Dhcpv4(_)) => {}
-                Some(Socket::Dns(_)) | None => {}
+                #[cfg(feature = "socket-dns")]
+                Some(Socket::Dns(_)) => {}
+                None => {}
             }
         }
         let turns = self.bounds.apply_recomputed(
@@ -1550,6 +1589,7 @@ impl<'a> SocketSet<'a> {
             Socket::Udp(_) => AddedKind::Udp,
             #[cfg(feature = "socket-dhcpv4")]
             Socket::Dhcpv4(_) => AddedKind::Dhcpv4,
+            #[cfg(feature = "socket-dns")]
             Socket::Dns(_) => AddedKind::Dns,
         };
         let index = if matches!(kind, AddedKind::Udp) {
@@ -1666,6 +1706,7 @@ impl<'a> SocketSet<'a> {
                 self.dhcp_count -= 1;
                 self.update_has_aux();
             }
+            #[cfg(feature = "socket-dns")]
             Socket::Dns(sock) => {
                 sock.leave_set();
                 self.dns_count -= 1;
@@ -1677,6 +1718,7 @@ impl<'a> SocketSet<'a> {
     }
 
     /// Mutable access to the lazily initialized DNS runtime.
+    #[cfg(feature = "socket-dns")]
     #[allow(
         clippy::missing_const_for_fn,
         reason = "dereferences Box<DnsRuntime> when the alloc feature is enabled"
@@ -1718,6 +1760,7 @@ impl<'a> SocketSet<'a> {
 
     /// Drives all DNS sockets in the set, queueing any outbound UDP queries
     /// into `self.dns_runtime.tx_queue`.
+    #[cfg(feature = "socket-dns")]
     #[cold]
     #[inline(never)]
     fn drive_dns(&mut self, cx: &mut Context, now_ms: u64) -> bool {
@@ -1734,6 +1777,7 @@ impl<'a> SocketSet<'a> {
 
     /// Delivers a validated UDP datagram whose destination port was unclaimed
     /// by user UDP sockets to any active DNS socket listening on that port.
+    #[cfg(feature = "socket-dns")]
     #[cold]
     #[inline(never)]
     fn try_arrive_dns(&mut self, now_ms: u64, d: Datagram<&[u8]>) -> bool {
@@ -1767,14 +1811,17 @@ impl<'a> SocketSet<'a> {
     #[cold]
     #[inline(never)]
     fn aux_poll_at(&self, timestamp: Instant, mut wake: Option<Instant>) -> Option<Instant> {
-        #[cfg(feature = "alloc")]
+        #[cfg(all(feature = "socket-dns", feature = "alloc"))]
         let dns_wake = self.dns_runtime.as_deref().and_then(DnsRuntime::poll_at_ms);
-        #[cfg(not(feature = "alloc"))]
+        #[cfg(all(feature = "socket-dns", not(feature = "alloc")))]
         let dns_wake = self.dns_runtime.as_ref().and_then(DnsRuntime::poll_at_ms);
+        #[cfg(not(feature = "socket-dns"))]
+        let dns_wake: Option<u64> = None;
         let runtime = dns_wake.map(ms_to_instant);
         let sockets = self.tcp.rows.storage.iter().map(|slot| match &slot.socket {
             #[cfg(feature = "socket-dhcpv4")]
             Some(Socket::Dhcpv4(s)) => s.poll_at(),
+            #[cfg(feature = "socket-dns")]
             Some(Socket::Dns(s)) => s.poll_at_ms().map(ms_to_instant),
             _ => None,
         });
@@ -2004,7 +2051,9 @@ impl<'a> SocketSet<'a> {
                 }
                 #[cfg(feature = "socket-dhcpv4")]
                 Some(Socket::Dhcpv4(_)) => {}
-                Some(Socket::Dns(_)) | None => {}
+                #[cfg(feature = "socket-dns")]
+                Some(Socket::Dns(_)) => {}
+                None => {}
             }
         }
         any
@@ -2071,7 +2120,7 @@ impl<'a> SocketSet<'a> {
     }
 
     #[allow(clippy::inline_always, reason = "keeps mixed-set ingress fused")]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn arrive_udp<'x, const CHECK_DNS: bool, const REV: bool>(
         &mut self,
         now: u64,
@@ -2097,6 +2146,7 @@ impl<'a> SocketSet<'a> {
             }
             Arrival::Held | Arrival::Done => None,
             Arrival::Refused(why) => {
+                #[cfg(feature = "socket-dns")]
                 if CHECK_DNS && self.dns_count > 0 && self.try_arrive_dns(now, why.datagram) {
                     return None;
                 }
@@ -2125,7 +2175,7 @@ impl<'a> SocketSet<'a> {
     }
 
     #[allow(clippy::inline_always, reason = "keeps mixed-set ingress fused")]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn arrive_upper<'x, const CHECK_DNS: bool>(
         &mut self,
         now: u64,
@@ -2154,7 +2204,7 @@ struct DirectSockets<'s, 'a>(&'s mut SocketSet<'a>);
 
 impl Upper for DirectSockets<'_, '_> {
     #[allow(clippy::inline_always, reason = "keeps mixed-set ingress fused")]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn arrive<'a>(
         &mut self,
         now: u64,
@@ -2171,7 +2221,7 @@ impl Upper for DirectSockets<'_, '_> {
 
 impl Upper for SocketSet<'_> {
     #[allow(clippy::inline_always, reason = "keeps mixed-set ingress fused")]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn arrive<'a>(
         &mut self,
         now: u64,

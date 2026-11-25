@@ -868,7 +868,7 @@ impl<M: Memory> Link<M> {
         clippy::inline_always,
         reason = "asked for every frame sent, twice: part of the fused pass, not a call"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn destination(&self, hop: &Address) -> Option<[u8; 6]> {
         match *hop {
             Address::V4(a) => {
@@ -1290,7 +1290,7 @@ impl<'a, M: Memory> Takes<'a> for Link<M> {
         clippy::inline_always,
         reason = "asked before every prepare: fast check when nothing is owed up"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn pull(&mut self, now: u64) -> Pulled<ToIp<&'a [u8]>> {
         if (self.owed_up_len == 0) & (now < self.due) {
             return Pulled::Nothing;
@@ -1456,7 +1456,7 @@ impl<M: Memory> Layer for Link<M> {
         clippy::inline_always,
         reason = "the header of every frame sent: part of the fused pass, not a call"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn wrap(&mut self, now: u64, request: &Frame<u32>, out: &mut [u8]) {
         if matches!(self.medium, Medium::Ip) {
             return;

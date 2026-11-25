@@ -263,7 +263,7 @@ impl Config {
 }
 
 /// The mask of a prefix of `prefix` bits of 32.
-#[inline(always)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 #[must_use]
 pub const fn mask4(prefix: u8) -> u32 {
     if prefix == 0 {
@@ -728,7 +728,7 @@ impl<M: Memory> Host<M> {
 
     /// The IPv4 next hop for `destination`, as a raw IPv4 address, from
     /// the last one looked up when it went to the same place.
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     #[must_use]
     pub fn route4_v4(&self, destination: u32) -> Option<u32> {
         if let Some(hop) = self.last4.1
@@ -917,7 +917,7 @@ impl<M: Memory> Host<M> {
 
     /// The IPv4 next hop for `destination`, from the last one looked up
     /// when it went to the same place.
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     #[must_use]
     pub fn route4(&self, destination: u32) -> Option<Address> {
         match self.route4_v4(destination) {
@@ -982,7 +982,7 @@ impl<M: Memory> Host<M> {
     }
 
     /// Whether `address` is one of the interface's IPv4 addresses.
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     #[must_use]
     pub fn holds4(&self, address: u32) -> bool {
         let addresses = self.v4.as_ref();
@@ -1130,7 +1130,7 @@ impl<M: Memory> Host<M> {
         clippy::inline_always,
         reason = "asked twice for every unit sent: out of line it costs a call and the answer's copies"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn header_for(&self, send: &Send) -> Sending<Frame<u32>, SendRefusal> {
         let (len, most, hop) = match send.destination {
             Address::V4(d) => {
@@ -1507,7 +1507,7 @@ impl<'a, M: Memory> Takes<'a> for Ip<M> {
         clippy::inline_always,
         reason = "fusing IPv4 arrival with Chain::arrive avoids spilling Arrival onto the stack"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn arrive(&mut self, now: u64, below: ToIp<&'a [u8]>) -> Arrival<Above<'a>, Taken> {
         match below {
             ToIp::Packet(IpInput::Ipv4 { bytes, link }) => v4::arrive(self, now, link, bytes),
@@ -1574,7 +1574,7 @@ impl<'a, M: Memory> Takes<'a> for Ip<M> {
         clippy::inline_always,
         reason = "asked before every prepare: it answers nothing and must cost nothing"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn pull(&mut self, _now: u64) -> Pulled<Above<'a>> {
         Pulled::Nothing
     }
@@ -1585,7 +1585,7 @@ impl<M: Memory> Layer for Ip<M> {
     type Requested = Frame<u32>;
     type Unsendable = SendRefusal;
 
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn header(&self, request: &Send) -> Sending<Frame<u32>, SendRefusal> {
         self.host.header_for(request)
     }
@@ -1652,7 +1652,7 @@ impl<M: Memory> Layer for Ip<M> {
         self.host.icmp.pop();
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn wrap(&mut self, now: u64, request: &Send, out: &mut [u8]) {
         let host = &mut self.host;
         if now > host.now {

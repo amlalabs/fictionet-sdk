@@ -28,7 +28,7 @@ pub struct Header {
 
 impl Header {
     /// The header of the four fields.
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     #[must_use]
     pub const fn new(transaction: u16, protocol: u16, length: u16, unit: u8) -> Self {
         Self {
@@ -207,7 +207,7 @@ pub struct MaskWrite {
 
 impl MaskWrite {
     /// The mask write of the three words.
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     #[must_use]
     pub const fn new(address: u16, and_mask: u16, or_mask: u16) -> Self {
         Self {
@@ -639,7 +639,7 @@ pub struct ReadRange {
 
 impl ReadRange {
     /// The range of the start address and quantity.
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     #[must_use]
     pub const fn new(start: u16, quantity: u16) -> Self {
         Self {

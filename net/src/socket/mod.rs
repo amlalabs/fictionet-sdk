@@ -4,7 +4,9 @@
 pub mod dhcpv4;
 #[cfg(feature = "socket-dhcpv4")]
 pub mod dhcpv4_server;
+#[cfg(feature = "socket-dns")]
 pub mod dns;
+#[cfg(feature = "socket-dns")]
 pub mod dns_server;
 pub mod tcp;
 pub mod udp;
@@ -30,6 +32,7 @@ pub enum Socket<'a> {
     #[cfg(feature = "socket-dhcpv4")]
     Dhcpv4(dhcpv4::Socket<'a>),
     /// A DNS client socket.
+    #[cfg(feature = "socket-dns")]
     Dns(dns::Socket<'a>),
 }
 
@@ -48,19 +51,17 @@ impl<'a> AnySocket<'a> for tcp::Socket<'a> {
         Socket::Tcp(self)
     }
     fn downcast<'c>(socket: &'c Socket<'a>) -> Option<&'c Self> {
-        match socket {
-            Socket::Tcp(s) => Some(s),
-            #[cfg(feature = "socket-dhcpv4")]
-            Socket::Dhcpv4(_) => None,
-            Socket::Udp(_) | Socket::Dns(_) => None,
+        if let Socket::Tcp(s) = socket {
+            Some(s)
+        } else {
+            None
         }
     }
     fn downcast_mut<'c>(socket: &'c mut Socket<'a>) -> Option<&'c mut Self> {
-        match socket {
-            Socket::Tcp(s) => Some(s),
-            #[cfg(feature = "socket-dhcpv4")]
-            Socket::Dhcpv4(_) => None,
-            Socket::Udp(_) | Socket::Dns(_) => None,
+        if let Socket::Tcp(s) = socket {
+            Some(s)
+        } else {
+            None
         }
     }
 }
@@ -70,19 +71,17 @@ impl<'a> AnySocket<'a> for udp::Socket<'a> {
         Socket::Udp(self)
     }
     fn downcast<'c>(socket: &'c Socket<'a>) -> Option<&'c Self> {
-        match socket {
-            Socket::Udp(s) => Some(s),
-            #[cfg(feature = "socket-dhcpv4")]
-            Socket::Dhcpv4(_) => None,
-            Socket::Tcp(_) | Socket::Dns(_) => None,
+        if let Socket::Udp(s) = socket {
+            Some(s)
+        } else {
+            None
         }
     }
     fn downcast_mut<'c>(socket: &'c mut Socket<'a>) -> Option<&'c mut Self> {
-        match socket {
-            Socket::Udp(s) => Some(s),
-            #[cfg(feature = "socket-dhcpv4")]
-            Socket::Dhcpv4(_) => None,
-            Socket::Tcp(_) | Socket::Dns(_) => None,
+        if let Socket::Udp(s) = socket {
+            Some(s)
+        } else {
+            None
         }
     }
 }
@@ -93,37 +92,38 @@ impl<'a> AnySocket<'a> for dhcpv4::Socket<'a> {
         Socket::Dhcpv4(self)
     }
     fn downcast<'c>(socket: &'c Socket<'a>) -> Option<&'c Self> {
-        match socket {
-            Socket::Dhcpv4(s) => Some(s),
-            Socket::Tcp(_) | Socket::Udp(_) | Socket::Dns(_) => None,
+        if let Socket::Dhcpv4(s) = socket {
+            Some(s)
+        } else {
+            None
         }
     }
     fn downcast_mut<'c>(socket: &'c mut Socket<'a>) -> Option<&'c mut Self> {
-        match socket {
-            Socket::Dhcpv4(s) => Some(s),
-            Socket::Tcp(_) | Socket::Udp(_) | Socket::Dns(_) => None,
+        if let Socket::Dhcpv4(s) = socket {
+            Some(s)
+        } else {
+            None
         }
     }
 }
 
+#[cfg(feature = "socket-dns")]
 impl<'a> AnySocket<'a> for dns::Socket<'a> {
     fn upcast(self) -> Socket<'a> {
         Socket::Dns(self)
     }
     fn downcast<'c>(socket: &'c Socket<'a>) -> Option<&'c Self> {
-        match socket {
-            Socket::Dns(s) => Some(s),
-            #[cfg(feature = "socket-dhcpv4")]
-            Socket::Dhcpv4(_) => None,
-            Socket::Tcp(_) | Socket::Udp(_) => None,
+        if let Socket::Dns(s) = socket {
+            Some(s)
+        } else {
+            None
         }
     }
     fn downcast_mut<'c>(socket: &'c mut Socket<'a>) -> Option<&'c mut Self> {
-        match socket {
-            Socket::Dns(s) => Some(s),
-            #[cfg(feature = "socket-dhcpv4")]
-            Socket::Dhcpv4(_) => None,
-            Socket::Tcp(_) | Socket::Udp(_) => None,
+        if let Socket::Dns(s) = socket {
+            Some(s)
+        } else {
+            None
         }
     }
 }

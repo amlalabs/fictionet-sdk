@@ -113,7 +113,7 @@ pub const fn seg_of(decoded: &Decoded, len: usize) -> Seg {
     clippy::inline_always,
     reason = "a few instructions on every segment; keeps Seg in registers inside Tcp::take"
 )]
-#[inline(always)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 #[must_use]
 pub const fn acceptable(next: u64, window: u64, sequence: u32, length: u64) -> bool {
     let position = lift_seq(next, sequence);
@@ -754,7 +754,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         clippy::too_many_lines,
         reason = "inlining header prediction into Tcp::take keeps Seg in registers and avoids stack STLF"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn arrive_open(&mut self, seg: Seg, bytes: &[u8]) -> Reply {
         let predicted = matches!(self.state, State::Established)
             & ((seg.flags & (SYN | RST | FIN | URG | ECE | CWR | ACK)) == ACK)
@@ -1066,7 +1066,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         clippy::inline_always,
         reason = "inlining into arrive_open keeps Seg in registers and eliminates stack STLF"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn arrive_ack(&mut self, seg: &Seg) -> Step {
         let empty = [SackBlock { left: 0, right: 0 }; 4];
         self.arrive_ack_with(seg, &empty, 0)
@@ -1079,7 +1079,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         clippy::inline_always,
         reason = "inlining into arrive_open_general_with keeps Seg in registers"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn arrive_ack_with(&mut self, seg: &Seg, sack: &[SackBlock; 4], sack_len: u8) -> Step {
         let ack = lift_seq(self.send.una, seg.ack);
         // RFC 9293 section 3.10.7.4 fifth check / RFC 5961 section 5.2:
@@ -1158,7 +1158,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         clippy::inline_always,
         reason = "tiny established-state check inside arrive_ack"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     const fn after_ack(&mut self) -> Step {
         let fin_acked = match self.send.fin {
             Fin::Sent(at) => self.send.una > at,
@@ -1219,6 +1219,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                     self.congestion.ssthresh =
                         min64(min64(prev_ssthresh, threshold), self.congestion.cwnd);
                 }
+                #[cfg(feature = "cubic")]
                 Algorithm::Cubic => {
                     let (c, _) = congestion::cubic_on_ece(self.congestion, self.cc.cubic, flight);
                     self.congestion.ssthresh = min64(prev_ssthresh, c.ssthresh);
@@ -1236,6 +1237,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 self.congestion.ssthresh = min64(min64(prev_ssthresh, threshold), new_cwnd);
                 self.congestion.round_end = self.send.max;
             }
+            #[cfg(feature = "cubic")]
             Algorithm::Cubic => {
                 let (mut c, cb) = congestion::cubic_on_ece(self.congestion, self.cc.cubic, flight);
                 c.cwnd = min64(prev_cwnd, c.cwnd);
@@ -1286,7 +1288,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                     self.congestion.cwnd = capped;
                     self.congestion.ssthresh = capped;
                     self.congestion.round_end = self.send.max;
-                    self.cc.cubic.epoch_active = false;
+                    #[cfg(feature = "cubic")]
+                    {
+                        self.cc.cubic.epoch_active = false;
+                    }
                     self.resend = Resend::No;
                 } else {
                     self.recovery_acked();
@@ -1301,6 +1306,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 Algorithm::Reno => {
                     self.congestion = congestion::new_ack(self.congestion, acked, una, ack, next);
                 }
+                #[cfg(feature = "cubic")]
                 Algorithm::Cubic => self.advance_una_cubic(ack, acked, next),
             }
             if was_fast {
@@ -1327,6 +1333,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// RFC 9438 CUBIC new-ACK congestion window growth, outlined off the
     /// default Reno fast path.
+    #[cfg(feature = "cubic")]
     #[cold]
     #[inline(never)]
     const fn advance_una_cubic(&mut self, ack: u64, acked: u64, next: u64) {
@@ -1357,7 +1364,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         clippy::inline_always,
         reason = "inlining into arrive_ack and speculative RX keeps Seg in registers and avoids stack STLF"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub(crate) fn advance_una(&mut self, ack: u64, stamps: Option<(u32, u32)>) {
         self.advance_una_inner(ack, stamps, false);
     }
@@ -1367,7 +1374,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         clippy::inline_always,
         reason = "inlining into arrive_ack keeps Seg in registers and avoids stack STLF"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn advance_una_inner(&mut self, ack: u64, stamps: Option<(u32, u32)>, ece_block: bool) {
         let una = self.send.una;
         let fin_at = match self.send.fin {
@@ -1577,6 +1584,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 self.congestion = c;
                 r
             }
+            #[cfg(feature = "cubic")]
             Algorithm::Cubic => {
                 let (c, cb, r) = congestion::cubic_duplicate_ack(
                     self.congestion,
@@ -1610,6 +1618,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 let ssthresh = min64(self.congestion.ssthresh, ssthresh_cap);
                 let cwnd_cap = match algo {
                     Algorithm::Reno => max64(prev_cwnd / 2, mss),
+                    #[cfg(feature = "cubic")]
                     Algorithm::Cubic => {
                         if prev_cwnd > mss {
                             prev_cwnd - 1
@@ -1697,7 +1706,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         clippy::inline_always,
         reason = "inlining into arrive_open keeps Seg in registers and eliminates stack STLF"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn arrive_text(&mut self, seg: &Seg, bytes: &[u8]) {
         let takes_text = matches!(
             self.state,
@@ -1745,7 +1754,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         clippy::inline_always,
         reason = "inlining into arrive_text keeps Seg in registers and avoids stack STLF"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn take_text(&mut self, seg: &Seg, bytes: &[u8], position: u64) -> bool {
         if position > self.recv.next {
             self.hold_early(seg.at, seg.text, bytes, position);

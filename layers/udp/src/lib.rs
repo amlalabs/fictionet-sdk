@@ -346,7 +346,7 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
         clippy::inline_always,
         reason = "inlining into Udp::take eliminates the Meta stack copy STLF stall and folds empty slices"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn push_parts(&mut self, m: Meta, first: &[u8], second: &[u8]) -> bool {
         let capacity = self.payload.as_ref().len();
         let Some(len) = total(capacity, first.len(), second.len()) else {
@@ -1843,7 +1843,7 @@ impl<'a, M: Memory> Takes<'a> for Udp<M> {
         clippy::inline_always,
         reason = "a transport's arrival is one body with IP's: out of line it costs a call and spills every poll"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn arrive(
         &mut self,
         _now: u64,
@@ -1888,7 +1888,7 @@ impl<'a, M: Memory> Takes<'a> for Udp<M> {
         clippy::inline_always,
         reason = "asked before every prepare: fast check on an option"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn pull(&mut self, now: u64) -> Pulled<ToUser<'a>> {
         if let Some(why) = self.send_error {
             self.send_error = None;
@@ -1941,7 +1941,7 @@ impl<M: Memory> Layer for Udp<M> {
         clippy::inline_always,
         reason = "straight-line check keeps prepare inlined in the fused pass"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn prepare(&mut self, now: u64) -> Option<Header<ToIp>> {
         let None = self.send_error else {
             self.chosen = usize::MAX;
@@ -1982,7 +1982,7 @@ impl<M: Memory> Layer for Udp<M> {
         clippy::inline_always,
         reason = "inlining emit into emit_udp_ip / emit_udp_eth avoids an out-of-line call on every datagram"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn emit(&mut self, _now: u64, out: &mut [u8]) {
         let at = self.chosen;
         self.chosen = usize::MAX;
