@@ -3082,12 +3082,15 @@ theorem sent_retransmit_timer {B E : Type}
   obtain ⟨endSeq, cursor, timer⟩ := (sent_walk iR iM eR eM now c c1 built h).1
   exact ⟨endSeq, cursor, (timer hrto).2⟩
 
-private theorem sent_occupying_armed {B E : Type}
+/-- The actual sender transition arms a sequence-occupying write and
+preserves an existing retransmission deadline through an empty ACK. -/
+theorem sent_retransmit_armed {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (now : U64) (old row : conn.Conn B E) (built : output.Built)
     (rto_lower : 1000 ≤ old.rtt.rto.val)
-    (occupied : 0 < built.plan.text.val ∨ (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8)
+    (owedTimer : (0 < built.plan.text.val ∨ (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) ∨
+      old.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ now.val + max 1000 old.rtt.rto.val)
     (run : output.Conn.sent iR iM eR eM old built now = ok row) :
     ∃ endSeq, SentCursor old built.plan row endSeq ∧ row.rtt = old.rtt ∧
       (row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ now.val + max 1000 row.rtt.rto.val) := by
@@ -3097,24 +3100,30 @@ private theorem sent_occupying_armed {B E : Type}
   by_cases finite : row.timers.retransmit ≠ seq.FAR
   · exact Or.inl finite
   · have far : row.timers.retransmit = seq.FAR := Classical.not_not.mp finite
-    have deadline : row.timers.retransmit.val =
-        min (now.val + min old.rtt.rto.val seq.FAR.val) U64.max := by
-      rcases timer with retained | allocated
-      · exact allocates (cursor.end_ne.mpr occupied) (retained.symm.trans far)
-      · exact allocated
-    have farMax : seq.FAR.val = U64.max := by
-      rw [far_val]
-      simp [U64.max, UScalar.max, U64.numBits]
-    have clipped : U64.max ≤ now.val + min old.rtt.rto.val seq.FAR.val := by
-      have cap := Nat.min_le_left (now.val + min old.rtt.rto.val seq.FAR.val) U64.max
-      rw [← deadline, far, farMax] at cap
-      simpa only [farMax] using cap
-    have upper : min old.rtt.rto.val seq.FAR.val ≤ max 1000 row.rtt.rto.val := by
-      rw [sameRtt]
-      exact (Nat.min_le_left _ _).trans (Nat.le_max_right _ _)
+    have allocatedArmed (deadline : row.timers.retransmit.val =
+        min (now.val + min old.rtt.rto.val seq.FAR.val) U64.max) :
+        seq.FAR.val ≤ now.val + max 1000 row.rtt.rto.val := by
+      have farMax : seq.FAR.val = U64.max := by
+        rw [far_val]
+        simp [U64.max, UScalar.max, U64.numBits]
+      have clipped : U64.max ≤ now.val + min old.rtt.rto.val seq.FAR.val := by
+        have cap := Nat.min_le_left (now.val + min old.rtt.rto.val seq.FAR.val) U64.max
+        rw [← deadline, far, farMax] at cap
+        simpa only [farMax] using cap
+      have upper : min old.rtt.rto.val seq.FAR.val ≤ max 1000 row.rtt.rto.val := by
+        rw [sameRtt]
+        exact (Nat.min_le_left _ _).trans (Nat.le_max_right _ _)
+      rw [farMax]
+      omega
+
     refine Or.inr ?_
-    rw [farMax]
-    omega
+    rcases timer with retained | allocated
+    · have oldFar := retained.symm.trans far
+      rcases owedTimer with occupied | finiteOld | saturated
+      · exact allocatedArmed (allocates (cursor.end_ne.mpr occupied) oldFar)
+      · exact (finiteOld oldFar).elim
+      · simpa only [sameRtt] using saturated
+    · exact allocatedArmed allocated
 
 /-- A prepared successful sequence-occupying write leaves a finite retransmission
 clock, except when the actual effective clock plus its RTO saturates. -/
@@ -3139,8 +3148,8 @@ theorem write_chosen_row_retransmit_armed {M Bf Rn Rw Ow : Type}
   obtain ⟨back, row, read, _, sent, clock, rows, _⟩ :=
     TcpLayerTopTimersBurst.write_chosen_row_spec mem storage
       s s' now out out' i old prepared observed writes run
-  obtain ⟨endSeq, cursor, sameRtt, deadline⟩ := sent_occupying_armed _ _ _ _
-    (effNow s now) old row s.built rto_lower occupied sent
+  obtain ⟨endSeq, cursor, sameRtt, deadline⟩ := sent_retransmit_armed _ _ _ _
+    (effNow s now) old row s.built rto_lower (Or.inl occupied) sent
   obtain ⟨sameCount, readBack⟩ := storage.2.1 s.rows i old back read row
   refine ⟨row, endSeq, ⟨count, ?_, bound, ?_⟩, cursor, sameRtt, ?_⟩
   · rw [rows]
@@ -3169,8 +3178,8 @@ theorem unsent_chosen_row_retransmit_armed {M Bf Rn Rw Ow : Type}
     TcpLayerTopTimersBurst.unsent_chosen_row_spec mem storage s s' now i old prepared observed run
   let row : conn.Conn Bf Rn :=
     { next with send_cold := { next.send_cold with timer_resent_end := old.send_cold.timer_resent_end } }
-  obtain ⟨_, _, sameRtt, deadline⟩ := sent_occupying_armed _ _ _ _
-    (effNow s now) old next s.built rto_lower occupied sent
+  obtain ⟨_, _, sameRtt, deadline⟩ := sent_retransmit_armed _ _ _ _
+    (effNow s now) old next s.built rto_lower (Or.inl occupied) sent
   obtain ⟨sameCount, readBack⟩ := storage.2.1 s.rows i old back read row
   refine ⟨row, ⟨count, ?_, bound, ?_⟩, sameRtt, rfl, ?_⟩
   · rw [rows]
@@ -3206,6 +3215,7 @@ theorem sent_cursor_timeout {B E : Type}
 #print axioms write_chosen_row_retransmit_armed
 #print axioms unsent_chosen_row_retransmit_armed
 #print axioms sent_retransmit_timer
+#print axioms sent_retransmit_armed
 #print axioms sent_cursor_timeout
 
 end TcpLayerTopTimersBurstSent
