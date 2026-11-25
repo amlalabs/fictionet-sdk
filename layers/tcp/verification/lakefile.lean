@@ -241,3 +241,9 @@ package layerTcp where
 
 -- Phase 4: a row tick that logs nothing keeps TcpTopRel (tick_row_calm_rel).
 @[default_target] lean_lib TcpLayerTopTimersTickCalmRel
+
+-- Phase 4: Conn::tick when nothing is due only moves the row clock (output_tick_early_spec).
+@[default_target] lean_lib TcpLayerTopTimersTickEarly
+
+-- Phase 4: what a row tick promises (TickFrame, TickRowOut) and the tick with nothing due.
+@[default_target] lean_lib TcpLayerTopTimersTickRelOut
