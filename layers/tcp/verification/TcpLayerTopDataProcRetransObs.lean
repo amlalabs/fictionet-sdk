@@ -281,8 +281,11 @@ theorem retrans_obs_snoc_received (a : Agreed) (tr : List (Entry Message)) (x : 
     (∀ y, transmissions a (tr ++ [.received x m]) y =
       if outstanding stAfter y then transmissions a tr y else (0, none)) ∧
     (∀ y, stalledSince a (tr ++ [.received x m]) y =
+      let zeroNow :=
+        (match peerAckWindow a q with | some (_, 0) => true | _ => false) ||
+        (match peerAckWindow a qAfter with | some (_, 0) => true | _ => false)
       if !outstanding stAfter y then none
-      else if stBefore.una != stAfter.una then some x.t
+      else if (stBefore.una != stAfter.una) || (x.seg.header.flags.ack && x.d.action == .process && zeroNow) then some x.t
       else stalledSince a tr y) ∧
     (∀ y, probeTransmissions a (tr ++ [.received x m]) y =
       let zeroNow :=

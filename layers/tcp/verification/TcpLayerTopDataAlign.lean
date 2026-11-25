@@ -1371,6 +1371,10 @@ private theorem align_incarnations {Secret : Type}
                         exact List.any_eq_true.mpr ⟨(pre, .received rx), hpre, by simp [hact_reop]⟩
                       rw [this] at hend_pre; cases hend_pre
                     · exact (hsuf_extra (.received rx) hmem_suf).1 rx rfl
+                  | closed t cause =>
+                    cases cause with
+                    | toListenTimeout => by_cases hcr : c₂.start = .reopened <;> simp [hcr] at hns_reop
+                    | _ => cases hns_reop
                   | _ => cases hns_reop
           refine Or.inr ⟨c₂, r₂, suf, ⟨[], rfl⟩, hns, ?_, ?_, fun e he => (hsuf_extra e he).2⟩
           · rw [htake₂]; exact hpeq_pre
@@ -1549,6 +1553,11 @@ private theorem align_incarnations {Secret : Type}
                           · simp [hcr] at hns₁
                         · simp only [htl, ↓reduceIte] at hns₁
                           split at hns₁ <;> cases hns₁
+                      | closed t cause =>
+                        cases cause <;> (try cases hns₁)
+                        by_cases hcr : c₁.toConn.start = .reopened
+                        · exact hcr
+                        · simp [hcr] at hns₁
                       | _ => cases hns₁
                   have hdrop_proj : ∀ (l : List (Ev Message)) (x : Rx) (m : RecvMore),
                       l.getLast? = some (.entry (.received x m)) →
@@ -2240,6 +2249,11 @@ private theorem align_ended_incarnations {Secret : Type}
                             · simp [hcr] at hns₁
                           · simp only [htl, ↓reduceIte] at hns₁
                             split at hns₁ <;> cases hns₁
+                        | closed t cause =>
+                          cases cause <;> (try cases hns₁)
+                          by_cases hcr : c₁.toConn.start = .reopened
+                          · exact hcr
+                          · simp [hcr] at hns₁
                         | _ => cases hns₁
                     have hdrop_proj : ∀ (l : List (Ev Message)) (x : Rx) (m : RecvMore),
                         l.getLast? = some (.entry (.received x m)) →

@@ -216,7 +216,7 @@ theorem alive_user_timeout_deadline_spec {B E : Type}
     exact ⟨seq.FAR, rfl, fun _ => rfl⟩
   · simp only [hfar, ↓reduceIte]
     cases hst : c.state <;> simp only [bind_ok, ↓reduceIte, Bool.false_eq_true]
-    case Closed | Listen => exact ⟨seq.FAR, rfl, False.elim⟩
+    case Closed | Listen | TimeWait => exact ⟨seq.FAR, rfl, False.elim⟩
     all_goals
       cases c.probe_answered <;> simp only [bind_ok]
       all_goals
@@ -337,6 +337,7 @@ theorem alive_zwp_acked_spec {B E : Type}
       c' = { c with
         cold_mask := c'.cold_mask
         probe_answered := c'.probe_answered
+        outstanding_since := c'.outstanding_since
         retrans := c'.retrans } ∧
       (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
         (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
@@ -352,6 +353,7 @@ theorem alive_zwp_acked_spec {B E : Type}
   obtain ⟨c', hc', hc'eq, hdef⟩ := refresh_cold_mask_spec bR bM eR eM
     { c with
       probe_answered := a
+      outstanding_since := c.now
       retrans := { c.retrans with una_since := c.now, probe_since := p.1, r1_advised := p.2 } }
   have hcm' := refresh_cold_mask_sound bR bM eR eM _ c' hc'
   rw [ha, bind_ok, hp, bind_ok]
@@ -618,7 +620,7 @@ theorem arrive_after_ack_spec {B E : Type}
         obtain ⟨t, htw, -⟩ := conn_enter_time_wait_spec bR bM eR eM
           { c with state := .Closing, send := { c.send with fin := .Sent at_ } } c.now
         rw [htw, bind_ok]
-        exact ⟨.Drop, _, rfl, Or.inr rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        exact ⟨.Go, _, rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       | LastAck =>
         obtain ⟨c1, hc1, hc1eq, -⟩ := arrive_close_row_spec bR bM eR eM
           { c with state := .LastAck, send := { c.send with fin := .Sent at_ },

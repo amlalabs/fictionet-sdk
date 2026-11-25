@@ -572,7 +572,9 @@ theorem user_send_data_spec {B E : Type}
         c' = { c with
           owes := true
           send := { c.send with buffer := c'.send.buffer }
-          send_cold := c'.send_cold
+          send_cold := { c.send_cold with
+            urgent := c'.send_cold.urgent
+            urgent_active := c'.send_cold.urgent_active }
           cold_mask := c'.cold_mask } ∧
         c'.send.buffer.start = c.send.buffer.start ∧
         c'.send.buffer.len.val = c.send.buffer.len.val + data.length ∧
