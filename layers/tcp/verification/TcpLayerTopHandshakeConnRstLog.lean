@@ -253,10 +253,10 @@ theorem connRst_hostReads {Secret : Type}
       inc.start.isReopened :=
     TcpLayerTopHandshakeSynRecvRstRx.noPendingEndpointObligations_snoc_replyRst cfg inc.agreed
       (entries inc.log) inc.start.isReopened x m hact hflt hnp
-  have hlocAddr : (∀ i y n, i < (entries inc.log ++ [.received x m]).length →
+  have hlocAddr : (∀ i y n, i < (entries inc.log ++ [Entry.received x m]).length →
         (entries inc.log ++ [.received x m])[i]? = some (.sent y n) →
         more.localAddress = n.localAddress) ∧
-      (∀ i y n, i < (entries inc.log ++ [.received x m]).length →
+      (∀ i y n, i < (entries inc.log ++ [Entry.received x m]).length →
         (entries inc.log ++ [.received x m])[i]? = some (.received y n) →
         more.localAddress = n.localAddress) := by
     have hp_mem := hostReads_entries_ports_localAddr hR hnm inc hinc_mem
@@ -328,7 +328,7 @@ theorem connRst_hostReads {Secret : Type}
   let cs1 : Nat → List (Inc Msg) := fun n => if n = nm then init ++ [inc1] else cs n
   have hcs1 : cs1 nm = init ++ [inc1] := by simp [cs1]
   have hnm1 : nm ∈ names (L ++ [ev1]) := by
-    rw [names_append]; exact List.mem_append_left _ hnm
+    rw [TcpLayerTopRecoverable.names_append]; exact List.mem_append_left _ hnm
   have hht1 : ∀ e ∈ L ++ [ev1], ∀ ta, e.time = some ta → ta ≤ t := by
     intro e he ta hta
     rcases List.mem_append.mp he with h0 | h0
@@ -350,15 +350,15 @@ theorem connRst_hostReads {Secret : Type}
       by simp [sentTag, Ev.openCall, OpensOk]⟩
     simp only [sentTag, Ev.ends, Option.some.injEq, Prod.mk.injEq] at h0
     obtain ⟨rfl, rfl, rfl⟩ := h0
-    exact ⟨by rw [(replyRstTx_fields net x.seg t stamp hold).1, hfits.1]; rfl,
-      by rw [(replyRstTx_fields net x.seg t stamp hold).2.1, hfits.2.1]; rfl, hmore_loc⟩
+    exact ⟨by rw [(replyRstTx_fields net x.seg t stamp hold).1, hfits.1],
+      by rw [(replyRstTx_fields net x.seg t stamp hold).2.1, hfits.2.1], hmore_loc⟩
   have htcb : ∀ p, p ∈ (stateOf (init ++ [extendLast inc1 (sentTag inc.pair tx more).ev])
         (total init + inc1.own.length + 1) (awaitsAt nm (L ++ [ev1]))).tcbs →
       p ∈ (stateOf (init ++ [inc1]) (total init + inc1.own.length) (awaitsAt nm (L ++ [ev1]))).tcbs := by
     intro p hp
     have hk : total init + inc1.own.length + 1 =
         total init + (extendLast inc1 (.entry (.sent tx more))).own.length := by
-      simp [extendLast]
+      simp [extendLast, Nat.add_assoc]
     have hlast1 := current_last inc1 init
     have hlast2 := current_last (extendLast inc1 (.entry (.sent tx more))) init
     rw [← hk] at hlast2
@@ -402,7 +402,7 @@ theorem connRst_hostReads {Secret : Type}
       (fun n => if n = nm then init ++ [inc2] else cs n) := by
     funext n
     by_cases hn : n = nm
-    · simp [csSnoc, hn, inc2]
+    · simp [csSnoc, hn, inc2, sentTag]
     · simp [csSnoc, hn, cs1]
   refine ⟨?_, hok2, ?_, hproto2⟩
   · rw [← hL, ← hcs2]; exact hR2

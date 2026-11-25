@@ -1,0 +1,84 @@
+import TcpLayerTopDataGeneralProcEvs
+
+/-! # Phase 1 (`Handshake`): the call-layer event of a bad ACK and its queued reset
+
+`CallsEv.connRstOwe t nm p x m tx more` (RFC 9293 §3.10.7.3 / §3.10.7.4: an
+unacceptable ACK in SYN-SENT or SYN-RECEIVED is answered with
+`<SEQ=SEG.ACK><CTL=RST>`, which the host queues for a later `prepare`):
+
+* `toHostLog_connRst`, `quietOf_connRst`: its two host events, the arrival
+  and the reset, both non-OPEN events of record `nm` at the arrival's time;
+* `owedState_snoc_connRst`: it puts the reset at the back of the owed replies;
+* `pendingReports_snoc_connRst`: it leaves the pending reports alone;
+* `kept_snoc_connRst`: the boundary reading (`Kept`) moves past it with the
+  arrival's `.below` record.
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
+open TcpLayerTopInv TcpLayerTopDataKept TcpLayerTopDataGeneralProcEvs
+
+set_option autoImplicit false
+
+namespace TcpLayerTopHandshakeConnRstHost
+
+theorem toHostLog_connRst (t nm : Nat) (p : Lookup.Pair Address) (x : Rx) (m : RecvMore)
+    (tx : Tx) (more : SendMore) :
+    toHostLog [(CallsEv.connRstOwe t nm p x m tx more : CallsEv Msg)] =
+      [.conn nm ⟨some p, none, .entry (.received x m)⟩,
+       .conn nm ⟨some p, none, .entry (.sent tx more)⟩] := rfl
+
+theorem quietOf_connRst {t nm : Nat} {p : Lookup.Pair Address} {x : Rx} {m : RecvMore}
+    {tx : Tx} {more : SendMore} (htx : tx.t = x.t) :
+    ∀ h0 ∈ toHostLog [(CallsEv.connRstOwe t nm p x m tx more : CallsEv Msg)], QuietOf nm x.t h0 := by
+  intro h0 hh0
+  rw [toHostLog_connRst, List.mem_cons, List.mem_singleton] at hh0
+  rcases hh0 with rfl | rfl
+  · exact ⟨⟨some p, none, .entry (.received x m)⟩, rfl, rfl, rfl⟩
+  · exact ⟨⟨some p, none, .entry (.sent tx more)⟩, rfl, rfl, by simp [Ev.time, Entry.time, htx]⟩
+
+theorem owedState_snoc_connRst {L : List (CallsEv Msg)} {ost : OwedState}
+    (h : owedState L = some ost) (t nm : Nat) (p : Lookup.Pair Address) (x : Rx) (m : RecvMore)
+    (tx : Tx) (more : SendMore) :
+    owedState (L ++ [(CallsEv.connRstOwe t nm p x m tx more : CallsEv Msg)]) =
+      some { ost with replies := ost.replies ++
+        [.conn p.localSocket.address p.remoteSocket.address tx more] } := by
+  unfold owedState at h ⊢
+  rw [owedFrom_append, h]
+  simp [owedFrom, HostCalls.owedStep]
+
+theorem pendingReports_snoc_connRst (L : List (CallsEv Msg)) (t nm : Nat)
+    (p : Lookup.Pair Address) (x : Rx) (m : RecvMore) (tx : Tx) (more : SendMore) :
+    pendingReports (L ++ [(CallsEv.connRstOwe t nm p x m tx more : CallsEv Msg)]) = pendingReports L := by
+  unfold pendingReports
+  rw [pendingReportsFrom_append]
+  cases pendingReportsFrom [] L with
+  | none => rfl
+  | some prs => simp [pendingReportsFrom, reportsStep]
+
+theorem kept_snoc_connRst {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+    {l : List (CallsEv Msg)} {h : List LayerEv}
+    (hk : Kept (tcpHostForm receiveBytes key) tcpReading l h)
+    (b : Bl) (t nm : Nat) (p : Lookup.Pair Address) (x : Rx) (m : RecvMore)
+    (tx : Tx) (more : SendMore)
+    (hb : tcpReading.below (downs h) (.record b) =
+      .host (.segment p.remoteSocket.address p.localSocket.address (x.input m)))
+    (hallowed : (tcpHostForm receiveBytes key).Allowed
+      (l ++ [(CallsEv.connRstOwe t nm p x m tx more : CallsEv Msg)])) :
+    Kept (tcpHostForm receiveBytes key) tcpReading
+      (l ++ [(CallsEv.connRstOwe t nm p x m tx more : CallsEv Msg)]) (h ++ [.below b]) := by
+  refine kept_step hk hallowed ?_ ?_ ?_ ?_
+  · simp [tcpHostForm, HostCalls.form, CallsEv.below, tookBelow, hb]
+  · simp [tcpHostForm, HostCalls.form, CallsEv.above, tookAbove]
+  · simp only [ups, List.filterMap_cons, List.filterMap_nil, Calls.Ev.asUp,
+      tcpHostForm, HostCalls.form, CallsEv.up, List.flatMap_cons, List.flatMap_nil,
+      List.append_nil]
+    exact List.Forall₂.nil
+  · simp only [downs, List.filterMap_cons, List.filterMap_nil, Calls.Ev.asDown,
+      tcpHostForm, HostCalls.form, CallsEv.down, List.flatMap_cons, List.flatMap_nil,
+      List.append_nil]
+    exact List.Forall₂.nil
+
+end TcpLayerTopHandshakeConnRstHost
