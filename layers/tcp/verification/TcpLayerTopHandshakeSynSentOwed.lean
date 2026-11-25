@@ -160,8 +160,10 @@ theorem owedReplies_rst_of_peerSyn_none (net : Network) (cfg : LocalConfig) (a :
     | sent t =>
       dsimp only at hr
       have hdrop : ∀ o : List Reply, r ∈ (match o with
-          | [] => []
-          | q :: rest => if q.isAck then rest.filter (fun q => !q.isAck) else rest) → r ∈ o := by
+          | [] => ([] : List Reply)
+          | (q : Reply) :: rest =>
+            if Reply.isAck q then rest.filter (fun q' : Reply => !(Reply.isAck q')) else rest) →
+          r ∈ o := by
         intro o ho
         cases o with
         | nil => simp at ho
