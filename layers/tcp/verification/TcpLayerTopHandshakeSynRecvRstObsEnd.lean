@@ -11,7 +11,7 @@ observers as they were (the last ones for positions still outstanding).
 
 open TcpProtoSpec
 open TcpLayerTopHandshakeUserTrace TcpLayerTopHandshakeReclaim TcpLayerTopHandshakeTickTrace
-open TcpLayerTopHandshakeSynRecvRstObs
+open TcpLayerTopHandshakeSynRecvRstObs TcpProtoSpec.HostForm
 open TcpLayerTopTimersSendRfc (rxs_snoc_sent peerSyn_snoc_sent)
 
 set_option autoImplicit false
@@ -27,13 +27,14 @@ theorem proj_snoc_sent (tr : List (Entry M)) (x : Tx) (m : SendMore) :
 
 theorem entries_snoc_sent (l : List (Ev M)) (x : Tx) (m : SendMore) :
     entries (l ++ [.entry (.sent x m)]) = entries l ++ [.sent x m] := by
-  unfold entries; rw [List.filterMap_append]; rfl
+  exact TcpLayerTopDataRfc.entries_snoc_entry l (.sent x m)
 
 section quiet
 
 variable (a : Agreed) (tr : List (Entry M)) (x : Tx) (m : SendMore) (hq : QuietRst x)
 include hq
 
+omit hq in
 theorem ended_snoc_quiet (hnar : awaitingRstClose (proj tr) = false) :
     ended (proj (tr ++ [.sent x m])) = ended (proj tr) := by
   rw [proj_snoc_sent, TcpLayerTopTimersSendRfc.ended_snoc_sent, hnar, Bool.or_false]
@@ -74,7 +75,7 @@ theorem settings_observers_snoc_quiet (cfg : EndpointConfig)
   · unfold ttlNow; rw [hlc]
   · unfold openedPassively; rw [hlc]
   · unfold listening
-    rw [hlc, ended_snoc_quiet tr x m hq hnar, proj_snoc_sent, peerSyn_snoc_sent,
+    rw [hlc, ended_snoc_quiet tr x m hnar, proj_snoc_sent, peerSyn_snoc_sent,
       ourSyns_snoc_quiet (proj tr) x hq]
   · rw [List.any_append]; simp [Entry.closeCall]
   · rw [List.any_append]; simp [Entry.abortCall]
@@ -82,7 +83,7 @@ theorem settings_observers_snoc_quiet (cfg : EndpointConfig)
 theorem connectionLive_snoc_quiet (reopened : Bool) (hnar : awaitingRstClose (proj tr) = false) :
     connectionLive a (tr ++ [.sent x m]) reopened = connectionLive a tr reopened := by
   unfold connectionLive
-  rw [ended_snoc_quiet tr x m hq hnar, proj_snoc_sent, phase_snoc_quiet a (proj tr) x hq,
+  rw [ended_snoc_quiet tr x m hnar, proj_snoc_sent, phase_snoc_quiet a (proj tr) x hq,
     List.any_append]
   simp [Entry.openCall]
 
