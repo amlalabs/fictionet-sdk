@@ -136,7 +136,7 @@ theorem go_log {Bf Rn : Type}
   · unfold openedPassively; rw [hlc, hopened]; exact s11
   · rw [hent, hab]; exact hm.no_abort_call
   · rw [hent, hcl, hfin]; exact hm.fin_called_iff hft
-  · rw [hrmss]; exact hm.receive_mss_ok
+  · rw [hrmss]; exact hm.receive_mss_ok hft
   · intro h; rw [h] at hft'; exact hft'
   · exact fun h => hss' h
   · exact fun h => hsr' h
