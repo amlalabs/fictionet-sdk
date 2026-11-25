@@ -15,6 +15,9 @@ bound's address as its local address whenever the log meets `OpenOk`.
 * `bound_local`: the result.
 -/
 
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm
 open TcpLayerTopInv
 
@@ -47,7 +50,7 @@ theorem entries_sublist {M : Type} {l1 l2 : List (Ev M)} (h : l1.Sublist l2) :
   | slnil => exact List.Sublist.slnil
   | cons e _ ih =>
     cases e <;> simp only [entries] <;> first | exact ih.cons _ | exact ih
-  | cons₂ e _ ih =>
+  | cons_cons e _ ih =>
     cases e <;> simp only [entries] <;> first | exact ih.cons₂ _ | exact ih
 
 theorem listenCarried_sublist {M : Type} (a : Agreed) (l : List (Ev M)) :
@@ -64,7 +67,7 @@ theorem listenCarried_sublist {M : Type} (a : Agreed) (l : List (Ev M)) :
     · rw [Nat.min_eq_right (by omega), List.drop_length, List.drop_of_length_le (by omega)]
   rw [hdrop]
   conv_rhs => rw [← List.take_append_drop k l]
-  exact (List.Sublist.refl _).append (List.filter_sublist _)
+  exact (List.Sublist.refl _).append List.filter_sublist
 
 /-- `EndpointTraceUntimed` contains `OpenOk`. -/
 theorem openOk_of_trace {Secret M : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
@@ -80,7 +83,7 @@ theorem bound_local {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
-    {l : List (Machines.Calls.CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (hm : RowMatchesInc lwB lwE l nm row inc) (hst : row.state = .SynReceived)
     (hop : row.opened = conn.Opened.Passive) (htw : row.reopen.from_tw = false)
     (net : Network) (tr : List (Entry Msg)) (hsub : (entries inc.log).Sublist tr)
@@ -90,12 +93,9 @@ theorem bound_local {Bf Rn : Type}
   have hf := hm.syn_recv_listen_carried hst hop htw
   dsimp only at hf
   obtain ⟨-, hlis, -, -, -, hall, -⟩ := hf
-  have hls : lastCall (entries (listenCarried inc.agreed inc.log)) (fun c => match c with
-      | .openPassive _ => some true
-      | .openActive .. => some false
-      | _ => none) = some true := by
-    unfold listens at hlis
-    simpa using hlis
+  have hls := hlis
+  unfold listens at hls
+  simp only [beq_iff_eq] at hls
   obtain ⟨t, c, hmem, hc⟩ := mem_of_lastCall_some _ _ _ hls
   cases c with
   | openPassive la =>

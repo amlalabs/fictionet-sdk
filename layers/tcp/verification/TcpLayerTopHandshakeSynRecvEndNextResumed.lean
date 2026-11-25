@@ -45,7 +45,7 @@ def SavedTw {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
       TcpProtoSpec.awaitingRstClose pProto = false ∧
       TcpProtoSpec.pendingAbort prev.agreed pProto = false ∧
       pTr.any TcpProtoSpec.Entry.abortCall = false ∧
-      (∀ o rest, TcpProtoSpec.owedReplies prev.agreed pProto ≠ .rst o :: rest) ∧
+      TcpProtoSpec.owedReplies prev.agreed pProto = [] ∧
       TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig prev.agreed
         pTr prev.start.isReopened ∧
       TcpProtoSpec.connectionLive prev.agreed pTr prev.start.isReopened = true ∧
@@ -224,7 +224,26 @@ def SavedTw {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
       sv.agreed.receive_shift.val =
         (match sv.agreed.scaling with
          | .On => tcpShiftFor config.receive_bytes.val
-         | .Off => 0)
+         | .Off => 0) ∧
+      TcpProtoSpec.phase prev.agreed pProto = .synchronized ∧
+      (TcpProtoSpec.sndState prev.agreed pProto).synAcked = true ∧
+      (∀ idx rx, pProto[idx]? = some (.received rx) →
+        TcpProtoSpec.needsAck prev.agreed (pProto.take idx) rx = true →
+        ∃ k tx, idx < k ∧ pProto[k]? = some (.sent tx) ∧
+          TcpProtoSpec.acksRx prev.agreed (pProto.take idx) rx tx = true) ∧
+      (∀ t, row.now.val ≤ t → bytesSent pProto t = bytesSent pProto row.now.val) ∧
+      sv.agreed.receive_mss.val + 20 ≤ 1480 ∧
+      sv.agreed.send_shift.val ≤ 14 ∧
+      sv.agreed.receive_shift.val ≤ 14 ∧
+      (sv.keep_alive_ms = seq.FAR ∨
+        (1 ≤ sv.keep_alive_ms.val ∧ sv.keep_alive_ms.val ≤ seq.FAR.val / 4)) ∧
+      (sv.user_timeout_ms = seq.FAR ∨
+        (1 ≤ sv.user_timeout_ms.val ∧ sv.user_timeout_ms.val ≤ seq.FAR.val / 4)) ∧
+      (TcpProtoSpec.crossingSyns pProto = false →
+        (∀ s1 ∈ TcpProtoSpec.ourSyns pProto, ∀ s2 ∈ TcpProtoSpec.ourSyns pProto,
+          s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
+        (∀ s1 ∈ TcpProtoSpec.peerSyns pProto, ∀ s2 ∈ TcpProtoSpec.peerSyns pProto,
+          s1.wsValues.isEmpty = s2.wsValues.isEmpty))
 
 theorem savedTw_of_rowsInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -316,16 +335,10 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     (hr1 : row.retrans.r1_ms.val = 3000)
     (y : Rx) (my : RecvMore) (hlast : prev.log.getLast? = some (.entry (.received y my)))
     (hnames : nm ∈ names (toHostLog l'))
-    -- Facts the invariant does not keep yet (board, Worker 2, 18:27).
-    (hphase : phase prev.agreed prev.proto.dropLast = .synchronized)
-    (hsynAcked : (sndState prev.agreed prev.proto.dropLast).synAcked = true)
-    (howed : owedReplies prev.agreed prev.proto.dropLast = [])
-    (hsent : ∀ t, row.now.val ≤ t →
-      bytesSent prev.proto.dropLast t = bytesSent prev.proto.dropLast row.now.val)
-    (hmss : row.reopen.saved.agreed.receive_mss.val + 20 ≤ 1480)
-    (hsyns : TcpProtoSpec.crossingSyns prev.proto.dropLast = false →
-      ∀ s1 ∈ TcpProtoSpec.ourSyns prev.proto.dropLast, ∀ s2 ∈ TcpProtoSpec.ourSyns prev.proto.dropLast,
-        s1.wsValues.isEmpty = s2.wsValues.isEmpty)
+    -- The TIME-WAIT log's path MTU events (`RowMatchesInc.path_room` of the row
+    -- before the reopening SYN; v2.2 `reopen_saved_sync` does not carry it yet).
+    (hpath : ∀ e ∈ prev.proto.dropLast, ∀ t n,
+      (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) → TcpProtoSpec.fixedHeaderLen + 12 ≤ n)
     -- Facts of the row `restore_time_wait` does not set yet (board, Worker 2, 18:05 and 18:27).
     (hunack : row.recv.unacknowledged.val ≤ (ackAllowance prev.agreed prev.proto.dropLast).1 ∧
       ((ackAllowance prev.agreed prev.proto.dropLast).2 = true → row.recv.unacknowledged = 0#u8))
@@ -346,7 +359,10 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     s21, s22, s23, s24, s25, s26, s27, s28, s29, s30, s31, s32, s33, s34, s35, s36, s37, s38, s39,
     s40, s41, s42, s43, s44, s45, s46, s47, s48, s49, s50, s51, s52, s53, s54, s55, s56, s57, s58,
     s59, s60, s61, s62, s63, s64, s65, s66, s67, s68, s69, s70, s71, s72, s73, s74, s75, s76, s77,
-    s78, s79, s80, s81, s82, s83, s84, _, _⟩ := hsv
+    s78, s79, s80, s81, s82, s83, s84, _, _, hphase, hsynAcked, _, hsent, hmss, _, _, _, _,
+    hsyns2⟩ := hsv
+  have howed : owedReplies prev.agreed prev.proto.dropLast = [] := s7
+  have hsyns := fun h => (hsyns2 h).1
   have hP : (resumedNext prev inc).proto = prev.proto.dropLast := resumedNext_proto prev inc y my hlast
   have hE : entries (resumedNext prev inc).log = entries prev.log.dropLast := by
     show entries (prev.log.dropLast ++ []) = _
@@ -375,6 +391,7 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       syn_sent_syns := fun h => by cases h
       syn_recv_passive := fun h => by cases h
       syn_recv_reopened := fun h => by cases h
+      syn_recv_not_resumed := fun h => by cases h
       syn_recv_listen_carried := fun h => by cases h
       agreed_scaling_sync := fun _ _ => by rw [hP]; exact s47
       live_sync := fun _ => ⟨by rw [hE]; exact s9, fun h => by cases h⟩
@@ -402,7 +419,9 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       cong_sync := fun _ _ => ?_
       ecn_sync := fun _ => ?_
       owed_sync := fun _ => by rw [hP, hA, howed]; intro r hr; cases hr
-      receive_mss_ok := hmss
+      receive_mss_ok := fun _ => hmss
+      path_room := by rw [hP]; exact hpath
+      syn_unacked_no_text := fun _ _ h => by cases h
       syn_ack_peer_sync := fun _ h => by rcases h with h | h <;> cases h
       ecn_setup_syn_ack := fun _ _ h => absurd (congrArg UScalar.val h) (Nat.ne_of_gt s18)
       urgent_sync := fun _ => by rw [hE, hP]; exact s67
