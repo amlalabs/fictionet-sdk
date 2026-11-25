@@ -190,6 +190,25 @@ fn take(side: &mut Side, now: i64, start: u32, mut data_end: u32, mut fin: bool)
     }
 }
 
+/// The window update of RFC 9293 3.10.7.4 on `side`, for an ACK in
+/// SND.UNA..=SND.NXT whose right edge is `edge`. Only a segment `sure` to
+/// be acceptable (at RCV.NXT) may move an edge left; any other only widens
+/// it, so the monitor never holds the sender to a window it may have
+/// dropped.
+fn update_window(side: &mut Side, sure: bool, t: &Tcp, edge: u32) {
+    if sure || side.latest_edge.is_none_or(|e| seq_lt(e, edge)) {
+        side.latest_edge = Some(edge);
+    }
+    let take = match side.wl {
+        None => true,
+        Some((wl1, wl2, _)) => seq_lt(wl1, t.seq) || (wl1 == t.seq && seq_le(wl2, t.ack)),
+    };
+    let wider = side.wl.is_none_or(|(_, _, e)| seq_lt(e, edge));
+    if take && (sure || wider) {
+        side.wl = Some((t.seq, t.ack, edge));
+    }
+}
+
 const fn reverse(k: &Key) -> Key {
     (k.2, k.3, k.0, k.1)
 }
@@ -766,26 +785,8 @@ impl Monitor {
             {
                 side.initial = None;
             }
-            // The window update of RFC 9293 3.10.7.4, for an ACK in
-            // SND.UNA..=SND.NXT. Only a segment sure to be acceptable (at
-            // RCV.NXT) may move an edge left; any other only widens it,
-            // so the monitor never holds the sender to a window it may
-            // have dropped.
             if una.is_none_or(|u| seq_le(u, t.ack)) {
-                let sure = rcv_nxt == Some(t.seq);
-                if sure || side.latest_edge.is_none_or(|e| seq_lt(e, edge)) {
-                    side.latest_edge = Some(edge);
-                }
-                let take = match side.wl {
-                    None => true,
-                    Some((wl1, wl2, _)) => {
-                        seq_lt(wl1, t.seq) || (wl1 == t.seq && seq_le(wl2, t.ack))
-                    }
-                };
-                let wider = side.wl.is_none_or(|(_, _, e)| seq_lt(e, edge));
-                if take && (sure || wider) {
-                    side.wl = Some((t.seq, t.ack, edge));
-                }
+                update_window(side, rcv_nxt == Some(t.seq), t, edge);
             }
         }
         if t.has(flag::RST) {
