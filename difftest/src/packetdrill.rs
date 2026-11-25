@@ -777,7 +777,10 @@ struct Runner<'a> {
     listening: bool,
     /// Why the stack gave no listener for descriptor 3 after `accept`.
     listener_refused: Option<String>,
-    local_isn: Option<u32>,
+    /// The local ISN as the script writes it and as the stack chose it.
+    local_isn: Option<(u32, u32)>,
+    /// The peer ISN on the wire: the first incoming SYN's sequence number.
+    remote_isn: Option<u32>,
     timestamp_origin: Option<(u32, u32)>,
     output: VecDeque<(i64, Vec<u8>, Tcp)>,
     now_us: i64,
@@ -868,6 +871,7 @@ impl Runner<'_> {
             Some(relative) => self
                 .local_isn
                 .ok_or_else(|| problem(line, "ACK precedes observed local ISN"))?
+                .1
                 .wrapping_add(relative),
             None => 0,
         };
@@ -876,7 +880,7 @@ impl Runner<'_> {
             .clone()
             .ok_or_else(|| problem(line, "incoming wildcard options have no concrete encoding"))?;
         if option_spans(&options).iter().any(|span| span.0 == 5) {
-            let isn = self
+            let (_, isn) = self
                 .local_isn
                 .ok_or_else(|| problem(line, "SACK precedes observed local ISN"))?;
             shift_sack(&mut options, isn);
@@ -892,10 +896,17 @@ impl Runner<'_> {
                 options[offset + 4..offset + 8].copy_from_slice(&actual.to_be_bytes());
             }
         }
+        // As packetdrill maps them: a SYN carries the script's number, and the
+        // first SYN's number is the origin of every later one.
+        let syn = packet.flags & flag::SYN != 0;
+        if syn && self.remote_isn.is_none() {
+            self.remote_isn = Some(PEER_ISN.wrapping_add(packet.seq));
+        }
+        let origin = if syn { PEER_ISN } else { self.remote_origin() };
         let segment = Segment {
             sport: PEER_PORT,
             dport: LOCAL_PORT,
-            seq: PEER_ISN.wrapping_add(packet.seq),
+            seq: origin.wrapping_add(packet.seq),
             ack,
             flags: packet.flags,
             window: packet.window.unwrap_or(65535),
@@ -915,11 +926,36 @@ impl Runner<'_> {
         Ok(())
     }
 
+    fn remote_origin(&self) -> u32 {
+        self.remote_isn.unwrap_or(PEER_ISN)
+    }
+
     fn outgoing(&mut self, expected: &Packet, line: usize) -> Result<(), Diagnostic> {
-        let (sent_us, frame, actual) = self
+        let (sent_us, frame, mut actual) = self
             .output
             .pop_front()
             .ok_or_else(|| problem(line, "expected TCP packet was not emitted"))?;
+        // Linux scripts run over a segmentation-offload device and assert one
+        // packet longer than the MSS. The segments a stack emits at the same
+        // instant, contiguous and with the same ACK, stand for that packet.
+        while actual.payload.len() < expected.length {
+            let Some((next_us, _, next)) = self.output.front() else {
+                break;
+            };
+            let control = !(flag::PSH | flag::FIN);
+            if *next_us != sent_us
+                || actual.flags & flag::FIN != 0
+                || next.seq != actual.seq.wrapping_add(actual.payload.len() as u32)
+                || next.ack != actual.ack
+                || next.flags & control != actual.flags & control
+                || next.payload.is_empty()
+            {
+                break;
+            }
+            let (_, _, next) = self.output.pop_front().expect("peeked segment");
+            actual.flags |= next.flags;
+            actual.payload.extend(next.payload);
+        }
         if sent_us != self.now_us {
             return Err(problem(
                 line,
@@ -929,12 +965,19 @@ impl Runner<'_> {
                 ),
             ));
         }
-        if self.local_isn.is_none() && expected.flags & flag::SYN != 0 {
-            self.local_isn = Some(actual.seq.wrapping_sub(expected.seq));
+        let syn = expected.flags & flag::SYN != 0;
+        if self.local_isn.is_none() && syn {
+            self.local_isn = Some((expected.seq, actual.seq));
         }
-        let isn = self
+        let (script_isn, live_isn) = self
             .local_isn
             .ok_or_else(|| problem(line, "outgoing packet has no established sequence origin"))?;
+        let isn = if syn {
+            live_isn.wrapping_sub(script_isn)
+        } else {
+            live_isn
+        };
+        let remote = self.remote_origin();
         if actual.sport != LOCAL_PORT
             || actual.dport != PEER_PORT
             || actual.flags != expected.flags
@@ -945,15 +988,16 @@ impl Runner<'_> {
             return Err(problem(
                 line,
                 format!(
-                    "TCP flags/sequence/ports/length mismatch: relative seq {} ack {}: {actual:?}",
+                    "TCP flags/sequence/ports/length mismatch: relative seq {} ack {} length {}: {actual:?}",
                     actual.seq.wrapping_sub(isn),
-                    actual.ack.wrapping_sub(PEER_ISN)
+                    actual.ack.wrapping_sub(remote),
+                    actual.payload.len()
                 ),
             ));
         }
         if expected
             .ack
-            .is_some_and(|n| actual.ack != PEER_ISN.wrapping_add(n))
+            .is_some_and(|n| actual.ack != remote.wrapping_add(n))
             || expected.window.is_some_and(|n| actual.window != n)
         {
             return Err(problem(
@@ -976,7 +1020,7 @@ impl Runner<'_> {
         let start = 14 + usize::from(frame[14] & 15) * 4;
         let end = start + usize::from(frame[start + 12] >> 4) * 4;
         let mut actual = frame[start + 20..end].to_vec();
-        shift_sack(&mut actual, PEER_ISN.wrapping_neg());
+        shift_sack(&mut actual, self.remote_origin().wrapping_neg());
         if let (Some(script_offset), Some(actual_offset)) =
             (timestamp_offset(options), timestamp_offset(&actual))
         {
@@ -1291,6 +1335,7 @@ pub fn run(script: &Script, subject: &mut dyn Stack) -> Result<(), Diagnostic> {
         listening: false,
         listener_refused: None,
         local_isn: None,
+        remote_isn: None,
         timestamp_origin: None,
         output: VecDeque::new(),
         now_us: 0,
