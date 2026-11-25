@@ -238,3 +238,6 @@ package layerTcp where
 
 -- Phase 4: a row tick that logs nothing keeps the slot facts (slotInv_tick_calm).
 @[default_target] lean_lib TcpLayerTopTimersTickCalm
+
+-- Phase 4: a row tick that logs nothing keeps TcpTopRel (tick_row_calm_rel).
+@[default_target] lean_lib TcpLayerTopTimersTickCalmRel

@@ -47,6 +47,7 @@ section
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
+include laws in
 /-- Writing `row1` back at `at_` and raising the flags from it is a slot update. -/
 theorem slotUpdate_raise {s : Tcp M Bf Rn Rw Ow} {at_ : Usize} {row row1 : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw}
@@ -72,6 +73,7 @@ theorem raiseFlags_ao {s2 : Tcp M Bf Rn Rw Ow} {row1 : conn.Conn Bf Rn} :
     s2.advice_owed = true → (raiseFlags row1 s2).advice_owed = true := by
   intro h; unfold raiseFlags; simp [h]
 
+include laws in
 /-- The row read at `at_` is the one `row_mut` hands out. -/
 theorem slot_of_mut {s : Tcp M Bf Rn Rw Ow} {at_ : Usize} {row r : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw}
