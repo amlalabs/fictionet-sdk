@@ -123,14 +123,14 @@ theorem restoredRow_slotWf {last : Option (Inc Msg)} {l l' : List (CallsEv Msg)}
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   unfold SlotWf at hwf ⊢
   obtain ⟨a1, a2, a3, a4, a5, a6, _, _, a9, a10, _, _, _, _, _, hF⟩ := hwf
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, b17, _, _, _, b21, b22, b23, b24, b25, _, _,
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, b17, _, _, _, _, b22, b23, _, b25, _, _,
     _, b29, _, _, _, hgen⟩ := hF hft
   refine ⟨ringWf_clear _ _ a1, ringWf_clear _ _ a2, a3, a4, a5, a6, hsack,
     runsInv_empty _ _ _ _, a9, a10, hka, hut, ?_, (fun h => by cases h), (fun h => by cases h),
     fun _ => ⟨s17, Nat.le_of_lt s18, Nat.le_refl _, Nat.le_refl _, s19,
       by show row.reopen.saved.send_max.val - row.reopen.saved.send_max.val ≤ 1073741826; omega, s21, s20,
-      hshifts.1, hshifts.2, s26, Nat.le_of_lt s27, s28, s29, s30, s32, b17, s69, s70, s71, b21,
-      b22, b23, b24, b25, s50, ?_, ?_, b29, resumedNext prev inc, rfl, hm', hgen⟩⟩
+      hshifts.1, hshifts.2, s26, Nat.le_of_lt s27, s28, s29, s30, s32, b17, s69, s70, s71,
+      Nat.le_refl _, b22, b23, Nat.le_refl _, b25, s50, ?_, ?_, b29, resumedNext prev inc, rfl, hm', hgen⟩⟩
   · show (if (row.reopen.saved.keep_alive_ms &&& row.reopen.saved.user_timeout_ms) = seq.FAR
         then conn.Idle.Off else conn.Idle.On) = conn.Idle.Off ↔
         (row.reopen.saved.keep_alive_ms = seq.FAR ∧ row.reopen.saved.user_timeout_ms = seq.FAR)
@@ -334,7 +334,7 @@ theorem restoredRow_rows {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
         R.recv.edge.val - R.recv.next.val ≤ 1073741824) ∧
       (R.state = .SynSent →
         R.recv.fin = false ∧ R.recv.buffer.len = 0#usize ∧ R.send.max.val ≤ R.send.iss.val + 1 ∧
-        R.agreed.receive_shift.val = tcpShiftFor config.receive_bytes.val)) ∧
+        R.agreed.receive_shift.val = tcpShiftFor config.receive_bytes.val ∧ R.recv.early.len = 0#usize)) ∧
     (R.send.max.val ≤ textStart R + R.send.buffer.len.val +
       (match R.send.fin with | .Sent at' => if R.send.una.val ≤ at'.val then 1 else 0 | _ => 0)) ∧
     ¬ (0 < R.send.buffer.len.val) := by
@@ -509,7 +509,7 @@ theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
           omega
         rw [TcpLayerTopHandshakeSynRecvListenRules.stateOf_next_listening_nil _ _ _ _ _ hk rfl
           (by rw [hP, hA, hphase]; intro h; cases h)] at haw
-        cases haw,
+        simp at haw,
       to_end := by
         intro h
         exfalso
@@ -542,7 +542,8 @@ theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
       persist_at_una := fun h => absurd hpe h,
       fin_ready := fun h => by
         have h' : row.reopen.saved.send_fin = conn.Fin.Queued := h
-        rw [hfin] at h'; cases h',
+        rw [hfin] at h'
+        simp at h',
       start_clean := fun h => by
         exfalso
         have hproto : (endInc inc x m).toConn.proto = inc.proto ++ [.received x] :=

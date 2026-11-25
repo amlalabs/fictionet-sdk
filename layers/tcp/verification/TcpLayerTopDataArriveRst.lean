@@ -815,15 +815,20 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
         [.conn nm ⟨none, none, .entry (.report t .aborted)⟩] := by
       rw [toHostLog_append]; simp [ev1, ev2, toHostLog, List.append_assoc]
     rw [hlog_eq]
-    refine hostReads_snoc_conn_nonWireReact (Or.inr (Or.inr ⟨t, .aborted, rfl⟩)) hR1
+    refine hostReads_snoc_conn_nonWireReact (nm := nm) (init := init) (last := inc1)
+      (Or.inr (Or.inr ⟨t, .aborted, rfl⟩)) hR1
       (by rw [names_append]; exact List.mem_append_left _ hmatch0.in_names)
-      (by simp [cs1]) ?_ hinc2_ok
-    intro ev0 hev0 te hte
-    rcases List.mem_append.mp hev0 with hev0 | hev0
-    · exact Nat.le_trans (hclk.host_time_le ev0 hev0 te hte) hnow_le_t
-    · simp only [List.mem_singleton] at hev0; subst hev0
-      simp only [HostEv.time, Ev.time, Entry.time, Option.some.injEq] at hte
-      rw [← hte, hxt]; exact Nat.le_refl _
+      (by simp [cs1]) ?_ hinc2_ok ?_
+    · intro ev0 hev0 te hte
+      rcases List.mem_append.mp hev0 with hev0 | hev0
+      · exact Nat.le_trans (hclk.host_time_le ev0 hev0 te hte) hnow_le_t
+      · simp only [List.mem_singleton] at hev0; subst hev0
+        simp only [HostEv.time, Ev.time, Entry.time, Option.some.injEq] at hte
+        rw [← hte, hxt]; exact Nat.le_refl _
+    · show nextStart inc1.toConn ≠ .listen
+      unfold nextStart
+      rw [show inc1.toConn.proto = inc.proto ++ [.received x] from hproto1, List.getLast?_append_of_ne_nil _ (List.cons_ne_nil _ _)]
+      simp [hrst]
   -- 3. `ClockInv`:
   have hev1_time : ev1.time = some t := by
     simp only [ev1, CallsEv.time, HostEv.time, Ev.time, Entry.time, hxt]; rfl
@@ -985,7 +990,13 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
         rw [hto,
           awaitsAt_snoc_nonOpen (slotRecordId i r0) nm _ _ rfl,
           awaitsAt_snoc_nonOpen (slotRecordId i r0) nm (toHostLog l) _ rfl]
-        exact h4 }
+        exact h4
+      syn_recv_listen_carried := fun hsr hop htw => by
+        have carried := hm0.syn_recv_listen_carried hsr hop htw
+        rw [hto,
+          awaitsAt_snoc_nonOpen (slotRecordId i r0) nm _ _ rfl,
+          awaitsAt_snoc_nonOpen (slotRecordId i r0) nm (toHostLog l) _ rfl]
+        exact carried }
   -- 6. `RowsInv`:
   have hreop_clean' : ∀ nm0 ∈ names (toHostLog (l ++ [ev1, ev2])), ∀ inc0 ∈ cs2 nm0,
       ∀ y m0, inc0.carried = [.entry (.received y m0)] → y.d.queued = [] ∧ y.seg.header.flags.fin = false := by
@@ -1000,8 +1011,28 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
       · exact hRows.reopen_no_syn_data _ hnm_l inc hinc_mem y m0 hcar
     · simp only [heq, ↓reduceIte] at hinc0
       exact hRows.reopen_no_syn_data _ hnm_l inc0 hinc0 y m0 hcar
+  have noListen : nextStart inc2.toConn ≠ .listen := by
+    unfold nextStart
+    rw [show inc2.toConn.proto = inc.proto ++ [.received x] from hproto2,
+      List.getLast?_append_of_ne_nil _ (List.cons_ne_nil _ _)]
+    simp [hrst]
+  have listenClean : ∀ nm0 ∈ names (toHostLog (l ++ [ev1, ev2])), ∀ inc0 ∈ cs2 nm0,
+      nextStart inc0.toConn = .listen → proj (entries (startPrefix inc0.agreed inc0.log)) = [] := by
+    intro nm0 named inc0 member listens
+    have oldNamed := (hnames_eq nm0).mp named
+    rw [hcs2_eq] at member
+    by_cases same : nm0 = nm
+    · subst nm0
+      simp only [↓reduceIte, List.mem_append, List.mem_singleton] at member
+      rcases member with previous | rfl
+      · exact hRows.listen_start_clean nm oldNamed inc0
+          (by rw [hcs_nm]; exact List.mem_append_left _ previous) listens
+      · exact False.elim (noListen listens)
+    · simp only [same, ↓reduceIte] at member
+      exact hRows.listen_start_clean nm0 oldNamed inc0 member listens
   have hRows' : RowsInv mem laws config key s' cs2 (l ++ [ev1, ev2]) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hreop_clean', ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hreop_clean', listenClean,
+      ?_, ?_, ?_, ?_, ?_, ?_⟩
     · obtain ⟨n, hc, hle⟩ := hRows.count_ok; exact ⟨n, by rw [hs'_cnt]; exact hc, hle⟩
     · intro i r0 g hs' hnm
       have hnm_l := (hnames_eq _).mp hnm
@@ -1127,7 +1158,7 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
       have hnm_l := (hnames_eq nm0).mp hnm0
       by_cases hcase : nm0 = nm ∧ inc0 = inc2
       · obtain ⟨rfl, rfl⟩ := hcase
-        refine ⟨hend2, ?_, closed_inc_ended_timed_of_rowsInv hclk' hR2 hreop_clean' hnm0 hinc0 hend2⟩
+        refine ⟨hend2, ?_, closed_inc_ended_timed_of_rowsInv hclk' hR2 hreop_clean' listenClean hnm0 hinc0 hend2⟩
         refine ⟨net, hnet, ?_, ?_, ?_, fun _ => hend2, ?_, fun _ => Or.inr hend2, fun _ => hend2,
           fun _ _ _ _ _ => Or.inr (Or.inr hend2), fun _ _ _ _ _ _ _ => Or.inr hend2⟩
         · show EndpointTraceUntimed _ _ _ _ _ inc.agreed (entries inc2.log) inc.start.isReopened
@@ -1166,7 +1197,7 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
           · exact hno ⟨i, r0, (hslot_fwd i r0 hs).resolve_left (fun h0 => hi h0.1) |>.2,
               hne0, hnm_i, by rw [← hnm_i]; exact hmatch_other i r0 inc0 hi (hnm_i ▸ hm0)⟩
         obtain ⟨hend, hunt, _⟩ := hRows.closed_inc_ended nm0 hnm_l inc0 hinc_l hno_l
-        exact ⟨hend, hunt, closed_inc_ended_timed_of_rowsInv hclk' hR2 hreop_clean' hnm0 hinc0 hend⟩
+        exact ⟨hend, hunt, closed_inc_ended_timed_of_rowsInv hclk' hR2 hreop_clean' listenClean hnm0 hinc0 hend⟩
     · -- unique_tcb
       intro i j r1 r2 hne_ij hs1 hs2 hf1 hf2
       rcases hslot_rel i r1 hs1 with ⟨hi_eq, hr1_eq⟩ | ⟨_, h1⟩
@@ -1225,11 +1256,13 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
       exact ⟨hne_i, hs, hact_i.2.1, hgl, hm0⟩
   -- 7. `NotBeforeInv`:
   have hNB' : NotBeforeInv mem laws s' cs2 (l ++ [ev1, ev2]) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i r0 inc0 hact_i hrt_ne
       exact hNB.rto_floor i r0 inc0 (hact_to_old i r0 inc0 hact_i).2 hrt_ne
     · intro i r0 inc0 hact_i hper_ne
       exact hNB.persist_floor i r0 inc0 (hact_to_old i r0 inc0 hact_i).2 hper_ne
+    · intro i r0 inc0 hact_i hper_ne
+      exact hNB.persist_at_una i r0 inc0 (hact_to_old i r0 inc0 hact_i).2 hper_ne
     · intro i r0 inc0 hact_i htw
       exact hNB.time_wait_exact i r0 inc0 (hact_to_old i r0 inc0 hact_i).2 htw
     · intro i r0 hs' hne_tw
@@ -1263,7 +1296,7 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
       · exact hNB.timers_wake_eq i r0 hs
   -- 8. `DueInv`:
   have hDue' : DueInv mem laws s' cs2 (l ++ [ev1, ev2]) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i r0 inc0 hact_i how_ne
       exact hDue.owed_conn_replies i r0 inc0 (hact_to_old i r0 inc0 hact_i).2 how_ne
     · intro i r0 inc0 hact_i hss_i
@@ -1303,6 +1336,8 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
       · exact Or.inr (Or.inl b)
       · exact Or.inr (Or.inr (Or.inl c))
       · exact Or.inr (Or.inr (Or.inr (by rw [hs'_clk]; omega)))
+    · intro i r0 inc0 hact_i hfin huna hlen
+      exact hDue.fin_queued_ready i r0 inc0 (hact_to_old i r0 inc0 hact_i).2 hfin huna hlen
     · intro i r0 inc0 hact_i hft_i hne_ss hpos heq
       rcases hDue.unsent_progress i r0 inc0 (hact_to_old i r0 inc0 hact_i).2 hft_i hne_ss hpos heq with a | b | c
       · exact Or.inl a
@@ -1351,7 +1386,8 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
           have h1' := inc_proto_time_le_of_host_le hR hclk.host_time_le hmatch0.in_names inc hinc_mem ev0 hev0
           rw [hclk.clock_eq] at h1'; exact Nat.le_trans h1' hle_l
         obtain ⟨hd0, hfr0⟩ := TcpLayerTopDataAlign.ackDeadlines_and_fresh_of_recoverable hrec hR hmatch0.in_names
-          hcs_nm hmatch0.not_ended (hRows.reopen_no_syn_data nm hmatch0.in_names) hproto_le_l
+          hcs_nm hmatch0.not_ended (hRows.reopen_no_syn_data nm hmatch0.in_names)
+          (hRows.listen_start_clean nm hmatch0.in_names) hproto_le_l
         rw [hproto2]
         refine ⟨?_, ?_⟩
         · -- AckDeadlinesOkCalls

@@ -80,7 +80,7 @@ theorem hostReads_snoc_closed {Message Secret : Type}
     (htime : ∀ e ∈ log, ∀ te, e.time = some te → te ≤ t)
     (hev : EvOk cs log (.closed t arr reply)) :
     HostReads cfgOf secret tolPpm cfg (log ++ [.closed t arr reply]) cs := by
-  refine ⟨fun nm hnm => ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨fun nm hnm => ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [names_snoc_closed] at hnm
     rw [subLog_snoc_closed]
     exact hR.1 nm hnm
@@ -145,8 +145,40 @@ theorem hostReads_snoc_closed {Message Secret : Type}
     rw [List.getElem?_append_left hlt] at hi
     rw [List.take_append_of_le_length (Nat.le_of_lt hlt)] at hpair ⊢
     exact hR.2.2.2.2.1 i nm x t0 l0 b0 r0 p hi hact hpair nm' hne
+  · intro i nm1 nm2 aw1 aw2 hne haw1 haw2
+    by_cases hle : i ≤ log.length
+    · rw [List.take_append_of_le_length hle] at haw1 haw2
+      exact hR.2.2.2.2.2.1 i nm1 nm2 aw1 aw2 hne haw1 haw2
+    · have htake : (log ++ [HostEv.closed t arr reply]).take i =
+          log ++ [HostEv.closed t arr reply] :=
+        List.take_of_length_le (by simp; omega)
+      rw [htake, recordAt_snoc_closed] at haw1
+      rw [htake, recordAt_snoc_closed] at haw2
+      have haw1' : aw1 ∈ (recordAt cs (log.take log.length) nm1).listening := by
+        rwa [List.take_length]
+      have haw2' : aw2 ∈ (recordAt cs (log.take log.length) nm2).listening := by
+        rwa [List.take_length]
+      exact hR.2.2.2.2.2.1 log.length nm1 nm2 aw1 aw2 hne haw1' haw2'
+  · intro nm hnm idx c hget hend hnext
+    rw [names_snoc_closed] at hnm
+    have hrec := hR.1 nm hnm
+    have hk : 1 ≤ ((cs nm).take (idx + 1)).foldl
+        (fun acc x => acc + x.own.length) 0 :=
+      foldl_own_length_pos_of_ended hrec.1 hrec.2.1 hget hend
+    have hle : ((cs nm).take (idx + 1)).foldl
+        (fun acc x => acc + x.own.length) 0 ≤ (subLog nm log).length := by
+      rw [foldl_own_length_eq, Nat.zero_add]
+      have hm := congrArg List.length hrec.2.2.2.2.2.1
+      simp only [List.length_map] at hm
+      rw [hm]
+      conv_rhs => rw [← List.take_append_drop (idx + 1) (cs nm)]
+      simp only [List.map_append, List.flatten_append, List.length_append]
+      omega
+    dsimp only
+    rw [hostPrefixAt_append_left nm log [HostEv.closed t arr reply] _ hk hle]
+    exact hR.2.2.2.2.2.2.1 nm hnm idx c hget hend hnext
   · rw [List.pairwise_append]
-    refine ⟨hR.2.2.2.2.2, List.pairwise_singleton _ _, ?_⟩
+    refine ⟨hR.2.2.2.2.2.2.2, List.pairwise_singleton _ _, ?_⟩
     intro a ha b hb ta tb hta htb
     rw [List.mem_singleton] at hb; subst hb
     simp only [HostEv.time, Option.some.injEq] at htb; subst htb

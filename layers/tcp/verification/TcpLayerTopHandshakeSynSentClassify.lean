@@ -13,10 +13,9 @@ SYN-RECEIVED with the <SYN,ACK> owed).
 
 The row facts come from the invariant: the phase and the send variables from
 `RowMatchesInc` (`phase_eq`, `snd_sync`), `SND.UNA = ISS` from
-`syn_una_iss_sync`, the bounds from `slot_wf`, and `SND.NXT = ISS + 1` from
-`pre_sync_clean`. The empty out-of-order queue (`hearly`) is a fact the Rust
-keeps (`start_sending` clears `recv.early` and nothing in SYN-SENT adds to it)
-that the invariant does not carry yet.
+`syn_una_iss_sync`, the bounds from `slot_wf`, and `SND.NXT = ISS + 1` and the
+empty out-of-order queue (`hearly`) from `pre_sync_clean`
+(`TcpLayerTopInv.synSent_early_empty_of_rowsInv`).
 -/
 
 open Aeneas Aeneas.Std Result
