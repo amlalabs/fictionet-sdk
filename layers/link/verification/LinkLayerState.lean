@@ -796,6 +796,49 @@ def whenMax : When → When → When
   | x, .Never => x
   | .At x, .At y => if x.val ≥ y.val then .At x else .At y
 
+/-- A neighbor no cache place holds stays so after one place is set to an
+entry that is not for it. -/
+theorem uncached_set {c : List nd.Neighbour6} {a : _root_.Link.Nd.Ip6} {i : Nat}
+    {n' : nd.Neighbour6} (h : ∀ n ∈ c, n.address ≠ 0#u128 → ip6Of n.address ≠ a)
+    (hn' : n'.address ≠ 0#u128 → ip6Of n'.address ≠ a) :
+    ∀ n ∈ c.set i n', n.address ≠ 0#u128 → ip6Of n.address ≠ a := by
+  intro n hn hnz
+  rcases List.mem_or_eq_of_mem_set hn with hm | rfl
+  · exact h n hm hnz
+  · exact hn' hnz
+
+/-- An element of a list with place `i` set to `x` is `x` or an element of the
+list with place `i` set to anything else. -/
+theorem mem_set_swap {α : Type _} {c : List α} {i : Nat} {x y n : α} (h : n ∈ c.set i x) :
+    n = x ∨ n ∈ c.set i y := by
+  obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem h
+  by_cases hij : i = j
+  · subst hij; left; exact List.getElem_set_self ..
+  · right
+    have hj' : j < (c.set i y).length := by simpa using hj
+    have e1 : (c.set i x)[j]'hj = c[j]'(by simpa using hj) := List.getElem_set_ne hij _
+    have e2 : (c.set i y)[j]'hj' = c[j]'(by simpa using hj) := List.getElem_set_ne hij _
+    rw [e1, ← e2]; exact List.getElem_mem hj'
+
+/-- In a cache whose places hold distinct neighbors, the neighbor of place `p`
+is held by no place once `p` is set to an entry that is not for it. -/
+theorem uncached_of_replaced {c : List nd.Neighbour6} {p : Nat} {nb0 n' : nd.Neighbour6}
+    (hlen : c.length = 8) (hget : c[p]? = some nb0) (hnz0 : nb0.address ≠ 0#u128)
+    (hnodup : ∀ i j, i < 8 → j < 8 → i ≠ j → ∀ n1 n2, c[i]? = some n1 → c[j]? = some n2 →
+      n1.address ≠ 0#u128 → n2.address ≠ 0#u128 → n1.address ≠ n2.address)
+    (hn' : n'.address ≠ 0#u128 → ip6Of n'.address ≠ ip6Of nb0.address) :
+    ∀ n ∈ c.set p n', n.address ≠ 0#u128 → ip6Of n.address ≠ ip6Of nb0.address := by
+  intro n hn hnz
+  obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn
+  have hj8 : j < 8 := by rw [List.length_set, hlen] at hj; exact hj
+  obtain ⟨hp, -⟩ := List.getElem?_eq_some_iff.mp hget
+  by_cases hjp : j = p
+  · subst hjp; rw [List.getElem_set_self] at hnz ⊢; exact hn' hnz
+  · rw [List.getElem_set_ne (Ne.symm hjp)] at hnz ⊢
+    intro e
+    exact hnodup j p hj8 (hlen ▸ hp) hjp _ _ (List.getElem?_eq_getElem (by rw [hlen]; exact hj8)) hget hnz hnz0
+      (ip6Of_inj e)
+
 /-- Expected earliest ND due time for `s`. -/
 def dueBound (s : ArrayLink) : Prop :=
   s.due.val ≤ s.nd.solicit_at.val ∧
@@ -804,7 +847,7 @@ def dueBound (s : ArrayLink) : Prop :=
   (∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 →
     s.due.val ≤ n.deadline.val ∧
     (n.want_ns ≠ .Nothing →
-      s.due.val ≤ activeAt (whenReady (whenMax s.nd.ns_unheld n.last_ns) s.nd.retrans_ms.val))) ∧
+      s.due.val ≤ activeAt (whenReady n.ns_spaced_from s.nd.retrans_ms.val))) ∧
   (∀ r ∈ s.nd.routers.val, r.address ≠ 0#u128 → s.due.val ≤ r.until.val)
 
 /-! ## The full state invariant `StateInv` -/
@@ -937,20 +980,24 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
     (n.want_ns ≠ .Nothing → n.sent.val < 3 ∧ (n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe)) ∧
     ((n.entry.reach = .Incomplete ∨ n.entry.reach = .Delay ∨ n.entry.reach = .Probe) → n.address ≠ 1#u128) ∧
     n.deadline.val = cacheDeadline s.nd n ∧
-    (∀ t : U64, n.last_ns = .At t → t.val ≤ s.now.val)
+    (∀ t : U64, n.ns_spaced_from = .At t → t.val ≤ s.now.val)
   owedNs_perm : q.nd.owedNs.Perm
     (s.nd.cache.val.filterMap fun n =>
       if n.address == 0#u128 then none
       else (readSolicit n.want_ns).map (ip6Of n.address, ·))
+  /-- Every solicitation to `a` went no later than the time `a`'s next one is
+  spaced from: its entry's `ns_spaced_from` while it has one, else `ns_unheld`
+  (where a new entry for `a` starts). -/
   nsTimes_bound : ∀ a t, t ∈ q.nd.nsTimes a →
     (∃ n ∈ s.nd.cache.val, n.address ≠ 0#u128 ∧ ip6Of n.address = a ∧
-      ∃ l : U64, n.last_ns = .At l ∧ t ≤ l.val) ∨
-    (∃ u : U64, s.nd.ns_unheld = .At u ∧ t ≤ u.val)
+      ∃ l : U64, n.ns_spaced_from = .At l ∧ t ≤ l.val) ∨
+    ((∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 → ip6Of n.address ≠ a) ∧
+      ∃ u : U64, s.nd.ns_unheld = .At u ∧ t ≤ u.val)
   ns_unheld_le : ∀ u : U64, s.nd.ns_unheld = .At u → u.val ≤ s.now.val
-  lastAnyNs_le : q.nd.lastAnyNs ≤ s.now.val
-  ns_unheld_le_last : ∀ u : U64, s.nd.ns_unheld = .At u → u.val ≤ q.nd.lastAnyNs
-  cache_last_ns_le_last : ∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 →
-    ∀ l : U64, n.last_ns = .At l → l.val ≤ q.nd.lastAnyNs
+  /-- An entry's solicitations are spaced from a time no later than its
+  timer's start, so each one is due within RetransTimer of `since`. -/
+  cache_spaced_le_since : ∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 →
+    ∀ l : U64, n.ns_spaced_from = .At l → l.val ≤ n.since.val
   retransChangedAt_le : q.nd.retransChangedAt ≤ s.now.val
   -- 9. ND Default Router List
   routers_nodup : ∀ i j, i < 2 → j < 2 → i ≠ j →
@@ -1384,9 +1431,7 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
                 simp [hcv, hno_nb6_addr]
               nsTimes_bound := by intro a t ht; simp [_root_.Link.Calls.State.initial] at ht
               ns_unheld_le := by intro u hu; cases hu
-              lastAnyNs_le := by simp [_root_.Link.Calls.State.initial]
-              ns_unheld_le_last := by intro u hu; cases hu
-              cache_last_ns_le_last := by
+              cache_spaced_le_since := by
                 intro n hn hnz
                 change n ∈ (arrayMutBack arenas.neighbours6 c1).val at hn
                 rw [hcv] at hn
@@ -1624,9 +1669,7 @@ theorem StateInv.tick {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       owedNs_perm := inv.owedNs_perm
       nsTimes_bound := inv.nsTimes_bound
       ns_unheld_le := fun u hu => Nat.le_trans (inv.ns_unheld_le u hu) hle
-      lastAnyNs_le := Nat.le_trans inv.lastAnyNs_le hle
-      ns_unheld_le_last := inv.ns_unheld_le_last
-      cache_last_ns_le_last := inv.cache_last_ns_le_last
+      cache_spaced_le_since := inv.cache_spaced_le_since
       retransChangedAt_le := Nat.le_trans inv.retransChangedAt_le hle
       routers_nodup := inv.routers_nodup
       routers_eq := inv.routers_eq

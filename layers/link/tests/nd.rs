@@ -1196,3 +1196,98 @@ fn stale_to_delay_preserves_evictable_cache_slot() {
     assert!(matches!(l.header(&hop(eighth)), Sending::Later));
     assert_eq!(l.nd.entry(eighth).map(|e| e.reach), Some(Reach::Stale));
 }
+
+/// A neighbour solicited at 3100 and then made STALE by an unsolicited
+/// advertisement.
+const GONE: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_000b;
+/// A neighbour first wanted at 3300.
+const LATER: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_000c;
+
+/// The targets of the Neighbor Solicitations among `frames`.
+fn solicited(frames: Vec<Vec<u8>>) -> Vec<u128> {
+    not_rs(frames)
+        .iter()
+        .filter(|s| s.kind == 135)
+        .filter_map(|s| s.target)
+        .collect()
+}
+
+/// `YOU` solicited at 3000, `GONE` solicited at 3100 and STALE at 3150,
+/// six more STALE neighbours filling the cache at 3200, and `LATER`
+/// wanted at 3300, which takes `GONE`'s place: `GONE`'s entry, whose
+/// last solicitation went at 3100, is evicted after `YOU`'s went.
+fn gone_evicted() -> Link<Arrays> {
+    let mut l = assigned();
+    l.want(3000, &hop(YOU));
+    assert_eq!(solicited(drain(&mut l, 3000)), vec![YOU]);
+    l.want(3100, &hop(GONE));
+    assert_eq!(solicited(drain(&mut l, 3100)), vec![GONE]);
+    let f = icmp6(
+        OURS,
+        OTHER,
+        GONE,
+        ME,
+        255,
+        &na(false, false, true, GONE, Some(OTHER)),
+    );
+    l.arrive(3150, Wire { bytes: &f });
+    assert_eq!(l.nd.entry(GONE).map(|e| e.reach), Some(Reach::Stale));
+    for i in 0x10u128..0x16 {
+        let source = 0xfe80_0000_0000_0000_0000_0000_0000_0000 | i;
+        let f = icmp6(OURS, PEER, source, ME, 255, &ns(ME, Some(PEER)));
+        l.arrive(3200, Wire { bytes: &f });
+        assert_eq!(l.nd.entry(source).map(|e| e.reach), Some(Reach::Stale));
+    }
+    drain(&mut l, 3200);
+    l.want(3300, &hop(LATER));
+    assert_eq!(l.nd.entry(GONE), None, "the STALE entry made room");
+    assert_eq!(l.nd.entry(LATER).map(|e| e.reach), Some(Reach::Incomplete));
+    l
+}
+
+#[test]
+fn a_retransmission_is_not_put_off_by_another_neighbours_eviction() {
+    // RFC 4861 7.2.2: retransmit "approximately every RetransTimer
+    // milliseconds". `YOU`'s last went at 3000; the eviction of `GONE`,
+    // whose last went at 3100, does not move `YOU`'s next to 4100.
+    let mut l = gone_evicted();
+    assert!(solicited(drain(&mut l, 3999)).is_empty());
+    assert_eq!(solicited(drain(&mut l, 4000)), vec![YOU]);
+}
+
+#[test]
+fn a_recreated_entry_waits_retrans_timer_after_its_addresss_last_solicitation() {
+    // RFC 4861 7.3.3: "A node MUST NOT send Neighbor Solicitations to the
+    // same neighbor more frequently than once every RetransTimer
+    // milliseconds." `GONE`'s last went at 3100, before its entry was
+    // evicted; a new entry for it solicits no sooner than 4100.
+    let mut l = gone_evicted();
+    l.want(3400, &hop(GONE));
+    assert_eq!(l.nd.entry(GONE).map(|e| e.reach), Some(Reach::Incomplete));
+    for t in [3400, 3500, 4000] {
+        assert!(!solicited(drain(&mut l, t)).contains(&GONE), "at {t}");
+    }
+    assert!(solicited(drain(&mut l, 4100)).contains(&GONE));
+}
+
+#[test]
+fn a_recreated_entry_waits_for_a_retrans_timer_raised_after_the_eviction() {
+    // RFC 4861 7.3.3, with RetransTimer raised to 5000 after `GONE`'s
+    // entry was evicted: `GONE`'s next solicitation waits until 8100.
+    let mut l = gone_evicted();
+    let f = icmp6(
+        OURS,
+        PEER,
+        ROUTER,
+        ALL_NODES,
+        255,
+        &ra(64, 0, 0, 5000, None, None),
+    );
+    l.arrive(3350, Wire { bytes: &f });
+    l.want(3400, &hop(GONE));
+    assert_eq!(l.nd.entry(GONE).map(|e| e.reach), Some(Reach::Incomplete));
+    for t in [3400, 4100, 8099] {
+        assert!(!solicited(drain(&mut l, t)).contains(&GONE), "at {t}");
+    }
+    assert!(solicited(drain(&mut l, 8100)).contains(&GONE));
+}

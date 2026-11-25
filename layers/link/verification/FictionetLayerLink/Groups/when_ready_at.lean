@@ -2,6 +2,8 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.When
+public import FictionetLayerLink.Groups.Kept
+public import FictionetLayerLink.Groups.Medium
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -26,5 +28,20 @@ def when_ready_at (when : When) (duration : Std.U64) : Result Std.U64 := do
   match when with
   | When.Never => ok 0#u64
   | When.At t => ok (core.num.U64.saturating_add t duration)
+
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::ns_ready_at]:
+    Source: 'layers/link/src/discovery.rs'
+    Visibility: public -/
+def discovery.Link.ns_ready_at
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (ns_spaced_from : When) :
+  Result Std.U64
+  := do
+  when_ready_at ns_spaced_from self.nd.retrans_ms
 
 end fictionet_layer_link
