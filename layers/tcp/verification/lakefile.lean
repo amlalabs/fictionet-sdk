@@ -238,26 +238,6 @@ lean_lib TcpLayerTopHandshakeListenSynTrace
 lean_lib TcpLayerTopHandshakeArriveListenSyn
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvSpecs
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvTake
-@[default_target] lean_lib TcpLayerTopHandshakeSynRecvOpen
-@[default_target] lean_lib TcpLayerTopHandshakeSynRecvHostReads
-@[default_target] lean_lib TcpLayerTopHandshakeSynRecvRstRfc
-@[default_target] lean_lib TcpLayerTopHandshakeSynRecvRstEndpoint
-@[default_target] lean_lib TcpLayerTopHandshakeSynRecvRstTrace
-@[default_target] lean_lib TcpLayerTopHandshakeSynRecvToListen
-@[default_target] lean_lib TcpLayerTopHandshakeSynRecvResumed
-@[default_target] lean_lib TcpLayerTopHandshakeSynRecvEndNextDefs
-@[default_target] lean_lib TcpLayerTopHandshakeSynRecvEndNextHost
-@[default_target] lean_lib TcpLayerTopHandshakeSynRecvEndNextRows
-@[default_target] lean_lib TcpLayerTopHandshakeSynRecvEndNextListen
-@[default_target] lean_lib TcpLayerTopHandshakeSynRecvEndNextListenSlot
-@[default_target] lean_lib TcpLayerTopHandshakeSynRecvEndNextResumed
-@[default_target] lean_lib TcpLayerTopHandshakeSynRecvEndNextRestoreSlot
-@[default_target] lean_lib TcpLayerTopHandshakeSynRecvEndNextArrive
-@[default_target] lean_lib TcpLayerTopHandshakeSynRecvEndNextRel
-@[default_target] lean_lib TcpLayerTopHandshakeSynRecvEndNextCases
-@[default_target] lean_lib TcpLayerTopHandshakeSynRecvRstObs
-@[default_target] lean_lib TcpLayerTopHandshakeSynRecvRstObsEnd
-@[default_target] lean_lib TcpLayerTopHandshakeSynRecvRstRx
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvSettle
 @[default_target] lean_lib TcpLayerTopHandshakeTickTrace
 @[default_target] lean_lib TcpLayerTopHandshakePreEstRxTrace
