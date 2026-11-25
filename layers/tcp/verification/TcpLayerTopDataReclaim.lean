@@ -362,14 +362,24 @@ theorem endpointTraceUntimed_snoc_reclaimStep {Secret : Type}
       have hi1 := hnp6 i t0 hi' y hy r2 hr2 hreach hpa
       obtain ⟨k, t', hresp, hk⟩ := hR2.2 i t0 hi' hi1 y hy r2 hr2 hreach hpa
       have hltk : k < tr.length := by
-        by_contra hge; rw [List.getElem?_eq_none (Nat.le_of_not_lt hge)] at hk; cases hk
-      exact ⟨k, t', by rw [inResponse_snoc_of_le tr e i k (Nat.le_of_lt hltk)]; exact hresp,
-        by rw [getElem?_snoc_lt hltk]; exact hk⟩
+        rcases hk with hk | ⟨_, _, hk⟩ <;> exact (List.getElem?_eq_some_iff.mp hk).1
+      refine ⟨k, t', by rw [inResponse_snoc_of_le tr e i k (Nat.le_of_lt hltk)]; exact hresp, ?_⟩
+      rcases hk with hk | ⟨hp, hpo, hk⟩
+      · exact Or.inl (by rw [getElem?_snoc_lt hltk]; exact hk)
+      · exact Or.inr ⟨by rw [take_snoc_of_le (Nat.le_of_lt hlti)]; exact hp,
+          by rw [take_snoc_of_le (Nat.le_of_lt hlti)]; exact hpo,
+          by rw [getElem?_snoc_lt hltk]; exact hk⟩
   -- 13. TimeoutCloseOk
-  · intro i t0 hi
-    obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (rs_ne_timeout he t0)
+  · intro i t0 cause hcause hi
+    have hne_c : e ≠ .wire (.closed t0 cause) := by
+      intro heq
+      rcases he with rfl | rfl | ⟨c, rfl, hc⟩
+      · cases heq
+      · cases heq
+      · rcases hcause with rfl | rfl <;> rcases hc with rfl | rfl | rfl <;> cases heq
+    obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi hne_c
     rw [take_snoc_of_le (Nat.le_of_lt hlti)]
-    rcases hTimeoutClose i t0 hi' with ⟨j, te, y, r2, hresp, hj, hrest⟩ | h2 | h3
+    rcases hTimeoutClose i t0 cause hcause hi' with ⟨j, te, y, r2, hresp, hj, hrest⟩ | h2 | h3
     · have hji := lt_of_inResponse hresp
       exact Or.inl ⟨j, te, y, r2,
         by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,

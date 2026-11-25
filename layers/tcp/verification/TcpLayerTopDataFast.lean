@@ -58,19 +58,19 @@ theorem arrive_ingest_sack_spec {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lwE : PoolProofs.Lawful eR eM)
-    (c : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded)
+    (c : conn.Conn B E) (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8)
     (hinv : SackBoardInv lwE c)
     (hcap : (lwE.view c.sacked.rows).length < Usize.max)
     (huna_lt : c.send.una.val < 2 ^ 62) :
-    ∃ c', arrive.Conn.ingest_sack bR bM eR eM c decoded = ok c' ∧
+    ∃ c', arrive.Conn.ingest_sack_blocks bR bM eR eM c sack sack_len = ok c' ∧
       c' = { c with sacked := c'.sacked, cold_mask := c'.cold_mask } ∧
       SackBoardInv lwE c' ∧
       (lwE.view c'.sacked.rows).length = (lwE.view c.sacked.rows).length ∧
       (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
         (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
-  unfold arrive.Conn.ingest_sack
+  unfold arrive.Conn.ingest_sack_blocks
   simp only [lift, bind_ok]
-  set count := UScalar.cast .Usize decoded.options.sack_len
+  set count := UScalar.cast .Usize sack_len
   set limit := if count <= 4#usize then count else 4#usize
   have hlim_eq : (if count <= 4#usize then ok count else ok 4#usize) = ok limit := by
     by_cases h : count <= 4#usize <;> simp only [h, ↓reduceIte, limit]
@@ -86,7 +86,7 @@ theorem arrive_ingest_sack_spec {B E : Type}
       SackBoardInv lwE c0 →
       (lwE.view c0.sacked.rows).length = (lwE.view c.sacked.rows).length →
       c0.send.una = c.send.una → c0.send.max = c.send.max →
-      ∃ c1, arrive.Conn.ingest_sack_loop eR eM c0 decoded.options.sack limit i = ok c1 ∧
+      ∃ c1, arrive.Conn.ingest_sack_blocks_loop eR eM c0 sack limit i = ok c1 ∧
         c1 = { c0 with sacked := c1.sacked } ∧
         SackBoardInv lwE c1 ∧
         (lwE.view c1.sacked.rows).length = (lwE.view c.sacked.rows).length := by
@@ -94,19 +94,19 @@ theorem arrive_ingest_sack_spec {B E : Type}
     induction fuel with
     | zero =>
       intro c0 i hi hfuel hinv0 hcap0 _ _
-      unfold arrive.Conn.ingest_sack_loop
+      unfold arrive.Conn.ingest_sack_blocks_loop
       have hge : ¬ (i < limit) := fun hlt => by have : i.val < limit.val := hlt; omega
       simp only [hge, ↓reduceIte]
       exact ⟨c0, rfl, rfl, hinv0, hcap0⟩
     | succ fuel ih =>
       intro c0 i hi hfuel hinv0 hcap0 huna0 hmax0
-      unfold arrive.Conn.ingest_sack_loop
+      unfold arrive.Conn.ingest_sack_blocks_loop
       by_cases hlt : i < limit
       · have hltv : i.val < limit.val := hlt
         simp only [hlt, ↓reduceIte]
         obtain ⟨blk, hblk, -⟩ := ok_of_spec
-          (Array.index_usize_spec decoded.options.sack i (by
-            have hlen4 : decoded.options.sack.length = 4 := decoded.options.sack.property
+          (Array.index_usize_spec sack i (by
+            have hlen4 : sack.length = 4 := sack.property
             omega))
         obtain ⟨left, hleft, -⟩ := ok_of_spec
           (lift_seq_spec c0.send.una blk.left (by rw [huna0]; exact huna_lt))
@@ -450,26 +450,30 @@ theorem arrive_sack_recovery_spec {B E : Type}
     exact ⟨_, rfl, rfl, hcgeq, hcg_pos⟩
   | No | Lost =>
     simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-    obtain ⟨pm, hpm, hpmv⟩ := ok_of_spec
-      (UScalar.add_spec (x := pipe) (y := c.congestion.mss) (by rw [u64_scalar_max_val]; omega))
-    rw [hpm, bind_ok]
-    by_cases hlt : c.congestion.ssthresh < pm
-    · simp only [hlt, ↓reduceIte]
+    by_cases hcap_ep : c.send_cold.ep_seg_sent >= c.send_cold.ep_seg_budget
+    · simp only [hcap_ep, ↓reduceIte]
       exact ⟨_, rfl, rfl, hcgeq, hcg_pos⟩
-    · simp only [hlt, ↓reduceIte]
-      obtain ⟨m1, hm1, -⟩ := max64_spec c.send.una c.send_cold.rxt
-      obtain ⟨h0, h1, hfh⟩ := assemble_first_hole_spec lwE c.sacked m1 edge hinv.len_le hcap
-      simp only [hm1, hfh, bind_ok, uncurry_apply_pair]
-      by_cases hge : h0 >= h1
-      · simp only [hge, ↓reduceIte]
+    · simp only [hcap_ep, ↓reduceIte]
+      obtain ⟨pm, hpm, hpmv⟩ := ok_of_spec
+        (UScalar.add_spec (x := pipe) (y := c.congestion.mss) (by rw [u64_scalar_max_val]; omega))
+      rw [hpm, bind_ok]
+      by_cases hlt : c.congestion.ssthresh < pm
+      · simp only [hlt, ↓reduceIte]
         exact ⟨_, rfl, rfl, hcgeq, hcg_pos⟩
-      · simp only [hge, ↓reduceIte]
-        have hpipe_le_sst : pipe.val ≤ c.congestion.ssthresh.val := by
-          have : ¬ c.congestion.ssthresh.val < pm.val := hlt; omega
-        obtain ⟨rm, hrm, -⟩ := ok_of_spec
-          (UScalar.sub_spec (x := c.congestion.ssthresh) (y := pipe) hpipe_le_sst)
-        rw [hrm, bind_ok]
-        exact ⟨_, rfl, rfl, hcgeq, hcg_pos⟩
+      · simp only [hlt, ↓reduceIte]
+        obtain ⟨m1, hm1, -⟩ := max64_spec c.send.una c.send_cold.rxt
+        obtain ⟨h0, h1, hfh⟩ := assemble_first_hole_spec lwE c.sacked m1 edge hinv.len_le hcap
+        simp only [hm1, hfh, bind_ok, uncurry_apply_pair]
+        by_cases hge : h0 >= h1
+        · simp only [hge, ↓reduceIte]
+          exact ⟨_, rfl, rfl, hcgeq, hcg_pos⟩
+        · simp only [hge, ↓reduceIte]
+          have hpipe_le_sst : pipe.val ≤ c.congestion.ssthresh.val := by
+            have : ¬ c.congestion.ssthresh.val < pm.val := hlt; omega
+          obtain ⟨rm, hrm, -⟩ := ok_of_spec
+            (UScalar.sub_spec (x := c.congestion.ssthresh) (y := pipe) hpipe_le_sst)
+          rw [hrm, bind_ok]
+          exact ⟨_, rfl, rfl, hcgeq, hcg_pos⟩
 
 #print axioms runs_add_spec
 #print axioms arrive_ingest_sack_spec
