@@ -257,6 +257,8 @@ lean_lib TcpLayerTopHandshakeListenSynTrace
 lean_lib TcpLayerTopHandshakeArriveListenSyn
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvSpecs
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvTake
+-- Phase 1: take_general for a LISTEN or SYN-SENT row (no settling).
+@[default_target] lean_lib TcpLayerTopHandshakeTakeRow
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvSettle
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvListenRules
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvBoundLocal
