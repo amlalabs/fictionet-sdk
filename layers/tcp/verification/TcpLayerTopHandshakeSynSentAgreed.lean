@@ -41,6 +41,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynSentAgreed
 
+variable {Message : Type}
+
 theorem endpointTraceUntimed_agreed_noProc {Secret : Type} (cfgOf : Secret → LocalConfig)
     (secret : Secret) (net : Network) (tolPpm : Nat) (cfg : EndpointConfig)
     (a a' : Agreed) {tr : List (Entry Message)} (reopened : Bool)
