@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeListenSynTrace
+import TcpLayerCalls
 import TcpLayerTopHandshakeOpen
 import TcpLayerTopHandshakeSynRecvTake
 import TcpLayerTopHandshakeSynRecvToListen
@@ -579,6 +580,27 @@ theorem arrive_listen_syn_step {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
 
 /-! ## Part 2: Per-row well-formedness & `NotBeforeInv` for `row'` -/
 
+private abbrev AcceptedSynTimers {Bf Rn : Type} (row' : conn.Conn Bf Rn) : Prop :=
+  row'.timers.retransmit = seq.FAR ∧
+  row'.timers.persist = seq.FAR ∧
+  row'.timers.time_wait = seq.FAR ∧
+  row'.timers.ack = seq.FAR ∧
+  row'.timers.idle = seq.FAR ∧
+  row'.keep_alive_at = seq.FAR ∧
+  row'.user_timeout_at = seq.FAR ∧
+  row'.keep_alive_owed = conn.KeepAlive.No ∧
+  row'.reopen.tw_at_far = false ∧
+  row'.reopen.from_tw = false ∧
+  keepAliveDeadline row' = seq.FAR.val ∧
+  userTimeoutDeadline row' = seq.FAR.val ∧
+  1000 ≤ row'.rtt_config.minimum.val ∧
+  row'.rtt_config = { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 } ∧
+  row'.timers.wake.val =
+    min row'.timers.retransmit.val
+      (min row'.timers.ack.val
+        (min row'.timers.time_wait.val
+          (min row'.timers.persist.val row'.timers.idle.val)))
+
 theorem accept_syn_row_wf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -656,25 +678,7 @@ theorem accept_syn_row_wf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       row'.recv.edge.val - row'.recv.next.val ≤
         ((bufLaw laws).view row'.recv.buffer.storage).length - row'.recv.buffer.len.val ∧
       (row'.retrans.probe_since = seq.FAR ∨ row'.retrans.probe_since.val ≤ row'.now.val)) ∧
-    (row'.timers.retransmit = seq.FAR ∧
-      row'.timers.persist = seq.FAR ∧
-      row'.timers.time_wait = seq.FAR ∧
-      row'.timers.ack = seq.FAR ∧
-      row'.timers.idle = seq.FAR ∧
-      row'.keep_alive_at = seq.FAR ∧
-      row'.user_timeout_at = seq.FAR ∧
-      row'.keep_alive_owed = conn.KeepAlive.No ∧
-      row'.reopen.tw_at_far = false ∧
-      row'.reopen.from_tw = false ∧
-      keepAliveDeadline row' = seq.FAR.val ∧
-      userTimeoutDeadline row' = seq.FAR.val ∧
-      1000 ≤ row'.rtt_config.minimum.val ∧
-      row'.rtt_config = { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 } ∧
-      row'.timers.wake.val =
-        min row'.timers.retransmit.val
-          (min row'.timers.ack.val
-            (min row'.timers.time_wait.val
-              (min row'.timers.persist.val row'.timers.idle.val)))) ∧
+    AcceptedSynTimers row' ∧
     (row'.retrans.r1_ms = 3000#u64 ∧ row'.retrans.r2_syn_ms = 180000#u64 ∧
       (row'.retrans.r2_ms = seq.FAR ∨ 3000 < row'.retrans.r2_ms.val)) ∧
     row'.agreed.receive_shift.val =
@@ -2062,7 +2066,167 @@ theorem arrive_listen_syn_host_and_ontime {M Bf Rn Rw Ow : Type} {mem : memory.M
 
 /-! ## Part 5: Complete `ArriveObl` for `Listen + SYN → SynReceived` -/
 
-set_option maxHeartbeats 1000000 in
+private theorem listen_syn_not_before {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {s s2 : Tcp M Bf Rn Rw Ow}
+    {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {he : HostEv Msg}
+    {at_ : Usize} {finalRow : conn.Conn Bf Rn} {inc' : Inc Msg}
+    (hnb : NotBeforeInv mem laws s cs l)
+    (hact_cases : ∀ j rj c0, ActiveRowInc mem laws s2 cs' (l ++ [.host he]) j rj c0 →
+      (at_ = j ∧ finalRow = rj ∧ inc' = c0) ∨ (j ≠ at_ ∧ ActiveRowInc mem laws s cs l j rj c0))
+    (hslot2_cases : ∀ j rj, SlotSome mem s2 j rj ↔
+      (at_ = j ∧ finalRow = rj) ∨ (j ≠ at_ ∧ SlotSome mem s j rj))
+    (hr'_st : finalRow.state = .SynReceived)
+    (hnb_row' : AcceptedSynTimers finalRow) : NotBeforeInv mem laws s2 cs' (l ++ [.host he]) :=
+    { rto_floor := fun j rj c0 ha hrt => by
+        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
+        · exact absurd hnb_row'.1 hrt
+        · exact hnb.rto_floor j rj c0 ha0 hrt
+      persist_floor := fun j rj c0 ha hpt => by
+        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
+        · exact absurd hnb_row'.2.1 hpt
+        · exact hnb.persist_floor j rj c0 ha0 hpt
+      persist_at_una := fun j rj c0 ha hpt => by
+        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
+        · exact (hpt hnb_row'.2.1).elim
+        · exact hnb.persist_at_una j rj c0 ha0 hpt
+      time_wait_exact := fun j rj c0 ha htw => by
+        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
+        · rw [hr'_st] at htw; cases htw
+        · exact hnb.time_wait_exact j rj c0 ha0 htw
+      time_wait_only := fun j rj hsj hne => by
+        rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hs_old⟩
+        · exact ⟨hnb_row'.2.2.1, hnb_row'.2.2.2.2.2.2.2.2.1⟩
+        · exact hnb.time_wait_only j rj hs_old hne
+      user_timeout_valid := fun j rj hsj hut => by
+        rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hs_old⟩
+        · exact absurd hnb_row'.2.2.2.2.2.2.1 hut
+        · exact hnb.user_timeout_valid j rj hs_old hut
+      idle_positive_and_eligible := fun j rj hsj hid => by
+        rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hs_old⟩
+        · exact absurd hnb_row'.2.2.2.2.1 hid
+        · exact hnb.idle_positive_and_eligible j rj hs_old hid
+      idle_deadlines_exact := fun j rj hsj => by
+        rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hs_old⟩
+        · refine ⟨by rw [hnb_row'.2.2.2.2.1, hnb_row'.2.2.2.2.2.1, hnb_row'.2.2.2.2.2.2.1]; simp,
+                  fun _ => hnb_row'.2.2.2.2.2.2.2.1,
+                  fun _ => ⟨hnb_row'.2.2.2.2.2.1, hnb_row'.2.2.2.2.2.2.1, hnb_row'.2.2.2.2.2.2.2.1⟩,
+                  fun _ => ⟨by
+                              rw [hnb_row'.2.2.2.2.2.1]
+                              exact hnb_row'.2.2.2.2.2.2.2.2.2.2.1.symm,
+                            by
+                              rw [hnb_row'.2.2.2.2.2.2.1]
+                              exact hnb_row'.2.2.2.2.2.2.2.2.2.2.2.1.symm⟩⟩
+        · exact hnb.idle_deadlines_exact j rj hs_old
+      rtt_min_floor := fun j rj hsj => by
+        rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hs_old⟩
+        · exact ⟨hnb_row'.2.2.2.2.2.2.2.2.2.2.2.2.1, hnb_row'.2.2.2.2.2.2.2.2.2.2.2.2.2.1⟩
+        · exact hnb.rtt_min_floor j rj hs_old
+      timers_wake_eq := fun j rj hsj => by
+        rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hs_old⟩
+        · exact hnb_row'.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+        · exact hnb.timers_wake_eq j rj hs_old }
+
+private theorem dueInv_after_listen_syn
+    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {s s2 : Tcp M Bf Rn Rw Ow}
+    {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {he : HostEv Msg}
+    {at_ : Usize} {finalRow : conn.Conn Bf Rn} {inc' : Inc Msg} {rx : Rx}
+    {eff : U64}
+    (hdue : DueInv mem laws s cs l)
+    (hact_cases : ∀ j rj c0, ActiveRowInc mem laws s2 cs' (l ++ [.host he]) j rj c0 →
+      (at_ = j ∧ finalRow = rj ∧ inc' = c0) ∨
+        (j ≠ at_ ∧ ActiveRowInc mem laws s cs l j rj c0))
+    (hslot2_cases : ∀ j rj, SlotSome mem s2 j rj ↔
+      (at_ = j ∧ finalRow = rj) ∨ (j ≠ at_ ∧ SlotSome mem s j rj))
+    (hr'_owes : finalRow.owes = true)
+    (hr'_rst : finalRow.reset = conn.Reset.None)
+    (noPending : NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
+      (entries inc'.log) inc'.start.isReopened)
+    (hproto' : inc'.proto = [.received rx])
+    (noAck : needsAck inc'.agreed [] rx = false)
+    (finalClock : s2.clock = eff) (hclk_le : s.clock.val ≤ eff.val)
+    (finalReports : s2.reports_owed = s.reports_owed) :
+    DueInv mem laws s2 cs' (l ++ [.host he]) := by
+  have rowReady : RowReadyOrDeferred finalRow := Or.inl hr'_owes
+  exact
+    { owed_conn_replies := fun j rj c0 ha how => by
+        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
+        · exact Or.inl hr'_owes
+        · exact hdue.owed_conn_replies j rj c0 ha0 how
+      active_open_syn_due := fun j rj c0 ha hst hne => by
+        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
+        · exact Or.inl hr'_owes
+        · exact hdue.active_open_syn_due j rj c0 ha0 hst hne
+      ack_deadline_armed := fun j rj c0 idx r0 ha hi hna hno => by
+        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
+        · rw [hproto'] at hi
+          cases idx with
+          | zero =>
+            simp only [List.getElem?_cons_zero, Option.some.injEq, Event.received.injEq] at hi
+            subst hi
+            have hnf := noAck
+            simp only [List.take_zero] at hna; rw [hnf] at hna; cases hna
+          | succ _ => simp at hi
+        · rcases hdue.ack_deadline_armed j rj c0 idx r0 ha0 hi hna hno with ⟨h1, h2, h3, h4⟩
+          refine ⟨h1, h2, h3, ?_⟩
+          rcases h4 with h4a | ⟨h4b1, h4b2, h4b3⟩ | h4c
+          · exact Or.inl h4a
+          · refine Or.inr (Or.inl ⟨h4b1, h4b2, ?_⟩)
+            rcases h4b3 with hdb | hle
+            · exact Or.inl (TcpLayerTopRecoverable.ackDeferredBelow_append_right hdb)
+            · exact Or.inr (by rw [finalClock]; exact Nat.le_trans hle hclk_le)
+          · exact Or.inr (Or.inr h4c)
+      unacked_rto_armed := fun j rj c0 t0 ha heo => by
+        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
+        · rw [hproto'] at heo
+          simp [earliestOutstanding, sndState, SndState.init, withPrefix, withPrefixAux, sndStep] at heo
+        · obtain ⟨h1, h2⟩ := hdue.unacked_rto_armed j rj c0 t0 ha0 heo
+          refine ⟨h1, ?_⟩
+          rcases h2 with h2a | h2b | h2c
+          · exact Or.inl h2a
+          · exact Or.inr (Or.inl h2b)
+          · exact Or.inr (Or.inr (by rw [finalClock]; omega))
+      zwp_armed := fun j rj c0 b ha hpw hb => by
+        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
+        · exact ⟨fun _ => Or.inl rowReady, fun _ => Or.inl rowReady⟩
+        · obtain ⟨h1, h2⟩ := hdue.zwp_armed j rj c0 b ha0 hpw hb
+          refine ⟨fun h => ?_, fun h => ?_⟩
+          · rcases h1 h with ha1 | hb1 | hc1
+            · exact Or.inl ha1
+            · exact Or.inr (Or.inl hb1)
+            · exact Or.inr (Or.inr (by rw [finalClock]; omega))
+          · rcases h2 h with ha1 | hb1 | hc1
+            · exact Or.inl ha1
+            · exact Or.inr (Or.inl hb1)
+            · exact Or.inr (Or.inr (by rw [finalClock]; omega))
+      fin_queued_progress := fun j rj c0 ha hfq => by
+        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
+        · exact Or.inl rowReady
+        · rcases hdue.fin_queued_progress j rj c0 ha0 hfq with h1 | h2 | h3 | h4
+          · exact Or.inl h1
+          · exact Or.inr (Or.inl h2)
+          · exact Or.inr (Or.inr (Or.inl h3))
+          · exact Or.inr (Or.inr (Or.inr (by rw [finalClock]; omega)))
+      fin_queued_ready := fun j rj c0 ha queued acknowledged empty => by
+        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
+        · exact Or.inl hr'_owes
+        · exact hdue.fin_queued_ready j rj c0 ha0 queued acknowledged empty
+      unsent_progress := fun j rj c0 ha hft hns hb hu => by
+        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
+        · exact Or.inl rowReady
+        · rcases hdue.unsent_progress j rj c0 ha0 hft hns hb hu with h1 | h2 | h3
+          · exact Or.inl h1
+          · exact Or.inr (Or.inl h2)
+          · exact Or.inr (Or.inr (by rw [finalClock]; omega))
+      pending_reset_tracked := fun j rj hsj hrstj => by
+        rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hs_old⟩
+        · exact absurd hr'_rst hrstj
+        · exact hdue.pending_reset_tracked j rj hs_old hrstj
+      pending_report_pullable := fun j rj c0 ha hnp => by
+        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
+        · exact False.elim (hnp noPending)
+        · rw [finalReports]; exact hdue.pending_report_pullable j rj c0 ha0 hnp }
+
 theorem arrive_transport_listen_syn {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -2073,11 +2237,6 @@ theorem arrive_transport_listen_syn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : TcpProtoSpec.Segment)
     (at_ : Usize) (row : conn.Conn Bf Rn)
     (hRel : TcpTopRel mem laws config key s l h)
-    (hrec : ∀ {s0 l0 h0}, TcpTopRel mem laws config key s0 l0 h0 →
-      (tcpHostForm config.receive_bytes key).Recoverable l0
-        ((tcpHostForm config.receive_bytes key).latest l0))
-    (hhost_le : ∀ a ∈ toHostLog l, ∀ ta, a.time = some ta →
-      ta ≤ (tcpHostForm config.receive_bytes key).clock l now)
     (hnet_of : network_of srcA dstA = ok (some net))
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (hign : syn_ignored decoded.fields.flags syns net = ok false)
@@ -2121,6 +2280,11 @@ theorem arrive_transport_listen_syn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
     ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   let r := tcpHostForm config.receive_bytes key
   let t := r.clock l now
+  have hhost_le : ∀ a ∈ toHostLog l, ∀ ta, a.time = some ta → ta ≤ t := by
+    intro entry member time recorded
+    have before := hRel.clock_inv.host_time_le entry member time recorded
+    rw [hRel.clock_inv.clock_eq] at before
+    exact Nat.le_trans before (Nat.le_max_right _ _)
   obtain ⟨eff, ts_off, s2, row', sg, ends, heff, harr, -, hsg_seq, hsg_flags, -, hsg_stamps, -, hhel, hher,
       hhen, htsOffset, hacc, finalOwed, finalOwedStart, finalOwedLen, finalKey, finalTurn, finalReports,
       finalAdvice, finalDeferred, finalDeferredAt, finalClock, finalCount, finalSelected, finalOther⟩ :=
@@ -2330,7 +2494,6 @@ theorem arrive_transport_listen_syn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
   let finalRow : conn.Conn Bf Rn :=
     { row' with send_cold := { row'.send_cold with ts_offset := ts_off } }
   have matchedFinalRow := rowMatchesInc_set_ts_offset ts_off hrm_new
-  have rowReady : RowReadyOrDeferred finalRow := Or.inl hr'_owes
   have offsetValue : ts_off.val = (tcpTsOffset key
       (match ends.network with
         | .V4 source destination => TcpProtoSpec.Network.ipv4 source.bv destination.bv
@@ -2394,6 +2557,67 @@ theorem arrive_transport_listen_syn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
       have hnm_l := (hnames' _).mp hm.in_names
       simp only [cs', hnm_ne, hnm_l, ↓reduceIte] at hgl
       exact Or.inr ⟨hja, hs_old, hne, hgl, hrm_other_back _ _ _ hnm_ne hm⟩
+  have reopenNoSynData : ∀ n ∈ names (toHostLog (l ++ [.host he])), ∀ c ∈ cs' n,
+      ∀ y m, c.carried = [.entry (.received y m)] →
+        y.d.queued = [] ∧ y.seg.header.flags.fin = false := by
+    intro n hn c0 hc0 y m hcar
+    have hn_l := (hnames' n).mp hn
+    by_cases hnn : n = nm
+    · subst n
+      simp only [cs', ↓reduceIte, List.mem_append, List.mem_singleton] at hc0
+      rcases hc0 with h1 | rfl
+      · exact hrows.reopen_no_syn_data nm hn_l c0 (by rw [hcs_nm]; exact List.mem_append_left _ h1) y m hcar
+      · exact hrows.reopen_no_syn_data nm hn_l inc (by rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _)) y m hcar
+    · simp only [cs', hnn, hn_l, ↓reduceIte] at hc0
+      exact hrows.reopen_no_syn_data n hn_l c0 hc0 y m hcar
+  have listenStartClean : ∀ n ∈ names (toHostLog (l ++ [.host he])), ∀ c ∈ cs' n,
+      nextStart c.toConn = .listen → proj (entries (startPrefix c.agreed c.log)) = [] := by
+    intro n hn c0 hc0 next
+    have named := (hnames' n).mp hn
+    by_cases same : n = nm
+    · subst n
+      simp only [cs', ↓reduceIte, List.mem_append, List.mem_singleton] at hc0
+      rcases hc0 with prior | rfl
+      · exact hrows.listen_start_clean nm named c0
+          (by rw [hcs_nm]; exact List.mem_append_left _ prior) next
+      · have proto : inc'.toConn.proto = [.received rx] := hproto'
+        simp [nextStart, proto, rx] at next
+    · simp only [cs', same, named, ↓reduceIte] at hc0
+      exact hrows.listen_start_clean n named c0 hc0 next
+  have allSynsWindowScale : ∀ n ∈ names (toHostLog (l ++ [.host he])), ∀ c ∈ cs' n,
+      crossingSyns c.proto = false →
+      (∀ a ∈ ourSyns c.proto, ∀ b ∈ ourSyns c.proto, a.wsValues.isEmpty = b.wsValues.isEmpty) ∧
+      (∀ a ∈ peerSyns c.proto, ∀ b ∈ peerSyns c.proto, a.wsValues.isEmpty = b.wsValues.isEmpty) := by
+    intro n hn c0 hc0 hnc
+    have hn_l := (hnames' n).mp hn
+    by_cases hnn : n = nm
+    · subst n
+      simp only [cs', ↓reduceIte, List.mem_append, List.mem_singleton] at hc0
+      rcases hc0 with h1 | rfl
+      · exact hrows.all_syns_ws nm hn_l c0 (by rw [hcs_nm]; exact List.mem_append_left _ h1) hnc
+      · have emptySent : ourSyns inc'.proto = [] := by rw [hproto']; rfl
+        have peer : peerSyns inc'.proto = [seg] := by
+          rw [hproto']
+          have rxSeg : rx.seg = seg := rfl
+          have initial : rx.seg.isInitialSyn = true := by
+            rw [rxSeg]
+            simp [Segment.isInitialSyn, Segment.isSyn, hsyn, hrst, hack]
+          have notAck : rx.seg.isSynAck = false := by
+            rw [rxSeg]
+            simp [Segment.isSynAck, Segment.isSyn, hsyn, hrst, hack]
+          simp only [rxSeg] at initial notAck
+          have action : rx.d.action = .process := rfl
+          simp [peerSyns, withPrefix, withPrefixAux, rxs, Event.rx?,
+            initial, notAck, rxSeg, action]
+        constructor
+        · intro sent member
+          rw [emptySent] at member
+          cases member
+        · intro first firstMember second secondMember
+          rw [peer, List.mem_singleton] at firstMember secondMember
+          rw [firstMember, secondMember]
+    · simp only [cs', hnn, hn_l, ↓reduceIte] at hc0
+      exact hrows.all_syns_ws n hn_l c0 hc0 hnc
   have hrows' : RowsInv mem laws config key s2 cs' (l ++ [.host he]) :=
     { count_ok := by obtain ⟨n0, h1, h2⟩ := hrows.count_ok; exact ⟨n0, finalCount.trans h1, h2⟩
       gen_mono := fun j rj g hsj hmem => by
@@ -2459,58 +2683,9 @@ theorem arrive_transport_listen_syn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
             exact una.trans iss.symm
           exact ⟨fun _ => seated, fun _ => Or.inr (Or.inl hr'_st)⟩
         · exact hrows.syn_una_iss_sync j rj hs_old hft
-      reopen_no_syn_data := fun n hn c0 hc0 y m hcar => by
-        have hn_l := (hnames' n).mp hn
-        by_cases hnn : n = nm
-        · subst n
-          simp only [cs', ↓reduceIte, List.mem_append, List.mem_singleton] at hc0
-          rcases hc0 with h1 | rfl
-          · exact hrows.reopen_no_syn_data nm hn_l c0 (by rw [hcs_nm]; exact List.mem_append_left _ h1) y m hcar
-          · exact hrows.reopen_no_syn_data nm hn_l inc (by rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _)) y m hcar
-        · simp only [cs', hnn, hn_l, ↓reduceIte] at hc0
-          exact hrows.reopen_no_syn_data n hn_l c0 hc0 y m hcar
-      listen_start_clean := fun n hn c0 hc0 next => by
-        have named := (hnames' n).mp hn
-        by_cases same : n = nm
-        · subst n
-          simp only [cs', ↓reduceIte, List.mem_append, List.mem_singleton] at hc0
-          rcases hc0 with prior | rfl
-          · exact hrows.listen_start_clean nm named c0
-              (by rw [hcs_nm]; exact List.mem_append_left _ prior) next
-          · have proto : inc'.toConn.proto = [.received rx] := hproto'
-            simp [nextStart, proto, rx] at next
-        · simp only [cs', same, named, ↓reduceIte] at hc0
-          exact hrows.listen_start_clean n named c0 hc0 next
-      all_syns_ws := fun n hn c0 hc0 hnc => by
-        have hn_l := (hnames' n).mp hn
-        by_cases hnn : n = nm
-        · subst n
-          simp only [cs', ↓reduceIte, List.mem_append, List.mem_singleton] at hc0
-          rcases hc0 with h1 | rfl
-          · exact hrows.all_syns_ws nm hn_l c0 (by rw [hcs_nm]; exact List.mem_append_left _ h1) hnc
-          · have emptySent : ourSyns inc'.proto = [] := by rw [hproto']; rfl
-            have peer : peerSyns inc'.proto = [seg] := by
-              rw [hproto']
-              have rxSeg : rx.seg = seg := rfl
-              have initial : rx.seg.isInitialSyn = true := by
-                rw [rxSeg]
-                simp [Segment.isInitialSyn, Segment.isSyn, hsyn, hrst, hack]
-              have notAck : rx.seg.isSynAck = false := by
-                rw [rxSeg]
-                simp [Segment.isSynAck, Segment.isSyn, hsyn, hrst, hack]
-              simp only [rxSeg] at initial notAck
-              have action : rx.d.action = .process := rfl
-              simp [peerSyns, withPrefix, withPrefixAux, rxs, Event.rx?,
-                initial, notAck, rxSeg, action]
-            constructor
-            · intro sent member
-              rw [emptySent] at member
-              cases member
-            · intro first firstMember second secondMember
-              rw [peer, List.mem_singleton] at firstMember secondMember
-              rw [firstMember, secondMember]
-        · simp only [cs', hnn, hn_l, ↓reduceIte] at hc0
-          exact hrows.all_syns_ws n hn_l c0 hc0 hnc
+      reopen_no_syn_data := reopenNoSynData
+      listen_start_clean := listenStartClean
+      all_syns_ws := allSynsWindowScale
       slot_wf := fun j rj hsj => by
         rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨hja, hs_old⟩
         · have noClosed : finalRow.state ≠ .Closed := fun closed => by rw [hr'_st] at closed; cases closed
@@ -2582,11 +2757,15 @@ theorem arrive_transport_listen_syn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
             rw [hid] at hnm_ne
             exact hnot ⟨j, rj, (hslot2_cases j rj).mpr (Or.inr ⟨hja, hsj⟩), hne_cl, hid,
               hrm_other n rj c0 hnm_ne hrmj⟩
-        obtain ⟨h1, h2, h3⟩ := hrows.closed_inc_ended n hn_l c0 hc_old hnot_old
-        refine ⟨h1, h2, fun _ => ?_⟩
-        obtain ⟨ha, hf⟩ := h3 (hrec hRel)
-        exact ⟨TcpLayerTopRecoverable.ackDeadlinesOkCalls_append_right ha,
-               TcpLayerTopRecoverable.finishedAckOkCalls_append_right hf⟩
+        obtain ⟨ended, endpointTrace, -⟩ := hrows.closed_inc_ended n hn_l c0 hc_old hnot_old
+        refine ⟨ended, endpointTrace, fun recoverable => ?_⟩
+        exact TcpLayerTopCloseHelpers.closed_inc_ack_of_recoverable hreads'
+          (fun y m c hc => reopenNoSynData n hn c hc y m) (listenStartClean n hn)
+          (allSynsWindowScale n hn c0 hc0)
+          (fun e member t time => by
+            rw [← hclk_inv'.clock_eq]
+            exact hclk_inv'.host_time_le e member t time)
+          recoverable hn hc0 ended
       unique_tcb := fun i j r1 r2 hij hs1 hs2 hft1 hft2 => by
         have hno_match_ends : ∀ k rk, SlotSome mem s k rk → HasFourTuple rk.state → rk.ends ≠ ends := by
           intro k rk hsk hftk heq
@@ -2613,133 +2792,11 @@ theorem arrive_transport_listen_syn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
           have hnm_ne := hslot_ne_nm j rj hja ha0.1
           have hnm_l := (hnames' _).mp (hrm_other _ _ _ hnm_ne ha0.2.2.2).in_names
           simpa [cs', hnm_ne, hnm_l] using h0 }
-  have hnb' : NotBeforeInv mem laws s2 cs' (l ++ [.host he]) :=
-    { rto_floor := fun j rj c0 ha hrt => by
-        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · exact absurd hnb_row'.1 hrt
-        · exact hnb.rto_floor j rj c0 ha0 hrt
-      persist_floor := fun j rj c0 ha hpt => by
-        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · exact absurd hnb_row'.2.1 hpt
-        · exact hnb.persist_floor j rj c0 ha0 hpt
-      persist_at_una := fun j rj c0 ha hpt => by
-        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · exact (hpt hnb_row'.2.1).elim
-        · exact hnb.persist_at_una j rj c0 ha0 hpt
-      time_wait_exact := fun j rj c0 ha htw => by
-        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · rw [hr'_st] at htw; cases htw
-        · exact hnb.time_wait_exact j rj c0 ha0 htw
-      time_wait_only := fun j rj hsj hne => by
-        rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hs_old⟩
-        · exact ⟨hnb_row'.2.2.1, hnb_row'.2.2.2.2.2.2.2.2.1⟩
-        · exact hnb.time_wait_only j rj hs_old hne
-      user_timeout_valid := fun j rj hsj hut => by
-        rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hs_old⟩
-        · exact absurd hnb_row'.2.2.2.2.2.2.1 hut
-        · exact hnb.user_timeout_valid j rj hs_old hut
-      idle_positive_and_eligible := fun j rj hsj hid => by
-        rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hs_old⟩
-        · exact absurd hnb_row'.2.2.2.2.1 hid
-        · exact hnb.idle_positive_and_eligible j rj hs_old hid
-      idle_deadlines_exact := fun j rj hsj => by
-        rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hs_old⟩
-        · refine ⟨by rw [hnb_row'.2.2.2.2.1, hnb_row'.2.2.2.2.2.1, hnb_row'.2.2.2.2.2.2.1]; simp,
-                  fun _ => hnb_row'.2.2.2.2.2.2.2.1,
-                  fun _ => ⟨hnb_row'.2.2.2.2.2.1, hnb_row'.2.2.2.2.2.2.1, hnb_row'.2.2.2.2.2.2.2.1⟩,
-                  fun _ => ⟨by
-                              rw [hnb_row'.2.2.2.2.2.1]
-                              exact hnb_row'.2.2.2.2.2.2.2.2.2.2.1.symm,
-                            by
-                              rw [hnb_row'.2.2.2.2.2.2.1]
-                              exact hnb_row'.2.2.2.2.2.2.2.2.2.2.2.1.symm⟩⟩
-        · exact hnb.idle_deadlines_exact j rj hs_old
-      rtt_min_floor := fun j rj hsj => by
-        rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hs_old⟩
-        · exact ⟨hnb_row'.2.2.2.2.2.2.2.2.2.2.2.2.1, hnb_row'.2.2.2.2.2.2.2.2.2.2.2.2.2.1⟩
-        · exact hnb.rtt_min_floor j rj hs_old
-      timers_wake_eq := fun j rj hsj => by
-        rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hs_old⟩
-        · exact hnb_row'.2.2.2.2.2.2.2.2.2.2.2.2.2.2
-        · exact hnb.timers_wake_eq j rj hs_old }
+  have hnb' := listen_syn_not_before hnb hact_cases hslot2_cases hr'_st hnb_row'
   have hdue' : DueInv mem laws s2 cs' (l ++ [.host he]) :=
-    { owed_conn_replies := fun j rj c0 ha how => by
-        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · exact Or.inl hr'_owes
-        · exact hdue.owed_conn_replies j rj c0 ha0 how
-      active_open_syn_due := fun j rj c0 ha hst hne => by
-        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · exact Or.inl hr'_owes
-        · exact hdue.active_open_syn_due j rj c0 ha0 hst hne
-      ack_deadline_armed := fun j rj c0 idx r0 ha hi hna hno => by
-        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · rw [hproto'] at hi
-          cases idx with
-          | zero =>
-            simp only [List.getElem?_cons_zero, Option.some.injEq, Event.received.injEq] at hi
-            subst hi
-            have hnf := needsAck_listen_syn agreed' rx rfl rfl
-            simp only [List.take_zero] at hna; rw [hnf] at hna; cases hna
-          | succ _ => simp at hi
-        · rcases hdue.ack_deadline_armed j rj c0 idx r0 ha0 hi hna hno with ⟨h1, h2, h3, h4⟩
-          refine ⟨h1, h2, h3, ?_⟩
-          rcases h4 with h4a | ⟨h4b1, h4b2, h4b3⟩ | h4c
-          · exact Or.inl h4a
-          · refine Or.inr (Or.inl ⟨h4b1, h4b2, ?_⟩)
-            rcases h4b3 with hdb | hle
-            · exact Or.inl (TcpLayerTopRecoverable.ackDeferredBelow_append_right hdb)
-            · exact Or.inr (by rw [finalClock]; exact Nat.le_trans hle hclk_le)
-          · exact Or.inr (Or.inr h4c)
-      unacked_rto_armed := fun j rj c0 t0 ha heo => by
-        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · rw [hproto'] at heo
-          simp [earliestOutstanding, sndState, SndState.init, withPrefix, withPrefixAux, sndStep] at heo
-        · obtain ⟨h1, h2⟩ := hdue.unacked_rto_armed j rj c0 t0 ha0 heo
-          refine ⟨h1, ?_⟩
-          rcases h2 with h2a | h2b | h2c
-          · exact Or.inl h2a
-          · exact Or.inr (Or.inl h2b)
-          · exact Or.inr (Or.inr (by rw [finalClock]; omega))
-      zwp_armed := fun j rj c0 b ha hpw hb => by
-        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · exact ⟨fun _ => Or.inl rowReady, fun _ => Or.inl rowReady⟩
-        · obtain ⟨h1, h2⟩ := hdue.zwp_armed j rj c0 b ha0 hpw hb
-          refine ⟨fun h => ?_, fun h => ?_⟩
-          · rcases h1 h with ha1 | hb1 | hc1
-            · exact Or.inl ha1
-            · exact Or.inr (Or.inl hb1)
-            · exact Or.inr (Or.inr (by rw [finalClock]; omega))
-          · rcases h2 h with ha1 | hb1 | hc1
-            · exact Or.inl ha1
-            · exact Or.inr (Or.inl hb1)
-            · exact Or.inr (Or.inr (by rw [finalClock]; omega))
-      fin_queued_progress := fun j rj c0 ha hfq => by
-        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · exact Or.inl rowReady
-        · rcases hdue.fin_queued_progress j rj c0 ha0 hfq with h1 | h2 | h3 | h4
-          · exact Or.inl h1
-          · exact Or.inr (Or.inl h2)
-          · exact Or.inr (Or.inr (Or.inl h3))
-          · exact Or.inr (Or.inr (Or.inr (by rw [finalClock]; omega)))
-      fin_queued_ready := fun j rj c0 ha queued acknowledged empty => by
-        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · exact Or.inl hr'_owes
-        · exact hdue.fin_queued_ready j rj c0 ha0 queued acknowledged empty
-      unsent_progress := fun j rj c0 ha hft hns hb hu => by
-        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · exact Or.inl rowReady
-        · rcases hdue.unsent_progress j rj c0 ha0 hft hns hb hu with h1 | h2 | h3
-          · exact Or.inl h1
-          · exact Or.inr (Or.inl h2)
-          · exact Or.inr (Or.inr (by rw [finalClock]; omega))
-      pending_reset_tracked := fun j rj hsj hrstj => by
-        rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hs_old⟩
-        · exact absurd hr'_rst hrstj
-        · exact hdue.pending_reset_tracked j rj hs_old hrstj
-      pending_report_pullable := fun j rj c0 ha hnp => by
-        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · exact False.elim (hnp matchedFinalRow.no_pending_obl)
-        · rw [finalReports]; exact hdue.pending_report_pullable j rj c0 ha0 hnp }
+    dueInv_after_listen_syn hdue hact_cases hslot2_cases hr'_owes hr'_rst
+      matchedFinalRow.no_pending_obl hproto' (needsAck_listen_syn agreed' rx rfl rfl)
+      finalClock hclk_le finalReports
   have hRel2 : TcpTopRel mem laws config key s2 (l ++ [.host he]) (h ++ xs) :=
     ⟨hkept', hclk_inv', hqueue', ⟨cs', hreads', hrows', hnb', hdue'⟩⟩
   refine ⟨.Done, s2, harr, trivial, Or.inl ⟨[.host he], hRel2, hAt, hOnTime_of_rows hrows', ?_, ?_⟩⟩
@@ -2747,5 +2804,103 @@ theorem arrive_transport_listen_syn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
     cases impossible
   · intro _ impossible
     cases impossible
+
+
+/-- Lift the accepted listener branch from the actual datagram, decoder and row lookup. -/
+theorem arrive_transport_listen_syn_decoded
+    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    {src dst : fictionet_core.addresses.Address}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns}
+    {decoded : fictionet_proto_tcp.segment.Decoded} {at_ : Usize} {row : conn.Conn Bf Rn}
+    (rel : TcpTopRel mem laws config key s l h)
+    (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
+    (network : network_of src dst = ok (some net))
+    (datagram : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
+    (readSyns : syns_of dg = ok syns)
+    (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (admitSyn : syn_ignored decoded.fields.flags syns net = ok false)
+    (find : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port =
+      ok (some at_))
+    (selected : SlotSome mem s at_ row)
+    (listen : row.state = .Listen)
+    (rst : (Flags.ofNat decoded.fields.flags.val).rst = false)
+    (ack : (Flags.ofNat decoded.fields.flags.val).ack = false)
+    (syn : (Flags.ofNat decoded.fields.flags.val).syn = true) :
+    ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+  obtain ⟨src', dst', net', bytes', syns', ce, input,
+    actualAddresses, actualNetwork, actualDatagram, actualSyns, -, inputBytes, inputLocal,
+    broadcast, sourceValid, -, read, finish⟩ := arrive_transport_setup mem proto dg h
+  have pair : (src', dst') = (src, dst) := ok_inj (actualAddresses.symm.trans addresses)
+  obtain ⟨sourceEq, destEq⟩ := Prod.mk.inj pair
+  subst src'
+  subst dst'
+  have netEq : net' = net := Option.some.inj (ok_inj (actualNetwork.symm.trans network))
+  have bytesEq : bytes' = bytes := ok_inj (actualDatagram.symm.trans datagram)
+  have synsEq : syns' = syns := ok_inj (actualSyns.symm.trans readSyns)
+  subst net'
+  subst bytes'
+  subst syns'
+  obtain ⟨seg, received, header, options⟩ :=
+    TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
+  have receivedWire : Received (netOf net) (tcpOcts bytes.val) (.accept seg) := by
+    cases net <;> exact received
+  have flags : seg.header.flags = Flags.ofNat decoded.fields.flags.val := by
+    rw [header]
+  have synFlag : seg.header.flags.syn = true := by rw [flags]; exact syn
+  have choice {α : Type} (values : List α) : OptionChoice values values.head? := by
+    cases values <;> simp [OptionChoice]
+  have mssChoice : OptionChoice seg.mssValues (decoded.options.mss.map (·.val)) := by
+    rw [options.mss]
+    exact choice seg.mssValues
+  have scaleChoice : OptionChoice seg.wsValues (decoded.options.window_scale.map (·.val)) := by
+    rw [options.ws]
+    exact choice seg.wsValues
+  have timestampChoice : OptionChoice seg.tsValues (decoded.options.timestamps.map fun ts =>
+      (UInt32.ofNat ts.value.val, UInt32.ofNat ts.echo.val)) := by
+    change OptionChoice seg.tsValues (decoded.options.timestamps.map TcpSegmentRfc.tsPair)
+    rw [options.ts]
+    exact choice seg.tsValues
+  let metadata : CallsBelow Msg → Prop
+    | .host (.segment _ _ item) => item.ip.ipOptions = [] ∧ item.facts.returnRoute = none
+    | _ => True
+  have inputMetadata : metadata (.host (.segment (tcpToAddr src) (tcpToAddr dst) input)) := by
+    rw [← read]
+    exact ⟨rfl, rfl⟩
+  obtain ⟨ipOptions, returnRoute⟩ := inputMetadata
+  obtain ⟨syns'', actualSyns, validate⟩ :=
+    TcpLayerHost.syn_ignored_rfc dg net decoded.fields.flags seg flags
+  have sameSyns : syns'' = syns := ok_inj (actualSyns.symm.trans readSyns)
+  subst syns''
+  rw [admitSyn] at validate
+  have admitted : discardsSyn
+      ({ segment := seg
+         broadcastDestination :=
+           dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
+             (netSwap (netOf net)).localGroup
+         sourceValid := !dg.source_directed_broadcast && !dg.source_anycast &&
+           !(netSwap (netOf net)).remoteGroup } : Arrival) = false := by
+    cases net <;> exact (ok_inj validate).symm
+  have inputAdmitted : discardsSyn
+      ({ segment := seg
+         broadcastDestination := input.facts.broadcastDestination
+         sourceValid := input.facts.sourceValid
+         more := input.facts.more
+         ce := input.facts.ce
+         returnRoute := input.facts.returnRoute } : Arrival) = false := by
+    change (seg.header.flags.syn &&
+      (input.facts.broadcastDestination || !input.facts.sourceValid)) = false
+    rw [broadcast, sourceValid]
+    exact admitted
+  have localUnicast : (netSwap (netOf net)).localGroup = false := by
+    simp only [discardsSyn, synFlag, Bool.true_and] at admitted
+    exact (Bool.or_eq_false_iff.mp (Bool.or_eq_false_iff.mp admitted).1).2
+  exact arrive_transport_listen_syn now proto dg src dst net bytes syns ce input decoded seg at_ row
+    rel network decode admitSyn find selected listen
+    (by rw [flags]; exact rst) (by rw [flags]; exact ack) synFlag receivedWire header
+    mssChoice scaleChoice timestampChoice inputBytes inputLocal ipOptions returnRoute
+    inputAdmitted localUnicast read (fun r s' => finish s s' now r)
 
 end TcpLayerTopHandshakeArriveListenSyn
