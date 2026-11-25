@@ -187,3 +187,8 @@ package layerTcp where
 
 -- Phase 4: RTO R2-close & 1-5 step backoff-burst RFC proofs.
 @[default_target] lean_lib TcpLayerTopTimersRtoRfc
+
+-- Phase 4: shared infrastructure for tick_row_rel_step (Own lists, upsertReport, HostReads snoc/reincarnate, R2/idle/ECN bridges).
+@[default_target] lean_lib TcpLayerTopTimersTickShared
+
+-- Phase 4: pure-RFC bridges for tick_row_rel_step (R1/R2 prefix, idleUtAtFar, ECN hold clear).
