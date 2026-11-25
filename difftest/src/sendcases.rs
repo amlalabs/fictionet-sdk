@@ -99,6 +99,9 @@ pub struct Case {
     pub linux: bool,
     /// The script: the receiving end.
     pub script: Script,
+    /// Whether the harness draws at random (losses): in-process, the
+    /// case runs once for each of `--seeds` seeds.
+    pub seeds: bool,
 }
 
 /// The connection as the harness sees it, and its frames.
@@ -117,6 +120,8 @@ pub trait Wire {
     fn app_end(&mut self) -> Option<String>;
     /// The connection's state, in-process.
     fn state(&self) -> Option<TcpState>;
+    /// Whether the stack runs in real time (frames may be on the way).
+    fn real_time(&self) -> bool;
 }
 
 /// The application on an in-process stack: writes the stream, closes,
@@ -336,6 +341,10 @@ impl Wire for SimWire {
     fn state(&self) -> Option<TcpState> {
         Some(self.stack.tcp_state(self.writer.socket))
     }
+
+    fn real_time(&self) -> bool {
+        false
+    }
 }
 
 /// Linux in the guest as the stack under test.
@@ -345,6 +354,37 @@ pub struct LinuxWire<'a> {
     events: Vec<Event>,
     id: u64,
     end: Option<String>,
+    /// The harness's port: frames of other connections (an earlier case's
+    /// still open) are not this case's.
+    port: u16,
+    /// Segments that came before a frame the harness sent, not yet given.
+    early: Vec<Tcp>,
+}
+
+impl LinuxWire<'_> {
+    /// Logs a frame from the guest if it is this case's (or ARP), and
+    /// answers ARP; gives its TCP segment.
+    fn arrived(&mut self, frame: &[u8]) -> Option<Tcp> {
+        let ours = tcp_to(frame, self.port);
+        let arp = arp_request_for_harness(frame);
+        if ours.is_none() && !arp {
+            return None;
+        }
+        let now = self.now();
+        for sent in [true, false] {
+            self.events.push(Event {
+                time_us: now,
+                direction: Direction::Out,
+                sent,
+                frame: frame.to_vec(),
+                dropped: false,
+            });
+        }
+        if arp {
+            self.vm.send_frame(&arp_reply());
+        }
+        ours
+    }
 }
 
 /// A frame from the harness the link lost.
@@ -364,7 +404,14 @@ impl Wire for LinuxWire<'_> {
         self.events.push(lost(now, frame));
     }
 
+    /// What the guest sent before this frame is logged first: the
+    /// monitor reads the frames in the order the log has them.
     fn send(&mut self, frame: Vec<u8>) {
+        while let Some(early) = self.vm.recv_frame(Duration::from_micros(1)) {
+            if let Some(t) = self.arrived(&early) {
+                self.early.push(t);
+            }
+        }
         let now = self.now();
         for sent in [true, false] {
             self.events.push(Event {
@@ -378,26 +425,17 @@ impl Wire for LinuxWire<'_> {
         self.vm.send_frame(&frame);
     }
 
-    fn run(&mut self, us: i64, port: u16) -> Vec<Tcp> {
+    fn run(&mut self, us: i64, _: u16) -> Vec<Tcp> {
+        let mut got = std::mem::take(&mut self.early);
+        if !got.is_empty() {
+            return got;
+        }
         let deadline = Instant::now() + Duration::from_micros(us as u64);
-        let mut got = Vec::new();
         while let Some(left) = deadline.checked_duration_since(Instant::now()) {
             let Some(frame) = self.vm.recv_frame(left) else {
                 continue;
             };
-            let now = self.now();
-            for sent in [true, false] {
-                self.events.push(Event {
-                    time_us: now,
-                    direction: Direction::Out,
-                    sent,
-                    frame: frame.clone(),
-                    dropped: false,
-                });
-            }
-            if arp_request_for_harness(&frame) {
-                self.vm.send_frame(&arp_reply());
-            } else if let Some(t) = tcp_to(&frame, port) {
+            if let Some(t) = self.arrived(&frame) {
                 got.push(t);
             }
         }
@@ -423,6 +461,10 @@ impl Wire for LinuxWire<'_> {
 
     fn state(&self) -> Option<TcpState> {
         None
+    }
+
+    fn real_time(&self) -> bool {
+        true
     }
 }
 
@@ -466,6 +508,8 @@ pub struct Remote<'w> {
     pub our_fin_acked: bool,
     /// Segments taken in by [`Remote::flush`], not yet given.
     backlog: Vec<Tcp>,
+    /// The state of the harness's own random draws (random losses).
+    rng: u64,
 }
 
 const fn seq_lt(a: u32, b: u32) -> bool {
@@ -626,6 +670,12 @@ impl Remote<'_> {
         }
     }
 
+    /// Forgets the text held out of order (a receiver reneging on what it
+    /// selectively acknowledged, RFC 2018 section 8).
+    pub fn renege(&mut self) {
+        self.ooo.clear();
+    }
+
     /// Lets `us` pass; gives what the stack sent, taking nothing.
     pub fn wait_raw(&mut self, us: i64) -> Vec<Tcp> {
         let mut segments = std::mem::take(&mut self.backlog);
@@ -751,6 +801,23 @@ impl Remote<'_> {
     pub fn app_end(&mut self) -> Option<String> {
         self.w.app_end()
     }
+
+    /// A draw that comes true `ppm` times in a million (as the link's).
+    pub fn draw(&mut self, ppm: u32) -> bool {
+        self.rng ^= self.rng << 13;
+        self.rng ^= self.rng >> 7;
+        self.rng ^= self.rng << 17;
+        (self.rng % 1_000_000) < u64::from(ppm)
+    }
+
+    /// An ACK, lost on the way `ppm` times in a million.
+    pub fn ack_maybe_lost(&mut self, ack: u32, window: u32, ppm: u32) {
+        if ppm > 0 && self.draw(ppm) {
+            self.segment_lost(flag::ACK, self.snd_nxt, ack, window, 0);
+        } else {
+            self.ack_with(ack, window);
+        }
+    }
 }
 
 /// How [`bulk`] receives.
@@ -772,10 +839,15 @@ pub struct Policy {
     /// stream's FIN, beyond anything the stack can send (0: never).
     pub unsent_every: u32,
     /// Those ACKs acknowledge 1000 octets past what the stack has sent
-    /// at that moment instead.
+    /// at that moment instead (in real time, past the right edge offered,
+    /// as more may be on the way).
     pub unsent_near: bool,
     /// Hold every ACK this many microseconds.
     pub delay_us: i64,
+    /// Data segments (any transmission) lost at random, per million.
+    pub loss_ppm: u32,
+    /// The harness's ACKs lost at random, per million.
+    pub ack_loss_ppm: u32,
 }
 
 /// The default receiver: a 64 KiB window, nothing lost, an ACK a segment.
@@ -789,6 +861,8 @@ pub const RECEIVE: Policy = Policy {
     unsent_every: 0,
     unsent_near: false,
     delay_us: 0,
+    loss_ppm: 0,
+    ack_loss_ppm: 0,
 };
 
 /// An ACK [`bulk`] owes.
@@ -884,6 +958,9 @@ pub fn bulk(r: &mut Remote<'_>, policy: &Policy, limit_ms: i64) -> Result<(), St
                     continue;
                 }
             }
+            if policy.loss_ppm > 0 && r.draw(policy.loss_ppm) {
+                continue;
+            }
             r.take(t);
             unacked += 1;
             since.get_or_insert_with(|| r.now());
@@ -911,20 +988,26 @@ pub fn bulk(r: &mut Remote<'_>, policy: &Policy, limit_ms: i64) -> Result<(), St
                 Owed::At(ack) => ack,
                 Owed::PastSent => {
                     r.flush();
-                    r.seq(r.highest + 1000)
+                    // In real time more may be on the way: past the edge.
+                    let sent = if r.w.real_time() {
+                        r.highest.max(r.got + u64::from(window))
+                    } else {
+                        r.highest
+                    };
+                    r.seq(sent + 1000)
                 }
             };
             for _ in 0..policy.copies.max(1) {
                 if policy.swap {
                     match held.take() {
                         Some(h) => {
-                            r.ack_with(ack, window);
-                            r.ack_with(h, window);
+                            r.ack_maybe_lost(ack, window, policy.ack_loss_ppm);
+                            r.ack_maybe_lost(h, window, policy.ack_loss_ppm);
                         }
                         None => held = Some(ack),
                     }
                 } else {
-                    r.ack_with(ack, window);
+                    r.ack_maybe_lost(ack, window, policy.ack_loss_ppm);
                 }
             }
         }
@@ -1045,9 +1128,17 @@ fn window_shrink(r: &mut Remote<'_>) -> Result<(), String> {
     // Let the window open by ACKs until the stack has 32 KiB out.
     let start = r.now();
     while r.highest < 32 * 1024 && r.now() - start < 5_000_000 {
+        let before = r.got;
         r.wait(STEP_US);
-        let half = r.seq(r.got / 2);
-        r.ack_with(half, 65535);
+        if r.got > before {
+            let half = r.seq(r.got / 2);
+            r.ack_with(half, 65535);
+        }
+    }
+    // A pause with no ACK, so nothing the stack sent before the shrink
+    // is still on the way to the harness when it goes.
+    for _ in 0..50 {
+        r.wait(STEP_US);
     }
     // Acknowledge 4 KiB more, offering 4 KiB past it: the edge moves left.
     let una = r.got / 2 + 4096;
@@ -1082,19 +1173,7 @@ fn window_shrink(r: &mut Remote<'_>) -> Result<(), String> {
 /// MUST allow the connection to stay open."
 fn zero_window(r: &mut Remote<'_>, zero_ms: i64, lost_update: bool) -> Result<(), String> {
     let window = r.open.window;
-    fill_to(r, u64::from(window), u64::from(window), 5_000);
-    // The window shuts at its edge: offering zero before the stack reached
-    // it would shrink it (RFC 9293 3.8.6, SHLD-14). A stack holding back a
-    // short last piece sends it by the override timeout (3.8.6.2.1).
-    let start = r.now();
-    while r.highest < u64::from(window) && r.now() - start < 5_000_000 {
-        let before = r.got;
-        r.wait(STEP_US);
-        if r.got > before {
-            r.ack(window.saturating_sub(r.got as u32));
-        }
-    }
-    r.ack(0);
+    shut_at_edge(r, window);
     let closed_at = r.now();
     let mut probes = 0;
     while r.now() - closed_at < zero_ms * 1000 {
@@ -1107,21 +1186,29 @@ fn zero_window(r: &mut Remote<'_>, zero_ms: i64, lost_update: bool) -> Result<()
             .any(|t| !t.payload.is_empty() || t.has(flag::FIN))
         {
             probes += 1;
-            // The probe's octet is past a zero window: not taken (RFC
-            // 9293 3.10.7.4: "If the RCV.WND is zero, no segments will be
+        }
+        let rcv_nxt = r.rcv_nxt();
+        if segments
+            .iter()
+            .any(|t| !t.payload.is_empty() || t.has(flag::FIN) || t.seq != rcv_nxt)
+        {
+            // A probe's octet is past a zero window: not taken (RFC 9293
+            // 3.10.7.4: "If the RCV.WND is zero, no segments will be
             // acceptable, but special allowance should be made to accept
-            // valid ACKs"); the ACK says the window is still shut.
+            // valid ACKs"); "If an incoming segment is not acceptable, an
+            // acknowledgment should be sent in reply": the window is
+            // still shut.
             r.ack(0);
         }
     }
     // The first probe after one RTO (1 s at the start, RFC 6298 2.1), the
-    // next after two more: one in 3 s, two in 8 s.
+    // next after two more: one in 3 s, two in 8 s. A segment with no
+    // octet does not count: "transmit at least one octet of new data (if
+    // available), or retransmit".
     let wanted = if zero_ms >= 8_000 { 2 } else { 1 };
-    if probes < wanted {
-        return Err(format!(
-            "{probes} zero-window probes in {zero_ms} ms of a zero window (RFC 9293 3.8.6.1 MUST-35: probe the window)"
-        ));
-    }
+    let few = (probes < wanted).then(|| format!(
+        "{probes} zero-window probes with an octet in {zero_ms} ms of a zero window (RFC 9293 3.8.6.1 MUST-35: probe the window)"
+    ));
     if lost_update {
         // The update is lost: only the next probe's answer opens it.
         let start = r.now();
@@ -1159,7 +1246,25 @@ fn zero_window(r: &mut Remote<'_>, zero_ms: i64, lost_update: bool) -> Result<()
     if !resumed {
         return Err("the window opened and no data went for 2 s (RFC 9293 3.8.6.2.1: send when the usable window allows)".into());
     }
-    bulk(r, &Policy { window, ..RECEIVE }, 60_000)
+    bulk(r, &Policy { window, ..RECEIVE }, 60_000)?;
+    few.map_or(Ok(()), Err)
+}
+
+/// Fills the window of `window` octets and shuts it at its edge: offering
+/// zero before the stack reached it would shrink it (RFC 9293 3.8.6,
+/// SHLD-14). A stack holding back a short last piece sends it by the
+/// override timeout (3.8.6.2.1).
+fn shut_at_edge(r: &mut Remote<'_>, window: u32) {
+    fill_to(r, u64::from(window), u64::from(window), 5_000);
+    let start = r.now();
+    while r.highest < u64::from(window) && r.now() - start < 5_000_000 {
+        let before = r.got;
+        r.wait(STEP_US);
+        if r.got > before {
+            r.ack(window.saturating_sub(r.got as u32));
+        }
+    }
+    r.ack(0);
 }
 
 /// The window shuts while data is out: the harness takes the first half
@@ -1537,6 +1642,111 @@ fn ack_unsent_with(r: &mut Remote<'_>, near: bool) -> Result<(), String> {
     Ok(())
 }
 
+/// Random losses of data (and of the harness's ACKs), drawn from the seed.
+fn random_loss(r: &mut Remote<'_>) -> Result<(), String> {
+    bulk(
+        r,
+        &Policy {
+            loss_ppm: 20_000,
+            ..RECEIVE
+        },
+        120_000,
+    )
+}
+
+fn random_loss_big(r: &mut Remote<'_>) -> Result<(), String> {
+    bulk(
+        r,
+        &Policy {
+            window: 256 * 1024,
+            loss_ppm: 10_000,
+            ..RECEIVE
+        },
+        120_000,
+    )
+}
+
+fn random_ack_loss(r: &mut Remote<'_>) -> Result<(), String> {
+    bulk(
+        r,
+        &Policy {
+            loss_ppm: 5_000,
+            ack_loss_ppm: 300_000,
+            ..RECEIVE
+        },
+        120_000,
+    )
+}
+
+fn random_heavy_loss(r: &mut Remote<'_>) -> Result<(), String> {
+    bulk(
+        r,
+        &Policy {
+            loss_ppm: 100_000,
+            ack_loss_ppm: 50_000,
+            ..RECEIVE
+        },
+        300_000,
+    )
+}
+
+/// The cases with random losses: (name, offer, application, receiver).
+fn random_cases() -> Vec<(&'static str, Open, Send, Script)> {
+    let half_mib = Send {
+        total: 512 * 1024,
+        ..SEND
+    };
+    let big = Send {
+        total: 2 * 1024 * 1024,
+        tx_bytes: 256 * 1024,
+        ..SEND
+    };
+    vec![
+        ("snd-random-loss", OPEN, half_mib, random_loss),
+        (
+            "snd-random-loss-sack",
+            Open { sack: true, ..OPEN },
+            half_mib,
+            random_loss,
+        ),
+        (
+            "snd-random-loss-sack-ts-wscale",
+            Open {
+                sack: true,
+                ts: true,
+                wscale: Some(7),
+                ..OPEN
+            },
+            big,
+            random_loss_big,
+        ),
+        (
+            "snd-random-ack-loss",
+            Open { sack: true, ..OPEN },
+            half_mib,
+            random_ack_loss,
+        ),
+        (
+            "snd-random-heavy-loss",
+            OPEN,
+            Send {
+                total: 128 * 1024,
+                ..SEND
+            },
+            random_heavy_loss,
+        ),
+        (
+            "snd-random-heavy-loss-sack",
+            Open { sack: true, ..OPEN },
+            Send {
+                total: 128 * 1024,
+                ..SEND
+            },
+            random_heavy_loss,
+        ),
+    ]
+}
+
 /// Eleven full segments of MSS 1460: a window the stack fills exactly.
 const ELEVEN: u32 = 11 * 1460;
 
@@ -1544,6 +1754,77 @@ const ELEVEN: u32 = 11 * 1460;
 /// has sent when it goes (an off-by-a-little check of SEG.ACK > SND.NXT).
 fn ack_unsent_near(r: &mut Remote<'_>) -> Result<(), String> {
     ack_unsent_with(r, true)
+}
+
+/// The receiver offers a window of 100 octets after every ACK for 2 s,
+/// then opens it. RFC 9293 3.8.6.2.1: "A TCP implementation MUST include
+/// a SWS avoidance algorithm in the sender (MUST-38)": with more queued
+/// than the usable window, the sender sends when a full segment fits, or
+/// at least Fs = 1/2 of the largest window offered, or the override
+/// timeout ("a fraction of a second"; 0.1 to 1.0 s) runs out. A segment
+/// of 100 octets at every ACK is silly window syndrome.
+fn sws_tiny_window(r: &mut Remote<'_>) -> Result<(), String> {
+    fill_to(r, 8 * 1024, 65535, 3_000);
+    let start = r.now();
+    let mut small = 0u32;
+    while r.now() - start < 2_000_000 {
+        let before = r.got;
+        let segments = r.wait(STEP_US);
+        small += segments
+            .iter()
+            .filter(|t| !t.payload.is_empty() && t.payload.len() <= 100)
+            .count() as u32;
+        if r.got > before || segments.iter().any(|t| !t.payload.is_empty()) {
+            r.ack(100);
+        }
+    }
+    // An override timeout of at least 0.1 s allows at most 20 in 2 s.
+    let problem = (small > 20).then(|| format!(
+        "{small} segments of 100 octets or less in 2 s of a 100-octet window (RFC 9293 3.8.6.2.1 MUST-38: sender SWS avoidance; the override timeout is 0.1 to 1.0 s)"
+    ));
+    bulk(r, &RECEIVE, 30_000)?;
+    problem.map_or(Ok(()), Err)
+}
+
+/// The receiver SACKs a block and then reneges: it drops the block and
+/// acknowledges without it. RFC 2018 section 8: "the data sender MUST NOT
+/// discard data before it is cumulatively acknowledged", and must resend
+/// it after a timeout (RFC 6675 section 5.1: on a timeout the sender
+/// "SHOULD reset the scoreboard"). The stream must still arrive whole.
+fn sack_renege(r: &mut Remote<'_>) -> Result<(), String> {
+    // Lose the 5th segment; SACK what follows.
+    let start = r.now();
+    let mut index = 0u32;
+    let mut frontier = 0u64;
+    let mut hole = None;
+    while r.highest < 16 * 1024 && r.now() - start < 3_000_000 {
+        let segments = r.wait_raw(STEP_US);
+        for t in &segments {
+            if t.payload.is_empty() {
+                continue;
+            }
+            let off = r.off(t.seq);
+            if off >= frontier {
+                index += 1;
+                frontier = off + t.payload.len() as u64;
+                if index == 5 {
+                    hole = Some(off);
+                    continue;
+                }
+            }
+            r.take(t);
+            r.ack(65535);
+        }
+    }
+    if hole.is_none() {
+        return Err("fewer than 5 segments sent".into());
+    }
+    // Renege: forget everything held past the hole.
+    r.renege();
+    for _ in 0..3 {
+        r.ack(65535);
+    }
+    bulk(r, &RECEIVE, 60_000)
 }
 
 /// Every case.
@@ -1557,6 +1838,7 @@ pub fn all() -> Vec<Case> {
         wrap: false,
         linux: true,
         script,
+        seeds: false,
     };
     let mut all = vec![
         case("snd-plain", plain),
@@ -1933,6 +2215,29 @@ pub fn all() -> Vec<Case> {
             })
         },
     ];
+    all.push(Case {
+        send: Send {
+            total: 128 * 1024,
+            ..SEND
+        },
+        ..case("snd-sws-tiny-window", sws_tiny_window)
+    });
+    all.push(Case {
+        open: Open { sack: true, ..OPEN },
+        send: Send {
+            total: 128 * 1024,
+            ..SEND
+        },
+        ..case("snd-sack-renege", sack_renege)
+    });
+    for (name, open, send, policy) in random_cases() {
+        all.push(Case {
+            open,
+            send,
+            seeds: true,
+            ..case(name, policy)
+        });
+    }
     all.sort_by_key(|c| c.name);
     all
 }
@@ -1990,7 +2295,7 @@ fn judge(case: &Case, r: &mut Remote<'_>, result: Result<(), String>) -> Vec<Str
 }
 
 fn cell(
-    case: &Case,
+    (case, seed): (&Case, u64),
     pairing: Pairing,
     mut problems: Vec<String>,
     events: &[Event],
@@ -2044,7 +2349,16 @@ fn cell(
         c.trace = crate::suite::trace(&outcome);
         crate::suite::write_pcap(
             &options.out,
-            &format!("{}-{}", case.name, pairing.heading().replace('>', "-")),
+            &format!(
+                "{}{}-{}",
+                case.name,
+                if case.seeds {
+                    format!("-seed{seed}")
+                } else {
+                    String::new()
+                },
+                pairing.heading().replace('>', "-")
+            ),
             &outcome,
         );
     }
@@ -2064,7 +2378,9 @@ fn wanted(options: &Options) -> Vec<(usize, Case)> {
         .collect()
 }
 
-fn run_case(w: &mut dyn Wire, case: &Case, ports: (u16, u16)) -> Vec<String> {
+/// Runs `case` on `w`; gives the problems, and the harness's SND.NXT and
+/// the stack's port (to reset what is left of the connection).
+fn run_case(w: &mut dyn Wire, case: &Case, ports: (u16, u16), rng: u64) -> (Vec<String>, u32, u16) {
     let mut r = Remote {
         w,
         ours: ports.1,
@@ -2087,9 +2403,11 @@ fn run_case(w: &mut dyn Wire, case: &Case, ports: (u16, u16)) -> Vec<String> {
         our_fin: None,
         our_fin_acked: false,
         backlog: Vec::new(),
+        rng: rng | 1,
     };
     let result = r.accept().and_then(|()| (case.script)(&mut r));
-    judge(case, &mut r, result)
+    let problems = judge(case, &mut r, result);
+    (problems, r.snd_nxt, r.theirs)
 }
 
 fn run_sim(pairing: Pairing, options: &Options) -> Vec<Cell> {
@@ -2097,22 +2415,52 @@ fn run_sim(pairing: Pairing, options: &Options) -> Vec<Cell> {
     let mut cells = Vec::new();
     for (index, case) in wanted(options) {
         let ports = (27_000 + index as u16, 47_000 + index as u16);
-        let mut seed = options.seed + 500 + index as u64;
-        if case.wrap {
-            let tries = if matches!(kind, Kind::Ours | Kind::Smol) {
-                100_000
-            } else {
-                0
-            };
-            match wrap_seed(kind, ports, &case, seed, tries) {
-                Some(s) => seed = s,
-                None => continue,
+        let rounds = if case.seeds { options.seeds.max(1) } else { 1 };
+        // The first seed that fails is the one reported, with how many did.
+        let mut first: Option<Cell> = None;
+        let mut failed = 0;
+        for round in 0..rounds {
+            let draw = options.seed + round;
+            let mut seed = draw * 1000 + 500 + index as u64;
+            if case.wrap {
+                let tries = if matches!(kind, Kind::Ours | Kind::Smol) {
+                    100_000
+                } else {
+                    0
+                };
+                match wrap_seed(kind, ports, &case, seed, tries) {
+                    Some(s) => seed = s,
+                    None => continue,
+                }
+            }
+            let mut w = SimWire::new(kind, seed, ports.0, ports.1, &case.open, &case.send);
+            let (problems, ..) = run_case(&mut w, &case, ports, draw);
+            let events = w.take_events();
+            let mut c = cell(
+                (&case, draw),
+                pairing,
+                problems,
+                &events,
+                w.state(),
+                options,
+            );
+            if !c.passed() {
+                failed += 1;
+                if case.seeds {
+                    c.problems.insert(0, format!("seed {draw}"));
+                }
+            }
+            if first.as_ref().is_none_or(|f| f.passed() && !c.passed()) {
+                first = Some(c);
             }
         }
-        let mut w = SimWire::new(kind, seed, ports.0, ports.1, &case.open, &case.send);
-        let problems = run_case(&mut w, &case, ports);
-        let events = w.take_events();
-        cells.push(cell(&case, pairing, problems, &events, w.state(), options));
+        if let Some(mut c) = first {
+            if failed > 0 && case.seeds {
+                c.problems
+                    .insert(0, format!("failed with {failed} of {rounds} seeds"));
+            }
+            cells.push(c);
+        }
     }
     cells
 }
@@ -2155,11 +2503,32 @@ fn run_linux(options: &Options, vm: &mut Vm) -> Vec<Cell> {
             events: Vec::new(),
             id,
             end: None,
+            port: ports.1,
+            early: Vec::new(),
         };
-        let problems = run_case(&mut w, &case, ports);
+        let (problems, snd_nxt, theirs) = run_case(&mut w, &case, ports, options.seed);
         let events = w.take_events();
+        // What is left of the connection goes, so it does not send into
+        // the next case.
+        let reset = Segment {
+            sport: ports.1,
+            dport: theirs,
+            seq: snd_nxt,
+            ack: 0,
+            flags: flag::RST,
+            window: 0,
+            options: Vec::new(),
+            payload: Vec::new(),
+            bad_checksum: false,
+        };
+        w.vm.send_frame(&wire::build_tcp4(
+            (SUBJECT_MAC, GUEST_MAC),
+            HARNESS_IP,
+            GUEST_V4,
+            &reset,
+        ));
         cells.push(cell(
-            &case,
+            (&case, options.seed),
             Pairing::Linux,
             problems,
             &events,
