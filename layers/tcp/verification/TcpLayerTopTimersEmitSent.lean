@@ -26,6 +26,15 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersEmitSent
 
+private theorem bind_eq_of_ok {α β : Type _} {m : Result α} {f : α → Result β}
+    (v : α) (hm : m = ok v) : (do let x ← m; f x) = f v := by
+  rw [hm, bind_ok]
+
+private theorem bind_exists_of_ok {α β : Type _} {m : Result α} {f : α → Result β}
+    {P : β → Prop} (v : α) (hm : m = ok v) (h : ∃ r, f v = ok r ∧ P r) :
+    ∃ r, (do let x ← m; f x) = ok r ∧ P r := by
+  rw [hm, bind_ok]; exact h
+
 /-! ## 1. `output.Conn.resent` -/
 
 theorem resent_spec {B E : Type}
@@ -58,8 +67,10 @@ theorem resent_spec {B E : Type}
   by_cases hskip : prev_max.val ≤ start.val ∨ text = 0#u64
   · have hb : (decide (start >= prev_max) || decide (text = 0#u64)) = true := by
       simp only [Bool.or_eq_true, decide_eq_true_eq, uscalar_ge_iff]; exact hskip
-    exact ⟨{ row with resend := conn.Resend.No }, by simp [hb], fun _ => rfl,
-      fun h => by rcases hskip with h1 | h2; omega; exact absurd h2 h.2⟩
+    refine ⟨{ row with resend := conn.Resend.No }, by rw [ite_eq_left hb], fun _ => rfl, fun h => ?_⟩
+    rcases hskip with h1 | h2
+    · omega
+    · exact absurd h2 h.2
   · have hlt : start.val < prev_max.val := by
       by_contra hc; exact hskip (Or.inl (by omega))
     have hnz : text ≠ 0#u64 := fun h => hskip (Or.inr h)
@@ -69,32 +80,26 @@ theorem resent_spec {B E : Type}
       exact hnz (UScalar.eq_of_val_eq this)
     have hb : ¬ ((decide (start >= prev_max) || decide (text = 0#u64)) = true) := by
       simp only [Bool.or_eq_true, decide_eq_true_eq, uscalar_ge_iff]; exact hskip
-    simp only [hb, ↓reduceIte]
-    obtain ⟨rxt', hrxt', hrxtv⟩ := ok_of_spec (UScalar.add_spec (x := start) (y := text) (hadd hlt htpos))
+    rw [ite_eq_right hb]
+    obtain ⟨rxt', hrxt', hrxtv⟩ := ok_of_spec
+      (UScalar.add_spec (x := start) (y := text) (by simpa [U64.max] using hadd hlt htpos))
     rw [hrxt', bind_ok]
     set isSack : Bool := match row.congestion.repair with | .Sack => true | .Partial => false
-    have hrep_m : (match row.congestion.repair with
-        | .Partial => ok (congestion.Repair.Partial, false)
-        | .Sack => ok (congestion.Repair.Sack, true)) =
-        ok (row.congestion.repair, isSack) := by
-      dsimp only [isSack]; cases row.congestion.repair <;> rfl
-    rw [hrep_m, bind_ok]
+    apply bind_exists_of_ok (row.congestion.repair, isSack)
+      (by dsimp only [isSack]; cases row.congestion.repair <;> rfl)
+    simp only [uncurry_apply_pair]
     set sr' : U64 := match row.congestion.repair with
       | .Sack => core.num.U64.saturating_add row.send_cold.sack_resent text
       | .Partial => row.send_cold.sack_resent
     have hsr_eq : (if isSack = true
         then ok (core.num.U64.saturating_add row.send_cold.sack_resent text)
         else ok row.send_cold.sack_resent) = ok sr' := by
-      dsimp only [isSack, sr']; cases row.congestion.repair <;> rfl
+      cases hrep : row.congestion.repair <;> simp only [isSack, sr', hrep] <;> rfl
     rw [hsr_eq, bind_ok]
     set isFirst : Bool := match row.resend with | .First => true | _ => false
-    have hres_m : (match row.resend with
-        | .No => ok (conn.Resend.No, false)
-        | .First => ok (conn.Resend.First, true)
-        | .Lost => ok (conn.Resend.Lost, false)) =
-        ok (row.resend, isFirst) := by
-      dsimp only [isFirst]; cases row.resend <;> rfl
-    rw [hres_m, bind_ok]
+    apply bind_exists_of_ok (row.resend, isFirst)
+      (by dsimp only [isFirst]; cases row.resend <;> rfl)
+    simp only [uncurry_apply_pair]
     have hcong_eq : { row.congestion with repair := row.congestion.repair } = row.congestion := rfl
     obtain ⟨room', hroom', hroomv⟩ := seq_sub0_spec row.send_cold.room text
     cases hres : row.resend with
@@ -118,14 +123,14 @@ theorem resent_spec {B E : Type}
       · have hct := hcond_iff.mpr hc
         simp only [hct, ↓reduceIte]
         refine ⟨_, rfl, fun h => absurd h hskip, fun _ =>
-          ⟨rxt', room', hrxtv, hroomv, fun h => by rw [hres] at h; cases h, fun _ => ?_⟩⟩
-        simp [hc]
+          ⟨rxt', room', hrxtv, hroomv, (fun h => by cases h), fun _ => ?_⟩⟩
+        rw [ite_eq_left hc]
       · have hcf : ¬ ((decide (room' < row.congestion.mss) || decide (ep1 >= row.send_cold.ep_seg_budget)) = true) :=
           fun ht => hc (hcond_iff.mp ht)
         simp only [hcf, ↓reduceIte]
         refine ⟨_, rfl, fun h => absurd h hskip, fun _ =>
-          ⟨rxt', room', hrxtv, hroomv, fun h => by rw [hres] at h; cases h, fun _ => ?_⟩⟩
-        simp [hc, hres]
+          ⟨rxt', room', hrxtv, hroomv, (fun h => by cases h), fun _ => ?_⟩⟩
+        rw [ite_eq_right hc]
 
 /-! ## 2. `alive.Conn.idle_sent`, `after_fin_sent`, `sent_karn` -/
 
@@ -158,7 +163,7 @@ theorem idle_sent_spec {B E : Type}
       by_cases h3 : (plan.flags &&& arrive.FIN) = 0#u8 <;>
       simp [h1, h2, h3, UScalar.lt_equiv]
   have hocc_eq :
-      ((decide (plan.text > 0#u64) || decide ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) &&
+      ((decide (plan.text > 0#u64) || (plan.flags &&& (arrive.SYN ||| arrive.FIN) != 0#u8)) &&
         decide (row.send.max = row.send.una)) =
       (decide (0 < plan.text.val ∨ (plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) &&
         decide (row.send.max = row.send.una)) := by
@@ -169,7 +174,7 @@ theorem idle_sent_spec {B E : Type}
   rw [hka_eq]
   cases hka : decide (plan.seq.val < row.send.next.val ∧ plan.text = 0#u64 ∧
       (plan.flags &&& arrive.FIN) = 0#u8) <;>
-    simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, lift] <;>
+    simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, lift, uncurry_apply_pair] <;>
     rw [hocc_eq] <;>
     cases hocc : (decide (0 < plan.text.val ∨ (plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) &&
       decide (row.send.max = row.send.una)) <;>
@@ -185,8 +190,11 @@ theorem after_fin_sent_spec {B E : Type}
         | .CloseWait => conn.State.LastAck
         | s => s } := by
   unfold output.Conn.after_fin_sent
-  cases row.state <;> rfl
+  have hst : ∀ s, row.state = s → { row with state := s } = row := by
+    intro s hs; cases row; dsimp only at hs; rw [hs]
+  cases hs : row.state <;> first | rfl | exact congrArg ok (hst _ hs).symm
 
+open Classical in
 theorem sent_karn_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -198,18 +206,20 @@ theorem sent_karn_spec {B E : Type}
           then { row with karn := { seq := endSeq, sent_at := now, active := true } }
           else row) := by
   unfold output.Conn.sent_karn
+  have hag_eq : ∀ s, row.agreed.stamps = s → { row.agreed with stamps := s } = row.agreed := by
+    intro s hs; cases hag : row.agreed; rw [hag] at hs; dsimp only at hs; rw [hs]
   by_cases hlt : seqNo.val < prev_max.val
   · have hb : seqNo < prev_max := by simpa [UScalar.lt_equiv] using hlt
     simp [hlt, hb]
   · have hb : ¬ (seqNo < prev_max) := by simpa [UScalar.lt_equiv] using hlt
     simp only [hlt, hb, ↓reduceIte]
     cases hs : row.agreed.stamps with
-    | On => simp [hs]
+    | On => simp [hs, hag_eq _ hs]
     | Off =>
       simp only [bind_ok, Bool.and_true]
       cases ha : row.karn.active with
-      | true => simp [ha, hs]
-      | false => simp [ha, hs]
+      | true => simp [ha, hs, hag_eq _ hs]
+      | false => simp [ha, hs, hag_eq _ hs]
 
 /-! ## 3. `output.Conn.sent_zwp` and `output.Conn.sent_cold` -/
 
@@ -265,6 +275,7 @@ theorem sent_zwp_spec {B E : Type}
   · have hb : ((plan.flags &&& arrive.SYN) != 0#u8) = true := by simp [hsyn]
     simp [hsyn, hb]
 
+open Classical in
 theorem sent_cold_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -371,11 +382,9 @@ theorem sent_cold_spec {B E : Type}
   set ecn1On : Bool := match row1.agreed.ecn with | .On => true | .Off => false
   have hecn1_iff : ecn1On = true ↔ row1.agreed.ecn = conn.Ecn.On := by
     dsimp only [ecn1On]; cases row1.agreed.ecn <;> simp
-  have hecn_m : (match row1.agreed.ecn with | .Off => ok (conn.Ecn.Off, false) | .On => ok (conn.Ecn.On, true)) =
-      ok (row1.agreed.ecn, ecn1On) := by
-    dsimp only [ecn1On]; cases row1.agreed.ecn <;> rfl
-  rw [hecn_m, bind_ok]
-  simp only [lift, bind_ok]
+  apply bind_exists_of_ok (row1.agreed.ecn, ecn1On)
+    (by dsimp only [ecn1On]; cases row1.agreed.ecn <;> rfl)
+  simp only [uncurry_apply_pair, lift, bind_ok]
   set clearCwr : Prop :=
     row.ecn.cwr_owed = true ∧ row.agreed.ecn = conn.Ecn.On ∧
     (plan.flags &&& arrive.SYN) = 0#u8 ∧ 0 < plan.text.val ∧
@@ -420,59 +429,77 @@ theorem sent_cold_spec {B E : Type}
   obtain ⟨row2, hrow2_eq, mask, hcm2, hrow2_def⟩ := hstep2
   rw [hrow2_eq, bind_ok]
   set rec2Fast : Bool := match row2.congestion.recovery with | .Fast => true | _ => false
-  have hrec_m : (match row2.congestion.recovery with
-      | .None => ok (congestion.Recovery.None, false)
-      | .Fast => ok (congestion.Recovery.Fast, true)
-      | .Timeout => ok (congestion.Recovery.Timeout, false)) =
-      ok (row2.congestion.recovery, rec2Fast) := by
-    dsimp only [rec2Fast]; cases row2.congestion.recovery <;> rfl
-  rw [hrec_m, bind_ok]
+  apply bind_exists_of_ok (row2.congestion.recovery, rec2Fast)
+    (by dsimp only [rec2Fast]; cases row2.congestion.recovery <;> rfl)
+  simp only [uncurry_apply_pair]
   set sc : conn.SendCold :=
     if (rec2Fast && decide (endSeq > plan.seq)) = true
     then { row2.send_cold with
       ep_seg_sent := core.num.U64.saturating_add row2.send_cold.ep_seg_sent 1#u64,
       ep_round_end := if endSeq > row2.send_cold.ep_round_end then endSeq else row2.send_cold.ep_round_end }
     else row2.send_cold
-  have hsc_eq :
-      (if (rec2Fast && decide (endSeq > plan.seq)) = true
-       then do
-         let i2 ← lift (core.num.U64.saturating_add row2.send_cold.ep_seg_sent 1#u64)
-         let i3 ← if endSeq > row2.send_cold.ep_round_end then ok endSeq else ok row2.send_cold.ep_round_end
-         ok { row2.send_cold with ep_seg_sent := i2, ep_round_end := i3 }
-       else ok row2.send_cold) = ok sc := by
+  apply bind_exists_of_ok sc (by
     by_cases hc : (rec2Fast && decide (endSeq > plan.seq)) = true
-    · simp only [hc, ↓reduceIte, lift, bind_ok, sc]
-      by_cases hgt : endSeq > row2.send_cold.ep_round_end <;> simp [hgt]
-    · simp [hc, sc]
-  rw [hsc_eq, bind_ok]
+    · rw [ite_eq_left hc]; dsimp only [sc]; rw [ite_eq_left hc]
+      by_cases hgt : endSeq > row2.send_cold.ep_round_end
+      · rw [ite_eq_left hgt, ite_eq_left hgt, bind_ok]
+      · rw [ite_eq_right hgt, ite_eq_right hgt, bind_ok]
+    · rw [ite_eq_right hc]; dsimp only [sc]; rw [ite_eq_right hc])
   have hsc_ts : sc.ts_bytes = row.send_cold.ts_bytes ∧ sc.ts_bytes_at = row.send_cold.ts_bytes_at := by
     have hr2_sc : row2.send_cold = row.send_cold := by rw [hrow2_def]; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
     dsimp only [sc]; split <;> simp [hr2_sc]
-  have hb2_m : (match row2.congestion.recovery with | .None => ok false | .Fast => ok true | .Timeout => ok false) =
-      ok rec2Fast := by
-    dsimp only [rec2Fast]; cases row2.congestion.recovery <;> rfl
-  rw [hb2_m, bind_ok]
-  set ple' : U64 :=
-    if (((decide (sc.prev_loss_end != 0#u64) && !rec2Fast) &&
-        decide (row2.send.una = sc.prev_loss_start)) && decide (row2.send.max > sc.prev_loss_end)) = true
-    then row2.send.max else sc.prev_loss_end
-  have hple_eq :
-      (if (((decide (sc.prev_loss_end != 0#u64) && !rec2Fast) &&
-          decide (row2.send.una = sc.prev_loss_start)) && decide (row2.send.max > sc.prev_loss_end)) = true
-       then ok row2.send.max else ok sc.prev_loss_end) = ok ple' := by
-    split <;> simp [ple', *]
-  rw [hple_eq, bind_ok]
+  apply bind_exists_of_ok rec2Fast
+    (by dsimp only [rec2Fast]; cases row2.congestion.recovery <;> rfl)
+  set pcond : Bool :=
+    (((sc.prev_loss_end != 0#u64) && decide (¬ rec2Fast = true)) &&
+        decide (row2.send.una = sc.prev_loss_start)) && decide (row2.send.max > sc.prev_loss_end)
+  set ple' : U64 := if pcond = true then row2.send.max else sc.prev_loss_end
+  apply bind_exists_of_ok ple' (by
+    by_cases hp : pcond = true
+    · rw [ite_eq_left hp]; dsimp only [ple']; rw [ite_eq_left hp]
+    · rw [ite_eq_right hp]; dsimp only [ple']; rw [ite_eq_right hp])
   set st2On : Bool := match row2.agreed.stamps with | .On => true | .Off => false
   have hst2_iff : st2On = true ↔ row2.agreed.stamps = conn.Stamps.On := by
     dsimp only [st2On]; cases row2.agreed.stamps <;> simp
-  have hst_m : (match row2.agreed.stamps with | .Off => ok (conn.Stamps.Off, false) | .On => ok (conn.Stamps.On, true)) =
-      ok (row2.agreed.stamps, st2On) := by
-    dsimp only [st2On]; cases row2.agreed.stamps <;> rfl
-  rw [hst_m, bind_ok]
+  apply bind_exists_of_ok (row2.agreed.stamps, st2On)
+    (by dsimp only [st2On]; cases row2.agreed.stamps <;> rfl)
+  simp only [uncurry_apply_pair]
   have hr2_st : row2.agreed.stamps = row.agreed.stamps := by
     rw [hrow2_def]; exact congrArg conn.Agreed.stamps hr1_eqs.2.2.2.2.2.2.2.2.2.1
   have hr2_cong : { row2.congestion with recovery := row2.congestion.recovery } = row2.congestion := rfl
   have hr2_ag : { row2.agreed with stamps := row2.agreed.stamps } = row2.agreed := rfl
+  have hbase : ∀ (scFinal : conn.SendCold),
+      let r := { row2 with send_cold := scFinal }
+      (r.cold_mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+      r.state = row.state ∧ r.owes = row.owes ∧ r.ack_owed = row.ack_owed ∧
+      r.timers = row.timers ∧ r.send = row.send ∧ r.recv = row.recv ∧
+      r.congestion = row.congestion ∧ r.rtt = row.rtt ∧ r.agreed = row.agreed ∧
+      r.karn = row.karn ∧ r.reports = row.reports ∧ r.reopen = row.reopen ∧
+      r.sacked = row.sacked ∧ r.cc = row.cc ∧ r.now = row.now ∧
+      r.last_send = row.last_send ∧ r.keep_alive_ms = row.keep_alive_ms ∧
+      r.user_timeout_ms = row.user_timeout_ms ∧ r.keep_alive_at = row.keep_alive_at ∧
+      r.user_timeout_at = row.user_timeout_at ∧ r.outstanding_since = row.outstanding_since ∧
+      r.retrans.una_since = row.retrans.una_since ∧
+      r.retrans.r1_advised = row.retrans.r1_advised ∧
+      r.retrans.r1_ms = row.retrans.r1_ms ∧ r.retrans.r2_ms = row.retrans.r2_ms ∧
+      r.retrans.r2_syn_ms = row.retrans.r2_syn_ms ∧
+      r.ecn.timer_hold = row.ecn.timer_hold ∧ r.ecn.ece_owed = row.ecn.ece_owed ∧
+      r.ecn.reduced_until = row.ecn.reduced_until ∧ r.ecn.enabled = row.ecn.enabled ∧
+      r.ecn.cwr_owed = (if clearCwr then false else row.ecn.cwr_owed) := by
+    intro scFinal
+    rcases hr1_eqs with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15,
+      h16, h17, h18, h19, h20, h21, h22, h23, h24, h25, h26, h27, h28, _⟩
+    dsimp only
+    rw [hrow2_def]
+    dsimp only
+    exact ⟨hcm2.trans (congrArg (·.val &&& conn.COLD_DEFERRED.val) h1),
+      h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15,
+      h16, h17, h18, h19, h20, h21, h22, h23, h24, h25, h26, h27,
+      congrArg conn.EcnState.timer_hold h28,
+      congrArg conn.EcnState.ece_owed h28,
+      congrArg conn.EcnState.reduced_until h28,
+      congrArg conn.EcnState.enabled h28,
+      by rw [h28]⟩
   by_cases hts : row.agreed.stamps = conn.Stamps.On ∧ 0 < plan.text.val
   · have hts_b : (st2On && decide (plan.text > 0#u64)) = true := by
       simp [hst2_iff, hr2_st, hts.1, uscalar_gt_iff, hts.2]
@@ -480,119 +507,83 @@ theorem sent_cold_spec {B E : Type}
     by_cases hnow : row.send_cold.ts_bytes_at.val < now.val
     · have hnow_b : now > sc.ts_bytes_at := by simpa [uscalar_gt_iff, hsc_ts.2] using hnow
       simp only [hnow_b, ↓reduceIte]
-      refine ⟨_, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
-        first
-        | (rw [hrow2_def]; exact hcm2.trans (congrArg (·.val &&& conn.COLD_DEFERRED.val) hr1_eqs.1))
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact congrArg conn.EcnState.timer_hold hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact congrArg conn.EcnState.ece_owed hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact congrArg conn.EcnState.reduced_until hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact congrArg conn.EcnState.enabled hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; rw [hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1])
-        | (intro _ _; exact ⟨fun _ => ⟨rfl, rfl⟩, fun h => by omega⟩)
-        | (rintro (h | h); rw [hts.1] at h; cases h; rw [h] at hts; exact absurd rfl (Nat.ne_of_lt hts.2))
+      have hb := hbase { sc with prev_loss_end := ple', ts_bytes_at := now, ts_bytes := UScalar.cast .U32 plan.text }
+      refine ⟨_, rfl, hb.1, hb.2.1, hb.2.2.1, hb.2.2.2.1, hb.2.2.2.2.1, hb.2.2.2.2.2.1,
+        hb.2.2.2.2.2.2.1, hb.2.2.2.2.2.2.2.1, hb.2.2.2.2.2.2.2.2.1, hb.2.2.2.2.2.2.2.2.2.1,
+        hb.2.2.2.2.2.2.2.2.2.2.1, hb.2.2.2.2.2.2.2.2.2.2.2.1, hb.2.2.2.2.2.2.2.2.2.2.2.2.1,
+        hb.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+        hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+        hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+        hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+        hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+        hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+        hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+        hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+        hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+        hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+        hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+        hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+        hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+        hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+        hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2,
+        fun _ _ => ⟨fun _ => ⟨rfl, rfl⟩, fun h => by omega⟩,
+        fun h => by
+          rcases h with h | h
+          · rw [hts.1] at h; cases h
+          · rw [h] at hts; exact absurd rfl (Nat.ne_of_lt hts.2)⟩
     · have hnow_b : ¬ (now > sc.ts_bytes_at) := by simpa [uscalar_gt_iff, hsc_ts.2] using hnow
       simp only [hnow_b, ↓reduceIte]
-      refine ⟨_, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
-        first
-        | (rw [hrow2_def]; exact hcm2.trans (congrArg (·.val &&& conn.COLD_DEFERRED.val) hr1_eqs.1))
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact congrArg conn.EcnState.timer_hold hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact congrArg conn.EcnState.ece_owed hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact congrArg conn.EcnState.reduced_until hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; exact congrArg conn.EcnState.enabled hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-        | (rw [hrow2_def]; dsimp only; rw [hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1])
-        | (intro _ _; exact ⟨fun h => absurd h hnow, fun _ => ⟨hsc_ts.2, by rw [hsc_ts.1]⟩⟩)
-        | (rintro (h | h); rw [hts.1] at h; cases h; rw [h] at hts; exact absurd rfl (Nat.ne_of_lt hts.2))
+      have hb := hbase
+        { sc with
+          prev_loss_end := ple',
+          ts_bytes := core.num.U32.saturating_add sc.ts_bytes (UScalar.cast .U32 plan.text) }
+      refine ⟨_, rfl, hb.1, hb.2.1, hb.2.2.1, hb.2.2.2.1, hb.2.2.2.2.1, hb.2.2.2.2.2.1,
+        hb.2.2.2.2.2.2.1, hb.2.2.2.2.2.2.2.1, hb.2.2.2.2.2.2.2.2.1, hb.2.2.2.2.2.2.2.2.2.1,
+        hb.2.2.2.2.2.2.2.2.2.2.1, hb.2.2.2.2.2.2.2.2.2.2.2.1, hb.2.2.2.2.2.2.2.2.2.2.2.2.1,
+        hb.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+        hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+        hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+        hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+        hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+        hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+        hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+        hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+        hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+        hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+        hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+        hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+        hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+        hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+        hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2,
+        fun _ _ => ⟨fun h => absurd h hnow, fun _ => ⟨hsc_ts.2, by rw [hsc_ts.1]⟩⟩,
+        fun h => by
+          rcases h with h | h
+          · rw [hts.1] at h; cases h
+          · rw [h] at hts; exact absurd rfl (Nat.ne_of_lt hts.2)⟩
   · have hts_b : ¬ ((st2On && decide (plan.text > 0#u64)) = true) := by
       simp only [Bool.and_eq_true, hst2_iff, decide_eq_true_eq, hr2_st, uscalar_gt_iff]; exact hts
     simp only [hts_b, ↓reduceIte, hr2_cong, hr2_ag]
-    refine ⟨_, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
-      first
-      | (rw [hrow2_def]; exact hcm2.trans (congrArg (·.val &&& conn.COLD_DEFERRED.val) hr1_eqs.1))
-      | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.1)
-      | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.1)
-      | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.1)
-      | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.1)
-      | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.1)
-      | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.1)
-      | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.1)
-      | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.1)
-      | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.1)
-      | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.1)
-      | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.1)
-      | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.1)
-      | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-      | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-      | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-      | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-      | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-      | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-      | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-      | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-      | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-      | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-      | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-      | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-      | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-      | (rw [hrow2_def]; dsimp only; exact hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-      | (rw [hrow2_def]; dsimp only; exact congrArg conn.EcnState.timer_hold hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-      | (rw [hrow2_def]; dsimp only; exact congrArg conn.EcnState.ece_owed hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-      | (rw [hrow2_def]; dsimp only; exact congrArg conn.EcnState.reduced_until hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-      | (rw [hrow2_def]; dsimp only; exact congrArg conn.EcnState.enabled hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
-      | (rw [hrow2_def]; dsimp only; rw [hr1_eqs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1])
-      | (intro h1 h2; exact absurd ⟨h1, h2⟩ hts)
-      | (intro _; exact hsc_ts)
+    have hb := hbase { sc with prev_loss_end := ple' }
+    refine ⟨_, rfl, hb.1, hb.2.1, hb.2.2.1, hb.2.2.2.1, hb.2.2.2.2.1, hb.2.2.2.2.2.1,
+      hb.2.2.2.2.2.2.1, hb.2.2.2.2.2.2.2.1, hb.2.2.2.2.2.2.2.2.1, hb.2.2.2.2.2.2.2.2.2.1,
+      hb.2.2.2.2.2.2.2.2.2.2.1, hb.2.2.2.2.2.2.2.2.2.2.2.1, hb.2.2.2.2.2.2.2.2.2.2.2.2.1,
+      hb.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+      hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+      hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+      hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+      hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+      hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+      hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+      hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+      hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+      hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+      hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+      hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+      hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+      hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+      hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2,
+      fun h1 h2 => absurd ⟨h1, h2⟩ hts,
+      fun _ => hsc_ts⟩
 
 /-! ## 4. `congestion.initial_window`, `idle_restart`, `cubic_idle_restart`, `sent_idle_restart` -/
 
@@ -600,19 +591,24 @@ theorem initial_window_spec (mss : U64) (hmss : mss.val ≤ 65535) :
     ∃ iw : U64, congestion.initial_window mss = ok iw ∧
       iw.val = initialWindow mss.val := by
   unfold congestion.initial_window initialWindow initialWindowSegments
+  have hu64max : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
+    simp only [UScalar.max, UScalarTy.numBits]; omega
   by_cases h1 : 2190 < mss.val
   · have hgt : mss > 2190#u64 := by simpa [uscalar_gt_iff] using h1
-    have hle : (2#u64).val * mss.val ≤ U64.max := by simp [U64.max, UScalar.max, U64.numBits]; omega
+    have h2v : (2#u64).val = 2 := rfl
+    have hle : (2#u64).val * mss.val ≤ UScalar.max UScalarTy.U64 := by rw [hu64max, h2v]; omega
     obtain ⟨v, hv, hvv⟩ := ok_of_spec (UScalar.mul_spec (x := 2#u64) (y := mss) hle)
     exact ⟨v, by simp [hgt, hv], by simp [h1, hvv]⟩
   · have hngt : ¬ (mss > 2190#u64) := by simpa [uscalar_gt_iff] using h1
     by_cases h2 : 1095 < mss.val
     · have hgt2 : mss > 1095#u64 := by simpa [uscalar_gt_iff] using h2
-      have hle : (3#u64).val * mss.val ≤ U64.max := by simp [U64.max, UScalar.max, U64.numBits]; omega
+      have h3v : (3#u64).val = 3 := rfl
+      have hle : (3#u64).val * mss.val ≤ UScalar.max UScalarTy.U64 := by rw [hu64max, h3v]; omega
       obtain ⟨v, hv, hvv⟩ := ok_of_spec (UScalar.mul_spec (x := 3#u64) (y := mss) hle)
       exact ⟨v, by simp [hngt, hgt2, hv], by simp [h1, h2, hvv]⟩
     · have hngt2 : ¬ (mss > 1095#u64) := by simpa [uscalar_gt_iff] using h2
-      have hle : (4#u64).val * mss.val ≤ U64.max := by simp [U64.max, UScalar.max, U64.numBits]; omega
+      have h4v : (4#u64).val = 4 := rfl
+      have hle : (4#u64).val * mss.val ≤ UScalar.max UScalarTy.U64 := by rw [hu64max, h4v]; omega
       obtain ⟨v, hv, hvv⟩ := ok_of_spec (UScalar.mul_spec (x := 4#u64) (y := mss) hle)
       exact ⟨v, by simp [hngt, hngt2, hv], by simp [h1, h2, hvv]⟩
 
@@ -656,12 +652,13 @@ theorem cubic_idle_restart_spec (c : congestion.Congestion) (cb : congestion.Cub
     simp only [hb, hgt, ↓reduceIte]
     exact ⟨c, cb, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
+open Classical in
 theorem sent_idle_restart_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) (idle rto : U64)
     (hmss : row.congestion.mss.val ≤ 65535) :
-    ∃ c' cb' (mask : U8),
+    ∃ (c' : congestion.Congestion) (cb' : congestion.Cubic) (mask : U8),
       output.Conn.sent_idle_restart bR bM eR eM row idle rto = ok
         { row with
           cold_mask := mask,
@@ -695,26 +692,35 @@ theorem sent_idle_restart_spec {B E : Type}
         cubic_idle_restart_spec row.congestion row.cc.cubic idle rto hmss
       exact ⟨c', cb', hc', h1, h2, h3, h4, h5, h6, h7, h8⟩
   obtain ⟨c', cb', hcc_eq, h1, h2, h3, h4, h5, h6, h7, h8⟩ := hcc
-  rw [hcc_eq, bind_ok]
   set ecnOn : Bool := match row.agreed.ecn with | .On => true | .Off => false
   have hecn_iff : ecnOn = true ↔ row.agreed.ecn = conn.Ecn.On := by
     dsimp only [ecnOn]; cases row.agreed.ecn <;> simp
-  have hecn_m : (match row.agreed.ecn with | .Off => ok (conn.Ecn.Off, false) | .On => ok (conn.Ecn.On, true)) =
-      ok (row.agreed.ecn, ecnOn) := by
-    dsimp only [ecnOn]; cases row.agreed.ecn <;> rfl
-  rw [hecn_m, bind_ok]
   have hag : { row.agreed with ecn := row.agreed.ecn } = row.agreed := rfl
   by_cases hcond : row.agreed.ecn = conn.Ecn.On ∧ c'.cwnd.val < row.congestion.cwnd.val
   · have hb : (ecnOn && decide (c'.cwnd < row.congestion.cwnd)) = true := by
       simp [hecn_iff, hcond.1, UScalar.lt_equiv, hcond.2]
-    simp only [hb, ↓reduceIte, hag, hcond, and_self]
     obtain ⟨mask, hmask, hcm⟩ := refresh_cold_mask_spec bR bM eR eM
       { row with congestion := c', ecn := { row.ecn with cwr_owed := true }, cc := { row.cc with cubic := cb' } }
-    exact ⟨c', cb', mask, hmask, hcm, h1, h2, h3, h4, h5, h6, h7, h8⟩
+    refine ⟨c', cb', mask,
+      Eq.trans (bind_eq_of_ok (c', cb') hcc_eq) ?_,
+      hcm, h1, h2, h3, h4, h5, h6, h7, h8⟩
+    simp only [uncurry_apply_pair]
+    refine Eq.trans (bind_eq_of_ok (row.agreed.ecn, ecnOn)
+      (by dsimp only [ecnOn]; cases row.agreed.ecn <;> rfl)) ?_
+    simp only [uncurry_apply_pair, hb, ↓reduceIte, hag]
+    rw [ite_eq_left hcond]
+    exact hmask
   · have hb : ¬ ((ecnOn && decide (c'.cwnd < row.congestion.cwnd)) = true) := by
       simp only [Bool.and_eq_true, hecn_iff, decide_eq_true_eq, UScalar.lt_equiv]; exact hcond
-    simp only [hb, ↓reduceIte, hag, hcond]
-    exact ⟨c', cb', row.cold_mask, rfl, rfl, h1, h2, h3, h4, h5, h6, h7, h8⟩
+    refine ⟨c', cb', row.cold_mask,
+      Eq.trans (bind_eq_of_ok (c', cb') hcc_eq) ?_,
+      rfl, h1, h2, h3, h4, h5, h6, h7, h8⟩
+    simp only [uncurry_apply_pair]
+    refine Eq.trans (bind_eq_of_ok (row.agreed.ecn, ecnOn)
+      (by dsimp only [ecnOn]; cases row.agreed.ecn <;> rfl)) ?_
+    simp only [uncurry_apply_pair, hb, ↓reduceIte, hag]
+    rw [ite_eq_right hcond]
+    rfl
 
 /-! ## 5. `arrive.Conn.offered` -/
 
@@ -733,8 +739,8 @@ theorem offered_spec {B E : Type}
   have hfrom : (core.convert.num.FromU64U16.from field).val = field.val := rfl
   have hsh_lt : row.agreed.receive_shift.val < 64 := by omega
   obtain ⟨i1, hi1, hi1v, _⟩ := ok_of_spec
-    (UScalar.ShiftLeft_UScalar_spec (core.convert.num.FromU64U16.from field)
-      row.agreed.receive_shift (by simpa [UScalar.size] using hsh_lt))
+    (U64.ShiftLeft_spec (core.convert.num.FromU64U16.from field)
+      row.agreed.receive_shift hsh_lt)
   rw [hi1, bind_ok]
   have hpow : 2 ^ row.agreed.receive_shift.val ≤ 2 ^ 14 :=
     Nat.pow_le_pow_right (by omega) hsh
@@ -743,12 +749,16 @@ theorem offered_spec {B E : Type}
     have hlt264 : field.val * 2 ^ row.agreed.receive_shift.val < 2 ^ 64 := by
       have : field.val * 2 ^ row.agreed.receive_shift.val ≤ 65535 * 2 ^ 14 := Nat.mul_le_mul hf_le hpow
       omega
-    rw [hi1v, hfrom, Nat.shiftLeft_eq]
-    simpa [UScalar.size] using Nat.mod_eq_of_lt hlt264
-  have hadd_ok : row.recv.next.val + i1.val ≤ U64.max := by
+    have hsize : U64.size = 2 ^ 64 := by rw [U64.size, U64.numBits]; rfl
+    rw [hi1v, hfrom, Nat.shiftLeft_eq, hsize]
+    exact Nat.mod_eq_of_lt hlt264
+  have hadd_ok : row.recv.next.val + i1.val ≤ UScalar.max UScalarTy.U64 := by
     rw [hi1_exact]
-    have : field.val * 2 ^ row.agreed.receive_shift.val ≤ 65535 * 2 ^ 14 := Nat.mul_le_mul hf_le hpow
-    simp [seq.LIMIT, U64.max] at hnext ⊢; omega
+    have h1 : field.val * 2 ^ row.agreed.receive_shift.val ≤ 65535 * 2 ^ 14 := Nat.mul_le_mul hf_le hpow
+    have hmax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
+      simp only [UScalar.max, UScalarTy.numBits]; omega
+    have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+    rw [hmax]; omega
   obtain ⟨edge, hedge, hedgev⟩ := ok_of_spec (UScalar.add_spec (x := row.recv.next) (y := i1) hadd_ok)
   rw [hedge, bind_ok]
   obtain ⟨edge', hedge', hedge'v⟩ := seq_max64_spec row.recv.edge edge
