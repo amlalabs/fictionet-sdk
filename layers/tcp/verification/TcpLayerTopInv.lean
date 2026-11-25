@@ -403,6 +403,7 @@ structure RowMatchesInc {Bf Rn : Type}
     (TcpProtoSpec.passiveOpen inc.proto = true ↔
       (row.opened = conn.Opened.Passive ∨ row.reopen.from_tw = true))
   syn_recv_reopened : row.state = .SynReceived → inc.start = .reopened → row.reopen.from_tw = true
+  syn_recv_not_resumed : row.state = .SynReceived → inc.start.isResumed = false
   syn_recv_listen_carried : row.state = .SynReceived → row.opened = conn.Opened.Passive →
     row.reopen.from_tw = false →
     let lc := listenCarried inc.agreed inc.log
@@ -410,6 +411,8 @@ structure RowMatchesInc {Bf Rn : Type}
     listens lc = true ∧
     listening (entries lc) = true ∧
     proj (entries lc) = [] ∧
+    awaitsAt nm (toHostLog l) =
+      some ⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩ ∧
     (∀ e ∈ entries lc,
       match e with
       | .user _ (.openPassive la) => la = boundToAddr row.bound
@@ -424,6 +427,7 @@ structure RowMatchesInc {Bf Rn : Type}
     (∀ (Secret : Type) (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network)
         (a : TcpProtoSpec.Agreed),
       TcpProtoSpec.ValidTraceUntimed cfgOf secret net 0 a [] →
+      (∀ l, boundToAddr row.bound = some l → net.localAddress = l) →
       EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig a (entries lc) false ∧
       NoPendingEndpointObligations tcpEndpointConfig a (entries lc) false)
   agreed_scaling_sync : HasFourTuple row.state → row.state ≠ .SynSent →
@@ -642,7 +646,12 @@ structure RowMatchesInc {Bf Rn : Type}
       (∃ n, r = .ack n ∧ row.ack_owed = true ∧ le32 n (UInt32.ofNat row.recv.next.val) = true) ∨
       (r = .ackData ∧ row.ack_owed = true) ∨
       (r = .synAck ∧ row.send.next = row.send.iss)
-  receive_mss_ok    : row.agreed.receive_mss.val + 20 ≤ 1480
+  receive_mss_ok    : HasFourTuple row.state → row.agreed.receive_mss.val + 20 ≤ 1480
+  path_room         : ∀ e ∈ inc.proto, ∀ t n,
+    (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) →
+    TcpProtoSpec.fixedHeaderLen + 12 ≤ n
+  syn_unacked_no_text : HasFourTuple row.state → row.send.una = row.send.iss →
+    row.state = .FinWait1 → row.send.buffer.len = 0#usize
   syn_ack_peer_sync : HasFourTuple row.state →
     (row.state = .SynReceived ∨ row.state = .FinWait1) →
     row.send.una = row.send.iss →
@@ -882,6 +891,9 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   reopen_no_syn_data : ∀ nm ∈ names (toHostLog l), ∀ inc ∈ cs nm,
     ∀ y m, inc.carried = [.entry (.received y m)] →
       y.d.queued = [] ∧ y.seg.header.flags.fin = false
+  listen_start_clean : ∀ nm ∈ names (toHostLog l), ∀ inc ∈ cs nm,
+    TcpProtoSpec.nextStart inc.toConn = .listen →
+      TcpProtoSpec.proj (TcpProtoSpec.entries (TcpProtoSpec.startPrefix inc.agreed inc.log)) = []
   all_syns_ws : ∀ nm ∈ names (toHostLog l), ∀ inc ∈ cs nm,
     TcpProtoSpec.crossingSyns inc.proto = false →
     (∀ s1 ∈ TcpProtoSpec.ourSyns inc.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns inc.proto,
@@ -996,7 +1008,7 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       TcpProtoSpec.awaitingRstClose pProto = false ∧
       TcpProtoSpec.pendingAbort prev.agreed pProto = false ∧
       pTr.any TcpProtoSpec.Entry.abortCall = false ∧
-      (∀ o rest, TcpProtoSpec.owedReplies prev.agreed pProto ≠ .rst o :: rest) ∧
+      TcpProtoSpec.owedReplies prev.agreed pProto = [] ∧
       TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig prev.agreed
         pTr prev.start.isReopened ∧
       TcpProtoSpec.connectionLive prev.agreed pTr prev.start.isReopened = true ∧
@@ -1175,7 +1187,26 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       sv.agreed.receive_shift.val =
         (match sv.agreed.scaling with
          | .On => tcpShiftFor config.receive_bytes.val
-         | .Off => 0)
+         | .Off => 0) ∧
+      TcpProtoSpec.phase prev.agreed pProto = .synchronized ∧
+      (TcpProtoSpec.sndState prev.agreed pProto).synAcked = true ∧
+      (∀ idx rx, pProto[idx]? = some (.received rx) →
+        TcpProtoSpec.needsAck prev.agreed (pProto.take idx) rx = true →
+        ∃ k tx, idx < k ∧ pProto[k]? = some (.sent tx) ∧
+          TcpProtoSpec.acksRx prev.agreed (pProto.take idx) rx tx = true) ∧
+      (∀ t, row.now.val ≤ t → bytesSent pProto t = bytesSent pProto row.now.val) ∧
+      sv.agreed.receive_mss.val + 20 ≤ 1480 ∧
+      sv.agreed.send_shift.val ≤ 14 ∧
+      sv.agreed.receive_shift.val ≤ 14 ∧
+      (sv.keep_alive_ms = seq.FAR ∨
+        (1 ≤ sv.keep_alive_ms.val ∧ sv.keep_alive_ms.val ≤ seq.FAR.val / 4)) ∧
+      (sv.user_timeout_ms = seq.FAR ∨
+        (1 ≤ sv.user_timeout_ms.val ∧ sv.user_timeout_ms.val ≤ seq.FAR.val / 4)) ∧
+      (TcpProtoSpec.crossingSyns pProto = false →
+        (∀ s1 ∈ TcpProtoSpec.ourSyns pProto, ∀ s2 ∈ TcpProtoSpec.ourSyns pProto,
+          s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
+        (∀ s1 ∈ TcpProtoSpec.peerSyns pProto, ∀ s2 ∈ TcpProtoSpec.peerSyns pProto,
+          s1.wsValues.isEmpty = s2.wsValues.isEmpty))
 
 /-! ## Group 2 (`NotBeforeInv`): Timer lower bounds & `timers.wake` exactness -/
 
@@ -1247,6 +1278,8 @@ structure NotBeforeInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow
     row.timers.persist ≠ seq.FAR →
     ∃ t_arm, t_arm ≤ row.now.val ∧
       min (t_arm + 1) seq.FAR.val ≤ row.timers.persist.val
+  persist_at_una : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
+    row.timers.persist ≠ seq.FAR → row.send.next = row.send.una
   time_wait_exact : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
     row.state = .TimeWait →
     row.timers.time_wait.val =
@@ -1333,6 +1366,11 @@ structure DueInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     row.send.una.val < row.send.max.val ∨
     row.timers.persist ≠ seq.FAR ∨
     seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val
+  fin_queued_ready : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
+    row.send.fin = conn.Fin.Queued →
+    row.send.una = row.send.max →
+    row.send.buffer.len = 0#usize →
+    RowReadyOrDeferred row
   unsent_progress : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
     HasFourTuple row.state →
     row.state ≠ .SynSent →

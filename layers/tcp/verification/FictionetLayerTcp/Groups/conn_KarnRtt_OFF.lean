@@ -6,6 +6,7 @@ public import FictionetLayerTcp.Groups.conn_Opened
 public import FictionetLayerTcp.Groups.conn_CloseReport
 public import FictionetLayerTcp.Groups.conn_KarnRtt
 public import FictionetLayerTcp.Groups.conn_Idle
+public import FictionetLayerTcp.Groups.conn_KeepAlive
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_Timers_settle
@@ -81,6 +82,9 @@ def arrive.Conn.restore_time_wait
   let r2 ←
     assemble.Runs.clear coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst self.recv.early
+  let r3 ←
+    assemble.Runs.clear coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self.sacked
   let self1 ←
     conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -92,6 +96,7 @@ def arrive.Conn.restore_time_wait
           ack_owed := false,
           nagle := self.reopen.saved.nagle,
           idle := i1,
+          keep_alive_owed := conn.KeepAlive.No,
           ts_recent := self.reopen.saved.ts_recent,
           has_rx_ack_window := self.reopen.saved.has_rx_ack_window,
           last_rx_ack_window := self.reopen.saved.last_rx_ack_window,
@@ -113,22 +118,24 @@ def arrive.Conn.restore_time_wait
             },
           recv :=
             {
-              self.recv
-                with
-                next := self.reopen.saved.recv_next,
-                edge := self.reopen.saved.recv_edge,
-                buffer := r1,
-                irs := self.reopen.saved.recv_irs,
-                urgent := self.reopen.saved.recv_urgent,
-                fin := true,
-                early := r2
+              next := self.reopen.saved.recv_next,
+              edge := self.reopen.saved.recv_edge,
+              buffer := r1,
+              irs := self.reopen.saved.recv_irs,
+              urgent := self.reopen.saved.recv_urgent,
+              unacknowledged := 0#u8,
+              fin := true,
+              early := r2
             },
           congestion := self.reopen.saved.cc_state,
           rtt := self.reopen.saved.rtt,
           opened := self.reopen.saved.opened,
+          probes_unanswered := 0#u8,
           probe_answered := self.reopen.saved.probe_answered,
           keep_alive_ms := self.reopen.saved.keep_alive_ms,
           user_timeout_ms := self.reopen.saved.user_timeout_ms,
+          last_heard := self.now,
+          keep_alive_from := self.now,
           keep_alive_at := seq.FAR,
           user_timeout_at := seq.FAR,
           retrans := { self.retrans with r2_ms := self.reopen.saved.r2_ms },
@@ -147,6 +154,7 @@ def arrive.Conn.restore_time_wait
             },
           ecn := self.reopen.saved.ecn,
           send_cold := self.reopen.saved.send_cold,
+          sacked := r3,
           recv_cold :=
             {
               self.recv_cold

@@ -267,23 +267,30 @@ def listenCarried (a : Agreed) (l : List (Ev Message)) : List (Ev Message) :=
     | _ => false
 
 /-- Where the log after `c` starts, read off how `c` ended: its last
-protocol event (carrying `before`'s `isReopened` flag when resuming TIME-WAIT). -/
-def nextStart (c : Conn Message) (before : Option (Conn Message) := none) : Start :=
+protocol event (carrying `before`'s `isReopened` flag when resuming TIME-WAIT).
+When `listenBlocked = true` (another host record already listens on an
+overlapping bound of the port), passive `toListen` / `toListenTimeout` closes
+to `.fresh` instead of returning to `.listen`. -/
+def nextStart (c : Conn Message) (before : Option (Conn Message) := none)
+    (listenBlocked : Bool := false) : Start :=
   let resumedStart : Start :=
     .resumed (match before with | some b => b.start.isReopened | none => false)
+  let listenTarget : Start := if listenBlocked then .fresh else .listen
   match c.proto.getLast? with
   | some (.received x) =>
-    if x.d.action = .toListen then (if c.start = .reopened then resumedStart else .listen)
+    if x.d.action = .toListen then (if c.start = .reopened then resumedStart else listenTarget)
     else if x.d.action = .reopen then .reopened
     else .fresh
   | some (.closed _ .toListenTimeout) =>
-    if c.start = .reopened then resumedStart else .listen
+    if c.start = .reopened then resumedStart else listenTarget
   | _ => .fresh
 
 /-- `d` follows `c` (and `before`, the log before `c`): `c` ended, and `d`
-starts where `c` ended. -/
+starts where `c` ended (with host-level `ToListenOk` selecting `.fresh` vs
+`.listen` when `nextStart c before = .listen`). -/
 def Follows (before : Option (Conn Message)) (c d : Conn Message) : Prop :=
-  ended c.proto = true ∧ d.start = nextStart c before ∧
+  ended c.proto = true ∧
+  (d.start = nextStart c before ∨ (nextStart c before = .listen ∧ d.start = .fresh)) ∧
   match d.start with
   | .fresh => d.carried = []
   | .listen => d.carried = listenCarried c.agreed c.log
@@ -470,7 +477,8 @@ def Reads {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) (ne
     Prop :=
   (∃ c rest, cs = c :: rest ∧ c.start = .fresh ∧ c.carried = []) ∧
   Linked none cs ∧ Reopens cfgOf secret net tolPpm cs ∧
-  (∀ c, cs.getLast? = some c → ended c.proto = true → nextStart c = .fresh) ∧
+  (∀ c, cs.getLast? = some c → ended c.proto = true →
+    nextStart c = .fresh ∨ nextStart c = .listen) ∧
   log = (cs.map Conn.own).flatten ∧
   List.Pairwise (fun a b => ∀ ta tb, a.time = some ta → b.time = some tb → ta ≤ tb) log ∧
   (∀ e ∈ log, e.Ok net) ∧
@@ -580,14 +588,14 @@ theorem reads_fresh {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : S
   simp only [List.cons.injEq] at hc
   obtain ⟨rfl, rfl⟩ := hc
   have linked : Linked none [c, (⟨.fresh, b, [], more⟩ : Conn Message)] :=
-    ⟨⟨over, deleted.symm, rfl⟩, trivial⟩
+    ⟨⟨over, Or.inl deleted.symm, rfl⟩, trivial⟩
   have reopens : Reopens cfgOf secret net tolPpm [c, (⟨.fresh, b, [], more⟩ : Conn Message)] :=
     ⟨fun h => Start.noConfusion h, trivial⟩
   refine ⟨⟨c, _, rfl, fresh, carried⟩, linked, reopens, ?_, ?_, ?_, ?_, ?_⟩
   · intro d hd hend
     simp only [List.getLast?_cons_cons, List.getLast?_singleton, Option.some.injEq] at hd
     subst hd
-    exact hlast hend
+    exact Or.inl (hlast hend)
   · simp [hlog]
   · exact List.pairwise_append.mpr ⟨hlogTime, hmoreTime, hcrossTime⟩
   · intro e he
