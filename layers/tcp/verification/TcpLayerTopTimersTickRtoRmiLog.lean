@@ -1,5 +1,6 @@
 import TcpLayerTopTimersTickRtoRmiQuiet
 import TcpLayerTopTimersTickShared
+import TcpLayerTopDataProcRetransObs
 import TcpProtoSpec.SendStream
 
 /-! # Phase 4 (`TcpLayerTopTimersTickRtoRmiLog`): the endpoint log after an RTO backoff
@@ -335,6 +336,31 @@ theorem lastSend_backoff (p : RtoProfile) (a : Agreed) (tr : List (Entry M)) (y 
   rw [foldl_prefixes_append_inert]
   intro e he q acc
   rcases mem_backoff he with rfl | ⟨c, rfl⟩ | rfl | rfl | rfl <;> rfl
+
+/-- The actual expiry starts timer recovery from the pre-timeout log. Its
+congestion, reduction, advice and report entries keep that active bit. -/
+theorem timerResentActive_backoff (a : Agreed) (tr : List (Entry M)) (y : UInt32)
+    (t : Nat) (cong : Option CongestionVars) (cr na rep : Bool) :
+    (timerResentPosition a (tr ++ rtoBackoffEntries t cong cr na rep) y).1 =
+      let p := proj tr
+      (earliestOutstanding a p).isSome &&
+        (!(sndState a p).synAcked || !((peerAckWindow a p).any fun (_, w) => w == 0)) := by
+  rw [rtoBackoffEntries_eq]
+  change (timerResentPosition a (tr ++ ([.timerExpired t] ++ backoffRest t cong cr na rep)) y).1 = _
+  rw [← List.append_assoc]
+  unfold timerResentPosition
+  rw [foldl_prefixes_append_inert]
+  · change (timerResentPosition a (tr ++ [.timerExpired t]) y).1 = _
+    rw [TcpLayerTopDataProcRetransObs.timerResentPosition_snoc_timerExpired]
+  · intro e member before acc
+    have all : e ∈ (rtoBackoffEntries t cong cr na rep : List (Entry M)) := by
+      rw [rtoBackoffEntries_eq]
+      exact List.mem_cons_of_mem _ member
+    rcases mem_backoff all with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl
+    · cases cong <;> cases cr <;> cases na <;> cases rep <;> simp [backoffRest] at member
+    all_goals rfl
+
+#print axioms timerResentActive_backoff
 
 /-- An expiry can activate retransmission. Its timer and report events do not
 record a resend at any outstanding position. -/
