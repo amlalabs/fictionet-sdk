@@ -689,12 +689,22 @@ impl Monitor {
         // octet is not acknowledged; a keep-alive's is.
         let keep_alive =
             t.payload.len() <= 1 && side.snd_max == Some(end) && side.heard_una == Some(end);
-        if !t.is_empty() && !keep_alive {
+        // A zero-window probe sent again in answer to a segment just
+        // delivered (within 10 ms) is no timer's: the probe timer's backoff
+        // (RFC 9293 3.8.6.1 SHLD-30) is judged on the timer's own.
+        let shut = [side.wl.map(|(_, _, e)| e), side.latest_edge]
+            .into_iter()
+            .flatten()
+            .all(|e| !seq_lt(t.seq, e));
+        let answered = shut
+            && side.snd_max.is_some_and(|m| seq_lt(t.seq, m))
+            && side.last_heard_us.is_some_and(|h| now - h < 10_000);
+        if !t.is_empty() && !keep_alive && !answered {
             let generation = side.generation;
             side.sends.entry(t.seq).or_default().push((now, generation));
-            if side.snd_max.is_none_or(|m| seq_lt(m, end)) {
-                side.snd_max = Some(end);
-            }
+        }
+        if !t.is_empty() && !keep_alive && side.snd_max.is_none_or(|m| seq_lt(m, end)) {
+            side.snd_max = Some(end);
         }
     }
 
