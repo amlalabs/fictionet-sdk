@@ -1,0 +1,89 @@
+//! Optional declarative packetdrill runner. No upstream command is executed.
+
+use std::process::ExitCode;
+
+use fictionet_difftest::{ours, packetdrill, scenarios, smol, stack::Stack};
+
+fn main() -> ExitCode {
+    let mut args = std::env::args().skip(1);
+    let Some(engine) = args.next() else {
+        eprintln!(
+            "usage: packetdrill ENGINE [--audited-syn-close|--audited-blocking-connect|--audited-local-close] FILE..."
+        );
+        return ExitCode::from(2);
+    };
+    let mut audited = None;
+    let mut result = 0;
+    let mut files = 0;
+    for path in args {
+        let profile = match path.as_str() {
+            "--audited-syn-close" => Some("syn-close"),
+            "--audited-blocking-connect" => Some("blocking-connect"),
+            "--audited-local-close" => Some("local-close"),
+            _ => None,
+        };
+        if profile.is_some() {
+            audited = profile;
+            continue;
+        }
+        files += 1;
+        let source = match std::fs::read_to_string(&path) {
+            Ok(source) => source,
+            Err(error) => {
+                eprintln!("UNSUPPORTED {path}: {error}");
+                result = 2;
+                continue;
+            }
+        };
+        let parsed = match audited {
+            Some("syn-close") => packetdrill::audited_syn_close(&source),
+            Some("blocking-connect") => packetdrill::audited_blocking_connect(&source),
+            Some(_) => packetdrill::audited_local_close(&source),
+            None => packetdrill::parse(&source),
+        };
+        let script = match parsed {
+            Ok(script) => script,
+            Err(error) => {
+                println!("UNSUPPORTED {path}: {error}");
+                result = 2;
+                continue;
+            }
+        };
+        if engine == "syntax" {
+            println!("SUPPORTED-SYNTAX {path}");
+            continue;
+        }
+        let Some(mut subject) = subject(&engine) else {
+            eprintln!("unsupported engine {engine}");
+            return ExitCode::from(2);
+        };
+        let mode = if audited.is_some() {
+            "AUDITED-PORT"
+        } else {
+            "DECLARATIVE"
+        };
+        match packetdrill::run(&script, subject.as_mut()) {
+            Ok(()) => println!("{mode} PASS {engine} {path}"),
+            Err(error) => {
+                println!("{mode} FAIL {engine} {path}: {error}");
+                result = result.max(1);
+            }
+        }
+    }
+    if files == 0 {
+        eprintln!("no packetdrill files supplied");
+        return ExitCode::from(2);
+    }
+    ExitCode::from(result)
+}
+
+fn subject(engine: &str) -> Option<Box<dyn Stack>> {
+    let config = scenarios::subject_host(1);
+    match engine {
+        "fictionet" => Some(Box::new(ours::Host::new(&config, 0))),
+        "smoltcp" => Some(Box::new(smol::Host::new(&config, 0))),
+        #[cfg(feature = "lwip")]
+        "lwip" => Some(Box::new(fictionet_difftest::lwip::Host::new(&config, 0))),
+        _ => None,
+    }
+}
