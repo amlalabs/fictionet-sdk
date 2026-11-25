@@ -167,7 +167,7 @@ structure PlanFacts {B E : Type} (c : conn.Conn B E) (pl : output.Plan) : Prop w
     let syn := if ((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8 then 1 else 0
     let fin := if ((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8 then 1 else 0
     let endPos := pl.seq.val + pl.text.val + syn + fin
-    (c.send.next.val < endPos) ∨
+    (c.send.next.val < endPos ∧ pl.seq.val < endPos) ∨
     (c.resend = conn.Resend.First) ∨
     (c.resend = conn.Resend.Lost ∧ c.send_cold.rxt.val < pl.seq.val + pl.text.val ∧
       pl.seq.val + pl.text.val ≤ c.send.max.val) ∨
@@ -216,7 +216,7 @@ private theorem plan_syn_facts {B E : Type}
     refine ⟨Or.inl (by dsimp only; exact le_refl _), le_trans hiss_una huna_max, Or.inl ?_⟩
     dsimp only; rw [hsyn_bit]; simp only [↓reduceIte]
     have h0 : (0#u64).val = 0 := rfl
-    rw [h0]; split <;> omega
+    rw [h0]; split <;> constructor <;> omega
   · exact plan_ack_facts iR iM eR eM c pl hiss_una huna_max hiss_next hnext_max h
 
 private theorem plan_persist_tail_facts {B E : Type}
@@ -261,9 +261,9 @@ private theorem plan_persist_tail_facts {B E : Type}
     · rename_i hf
       obtain rfl := output.Planned.Segment.inj (ok_inj h)
       have hfv : 0 < fits.val := hf
-      exact ⟨Or.inl hiss_next, hnext_max, Or.inl (by dsimp only; omega)⟩
+      exact ⟨Or.inl hiss_next, hnext_max, Or.inl (by dsimp only; constructor <;> omega)⟩
     · obtain rfl := output.Planned.Segment.inj (ok_inj h)
-      exact ⟨Or.inl hiss_next, hnext_max, Or.inl (by dsimp only; have : (1#u64).val = 1 := rfl; omega)⟩
+      exact ⟨Or.inl hiss_next, hnext_max, Or.inl (by dsimp only; have : (1#u64).val = 1 := rfl; constructor <;> omega)⟩
   · obtain ⟨b2, hb2, h⟩ := bind_ok_inv h
     have hb2_iff : b2 = true ↔ c.keep_alive_owed = conn.KeepAlive.Owed := by
       cases hka : c.keep_alive_owed <;> rw [hka] at hb2 <;> obtain rfl := ok_inj hb2 <;> simp
@@ -374,7 +374,7 @@ private theorem plan_ecn_hold_facts {B E : Type}
       simp only [lift, bind_ok] at h
       have htv : 0 < text.val := htp
       split at h <;>
-        (obtain rfl := output.Planned.Segment.inj (ok_inj h); exact ⟨Or.inl hiss_next, hnext_max, Or.inl (by dsimp only; omega)⟩)
+        (obtain rfl := output.Planned.Segment.inj (ok_inj h); exact ⟨Or.inl hiss_next, hnext_max, Or.inl (by dsimp only; constructor <;> omega)⟩)
     · exact hfb h
   · exact hfb h
 
@@ -436,7 +436,7 @@ private theorem plan_new_cold_facts {B E : Type}
           obtain rfl := output.Planned.Segment.inj (ok_inj h)
           have ht_pos : 0 < text.val := by
             simp only [Bool.or_false, decide_eq_true_eq] at htf; exact htf
-          exact ⟨Or.inl hiss_next, hnext_max, Or.inl (by dsimp only; omega)⟩
+          exact ⟨Or.inl hiss_next, hnext_max, Or.inl (by dsimp only; constructor <;> omega)⟩
       · exact plan_persist_tail_facts iR iM eR eM c
           { c with congestion := { c.congestion with recovery := r, repair := r1 } } u mss ts_room
           (!((in_fast && decide (c.send_cold.ep_seg_sent >= c.send_cold.ep_seg_budget)))) pl
@@ -517,15 +517,15 @@ private theorem plan_new_facts {B E : Type}
             rcases Bool.or_eq_true_iff.mp htf with h1 | h2
             · exact of_decide_eq_true h1
             · cases h2
-          exact ⟨Or.inl hiss_next, hnext_max, Or.inl (by dsimp only; omega)⟩
+          exact ⟨Or.inl hiss_next, hnext_max, Or.inl (by dsimp only; constructor <;> omega)⟩
       · obtain ⟨b2, _, hb⟩ := bind_ok_inv hb
         split at hb
         · obtain ⟨fits, _, hb⟩ := bind_ok_inv hb
           split at hb
           · rename_i hf; obtain rfl := output.Planned.Segment.inj (ok_inj hb)
-            have : 0 < fits.val := hf; exact ⟨Or.inl hiss_next, hnext_max, Or.inl (by dsimp only; omega)⟩
+            have : 0 < fits.val := hf; exact ⟨Or.inl hiss_next, hnext_max, Or.inl (by dsimp only; constructor <;> omega)⟩
           · obtain rfl := output.Planned.Segment.inj (ok_inj hb)
-            exact ⟨Or.inl hiss_next, hnext_max, Or.inl (by dsimp only; have : (1#u64).val = 1 := rfl; omega)⟩
+            exact ⟨Or.inl hiss_next, hnext_max, Or.inl (by dsimp only; have : (1#u64).val = 1 := rfl; constructor <;> omega)⟩
         · obtain ⟨b3, hb3, hb⟩ := bind_ok_inv hb
           have hb3_iff : b3 = true ↔ c.keep_alive_owed = conn.KeepAlive.Owed := by
             cases hka : c.keep_alive_owed <;> rw [hka] at hb3 <;> obtain rfl := ok_inj hb3 <;> simp
@@ -1465,7 +1465,8 @@ private theorem sent_final_progress {B E : Type}
     (hmax_f : self6.send.max = max1)
     (hnext_f : self6.send.next = next1)
     (hmax1_v : max1.val = max end1.val c.send.max.val)
-    (hnext1_v : next1.val = max end1.val c.send.next.val)
+    (hnext1_v : next1.val =
+      if end1 = built.plan.seq then c.send.next.val else max end1.val c.send.next.val)
     (hend1_v : end1.val = built.plan.seq.val + built.plan.text.val +
       (if (syn_fin &&& arrive.SYN) != 0#u8 then 1 else 0) +
       (if (syn_fin &&& arrive.FIN) != 0#u8 then 1 else 0))
@@ -1538,11 +1539,23 @@ private theorem sent_final_progress {B E : Type}
       (by rw [hnext_f, Nat.min_eq_left (le_of_lt hnext_lt)]; exact lt_min hnx_gt hnext_lt)
   have hnx_eq : self6.send.next.val = c.send.next.val := by
     rw [hnext_f]
-    exact Nat.le_antisymm (Nat.not_lt.mp hnx_gt) (by rw [hnext1_v]; exact Nat.le_max_right _ _)
-  rcases hpf.progress with hend_gt | hfirst | ⟨hlost, hrxt_lt, hend_le⟩ | ⟨hka_ow, hsq_lt, htx0, hfin0, _, _, hntw⟩ | ⟨hao_t, hack_ne, htx0⟩
-  · exfalso; rw [← hsyn_fin] at hend_gt
+    refine Nat.le_antisymm (Nat.not_lt.mp hnx_gt) ?_
+    rw [hnext1_v]
+    split
+    · exact le_rfl
+    · exact Nat.le_max_right _ _
+  rcases hpf.progress with ⟨hend_gt, occupies⟩ | hfirst | ⟨hlost, hrxt_lt, hend_le⟩ | ⟨hka_ow, hsq_lt, htx0, hfin0, _, _, hntw⟩ | ⟨hao_t, hack_ne, htx0⟩
+  · exfalso
+    rw [← hsyn_fin] at hend_gt occupies
     have hlt1 : c.send.next.val < end1.val := by rw [hend1_v]; exact hend_gt
-    have hle1 : end1.val ≤ next1.val := by rw [hnext1_v]; exact Nat.le_max_left _ _
+    have used : end1 ≠ built.plan.seq := by
+      intro same
+      have diff : built.plan.seq.val < end1.val := by rw [hend1_v]; exact occupies
+      rw [same] at diff
+      exact Nat.lt_irrefl _ diff
+    have hle1 : end1.val ≤ next1.val := by
+      rw [hnext1_v, ite_eq_right used]
+      exact Nat.le_max_left _ _
     exact hnx_gt (lt_of_lt_of_le hlt1 hle1)
   · have hrr : resendRank self6 < resendRank c := by unfold resendRank; rw [hres_first hfirst, hfirst]; simp
     exact rowSendProgress_lt_of_same_next c self6 hsyn_le hnx_eq (le_of_lt hrr) hkao6_le hao6_le (Or.inl hrr)
@@ -2056,12 +2069,27 @@ theorem sent_burst_lt {B E : Type}
   -- Step 5: `next` / `max` + `ACK` / `offer_window` / `offered`
   obtain ⟨next1, hnext1, h⟩ := bind_ok_inv h
   obtain ⟨max1, hmax1, h⟩ := bind_ok_inv h
-  have hnext1_v : next1.val = max end1.val c.send.next.val := by
+  have hnext1_v : next1.val =
+      if end1 = built.plan.seq then c.send.next.val else max end1.val c.send.next.val := by
     have hsn : self4.send.next = c.send.next := by rw [hs4_eq, hs3_eq, hs2_eq, hs1_eq]
     rw [hsn] at hnext1
     split at hnext1
-    · rename_i hgt; obtain rfl := ok_inj hnext1; have : c.send.next.val < end1.val := hgt; omega
-    · rename_i hle; obtain rfl := ok_inj hnext1; have : ¬ c.send.next.val < end1.val := hle; omega
+    · rename_i advances
+      obtain rfl := ok_inj hnext1
+      obtain ⟨used, ahead⟩ := (Bool.and_eq_true _ _).mp advances
+      rw [ite_eq_right (bne_iff_ne.mp used)]
+      have : c.send.next.val < end1.val := of_decide_eq_true ahead
+      exact (Nat.max_eq_left (Nat.le_of_lt this)).symm
+    · rename_i stopped
+      obtain rfl := ok_inj hnext1
+      by_cases empty : end1 = built.plan.seq
+      · rw [ite_eq_left empty]
+      · rw [ite_eq_right empty]
+        have ahead : ¬ c.send.next < end1 := by
+          intro greater
+          apply stopped
+          exact (Bool.and_eq_true _ _).mpr ⟨bne_iff_ne.mpr empty, decide_eq_true greater⟩
+        exact (Nat.max_eq_right (Nat.le_of_not_gt ahead)).symm
   have hmax1_v : max1.val = max end1.val c.send.max.val := by
     have hsm : self4.send.max = c.send.max := by rw [hs4_eq, hs3_eq, hs2_eq, hs1_eq]
     rw [hsm] at hmax1

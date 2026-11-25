@@ -191,7 +191,7 @@ def output.Conn.sent
         «end» self.send.max now
     else ok { self3 with agreed := { self3.agreed with stamps := s } }
   let i1 ←
-    if «end» > self4.send.next
+    if («end» != plan.seq) && («end» > self4.send.next)
     then ok «end»
     else ok self4.send.next
   let i2 ← if «end» > self4.send.max
