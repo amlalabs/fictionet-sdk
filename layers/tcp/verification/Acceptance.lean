@@ -2465,9 +2465,12 @@ local notation "exLost" => exConn rowA conn.Resend.Lost 8#u64
     · exact h 10 ex_rule1_10
     · have h10 : ¬ 10 < start := fun hlt => hmin 10 hlt ex_rule1_10
       have ht : text ≤ 2 := htext
-      have hc : 10 + 8 < start + text := hcw
-      omega)
-  (pin := 10941937620168141904)
+      rcases hcw with hcw | hwnd
+      · have hc : 10 + 8 < start + text := hcw
+        omega
+      · have hw : 10 + 20 ≤ start := hwnd
+        omega)
+  (pin := 12754721302003349868)
 
 #rfc_acceptance TcpLayerSackRecovery.sack_recovery_rfc
   (witness := by
@@ -2506,7 +2509,7 @@ local notation "exLost" => exConn rowA conn.Resend.Lost 8#u64
       exConn rowA conn.Resend.First 8#u64, pl, hpl, ex_apart rowA _ _, ex_una_le_max rowA _ _,
       trivial⟩)
   (mutant output.Conn.plan_first := fun _ _ _ _ c =>
-    ok { seq := c.send.max, text := 1#u64, flags := 0#u8 })
+    ok (some { seq := c.send.max, text := 1#u64, flags := 0#u8 }))
   (refutes := fun claim => by
     have h := claim bufRef bufMut runsRef runsMut runsLawful
       (exConn rowA conn.Resend.First 8#u64)
@@ -2514,7 +2517,7 @@ local notation "exLost" => exConn rowA conn.Resend.Lost 8#u64
       rfl (ex_apart rowA _ _) (ex_una_le_max rowA _ _)
     have h1 : 24 + 1 ≤ 24 := h.2.1
     omega)
-  (pin := 10653182171340889236)
+  (pin := 3333309472573135845)
 
 end SackRecovery
 
@@ -2869,10 +2872,8 @@ theorem owe_challenge_throttled_wit :
     ok (match c.state with | .TimeWait => true | _ => false))
   (refutes := fun claim => by
     have h := claim asRef asMut asRefRuns asMutRuns rowT ackSegR
-    simp [rowT, rowA, ackSegR, seq.LIMIT] at h
-    revert h
-    decide +kernel)
-  (pin := 7169126114482355868)
+    simp [rowT, rowA, ackSegR, seq.LIMIT, seq.FAR] at h)
+  (pin := 14396179303347651076)
 
 /-! ### Reopen ISN guard and combined Gap 6 witness (`plan_row`) -/
 
@@ -3592,7 +3593,7 @@ theorem owe_chal_tw_ok :
       hchal hrst rfl syn_unsent_reopen_wit rfl hplan).2.2.1 rfl rfl rfl
     have hst := h.2.1
     cases hst)
-  (pin := 16983455982943951227)
+  (pin := 10015964795155850134)
 
 /-! ## Whole-layer TCP top theorem (`TcpLayerTop.tcp_meets_rfc`) -/
 
@@ -4125,8 +4126,9 @@ private theorem prefix_record_empty {Msg Secret : Type}
                   | _ => rfl
                 | _ => rfl
             rw [hns_f] at hns
-            rw [hns] at hcar2
-            exact ⟨hns, hcar2⟩
+            have hns' : d2.start = .fresh := hns.resolve_right (fun ⟨h, _⟩ => by cases h)
+            rw [hns'] at hcar2
+            exact ⟨hns', hcar2⟩
           obtain ⟨hmem_r, hcar_r, hno_r⟩ := ih (some d.toConn) (k - d.own.length) c l
             (fun _ _ h => by injection h with h1 _; subst h1; exact hd2_fresh)
             hlnk.2
@@ -4621,7 +4623,7 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
               TcpProtoSpec.HostForm.HostEv.below, TcpProtoSpec.HostCalls.hostBelowToCalls,
               TcpProtoSpec.HostForm.Tagged.below, TcpProtoSpec.Ev.below, TcpProtoSpec.HostForm.Holds,
               hrec_empty] at hfe hevok)
-  (pin := 12663759346089922656)
+  (pin := 1244770553606262217)
 
 /-! Stage 3A `#stack_shape` verification on `TcpLayerTopAssembly.tcp_meets_rfc_of_phases`
 with Check B2 witness `TcpLayerTopStart.tcp_starts_net_default`:

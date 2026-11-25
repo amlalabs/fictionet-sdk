@@ -845,3 +845,33 @@ fn a_reassembled_redirect_moves_the_replies_already_owed_on_its_path() {
     let h = l.prepare(0).expect("the reply is still owed");
     assert_eq!(h.requested.next_hop, Address::V4(BETTER.to_be_bytes()));
 }
+
+#[test]
+fn messages_to_an_unresolvable_hop_are_dropped_and_the_others_kept() {
+    // RFC 4861 7.2.2: resolution of the hop failed, so what waits for it
+    // never leaves; the reply to another hop still does.
+    const THIRD: u32 = 0x0a00_0003;
+    let mut l = ip();
+    let mut echo = vec![8, 0, 0, 0, 0x12, 0x34, 0, 1];
+    echo.extend_from_slice(&counting(8));
+    let sum = internet(&echo);
+    echo[2..4].copy_from_slice(&sum.to_be_bytes());
+    for (id, source) in [(200u16, YOU), (201u16, THIRD)] {
+        assert!(done(
+            l.arrive(0, v4in(&frag4_from(source, id, 0, true, &echo[..8])))
+        ));
+        assert!(done(
+            l.arrive(0, v4in(&frag4_from(source, id, 1, false, &echo[8..])))
+        ));
+    }
+    assert_eq!(l.host.icmp.len, 2);
+    let gone = fictionet_interface_packets::AddressUnreachable {
+        next_hop: Address::V4(YOU.to_be_bytes()),
+        packet: &[][..],
+    };
+    assert!(done(l.arrive(1, ToIp::Unreachable(gone))));
+    let out = drain(&mut l, 1);
+    assert_eq!(out.len(), 1, "only the reply to the hop that resolves");
+    let h = header4(&out[0]).unwrap();
+    assert_eq!((h.destination, out[0][20]), (THIRD, 0));
+}
