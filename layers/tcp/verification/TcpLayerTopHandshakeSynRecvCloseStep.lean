@@ -104,11 +104,11 @@ theorem close_ended_ack (H : CloseStep mem laws config key s s' cs l now at_ row
     (hclk : ClockInv mem laws config.receive_bytes key s l)
     (hrec : (tcpHostForm config.receive_bytes key).Recoverable l
       ((tcpHostForm config.receive_bytes key).clock l now)) :
-    let t := (tcpHostForm config.receive_bytes key).clock l now
     let l' := l ++ [endEv (slotRecordId at_ row) inc.pair x m]
     AckDeadlinesOkCalls l' (slotRecordId at_ row) (endInc inc x m).agreed (endInc inc x m).proto ∧
     FinishedAckOkCalls l' (slotRecordId at_ row) (endInc inc x m).agreed (endInc inc x m).proto := by
-  intro t l'
+  intro l'
+  set t := (tcpHostForm config.receive_bytes key).clock l now
   have hsub : ∀ z ∈ l, z ∈ l' := fun _ hz => List.mem_append_left _ hz
   have hle_l : (tcpHostForm config.receive_bytes key).latest l ≤ t :=
     TcpLayerTopDataKept.latest_le_clock l now
