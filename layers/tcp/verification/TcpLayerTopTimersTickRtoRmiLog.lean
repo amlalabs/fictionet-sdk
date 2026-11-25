@@ -338,6 +338,59 @@ theorem lastSend_backoff (p : RtoProfile) (a : Agreed) (tr : List (Entry M)) (y 
   intro e he q acc
   rcases mem_backoff he with rfl | ⟨c, rfl⟩ | rfl | rfl | rfl <;> rfl
 
+/-- The active recovery episode retains the flight size from its own
+loss-detection prefix. Later records can retain or end the episode. -/
+theorem lossEpisode_flight_source (a : Agreed) (tr : List (Entry M)) {ep : LossEpisode}
+    (active : (lossEpisode a tr).1 = some ep) :
+    ∃ before t y, (before, .lossDetected t y) ∈ prefixes tr ∧ ep.flight = flightSize a (proj before) := by
+  let source := fun (state : Option LossEpisode × Option PrevLossWindow) (_ : Unit) =>
+    ∀ current, state.1 = some current →
+      ∃ before t y, (before, .lossDetected t y) ∈ prefixes tr ∧
+        current.flight = flightSize a (proj before)
+  have every : source (lossEpisode a tr) () := by
+    unfold lossEpisode
+    apply List.foldl_rel (g := fun (_ : Unit) _ => ()) (b := ()) (r := source)
+    · intro _ absent
+      cases absent
+    · rintro ⟨before, entry⟩ member ⟨held, previous⟩ _ prior current same
+      cases entry with
+      | lossDetected t y =>
+        cases held with
+        | none =>
+          have eq := Option.some.inj same
+          subst current
+          exact ⟨before, t, y, member, rfl⟩
+        | some old => exact prior current same
+      | sent x more =>
+        cases held with
+        | some old => exact prior current same
+        | none =>
+          cases previous with
+          | none => cases same
+          | some window =>
+            dsimp only at same
+            split at same
+            · split at same <;> cases same
+            · cases same
+      | received x more =>
+        cases held with
+        | none =>
+          cases previous with
+          | none => cases same
+          | some window =>
+            dsimp only at same
+            split at same <;> cases same
+        | some old =>
+          dsimp only at same
+          split at same
+          · cases same
+          · exact prior current same
+      | timerExpired _ => cases same
+      | _ => exact prior current same
+  exact every ep active
+
+#print axioms lossEpisode_flight_source
+
 /-- The actual expiry starts timer recovery from the pre-timeout log. Its
 congestion, reduction, advice and report entries keep that active bit. -/
 theorem timerResentActive_backoff (a : Agreed) (tr : List (Entry M)) (y : UInt32)
