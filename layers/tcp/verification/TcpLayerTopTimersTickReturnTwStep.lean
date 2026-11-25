@@ -2,6 +2,7 @@ import TcpLayerTopTimersTickReturnListenStep
 import TcpLayerTopTimersTickReturnTwSlot
 import TcpLayerTopHandshakeConnRstRows
 import TcpLayerTopHandshakeStatusSet
+import TcpLayerTopHandshakeSynRecvEndNextCases
 
 /-! # Phase 4 (`TcpLayerTopTimersTickReturnTwStep`): an R2 return to TIME-WAIT keeps `TcpTopRel`
 
@@ -144,7 +145,7 @@ theorem tw_record {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : Lis
       cases h0)
 
 /-- **An R2 return to the saved TIME-WAIT.** -/
-theorem return_tw_keep_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem return_tw_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row rowI : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {cm : U8} {tws : conn.TimeWaitSaved} {mask : U8}
     {w : U64}
@@ -169,7 +170,7 @@ theorem return_tw_keep_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (hrt : row.timers.retransmit.val ≤ now.val)
     (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
       ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
-    TcpTopRel mem laws config key
+    (TcpTopRel mem laws config key
         (raiseFlags (twOf rowI cm tws mask w)
           { s with rows := back (some (twOf rowI cm tws mask w)) })
         (l ++ retEvs at_ row now (r1Fresh rowI)) h ∧
@@ -179,7 +180,9 @@ theorem return_tw_keep_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ retEvs at_ row now (r1Fresh rowI))) cs' ∧
       RowsInv mem laws config key (raiseFlags (twOf rowI cm tws mask w) { s with rows := back (some (twOf rowI cm tws mask w)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧
       NotBeforeInv mem laws (raiseFlags (twOf rowI cm tws mask w) { s with rows := back (some (twOf rowI cm tws mask w)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧ DueInv mem laws (raiseFlags (twOf rowI cm tws mask w) { s with rows := back (some (twOf rowI cm tws mask w)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧
-      ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
+      ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
+    OnTime (tcpHostForm config.receive_bytes key) l
+      (retEvs at_ row now (r1Fresh rowI)) now.val now.val := by
   obtain ⟨kao, kaf, ka, ut, it, wt, rfl⟩ := idleKept_eq hk
   set nm := slotRecordId at_ row with hnm_def
   set p := endsToPair row.ends with hp_def
@@ -215,18 +218,7 @@ theorem return_tw_keep_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       (B := { rI with
         retrans := { rI.retrans with r1_advised := true, negative_advice_owed := true },
         reports := r1Reports rI, cold_mask := cm }) rfl (hp2 at_ row hslot)
-  refine (fun framed => ⟨framed.1,
-    TcpLayerTopTimersTickShared.at_of_time_list _ htime,
-    (fun e he => ⟨(hsilent e he).1, (hsilent e he).2.1⟩), framed.2⟩)
-    (TcpLayerTopTimersTickFrameRe.rel_of_slot_reincarnate hRel hR hRows hnb hdueBefore hslot hup raiseFlags_ro
-    raiseFlags_ao rfl rfl rfl rfl hst (Or.inr (Or.inl rfl)) (fun h0 => by cases h0)
-    (fun _ hb => by
-      have hb' : (mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 := hb
-      rw [hmask] at hb'
-      exact hb')
-    hhost hxopen (by rw [hnow]; exact hxtime) hsilent (by rw [hnow]; exact htime) howed
-    (TcpLayerTopTimersTickReturnEvents.retEvs_prs hrpr) hpend ?_)
-  intro cs hR hRows hold
+  have hold := slotInv_of_invs hRel.clock_inv hRel.host_queue hRows hnb hdueBefore hslot
   obtain ⟨pre, prev, inc, net, y, my, hcs, hm, hnet, htr0, hreop, hsv, hlastp, hph, hend⟩ :=
     tw_record hR hRows hold hnow hlat hhost_t hst hftw hmax hr2 hno hrt hsyn_pa
   obtain ⟨hokE, hclE, hfE⟩ := hend fresh
@@ -364,27 +356,173 @@ theorem return_tw_keep_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
   have hlastN : (csEnd cs nm (pre ++ [prev]) (endInc inc (retEntries t fresh) t)
       [resumedNext prev inc] nm).getLast? = some (resumedNext prev inc) := by
     simp [csEnd]
-  refine ⟨csEnd cs nm (pre ++ [prev]) (endInc inc (retEntries t fresh) t) [resumedNext prev inc],
-    endInc inc (retEntries t fresh) t, resumedNext prev inc, ?_,
-    fun n hn => by simp only [csEnd]; exact ite_eq_right hn, ?_, hfE, hfN, ?_, hclE,
-    fun _ => hm', fun h0 => by cases h0⟩
-  · rw [toHostLog_append, hhost]; exact hR'
-  · intro c hc
-    have hc' : c ∈ (pre ++ [prev]) ++ [endInc inc (retEntries t fresh) t, resumedNext prev inc] := by
-      simpa [csEnd, hnm_def] using hc
-    simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hc'
-    rcases hc' with hc | rfl | rfl
-    · left; rw [hcs', List.dropLast_concat]; simpa using hc
-    · right; left; rfl
-    · right; right; rfl
-  · exact TcpLayerTopTimersTickReturnTwSlot.slotInv_restored hI hst hsvI y my hlastp hw hmask
-      hcold (by show now.val ≤ s.clock.val; rw [hnow])
-      (fun h0 => by simp only [raiseFlags, Bool.or_eq_false_iff] at h0; exact h0.1)
-      (fun h0 => by simp [raiseFlags, twOf, TcpLayerTopHandshakeSynRecvEndNextResumed.restoredRow] at h0)
-      hlastN hm'
+  let endedRecord := endInc inc (retEntries t fresh) t
+  let records := csEnd cs nm (pre ++ [prev]) endedRecord [resumedNext prev inc]
+  let suffix := retEvs at_ row now fresh
+  have framed := (TcpLayerTopTimersTickFrameRe.rel_of_slot_reincarnate_with_records
+    (cs' := records) (ie := endedRecord) (cn := resumedNext prev inc) hRel hR hRows hnb hdueBefore hslot hup raiseFlags_ro
+    raiseFlags_ao rfl rfl rfl rfl hst (Or.inr (Or.inl rfl)) (fun h0 => by cases h0)
+    (fun _ hb => by
+      have hb' : (mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 := hb
+      rw [hmask] at hb'
+      exact hb')
+    hhost hxopen (by rw [hnow]; exact hxtime) hsilent (by rw [hnow]; exact htime) howed
+    (TcpLayerTopTimersTickReturnEvents.retEvs_prs hrpr) hpend (by
+    refine ⟨?_, fun n hn => by
+      change (if n = nm then _ else cs n) = cs n
+      exact ite_eq_right hn, ?_, hfE, hfN, ?_, hclE,
+      fun _ => hm', fun h0 => by cases h0⟩
+    · rw [toHostLog_append, hhost]; exact hR'
+    · intro c hc
+      have hc' : c ∈ (pre ++ [prev]) ++ [endInc inc (retEntries t fresh) t, resumedNext prev inc] := by
+        simpa [records, endedRecord, csEnd, hnm_def] using hc
+      simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hc'
+      rcases hc' with hc | rfl | rfl
+      · left; rw [hcs', List.dropLast_concat]; simpa using hc
+      · right; left; rfl
+      · right; right; rfl
+    · exact TcpLayerTopTimersTickReturnTwSlot.slotInv_restored hI hst hsvI y my hlastp hw hmask
+        hcold (by show now.val ≤ s.clock.val; rw [hnow])
+        (fun h0 => by simp only [raiseFlags, Bool.or_eq_false_iff] at h0; exact h0.1)
+        (fun h0 => by simp [raiseFlags, twOf, TcpLayerTopHandshakeSynRecvEndNextResumed.restoredRow] at h0)
+        hlastN hm'
+  ))
+  have postReads := framed.2.1
+  have postRows := framed.2.2.1
+  have otherRecords := framed.2.2.2.2.2
+  have namesKept : ∀ n, n ∈ names (toHostLog (l ++ suffix)) → n ∈ names (toHostLog l) := by
+    intro n named
+    rw [toHostLog_append, hhost, TcpLayerTopRecoverable.names_append, List.mem_append] at named
+    rcases named with old | added
+    · exact old
+    · obtain rfl := TcpLayerTopTimersTickFrameLog.names_conns added
+      exact hm.in_names
+  have temporal : OnTime (tcpHostForm config.receive_bytes key) l suffix t t := by
+    intro recoverable
+    have clockBound : s.clock.val ≤ t := by rw [hnow]
+    obtain ⟨oldDeadlines, _, oldFresh⟩ :=
+      TcpLayerTopRecoverable.ackDeadlines_and_live_of_rel_recoverable
+        hRel.clock_inv hR hRows clockBound recoverable
+    have oldMember : inc ∈ cs nm := by rw [hcs]; simp
+    have oldActive : ActiveRowInc mem laws s cs l at_ row inc := by
+      refine ⟨hslot, ?_, ?_, hm⟩
+      · rw [hst]; intro impossible; cases impossible
+      · rw [hcs]; simp
+    have endProto : endedRecord.proto = inc.proto ++ [.closed t .toListenTimeout] :=
+      TcpLayerTopTimersTickReturnEnded.proto_endInc inc t (proj_retEntries t fresh)
+    have timedEnded : AckDeadlinesOkCalls (l ++ suffix) nm endedRecord.agreed endedRecord.proto ∧
+        FinishedAckOkCalls (l ++ suffix) nm endedRecord.agreed endedRecord.proto := by
+      change AckDeadlinesOkCalls (l ++ suffix) nm inc.agreed endedRecord.proto ∧
+        FinishedAckOkCalls (l ++ suffix) nm inc.agreed endedRecord.proto
+      rw [endProto]
+      apply TcpLayerTopCloseHelpers.ack_and_fin_snoc_close_at_t
+        (oldDeadlines nm hm.in_names inc oldMember) (oldFresh at_ row inc oldActive)
+      · intro e member rx eq
+        obtain rfl := List.mem_singleton.mp member
+        cases eq
+      · intro e member
+        obtain rfl := List.mem_singleton.mp member
+        rfl
+      · simp
+      · rw [← endProto]; exact hclE.1
+    have prevMember : prev ∈ cs nm := by rw [hcs]; simp
+    have prevAck := oldDeadlines nm hm.in_names prev prevMember
+    have noPending := hsv
+    unfold SavedTw at noPending
+    dsimp only at noPending
+    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
+      -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
+      -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, noAckNeeded, -, -, -, -, -⟩ := noPending
+    have resumedTimed := TcpLayerTopHandshakeSynRecvEndNextCases.resumedNext_ack
+      (l' := l ++ suffix) (t := t)
+      prev inc y my hlastp (fun _ member => List.mem_append_left _ member) prevAck noAckNeeded
+    apply TcpLayerTopDataRelOnTime.recoverable_of_tcpTopInv_step recoverable
+      hRel.clock_inv hR hRows framed.1.clock_inv framed.1.host_queue postReads postRows
+      (fun e member => List.mem_append_left _ member) hlat.le ?_ ?_ ?_
+    · rw [← framed.1.clock_inv.clock_eq]
+      exact clockBound
+    · intro j actual current active
+      rcases (slot_cases hup hslot j actual).mp active.1 with ⟨rfl, rfl⟩ | ⟨other, _⟩
+      · right
+        have lastFixed : (records nm).getLast? = some (resumedNext prev inc) := hlastN
+        have lastActual : (records nm).getLast? = some current := active.2.2.1
+        have same : current = resumedNext prev inc := Option.some.inj (lastActual.symm.trans lastFixed)
+        subst current
+        exact resumedTimed
+      · left
+        have different : slotRecordId j actual ≠ nm :=
+          fun same => other (TcpLayerTopTimersTickFrameLog.slotRecordId_eq_iff same)
+        exact ⟨otherRecords _ different, namesKept _ active.2.2.2.in_names⟩
+    · intro n named current member notOwned
+      have ended := (postRows.closed_inc_ended n named current member notOwned).1
+      have oldNotOwned : ¬ ActiveRowOwns mem laws s l n current := by
+        rintro ⟨j, actual, _, _, _, matched⟩
+        rw [matched.not_ended] at ended
+        cases ended
+      by_cases same : n = nm
+      · subst n
+        have casesCurrent : current ∈ (pre ++ [prev]) ++ [endedRecord, resumedNext prev inc] := by
+          simpa only [records, csEnd, ↓reduceIte] using member
+        simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at casesCurrent
+        rcases casesCurrent with old | rfl | rfl
+        · left
+          refine ⟨hm.in_names, ?_, oldNotOwned⟩
+          rw [hcs']
+          simp only [List.mem_append, List.mem_singleton]
+          exact Or.inl old
+        · exact Or.inr timedEnded
+        · rw [hnot_end_new] at ended
+          cases ended
+      · left
+        refine ⟨namesKept n named, ?_, oldNotOwned⟩
+        rw [← otherRecords n same]
+        exact member
+  exact ⟨⟨framed.1, TcpLayerTopTimersTickShared.at_of_time_list _ htime,
+    (fun e he => ⟨(hsilent e he).1, (hsilent e he).2.1⟩), records, framed.2⟩, temporal⟩
+
+theorem return_tw_keep_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {h : List LayerEv} {at_ : Usize} {row rowI : conn.Conn Bf Rn} {now : U64}
+    {back : Option (conn.Conn Bf Rn) → Rw} {cm : U8} {tws : conn.TimeWaitSaved} {mask : U8}
+    {w : U64}
+    (hRel : TcpTopRel mem laws config key s l h)
+    {cs : Nat → List (Inc Msg)}
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hnb : NotBeforeInv mem laws s cs l)
+    (hdueBefore : DueInv mem laws s cs l)
+    (hnow : s.clock = now)
+    (hslot : SlotSome mem s at_ row)
+    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (hst : row.state = .SynReceived)
+    (hftw : row.reopen.from_tw = true)
+    (hmax : row.send.una.val < row.send.max.val)
+    (hr2 : R2Hit row now)
+    (hno : IdleNoClose row now)
+    (hk : IdleKept ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true }) rowI now)
+    (hw : w.val = rowI.reopen.saved.time_wait_at.val)
+    (hmask : (mask.val &&& conn.COLD_DEFERRED.val) = (rowI.cold_mask.val &&& conn.COLD_DEFERRED.val))
+    (hcold : ColdMaskSound (twOf rowI cm tws mask w))
+    (hrt : row.timers.retransmit.val ≤ now.val)
+    (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
+      ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
+    TcpTopRel mem laws config key
+        (raiseFlags (twOf rowI cm tws mask w)
+          { s with rows := back (some (twOf rowI cm tws mask w)) })
+        (l ++ retEvs at_ row now (r1Fresh rowI)) h ∧
+      (tcpHostForm config.receive_bytes key).At now.val (retEvs at_ row now (r1Fresh rowI)) ∧
+      (∀ e ∈ retEvs at_ row now (r1Fresh rowI), (tcpHostForm config.receive_bytes key).Own e) ∧
+      ∃ cs',
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ retEvs at_ row now (r1Fresh rowI))) cs' ∧
+      RowsInv mem laws config key (raiseFlags (twOf rowI cm tws mask w) { s with rows := back (some (twOf rowI cm tws mask w)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧
+      NotBeforeInv mem laws (raiseFlags (twOf rowI cm tws mask w) { s with rows := back (some (twOf rowI cm tws mask w)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧ DueInv mem laws (raiseFlags (twOf rowI cm tws mask w) { s with rows := back (some (twOf rowI cm tws mask w)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧
+      ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
+  exact (return_tw_keep_step_onTime hRel hR hRows hnb hdueBefore hnow hslot hmut hst hftw
+    hmax hr2 hno hk hw hmask hcold hrt hsyn_pa).1
+
 
 end
 
 end TcpLayerTopTimersTickReturnTwStep
 
+#print axioms TcpLayerTopTimersTickReturnTwStep.return_tw_keep_step_onTime
 #print axioms TcpLayerTopTimersTickReturnTwStep.return_tw_keep_step
