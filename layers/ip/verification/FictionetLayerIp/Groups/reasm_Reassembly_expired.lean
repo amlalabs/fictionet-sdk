@@ -45,6 +45,9 @@ def reasm.Reassembly.expired
     | reasm.Phase.Gathering => ok true
     | reasm.Phase.Abandoned => ok true
     | reasm.Phase.Held => ok false
-  ok ((used && (slot.deadline < core.num.U64.MAX)) && (slot.deadline <= now))
+  if used && (slot.first <= now)
+  then let i ← now - slot.first
+       ok (i >= slot.timeout_ms)
+  else ok false
 
 end fictionet_layer_ip

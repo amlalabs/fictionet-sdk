@@ -94,8 +94,13 @@ pub struct Slot {
     pub phase: Phase,
     /// Its fragments' key.
     pub key: Key,
-    /// When it is given up: its first fragment's arrival and the timeout.
+    /// When it is given up: its first fragment's arrival and the timeout,
+    /// at most `u64::MAX`; for the wake only (`expired` reads `first`).
     pub deadline: u64,
+    /// When its first fragment arrived.
+    pub first: u64,
+    /// How long after `first` it is given up.
+    pub timeout_ms: u64,
     /// The headers of the fragment at offset zero, kept; zero before it.
     pub head: usize,
     /// The data octets that fragment carried.
@@ -130,6 +135,8 @@ pub const FREE: Slot = Slot {
         id: 0,
     },
     deadline: u64::MAX,
+    first: 0,
+    timeout_ms: 0,
     head: 0,
     zero: 0,
     total: UNKNOWN,
@@ -246,9 +253,10 @@ impl<M: Memory> Reassembly<M> {
         self.count
     }
 
-    /// A free slot opened for `key` until `deadline`, its blocks cleared;
-    /// or `count` when none is free.
-    pub fn open(&mut self, key: Key, deadline: u64) -> usize {
+    /// A free slot opened for `key` at `now`, given up `timeout_ms` later,
+    /// its blocks cleared; or `count` when none is free.
+    pub fn open(&mut self, key: Key, now: u64, timeout_ms: u64) -> usize {
+        let deadline = now.saturating_add(timeout_ms);
         if self.data_max == 0 {
             return self.count;
         }
@@ -260,6 +268,8 @@ impl<M: Memory> Reassembly<M> {
         slot.phase = Phase::Gathering;
         slot.key = key;
         slot.deadline = deadline;
+        slot.first = now;
+        slot.timeout_ms = timeout_ms;
         slot.head = 0;
         slot.zero = 0;
         slot.total = UNKNOWN;
@@ -324,7 +334,9 @@ impl<M: Memory> Reassembly<M> {
     pub fn expired(&self, at: usize, now: u64) -> bool {
         let slot = &self.slots.as_ref()[at];
         let used = matches!(slot.phase, Phase::Gathering | Phase::Abandoned);
-        used & (slot.deadline < u64::MAX) & (slot.deadline <= now)
+        // `now - first`, not `first + timeout`: exact even where that sum
+        // passes u64::MAX.
+        used & (slot.first <= now) && (now - slot.first >= slot.timeout_ms)
     }
 
     /// The earliest deadline of a slot in use.
@@ -339,6 +351,11 @@ impl<M: Memory> Reassembly<M> {
     pub fn place(&mut self, at: usize, start: usize, data: &[u8], overlaps: Overlaps) -> Placed {
         let end = start + data.len();
         if end == start {
+            // An empty fragment holds no octet but still reaches its offset.
+            let slot = &mut self.slots.as_mut()[at];
+            if end > slot.reach {
+                slot.reach = end;
+            }
             return Placed::In;
         }
         let first = start / 8;
