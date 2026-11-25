@@ -496,3 +496,25 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 
 -- Phase 2 Data: the processed row of an open-row arrival (ProcOut, GoStep statement).
 @[default_target] lean_lib TcpLayerTopDataGeneralGo
+
+-- Phase 1 SYN-RECEIVED arrival (Claude worker tcp-pw-synrecv), merged for its reset lemmas.
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvEndNextArrive
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvEndNextCases
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvEndNextDefs
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvEndNextHost
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvEndNextListen
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvEndNextListenSlot
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvEndNextRel
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvEndNextRestoreSlot
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvEndNextResumed
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvEndNextRows
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvHostReads
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvOpen
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvResumed
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvRstEndpoint
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvRstObs
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvRstObsEnd
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvRstRfc
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvRstRx
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvRstTrace
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvToListen
