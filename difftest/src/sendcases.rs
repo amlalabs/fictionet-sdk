@@ -1988,6 +1988,95 @@ fn rto_then_zero_window(r: &mut Remote<'_>) -> Result<(), String> {
     bulk(r, &RECEIVE, 60_000)
 }
 
+/// A receiver that does many things at random, from the seed: it loses
+/// segments (2%) and its own ACKs (10%), takes only part of a segment
+/// (2%), sends an ACK two to four times (5%) or an older one after it
+/// (5%), shrinks its window (3%) and shuts it for up to 3 s (1%, probes
+/// answered with the window still shut, then a window update). Whatever
+/// it does, the stream must arrive whole and every rule hold.
+#[allow(
+    clippy::too_many_lines,
+    reason = "one receive loop with each random behavior in place"
+)]
+fn chaos(r: &mut Remote<'_>) -> Result<(), String> {
+    let full = r.open.window;
+    let start = r.now();
+    let mut shut_until: Option<i64> = None;
+    let mut last_ack = r.rcv_nxt();
+    let mut quiet = r.now();
+    loop {
+        if r.now() - start > 300_000_000 {
+            return Err(format!(
+                "the stream did not end in 300 s: {} of {} octets in order",
+                r.got, r.send.total
+            ));
+        }
+        if r.fin_in() && r.our_fin_acked {
+            return Ok(());
+        }
+        let segments = r.wait_raw(STEP_US);
+        if segments.iter().any(|t| t.has(flag::RST)) {
+            return Err("the stack reset the connection".into());
+        }
+        let shut = shut_until.is_some_and(|u| r.now() < u);
+        if !shut && shut_until.is_some() {
+            shut_until = None;
+            r.ack(full);
+        }
+        let mut owed = 0;
+        for t in &segments {
+            if t.payload.is_empty() && !t.has(flag::FIN) {
+                continue;
+            }
+            quiet = r.now();
+            owed += 1;
+            if shut || r.draw(20_000) {
+                continue;
+            }
+            if t.payload.len() > 1 && r.draw(20_000) {
+                let mut part = t.clone();
+                let keep = 1 + (r.rng as usize % (t.payload.len() - 1));
+                part.payload.truncate(keep);
+                part.flags &= !flag::FIN;
+                r.take(&part);
+            } else {
+                r.take(t);
+            }
+        }
+        if owed == 0 && r.now() - quiet > 200_000 {
+            // Nothing for 200 ms: a window update, in case one was lost.
+            quiet = r.now();
+            owed = 1;
+        }
+        for _ in 0..owed {
+            if r.draw(100_000) {
+                continue;
+            }
+            let ack = r.rcv_nxt();
+            let mut window = if shut { 0 } else { full };
+            if !shut && r.draw(30_000) {
+                // A shrink: the edge moves left, never below the ACK.
+                window = (r.rng % u64::from(full)) as u32;
+            }
+            if !shut && r.draw(10_000) {
+                shut_until = Some(r.now() + (r.rng % 3_000_000) as i64);
+                window = 0;
+            }
+            let copies = if r.draw(50_000) { 2 + r.rng % 3 } else { 1 };
+            for _ in 0..copies {
+                r.ack_with(ack, window);
+            }
+            if r.draw(50_000) && last_ack != ack {
+                r.ack_with(last_ack, window);
+            }
+            last_ack = ack;
+        }
+        if r.fin_in() && r.our_fin.is_none() && !shut {
+            r.fin(full);
+        }
+    }
+}
+
 /// Every case.
 #[allow(clippy::too_many_lines, reason = "a table, one entry a case")]
 #[must_use]
@@ -2477,6 +2566,30 @@ pub fn all() -> Vec<Case> {
         linux: false,
         ..case("snd-idle-restart", idle_restart)
     });
+    for (name, open) in [
+        ("snd-chaos", OPEN),
+        (
+            "snd-chaos-sack-ts-wscale",
+            Open {
+                sack: true,
+                ts: true,
+                wscale: Some(5),
+                window: 256 * 1024,
+                ..OPEN
+            },
+        ),
+    ] {
+        all.push(Case {
+            open,
+            send: Send {
+                total: 512 * 1024,
+                tx_bytes: 128 * 1024,
+                ..SEND
+            },
+            seeds: true,
+            ..case(name, chaos)
+        });
+    }
     for (name, open, send, policy) in random_cases() {
         all.push(Case {
             open,
