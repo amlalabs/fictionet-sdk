@@ -71,9 +71,18 @@ theorem choose_len_none_owed_zero
       split at hcl
       · obtain ⟨⟨o3, s3⟩, _, hcl⟩ := bind_ok_inv hcl; simp only [uncurry_apply_pair] at hcl
         cases o3 with
-        | none => cases (Prod.mk.inj (ok_inj hcl)).1
+        | none =>
+          obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
+          obtain ⟨o1, _, hcl⟩ := bind_ok_inv hcl
+          split at hcl
+          · obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl; cases (Prod.mk.inj (ok_inj hcl)).1
+          · cases (Prod.mk.inj (ok_inj hcl)).1
         | some p => cases (Prod.mk.inj (ok_inj hcl)).1
-      · cases (Prod.mk.inj (ok_inj hcl)).1
+      · obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
+        obtain ⟨o1, _, hcl⟩ := bind_ok_inv hcl
+        split at hcl
+        · obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl; cases (Prod.mk.inj (ok_inj hcl)).1
+        · cases (Prod.mk.inj (ok_inj hcl)).1
     · exact UScalar.eq_of_val_eq (by rw [← hs2_owed]; change s2.owed_len.val = 0; omega)
   · have hcond_f : ((s.owed_len > 0#usize) || (s.deferred_mask != 0#u8)) = false :=
       Bool.eq_false_iff.mpr hcond
@@ -135,8 +144,12 @@ theorem owes_prepare_of_owed_pos_no_def_owed
       exact ⟨s1, by simp only [hdm_f, Bool.false_eq_true, ↓reduceIte],
         hs1_owed, hs1_start, hs1_len, hzero_and⟩
   obtain ⟨s2, hs2, hs2_owed, hs2_start, hs2_len, hs2_def⟩ := hmc
+  have hlt_start : s.owed_start.val < ((owedLaw laws).view s.owed).length :=
+    hRel.clock_inv.owed_start_lt
+  obtain ⟨o, ho, _⟩ := ok_of_spec (Slice.index_usize_spec ((owedLaw laws).view s.owed) s.owed_start hlt_start)
+  let hlen : Usize := if o.ts_present then 32#usize else fictionet_proto_tcp.segment.FIXED_LEN
   have hcl : Tcp.choose_len mem s now =
-      ok (some fictionet_proto_tcp.segment.FIXED_LEN, { s2 with prepared := Prepared.Reset }) := by
+      ok (some hlen, { s2 with prepared := Prepared.Reset }) := by
     unfold Tcp.choose_len
     have hcond : ((s.owed_len > 0#usize) || (s.deferred_mask != 0#u8)) = true := by
       simp only [hpos', decide_true, Bool.true_or]
@@ -145,11 +158,23 @@ theorem owes_prepare_of_owed_pos_no_def_owed
     dsimp only [s1] at hs2
     rw [hs2, bind_ok]
     simp only [hs2_pos, ↓reduceIte, lift, bind_ok, hs2_def, bne_self_eq_false, Bool.false_eq_true]
-  have hlt_start : s.owed_start.val < ((owedLaw laws).view s.owed).length :=
-    hRel.clock_inv.owed_start_lt
-  obtain ⟨o, ho, _⟩ := ok_of_spec (Slice.index_usize_spec ((owedLaw laws).view s.owed) s.owed_start hlt_start)
-  obtain ⟨r, hr⟩ := TcpLayerHost.send_of_owed_ok o fictionet_proto_tcp.segment.FIXED_LEN
-  refine ⟨{ len := fictionet_proto_tcp.segment.FIXED_LEN, requested := r, least := 0#usize },
+    rw [hs2_owed, hs2_start, (owedLaw laws).as_ref, bind_ok, ho, bind_ok]
+    dsimp only [hlen]
+    cases hts : o.ts_present
+    · simp
+    · simp only [↓reduceIte]
+      have hadd : fictionet_proto_tcp.segment.FIXED_LEN + 12#usize = ok 32#usize := by
+        have h20 : fictionet_proto_tcp.segment.FIXED_LEN.val = 20 := by
+          unfold fictionet_proto_tcp.segment.FIXED_LEN; rfl
+        obtain ⟨z, hz, hzv⟩ := ok_of_spec (UScalar.add_spec
+          (x := fictionet_proto_tcp.segment.FIXED_LEN) (y := 12#usize) (by rw [h20]; scalar_tac))
+        rw [hz]; apply congrArg ok; apply UScalar.eq_of_val_eq
+        have h12 : (12#usize).val = 12 := rfl
+        have h32 : (32#usize).val = 32 := rfl
+        omega
+      rw [hadd, bind_ok]
+  obtain ⟨r, hr⟩ := TcpLayerHost.send_of_owed_ok o hlen
+  refine ⟨{ len := hlen, requested := r, least := 0#usize },
     { s2 with prepared := Prepared.Reset }, ?_⟩
   show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
   unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare

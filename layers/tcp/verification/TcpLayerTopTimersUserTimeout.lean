@@ -626,17 +626,17 @@ theorem userTimeoutSettled_append_timer_close {M : Type} {a : Agreed} {tr : List
 theorem timeoutCloseOk_append_no_timeout_close {M : Type}
     {cfg : EndpointConfig} {a : Agreed} {tr es : List (Entry M)}
     (hok : TimeoutCloseOk cfg a tr)
-    (hno : ∀ e ∈ es, ∀ t, e ≠ .wire (.closed t .timeout)) :
+    (hno : ∀ e ∈ es, ∀ t c, (c = .timeout ∨ c = .toListenTimeout) → e ≠ .wire (.closed t c)) :
     TimeoutCloseOk cfg a (tr ++ es) := by
-  intro i t hget
+  intro i t c hc hget
   have hilt : i < tr.length := by
     by_cases hlt : i < tr.length
     · exact hlt
     · rw [List.getElem?_append_right (Nat.not_lt.mp hlt)] at hget
-      exact absurd rfl (hno _ (List.mem_of_getElem? hget) t)
+      exact absurd rfl (hno _ (List.mem_of_getElem? hget) t c hc)
   rw [List.getElem?_append_left hilt] at hget
   rw [List.take_append_of_le_length (Nat.le_of_lt hilt)]
-  rcases hok i t hget with ⟨j, te, y, r2, hir, hj, hrest⟩ | h2 | h3
+  rcases hok i t c hc hget with ⟨j, te, y, r2, hir, hj, hrest⟩ | h2 | h3
   · have hjlt : j < i := lt_of_inResponse hir
     left
     refine ⟨j, te, y, r2, by rw [inResponse_append_of_lt tr es hilt]; exact hir,
@@ -650,13 +650,13 @@ theorem timeoutCloseOk_append_userTimeout {M : Type}
     {cfg : EndpointConfig} {a : Agreed} {tr rest : List (Entry M)} {t : Nat}
     (hok : TimeoutCloseOk cfg a tr)
     (hexp : userTimeoutExpiredAt a tr t = true)
-    (hno : ∀ e ∈ rest, ∀ t', e ≠ .wire (.closed t' .timeout)) :
+    (hno : ∀ e ∈ rest, ∀ t' c, (c = .timeout ∨ c = .toListenTimeout) → e ≠ .wire (.closed t' c)) :
     TimeoutCloseOk cfg a (tr ++ Entry.wire (.closed t .timeout) :: rest) := by
-  intro i t' hget
+  intro i t' c hc hget
   by_cases hilt : i < tr.length
   · rw [List.getElem?_append_left hilt] at hget
     rw [List.take_append_of_le_length (Nat.le_of_lt hilt)]
-    rcases hok i t' hget with ⟨j, te, y, r2, hir, hj, hrest⟩ | h2 | h3
+    rcases hok i t' c hc hget with ⟨j, te, y, r2, hir, hj, hrest⟩ | h2 | h3
     · have hjlt : j < i := lt_of_inResponse hir
       left
       refine ⟨j, te, y, r2, by rw [inResponse_append_of_lt tr _ hilt]; exact hir,
@@ -669,14 +669,14 @@ theorem timeoutCloseOk_append_userTimeout {M : Type}
     · subst hieq
       simp only [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self,
         List.getElem?_cons_zero, Option.some.injEq, Entry.wire.injEq, Event.closed.injEq] at hget
-      obtain ⟨rfl, _⟩ := hget
+      obtain ⟨rfl, rfl⟩ := hget
       rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length]
-      exact Or.inr (Or.inl (userTimeoutExpiredAt_unpack hexp))
+      exact Or.inr (Or.inl ⟨rfl, userTimeoutExpiredAt_unpack hexp⟩)
     · have hgt : tr.length < i := by omega
       rw [List.getElem?_append_right (by omega)] at hget
       have hsub : i - tr.length = (i - tr.length - 1) + 1 := by omega
       rw [hsub, List.getElem?_cons_succ] at hget
-      exact absurd rfl (hno _ (List.mem_of_getElem? hget) t')
+      exact absurd rfl (hno _ (List.mem_of_getElem? hget) t' c hc)
 
 /-- Soundness witness for `.report t .userTimeout` at index `tr.length + 1` in
 `tr ++ [.wire (.closed t .timeout), .report t .userTimeout]`. -/
@@ -733,7 +733,7 @@ theorem idle_userTimeout_package {M : Type}
   have hut' : UserTimeoutSettled a (tr ++ [Entry.wire (.closed t .timeout), .report t .userTimeout]) :=
     userTimeoutSettled_append_idle_close t hut
   refine ⟨hexp,
-    timeoutCloseOk_append_userTimeout htc hexp (fun e he _ => by simp at he; subst he; intro h; cases h),
+    timeoutCloseOk_append_userTimeout htc hexp (fun e he _ _ _ => by simp at he; subst he; intro h; cases h),
     hut', userTimeoutOk_of_settled hut',
     reportSound_userTimeout_after_close hexp⟩
 
