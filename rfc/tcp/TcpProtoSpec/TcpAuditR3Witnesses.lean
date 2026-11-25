@@ -3134,6 +3134,120 @@ theorem h2_t5_toListenTimeout_active_and_ut_neg :
   · cases hc
   · cases hc
 
+/-! ### v2.1 `#387` Active-TCB `.start` `ActionOk` (RFC 9293 §3.10.1 / §3.10.7.3) -/
+
+private def v21StartAckRx (act : RxAction) : Rx :=
+  mkRx 10 100 50 fAck 0 (action := act)
+
+private def v21StartRstAckRx (act : RxAction) : Rx :=
+  mkRx 10 100 50 (fAck + fRst) 0 (action := act)
+
+private def v21StartRstRx (act : RxAction) : Rx :=
+  mkRx 10 100 50 fRst 0 (action := act)
+
+private def v21StartSynRx (act : RxAction) : Rx :=
+  mkRx 10 100 0 fSyn 0 (action := act)
+
+private def v21StartBareRx (act : RxAction) : Rx :=
+  mkRx 10 100 0 0 0 (action := act)
+
+/-- **v2.1 `#387` Positive:** In `.start` (active OPEN before initial SYN is emitted,
+RFC 9293 §3.10.1/§3.10.7.3), ACK without RST replies with RST, RST (with or without
+ACK) drops silently, SYN without ACK/RST processes, and bare segment drops silently. -/
+theorem v21_start_action_pos :
+    ActionOk exWireConfig agreed [] (v21StartAckRx .replyRst) ∧
+    ActionOk exWireConfig agreed [] (v21StartRstAckRx .dropSilent) ∧
+    ActionOk exWireConfig agreed [] (v21StartRstRx .dropSilent) ∧
+    ActionOk exWireConfig agreed [] (v21StartSynRx .process) ∧
+    ActionOk exWireConfig agreed [] (v21StartBareRx .dropSilent) := by
+  decide +kernel
+
+/-- **v2.1 `#387` Negative:** In `.start`, processing an ACK, replying RST to
+an RST+ACK, or processing a bare segment are all rejected by `ActionOk`. -/
+theorem v21_start_action_neg :
+    ¬ ActionOk exWireConfig agreed [] (v21StartAckRx .process) ∧
+    ¬ ActionOk exWireConfig agreed [] (v21StartRstAckRx .replyRst) ∧
+    ¬ ActionOk exWireConfig agreed [] (v21StartBareRx .process) := by
+  decide +kernel
+
+/-! ### v2.1 `connRstOwe` A10 Option (a) (RFC 9293 §3.10.7.4 fifth check) -/
+
+private def v21OwedAckBad : Rx :=
+  mkRx 20 1001 9999 fAck 0 (action := .replyRst)
+
+private def v21OwedPre : List Event :=
+  [.received t5PassiveSynRx, .received v21OwedAckBad]
+
+private def v21MatchingRstTx : Tx :=
+  mkTx 25 9999 0 fRst (window := 0)
+
+private def v21WrongRstTx : Tx :=
+  mkTx 25 1234 0 fRst (window := 0)
+
+/-- **v2.1 A10 Option (a) Positive:** When `owedReplies = [.synAck, .rst o]`, a
+matching RST (`RstFormOk o s`) is accepted by `SendRules`, removes `.rst o`
+preserving `[.synAck]`, and the subsequent `<SYN,ACK>` drains `owedReplies` to `[]`. -/
+theorem v21_owed_rst_out_of_order_pos :
+    owedReplies agreed v21OwedPre = [.synAck, .rst v21OwedAckBad.seg] ∧
+    SendRules net exWireConfig agreed v21OwedPre v21MatchingRstTx ∧
+    owedReplies agreed (v21OwedPre ++ [.sent v21MatchingRstTx]) = [.synAck] ∧
+    owedReplies agreed (v21OwedPre ++ [.sent v21MatchingRstTx, .sent t5SynAckTx]) = [] := by
+  refine ⟨by decide +kernel, ?_, by decide +kernel, by decide +kernel⟩
+  have h1 : v21MatchingRstTx.loc.held = fun _ => false := rfl
+  have h2 : v21MatchingRstTx.seg.sackValues = [] := rfl
+  have h3 : v21MatchingRstTx.seg.tsValues = [] := rfl
+  have h4 : owedReplies agreed v21OwedPre = [.synAck, .rst v21OwedAckBad.seg] := by decide +kernel
+  simp only [SendRules, h1, h2, h3, h4, Bool.false_eq_true, implies_true,
+    List.not_mem_nil, IsEmpty.forall_iff, true_and]
+  and_intros
+  all_goals decide +kernel
+
+/-- **v2.1 A10 Option (a) Negative:** An RST whose sequence number does not match
+any owed `.rst o` (and with `abortMayRst = false`) is rejected by `SendRules`. -/
+theorem v21_owed_rst_unmatched_neg :
+    ¬ SendRules net exWireConfig agreed v21OwedPre v21WrongRstTx := by
+  intro h
+  have h3 := h.2.2.1
+  have h4 : owedReplies agreed v21OwedPre = [.synAck, .rst v21OwedAckBad.seg] := by decide +kernel
+  rw [h4] at h3
+  revert h3
+  decide +kernel
+
+/-! ### v2.1 D3 `ReplyOk (.ack n)` piggybacked data/PSH/FIN (RFC 1122 §4.2.3.2 / RFC 9293 §3.8.6.3) -/
+
+private def v21EstabPre : List Event :=
+  [.sent (mkTx 0 5000 0 fSyn),
+   .received (mkRx 10 1000 5001 fSynAck 0),
+   .sent (mkTx 10 5001 1001 fAck)]
+
+private def v21PiggyAckSeg : Segment :=
+  mkSeg lp rp 5001 1001 (fAck + 8 + fFin) (window := 4096) (data := [65, 66])
+
+private def v21BadSeqAckSeg : Segment :=
+  mkSeg lp rp 5000 1001 (fAck + 8 + fFin) (window := 4096) (data := [65, 66])
+
+private def v21StaleAckSeg : Segment :=
+  mkSeg lp rp 5001 1000 (fAck + 8 + fFin) (window := 4096) (data := [65, 66])
+
+/-- **v2.1 D3 Positive:** `ReplyOk (.ack 1001)` accepts an ACK segment carrying
+piggybacked data, PSH, and FIN with `seq = SND.NXT` and `ack ≥ 1001`. -/
+theorem v21_reply_ack_piggyback_pos :
+    ReplyOk agreed v21EstabPre v21PiggyAckSeg (.ack 1001) := by
+  decide +kernel
+
+/-- **v2.1 D3 Negative:** `ReplyOk (.ack 1001)` rejects wrong `SEG.SEQ ≠ SND.NXT`
+and rejects stale `SEG.ACK < 1001`. -/
+theorem v21_reply_ack_bad_seq_ack_neg :
+    ¬ ReplyOk agreed v21EstabPre v21BadSeqAckSeg (.ack 1001) ∧
+    ¬ ReplyOk agreed v21EstabPre v21StaleAckSeg (.ack 1001) := by
+  decide +kernel
+
+#print axioms v21_start_action_pos
+#print axioms v21_start_action_neg
+#print axioms v21_owed_rst_out_of_order_pos
+#print axioms v21_owed_rst_unmatched_neg
+#print axioms v21_reply_ack_piggyback_pos
+#print axioms v21_reply_ack_bad_seq_ack_neg
 #print axioms h2_u3_r2_clamped_above_r1_pos
 #print axioms h2_u3_r2_below_r1_early_close_neg
 #print axioms h2_r2_zw_ack_next_plus_1_pos
