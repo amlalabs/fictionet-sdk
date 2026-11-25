@@ -1407,10 +1407,68 @@ theorem tick_burst_le {B E : Type}
       obtain rfl := ok_inj h
       exact rowBurstLe_refl now row
 
+local instance : DecidableEq conn.State := fun a b => by
+  cases a <;> cases b <;> first | exact isTrue rfl | exact isFalse (fun h => by cases h)
+
+/-- `tick_if_not_deferred` on a deferred row leaves it and reports nothing. -/
+theorem tick_if_not_deferred_deferred {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (now : U64) (row row' : conn.Conn B E) (res : Bool × Bool × Bool)
+    (hdef : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0)
+    (h : tick_if_not_deferred iR iM eR eM row now = ok (res, row')) :
+    res = (false, false, false) ∧ row' = row := by
+  have hval : (row.cold_mask &&& conn.COLD_DEFERRED).val =
+      (row.cold_mask.val &&& conn.COLD_DEFERRED.val) := rfl
+  have hne_u8 : (row.cold_mask &&& conn.COLD_DEFERRED != 0#u8) = true := by
+    rw [bne_iff_ne]; intro h0; apply hdef; rw [← hval, h0]; rfl
+  unfold tick_if_not_deferred at h
+  simp only [lift, bind_ok, hne_u8, ↓reduceIte] at h
+  obtain ⟨hres, hrow⟩ := Prod.mk.inj (ok_inj h)
+  exact ⟨hres.symm, hrow.symm⟩
+
+/-- `tick_if_not_deferred` on a row that is not deferred is `output.Conn.tick` on that row;
+its third flag says the row went from SYN-RECEIVED to LISTEN. -/
+theorem tick_if_not_deferred_ticked {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (now : U64) (row row' : conn.Conn B E) (res : Bool × Bool × Bool)
+    (hnodef : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
+    (h : tick_if_not_deferred iR iM eR eM row now = ok (res, row')) :
+    output.Conn.tick iR iM eR eM row now = ok row' ∧
+      res = (row'.reports.pending, row'.retrans.negative_advice_owed,
+        decide (row.state = .SynReceived) && decide (row'.state = .Listen)) := by
+  have hval : (row.cold_mask &&& conn.COLD_DEFERRED).val =
+      (row.cold_mask.val &&& conn.COLD_DEFERRED.val) := rfl
+  have hzero_u8 : row.cold_mask &&& conn.COLD_DEFERRED = 0#u8 :=
+    UScalar.eq_of_val_eq (by simpa [hval] using hnodef)
+  have hself : ∀ (r : conn.Conn B E) (x : conn.State), r.state = x →
+      ({ r with state := x } : conn.Conn B E) = r := fun r x hx => by rw [← hx]
+  unfold tick_if_not_deferred at h
+  simp only [lift, bind_ok, hzero_u8, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at h
+  obtain ⟨⟨st, w⟩, hst, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  have hst_eq : st = row.state ∧ w = decide (row.state = .SynReceived) := by
+    cases hs : row.state <;> simp only [hs] at hst <;>
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hst) <;> simp
+  obtain ⟨rfl, rfl⟩ := hst_eq
+  rw [hself row _ rfl] at h
+  obtain ⟨row1, htick, h⟩ := bind_ok_inv h
+  obtain ⟨⟨st1, b⟩, hst1, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  have hst1_eq : st1 = row1.state ∧ b = decide (row1.state = .Listen) := by
+    cases hs : row1.state <;> simp only [hs] at hst1 <;>
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hst1) <;> simp
+  obtain ⟨rfl, rfl⟩ := hst1_eq
+  rw [hself row1 _ rfl] at h
+  obtain ⟨hres, hrow⟩ := Prod.mk.inj (ok_inj h)
+  subst hrow
+  exact ⟨htick, hres.symm⟩
+
 theorem tick_if_not_deferred_burst_le {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (now : U64) (row row' : conn.Conn B E) (res : Bool × Bool)
+    (now : U64) (row row' : conn.Conn B E) (res : Bool × Bool × Bool)
     (hka_le : row.keep_alive_from.val ≤ now.val)
     (hidle : IdleDeadlineOk row)
     (hcfg : (RttProofs.config row.rtt_config).Valid)
@@ -1418,22 +1476,12 @@ theorem tick_if_not_deferred_burst_le {B E : Type}
     (hmin : 1000 ≤ row.rtt_config.minimum.val)
     (h : tick_if_not_deferred iR iM eR eM row now = ok (res, row')) :
     rowBurstLe now row row' := by
-  unfold tick_if_not_deferred at h
-  simp only [lift, bind_ok] at h
-  by_cases hdef : (row.cold_mask &&& conn.COLD_DEFERRED) != 0#u8
-  · simp only [hdef, ↓reduceIte] at h
-    rcases Prod.mk.inj (ok_inj h) with ⟨_, rfl⟩
-    exact rowBurstLe_refl now row
-  · simp only [hdef, ↓reduceIte] at h
-    obtain ⟨row1, htick, h⟩ := bind_ok_inv h
-    rcases Prod.mk.inj (ok_inj h) with ⟨_, rfl⟩
-    have hnodef : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
-      have h0 : ¬ ((row.cold_mask &&& conn.COLD_DEFERRED) ≠ 0#u8) := by
-        intro hne; exact hdef (bne_iff_ne.mpr hne)
-      have h1 : (row.cold_mask &&& conn.COLD_DEFERRED) = 0#u8 := Classical.not_not.mp h0
-      have hv := congrArg UScalar.val h1
-      simpa [UScalar.val_and] using hv
-    exact tick_burst_le iR iM eR eM now row row1 hnodef hka_le hidle hcfg hbnd hmin htick
+  by_cases hnodef : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0
+  · exact tick_burst_le iR iM eR eM now row row' hnodef hka_le hidle hcfg hbnd hmin
+      (tick_if_not_deferred_ticked iR iM eR eM now row row' res hnodef h).1
+  · obtain ⟨_, rfl⟩ := tick_if_not_deferred_deferred iR iM eR eM now row row' res hnodef h
+    exact rowBurstLe_refl now _
+
 
 #print axioms check_retrans_r1_r2_burst_le
 #print axioms plan_row_burst_le
