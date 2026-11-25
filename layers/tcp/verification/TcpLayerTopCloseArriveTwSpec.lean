@@ -1,5 +1,6 @@
 import TcpLayerTopCloseArriveTwRfc
 import TcpLayerTopCloseArriveCommon
+import TcpLayerTopDataGeneralEnvTraceSyn
 
 /-! # Phase 3 (close): pure RFC helpers and total Aeneas `*_spec` lemmas for non-reopen `TIME-WAIT` arrivals
 
@@ -10,9 +11,6 @@ import TcpLayerTopCloseArriveCommon
    * `acceptable_false_of_finSeq_eq_prev`: a FIN with `finSeqOf seg = rcvNxt - 1` is never acceptable.
    * `finSeqOf_eq_prev_iff_lifted`: connects `time_wait_again`'s `lifted + text + 1 = recv.next`
      with `finSeqOf seg = UInt32.ofNat recv.next.val - 1`.
-   * `agreed_shifts_and_tsOk_of_settled`: when `handshakeSeen = true` and
-     `crossingSyns = true → crossingOptionsSettled = true`, `rcvShiftNow = a.rcvShift`,
-     `sndShiftNow = a.sndShift`, and `tsOkNow = a.tsOk`.
    * `lift_seq_le_lastAckSent_iff_le32`: aligns Rust's `lift_seq recv.next seg.seq ≤ last_ack_sent`
      with `TcpProtoSpec.le32 (UInt32.ofNat seg.seq.val) (UInt32.ofNat last_ack_sent.val)` on
      acceptable segments.
@@ -527,58 +525,6 @@ theorem finSeqOf_eq_prev_iff_lifted {seg : Segment} {next lifted : U64} {sg_seq 
     have htn := congrArg UInt32.toNat heq
     rw [hfin_tn, hprev_tn] at htn
     split <;> omega
-
-/-- When `handshakeSeen = true` and any crossed handshake has settled its options,
-`rcvShiftNow`, `sndShiftNow`, and `tsOkNow` equal the agreed `a.rcvShift`, `a.sndShift`, `a.tsOk`. -/
-theorem agreed_shifts_and_tsOk_of_settled {v : IpVersion} {r : Nat} {p : List Event} {a : Agreed}
-    (hAg : AgreedOk v r p a) (hhs : handshakeSeen p = true)
-    (hSet : crossingSyns p = true → crossingOptionsSettled p = true) :
-    rcvShiftNow a p = a.rcvShift ∧ sndShiftNow a p = a.sndShift ∧ tsOkNow a p = a.tsOk := by
-  have ⟨hws, hts⟩ := hAg.2 hhs
-  cases hcs : crossingSyns p
-  · simp only [hcs, Bool.false_eq_true, ↓reduceIte] at hws hts
-    refine ⟨?_, ?_, ?_⟩
-    · unfold rcvShiftNow
-      rcases hws with ⟨⟨hr0, _⟩, _⟩ | ⟨_, ⟨ps, hps, sc, hsc, _⟩, hours⟩
-      · rw [hr0]; split <;> rfl
-      · have hws_seen : windowScaleSeen p = true := by
-          unfold windowScaleSeen
-          rw [Bool.and_eq_true]
-          exact ⟨hours, List.any_eq_true.mpr ⟨ps, hps, by cases h : ps.wsValues <;> simp_all⟩⟩
-        simp [hhs, hws_seen]
-    · unfold sndShiftNow
-      rcases hws with ⟨⟨_, hs0⟩, _⟩ | ⟨_, ⟨ps, hps, sc, hsc, _⟩, hours⟩
-      · rw [hs0]; split <;> rfl
-      · have hws_seen : windowScaleSeen p = true := by
-          unfold windowScaleSeen
-          rw [Bool.and_eq_true]
-          exact ⟨hours, List.any_eq_true.mpr ⟨ps, hps, by cases h : ps.wsValues <;> simp_all⟩⟩
-        simp [hhs, hws_seen]
-    · unfold tsOkNow
-      rcases hts with ⟨hf, _⟩ | ⟨ht, hth, hou⟩
-      · simp [hf]
-      · simp [hhs, ht, hth, hou]
-  · have hcos := hSet hcs
-    simp only [hcs, ↓reduceIte] at hws hts
-    refine ⟨?_, ?_, ?_⟩
-    · unfold rcvShiftNow
-      cases hws_seen : windowScaleSeen p
-      · simp only [hws_seen, Bool.false_eq_true, ↓reduceIte, hcos] at hws
-        simp [hhs, hws_seen, hws.1]
-      · simp [hhs, hws_seen]
-    · unfold sndShiftNow
-      cases hws_seen : windowScaleSeen p
-      · simp only [hws_seen, Bool.false_eq_true, ↓reduceIte, hcos] at hws
-        simp [hhs, hws_seen, hws.2]
-      · simp [hhs, hws_seen]
-    · unfold tsOkNow
-      cases htb : ((peerSyns p).any (fun o => !o.tsValues.isEmpty) &&
-          (ourSyns p).any (fun o => !o.tsValues.isEmpty))
-      · simp only [htb, Bool.false_eq_true, ↓reduceIte, hcos] at hts
-        simp [hts]
-      · simp only [htb, ↓reduceIte] at hts
-        obtain ⟨ht1, ht2⟩ := Bool.and_eq_true _ _ |>.mp htb
-        simp [hhs, hts, ht1, ht2]
 
 /-- On an acceptable segment (with `las ≤ next` and `next + w - las ≤ 2^30`),
 `lift_seq next seg.seq ≤ last_ack_sent` is identical to `le32 seg.seq (UInt32.ofNat las)`. -/

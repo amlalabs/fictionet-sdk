@@ -3227,7 +3227,7 @@ theorem tw_branch_classify {M Bf Rn Rw Ow : Type}
     | nil => exact absurd ho hos_ne
     | cons _ _ => simp [hps_some]
   obtain ⟨hrcv_sh_eq, hsnd_sh_eq, hts_ok_eq⟩ :=
-    agreed_shifts_and_tsOk_of_settled hAg0 hhs h2g.crossing_settled
+    TcpLayerTopDataGeneralEnvTraceSyn.agreed_shifts_and_tsOk_of_settled hAg0 hhs h2g.crossing_settled
   obtain ⟨-, hag_rcv, hag_snd, hag_ts⟩ := hrmi.agreed_sync h4t (by rw [htw]; intro h; cases h)
   -- Idle is always FAR on `row2`
   have hidle2_all : row2.timers.idle = seq.FAR ∧ row2.keep_alive_at = seq.FAR ∧
