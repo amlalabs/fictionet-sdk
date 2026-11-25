@@ -8,11 +8,12 @@ fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
     let Some(engine) = args.next() else {
         eprintln!(
-            "usage: packetdrill ENGINE [--audited-syn-close|--audited-blocking-connect|--audited-local-close] FILE..."
+            "usage: packetdrill ENGINE [--any-option-order] [--audited-syn-close|--audited-blocking-connect|--audited-local-close] FILE..."
         );
         return ExitCode::from(2);
     };
     let mut audited = None;
+    let mut any_order = false;
     let mut result = 0;
     let mut files = 0;
     for path in args {
@@ -22,6 +23,10 @@ fn main() -> ExitCode {
             "--audited-local-close" => Some("local-close"),
             _ => None,
         };
+        if path == "--any-option-order" {
+            any_order = true;
+            continue;
+        }
         if profile.is_some() {
             audited = profile;
             continue;
@@ -39,6 +44,9 @@ fn main() -> ExitCode {
             Some("syn-close") => packetdrill::audited_syn_close(&source),
             Some("blocking-connect") => packetdrill::audited_blocking_connect(&source),
             Some(_) => packetdrill::audited_local_close(&source),
+            None if any_order => {
+                packetdrill::parse(&source).map(packetdrill::Script::with_any_option_order)
+            }
             None => packetdrill::parse(&source),
         };
         let script = match parsed {
@@ -59,6 +67,8 @@ fn main() -> ExitCode {
         };
         let mode = if audited.is_some() {
             "AUDITED-PORT"
+        } else if any_order {
+            "ANY-OPTION-ORDER"
         } else {
             "DECLARATIVE"
         };
