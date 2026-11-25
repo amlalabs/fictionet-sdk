@@ -1,5 +1,6 @@
 import TcpLayerTopInv
 import TcpLayerTopHandshakeSynRecvHostReads
+import RfcFormTcpUniq
 
 /-! # A passive SYN-RECEIVED back to LISTEN: the next connection log
 
@@ -22,6 +23,8 @@ named fields:
 * `listenNext_proto`, `listenNext_not_ended`: its protocol log is empty.
 -/
 
+open Aeneas Aeneas.Std
+open fictionet_layer_tcp
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 
@@ -74,7 +77,7 @@ theorem listenCarried_snoc_rx {M : Type} (a : Agreed) (l : List (Ev M)) (x : Rx)
   dsimp only
   rw [startPrefix_snoc a l _ hph]
   have hle : (startPrefix a l).length ≤ l.length := by
-    unfold startPrefix; exact List.length_take_le _ _
+    unfold startPrefix; rw [List.length_take]; exact Nat.min_le_right _ _
   rw [List.drop_append_of_le_length hle, List.filter_append]
   simp [List.filter_cons]
 
