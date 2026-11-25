@@ -496,3 +496,6 @@ lean_lib TcpLayerTopHandshakeArriveListenSyn
 
 -- Phase 2 Data: TcpLayerTopDataGeneralEnvTraceSyn.
 @[default_target] lean_lib TcpLayerTopDataGeneralEnvTraceSyn
+
+-- Phase 2 Data: TcpLayerTopDataGeneralRowWith.
+@[default_target] lean_lib TcpLayerTopDataGeneralRowWith
