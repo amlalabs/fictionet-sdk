@@ -10,6 +10,7 @@ import TcpLayerTopTimersTickEcnShape
 import TcpLayerTopDataProcPos
 import TcpLayerTopDataProcRetransObs
 import TcpLayerTopTimersEmitSent
+import TcpLayerTopTimersBurstSent
 import TcpLayerTopHandshakeSynRecvEndNextListenSlot
 import TcpLayerTopTimersTickRelCalm
 import TcpLayerTopTimersTickCloseIdle
@@ -1134,6 +1135,36 @@ theorem timer_resend_cursor_sent {old row : conn.Conn Bf Rn} (seqNo endSeq : U64
     exact Nat.le_trans (Nat.le_max_right _ _) (Nat.le_max_right _ _)
 
 #print axioms timer_resend_cursor_sent
+
+/-- The actual successful send preserves the timeout cursor when its
+occupying plan is the next sequential segment and can mark a resend. -/
+theorem timer_resend_cursor_of_sent {old row : conn.Conn Bf Rn}
+    {built : output.Built} {now : U64}
+    (prior : TimerResendCursor old)
+    (sound : ColdMaskSound old) (timeout : old.congestion.recovery = .Timeout)
+    (planned : TcpLayerTopTimersBurstSent.PlanFacts old built.plan)
+    (sequential : 0 < built.plan.text.val ∨ (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8 →
+      built.plan.seq = old.send.next)
+    (permitted : 0 < built.plan.text.val ∨ (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8 →
+      0 < old.send.window.val ∨ (built.plan.flags &&& arrive.SYN) ≠ 0#u8)
+    (run : output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst old built now = ok row) :
+    ∃ endSeq, TcpLayerTopTimersBurstSent.SentCursor old built.plan row endSeq ∧
+      TimerResendCursor row := by
+  obtain ⟨endSeq, cursor, frontier⟩ := TcpLayerTopTimersBurstSent.sent_cursor_timeout
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+    now old row built sound timeout run
+  have endBound : built.plan.seq.val ≤ endSeq.val := by rw [cursor.end_val]; omega
+  exact ⟨endSeq, cursor,
+    timer_resend_cursor_sent built.plan.seq endSeq (built.plan.flags &&& arrive.SYN) prior
+      cursor.recovery cursor.resend_no cursor.una cursor.next_val cursor.max_val planned.seq_le_max
+      endBound (fun occupied => sequential (cursor.end_ne.mp occupied))
+      (fun occupied => permitted (cursor.end_ne.mp occupied)) (fun _ => frontier)⟩
+
+#print axioms timer_resend_cursor_of_sent
+
 
 /-- The actual timeout preserves the row match given the previous episode's
 sequence-space bound and the congestion avoidance history. -/
