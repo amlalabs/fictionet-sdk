@@ -5,6 +5,7 @@
 //! Blocked extended error, a referral with glue and a truncated reply, and
 //! asks again over TCP for the whole answer; a name the server does not
 //! hold is handed to the caller, which adds it.
+#![cfg(feature = "socket-dns")]
 #![allow(
     missing_docs,
     clippy::pedantic,

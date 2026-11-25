@@ -331,7 +331,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         clippy::too_many_lines,
         reason = "the body of plan_open: fast-path unsent and cold_mask guards stay inline"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     const fn plan_new(&self) -> Planned {
         let unsent = self.unsent();
         #[allow(
@@ -631,7 +631,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         clippy::inline_always,
         reason = "stores only, inside the branch sent already takes: a call there costs every segment sent"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     const fn resent(&mut self, start: u64, text: u64, prev_max: u64) {
         if (start >= prev_max) | (text == 0) {
             self.resend = Resend::No;
@@ -948,6 +948,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             Algorithm::Reno => {
                 self.congestion = congestion::idle_restart(self.congestion, idle, rto);
             }
+            #[cfg(feature = "cubic")]
             Algorithm::Cubic => {
                 let (c, cb) =
                     congestion::cubic_idle_restart(self.congestion, self.cc.cubic, idle, rto);
@@ -1045,7 +1046,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         clippy::too_many_lines,
         reason = "once for every segment sent: keeps post-send state update inlined with lazy rto and dirty timer tracking"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn sent(&mut self, built: &Built, now: u64) {
         let plan = &built.plan;
         let prev_max = self.send.max;
@@ -1345,6 +1346,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 Algorithm::Reno => {
                     self.congestion = congestion::timeout(self.congestion, flight, self.send.max);
                 }
+                #[cfg(feature = "cubic")]
                 Algorithm::Cubic => {
                     let (c, cb) = congestion::cubic_timeout(
                         self.congestion,

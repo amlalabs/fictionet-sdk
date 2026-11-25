@@ -322,7 +322,7 @@ impl Stack {
         clippy::inline_always,
         reason = "single-point clock clamp stays inline in poll entry points"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub const fn advance_clock(&mut self, raw_now_ms: u64) -> u64 {
         let now = self.clamped_now(raw_now_ms);
         self.last_now = now;
@@ -348,7 +348,7 @@ impl Stack {
         clippy::inline_always,
         reason = "hot-path medium dispatch in egress_loop"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub const fn is_ip_medium(&self) -> bool {
         let medium = self.link.medium;
         matches!(medium, LinkMedium::Ip)
@@ -374,7 +374,7 @@ impl Stack {
         clippy::inline_always,
         reason = "checked once per poll to skip slow socket synchronization"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub const fn config_gen(&self) -> u64 {
         self.config_gen
     }
@@ -535,7 +535,7 @@ impl Stack {
         clippy::inline_always,
         reason = "generation check runs at the end of egress_loop and stays a single compare"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn sync6(&mut self) -> bool {
         if self.link.nd.generation == self.generation {
             return false;
@@ -743,7 +743,7 @@ fn deliver_ip_held<U: Upper>(ip: &mut Ip<IpArena>, upper: &mut U, now: u64) {
     clippy::inline_always,
     reason = "keeps IP and transport arrival fused into one pass per frame"
 )]
-#[inline(always)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 fn deliver_ip_packet<U: Upper>(
     ip: &mut Ip<IpArena>,
     upper: &mut U,
@@ -882,7 +882,7 @@ impl Stack {
         clippy::inline_always,
         reason = "inlining into poll keeps RX fused across link, IP, and transports"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn deliver_frame<U: Upper>(&mut self, upper: &mut U, frame: &[u8]) {
         if matches!(self.link.medium, LinkMedium::Ethernet) && is_complete_short_eth(frame) {
             self.deliver_short_eth(upper, frame);
@@ -921,7 +921,7 @@ impl Stack {
         clippy::inline_always,
         reason = "inlining into poll_medium<true> keeps bare-IP RX fused"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn deliver_frame_ip<U: Upper>(&mut self, upper: &mut U, frame: &[u8]) {
         let now = self.last_now;
         if !frame.is_empty() {
@@ -950,7 +950,7 @@ impl Stack {
         clippy::inline_always,
         reason = "inlining into poll_medium<false> keeps Ethernet unicast IPv4 RX fused"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn deliver_frame_eth<U: Upper>(&mut self, upper: &mut U, frame: &[u8]) {
         let now = self.last_now;
         let addr = self.link.address;

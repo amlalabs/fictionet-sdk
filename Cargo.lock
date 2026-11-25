@@ -944,6 +944,7 @@ dependencies = [
 name = "fictionet-difftest"
 version = "0.1.0"
 dependencies = [
+ "cc",
  "fictionet-difftest-guest",
  "fictionet-layer-tcp",
  "fictionet-net",
@@ -1176,6 +1177,7 @@ dependencies = [
 name = "fictionet-net"
 version = "0.1.0"
 dependencies = [
+ "cc",
  "divan",
  "fictionet-bench-support",
  "fictionet-codec",

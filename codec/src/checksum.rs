@@ -144,7 +144,7 @@ impl Internet {
         clippy::inline_always,
         reason = "inlining keeps Internet in registers (zero STLF) and constant-folds odd == None after begin"
     )]
-    #[inline(always)]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn copy(&mut self, from: &[u8], to: &mut [u8]) -> usize {
         if from.len() != to.len() {
             return 0;

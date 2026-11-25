@@ -11,6 +11,10 @@ publish = false
 unsafe_code = "deny"
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)"] }
 
+[features]
+# Inline hints stop forcing inlining, for the smallest code.
+small = ["fictionet-codec/small", "fictionet-core/small", "fictionet-pz/small"]
+
 [dependencies]
 fictionet-codec = { path = "../../codec" }
 fictionet-core = { path = "../../core" }

@@ -19,7 +19,6 @@ use crate::stack::{Stack, TcpOptions, TcpState};
 use crate::suite::{Cell, Options, Pairing};
 use crate::vm::Vm;
 use crate::wire::{self, Packet, Segment, Tcp, Transport, flag};
-use crate::{ours, smol};
 
 const HARNESS_IP: [u8; 4] = [10, 0, 0, 1];
 const OUR_ISN: u32 = 1_000_000;
@@ -1096,11 +1095,7 @@ fn run_sim(pairing: Pairing, options: &Options) -> Vec<Cell> {
         let port = 25_000 + index as u16;
         let harness = 45_000 + index as u16;
         let config = peer_host(options.seed + 300 + index as u64);
-        let stack: Box<dyn Stack> = if pairing.subject_is_ours() {
-            Box::new(ours::Host::new(&config, 0))
-        } else {
-            Box::new(smol::Host::new(&config, 0))
-        };
+        let stack: Box<dyn Stack> = pairing.subject().make(&config);
         let mut target = SimTarget::new(stack, probe.role, port, harness);
         let mut ctx = Ctx {
             ours: harness,
@@ -1197,8 +1192,9 @@ fn run_linux(options: &Options, vm: &mut Vm) -> Vec<Cell> {
 pub fn run_all(options: &Options) -> Vec<Cell> {
     let mut cells = Vec::new();
     if options.sim {
-        cells.extend(run_sim(Pairing::OursSmol, options));
-        cells.extend(run_sim(Pairing::SmolOurs, options));
+        for pairing in Pairing::each_subject() {
+            cells.extend(run_sim(pairing, options));
+        }
     }
     if let Some(config) = &options.linux {
         let mut config = config.clone();

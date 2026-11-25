@@ -2,6 +2,7 @@
 //! `Routes`, `Context`, `PollResult`, `PollIngressSingleResult`,
 //! `SocketStorage`, `SocketHandle`).
 
+#[cfg(feature = "socket-dns")]
 use fictionet_core::Stream;
 use fictionet_layer_ip::{Cidr4, Cidr6, NO_CIDR4, NO_CIDR6};
 use fictionet_stack::facade::micros_to_ms;
@@ -243,11 +244,13 @@ pub struct Context {
     pub(crate) draw: u64,
     /// The `ChaCha20` keystream DNS query IDs and source ports are drawn
     /// from (RFC 5452 section 9.2), keyed by [`dns_key`].
+    #[cfg(feature = "socket-dns")]
     pub(crate) dns_stream: Stream,
 }
 
 /// The key of the DNS keystream: the seed's octets, then a label that sets
 /// it apart from TCP's key of the same seed.
+#[cfg(feature = "socket-dns")]
 pub const fn dns_key(seed: u64) -> [u8; 32] {
     let label = *b"dns query id and port.";
     let mut key = [0; 32];
@@ -360,6 +363,7 @@ impl Context {
     /// (0-65535)", "Use an unpredictable source port"), from the `ChaCha20`
     /// keystream of the interface's seed. None when the keystream has
     /// ended.
+    #[cfg(feature = "socket-dns")]
     pub(crate) fn dns_draw(&mut self) -> Option<(u16, u16)> {
         if !self.dns_stream.can_draw(64) {
             return None;

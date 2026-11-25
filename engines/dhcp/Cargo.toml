@@ -10,6 +10,10 @@ publish = false
 [lints.rust]
 unsafe_code = "forbid"
 
+[features]
+# Inline hints stop forcing inlining, for the smallest code.
+small = ["fictionet-core/small", "fictionet-proto-dhcp/small"]
+
 [dependencies]
 fictionet-core = { path = "../../core" }
 fictionet-proto-dhcp = { path = "../../protocols/dhcp" }

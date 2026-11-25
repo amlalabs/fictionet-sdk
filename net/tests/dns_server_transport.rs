@@ -2,6 +2,7 @@
 //! unusual transport behavior: a datagram that cannot be answered, an idle
 //! or never-reading TCP client, a reply longer than a send buffer or a
 //! link's MTU, random datagrams and streams.
+#![cfg(feature = "socket-dns")]
 #![allow(
     missing_docs,
     clippy::all,

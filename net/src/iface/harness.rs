@@ -354,6 +354,7 @@ pub fn context() -> Context {
         routes: Routes::default(),
         tcp_key: [0; 32],
         draw: 1,
+        #[cfg(feature = "socket-dns")]
         dns_stream: fictionet_core::Stream::new(super::types::dns_key(0)),
     }
 }

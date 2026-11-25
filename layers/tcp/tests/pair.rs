@@ -1902,6 +1902,7 @@ fn sack_partial_ack_sends_nothing_again_without_a_lost_segment() {
 /// RFC 9438 pure-integer fixed-point CUBIC: verifies exact cube root, K,
 /// `W_cubic`, fast convergence (17/20), beta=0.7 multiplicative decrease,
 /// timeout reset, and per-connection selection alongside default Reno.
+#[cfg(feature = "cubic")]
 #[test]
 fn cubic_rfc9438_fixed_point() {
     use fictionet_layer_tcp::{

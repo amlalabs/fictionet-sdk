@@ -162,7 +162,7 @@ const fn multicast(address: u128) -> bool {
 
 /// The addresses of the packet `p` the codec read as `decoded`, or of one
 /// it refused that holds a fixed header: source and destination.
-#[inline(always)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 const fn ends(decoded: &Result<V6, Refusal>, p: &[u8]) -> Option<(u128, u128)> {
     match decoded {
         Ok(h) => Some((h.source, h.destination)),
@@ -221,7 +221,7 @@ pub fn arrive<'a, M: Memory>(
 /// error handed to the transport it quotes, anything else handed up.
 // Called by the datagram path and by reassembly: inlined into both, so
 // the datagram path is one body.
-#[inline(always)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 fn deliver<'a, M: Memory>(
     host: &mut Host<M>,
     now: u64,
