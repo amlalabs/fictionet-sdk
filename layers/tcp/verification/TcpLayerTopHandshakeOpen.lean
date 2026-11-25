@@ -1696,8 +1696,8 @@ theorem call_open_passive_refused_port_in_use {M Bf Rn Rw Ow : Type}
   have hreads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ [ev])) cs := by
     rw [hthl]
-    obtain ⟨hrecs, hev_all, hopen_ok, huniq_all, hact_all, hpw⟩ := hreads
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+    obtain ⟨hrecs, hev_all, hopen_ok, huniq_all, hact_all, hlis_all, hto_listen, hpw⟩ := hreads
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro nm hnm
       rw [names_snoc_non_conn _ he hnc] at hnm
       rw [subLog_snoc_non_conn nm _ he hnc]
@@ -1764,6 +1764,31 @@ theorem call_open_passive_refused_port_in_use {M Bf Rn Rw Ow : Type}
       rw [List.getElem?_append_left hilt] at hi
       rw [List.take_append_of_le_length (Nat.le_of_lt hilt)] at hp ⊢
       exact hact_all i nm x t0 l0 b0 r0 p hi hx hp nm' hne
+    · intro i nm₁ nm₂ aw₁ aw₂ hne
+      by_cases before : i ≤ (toHostLog l).length
+      · rw [List.take_append_of_le_length before]
+        exact hlis_all i nm₁ nm₂ aw₁ aw₂ hne
+      · have past : (toHostLog l ++ [he]).length ≤ i := by simp; omega
+        rw [List.take_of_length_le past]
+        have records : ∀ n, recordAt cs (toHostLog l ++ [he]) n =
+            recordAt cs (toHostLog l) n := fun n => by
+          unfold recordAt
+          rw [subLog_snoc_non_conn n _ he hnc, awaitsAt_snoc_non_conn n _ he hnc]
+        rw [records nm₁, records nm₂]
+        simpa only [List.take_length] using
+          hlis_all (toHostLog l).length nm₁ nm₂ aw₁ aw₂ hne
+    · intro n named idx inc member ended next
+      rw [names_snoc_non_conn _ he hnc] at named
+      have original := hto_listen n named idx inc member ended next
+      dsimp only at original ⊢
+      have blocked := blocked_insert_iff (toHostLog l) [] he hnc cs n
+        (((cs n).take (idx + 1)).foldl (fun acc x => acc + x.own.length) 0)
+      simp only [List.append_nil] at blocked
+      cases successor : (cs n)[idx + 1]? with
+      | none => rw [successor] at original; exact blocked.mpr original
+      | some following =>
+        rw [successor] at original
+        exact ⟨original.1.trans blocked.symm, original.2.trans (not_congr blocked.symm)⟩
     · rw [List.pairwise_append]
       exact ⟨hpw, List.pairwise_singleton _ _, fun a ha b hb ta tb hta htb => by
         rw [List.mem_singleton] at hb; subst hb
