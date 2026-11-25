@@ -200,8 +200,7 @@ theorem incOk_listenNext {Bf Rn : Type}
   refine ⟨net, hnet, fun e he => by simp [listenNext] at he, ?_⟩
   have hc := listenNext_carried hm hst x m
   have hlog : (listenNext inc x m).log = listenCarried inc.agreed inc.log := by
-    unfold Conn.log
-    simp only [listenNext] at hc ⊢
+    show (listenNext inc x m).carried ++ ([] : List (Ev Msg)) = listenCarried inc.agreed inc.log
     rw [hc, List.append_nil]
   rw [hlog]
   exact hetu Secret cfgOf secret net hnet
