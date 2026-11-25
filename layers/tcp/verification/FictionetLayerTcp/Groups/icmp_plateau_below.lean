@@ -5,6 +5,7 @@ public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetLayerTcp.Groups.conn_ReportSwitch
 public import FictionetLayerTcp.Groups.conn_Stamps
+public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_min64
@@ -131,16 +132,51 @@ def icmp.Conn.path_mtu
             else ok (self.owes, self.agreed.send_mss)
           if mss < self.congestion.mss
           then
-            ok
-              {
-                self
-                  with
-                  owes := b,
-                  ends := { self.ends with network := n },
-                  agreed := { self.agreed with send_mss := i4, stamps := s },
-                  congestion := { self.congestion with mss },
-                  send_cold := { self.send_cold with path_mss := i3 }
-              }
+            let (r, b1) ←
+              match self.congestion.recovery with
+              | congestion.Recovery.None =>
+                ok (congestion.Recovery.None, false)
+              | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, true)
+              | congestion.Recovery.Timeout =>
+                ok (congestion.Recovery.Timeout, false)
+            if b1
+            then
+              ok
+                {
+                  self
+                    with
+                    owes := b,
+                    ends := { self.ends with network := n },
+                    agreed := { self.agreed with send_mss := i4, stamps := s },
+                    congestion := { self.congestion with mss, recovery := r },
+                    send_cold := { self.send_cold with path_mss := i3 }
+                }
+            else
+              if self.congestion.duplicate_acks < 3#u64
+              then
+                ok
+                  {
+                    self
+                      with
+                      owes := b,
+                      ends := { self.ends with network := n },
+                      agreed :=
+                        { self.agreed with send_mss := i4, stamps := s },
+                      congestion := { self.congestion with mss, recovery := r },
+                      send_cold := { self.send_cold with path_mss := i3 }
+                  }
+              else
+                ok
+                  {
+                    self
+                      with
+                      owes := b,
+                      ends := { self.ends with network := n },
+                      agreed :=
+                        { self.agreed with send_mss := i4, stamps := s },
+                      congestion := { self.congestion with recovery := r },
+                      send_cold := { self.send_cold with path_mss := i3 }
+                  }
           else
             ok
               {
@@ -213,16 +249,54 @@ def icmp.Conn.path_mtu
               else ok (self.owes, self.agreed.send_mss)
             if mss < self.congestion.mss
             then
-              ok
-                {
-                  self
-                    with
-                    owes := b,
-                    ends := { self.ends with network := n },
-                    agreed := { self.agreed with send_mss := i5, stamps := s },
-                    congestion := { self.congestion with mss },
-                    send_cold := { self.send_cold with path_mss := i4 }
-                }
+              let (r, b1) ←
+                match self.congestion.recovery with
+                | congestion.Recovery.None =>
+                  ok (congestion.Recovery.None, false)
+                | congestion.Recovery.Fast =>
+                  ok (congestion.Recovery.Fast, true)
+                | congestion.Recovery.Timeout =>
+                  ok (congestion.Recovery.Timeout, false)
+              if b1
+              then
+                ok
+                  {
+                    self
+                      with
+                      owes := b,
+                      ends := { self.ends with network := n },
+                      agreed :=
+                        { self.agreed with send_mss := i5, stamps := s },
+                      congestion := { self.congestion with mss, recovery := r },
+                      send_cold := { self.send_cold with path_mss := i4 }
+                  }
+              else
+                if self.congestion.duplicate_acks < 3#u64
+                then
+                  ok
+                    {
+                      self
+                        with
+                        owes := b,
+                        ends := { self.ends with network := n },
+                        agreed :=
+                          { self.agreed with send_mss := i5, stamps := s },
+                        congestion :=
+                          { self.congestion with mss, recovery := r },
+                        send_cold := { self.send_cold with path_mss := i4 }
+                    }
+                else
+                  ok
+                    {
+                      self
+                        with
+                        owes := b,
+                        ends := { self.ends with network := n },
+                        agreed :=
+                          { self.agreed with send_mss := i5, stamps := s },
+                        congestion := { self.congestion with recovery := r },
+                        send_cold := { self.send_cold with path_mss := i4 }
+                    }
             else
               ok
                 {
@@ -270,16 +344,51 @@ def icmp.Conn.path_mtu
             else ok (self.owes, self.agreed.send_mss)
           if mss < self.congestion.mss
           then
-            ok
-              {
-                self
-                  with
-                  owes := b,
-                  ends := { self.ends with network := n },
-                  agreed := { self.agreed with send_mss := i4, stamps := s },
-                  congestion := { self.congestion with mss },
-                  send_cold := { self.send_cold with path_mss := i3 }
-              }
+            let (r, b1) ←
+              match self.congestion.recovery with
+              | congestion.Recovery.None =>
+                ok (congestion.Recovery.None, false)
+              | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, true)
+              | congestion.Recovery.Timeout =>
+                ok (congestion.Recovery.Timeout, false)
+            if b1
+            then
+              ok
+                {
+                  self
+                    with
+                    owes := b,
+                    ends := { self.ends with network := n },
+                    agreed := { self.agreed with send_mss := i4, stamps := s },
+                    congestion := { self.congestion with mss, recovery := r },
+                    send_cold := { self.send_cold with path_mss := i3 }
+                }
+            else
+              if self.congestion.duplicate_acks < 3#u64
+              then
+                ok
+                  {
+                    self
+                      with
+                      owes := b,
+                      ends := { self.ends with network := n },
+                      agreed :=
+                        { self.agreed with send_mss := i4, stamps := s },
+                      congestion := { self.congestion with mss, recovery := r },
+                      send_cold := { self.send_cold with path_mss := i3 }
+                  }
+              else
+                ok
+                  {
+                    self
+                      with
+                      owes := b,
+                      ends := { self.ends with network := n },
+                      agreed :=
+                        { self.agreed with send_mss := i4, stamps := s },
+                      congestion := { self.congestion with recovery := r },
+                      send_cold := { self.send_cold with path_mss := i3 }
+                  }
           else
             ok
               {
@@ -329,7 +438,7 @@ def icmp.Conn.icmp_error_with_quote
             | conn.State.Closed => ok (conn.State.Closed, false)
             | conn.State.Listen => ok (conn.State.Listen, false)
             | conn.State.SynSent => ok (conn.State.SynSent, true)
-            | conn.State.SynReceived => ok (conn.State.SynReceived, true)
+            | conn.State.SynReceived => ok (conn.State.SynReceived, false)
             | conn.State.Established => ok (conn.State.Established, false)
             | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
             | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
@@ -387,7 +496,7 @@ def icmp.Conn.icmp_error_with_quote
             | conn.State.Closed => ok (conn.State.Closed, false)
             | conn.State.Listen => ok (conn.State.Listen, false)
             | conn.State.SynSent => ok (conn.State.SynSent, true)
-            | conn.State.SynReceived => ok (conn.State.SynReceived, true)
+            | conn.State.SynReceived => ok (conn.State.SynReceived, false)
             | conn.State.Established => ok (conn.State.Established, false)
             | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
             | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
@@ -438,7 +547,7 @@ def icmp.Conn.icmp_error_with_quote
             | conn.State.Closed => ok (conn.State.Closed, false)
             | conn.State.Listen => ok (conn.State.Listen, false)
             | conn.State.SynSent => ok (conn.State.SynSent, true)
-            | conn.State.SynReceived => ok (conn.State.SynReceived, true)
+            | conn.State.SynReceived => ok (conn.State.SynReceived, false)
             | conn.State.Established => ok (conn.State.Established, false)
             | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
             | conn.State.FinWait2 => ok (conn.State.FinWait2, false)

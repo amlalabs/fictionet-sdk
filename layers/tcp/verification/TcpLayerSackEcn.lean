@@ -1290,7 +1290,9 @@ theorem retransmit_timeout_clears_sack_rfc
     {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c' : conn.Conn B E) (now : U64)
     (h : output.Conn.retransmit_timeout iR iM eR eM c now = ok c') :
-    (c.state = conn.State.SynReceived ∧ (c'.state = conn.State.TimeWait ∨ c'.state = conn.State.Listen)) ∨
+    (c.state = conn.State.SynReceived ∧
+      (c'.state = conn.State.TimeWait ∨ c'.state = conn.State.Listen ∨
+        (c'.state = conn.State.Closed ∧ c'.reports.close = conn.CloseReport.Normal))) ∨
     (c'.sacked.len = 0#usize ∧
      ((c'.state = conn.State.Closed ∧ c'.reports.close = conn.CloseReport.Aborted) ∨
       (c'.karn.active = false ∧
@@ -1316,19 +1318,30 @@ theorem retransmit_timeout_clears_sack_rfc
     split at h
     · rename_i hrtw
       have hsynr : c.state = .SynReceived := hb3_iff.mp (by simp only [Bool.and_eq_true] at hrtw; exact hrtw.1.1)
-      unfold arrive.Conn.restore_time_wait at h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      simp only [lift, bind_ok] at h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨self1, hself1, h⟩ := bind_ok_inv h
-      obtain ⟨m, hm⟩ := refresh_cold_mask_eq iR iM eR eM _ _ hself1
-      have hc' := ok_inj h
-      rw [← hc', hm]
-      exact Or.inl ⟨hsynr, Or.inl rfl⟩
+      obtain ⟨self1, hrtw_eq, h⟩ := bind_ok_inv h
+      unfold arrive.Conn.restore_time_wait at hrtw_eq
+      obtain ⟨_, -, hrtw_eq⟩ := bind_ok_inv hrtw_eq
+      simp only [lift, bind_ok] at hrtw_eq
+      obtain ⟨_, -, hrtw_eq⟩ := bind_ok_inv hrtw_eq
+      obtain ⟨_, -, hrtw_eq⟩ := bind_ok_inv hrtw_eq
+      obtain ⟨_, -, hrtw_eq⟩ := bind_ok_inv hrtw_eq
+      obtain ⟨_, -, hrtw_eq⟩ := bind_ok_inv hrtw_eq
+      obtain ⟨_, -, hrtw_eq⟩ := bind_ok_inv hrtw_eq
+      obtain ⟨self1', hself1', hrtw_eq⟩ := bind_ok_inv hrtw_eq
+      obtain ⟨m, hm⟩ := refresh_cold_mask_eq iR iM eR eM _ _ hself1'
+      have hs1_eq := ok_inj hrtw_eq
+      obtain ⟨b4, -, h⟩ := bind_ok_inv h
+      split at h
+      · unfold arrive.Conn.close_row at h
+        obtain ⟨_, -, h⟩ := bind_ok_inv h
+        simp only [lift, bind_ok] at h
+        obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
+        have hc' := ok_inj h
+        rw [← hc']
+        exact Or.inl ⟨hsynr, Or.inr (Or.inr ⟨rfl, rfl⟩)⟩
+      · have hc' := ok_inj h
+        rw [← hc', ← hs1_eq, hm]
+        exact Or.inl ⟨hsynr, Or.inl rfl⟩
     · obtain ⟨b4, hb4_eq, h⟩ := bind_ok_inv h
       have hb4_iff : b4 = true ↔ c.state = .SynReceived := by
         cases hcst : c.state <;> rw [hcst] at hb4_eq <;> simp [← ok_inj hb4_eq]
@@ -1345,7 +1358,7 @@ theorem retransmit_timeout_clears_sack_rfc
         simp only [lift, bind_ok] at h
         have hc' := ok_inj h
         rw [← hc']
-        exact Or.inl ⟨hsynr, Or.inr rfl⟩
+        exact Or.inl ⟨hsynr, Or.inr (Or.inl rfl)⟩
       · obtain ⟨r1, -, h⟩ := bind_ok_inv h
         obtain ⟨r3, -, h⟩ := bind_ok_inv h
         obtain ⟨r4, -, h⟩ := bind_ok_inv h

@@ -601,28 +601,31 @@ fn gather<'a, M: Memory>(
         protocol: 0,
         id: f.identification,
     };
+    ip.expire_key(&key, eff);
     let at = slot_for(&mut ip.reasm, &key, eff, REASSEMBLY_MS);
     if at == ip.reasm.count {
         return Arrival::Done;
     }
     ip.host.now = eff;
     let now = eff;
+    // RFC 5722: an overlapping fragment abandons the packet, and the
+    // fragments still to come are discarded with it: checked first, so no
+    // other refusal frees the slot and lets them start the packet again.
     // RFC 8200 section 4.5: the fragments agree on one end; RFC 3168
-    // section 5.3: no CE with Not-ECT; RFC 5722: no overlap. Overlapping
-    // fragments abandon the packet, and no message is sent.
+    // section 5.3: no CE with Not-ECT.
+    if matches!(
+        ip.reasm.place(at, start, data, Overlaps::Refused),
+        Placed::Overlap
+    ) {
+        ip.reasm.abandon(at);
+        return Arrival::Done;
+    }
     if !ip.reasm.ends(at, end, more) {
         ip.reasm.free(at);
         return Arrival::Done;
     }
     if !ip.reasm.mark_ecn(at, ipv6::ecn(p)) {
         ip.reasm.free(at);
-        return Arrival::Done;
-    }
-    if matches!(
-        ip.reasm.place(at, start, data, Overlaps::Refused),
-        Placed::Overlap
-    ) {
-        ip.reasm.abandon(at);
         return Arrival::Done;
     }
     if (start == 0) && (ip.reasm.slots.as_ref()[at].head == 0) {

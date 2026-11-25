@@ -388,6 +388,7 @@ structure RowMatchesInc {Bf Rn : Type}
       | .user _ (.setNagle _) | .user _ (.setCubic _) | .user _ (.setR2 _)
       | .user _ (.setUserTimeout _) | .user _ (.setKeepAlive _ _)
       | .user _ (.setReports _) | .user _ (.setDiffserv _) | .user _ (.setTtl _) => True
+      | .refused _ (.openActive ..) _ => False
       | .refused _ _ _ => True
       | _ => False) ∧
     (∀ x ∈ (subLog nm (toHostLog l)).drop ((subLog nm (toHostLog l)).length - inc.own.length),
@@ -417,12 +418,14 @@ structure RowMatchesInc {Bf Rn : Type}
       | .user _ (.setNagle _) | .user _ (.setCubic _) | .user _ (.setR2 _)
       | .user _ (.setUserTimeout _) | .user _ (.setKeepAlive _ _)
       | .user _ (.setReports _) | .user _ (.setDiffserv _) | .user _ (.setTtl _) => True
+      | .refused _ (.openActive ..) _ => False
       | .refused _ _ _ => True
       | _ => False) ∧
-    (∀ (Secret : Type) (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network),
-      network inc.pair = some net →
-      EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries lc) false) ∧
-    NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries lc) false
+    (∀ (Secret : Type) (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network)
+        (a : TcpProtoSpec.Agreed),
+      TcpProtoSpec.ValidTraceUntimed cfgOf secret net 0 a [] →
+      EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig a (entries lc) false ∧
+      NoPendingEndpointObligations tcpEndpointConfig a (entries lc) false)
   agreed_scaling_sync : HasFourTuple row.state → row.state ≠ .SynSent →
     (row.agreed.scaling = conn.Scaling.On ↔
       (TcpProtoSpec.peerSyns inc.proto).any (fun s => !s.wsValues.isEmpty) = true)
@@ -634,10 +637,6 @@ structure RowMatchesInc {Bf Rn : Type}
         row.ecn.timer_hold = true ∧
         (x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed tr i ≤
           (row.timers.retransmit.val : Rat))
-  last_send_sync    : HasFourTuple row.state →
-    (∀ t0, ((txs inc.proto).filter (!·.seg.data.isEmpty)).getLast?.map (·.t) = some t0 →
-      row.last_send.val = t0) ∧
-    isRecoveryDeflation inc.agreed (entries inc.log) = false
   owed_sync         : HasFourTuple row.state →
     ∀ r ∈ TcpProtoSpec.owedReplies inc.agreed inc.proto,
       (∃ n, r = .ack n ∧ row.ack_owed = true ∧ le32 n (UInt32.ofNat row.recv.next.val) = true) ∨
@@ -861,7 +860,11 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       (tcpTsOffset key net (UInt16.ofNat row.ends.local_port.val)
         (UInt16.ofNat row.ends.remote_port.val)) % 4294967296
   receive_shift_sync : ∀ i row, SlotSome mem s i row → HasFourTuple row.state →
-    row.agreed.receive_shift.val = tcpShiftFor config.receive_bytes.val
+    row.agreed.receive_shift.val =
+      (match row.state, row.agreed.scaling with
+       | .SynSent, _ => tcpShiftFor config.receive_bytes.val
+       | _, .On => tcpShiftFor config.receive_bytes.val
+       | _, .Off => 0)
   pre_sync_clean : ∀ i row, SlotSome mem s i row →
     (row.state = .Closed →
       row.recv.edge.val - row.recv.next.val ≤ 1073741824) ∧
@@ -1162,7 +1165,17 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       TcpProtoSpec.ttlNow tcpEndpointConfig pTr =
         (match sv.hop_limit with | none => tcpEndpointConfig.ttl | some v => v.val) ∧
       TcpProtoSpec.openedPassively pTr =
-        (match sv.opened with | .Passive => true | .Active => false)
+        (match sv.opened with | .Passive => true | .Active => false) ∧
+      (let net := match row.ends.network with
+        | .V4 l r => TcpProtoSpec.Network.ipv4 l.bv r.bv
+        | .V6 l r => TcpProtoSpec.Network.ipv6 l.bv r.bv
+       sv.send_cold.ts_offset.val =
+        (tcpTsOffset key net (UInt16.ofNat row.ends.local_port.val)
+          (UInt16.ofNat row.ends.remote_port.val)) % 4294967296) ∧
+      sv.agreed.receive_shift.val =
+        (match sv.agreed.scaling with
+         | .On => tcpShiftFor config.receive_bytes.val
+         | .Off => 0)
 
 /-! ## Group 2 (`NotBeforeInv`): Timer lower bounds & `timers.wake` exactness -/
 
