@@ -2180,7 +2180,7 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
           | false =>
             simp only [Bool.false_eq_true, ↓reduceIte]
             exact ⟨h1, h2, h3, h4, haw', fun e he => by rw [hpres.bound]; exact h5 e he,
-              fun Secret cfgOf secret net0 a0 hv0 hloc => h6 Secret cfgOf secret net0 a0 hv0 (hloc_back net0 hloc)⟩
+              fun Secret cfgOf secret net0 a0 timestamps hv0 hloc => h6 Secret cfgOf secret net0 a0 timestamps hv0 (hloc_back net0 hloc)⟩
           | true =>
             simp only [↓reduceIte]
             have hne_stat : uc ≠ .status := fun h => by rw [h] at hls; cases hls
@@ -2194,8 +2194,8 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
                 rcases he with hold | rfl
                 · rw [hpres.bound]; exact h5 e hold
                 · cases uc <;> simp [isListenerSetting] at hls <;> trivial,
-              fun Secret cfgOf secret net0 a0 hv0 hloc => by
-                obtain ⟨het0, hno0⟩ := h6 Secret cfgOf secret net0 a0 hv0 (hloc_back net0 hloc)
+              fun Secret cfgOf secret net0 a0 timestamps hv0 hloc => by
+                obtain ⟨het0, hno0⟩ := h6 Secret cfgOf secret net0 a0 timestamps hv0 (hloc_back net0 hloc)
                 rw [entries_snoc_entry]
                 exact endpointTraceUntimed_and_noPending_snoc_status_or_setting
                   cfgOf secret net0 0 tcpEndpointConfig a0 (entries (listenCarried inc.agreed inc.log)) false t uc
@@ -3210,8 +3210,8 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
             hm0.syn_recv_listen_carried (hst_eq ▸ hsr) (hpres.opened ▸ hop) (hpres.reopen ▸ hftw)
           exact ⟨a1, a2, a3, a4, by rw [hpres.bound, hpres.ends]; exact a5,
             fun e he => by rw [hpres.bound]; exact a6 e he,
-            fun Secret cfgOf secret net0 a0 hv0 hloc =>
-              a7 Secret cfgOf secret net0 a0 hv0 (fun a ha => hloc a (by rw [hpres.bound]; exact ha))⟩
+            fun Secret cfgOf secret net0 a0 timestamps hv0 hloc =>
+              a7 Secret cfgOf secret net0 a0 timestamps hv0 (fun a ha => hloc a (by rw [hpres.bound]; exact ha))⟩
         agreed_scaling_sync := fun hft hns => by
           rw [hpres.agreed]; exact hm0.agreed_scaling_sync (hst_eq ▸ hft) (hst_eq ▸ hns)
         live_sync := fun hft => ⟨(hm0.live_sync (hst_eq ▸ hft)).1, fun hss => (hm0.live_sync (hst_eq ▸ hft)).2 (hst_eq ▸ hss)⟩

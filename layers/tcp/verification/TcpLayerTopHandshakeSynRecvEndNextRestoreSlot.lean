@@ -1,6 +1,7 @@
 import TcpLayerTopHandshakeSynRecvEndNextListenSlot
 import TcpLayerTopHandshakeSynRecvEndNextResumed
 import TcpLayerTopHandshakeSynRecvListenRules
+import TcpLayerTopTimersTickSlot
 
 /-! # A SYN-RECEIVED reopened from TIME-WAIT back to TIME-WAIT: the step's facts
 
@@ -373,7 +374,6 @@ theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
     (tws : conn.TimeWaitSaved) (mask : U8) (w : U64)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hRows : RowsInv mem laws config key s cs l)
-    (hclk : ClockInv mem laws config.receive_bytes key s l)
     (hslot : SlotSome mem s at_ row)
     (hst : row.state = .SynReceived)
     (hcs_nm : cs (slotRecordId at_ row) = pre ++ [prev, inc])
@@ -408,8 +408,9 @@ theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
       mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
     (hother : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
+    (n' : U64) (hn : row.now.val ≤ n'.val) (hn' : n'.val ≤ s'.clock.val)
     (hat : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ =
-      ok (some (restoredRow row tws mask w)))
+      ok (some (restoredRow { row with now := n' } tws mask w)))
     -- `restore_time_wait_spec`.
     (hw : w.val = row.reopen.saved.time_wait_at.val)
     (hmask : (mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val))
@@ -418,10 +419,10 @@ theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
     (hpath : ∀ e ∈ prev.proto.dropLast, ∀ t n,
       (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) → TcpProtoSpec.fixedHeaderLen + 12 ≤ n)
     -- Facts of the row `restore_time_wait` does not set yet (board, Worker 2, 18:05 and 18:27).
-    (hcold : ColdMaskSound (restoredRow row tws mask w))
-    (hrx_t : ∀ r ∈ rxs prev.proto.dropLast, r.t ≤ row.now.val)
-    (hka_t : ∀ t0, lastKeepAliveTime prev.agreed prev.proto.dropLast = some t0 → t0 ≤ row.now.val) :
-    EndNextStep mem laws config key s s' cs l now at_ row (restoredRow row tws mask w) (pre ++ [prev])
+    (hcold : ColdMaskSound (restoredRow { row with now := n' } tws mask w))
+    (hrx_t : ∀ r ∈ rxs prev.proto.dropLast, r.t ≤ n'.val)
+    (hka_t : ∀ t0, lastKeepAliveTime prev.agreed prev.proto.dropLast = some t0 → t0 ≤ n'.val) :
+    EndNextStep mem laws config key s s' cs l now at_ row (restoredRow { row with now := n' } tws mask w) (pre ++ [prev])
       inc x m (resumedNext prev inc) := by
   set nm := slotRecordId at_ row with hnm_def
   have hft : HasFourTuple row.state := by rw [hst]; trivial
@@ -446,6 +447,12 @@ theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
   obtain ⟨s1, _, s3, _, _, _, howedR, _, _, s10, _, _, _, s14, s15, _, _, s18, _, _, _, _, s23, s24, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, s77, _, _, _, _, _, _, _, s85, s86, hphase, hsynAcked, hnoack, hsent, hmss, hsh1, hsh2,
     hka, hut, hsyns⟩ := hsv'
   have hnres : inc.start.isResumed = false := hm.syn_recv_not_resumed hst
+  -- The saved TIME-WAIT facts after the row's clock step (`reopenBody_now_mono`).
+  have hsv1 : SavedTw laws config key { row with now := n' } inc prev := by
+    have h0 : TcpLayerTopTimersTickSlot.ReopenBody config key inc prev row.reopen.saved
+        row.reopen.prev_max row.ends ((bufLaw laws).view row.recv.buffer.storage).length row.now.val :=
+      hsv
+    exact TcpLayerTopTimersTickSlot.reopenBody_now_mono h0 hn
   have hshifts := And.intro hsh1 hsh2
   obtain ⟨at', hfin, _, hat_lt⟩ := s15
   obtain ⟨net, hnet, hetu⟩ := s10
@@ -459,11 +466,11 @@ theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
     exact List.mem_append_left _ hm.in_names
   have hr1 : row.retrans.r1_ms.val = 3000 := by rw [(hRows.retrans_limits_wf at_ row hslot).1]; rfl
   have hm' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [endEv nm inc.pair x m]) nm
-      (restoredRow row tws mask w) (resumedNext prev inc) :=
-    restoredRow_match tws mask w hsv hm hst hr1 y my hlast hnames hpath hrx_t hka_t
-  obtain ⟨hrt, hpe, hid, hutR, htwe, hidle, hwake⟩ := restoredRow_timers tws mask w hsv y my hlast hw
+      (restoredRow { row with now := n' } tws mask w) (resumedNext prev inc) :=
+    restoredRow_match tws mask w hsv1 (TcpLayerTopTimersTickRfc.rmi_now_bump hm hn) hst hr1 y my hlast hnames hpath hrx_t hka_t
+  obtain ⟨hrt, hpe, hid, hutR, htwe, hidle, hwake⟩ := restoredRow_timers tws mask w hsv1 y my hlast hw
   obtain ⟨dOwed, dAck, dRto, dFin⟩ := restoredRow_due (s' := s')
-    (l := l ++ [endEv nm inc.pair x m]) (nm := nm) tws mask w hsv y my hlast howedR hnoack
+    (l := l ++ [endEv nm inc.pair x m]) (nm := nm) tws mask w hsv1 y my hlast howedR hnoack
   have hro : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (pre ++ [prev, inc]) := by
     have := (hR.1 nm hm.in_names).2.2.2.1
     rw [hcs_nm] at this
@@ -480,7 +487,7 @@ theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
     have h := hetu.2.2.2.2.1
     rwa [hJ] at h
   obtain ⟨rNC, rNS, rNL, rTW, rDef, rSyn, rPre, rSmb, rLen⟩ :=
-    restoredRow_rows tws mask w hsv hmask
+    restoredRow_rows tws mask w hsv1 hmask
   refine
     { slot := hslot, syn_recv := hst, cs_nm := hcs', match0 := hm, act := hact, xt := hxt,
       fits := hfits, dispatch := hdispatch, inc1_ok := hinc1_ok,
@@ -527,7 +534,7 @@ theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
       cold := hcold,
       now_le := by
         rw [restoredRow_now]
-        exact Nat.le_trans (hclk.row_now_le at_ row hslot) (by rw [hclk']; exact Nat.le_max_right _ _),
+        exact hn',
       deferred_bit := rDef,
       rx_storage := rfl, rtt_config := rfl, from_tw := rfl, ends_eq := fun _ => rfl,
       retrans_wf := ⟨(hRows.retrans_limits_wf at_ row hslot).1,
@@ -535,7 +542,7 @@ theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
       syn_una_iss := fun _ => rSyn,
       ts_offset := fun _ => s85, receive_shift := fun _ => restoredRow_receive_shift tws mask w s86,
       pre_sync := rPre, send_max_le_buf := fun _ => rSmb,
-      slot_wf := restoredRow_slotWf tws mask w hsv hst (slotWf_of_rowsInv hRows hslot) hm' hshifts
+      slot_wf := restoredRow_slotWf tws mask w hsv1 hst (slotWf_now_bump (slotWf_of_rowsInv hRows hslot) hn) hm' hshifts
         hka hut (runsInv_empty _ _ _ _),
       unique_listen := fun h => absurd h rNL,
       rto_floor := fun h => absurd hrt h, persist_floor := fun h => absurd hpe h,
