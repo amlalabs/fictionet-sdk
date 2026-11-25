@@ -312,7 +312,7 @@ theorem hostReads_snoc_conn_toListen_blocked {Secret : Type}
     (hfits : x.seg.header.dstPort = last.pair.localSocket.port ∧
       x.seg.header.srcPort = last.pair.remoteSocket.port ∧
       m.localAddress = last.pair.localSocket.address)
-    (hact : x.d.action = .toListen)
+    (htoL : x.d.action = .toListen)
     (hnreop : last.start ≠ .reopened)
     (hreopen : IncReopens cfgOf secret tolPpm
       (init ++ [{ last with own := last.own ++ [.entry (.received x m)] }]))
@@ -408,7 +408,7 @@ theorem hostReads_snoc_conn_toListen_blocked {Secret : Type}
       simp only [cs', ↓reduceIte]
       rw [subLog_append]
       simp only [ev, subLog, ↓reduceIte]
-      refine recReads_snoc_last_toListen hrec_nm ?_ hlast_ok hfits hact hnreop hreopen
+      refine recReads_snoc_last_toListen hrec_nm ?_ hlast_ok hfits htoL hnreop hreopen
       intro y hy ty hty
       exact htime (.conn n y) (mem_of_mem_subLog_rx hy) ty hty
     · have hn_log : n ∈ names log := by rcases hn with h | h; exact h; exact absurd h heq
@@ -687,7 +687,7 @@ theorem hostReads_snoc_conn_toListen_blocked {Secret : Type}
         -- The ended log is the record's last: no next log, and `blocked` holds
         -- on the host events before the arrival.
         have hk : ((init ++ [{ last with own := last.own ++ [e] }]).take (init.length + 1)).foldl
-            (fun acc x => acc + x.own.length) 0 = (subLog n log).length + 1 := by
+            (fun acc (y : Inc Message) => acc + y.own.length) 0 = (subLog n log).length + 1 := by
           rw [List.take_of_length_le (by simp), foldl_own_length_eq, Nat.zero_add, hsub_len]
           simp only [List.map_append, List.map_singleton, List.flatten_append, List.flatten_singleton,
             List.length_append, List.length_singleton]
