@@ -211,7 +211,7 @@ structure Phase4Timers {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow
     let Rel := TcpTopRel mem laws config key
     ∃ o s' es, m.LayerInst.prepare s now = ok (o, s') ∧
       Rel s' (l ++ es) h ∧ r.At (r.clock l now) es ∧
-      (∀ hd, o = some hd → hd.len.val ≤ 65535 ∧ True ∧
+      (∀ hd, o = some hd → hd.len.val ≤ TcpProtoSpec.maxIpPayload ∧ True ∧
         OnTime r l es (r.clock l now) (r.clock l now) ∧
         (∀ out : Slice U8, out.length = hd.len.val →
           ∃ s'' out' es', m.LayerInst.emit s' now out = ok (s'', out') ∧ out'.length = hd.len.val ∧

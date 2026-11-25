@@ -1256,6 +1256,12 @@ impl<'a, M: Memory> Takes<'a> for Link<M> {
         let Ok(frame) = fictionet_proto_link::ethernet::decode(octets) else {
             return Arrival::Done;
         };
+        // The station is one untagged interface: an IP frame's type field is
+        // 0800 (RFC 894) or 86DD (RFC 2464 section 3) and an ARP frame's 0806
+        // (RFC 826), and a tagged frame's is 8100, so none is this station's.
+        if frame.tag.is_some() {
+            return Arrival::Done;
+        }
         let destination = frame.destination;
         let cast = cast_of(destination);
         if matches!(cast, LinkCast::Unicast) & (destination != self.address) {

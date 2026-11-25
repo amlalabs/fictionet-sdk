@@ -44,10 +44,7 @@ namespace LinkLayerNdBridge
 private theorem eth_receives_ok_det {b : _root_.Link.Bytes} {f1 f2 : _root_.Link.Eth.Frame}
     (h1 : _root_.Link.Eth.Receives b (.ok f1)) (h2 : _root_.Link.Eth.Receives b (.ok f2)) :
     f1 = f2 := by
-  obtain ⟨lim1, enf1, hd1⟩ := h1
-  obtain ⟨lim2, enf2, hd2⟩ := h2
-  unfold _root_.Link.Eth.decodeFor at hd1 hd2
-  split_ifs at hd1 hd2 <;> simp_all
+  exact _root_.Link.Eth.Receives.ok_unique h1 h2
 
 /-- Every `Owed` item has a valid frame length `Link.owed_len_of Mem o = ok len`. -/
 private theorem owed_len_of_ok (o : Owed) : ∃ len : Usize, Link.owed_len_of Mem o = ok len := by
@@ -698,16 +695,18 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
         let r ← fictionet_proto_link.ethernet.decode below.bytes
         match r with
         | .Ok frame =>
-          let cast ← cast_of frame.destination
-          let b1 ← match cast with | .Unicast => ok true | .Multicast => ok false | .Broadcast => ok false
-          let b2 ← core.array.equality.PartialEqArray.ne core.cmp.PartialEqU8 frame.destination s1.address
-          if b1 && b2 then ok (.Done, s1)
-          else match frame.payload with
-            | .Typed kind span =>
-              let sub ← core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8)
-                below.bytes { start := span.start, «end» := span.end }
-              Link.client Mem s1 frame.source kind cast sub
-            | .Llc _ => ok (.Done, s1)
+          if core.option.Option.is_some frame.tag then ok (.Done, s1)
+          else do
+            let cast ← cast_of frame.destination
+            let b1 ← match cast with | .Unicast => ok true | .Multicast => ok false | .Broadcast => ok false
+            let b2 ← core.array.equality.PartialEqArray.ne core.cmp.PartialEqU8 frame.destination s1.address
+            if b1 && b2 then ok (.Done, s1)
+            else match frame.payload with
+              | .Typed kind span =>
+                let sub ← core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8)
+                  below.bytes { start := span.start, «end» := span.end }
+                Link.client Mem s1 frame.source kind cast sub
+              | .Llc _ => ok (.Done, s1)
         | .Err _ => ok (.Done, s1)) := by
     change fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive Mem s now below = _
     unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
@@ -746,7 +745,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
     have hrec' : _root_.Link.Eth.Receives b (.ok f') := hcar.1
     have hf_eq := eth_receives_ok_det hrec hrec'
     subst hf_eq
-    obtain ⟨_, d6, hf6, _, _⟩ := hcar
+    obtain ⟨_, _, d6, hf6, _, _⟩ := hcar
     rw [hpay] at hf6; cases hf6
   cases dec_out with
   | Err err =>
@@ -769,6 +768,17 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
           | .Typed n sp => .typed n.val (((below.bytes.val.drop sp.start.val).take (sp.end.val - sp.start.val)).map _root_.Link.ofWire)
           | .Llc sp => .llc (((below.bytes.val.drop sp.start.val).take (sp.end.val - sp.start.val)).map _root_.Link.ofWire) }
     have hrec_f : _root_.Link.Eth.Receives b (.ok f) := hreceives
+    by_cases htagged : frame.tag.isSome = true
+    · -- A tagged frame: not this station's (RFC 894, RFC 826, RFC 2464 section 3)
+      simp only [core.option.Option.is_some, htagged, ↓reduceIte]
+      have hstep_ip : _root_.Link.Calls.Step c q1 (.station (.ip b f none)) q1 :=
+        LinkLayerEthArrive.tagged_ip_step inv1 hrec_f (by intro h; simp [f] at h; simp [h] at htagged)
+      exact ⟨.Done, s1, [.tick now1.val, .station (.ip b f none)], q1, rfl, Or.inl rfl,
+        .snoc hrun_tick hstep_ip, rfl, rfl,
+        fun e he => by simp at he; rcases he with rfl | rfl; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val]); exact Or.inl rfl,
+        inv1, hnow1_val, hclean1, Or.inl ⟨rfl, rfl⟩⟩
+    have hftag : f.tag = none := by cases h : frame.tag <;> simp_all [f]
+    simp only [core.option.Option.is_some, htagged, Bool.false_eq_true, ↓reduceIte]
     obtain ⟨cast, hcast_ok, hcast_eq, hbr_iff, hmc_iff, huni_iff⟩ := LinkLayerEthArrive.cast_of_spec frame.destination
     rw [hcast_ok, Std.bind_ok]
     have hb1 : ∀ x : fictionet_interface_packets.LinkCast,
@@ -814,7 +824,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
           have hstep_ip : _root_.Link.Calls.Step c q1 (.station (.ip b f none)) q1 :=
             ⟨q1.arp, q1.nd.missedDeadline, ⟨hrec_f, harpf, handsUp_llc_none hf_llc, rfl⟩,
               rfl, by cases q1; rfl, fun _ _ _ h => by
-                cases h; refine ⟨(fun ⟨_, ⟨_, _, _, d, hfd, _⟩⟩ => by rw [hf_llc] at hfd; cases hfd), Or.inl inv1.ipv6_enabled⟩, Or.inr inv1.bareIp_false⟩
+                cases h; refine ⟨(fun ⟨_, ⟨_, _, _, _, d, hfd, _⟩⟩ => by rw [hf_llc] at hfd; cases hfd), Or.inl inv1.ipv6_enabled⟩, Or.inr inv1.bareIp_false⟩
           refine ⟨.Done, s1, [.tick now1.val, .station (.ip b f none)], q1, rfl, Or.inl rfl,
             .snoc hrun_tick hstep_ip, rfl, rfl,
             fun e he => by simp at he; rcases he with rfl | rfl; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val]); exact Or.inl rfl,
@@ -846,10 +856,10 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
             (ownMulticast_iff inv1 rfl rfl hcast_eq hf_typed).mpr hsent
           have hstep_ip : _root_.Link.Calls.Step c q1 (.station (.ip b f none)) q1 :=
             ⟨q1.arp, q1.nd.missedDeadline,
-              ⟨hrec_f, by simp [_root_.Link.Arp.ofFrame, _root_.Link.Eth.Frame.client, hf_v4]; decide,
+              ⟨hrec_f, by simp [_root_.Link.Arp.ofFrame, _root_.Link.Eth.Frame.client, hftag, hf_v4]; decide,
                handsUp_own hownf, rfl⟩,
               rfl, by cases q1; rfl, fun _ _ _ h => by
-                cases h; refine ⟨(fun ⟨_, ⟨_, _, _, d, hfd, _⟩⟩ => by rw [hf_v4] at hfd; cases hfd), Or.inl inv1.ipv6_enabled⟩, Or.inr inv1.bareIp_false⟩
+                cases h; refine ⟨(fun ⟨_, ⟨_, _, _, _, d, hfd, _⟩⟩ => by rw [hf_v4] at hfd; cases hfd), Or.inl inv1.ipv6_enabled⟩, Or.inr inv1.bareIp_false⟩
           exact ⟨.Done, s1, [.tick now1.val, .station (.ip b f none)], q1, rfl, Or.inl rfl,
             .snoc hrun_tick hstep_ip, rfl, rfl,
             fun e he => by simp at he; rcases he with rfl | rfl; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val]); exact Or.inl rfl,
@@ -870,10 +880,10 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
           have hf_v4 : f.payload = .typed _root_.Link.Eth.etherTypeIPv4 (sub.val.map _root_.Link.ofWire) := by rw [hf_typed, hk4, ipv4_val]
           have hstep_ip : _root_.Link.Calls.Step c q1 (.station (.ip b f (some (readIpInput (.Ipv4 sub cast))))) q1 :=
             ⟨q1.arp, q1.nd.missedDeadline,
-              ⟨hrec_f, by simp [_root_.Link.Arp.ofFrame, _root_.Link.Eth.Frame.client, hf_v4]; decide,
-               handsUp_typed_ipv4 hrecog hnown hf_v4 hcast_eq, rfl⟩,
+              ⟨hrec_f, by simp [_root_.Link.Arp.ofFrame, _root_.Link.Eth.Frame.client, hftag, hf_v4]; decide,
+               handsUp_typed_ipv4 hrecog hftag hnown hf_v4 hcast_eq, rfl⟩,
               rfl, by cases q1; rfl, fun _ _ _ h => by
-                cases h; refine ⟨(fun ⟨_, ⟨_, _, _, d, hfd, _⟩⟩ => by rw [hf_v4] at hfd; cases hfd), Or.inl inv1.ipv6_enabled⟩, Or.inr inv1.bareIp_false⟩
+                cases h; refine ⟨(fun ⟨_, ⟨_, _, _, _, d, hfd, _⟩⟩ => by rw [hf_v4] at hfd; cases hfd), Or.inl inv1.ipv6_enabled⟩, Or.inr inv1.bareIp_false⟩
           refine ⟨.Up (.Packet (.Ipv4 sub cast)), s1,
             [.tick now1.val, .station (.ip b f (some (readIpInput (.Ipv4 sub cast))))], q1,
             rfl, Or.inr ⟨_, rfl⟩, .snoc hrun_tick hstep_ip, rfl, rfl,
@@ -897,8 +907,8 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                 | Broadcast => show true = _root_.Link.Eth.isGroup (macOf frame.destination); rw [hbr_iff.mp hcg, _root_.Link.Eth.isGroup_broadcast]
               have hstep_ip : _root_.Link.Calls.Step c q1 (.station (.ip b f (some (readIpInput (.Ipv6 sub (isGroupCast cast)))))) q1 :=
                 ⟨q1.arp, q1.nd.missedDeadline,
-                  ⟨hrec_f, by simp [_root_.Link.Arp.ofFrame, _root_.Link.Eth.Frame.client, hf_v6]; decide,
-                   handsUp_typed_ipv6 hrecog hf_v6 hgrp_eq, rfl⟩,
+                  ⟨hrec_f, by simp [_root_.Link.Arp.ofFrame, _root_.Link.Eth.Frame.client, hftag, hf_v6]; decide,
+                   handsUp_typed_ipv6 hrecog hftag hf_v6 hgrp_eq, rfl⟩,
                   rfl, by cases q1; rfl, fun _ _ _ h => by
                     cases h; exact ⟨fun ⟨_, hnd⟩ => envelope_none_not_carriesNd b f sub hf_v6 henv_ok hnd, Or.inl inv1.ipv6_enabled⟩, Or.inr inv1.bareIp_false⟩
               refine ⟨.Up (.Packet (.Ipv6 sub (isGroupCast cast))), s1,
@@ -916,7 +926,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                       securityOverhead := 0, checksumDestination := none }
                   let icmp := LinkLayerReceive.wireSlice sub env.start.val env.end.val
                   _root_.Link.Calls.CarriesNd b f ip icmp :=
-                ⟨hrec_f, sub.val.map _root_.Link.ofWire, hf_v6, hmatch, hkind⟩
+                ⟨hrec_f, hftag, sub.val.map _root_.Link.ofWire, hf_v6, hmatch, hkind⟩
               have hctrl_nd : (_root_.Link.Calls.rfc c).controlOnly [] (.frame b) :=
                 Or.inr ⟨f, _, _, hcarries⟩
               have hlen8 : ∀ x : ArrayLink, Slice.len x.owed.to_slice = 8#usize := fun x =>
@@ -1091,7 +1101,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
             by_cases hkarp : kind = ARP
             · simp only [hkarp, ↓reduceIte]
               have hf_arp : f.payload = .typed _root_.Link.Eth.etherTypeArp (sub.val.map _root_.Link.ofWire) := by rw [hf_typed, hkarp, arp_val]
-              rcases LinkLayerArp.arp_frame_spec inv1 b f sub hrec_f hrecog hf_arp with
+              rcases LinkLayerArp.arp_frame_spec inv1 b f sub hrec_f hrecog hftag hf_arp with
                 ⟨hfull, harpf_eq⟩ | ⟨_, s', es2, q', harpf_ok, hrun2, hbel2, hab2, hup2, hdn2, htm2, inv'⟩
               · rw [harpf_eq]
                 obtain ⟨s2, es_pr, q2, hpr_ok, hrun_pr, hsil_pr, hs2_now, -, -, -, -, inv2⟩ :=
@@ -1111,7 +1121,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                   have hfull2_v : s2.owed_len.val = 8 := by rw [hfull2]; rfl
                   have howes : Machines.Calls.OwesPrepare linkTakes s now := owes_of_prune_owed_full inv now hpr_ok hfull2_v
                   have hctrl_arp : (_root_.Link.Calls.rfc c).controlOnly [] (.frame b) :=
-                    Or.inl ⟨f, hrec_f, by simp [_root_.Link.Arp.ofFrame, _root_.Link.Eth.Frame.client, hf_arp]⟩
+                    Or.inl ⟨f, hrec_f, by simp [_root_.Link.Arp.ofFrame, _root_.Link.Eth.Frame.client, hftag, hf_arp]⟩
                   refine ⟨.Done, s2, [.tick now1.val] ++ es_pr, q2, rfl, Or.inl rfl,
                     LinkLayerState.runs_append hrun_tick hrun_pr,
                     by rw [List.flatMap_append, hab_pr]; rfl,
@@ -1131,7 +1141,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                     have : s2.owed_len.val ≠ 8 := fun h => hfull2 (UScalar.eq_of_val_eq h)
                     omega
                   obtain ⟨s', es_a, q', harp_ok, hrun_a, hbel_a, hab_a, hup_a, hdn_a, htm_a, inv'⟩ :=
-                    LinkLayerArp.arp_spec inv2 b f sub hrec_f hrecog hf_arp hlt8
+                    LinkLayerArp.arp_spec inv2 b f sub hrec_f hrecog hftag hf_arp hlt8
                   rw [hs2_now] at harp_ok
                   rw [harp_ok, Std.bind_ok]
                   have hno_nd_a := hno_nd_of_arp f _ hrec_f hf_arp q2 q' es_a hrun_a hbel_a
@@ -1182,10 +1192,10 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
               have hnearp_v : kind.val ≠ _root_.Link.Eth.etherTypeArp := fun h => hkarp (UScalar.eq_of_val_eq (by rw [h, arp_val]))
               have hstep_ip : _root_.Link.Calls.Step c q1 (.station (.ip b f none)) q1 :=
                 ⟨q1.arp, q1.nd.missedDeadline,
-                  ⟨hrec_f, by simp [_root_.Link.Arp.ofFrame, _root_.Link.Eth.Frame.client, hf_typed, hnearp_v],
+                  ⟨hrec_f, by simp [_root_.Link.Arp.ofFrame, _root_.Link.Eth.Frame.client, hftag, hf_typed, hnearp_v],
                    handsUp_typed_other hf_typed hne4_v hne6_v, rfl⟩,
                   rfl, by cases q1; rfl, fun _ _ _ h => by
-                    cases h; refine ⟨fun ⟨_, ⟨_, _, _, d, hfd, _⟩⟩ => by rw [hf_typed] at hfd; exact hne6_v (_root_.Link.Eth.Payload.typed.inj hfd).1, Or.inl inv1.ipv6_enabled⟩, Or.inr inv1.bareIp_false⟩
+                    cases h; refine ⟨fun ⟨_, ⟨_, _, _, _, d, hfd, _⟩⟩ => by rw [hf_typed] at hfd; exact hne6_v (_root_.Link.Eth.Payload.typed.inj hfd).1, Or.inl inv1.ipv6_enabled⟩, Or.inr inv1.bareIp_false⟩
               refine ⟨.Done, s1, [.tick now1.val, .station (.ip b f none)], q1, rfl, Or.inl rfl,
                 .snoc hrun_tick hstep_ip, rfl, rfl,
                 fun e he => by simp at he; rcases he with rfl | rfl; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val]); exact Or.inl rfl,

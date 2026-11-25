@@ -1452,15 +1452,49 @@ private theorem words16_take12_mod (l : List U8) (h : 32 ≤ l.length) :
   rw [list_drop20_take12 l h]
   simp only [Wire.words16, List.sum_cons, List.sum_nil, Nat.add_zero, Nat.add_assoc]
 
+private theorem settle_listen_owed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    (s s1 : Tcp M Bf Rn Rw Ow) (idx : Usize) (b : Bool)
+    (h : Tcp.settle_listen mem s idx = ok (b, s1)) :
+    s1.owed = s.owed ∧ s1.owed_len = s.owed_len := by
+  unfold Tcp.settle_listen at h
+  obtain ⟨o, _, h⟩ := bind_ok_inv h
+  cases o with
+  | none => have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact ⟨rfl, rfl⟩
+  | some _ =>
+    obtain ⟨bc, _, h⟩ := bind_ok_inv h
+    split at h
+    · obtain ⟨⟨o1, _⟩, _, h⟩ := bind_ok_inv h
+      simp only [uncurry] at h
+      cases o1 with
+      | none => have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact ⟨rfl, rfl⟩
+      | some _ =>
+        obtain ⟨_, _, h⟩ := bind_ok_inv h
+        have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact ⟨rfl, rfl⟩
+    · have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact ⟨rfl, rfl⟩
+
 private theorem tick_row_for_take_owed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (s s1 : Tcp M Bf Rn Rw Ow) (idx : Usize) (now : U64) (b : Bool)
     (h : Tcp.tick_row_for_take mem s idx now = ok (b, s1)) :
     s1.owed = s.owed ∧ s1.owed_len = s.owed_len := by
   unfold Tcp.tick_row_for_take at h
   obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _, _, _⟩, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  split at h <;> (have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact ⟨rfl, rfl⟩)
+  simp only [uncurry] at h
+  obtain ⟨⟨_, _, _, _, _⟩, _, h⟩ := bind_ok_inv h
+  simp only [uncurry] at h
+  obtain ⟨⟨s_a, _⟩, h1, h⟩ := bind_ok_inv h
+  simp only [uncurry] at h
+  have h1o : s_a.owed = s.owed ∧ s_a.owed_len = s.owed_len := by
+    split at h1
+    · obtain ⟨⟨_, s_b⟩, hset, h1⟩ := bind_ok_inv h1
+      simp only [uncurry] at h1
+      have e := (Prod.mk.inj (ok_inj h1)).1; subst e
+      have hse := settle_listen_owed _ _ _ _ hset
+      exact hse
+    · have e := (Prod.mk.inj (ok_inj h1)).1; subst e; exact ⟨rfl, rfl⟩
+  obtain ⟨s_c, h2, h⟩ := bind_ok_inv h
+  have h2o : s_c.owed = s.owed ∧ s_c.owed_len = s.owed_len := by
+    split at h2 <;> (rw [← ok_inj h2]; exact h1o)
+  split at h <;> (have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact h2o)
 
 private theorem take_general_dispatch_core {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
@@ -1641,12 +1675,14 @@ private theorem take_general_dispatch_core {M Bf Rn Rw Ow : Type} {mem : memory.
                  obtain ⟨_, _, htake⟩ := bind_ok_inv htake
                  obtain ⟨_, _, htake⟩ := bind_ok_inv htake
                  obtain ⟨_, _, htake⟩ := bind_ok_inv htake
+                 obtain ⟨_, _, htake⟩ := bind_ok_inv htake
                  split at htake
                  · exact Or.inr (Or.inr ⟨fun hunt => absurd ((Prod.mk.inj (ok_inj htake)).1.trans hunt) (by simp), s1, htick⟩)
                  · obtain ⟨_, _, htake⟩ := bind_ok_inv htake
                    obtain ⟨_, _, htake⟩ := bind_ok_inv htake
                    exact Or.inr (Or.inr ⟨fun hunt => absurd ((Prod.mk.inj (ok_inj htake)).1.trans hunt) (by simp), s1, htick⟩)
              · obtain ⟨_, _, htake⟩ := bind_ok_inv htake
+               obtain ⟨_, _, htake⟩ := bind_ok_inv htake
                obtain ⟨_, _, htake⟩ := bind_ok_inv htake
                obtain ⟨_, _, htake⟩ := bind_ok_inv htake
                obtain ⟨_, _, htake⟩ := bind_ok_inv htake
@@ -1670,6 +1706,7 @@ private theorem take_general_dispatch_core {M Bf Rn Rw Ow : Type} {mem : memory.
                obtain ⟨_, _, htake⟩ := bind_ok_inv htake
                obtain ⟨_, _, htake⟩ := bind_ok_inv htake
                obtain ⟨_, _, htake⟩ := bind_ok_inv htake
+               obtain ⟨_, _, htake⟩ := bind_ok_inv htake
                left
                split at htake
                · exact (Prod.mk.inj (ok_inj htake)).1
@@ -1677,6 +1714,7 @@ private theorem take_general_dispatch_core {M Bf Rn Rw Ow : Type} {mem : memory.
                  obtain ⟨_, _, htake⟩ := bind_ok_inv htake
                  exact (Prod.mk.inj (ok_inj htake)).1
            · obtain ⟨_, _, htake⟩ := bind_ok_inv htake
+             obtain ⟨_, _, htake⟩ := bind_ok_inv htake
              obtain ⟨_, _, htake⟩ := bind_ok_inv htake
              obtain ⟨_, _, htake⟩ := bind_ok_inv htake
              obtain ⟨_, _, htake⟩ := bind_ok_inv htake

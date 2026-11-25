@@ -5664,3 +5664,399 @@ fn reg_v21c_444_retransmit_timeout_restore_time_wait_closes_if_expired() {
     );
     assert!(!a.rows[0].karn.active, "restore_time_wait must clear karn");
 }
+
+/// v2.2 D6 (RFC 9293 §3.10.7.4 `<SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK>`): in
+/// FIN-WAIT-1 entered from SYN-RECEIVED, the SYN,ACK and FIN are outstanding
+/// and no text is held. Three duplicate ACKs of the ISS owe a fast retransmit
+/// with no octet to send again; it must not go as a bare ACK whose SEG.SEQ is
+/// below SND.NXT.
+#[test]
+fn reg_v22_d6_fin_wait1_from_syn_received_dup_acks_no_bare_ack_below_snd_nxt() {
+    use fictionet_layer_tcp::Recovery;
+    let mut srv = make_host(1, RESETS, 260);
+    srv.listen(0, 80, Bound::Any).expect("listen");
+    let net_ba = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let syn = build_seg(&net_ba, 19100, 80, 5000, 0, SYN, 4096, &[]);
+    assert_eq!(
+        srv.take(&net_ba, &syn, Syns::Taken, 10),
+        fictionet_layer_tcp::Arrived::Row(0)
+    );
+    let mut out = [0u8; 1600];
+    assert!(srv.pull(&mut out, 10).is_some(), "SYN,ACK");
+    srv.rows[0].close().expect("close");
+    while srv.pull(&mut out, 11).is_some() {}
+    assert_eq!(srv.rows[0].state, State::FinWait1);
+    let iss = srv.rows[0].send.iss;
+    assert_eq!(srv.rows[0].send.una, iss);
+    assert!(srv.rows[0].send.max > iss + 1, "SYN and FIN outstanding");
+    let dup = build_seg(&net_ba, 19100, 80, 5001, wire(iss), ACK, 4096, &[]);
+    for i in 0..4u64 {
+        let _ = srv.take(&net_ba, &dup, Syns::Taken, 20 + i);
+    }
+    assert_eq!(srv.rows[0].congestion.recovery, Recovery::Fast);
+    let max = srv.rows[0].send.max;
+    if srv.prepare(30).is_some() {
+        let p = srv.built.plan;
+        if (p.text == 0) && ((p.flags & (SYN | FIN)) == 0) {
+            assert_eq!(
+                p.seq, max,
+                "a bare ACK must carry SEG.SEQ = SND.NXT, got {} (SND.NXT {max})",
+                p.seq
+            );
+        }
+    }
+}
+
+/// v2.2 D7 (RFC 9293 §3.8.6.2.1): a fast retransmit owed when the peer then
+/// shrinks its window must not send octets past SND.UNA + SND.WND.
+#[test]
+fn reg_v22_d7_fast_retransmit_after_window_shrink_stays_in_window() {
+    use fictionet_layer_tcp::Recovery;
+    let mut a = make_large_host(1, 32_768, 262);
+    let mut b = make_large_host(1, 32_768, 263);
+    establish_pair(&mut a, &mut b, 0, 19101, 80, 100);
+    let _ = a.rows[0].send(b"w").expect("warmup");
+    settle(&mut a, &mut b, 105);
+    let mss = a.rows[0].agreed.send_mss as usize;
+    a.rows[0].congestion.cwnd = (10 * mss) as u64;
+    let mut buf = [0u8; 1600];
+    let _ = a.rows[0].send(&vec![b'x'; 6 * mss]).expect("send 6 mss");
+    while a.pull(&mut buf, 110).is_some() {}
+    let una = a.rows[0].send.una;
+    let peer = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let wnd = a.rows[0].last_rx_ack_window;
+    let rcv = wire(a.rows[0].recv.next);
+    let dup = build_seg(&peer, 80, 19101, rcv, wire(una), ACK, wnd, &[]);
+    for i in 0..3u64 {
+        let _ = a.take(&peer, &dup, Syns::Taken, 120 + i);
+    }
+    assert_eq!(a.rows[0].congestion.recovery, Recovery::Fast);
+    let shrink = build_seg(&peer, 80, 19101, rcv, wire(una), ACK, 100, &[]);
+    let _ = a.take(&peer, &shrink, Syns::Taken, 124);
+    assert_eq!(a.rows[0].send.window, 100);
+    assert!(
+        a.prepare(125).is_some(),
+        "fast retransmit must still emit inside shrunk positive window"
+    );
+    let p = a.built.plan;
+    assert_eq!(p.seq, una);
+    assert_eq!(
+        p.text, 100,
+        "fast retransmit must be capped at shrunk window 100, got {}",
+        p.text
+    );
+
+    // Zero-window shrink: `plan_first` returns None (no segment past SND.UNA + 0).
+    let mut a0 = make_large_host(1, 32_768, 262);
+    let mut b0 = make_large_host(1, 32_768, 263);
+    establish_pair(&mut a0, &mut b0, 0, 19101, 80, 100);
+    let _ = a0.rows[0].send(b"w").expect("warmup");
+    settle(&mut a0, &mut b0, 105);
+    a0.rows[0].congestion.cwnd = (10 * mss) as u64;
+    let _ = a0.rows[0].send(&vec![b'x'; 6 * mss]).expect("send 6 mss");
+    while a0.pull(&mut buf, 110).is_some() {}
+    let una0 = a0.rows[0].send.una;
+    let wnd0 = a0.rows[0].last_rx_ack_window;
+    let rcv0 = wire(a0.rows[0].recv.next);
+    let dup0 = build_seg(&peer, 80, 19101, rcv0, wire(una0), ACK, wnd0, &[]);
+    for i in 0..3u64 {
+        let _ = a0.take(&peer, &dup0, Syns::Taken, 120 + i);
+    }
+    let zero = build_seg(&peer, 80, 19101, rcv0, wire(una0), ACK, 0, &[]);
+    let _ = a0.take(&peer, &zero, Syns::Taken, 124);
+    assert_eq!(a0.rows[0].send.window, 0);
+    assert!(
+        a0.prepare(125).is_none(),
+        "fast retransmit into zero window must be suppressed (no bare ACK below SND.NXT)"
+    );
+}
+
+/// v2.2 D7 (RFC 9293 §3.8.6.2.1, RFC 6675 §4 `NextSeg`): a lost segment owed
+/// in SACK recovery after a partial ACK that shrinks the window must not send
+/// octets past SND.UNA + SND.WND.
+#[test]
+fn reg_v22_d7_sack_lost_after_window_shrink_stays_in_window() {
+    use fictionet_layer_tcp::{Recovery, Sack};
+    use fictionet_proto_tcp::segment::SackBlock;
+    let mut a = make_large_host(1, 32_768, 264);
+    let mut b = make_large_host(1, 32_768, 265);
+    establish_pair(&mut a, &mut b, 0, 19102, 80, 100);
+    assert_eq!(a.rows[0].agreed.sack, Sack::On);
+    let _ = a.rows[0].send(b"w").expect("warmup");
+    settle(&mut a, &mut b, 105);
+    let mss = a.rows[0].agreed.send_mss as u64;
+    a.rows[0].congestion.cwnd = 10 * mss;
+    let mut buf = [0u8; 1600];
+    let _ = a.rows[0]
+        .send(&vec![b'z'; 8 * mss as usize])
+        .expect("send 8 mss");
+    while a.pull(&mut buf, 110).is_some() {}
+    let una = a.rows[0].send.una;
+    let peer = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let rcv = wire(a.rows[0].recv.next);
+    let sacked = |ack: u64, window: u16| {
+        let mut opts = Summary::absent();
+        opts.sack[0] = SackBlock {
+            left: wire(una + 3 * mss),
+            right: wire(una + 8 * mss),
+        };
+        opts.sack_len = 1;
+        let out = Outgoing {
+            source_port: 80,
+            destination_port: 19102,
+            sequence: rcv,
+            acknowledgment: wire(ack),
+            flags: ACK,
+            window,
+            urgent: 0,
+            options: opts,
+        };
+        let hlen = segment::header_len(&peer, &out, 0, 0).expect("hdr");
+        let mut seg = vec![0u8; hlen];
+        assert!(segment::write(&peer, &out, &[], hlen, &mut seg));
+        seg
+    };
+    let wnd = a.rows[0].last_rx_ack_window;
+    let dup = sacked(una, wnd);
+    for i in 0..3u64 {
+        let _ = a.take(&peer, &dup, Syns::Taken, 120 + i);
+    }
+    assert_eq!(a.rows[0].congestion.recovery, Recovery::Fast);
+    let _ = a.pull(&mut buf, 125).expect("fast retransmit");
+    // Partial ACK of the first segment, the window shrunk to 100 octets.
+    let partial = sacked(una + mss, 100);
+    let _ = a.take(&peer, &partial, Syns::Taken, 126);
+    let una2 = a.rows[0].send.una;
+    assert_eq!(una2, una + mss);
+    assert_eq!(a.rows[0].send.window, 100);
+    assert!(
+        a.prepare(127).is_some(),
+        "SACK lost segment must still emit inside shrunk positive window"
+    );
+    let p = a.built.plan;
+    assert_eq!(p.seq, una2);
+    assert_eq!(
+        p.text, 100,
+        "SACK lost segment must be capped at shrunk window 100, got {}",
+        p.text
+    );
+
+    // Zero-window partial ACK: `plan_lost` returns None (no segment past SND.UNA + 0).
+    let zero_partial = sacked(una + mss, 0);
+    let _ = a.take(&peer, &zero_partial, Syns::Taken, 128);
+    assert_eq!(a.rows[0].send.window, 0);
+    assert!(
+        a.prepare(129).is_none(),
+        "SACK lost segment into zero window must be suppressed"
+    );
+}
+
+/// v2.2 #458: `consume` reads `agreed.receive_shift` only in a synchronized
+/// state. A LISTEN row's agreed values are not the connection's (no SYN has
+/// set them), so `Tcp::host_receive`'s `consume(0)` on it must not shift by
+/// them.
+#[test]
+fn reg_v22_458_consume_on_listen_row_does_not_shift_by_unsynchronized_receive_shift() {
+    let mut srv = make_host(1, RESETS, 266);
+    srv.listen(0, 80, Bound::Any).expect("listen");
+    srv.rows[0].agreed.receive_shift = 64;
+    srv.rows[0].consume(0);
+    assert!(!srv.rows[0].ack_owed);
+    assert_eq!(srv.rows[0].state, State::Listen);
+}
+
+/// A passive SYN-RECEIVED on row 0 of `srv` (listening on port 80), its
+/// SYN,ACK sent, with row 1 then listening on port 80 too (MUST-42 allows
+/// it: row 0 no longer listens).
+fn syn_received_with_second_listener(seed: u32, second: bool) -> (Host, Network) {
+    let mut srv = make_host(2, RESETS, seed);
+    srv.listen(0, 80, Bound::Any).expect("listen");
+    let net_ba = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let syn = build_seg(&net_ba, 19103, 80, 7000, 0, SYN, 4096, &[]);
+    assert_eq!(
+        srv.take(&net_ba, &syn, Syns::Taken, 10),
+        fictionet_layer_tcp::Arrived::Row(0)
+    );
+    let mut out = [0u8; 1600];
+    assert!(srv.pull(&mut out, 10).is_some(), "SYN,ACK");
+    assert_eq!(srv.rows[0].state, State::SynReceived);
+    if second {
+        srv.listen(1, 80, Bound::Any)
+            .expect("second listener while row 0 is in SYN-RECEIVED");
+        assert_eq!(srv.rows[1].state, State::Listen);
+    }
+    (srv, net_ba)
+}
+
+fn listeners_on(srv: &Host, port: u16) -> usize {
+    srv.rows
+        .iter()
+        .filter(|r| (r.state == State::Listen) && (r.ends.local_port == port))
+        .count()
+}
+
+/// v2.2 unique_listen (Claude 18:30:06, option (a)): a passive SYN-RECEIVED
+/// reset back toward LISTEN (RFC 9293 §3.10.7.4) closes, with no report,
+/// when another row already listens on an overlapping bound of the port;
+/// without such a row it returns to LISTEN.
+#[test]
+fn reg_v22_unique_listen_reset_closes_row_when_another_row_listens() {
+    let (mut srv, net_ba) = syn_received_with_second_listener(267, true);
+    let rst = build_seg(
+        &net_ba,
+        19103,
+        80,
+        wire(srv.rows[0].recv.next),
+        0,
+        fictionet_layer_tcp::RST,
+        0,
+        &[],
+    );
+    let _ = srv.take(&net_ba, &rst, Syns::Taken, 20);
+    assert_eq!(srv.rows[0].state, State::Closed);
+    assert!(!srv.rows[0].reports.pending, "no report");
+    assert_eq!(srv.rows[1].state, State::Listen);
+    assert_eq!(listeners_on(&srv, 80), 1);
+
+    let (mut alone, net_ba) = syn_received_with_second_listener(268, false);
+    let rst = build_seg(
+        &net_ba,
+        19103,
+        80,
+        wire(alone.rows[0].recv.next),
+        0,
+        fictionet_layer_tcp::RST,
+        0,
+        &[],
+    );
+    let _ = alone.take(&net_ba, &rst, Syns::Taken, 20);
+    assert_eq!(alone.rows[0].state, State::Listen);
+}
+
+/// v2.2 unique_listen: the same when R2 for the SYN,ACK expires, through
+/// `Tcp::tick` and through a pull.
+#[test]
+fn reg_v22_unique_listen_r2_expiry_closes_row_when_another_row_listens() {
+    let mut out = [0u8; 1600];
+    let (mut ticked, _) = syn_received_with_second_listener(269, true);
+    ticked.tick(10 + 200_000);
+    assert_eq!(ticked.rows[0].state, State::Closed);
+    assert_eq!(listeners_on(&ticked, 80), 1);
+
+    let (mut pulled, _) = syn_received_with_second_listener(270, true);
+    let mut t = 10;
+    while t <= 10 + 200_000 {
+        t += 1_000;
+        while pulled.pull(&mut out, t).is_some() {}
+    }
+    assert_eq!(pulled.rows[0].state, State::Closed);
+    assert_eq!(listeners_on(&pulled, 80), 1);
+}
+
+/// A in TIME-WAIT with B (both closed at t = 1_000), and the reopening SYN's
+/// sequence number.
+fn time_wait_pair(seed: u32, port: u16) -> (Host, Host, Network, u32) {
+    let mut a = make_host(1, RESETS, seed);
+    let mut b = make_host(1, RESETS, seed + 1);
+    establish_pair(&mut a, &mut b, 0, port, 80, 10);
+    a.rows[0].close().unwrap();
+    settle(&mut a, &mut b, 500);
+    b.rows[0].close().unwrap();
+    settle(&mut a, &mut b, 1_000);
+    assert_eq!(a.rows[0].state, State::TimeWait);
+    let net_ba = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let reopen_seq = wire(a.rows[0].recv.next).wrapping_add(10);
+    (a, b, net_ba, reopen_seq)
+}
+
+/// v2.2 restore_time_wait R2-R5 (Worker 2, 18:27): the TIME-WAIT row
+/// restored when the reopening SYN turns out to be an old duplicate keeps
+/// nothing of the SYN-RECEIVED incarnation in the fields TIME-WAIT reads:
+/// no SACK runs, no keep-alive owed, no unacknowledged count, no unanswered
+/// probes, and its idle clocks restarted at now.
+#[test]
+fn reg_v22_restore_time_wait_clears_syn_received_fields() {
+    use fictionet_layer_tcp::KeepAlive;
+    let (mut a, _b, net_ba, reopen_seq) = time_wait_pair(271, 19104);
+    let syn = build_seg(&net_ba, 80, 19104, reopen_seq, 0, SYN, 4096, &[]);
+    let _ = a.take(&net_ba, &syn, Syns::Taken, 200_000);
+    assert_eq!(a.rows[0].state, State::SynReceived);
+    assert!(a.rows[0].reopen.from_tw);
+    // What the SYN-RECEIVED incarnation may hold when it goes back.
+    let iss = a.rows[0].send.iss;
+    let _ = a.rows[0].sacked.add(iss, iss + 1);
+    a.rows[0].keep_alive_owed = KeepAlive::Owed;
+    a.rows[0].recv.unacknowledged = 2;
+    a.rows[0].probes_unanswered = 3;
+    a.rows[0].last_heard = 0;
+    a.rows[0].keep_alive_from = 0;
+    let rst = build_seg(
+        &net_ba,
+        80,
+        19104,
+        wire(a.rows[0].recv.next),
+        0,
+        fictionet_layer_tcp::RST,
+        0,
+        &[],
+    );
+    let _ = a.take(&net_ba, &rst, Syns::Taken, 200_001);
+    assert_eq!(a.rows[0].state, State::TimeWait);
+    assert_eq!(a.rows[0].sacked.len, 0, "R2 sacked cleared");
+    assert_eq!(a.rows[0].keep_alive_owed, KeepAlive::No, "R3");
+    assert_eq!(a.rows[0].recv.unacknowledged, 0, "R4");
+    assert_eq!(a.rows[0].probes_unanswered, 0, "R5");
+    assert_eq!(a.rows[0].last_heard, a.rows[0].now, "R5 last_heard");
+    assert_eq!(
+        a.rows[0].keep_alive_from, a.rows[0].now,
+        "R5 keep_alive_from"
+    );
+}
+
+/// v2.2 R6 (RFC 1122 §4.2.2.13: reopening from TIME-WAIT is a MAY): a
+/// TIME-WAIT row that owes the ACK of a retransmitted FIN does not reopen on
+/// a SYN in the same burst; it stays in TIME-WAIT with the ACK still owed.
+#[test]
+fn reg_v22_r6_time_wait_owing_ack_does_not_reopen() {
+    let (mut a, _b, net_ba, reopen_seq) = time_wait_pair(273, 19105);
+    // B's FIN again: TIME-WAIT acknowledges it (RFC 9293 §3.10.7.4).
+    let fin_seq = wire(a.rows[0].recv.next).wrapping_sub(1);
+    let fin = build_seg(
+        &net_ba,
+        80,
+        19105,
+        fin_seq,
+        wire(a.rows[0].send.max),
+        FIN | ACK,
+        4096,
+        &[],
+    );
+    let _ = a.take(&net_ba, &fin, Syns::Taken, 2_000);
+    assert_eq!(a.rows[0].state, State::TimeWait);
+    assert!(
+        a.rows[0].ack_owed || (a.rows[0].timers.ack != FAR),
+        "the retransmitted FIN is owed an ACK"
+    );
+    let syn = build_seg(&net_ba, 80, 19105, reopen_seq, 0, SYN, 4096, &[]);
+    let _ = a.take(&net_ba, &syn, Syns::Taken, 2_000);
+    assert_eq!(
+        a.rows[0].state,
+        State::TimeWait,
+        "no reopen while an ACK is owed"
+    );
+}

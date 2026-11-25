@@ -159,16 +159,16 @@ theorem arp_val : ARP.val = _root_.Link.Eth.etherTypeArp := by
 
 theorem handsUp_typed_ipv4 {r : _root_.Link.Eth.Recognition} {f : _root_.Link.Eth.Frame}
     {bytes : Slice U8} {cast : fictionet_interface_packets.LinkCast}
-    (hrecog : r.Recognizes f.dst) (hown : ¬ _root_.Link.Eth.OwnMulticast r f)
+    (hrecog : r.Recognizes f.dst) (htag : f.tag = none) (hown : ¬ _root_.Link.Eth.OwnMulticast r f)
     (hpay : f.payload = .typed _root_.Link.Eth.etherTypeIPv4 (bytes.val.map _root_.Link.ofWire))
     (hcast : readCast cast = _root_.Link.Eth.cast f.dst) :
     _root_.Link.Eth.HandsUp r f (some (readIpInput (.Ipv4 bytes cast))) := by
   unfold _root_.Link.Eth.HandsUp _root_.Link.Eth.HandsUpClient
-  simp only [hrecog, hown, not_false_eq_true, and_self, ↓reduceIte, hpay, readIpInput, hcast]
+  simp only [hrecog, htag, hown, not_false_eq_true, and_self, ↓reduceIte, hpay, readIpInput, hcast]
 
 theorem handsUp_typed_ipv6 {r : _root_.Link.Eth.Recognition} {f : _root_.Link.Eth.Frame}
     {bytes : Slice U8} {cast : fictionet_interface_packets.LinkCast}
-    (hrecog : r.Recognizes f.dst)
+    (hrecog : r.Recognizes f.dst) (htag : f.tag = none)
     (hpay : f.payload = .typed _root_.Link.Eth.etherTypeIPv6 (bytes.val.map _root_.Link.ofWire))
     (hgrp : isGroupCast cast = _root_.Link.Eth.isGroup f.dst) :
     _root_.Link.Eth.HandsUp r f (some (readIpInput (.Ipv6 bytes (isGroupCast cast)))) := by
@@ -178,7 +178,7 @@ theorem handsUp_typed_ipv6 {r : _root_.Link.Eth.Recognition} {f : _root_.Link.Et
     rintro ⟨-, -, h4⟩
     simp only [_root_.Link.Eth.carriesIpv4, hpay] at h4
     exact absurd h4 (by decide)
-  simp only [hrecog, hown, not_false_eq_true, and_self, ↓reduceIte, hpay, hne, readIpInput, hgrp]
+  simp only [hrecog, htag, hown, not_false_eq_true, and_self, ↓reduceIte, hpay, hne, readIpInput, hgrp]
 
 theorem handsUp_typed_other {r : _root_.Link.Eth.Recognition} {f : _root_.Link.Eth.Frame}
     {et : Nat} {data : _root_.Link.Bytes}
@@ -187,7 +187,7 @@ theorem handsUp_typed_other {r : _root_.Link.Eth.Recognition} {f : _root_.Link.E
     (hne6 : et ≠ _root_.Link.Eth.etherTypeIPv6) :
     _root_.Link.Eth.HandsUp r f none := by
   unfold _root_.Link.Eth.HandsUp _root_.Link.Eth.HandsUpClient
-  by_cases hrec : r.Recognizes f.dst ∧ ¬ _root_.Link.Eth.OwnMulticast r f
+  by_cases hrec : r.Recognizes f.dst ∧ f.tag = none ∧ ¬ _root_.Link.Eth.OwnMulticast r f
   · simp [hrec, hpay, hne4, hne6]
   · simp only [hrec, ↓reduceIte]
 
@@ -195,7 +195,7 @@ theorem handsUp_llc_none {r : _root_.Link.Eth.Recognition} {f : _root_.Link.Eth.
     {llc : _root_.Link.Bytes} (hpay : f.payload = .llc llc) :
     _root_.Link.Eth.HandsUp r f none := by
   unfold _root_.Link.Eth.HandsUp _root_.Link.Eth.HandsUpClient
-  by_cases hrec : r.Recognizes f.dst ∧ ¬ _root_.Link.Eth.OwnMulticast r f
+  by_cases hrec : r.Recognizes f.dst ∧ f.tag = none ∧ ¬ _root_.Link.Eth.OwnMulticast r f
   · simp only [hrec, ↓reduceIte, hpay]
     cases _root_.Link.Eth.snapClient llc with
     | none => trivial
@@ -262,7 +262,7 @@ theorem envelope_none_not_carriesNd (b : _root_.Link.Bytes) (f : _root_.Link.Eth
   obtain ⟨res, hres, hspec⟩ := LinkLayerReceive.envelope_spec data
   rw [henv, ok.injEq] at hres
   subst hres
-  rintro ⟨ip, icmp, -, d, hfd, hmatch, hkind⟩
+  rintro ⟨ip, icmp, -, -, d, hfd, hmatch, hkind⟩
   rw [hpay] at hfd
   cases hfd
   exact hspec ip icmp ⟨hmatch, hkind⟩
@@ -385,14 +385,29 @@ private theorem not_carriesNd_of_typed_ne_ipv6 {b : _root_.Link.Bytes} {f : _roo
     {et : Nat} {data : _root_.Link.Bytes}
     (hpay : f.payload = .typed et data) (hne : et ≠ _root_.Link.Eth.etherTypeIPv6) :
     ¬ ∃ ip icmp, _root_.Link.Calls.CarriesNd b f ip icmp := by
-  rintro ⟨ip, icmp, -, d, hfd, -⟩
+  rintro ⟨ip, icmp, -, -, d, hfd, -⟩
   rw [hpay] at hfd; cases hfd; exact hne rfl
 
 private theorem not_carriesNd_of_llc {b : _root_.Link.Bytes} {f : _root_.Link.Eth.Frame}
     {llc : _root_.Link.Bytes} (hpay : f.payload = .llc llc) :
     ¬ ∃ ip icmp, _root_.Link.Calls.CarriesNd b f ip icmp := by
-  rintro ⟨ip, icmp, -, d, hfd, -⟩
+  rintro ⟨ip, icmp, -, -, d, hfd, -⟩
   rw [hpay] at hfd; cases hfd
+
+/-- A tagged frame goes nowhere: not to IP (`HandsUp`), not to ARP
+(`Arp.ofFrame`), not to Neighbor Discovery (`CarriesNd`). -/
+theorem tagged_ip_step {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+    (inv : StateInv c s q) {b : _root_.Link.Bytes} {f : _root_.Link.Eth.Frame}
+    (hrec : _root_.Link.Eth.Receives b (.ok f)) (htag : f.tag ≠ none) :
+    _root_.Link.Calls.Step c q (.station (.ip b f none)) q := by
+  have harp : _root_.Link.Arp.ofFrame f = none := by simp [_root_.Link.Arp.ofFrame, htag]
+  have hup : _root_.Link.Eth.HandsUp c.station.recog f none := by
+    unfold _root_.Link.Eth.HandsUp
+    simp [htag]
+  refine ⟨q.arp, q.nd.missedDeadline, ⟨hrec, harp, hup, rfl⟩, rfl, by cases q; rfl,
+    fun _ _ _ h => ?_, Or.inr inv.bareIp_false⟩
+  cases h
+  exact ⟨fun ⟨_, _, _, _, ht, _⟩ => htag ht, Or.inl inv.ipv6_enabled⟩
 
 /-- Complete Ethernet `arrive` dispatch over all branches of `Link.arrive`:
 * `ethernet.decode = Err _` → `Arrival.Done` via `[.tick now1, .station (.bad b err)]`
@@ -410,7 +425,7 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
       StateInv c s1 q1 →
       s1.owed_len.val = 8 →
       _root_.Link.Eth.Receives (below.bytes.val.map _root_.Link.ofWire) (.ok f) →
-      c.station.recog.Recognizes f.dst →
+      c.station.recog.Recognizes f.dst → f.tag = none →
       f.payload = .typed _root_.Link.Eth.etherTypeArp (sub.val.map _root_.Link.ofWire) →
       ∃ s' es q',
         (do
@@ -430,7 +445,7 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
       let s1 : ArrayLink := { s with now := if now > s.now then now else s.now }
       StateInv c s1 q1 →
       _root_.Link.Eth.Receives (below.bytes.val.map _root_.Link.ofWire) (.ok f) →
-      c.station.recog.Recognizes f.dst →
+      c.station.recog.Recognizes f.dst → f.tag = none →
       f.src = macOf srcMac →
       f.payload = .typed _root_.Link.Eth.etherTypeIPv6 (sub.val.map _root_.Link.ofWire) →
       ∃ handled s',
@@ -483,23 +498,26 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
         let r ← fictionet_proto_link.ethernet.decode below.bytes
         match r with
         | .Ok frame =>
-          let cast ← cast_of frame.destination
-          let b1 ← match cast with
-            | .Unicast => ok true
-            | .Multicast => ok false
-            | .Broadcast => ok false
-          let b2 ← core.array.equality.PartialEqArray.ne core.cmp.PartialEqU8
-            frame.destination s1.address
-          if b1 && b2
+          if core.option.Option.is_some frame.tag
           then ok (.Done, s1)
-          else
-            match frame.payload with
-            | .Typed kind span =>
-              let sub ← core.slice.index.Slice.index
-                (core.slice.index.SliceIndexRangeUsizeSlice U8) below.bytes
-                { start := span.start, «end» := span.end }
-              Link.client Mem s1 frame.source kind cast sub
-            | .Llc _ => ok (.Done, s1)
+          else do
+            let cast ← cast_of frame.destination
+            let b1 ← match cast with
+              | .Unicast => ok true
+              | .Multicast => ok false
+              | .Broadcast => ok false
+            let b2 ← core.array.equality.PartialEqArray.ne core.cmp.PartialEqU8
+              frame.destination s1.address
+            if b1 && b2
+            then ok (.Done, s1)
+            else
+              match frame.payload with
+              | .Typed kind span =>
+                let sub ← core.slice.index.Slice.index
+                  (core.slice.index.SliceIndexRangeUsizeSlice U8) below.bytes
+                  { start := span.start, «end» := span.end }
+                Link.client Mem s1 frame.source kind cast sub
+              | .Llc _ => ok (.Done, s1)
         | .Err _ => ok (.Done, s1)) := by
     change fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive Mem s now below = _
     unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
@@ -543,6 +561,20 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
           | .Llc sp => .llc
               (((below.bytes.val.drop sp.start.val).take (sp.end.val - sp.start.val)).map _root_.Link.ofWire) }
     have hrec_f : _root_.Link.Eth.Receives b (.ok f) := hreceives
+    by_cases htagged : frame.tag.isSome = true
+    · -- A tagged frame -> Arrival.Done, Step.station (.ip b f none)
+      simp only [core.option.Option.is_some, htagged, ↓reduceIte]
+      have hstep_ip : _root_.Link.Calls.Step c q1 (.station (.ip b f none)) q1 :=
+        tagged_ip_step inv1 hrec_f (by intro h; simp [f] at h; simp [h] at htagged)
+      refine ⟨.Done, s1, [.tick now1.val, .station (.ip b f none)], q1, rfl, Or.inl rfl,
+        .snoc hrun_tick hstep_ip, rfl, rfl, rfl, rfl, ?_, inv1⟩
+      intro e he
+      simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he
+      rcases he with rfl | rfl
+      · exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val])
+      · exact Or.inl rfl
+    have hftag : f.tag = none := by cases h : frame.tag <;> simp_all [f]
+    simp only [core.option.Option.is_some, htagged, Bool.false_eq_true, ↓reduceIte]
     obtain ⟨cast, hcast_ok, hcast_eq, hbr_iff, hmc_iff, huni_iff⟩ := cast_of_spec frame.destination
     rw [hcast_ok, Std.bind_ok]
     have hb1 : ∀ x : fictionet_interface_packets.LinkCast,
@@ -687,7 +719,7 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
               (.station (.ip b f (some (readIpInput (.Ipv4 sub cast))))) q1 := by
             refine ⟨q1.arp, q1.nd.missedDeadline,
               ⟨hrec_f, arp_ofFrame_typed_ne_arp hf_v4 (by decide),
-               handsUp_typed_ipv4 hrecog hnown hf_v4 hcast_eq, rfl⟩,
+               handsUp_typed_ipv4 hrecog hftag hnown hf_v4 hcast_eq, rfl⟩,
               rfl, by cases q1; rfl, fun _ _ _ h => ?_, Or.inr inv1.bareIp_false⟩
             cases h
             exact ⟨fun ⟨_, hnd⟩ => not_carriesNd_of_typed_ne_ipv6 hf_v4 (by decide) hnd,
@@ -707,7 +739,7 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
             have hf_v6 : f.payload = .typed _root_.Link.Eth.etherTypeIPv6 (sub.val.map _root_.Link.ofWire) := by
               rw [hf_typed, hk6, ipv6_val]
             obtain ⟨handled, s', hdisc_ok, htrue, hfalse⟩ :=
-              hdisc f frame.source sub q1 inv1 hrec_f hrecog rfl hf_v6
+              hdisc f frame.source sub q1 inv1 hrec_f hrecog hftag rfl hf_v6
             rw [hdisc_ok]
             simp only [Std.bind_tc_ok, Std.bind_ok]
             cases handled with
@@ -739,7 +771,7 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
                   (.station (.ip b f (some (readIpInput (.Ipv6 sub (isGroupCast cast)))))) q1 := by
                 refine ⟨q1.arp, q1.nd.missedDeadline,
                   ⟨hrec_f, arp_ofFrame_typed_ne_arp hf_v6 (by decide),
-                   handsUp_typed_ipv6 hrecog hf_v6 hgrp_eq, rfl⟩,
+                   handsUp_typed_ipv6 hrecog hftag hf_v6 hgrp_eq, rfl⟩,
                   rfl, by cases q1; rfl, fun _ _ _ h => ?_, Or.inr inv1.bareIp_false⟩
                 cases h
                 exact ⟨fun ⟨_, hnd⟩ => envelope_none_not_carriesNd b f sub hf_v6 henv_none hnd,
@@ -760,11 +792,11 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
               simp only [hkarp, ↓reduceIte]
               have hf_arp : f.payload = .typed _root_.Link.Eth.etherTypeArp (sub.val.map _root_.Link.ofWire) := by
                 rw [hf_typed, hkarp, arp_val]
-              rcases LinkLayerArp.arp_frame_spec inv1 b f sub hrec_f hrecog hf_arp with
+              rcases LinkLayerArp.arp_frame_spec inv1 b f sub hrec_f hrecog hftag hf_arp with
                 ⟨hfull, harpf_eq⟩ | ⟨_, s', es2, q', harpf_ok, hrun2, hbel2, hab2, hup2, hdn2, htm2, inv'⟩
               · rw [harpf_eq]
                 obtain ⟨s', es2, q', hdo_ok, hrun2, hbel2, hab2, hup2, hdn2, htm2, inv'⟩ :=
-                  harp_full f sub q1 inv1 hfull hrec_f hrecog hf_arp
+                  harp_full f sub q1 inv1 hfull hrec_f hrecog hftag hf_arp
                 rw [hdo_ok, Std.bind_ok]
                 refine ⟨.Done, s', [.tick now1.val] ++ es2, q', rfl, Or.inl rfl,
                   runs_append_local hrun_tick hrun2,
