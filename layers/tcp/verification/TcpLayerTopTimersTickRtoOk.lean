@@ -1010,6 +1010,44 @@ private theorem previous_loss_backoff {l : List (CallsEv Msg)} {nm : Nat}
     · rw [una]
       omega
 
+/-- An active row's saved loss flight is read at the actual entry in its
+valid log. The ordinary flight bound therefore applies at that earlier prefix. -/
+private theorem saved_flight_from_log {Secret : Type} {cfgOf : Secret → LocalConfig}
+    {secret : Secret} {l : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hrm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm r inc)
+    (valid : inc.Ok cfgOf secret 0 tcpEndpointConfig)
+    (four : HasFourTuple r.state) (opened : established inc.agreed inc.proto = true)
+    (fast : r.congestion.recovery = .Fast) : r.send_cold.loss_flight.val ≤ 1073741821 := by
+  obtain ⟨_, _, _, _, _, fastEq, recovery, episodeSync, _⟩ := hrm.cong_sync four opened
+  have active : (lossEpisode inc.agreed (entries inc.log)).1.isSome = true := by
+    rcases fastEq.mp fast with recovering | episode
+    · exact recovery recovering
+    · exact episode
+  obtain ⟨ep, recorded⟩ := Option.isSome_iff_exists.mp active
+  have saved := (episodeSync ep recorded).2.1
+  obtain ⟨before, _, _, occurrence, readFlight⟩ :=
+    lossEpisode_flight_source inc.agreed (entries inc.log) recorded
+  obtain ⟨rest, log⟩ := TcpProtoSpec.SendStream.prefixes_split occurrence
+  obtain ⟨net, _, _, endpoint⟩ := valid
+  have wire := endpoint.2.2.2.2.1
+  have beforeEvents : ∀ pe ∈ withPrefix (proj before), EventOk net (cfgOf secret) inc.agreed pe := by
+    intro pe member
+    apply wire.2.2.2.2.2.2.2.2.2.2
+    rw [log, TcpProtoSpec.SendStream.proj_append]
+    exact TcpProtoSpec.SendStream.withPrefix_append_mem member
+  rw [← saved, readFlight]
+  unfold flightSize
+  dsimp only
+  split
+  · rename_i selected
+    have width := TcpLayerTopDataUserHelpers.sndFlight_le_window_max_of_eventOk beforeEvents selected
+    have control : (if (ourFinSeq (proj before)).isSome then (1 : Nat) else 0) ≤ 1 := by
+      split <;> decide
+    exact width.trans (by omega)
+  · omega
+
+#print axioms saved_flight_from_log
+
 /-- An active timeout cursor inside the old flight cannot run past the
 contiguous recorded retransmissions. Once the cursor reaches MAX it may
 continue with new data. -/
@@ -1107,7 +1145,7 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
     (valid : inc.Ok cfgOf secret 0 tcpEndpointConfig)
     (loggedByNow : ∀ ev ∈ inc.log, ∀ t, ev.time = some t → t ≤ clk.val)
     (resent : ResentByTimerSync r inc)
-    (episodeSpan : r.congestion.recovery = .Fast →
+    (episodeSpan : established inc.agreed inc.proto = true → r.congestion.recovery = .Fast →
       r.send.max.val + max r.send_cold.loss_flight.val 1 - (r.congestion.recover.val + 1) < 2147483648)
     (avoidanceHistory : established inc.agreed inc.proto = true →
       let es := rtoEntries inc r row.congestion clk
@@ -1226,7 +1264,7 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
       (rtoCong inc r row.congestion) (!rtoZwp r && ectEver inc.proto) (rtoR1Hit r clk) (rtoR1Report r clk)
     have episode := congrArg Prod.fst episodes
     have savedLoss := previous_loss_backoff (clk := clk) hrm four establishedBefore hasSent maxBelow flight
-      una loss episodeSpan
+      una loss (episodeSpan establishedBefore)
     have receives : rxs (Inc.appendOwn inc (es.map Ev.entry)).proto = rxs inc.proto := by
       rw [protoAfter, rxs_cw]
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ⟨savedLoss, avoidanceHistory establishedBefore⟩⟩
@@ -1900,8 +1938,6 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_RunsSliceRunInst r s.clock = ok row)
     (tick : Tcp.tick_row_for_take mem s i s.clock = ok (closed, s'))
     (range : TimerResentRange r inc)
-    (episodeSpan : r.congestion.recovery = .Fast →
-      r.send.max.val + max r.send_cold.loss_flight.val 1 - (r.congestion.recover.val + 1) < 2147483648)
     (history : r.congestion.recovery = .Fast → established inc.agreed inc.proto = true →
       rowAvoidanceHistory row
         (Inc.appendOwn inc ((rtoEntries inc r row.congestion s.clock).map Ev.entry))) :
@@ -1941,6 +1977,11 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
   have timed := TcpLayerTopTimersTickShared.ev_time_le_of_recReads (reads.1 nm named)
     (fun ev found ta eq => oldTimes _ (TcpLayerTopRecoverable.mem_subLog found) ta eq)
     inc member
+  have episodeSpan : established inc.agreed inc.proto = true → r.congestion.recovery = .Fast →
+      r.send.max.val + max r.send_cold.loss_flight.val 1 - (r.congestion.recover.val + 1) < 2147483648 := by
+    intro opened fast
+    exact TcpLayerTopDataCong.episode_span_of_saved_flight matched four opened flight
+      (saved_flight_from_log matched valid four opened fast) fast
   have historyAfter : established inc.agreed inc.proto = true → rowAvoidanceHistory row after := by
     intro opened
     by_cases fast : r.congestion.recovery = .Fast
