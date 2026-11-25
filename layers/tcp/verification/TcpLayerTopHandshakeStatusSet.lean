@@ -2409,6 +2409,11 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
         ack_allowance_sync := fun hft hns => by
           rw [hinc'_proto, hpres.recv, hpres.ack_owed, hpres.agreed]
           exact hrm.ack_allowance_sync (hst_eq ▸ hft) (hst_eq ▸ hns)
+        ack_timer_unacked := fun hft hns hne => by
+          have hack : row'.timers.ack = row.timers.ack := hpres.timer_ack
+          have hrecv : row'.recv = row.recv := hpres.recv
+          rw [hrecv]
+          exact hrm.ack_timer_unacked (hst_eq ▸ hft) (hst_eq ▸ hns) (by rwa [hack] at hne)
         retrans_sync := fun hft hlt => by
           obtain ⟨r1, r2, r3, r4⟩ := hrm.retrans_sync (hst_eq ▸ hft) (hpres.send ▸ hlt)
           have hft0 : HasFourTuple row.state := hst_eq ▸ hft
@@ -3254,6 +3259,11 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
           simpa only [hpr_eq, hidle_eq, hlh_eq, hkaf_eq, hpres.send, hwf.probe_ans_eq] using hm0.alive_sync (hst_eq ▸ hft)
         ack_allowance_sync := fun hft hns => by
           rw [hpres.recv, hpres.ack_owed, hpres.agreed]; exact hm0.ack_allowance_sync (hst_eq ▸ hft) (hst_eq ▸ hns)
+        ack_timer_unacked := fun hft hns hne => by
+          have hack : row'.timers.ack = row.timers.ack := hpres.timer_ack
+          have hrecv : row'.recv = row.recv := hpres.recv
+          rw [hrecv]
+          exact hm0.ack_timer_unacked (hst_eq ▸ hft) (hst_eq ▸ hns) (by rwa [hack] at hne)
         retrans_sync := fun hft hlt => by
           simpa only [hpres.send, hpres.retrans_una, hidle_eq, hos_eq, hwf.retrans_probe, hr1_eq] using
             hm0.retrans_sync (hst_eq ▸ hft) (hpres.send ▸ hlt)

@@ -1464,6 +1464,9 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
         · have hz := (hm.ack_allowance_sync hft hne_ss0).2.1 hb
           rw [hz]; exact ⟨by decide, (fun h => by cases h), fun _ => Or.inl (by decide)⟩
         · exact ⟨by omega, (fun h => by cases h), fun _ => Or.inl (by omega)⟩
+      ack_timer_unacked := fun _ hne_ss hack => by
+        rw [hrecv]
+        exact hm.ack_timer_unacked hft (hstate ▸ hne_ss) (by rwa [htimers] at hack)
       retrans_sync := fun _ hlt => by
         have hlt0 : row.send.una.val < row.send.max.val := by rw [hsend] at hlt; exact hlt
         have hss := hm.snd_sync hft (by omega)
