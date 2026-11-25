@@ -163,8 +163,9 @@ def tick.Dns.send
         } route
     let i1 ← lift (UScalar.cast .U16 slot)
     let question ← Dns.question { self1 with draw := none } i1
-    Dns.enqueue { self1 with draw := none } (Queued.Query route id question
-      opt)
+    let p3 ← Array.index_usize self1.lookups.rows slot
+    Dns.enqueue { self1 with draw := none } (Queued.Query p3.request.handle
+      route id question opt)
   else ok self
 
 end fictionet_engine_dns

@@ -1632,7 +1632,10 @@ impl Writer {
     /// # Errors
     ///
     /// Returns [`EncodeError::BadOption`] for codes 0, 52 or 255, or
-    /// [`EncodeError::NoRoom`] if the value does not fit.
+    /// [`EncodeError::NoRoom`] if the value does not fit; the message then
+    /// holds none of it (RFC 3396, abstract: the parts are "concatenated
+    /// together to form a single option prior to processing", so a part
+    /// alone would be read as the whole value).
     pub fn option(&mut self, code: u8, value: &[u8], out: &mut [u8]) -> Result<(), EncodeError> {
         if (code == 0) | (code == 52) | (code == 255) {
             return Err(EncodeError::BadOption);
@@ -1640,6 +1643,7 @@ impl Writer {
         if out.len() < self.limit {
             return Err(EncodeError::NoRoom);
         }
+        let before = *self;
         let target = if value.is_empty() { 1 } else { value.len() };
         let mut at = Self::spill_area(code, value, 0, &mut self.opt_pos, self.limit - 1, out);
         if (at < target) & self.overload.file() {
@@ -1649,6 +1653,9 @@ impl Writer {
             at = Self::spill_area(code, value, at, &mut self.sname_pos, FILE_AT - 1, out);
         }
         if at < target {
+            // The parts written are past the cursors: the next option, or
+            // 'end' and its padding, writes over them.
+            *self = before;
             return Err(EncodeError::NoRoom);
         }
         Ok(())
@@ -2403,6 +2410,12 @@ pub fn encode_message_padded(
     let len = if total_cost <= opt_cap {
         emit_direct(fixed.overload, options, values, out)
     } else {
+        // RFC 2131 section 4.1: with options in 'sname' or 'file', option 52
+        // (three octets) "MUST appear in the 'options' field", and 'end'
+        // after it.
+        if opt_cap < 3 {
+            return Err(EncodeError::NoRoom);
+        }
         let f_cap = if fixed.overload.file() { 127 } else { 0 };
         let s_cap = if fixed.overload.sname() { 63 } else { 0 };
         let need = total_cost - opt_cap;

@@ -1118,3 +1118,9 @@ B3 (every configuration): the form's argument r fixes the value 8192#usize; a li
 #stack_shape udp_fixed_config (starts := udp_starts_net_default)
 
 end UdpLayerAcceptance
+
+/-! The report of checks C5, C6, C7 and of the readings' configuration (B3, E):
+`#stack_shape_report` (`RfcAcceptance.lean`, "The shape report";
+`crm/ideas/spec-hole-classes-sweep-20261124.md`). Report only: it prints its
+findings and fails no build, so it has no `#guard_msgs`. -/
+#stack_shape_report UdpLayerTop.udp_meets_rfc

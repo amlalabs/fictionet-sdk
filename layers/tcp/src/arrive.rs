@@ -467,6 +467,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if !matches!(self.state, State::TimeWait) {
             return false;
         }
+        if self.recv.buffer.len > 0 {
+            return false;
+        }
         if self.send.max >= LIMIT - (1u64 << 33) {
             return false;
         }
@@ -1161,7 +1164,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             State::Closing => {
                 let now = self.now;
                 self.enter_time_wait(now);
-                Step::Drop
+                Step::Go
             }
             State::LastAck => {
                 self.reports.close = CloseReport::Normal;

@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.discovery_Confirmed
+public import FictionetLayerLink.Groups.nd_Solicit
 public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.nd_is_multicast
@@ -64,17 +65,39 @@ def discovery.Link.sending6
     let (r, b2) ←
       match n.entry.reach with
       | nd.Reach.Incomplete => ok (nd.Reach.Incomplete, false)
+      | nd.Reach.Reachable => ok (nd.Reach.Reachable, true)
+      | nd.Reach.Stale => ok (nd.Reach.Stale, false)
+      | nd.Reach.Delay => ok (nd.Reach.Delay, false)
+      | nd.Reach.Probe => ok (nd.Reach.Probe, false)
+    let (s1, b3) ←
+      match n.want_ns with
+      | nd.Solicit.Nothing => ok (nd.Solicit.Nothing, true)
+      | nd.Solicit.Multicast => ok (nd.Solicit.Multicast, false)
+      | nd.Solicit.Unicast => ok (nd.Solicit.Unicast, false)
+    let self2 ←
+      if b2 && b3
+      then
+        discovery.Link.neighbour_timer memoryMemoryInst self1 now
+          { n with entry := { n.entry with reach := r }, want_ns := s1 }
+      else ok self1
+    let s2 ←
+      memoryMemoryInst.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref
+        self2.nd.cache
+    let n1 ← Slice.index_usize s2 «at»
+    let (r1, b4) ←
+      match n1.entry.reach with
+      | nd.Reach.Incomplete => ok (nd.Reach.Incomplete, false)
       | nd.Reach.Reachable => ok (nd.Reach.Reachable, false)
       | nd.Reach.Stale => ok (nd.Reach.Stale, true)
       | nd.Reach.Delay => ok (nd.Reach.Delay, false)
       | nd.Reach.Probe => ok (nd.Reach.Probe, false)
-    if b2
+    if b4
     then
       let (after1, actions) ←
-        nd.nud_step (some { n.entry with reach := r }) (nd.Event.Send
-          n.entry.router)
-      discovery.Link.apply6 memoryMemoryInst self1 now address after1 actions
+        nd.nud_step (some { n1.entry with reach := r1 }) (nd.Event.Send
+          n1.entry.router)
+      discovery.Link.apply6 memoryMemoryInst self2 now address after1 actions
         discovery.Confirmed.No
-    else ok self1
+    else ok self2
 
 end fictionet_layer_link

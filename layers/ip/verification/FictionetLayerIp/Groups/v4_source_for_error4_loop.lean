@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.icmp_Icmp
 public import FictionetLayerIp.Groups.Cidr4
+public import FictionetLayerIp.Groups.Pmtu6
 public import FictionetLayerIp.Groups.icmp_Limit
 public import FictionetLayerIp.Groups.Config
 public import FictionetLayerIp.Groups.Host
@@ -46,7 +47,8 @@ def v4.source_for_error4_loop
   (t3 : Clause0_Routes4) (t4 : Clause0_Routes6) (i9 : Std.U64) (i10 : Std.U32)
   (i11 : Std.U32) (i12 : Std.U8) (b : Bool) (i13 : Std.U32) (i14 : Std.Usize)
   (i15 : Std.Usize) (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
-  (dst : Std.U32) (src : Std.U32) (addresses : Slice Cidr4) (i16 : Std.Usize) :
+  (a2 : Array Pmtu6 61#usize) (dst : Std.U32) (src : Std.U32)
+  (addresses : Slice Cidr4) (i16 : Std.Usize) :
   Result Std.U32
   := do
   if i16 < i
@@ -83,7 +85,8 @@ def v4.source_for_error4_loop
           groups4_len := i14,
           groups6_len := i15,
           groups4 := a,
-          groups6 := a1
+          groups6 := a1,
+          pmtu6 := a2
         } c1.address src 0#u8
     let b1 := core.option.Option.is_some o
     if b1
@@ -91,7 +94,7 @@ def v4.source_for_error4_loop
     else
       let i17 ← i16 + 1#usize
       v4.source_for_error4_loop memoryMemoryInst c t i t1 i1 p t2 i2 l l1 i3 p1
-        i4 i5 i6 i7 i8 t3 t4 i9 i10 i11 i12 b i13 i14 i15 a a1 dst src
+        i4 i5 i6 i7 i8 t3 t4 i9 i10 i11 i12 b i13 i14 i15 a a1 a2 dst src
         addresses i17
   else ok dst
 partial_fixpoint
@@ -124,6 +127,6 @@ def v4.source_for_error4
       host.now host.last4_until host.last6_until host.routes4 host.routes6
       host.want_wake host.redirect4_src host.redirect4_dst host.redirect4_tos
       host.redirect4_set host.redirect4_gw host.groups4_len host.groups6_len
-      host.groups4 host.groups6 dst src addresses 0#usize
+      host.groups4 host.groups6 host.pmtu6 dst src addresses 0#usize
 
 end fictionet_layer_ip
