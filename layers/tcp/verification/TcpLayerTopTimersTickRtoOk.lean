@@ -2009,9 +2009,18 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_RunsSliceRunInst r s.clock = ok row)
     (tick : Tcp.tick_row_for_take mem s i s.clock = ok (closed, s'))
     (range : TimerResentRange r inc) :
+    let suffix := (rtoEntries inc r row.congestion s.clock).map (closeEv (slotRecordId i r) inc.pair)
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key s l h i r s.clock closed s' ∧
     TimerResentRange row (Inc.appendOwn inc ((rtoEntries inc r row.congestion s.clock).map Ev.entry)) ∧
-    TimerResendCursor row := by
+    TimerResendCursor row ∧
+    SlotSome mem s' i row ∧
+      ∃ cs',
+        HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+          (toHostLog (l ++ suffix)) cs' ∧
+        RowsInv mem laws config key s' cs' (l ++ suffix) ∧
+        NotBeforeInv mem laws s' cs' (l ++ suffix) ∧
+        DueInv mem laws s' cs' (l ++ suffix) ∧
+        ∀ n, n ≠ slotRecordId i r → cs' n = cs n := by
   let nm := slotRecordId i r
   let es := rtoEntries inc r row.congestion s.clock
   let evs := es.map (closeEv nm inc.pair)
@@ -2108,7 +2117,14 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
       (List.mem_map (f := TcpLayerTopTimersTickReads.tickTag inc.pair)).1 found
     obtain ⟨_, _, _, _, _, openCall, time, _⟩ := facts entry member
     exact ⟨openCall, time⟩
-  have events : TcpTopRel mem laws config key installed (l ++ evs) h := by
+  have framed : TcpTopRel mem laws config key installed (l ++ evs) h ∧
+      ∃ cs',
+        HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+          (toHostLog (l ++ evs)) cs' ∧
+        RowsInv mem laws config key installed cs' (l ++ evs) ∧
+        NotBeforeInv mem laws installed cs' (l ++ evs) ∧
+        DueInv mem laws installed cs' (l ++ evs) ∧
+        ∀ n, n ≠ slotRecordId i r → cs' n = cs n := by
     refine TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (xs := tags) rel present update
       TcpLayerTopTimersTickHost.raiseFlags_ro TcpLayerTopTimersTickHost.raiseFlags_ao
       fields.generation_eq (kept .ends (by decide)) (kept .bound (by decide)) fields.reset_eq
@@ -2137,10 +2153,15 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
         cases ended
       · rw [logEq, crossingSyns_cw, ourSyns_cw, peerSyns_cw]
         exact rows.all_syns_ws nm named inc member
-  refine ⟨?_, afterRange, timer_resend_cursor_backoff slot branch run⟩
-  exact TcpLayerTopTimersTickRelOut.tick_row_out_of_due present read due actual (Or.inl state)
-    ⟨evs, events, TcpLayerTopTimersTickShared.at_of_time_list _ (fun x found => (quiet x found).2.2.2.2.1),
-      fun x found => ⟨(quiet x found).1, (quiet x found).2.1⟩⟩ tick
+  have installedEq : s' = installed :=
+    congrArg Prod.snd (TcpLayerScoreboard.ok_inj (tick.symm.trans selectedTick))
+  refine ⟨?_, afterRange, timer_resend_cursor_backoff slot branch run, ?_, ?_⟩
+  · exact TcpLayerTopTimersTickRelOut.tick_row_out_of_due present read due actual (Or.inl state)
+      ⟨evs, framed.1, TcpLayerTopTimersTickShared.at_of_time_list _ (fun x found => (quiet x found).2.2.2.2.1),
+        fun x found => ⟨(quiet x found).1, (quiet x found).2.1⟩⟩ tick
+  · rw [installedEq]
+    exact TcpLayerTopFrameHost.slot_at step
+  · simpa only [installedEq] using framed.2
 
 /-- The ordinary timeout leaves the row ready. It keeps or takes responsibility
 for each old delayed ACK and adds no received segment to the log. -/
