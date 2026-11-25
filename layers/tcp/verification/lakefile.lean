@@ -213,3 +213,6 @@ package layerTcp where
 
 -- Phase 4: one slot changed and one record's log grown keeps TcpTopRel (Frame B).
 @[default_target] lean_lib TcpLayerTopTimersTickFrameLog
+
+-- Phase 4: a SYN-RECEIVED row starts its record's next log (Frame D).
+@[default_target] lean_lib TcpLayerTopTimersTickFrameRe
