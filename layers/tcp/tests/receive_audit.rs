@@ -1,0 +1,351 @@
+//! Receive-side checks against RFC 9293, RFC 2018, RFC 3168 and RFC 7323
+//! (audit2-receive findings R1-R6).
+#![allow(missing_docs, clippy::pedantic, clippy::nursery)]
+
+use fictionet_layer_tcp::{
+    Arenas, Bound, Config, Conn, Ecn, Ends, Memory, NO_RESET, Owed, RESETS, Run, Sack, Scaling,
+    State, Syns, Tcp, layout, runs_for,
+};
+use fictionet_proto_tcp::segment::{self, Network};
+
+struct Heap;
+
+impl Memory for Heap {
+    type Buffer = Vec<u8>;
+    type Runs = Vec<Run>;
+    type Rows = Vec<Conn<Vec<u8>, Vec<Run>>>;
+    type Owed = Vec<Owed>;
+}
+
+type Host = Tcp<Heap>;
+
+const A: u32 = 0x0a00_0001;
+const B: u32 = 0x0a00_0002;
+
+fn up() -> Network {
+    Network::V4 {
+        source: A,
+        destination: B,
+    }
+}
+
+fn down() -> Network {
+    Network::V4 {
+        source: B,
+        destination: A,
+    }
+}
+
+fn made(receive_bytes: usize, send_bytes: usize, runs: usize, seed: u32) -> Host {
+    let config = Config {
+        connections: 1,
+        receive_bytes,
+        send_bytes,
+        runs,
+        resets: RESETS,
+    };
+    let need = layout(&config);
+    let rows = (0..need.rows)
+        .map(|_| {
+            Conn::closed(
+                vec![0; need.receive_bytes],
+                vec![0; need.send_bytes],
+                vec![Run::EMPTY; need.runs],
+                vec![Run::EMPTY; need.runs],
+            )
+        })
+        .collect();
+    let mut key = [0; 32];
+    key[..4].copy_from_slice(&seed.to_le_bytes());
+    Tcp::new(
+        &config,
+        Arenas {
+            rows,
+            owed: vec![NO_RESET; need.owed],
+        },
+        key,
+    )
+    .expect("the arenas fit the layout")
+}
+
+fn settle(a: &mut Host, b: &mut Host, now: u64) -> usize {
+    let mut out = vec![0u8; 1600];
+    let mut count = 0;
+    loop {
+        let mut moved = false;
+        while let Some(w) = a.pull(&mut out, now) {
+            let _ = b.take(&up(), &out[..w.0], Syns::Taken, now);
+            moved = true;
+            count += 1;
+        }
+        while let Some(w) = b.pull(&mut out, now) {
+            let _ = a.take(&down(), &out[..w.0], Syns::Taken, now);
+            moved = true;
+            count += 1;
+        }
+        if !moved {
+            return count;
+        }
+    }
+}
+
+fn pair(mut a: Host, mut b: Host, ecn: bool) -> (Host, Host) {
+    b.listen(0, 80, Bound::Any).unwrap();
+    let ends = Ends {
+        network: up(),
+        local_port: 20000,
+        remote_port: 80,
+    };
+    a.connect(0, ends, 1).unwrap();
+    if ecn {
+        a.rows[0].set_ecn(true);
+        b.rows[0].set_ecn(true);
+    }
+    assert_eq!(settle(&mut a, &mut b, 1), 3);
+    assert_eq!(a.rows[0].state, State::Established);
+    assert_eq!(b.rows[0].state, State::Established);
+    (a, b)
+}
+
+fn word(out: &[u8], at: usize) -> u32 {
+    u32::from_be_bytes([out[at], out[at + 1], out[at + 2], out[at + 3]])
+}
+
+fn sack_blocks(out: &[u8]) -> Vec<(u32, u32)> {
+    let decoded = segment::decode(&down(), out).expect("decodes");
+    let n = decoded.options.sack_len as usize;
+    (0..n)
+        .map(|i| (decoded.options.sack[i].left, decoded.options.sack[i].right))
+        .collect()
+}
+
+/// R5: RFC 2018 section 4: SACK blocks after the first repeat the most
+/// recently reported first SACK blocks.
+#[test]
+fn sack_blocks_after_the_first_repeat_the_most_recently_reported() {
+    let (mut a_conn, mut b) = pair(made(4096, 4096, 64, 51), made(4096, 4096, 64, 52), false);
+    assert!(matches!(b.rows[0].agreed.sack, Sack::On));
+    a_conn.rows[0].set_nagle_off();
+    let mut out = vec![0u8; 1600];
+    let segments: Vec<Vec<u8>> = (0..12)
+        .map(|_| {
+            a_conn.rows[0].send(&[7; 20]).unwrap();
+            let (n, _) = a_conn.pull(&mut out, 2).unwrap();
+            out[..n].to_vec()
+        })
+        .collect();
+    let max_blocks = if matches!(b.rows[0].agreed.stamps, fictionet_layer_tcp::Stamps::On) {
+        3
+    } else {
+        4
+    };
+    let order: Vec<usize> = (0..=max_blocks).map(|k| 2 * k + 1).collect();
+    let mut firsts = Vec::new();
+    let mut last = Vec::new();
+    for &k in &order {
+        b.take(&up(), &segments[k], Syns::Taken, 3);
+        let (n, _) = b
+            .pull(&mut out, 3)
+            .expect("an immediate ACK for early text");
+        last = sack_blocks(&out[..n]);
+        firsts.push(last[0]);
+    }
+    assert_eq!(last.len(), max_blocks, "as many blocks as fit");
+    let want: Vec<(u32, u32)> = firsts.iter().rev().take(max_blocks).copied().collect();
+    assert_eq!(
+        last, want,
+        "blocks after the first are the most recently reported first blocks"
+    );
+}
+
+/// R1 + R6: RFC 2018 section 8: when the run table is full, evicting the
+/// highest run holds the newest segment and reports it in the first SACK block.
+#[test]
+fn first_sack_block_reports_the_newest_segment_when_the_run_table_is_full() {
+    let (mut a, mut b) = pair(made(4096, 4096, 64, 53), made(4096, 4096, 2, 54), false);
+    assert!(matches!(b.rows[0].agreed.sack, Sack::On));
+    a.rows[0].set_nagle_off();
+    let mut out = vec![0u8; 1600];
+    let segments: Vec<Vec<u8>> = (0..6)
+        .map(|_| {
+            a.rows[0].send(&[7; 20]).unwrap();
+            let (n, _) = a.pull(&mut out, 2).unwrap();
+            out[..n].to_vec()
+        })
+        .collect();
+    for k in [1, 3] {
+        b.take(&up(), &segments[k], Syns::Taken, 3);
+        let _ = b.pull(&mut out, 3).expect("ACK");
+    }
+    assert_eq!(b.rows[0].recv.early.len, 2, "the table is full");
+    b.take(&up(), &segments[5], Syns::Taken, 4);
+    let (n, _) = b
+        .pull(&mut out, 4)
+        .expect("an immediate ACK for early text");
+    let blocks = sack_blocks(&out[..n]);
+    let newest = word(&segments[5], 4);
+    assert!(!blocks.is_empty());
+    assert_eq!(
+        blocks[0],
+        (newest, newest.wrapping_add(20)),
+        "first block is the newest segment: {blocks:?}"
+    );
+}
+
+/// R3: RFC 3168 section 6.1.5: CE on an out-of-window segment is ignored.
+#[test]
+fn ce_on_an_out_of_window_segment_is_ignored() {
+    let (mut a, mut b) = pair(made(4096, 4096, 8, 61), made(4096, 4096, 8, 62), true);
+    assert!(matches!(b.rows[0].agreed.ecn, Ecn::On));
+    a.rows[0].send(&[9; 100]).unwrap();
+    let mut out = vec![0u8; 1600];
+    let (n, _) = a.pull(&mut out, 5).unwrap();
+    let old = out[..n].to_vec();
+    b.take(&up(), &old, Syns::Taken, 5);
+    settle(&mut a, &mut b, 5);
+    assert!(!b.rows[0].ecn.ece_owed);
+    b.take_with_ce(&up(), &old, Syns::Taken, true, 6);
+    assert!(
+        !b.rows[0].ecn.ece_owed,
+        "CE on an out-of-window segment must not turn ECE on"
+    );
+}
+
+/// R3: CE on a segment past the window is ignored.
+#[test]
+fn ce_on_a_segment_past_the_window_is_ignored() {
+    let (mut a, mut b) = pair(made(4096, 4096, 8, 63), made(4096, 4096, 8, 64), true);
+    a.rows[0].send(&[9; 100]).unwrap();
+    let mut out = vec![0u8; 1600];
+    let (n, _) = a.pull(&mut out, 5).unwrap();
+    let mut spoof = out[..n].to_vec();
+    let decoded = segment::decode(&up(), &spoof).unwrap();
+    let seq = decoded.fields.sequence.wrapping_add(1_000_000);
+    let header = 4 * usize::from(decoded.fields.data_offset);
+    let payload = spoof[header..].to_vec();
+    let outgoing = segment::Outgoing {
+        source_port: decoded.fields.source_port,
+        destination_port: decoded.fields.destination_port,
+        sequence: seq,
+        acknowledgment: decoded.fields.acknowledgment,
+        flags: decoded.fields.flags,
+        window: decoded.fields.window,
+        urgent: 0,
+        options: decoded.options,
+    };
+    let hlen = segment::header_len(&up(), &outgoing, 0, payload.len()).unwrap();
+    spoof = vec![0u8; hlen + payload.len()];
+    spoof[hlen..].copy_from_slice(&payload);
+    assert!(segment::write(&up(), &outgoing, &[], hlen, &mut spoof));
+    b.take_with_ce(&up(), &spoof, Syns::Taken, true, 6);
+    assert!(
+        !b.rows[0].ecn.ece_owed,
+        "CE on a segment past the window must not turn ECE on"
+    );
+}
+
+/// R4: RFC 7323 section 2.4: with a non-zero receive window scale factor,
+/// downward rounding retracts the announced right edge by strictly less than
+/// `2^shift` (at most `2^shift - 1`), while the internal right edge never moves
+/// left.
+#[test]
+fn scaled_window_right_edge_retraction_bounded_by_scale_granularity() {
+    let (mut a, mut b) = pair(
+        made(4096, 4096, 8, 71),
+        made(200_000, 4096, runs_for(200_000), 72),
+        false,
+    );
+    assert!(matches!(b.rows[0].agreed.scaling, Scaling::On));
+    let shift = b.rows[0].agreed.receive_shift;
+    assert_eq!(shift, 2);
+    a.rows[0].set_nagle_off();
+    let mut out = vec![0u8; 1600];
+    let mut edges = Vec::new();
+    for (i, size) in [1000usize, 1001].into_iter().enumerate() {
+        a.rows[0].send(&vec![5; size]).unwrap();
+        let t = 10 + i as u64;
+        let (n, _) = a.pull(&mut out, t).unwrap();
+        b.take(&up(), &out[..n], Syns::Taken, t);
+        let (m, _) = b.pull(&mut out, t).expect("ACK");
+        let ack = word(&out, 8);
+        let window = u32::from(u16::from_be_bytes([out[14], out[15]]));
+        edges.push(ack.wrapping_add(window << shift));
+        a.take(&down(), &out[..m], Syns::Taken, t);
+    }
+    let retracted = edges[0].wrapping_sub(edges[1]);
+    assert!(
+        retracted < (1u32 << shift) || retracted > 0x8000_0000,
+        "right edge moved left by {retracted} octets (limit < {}): {edges:?}",
+        1u32 << shift
+    );
+}
+
+/// R2: RFC 9293 section 3.10.7.4: ACKs reach a receiver whose window is zero
+/// even after a zero-window probe.
+#[test]
+fn acks_reach_a_receiver_whose_window_is_zero() {
+    let (mut a, mut b) = pair(made(4096, 4096, 8, 81), made(4096, 4096, 8, 82), false);
+    a.rows[0].set_nagle_off();
+    let mut t = 10;
+    let mut sent = 0;
+    while sent < 4096 {
+        sent += a.rows[0].send(&vec![1; 4096 - sent]).unwrap();
+        settle(&mut a, &mut b, t);
+        t += 1;
+    }
+    assert_eq!(b.rows[0].receive_window(), 0, "b's window is closed");
+    a.rows[0].send(&[2; 100]).unwrap();
+    settle(&mut a, &mut b, t);
+    for _ in 0..3 {
+        t += 2_000;
+        a.tick(t);
+        b.tick(t);
+        settle(&mut a, &mut b, t);
+    }
+    assert!(
+        a.rows[0].send.max > a.rows[0].send.una,
+        "a has a probe octet out"
+    );
+    b.rows[0].send(&[3; 100]).unwrap();
+    t += 1;
+    settle(&mut a, &mut b, t);
+    assert_eq!(a.rows[0].recv.buffer.len, 100, "a took b's text");
+    assert_eq!(
+        b.rows[0].send.una, b.rows[0].send.max,
+        "b learns that a acknowledged its text"
+    );
+}
+
+/// R2: a zero receive window with an active peer does not abort at R2.
+#[test]
+fn zero_receive_window_does_not_abort_a_live_connection() {
+    let (mut a, mut b) = pair(made(4096, 4096, 8, 83), made(4096, 4096, 8, 84), false);
+    a.rows[0].set_nagle_off();
+    let mut t = 10;
+    let mut sent = 0;
+    while sent < 4096 {
+        sent += a.rows[0].send(&vec![1; 4096 - sent]).unwrap();
+        settle(&mut a, &mut b, t);
+        t += 1;
+    }
+    a.rows[0].send(&[2; 100]).unwrap();
+    settle(&mut a, &mut b, t);
+    t += 2_000;
+    a.tick(t);
+    b.tick(t);
+    settle(&mut a, &mut b, t);
+    b.rows[0].send(&[3; 100]).unwrap();
+    settle(&mut a, &mut b, t);
+    let end = t + 400_000;
+    while t < end && b.rows[0].state != State::Closed {
+        t += 500;
+        a.tick(t);
+        b.tick(t);
+        settle(&mut a, &mut b, t);
+    }
+    assert_ne!(
+        b.rows[0].state,
+        State::Closed,
+        "b closed a connection whose peer acknowledged its text"
+    );
+}

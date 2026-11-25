@@ -141,7 +141,7 @@ def reply.Dns.take_reply
     else
       let server ← reply.Dns.route_server self slot route
       let p ← Array.index_usize self.lookups.rows slot
-      let ha ← reply.classify_header messageOctetsInst p msg
+      let ha ← reply.classify_header messageOctetsInst p route msg
       match ha with
       | reply.HeaderAction.Truncated =>
         let self1 ← tick.Dns.finish self «at» Failure.Truncated

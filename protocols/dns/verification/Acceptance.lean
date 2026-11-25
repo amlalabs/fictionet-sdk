@@ -920,9 +920,9 @@ within the limits and meets the rules, is refused. -/
   Dns.QuestionMatches => not covered
     -- engines/dns/verification/Acceptance.lean: DnsEngineReply.question_fits_one_rfc
   Dns.ResolverResponseMatches => not covered
-    -- engines/dns/verification/Acceptance.lean: DnsEngineReply.reply_matches_udp_rfc
+    -- engines/dns/verification/Acceptance.lean: DnsEngineReplyLookup.reply_lookup_udp_rfc
   Dns.ResponseMatches => not covered
-    -- engines/dns/verification/Acceptance.lean: DnsEngineReply.reply_matches_udp_rfc
+    -- engines/dns/verification/Acceptance.lean: DnsEngineReplyLookup.reply_lookup_udp_rfc
   Dns.StandardQuestionError => not covered
     -- engines/dns/verification/Acceptance.lean: DnsResponderOverflow.answer_overflow_rfc
   Dns.StandardQuestionOverflow => not covered

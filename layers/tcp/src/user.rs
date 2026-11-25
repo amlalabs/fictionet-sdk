@@ -442,19 +442,30 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         Ok(self.send.buffer.write(data))
     }
 
-    /// What a RECEIVE finds now (section 3.10.3).
+    /// What a RECEIVE finds now (section 3.10.3, section 3.6).
+    ///
+    /// In CLOSED, returns `DoesNotExist`. While unread octets are buffered in
+    /// any live state (including CLOSE-WAIT, CLOSING, LAST-ACK, and TIME-WAIT
+    /// after half-close, section 3.6), returns `Ready` so buffered text is never
+    /// dropped. Once drained after peer FIN (or in CLOSING/LAST-ACK/TIME-WAIT),
+    /// returns `Closing`.
     #[must_use]
     pub const fn receive(&self) -> Receive {
+        if matches!(self.state, State::Closed) {
+            return Receive::DoesNotExist;
+        }
         if self.recv.buffer.len > 0 {
             return Receive::Ready;
         }
-        if self.recv.fin {
+        if self.recv.fin
+            || matches!(
+                self.state,
+                State::Closing | State::LastAck | State::TimeWait
+            )
+        {
             return Receive::Closing;
         }
-        match self.state {
-            State::Closed => Receive::DoesNotExist,
-            _ => Receive::Ready,
-        }
+        Receive::Ready
     }
 
     /// The octets ready to read, in the one or two runs they lie in.
@@ -588,6 +599,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         // (`send.max`).
         if sends {
             let tos = self.tos & 0xfc;
+            let ts_present = matches!(self.agreed.stamps, Stamps::On);
+            let ts_val = if ts_present { self.tx_tsval() } else { 0 };
+            let ts_ecr = if ts_present { self.ts_recent } else { 0 };
             self.reset = Reset::Owed {
                 ends: self.ends,
                 seq: if self.send.max > self.send.iss {
@@ -597,6 +611,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 },
                 tos,
                 hop_limit: self.hop_limit,
+                ts_present,
+                ts_val,
+                ts_ecr,
             };
         }
         self.close_row();
@@ -718,12 +735,31 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Enables or disables Nagle's algorithm (RFC 9293 section 3.7.4, MUST-17).
+    /// Disabling Nagle immediately schedules any buffered small send.
     pub const fn set_nagle(&mut self, enabled: bool) {
         self.nagle = if enabled { Nagle::On } else { Nagle::Off };
+        if !enabled {
+            self.release_nagle();
+        }
     }
 
-    /// Turns Nagle's algorithm off: small segments go at once.
+    /// Turns Nagle's algorithm off: small segments go at once, releasing any
+    /// already buffered small send immediately.
     pub const fn set_nagle_off(&mut self) {
         self.nagle = Nagle::Off;
+        self.release_nagle();
+    }
+
+    /// Marks the row as owing output when disabling Nagle releases buffered
+    /// unsent text in a synchronized sending state.
+    const fn release_nagle(&mut self) {
+        let can_send = matches!(
+            self.state,
+            State::Established | State::CloseWait | State::FinWait1 | State::Closing
+        );
+        if can_send & (self.send.buffer.len > 0) {
+            self.owes = true;
+            self.changed = true;
+        }
     }
 }

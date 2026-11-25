@@ -137,15 +137,17 @@ pub enum HeaderAction {
     Answer,
 }
 
-/// A truncated reply (RFC 2181 section 9): over UDP the lookup moves to
-/// TCP, whatever size it offered, since the responder may use a smaller
-/// UDP limit of its own (RFC 6891 sections 6.2.3 to 6.2.5); over TCP
-/// nothing larger is left.
-fn truncation<const S: usize, const A: usize>(p: &Pending<S, A>) -> HeaderAction {
-    if p.tcp {
-        return HeaderAction::Truncated;
+/// A truncated reply (RFC 2181 section 9), by the channel it came on
+/// (`route`): one that came over UDP moves the lookup to TCP, whatever
+/// size it offered, since the responder may use a smaller UDP limit of its
+/// own (RFC 6891 sections 6.2.3 to 6.2.5); over TCP nothing larger is
+/// left.
+fn truncation(route: &Route) -> HeaderAction {
+    let here = *route;
+    match here {
+        Route::Tcp { .. } => HeaderAction::Truncated,
+        Route::Udp { .. } => HeaderAction::Tcp,
     }
-    HeaderAction::Tcp
 }
 
 /// An EDNS query answered without OPT, with FORMERR or NOTIMP or for a
@@ -165,14 +167,15 @@ fn edns_refused<B: Octets, const R: usize, const S: usize, const A: usize>(
     (rcode == 1) | (rcode == 4) | matches!(mode, EdnsMode::Required)
 }
 
-/// `classify` up to the answer section: what the reply's header decides
-/// for lookup `p`.
+/// `classify` up to the answer section: what the header of the reply
+/// `msg`, which came on `route`, decides for lookup `p`.
 pub(crate) fn classify_header<B: Octets, const R: usize, const S: usize, const A: usize>(
     p: &Pending<S, A>,
+    route: &Route,
     msg: &Message<B, R>,
 ) -> HeaderAction {
     if msg.truncated() {
-        return truncation(p);
+        return truncation(route);
     }
     let rcode = msg.full_rcode();
     if rcode == 16 {
@@ -329,7 +332,7 @@ impl<
             return Taken::Ended;
         }
         let server = self.route_server(slot, route);
-        match classify_header(&self.lookups.rows[slot], msg) {
+        match classify_header(&self.lookups.rows[slot], route, msg) {
             HeaderAction::Truncated => {
                 self.finish(at, Failure::Truncated);
                 Taken::Ended

@@ -26,5 +26,7 @@ structure conn.RecvCold where
   urgent_signaled : Bool
   early_last : Std.Usize
   ts_recent_at : Std.U64
+  sack_recent : Array Std.U64 4#usize
+  sack_recent_len : Std.Usize
 
 end fictionet_layer_tcp

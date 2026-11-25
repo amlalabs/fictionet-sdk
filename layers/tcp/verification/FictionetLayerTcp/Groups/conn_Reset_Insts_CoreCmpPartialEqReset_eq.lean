@@ -30,14 +30,15 @@ def conn.Reset.Insts.CoreCmpPartialEqReset.eq
   | conn.Reset.None =>
     match other with
     | conn.Reset.None => ok true
-    | conn.Reset.Owed _ _ _ _ => ok false
-  | conn.Reset.Owed e1 s1 t1 h1 =>
+    | conn.Reset.Owed _ _ _ _ _ _ _ => ok false
+  | conn.Reset.Owed e1 s1 t1 h1 p1 v1 r1 =>
     match other with
     | conn.Reset.None => ok false
-    | conn.Reset.Owed e2 s2 t2 h2 =>
+    | conn.Reset.Owed e2 s2 t2 h2 p2 v2 r2 =>
       let b ← conn.Ends.Insts.CoreCmpPartialEqEnds.eq e1 e2
       let b1 ← conn.opt_u8_eq h1 h2
-      ok (((b && (s1 = s2)) && (t1 = t2)) && b1)
+      ok ((((((b && (s1 = s2)) && (t1 = t2)) && b1) && (p1 = p2)) && (v1 = v2))
+        && (r1 = r2))
 
 /-- Trait implementation: [fictionet_layer_tcp::conn::{impl core::cmp::PartialEq<fictionet_layer_tcp::conn::Reset> for fictionet_layer_tcp::conn::Reset}]
     Source: 'layers/tcp/src/conn.rs' -/

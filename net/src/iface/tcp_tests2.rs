@@ -614,6 +614,7 @@ fn established_with_stamps(tx_len: usize, mss: u16) -> TestSocket {
             ..their_syn()
         },
     );
+    let off = s.conn.send_cold.ts_offset;
     recv(
         &mut s,
         0,
@@ -622,7 +623,7 @@ fn established_with_stamps(tx_len: usize, mss: u16) -> TestSocket {
             seq_number: LOCAL_SEQ,
             ack_number: Some(REMOTE_SEQ + 1),
             max_seg_size: Some(BASE_MSS),
-            timestamp: Some((0, 7)),
+            timestamp: Some((off, 7)),
             ..RECV_TEMPL
         }],
     );
@@ -645,13 +646,14 @@ fn established_with_stamps(tx_len: usize, mss: u16) -> TestSocket {
 #[test]
 fn test_established_options_reduce_payload_when_local_mss_limited() {
     let mut s = established_with_stamps(64, 64);
+    let off = s.conn.send_cold.ts_offset;
     s.send_slice(&[0; 64]).unwrap();
     recv(
         &mut s,
         0,
         &[Repr {
             payload: vec![0; 64 - 12],
-            timestamp: Some((0, 8)),
+            timestamp: Some((off, 8)),
             ..ours(0, 0)
         }],
     );
@@ -661,13 +663,14 @@ fn test_established_options_reduce_payload_when_local_mss_limited() {
 fn test_established_options_reduce_payload_when_remote_mss_limited() {
     let mss = usize::from(BASE_MSS);
     let mut s = established_with_stamps(mss, 9999);
+    let off = s.conn.send_cold.ts_offset;
     s.send_slice(&vec![0; mss]).unwrap();
     recv(
         &mut s,
         0,
         &[Repr {
             payload: vec![0; mss - 12],
-            timestamp: Some((0, 8)),
+            timestamp: Some((off, 8)),
             ..ours(0, 0)
         }],
     );
@@ -1413,7 +1416,8 @@ fn test_simultaneous_close_raced() {
             ..ack(0, 256)
         },
     );
-    assert_eq!(s.state(), State::CloseWait);
+    // RFC 9293 §3.10.7.4 (C1): peer FIN in FIN-WAIT-1 enters CLOSING.
+    assert_eq!(s.state(), State::Closing);
     recv(
         &mut s,
         0,
@@ -1423,7 +1427,7 @@ fn test_simultaneous_close_raced() {
             ..ours(0, 1)
         }],
     );
-    assert_eq!(s.state(), State::LastAck);
+    assert_eq!(s.state(), State::Closing);
     s.send(
         0,
         &Repr {
@@ -1431,7 +1435,7 @@ fn test_simultaneous_close_raced() {
             ..ack(1, 256)
         },
     );
-    assert_eq!(s.state(), State::Closed);
+    assert_eq!(s.state(), State::TimeWait);
     recv_nothing(&mut s, 0);
 }
 
@@ -1447,7 +1451,8 @@ fn test_simultaneous_close_raced_with_data() {
             ..ack(0, 256)
         },
     );
-    assert_eq!(s.state(), State::CloseWait);
+    // RFC 9293 §3.10.7.4 (C1): peer FIN in FIN-WAIT-1 enters CLOSING.
+    assert_eq!(s.state(), State::Closing);
     recv(
         &mut s,
         0,
@@ -1465,7 +1470,7 @@ fn test_simultaneous_close_raced_with_data() {
             ..ack(7, 256)
         },
     );
-    assert_eq!(s.state(), State::Closed);
+    assert_eq!(s.state(), State::TimeWait);
     recv_nothing(&mut s, 0);
 }
 

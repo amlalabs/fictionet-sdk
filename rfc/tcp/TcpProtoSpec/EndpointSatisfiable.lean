@@ -146,7 +146,62 @@ def wit : List (Entry Unit) :=
    .wire (.closed twEnd .timeWaitDone),
    .report twEnd .closedNormally]
 
-theorem proj_wit : proj wit = conn := rfl
+def witProto : List Event := proj wit
+
+theorem witProto_withPrefix : withPrefix witProto =
+    [([], .sent openSyn), (witProto.take 1, .received peerSynAck), (witProto.take 2, .sent hello),
+     (witProto.take 3, .received helloAcked), (witProto.take 4, .received world),
+     (witProto.take 5, .sent worldAck), (witProto.take 6, .closeRequested 30),
+     (witProto.take 7, .sent ourFin), (witProto.take 8, .received finAcked),
+     (witProto.take 9, .received peerFin), (witProto.take 10, .sent peerFinAck),
+     (witProto.take 11, .closed twEnd .timeWaitDone)] := rfl
+
+private theorem wev6 : EventOk exNet exWireConfig agreed (witProto.take 6, .closeRequested 30) := by
+  event_rules []
+
+private theorem wev7 : EventOk exNet exWireConfig agreed (witProto.take 7, .sent ourFin) := by
+  have h1 : ourFin.loc.held = fun _ => false := rfl
+  have h2 : ourFin.seg.sackValues = [] := rfl
+  have h3 : ourFin.seg.tsValues = [] := rfl
+  have h4 : owedReplies agreed (witProto.take 7) = [] := by decide +kernel
+  event_rules [h1, h2, h3, h4]
+
+private theorem wev8 : EventOk exNet exWireConfig agreed (witProto.take 8, .received finAcked) := by
+  event_rules []
+
+private theorem wev9 : EventOk exNet exWireConfig agreed (witProto.take 9, .received peerFin) := by
+  event_rules []
+
+private theorem wev10 : EventOk exNet exWireConfig agreed (witProto.take 10, .sent peerFinAck) := by
+  have h1 : peerFinAck.loc.held = fun _ => false := rfl
+  have h2 : peerFinAck.seg.sackValues = [] := rfl
+  have h3 : peerFinAck.seg.tsValues = [] := rfl
+  have h4 : owedReplies agreed (witProto.take 10) = [] := by decide +kernel
+  event_rules [h1, h2, h3, h4]
+
+private theorem wev11 : EventOk exNet exWireConfig agreed (witProto.take 11, .closed twEnd .timeWaitDone) := by
+  event_rules []
+
+theorem wit_proto_valid : ValidTrace exWireCfgOf 0 exNet 0 agreed (proj wit) := by
+  show ValidTrace exWireCfgOf 0 exNet 0 agreed witProto
+  unfold ValidTrace
+  rw [exWireCfgOf_zero]
+  refine ⟨by unfold ConnectionPortsOk; decide +kernel, by decide, by decide, by decide, by decide, by decide,
+    by decide +kernel, ?_, fun _ => ⟨isnClockOk_exact _, exWireKeyed⟩, ?_, ?_, ?_⟩
+  · intro h
+    exact absurd h (by decide +kernel)
+  · apply ackDeadlinesOk_of_acked
+    decide +kernel
+  · apply ackCountOk_of_bounded
+    decide +kernel
+  · rw [witProto_withPrefix]
+    simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
+    exact ⟨ev0, ev1, ev2, ev3, ev4, ev5, wev6, wev7, wev8, wev9, wev10, wev11⟩
+
+theorem wit_proto_finished : ValidFinishedTrace exWireCfgOf 0 exNet 0 agreed (proj wit) := by
+  refine ⟨wit_proto_valid, by decide +kernel, by decide +kernel, ?_, by decide +kernel⟩
+  apply finishedAcks_of_acked
+  decide +kernel
 
 theorem wit_length : wit.length = 21 := rfl
 
@@ -327,8 +382,8 @@ theorem wit_rttSamples : RttSamplesOk agreed wit := by
   intro k t r h
   wit_at k h
   · obtain ⟨rfl, rfl⟩ := h
-    refine ⟨3, peerSynAck, recvMore, by decide, rfl, rfl, by decide +kernel, 2, openSyn, sendMore, by decide, rfl,
-      by decide +kernel, ⟨1000, by decide +kernel⟩, rfl, .inl ?_⟩
+    refine ⟨3, peerSynAck, recvMore, by decide, rfl, rfl, by decide +kernel, Or.inl ⟨2, openSyn, sendMore, by decide, rfl,
+      by decide +kernel, ⟨1000, by decide +kernel⟩, rfl, ?_⟩⟩
     intro j hj hji z m hz hs
     have hj3 : j < 3 := hj
     have hz' : wit[j]? = some (.sent z m) := by
@@ -336,8 +391,8 @@ theorem wit_rttSamples : RttSamplesOk agreed wit := by
       exact hz
     wit_at j hz'
   · obtain ⟨rfl, rfl⟩ := h
-    refine ⟨8, helloAcked, recvMore, by decide, rfl, rfl, by decide +kernel, 7, hello, sendMore, by decide, rfl,
-      by decide +kernel, ⟨1001, by decide +kernel⟩, rfl, .inl ?_⟩
+    refine ⟨8, helloAcked, recvMore, by decide, rfl, rfl, by decide +kernel, Or.inl ⟨7, hello, sendMore, by decide, rfl,
+      by decide +kernel, ⟨1001, by decide +kernel⟩, rfl, ?_⟩⟩
     intro j hj hji z m hz hs
     have hj8 : j < 8 := hj
     have hz' : wit[j]? = some (.sent z m) := by
@@ -348,8 +403,8 @@ theorem wit_rttSamples : RttSamplesOk agreed wit := by
       obtain ⟨rfl, rfl⟩ := hz'
       exact fun y hy _ => forall_occupies _ (fun y => occupies _ y = false) (by decide +kernel) y hy
   · obtain ⟨rfl, rfl⟩ := h
-    refine ⟨15, finAcked, recvMore, by decide, rfl, rfl, by decide +kernel, 14, ourFin, sendMore, by decide, rfl,
-      by decide +kernel, ⟨1006, by decide +kernel⟩, rfl, .inl ?_⟩
+    refine ⟨15, finAcked, recvMore, by decide, rfl, rfl, by decide +kernel, Or.inl ⟨14, ourFin, sendMore, by decide, rfl,
+      by decide +kernel, ⟨1006, by decide +kernel⟩, rfl, ?_⟩⟩
     intro j hj hji z m hz hs
     have hj15 : j < 15 := hj
     have hz' : wit[j]? = some (.sent z m) := by
@@ -363,7 +418,7 @@ theorem wit_rttSamples : RttSamplesOk agreed wit := by
 /-- Every segment sent once and acknowledged is measured: the SYN at 4,
 "hello" at 9, the FIN at 16. -/
 theorem wit_rttPerRtt : RttPerRttOk agreed wit := by
-  intro i j s n x m hij hj hs hx _ _ hex
+  intro i j s n x m hij hj hs hx _ _ hex _
   wit_at i hs <;> wit_at j hx
   all_goals obtain ⟨rfl, rfl⟩ := hs
   all_goals obtain ⟨rfl, rfl⟩ := hx
@@ -396,8 +451,8 @@ theorem wit_r2 : R2Ok ecfg agreed wit := by
     wit_at i h
 
 theorem wit_timeoutClose : TimeoutCloseOk ecfg agreed wit := by
-  intro i t h
-  wit_at i h
+  intro i t c hc h
+  rcases hc with rfl | rfl <;> wit_at i h
 
 theorem wit_keepAlive : KeepAliveOk ecfg agreed wit := by
   unfold KeepAliveOk
@@ -524,7 +579,7 @@ theorem wit_ipFields : IpFieldsOk ecfg wit := by
       exact absurd hr (by decide +kernel)
 
 theorem wit_lossRecovery : LossRecoveryOk agreed wit := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i t y h
     wit_at i h
   · intro i j s n x m e hij hs hx _ he
@@ -545,6 +600,10 @@ theorem wit_lossRecovery : LossRecoveryOk agreed wit := by
     all_goals exact absurd hr (by decide +kernel)
   · intro i t y h
     wit_at i h
+  · intro i s n e r hi _ he _
+    wit_at i hi
+    all_goals obtain ⟨rfl, rfl⟩ := hi
+    all_goals exact absurd (congrArg Option.isSome he) (by rw [Option.isSome_some]; decide +kernel)
 
 theorem wit_localAddress : LocalAddressOk wit := by
   intro i j x m hij hx
@@ -614,7 +673,7 @@ its protocol log is `TcpProtoSpec.ValidTrace`, and the timers, the
 congestion window, the application interface and the IP fields meet theirs. -/
 theorem wit_valid :
     EndpointTrace exWireCfgOf 0 exNet 0 ecfg agreed wit :=
-  ⟨wit_shape, wit_times, ecfg_valid, rfl, proj_wit ▸ conn_valid, wit_rttClear, wit_retransmitTiming,
+  ⟨wit_shape, wit_times, ecfg_valid, rfl, wit_proto_valid, wit_rttClear, wit_retransmitTiming,
    wit_timeoutResend, wit_rttSamples, wit_rttPerRtt, wit_r1, wit_r2, wit_timeoutClose, wit_keepAlive,
    wit_congestion, wit_caPerRtt, wit_cwndBound, wit_eceTimer, wit_ecnResponse, wit_cwndReduced,
    wit_closeReport, wit_urgentReport, wit_sendUrgent, wit_windowUpdateBacked, wit_userCallsState,
@@ -661,7 +720,7 @@ to do: its protocol log is finished, and the application's CLOSE was
 carried out by the FIN. -/
 theorem wit_finished :
     EndpointFinished exWireCfgOf 0 exNet 0 ecfg agreed wit :=
-  ⟨wit_valid, proj_wit ▸ conn_finished, wit_noPending, fun _ => .inl (by decide +kernel),
+  ⟨wit_valid, wit_proto_finished, wit_noPending, fun _ => .inl (by decide +kernel),
    fun h => absurd h (by decide), fun i t y h => by wit_at i h, fun i t l r h _ _ => by
      wit_at i h
      all_goals exact .inl ⟨2, openSyn, sendMore, by decide, w2, by decide +kernel⟩⟩
